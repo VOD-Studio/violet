@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Violet 聊天 · Bot 流式回复</title>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit}
+.cs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:32px}
+.col{display:flex;flex-direction:column;min-height:420px;padding:18px;border-radius:20px;background:var(--sheet);box-shadow:0 4px 24px rgb(0 0 0 / .05)}
+.col h2{display:flex;align-items:center;gap:8px;margin:0;font-size:15px;font-weight:600}
+.col h2 span{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--sunk);font:600 12px Inter,sans-serif;color:var(--muted)}
+.col > p{margin:6px 0 16px;font-size:12.5px;line-height:1.7;color:var(--muted)}
+.thread{flex:1;display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:14px;background:var(--bg)}
+.m{display:flex;gap:8px;align-items:flex-start}
+.m.me{flex-direction:row-reverse}
+.m img{width:28px;height:28px;border-radius:50%;object-fit:cover;flex:none}
+.m .who{font-size:12px;color:var(--muted);margin-bottom:3px}
+.m .who b{font-weight:600;color:var(--fg);margin-right:4px}
+.bot{display:inline-flex;align-items:center;height:16px;padding:0 5px;border-radius:4px;background:color-mix(in oklab,var(--deco) 18%,var(--sheet));font:600 10px Inter,sans-serif;color:var(--accent);vertical-align:1px}
+.bub{display:inline-block;max-width:100%;padding:8px 12px;border-radius:4px 14px 14px 14px;background:var(--sheet);font-size:13.5px;line-height:1.7;box-shadow:0 1px 2px rgb(0 0 0 / .04)}
+.m.me .bub{border-radius:14px 4px 14px 14px;background:var(--fg);color:var(--bg)}
+.caret{display:inline-block;width:7px;height:15px;margin-left:2px;border-radius:2px;background:var(--deco);vertical-align:-2px;animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+.think{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:0;border-radius:999px;background:var(--sunk);font-size:12px;color:var(--muted);cursor:pointer}
+.think i{display:flex;gap:3px}
+.think i u{width:4px;height:4px;border-radius:50%;background:var(--muted);animation:dot 1.2s ease-in-out infinite}
+.think i u:nth-child(2){animation-delay:.15s}.think i u:nth-child(3){animation-delay:.3s}
+@keyframes dot{0%,80%,100%{opacity:.3;transform:none}40%{opacity:1;transform:translateY(-2px)}}
+.tbody{margin-top:6px;padding:8px 10px;border-radius:10px;background:var(--sunk);font-size:12px;line-height:1.7;color:var(--muted)}
+.st{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:11.5px;color:var(--muted)}
+.st b{font-weight:500}
+.err{color:var(--danger)}
+.retry{height:24px;padding:0 10px;border:0;border-radius:999px;background:var(--sunk);font-size:11.5px;color:var(--fg);cursor:pointer}
+.play{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border:0;border-radius:999px;background:var(--fg);font-size:13px;font-weight:500;color:var(--bg);cursor:pointer}
+.rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:24px}
+.rules div{padding:16px 18px;border-radius:16px;background:var(--sunk);font-size:13px;line-height:1.7;color:var(--fg2)}
+.rules b{display:block;margin-bottom:4px;font-size:14px;color:var(--fg)}
+@media (prefers-reduced-motion: reduce){.caret,.think i u{animation:none}}
+</style>
+</helmet>
+<div style="{{vars}}width:1440px;min-height:900px;box-sizing:border-box;padding:56px 64px;background:var(--bg);color:var(--fg);font-family:Inter,'PingFang SC','Noto Sans SC',sans-serif;font-size:14px;line-height:1.5">
+  <div style="display:flex;align-items:flex-end;gap:16px">
+    <div style="flex:1"><h1 style="margin:0;font-size:30px;font-weight:600;letter-spacing:-.02em">聊天 · Bot 流式回复</h1>
+    <p style="margin:8px 0 0;max-width:760px;font-size:14px;line-height:1.7;color:var(--muted)">模型每推来一段正文快照，就更新同一条消息、同一个气泡；不另起气泡，不用定时器假装打字。思考过程默认折叠，由 Bot 的「展示思考 / 默认展开」设置决定。</p></div>
+    <button class="play" onClick="{{play}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"></path></svg>{{playLabel}}</button>
+  </div>
+
+  <div class="cs">
+    <section class="col" aria-label="思考中">
+      <h2><span>1</span>思考中</h2><p>还没有正文时只显示思考胶囊，带计时；点开能看到思考片段（如果 Bot 开了展示思考）。</p>
+      <div class="thread">
+        <div class="m me"><img src="./assets/6088255c64459277009c55192955e1ab.jpg" alt=""><div><div class="bub">@Saber 滚动摘要多久压一次？</div></div></div>
+        <div class="m"><img src="./assets/cdd807830934caef57a440ae48a88d9b.jpg" alt=""><div><div class="who"><b>Saber</b><span class="bot">BOT</span></div>
+          <button class="think" aria-expanded="{{t1Open}}" onClick="{{t1Toggle}}"><i><u></u><u></u><u></u></i>正在思考 · 3 秒</button>
+          <sc-if value="{{t1Open}}" hint-placeholder-val="{{ false }}"><div class="tbody">用户问的是摘要触发频率。配置里是每 40 条……</div></sc-if>
+        </div></div>
+      </div>
+    </section>
+
+    <section class="col" aria-label="生成中">
+      <h2><span>2</span>生成中</h2><p>每段快照替换整条正文，气泡原地变长；末尾光标表示还在生成。点右上「播放」看三段快照。</p>
+      <div class="thread">
+        <div class="m me"><img src="./assets/6088255c64459277009c55192955e1ab.jpg" alt=""><div><div class="bub">@Saber 滚动摘要多久压一次？</div></div></div>
+        <div class="m"><img src="./assets/cdd807830934caef57a440ae48a88d9b.jpg" alt=""><div><div class="who"><b>Saber</b><span class="bot">BOT</span></div>
+          <button class="think" style="margin-bottom:6px">思考了 4 秒</button>
+          <div class="bub">{{streamText}}<sc-if value="{{streaming}}" hint-placeholder-val="{{ true }}"><span class="caret" aria-hidden="true"></span></sc-if></div>
+          <div class="st">{{streamState}}</div>
+        </div></div>
+      </div>
+    </section>
+
+    <section class="col" aria-label="完成">
+      <h2><span>3</span>完成</h2><p>光标消失，思考折叠成「思考了 N 秒」。刷新或重连后，正文以消息历史为准，不会被旧帧覆盖。</p>
+      <div class="thread">
+        <div class="m me"><img src="./assets/6088255c64459277009c55192955e1ab.jpg" alt=""><div><div class="bub">@Saber 滚动摘要多久压一次？</div></div></div>
+        <div class="m"><img src="./assets/cdd807830934caef57a440ae48a88d9b.jpg" alt=""><div><div class="who"><b>Saber</b><span class="bot">BOT</span></div>
+          <button class="think" style="margin-bottom:6px" aria-expanded="{{t3Open}}" onClick="{{t3Toggle}}">思考了 4 秒 {{t3Arrow}}</button>
+          <sc-if value="{{t3Open}}" hint-placeholder-val="{{ false }}"><div class="tbody" style="margin:0 0 6px">用户问的是摘要触发频率。配置里是每 40 条；还要说明为什么不是按 token。</div></sc-if>
+          <div class="bub">每 40 条压一次：把最早的一段压成几句话，原文落库，摘要进上下文。按条数是为了简单，按 token 触发会更准。</div>
+          <div class="st">21:06</div>
+        </div></div>
+      </div>
+    </section>
+
+    <section class="col" aria-label="中断">
+      <h2><span>4</span>中断</h2><p>模型超时或连接断开：保留已收到的正文，标明中断；重试会在同一条消息上继续，不另发一条。</p>
+      <div class="thread">
+        <div class="m me"><img src="./assets/6088255c64459277009c55192955e1ab.jpg" alt=""><div><div class="bub">@Saber 滚动摘要多久压一次？</div></div></div>
+        <div class="m"><img src="./assets/cdd807830934caef57a440ae48a88d9b.jpg" alt=""><div><div class="who"><b>Saber</b><span class="bot">BOT</span></div>
+          <div class="bub">每 40 条压一次：把最早的一段压成几句话，原文</div>
+          <div class="st"><span class="err">回复中断 · 模型超时</span><button class="retry" onClick="{{retry}}">重试</button></div>
+        </div></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="rules">
+    <div><b>同一条消息</b>带正文快照的 <code>message.updated</code> 只改缓存里这一条，不重拉消息列表、会话列表和未读数。</div>
+    <div><b>新的赢</b>旧的 SSE 帧和更早发起的 HTTP 查询不会覆盖更新的正文；没有快照的旧事件格式照常回查。</div>
+    <div><b>重连对账</b>刷新或 SSE 重连时，画面与消息历史接口的最新正文一致；其他会话与普通编辑不受影响。</div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  state = { step: 1, t1: false, t3: false };
+  componentWillUnmount() { clearInterval(this._i); }
+  renderVals() {
+    const dark = !!this.props.dark, st = this.state, set = (o) => this.setState(o);
+    const vars = dark
+      ? '--bg:#141218;--sheet:#1e1b24;--sunk:#29252f;--fg:#f1eef5;--fg2:#cdc8d6;--muted:#a39dad;--deco:#f47983;--accent:#ffb3bb;--danger:#ff8a78;'
+      : '--bg:#f7f4f2;--sheet:#ffffff;--sunk:#efebe8;--fg:#2f2a2b;--fg2:#4a4446;--muted:#6f6769;--deco:#f47983;--accent:#b23a4f;--danger:#c2412d;';
+    const SNAP = ['每 40 条压一次', '每 40 条压一次：把最早的一段压成几句话，', '每 40 条压一次：把最早的一段压成几句话，原文落库，摘要进上下文。'];
+    const step = st.step;
+    const streaming = step < 3;
+    return {
+      vars,
+      streamText: SNAP[Math.max(0, Math.min(2, step === 3 ? 2 : step))],
+      streaming, streamState: streaming ? `生成中 · 第 ${step + 1} / 3 段快照` : '已完成 · 21:06',
+      playLabel: streaming ? '播放中…' : '播放三段快照',
+      play: () => { if (streaming) return; clearInterval(this._i); set({ step: 0 }); let k = 0; this._i = setInterval(() => { k++; this.setState({ step: k }); if (k >= 3) clearInterval(this._i); }, 900); },
+      t1Open: st.t1, t1Toggle: () => set({ t1: !st.t1 }), t3Open: st.t3, t3Toggle: () => set({ t3: !st.t3 }), t3Arrow: st.t3 ? '▾' : '▸',
+      retry: () => { if (!streaming) this.renderVals().play(); },
+    };
+  }
+}
+</script>
+</body>
+</html>
