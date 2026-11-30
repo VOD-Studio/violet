@@ -23,7 +23,7 @@
   },
   "AdminAI.dc.html": {
    "expand": "fill",
-   "h": 900,
+   "h": 1200,
    "is_interactive": true,
    "page": "admin",
    "title": "后台 · 人设与 Bot",
@@ -353,6 +353,55 @@
    "h": 5800,
    "title": "背景",
    "is_interactive": true
+  },
+  "AdminSidebarDirections.dc.html": {
+   "x": -1520,
+   "y": 0,
+   "w": 1440,
+   "h": 1100,
+   "title": "后台 · 侧栏三个方向",
+   "page": "admin",
+   "is_interactive": true
+  },
+  "BlogPost.dc.html": {
+   "x": 7600,
+   "y": 0,
+   "w": 1440,
+   "h": 5000,
+   "title": "文章详情",
+   "page": "site",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminPresence.dc.html": {
+   "x": 6080,
+   "y": 3060,
+   "w": 1440,
+   "h": 1000,
+   "title": "后台 · 实时状态",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminMcp.dc.html": {
+   "x": 7600,
+   "y": 3060,
+   "w": 1440,
+   "h": 1100,
+   "title": "后台 · MCP 接入",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "AdminCustomEmoji.dc.html": {
+   "x": 9120,
+   "y": 3060,
+   "w": 1440,
+   "h": 900,
+   "title": "后台 · 用户上传表情",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
   }
  },
  "createdOnFiles": {
@@ -402,7 +451,12 @@
   "AdminGalleries.dc.html",
   "AdminEmoji.dc.html",
   "AdminMusic.dc.html",
-  "AdminAI.dc.html"
+  "AdminAI.dc.html",
+  "AdminSidebarDirections.dc.html",
+  "BlogPost.dc.html",
+  "AdminPresence.dc.html",
+  "AdminMcp.dc.html",
+  "AdminCustomEmoji.dc.html"
  ],
  "pages": [
   {

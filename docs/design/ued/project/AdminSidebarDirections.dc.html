@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>后台侧栏 · 三个方向</title>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit}
+.vx{--bg:#f4f4f7;--card:#fff;--sunk:#f1f1f5;--hover:#ebebf0;--tint:rgb(22 21 29 / .05);--fg:#16151d;--fg2:#3d3b48;--muted:#696777;--line2:rgb(22 21 29 / .07);--violet:#7357f6;--violet-2:#a08dff;--violet-soft:#eeeaff;--violet-ink:#5a3fd9;--mint:#5fd3a6;--mint-ink:#138a5e;--red:#c2412d;--ink:#17161e;--ease:cubic-bezier(.32,.72,0,1)}
+.ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.ic.s16{width:16px;height:16px}
+.av{width:32px;height:32px;border-radius:50%;object-fit:cover;flex:none;display:block}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin-top:36px}
+.cap h2{margin:0;display:flex;align-items:baseline;gap:10px;font-size:20px;font-weight:600;letter-spacing:-.01em}
+.cap h2 span{font:600 13px Inter,sans-serif;color:var(--violet)}
+.cap p{margin:8px 0 0;font-size:13.5px;line-height:1.7;color:var(--muted);min-height:46px}
+.stage{position:relative;display:flex;height:880px;margin-top:16px;padding:14px;box-sizing:border-box;border-radius:24px;background:var(--bg);overflow:hidden}
+.peek{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px;padding:6px 0 0 14px}
+.peek i{display:block;border-radius:18px;background:#fff;box-shadow:0 4px 24px rgb(0 0 0 / .05)}
+.tip{position:absolute;z-index:30;left:calc(100% + 10px);top:50%;padding:5px 10px;border-radius:8px;background:var(--ink);color:#fff;font-size:12px;line-height:18px;white-space:nowrap;opacity:0;transform:translate(-4px,-50%);pointer-events:none;transition:opacity .14s ease-out,transform .2s var(--ease)}
+:focus-visible{outline:2px solid var(--violet);outline-offset:2px}
+
+/* ───────── A 双轨 ───────── */
+.a{display:flex;gap:8px;height:100%}
+.a-rail{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;width:64px;padding:10px 0;box-sizing:border-box;border-radius:22px;background:var(--ink);color:rgb(255 255 255 / .55)}
+.a-me{position:relative;display:block;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:transparent;cursor:pointer}
+.a-me img{width:40px;height:40px;margin:2px;border-radius:50%;object-fit:cover;display:block;box-shadow:0 0 0 2px rgb(255 255 255 / .14)}
+.a-me u{position:absolute;right:1px;bottom:1px;width:10px;height:10px;border-radius:50%;background:var(--mint);box-shadow:0 0 0 2.5px var(--ink)}
+.a-sep{width:24px;height:1px;margin:8px 0;background:rgb(255 255 255 / .1)}
+.a-ind{position:absolute;left:0;top:0;width:3px;height:20px;border-radius:0 3px 3px 0;background:var(--violet-2);transition:transform .36s var(--ease)}
+.a-gb{position:relative;display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border:0;border-radius:14px;background:transparent;color:inherit;cursor:pointer;transition:background-color .2s,color .2s}
+.a-gb:hover{color:#fff;background:rgb(255 255 255 / .06)}
+.a-gb:hover .tip{opacity:1;transform:translate(0,-50%)}
+.a-gb.on{color:#fff;background:rgb(255 255 255 / .1)}
+.a-gb b{position:absolute;top:5px;right:4px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:var(--violet);font:600 10px/16px Inter,sans-serif;color:#fff}
+.a-bot{margin-top:auto;display:flex;flex-direction:column;gap:6px}
+.a-pan{position:relative;flex:none;width:236px;display:flex;flex-direction:column;padding:18px 10px 10px;box-sizing:border-box;border-radius:22px;background:var(--card);box-shadow:0 4px 24px rgb(0 0 0 / .05);overflow:hidden}
+.a-in{display:flex;flex-direction:column;flex:1;min-height:0;animation:a-sw .34s var(--ease) both}
+@keyframes a-sw{from{opacity:0;transform:translateY(8px)}}
+.a-hd{padding:0 10px}
+.a-hd h3{margin:0;font-size:22px;font-weight:600;letter-spacing:-.02em}
+.a-hd p{margin:2px 0 0;font-size:12.5px;color:var(--muted)}
+.a-list{position:relative;display:flex;flex-direction:column;gap:2px;margin-top:16px}
+.a-hl{position:absolute;left:0;right:0;top:0;height:40px;border-radius:12px;background:var(--tint);pointer-events:none;transition:transform .28s var(--ease),opacity .12s}
+.a-it{position:relative;z-index:1;display:flex;align-items:center;gap:12px;height:40px;padding:0 10px;border:0;border-radius:12px;background:transparent;font-size:14px;color:var(--fg2);text-align:left;cursor:pointer;transition:color .16s}
+.a-it .ic{color:var(--muted);transition:color .16s}
+.a-it span{flex:1;min-width:0}
+.a-it em{font:500 12px Inter,sans-serif;font-style:normal;color:var(--muted);font-variant-numeric:tabular-nums}
+.a-it em.hot{color:var(--violet-ink)}
+.a-it em.err{color:var(--red)}
+.a-it:hover{color:var(--fg)}
+.a-it.on{background:var(--sunk);color:var(--fg);font-weight:600}
+.a-it.on .ic{color:var(--violet)}
+.a-ctx{margin-top:auto;padding:14px;border-radius:16px;background:var(--sunk)}
+.a-ctx small{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)}
+.a-ctx b{display:block;margin-top:6px;font-size:14px;font-weight:600;line-height:1.45}
+.a-ctx .bar{height:4px;margin-top:12px;border-radius:999px;background:rgb(22 21 29 / .08);overflow:hidden}
+.a-ctx .bar i{display:block;height:100%;border-radius:999px;background:var(--violet);transform-origin:left;animation:grow .8s var(--ease) .15s both}
+.a-ctx a{display:flex;align-items:center;justify-content:space-between;margin-top:12px;height:34px;padding:0 12px;border-radius:999px;background:var(--ink);color:#fff;font-size:13px;font-weight:500}
+@keyframes grow{from{transform:scaleX(0)}}
+.a-stat{display:flex;flex-direction:column;gap:2px;margin-top:16px}
+.a-stat a{display:flex;align-items:baseline;justify-content:space-between;padding:12px 10px;border-radius:12px;transition:background-color .16s}
+.a-stat a:hover{background:var(--tint)}
+.a-stat span{font-size:13px;color:var(--fg2)}
+.a-stat b{font:500 20px Inter,sans-serif;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.a-stat em{margin-left:6px;font:500 11.5px Inter,sans-serif;font-style:normal;color:var(--mint-ink)}
+
+/* ───────── B 浮岛 · 液态游标 ───────── */
+.b{position:relative;display:flex;flex-direction:column;width:264px;height:100%;padding:12px;box-sizing:border-box;border-radius:28px;background:rgb(255 255 255 / .86);box-shadow:0 10px 40px rgb(20 18 30 / .07),inset 0 0 0 1px rgb(255 255 255 / .9)}
+.b-top{display:flex;align-items:center;gap:10px;height:48px;padding:0 8px 0 8px;border-radius:999px;background:var(--sunk)}
+.b-top div{flex:1;min-width:0;line-height:1.25}
+.b-top div b{display:block;font-size:14px;font-weight:600}
+.b-top div span{font-size:11.5px;color:var(--muted)}
+.b-top .ic{color:var(--muted)}
+.b-new{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px}
+.b-new a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;height:62px;border-radius:16px;background:var(--card);box-shadow:0 0 0 1px var(--line2);font-size:12px;color:var(--fg2);transition:transform .2s var(--ease),box-shadow .2s,color .2s}
+.b-new a .ic{color:var(--violet)}
+.b-new a:hover{transform:translateY(-2px);box-shadow:0 6px 18px rgb(20 18 30 / .08),0 0 0 1px var(--line2);color:var(--fg)}
+.b-nav{position:relative;margin-top:14px;padding-left:14px}
+.b-rail{position:absolute;left:4px;top:0;bottom:0;width:2px;border-radius:2px;background:rgb(22 21 29 / .06)}
+.b-cur{position:absolute;left:3px;width:4px;border-radius:4px;background:var(--violet);box-shadow:0 0 12px rgb(115 87 246 / .55)}
+.b-gap{height:12px}
+.b-it{position:relative;display:flex;align-items:center;gap:12px;width:100%;height:32px;padding:0 10px;border:0;border-radius:10px;background:transparent;font-size:14px;color:var(--fg2);text-align:left;cursor:pointer;transition:color .16s}
+.b-it .ic{color:var(--muted);transition:color .2s,transform .3s var(--ease)}
+.b-it span{flex:1;transition:transform .3s var(--ease)}
+.b-it:hover span{transform:translateX(3px)}
+.b-it:hover .ic{color:var(--fg2)}
+.b-it em{font:500 12px Inter,sans-serif;font-style:normal;color:var(--violet-ink)}
+.b-it em.err{width:6px;height:6px;border-radius:50%;background:var(--red);font-size:0}
+.b-it.on{color:var(--fg);font-weight:600}
+.b-it.on .ic{color:var(--violet);transform:scale(1.08)}
+.b-now{margin-top:auto;display:flex;align-items:center;gap:10px;padding:8px 12px 8px 8px;border-radius:999px;background:var(--ink);color:#fff}
+.b-now img{width:34px;height:34px;border-radius:50%;object-fit:cover;animation:spin 8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.b-now div{flex:1;min-width:0;line-height:1.3}
+.b-now b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:500}
+.b-now span{font-size:11px;color:rgb(255 255 255 / .6)}
+.eq{display:flex;align-items:flex-end;gap:2px;height:13px}
+.eq i{width:3px;border-radius:2px;background:var(--mint);animation:eq 1s ease-in-out infinite}
+.eq i:nth-child(2){animation-delay:-.4s}.eq i:nth-child(3){animation-delay:-.7s}
+@keyframes eq{0%,100%{height:4px}50%{height:13px}}
+
+/* ───────── C 分区卡 ───────── */
+.c{display:flex;flex-direction:column;gap:10px;width:268px;height:100%}
+.c-card{border-radius:20px;background:var(--card);box-shadow:0 4px 24px rgb(0 0 0 / .05);transition:box-shadow .3s}
+.c-card.on{box-shadow:0 10px 32px rgb(20 18 30 / .08)}
+.c-me{display:flex;align-items:center;gap:10px;height:56px;padding:0 14px 0 12px}
+.c-me div{flex:1;line-height:1.25}
+.c-me b{display:block;font-size:14px;font-weight:600}
+.c-me span{font-size:11.5px;color:var(--muted)}
+.c-me .ic{color:var(--muted)}
+.c-ov{display:flex;align-items:center;gap:12px;height:48px;padding:0 16px;font-size:14px;font-weight:600;color:var(--fg)}
+.c-ov .ic{color:var(--violet)}
+.c-ov em{margin-left:auto;font:500 12px Inter,sans-serif;font-style:normal;color:var(--muted)}
+.c-h{display:flex;align-items:center;gap:8px;width:100%;height:46px;padding:0 16px;border:0;background:transparent;font-size:13px;font-weight:600;color:var(--fg);text-align:left;cursor:pointer}
+.c-h em{margin-left:auto;font:500 12px Inter,sans-serif;font-style:normal;color:var(--muted)}
+.c-h em.hot{color:var(--violet-ink)}
+.c-h .ic{color:var(--muted);transition:transform .3s var(--ease)}
+.c-card.on .c-h .chev{transform:rotate(180deg)}
+.c-strip{display:flex;flex-wrap:wrap;gap:4px;padding:0 10px 10px}
+.c-chip{position:relative;display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;background:var(--sunk);color:var(--fg2);transition:background-color .16s,color .16s,transform .2s var(--ease)}
+.c-chip:hover{background:var(--violet-soft);color:var(--violet-ink);transform:translateY(-2px)}
+.c-chip:hover .tip{opacity:1;transform:translate(-50%,0)}
+.c-chip .tip{left:50%;top:auto;bottom:calc(100% + 8px);transform:translate(-50%,4px)}
+.c-chip u{position:absolute;top:1px;right:1px;width:8px;height:8px;border-radius:50%;background:var(--violet);box-shadow:0 0 0 2px #fff}
+.c-chip u.err{background:var(--red)}
+.c-sw{display:grid;grid-template-rows:1fr;transition:grid-template-rows .4s var(--ease),opacity .2s}
+.c-sw > div{min-height:0;overflow:hidden}
+.c-card.on .c-sw{grid-template-rows:0fr;opacity:0}
+.c-body{display:grid;grid-template-rows:0fr;transition:grid-template-rows .4s var(--ease)}
+.c-card.on .c-body{grid-template-rows:1fr}
+.c-body > div{min-height:0;overflow:hidden}
+.c-list{padding:0 8px 8px}
+.c-it{display:flex;align-items:center;gap:12px;height:38px;padding:0 10px;border-radius:12px;font-size:14px;color:var(--fg2);opacity:0;transform:translateY(-4px);transition:background-color .16s,color .16s,opacity .25s,transform .3s var(--ease)}
+.c-card.on .c-it{opacity:1;transform:none}
+.c-it .ic{color:var(--muted)}
+.c-it span{flex:1}
+.c-it em{font:500 12px Inter,sans-serif;font-style:normal;color:var(--muted)}
+.c-it em.hot{color:var(--violet-ink)}.c-it em.err{color:var(--red)}
+.c-it:hover{background:var(--tint);color:var(--fg)}
+.c-it.on{background:var(--violet-soft);color:var(--violet-ink);font-weight:600}
+.c-it.on .ic{color:var(--violet)}
+.c-foot{margin-top:auto;display:flex;align-items:center;gap:10px;height:48px;padding:0 8px 0 16px;border-radius:999px;background:var(--card);box-shadow:0 4px 24px rgb(0 0 0 / .05);font-size:13px;color:var(--muted)}
+.c-foot b{flex:1;font-weight:400}
+.c-foot kbd{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:8px;background:var(--sunk);font:500 12px Inter,sans-serif;color:var(--muted)}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div class="vx" style="width:1440px;min-height:1100px;box-sizing:border-box;padding:48px;background:#fff;color:var(--fg);font-family:Inter,'PingFang SC','Noto Sans SC','Microsoft YaHei',sans-serif;font-size:14px;line-height:1.5">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="layout-dashboard" viewBox="0 0 24 24"><rect width="7" height="9" x="3" y="3" rx="1"></rect><rect width="7" height="5" x="14" y="3" rx="1"></rect><rect width="7" height="9" x="14" y="12" rx="1"></rect><rect width="7" height="5" x="3" y="16" rx="1"></rect></symbol><symbol id="file-text" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"></path><path d="M14 2v5a1 1 0 0 0 1 1h5"></path><path d="M10 9H8"></path><path d="M16 13H8"></path><path d="M16 17H8"></path></symbol><symbol id="notebook-pen" viewBox="0 0 24 24"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"></path><path d="M2 6h4"></path><path d="M2 10h4"></path><path d="M2 14h4"></path><path d="M2 18h4"></path><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"></path></symbol><symbol id="feather" viewBox="0 0 24 24"><path d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z"></path><path d="M16 8 2 22"></path><path d="M17.5 15H9"></path></symbol><symbol id="gallery-horizontal-end" viewBox="0 0 24 24"><path d="M2 7v10"></path><path d="M6 5v14"></path><rect width="12" height="18" x="10" y="3" rx="2"></rect></symbol><symbol id="folder-kanban" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"></path><path d="M8 10v4"></path><path d="M12 10v2"></path><path d="M16 10v6"></path></symbol><symbol id="tag" viewBox="0 0 24 24"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"></path><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"></circle></symbol><symbol id="rss" viewBox="0 0 24 24"><path d="M4 11a9 9 0 0 1 9 9"></path><path d="M4 4a16 16 0 0 1 16 16"></path><circle cx="5" cy="19" r="1"></circle></symbol><symbol id="message-square" viewBox="0 0 24 24"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"></path></symbol><symbol id="link-2" viewBox="0 0 24 24"><path d="M9 17H7A5 5 0 0 1 7 7h2"></path><path d="M15 7h2a5 5 0 1 1 0 10h-2"></path><line x1="8" x2="16" y1="12" y2="12"></line></symbol><symbol id="megaphone" viewBox="0 0 24 24"><path d="M11 6a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 4v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 14H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"></path><path d="M6 14a12 12 0 0 0 2.4 7.2 2 2 0 0 0 3.2-2.4A8 8 0 0 1 10 14"></path><path d="M8 6v8"></path></symbol><symbol id="images" viewBox="0 0 24 24"><path d="m22 11-1.296-1.296a2.4 2.4 0 0 0-3.408 0L11 16"></path><path d="M4 8a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2"></path><circle cx="13" cy="7" r="1" fill="currentColor"></circle><rect x="8" y="2" width="14" height="14" rx="2"></rect></symbol><symbol id="smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><path d="M8 14s1.5 2 4 2 4-2 4-2"></path><line x1="9" x2="9.01" y1="9" y2="9"></line><line x1="15" x2="15.01" y1="9" y2="9"></line></symbol><symbol id="music" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></symbol><symbol id="bot" viewBox="0 0 24 24"><path d="M12 8V4H8"></path><rect width="16" height="12" x="4" y="8" rx="2"></rect><path d="M2 14h2"></path><path d="M20 14h2"></path><path d="M15 13v2"></path><path d="M9 13v2"></path></symbol><symbol id="users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><path d="M16 3.128a4 4 0 0 1 0 7.744"></path><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><circle cx="9" cy="7" r="4"></circle></symbol><symbol id="settings-2" viewBox="0 0 24 24"><path d="M14 17H5"></path><path d="M19 7h-9"></path><circle cx="17" cy="17" r="3"></circle><circle cx="7" cy="7" r="3"></circle></symbol><symbol id="activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"></path></symbol><symbol id="book-open-text" viewBox="0 0 24 24"><path d="M12 7v14"></path><path d="M16 12h2"></path><path d="M16 8h2"></path><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"></path><path d="M6 12h2"></path><path d="M6 8h2"></path></symbol><symbol id="messages-square" viewBox="0 0 24 24"><path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path><path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1"></path></symbol><symbol id="folder-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"></path></symbol><symbol id="sliders-horizontal" viewBox="0 0 24 24"><path d="M10 5H3"></path><path d="M12 19H3"></path><path d="M14 3v4"></path><path d="M16 17v4"></path><path d="M21 12h-9"></path><path d="M21 19h-5"></path><path d="M21 5h-7"></path><path d="M8 10v4"></path><path d="M8 12H3"></path></symbol><symbol id="search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></symbol><symbol id="moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"></path></symbol><symbol id="square-pen" viewBox="0 0 24 24"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"></path></symbol><symbol id="chevrons-up-down" viewBox="0 0 24 24"><path d="m7 15 5 5 5-5"></path><path d="m7 9 5-5 5 5"></path></symbol><symbol id="panel-left" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M9 3v18"></path></symbol><symbol id="arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></symbol><symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14"></path><path d="M12 5v14"></path></symbol><symbol id="bell" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0"></path><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"></path></symbol><symbol id="house" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"></path><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></symbol></defs></svg>
+<h1 style="margin:0;font-size:32px;font-weight:600;letter-spacing:-.02em">后台侧栏 · 三个方向</h1>
+<p style="margin:8px 0 0;font-size:14px;color:var(--muted)">都可以点：切分区、换当前项、悬停。数字是示例，结构按现有 19 个后台页面。</p>
+
+<div class="cols">
+<!-- A -->
+<section>
+  <div class="cap"><h2><span>A</span>双轨</h2><p>深色分区轨只放五个大区，右边的面板跟着换内容。每一项带一个活数字，面板底部放这个分区此刻最该做的一件事。</p></div>
+  <div class="stage">
+    <div class="a">
+      <nav class="a-rail" aria-label="分区">
+        <button class="a-me" aria-label="xunrua，账户菜单"><img src="./assets/5f28c4bf59a4c2a6947f80a6b4b0bc2f.png" alt=""><u></u></button>
+        <div class="a-sep"></div>
+        <span class="a-ind" style="{{aIndStyle}}"></span>
+        <sc-for list="{{aGroups}}" as="g" hint-placeholder-count="5"><button class="a-gb {{g.cls}}" aria-label="{{g.label}}" aria-pressed="{{g.pressed}}" onClick="{{g.pick}}"><svg class="ic"><use href="#{{g.ic}}"></use></svg><sc-if value="{{g.n}}" hint-placeholder-val="{{ false }}"><b>{{g.n}}</b></sc-if><span class="tip">{{g.label}}</span></button></sc-for>
+        <div class="a-bot">
+          <button class="a-gb" aria-label="搜索 ⌘K"><svg class="ic"><use href="#search"></use></svg><span class="tip">搜索 ⌘K</span></button>
+          <button class="a-gb" aria-label="外观"><svg class="ic"><use href="#moon"></use></svg><span class="tip">外观</span></button>
+        </div>
+      </nav>
+      <div class="a-pan">
+        <sc-if value="{{aKeyA}}" hint-placeholder-val="{{ true }}"><div class="a-in">
+          <div class="a-hd"><h3>{{aG.label}}</h3><p>{{aG.sub}}</p></div>
+          <sc-if value="{{aG.isHome}}" hint-placeholder-val="{{ false }}">
+            <div class="a-stat"><a href="Admin.dc.html"><span>今日浏览</span><span><b>1,284</b><em>+42%</em></span></a><a href="AdminComments.dc.html"><span>待处理</span><span><b>7</b></span></a><a href="AdminPosts.dc.html"><span>本周定时发布</span><span><b>2</b></span></a><a href="AdminSystem.dc.html"><span>接口延迟</span><span><b>38</b><em style="color:var(--muted)">ms</em></span></a></div>
+          </sc-if>
+          <div class="a-list" onMouseLeave="{{aLeave}}">
+            <span class="a-hl" style="{{aHl}}"></span>
+            <sc-for list="{{aItems}}" as="it" hint-placeholder-count="6"><button class="a-it {{it.cls}}" onClick="{{it.pick}}" onMouseEnter="{{it.enter}}"><svg class="ic s16"><use href="#{{it.ic}}"></use></svg><span>{{it.label}}</span><em class="{{it.mc}}">{{it.meta}}</em></button></sc-for>
+          </div>
+          <div class="a-ctx"><small><span>{{aG.cx.k}}</span><span>{{aG.cx.t}}</span></small><b>{{aG.cx.title}}</b><div class="bar"><i style="{{aG.cx.bar}}"></i></div><a href="{{aG.cx.href}}">{{aG.cx.act}}<svg class="ic s16"><use href="#arrow-right"></use></svg></a></div>
+        </div></sc-if>
+        <sc-if value="{{aKeyB}}" hint-placeholder-val="{{ false }}"><div class="a-in">
+          <div class="a-hd"><h3>{{aG.label}}</h3><p>{{aG.sub}}</p></div>
+          <sc-if value="{{aG.isHome}}" hint-placeholder-val="{{ false }}">
+            <div class="a-stat"><a href="Admin.dc.html"><span>今日浏览</span><span><b>1,284</b><em>+42%</em></span></a><a href="AdminComments.dc.html"><span>待处理</span><span><b>7</b></span></a><a href="AdminPosts.dc.html"><span>本周定时发布</span><span><b>2</b></span></a><a href="AdminSystem.dc.html"><span>接口延迟</span><span><b>38</b><em style="color:var(--muted)">ms</em></span></a></div>
+          </sc-if>
+          <div class="a-list" onMouseLeave="{{aLeave}}">
+            <span class="a-hl" style="{{aHl}}"></span>
+            <sc-for list="{{aItems}}" as="it" hint-placeholder-count="6"><button class="a-it {{it.cls}}" onClick="{{it.pick}}" onMouseEnter="{{it.enter}}"><svg class="ic s16"><use href="#{{it.ic}}"></use></svg><span>{{it.label}}</span><em class="{{it.mc}}">{{it.meta}}</em></button></sc-for>
+          </div>
+          <div class="a-ctx"><small><span>{{aG.cx.k}}</span><span>{{aG.cx.t}}</span></small><b>{{aG.cx.title}}</b><div class="bar"><i style="{{aG.cx.bar}}"></i></div><a href="{{aG.cx.href}}">{{aG.cx.act}}<svg class="ic s16"><use href="#arrow-right"></use></svg></a></div>
+        </div></sc-if>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- B -->
+<section>
+  <div class="cap"><h2><span>B</span>浮岛 · 液态游标</h2><p>整条侧栏是一块浮起的半透纸片。左边一根细轨，换页时游标像水滴一样先伸长再收拢。顶部常用三连新建，底部接实时状态。</p></div>
+  <div class="stage">
+    <aside class="b">
+      <div class="b-top"><img class="av" src="./assets/5f28c4bf59a4c2a6947f80a6b4b0bc2f.png" alt=""><div><b>Violet</b><span>后台 · xunrua</span></div><svg class="ic s16"><use href="#chevrons-up-down"></use></svg></div>
+      <div class="b-new"><a href="AdminEditor.dc.html"><svg class="ic"><use href="#square-pen"></use></svg>写文章</a><a href="AdminJournal.dc.html"><svg class="ic"><use href="#notebook-pen"></use></svg>记手记</a><a href="AdminTweets.dc.html"><svg class="ic"><use href="#feather"></use></svg>发推文</a></div>
+      <nav class="b-nav" aria-label="后台导航">
+        <i class="b-rail"></i><i class="b-cur" style="{{bCur}}"></i>
+        <sc-for list="{{bRows}}" as="r" hint-placeholder-count="20">
+          <sc-if value="{{r.gap}}" hint-placeholder-val="{{ false }}"><div class="b-gap"></div></sc-if>
+          <sc-if value="{{r.item}}" hint-placeholder-val="{{ true }}"><button class="b-it {{r.cls}}" aria-current="{{r.cur}}" onClick="{{r.pick}}"><svg class="ic s16"><use href="#{{r.ic}}"></use></svg><span>{{r.label}}</span><em class="{{r.mc}}">{{r.meta}}</em></button></sc-if>
+        </sc-for>
+      </nav>
+      <div class="b-now"><img src="./assets/cdd807830934caef57a440ae48a88d9b.jpg" alt=""><div><b>晴天 · 周杰伦</b><span>此刻 · MacBook Pro</span></div><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span></div>
+    </aside>
+    <div class="peek" aria-hidden="true"><i style="height:120px"></i><i style="height:300px"></i><i style="flex:1"></i></div>
+  </div>
+</section>
+
+<!-- C -->
+<section>
+  <div class="cap"><h2><span>C</span>分区卡</h2><p>侧栏和工作台用同一套便当卡。当前分区展开成清单，其余分区收成一排图标圆钮，有待办的亮点。一眼看完全部入口，又不长。</p></div>
+  <div class="stage">
+    <aside class="c">
+      <div class="c-card"><div class="c-me"><img class="av" src="./assets/5f28c4bf59a4c2a6947f80a6b4b0bc2f.png" alt=""><div><b>xunrua</b><span>Violet 后台 · 站长</span></div><svg class="ic s16"><use href="#chevrons-up-down"></use></svg></div></div>
+      <a class="c-card c-ov" href="Admin.dc.html"><svg class="ic s16"><use href="#layout-dashboard"></use></svg>概览<em>今日 1,284</em></a>
+      <sc-for list="{{cGroups}}" as="g" hint-placeholder-count="4">
+        <div class="c-card {{g.cls}}">
+          <button class="c-h" aria-expanded="{{g.exp}}" onClick="{{g.pick}}">{{g.label}}<em class="{{g.hc}}">{{g.sum}}</em><svg class="ic s16 chev"><use href="#chevrons-up-down"></use></svg></button>
+          <div class="c-sw"><div><div class="c-strip"><sc-for list="{{g.items}}" as="it" hint-placeholder-count="4"><a class="c-chip" href="{{it.href}}" aria-label="{{it.label}}"><svg class="ic s16"><use href="#{{it.ic}}"></use></svg><sc-if value="{{it.dot}}" hint-placeholder-val="{{ false }}"><u class="{{it.dc}}"></u></sc-if><span class="tip">{{it.label}}</span></a></sc-for></div></div></div>
+          <div class="c-body"><div><div class="c-list"><sc-for list="{{g.items}}" as="it" hint-placeholder-count="4"><a class="c-it {{it.cls}}" href="{{it.href}}" style="{{it.delay}}"><svg class="ic s16"><use href="#{{it.ic}}"></use></svg><span>{{it.label}}</span><em class="{{it.mc}}">{{it.meta}}</em></a></sc-for></div></div></div>
+        </div>
+      </sc-for>
+      <div class="c-foot"><svg class="ic s16"><use href="#search"></use></svg><b>搜索与跳转</b><kbd>⌘K</kbd></div>
+    </aside>
+    <div class="peek" aria-hidden="true"><i style="height:120px"></i><i style="height:300px"></i><i style="flex:1"></i></div>
+  </div>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+  state = { ag: 'home', ai: null, ahl: null, ak: 0, bi: 'posts', bPrev: 'posts', ci: 'content' };
+  renderVals() {
+    const st = this.state, set = (o) => this.setState(o);
+    // id, 名称, 图标, 角标文字, 角标样式, 画板
+    const G = {
+      content: { label: '内容', ic: 'book-open-text', sub: '7 个栏目 · 7 篇草稿', items: [['posts', '文章', 'file-text', '128', '', 'AdminPosts'], ['journal', '手记', 'notebook-pen', '342', '', 'AdminJournal'], ['tweets', '推文', 'feather', '1,024', '', 'AdminTweets'], ['galleries', '图集', 'gallery-horizontal-end', '12', '', 'AdminGalleries'], ['projects', '项目', 'folder-kanban', '8', '', 'AdminProjects'], ['tags', '标签', 'tag', '64', '', 'AdminTags'], ['feeds', '转载订阅', 'rss', '1 失败', 'err', 'AdminFeeds']],
+        cx: { k: '继续写', t: '2 小时前', title: 'Rust 全栈笔记 · 第 4 章 · 实时推送', bar: 'width:68%', act: '打开草稿', href: 'AdminEditor.dc.html' } },
+      social: { label: '互动', ic: 'messages-square', sub: '3 个栏目 · 6 项待审', n: 6, items: [['comments', '评论', 'message-square', '5 待审', 'hot', 'AdminComments'], ['friends', '友链', 'link-2', '1 申请', 'hot', 'AdminFriends'], ['notices', '公告', 'megaphone', '2 生效', '', 'AdminNotices']],
+        cx: { k: '最早一条', t: '12 分钟前', title: '林间评论了《拆解 Saber》', bar: 'width:20%', act: '开始审核', href: 'AdminComments.dc.html' } },
+      assets: { label: '资源', ic: 'folder-open', sub: '3 个栏目 · 12.4 GB', items: [['media', '素材', 'images', '1,286', '', 'AdminMedia'], ['emoji', '表情', 'smile', '96', '', 'AdminEmoji'], ['music', '音乐', 'music', '54', '', 'AdminMusic']],
+        cx: { k: '存储', t: '61%', title: '12.4 / 20 GB，素材占 8.1 GB', bar: 'width:61%', act: '整理素材', href: 'AdminMedia.dc.html' } },
+      manage: { label: '管理', ic: 'sliders-horizontal', sub: '4 个栏目 · 系统正常', items: [['ai', '人设与 Bot', 'bot', '3', '', 'AdminAI'], ['people', '成员与权限', 'users', '6', '', 'AdminPeople'], ['settings', '设置', 'settings-2', '', '', 'AdminSettings'], ['system', '系统', 'activity', '正常', '', 'AdminSystem']],
+        cx: { k: '最近部署', t: '3 小时前', title: 'v2.22.1 · 用时 2m 14s', bar: 'width:100%', act: '系统面板', href: 'AdminSystem.dc.html' } },
+    };
+    const HOME = { label: '今天', ic: 'layout-dashboard', sub: '11 月 30 日 周一', isHome: true, items: [], cx: { k: '下一篇定时', t: '明天 09:30', title: 'Rust 全栈笔记 · 第 4 章', bar: 'width:86%', act: '查看日程', href: 'AdminPosts.dc.html' } };
+    const ORDER = ['home', 'content', 'social', 'assets', 'manage'];
+
+    /* A */
+    const ag = st.ag, aG = ag === 'home' ? HOME : G[ag];
+    const aGroups = ORDER.map((id) => { const g = id === 'home' ? HOME : G[id]; return { label: id === 'home' ? '概览' : g.label, ic: g.ic, n: g.n || 0, cls: id === ag ? 'on' : '', pressed: id === ag ? 'true' : 'false',
+      pick: () => { if (st.ag !== id) set({ ag: id, ai: null, ahl: null, ak: st.ak + 1 }); } }; });
+    const aIdx = ORDER.indexOf(ag);
+    // 头像 44 + 分隔 17 + 间距 6；每个分区按钮 44 + 6
+    const aIndStyle = `transform:translateY(${10 + 44 + 6 + 17 + 6 + aIdx * 50 + 12}px)`;
+    const aItems = aG.items.map(([id, label, ic, meta, mc], i) => ({ label, ic, meta, mc, cls: st.ai === id ? 'on' : '', pick: () => set({ ai: id }),
+      enter: () => set({ ahl: { y: i * 42, on: true, jump: !st.ahl || !st.ahl.on } }) }));
+    const ahl = st.ahl;
+    const aHl = ahl ? `transform:translateY(${ahl.y}px);opacity:${ahl.on ? 1 : 0};${ahl.jump ? 'transition:opacity .12s' : ''}` : 'opacity:0';
+
+    /* B：扁平行 + 液态游标 */
+    const bRows = [], pos = {};
+    let y = 0;
+    const pushItem = (id, label, ic, meta, mc) => { pos[id] = y; bRows.push({ item: true, gap: false, label, ic, meta: mc === 'err' ? '' : meta, mc, cls: st.bi === id ? 'on' : '', cur: st.bi === id ? 'page' : 'false',
+      pick: () => { if (st.bi !== id) set({ bPrev: st.bi, bi: id }); } }); y += 32; };
+    pushItem('home', '概览', 'layout-dashboard', '', '');
+    ['content', 'social', 'assets', 'manage'].forEach((gid) => { bRows.push({ item: false, gap: true }); y += 12; G[gid].items.forEach(([id, label, ic, meta, mc]) => pushItem(id, label, ic, mc === 'hot' ? meta.replace(/[^0-9]/g, '') : '', mc)); });
+    const top = pos[st.bi] + 8, prevTop = pos[st.bPrev] + 8;
+    // 液态：先把游标拉成跨越新旧两项的长条，停 200ms 后收拢到新项
+    if (this._bFrom !== st.bi) { this._bFrom = st.bi; if (st.bPrev !== st.bi) { this._bStretch = { top: Math.min(top, prevTop), h: Math.abs(top - prevTop) + 16 }; clearTimeout(this._bT); this._bT = setTimeout(() => { this._bStretch = null; this.forceUpdate(); }, 200); } }
+    const bS = this._bStretch;
+    const bCurFinal = bS ? `top:${bS.top}px;height:${bS.h}px;transition:top .2s cubic-bezier(.32,.72,0,1),height .2s cubic-bezier(.32,.72,0,1)` : `top:${top}px;height:16px;transition:top .38s cubic-bezier(.34,1.4,.64,1),height .38s cubic-bezier(.34,1.4,.64,1)`;
+
+    /* C */
+    const cGroups = ['content', 'social', 'assets', 'manage'].map((gid) => { const g = G[gid], open = st.ci === gid;
+      const hot = g.items.filter((x) => x[4] === 'hot' || x[4] === 'err');
+      return { label: g.label, cls: open ? 'on' : '', exp: open ? 'true' : 'false', hc: hot.length && !open ? 'hot' : '',
+        sum: open ? g.items.length + ' 项' : hot.length ? hot.map((x) => x[3]).join(' · ') : g.items.length + ' 项',
+        pick: () => set({ ci: open ? null : gid }),
+        items: g.items.map(([id, label, ic, meta, mc, page], i) => ({ label, ic, meta, mc, href: page + '.dc.html', cls: id === 'posts' ? 'on' : '', dot: mc === 'hot' || mc === 'err', dc: mc === 'err' ? 'err' : '', delay: `transition-delay:0s,0s,${open ? 60 + i * 30 : 0}ms,${open ? 60 + i * 30 : 0}ms` })) }; });
+
+    return { aGroups, aIndStyle, aG, aItems, aHl, aLeave: () => { if (st.ahl && st.ahl.on) set({ ahl: Object.assign({}, st.ahl, { on: false }) }); },
+      aKeyA: st.ak % 2 === 0, aKeyB: st.ak % 2 === 1,
+      bRows, bCur: bCurFinal, cGroups };
+  }
+}
+</script>
+</body>
+</html>
