@@ -472,6 +472,14 @@ a.ad-it{text-decoration:none}
 .ai-f > span{display:block;margin-bottom:6px;font-size:12.5px;color:var(--muted)}
 .ai-f input,.ai-f textarea{display:block;width:100%;box-sizing:border-box;padding:9px 12px;border:0;border-radius:10px;background:var(--sunk);font:400 14px/1.6 inherit;font-family:inherit;color:var(--fg);resize:vertical}
 .ai-f input:focus,.ai-f textarea:focus{outline:none;background:var(--card);box-shadow:0 0 0 1px var(--fg),0 0 0 4px color-mix(in oklab,var(--violet) 22%,transparent)}
+.ai-f .pg-chk input,.ai-f input[type=checkbox]{display:inline-block;width:16px;height:16px;margin:0;padding:0;border-radius:4px;box-shadow:none;background:none;accent-color:var(--fg)}
+.pg-sv{display:flex;flex-wrap:wrap;gap:6px}
+.pg-sv button{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:0;border-radius:999px;background:var(--sunk);font:500 13px inherit;font-family:inherit;color:var(--muted);cursor:pointer;transition:background-color .16s,color .16s}
+.pg-sv button.on{background:var(--fg);color:var(--card)}
+.pg-sv button em{font-style:normal;font-size:11px;opacity:.75}
+.pg-chk{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px}
+.pg-chk label{display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer}
+.pg-chk input{accent-color:var(--fg)}
 .ai-fact{display:grid;grid-template-columns:20px 96px minmax(0,1fr);align-items:center;gap:8px;min-height:40px;padding:0 6px;border-radius:8px}
 .ai-fact:hover{background:var(--tint)}
 .ai-fact .hd{color:var(--muted);cursor:grab;opacity:.5}
@@ -613,7 +621,7 @@ a.ad-it{text-decoration:none}
             <h3>身份摘要<span>公开页首屏</span></h3>
             <label class="ai-f"><span>名称</span><input value="{{aiF.name}}" onInput="{{aiOnName}}" placeholder="例如：若菫瑠爱｜RUA"></label>
             <label class="ai-f"><span>副标题</span><input value="{{aiF.sub}}" onInput="{{aiOnSub}}" placeholder="一句话说明角色身份或气质"></label>
-            <label class="ai-f"><span>简介</span><textarea rows="3" placeholder="公开页首屏使用的简短人物介绍" onInput="{{aiOnSum}}">{{aiF.sum}}</textarea></label>
+            <label class="ai-f"><span>简介</span><textarea rows="3" placeholder="公开页首屏使用的简短人物介绍" value="{{aiF.sum}}" onInput="{{aiOnSum}}"></textarea></label>
           </section>
           <section class="ai-sec">
             <h3>资料项<span>{{aiFactN}} / 24 · 拖动排序</span></h3>
@@ -643,7 +651,7 @@ a.ad-it{text-decoration:none}
     <div class="ai-list" role="listbox" aria-label="聊天 Bot">
       <sc-for list="{{aiBots}}" as="b" hint-placeholder-count="4"><button class="ai-pi {{b.cls}}" role="option" aria-selected="{{b.sel}}" onClick="{{b.pick}}">
         <img src="{{b.av}}" alt="">
-        <span class="t"><b>{{b.name}}</b><em class="ai-chip {{b.stc}}">{{b.st}}</em><small>@{{b.user}} · {{b.cmds}} 条命令</small><small class="mt">{{b.bio}}</small></span>
+        <span class="t"><b>{{b.name}}</b><em class="ai-chip {{b.stc}}">{{b.st}}</em><small>@{{b.user}} · {{b.cmds}} 条命令</small><small class="mt">{{b.scope}}</small><small class="mt">{{b.bio}}</small></span>
       </button></sc-for>
     </div>
 
@@ -658,12 +666,18 @@ a.ad-it{text-decoration:none}
         <div class="ai-col">
           <section class="ai-sec">
             <h3>简介<span>显示在会话的「在场的角色」里</span></h3>
-            <label class="ai-f"><textarea rows="2">{{aiB.bio}}</textarea></label>
+            <label class="ai-f"><textarea rows="2" value="{{aiBio}}" onInput="{{aiOnBio}}" aria-label="简介"></textarea></label>
           </section>
           <section class="ai-sec">
             <h3>斜杠命令<span>目录由 Bot 通过接口发布 · 修订 {{aiB.rev}} · {{aiB.revAt}}</span></h3>
             <sc-for list="{{aiB.cmds}}" as="c" hint-placeholder-count="3"><div class="ai-cmd"><code>/{{c.path}}</code><span class="ar">{{c.args}}</span><span class="d">{{c.desc}}</span><em class="ai-chip">{{c.scope}}</em></div></sc-for>
             <sc-if value="{{aiB.noCmd}}" hint-placeholder-val="{{ false }}"><p class="ai-empty">这个 Bot 还没有发布命令目录。</p></sc-if>
+          </section>
+          <section class="ai-sec">
+            <h3>作用域<span>{{aiScopeNote}}</span></h3>
+            <sc-if value="{{aiB.legacy}}" hint-placeholder-val="{{ false }}"><div class="ai-warn" style="margin:0 0 12px;background:color-mix(in oklab,#f59e0b 12%,var(--card))"><b>旧凭据 · 全部权限（迁移保留）</b><p style="margin-bottom:0">这枚 token 签发于作用域上线前，保持原有权限。重置 token 时必须重新选择，新凭据不会默认给全部权限。</p></div></sc-if>
+            <div class="ai-f" style="margin-top:0"><span>能力</span><div class="pg-chk"><sc-for list="{{aiCaps}}" as="c" hint-placeholder-count="4"><label><input type="checkbox" checked="{{c.on}}" onChange="{{c.toggle}}" disabled="{{aiB.legacy}}">{{c.label}}</label></sc-for></div></div>
+            <div class="ai-f"><span>会话</span><div class="pg-sv"><sc-for list="{{aiConvs}}" as="v" hint-placeholder-count="4"><button class="{{v.cls}}" aria-pressed="{{v.on}}" onClick="{{v.toggle}}">{{v.label}}</button></sc-for></div><small style="display:block;margin-top:6px;font-size:12px;color:var(--muted)">不选任何会话即不能进入任何会话；越界请求返回 403 并记入操作日志。</small></div>
           </section>
           <section class="ai-sec">
             <h3>思考过程</h3>
@@ -673,10 +687,15 @@ a.ad-it{text-decoration:none}
         </div>
         <div class="ai-col side">
           <section class="ai-sec">
+            <h3>头像</h3>
+            <div class="ai-avf"><sc-if value="{{aiB.avShow}}" hint-placeholder-val="{{ true }}"><img src="{{aiB.av}}" alt=""></sc-if><sc-if value="{{aiB.avDrift}}" hint-placeholder-val="{{ false }}"><span style="display:flex;align-items:center;justify-content:center;width:64px;height:64px;border-radius:50%;background:var(--sunk);color:var(--muted);font-size:11px;text-align:center;line-height:1.3">无法<br>显示</span></sc-if>
+              <div><button class="ai-btn sm">从素材库选择</button><sc-if value="{{aiB.avBound}}" hint-placeholder-val="{{ true }}"><button class="ai-btn sm" style="margin-left:6px" onClick="{{aiAvClear}}">移除头像</button></sc-if><small>{{aiB.avNote}}</small></div></div>
+          </section>
+          <section class="ai-sec">
             <h3>凭据</h3>
             <div class="ai-tok"><code>{{aiTok}}</code><button class="ai-ib" aria-label="{{aiTokEyeL}}" onClick="{{aiTokEye}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"></path></svg></button><button class="ai-ib" aria-label="复制 token" onClick="{{aiTokCopy}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{aiCopyD}}"></path></svg></button></div>
             <p class="ai-note">外部程序带 <code>Authorization: Bearer &lt;token&gt;</code> 调用 <code>/api/v1/chat/bot/*</code>：先 <code>GET /profile</code> 拿到自己的用户 ID，再订阅消息。</p>
-            <sc-if value="{{aiResetAsk}}" hint-placeholder-val="{{ false }}"><div class="ai-warn"><b>重置 token？</b><p>旧 token 立即失效，正在用它的程序会当场鉴权失败，需要换上新 token。</p><div><button class="ai-btn sm" onClick="{{aiResetNo}}">取消</button><button class="ai-btn sm dng" onClick="{{aiResetYes}}">确认重置</button></div></div></sc-if>
+            <sc-if value="{{aiResetAsk}}" hint-placeholder-val="{{ false }}"><div class="ai-warn"><b>重置 token？</b><p>旧 token 立即失效，正在用它的程序会当场鉴权失败，需要换上新 token。新 token 按上面勾选的作用域签发。</p><div><button class="ai-btn sm" onClick="{{aiResetNo}}">取消</button><button class="ai-btn sm dng" onClick="{{aiResetYes}}">确认重置</button></div></div></sc-if>
             <sc-if value="{{aiResetIdle}}" hint-placeholder-val="{{ true }}"><button class="ai-btn sm" onClick="{{aiResetAskGo}}" style="margin-top:10px">重置 token</button></sc-if>
           </section>
           <section class="ai-sec">
@@ -722,16 +741,22 @@ class Component extends DCLogic {
     const upd = (k) => (e) => { const v = e.target.value; set({ aiEdits: Object.assign({}, edits, { [pid]: Object.assign({}, ed, { [k]: v }) }) }); };
 
     const B = [
-      { id: 'rua', name: 'Rua', user: 'rua', av: './assets/5f28c4bf59a4c2a6947f80a6b4b0bc2f.png', on: true, think: false, expand: false, bio: '看板娘，爱推荐歌', since: '2026.07.30', rev: '3f2a9c1', revAt: '2 天前', cmds: [['song', '[心情]', '按心情推荐一首歌', '本会话'], ['playlist', '', '把站点歌单发到会话', '本会话']] },
-      { id: 'saber', name: 'Saber', user: 'saber', av: './assets/cdd807830934caef57a440ae48a88d9b.jpg', on: true, think: true, expand: false, bio: '技术问答', since: '2026.08.16', rev: '91be04d', revAt: '5 天前', cmds: [['explain', '<代码>', '解释一段代码', '本会话'], ['review', '<链接>', '审阅一个 PR', '本会话'], ['remind', '<时间> <事情>', '到点提醒我', '跨会话']] },
-      { id: 'claude', name: 'Claude', user: 'claude', av: './assets/e799d2070872161b3559fcc279c8c47a.jpg', on: true, think: true, expand: true, bio: '长文与代码', since: '2026.09.02', rev: 'c07d3e8', revAt: '今天', cmds: [['summary', '[条数]', '总结最近的消息', '本会话']] },
-      { id: 'weather', name: '天气', user: 'weather-bot', av: './assets/fc0dfd2db5525fe1dcf85d29dc6157d6.jpg', on: false, think: false, expand: false, bio: '已停用的实验 Bot', since: '2026.06.11', rev: '—', revAt: '从未发布', cmds: [] },
+      { id: 'rua', name: 'Rua', user: 'rua', av: './assets/5f28c4bf59a4c2a6947f80a6b4b0bc2f.png', legacy: false, caps: ['recv', 'send', 'typing'], convs: ['lobby', 'night'], avState: 'ok', on: true, think: false, expand: false, bio: '看板娘，爱推荐歌', since: '2026.07.30', rev: '3f2a9c1', revAt: '2 天前', cmds: [['song', '[心情]', '按心情推荐一首歌', '本会话'], ['playlist', '', '把站点歌单发到会话', '本会话']] },
+      { id: 'saber', name: 'Saber', user: 'saber', av: './assets/cdd807830934caef57a440ae48a88d9b.jpg', legacy: true, caps: ['recv', 'send', 'edit', 'typing'], convs: ['*'], avState: 'drift', on: true, think: true, expand: false, bio: '技术问答', since: '2026.08.16', rev: '91be04d', revAt: '5 天前', cmds: [['explain', '<代码>', '解释一段代码', '本会话'], ['review', '<链接>', '审阅一个 PR', '本会话'], ['remind', '<时间> <事情>', '到点提醒我', '跨会话']] },
+      { id: 'claude', name: 'Claude', user: 'claude', av: './assets/e799d2070872161b3559fcc279c8c47a.jpg', legacy: false, caps: ['recv', 'send', 'edit'], convs: ['tech'], avState: 'ok', on: true, think: true, expand: true, bio: '长文与代码', since: '2026.09.02', rev: 'c07d3e8', revAt: '今天', cmds: [['summary', '[条数]', '总结最近的消息', '本会话']] },
+      { id: 'weather', name: '天气', user: 'weather-bot', av: './assets/fc0dfd2db5525fe1dcf85d29dc6157d6.jpg', legacy: false, caps: ['recv'], convs: [], avState: 'none', on: false, think: false, expand: false, bio: '已停用的实验 Bot', since: '2026.06.11', rev: '—', revAt: '从未发布', cmds: [] },
     ];
     const bOv = st.aiBOv || {};
     const bid = st.aiB || 'rua', b0 = B.find((x) => x.id === bid) || B[0], b = Object.assign({}, b0, bOv[bid] || {});
     const setB = (k) => () => set({ aiBOv: Object.assign({}, bOv, { [bid]: Object.assign({}, bOv[bid] || {}, { [k]: !b[k] }) }) });
     const bots = B.map((x) => { const y = Object.assign({}, x, bOv[x.id] || {});
-      return { name: y.name, user: y.user, av: y.av, bio: y.bio, cmds: y.cmds.length, st: y.on ? '启用' : '已停用', stc: y.on ? 'ok' : 'off', cls: x.id === bid ? 'on' : '', sel: x.id === bid ? 'true' : 'false', pick: () => set({ aiB: x.id, aiTokShow: false, aiReset: false }) }; });
+      return { scope: y.legacy ? '旧凭据 · 全部权限' : (y.caps.length + ' 项能力 · ' + (y.convs.length ? y.convs.length + ' 个会话' : '未授权会话')), name: y.name, user: y.user, av: y.av, bio: y.bio, cmds: y.cmds.length, st: y.on ? '启用' : '已停用', stc: y.on ? 'ok' : 'off', cls: x.id === bid ? 'on' : '', sel: x.id === bid ? 'true' : 'false', pick: () => set({ aiB: x.id, aiTokShow: false, aiReset: false }) }; });
+    const CAPS = [['recv', '收消息'], ['send', '发消息'], ['edit', '编辑自己的消息'], ['typing', '显示正在输入']];
+    const CONVS = [['lobby', '# 大厅'], ['tech', '# 技术'], ['night', '夜猫子（群聊）'], ['photo', '# 摄影']];
+    const sc = (st.aiSc || {})[bid] || { caps: b.caps, convs: b.convs };
+    const setSc = (o) => set({ aiSc: Object.assign({}, st.aiSc || {}, { [bid]: Object.assign({}, sc, o) }) });
+    const avCleared = !!(st.aiAvCl || {})[bid];
+    const avState = avCleared ? 'none' : b.avState;
     const tok = 'violet_bot_' + (st.aiTokGen ? 'Qm7xR2' : 'k3P9wE') + 'v8LhT0aZcN4yU6sJ1fDqG5';
 
     const isP = tab === 'p';
@@ -747,9 +772,14 @@ class Component extends DCLogic {
       aiLocs: locs, aiF: F, aiOnName: upd('name'), aiOnSub: upd('sub'), aiOnSum: upd('sum'),
       aiFacts: p.facts.map(([k, v]) => ({ k, v })), aiFactN: p.facts.length, aiImgs: p.imgs.map(([src, cap]) => ({ src, cap })), aiImgN: p.imgs.length,
       aiChecks: checks.map(([t, ok]) => ({ t, cls: ok ? '' : 'no', d: ok ? 'M20 6 9 17l-5-5' : 'M18 6 6 18M6 6l12 12' })), aiCheckSum: okN + ' / ' + checks.length,
-      aiBots: bots, aiB: { name: b.name, user: b.user, since: b.since, bio: b.bio, rev: b.rev, revAt: b.revAt, on: b.on, onLabel: b.on ? '启用' : '已停用', think: b.think, expand: b.expand,
+      aiBots: bots, aiB: { legacy: !!b.legacy, av: b.av, avShow: avState === 'ok', avDrift: avState === 'drift', avBound: avState !== 'none', avNote: avState === 'drift' ? '已绑定素材，但显示地址为空（投影不同步）；可以直接移除或换一张' : avState === 'none' ? '未设置，聊天里显示首字' : '建议 1:1，至少 256px', name: b.name, user: b.user, since: b.since, bio: b.bio, rev: b.rev, revAt: b.revAt, on: b.on, onLabel: b.on ? '启用' : '已停用', think: b.think, expand: b.expand,
         cmds: b.cmds.map(([path, args, desc, scope]) => ({ path, args, desc, scope })), noCmd: b.cmds.length === 0 },
-      aiToggleOn: setB('on'), aiToggleThink: setB('think'), aiToggleExp: setB('expand'),
+      aiBio: (st.aiBioEd || {})[bid] != null ? st.aiBioEd[bid] : b.bio, aiOnBio: (e) => set({ aiBioEd: Object.assign({}, st.aiBioEd || {}, { [bid]: e.target.value }) }),
+      aiToggleOn: setB('on'),
+      aiCaps: CAPS.map(([k, label]) => ({ label, on: b.legacy || sc.caps.indexOf(k) >= 0, toggle: () => setSc({ caps: sc.caps.indexOf(k) >= 0 ? sc.caps.filter((x) => x !== k) : sc.caps.concat([k]) }) })),
+      aiConvs: CONVS.map(([k, label]) => { const on = b.legacy || sc.convs.indexOf(k) >= 0; return { label, cls: on ? 'on' : '', on: on ? 'true' : 'false', toggle: () => { if (b.legacy) return; setSc({ convs: sc.convs.indexOf(k) >= 0 ? sc.convs.filter((x) => x !== k) : sc.convs.concat([k]) }); } }; }),
+      aiScopeNote: b.legacy ? '旧凭据' : '签发与重置时显式勾选',
+      aiAvClear: () => { set({ aiAvCl: Object.assign({}, st.aiAvCl || {}, { [bid]: true }) }); flash('已解除头像绑定'); }, aiToggleThink: setB('think'), aiToggleExp: setB('expand'),
       aiTok: st.aiTokShow ? tok : 'violet_bot_' + '•'.repeat(18), aiTokEye: () => set({ aiTokShow: !st.aiTokShow }), aiTokEyeL: st.aiTokShow ? '收起明文' : '查看 token',
       aiTokCopy: () => { set({ aiCopied: true }); clearTimeout(this._aiC); this._aiC = setTimeout(() => this.setState({ aiCopied: false }), 1500); }, aiCopyD: st.aiCopied ? 'M20 6 9 17l-5-5' : 'M8 8h12v12H8zM16 8V4H4v12h4',
       aiResetAsk: !!st.aiReset, aiResetIdle: !st.aiReset, aiResetAskGo: () => set({ aiReset: true }), aiResetNo: () => set({ aiReset: false }),

@@ -7,32 +7,35 @@
  "project": {
   "AboutGrowth.dc.html": "db902186489f8519011022f7e3b98f515031afada6ee04af8b48368190b873e0",
   "Admin.dc.html": "04c4ee3ac0dd1bdb74c875a578b19a0ace7910bdc3623149ee4b233a93010e1d",
-  "AdminAI.dc.html": "483f13400f8831cfa4084516a897eb5a0d14a5e74d49308cbfcb3a489c1270f0",
+  "AdminAI.dc.html": "ad9382bb03efb6c98a1c6eb8c28a1576f91584cd6aa89ebdc4f792687ab4461c",
   "AdminComments.dc.html": "0a8cdcfca0f990e41738e1ee62d7a3a1ae951411d136b4162828789107342cdb",
-  "AdminCustomEmoji.dc.html": "4889ed3a2dc0f8db3fda47db7b48049cb7819f8d3ec7375576cd5f8e432a5179",
+  "AdminCustomEmoji.dc.html": "3e268b6f9134552bc84f974f9fe4e8e9ada910cbaa28b0457b37011c0b86dac6",
   "AdminEditor.dc.html": "12fa2f89fbc3d7e5a69f1fd424a7d0745ecd22169a71d06c66fe34b43d4a5b72",
-  "AdminEmoji.dc.html": "66745a20d35da268da9ba377683d4afce70f12cfdfd3e4349648cb47524c24b5",
+  "AdminEmoji.dc.html": "9a4a6990639ed12ac68e71818117e0405a32b990a7a03318146896a604218caf",
   "AdminFeeds.dc.html": "1f925a91ed6a4b0d9b3a2a2e670a37957574debc39b53148bcdf7687eb9f5c61",
   "AdminFriends.dc.html": "4a758bc90988ec3212388b6e360c5e21b58897d503f81c9be034e58586cff3b7",
   "AdminGalleries.dc.html": "e6aa040d4c77da2cec027f1cb09e4c048490d4cc6881ec749edbeb4cd61efd01",
   "AdminJournal.dc.html": "3c554e9b65319ac0b04a34d9c06a2f39453fba0f414c9bfa99f07a8e77b13832",
-  "AdminMcp.dc.html": "4298ad34ff099dfbfe80ca33748526a7e1f8b5f1b2de6ae986f71353328a4b27",
+  "AdminMcp.dc.html": "b6ac536862c506c86b563b68e60ec743e3b53bed0d4b7acd3a716d3bc3e9c9d9",
   "AdminMedia.dc.html": "7bfaaaa04c23303504cdaeb234af1772b3a72d6c52115719a51208e45c3e1872",
+  "AdminMediaRefs.dc.html": "ee1a02771b2a901b92064fcf6d2109cf5e60faebff16274241f8d5f5fc97c27e",
   "AdminMusic.dc.html": "49695cdb198fb243ff96398f21dc624ca4b90be93d244a4103dc0228c04effae",
   "AdminNotices.dc.html": "3ed4a6fcdc074e27ce1270c4288591bcdee4b12972db417d4eeb0f3143c73a97",
   "AdminPeople.dc.html": "114c1069252655bdda6ab09f592360b3c1deb3c3761e8da1b74a35cd878fd63a",
   "AdminPosts.dc.html": "aadb7c768d3b8a9dc164abc9f4eb974fe074975fd7c9139b9d5a8a26d880ac99",
-  "AdminPresence.dc.html": "3cc0b1e5ff4820dc586f43a001fd440f4972be6146095f39140e5c947dee340f",
+  "AdminPresence.dc.html": "6fd36d9870cac84f3018973f7b04e91d63969b03bc9a904d767848f54e8c59d8",
   "AdminProjects.dc.html": "f32c4b55ff4ad36d1ff8197e9de009654f16c84e6704899ea9a146411ad095c4",
+  "AdminSeriesCover.dc.html": "c3b71852648b7418dcd43e99f3bfa7f7061540488dc6441a67d1cc047fe2de93",
   "AdminSettings.dc.html": "1a741cd7904d1e92275abd4cfa72fe0b7479791571541ef136b23b174ccd8f34",
   "AdminSidebarDirections.dc.html": "89052b8975febfbef581d65a22ade672150eab6dd90ed1ad07359c03a437b412",
-  "AdminSystem.dc.html": "6c443a9f975def394d74cef68966d77d4f2c0d066591f8d30a790a0738ee6e91",
+  "AdminSystem.dc.html": "3205f2dd8cee04ffdfbc9a31beb073d67cf99c3e7587f55bb140b4e4ac954571",
   "AdminTags.dc.html": "ed52bfc04784b4a2d007f4186f9ffbec693f6647aa7a43569fcdf89cfc0673a0",
   "AdminTweets.dc.html": "f33cfb5507cd1fde9f8cc6185a385f8821f7fd33b21af120a33d71c9db20e1ed",
   "Backdrop.dc.html": "409c2c3d96c3cc9d54749d7fbfb6261ebbb33a2d63cb476a093fc0a7403b598e",
   "Blog.dc.html": "7d46f1d49057b27f40353a8f604ee5700fa653a900eb05c212d844a420ecc491",
   "BlogPost.dc.html": "4ae38a7d8030a2165f48c6acbe3de48060fc3b63aed99a049aa9849786130ee3",
   "Chat.dc.html": "bac613af350a70c0d2c30313b68f3a28181fdcbc02ce4110289d6ae6f3327da4",
+  "ChatBotStream.dc.html": "f4d7ff6937b7b562e98d8d39c85db2352654fcd4edbb5cf4b7991edb8322f484",
   "Feedback.dc.html": "cf68dc08b90d0aa66826f61aed504c3487d3605870b9a86e6fd6019db61d60ca",
   "Foundation.dc.html": "50be06680ea8a81ee66b44e7016b1dd11051da19448874b2128d3f6acf50fc13",
   "Friends.dc.html": "21c5c99b86a1841cdc4e17c87d2bc395f03f7a0cab141db790cedd179d4bab64",
@@ -86,7 +89,7 @@
   "assets/eb4210561b3c04659b349b6813d7ba9c.svg": "e677628192beb7bb80347ed100af9bcc58c832b6cd631745053ddadfac61d031",
   "assets/f4961af0e552cbba606908f217a44b37.svg": "f95cd2ece3f0816824b35929fe1a2e0b7ae933e2ee3c40e352369a84e4045391",
   "assets/fc0dfd2db5525fe1dcf85d29dc6157d6.jpg": "66a1df03181c1db2aaa180e132746b40f78f95a290a19125584b517a1a8f099c",
-  "canvas.json": "8a20bd0e0002a43aae194cb1deacba388c93a4116f2739d0a364b979374a1b5d"
+  "canvas.json": "2f4c1e46ac571db0c7456ed3c566d892e8f1f9550cb1111c7fe464b2ae7b256e"
  },
  "blobs": {
   "01cd050057dcea6d01381bbf9869cb0f": {
@@ -347,7 +350,7 @@
  "redesign": {
   "updatedAt": "2026-11-30",
   "source": "https://claude.ai/artifact/1wmjWasieMjQjBJYDoX8b8",
-  "canvasVersion": "1796053333-1f55",
+  "canvasVersion": "1796053938-6581",
   "format": "画布文件直接导出，/_blob/<id> 改写为 assets/<id>.<ext>，./support.js 改写为 ./_runtime/support.js",
   "changed": [
    "Admin.dc.html",
@@ -377,7 +380,10 @@
    "AdminSidebarDirections.dc.html",
    "BlogPost.dc.html",
    "assets/b3590420a4e33d58179b86763514d61e.webp",
-   "assets/bf99f5c378937eca7117785bf1df1b55.woff2"
+   "assets/bf99f5c378937eca7117785bf1df1b55.woff2",
+   "AdminMediaRefs.dc.html",
+   "AdminSeriesCover.dc.html",
+   "ChatBotStream.dc.html"
   ],
   "previews": "Playwright 以 1440 宽、页面实际高度截取，cwebp -q 80"
  }

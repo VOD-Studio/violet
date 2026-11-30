@@ -6,7 +6,7 @@ Claude Design 画布「Violet UED 设计」的保留原稿。2026-11-12 按产�
 - 原导出：<https://claude.ai/artifact/1wmjWasieMjQjBJYDoX8b8>，2026-11-06 从来源画布副本导出，副本版本 `1793923319-b913`。
 - 前台核对：2026-11-12 读取来源画布版本 `1793891370-19be` 的文件清单，12 个前台画板的 sha256 均与本地原稿一致。核对范围记录在 `manifest.json` 的 `frontendSourceVerification`，不代表后台与基础稿也重新比对过在线版本。
 - 后台导出：2026-11-30 从[指定的后台画布](https://claude.ai/artifact/1wmjWasieMjQjBJYDoX8b8#page-d085a638860c)下载官方项目 ZIP，按画板替换 19 个 HTML。文件名、相对资源路径和运行时均沿用导出包。前台、基础与状态稿未随这次导出更新。
-- 后台改版：2026-11-30 在同一画布（版本 `1796053333-1f55`）把概览重画为数据优先的便当格仪表盘（#830），全部后台画板换成双轨侧栏，按项目真实模型重画人设与 Bot（#848），补画实时状态、MCP 接入、用户上传表情与前台文章详情（#858），并按「小表情 / 贴纸」两档重画表情页（#846）。这批画板由画布文件直接导出，`/_blob/` 引用改写为 `assets/` 相对路径，记录在 `manifest.json` 的 `redesign`。
+- 后台改版：2026-11-30 在同一画布（版本 `1796053938-6581`）把概览重画为数据优先的便当格仪表盘（#830），全部后台画板换成双轨侧栏，按项目真实模型重画人设与 Bot（#848），补画实时状态、MCP 接入、用户上传表情与前台文章详情（#858），并按「小表情 / 贴纸」两档重画表情页（#846）；为尚未实现的议题补画系统维护（#349 #351 #352 #353）、素材引用与清理（#354 #355 #411）、Bot 作用域与头像（#410 #412）、系列封面异步生成（#273）和聊天 Bot 流式回复（#417）。这批画板由画布文件直接导出，`/_blob/` 引用改写为 `assets/` 相对路径，记录在 `manifest.json` 的 `redesign`。
 - 设计优先级：[ADR-0030](../../adr/0030-frontend-pages-use-existing-components.md)。已有组件的外观、交互与 API 优先于旧页面稿；页面稿用于布局、内容层级与页面级流程。
 
 ## 保留范围
@@ -15,11 +15,11 @@ Claude Design 画布「Violet UED 设计」的保留原稿。2026-11-12 按产�
 |---|---|---|
 | 基础 | `foundation` | 3：基础规范、站点结构、背景 |
 | 图标 | `icons` | 1 |
-| 页面 | `site` | 13：含新增的文章详情 |
-| 后台 | `admin` | 23：19 个页面、3 个补画页、1 个侧栏方向对照 |
+| 页面 | `site` | 14：含新增的文章详情与 Bot 流式回复 |
+| 后台 | `admin` | 25：19 个页面、5 个补画页、1 个侧栏方向对照 |
 | 状态 | `states` | 2：加载、空状态与错误 |
 
-`project/` 保存 42 个 `.dc.html` 和裁剪后的 `canvas.json`。其中 23 个后台画板和文章详情可从本地 HTTP 服务直接打开。`project/assets/` 是后台与文章详情引用的 36 个素材；保留导出的文件名和扩展名，以便 HTML 按相对路径加载。`_blob/` 继续保留旧格式的 44 个资源。
+`project/` 保存 45 个 `.dc.html` 和裁剪后的 `canvas.json`。其中 25 个后台画板、文章详情与 Bot 流式回复可从本地 HTTP 服务直接打开。`project/assets/` 是后台与文章详情引用的 36 个素材；保留导出的文件名和扩展名，以便 HTML 按相对路径加载。`_blob/` 继续保留旧格式的 44 个资源。
 
 `canvas.json` 的画板、排序与页面列表已移除组件和组件展示项；它是本地派生索引，不再声明与上游逐字节一致。原索引 sha256 留在 `manifest.json` 的 `selection.originalCanvasSha256`；`project` 和 `blobs` 保存当前文件的校验值。
 
@@ -53,14 +53,17 @@ Claude Design 画布「Violet UED 设计」的保留原稿。2026-11-12 按产�
 | [实时状态](https://claude.ai/artifact/1wmjWasieMjQjBJYDoX8b8#play-AdminPresence) | [看图](previews/admin/AdminPresence.webp) | [AdminPresence.dc.html](project/AdminPresence.dc.html) | [#858](https://github.com/VOD-Studio/violet/issues/858) |
 | [MCP 接入](https://claude.ai/artifact/1wmjWasieMjQjBJYDoX8b8#play-AdminMcp) | [看图](previews/admin/AdminMcp.webp) | [AdminMcp.dc.html](project/AdminMcp.dc.html) | [#858](https://github.com/VOD-Studio/violet/issues/858) |
 | [用户上传表情](https://claude.ai/artifact/1wmjWasieMjQjBJYDoX8b8#play-AdminCustomEmoji) | [看图](previews/admin/AdminCustomEmoji.webp) | [AdminCustomEmoji.dc.html](project/AdminCustomEmoji.dc.html) | [#858](https://github.com/VOD-Studio/violet/issues/858) |
+| [素材引用与清理](https://claude.ai/artifact/1wmjWasieMjQjBJYDoX8b8#play-AdminMediaRefs) | [看图](previews/admin/AdminMediaRefs.webp) | [AdminMediaRefs.dc.html](project/AdminMediaRefs.dc.html) | [#354](https://github.com/VOD-Studio/violet/issues/354) [#355](https://github.com/VOD-Studio/violet/issues/355) [#411](https://github.com/VOD-Studio/violet/issues/411) |
+| [系列封面生成](https://claude.ai/artifact/1wmjWasieMjQjBJYDoX8b8#play-AdminSeriesCover) | [看图](previews/admin/AdminSeriesCover.webp) | [AdminSeriesCover.dc.html](project/AdminSeriesCover.dc.html) | [#273](https://github.com/VOD-Studio/violet/issues/273) |
 | [侧栏三个方向](https://claude.ai/artifact/1wmjWasieMjQjBJYDoX8b8#play-AdminSidebarDirections) | [看图](previews/admin/AdminSidebarDirections.webp) | [AdminSidebarDirections.dc.html](project/AdminSidebarDirections.dc.html) | [#829](https://github.com/VOD-Studio/violet/issues/829) |
 
-侧栏三个方向是选型对照，选定的是 A「双轨」，B、C 不实施。
+侧栏三个方向是选型对照，选定的是 A「双轨」，B、C 不实施。系统页的 SQL 控制台、数据导出、备份与恢复对应 #349 #353 #351 #352；人设与 Bot 的作用域、头像对应 #410 #412。
 
 ## 前台补稿
 
 | 在线画板 | 全页图 | 导出 HTML | 工单 |
 |---|---|---|---|
+| [Bot 流式回复](https://claude.ai/artifact/1wmjWasieMjQjBJYDoX8b8#play-ChatBotStream) | [看图](previews/site/ChatBotStream.webp) | [ChatBotStream.dc.html](project/ChatBotStream.dc.html) | [#417](https://github.com/VOD-Studio/violet/issues/417) |
 | [文章详情](https://claude.ai/artifact/1wmjWasieMjQjBJYDoX8b8#play-BlogPost) | [看图](previews/site/BlogPost.webp) | [BlogPost.dc.html](project/BlogPost.dc.html) | [#858](https://github.com/VOD-Studio/violet/issues/858) |
 
 文章详情按现有 `BlogDetailPage` 的结构出稿：页头、阅读轨迹目录（悬停展开）、段落批注、嵌入卡、章节导航、评论与全书目录。右侧目录保持原设计。
