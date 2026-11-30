@@ -11,7 +11,7 @@
   "AdminComments.dc.html": "0a8cdcfca0f990e41738e1ee62d7a3a1ae951411d136b4162828789107342cdb",
   "AdminCustomEmoji.dc.html": "4889ed3a2dc0f8db3fda47db7b48049cb7819f8d3ec7375576cd5f8e432a5179",
   "AdminEditor.dc.html": "12fa2f89fbc3d7e5a69f1fd424a7d0745ecd22169a71d06c66fe34b43d4a5b72",
-  "AdminEmoji.dc.html": "a405dab6cdd712decf6cffb2b9a4b9729c983bb5f8d9ace59c1d9a640eaba7ef",
+  "AdminEmoji.dc.html": "66745a20d35da268da9ba377683d4afce70f12cfdfd3e4349648cb47524c24b5",
   "AdminFeeds.dc.html": "1f925a91ed6a4b0d9b3a2a2e670a37957574debc39b53148bcdf7687eb9f5c61",
   "AdminFriends.dc.html": "4a758bc90988ec3212388b6e360c5e21b58897d503f81c9be034e58586cff3b7",
   "AdminGalleries.dc.html": "e6aa040d4c77da2cec027f1cb09e4c048490d4cc6881ec749edbeb4cd61efd01",
@@ -86,7 +86,7 @@
   "assets/eb4210561b3c04659b349b6813d7ba9c.svg": "e677628192beb7bb80347ed100af9bcc58c832b6cd631745053ddadfac61d031",
   "assets/f4961af0e552cbba606908f217a44b37.svg": "f95cd2ece3f0816824b35929fe1a2e0b7ae933e2ee3c40e352369a84e4045391",
   "assets/fc0dfd2db5525fe1dcf85d29dc6157d6.jpg": "66a1df03181c1db2aaa180e132746b40f78f95a290a19125584b517a1a8f099c",
-  "canvas.json": "4a03281f11f935beda0bd90e1765a13a0b60eb8b52c355cdb5f6094ae6fea9f8"
+  "canvas.json": "8a20bd0e0002a43aae194cb1deacba388c93a4116f2739d0a364b979374a1b5d"
  },
  "blobs": {
   "01cd050057dcea6d01381bbf9869cb0f": {
@@ -347,7 +347,7 @@
  "redesign": {
   "updatedAt": "2026-11-30",
   "source": "https://claude.ai/artifact/1wmjWasieMjQjBJYDoX8b8",
-  "canvasVersion": "1796052912-f6ce",
+  "canvasVersion": "1796053333-1f55",
   "format": "画布文件直接导出，/_blob/<id> 改写为 assets/<id>.<ext>，./support.js 改写为 ./_runtime/support.js",
   "changed": [
    "Admin.dc.html",
