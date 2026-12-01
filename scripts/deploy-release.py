@@ -148,6 +148,8 @@ class Deployment:
 
     def image_override(self, folder, manifest):
         services = {name: {"image": manifest[name + "_image"]} for name in ("api", "web")}
+        if manifest.get("api_deployed_at"):
+            services["api"]["environment"] = {"API_DEPLOYED_AT": manifest["api_deployed_at"]}
         if manifest.get("migration_bundle"):
             services["api"]["volumes"] = [{"type": "bind", "source": manifest["migration_bundle"],
                                            "target": "/app/migrations", "read_only": True}]
@@ -393,6 +395,7 @@ class Deployment:
             source = self.args.source_root
         transaction = uuid.uuid4().hex
         candidate["transaction"] = transaction
+        candidate["api_deployed_at"] = previous.get("api_deployed_at")
         workspace = self.state / "transactions" / transaction
         old_config = workspace / "previous"
         new_config = workspace / "candidate"
@@ -450,6 +453,9 @@ class Deployment:
             pending["phase"] = "preparing"
             write_json(self.pending_path, pending)
             self.stage_assets(candidate)
+            if candidate["api_image"] != previous["api_image"]:
+                candidate["api_deployed_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+                self.image_override(new_config, candidate)
             pending["phase"] = "switching"
             write_json(self.pending_path, pending)
             switched = True

@@ -84,7 +84,7 @@ func newIngestFixture(t *testing.T) *ingestFixture {
 	issued, err := service.IssueDevice(context.Background(), "MacBook Pro")
 	require.NoError(t, err)
 	// 经 Logger 中间件包装，覆盖真实路由链上的 Hijack 路径
-	server := httptest.NewServer(middleware.Logger(http.HandlerFunc(NewIngestHandler(registry).Ingest)))
+	server := httptest.NewServer(middleware.RequestLogger{}.Middleware(http.HandlerFunc(NewIngestHandler(registry).Ingest)))
 	t.Cleanup(func() {
 		registry.Shutdown()
 		server.Close()

@@ -254,6 +254,7 @@ func NewAdminRouter(d *Deps) chi.Router {
 	r.Route("/system", func(r chi.Router) {
 		r.Group(func(r chi.Router) {
 			r.Use(middleware.RequirePermission(perm, "system:view"))
+			r.Get("/http-overview", d.System.GetHTTPOverview)
 			r.Get("/snapshot", d.System.GetSnapshot)
 			r.Get("/history", d.System.GetHistory)
 			r.Get("/database", d.System.GetDatabaseStatus)

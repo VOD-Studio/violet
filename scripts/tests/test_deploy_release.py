@@ -262,6 +262,10 @@ class Transactions(unittest.TestCase):
         self.assertEqual(current["version"], "v1.1.0")
         self.assertEqual(current["schema_version"], 11)
         self.assertEqual(current["web_image"], self.candidate["web_image"])
+        timestamp = current["api_deployed_at"]
+        self.assertRegex(timestamp, r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+        services = json.loads(self.deployment.images_file.read_text())["services"]
+        self.assertEqual(services["api"]["environment"]["API_DEPLOYED_AT"], timestamp)
         self.assertEqual(self.deployment.outputs, ["deployed"])
         self.assertTrue((self.deployment.state / "versions/v1.1.0/manifest.json").exists())
         self.assertFalse(self.deployment.pending_path.exists())
@@ -322,7 +326,10 @@ class Transactions(unittest.TestCase):
 
     def test_retries_keep_exact_digest(self):
         self.deployment.execute()
-        self.deployment.execute()
+        deployed_at = self.current()["api_deployed_at"]
+        with mock.patch.object(DEPLOY.time, "gmtime", return_value=DEPLOY.time.gmtime(3600)):
+            self.deployment.execute()
+        self.assertEqual(self.current()["api_deployed_at"], deployed_at)
         self.assertEqual(self.current()["api_image"], self.candidate["api_image"])
         self.assertEqual(self.deployment.outputs, ["deployed", "deployed"])
         self.assertFalse(any(":latest" in " ".join(cmd) for cmd in self.deployment.commands))
@@ -349,13 +356,19 @@ class Transactions(unittest.TestCase):
         self.assertEqual(self.current()["api_image"], "sha256:" + "1" * 64)
         self.assertEqual(self.current()["component_versions"]["api"], "v1.0.0")
         self.assertEqual(self.deployment.migrate_count, 0)
+        self.assertIsNone(self.current()["api_deployed_at"])
+        self.assertNotIn("environment", json.loads(self.deployment.images_file.read_text())["services"]["api"])
         self.assertEqual(self.current()["component_revisions"], {"api": OLD_REVISION, "web": NEW_REVISION})
 
     def test_manual_rollback_restores_archive_without_migration(self):
         self.deployment.execute()
         bootstrap = next((self.deployment.state / "versions").glob("bootstrap-*"))
         self.args.rollback = bootstrap.name
-        self.deployment.execute()
+        with mock.patch.object(DEPLOY.time, "gmtime", return_value=DEPLOY.time.gmtime(3600)):
+            self.deployment.execute()
+        self.assertEqual(self.current()["api_deployed_at"], "1970-01-01T01:00:00Z")
+        api = json.loads(self.deployment.images_file.read_text())["services"]["api"]
+        self.assertEqual(api["environment"]["API_DEPLOYED_AT"], self.current()["api_deployed_at"])
         self.assertEqual(self.current()["version"], bootstrap.name)
         self.assertEqual(self.current()["schema_version"], 11)
         self.assertEqual(self.deployment.migrate_count, 1)

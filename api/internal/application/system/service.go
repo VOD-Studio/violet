@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm"
 
 	domainshared "blog-api/internal/domain/shared"
+	"blog-api/internal/version"
 )
 
 // snapshotKey Redis 存储历史采样点的 key
@@ -27,12 +28,14 @@ type MetricCollector interface {
 
 // Service 编排系统监控、数据库操作与备份维护用例。
 type Service struct {
-	collector MetricCollector
-	rdb       *redis.Client
-	db        *gorm.DB
-	database  DatabaseOperations
-	backups   BackupOperations
-	settings  SettingsStore
+	collector  MetricCollector
+	rdb        *redis.Client
+	db         *gorm.DB
+	database   DatabaseOperations
+	backups    BackupOperations
+	settings   SettingsStore
+	http       httpObservations
+	deployedAt *time.Time
 
 	tasksMu           sync.RWMutex
 	tasks             map[string]*BackupTask
@@ -53,7 +56,8 @@ func NewService(
 	return &Service{
 		db: db, rdb: rdb, collector: collector,
 		database: database, backups: backups, settings: settings,
-		tasks: make(map[string]*BackupTask), settingsChanged: make(chan struct{}, 1),
+		deployedAt: version.DeploymentTime(),
+		tasks:      make(map[string]*BackupTask), settingsChanged: make(chan struct{}, 1),
 	}
 }
 

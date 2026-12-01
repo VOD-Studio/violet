@@ -38,6 +38,11 @@ func registerAdminSystemPaths(t *openapi3.T) {
 		}}
 	}
 
+	get(t, "/admin/system/http-overview", &openapi3.Operation{
+		Tags: []string{"系统"}, Summary: "本实例 HTTP 延迟与依赖健康",
+		Description: "需 system:view。统计当前及之前 1439 个 UTC 分钟内已完成的 /api/v1/ 请求（含错误响应），不含本接口、SSE 或协议升级。内存观测随进程重启清空，不跨实例。P95 取最近秩的固定直方桶上界，不超过实际最大耗时。",
+		Security:    secure, Responses: responses(200, dataResponse("SystemHTTPOverview", "HTTP 观测", 200)),
+	})
 	get(t, "/admin/system/snapshot", &openapi3.Operation{
 		Tags: []string{"系统"}, Summary: "系统实时快照",
 		Description: "需 system:view 权限。返回 host/cpu/memory/disk/network/load/runtime 与依赖状态。",
@@ -127,6 +132,21 @@ func registerAdminSystemPaths(t *openapi3.T) {
 }
 
 func registerSystemSchemas(t *openapi3.T) {
+	at := reqStr("UTC 自然小时起点")
+	at.Value.Format = "date-time"
+	registerSchema(t, "SystemHTTPHour", openapi3.Schemas{
+		"at": at, "p95Ms": optFloat("该小时窗口内的请求 P95（毫秒）"),
+	}, "at", "p95Ms")
+	deployedAt := optStr("部署事务切换当前 API 镜像的时间，无记录时省略")
+	deployedAt.Value.Format = "date-time"
+	lastMs, p95Ms := optFloat("最近完成请求的实际耗时（毫秒）"), optFloat("全窗口请求 P95 估算（毫秒）")
+	lastMs.Value.Nullable, p95Ms.Value.Nullable = true, true
+	registerSchema(t, "SystemHTTPOverview", openapi3.Schemas{
+		"version": reqStr("API 二进制版本"), "deployedAt": deployedAt,
+		"status": strEnum("仅最近 60 秒的 PostgreSQL 与 Redis 双探活均成功才为 ok；无新鲜结果为 unknown", "ok", "degraded", "unknown"),
+		"lastMs": lastMs, "p95Ms": p95Ms, "samples": optInt64("窗口内请求总数；零样本时两项耗时为 null"),
+		"hourly": refArray("有样本的小时按起点升序返回，无样本不补零", "SystemHTTPHour"),
+	}, "version", "status", "lastMs", "p95Ms", "samples", "hourly")
 	registerSchema(t, "SystemSQLRequest", openapi3.Schemas{
 		"sql":               reqStr("SQL 文本"),
 		"allow_multi":       optBool("是否允许多语句"),

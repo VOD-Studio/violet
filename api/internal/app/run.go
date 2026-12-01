@@ -87,9 +87,9 @@ func startJobs(ctx context.Context, c *Container, gormDB *gorm.DB, uploadRoot st
 
 func buildHTTPHandler(cfg *config.Config, redisClient *redis.Client, c *Container) http.Handler {
 	r := chi.NewRouter()
-	r.Use(middleware.Recoverer)
 	r.Use(middleware.RequestID)
-	r.Use(middleware.Logger)
+	r.Use(middleware.RequestLogger{Observe: c.System.Service.ObserveHTTP}.Middleware)
+	r.Use(middleware.Recoverer)
 	r.Use(middleware.NewCORS(cfg.CORSAllowedOrigins, middleware.WithCSRFHeader("X-CSRF-Token")))
 	r.Use(middleware.SecurityHeaders)
 

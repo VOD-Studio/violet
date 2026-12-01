@@ -32,6 +32,11 @@ func NewHandler(svc *appsystem.Service) *Handler {
 	return &Handler{svc: svc}
 }
 
+// GetHTTPOverview 读取本实例的已完成 HTTP 请求统计与最近一次依赖探活。
+func (h *Handler) GetHTTPOverview(w http.ResponseWriter, _ *http.Request) {
+	response.RespondOK(w, h.svc.GetHTTPOverview())
+}
+
 // GetSnapshot 返回实时服务器快照。
 func (h *Handler) GetSnapshot(w http.ResponseWriter, r *http.Request) {
 	data, err := h.svc.GetSnapshot(r.Context())
