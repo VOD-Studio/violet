@@ -9,7 +9,7 @@ import { Link } from "@tanstack/react-router";
 import { Button, iconProps, Pagination, ToggleGroup, ToggleGroupItem } from "@violet/ui";
 import { addDays, differenceInCalendarDays } from "date-fns";
 import { Clock } from "lucide-react";
-import { useState } from "react";
+import { type CSSProperties, useState } from "react";
 import "./overview-operations.css";
 
 const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
@@ -74,10 +74,12 @@ function ScheduleWeek({ monday, today, completeWeek, ...access }: ScheduleWeekPr
 				value={selection}
 				onValueChange={setSelection}
 				className="overview-week"
+				style={{ "--overview-day-index": selection } as CSSProperties}
 			>
 				{WEEKDAYS.map((label, index) => {
 					const date = addDays(monday, index);
 					const day = formatDate(date);
+					const isToday = date.getTime() === today;
 					const posts = completeWeek?.filter(
 						(post) => formatDate(post.scheduled_at) === day,
 					);
@@ -85,11 +87,11 @@ function ScheduleWeek({ monday, today, completeWeek, ...access }: ScheduleWeekPr
 						<ToggleGroupItem
 							key={label}
 							value={String(index)}
-							aria-label={`${formatDate(date, "weekday-date")}${posts ? `，${posts.length} 项安排` : ""}`}
-							aria-current={date.getTime() === today ? "date" : undefined}
+							aria-label={`${formatDate(date, "weekday-date")}${isToday ? "，今天" : ""}${posts ? `，${posts.length} 项安排` : ""}`}
+							aria-current={isToday ? "date" : undefined}
 							className="overview-week-day"
 						>
-							<span>{label}</span>
+							<span>{isToday ? "今天" : label}</span>
 							<b>{date.getDate()}</b>
 							<i aria-hidden="true" className="overview-week-dots">
 								{posts?.slice(0, 3).map((post) => (
