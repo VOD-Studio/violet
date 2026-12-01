@@ -1,3 +1,4 @@
+import { useChunkedUpload } from "@entities/media/hooks/use-chunked-upload";
 import { withCrop } from "@shared/lib/crop-url";
 import { CropPreview } from "@shared/ui/image-cropper/CropPreview";
 import { ImageCropper } from "@shared/ui/image-cropper/ImageCropper";
@@ -5,7 +6,6 @@ import { ImageFramer } from "@shared/ui/image-cropper/ImageFramer";
 import { Button, Modal } from "@violet/ui";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { useChunkedUpload } from "@/features/upload/hooks/use-chunked-upload";
 import { type CropRect, cropImageToBlob } from "@/features/upload/lib/crop-image";
 
 export type CropUploadResult =

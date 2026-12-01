@@ -1,7 +1,5 @@
 import type { MediaFile } from "@entities/media/model/types";
 
-export type { CompleteUploadResult } from "@entities/media/model/upload";
-
 /**
  * InstantCheckQuery - 秒传检查查询参数
  *

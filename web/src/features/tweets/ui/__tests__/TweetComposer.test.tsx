@@ -36,7 +36,7 @@ const previewPostMock = vi.fn();
 vi.mock("@shared/api/request", () => ({
 	apiPost: (...args: unknown[]) => previewPostMock(...args),
 }));
-vi.mock("@features/upload/hooks/use-chunked-upload", () => ({
+vi.mock("@entities/media/hooks/use-chunked-upload", () => ({
 	useChunkedUpload: () => ({ uploadFile: uploadFileMock }),
 }));
 
@@ -235,7 +235,7 @@ describe("TweetComposer", () => {
 		});
 		fireEvent(textarea, event);
 		expect(event.defaultPrevented).toBe(true);
-		expect(uploadFileMock).toHaveBeenCalledWith(file, expect.any(Function));
+		expect(uploadFileMock).toHaveBeenCalledWith(file, { onProgress: expect.any(Function) });
 		expect(screen.getByLabelText("移除图片")).toBeTruthy();
 		expect((screen.getByRole("button", { name: "发布" }) as HTMLButtonElement).disabled).toBe(
 			true,

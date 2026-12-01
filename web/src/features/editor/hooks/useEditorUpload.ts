@@ -4,14 +4,12 @@
  * 提供两种图片插入路径：
  * 1. 拖拽/粘贴：自动走分片上传（purpose=post），上传后插入到光标处
  * 2. 本地选择文件：同上，由工具栏按钮触发文件选择器
- *
- * 复用 upload 模块的 useChunkedUpload（秒传 + 断点续传），不重复造轮。
  */
 
+import { useChunkedUpload } from "@entities/media/hooks/use-chunked-upload";
 import type { Editor } from "@tiptap/react";
 import { useCallback } from "react";
 import { toast } from "sonner";
-import { useChunkedUpload } from "@/features/upload/hooks/use-chunked-upload";
 
 export function useEditorUpload(editor: Editor | null) {
 	const { uploadFile } = useChunkedUpload({ purpose: "post" });
