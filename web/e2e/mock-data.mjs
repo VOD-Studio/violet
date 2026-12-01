@@ -930,6 +930,9 @@ export function handle(method, pathname, search, cookie = "", rawBody = "") {
 	if (pathname === "/api/v1/admin/stats") {
 		return { status: 200, body: envelope(ADMIN_STATS) };
 	}
+	if (pathname === "/api/v1/admin/stats/navigation") {
+		return { status: 200, body: envelope({ counts: {}, pending: {} }) };
+	}
 	if (pathname === "/api/v1/admin/stats/views") {
 		return { status: 200, body: envelope(ADMIN_VIEW_TRENDS) };
 	}

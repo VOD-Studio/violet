@@ -1,3 +1,4 @@
+import { adminNavigationRootKey } from "@entities/admin-stats/api/navigation";
 import type { PageQuery } from "@shared/api/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -22,13 +23,21 @@ export const useSubscription = (id: string) =>
 		enabled: !!id,
 	});
 
+function useInvalidateSubscriptions() {
+	const qc = useQueryClient();
+	return () => {
+		void qc.invalidateQueries({ queryKey: subscriptionKeys.all });
+		void qc.invalidateQueries({ queryKey: adminNavigationRootKey });
+	};
+}
+
 /** useCreateSubscription - 创建订阅 hook */
 export const useCreateSubscription = () => {
-	const qc = useQueryClient();
+	const invalidate = useInvalidateSubscriptions();
 	return useMutation({
 		mutationFn: (body: CreateSubscriptionRequest) => api.createSubscription(body),
 		onSuccess: () => {
-			qc.invalidateQueries({ queryKey: subscriptionKeys.all });
+			invalidate();
 			toast.success("订阅已创建");
 		},
 		onError: (e: Error) => toast.error(`创建失败：${e.message}`),
@@ -37,12 +46,12 @@ export const useCreateSubscription = () => {
 
 /** useUpdateSubscription - 更新订阅 hook */
 export const useUpdateSubscription = () => {
-	const qc = useQueryClient();
+	const invalidate = useInvalidateSubscriptions();
 	return useMutation({
 		mutationFn: ({ id, body }: { id: string; body: UpdateSubscriptionRequest }) =>
 			api.updateSubscription(id, body),
 		onSuccess: () => {
-			qc.invalidateQueries({ queryKey: subscriptionKeys.all });
+			invalidate();
 			toast.success("订阅已更新");
 		},
 		onError: (e: Error) => toast.error(`更新失败：${e.message}`),
@@ -51,11 +60,11 @@ export const useUpdateSubscription = () => {
 
 /** usePauseSubscription - 暂停订阅 hook */
 export const usePauseSubscription = () => {
-	const qc = useQueryClient();
+	const invalidate = useInvalidateSubscriptions();
 	return useMutation({
 		mutationFn: (id: string) => api.pauseSubscription(id),
 		onSuccess: () => {
-			qc.invalidateQueries({ queryKey: subscriptionKeys.all });
+			invalidate();
 			toast.success("订阅已暂停");
 		},
 		onError: (e: Error) => toast.error(`暂停失败：${e.message}`),
@@ -64,11 +73,11 @@ export const usePauseSubscription = () => {
 
 /** useResumeSubscription - 恢复订阅 hook（清零失败计数） */
 export const useResumeSubscription = () => {
-	const qc = useQueryClient();
+	const invalidate = useInvalidateSubscriptions();
 	return useMutation({
 		mutationFn: (id: string) => api.resumeSubscription(id),
 		onSuccess: () => {
-			qc.invalidateQueries({ queryKey: subscriptionKeys.all });
+			invalidate();
 			toast.success("订阅已恢复");
 		},
 		onError: (e: Error) => toast.error(`恢复失败：${e.message}`),
@@ -77,11 +86,11 @@ export const useResumeSubscription = () => {
 
 /** useDeleteSubscription - 删除订阅 hook */
 export const useDeleteSubscription = () => {
-	const qc = useQueryClient();
+	const invalidate = useInvalidateSubscriptions();
 	return useMutation({
 		mutationFn: (id: string) => api.deleteSubscription(id),
 		onSuccess: () => {
-			qc.invalidateQueries({ queryKey: subscriptionKeys.all });
+			invalidate();
 			toast.success("订阅已删除");
 		},
 		onError: (e: Error) => toast.error(`删除失败：${e.message}`),

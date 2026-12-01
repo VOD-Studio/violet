@@ -1,3 +1,4 @@
+import { adminNavigationRootKey } from "@entities/admin-stats/api/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import type { BatchUpdateCommentsRequest, CommentListQuery } from "../model/types";
@@ -25,6 +26,7 @@ const useInvalidateComments = () => {
 		qc.invalidateQueries({ queryKey: commentKeys.lists() });
 		qc.invalidateQueries({ queryKey: commentKeys.pending() });
 		qc.invalidateQueries({ queryKey: commentKeys.pendingCount() });
+		void qc.invalidateQueries({ queryKey: adminNavigationRootKey });
 	};
 };
 

@@ -1,0 +1,290 @@
+import type { AdminSectionId } from "@entities/admin-stats/model/navigation";
+import {
+	Activity,
+	BookOpenText,
+	Bot,
+	CloudSun,
+	ContactRound,
+	Cpu,
+	FilePenLine,
+	FileText,
+	FolderKanban,
+	FolderOpen,
+	GalleryHorizontalEnd,
+	GitBranch,
+	Images,
+	KeyRound,
+	LayoutDashboard,
+	LayoutPanelLeft,
+	Library,
+	Link2,
+	type LucideIcon,
+	Megaphone,
+	MessageSquare,
+	MessagesSquare,
+	Music,
+	NotebookPen,
+	RadioTower,
+	Rss,
+	ScrollText,
+	Settings2,
+	Shield,
+	SlidersHorizontal,
+	Smile,
+	Tag,
+	User,
+	UserCog,
+	Users,
+} from "lucide-react";
+
+/** 叶栏目链接到页面；组合栏目只包含当前用户有权访问的子项。 */
+export interface AdminNavEntry {
+	label: string;
+	icon: LucideIcon;
+	to?: string;
+	children?: readonly AdminNavEntry[];
+}
+
+/** 概览的专用面板不重复列出概览链接。 */
+export interface AdminNavSection {
+	id: AdminSectionId;
+	label: string;
+	icon: LucideIcon;
+	entries: readonly AdminNavEntry[];
+}
+
+/** 页面入口所需的权限满足其一即可；写入、发布等操作仍由页面和 API 单独鉴权。 */
+export interface AdminPage {
+	section: AdminSectionId;
+	title: string;
+	/** 文章写作路由默认收起栏目面板。 */
+	editor: boolean;
+	permissions: readonly string[];
+}
+
+type PageSpec = Omit<AdminPage, "section"> & { path: string };
+type CatalogEntry = Pick<AdminNavEntry, "label" | "icon"> &
+	({ pages: readonly [PageSpec, ...PageSpec[]] } | { children: readonly CatalogEntry[] });
+type CatalogSection = Omit<AdminNavSection, "entries"> & {
+	entries: readonly CatalogEntry[];
+	landing?: PageSpec;
+};
+
+function page(
+	path: string,
+	title: string,
+	permission: string | string[],
+	editor = false,
+): PageSpec {
+	return {
+		path,
+		title,
+		permissions: typeof permission === "string" ? [permission] : permission,
+		editor,
+	};
+}
+
+// 第一项是栏目目的地；详情、旧书签随所属栏目登记，但不生成没有实体 ID 的链接。
+function link(label: string, icon: LucideIcon, ...pages: [PageSpec, ...PageSpec[]]): CatalogEntry {
+	return { label, icon, pages };
+}
+
+function group(label: string, icon: LucideIcon, ...children: CatalogEntry[]): CatalogEntry {
+	return { label, icon, children };
+}
+
+function setting(slug: string, label: string, icon: LucideIcon, ...aliases: PageSpec[]) {
+	return link(label, icon, page(`/admin/settings/${slug}`, label, "settings:view"), ...aliases);
+}
+
+const catalog: readonly CatalogSection[] = [
+	{
+		id: "overview",
+		label: "概览",
+		icon: LayoutDashboard,
+		landing: page("/admin", "概览", "admin:access"),
+		entries: [],
+	},
+	{
+		id: "content",
+		label: "内容",
+		icon: BookOpenText,
+		entries: [
+			group(
+				"文章",
+				FileText,
+				link(
+					"文章管理",
+					FileText,
+					page("/admin/posts", "文章管理", "post:view"),
+					page("/admin/posts/$id", "编辑文章", "post:view", true),
+				),
+				link(
+					"新建文章",
+					FilePenLine,
+					page("/admin/posts/new", "新建文章", "post:create", true),
+				),
+				link(
+					"系列书管理",
+					Library,
+					page("/admin/series", "系列书管理", "series:view"),
+					page("/admin/series/$id", "系列书详情", "series:view"),
+				),
+			),
+			link(
+				"手记",
+				NotebookPen,
+				page("/admin/notes", "笔记管理", "note:view"),
+				page("/admin/notes/$id", "编辑笔记", "note:view"),
+				page("/admin/notes/new", "新建笔记", "note:manage"),
+			),
+			link(
+				"图集",
+				GalleryHorizontalEnd,
+				page("/admin/galleries", "图集管理", "gallery:view"),
+				page("/admin/galleries/$id", "图集工作稿", "gallery:view"),
+			),
+			link("项目", FolderKanban, page("/admin/projects", "项目管理", "project:view")),
+			link("标签", Tag, page("/admin/tags", "标签管理", "tag:view")),
+			link(
+				"转载订阅",
+				Rss,
+				page("/admin/subscriptions", "RSS 订阅管理", "subscription:manage"),
+			),
+		],
+	},
+	{
+		id: "interaction",
+		label: "互动",
+		icon: MessagesSquare,
+		entries: [
+			link("评论", MessageSquare, page("/admin/comments", "评论审核", "comment:view")),
+			link("友链", Link2, page("/admin/friend-links", "友链管理", "friendlink:view")),
+			link("公告", Megaphone, page("/admin/announcements", "公告管理", "announcement:view")),
+		],
+	},
+	{
+		id: "resources",
+		label: "资源",
+		icon: FolderOpen,
+		entries: [
+			link("素材", Images, page("/admin/media", "素材管理", "media:view")),
+			link(
+				"表情",
+				Smile,
+				page("/admin/emojis", "表情管理", ["emoji:view", "customemoji:manage"]),
+			),
+			link("音乐", Music, page("/admin/music", "音乐管理", "music:view")),
+		],
+	},
+	{
+		id: "management",
+		label: "管理",
+		icon: SlidersHorizontal,
+		entries: [
+			group(
+				"人设与 Bot",
+				Bot,
+				link(
+					"人设档案",
+					ContactRound,
+					page("/admin/personas", "人设档案", "persona:view"),
+					page("/admin/personas/$id", "人设档案详情", "persona:view"),
+				),
+				link("聊天 Bot", Bot, page("/admin/chat-bots", "聊天 Bot", "chat:bot-manage")),
+			),
+			group(
+				"成员与权限",
+				Users,
+				link("用户管理", Users, page("/admin/users", "用户管理", "user:view")),
+				link("角色管理", UserCog, page("/admin/roles", "角色管理", "role:view")),
+				link("权限管理", Shield, page("/admin/permissions", "权限管理", "role:view")),
+			),
+			group(
+				"设置",
+				Settings2,
+				setting(
+					"general",
+					"基础信息",
+					Settings2,
+					page("/admin/settings", "基础信息", "settings:view"),
+				),
+				setting("auth", "认证", Shield),
+				setting("github", "GitHub", GitBranch),
+				setting("profile", "关于", User),
+				setting("about", "关于页配置", LayoutPanelLeft),
+				setting("window", "窗", CloudSun),
+				setting("llm", "LLM 配置", Bot),
+				setting("rate-limit", "请求限流", Shield),
+				setting("image", "图片与缓存", Images),
+				setting("upload-queue", "上传队列", FolderKanban),
+				setting("code-runner", "代码运行器", Cpu),
+			),
+			group(
+				"系统",
+				Activity,
+				link(
+					"系统面板",
+					Activity,
+					page("/admin/system", "系统面板", ["system:view", "system:manage"]),
+				),
+				link("实时状态", RadioTower, page("/admin/presence", "实时状态", "presence:view")),
+				link("MCP 接入", KeyRound, page("/admin/mcp", "MCP 接入", "mcp:manage-tokens")),
+				link("操作日志", ScrollText, page("/admin/logs", "操作日志", "log:view")),
+			),
+		],
+	},
+];
+
+function visibleEntries(
+	entries: readonly CatalogEntry[],
+	grants: ReadonlySet<string>,
+): AdminNavEntry[] {
+	const visible: AdminNavEntry[] = [];
+	for (const entry of entries) {
+		const { label, icon } = entry;
+		if ("children" in entry) {
+			const children = visibleEntries(entry.children, grants);
+			if (children.length) visible.push({ label, icon, children });
+		} else {
+			const [destination] = entry.pages;
+			if (grants.has("*") || destination.permissions.some((code) => grants.has(code))) {
+				visible.push({ label, icon, to: destination.path });
+			}
+		}
+	}
+	return visible;
+}
+
+/** 仅返回后台访问者有真实目的地的分区；栏目权限互不继承。 */
+export function getAdminSections(permissions: readonly string[]): AdminNavSection[] {
+	const grants = new Set(permissions);
+	if (!grants.has("*") && !grants.has("admin:access")) return [];
+	const sections: AdminNavSection[] = [];
+	for (const { id, label, icon, entries, landing } of catalog) {
+		const visible = visibleEntries(entries, grants);
+		if (landing || visible.length) sections.push({ id, label, icon, entries: visible });
+	}
+	return sections;
+}
+
+const pages = new Map<string, AdminPage>();
+function indexPage(section: AdminSectionId, { path, ...metadata }: PageSpec) {
+	pages.set(path, { section, ...metadata });
+}
+function indexEntries(section: AdminSectionId, entries: readonly CatalogEntry[]) {
+	for (const entry of entries) {
+		if ("children" in entry) indexEntries(section, entry.children);
+		else for (const spec of entry.pages) indexPage(section, spec);
+	}
+}
+for (const { id, entries, landing } of catalog) {
+	if (landing) indexPage(id, landing);
+	indexEntries(id, entries);
+}
+
+/** 精确页面优先；详情只匹配完整的单段 ID，不吞同名前缀或额外路径。 */
+export function resolveAdminPage(pathname: string): AdminPage | undefined {
+	const path = pathname.replace(/\/$/, "");
+	return pages.get(path) ?? pages.get(path.replace(/\/[^/]+$/, "/$id"));
+}

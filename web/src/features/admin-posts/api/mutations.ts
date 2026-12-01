@@ -1,3 +1,4 @@
+import { adminNavigationRootKey } from "@entities/admin-stats/api/navigation";
 import { apiDelete, apiPatch, apiPost, apiPut } from "@shared/api/request";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
@@ -13,11 +14,14 @@ import { adminPostKeys } from "./keys";
 /** useInvalidateAdminPosts - 失效后台文章全部列表与详情缓存 */
 const useInvalidateAdminPosts = () => {
 	const qc = useQueryClient();
-	return () =>
-		Promise.all([
+	// 导航读数异步更新，不让侧栏请求延迟文章保存与编辑器反馈。
+	return () => {
+		void qc.invalidateQueries({ queryKey: adminNavigationRootKey });
+		return Promise.all([
 			qc.invalidateQueries({ queryKey: adminPostKeys.all }),
 			qc.invalidateQueries({ queryKey: ["posts"] }),
 		]);
+	};
 };
 
 /**

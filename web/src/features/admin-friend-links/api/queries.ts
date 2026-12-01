@@ -1,3 +1,4 @@
+import { adminNavigationRootKey } from "@entities/admin-stats/api/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import type { FriendLinkListQuery, FriendLinkManualRequest } from "../model/types";
@@ -11,19 +12,12 @@ export const useFriendLinks = (query: FriendLinkListQuery = {}) =>
 		queryFn: () => api.listFriendLinks(query),
 	});
 
-/** 待审核数量,后台菜单角标消费 */
-export const usePendingFriendLinkCount = () =>
-	useQuery({
-		queryKey: friendLinkKeys.pendingCount(),
-		queryFn: () => api.countPendingFriendLinks(),
-	});
-
-/** 友链变更后失效后台全部列表 + 待审核计数 */
+/** 审核完成后同时刷新列表和侧栏待办。 */
 const useInvalidateFriendLinks = () => {
 	const qc = useQueryClient();
 	return () => {
 		qc.invalidateQueries({ queryKey: friendLinkKeys.adminLists() });
-		qc.invalidateQueries({ queryKey: friendLinkKeys.pendingCount() });
+		void qc.invalidateQueries({ queryKey: adminNavigationRootKey });
 	};
 };
 

@@ -1,0 +1,4 @@
+/* 变形浮层把阴影画在面板的兄弟节点，不能在内容上移除暗色描边。 */
+.v-morph__layer:has(> .admin-account-menu) > .v-morph__shadow {
+	box-shadow: var(--shadow-soft);
+}
