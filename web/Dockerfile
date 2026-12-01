@@ -1,44 +1,16 @@
 # syntax=docker/dockerfile:1
 # 2.0 SSR（TanStack Start + Vite 8）：vite build 产出 dist/server/server.js（裸 { fetch } handler）
-# 由 server.mjs 用 srvx 桥接 node:http 监听；builder 阶段 prune 出生产依赖，runtime 阶段 COPY dist + node_modules
+# 由 server.mjs 用 srvx 桥接 node:http 监听；prod-deps 独立裁剪生产依赖以稳定分层缓存，runtime 先 COPY node_modules 再 COPY dist
 
-# ─── 阶段 1：依赖安装 ───────────────────────────────────
-FROM node:22-alpine AS deps
+# ─── 阶段 0：pnpm 基础环境 ──────────────────────────────
+FROM node:22-alpine AS pnpm-base
 
 RUN corepack enable
 
 WORKDIR /app
-
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY packages/agent-status/package.json ./packages/agent-status/package.json
-COPY packages/mascot/package.json ./packages/mascot/package.json
-COPY packages/ui/package.json ./packages/ui/package.json
-
-# postinstall 脚本会把 pdf.worker.min.mjs 复制到 public/，deps 阶段没有源码，
-# 需预先创建 public/ 否则 ENOENT
-RUN mkdir -p public
 
 # corepack 首次下载 pnpm tarball 用 Node fetch 无重试，registry 偶发 502/超时会直接中断构建；
-# pnpm --version 触发 corepack 下载（无 packageManager 字段时隐式取最新版），退避重试覆盖瞬时故障
-RUN for i in 1 2 3 4 5; do \
-      pnpm --version && exit 0; \
-      echo "corepack 下载 pnpm 失败，重试 $i/5（等待 $((i * 10))s）" >&2; \
-      sleep $((i * 10)); \
-    done; exit 1
-
-RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile
-
-# ─── 阶段 2：构建 SSR 产物 ───────────────────────────────
-FROM node:22-alpine AS builder
-
-RUN corepack enable
-
-WORKDIR /app
-
-# CI=true：pnpm 在 CI 模式下不会因 node_modules 与 lockfile 状态不一致而交互式确认
-ENV CI=true
-
-# corepack 缓存不跨阶段共享，builder 需重新下载 pnpm（同退避重试）
+# 仅复制 package.json 触发 corepack 预热（无 packageManager 字段时隐式取最新版），供后续阶段共享
 COPY package.json ./
 RUN for i in 1 2 3 4 5; do \
       pnpm --version && exit 0; \
@@ -46,7 +18,38 @@ RUN for i in 1 2 3 4 5; do \
       sleep $((i * 10)); \
     done; exit 1
 
-COPY --from=deps /app/node_modules ./node_modules
+# ─── 阶段 1：全量依赖安装（供构建阶段使用） ─────────────
+FROM pnpm-base AS deps
+
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/agent-status/package.json ./packages/agent-status/package.json
+COPY packages/inkline/package.json ./packages/inkline/package.json
+COPY packages/kanban/package.json ./packages/kanban/package.json
+COPY packages/mascot/package.json ./packages/mascot/package.json
+COPY packages/react-tweet/package.json ./packages/react-tweet/package.json
+COPY packages/theme/package.json ./packages/theme/package.json
+COPY packages/ui/package.json ./packages/ui/package.json
+
+# postinstall 脚本会把 pdf.worker.min.mjs 复制到 public/，deps 阶段没有源码，
+# 需预先创建 public/ 否则 ENOENT
+RUN mkdir -p public
+
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile
+
+# ─── 阶段 2：生产依赖裁剪（仅随锁文件变化失效） ─────────
+FROM deps AS prod-deps
+
+# 独立于业务源码与构建步骤裁剪 devDependencies，避免每次构建改动 node_modules 导致运行时大层缓存失效；
+# 复用 deps 阶段结果，避免并发重复拉取 pnpm 依赖
+ENV CI=true
+RUN pnpm prune --prod
+
+# ─── 阶段 3：构建 SSR 产物 ───────────────────────────────
+FROM deps AS builder
+
+# CI=true：pnpm 在 CI 模式下不会因 node_modules 与 lockfile 状态不一致而交互式确认
+ENV CI=true
+
 COPY . .
 
 # 构建期注入 Vite 环境变量（见 web/src/shared/config/env.ts）
@@ -63,10 +66,7 @@ ENV VITE_API_BASE_URL=$VITE_API_BASE_URL \
 
 RUN pnpm run build
 
-# 剪掉开发依赖，只保留运行时依赖（server.js 运行需要 react、axios 等）
-RUN pnpm prune --prod
-
-# ─── 阶段 3：运行时 ─────────────────────────────────────
+# ─── 阶段 4：运行时 ─────────────────────────────────────
 FROM node:22-alpine
 
 WORKDIR /app
@@ -76,12 +76,11 @@ ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=3000
 
-# 复制构建产物（dist/server/server.js 是裸 { fetch } handler）、生产依赖、srvx 启动器
+# 先复制稳定的生产依赖层，再复制每次构建变化的 dist，使服务器拉取镜像时可复用 node_modules 层
+COPY --from=prod-deps /app/node_modules ./node_modules
+COPY package.json server.mjs ./
+# 构建产物（dist/server/server.js 是裸 { fetch } handler）放在最顶层
 COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/package.json ./package.json
-# server.mjs 在仓库根，构建时 COPY 进 builder 后再带到 runtime
-COPY --from=builder /app/server.mjs ./server.mjs
 
 EXPOSE 3000
 
