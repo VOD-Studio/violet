@@ -1,0 +1,68 @@
+import { expect, test } from "@playwright/test";
+import { loadClient } from "./client";
+import { authenticated, openClientPage } from "./support";
+
+test("批量导入逐篇报告，修正封面地址后只提交失败的文件", async ({ context, page }) => {
+	await loadClient(context);
+	await authenticated(context, ["admin:access", "post:view", "post:create"]);
+	const writes: { title: string; cover_image?: string; content_md: string }[] = [];
+	await context.route("**/api/v1/admin/posts/import-markdown/prepare", (route) => {
+		const { files } = route.request().postDataJSON() as {
+			files: { filename: string; front_matter: string }[];
+		};
+		return route.fulfill({
+			json: {
+				data: files.map(({ filename, front_matter }) => ({
+					title: filename,
+					cover: front_matter.match(/^cover: (.+)$/m)?.[1],
+				})),
+			},
+		});
+	});
+	await context.route("**/api/v1/admin/posts/import-markdown", (route) => {
+		const draft = route.request().postDataJSON();
+		writes.push(draft);
+		return route.fulfill({
+			status: 201,
+			json: { data: { id: String(writes.length), title: draft.title, status: "draft" } },
+		});
+	});
+	await openClientPage(page, "/admin/posts");
+	const trigger = page.getByRole("button", { name: "导入 Markdown" });
+	await trigger.focus();
+	await page.keyboard.press("Enter");
+	const dialog = page.getByRole("dialog", { name: "导入 Markdown" });
+	const input = dialog.getByLabel("选择 Markdown 和图片");
+	await input.setInputFiles([
+		{ name: "普通.md", mimeType: "text/markdown", buffer: Buffer.from("## 正文") },
+		{
+			name: "带封面.md",
+			mimeType: "text/markdown",
+			buffer: Buffer.from("---\ncover: 缺少.png\n---\n带封面"),
+		},
+	]);
+	await dialog.getByRole("button", { name: "生成草稿" }).click();
+	await expect(dialog.getByText(/已生成 1 篇草稿，1 篇未导入/)).toBeVisible();
+	await expect(dialog.getByText(/封面 缺少.png 未就绪/)).toBeVisible();
+	await expect(dialog.getByRole("link", { name: "编辑草稿：普通.md" })).toHaveAttribute(
+		"href",
+		"/admin/posts/1",
+	);
+	await input.setInputFiles({
+		name: "带封面.md",
+		mimeType: "text/markdown",
+		buffer: Buffer.from("---\ncover: https://example.org/new.png\n---\n修复后的文档"),
+	});
+	await dialog.getByRole("button", { name: "生成草稿" }).click();
+	await expect(dialog.getByText(/已生成 2 篇草稿，0 篇未导入/)).toBeVisible();
+	expect(writes).toEqual([
+		{ title: "普通.md", content_md: "## 正文" },
+		{
+			title: "带封面.md",
+			cover_image: "https://example.org/new.png",
+			content_md: "修复后的文档",
+		},
+	]);
+	await page.keyboard.press("Escape");
+	await expect(trigger).toBeFocused();
+});
