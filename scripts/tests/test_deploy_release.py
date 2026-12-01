@@ -43,6 +43,10 @@ class FakeDeployment(DEPLOY.Deployment):
         self.stopped = set()
         self.source_revision = None
         self.dirty_source = False
+        self.logs = []
+
+    def log(self, message):
+        self.logs.append(message)
 
     def actual_image(self, component, require_running=True):
         if require_running and component in self.stopped:
@@ -190,6 +194,8 @@ class Arguments(unittest.TestCase):
             ["--rollback", "v1.0.0", "--component", "web"],
             ["--rollback", "../v1.0.0"],
             ["--rollback", ""],
+            ["--manifest", "candidate.json", "--pull-attempts", "0"],
+            ["--manifest", "candidate.json", "--pull-timeout", "0"],
         )
         for argv in invalid:
             with self.subTest(argv=argv), mock.patch("sys.stderr"):
@@ -762,6 +768,37 @@ class Transactions(unittest.TestCase):
         DEPLOY.write_json(self.manifest, self.candidate)
         with self.assertRaisesRegex(DEPLOY.DeployError, "GHCR digest"):
             self.deployment.execute()
+
+    def test_pull_image_uses_configured_timeout_attempts_and_logs_progress(self):
+        self.args.pull_attempts = 2
+        self.args.pull_timeout = 123
+        timeouts = []
+        def flaky_pull(command, **kwargs):
+            timeouts.append(kwargs.get("timeout"))
+            if len(timeouts) == 1:
+                raise subprocess.TimeoutExpired(command, kwargs["timeout"], output="secret-out", stderr="secret-err")
+            return subprocess.CompletedProcess(command, 0, "", "")
+        self.deployment.run = flaky_pull
+        with mock.patch.object(DEPLOY.time, "sleep") as sleep:
+            self.deployment.pull_image(digest("web", "9"))
+        self.assertEqual(timeouts, [123, 123])
+        sleep.assert_called_once_with(1)
+        joined = "\n".join(self.deployment.logs)
+        self.assertIn("attempt 1/2, timeout 123s", joined)
+        self.assertIn("command timed out after 123s", joined)
+        self.assertIn("attempt 2/2, timeout 123s", joined)
+        self.assertIn("Pulled ", joined)
+        self.assertNotIn("secret-", joined)
+
+    def test_pull_image_raises_after_exhausting_attempts(self):
+        self.args.pull_attempts = 2
+        self.args.pull_timeout = 45
+        def always_timeout(command, **kwargs):
+            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+        self.deployment.run = always_timeout
+        with mock.patch.object(DEPLOY.time, "sleep") as sleep, self.assertRaises(subprocess.TimeoutExpired):
+            self.deployment.pull_image(digest("web", "8"))
+        sleep.assert_called_once_with(1)
 
 
 if __name__ == "__main__":

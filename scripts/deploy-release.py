@@ -94,6 +94,9 @@ class Deployment:
         self.images_file = self.root / ".release-images.json"
         self.schema_path = self.state / "schema.json"
 
+    def log(self, message):
+        print(f"[deploy] {message}", flush=True)
+
     def run(self, command, *, env=None, check=True, cwd=None, timeout=600):
         result = subprocess.run(command, cwd=cwd or self.root, env=env,
                                 text=True, capture_output=True, timeout=timeout)
@@ -114,12 +117,23 @@ class Deployment:
         return json.loads(self.run(["docker", "image", "inspect", name]).stdout)[0]["Id"]
 
     def pull_image(self, name):
-        for attempt in range(3):
+        attempts = self.args.pull_attempts
+        timeout = self.args.pull_timeout
+        for attempt in range(attempts):
+            started = time.monotonic()
+            self.log(f"Pulling {name} (attempt {attempt + 1}/{attempts}, timeout {timeout}s)")
             try:
-                self.run(["docker", "pull", name])
+                self.run(["docker", "pull", name], timeout=timeout)
+                elapsed = time.monotonic() - started
+                self.log(f"Pulled {name} in {elapsed:.1f}s")
                 return
-            except (DeployError, subprocess.TimeoutExpired):
-                if attempt == 2:
+            except (DeployError, subprocess.TimeoutExpired) as error:
+                elapsed = time.monotonic() - started
+                self.log(
+                    f"Pull failed for {name} (attempt {attempt + 1}/{attempts}, {elapsed:.1f}s): "
+                    f"{error_summary(error)}"
+                )
+                if attempt + 1 == attempts:
                     raise
                 time.sleep(2 ** attempt)
 
@@ -394,6 +408,10 @@ class Deployment:
                     candidate[component + "_image"] = previous[component + "_image"]
             source = self.args.source_root
         transaction = uuid.uuid4().hex
+        self.log(
+            f"Starting {'rollback' if rollback else 'deploy'} transaction {transaction[:12]} "
+            f"for {candidate['version']} (component={self.args.component})"
+        )
         candidate["transaction"] = transaction
         candidate["api_deployed_at"] = previous.get("api_deployed_at")
         workspace = self.state / "transactions" / transaction
@@ -409,6 +427,7 @@ class Deployment:
         nginx_source = source / "nginx.json" if rollback else source / "deploy/nginx/xunrua.top"
         nginx = json.loads(nginx_source.read_text()) if rollback else {"content": nginx_source.read_text()}
         write_json(new_config / "nginx.json", nginx)
+        self.log("Validating compose configuration")
         self.compose(candidate, "config", "--quiet", config_root=new_config)
         for component in ("api", "web"):
             image = candidate[component + "_image"]
@@ -438,6 +457,7 @@ class Deployment:
         migration_completed = False
         try:
             if not rollback and self.args.component in ("both", "api"):
+                self.log("Running database migrations")
                 self.compose(candidate, "run", "--rm", "--no-deps", "--entrypoint", "/migrate", "api", "up", config_root=new_config)
             candidate["schema_version"] = self.schema()
             self.validate_migration_bundle(candidate)
@@ -452,6 +472,7 @@ class Deployment:
                 write_json(old_config / "manifest.json", previous)
             pending["phase"] = "preparing"
             write_json(self.pending_path, pending)
+            self.log("Staging static assets")
             self.stage_assets(candidate)
             if candidate["api_image"] != previous["api_image"]:
                 candidate["api_deployed_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
@@ -459,9 +480,11 @@ class Deployment:
             pending["phase"] = "switching"
             write_json(self.pending_path, pending)
             switched = True
+            self.log("Switching containers and reloading nginx")
             self.install_config(new_config)
             self.compose(candidate, "up", "-d", "--no-build", "--no-deps", "api", "web")
             self.reload_nginx()
+            self.log("Verifying public release health")
             self.wait_healthy(candidate)
             write_json(new_config / "manifest.json", candidate)
             if not archive.exists():
@@ -471,6 +494,7 @@ class Deployment:
             self.pending_path.unlink()
         except BaseException as error:
             if switched or migration_completed:
+                self.log(f"Deployment failed ({error_summary(error)}); restoring previous release {previous['version']}")
                 # A second cancellation must not interrupt restoration of the previous release.
                 with ignore_termination():
                     try:
@@ -525,6 +549,8 @@ def arguments(argv=None):
     parser.add_argument("--site-url", default="https://xunrua.top")
     parser.add_argument("--health-attempts", type=int, default=15)
     parser.add_argument("--health-interval", type=float, default=6)
+    parser.add_argument("--pull-attempts", type=int, default=3)
+    parser.add_argument("--pull-timeout", type=int, default=300)
     result = parser.parse_args(argv)
     if result.resume and result.rollback is not None:
         parser.error("--resume requires --manifest and cannot be combined with --rollback")
@@ -535,6 +561,8 @@ def arguments(argv=None):
             parser.error("Rollback restores a complete release; --component must be both")
     if result.health_attempts < 1 or result.health_interval < 0:
         parser.error("Health attempts must be positive and interval nonnegative")
+    if result.pull_attempts < 1 or result.pull_timeout < 1:
+        parser.error("Pull attempts and pull timeout must be positive")
     result.source_root = result.source_root.resolve()
     return result
 
