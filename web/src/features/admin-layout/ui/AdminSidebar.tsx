@@ -1,5 +1,6 @@
 import { useNavigationSummary } from "@entities/admin-stats/api/navigation";
 import type { AdminSectionId } from "@entities/admin-stats/model/navigation";
+import { Link } from "@tanstack/react-router";
 import { iconProps, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@violet/ui";
 import { ChevronsRight } from "lucide-react";
 import {
@@ -83,12 +84,12 @@ export function AdminSidebar({
 	useLayoutEffect(() => {
 		if (!returnFocus.current) return;
 		const target = expanded
-			? nav.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')
+			? nav.current?.querySelector<HTMLElement>(".admin-rail__button[data-selected]")
 			: expand.current;
 		target?.focus({ preventScroll: true });
 		returnFocus.current = false;
 	}, [expanded]);
-	const onRailFocus: FocusEventHandler<HTMLButtonElement> = (event) => {
+	const onRailFocus: FocusEventHandler<HTMLElement> = (event) => {
 		if (returnFocus.current) event.preventDefault();
 	};
 	const togglePanel: MouseEventHandler<HTMLButtonElement> = (event) => {
@@ -99,20 +100,40 @@ export function AdminSidebar({
 	};
 	const renderTrigger = (item: AdminNavSection) => {
 		const pending = data?.pending[item.id];
-		return (
-			<button
-				type="button"
-				className="admin-rail__button"
-				aria-label={item.label}
-				aria-pressed={item.id === section?.id}
-				aria-description={pending ? `${pending} 项待处理` : undefined}
-			>
+		const overview = item.id === "overview";
+		const currentOverview = overview && page.section === "overview";
+		const props = {
+			className: "admin-rail__button",
+			"aria-label": item.label,
+			"aria-description": pending ? `${pending} 项待处理` : undefined,
+			"data-selected": item.id === section?.id || undefined,
+		};
+		const content = (
+			<>
 				<item.icon {...iconProps(18)} />
 				{pending !== undefined && pending > 0 && (
 					<span className="admin-rail__badge" data-theme="violet" aria-hidden="true">
 						{pending > 99 ? "99+" : pending}
 					</span>
 				)}
+			</>
+		);
+		if (overview && (expanded || !currentOverview)) {
+			return (
+				<Link {...props} to="/admin" activeOptions={{ exact: true }}>
+					{content}
+				</Link>
+			);
+		}
+		return (
+			<button
+				{...props}
+				type="button"
+				aria-label={currentOverview ? "概览，今天摘要" : item.label}
+				aria-current={currentOverview ? "page" : undefined}
+				aria-pressed={currentOverview ? undefined : item.id === section?.id}
+			>
+				{content}
 			</button>
 		);
 	};
@@ -164,6 +185,7 @@ export function AdminSidebar({
 									key={`${pathname}:${desktop}`}
 									sections={sections}
 									desktop={desktop}
+									currentSection={page.section}
 									flyout={flyout}
 									setFlyout={setFlyout}
 									renderTrigger={renderTrigger}

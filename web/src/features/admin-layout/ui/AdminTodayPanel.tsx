@@ -43,7 +43,7 @@ function TodayMetrics({
 		queues.find((item) => item.canView && (summary?.counts[item.path] ?? 0) > 0) ??
 		queues.find((item) => item.canView);
 	const metrics = [
-		{ label: "今日浏览", value: summary?.counts.today_views, to: "/admin" },
+		{ label: "今日浏览", value: summary?.counts.today_views },
 		{ label: "待处理", value: total, to: queue?.path },
 		...(can("post:view")
 			? [
@@ -110,13 +110,9 @@ function TodayMetrics({
 					}
 					onNavigate={onNavigate}
 				/>
-			) : (
-				<AdminPanelAction
-					to={queue?.path ?? "/admin"}
-					label={queue ? "查看待办" : "打开概览"}
-					onNavigate={onNavigate}
-				/>
-			)}
+			) : queue ? (
+				<AdminPanelAction to={queue.path} label="查看待办" onNavigate={onNavigate} />
+			) : null}
 		</>
 	);
 }

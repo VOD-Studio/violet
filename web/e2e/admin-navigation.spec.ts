@@ -16,8 +16,8 @@ test("桌面分区预览不换页，进入写作临时让出空间，后退恢�
 	const rail = page.getByRole("navigation", { name: "后台分区" });
 	const original = page.url();
 	await expect(page.getByRole("heading", { level: 1, name: "操作日志" })).toBeVisible();
-	await rail.getByRole("button", { name: "概览" }).click();
-	await expect(page.getByRole("heading", { name: "今天" })).toBeVisible();
+	await rail.getByRole("button", { name: "互动" }).click();
+	await expect(page.getByRole("region", { name: "互动分区", exact: true })).toBeVisible();
 	await expect(page).toHaveURL(original);
 	await rail.getByRole("button", { name: "内容" }).click();
 	const content = page.getByRole("region", { name: "内容分区", exact: true });
@@ -36,6 +36,48 @@ test("桌面分区预览不换页，进入写作临时让出空间，后退恢�
 		"true",
 	);
 });
+
+for (const mode of ["桌面展开", "桌面收起", "手机"] as const) {
+	test(`${mode}从其他页一次激活概览链接，今日浏览仅为读数`, async ({ context, page }) => {
+		if (mode === "手机") await page.setViewportSize({ width: 390, height: 844 });
+		await operator(context, ["*"]);
+		await openClientPage(page, "/admin/logs");
+		const rail = page.getByRole("navigation", { name: "后台分区" });
+		const overview = rail.getByRole("link", { name: "概览", exact: true });
+		if (mode === "桌面收起") {
+			await page.getByRole("button", { name: "收起侧边栏" }).click();
+			await overview.hover();
+			await expect(page.getByRole("dialog", { name: "概览分区" })).toBeVisible();
+			await expect(page).toHaveURL(/\/admin\/logs$/);
+			await page.clock.install();
+		}
+		await expect(overview).toHaveAttribute("href", "/admin");
+		if (mode === "桌面展开") await overview.press("Enter");
+		else await overview.click();
+		await expect(page.getByRole("heading", { level: 1, name: "概览" })).toBeFocused();
+		await expect(page).toHaveURL(/\/admin\/?$/);
+		// 点击后指针仍在原处；换页导致的 pointerenter 不能延时重开摘要。
+		if (mode === "桌面收起") await page.clock.runFor(700);
+		const preview = page.getByRole("dialog", { name: "概览分区" });
+		await expect(preview).not.toBeVisible();
+		if (mode !== "桌面展开") {
+			const todayButton = rail.getByRole("button", { name: "概览，今天摘要" });
+			await expect(todayButton).toHaveAttribute("aria-expanded", "false");
+			await todayButton.press("Enter");
+			await expect(todayButton).toHaveAttribute("aria-expanded", "true");
+		}
+		const today =
+			mode === "桌面展开"
+				? page.getByRole("region", { name: "概览分区", exact: true })
+				: preview;
+		await expect(today.getByText("今日浏览", { exact: true })).toBeVisible();
+		await expect(today.getByRole("link", { name: /今日浏览/ })).toHaveCount(0);
+		await expect(today.getByRole("link", { name: /查看日程/ })).toHaveAttribute(
+			"href",
+			/\/admin\/posts\?status=scheduled$/,
+		);
+	});
+}
 
 test("收起态悬停预览、点击钉住、键盘进入链接，关闭后不展开侧栏", async ({ context, page }) => {
 	await operator(context, ["*"]);

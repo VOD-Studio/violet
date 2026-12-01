@@ -140,8 +140,8 @@
 	outline-offset: 2px;
 }
 
-.admin-rail__button[aria-pressed="true"],
-.admin-rail__button[aria-expanded="true"] {
+.admin-rail__button[data-selected],
+.admin-rail__slot .admin-rail__button[aria-controls] {
 	background: color-mix(in oklab, var(--rail-ink) 11%, transparent);
 	color: var(--rail-ink);
 }
@@ -280,7 +280,7 @@
 
 @media (width >= 48rem) {
 	/* 把 12px 浮卡间距和 6px 箭头之间的路径也算作触发器；慢移无需赶在收起计时器前到达。 */
-	.admin-rail__button[aria-haspopup="dialog"][aria-expanded="true"]::after {
+	.admin-rail__slot .admin-rail__button[aria-controls]::after {
 		position: absolute;
 		inset: 0 auto 0 100%;
 		width: 18px;

@@ -11,6 +11,7 @@ function Rail() {
 		<AdminRailFlyout
 			sections={getAdminSections(["*"])}
 			desktop
+			currentSection="management"
 			flyout={flyout}
 			setFlyout={setFlyout}
 			renderTrigger={(section) => <button type="button">{section.label}</button>}

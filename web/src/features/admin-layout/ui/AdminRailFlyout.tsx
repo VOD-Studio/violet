@@ -27,9 +27,10 @@ export interface RailFlyoutState {
 export interface AdminRailFlyoutProps {
 	sections: readonly AdminNavSection[];
 	desktop: boolean;
+	currentSection: AdminSectionId;
 	flyout: RailFlyoutState | null;
 	setFlyout: Dispatch<SetStateAction<RailFlyoutState | null>>;
-	/** 返回单一按钮，须透传原生事件和 ARIA 属性，不能另加可聚焦外壳。 */
+	/** 概览可直接导航；其余触发器是按钮。两者都须透传原生事件和 ARIA 属性。 */
 	renderTrigger: (section: AdminNavSection) => ReactElement;
 	/** 只渲染当前分区；退场沿用关闭前的内容，不展示下一次查询的结果。 */
 	renderPanel: (section: AdminNavSection) => ReactNode;
@@ -44,6 +45,7 @@ export interface AdminRailFlyoutProps {
 export function AdminRailFlyout({
 	sections,
 	desktop,
+	currentSection,
 	flyout,
 	setFlyout,
 	renderTrigger,
@@ -56,6 +58,7 @@ export function AdminRailFlyout({
 	const panel = useRef<HTMLDivElement>(null);
 	const timer = useRef<number>(undefined);
 	const activated = useRef(false);
+	const awaitingTodayMove = useRef(false);
 	const tabbing = useRef(false);
 	const last = useRef<{ label: string; content: ReactNode } | null>(null);
 	const section = flyout && sections.find((item) => item.id === flyout.id);
@@ -130,30 +133,54 @@ export function AdminRailFlyout({
 
 	return (
 		<Popover open={!!section} onOpenChange={(next) => !next && dismiss()}>
-			{sections.map((item) => (
-				<div key={item.id} className="admin-rail__slot">
-					<Slot.Root
-						aria-haspopup="dialog"
-						aria-expanded={flyout?.id === item.id}
-						aria-controls={flyout?.id === item.id ? id : undefined}
-						onPointerEnter={(event) => enter(event, item)}
-						onPointerLeave={leave}
-						onPointerDown={() => {
-							tabbing.current = false;
-						}}
-						onKeyDown={(event) => {
-							tabbing.current = event.key === "Tab";
-						}}
-						onClick={(event) => {
-							stopTimer();
-							if (flyout?.id === item.id && flyout.pinned) dismiss();
-							else show(item, event.currentTarget, true);
-						}}
-					>
-						{renderTrigger(item)}
-					</Slot.Root>
-				</div>
-			))}
+			{sections.map((item) => {
+				const directLink = item.id === "overview" && currentSection !== "overview";
+				const todayButton = item.id === "overview" && !directLink;
+				return (
+					<div key={item.id} className="admin-rail__slot">
+						<Slot.Root
+							aria-haspopup={directLink ? undefined : "dialog"}
+							aria-expanded={directLink ? undefined : flyout?.id === item.id}
+							aria-controls={flyout?.id === item.id ? id : undefined}
+							onPointerEnter={(event) => {
+								if (todayButton) {
+									stopTimer();
+									awaitingTodayMove.current = true;
+								} else enter(event, item);
+							}}
+							onPointerMove={
+								todayButton
+									? (event) => {
+											// 原位置的链接换成摘要按钮时也会触发 enter，但指针并没有移入。
+											if (!awaitingTodayMove.current) return;
+											if (!event.movementX && !event.movementY) return;
+											awaitingTodayMove.current = false;
+											enter(event, item);
+										}
+									: undefined
+							}
+							onPointerLeave={leave}
+							onPointerDown={() => {
+								tabbing.current = false;
+							}}
+							onKeyDown={(event) => {
+								tabbing.current = event.key === "Tab";
+							}}
+							onClick={(event) => {
+								awaitingTodayMove.current = false;
+								if (directLink || (flyout?.id === item.id && flyout.pinned)) {
+									dismiss();
+								} else {
+									stopTimer();
+									show(item, event.currentTarget, true);
+								}
+							}}
+						>
+							{renderTrigger(item)}
+						</Slot.Root>
+					</div>
+				);
+			})}
 			{target && <PopoverPrimitive.Anchor virtualRef={{ current: target.button }} />}
 			<PopoverContent
 				ref={panel}
