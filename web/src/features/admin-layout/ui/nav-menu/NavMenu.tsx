@@ -3,6 +3,7 @@ import { cn } from "cn";
 import { NavMenuGroupItem } from "./NavMenuGroupItem";
 import { NavMenuLink } from "./NavMenuLink";
 import { NAV_MENU_GROUPS, NAV_MENU_ITEMS, type NavMenuItem } from "./nav-menu-config";
+import { WeeklyScheduleLink } from "./WeeklyScheduleLink";
 
 /** 判断权限：perms 含通配 "*" 则全可见，否则看 permissions 任一命中 */
 function isVisible(item: NavMenuItem, perms: Set<string>): boolean {
@@ -54,6 +55,9 @@ export function NavMenu({
 			{visibleItems
 				.filter((item) => !item.group)
 				.map((item) => renderItem(item, onNavigate, collapsed))}
+			{(userPerms.has("*") || userPerms.has("post:view")) && (
+				<WeeklyScheduleLink onNavigate={onNavigate} collapsed={collapsed} />
+			)}
 			{NAV_MENU_GROUPS.map((group) => {
 				const items = visibleItems.filter((item) => item.group === group.key);
 				if (items.length === 0) return null;

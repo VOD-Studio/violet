@@ -56,6 +56,8 @@ vi.mock("@features/admin-friend-links/ui/FriendLinkNavBadge", () => ({
 	FriendLinkNavBadge: () => null,
 }));
 
+vi.mock("../WeeklyScheduleLink", () => ({ WeeklyScheduleLink: () => null }));
+
 import { useAdminSidebarStore } from "../../admin-sidebar-store";
 import { NavMenu } from "../NavMenu";
 
