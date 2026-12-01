@@ -179,6 +179,13 @@ function AdminPostsPage() {
 
 	const posts = data?.data ?? [];
 
+	const handleMarkdownImported = async (inSeries: boolean) => {
+		const updates = [queryClient.invalidateQueries({ queryKey: adminPostsRootKey })];
+		if (inSeries)
+			updates.push(queryClient.invalidateQueries({ queryKey: adminSeriesKeys.all }));
+		await Promise.all(updates);
+	};
+
 	const handleReorder = async (ordered: AdminPostListItem[], expected: AdminPostListItem[]) => {
 		if (reorderLock.current || !canReorder || status === "trashed" || status === "scheduled")
 			return;
@@ -424,19 +431,7 @@ function AdminPostsPage() {
 				action={
 					canCreate ? (
 						<div className="flex flex-wrap justify-end gap-2">
-							<PostMarkdownImport
-								onImported={async (inSeries) => {
-									await Promise.all([
-										queryClient.invalidateQueries({
-											queryKey: adminPostsRootKey,
-										}),
-										inSeries &&
-											queryClient.invalidateQueries({
-												queryKey: adminSeriesKeys.all,
-											}),
-									]);
-								}}
-							/>
+							<PostMarkdownImport onImported={handleMarkdownImported} />
 							<Button size="sm" onClick={() => navigate({ to: "/admin/posts/new" })}>
 								<Plus {...iconProps(14)} />
 								新建文章

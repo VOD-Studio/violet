@@ -1,4 +1,4 @@
-import { useChunkedUpload } from "@features/upload/hooks/use-chunked-upload";
+import { useChunkedUpload } from "@entities/media/hooks/use-chunked-upload";
 import { matchesAcceptedFile } from "@shared/lib/matches-accepted-file";
 import { Link } from "@tanstack/react-router";
 import {
@@ -15,19 +15,22 @@ import {
 } from "@violet/ui";
 import { FileInput, FolderOpen } from "lucide-react";
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
-import type { MarkdownImportResult } from "../lib/import-markdown-draft";
+import type { MarkdownImportResult } from "../model/types";
 
 const markdownTypes = ".md,.markdown";
 const imageTypes = "image/*,.png,.jpg,.jpeg,.webp,.gif,.avif,.svg,.bmp,.tif,.tiff,.ico";
 const imageStatus = { uploaded: "已上传", missing: "缺失", manual: "需手动替换" };
 const filePath = (file: File) => file.webkitRelativePath || file.name;
 
-interface PostMarkdownImportProps {
+/** 导入完成后由页面刷新受影响的列表。 */
+export interface PostMarkdownImportProps {
+	/** 至少生成一篇草稿才通知；有新章节时还需刷新系列列表。 */
 	onImported: (inSeries: boolean) => Promise<void>;
 }
 
 /** 页头入口；成功项在当前批次不再提交，失败项可补选文件后重试。 */
 export function PostMarkdownImport({ onImported }: PostMarkdownImportProps) {
+	const { uploadFile } = useChunkedUpload({ purpose: "post" });
 	const [open, setOpen] = useState(false);
 	const [documents, setDocuments] = useState<Map<string, File>>(() => new Map());
 	const [assets, setAssets] = useState<File[]>([]);
@@ -37,7 +40,6 @@ export function PostMarkdownImport({ onImported }: PostMarkdownImportProps) {
 	const run = useRef<AbortController | null>(null);
 	const fileInput = useRef<HTMLInputElement>(null);
 	const folderInput = useRef<HTMLInputElement>(null);
-	const { uploadFile } = useChunkedUpload({ purpose: "post" });
 	useEffect(() => () => run.current?.abort(), []);
 
 	const files = [...documents.values()];
@@ -79,13 +81,14 @@ export function PostMarkdownImport({ onImported }: PostMarkdownImportProps) {
 		let inSeries = false;
 		try {
 			// 文件读取与图片语法解析仅在浏览器提交时使用，不能进入清单首屏。
-			const { importMarkdownFiles } = await import("../lib/import-markdown-draft");
-			await importMarkdownFiles(
-				remaining,
+			const { importMarkdownFiles } = await import("../model/import-markdown-draft");
+			await importMarkdownFiles({
+				files: remaining,
 				assets,
-				async (file) => (await uploadFile(file, undefined, controller.signal)).url,
-				setActive,
-				(file, result) => {
+				uploadFile,
+				signal: controller.signal,
+				onStart: setActive,
+				onResult: (file, result) => {
 					if (result.ok) {
 						changed = true;
 						inSeries ||= result.inSeries;
@@ -93,8 +96,7 @@ export function PostMarkdownImport({ onImported }: PostMarkdownImportProps) {
 					if (!controller.signal.aborted)
 						setResults((old) => new Map(old).set(file, result));
 				},
-				controller.signal,
-			);
+			});
 		} catch (error) {
 			if (!controller.signal.aborted)
 				setNotice(error instanceof Error ? error.message : "未能加载导入工具，请重试。");

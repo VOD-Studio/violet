@@ -6,6 +6,14 @@ test("批量导入逐篇报告，修正封面地址后只提交失败的文件",
 	await loadClient(context);
 	await authenticated(context, ["admin:access", "post:view", "post:create"]);
 	const writes: { title: string; cover_image?: string; content_md: string }[] = [];
+	const uploads: string[] = [];
+	const imageUrl = "/uploads/post/cover.png";
+	await context.route("**/api/v1/uploads", (route) => {
+		uploads.push(route.request().postDataJSON().purpose);
+		return route.fulfill({
+			json: { data: { instant: true, file_id: "cover", url: imageUrl } },
+		});
+	});
 	await context.route("**/api/v1/admin/posts/import-markdown/prepare", (route) => {
 		const { files } = route.request().postDataJSON() as {
 			files: { filename: string; front_matter: string }[];
@@ -34,7 +42,19 @@ test("批量导入逐篇报告，修正封面地址后只提交失败的文件",
 	const dialog = page.getByRole("dialog", { name: "导入 Markdown" });
 	const input = dialog.getByLabel("选择 Markdown 和图片");
 	await input.setInputFiles([
-		{ name: "普通.md", mimeType: "text/markdown", buffer: Buffer.from("## 正文") },
+		{
+			name: "普通.md",
+			mimeType: "text/markdown",
+			buffer: Buffer.from("---\ncover: 配图.png\n---\n## 正文\n\n![配图](配图.png)"),
+		},
+		{
+			name: "配图.png",
+			mimeType: "image/png",
+			buffer: Buffer.from(
+				"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+				"base64",
+			),
+		},
 		{
 			name: "带封面.md",
 			mimeType: "text/markdown",
@@ -43,6 +63,7 @@ test("批量导入逐篇报告，修正封面地址后只提交失败的文件",
 	]);
 	await dialog.getByRole("button", { name: "生成草稿" }).click();
 	await expect(dialog.getByText(/已生成 1 篇草稿，1 篇未导入/)).toBeVisible();
+	await expect(dialog.getByText(/已上传 · 配图\.png/)).toBeVisible();
 	await expect(dialog.getByText(/封面 缺少.png 未就绪/)).toBeVisible();
 	await expect(dialog.getByRole("link", { name: "编辑草稿：普通.md" })).toHaveAttribute(
 		"href",
@@ -56,13 +77,14 @@ test("批量导入逐篇报告，修正封面地址后只提交失败的文件",
 	await dialog.getByRole("button", { name: "生成草稿" }).click();
 	await expect(dialog.getByText(/已生成 2 篇草稿，0 篇未导入/)).toBeVisible();
 	expect(writes).toEqual([
-		{ title: "普通.md", content_md: "## 正文" },
+		{ title: "普通.md", cover_image: imageUrl, content_md: `## 正文\n\n![配图](${imageUrl})` },
 		{
 			title: "带封面.md",
 			cover_image: "https://example.org/new.png",
 			content_md: "修复后的文档",
 		},
 	]);
+	expect(uploads).toEqual(["post"]);
 	await page.keyboard.press("Escape");
 	await expect(trigger).toBeFocused();
 });

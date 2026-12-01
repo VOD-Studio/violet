@@ -1,53 +1,50 @@
-import type { PostDetail } from "@entities/post/model/types";
+import type { UploadMediaFile } from "@entities/media/model/upload";
 import { ApiError } from "@shared/api/error";
-import { apiPost } from "@shared/api/request";
 import { readBlob } from "@shared/lib/read-blob";
-import { splitImportFile } from "./import-front-matter";
-import { type ImportImageResult, rewriteImportImages } from "./import-markdown-images";
+import { createMarkdownDraft, prepareMarkdownImport } from "../api/client";
+import { splitImportFile } from "../lib/import-front-matter";
+import { rewriteImportImages } from "../lib/import-markdown-images";
+import type { ImportImageResult, MarkdownImportResult } from "./types";
 
-export type MarkdownImportResult = { images: ImportImageResult[]; ignored: string[] } & (
-	| { ok: true; id: string; title: string; inSeries: boolean }
-	| { ok: false; error: string }
-);
+// 预检接口每次最多接收 16 份文件头；正文仍逐篇读取。
+const metadataBatchSize = 16;
 
-interface Metadata {
-	title: string;
-	slug?: string;
-	tags?: string[];
-	series?: string;
-	cover?: string;
-	canonical_url?: string;
-	ignored?: string[];
-	error?: string;
+interface MarkdownImportBatch {
+	files: readonly File[];
+	assets: readonly File[];
+	uploadFile: UploadMediaFile;
+	onStart: (file: File) => void;
+	onResult: (file: File, result: MarkdownImportResult) => void;
+	signal: AbortSignal;
 }
 
 /** 同一批顺序写入，合并元数据请求，并复用成功的图片上传。 */
-export async function importMarkdownFiles(
-	files: readonly File[],
-	assets: readonly File[],
-	upload: (file: File) => Promise<string>,
-	started: (file: File) => void,
-	finished: (file: File, result: MarkdownImportResult) => void,
-	signal: AbortSignal,
-) {
+export async function importMarkdownFiles({
+	files,
+	assets,
+	uploadFile,
+	onStart,
+	onResult,
+	signal,
+}: MarkdownImportBatch) {
 	const uploads = new Map<File, string>();
 	const uploadOnce = async (file: File) => {
 		const cached = uploads.get(file);
 		if (cached !== undefined) return cached;
-		const url = await upload(file);
+		const { url } = await uploadFile(file, { signal });
 		uploads.set(file, url);
 		return url;
 	};
-	for (let offset = 0; offset < files.length; offset += 16) {
+	for (let offset = 0; offset < files.length; offset += metadataBatchSize) {
 		signal.throwIfAborted();
 		const entries = (
 			await Promise.all(
-				files.slice(offset, offset + 16).map(async (file) => {
+				files.slice(offset, offset + metadataBatchSize).map(async (file) => {
 					try {
 						return await splitImportFile(file, signal);
 					} catch (error) {
 						signal.throwIfAborted();
-						finished(file, {
+						onResult(file, {
 							ok: false,
 							error:
 								error instanceof TypeError
@@ -64,25 +61,22 @@ export async function importMarkdownFiles(
 			)
 		).filter((entry) => entry !== undefined);
 		if (!entries.length) continue;
-		const metadata = await apiPost<Metadata[]>(
-			"/admin/posts/import-markdown/prepare",
-			{
-				files: entries.map(({ file, frontMatter }) => ({
-					filename: file.name,
-					front_matter: frontMatter,
-				})),
-			},
-			{ signal },
+		const metadata = await prepareMarkdownImport(
+			entries.map(({ file, frontMatter }) => ({
+				filename: file.name,
+				front_matter: frontMatter,
+			})),
+			signal,
 		);
 		for (const [index, { file, body }] of entries.entries()) {
 			signal.throwIfAborted();
-			started(file);
+			onStart(file);
 			const source = metadata[index];
 			const ignored = source?.ignored ?? [];
 			let images: ImportImageResult[] = [];
 			try {
-				if (!source || source.error)
-					throw new Error(source?.error ?? "服务器未返回此文件的元数据");
+				if (!source) throw new Error("服务器未返回此文件的元数据");
+				if ("error" in source) throw new Error(source.error);
 				const bytes = await readBlob(body, signal);
 				let markdown: string;
 				try {
@@ -103,8 +97,7 @@ export async function importMarkdownFiles(
 					throw new Error(
 						`封面 ${source.cover} 未就绪。请补选图片或修改 cover 后重新导入。`,
 					);
-				const post = await apiPost<PostDetail>(
-					"/admin/posts/import-markdown",
+				const post = await createMarkdownDraft(
 					{
 						title: source.title,
 						slug: source.slug,
@@ -114,9 +107,9 @@ export async function importMarkdownFiles(
 						cover_image: rewritten.cover,
 						content_md: rewritten.markdown,
 					},
-					{ signal },
+					signal,
 				);
-				finished(file, {
+				onResult(file, {
 					ok: true,
 					id: post.id,
 					title: post.title,
@@ -136,7 +129,7 @@ export async function importMarkdownFiles(
 					error instanceof Error ? error.message : "未能导入文件",
 					...details,
 				].join("；");
-				finished(file, { ok: false, error: message, images, ignored });
+				onResult(file, { ok: false, error: message, images, ignored });
 			}
 		}
 	}

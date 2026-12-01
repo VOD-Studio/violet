@@ -1,13 +1,7 @@
 import type { Definition, Image, ImageReference } from "mdast";
 import { fromMarkdown, type Handle } from "mdast-util-from-markdown";
 import { visit } from "unist-util-visit";
-
-/** 当前文章中本地图片的处理结果；远端和站内图片无需上传，不进入报告。 */
-export interface ImportImageResult {
-	source: string;
-	status: "uploaded" | "missing" | "manual";
-	detail: string;
-}
+import type { ImportImageResult } from "../model/types";
 
 type Range = { start: number; end: number };
 type Issue = { status: "missing" | "manual"; detail: string };
