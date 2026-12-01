@@ -76,6 +76,8 @@ var (
 	PostUpdate  = MustParse("post:update")
 	PostDelete  = MustParse("post:delete")
 	PostPublish = MustParse("post:publish")
+	// series
+	SeriesUpdate = MustParse("series:update") // 编辑系列、挂章；写入仍须本人所有
 	// comment
 	CommentView    = MustParse("comment:view") // 评论审核页可见
 	CommentDelete  = MustParse("comment:delete")

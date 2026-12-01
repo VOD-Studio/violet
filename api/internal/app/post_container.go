@@ -19,9 +19,10 @@ type PostContainer struct {
 
 // NewPostContainer 装配文章模块。
 // settingsStore 用于 import-url 的「AI 还原公式」功能读取 llm_* 配置。
-func NewPostContainer(db *gorm.DB, perm middleware.PermissionChecker, settingsStore domainsettings.SettingsStore, bus appshared.EventBus) *PostContainer {
+func NewPostContainer(db *gorm.DB, perm middleware.PermissionChecker, settingsStore domainsettings.SettingsStore, bus appshared.EventBus, uploadPrefix string) *PostContainer {
 	repo := gormrepo.NewPostRepository(db)
 	userRepo := gormrepo.NewUserRepository(db)
 	svc := apppost.NewService(repo, userRepo, perm, settingsStore, bus, gormrepo.NewPostPublicationUnitOfWork(db))
-	return &PostContainer{PostHandler: posthttp.NewHandler(svc, apppost.NewOrderService(repo, perm), apppost.NewViewQuery(gormrepo.NewPostViewRepository(db), perm)), PostService: svc}
+	handler := posthttp.NewHandler(svc, apppost.NewOrderService(repo, perm), apppost.NewViewQuery(gormrepo.NewPostViewRepository(db), perm), apppost.NewMarkdownImporter(repo, perm, uploadPrefix))
+	return &PostContainer{PostHandler: handler, PostService: svc}
 }

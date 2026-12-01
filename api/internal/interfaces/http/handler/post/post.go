@@ -23,12 +23,13 @@ type Handler struct {
 	svc      *apppost.Service
 	order    *apppost.OrderService
 	views    *apppost.ViewQuery
+	importer *apppost.MarkdownImporter
 	validate *validator.Validate
 }
 
 // NewHandler 创建文章 handler
-func NewHandler(svc *apppost.Service, order *apppost.OrderService, views *apppost.ViewQuery) *Handler {
-	return &Handler{svc: svc, order: order, views: views, validate: validator.New()}
+func NewHandler(svc *apppost.Service, order *apppost.OrderService, views *apppost.ViewQuery, importer *apppost.MarkdownImporter) *Handler {
+	return &Handler{svc: svc, order: order, views: views, importer: importer, validate: validator.New()}
 }
 
 // GetBySlug 按 slug 获取文章（前台公开）
@@ -220,6 +221,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		SEOTitle: req.SEOTitle, SEODescription: req.SEODescription,
 		Tags: req.Tags, IsFeatured: req.IsFeatured,
 		ShowSignature: req.ShowSignature,
+		PreserveCanonicalURL: true,
 	}, userID); err != nil {
 		response.RespondError(w, r, err)
 		return

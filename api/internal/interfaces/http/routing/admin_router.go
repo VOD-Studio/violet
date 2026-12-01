@@ -199,6 +199,8 @@ func NewAdminRouter(d *Deps) chi.Router {
 	r.With(middleware.RequirePermission(perm, "post:view")).Get("/posts/{id}", postH.GetByID)
 	r.With(middleware.RequirePermission(perm, permission.PostView.String())).Get("/posts/{id}/views", postH.ListViews)
 	r.With(middleware.RequirePermission(perm, "post:create")).Post("/posts", postH.Create)
+	r.With(middleware.RequirePermission(perm, permission.PostCreate.String())).Post("/posts/import-markdown", postH.ImportMarkdown)
+	r.With(middleware.RequirePermission(perm, permission.PostCreate.String())).Post("/posts/import-markdown/prepare", postH.PrepareMarkdownImport)
 	r.With(middleware.RequirePermission(perm, "post:create")).Post("/posts/import-url", postH.ImportURL)
 	r.With(middleware.RequirePermission(perm, "post:create")).Post("/posts/slugify", postH.Slugify)
 	r.With(middleware.RequirePermission(perm, permission.PostPublish.String())).Post("/posts/reorder", postH.Reorder)
@@ -307,7 +309,7 @@ func NewAdminRouter(d *Deps) chi.Router {
 			r.Post("/", seriesH.Create)
 		})
 		r.Group(func(r chi.Router) {
-			r.Use(middleware.RequirePermission(perm, "series:update"))
+			r.Use(middleware.RequirePermission(perm, permission.SeriesUpdate.String()))
 			r.Patch("/{id}", seriesH.Update)
 			r.Post("/{id}/sections", seriesH.AddSection)
 			r.Delete("/{id}/sections/{sectionId}", seriesH.RemoveSection)

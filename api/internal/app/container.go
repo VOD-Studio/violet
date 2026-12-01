@@ -114,7 +114,7 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 	music := NewMusicContainer(db, cfg.Music)
 	presence := NewPresenceContainer(db, bus)
 	comment := NewCommentContainer(db, rdb, emailSender, settings.Service, customEmoji.Service, bus)
-	post := NewPostContainer(db, permissionChecker, settings.Store, bus)
+	post := NewPostContainer(db, permissionChecker, settings.Store, bus, cfg.UploadPathPrefix)
 	tag := NewTagContainer(db)
 	github := NewGitHubContainer(settings.Store)
 	releases := NewReleasesContainer(settings.Store, rdb)

@@ -364,13 +364,15 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (PostDTO, error) {
 	return toDTO(p), nil
 }
 
+const reservedSeriesSlug = "series"
+
 // resolveSlugConflict 对已占用的 slug 和系列目录保留名追加 -2/-3/-4… 直到不冲突。
 // 上限 99(避免极端情况死循环);超过仍冲突则返回 ErrSlugConflict。
 //
 // 注意:ExistsBySlug 不排除当前编辑文章自身,调用方需在 slug 未变时
 // 短路(Update 的 in.Slug != p.Slug() 判断),避免误判自身冲突。
 func resolveSlugConflict(ctx context.Context, repo domain.PostRepository, slug string) (string, error) {
-	if slug != "series" {
+	if slug != reservedSeriesSlug {
 		exists, err := repo.ExistsBySlug(ctx, slug)
 		if err != nil {
 			return "", err
@@ -404,6 +406,7 @@ type UpdateInput struct {
 	SEOTitle       string
 	SEODescription string
 	CanonicalURL   *string // 转载源 URL；nil = 原创，非 nil = 转载
+	PreserveCanonicalURL bool // 普通 HTTP 编辑器不编辑来源字段；其他调用仍可用 nil 清空。
 	Tags           []string
 	IsFeatured     bool
 	ShowSignature  bool
@@ -439,7 +442,9 @@ func (s *Service) Update(ctx context.Context, in UpdateInput, operatorID string)
 			return err
 		}
 		p.UpdateSEO(in.SEOTitle, in.SEODescription)
-		p.SetCanonicalURL(in.CanonicalURL)
+		if !in.PreserveCanonicalURL {
+			p.SetCanonicalURL(in.CanonicalURL)
+		}
 		p.SetTags(in.Tags)
 		p.SetFeatured(in.IsFeatured)
 		p.SetShowSignature(in.ShowSignature)
