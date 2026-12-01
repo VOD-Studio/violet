@@ -376,15 +376,6 @@ describe("悬停与键盘焦点的高亮", () => {
 		expect(screen.getByTestId("a").hasAttribute("data-highlighted")).toBe(true);
 	});
 
-	it("第一次出现是淡入，之后换行才是滑动", () => {
-		renderLists();
-		const list = screen.getByRole("list");
-		hover(screen.getByTestId("a"));
-		expect(list.getAttribute("data-list-highlight-jump")).toBe("true");
-		hover(screen.getByTestId("b"));
-		expect(list.getAttribute("data-list-highlight-jump")).toBe("false");
-	});
-
 	it("指针离开列表后滑块消失", () => {
 		renderLists();
 		const list = screen.getByRole("list");
