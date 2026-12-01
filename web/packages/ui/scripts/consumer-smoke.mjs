@@ -7,6 +7,7 @@ import { dirname, resolve, sep } from "node:path";
 import { gzipSync } from "node:zlib";
 import { build } from "esbuild";
 import { manifest, packageRoot } from "./registry.mjs";
+import { checkConsumerListHighlight } from "./consumer-list-highlight.mjs";
 import { checkConsumerTheme } from "./consumer-theme.mjs";
 
 const workspaceRequire = createRequire(resolve(packageRoot, "../../package.json"));
@@ -248,6 +249,7 @@ try {
 	});
 	await checkConsumerTheme(themeCss.outputFiles[0].text, readFileSync(resolve(consumerRoot, "plain.html"), "utf8"));
 	run(["exec", "vite", "build"], consumerRoot);
+	await checkConsumerListHighlight(resolve(consumerRoot, "dist"));
 	writeFileSync(resolve(consumerRoot, "bundle-report.json"), JSON.stringify({ installedEntry, graphs, css }, null, 2));
 	console.log(JSON.stringify({ consumerRoot, installedEntry, js: Object.fromEntries(Object.entries(graphs).map(([name, value]) => [name, { bytes: value.bytes, gzipBytes: value.gzipBytes }])), css }, null, 2));
 	if (keep) {

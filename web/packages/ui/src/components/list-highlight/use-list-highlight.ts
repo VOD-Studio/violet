@@ -52,7 +52,7 @@ function focusTarget(root: HTMLElement, target: EventTarget | null, mode: ListHi
 		: null;
 }
 
-function placeHighlight(root: HTMLElement, item: HTMLElement) {
+function measureWithoutAnchor(root: HTMLElement, item: HTMLElement) {
 	const rect = item.getBoundingClientRect();
 	const origin = root.getBoundingClientRect();
 	// 包围盒包含祖先的缩放，底色的位移和尺寸仍使用容器自己的 CSS 像素。
@@ -64,7 +64,6 @@ function placeHighlight(root: HTMLElement, item: HTMLElement) {
 	root.style.setProperty("--v-list-hl-y", `${y}px`);
 	root.style.setProperty("--v-list-hl-width", `${rect.width / scaleX}px`);
 	root.style.setProperty("--v-list-hl-height", `${rect.height / scaleY}px`);
-	root.style.setProperty("--v-list-hl-radius", getComputedStyle(item).borderRadius);
 }
 
 /**
@@ -79,6 +78,8 @@ function attachListHighlight(
 	manualPointerLeave: boolean,
 ) {
 	root.setAttribute("data-list-highlight", "");
+	const nativeAnchor = globalThis.CSS?.supports?.("anchor-scope", "--v-list-row");
+	let anchor: HTMLElement | null = null;
 	let hovered: HTMLElement | null = null;
 	let focused = focusTarget(root, root.ownerDocument.activeElement, mode);
 	let active: HTMLElement | null = null;
@@ -90,7 +91,9 @@ function attachListHighlight(
 		clearFrame = 0;
 	};
 	const measure = () => {
-		if (enabled(root, active)) placeHighlight(root, active);
+		if (!enabled(root, active)) return;
+		if (!nativeAnchor) measureWithoutAnchor(root, active);
+		root.style.setProperty("--v-list-hl-radius", getComputedStyle(active).borderRadius);
 	};
 	const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
 
@@ -107,7 +110,13 @@ function attachListHighlight(
 			if (mode === "pointer") next.setAttribute("data-highlighted", "");
 			resize?.observe(next);
 			if (jump) root.setAttribute("data-list-highlight-jump", "true");
-			placeHighlight(root, next);
+			if (nativeAnchor && anchor !== next) {
+				// 离开时保留旧锚点，让底色在原处淡出；下一项接管时才交换。
+				anchor?.removeAttribute("data-list-highlight-anchor");
+				next.setAttribute("data-list-highlight-anchor", "");
+				anchor = next;
+			}
+			measure();
 			if (jump) {
 				// 先提交隐藏底色的起点。否则首次连续换行可能从原点飞入或直接跳到终点。
 				void root.offsetWidth;
@@ -210,6 +219,7 @@ function attachListHighlight(
 			resize?.disconnect();
 			mutations.disconnect();
 			if (mode === "pointer") active?.removeAttribute("data-highlighted");
+			anchor?.removeAttribute("data-list-highlight-anchor");
 			root.removeAttribute("data-list-highlight-visible");
 			for (const key of ["x", "y", "width", "height", "radius"])
 				root.style.removeProperty(`--v-list-hl-${key}`);

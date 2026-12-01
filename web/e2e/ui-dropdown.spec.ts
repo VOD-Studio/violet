@@ -144,8 +144,18 @@ const highlightBox = (highlight: Locator) =>
 		const style = getComputedStyle(element, "::before");
 		const transform = new DOMMatrix(style.transform);
 		return {
-			x: bounds.x + element.clientLeft - element.scrollLeft + transform.m41,
-			y: bounds.y + element.clientTop - element.scrollTop + transform.m42,
+			x:
+				bounds.x +
+				element.clientLeft -
+				element.scrollLeft +
+				Number.parseFloat(style.left) +
+				transform.m41,
+			y:
+				bounds.y +
+				element.clientTop -
+				element.scrollTop +
+				Number.parseFloat(style.top) +
+				transform.m42,
 			width: Number.parseFloat(style.width),
 			height: Number.parseFloat(style.height),
 		};
@@ -474,7 +484,9 @@ test("Dropdown 共享高亮在快速折返中续接当前位置，菜单行保�
 			.find(
 				(animation) =>
 					animation.effect instanceof KeyframeEffect &&
-					animation.effect.getKeyframes().some((frame) => "transform" in frame),
+					animation.effect
+						.getKeyframes()
+						.some((frame) => "top" in frame || "transform" in frame),
 			);
 		if (!movement?.effect) {
 			throw new Error("项切换缺少跟随动画");
@@ -492,7 +504,9 @@ test("Dropdown 共享高亮在快速折返中续接当前位置，菜单行保�
 			.find(
 				(animation) =>
 					animation.effect instanceof KeyframeEffect &&
-					animation.effect.getKeyframes().some((frame) => "transform" in frame),
+					animation.effect
+						.getKeyframes()
+						.some((frame) => "top" in frame || "transform" in frame),
 			);
 		if (!movement) {
 			throw new Error("折返缺少续接动画");

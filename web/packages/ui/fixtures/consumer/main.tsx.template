@@ -6,6 +6,7 @@ import { EmojiPickerConsumer } from "./emoji-picker.js";
 import { SortableConsumer } from "./sortable.js";
 import { TextMarkConsumer } from "./text-mark.js";
 import { Button, Checkbox, DocumentScrollbar, Dropdown, DropdownContent, DropdownGroup, DropdownItem, DropdownTrigger, ImagePixelReveal, Field, Input, Label, ScrollArea, SearchInput, Segmented, UploadTile, type PixelRevealVariant } from "@violet/ui";
+import { ListHighlight, ListHighlightItem } from "@violet/ui/list-highlight";
 import { buttonVariants } from "@violet/ui/variants";
 import checkboxCss from "@violet/ui/components/checkbox.css?raw";
 import { SearchInput as LeafSearchInput } from "@violet/ui/input";
@@ -120,6 +121,28 @@ function ScrollAreaPreview() {
 			<p id="scroll-area-end">文档滚动终点</p>
 		</main>
 	</>;
+}
+
+function ListHighlightPreview() {
+	const [folded, setFolded] = useState(true);
+	return <main>
+		<button type="button" onClick={() => setFolded(!folded)}>切换面板角度</button>
+		<div style={{ transformOrigin: "0 0", transform: folded ? "rotate(-4deg) scale(.6)" : undefined }}>
+			<ListHighlight>
+				<div id="highlight-list" style={{ width: 250.25, height: 150.5, overflow: "auto", border: "3px solid" }}>
+					<div style={{ height: 32 }} />
+					<div id="highlight-folder" style={{ position: "relative", overflow: "auto", margin: 10.25, height: 112, border: "2px solid" }}>
+						<div style={{ height: 48 }} />
+						<ListHighlightItem active>
+							<button id="highlight-row" type="button" style={{ width: 89.25, height: 40.5, transform: "translate(4.25px, 3.75px) scale(.95)" }}>当前栏目</button>
+						</ListHighlightItem>
+						<div style={{ height: 180 }} />
+					</div>
+					<div style={{ height: 220 }} />
+				</div>
+			</ListHighlight>
+		</div>
+	</main>;
 }
 
 function DropdownPreview() {
@@ -750,6 +773,7 @@ const previews = new Map<string, ComponentType>([
 	["value-controls", ValueControlsPreview],
 	["input", InputPreview],
 	["scroll-area", ScrollAreaPreview],
+	["list-highlight", ListHighlightPreview],
 	["image-pixel-reveal", ImagePixelRevealPreview],
 	["upload-tile", UploadTilePreview],
 	["dropdown", DropdownPreview],
