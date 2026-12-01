@@ -45,7 +45,7 @@ func TestPublishedSourceUseCasesMaintainPublicationEntries(t *testing.T) {
 	assertPublicationEntry(t, db, domainpublication.KindArticle, postID, "article-updated", "Article updated", true)
 	assertPublicationConsistencyClean(t, db)
 
-	_, err := postService.UpdateStatus(ctx, postID.String(), "draft")
+	_, err := postService.UpdateStatus(ctx, postID.String(), "draft", nil)
 	require.NoError(t, err)
 	assertNoPublicationEntry(t, db, domainpublication.KindArticle, postID)
 	assertPublicationConsistencyClean(t, db)

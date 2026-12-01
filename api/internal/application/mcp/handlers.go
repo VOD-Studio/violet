@@ -10,6 +10,7 @@ import (
 	apppost "blog-api/internal/application/post"
 	appsub "blog-api/internal/application/subscription"
 	domainapitoken "blog-api/internal/domain/api_token"
+	domainpost "blog-api/internal/domain/post"
 	domainshared "blog-api/internal/domain/shared"
 )
 
@@ -72,7 +73,7 @@ func (t *PostTools) PublishPost(ctx context.Context, req *mcp.CallToolRequest, a
 	if err := requireScope(req, domainapitoken.ScopePostsPublish); err != nil {
 		return errResult(err), nil, nil
 	}
-	dto, err := t.posts.UpdateStatus(ctxWithOperator(ctx, operatorUserID(req)), args.ID, "published")
+	dto, err := t.posts.UpdateStatus(ctxWithOperator(ctx, operatorUserID(req)), args.ID, domainpost.StatusPublished, nil)
 	if err != nil {
 		return errResult(err), nil, nil
 	}
@@ -97,7 +98,7 @@ func (t *PostTools) ListDrafts(ctx context.Context, req *mcp.CallToolRequest, ar
 		return errResult(err), nil, nil
 	}
 	q := domainshared.PageQuery{Page: args.Page, Limit: args.Limit}.Normalize()
-	result, err := t.posts.ListAll(ctx, "draft", "", nil, q)
+	result, err := t.posts.ListAll(ctx, domainpost.ListFilter{Status: domainpost.StatusDraft}, q)
 	if err != nil {
 		return errResult(err), nil, nil
 	}

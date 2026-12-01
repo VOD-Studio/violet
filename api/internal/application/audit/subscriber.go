@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/rs/zerolog"
 
@@ -310,13 +311,38 @@ func (s *Subscriber) mapEvent(ctx context.Context, event shared.DomainEvent) (do
 			OccurredAt: e.OccurredAt(),
 		}, true
 
+	case domainpost.PostScheduled:
+		at := e.ScheduledAt.UTC().Format(time.RFC3339Nano)
+		change := domainaudit.FieldChange{Field: "scheduled_at", To: at}
+		summary := fmt.Sprintf("定时发布文章「%s」：%s", e.Title, at)
+		if e.PreviousScheduledAt != nil {
+			old := e.PreviousScheduledAt.UTC().Format(time.RFC3339Nano)
+			change.From = old
+			summary = fmt.Sprintf("调整文章「%s」的发布时间：%s → %s", e.Title, old, at)
+		}
+		return domainaudit.AuditEvent{
+			EventID: e.EventID(), Action: domainaudit.ActionUpdate, Actor: actor,
+			Resource: domainaudit.ResourceRef{Type: "post", ID: e.AggregateID().String(), Name: e.Title},
+			Summary:  summary, Changes: []domainaudit.FieldChange{change}, OccurredAt: e.OccurredAt(),
+		}, true
+
 	case domainpost.PostPublished:
+		summary := fmt.Sprintf("发布文章「%s」", e.Title)
+		if e.PreviousScheduledAt != nil {
+			at := e.PreviousScheduledAt.UTC().Format(time.RFC3339Nano)
+			if e.Automatic {
+				actor = domainaudit.Actor{Type: domainaudit.ActorTypeSystem, UserName: "scheduled_posts_job"}
+				summary = fmt.Sprintf("按计划发布文章「%s」：%s", e.Title, at)
+			} else {
+				summary = fmt.Sprintf("立即发布文章「%s」（原定 %s）", e.Title, at)
+			}
+		}
 		return domainaudit.AuditEvent{
 			EventID:    e.EventID(),
 			Action:     domainaudit.ActionPublish,
 			Actor:      actor,
 			Resource:   domainaudit.ResourceRef{Type: "post", ID: e.AggregateID().String(), Name: e.Title},
-			Summary:    fmt.Sprintf("发布文章「%s」", e.Title),
+			Summary:    summary,
 			OccurredAt: e.OccurredAt(),
 		}, true
 
@@ -331,12 +357,16 @@ func (s *Subscriber) mapEvent(ctx context.Context, event shared.DomainEvent) (do
 		}, true
 
 	case domainpost.PostRevertedToDraft:
+		summary := fmt.Sprintf("将文章「%s」撤回为草稿", e.Title)
+		if e.PreviousScheduledAt != nil {
+			summary = fmt.Sprintf("取消文章「%s」的定时发布（原定 %s）", e.Title, e.PreviousScheduledAt.UTC().Format(time.RFC3339Nano))
+		}
 		return domainaudit.AuditEvent{
 			EventID:    e.EventID(),
 			Action:     domainaudit.ActionUnpublish,
 			Actor:      actor,
 			Resource:   domainaudit.ResourceRef{Type: "post", ID: e.AggregateID().String(), Name: e.Title},
-			Summary:    fmt.Sprintf("将文章「%s」撤回为草稿", e.Title),
+			Summary:    summary,
 			OccurredAt: e.OccurredAt(),
 		}, true
 

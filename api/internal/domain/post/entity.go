@@ -1,6 +1,6 @@
 // Package post 定义文章聚合的领域模型。
 //
-// 文章含状态机（draft/published/archived）、slug 唯一性、
+// 文章含状态机（draft/scheduled/published/archived）、slug 唯一性、
 // 与 Tag 的多对多关联。文章是博客系统的核心聚合。
 package post
 
@@ -13,9 +13,21 @@ import (
 // 文章状态
 const (
 	StatusDraft     = "draft"
+	StatusScheduled = "scheduled"
 	StatusPublished = "published"
 	StatusArchived  = "archived"
 )
+
+// PostScheduled 首次排期或改期；相同计划不产生重复事件。
+type PostScheduled struct {
+	shared.BaseEvent
+	// Title 文章标题快照。
+	Title string
+	// ScheduledAt 此次确定的发布时间。
+	ScheduledAt time.Time
+	// PreviousScheduledAt 改期前的计划，首次排期为空。
+	PreviousScheduledAt *time.Time
+}
 
 // PostPublished 文章已发布事件
 //
@@ -24,6 +36,10 @@ type PostPublished struct {
 	shared.BaseEvent
 	// Title 文章标题快照
 	Title string
+	// PreviousScheduledAt 发布前的计划，普通发布为空。
+	PreviousScheduledAt *time.Time
+	// Automatic 是否由到期任务补发，而非操作者立即发布。
+	Automatic bool
 }
 
 // NewPostPublished 构造文章发布事件
@@ -54,6 +70,8 @@ type PostRevertedToDraft struct {
 	shared.BaseEvent
 	// Title 文章标题快照
 	Title string
+	// PreviousScheduledAt 被取消的计划，从其他状态回退时为空。
+	PreviousScheduledAt *time.Time
 }
 
 // NewPostRevertedToDraft 构造文章回退草稿事件
@@ -67,7 +85,7 @@ func NewPostRevertedToDraft(postID shared.ID, title string) PostRevertedToDraft 
 // IsValidStatus 状态合法性
 func IsValidStatus(s string) bool {
 	switch s {
-	case StatusDraft, StatusPublished, StatusArchived:
+	case StatusDraft, StatusScheduled, StatusPublished, StatusArchived:
 		return true
 	}
 	return false
@@ -96,7 +114,7 @@ type Post struct {
 	excerpt string
 	// coverImage 封面图 URL（可为空）
 	coverImage string
-	// status 文章状态机当前值：draft / published / archived（见 Status* 常量）
+	// status 文章当前状态（见 Status* 常量）。
 	status string
 	// authorID 作者用户 ID（文章归属，创建后不变）
 	authorID shared.ID
@@ -112,6 +130,8 @@ type Post struct {
 	seoDescription string
 	// publishedAt 发布时间；仅 status=published 时有意义，发布前为 nil
 	publishedAt *time.Time
+	// scheduledAt 计划发布时间；仅定时状态有值，不作为公开发布时间。
+	scheduledAt *time.Time
 	// canonicalURL 转载/分发源 URL；nil = 原创，非 nil = 转载（指向原始出处）
 	canonicalURL *string
 	// tags 关联的标签名列表（存 tag name 而非 ID，是多对多关联的快照）
@@ -135,7 +155,7 @@ func NewPost(id, authorID shared.ID, title, slug string) (*Post, error) {
 }
 
 // ReconstructPost 从持久化数据重建
-func ReconstructPost(id, authorID shared.ID, title, slug, contentMD, contentHTML, excerpt, coverImage, status string, viewCount int, isFeatured, showSignature bool, seoTitle, seoDescription string, publishedAt *time.Time, canonicalURL *string, tags []string, createdAt, updatedAt time.Time) *Post {
+func ReconstructPost(id, authorID shared.ID, title, slug, contentMD, contentHTML, excerpt, coverImage, status string, viewCount int, isFeatured, showSignature bool, seoTitle, seoDescription string, publishedAt, scheduledAt *time.Time, canonicalURL *string, tags []string, createdAt, updatedAt time.Time) *Post {
 	if tags == nil {
 		tags = []string{}
 	}
@@ -145,19 +165,64 @@ func ReconstructPost(id, authorID shared.ID, title, slug, contentMD, contentHTML
 		coverImage: coverImage, status: status, viewCount: viewCount,
 		isFeatured: isFeatured, showSignature: showSignature,
 		seoTitle: seoTitle, seoDescription: seoDescription,
-		publishedAt: publishedAt, canonicalURL: canonicalURL, tags: tags,
+		publishedAt: publishedAt, scheduledAt: scheduledAt, canonicalURL: canonicalURL, tags: tags,
 		timestamps: shared.Timestamps{CreatedAt: createdAt, UpdatedAt: updatedAt},
 	}
 }
 
-// Publish 发布文章
+// CeilScheduleTime 计划及半开窗口边界均向上对齐到可存储的微秒；
+// 截断会导致提前发布或将边界另一侧的文章计入查询。
+func CeilScheduleTime(at time.Time) time.Time {
+	if ns := at.Nanosecond() % 1000; ns != 0 {
+		return at.Add(time.Duration(1000 - ns))
+	}
+	return at
+}
+
+// Schedule 仅草稿与定时稿能排期，计划必须严格晚于操作时间。
+func (p *Post) Schedule(at, now time.Time) error {
+	if p.status != StatusDraft && p.status != StatusScheduled {
+		return shared.BadRequest("只有草稿或定时文章可以排期")
+	}
+	if !at.After(now) {
+		return shared.BadRequest("计划发布时间必须在未来")
+	}
+	at = CeilScheduleTime(at)
+	if p.scheduledAt != nil && p.scheduledAt.Equal(at) {
+		return nil
+	}
+	p.RecordEvent(PostScheduled{
+		BaseEvent: shared.NewBaseEvent("post.scheduled", p.id), Title: p.title,
+		ScheduledAt: at, PreviousScheduledAt: p.scheduledAt,
+	})
+	p.status = StatusScheduled
+	p.scheduledAt = &at
+	p.publishedAt = nil
+	return nil
+}
+
+// Publish 手动发布取操作时间，不沿用计划时间。
 func (p *Post) Publish() {
 	if p.status != StatusPublished {
-		now := time.Now()
-		p.publishedAt = &now
-		p.status = StatusPublished
-		p.RecordEvent(NewPostPublished(p.id, p.title))
+		p.publishAt(time.Now(), false)
 	}
+}
+
+// PublishIfDue 到点后按计划时间发布；重启补发不改变公开时间。
+func (p *Post) PublishIfDue(now time.Time) bool {
+	if p.status != StatusScheduled || p.scheduledAt == nil || p.scheduledAt.After(now) {
+		return false
+	}
+	p.publishAt(*p.scheduledAt, true)
+	return true
+}
+
+func (p *Post) publishAt(at time.Time, automatic bool) {
+	e := NewPostPublished(p.id, p.title)
+	e.PreviousScheduledAt, e.Automatic = p.scheduledAt, automatic
+	p.status = StatusPublished
+	p.publishedAt, p.scheduledAt = &at, nil
+	p.RecordEvent(e)
 }
 
 // Archive 归档
@@ -166,6 +231,7 @@ func (p *Post) Archive() {
 		return
 	}
 	p.status = StatusArchived
+	p.scheduledAt = nil
 	p.RecordEvent(NewPostArchived(p.id, p.title))
 }
 
@@ -175,8 +241,10 @@ func (p *Post) RevertToDraft() {
 		return
 	}
 	p.status = StatusDraft
-	p.publishedAt = nil
-	p.RecordEvent(NewPostRevertedToDraft(p.id, p.title))
+	e := NewPostRevertedToDraft(p.id, p.title)
+	e.PreviousScheduledAt = p.scheduledAt
+	p.publishedAt, p.scheduledAt = nil, nil
+	p.RecordEvent(e)
 }
 
 // IncrementView 浏览量 +1
@@ -248,7 +316,13 @@ func (p *Post) ShowSignature() bool     { return p.showSignature }
 func (p *Post) SEOTitle() string        { return p.seoTitle }
 func (p *Post) SEODescription() string  { return p.seoDescription }
 func (p *Post) PublishedAt() *time.Time { return p.publishedAt }
+func (p *Post) ScheduledAt() *time.Time { return p.scheduledAt }
 func (p *Post) CanonicalURL() *string   { return p.canonicalURL }
 func (p *Post) Tags() []string          { return p.tags }
 func (p *Post) CreatedAt() time.Time    { return p.timestamps.CreatedAt }
 func (p *Post) UpdatedAt() time.Time    { return p.timestamps.UpdatedAt }
+
+// MarkPersisted 写回仓储保存的时间戳，供同一实例的下一次条件更新使用。
+func (p *Post) MarkPersisted(createdAt, updatedAt time.Time) {
+	p.timestamps = shared.Timestamps{CreatedAt: createdAt, UpdatedAt: updatedAt}
+}

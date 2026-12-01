@@ -40,7 +40,7 @@ func mustReconstructPost(t *testing.T, slug, title, contentMD, excerpt string) *
 		shared.NewID(), shared.NewID(), title, slug,
 		contentMD, "<p>html</p>", excerpt, "",
 		domain.StatusPublished, 0, false, false, "", "",
-		nil, nil, nil, testTime, testTime,
+		nil, nil, nil, nil, testTime, testTime,
 	)
 	return p
 }

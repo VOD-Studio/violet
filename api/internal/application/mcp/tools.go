@@ -9,6 +9,7 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -17,6 +18,7 @@ import (
 	appsub "blog-api/internal/application/subscription"
 	apptag "blog-api/internal/application/tag"
 	domainapitoken "blog-api/internal/domain/api_token"
+	domainpost "blog-api/internal/domain/post"
 	domainshared "blog-api/internal/domain/shared"
 	"blog-api/internal/middleware"
 )
@@ -28,10 +30,10 @@ import (
 type PostService interface {
 	Create(ctx context.Context, in apppost.CreateInput) (apppost.PostDTO, error)
 	Update(ctx context.Context, in apppost.UpdateInput, operatorID string) error
-	UpdateStatus(ctx context.Context, id, status string) (apppost.PostDTO, error)
+	UpdateStatus(ctx context.Context, id, status string, at *time.Time) (apppost.PostDTO, error)
 	GetByID(ctx context.Context, id string) (apppost.PostDTO, error)
 	GetBySlugForAuthor(ctx context.Context, slug string) (apppost.PostDTO, error)
-	ListAll(ctx context.Context, status, keyword string, tags []string, q domainshared.PageQuery) (domainshared.PageResult[apppost.PostListItemDTO], error)
+	ListAll(ctx context.Context, filter domainpost.ListFilter, q domainshared.PageQuery) (domainshared.PageResult[apppost.PostListItemDTO], error)
 	ImportURL(ctx context.Context, rawURL string, opts apppost.ImportURLOpts) (apppost.ImportResult, error)
 }
 

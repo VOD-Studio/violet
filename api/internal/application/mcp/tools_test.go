@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -15,6 +16,7 @@ import (
 	appsub "blog-api/internal/application/subscription"
 	apptag "blog-api/internal/application/tag"
 	domainapitoken "blog-api/internal/domain/api_token"
+	domainpost "blog-api/internal/domain/post"
 	domainshared "blog-api/internal/domain/shared"
 )
 
@@ -51,7 +53,7 @@ func (f *fakePostService) Update(ctx context.Context, in apppost.UpdateInput, op
 	f.updateOpID = operatorID
 	return f.updateErr
 }
-func (f *fakePostService) UpdateStatus(ctx context.Context, id, status string) (apppost.PostDTO, error) {
+func (f *fakePostService) UpdateStatus(ctx context.Context, id, status string, at *time.Time) (apppost.PostDTO, error) {
 	f.statusID = id
 	f.statusValue = status
 	return apppost.PostDTO{ID: id, Status: status}, f.statusErr
@@ -63,8 +65,8 @@ func (f *fakePostService) GetByID(ctx context.Context, id string) (apppost.PostD
 func (f *fakePostService) GetBySlugForAuthor(_ context.Context, slug string) (apppost.PostDTO, error) {
 	return apppost.PostDTO{ID: "post-1", Slug: slug, Title: "草稿标题", ContentMD: "# 草稿\n正文"}, f.getErr
 }
-func (f *fakePostService) ListAll(ctx context.Context, status, keyword string, tags []string, q domainshared.PageQuery) (domainshared.PageResult[apppost.PostListItemDTO], error) {
-	f.listStatus = status
+func (f *fakePostService) ListAll(ctx context.Context, filter domainpost.ListFilter, q domainshared.PageQuery) (domainshared.PageResult[apppost.PostListItemDTO], error) {
+	f.listStatus = filter.Status
 	f.listPage = q.Page
 	f.listLimit = q.Limit
 	return domainshared.NewPageResult(q, []apppost.PostListItemDTO{{ID: "d1", Title: "草稿", Status: "draft"}}, 1), f.listErr

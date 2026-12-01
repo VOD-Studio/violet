@@ -22,13 +22,14 @@ func registerPostPaths(t *openapi3.T) {
 		"content_html":         optStr("渲染后 HTML"),
 		"excerpt":              optStr("摘要"),
 		"cover_image":          optStr("封面图 URL"),
-		"status":               strEnum("状态", "draft", "published", "archived"),
+		"status":               strEnum("状态", "draft", "scheduled", "published", "archived"),
 		"author_id":            reqStr("作者 ID（UUID）"),
 		"view_count":           optInt("浏览数"),
 		"is_featured":          optBool("是否精选"),
 		"seo_title":            optStr("SEO 标题"),
 		"seo_description":      optStr("SEO 描述"),
 		"published_at":         optStr("发布时间（RFC3339，可空）"),
+		"scheduled_at":         optStr("计划发布时间（RFC3339），仅定时文章返回"),
 		"edited_at":            optStr("发布后最近一次版本快照时间（RFC3339，可空）；缺省=发布后未编辑过"),
 		"edited_version_count": optInt("发布后版本快照数；缺省=发布后未编辑过"),
 		"tags":                 strArray("标签 slug 列表"),
@@ -43,10 +44,11 @@ func registerPostPaths(t *openapi3.T) {
 		"title":         reqStr("标题"),
 		"excerpt":       optStr("摘要"),
 		"cover_image":   optStr("封面图 URL"),
-		"status":        strEnum("状态", "draft", "published", "archived"),
+		"status":        strEnum("状态", "draft", "scheduled", "published", "archived"),
 		"is_featured":   optBool("是否精选"),
 		"view_count":    optInt("浏览数"),
 		"published_at":  optStr("发布时间（RFC3339，可空）"),
+		"scheduled_at":  optStr("计划发布时间（RFC3339），仅定时文章返回"),
 		"canonical_url": optStr("转载源 URL；缺省或空串为原创，非空为转载"),
 		"tags":          strArray("标签名列表"),
 	}, "id", "slug", "title")
@@ -70,7 +72,8 @@ func registerPostPaths(t *openapi3.T) {
 	}, "title", "slug")
 
 	registerSchema(t, "UpdatePostStatusRequest", openapi3.Schemas{
-		"status": strEnum("文章状态", "draft", "published", "archived"),
+		"status":       strEnum("目标状态", "draft", "scheduled", "published", "archived"),
+		"scheduled_at": optStr("目标为 scheduled 时必填，须为未来的 RFC3339 时间；其他状态不传"),
 	}, "status")
 
 	registerSchema(t, "SetFeaturedRequest", openapi3.Schemas{
@@ -151,7 +154,7 @@ func registerPostPaths(t *openapi3.T) {
 		"id":         reqStr("文章 ID（UUID）"),
 		"slug":       reqStr("URL slug"),
 		"title":      reqStr("标题"),
-		"status":     strEnum("文章状态", "draft", "published", "archived"),
+		"status":     strEnum("文章状态", "draft", "scheduled", "published", "archived"),
 		"tags":       strArray("标签列表"),
 		"snippet":    optStr("命中片段摘要"),
 		"updated_at": reqStr("更新时间（RFC3339）"),
@@ -241,11 +244,11 @@ func registerPostPaths(t *openapi3.T) {
 
 	get(t, "/posts/{slug}", &openapi3.Operation{
 		Tags:       []string{"文章"},
-		Summary:    "按 slug 获取文章",
+		Summary:    "按 slug 获取已发布文章",
 		Parameters: openapi3.Parameters{pathStrParam("slug", "文章 slug")},
 		Responses: responses(
 			200, dataResponse("PostDTO", "文章详情", 200),
-			404, errorResponse("文章不存在"),
+			404, errorResponse("文章不存在或未公开"),
 		),
 	})
 
@@ -290,20 +293,23 @@ func registerPostPaths(t *openapi3.T) {
 	get(t, "/admin/posts", &openapi3.Operation{
 		Tags:        []string{"文章管理"},
 		Summary:     "所有文章列表",
-		Description: "管理员查看所有文章（含草稿/归档），按置顶优先与持久化手动顺序返回。支持状态、关键词与标签筛选；后台页面显式以每页 50 篇开始。需 post:view 权限。",
+		Description: "需 post:view。定时清单按计划时间升序返回；其余清单按置顶与手动顺序排列。pagination.total 是当前筛选条件命中的总篇数。",
 		Security:    securityAdmin(),
 		Parameters: openapi3.Parameters{
 			pageParam(), limitParam(100),
 			&openapi3.ParameterRef{Value: &openapi3.Parameter{
 				Name: "status", In: openapi3.ParameterInQuery,
 				Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{
-					Type: &openapi3.Types{openapi3.TypeString}, Enum: []any{"draft", "published", "archived"},
+					Type: &openapi3.Types{openapi3.TypeString}, Enum: []any{"draft", "scheduled", "published", "archived", "trashed"},
 				}},
 				Description: "按状态过滤",
 			}},
+			queryStrParam("scheduled_from", "计划时间下限（含，RFC3339），仅在 status=scheduled 时与 scheduled_before 成对使用"),
+			queryStrParam("scheduled_before", "计划时间上限（不含，RFC3339），须晚于 scheduled_from"),
 		},
 		Responses: responses(
 			200, dataArrayResponse("PostListItemDTO", "文章列表", 200, true),
+			400, errorResponse("排期筛选区间无效"),
 		),
 	})
 
@@ -365,7 +371,7 @@ func registerPostPaths(t *openapi3.T) {
 	patch(t, "/admin/posts/{id}/status", &openapi3.Operation{
 		Tags:        []string{"文章管理"},
 		Summary:     "更新文章状态",
-		Description: "切换文章状态（draft/published/archived）。需管理员权限。",
+		Description: "作者或有 post:publish 权限的管理员可操作。草稿设为 scheduled 后到点自动发布；定时文章可改期、转 draft 取消计划或转 published 立即发布。",
 		Security:    securityAdmin(),
 		Parameters: openapi3.Parameters{
 			pathStrParam("id", "文章 ID（UUID）"), csrfHeaderParam(),
@@ -373,6 +379,8 @@ func registerPostPaths(t *openapi3.T) {
 		RequestBody: jsonBody("UpdatePostStatusRequest", true, "目标状态"),
 		Responses: responses(
 			200, dataResponse("PostDTO", "更新后的文章", 200),
+			400, errorResponse("目标状态或计划时间无效"),
+			403, errorResponse("无权修改文章状态"),
 			404, errorResponse("文章不存在"),
 		),
 	})

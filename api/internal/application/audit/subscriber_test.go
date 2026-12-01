@@ -17,11 +17,11 @@ import (
 	domainannouncement "blog-api/internal/domain/announcement"
 	domainapitoken "blog-api/internal/domain/api_token"
 	domainaudit "blog-api/internal/domain/audit"
-	domainpresence "blog-api/internal/domain/presence"
 	domainchat "blog-api/internal/domain/chat"
 	domaincomment "blog-api/internal/domain/comment"
 	domaingallery "blog-api/internal/domain/gallery"
 	domainpost "blog-api/internal/domain/post"
+	domainpresence "blog-api/internal/domain/presence"
 	domainrole "blog-api/internal/domain/role"
 	domainsettings "blog-api/internal/domain/settings"
 	"blog-api/internal/domain/shared"
@@ -272,6 +272,41 @@ func TestSubscriber_PostPublished_RecordsPublish(t *testing.T) {
 	assert.Equal(t, "post", e.Resource.Type)
 	assert.Equal(t, postID.String(), e.Resource.ID)
 	assert.Contains(t, e.Summary, "发布文章")
+}
+
+func TestScheduledPostAuditDistinguishesOperatorActionsFromCatchup(t *testing.T) {
+	owner := shared.NewID()
+	p, err := domainpost.NewPost(shared.NewID(), owner, "新文章", "new-post")
+	require.NoError(t, err)
+	now := time.Date(2028, 3, 1, 9, 0, 0, 0, time.UTC)
+	first, second := now.Add(time.Hour), now.Add(2*time.Hour)
+	require.NoError(t, p.Schedule(first, now))
+	require.NoError(t, p.Schedule(second, now))
+	p.RevertToDraft()
+	require.NoError(t, p.Schedule(second, now))
+	p.Publish()
+	p.RevertToDraft()
+	require.NoError(t, p.Schedule(first, now))
+	require.True(t, p.PublishIfDue(second))
+
+	store := &fakeStore{}
+	sub := newTestSubscriber(store)
+	ctx := auditCtx(t, owner.String(), "author@example.com", "1.2.3.4", "ua")
+	for _, event := range p.PullEvents() {
+		require.NoError(t, sub.Handle(ctx, event))
+	}
+	entries := store.appended
+	require.Len(t, entries, 8)
+	assert.Contains(t, entries[0].Summary, "定时发布")
+	assert.Equal(t, []domainaudit.FieldChange{{Field: "scheduled_at", To: "2028-03-01T10:00:00Z"}}, entries[0].Changes)
+	assert.Contains(t, entries[1].Summary, "调整")
+	assert.Equal(t, []domainaudit.FieldChange{{Field: "scheduled_at", From: "2028-03-01T10:00:00Z", To: "2028-03-01T11:00:00Z"}}, entries[1].Changes)
+	assert.Contains(t, entries[2].Summary, "取消")
+	assert.Contains(t, entries[4].Summary, "立即发布")
+	assert.Equal(t, owner.String(), entries[4].Actor.UserID)
+	assert.Contains(t, entries[7].Summary, "按计划发布")
+	assert.Equal(t, domainaudit.ActorTypeSystem, entries[7].Actor.Type)
+	assert.Empty(t, entries[7].Actor.UserID)
 }
 
 func TestSubscriber_PostArchived_RecordsArchive(t *testing.T) {

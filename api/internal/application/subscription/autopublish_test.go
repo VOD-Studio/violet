@@ -3,6 +3,7 @@ package subscription
 import (
 	"context"
 	"testing"
+	"time"
 
 	apppost "blog-api/internal/application/post"
 	domainpost "blog-api/internal/domain/post"
@@ -61,6 +62,18 @@ func (u *importPublicationUOW) Do(ctx context.Context, fn func(apppost.Publicati
 
 func (u *importPublicationUOW) Posts() domainpost.PostRepository       { return u.repo }
 func (u *importPublicationUOW) Publications() domainpublication.Writer { return u.publications }
+
+func (u *importPublicationUOW) LockActivePost(ctx context.Context, id shared.ID) (*domainpost.Post, error) {
+	return u.repo.FindByID(ctx, id)
+}
+
+func (*importPublicationUOW) LockDuePosts(context.Context, time.Time, int) ([]*domainpost.Post, error) {
+	panic("订阅导入不应扫描排期")
+}
+
+func (u *importPublicationUOW) SavePostStatus(ctx context.Context, p *domainpost.Post) error {
+	return u.repo.Save(ctx, p)
+}
 
 type parsedPostImporter struct{ *apppost.Service }
 

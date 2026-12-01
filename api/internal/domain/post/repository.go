@@ -15,10 +15,10 @@ type PostRepository interface {
 	FindActiveByID(ctx context.Context, id shared.ID) (*Post, error)
 	FindBySlug(ctx context.Context, slug string) (*Post, error)
 	// FindPage 分页列出文章（统一入口，筛选与排序语义见 ListFilter 字段注释）。
-	//
-	// 各场景由 ListFilter.Sort 显式指定，避免按筛选维度隐式推导。
+	// 定时队列按计划时间升序；其他场景通过 Sort 选择列表顺序。
 	FindPage(ctx context.Context, filter ListFilter, q shared.PageQuery) (shared.PageResult[*Post], error)
 	ExistsBySlug(ctx context.Context, slug string) (bool, error)
+	// Save 创建新文章，或保存从仓储读取的活跃版本；陈旧版本不能覆盖后续编辑。
 	Save(ctx context.Context, p *Post) error
 	Delete(ctx context.Context, id shared.ID) error
 	Restore(ctx context.Context, id shared.ID) error
@@ -50,8 +50,6 @@ type PostRepository interface {
 	// FindCollaboratorIDsByPostIDs 批量返回多篇文章的协同者 ID。
 	// 返回 map[postID][]collaboratorID，每个 post 内的 ID 按首次编辑时间升序、去重、排除 owner。
 	FindCollaboratorIDsByPostIDs(ctx context.Context, postIDs []shared.ID) (map[string][]shared.ID, error)
-	// BatchGetByIDs 批量按 ID 查文章（Unscoped，含软删除行）。
-	BatchGetByIDs(ctx context.Context, ids []shared.ID) ([]*Post, error)
 }
 
 // 领域错误
@@ -66,9 +64,13 @@ var (
 // Tags 单标签）；后台管理传 Status（trashed 取回收站）+ Keyword/Tags +
 // SortManual；检索场景传 Keyword + AuthorID + SortUpdated。
 type ListFilter struct {
-	// Status 状态过滤：draft/published/archived 按 status 列过滤；空串或 "all" 不过滤；
+	// Status 状态过滤：draft/scheduled/published/archived 按 status 列过滤；空串或 "all" 不过滤；
 	// "trashed" 切 Unscoped 取软删除行（回收站视图）
 	Status string
+	// ScheduledFrom 定时列表的计划时间下界（含）；nil 不限下界。
+	ScheduledFrom *time.Time
+	// ScheduledBefore 定时列表的计划时间上界（不含）；nil 不限上界。
+	ScheduledBefore *time.Time
 	// Tags 标签 slug 列表（AND 关系，文章须同时关联全部标签）；前台单标签浏览传单元素
 	Tags []string
 	// Source 来源：空串/all 不过滤，original 为原创，repost 为转载。
@@ -77,7 +79,7 @@ type ListFilter struct {
 	Keyword string
 	// AuthorID 限定作者（检索自己的文章），nil = 不限作者
 	AuthorID *shared.ID
-	// Sort 排序键，见 SortXxx 常量；空串 = SortCreatedAt
+	// Sort 非定时列表的排序键，见 SortXxx 常量；空串 = SortCreatedAt。
 	Sort string
 }
 
