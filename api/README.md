@@ -72,6 +72,7 @@ make api
 | `GET /api/v1/openapi.json` | 当前服务的 OpenAPI 描述，可导入 API 调试工具 |
 | `/api/v1/auth` | 登录、会话、资料与账户管理 |
 | `/api/v1/admin` | 管理接口，使用会话、管理员身份与具体权限点校验 |
+| `GET /api/v1/admin/stats/overview` | 依权限返回连续 60 个站点自然日的浏览、评论与公开发布数据；目标取自基础设置的 `overview_view_goal` |
 | `/uploads/` | 默认媒体路径，由图片服务处理 |
 | MCP | 按 PAT 权限开放，地址和客户端配置见 [MCP 指南](../docs/guides/mcp-servers.md) |
 | `/api/v1/chat/bot` | 独立 Bearer Bot token 鉴权；`POST /avatar` 上传并更新自身头像，`GET /profile` 读取当前资料；不使用浏览器 Session |
@@ -155,6 +156,20 @@ REST 端点可用 `middleware.PATAuth` 复用 MCP 的 `PATVerifier`，再用 `Re
 `source` 可为 `all/original/repost`，省略或空串等同 `all`；其他非空值返回 400。原创对应 `canonical_url IS NULL` 或空串，转载对应非空值。标签聚合以去重后的文章计数，不泄露草稿、归档或软删除文章的标签；筛选和计数均在数据库完整集合上执行，再分页。资源 API `/series` 与 `/posts/{slug}` 不随页面路径迁移。
 
 `series` 是博客系列目录的保留 slug。创建文章时，自动生成或显式传入该 slug 均按现有冲突规则分配 `series-2` 等可用后缀，不覆盖或改写存量文章；部署新页面路由前须确认目标数据库没有占用 `series` 的旧文章。
+
+### 后台导航统计
+
+`GET /admin/stats/navigation?section=overview|content|interaction|resources|management` 沿用后台会话与 `admin:access`。`data.counts` 只含所选面板有权查看的实际栏目，以站点路由 `/admin/...` 为键；无权的键缺省，有权但暂无记录才返回 `0`。任一统计读取失败时整次请求失败。排期仍从后台文章列表的定时窗口读取，不在统计端点重复计算。
+
+| 分区 | 口径 |
+| --- | --- |
+| `overview` | `today_views` 为服务端本地自然日零点起的文章浏览事件数；另含有权查看的评论、友链与订阅待办来源。 |
+| `content` | 文章（不含回收站）、手记、系列、图集、项目、标签按管理列表计数；订阅为 `consecutive_failures > 0` 的源数。`draft` 仅在有 `post:view` 且有可编辑草稿时出现：优先本人最近更新的草稿，其次仅持有 `post:update` 才能继续他人的。 |
+| `interaction` | 评论和友链只计 `pending`；公告须启用且当前在生效时段内（起止均含边界，未设置的一端不限制）。 |
+| `resources` | 未删除的素材、当前权限范围内的表情总数（`emoji:view` 目录表情、`customemoji:manage` 未下架的自定义表情分别计入）、后台展示歌单数。 |
+| `management` | 人设、Bot、未注销用户、角色、可授予的权限点（非菜单节点）、实时设备、**本人** MCP 令牌、审计记录按相应权限统计。配置页与系统面板不生成计数。 |
+
+所有分区的 `data.pending` 都按该会话的可见来源汇总：`interaction` 为待审评论与待审友链，`content` 为异常订阅。若某组没有任何可见来源，整个组键省略。两个映射始终是对象；`draft` 缺省时不含 ID 或标题。
 
 ### 后台文章顺序与预览
 

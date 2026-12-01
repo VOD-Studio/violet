@@ -7,6 +7,8 @@ export interface GeneralSettingsDTO {
 	site_url: string;
 	footer_text: string;
 	posts_per_page: number;
+	/** 概览累计浏览目标；未配置为 null，写入 null 或 0 均可禁用。 */
+	overview_view_goal: number | null;
 	home_footprint_enabled: boolean;
 	/** 节点聚合天数，范围 1–31 */
 	home_footprint_aggregation_days: number;

@@ -8,25 +8,54 @@ import (
 	appstats "blog-api/internal/application/stats"
 	domainstats "blog-api/internal/domain/stats"
 	"blog-api/internal/interfaces/http/response"
+	"blog-api/internal/middleware"
 )
 
 // Handler 仪表盘统计 HTTP handler
 type Handler struct {
-	svc *appstats.Service
+	svc        *appstats.Service
+	navigation *appstats.NavigationQuery
+	overview   *appstats.OverviewQuery
 }
 
 // NewHandler 构造统计 handler
-func NewHandler(svc *appstats.Service) *Handler {
-	return &Handler{svc: svc}
+func NewHandler(svc *appstats.Service, navigation *appstats.NavigationQuery, overview *appstats.OverviewQuery) *Handler {
+	return &Handler{svc: svc, navigation: navigation, overview: overview}
 }
 
 // GetDashboardStats 后台总览统计
 func (h *Handler) GetDashboardStats(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	data, err := h.svc.GetDashboard(r.Context())
 	if err != nil {
 		response.RespondError(w, r, err)
 		return
 	}
+	response.RespondOK(w, data)
+}
+
+// GetOverview 不接受客户端权限或日期范围，所有计数都来自同一服务端快照。
+func (h *Handler) GetOverview(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	w.Header().Set("Cache-Control", "private, no-store")
+	data, err := h.overview.Get(ctx, middleware.GetUserRole(ctx), middleware.GetUserIsRoot(ctx))
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, data)
+}
+
+// GetNavigation 只从经认证的上下文传递操作者身份，查询串只能选择面板。
+func (h *Handler) GetNavigation(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	data, err := h.navigation.Get(ctx, domainstats.NavigationSection(r.URL.Query().Get("section")),
+		middleware.GetUserID(ctx), middleware.GetUserRole(ctx), middleware.GetUserIsRoot(ctx))
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
 	response.RespondOK(w, data)
 }
 

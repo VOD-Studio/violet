@@ -22,16 +22,18 @@ func registerPostPaths(t *openapi3.T) {
 		"content_html":         optStr("渲染后 HTML"),
 		"excerpt":              optStr("摘要"),
 		"cover_image":          optStr("封面图 URL"),
-		"status":               strEnum("状态", "draft", "published", "archived"),
+		"canonical_url":        optStr("转载来源 http(s) URL，原创文章不返回"),
+		"status":               strEnum("状态", "draft", "scheduled", "published", "archived"),
 		"author_id":            reqStr("作者 ID（UUID）"),
 		"view_count":           optInt("浏览数"),
 		"is_featured":          optBool("是否精选"),
 		"seo_title":            optStr("SEO 标题"),
 		"seo_description":      optStr("SEO 描述"),
 		"published_at":         optStr("发布时间（RFC3339，可空）"),
+		"scheduled_at":         optStr("计划发布时间（RFC3339），仅定时文章返回"),
 		"edited_at":            optStr("发布后最近一次版本快照时间（RFC3339，可空）；缺省=发布后未编辑过"),
 		"edited_version_count": optInt("发布后版本快照数；缺省=发布后未编辑过"),
-		"tags":                 strArray("标签 slug 列表"),
+		"tags":                 strArray("标签名称列表"),
 		"created_at":           optStr("创建时间（RFC3339）"),
 		"updated_at":           optStr("更新时间（RFC3339）"),
 	})
@@ -43,10 +45,11 @@ func registerPostPaths(t *openapi3.T) {
 		"title":         reqStr("标题"),
 		"excerpt":       optStr("摘要"),
 		"cover_image":   optStr("封面图 URL"),
-		"status":        strEnum("状态", "draft", "published", "archived"),
+		"status":        strEnum("状态", "draft", "scheduled", "published", "archived"),
 		"is_featured":   optBool("是否精选"),
 		"view_count":    optInt("浏览数"),
 		"published_at":  optStr("发布时间（RFC3339，可空）"),
+		"scheduled_at":  optStr("计划发布时间（RFC3339），仅定时文章返回"),
 		"canonical_url": optStr("转载源 URL；缺省或空串为原创，非空为转载"),
 		"tags":          strArray("标签名列表"),
 	}, "id", "slug", "title")
@@ -69,8 +72,38 @@ func registerPostPaths(t *openapi3.T) {
 		"tags":            strArray("标签 slug 列表"),
 	}, "title", "slug")
 
+	registerSchema(t, "ImportMarkdownRequest", openapi3.Schemas{
+		"title":         reqStr("草稿标题，最多 255 个字符"),
+		"slug":          optStr("精确文章 slug，须是以单连字符分隔的小写字母数字词段；省略时从标题生成并自动避重"),
+		"tags":          strArray("已有标签的名称，须全部存在且不重复"),
+		"series":        optStr("当前用户所有的系列 slug，追加为未分卷章节；需要 series:update 权限"),
+		"cover_image":   optStr("封面 http(s) URL 或站内上传图片路径"),
+		"canonical_url": optStr("转载来源 http(s) URL"),
+		"content_md":    reqStr("Markdown 源码，可为空字符串；由服务端生成可编辑的 HTML"),
+	}, "title", "content_md")
+	t.Components.Schemas["ImportMarkdownRequest"].Value.AdditionalProperties.Has = new(false)
+
+	registerSchema(t, "MarkdownMetadataFile", openapi3.Schemas{
+		"filename":     reqStr("本地文件名，供缺少标题时使用"),
+		"front_matter": reqStr("从文件提取的 YAML 元数据文本，无元数据时传空字符串"),
+	}, "filename", "front_matter")
+	registerSchema(t, "PrepareMarkdownImportRequest", openapi3.Schemas{
+		"files": refArray("按选择顺序排列的文件元数据，不含正文或图片", "MarkdownMetadataFile"),
+	}, "files")
+	registerSchema(t, "PreparedMarkdownMetadata", openapi3.Schemas{
+		"title":         reqStr("标题"),
+		"slug":          optStr("精确文章 slug"),
+		"tags":          strArray("标签名称"),
+		"series":        optStr("系列 slug"),
+		"cover":         optStr("封面引用，本地引用由客户端与选择的图片匹配"),
+		"canonical_url": optStr("转载来源 URL"),
+		"ignored":       strArray("忽略的元数据字段名"),
+		"error":         optStr("此文件的元数据错误，不影响其他文件"),
+	}, "title")
+
 	registerSchema(t, "UpdatePostStatusRequest", openapi3.Schemas{
-		"status": strEnum("文章状态", "draft", "published", "archived"),
+		"status":       strEnum("目标状态", "draft", "scheduled", "published", "archived"),
+		"scheduled_at": optStr("目标为 scheduled 时必填，须为未来的 RFC3339 时间；其他状态不传"),
 	}, "status")
 
 	registerSchema(t, "SetFeaturedRequest", openapi3.Schemas{
@@ -151,7 +184,7 @@ func registerPostPaths(t *openapi3.T) {
 		"id":         reqStr("文章 ID（UUID）"),
 		"slug":       reqStr("URL slug"),
 		"title":      reqStr("标题"),
-		"status":     strEnum("文章状态", "draft", "published", "archived"),
+		"status":     strEnum("文章状态", "draft", "scheduled", "published", "archived"),
 		"tags":       strArray("标签列表"),
 		"snippet":    optStr("命中片段摘要"),
 		"updated_at": reqStr("更新时间（RFC3339）"),
@@ -241,11 +274,11 @@ func registerPostPaths(t *openapi3.T) {
 
 	get(t, "/posts/{slug}", &openapi3.Operation{
 		Tags:       []string{"文章"},
-		Summary:    "按 slug 获取文章",
+		Summary:    "按 slug 获取已发布文章",
 		Parameters: openapi3.Parameters{pathStrParam("slug", "文章 slug")},
 		Responses: responses(
 			200, dataResponse("PostDTO", "文章详情", 200),
-			404, errorResponse("文章不存在"),
+			404, errorResponse("文章不存在或未公开"),
 		),
 	})
 
@@ -290,20 +323,23 @@ func registerPostPaths(t *openapi3.T) {
 	get(t, "/admin/posts", &openapi3.Operation{
 		Tags:        []string{"文章管理"},
 		Summary:     "所有文章列表",
-		Description: "管理员查看所有文章（含草稿/归档），按置顶优先与持久化手动顺序返回。支持状态、关键词与标签筛选；后台页面显式以每页 50 篇开始。需 post:view 权限。",
+		Description: "需 post:view。定时清单按计划时间升序返回；其余清单按置顶与手动顺序排列。pagination.total 是当前筛选条件命中的总篇数。",
 		Security:    securityAdmin(),
 		Parameters: openapi3.Parameters{
 			pageParam(), limitParam(100),
 			&openapi3.ParameterRef{Value: &openapi3.Parameter{
 				Name: "status", In: openapi3.ParameterInQuery,
 				Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{
-					Type: &openapi3.Types{openapi3.TypeString}, Enum: []any{"draft", "published", "archived"},
+					Type: &openapi3.Types{openapi3.TypeString}, Enum: []any{"draft", "scheduled", "published", "archived", "trashed"},
 				}},
 				Description: "按状态过滤",
 			}},
+			queryStrParam("scheduled_from", "计划时间下限（含，RFC3339），仅在 status=scheduled 时与 scheduled_before 成对使用"),
+			queryStrParam("scheduled_before", "计划时间上限（不含，RFC3339），须晚于 scheduled_from"),
 		},
 		Responses: responses(
 			200, dataArrayResponse("PostListItemDTO", "文章列表", 200, true),
+			400, errorResponse("排期筛选区间无效"),
 		),
 	})
 
@@ -347,6 +383,35 @@ func registerPostPaths(t *openapi3.T) {
 		),
 	})
 
+	post(t, "/admin/posts/import-markdown/prepare", &openapi3.Operation{
+		Tags:        []string{"文章管理"},
+		Summary:     "批量解析本地 Markdown 文件的元数据",
+		Description: "需要 post:create。只解析文件名和 YAML，不抓取资源、不写入数据库；逐文件返回结果。",
+		Security:    securityAdmin(),
+		Parameters:  openapi3.Parameters{csrfHeaderParam()},
+		RequestBody: jsonBody("PrepareMarkdownImportRequest", true, "待解析的文件元数据"),
+		Responses: responses(
+			200, dataArrayResponse("PreparedMarkdownMetadata", "按输入顺序返回每个文件的元数据或错误", 200, false),
+			400, errorResponse("请求参数错误"),
+			403, errorResponse("缺少 post:create 权限"),
+		),
+	})
+
+	post(t, "/admin/posts/import-markdown", &openapi3.Operation{
+		Tags:        []string{"文章管理"},
+		Summary:     "导入单篇 Markdown 为草稿",
+		Description: "需要 post:create。仅接收已经解析的本地文件，不抓取 URL，不接受状态字段。文章、标签与可选系列章节一并提交，如有字段错误不创建草稿。",
+		Security:    securityAdmin(),
+		Parameters:  openapi3.Parameters{csrfHeaderParam()},
+		RequestBody: jsonBody("ImportMarkdownRequest", true, "一个文件的正文与元数据"),
+		Responses: responses(
+			201, dataResponse("PostDTO", "已创建草稿", 201),
+			400, errorResponse("字段格式无效、使用保留 slug、标签名或系列 slug 不存在"),
+			403, errorResponse("缺少所需权限，或试图向他人的系列挂章"),
+			409, errorResponse("slug 已被占用"),
+		),
+	})
+
 	put(t, "/admin/posts/{id}", &openapi3.Operation{
 		Tags:        []string{"文章管理"},
 		Summary:     "更新文章",
@@ -365,7 +430,7 @@ func registerPostPaths(t *openapi3.T) {
 	patch(t, "/admin/posts/{id}/status", &openapi3.Operation{
 		Tags:        []string{"文章管理"},
 		Summary:     "更新文章状态",
-		Description: "切换文章状态（draft/published/archived）。需管理员权限。",
+		Description: "作者或有 post:publish 权限的管理员可操作。草稿设为 scheduled 后到点自动发布；定时文章可改期、转 draft 取消计划或转 published 立即发布。",
 		Security:    securityAdmin(),
 		Parameters: openapi3.Parameters{
 			pathStrParam("id", "文章 ID（UUID）"), csrfHeaderParam(),
@@ -373,6 +438,8 @@ func registerPostPaths(t *openapi3.T) {
 		RequestBody: jsonBody("UpdatePostStatusRequest", true, "目标状态"),
 		Responses: responses(
 			200, dataResponse("PostDTO", "更新后的文章", 200),
+			400, errorResponse("目标状态或计划时间无效"),
+			403, errorResponse("无权修改文章状态"),
 			404, errorResponse("文章不存在"),
 		),
 	})

@@ -93,6 +93,9 @@ func (r *SubscriptionRepository) FindPage(ctx context.Context, filter domainsubs
 	if filter.Status != "" {
 		query = query.Where("status = ?", filter.Status)
 	}
+	if filter.FailingOnly {
+		query = query.Where("consecutive_failures > 0")
+	}
 	if filter.UserID != nil {
 		query = query.Where("user_id = ?", filter.UserID.UUID())
 	}

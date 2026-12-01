@@ -1,3 +1,4 @@
+import { ApiError } from "@shared/api/error";
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -89,6 +90,16 @@ describe("文章页 loader 的批注摘要预取", () => {
 });
 
 describe("文章页 loader 的阅读页公共数据", () => {
+	it("未公开文章按页面不存在处理，服务器故障仍交给错误页", async () => {
+		const missing = new ApiError({ status: 404, error: "NOT_FOUND", message: "文章不存在" });
+		queries.fetchPostBySlug.mockRejectedValueOnce(missing);
+		await expect(runLoader()).rejects.toMatchObject({ isNotFound: true });
+
+		const failure = ApiError.network();
+		queries.fetchPostBySlug.mockRejectedValueOnce(failure);
+		await expect(runLoader()).rejects.toBe(failure);
+	});
+
 	it("服务端渲染时站点设置、系列归属、人设与公告随正文一起交给浏览器", async () => {
 		vi.stubGlobal("window", undefined);
 		const { post, cached } = await runLoader();

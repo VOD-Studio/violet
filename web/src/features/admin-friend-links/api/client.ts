@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiGetPaged, apiPatch, apiPost } from "@/shared/api/request";
+import { apiDelete, apiGetPaged, apiPatch, apiPost } from "@/shared/api/request";
 import type { PagedResponse } from "@/shared/api/types";
 import type {
 	FriendLinkAdminDTO,
@@ -13,10 +13,6 @@ export const listFriendLinks = async (
 	query: FriendLinkListQuery = {},
 ): Promise<PagedResponse<FriendLinkAdminDTO>> =>
 	apiGetPaged<FriendLinkAdminDTO>(BASE, { params: query });
-
-/** 后台菜单角标消费 */
-export const countPendingFriendLinks = async (): Promise<{ count: number }> =>
-	apiGet<{ count: number }>(`${BASE}/pending/count`);
 
 /** 手动添加,直接 approved */
 export const createFriendLink = async (

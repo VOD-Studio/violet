@@ -31,9 +31,6 @@ func (f *fakeSlugRepo) FindBySlug(context.Context, string) (*domain.Post, error)
 func (f *fakeSlugRepo) FindPage(context.Context, domain.ListFilter, shared.PageQuery) (shared.PageResult[*domain.Post], error) {
 	panic("not implemented")
 }
-func (f *fakeSlugRepo) BatchGetByIDs(context.Context, []shared.ID) ([]*domain.Post, error) {
-	panic("not implemented")
-}
 func (f *fakeSlugRepo) Save(ctx context.Context, p *domain.Post) error {
 	f.saved = p
 	return nil
@@ -84,7 +81,7 @@ func newServiceWithFakeRepo(existing []string) *Service {
 
 func TestResolveSlugConflict_NoConflict(t *testing.T) {
 	s := newServiceWithFakeRepo(nil)
-	got, err := s.resolveSlugConflict(context.Background(), "my-post")
+	got, err := resolveSlugConflict(context.Background(), s.repo, "my-post")
 	if err != nil {
 		t.Fatalf("unexpected err: %v", err)
 	}
@@ -96,7 +93,7 @@ func TestResolveSlugConflict_NoConflict(t *testing.T) {
 func TestResolveSlugConflict_AppendsNumber(t *testing.T) {
 	// "test" 已存在 → 应返回 "test-2"
 	s := newServiceWithFakeRepo([]string{"test"})
-	got, err := s.resolveSlugConflict(context.Background(), "test")
+	got, err := resolveSlugConflict(context.Background(), s.repo, "test")
 	if err != nil {
 		t.Fatalf("unexpected err: %v", err)
 	}
@@ -108,7 +105,7 @@ func TestResolveSlugConflict_AppendsNumber(t *testing.T) {
 func TestResolveSlugConflict_AppendsUntilFree(t *testing.T) {
 	// test / test-2 / test-3 全占,应返回 test-4
 	s := newServiceWithFakeRepo([]string{"test", "test-2", "test-3"})
-	got, err := s.resolveSlugConflict(context.Background(), "test")
+	got, err := resolveSlugConflict(context.Background(), s.repo, "test")
 	if err != nil {
 		t.Fatalf("unexpected err: %v", err)
 	}
@@ -124,7 +121,7 @@ func TestResolveSlugConflict_ExhaustedReturnsError(t *testing.T) {
 		existing = append(existing, "test-"+strconv.Itoa(i))
 	}
 	s := newServiceWithFakeRepo(existing)
-	_, err := s.resolveSlugConflict(context.Background(), "test")
+	_, err := resolveSlugConflict(context.Background(), s.repo, "test")
 	if err != domain.ErrSlugConflict {
 		t.Errorf("99 个全占用应返回 ErrSlugConflict, got %v", err)
 	}

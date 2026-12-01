@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 /**
- * useCountUp - 数字平滑滚动 Hook
- *
- * 首屏挂载时从 0 平滑滚动到目标值；后续数据刷新时从当前值平滑过渡到新值。
+ * 首次从初始值计数；目标在动画中改变时，从屏幕上当前的数值继续。
  *
  * @param target 目标值
  * @param duration 动画时长（ms），默认 800
@@ -13,14 +11,13 @@ import { useEffect, useRef, useState } from "react";
 export function useCountUp(target: number, duration = 800, decimals = 0, initial = 0): number {
 	const [display, setDisplay] = useState(initial);
 	const fromRef = useRef(initial);
-	const rafRef = useRef<number>(0);
+	const factor = 10 ** decimals;
 
 	useEffect(() => {
 		const reduced =
-			typeof window !== "undefined" && typeof window.matchMedia === "function"
-				? window.matchMedia("(prefers-reduced-motion: reduce)").matches
-				: false;
-		if (reduced) {
+			window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ||
+			document.documentElement.dataset.motion === "reduce";
+		if (reduced || duration <= 0) {
 			setDisplay(target);
 			fromRef.current = target;
 			return;
@@ -34,7 +31,7 @@ export function useCountUp(target: number, duration = 800, decimals = 0, initial
 		}
 
 		const start = performance.now();
-		cancelAnimationFrame(rafRef.current);
+		let frame: number;
 
 		const tick = (now: number) => {
 			const elapsed = now - start;
@@ -42,18 +39,16 @@ export function useCountUp(target: number, duration = 800, decimals = 0, initial
 			// ease-out cubic
 			const eased = 1 - (1 - progress) ** 3;
 			const current = from + diff * eased;
-			const factor = 10 ** decimals;
-			setDisplay(Math.round(current * factor) / factor);
+			fromRef.current = Math.round(current * factor) / factor;
+			setDisplay(fromRef.current);
 			if (progress < 1) {
-				rafRef.current = requestAnimationFrame(tick);
-			} else {
-				fromRef.current = target;
+				frame = requestAnimationFrame(tick);
 			}
 		};
 
-		rafRef.current = requestAnimationFrame(tick);
-		return () => cancelAnimationFrame(rafRef.current);
-	}, [target, duration, decimals]);
+		frame = requestAnimationFrame(tick);
+		return () => cancelAnimationFrame(frame);
+	}, [target, duration, factor]);
 
 	return display;
 }

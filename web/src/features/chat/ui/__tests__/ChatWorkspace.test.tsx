@@ -140,7 +140,7 @@ vi.mock("@features/emojis/api/queries", () => ({
 
 const { mockUploadFile } = vi.hoisted(() => ({ mockUploadFile: vi.fn() }));
 
-vi.mock("@features/upload/hooks/use-chunked-upload", () => ({
+vi.mock("@entities/media/hooks/use-chunked-upload", () => ({
 	useChunkedUpload: () => ({ uploadFile: mockUploadFile }),
 }));
 

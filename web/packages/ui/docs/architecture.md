@@ -186,7 +186,11 @@ MorphingPopover 是胶囊自己长成面板的非模态浮层。单个入口直�
 
 DropdownMenu 与 ContextMenu 共用一套项：键盘打开焦点进第一项，指针打开不预先高亮；↑↓ 循环、Home/End 到两端；不可用项带 `aria-disabled`、被键盘跳过，原因写在右侧（`reason`）；多选项默认点了不收起（`closeOnSelect` 可覆盖），单选项与普通项执行后收起。子菜单悬停 100ms 打开，离开触发项后有 120ms 宽限，← 与 Esc 只收起子菜单、焦点回到触发项，只用一层。汉字标签的前缀预测按拼音声母匹配（取 GB2312 一级字表，生僻字与繁体字按原字匹配，多音字取表中读音），英文标签按字面前缀。Toaster 以 sonner 为引擎，调用方继续 `import { toast } from "sonner"`：成功与信息 4 秒、警告 6 秒、带操作 8 秒，出错与加载中不自动关，调用方传 `duration` 时以它为准；每个通知区最多保留 6 条；加载中的图标用指示器单元的控件圆弧，卡片本身就是「正在……」的证据，圆弧不再叠加 200ms 延迟。稿里的这些点没有实现：同一条消息合并为 ×N；卡片 `role="alert"` 与 `role="status"` 之分；加载中通知的关闭钮；退场受 sonner 200ms 卸载所限；抽屉打开时把通知区抬到抽屉上方——前四点来自 sonner 本身，末点需要跨特性协调，均待后续工单。
 
-列表高亮统一在 `src/components/list-highlight/`：公开 `ListHighlight` 与 `ListHighlightItem` 负责结构与条目归属，内部 Hook 负责唯一一套测量和可见性状态机，CSS 负责 280ms 单块底色过渡。两者通过 Slot 合并到原有元素，不增加 DOM 层级，也不接管点击、选择或键盘导航。pointer 模式跟随悬停与可见键盘焦点，focus 模式跟随 Radix 的实际焦点，active 模式跟随宿主持有的当前项；焦点短暂还给面板时保留滑动起点，不误判为首次进入。底色在所有内容下方，不遮住组标题，条目不再叠加焦点描边或独立当前行背景；独立按钮和输入框聚焦环保留。Dropdown 仅保留安全区离开的 clearPointer 适配，高亮几何与样式不再单独实现。测量归一到容器 CSS 坐标，支持滚动、缩放与尺寸变化，减弱动态直接落位。Select 的成熟度仍为 legacy。
+列表高亮在 `src/components/list-highlight/`。`ListHighlight` 与 `ListHighlightItem` 通过 Slot 复用原有 DOM，不接管点击、选择或键盘导航。`::before` 是临时底色：pointer 模式跟随悬停与可见键盘焦点，focus 模式跟随 Radix 焦点，active 模式跟随宿主的 `active`。`selected` 由宿主独立控制，不推断 ARIA 角色。首次渲染和多选直接在行上着色；有且仅有一个可见选中项时，容器的 `::after` 接替选中底色，换项用 280ms 滑动接续当前画面。临时目标落到同一行时不叠色，键盘焦点环保留。
+
+两层底色共用本容器的几何与动效规则，嵌套列表不交换锚点。支持 `anchor-scope` 时按行的边框盒定位，祖先旋转、缩放或内层滚动不需要逐帧测量；旧浏览器换算轴向缩放后的局部坐标。减弱动态时，两层都直接落位。Dropdown 的 `clearPointer` 只结束跨浮层安全区的悬停，不撤销选择。
+
+菜单用指针经过分隔线、组标题或行间空隙时，Radix 可把焦点退给面板。此时底色留在上一行，从那里滑向下一行；停在禁用项上或真正离开才收起。首次出现直接在目标行淡入，不从容器原点飞入。
 
 选择器族（`select`、`combobox`、`tag-input`、`cascader`、`tree-select`）共用两块地基，放在 `src/lib/`，不进清单：`use-listbox.ts` 是无 DOM 假设的键盘与激活引擎（焦点留在触发器或输入框，高亮以 id 保存、用 `aria-activedescendant` 告知；↑↓ Home End 跳过禁用项、不循环，字符键前缀预测输入，鼠标与键盘模式分离，键盘引起的变化才滚动），`picker-panel.tsx` + `picker.css` 是非模态、不抢焦点的浮层外壳与选项行（Radix Popover 的 Anchor + Portal + Content，与锚点同宽、下方起点对齐、距锚点 6px、放不下翻到上方）。Esc 在 Radix 捕获阶段处理，不看 `defaultPrevented`——站点根上常驻的 Radix 层会先对每个 Esc 调用 `preventDefault`。面板的进出场沿用共享的 `v-float`：200ms 浮出、140ms 收起；设计稿同为 200ms，Dropdown 的 `use-dropdown-motion` 是 220ms，两处各用各的常量。触发器直接复用 `input` 单元的外壳（`v-input-control`），不另起一份外壳样式。
 

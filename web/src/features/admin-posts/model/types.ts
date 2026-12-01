@@ -9,18 +9,6 @@ import type { PageQuery } from "@shared/api/types";
 import type { AvatarUser } from "@shared/lib/avatar-user";
 
 /**
- * AdminPostListQuery - 后台文章列表查询参数
- */
-export interface AdminPostListQuery extends PageQuery {
-	/** 状态筛选，draft / published / archived / trashed */
-	status?: string;
-	/** 搜索关键词（标题+正文，空格分词 AND） */
-	keyword?: string;
-	/** 标签 slug 列表，AND 关系（文章须同时包含所有标签）；HTTP 层逗号拼接 */
-	tags?: string[];
-}
-
-/**
  * PostBatchAction - 批量操作类型
  *
  * 对接 POST /admin/posts/batch 的 action 字段。
@@ -69,13 +57,10 @@ export interface CreatePost {
  */
 export type UpdatePost = CreatePost;
 
-/**
- * UpdatePostStatus - 更新文章状态请求体
- */
-export interface UpdatePostStatus {
-	/** 目标状态，draft / published / archived */
-	status: "draft" | "published" | "archived";
-}
+/** 只有定时状态携带未来的 RFC3339 发布时间。 */
+export type UpdatePostStatus =
+	| { status: "draft" | "published" | "archived" }
+	| { status: "scheduled"; scheduled_at: string };
 
 /**
  * SetFeatured - 切换精选标记请求体
@@ -86,45 +71,51 @@ export interface SetFeatured {
 }
 
 /**
- * AdminPostListItem - 后台文章列表项
- *
- * 后端 ListAll 返回 PostListItemDTO（不含正文，避免响应过大），
- * 字段比详情 AdminPost 精简，故单独建模。
- */
-export interface AdminPostListItem {
-	/** 文章 ID */
-	id: string;
-	/** slug */
-	slug: string;
-	/** 标题 */
-	title: string;
-	/** 摘要 */
-	excerpt: string;
-	/** 封面图 URL */
-	cover_image: string;
-	/** 状态 */
-	status: string;
-	/** 是否精选 */
-	is_featured: boolean;
-	/** 浏览量 */
-	view_count: number;
-	/** 发布时间，RFC3339，草稿可能为空 */
-	published_at?: string;
-	/** 标签名列表 */
-	tags: string[];
-	/** 作者 ID（判断所有权，控制操作按钮） */
-	author_id?: string;
-	/** 作者信息（用户名+头像+显示名），缺失时省略 */
-	author?: AvatarUser;
-}
-
-/**
  * AdminPost - 后台文章详情
  *
  * 后端 GetByID 返回完整 PostDTO，字段与 PostDetail 一致，故直接复用。
  * 列表用 AdminPostListItem，勿混用。
  */
 export type AdminPost = PostDetail;
+
+/** 预检只传文件名与 YAML，不上传正文。 */
+export interface MarkdownImportHeader {
+	filename: string;
+	front_matter: string;
+}
+
+interface MarkdownImportFields {
+	title: string;
+	slug?: string;
+	tags?: string[];
+	series?: string;
+	canonical_url?: string;
+}
+
+/** 解析成功才有标题；封面可以是尚未解析的本地相对路径。 */
+export type PreparedMarkdownFile = { ignored?: string[] } & (
+	| (MarkdownImportFields & { cover?: string })
+	| { error: string }
+);
+
+export interface MarkdownDraftInput extends MarkdownImportFields {
+	content_md: string;
+	/** 只提交已有 URL 或本批上传得到的地址。 */
+	cover_image?: string;
+}
+
+/** 当前文章的本地图片报告，不含无需上传的远端或站内图片。 */
+export interface ImportImageResult {
+	source: string;
+	status: "uploaded" | "missing" | "manual";
+	detail: string;
+}
+
+/** 失败也保留已处理图片及未导入字段，方便用户修正文件。 */
+export type MarkdownImportResult = { images: ImportImageResult[]; ignored: string[] } & (
+	| { ok: true; id: string; title: string; inSeries: boolean }
+	| { ok: false; error: string }
+);
 
 /**
  * PostVersionDTO - 文章历史版本

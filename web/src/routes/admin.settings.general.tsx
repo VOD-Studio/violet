@@ -18,6 +18,7 @@ interface GeneralForm {
 	site_url: string;
 	footer_text: string;
 	posts_per_page: number;
+	overview_view_goal: number | null;
 	home_footprint_enabled: boolean;
 	home_footprint_aggregation_days: number;
 	comments_enabled: boolean;
@@ -26,7 +27,7 @@ interface GeneralForm {
 }
 
 function GeneralSettingsPage() {
-	const { register, control, isLoading, isPending, onSubmit } = useSettingsForm<
+	const { register, control, formState, isLoading, isPending, onSubmit } = useSettingsForm<
 		GeneralForm,
 		GeneralSettingsDTO
 	>(useGeneralSettings(), useUpdateGeneral(), (data) => ({
@@ -34,6 +35,7 @@ function GeneralSettingsPage() {
 		site_url: data.site_url,
 		footer_text: data.footer_text,
 		posts_per_page: data.posts_per_page,
+		overview_view_goal: data.overview_view_goal ?? null,
 		home_footprint_enabled: data.home_footprint_enabled ?? true,
 		home_footprint_aggregation_days:
 			data.home_footprint_aggregation_days ?? HOME_FOOTPRINT_AGGREGATION_DEFAULT_DAYS,
@@ -69,6 +71,25 @@ function GeneralSettingsPage() {
 					<NumberInput
 						{...register("posts_per_page", {
 							valueAsNumber: true,
+						})}
+					/>
+				</Field>
+				<Field
+					label="概览浏览目标"
+					hint="按累计文章浏览量计算；留空或填 0 可关闭目标。"
+					error={formState.errors.overview_view_goal?.message}
+				>
+					<Input
+						inputMode="numeric"
+						pattern="[0-9]+"
+						title="请输入非负整数"
+						{...register("overview_view_goal", {
+							setValueAs: (value) =>
+								value === "" || value == null ? null : Number(value),
+							validate: (value) =>
+								value === null ||
+								(Number.isSafeInteger(value) && value >= 0) ||
+								"请输入 0 至 9007199254740991 之间的整数",
 						})}
 					/>
 				</Field>

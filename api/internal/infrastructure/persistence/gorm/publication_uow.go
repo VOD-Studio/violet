@@ -2,14 +2,18 @@ package gorm
 
 import (
 	"context"
+	"time"
 
 	appnote "blog-api/internal/application/note"
 	apppost "blog-api/internal/application/post"
 	domainnote "blog-api/internal/domain/note"
 	domainpost "blog-api/internal/domain/post"
 	domainpublication "blog-api/internal/domain/publication"
+	"blog-api/internal/domain/shared"
+	"blog-api/internal/infrastructure/persistence/gorm/model"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // PostPublicationUnitOfWork 在同一事务中提供文章与发布物仓储。
@@ -28,12 +32,47 @@ func (u *PostPublicationUnitOfWork) Do(ctx context.Context, fn func(apppost.Publ
 }
 
 type postPublicationTransaction struct {
-	posts        domainpost.PostRepository
+	posts        *PostRepository
 	publications domainpublication.Writer
 }
 
 func (t *postPublicationTransaction) Posts() domainpost.PostRepository       { return t.posts }
 func (t *postPublicationTransaction) Publications() domainpublication.Writer { return t.publications }
+
+func (t *postPublicationTransaction) LockActivePost(ctx context.Context, id shared.ID) (*domainpost.Post, error) {
+	return findPostByID(t.posts.db.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}), id)
+}
+
+// LockDuePosts 多实例跳过已由其他事务认领的文章；锁一直持有到投影一起提交。
+func (t *postPublicationTransaction) LockDuePosts(ctx context.Context, now time.Time, limit int) ([]*domainpost.Post, error) {
+	if limit <= 0 {
+		return nil, shared.BadRequest("到期文章批量上限必须大于零")
+	}
+	var rows []model.Post
+	err := t.posts.db.WithContext(ctx).Preload("Tags").
+		Where("status = ? AND scheduled_at <= ?", domainpost.StatusScheduled, now).
+		Order(scheduledPostOrder).Limit(limit).
+		Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).Find(&rows).Error
+	if err != nil {
+		return nil, shared.Internal("读取到期文章失败", err)
+	}
+	return postsToDomain(rows), nil
+}
+
+// SavePostStatus 只修改已加锁活跃行的状态与时间，不替换正文或标签关联。
+func (t *postPublicationTransaction) SavePostStatus(ctx context.Context, p *domainpost.Post) error {
+	row := model.Post{ID: p.ID().UUID()}
+	result := t.posts.db.WithContext(ctx).Model(&row).Where("updated_at = ?", p.UpdatedAt()).
+		Updates(map[string]any{"status": p.Status(), "scheduled_at": p.ScheduledAt(), "published_at": p.PublishedAt()})
+	if result.Error != nil {
+		return shared.Internal("保存文章状态失败", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return shared.Conflict("文章已更改或删除，请刷新后重试")
+	}
+	p.MarkPersisted(p.CreatedAt(), row.UpdatedAt)
+	return nil
+}
 
 // NotePublicationUnitOfWork 在同一事务中提供笔记与发布物仓储。
 type NotePublicationUnitOfWork struct{ db *gorm.DB }

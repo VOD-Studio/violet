@@ -1,34 +1,21 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import * as api from "./client";
-import { statsKeys } from "./keys";
+import { useQuery } from "@tanstack/react-query";
+import { getOverview, getOverviewHttpStatus } from "./client";
 
-/**
- * 总览统计缓存时长（毫秒）。
- *
- * 聚合数字低频变化，1 分钟内重复进入概览页直接吃缓存，不做轮询。
- */
-const STALE_TIME_MS = 60_000;
-
-/** useDashboardStats - 后台总览统计 */
-export const useDashboardStats = () =>
+/** 权限参与缓存键，同一账号权限收窄时也不能暂显上一次的评论和文章。 */
+export const useOverview = (userId: string, permissions: readonly string[]) =>
 	useQuery({
-		queryKey: statsKeys.dashboard(),
-		queryFn: api.getDashboardStats,
-		staleTime: STALE_TIME_MS,
+		queryKey: ["admin-stats", "overview", userId, permissions],
+		queryFn: ({ signal }) => getOverview(signal),
+		staleTime: 60_000,
+		meta: { sessionScoped: true, overviewStats: true },
 	});
 
-/**
- * useViewTrends - 浏览量趋势。
- *
- * @param days 日聚合窗口（7/30）；同档位请求跨组件共享同一缓存条目
- * @param enabled false 时挂起查询（未激活的档位不预取），默认 true
- */
-export const useViewTrends = (days: number, enabled = true) =>
+/** 与业务统计独立请求；访问控制由系统卡挂载条件和系统路由共同执行。 */
+export const useOverviewHttpStatus = (userId: string) =>
 	useQuery({
-		queryKey: statsKeys.views(days),
-		queryFn: () => api.getViewTrends(days),
-		staleTime: STALE_TIME_MS,
-		enabled,
-		// 切档时保留上一档数据渲染，避免整图闪骨架
-		placeholderData: keepPreviousData,
+		queryKey: ["admin-stats", "http-overview", userId],
+		queryFn: ({ signal }) => getOverviewHttpStatus(signal),
+		staleTime: 30_000,
+		refetchInterval: 60_000,
+		meta: { sessionScoped: true },
 	});

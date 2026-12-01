@@ -5,5 +5,19 @@
 // 等对外展示的版本一律取自本包，禁止在别处手写版本字符串。
 package version
 
+import (
+	"os"
+	"time"
+)
+
 // Version 由构建命令经 -X blog-api/internal/version.Version 注入。
 var Version = "dev"
+
+// DeploymentTime 只接受部署方注入的 API 镜像切换时刻；无记录不使用启动或构建时间代替。
+func DeploymentTime() *time.Time {
+	at, err := time.Parse(time.RFC3339, os.Getenv("API_DEPLOYED_AT"))
+	if err != nil {
+		return nil
+	}
+	return &at
+}

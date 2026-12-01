@@ -1,3 +1,4 @@
+import type { AdminPostListItem } from "@entities/post/api/admin-list";
 import { usePagedQuery } from "@features/admin-shared/ui/data-table";
 import { formatDateTime } from "@shared/lib/date";
 import {
@@ -11,7 +12,7 @@ import {
 	DialogTitle,
 } from "@violet/ui";
 import { usePostViews } from "../api/queries";
-import type { AdminPostListItem, PostViewRecord } from "../model/types";
+import type { PostViewRecord } from "../model/types";
 
 const columns: DataTableColumn<PostViewRecord>[] = [
 	{

@@ -35,8 +35,13 @@ func NewAdminRouter(d *Deps) chi.Router {
 	friendLinkH := d.FriendLink
 
 	// 仪表盘统计
-	r.Get("/stats", d.Stats.GetDashboardStats)
+	// 旧接口返回固定全集，不支持字段裁剪，必须同时具备每一种资源的读取权限。
+	r.With(middleware.RequirePermission(perm, permission.PostView.String(), permission.CommentView.String(),
+		permission.FriendLinkView.String(), permission.SubscriptionManage.String(), permission.UserView.String())).
+		Get("/stats", d.Stats.GetDashboardStats)
+	r.Get("/stats/overview", d.Stats.GetOverview)
 	r.Get("/stats/views", d.Stats.GetViewTrends)
+	r.Get("/stats/navigation", d.Stats.GetNavigation)
 
 	// 站点设置与四个固定运行策略入口共用设置权限。
 	r.Route("/settings", func(sub chi.Router) {
@@ -170,7 +175,7 @@ func NewAdminRouter(d *Deps) chi.Router {
 
 	// RSS 订阅管理（需 subscription:manage）
 	r.Route("/subscriptions", func(r chi.Router) {
-		r.Use(middleware.RequirePermission(perm, "subscription:manage"))
+		r.Use(middleware.RequirePermission(perm, permission.SubscriptionManage.String()))
 		r.Get("/", d.Subscription.List)
 		r.Get("/{id}", d.Subscription.Get)
 		r.Post("/", d.Subscription.Create)
@@ -199,6 +204,8 @@ func NewAdminRouter(d *Deps) chi.Router {
 	r.With(middleware.RequirePermission(perm, "post:view")).Get("/posts/{id}", postH.GetByID)
 	r.With(middleware.RequirePermission(perm, permission.PostView.String())).Get("/posts/{id}/views", postH.ListViews)
 	r.With(middleware.RequirePermission(perm, "post:create")).Post("/posts", postH.Create)
+	r.With(middleware.RequirePermission(perm, permission.PostCreate.String())).Post("/posts/import-markdown", postH.ImportMarkdown)
+	r.With(middleware.RequirePermission(perm, permission.PostCreate.String())).Post("/posts/import-markdown/prepare", postH.PrepareMarkdownImport)
 	r.With(middleware.RequirePermission(perm, "post:create")).Post("/posts/import-url", postH.ImportURL)
 	r.With(middleware.RequirePermission(perm, "post:create")).Post("/posts/slugify", postH.Slugify)
 	r.With(middleware.RequirePermission(perm, permission.PostPublish.String())).Post("/posts/reorder", postH.Reorder)
@@ -253,6 +260,7 @@ func NewAdminRouter(d *Deps) chi.Router {
 	r.Route("/system", func(r chi.Router) {
 		r.Group(func(r chi.Router) {
 			r.Use(middleware.RequirePermission(perm, "system:view"))
+			r.Get("/http-overview", d.System.GetHTTPOverview)
 			r.Get("/snapshot", d.System.GetSnapshot)
 			r.Get("/history", d.System.GetHistory)
 			r.Get("/database", d.System.GetDatabaseStatus)
@@ -277,7 +285,7 @@ func NewAdminRouter(d *Deps) chi.Router {
 	// 与评论域同构：view 角色可读 pending/count（后台菜单角标）+ 全量列表；manage 角色可改。
 	r.Route("/friend-links", func(r chi.Router) {
 		r.Group(func(r chi.Router) {
-			r.Use(middleware.RequirePermission(perm, "friendlink:view"))
+			r.Use(middleware.RequirePermission(perm, permission.FriendLinkView.String()))
 			r.Get("/pending/count", friendLinkH.CountPending)
 			r.Get("/", friendLinkH.ListByStatus)
 		})
@@ -298,7 +306,7 @@ func NewAdminRouter(d *Deps) chi.Router {
 	seriesH := d.Series
 	r.Route("/series", func(r chi.Router) {
 		r.Group(func(r chi.Router) {
-			r.Use(middleware.RequirePermission(perm, "series:view"))
+			r.Use(middleware.RequirePermission(perm, permission.SeriesView.String()))
 			r.Get("/", seriesH.ListAdmin)
 			r.Get("/{id}", seriesH.GetAdmin)
 		})
@@ -307,7 +315,7 @@ func NewAdminRouter(d *Deps) chi.Router {
 			r.Post("/", seriesH.Create)
 		})
 		r.Group(func(r chi.Router) {
-			r.Use(middleware.RequirePermission(perm, "series:update"))
+			r.Use(middleware.RequirePermission(perm, permission.SeriesUpdate.String()))
 			r.Patch("/{id}", seriesH.Update)
 			r.Post("/{id}/sections", seriesH.AddSection)
 			r.Delete("/{id}/sections/{sectionId}", seriesH.RemoveSection)

@@ -28,8 +28,13 @@ export const useUpdateGeneral = () => {
 	const qc = useQueryClient();
 	return useMutation({
 		mutationFn: (body: Partial<GeneralSettingsDTO>) => api.updateGeneral(body),
-		onSuccess: (data) => {
+		onSuccess: (data, body) => {
 			qc.setQueryData(settingsKeys.general(), data);
+			if (body.overview_view_goal !== undefined) {
+				void qc.invalidateQueries({
+					predicate: (query) => query.meta?.overviewStats === true,
+				});
+			}
 			toast.success("站点设置已保存");
 		},
 		onError: (e: Error) => toast.error(`保存失败：${e.message}`),

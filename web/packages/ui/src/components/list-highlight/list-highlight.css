@@ -1,53 +1,119 @@
 @layer components {
 	.v-list-highlight {
+		--v-list-glide: 280ms cubic-bezier(0.32, 0.72, 0, 1);
+		--v-list-transition:
+			transform var(--v-list-glide), top var(--v-list-glide), left var(--v-list-glide),
+			width var(--v-list-glide), height var(--v-list-glide), opacity 120ms ease;
 		position: relative;
 		isolation: isolate;
 	}
 
-	.v-list-highlight::before {
+	.v-list-highlight::before,
+	.v-list-highlight[data-list-highlight-selection]::after {
 		content: "";
 		position: absolute;
 		z-index: -1;
 		top: 0;
 		left: 0;
+		pointer-events: none;
+		transition: var(--v-list-transition);
+	}
+
+	.v-list-highlight::before {
 		width: var(--v-list-hl-width, 0px);
 		height: var(--v-list-hl-height, 0px);
 		border-radius: var(--v-list-hl-radius, 8px);
 		background-color: var(--v-list-highlight-color, var(--muted));
 		opacity: 0;
-		pointer-events: none;
 		transform: translate3d(var(--v-list-hl-x, 0px), var(--v-list-hl-y, 0px), 0);
-		transition: opacity 120ms ease;
+	}
+
+	.v-list-highlight[data-list-highlight-selection]::after {
+		width: var(--v-list-selection-width, 0px);
+		height: var(--v-list-selection-height, 0px);
+		border-radius: var(--v-list-selection-radius, 8px);
+		background-color: var(--selected);
+		transform: translate3d(var(--v-list-selection-x, 0px), var(--v-list-selection-y, 0px), 0);
+	}
+
+	@supports (anchor-scope: --v-list-row) {
+		.v-list-highlight {
+			anchor-scope: --v-list-row, --v-list-selection;
+		}
+
+		[data-list-highlight-anchor] {
+			anchor-name: --v-list-row;
+		}
+
+		[data-list-highlight-selection-anchor] {
+			anchor-name: --v-list-selection;
+		}
+
+		[data-list-highlight-anchor][data-list-highlight-selection-anchor] {
+			anchor-name: --v-list-row, --v-list-selection;
+		}
+
+		/* 两层在各自的包含块内解析同一边框盒，不投影视口中已旋转的包围盒。 */
+		.v-list-highlight::before {
+			position-anchor: --v-list-row;
+		}
+
+		.v-list-highlight[data-list-highlight-selection]::after {
+			position-anchor: --v-list-selection;
+		}
+
+		.v-list-highlight::before,
+		.v-list-highlight[data-list-highlight-selection]::after {
+			top: anchor(top, 0px);
+			left: anchor(left, 0px);
+			width: anchor-size(width, 0px);
+			height: anchor-size(height, 0px);
+		}
 	}
 
 	.v-list-highlight[data-list-highlight-visible="true"]::before {
 		opacity: 1;
 	}
 
-	.v-list-highlight[data-list-highlight-visible="true"][data-list-highlight-jump="false"]::before {
-		transition:
-			transform 280ms cubic-bezier(0.32, 0.72, 0, 1),
-			width 280ms cubic-bezier(0.32, 0.72, 0, 1),
-			height 280ms cubic-bezier(0.32, 0.72, 0, 1),
-			opacity 120ms ease;
+	.v-list-highlight[data-list-highlight-jump="true"]::before {
+		transition: none;
 	}
 
 	.v-list-highlight__item:focus {
 		outline: none;
 	}
 
-	.v-list-highlight[data-motion="reduce"]::before,
-	[data-motion="reduce"] .v-list-highlight::before,
-	.v-list-highlight[data-motion="reduce"][data-list-highlight-visible="true"][data-list-highlight-jump="false"]::before,
-	[data-motion="reduce"]
-		.v-list-highlight[data-list-highlight-visible="true"][data-list-highlight-jump="false"]::before {
-		transition: none;
+	.v-list-highlight__item[data-list-highlight-selected]:not(
+		:disabled,
+		[aria-disabled="true"],
+		[data-disabled]
+	) {
+		color: var(--selected-foreground);
+	}
+
+	/* 首帧与多选直接绘制在行上；唯一可见的选中项由容器底色接手。 */
+	.v-list-highlight__item[data-list-highlight-selected]:not(
+		[data-list-highlight-selection-anchor],
+		:disabled,
+		[aria-disabled="true"],
+		[data-disabled]
+	) {
+		background-color: var(--selected);
+	}
+
+	.v-list-highlight__item[data-list-highlight-selected]:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: -2px;
+	}
+
+	.v-list-highlight[data-motion="reduce"],
+	[data-motion="reduce"] .v-list-highlight {
+		--v-list-transition: none;
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.v-list-highlight::before,
-		.v-list-highlight[data-list-highlight-visible="true"][data-list-highlight-jump="false"]::before {
-			transition: none;
+		.v-list-highlight {
+			--v-list-transition: none;
 		}
 	}
 }

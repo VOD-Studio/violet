@@ -1,5 +1,4 @@
-import { useAdminPosts } from "@features/admin-posts/api/queries";
-import type { AdminPostListItem } from "@features/admin-posts/model/types";
+import { type AdminPostListItem, useAdminPosts } from "@entities/post/api/admin-list";
 import {
 	Badge,
 	Button,

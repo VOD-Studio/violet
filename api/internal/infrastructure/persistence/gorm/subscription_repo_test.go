@@ -97,6 +97,8 @@ func TestSubscriptionRepository_FindPage_StatusFilterAndPaging(t *testing.T) {
 		mustNewSub(t, uid, "https://c/feed"),
 	}
 	subs[0].Pause()
+	subs[1].RecordFailure(time.Now(), "upstream unavailable")
+	subs[2].RecordFailure(time.Now(), "upstream timeout")
 	for _, s := range subs {
 		require.NoError(t, repo.Save(ctx, s))
 	}
@@ -121,6 +123,12 @@ func TestSubscriptionRepository_FindPage_StatusFilterAndPaging(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), paused.Total)
 	assert.Len(t, paused.Items, 1)
+
+	failing, err := repo.FindPage(ctx, domainsub.ListFilter{FailingOnly: true}, shared.PageQuery{Page: 2, Limit: 1})
+	require.NoError(t, err)
+	require.Len(t, failing.Items, 1)
+	assert.Equal(t, int64(2), failing.Total)
+	assert.Positive(t, failing.Items[0].ConsecutiveFailures())
 }
 
 func TestSubscriptionRepository_FindPage_OtherUserEmpty(t *testing.T) {

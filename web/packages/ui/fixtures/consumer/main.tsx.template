@@ -6,6 +6,7 @@ import { EmojiPickerConsumer } from "./emoji-picker.js";
 import { SortableConsumer } from "./sortable.js";
 import { TextMarkConsumer } from "./text-mark.js";
 import { Button, Checkbox, DocumentScrollbar, Dropdown, DropdownContent, DropdownGroup, DropdownItem, DropdownTrigger, ImagePixelReveal, Field, Input, Label, ScrollArea, SearchInput, Segmented, UploadTile, type PixelRevealVariant } from "@violet/ui";
+import { ListHighlight, ListHighlightItem } from "@violet/ui/list-highlight";
 import { buttonVariants } from "@violet/ui/variants";
 import checkboxCss from "@violet/ui/components/checkbox.css?raw";
 import { SearchInput as LeafSearchInput } from "@violet/ui/input";
@@ -16,7 +17,7 @@ import { LinkCard } from "@violet/ui";
 import { LinkCard as LeafLinkCard } from "@violet/ui/link-card";
 import { Avatar, AvatarGroup, Badge, BadgeAnchor, Card, CardContent, CardFooter, CardFrame, CardFrameBody, CardFrameExcerpt, CardFrameImage, CardFrameMeta, CardFrameTitle, CardHeader, CardTitle, Count, Dot, Kbd, KbdSeparator, Radio, RadioGroup, Separator, Skeleton, Switch, Tabs, TabsContent, TabsCount, TabsList, TabsTrigger, Tag, TagToggle, ToggleGroup, ToggleGroupItem } from "@violet/ui";
 import { Avatar as LeafAvatar } from "@violet/ui/avatar";
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, HoverCard, HoverCardContent, HoverCardTrigger, Popover, PopoverContent, PopoverTrigger, Toaster, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@violet/ui";
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, HoverCard, HoverCardContent, HoverCardTrigger, Popover, PopoverContent, PopoverTrigger, Toaster, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@violet/ui";
 import { MorphingPopover, MorphingPopoverAnchor, MorphingPopoverContent, MorphingPopoverTrigger } from "@violet/ui";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@violet/ui";
 import { Select as LeafSelect, SelectContent as LeafSelectContent, SelectItem as LeafSelectItem, SelectTrigger as LeafSelectTrigger, SelectValue as LeafSelectValue } from "@violet/ui/select";
@@ -120,6 +121,48 @@ function ScrollAreaPreview() {
 			<p id="scroll-area-end">文档滚动终点</p>
 		</main>
 	</>;
+}
+
+function ListHighlightPreview() {
+	const [folded, setFolded] = useState(true);
+	const [current, setCurrent] = useState("素材");
+	return <main>
+		<button type="button" onClick={() => setFolded(!folded)}>切换面板角度</button>
+		<div style={{ transformOrigin: "0 0", transform: folded ? "rotate(-4deg) scale(.6)" : undefined }}>
+			<ListHighlight>
+				<div id="highlight-list" style={{ width: 250.25, height: 150.5, overflow: "auto", border: "3px solid" }}>
+					<div style={{ height: 32 }} />
+					<div id="highlight-folder" style={{ position: "relative", overflow: "auto", margin: 10.25, height: 112, border: "2px solid" }}>
+						<div style={{ height: 48 }} />
+						<ListHighlightItem active>
+							<button id="highlight-row" type="button" style={{ width: 89.25, height: 40.5, transform: "translate(4.25px, 3.75px) scale(.95)" }}>当前栏目</button>
+						</ListHighlightItem>
+						<ListHighlightItem selected>
+							<button id="highlight-selection" type="button" style={{ display: "block", width: 94.75, height: 24.25 }}>已选栏目</button>
+						</ListHighlightItem>
+						<div style={{ height: 180 }} />
+					</div>
+					<div style={{ height: 220 }} />
+				</div>
+			</ListHighlight>
+		</div>
+		<ListHighlight>
+			<nav aria-label="栏目选择" style={{ display: "grid", gap: 4 }}>
+				{["素材", "音乐"].map((label) => <ListHighlightItem key={label} selected={current === label}>
+					<a href={label === "素材" ? "#media" : "#music"} aria-current={current === label ? "page" : undefined} onClick={() => setCurrent(label)} style={{ borderRadius: 8, padding: "8px 16px" }}>{label}</a>
+				</ListHighlightItem>)}
+				<ListHighlightItem selected><button type="button" disabled>不可用栏目</button></ListHighlightItem>
+				<ListHighlight>
+					<div role="group" aria-label="独立子目录" style={{ display: "grid" }}>
+						<ListHighlightItem selected><a href="#media">当前子栏目</a></ListHighlightItem>
+						<ListHighlightItem selected><a href="#music">固定子栏目</a></ListHighlightItem>
+						<ListHighlightItem><a href="#music">其他子栏目</a></ListHighlightItem>
+					</div>
+				</ListHighlight>
+			</nav>
+		</ListHighlight>
+		<p id={current === "素材" ? "media" : "music"}>当前栏目：{current}</p>
+	</main>;
 }
 
 function DropdownPreview() {
@@ -713,6 +756,8 @@ function OverlayPreview() {
 					<DropdownMenuTrigger asChild><Button id="overlay-menu-trigger" variant="outline">更多</Button></DropdownMenuTrigger>
 					<DropdownMenuContent>
 						<DropdownMenuItem onSelect={() => note("menu:edit")}>编辑</DropdownMenuItem>
+						<DropdownMenuSeparator />
+						<DropdownMenuItem onSelect={() => note("menu:copy")}>复制链接</DropdownMenuItem>
 						<DropdownMenuItem variant="destructive" reason="不可恢复" disabled>删除</DropdownMenuItem>
 					</DropdownMenuContent>
 				</DropdownMenu>
@@ -748,6 +793,7 @@ const previews = new Map<string, ComponentType>([
 	["value-controls", ValueControlsPreview],
 	["input", InputPreview],
 	["scroll-area", ScrollAreaPreview],
+	["list-highlight", ListHighlightPreview],
 	["image-pixel-reveal", ImagePixelRevealPreview],
 	["upload-tile", UploadTilePreview],
 	["dropdown", DropdownPreview],

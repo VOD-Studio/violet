@@ -38,6 +38,8 @@ type GeneralView struct {
 	TechStack                    string `json:"tech_stack"`
 	// CustomEmojiMaxPerUser 单用户自定义表情份额上限（0 表示未配置，前端显示时按 env 默认兜底）
 	CustomEmojiMaxPerUser int `json:"custom_emoji_max_per_user"`
+	// OverviewViewGoal 为 null 时概览不显示目标进度。
+	OverviewViewGoal *int64 `json:"overview_view_goal"`
 }
 
 // AuthView 认证组：第三方登录开关
@@ -98,6 +100,7 @@ func generalView(s domainsettings.SiteSettings) GeneralView {
 		CommentsModeration:           s.CommentsModeration,
 		TechStack:                    s.TechStack,
 		CustomEmojiMaxPerUser:        s.CustomEmojiMaxPerUser,
+		OverviewViewGoal:             s.OverviewViewGoal,
 	}
 }
 
@@ -164,6 +167,8 @@ type GeneralUpdate struct {
 	CommentsModeration           *bool
 	TechStack                    *string
 	CustomEmojiMaxPerUser        *int
+	// OverviewViewGoal 为 nil 时保持原值，0 清除目标。
+	OverviewViewGoal *int64
 }
 
 // AuthUpdate 认证组更新入参

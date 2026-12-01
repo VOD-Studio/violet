@@ -55,7 +55,9 @@ func (s *Sampler) sampleOnce() {
 		return
 	}
 	// 依赖探活（历史点中含延迟）
+	checkedAt := time.Now()
 	s.svc.checkDependencies(s.ctx, snap)
+	s.svc.http.dependencyHealth(checkedAt, snap.Dependencies)
 	point := ToSamplePoint(snap)
 	if err := s.rdb.StoreSample(s.ctx, point); err != nil {
 		log.Warn().Err(err).Msg("监控采样写入 Redis 失败")

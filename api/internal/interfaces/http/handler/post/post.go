@@ -4,8 +4,10 @@ package post
 import (
 	"encoding/json"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-playground/validator/v10"
 
@@ -21,18 +23,19 @@ type Handler struct {
 	svc      *apppost.Service
 	order    *apppost.OrderService
 	views    *apppost.ViewQuery
+	importer *apppost.MarkdownImporter
 	validate *validator.Validate
 }
 
 // NewHandler 创建文章 handler
-func NewHandler(svc *apppost.Service, order *apppost.OrderService, views *apppost.ViewQuery) *Handler {
-	return &Handler{svc: svc, order: order, views: views, validate: validator.New()}
+func NewHandler(svc *apppost.Service, order *apppost.OrderService, views *apppost.ViewQuery, importer *apppost.MarkdownImporter) *Handler {
+	return &Handler{svc: svc, order: order, views: views, importer: importer, validate: validator.New()}
 }
 
 // GetBySlug 按 slug 获取文章（前台公开）
 func (h *Handler) GetBySlug(w http.ResponseWriter, r *http.Request) {
 	slug := r.PathValue("slug")
-	dto, err := h.svc.GetBySlug(r.Context(), slug)
+	dto, err := h.svc.GetPublishedBySlug(r.Context(), slug)
 	if err != nil {
 		response.RespondError(w, r, err)
 		return
@@ -133,13 +136,27 @@ func (h *Handler) SearchPublished(w http.ResponseWriter, r *http.Request) {
 // ListAll 列出所有文章（后台）
 // 支持 keyword（标题+正文搜索）与 tags（逗号分隔的标签 slug，AND 关系）查询参数。
 func (h *Handler) ListAll(w http.ResponseWriter, r *http.Request) {
-	status := r.URL.Query().Get("status")
-	keyword := r.URL.Query().Get("keyword")
-	var tags []string
-	if tagsStr := r.URL.Query().Get("tags"); tagsStr != "" {
-		tags = strings.Split(tagsStr, ",")
+	query := r.URL.Query()
+	filter := domainpost.ListFilter{Status: query.Get("status"), Keyword: query.Get("keyword")}
+	if tags := query.Get("tags"); tags != "" {
+		filter.Tags = strings.Split(tags, ",")
 	}
-	result, err := h.svc.ListAll(r.Context(), status, keyword, tags, response.ParsePageQuery(r))
+	var err error
+	if query.Has("scheduled_from") {
+		filter.ScheduledFrom, err = parseInstant(query.Get("scheduled_from"))
+		if err != nil {
+			response.RespondError(w, r, err)
+			return
+		}
+	}
+	if query.Has("scheduled_before") {
+		filter.ScheduledBefore, err = parseInstant(query.Get("scheduled_before"))
+		if err != nil {
+			response.RespondError(w, r, err)
+			return
+		}
+	}
+	result, err := h.svc.ListAll(r.Context(), filter, response.ParsePageQuery(r))
 	if err != nil {
 		response.RespondError(w, r, err)
 		return
@@ -204,6 +221,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		SEOTitle: req.SEOTitle, SEODescription: req.SEODescription,
 		Tags: req.Tags, IsFeatured: req.IsFeatured,
 		ShowSignature: req.ShowSignature,
+		PreserveCanonicalURL: true,
 	}, userID); err != nil {
 		response.RespondError(w, r, err)
 		return
@@ -231,11 +249,12 @@ func (h *Handler) IncrementView(w http.ResponseWriter, r *http.Request) {
 	response.RespondNoContent(w)
 }
 
-// UpdateStatus 更新文章状态（后台：draft/published/archived）
+// UpdateStatus 接受带时区的计划时间；不把无时区的墙钟时间解释为服务器本地时间。
 func (h *Handler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var req struct {
-		Status string `json:"status" validate:"required,oneof=draft published archived"`
+		Status      string          `json:"status" validate:"required,oneof=draft scheduled published archived"`
+		ScheduledAt json.RawMessage `json:"scheduled_at"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		response.RespondError(w, r, err)
@@ -245,12 +264,38 @@ func (h *Handler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 		response.RespondError(w, r, err)
 		return
 	}
-	dto, err := h.svc.UpdateStatus(r.Context(), id, req.Status)
+	var at *time.Time
+	var err error
+	if req.ScheduledAt != nil {
+		var value string
+		if err := json.Unmarshal(req.ScheduledAt, &value); err != nil {
+			response.RespondError(w, r, domainshared.BadRequest("计划发布时间须为 RFC3339 字符串"))
+			return
+		}
+		at, err = parseInstant(value)
+		if err != nil {
+			response.RespondError(w, r, err)
+			return
+		}
+	}
+	dto, err := h.svc.UpdateStatus(r.Context(), id, req.Status, at)
 	if err != nil {
 		response.RespondError(w, r, err)
 		return
 	}
 	response.RespondOK(w, dto)
+}
+
+// time.Parse 也接受逗号小数、单数字小时以及越界时差（如 +24:60），不是严格的 RFC3339。
+var rfc3339Clock = regexp.MustCompile(`T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$`)
+
+func parseInstant(raw string) (*time.Time, error) {
+	at, err := time.Parse(time.RFC3339, raw)
+	if err != nil || !rfc3339Clock.MatchString(raw) {
+		return nil, domainshared.BadRequest("时间须为包含时区的 RFC3339 格式")
+	}
+	utc := at.UTC()
+	return &utc, nil
 }
 
 // SetFeatured 设置文章精选标记（后台）

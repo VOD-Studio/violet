@@ -3,6 +3,7 @@ package middleware
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -37,9 +38,13 @@ func (rw *responseWriter) Unwrap() http.ResponseWriter {
 	return rw.ResponseWriter
 }
 
-// Logger 请求日志中间件
-// 记录每个请求的 HTTP 方法、路径、状态码和处理耗时
-func Logger(next http.Handler) http.Handler {
+// RequestLogger 复用请求日志的起止时刻；Observe 为 nil 时只记录日志。
+type RequestLogger struct {
+	Observe func(time.Time, time.Duration)
+}
+
+// Middleware 在下游返回后记业务接口耗时，不让探活、观测端点本身或长连接稀释窗口。
+func (l RequestLogger) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// 记录请求开始时间
 		start := time.Now()
@@ -49,12 +54,26 @@ func Logger(next http.Handler) http.Handler {
 			ResponseWriter: w,
 			statusCode:     http.StatusOK,
 		}
+		var observedHeaders http.Header
+		if l.Observe != nil && strings.HasPrefix(r.URL.Path, "/api/v1/") &&
+			r.URL.Path != "/api/v1/admin/system/http-overview" && r.Method != http.MethodConnect &&
+			r.Header.Get("Upgrade") == "" {
+			// 写出后才调用 net/http 的 Header 可能复制整个响应头；提前保留引用即可读到 SSE 类型。
+			observedHeaders = w.Header()
+		}
 
 		// 将请求传递给下一个处理器
 		next.ServeHTTP(wrapped, r)
 
 		// 计算请求处理耗时
-		duration := time.Since(start)
+		finished := time.Now()
+		duration := finished.Sub(start)
+		if observedHeaders != nil && wrapped.statusCode != http.StatusSwitchingProtocols {
+			mediaType, _, _ := strings.Cut(observedHeaders.Get("Content-Type"), ";")
+			if !strings.EqualFold(strings.TrimSpace(mediaType), "text/event-stream") {
+				l.Observe(finished, duration)
+			}
+		}
 
 		// 根据状态码调整日志级别
 		logger := log.Info()

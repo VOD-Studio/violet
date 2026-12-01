@@ -19,7 +19,7 @@ for (const appearance of [
 
 		test("扫码弹窗的实际截图可解码为服务端提供的完整登录 URL", async ({ page, context }) => {
 			await loadClient(context);
-			await authenticated(context, ["admin:access", "music:manage"]);
+			await authenticated(context, ["admin:access", "music:view", "music:manage"]);
 			await context.addCookies([
 				{ name: "theme", value: appearance.theme, url: "http://127.0.0.1:4173" },
 			]);

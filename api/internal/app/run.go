@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -42,15 +43,13 @@ func Run(ctx context.Context, cfg *config.Config) error {
 	go container.Image.RunMaintenance(ctx)
 	go container.Presence.Service.Run(ctx)
 	startJobs(ctx, container, infra.Gorm, cfg.UploadDir)
-	friendRefreshCtx, stopFriendRefresh := context.WithCancel(ctx)
-	friendRefreshDone := make(chan struct{})
-	go func() {
-		defer close(friendRefreshDone)
-		container.FriendLink.FriendLinkRefresh.Run(friendRefreshCtx)
-	}()
+	backgroundCtx, stopBackground := context.WithCancel(ctx)
+	var background sync.WaitGroup
+	background.Go(func() { container.FriendLink.FriendLinkRefresh.Run(backgroundCtx) })
+	background.Go(func() { job.RunScheduledPosts(backgroundCtx, container.Post.PostService) })
 	defer func() {
-		stopFriendRefresh()
-		<-friendRefreshDone
+		stopBackground()
+		background.Wait()
 	}()
 
 	if cfg.SuperAdmin.Enabled {
@@ -88,9 +87,9 @@ func startJobs(ctx context.Context, c *Container, gormDB *gorm.DB, uploadRoot st
 
 func buildHTTPHandler(cfg *config.Config, redisClient *redis.Client, c *Container) http.Handler {
 	r := chi.NewRouter()
-	r.Use(middleware.Recoverer)
 	r.Use(middleware.RequestID)
-	r.Use(middleware.Logger)
+	r.Use(middleware.RequestLogger{Observe: c.System.Service.ObserveHTTP}.Middleware)
+	r.Use(middleware.Recoverer)
 	r.Use(middleware.NewCORS(cfg.CORSAllowedOrigins, middleware.WithCSRFHeader("X-CSRF-Token")))
 	r.Use(middleware.SecurityHeaders)
 

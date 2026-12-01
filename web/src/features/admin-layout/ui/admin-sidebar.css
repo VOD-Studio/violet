@@ -1,0 +1,355 @@
+.admin-sidebar {
+	--admin-panel-width: 236px;
+	--admin-panel-spring: linear(
+		0,
+		0.049,
+		0.161,
+		0.297,
+		0.435,
+		0.561,
+		0.669,
+		0.758,
+		0.829,
+		0.883,
+		0.923,
+		0.952,
+		0.972,
+		0.985,
+		0.994,
+		1,
+		1.003,
+		1.004,
+		1.004,
+		1.003,
+		1.002,
+		1.001,
+		1
+	);
+	--admin-rail-spring: linear(
+		0,
+		0.074,
+		0.245,
+		0.447,
+		0.641,
+		0.804,
+		0.925,
+		1.007,
+		1.053,
+		1.073,
+		1.075,
+		1.066,
+		1.051,
+		1.036,
+		1.022,
+		1.011,
+		1.003,
+		0.998,
+		0.995,
+		0.994,
+		0.995,
+		0.995,
+		0.997,
+		0.998,
+		0.999,
+		0.999,
+		1
+	);
+	position: relative;
+	z-index: 20;
+	display: flex;
+	flex: none;
+	min-width: 0;
+	min-height: 0;
+	padding: 14px 0 14px 14px;
+}
+
+.admin-rail {
+	--rail-unit: 44px;
+	--rail-gap: 6px;
+	--rail-ink: var(--image-overlay-foreground);
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--rail-gap);
+	width: 64px;
+	min-height: 0;
+	padding: 10px 0;
+	border-radius: 16px;
+	background: light-dark(
+		color-mix(in oklab, var(--foreground) 70%, black),
+		color-mix(in oklab, var(--background) 85%, black)
+	);
+	color: color-mix(in oklab, var(--rail-ink) 68%, transparent);
+}
+
+.admin-rail__account {
+	display: grid;
+	flex: none;
+	width: var(--rail-unit);
+	height: var(--rail-unit);
+	place-items: center;
+}
+
+.admin-rail__separator {
+	flex: none;
+	width: 24px;
+	height: 1px;
+	margin: 8px 0;
+	background: color-mix(in oklab, var(--rail-ink) 12%, transparent);
+}
+
+.admin-rail__sections {
+	position: relative;
+	display: grid;
+	justify-items: center;
+	gap: var(--rail-gap);
+	width: 100%;
+}
+
+.admin-rail__slot {
+	width: var(--rail-unit);
+	min-width: 0;
+}
+
+.admin-rail__button {
+	position: relative;
+	display: grid;
+	flex: none;
+	width: var(--rail-unit);
+	max-width: 100%;
+	height: var(--rail-unit);
+	padding: 0;
+	place-items: center;
+	border: 0;
+	border-radius: 14px;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+	transition: var(--admin-nav-motion, background-color 180ms ease-out, color 180ms ease-out);
+}
+
+.admin-rail__button:hover,
+.admin-rail__button:focus-visible {
+	background: color-mix(in oklab, var(--rail-ink) 7%, transparent);
+	color: var(--rail-ink);
+}
+
+.admin-rail__button:focus-visible {
+	outline: 2px solid var(--rail-ink);
+	outline-offset: 2px;
+}
+
+.admin-rail__button[data-selected],
+.admin-rail__slot .admin-rail__button[aria-controls] {
+	background: color-mix(in oklab, var(--rail-ink) 11%, transparent);
+	color: var(--rail-ink);
+}
+
+.admin-rail__indicator {
+	position: absolute;
+	inset: 0 auto auto 0;
+	width: 3px;
+	height: calc(var(--rail-unit) + var(--rail-gap));
+	pointer-events: none;
+	transform: translateY(calc(var(--rail-index) * 100%));
+	transition: var(--admin-nav-motion, transform 360ms cubic-bezier(0.32, 0.72, 0, 1));
+}
+
+.admin-rail__indicator::after {
+	position: absolute;
+	top: calc((var(--rail-unit) - 20px) / 2);
+	width: 3px;
+	height: 20px;
+	border-radius: 0 3px 3px 0;
+	background: color-mix(in oklab, var(--decoration) 66%, var(--rail-ink));
+	content: "";
+}
+
+.admin-rail__badge {
+	position: absolute;
+	inset: 2px 1px auto auto;
+	min-width: 16px;
+	padding: 0 3px;
+	border-radius: 999px;
+	background: var(--decoration);
+	color: var(--decoration-foreground);
+	font:
+		600 10px / 16px system-ui,
+		sans-serif;
+	font-variant-numeric: tabular-nums;
+}
+
+.admin-rail__expand {
+	margin-top: auto;
+	animation: var(--admin-nav-motion, admin-expand-in 500ms var(--admin-rail-spring) both);
+}
+
+@keyframes admin-expand-in {
+	from {
+		opacity: 0;
+		transform: scale(0.6);
+	}
+}
+
+.admin-sidebar__collapse svg,
+.admin-rail__expand svg {
+	transition: var(--admin-nav-motion, transform 300ms cubic-bezier(0.32, 0.72, 0, 1));
+}
+
+.admin-sidebar__collapse:hover svg {
+	transform: var(--admin-nav-motion, translateX(-2px));
+}
+
+.admin-rail__expand:hover svg {
+	transform: var(--admin-nav-motion, translateX(2px));
+}
+
+.admin-rail__button[aria-haspopup="dialog"][aria-expanded="true"] > svg {
+	animation: var(--admin-nav-motion, admin-rail-peek 420ms var(--admin-rail-spring));
+}
+
+@keyframes admin-rail-peek {
+	30% {
+		transform: scale(0.88);
+	}
+}
+
+.admin-rail__nameplate,
+.admin-sidebar__panel,
+.admin-rail__flyout {
+	box-shadow: var(--shadow-soft);
+}
+
+.admin-rail__nameplate {
+	border-radius: 12px;
+}
+
+.admin-sidebar__panel {
+	flex: none;
+	width: var(--admin-panel-width);
+	margin-inline-start: 8px;
+	overflow: clip;
+	min-height: 0;
+	border-radius: 16px;
+	background: var(--card);
+	color: var(--card-foreground);
+	transition: var(
+		--admin-nav-motion,
+		width 500ms var(--admin-panel-spring),
+		margin-inline-start 500ms var(--admin-panel-spring),
+		opacity 280ms ease-out
+	);
+}
+
+.admin-sidebar__panel[data-expanded="false"] {
+	width: 0;
+	margin-inline-start: 0;
+	opacity: 0;
+}
+
+/* 只收外壳，不让文字和滚动区跟着变窄换行。 */
+.admin-sidebar__pane {
+	width: var(--admin-panel-width);
+	height: 100%;
+	animation: var(--admin-nav-motion, admin-pane-in 340ms cubic-bezier(0.32, 0.72, 0, 1) both);
+}
+
+@keyframes admin-pane-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+}
+
+.admin-rail__flyout {
+	display: flex;
+	flex-direction: column;
+	width: 260px;
+	min-width: 0;
+	max-width: var(--radix-popover-content-available-width);
+	max-height: var(--radix-popover-content-available-height);
+	padding: 0;
+	border: 0;
+	border-radius: 12px;
+}
+
+.admin-rail__flyout[data-state="closed"] {
+	pointer-events: none;
+}
+
+@media (width >= 48rem) {
+	/* 把 12px 浮卡间距和 6px 箭头之间的路径也算作触发器；慢移无需赶在收起计时器前到达。 */
+	.admin-rail__slot .admin-rail__button[aria-controls]::after {
+		position: absolute;
+		inset: 0 auto 0 100%;
+		width: 18px;
+		content: "";
+	}
+}
+
+@media (width < 48rem) {
+	.admin-sidebar {
+		width: 100%;
+		padding: 12px 16px 0;
+	}
+
+	.admin-rail {
+		width: 100%;
+		height: 64px;
+		flex-direction: row;
+		padding: 0 10px;
+	}
+
+	.admin-rail__separator {
+		width: 1px;
+		height: 24px;
+		margin: 0 2px;
+	}
+
+	.admin-rail__sections {
+		flex: 1;
+		grid-template-columns: repeat(var(--rail-count), minmax(0, 1fr));
+		align-items: center;
+		width: auto;
+		min-width: 0;
+		max-width: calc(var(--rail-count) * (var(--rail-unit) + var(--rail-gap)) - var(--rail-gap));
+		height: 100%;
+	}
+
+	.admin-rail__slot,
+	.admin-rail__button {
+		width: 100%;
+	}
+
+	.admin-rail__indicator {
+		inset: auto auto 0 0;
+		width: calc((100% + var(--rail-gap)) / var(--rail-count));
+		height: 3px;
+		transform: translateX(calc(var(--rail-index) * 100%));
+	}
+
+	.admin-rail__indicator::after {
+		top: 0;
+		left: calc((100% - var(--rail-gap) - 20px) / 2);
+		width: 20px;
+		height: 3px;
+		border-radius: 3px 3px 0 0;
+	}
+}
+
+@media (width >= 48rem) and (height < 28rem) {
+	.admin-rail {
+		overflow-y: auto;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.admin-sidebar {
+		--admin-nav-motion: none;
+	}
+}
+
+[data-motion="reduce"] .admin-sidebar {
+	--admin-nav-motion: none;
+}

@@ -84,7 +84,7 @@ func TestList_OK_ReturnsItemsAndEchoesPaging(t *testing.T) {
 	h := newSubHandler(repo)
 
 	rr := httptest.NewRecorder()
-	h.List(rr, httptest.NewRequest(http.MethodGet, "/admin/subscriptions?status=active&page=2&limit=5", nil))
+	h.List(rr, httptest.NewRequest(http.MethodGet, "/admin/subscriptions?status=active&failing=true&page=2&limit=5", nil))
 
 	require.Equal(t, http.StatusOK, rr.Code)
 
@@ -110,6 +110,7 @@ func TestList_OK_ReturnsItemsAndEchoesPaging(t *testing.T) {
 	// status/page/limit 应透传到 service（经 ParsePageQuery 钳制后到 repo）
 	assert.True(t, repo.findPageCalled)
 	assert.Equal(t, "active", repo.findPageFilter.Status)
+	assert.True(t, repo.findPageFilter.FailingOnly)
 	assert.Nil(t, repo.findPageFilter.UserID, "admin List 不按用户过滤")
 	assert.Equal(t, 2, repo.findPageQuery.Page)
 	assert.Equal(t, 5, repo.findPageQuery.Limit)

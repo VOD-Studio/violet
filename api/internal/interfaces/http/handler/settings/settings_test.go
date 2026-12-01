@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -35,7 +36,14 @@ func (s *stubSettingsStore) Upsert(context.Context, string, string) error {
 	return nil
 }
 
-func (s *stubSettingsStore) UpsertMany(context.Context, map[string]string) error {
+func (s *stubSettingsStore) UpsertMany(_ context.Context, updates map[string]string) error {
+	if s.err != nil {
+		return s.err
+	}
+	if s.all == nil {
+		s.all = make(map[string]string)
+	}
+	maps.Copy(s.all, updates)
 	return nil
 }
 
@@ -85,6 +93,7 @@ func TestGetPublicSettings_OmitsSensitiveFields(t *testing.T) {
 		"site_name":    "Violet",
 		"github_token": "secret-should-not-leak",
 		"llm_api_key":  "sk-should-not-leak",
+		"overview_view_goal": "25000",
 	}}
 	h := newSettingsHandler(store)
 
@@ -96,6 +105,7 @@ func TestGetPublicSettings_OmitsSensitiveFields(t *testing.T) {
 	raw := rr.Body.String()
 	assert.NotContains(t, raw, "secret-should-not-leak", "公开配置不得泄露 github_token")
 	assert.NotContains(t, raw, "sk-should-not-leak", "公开配置不得泄露 llm_api_key")
+	assert.NotContains(t, raw, "overview_view_goal")
 }
 
 func TestGetPublicSettings_OnlyAdvertisesConfiguredOAuthClients(t *testing.T) {
@@ -145,4 +155,45 @@ func TestUpdateGeneral_InvalidJSON_Returns400(t *testing.T) {
 	h.UpdateGeneral(rr, newJSONRequest(http.MethodPut, "/admin/settings/general", "<<<"))
 
 	assert.Equal(t, http.StatusBadRequest, rr.Code, "非法 JSON 应 400")
+}
+
+func TestGeneralOverviewViewGoal(t *testing.T) {
+	store := &stubSettingsStore{all: map[string]string{}}
+	h := newSettingsHandler(store)
+	const endpoint = "/admin/settings/general"
+
+	getGoal := func() string {
+		t.Helper()
+		rr := httptest.NewRecorder()
+		h.GetGeneral(rr, httptest.NewRequest(http.MethodGet, endpoint, nil))
+		require.Equal(t, http.StatusOK, rr.Code)
+		var got struct {
+			Data map[string]json.RawMessage `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &got))
+		return string(got.Data["overview_view_goal"])
+	}
+	put := func(body string, status int) {
+		t.Helper()
+		rr := httptest.NewRecorder()
+		h.UpdateGeneral(rr, newJSONRequest(http.MethodPut, endpoint, body))
+		require.Equal(t, status, rr.Code, rr.Body.String())
+	}
+
+	require.Equal(t, "null", getGoal())
+	require.NotContains(t, store.all, "overview_view_goal")
+	put(`{"overview_view_goal":9007199254740991}`, http.StatusOK)
+	require.Equal(t, "9007199254740991", store.all["overview_view_goal"])
+	put(`{"site_name":"Violet"}`, http.StatusOK)
+	for _, raw := range []string{"-1", "1.5", `"1000"`, "9007199254740992", "999999999999999999999"} {
+		put(`{"site_name":"invalid","overview_view_goal":`+raw+`}`, http.StatusBadRequest)
+		require.Equal(t, "9007199254740991", getGoal())
+		require.Equal(t, "Violet", store.all["site_name"])
+	}
+	for _, raw := range []string{"null", "0"} {
+		put(`{"overview_view_goal":123}`, http.StatusOK)
+		require.Equal(t, "123", getGoal())
+		put(`{"overview_view_goal":`+raw+`}`, http.StatusOK)
+		require.Equal(t, "null", getGoal())
+	}
 }

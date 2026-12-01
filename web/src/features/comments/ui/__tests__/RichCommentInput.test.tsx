@@ -22,7 +22,7 @@ vi.mock("@features/emojis/api/queries", () => ({
 vi.mock("@features/customemoji/api/queries", () => ({
 	useMyCustomEmojis: () => ({ data: undefined, isLoading: false }),
 }));
-vi.mock("@features/upload/hooks/use-chunked-upload", () => ({
+vi.mock("@entities/media/hooks/use-chunked-upload", () => ({
 	useChunkedUpload: () => ({ uploadFile: mockUploadFile }),
 }));
 

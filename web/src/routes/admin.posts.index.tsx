@@ -1,3 +1,4 @@
+import { type AdminPostListItem, useAdminPosts } from "@entities/post/api/admin-list";
 import { PageShell } from "@features/admin-layout/ui/PageShell";
 import {
 	useBatchAction,
@@ -8,9 +9,10 @@ import {
 	useSetFeatured,
 	useUpdatePostStatus,
 } from "@features/admin-posts/api/mutations";
-import { useAdminPosts } from "@features/admin-posts/api/queries";
-import type { AdminPostListItem, PostBatchAction } from "@features/admin-posts/model/types";
+import type { PostBatchAction } from "@features/admin-posts/model/types";
+import { PostMarkdownImport } from "@features/admin-posts/ui/PostMarkdownImport";
 import { PostPreviewDialog } from "@features/admin-posts/ui/PostPreviewDialog";
+import { PostScheduleDialog } from "@features/admin-posts/ui/PostScheduleDialog";
 import { PostViewsDialog } from "@features/admin-posts/ui/PostViewsDialog";
 import { usePagedQuery } from "@features/admin-shared/ui/data-table";
 import { useMe } from "@features/auth/api/queries";
@@ -37,15 +39,16 @@ import {
 	PopoverContent,
 	PopoverTrigger,
 	SearchInput,
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
+	Tabs,
+	TabsContent,
+	TabsCount,
+	TabsList,
+	TabsTrigger,
 	Tag,
 } from "@violet/ui";
 import {
 	Archive,
+	CalendarClock,
 	ChevronDown,
 	Ellipsis,
 	Eye,
@@ -73,18 +76,24 @@ import type { Tag as TagEntity } from "@/entities/tag/model/types";
  */
 export const Route = createFileRoute("/admin/posts/")({
 	component: AdminPostsPage,
+	validateSearch: ({ status }: Record<string, unknown>): { status?: string } =>
+		STATUS_OPTIONS.some((option) => option.value !== "all" && option.value === status)
+			? { status: String(status) }
+			: {},
 });
 
 const STATUS_META: Record<string, { label: string; tone: "neutral" | "ok" | "off" }> = {
 	draft: { label: "草稿", tone: "neutral" },
+	scheduled: { label: "定时", tone: "neutral" },
 	published: { label: "已发布", tone: "ok" },
 	archived: { label: "已归档", tone: "off" },
 };
 
 const STATUS_OPTIONS = [
-	{ value: "all", label: "全部状态" },
-	{ value: "draft", label: "草稿" },
+	{ value: "all", label: "全部" },
 	{ value: "published", label: "已发布" },
+	{ value: "draft", label: "草稿" },
+	{ value: "scheduled", label: "定时" },
 	{ value: "archived", label: "已归档" },
 	{ value: "trashed", label: "回收站" },
 ];
@@ -104,11 +113,25 @@ const BATCH_ACTION_LABEL: Record<PostBatchAction, string> = {
 
 function AdminPostsPage() {
 	const navigate = useNavigate();
-	const [status, setStatus] = useState("all");
+	const { status = "all" } = Route.useSearch();
+	const activeTab = useRef<HTMLButtonElement>(null);
+	const [scheduleTarget, setScheduleTarget] = useState<{
+		post: AdminPostListItem;
+		opener: HTMLButtonElement | null;
+	} | null>(null);
+	const schedulePost = useUpdatePostStatus();
 
 	const [keyword, setKeyword] = useState("");
 	const [selectedTags, setSelectedTags] = useState<string[]>([]);
 	const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+	const deselect = (id: string) => {
+		setSelectedIds((current) => {
+			if (!current.has(id)) return current;
+			const next = new Set(current);
+			next.delete(id);
+			return next;
+		});
+	};
 
 	const [deleteOpen, setDeleteOpen] = useState(false);
 	const [deleting, setDeleting] = useState<AdminPostListItem | null>(null);
@@ -132,6 +155,14 @@ function AdminPostsPage() {
 		},
 		{ initialPageSize: PAGE_SIZE },
 	);
+	const { data: scheduledCount } = useAdminPosts({ status: "scheduled", page: 1, limit: 1 });
+	// 浏览器前进、后退和侧栏深链同样改变数据集，不能保留上一个标签的跨页勾选。
+	const [previousStatus, setPreviousStatus] = useState(status);
+	if (previousStatus !== status) {
+		setPreviousStatus(status);
+		setPage(1);
+		setSelectedIds(new Set());
+	}
 	const deletePost = useDeletePost(deleting?.id ?? "");
 	const hardDeletePost = useHardDeletePost(deleting?.id ?? "");
 	const batchMut = useBatchAction();
@@ -142,7 +173,8 @@ function AdminPostsPage() {
 	const posts = data?.data ?? [];
 
 	const handleReorder = async (ordered: AdminPostListItem[], expected: AdminPostListItem[]) => {
-		if (reorderLock.current || !canReorder || status === "trashed") return;
+		if (reorderLock.current || !canReorder || status === "trashed" || status === "scheduled")
+			return;
 		reorderLock.current = true;
 		const movedIds = new Set(expected.map((post) => post.id));
 		let index = 0;
@@ -163,9 +195,7 @@ function AdminPostsPage() {
 	};
 
 	const handleStatusChange = (v: string) => {
-		setStatus(v);
-		setPage(1);
-		setSelectedIds(new Set());
+		void navigate({ to: "/admin/posts", search: v === "all" ? {} : { status: v } });
 	};
 
 	// 搜索 / 标签筛选改变时重置分页与选中（数据集已变）
@@ -186,6 +216,7 @@ function AdminPostsPage() {
 		mutation.mutate(undefined, {
 			onSuccess: () => {
 				toast.success(status === "trashed" ? "文章已彻底删除" : "文章已移至回收站");
+				deselect(deleting.id);
 				setDeleteOpen(false);
 			},
 			onError: (err) => toast.error(err.message),
@@ -332,9 +363,16 @@ function AdminPostsPage() {
 		},
 		{
 			key: "published_at",
-			header: "发布时间",
+			header: status === "scheduled" ? "计划发布时间" : "发布时间",
 			width: "160px",
 			cell: (row) => {
+				if (row.status === "scheduled" && row.scheduled_at)
+					return (
+						<time className="text-xs" dateTime={row.scheduled_at}>
+							{status !== "scheduled" && "计划 "}
+							{formatDateTime(row.scheduled_at)}
+						</time>
+					);
 				if (!row.published_at)
 					return <span className="text-xs text-muted-foreground">未发布</span>;
 				return (
@@ -356,6 +394,12 @@ function AdminPostsPage() {
 					row={row}
 					viewStatus={status}
 					currentUserId={me?.id}
+					onSchedule={(post, opener) => setScheduleTarget({ post, opener })}
+					onStatusChanged={(id, opener) => {
+						deselect(id);
+						if (!opener?.isConnected && document.activeElement === document.body)
+							activeTab.current?.focus();
+					}}
 					onDelete={(p) => {
 						setDeleting(p);
 						setDeleteOpen(true);
@@ -366,192 +410,233 @@ function AdminPostsPage() {
 	];
 
 	return (
-		<PageShell
-			title="文章管理"
-			description="撰写、发布与管理博客文章"
-			action={
-				canCreate ? (
-					<Button size="sm" onClick={() => navigate({ to: "/admin/posts/new" })}>
-						<Plus {...iconProps(14)} />
-						新建文章
-					</Button>
-				) : null
-			}
-			sticky={
-				<div
-					className="flex flex-wrap items-center gap-3 pt-1"
+		<Tabs value={status} onValueChange={handleStatusChange} className="h-full min-w-0">
+			<PageShell
+				title="文章管理"
+				description="撰写、发布与管理博客文章"
+				action={
+					canCreate ? (
+						<div className="flex flex-wrap justify-end gap-2">
+							<PostMarkdownImport />
+							<Button size="sm" onClick={() => navigate({ to: "/admin/posts/new" })}>
+								<Plus {...iconProps(14)} />
+								新建文章
+							</Button>
+						</div>
+					) : null
+				}
+				sticky={
+					<>
+						<TabsList aria-label="文章状态" inert={reorderPosts.isPending}>
+							{STATUS_OPTIONS.map(({ value, label }) => (
+								<TabsTrigger
+									key={value}
+									value={value}
+									ref={status === value ? activeTab : undefined}
+								>
+									{label}
+									{value === "scheduled" && scheduledCount?.pagination && (
+										<TabsCount>{scheduledCount.pagination.total}</TabsCount>
+									)}
+								</TabsTrigger>
+							))}
+						</TabsList>
+						<div
+							className="flex flex-wrap items-center gap-3 pt-1"
+							inert={reorderPosts.isPending}
+						>
+							<div className="min-w-50 max-w-80 flex-1">
+								<SearchInput
+									controlSize="sm"
+									aria-label="搜索文章标题或正文"
+									defaultValue=""
+									placeholder="搜索标题 / 正文..."
+									onSearch={handleSearch}
+								/>
+							</div>
+							<TagFilter
+								tags={tags}
+								selected={selectedTags}
+								onChange={handleTagsChange}
+							/>
+						</div>
+					</>
+				}
+			>
+				<TabsContent
+					value={status}
+					className="flex min-h-0 flex-1 flex-col"
 					inert={reorderPosts.isPending}
 				>
-					<div className="min-w-50 max-w-80 flex-1">
-						<SearchInput
-							controlSize="sm"
-							aria-label="搜索文章标题或正文"
-							defaultValue=""
-							placeholder="搜索标题 / 正文..."
-							onSearch={handleSearch}
-						/>
-					</div>
-					<Select value={status} onValueChange={handleStatusChange}>
-						<SelectTrigger className="h-9 w-36">
-							<SelectValue />
-						</SelectTrigger>
-						<SelectContent>
-							{STATUS_OPTIONS.map((o) => (
-								<SelectItem key={o.value} value={o.value}>
-									{o.label}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
-					<TagFilter tags={tags} selected={selectedTags} onChange={handleTagsChange} />
-				</div>
-			}
-		>
-			<div className="flex min-h-0 flex-1 flex-col" inert={reorderPosts.isPending}>
-				<DataTable<AdminPostListItem>
-					data={optimisticPosts ?? posts}
-					rowReorder={
-						canReorder && status !== "trashed"
-							? {
-									getLabel: (post) => post.title,
-									getGroup: (post) => (post.is_featured ? "featured" : "regular"),
-									disabled: reorderPosts.isPending || batchMut.isPending,
-									onReorder: (ordered, expected) =>
-										void handleReorder(ordered, expected),
-								}
-							: undefined
+					<DataTable<AdminPostListItem>
+						data={optimisticPosts ?? posts}
+						rowReorder={
+							canReorder && status !== "trashed" && status !== "scheduled"
+								? {
+										getLabel: (post) => post.title,
+										getGroup: (post) =>
+											post.is_featured ? "featured" : "regular",
+										disabled: reorderPosts.isPending || batchMut.isPending,
+										onReorder: (ordered, expected) =>
+											void handleReorder(ordered, expected),
+									}
+								: undefined
+						}
+						columns={columns}
+						keyExtractor={(row) => row.id}
+						pagination={pagination}
+						selectable={canCreate}
+						selectedIds={selectedIds}
+						onSelectionChange={setSelectedIds}
+						bulkActions={
+							status === "trashed" ? (
+								<>
+									<Button
+										variant="outline"
+										size="sm"
+										onClick={() => runBulk("restore")}
+										disabled={batchMut.isPending}
+									>
+										<RotateCcw {...iconProps(14)} />
+										恢复
+									</Button>
+									<Button
+										variant="destructive"
+										size="sm"
+										onClick={() => {
+											setPendingBulk("hard_delete");
+											setBulkDeleteIds([...selectedIds]);
+											setBulkDeleteOpen(true);
+										}}
+										disabled={batchMut.isPending}
+									>
+										<Trash2 {...iconProps(14)} />
+										彻底删除
+									</Button>
+								</>
+							) : (
+								<>
+									<Button
+										variant="outline"
+										size="sm"
+										onClick={() => runBulk("publish")}
+										disabled={batchMut.isPending}
+									>
+										<Send {...iconProps(14)} />
+										发布
+									</Button>
+									<Button
+										variant="outline"
+										size="sm"
+										onClick={() => runBulk("archive")}
+										disabled={batchMut.isPending}
+									>
+										<Archive {...iconProps(14)} />
+										归档
+									</Button>
+									{canCreate && canReorder ? (
+										<>
+											<Button
+												variant="outline"
+												size="sm"
+												onClick={() => runBulk("feature")}
+												disabled={batchMut.isPending}
+											>
+												<Star {...iconProps(14)} />
+												置顶
+											</Button>
+											<Button
+												variant="outline"
+												size="sm"
+												onClick={() => runBulk("unfeature")}
+												disabled={batchMut.isPending}
+											>
+												<StarOff {...iconProps(14)} />
+												取消置顶
+											</Button>
+										</>
+									) : null}
+									<Button
+										variant="destructive"
+										size="sm"
+										onClick={() => {
+											setPendingBulk("delete");
+											setBulkDeleteIds([...selectedIds]);
+											setBulkDeleteOpen(true);
+										}}
+										disabled={batchMut.isPending}
+									>
+										<Trash2 {...iconProps(14)} />
+										删除
+									</Button>
+								</>
+							)
+						}
+						loading={isLoading}
+						error={error ? new Error(error.message) : null}
+						onRetry={() => refetch()}
+						filtered={keyword.trim().length > 0 || selectedTags.length > 0}
+						rowClassName={(row) => (row.is_featured ? "bg-primary/5" : "")}
+						storageKey="admin-posts-columns"
+						caption="文章列表"
+						emptyTitle="暂无文章"
+						emptyDescription={
+							status === "scheduled" ? "还没有定时发布的文章" : "还没有发布任何文章"
+						}
+					/>
+				</TabsContent>
+				{scheduleTarget && (
+					<PostScheduleDialog
+						scheduledAt={scheduleTarget.post.scheduled_at}
+						onClose={() => setScheduleTarget(null)}
+						restoreFocus={() =>
+							(scheduleTarget.opener?.isConnected
+								? scheduleTarget.opener
+								: activeTab.current
+							)?.focus()
+						}
+						onConfirm={async (instant) => {
+							await schedulePost.mutateAsync({
+								id: scheduleTarget.post.id,
+								status: "scheduled",
+								scheduled_at: instant,
+							});
+							deselect(scheduleTarget.post.id);
+							toast.success("定时发布计划已保存");
+						}}
+					/>
+				)}
+				{viewingPost && canView ? (
+					<PostViewsDialog post={viewingPost} onClose={() => setViewingPost(null)} />
+				) : null}
+				<ConfirmDialog
+					open={deleteOpen}
+					onOpenChange={setDeleteOpen}
+					onConfirm={confirmDelete}
+					title="确认删除文章"
+					description={
+						status === "trashed"
+							? `确定要彻底删除文章「${deleting?.title}」吗？此操作无法恢复！`
+							: `确定要删除文章「${deleting?.title}」吗？文章将移至回收站，后续可恢复。`
 					}
-					columns={columns}
-					keyExtractor={(row) => row.id}
-					pagination={pagination}
-					selectable
-					selectedIds={selectedIds}
-					onSelectionChange={setSelectedIds}
-					bulkActions={
-						status === "trashed" ? (
-							<>
-								<Button
-									variant="outline"
-									size="sm"
-									onClick={() => runBulk("restore")}
-									disabled={batchMut.isPending}
-								>
-									<RotateCcw {...iconProps(14)} />
-									恢复
-								</Button>
-								<Button
-									variant="destructive"
-									size="sm"
-									onClick={() => {
-										setPendingBulk("hard_delete");
-										setBulkDeleteIds([...selectedIds]);
-										setBulkDeleteOpen(true);
-									}}
-									disabled={batchMut.isPending}
-								>
-									<Trash2 {...iconProps(14)} />
-									彻底删除
-								</Button>
-							</>
-						) : (
-							<>
-								<Button
-									variant="outline"
-									size="sm"
-									onClick={() => runBulk("publish")}
-									disabled={batchMut.isPending}
-								>
-									<Send {...iconProps(14)} />
-									发布
-								</Button>
-								<Button
-									variant="outline"
-									size="sm"
-									onClick={() => runBulk("archive")}
-									disabled={batchMut.isPending}
-								>
-									<Archive {...iconProps(14)} />
-									归档
-								</Button>
-								{canCreate && canReorder ? (
-									<>
-										<Button
-											variant="outline"
-											size="sm"
-											onClick={() => runBulk("feature")}
-											disabled={batchMut.isPending}
-										>
-											<Star {...iconProps(14)} />
-											置顶
-										</Button>
-										<Button
-											variant="outline"
-											size="sm"
-											onClick={() => runBulk("unfeature")}
-											disabled={batchMut.isPending}
-										>
-											<StarOff {...iconProps(14)} />
-											取消置顶
-										</Button>
-									</>
-								) : null}
-								<Button
-									variant="destructive"
-									size="sm"
-									onClick={() => {
-										setPendingBulk("delete");
-										setBulkDeleteIds([...selectedIds]);
-										setBulkDeleteOpen(true);
-									}}
-									disabled={batchMut.isPending}
-								>
-									<Trash2 {...iconProps(14)} />
-									删除
-								</Button>
-							</>
-						)
-					}
-					loading={isLoading}
-					error={error ? new Error(error.message) : null}
-					onRetry={() => refetch()}
-					filtered={keyword.trim().length > 0 || selectedTags.length > 0}
-					rowClassName={(row) => (row.is_featured ? "bg-primary/5" : "")}
-					storageKey="admin-posts-columns"
-					caption="文章列表"
-					emptyTitle="暂无文章"
-					emptyDescription="还没有发布任何文章"
+					confirmLabel={status === "trashed" ? "彻底删除" : "删除"}
+					loading={status === "trashed" ? hardDeletePost.isPending : deletePost.isPending}
 				/>
-			</div>
-			{viewingPost && canView ? (
-				<PostViewsDialog post={viewingPost} onClose={() => setViewingPost(null)} />
-			) : null}
-			<ConfirmDialog
-				open={deleteOpen}
-				onOpenChange={setDeleteOpen}
-				onConfirm={confirmDelete}
-				title="确认删除文章"
-				description={
-					status === "trashed"
-						? `确定要彻底删除文章「${deleting?.title}」吗？此操作无法恢复！`
-						: `确定要删除文章「${deleting?.title}」吗？文章将移至回收站，后续可恢复。`
-				}
-				confirmLabel={status === "trashed" ? "彻底删除" : "删除"}
-				loading={status === "trashed" ? hardDeletePost.isPending : deletePost.isPending}
-			/>
-			<ConfirmDialog
-				open={bulkDeleteOpen}
-				onOpenChange={setBulkDeleteOpen}
-				onConfirm={confirmBulk}
-				title={pendingBulk === "hard_delete" ? "确认彻底删除" : "确认删除"}
-				description={
-					pendingBulk === "hard_delete"
-						? `确定要彻底删除选中的 ${bulkDeleteIds.length} 篇文章吗？此操作无法恢复！`
-						: `确定要删除选中的 ${bulkDeleteIds.length} 篇文章吗？文章将移至回收站，后续可恢复。`
-				}
-				confirmLabel={pendingBulk === "hard_delete" ? "彻底删除" : "删除"}
-				loading={batchMut.isPending}
-			/>
-		</PageShell>
+				<ConfirmDialog
+					open={bulkDeleteOpen}
+					onOpenChange={setBulkDeleteOpen}
+					onConfirm={confirmBulk}
+					title={pendingBulk === "hard_delete" ? "确认彻底删除" : "确认删除"}
+					description={
+						pendingBulk === "hard_delete"
+							? `确定要彻底删除选中的 ${bulkDeleteIds.length} 篇文章吗？此操作无法恢复！`
+							: `确定要删除选中的 ${bulkDeleteIds.length} 篇文章吗？文章将移至回收站，后续可恢复。`
+					}
+					confirmLabel={pendingBulk === "hard_delete" ? "彻底删除" : "删除"}
+					loading={batchMut.isPending}
+				/>
+			</PageShell>
+		</Tabs>
 	);
 }
 
@@ -560,12 +645,23 @@ interface RowActionsProps {
 	viewStatus: string;
 	currentUserId?: string;
 	onDelete: (post: AdminPostListItem) => void;
+	onSchedule: (post: AdminPostListItem, opener: HTMLButtonElement | null) => void;
+	onStatusChanged: (id: string, opener: HTMLButtonElement | null) => void;
 }
 
 /** 提供公开浏览、非公开预览与受权限保护的文章操作。 */
-function RowActions({ row, viewStatus, currentUserId, onDelete }: RowActionsProps) {
+function RowActions({
+	row,
+	viewStatus,
+	currentUserId,
+	onDelete,
+	onSchedule,
+	onStatusChanged,
+}: RowActionsProps) {
 	const navigate = useNavigate();
-	const updateStatus = useUpdatePostStatus(row.id);
+	const updateStatus = useUpdatePostStatus();
+	const menuButton = useRef<HTMLButtonElement>(null);
+	const openingSchedule = useRef(false);
 	const setFeatured = useSetFeatured(row.id);
 	const restorePost = useRestorePost(row.id);
 
@@ -587,14 +683,15 @@ function RowActions({ row, viewStatus, currentUserId, onDelete }: RowActionsProp
 	// 硬删不可恢复，仅权限码
 	const canHardDelete = hasDelete;
 
-	const changeStatus = (status: "draft" | "published" | "archived") => {
-		updateStatus.mutate(
-			{ status },
-			{
-				onSuccess: () => toast.success("状态已更新"),
-				onError: (err) => toast.error(err.message),
-			},
-		);
+	const changeStatus = async (status: "draft" | "published" | "archived") => {
+		const opener = menuButton.current;
+		try {
+			await updateStatus.mutateAsync({ id: row.id, status });
+			toast.success("状态已更新");
+			onStatusChanged(row.id, opener);
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : "更新状态失败");
+		}
 	};
 
 	const toggleFeatured = () => {
@@ -685,6 +782,7 @@ function RowActions({ row, viewStatus, currentUserId, onDelete }: RowActionsProp
 				<DropdownMenu>
 					<DropdownMenuTrigger asChild>
 						<Button
+							ref={menuButton}
 							iconOnly
 							variant="ghost"
 							size="sm"
@@ -696,7 +794,15 @@ function RowActions({ row, viewStatus, currentUserId, onDelete }: RowActionsProp
 							<ChevronDown {...iconProps(12, "opacity-50")} />
 						</Button>
 					</DropdownMenuTrigger>
-					<DropdownMenuContent align="end">
+					<DropdownMenuContent
+						align="end"
+						onCloseAutoFocus={(event) => {
+							if (openingSchedule.current) {
+								event.preventDefault();
+								openingSchedule.current = false;
+							}
+						}}
+					>
 						{canEdit ? (
 							<DropdownMenuItem
 								onClick={() =>
@@ -714,16 +820,36 @@ function RowActions({ row, viewStatus, currentUserId, onDelete }: RowActionsProp
 						{canPublish ? (
 							<>
 								<DropdownMenuSeparator />
+								{(row.status === "draft" || row.status === "scheduled") && (
+									<DropdownMenuItem
+										disabled={updateStatus.isPending}
+										onSelect={() => {
+											openingSchedule.current = true;
+											onSchedule(row, menuButton.current);
+										}}
+									>
+										<CalendarClock />
+										{row.status === "scheduled" ? "修改定时时间" : "定时发布"}
+									</DropdownMenuItem>
+								)}
 								{row.status !== "published" ? (
-									<DropdownMenuItem onClick={() => changeStatus("published")}>
+									<DropdownMenuItem
+										disabled={updateStatus.isPending}
+										onClick={() => changeStatus("published")}
+									>
 										<Send />
-										发布
+										{row.status === "scheduled" ? "立即发布" : "发布"}
 									</DropdownMenuItem>
 								) : null}
 								{row.status !== "draft" ? (
-									<DropdownMenuItem onClick={() => changeStatus("draft")}>
+									<DropdownMenuItem
+										disabled={updateStatus.isPending}
+										onClick={() => changeStatus("draft")}
+									>
 										<FileEdit />
-										移至草稿
+										{row.status === "scheduled"
+											? "取消定时（回到草稿）"
+											: "移至草稿"}
 									</DropdownMenuItem>
 								) : null}
 								{row.status !== "archived" ? (

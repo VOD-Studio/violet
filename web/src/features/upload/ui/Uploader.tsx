@@ -1,4 +1,4 @@
-import { useChunkedUpload } from "@features/upload/hooks/use-chunked-upload";
+import { useChunkedUpload } from "@entities/media/hooks/use-chunked-upload";
 import { useFileSelection } from "@features/upload/hooks/use-file-selection";
 import { useUploadQueue } from "@features/upload/hooks/use-upload-queue";
 import { imageUrl } from "@shared/lib/image-url";
@@ -141,11 +141,10 @@ export function Uploader<T extends UploadResult>({
 				(file, onProgress, signal) =>
 					customUpload
 						? customUpload(file, onProgress, signal)
-						: (chunkedUpload(
-								file,
-								(progress) => onProgress(progress.percent),
+						: (chunkedUpload(file, {
+								onProgress: (progress) => onProgress(progress.percent),
 								signal,
-							) as unknown as Promise<T>),
+							}) as unknown as Promise<T>),
 				(result, file) => {
 					if (callbacks.current.onBatchUploaded) {
 						pending.current.push({ result, file });

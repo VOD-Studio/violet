@@ -1,135 +1,252 @@
+import { useNavigationSummary } from "@entities/admin-stats/api/navigation";
+import type { AdminSectionId } from "@entities/admin-stats/model/navigation";
 import { Link } from "@tanstack/react-router";
+import { iconProps, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@violet/ui";
+import { ChevronsRight } from "lucide-react";
 import {
-	Button,
-	iconProps,
-	Tooltip,
-	TooltipContent,
-	TooltipProvider,
-	TooltipTrigger,
-} from "@violet/ui";
-import { cn } from "cn";
-import { ArrowLeft, PanelLeftClose, PanelLeftOpen } from "lucide-react";
-import { AdminBrand } from "./AdminBrand";
-import { useAdminSidebarStore } from "./admin-sidebar-store";
-import { NavMenu } from "./nav-menu/NavMenu";
+	type CSSProperties,
+	type FocusEventHandler,
+	type MouseEventHandler,
+	type ReactNode,
+	useId,
+	useLayoutEffect,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
+import type { AdminNavSection, AdminPage } from "../model/navigation";
+import { useAdminSidebarStore } from "../model/sidebar-store";
+import { AdminRailFlyout, type RailFlyoutState } from "./AdminRailFlyout";
+import { AdminSectionPanel } from "./AdminSectionPanel";
+import "./admin-sidebar.css";
 
-/**
- * AdminSidebar - 桌面侧边栏
- *
- * hidden md:flex，移动端由 AdminMobileNav 接管。语义色 token，
- * 随全局主题自动切换。品牌区（AdminBrand）+ 分组菜单（NavMenu）
- * + 底部返回前台。
- *
- * 支持收起模式（w-64 ↔ w-16，状态 persist 到 localStorage）：收起后
- * 品牌区仅徽章、菜单仅图标（Tooltip 显示名称）、组标题退化为分隔线。
- * 折叠按钮为悬浮球，钉在右缘品牌区中线高度，两态位置一致，随宽度动画
- * 平滑移动；文字用 max-w/opacity 过渡，随宽度自然收展不挤压。
- */
-export function AdminSidebar() {
-	const collapsed = useAdminSidebarStore((s) => s.collapsed);
-	const toggle = useAdminSidebarStore((s) => s.toggle);
+const DESKTOP = "(min-width: 48rem)";
+const subscribe = (notify: () => void) => {
+	const media = window.matchMedia(DESKTOP);
+	media.addEventListener("change", notify);
+	return () => media.removeEventListener("change", notify);
+};
+const desktopSnapshot = () => window.matchMedia(DESKTOP).matches;
+const serverSnapshot = () => false;
 
-	// FLIP：宽度瞬时切换（一次重排），内容区与折叠球用 translateX 反向补偿
-	// 做滑动。transform 走合成器，滑动期间内容零逐帧 reflow/paint——宽度过渡
-	// 会让大表格页（如权限管理全展开）每帧按新宽度重排重绘，造成掉帧。
-	// 折叠球钉在 aside 右缘，宽度瞬切时随缘瞬移，同法补偿出滑动动画。
-	const handleToggle = () => {
-		const content = document.getElementById("admin-content");
-		const toggleBtn = document.getElementById("sidebar-toggle");
-		content?.getAnimations().forEach((a) => {
-			a.cancel();
-		});
-		toggleBtn?.getAnimations().forEach((a) => {
-			a.cancel();
-		});
-		const before = content?.getBoundingClientRect().left ?? 0;
-		const btnBefore = toggleBtn?.getBoundingClientRect().left ?? 0;
-		toggle();
-		if (!content && !toggleBtn) return;
-		requestAnimationFrame(() => {
-			// 强制提升为合成层：transform 动画才能走合成器，
-			// 否则逐帧主线程重绘大子树，等同退回到原掉帧。
-			const flip = (el: HTMLElement, from: number) => {
-				const delta = from - el.getBoundingClientRect().left;
-				if (delta === 0) return;
-				el.style.willChange = "transform";
-				const anim = el.animate(
-					[{ transform: `translateX(${delta}px)` }, { transform: "translateX(0)" }],
-					{ duration: 200, easing: "ease-out" },
-				);
-				anim.finished
-					.catch(() => {})
-					.finally(() => {
-						el.style.willChange = "";
-					});
-			};
-			if (content) flip(content, before);
-			if (toggleBtn) flip(toggleBtn, btnBefore);
-		});
+/** sections 已按登录者权限过滤；账号入口由上层组合，以免导航依赖身份与外观 feature。 */
+export interface AdminSidebarProps {
+	sections: readonly AdminNavSection[];
+	page: AdminPage;
+	pathname: string;
+	permissions: readonly string[];
+	userId: string;
+	account: ReactNode;
+}
+
+/** 桌面分区轨和可收起的栏目面板；窄屏仅以非模态浮卡展示同一分区。 */
+export function AdminSidebar({
+	sections,
+	page,
+	pathname,
+	permissions,
+	userId,
+	account,
+}: AdminSidebarProps) {
+	const desktop = useSyncExternalStore(subscribe, desktopSnapshot, serverSnapshot);
+	const collapsed = useAdminSidebarStore((state) => state.collapsed);
+	const toggle = useAdminSidebarStore((state) => state.toggle);
+	const [editorExpanded, setEditorExpanded] = useState(false);
+	const [selected, setSelected] = useState<AdminSectionId>(page.section);
+	const [flyout, setFlyout] = useState<RailFlyoutState | null>(null);
+	const [previousPath, setPreviousPath] = useState(pathname);
+	const [previousDesktop, setPreviousDesktop] = useState(desktop);
+	const nav = useRef<HTMLElement>(null);
+	const expand = useRef<HTMLButtonElement>(null);
+	const returnFocus = useRef(false);
+	const panelId = useId();
+
+	// 分区预览不写 URL；真正换页（含后退）才让选择跟随路由，编辑器展开仅在本次访问有效。
+	if (previousPath !== pathname) {
+		setPreviousPath(pathname);
+		setSelected(page.section);
+		setEditorExpanded(false);
+		setFlyout(null);
+	}
+	if (previousDesktop !== desktop) {
+		setPreviousDesktop(desktop);
+		setFlyout(null);
+	}
+	const expanded = desktop && (page.editor ? editorExpanded : !collapsed);
+	const section =
+		sections.find((item) => item.id === selected) ??
+		sections.find((item) => item.id === page.section) ??
+		sections[0];
+	const statsSection = (!expanded && flyout ? flyout.id : section?.id) ?? page.section;
+	const summary = useNavigationSummary(statsSection, userId, permissions);
+	const data = summary.isError ? undefined : summary.data;
+	// 键盘接手时在布局提交内回焦；鼠标点击不移动焦点，也不唤起轨底名牌。
+	useLayoutEffect(() => {
+		if (!returnFocus.current) return;
+		const target = expanded
+			? nav.current?.querySelector<HTMLElement>(".admin-rail__button[data-selected]")
+			: expand.current;
+		target?.focus({ preventScroll: true });
+		returnFocus.current = false;
+	}, [expanded]);
+	const onRailFocus: FocusEventHandler<HTMLElement> = (event) => {
+		if (returnFocus.current) event.preventDefault();
+	};
+	const togglePanel: MouseEventHandler<HTMLButtonElement> = (event) => {
+		returnFocus.current = event.detail === 0;
+		setFlyout(null);
+		if (page.editor) setEditorExpanded(!editorExpanded);
+		else toggle();
+	};
+	const renderTrigger = (item: AdminNavSection) => {
+		const pending = data?.pending[item.id];
+		const overview = item.id === "overview";
+		const currentOverview = overview && page.section === "overview";
+		const props = {
+			className: "admin-rail__button",
+			"aria-label": item.label,
+			"aria-description": pending ? `${pending} 项待处理` : undefined,
+			"data-selected": item.id === section?.id || undefined,
+		};
+		const content = (
+			<>
+				<item.icon {...iconProps(18)} />
+				{pending !== undefined && pending > 0 && (
+					<span className="admin-rail__badge" data-theme="violet" aria-hidden="true">
+						{pending > 99 ? "99+" : pending}
+					</span>
+				)}
+			</>
+		);
+		if (overview && (expanded || !currentOverview)) {
+			return (
+				<Link {...props} to="/admin" activeOptions={{ exact: true }}>
+					{content}
+				</Link>
+			);
+		}
+		return (
+			<button
+				{...props}
+				type="button"
+				aria-label={currentOverview ? "概览，今天摘要" : item.label}
+				aria-current={currentOverview ? "page" : undefined}
+				aria-pressed={currentOverview ? undefined : item.id === section?.id}
+			>
+				{content}
+			</button>
+		);
 	};
 
 	return (
 		<TooltipProvider>
-			<aside
-				className={cn(
-					"relative hidden shrink-0 flex-col border-r bg-card md:flex",
-					collapsed ? "w-16" : "w-64",
-				)}
-			>
-				<Tooltip>
-					<TooltipTrigger asChild>
-						<Button
-							iconOnly
-							id="sidebar-toggle"
-							variant="outline"
-							size="md"
-							onClick={handleToggle}
-							aria-label={collapsed ? "展开侧边栏" : "收起侧边栏"}
-							className="bg-background absolute top-7 -right-3.5 z-40 size-7 -translate-y-1/2 rounded-full shadow-sm"
+			<div className="admin-sidebar">
+				<nav className="admin-rail" ref={nav} aria-label="后台分区">
+					<div className="admin-rail__account">{account}</div>
+					<div className="admin-rail__separator" aria-hidden="true" />
+					{section && (
+						<div
+							className="admin-rail__sections"
+							style={
+								{
+									"--rail-count": sections.length,
+									"--rail-index": sections.indexOf(section),
+								} as CSSProperties
+							}
 						>
-							{collapsed ? (
-								<PanelLeftOpen {...iconProps(14)} />
+							<span
+								aria-hidden="true"
+								className="admin-rail__indicator"
+								data-theme="violet"
+							/>
+							{expanded ? (
+								sections.map((item) => (
+									<Tooltip key={item.id}>
+										<TooltipTrigger
+											asChild
+											aria-controls={panelId}
+											onFocus={onRailFocus}
+											onClick={() => setSelected(item.id)}
+										>
+											{renderTrigger(item)}
+										</TooltipTrigger>
+										<TooltipContent
+											side="right"
+											sideOffset={12}
+											arrow={false}
+											className="admin-rail__nameplate"
+										>
+											{item.label}
+										</TooltipContent>
+									</Tooltip>
+								))
 							) : (
-								<PanelLeftClose {...iconProps(14)} />
+								<AdminRailFlyout
+									key={`${pathname}:${desktop}`}
+									sections={sections}
+									desktop={desktop}
+									currentSection={page.section}
+									flyout={flyout}
+									setFlyout={setFlyout}
+									renderTrigger={renderTrigger}
+									renderPanel={(item) => (
+										<AdminSectionPanel
+											section={item}
+											pathname={pathname}
+											permissions={permissions}
+											summary={data}
+											onNavigate={() => setFlyout(null)}
+										/>
+									)}
+								/>
 							)}
-						</Button>
-					</TooltipTrigger>
-					<TooltipContent side="right">
-						{collapsed ? "展开侧边栏" : "收起侧边栏"}
-					</TooltipContent>
-				</Tooltip>
-				<AdminBrand collapsed={collapsed} />
-				<div className="flex-1 overflow-x-hidden overflow-y-auto p-3">
-					<NavMenu collapsed={collapsed} />
-				</div>
-				{/* 恒 px-3/gap-2（同菜单项恒定布局理由）：图标两态恒 x=24 与菜单
-				    图标对齐；v2.0 恒渲染渐隐，ml-auto 推右，收起态不占宽 */}
-				<div className="flex items-center border-t p-3">
-					<Link
-						to="/"
-						aria-label="返回前台"
-						className="text-muted-foreground hover:bg-accent hover:text-accent-foreground flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors"
+						</div>
+					)}
+					{desktop && !expanded && section && (
+						<Tooltip>
+							<TooltipTrigger asChild onFocus={onRailFocus}>
+								<button
+									type="button"
+									ref={expand}
+									aria-label="展开侧边栏"
+									aria-expanded={false}
+									className="admin-rail__button admin-rail__expand"
+									onClick={togglePanel}
+								>
+									<ChevronsRight {...iconProps(18)} />
+								</button>
+							</TooltipTrigger>
+							<TooltipContent
+								side="right"
+								arrow={false}
+								className="admin-rail__nameplate"
+							>
+								展开侧边栏
+							</TooltipContent>
+						</Tooltip>
+					)}
+				</nav>
+				{desktop && section && (
+					<section
+						id={panelId}
+						aria-label={`${section.label}分区`}
+						aria-hidden={!expanded}
+						className="admin-sidebar__panel"
+						data-expanded={expanded}
+						inert={!expanded}
 					>
-						<ArrowLeft className="size-4 shrink-0" />
-						<span
-							className={cn(
-								"overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-200",
-								collapsed ? "max-w-0 opacity-0" : "max-w-40 opacity-100",
-							)}
-						>
-							返回前台
-						</span>
-					</Link>
-					<span
-						className={cn(
-							"text-muted-foreground/60 ml-auto overflow-hidden px-3 text-xs transition-[max-width,opacity] duration-200",
-							collapsed ? "max-w-0 px-0 opacity-0" : "max-w-24 opacity-100",
-						)}
-					>
-						v2.0
-					</span>
-				</div>
-			</aside>
+						<div className="admin-sidebar__pane" key={section.id}>
+							<AdminSectionPanel
+								section={section}
+								pathname={pathname}
+								permissions={permissions}
+								summary={section.id === statsSection ? data : undefined}
+								onCollapse={togglePanel}
+							/>
+						</div>
+					</section>
+				)}
+			</div>
 		</TooltipProvider>
 	);
 }

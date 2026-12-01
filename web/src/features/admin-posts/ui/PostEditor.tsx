@@ -8,21 +8,25 @@
 
 import type { MediaFile } from "@entities/media/model/types";
 import { MediaPicker } from "@entities/media/ui/MediaPicker";
+import type { AdminPostListItem } from "@entities/post/api/admin-list";
 import { adminPostKeys } from "@features/admin-posts/api/keys";
 import {
 	importPostUrl,
-	publishPost,
 	slugifyPost,
 	useCreatePost,
 	useUpdatePost,
+	useUpdatePostStatus,
 } from "@features/admin-posts/api/mutations";
 import { fetchAdminPost, useAdminPost } from "@features/admin-posts/api/queries";
 import { type PostForm, postSchema } from "@features/admin-posts/model/schema";
-import type { AdminPostListItem, CreatePost } from "@features/admin-posts/model/types";
+import type { CreatePost, UpdatePostStatus } from "@features/admin-posts/model/types";
 import { PostEditorSidebar } from "@features/admin-posts/ui/PostEditorSidebar";
 import { PostEditorToolbar } from "@features/admin-posts/ui/PostEditorToolbar";
+import { PostScheduleDialog } from "@features/admin-posts/ui/PostScheduleDialog";
 import { PostVersionsSheet } from "@features/admin-posts/ui/PostVersionsSheet";
 import { usePostEditorStore } from "@features/admin-posts/ui/post-editor-store";
+import { useMe } from "@features/auth/api/queries";
+import { useHasPermission } from "@features/auth/hooks/usePermissions";
 import {
 	type ImportUrlMeta,
 	type ImportUrlOpts,
@@ -31,9 +35,11 @@ import {
 	type RichTextEditorHandle,
 } from "@features/editor";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { formatDateTime } from "@shared/lib/date";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
+	Button,
 	ConfirmDialog,
 	Input,
 	Sheet,
@@ -60,9 +66,20 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 	const navigate = useNavigate();
 	const isEdit = !!postId;
 
-	const { data: existing, isLoading } = useAdminPost(postId ?? "");
+	const { data: existing, isLoading, error: loadError, refetch } = useAdminPost(postId ?? "");
 	const createPost = useCreatePost();
 	const updatePost = useUpdatePost(postId ?? "");
+	const updateStatus = useUpdatePostStatus();
+	const { data: me } = useMe({ enabled: true });
+	const canCreate = useHasPermission("post:create");
+	const canUpdateOthers = useHasPermission("post:update");
+	const canPublishOthers = useHasPermission("post:publish");
+	const owner = !!me && existing?.author_id === me.id;
+	const canSave = isEdit ? owner || canUpdateOthers : canCreate;
+	const canPublish = canSave && (!isEdit || owner || canPublishOthers);
+	const [scheduleOpen, setScheduleOpen] = useState(false);
+	const scheduleOpener = useRef<HTMLButtonElement | null>(null);
+	const invalidAfterSheetClose = useRef<"title" | "slug" | null>(null);
 	const queryClient = useQueryClient();
 
 	const editorRef = useRef<RichTextEditorHandle>(null);
@@ -238,7 +255,7 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 		show_signature: data.show_signature,
 	});
 
-	const handleSave = (data: PostForm, publish: boolean) => {
+	const save = async (data: PostForm, target?: UpdatePostStatus) => {
 		// 编辑器同时产出两种格式：content_html 保颜色/对齐作为展示权威源；
 		// content_md 为 lossy Markdown，供前台降级显示与搜索/导出。
 		const payload: CreatePost = {
@@ -246,42 +263,56 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 			content_html: editorRef.current?.getHTML() ?? "",
 			content_md: editorRef.current?.getMarkdown() ?? "",
 		};
-		const finish = () => {
-			toast.success(publish ? "已发布" : isEdit ? "已保存" : "已创建");
-			localStorage.removeItem(draftKey);
-			navigate({ to: "/admin/posts" });
-		};
-		const onError = (err: Error) => toast.error(err.message);
-
-		// 发布需先创建再调状态切换接口，Create 恒为草稿
-		const afterSave = async (id: string) => {
-			if (!publish) {
-				finish();
+		let id = postId;
+		if (id) {
+			await updatePost.mutateAsync(payload);
+		} else {
+			id = (await createPost.mutateAsync(payload)).id;
+		}
+		if (target) {
+			try {
+				await updateStatus.mutateAsync({ id, ...target });
+			} catch (error) {
+				// 创建和切状态是两次请求。第二步失败后继续编辑已保存的草稿，不重复创建。
+				const message = error instanceof Error ? error.message : "未能更新发布状态";
+				if (postId) throw new Error(`文章内容已保存，${message}`, { cause: error });
+				toast.error(`草稿已保存，${message}`);
+				localStorage.removeItem(draftKey);
+				await navigate({ to: "/admin/posts/$id", params: { id }, replace: true });
 				return;
 			}
-			try {
-				await publishPost(id);
-				finish();
-			} catch (err) {
-				onError(err instanceof Error ? err : new Error("发布失败"));
-			}
-		};
-
-		if (isEdit && postId) {
-			updatePost.mutate(payload, {
-				onSuccess: () => void afterSave(postId),
-				onError,
-			});
-		} else {
-			createPost.mutate(payload, {
-				onSuccess: (created) => void afterSave(created.id),
-				onError,
-			});
 		}
+		const messages = {
+			scheduled: "定时发布计划已保存",
+			published: "已发布",
+			draft: "已取消定时",
+			archived: "已归档",
+		};
+		toast.success(target ? messages[target.status] : "已保存");
+		localStorage.removeItem(draftKey);
+		const nextStatus = target?.status ?? existing?.status;
+		await navigate({
+			to: "/admin/posts",
+			search:
+				nextStatus === "scheduled" || target?.status === "draft"
+					? { status: nextStatus }
+					: {},
+		});
 	};
 
-	const onSaveDraft = handleSubmit((data) => handleSave(data, false));
-	const onPublish = handleSubmit((data) => handleSave(data, true));
+	const handleInvalid = (invalid: typeof errors) => {
+		if (!settingsOpen) return;
+		invalidAfterSheetClose.current = invalid.title ? "title" : "slug";
+		setSettingsOpen(false);
+	};
+	const submit = (target?: UpdatePostStatus) =>
+		handleSubmit(async (data) => {
+			try {
+				await save(data, target);
+			} catch (error) {
+				toast.error(error instanceof Error ? error.message : "保存失败");
+			}
+		}, handleInvalid);
 
 	// 插入素材库图片：通过 ref 调编辑器命令，在光标处插入，非字符串拼接避免光标重置
 	const handleInsertImages = (files: MediaFile[]) => {
@@ -347,7 +378,53 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 		}
 	};
 
-	const saving = createPost.isPending || updatePost.isPending;
+	const saving = createPost.isPending || updatePost.isPending || updateStatus.isPending;
+	const scheduled = existing?.status === "scheduled";
+	const publication = (scheduled ||
+		(canPublish && (!isEdit || existing?.status === "draft"))) && (
+		<section aria-label="发布方式" className="space-y-2">
+			<h2 className="text-sm font-medium">发布方式</h2>
+			{scheduled && (
+				<p className="text-sm text-muted-foreground">
+					计划发布时间：
+					<time dateTime={existing.scheduled_at}>
+						{formatDateTime(existing.scheduled_at)}
+					</time>
+					。保存修改不会更改计划。
+				</p>
+			)}
+			{!scheduled && (
+				<p className="text-sm text-muted-foreground">
+					设置定时会先保存文章内容，到点后再公开。
+				</p>
+			)}
+			{canPublish && (
+				<div className="flex flex-wrap gap-2">
+					<Button
+						size="sm"
+						variant="outline"
+						disabled={saving}
+						onClick={(event) => {
+							scheduleOpener.current = event.currentTarget;
+							void handleSubmit(() => setScheduleOpen(true), handleInvalid)();
+						}}
+					>
+						{scheduled ? "修改定时时间" : "定时发布"}
+					</Button>
+					{scheduled && (
+						<Button
+							size="sm"
+							variant="ghost"
+							disabled={saving}
+							onClick={submit({ status: "draft" })}
+						>
+							取消定时（回到草稿）
+						</Button>
+					)}
+				</div>
+			)}
+		</section>
+	);
 
 	const handleRestored = async () => {
 		if (!postId) return;
@@ -404,7 +481,17 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 		}
 	};
 
-	// 编辑模式：数据未到达或表单尚未初始化时显示骨架屏。
+	if (isEdit && !existing && loadError) {
+		return (
+			<div role="alert" className="space-y-3">
+				<p>{loadError.message}</p>
+				<Button variant="outline" onClick={() => navigate({ to: "/admin/posts" })}>
+					返回列表
+				</Button>
+				<Button onClick={() => void refetch()}>重新加载</Button>
+			</div>
+		);
+	}
 	// 仅看 isLoading 不够：isLoading→false 后 reset() 在 useEffect 中才执行，
 	// 会有 2-3 帧编辑器空白闪现。等 initialized.current=true 后再渲染编辑器。
 	if (isEdit && (isLoading || !initialized.current)) {
@@ -415,8 +502,6 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 					saving={false}
 					disabled
 					onBack={() => navigate({ to: "/admin/posts" })}
-					onSaveDraft={() => {}}
-					onPublish={() => {}}
 					onOpenVersions={() => setVersionsOpen(true)}
 				/>
 
@@ -482,8 +567,9 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 				isEdit={isEdit}
 				saving={saving}
 				onBack={() => navigate({ to: "/admin/posts" })}
-				onSaveDraft={onSaveDraft}
-				onPublish={onPublish}
+				status={existing?.status}
+				onSave={canSave ? submit() : undefined}
+				onPublish={canPublish ? submit({ status: "published" }) : undefined}
 				onOpenVersions={() => setVersionsOpen(true)}
 				onReset={() => setResetOpen(true)}
 				onToggleZen={toggleZen}
@@ -511,13 +597,18 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 							},
 						})}
 						placeholder="文章标题…"
+						aria-label="文章标题"
+						aria-invalid={errors.title ? true : undefined}
+						aria-describedby={errors.title ? "post-title-error" : undefined}
 						variant="plain"
 						controlSize="lg"
 						className="text-2xl font-bold"
 						classNames={{ control: "px-4" }}
 					/>
 					{errors.title ? (
-						<p className="px-4 text-sm text-destructive">{errors.title.message}</p>
+						<p id="post-title-error" className="px-4 text-sm text-destructive">
+							{errors.title.message}
+						</p>
 					) : null}
 					<div className="mx-4 flex items-center gap-1.5 text-sm text-muted-foreground">
 						<span className="shrink-0 select-none font-mono">/blog/</span>
@@ -526,12 +617,16 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 							name="slug"
 							render={({ field }) => (
 								<Input
+									ref={field.ref}
 									value={field.value}
 									onChange={(e) => {
 										slugTouched.current = true;
 										field.onChange(e.target.value);
 									}}
 									placeholder="url-slug"
+									aria-label="文章 slug"
+									aria-invalid={errors.slug ? true : undefined}
+									aria-describedby={errors.slug ? "post-slug-error" : undefined}
 									variant="plain"
 									controlSize="sm"
 									className="font-mono text-sm"
@@ -541,7 +636,9 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 						/>
 					</div>
 					{errors.slug ? (
-						<p className="px-4 text-sm text-destructive">{errors.slug.message}</p>
+						<p id="post-slug-error" className="px-4 text-sm text-destructive">
+							{errors.slug.message}
+						</p>
 					) : null}
 					<div className="min-h-0 flex-1">
 						<Controller
@@ -568,21 +665,49 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 				{/* 右侧栏：桌面 grid 并排；移动端通过工具栏「设置」侧滑抽屉打开 */}
 				{!(zenMode && sidebarCollapsed) && (
 					<div className="hidden overflow-y-auto lg:block">
-						<PostEditorSidebar control={control} register={register} />
+						<PostEditorSidebar
+							control={control}
+							register={register}
+							publication={publication}
+						/>
 					</div>
 				)}
 				<Sheet open={settingsOpen} onOpenChange={setSettingsOpen}>
-					<SheetContent className="lg:hidden" aria-describedby={undefined}>
+					<SheetContent
+						className="lg:hidden"
+						aria-describedby={undefined}
+						onCloseAutoFocus={(event) => {
+							const invalid = invalidAfterSheetClose.current;
+							if (!invalid) return;
+							event.preventDefault();
+							invalidAfterSheetClose.current = null;
+							form.setFocus(invalid);
+						}}
+					>
 						<SheetHeader>
 							<SheetTitle>文章设置</SheetTitle>
 						</SheetHeader>
 						<SheetBody>
-							<PostEditorSidebar control={control} register={register} />
+							<PostEditorSidebar
+								control={control}
+								register={register}
+								publication={publication}
+							/>
 						</SheetBody>
 					</SheetContent>
 				</Sheet>
 			</div>
 
+			{scheduleOpen && (
+				<PostScheduleDialog
+					scheduledAt={existing?.scheduled_at}
+					onClose={() => setScheduleOpen(false)}
+					restoreFocus={() => scheduleOpener.current?.focus()}
+					onConfirm={(instant) =>
+						save(getValues(), { status: "scheduled", scheduled_at: instant })
+					}
+				/>
+			)}
 			{/* 插入正文图片选择器 */}
 			<MediaPicker
 				open={imagePickerOpen}

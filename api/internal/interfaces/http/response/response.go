@@ -44,7 +44,7 @@ type Meta struct {
 type Pagination struct {
 	Page       int    `json:"page,omitempty"`        // offset 模式：当前页码
 	Limit      int    `json:"limit"`                 // 每页条数
-	Total      int64  `json:"total,omitempty"`       // offset 模式：总记录数
+	Total      *int64 `json:"total,omitempty"`       // offset 必返（空集为 0）；cursor 不计算总数
 	TotalPages int    `json:"total_pages,omitempty"` // offset 模式：总页数
 	HasMore    bool   `json:"has_more,omitempty"`    // cursor 模式：是否还有下一页
 	NextCursor string `json:"next_cursor,omitempty"` // cursor 模式：下一页游标
@@ -107,7 +107,7 @@ func RespondPaged(w http.ResponseWriter, data any, page, limit int, total int64)
 		Data: data,
 		Meta: &Meta{
 			Pagination: &Pagination{
-				Page: page, Limit: limit, Total: total, TotalPages: totalPages,
+				Page: page, Limit: limit, Total: &total, TotalPages: totalPages,
 				HasMore: page < totalPages,
 			},
 		},

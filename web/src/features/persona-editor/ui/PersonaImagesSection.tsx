@@ -1,4 +1,5 @@
 import type { MediaFile } from "@entities/media/model/types";
+import type { CompleteUploadResult } from "@entities/media/model/upload";
 import { MediaPicker } from "@entities/media/ui/MediaPicker";
 import type { PersonaAdminImage } from "@entities/persona/model/types";
 import {
@@ -6,7 +7,6 @@ import {
 	appendUploadedPersonaImage,
 	MAX_PERSONA_IMAGES,
 } from "@features/persona-editor/model/document";
-import type { CompleteUploadResult } from "@features/upload/model/types";
 import { Uploader } from "@features/upload/ui/Uploader";
 import { ImagePreview } from "@shared/ui/image-preview";
 import { Button, Card, CardContent, CardHeader, CardTitle, Sortable } from "@violet/ui";

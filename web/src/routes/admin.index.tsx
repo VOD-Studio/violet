@@ -1,5 +1,5 @@
-import { PageShell } from "@features/admin-layout/ui/PageShell";
 import { OverviewBento } from "@features/admin-stats/ui/OverviewBento";
+import { useMe } from "@features/auth/api/queries";
 import { createFileRoute } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/admin/")({
@@ -7,9 +7,7 @@ export const Route = createFileRoute("/admin/")({
 });
 
 function AdminIndex() {
-	return (
-		<PageShell title="概览">
-			<OverviewBento />
-		</PageShell>
-	);
+	const { data: user } = useMe();
+	if (!user) return null;
+	return <OverviewBento userId={user.id} permissions={user.permissions ?? []} />;
 }

@@ -1,4 +1,4 @@
-import { type BrowserContext, expect, test } from "@playwright/test";
+import { type BrowserContext, expect, type Locator, test } from "@playwright/test";
 import { loadClient } from "./client";
 import { authenticated, openClientPage } from "./support";
 
@@ -6,7 +6,9 @@ async function articles(context: BrowserContext, writable = true) {
 	await loadClient(context);
 	await authenticated(
 		context,
-		writable ? ["admin:access", "post:view", "post:publish"] : ["admin:access", "post:view"],
+		writable
+			? ["admin:access", "post:view", "post:create", "post:update", "post:publish"]
+			: ["admin:access", "post:view"],
 	);
 	let posts = Array.from({ length: 52 }, (_, i) => ({
 		id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
@@ -14,15 +16,23 @@ async function articles(context: BrowserContext, writable = true) {
 		slug: `article-${i + 1}`,
 		excerpt: "",
 		cover_image: i === 1 ? "/uploads/article-cover.webp" : "",
-		status: i === 2 ? "draft" : "published",
+		status: i === 2 ? "draft" : i === 3 ? "scheduled" : "published",
+		scheduled_at: i === 3 ? "2099-02-10T02:45:00.000Z" : undefined,
+		content_html: "<p>只有后台可见的草稿正文</p>",
+		content_md: "只有后台可见的草稿正文",
+		seo_title: "",
+		seo_description: "",
+		show_signature: false,
 		is_featured: i === 0,
 		view_count: 0,
 		tags: [],
-		published_at: i === 2 ? undefined : "2026-11-17T00:00:00Z",
+		published_at: i === 2 || i === 3 ? undefined : "2026-11-17T00:00:00Z",
 	}));
 	const initialIDs = posts.map((post) => post.id);
 	const limits: string[] = [];
 	const reorders: { expected_ids: string[]; ids: string[] }[] = [];
+	const writes: { method: string; body: Record<string, unknown> }[] = [];
+	let rejectStatus = false;
 	let rejectOrder = false;
 	let releaseOrder: (() => void) | undefined;
 	let orderGate: Promise<void> | undefined;
@@ -32,12 +42,26 @@ async function articles(context: BrowserContext, writable = true) {
 		if (request.method() === "GET" && url.pathname.endsWith("/admin/posts")) {
 			const limit = Number(url.searchParams.get("limit") ?? 20);
 			const page = Number(url.searchParams.get("page") ?? 1);
-			limits.push(String(limit));
+			if (!url.searchParams.has("status")) limits.push(String(limit));
 			const keyword = url.searchParams.get("keyword") ?? "";
 			const status = url.searchParams.get("status");
-			const filtered = posts.filter(
-				(post) => post.title.includes(keyword) && (!status || post.status === status),
-			);
+			const from = url.searchParams.get("scheduled_from");
+			const before = url.searchParams.get("scheduled_before");
+			const filtered = posts.filter((post) => {
+				if (!post.title.includes(keyword) || (status && post.status !== status))
+					return false;
+				if (!from && !before) return true;
+				if (!from || !before || !post.scheduled_at) return false;
+				const instant = Date.parse(post.scheduled_at);
+				return Date.parse(from) <= instant && instant < Date.parse(before);
+			});
+			if (status === "scheduled") {
+				filtered.sort(
+					(a, b) =>
+						(a.scheduled_at ?? "").localeCompare(b.scheduled_at ?? "") ||
+						a.id.localeCompare(b.id),
+				);
+			}
 			return route.fulfill({
 				json: {
 					data: filtered.slice((page - 1) * limit, page * limit),
@@ -51,6 +75,35 @@ async function articles(context: BrowserContext, writable = true) {
 					},
 				},
 			});
+		}
+		if (request.method() === "PATCH" && url.pathname.endsWith("/status")) {
+			const post = posts.find((item) => item.id === url.pathname.split("/").at(-2));
+			if (!post) throw new Error("Missing article fixture");
+			const body = request.postDataJSON();
+			writes.push({ method: "PATCH", body });
+			if (rejectStatus) {
+				rejectStatus = false;
+				return route.fulfill({
+					status: 409,
+					json: { error: "CONFLICT", message: "排期未保存" },
+				});
+			}
+			post.status = body.status;
+			post.scheduled_at = body.scheduled_at;
+			post.published_at = body.status === "published" ? new Date().toISOString() : undefined;
+			return route.fulfill({ json: { data: post } });
+		}
+		if (request.method() === "POST" && url.pathname.endsWith("/admin/posts")) {
+			const body = request.postDataJSON();
+			writes.push({ method: "POST", body });
+			const post = {
+				...posts[2],
+				...body,
+				id: "00000000-0000-4000-8000-000000000053",
+				status: "draft",
+			};
+			posts.push(post);
+			return route.fulfill({ json: { data: post } });
 		}
 		if (url.pathname.endsWith("/reorder")) {
 			const body = request.postDataJSON();
@@ -81,21 +134,23 @@ async function articles(context: BrowserContext, writable = true) {
 			return route.fulfill({ json: { data: post } });
 		}
 		const post = posts.find((item) => url.pathname.endsWith(`/${item.id}`));
-		if (post)
-			return route.fulfill({
-				json: {
-					data: {
-						...post,
-						content_html: "<p>只有后台可见的草稿正文</p>",
-						content_md: "只有后台可见的草稿正文",
-					},
-				},
-			});
+		if (post) {
+			if (request.method() === "PUT") {
+				const body = request.postDataJSON();
+				writes.push({ method: "PUT", body });
+				Object.assign(post, body);
+			}
+			return route.fulfill({ json: { data: post } });
+		}
 		return route.fallback();
 	});
 	return {
 		limits,
 		reorders,
+		writes,
+		rejectNextStatus: () => {
+			rejectStatus = true;
+		},
 		reject: () => {
 			rejectOrder = true;
 		},
@@ -206,6 +261,16 @@ test("只有查看权限时无排序或置顶入口", async ({ page, context }) 
 	await expect(page.getByRole("link", { name: "浏览 文章02" })).toBeVisible();
 	await expect(page.getByRole("button", { name: /^移动 文章/ })).toHaveCount(0);
 	await expect(page.getByRole("button", { name: "更多操作" })).toHaveCount(0);
+	await page.getByRole("tab", { name: /^定时/ }).click();
+	await expect(page.getByRole("button", { name: "预览 文章04" })).toBeVisible();
+	await expect(page.getByRole("button", { name: "更多操作" })).toHaveCount(0);
+	await expect(page.getByRole("table", { name: "文章列表" }).getByRole("checkbox")).toHaveCount(
+		0,
+	);
+	await page.getByRole("button", { name: "文章04", exact: true }).click();
+	await expect(page.getByText(/保存修改不会更改计划/).first()).toBeVisible();
+	await expect(page.getByRole("button", { name: "立即发布" })).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "修改定时时间" })).toHaveCount(0);
 });
 
 test("键盘只移动筛选集合，保存期间锁定，置顶边界与取消不提交", async ({ page, context }) => {
@@ -267,4 +332,125 @@ test("键盘只移动筛选集合，保存期间锁定，置顶边界与取消�
 	await expect(table.getByRole("row").nth(10)).toContainText("文章11");
 	await expect(table.getByRole("row").nth(11)).toContainText("文章10");
 	await expect(table.getByRole("row").nth(20)).toContainText("文章20");
+});
+
+async function enterPlan(dialog: Locator, localTime: string) {
+	const input = dialog.getByRole("textbox", { name: "计划发布时间" });
+	await input.fill(localTime);
+	await input.press("Enter");
+	await input.press("Tab");
+	await dialog.getByRole("button", { name: "保存定时" }).click();
+}
+
+test.describe("定时发布", () => {
+	test.use({ timezoneId: "Asia/Shanghai" });
+
+	test("深链显示本地计划时间，改期、取消与立即发布按状态写入", async ({ page, context }) => {
+		const { writes } = await articles(context);
+		await openClientPage(page, "/admin/posts?status=scheduled");
+		const tab = page.getByRole("tab", { name: /^定时/ });
+		await expect(tab).toHaveAttribute("aria-selected", "true");
+		const table = page.getByRole("table", { name: "文章列表" });
+		const more = table.getByRole("button", { name: "更多操作" });
+		await expect(table.getByRole("columnheader", { name: "计划发布时间" })).toBeVisible();
+		await expect(table.getByText("2099-02-10 10:45")).toBeVisible();
+		await expect(table.getByRole("button", { name: /^移动 / })).toHaveCount(0);
+		await more.click();
+		await page.getByRole("menuitem", { name: "修改定时时间" }).click();
+		const dialog = page.getByRole("dialog", { name: "修改定时时间" });
+		await expect(dialog.getByRole("textbox", { name: "计划发布时间" })).toHaveValue(
+			"2099-02-10 10:45",
+		);
+		await enterPlan(dialog, "2000-01-01 11:15");
+		await expect(dialog.getByText("请选择有效的未来时间")).toBeVisible();
+		expect(writes).toHaveLength(0);
+		await enterPlan(dialog, "2099-03-12 11:15");
+		await expect(table.getByText("2099-03-12 11:15")).toBeVisible();
+		await expect(more).toBeFocused();
+		expect(writes[0].body).toEqual({
+			status: "scheduled",
+			scheduled_at: "2099-03-12T03:15:00.000Z",
+		});
+		await more.click();
+		await page.getByRole("menuitem", { name: "取消定时（回到草稿）" }).click();
+		await expect(tab).toContainText("0");
+		await page.getByRole("tab", { name: "草稿" }).click();
+		const draft = table
+			.getByRole("row")
+			.filter({ has: page.getByRole("button", { name: "文章04", exact: true }) });
+		await draft.getByRole("button", { name: "更多操作" }).click();
+		await page.getByRole("menuitem", { name: "定时发布" }).click();
+		await enterPlan(page.getByRole("dialog", { name: "定时发布" }), "2099-05-01 08:30");
+		await expect(tab).toContainText("1");
+		await tab.click();
+		await expect(page).toHaveURL(/status=scheduled/);
+		await page.reload();
+		await expect(table.getByText("2099-05-01 08:30")).toBeVisible();
+		await more.click();
+		await page.getByRole("menuitem", { name: "立即发布" }).click();
+		await expect(tab).toContainText("0");
+		await page.getByRole("tab", { name: "已发布" }).click();
+		await expect(table.getByRole("link", { name: "浏览 文章04" })).toBeVisible();
+		expect(writes.slice(1).map((write) => write.body)).toEqual([
+			{ status: "draft" },
+			{ status: "scheduled", scheduled_at: "2099-05-01T00:30:00.000Z" },
+			{ status: "published" },
+		]);
+	});
+
+	test("窄屏编辑器先存草稿；排期失败重试不重复创建，之后保存正文不变更计划", async ({
+		page,
+		context,
+	}) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		const { writes, rejectNextStatus } = await articles(context);
+		await openClientPage(page, "/admin/posts/new");
+		const openSettings = async () => {
+			await page.getByRole("button", { name: "更多", exact: true }).click();
+			await page.getByRole("menuitem", { name: "文章设置" }).click();
+		};
+		await openSettings();
+		await page
+			.getByRole("dialog", { name: "文章设置" })
+			.getByRole("button", { name: "定时发布" })
+			.click();
+		const title = page.getByRole("textbox", { name: "文章标题" });
+		await expect(title).toBeFocused();
+		await expect(title).toHaveAccessibleDescription("请填写标题");
+		expect(writes).toHaveLength(0);
+		await title.fill("窄屏排期");
+		await page.getByRole("textbox", { name: "文章 slug" }).fill("mobile-scheduling");
+		const schedule = async () => {
+			await openSettings();
+			await page
+				.getByRole("dialog", { name: "文章设置" })
+				.getByRole("button", { name: "定时发布" })
+				.click();
+			await enterPlan(page.getByRole("dialog", { name: "定时发布" }), "2099-04-03 09:20");
+		};
+		rejectNextStatus();
+		await schedule();
+		await expect(page).toHaveURL(/\/admin\/posts\/00000000-0000-4000-8000-000000000053$/);
+		await expect(page.getByPlaceholder("文章标题…")).toHaveValue("窄屏排期");
+		await expect(page.getByText(/草稿已保存，排期未保存/)).toBeVisible();
+		await schedule();
+		await expect(page).toHaveURL(/\/admin\/posts\/?\?status=scheduled/);
+		await page.getByRole("button", { name: "窄屏排期", exact: true }).click();
+		await page.getByPlaceholder("文章标题…").fill("排期中的修改");
+		await page.getByRole("button", { name: "保存修改" }).click();
+		await expect(page).toHaveURL(/status=scheduled/);
+		const row = page
+			.getByRole("row")
+			.filter({ has: page.getByRole("button", { name: "排期中的修改", exact: true }) });
+		await expect(row.locator("time")).toHaveAttribute("datetime", "2099-04-03T01:20:00.000Z");
+		expect(writes.map((write) => write.method)).toEqual([
+			"POST",
+			"PATCH",
+			"PUT",
+			"PATCH",
+			"PUT",
+		]);
+		expect(writes.at(-1)?.body).not.toHaveProperty("status");
+		expect(writes.at(-1)?.body).not.toHaveProperty("scheduled_at");
+	});
 });

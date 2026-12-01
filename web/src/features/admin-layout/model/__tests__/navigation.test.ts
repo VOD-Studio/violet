@@ -1,0 +1,127 @@
+// @vitest-environment node
+
+import { describe, expect, it } from "vitest";
+import { type AdminNavEntry, getAdminSections, resolveAdminPage } from "../navigation";
+
+function destinations(entries: readonly AdminNavEntry[]): string[] {
+	return entries.flatMap((entry) =>
+		entry.children ? destinations(entry.children) : entry.to ? [entry.to] : [],
+	);
+}
+
+describe("后台栏目权限", () => {
+	it("仅后台访问权保留概览，没有后台访问权不发栏目", () => {
+		expect(getAdminSections([])).toEqual([]);
+		expect(getAdminSections(["media:view"])).toEqual([]);
+		expect(getAdminSections(["admin:access"]).map(({ id }) => id)).toEqual(["overview"]);
+	});
+
+	it.each([
+		["post:view", ["/admin/posts"]],
+		["post:create", ["/admin/posts/new"]],
+		["series:view", ["/admin/series"]],
+		["user:view", ["/admin/users"]],
+		["role:view", ["/admin/roles", "/admin/permissions"]],
+		["user:update-role", []],
+		["persona:view", ["/admin/personas"]],
+		["chat:bot-manage", ["/admin/chat-bots"]],
+		["log:view", ["/admin/logs"]],
+		["presence:view", ["/admin/presence"]],
+		["mcp:manage-tokens", ["/admin/mcp"]],
+		["system:view", ["/admin/system"]],
+		["system:manage", ["/admin/system"]],
+		["customemoji:manage", ["/admin/emojis"]],
+		["emoji:view", ["/admin/emojis"]],
+		["media:upload", []],
+	] as const)("只持 %s 时不继承同组兄弟入口", (permission, paths) => {
+		const sections = getAdminSections(["admin:access", permission]);
+		expect(sections.flatMap(({ entries }) => destinations(entries))).toEqual(paths);
+	});
+
+	it("独立子权限保留栏目层级，不给组合栏目分配无权的默认链接", () => {
+		const sections = getAdminSections(["admin:access", "log:view"]);
+		expect(sections.map(({ id }) => id)).toEqual(["overview", "management"]);
+		const [system] = sections[1].entries;
+		expect(system.label).toBe("系统");
+		expect(system.to).toBeUndefined();
+		expect(system.children?.map((child) => child.to)).toEqual(["/admin/logs"]);
+	});
+
+	it("通配符保留五个分区及有权页面，不在根菜单悬挂未实现的推文", () => {
+		const sections = getAdminSections(["*"]);
+		expect(sections.map(({ label }) => label)).toEqual([
+			"概览",
+			"内容",
+			"互动",
+			"资源",
+			"管理",
+		]);
+		for (const section of sections) {
+			for (const to of destinations(section.entries)) {
+				expect(to).not.toContain("$");
+				expect(resolveAdminPage(to)?.section).toBe(section.id);
+			}
+		}
+		expect(sections.flatMap(({ entries }) => destinations(entries))).not.toContain(
+			"/admin/tweets",
+		);
+	});
+});
+
+describe("后台书签解析", () => {
+	it.each([
+		["/admin/", "overview", "概览", "admin:access", false],
+		["/admin/posts/new", "content", "新建文章", "post:create", true],
+		["/admin/posts/123/", "content", "编辑文章", "post:view", true],
+		["/admin/posts", "content", "文章管理", "post:view", false],
+		["/admin/series/123", "content", "系列书详情", "series:view", false],
+		["/admin/notes/new", "content", "新建笔记", "note:manage", false],
+		["/admin/notes/123", "content", "编辑笔记", "note:view", false],
+		["/admin/galleries/123", "content", "图集工作稿", "gallery:view", false],
+		["/admin/media", "resources", "素材管理", "media:view", false],
+		["/admin/personas/123", "management", "人设档案详情", "persona:view", false],
+		["/admin/roles", "management", "角色管理", "role:view", false],
+		["/admin/logs", "management", "操作日志", "log:view", false],
+	] as const)("%s 对应自己的标题、权限与编辑器布局", (path, section, title, permission, editor) => {
+		expect(resolveAdminPage(path)).toEqual({
+			section,
+			title,
+			permissions: [permission],
+			editor,
+		});
+	});
+
+	it("设置书签区分同一父路径下的分类", () => {
+		for (const [slug, title] of Object.entries({
+			general: "基础信息",
+			auth: "认证",
+			github: "GitHub",
+			profile: "关于",
+			about: "关于页配置",
+			window: "窗",
+			llm: "LLM 配置",
+			"rate-limit": "请求限流",
+			image: "图片与缓存",
+			"upload-queue": "上传队列",
+			"code-runner": "代码运行器",
+		})) {
+			expect(resolveAdminPage(`/admin/settings/${slug}`)).toMatchObject({
+				section: "management",
+				title,
+			});
+		}
+	});
+
+	it.each([
+		"/admin/posts-old",
+		"/admin/posts/123/edit",
+		"/admin/postscript/123",
+		"/admin/media/123",
+		"/admin/settings/image-cache",
+		"/admin/settings/auth/future",
+		"/admin/tweets",
+		"/administrator",
+	])("不把未知书签 %s 误判为已上线页面", (path) => {
+		expect(resolveAdminPage(path)).toBeUndefined();
+	});
+});

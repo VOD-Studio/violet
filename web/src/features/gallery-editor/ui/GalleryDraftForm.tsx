@@ -1,4 +1,5 @@
 import type { MediaFile } from "@entities/media/model/types";
+import type { CompleteUploadResult } from "@entities/media/model/upload";
 import { MediaPicker } from "@entities/media/ui/MediaPicker";
 import type { GalleryDraftDocument } from "@features/gallery-editor/hooks/useGalleryDraftDocument";
 import {
@@ -6,7 +7,6 @@ import {
 	appendUploadedFile,
 	MAX_GALLERY_ITEMS,
 } from "@features/gallery-editor/model/draft";
-import type { CompleteUploadResult } from "@features/upload/model/types";
 import { Uploader } from "@features/upload/ui/Uploader";
 import {
 	Button,

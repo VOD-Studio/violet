@@ -45,10 +45,11 @@ vi.mock("@features/admin-posts/api/queries", () => ({
 	usePostVersions: () => ({ data: [], isLoading: false }),
 	fetchAdminPost: () => Promise.resolve(existing),
 }));
+vi.mock("@features/auth/api/queries", () => ({ useMe: () => ({ data: { permissions: ["*"] } }) }));
 vi.mock("@features/admin-posts/api/mutations", () => ({
 	useCreatePost: () => ({ mutate: () => {}, isPending: false }),
 	useUpdatePost: () => ({ mutate: () => {}, isPending: false }),
-	publishPost: () => Promise.resolve(),
+	useUpdatePostStatus: () => ({ isPending: false }),
 	importPostUrl: () => Promise.resolve({ html: "" }),
 }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => () => {} }));

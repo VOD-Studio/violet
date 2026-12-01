@@ -1,3 +1,5 @@
+import type { PageQuery } from "@shared/api/types";
+
 /** 抓取频率 */
 export const SUBSCRIPTION_INTERVALS = ["hourly", "every-6h", "daily", "weekly"] as const;
 export type SubscriptionInterval = (typeof SUBSCRIPTION_INTERVALS)[number];
@@ -5,6 +7,12 @@ export type SubscriptionInterval = (typeof SUBSCRIPTION_INTERVALS)[number];
 /** 订阅状态 */
 export const SUBSCRIPTION_STATUSES = ["active", "paused"] as const;
 export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
+
+/** 连续失败不等同于暂停：自动暂停的失败源和仍在重试的源均可命中。 */
+export interface SubscriptionListQuery extends PageQuery {
+	status?: string;
+	failing?: boolean;
+}
 
 /** 订阅读模型 */
 export interface SubscriptionDTO {

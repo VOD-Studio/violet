@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -13,7 +14,7 @@ import (
 // w.(http.Flusher) 断言会失败并返回 500。
 func TestLogger_PreservesFlusher(t *testing.T) {
 	var sawFlusher bool
-	h := Logger(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := RequestLogger{}.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, ok := w.(http.Flusher)
 		sawFlusher = ok
 		w.WriteHeader(http.StatusOK)
@@ -37,7 +38,7 @@ func TestLogger_CapturesStatusCode(t *testing.T) {
 		{"500", http.StatusInternalServerError},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			h := Logger(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			h := RequestLogger{}.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(tc.code)
 			}))
 
@@ -76,7 +77,7 @@ func TestResponseWriter_Flush_DelegatesToUnderlying(t *testing.T) {
 // Logger 包装后必须仍能通过 Unwrap 取到底层 Hijacker。
 func TestLogger_AllowsHijack(t *testing.T) {
 	hijacked := make(chan error, 1)
-	srv := httptest.NewServer(Logger(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(RequestLogger{}.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, _, err := http.NewResponseController(w).Hijack()
 		if err == nil {
 			_ = conn.Close()
@@ -96,6 +97,46 @@ func TestLogger_AllowsHijack(t *testing.T) {
 // 仅用于覆盖 Flush 转发的「底层不支持」分支。
 type nilFlusherlessWriter struct{}
 
-func (nilFlusherlessWriter) Header() http.Header              { return http.Header{} }
-func (nilFlusherlessWriter) Write([]byte) (int, error)         { return 0, nil }
-func (nilFlusherlessWriter) WriteHeader(int)                   {}
+func (nilFlusherlessWriter) Header() http.Header       { return http.Header{} }
+func (nilFlusherlessWriter) Write([]byte) (int, error) { return 0, nil }
+func (nilFlusherlessWriter) WriteHeader(int)           {}
+
+func TestRequestLoggerObservesCompletedAPICallsOnly(t *testing.T) {
+	for _, tc := range []struct {
+		path, mediaType, upgrade string
+		status                   int
+		observed                 bool
+	}{
+		{"/api/v1/posts/", "application/json", "", 200, true},
+		{"/api/v1/admin/posts", "application/json", "", 503, true},
+		{"/api/v1/chat/stream", "text/event-stream; charset=utf-8", "", 200, false},
+		{"/api/v1/presence/ingest", "", "websocket", 101, false},
+		{"/api/v1/presence/ingest", "", "", 101, false},
+		{"/api/health", "application/json", "", 200, false},
+		{"/api/v1/admin/system/http-overview", "application/json", "", 200, false},
+		{"/uploads/file", "image/png", "", 200, false},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			var observed bool
+			var started, finishedHandler time.Time
+			logger := RequestLogger{Observe: func(at time.Time, duration time.Duration) {
+				observed = true
+				assert.False(t, finishedHandler.IsZero())
+				assert.False(t, at.Before(finishedHandler))
+				assert.GreaterOrEqual(t, duration, finishedHandler.Sub(started))
+			}}
+			handler := logger.Middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				started = time.Now()
+				w.Header().Set("Content-Type", tc.mediaType)
+				w.WriteHeader(tc.status)
+				finishedHandler = time.Now()
+			}))
+			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+			if tc.upgrade != "" {
+				req.Header.Set("Upgrade", tc.upgrade)
+			}
+			handler.ServeHTTP(httptest.NewRecorder(), req)
+			assert.Equal(t, tc.observed, observed)
+		})
+	}
+}

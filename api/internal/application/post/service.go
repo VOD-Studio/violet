@@ -34,6 +34,10 @@ type PostPermissionChecker interface {
 
 // PublicationTransaction 暴露同一事务中的文章与发布物 adapter。
 type PublicationTransaction interface {
+	// 锁持有至事务结束；活跃行排除回收站，到期批次跳过其他事务已锁的行。
+	LockActivePost(context.Context, shared.ID) (*domain.Post, error)
+	LockDuePosts(context.Context, time.Time, int) ([]*domain.Post, error)
+	SavePostStatus(context.Context, *domain.Post) error
 	Posts() domain.PostRepository
 	Publications() domainpublication.Writer
 }
@@ -52,7 +56,7 @@ type PostDTO struct {
 	ContentHTML    string       `json:"content_html"`
 	Excerpt        string       `json:"excerpt"`
 	CoverImage     string       `json:"cover_image"`
-	Status         string       `json:"status"` // 状态机：draft（草稿）/published（已发布）/archived（已归档）
+	Status         string       `json:"status"`
 	AuthorID       string       `json:"author_id"`
 	Author         *AuthorDTO   `json:"author,omitempty"`        // 文章所有者（Owner）
 	Collaborators  []*AuthorDTO `json:"collaborators,omitempty"` // 协同者列表（编辑过但非所有者），按首次编辑时间排序
@@ -61,7 +65,8 @@ type PostDTO struct {
 	ShowSignature  bool         `json:"show_signature"`
 	SEOTitle       string       `json:"seo_title"`
 	SEODescription string       `json:"seo_description"`
-	PublishedAt    string       `json:"published_at,omitempty"` // 发布时间（RFC3339）；空串=未发布（草稿或归档）
+	PublishedAt    string       `json:"published_at,omitempty"`
+	ScheduledAt    string       `json:"scheduled_at,omitempty"` // 仅定时状态返回（RFC3339）。
 	// EditedAt 发布后最近一次版本快照时间（RFC3339）；空串=发布后未编辑过。
 	// 判据是 post_versions 而非 posts.updated_at：后者会被精选、标签等元数据操作刷新，误报编辑。
 	EditedAt           string   `json:"edited_at,omitempty"`
@@ -103,6 +108,7 @@ type PostListItemDTO struct {
 	IsFeatured    bool         `json:"is_featured"`
 	ViewCount     int          `json:"view_count"`
 	PublishedAt   string       `json:"published_at,omitempty"`
+	ScheduledAt   string       `json:"scheduled_at,omitempty"`
 	CanonicalURL  *string      `json:"canonical_url,omitempty"` // nil/缺省/空串为原创，非空为转载来源
 	Tags          []string     `json:"tags"`
 	AuthorID      string       `json:"author_id"` // 文章作者 ID（前端判断所有权，控制操作按钮）
@@ -161,34 +167,15 @@ func NewService(repo domain.PostRepository, userRepo userdomain.UserRepository, 
 //   - 操作者拥有指定权限码
 func (s *Service) canModify(ctx context.Context, p *domain.Post, code string) bool {
 	opID := middleware.GetUserID(ctx)
-	role := middleware.GetUserRole(ctx)
+	return (opID != "" && opID == p.AuthorID().String()) || s.hasPermission(ctx, code)
+}
+
+func (s *Service) hasPermission(ctx context.Context, code string) bool {
 	isRoot := middleware.GetUserIsRoot(ctx)
-	if isRoot {
-		return true
-	}
-	if opID != "" && opID == p.AuthorID().String() {
-		return true
-	}
-	if s.perm == nil {
-		return false
-	}
-	return s.perm.HasPermission(role, isRoot, code)
+	return isRoot || (s.perm != nil && s.perm.HasPermission(middleware.GetUserRole(ctx), isRoot, code))
 }
 
-// GetBySlug 按 slug 获取已发布文章
-func (s *Service) GetBySlug(ctx context.Context, slug string) (PostDTO, error) {
-	p, err := s.repo.FindBySlug(ctx, slug)
-	if err != nil {
-		return PostDTO{}, err
-	}
-	return s.detailDTO(ctx, p), nil
-}
-
-// GetPublishedBySlug 按 slug 获取已发布文章（公开只读通道用，见 PRD-0007）。
-//
-// 与 GetBySlug 的区别：仅返回 status == published 的文章，draft/archived/不存在
-// 统一返回 ErrNotFound（不区分，防状态枚举）。status 过滤收敛在此层，调用方
-// （如匿名 MCP reader）零状态判断，杜绝草稿泄露。
+// GetPublishedBySlug 是公开详情的唯一读取入口；未发布、已删除与不存在不可区分。
 func (s *Service) GetPublishedBySlug(ctx context.Context, slug string) (PostDTO, error) {
 	p, err := s.repo.FindBySlug(ctx, slug)
 	if err != nil {
@@ -298,10 +285,15 @@ func (s *Service) ListPublishedTags(ctx context.Context, source string) ([]Publi
 
 // ListAll 分页列出所有文章（后台，含回收站视图），返回不含正文的列表项。
 // keyword 标题+正文搜索（空格分词 AND）；tags 为标签 slug 列表（AND 关系）。
-func (s *Service) ListAll(ctx context.Context, status, keyword string, tags []string, q shared.PageQuery) (shared.PageResult[PostListItemDTO], error) {
-	return s.listPage(ctx, domain.ListFilter{
-		Status: status, Keyword: keyword, Tags: tags, Sort: domain.SortManual,
-	}, q)
+func (s *Service) ListAll(ctx context.Context, filter domain.ListFilter, q shared.PageQuery) (shared.PageResult[PostListItemDTO], error) {
+	if filter.ScheduledFrom != nil || filter.ScheduledBefore != nil {
+		if filter.Status != domain.StatusScheduled || filter.ScheduledFrom == nil || filter.ScheduledBefore == nil ||
+			!filter.ScheduledFrom.Before(*filter.ScheduledBefore) {
+			return shared.PageResult[PostListItemDTO]{}, shared.BadRequest("定时窗口须在定时状态下同时指定起止时间，且起点早于终点")
+		}
+	}
+	filter.Sort = domain.SortManual
+	return s.listPage(ctx, filter, q)
 }
 
 // listPage 两者的共享实现：仓储 FindPage → 列表项 DTO + 作者/协同者批量填充。
@@ -346,7 +338,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (PostDTO, error) {
 	if slug == "" {
 		slug = domain.GenerateSlug(in.Title)
 	}
-	slug, err = s.resolveSlugConflict(ctx, slug)
+	slug, err = resolveSlugConflict(ctx, s.repo, slug)
 	if err != nil {
 		return PostDTO{}, err
 	}
@@ -372,14 +364,16 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (PostDTO, error) {
 	return toDTO(p), nil
 }
 
+const reservedSeriesSlug = "series"
+
 // resolveSlugConflict 对已占用的 slug 和系列目录保留名追加 -2/-3/-4… 直到不冲突。
 // 上限 99(避免极端情况死循环);超过仍冲突则返回 ErrSlugConflict。
 //
 // 注意:ExistsBySlug 不排除当前编辑文章自身,调用方需在 slug 未变时
 // 短路(Update 的 in.Slug != p.Slug() 判断),避免误判自身冲突。
-func (s *Service) resolveSlugConflict(ctx context.Context, slug string) (string, error) {
-	if slug != "series" {
-		exists, err := s.repo.ExistsBySlug(ctx, slug)
+func resolveSlugConflict(ctx context.Context, repo domain.PostRepository, slug string) (string, error) {
+	if slug != reservedSeriesSlug {
+		exists, err := repo.ExistsBySlug(ctx, slug)
 		if err != nil {
 			return "", err
 		}
@@ -389,7 +383,7 @@ func (s *Service) resolveSlugConflict(ctx context.Context, slug string) (string,
 	}
 	for i := 2; i <= 99; i++ {
 		candidate := fmt.Sprintf("%s-%d", slug, i)
-		exists, err := s.repo.ExistsBySlug(ctx, candidate)
+		exists, err := repo.ExistsBySlug(ctx, candidate)
 		if err != nil {
 			return "", err
 		}
@@ -412,6 +406,7 @@ type UpdateInput struct {
 	SEOTitle       string
 	SEODescription string
 	CanonicalURL   *string // 转载源 URL；nil = 原创，非 nil = 转载
+	PreserveCanonicalURL bool // 普通 HTTP 编辑器不编辑来源字段；其他调用仍可用 nil 清空。
 	Tags           []string
 	IsFeatured     bool
 	ShowSignature  bool
@@ -427,47 +422,44 @@ func (s *Service) Update(ctx context.Context, in UpdateInput, operatorID string)
 	if err != nil {
 		return err
 	}
-	p, err := s.repo.FindByID(ctx, pid)
-	if err != nil {
-		return err
-	}
-	// 所有权鉴权：自己的文章放行，他人的需 post:update
-	if !s.canModify(ctx, p, "post:update") {
-		return shared.Forbidden("无权编辑他人文章")
-	}
-	if in.Slug != "" && in.Slug != p.Slug() {
-		// slug 冲突时自动追加 -2/-3…,与 Create 行为一致
-		slug, err := s.resolveSlugConflict(ctx, in.Slug)
-		if err != nil {
-			return err
-		}
-		if err := p.UpdateSlug(slug); err != nil {
-			return err
-		}
-	}
-	oldContent := p.ContentMD()
-	oldTitle := p.Title()
-
 	markdown.EnsureHTML(&in.ContentHTML, in.ContentMD)
-	if err := p.UpdateContent(in.Title, in.ContentMD, in.ContentHTML, in.Excerpt, in.CoverImage); err != nil {
-		return err
+	var snapshot *domain.PostVersion
+	_, err = s.mutateActive(ctx, pid, func(tx PublicationTransaction, p *domain.Post) error {
+		if !s.canModify(ctx, p, "post:update") {
+			return shared.Forbidden("无权编辑他人文章")
+		}
+		if in.Slug != "" && in.Slug != p.Slug() {
+			slug, err := resolveSlugConflict(ctx, tx.Posts(), in.Slug)
+			if err != nil {
+				return err
+			}
+			if err := p.UpdateSlug(slug); err != nil {
+				return err
+			}
+		}
+		newVersion := p.ContentMD() != in.ContentMD || p.Title() != in.Title
+		if err := p.UpdateContent(in.Title, in.ContentMD, in.ContentHTML, in.Excerpt, in.CoverImage); err != nil {
+			return err
+		}
+		p.UpdateSEO(in.SEOTitle, in.SEODescription)
+		if !in.PreserveCanonicalURL {
+			p.SetCanonicalURL(in.CanonicalURL)
+		}
+		p.SetTags(in.Tags)
+		p.SetFeatured(in.IsFeatured)
+		p.SetShowSignature(in.ShowSignature)
+		if err := saveWithPublication(ctx, tx, p); err != nil {
+			return err
+		}
+		if newVersion {
+			snapshot = domain.NewPostVersion(p, opID, "自动保存")
+		}
+		return nil
+	})
+	if err == nil && snapshot != nil {
+		_ = s.repo.SaveVersion(ctx, snapshot) // 历史快照沿用尽力保存，不改变正文与投影的提交结果。
 	}
-	p.UpdateSEO(in.SEOTitle, in.SEODescription)
-	p.SetCanonicalURL(in.CanonicalURL)
-	p.SetTags(in.Tags)
-	p.SetFeatured(in.IsFeatured)
-	p.SetShowSignature(in.ShowSignature)
-
-	if err := s.saveWithPublication(ctx, p); err != nil {
-		return err
-	}
-
-	// 如果内容或标题发生实质性变化，则自动保存快照
-	if oldContent != in.ContentMD || oldTitle != in.Title {
-		v := domain.NewPostVersion(p, opID, "自动保存")
-		_ = s.repo.SaveVersion(ctx, v)
-	}
-	return nil
+	return err
 }
 
 // SetFeatured 设置文章精选标记（后台）
@@ -476,21 +468,22 @@ func (s *Service) SetFeatured(ctx context.Context, id string, featured bool) (Po
 	if err != nil {
 		return PostDTO{}, err
 	}
-	p, err := s.repo.FindByID(ctx, pid)
+	p, err := s.setFeatured(ctx, pid, featured)
 	if err != nil {
 		return PostDTO{}, err
 	}
-	// 加精是运营动作，仅权限码控制，不放行所有权
-	role := middleware.GetUserRole(ctx)
-	isRoot := middleware.GetUserIsRoot(ctx)
-	if !isRoot && (s.perm == nil || !s.perm.HasPermission(role, isRoot, "post:publish")) {
-		return PostDTO{}, shared.Forbidden("无权设置精选")
-	}
-	p.SetFeatured(featured)
-	if err := s.saveWithPublication(ctx, p); err != nil {
-		return PostDTO{}, err
-	}
 	return toDTO(p), nil
+}
+
+func (s *Service) setFeatured(ctx context.Context, id shared.ID, featured bool) (*domain.Post, error) {
+	// 加精是运营动作，仅权限码控制，不放行所有权。
+	if !s.hasPermission(ctx, permission.PostPublish.String()) {
+		return nil, shared.Forbidden("无权设置精选")
+	}
+	return s.mutateActive(ctx, id, func(tx PublicationTransaction, p *domain.Post) error {
+		p.SetFeatured(featured)
+		return saveWithPublication(ctx, tx, p)
+	})
 }
 
 // Publish 发布文章
@@ -499,54 +492,45 @@ func (s *Service) Publish(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	p, err := s.repo.FindByID(ctx, pid)
-	if err != nil {
-		return err
-	}
-	// 所有权鉴权：自己的文章放行，他人的需 post:publish
-	if !s.canModify(ctx, p, "post:publish") {
-		return shared.Forbidden("无权发布他人文章")
-	}
-	p.Publish()
-	if err := s.saveWithPublication(ctx, p); err != nil {
-		return err
-	}
-	s.publishEvents(ctx, p)
-	return nil
+	_, err = s.changeStatus(ctx, pid, domain.StatusPublished, nil)
+	return err
 }
 
-// UpdateStatus 更新文章状态（draft/published/archived）
-//
-// 根据状态调用对应聚合根状态机方法，保证 published_at 等不变量一致。
-func (s *Service) UpdateStatus(ctx context.Context, id, status string) (PostDTO, error) {
+// UpdateStatus 发布权限也用于新增、调整和取消定时；目标时间必须是绝对时间。
+func (s *Service) UpdateStatus(ctx context.Context, id, status string, at *time.Time) (PostDTO, error) {
 	pid, err := shared.ParseID(id)
 	if err != nil {
 		return PostDTO{}, err
 	}
-	if !domain.IsValidStatus(status) {
-		return PostDTO{}, shared.BadRequest("无效的文章状态")
-	}
-	p, err := s.repo.FindByID(ctx, pid)
+	p, err := s.changeStatus(ctx, pid, status, at)
 	if err != nil {
 		return PostDTO{}, err
 	}
-	// 所有权鉴权：自己的文章放行，他人的需 post:publish
-	if !s.canModify(ctx, p, "post:publish") {
-		return PostDTO{}, shared.Forbidden("无权修改他人文章状态")
-	}
-	switch status {
-	case domain.StatusPublished:
-		p.Publish()
-	case domain.StatusArchived:
-		p.Archive()
-	case domain.StatusDraft:
-		p.RevertToDraft()
-	}
-	if err := s.saveWithPublication(ctx, p); err != nil {
-		return PostDTO{}, err
-	}
-	s.publishEvents(ctx, p)
 	return toDTO(p), nil
+}
+
+func (s *Service) changeStatus(ctx context.Context, id shared.ID, status string, at *time.Time) (*domain.Post, error) {
+	if !domain.IsValidStatus(status) || (status == domain.StatusScheduled) != (at != nil) {
+		return nil, shared.BadRequest("仅定时状态需要计划发布时间")
+	}
+	return s.mutateActive(ctx, id, func(tx PublicationTransaction, p *domain.Post) error {
+		if !s.canModify(ctx, p, "post:publish") {
+			return shared.Forbidden("无权修改他人文章状态")
+		}
+		switch status {
+		case domain.StatusPublished:
+			p.Publish()
+		case domain.StatusArchived:
+			p.Archive()
+		case domain.StatusDraft:
+			p.RevertToDraft()
+		case domain.StatusScheduled:
+			if err := p.Schedule(*at, time.Now()); err != nil {
+				return err
+			}
+		}
+		return saveStatusWithPublication(ctx, tx, p)
+	})
 }
 
 // IncrementView 浏览量 +1（含浏览事件记录，供 admin 趋势统计）
@@ -565,15 +549,7 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	p, err := s.repo.FindByID(ctx, pid)
-	if err != nil {
-		return err
-	}
-	// 所有权鉴权：自己的文章放行，他人的需 post:delete
-	if !s.canModify(ctx, p, "post:delete") {
-		return shared.Forbidden("无权删除他人文章")
-	}
-	return s.deleteWithPublication(ctx, pid, false)
+	return s.deletePost(ctx, pid)
 }
 
 // Restore 恢复已删除的文章
@@ -582,15 +558,7 @@ func (s *Service) Restore(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	p, err := s.repo.FindByID(ctx, pid)
-	if err != nil {
-		return err
-	}
-	// 所有权鉴权：自己的文章放行，他人的需 post:delete
-	if !s.canModify(ctx, p, "post:delete") {
-		return shared.Forbidden("无权恢复他人文章")
-	}
-	return s.restoreWithPublication(ctx, p)
+	return s.restorePost(ctx, pid)
 }
 
 // HardDelete 彻底删除文章
@@ -599,17 +567,25 @@ func (s *Service) HardDelete(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	p, err := s.repo.FindByID(ctx, pid)
-	if err != nil {
-		return err
-	}
-	_ = p // 仅验证文章存在；彻底删除不可恢复，仅权限码控制，不放行所有权
-	role := middleware.GetUserRole(ctx)
-	isRoot := middleware.GetUserIsRoot(ctx)
-	if !isRoot && (s.perm == nil || !s.perm.HasPermission(role, isRoot, "post:delete")) {
-		return shared.Forbidden("无权彻底删除文章")
-	}
-	return s.deleteWithPublication(ctx, pid, true)
+	return s.hardDeletePost(ctx, pid, false)
+}
+
+func (s *Service) hardDeletePost(ctx context.Context, id shared.ID, allowOwner bool) error {
+	return s.publicationUOW.Do(ctx, func(tx PublicationTransaction) error {
+		p, err := tx.Posts().FindByID(ctx, id) // 包含回收站；仅取不可变的所有权，不回写快照。
+		if err != nil {
+			return err
+		}
+		// 单篇不可恢复删除严格要求权限，批量沿用既有逐篇所有权放行。
+		canDeleteAsOwner := allowOwner && p.AuthorID().String() == middleware.GetUserID(ctx)
+		if !canDeleteAsOwner && !s.hasPermission(ctx, "post:delete") {
+			return shared.Forbidden("无权彻底删除文章")
+		}
+		if err := tx.Posts().HardDelete(ctx, id); err != nil {
+			return err
+		}
+		return tx.Publications().Delete(ctx, domainpublication.KindArticle, id)
+	})
 }
 
 // BatchActionInput 批量操作入参。
@@ -619,37 +595,25 @@ type BatchActionInput struct {
 	Action string
 }
 
-// batchActionPerm action → 所有权鉴权权限码映射。
-var batchActionPerm = map[string]string{
-	"delete":      "post:delete",
-	"hard_delete": "post:delete",
-	"restore":     "post:delete",
-	"publish":     "post:publish",
-	"archive":     "post:publish",
-	"feature":     "post:publish",
-	"unfeature":   "post:publish",
-}
-
 // deletedAuthorName 已注销作者在文章作者位的占位名
 // （与评论/推文域占位同值；本地定义避免跨 feature 依赖）。
 const deletedAuthorName = "已注销用户"
 
 // BatchAction 对多篇文章执行同一操作，返回成功操作数。
 //
-// BatchGetByIDs 一次性校验存在性（含回收站行）；逐条按 action 映射的权限码 +
-// 所有权（canModify）鉴权，鉴权或执行失败的单条跳过，不中断批次（与
-// BatchDeleteFiles 一致的部分成功语义）。
+// 先验证整批入参。逐篇复用单篇命令，在持锁的新状态上判断权限并执行；
+// 无权、不存在或变更失败只跳过该篇。
 func (s *Service) BatchAction(ctx context.Context, in BatchActionInput) (int, error) {
-	permCode, ok := batchActionPerm[in.Action]
-	if !ok {
+	switch in.Action {
+	case "delete", "hard_delete", "restore", "publish", "archive", "feature", "unfeature":
+	default:
 		return 0, shared.BadRequest("无效的批量操作类型")
 	}
 	if len(in.IDs) == 0 {
 		return 0, shared.BadRequest("文章 ID 列表不能为空")
 	}
 	if in.Action == "feature" || in.Action == "unfeature" {
-		isRoot := middleware.GetUserIsRoot(ctx)
-		if !isRoot && (s.perm == nil || !s.perm.HasPermission(middleware.GetUserRole(ctx), isRoot, permission.PostPublish.String())) {
+		if !s.hasPermission(ctx, permission.PostPublish.String()) {
 			return 0, shared.Forbidden("无权设置精选")
 		}
 	}
@@ -661,91 +625,89 @@ func (s *Service) BatchAction(ctx context.Context, in BatchActionInput) (int, er
 		}
 		ids = append(ids, id)
 	}
-	posts, err := s.repo.BatchGetByIDs(ctx, ids)
-	if err != nil {
-		return 0, err
-	}
-	// BatchGetByIDs 按 DB 顺序返回；建 id→post 索引以按请求顺序处理
-	byID := make(map[string]*domain.Post, len(posts))
-	for _, p := range posts {
-		byID[p.ID().String()] = p
-	}
 	affected := 0
 	for _, id := range ids {
-		p := byID[id.String()]
-		if p == nil {
-			continue // 不存在跳过
+		var err error
+		switch in.Action {
+		case "delete":
+			err = s.deletePost(ctx, id)
+		case "hard_delete":
+			err = s.hardDeletePost(ctx, id, true)
+		case "restore":
+			err = s.restorePost(ctx, id)
+		case "publish":
+			_, err = s.changeStatus(ctx, id, domain.StatusPublished, nil)
+		case "archive":
+			_, err = s.changeStatus(ctx, id, domain.StatusArchived, nil)
+		case "feature", "unfeature":
+			_, err = s.setFeatured(ctx, id, in.Action == "feature")
 		}
-		if !s.canModify(ctx, p, permCode) {
-			continue // 无权限跳过
-		}
-		if s.applyBatchAction(ctx, p, id, in.Action) {
+		if err == nil {
 			affected++
 		}
 	}
 	return affected, nil
 }
 
-// applyBatchAction 对单篇文章执行 action，返回是否成功。失败不 panic，由调用方计入跳过。
-func (s *Service) applyBatchAction(ctx context.Context, p *domain.Post, id shared.ID, action string) bool {
-	switch action {
-	case "delete":
-		return s.deleteWithPublication(ctx, id, false) == nil
-	case "hard_delete":
-		return s.deleteWithPublication(ctx, id, true) == nil
-	case "restore":
-		return s.restoreWithPublication(ctx, p) == nil
-	case "publish":
-		p.Publish()
-		if err := s.saveWithPublication(ctx, p); err != nil {
-			return false
+func (s *Service) deletePost(ctx context.Context, id shared.ID) error {
+	_, err := s.mutateActive(ctx, id, func(tx PublicationTransaction, p *domain.Post) error {
+		if !s.canModify(ctx, p, "post:delete") {
+			return shared.Forbidden("无权删除他人文章")
 		}
-		s.publishEvents(ctx, p)
-		return true
-	case "archive":
-		p.Archive()
-		return s.saveWithPublication(ctx, p) == nil
-	case "feature":
-		p.SetFeatured(true)
-		return s.saveWithPublication(ctx, p) == nil
-	case "unfeature":
-		p.SetFeatured(false)
-		return s.saveWithPublication(ctx, p) == nil
-	}
-	return false
-}
-
-func (s *Service) saveWithPublication(ctx context.Context, p *domain.Post) error {
-	return s.publicationUOW.Do(ctx, func(tx PublicationTransaction) error {
-		if err := tx.Posts().Save(ctx, p); err != nil {
-			return err
-		}
-		return syncPostPublication(ctx, tx.Publications(), p)
-	})
-}
-
-func (s *Service) deleteWithPublication(ctx context.Context, id shared.ID, hard bool) error {
-	return s.publicationUOW.Do(ctx, func(tx PublicationTransaction) error {
-		var err error
-		if hard {
-			err = tx.Posts().HardDelete(ctx, id)
-		} else {
-			err = tx.Posts().Delete(ctx, id)
-		}
-		if err != nil {
+		if err := tx.Posts().Delete(ctx, id); err != nil {
 			return err
 		}
 		return tx.Publications().Delete(ctx, domainpublication.KindArticle, id)
 	})
+	return err
 }
 
-func (s *Service) restoreWithPublication(ctx context.Context, p *domain.Post) error {
+func (s *Service) restorePost(ctx context.Context, id shared.ID) error {
 	return s.publicationUOW.Do(ctx, func(tx PublicationTransaction) error {
-		if err := tx.Posts().Restore(ctx, p.ID()); err != nil {
+		// 恢复 UPDATE 先取得行锁；从当前行建投影，不能使用恢复前读到的快照。
+		if err := tx.Posts().Restore(ctx, id); err != nil {
 			return err
+		}
+		p, err := tx.LockActivePost(ctx, id)
+		if err != nil {
+			return err
+		}
+		if !s.canModify(ctx, p, "post:delete") {
+			return shared.Forbidden("无权恢复他人文章")
 		}
 		return syncPostPublication(ctx, tx.Publications(), p)
 	})
+}
+
+func (s *Service) mutateActive(ctx context.Context, id shared.ID, change func(PublicationTransaction, *domain.Post) error) (*domain.Post, error) {
+	var saved *domain.Post
+	err := s.publicationUOW.Do(ctx, func(tx PublicationTransaction) error {
+		p, err := tx.LockActivePost(ctx, id)
+		if err != nil {
+			return err
+		}
+		saved = p
+		return change(tx, p)
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.publishEvents(ctx, saved)
+	return saved, nil
+}
+
+func saveWithPublication(ctx context.Context, tx PublicationTransaction, p *domain.Post) error {
+	if err := tx.Posts().Save(ctx, p); err != nil {
+		return err
+	}
+	return syncPostPublication(ctx, tx.Publications(), p)
+}
+
+func saveStatusWithPublication(ctx context.Context, tx PublicationTransaction, p *domain.Post) error {
+	if err := tx.SavePostStatus(ctx, p); err != nil {
+		return err
+	}
+	return syncPostPublication(ctx, tx.Publications(), p)
 }
 
 func syncPostPublication(ctx context.Context, publications domainpublication.Writer, p *domain.Post) error {
@@ -806,39 +768,32 @@ func (s *Service) RestoreVersion(ctx context.Context, postID, versionID, operato
 		return err
 	}
 
-	// 1. 查找当前文章
-	p, err := s.repo.FindByID(ctx, pid)
-	if err != nil {
-		return err
+	var snapshot *domain.PostVersion
+	_, err = s.mutateActive(ctx, pid, func(tx PublicationTransaction, p *domain.Post) error {
+		if !s.canModify(ctx, p, "post:update") {
+			return shared.Forbidden("无权恢复他人文章版本")
+		}
+		v, err := tx.Posts().GetVersionByID(ctx, vid)
+		if err != nil {
+			return err
+		}
+		if v.PostID() != p.ID() {
+			return shared.BadRequest("历史版本不属于该文章")
+		}
+		if err := p.UpdateContent(v.Title(), v.ContentMD(), v.ContentHTML(), v.Excerpt(), v.CoverImage()); err != nil {
+			return err
+		}
+		p.SetTags(v.Tags())
+		if err := saveWithPublication(ctx, tx, p); err != nil {
+			return err
+		}
+		snapshot = domain.NewPostVersion(p, opID, "回滚至历史版本 "+v.CreatedAt().Format(time.RFC3339))
+		return nil
+	})
+	if err == nil {
+		_ = s.repo.SaveVersion(ctx, snapshot)
 	}
-	// 所有权鉴权：自己的文章放行，他人的需 post:update
-	if !s.canModify(ctx, p, "post:update") {
-		return shared.Forbidden("无权恢复他人文章版本")
-	}
-	// 2. 查找历史版本
-	v, err := s.repo.GetVersionByID(ctx, vid)
-	if err != nil {
-		return err
-	}
-	if v.PostID() != p.ID() {
-		return shared.BadRequest("历史版本不属于该文章")
-	}
-
-	// 3. 覆盖文章内容
-	if err := p.UpdateContent(v.Title(), v.ContentMD(), v.ContentHTML(), v.Excerpt(), v.CoverImage()); err != nil {
-		return err
-	}
-	p.SetTags(v.Tags())
-
-	if err := s.saveWithPublication(ctx, p); err != nil {
-		return err
-	}
-
-	// 4. 为回滚操作生成一个新的快照
-	newV := domain.NewPostVersion(p, opID, "回滚至历史版本 "+v.CreatedAt().Format(time.RFC3339))
-	_ = s.repo.SaveVersion(ctx, newV)
-
-	return nil
+	return err
 }
 
 // ImportResult 远程文档解析结果
@@ -1166,7 +1121,10 @@ func toDTO(p *domain.Post) PostDTO {
 		UpdatedAt:    p.UpdatedAt().Format(time.RFC3339),
 	}
 	if p.PublishedAt() != nil {
-		dto.PublishedAt = p.PublishedAt().Format(time.RFC3339)
+		dto.PublishedAt = p.PublishedAt().UTC().Format(time.RFC3339Nano)
+	}
+	if at := p.ScheduledAt(); at != nil {
+		dto.ScheduledAt = at.UTC().Format(time.RFC3339Nano)
 	}
 	return dto
 }
@@ -1215,7 +1173,10 @@ func toListItemDTO(p *domain.Post) PostListItemDTO {
 		AuthorID:     p.AuthorID().String(),
 	}
 	if p.PublishedAt() != nil {
-		dto.PublishedAt = p.PublishedAt().Format(time.RFC3339)
+		dto.PublishedAt = p.PublishedAt().UTC().Format(time.RFC3339Nano)
+	}
+	if at := p.ScheduledAt(); at != nil {
+		dto.ScheduledAt = at.UTC().Format(time.RFC3339Nano)
 	}
 	return dto
 }

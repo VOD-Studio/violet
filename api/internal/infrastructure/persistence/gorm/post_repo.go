@@ -8,7 +8,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"blog-api/internal/domain/post"
 	domainshared "blog-api/internal/domain/shared"
@@ -33,57 +35,59 @@ func postToPO(p *post.Post) model.Post {
 		ViewCount: p.ViewCount(), IsFeatured: p.IsFeatured(),
 		ShowSignature: p.ShowSignature(),
 		SEOTitle:      p.SEOTitle(), SEODescription: p.SEODescription(),
-		CanonicalURL: p.CanonicalURL(),
-	}
-	if t := p.PublishedAt(); t != nil {
-		po.PublishedAt = t
+		PublishedAt: p.PublishedAt(), ScheduledAt: p.ScheduledAt(), CanonicalURL: p.CanonicalURL(),
 	}
 	if c := p.CreatedAt(); !c.IsZero() {
 		po.CreatedAt = c
 		po.UpdatedAt = p.UpdatedAt()
 	} else {
 		po.CreatedAt = time.Now()
-		po.UpdatedAt = time.Now()
+		po.UpdatedAt = po.CreatedAt
 	}
 	return po
 }
 
-func postToDomain(po model.Post) (*post.Post, error) {
-	tags := make([]string, 0, len(po.Tags))
-	for _, t := range po.Tags {
-		tags = append(tags, t.Name)
+func postToDomain(po *model.Post) *post.Post {
+	tags := make([]string, len(po.Tags))
+	for i := range po.Tags {
+		tags[i] = po.Tags[i].Name
 	}
 	return post.ReconstructPost(
-		domainshared.MustParseID(po.ID.String()),
-		domainshared.MustParseID(po.AuthorID.String()),
+		domainshared.IDFromUUID(po.ID),
+		domainshared.IDFromUUID(po.AuthorID),
 		po.Title, po.Slug, po.ContentMD, po.ContentHTML,
 		po.Excerpt, po.CoverImage, po.Status, po.ViewCount,
 		po.IsFeatured, po.ShowSignature, po.SEOTitle, po.SEODescription,
-		po.PublishedAt, po.CanonicalURL, tags, po.CreatedAt, po.UpdatedAt,
-	), nil
+		po.PublishedAt, po.ScheduledAt, po.CanonicalURL, tags, po.CreatedAt, po.UpdatedAt,
+	)
+}
+
+func postsToDomain(rows []model.Post) []*post.Post {
+	posts := make([]*post.Post, len(rows))
+	for i := range rows {
+		posts[i] = postToDomain(&rows[i])
+	}
+	return posts
 }
 
 func (r *PostRepository) FindByID(ctx context.Context, id domainshared.ID) (*post.Post, error) {
-	var po model.Post
-	if err := r.db.WithContext(ctx).Unscoped().Preload("Tags").First(&po, "id = ?", id.UUID()).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, post.ErrNotFound
-		}
-		return nil, domainshared.Internal("查询文章失败", err)
-	}
-	return postToDomain(po)
+	return findPostByID(r.db.WithContext(ctx).Unscoped(), id)
 }
 
 // FindActiveByID 按 ID 查活跃文章；GORM DeletedAt 自动过滤软删除行（与 FindBySlug 一致）。
 func (r *PostRepository) FindActiveByID(ctx context.Context, id domainshared.ID) (*post.Post, error) {
+	return findPostByID(r.db.WithContext(ctx), id)
+}
+
+func findPostByID(query *gorm.DB, id domainshared.ID) (*post.Post, error) {
 	var po model.Post
-	if err := r.db.WithContext(ctx).Preload("Tags").First(&po, "id = ?", id.UUID()).Error; err != nil {
+	if err := query.Preload("Tags").First(&po, "id = ?", id.UUID()).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, post.ErrNotFound
 		}
 		return nil, domainshared.Internal("查询文章失败", err)
 	}
-	return postToDomain(po)
+	return postToDomain(&po), nil
 }
 
 func (r *PostRepository) FindBySlug(ctx context.Context, slug string) (*post.Post, error) {
@@ -94,7 +98,7 @@ func (r *PostRepository) FindBySlug(ctx context.Context, slug string) (*post.Pos
 		}
 		return nil, domainshared.Internal("查询文章失败", err)
 	}
-	return postToDomain(po)
+	return postToDomain(&po), nil
 }
 
 // FindPage 分页列出文章（统一入口；筛选与排序语义见 post.ListFilter）。
@@ -113,6 +117,16 @@ func (r *PostRepository) FindPage(ctx context.Context, filter post.ListFilter, q
 	} else if filter.Status != "" && filter.Status != "all" {
 		query = query.Where("status = ?", filter.Status)
 	}
+	order := postPageOrder(filter.Sort)
+	if filter.Status == post.StatusScheduled {
+		order = scheduledPostOrder
+		if filter.ScheduledFrom != nil {
+			query = query.Where("scheduled_at >= ?", post.CeilScheduleTime(*filter.ScheduledFrom))
+		}
+		if filter.ScheduledBefore != nil {
+			query = query.Where("scheduled_at < ?", post.CeilScheduleTime(*filter.ScheduledBefore))
+		}
+	}
 	if filter.AuthorID != nil {
 		query = query.Where("author_id = ?", filter.AuthorID.UUID())
 	}
@@ -126,19 +140,11 @@ func (r *PostRepository) FindPage(ctx context.Context, filter post.ListFilter, q
 	query = filterPostSource(query, filter.Source)
 	query = filterPostTags(query, filter.Tags)
 	var pos []model.Post
-	total, err := countAndFind(query.Order(postPageOrder(filter.Sort)).Preload("Tags"), q, &pos, "文章")
+	total, err := countAndFind(query.Order(order).Preload("Tags"), q, &pos, "文章")
 	if err != nil {
 		return domainshared.PageResult[*post.Post]{}, err
 	}
-	result := make([]*post.Post, 0, len(pos))
-	for _, po := range pos {
-		p, err := postToDomain(po)
-		if err != nil {
-			return domainshared.PageResult[*post.Post]{}, err
-		}
-		result = append(result, p)
-	}
-	return domainshared.NewPageResult(q, result, total), nil
+	return domainshared.NewPageResult(q, postsToDomain(pos), total), nil
 }
 
 func filterPostSource(query *gorm.DB, source string) *gorm.DB {
@@ -189,6 +195,8 @@ func (r *PostRepository) FindPublishedTagCounts(ctx context.Context, source stri
 	return counts, nil
 }
 
+const scheduledPostOrder = "scheduled_at ASC, id ASC"
+
 // postPageOrder 列表排序子句（唯一列 id tiebreaker 防 offset 翻页漂移）。
 func postPageOrder(sort string) string {
 	switch sort {
@@ -199,28 +207,6 @@ func postPageOrder(sort string) string {
 	default:
 		return "created_at DESC, id DESC"
 	}
-}
-
-// BatchGetByIDs 批量按 ID 查文章（Unscoped，含软删除行）。
-// 批量操作前一次性校验存在性与所有权，避免逐条 FindByID 查询。
-func (r *PostRepository) BatchGetByIDs(ctx context.Context, ids []domainshared.ID) ([]*post.Post, error) {
-	if len(ids) == 0 {
-		return nil, nil
-	}
-	uuids := make([]interface{}, len(ids))
-	for i, id := range ids {
-		uuids[i] = id.UUID()
-	}
-	var pos []model.Post
-	if err := r.db.WithContext(ctx).Unscoped().Preload("Tags").Where("id IN ?", uuids).Find(&pos).Error; err != nil {
-		return nil, domainshared.Internal("批量查询文章失败", err)
-	}
-	result := make([]*post.Post, 0, len(pos))
-	for _, po := range pos {
-		p, _ := postToDomain(po)
-		result = append(result, p)
-	}
-	return result, nil
 }
 
 // likeEscaper 转义 LIKE 模式中的特殊字符，配合 ESCAPE '\' 使用。
@@ -239,10 +225,25 @@ func (r *PostRepository) ExistsBySlug(ctx context.Context, slug string) (bool, e
 // 操作 many2many 关系（替代原先手写 Begin/Commit + 裸 SQL 的脆弱实现）。
 func (r *PostRepository) Save(ctx context.Context, p *post.Post) error {
 	po := postToPO(p)
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// 章节归属与排序由各自用例维护，正文保存不覆盖它们。
-		if err := tx.Omit("series_id", "series_section_id", "chapter_order", "sort_order").Save(&po).Error; err != nil {
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 章节归属与排序由各自用例维护；浏览次数由独立的原子加法维护。
+		write := tx.Omit("series_id", "series_section_id", "chapter_order", "sort_order", "view_count", "deleted_at", "Tags")
+		var result *gorm.DB
+		if p.CreatedAt().IsZero() {
+			result = write.Create(&po)
+		} else {
+			// 不用 GORM Save：它在 UPDATE 未命中时 upsert，会让删除的文章复活。
+			result = write.Model(&po).Where("updated_at = ?", p.UpdatedAt()).Select("*").Updates(&po)
+		}
+		if err := result.Error; err != nil {
+			var conflict *pgconn.PgError
+			if errors.As(err, &conflict) && conflict.Code == "23505" && conflict.ConstraintName == "idx_posts_slug_active" {
+				return post.ErrSlugConflict
+			}
 			return domainshared.Internal("保存文章失败", err)
+		}
+		if result.RowsAffected == 0 {
+			return domainshared.Conflict("文章已更改或删除，请刷新后重试")
 		}
 		// 同步标签关联：按 name 查 tag → 替换关联
 		tagNames := p.Tags()
@@ -250,7 +251,8 @@ func (r *PostRepository) Save(ctx context.Context, p *post.Post) error {
 			return tx.Model(&po).Association("Tags").Clear()
 		}
 		var tags []model.Tag
-		if err := tx.Where("name IN ?", tagNames).Find(&tags).Error; err != nil {
+		// 在替换关联完成前不允许并发删除或改名，避免关联 API 重新插入刚删除的标签。
+		if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Where("name IN ?", tagNames).Find(&tags).Error; err != nil {
 			return domainshared.Internal("查询标签失败", err)
 		}
 		// 校验：所有请求的标签必须存在，避免静默丢弃未知标签
@@ -269,10 +271,19 @@ func (r *PostRepository) Save(ctx context.Context, p *post.Post) error {
 		}
 		return tx.Model(&po).Association("Tags").Replace(&tags)
 	})
+	if err == nil {
+		p.MarkPersisted(po.CreatedAt, po.UpdatedAt)
+	}
+	return err
 }
 
 func (r *PostRepository) Delete(ctx context.Context, id domainshared.ID) error {
-	result := r.db.WithContext(ctx).Where("id = ?", id.UUID()).Delete(&model.Post{})
+	// 同一条更新取消排期并移入回收站；恢复时不能重启旧计划。
+	result := r.db.WithContext(ctx).Model(&model.Post{}).Where("id = ?", id.UUID()).Updates(map[string]any{
+		"deleted_at":   time.Now(),
+		"scheduled_at": nil,
+		"status":       gorm.Expr("CASE WHEN status = ? THEN ? ELSE status END", post.StatusScheduled, post.StatusDraft),
+	})
 	if result.Error != nil {
 		return domainshared.Internal("删除文章失败", result.Error)
 	}
@@ -296,6 +307,15 @@ func (r *PostRepository) Restore(ctx context.Context, id domainshared.ID) error 
 func (r *PostRepository) HardDelete(ctx context.Context, id domainshared.ID) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		uuid := id.UUID()
+		// 编辑事务先锁文章再写版本与标签；彻底删除须以相同顺序锁父行。
+		var row model.Post
+		err := tx.Unscoped().Select("id").Clauses(clause.Locking{Strength: "UPDATE"}).Take(&row, "id = ?", uuid).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return post.ErrNotFound
+		}
+		if err != nil {
+			return domainshared.Internal("锁定待删除文章失败", err)
+		}
 
 		// 1. Delete comment reactions for comments belonging to this post
 		if err := tx.Unscoped().Where("comment_id IN (SELECT id FROM comments WHERE post_id = ?)", uuid).Delete(&model.CommentReaction{}).Error; err != nil {
@@ -385,12 +405,7 @@ func (r *PostRepository) FindPublishedByYear(ctx context.Context, year int, filt
 	if err != nil {
 		return nil, domainshared.Internal("按年查询归档文章失败", err)
 	}
-	result := make([]*post.Post, 0, len(pos))
-	for _, po := range pos {
-		p, _ := postToDomain(po)
-		result = append(result, p)
-	}
-	return result, nil
+	return postsToDomain(pos), nil
 }
 
 func postVersionToPO(v *post.PostVersion) model.PostVersion {

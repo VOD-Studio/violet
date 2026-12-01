@@ -59,6 +59,18 @@ func (h *Handler) GetGeneral(w http.ResponseWriter, r *http.Request) {
 	response.RespondOK(w, data)
 }
 
+// 属性缺席时 value 为 nil；显式 JSON null 与 0 都清除目标。
+type overviewGoalPatch struct{ value *int64 }
+
+func (p *overviewGoalPatch) UnmarshalJSON(data []byte) error {
+	var value int64
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	p.value = &value
+	return nil
+}
+
 // UpdateGeneral 更新基础信息组
 func (h *Handler) UpdateGeneral(w http.ResponseWriter, r *http.Request) {
 	var req struct {
@@ -72,6 +84,7 @@ func (h *Handler) UpdateGeneral(w http.ResponseWriter, r *http.Request) {
 		CommentsModeration           *bool   `json:"comments_moderation"`
 		TechStack                    *string `json:"tech_stack"`
 		CustomEmojiMaxPerUser        *int    `json:"custom_emoji_max_per_user"`
+		OverviewViewGoal             overviewGoalPatch `json:"overview_view_goal"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		response.RespondError(w, r, err)
@@ -83,6 +96,7 @@ func (h *Handler) UpdateGeneral(w http.ResponseWriter, r *http.Request) {
 		PostsPerPage: req.PostsPerPage, CommentsEnabled: req.CommentsEnabled,
 		CommentsModeration: req.CommentsModeration, TechStack: req.TechStack,
 		CustomEmojiMaxPerUser:        req.CustomEmojiMaxPerUser,
+		OverviewViewGoal:             req.OverviewViewGoal.value,
 		HomeFootprintEnabled:         req.HomeFootprintEnabled,
 		HomeFootprintAggregationDays: req.HomeFootprintAggregationDays,
 	})

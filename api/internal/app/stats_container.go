@@ -14,8 +14,9 @@ type StatsContainer struct {
 }
 
 // NewStatsContainer 装配统计模块
-func NewStatsContainer(db *gorm.DB) *StatsContainer {
+func NewStatsContainer(db *gorm.DB, checker appstats.PermissionChecker) *StatsContainer {
 	store := gormrepo.NewStatsStore(db)
 	svc := appstats.NewService(store)
-	return &StatsContainer{StatsHandler: statshttp.NewHandler(svc)}
+	return &StatsContainer{StatsHandler: statshttp.NewHandler(svc,
+		appstats.NewNavigationQuery(store, checker), appstats.NewOverviewQuery(store, checker))}
 }

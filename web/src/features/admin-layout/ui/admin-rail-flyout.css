@@ -1,0 +1,96 @@
+.admin-rail__flyout {
+	--rail-fold-x: 0px;
+	--rail-fold-y: -14px;
+	--rail-fold-angle: -4deg;
+	transform-origin: var(--radix-popover-content-transform-origin);
+	opacity: 0;
+	transform: translate(var(--rail-fold-x), var(--rail-fold-y)) scale(0.6)
+		rotate(var(--rail-fold-angle));
+	animation: none;
+}
+
+.admin-rail__flyout[data-side="right"] {
+	--rail-fold-x: -14px;
+	--rail-fold-y: 0px;
+}
+
+.admin-rail__flyout[data-side="left"] {
+	--rail-fold-x: 14px;
+	--rail-fold-y: 0px;
+	--rail-fold-angle: 4deg;
+}
+
+.admin-rail__flyout[data-side="top"] {
+	--rail-fold-y: 14px;
+	--rail-fold-angle: 4deg;
+}
+
+/* 旧浏览器只能按轴向缩放换算行的位置，保留折展但不旋转列表坐标轴。 */
+@supports not (anchor-scope: --v-list-row) {
+	.admin-rail__flyout,
+	.admin-rail__flyout[data-side] {
+		--rail-fold-angle: 0deg;
+	}
+}
+
+/* Radix 定位前暂停内容的 CSS 动画；定位完成后按实际 data-side 从箭头处展开。 */
+.admin-rail__flyout[data-state="open"] {
+	opacity: 1;
+	transform: none;
+	animation:
+		admin-rail-flyout-enter 560ms var(--admin-rail-spring),
+		admin-rail-flyout-appear 160ms ease-out;
+}
+
+@keyframes admin-rail-flyout-enter {
+	from {
+		transform: translate(var(--rail-fold-x), var(--rail-fold-y)) scale(0.6)
+			rotate(var(--rail-fold-angle));
+	}
+}
+
+@keyframes admin-rail-flyout-appear {
+	from {
+		opacity: 0;
+	}
+}
+
+/* Presence 等待退场结束再卸载；关闭时不替换栏目内容。 */
+.admin-rail__flyout[data-state="closed"] {
+	animation: admin-rail-flyout-exit 160ms;
+	transition:
+		opacity 120ms ease-out,
+		transform 160ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@keyframes admin-rail-flyout-exit {
+	to {
+		pointer-events: none;
+	}
+}
+
+[data-rail-travel] > [data-radix-popper-content-wrapper] {
+	transition: transform 340ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.admin-rail__flyout[data-state],
+	[data-rail-travel] > [data-radix-popper-content-wrapper] {
+		animation: none;
+		transition: none;
+	}
+
+	.admin-rail__flyout {
+		transform: none;
+	}
+}
+
+[data-motion="reduce"] .admin-rail__flyout[data-state],
+[data-motion="reduce"] [data-rail-travel] > [data-radix-popper-content-wrapper] {
+	animation: none;
+	transition: none;
+}
+
+[data-motion="reduce"] .admin-rail__flyout {
+	transform: none;
+}

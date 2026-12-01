@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
 	"blog-api/internal/domain/shared"
 )
 
@@ -83,4 +84,14 @@ func TestParseCursor(t *testing.T) {
 	cursor, limit = ParseCursor(reqWithQuery(t, ""))
 	assert.Empty(t, cursor)
 	assert.Equal(t, 20, limit, "缺省 limit 回 20")
+}
+
+func TestOnlyOffsetPaginationReportsAnEmptyTotal(t *testing.T) {
+	offset := httptest.NewRecorder()
+	RespondPaged(offset, []string{}, 1, 20, 0)
+	assert.JSONEq(t, `{"data":[],"meta":{"pagination":{"page":1,"limit":20,"total":0}}}`, offset.Body.String())
+
+	cursor := httptest.NewRecorder()
+	RespondCursor(cursor, []string{}, 20, false, "")
+	assert.JSONEq(t, `{"data":[],"meta":{"pagination":{"limit":20}}}`, cursor.Body.String())
 }

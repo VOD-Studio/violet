@@ -64,7 +64,7 @@ func TestPostViewsPagingIsolationAndHTTP(t *testing.T) {
 	require.Zero(t, noViews.Total)
 
 	perm := &viewPermission{}
-	handler := posthttp.NewHandler(nil, nil, apppost.NewViewQuery(repo, perm))
+	handler := posthttp.NewHandler(nil, nil, apppost.NewViewQuery(repo, perm), nil)
 	request := func(id string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodGet, "/admin/posts/"+id+"/views?page=2&limit=1", nil)
 		r.SetPathValue("id", id)

@@ -1,96 +1,129 @@
 import type { UserDTO } from "@entities/user/model/types";
+import { adminCommandPages } from "@features/admin-layout/lib/command-pages";
+import { getAdminSections, resolveAdminPage } from "@features/admin-layout/model/navigation";
 import { AdminSidebar } from "@features/admin-layout/ui/AdminSidebar";
-import { AdminTopBar } from "@features/admin-layout/ui/AdminTopBar";
+import { OverviewStamp } from "@features/admin-stats/ui/OverviewStamp";
 import { authKeys } from "@features/auth/api/keys";
-import { fetchMe } from "@features/auth/api/queries";
+import { fetchMe, useMe } from "@features/auth/api/queries";
+import NotificationBell from "@features/notifications/ui/NotificationBell";
 import { isSessionActive } from "@shared/api/session";
 import {
 	createFileRoute,
-	isRedirect,
+	notFound,
 	Outlet,
 	redirect,
 	useRouterState,
 } from "@tanstack/react-router";
+import { AdminAccountMenu } from "@widgets/AdminNavigation/AdminAccountMenu";
+import { OverviewToolbar } from "@widgets/AdminNavigation/OverviewToolbar";
+import CommandPalette from "@widgets/CommandPalette";
+import { useEffect, useMemo, useRef } from "react";
+import "@features/admin-layout/ui/admin-overview-viewport.css";
+
+const noPermissions: readonly string[] = [];
 
 export const Route = createFileRoute("/admin")({
 	ssr: false,
-	beforeLoad: async ({ context }) => {
+	beforeLoad: async ({ context, location }) => {
 		const { auth, queryClient } = context;
 
 		const meCache = queryClient.getQueryData<UserDTO | null>(authKeys.me());
 		if ((!auth.isAuthenticated || !auth.claims) && !isSessionActive() && !meCache) {
 			throw redirect({
-				to: "/",
+				to: "/login",
+				search: { redirect: location.href },
+				reloadDocument: true,
 				replace: true,
 			});
 		}
 
-		// 检查用户是否有后台访问权限（admin:access）。
-		// claims 不含权限数组，经 queryClient 取 /auth/me（与 useMe 同缓存键，自动复用）。
-		// 超管 me.permissions 含通配 "*"，直接放行。
-		if (auth.claims) {
-			let me: UserDTO | undefined;
-			try {
-				me = await queryClient.ensureQueryData({
-					queryKey: authKeys.me(),
-					queryFn: fetchMe,
-					staleTime: Infinity,
-				});
-			} catch (e) {
-				// ensureQueryData 失败（网络/401）→ 无后台权限
-				if (isRedirect(e)) throw e;
-				throw redirect({ to: "/", replace: true });
-			}
-			const perms = me?.permissions ?? [];
-			const hasAccess = perms.includes("*") || perms.includes("admin:access");
-			if (!hasAccess) {
-				throw redirect({ to: "/", replace: true });
+		const me = await queryClient.ensureQueryData({
+			queryKey: authKeys.me(),
+			queryFn: fetchMe,
+			staleTime: Infinity,
+		});
+		const grants = me?.permissions ?? noPermissions;
+		if (!grants.includes("*")) {
+			if (!grants.includes("admin:access")) throw redirect({ to: "/", replace: true });
+			const page = resolveAdminPage(location.pathname);
+			if (page && !page.permissions.some((code) => grants.includes(code))) {
+				throw redirect({ to: "/admin", replace: true });
 			}
 		}
+	},
+	head: ({ matches }) => {
+		const page = resolveAdminPage(matches.at(-1)?.pathname ?? "");
+		return page ? { meta: [{ title: `${page.title} · Violet 后台` }] } : {};
 	},
 	component: AdminLayout,
 });
 
-/** 根据当前路由路径解析 TopBar 标题 */
-function useAdminTitle(): string {
-	const pathname = useRouterState({ select: (s) => s.location.pathname });
-	if (pathname === "/admin") return "概览";
-	if (pathname.startsWith("/admin/users")) return "用户管理";
-	if (pathname.startsWith("/admin/emojis")) return "表情管理";
-	if (pathname.startsWith("/admin/system")) return "系统面板";
-	if (pathname.startsWith("/admin/posts")) return "文章管理";
-	if (pathname.startsWith("/admin/series")) return "系列书管理";
-	if (pathname.startsWith("/admin/galleries")) return "图集管理";
-	if (pathname.startsWith("/admin/notes")) return "笔记管理";
-	if (pathname.startsWith("/admin/presence")) return "实时状态";
-	if (pathname.startsWith("/admin/settings/rate-limit")) return "请求限流";
-	if (pathname.startsWith("/admin/settings/image")) return "图片与缓存";
-	if (pathname.startsWith("/admin/settings/upload-queue")) return "上传队列";
-	if (pathname.startsWith("/admin/settings/code-runner")) return "代码运行器";
-	return "后台管理";
-}
-
-/**
- * /admin - 后台布局
- *
- * 桌面侧边栏（AdminSidebar）+ 移动抽屉（AdminMobileNav 内嵌于 TopBar）
- * + 顶栏（AdminTopBar）+ 内容区（Outlet）。全部语义色 token，随主题切换。
- * 子页面共用 PageShell 渲染标题与内容壳。
- */
+/** 页名取自实际地址，不随用户正在浏览的分区变化。 */
 function AdminLayout() {
-	const title = useAdminTitle();
+	const pathname = useRouterState({ select: (state) => state.location.pathname });
+	const { data: user } = useMe();
+	const permissions = user?.permissions ?? noPermissions;
+	const sections = useMemo(() => getAdminSections(permissions), [permissions]);
+	const destinations = useMemo(() => adminCommandPages(sections), [sections]);
+	const page = resolveAdminPage(pathname);
+	const titleRef = useRef<HTMLHeadingElement>(null);
+	const previousPath = useRef(pathname);
+	useEffect(() => {
+		if (previousPath.current !== pathname) {
+			previousPath.current = pathname;
+			titleRef.current?.focus({ preventScroll: true });
+		}
+	}, [pathname]);
 
-	// overflow-hidden：侧边栏切换走 FLIP——内容区宽度瞬时到位后以 translateX
-	// 滑入，滑动期间视觉右缘短暂超出视口，需裁剪防止横向滚动条闪现。
+	if (!page) throw notFound();
+	if (!user) return null;
+	const overview = page.section === "overview";
 	return (
-		<div className="flex h-screen w-full overflow-hidden">
-			<AdminSidebar />
-			<div id="admin-content" className="flex min-w-0 flex-1 flex-col">
-				<AdminTopBar title={title} />
-				<main className="min-h-0 flex-1 overflow-hidden">
+		<div
+			className="flex h-dvh min-w-0 flex-col bg-muted/40 md:flex-row"
+			data-admin-overview={overview || undefined}
+		>
+			<AdminSidebar
+				sections={sections}
+				page={page}
+				pathname={pathname}
+				permissions={permissions}
+				userId={user.id}
+				account={<AdminAccountMenu />}
+			/>
+			<div
+				className={`flex min-h-0 min-w-0 flex-1 flex-col ${overview ? "admin-overview-viewport" : ""}`}
+			>
+				<header
+					className={`flex shrink-0 items-center gap-2 px-4 md:px-6 ${overview ? "admin-overview-topbar" : "h-14"}`}
+				>
+					<h1
+						ref={titleRef}
+						tabIndex={-1}
+						className={`shrink-0 rounded-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${overview ? "text-2xl" : "text-lg"}`}
+					>
+						{page.title}
+					</h1>
+					{overview && <OverviewStamp userId={user.id} permissions={permissions} />}
+					<div className="ml-auto">
+						{overview ? (
+							<OverviewToolbar permissions={permissions} />
+						) : (
+							<NotificationBell />
+						)}
+					</div>
+				</header>
+				<main
+					className={
+						overview
+							? "min-w-0 shrink-0 px-4 pt-4 pb-6 md:px-6"
+							: "min-h-0 min-w-0 flex-1 overflow-hidden bg-background"
+					}
+				>
 					<Outlet />
 				</main>
 			</div>
+			<CommandPalette pages={destinations} />
 		</div>
 	);
 }

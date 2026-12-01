@@ -50,7 +50,10 @@ func registerAdminSubscriptionPaths(t *openapi3.T) {
 		Description: "需 subscription:manage 权限。status 过滤（active/paused，空=全部），offset 分页。",
 		Security:    secure,
 		Parameters: append(
-			openapi3.Parameters{queryStrParam("status", "过滤状态（active/paused，空=全部）")},
+			openapi3.Parameters{
+				queryStrParam("status", "过滤状态（active/paused，空=全部）"),
+				{Value: openapi3.NewQueryParameter("failing").WithDescription("true 时只列出连续失败的订阅，包括自动暂停的订阅").WithSchema(openapi3.NewBoolSchema())},
+			},
 			pageParam(), limitParam(100),
 		),
 		Responses: responses(

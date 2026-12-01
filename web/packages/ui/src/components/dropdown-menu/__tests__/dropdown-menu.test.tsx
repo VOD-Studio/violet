@@ -206,6 +206,26 @@ describe("DropdownMenu", () => {
 			expect(document.querySelector("[data-highlighted]")).toBeNull();
 		});
 
+		it("指针慢慢经过分隔线时留住滑块，进入下一行继续跟随，遇到禁用项收起", () => {
+			render(<Fixture />);
+			clickOpen();
+			const panel = screen.getByRole("menu");
+			const first = item(/^编辑/);
+			const second = item(/^复制链接/);
+			const separator = screen.getAllByRole("separator")[0];
+			fireEvent.pointerMove(first, mouse);
+			expect(focused()).toBe(first);
+			fireEvent.pointerOut(first, { ...mouse, relatedTarget: separator });
+			fireEvent.pointerMove(separator, mouse);
+			expect(focused()).toBe(panel);
+			advance(100);
+			expect(panel.getAttribute("data-list-highlight-visible")).toBe("true");
+			fireEvent.pointerMove(second, mouse);
+			expect(focused()).toBe(second);
+			fireEvent.pointerMove(item(/置顶/), mouse);
+			expect(panel.getAttribute("data-list-highlight-visible")).toBe("false");
+		});
+
 		it("Esc 关闭，焦点回到触发器", () => {
 			render(<Fixture />);
 			keyOpen();
