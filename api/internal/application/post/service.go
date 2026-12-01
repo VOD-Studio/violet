@@ -577,7 +577,8 @@ func (s *Service) hardDeletePost(ctx context.Context, id shared.ID, allowOwner b
 			return err
 		}
 		// 单篇不可恢复删除严格要求权限，批量沿用既有逐篇所有权放行。
-		if !(allowOwner && p.AuthorID().String() == middleware.GetUserID(ctx)) && !s.hasPermission(ctx, "post:delete") {
+		canDeleteAsOwner := allowOwner && p.AuthorID().String() == middleware.GetUserID(ctx)
+		if !canDeleteAsOwner && !s.hasPermission(ctx, "post:delete") {
 			return shared.Forbidden("无权彻底删除文章")
 		}
 		if err := tx.Posts().HardDelete(ctx, id); err != nil {

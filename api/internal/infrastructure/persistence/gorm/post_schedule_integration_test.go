@@ -24,14 +24,15 @@ func TestScheduledPostsIntegrationWindowAndClaim(t *testing.T) {
 	repo, uow := NewPostRepository(db), NewPostPublicationUnitOfWork(db)
 	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	from, before := now.Add(10*time.Hour), now.Add(12*time.Hour)
-	var ids []shared.ID
-	for i, hour := range []int{11, 10, 10, 9, 12} {
+	hours := [...]int{11, 10, 10, 9, 12}
+	var ids [len(hours)]shared.ID
+	for i, hour := range hours {
 		id := shared.MustParseID(fmt.Sprintf("00000000-0000-4000-8000-%012d", i+1))
 		p, err := post.NewPost(id, author, "测试排期", fmt.Sprintf("plan-%d", i+1))
 		require.NoError(t, err)
 		require.NoError(t, p.Schedule(now.Add(time.Duration(hour)*time.Hour), now))
 		require.NoError(t, repo.Save(ctx, p))
-		ids = append(ids, id)
+		ids[i] = id
 	}
 
 	filter := post.ListFilter{Status: post.StatusScheduled, ScheduledFrom: &from, ScheduledBefore: &before, Sort: post.SortManual}
