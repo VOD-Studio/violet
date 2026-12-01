@@ -71,8 +71,10 @@ export interface PostDetail {
 	excerpt: string;
 	/** 封面图 URL */
 	cover_image: string;
-	/** 状态，draft / published / archived */
+	/** 状态，draft / scheduled / published / archived */
 	status: string;
+	/** 仅定时文章返回；RFC3339 绝对时间。 */
+	scheduled_at?: string;
 	/** 作者 ID */
 	author_id: string;
 	/** 文章所有者（Owner），后端按 author_id join 填充，头像组第一位，缺失时省略 */
