@@ -1,4 +1,4 @@
-import { readBlob } from "@features/upload/lib/read-blob";
+import { readBlob } from "@shared/lib/read-blob";
 
 // 与服务端元数据上限一致；探测额外留出 BOM 和两行分隔符。
 const headerLimit = 64 * 1024;

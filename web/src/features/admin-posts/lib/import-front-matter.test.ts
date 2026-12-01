@@ -1,4 +1,4 @@
-import { readBlob } from "@features/upload/lib/read-blob";
+import { readBlob } from "@shared/lib/read-blob";
 import { describe, expect, it } from "vitest";
 import { splitImportFile } from "./import-front-matter";
 

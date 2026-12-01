@@ -1,5 +1,5 @@
 import { useChunkedUpload } from "@features/upload/hooks/use-chunked-upload";
-import { matchesAcceptedFile } from "@features/upload/lib/matches-accepted-file";
+import { matchesAcceptedFile } from "@shared/lib/matches-accepted-file";
 import { Link } from "@tanstack/react-router";
 import {
 	Button,

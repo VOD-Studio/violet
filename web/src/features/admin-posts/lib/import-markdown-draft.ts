@@ -1,7 +1,7 @@
 import type { PostDetail } from "@entities/post/model/types";
-import { readBlob } from "@features/upload/lib/read-blob";
 import { ApiError } from "@shared/api/error";
 import { apiPost } from "@shared/api/request";
+import { readBlob } from "@shared/lib/read-blob";
 import { splitImportFile } from "./import-front-matter";
 import { type ImportImageResult, rewriteImportImages } from "./import-markdown-images";
 

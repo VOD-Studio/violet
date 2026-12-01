@@ -7,7 +7,7 @@ export function readBlob(blob: Blob, signal?: AbortSignal): Promise<ArrayBuffer>
 		const abort = () => {
 			reader.abort();
 			cleanup();
-			reject(signal?.reason ?? new DOMException("上传已取消", "AbortError"));
+			reject(signal?.reason ?? new DOMException("文件读取已取消", "AbortError"));
 		};
 		reader.onload = () => {
 			cleanup();

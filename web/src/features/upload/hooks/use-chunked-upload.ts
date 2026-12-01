@@ -5,9 +5,9 @@ import {
 	initUpload,
 	uploadChunk,
 } from "@features/upload/api/mutations";
-import { readBlob } from "@features/upload/lib/read-blob";
 import { sha256 } from "@features/upload/lib/sha256";
 import type { CompleteUploadResult, InitUploadResult } from "@features/upload/model/types";
+import { readBlob } from "@shared/lib/read-blob";
 import { useCallback, useRef } from "react";
 
 /** 分片上传用途与首次初始化的建议分片大小。 */
