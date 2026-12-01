@@ -220,6 +220,7 @@ jobs:
           path: release-source
           fetch-depth: 0
           filter: blob:none
+          sparse-checkout: deploy/nginx
           persist-credentials: false
       - name: 登录镜像仓库
         if: needs.prepare.outputs.mode != 'rollback'
