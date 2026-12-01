@@ -7,6 +7,68 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.29.1](https://github.com/VOD-Studio/violet/compare/v2.29.0...v2.29.1) (2026-12-01)
+
+
+### 新增
+
+* **admin-layout:** 按权限串起后台双轨导航 ([9902898](https://github.com/VOD-Studio/violet/commit/9902898605b8f1b094717f501c3b56e9dd4d7da9)), closes [#829](https://github.com/VOD-Studio/violet/issues/829)
+* **admin-posts:** 在文章清单和编辑器管理定时发布 ([1fd601c](https://github.com/VOD-Studio/violet/commit/1fd601c1fbceeae1db034cd0ac47706a655691cf))
+* **admin-posts:** 支持批量导入 Markdown 草稿 ([b53ec0e](https://github.com/VOD-Studio/violet/commit/b53ec0e12028c4c46592da4b9a28d011a1188848))
+* **admin-settings:** 在基础设置编辑浏览目标 ([bb44273](https://github.com/VOD-Studio/violet/commit/bb44273feaf5d950bee4622eb9e2bfc7b7bb2996))
+* **admin-stats:** 为概览操作和图表补上悬停反馈 ([5f3944e](https://github.com/VOD-Studio/violet/commit/5f3944e2a88c91eaaf2e77061ad1177db4cd8eef))
+* **admin-stats:** 在概览和侧栏展示本周发布日程 ([b5bd284](https://github.com/VOD-Studio/violet/commit/b5bd284d0235896919dc35f529334d8d40321de7))
+* **admin-stats:** 按已发布画板实现后台概览 ([c95e792](https://github.com/VOD-Studio/violet/commit/c95e792f21855edeed3b2a76202c7fd89bb54402))
+* **admin-stats:** 隔离后台导航统计缓存 ([2dfc4a7](https://github.com/VOD-Studio/violet/commit/2dfc4a7f9916d62ec1470d9021dee0447aa53540))
+* **admin-subscriptions:** 支持失败订阅筛选书签 ([2d5d320](https://github.com/VOD-Studio/violet/commit/2d5d320ad7f942276f42f4d53d373c70ab0004f2))
+* **admin:** 串起后台内容管理与发布流程 ([50c10c3](https://github.com/VOD-Studio/violet/commit/50c10c3cad4acc721c1ebfbd4042b3cca43675d1))
+* **list-highlight:** 让持久选中独立于指针与键盘激活 ([a915ba5](https://github.com/VOD-Studio/violet/commit/a915ba5e96d45928d1970ccd4aa04390f2432449))
+* **posts:** 原子导入 Markdown 文章草稿 ([59f09ab](https://github.com/VOD-Studio/violet/commit/59f09ab111657b61b948daa389c559c744d04c9e))
+* **posts:** 支持按计划时间发布文章 ([f1955d4](https://github.com/VOD-Studio/violet/commit/f1955d436a4f30074a8b1f4c54a7a039772ce5f7))
+* **post:** 提供后台文章排期查询 ([d7dd4d2](https://github.com/VOD-Studio/violet/commit/d7dd4d23b468e9e229d104b8a17c8e326aac7960))
+* **settings:** 持久化可选的浏览里程碑 ([a038410](https://github.com/VOD-Studio/violet/commit/a03841062c6807ba3289850ef510911a15c3e8c8))
+* **stats:** 按资源权限读取后台导航指标 ([2cb157d](https://github.com/VOD-Studio/violet/commit/2cb157d748edd15c1bd0e038c31404a099d14934))
+* **stats:** 聚合后台概览的真实日统计 ([61ca581](https://github.com/VOD-Studio/violet/commit/61ca581d0f425fad0b3cd9fa409038e4b7b7e66b))
+* **subscription:** 按连续抓取失败筛选订阅 ([ab31ced](https://github.com/VOD-Studio/violet/commit/ab31ced53b376b916463021c9c9b0fe69becf34c))
+* **system:** 记录后台概览的真实 HTTP 延迟 ([18bd9bc](https://github.com/VOD-Studio/violet/commit/18bd9bc3c4342e0d31114a16051081cf83408c05))
+
+
+### 修复
+
+* **admin-layout:** 补齐侧栏开合与悬停动效 ([061e9b8](https://github.com/VOD-Studio/violet/commit/061e9b8afdfea349d323e98cfd88810a269eb4db))
+* **admin-layout:** 让概览内容在滚动时从顶栏下方渐隐 ([7e2cb59](https://github.com/VOD-Studio/violet/commit/7e2cb59a2e60e2bbb4dfe1d01e7b537a612ff61e))
+* **admin-navigation:** 切换菜单时保留展开状态与滚动位置 ([4f16baa](https://github.com/VOD-Studio/violet/commit/4f16baab6fa3c7fbdb25f252712b7f644af6f85f))
+* **admin-navigation:** 悬停其他栏目时保留当前页标记 ([f28b520](https://github.com/VOD-Studio/violet/commit/f28b520534f27a8c61829e7123074232e36ddd6f))
+* **admin-navigation:** 拉开相邻菜单项的高亮间距 ([8b55f4f](https://github.com/VOD-Studio/violet/commit/8b55f4fe2ba0ee81b4b101af033caec63e6c0ee5))
+* **admin-navigation:** 让概览一次激活直达后台首页 ([224f25d](https://github.com/VOD-Studio/violet/commit/224f25db4b87aa51a0b4bdca4d4d2ad52db84995))
+* **admin-posts:** 允许仅有创建权限的作者导入 Markdown ([409c0dd](https://github.com/VOD-Studio/violet/commit/409c0dd024826d0593ee2eb9549bef3f9eeb9abe))
+* **admin-stats:** 区分发布日程的今天和选中日期 ([3632138](https://github.com/VOD-Studio/violet/commit/363213800027c869f5bbedb67a4f165817c136b9))
+* **admin-stats:** 用扇区和日期游标表达图表焦点 ([b3b16f7](https://github.com/VOD-Studio/violet/commit/b3b16f7e3025595a94747350101fda5ba06f0fa4))
+* **admin-stats:** 让待处理入口只在图标内提示跳转 ([91bb253](https://github.com/VOD-Studio/violet/commit/91bb25311b2611eaacac5cfa8e5d7ee6014dec1b))
+* **admin-stats:** 让稀疏趋势的相邻气泡清晰可辨 ([192aa11](https://github.com/VOD-Studio/violet/commit/192aa1139a2f6c70d795a27ff39797df0d1c3879))
+* **count-up:** 从当前读数继续过渡动画 ([b68637c](https://github.com/VOD-Studio/violet/commit/b68637c7f10d69d0738c4fc186f1bfacdecc79fb))
+* **dev-mixed:** 在 IPv4 回环地址顺延前端端口 ([#826](https://github.com/VOD-Studio/violet/issues/826)) ([58b4df9](https://github.com/VOD-Studio/violet/commit/58b4df9d90fab1f01a1f1137f562e6a7282adc96))
+* **dev-mixed:** 随前端启动同步后端源码 ([3ce223e](https://github.com/VOD-Studio/violet/commit/3ce223ee92bf3961f3373c70183e5581eab300ac))
+* **list-highlight:** 保留跨分隔线的滑动起点 ([c02a770](https://github.com/VOD-Studio/violet/commit/c02a7708c480857f7a250e887f8f3b94059c5237))
+* **list-highlight:** 对齐旋转浮层内当前行的高亮底色 ([df95d2e](https://github.com/VOD-Studio/violet/commit/df95d2ed375d87eb459805b13b47dd1bc25ed322))
+* **list-highlight:** 让选中底色从上一项滑至新项 ([7052a57](https://github.com/VOD-Studio/violet/commit/7052a575c069ed8a9f06fc7e51e23a189ee46d12))
+* **posts:** 为未公开文章返回页面 404 ([cdbb50f](https://github.com/VOD-Studio/violet/commit/cdbb50f1822d55922064ad3758223cfeef48dffe))
+* **post:** 修正删除鉴权与日程测试的静态检查 ([47f6c47](https://github.com/VOD-Studio/violet/commit/47f6c4769b95e374610256027939e8d9b7253cbd))
+
+
+### 性能优化
+
+* **posts:** 在服务端生成导入草稿的编辑正文 ([33f7c91](https://github.com/VOD-Studio/violet/commit/33f7c9151d92d0f5f5bfea3a2ba800e877b515e8))
+
+
+### 重构
+
+* **admin-posts:** 按职责拆分 Markdown 草稿导入 ([ad61022](https://github.com/VOD-Studio/violet/commit/ad6102246c0cb8dae387b4a1e433afbceceab2e1))
+* **media:** 在实体层提供分片上传 ([ad935a1](https://github.com/VOD-Studio/violet/commit/ad935a1fc0d2591684d4e3fcde672a723d7f0e66))
+* **series:** 共享后台系列查询根键 ([82d993c](https://github.com/VOD-Studio/violet/commit/82d993c37c23344db134d0c364592971670c4211))
+* **shared:** 将浏览器文件工具移至公共层 ([1500b30](https://github.com/VOD-Studio/violet/commit/1500b30d96f60a2eeca826e539bb0b06adb0697f))
+* **upload:** 将上传调用方切换到媒体实体 ([9972139](https://github.com/VOD-Studio/violet/commit/9972139f7e37c60ce0fe43cba538466a920a63cb))
+
 ## [2.29.0](https://github.com/VOD-Studio/violet/compare/v2.28.0...v2.29.0) (2026-11-20)
 
 
