@@ -35,6 +35,8 @@ type SubscriptionRepository interface {
 type ListFilter struct {
 	// Status 状态过滤，空串 = 不过滤
 	Status string
+	// FailingOnly 限制为连续失败次数大于零的订阅，包括因失败自动暂停的订阅。
+	FailingOnly bool
 	// UserID 只列该用户的订阅；nil = 全站（admin 视角）
 	UserID *shared.ID
 }

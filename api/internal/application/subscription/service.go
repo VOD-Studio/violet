@@ -148,8 +148,8 @@ func (s *Service) ListByUser(ctx context.Context, userID, status string, q share
 }
 
 // ListAll 分页列出全站订阅（admin 后台用，跨用户）。
-func (s *Service) ListAll(ctx context.Context, status string, q shared.PageQuery) (shared.PageResult[SubscriptionDTO], error) {
-	return s.listPage(ctx, domainsubscription.ListFilter{Status: status}, q)
+func (s *Service) ListAll(ctx context.Context, status string, failingOnly bool, q shared.PageQuery) (shared.PageResult[SubscriptionDTO], error) {
+	return s.listPage(ctx, domainsubscription.ListFilter{Status: status, FailingOnly: failingOnly}, q)
 }
 
 // listPage 两者的共享实现：仓储 FindPage → DTO 映射，页码/条数取钳制后的回显值。
