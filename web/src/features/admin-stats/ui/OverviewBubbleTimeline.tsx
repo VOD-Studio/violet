@@ -11,19 +11,17 @@ import { formatOverviewNumber } from "../lib/metrics";
 import type { OverviewDay } from "../model/overview";
 
 const rows = [
-	{ field: "views", label: "浏览", unit: "次浏览", min: 8, growth: 22 },
-	{ field: "comments", label: "评论", unit: "条评论", min: 5, growth: 15 },
-	{ field: "published", label: "发布", unit: "项发布", min: 8, growth: 12 },
+	{ field: "views", label: "浏览", unit: "次浏览" },
+	{ field: "comments", label: "评论", unit: "条评论" },
+	{ field: "published", label: "发布", unit: "项发布" },
 ] as const;
 
 function daySeries(days: OverviewDay[]) {
 	return rows.map((row, rowIndex) => {
-		const maximum = Math.max(1, ...days.map((day) => day[row.field] ?? 0));
+		const maximum = Math.max(0, ...days.map((day) => day[row.field] ?? 0));
 		const points = days.map((day, column) => {
 			const value = day[row.field];
 			if (value === undefined) return null;
-			const size = value ? row.min + Math.sqrt(value / maximum) * row.growth : row.min;
-			const x = ((column + 0.5) * 100) / days.length;
 			return {
 				id: `${row.field}-${day.date}`,
 				field: row.field,
@@ -32,16 +30,18 @@ function daySeries(days: OverviewDay[]) {
 				value,
 				valueLabel: `${formatOverviewNumber(value)} ${row.unit}`,
 				dateLabel: formatDate(day.date, "long-month-day"),
-				x,
-				top: rowIndex * 48 + 24 - size / 2 - 8,
 				style: {
-					"--bubble-size": `${size}px`,
+					"--bubble-ratio": maximum ? Math.sqrt(value / maximum) : 0,
 					"--bubble-delay": `${380 + rowIndex * 100 + column * (days.length === 30 ? 22 : 60)}ms`,
 				} as CSSProperties,
 			};
 		});
-		return { ...row, points };
+		return { ...row, points, empty: points.every((point) => point?.value === 0) };
 	});
+}
+
+function isDateTick(index: number, count: number) {
+	return count <= 7 || index % 5 === 0 || index === count - 1;
 }
 
 function moveAcrossDays(event: KeyboardEvent<HTMLButtonElement>) {
@@ -60,7 +60,10 @@ function moveAcrossDays(event: KeyboardEvent<HTMLButtonElement>) {
 	buttons[Math.max(0, Math.min(buttons.length - 1, next))].focus();
 }
 
-/** 每行一个 Tab 停靠点；方向键逐日移动，触摸或点击也能固定当日读数及发布来源。 */
+/**
+ * 在同一行内按数量比较气泡面积，零值只保留可操作的日期单元。
+ * @remarks 每行一个 Tab 停靠点；悬停、聚焦或点按在图下读取当天数值，不遮挡相邻日期。
+ */
 export function OverviewBubbleTimeline({
 	days,
 	today,
@@ -80,20 +83,23 @@ export function OverviewBubbleTimeline({
 	const peak = useMemo(
 		() =>
 			series[0].points.reduce(
-				(best, point) => (point && (!best || point.value > best.value) ? point : best),
-				series[0].points[0],
+				(best, point) => (point && point.value > (best?.value ?? 0) ? point : best),
+				null,
 			),
 		[series],
 	);
 	const viewport = useRef<HTMLDivElement>(null);
-	const peakX = peak?.x;
+	const initialColumn = peak?.column ?? days.length - 1;
 	useLayoutEffect(() => {
 		const element = viewport.current;
-		if (peakX === undefined || !element || element.scrollWidth <= element.clientWidth) return;
-		// 窄屏默认读数也要在视野内；只定位时间轴，不滚动整个后台页面。
-		element.scrollLeft = (element.scrollWidth * peakX) / 100 - element.clientWidth / 2;
-	}, [peakX]);
-	const active = points.find((point) => point.id === (hovered ?? focused)) ?? peak;
+		if (!element || days.length === 0 || element.scrollWidth <= element.clientWidth) return;
+		// 只在时间轴内定位概览读数；全零时从最近一天开始，不把首个零值当作峰值。
+		element.scrollLeft =
+			((initialColumn + 0.5) * element.scrollWidth) / days.length - element.clientWidth / 2;
+	}, [initialColumn, days.length]);
+	const active = points.find((point) => point.id === (hovered ?? focused));
+	const readout = active ?? peak;
+	const tabColumn = active?.column ?? initialColumn;
 	const publication = active?.field === "published" ? active.day : undefined;
 	return (
 		<>
@@ -102,15 +108,23 @@ export function OverviewBubbleTimeline({
 				style={{ "--day-count": days.length } as CSSProperties}
 			>
 				<div className="overview-timeline-labels" aria-hidden="true">
-					{rows.map(({ field, label }) => (
-						<span key={field}>{label}</span>
+					{series.map((row) => (
+						<div key={row.field}>
+							<span>{row.label}</span>
+							{row.empty && <small>暂无{row.label}</small>}
+						</div>
 					))}
 				</div>
 				<div ref={viewport} className="overview-timeline-viewport">
 					<div className="overview-timeline-canvas">
 						<div className="overview-timeline-grid" aria-hidden="true">
-							{days.map(({ date }) => (
-								<i key={date} data-today={date === today} />
+							{days.map(({ date }, column) => (
+								<i
+									key={date}
+									data-tick={isDateTick(column, days.length) || undefined}
+									data-today={date === today || undefined}
+									data-active={column === active?.column || undefined}
+								/>
 							))}
 						</div>
 						{series.map((row) => (
@@ -134,9 +148,9 @@ export function OverviewBubbleTimeline({
 												key={point.id}
 												type="button"
 												aria-label={`${point.day.date}，${point.valueLabel}${row.field === "published" && point.day.titles.length ? `，${point.day.titles.join("；")}` : ""}`}
-												tabIndex={point.column === active?.column ? 0 : -1}
-												data-active={active?.id === point.id}
-												data-zero={point.value === 0}
+												tabIndex={point.column === tabColumn ? 0 : -1}
+												data-active={active?.id === point.id || undefined}
+												data-zero={point.value === 0 || undefined}
 												style={point.style}
 												onMouseEnter={() => setHovered(point.id)}
 												onMouseLeave={() => setHovered(null)}
@@ -148,33 +162,19 @@ export function OverviewBubbleTimeline({
 												onClick={() => setFocused(point.id)}
 												onKeyDown={moveAcrossDays}
 											>
-												<i aria-hidden="true" />
+												{(point.value > 0 || active?.id === point.id) && (
+													<i aria-hidden="true" />
+												)}
 											</button>
 										),
 									)
 								)}
 							</div>
 						))}
-						{active && (
-							<div
-								className="overview-bubble-tip"
-								style={{
-									left: `${active.x}%`,
-									top: active.top,
-									transform: `translate(clamp(-${active.x}cqw, -50%, calc(${100 - active.x}cqw - 100%)), -100%)`,
-								}}
-							>
-								<b>{active.valueLabel}</b>
-								<span>
-									{publication?.titles[0] && `${publication.titles[0]} · `}
-									{active.dateLabel}
-								</span>
-							</div>
-						)}
 						<div className="overview-timeline-axis" aria-hidden="true">
 							{days.map(
 								({ date }, i) =>
-									(days.length === 7 || i % 5 === 0 || i === days.length - 1) && (
+									isDateTick(i, days.length) && (
 										<span
 											key={date}
 											style={{ left: `${((i + 0.5) * 100) / days.length}%` }}
@@ -190,16 +190,18 @@ export function OverviewBubbleTimeline({
 				</div>
 			</div>
 			<div className="overview-timeline-key">
-				<span>
-					大小：<b>数量</b>
-				</span>
-				<span>
-					行：<b>类型</b>
-				</span>
-				<span>
-					虚线：<b>今天</b>
-				</span>
-				<span>{totalLabel}</span>
+				<div className="overview-timeline-reading" role="group" aria-label="时间轴读数">
+					{readout ? (
+						<>
+							{!active && <span>浏览峰值</span>}
+							<time dateTime={readout.day.date}>{readout.dateLabel}</time>
+							<b>{readout.valueLabel}</b>
+						</>
+					) : (
+						<span>选择日期查看读数</span>
+					)}
+				</div>
+				<span className="overview-timeline-total">{totalLabel}</span>
 			</div>
 			{publication && publication.published > 0 && (
 				<div className="overview-publication-detail" aria-live="polite">

@@ -85,7 +85,9 @@ function TrafficTrend({ data }: { data: OverviewData }) {
 					onValueChange={setPeriod}
 				/>
 			</header>
-			<p className="overview-trend-caption">每天的浏览、评论和发布，气泡越大数量越多</p>
+			<p className="overview-trend-caption">
+				仅标出有记录的日期；同一行内，气泡越大数量越多。
+			</p>
 			<dl
 				className="overview-trend-stats"
 				aria-label={`近 ${period} 天指标，与前 ${period} 天相比`}

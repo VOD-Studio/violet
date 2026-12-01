@@ -69,6 +69,11 @@
 			]
 		},
 		{
+			"name": "admin-stats",
+			"prefixes": ["src/features/admin-stats/", "src/routes/admin.index.tsx"],
+			"specs": ["e2e/admin-stats.spec.ts"]
+		},
+		{
 			"name": "post-editor",
 			"prefixes": ["src/features/admin-posts/", "src/routes/admin.posts"],
 			"specs": [
