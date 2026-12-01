@@ -49,7 +49,10 @@ export function OverviewQueues({ counts, canSee, failed }: OverviewQueuesProps) 
 						data-kind={permission}
 					>
 						<span className="overview-queue-label">
-							<Icon {...iconProps(16)} />
+							<span aria-hidden="true" className="overview-queue-icon">
+								<Icon {...iconProps(16)} />
+								<ArrowRight {...iconProps(16)} />
+							</span>
 							{title}
 							<b>{count ?? "—"}</b>
 						</span>

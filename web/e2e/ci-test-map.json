@@ -85,7 +85,11 @@
 				"src/routes/admin.tsx",
 				"src/routes/admin.index.tsx"
 			],
-			"specs": ["e2e/admin-overview-scroll.spec.ts", "e2e/admin-stats.spec.ts"]
+			"specs": [
+				"e2e/admin-overview-actions.spec.ts",
+				"e2e/admin-overview-scroll.spec.ts",
+				"e2e/admin-stats.spec.ts"
+			]
 		},
 		{
 			"name": "post-editor",

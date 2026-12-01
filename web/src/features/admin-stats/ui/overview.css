@@ -360,13 +360,7 @@
 		--overview-emphasis: 1;
 	}
 	.admin-overview
-		:is(
-			.overview-card,
-			.overview-goal-fill,
-			.overview-latency,
-			.overview-week-bars i,
-			.overview-queue-track i
-		),
+		:is(.overview-card, .overview-goal-fill, .overview-latency, .overview-week-bars i),
 	.admin-overview .overview-segments [data-filled]::after {
 		animation: none;
 	}
@@ -378,13 +372,7 @@
 }
 [data-motion="reduce"]
 	.admin-overview
-	:is(
-		.overview-card,
-		.overview-goal-fill,
-		.overview-latency,
-		.overview-week-bars i,
-		.overview-queue-track i
-	),
+	:is(.overview-card, .overview-goal-fill, .overview-latency, .overview-week-bars i),
 [data-motion="reduce"] .admin-overview .overview-segments [data-filled]::after {
 	animation: none;
 }
