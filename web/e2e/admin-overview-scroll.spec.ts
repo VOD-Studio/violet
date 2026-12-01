@@ -10,6 +10,19 @@ function pixel(image: PNG, x: number, y: number) {
 
 const distance = (a: number[], b: number[]) => Math.hypot(...a.map((v, i) => v - b[i]));
 
+/** 以滚动前同一块裸卡为基准；实心顶栏和完全透明的顶栏都不是渐隐。 */
+function cardContribution(before: PNG, after: PNG, x: number, y: number, scrollBy: number) {
+	const canvas = pixel(before, x, y);
+	const plain = pixel(before, x, y + scrollBy);
+	const blend = pixel(after, x, y);
+	const contrast = distance(canvas, plain);
+	expect(contrast).toBeGreaterThan(2);
+	const visible = distance(canvas, blend);
+	expect(visible).toBeLessThan(contrast);
+	expect(distance(plain, blend)).toBeLessThan(contrast);
+	return visible / contrast;
+}
+
 for (const width of [1280, 390]) {
 	test(`概览 ${width}px：卡片滚入标题下方渐隐，工具条与分区轨保持原位`, async ({
 		page,
@@ -70,16 +83,13 @@ for (const width of [1280, 390]) {
 		});
 		expect(axes).toBe(1);
 
-		// 卡片左内边距没有文字；分别采集裸卡、空顶栏和卡片进入渐层后的实际合成色。
-		const x = first.x + 12;
+		// 左边图标和数值也会被背板模糊；卡片中线的留白才是单色参照。
+		const x = first.x + first.width / 2;
 		const y = bottom - 6;
 		const topImage = PNG.sync.read(await page.screenshot({ scale: "css" }));
-		const canvas = pixel(topImage, x, y);
-		const plain = pixel(topImage, x, first.y + 42);
-		const contrast = distance(canvas, plain);
-		expect(contrast).toBeGreaterThan(2);
+		const scrollBy = Math.round(first.y - bar.y - 14);
 		await page.mouse.move(x, first.y + 42);
-		await page.mouse.wheel(0, Math.round(first.y - bar.y - 14));
+		await page.mouse.wheel(0, scrollBy);
 		await expect
 			.poll(() => card.evaluate((el) => el.getBoundingClientRect().top))
 			.toBeCloseTo(bar.y + 14, 0);
@@ -93,9 +103,10 @@ for (const width of [1280, 390]) {
 			{ x, y },
 		);
 		expect(underGlass).toBe(true);
-		const blend = pixel(PNG.sync.read(await page.screenshot({ scale: "css" })), x, y);
-		expect(distance(canvas, blend)).toBeLessThan(contrast);
-		expect(distance(plain, blend)).toBeLessThan(contrast);
+		const scrolledImage = PNG.sync.read(await page.screenshot({ scale: "css" }));
+		const inner = cardContribution(topImage, scrolledImage, x, bottom - 14, scrollBy);
+		const edge = cardContribution(topImage, scrolledImage, x, bottom - 2, scrollBy);
+		expect(edge).toBeGreaterThan(inner);
 		expect(await header.boundingBox()).toEqual(bar);
 		expect(await rail.boundingBox()).toEqual(track);
 		expect(await page.evaluate(() => window.scrollY)).toBe(0);
