@@ -121,6 +121,7 @@ services:
         - action: sync
           path: ./api
           target: /app
+          initial_sync: true
           ignore:
             - tmp/
             - bin/
