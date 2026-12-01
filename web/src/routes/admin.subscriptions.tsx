@@ -38,14 +38,17 @@ import { Pause, Pencil, Play, Plus, RefreshCw, Trash2, TriangleAlert } from "luc
 import * as React from "react";
 
 export const Route = createFileRoute("/admin/subscriptions")({
+	validateSearch: ({ filter }: Record<string, unknown>): { filter?: string } =>
+		filter === "active" || filter === "paused" || filter === "failing" ? { filter } : {},
 	component: AdminSubscriptionsPage,
 });
 
 function AdminSubscriptionsPage() {
-	const [statusFilter, setStatusFilter] = React.useState<string>("");
+	const { filter } = Route.useSearch();
+	const navigate = Route.useNavigate();
 	const { data, isLoading, error, refetch, pagination, setPage } = usePagedQuery(
 		useSubscriptions,
-		{ status: statusFilter || undefined },
+		filter === "failing" ? { failing: true } : { status: filter },
 	);
 	const createMut = useCreateSubscription();
 	const updateMut = useUpdateSubscription();
@@ -201,9 +204,12 @@ function AdminSubscriptionsPage() {
 			sticky={
 				<div className="flex flex-wrap items-center gap-3 pt-1">
 					<Select
-						value={statusFilter || "all"}
+						value={filter ?? "all"}
 						onValueChange={(v) => {
-							setStatusFilter(v === "all" ? "" : v);
+							void navigate({
+								search: v === "all" ? {} : { filter: v },
+								replace: true,
+							});
 							setPage(1);
 						}}
 					>
@@ -213,6 +219,7 @@ function AdminSubscriptionsPage() {
 						<SelectContent>
 							<SelectItem value="all">全部状态</SelectItem>
 							<SelectItem value="active">活跃</SelectItem>
+							<SelectItem value="failing">连续失败</SelectItem>
 							<SelectItem value="paused">已暂停</SelectItem>
 						</SelectContent>
 					</Select>

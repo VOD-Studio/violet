@@ -1,17 +1,20 @@
 import { adminNavigationRootKey } from "@entities/admin-stats/api/navigation";
-import type { PageQuery } from "@shared/api/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import type { CreateSubscriptionRequest, UpdateSubscriptionRequest } from "../model/types";
+import type {
+	CreateSubscriptionRequest,
+	SubscriptionListQuery,
+	UpdateSubscriptionRequest,
+} from "../model/types";
 import * as api from "./client";
 import { subscriptionKeys } from "./keys";
 
-/** useSubscriptions - 订阅列表 hook（分页 + status 过滤） */
-export const useSubscriptions = (query: { status?: string } & PageQuery = {}) => {
-	const { status = "", ...paging } = query;
+/** 连续失败与 active/paused 状态独立，统计和分页使用同一筛选。 */
+export const useSubscriptions = (query: SubscriptionListQuery = {}) => {
 	return useQuery({
-		queryKey: subscriptionKeys.list(status, paging),
-		queryFn: () => api.listSubscriptions(status, paging),
+		queryKey: subscriptionKeys.list(query),
+		queryFn: ({ signal }) => api.listSubscriptions(query, signal),
+		meta: { sessionScoped: true },
 	});
 };
 

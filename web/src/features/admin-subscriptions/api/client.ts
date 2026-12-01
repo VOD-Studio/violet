@@ -1,19 +1,19 @@
 import { apiDelete, apiGet, apiGetPaged, apiPost, apiPut } from "@shared/api/request";
-import type { PagedResponse, PageQuery } from "@shared/api/types";
+import type { PagedResponse } from "@shared/api/types";
 import type {
 	CreateSubscriptionRequest,
 	SubscriptionDTO,
+	SubscriptionListQuery,
 	UpdateSubscriptionRequest,
 } from "../model/types";
 
 const BASE = "/admin/subscriptions";
 
-/** listSubscriptions - 列出全站订阅（分页 + 可选 status 过滤） */
-export const listSubscriptions = async (
-	status: string,
-	query: PageQuery,
+export const listSubscriptions = (
+	query: SubscriptionListQuery,
+	signal?: AbortSignal,
 ): Promise<PagedResponse<SubscriptionDTO>> =>
-	apiGetPaged<SubscriptionDTO>(BASE, { params: { status, ...query } });
+	apiGetPaged<SubscriptionDTO>(BASE, { params: query, signal });
 
 /** getSubscription - 查单个订阅详情 */
 export const getSubscription = async (id: string): Promise<SubscriptionDTO> =>
