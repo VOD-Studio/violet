@@ -79,9 +79,8 @@ func registerPostPaths(t *openapi3.T) {
 		"series":        optStr("当前用户所有的系列 slug，追加为未分卷章节；需要 series:update 权限"),
 		"cover_image":   optStr("封面 http(s) URL 或站内上传图片路径"),
 		"canonical_url": optStr("转载来源 http(s) URL"),
-		"content_md":    reqStr("Markdown 正文，可为空字符串"),
-		"content_html":  reqStr("渲染的 HTML，可为空字符串"),
-	}, "title", "content_md", "content_html")
+		"content_md":    reqStr("Markdown 源码，可为空字符串；由服务端生成可编辑的 HTML"),
+	}, "title", "content_md")
 	t.Components.Schemas["ImportMarkdownRequest"].Value.AdditionalProperties.Has = new(false)
 
 	registerSchema(t, "MarkdownMetadataFile", openapi3.Schemas{

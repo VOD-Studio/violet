@@ -44,7 +44,6 @@ type MarkdownImportInput struct {
 	CoverImage   *string
 	CanonicalURL *string
 	ContentMD    string
-	ContentHTML  string
 }
 
 func validImportURL(raw, uploadPrefix string) bool {
@@ -108,8 +107,11 @@ func (s *MarkdownImporter) Import(ctx context.Context, in MarkdownImportInput) (
 	if err != nil {
 		return PostDTO{}, err
 	}
-	markdown.EnsureHTML(&in.ContentHTML, in.ContentMD)
-	if err := p.UpdateContent(in.Title, in.ContentMD, in.ContentHTML, "", cover); err != nil {
+	contentHTML, err := markdown.ToHTML(in.ContentMD)
+	if err != nil {
+		return PostDTO{}, shared.Internal("无法生成草稿的编辑器正文", err)
+	}
+	if err := p.UpdateContent(in.Title, in.ContentMD, contentHTML, "", cover); err != nil {
 		return PostDTO{}, err
 	}
 	p.SetTags(in.Tags)

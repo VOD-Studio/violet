@@ -44,7 +44,7 @@ func TestMarkdownImportIntegrationDraftAndEditorSave(t *testing.T) {
 	require.NoError(t, db.Exec(`UPDATE posts SET series_id=(SELECT id FROM series WHERE slug='guide'), chapter_order=7 WHERE id=?`, existing.ID).Error)
 
 	w := httptest.NewRecorder()
-	r := httptest.NewRequest(http.MethodPost, "/admin/posts/import-markdown", strings.NewReader(`{"title":"空正文","slug":"exact","content_md":"","content_html":"","tags":["技术"],"series":"guide","cover_image":"/uploads/post/cover.png","canonical_url":"https://example.org/source"}`)).WithContext(ctx)
+	r := httptest.NewRequest(http.MethodPost, "/admin/posts/import-markdown", strings.NewReader(`{"title":"草稿","slug":"exact","content_md":"**原文**","tags":["技术"],"series":"guide","cover_image":"/uploads/post/cover.png","canonical_url":"https://example.org/source"}`)).WithContext(ctx)
 	h.ImportMarkdown(w, r)
 	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
 	var created struct{ Data apppost.PostDTO }
@@ -52,6 +52,8 @@ func TestMarkdownImportIntegrationDraftAndEditorSave(t *testing.T) {
 	dto := created.Data
 	require.Equal(t, "draft", dto.Status)
 	require.Equal(t, "exact", dto.Slug)
+	require.Equal(t, "**原文**", dto.ContentMD)
+	require.Contains(t, dto.ContentHTML, "<strong>原文</strong>")
 	require.Equal(t, []string{"技术"}, dto.Tags)
 	require.Equal(t, "/uploads/post/cover.png", dto.CoverImage)
 	require.Equal(t, new("https://example.org/source"), dto.CanonicalURL)
@@ -104,7 +106,7 @@ func TestMarkdownImportIntegrationRollback(t *testing.T) {
 		{`,"canonical_url":"file:///private/source"`, markdownImportContext(owner, true), 400, "canonical_url"},
 		{`,"cover_image":"/uploads/%2e%2e/private/secret"`, markdownImportContext(owner, true), 400, "cover_image"},
 	} {
-		body := `{"title":"失败的导入","content_md":"正文","content_html":"<p>正文</p>"` + tc.fields + `}`
+		body := `{"title":"失败的导入","content_md":"正文"` + tc.fields + `}`
 		w := httptest.NewRecorder()
 		h.ImportMarkdown(w, httptest.NewRequest(http.MethodPost, "/admin/posts/import-markdown", strings.NewReader(body)).WithContext(tc.ctx))
 		require.Equal(t, tc.status, w.Code, w.Body.String())
@@ -129,7 +131,7 @@ func TestMarkdownImportIntegrationConcurrentSlugsAndChapters(t *testing.T) {
 		if explicit {
 			extra = `,"slug":"claimed"`
 		}
-		body := fmt.Sprintf(`{"title":"并发","content_md":"","content_html":""%s}`, extra)
+		body := fmt.Sprintf(`{"title":"并发","content_md":""%s}`, extra)
 		start := make(chan struct{})
 		results := make(chan *httptest.ResponseRecorder, 2)
 		for range 2 {

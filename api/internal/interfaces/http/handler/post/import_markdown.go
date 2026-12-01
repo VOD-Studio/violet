@@ -35,7 +35,6 @@ func (h *Handler) ImportMarkdown(w http.ResponseWriter, r *http.Request) {
 		CoverImage   importOption[string]   `json:"cover_image"`
 		CanonicalURL importOption[string]   `json:"canonical_url"`
 		ContentMD    *string                `json:"content_md"`
-		ContentHTML  *string                `json:"content_html"`
 	}
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
@@ -50,14 +49,14 @@ func (h *Handler) ImportMarkdown(w http.ResponseWriter, r *http.Request) {
 		response.RespondError(w, r, shared.BadRequest("每次请求只能导入一个 JSON 对象"))
 		return
 	}
-	if req.ContentMD == nil || req.ContentHTML == nil {
-		response.RespondError(w, r, shared.BadRequest("须提供字符串 content_md 和 content_html；空正文可传空字符串"))
+	if req.ContentMD == nil {
+		response.RespondError(w, r, shared.BadRequest("须提供字符串 content_md；空正文可传空字符串"))
 		return
 	}
 	in := apppost.MarkdownImportInput{
 		Title: req.Title, Slug: req.Slug.value, Series: req.Series.value,
 		CoverImage: req.CoverImage.value, CanonicalURL: req.CanonicalURL.value,
-		ContentMD: *req.ContentMD, ContentHTML: *req.ContentHTML,
+		ContentMD: *req.ContentMD,
 	}
 	if req.Tags.value != nil {
 		in.Tags = *req.Tags.value
