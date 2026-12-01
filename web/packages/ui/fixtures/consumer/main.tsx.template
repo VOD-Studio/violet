@@ -137,6 +137,9 @@ function ListHighlightPreview() {
 						<ListHighlightItem active>
 							<button id="highlight-row" type="button" style={{ width: 89.25, height: 40.5, transform: "translate(4.25px, 3.75px) scale(.95)" }}>当前栏目</button>
 						</ListHighlightItem>
+						<ListHighlightItem selected>
+							<button id="highlight-selection" type="button" style={{ display: "block", width: 94.75, height: 24.25 }}>已选栏目</button>
+						</ListHighlightItem>
 						<div style={{ height: 180 }} />
 					</div>
 					<div style={{ height: 220 }} />
@@ -150,8 +153,9 @@ function ListHighlightPreview() {
 				</ListHighlightItem>)}
 				<ListHighlightItem selected><button type="button" disabled>不可用栏目</button></ListHighlightItem>
 				<ListHighlight>
-					<div role="group" aria-label="独立子目录">
+					<div role="group" aria-label="独立子目录" style={{ display: "grid" }}>
 						<ListHighlightItem selected><a href="#media">当前子栏目</a></ListHighlightItem>
+						<ListHighlightItem selected><a href="#music">固定子栏目</a></ListHighlightItem>
 						<ListHighlightItem><a href="#music">其他子栏目</a></ListHighlightItem>
 					</div>
 				</ListHighlight>

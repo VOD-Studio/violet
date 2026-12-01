@@ -111,9 +111,9 @@ export function Sections({ current }: { current: "media" | "music" }) {
 
 `mode="pointer"`（默认）跟随悬停与可见键盘焦点，指针离开后退回带 `active` 的条目；`mode="focus"` 跟随真实焦点，用于 Radix 菜单与选择器，不绕过其子菜单宽限；`mode="active"` 只读取条目的 `active`，适合焦点留在输入框的命令列表。原生属性与 ref 必须由自定义子组件继续透传。
 
-`selected` 表示持久选中，与 `active` 独立：悬停或键盘移到另一行时，原行保留选中色和内侧短标，另一行显示中性滑块；两者同一行时只画选中色。组件不会自动添加 `aria-selected`、`aria-current` 或 `aria-pressed`，请按链接、选项或按钮的实际角色设置。禁用项不获高亮，嵌套列表各自管理。
+`selected` 表示持久选中，与 `active` 独立。悬停或键盘移到另一行时，原行保留选中色，另一行显示中性底色；两者重合时只显示选中色。宿主切换唯一选中项时，底色从原行滑到新行；连续切换从在途位置接续，文字、图标与焦点不随背景移动。首次显示、开启减弱动态时直接落位；有多个可见选中项时分别着色。组件不会自动添加 `aria-selected`、`aria-current` 或 `aria-pressed`，请按链接、选项或按钮的实际角色设置。禁用项不获高亮，嵌套列表各自管理。
 
-从 `@violet/ui/list-highlight` 也可按需导入；叶子 CSS 是 `@violet/ui/components/list-highlight.css`，完整样式入口已包含它。容器 `::before` 留给滑块，不需要消费方绘制选中背景或监听指针。
+从 `@violet/ui/list-highlight` 也可按需导入；叶子 CSS 是 `@violet/ui/components/list-highlight.css`，完整样式入口已包含它。容器 `::before` 用于临时高亮，唯一选中时 `::after` 用于选中底色。相邻行的留白由宿主列表布局决定，不必给行添加额外装饰或监听指针。
 
 Select 从固定的几项里选一个或几个：组合式 `Select`、`SelectTrigger`、`SelectValue`、`SelectContent`、`SelectItem`，多选加 `multiple`、值是 `string[]`。触发器是复用输入框外壳的 `role="combobox"` 按钮，`variant`、`controlSize`、`invalid`、`valid`、`loading` 与 Input 一致，焦点始终在触发器、高亮项由 `aria-activedescendant` 指出；↑↓ Home End 跳过禁用项且不循环，字母键按前缀跳转（汉字按拼音声母），Enter 选中，Esc 收起（在对话框里只收起面板），Tab 去下一个控件。多选以芯片显示已选项，超过 `maxChips`（默认 2）折成「+N」，有「清除全部」。`name` 渲染隐藏输入参与 FormData，表单复位回到 `defaultValue`。面板与选项行是选择器族（combobox、tag-input、cascader、tree-select）共用的 `lib/picker-panel.tsx` 与 `lib/use-listbox.ts`。需要输入筛选或自由输入时用 combobox，不要给 Select 加搜索。契约见 [docs/components/select.md](docs/components/select.md)，单选、分组与说明、多选、状态与无选项通过包内行为测试和实际消费页验收。从 `@violet/ui` 或 `@violet/ui/select` 导入；按需样式为 `@violet/ui/components/select.css`。
 

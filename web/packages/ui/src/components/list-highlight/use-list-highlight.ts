@@ -5,8 +5,9 @@ import { type RefCallback, useCallback, useRef } from "react";
 const ITEM = "[data-list-highlight-item]";
 const OWNER = "[data-list-highlight]";
 const DISABLED = ":disabled, [aria-disabled='true'], [data-disabled]";
-const SELECTED = `${ITEM}[data-list-highlight-active="true"], ${ITEM}[data-state="open"]`;
+const ACTIVE_TARGET = `${ITEM}[data-list-highlight-active="true"], ${ITEM}[data-state="open"]`;
 const PERSISTENT_SELECTION = "data-list-highlight-selected";
+const SELECTION_ANCHOR = "data-list-highlight-selection-anchor";
 
 /** `pointer` 跟随悬停或键盘焦点，`focus` 跟随菜单的真实焦点，`active` 只读宿主标记的当前项。 */
 export type ListHighlightMode = "pointer" | "focus" | "active";
@@ -38,11 +39,23 @@ function enabled(root: HTMLElement, item: HTMLElement | null): item is HTMLEleme
 	return item !== null && item.closest(OWNER) === root && !item.matches(DISABLED);
 }
 
-function selectedItem(root: HTMLElement) {
-	for (const item of root.querySelectorAll<HTMLElement>(SELECTED)) {
+function fallbackActiveItem(root: HTMLElement) {
+	for (const item of root.querySelectorAll<HTMLElement>(ACTIVE_TARGET)) {
 		if (enabled(root, item)) return item;
 	}
 	return null;
+}
+
+/** 多选不合并为单块；收起目录中的叶项也不能与它的可见标题争夺底色。 */
+function singleVisibleSelection(root: HTMLElement) {
+	let selected: HTMLElement | null = null;
+	for (const item of root.querySelectorAll<HTMLElement>(`${ITEM}[${PERSISTENT_SELECTION}]`)) {
+		if (!enabled(root, item) || !(item.checkVisibility?.() ?? item.getClientRects().length))
+			continue;
+		if (selected) return null;
+		selected = item;
+	}
+	return selected;
 }
 
 function focusTarget(root: HTMLElement, target: EventTarget | null, mode: ListHighlightMode) {
@@ -53,7 +66,14 @@ function focusTarget(root: HTMLElement, target: EventTarget | null, mode: ListHi
 		: null;
 }
 
-function measureWithoutAnchor(root: HTMLElement, item: HTMLElement) {
+function measureLayer(
+	root: HTMLElement,
+	item: HTMLElement,
+	prefix: "--v-list-hl" | "--v-list-selection",
+	nativeAnchor: boolean,
+) {
+	root.style.setProperty(`${prefix}-radius`, getComputedStyle(item).borderRadius);
+	if (nativeAnchor) return;
 	const rect = item.getBoundingClientRect();
 	const origin = root.getBoundingClientRect();
 	// 包围盒包含祖先的缩放，底色的位移和尺寸仍使用容器自己的 CSS 像素。
@@ -61,10 +81,10 @@ function measureWithoutAnchor(root: HTMLElement, item: HTMLElement) {
 	const scaleY = (root.offsetHeight && origin.height / root.offsetHeight) || 1;
 	const x = (rect.left - origin.left) / scaleX - root.clientLeft + root.scrollLeft;
 	const y = (rect.top - origin.top) / scaleY - root.clientTop + root.scrollTop;
-	root.style.setProperty("--v-list-hl-x", `${x}px`);
-	root.style.setProperty("--v-list-hl-y", `${y}px`);
-	root.style.setProperty("--v-list-hl-width", `${rect.width / scaleX}px`);
-	root.style.setProperty("--v-list-hl-height", `${rect.height / scaleY}px`);
+	root.style.setProperty(`${prefix}-x`, `${x}px`);
+	root.style.setProperty(`${prefix}-y`, `${y}px`);
+	root.style.setProperty(`${prefix}-width`, `${rect.width / scaleX}px`);
+	root.style.setProperty(`${prefix}-height`, `${rect.height / scaleY}px`);
 }
 
 /**
@@ -81,6 +101,7 @@ function attachListHighlight(
 	root.setAttribute("data-list-highlight", "");
 	const nativeAnchor = globalThis.CSS?.supports?.("anchor-scope", "--v-list-row");
 	let anchor: HTMLElement | null = null;
+	let selection: HTMLElement | null = null;
 	let hovered: HTMLElement | null = null;
 	let focused = focusTarget(root, root.ownerDocument.activeElement, mode);
 	let active: HTMLElement | null = null;
@@ -92,12 +113,34 @@ function attachListHighlight(
 		if (clearFrame) cancelAnimationFrame(clearFrame);
 		clearFrame = 0;
 	};
-	const measure = () => {
-		if (!enabled(root, active)) return;
-		if (!nativeAnchor) measureWithoutAnchor(root, active);
-		root.style.setProperty("--v-list-hl-radius", getComputedStyle(active).borderRadius);
+	const measureActive = () => {
+		if (active) measureLayer(root, active, "--v-list-hl", nativeAnchor);
 	};
-	const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+	const measureSelection = () => {
+		if (selection) measureLayer(root, selection, "--v-list-selection", nativeAnchor);
+	};
+	const resize =
+		typeof ResizeObserver === "undefined"
+			? null
+			: new ResizeObserver(() => {
+					measureActive();
+					measureSelection();
+				});
+	const syncSelection = () => {
+		const next = singleVisibleSelection(root);
+		if (next === selection) return;
+		if (selection) {
+			selection.removeAttribute(SELECTION_ANCHOR);
+			if (selection !== active) resize?.unobserve(selection);
+		}
+		selection = next;
+		if (next) {
+			next.setAttribute(SELECTION_ANCHOR, "");
+			resize?.observe(next);
+		}
+		// 首次选中才生成伪元素，不从原点滑入；换项维持同一个底色，打断时从在途位置继续。
+		root.toggleAttribute("data-list-highlight-selection", next !== null);
+	};
 	const showHighlight = (next: HTMLElement | null) => {
 		const show = next !== null && !next.hasAttribute(PERSISTENT_SELECTION);
 		if (show === visible) return;
@@ -113,7 +156,7 @@ function attachListHighlight(
 		}
 		const jump = !active || !root.contains(active);
 		if (active) {
-			resize?.unobserve(active);
+			if (active !== selection) resize?.unobserve(active);
 			if (mode === "pointer") active.removeAttribute("data-highlighted");
 		}
 		active = next;
@@ -127,7 +170,7 @@ function attachListHighlight(
 				next.setAttribute("data-list-highlight-anchor", "");
 				anchor = next;
 			}
-			measure();
+			measureLayer(root, next, "--v-list-hl", nativeAnchor);
 			if (jump) {
 				// 先提交隐藏底色的起点。否则首次连续换行可能从原点飞入或直接跳到终点。
 				void root.offsetWidth;
@@ -141,7 +184,7 @@ function attachListHighlight(
 	const sync = (deferClear = true): boolean => {
 		if (!enabled(root, hovered)) hovered = null;
 		if (!enabled(root, focused)) focused = null;
-		const next = hovered ?? focused ?? selectedItem(root);
+		const next = hovered ?? focused ?? fallbackActiveItem(root);
 		if (next || mode !== "focus" || !focusInside || !enabled(root, active))
 			return setActive(next);
 		// Radix 经过行间空隙时把焦点还给面板；此处停多久，都要从上一行继续滑动。
@@ -195,9 +238,21 @@ function attachListHighlight(
 		sync();
 	};
 
-	const mutations = new MutationObserver(() => {
-		if (!sync()) measure();
+	const mutations = new MutationObserver((records) => {
+		if (
+			records.some(
+				(record) =>
+					record.attributeName !== "data-list-highlight-active" &&
+					record.attributeName !== "data-state",
+			)
+		) {
+			syncSelection();
+			measureSelection();
+		}
+		if (!sync()) measureActive();
 	});
+	syncSelection();
+	measureSelection();
 	sync(false);
 	resize?.observe(root);
 	mutations.observe(root, {
@@ -211,6 +266,8 @@ function attachListHighlight(
 			"data-list-highlight-active",
 			PERSISTENT_SELECTION,
 			"data-state",
+			"open",
+			"hidden",
 			"class",
 		],
 	});
@@ -232,9 +289,13 @@ function attachListHighlight(
 			mutations.disconnect();
 			if (mode === "pointer") active?.removeAttribute("data-highlighted");
 			anchor?.removeAttribute("data-list-highlight-anchor");
+			selection?.removeAttribute(SELECTION_ANCHOR);
+			root.removeAttribute("data-list-highlight-selection");
 			root.removeAttribute("data-list-highlight-visible");
-			for (const key of ["x", "y", "width", "height", "radius"])
+			for (const key of ["x", "y", "width", "height", "radius"]) {
 				root.style.removeProperty(`--v-list-hl-${key}`);
+				root.style.removeProperty(`--v-list-selection-${key}`);
+			}
 		},
 	};
 }

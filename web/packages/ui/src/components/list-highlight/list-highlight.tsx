@@ -8,7 +8,7 @@ import { type ListHighlightMode, useListHighlight } from "./use-list-highlight";
 
 export type { ListHighlightMode } from "./use-list-highlight";
 
-/** 不增加 DOM 层级；子元素必须透传原生属性与 ref，容器的 ::before 留给高亮层。 */
+/** 不增加 DOM 层级；子元素透传原生属性与 ref，容器的 ::before 与 ::after 分别承载临时和选中底色。 */
 export interface ListHighlightProps extends Omit<HTMLAttributes<HTMLElement>, "children"> {
 	children: ReactElement;
 	ref?: Ref<HTMLElement>;
@@ -16,7 +16,7 @@ export interface ListHighlightProps extends Omit<HTMLAttributes<HTMLElement>, "c
 	mode?: ListHighlightMode;
 }
 
-/** 共用一块底色跟随列表当前项，不接管选值、点击、焦点或键盘导航。 */
+/** 分别呈现交互落点与持久选择，不接管选值、点击、焦点或键盘导航。 */
 export function ListHighlight({
 	children,
 	mode = "pointer",
@@ -44,7 +44,7 @@ export interface ListHighlightItemProps extends Omit<HTMLAttributes<HTMLElement>
 	ref?: Ref<HTMLElement>;
 	/** 没有临时悬停或焦点目标时，滑块回落到此项。 */
 	active?: boolean;
-	/** 始终显示选中色与内侧标记；链接的 `aria-current` 等语义仍由宿主设置。 */
+	/** 悬停不会改变选择；唯一选中项变更时底色滑至新项。读屏语义由宿主设置。 */
 	selected?: boolean;
 }
 
