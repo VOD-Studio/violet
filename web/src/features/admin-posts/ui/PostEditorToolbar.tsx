@@ -26,8 +26,9 @@ interface PostEditorToolbarProps {
 	/** 额外禁用状态，如加载骨架屏时 */
 	disabled?: boolean;
 	onBack: () => void;
-	onSaveDraft: () => void;
-	onPublish: () => void;
+	onSave?: () => void;
+	onPublish?: () => void;
+	status?: string;
 	onOpenVersions?: () => void;
 	/** 清空（新建模式）/ 重置（编辑模式）当前编辑内容 */
 	onReset?: () => void;
@@ -49,7 +50,8 @@ export function PostEditorToolbar({
 	saving,
 	disabled = false,
 	onBack,
-	onSaveDraft,
+	onSave,
+	status,
 	onPublish,
 	onOpenVersions,
 	onReset,
@@ -195,12 +197,16 @@ export function PostEditorToolbar({
 						</DropdownMenuItem>
 					</DropdownMenuContent>
 				</DropdownMenu>
-				<Button variant="outline" onClick={onSaveDraft} disabled={isDisabled}>
-					保存草稿
-				</Button>
-				<Button onClick={onPublish} disabled={isDisabled}>
-					发布
-				</Button>
+				{onSave && (
+					<Button variant="outline" onClick={onSave} disabled={isDisabled}>
+						{isEdit && status !== "draft" ? "保存修改" : "保存草稿"}
+					</Button>
+				)}
+				{onPublish && (
+					<Button onClick={onPublish} disabled={isDisabled}>
+						{status === "scheduled" ? "立即发布" : "发布"}
+					</Button>
+				)}
 			</div>
 		</div>
 	);

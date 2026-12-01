@@ -1,44 +1,7 @@
 import { apiGet, apiGetPaged } from "@shared/api/request";
-import type { PagedResponse } from "@shared/api/types";
 import { useQuery } from "@tanstack/react-query";
-import type {
-	AdminPost,
-	AdminPostListItem,
-	AdminPostListQuery,
-	PostVersionDTO,
-	PostViewQuery,
-	PostViewRecord,
-} from "../model/types";
+import type { AdminPost, PostVersionDTO, PostViewQuery, PostViewRecord } from "../model/types";
 import { adminPostKeys } from "./keys";
-
-/**
- * fetchAdminPosts - 调后端 GET /admin/posts 拉取所有文章列表
- *
- * @param query 分页与状态筛选
- */
-export const fetchAdminPosts = async (
-	query: AdminPostListQuery = {},
-): Promise<PagedResponse<AdminPostListItem>> => {
-	// tags 类型层为 string[]，后端约定逗号分隔，故在 HTTP 边界拼接。
-	const { tags, ...rest } = query;
-	return apiGetPaged<AdminPostListItem>("/admin/posts", {
-		params: {
-			...rest,
-			tags: tags && tags.length > 0 ? tags.join(",") : undefined,
-		},
-	});
-};
-
-/**
- * useAdminPosts - 后台文章列表 hook
- *
- * @param query 分页与状态筛选
- */
-export const useAdminPosts = (query: AdminPostListQuery = {}) =>
-	useQuery({
-		queryKey: adminPostKeys.list(query),
-		queryFn: () => fetchAdminPosts(query),
-	});
 
 /**
  * fetchAdminPost - 调后端 GET /admin/posts/{id} 按 ID 获取文章详情

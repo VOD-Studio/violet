@@ -9,18 +9,21 @@ import { Cover } from "@features/admin-media/ui/Cover";
 import type { PostForm } from "@features/admin-posts/model/schema";
 import { useTags } from "@features/tags/api/queries";
 import { Input, Label, Switch, Tag, Textarea } from "@violet/ui";
+import type { ReactNode } from "react";
 import { type Control, Controller, type UseFormRegister } from "react-hook-form";
 
 interface PostEditorSidebarProps {
 	control: Control<PostForm>;
 	register: UseFormRegister<PostForm>;
+	publication?: ReactNode;
 }
 
-export function PostEditorSidebar({ control, register }: PostEditorSidebarProps) {
+export function PostEditorSidebar({ control, register, publication }: PostEditorSidebarProps) {
 	const { data: tags = [] } = useTags();
 
 	return (
 		<aside className="flex flex-col gap-4 overflow-y-auto rounded-lg border border-edge-hairline bg-background p-4">
+			{publication}
 			<Controller
 				control={control}
 				name="cover_image"

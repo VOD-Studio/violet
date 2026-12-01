@@ -1,4 +1,4 @@
-import type { AdminPostListItem } from "@features/admin-posts/model/types";
+import type { AdminPostListItem } from "@entities/post/api/admin-list";
 import { PostEditor } from "@features/admin-posts/ui/PostEditor";
 import { createFileRoute, useRouterState } from "@tanstack/react-router";
 

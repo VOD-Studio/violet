@@ -1,4 +1,3 @@
-import { clientQueryClient as queryClient } from "@shared/api/query-client";
 import { apiDelete, apiPatch, apiPost, apiPut } from "@shared/api/request";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
@@ -16,8 +15,7 @@ const useInvalidateAdminPosts = () => {
 	const qc = useQueryClient();
 	return () =>
 		Promise.all([
-			qc.invalidateQueries({ queryKey: adminPostKeys.lists() }),
-			qc.invalidateQueries({ queryKey: adminPostKeys.details() }),
+			qc.invalidateQueries({ queryKey: adminPostKeys.all }),
 			qc.invalidateQueries({ queryKey: ["posts"] }),
 		]);
 };
@@ -48,15 +46,10 @@ export const useUpdatePost = (id: string) => {
 	});
 };
 
-/**
- * useUpdatePostStatus - 调后端 PATCH /admin/posts/{id}/status 更新文章状态
- *
- * @param id 文章 ID
- */
-export const useUpdatePostStatus = (id: string) => {
+export const useUpdatePostStatus = () => {
 	const invalidate = useInvalidateAdminPosts();
 	return useMutation({
-		mutationFn: (body: UpdatePostStatus) =>
+		mutationFn: ({ id, ...body }: { id: string } & UpdatePostStatus) =>
 			apiPatch<AdminPost>(`/admin/posts/${id}/status`, body),
 		onSuccess: () => invalidate(),
 	});
@@ -144,18 +137,6 @@ export const useBatchAction = () => {
 		onSuccess: () => invalidate(),
 	});
 };
-
-/**
- * publishPost - 调状态切换接口发布文章
- *
- * Create 接口恒为草稿，发布走 PATCH /admin/posts/{id}/status。
- * 用裸 apiPatch 以便在 mutation onSuccess 回调里调用，手动失效缓存。
- */
-export async function publishPost(id: string): Promise<void> {
-	await apiPatch<AdminPost>(`/admin/posts/${id}/status`, { status: "published" });
-	queryClient.invalidateQueries({ queryKey: adminPostKeys.detail(id) });
-	queryClient.invalidateQueries({ queryKey: adminPostKeys.lists() });
-}
 
 /** ImportPostUrlResult - 远程链接文档解析结果 */
 export interface ImportPostUrlResult {

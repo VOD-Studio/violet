@@ -9,18 +9,6 @@ import type { PageQuery } from "@shared/api/types";
 import type { AvatarUser } from "@shared/lib/avatar-user";
 
 /**
- * AdminPostListQuery - 后台文章列表查询参数
- */
-export interface AdminPostListQuery extends PageQuery {
-	/** 状态筛选，draft / published / archived / trashed */
-	status?: string;
-	/** 搜索关键词（标题+正文，空格分词 AND） */
-	keyword?: string;
-	/** 标签 slug 列表，AND 关系（文章须同时包含所有标签）；HTTP 层逗号拼接 */
-	tags?: string[];
-}
-
-/**
  * PostBatchAction - 批量操作类型
  *
  * 对接 POST /admin/posts/batch 的 action 字段。
@@ -69,13 +57,10 @@ export interface CreatePost {
  */
 export type UpdatePost = CreatePost;
 
-/**
- * UpdatePostStatus - 更新文章状态请求体
- */
-export interface UpdatePostStatus {
-	/** 目标状态，draft / published / archived */
-	status: "draft" | "published" | "archived";
-}
+/** 只有定时状态携带未来的 RFC3339 发布时间。 */
+export type UpdatePostStatus =
+	| { status: "draft" | "published" | "archived" }
+	| { status: "scheduled"; scheduled_at: string };
 
 /**
  * SetFeatured - 切换精选标记请求体
@@ -83,39 +68,6 @@ export interface UpdatePostStatus {
 export interface SetFeatured {
 	/** 是否精选 */
 	is_featured: boolean;
-}
-
-/**
- * AdminPostListItem - 后台文章列表项
- *
- * 后端 ListAll 返回 PostListItemDTO（不含正文，避免响应过大），
- * 字段比详情 AdminPost 精简，故单独建模。
- */
-export interface AdminPostListItem {
-	/** 文章 ID */
-	id: string;
-	/** slug */
-	slug: string;
-	/** 标题 */
-	title: string;
-	/** 摘要 */
-	excerpt: string;
-	/** 封面图 URL */
-	cover_image: string;
-	/** 状态 */
-	status: string;
-	/** 是否精选 */
-	is_featured: boolean;
-	/** 浏览量 */
-	view_count: number;
-	/** 发布时间，RFC3339，草稿可能为空 */
-	published_at?: string;
-	/** 标签名列表 */
-	tags: string[];
-	/** 作者 ID（判断所有权，控制操作按钮） */
-	author_id?: string;
-	/** 作者信息（用户名+头像+显示名），缺失时省略 */
-	author?: AvatarUser;
 }
 
 /**
