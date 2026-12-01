@@ -43,7 +43,7 @@ func (s *stubStatsStore) GetPublic(context.Context) (domainstats.PublicStats, er
 var _ domainstats.StatsStore = (*stubStatsStore)(nil)
 
 func newStatsHandler(store *stubStatsStore) *Handler {
-	return NewHandler(appstats.NewService(store), nil)
+	return NewHandler(appstats.NewService(store), nil, nil)
 }
 
 // =====================================================================

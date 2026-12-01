@@ -17,5 +17,6 @@ type StatsContainer struct {
 func NewStatsContainer(db *gorm.DB, checker appstats.PermissionChecker) *StatsContainer {
 	store := gormrepo.NewStatsStore(db)
 	svc := appstats.NewService(store)
-	return &StatsContainer{StatsHandler: statshttp.NewHandler(svc, appstats.NewNavigationQuery(store, checker))}
+	return &StatsContainer{StatsHandler: statshttp.NewHandler(svc,
+		appstats.NewNavigationQuery(store, checker), appstats.NewOverviewQuery(store, checker))}
 }

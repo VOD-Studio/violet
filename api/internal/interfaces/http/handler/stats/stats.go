@@ -15,16 +15,30 @@ import (
 type Handler struct {
 	svc        *appstats.Service
 	navigation *appstats.NavigationQuery
+	overview   *appstats.OverviewQuery
 }
 
 // NewHandler 构造统计 handler
-func NewHandler(svc *appstats.Service, navigation *appstats.NavigationQuery) *Handler {
-	return &Handler{svc: svc, navigation: navigation}
+func NewHandler(svc *appstats.Service, navigation *appstats.NavigationQuery, overview *appstats.OverviewQuery) *Handler {
+	return &Handler{svc: svc, navigation: navigation, overview: overview}
 }
 
 // GetDashboardStats 后台总览统计
 func (h *Handler) GetDashboardStats(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	data, err := h.svc.GetDashboard(r.Context())
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, data)
+}
+
+// GetOverview 不接受客户端权限或日期范围，所有计数都来自同一服务端快照。
+func (h *Handler) GetOverview(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	w.Header().Set("Cache-Control", "private, no-store")
+	data, err := h.overview.Get(ctx, middleware.GetUserRole(ctx), middleware.GetUserIsRoot(ctx))
 	if err != nil {
 		response.RespondError(w, r, err)
 		return

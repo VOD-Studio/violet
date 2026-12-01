@@ -35,7 +35,11 @@ func NewAdminRouter(d *Deps) chi.Router {
 	friendLinkH := d.FriendLink
 
 	// 仪表盘统计
-	r.Get("/stats", d.Stats.GetDashboardStats)
+	// 旧接口返回固定全集，不支持字段裁剪，必须同时具备每一种资源的读取权限。
+	r.With(middleware.RequirePermission(perm, permission.PostView.String(), permission.CommentView.String(),
+		permission.FriendLinkView.String(), permission.SubscriptionManage.String(), permission.UserView.String())).
+		Get("/stats", d.Stats.GetDashboardStats)
+	r.Get("/stats/overview", d.Stats.GetOverview)
 	r.Get("/stats/views", d.Stats.GetViewTrends)
 	r.Get("/stats/navigation", d.Stats.GetNavigation)
 

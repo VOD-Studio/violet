@@ -12,7 +12,7 @@ import (
 
 // 查询片段只取自固定白名单；拼接用户的面板名、权限或 SQL 标识符都不安全。
 var navigationSources = map[stats.NavigationMetric]string{
-	stats.TodayViews:    "post_views WHERE created_at >= ?",
+	stats.TodayViews:    "post_views WHERE created_at >= CURRENT_DATE AND created_at <= CURRENT_TIMESTAMP",
 	stats.Posts:         "posts WHERE deleted_at IS NULL",
 	stats.Notes:         "notes",
 	stats.Series:        "series",
@@ -59,8 +59,6 @@ func (s *StatsStore) ReadNavigation(ctx context.Context, scope stats.NavigationS
 		query.WriteString(source)
 		args = append(args, string(m))
 		switch m {
-		case stats.TodayViews:
-			args = append(args, time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()))
 		case stats.Announcements:
 			args = append(args, now, now)
 		case stats.Tokens:

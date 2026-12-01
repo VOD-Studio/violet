@@ -72,6 +72,7 @@ make api
 | `GET /api/v1/openapi.json` | 当前服务的 OpenAPI 描述，可导入 API 调试工具 |
 | `/api/v1/auth` | 登录、会话、资料与账户管理 |
 | `/api/v1/admin` | 管理接口，使用会话、管理员身份与具体权限点校验 |
+| `GET /api/v1/admin/stats/overview` | 依权限返回连续 60 个站点自然日的浏览、评论与公开发布数据；目标取自基础设置的 `overview_view_goal` |
 | `/uploads/` | 默认媒体路径，由图片服务处理 |
 | MCP | 按 PAT 权限开放，地址和客户端配置见 [MCP 指南](../docs/guides/mcp-servers.md) |
 | `/api/v1/chat/bot` | 独立 Bearer Bot token 鉴权；`POST /avatar` 上传并更新自身头像，`GET /profile` 读取当前资料；不使用浏览器 Session |

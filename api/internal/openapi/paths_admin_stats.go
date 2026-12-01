@@ -15,13 +15,19 @@ func registerAdminStatsPaths(t *openapi3.T) {
 	})
 
 	registerSchema(t, "DashboardStats", openapi3.Schemas{
-		"total_posts":      optInt64("文章总数"),
-		"total_comments":   optInt64("评论总数"),
-		"pending_comments": optInt64("待审核评论数"),
-		"total_views":      optInt64("总浏览量"),
-		"total_users":      optInt64("用户总数"),
-		"recent_posts":     refArray("最近文章", "PostSummary"),
-		"popular_posts":    refArray("热门文章", "PostSummary"),
+		"total_posts":           optInt64("文章总数"),
+		"total_comments":        optInt64("评论总数"),
+		"pending_comments":      optInt64("待审核评论数"),
+		"pending_friend_links":  optInt64("待审核友链数"),
+		"failing_subscriptions": optInt64("连续抓取失败的订阅数"),
+		"today_views":           optInt64("今日浏览事件数"),
+		"yesterday_views":       optInt64("昨日浏览事件数"),
+		"week_comments":         optInt64("本自然周新增评论数"),
+		"last_week_comments":    optInt64("上个自然周新增评论数"),
+		"total_views":           optInt64("总浏览量"),
+		"total_users":           optInt64("用户总数"),
+		"recent_posts":          refArray("最近文章", "PostSummary"),
+		"popular_posts":         refArray("热门文章", "PostSummary"),
 	})
 
 	registerSchema(t, "ViewPoint", openapi3.Schemas{
@@ -38,10 +44,50 @@ func registerAdminStatsPaths(t *openapi3.T) {
 	get(t, "/admin/stats", &openapi3.Operation{
 		Tags:        []string{"统计"},
 		Summary:     "仪表盘总览统计",
-		Description: "返回仪表盘总览统计数据。需管理员权限。",
+		Description: "返回包含所有资源的固定字段集。同时需要 admin:access、post:view、comment:view、friendlink:view、subscription:manage、user:view。",
 		Security:    securityAdmin(),
 		Responses: responses(
 			200, dataResponse("DashboardStats", "总览统计", 200),
+			403, errorResponse("缺少接口所包含资源的权限"),
+		),
+	})
+
+	registerSchema(t, "OverviewDay", openapi3.Schemas{
+		"date":      reqStr("数据库自然日（YYYY-MM-DD）"),
+		"views":     optInt64("当日浏览事件数，非独立访客数"),
+		"comments":  optInt64("当日创建的评论数（含待审）；无 comment:view 时省略"),
+		"published": optInt64("当日在公开发布物流中的实际条目数，不受标题列表上限影响"),
+		"titles":    strArray("当天最近三项公开发布的「类型 · 标题」；无发布时为空数组"),
+	}, "date", "views", "published", "titles")
+	registerSchema(t, "OverviewTopPost", openapi3.Schemas{
+		"id": reqStr("文章 ID（UUID）"), "slug": reqStr("公开文章 slug"),
+		"title": reqStr("公开标题"), "views": optInt64("累计浏览量"),
+	}, "id", "slug", "title", "views")
+	registerSchema(t, "OverviewPosts", openapi3.Schemas{
+		"total":     optInt64("未删除文章总数，包含归档"),
+		"draft":     optInt64("草稿数，不含定时文章"),
+		"scheduled": optInt64("尚未发布的定时文章数"),
+		"published": optInt64("已发布文章数"),
+		"month_new": optInt64("本自然月创建的未删除文章数"),
+		"top":       refArray("仅含浏览非零的已发布文章，按累计浏览倒序取前三", "OverviewTopPost"),
+	}, "total", "draft", "scheduled", "published", "month_new", "top")
+	registerSchema(t, "OverviewStats", openapi3.Schemas{
+		"today":       reqStr("窗口最后一天（YYYY-MM-DD），由服务端决定"),
+		"days":        refArray("含今天的连续 60 个自然日，升序，空日补零", "OverviewDay"),
+		"total_views": optInt64("未删除的已发布文章累计 view_count 总和，与 top 同口径"),
+		"view_goal":   optInt64("站点设置的累计浏览目标；未配置或为零时省略"),
+		"posts":       optRef("无 post:view 时省略", "OverviewPosts"),
+	}, "today", "days", "total_views")
+	get(t, "/admin/stats/overview", &openapi3.Operation{
+		Tags:        []string{"统计"},
+		Summary:     "读取后台概览",
+		Description: "需 admin:access。服务端按已认证会话裁剪评论与文章维度；发布行只含仍公开的条目。所有数据及日期边界来自同一数据库快照。",
+		Security:    securityAdmin(),
+		Responses: responses(
+			200, dataResponse("OverviewStats", "后台概览快照", 200),
+			401, errorResponse("缺少会话或会话失效"),
+			403, errorResponse("无后台访问权限"),
+			500, errorResponse("读取后台概览失败"),
 		),
 	})
 

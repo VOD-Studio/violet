@@ -73,23 +73,7 @@ func TestNavigationStatsIntegration(t *testing.T) {
 	require.NoError(t, db.Exec(`INSERT INTO api_tokens (id,user_id,name,token_hash) VALUES
 		(gen_random_uuid(),?,'mine','a'),(gen_random_uuid(),?,'other','b')`, owner.UUID(), other.UUID()).Error)
 
-	cache := miniredis.RunT(t)
-	rdb := redis.NewClient(&redis.Options{Addr: cache.Addr()})
-	t.Cleanup(func() { require.NoError(t, rdb.Close()) })
-	sessions := infraauth.NewRedisSessionStore(rdb)
-	cookies := config.CookieConfig{SessionName: "violet_session"}
-	login := func(actor shared.ID, role string, root bool) *http.Cookie {
-		s := session.Reconstruct(session.ID(shared.NewID().String()), actor.String(), "nav@example.com", role, root,
-			session.CSRFToken("csrf"), now, now, now.Add(time.Hour))
-		require.NoError(t, sessions.Create(context.Background(), s, time.Hour))
-		return &http.Cookie{Name: cookies.SessionName, Value: string(s.ID())}
-	}
-	checker := appperm.NewChecker(NewRoleRepository(db), time.Minute)
-	store := NewStatsStore(db)
-	router := routing.NewAdminRouter(&routing.Deps{
-		SessionAuth: middleware.SessionAuth(sessions, cookies, time.Hour), PermissionChecker: checker,
-		Stats: statshttp.NewHandler(appstats.NewService(store), appstats.NewNavigationQuery(store, checker)),
-	})
+	router, login := newStatsIntegrationRouter(t, db)
 	request := func(cookie *http.Cookie, section string, status int) appstats.NavigationDTO {
 		t.Helper()
 		// 客户端自称 root 或指定其他用户，不能影响会话鉴权与本人数据范围。
@@ -160,4 +144,27 @@ func TestNavigationStatsIntegration(t *testing.T) {
 	require.NoError(t, db.Exec("ALTER TABLE comments RENAME TO unavailable_comments").Error)
 	request(desk, "overview", 200)
 	request(reviewer, "overview", 500)
+}
+
+func newStatsIntegrationRouter(t *testing.T, db *gorm.DB) (http.Handler, func(shared.ID, string, bool) *http.Cookie) {
+	t.Helper()
+	now := time.Now()
+	cache := miniredis.RunT(t)
+	rdb := redis.NewClient(&redis.Options{Addr: cache.Addr()})
+	t.Cleanup(func() { require.NoError(t, rdb.Close()) })
+	sessions := infraauth.NewRedisSessionStore(rdb)
+	cookies := config.CookieConfig{SessionName: "violet_session"}
+	login := func(actor shared.ID, role string, root bool) *http.Cookie {
+		s := session.Reconstruct(session.ID(shared.NewID().String()), actor.String(), "nav@example.com", role, root,
+			session.CSRFToken("csrf"), now, now, now.Add(time.Hour))
+		require.NoError(t, sessions.Create(context.Background(), s, time.Hour))
+		return &http.Cookie{Name: cookies.SessionName, Value: string(s.ID())}
+	}
+	checker := appperm.NewChecker(NewRoleRepository(db), time.Minute)
+	store := NewStatsStore(db)
+	router := routing.NewAdminRouter(&routing.Deps{
+		SessionAuth: middleware.SessionAuth(sessions, cookies, time.Hour), PermissionChecker: checker,
+		Stats: statshttp.NewHandler(appstats.NewService(store), appstats.NewNavigationQuery(store, checker), appstats.NewOverviewQuery(store, checker)),
+	})
+	return router, login
 }
