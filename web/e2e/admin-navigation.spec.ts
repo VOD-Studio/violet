@@ -41,6 +41,12 @@ test("收起态悬停预览、点击钉住、键盘进入链接，关闭后不�
 	await operator(context, ["*"]);
 	await openClientPage(page, "/admin/logs");
 	await page.getByRole("button", { name: "收起侧边栏" }).click();
+	const expand = page.getByRole("button", { name: "展开侧边栏" });
+	await expect(expand).not.toBeFocused();
+	const nameplate = page.getByRole("tooltip", { name: "展开侧边栏" });
+	await expect(nameplate).not.toBeVisible();
+	await expand.hover();
+	await expect(nameplate).toBeVisible();
 	const section = page.getByRole("button", { name: "互动", exact: true });
 	const flyout = page.getByRole("dialog", { name: "互动分区" });
 	await section.hover();
@@ -62,12 +68,49 @@ test("收起态悬停预览、点击钉住、键盘进入链接，关闭后不�
 	await expect(page.getByRole("button", { name: "展开侧边栏" })).toBeVisible();
 });
 
+test("收起浮卡内从评论移到友链时，底色沿行移动而浮卡不动", async ({ page, context }) => {
+	await operator(context, ["*"]);
+	await openClientPage(page, "/admin/logs");
+	await page.getByRole("button", { name: "收起侧边栏" }).click();
+	await page.getByRole("button", { name: "互动", exact: true }).hover();
+	const card = page.getByRole("dialog", { name: "互动分区" });
+	const comments = card.getByRole("link", { name: /^评论/ });
+	const friends = card.getByRole("link", { name: /^友链/ });
+	await comments.hover();
+	await card.evaluate((el) =>
+		Promise.all(el.getAnimations().map((animation) => animation.finished)),
+	);
+	const before = await card.boundingBox();
+	const first = await comments.boundingBox();
+	const second = await friends.boundingBox();
+	if (!first || !second) throw new Error("浮卡未显示评论或友链");
+	await friends.hover();
+	const highlighter = card.locator("[data-list-highlight]");
+	const mid = await highlighter.evaluate((el) => {
+		const movement = el
+			.getAnimations({ subtree: true })
+			.find((a) => a instanceof CSSTransition && a.transitionProperty === "transform");
+		if (!movement?.effect) throw new Error("两条栏目之间没有滑动过程");
+		movement.pause();
+		movement.currentTime = Number(movement.effect.getComputedTiming().duration) / 4;
+		const y =
+			el.getBoundingClientRect().top +
+			new DOMMatrixReadOnly(getComputedStyle(el, "::before").transform).m42;
+		movement.finish();
+		return y;
+	});
+	expect(mid).toBeGreaterThan(first.y);
+	expect(mid).toBeLessThan(second.y);
+	expect(await card.boundingBox()).toEqual(before);
+});
+
 test("展开侧栏后立即以键盘打开账户，不让延后的回焦关闭菜单", async ({ context, page }) => {
 	await operator(context, ["admin:access", "log:view"]);
 	await openClientPage(page, "/admin/logs");
-	await page.getByRole("button", { name: "收起侧边栏" }).click();
+	await page.getByRole("button", { name: "收起侧边栏" }).press("Enter");
 	const expand = page.getByRole("button", { name: "展开侧边栏" });
 	await expect(expand).toBeFocused();
+	await expect(page.getByRole("tooltip", { name: "展开侧边栏" })).not.toBeVisible();
 	const now = new Date();
 	await page.clock.install({ time: now });
 	await page.clock.pauseAt(new Date(now.getTime() + 1_000));
@@ -133,4 +176,47 @@ test("匿名打开旧书签，登录页保留查询串与片段且可正常输�
 	expect(new URL(page.url()).searchParams.get("redirect")).toBe("/admin/logs?scope=old#events");
 	await page.locator('input[name="identifier"]').fill("reader");
 	expect(errors).toEqual([]);
+});
+
+test("收起面板时工作区连续让位，减弱动态时直接展开", async ({ page, context }) => {
+	await operator(context, ["*"]);
+	await openClientPage(page, "/admin/logs");
+	const collapse = page.getByRole("button", { name: "收起侧边栏" });
+	const geometry = await collapse.evaluate(async (button) => {
+		const panel = button.closest("section");
+		const main = document.querySelector("main");
+		if (!(button instanceof HTMLButtonElement) || !panel || !main)
+			throw new Error("缺少收起按钮、栏目面板或工作区");
+		const measure = () => ({
+			width: panel.getBoundingClientRect().width,
+			main: main.getBoundingClientRect().left,
+		});
+		const start = measure();
+		button.click();
+		// 让 React 提交本次点击，再按动画时间采样；不依赖 CI 实际帧率。
+		await Promise.resolve();
+		const transitions = panel.getAnimations();
+		for (const animation of transitions) {
+			animation.pause();
+			animation.currentTime = Number(animation.effect?.getComputedTiming().duration) / 4;
+		}
+		const middle = measure();
+		for (const animation of transitions) animation.finish();
+		return { start, middle, end: measure(), inert: panel.inert };
+	});
+	expect(geometry.middle.width).toBeGreaterThan(geometry.end.width);
+	expect(geometry.middle.width).toBeLessThan(geometry.start.width);
+	expect(geometry.middle.main).toBeGreaterThan(geometry.end.main);
+	expect(geometry.middle.main).toBeLessThan(geometry.start.main);
+	expect(geometry.end.width).toBe(0);
+	expect(geometry.inert).toBe(true);
+	const expand = page.getByRole("button", { name: "展开侧边栏" });
+	await expect(expand).toBeFocused();
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await expand.press("Enter");
+	const panel = page.getByRole("region", { name: "管理分区", exact: true });
+	expect(await panel.evaluate((el) => el.getBoundingClientRect().width)).toBe(
+		geometry.start.width,
+	);
+	await expect(page.getByRole("button", { name: "管理", exact: true })).toBeFocused();
 });

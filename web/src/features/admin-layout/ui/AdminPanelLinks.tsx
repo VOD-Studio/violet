@@ -1,12 +1,14 @@
 import type { NavigationMetrics } from "@entities/admin-stats/model/navigation";
 import { Link } from "@tanstack/react-router";
-import { iconProps } from "@violet/ui";
+import { iconProps, ListHighlight, ListHighlightItem } from "@violet/ui";
 import { cn } from "cn";
 import { ChevronDown } from "lucide-react";
 import type { AdminNavEntry } from "../model/navigation";
+import "./admin-panel-links.css";
 
 const row =
-	"flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2.5 text-sm text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring";
+	"admin-panel-links__row flex min-h-10 w-full items-center rounded-lg px-2.5 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring";
+const rowContent = "flex min-w-0 flex-1 items-center gap-2.5";
 const suffixes: Record<string, string> = {
 	"/admin/comments": " 待审",
 	"/admin/friend-links": " 申请",
@@ -43,12 +45,14 @@ function matchEntry(entries: readonly AdminNavEntry[], pathname: string): string
 
 interface PanelEntryProps {
 	entry: AdminNavEntry;
+	index: number;
 	active?: string;
 	counts?: NavigationMetrics["counts"];
 	onNavigate?: () => void;
 }
 
-function PanelEntry({ entry, active, counts, onNavigate }: PanelEntryProps) {
+function PanelEntry({ entry, index, active, counts, onNavigate }: PanelEntryProps) {
+	const style = { animationDelay: `${index * 30}ms` };
 	const Icon = entry.icon;
 	const { children, to } = entry;
 	if (children?.length) {
@@ -56,27 +60,35 @@ function PanelEntry({ entry, active, counts, onNavigate }: PanelEntryProps) {
 		const meta = countText(children[0]?.to, counts);
 		return (
 			<details open={current || undefined} className="group/branch">
-				<summary
-					className={cn(
-						row,
-						"cursor-pointer list-none [&::-webkit-details-marker]:hidden",
-					)}
-				>
-					<Icon {...iconProps(16)} />
-					<span className="flex-1">{entry.label}</span>
-					{meta && (
-						<span className="text-xs tabular-nums text-muted-foreground">{meta}</span>
-					)}
-					<ChevronDown
-						{...iconProps(14)}
-						className="transition-transform group-open/branch:rotate-180 motion-reduce:transition-none"
-					/>
-				</summary>
+				<ListHighlightItem>
+					<summary
+						className={cn(
+							row,
+							"cursor-pointer list-none [&::-webkit-details-marker]:hidden",
+						)}
+						style={style}
+					>
+						<span className={rowContent}>
+							<Icon {...iconProps(16)} />
+							<span className="flex-1">{entry.label}</span>
+							{meta && (
+								<span className="text-xs tabular-nums text-muted-foreground">
+									{meta}
+								</span>
+							)}
+							<ChevronDown
+								{...iconProps(14)}
+								className="admin-panel-links__chevron transition-transform group-open/branch:rotate-180 motion-reduce:transition-none"
+							/>
+						</span>
+					</summary>
+				</ListHighlightItem>
 				<div className="grid gap-0.5 py-1 pl-3">
-					{children.map((child) => (
+					{children.map((child, index) => (
 						<PanelEntry
 							key={child.label}
 							entry={child}
+							index={index}
 							active={active}
 							counts={counts}
 							onNavigate={onNavigate}
@@ -89,40 +101,53 @@ function PanelEntry({ entry, active, counts, onNavigate }: PanelEntryProps) {
 	if (!to) return null;
 	const meta = countText(to, counts);
 	return (
-		<Link
-			to={to}
-			activeOptions={{ exact: true }}
-			aria-current={active === to ? "page" : undefined}
-			onClick={onNavigate}
-			className={cn(row, active === to && "bg-selected font-medium text-selected-foreground")}
-		>
-			<Icon {...iconProps(16)} />
-			<span className="flex-1">{entry.label}</span>
-			{meta && <span className="text-xs tabular-nums text-muted-foreground">{meta}</span>}
-		</Link>
+		<ListHighlightItem active={active === to}>
+			<Link
+				to={to}
+				activeOptions={{ exact: true }}
+				aria-current={active === to ? "page" : undefined}
+				onClick={onNavigate}
+				className={cn(row, active === to && "font-medium text-selected-foreground")}
+				style={style}
+			>
+				<span className={rowContent}>
+					<Icon {...iconProps(16)} />
+					<span className="flex-1">{entry.label}</span>
+					{meta && (
+						<span className="text-xs tabular-nums text-muted-foreground">{meta}</span>
+					)}
+				</span>
+			</Link>
+		</ListHighlightItem>
 	);
 }
 
-/** 用最长的真实目的地匹配书签，文章列表不会盖过新建文章。 */
-export function AdminPanelLinks({
-	entries,
-	pathname,
-	counts,
-	onNavigate,
-}: {
+/** 同一份授权目录用于展开面板和悬停浮卡；`counts` 未到时显示占位，不编造零值。 */
+export interface AdminPanelLinksProps {
 	entries: readonly AdminNavEntry[];
+	/** 按书签路径匹配实际页面，不随分区预览改变。 */
 	pathname: string;
 	counts?: NavigationMetrics["counts"];
+	/** 仅在激活链接时通知宿主；浏览和展开子栏目不关闭浮卡。 */
 	onNavigate?: () => void;
-}) {
+}
+
+/** 按最长匹配路径标记当前链接，并让所有可见层级共用同一块高亮底色。 */
+export function AdminPanelLinks({ entries, pathname, counts, onNavigate }: AdminPanelLinksProps) {
 	const active = matchEntry(entries, pathname.replace(/\/$/, ""));
-	return entries.map((entry) => (
+	const links = entries.map((entry, index) => (
 		<PanelEntry
 			key={entry.label}
 			entry={entry}
+			index={index}
 			active={active}
 			counts={counts}
 			onNavigate={onNavigate}
 		/>
 	));
+	return (
+		<ListHighlight>
+			<div className="admin-panel-links">{links}</div>
+		</ListHighlight>
+	);
 }

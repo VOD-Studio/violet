@@ -7,18 +7,16 @@ import { AdminRailFlyout, type RailFlyoutState } from "../AdminRailFlyout";
 
 function Rail() {
 	const [flyout, setFlyout] = useState<RailFlyoutState | null>(null);
-	return getAdminSections(["*"]).map((section) => (
+	return (
 		<AdminRailFlyout
-			key={section.id}
-			section={section}
+			sections={getAdminSections(["*"])}
 			desktop
 			flyout={flyout}
 			setFlyout={setFlyout}
-			trigger={<button type="button">{section.label}</button>}
-		>
-			<a href="/admin">查看</a>
-		</AdminRailFlyout>
-	));
+			renderTrigger={(section) => <button type="button">{section.label}</button>}
+			renderPanel={(section) => <a href="/admin">{section.label}入口</a>}
+		/>
+	);
 }
 
 // 覆盖进入延迟与离开宽限期，不能仅在 pointerleave 的那一帧断言仍展示。
@@ -45,13 +43,28 @@ describe("后台收起轨的分区浮卡", () => {
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	});
 
+	it("切换预览沿用同一个对话框，更新内容和 Tab 的起点", async () => {
+		render(<Rail />);
+		const interaction = screen.getByRole("button", { name: "互动" });
+		const management = screen.getByRole("button", { name: "管理" });
+		fireEvent.pointerEnter(interaction, { pointerType: "mouse" });
+		const card = await screen.findByRole("dialog", { name: "互动分区" });
+		fireEvent.pointerLeave(interaction);
+		fireEvent.pointerEnter(management, { pointerType: "mouse" });
+		expect(await screen.findByRole("dialog", { name: "管理分区" })).toBe(card);
+		expect(within(card).getByRole("link").textContent).toBe("管理入口");
+		expect(management.parentElement?.contains(card)).toBe(true);
+		expect(interaction.getAttribute("aria-expanded")).toBe("false");
+		expect(management.getAttribute("aria-expanded")).toBe("true");
+	});
+
 	it("浮卡最后一个链接不取消 Tab 的原生动作；Esc 退出并回焦", async () => {
 		render(<Rail />);
 		const trigger = screen.getByRole("button", { name: "内容" });
 		act(() => trigger.focus());
 		fireEvent.click(trigger);
 		const dialog = await screen.findByRole("dialog", { name: "内容分区" });
-		const link = within(dialog).getByRole("link", { name: "查看" });
+		const link = within(dialog).getByRole("link", { name: "内容入口" });
 		act(() => link.focus());
 		expect(fireEvent.keyDown(link, { key: "Tab" })).toBe(true);
 		fireEvent.keyDown(link, { key: "Escape" });

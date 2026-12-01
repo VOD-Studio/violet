@@ -2,20 +2,22 @@ import type { AdminNavigationSummary } from "@entities/admin-stats/model/navigat
 import { formatDate } from "@shared/lib/date";
 import { Button, iconProps, ScrollArea } from "@violet/ui";
 import { ChevronsLeft } from "lucide-react";
+import type { MouseEventHandler } from "react";
 import { sectionAction } from "../lib/section-action";
 import type { AdminNavSection } from "../model/navigation";
 import { AdminPanelAction } from "./AdminPanelAction";
 import { AdminPanelLinks } from "./AdminPanelLinks";
 import { AdminTodayPanel } from "./AdminTodayPanel";
 
+/** 面板只接收当前用户有权预览的分区；传入 `onCollapse` 才展示桌面收起按钮。 */
 export interface AdminSectionPanelProps {
 	section: AdminNavSection;
 	pathname: string;
 	permissions: readonly string[];
 	summary?: AdminNavigationSummary;
 	onNavigate?: () => void;
-	/** 浮卡不改变桌面的展开偏好，不提供收起侧边栏按钮。 */
-	onCollapse?: () => void;
+	/** 保留原始点击事件，让轨道区分鼠标点击和键盘激活后需要的回焦。 */
+	onCollapse?: MouseEventHandler<HTMLButtonElement>;
 }
 
 /** 目录、读数和动作都属于当前分区；路由不随预览切换。 */
@@ -46,6 +48,7 @@ export function AdminSectionPanel({
 						iconOnly
 						size="sm"
 						variant="ghost"
+						className="admin-sidebar__collapse"
 						aria-label="收起侧边栏"
 						aria-expanded
 						onClick={onCollapse}

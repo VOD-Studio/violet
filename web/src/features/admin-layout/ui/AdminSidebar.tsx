@@ -4,6 +4,8 @@ import { iconProps, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } f
 import { ChevronsRight } from "lucide-react";
 import {
 	type CSSProperties,
+	type FocusEventHandler,
+	type MouseEventHandler,
 	type ReactNode,
 	useId,
 	useLayoutEffect,
@@ -71,25 +73,48 @@ export function AdminSidebar({
 	}
 	const expanded = desktop && (page.editor ? editorExpanded : !collapsed);
 	const section =
-		sections.find((item) => item.id === (expanded ? selected : (flyout?.id ?? selected))) ??
+		sections.find((item) => item.id === selected) ??
 		sections.find((item) => item.id === page.section) ??
 		sections[0];
-	const summary = useNavigationSummary(section?.id ?? page.section, userId, permissions);
+	const statsSection = (!expanded && flyout ? flyout.id : section?.id) ?? page.section;
+	const summary = useNavigationSummary(statsSection, userId, permissions);
 	const data = summary.isError ? undefined : summary.data;
-	// 切换按钮卸载时，在本次布局提交内转交焦点，不抢走用户下一次 Tab 或账户操作。
+	// 键盘接手时在布局提交内回焦；鼠标点击不移动焦点，也不唤起轨底名牌。
 	useLayoutEffect(() => {
 		if (!returnFocus.current) return;
-		returnFocus.current = false;
 		const target = expanded
 			? nav.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')
 			: expand.current;
 		target?.focus({ preventScroll: true });
+		returnFocus.current = false;
 	}, [expanded]);
-	const togglePanel = () => {
-		returnFocus.current = true;
+	const onRailFocus: FocusEventHandler<HTMLButtonElement> = (event) => {
+		if (returnFocus.current) event.preventDefault();
+	};
+	const togglePanel: MouseEventHandler<HTMLButtonElement> = (event) => {
+		returnFocus.current = event.detail === 0;
 		setFlyout(null);
 		if (page.editor) setEditorExpanded(!editorExpanded);
 		else toggle();
+	};
+	const renderTrigger = (item: AdminNavSection) => {
+		const pending = data?.pending[item.id];
+		return (
+			<button
+				type="button"
+				className="admin-rail__button"
+				aria-label={item.label}
+				aria-pressed={item.id === section?.id}
+				aria-description={pending ? `${pending} 项待处理` : undefined}
+			>
+				<item.icon {...iconProps(18)} />
+				{pending !== undefined && pending > 0 && (
+					<span className="admin-rail__badge" data-theme="violet" aria-hidden="true">
+						{pending > 99 ? "99+" : pending}
+					</span>
+				)}
+			</button>
+		);
 	};
 
 	return (
@@ -113,40 +138,16 @@ export function AdminSidebar({
 								className="admin-rail__indicator"
 								data-theme="violet"
 							/>
-							{sections.map((item) => {
-								const pressed = item.id === section.id;
-								const pending = data?.pending[item.id];
-								const button = (
-									<button
-										key={item.id}
-										type="button"
-										className="admin-rail__button"
-										aria-label={item.label}
-										aria-pressed={pressed}
-										aria-description={
-											pending ? `${pending} 项待处理` : undefined
-										}
-										{...(expanded ? { "aria-controls": panelId } : {})}
-									>
-										<item.icon {...iconProps(18)} />
-										{pending !== undefined && pending > 0 && (
-											<span
-												className="admin-rail__badge"
-												data-theme="violet"
-												aria-hidden="true"
-											>
-												{pending > 99 ? "99+" : pending}
-											</span>
-										)}
-									</button>
-								);
-								return expanded ? (
+							{expanded ? (
+								sections.map((item) => (
 									<Tooltip key={item.id}>
 										<TooltipTrigger
 											asChild
+											aria-controls={panelId}
+											onFocus={onRailFocus}
 											onClick={() => setSelected(item.id)}
 										>
-											{button}
+											{renderTrigger(item)}
 										</TooltipTrigger>
 										<TooltipContent
 											side="right"
@@ -157,32 +158,31 @@ export function AdminSidebar({
 											{item.label}
 										</TooltipContent>
 									</Tooltip>
-								) : (
-									<AdminRailFlyout
-										key={`${pathname}:${desktop}:${item.id}`}
-										section={item}
-										desktop={desktop}
-										flyout={flyout}
-										setFlyout={setFlyout}
-										trigger={button}
-									>
-										{flyout?.id === item.id && (
-											<AdminSectionPanel
-												section={item}
-												pathname={pathname}
-												permissions={permissions}
-												summary={data}
-												onNavigate={() => setFlyout(null)}
-											/>
-										)}
-									</AdminRailFlyout>
-								);
-							})}
+								))
+							) : (
+								<AdminRailFlyout
+									key={`${pathname}:${desktop}`}
+									sections={sections}
+									desktop={desktop}
+									flyout={flyout}
+									setFlyout={setFlyout}
+									renderTrigger={renderTrigger}
+									renderPanel={(item) => (
+										<AdminSectionPanel
+											section={item}
+											pathname={pathname}
+											permissions={permissions}
+											summary={data}
+											onNavigate={() => setFlyout(null)}
+										/>
+									)}
+								/>
+							)}
 						</div>
 					)}
 					{desktop && !expanded && section && (
 						<Tooltip>
-							<TooltipTrigger asChild>
+							<TooltipTrigger asChild onFocus={onRailFocus}>
 								<button
 									type="button"
 									ref={expand}
@@ -204,19 +204,24 @@ export function AdminSidebar({
 						</Tooltip>
 					)}
 				</nav>
-				{expanded && section && (
+				{desktop && section && (
 					<section
 						id={panelId}
 						aria-label={`${section.label}分区`}
+						aria-hidden={!expanded}
 						className="admin-sidebar__panel"
+						data-expanded={expanded}
+						inert={!expanded}
 					>
-						<AdminSectionPanel
-							section={section}
-							pathname={pathname}
-							permissions={permissions}
-							summary={data}
-							onCollapse={togglePanel}
-						/>
+						<div className="admin-sidebar__pane" key={section.id}>
+							<AdminSectionPanel
+								section={section}
+								pathname={pathname}
+								permissions={permissions}
+								summary={section.id === statsSection ? data : undefined}
+								onCollapse={togglePanel}
+							/>
+						</div>
 					</section>
 				)}
 			</div>

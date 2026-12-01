@@ -3,18 +3,20 @@ import type { AdminPostListItem } from "@entities/post/api/admin-list";
 import { usePublicationWeek } from "@entities/post/api/publication-week";
 import { formatDateTime } from "@shared/lib/date";
 import { Link } from "@tanstack/react-router";
-import { ScrollArea } from "@violet/ui";
+import { ListHighlight, ListHighlightItem, ScrollArea } from "@violet/ui";
 import { AdminPanelAction } from "./AdminPanelAction";
 
+/** 概览指标按授权裁剪；没有文章查看权限时不读取发布日程。 */
 interface TodayProps {
 	permissions: readonly string[];
+	/** 请求未完成或失败时保持未知值；不把未知待办显示为零。 */
 	summary?: AdminNavigationSummary;
 	onNavigate?: () => void;
 }
 
 const number = new Intl.NumberFormat("zh-CN");
 const row = "flex min-h-10 items-center justify-between gap-2 rounded-lg px-2.5 text-sm";
-const link = `${row} hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring`;
+const link = `${row} focus-visible:outline-2 focus-visible:outline-ring`;
 
 function TodayMetrics({
 	summary,
@@ -63,31 +65,38 @@ function TodayMetrics({
 	return (
 		<>
 			<ScrollArea aria-label="今天的指标" className="min-h-0 shrink px-1.5" tabIndex={-1}>
-				{metrics.map(({ label, value, to, unit, search }) => {
-					const content = (
-						<>
-							<span>{label}</span>
-							<strong className="text-base tabular-nums">
-								{value === undefined ? "—" : `${number.format(value)}${unit ?? ""}`}
-							</strong>
-						</>
-					);
-					return to ? (
-						<Link
-							key={label}
-							to={to}
-							search={search}
-							onClick={onNavigate}
-							className={link}
-						>
-							{content}
-						</Link>
-					) : (
-						<div key={label} className={row}>
-							{content}
-						</div>
-					);
-				})}
+				<ListHighlight>
+					<div className="admin-panel-links">
+						{metrics.map(({ label, value, to, unit, search }) => {
+							const content = (
+								<>
+									<span>{label}</span>
+									<strong className="text-base tabular-nums">
+										{value === undefined
+											? "—"
+											: `${number.format(value)}${unit ?? ""}`}
+									</strong>
+								</>
+							);
+							return (
+								<ListHighlightItem key={label} data-disabled={to ? undefined : ""}>
+									{to ? (
+										<Link
+											to={to}
+											search={search}
+											onClick={onNavigate}
+											className={link}
+										>
+											{content}
+										</Link>
+									) : (
+										<div className={row}>{content}</div>
+									)}
+								</ListHighlightItem>
+							);
+						})}
+					</div>
+				</ListHighlight>
 			</ScrollArea>
 			{can("post:view") ? (
 				<AdminPanelAction
