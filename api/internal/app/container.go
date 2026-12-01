@@ -120,7 +120,7 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 	releases := NewReleasesContainer(settings.Store, rdb)
 	window := NewWindowContainer(settings.Store, rdb, bus)
 	audit := NewAuditContainer(db)
-	stats := NewStatsContainer(db)
+	stats := NewStatsContainer(db, permissionChecker)
 	userAdmin := NewUserAdminContainer(db, authcmd.NewBcryptHasher(), bus, auth.SessionStore)
 	apiToken := NewAPITokenContainer(db, bus)
 	ompUsage := NewOMPUsageContainer(db, apiToken.TokenLookup)

@@ -37,6 +37,7 @@ func NewAdminRouter(d *Deps) chi.Router {
 	// 仪表盘统计
 	r.Get("/stats", d.Stats.GetDashboardStats)
 	r.Get("/stats/views", d.Stats.GetViewTrends)
+	r.Get("/stats/navigation", d.Stats.GetNavigation)
 
 	// 站点设置与四个固定运行策略入口共用设置权限。
 	r.Route("/settings", func(sub chi.Router) {
@@ -170,7 +171,7 @@ func NewAdminRouter(d *Deps) chi.Router {
 
 	// RSS 订阅管理（需 subscription:manage）
 	r.Route("/subscriptions", func(r chi.Router) {
-		r.Use(middleware.RequirePermission(perm, "subscription:manage"))
+		r.Use(middleware.RequirePermission(perm, permission.SubscriptionManage.String()))
 		r.Get("/", d.Subscription.List)
 		r.Get("/{id}", d.Subscription.Get)
 		r.Post("/", d.Subscription.Create)
@@ -277,7 +278,7 @@ func NewAdminRouter(d *Deps) chi.Router {
 	// 与评论域同构：view 角色可读 pending/count（后台菜单角标）+ 全量列表；manage 角色可改。
 	r.Route("/friend-links", func(r chi.Router) {
 		r.Group(func(r chi.Router) {
-			r.Use(middleware.RequirePermission(perm, "friendlink:view"))
+			r.Use(middleware.RequirePermission(perm, permission.FriendLinkView.String()))
 			r.Get("/pending/count", friendLinkH.CountPending)
 			r.Get("/", friendLinkH.ListByStatus)
 		})
@@ -298,7 +299,7 @@ func NewAdminRouter(d *Deps) chi.Router {
 	seriesH := d.Series
 	r.Route("/series", func(r chi.Router) {
 		r.Group(func(r chi.Router) {
-			r.Use(middleware.RequirePermission(perm, "series:view"))
+			r.Use(middleware.RequirePermission(perm, permission.SeriesView.String()))
 			r.Get("/", seriesH.ListAdmin)
 			r.Get("/{id}", seriesH.GetAdmin)
 		})
