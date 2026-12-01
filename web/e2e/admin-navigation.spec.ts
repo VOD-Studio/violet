@@ -1,10 +1,21 @@
-import { type BrowserContext, expect, test } from "@playwright/test";
+import { type BrowserContext, expect, type Locator, test } from "@playwright/test";
+import { PNG } from "pngjs";
 import { loadClient } from "./client";
 import { authenticated, openClientPage } from "./support";
 
 async function operator(context: BrowserContext, permissions: string[]) {
 	await loadClient(context);
 	await authenticated(context, permissions);
+}
+
+function pixel(image: PNG, x: number, y: number) {
+	return image.data.readUIntBE((Math.floor(y) * image.width + Math.floor(x)) * 4, 3);
+}
+
+async function rowFill(row: Locator) {
+	const image = PNG.sync.read(await row.screenshot({ scale: "css" }));
+	// 内侧 8px 不经过标记、图标、文本或聚焦环，读到最终合成的行底色。
+	return pixel(image, 8, image.height / 2);
 }
 
 test("桌面分区预览不换页，进入写作临时让出空间，后退恢复原书签与焦点", async ({
@@ -89,7 +100,9 @@ test("权限、角色、用户之间切页和后退，不重挂目录、不重�
 				sameRow: role.isConnected,
 				top: viewport.scrollTop,
 				entries,
-				entering: group.getAnimations({ subtree: true }).some((a) => a instanceof CSSAnimation),
+				entering: group
+					.getAnimations({ subtree: true })
+					.some((a) => a instanceof CSSAnimation),
 			})),
 		).toEqual({ sameRow: true, top: 44, entries: [], entering: false });
 	}
@@ -210,6 +223,46 @@ test("收起浮卡内从评论移到友链时，底色沿行移动而浮卡不�
 	expect(await card.boundingBox()).toEqual(before);
 });
 
+test("资源目录保留当前素材的底色，音乐的悬停和键盘焦点都只作预览", async ({ page, context }) => {
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await context.addInitScript(() => localStorage.setItem("theme", "dark"));
+	await operator(context, ["*"]);
+	await openClientPage(page, "/admin/media");
+	await expect(page.locator("html")).toHaveClass(/dark/);
+	const menu = page.getByRole("region", { name: "资源栏目" });
+	const media = menu.getByRole("link", { name: /^素材/ });
+	const emoji = menu.getByRole("link", { name: /^表情/ });
+	const music = menu.getByRole("link", { name: /^音乐/ });
+	await expect(media).toHaveAttribute("aria-current", "page");
+	const selected = await rowFill(media);
+	const plain = await rowFill(emoji);
+	expect(selected).not.toBe(plain);
+
+	await music.hover();
+	const hover = await rowFill(music);
+	expect(hover).not.toBe(plain);
+	expect(hover).not.toBe(selected);
+	expect(await rowFill(media)).toBe(selected);
+	await page.getByRole("heading", { name: "素材管理", level: 1 }).hover();
+	expect(await rowFill(music)).toBe(plain);
+	await emoji.press("Tab");
+	await expect(music).toBeFocused();
+	expect(await rowFill(music)).toBe(hover);
+	expect(await rowFill(media)).toBe(selected);
+	await expect(media).toHaveAttribute("aria-current", "page");
+	await expect(music).not.toHaveAttribute("aria-current", "page");
+
+	await music.click();
+	await expect(music).toHaveAttribute("aria-current", "page");
+	expect(await rowFill(music)).toBe(selected);
+	expect(await rowFill(media)).toBe(plain);
+	await page.goBack();
+	await expect(media).toHaveAttribute("aria-current", "page");
+	await page.getByRole("heading", { name: "素材管理", level: 1 }).hover();
+	expect(await rowFill(media)).toBe(selected);
+	expect(await rowFill(music)).toBe(plain);
+});
+
 test("折叠时进入手记，再打开浮卡，未悬停的当前行与底色四边重合", async ({ page, context }) => {
 	await operator(context, ["*"]);
 	await openClientPage(page, "/admin/logs");
@@ -223,26 +276,34 @@ test("折叠时进入手记，再打开浮卡，未悬停的当前行与底色�
 	await expect(card).not.toBeVisible();
 	await content.hover();
 	await expect(notes).toHaveAttribute("aria-current", "page");
-	await card.evaluate((element) =>
-		Promise.all(
-			element.getAnimations({ subtree: true }).map((animation) => animation.finished),
-		),
-	);
-	const error = await notes.evaluate((item) => {
-		const list = item.closest("[data-list-highlight]");
-		if (!list) throw new Error("当前栏目缺少共享底色");
-		const row = item.getBoundingClientRect();
-		const origin = list.getBoundingClientRect();
-		const highlight = getComputedStyle(list, "::before");
-		const position = new DOMMatrixReadOnly(highlight.transform);
-		return Math.max(
-			Math.abs(origin.left + Number.parseFloat(highlight.left) + position.m41 - row.left),
-			Math.abs(origin.top + Number.parseFloat(highlight.top) + position.m42 - row.top),
-			Math.abs(parseFloat(highlight.width) - row.width),
-			Math.abs(parseFloat(highlight.height) - row.height),
-		);
-	});
-	expect(error).toBeLessThanOrEqual(1);
+	await card.evaluate((element) => Promise.all(element.getAnimations().map((a) => a.finished)));
+	const row = await notes.boundingBox();
+	if (!row) throw new Error("手记链接不可见");
+	const image = PNG.sync.read(await page.screenshot({ scale: "css" }));
+	const x = row.x + row.width / 2;
+	const y = row.y + row.height / 2;
+	const fill = pixel(image, x, y);
+	for (const [inside, outside] of [
+		[
+			[row.x + 1, y],
+			[row.x - 2, y],
+		],
+		[
+			[row.x + row.width - 2, y],
+			[row.x + row.width + 1, y],
+		],
+		[
+			[x, row.y + 1],
+			[x, row.y - 2],
+		],
+		[
+			[x, row.y + row.height - 2],
+			[x, row.y + row.height + 1],
+		],
+	] as const) {
+		expect(pixel(image, inside[0], inside[1])).toBe(fill);
+		expect(pixel(image, outside[0], outside[1])).not.toBe(fill);
+	}
 });
 
 test("展开侧栏后立即以键盘打开账户，不让延后的回焦关闭菜单", async ({ context, page }) => {
@@ -304,11 +365,15 @@ for (const width of [1280, 390]) {
 		await expect(page.getByRole("button", { name: /^消息/ })).toBeVisible();
 		if (width < 768) await rail.getByRole("button", { name: "管理" }).press("Enter");
 		await expect(log).toHaveAttribute("aria-current", "page");
+		const leafColor = await rowFill(log);
 		await system.press("Enter");
 		await expect(log).not.toBeVisible();
 		await expect(system).toHaveAttribute("aria-current", "location");
+		expect(await rowFill(system)).toBe(leafColor);
 		await system.press("Enter");
 		await expect(log).toBeVisible();
+		expect(await rowFill(log)).toBe(leafColor);
+		await expect(system).not.toHaveAttribute("aria-current", "location");
 		await page.goto("/admin/posts/new");
 		await expect(page).toHaveURL(/\/admin\/?$/);
 		expect(forbidden).toEqual([]);

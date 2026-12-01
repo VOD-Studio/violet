@@ -8,7 +8,7 @@ import type { AdminNavEntry } from "../model/navigation";
 import "./admin-panel-links.css";
 
 const row =
-	"admin-panel-links__row flex min-h-10 w-full items-center rounded-lg px-2.5 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring";
+	"admin-panel-links__row flex min-h-10 w-full items-center rounded-lg px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-ring";
 const rowContent = "flex min-w-0 flex-1 items-center gap-2.5";
 const suffixes: Record<string, string> = {
 	"/admin/comments": " 待审",
@@ -73,7 +73,7 @@ function PanelBranch({ current, summary, children }: PanelBranchProps) {
 			className="group/branch"
 		>
 			<ListHighlightItem
-				active={current && !open}
+				selected={current && !open}
 				aria-current={current && !open ? "location" : undefined}
 			>
 				{summary}
@@ -135,13 +135,13 @@ function PanelEntry({ entry, index, active, counts, onNavigate }: PanelEntryProp
 	if (!to) return null;
 	const meta = countText(to, counts);
 	return (
-		<ListHighlightItem active={active === to}>
+		<ListHighlightItem selected={active === to}>
 			<Link
 				to={to}
 				activeOptions={{ exact: true }}
 				aria-current={active === to ? "page" : undefined}
 				onClick={onNavigate}
-				className={cn(row, active === to && "font-medium text-selected-foreground")}
+				className={row}
 				style={style}
 			>
 				<span className={rowContent}>
@@ -166,7 +166,7 @@ export interface AdminPanelLinksProps {
 	onNavigate?: () => void;
 }
 
-/** 按最长匹配路径标记当前链接，并让所有可见层级共用同一块高亮底色。 */
+/** 按最长匹配路径标记当前页；临时悬停与键盘焦点不改变该选择。 */
 export function AdminPanelLinks({ entries, pathname, counts, onNavigate }: AdminPanelLinksProps) {
 	const active = matchEntry(entries, pathname.replace(/\/$/, ""));
 	const links = entries.map((entry, index) => (
