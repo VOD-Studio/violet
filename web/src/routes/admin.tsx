@@ -1,6 +1,8 @@
 import type { UserDTO } from "@entities/user/model/types";
+import { adminCommandPages } from "@features/admin-layout/lib/command-pages";
 import { getAdminSections, resolveAdminPage } from "@features/admin-layout/model/navigation";
 import { AdminSidebar } from "@features/admin-layout/ui/AdminSidebar";
+import { OverviewStamp } from "@features/admin-stats/ui/OverviewStamp";
 import { authKeys } from "@features/auth/api/keys";
 import { fetchMe, useMe } from "@features/auth/api/queries";
 import NotificationBell from "@features/notifications/ui/NotificationBell";
@@ -13,6 +15,8 @@ import {
 	useRouterState,
 } from "@tanstack/react-router";
 import { AdminAccountMenu } from "@widgets/AdminNavigation/AdminAccountMenu";
+import { OverviewToolbar } from "@widgets/AdminNavigation/OverviewToolbar";
+import CommandPalette from "@widgets/CommandPalette";
 import { useEffect, useMemo, useRef } from "react";
 
 const noPermissions: readonly string[] = [];
@@ -59,6 +63,7 @@ function AdminLayout() {
 	const { data: user } = useMe();
 	const permissions = user?.permissions ?? noPermissions;
 	const sections = useMemo(() => getAdminSections(permissions), [permissions]);
+	const destinations = useMemo(() => adminCommandPages(sections), [sections]);
 	const page = resolveAdminPage(pathname);
 	const titleRef = useRef<HTMLHeadingElement>(null);
 	const previousPath = useRef(pathname);
@@ -71,8 +76,12 @@ function AdminLayout() {
 
 	if (!page) throw notFound();
 	if (!user) return null;
+	const overview = page.section === "overview";
 	return (
-		<div className="flex h-dvh min-w-0 flex-col bg-muted/40 md:flex-row">
+		<div
+			className="flex h-dvh min-w-0 flex-col bg-muted/40 md:flex-row"
+			data-admin-overview={overview || undefined}
+		>
 			<AdminSidebar
 				sections={sections}
 				page={page}
@@ -82,20 +91,32 @@ function AdminLayout() {
 				account={<AdminAccountMenu />}
 			/>
 			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-				<header className="flex h-14 shrink-0 items-center justify-between gap-3 px-4 md:px-6">
+				<header
+					className={`flex shrink-0 items-center gap-2 px-4 md:px-6 ${overview ? "h-16 md:h-19" : "h-14"}`}
+				>
 					<h1
 						ref={titleRef}
 						tabIndex={-1}
-						className="rounded-sm text-lg font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+						className={`shrink-0 rounded-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${overview ? "text-2xl" : "text-lg"}`}
 					>
 						{page.title}
 					</h1>
-					<NotificationBell />
+					{overview && <OverviewStamp userId={user.id} permissions={permissions} />}
+					<div className="ml-auto">
+						{overview ? (
+							<OverviewToolbar permissions={permissions} />
+						) : (
+							<NotificationBell />
+						)}
+					</div>
 				</header>
-				<main className="min-h-0 min-w-0 flex-1 overflow-hidden bg-background">
+				<main
+					className={`min-h-0 min-w-0 flex-1 overflow-hidden ${overview ? "" : "bg-background"}`}
+				>
 					<Outlet />
 				</main>
 			</div>
+			<CommandPalette pages={destinations} />
 		</div>
 	);
 }

@@ -1,10 +1,8 @@
 import { apiGet } from "@shared/api/request";
-import type { DashboardStatsDTO, ViewTrendsDTO } from "../model/types";
+import type { OverviewData, OverviewHttpStatus } from "../model/overview";
 
-export const getDashboardStats = () => apiGet<DashboardStatsDTO>("/admin/stats");
+export const getOverview = (signal: AbortSignal) =>
+	apiGet<OverviewData>("/admin/stats/overview", { signal });
 
-/**
- * 浏览量趋势。days 为日聚合窗口（白名单 7/30），非白名单值由后端回退 30。
- */
-export const getViewTrends = (days: number) =>
-	apiGet<ViewTrendsDTO>(`/admin/stats/views?days=${days}`);
+export const getOverviewHttpStatus = (signal: AbortSignal) =>
+	apiGet<OverviewHttpStatus>("/admin/system/http-overview", { signal });

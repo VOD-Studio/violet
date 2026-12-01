@@ -1,0 +1,355 @@
+[data-admin-overview] {
+	--font-sans: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+	font-family: var(--font-sans);
+}
+.admin-overview {
+	container-type: inline-size;
+	--overview-accent: color-mix(in oklab, var(--chart-1), var(--chart-4));
+	--overview-mint: color-mix(in oklab, var(--chart-5) 70%, var(--card));
+	--overview-ease: cubic-bezier(0.32, 0.72, 0, 1);
+	display: grid;
+	gap: 20px;
+	color: var(--foreground);
+}
+.overview-metrics,
+.overview-operations {
+	display: grid;
+	grid-auto-columns: minmax(0, 1fr);
+	grid-auto-flow: column;
+	gap: 16px;
+	align-items: stretch;
+}
+.overview-metrics:has(> :nth-child(4)) {
+	grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.5fr);
+}
+.overview-card {
+	position: relative;
+	min-width: 0;
+	padding: 20px;
+	border-radius: var(--radius-xl, 16px);
+	color: var(--card-foreground);
+	background: var(--card);
+	box-shadow: var(--shadow-sm);
+	animation: overview-card-in 0.6s var(--overview-ease) both;
+}
+.overview-card-heading {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	font-size: 14px;
+	font-weight: 600;
+	line-height: 1.4;
+}
+.overview-card-heading svg {
+	flex: none;
+}
+.overview-card-heading h2 {
+	font: inherit;
+}
+.overview-trailing,
+.overview-card-heading > .overview-card-meta {
+	margin-inline-start: auto;
+	color: var(--muted-foreground);
+	font-size: 12px;
+	font-weight: 400;
+	text-align: end;
+}
+.overview-trailing strong {
+	color: var(--card-foreground);
+	font-weight: 600;
+}
+.overview-card-caption {
+	margin-top: 4px;
+	color: var(--muted-foreground);
+	font-size: 12px;
+}
+.overview-reading {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin-block: 14px 0;
+}
+.overview-reading > b {
+	font-size: clamp(26px, 3cqi, 34px);
+	line-height: 1.15;
+	letter-spacing: -0.035em;
+	font-weight: 600;
+}
+.overview-reading small {
+	font-size: 0.6em;
+	letter-spacing: 0;
+}
+.overview-badge {
+	display: inline-flex;
+	align-items: center;
+	min-height: 22px;
+	padding-inline: 7px;
+	border-radius: 6px;
+	background: var(--muted);
+	color: var(--muted-foreground);
+	font-size: 12px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+.overview-badge[data-direction="up"] {
+	color: var(--success-text);
+	background: color-mix(in oklch, var(--success) 13%, var(--card));
+}
+.overview-badge[data-direction="down"] {
+	color: var(--destructive-text);
+	background: color-mix(in oklch, var(--destructive) 12%, var(--card));
+}
+.overview-card > .overview-card-meta {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: 6px;
+	flex-wrap: wrap;
+	margin-block-start: 14px;
+	font-size: 12px;
+	color: var(--muted-foreground);
+}
+.overview-segments {
+	display: grid;
+	grid-template-columns: repeat(20, minmax(0, 1fr));
+	gap: 3px;
+	margin-top: 8px;
+}
+.overview-segments i {
+	position: relative;
+	height: 22px;
+	border-radius: 5px;
+	background: var(--muted);
+}
+.overview-segments [data-filled]::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	background: var(--overview-accent);
+	animation: overview-paint 0.22s ease-out calc(var(--i) * 25ms) both;
+}
+.overview-goal-track {
+	position: relative;
+	height: 40px;
+	margin-top: 26px;
+	border-radius: 999px;
+	background: repeating-linear-gradient(-45deg, var(--muted) 0 6px, transparent 6px 11px);
+	box-shadow: inset 0 0 0 1px var(--edge-hairline);
+}
+.overview-goal-fill {
+	width: var(--progress);
+	height: 100%;
+	border-radius: inherit;
+	background: linear-gradient(
+		90deg,
+		color-mix(in oklch, var(--overview-accent) 75%, var(--card)),
+		var(--overview-accent)
+	);
+	transform-origin: left;
+	animation: overview-grow 0.85s var(--overview-ease) both;
+}
+.overview-goal-value {
+	position: absolute;
+	top: 50%;
+	left: 12px;
+	transform: translateY(-50%);
+	border-radius: 5px;
+	padding: 1px 5px;
+	font-size: 12px;
+	background: var(--card);
+	color: var(--card-foreground);
+}
+.overview-goal-mark {
+	position: absolute;
+	left: clamp(14px, var(--progress), calc(100% - 14px));
+	top: -19px;
+	bottom: -2px;
+	transform: translateX(-50%);
+	color: var(--muted-foreground);
+	font-size: 11px;
+}
+.overview-goal-mark::after {
+	content: "";
+	position: absolute;
+	top: 15px;
+	bottom: 0;
+	left: 50%;
+	border-left: 1px dashed var(--primary-text);
+}
+.overview-operations .overview-reading > b {
+	font-size: 28px;
+}
+.overview-week-bars {
+	display: grid;
+	grid-template-columns: repeat(7, minmax(0, 1fr));
+	gap: 6px;
+	margin-block-start: 14px;
+}
+.overview-week-bars li {
+	display: grid;
+	grid-template-rows: 116px auto;
+	gap: 6px;
+	text-align: center;
+	font-size: 10px;
+	font-variant-numeric: tabular-nums;
+}
+.overview-week-bars li > div {
+	display: flex;
+	min-width: 0;
+	flex-direction: column;
+	justify-content: end;
+	gap: 3px;
+}
+.overview-week-bars li span {
+	font-size: clamp(8px, 1cqi, 11px);
+	line-height: 1.2;
+}
+.overview-week-bars i {
+	display: block;
+	width: 100%;
+	height: calc(var(--height) * 0.82);
+	border-radius: 6px;
+	background: color-mix(in oklch, var(--overview-accent) 24%, var(--card));
+	transform-origin: bottom;
+	animation: overview-rise 0.65s var(--overview-ease) calc(var(--i) * 45ms) both;
+}
+.overview-week-bars i[data-peak] {
+	background: var(--overview-mint);
+}
+.overview-week-bars li:last-child i {
+	background: var(--overview-accent);
+}
+.overview-week-bars time {
+	color: var(--muted-foreground);
+}
+.overview-system {
+	display: flex;
+	flex-direction: column;
+}
+.overview-latency {
+	width: 100%;
+	height: 76px;
+	margin-top: 8px;
+	color: var(--success-text);
+	border-block-end: 1px solid var(--edge-hairline);
+	animation: overview-reveal 0.8s var(--overview-ease) both;
+}
+.overview-chart-empty {
+	margin-block: 16px;
+	color: var(--muted-foreground);
+	font-size: 13px;
+}
+.overview-system-footer {
+	margin-top: auto;
+	padding-top: 12px;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	align-items: center;
+	gap: 6px;
+	font-size: 11px;
+	color: var(--muted-foreground);
+}
+.overview-metrics .overview-card:nth-child(2) {
+	animation-delay: 50ms;
+}
+.overview-metrics .overview-card:nth-child(3) {
+	animation-delay: 100ms;
+}
+.overview-metrics .overview-card:nth-child(4) {
+	animation-delay: 150ms;
+}
+.overview-traffic .overview-card {
+	animation-delay: 200ms;
+}
+.overview-traffic .overview-card:nth-child(2) {
+	animation-delay: 250ms;
+}
+.overview-operations .overview-card {
+	animation-delay: 300ms;
+}
+.overview-operations .overview-card:nth-child(2) {
+	animation-delay: 350ms;
+}
+.overview-operations .overview-card:nth-child(3) {
+	animation-delay: 400ms;
+}
+.overview-operations .overview-card:nth-child(4) {
+	animation-delay: 450ms;
+}
+@keyframes overview-card-in {
+	from {
+		opacity: 0;
+		transform: translateY(10px);
+	}
+}
+@keyframes overview-paint {
+	from {
+		opacity: 0;
+	}
+}
+@keyframes overview-grow {
+	from {
+		transform: scaleX(0);
+	}
+}
+@keyframes overview-rise {
+	from {
+		transform: scaleY(0);
+	}
+}
+@keyframes overview-reveal {
+	from {
+		clip-path: inset(0 100% 0 0);
+	}
+	to {
+		clip-path: inset(0);
+	}
+}
+@container (max-width: 940px) {
+	.overview-metrics,
+	.overview-metrics:has(> :nth-child(4)),
+	.overview-operations {
+		grid-auto-flow: row;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+@container (max-width: 570px) {
+	.overview-metrics,
+	.overview-metrics:has(> :nth-child(4)),
+	.overview-operations {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 12px;
+	}
+	.overview-card {
+		padding: 16px;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.admin-overview
+		:is(
+			.overview-card,
+			.overview-goal-fill,
+			.overview-latency,
+			.overview-week-bars i,
+			.overview-queue-track i
+		),
+	.admin-overview .overview-segments [data-filled]::after {
+		animation: none;
+	}
+}
+[data-motion="reduce"]
+	.admin-overview
+	:is(
+		.overview-card,
+		.overview-goal-fill,
+		.overview-latency,
+		.overview-week-bars i,
+		.overview-queue-track i
+	),
+[data-motion="reduce"] .admin-overview .overview-segments [data-filled]::after {
+	animation: none;
+}

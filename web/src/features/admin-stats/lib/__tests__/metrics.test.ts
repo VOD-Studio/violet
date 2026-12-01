@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeDelta, formatCompact, nextMilestone } from "../metrics";
+import { computeDelta, formatOverviewDelta, sumOverviewDays } from "../metrics";
 
 describe("computeDelta", () => {
 	it("正增长给 up + 百分比", () => {
@@ -32,43 +32,16 @@ describe("computeDelta", () => {
 	});
 });
 
-describe("nextMilestone", () => {
-	it("0 落在 1k 档", () => {
-		expect(nextMilestone(0)).toEqual({ target: 1000, remaining: 1000, progress: 0 });
-	});
-
-	it("999 差 1 到 1k", () => {
-		expect(nextMilestone(999)).toEqual({ target: 1000, remaining: 1, progress: 0.999 });
-	});
-
-	it("恰好落在刻度上跳到下一档（1000 → 5k）", () => {
-		expect(nextMilestone(1000)).toEqual({ target: 5000, remaining: 4000, progress: 0.2 });
-	});
-
-	it("4999 差 1 到 5k", () => {
-		expect(nextMilestone(4999)).toEqual({ target: 5000, remaining: 1, progress: 0.9998 });
-	});
-
-	it("5000 跳到 10k", () => {
-		expect(nextMilestone(5000)).toEqual({ target: 10000, remaining: 5000, progress: 0.5 });
-	});
-
-	it("96700 落在 10w 档", () => {
-		expect(nextMilestone(96700)).toEqual({ target: 100000, remaining: 3300, progress: 0.967 });
-	});
-
-	it("负数按 0 处理", () => {
-		expect(nextMilestone(-5)).toEqual({ target: 1000, remaining: 1000, progress: 0 });
-	});
+it("上一周期为零时不制造无穷增长；下降保留方向", () => {
+	expect(formatOverviewDelta(8, 0)).toBe("无对比");
+	expect(formatOverviewDelta(7, 8)).toBe("−12.5%");
 });
 
-describe("formatCompact", () => {
-	it("千位以下原样输出", () => {
-		expect(formatCompact(999)).toBe("999");
-	});
-
-	it("千位以上压缩", () => {
-		expect(formatCompact(1200)).toBe("1200");
-		expect(formatCompact(15000)).toBe("1.5万");
-	});
+it("没有授权的日数据不归零或混入部分总数", () => {
+	const days = [
+		{ date: "2026-01-01", views: 0, comments: 2, published: 0, titles: [] },
+		{ date: "2026-01-02", views: 5, published: 0, titles: [] },
+	];
+	expect(sumOverviewDays(days, "comments")).toBeUndefined();
+	expect(sumOverviewDays(days, "views")).toBe(5);
 });

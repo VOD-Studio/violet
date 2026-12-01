@@ -205,7 +205,7 @@ function RootComponent() {
 				</div>
 			)}
 			<DocumentScrollbar />
-			<CommandPalette />
+			{!isAdminRoute && <CommandPalette />}
 			<LoginDialog />
 			<LinkConfirmDialog />
 			<ApiDocsDialog />

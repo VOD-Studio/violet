@@ -29,12 +29,18 @@ const SEARCH_DEBOUNCE_MS = 250;
 /** 两个字以上才去正文里搜。 */
 const FULL_TEXT_MIN = 2;
 
+const sitePages = flattenNavLinks();
+
 /**
  * 全局 ⌘K / Ctrl K 命令面板：同一个输入框搜文章、跳页面、切换外观主题与装饰。
  *
  * @remarks 显隐状态走 useCommandUIStore，与顶栏的搜索按钮共享。服务端结果标题含输入的归入「文章」，只在正文命中的归入「全文」。
  */
-const CommandPalette = () => {
+const CommandPalette = ({
+	pages = sitePages,
+}: {
+	pages?: readonly { label: string; to: string }[];
+}) => {
 	const isOpen = useCommandUIStore((s) => s.isOpen);
 	const close = useCommandUIStore((s) => s.close);
 	const toggleOpen = useCommandUIStore((s) => s.toggle);
@@ -72,7 +78,7 @@ const CommandPalette = () => {
 
 	const localItems = useMemo<CommandItem[]>(
 		() => [
-			...flattenNavLinks().map((link) => ({
+			...pages.map((link) => ({
 				id: `page-${link.to}`,
 				label: link.label,
 				group: "pages",
@@ -138,7 +144,7 @@ const CommandPalette = () => {
 				})),
 			},
 		],
-		[navigate, appearance, switchAppearance, switchTheme, switchDecoration],
+		[pages, navigate, appearance, switchAppearance, switchTheme, switchDecoration],
 	);
 
 	const items = useMemo<CommandItem[]>(() => {

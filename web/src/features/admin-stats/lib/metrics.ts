@@ -1,4 +1,4 @@
-/** admin-stats 展示层纯函数：环比与里程碑刻度计算 */
+import type { OverviewDay } from "../model/overview";
 
 export type DeltaDirection = "up" | "down" | "flat";
 
@@ -27,45 +27,28 @@ export function computeDelta(current: number, previous: number): Delta | null {
 	};
 }
 
-export interface Milestone {
-	/** 下一刻度值 */
-	target: number;
-	/** 距刻度差值 */
-	remaining: number;
-	/** 0-1 区间进度 */
-	progress: number;
+const numberFormat = new Intl.NumberFormat("zh-CN");
+/** 各卡片使用同一千分位格式，不随浏览器语言变化。 */
+export const formatOverviewNumber = (value: number) => numberFormat.format(value);
+
+/** 前期为零时没有可解释的百分比，不把新站点显示为暴涨。 */
+export function formatOverviewDelta(current: number, previous: number): string {
+	const delta = computeDelta(current, previous);
+	if (!delta) return "无对比";
+	const sign = delta.direction === "up" ? "+" : delta.direction === "down" ? "−" : "";
+	return `${sign}${delta.percent}%`;
 }
 
-/**
- * nextMilestone - 浏览量里程碑刻度。
- *
- * 刻度序列为 1×10^k 与 5×10^k 交替（1k → 5k → 10k → 50k → …，k≥3），
- * total 恰好落在刻度上时跳到下一档（「距下一个」语义）。
- *
- * @param total 累计浏览量
- */
-export function nextMilestone(total: number): Milestone {
-	const t = Math.max(0, total);
-	// 刻度序列 1k → 5k → 10k → 50k → …：交替乘 5 与乘 2 推进
-	let target = 1000;
-	let mul = 5;
-	while (t >= target) {
-		target *= mul;
-		mul = mul === 5 ? 2 : 5;
+/** 缺少任意一天的授权字段时，整段读数不可用，不把缺失相加为零。 */
+export function sumOverviewDays(
+	days: readonly OverviewDay[],
+	field: "views" | "comments",
+): number | undefined {
+	let total = 0;
+	for (const day of days) {
+		const value = day[field];
+		if (value === undefined) return undefined;
+		total += value;
 	}
-	return {
-		target,
-		remaining: target - t,
-		progress: t / target,
-	};
-}
-
-/**
- * formatCompact - 大数字紧凑格式（1024 → 1k，15000 → 15k）。
- *
- * @param value 数值
- * @param locale 千分位格式化 locale，默认 zh-CN
- */
-export function formatCompact(value: number, locale = "zh-CN"): string {
-	return new Intl.NumberFormat(locale, { notation: "compact" }).format(value);
+	return total;
 }
