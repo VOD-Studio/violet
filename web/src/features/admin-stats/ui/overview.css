@@ -39,29 +39,6 @@
 .overview-card:focus-within {
 	box-shadow: var(--shadow-soft);
 }
-.admin-overview
-	:is(
-		.overview-queue,
-		a.overview-event,
-		.overview-article-legend a,
-		.overview-schedule-all,
-		.overview-ops-footer a
-	) {
-	position: relative;
-	isolation: isolate;
-
-	&::before {
-		position: absolute;
-		z-index: -1;
-		inset: -2px -4px;
-		border-radius: var(--radius-md);
-		background: color-mix(in oklab, var(--overview-accent) 9%, transparent);
-		opacity: var(--overview-action-active, 0);
-		transition: opacity var(--overview-feedback) ease-out;
-		pointer-events: none;
-		content: "";
-	}
-}
 .admin-overview a:focus-visible {
 	--overview-action-active: 1;
 	outline: 2px solid var(--ring);

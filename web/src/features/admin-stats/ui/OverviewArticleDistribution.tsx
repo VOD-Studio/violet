@@ -4,7 +4,6 @@ import { Globe } from "lucide-react";
 import { type PointerEvent, type ReactElement, useMemo, useState } from "react";
 import { formatOverviewNumber } from "../lib/metrics";
 import type { OverviewPostTotals } from "../model/overview";
-import { OverviewNumber } from "./OverviewNumber";
 
 // 九条等距半圆弧按弧长取样，共 287 点；份额只改变分区，不改变坐标和扫入次序。
 const dots = Array.from({ length: 9 }, (_, ring) => {
@@ -44,6 +43,8 @@ interface ArticleSector extends ArticleSlice {
 	dots: ReactElement[];
 	/** 零浏览没有可命中的弧段，但仍保留图例。 */
 	hitPath: string | null;
+	/** 沿本扇区的角平分线抽出点阵，命中带仍留在原处。 */
+	pullTransform: string;
 }
 
 function articleSlices(posts: OverviewPostTotals, total: number): ArticleSlice[] {
@@ -81,11 +82,13 @@ function articleSectors(posts: OverviewPostTotals, total: number) {
 	const sectors = articleSlices(posts, total).map<ArticleSector>((slice) => {
 		const start = endViews;
 		endViews += slice.views;
+		const middle = total ? ((start + endViews) / (2 * total)) * Math.PI : 0;
 		const hitPath =
 			total > 0 && slice.views > 0
 				? `M${arcPoint(start / total)}A${HIT_RADIUS},${HIT_RADIUS} 0 0 1 ${arcPoint(endViews / total)}`
 				: null;
-		return { ...slice, endViews, dots: [], hitPath };
+		const pullTransform = `translate(${-7 * Math.cos(middle)} ${-7 * Math.sin(middle)})`;
+		return { ...slice, endViews, dots: [], hitPath, pullTransform };
 	});
 	if (!total) return sectors;
 	for (const dot of dots) {
@@ -119,6 +122,11 @@ export function OverviewArticleDistribution({
 	const [focused, setFocused] = useState<string | null>(null);
 	const active = hovered ?? focused;
 	const selected = sectors.find((sector) => sector.key === active);
+	const readingLabel = !selected
+		? "累计浏览"
+		: selected.slug === null
+			? "其他文章浏览"
+			: "本篇浏览";
 	const description = selected
 		? `高亮：${selected.title}，${formatOverviewNumber(selected.views)} 次浏览，占 ${shareLabel(selected.views, total)}`
 		: `已发布文章累计 ${formatOverviewNumber(total)} 次浏览，分布见下方图例`;
@@ -140,8 +148,7 @@ export function OverviewArticleDistribution({
 						<g
 							key={slice.key}
 							data-color={slice.color}
-							data-active={active === slice.key || undefined}
-							data-dim={active !== null && active !== slice.key}
+							transform={active === slice.key ? slice.pullTransform : undefined}
 						>
 							{slice.dots}
 						</g>
@@ -163,10 +170,8 @@ export function OverviewArticleDistribution({
 					)}
 				</svg>
 				<div className="overview-article-center">
-					<span>累计浏览</span>
-					<b>
-						<OverviewNumber value={total} />
-					</b>
+					<span>{readingLabel}</span>
+					<b>{formatOverviewNumber(selected?.views ?? total)}</b>
 				</div>
 			</div>
 			{!total && <p className="overview-trend-caption text-center">尚无文章浏览记录</p>}
@@ -197,7 +202,6 @@ export function OverviewArticleDistribution({
 							key={slice.key}
 							data-color={slice.color}
 							data-active={active === slice.key || undefined}
-							data-dim={active !== null && active !== slice.key}
 						>
 							{slice.slug !== null ? (
 								<Link

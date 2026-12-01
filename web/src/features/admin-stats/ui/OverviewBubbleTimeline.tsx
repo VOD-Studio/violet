@@ -115,7 +115,14 @@ export function OverviewBubbleTimeline({
 						</div>
 					))}
 				</div>
-				<div ref={viewport} className="overview-timeline-viewport">
+				<div
+					ref={viewport}
+					className="overview-timeline-viewport"
+					onPointerLeave={() => setHovered(null)}
+					onBlur={(event) => {
+						if (!event.currentTarget.contains(event.relatedTarget)) setFocused(null);
+					}}
+				>
 					<div className="overview-timeline-canvas">
 						<div className="overview-timeline-grid" aria-hidden="true">
 							{days.map(({ date }, column) => (
@@ -123,9 +130,14 @@ export function OverviewBubbleTimeline({
 									key={date}
 									data-tick={isDateTick(column, days.length) || undefined}
 									data-today={date === today || undefined}
-									data-active={column === active?.column || undefined}
 								/>
 							))}
+							{active && (
+								<span
+									className="overview-timeline-cursor"
+									style={{ transform: `translateX(${active.column * 100}%)` }}
+								/>
+							)}
 						</div>
 						{series.map((row) => (
 							<div
@@ -152,13 +164,14 @@ export function OverviewBubbleTimeline({
 												data-active={active?.id === point.id || undefined}
 												data-zero={point.value === 0 || undefined}
 												style={point.style}
-												onMouseEnter={() => setHovered(point.id)}
-												onMouseLeave={() => setHovered(null)}
+												onPointerEnter={(event) => {
+													if (event.pointerType !== "touch")
+														setHovered(point.id);
+												}}
 												onFocus={() => {
 													setFocused(point.id);
 													setHovered(null);
 												}}
-												onBlur={() => setFocused(null)}
 												onClick={() => setFocused(point.id)}
 												onKeyDown={moveAcrossDays}
 											>

@@ -73,7 +73,7 @@ test("30 日密集峰值彼此留白，全零日期仍可用键盘读取", async
 	await expect(reading.locator("time")).toHaveAttribute("datetime", "2026-11-30");
 });
 
-test("指针经过半环点间空隙或键盘切换图例时联动高亮，减弱动态时直接切换", async ({ page }) => {
+test("半环沿半径抽出并显示本篇读数，其他图例保持可读", async ({ page }) => {
 	await page.emulateMedia({ reducedMotion: "no-preference" });
 	await openClientPage(page, "/admin");
 	const distribution = page.getByRole("article", { name: "浏览去向" });
@@ -81,6 +81,12 @@ test("指针经过半环点间空隙或键盘切换图例时联动高亮，减�
 	const first = distribution.getByRole("link", { name: /观测记录/ });
 	const second = distribution.getByRole("link", { name: /更新日志/ });
 	await expect(first).toBeVisible();
+	await arc.evaluate((svg) =>
+		Promise.all(svg.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+	);
+	const wedge = arc.locator("g").first();
+	const resting = await wedge.boundingBox();
+	if (!resting) throw new Error("文章没有可见扇区");
 	// 坐标在两圈点之间；若只让圆点命中，经过这条弧线就会退回总览。
 	const sector = { position: { x: 75, y: 75 } };
 	await Promise.all([
@@ -94,18 +100,59 @@ test("指针经过半环点间空隙或键盘切换图例时联动高亮，减�
 	]);
 	await expect(arc).toHaveAccessibleName(/高亮：观测记录/);
 	const otherRow = distribution.getByRole("listitem").filter({ hasText: "更新日志" });
+	await expect(otherRow).toHaveCSS("opacity", "1");
+	await expect(distribution.getByText("本篇浏览", { exact: true })).toBeVisible();
+	await expect(distribution.locator(".overview-article-center b")).toHaveText("222");
 	await expect
-		.poll(() => otherRow.evaluate((li) => Number(getComputedStyle(li).opacity)))
-		.toBeLessThan(0.6);
+		.poll(() => wedge.evaluate((group) => group.getBoundingClientRect().x))
+		.toBeLessThan(resting.x - 1);
+	await expect
+		.poll(() => wedge.evaluate((group) => group.getBoundingClientRect().y))
+		.toBeLessThan(resting.y - 1);
 	await first.hover();
 	await first.focus();
 	await first.press("Tab");
 	await expect(second).toBeFocused();
 	await expect(arc).toHaveAccessibleName(/高亮：更新日志/);
+	await expect(distribution.locator(".overview-article-center b")).toHaveText("111");
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await arc.hover(sector);
 	await expect(arc).toHaveAccessibleName(/高亮：观测记录/);
 	expect(await arc.evaluate((svg) => svg.getAnimations({ subtree: true }).length)).toBe(0);
 	await distribution.getByRole("heading").hover();
 	await expect(arc).toHaveAccessibleName(/高亮：更新日志/);
+});
+
+test("跨日期共用一根游标，键盘和减弱动态都定位到当前读数", async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: "no-preference" });
+	await openClientPage(page, "/admin");
+	const days = page.getByRole("group", { name: "每日浏览" });
+	const start = days.getByRole("button", { name: "2026-11-10，99 次浏览" });
+	const end = days.getByRole("button", { name: "2026-11-12，84 次浏览" });
+	const cursor = page.locator(".overview-timeline-cursor");
+	await start.hover();
+	await expect(cursor).toBeVisible();
+	await Promise.all([
+		cursor.evaluate(
+			(el) =>
+				new Promise<void>((resolve) => {
+					el.addEventListener("transitionrun", () => resolve(), { once: true });
+				}),
+		),
+		end.hover(),
+	]);
+	const box = await end.boundingBox();
+	if (!box) throw new Error("当前日期不可见");
+	await expect
+		.poll(() => cursor.evaluate((el) => el.getBoundingClientRect().x))
+		.toBeCloseTo(box.x, 0);
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await end.focus();
+	await page.keyboard.press("ArrowLeft");
+	const peak = days.getByRole("button", { name: "2026-11-11，150 次浏览" });
+	await expect(peak).toBeFocused();
+	const active = await peak.boundingBox();
+	if (!active) throw new Error("键盘日期没有命中区域");
+	expect(await cursor.evaluate((el) => el.getBoundingClientRect().x)).toBeCloseTo(active.x, 0);
+	expect(await cursor.evaluate((el) => el.getAnimations().length)).toBe(0);
 });
