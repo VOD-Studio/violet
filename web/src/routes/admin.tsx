@@ -18,6 +18,7 @@ import { AdminAccountMenu } from "@widgets/AdminNavigation/AdminAccountMenu";
 import { OverviewToolbar } from "@widgets/AdminNavigation/OverviewToolbar";
 import CommandPalette from "@widgets/CommandPalette";
 import { useEffect, useMemo, useRef } from "react";
+import "@features/admin-layout/ui/admin-overview-viewport.css";
 
 const noPermissions: readonly string[] = [];
 
@@ -90,9 +91,11 @@ function AdminLayout() {
 				userId={user.id}
 				account={<AdminAccountMenu />}
 			/>
-			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
+			<div
+				className={`flex min-h-0 min-w-0 flex-1 flex-col ${overview ? "admin-overview-viewport" : ""}`}
+			>
 				<header
-					className={`flex shrink-0 items-center gap-2 px-4 md:px-6 ${overview ? "h-16 md:h-19" : "h-14"}`}
+					className={`flex shrink-0 items-center gap-2 px-4 md:px-6 ${overview ? "admin-overview-topbar" : "h-14"}`}
 				>
 					<h1
 						ref={titleRef}
@@ -111,7 +114,11 @@ function AdminLayout() {
 					</div>
 				</header>
 				<main
-					className={`min-h-0 min-w-0 flex-1 overflow-hidden ${overview ? "" : "bg-background"}`}
+					className={
+						overview
+							? "min-w-0 shrink-0 px-4 pt-4 pb-6 md:px-6"
+							: "min-h-0 min-w-0 flex-1 overflow-hidden bg-background"
+					}
 				>
 					<Outlet />
 				</main>

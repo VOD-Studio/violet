@@ -70,8 +70,13 @@
 		},
 		{
 			"name": "admin-stats",
-			"prefixes": ["src/features/admin-stats/", "src/routes/admin.index.tsx"],
-			"specs": ["e2e/admin-stats.spec.ts"]
+			"prefixes": [
+				"src/features/admin-stats/",
+				"src/features/admin-layout/ui/admin-overview-viewport.css",
+				"src/routes/admin.tsx",
+				"src/routes/admin.index.tsx"
+			],
+			"specs": ["e2e/admin-overview-scroll.spec.ts", "e2e/admin-stats.spec.ts"]
 		},
 		{
 			"name": "post-editor",
