@@ -220,7 +220,8 @@ class CoordinatorTests(unittest.TestCase):
             "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "1",
             "VALIDATE_RESULT": "success", "BUILD_API_RESULT": "success", "BUILD_WEB_RESULT": "success",
         }
-        self.controller = release.Coordinator(self.git, self.github, self.env)
+        self.sleeps = []
+        self.controller = release.Coordinator(self.git, self.github, self.env, sleep=self.sleeps.append)
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
         self.verification = Path(self.folder.name) / "release-manifest.json"
@@ -587,6 +588,62 @@ class CoordinatorTests(unittest.TestCase):
         with self.assertRaisesRegex(release.ReleaseError, "缺少真实 tag"):
             self.publish()
         self.assertEqual(self.github.refs[release.CANDIDATE_REF], S1)
+        self.assertEqual(self.sleeps, [])
+
+    def test_publish_retries_transient_manifest_readback_delay(self):
+        self.freeze()
+        original_release = self.github.release
+        original_assets = self.github.assets
+        stale_release = {"remaining": 1}
+        stale_assets = {"remaining": 1}
+
+        def delayed_release(target):
+            value = original_release(target)
+            if value is not None and stale_release["remaining"] > 0:
+                stale_release["remaining"] -= 1
+                return None
+            return value
+
+        def delayed_assets(value):
+            if stale_assets["remaining"] > 0:
+                stale_assets["remaining"] -= 1
+                return []
+            return original_assets(value)
+
+        self.github.release = delayed_release
+        self.github.assets = delayed_assets
+        result = self.publish()
+        self.assertEqual(result["status"], "published")
+        self.assertEqual(self.sleeps, list(release.READBACK_DELAYS[:2]))
+        self.assertEqual([effect[0] for effect in self.github.effects].count("upload_asset"), 1)
+
+    def test_publish_keeps_draft_when_manifest_never_appears(self):
+        self.freeze()
+        self.github.assets = lambda value: []
+        with self.assertRaisesRegex(release.ReleaseError, "发布清单未成功上传"):
+            self.publish()
+        self.assertEqual(self.sleeps, list(release.READBACK_DELAYS))
+        self.assertTrue(self.github.releases["v2.26.0"]["draft"])
+        self.assertEqual(self.github.refs[release.CANDIDATE_REF], S1)
+        self.assertNotIn("publish_release", [effect[0] for effect in self.github.effects])
+
+    def test_publish_retries_transient_public_release_readback_delay(self):
+        self.freeze()
+        original_release = self.github.release
+        stale_public = {"remaining": 1}
+
+        def delayed_public(target):
+            value = original_release(target)
+            if value is not None and not value["draft"] and stale_public["remaining"] > 0:
+                stale_public["remaining"] -= 1
+                value["draft"] = True
+            return value
+
+        self.github.release = delayed_public
+        result = self.publish()
+        self.assertEqual(result["status"], "published")
+        self.assertEqual(self.sleeps, [release.READBACK_DELAYS[0]])
+        self.assertEqual([effect[0] for effect in self.github.effects].count("publish_release"), 1)
 
     def test_pr_label_failure_is_completed_by_prepare_reuse(self):
         self.freeze()
