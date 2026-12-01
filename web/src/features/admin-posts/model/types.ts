@@ -78,6 +78,45 @@ export interface SetFeatured {
  */
 export type AdminPost = PostDetail;
 
+/** 预检只传文件名与 YAML，不上传正文。 */
+export interface MarkdownImportHeader {
+	filename: string;
+	front_matter: string;
+}
+
+interface MarkdownImportFields {
+	title: string;
+	slug?: string;
+	tags?: string[];
+	series?: string;
+	canonical_url?: string;
+}
+
+/** 解析成功才有标题；封面可以是尚未解析的本地相对路径。 */
+export type PreparedMarkdownFile = { ignored?: string[] } & (
+	| (MarkdownImportFields & { cover?: string })
+	| { error: string }
+);
+
+export interface MarkdownDraftInput extends MarkdownImportFields {
+	content_md: string;
+	/** 只提交已有 URL 或本批上传得到的地址。 */
+	cover_image?: string;
+}
+
+/** 当前文章的本地图片报告，不含无需上传的远端或站内图片。 */
+export interface ImportImageResult {
+	source: string;
+	status: "uploaded" | "missing" | "manual";
+	detail: string;
+}
+
+/** 失败也保留已处理图片及未导入字段，方便用户修正文件。 */
+export type MarkdownImportResult = { images: ImportImageResult[]; ignored: string[] } & (
+	| { ok: true; id: string; title: string; inSeries: boolean }
+	| { ok: false; error: string }
+);
+
 /**
  * PostVersionDTO - 文章历史版本
  */

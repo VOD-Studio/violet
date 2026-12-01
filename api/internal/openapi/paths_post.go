@@ -22,6 +22,7 @@ func registerPostPaths(t *openapi3.T) {
 		"content_html":         optStr("渲染后 HTML"),
 		"excerpt":              optStr("摘要"),
 		"cover_image":          optStr("封面图 URL"),
+		"canonical_url":        optStr("转载来源 http(s) URL，原创文章不返回"),
 		"status":               strEnum("状态", "draft", "scheduled", "published", "archived"),
 		"author_id":            reqStr("作者 ID（UUID）"),
 		"view_count":           optInt("浏览数"),
@@ -32,7 +33,7 @@ func registerPostPaths(t *openapi3.T) {
 		"scheduled_at":         optStr("计划发布时间（RFC3339），仅定时文章返回"),
 		"edited_at":            optStr("发布后最近一次版本快照时间（RFC3339，可空）；缺省=发布后未编辑过"),
 		"edited_version_count": optInt("发布后版本快照数；缺省=发布后未编辑过"),
-		"tags":                 strArray("标签 slug 列表"),
+		"tags":                 strArray("标签名称列表"),
 		"created_at":           optStr("创建时间（RFC3339）"),
 		"updated_at":           optStr("更新时间（RFC3339）"),
 	})
@@ -70,6 +71,35 @@ func registerPostPaths(t *openapi3.T) {
 		"seo_description": optStr("SEO 描述"),
 		"tags":            strArray("标签 slug 列表"),
 	}, "title", "slug")
+
+	registerSchema(t, "ImportMarkdownRequest", openapi3.Schemas{
+		"title":         reqStr("草稿标题，最多 255 个字符"),
+		"slug":          optStr("精确文章 slug，须是以单连字符分隔的小写字母数字词段；省略时从标题生成并自动避重"),
+		"tags":          strArray("已有标签的名称，须全部存在且不重复"),
+		"series":        optStr("当前用户所有的系列 slug，追加为未分卷章节；需要 series:update 权限"),
+		"cover_image":   optStr("封面 http(s) URL 或站内上传图片路径"),
+		"canonical_url": optStr("转载来源 http(s) URL"),
+		"content_md":    reqStr("Markdown 源码，可为空字符串；由服务端生成可编辑的 HTML"),
+	}, "title", "content_md")
+	t.Components.Schemas["ImportMarkdownRequest"].Value.AdditionalProperties.Has = new(false)
+
+	registerSchema(t, "MarkdownMetadataFile", openapi3.Schemas{
+		"filename":     reqStr("本地文件名，供缺少标题时使用"),
+		"front_matter": reqStr("从文件提取的 YAML 元数据文本，无元数据时传空字符串"),
+	}, "filename", "front_matter")
+	registerSchema(t, "PrepareMarkdownImportRequest", openapi3.Schemas{
+		"files": refArray("按选择顺序排列的文件元数据，不含正文或图片", "MarkdownMetadataFile"),
+	}, "files")
+	registerSchema(t, "PreparedMarkdownMetadata", openapi3.Schemas{
+		"title":         reqStr("标题"),
+		"slug":          optStr("精确文章 slug"),
+		"tags":          strArray("标签名称"),
+		"series":        optStr("系列 slug"),
+		"cover":         optStr("封面引用，本地引用由客户端与选择的图片匹配"),
+		"canonical_url": optStr("转载来源 URL"),
+		"ignored":       strArray("忽略的元数据字段名"),
+		"error":         optStr("此文件的元数据错误，不影响其他文件"),
+	}, "title")
 
 	registerSchema(t, "UpdatePostStatusRequest", openapi3.Schemas{
 		"status":       strEnum("目标状态", "draft", "scheduled", "published", "archived"),
@@ -350,6 +380,35 @@ func registerPostPaths(t *openapi3.T) {
 		Responses: responses(
 			201, dataResponse("PostDTO", "新建文章", 201),
 			400, errorResponse("请求参数错误"),
+		),
+	})
+
+	post(t, "/admin/posts/import-markdown/prepare", &openapi3.Operation{
+		Tags:        []string{"文章管理"},
+		Summary:     "批量解析本地 Markdown 文件的元数据",
+		Description: "需要 post:create。只解析文件名和 YAML，不抓取资源、不写入数据库；逐文件返回结果。",
+		Security:    securityAdmin(),
+		Parameters:  openapi3.Parameters{csrfHeaderParam()},
+		RequestBody: jsonBody("PrepareMarkdownImportRequest", true, "待解析的文件元数据"),
+		Responses: responses(
+			200, dataArrayResponse("PreparedMarkdownMetadata", "按输入顺序返回每个文件的元数据或错误", 200, false),
+			400, errorResponse("请求参数错误"),
+			403, errorResponse("缺少 post:create 权限"),
+		),
+	})
+
+	post(t, "/admin/posts/import-markdown", &openapi3.Operation{
+		Tags:        []string{"文章管理"},
+		Summary:     "导入单篇 Markdown 为草稿",
+		Description: "需要 post:create。仅接收已经解析的本地文件，不抓取 URL，不接受状态字段。文章、标签与可选系列章节一并提交，如有字段错误不创建草稿。",
+		Security:    securityAdmin(),
+		Parameters:  openapi3.Parameters{csrfHeaderParam()},
+		RequestBody: jsonBody("ImportMarkdownRequest", true, "一个文件的正文与元数据"),
+		Responses: responses(
+			201, dataResponse("PostDTO", "已创建草稿", 201),
+			400, errorResponse("字段格式无效、使用保留 slug、标签名或系列 slug 不存在"),
+			403, errorResponse("缺少所需权限，或试图向他人的系列挂章"),
+			409, errorResponse("slug 已被占用"),
 		),
 	})
 

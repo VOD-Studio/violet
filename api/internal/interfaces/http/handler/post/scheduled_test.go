@@ -66,7 +66,7 @@ func (tx *scheduleValidationTx) LockActivePost(context.Context, shared.ID) (*dom
 func TestSchedulingChecksOwnershipAndRejectsPastTimes(t *testing.T) {
 	p, err := domainpost.NewPost(shared.NewID(), shared.NewID(), "草稿", "draft")
 	require.NoError(t, err)
-	h := NewHandler(apppost.NewService(nil, nil, nil, nil, nil, &scheduleValidationTx{article: p}), nil, nil)
+	h := NewHandler(apppost.NewService(nil, nil, nil, nil, nil, &scheduleValidationTx{article: p}), nil, nil, nil)
 	for _, tc := range []struct {
 		operator shared.ID
 		instant  string
@@ -106,7 +106,7 @@ func TestScheduleWindowReadsAbsoluteTimesWithoutExposingPublicDetail(t *testing.
 	require.NoError(t, err)
 	require.NoError(t, p.Schedule(now.Add(24*time.Hour), now))
 	repo := &scheduledReadRepo{article: p}
-	h := NewHandler(apppost.NewService(repo, nil, nil, nil, nil, nil), nil, nil)
+	h := NewHandler(apppost.NewService(repo, nil, nil, nil, nil, nil), nil, nil, nil)
 	w := httptest.NewRecorder()
 	h.ListAll(w, httptest.NewRequest(http.MethodGet, "/?status=scheduled&scheduled_from=2028-01-10T08:00:00%2B08:00&scheduled_before=2028-01-11T08:00:00%2B08:00&limit=1", nil))
 	require.Equal(t, http.StatusOK, w.Code)

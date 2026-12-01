@@ -68,7 +68,7 @@ export interface RichTextInputProps {
 	active?: boolean;
 	uploadFile: (
 		file: File,
-		onProgress: (progress: { percent: number }) => void,
+		options: { onProgress: (progress: { percent: number }) => void },
 	) => Promise<{
 		file_id: string;
 		url: string;
@@ -265,7 +265,9 @@ export function RichTextInput({
 
 			const newItems: ImageItem[] = toUpload.map((file) => {
 				const task = createImageUploadTask(file, async (source, report) => {
-					const result = await uploadFile(source, (progress) => report(progress.percent));
+					const result = await uploadFile(source, {
+						onProgress: (progress) => report(progress.percent),
+					});
 					return {
 						id: result.file_id,
 						url: result.url,

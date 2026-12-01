@@ -249,6 +249,9 @@ importers:
       marked-highlight:
         specifier: ^2.2.4
         version: 2.2.4(marked@18.0.5)
+      mdast-util-from-markdown:
+        specifier: ^2.0.3
+        version: 2.0.3
       mdast-util-gfm-autolink-literal:
         specifier: ^2.0.1
         version: 2.0.1
@@ -403,9 +406,6 @@ importers:
       jsqr:
         specifier: ^1.4.0
         version: 1.4.0
-      mdast-util-from-markdown:
-        specifier: ^2.0.3
-        version: 2.0.3
       micromark-util-types:
         specifier: ^2.0.2
         version: 2.0.2

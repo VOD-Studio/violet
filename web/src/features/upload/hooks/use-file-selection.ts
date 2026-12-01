@@ -1,4 +1,4 @@
-import { matchesAcceptedFile } from "@features/upload/lib/matches-accepted-file";
+import { matchesAcceptedFile } from "@shared/lib/matches-accepted-file";
 import { type ComponentPropsWithRef, useCallback, useRef } from "react";
 import { toast } from "sonner";
 

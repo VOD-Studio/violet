@@ -42,7 +42,7 @@ vi.mock("../../api/queries", () => ({
 	useChatMembers: () => ({ data: [] }),
 	useChatMessages: () => ({ data: undefined }),
 }));
-vi.mock("@features/upload/hooks/use-chunked-upload", () => ({
+vi.mock("@entities/media/hooks/use-chunked-upload", () => ({
 	useChunkedUpload: () => ({ uploadFile: vi.fn() }),
 }));
 

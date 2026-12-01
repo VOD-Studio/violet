@@ -1,6 +1,7 @@
+/// <reference lib="es2024.promise" />
+
 import { webcrypto } from "node:crypto";
-import { useChunkedUpload } from "@features/upload/hooks/use-chunked-upload";
-import { deferred } from "@features/upload/lib/__tests__/deferred";
+import { useChunkedUpload } from "@entities/media/hooks/use-chunked-upload";
 import { httpClient } from "@shared/api/http";
 import { cleanup, renderHook } from "@testing-library/react";
 import { AxiosError, CanceledError, type InternalAxiosRequestConfig } from "axios";
@@ -23,6 +24,35 @@ afterEach(() => {
 });
 
 describe("真实分片请求编排", () => {
+	it("秒传提交文件哈希与用途，仅请求初始化即返回正式文件和完整进度", async () => {
+		const adapter = vi.fn(async (config: InternalAxiosRequestConfig) => {
+			expect(config.method).toBe("post");
+			expect(config.url).toBe("/uploads");
+			expect(JSON.parse(config.data)).toEqual({
+				clientUploadId: expect.any(String),
+				fileName: "source.png",
+				fileSize: 3,
+				fileHash: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+				mimeType: "image/png",
+				chunkSize: 1024 * 1024,
+				purpose: "post",
+			});
+			return success(config, { instant: true, file_id: "existing", url: "/existing.png" });
+		});
+		httpClient.defaults.adapter = adapter;
+		const { result } = renderHook(() =>
+			useChunkedUpload({ purpose: "post", chunkSize: 1024 * 1024 }),
+		);
+		const source = new File(["abc"], "source.png", { type: "image/png" });
+		const onProgress = vi.fn();
+		await expect(result.current.uploadFile(source, { onProgress })).resolves.toEqual({
+			file_id: "existing",
+			url: "/existing.png",
+		});
+		expect(adapter).toHaveBeenCalledTimes(1);
+		expect(onProgress).toHaveBeenCalledWith({ uploaded: 3, total: 3, percent: 100 });
+	});
+
 	it("单项恢复采用服务端分片大小并跳过已上传分片", async () => {
 		let uploadId = "";
 		const chunks: { index: number; size: number }[] = [];
@@ -79,8 +109,8 @@ describe("真实分片请求编排", () => {
 		const { result } = renderHook(() => useChunkedUpload());
 		const source = new File(["abcde"], "source.png", { type: "image/png" });
 		await expect(result.current.uploadFile(source)).rejects.toMatchObject({ status: 429 });
-		const progress = vi.fn();
-		await expect(result.current.uploadFile(source, progress)).resolves.toMatchObject({
+		const onProgress = vi.fn();
+		await expect(result.current.uploadFile(source, { onProgress })).resolves.toMatchObject({
 			file_id: "file",
 		});
 		expect(chunks).toEqual([
@@ -88,7 +118,7 @@ describe("真实分片请求编排", () => {
 			{ index: 2, size: 1 },
 			{ index: 2, size: 1 },
 		]);
-		expect(progress).toHaveBeenCalledWith({ uploaded: 4, total: 5, percent: 80 });
+		expect(onProgress).toHaveBeenCalledWith({ uploaded: 4, total: 5, percent: 80 });
 		expect(completeCount).toBe(1);
 	});
 
@@ -158,7 +188,7 @@ describe("真实分片请求编排", () => {
 		false,
 		true,
 	])("取消初始化丢失响应时仍清理稳定ID，已合并=%s按真实结果返回", async (completed) => {
-		const started = deferred<void>();
+		const started = Promise.withResolvers<void>();
 		let token = "";
 		let cancelURL = "";
 		httpClient.defaults.adapter = async (config) => {
@@ -173,7 +203,7 @@ describe("真实分片请求编排", () => {
 				);
 			}
 			token = JSON.parse(config.data).clientUploadId;
-			const response = deferred<never>();
+			const response = Promise.withResolvers<never>();
 			config.signal?.addEventListener?.(
 				"abort",
 				() => response.reject(new CanceledError("取消", config)),
@@ -184,11 +214,9 @@ describe("真实分片请求编排", () => {
 		};
 		const { result } = renderHook(() => useChunkedUpload());
 		const controller = new AbortController();
-		const upload = result.current.uploadFile(
-			new File(["abc"], "source.png"),
-			undefined,
-			controller.signal,
-		);
+		const upload = result.current.uploadFile(new File(["abc"], "source.png"), {
+			signal: controller.signal,
+		});
 		const assertion = completed
 			? expect(upload).resolves.toMatchObject({ file_id: "merged" })
 			: expect(upload).rejects.toMatchObject({ name: "AbortError" });
@@ -205,11 +233,9 @@ describe("真实分片请求编排", () => {
 		const controller = new AbortController();
 		controller.abort();
 		await expect(
-			result.current.uploadFile(
-				new File(["abc"], "source.png"),
-				undefined,
-				controller.signal,
-			),
+			result.current.uploadFile(new File(["abc"], "source.png"), {
+				signal: controller.signal,
+			}),
 		).rejects.toMatchObject({ name: "AbortError" });
 		expect(adapter).not.toHaveBeenCalled();
 	});

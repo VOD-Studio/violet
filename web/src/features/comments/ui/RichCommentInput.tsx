@@ -1,7 +1,7 @@
 import { toInlineEmoji, toInlineEmojis } from "@entities/emoji/lib/inline-emoji";
+import { useChunkedUpload } from "@entities/media/hooks/use-chunked-upload";
 import { useAllEmojis } from "@features/emojis/api/queries";
 import { EmojiPicker } from "@features/emojis/ui/EmojiPicker";
-import { useChunkedUpload } from "@features/upload/hooks/use-chunked-upload";
 import { RichTextInput, type RichTextInputProps } from "@shared/ui/rich-text-input/RichTextInput";
 import { useContext, useMemo } from "react";
 import { AnnotationOverlayContext } from "./annotation-overlay-context";

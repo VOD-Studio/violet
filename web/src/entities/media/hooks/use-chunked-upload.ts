@@ -1,14 +1,14 @@
+import { readBlob } from "@shared/lib/read-blob";
+import { useCallback, useRef } from "react";
 import {
 	cancelUpload,
 	completeUpload,
 	getUploadStatus,
 	initUpload,
 	uploadChunk,
-} from "@features/upload/api/mutations";
-import { readBlob } from "@features/upload/lib/read-blob";
-import { sha256 } from "@features/upload/lib/sha256";
-import type { CompleteUploadResult, InitUploadResult } from "@features/upload/model/types";
-import { useCallback, useRef } from "react";
+} from "../api/upload-session";
+import { sha256 } from "../lib/sha256";
+import type { InitUploadResult, UploadMediaFile } from "../model/upload";
 
 /** 分片上传用途与首次初始化的建议分片大小。 */
 export interface UseChunkedUploadOptions {
@@ -16,20 +16,9 @@ export interface UseChunkedUploadOptions {
 	chunkSize?: number;
 }
 
-/** 已确认上传的字节进度。 */
-export interface UploadProgress {
-	uploaded: number;
-	total: number;
-	percent: number;
-}
-
 /** 单文件上传入口，重试复用同一文件的会话标识。 */
 export interface UseChunkedUploadResult {
-	uploadFile: (
-		file: File,
-		onProgress?: (progress: UploadProgress) => void,
-		signal?: AbortSignal,
-	) => Promise<CompleteUploadResult>;
+	uploadFile: UploadMediaFile;
 }
 
 interface FileSession {
@@ -49,12 +38,8 @@ export function useChunkedUpload(options: UseChunkedUploadOptions = {}): UseChun
 		Math.max(1024 * 1024, options.chunkSize ?? 5 * 1024 * 1024),
 	);
 	const sessions = useRef(new WeakMap<File, FileSession>());
-	const uploadFile = useCallback(
-		async (
-			file: File,
-			onProgress?: (progress: UploadProgress) => void,
-			signal?: AbortSignal,
-		): Promise<CompleteUploadResult> => {
+	const uploadFile = useCallback<UploadMediaFile>(
+		async (file, { onProgress, signal } = {}) => {
 			let session = sessions.current.get(file);
 			if (!session) {
 				session = { id: crypto.randomUUID(), initialized: false, confirmed: false };

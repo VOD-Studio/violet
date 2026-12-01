@@ -30,7 +30,7 @@ vi.mock("@features/customemoji/api/queries", () => ({
 vi.mock("@features/emojis/api/mutations", () => ({
 	useUploadEmoji: () => ({ mutate: vi.fn(), isPending: false }),
 }));
-vi.mock("@features/upload/hooks/use-chunked-upload", () => ({
+vi.mock("@entities/media/hooks/use-chunked-upload", () => ({
 	useChunkedUpload: () => ({ uploadFile: sendMocks.upload }),
 }));
 

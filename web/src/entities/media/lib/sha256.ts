@@ -1,4 +1,4 @@
-import { readBlob } from "@features/upload/lib/read-blob";
+import { readBlob } from "@shared/lib/read-blob";
 
 /**
  * 计算文件 SHA-256(浏览器原生 crypto.subtle,零依赖)。

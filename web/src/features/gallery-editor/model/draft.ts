@@ -1,7 +1,7 @@
 import type { GalleryItem } from "@entities/gallery/model/types";
 import type { MediaFile } from "@entities/media/model/types";
+import type { CompleteUploadResult } from "@entities/media/model/upload";
 import type { SaveGalleryInput } from "@features/gallery-editor/model/types";
-import type { CompleteUploadResult } from "@features/upload/model/types";
 
 export const MAX_GALLERY_ITEMS = 50;
 

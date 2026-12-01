@@ -1,4 +1,5 @@
 import type { MediaFile } from "@entities/media/model/types";
+import type { CompleteUploadResult } from "@entities/media/model/upload";
 import type {
 	PersonaAdminAsset,
 	PersonaAdminImage,
@@ -10,7 +11,6 @@ import type {
 	PersonaDraftLocalization,
 	SavePersonaInput,
 } from "@features/persona-editor/model/types";
-import type { CompleteUploadResult } from "@features/upload/model/types";
 
 export const MAX_PERSONA_LOCALES = 8;
 export const MAX_PERSONA_FACTS = 24;

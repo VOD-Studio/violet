@@ -1,4 +1,4 @@
-import { useChunkedUpload } from "@features/upload/hooks/use-chunked-upload";
+import { useChunkedUpload } from "@entities/media/hooks/use-chunked-upload";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { MAX_TWEET_IMAGES } from "../model/types";
@@ -79,15 +79,17 @@ export function useTweetComposerImages(): TweetComposerImages {
 					{ id: localId, url: "", progress: 0, status: "uploading", preview },
 				]);
 				try {
-					const result = await uploadFile(file, (progress) => {
-						if (mounted.current)
-							setImages((prev) =>
-								prev.map((image) =>
-									image.id === localId
-										? { ...image, progress: progress.percent }
-										: image,
-								),
-							);
+					const result = await uploadFile(file, {
+						onProgress: (progress) => {
+							if (mounted.current)
+								setImages((prev) =>
+									prev.map((image) =>
+										image.id === localId
+											? { ...image, progress: progress.percent }
+											: image,
+									),
+								);
+						},
 					});
 					if (mounted.current)
 						setImages((prev) =>

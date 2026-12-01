@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
@@ -235,6 +236,10 @@ func (r *PostRepository) Save(ctx context.Context, p *post.Post) error {
 			result = write.Model(&po).Where("updated_at = ?", p.UpdatedAt()).Select("*").Updates(&po)
 		}
 		if err := result.Error; err != nil {
+			var conflict *pgconn.PgError
+			if errors.As(err, &conflict) && conflict.Code == "23505" && conflict.ConstraintName == "idx_posts_slug_active" {
+				return post.ErrSlugConflict
+			}
 			return domainshared.Internal("保存文章失败", err)
 		}
 		if result.RowsAffected == 0 {
@@ -246,7 +251,8 @@ func (r *PostRepository) Save(ctx context.Context, p *post.Post) error {
 			return tx.Model(&po).Association("Tags").Clear()
 		}
 		var tags []model.Tag
-		if err := tx.Where("name IN ?", tagNames).Find(&tags).Error; err != nil {
+		// 在替换关联完成前不允许并发删除或改名，避免关联 API 重新插入刚删除的标签。
+		if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Where("name IN ?", tagNames).Find(&tags).Error; err != nil {
 			return domainshared.Internal("查询标签失败", err)
 		}
 		// 校验：所有请求的标签必须存在，避免静默丢弃未知标签

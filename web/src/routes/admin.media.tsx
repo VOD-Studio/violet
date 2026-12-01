@@ -1,5 +1,6 @@
 import { mediaCatalogKeys } from "@entities/media/api/keys";
 import { useInfiniteMediaCatalog, useMediaCatalog } from "@entities/media/api/queries";
+import { useChunkedUpload } from "@entities/media/hooks/use-chunked-upload";
 import {
 	isImageOnlyPurpose,
 	MEDIA_PURPOSE_LABELS,
@@ -18,7 +19,6 @@ import { type MediaViewMode, MediaViewSwitch } from "@features/admin-media/ui/Me
 import { DEFAULT_PAGE_SIZE, usePagedQuery } from "@features/admin-shared/ui/data-table";
 import { useHasPermission } from "@features/auth/hooks/usePermissions";
 import { useReplaceMediaFile } from "@features/upload/api/mutations";
-import { useChunkedUpload } from "@features/upload/hooks/use-chunked-upload";
 import type { CropRect } from "@features/upload/lib/crop-image";
 import { cropImageToBlob } from "@features/upload/lib/crop-image";
 import { Uploader } from "@features/upload/ui/Uploader";
