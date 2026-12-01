@@ -14,8 +14,14 @@ function pixel(image: PNG, x: number, y: number) {
 
 async function rowFill(row: Locator) {
 	const image = PNG.sync.read(await row.screenshot({ scale: "css" }));
-	// 内侧 8px 不经过标记、图标、文本或聚焦环，读到最终合成的行底色。
+	// 内侧 8px 不经过图标、文本或聚焦环，读到最终合成的行底色。
 	return pixel(image, 8, image.height / 2);
+}
+
+async function rowGap(before: Locator, after: Locator) {
+	const [a, b] = await Promise.all([before.boundingBox(), after.boundingBox()]);
+	if (!a || !b) throw new Error("相邻栏目未显示");
+	return b.y - a.y - a.height;
 }
 
 test("桌面分区预览不换页，进入写作临时让出空间，后退恢复原书签与焦点", async ({
@@ -59,6 +65,9 @@ test("权限、角色、用户之间切页和后退，不重挂目录、不重�
 	const settings = menu.locator("summary").filter({ hasText: "设置" });
 	await settings.click();
 	await expect(menu.getByRole("link", { name: /^基础信息/ })).toBeVisible();
+	const permissions = menu.getByRole("link", { name: /^权限管理/ });
+	await expect.poll(() => rowGap(users, roles)).toBeCloseTo(4);
+	await expect.poll(() => rowGap(permissions, settings)).toBeCloseTo(4);
 	await roles.hover();
 	await page.mouse.wheel(0, 44);
 	await expect.poll(() => menu.evaluate((el) => el.scrollTop)).toBe(44);
@@ -223,6 +232,70 @@ test("收起浮卡内从评论移到友链时，底色沿行移动而浮卡不�
 	expect(await card.boundingBox()).toEqual(before);
 });
 
+test("浅色互动目录在选中评论与悬停友链之间留白，切页时选中色滑过空隙", async ({
+	page,
+	context,
+}) => {
+	await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
+	await operator(context, ["*"]);
+	await openClientPage(page, "/admin/comments");
+	const menu = page.getByRole("region", { name: "互动栏目", exact: true });
+	const comments = menu.getByRole("link", { name: /^评论/ });
+	const friends = menu.getByRole("link", { name: /^友链/ });
+	const list = menu.locator("[data-list-highlight]");
+	await expect(comments).toHaveAttribute("aria-current", "page");
+	await friends.hover();
+	await list.evaluate((el) =>
+		Promise.all(el.getAnimations({ subtree: true }).map((motion) => motion.finished)),
+	);
+	const first = await comments.boundingBox();
+	const second = await friends.boundingBox();
+	if (!first || !second) throw new Error("互动目录未显示评论和友链");
+	expect(first.height).toBe(40);
+	expect(second.height).toBe(40);
+	const gap = first.y + first.height;
+	expect(second.y - gap).toBeCloseTo(4);
+	const x = first.x + first.width / 2;
+	const plain = await rowFill(menu.getByRole("link", { name: /^公告/ }));
+	const before = PNG.sync.read(await page.screenshot({ scale: "css" }));
+	const selected = pixel(before, x, first.y + first.height / 2);
+	const hover = pixel(before, x, second.y + second.height / 2);
+	expect(new Set([selected, hover, plain]).size).toBe(3);
+	for (let y = Math.ceil(gap); y < Math.floor(second.y); y++) {
+		expect(pixel(before, x, y)).toBe(plain);
+	}
+
+	// 在真实点击前开始逐帧等浏览器的几何过渡，按其自身时长暂停取样。
+	const [slide] = await Promise.all([
+		page.waitForFunction(
+			(root) => {
+				const motion = root
+					.getAnimations({ subtree: true })
+					.find(
+						(a) =>
+							a instanceof CSSTransition &&
+							(a.transitionProperty === "top" ||
+								a.transitionProperty === "transform"),
+					);
+				if (!motion?.effect) return;
+				motion.pause();
+				motion.currentTime = Number(motion.effect.getComputedTiming().duration) / 4;
+				return motion;
+			},
+			await list.elementHandle(),
+			{ timeout: 5_000 },
+		),
+		friends.click(),
+	]);
+	await expect(page).toHaveURL(/\/admin\/friend-links$/);
+	await expect(friends).toHaveAttribute("aria-current", "page");
+	const during = PNG.sync.read(await page.screenshot({ scale: "css" }));
+	expect(pixel(during, x, (gap + second.y) / 2)).toBe(selected);
+	await slide.evaluate((motion) => motion?.play());
+	await expect.poll(() => rowFill(friends)).toBe(selected);
+	expect(await rowFill(comments)).toBe(plain);
+});
+
 test("资源目录保留当前素材的底色，音乐的悬停和键盘焦点都只作预览", async ({ page, context }) => {
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await context.addInitScript(() => localStorage.setItem("theme", "dark"));
@@ -360,19 +433,33 @@ for (const width of [1280, 390]) {
 		await page.keyboard.press("Tab");
 		const log = panel.getByRole("link", { name: /^操作日志/ });
 		await expect(log).toBeFocused();
+		await expect.poll(() => rowGap(system, log)).toBeCloseTo(4);
 		await page.keyboard.press("Enter");
 		await expect(page.getByRole("heading", { level: 1, name: "操作日志" })).toBeFocused();
 		await expect(page.getByRole("button", { name: /^消息/ })).toBeVisible();
-		if (width < 768) await rail.getByRole("button", { name: "管理" }).press("Enter");
+		if (width < 768) {
+			await rail.getByRole("button", { name: "管理" }).press("Enter");
+			await expect(panel).toHaveAttribute("data-state", "open");
+			await expect(panel).toBeInViewport();
+		}
 		await expect(log).toHaveAttribute("aria-current", "page");
-		const leafColor = await rowFill(log);
+		// 浮卡和桌面分区都有入场位移；按视口坐标取色前，两端必须已经停止移动。
+		await panel.evaluate((el) =>
+			Promise.all(el.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+		);
+		const box = await log.boundingBox();
+		if (!box) throw new Error("操作日志链接不可见");
+		const image = PNG.sync.read(await page.screenshot({ scale: "css" }));
+		const x = box.x + box.width / 2;
+		const leafColor = pixel(image, x, box.y + box.height / 2);
+		expect(leafColor).not.toBe(pixel(image, x, box.y - 2));
 		await system.press("Enter");
 		await expect(log).not.toBeVisible();
 		await expect(system).toHaveAttribute("aria-current", "location");
-		expect(await rowFill(system)).toBe(leafColor);
+		await expect.poll(() => rowFill(system)).toBe(leafColor);
 		await system.press("Enter");
 		await expect(log).toBeVisible();
-		expect(await rowFill(log)).toBe(leafColor);
+		await expect.poll(() => rowFill(log)).toBe(leafColor);
 		await expect(system).not.toHaveAttribute("aria-current", "location");
 		await page.goto("/admin/posts/new");
 		await expect(page).toHaveURL(/\/admin\/?$/);

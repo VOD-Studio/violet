@@ -1,5 +1,5 @@
 .admin-panel-links {
-	--v-list-highlight-color: var(--accent);
+	--v-list-highlight-color: color-mix(in oklab, var(--accent) 65%, transparent);
 }
 
 /* 只移动内容，让链接命中区、焦点框及共享高亮的测量位置始终不变。 */

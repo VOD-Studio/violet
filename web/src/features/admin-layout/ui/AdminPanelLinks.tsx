@@ -117,7 +117,7 @@ function PanelEntry({ entry, index, active, counts, onNavigate }: PanelEntryProp
 					</summary>
 				}
 			>
-				<div className="grid gap-0.5 py-1 pl-3">
+				<div className="grid gap-1 pt-1 pl-3">
 					{children.map((child, index) => (
 						<PanelEntry
 							key={child.label}
@@ -181,7 +181,7 @@ export function AdminPanelLinks({ entries, pathname, counts, onNavigate }: Admin
 	));
 	return (
 		<ListHighlight>
-			<div className="admin-panel-links">{links}</div>
+			<div className="admin-panel-links grid gap-1">{links}</div>
 		</ListHighlight>
 	);
 }
