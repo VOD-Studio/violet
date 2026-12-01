@@ -7,6 +7,18 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.29.2](https://github.com/VOD-Studio/violet/compare/v2.29.1...v2.29.2) (2026-12-01)
+
+
+### 修复
+
+* **deploy:** 提升生产镜像拉取稳定性 ([3ac171f](https://github.com/VOD-Studio/violet/commit/3ac171f4c0f39f38a412790d27581c3ad38815dc))
+
+
+### 性能优化
+
+* **web:** 优化运行时镜像分层缓存 ([474178e](https://github.com/VOD-Studio/violet/commit/474178ede814705711f473b2a2007dd77df9b0a3))
+
 ## [2.29.1](https://github.com/VOD-Studio/violet/compare/v2.29.0...v2.29.1) (2026-12-01)
 
 
