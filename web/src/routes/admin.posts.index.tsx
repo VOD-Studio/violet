@@ -1,8 +1,4 @@
-import {
-	type AdminPostListItem,
-	adminPostsRootKey,
-	useAdminPosts,
-} from "@entities/post/api/admin-list";
+import { type AdminPostListItem, useAdminPosts } from "@entities/post/api/admin-list";
 import { PageShell } from "@features/admin-layout/ui/PageShell";
 import {
 	useBatchAction,
@@ -18,14 +14,12 @@ import { PostMarkdownImport } from "@features/admin-posts/ui/PostMarkdownImport"
 import { PostPreviewDialog } from "@features/admin-posts/ui/PostPreviewDialog";
 import { PostScheduleDialog } from "@features/admin-posts/ui/PostScheduleDialog";
 import { PostViewsDialog } from "@features/admin-posts/ui/PostViewsDialog";
-import { adminSeriesKeys } from "@features/admin-series/api/keys";
 import { usePagedQuery } from "@features/admin-shared/ui/data-table";
 import { useMe } from "@features/auth/api/queries";
 import { useHasPermission } from "@features/auth/hooks/usePermissions";
 import { useTags } from "@features/tags/api/queries";
 import { formatDateTime } from "@shared/lib/date";
 import { imageUrl } from "@shared/lib/image-url";
-import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
 	Badge,
@@ -119,7 +113,6 @@ const BATCH_ACTION_LABEL: Record<PostBatchAction, string> = {
 
 function AdminPostsPage() {
 	const navigate = useNavigate();
-	const queryClient = useQueryClient();
 	const { status = "all" } = Route.useSearch();
 	const activeTab = useRef<HTMLButtonElement>(null);
 	const [scheduleTarget, setScheduleTarget] = useState<{
@@ -178,13 +171,6 @@ function AdminPostsPage() {
 	const [optimisticPosts, setOptimisticPosts] = useState<AdminPostListItem[] | null>(null);
 
 	const posts = data?.data ?? [];
-
-	const handleMarkdownImported = async (inSeries: boolean) => {
-		const updates = [queryClient.invalidateQueries({ queryKey: adminPostsRootKey })];
-		if (inSeries)
-			updates.push(queryClient.invalidateQueries({ queryKey: adminSeriesKeys.all }));
-		await Promise.all(updates);
-	};
 
 	const handleReorder = async (ordered: AdminPostListItem[], expected: AdminPostListItem[]) => {
 		if (reorderLock.current || !canReorder || status === "trashed" || status === "scheduled")
@@ -431,7 +417,7 @@ function AdminPostsPage() {
 				action={
 					canCreate ? (
 						<div className="flex flex-wrap justify-end gap-2">
-							<PostMarkdownImport onImported={handleMarkdownImported} />
+							<PostMarkdownImport />
 							<Button size="sm" onClick={() => navigate({ to: "/admin/posts/new" })}>
 								<Plus {...iconProps(14)} />
 								新建文章

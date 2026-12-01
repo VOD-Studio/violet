@@ -1,5 +1,9 @@
 import { useChunkedUpload } from "@entities/media/hooks/use-chunked-upload";
+import { adminPostsRootKey } from "@entities/post/api/admin-list";
+import { adminSeriesRootKey } from "@entities/series/api/admin-keys";
+import { useHasPermission } from "@features/auth/hooks/usePermissions";
 import { matchesAcceptedFile } from "@shared/lib/matches-accepted-file";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
 	Button,
@@ -22,14 +26,10 @@ const imageTypes = "image/*,.png,.jpg,.jpeg,.webp,.gif,.avif,.svg,.bmp,.tif,.tif
 const imageStatus = { uploaded: "已上传", missing: "缺失", manual: "需手动替换" };
 const filePath = (file: File) => file.webkitRelativePath || file.name;
 
-/** 导入完成后由页面刷新受影响的列表。 */
-export interface PostMarkdownImportProps {
-	/** 至少生成一篇草稿才通知；有新章节时还需刷新系列列表。 */
-	onImported: (inSeries: boolean) => Promise<void>;
-}
-
 /** 页头入口；成功项在当前批次不再提交，失败项可补选文件后重试。 */
-export function PostMarkdownImport({ onImported }: PostMarkdownImportProps) {
+export function PostMarkdownImport() {
+	const queryClient = useQueryClient();
+	const canOpenDraft = useHasPermission("post:view");
 	const { uploadFile } = useChunkedUpload({ purpose: "post" });
 	const [open, setOpen] = useState(false);
 	const [documents, setDocuments] = useState<Map<string, File>>(() => new Map());
@@ -103,7 +103,12 @@ export function PostMarkdownImport({ onImported }: PostMarkdownImportProps) {
 		} finally {
 			run.current = null;
 			if (!controller.signal.aborted) setActive(null);
-			if (changed) await onImported(inSeries);
+			if (changed) {
+				const updates = [queryClient.invalidateQueries({ queryKey: adminPostsRootKey })];
+				if (inSeries)
+					updates.push(queryClient.invalidateQueries({ queryKey: adminSeriesRootKey }));
+				await Promise.all(updates);
+			}
 		}
 	};
 
@@ -212,7 +217,7 @@ export function PostMarkdownImport({ onImported }: PostMarkdownImportProps) {
 															? "未导入"
 															: "待导入"}
 											</span>
-											{result?.ok && !busy && (
+											{result?.ok && !busy && canOpenDraft && (
 												<Link
 													to="/admin/posts/$id"
 													params={{ id: result.id }}

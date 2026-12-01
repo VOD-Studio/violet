@@ -88,3 +88,43 @@ test("批量导入逐篇报告，修正封面地址后只提交失败的文件",
 	await page.keyboard.press("Escape");
 	await expect(trigger).toBeFocused();
 });
+
+test("只有创建权限也能从新建页导入，不覆盖正在写的文章或暴露受限链接", async ({
+	context,
+	page,
+}) => {
+	await loadClient(context);
+	await authenticated(context, ["admin:access", "post:create"]);
+	await context.route("**/api/v1/admin/posts/import-markdown/prepare", (route) =>
+		route.fulfill({ json: { data: [{ title: "导入稿" }] } }),
+	);
+	await context.route("**/api/v1/admin/posts/import-markdown", (route) =>
+		route.fulfill({
+			status: 201,
+			json: { data: { id: "imported", title: "导入稿", status: "draft" } },
+		}),
+	);
+	await openClientPage(page, "/admin/posts/new");
+	const title = page.getByRole("textbox", { name: "文章标题" });
+	await title.fill("尚未保存的文章");
+	const trigger = page.getByRole("button", { name: "导入 Markdown" });
+	await trigger.click();
+	const dialog = page.getByRole("dialog", { name: "导入 Markdown" });
+	await dialog.getByLabel("选择 Markdown 和图片").setInputFiles({
+		name: "导入稿.md",
+		mimeType: "text/markdown",
+		buffer: Buffer.from("这是另一篇文章。"),
+	});
+	const draft = page.waitForRequest("**/api/v1/admin/posts/import-markdown");
+	await dialog.getByRole("button", { name: "生成草稿" }).click();
+	expect((await draft).postDataJSON()).toEqual({
+		title: "导入稿",
+		content_md: "这是另一篇文章。",
+	});
+	await expect(dialog.getByRole("status")).toContainText("已生成 1 篇草稿，0 篇未导入");
+	await expect(dialog.getByRole("link", { name: /编辑草稿/ })).toHaveCount(0);
+	await page.keyboard.press("Escape");
+	await expect(trigger).toBeFocused();
+	await expect(title).toHaveValue("尚未保存的文章");
+	await expect(page).toHaveURL(/\/admin\/posts\/new$/);
+});

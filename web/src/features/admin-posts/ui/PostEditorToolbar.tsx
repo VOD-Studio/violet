@@ -17,6 +17,7 @@ import {
 	SlidersHorizontal,
 	X,
 } from "lucide-react";
+import { PostMarkdownImport } from "./PostMarkdownImport";
 
 interface PostEditorToolbarProps {
 	/** 编辑模式用于显示标题 */
@@ -96,6 +97,7 @@ export function PostEditorToolbar({
 				</h1>
 			</div>
 			<div className="flex flex-wrap items-center justify-end gap-2">
+				{!isEdit && !zenMode && onSave && <PostMarkdownImport />}
 				{/* 专注/重置/历史版本：桌面展开，移动端收进「更多」菜单；
 				    文章设置仅移动端经「更多」打开侧滑抽屉（桌面右侧栏并排常显，无需入口） */}
 				{onToggleSidebar && zenMode && (
