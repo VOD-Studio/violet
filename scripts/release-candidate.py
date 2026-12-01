@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 from urllib.parse import quote, urlsplit
 import zipfile
 
@@ -26,6 +27,7 @@ DIGEST = re.compile(r"sha256:[a-f0-9]{64}\Z")
 CI_WORKFLOW = ".github/workflows/ci.yml"
 CI_BRANCH = "release/2.0"
 CI_EVIDENCE_JOB = "Release evidence"
+READBACK_DELAYS = (1, 2, 4)
 CI_REQUIRED_JOBS = (
     "Detect Changes", "Pick runner / Pick runner", "Backend lint", "Backend build", "Backend tests",
     "Backend image", "Backend (Go)", "Web lint", "Web typecheck", "Web build", "Plan Web tests",
@@ -464,10 +466,23 @@ class GitHub:
 
 
 class Coordinator:
-    def __init__(self, git, github, env):
+    def __init__(self, git, github, env, *, sleep=time.sleep):
         self.git = git
         self.github = github
         self.env = env
+        self.sleep = sleep
+
+    def wait_for_state(self, target_version, ready):
+        """Retry readback briefly to absorb GitHub Releases eventual consistency."""
+        state = self.state(target_version)
+        if ready(state):
+            return state
+        for delay in READBACK_DELAYS:
+            self.sleep(delay)
+            state = self.state(target_version)
+            if ready(state):
+                return state
+        return state
 
     def state(self, target_version):
         tag = self.github.ref(f"tags/{target_version}")
@@ -642,7 +657,7 @@ class Coordinator:
                     self.github.delete_asset(incomplete)
                 self.github.upload_asset(release, proposed)
                 # Re-read the uploaded artifact before exposing a public Release.
-                state = self.state(target_version)
+                state = self.wait_for_state(target_version, lambda item: item[2] is not None)
                 tag, release, manifest, _ = state
                 if manifest is None:
                     raise ReleaseError("发布清单未成功上传，保留 draft 等待恢复")
@@ -654,7 +669,7 @@ class Coordinator:
                 raise ReleaseError("发布前 tag 已变化，拒绝发布")
             if release["draft"]:
                 self.github.publish_release(release)
-            final = self.state(target_version)
+            final = self.wait_for_state(target_version, self.complete)
             if not self.complete(final):
                 raise ReleaseError("Release 尚未完整公开，保留候选等待恢复")
             manifest = validate_manifest(final[2], target_version, sha)
