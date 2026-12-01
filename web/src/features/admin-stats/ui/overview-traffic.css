@@ -90,6 +90,7 @@
 .overview-timeline-grid i {
 	position: relative;
 	border-radius: 5px;
+	transition: background-color var(--overview-feedback) ease-out;
 }
 .overview-timeline-grid i[data-active] {
 	background: color-mix(in oklab, var(--overview-accent) 7%, transparent);
@@ -150,16 +151,27 @@
 	animation: overview-point-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) var(--bubble-delay) both;
 	flex: none;
 	pointer-events: none;
+	transition:
+		scale var(--overview-feedback) var(--overview-ease),
+		box-shadow var(--overview-feedback) ease-out;
 }
 .overview-timeline-row button[data-active] i {
-	outline: 1px solid var(--bubble-color);
-	outline-offset: 2px;
+	scale: var(--overview-emphasis);
+	box-shadow: 0 0 0 2px color-mix(in oklab, var(--bubble-color) 28%, transparent);
 }
-.overview-timeline-row button[data-zero] i {
-	inline-size: 5px;
+.overview-timeline-row button[data-zero]::after {
+	content: "";
+	width: 6px;
+	aspect-ratio: 1;
 	border: 1px solid var(--bubble-color);
+	border-radius: 50%;
 	background: var(--card);
-	animation: none;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity var(--overview-feedback) ease-out;
+}
+.overview-timeline-row button[data-zero][data-active]::after {
+	opacity: 1;
 }
 .overview-timeline-denied {
 	z-index: 1;
@@ -230,7 +242,12 @@
 }
 .overview-article-arc g {
 	fill: var(--slice-color);
-	transition: opacity 0.2s ease-out;
+	transition:
+		opacity var(--overview-feedback) ease-out,
+		translate var(--overview-feedback) var(--overview-ease);
+}
+.overview-article-arc g[data-active] {
+	translate: 0 calc(-1 * var(--overview-nudge));
 }
 .overview-article-arc g[data-dim="true"] {
 	opacity: 0.18;
@@ -248,6 +265,8 @@
 .overview-article-center {
 	position: absolute;
 	inset: auto 0 0;
+	width: fit-content;
+	margin-inline: auto;
 	text-align: center;
 }
 .overview-article-center > span {
@@ -280,7 +299,10 @@
 	border-top: 1px solid var(--edge-hairline);
 }
 .overview-article-legend li {
-	transition: opacity 0.2s ease-out;
+	transition: opacity var(--overview-feedback) ease-out;
+}
+.overview-article-legend li[data-active] {
+	--overview-action-active: 1;
 }
 .overview-article-legend li[data-dim="true"] {
 	opacity: 0.45;
@@ -299,15 +321,15 @@
 	outline: 2px solid var(--ring);
 	outline-offset: 1px;
 }
-.overview-article-legend a:is(:hover, :focus-visible) span {
-	text-decoration: underline;
-	text-underline-offset: 0.2em;
-}
 .overview-article-legend i {
 	width: 9px;
 	height: 9px;
 	border-radius: 3px;
 	background: var(--slice-color);
+	transition: scale var(--overview-feedback) var(--overview-ease);
+}
+.overview-article-legend li[data-active] i {
+	scale: var(--overview-emphasis);
 }
 .overview-article-legend span {
 	overflow: hidden;

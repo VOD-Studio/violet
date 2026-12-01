@@ -101,7 +101,7 @@ it("打开所选图例对应的公开原文，不依赖文章编辑权限", asyn
 	const router = openOverview(snapshot());
 	const link = await screen.findByRole("link", { name: /第二篇.*20%/ });
 	const first = screen.getByRole("link", { name: /第一篇.*30%/ });
-	fireEvent.mouseEnter(first);
+	fireEvent.pointerEnter(first, { pointerType: "mouse" });
 	expect(screen.getByRole("img", { name: /高亮：第一篇.*30%/ })).toBeTruthy();
 	fireEvent.focus(link);
 	expect(screen.getByRole("img", { name: /高亮：第二篇.*20%/ })).toBeTruthy();

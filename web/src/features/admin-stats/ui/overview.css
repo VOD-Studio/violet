@@ -7,6 +7,9 @@
 	--overview-accent: color-mix(in oklab, var(--chart-1), var(--chart-4));
 	--overview-mint: color-mix(in oklab, var(--chart-5) 70%, var(--card));
 	--overview-ease: cubic-bezier(0.32, 0.72, 0, 1);
+	--overview-feedback: 180ms;
+	--overview-nudge: 2px;
+	--overview-emphasis: 1.08;
 	display: grid;
 	gap: 20px;
 	color: var(--foreground);
@@ -31,6 +34,49 @@
 	background: var(--card);
 	box-shadow: var(--shadow-sm);
 	animation: overview-card-in 0.6s var(--overview-ease) both;
+	transition: box-shadow var(--overview-feedback) ease-out;
+}
+.overview-card:focus-within {
+	box-shadow: var(--shadow-soft);
+}
+.admin-overview
+	:is(
+		.overview-queue,
+		a.overview-event,
+		.overview-article-legend a,
+		.overview-schedule-all,
+		.overview-ops-footer a
+	) {
+	position: relative;
+	isolation: isolate;
+
+	&::before {
+		position: absolute;
+		z-index: -1;
+		inset: -2px -4px;
+		border-radius: var(--radius-md);
+		background: color-mix(in oklab, var(--overview-accent) 9%, transparent);
+		opacity: var(--overview-action-active, 0);
+		transition: opacity var(--overview-feedback) ease-out;
+		pointer-events: none;
+		content: "";
+	}
+}
+.admin-overview a:focus-visible {
+	--overview-action-active: 1;
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+@media (hover: hover) {
+	.overview-card:hover {
+		box-shadow: var(--shadow-soft);
+	}
+	.admin-overview a:hover {
+		--overview-action-active: 1;
+	}
+	.overview-week-bars li:hover {
+		background-color: color-mix(in oklab, var(--overview-accent) 7%, transparent);
+	}
 }
 .overview-card-heading {
 	display: flex;
@@ -195,6 +241,8 @@
 	text-align: center;
 	font-size: 10px;
 	font-variant-numeric: tabular-nums;
+	border-radius: var(--radius-md);
+	transition: background-color var(--overview-feedback) ease-out;
 }
 .overview-week-bars li > div {
 	display: flex;
@@ -329,6 +377,11 @@
 	}
 }
 @media (prefers-reduced-motion: reduce) {
+	.admin-overview {
+		--overview-feedback: 0s;
+		--overview-nudge: 0px;
+		--overview-emphasis: 1;
+	}
 	.admin-overview
 		:is(
 			.overview-card,
@@ -340,6 +393,11 @@
 	.admin-overview .overview-segments [data-filled]::after {
 		animation: none;
 	}
+}
+[data-motion="reduce"] .admin-overview {
+	--overview-feedback: 0s;
+	--overview-nudge: 0px;
+	--overview-emphasis: 1;
 }
 [data-motion="reduce"]
 	.admin-overview

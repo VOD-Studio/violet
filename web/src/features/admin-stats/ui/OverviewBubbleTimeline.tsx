@@ -162,9 +162,7 @@ export function OverviewBubbleTimeline({
 												onClick={() => setFocused(point.id)}
 												onKeyDown={moveAcrossDays}
 											>
-												{(point.value > 0 || active?.id === point.id) && (
-													<i aria-hidden="true" />
-												)}
+												{point.value > 0 && <i aria-hidden="true" />}
 											</button>
 										),
 									)
