@@ -7,6 +7,7 @@ package settings
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 
 	"blog-api/internal/domain/shared"
 )
@@ -15,6 +16,10 @@ const (
 	DefaultHomeFootprintAggregationDays = 7
 	MinHomeFootprintAggregationDays     = 1
 	MaxHomeFootprintAggregationDays     = 31
+	// MaxOverviewViewGoal 是浏览器 JSON number 可精确往返的最大整数。
+	MaxOverviewViewGoal = 1<<53 - 1
+	// OverviewViewGoalKey 是后台基础设置与概览统计共用的站点配置键。
+	OverviewViewGoalKey = "overview_view_goal"
 )
 
 // SettingsUpdated 站点配置已更新事件
@@ -43,6 +48,8 @@ type SiteSettings struct {
 	SiteURL string `json:"site_url"`
 	// PostsPerPage 列表页每页文章数（fromMap 默认 10）
 	PostsPerPage int `json:"posts_per_page"`
+	// OverviewViewGoal 是后台概览的累计浏览量目标；未配置或禁用时为 nil。
+	OverviewViewGoal *int64 `json:"overview_view_goal"`
 	// HomeFootprintEnabled 是否在公开首页显示发布足迹（未配置默认启用）
 	HomeFootprintEnabled bool `json:"home_footprint_enabled"`
 	// HomeFootprintAggregationDays 单个足迹节点聚合的连续天数，范围 1–31（未配置默认 7）
@@ -122,6 +129,8 @@ type UpdateInput struct {
 	SiteURL *string
 	// PostsPerPage 列表页每页文章数（nil 不更新）
 	PostsPerPage *int
+	// OverviewViewGoal 为 nil 时不更新，0 清除目标。
+	OverviewViewGoal *int64
 	// HomeFootprintEnabled 是否显示首页发布足迹（nil 不更新）
 	HomeFootprintEnabled *bool
 	// HomeFootprintAggregationDays 单个足迹节点聚合的连续天数（nil 不更新）
@@ -216,6 +225,11 @@ func fromMap(m map[string]string) SiteSettings {
 	s.SiteURL = m["site_url"]
 	if v, ok := parseInt(m["posts_per_page"]); ok {
 		s.PostsPerPage = v
+	}
+	if raw := m[OverviewViewGoalKey]; raw != "" {
+		if v, err := strconv.ParseInt(raw, 10, 64); err == nil && v > 0 && v <= MaxOverviewViewGoal {
+			s.OverviewViewGoal = &v
+		}
 	}
 	s.HomeFootprintEnabled = parseBoolDefaultTrue(m["home_footprint_enabled"])
 	if v, ok := parseInt(m["home_footprint_aggregation_days"]); ok &&

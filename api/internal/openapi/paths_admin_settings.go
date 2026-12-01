@@ -12,6 +12,11 @@ func registerAdminSettingsPaths(t *openapi3.T) {
 		"site_url":            optStr("站点 URL"),
 		"footer_text":         optStr("页脚文案"),
 		"posts_per_page":      optInt("每页文章数"),
+		"overview_view_goal": {Value: &openapi3.Schema{
+			Type: &openapi3.Types{openapi3.TypeInteger}, Format: "int64", Nullable: true,
+			Min: openapi3.Ptr(0.0), Max: openapi3.Ptr(9007199254740991.0),
+			Description: "概览累计浏览目标；缺省不更新，写入 0 或 null 禁用，禁用时读取为 null。",
+		}},
 		"comments_enabled":    optBool("是否开启评论"),
 		"comments_moderation": optBool("评论是否需要审核"),
 		"tech_stack":          optStr("技术栈"),
@@ -83,7 +88,7 @@ func registerAdminSettingsPaths(t *openapi3.T) {
 		put(t, g.path, &openapi3.Operation{
 			Tags:        []string{"站点设置"},
 			Summary:     "更新" + g.summary,
-			Description: "部分更新" + g.summary + "组设置（指针字段，nil 不更新）。需 settings:update 权限。",
+			Description: "部分更新" + g.summary + "组设置（缺省字段不更新）。需 settings:update 权限。",
 			Security:    securityAdmin(),
 			Parameters:  openapi3.Parameters{csrfHeaderParam()},
 			RequestBody: jsonBody(g.schema, false, "待更新字段（部分更新）"),

@@ -97,6 +97,12 @@ func (s *Service) Update(ctx context.Context, in UpdateInput) (domainsettings.Si
 		return domainsettings.SiteSettings{}, shared.BadRequest("发布足迹聚合天数必须在 1 到 31 之间")
 	}
 	updates := map[string]string{}
+	if goal := in.OverviewViewGoal; goal != nil {
+		if *goal < 0 || *goal > domainsettings.MaxOverviewViewGoal {
+			return domainsettings.SiteSettings{}, shared.BadRequest("概览浏览目标必须是 0 至 9007199254740991 的整数")
+		}
+		updates[domainsettings.OverviewViewGoalKey] = strconv.FormatInt(*goal, 10)
+	}
 	if in.SiteName != nil {
 		updates["site_name"] = *in.SiteName
 	}
@@ -240,6 +246,7 @@ func (s *Service) UpdateGeneral(ctx context.Context, in GeneralUpdate) (GeneralV
 		PostsPerPage: in.PostsPerPage, CommentsEnabled: in.CommentsEnabled,
 		CommentsModeration: in.CommentsModeration, TechStack: in.TechStack,
 		CustomEmojiMaxPerUser:        in.CustomEmojiMaxPerUser,
+		OverviewViewGoal:             in.OverviewViewGoal,
 		HomeFootprintEnabled:         in.HomeFootprintEnabled,
 		HomeFootprintAggregationDays: in.HomeFootprintAggregationDays,
 	})
