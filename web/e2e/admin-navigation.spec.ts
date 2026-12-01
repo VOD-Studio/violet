@@ -37,6 +37,64 @@ test("桌面分区预览不换页，进入写作临时让出空间，后退恢�
 	);
 });
 
+test("权限、角色、用户之间切页和后退，不重挂目录、不重播行入场", async ({ page, context }) => {
+	await page.setViewportSize({ width: 1280, height: 570 });
+	await page.emulateMedia({ reducedMotion: "no-preference" });
+	await operator(context, ["*"]);
+	await openClientPage(page, "/admin/permissions");
+	const menu = page.getByRole("region", { name: "管理栏目", exact: true });
+	const roles = menu.getByRole("link", { name: /^角色管理/ });
+	const users = menu.getByRole("link", { name: /^用户管理/ });
+	const settings = menu.locator("summary").filter({ hasText: "设置" });
+	await settings.click();
+	await expect(menu.getByRole("link", { name: /^基础信息/ })).toBeVisible();
+	await roles.hover();
+	await page.mouse.wheel(0, 44);
+	await expect.poll(() => menu.evaluate((el) => el.scrollTop)).toBe(44);
+	const original = await roles.evaluateHandle(async (role) => {
+		const group = role.closest("details");
+		const viewport = group?.closest("[role=region]");
+		if (!group?.open || !(viewport instanceof HTMLElement)) throw new Error("成员栏目未展开");
+		await Promise.all(
+			group
+				.getAnimations({ subtree: true })
+				.filter((motion) => {
+					const effect = motion.effect;
+					return (
+						motion instanceof CSSAnimation &&
+						motion.playState === "running" &&
+						effect instanceof KeyframeEffect &&
+						effect.target?.checkVisibility() &&
+						Number.isFinite(effect.getComputedTiming().endTime)
+					);
+				})
+				.map((motion) => motion.finished),
+		);
+		const entries: string[] = [];
+		group.addEventListener("animationstart", (event) => entries.push(event.animationName));
+		return { group, role, viewport, entries };
+	});
+	for (const [title, destination] of [
+		["角色管理", roles],
+		["用户管理", users],
+		["角色管理", null],
+		["权限管理", null],
+	] as const) {
+		if (destination) await destination.click();
+		else await page.goBack();
+		await expect(page.getByRole("heading", { name: title, level: 1 })).toBeFocused();
+		await expect(menu.getByRole("link", { name: /^基础信息/ })).toBeVisible();
+		expect(
+			await original.evaluate(({ group, role, viewport, entries }) => ({
+				sameRow: role.isConnected,
+				top: viewport.scrollTop,
+				entries,
+				entering: group.getAnimations({ subtree: true }).some((a) => a instanceof CSSAnimation),
+			})),
+		).toEqual({ sameRow: true, top: 44, entries: [], entering: false });
+	}
+});
+
 for (const mode of ["桌面展开", "桌面收起", "手机"] as const) {
 	test(`${mode}从其他页一次激活概览链接，今日浏览仅为读数`, async ({ context, page }) => {
 		if (mode === "手机") await page.setViewportSize({ width: 390, height: 844 });
@@ -131,19 +189,60 @@ test("收起浮卡内从评论移到友链时，底色沿行移动而浮卡不�
 	const mid = await highlighter.evaluate((el) => {
 		const movement = el
 			.getAnimations({ subtree: true })
-			.find((a) => a instanceof CSSTransition && a.transitionProperty === "transform");
+			.find(
+				(a) =>
+					a instanceof CSSTransition &&
+					(a.transitionProperty === "top" || a.transitionProperty === "transform"),
+			);
 		if (!movement?.effect) throw new Error("两条栏目之间没有滑动过程");
 		movement.pause();
 		movement.currentTime = Number(movement.effect.getComputedTiming().duration) / 4;
+		const style = getComputedStyle(el, "::before");
 		const y =
 			el.getBoundingClientRect().top +
-			new DOMMatrixReadOnly(getComputedStyle(el, "::before").transform).m42;
+			Number.parseFloat(style.top) +
+			new DOMMatrixReadOnly(style.transform).m42;
 		movement.finish();
 		return y;
 	});
 	expect(mid).toBeGreaterThan(first.y);
 	expect(mid).toBeLessThan(second.y);
 	expect(await card.boundingBox()).toEqual(before);
+});
+
+test("折叠时进入手记，再打开浮卡，未悬停的当前行与底色四边重合", async ({ page, context }) => {
+	await operator(context, ["*"]);
+	await openClientPage(page, "/admin/logs");
+	await page.getByRole("button", { name: "收起侧边栏" }).click();
+	const content = page.getByRole("button", { name: "内容", exact: true });
+	const card = page.getByRole("dialog", { name: "内容分区" });
+	const notes = card.getByRole("link", { name: /^手记/ });
+	await content.hover();
+	await notes.click();
+	await expect(page).toHaveURL(/\/admin\/notes$/);
+	await expect(card).not.toBeVisible();
+	await content.hover();
+	await expect(notes).toHaveAttribute("aria-current", "page");
+	await card.evaluate((element) =>
+		Promise.all(
+			element.getAnimations({ subtree: true }).map((animation) => animation.finished),
+		),
+	);
+	const error = await notes.evaluate((item) => {
+		const list = item.closest("[data-list-highlight]");
+		if (!list) throw new Error("当前栏目缺少共享底色");
+		const row = item.getBoundingClientRect();
+		const origin = list.getBoundingClientRect();
+		const highlight = getComputedStyle(list, "::before");
+		const position = new DOMMatrixReadOnly(highlight.transform);
+		return Math.max(
+			Math.abs(origin.left + Number.parseFloat(highlight.left) + position.m41 - row.left),
+			Math.abs(origin.top + Number.parseFloat(highlight.top) + position.m42 - row.top),
+			Math.abs(parseFloat(highlight.width) - row.width),
+			Math.abs(parseFloat(highlight.height) - row.height),
+		);
+	});
+	expect(error).toBeLessThanOrEqual(1);
 });
 
 test("展开侧栏后立即以键盘打开账户，不让延后的回焦关闭菜单", async ({ context, page }) => {
@@ -203,6 +302,13 @@ for (const width of [1280, 390]) {
 		await page.keyboard.press("Enter");
 		await expect(page.getByRole("heading", { level: 1, name: "操作日志" })).toBeFocused();
 		await expect(page.getByRole("button", { name: /^消息/ })).toBeVisible();
+		if (width < 768) await rail.getByRole("button", { name: "管理" }).press("Enter");
+		await expect(log).toHaveAttribute("aria-current", "page");
+		await system.press("Enter");
+		await expect(log).not.toBeVisible();
+		await expect(system).toHaveAttribute("aria-current", "location");
+		await system.press("Enter");
+		await expect(log).toBeVisible();
 		await page.goto("/admin/posts/new");
 		await expect(page).toHaveURL(/\/admin\/?$/);
 		expect(forbidden).toEqual([]);

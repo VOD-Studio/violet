@@ -25,6 +25,14 @@
 	--rail-fold-angle: 4deg;
 }
 
+/* 旧浏览器只能按轴向缩放换算行的位置，保留折展但不旋转列表坐标轴。 */
+@supports not (anchor-scope: --v-list-row) {
+	.admin-rail__flyout,
+	.admin-rail__flyout[data-side] {
+		--rail-fold-angle: 0deg;
+	}
+}
+
 /* Radix 定位前暂停内容的 CSS 动画；定位完成后按实际 data-side 从箭头处展开。 */
 .admin-rail__flyout[data-state="open"] {
 	opacity: 1;

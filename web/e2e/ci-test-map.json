@@ -69,6 +69,15 @@
 			]
 		},
 		{
+			"name": "admin-navigation",
+			"prefixes": [
+				"src/features/admin-layout/",
+				"src/widgets/AdminNavigation/",
+				"src/routes/admin.tsx"
+			],
+			"specs": ["e2e/admin-navigation.spec.ts"]
+		},
+		{
 			"name": "admin-stats",
 			"prefixes": [
 				"src/features/admin-stats/",

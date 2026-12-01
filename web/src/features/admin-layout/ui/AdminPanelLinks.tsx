@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { iconProps, ListHighlight, ListHighlightItem } from "@violet/ui";
 import { cn } from "cn";
 import { ChevronDown } from "lucide-react";
+import { type ReactElement, type ReactNode, useLayoutEffect, useState } from "react";
 import type { AdminNavEntry } from "../model/navigation";
 import "./admin-panel-links.css";
 
@@ -51,16 +52,48 @@ interface PanelEntryProps {
 	onNavigate?: () => void;
 }
 
+interface PanelBranchProps {
+	/** 当前页面属于此目录；目录收起时由标题接替子项的高亮。 */
+	current: boolean;
+	summary: ReactElement;
+	children: ReactNode;
+}
+
+/** 子链接常驻，由原生 details 即时控制 Tab 顺序；收起时标题先于隐藏叶项接管高亮。 */
+function PanelBranch({ current, summary, children }: PanelBranchProps) {
+	const [open, setOpen] = useState(current);
+	// 进入另一目录时揭示当前项；离开时不收起用户已打开的目录。
+	useLayoutEffect(() => {
+		if (current) setOpen(true);
+	}, [current]);
+	return (
+		<details
+			open={open}
+			onToggle={(event) => setOpen(event.currentTarget.open)}
+			className="group/branch"
+		>
+			<ListHighlightItem
+				active={current && !open}
+				aria-current={current && !open ? "location" : undefined}
+			>
+				{summary}
+			</ListHighlightItem>
+			{children}
+		</details>
+	);
+}
+
 function PanelEntry({ entry, index, active, counts, onNavigate }: PanelEntryProps) {
 	const style = { animationDelay: `${index * 30}ms` };
 	const Icon = entry.icon;
 	const { children, to } = entry;
 	if (children?.length) {
-		const current = children.some((item) => item.to === active && active !== undefined);
+		const current = active && matchEntry(children, active);
 		const meta = countText(children[0]?.to, counts);
 		return (
-			<details open={current || undefined} className="group/branch">
-				<ListHighlightItem>
+			<PanelBranch
+				current={!!current}
+				summary={
 					<summary
 						className={cn(
 							row,
@@ -82,7 +115,8 @@ function PanelEntry({ entry, index, active, counts, onNavigate }: PanelEntryProp
 							/>
 						</span>
 					</summary>
-				</ListHighlightItem>
+				}
+			>
 				<div className="grid gap-0.5 py-1 pl-3">
 					{children.map((child, index) => (
 						<PanelEntry
@@ -95,7 +129,7 @@ function PanelEntry({ entry, index, active, counts, onNavigate }: PanelEntryProp
 						/>
 					))}
 				</div>
-			</details>
+			</PanelBranch>
 		);
 	}
 	if (!to) return null;
