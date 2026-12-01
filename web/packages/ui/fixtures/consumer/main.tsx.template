@@ -125,6 +125,7 @@ function ScrollAreaPreview() {
 
 function ListHighlightPreview() {
 	const [folded, setFolded] = useState(true);
+	const [current, setCurrent] = useState("素材");
 	return <main>
 		<button type="button" onClick={() => setFolded(!folded)}>切换面板角度</button>
 		<div style={{ transformOrigin: "0 0", transform: folded ? "rotate(-4deg) scale(.6)" : undefined }}>
@@ -142,6 +143,21 @@ function ListHighlightPreview() {
 				</div>
 			</ListHighlight>
 		</div>
+		<ListHighlight>
+			<nav aria-label="栏目选择" style={{ display: "grid", gap: 4 }}>
+				{["素材", "音乐"].map((label) => <ListHighlightItem key={label} selected={current === label}>
+					<a href={label === "素材" ? "#media" : "#music"} aria-current={current === label ? "page" : undefined} onClick={() => setCurrent(label)} style={{ borderRadius: 8, padding: "8px 16px" }}>{label}</a>
+				</ListHighlightItem>)}
+				<ListHighlightItem selected><button type="button" disabled>不可用栏目</button></ListHighlightItem>
+				<ListHighlight>
+					<div role="group" aria-label="独立子目录">
+						<ListHighlightItem selected><a href="#media">当前子栏目</a></ListHighlightItem>
+						<ListHighlightItem><a href="#music">其他子栏目</a></ListHighlightItem>
+					</div>
+				</ListHighlight>
+			</nav>
+		</ListHighlight>
+		<p id={current === "素材" ? "media" : "music"}>当前栏目：{current}</p>
 	</main>;
 }
 

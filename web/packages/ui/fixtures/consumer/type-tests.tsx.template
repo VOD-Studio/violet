@@ -50,7 +50,7 @@ import { ListHighlight as LeafListHighlight, ListHighlightItem as LeafListHighli
 
 export function HighlightedActions() {
 	const props: Pick<ListHighlightProps, "mode"> = { mode: "pointer" };
-	return <><ListHighlight {...props}><ul><li><ListHighlightItem><button type="button">复制链接</button></ListHighlightItem></li></ul></ListHighlight><LeafListHighlight mode="active"><div><LeafListHighlightItem active><button type="button">存为图片</button></LeafListHighlightItem></div></LeafListHighlight></>;
+	return <><ListHighlight {...props}><nav><ListHighlightItem selected><a href="#guide" aria-current="page">指南</a></ListHighlightItem></nav></ListHighlight><LeafListHighlight mode="active"><div><LeafListHighlightItem active selected><button type="button">存为图片</button></LeafListHighlightItem></div></LeafListHighlight></>;
 }
 
 const linkCardProps: LinkCardProps = {

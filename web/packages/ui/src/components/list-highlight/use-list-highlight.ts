@@ -6,6 +6,7 @@ const ITEM = "[data-list-highlight-item]";
 const OWNER = "[data-list-highlight]";
 const DISABLED = ":disabled, [aria-disabled='true'], [data-disabled]";
 const SELECTED = `${ITEM}[data-list-highlight-active="true"], ${ITEM}[data-state="open"]`;
+const PERSISTENT_SELECTION = "data-list-highlight-selected";
 
 /** `pointer` 跟随悬停或键盘焦点，`focus` 跟随菜单的真实焦点，`active` 只读宿主标记的当前项。 */
 export type ListHighlightMode = "pointer" | "focus" | "active";
@@ -83,6 +84,7 @@ function attachListHighlight(
 	let hovered: HTMLElement | null = null;
 	let focused = focusTarget(root, root.ownerDocument.activeElement, mode);
 	let active: HTMLElement | null = null;
+	let visible = false;
 	let focusInside = root.contains(root.ownerDocument.activeElement);
 	let pointerZone: "outside" | "inside" | "disabled" = "outside";
 	let clearFrame = 0;
@@ -96,10 +98,19 @@ function attachListHighlight(
 		root.style.setProperty("--v-list-hl-radius", getComputedStyle(active).borderRadius);
 	};
 	const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+	const showHighlight = (next: HTMLElement | null) => {
+		const show = next !== null && !next.hasAttribute(PERSISTENT_SELECTION);
+		if (show === visible) return;
+		visible = show;
+		root.setAttribute("data-list-highlight-visible", String(show));
+	};
 
 	const setActive = (next: HTMLElement | null) => {
 		cancelClear();
-		if (next === active) return false;
+		if (next === active) {
+			showHighlight(next);
+			return false;
+		}
 		const jump = !active || !root.contains(active);
 		if (active) {
 			resize?.unobserve(active);
@@ -123,7 +134,7 @@ function attachListHighlight(
 				root.removeAttribute("data-list-highlight-jump");
 			}
 		}
-		root.setAttribute("data-list-highlight-visible", String(next !== null));
+		showHighlight(next);
 		return true;
 	};
 
@@ -198,6 +209,7 @@ function attachListHighlight(
 			"aria-disabled",
 			"data-disabled",
 			"data-list-highlight-active",
+			PERSISTENT_SELECTION,
 			"data-state",
 			"class",
 		],

@@ -58,6 +58,28 @@
 		outline: none;
 	}
 
+	.v-list-highlight__item[data-list-highlight-selected]:not(
+		:disabled,
+		[aria-disabled="true"],
+		[data-disabled]
+	) {
+		background-color: var(--selected);
+		background-image: linear-gradient(var(--selected-foreground), var(--selected-foreground));
+		background-repeat: no-repeat;
+		background-position: left 3px center;
+		background-size: 2px min(0.875rem, 60%);
+		color: var(--selected-foreground);
+	}
+
+	.v-list-highlight__item[data-list-highlight-selected]:dir(rtl) {
+		background-position: right 3px center;
+	}
+
+	.v-list-highlight__item[data-list-highlight-selected]:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: -2px;
+	}
+
 	.v-list-highlight[data-motion="reduce"]::before,
 	[data-motion="reduce"] .v-list-highlight::before {
 		transition: none;

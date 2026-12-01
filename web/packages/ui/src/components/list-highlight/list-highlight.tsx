@@ -38,17 +38,21 @@ export function ListHighlight({
 	);
 }
 
-/** 子元素保留自己的原生语义、属性、事件与 ref；active 由列表宿主持有。 */
+/** 子元素保留原生语义；滑块目标与持久选中均由宿主传入，二者互不替代。 */
 export interface ListHighlightItemProps extends Omit<HTMLAttributes<HTMLElement>, "children"> {
 	children: ReactElement;
 	ref?: Ref<HTMLElement>;
+	/** 没有临时悬停或焦点目标时，滑块回落到此项。 */
 	active?: boolean;
+	/** 始终显示选中色与内侧标记；链接的 `aria-current` 等语义仍由宿主设置。 */
+	selected?: boolean;
 }
 
 /** 标记可跟随的条目；不额外渲染包裹元素。 */
 export function ListHighlightItem({
 	children,
 	active,
+	selected,
 	className,
 	...props
 }: ListHighlightItemProps) {
@@ -58,6 +62,7 @@ export function ListHighlightItem({
 			className={cn("v-list-highlight__item", className)}
 			data-list-highlight-item=""
 			data-list-highlight-active={active || undefined}
+			data-list-highlight-selected={selected || undefined}
 		>
 			{children}
 		</Slot.Root>
