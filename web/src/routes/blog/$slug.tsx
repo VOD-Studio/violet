@@ -10,8 +10,9 @@ import { seriesKeys } from "@features/series/api/keys";
 import { fetchChapterContext, fetchSeriesBySlug } from "@features/series/api/queries";
 import { settingsKeys } from "@features/settings/api/keys";
 import { fetchAnnouncements, fetchSettings } from "@features/settings/api/queries";
+import { ApiError } from "@shared/api/error";
 import { SITE_URL } from "@shared/config/env";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, notFound } from "@tanstack/react-router";
 import { BlogDetailPage } from "@widgets/BlogDetailPage";
 
 function BlogDetailRoute() {
@@ -59,10 +60,15 @@ export const Route = createFileRoute("/blog/$slug")({
 		);
 		void Promise.allSettled([announcements, persona, series]);
 		const layout = Promise.allSettled([settings, chapter]);
-		const post = await queryClient.ensureQueryData({
-			queryKey: postKeys.detail(params.slug),
-			queryFn: () => fetchPostBySlug(params.slug),
-		});
+		const post = await queryClient
+			.ensureQueryData({
+				queryKey: postKeys.detail(params.slug),
+				queryFn: () => fetchPostBySlug(params.slug),
+			})
+			.catch((error: unknown) => {
+				if (error instanceof ApiError && error.status === 404) throw notFound();
+				throw error;
+			});
 		// 浏览器里导航不等版面数据：壳层的多半已在缓存，系列归属到了再补。
 		if (typeof window === "undefined") await layout;
 		// 批注摘要按访客身份过滤：服务端预取没有访客 cookie，只会拿到空表并作为新鲜数据脱水，
