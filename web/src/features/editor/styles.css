@@ -19,6 +19,13 @@
 	box-shadow: 0 0 0 6px color-mix(in oklab, var(--decoration) 8%, transparent);
 }
 
+.ProseMirror > .editor-block-dragging {
+	border-radius: 0.5rem;
+	opacity: 0.45;
+	background: color-mix(in oklab, var(--decoration) 8%, transparent);
+	box-shadow: 0 0 0 6px color-mix(in oklab, var(--decoration) 8%, transparent);
+}
+
 /* 占位符（at-rule，Tiptap 在空段落上加 .is-empty.is-editor-empty:before） */
 .ProseMirror p.is-editor-empty:first-child::before {
 	content: attr(data-placeholder);

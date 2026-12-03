@@ -622,21 +622,42 @@ test("写文章工作台：实时预览、转载原文与逐篇互动开关落�
 	await page.getByRole("textbox", { name: "文章标题" }).fill("架构工作台验收");
 	await page.getByRole("textbox", { name: "文章 slug" }).fill("workbench-e2e");
 
-	// 在编辑器输入正文并验证块级悬浮操作槽（+ / ⋮⋮）与无横向溢出
+	// 在编辑器输入两段正文并验证块级操作槽（拖动排序 + 轻点开菜单）与无横向溢出
 	const prose = page.locator(".ProseMirror").first();
 	await prose.click();
 	await page.keyboard.type("这是一段实时预览正文");
+	await page.keyboard.press("Enter");
+	await page.keyboard.type("第二段可拖动排序");
+
 	const firstBlock = prose.locator("p").first();
+	const secondBlock = prose.locator("p").nth(1);
 	await firstBlock.hover();
 	const gutter = page.getByTestId("editor-block-gutter");
 	await expect(gutter).toBeVisible();
+
+	// 按住 ⋮⋮ 将第一段拖到第二段下方，直接完成排序
+	const grip = gutter.getByRole("button", { name: "块操作" });
+	const gripBox = await grip.boundingBox();
+	const secondBox = await secondBlock.boundingBox();
+	if (!gripBox || !secondBox) throw new Error("未获取到块手柄或段落位置");
+	await page.mouse.move(gripBox.x + gripBox.width / 2, gripBox.y + gripBox.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(gripBox.x + gripBox.width / 2, secondBox.y + secondBox.height + 8, {
+		steps: 6,
+	});
+	await expect(page.getByTestId("editor-block-drop-line")).toBeVisible();
+	await page.mouse.up();
+	await expect(prose.locator("p").first()).toContainText("第二段可拖动排序");
+	await expect(prose.locator("p").nth(1)).toContainText("这是一段实时预览正文");
+
+	// 轻点 ⋮⋮ 打开菜单（无上移/下移），删除第一段恢复单段正文
+	await prose.locator("p").first().hover();
 	await gutter.getByRole("button", { name: "块操作" }).click();
-	await page.getByRole("menuitem", { name: "复制一份" }).click();
-	await expect(prose.locator("p")).toHaveCount(2);
-	await prose.locator("p").nth(1).hover();
-	await gutter.getByRole("button", { name: "块操作" }).click();
+	await expect(page.getByRole("menuitem", { name: "上移" })).toHaveCount(0);
+	await expect(page.getByRole("menuitem", { name: "下移" })).toHaveCount(0);
 	await page.getByRole("menuitem", { name: "删除" }).click();
 	await expect(prose.locator("p")).toHaveCount(1);
+	await expect(prose.locator("p").first()).toContainText("这是一段实时预览正文");
 
 	const editorOverflow = await page
 		.getByTestId("editor-workspace")

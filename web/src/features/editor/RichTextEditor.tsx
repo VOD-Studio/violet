@@ -71,9 +71,10 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 		const features = useMemo(() => resolveFeatures(disabledFeatures), [disabledFeatures]);
 		// Slash 菜单选中的文章嵌入，非 null 时打开它的选择弹层
 		const [embedPick, setEmbedPick] = useState<ArticleEmbedDefinition | null>(null);
-		// 画布模式下的块级悬浮操作槽状态（+ 插入 / ⋮⋮ 块操作菜单）
+		// 画布模式下的块级悬浮操作槽状态（+ 插入 / ⋮⋮ 拖动排序与块操作菜单）
 		const [hoveredBlock, setHoveredBlock] = useState<HoveredBlock | null>(null);
 		const [blockMenuOpen, setBlockMenuOpen] = useState(false);
+		const [blockDragging, setBlockDragging] = useState(false);
 
 		const handlePickImage = useCallback(() => {
 			if (onPickImageRef.current) {
@@ -235,19 +236,19 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 
 		const handleCanvasMouseMove = useCallback(
 			(e: React.MouseEvent<HTMLDivElement>) => {
-				if (!isCanvas || !editor || blockMenuOpen) return;
+				if (!isCanvas || !editor || blockMenuOpen || blockDragging) return;
 				const hit = resolveHoveredBlock(editor, e.clientY, e.currentTarget);
 				if (!hit) return;
 				setHoveredBlock((prev) =>
 					prev && prev.index === hit.index && prev.top === hit.top ? prev : hit,
 				);
 			},
-			[isCanvas, editor, blockMenuOpen],
+			[isCanvas, editor, blockMenuOpen, blockDragging],
 		);
 
 		const handleCanvasMouseLeave = useCallback(() => {
-			if (!blockMenuOpen) setHoveredBlock(null);
-		}, [blockMenuOpen]);
+			if (!blockMenuOpen && !blockDragging) setHoveredBlock(null);
+		}, [blockMenuOpen, blockDragging]);
 
 		return (
 			<div
@@ -308,9 +309,11 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 						{isCanvas && editor ? (
 							<EditorBlockGutter
 								editor={editor}
+								wrapper={scrollContainer}
 								block={hoveredBlock}
 								menuOpen={blockMenuOpen}
 								onMenuOpenChange={setBlockMenuOpen}
+								onDraggingChange={setBlockDragging}
 								onClear={() => setHoveredBlock(null)}
 							/>
 						) : null}
