@@ -19,10 +19,11 @@ import {
 	SelectValue,
 	Switch,
 	Tag,
+	TagInput,
 	Textarea,
 } from "@violet/ui";
 import { ExternalLink, Trash2 } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
 	type Control,
 	Controller,
@@ -92,7 +93,6 @@ export function PostEditorSidebar({
 	deleting = false,
 }: PostEditorSidebarProps) {
 	const [internalTab, setInternalTab] = useState<EditorSidebarTab>("settings");
-	const [tagInput, setTagInput] = useState("");
 	const { data: tags = [] } = useTags();
 	const excerpt = useWatch({ control, name: "excerpt" }) ?? "";
 	const source = useWatch({ control, name: "source" }) ?? "original";
@@ -132,31 +132,29 @@ export function PostEditorSidebar({
 
 						<section className="space-y-2 py-4">
 							<Label htmlFor="sidebar-slug">链接</Label>
-							<div className="flex h-9 items-center rounded-xl bg-muted/60 px-3 transition-colors focus-within:bg-background focus-within:ring-2 focus-within:ring-ring/30">
-								<span className="shrink-0 select-none font-mono text-xs text-muted-foreground">
-									/blog/
-								</span>
-								<Controller
-									control={control}
-									name="slug"
-									render={({ field }) => (
-										<Input
-											id="sidebar-slug"
-											value={field.value}
-											onChange={(e) => {
-												onSlugManualChange?.();
-												field.onChange(e.target.value);
-											}}
-											placeholder="url-slug"
-											aria-label="链接地址"
-											variant="plain"
-											controlSize="sm"
-											className="font-mono text-xs"
-											classNames={{ control: "min-w-0 flex-1 px-0" }}
-										/>
-									)}
-								/>
-							</div>
+							<Controller
+								control={control}
+								name="slug"
+								render={({ field }) => (
+									<Input
+										id="sidebar-slug"
+										leading="/blog/"
+										controlSize="sm"
+										value={field.value}
+										onChange={(e) => {
+											onSlugManualChange?.();
+											field.onChange(e.target.value);
+										}}
+										placeholder="url-slug"
+										aria-label="链接地址"
+										aria-invalid={errors?.slug ? true : undefined}
+										className="font-mono text-xs"
+										classNames={{
+											leading: "font-mono text-xs text-muted-foreground",
+										}}
+									/>
+								)}
+							/>
 							{errors?.slug ? (
 								<p className="text-xs text-destructive">{errors.slug.message}</p>
 							) : null}
@@ -238,76 +236,45 @@ export function PostEditorSidebar({
 								name="tags"
 								render={({ field }) => {
 									const selected = field.value ?? [];
-									const addTagByName = (raw: string) => {
-										const normalized = raw.trim();
-										if (!normalized) return;
-										const matched = tags.find(
-											(t) =>
-												t.name.toLowerCase() === normalized.toLowerCase(),
-										);
-										if (!matched) {
-											toast.info(
-												`标签「${normalized}」不存在，请先在标签管理中创建`,
-											);
-											return;
-										}
-										if (!selected.includes(matched.name)) {
-											field.onChange([...selected, matched.name]);
-										}
-										setTagInput("");
-									};
-									const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-										if (e.key === "Enter") {
-											e.preventDefault();
-											addTagByName(tagInput);
-										} else if (
-											e.key === "Backspace" &&
-											!tagInput &&
-											selected.length > 0
-										) {
-											field.onChange(selected.slice(0, -1));
-										}
-									};
+									const tagNames = tags.map((t) => t.name);
 									const remaining = tags.filter(
-										(t) =>
-											!selected.includes(t.name) &&
-											(!tagInput.trim() ||
-												t.name
-													.toLowerCase()
-													.includes(tagInput.trim().toLowerCase())),
+										(t) => !selected.includes(t.name),
 									);
 									return (
 										<div className="space-y-2">
-											<div className="flex min-h-9 flex-wrap items-center gap-1.5 rounded-xl bg-muted/60 px-2.5 py-1.5 transition-colors focus-within:bg-background focus-within:ring-2 focus-within:ring-ring/30">
-												{selected.map((name) => (
-													<Tag
-														key={name}
-														size="sm"
-														className="bg-card shadow-2xs"
-														onRemove={() =>
-															field.onChange(
-																selected.filter((x) => x !== name),
-															)
-														}
-													>
-														{name}
-													</Tag>
-												))}
-												<input
-													id="sidebar-tag-input"
-													type="text"
-													value={tagInput}
-													onChange={(e) => setTagInput(e.target.value)}
-													onKeyDown={onKeyDown}
-													placeholder={
-														selected.length === 0
-															? "回车添加标签"
-															: "回车添加"
+											<TagInput
+												id="sidebar-tag-input"
+												controlSize="sm"
+												value={selected}
+												onValueChange={field.onChange}
+												suggestions={tagNames}
+												normalize={(raw) => {
+													const trimmed = raw.trim();
+													const matched = tags.find(
+														(t) =>
+															t.name.toLowerCase() ===
+															trimmed.toLowerCase(),
+													);
+													return matched ? matched.name : trimmed;
+												}}
+												validate={(tag) => {
+													const exists = tags.some(
+														(t) =>
+															t.name.toLowerCase() ===
+															tag.toLowerCase(),
+													);
+													return exists
+														? null
+														: `标签「${tag}」不存在，请先在标签管理中创建`;
+												}}
+												onReject={(rejection) => {
+													if (rejection.reason === "invalid") {
+														toast.info(rejection.message);
 													}
-													aria-label="添加标签"
-													className="min-w-20 flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
-												/>
-											</div>
+												}}
+												placeholder="回车添加标签"
+												aria-label="添加标签"
+											/>
 											{remaining.length > 0 && (
 												<div className="flex flex-wrap gap-1">
 													{remaining.slice(0, 8).map((tag) => (

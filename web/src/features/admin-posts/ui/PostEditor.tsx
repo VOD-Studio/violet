@@ -49,7 +49,6 @@ import { useNavigate } from "@tanstack/react-router";
 import {
 	Button,
 	ConfirmDialog,
-	Input,
 	Segmented,
 	Sheet,
 	SheetBody,
@@ -781,14 +780,13 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 				<div className="flex min-h-0 flex-1 overflow-hidden">
 					<div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-6 py-8 md:px-16 md:py-12">
 						<div className="mx-auto flex w-full max-w-175 flex-col gap-3">
-							<Input
+							<input
+								type="text"
 								value={initialData?.title ?? ""}
 								readOnly
 								placeholder="文章标题…"
-								variant="plain"
-								controlSize="lg"
-								className="text-3xl font-semibold tracking-tight md:text-[34px]"
-								classNames={{ control: "px-2" }}
+								aria-label="文章标题"
+								className="w-full border-0 bg-transparent px-2 text-3xl font-semibold tracking-tight text-foreground placeholder:text-muted-foreground/60 focus:outline-none md:text-[34px]"
 							/>
 							<div className="space-y-3 px-2 pt-6">
 								<div className="h-4 w-3/4 animate-pulse rounded bg-muted" />
@@ -860,7 +858,8 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 								{seriesLabel}
 							</p>
 						) : null}
-						<Input
+						<input
+							type="text"
 							{...register("title", {
 								onChange: (e) => {
 									if (!isEdit && !slugTouched.current) {
@@ -872,10 +871,7 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 							aria-label="文章标题"
 							aria-invalid={errors.title ? true : undefined}
 							aria-describedby={errors.title ? "post-title-error" : undefined}
-							variant="plain"
-							controlSize="lg"
-							className="text-3xl font-semibold tracking-tight md:text-[34px]"
-							classNames={{ control: "px-2" }}
+							className="w-full rounded-md border-0 bg-transparent px-2 py-1 text-3xl font-semibold tracking-tight text-foreground placeholder:text-muted-foreground/55 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 md:text-[34px]"
 						/>
 						{errors.title ? (
 							<p id="post-title-error" className="mt-1 px-2 text-xs text-destructive">
@@ -894,7 +890,8 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 									control={control}
 									name="slug"
 									render={({ field }) => (
-										<Input
+										<input
+											type="text"
 											ref={field.ref}
 											value={field.value}
 											onChange={(e) => {
@@ -907,10 +904,9 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 											aria-describedby={
 												errors.slug ? "post-slug-error" : undefined
 											}
-											variant="plain"
-											controlSize="sm"
-											className="h-6 font-mono text-xs"
-											classNames={{ control: "min-w-0 flex-1 px-0" }}
+											className={`h-6 min-w-0 flex-1 rounded-xs border-0 bg-transparent px-0.5 font-mono text-xs text-muted-foreground placeholder:text-muted-foreground/50 focus:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 ${
+												errors.slug ? "text-destructive" : ""
+											}`}
 										/>
 									)}
 								/>
