@@ -4,6 +4,7 @@ import type { PageQuery } from "@shared/api/types";
 export const resumeKeys = {
 	all: ["resumes"] as const,
 	mineList: () => [...resumeKeys.all, "mine", "list"] as const,
+	mineQuota: () => [...resumeKeys.all, "mine", "quota"] as const,
 	mineDetail: (id: string) => [...resumeKeys.all, "mine", "detail", id] as const,
 	revisions: (id: string) => [...resumeKeys.all, "mine", "revisions", id] as const,
 	sitePublic: () => [...resumeKeys.all, "public", "site"] as const,

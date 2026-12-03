@@ -8,6 +8,7 @@ import type {
 	ResumeAdminSettingsDTO,
 	ResumeDetailDTO,
 	ResumeExportJSONDTO,
+	ResumeQuotaDTO,
 	ResumeRevisionDTO,
 	ResumeSummaryDTO,
 	SaveResumePayload,
@@ -16,6 +17,9 @@ import type {
 
 export const fetchMyResumes = (): Promise<ResumeSummaryDTO[]> =>
 	apiGet<ResumeSummaryDTO[]>("/me/resumes");
+
+export const fetchMyResumeQuota = (): Promise<ResumeQuotaDTO> =>
+	apiGet<ResumeQuotaDTO>("/me/resumes/quota");
 
 export const fetchMyResume = (id: string): Promise<ResumeDetailDTO> =>
 	apiGet<ResumeDetailDTO>(`/me/resumes/${encodeURIComponent(id)}`);

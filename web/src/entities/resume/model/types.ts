@@ -12,16 +12,39 @@ export type ResumeSectionType =
 	| "skills"
 	| "awards"
 	| "publications"
+	| "certifications"
+	| "languages"
+	| "research"
+	| "portfolio"
 	| "custom";
 
-export type ResumeTemplateId = "classic-mono" | "editorial-split" | "compact-ats";
+export type ResumeTemplateId =
+	| "classic-mono"
+	| "editorial-split"
+	| "compact-ats"
+	| "airy-grid"
+	| "timeline"
+	| "soft-band"
+	| "serif-center";
 
 export type ResumeFontScale = "compact" | "normal" | "relaxed";
 
 export type ResumePaperSize = "A4" | "Letter";
 
+export type ResumeBulletKind = "do" | "res" | "bg" | "hard" | "sol";
+
+export type ResumeTypedLinkKind =
+	| "repo"
+	| "live"
+	| "demo"
+	| "doc"
+	| "article"
+	| "video"
+	| "store"
+	| "other";
+
 export interface ResumeThemeConfig {
-	/** 强调色 6 位十六进制值，如 #18181b */
+	/** 强调色 6 位十六进制值，如 #2f5d8a */
 	accent_color: string;
 	font_scale: ResumeFontScale;
 	paper_size: ResumePaperSize;
@@ -31,10 +54,18 @@ export interface ResumeThemeConfig {
 
 export interface ResumePrivacyMask {
 	hide_phone: boolean;
+	hide_wechat?: boolean;
 	hide_email: boolean;
 	hide_location: boolean;
 	hide_avatar: boolean;
+	hide_salary?: boolean;
+	/** 默认 false，即个人信息不对外展示 */
+	show_personal_info?: boolean;
+	/** 为 true 时使用雇主对外代称替换真实公司名 */
+	alias_org?: boolean;
 	hidden_section_ids: string[];
+	hidden_bullet_ids?: string[];
+	watermark?: string;
 }
 
 export interface ResumeLink {
@@ -43,16 +74,80 @@ export interface ResumeLink {
 	url: string;
 }
 
+export interface ResumeKeyValueItem {
+	id: string;
+	label: string;
+	value: string;
+}
+
+export interface ResumeJobIntent {
+	role?: string;
+	city?: string;
+	/** 期望薪资，公开主简历默认隐藏 */
+	salary?: string;
+	availability?: string;
+	work_type?: string;
+}
+
+export interface ResumeBullet {
+	id: string;
+	kind: ResumeBulletKind;
+	text: string;
+	/** 为 true 时在纸面和对外视图中省略 */
+	hidden?: boolean;
+}
+
+export interface ResumeTypedLink {
+	id: string;
+	kind: ResumeTypedLinkKind;
+	label: string;
+	url?: string;
+	/** 私有仓库仅展示标签，不输出 URL */
+	is_private?: boolean;
+}
+
+export interface ResumeSubProject {
+	id: string;
+	title: string;
+	subtitle?: string;
+	start_date?: string;
+	end_date?: string;
+	is_current?: boolean;
+	bullets?: ResumeBullet[];
+	hidden?: boolean;
+}
+
+export interface ResumeExperienceRole {
+	id: string;
+	title: string;
+	department?: string;
+	employment_type?: string;
+	location?: string;
+	team_info?: string;
+	start_date?: string;
+	end_date?: string;
+	is_current?: boolean;
+	summary_md?: string;
+	bullets?: ResumeBullet[];
+	sub_projects?: ResumeSubProject[];
+	tags?: string[];
+	hidden?: boolean;
+}
+
 export interface ResumeBasics {
 	name: string;
+	english_name?: string;
 	headline: string;
 	avatar_media_id?: string;
 	avatar_url?: string;
 	email: string;
 	phone: string;
+	wechat?: string;
 	location: string;
 	website: string;
 	links: ResumeLink[];
+	personal_info?: ResumeKeyValueItem[];
+	intent?: ResumeJobIntent | null;
 	summary_md: string;
 }
 
@@ -60,13 +155,25 @@ export interface ResumeSectionItem {
 	id: string;
 	visible: boolean;
 	title: string;
+	/** 对外代称（如「某头部支付公司」），启用 alias_org 时替换 title */
+	public_alias?: string;
+	/** 机构说明（如「金融科技 · 约 2,000 人」） */
+	org_note?: string;
 	subtitle: string;
+	employment_type?: string;
+	team_info?: string;
+	/** 项目量化指标/亮点 */
+	metrics?: string;
 	location?: string;
 	url?: string;
 	start_date?: string;
 	end_date?: string;
 	is_current?: boolean;
 	description_md: string;
+	bullets?: ResumeBullet[];
+	roles?: ResumeExperienceRole[];
+	sub_projects?: ResumeSubProject[];
+	links?: ResumeTypedLink[];
 	tags: string[];
 	/** 快照导入自站内项目时的来源项目 ID */
 	source_project_id?: string;
@@ -90,11 +197,18 @@ export interface ResumeDocument {
 	sections: ResumeSection[];
 }
 
+export interface ResumeQuotaDTO {
+	count: number;
+	max_per_user: number;
+}
+
 export interface ResumeSummaryDTO {
 	id: string;
 	title: string;
 	locale: string;
 	template_id: ResumeTemplateId;
+	theme_config: ResumeThemeConfig;
+	draft_doc: ResumeDocument;
 	is_published: boolean;
 	is_primary_public: boolean;
 	has_unpublished_changes: boolean;

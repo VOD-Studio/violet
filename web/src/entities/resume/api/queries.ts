@@ -15,6 +15,7 @@ import {
 	fetchAdminPublicResumes,
 	fetchAdminResumeSettings,
 	fetchMyResume,
+	fetchMyResumeQuota,
 	fetchMyResumeRevisions,
 	fetchMyResumes,
 	fetchSitePublicResume,
@@ -32,6 +33,13 @@ export const useMyResumes = (enabled = true) =>
 	useQuery({
 		queryKey: resumeKeys.mineList(),
 		queryFn: fetchMyResumes,
+		enabled,
+	});
+
+export const useMyResumeQuota = (enabled = true) =>
+	useQuery({
+		queryKey: resumeKeys.mineQuota(),
+		queryFn: fetchMyResumeQuota,
 		enabled,
 	});
 
@@ -71,6 +79,7 @@ export const useCreateMyResume = () => {
 		onSuccess: (created) => {
 			qc.setQueryData(resumeKeys.mineDetail(created.id), created);
 			void qc.invalidateQueries({ queryKey: resumeKeys.mineList() });
+			void qc.invalidateQueries({ queryKey: resumeKeys.mineQuota() });
 		},
 	});
 };
@@ -81,6 +90,7 @@ export const useCloneMyResume = () => {
 		mutationFn: ({ id, title }: { id: string; title?: string }) => cloneMyResume(id, title),
 		onSuccess: () => {
 			void qc.invalidateQueries({ queryKey: resumeKeys.mineList() });
+			void qc.invalidateQueries({ queryKey: resumeKeys.mineQuota() });
 		},
 	});
 };
@@ -104,6 +114,7 @@ export const useDeleteMyResume = () => {
 		onSuccess: (_data, vars) => {
 			qc.removeQueries({ queryKey: resumeKeys.mineDetail(vars.id) });
 			void qc.invalidateQueries({ queryKey: resumeKeys.mineList() });
+			void qc.invalidateQueries({ queryKey: resumeKeys.mineQuota() });
 		},
 	});
 };
@@ -152,6 +163,7 @@ export const useImportMyResumeJSON = () => {
 		mutationFn: (payload: ResumeExportJSONDTO) => importMyResumeJSON(payload),
 		onSuccess: () => {
 			void qc.invalidateQueries({ queryKey: resumeKeys.mineList() });
+			void qc.invalidateQueries({ queryKey: resumeKeys.mineQuota() });
 		},
 	});
 };
