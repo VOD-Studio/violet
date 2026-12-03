@@ -1,4 +1,4 @@
-import type { CommentListQuery } from "../model/types";
+import type { CommentListQuery, CommentType } from "../model/types";
 
 /** commentKeys - 评论 query key 工厂 */
 export const commentKeys = {
@@ -8,6 +8,10 @@ export const commentKeys = {
 	lists: () => [...commentKeys.all, "list"] as const,
 	/** 具体列表查询（按状态 + anchor + 分页） */
 	list: (query: CommentListQuery) => [...commentKeys.lists(), query] as const,
+	/** 各状态聚合计数维度 */
+	countsRoot: () => [...commentKeys.all, "counts"] as const,
+	/** 按类型筛选的各状态评论数 */
+	counts: (type?: CommentType) => [...commentKeys.countsRoot(), type ?? "all"] as const,
 	/** 待审核列表维度 */
 	pending: () => [...commentKeys.all, "pending"] as const,
 	/** 待审核列表查询（按分页） */
