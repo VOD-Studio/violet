@@ -23,6 +23,7 @@ func registerResumeRoutes(v1 chi.Router, d *Deps) {
 		r.Use(d.SessionAuth)
 		r.Use(middleware.RequirePermission(d.PermissionChecker, permission.ResumeSelf.String()))
 		r.Get("/", d.Resume.ListMine)
+		r.Get("/quota", d.Resume.GetQuota)
 		r.Post("/", d.Resume.Create)
 		r.Post("/import", d.Resume.ImportJSON)
 		r.Get("/{id}", d.Resume.GetMine)

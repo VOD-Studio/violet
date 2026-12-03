@@ -34,6 +34,7 @@ func TestResumeRoutesExposePublicWorkspaceAndAdminEndpoints(t *testing.T) {
 	require.Contains(t, routes, "GET /resume")
 	require.Contains(t, routes, "GET /users/{username}/resume")
 	require.Contains(t, routes, "GET /me/resumes/")
+	require.Contains(t, routes, "GET /me/resumes/quota")
 	require.Contains(t, routes, "POST /me/resumes/")
 	require.Contains(t, routes, "POST /me/resumes/import")
 	require.Contains(t, routes, "PUT /me/resumes/{id}")

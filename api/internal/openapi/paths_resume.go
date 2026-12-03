@@ -4,7 +4,7 @@ import "github.com/getkin/kin-openapi/openapi3"
 
 func registerResumePaths(t *openapi3.T) {
 	registerSchema(t, "ResumeThemeConfig", openapi3.Schemas{
-		"accent_color":   reqStr("强调色十六进制色值，如 #18181b"),
+		"accent_color":   reqStr("强调色十六进制色值，如 #2f5d8a"),
 		"font_scale":     strEnum("字号档位", "compact", "normal", "relaxed"),
 		"paper_size":     strEnum("纸张规格", "A4", "Letter"),
 		"page_margin_mm": optInt("页边距（毫米，8–24）"),
@@ -12,11 +12,17 @@ func registerResumePaths(t *openapi3.T) {
 
 	registerSchema(t, "ResumePrivacyMask", openapi3.Schemas{
 		"hide_phone":         optBool("隐藏联系电话"),
+		"hide_wechat":        optBool("隐藏微信号"),
 		"hide_email":         optBool("隐藏联系邮箱"),
 		"hide_location":      optBool("隐藏所在城市"),
 		"hide_avatar":        optBool("隐藏头像"),
+		"hide_salary":        optBool("隐藏求职意向中的期望薪资"),
+		"show_personal_info": optBool("是否展示自定义个人信息（默认 false）"),
+		"alias_org":          optBool("是否用对外代称替换雇主名称并隐藏机构说明"),
 		"hidden_section_ids": strArray("强制隐藏的区块 ID 列表"),
-	}, "hide_phone", "hide_email", "hide_location", "hide_avatar", "hidden_section_ids")
+		"hidden_bullet_ids":  strArray("强制隐藏的要点 ID 列表"),
+		"watermark":          optStr("页脚水印文本"),
+	}, "hide_phone", "hide_wechat", "hide_email", "hide_location", "hide_avatar", "hide_salary", "show_personal_info", "alias_org", "hidden_section_ids")
 
 	registerSchema(t, "ResumeLink", openapi3.Schemas{
 		"id":    reqStr("链接稳定标识"),
@@ -24,16 +30,77 @@ func registerResumePaths(t *openapi3.T) {
 		"url":   reqStr("安全外部链接（http/https/mailto）"),
 	}, "id", "label", "url")
 
+	registerSchema(t, "ResumeKeyValueItem", openapi3.Schemas{
+		"id":    reqStr("键值项稳定标识"),
+		"label": reqStr("字段名"),
+		"value": reqStr("字段值"),
+	}, "id", "label", "value")
+
+	registerSchema(t, "ResumeJobIntent", openapi3.Schemas{
+		"role":         optStr("期望岗位"),
+		"city":         optStr("期望城市"),
+		"salary":       optStr("期望薪资（公开默认隐藏）"),
+		"availability": optStr("到岗时间"),
+		"work_type":    optStr("工作形式"),
+	})
+
+	registerSchema(t, "ResumeBullet", openapi3.Schemas{
+		"id":     reqStr("要点稳定标识"),
+		"kind":   strEnum("要点语义类型", "do", "res", "bg", "hard", "sol"),
+		"text":   reqStr("要点正文（安全 Markdown 子集）"),
+		"hidden": optBool("是否在简历中隐藏"),
+	}, "id", "kind", "text")
+
+	registerSchema(t, "ResumeTypedLink", openapi3.Schemas{
+		"id":         reqStr("链接稳定标识"),
+		"kind":       strEnum("链接分类", "repo", "live", "demo", "doc", "article", "video", "store", "other"),
+		"label":      reqStr("显示名称"),
+		"url":        optStr("目标地址（私有仓库对外隐藏）"),
+		"is_private": optBool("是否私有地址"),
+	}, "id", "kind", "label")
+
+	registerSchema(t, "ResumeSubProject", openapi3.Schemas{
+		"id":         reqStr("子项目稳定标识"),
+		"title":      reqStr("子项目名称"),
+		"subtitle":   optStr("角色与团队规模"),
+		"start_date": optStr("起始时间"),
+		"end_date":   optStr("结束时间"),
+		"is_current": optBool("是否至今"),
+		"bullets":    refArray("子项目要点列表", "ResumeBullet"),
+		"hidden":     optBool("是否隐藏"),
+	}, "id", "title")
+
+	registerSchema(t, "ResumeExperienceRole", openapi3.Schemas{
+		"id":              reqStr("职位稳定标识"),
+		"title":           reqStr("职位名称"),
+		"department":      optStr("所属部门"),
+		"employment_type": optStr("雇佣类型"),
+		"location":        optStr("办公地点"),
+		"team_info":       optStr("团队规模或晋升说明"),
+		"start_date":      optStr("起始时间"),
+		"end_date":        optStr("结束时间"),
+		"is_current":      optBool("是否至今"),
+		"summary_md":      optStr("职位一句话概述"),
+		"bullets":         refArray("职位要点列表", "ResumeBullet"),
+		"sub_projects":    refArray("职位下子项目列表", "ResumeSubProject"),
+		"tags":            strArray("技术栈标签"),
+		"hidden":          optBool("是否隐藏"),
+	}, "id", "title")
+
 	registerSchema(t, "ResumeBasics", openapi3.Schemas{
 		"name":            reqStr("姓名或对外署名"),
+		"english_name":    optStr("英文名或拼音署名"),
 		"headline":        reqStr("求职意向或职业头衔"),
 		"avatar_media_id": optStr("本站媒体库素材 UUID"),
 		"avatar_url":      optStr("头像相对路径（/uploads/...）"),
 		"email":           reqStr("联系邮箱"),
 		"phone":           reqStr("联系电话"),
+		"wechat":          optStr("微信号"),
 		"location":        reqStr("所在城市"),
 		"website":         reqStr("个人主页"),
 		"links":           refArray("外部链接列表", "ResumeLink"),
+		"personal_info":   refArray("自定义个人信息键值列表（公开默认隐藏）", "ResumeKeyValueItem"),
+		"intent":          optRef("独立求职意向块", "ResumeJobIntent"),
 		"summary_md":      reqStr("个人简介（安全 Markdown 子集）"),
 	}, "name", "headline", "email", "phone", "location", "website", "links", "summary_md")
 
@@ -41,13 +108,22 @@ func registerResumePaths(t *openapi3.T) {
 		"id":                reqStr("条目稳定标识"),
 		"visible":           optBool("是否对外可见"),
 		"title":             reqStr("主标题"),
+		"public_alias":      optStr("对外代称（启用 alias_org 时替换主标题）"),
+		"org_note":          optStr("机构说明"),
 		"subtitle":          reqStr("副标题"),
+		"employment_type":   optStr("雇佣或项目性质"),
+		"team_info":         optStr("团队规模或一句话说明"),
+		"metrics":           optStr("项目指标/亮点"),
 		"location":          optStr("地点"),
 		"url":               optStr("相关链接"),
 		"start_date":        optStr("起始时间"),
 		"end_date":          optStr("结束时间"),
 		"is_current":        optBool("是否至今"),
 		"description_md":    reqStr("条目描述（安全 Markdown 子集）"),
+		"bullets":           refArray("结构化要点列表", "ResumeBullet"),
+		"roles":             refArray("同公司多职位列表", "ResumeExperienceRole"),
+		"sub_projects":      refArray("条目下子项目列表", "ResumeSubProject"),
+		"links":             refArray("带类型链接列表", "ResumeTypedLink"),
 		"tags":              strArray("技能/技术标签"),
 		"source_project_id": optStr("站内项目来源 ID"),
 		"source_repo":       optStr("GitHub 仓库来源 owner/repo"),
@@ -56,7 +132,7 @@ func registerResumePaths(t *openapi3.T) {
 
 	registerSchema(t, "ResumeSection", openapi3.Schemas{
 		"id":      reqStr("区块稳定标识"),
-		"type":    strEnum("区块类型", "experience", "projects", "education", "skills", "awards", "publications", "custom"),
+		"type":    strEnum("区块类型", "experience", "projects", "education", "skills", "awards", "publications", "certifications", "languages", "research", "portfolio", "custom"),
 		"title":   reqStr("区块标题"),
 		"visible": optBool("区块是否可见"),
 		"items":   refArray("区块有序条目", "ResumeSectionItem"),
@@ -68,11 +144,18 @@ func registerResumePaths(t *openapi3.T) {
 		"sections":       refArray("有序区块列表", "ResumeSection"),
 	}, "schema_version", "basics", "sections")
 
+	registerSchema(t, "ResumeQuotaDTO", openapi3.Schemas{
+		"count":        optInt64("当前已创建简历份数"),
+		"max_per_user": optInt("单用户允许创建的简历数量上限"),
+	}, "count", "max_per_user")
+
 	registerSchema(t, "ResumeSummaryDTO", openapi3.Schemas{
 		"id":                      reqStr("简历 UUID"),
 		"title":                   reqStr("工作区内部管理标题"),
 		"locale":                  reqStr("BCP 47 语言代码"),
 		"template_id":             reqStr("排版模板标识"),
+		"theme_config":            optRef("主题配置", "ResumeThemeConfig"),
+		"draft_doc":               optRef("工作稿文档（用于工作区缩略图预览）", "ResumeDocument"),
 		"is_published":            optBool("是否已有发布版本"),
 		"is_primary_public":       optBool("是否为本人公开主简历"),
 		"has_unpublished_changes": optBool("工作稿与发布版是否存在未发布差异"),
@@ -81,7 +164,7 @@ func registerResumePaths(t *openapi3.T) {
 		"published_at":            nullableStr("最近发布时间 RFC3339"),
 		"created_at":              reqStr("创建时间 RFC3339"),
 		"updated_at":              reqStr("更新时间 RFC3339"),
-	}, "id", "title", "locale", "template_id", "is_published", "is_primary_public", "has_unpublished_changes", "public_allow_pdf", "version", "published_at", "created_at", "updated_at")
+	}, "id", "title", "locale", "template_id", "theme_config", "draft_doc", "is_published", "is_primary_public", "has_unpublished_changes", "public_allow_pdf", "version", "published_at", "created_at", "updated_at")
 
 	registerSchema(t, "ResumeDetailDTO", openapi3.Schemas{
 		"id":                      reqStr("简历 UUID"),
@@ -229,6 +312,12 @@ func registerResumePaths(t *openapi3.T) {
 		Description: "需登录且具备 resume:self 权限（所有注册用户默认自带，可由管理员按角色收回）。",
 		Security:    cookieSec,
 		Responses:   responses(200, dataArrayResponse("ResumeSummaryDTO", "个人简历列表", 200, false), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:self 权限")),
+	})
+	get(t, "/me/resumes/quota", &openapi3.Operation{
+		Tags: []string{"简历工作区"}, Summary: "查询本人简历配额",
+		Description: "返回当前用户的已建简历数与站点配置的单用户上限。需 resume:self 权限。",
+		Security:    cookieSec,
+		Responses:   responses(200, dataResponse("ResumeQuotaDTO", "个人配额信息", 200), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:self 权限")),
 	})
 	post(t, "/me/resumes", &openapi3.Operation{
 		Tags: []string{"简历工作区"}, Summary: "新建个人简历草稿",

@@ -16,6 +16,7 @@ import (
 
 type resumeService interface {
 	ListMine(ctx context.Context, ownerID string) ([]appresume.SummaryDTO, error)
+	GetMyQuota(ctx context.Context, ownerID string) (appresume.QuotaDTO, error)
 	Create(ctx context.Context, input appresume.CreateInput) (appresume.DetailDTO, error)
 	Clone(ctx context.Context, ownerID, resumeID, newTitle string) (appresume.DetailDTO, error)
 	GetMine(ctx context.Context, ownerID, resumeID string) (appresume.DetailDTO, error)
@@ -97,6 +98,15 @@ func (h *Handler) ListMine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.RespondOK(w, items)
+}
+
+func (h *Handler) GetQuota(w http.ResponseWriter, r *http.Request) {
+	quota, err := h.service.GetMyQuota(r.Context(), ifmw.GetUserIDFromContext(r))
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, quota)
 }
 
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {

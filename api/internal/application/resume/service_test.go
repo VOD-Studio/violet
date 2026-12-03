@@ -148,11 +148,21 @@ func TestResumeServiceFullFlow(t *testing.T) {
 	users.byID[bob.GetID()] = bob
 	users.byUsername["bob"] = bob
 
-	// 配额校验
+	// 配额校验与新建空白简历预填姓名
 	settings.data[domainresume.SettingKeyMaxPerUser] = "2"
+	quotaBefore, err := svc.GetMyQuota(ctx, alice.GetID().String())
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), quotaBefore.Count)
+	assert.Equal(t, 2, quotaBefore.MaxPerUser)
+
 	created, err := svc.Create(ctx, CreateInput{OwnerID: alice.GetID().String(), Title: "后端主简历"})
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), created.Version)
+	assert.Equal(t, "alice", created.DraftDoc.Basics.Name, "新建空白简历应从个人资料预填姓名")
+
+	quotaAfter, err := svc.GetMyQuota(ctx, alice.GetID().String())
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), quotaAfter.Count)
 
 	// 跨用户隔离：Bob 无法读取或修改 Alice 的简历
 	_, err = svc.GetMine(ctx, bob.GetID().String(), created.ID)

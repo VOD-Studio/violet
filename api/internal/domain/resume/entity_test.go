@@ -195,3 +195,122 @@ func TestResumeLifecycleInvariants(t *testing.T) {
 	require.Len(t, events, 1)
 	assert.Equal(t, "resume.unpublished_by_admin", events[0].EventName())
 }
+
+func TestExtendedContentModelAndPrivacyMask(t *testing.T) {
+	// 七套模板全部通过校验
+	for _, tpl := range []string{"classic-mono", "editorial-split", "compact-ats", "airy-grid", "timeline", "soft-band", "serif-center"} {
+		got, err := ValidateTemplateID(tpl)
+		require.NoError(t, err)
+		assert.Equal(t, tpl, got)
+	}
+
+	doc := Document{
+		SchemaVersion: 1,
+		Basics: Basics{
+			Name:        "林间",
+			EnglishName: "Lin Jian",
+			Headline:    "后端工程师 · Go / PostgreSQL",
+			Email:       "linjian@hey.com",
+			Phone:       "138 0571 2046",
+			Wechat:      "linjian_dev",
+			Location:    "杭州",
+			PersonalInfo: []KeyValueItem{
+				{ID: "pi-1", Label: "籍贯", Value: "浙江绍兴"},
+			},
+			Intent: &JobIntent{
+				Role:         "后端工程师",
+				City:         "杭州",
+				Salary:       "40–50k × 15",
+				Availability: "一个月内",
+				WorkType:     "全职",
+			},
+		},
+		Sections: []Section{
+			{
+				ID:      "sec-exp",
+				Type:    SectionExperience,
+				Title:   "工作经历",
+				Visible: true,
+				Items: []SectionItem{
+					{
+						ID:          "co-1",
+						Visible:     true,
+						Title:       "云栖支付",
+						PublicAlias: "某头部支付公司",
+						OrgNote:     "金融科技 · 约 2,000 人",
+						Roles: []ExperienceRole{
+							{
+								ID:        "r1",
+								Title:     "高级后端工程师",
+								StartDate: "2024.04",
+								IsCurrent: true,
+								EndDate:   "2026.01",
+								Bullets: []Bullet{
+									{ID: "b1", Kind: BulletRes, Text: "对账时延由 T+1 缩短到 **15 分钟**。"},
+									{ID: "b2h", Kind: BulletHard, Text: "夜间批处理重跑耗时 6 小时。"},
+									{ID: "b2s", Kind: BulletSol, Text: "改为 Kafka 事务流式对账。"},
+									{ID: "b3", Kind: BulletDo, Text: "隐藏要点", Hidden: true},
+								},
+								SubProjects: []SubProject{
+									{
+										ID:    "sp1",
+										Title: "实时对账看板",
+										Bullets: []Bullet{
+											{ID: "spb1", Kind: BulletDo, Text: "分钟级差错发现。"},
+										},
+									},
+								},
+							},
+						},
+						Links: []TypedLink{
+							{ID: "lk1", Kind: LinkKindRepo, Label: "内部仓库", URL: "https://git.internal.example/pay", IsPrivate: true},
+						},
+					},
+				},
+			},
+			{
+				ID:      "sec-cert",
+				Type:    SectionCertifications,
+				Title:   "证书",
+				Visible: true,
+				Items:   []SectionItem{{ID: "c1", Visible: true, Title: "系统架构设计师"}},
+			},
+			{
+				ID:      "sec-lang",
+				Type:    SectionLanguages,
+				Title:   "语言",
+				Visible: true,
+				Items:   []SectionItem{{ID: "l1", Visible: true, Title: "英语", Subtitle: "CET-6"}},
+			},
+		},
+	}
+
+	clean, err := doc.NormalizeAndValidate()
+	require.NoError(t, err)
+	assert.Empty(t, clean.Sections[0].Items[0].Roles[0].EndDate, "is_current=true 应清空职位 end_date")
+	assert.NoError(t, clean.ValidateForPublish())
+
+	// 服务端脱敏：隐藏微信、期望薪资、个人信息，启用雇主代称，隐藏 b2h（连带隐藏配对的 b2s），剥离私有仓库 URL
+	masked := ApplyPrivacyMask(clean, PrivacyMask{
+		HidePhone:        true,
+		HideWechat:       true,
+		HideSalary:       true,
+		ShowPersonalInfo: false,
+		AliasOrg:         true,
+		HiddenBulletIDs:  []string{"b2h"},
+	})
+	assert.Empty(t, masked.Basics.Phone)
+	assert.Empty(t, masked.Basics.Wechat)
+	assert.Empty(t, masked.Basics.PersonalInfo)
+	require.NotNil(t, masked.Basics.Intent)
+	assert.Empty(t, masked.Basics.Intent.Salary)
+	assert.Equal(t, "后端工程师", masked.Basics.Intent.Role)
+
+	co := masked.Sections[0].Items[0]
+	assert.Equal(t, "某头部支付公司", co.Title)
+	assert.Empty(t, co.OrgNote)
+	assert.Empty(t, co.PublicAlias)
+	require.Len(t, co.Roles[0].Bullets, 1, "b2h、配对的 b2s 与自身 hidden 的 b3 均应裁剪")
+	assert.Equal(t, "b1", co.Roles[0].Bullets[0].ID)
+	assert.Empty(t, co.Links[0].URL, "私有链接不应泄露真实 URL")
+}

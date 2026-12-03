@@ -108,7 +108,29 @@ func (s *Service) ListMine(ctx context.Context, ownerIDStr string) ([]SummaryDTO
 	return out, nil
 }
 
+// GetMyQuota 返回当前登录用户的简历份数与单用户配额上限。
+func (s *Service) GetMyQuota(ctx context.Context, ownerIDStr string) (QuotaDTO, error) {
+	ownerID, err := shared.ParseID(ownerIDStr)
+	if err != nil {
+		return QuotaDTO{}, shared.Unauthorized("无效的用户会话")
+	}
+	cfg, err := s.readSiteConfig(ctx)
+	if err != nil {
+		return QuotaDTO{}, err
+	}
+	count, err := s.repo.CountByOwner(ctx, ownerID)
+	if err != nil {
+		return QuotaDTO{}, err
+	}
+	return QuotaDTO{
+		Count:      count,
+		MaxPerUser: cfg.MaxPerUser,
+	}, nil
+}
+
 // Create 为当前登录用户创建一份新简历（受单用户配额约束）。
+//
+// 新建空白简历（input.Document == nil）时，默认从用户个人资料预填姓名与本站头像。
 func (s *Service) Create(ctx context.Context, input CreateInput) (DetailDTO, error) {
 	ownerID, err := shared.ParseID(input.OwnerID)
 	if err != nil {
@@ -117,7 +139,28 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (DetailDTO, err
 	if err := s.ensureQuota(ctx, ownerID); err != nil {
 		return DetailDTO{}, err
 	}
-	entity, err := domainresume.NewResume(ownerID, input.Title, input.Locale, input.TemplateID, input.Document, input.Theme, s.now())
+	doc := input.Document
+	if doc == nil {
+		cleanLocale, lErr := domainresume.ValidateLocale(input.Locale)
+		if lErr != nil {
+			return DetailDTO{}, lErr
+		}
+		prefilled := domainresume.DefaultDocument(cleanLocale)
+		if s.users != nil {
+			if u, uErr := s.users.FindByID(ctx, ownerID); uErr == nil && u != nil {
+				display := strings.TrimSpace(u.DisplayName().String())
+				if display == "" {
+					display = u.Username().String()
+				}
+				prefilled.Basics.Name = display
+				if avatar := strings.TrimSpace(u.AvatarURL()); domainresume.IsAllowedAvatarURL(avatar) {
+					prefilled.Basics.AvatarURL = avatar
+				}
+			}
+		}
+		doc = &prefilled
+	}
+	entity, err := domainresume.NewResume(ownerID, input.Title, input.Locale, input.TemplateID, doc, input.Theme, s.now())
 	if err != nil {
 		return DetailDTO{}, err
 	}

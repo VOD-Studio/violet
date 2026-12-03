@@ -9,18 +9,26 @@ import (
 
 // SummaryDTO 个人工作区列表项 DTO。
 type SummaryDTO struct {
-	ID                    string    `json:"id"`
-	Title                 string    `json:"title"`
-	Locale                string    `json:"locale"`
-	TemplateID            string    `json:"template_id"`
-	IsPublished           bool      `json:"is_published"`
-	IsPrimaryPublic       bool      `json:"is_primary_public"`
-	HasUnpublishedChanges bool      `json:"has_unpublished_changes"`
-	PublicAllowPDF        bool      `json:"public_allow_pdf"`
-	Version               int64     `json:"version"`
-	PublishedAt           *string   `json:"published_at"`
-	CreatedAt             time.Time `json:"created_at"`
-	UpdatedAt             time.Time `json:"updated_at"`
+	ID                    string                   `json:"id"`
+	Title                 string                   `json:"title"`
+	Locale                string                   `json:"locale"`
+	TemplateID            string                   `json:"template_id"`
+	ThemeConfig           domainresume.ThemeConfig `json:"theme_config"`
+	DraftDoc              domainresume.Document    `json:"draft_doc"`
+	IsPublished           bool                     `json:"is_published"`
+	IsPrimaryPublic       bool                     `json:"is_primary_public"`
+	HasUnpublishedChanges bool                     `json:"has_unpublished_changes"`
+	PublicAllowPDF        bool                     `json:"public_allow_pdf"`
+	Version               int64                    `json:"version"`
+	PublishedAt           *string                  `json:"published_at"`
+	CreatedAt             time.Time                `json:"created_at"`
+	UpdatedAt             time.Time                `json:"updated_at"`
+}
+
+// QuotaDTO 当前用户的简历配额使用情况。
+type QuotaDTO struct {
+	Count      int64 `json:"count"`
+	MaxPerUser int   `json:"max_per_user"`
 }
 
 // DetailDTO 本人工作区编辑详情 DTO（包含工作稿、发布元数据与脱敏设置）。
@@ -124,6 +132,8 @@ func toSummaryDTO(r *domainresume.Resume) SummaryDTO {
 		Title:                 r.Title(),
 		Locale:                r.Locale(),
 		TemplateID:            r.TemplateID(),
+		ThemeConfig:           r.ThemeConfig(),
+		DraftDoc:              r.DraftDoc(),
 		IsPublished:           r.IsPublished(),
 		IsPrimaryPublic:       r.IsPrimaryPublic(),
 		HasUnpublishedChanges: r.HasUnpublishedChanges(),
