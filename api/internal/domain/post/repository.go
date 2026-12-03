@@ -52,6 +52,45 @@ type PostRepository interface {
 	FindCollaboratorIDsByPostIDs(ctx context.Context, postIDs []shared.ID) (map[string][]shared.ID, error)
 }
 
+// AdminReadRepository 后台文章清单的聚合投影读取端口。
+// 独立接口避免非后台场景的仓储桩实现无关方法；由 GORM PostRepository 一并实现。
+type AdminReadRepository interface {
+	// CountByStatus 按文章状态汇总计数（All 排除回收站，Trashed 单独计软删除行）。
+	CountByStatus(ctx context.Context) (StatusCounts, error)
+	// FindCommentCountsByPostIDs 批量统计多篇文章的已通过评论数（含自由评论与批注）。
+	FindCommentCountsByPostIDs(ctx context.Context, postIDs []shared.ID) (map[string]int64, error)
+	// FindSeriesByPostIDs 批量返回多篇文章的所属系列及全书连续章序。
+	FindSeriesByPostIDs(ctx context.Context, postIDs []shared.ID) (map[string]PostSeriesMeta, error)
+}
+
+// StatusCounts 后台文章各状态数量汇总。
+type StatusCounts struct {
+	// All 未软删除的全部文章数。
+	All int64
+	// Published 已发布文章数。
+	Published int64
+	// Draft 草稿文章数。
+	Draft int64
+	// Scheduled 定时发布文章数。
+	Scheduled int64
+	// Archived 已归档文章数。
+	Archived int64
+	// Trashed 回收站（软删除）文章数。
+	Trashed int64
+}
+
+// PostSeriesMeta 文章所属系列的摘要与连续章序。
+type PostSeriesMeta struct {
+	// ID 所属系列 ID。
+	ID shared.ID
+	// Slug 所属系列 slug。
+	Slug string
+	// Title 所属系列标题。
+	Title string
+	// ChapterNo 该文章在系列管理视角下的连续章序（1 起；软删文章不在目录中时为 0）。
+	ChapterNo int
+}
+
 // 领域错误
 var (
 	ErrNotFound     = shared.NotFound("文章")
@@ -75,12 +114,18 @@ type ListFilter struct {
 	Tags []string
 	// Source 来源：空串/all 不过滤，original 为原创，repost 为转载。
 	Source string
+	// SeriesID 限定所属系列 ID；nil 不按系列过滤（与 WithoutSeries 互斥）。
+	SeriesID *shared.ID
+	// WithoutSeries 为 true 时仅匹配未归属任何系列的文章。
+	WithoutSeries bool
 	// Keyword 关键词检索（空格分词多关键词 AND，命中 title/excerpt/content_md 三列，大小写不敏感），空串 = 不过滤
 	Keyword string
 	// AuthorID 限定作者（检索自己的文章），nil = 不限作者
 	AuthorID *shared.ID
 	// Sort 非定时列表的排序键，见 SortXxx 常量；空串 = SortCreatedAt。
 	Sort string
+	// Order 排序方向："asc" / "desc"；仅对 SortUpdated/SortViews/SortComments 生效，空串按降序。
+	Order string
 }
 
 // 列表排序键（ListFilter.Sort；各场景排序语义不同，显式指定而非按筛选推导）。
@@ -91,8 +136,12 @@ const (
 	SortManual = "manual"
 	// SortCreatedAt 创建时间倒序。
 	SortCreatedAt = "created_at"
-	// SortUpdated 检索场景：更新时间倒序（最近改过的最相关，与后台的 created_at 区分）
+	// SortUpdated 更新时间排序（默认倒序，可切换升序）。
 	SortUpdated = "updated_at"
+	// SortViews 浏览量排序（默认倒序，可切换升序）。
+	SortViews = "view_count"
+	// SortComments 已通过评论数排序（默认倒序，可切换升序）。
+	SortComments = "comment_count"
 )
 
 // BrowseFilter 公开文章与系列章节的浏览条件。

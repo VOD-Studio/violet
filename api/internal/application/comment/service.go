@@ -551,6 +551,24 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (CommentDTO, error
 		}
 	}
 
+	var article *post.Post
+	if s.articleRepo != nil {
+		var err error
+		article, err = s.articleRepo.FindActiveByID(ctx, postID)
+		if err != nil {
+			return CommentDTO{}, err
+		}
+		if article == nil || !article.IsPublished() {
+			return CommentDTO{}, post.ErrNotFound
+		}
+		if in.Anchor != nil && !article.AllowAnnotations() {
+			return CommentDTO{}, shared.Forbidden("该文章已关闭批注")
+		}
+		if in.Anchor == nil && (in.ParentID == "" || isAnon) && !article.AllowComments() {
+			return CommentDTO{}, shared.Forbidden("该文章已关闭评论")
+		}
+	}
+
 	// 匿名路径：校验验证码 + 配额。
 	if isAnon {
 		if err := s.verifyAnonCode(ctx, in.AuthorEmail, in.Code); err != nil {
@@ -561,15 +579,8 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (CommentDTO, error
 		}
 	}
 	if in.Anchor != nil {
-		if s.articleRepo == nil {
+		if article == nil {
 			return CommentDTO{}, shared.Internal("未配置文章正文查找", nil)
-		}
-		article, err := s.articleRepo.FindActiveByID(ctx, postID)
-		if err != nil {
-			return CommentDTO{}, err
-		}
-		if article == nil || !article.IsPublished() {
-			return CommentDTO{}, post.ErrNotFound
 		}
 		if err := EnsureAnchorMatchesArticle(ResolveArticleHTML(article.ContentHTML(), article.ContentMD()), in.Anchor); err != nil {
 			return CommentDTO{}, err
@@ -619,6 +630,15 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (CommentDTO, error
 		}
 		if in.RejectAnchoredParent && parent.Anchor() != nil {
 			return CommentDTO{}, shared.BadRequest("自由评论不能回复划线批注；请使用 create_annotation")
+		}
+		if article != nil {
+			if parent.Anchor() != nil {
+				if !article.AllowAnnotations() {
+					return CommentDTO{}, shared.Forbidden("该文章已关闭批注")
+				}
+			} else if !article.AllowComments() {
+				return CommentDTO{}, shared.Forbidden("该文章已关闭评论")
+			}
 		}
 		if err := c.SetParent(parent); err != nil {
 			return CommentDTO{}, err
@@ -766,9 +786,22 @@ func (s *Service) SendCode(ctx context.Context, in SendCodeInput) error {
 	if email == "" {
 		return shared.BadRequest("邮箱不能为空")
 	}
-	// 顺带校验 PostID 格式，避免对不存在的文章发码。
-	if _, err := shared.ParseID(in.PostID); err != nil {
+	// 顺带校验 PostID 格式，避免对不存在或关闭评论的文章发码。
+	postID, err := shared.ParseID(in.PostID)
+	if err != nil {
 		return err
+	}
+	if s.articleRepo != nil {
+		article, err := s.articleRepo.FindActiveByID(ctx, postID)
+		if err != nil {
+			return err
+		}
+		if article == nil || !article.IsPublished() {
+			return post.ErrNotFound
+		}
+		if !article.AllowComments() {
+			return shared.Forbidden("该文章已关闭评论")
+		}
 	}
 	code, err := appshared.GenerateVerificationCode()
 	if err != nil {

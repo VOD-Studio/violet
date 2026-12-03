@@ -178,7 +178,7 @@ func reconstructPostWithStatus(t *testing.T, slug, title, status string) *domain
 	return domain.ReconstructPost(
 		shared.NewID(), shared.NewID(), title, slug,
 		"正文", "<p>html</p>", "摘要", "",
-		status, 0, false, false, "", "",
+		status, 0, false, false, true, true, "", "",
 		nil, nil, nil, nil, testTime, testTime,
 	)
 }

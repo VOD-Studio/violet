@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -33,8 +35,10 @@ func postToPO(p *post.Post) model.Post {
 		Excerpt: p.Excerpt(), CoverImage: p.CoverImage(),
 		Status: p.Status(), AuthorID: p.AuthorID().UUID(),
 		ViewCount: p.ViewCount(), IsFeatured: p.IsFeatured(),
-		ShowSignature: p.ShowSignature(),
-		SEOTitle:      p.SEOTitle(), SEODescription: p.SEODescription(),
+		ShowSignature:    p.ShowSignature(),
+		AllowComments:    p.AllowComments(),
+		AllowAnnotations: p.AllowAnnotations(),
+		SEOTitle:         p.SEOTitle(), SEODescription: p.SEODescription(),
 		PublishedAt: p.PublishedAt(), ScheduledAt: p.ScheduledAt(), CanonicalURL: p.CanonicalURL(),
 	}
 	if c := p.CreatedAt(); !c.IsZero() {
@@ -57,7 +61,7 @@ func postToDomain(po *model.Post) *post.Post {
 		domainshared.IDFromUUID(po.AuthorID),
 		po.Title, po.Slug, po.ContentMD, po.ContentHTML,
 		po.Excerpt, po.CoverImage, po.Status, po.ViewCount,
-		po.IsFeatured, po.ShowSignature, po.SEOTitle, po.SEODescription,
+		po.IsFeatured, po.ShowSignature, po.AllowComments, po.AllowAnnotations, po.SEOTitle, po.SEODescription,
 		po.PublishedAt, po.ScheduledAt, po.CanonicalURL, tags, po.CreatedAt, po.UpdatedAt,
 	)
 }
@@ -117,9 +121,11 @@ func (r *PostRepository) FindPage(ctx context.Context, filter post.ListFilter, q
 	} else if filter.Status != "" && filter.Status != "all" {
 		query = query.Where("status = ?", filter.Status)
 	}
-	order := postPageOrder(filter.Sort)
+	order := postPageOrder(filter.Sort, filter.Order)
 	if filter.Status == post.StatusScheduled {
-		order = scheduledPostOrder
+		if filter.Sort == "" || filter.Sort == post.SortManual {
+			order = scheduledPostOrder
+		}
 		if filter.ScheduledFrom != nil {
 			query = query.Where("scheduled_at >= ?", post.CeilScheduleTime(*filter.ScheduledFrom))
 		}
@@ -129,6 +135,11 @@ func (r *PostRepository) FindPage(ctx context.Context, filter post.ListFilter, q
 	}
 	if filter.AuthorID != nil {
 		query = query.Where("author_id = ?", filter.AuthorID.UUID())
+	}
+	if filter.WithoutSeries {
+		query = query.Where("posts.series_id IS NULL")
+	} else if filter.SeriesID != nil {
+		query = query.Where("posts.series_id = ?", filter.SeriesID.UUID())
 	}
 	for _, kw := range strings.Fields(filter.Keyword) {
 		like := "%" + likeEscaper.Replace(kw) + "%"
@@ -198,12 +209,22 @@ func (r *PostRepository) FindPublishedTagCounts(ctx context.Context, source stri
 const scheduledPostOrder = "scheduled_at ASC, id ASC"
 
 // postPageOrder 列表排序子句（唯一列 id tiebreaker 防 offset 翻页漂移）。
-func postPageOrder(sort string) string {
-	switch sort {
+func postPageOrder(sortKey, order string) string {
+	dir := "DESC"
+	tie := "id DESC"
+	if strings.EqualFold(order, "asc") {
+		dir = "ASC"
+		tie = "id ASC"
+	}
+	switch sortKey {
 	case post.SortPublished, post.SortManual:
 		return "is_featured DESC, sort_order ASC, published_at DESC, id DESC"
 	case post.SortUpdated:
-		return "updated_at DESC, id DESC"
+		return "updated_at " + dir + ", " + tie
+	case post.SortViews:
+		return "view_count " + dir + ", " + tie
+	case post.SortComments:
+		return "(SELECT COUNT(*) FROM comments c WHERE c.post_id = posts.id AND c.status = 'approved') " + dir + ", " + tie
 	default:
 		return "created_at DESC, id DESC"
 	}
@@ -551,4 +572,222 @@ func (r *PostRepository) FindCollaboratorIDsByPostIDs(ctx context.Context, postI
 	return result, nil
 }
 
-var _ post.PostRepository = (*PostRepository)(nil)
+// CountByStatus 按文章状态汇总后台文章数量（回收站单独统计软删除行）。
+func (r *PostRepository) CountByStatus(ctx context.Context) (post.StatusCounts, error) {
+	var rows []struct {
+		Status  string `gorm:"column:status"`
+		Trashed bool   `gorm:"column:trashed"`
+		Count   int64  `gorm:"column:cnt"`
+	}
+	err := r.db.WithContext(ctx).
+		Unscoped().
+		Model(&model.Post{}).
+		Select("status, (deleted_at IS NOT NULL) AS trashed, COUNT(*) AS cnt").
+		Group("status, (deleted_at IS NOT NULL)").
+		Scan(&rows).Error
+	if err != nil {
+		return post.StatusCounts{}, domainshared.Internal("统计文章状态数量失败", err)
+	}
+	var counts post.StatusCounts
+	for _, row := range rows {
+		if row.Trashed {
+			counts.Trashed += row.Count
+			continue
+		}
+		counts.All += row.Count
+		switch row.Status {
+		case post.StatusPublished:
+			counts.Published += row.Count
+		case post.StatusDraft:
+			counts.Draft += row.Count
+		case post.StatusScheduled:
+			counts.Scheduled += row.Count
+		case post.StatusArchived:
+			counts.Archived += row.Count
+		}
+	}
+	return counts, nil
+}
+
+// FindCommentCountsByPostIDs 批量统计多篇文章的已通过评论数（含自由评论与批注）。
+func (r *PostRepository) FindCommentCountsByPostIDs(ctx context.Context, postIDs []domainshared.ID) (map[string]int64, error) {
+	result := make(map[string]int64, len(postIDs))
+	if len(postIDs) == 0 {
+		return result, nil
+	}
+	uuids := make([]uuid.UUID, 0, len(postIDs))
+	for _, id := range postIDs {
+		uuids = append(uuids, id.UUID())
+	}
+	var rows []struct {
+		PostID string `gorm:"column:post_id"`
+		Count  int64  `gorm:"column:cnt"`
+	}
+	err := r.db.WithContext(ctx).
+		Table("comments").
+		Select("post_id, COUNT(*) AS cnt").
+		Where("post_id IN ? AND status = ?", uuids, "approved").
+		Group("post_id").
+		Scan(&rows).Error
+	if err != nil {
+		return nil, domainshared.Internal("批量统计文章评论数失败", err)
+	}
+	for _, row := range rows {
+		result[row.PostID] = row.Count
+	}
+	return result, nil
+}
+
+// FindSeriesByPostIDs 批量返回多篇文章所属系列及全书连续章序（与 series.OrderedChapters 同口径）。
+func (r *PostRepository) FindSeriesByPostIDs(ctx context.Context, postIDs []domainshared.ID) (map[string]post.PostSeriesMeta, error) {
+	result := make(map[string]post.PostSeriesMeta, len(postIDs))
+	if len(postIDs) == 0 {
+		return result, nil
+	}
+	uuids := make([]uuid.UUID, 0, len(postIDs))
+	for _, id := range postIDs {
+		uuids = append(uuids, id.UUID())
+	}
+	var postSeriesRows []struct {
+		ID       uuid.UUID  `gorm:"column:id"`
+		SeriesID *uuid.UUID `gorm:"column:series_id"`
+	}
+	// Unscoped 保留回收站文章的所属系列展示（其章序在下方仅按未删除章节计算，不在册则为 0）。
+	if err := r.db.WithContext(ctx).Unscoped().
+		Model(&model.Post{}).
+		Select("id, series_id").
+		Where("id IN ? AND series_id IS NOT NULL", uuids).
+		Find(&postSeriesRows).Error; err != nil {
+		return nil, domainshared.Internal("查询文章所属系列失败", err)
+	}
+	if len(postSeriesRows) == 0 {
+		return result, nil
+	}
+
+	seriesSet := make(map[uuid.UUID]struct{}, len(postSeriesRows))
+	seriesUUIDs := make([]uuid.UUID, 0, len(postSeriesRows))
+	for _, row := range postSeriesRows {
+		if row.SeriesID == nil {
+			continue
+		}
+		if _, seen := seriesSet[*row.SeriesID]; !seen {
+			seriesSet[*row.SeriesID] = struct{}{}
+			seriesUUIDs = append(seriesUUIDs, *row.SeriesID)
+		}
+	}
+
+	var seriesList []struct {
+		ID    uuid.UUID `gorm:"column:id"`
+		Slug  string    `gorm:"column:slug"`
+		Title string    `gorm:"column:title"`
+	}
+	if err := r.db.WithContext(ctx).
+		Model(&model.Series{}).
+		Select("id, slug, title").
+		Where("id IN ?", seriesUUIDs).
+		Find(&seriesList).Error; err != nil {
+		return nil, domainshared.Internal("批量查询系列信息失败", err)
+	}
+	seriesByID := make(map[uuid.UUID]struct{ Slug, Title string }, len(seriesList))
+	for _, s := range seriesList {
+		seriesByID[s.ID] = struct{ Slug, Title string }{Slug: s.Slug, Title: s.Title}
+	}
+
+	var sectionRows []struct {
+		ID        uuid.UUID `gorm:"column:id"`
+		SeriesID  uuid.UUID `gorm:"column:series_id"`
+		SortOrder int       `gorm:"column:sort_order"`
+	}
+	if err := r.db.WithContext(ctx).
+		Model(&model.SeriesSection{}).
+		Select("id, series_id, sort_order").
+		Where("series_id IN ?", seriesUUIDs).
+		Order("sort_order ASC").
+		Find(&sectionRows).Error; err != nil {
+		return nil, domainshared.Internal("批量查询系列卷序失败", err)
+	}
+	sectionOrder := make(map[uuid.UUID]int, len(sectionRows))
+	for _, sec := range sectionRows {
+		sectionOrder[sec.ID] = sec.SortOrder
+	}
+
+	var chapterRows []struct {
+		ID              uuid.UUID  `gorm:"column:id"`
+		SeriesID        uuid.UUID  `gorm:"column:series_id"`
+		SeriesSectionID *uuid.UUID `gorm:"column:series_section_id"`
+		ChapterOrder    *int       `gorm:"column:chapter_order"`
+	}
+	if err := r.db.WithContext(ctx).
+		Model(&model.Post{}).
+		Select("id, series_id, series_section_id, chapter_order").
+		Where("series_id IN ?", seriesUUIDs).
+		Find(&chapterRows).Error; err != nil {
+		return nil, domainshared.Internal("批量查询系列章节失败", err)
+	}
+
+	bySeries := make(map[uuid.UUID][]struct {
+		id       uuid.UUID
+		secOrder int
+		hasSec   bool
+		chOrder  int
+	}, len(seriesUUIDs))
+	for _, ch := range chapterRows {
+		order := 0
+		if ch.ChapterOrder != nil {
+			order = *ch.ChapterOrder
+		}
+		item := struct {
+			id       uuid.UUID
+			secOrder int
+			hasSec   bool
+			chOrder  int
+		}{id: ch.ID, chOrder: order}
+		if ch.SeriesSectionID != nil {
+			so, ok := sectionOrder[*ch.SeriesSectionID]
+			if !ok {
+				continue
+			}
+			item.hasSec = true
+			item.secOrder = so
+		}
+		bySeries[ch.SeriesID] = append(bySeries[ch.SeriesID], item)
+	}
+
+	chapterNos := make(map[uuid.UUID]int, len(chapterRows))
+	for _, list := range bySeries {
+		sort.SliceStable(list, func(i, j int) bool {
+			if list[i].hasSec != list[j].hasSec {
+				return !list[i].hasSec
+			}
+			if list[i].secOrder != list[j].secOrder {
+				return list[i].secOrder < list[j].secOrder
+			}
+			return list[i].chOrder < list[j].chOrder
+		})
+		for idx, item := range list {
+			chapterNos[item.id] = idx + 1
+		}
+	}
+
+	for _, row := range postSeriesRows {
+		if row.SeriesID == nil {
+			continue
+		}
+		info, ok := seriesByID[*row.SeriesID]
+		if !ok {
+			continue
+		}
+		result[row.ID.String()] = post.PostSeriesMeta{
+			ID:        domainshared.IDFromUUID(*row.SeriesID),
+			Slug:      info.Slug,
+			Title:     info.Title,
+			ChapterNo: chapterNos[row.ID],
+		}
+	}
+	return result, nil
+}
+
+var (
+	_ post.PostRepository      = (*PostRepository)(nil)
+	_ post.AdminReadRepository = (*PostRepository)(nil)
+)

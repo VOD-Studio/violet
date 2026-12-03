@@ -224,3 +224,37 @@ func TestImportURL_InvalidURL_Returns400(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 	assert.Equal(t, "VALIDATION_ERROR", decodeBody(t, w)["error"])
 }
+
+func TestListAll_InvalidSeriesID_Returns400(t *testing.T) {
+	h := newTestHandler()
+	r := httptest.NewRequest(http.MethodGet, "/admin/posts?series_id=not-a-uuid", nil)
+	w := httptest.NewRecorder()
+
+	h.ListAll(w, r)
+
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Equal(t, "BAD_REQUEST", decodeBody(t, w)["error"])
+}
+
+func TestOptionalStringUnmarshal(t *testing.T) {
+	var omitted createPostRequest
+	require.NoError(t, json.Unmarshal([]byte(`{"title":"t","slug":"s"}`), &omitted))
+	assert.False(t, omitted.CanonicalURL.Set)
+	assert.Nil(t, omitted.CanonicalURL.Value)
+
+	var clearedNull createPostRequest
+	require.NoError(t, json.Unmarshal([]byte(`{"title":"t","slug":"s","canonical_url":null}`), &clearedNull))
+	assert.True(t, clearedNull.CanonicalURL.Set)
+	assert.Nil(t, clearedNull.CanonicalURL.Value)
+
+	var clearedEmpty createPostRequest
+	require.NoError(t, json.Unmarshal([]byte(`{"title":"t","slug":"s","canonical_url":"   "}`), &clearedEmpty))
+	assert.True(t, clearedEmpty.CanonicalURL.Set)
+	assert.Nil(t, clearedEmpty.CanonicalURL.Value)
+
+	var setURL createPostRequest
+	require.NoError(t, json.Unmarshal([]byte(`{"title":"t","slug":"s","canonical_url":" https://example.com/a "}`), &setURL))
+	assert.True(t, setURL.CanonicalURL.Set)
+	require.NotNil(t, setURL.CanonicalURL.Value)
+	assert.Equal(t, "https://example.com/a", *setURL.CanonicalURL.Value)
+}
