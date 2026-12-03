@@ -1,1098 +1,1171 @@
-import {
-	closestCenter,
-	DndContext,
-	type DragEndEvent,
-	KeyboardSensor,
-	PointerSensor,
-	useSensor,
-	useSensors,
-} from "@dnd-kit/core";
-import {
-	arrayMove,
-	SortableContext,
-	sortableKeyboardCoordinates,
-	useSortable,
-	verticalListSortingStrategy,
-} from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
 import { exportMyResumeJSON } from "@entities/resume/api/client";
-import { useMyResume, usePublishMyResume, useSaveMyResume } from "@entities/resume/api/queries";
+import {
+	useMyResume,
+	usePublishMyResume,
+	useSaveMyResume,
+	useSetPrimaryMyResume,
+} from "@entities/resume/api/queries";
 import {
 	applyResumePrivacyMask,
+	createDefaultPrivacyMask,
+	createDefaultThemeConfig,
 	createEmptySection,
-	createEmptySectionItem,
-	createLocalResumeId,
-	RESUME_SECTION_TYPE_LABELS,
+	getResumeTemplateName,
+	RESUME_ACCENT_SWATCHES,
+	RESUME_TEMPLATES,
 	resumeErrorMessage,
 } from "@entities/resume/model/helpers";
 import type {
 	ResumeDocument,
-	ResumeFontScale,
-	ResumePaperSize,
-	ResumeSection,
+	ResumeExportJSONDTO,
+	ResumePrivacyMask,
+	ResumeRevisionDTO,
 	ResumeSectionItem,
-	ResumeSectionType,
+	ResumeTemplateId,
 	ResumeThemeConfig,
 } from "@entities/resume/model/types";
-import { ResumeDocumentView } from "@entities/resume/ui/ResumeDocumentView";
+import { type ResumePaginationInfo, ResumePaper } from "@entities/resume/ui/ResumeDocumentView";
+import { useMe } from "@features/auth/api/queries";
 import { useHasPermission } from "@features/auth/hooks/usePermissions";
 import { ApiError } from "@shared/api/error";
 import { Link } from "@tanstack/react-router";
 import {
-	Badge,
 	Button,
-	Card,
-	Checkbox,
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
 	Empty,
-	Input,
 	PageShell,
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
 	Skeleton,
-	Switch,
-	Tabs,
-	TabsContent,
-	TabsList,
-	TabsTrigger,
-	Textarea,
 } from "@violet/ui";
 import {
+	AlertTriangle,
 	ArrowLeft,
+	ChevronDown,
 	Download,
-	Eye,
-	EyeOff,
-	FolderGit2,
-	Globe,
-	GripVertical,
+	FileJson,
 	History,
-	Plus,
+	Link2,
+	Palette,
+	Printer,
+	Redo2,
 	Save,
-	Send,
-	Trash2,
+	Undo2,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { PrimarySettingsDialog } from "./PrimarySettingsDialog";
+import { DocumentEditorCanvas } from "./DocumentEditorCanvas";
 import { ProjectImportDialog } from "./ProjectImportDialog";
+import { PublishDialog } from "./PublishDialog";
 import { RevisionsDrawer } from "./RevisionsDrawer";
+import { SharePanel } from "./SharePanel";
 
-const ACCENT_PRESETS = ["#18181b", "#1d4ed8", "#0f766e", "#b45309", "#9f1239", "#4338ca"];
-
-interface SortableSectionCardProps {
-	section: ResumeSection;
-	onChange: (updated: ResumeSection) => void;
-	onRemove: () => void;
-	onOpenProjectImport: () => void;
+export interface ResumeEditorPageProps {
+	resumeId: string;
+	/** 初始面板模式：edit（默认文档编辑）或 share（分享与公开） */
+	initialMode?: "edit" | "share";
 }
 
-function SortableSectionCard({
-	section,
-	onChange,
-	onRemove,
-	onOpenProjectImport,
-}: SortableSectionCardProps) {
-	const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-		id: section.id,
+function downloadJSONFile(filename: string, data: ResumeExportJSONDTO) {
+	const blob = new Blob([JSON.stringify(data, null, 2)], {
+		type: "application/json;charset=utf-8",
 	});
-	const [expanded, setExpanded] = useState(true);
-
-	const style = {
-		transform: CSS.Transform.toString(transform),
-		transition,
-		opacity: isDragging ? 0.65 : 1,
-	};
-
-	const updateItem = (
-		itemId: string,
-		updater: (item: ResumeSectionItem) => ResumeSectionItem,
-	) => {
-		onChange({
-			...section,
-			items: section.items.map((it) => (it.id === itemId ? updater(it) : it)),
-		});
-	};
-
-	const removeItem = (itemId: string) => {
-		onChange({
-			...section,
-			items: section.items.filter((it) => it.id !== itemId),
-		});
-	};
-
-	const addItem = () => {
-		onChange({
-			...section,
-			items: [...section.items, createEmptySectionItem()],
-		});
-		setExpanded(true);
-	};
-
-	return (
-		<Card ref={setNodeRef} style={style} className="overflow-hidden">
-			<div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/30 px-3 py-2.5">
-				<div className="flex min-w-0 flex-1 items-center gap-2">
-					<button
-						type="button"
-						className="cursor-grab rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground active:cursor-grabbing"
-						aria-label={`拖拽排序区块 ${section.title}`}
-						{...attributes}
-						{...listeners}
-					>
-						<GripVertical className="size-4" />
-					</button>
-					<Input
-						value={section.title}
-						onChange={(e) => onChange({ ...section, title: e.target.value })}
-						className="h-8 max-w-52 bg-background font-medium text-sm"
-						aria-label="区块标题"
-					/>
-					<Badge tone="neutral" className="shrink-0 font-mono text-[11px]">
-						{RESUME_SECTION_TYPE_LABELS[section.type]}
-					</Badge>
-				</div>
-
-				<div className="flex items-center gap-1.5">
-					<Button
-						size="sm"
-						variant="ghost"
-						title={section.visible ? "当前对外可见，点击隐藏" : "当前已隐藏，点击显示"}
-						onClick={() => onChange({ ...section, visible: !section.visible })}
-					>
-						{section.visible ? (
-							<Eye className="size-3.5" />
-						) : (
-							<EyeOff className="size-3.5" />
-						)}
-					</Button>
-					<Button size="sm" variant="ghost" onClick={() => setExpanded((v) => !v)}>
-						{expanded ? "收起" : `展开 (${section.items.length})`}
-					</Button>
-					<Button
-						size="sm"
-						variant="ghost"
-						aria-label={`删除区块 ${section.title}`}
-						onClick={onRemove}
-					>
-						<Trash2 className="size-3.5 text-destructive" />
-					</Button>
-				</div>
-			</div>
-
-			{expanded && (
-				<div className="space-y-3 p-3.5">
-					{section.items.length === 0 ? (
-						<p className="py-3 text-center text-xs text-muted-foreground">
-							该区块暂无条目，点击下方按钮添加。
-						</p>
-					) : (
-						section.items.map((item, idx) => (
-							<div
-								key={item.id}
-								className="space-y-2.5 rounded-lg border bg-background p-3"
-							>
-								<div className="flex items-center justify-between gap-2">
-									<span className="font-mono text-xs text-muted-foreground">
-										#{idx + 1}
-										{item.source_repo ? ` · GitHub: ${item.source_repo}` : ""}
-										{item.source_project_id ? " · 站内项目快照" : ""}
-									</span>
-									<div className="flex items-center gap-2">
-										<label
-											htmlFor={`item-visible-${item.id}`}
-											className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground"
-										>
-											<Switch
-												id={`item-visible-${item.id}`}
-												checked={item.visible}
-												onCheckedChange={(v) =>
-													updateItem(item.id, (it) => ({
-														...it,
-														visible: v,
-													}))
-												}
-											/>
-											<span>{item.visible ? "展示" : "隐藏"}</span>
-										</label>
-										<Button
-											size="sm"
-											variant="ghost"
-											aria-label="删除条目"
-											onClick={() => removeItem(item.id)}
-										>
-											<Trash2 className="size-3.5 text-destructive" />
-										</Button>
-									</div>
-								</div>
-
-								<div className="grid gap-2.5 sm:grid-cols-2">
-									<Input
-										placeholder={
-											section.type === "skills"
-												? "技能分组名（如 后端与架构）"
-												: section.type === "education"
-													? "学校名称"
-													: "主标题（公司 / 项目名）"
-										}
-										value={item.title}
-										onChange={(e) =>
-											updateItem(item.id, (it) => ({
-												...it,
-												title: e.target.value,
-											}))
-										}
-									/>
-									{section.type !== "skills" && (
-										<Input
-											placeholder={
-												section.type === "education"
-													? "专业 · 学历（如 计算机本科）"
-													: "副标题（职位 / 角色）"
-											}
-											value={item.subtitle}
-											onChange={(e) =>
-												updateItem(item.id, (it) => ({
-													...it,
-													subtitle: e.target.value,
-												}))
-											}
-										/>
-									)}
-								</div>
-
-								{section.type !== "skills" && (
-									<div className="grid gap-2.5 sm:grid-cols-3">
-										<Input
-											placeholder="起始时间（如 2023-04）"
-											value={item.start_date ?? ""}
-											onChange={(e) =>
-												updateItem(item.id, (it) => ({
-													...it,
-													start_date: e.target.value,
-												}))
-											}
-										/>
-										<Input
-											placeholder="结束时间（如 2025-12）"
-											disabled={Boolean(item.is_current)}
-											value={item.is_current ? "" : (item.end_date ?? "")}
-											onChange={(e) =>
-												updateItem(item.id, (it) => ({
-													...it,
-													end_date: e.target.value,
-												}))
-											}
-										/>
-										<label
-											htmlFor={`item-current-${item.id}`}
-											className="flex cursor-pointer items-center gap-2 rounded-md border px-3 text-xs"
-										>
-											<Checkbox
-												id={`item-current-${item.id}`}
-												checked={Boolean(item.is_current)}
-												onCheckedChange={(checked) =>
-													updateItem(item.id, (it) => ({
-														...it,
-														is_current: Boolean(checked),
-														end_date: checked ? "" : it.end_date,
-													}))
-												}
-											/>
-											<span>至今</span>
-										</label>
-									</div>
-								)}
-
-								{section.type !== "skills" && (
-									<div className="grid gap-2.5 sm:grid-cols-2">
-										<Input
-											placeholder="地点（可选）"
-											value={item.location ?? ""}
-											onChange={(e) =>
-												updateItem(item.id, (it) => ({
-													...it,
-													location: e.target.value,
-												}))
-											}
-										/>
-										<Input
-											placeholder="相关链接 https://...（可选）"
-											value={item.url ?? ""}
-											onChange={(e) =>
-												updateItem(item.id, (it) => ({
-													...it,
-													url: e.target.value,
-												}))
-											}
-										/>
-									</div>
-								)}
-
-								<Input
-									placeholder={
-										section.type === "skills"
-											? "技能关键词，用英文或中文逗号分隔（如 Go, TypeScript, PostgreSQL）"
-											: "技术栈 / 标签，用逗号分隔（可选）"
-									}
-									value={(item.tags ?? []).join(", ")}
-									onChange={(e) => {
-										const tags = e.target.value
-											.split(/[,，]/)
-											.map((s) => s.trim())
-											.filter(Boolean);
-										updateItem(item.id, (it) => ({ ...it, tags }));
-									}}
-								/>
-
-								<Textarea
-									rows={section.type === "skills" ? 2 : 3}
-									placeholder="支持安全 Markdown 子集：- 列表要点、**加粗重点**、`技术词`、[链接](https://...)"
-									value={item.description_md}
-									onChange={(e) =>
-										updateItem(item.id, (it) => ({
-											...it,
-											description_md: e.target.value,
-										}))
-									}
-								/>
-							</div>
-						))
-					)}
-
-					<div className="flex flex-wrap items-center gap-2 pt-1">
-						<Button size="sm" variant="secondary" onClick={addItem}>
-							<Plus className="size-3.5" />
-							添加条目
-						</Button>
-						{section.type === "projects" && (
-							<Button size="sm" variant="outline" onClick={onOpenProjectImport}>
-								<FolderGit2 className="size-3.5" />
-								从站内项目 / GitHub 导入
-							</Button>
-						)}
-					</div>
-				</div>
-			)}
-		</Card>
-	);
+	const url = URL.createObjectURL(blob);
+	const a = document.createElement("a");
+	a.href = url;
+	a.download = filename;
+	a.click();
+	URL.revokeObjectURL(url);
 }
 
 /**
- * 分栏简历编辑器（/resumes/$id）。
+ * 文档式简历编辑器工作台（/resumes/$id，对齐 UED `ResumeEditorB`）。
  *
- * 左侧为结构化表单与拖拽区块管理，右侧为与公开页同源的 A4 实时预览。
+ * - 顶栏：返回、内联标题、保存状态点、撤销/重做、历史、分享、导出、发布；
+ * - 409 版本冲突时展示冲突提示条，支持拉取最新版本或覆盖保存；
+ * - 左侧为「像写文档」编辑画布或「分享与公开」面板；右侧为多页实时 A4 预览与七套模板缩略图网格，支持左右双向滚动与点击联动。
  */
-export function ResumeEditorPage({ resumeId }: { resumeId: string }) {
+export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEditorPageProps) {
+	const { data: me } = useMe({ enabled: true });
 	const canManageSelf = useHasPermission("resume:self");
 	const detailQuery = useMyResume(resumeId, canManageSelf);
 	const saveMutation = useSaveMyResume(resumeId);
 	const publishMutation = usePublishMyResume(resumeId);
+	const setPrimaryMutation = useSetPrimaryMyResume();
 
+	const [mode, setMode] = useState<"edit" | "share">(initialMode);
 	const [title, setTitle] = useState("");
 	const [locale, setLocale] = useState("zh-CN");
-	const [themeConfig, setThemeConfig] = useState<ResumeThemeConfig>({
-		accent_color: "#18181b",
-		font_scale: "normal",
-		paper_size: "A4",
-		page_margin_mm: 14,
-	});
+	const [templateId, setTemplateId] = useState<ResumeTemplateId>("classic-mono");
+	const [themeConfig, setThemeConfig] = useState<ResumeThemeConfig>(createDefaultThemeConfig);
 	const [doc, setDoc] = useState<ResumeDocument | null>(null);
+	const [version, setVersion] = useState(1);
 	const [dirty, setDirty] = useState(false);
+	const [conflictOpen, setConflictOpen] = useState(false);
 
-	const [previewMode, setPreviewMode] = useState<"draft" | "public-masked">("draft");
-	const [showPageGuide, setShowPageGuide] = useState(true);
+	// 撤销/重做历史栈（最多保留 40 步）
+	const [undoStack, setUndoStack] = useState<ResumeDocument[]>([]);
+	const [redoStack, setRedoStack] = useState<ResumeDocument[]>([]);
+
+	// 分享面板本地编辑状态（右侧预览实时联动）
+	const [shareEnabled, setShareEnabled] = useState(false);
+	const [shareAllowPDF, setShareAllowPDF] = useState(true);
+	const [shareMask, setShareMask] = useState<ResumePrivacyMask>(createDefaultPrivacyMask);
+	const [shareDirty, setShareDirty] = useState(false);
+
+	// 浮层与抽屉状态
 	const [publishOpen, setPublishOpen] = useState(false);
-	const [publishNote, setPublishNote] = useState("");
-	const [primaryOpen, setPrimaryOpen] = useState(false);
-	const [revisionsOpen, setRevisionsOpen] = useState(false);
-	const [importTargetSectionId, setImportTargetSectionId] = useState<string | null>(null);
-	const [addSectionType, setAddSectionType] = useState<ResumeSectionType>("experience");
+	const [historyOpen, setHistoryOpen] = useState(false);
+	const [previewRevision, setPreviewRevision] = useState<ResumeRevisionDTO | null>(null);
+	const [importOpen, setImportOpen] = useState(false);
+	const [importTargetSectionId, setImportTargetSectionId] = useState<string | undefined>();
+	const [templatePopoverOpen, setTemplatePopoverOpen] = useState(false);
 
-	const sensors = useSensors(
-		useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-		useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-	);
+	// 预览区缩放与左右联动状态
+	const [selectedBlockId, setSelectedBlockId] = useState("");
+	const [hoveredBlockId, setHoveredBlockId] = useState("");
+	const [zoomMode, setZoomMode] = useState<"fit" | "full">("fit");
+	const [fitZoom, setFitZoom] = useState(0.6);
+	const [pagination, setPagination] = useState<ResumePaginationInfo>({ count: 1, fill: 0.6 });
 
-	const remote = detailQuery.data;
+	const docScrollRef = useRef<HTMLDivElement>(null);
+	const pvScrollRef = useRef<HTMLDivElement>(null);
+	const pvHoverRef = useRef(false);
+	const lockSyncUntilRef = useRef(0);
+	const rafSyncRef = useRef(0);
+	const hydratedRef = useRef<string | null>(null);
+
+	const hydrateFromServer = useCallback((d: NonNullable<typeof detailQuery.data>) => {
+		setTitle(d.title);
+		setLocale(d.locale);
+		setTemplateId(d.template_id);
+		setThemeConfig(d.theme_config);
+		setDoc(d.draft_doc);
+		setVersion(d.version);
+		setDirty(false);
+		setConflictOpen(false);
+		setUndoStack([]);
+		setRedoStack([]);
+		setShareEnabled(d.is_primary_public);
+		setShareAllowPDF(d.public_allow_pdf);
+		setShareMask({
+			...createDefaultPrivacyMask(),
+			...d.public_privacy_mask,
+		});
+		setShareDirty(false);
+	}, []);
 
 	useEffect(() => {
-		if (!remote) return;
-		setTitle(remote.title);
-		setLocale(remote.locale);
-		setThemeConfig(remote.theme_config);
-		setDoc(remote.draft_doc);
-		setDirty(false);
-	}, [remote]);
-
-	const previewDoc = useMemo(() => {
-		if (!doc) return null;
-		if (previewMode === "public-masked" && remote) {
-			return applyResumePrivacyMask(doc, remote.public_privacy_mask);
+		if (!detailQuery.data) return;
+		if (
+			hydratedRef.current === `${detailQuery.data.id}:${detailQuery.data.version}` &&
+			!dirty
+		) {
+			return;
 		}
-		return doc;
-	}, [doc, previewMode, remote]);
+		if (hydratedRef.current === null || !dirty) {
+			hydratedRef.current = `${detailQuery.data.id}:${detailQuery.data.version}`;
+			hydrateFromServer(detailQuery.data);
+		}
+	}, [detailQuery.data, dirty, hydrateFromServer]);
 
-	if (!canManageSelf) {
-		return (
-			<PageShell className="max-w-3xl py-16">
-				<Empty
-					title="暂无个人简历编辑权限"
-					description="当前账号未具备 resume:self 权限，请联系管理员。"
-				/>
-			</PageShell>
-		);
-	}
+	// 右侧预览栏自适应宽度缩放
+	const hasDoc = doc !== null;
+	useEffect(() => {
+		if (!hasDoc) return;
+		const el = pvScrollRef.current;
+		if (!el || typeof ResizeObserver === "undefined") return;
+		const update = () => {
+			const w = el.clientWidth;
+			if (!w) return;
+			const z = Math.round(Math.max(0.42, Math.min(1, (w - 36) / 794)) * 1000) / 1000;
+			setFitZoom(z);
+		};
+		update();
+		const ro = new ResizeObserver(update);
+		ro.observe(el);
+		return () => ro.disconnect();
+	}, [hasDoc]);
 
-	if (detailQuery.isLoading || !remote || !doc || !previewDoc) {
-		return (
-			<PageShell className="max-w-7xl space-y-4">
-				<Skeleton className="h-12 w-full" />
-				<div className="grid gap-6 lg:grid-cols-2">
-					<Skeleton className="h-140 w-full" />
-					<Skeleton className="h-140 w-full" />
-				</div>
-			</PageShell>
-		);
-	}
+	const handleDocChange = useCallback((updater: (prev: ResumeDocument) => ResumeDocument) => {
+		setDoc((prev) => {
+			if (!prev) return prev;
+			const next = updater(prev);
+			if (next === prev) return prev;
+			setUndoStack((stack) => [...stack.slice(-39), prev]);
+			setRedoStack([]);
+			setDirty(true);
+			return next;
+		});
+	}, []);
 
-	if (detailQuery.isError) {
-		return (
-			<PageShell className="max-w-3xl py-16">
-				<Empty
-					title="无法加载简历"
-					description={resumeErrorMessage(detailQuery.error, "简历不存在或无访问权限")}
-				/>
-			</PageShell>
-		);
-	}
+	const handleUndo = useCallback(() => {
+		setUndoStack((stack) => {
+			if (stack.length === 0 || !doc) return stack;
+			const prev = stack[stack.length - 1];
+			if (!prev) return stack;
+			setRedoStack((r) => [...r.slice(-39), doc]);
+			setDoc(prev);
+			setDirty(true);
+			return stack.slice(0, -1);
+		});
+	}, [doc]);
 
-	const updateDoc = (updater: (prev: ResumeDocument) => ResumeDocument) => {
-		setDoc((prev) => (prev ? updater(prev) : prev));
-		setDirty(true);
+	const handleRedo = useCallback(() => {
+		setRedoStack((stack) => {
+			if (stack.length === 0 || !doc) return stack;
+			const next = stack[stack.length - 1];
+			if (!next) return stack;
+			setUndoStack((u) => [...u.slice(-39), doc]);
+			setDoc(next);
+			setDirty(true);
+			return stack.slice(0, -1);
+		});
+	}, [doc]);
+
+	// 保存工作稿（支持冲突覆盖传自定义版本号）
+	const saveDraft = useCallback(
+		async (overrideVersion?: number) => {
+			if (!doc) return null;
+			try {
+				const updated = await saveMutation.mutateAsync({
+					expected_version: overrideVersion ?? version,
+					title: title.trim() || "未命名简历",
+					locale,
+					template_id: templateId,
+					theme_config: themeConfig,
+					draft_doc: doc,
+				});
+				hydratedRef.current = `${updated.id}:${updated.version}`;
+				setVersion(updated.version);
+				setDirty(false);
+				setConflictOpen(false);
+				return updated;
+			} catch (err) {
+				if (err instanceof ApiError && err.status === 409) {
+					setConflictOpen(true);
+					toast.error("工作稿已在别处更新（409 版本冲突），请先处理冲突");
+					return null;
+				}
+				toast.error(resumeErrorMessage(err, "保存工作稿失败"));
+				return null;
+			}
+		},
+		[doc, version, title, locale, templateId, themeConfig, saveMutation],
+	);
+
+	// 快捷键：⌘S / Ctrl+S 保存，⌘Z / ⇧⌘Z 撤销重做
+	useEffect(() => {
+		const onKeyDown = (e: KeyboardEvent) => {
+			const meta = e.metaKey || e.ctrlKey;
+			if (!meta) return;
+			if (e.key.toLowerCase() === "s") {
+				e.preventDefault();
+				if (dirty && !saveMutation.isPending) {
+					void saveDraft().then((res) => {
+						if (res) toast.success("工作稿已保存");
+					});
+				}
+			}
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [dirty, saveMutation.isPending, saveDraft]);
+
+	// 左侧滚动同步右侧预览位置
+	const syncPreviewScroll = useCallback(() => {
+		const sc = docScrollRef.current;
+		const pv = pvScrollRef.current;
+		if (!sc || !pv || pvHoverRef.current || Date.now() < lockSyncUntilRef.current) return;
+		const st = sc.getBoundingClientRect();
+		const anchorLine = st.top + Math.min(160, sc.clientHeight * 0.22);
+		const els = Array.from(sc.querySelectorAll<HTMLElement>("[data-pv]"));
+		let cur = els[0];
+		for (const el of els) {
+			const rect = el.getBoundingClientRect();
+			if (rect.height > 0 && rect.top <= anchorLine) cur = el;
+		}
+		if (!cur) return;
+		const id = cur.getAttribute("data-pv");
+		if (!id) return;
+		const blk = pv.querySelector<HTMLElement>(`[data-b="${CSS.escape(id)}"]`);
+		if (!blk) return;
+		const r = cur.getBoundingClientRect();
+		const frac = Math.min(1, Math.max(0, (anchorLine - r.top) / Math.max(1, r.height)));
+		const br = blk.getBoundingClientRect();
+		const pr = pv.getBoundingClientRect();
+		const target =
+			pv.scrollTop +
+			(br.top - pr.top) +
+			frac * br.height -
+			pv.clientHeight * ((anchorLine - st.top) / Math.max(1, sc.clientHeight));
+		pv.scrollTop = sc.scrollTop < 4 ? 0 : Math.max(0, target);
+	}, []);
+
+	const handleDocScroll = () => {
+		if (rafSyncRef.current) return;
+		rafSyncRef.current = window.requestAnimationFrame(() => {
+			rafSyncRef.current = 0;
+			syncPreviewScroll();
+		});
 	};
 
-	const handleSave = async (): Promise<number | null> => {
+	// 右侧点击纸面某块 → 左侧平滑滚动并选中对应条目
+	const handlePickPaperBlock = useCallback((sectionId: string, blockId: string) => {
+		const pid = blockId || sectionId;
+		setSelectedBlockId(pid);
+		const sc = docScrollRef.current;
+		if (!sc) return;
+		const escaped = CSS.escape(pid);
+		const el =
+			sc.querySelector<HTMLElement>(`[data-pv="${escaped}"]`) ??
+			sc.querySelector<HTMLElement>(`[data-item="${escaped}"]`);
+		if (!el) return;
+		lockSyncUntilRef.current = Date.now() + 900;
+		const top =
+			sc.scrollTop + el.getBoundingClientRect().top - sc.getBoundingClientRect().top - 110;
+		const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+		sc.scrollTo({ top: Math.max(0, top), behavior: reduced ? "auto" : "smooth" });
+	}, []);
+
+	const handlePublishConfirm = async (note: string) => {
+		let curVer = version;
+		if (dirty) {
+			const saved = await saveDraft();
+			if (!saved) return;
+			curVer = saved.version;
+		}
 		try {
-			const updated = await saveMutation.mutateAsync({
-				expected_version: remote.version,
-				title,
-				locale,
-				template_id: remote.template_id,
-				theme_config: themeConfig,
-				draft_doc: doc,
+			const published = await publishMutation.mutateAsync({
+				expected_version: curVer,
+				note,
 			});
-			setDirty(false);
-			toast.success("工作稿已保存");
-			return updated.version;
+			hydratedRef.current = `${published.id}:${published.version}`;
+			setVersion(published.version);
+			setPublishOpen(false);
+			toast.success("已发布新版本并生成历史快照");
 		} catch (err) {
 			if (err instanceof ApiError && err.status === 409) {
-				toast.error("简历已在其他窗口修改（版本冲突），请点击重新载入后再保存");
-			} else {
-				toast.error(resumeErrorMessage(err, "保存工作稿失败"));
+				setConflictOpen(true);
 			}
-			return null;
-		}
-	};
-
-	const handlePublish = async () => {
-		let versionToPublish = remote.version;
-		if (dirty) {
-			const savedVersion = await handleSave();
-			if (savedVersion === null) return;
-			versionToPublish = savedVersion;
-		}
-		try {
-			await publishMutation.mutateAsync({
-				expected_version: versionToPublish,
-				note: publishNote.trim(),
-			});
-			setPublishOpen(false);
-			setPublishNote("");
-			toast.success("发布成功，已生成新的历史快照");
-		} catch (err) {
 			toast.error(resumeErrorMessage(err, "发布失败"));
 		}
 	};
 
-	const handleExportJSON = async () => {
+	const handleSaveShareSettings = async () => {
+		if (!detailQuery.data) return;
+		let curVer = version;
+		if (dirty) {
+			const saved = await saveDraft();
+			if (!saved) return;
+			curVer = saved.version;
+		}
 		try {
-			const exported = await exportMyResumeJSON(remote.id, "draft");
-			const blob = new Blob([JSON.stringify(exported, null, 2)], {
-				type: "application/json;charset=utf-8",
+			const updated = await setPrimaryMutation.mutateAsync({
+				id: resumeId,
+				payload: {
+					expected_version: curVer,
+					enabled: shareEnabled,
+					public_privacy_mask: shareMask,
+					public_allow_pdf: shareAllowPDF,
+				},
 			});
-			const url = URL.createObjectURL(blob);
-			const a = document.createElement("a");
-			a.href = url;
-			a.download = `${(title || "resume").replace(/[\\/:*?"<>|]/g, "_")}.resume.json`;
-			a.click();
-			URL.revokeObjectURL(url);
-			toast.success("已导出 JSON 备份");
+			hydratedRef.current = `${updated.id}:${updated.version}`;
+			setVersion(updated.version);
+			setShareDirty(false);
+			toast.success(shareEnabled ? "公开主简历与脱敏设置已生效" : "已取消公开主简历");
 		} catch (err) {
-			toast.error(resumeErrorMessage(err, "导出失败"));
+			if (err instanceof ApiError && err.status === 409) {
+				setConflictOpen(true);
+			}
+			toast.error(resumeErrorMessage(err, "保存公开设置失败"));
 		}
 	};
 
-	const handleSectionDragEnd = (event: DragEndEvent) => {
-		const { active, over } = event;
-		if (!over || active.id === over.id) return;
-		updateDoc((prev) => {
-			const oldIdx = prev.sections.findIndex((s) => s.id === active.id);
-			const newIdx = prev.sections.findIndex((s) => s.id === over.id);
-			if (oldIdx < 0 || newIdx < 0) return prev;
-			return { ...prev, sections: arrayMove(prev.sections, oldIdx, newIdx) };
+	const handleImportProjects = (items: ResumeSectionItem[]) => {
+		if (items.length === 0) return;
+		handleDocChange((prev) => {
+			const targetIdx = importTargetSectionId
+				? prev.sections.findIndex((s) => s.id === importTargetSectionId)
+				: prev.sections.findIndex((s) => s.type === "projects");
+			if (targetIdx >= 0) {
+				return {
+					...prev,
+					sections: prev.sections.map((s, idx) =>
+						idx === targetIdx ? { ...s, items: [...items, ...s.items] } : s,
+					),
+				};
+			}
+			const newSec = createEmptySection("projects");
+			newSec.items = items;
+			return { ...prev, sections: [...prev.sections, newSec] };
 		});
 	};
 
-	const editorForm = (
-		<div className="space-y-5 p-1">
-			{/* 基本信息 */}
-			<Card className="space-y-3 p-4">
-				<h2 className="font-semibold text-sm">基本信息</h2>
-				<div className="grid gap-3 sm:grid-cols-2">
-					<Input
-						placeholder="姓名（发布前必填）"
-						value={doc.basics.name}
-						onChange={(e) =>
-							updateDoc((p) => ({
-								...p,
-								basics: { ...p.basics, name: e.target.value },
-							}))
-						}
-					/>
-					<Input
-						placeholder="求职意向 / 职业头衔"
-						value={doc.basics.headline}
-						onChange={(e) =>
-							updateDoc((p) => ({
-								...p,
-								basics: { ...p.basics, headline: e.target.value },
-							}))
-						}
-					/>
-					<Input
-						placeholder="联系邮箱"
-						value={doc.basics.email}
-						onChange={(e) =>
-							updateDoc((p) => ({
-								...p,
-								basics: { ...p.basics, email: e.target.value },
-							}))
-						}
-					/>
-					<Input
-						placeholder="联系电话（公开主简历默认脱敏隐藏）"
-						value={doc.basics.phone}
-						onChange={(e) =>
-							updateDoc((p) => ({
-								...p,
-								basics: { ...p.basics, phone: e.target.value },
-							}))
-						}
-					/>
-					<Input
-						placeholder="所在城市 / 远程偏好"
-						value={doc.basics.location}
-						onChange={(e) =>
-							updateDoc((p) => ({
-								...p,
-								basics: { ...p.basics, location: e.target.value },
-							}))
-						}
-					/>
-					<Input
-						placeholder="个人主页 https://..."
-						value={doc.basics.website}
-						onChange={(e) =>
-							updateDoc((p) => ({
-								...p,
-								basics: { ...p.basics, website: e.target.value },
-							}))
-						}
-					/>
-				</div>
+	const handleExportJSON = async (target: "draft" | "published") => {
+		try {
+			const data = await exportMyResumeJSON(resumeId, target);
+			const safe = (title || "resume").replace(/[\\/:*?"<>|]/g, "-");
+			downloadJSONFile(`${safe}-${target}.json`, data);
+			toast.success("已导出 Schema v1 JSON 备份");
+		} catch (err) {
+			toast.error(resumeErrorMessage(err, "导出 JSON 失败"));
+		}
+	};
 
-				<Input
-					placeholder="本站头像路径（可选，仅允许 /uploads/...）"
-					value={doc.basics.avatar_url ?? ""}
-					onChange={(e) =>
-						updateDoc((p) => ({
-							...p,
-							basics: { ...p.basics, avatar_url: e.target.value },
-						}))
+	const handleConflictReload = async () => {
+		const res = await detailQuery.refetch();
+		if (res.data) {
+			hydratedRef.current = `${res.data.id}:${res.data.version}`;
+			hydrateFromServer(res.data);
+			toast.success("已载入最新工作稿");
+		}
+	};
+
+	const handleConflictOverwrite = async () => {
+		const res = await detailQuery.refetch();
+		if (!res.data) return;
+		const saved = await saveDraft(res.data.version);
+		if (saved) toast.success("已用你的修改覆盖最新工作稿");
+	};
+
+	// 计算右侧预览纸面的文档、模板、主题与说明条（编辑 / 分享 / 历史只读三态统一）
+	const previewState = useMemo(() => {
+		const server = detailQuery.data;
+		if (!doc || !server) return null;
+
+		if (historyOpen && previewRevision) {
+			return {
+				doc: previewRevision.doc_snapshot,
+				tpl: previewRevision.template_id,
+				theme: previewRevision.theme_config,
+				locked: true,
+				captionTitle: `第 ${previewRevision.revision_no} 版 · 只读`,
+				captionDetail: `${new Date(previewRevision.created_at).toLocaleDateString("zh-CN")} · ${previewRevision.note || "常规发布"}`,
+				canBackToDraft: true,
+			};
+		}
+
+		if (mode === "share") {
+			const baseDoc = server.published_doc ?? doc;
+			const maskedDoc = applyResumePrivacyMask(baseDoc, shareMask);
+			const hiddenLabels: string[] = [];
+			if (shareMask.hide_phone) hiddenLabels.push("手机号");
+			if (shareMask.hide_wechat) hiddenLabels.push("微信");
+			if (shareMask.hide_email) hiddenLabels.push("邮箱");
+			if (shareMask.hide_location) hiddenLabels.push("所在地");
+			if (shareMask.hide_avatar) hiddenLabels.push("头像");
+			if (shareMask.hide_salary) hiddenLabels.push("期望薪资");
+			if (!shareMask.show_personal_info) hiddenLabels.push("个人信息");
+			if (shareMask.alias_org) hiddenLabels.push("真实公司名");
+			const hiddenSecCount = shareMask.hidden_section_ids?.length ?? 0;
+			if (hiddenSecCount > 0) hiddenLabels.push(`${hiddenSecCount} 个区块`);
+			const hiddenBulletCount = shareMask.hidden_bullet_ids?.length ?? 0;
+			if (hiddenBulletCount > 0) hiddenLabels.push(`${hiddenBulletCount} 条要点`);
+
+			return {
+				doc: maskedDoc,
+				tpl: server.template_id,
+				theme: server.theme_config,
+				locked: true,
+				captionTitle: server.is_published
+					? "公开访客看到的发布版"
+					: "尚未发布（暂以当前工作稿预览脱敏效果）",
+				captionDetail:
+					hiddenLabels.length > 0
+						? `不显示：${hiddenLabels.join("、")}`
+						: "没有隐藏任何内容",
+				canBackToDraft: false,
+			};
+		}
+
+		return {
+			doc,
+			tpl: templateId,
+			theme: themeConfig,
+			locked: false,
+			captionTitle: "",
+			captionDetail: "",
+			canBackToDraft: false,
+		};
+	}, [
+		doc,
+		detailQuery.data,
+		historyOpen,
+		previewRevision,
+		mode,
+		shareMask,
+		templateId,
+		themeConfig,
+	]);
+
+	if (!canManageSelf) {
+		return (
+			<PageShell className="max-w-3xl py-16">
+				<Empty title="暂无简历编辑权限" description="当前账号缺少 resume:self 权限。" />
+			</PageShell>
+		);
+	}
+
+	if (detailQuery.isLoading || !doc || !previewState) {
+		return (
+			<PageShell className="max-w-6xl space-y-4 py-8">
+				<Skeleton className="h-12 w-full" />
+				<div className="grid gap-6 lg:grid-cols-2">
+					<Skeleton className="h-170 w-full" />
+					<Skeleton className="h-170 w-full" />
+				</div>
+			</PageShell>
+		);
+	}
+
+	if (detailQuery.isError || !detailQuery.data) {
+		return (
+			<PageShell className="max-w-3xl py-16">
+				<Empty
+					title="无法加载该简历"
+					description={resumeErrorMessage(detailQuery.error, "简历不存在或无权访问。")}
+					action={
+						<Button variant="secondary" asChild>
+							<Link to="/resumes">返回我的简历</Link>
+						</Button>
 					}
 				/>
+			</PageShell>
+		);
+	}
 
-				{/* 外部链接 */}
-				<div className="space-y-2 pt-1">
-					<div className="flex items-center justify-between">
-						<span className="text-xs font-medium text-muted-foreground">
-							社交与作品链接
-						</span>
+	const detail = detailQuery.data;
+	const hasUnpublished = dirty || detail.has_unpublished_changes;
+	const fillPct = Math.round(pagination.fill * 100);
+	const canSqueeze =
+		!previewState.locked &&
+		pagination.count > 1 &&
+		pagination.fill > 0 &&
+		pagination.fill < 0.45;
+	const fillText =
+		pagination.count <= 1
+			? fillPct >= 95
+				? "1 页已基本排满"
+				: `第 1 页用了 ${fillPct}%`
+			: fillPct >= 95
+				? `${pagination.count} 页都排满了`
+				: `共 ${pagination.count} 页 · 最后一页用了 ${fillPct}%`;
+
+	return (
+		<div className="flex h-[calc(100vh-4rem)] min-h-170 flex-col overflow-hidden bg-background print:h-auto print:overflow-visible">
+			{/* 顶栏（对齐 UED `eb-top`） */}
+			<header className="mx-auto flex h-14 w-full max-w-440 shrink-0 items-center gap-3 px-4 print:hidden">
+				<Link
+					to="/resumes"
+					aria-label="返回我的简历"
+					className="inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+				>
+					<ArrowLeft className="size-4" />
+				</Link>
+
+				<input
+					aria-label="简历管理标题"
+					value={title}
+					onChange={(e) => {
+						setTitle(e.target.value);
+						setDirty(true);
+					}}
+					className="min-w-28 max-w-64 rounded-lg bg-transparent px-2 py-1 font-semibold text-base outline-none transition-colors hover:bg-muted/70 focus:bg-card focus:ring-1 focus:ring-foreground"
+				/>
+
+				<span
+					role="status"
+					className="hidden items-center gap-1.5 text-xs text-muted-foreground sm:inline-flex"
+				>
+					<span
+						className={`size-1.5 rounded-full ${
+							saveMutation.isPending
+								? "animate-pulse bg-muted-foreground"
+								: dirty
+									? "bg-warning"
+									: "bg-success"
+						}`}
+					/>
+					{saveMutation.isPending
+						? "保存中…"
+						: dirty
+							? "有未保存修改"
+							: `已保存 · v${version}`}
+				</span>
+
+				<div className="ml-auto flex items-center gap-1">
+					<span className="mr-1 hidden items-center sm:inline-flex">
+						<button
+							type="button"
+							aria-label="撤销"
+							title="撤销"
+							disabled={undoStack.length === 0}
+							onClick={handleUndo}
+							className="inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-35"
+						>
+							<Undo2 className="size-4" />
+						</button>
+						<button
+							type="button"
+							aria-label="重做"
+							title="重做"
+							disabled={redoStack.length === 0}
+							onClick={handleRedo}
+							className="inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-35"
+						>
+							<Redo2 className="size-4" />
+						</button>
+					</span>
+
+					{dirty && (
 						<Button
 							size="sm"
 							variant="ghost"
-							onClick={() =>
-								updateDoc((p) => ({
-									...p,
-									basics: {
-										...p.basics,
-										links: [
-											...(p.basics.links ?? []),
-											{ id: createLocalResumeId("link"), label: "", url: "" },
-										],
-									},
-								}))
-							}
-						>
-							<Plus className="size-3.5" />
-							添加链接
-						</Button>
-					</div>
-					{(doc.basics.links ?? []).map((link) => (
-						<div key={link.id} className="flex items-center gap-2">
-							<Input
-								className="max-w-36"
-								placeholder="标签（如 GitHub）"
-								value={link.label}
-								onChange={(e) =>
-									updateDoc((p) => ({
-										...p,
-										basics: {
-											...p.basics,
-											links: p.basics.links.map((l) =>
-												l.id === link.id
-													? { ...l, label: e.target.value }
-													: l,
-											),
-										},
-									}))
-								}
-							/>
-							<Input
-								placeholder="https://..."
-								value={link.url}
-								onChange={(e) =>
-									updateDoc((p) => ({
-										...p,
-										basics: {
-											...p.basics,
-											links: p.basics.links.map((l) =>
-												l.id === link.id
-													? { ...l, url: e.target.value }
-													: l,
-											),
-										},
-									}))
-								}
-							/>
-							<Button
-								size="sm"
-								variant="ghost"
-								aria-label="移除链接"
-								onClick={() =>
-									updateDoc((p) => ({
-										...p,
-										basics: {
-											...p.basics,
-											links: p.basics.links.filter((l) => l.id !== link.id),
-										},
-									}))
-								}
-							>
-								<Trash2 className="size-3.5 text-destructive" />
-							</Button>
-						</div>
-					))}
-				</div>
-
-				<div className="space-y-1.5">
-					<label
-						htmlFor="resume-summary-md"
-						className="text-xs font-medium text-muted-foreground"
-					>
-						个人简介（安全 Markdown 子集）
-					</label>
-					<Textarea
-						id="resume-summary-md"
-						rows={3}
-						placeholder="概括你的核心优势、技术方向与代表成果..."
-						value={doc.basics.summary_md}
-						onChange={(e) =>
-							updateDoc((p) => ({
-								...p,
-								basics: { ...p.basics, summary_md: e.target.value },
-							}))
-						}
-					/>
-				</div>
-			</Card>
-
-			{/* 排版主题配置 */}
-			<Card className="space-y-3 p-4">
-				<h2 className="font-semibold text-sm">排版与 A4 页面设置</h2>
-				<div className="grid gap-3 sm:grid-cols-3">
-					<div className="space-y-1">
-						<span className="text-xs text-muted-foreground">字号档位</span>
-						<select
-							value={themeConfig.font_scale}
-							onChange={(e) => {
-								setThemeConfig((p) => ({
-									...p,
-									font_scale: e.target.value as ResumeFontScale,
-								}));
-								setDirty(true);
-							}}
-							className="flex h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
-						>
-							<option value="compact">紧凑 (compact)</option>
-							<option value="normal">标准 (normal)</option>
-							<option value="relaxed">舒展 (relaxed)</option>
-						</select>
-					</div>
-					<div className="space-y-1">
-						<span className="text-xs text-muted-foreground">纸张规格</span>
-						<select
-							value={themeConfig.paper_size}
-							onChange={(e) => {
-								setThemeConfig((p) => ({
-									...p,
-									paper_size: e.target.value as ResumePaperSize,
-								}));
-								setDirty(true);
-							}}
-							className="flex h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
-						>
-							<option value="A4">A4 (210×297mm)</option>
-							<option value="Letter">US Letter</option>
-						</select>
-					</div>
-					<div className="space-y-1">
-						<span className="text-xs text-muted-foreground">
-							页边距 ({themeConfig.page_margin_mm}mm)
-						</span>
-						<Input
-							type="number"
-							min={8}
-							max={24}
-							value={themeConfig.page_margin_mm}
-							onChange={(e) => {
-								const v = Number(e.target.value);
-								if (!Number.isNaN(v)) {
-									setThemeConfig((p) => ({ ...p, page_margin_mm: v }));
-									setDirty(true);
-								}
-							}}
-						/>
-					</div>
-				</div>
-				<div className="flex flex-wrap items-center gap-2 pt-1">
-					<span className="text-xs text-muted-foreground">强调色：</span>
-					{ACCENT_PRESETS.map((hex) => (
-						<button
-							key={hex}
-							type="button"
-							aria-label={`选择强调色 ${hex}`}
-							className={`size-6 rounded-full border-2 transition-transform ${
-								themeConfig.accent_color.toLowerCase() === hex
-									? "scale-110 border-foreground"
-									: "border-transparent"
-							}`}
-							style={{ backgroundColor: hex }}
+							disabled={saveMutation.isPending}
 							onClick={() => {
-								setThemeConfig((p) => ({ ...p, accent_color: hex }));
-								setDirty(true);
+								void saveDraft().then((res) => {
+									if (res) toast.success("工作稿已保存");
+								});
 							}}
-						/>
-					))}
-					<Input
-						className="ml-2 h-8 w-28 font-mono text-xs"
-						value={themeConfig.accent_color}
-						onChange={(e) => {
-							setThemeConfig((p) => ({ ...p, accent_color: e.target.value }));
-							setDirty(true);
-						}}
-					/>
-				</div>
-			</Card>
+						>
+							<Save className="size-3.5" />
+							保存
+						</Button>
+					)}
 
-			{/* 拖拽排序的区块列表 */}
-			<div className="space-y-3">
-				<div className="flex flex-wrap items-center justify-between gap-2">
-					<h2 className="font-semibold text-sm">内容区块（拖拽手柄调整顺序）</h2>
-					<div className="flex items-center gap-2">
-						<select
-							value={addSectionType}
-							onChange={(e) => setAddSectionType(e.target.value as ResumeSectionType)}
-							className="h-8 rounded-md border border-input bg-background px-2 text-xs"
-						>
-							{(Object.keys(RESUME_SECTION_TYPE_LABELS) as ResumeSectionType[]).map(
-								(t) => (
-									<option key={t} value={t}>
-										{RESUME_SECTION_TYPE_LABELS[t]}
-									</option>
-								),
+					<button
+						type="button"
+						aria-pressed={historyOpen}
+						onClick={() => setHistoryOpen((v) => !v)}
+						className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-all ${
+							historyOpen
+								? "bg-card text-foreground shadow-sm ring-1 ring-border"
+								: "text-muted-foreground hover:bg-muted hover:text-foreground"
+						}`}
+					>
+						<History className="size-3.5" />
+						历史
+					</button>
+
+					<button
+						type="button"
+						aria-pressed={mode === "share"}
+						onClick={() => setMode((m) => (m === "share" ? "edit" : "share"))}
+						className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-all ${
+							mode === "share"
+								? "bg-card text-foreground shadow-sm ring-1 ring-border"
+								: "text-muted-foreground hover:bg-muted hover:text-foreground"
+						}`}
+					>
+						<Link2 className="size-3.5" />
+						分享
+					</button>
+
+					{/* 导出 Popover */}
+					<Popover>
+						<PopoverTrigger asChild>
+							<button
+								type="button"
+								className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+							>
+								<Download className="size-3.5" />
+								导出
+							</button>
+						</PopoverTrigger>
+						<PopoverContent align="end" className="w-72 space-y-2 p-3">
+							<div className="flex items-baseline justify-between px-1">
+								<span className="font-semibold text-sm">导出简历</span>
+								<span className="font-mono text-[11px] text-muted-foreground">
+									{themeConfig.paper_size} · {pagination.count} 页
+								</span>
+							</div>
+							<button
+								type="button"
+								onClick={() => window.print()}
+								className="flex w-full items-center gap-3 rounded-xl bg-muted/60 px-3 py-2.5 text-left transition-colors hover:bg-muted"
+							>
+								<Printer className="size-4 shrink-0 text-muted-foreground" />
+								<div>
+									<p className="font-medium text-sm">打印 / 另存为 PDF</p>
+									<p className="text-xs text-muted-foreground">
+										使用浏览器打印当前白纸 A4 排版
+									</p>
+								</div>
+							</button>
+							<button
+								type="button"
+								onClick={() => void handleExportJSON("draft")}
+								className="flex w-full items-center gap-3 rounded-xl bg-muted/60 px-3 py-2.5 text-left transition-colors hover:bg-muted"
+							>
+								<FileJson className="size-4 shrink-0 text-muted-foreground" />
+								<div>
+									<p className="font-medium text-sm">导出工作稿 JSON</p>
+									<p className="text-xs text-muted-foreground">
+										标准 Schema v1 备份，可重新导入
+									</p>
+								</div>
+							</button>
+							{detail.is_published && (
+								<button
+									type="button"
+									onClick={() => void handleExportJSON("published")}
+									className="flex w-full items-center gap-3 rounded-xl bg-muted/60 px-3 py-2.5 text-left transition-colors hover:bg-muted"
+								>
+									<FileJson className="size-4 shrink-0 text-muted-foreground" />
+									<div>
+										<p className="font-medium text-sm">导出发布版 JSON</p>
+										<p className="text-xs text-muted-foreground">
+											与公开页内容一致
+										</p>
+									</div>
+								</button>
 							)}
-						</select>
-						<Button
-							size="sm"
-							variant="secondary"
-							onClick={() =>
-								updateDoc((p) => ({
-									...p,
-									sections: [...p.sections, createEmptySection(addSectionType)],
-								}))
-							}
-						>
-							<Plus className="size-3.5" />
-							新增区块
+						</PopoverContent>
+					</Popover>
+
+					<Button size="sm" className="ml-1" onClick={() => setPublishOpen(true)}>
+						<span>发布</span>
+						{hasUnpublished && (
+							<span
+								aria-hidden="true"
+								title="有未发布改动"
+								className="ml-1 inline-block size-1.5 rounded-full bg-warning"
+							/>
+						)}
+					</Button>
+				</div>
+			</header>
+
+			{/* 409 版本冲突提示条 */}
+			{conflictOpen && (
+				<div
+					role="alert"
+					className="mx-auto mb-3 flex w-full max-w-432 shrink-0 flex-wrap items-center gap-3 rounded-2xl bg-warning/15 px-4 py-3 text-sm ring-1 ring-warning/30 print:hidden"
+				>
+					<AlertTriangle className="size-5 shrink-0 text-warning" />
+					<div className="min-w-0 flex-1">
+						<p className="font-semibold">工作稿已在别处更新</p>
+						<p className="text-xs text-muted-foreground">
+							另一个窗口或 MCP 工具已写入更新版本（409
+							乐观锁冲突）。你可以载入最新版本，或用当前页面修改覆盖保存。
+						</p>
+					</div>
+					<div className="flex gap-2">
+						<Button size="sm" variant="secondary" onClick={handleConflictOverwrite}>
+							用我的修改覆盖
+						</Button>
+						<Button size="sm" onClick={handleConflictReload}>
+							载入最新版本
 						</Button>
 					</div>
 				</div>
+			)}
 
-				<DndContext
-					sensors={sensors}
-					collisionDetection={closestCenter}
-					onDragEnd={handleSectionDragEnd}
+			{/* 主工作区：左文档 / 分享面板 + 右实时 A4 预览 */}
+			<div className="mx-auto grid min-h-0 w-full max-w-440 flex-1 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_clamp(460px,42vw,820px)] print:block">
+				{/* 左侧滚动区 */}
+				<div
+					ref={docScrollRef}
+					onScroll={mode === "edit" ? handleDocScroll : undefined}
+					className="overflow-y-auto overflow-x-hidden px-4 pt-2 pb-24 sm:px-6 print:hidden"
 				>
-					<SortableContext
-						items={doc.sections.map((s) => s.id)}
-						strategy={verticalListSortingStrategy}
-					>
-						<div className="space-y-3">
-							{doc.sections.map((sec) => (
-								<SortableSectionCard
-									key={sec.id}
-									section={sec}
-									onChange={(updated) =>
-										updateDoc((p) => ({
-											...p,
-											sections: p.sections.map((s) =>
-												s.id === sec.id ? updated : s,
-											),
-										}))
+					{mode === "share" ? (
+						<SharePanel
+							resume={detail}
+							username={me?.username}
+							enabled={shareEnabled}
+							allowPDF={shareAllowPDF}
+							mask={shareMask}
+							isDirty={shareDirty}
+							isSaving={setPrimaryMutation.isPending}
+							onChangeEnabled={(v) => {
+								setShareEnabled(v);
+								setShareDirty(true);
+							}}
+							onChangeAllowPDF={(v) => {
+								setShareAllowPDF(v);
+								setShareDirty(true);
+							}}
+							onChangeMask={(m) => {
+								setShareMask(m);
+								setShareDirty(true);
+							}}
+							onSave={handleSaveShareSettings}
+							onBackToEdit={() => setMode("edit")}
+						/>
+					) : (
+						<DocumentEditorCanvas
+							doc={doc}
+							locale={locale}
+							selectedBlockId={selectedBlockId}
+							onSelectBlock={setSelectedBlockId}
+							onHoverBlock={setHoveredBlockId}
+							onChangeDoc={handleDocChange}
+							onOpenProjectImport={(secId) => {
+								setImportTargetSectionId(secId);
+								setImportOpen(true);
+							}}
+						/>
+					)}
+				</div>
+
+				{/* 右侧实时 A4 预览栏 */}
+				<aside
+					aria-label="A4 实时预览"
+					className="hidden min-h-0 flex-col overflow-hidden rounded-2xl bg-muted/65 mr-4 mb-4 xl:flex print:m-0 print:flex print:overflow-visible print:bg-transparent"
+				>
+					{/* 预览栏顶栏：七套模板缩略图网格 + 样式设置 + 页数 + 适应/100% */}
+					<div className="flex shrink-0 items-center gap-2 px-3.5 py-2.5 print:hidden">
+						<Popover
+							open={templatePopoverOpen}
+							onOpenChange={(next) => {
+								if (!previewState.locked) setTemplatePopoverOpen(next);
+							}}
+						>
+							<PopoverTrigger asChild>
+								<button
+									type="button"
+									disabled={previewState.locked}
+									title={
+										previewState.locked
+											? "当前显示的是已发布快照的模板"
+											: "切换简历模板"
 									}
-									onRemove={() =>
-										updateDoc((p) => ({
-											...p,
-											sections: p.sections.filter((s) => s.id !== sec.id),
-										}))
-									}
-									onOpenProjectImport={() => setImportTargetSectionId(sec.id)}
-								/>
+									className="inline-flex h-7 items-center gap-1.5 rounded-full bg-card px-3 text-xs font-medium text-foreground shadow-xs ring-1 ring-border/60 transition-opacity disabled:opacity-60"
+								>
+									<span>{getResumeTemplateName(previewState.tpl)}</span>
+									<ChevronDown className="size-3.5 text-muted-foreground" />
+								</button>
+							</PopoverTrigger>
+							<PopoverContent
+								align="start"
+								className="w-116 p-3"
+								style={{ maxInlineSize: "min(464px, calc(100vw - 1rem))" }}
+							>
+								<div className="grid grid-cols-4 gap-2">
+									{RESUME_TEMPLATES.map((tpl) => {
+										const active = templateId === tpl.id;
+										return (
+											<button
+												key={tpl.id}
+												type="button"
+												onClick={() => {
+													setTemplateId(tpl.id);
+													setDirty(true);
+													setTemplatePopoverOpen(false);
+												}}
+												className={`flex min-w-0 flex-col items-start gap-1 rounded-xl p-1.5 text-left transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+													active ? "bg-muted/80" : ""
+												}`}
+											>
+												<span
+													className={`rp-sheet-surface pointer-events-none block h-[124px] w-[88px] shrink-0 overflow-hidden rounded-[2px] ${
+														active ? "ring-2 ring-foreground" : ""
+													}`}
+												>
+													<ResumePaper
+														document={doc}
+														templateId={tpl.id}
+														themeConfig={themeConfig}
+														locale={locale}
+														zoom={88 / 794}
+														flat
+														firstPageOnly
+													/>
+												</span>
+												<span className="truncate font-semibold text-xs leading-tight">
+													{tpl.name}
+												</span>
+												<span className="truncate text-[11px] text-muted-foreground">
+													{tpl.shortTag}
+												</span>
+											</button>
+										);
+									})}
+								</div>
+							</PopoverContent>
+						</Popover>
+
+						{/* 样式调节（强调色 / 字号 / 纸张 / 页边距） */}
+						{!previewState.locked && (
+							<Popover>
+								<PopoverTrigger asChild>
+									<button
+										type="button"
+										className="inline-flex h-7 items-center gap-1.5 rounded-full bg-card px-2.5 text-xs text-muted-foreground shadow-xs ring-1 ring-border/60 transition-colors hover:text-foreground"
+									>
+										<Palette className="size-3.5" />
+										<span>版式</span>
+									</button>
+								</PopoverTrigger>
+								<PopoverContent align="start" className="w-72 space-y-4 p-4">
+									<div className="space-y-2">
+										<p className="text-xs text-muted-foreground">强调色</p>
+										<div className="flex items-center gap-2">
+											{RESUME_ACCENT_SWATCHES.map((sw) => {
+												const active =
+													themeConfig.accent_color.toLowerCase() ===
+													sw.color.toLowerCase();
+												return (
+													<button
+														key={sw.color}
+														type="button"
+														aria-label={sw.label}
+														aria-pressed={active}
+														onClick={() => {
+															setThemeConfig((t) => ({
+																...t,
+																accent_color: sw.color,
+															}));
+															setDirty(true);
+														}}
+														className={`size-6 rounded-full transition-shadow ${
+															active
+																? "ring-2 ring-foreground ring-offset-2 ring-offset-popover"
+																: "ring-1 ring-border"
+														}`}
+														style={{ backgroundColor: sw.color }}
+													/>
+												);
+											})}
+										</div>
+									</div>
+
+									<div className="space-y-2">
+										<p className="text-xs text-muted-foreground">字号档位</p>
+										<div className="inline-flex rounded-full bg-muted p-0.5">
+											{(
+												[
+													["compact", "紧凑"],
+													["normal", "标准"],
+													["relaxed", "宽松"],
+												] as const
+											).map(([scale, label]) => (
+												<button
+													key={scale}
+													type="button"
+													onClick={() => {
+														setThemeConfig((t) => ({
+															...t,
+															font_scale: scale,
+														}));
+														setDirty(true);
+													}}
+													className={`h-7 rounded-full px-3 text-xs transition-colors ${
+														themeConfig.font_scale === scale
+															? "bg-card font-medium text-foreground shadow-xs"
+															: "text-muted-foreground"
+													}`}
+												>
+													{label}
+												</button>
+											))}
+										</div>
+									</div>
+
+									<div className="space-y-2">
+										<div className="flex items-center justify-between text-xs">
+											<span className="text-muted-foreground">页边距</span>
+											<span className="font-mono">
+												{themeConfig.page_margin_mm} mm
+											</span>
+										</div>
+										<input
+											type="range"
+											min={8}
+											max={24}
+											step={1}
+											value={themeConfig.page_margin_mm}
+											onChange={(e) => {
+												setThemeConfig((t) => ({
+													...t,
+													page_margin_mm: Number(e.target.value),
+												}));
+												setDirty(true);
+											}}
+											className="w-full accent-foreground"
+										/>
+									</div>
+
+									<div className="flex items-center justify-between">
+										<span className="text-xs text-muted-foreground">纸张</span>
+										<div className="inline-flex rounded-full bg-muted p-0.5">
+											{(["A4", "Letter"] as const).map((sz) => (
+												<button
+													key={sz}
+													type="button"
+													onClick={() => {
+														setThemeConfig((t) => ({
+															...t,
+															paper_size: sz,
+														}));
+														setDirty(true);
+													}}
+													className={`h-6 rounded-full px-2.5 font-mono text-xs ${
+														themeConfig.paper_size === sz
+															? "bg-card font-medium text-foreground shadow-xs"
+															: "text-muted-foreground"
+													}`}
+												>
+													{sz}
+												</button>
+											))}
+										</div>
+									</div>
+								</PopoverContent>
+							</Popover>
+						)}
+
+						<span className="ml-auto font-mono text-xs text-muted-foreground">
+							{previewState.theme.paper_size || "A4"} · {pagination.count} 页
+						</span>
+
+						<div className="inline-flex rounded-full bg-card p-0.5 ring-1 ring-border/60">
+							{(
+								[
+									["fit", "适应"],
+									["full", "100%"],
+								] as const
+							).map(([zm, label]) => (
+								<button
+									key={zm}
+									type="button"
+									onClick={() => setZoomMode(zm)}
+									className={`h-6 rounded-full px-2.5 text-[11.5px] transition-colors ${
+										zoomMode === zm
+											? "bg-foreground text-background"
+											: "text-muted-foreground hover:text-foreground"
+									}`}
+								>
+									{label}
+								</button>
 							))}
 						</div>
-					</SortableContext>
-				</DndContext>
-			</div>
-		</div>
-	);
-
-	const previewPane = (
-		<div className="space-y-3">
-			<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2">
-				<div className="flex items-center gap-1.5">
-					<Button
-						size="sm"
-						variant={previewMode === "draft" ? "primary" : "ghost"}
-						onClick={() => setPreviewMode("draft")}
-					>
-						工作稿完整视角
-					</Button>
-					<Button
-						size="sm"
-						variant={previewMode === "public-masked" ? "primary" : "ghost"}
-						onClick={() => setPreviewMode("public-masked")}
-					>
-						公开脱敏视角
-					</Button>
-				</div>
-				<label
-					htmlFor="resume-page-guide-switch"
-					className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground"
-				>
-					<Switch
-						id="resume-page-guide-switch"
-						checked={showPageGuide}
-						onCheckedChange={setShowPageGuide}
-					/>
-					<span>A4 分页参考线</span>
-				</label>
-			</div>
-
-			<div className="overflow-x-auto rounded-xl border bg-muted/40 p-4">
-				<ResumeDocumentView
-					document={previewDoc}
-					templateId={remote.template_id}
-					themeConfig={themeConfig}
-					locale={locale}
-					showPageBreakGuide={showPageGuide}
-				/>
-			</div>
-		</div>
-	);
-
-	return (
-		<PageShell className="max-w-360 space-y-4">
-			{/* 顶部操作工具栏 */}
-			<div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
-				<div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
-					<Button variant="ghost" size="sm" asChild>
-						<Link to="/resumes">
-							<ArrowLeft className="size-4" />
-							返回列表
-						</Link>
-					</Button>
-					<Input
-						className="h-9 max-w-64 font-semibold"
-						value={title}
-						onChange={(e) => {
-							setTitle(e.target.value);
-							setDirty(true);
-						}}
-						aria-label="简历管理标题"
-					/>
-					<select
-						value={locale}
-						onChange={(e) => {
-							setLocale(e.target.value);
-							setDirty(true);
-						}}
-						className="h-9 rounded-md border border-input bg-background px-2 text-xs"
-						aria-label="语言版本"
-					>
-						<option value="zh-CN">zh-CN</option>
-						<option value="en-US">en-US</option>
-					</select>
-					<div className="flex items-center gap-1.5">
-						{remote.is_primary_public && <Badge tone="accent">公开主简历</Badge>}
-						{remote.is_published ? (
-							<Badge tone="ok">已发布</Badge>
-						) : (
-							<Badge tone="neutral">草稿</Badge>
-						)}
-						{dirty && <Badge tone="warning">未保存</Badge>}
 					</div>
-				</div>
 
-				<div className="flex flex-wrap items-center gap-2">
-					<Button variant="ghost" size="sm" onClick={() => setRevisionsOpen(true)}>
-						<History className="size-4" />
-						历史快照
-					</Button>
-					<Button variant="ghost" size="sm" onClick={handleExportJSON}>
-						<Download className="size-4" />
-						导出 JSON
-					</Button>
-					<Button variant="secondary" size="sm" onClick={() => setPrimaryOpen(true)}>
-						<Globe className="size-4" />
-						公开与脱敏
-					</Button>
-					<Button
-						variant="secondary"
-						size="sm"
-						disabled={saveMutation.isPending}
-						onClick={() => void handleSave()}
+					{/* 分享视角或历史只读快照说明条 */}
+					{previewState.captionTitle && (
+						<div className="mx-3.5 mb-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-xl bg-card px-3 py-2 text-xs shadow-xs print:hidden">
+							<strong className="font-semibold">{previewState.captionTitle}</strong>
+							<span className="text-muted-foreground">
+								{previewState.captionDetail}
+							</span>
+							{previewState.canBackToDraft && (
+								<Button
+									size="sm"
+									variant="secondary"
+									className="ml-auto h-6 px-2.5 text-xs"
+									onClick={() => setPreviewRevision(null)}
+								>
+									回到工作稿
+								</Button>
+							)}
+						</div>
+					)}
+
+					{/* 纸面滚动区 */}
+					<div
+						ref={pvScrollRef}
+						onPointerEnter={() => {
+							pvHoverRef.current = true;
+						}}
+						onPointerLeave={() => {
+							pvHoverRef.current = false;
+						}}
+						className={`flex flex-1 overflow-auto px-4 pt-1 pb-6 print:overflow-visible print:p-0 ${
+							zoomMode === "full" ? "justify-start" : "justify-center"
+						}`}
 					>
-						<Save className="size-4" />
-						{saveMutation.isPending ? "保存中..." : "保存草稿"}
-					</Button>
-					<Button size="sm" onClick={() => setPublishOpen(true)}>
-						<Send className="size-4" />
-						发布版本
-					</Button>
-				</div>
-			</div>
+						<ResumePaper
+							document={previewState.doc}
+							templateId={previewState.tpl}
+							themeConfig={previewState.theme}
+							locale={locale}
+							zoom={zoomMode === "full" ? 1 : fitZoom}
+							gap={16}
+							selectedBlockId={previewState.locked ? "" : selectedBlockId}
+							hoveredBlockId={previewState.locked ? "" : hoveredBlockId}
+							onPickBlock={previewState.locked ? undefined : handlePickPaperBlock}
+							onPaginationChange={setPagination}
+						/>
+					</div>
 
-			{/* 桌面端双栏 / 移动端 Tab */}
-			<div className="lg:hidden">
-				<Tabs defaultValue="edit">
-					<TabsList className="grid w-full grid-cols-2">
-						<TabsTrigger value="edit">内容编辑</TabsTrigger>
-						<TabsTrigger value="preview">A4 实时预览</TabsTrigger>
-					</TabsList>
-					<TabsContent value="edit" className="mt-4">
-						{editorForm}
-					</TabsContent>
-					<TabsContent value="preview" className="mt-4">
-						{previewPane}
-					</TabsContent>
-				</Tabs>
-			</div>
-
-			<div className="hidden items-start gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
-				<div className="max-h-[calc(100vh-11rem)] overflow-y-auto pr-1">{editorForm}</div>
-				<div className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto">
-					{previewPane}
-				</div>
+					{/* 预览底部页数与末页压缩提示 */}
+					<div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border/60 px-3.5 py-2.5 text-xs text-muted-foreground print:hidden">
+						<span>{fillText}</span>
+						{canSqueeze && (
+							<div className="ml-auto flex items-center gap-2">
+								{themeConfig.font_scale !== "compact" && (
+									<button
+										type="button"
+										onClick={() => {
+											setThemeConfig((t) => ({
+												...t,
+												font_scale: "compact",
+											}));
+											setDirty(true);
+										}}
+										className="text-primary underline underline-offset-3"
+									>
+										换紧凑字号试试
+									</button>
+								)}
+								{themeConfig.page_margin_mm > 12 && (
+									<button
+										type="button"
+										onClick={() => {
+											setThemeConfig((t) => ({
+												...t,
+												page_margin_mm: 12,
+											}));
+											setDirty(true);
+										}}
+										className="text-primary underline underline-offset-3"
+									>
+										页边距 12 mm
+									</button>
+								)}
+							</div>
+						)}
+					</div>
+				</aside>
 			</div>
 
 			{/* 发布确认弹窗 */}
-			<Dialog open={publishOpen} onOpenChange={setPublishOpen}>
-				<DialogContent>
-					<DialogHeader>
-						<DialogTitle>发布新版本</DialogTitle>
-						<DialogDescription>
-							发布前会自动保存未保存的工作稿，校验完整性后冻结为公开快照并写入历史版本列表。
-						</DialogDescription>
-					</DialogHeader>
-					<div className="space-y-2 py-2">
-						<label htmlFor="publish-note" className="text-sm font-medium">
-							版本说明（可选）
-						</label>
-						<Input
-							id="publish-note"
-							placeholder="例如：补充 2026 年项目量化成果"
-							value={publishNote}
-							onChange={(e) => setPublishNote(e.target.value)}
-						/>
-					</div>
-					<DialogFooter>
-						<Button variant="secondary" onClick={() => setPublishOpen(false)}>
-							取消
-						</Button>
-						<Button disabled={publishMutation.isPending} onClick={handlePublish}>
-							{publishMutation.isPending ? "发布中..." : "确认发布"}
-						</Button>
-					</DialogFooter>
-				</DialogContent>
-			</Dialog>
-
-			<PrimarySettingsDialog
-				resume={remote}
-				open={primaryOpen}
-				onOpenChange={setPrimaryOpen}
+			<PublishDialog
+				open={publishOpen}
+				onOpenChange={setPublishOpen}
+				draftDoc={doc}
+				publishedDoc={detail.published_doc}
+				draftTemplateId={templateId}
+				publishedTemplateId={detail.template_id}
+				nextRevisionNo={detail.is_published ? detail.version + 1 : 1}
+				isPending={saveMutation.isPending || publishMutation.isPending}
+				onConfirmPublish={handlePublishConfirm}
 			/>
 
+			{/* 历史版本抽屉 */}
 			<RevisionsDrawer
-				resumeId={remote.id}
-				currentVersion={remote.version}
-				open={revisionsOpen}
-				onOpenChange={setRevisionsOpen}
+				resumeId={resumeId}
+				currentVersion={version}
+				hasUnpublishedChanges={hasUnpublished}
+				open={historyOpen}
+				onOpenChange={setHistoryOpen}
+				previewRevision={previewRevision}
+				onSelectPreviewRevision={setPreviewRevision}
 				onRestored={() => {
+					hydratedRef.current = null;
 					void detailQuery.refetch();
 				}}
 			/>
 
+			{/* 项目快照导入弹窗 */}
 			<ProjectImportDialog
-				open={Boolean(importTargetSectionId)}
-				onOpenChange={(open) => {
-					if (!open) setImportTargetSectionId(null);
-				}}
-				onImport={(importedItem) => {
-					if (!importTargetSectionId) return;
-					updateDoc((p) => ({
-						...p,
-						sections: p.sections.map((s) =>
-							s.id === importTargetSectionId
-								? { ...s, items: [...s.items, importedItem] }
-								: s,
-						),
-					}));
-				}}
+				open={importOpen}
+				onOpenChange={setImportOpen}
+				onImportItems={handleImportProjects}
 			/>
-		</PageShell>
+		</div>
 	);
 }

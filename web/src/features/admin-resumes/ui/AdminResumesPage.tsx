@@ -4,14 +4,17 @@ import {
 	useAdminUnpublishResume,
 	useUpdateAdminResumeSettings,
 } from "@entities/resume/api/queries";
-import { resumeErrorMessage } from "@entities/resume/model/helpers";
+import { getResumeTemplateName, resumeErrorMessage } from "@entities/resume/model/helpers";
 import type { ResumeAdminPublicDTO } from "@entities/resume/model/types";
+import { usePagedQuery } from "@features/admin-shared/ui/data-table";
 import { useHasPermission } from "@features/auth/hooks/usePermissions";
 import { Link } from "@tanstack/react-router";
 import {
 	Badge,
 	Button,
 	Card,
+	DataTable,
+	type DataTableColumn,
 	Dialog,
 	DialogContent,
 	DialogDescription,
@@ -20,36 +23,82 @@ import {
 	DialogTitle,
 	Empty,
 	Input,
+	NumberInput,
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
 	Skeleton,
+	Textarea,
 } from "@violet/ui";
-import { ExternalLink, ShieldAlert } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ExternalLink, Search, ShieldAlert } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+
+const UNBOUND_SENTINEL = "__none__";
+
+const TAKEDOWN_PRESET_REASONS = [
+	"包含敏感个人隐私信息",
+	"广告引流或违规推广",
+	"冒用他人身份或经历",
+	"其他违反站点规范的内容",
+] as const;
+
+function formatPublishedAt(iso?: string | null): string {
+	if (!iso) return "—";
+	const d = new Date(iso);
+	if (Number.isNaN(d.getTime())) return "—";
+	const m = String(d.getMonth() + 1).padStart(2, "0");
+	const day = String(d.getDate()).padStart(2, "0");
+	const h = String(d.getHours()).padStart(2, "0");
+	const min = String(d.getMinutes()).padStart(2, "0");
+	return `${d.getFullYear()}.${m}.${day} ${h}:${min}`;
+}
 
 /**
  * 后台简历治理页（/admin/resumes）。
  *
  * - `resume:view`：查看站点默认 `/resume` 绑定、单用户配额与全站公开主简历列表；
- * - `resume:manage`：更新治理配置、紧急下架违规公开简历（写审计日志）。
+ * - `resume:manage`：更新治理配置、按原因紧急下架违规公开简历（写审计日志）。
  */
 export function AdminResumesPage() {
 	const canView = useHasPermission("resume:view");
 	const canManage = useHasPermission("resume:manage");
 
+	if (!canView) {
+		return <Empty title="无权访问简历治理" description="当前账号缺少 resume:view 权限。" />;
+	}
+
+	return <AdminResumesContent canManage={canManage} />;
+}
+
+function AdminResumesContent({ canManage }: { canManage: boolean }) {
 	const [search, setSearch] = useState("");
-	const [page, setPage] = useState(1);
-	const settingsQuery = useAdminResumeSettings(canView);
-	const publicQuery = useAdminPublicResumes(
-		{ page, limit: 20, q: search.trim() || undefined },
-		canView,
-	);
+	const settingsQuery = useAdminResumeSettings(true);
+	const allPublicQuery = useAdminPublicResumes({ page: 1, limit: 100 }, true);
+
+	const baseQuery = useMemo(() => ({ q: search.trim() || undefined }), [search]);
+	const {
+		data: paged,
+		isLoading: listLoading,
+		error: listError,
+		refetch: refetchList,
+		pagination,
+		setPage,
+	} = usePagedQuery(useAdminPublicResumes, baseQuery, { initialPageSize: 20 });
+
 	const updateSettingsMutation = useUpdateAdminResumeSettings();
 	const unpublishMutation = useAdminUnpublishResume();
 
 	const [defaultUsername, setDefaultUsername] = useState("");
 	const [maxPerUser, setMaxPerUser] = useState(10);
 	const [unpublishTarget, setUnpublishTarget] = useState<ResumeAdminPublicDTO | null>(null);
-	const [unpublishReason, setUnpublishReason] = useState("");
+	const [selectedReason, setSelectedReason] = useState<string>("");
+	const [extraNote, setExtraNote] = useState("");
+
+	const savedDefaultUsername = settingsQuery.data?.default_username ?? "";
+	const savedMaxPerUser = settingsQuery.data?.max_per_user ?? 10;
 
 	useEffect(() => {
 		if (!settingsQuery.data) return;
@@ -57,202 +106,458 @@ export function AdminResumesPage() {
 		setMaxPerUser(settingsQuery.data.max_per_user);
 	}, [settingsQuery.data]);
 
-	if (!canView) {
-		return <Empty title="无权访问简历治理" description="当前账号缺少 resume:view 权限。" />;
-	}
+	const bindingDirty = defaultUsername.trim() !== savedDefaultUsername;
+	const quotaDirty = maxPerUser !== savedMaxPerUser;
 
-	const handleSaveSettings = async () => {
+	const candidateOptions = useMemo(() => {
+		const map = new Map<
+			string,
+			{ username: string; displayName: string; resumeTitle: string }
+		>();
+		for (const item of allPublicQuery.data?.data ?? []) {
+			if (item.owner.username && !map.has(item.owner.username)) {
+				map.set(item.owner.username, {
+					username: item.owner.username,
+					displayName: item.owner.display_name || item.owner.username,
+					resumeTitle: item.title,
+				});
+			}
+		}
+		if (defaultUsername && !map.has(defaultUsername)) {
+			map.set(defaultUsername, {
+				username: defaultUsername,
+				displayName: `@${defaultUsername}`,
+				resumeTitle: "暂未公开主简历",
+			});
+		}
+		return Array.from(map.values());
+	}, [allPublicQuery.data?.data, defaultUsername]);
+
+	const handleSaveBinding = async () => {
 		try {
 			await updateSettingsMutation.mutateAsync({
 				default_username: defaultUsername.trim(),
-				max_per_user: maxPerUser,
+				max_per_user: savedMaxPerUser,
 			});
-			toast.success("简历治理配置已保存");
+			toast.success(
+				defaultUsername.trim()
+					? `站点 /resume 已指向 @${defaultUsername.trim()}`
+					: "已取消站点 /resume 绑定",
+			);
 		} catch (err) {
-			toast.error(resumeErrorMessage(err, "保存配置失败"));
+			toast.error(resumeErrorMessage(err, "保存站点入口失败"));
+		}
+	};
+
+	const handleSaveQuota = async () => {
+		const clamped = Math.max(1, Math.min(100, Math.round(maxPerUser || 1)));
+		try {
+			await updateSettingsMutation.mutateAsync({
+				default_username: savedDefaultUsername,
+				max_per_user: clamped,
+			});
+			setMaxPerUser(clamped);
+			toast.success(`每人份数上限已更新为 ${clamped} 份`);
+		} catch (err) {
+			toast.error(resumeErrorMessage(err, "保存配额失败"));
 		}
 	};
 
 	const handleConfirmUnpublish = async () => {
 		if (!unpublishTarget) return;
+		const parts = [selectedReason.trim(), extraNote.trim()].filter(Boolean);
+		const reason = parts.join("：");
+		if (!reason) {
+			toast.error("请选择或填写下架原因");
+			return;
+		}
 		try {
 			await unpublishMutation.mutateAsync({
 				id: unpublishTarget.id,
-				reason: unpublishReason.trim(),
+				reason,
 			});
-			toast.success(`已下架公开简历「${unpublishTarget.title}」`);
+			toast.success(`已下架「${unpublishTarget.title}」，操作已记入审计日志`);
 			setUnpublishTarget(null);
-			setUnpublishReason("");
+			setSelectedReason("");
+			setExtraNote("");
 		} catch (err) {
 			toast.error(resumeErrorMessage(err, "下架失败"));
 		}
 	};
 
-	const items = publicQuery.data?.data ?? [];
-	const total = publicQuery.data?.pagination?.total ?? 0;
-
-	return (
-		<div className="space-y-6">
-			<Card className="space-y-4 p-5">
-				<h2 className="font-semibold text-base">站点默认入口与配额配置</h2>
-				{settingsQuery.isLoading ? (
-					<Skeleton className="h-24 w-full" />
-				) : (
-					<div className="grid gap-4 md:grid-cols-2">
-						<div className="space-y-1.5">
-							<label
-								htmlFor="resume-default-username"
-								className="text-sm font-medium"
-							>
-								站点 /resume 绑定用户名
-							</label>
-							<Input
-								id="resume-default-username"
-								placeholder="留空表示 /resume 未绑定"
-								disabled={!canManage}
-								value={defaultUsername}
-								onChange={(e) => setDefaultUsername(e.target.value)}
+	const columns = useMemo<DataTableColumn<ResumeAdminPublicDTO>[]>(
+		() => [
+			{
+				key: "owner",
+				header: "成员",
+				hideable: false,
+				width: "210px",
+				cell: (row) => (
+					<div className="flex min-w-0 items-center gap-2.5">
+						{row.owner.avatar_url ? (
+							<img
+								src={row.owner.avatar_url}
+								alt=""
+								className="size-7 shrink-0 rounded-full object-cover"
 							/>
-							<p className="text-xs text-muted-foreground">
-								访问 /resume 时自动展示该用户的公开主简历。
+						) : (
+							<span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-muted font-medium text-xs">
+								{(row.owner.display_name || row.owner.username || "U").slice(0, 1)}
+							</span>
+						)}
+						<div className="min-w-0">
+							<p className="truncate font-medium text-sm leading-tight">
+								{row.owner.display_name || row.owner.username}
+							</p>
+							<p className="truncate font-mono text-xs text-muted-foreground">
+								@{row.owner.username}
 							</p>
 						</div>
-
-						<div className="space-y-1.5">
-							<label htmlFor="resume-max-per-user" className="text-sm font-medium">
-								单用户最大简历份数（1–100）
-							</label>
-							<Input
-								id="resume-max-per-user"
-								type="number"
-								min={1}
-								max={100}
-								disabled={!canManage}
-								value={maxPerUser}
-								onChange={(e) => setMaxPerUser(Number(e.target.value))}
-							/>
-						</div>
 					</div>
-				)}
-				{canManage && (
-					<div className="flex justify-end">
+				),
+			},
+			{
+				key: "title",
+				header: "简历",
+				hideable: false,
+				ellipsis: true,
+				cell: (row) => {
+					const isSiteDefault =
+						Boolean(savedDefaultUsername) &&
+						row.owner.username === savedDefaultUsername;
+					return (
+						<div className="flex min-w-0 items-center gap-2">
+							<span className="truncate font-medium">{row.title}</span>
+							{isSiteDefault && (
+								<Badge tone="accent" className="shrink-0 font-mono text-[11px]">
+									/resume
+								</Badge>
+							)}
+						</div>
+					);
+				},
+			},
+			{
+				key: "template_id",
+				header: "模板",
+				width: "120px",
+				cell: (row) => (
+					<Badge tone="neutral">{getResumeTemplateName(row.template_id)}</Badge>
+				),
+			},
+			{
+				key: "locale",
+				header: "语言",
+				width: "96px",
+				cell: (row) => (
+					<Badge tone="neutral" className="font-mono text-[11px]">
+						{row.locale}
+					</Badge>
+				),
+			},
+			{
+				key: "published_at",
+				header: "发布时间",
+				width: "156px",
+				cell: (row) => (
+					<span className="font-mono text-xs text-muted-foreground">
+						{formatPublishedAt(row.published_at)}
+					</span>
+				),
+			},
+			{
+				key: "actions",
+				header: "操作",
+				align: "right",
+				sticky: "right",
+				hideable: false,
+				stopClickPropagation: true,
+				width: "160px",
+				cell: (row) => (
+					<div className="inline-flex items-center justify-end gap-1.5">
+						{row.owner.username && (
+							<Button variant="ghost" size="sm" asChild>
+								<Link
+									to="/users/$username/resume"
+									params={{ username: row.owner.username }}
+								>
+									<ExternalLink className="size-3.5" />
+									查看
+								</Link>
+							</Button>
+						)}
+						{canManage && (
+							<Button
+								variant="destructive"
+								size="sm"
+								onClick={() => {
+									setUnpublishTarget(row);
+									setSelectedReason("");
+									setExtraNote("");
+								}}
+							>
+								<ShieldAlert className="size-3.5" />
+								下架
+							</Button>
+						)}
+					</div>
+				),
+			},
+		],
+		[canManage, savedDefaultUsername],
+	);
+
+	const rows = paged?.data ?? [];
+	const totalPublic = allPublicQuery.data?.pagination?.total ?? paged?.pagination?.total ?? 0;
+
+	return (
+		<div className="flex min-h-0 flex-1 flex-col gap-5">
+			{/* 顶部双栏配置卡片（站点 /resume 入口 + 单用户份数上限） */}
+			<div className="grid shrink-0 grid-cols-1 gap-4 lg:grid-cols-2">
+				<Card className="gap-0 rounded-2xl p-5 shadow-xs">
+					<div className="flex items-baseline gap-2">
+						<h2 className="font-semibold text-base">站点简历入口</h2>
+						<span className="font-mono text-xs text-muted-foreground">/resume</span>
+					</div>
+					<p className="mt-1 text-xs text-muted-foreground">
+						访客打开站点 /resume
+						时展示所选成员的公开主简历，只列出已有公开主简历的成员。
+					</p>
+
+					{settingsQuery.isLoading ? (
+						<Skeleton className="mt-4 h-10 w-full" />
+					) : (
+						<div className="mt-4 space-y-3">
+							<Select
+								disabled={!canManage}
+								value={defaultUsername || UNBOUND_SENTINEL}
+								onValueChange={(val) =>
+									setDefaultUsername(val === UNBOUND_SENTINEL ? "" : val)
+								}
+							>
+								<SelectTrigger aria-label="选择站点 /resume 绑定成员">
+									<SelectValue placeholder="选择已有公开主简历的成员" />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value={UNBOUND_SENTINEL}>
+										不绑定（访问 /resume 显示未公开）
+									</SelectItem>
+									{candidateOptions.map((opt) => (
+										<SelectItem key={opt.username} value={opt.username}>
+											{opt.displayName} (@{opt.username}) · {opt.resumeTitle}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+
+							{canManage && bindingDirty && (
+								<div className="flex items-center justify-end gap-2">
+									<Button
+										size="sm"
+										variant="secondary"
+										disabled={updateSettingsMutation.isPending}
+										onClick={() => setDefaultUsername(savedDefaultUsername)}
+									>
+										还原
+									</Button>
+									<Button
+										size="sm"
+										disabled={updateSettingsMutation.isPending}
+										onClick={handleSaveBinding}
+									>
+										{updateSettingsMutation.isPending ? "保存中..." : "保存"}
+									</Button>
+								</div>
+							)}
+						</div>
+					)}
+				</Card>
+
+				<Card className="gap-0 rounded-2xl p-5 shadow-xs">
+					<h2 className="font-semibold text-base">每人份数上限</h2>
+					<p className="mt-1 text-xs text-muted-foreground">
+						成员在「我的简历」里最多能建几份（1–100），下调不影响已有简历。
+					</p>
+
+					{settingsQuery.isLoading ? (
+						<Skeleton className="mt-4 h-10 w-full" />
+					) : (
+						<div className="mt-4 space-y-3">
+							<div className="flex flex-wrap items-center gap-3">
+								<NumberInput
+									aria-label="每人份数上限"
+									min={1}
+									max={100}
+									step={1}
+									allowEmpty={false}
+									controls="sides"
+									trailing="份"
+									disabled={!canManage}
+									value={maxPerUser}
+									onValueCommit={(val) => {
+										if (val !== null) setMaxPerUser(val);
+									}}
+									onChange={(e) => {
+										const n = Number(e.target.value);
+										if (Number.isFinite(n)) setMaxPerUser(n);
+									}}
+									classNames={{ control: "w-44" }}
+								/>
+
+								{canManage && quotaDirty && (
+									<div className="ml-auto flex items-center gap-2">
+										<Button
+											size="sm"
+											variant="secondary"
+											disabled={updateSettingsMutation.isPending}
+											onClick={() => setMaxPerUser(savedMaxPerUser)}
+										>
+											还原
+										</Button>
+										<Button
+											size="sm"
+											disabled={updateSettingsMutation.isPending}
+											onClick={handleSaveQuota}
+										>
+											{updateSettingsMutation.isPending
+												? "保存中..."
+												: "保存"}
+										</Button>
+									</div>
+								)}
+							</div>
+							<p className="text-xs text-muted-foreground">
+								当前全站共有{" "}
+								<span className="font-mono text-foreground">{totalPublic}</span>{" "}
+								份公开主简历
+							</p>
+						</div>
+					)}
+				</Card>
+			</div>
+
+			{/* 公开中的简历数据表格（遵循 admin-data-table 高度链） */}
+			<div className="flex min-h-0 flex-1 flex-col">
+				<DataTable
+					caption="全站公开主简历"
+					columns={columns}
+					data={rows}
+					keyExtractor={(row) => row.id}
+					loading={listLoading}
+					error={listError instanceof Error ? listError : null}
+					onRetry={() => void refetchList()}
+					pagination={pagination}
+					filtered={Boolean(search.trim())}
+					emptyTitle="暂无公开主简历"
+					emptyDescription="目前还没有成员将简历设为公开主简历，系统不会访问用户的私有草稿。"
+					filteredTitle="没有匹配的公开简历"
+					filteredDescription="试试换个标题或用户名关键词。"
+					filteredAction={
 						<Button
 							size="sm"
-							disabled={updateSettingsMutation.isPending}
-							onClick={handleSaveSettings}
+							variant="secondary"
+							onClick={() => {
+								setSearch("");
+								setPage(1);
+							}}
 						>
-							{updateSettingsMutation.isPending ? "保存中..." : "保存配置"}
+							清空筛选
 						</Button>
-					</div>
-				)}
-			</Card>
-
-			<Card className="space-y-4 p-5">
-				<div className="flex flex-wrap items-center justify-between gap-3">
-					<div>
-						<h2 className="font-semibold text-base">全站公开主简历（{total}）</h2>
-						<p className="text-xs text-muted-foreground">
-							仅列出当前对外可见的公开主简历，不含用户的私密草稿。
-						</p>
-					</div>
-					<Input
-						className="max-w-64"
-						placeholder="搜索简历标题或用户名..."
-						value={search}
-						onChange={(e) => {
-							setSearch(e.target.value);
-							setPage(1);
-						}}
-					/>
-				</div>
-
-				{publicQuery.isLoading ? (
-					<Skeleton className="h-40 w-full" />
-				) : items.length === 0 ? (
-					<Empty title="暂无公开主简历" description="目前还没有用户公开主简历。" />
-				) : (
-					<div className="divide-y rounded-lg border">
-						{items.map((item) => (
-							<div
-								key={item.id}
-								className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-							>
-								<div className="min-w-0 space-y-1">
-									<div className="flex items-center gap-2">
-										<span className="font-medium text-sm">{item.title}</span>
-										<Badge tone="neutral" className="font-mono text-[11px]">
-											{item.locale}
-										</Badge>
-									</div>
-									<p className="text-xs text-muted-foreground">
-										作者：{item.owner.display_name || item.owner.username} (@
-										{item.owner.username})
-										{item.published_at
-											? ` · 发布于 ${new Date(item.published_at).toLocaleString("zh-CN")}`
-											: ""}
-									</p>
-								</div>
-								<div className="flex items-center gap-2">
-									{item.owner.username && (
-										<Button variant="ghost" size="sm" asChild>
-											<Link
-												to="/users/$username/resume"
-												params={{ username: item.owner.username }}
-											>
-												<ExternalLink className="size-3.5" />
-												查看
-											</Link>
-										</Button>
-									)}
-									{canManage && (
-										<Button
-											variant="destructive"
-											size="sm"
-											onClick={() => setUnpublishTarget(item)}
-										>
-											<ShieldAlert className="size-3.5" />
-											下架
-										</Button>
-									)}
-								</div>
+					}
+					toolbar={
+						<div className="flex w-full flex-wrap items-center justify-between gap-3">
+							<div className="flex items-baseline gap-2">
+								<h2 className="font-semibold text-base">公开中的简历</h2>
+								<span className="font-mono text-xs text-muted-foreground">
+									{paged?.pagination?.total ?? 0} 份
+								</span>
 							</div>
-						))}
-					</div>
-				)}
-			</Card>
+							<div className="w-full sm:w-64">
+								<Input
+									leading={<Search className="size-4" />}
+									clearable
+									aria-label="搜索公开主简历"
+									placeholder="搜索标题或用户名..."
+									value={search}
+									onChange={(e) => {
+										setSearch(e.target.value);
+										setPage(1);
+									}}
+									onClear={() => {
+										setSearch("");
+										setPage(1);
+									}}
+								/>
+							</div>
+						</div>
+					}
+				/>
+			</div>
 
+			{/* 紧急下架对话框 */}
 			<Dialog
 				open={Boolean(unpublishTarget)}
 				onOpenChange={(open) => {
 					if (!open) setUnpublishTarget(null);
 				}}
 			>
-				<DialogContent>
+				<DialogContent size="md">
 					<DialogHeader>
-						<DialogTitle>紧急下架公开简历</DialogTitle>
+						<DialogTitle>下架「{unpublishTarget?.title}」</DialogTitle>
 						<DialogDescription>
-							下架后将清除「{unpublishTarget?.title}
-							」的发布态与公开主简历标记，并写入操作审计日志。
+							下架后公开页立即停用并清除主简历标记，操作人与原因会写入审计日志。
 						</DialogDescription>
 					</DialogHeader>
-					<div className="space-y-1.5 py-2">
-						<label htmlFor="unpublish-reason" className="text-sm font-medium">
-							下架原因（记入审计日志）
-						</label>
-						<Input
-							id="unpublish-reason"
-							placeholder="例如：包含违规推广或隐私泄露风险"
-							value={unpublishReason}
-							onChange={(e) => setUnpublishReason(e.target.value)}
-						/>
+
+					<div className="space-y-4 py-2">
+						<div className="space-y-2">
+							<p className="font-medium text-xs text-muted-foreground">常见原因</p>
+							<div className="flex flex-wrap gap-1.5">
+								{TAKEDOWN_PRESET_REASONS.map((preset) => {
+									const active = selectedReason === preset;
+									return (
+										<button
+											key={preset}
+											type="button"
+											aria-pressed={active}
+											onClick={() => setSelectedReason(active ? "" : preset)}
+											className={`rounded-full px-3 py-1.5 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+												active
+													? "bg-foreground text-background"
+													: "bg-muted text-muted-foreground hover:text-foreground"
+											}`}
+										>
+											{preset}
+										</button>
+									);
+								})}
+							</div>
+						</div>
+
+						<div className="space-y-1.5">
+							<label htmlFor="unpublish-note" className="font-medium text-sm">
+								补充说明（记入审计日志）
+							</label>
+							<Textarea
+								id="unpublish-note"
+								rows={3}
+								placeholder="例如：简历正文包含站外广告或敏感信息"
+								value={extraNote}
+								onChange={(e) => setExtraNote(e.target.value)}
+							/>
+						</div>
 					</div>
+
 					<DialogFooter>
 						<Button variant="secondary" onClick={() => setUnpublishTarget(null)}>
 							取消
 						</Button>
 						<Button
 							variant="destructive"
-							disabled={unpublishMutation.isPending}
+							disabled={
+								unpublishMutation.isPending ||
+								(!selectedReason.trim() && !extraNote.trim())
+							}
 							onClick={handleConfirmUnpublish}
 						>
 							{unpublishMutation.isPending ? "处理中..." : "确认下架"}

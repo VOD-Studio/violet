@@ -6,7 +6,7 @@ function AdminResumesRoute() {
 	return (
 		<PageShell
 			title="简历治理"
-			description="配置站点 /resume 快捷入口绑定与单用户简历配额，巡检并治理公开主简历。"
+			description="配置站点 /resume 快捷入口与单用户份数上限，巡检并紧急下架全站公开主简历。"
 		>
 			<AdminResumesPage />
 		</PageShell>
