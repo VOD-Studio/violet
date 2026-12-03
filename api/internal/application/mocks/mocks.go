@@ -364,6 +364,11 @@ func (m *MockCommentRepository) CountPending(ctx context.Context) (int64, error)
 	return args.Get(0).(int64), args.Error(1)
 }
 
+func (m *MockCommentRepository) CountByStatus(ctx context.Context, anchorFilter domaincomment.AnchorFilter) (domaincomment.StatusCounts, error) {
+	args := m.Called(ctx, anchorFilter)
+	return args.Get(0).(domaincomment.StatusCounts), args.Error(1)
+}
+
 func (m *MockCommentRepository) CountByPostAndAnon(ctx context.Context, postID shared.ID, ipHash, email string) (int64, error) {
 	args := m.Called(ctx, postID, ipHash, email)
 	return args.Get(0).(int64), args.Error(1)
@@ -408,6 +413,10 @@ func (m *MockCommentRepository) BatchUpdateStatus(ctx context.Context, ids []sha
 
 func (m *MockCommentRepository) Save(ctx context.Context, c *domaincomment.Comment) error {
 	return m.Called(ctx, c).Error(0)
+}
+
+func (m *MockCommentRepository) SaveReplyAndApproveParent(ctx context.Context, reply *domaincomment.Comment, parentID shared.ID) error {
+	return m.Called(ctx, reply, parentID).Error(0)
 }
 
 func (m *MockCommentRepository) UpdateStatus(ctx context.Context, id shared.ID, status string) error {

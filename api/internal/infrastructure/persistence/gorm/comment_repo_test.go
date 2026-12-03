@@ -629,3 +629,74 @@ func TestCountAnnotationsByBlock_PreservesAISignatures(t *testing.T) {
 		{Start: 0, End: 3, IsAI: false, AuthorName: "Claude", CreatedBy: &humanID},
 	}, got[0].Ranges)
 }
+
+func TestCommentRepository_CountByStatus(t *testing.T) {
+	db := setupCommentTestDB(t)
+	repo := NewCommentRepository(db)
+
+	saveComment(t, db, domaincomment.StatusPending, "ip1", "a@x.com", nil, false)
+	saveComment(t, db, domaincomment.StatusPending, "ip2", "b@x.com", nil, true)
+	saveComment(t, db, domaincomment.StatusApproved, "ip3", "c@x.com", nil, false)
+	saveComment(t, db, domaincomment.StatusApproved, "ip4", "d@x.com", nil, true)
+	saveComment(t, db, domaincomment.StatusSpam, "ip5", "e@x.com", nil, false)
+	saveComment(t, db, domaincomment.StatusDeleted, "ip6", "f@x.com", nil, true)
+
+	all, err := repo.CountByStatus(context.Background(), domaincomment.AnchorFilterAll)
+	require.NoError(t, err)
+	assert.Equal(t, domaincomment.StatusCounts{All: 6, Pending: 2, Approved: 2, Spam: 1, Deleted: 1}, all)
+
+	free, err := repo.CountByStatus(context.Background(), domaincomment.AnchorFilterFree)
+	require.NoError(t, err)
+	assert.Equal(t, domaincomment.StatusCounts{All: 3, Pending: 1, Approved: 1, Spam: 1, Deleted: 0}, free)
+
+	ann, err := repo.CountByStatus(context.Background(), domaincomment.AnchorFilterAnnotation)
+	require.NoError(t, err)
+	assert.Equal(t, domaincomment.StatusCounts{All: 3, Pending: 1, Approved: 1, Spam: 0, Deleted: 1}, ann)
+}
+
+func TestCommentRepository_SaveReplyAndApproveParent(t *testing.T) {
+	db := setupCommentTestDB(t)
+	repo := NewCommentRepository(db)
+	ctx := context.Background()
+
+	parentID := domainshared.NewID()
+	parent, err := domaincomment.NewComment(domaincomment.CreateParams{
+		ID: parentID, PostID: fixedPostID, AuthorName: "reader", AuthorEmail: "r@x.com", Body: "待审原文",
+	})
+	require.NoError(t, err)
+	require.NoError(t, parent.SetParent(nil))
+	require.NoError(t, repo.Save(ctx, parent))
+
+	adminID := domainshared.NewID()
+	reply, err := domaincomment.NewComment(domaincomment.CreateParams{
+		ID: domainshared.NewID(), PostID: fixedPostID, UserID: &adminID, AuthorName: "moderator", AuthorEmail: "m@x.com", Body: "收到，已处理",
+	})
+	require.NoError(t, err)
+	require.NoError(t, reply.SetParent(parent))
+	reply.Approve()
+
+	require.NoError(t, repo.SaveReplyAndApproveParent(ctx, reply, parentID))
+
+	gotParent, err := repo.FindByID(ctx, parentID)
+	require.NoError(t, err)
+	assert.Equal(t, domaincomment.StatusApproved, gotParent.Status())
+
+	gotReply, err := repo.FindByID(ctx, reply.ID())
+	require.NoError(t, err)
+	assert.Equal(t, domaincomment.StatusApproved, gotReply.Status())
+	assert.Equal(t, "moderator", gotReply.AuthorName())
+	require.NotNil(t, gotReply.ParentID())
+	assert.Equal(t, parentID, *gotReply.ParentID())
+
+	// 不存在的父评论返回 ErrNotFound 且不写入孤立回复
+	orphan, err := domaincomment.NewComment(domaincomment.CreateParams{
+		ID: domainshared.NewID(), PostID: fixedPostID, UserID: &adminID, AuthorName: "moderator", AuthorEmail: "m@x.com", Body: "孤立回复",
+	})
+	require.NoError(t, err)
+	require.NoError(t, orphan.SetParent(parent))
+	orphan.Approve()
+	err = repo.SaveReplyAndApproveParent(ctx, orphan, domainshared.NewID())
+	assert.ErrorIs(t, err, domaincomment.ErrNotFound)
+	_, err = repo.FindByID(ctx, orphan.ID())
+	assert.ErrorIs(t, err, domaincomment.ErrNotFound)
+}

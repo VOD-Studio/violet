@@ -186,17 +186,21 @@ func NewAdminRouter(d *Deps) chi.Router {
 		r.Delete("/{id}", d.Subscription.Delete)
 	})
 
-	// 评论审核（读 comment:view；批量状态 comment:approve）
+	// 评论审核（读 comment:view；批量状态与直接回复 comment:approve）
 	r.Route("/comments", func(r chi.Router) {
 		r.Group(func(r chi.Router) {
 			r.Use(middleware.RequirePermission(perm, "comment:view"))
 			r.Get("/pending", commentH.ListPending)
 			r.Get("/pending/count", commentH.CountPending)
+			r.Get("/counts", commentH.CountByStatus)
 			r.Get("/", commentH.ListAll)
 			r.Get("/{id}", commentH.GetDetail)
 		})
-		r.With(middleware.RequirePermission(perm, "comment:approve")).
-			Patch("/batch-status", commentH.BatchUpdateStatus)
+		r.Group(func(r chi.Router) {
+			r.Use(middleware.RequirePermission(perm, "comment:approve"))
+			r.Patch("/batch-status", commentH.BatchUpdateStatus)
+			r.Post("/{id}/reply", commentH.AdminReply)
+		})
 	})
 
 	// 文章管理（读：post:view；写：权限下放应用层，所有权 + 权限码判定）

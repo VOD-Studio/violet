@@ -98,6 +98,20 @@ type PostCommentStat struct {
 	LatestAt time.Time
 }
 
+// StatusCounts 后台评论按审核状态的聚合计数。
+type StatusCounts struct {
+	// All 全部状态的评论总数（pending + approved + spam + deleted）
+	All int64 `json:"all"`
+	// Pending 待审核评论数
+	Pending int64 `json:"pending"`
+	// Approved 已通过评论数
+	Approved int64 `json:"approved"`
+	// Spam 垃圾评论数
+	Spam int64 `json:"spam"`
+	// Deleted 已删除评论数
+	Deleted int64 `json:"deleted"`
+}
+
 // CommentRepository 评论仓储接口
 type CommentRepository interface {
 	FindByID(ctx context.Context, id shared.ID) (*Comment, error)
@@ -124,6 +138,8 @@ type CommentRepository interface {
 	FindPageWithPost(ctx context.Context, filter ListFilter, q shared.PageQuery) (shared.PageResult[*CommentWithPost], error)
 	// CountPending 统计待审核评论数量（后台仪表盘角标）
 	CountPending(ctx context.Context) (int64, error)
+	// CountByStatus 按审核状态聚合统计评论数（支持叠加 anchor 维度筛选）
+	CountByStatus(ctx context.Context, anchorFilter AnchorFilter) (StatusCounts, error)
 	// CountByPostAndAnon 统计某文章下某匿名身份已留存的评论数。
 	//
 	// 匿名身份 = (ipHash, email) 双因子：同 IP 不同 email 算不同身份（解决 NAT 误伤），
@@ -145,6 +161,8 @@ type CommentRepository interface {
 	// BatchUpdateStatus 批量更新评论状态，返回受影响行数
 	BatchUpdateStatus(ctx context.Context, ids []shared.ID, status string) (int64, error)
 	Save(ctx context.Context, c *Comment) error
+	// SaveReplyAndApproveParent 在同一事务内通过父评论并保存回复（避免半成功或重复提交）
+	SaveReplyAndApproveParent(ctx context.Context, reply *Comment, parentID shared.ID) error
 	UpdateStatus(ctx context.Context, id shared.ID, status string) error
 	Delete(ctx context.Context, id shared.ID) error
 }

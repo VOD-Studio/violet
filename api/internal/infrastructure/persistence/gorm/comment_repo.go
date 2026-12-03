@@ -374,6 +374,39 @@ func (r *CommentRepository) CountPending(ctx context.Context) (int64, error) {
 	return count, nil
 }
 
+// CountByStatus 按审核状态汇总评论数量（支持叠加 anchor 维度筛选）
+func (r *CommentRepository) CountByStatus(ctx context.Context, anchorFilter comment.AnchorFilter) (comment.StatusCounts, error) {
+	query := r.db.WithContext(ctx).Model(&model.Comment{})
+	switch anchorFilter {
+	case comment.AnchorFilterFree:
+		query = query.Where("anchor_block_id IS NULL")
+	case comment.AnchorFilterAnnotation:
+		query = query.Where("anchor_block_id IS NOT NULL")
+	}
+	var rows []struct {
+		Status string `gorm:"column:status"`
+		Count  int64  `gorm:"column:count"`
+	}
+	if err := query.Select("status, COUNT(*) AS count").Group("status").Scan(&rows).Error; err != nil {
+		return comment.StatusCounts{}, domainshared.Internal("统计评论状态分布失败", err)
+	}
+	var counts comment.StatusCounts
+	for _, row := range rows {
+		counts.All += row.Count
+		switch row.Status {
+		case comment.StatusPending:
+			counts.Pending = row.Count
+		case comment.StatusApproved:
+			counts.Approved = row.Count
+		case comment.StatusSpam:
+			counts.Spam = row.Count
+		case comment.StatusDeleted:
+			counts.Deleted = row.Count
+		}
+	}
+	return counts, nil
+}
+
 // commentWithPostRow 用于 join posts 表的查询结果
 type commentWithPostRow struct {
 	model.Comment
@@ -537,6 +570,29 @@ func (r *CommentRepository) Save(ctx context.Context, c *comment.Comment) error 
 		return domainshared.Internal("保存评论失败", err)
 	}
 	return nil
+}
+
+// SaveReplyAndApproveParent 在同一事务内通过父评论并保存回复。
+func (r *CommentRepository) SaveReplyAndApproveParent(ctx context.Context, reply *comment.Comment, parentID domainshared.ID) error {
+	po, err := commentToPO(reply)
+	if err != nil {
+		return err
+	}
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		res := tx.Model(&model.Comment{}).
+			Where("id = ?", parentID.UUID()).
+			Updates(map[string]any{"status": comment.StatusApproved, "updated_at": time.Now()})
+		if res.Error != nil {
+			return domainshared.Internal("更新父评论状态失败", res.Error)
+		}
+		if res.RowsAffected == 0 {
+			return comment.ErrNotFound
+		}
+		if err := tx.Create(&po).Error; err != nil {
+			return domainshared.Internal("保存管理员回复失败", err)
+		}
+		return nil
+	})
 }
 
 func (r *CommentRepository) UpdateStatus(ctx context.Context, id domainshared.ID, status string) error {
