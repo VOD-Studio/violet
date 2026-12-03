@@ -137,6 +137,7 @@ export function PostEditorSidebar({
 								name="slug"
 								render={({ field }) => (
 									<Input
+										ref={field.ref}
 										id="sidebar-slug"
 										leading="/blog/"
 										controlSize="sm"
@@ -146,8 +147,11 @@ export function PostEditorSidebar({
 											field.onChange(e.target.value);
 										}}
 										placeholder="url-slug"
-										aria-label="链接地址"
+										aria-label="文章 slug"
 										aria-invalid={errors?.slug ? true : undefined}
+										aria-describedby={
+											errors?.slug ? "post-slug-error" : undefined
+										}
 										className="font-mono text-xs"
 										classNames={{
 											leading: "font-mono text-xs text-muted-foreground",
@@ -156,7 +160,9 @@ export function PostEditorSidebar({
 								)}
 							/>
 							{errors?.slug ? (
-								<p className="text-xs text-destructive">{errors.slug.message}</p>
+								<p id="post-slug-error" className="text-xs text-destructive">
+									{errors.slug.message}
+								</p>
 							) : null}
 						</section>
 

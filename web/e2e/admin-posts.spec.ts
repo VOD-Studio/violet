@@ -490,17 +490,19 @@ test.describe("定时发布", () => {
 		await expect(title).toHaveAccessibleDescription("请填写标题");
 		expect(writes).toHaveLength(0);
 		await title.fill("窄屏排期");
-		await page.getByRole("textbox", { name: "文章 slug" }).fill("mobile-scheduling");
-		const schedule = async () => {
+		const schedule = async (fillSlug = false) => {
 			await openSettings();
-			await page
-				.getByRole("dialog", { name: "文章设置" })
-				.getByRole("button", { name: "定时发布" })
-				.click();
+			const settingsDialog = page.getByRole("dialog", { name: "文章设置" });
+			if (fillSlug) {
+				await settingsDialog
+					.getByRole("textbox", { name: "文章 slug" })
+					.fill("mobile-scheduling");
+			}
+			await settingsDialog.getByRole("button", { name: "定时发布" }).click();
 			await enterPlan(page.getByRole("dialog", { name: "定时发布" }), "2099-04-03 09:20");
 		};
 		rejectNextStatus();
-		await schedule();
+		await schedule(true);
 		await expect(page).toHaveURL(/\/admin\/posts\/00000000-0000-4000-8000-000000000053$/);
 		await expect(page.getByPlaceholder("文章标题…")).toHaveValue("窄屏排期");
 		await expect(page.getByText(/草稿已保存，排期未保存/)).toBeVisible();

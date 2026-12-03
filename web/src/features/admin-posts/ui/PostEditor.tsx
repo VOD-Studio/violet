@@ -386,17 +386,19 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 	};
 
 	const handleInvalid = (invalid: typeof errors) => {
-		if (invalid.canonical_url) {
+		if (invalid.title) {
+			if (!settingsOpen) return;
+			invalidAfterSheetClose.current = "title";
+			setSettingsOpen(false);
+			return;
+		}
+		if (invalid.slug || invalid.canonical_url) {
 			setSidebarTab("settings");
 			setSidebarCollapsed(false);
 			if (typeof window !== "undefined" && window.innerWidth < 1024) {
 				setSettingsOpen(true);
 			}
-			return;
 		}
-		if (!settingsOpen) return;
-		invalidAfterSheetClose.current = invalid.title ? "title" : "slug";
-		setSettingsOpen(false);
 	};
 
 	const submit = (target?: UpdatePostStatus, opts?: { stay?: boolean }) =>
@@ -884,42 +886,10 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 							<span aria-hidden="true">·</span>
 							<span className="shrink-0 tabular-nums">约 {readingMinutes} 分钟</span>
 							<span aria-hidden="true">·</span>
-							<div className="flex min-w-40 flex-1 items-center gap-0.5 font-mono">
-								<span className="shrink-0 select-none">/blog/</span>
-								<Controller
-									control={control}
-									name="slug"
-									render={({ field }) => (
-										<input
-											type="text"
-											ref={field.ref}
-											value={field.value}
-											onChange={(e) => {
-												slugTouched.current = true;
-												field.onChange(e.target.value);
-											}}
-											placeholder="url-slug"
-											aria-label="文章 slug"
-											aria-invalid={errors.slug ? true : undefined}
-											aria-describedby={
-												errors.slug ? "post-slug-error" : undefined
-											}
-											className={`h-6 min-w-0 flex-1 border-0 bg-transparent px-0.5 font-mono text-xs text-muted-foreground placeholder:text-muted-foreground/50 focus:text-foreground focus:outline-none ${
-												errors.slug ? "text-destructive" : ""
-											}`}
-										/>
-									)}
-								/>
-							</div>
+							<span className="truncate font-mono">
+								/blog/{slugValue?.trim() || "url-slug"}
+							</span>
 						</div>
-						{errors.slug ? (
-							<p
-								id="post-slug-error"
-								className="-mt-6 mb-6 px-2 text-xs text-destructive"
-							>
-								{errors.slug.message}
-							</p>
-						) : null}
 
 						<Controller
 							control={control}
