@@ -54,6 +54,8 @@ export interface RichTextEditorProps {
 	minHeight?: number;
 	/** 内容撑开高度，交由外层容器滚动。 */
 	autoGrow?: boolean;
+	/** autoGrow 模式下由外层传入真实滚动容器，使气泡工具栏随滚动精准跟随。 */
+	scrollTarget?: HTMLElement | null;
 }
 
 export interface ImportUrlOpts {

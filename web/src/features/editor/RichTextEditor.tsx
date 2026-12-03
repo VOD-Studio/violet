@@ -55,6 +55,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 			className,
 			minHeight = 420,
 			autoGrow,
+			scrollTarget,
 		},
 		ref,
 	) {
@@ -285,7 +286,9 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 						{editor ? (
 							<EditorBubbleMenu
 								editor={editor}
-								scrollTarget={scrollContainer ?? undefined}
+								scrollTarget={
+									(autoGrow ? scrollTarget : scrollContainer) ?? undefined
+								}
 								onInsertLink={openLinkDialog}
 							/>
 						) : null}
