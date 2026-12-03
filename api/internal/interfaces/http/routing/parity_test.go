@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"blog-api/config"
+	moderationhttp "blog-api/internal/interfaces/http/handler/moderation"
 	musichttp "blog-api/internal/interfaces/http/handler/music"
 	ompusagehttp "blog-api/internal/interfaces/http/handler/omp_usage"
 	presencehttp "blog-api/internal/interfaces/http/handler/presence"
@@ -58,6 +59,7 @@ func fullRouterDeps() *Deps {
 		OMPUsageAuth:           identity,
 		Presence:               &presencehttp.Handler{},
 		PresenceIngest:         &presencehttp.IngestHandler{},
+		Moderation:             &moderationhttp.Handler{},
 		Window:                 &windowhttp.Handler{},
 	}
 }

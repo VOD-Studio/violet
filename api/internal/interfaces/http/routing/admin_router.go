@@ -23,6 +23,7 @@ func NewAdminRouter(d *Deps) chi.Router {
 	r.Use(middleware.AdminRequired(perm))
 	registerMusicAdminRoutes(r, d)
 	registerPresenceAdminRoutes(r, d)
+	registerModerationAdminRoutes(r, d)
 	registerWindowAdminRoutes(r, d)
 
 	roleH := d.Role

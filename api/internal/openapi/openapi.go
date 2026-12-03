@@ -95,6 +95,7 @@ func build() (*openapi3.T, error) {
 	registerMusicPaths(t)
 	registerOMPUsagePaths(t)
 	registerPresencePaths(t)
+	registerModerationPaths(t)
 	registerAuthPaths(t)
 	registerPostPaths(t)
 	registerTagPaths(t)
