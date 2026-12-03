@@ -1,7 +1,10 @@
 import {
+	useAdminReplyComment,
 	useAllComments,
 	useApproveComment,
 	useBatchUpdateComments,
+	useBlacklistCommentAuthor,
+	useCommentCounts,
 	useDeleteComment,
 	useMarkCommentSpam,
 } from "@features/admin-comments/api/queries";
@@ -10,296 +13,503 @@ import type {
 	CommentStatus,
 	CommentType,
 } from "@features/admin-comments/model/types";
-import { CommentAuthor } from "@features/admin-comments/ui/CommentAuthor";
-import { CommentCell } from "@features/admin-comments/ui/CommentCell";
-import { CommentDetail } from "@features/admin-comments/ui/CommentDetail";
+import { CommentModerationPane } from "@features/admin-comments/ui/CommentModerationPane";
+import { CommentQueueItem } from "@features/admin-comments/ui/CommentQueueItem";
 import { PageShell } from "@features/admin-layout/ui/PageShell";
-import { usePagedQuery } from "@features/admin-shared/ui/data-table";
+import { useMe } from "@features/auth/api/queries";
 import { useHasPermission } from "@features/auth/hooks/usePermissions";
-import { formatDateTime } from "@shared/lib/date";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
-	Badge,
-	type BadgeProps,
 	Button,
 	ConfirmDialog,
-	DataTable,
-	type DataTableColumn,
+	Empty,
 	iconProps,
+	Kbd,
+	ListHighlight,
+	ListHighlightItem,
+	Pagination,
 	Segmented,
 	type SegmentedItem,
+	Skeleton,
+	Tabs,
+	TabsCount,
+	TabsList,
+	TabsTrigger,
 } from "@violet/ui";
-import { Ban, Check, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { cn } from "cn";
+import { Ban, Check, SlidersHorizontal, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
-// TODO: 评论列表当前无排序能力；后端 /admin/comments 需支持 sort_by + order 查询参数。
-// TODO: 评论管理缺少批量删除后端接口（当前仅有批量更新状态）。
+type CommentTab = CommentStatus | "all";
+type CommentTypeFilter = "all" | CommentType;
 
-/** 筛选值："all" 表示全部，其余为具体状态 */
-type CommentFilter = "all" | CommentStatus;
+const PAGE_LIMIT = 20;
 
-/** 状态分段配置（"全部" + 四种状态） */
-const STATUS_SEGMENTS: SegmentedItem<CommentFilter>[] = [
-	{ value: "all", label: "全部" },
-	{ value: "pending", label: "待审核" },
+const STATUS_TABS: { value: CommentTab; label: string }[] = [
+	{ value: "pending", label: "待审" },
 	{ value: "approved", label: "已通过" },
 	{ value: "spam", label: "垃圾" },
 	{ value: "deleted", label: "已删除" },
+	{ value: "all", label: "全部" },
 ];
 
-/** 状态 -> 徽标文案与样式 */
-const STATUS_BADGE: Record<
-	CommentStatus,
-	{
-		label: string;
-		tone: NonNullable<BadgeProps["tone"]>;
-	}
-> = {
-	pending: { label: "待审核", tone: "warning" },
-	approved: { label: "已通过", tone: "ok" },
-	spam: { label: "垃圾", tone: "danger" },
-	deleted: { label: "已删除", tone: "off" },
-};
-
-/**
- * 类型筛选值（与状态维度正交）：
- *   - all：全部（默认，与后端 mapAdminCommentType 默认值一致）
- *   - annotation：仅批注（带锚定原文摘录）
- *   - free：仅自由评论（普通评论）
- */
-type CommentTypeFilter = "all" | CommentType;
-
-/** 类型分段配置（"全部" + 批注 + 自由评论） */
 const TYPE_SEGMENTS: SegmentedItem<CommentTypeFilter>[] = [
 	{ value: "all", label: "全部" },
-	{ value: "annotation", label: "批注" },
 	{ value: "free", label: "自由评论" },
+	{ value: "annotation", label: "批注" },
 ];
 
-function AdminCommentsPage() {
-	const [filter, setFilter] = useState<CommentFilter>("pending");
-	// 类型筛选与状态筛选正交：切换任一维度都重置分页与勾选。
-	const [typeFilter, setTypeFilter] = useState<CommentTypeFilter>("all");
-	const [selected, setSelected] = useState<Set<string>>(new Set());
-	const [deletingId, setDeletingId] = useState<string | null>(null);
+/** 判断焦点是否位于可编辑输入控件内，避免打字时误触发全局审核快捷键。 */
+function isEditableTarget(target: EventTarget | null): boolean {
+	if (!(target instanceof HTMLElement)) return false;
+	const tag = target.tagName;
+	if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+	return target.isContentEditable || target.closest("[contenteditable='true']") !== null;
+}
 
-	// "all" -> 不传 status/type（查全部）；其余直接作为筛选值透传后端。
-	const status: CommentStatus | undefined = filter === "all" ? undefined : filter;
+/**
+ * /admin/comments - 评论审核与实名回复双栏工作台。
+ *
+ * 桌面端左队列右详情同屏操作；窄屏按「列表 ↔ 详情」切换并保留原选中位置。
+ */
+export function AdminCommentsWorkbench() {
+	const [tab, setTab] = useState<CommentTab>("pending");
+	const [typeFilter, setTypeFilter] = useState<CommentTypeFilter>("all");
+	const [page, setPage] = useState(1);
+	const [selectedId, setSelectedId] = useState<string | null>(null);
+	const [mobilePane, setMobilePane] = useState<"list" | "detail">("list");
+	const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
+	const [deletingComment, setDeletingComment] = useState<AdminComment | null>(null);
+
+	const status: CommentStatus | undefined = tab === "all" ? undefined : tab;
 	const type: CommentType | undefined = typeFilter === "all" ? undefined : typeFilter;
 
-	const { data, isLoading, error, refetch, pagination, setPage } = usePagedQuery(useAllComments, {
+	const { data, isLoading, isError, error, refetch } = useAllComments({
 		status,
 		type,
+		page,
+		limit: PAGE_LIMIT,
 	});
+	const { data: counts } = useCommentCounts(type);
+	const { data: me } = useMe();
+
 	const approveMut = useApproveComment();
 	const spamMut = useMarkCommentSpam();
 	const deleteMut = useDeleteComment();
 	const batchMut = useBatchUpdateComments();
+	const replyMut = useAdminReplyComment();
+	const blacklistMut = useBlacklistCommentAuthor();
 
 	const canApprove = useHasPermission("comment:approve");
 	const canDelete = useHasPermission("comment:delete");
+	const canViewModeration = useHasPermission("moderation:view");
+	const canManageModeration = useHasPermission("moderation:manage");
+	const canViewSettings = useHasPermission("settings:view");
 
-	const handleBatchApprove = () => {
-		if (selected.size === 0) return;
-		batchMut.mutate(
-			{ ids: [...selected], status: "approved" },
-			{ onSuccess: () => setSelected(new Set()) },
+	const items = useMemo(() => data?.data ?? [], [data]);
+	const total = data?.pagination.total ?? items.length;
+	const totalPages = Math.max(1, data?.pagination.total_pages ?? Math.ceil(total / PAGE_LIMIT));
+
+	const activeIndex = useMemo(() => {
+		if (items.length === 0) return -1;
+		if (!selectedId) return 0;
+		const idx = items.findIndex((item) => item.id === selectedId);
+		return idx >= 0 ? idx : 0;
+	}, [items, selectedId]);
+
+	const activeComment = activeIndex >= 0 ? items[activeIndex] : null;
+	const isModerating = approveMut.isPending || spamMut.isPending || deleteMut.isPending;
+
+	const computeNextIdAfterRemoval = useCallback(
+		(removedId: string): string | null => {
+			const idx = items.findIndex((item) => item.id === removedId);
+			if (idx < 0) return selectedId;
+			return items[idx + 1]?.id ?? items[idx - 1]?.id ?? null;
+		},
+		[items, selectedId],
+	);
+
+	const switchTab = (next: CommentTab) => {
+		setTab(next);
+		setPage(1);
+		setSelectedId(null);
+		setCheckedIds(new Set());
+		setMobilePane("list");
+	};
+
+	const switchType = (next: CommentTypeFilter) => {
+		setTypeFilter(next);
+		setPage(1);
+		setSelectedId(null);
+		setCheckedIds(new Set());
+		setMobilePane("list");
+	};
+
+	const selectByIndex = useCallback(
+		(nextIdx: number) => {
+			if (nextIdx < 0 || nextIdx >= items.length) return;
+			setSelectedId(items[nextIdx].id);
+		},
+		[items],
+	);
+
+	const handleApprove = useCallback(
+		(target: AdminComment) => {
+			if (!canApprove || target.status === "approved" || isModerating) return;
+			const nextId = tab === "all" ? target.id : computeNextIdAfterRemoval(target.id);
+			approveMut.mutate(target.id, {
+				onSuccess: () => {
+					setSelectedId(nextId);
+					setCheckedIds((prev) => {
+						if (!prev.has(target.id)) return prev;
+						const next = new Set(prev);
+						next.delete(target.id);
+						return next;
+					});
+					if (tab !== "all" && !nextId) setMobilePane("list");
+				},
+			});
+		},
+		[approveMut, canApprove, computeNextIdAfterRemoval, isModerating, tab],
+	);
+
+	const handleMarkSpam = useCallback(
+		(target: AdminComment) => {
+			if (!canApprove || target.status === "spam" || isModerating) return;
+			const nextId = tab === "all" ? target.id : computeNextIdAfterRemoval(target.id);
+			spamMut.mutate(target.id, {
+				onSuccess: () => {
+					setSelectedId(nextId);
+					setCheckedIds((prev) => {
+						if (!prev.has(target.id)) return prev;
+						const next = new Set(prev);
+						next.delete(target.id);
+						return next;
+					});
+					if (tab !== "all" && !nextId) setMobilePane("list");
+				},
+			});
+		},
+		[canApprove, computeNextIdAfterRemoval, isModerating, spamMut, tab],
+	);
+
+	const handleConfirmDelete = () => {
+		if (!deletingComment) return;
+		const target = deletingComment;
+		const nextId = tab === "all" ? target.id : computeNextIdAfterRemoval(target.id);
+		deleteMut.mutate(target.id, {
+			onSuccess: () => {
+				setDeletingComment(null);
+				setSelectedId(nextId);
+				if (tab !== "all" && !nextId) setMobilePane("list");
+			},
+		});
+	};
+
+	const handleReply = (body: string, approveParent: boolean, onSuccessClear: () => void) => {
+		if (!activeComment) return;
+		const target = activeComment;
+		const leavesCurrentQueue = approveParent && tab !== "all" && tab !== "approved";
+		const nextId = leavesCurrentQueue ? computeNextIdAfterRemoval(target.id) : target.id;
+		replyMut.mutate(
+			{ id: target.id, body: { body, approve_parent: approveParent } },
+			{
+				onSuccess: () => {
+					onSuccessClear();
+					if (leavesCurrentQueue) {
+						setSelectedId(nextId);
+						if (!nextId) setMobilePane("list");
+					}
+				},
+			},
 		);
 	};
 
-	const handleBatchSpam = () => {
-		if (selected.size === 0) return;
+	const handleBatchStatus = (nextStatus: "approved" | "spam") => {
+		if (checkedIds.size === 0 || !canApprove) return;
 		batchMut.mutate(
-			{ ids: [...selected], status: "spam" },
-			{ onSuccess: () => setSelected(new Set()) },
+			{ ids: [...checkedIds], status: nextStatus },
+			{ onSuccess: () => setCheckedIds(new Set()) },
 		);
 	};
 
-	const switchFilter = (f: CommentFilter) => {
-		setFilter(f);
-		setPage(1);
-		setSelected(new Set());
-	};
+	// 全局连续审核快捷键：仅 J/K 切换、A 通过、S 标垃圾；刻意不绑定 R 静默删除。
+	useEffect(() => {
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (e.metaKey || e.ctrlKey || e.altKey) return;
+			if (deletingComment) return;
+			if (isEditableTarget(e.target)) return;
+			if (items.length === 0) return;
 
-	const switchTypeFilter = (t: CommentTypeFilter) => {
-		setTypeFilter(t);
-		setPage(1);
-		setSelected(new Set());
-	};
+			const key = e.key.toLowerCase();
+			if (key === "j") {
+				e.preventDefault();
+				selectByIndex(Math.min(items.length - 1, activeIndex + 1));
+			} else if (key === "k") {
+				e.preventDefault();
+				selectByIndex(Math.max(0, activeIndex - 1));
+			} else if (key === "a" && activeComment && canApprove) {
+				e.preventDefault();
+				handleApprove(activeComment);
+			} else if (key === "s" && activeComment && canApprove) {
+				e.preventDefault();
+				handleMarkSpam(activeComment);
+			}
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [
+		activeComment,
+		activeIndex,
+		canApprove,
+		deletingComment,
+		handleApprove,
+		handleMarkSpam,
+		items.length,
+		selectByIndex,
+	]);
 
-	const columns: DataTableColumn<AdminComment>[] = [
-		{
-			key: "body",
-			header: "评论内容",
-			hideable: false,
-			className: "whitespace-normal",
-			cell: (row) => <CommentCell row={row} />,
-		},
-		{
-			key: "author_name",
-			header: "作者",
-			cell: (row) => <CommentAuthor row={row} />,
-		},
-		{
-			key: "post_title",
-			header: "文章",
-			ellipsis: true,
-			cell: (row) => (
-				<Link
-					to="/blog/$slug"
-					params={{ slug: row.post_slug }}
-					className="text-sm text-primary hover:underline"
-				>
-					{row.post_title}
-				</Link>
-			),
-		},
-		{
-			key: "status",
-			header: "状态",
-			cell: (row) => (
-				<Badge tone={STATUS_BADGE[row.status].tone}>{STATUS_BADGE[row.status].label}</Badge>
-			),
-		},
-		{
-			key: "created_at",
-			header: "时间",
-			cell: (row) => formatDateTime(row.created_at, "short-minute"),
-		},
-		{
-			key: "_actions",
-			header: "操作",
-			sticky: "right",
-			width: "120px",
-			cell: (row) => (
-				<div className="flex items-center gap-1">
-					{canApprove ? (
-						<Button
-							iconOnly
-							size="sm"
-							variant="ghost"
-							aria-label="通过"
-							title="通过"
-							onClick={() => approveMut.mutate(row.id)}
-							disabled={approveMut.isPending}
-						>
-							<Check {...iconProps(14)} />
-						</Button>
-					) : null}
-					{canApprove ? (
-						<Button
-							iconOnly
-							size="sm"
-							variant="ghost"
-							aria-label="标为垃圾"
-							title="标为垃圾"
-							className="hover:bg-destructive/10 hover:text-destructive"
-							onClick={() => spamMut.mutate(row.id)}
-							disabled={spamMut.isPending}
-						>
-							<Ban {...iconProps(14)} />
-						</Button>
-					) : null}
-					{canDelete ? (
-						<Button
-							iconOnly
-							size="sm"
-							variant="ghost"
-							aria-label="删除"
-							title="删除"
-							className="hover:bg-destructive/10 hover:text-destructive"
-							onClick={() => setDeletingId(row.id)}
-							disabled={deleteMut.isPending}
-						>
-							<Trash2 {...iconProps(14)} />
-						</Button>
-					) : null}
-				</div>
-			),
-		},
-	];
+	const rulesDestination = canViewModeration
+		? "/admin/moderation"
+		: canViewSettings
+			? "/admin/settings/general"
+			: null;
+
+	const operatorName = me?.username ?? "当前审核员";
 
 	return (
-		<PageShell
-			title="评论审核"
-			description="审核与管理文章评论"
-			sticky={
-				<div className="flex flex-wrap items-center gap-3 pt-1">
-					<Segmented
-						value={filter}
-						onValueChange={switchFilter}
-						segments={STATUS_SEGMENTS}
-						size="default"
-					/>
-					<Segmented
-						value={typeFilter}
-						onValueChange={switchTypeFilter}
-						segments={TYPE_SEGMENTS}
-						size="default"
-					/>
-				</div>
-			}
+		<Tabs
+			value={tab}
+			onValueChange={(next) => switchTab(next as CommentTab)}
+			className="h-full"
 		>
-			<DataTable<AdminComment>
-				data={data?.data ?? []}
-				columns={columns}
-				keyExtractor={(row) => row.id}
-				pagination={pagination}
-				selectable
-				selectedIds={selected}
-				onSelectionChange={setSelected}
-				expandable
-				expandedRowFixed
-				renderExpandedRow={(row) => <CommentDetail row={row} />}
-				bulkActions={
-					canApprove ? (
-						<>
-							<Button
-								variant="outline"
-								size="sm"
-								onClick={handleBatchApprove}
-								disabled={batchMut.isPending}
-							>
-								<Check {...iconProps(14)} />
-								通过
-							</Button>
-							<Button
-								variant="outline"
-								size="sm"
-								onClick={handleBatchSpam}
-								disabled={batchMut.isPending}
-							>
-								<Ban {...iconProps(14)} />
-								标垃圾
-							</Button>
-						</>
-					) : null
+			<PageShell
+				title="评论"
+				action={
+					rulesDestination ? (
+						<Button asChild size="sm" variant="secondary">
+							<Link to={rulesDestination}>
+								<SlidersHorizontal {...iconProps(14)} />
+								<span>审核规则</span>
+							</Link>
+						</Button>
+					) : undefined
 				}
-				loading={isLoading}
-				error={error ? new Error(error.message) : null}
-				onRetry={() => refetch()}
-				storageKey="admin-comments-columns"
-				caption="评论列表"
-				emptyTitle="暂无评论"
-				emptyDescription="当前状态下没有评论"
-			/>
+				sticky={
+					<div className="flex flex-wrap items-center justify-between gap-3 border-b border-edge-hairline">
+						<TabsList aria-label="评论审核状态" className="-mb-px border-b-0">
+							{STATUS_TABS.map(({ value, label }) => (
+								<TabsTrigger key={value} value={value}>
+									{label}
+									{counts !== undefined ? (
+										<TabsCount>{counts[value]}</TabsCount>
+									) : null}
+								</TabsTrigger>
+							))}
+						</TabsList>
 
-			<ConfirmDialog
-				open={!!deletingId}
-				onOpenChange={(open) => !open && setDeletingId(null)}
-				onConfirm={() => {
-					if (deletingId) deleteMut.mutate(deletingId);
-					setDeletingId(null);
-				}}
-				title="确认删除评论"
-				description="确定要删除这条评论吗？此操作不可恢复。"
-				confirmLabel="删除"
-				loading={deleteMut.isPending}
-			/>
-		</PageShell>
+						<div className="flex flex-wrap items-center gap-3 pb-1.5">
+							<Segmented
+								value={typeFilter}
+								onValueChange={switchType}
+								segments={TYPE_SEGMENTS}
+								size="sm"
+							/>
+							<div className="hidden items-center gap-1.5 text-xs text-muted-foreground xl:flex">
+								<Kbd size="sm">J</Kbd>
+								<Kbd size="sm">K</Kbd>
+								<span>切换</span>
+								<Kbd size="sm" className="ml-1">
+									A
+								</Kbd>
+								<span>通过</span>
+								<Kbd size="sm" className="ml-1">
+									S
+								</Kbd>
+								<span>垃圾</span>
+							</div>
+						</div>
+					</div>
+				}
+			>
+				{/* 主体工作台：桌面端锁定视口高度链，左右两栏各自独立滚动；窄屏自然单栏滚动 */}
+				{isLoading ? (
+					<div className="grid grid-cols-1 gap-6 pt-2 lg:grid-cols-[380px_minmax(0,1fr)]">
+						<div className="space-y-2.5">
+							<Skeleton className="h-24 w-full rounded-xl" />
+							<Skeleton className="h-24 w-full rounded-xl" />
+							<Skeleton className="h-24 w-full rounded-xl" />
+						</div>
+						<Skeleton className="hidden h-96 w-full rounded-xl lg:block" />
+					</div>
+				) : isError ? (
+					<Empty
+						title="评论队列加载失败"
+						description={error instanceof Error ? error.message : "请稍后重试。"}
+						action={
+							<Button size="sm" variant="secondary" onClick={() => refetch()}>
+								重试
+							</Button>
+						}
+					/>
+				) : items.length === 0 ? (
+					<Empty
+						title={tab === "pending" ? "待审队列已清空" : "暂无符合条件的评论"}
+						description={
+							tab === "pending"
+								? "当前没有需要人工处理的评论或批注。"
+								: "尝试切换状态页签或评论类型筛选。"
+						}
+					/>
+				) : (
+					<div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(320px,380px)_minmax(0,1fr)] lg:overflow-hidden">
+						{/* 左栏：桌面端独立滚动队列 */}
+						<section
+							aria-label="评论队列"
+							className={cn(
+								"flex min-h-0 flex-col lg:h-full lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:border-border lg:pr-4",
+								mobilePane === "detail" && "hidden lg:flex",
+							)}
+						>
+							<ListHighlight mode="pointer">
+								<div className="flex flex-col gap-1.5 px-1 pt-2 pb-4">
+									{items.map((item) => (
+										<ListHighlightItem
+											key={item.id}
+											selected={activeComment?.id === item.id}
+										>
+											<CommentQueueItem
+												comment={item}
+												selected={activeComment?.id === item.id}
+												checked={checkedIds.has(item.id)}
+												showStatusBadge={tab === "all"}
+												canSelect={canApprove}
+												onSelect={() => {
+													setSelectedId(item.id);
+													setMobilePane("detail");
+												}}
+												onToggleCheck={(checked) => {
+													setCheckedIds((prev) => {
+														const next = new Set(prev);
+														if (checked) next.add(item.id);
+														else next.delete(item.id);
+														return next;
+													});
+												}}
+											/>
+										</ListHighlightItem>
+									))}
+								</div>
+							</ListHighlight>
+
+							{canApprove && checkedIds.size > 0 && (
+								<div className="sticky bottom-3 z-10 mx-1 mt-auto flex items-center gap-2 rounded-full border border-border bg-card px-3.5 py-2 shadow-md">
+									<span className="text-xs font-medium text-foreground tabular-nums">
+										已选 {checkedIds.size} 条
+									</span>
+									<Button
+										size="sm"
+										variant="secondary"
+										disabled={batchMut.isPending}
+										onClick={() => handleBatchStatus("approved")}
+									>
+										<Check {...iconProps(14)} />
+										<span>批量通过</span>
+									</Button>
+									<Button
+										size="sm"
+										variant="secondary"
+										disabled={batchMut.isPending}
+										onClick={() => handleBatchStatus("spam")}
+									>
+										<Ban {...iconProps(14)} />
+										<span>批量标垃圾</span>
+									</Button>
+									<Button
+										iconOnly
+										size="sm"
+										variant="ghost"
+										className="ml-auto"
+										aria-label="清空勾选"
+										onClick={() => setCheckedIds(new Set())}
+									>
+										<X {...iconProps(14)} />
+									</Button>
+								</div>
+							)}
+
+							{totalPages > 1 && (
+								<div className="pt-2 pb-4">
+									<Pagination
+										page={page}
+										totalPages={totalPages}
+										onPageChange={(nextPage) => {
+											setPage(nextPage);
+											setSelectedId(null);
+											setCheckedIds(new Set());
+										}}
+									/>
+								</div>
+							)}
+						</section>
+
+						{/* 右栏：桌面端独立滚动详情与实名回复 */}
+						<section
+							aria-label="评论详情"
+							className={cn(
+								"min-h-0 pt-2 pb-4 lg:h-full lg:overflow-y-auto lg:overscroll-contain",
+								mobilePane === "list" && "hidden lg:block",
+							)}
+						>
+							{activeComment && (
+								<CommentModerationPane
+									key={activeComment.id}
+									comment={activeComment}
+									position={activeIndex + 1}
+									total={items.length}
+									canApprove={canApprove}
+									canDelete={canDelete}
+									canManageModeration={canManageModeration}
+									operatorName={operatorName}
+									isModerating={isModerating}
+									isReplying={replyMut.isPending}
+									isBlacklisting={blacklistMut.isPending}
+									onPrev={() => selectByIndex(activeIndex - 1)}
+									onNext={() => selectByIndex(activeIndex + 1)}
+									onApprove={() => handleApprove(activeComment)}
+									onMarkSpam={() => handleMarkSpam(activeComment)}
+									onRequestDelete={() => setDeletingComment(activeComment)}
+									onReply={handleReply}
+									onBlacklist={(kind) =>
+										blacklistMut.mutate({
+											id: activeComment.id,
+											body: { kind },
+										})
+									}
+									onBackToList={() => setMobilePane("list")}
+								/>
+							)}
+						</section>
+					</div>
+				)}
+
+				<ConfirmDialog
+					open={!!deletingComment}
+					onOpenChange={(open) => {
+						if (!open) setDeletingComment(null);
+					}}
+					onConfirm={handleConfirmDelete}
+					title="删除这条评论？"
+					description="删除后该评论将无法在公开文章页显示，操作不可撤销。"
+					confirmLabel="删除评论"
+					destructive
+					loading={deleteMut.isPending}
+				/>
+			</PageShell>
+		</Tabs>
 	);
 }
 
 export const Route = createFileRoute("/admin/comments")({
-	component: AdminCommentsPage,
+	component: AdminCommentsWorkbench,
 });
