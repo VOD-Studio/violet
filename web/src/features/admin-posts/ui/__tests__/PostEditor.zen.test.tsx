@@ -20,6 +20,8 @@ const { capturedValues, existing } = vi.hoisted(() => ({
 		tags: [] as string[],
 		is_featured: false,
 		show_signature: false,
+		allow_comments: true,
+		allow_annotations: true,
 	},
 }));
 

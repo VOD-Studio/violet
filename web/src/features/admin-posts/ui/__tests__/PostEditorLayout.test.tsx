@@ -20,6 +20,8 @@ const existing = {
 	tags: [] as string[],
 	is_featured: false,
 	show_signature: false,
+	allow_comments: true,
+	allow_annotations: true,
 };
 
 vi.mock("@features/editor", async () => {
