@@ -30,6 +30,8 @@ import {
 } from "lucide-react";
 import { PostMarkdownImport } from "./PostMarkdownImport";
 
+export type EditorPublishMode = "draft" | "published" | "scheduled";
+
 export interface PostEditorToolbarProps {
 	/** 编辑模式用于区分新建/编辑文案 */
 	isEdit: boolean;
@@ -45,7 +47,10 @@ export interface PostEditorToolbarProps {
 	isDirty?: boolean;
 	/** 是否有本机 localStorage 草稿暂存（与服务端已保存明确区分） */
 	hasLocalBackup?: boolean;
+	/** 文章当前服务端状态 */
 	status?: string;
+	/** 右侧栏选中的发布意图，与主按钮文案实时联动 */
+	publishMode?: EditorPublishMode;
 	slug?: string;
 	/** 画布模式下格式工具栏是否展开 */
 	formatBarOpen?: boolean;
@@ -55,10 +60,13 @@ export interface PostEditorToolbarProps {
 	onToggleSourceMode?: () => void;
 	onExportMarkdown?: () => void;
 	onBack: () => void;
-	onSave?: () => void;
+	/** 执行当前 publishMode 对应的主提交动作（保存草稿 / 发布 / 定时发布） */
+	onPrimaryAction?: () => void;
+	/** 仅在编辑非草稿文章时提供：只保存正文/元信息，不变更发布状态与排期 */
+	onSaveContentOnly?: () => void;
 	onSaveInPlace?: () => void;
-	onPublish?: () => void;
-	onOpenSchedule?: (opener: HTMLButtonElement | null) => void;
+	onPublishNow?: () => void;
+	onSelectSchedule?: () => void;
 	onRevertDraft?: () => void;
 	onArchive?: () => void;
 	onCopyLink?: () => void;
@@ -78,7 +86,7 @@ export interface PostEditorToolbarProps {
 	onOpenSettings?: () => void;
 }
 
-/** PostEditorToolbar - 写文章顶栏：返回、面包屑、真实服务端保存态、预览、面板开关与深色分裂发布按钮。 */
+/** PostEditorToolbar - 写文章顶栏：返回、面包屑、真实服务端保存态、预览、面板开关与随发布意图联动的深色分裂主按钮。 */
 export function PostEditorToolbar({
 	isEdit,
 	saving,
@@ -88,6 +96,7 @@ export function PostEditorToolbar({
 	isDirty = false,
 	hasLocalBackup = false,
 	status,
+	publishMode = "draft",
 	slug,
 	formatBarOpen = false,
 	onToggleFormatBar,
@@ -95,10 +104,11 @@ export function PostEditorToolbar({
 	onToggleSourceMode,
 	onExportMarkdown,
 	onBack,
-	onSave,
+	onPrimaryAction,
+	onSaveContentOnly,
 	onSaveInPlace,
-	onPublish,
-	onOpenSchedule,
+	onPublishNow,
+	onSelectSchedule,
 	onRevertDraft,
 	onArchive,
 	onCopyLink,
@@ -113,7 +123,7 @@ export function PostEditorToolbar({
 }: PostEditorToolbarProps) {
 	const isDisabled = saving || disabled;
 	const canSchedule =
-		!!onOpenSchedule && (!isEdit || status === "draft" || status === "scheduled");
+		!!onSelectSchedule && (!isEdit || status === "draft" || status === "scheduled");
 
 	const saveStatus = (() => {
 		if (saving) return { dot: "bg-primary animate-pulse", text: "正在保存…" };
@@ -132,8 +142,14 @@ export function PostEditorToolbar({
 		return { dot: "bg-muted-foreground/40", text: "尚未保存到服务端" };
 	})();
 
-	const publishLabel =
-		status === "scheduled" ? "立即发布" : status === "published" ? "更新发布" : "发布";
+	const primaryLabel =
+		publishMode === "scheduled"
+			? "定时发布"
+			: publishMode === "published"
+				? isEdit && status === "published"
+					? "更新发布"
+					: "发布"
+				: "保存草稿";
 
 	const moreMenuItems = (includeMobileSettings: boolean) => (
 		<>
@@ -238,7 +254,7 @@ export function PostEditorToolbar({
 			</div>
 
 			<div className="flex shrink-0 items-center gap-1 md:gap-1.5">
-				{!isEdit && !zenMode && onSave && (
+				{!isEdit && !zenMode && onPrimaryAction && (
 					<div className="hidden sm:block">
 						<PostMarkdownImport />
 					</div>
@@ -257,7 +273,6 @@ export function PostEditorToolbar({
 					</Button>
 				) : null}
 
-				{/* 桌面端收进更多图标菜单，保持顶栏清爽贴合画板；移动端保留「更多」文字按钮 */}
 				<DropdownMenu>
 					<DropdownMenuTrigger asChild>
 						<Button
@@ -312,22 +327,27 @@ export function PostEditorToolbar({
 					<DropdownMenuContent align="end">{moreMenuItems(true)}</DropdownMenuContent>
 				</DropdownMenu>
 
-				{onSave && (
-					<Button variant="ghost" size="sm" onClick={onSave} disabled={isDisabled}>
-						{isEdit && status !== "draft" ? "保存修改" : "保存草稿"}
+				{onSaveContentOnly && (
+					<Button
+						variant={onPrimaryAction ? "ghost" : "primary"}
+						size="sm"
+						onClick={onSaveContentOnly}
+						disabled={isDisabled}
+					>
+						保存修改
 					</Button>
 				)}
 
-				{onPublish && (
+				{onPrimaryAction && (
 					<div className="inline-flex items-center gap-px">
 						<Button
 							variant="primary"
 							size="sm"
-							onClick={onPublish}
+							onClick={onPrimaryAction}
 							disabled={isDisabled}
 							className="rounded-l-full rounded-r-sm pr-3 pl-3.5"
 						>
-							{publishLabel}
+							{primaryLabel}
 						</Button>
 						<DropdownMenu>
 							<DropdownMenuTrigger asChild>
@@ -343,30 +363,22 @@ export function PostEditorToolbar({
 								</Button>
 							</DropdownMenuTrigger>
 							<DropdownMenuContent align="end">
-								{status !== "published" && (
-									<DropdownMenuItem onClick={onPublish}>
+								{onPublishNow && status !== "published" && (
+									<DropdownMenuItem onClick={onPublishNow}>
 										<Send />
 										立即发布
 									</DropdownMenuItem>
 								)}
 								{canSchedule && (
-									<DropdownMenuItem
-										onSelect={(e) => {
-											onOpenSchedule(
-												e.currentTarget instanceof HTMLButtonElement
-													? e.currentTarget
-													: null,
-											);
-										}}
-									>
+									<DropdownMenuItem onSelect={onSelectSchedule}>
 										<CalendarClock />
-										{status === "scheduled" ? "修改定时时间" : "定时发布…"}
+										{status === "scheduled" ? "修改定时时间" : "设为定时发布"}
 									</DropdownMenuItem>
 								)}
 								{onSaveInPlace && (
 									<DropdownMenuItem onClick={onSaveInPlace}>
 										<FileEdit />
-										保存并继续编辑（⌘S）
+										保存为草稿（⌘S）
 									</DropdownMenuItem>
 								)}
 								{isEdit && status === "scheduled" && onRevertDraft && (

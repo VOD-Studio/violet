@@ -26,8 +26,10 @@ import {
 	type EditorSidebarTab,
 	PostEditorSidebar,
 } from "@features/admin-posts/ui/PostEditorSidebar";
-import { PostEditorToolbar } from "@features/admin-posts/ui/PostEditorToolbar";
-import { PostScheduleDialog } from "@features/admin-posts/ui/PostScheduleDialog";
+import {
+	type EditorPublishMode,
+	PostEditorToolbar,
+} from "@features/admin-posts/ui/PostEditorToolbar";
 import { PostVersionsSheet } from "@features/admin-posts/ui/PostVersionsSheet";
 import { usePostEditorStore } from "@features/admin-posts/ui/post-editor-store";
 import { attachChapters, detachChapter } from "@features/admin-series/api/client";
@@ -49,6 +51,10 @@ import { useNavigate } from "@tanstack/react-router";
 import {
 	Button,
 	ConfirmDialog,
+	DatePicker,
+	Field,
+	formatPickerValue,
+	parsePickerValue,
 	Segmented,
 	Sheet,
 	SheetBody,
@@ -101,12 +107,15 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 	const canPublish = canSave && (!isEdit || owner || canPublishOthers);
 	const canDelete = isEdit && (owner || canDeleteOthers);
 
-	const [scheduleOpen, setScheduleOpen] = useState(false);
+	const [publishMode, setPublishMode] = useState<EditorPublishMode>("draft");
+	const [scheduleInput, setScheduleInput] = useState("");
+	const [scheduleError, setScheduleError] = useState("");
 	const [previewOpen, setPreviewOpen] = useState(false);
 	const [trashOpen, setTrashOpen] = useState(false);
 	const [sidebarTab, setSidebarTab] = useState<EditorSidebarTab>("settings");
 	const [formatBarOpen, setFormatBarOpen] = useState(false);
 	const [sourceMode, setSourceMode] = useState(false);
+	const [workspaceEl, setWorkspaceEl] = useState<HTMLDivElement | null>(null);
 	const [headings, setHeadings] = useState<EditorHeading[]>([]);
 	const [wordCount, setWordCount] = useState(0);
 	const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
@@ -114,7 +123,7 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 	const [selectedSeriesId, setSelectedSeriesId] = useState<string>("");
 	const [seriesPending, setSeriesPending] = useState(false);
 
-	const scheduleOpener = useRef<HTMLButtonElement | null>(null);
+	const schedulePickerRef = useRef<HTMLInputElement | null>(null);
 	const invalidAfterSheetClose = useRef<"title" | "slug" | null>(null);
 	const queryClient = useQueryClient();
 
@@ -229,6 +238,19 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 			});
 			setLastSavedAt(existing.updated_at || null);
 			setSelectedSeriesId(existing.series?.id ?? "");
+			setPublishMode(
+				existing.status === "published"
+					? "published"
+					: existing.status === "scheduled"
+						? "scheduled"
+						: "draft",
+			);
+			setScheduleInput(
+				existing.scheduled_at
+					? formatPickerValue(new Date(existing.scheduled_at), "datetime")
+					: "",
+			);
+			setScheduleError("");
 			initialized.current = true;
 		}
 	}, [isEdit, existing, reset]);
@@ -548,10 +570,69 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 				: existing.series.title
 			: seriesOptions?.find((s) => s.id === selectedSeriesId)?.title;
 
-	const openSchedule = (opener: HTMLButtonElement | null) => {
-		scheduleOpener.current = opener;
-		void handleSubmit(() => setScheduleOpen(true), handleInvalid)();
+	const revealSidebarSettings = (focusSchedule = false) => {
+		setSidebarTab("settings");
+		setSidebarCollapsed(false);
+		if (typeof window !== "undefined" && window.innerWidth < 1024) {
+			setSettingsOpen(true);
+		}
+		if (focusSchedule) {
+			requestAnimationFrame(() => schedulePickerRef.current?.focus());
+		}
 	};
+
+	const resolveScheduleInstant = (): string | null => {
+		const original = existing?.scheduled_at ? new Date(existing.scheduled_at) : null;
+		const originalText = original ? formatPickerValue(original, "datetime") : "";
+		const date =
+			original && scheduleInput === originalText
+				? original
+				: parsePickerValue(scheduleInput, "datetime");
+		if (
+			!date ||
+			date.getTime() <= Date.now() ||
+			schedulePickerRef.current?.getAttribute("aria-invalid") === "true"
+		) {
+			return null;
+		}
+		return date.toISOString();
+	};
+
+	const handlePrimaryAction = () => {
+		if (!canPublish) {
+			void submit(undefined)();
+			return;
+		}
+		if (publishMode === "draft") {
+			void submit(isEdit && currentStatus !== "draft" ? { status: "draft" } : undefined)();
+			return;
+		}
+		if (publishMode === "published") {
+			void submit({ status: "published" })();
+			return;
+		}
+		// publishMode === "scheduled"：先校验文章表单（标题/slug），再校验内联定时时间并提交
+		void handleSubmit(async (data) => {
+			const instant = resolveScheduleInstant();
+			if (!instant) {
+				setScheduleError("请选择有效的未来时间");
+				revealSidebarSettings(true);
+				return;
+			}
+			setScheduleError("");
+			try {
+				await save(data, { status: "scheduled", scheduled_at: instant });
+			} catch (error) {
+				toast.error(error instanceof Error ? error.message : "未能保存定时发布计划");
+			}
+		}, handleInvalid)();
+	};
+
+	const parsedScheduleDate = (() => {
+		if (!scheduleInput) return null;
+		const parsed = parsePickerValue(scheduleInput, "datetime");
+		return parsed && parsed.getTime() > Date.now() ? parsed : null;
+	})();
 
 	const publication = (
 		<section aria-label="发布方式" className="space-y-3">
@@ -561,33 +642,20 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 					{currentStatus === "published"
 						? "已发布"
 						: currentStatus === "scheduled"
-							? "定时发布"
+							? "已排期"
 							: currentStatus === "archived"
 								? "已归档"
 								: "草稿"}
 				</span>
 			</div>
 			{canPublish ? (
-				<Segmented<"draft" | "published" | "scheduled">
-					value={
-						currentStatus === "published" || currentStatus === "scheduled"
-							? currentStatus
-							: "draft"
-					}
+				<Segmented<EditorPublishMode>
+					value={publishMode}
 					onValueChange={(next) => {
-						if (next === "draft") {
-							if (isEdit && currentStatus !== "draft") {
-								submit({ status: "draft" })();
-							} else {
-								submit(undefined, { stay: true })();
-							}
-						} else if (next === "published") {
-							submit({ status: "published" })();
-						} else if (next === "scheduled") {
-							openSchedule(null);
-						}
+						setPublishMode(next);
+						setScheduleError("");
 					}}
-					aria-label="发布状态切换"
+					aria-label="发布方式切换"
 					variant="soft"
 					size="sm"
 					rounded="full"
@@ -604,8 +672,40 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 					]}
 				/>
 			) : null}
-			{scheduled && existing?.scheduled_at ? (
-				<div className="space-y-2 rounded-lg bg-muted/50 p-2.5 text-xs">
+			{canPublish && publishMode === "scheduled" ? (
+				<div className="space-y-2 pt-0.5">
+					<Field label="计划发布时间" error={scheduleError || undefined}>
+						<DatePicker
+							mode="datetime"
+							ref={schedulePickerRef}
+							value={scheduleInput}
+							disabled={saving}
+							onInput={() => setScheduleError("")}
+							onChange={(next) => {
+								setScheduleInput(next);
+								setScheduleError("");
+							}}
+						/>
+					</Field>
+					<p className="text-xs text-muted-foreground">
+						{parsedScheduleDate
+							? `${formatRelativeTime(parsedScheduleDate.toISOString())}自动公开${scheduled ? "；保存修改不会更改计划" : ""}`
+							: "按本地时间设置，点击右上角「定时发布」生效。"}
+					</p>
+					{scheduled ? (
+						<Button
+							size="sm"
+							variant="ghost"
+							disabled={saving}
+							onClick={submit({ status: "draft" })}
+							className="-ml-2"
+						>
+							取消定时（回到草稿）
+						</Button>
+					) : null}
+				</div>
+			) : !canPublish && scheduled && existing?.scheduled_at ? (
+				<div className="space-y-1.5 rounded-xl bg-muted/50 p-3 text-xs">
 					<div className="flex items-center justify-between gap-2">
 						<span className="text-muted-foreground">计划时间</span>
 						<time
@@ -618,41 +718,6 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 					<p className="text-muted-foreground">
 						{formatRelativeTime(existing.scheduled_at)}自动公开；保存修改不会更改计划。
 					</p>
-					{canPublish ? (
-						<div className="flex flex-wrap gap-1.5 pt-0.5">
-							<Button
-								size="sm"
-								variant="outline"
-								disabled={saving}
-								onClick={(e) => openSchedule(e.currentTarget)}
-							>
-								修改定时时间
-							</Button>
-							<Button
-								size="sm"
-								variant="ghost"
-								disabled={saving}
-								onClick={submit({ status: "draft" })}
-							>
-								取消定时（回到草稿）
-							</Button>
-						</div>
-					) : null}
-				</div>
-			) : canPublish && (!isEdit || currentStatus === "draft") ? (
-				<div className="flex items-center justify-between gap-2">
-					<p className="text-xs text-muted-foreground">
-						设置定时会先保存正文，到点后再公开。
-					</p>
-					<Button
-						size="sm"
-						variant="outline"
-						disabled={saving}
-						onClick={(e) => openSchedule(e.currentTarget)}
-						className="shrink-0"
-					>
-						定时发布
-					</Button>
 				</div>
 			) : null}
 		</section>
@@ -824,6 +889,7 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 				isDirty={isDirty}
 				hasLocalBackup={hasLocalBackup}
 				status={existing?.status}
+				publishMode={publishMode}
 				slug={slugValue}
 				formatBarOpen={formatBarOpen}
 				onToggleFormatBar={() => setFormatBarOpen((v) => !v)}
@@ -831,10 +897,24 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 				onToggleSourceMode={() => editorRef.current?.toggleSourceMode()}
 				onExportMarkdown={() => editorRef.current?.exportMarkdown()}
 				onBack={() => navigate({ to: "/admin/posts" })}
-				onSave={canSave ? submit() : undefined}
+				onPrimaryAction={
+					canSave && (canPublish || !isEdit || currentStatus === "draft")
+						? handlePrimaryAction
+						: undefined
+				}
+				onSaveContentOnly={
+					canSave && isEdit && currentStatus !== "draft" ? submit() : undefined
+				}
 				onSaveInPlace={canSave ? submit(undefined, { stay: true }) : undefined}
-				onPublish={canPublish ? submit({ status: "published" }) : undefined}
-				onOpenSchedule={canPublish ? openSchedule : undefined}
+				onPublishNow={canPublish ? submit({ status: "published" }) : undefined}
+				onSelectSchedule={
+					canPublish
+						? () => {
+								setPublishMode("scheduled");
+								revealSidebarSettings(true);
+							}
+						: undefined
+				}
 				onRevertDraft={canPublish ? submit({ status: "draft" }) : undefined}
 				onArchive={canPublish ? submit({ status: "archived" }) : undefined}
 				onCopyLink={() => void handleCopyLink()}
@@ -851,6 +931,7 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 			<div className="flex min-h-0 flex-1 overflow-hidden">
 				{/* 中间写作画布：纯净无框白纸，居中约 700px，标题与正文同容器平滑滚动 */}
 				<div
+					ref={setWorkspaceEl}
 					data-testid="editor-workspace"
 					className="min-h-0 min-w-0 flex-1 overflow-y-auto px-6 py-8 md:px-16 md:py-12"
 				>
@@ -901,6 +982,7 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 									onChange={field.onChange}
 									appearance="canvas"
 									autoGrow
+									scrollTarget={workspaceEl}
 									toolbarVisible={formatBarOpen}
 									onSourceModeChange={setSourceMode}
 									placeholder="输入 / 插入内容…"
@@ -918,12 +1000,17 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 					</div>
 				</div>
 
-				{/* 右侧 340px 贴边面板（设置 / 目录 / 版本）；桌面可折叠，窄屏收进 Sheet 不丢正文 */}
-				{!sidebarCollapsed && (
-					<div className="hidden min-h-0 w-85 shrink-0 border-l border-edge-hairline lg:block">
+				{/* 右侧 340px 贴边面板（设置 / 目录 / 版本）；桌面平滑折叠保状态，窄屏收进 Sheet 不丢正文 */}
+				<div
+					inert={sidebarCollapsed}
+					className={`hidden min-h-0 shrink-0 overflow-hidden border-edge-hairline transition-[width,opacity] duration-300 ease-out lg:block ${
+						sidebarCollapsed ? "w-0 border-l-0 opacity-0" : "w-85 border-l opacity-100"
+					}`}
+				>
+					<div className="h-full w-85">
 						<PostEditorSidebar {...sidebarProps} />
 					</div>
-				)}
+				</div>
 				<Sheet open={settingsOpen} onOpenChange={setSettingsOpen}>
 					<SheetContent
 						className="lg:hidden"
@@ -967,16 +1054,6 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 				/>
 			) : null}
 
-			{scheduleOpen && (
-				<PostScheduleDialog
-					scheduledAt={existing?.scheduled_at}
-					onClose={() => setScheduleOpen(false)}
-					restoreFocus={() => scheduleOpener.current?.focus()}
-					onConfirm={(instant) =>
-						save(getValues(), { status: "scheduled", scheduled_at: instant })
-					}
-				/>
-			)}
 			<MediaPicker
 				open={imagePickerOpen}
 				onOpenChange={setImagePickerOpen}

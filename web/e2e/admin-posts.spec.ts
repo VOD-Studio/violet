@@ -480,26 +480,39 @@ test.describe("定时发布", () => {
 			await page.getByRole("button", { name: "更多", exact: true }).click();
 			await page.getByRole("menuitem", { name: "文章设置" }).click();
 		};
+		// 仅切换发布意图为「定时」不立即发请求，顶栏主按钮同步变为「定时发布」
 		await openSettings();
-		await page
-			.getByRole("dialog", { name: "文章设置" })
-			.getByRole("button", { name: "定时发布" })
-			.click();
+		const initialSettings = page.getByRole("dialog", { name: "文章设置" });
+		await initialSettings.getByRole("radio", { name: "定时", exact: true }).click();
+		await expect(initialSettings.getByRole("textbox", { name: "计划发布时间" })).toBeVisible();
+		expect(writes).toHaveLength(0);
+		await initialSettings.getByRole("button", { name: "关闭" }).click();
+		await expect(initialSettings).toBeHidden();
+
+		// 标题为空时点击顶栏「定时发布」先校验标题，不发请求
+		await page.getByRole("button", { name: "定时发布", exact: true }).click();
 		const title = page.getByRole("textbox", { name: "文章标题" });
 		await expect(title).toBeFocused();
 		await expect(title).toHaveAccessibleDescription("请填写标题");
 		expect(writes).toHaveLength(0);
+
 		await title.fill("窄屏排期");
 		const schedule = async (fillSlug = false) => {
 			await openSettings();
 			const settingsDialog = page.getByRole("dialog", { name: "文章设置" });
+			await settingsDialog.getByRole("radio", { name: "定时", exact: true }).click();
 			if (fillSlug) {
 				await settingsDialog
 					.getByRole("textbox", { name: "文章 slug" })
 					.fill("mobile-scheduling");
 			}
-			await settingsDialog.getByRole("button", { name: "定时发布" }).click();
-			await enterPlan(page.getByRole("dialog", { name: "定时发布" }), "2099-04-03 09:20");
+			const planInput = settingsDialog.getByRole("textbox", { name: "计划发布时间" });
+			await planInput.fill("2099-04-03 09:20");
+			await planInput.press("Enter");
+			await planInput.press("Tab");
+			await settingsDialog.getByRole("button", { name: "关闭" }).click();
+			await expect(settingsDialog).toBeHidden();
+			await page.getByRole("button", { name: "定时发布", exact: true }).click();
 		};
 		rejectNextStatus();
 		await schedule(true);
@@ -595,6 +608,17 @@ test("写文章工作台：实时预览、转载原文与逐篇互动开关落�
 }) => {
 	const { writes } = await articles(context);
 	await openClientPage(page, "/admin/posts/new");
+	// 右侧栏发布意图切换仅联动顶栏主按钮与内联定时控件，不触发 API 请求
+	await expect(page.getByRole("button", { name: "保存草稿", exact: true })).toBeVisible();
+	await page.getByRole("radio", { name: "发布", exact: true }).click();
+	await expect(page.getByRole("button", { name: "发布", exact: true })).toBeVisible();
+	await page.getByRole("radio", { name: "定时", exact: true }).click();
+	await expect(page.getByRole("button", { name: "定时发布", exact: true })).toBeVisible();
+	await expect(page.getByRole("textbox", { name: "计划发布时间" })).toBeVisible();
+	await page.getByRole("radio", { name: "草稿", exact: true }).click();
+	await expect(page.getByRole("button", { name: "保存草稿", exact: true })).toBeVisible();
+	expect(writes).toHaveLength(0);
+
 	await page.getByRole("textbox", { name: "文章标题" }).fill("架构工作台验收");
 	await page.getByRole("textbox", { name: "文章 slug" }).fill("workbench-e2e");
 

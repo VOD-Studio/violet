@@ -168,4 +168,25 @@ describe("PostEditor 写文章工作台 (#832)", () => {
 		expect(payload?.allow_comments).toBe(false);
 		expect(payload?.allow_annotations).toBe(false);
 	});
+
+	it("侧栏切换发布意图仅联动顶栏主按钮与内联定时时间，不立即触发提交", async () => {
+		const user = userEvent.setup();
+		render(<PostEditor />);
+
+		expect(screen.getByRole("button", { name: "保存草稿" })).toBeTruthy();
+
+		await user.click(screen.getByRole("radio", { name: "发布" }));
+		expect(screen.getByRole("button", { name: "发布" })).toBeTruthy();
+		expect(createPostSpy).not.toHaveBeenCalled();
+
+		await user.click(screen.getByRole("radio", { name: "定时" }));
+		expect(screen.getByRole("button", { name: "定时发布" })).toBeTruthy();
+		expect(screen.getByRole("textbox", { name: "计划发布时间" })).toBeTruthy();
+		expect(createPostSpy).not.toHaveBeenCalled();
+
+		await user.click(screen.getByRole("radio", { name: "草稿" }));
+		expect(screen.getByRole("button", { name: "保存草稿" })).toBeTruthy();
+		expect(screen.queryByRole("textbox", { name: "计划发布时间" })).toBeNull();
+		expect(createPostSpy).not.toHaveBeenCalled();
+	});
 });
