@@ -10,6 +10,7 @@ export { resolveFeatures } from "./lib/features";
 export { exportMarkdown, importMarkdownFile } from "./lib/markdown-utils";
 export { RichTextEditor } from "./RichTextEditor";
 export type {
+	EditorHeading,
 	ImportUrlMeta,
 	ImportUrlOpts,
 	ImportUrlResult,

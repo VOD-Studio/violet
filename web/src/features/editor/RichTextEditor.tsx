@@ -5,9 +5,18 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import { Button, PromptDialog } from "@violet/ui";
 import { cn } from "cn";
 import { Code2, Download, FileUp } from "lucide-react";
-import { forwardRef, useCallback, useImperativeHandle, useMemo, useRef, useState } from "react";
+import {
+	forwardRef,
+	useCallback,
+	useEffect,
+	useImperativeHandle,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 
 import { EditorBubbleMenu } from "./bubble-menu/EditorBubbleMenu";
+import { useEditorHeadings } from "./hooks/useEditorHeadings";
 import { useEditorUpload } from "./hooks/useEditorUpload";
 import { useMarkdownSource } from "./hooks/useMarkdownSource";
 import { useWordCount } from "./hooks/useWordCount";
@@ -38,6 +47,8 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 			onImportUrl,
 			onImportUrlMeta,
 			onImportUrlWarnings,
+			onHeadingsChange,
+			onWordCountChange,
 			className,
 			minHeight = 420,
 			autoGrow,
@@ -100,13 +111,23 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 		} = useMarkdownSource({ editor, value, contentType, onChange, scrollContainer });
 
 		const { pickLocalFile } = useEditorUpload(editor);
-		const wordCount = useWordCount(editor);
+		const docWordCount = useWordCount(editor);
+		const wordCount = sourceMode ? sourceText.replace(/\s+/g, "").length : docWordCount;
+		const headings = useEditorHeadings(editor, sourceMode, sourceText);
+
+		useEffect(() => {
+			onWordCountChange?.(wordCount);
+		}, [wordCount, onWordCountChange]);
+
+		useEffect(() => {
+			onHeadingsChange?.(headings);
+		}, [headings, onHeadingsChange]);
 
 		// 同步 ref，供稳定回调 handlePickImage 引用最新实例
 		const pickLocalFileRef = useRef(pickLocalFile);
 		pickLocalFileRef.current = pickLocalFile;
 
-		// 暴露命令式方法给父组件（插入图片、取值）
+		// 暴露命令式方法给父组件（插入图片、取值、标题定位）
 		useImperativeHandle(
 			ref,
 			() => ({
@@ -121,8 +142,23 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 				},
 				getHTML: () => editor?.getHTML() ?? "",
 				getMarkdown,
+				scrollToHeading: (index) => {
+					const target = headings[index];
+					if (!target) return;
+					if (sourceMode) {
+						sourceEditorRef.current?.scrollToLine(target.position);
+						return;
+					}
+					if (!editor || editor.isDestroyed) return;
+					const dom = editor.view.nodeDOM(target.position);
+					if (dom instanceof HTMLElement) {
+						dom.scrollIntoView({ behavior: "smooth", block: "center" });
+					}
+					const pos = Math.min(target.position + 1, editor.state.doc.content.size);
+					editor.chain().focus().setTextSelection(pos).run();
+				},
 			}),
-			[editor, getMarkdown],
+			[editor, getMarkdown, headings, sourceMode, sourceEditorRef],
 		);
 
 		const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
