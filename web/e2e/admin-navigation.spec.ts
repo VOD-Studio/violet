@@ -38,8 +38,7 @@ test("桌面分区预览不换页，进入写作临时让出空间，后退恢�
 	await expect(page).toHaveURL(original);
 	await rail.getByRole("button", { name: "内容" }).click();
 	const content = page.getByRole("region", { name: "内容分区", exact: true });
-	await content.locator("summary").filter({ hasText: "文章" }).click();
-	await content.getByRole("link", { name: "新建文章" }).click();
+	await content.getByRole("link", { name: /写文章/ }).click();
 	await expect(page.getByRole("heading", { level: 1, name: "新建文章" })).toBeFocused();
 	await expect(content).toHaveCount(0);
 	await rail.getByRole("button", { name: "展开侧边栏" }).click();
