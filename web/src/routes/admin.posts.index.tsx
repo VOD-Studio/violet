@@ -43,6 +43,7 @@ import {
 	DropdownMenuItem,
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
+	Empty,
 	Input,
 	iconProps,
 	Popover,
@@ -815,6 +816,17 @@ function AdminPostsPage() {
 									? "回收站里没有文章"
 									: "还没有任何文章"
 						}
+						emptyAction={
+							canCreate && status !== "trashed" ? (
+								<Button
+									size="sm"
+									onClick={() => navigate({ to: "/admin/posts/new" })}
+								>
+									<Plus {...iconProps(14)} />
+									写文章
+								</Button>
+							) : undefined
+						}
 					/>
 				</TabsContent>
 				{scheduleTarget && (
@@ -1220,9 +1232,7 @@ function TagFilter({
 				</div>
 				<div className="max-h-60 overflow-y-auto p-1">
 					{filtered.length === 0 ? (
-						<p className="px-3 py-4 text-center text-sm text-muted-foreground">
-							无匹配标签
-						</p>
+						<Empty variant="compact" title="没有匹配的标签" />
 					) : (
 						filtered.map((t) => {
 							const checked = selected.includes(t.slug);
