@@ -44,6 +44,8 @@ import {
 	RichTextEditor,
 	type RichTextEditorHandle,
 } from "@features/editor";
+import { tagKeys } from "@features/tags/api/keys";
+import { createTagRequest } from "@features/tags/api/mutations";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { formatDateTime, formatRelativeTime } from "@shared/lib/date";
 import { useQueryClient } from "@tanstack/react-query";
@@ -97,6 +99,7 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 	const canDeleteOthers = useHasPermission("post:delete");
 	const canViewSeries = useHasPermission("series:view");
 	const canUpdateSeries = useHasPermission("series:update");
+	const canCreateTag = useHasPermission("tag:create");
 	const { data: seriesPage } = useAdminSeries(
 		{ page: 1, limit: 100 },
 		{ enabled: canViewSeries },
@@ -110,6 +113,7 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 	const [publishMode, setPublishMode] = useState<EditorPublishMode>("draft");
 	const [scheduleInput, setScheduleInput] = useState("");
 	const [scheduleError, setScheduleError] = useState("");
+	const [creatingTagCount, setCreatingTagCount] = useState(0);
 	const [previewOpen, setPreviewOpen] = useState(false);
 	const [trashOpen, setTrashOpen] = useState(false);
 	const [sidebarTab, setSidebarTab] = useState<EditorSidebarTab>("settings");
@@ -637,7 +641,7 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 	const publication = (
 		<section aria-label="发布方式" className="space-y-3">
 			<div className="flex items-center justify-between">
-				<h2 className="text-sm font-medium">发布</h2>
+				<h2 className="text-[13px] font-semibold tracking-tight text-foreground">发布</h2>
 				<span className="text-xs text-muted-foreground">
 					{currentStatus === "published"
 						? "已发布"
@@ -796,6 +800,21 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 		if (settingsOpen) setSettingsOpen(false);
 	};
 
+	const handleCreateTag = async (name: string): Promise<string | null> => {
+		setCreatingTagCount((count) => count + 1);
+		try {
+			const created = await createTagRequest({ name });
+			await queryClient.invalidateQueries({ queryKey: tagKeys.lists() });
+			toast.success(`已创建标签「${created.name}」`);
+			return created.name;
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : `创建标签「${name}」失败`);
+			return null;
+		} finally {
+			setCreatingTagCount((count) => Math.max(0, count - 1));
+		}
+	};
+
 	const sidebarProps = {
 		control,
 		register,
@@ -816,6 +835,8 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 		canEditSeries: canUpdateSeries,
 		seriesPending,
 		onSeriesChange: (sid: string) => void handleSeriesChange(sid),
+		onCreateTag: canCreateTag ? handleCreateTag : undefined,
+		creatingTag: creatingTagCount > 0,
 		onMoveToTrash: canDelete ? () => setTrashOpen(true) : undefined,
 		deleting: deletePost.isPending,
 	};
@@ -877,8 +898,8 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 		<div
 			className={
 				zenMode
-					? "fixed inset-0 z-40 flex flex-col bg-card"
-					: "flex h-full min-h-0 flex-col bg-card"
+					? "fixed inset-0 z-40 flex min-w-0 flex-col bg-card"
+					: "flex h-full min-h-0 min-w-0 flex-col bg-card"
 			}
 		>
 			<PostEditorToolbar
@@ -928,14 +949,14 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 				onOpenSettings={() => setSettingsOpen(true)}
 			/>
 
-			<div className="flex min-h-0 flex-1 overflow-hidden">
-				{/* 中间写作画布：纯净无框白纸，居中约 700px，标题与正文同容器平滑滚动 */}
+			<div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+				{/* 中间写作画布：纯净无框白纸，居中约 700px，标题与正文同容器平滑滚动；禁止横向溢出，由表/代码块内部自滚动 */}
 				<div
 					ref={setWorkspaceEl}
 					data-testid="editor-workspace"
-					className="min-h-0 min-w-0 flex-1 overflow-y-auto px-6 py-8 md:px-16 md:py-12"
+					className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-8 md:px-16 md:py-12"
 				>
-					<div className="mx-auto flex w-full max-w-175 flex-col">
+					<div className="mx-auto flex w-full max-w-175 min-w-0 flex-col">
 						{seriesLabel ? (
 							<p className="mb-1 px-2 text-xs font-medium text-primary">
 								{seriesLabel}

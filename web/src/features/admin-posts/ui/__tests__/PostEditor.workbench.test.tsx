@@ -4,11 +4,16 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { scrollToHeadingSpy, createPostSpy } = vi.hoisted(() => ({
+const { scrollToHeadingSpy, createPostSpy, createTagSpy } = vi.hoisted(() => ({
 	scrollToHeadingSpy: vi.fn(),
 	createPostSpy: vi.fn(async (_payload: CreatePost) => ({
 		id: "new-post-1",
 		updated_at: "2026-12-03T10:30:00Z",
+	})),
+	createTagSpy: vi.fn(async ({ name }: { name: string }) => ({
+		id: 99,
+		name,
+		slug: "tag-new",
 	})),
 }));
 
@@ -73,6 +78,9 @@ vi.mock("@features/admin-series/api/queries", () => ({
 vi.mock("@features/tags/api/queries", () => ({
 	useTags: () => ({ data: [{ id: 1, name: "Rust", slug: "rust" }] }),
 }));
+vi.mock("@features/tags/api/mutations", () => ({
+	createTagRequest: createTagSpy,
+}));
 vi.mock("@features/auth/api/queries", () => ({
 	useMe: () => ({ data: { id: "u1", permissions: ["*"] } }),
 }));
@@ -104,6 +112,7 @@ describe("PostEditor 写文章工作台 (#832)", () => {
 		localStorage.clear();
 		scrollToHeadingSpy.mockReset();
 		createPostSpy.mockClear();
+		createTagSpy.mockClear();
 	});
 
 	afterEach(() => {
@@ -188,5 +197,18 @@ describe("PostEditor 写文章工作台 (#832)", () => {
 		expect(screen.getByRole("button", { name: "保存草稿" })).toBeTruthy();
 		expect(screen.queryByRole("textbox", { name: "计划发布时间" })).toBeNull();
 		expect(createPostSpy).not.toHaveBeenCalled();
+	});
+
+	it("具备建标权限时在标签框输入不存在的新标签会自动调用创建接口并保留选中", async () => {
+		const user = userEvent.setup();
+		render(<PostEditor />);
+
+		const tagBox = screen.getByRole("combobox", { name: "添加标签" });
+		await user.type(tagBox, "👋{Enter}");
+
+		await waitFor(() => {
+			expect(createTagSpy).toHaveBeenCalledWith({ name: "👋" });
+		});
+		expect(screen.getByText("👋")).toBeTruthy();
 	});
 });

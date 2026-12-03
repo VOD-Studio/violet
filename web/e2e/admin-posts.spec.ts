@@ -622,10 +622,27 @@ test("写文章工作台：实时预览、转载原文与逐篇互动开关落�
 	await page.getByRole("textbox", { name: "文章标题" }).fill("架构工作台验收");
 	await page.getByRole("textbox", { name: "文章 slug" }).fill("workbench-e2e");
 
-	// 在编辑器输入正文并打开当前编辑内容预览
+	// 在编辑器输入正文并验证块级悬浮操作槽（+ / ⋮⋮）与无横向溢出
 	const prose = page.locator(".ProseMirror").first();
 	await prose.click();
 	await page.keyboard.type("这是一段实时预览正文");
+	const firstBlock = prose.locator("p").first();
+	await firstBlock.hover();
+	const gutter = page.getByTestId("editor-block-gutter");
+	await expect(gutter).toBeVisible();
+	await gutter.getByRole("button", { name: "块操作" }).click();
+	await page.getByRole("menuitem", { name: "复制一份" }).click();
+	await expect(prose.locator("p")).toHaveCount(2);
+	await prose.locator("p").nth(1).hover();
+	await gutter.getByRole("button", { name: "块操作" }).click();
+	await page.getByRole("menuitem", { name: "删除" }).click();
+	await expect(prose.locator("p")).toHaveCount(1);
+
+	const editorOverflow = await page
+		.getByTestId("editor-workspace")
+		.evaluate((el) => el.scrollWidth - el.clientWidth);
+	expect(editorOverflow).toBeLessThanOrEqual(1);
+
 	await page.getByRole("button", { name: "预览", exact: true }).click();
 	const preview = page.getByRole("dialog", { name: /实时预览/ });
 	await expect(preview.getByRole("heading", { level: 1, name: "架构工作台验收" })).toBeVisible();
