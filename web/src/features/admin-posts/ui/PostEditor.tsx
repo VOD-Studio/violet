@@ -871,7 +871,7 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 							aria-label="文章标题"
 							aria-invalid={errors.title ? true : undefined}
 							aria-describedby={errors.title ? "post-title-error" : undefined}
-							className="w-full rounded-md border-0 bg-transparent px-2 py-1 text-3xl font-semibold tracking-tight text-foreground placeholder:text-muted-foreground/55 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 md:text-[34px]"
+							className="w-full border-0 bg-transparent px-2 py-1 text-3xl font-semibold tracking-tight text-foreground placeholder:text-muted-foreground/55 focus:outline-none md:text-[34px]"
 						/>
 						{errors.title ? (
 							<p id="post-title-error" className="mt-1 px-2 text-xs text-destructive">
@@ -904,7 +904,7 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 											aria-describedby={
 												errors.slug ? "post-slug-error" : undefined
 											}
-											className={`h-6 min-w-0 flex-1 rounded-xs border-0 bg-transparent px-0.5 font-mono text-xs text-muted-foreground placeholder:text-muted-foreground/50 focus:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 ${
+											className={`h-6 min-w-0 flex-1 border-0 bg-transparent px-0.5 font-mono text-xs text-muted-foreground placeholder:text-muted-foreground/50 focus:text-foreground focus:outline-none ${
 												errors.slug ? "text-destructive" : ""
 											}`}
 										/>
