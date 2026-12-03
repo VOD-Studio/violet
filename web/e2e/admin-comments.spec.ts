@@ -218,10 +218,11 @@ test("桌面端双栏工作台：切项防串扰、快捷键边界、只回复�
 	await replyBox.press("a");
 	await expect(page.getByText("通过单队列保证顺序消费")).toBeVisible();
 
-	// 「只回复」保持待审计数为 2
+	// 「只回复」保持待审计数为 2，且回复框清空后才可填下一条
 	await page.getByRole("button", { name: "只回复" }).click();
 	await expect.poll(() => replyRequests.length).toBe(1);
 	expect(replyRequests[0]).toMatchObject({ approve_parent: false });
+	await expect(replyBox).toHaveValue("");
 	await expect(page.getByRole("tab", { name: /待审\s*2/ })).toBeVisible();
 
 	// 「回复并通过」后待审数降为 1，自动前进到第二条并展示真实风控命中

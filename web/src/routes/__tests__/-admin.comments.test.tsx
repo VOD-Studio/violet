@@ -1,7 +1,7 @@
 import * as commentApi from "@features/admin-comments/api/client";
 import type { AdminComment } from "@features/admin-comments/model/types";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AdminCommentsWorkbench } from "../admin.comments";
@@ -275,5 +275,75 @@ describe("AdminCommentsWorkbench (#833)", () => {
 		expect(screen.queryByLabelText("回复内容")).toBeNull();
 		expect(screen.queryByRole("link", { name: "审核规则" })).toBeNull();
 		expect(screen.queryByRole("button", { name: "拉黑作者" })).toBeNull();
+	});
+
+	it("支持全选本页与批量通过操作", async () => {
+		vi.mocked(commentApi.batchUpdateComments).mockResolvedValue({ affected: 2 });
+		renderWorkbench();
+
+		await screen.findByText("通过单队列保证顺序消费");
+		const selectAll = screen.getByRole("checkbox", { name: "全选当前页评论" });
+		fireEvent.click(selectAll);
+
+		const toolbar = await screen.findByRole("toolbar", { name: "批量操作" });
+		expect(within(toolbar).getByText("已选 2 项")).toBeTruthy();
+		fireEvent.click(within(toolbar).getByRole("button", { name: "通过" }));
+
+		await waitFor(() => {
+			expect(commentApi.batchUpdateComments).toHaveBeenCalledWith({
+				ids: ["c-1", "c-2"],
+				status: "approved",
+			});
+		});
+	});
+
+	it("已通过页签勾选时不显示批量通过按钮，垃圾页签不显示批量标垃圾按钮", async () => {
+		vi.mocked(commentApi.listAllComments).mockImplementation(async (query) => {
+			if (query?.status === "approved") {
+				return {
+					data: [{ ...COMMENT_1, status: "approved" }],
+					pagination: { page: 1, limit: 10, total: 1, total_pages: 1 },
+				};
+			}
+			if (query?.status === "spam") {
+				return {
+					data: [{ ...COMMENT_2, status: "spam" }],
+					pagination: { page: 1, limit: 10, total: 1, total_pages: 1 },
+				};
+			}
+			return {
+				data: [COMMENT_1, COMMENT_2],
+				pagination: { page: 1, limit: 10, total: 2, total_pages: 1 },
+			};
+		});
+
+		renderWorkbench();
+		await screen.findByText("通过单队列保证顺序消费");
+
+		// 切到「已通过」页签并勾选一条已通过评论
+		fireEvent.mouseDown(screen.getByRole("tab", { name: /已通过/ }), { button: 0 });
+		await waitFor(() => {
+			expect(commentApi.listAllComments).toHaveBeenCalledWith(
+				expect.objectContaining({ status: "approved" }),
+			);
+		});
+		fireEvent.click(await screen.findByRole("checkbox", { name: "全选当前页评论" }));
+
+		const approvedToolbar = await screen.findByRole("toolbar", { name: "批量操作" });
+		expect(within(approvedToolbar).queryByRole("button", { name: "通过" })).toBeNull();
+		expect(within(approvedToolbar).getByRole("button", { name: "标垃圾" })).toBeTruthy();
+
+		// 切到「垃圾」页签并勾选一条垃圾评论
+		fireEvent.mouseDown(screen.getByRole("tab", { name: /垃圾/ }), { button: 0 });
+		await waitFor(() => {
+			expect(commentApi.listAllComments).toHaveBeenCalledWith(
+				expect.objectContaining({ status: "spam" }),
+			);
+		});
+		fireEvent.click(await screen.findByRole("checkbox", { name: "全选当前页评论" }));
+
+		const spamToolbar = await screen.findByRole("toolbar", { name: "批量操作" });
+		expect(within(spamToolbar).getByRole("button", { name: "通过" })).toBeTruthy();
+		expect(within(spamToolbar).queryByRole("button", { name: "标垃圾" })).toBeNull();
 	});
 });

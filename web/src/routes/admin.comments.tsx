@@ -21,10 +21,12 @@ import { useHasPermission } from "@features/auth/hooks/usePermissions";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
 	Button,
+	Checkbox,
 	ConfirmDialog,
 	Empty,
 	iconProps,
 	Kbd,
+	Label,
 	ListHighlight,
 	ListHighlightItem,
 	Pagination,
@@ -43,7 +45,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 type CommentTab = CommentStatus | "all";
 type CommentTypeFilter = "all" | CommentType;
 
-const PAGE_LIMIT = 20;
+const PAGE_LIMIT = 10;
 
 const STATUS_TABS: { value: CommentTab; label: string }[] = [
 	{ value: "pending", label: "待审" },
@@ -119,6 +121,37 @@ export function AdminCommentsWorkbench() {
 
 	const activeComment = activeIndex >= 0 ? items[activeIndex] : null;
 	const isModerating = approveMut.isPending || spamMut.isPending || deleteMut.isPending;
+
+	const checkedInPageCount = useMemo(
+		() => items.reduce((acc, item) => (checkedIds.has(item.id) ? acc + 1 : acc), 0),
+		[checkedIds, items],
+	);
+	const allCheckedInPage = items.length > 0 && checkedInPageCount === items.length;
+	const someCheckedInPage = checkedInPageCount > 0 && checkedInPageCount < items.length;
+
+	const selectedItems = useMemo(
+		() => items.filter((item) => checkedIds.has(item.id)),
+		[checkedIds, items],
+	);
+	// 仅展示会改变当前勾选条目状态的批量动作：已通过页签不重复显示「通过」，垃圾页签不重复显示「标垃圾」
+	const showBulkApprove =
+		tab !== "approved" &&
+		(selectedItems.length === 0 || selectedItems.some((item) => item.status !== "approved"));
+	const showBulkSpam =
+		tab !== "spam" &&
+		(selectedItems.length === 0 || selectedItems.some((item) => item.status !== "spam"));
+
+	const toggleSelectAllInPage = () => {
+		setCheckedIds((prev) => {
+			const next = new Set(prev);
+			if (allCheckedInPage) {
+				for (const item of items) next.delete(item.id);
+			} else {
+				for (const item of items) next.add(item.id);
+			}
+			return next;
+		});
+	};
 
 	const computeNextIdAfterRemoval = useCallback(
 		(removedId: string): string | null => {
@@ -363,83 +396,134 @@ export function AdminCommentsWorkbench() {
 					/>
 				) : (
 					<div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(320px,380px)_minmax(0,1fr)] lg:overflow-hidden">
-						{/* 左栏：桌面端独立滚动队列 */}
+						{/* 左栏：顶部全选条 + 中间独立滚动队列（含不占布局空间的悬浮批量栏）+ 底部固定分页条 */}
 						<section
 							aria-label="评论队列"
 							className={cn(
-								"flex min-h-0 flex-col lg:h-full lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:border-border lg:pr-4",
+								"flex min-h-0 flex-col lg:h-full lg:overflow-hidden lg:border-r lg:border-border lg:pr-4",
 								mobilePane === "detail" && "hidden lg:flex",
 							)}
 						>
-							<ListHighlight mode="pointer">
-								<div className="flex flex-col gap-1.5 px-1 pt-2 pb-4">
-									{items.map((item) => (
-										<ListHighlightItem
-											key={item.id}
-											selected={activeComment?.id === item.id}
+							{canApprove && (
+								<div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 px-4 py-2">
+									<div className="flex items-center gap-2.5">
+										<Checkbox
+											id="comments-select-all"
+											checked={
+												allCheckedInPage
+													? true
+													: someCheckedInPage
+														? "indeterminate"
+														: false
+											}
+											onCheckedChange={toggleSelectAllInPage}
+											aria-label="全选当前页评论"
+										/>
+										<Label
+											htmlFor="comments-select-all"
+											className="cursor-pointer text-xs font-normal text-muted-foreground"
 										>
-											<CommentQueueItem
-												comment={item}
-												selected={activeComment?.id === item.id}
-												checked={checkedIds.has(item.id)}
-												showStatusBadge={tab === "all"}
-												canSelect={canApprove}
-												onSelect={() => {
-													setSelectedId(item.id);
-													setMobilePane("detail");
-												}}
-												onToggleCheck={(checked) => {
-													setCheckedIds((prev) => {
-														const next = new Set(prev);
-														if (checked) next.add(item.id);
-														else next.delete(item.id);
-														return next;
-													});
-												}}
-											/>
-										</ListHighlightItem>
-									))}
-								</div>
-							</ListHighlight>
-
-							{canApprove && checkedIds.size > 0 && (
-								<div className="sticky bottom-3 z-10 mx-1 mt-auto flex items-center gap-2 rounded-full border border-border bg-card px-3.5 py-2 shadow-md">
-									<span className="text-xs font-medium text-foreground tabular-nums">
-										已选 {checkedIds.size} 条
+											{checkedIds.size > 0
+												? `已选 ${checkedIds.size} / ${items.length}`
+												: "全选本页"}
+										</Label>
+									</div>
+									<span className="text-xs text-muted-foreground tabular-nums">
+										共 {total} 条
 									</span>
-									<Button
-										size="sm"
-										variant="secondary"
-										disabled={batchMut.isPending}
-										onClick={() => handleBatchStatus("approved")}
-									>
-										<Check {...iconProps(14)} />
-										<span>批量通过</span>
-									</Button>
-									<Button
-										size="sm"
-										variant="secondary"
-										disabled={batchMut.isPending}
-										onClick={() => handleBatchStatus("spam")}
-									>
-										<Ban {...iconProps(14)} />
-										<span>批量标垃圾</span>
-									</Button>
-									<Button
-										iconOnly
-										size="sm"
-										variant="ghost"
-										className="ml-auto"
-										aria-label="清空勾选"
-										onClick={() => setCheckedIds(new Set())}
-									>
-										<X {...iconProps(14)} />
-									</Button>
 								</div>
 							)}
 
+							<div className="relative flex min-h-0 flex-1 flex-col">
+								<div className="min-h-0 flex-1 lg:overflow-y-auto lg:overscroll-contain">
+									<ListHighlight mode="pointer">
+										<div className="flex flex-col gap-1.5 px-1 pt-2 pb-4">
+											{items.map((item) => (
+												<ListHighlightItem
+													key={item.id}
+													selected={activeComment?.id === item.id}
+												>
+													<CommentQueueItem
+														comment={item}
+														selected={activeComment?.id === item.id}
+														checked={checkedIds.has(item.id)}
+														showStatusBadge={tab === "all"}
+														canSelect={canApprove}
+														onSelect={() => {
+															setSelectedId(item.id);
+															setMobilePane("detail");
+														}}
+														onToggleCheck={(checked) => {
+															setCheckedIds((prev) => {
+																const next = new Set(prev);
+																if (checked) next.add(item.id);
+																else next.delete(item.id);
+																return next;
+															});
+														}}
+													/>
+												</ListHighlightItem>
+											))}
+										</div>
+									</ListHighlight>
+								</div>
+
+								{canApprove &&
+									checkedIds.size > 0 &&
+									(showBulkApprove || showBulkSpam) && (
+										<div className="pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-3 lg:absolute lg:inset-x-0 lg:bottom-3 lg:z-20 lg:px-2">
+											<div
+												role="toolbar"
+												aria-label="批量操作"
+												className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-border bg-card/95 px-3 py-1.5 shadow-lg backdrop-blur-sm"
+											>
+												<span className="shrink-0 whitespace-nowrap text-xs font-medium text-foreground tabular-nums">
+													已选 {checkedIds.size} 项
+												</span>
+												<div className="flex shrink-0 items-center gap-1 pl-1">
+													{showBulkApprove && (
+														<Button
+															size="sm"
+															variant="primary"
+															disabled={batchMut.isPending}
+															onClick={() =>
+																handleBatchStatus("approved")
+															}
+														>
+															<Check {...iconProps(14)} />
+															<span>通过</span>
+														</Button>
+													)}
+													{showBulkSpam && (
+														<Button
+															size="sm"
+															variant="secondary"
+															disabled={batchMut.isPending}
+															onClick={() =>
+																handleBatchStatus("spam")
+															}
+														>
+															<Ban {...iconProps(14)} />
+															<span>标垃圾</span>
+														</Button>
+													)}
+													<Button
+														iconOnly
+														size="sm"
+														variant="ghost"
+														aria-label="清空勾选"
+														onClick={() => setCheckedIds(new Set())}
+													>
+														<X {...iconProps(14)} />
+													</Button>
+												</div>
+											</div>
+										</div>
+									)}
+							</div>
+
 							{totalPages > 1 && (
-								<div className="pt-2 pb-4">
+								<div className="flex shrink-0 justify-center border-t border-border/60 pt-3 pb-1">
 									<Pagination
 										page={page}
 										totalPages={totalPages}
