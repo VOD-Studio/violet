@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>私密简历链接</title>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Noto+Serif+SC:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+@font-face{font-family:"Maple Mono";font-weight:400;font-style:normal;src:url(assets/a3ecea3add4961def4d089b95f486230.woff2) format("woff2")}
+@font-face{font-family:"Maple Mono";font-weight:500;font-style:normal;src:url(assets/1ba23035f8e49762aeac0a2a66f83fa0.woff2) format("woff2")}
+@font-face{font-family:"Maple Mono";font-weight:700;font-style:normal;src:url(assets/bf99f5c378937eca7117785bf1df1b55.woff2) format("woff2")}
+body{margin:0}
+.rl{position:relative;min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font-family:'Songti SC','Noto Serif SC','Source Han Serif SC',STSong,serif;font-size:15px;line-height:1.7;--ease:cubic-bezier(.32,.72,0,1)}
+.rl a{color:inherit;text-decoration:none}
+.rl button{font-family:inherit;color:inherit}
+.rl :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rl .mono{font-family:"Maple Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.rl-top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;height:64px;padding:0 24px;background:color-mix(in oklab,var(--bg) 86%,transparent);backdrop-filter:blur(12px)}
+.rl-brand{font:700 18px "Maple Mono",monospace;letter-spacing:.025em}
+.rl-chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:999px;background:var(--sunk);font-size:12.5px;color:var(--muted)}
+.rl-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;box-sizing:border-box;height:40px;padding:0 18px;border:0;border-radius:999px;background:var(--sunk);font-size:15px;font-weight:500;white-space:nowrap;cursor:pointer;overflow:hidden;transition:background-color .16s,opacity .16s}
+.rl-btn:hover{background:color-mix(in oklab,var(--fg) 9%,var(--sunk))}
+.rl-btn.pri{background:var(--fg);color:var(--bg)}
+.rl-btn.pri:hover{background:color-mix(in oklab,var(--fg) 86%,var(--bg))}
+.rl-btn[aria-disabled="true"]{opacity:.4;pointer-events:none}
+.rl-btn .fill{position:absolute;left:0;bottom:0;height:2px;width:100%;transform-origin:left;background:color-mix(in oklab,var(--bg) 70%,transparent);transition:transform .18s linear}
+
+/* 访问码：未通过前不出现任何姓名或正文 */
+.rl-gate{flex:1;display:flex;align-items:center;justify-content:center;padding:48px 16px 120px}
+.rl-card{width:100%;max-width:420px;box-sizing:border-box;padding:40px 36px 32px;border-radius:16px;background:var(--sheet);box-shadow:0 4px 24px rgb(0 0 0 / .05)}
+.rl-card h1{margin:0;font-size:26px;font-weight:600;line-height:1.35}
+.rl-card p{margin:8px 0 0;font-size:14px;color:var(--muted)}
+.rl-otp{position:relative;margin-top:28px}
+.rl-otp input{position:absolute;inset:0;z-index:2;width:100%;height:100%;border:0;padding:0;background:transparent;color:transparent;caret-color:transparent;font-size:16px;outline:none;cursor:text}
+.rl-cells{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.rl-cell{display:flex;align-items:center;justify-content:center;height:56px;border-radius:12px;background:var(--sunk);font:500 24px "Maple Mono",monospace;transition:background-color .16s,box-shadow .16s}
+.rl-cell.is-act{background:var(--sheet);box-shadow:0 0 0 1px var(--fg),0 0 0 5px color-mix(in oklab,var(--fg) 8%,transparent)}
+.rl-cell.is-act:empty::after{content:"";width:1.5px;height:24px;background:var(--fg);animation:rl-blink 1.1s steps(2) infinite}
+.rl-otp.is-bad .rl-cell{box-shadow:0 0 0 1px var(--danger);background:color-mix(in oklab,var(--danger) 6%,var(--sheet))}
+.rl-otp.is-shake .rl-cells{animation:rl-shake .36s var(--ease)}
+.rl-otp.is-lock .rl-cell{opacity:.5}
+.rl-msg{display:flex;align-items:center;gap:6px;min-height:22px;margin-top:12px;font-size:13px;color:var(--muted)}
+.rl-msg.bad{color:var(--danger)}
+.rl-card .rl-btn{width:100%;margin-top:16px}
+.rl-fine{margin-top:20px;padding-top:16px;border-top:1px solid var(--rule);font-size:12.5px;color:var(--muted)}
+
+/* 简历 */
+.rl-view{width:100%;max-width:794px;box-sizing:border-box;margin:0 auto;padding:24px 0 0;animation:rl-in .5s var(--ease) both}
+.rl-vh{display:flex;align-items:center;gap:14px;margin-bottom:18px}
+.rl-vh img{width:40px;height:40px;border-radius:50%;object-fit:cover}
+.rl-vh b{display:block;font-size:17px;font-weight:600;line-height:1.3}
+.rl-vh small{display:block;font-size:12.5px;color:var(--muted)}
+.rl-vh .rl-btn{margin-left:auto}
+.rl-paper{}
+.rl-note{margin:20px 0 0;font-size:12.5px;color:var(--muted);text-align:center}
+@media (max-width:860px){.rl-view{padding:16px 16px 0}.rl-paper{zoom:.56}.rl-vh{flex-wrap:wrap}}
+@media (max-width:520px){.rl-paper{zoom:.42}.rl-vh .rl-btn{width:100%;margin-left:0}.rl-card{padding:28px 20px 24px}}
+
+/* 失效 */
+.rl-gone{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:48px 16px 160px;text-align:center}
+.rl-tear{position:relative;width:120px;height:150px;margin-bottom:36px}
+.rl-tear i{position:absolute;inset:0;background:#fff;box-shadow:0 4px 24px rgb(0 0 0 / .07),0 0 0 1px rgb(0 0 0 / .04);border-radius:3px}
+.rl-tear i:first-child{clip-path:polygon(0 0,100% 0,100% 46%,82% 52%,64% 44%,46% 55%,28% 47%,12% 54%,0 49%);transform:translate(-4px,-6px) rotate(-4deg)}
+.rl-tear i:last-child{clip-path:polygon(0 53%,12% 58%,28% 51%,46% 59%,64% 48%,82% 56%,100% 50%,100% 100%,0 100%);transform:translate(5px,6px) rotate(3deg)}
+.rl-gone h1{margin:0;font-size:26px;font-weight:600}
+.rl-gone p{margin:10px 0 0;max-width:380px;font-size:14.5px;color:var(--muted)}
+.rl-toast{position:fixed;z-index:80;right:24px;bottom:24px;display:flex;gap:12px;width:320px;box-sizing:border-box;padding:16px 18px;border-radius:12px;background:var(--sheet);box-shadow:0 4px 24px rgb(0 0 0 / .1),0 0 0 1px var(--ol);animation:rl-rise .4s ease both}
+.rl-toast svg{flex:none;color:var(--ok);margin-top:1px}
+.rl-toast b{display:block;font-size:13.5px;font-weight:600}
+.rl-toast span{display:block;margin-top:2px;font-size:12px;color:var(--muted)}
+@keyframes rl-blink{to{opacity:0}}
+@keyframes rl-shake{20%{transform:translateX(-6px)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}80%{transform:translateX(2px)}}
+@keyframes rl-in{from{opacity:0;filter:blur(6px)}}
+@keyframes rl-rise{from{opacity:0;transform:translateY(100%)}}
+@media (prefers-reduced-motion:reduce){.rl *{animation:none !important}}
+</style>
+</helmet>
+<div class="rl" style="{{vars}}">
+<header class="rl-top">
+  <span class="rl-brand">Violet</span>
+  <span style="margin-left:auto" class="rl-chip"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4"></path></svg>私密链接<sc-if value="{{showExp}}" hint-placeholder-val="{{ true }}"> · <span class="mono">12.31</span> 到期</sc-if></span>
+</header>
+
+<sc-if value="{{isGate}}" hint-placeholder-val="{{ false }}">
+  <main class="rl-gate">
+    <form class="rl-card" onSubmit="{{submit}}">
+      <h1>输入访问码</h1>
+      <p>这份简历需要 6 位访问码才能查看。访问码由发给你链接的人提供。</p>
+      <div class="rl-otp {{otpCls}}">
+        <input inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="{{code}}" onInput="{{onCode}}" onFocus="{{onFocus}}" onBlur="{{onBlur}}" aria-label="6 位访问码" aria-invalid="{{badS}}" aria-describedby="rl-msg" disabled="{{locked}}">
+        <div class="rl-cells" aria-hidden="true"><sc-for list="{{cells}}" as="c" hint-placeholder-count="6"><span class="rl-cell {{c.cls}}">{{c.d}}</span></sc-for></div>
+      </div>
+      <div id="rl-msg" class="rl-msg {{msgCls}}" role="status">{{msg}}</div>
+      <button class="rl-btn pri" type="submit" aria-disabled="{{cantSubmit}}">{{submitT}}</button>
+      <div class="rl-fine">连续输错 5 次会暂时锁定 10 分钟。</div>
+    </form>
+  </main>
+</sc-if>
+
+<sc-if value="{{isView}}" hint-placeholder-val="{{ true }}">
+  <main class="rl-view">
+    <div class="rl-vh">
+      <img src="assets/6088255c64459277009c55192955e1ab.jpg" alt="">
+      <span><b>林间的简历</b><small>第 <span class="mono">4</span> 版 · <span class="mono">A4 · {{pages}}</span> 页 · 更新于 <span class="mono">2026.12.01</span></small></span>
+      <button class="rl-btn pri" onClick="{{download}}" aria-disabled="{{busyS}}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"></path></svg>{{dlText}}<sc-if value="{{busy}}" hint-placeholder-val="{{ false }}"><i class="fill" style="{{barStyle}}"></i></sc-if></button>
+    </div>
+    <div class="rl-paper"><dc-import name="ResumePaper" tpl="editorial-split" accent="#2f5d8a" hide-phone="{{ true }}" hide-sections="awards" hide-bullets="b14" watermark="仅供字节跳动 · 基础架构查看" zoom="{{ 1 }}" gap="{{ 28 }}" report="{{onPages}}" hint-size="794px,2274px"></dc-import></div>
+    <p class="rl-note">这是一条私密链接，请不要转发。</p>
+  </main>
+</sc-if>
+
+<sc-if value="{{isGone}}" hint-placeholder-val="{{ false }}">
+  <main class="rl-gone">
+    <div class="rl-tear" aria-hidden="true"><i></i><i></i></div>
+    <h1>链接不存在或已失效</h1>
+    <p>可能已经过期、被吊销，或者地址不完整。需要的话，请联系发给你链接的人重新发送。</p>
+  </main>
+</sc-if>
+
+<div style="height:64px"></div>
+<sc-if value="{{toast}}" hint-placeholder-val="{{ false }}">
+  <div class="rl-toast" role="status"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.1V12a10 10 0 1 1-5.9-9.1M22 4 12 14l-3-3"></path></svg><div><b>{{toast.t}}</b><span>{{toast.d}}</span></div></div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"state":{"editor":"enum","options":["访问码","简历","失效"],"default":"简历"},"season":{"editor":"enum","options":["春","夏","秋","冬"],"default":"春"},"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":2600}}'>
+class Component extends DCLogic {
+  state = {};
+  componentWillUnmount() { clearInterval(this._iv); clearTimeout(this._t); clearTimeout(this._s); clearInterval(this._lk); }
+  flash(t, d) { this.setState({ toast: { t, d } }); clearTimeout(this._t); this._t = setTimeout(() => this.setState({ toast: null }), 2600); }
+  renderVals() {
+    const p = this.props, st = this.state, set = (o) => this.setState(o);
+    const S = { '春': ['#f47983', 16.6], '夏': ['#2f9e7a', 162], '秋': ['#d9a21b', 82.95], '冬': ['#7d8ea3', 252] };
+    const [seed, h] = S[p.season] || S['春'];
+    const dark = !!p.dark;
+    const vars = dark
+      ? `--bg:oklch(0.17 0.0087 ${h});--sheet:oklch(0.235 0.011 ${h});--sunk:oklch(0.29 0.012 ${h});--fg:oklch(0.9373 0.015 ${h});--muted:oklch(0.8 0.0225 ${h});--rule:oklch(0.9373 0.015 ${h} / .12);--deco:${seed};--accent:oklch(0.8589 0.1031 ${h});--danger:oklch(0.74 0.14 25);--ok:oklch(0.74 0.15 155);--ol:rgb(255 255 255 / .08);`
+      : `--bg:oklch(0.968 0.006 ${h});--sheet:oklch(0.994 0.003 ${h});--sunk:oklch(0.945 0.007 ${h});--fg:oklch(0.3331 0.0175 ${h});--muted:oklch(0.4717 0.0225 ${h});--rule:oklch(0.3331 0.0175 ${h} / .11);--deco:${seed};--accent:oklch(0.4739 0.0974 ${h});--danger:oklch(0.52 0.16 27);--ok:oklch(0.52 0.13 155);--ol:transparent;`;
+    const init = { '访问码': 'gate', '简历': 'view', '失效': 'gone' }[p.state] || 'view';
+    const phase = st.phase || init;
+    const code = st.code || '';
+    const left = st.left === undefined ? 5 : st.left;
+    const lockSec = st.lockSec || 0;
+    const locked = lockSec > 0;
+    const focus = st.focus !== false;
+    const cells = [0, 1, 2, 3, 4, 5].map((i) => ({ d: code[i] || '', cls: !locked && focus && i === Math.min(code.length, 5) ? 'is-act' : '' }));
+    const startLock = () => {
+      let s = 600; set({ lockSec: s, code: '', bad: false });
+      clearInterval(this._lk);
+      this._lk = setInterval(() => { s -= 1; this.setState({ lockSec: Math.max(0, s) }); if (s <= 0) { clearInterval(this._lk); this.setState({ left: 5 }); } }, 1000);
+    };
+    const submit = (e) => {
+      if (e && e.preventDefault) e.preventDefault();
+      if (locked || code.length < 6) return;
+      if (code === '382914') { set({ phase: 'view', bad: false }); return; }
+      const l = left - 1;
+      set({ left: l, bad: true, shake: true, code: '' });
+      clearTimeout(this._s); this._s = setTimeout(() => this.setState({ shake: false }), 380);
+      if (l <= 0) startLock();
+    };
+    const mm = Math.floor(lockSec / 60), ss = String(lockSec % 60).padStart(2, '0');
+    const msg = locked ? '尝试次数太多，请 ' + mm + ':' + ss + ' 后再试' : st.bad ? '访问码不对，还能再试 ' + left + ' 次' : '';
+    const dl = st.dl || { ph: 'idle', p: 0 };
+    const download = () => {
+      if (dl.ph === 'busy') return;
+      if (dl.ph === 'done') { this.flash('已下载 林间-简历.pdf', '同样的内容直接取缓存，用时 0.1 秒'); return; }
+      set({ dl: { ph: 'busy', p: 0.04 } });
+      let pr = 0.04; clearInterval(this._iv);
+      this._iv = setInterval(() => {
+        pr = Math.min(1, pr + 0.09);
+        if (pr >= 1) { clearInterval(this._iv); this.setState({ dl: { ph: 'done', p: 1 } }); this.flash('已下载 林间-简历.pdf', '按这条链接的隐藏规则生成'); }
+        else this.setState({ dl: { ph: 'busy', p: pr } });
+      }, 160);
+    };
+    return {
+      vars, isGate: phase === 'gate', isView: phase === 'view', isGone: phase === 'gone', showExp: phase !== 'gone',
+      code, cells, onCode: (e) => set({ code: String(e.target.value || '').replace(/\D/g, '').slice(0, 6), bad: false }),
+      onFocus: () => set({ focus: true }), onBlur: () => set({ focus: false }),
+      otpCls: (st.bad ? 'is-bad ' : '') + (st.shake ? 'is-shake ' : '') + (locked ? 'is-lock' : ''),
+      badS: st.bad ? 'true' : 'false', locked, msg, msgCls: locked || st.bad ? 'bad' : '',
+      submit, cantSubmit: locked || code.length < 6 ? 'true' : 'false', submitT: locked ? '已暂时锁定' : '查看简历',
+      download, busy: dl.ph === 'busy', busyS: dl.ph === 'busy' ? 'true' : 'false', barStyle: `transform:scaleX(${dl.p})`,
+      dlText: dl.ph === 'busy' ? '正在生成 PDF' : '下载 PDF',
+      toast: st.toast || null, pages: st.pages || 2, onPages: (o) => { if (o.count !== this.state.pages) this.setState({ pages: o.count }); },
+    };
+  }
+}
+</script>
+</body>
+</html>

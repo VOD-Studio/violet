@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>林间的简历</title>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Noto+Serif+SC:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+@font-face{font-family:"Maple Mono";font-weight:400;font-style:normal;src:url(assets/a3ecea3add4961def4d089b95f486230.woff2) format("woff2")}
+@font-face{font-family:"Maple Mono";font-weight:500;font-style:normal;src:url(assets/1ba23035f8e49762aeac0a2a66f83fa0.woff2) format("woff2")}
+body{margin:0}
+.rv{position:relative;min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font-family:'Songti SC','Noto Serif SC','Source Han Serif SC',STSong,serif;font-size:15px;line-height:1.7;--ease:cubic-bezier(.32,.72,0,1)}
+.rv a{color:inherit;text-decoration:none}
+.rv button{font-family:inherit;color:inherit}
+.rv :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rv .mono{font-family:"Maple Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.rv-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;box-sizing:border-box;height:40px;padding:0 18px;border:0;border-radius:999px;background:var(--sunk);font-size:15px;font-weight:500;white-space:nowrap;cursor:pointer;overflow:hidden;transition:background-color .16s}
+.rv-btn:hover{background:color-mix(in oklab,var(--fg) 9%,var(--sunk))}
+.rv-btn.pri{background:var(--fg);color:var(--bg)}
+.rv-btn.pri:hover{background:color-mix(in oklab,var(--fg) 86%,var(--bg))}
+.rv-btn.sm{height:36px;padding:0 14px;font-size:14px}
+.rv-btn .fill{position:absolute;left:0;bottom:0;height:2px;width:100%;transform-origin:left;background:color-mix(in oklab,var(--bg) 70%,transparent);transition:transform .18s linear}
+.rv-main{position:relative;z-index:2;width:100%;max-width:1120px;box-sizing:border-box;margin:0 auto;padding:120px 16px 0;display:grid;grid-template-columns:248px minmax(0,794px);gap:48px;justify-content:center;align-items:start}
+.rv-rail{position:sticky;top:104px;display:flex;flex-direction:column;gap:20px}
+.rv-who{display:flex;align-items:center;gap:12px}
+.rv-who img{width:48px;height:48px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 3px var(--sheet)}
+.rv-who b{display:block;font-size:17px;font-weight:600;line-height:1.3}
+.rv-who small{display:block;font-size:13px;color:var(--muted)}
+.rv-facts{display:flex;flex-direction:column;gap:6px;padding:14px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);font-size:13px;color:var(--muted)}
+.rv-facts div{display:flex;justify-content:space-between;gap:8px}
+.rv-facts span:last-child{color:var(--fg)}
+.rv-acts{display:flex;flex-direction:column;gap:8px}
+.rv-acts .rv-btn{width:100%}
+.rv-link{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;color:var(--muted)}
+.rv-link:hover{color:var(--fg)}
+.rv-paper{animation:rv-in .5s var(--ease) both}
+.rv-cap{margin-top:14px;font-size:12.5px;color:var(--muted);text-align:center}
+@media (max-width:980px){
+  .rv-main{grid-template-columns:minmax(0,1fr);gap:24px;padding-top:96px}
+  .rv-rail{position:static;flex-direction:row;flex-wrap:wrap;align-items:center}
+  .rv-facts{display:none}
+  .rv-acts{flex-direction:row;margin-left:auto}
+  .rv-acts .rv-btn{width:auto}
+  .rv-paper{zoom:.6;justify-self:center}
+}
+@media (max-width:560px){.rv-paper{zoom:.44}.rv-acts{margin-left:0;width:100%}.rv-acts .rv-btn{flex:1}}
+
+/* 未公开 */
+.rv-none{position:relative;z-index:2;width:100%;max-width:560px;box-sizing:border-box;margin:0 auto;padding:200px 16px 0;text-align:center}
+.rv-sheet{position:relative;width:132px;height:186px;margin:0 auto 32px;border-radius:3px;background:#fff;box-shadow:0 4px 24px rgb(0 0 0 / .07),0 0 0 1px rgb(0 0 0 / .04);transform:rotate(-3deg)}
+.rv-sheet i{position:absolute;right:-14px;bottom:-12px;width:132px;height:186px;border-radius:3px;background:#fff;box-shadow:0 4px 24px rgb(0 0 0 / .06),0 0 0 1px rgb(0 0 0 / .04);transform:rotate(6deg);z-index:-1}
+.rv-none h1{margin:0;font-size:26px;font-weight:600}
+.rv-none p{margin:10px 0 0;font-size:15px;color:var(--muted)}
+.rv-none .rv-btn{margin-top:28px}
+.rv-toast{position:fixed;z-index:80;right:24px;bottom:24px;display:flex;gap:12px;width:320px;box-sizing:border-box;padding:16px 18px;border-radius:12px;background:var(--sheet);box-shadow:0 4px 24px rgb(0 0 0 / .1),0 0 0 1px var(--ol);animation:rv-rise .4s ease both}
+.rv-toast svg{flex:none;color:var(--ok);margin-top:1px}
+.rv-toast b{display:block;font-size:13.5px;font-weight:600}
+.rv-toast span{display:block;margin-top:2px;font-size:12px;color:var(--muted)}
+@keyframes rv-in{from{opacity:0;transform:translateY(8px)}}
+@keyframes rv-rise{from{opacity:0;transform:translateY(100%)}}
+@media (prefers-reduced-motion:reduce){.rv *{animation:none !important}}
+</style>
+</helmet>
+<div class="rv" style="{{vars}}">
+<div style="position:absolute;z-index:20;top:0;left:0;right:0"><dc-import name="Header" state="child" title="简历" season="{{season}}" dark="{{dark}}" bare="{{ true }}" hint-size="1440px,70px"></dc-import></div>
+
+<sc-if value="{{isOk}}" hint-placeholder-val="{{ true }}">
+  <main class="rv-main">
+    <aside class="rv-rail" aria-label="简历信息">
+      <a class="rv-who" href="Profile.dc.html"><img src="assets/6088255c64459277009c55192955e1ab.jpg" alt=""><span><b>林间</b><small class="mono">@linjian</small></span></a>
+      <div class="rv-facts">
+        <div><span>更新于</span><span class="mono">2026.12.01</span></div>
+        <div><span>版本</span><span>第 <span class="mono">4</span> 版</span></div>
+        <div><span>纸张</span><span class="mono">A4 · {{pages}} 页</span></div>
+      </div>
+      <div class="rv-acts">
+        <button class="rv-btn pri" onClick="{{download}}" aria-disabled="{{busyS}}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{dlIcon}}"></path></svg>{{dlText}}<sc-if value="{{busy}}" hint-placeholder-val="{{ false }}"><i class="fill" style="{{barStyle}}"></i></sc-if></button>
+        <button class="rv-btn sm" onClick="{{copy}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"></path></svg>复制链接</button>
+      </div>
+      <a class="rv-link" href="Profile.dc.html">查看林间的主页<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+    </aside>
+    <div>
+      <div class="rv-paper"><dc-import name="ResumePaper" tpl="editorial-split" accent="#2f5d8a" hide-phone="{{ true }}" hide-wechat="{{ true }}" hide-salary="{{ true }}" alias-org="{{ true }}" zoom="{{ 1 }}" gap="{{ 28 }}" report="{{onPages}}" hint-size="794px,2274px"></dc-import></div>
+      <div class="rv-cap mono">{{caption}}</div>
+    </div>
+  </main>
+</sc-if>
+
+<sc-if value="{{isNone}}" hint-placeholder-val="{{ false }}">
+  <main class="rv-none">
+    <div class="rv-sheet" aria-hidden="true"><i></i></div>
+    <h1>{{noneT}}</h1>
+    <p>{{noneD}}</p>
+    <a class="rv-btn" href="{{noneHref}}">{{noneBtn}}</a>
+  </main>
+</sc-if>
+
+<div style="position:relative;z-index:2;margin-top:auto;padding-top:120px"><dc-import name="Footer" season="{{season}}" dark="{{dark}}" hint-size="1440px,320px"></dc-import></div>
+
+<sc-if value="{{toast}}" hint-placeholder-val="{{ false }}">
+  <div class="rv-toast" role="status"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.1V12a10 10 0 1 1-5.9-9.1M22 4 12 14l-3-3"></path></svg><div><b>{{toast.t}}</b><span>{{toast.d}}</span></div></div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"state":{"editor":"enum","options":["正常","用户未公开","站点未设置"],"default":"正常"},"entry":{"editor":"enum","options":["/users/linjian/resume","/resume"],"default":"/users/linjian/resume"},"season":{"editor":"enum","options":["春","夏","秋","冬"],"default":"春"},"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":3000}}'>
+class Component extends DCLogic {
+  state = {};
+  componentWillUnmount() { clearInterval(this._iv); clearTimeout(this._t); }
+  flash(t, d) { this.setState({ toast: { t, d } }); clearTimeout(this._t); this._t = setTimeout(() => this.setState({ toast: null }), 2600); }
+  renderVals() {
+    const p = this.props, st = this.state, set = (o) => this.setState(o);
+    const S = { '春': ['#f47983', 16.6], '夏': ['#2f9e7a', 162], '秋': ['#d9a21b', 82.95], '冬': ['#7d8ea3', 252] };
+    const [seed, h] = S[p.season] || S['春'];
+    const season = S[p.season] ? p.season : '春';
+    const dark = !!p.dark;
+    const vars = dark
+      ? `--bg:oklch(0.17 0.0087 ${h});--sheet:oklch(0.235 0.011 ${h});--sunk:oklch(0.29 0.012 ${h});--fg:oklch(0.9373 0.015 ${h});--muted:oklch(0.8 0.0225 ${h});--rule:oklch(0.9373 0.015 ${h} / .12);--deco:${seed};--accent:oklch(0.8589 0.1031 ${h});--ok:oklch(0.74 0.15 155);--ol:rgb(255 255 255 / .08);`
+      : `--bg:oklch(0.968 0.006 ${h});--sheet:oklch(0.994 0.003 ${h});--sunk:oklch(0.945 0.007 ${h});--fg:oklch(0.3331 0.0175 ${h});--muted:oklch(0.4717 0.0225 ${h});--rule:oklch(0.3331 0.0175 ${h} / .11);--deco:${seed};--accent:oklch(0.4739 0.0974 ${h});--ok:oklch(0.52 0.13 155);--ol:transparent;`;
+    const state = p.state || '正常';
+    const entry = p.entry || '/users/linjian/resume';
+    const dl = st.dl || { ph: 'idle', p: 0 };
+    const download = () => {
+      if (dl.ph === 'busy') return;
+      if (dl.ph === 'done') { this.flash('已下载 林间-简历.pdf', '同样的内容直接取缓存，用时 0.1 秒'); return; }
+      set({ dl: { ph: 'busy', p: 0.04 } });
+      let pr = 0.04; clearInterval(this._iv);
+      this._iv = setInterval(() => {
+        pr = Math.min(1, pr + 0.09);
+        if (pr >= 1) { clearInterval(this._iv); this.setState({ dl: { ph: 'done', p: 1 } }); this.flash('已下载 林间-简历.pdf', 'A4 · 1 页 · 文字可选中'); }
+        else this.setState({ dl: { ph: 'busy', p: pr } });
+      }, 160);
+    };
+    const NONE = {
+      '用户未公开': { t: '林间还没有公开简历', d: '可以先去主页看看林间写的文章和推文。', href: 'Profile.dc.html', btn: '去林间的主页' },
+      '站点未设置': { t: '这里还没有公开的简历', d: '站长还没有指定要在这里展示哪份简历。', href: 'Main.dc.html', btn: '回到首页' },
+    };
+    const n = NONE[state] || NONE['用户未公开'];
+    return {
+      vars, season, dark, isOk: state === '正常', isNone: state !== '正常',
+      noneT: n.t, noneD: n.d, noneHref: n.href, noneBtn: n.btn,
+      download, busy: dl.ph === 'busy', busyS: dl.ph === 'busy' ? 'true' : 'false',
+      dlText: dl.ph === 'busy' ? '正在生成 PDF' : dl.ph === 'done' ? '再次下载' : '下载 PDF',
+      dlIcon: dl.ph === 'done' ? 'M20 6 9 17l-5-5' : 'M12 3v12M7 10l5 5 5-5M5 21h14',
+      barStyle: `transform:scaleX(${dl.p})`,
+      copy: () => this.flash('链接已复制', 'xunrua.top' + entry),
+      caption: 'xunrua.top' + entry, pages: st.pages || 2, onPages: (o) => { if (o.count !== this.state.pages) this.setState({ pages: o.count }); },
+      toast: st.toast || null,
+    };
+  }
+}
+</script>
+</body>
+</html>

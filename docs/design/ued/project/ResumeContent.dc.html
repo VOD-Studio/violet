@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>简历内容概念</title>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;family=Noto+Sans+SC:wght@400;500;700&amp;family=Noto+Serif+SC:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+@font-face{font-family:"Maple Mono";font-weight:400;font-style:normal;src:url(assets/a3ecea3add4961def4d089b95f486230.woff2) format("woff2")}
+body{margin:0}
+.rc{min-height:100vh;box-sizing:border-box;padding:88px 64px 120px;background:var(--bg);color:var(--fg);font-family:'Songti SC','Noto Serif SC',serif;line-height:1.7;--ease:cubic-bezier(.32,.72,0,1)}
+.rc button{font-family:inherit;color:inherit}
+.rc :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rc .mono{font-family:"Maple Mono",ui-monospace,monospace}
+.rc-in{max-width:1280px;margin:0 auto}
+.rc h1{margin:0;font-size:56px;font-weight:600;line-height:1.1}
+.rc-lead{margin:16px 0 0;max-width:720px;font-size:16px;color:var(--muted)}
+.rc h2{margin:96px 0 0;font-size:30px;font-weight:600;line-height:1.3}
+.rc h2 + p{margin:8px 0 0;max-width:720px;font-size:15px;color:var(--muted)}
+
+/* 人群筛选 */
+.rc-bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:40px -16px 0;padding:12px 16px;background:color-mix(in oklab,var(--bg) 88%,transparent);backdrop-filter:blur(12px)}
+.rc-bar > span{font-size:13px;color:var(--muted)}
+.rc-seg{display:inline-flex;flex-wrap:wrap;padding:2px;border-radius:999px;background:var(--sunk)}
+.rc-seg button{height:32px;padding:0 14px;border:0;border-radius:999px;background:transparent;font-size:13.5px;color:var(--muted);cursor:pointer;transition:background-color .2s,color .2s,box-shadow .2s}
+.rc-seg button.is-on{background:var(--sheet);color:var(--fg);font-weight:500;box-shadow:0 4px 24px rgb(0 0 0 / .06)}
+.rc-hint{font-size:13px;color:var(--muted)}
+
+/* 内容清单 */
+.rc-grp{margin-top:56px}
+.rc-gh{display:flex;align-items:baseline;gap:14px;padding-bottom:12px}
+.rc-gh b{font:500 13px "Maple Mono",monospace;color:var(--muted)}
+.rc-gh h3{margin:0;font-size:22px;font-weight:600}
+.rc-gh span{font-size:14px;color:var(--muted)}
+.rc-tbl{width:100%;border-collapse:collapse;font-size:14px}
+.rc-tbl th{padding:8px 12px 8px 0;text-align:left;font-weight:400;font-size:12.5px;color:var(--muted);box-shadow:inset 0 -1px 0 var(--rule2)}
+.rc-tbl td{padding:12px 12px 12px 0;vertical-align:top;box-shadow:inset 0 -1px 0 var(--rule);transition:opacity .24s}
+.rc-tbl tr.is-dim td{opacity:.28}
+.rc-tbl td.nm{width:160px;font-weight:600}
+.rc-tbl td.nm small{display:block;font-weight:400;font-size:12.5px;color:var(--muted)}
+.rc-tbl td.eg{color:var(--fg2)}
+.rc-tbl td.sh{width:110px;font-size:13px;color:var(--muted)}
+.rc-tbl td.ss{width:104px}
+.rc-tbl td.pg{width:200px;font-size:13px;color:var(--muted)}
+.rc-tbl td.au{width:150px;font-size:12.5px;color:var(--muted)}
+.rc-s{display:inline-flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap}
+.rc-s i{width:7px;height:7px;border-radius:50%;background:currentColor}
+.rc-s.pub{color:var(--fg)}
+.rc-s.opt{color:var(--muted)}
+.rc-s.hid{color:var(--accent)}
+.rc-s.no{color:var(--danger)}
+.rc-s.meta{color:var(--muted)}
+.rc-s.meta i{background:transparent;box-shadow:inset 0 0 0 1.5px currentColor}
+.rc-wrap{overflow-x:auto}
+.rc-legend{display:flex;flex-wrap:wrap;gap:20px;margin-top:20px}
+
+/* 形态 */
+.rc-shapes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:32px}
+.rc-shape{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start;padding:24px;border-radius:16px;background:var(--sheet);box-shadow:0 4px 24px rgb(0 0 0 / .05)}
+.rc-shape h4{margin:0;font-size:18px;font-weight:600}
+.rc-shape h4 em{margin-left:8px;font:500 12px "Maple Mono",monospace;font-style:normal;color:var(--muted)}
+.rc-shape p{margin:6px 0 0;font-size:13.5px;color:var(--muted)}
+.rc-shape dl{display:grid;grid-template-columns:64px minmax(0,1fr);gap:4px 10px;margin:14px 0 0;font-size:13px}
+.rc-shape dt{color:var(--muted)}
+.rc-shape dd{margin:0}
+.rc-ink{box-sizing:border-box;padding:16px 18px;border-radius:4px;background:#fff;color:#1c1b20;box-shadow:0 0 0 1px rgb(0 0 0 / .06);font:400 11.5px/1.7 Inter,'Noto Sans SC',sans-serif}
+.rc-ink .mo{font-family:'JetBrains Mono',monospace;font-size:10px;color:#6b6873}
+.rc-ink b{font-weight:600}
+.rc-ink .r{display:flex;justify-content:space-between;gap:8px}
+.rc-ink ul{margin:4px 0 0;padding-left:14px}
+.rc-ink .ch{display:inline-flex;height:18px;align-items:center;padding:0 6px;border-radius:3px;background:#f1eff3;font-size:10px;margin:2px 3px 0 0}
+@media (max-width:1200px){.rc-shapes{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.rc-shape{grid-template-columns:minmax(0,1fr)}.rc{padding:56px 16px}.rc h1{font-size:40px}}
+
+/* 人群 */
+.rc-aud{width:100%;margin-top:28px;border-collapse:collapse;font-size:14px}
+.rc-aud th{padding:10px 16px 10px 0;text-align:left;font-weight:400;font-size:12.5px;color:var(--muted);box-shadow:inset 0 -1px 0 var(--rule2)}
+.rc-aud td{padding:16px 16px 16px 0;vertical-align:top;box-shadow:inset 0 -1px 0 var(--rule)}
+.rc-aud td:first-child{width:130px;font-weight:600}
+.rc-aud tr.is-on td{background:color-mix(in oklab,var(--deco) 8%,transparent)}
+.rc-aud ol{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px 0}
+.rc-aud ol li + li::before{content:"→";margin:0 8px;color:var(--muted)}
+
+/* 多页 */
+.rc-mp{display:grid;grid-template-columns:auto minmax(0,1fr);gap:56px;align-items:start;margin-top:36px}
+.rc-sheets{display:flex;gap:20px}
+.rc-sh{position:relative;width:212px;height:300px;box-sizing:border-box;padding:16px 16px 0;border-radius:3px;background:#fff;box-shadow:0 4px 24px rgb(0 0 0 / .07),0 0 0 1px rgb(0 0 0 / .04)}
+.rc-sh .k{position:absolute;left:-10px;width:20px;height:20px;border-radius:50%;background:var(--fg);color:var(--bg);font:500 11px/20px "Maple Mono",monospace;text-align:center}
+.rc-bx{border-radius:2px;background:#eeecf1}
+.rc-bx.hd{height:46px;background:#e4e1e8}
+.rc-bx.run{height:8px;background:#e9e6ec;margin-bottom:10px}
+.rc-bx.t{height:6px;width:40%;margin-top:12px;background:#d9d5de}
+.rc-bx.it{height:34px;margin-top:6px}
+.rc-bx.it.tall{height:70px}
+.rc-bx.cut{height:22px;margin-top:6px;background:repeating-linear-gradient(135deg,#eeecf1 0 4px,#f6f5f8 4px 8px)}
+.rc-pf{position:absolute;left:16px;right:16px;bottom:8px;display:flex;justify-content:space-between;font:9px "JetBrains Mono",monospace;color:#9a97a3}
+.rc-rules{margin:0;padding:0;list-style:none;display:flex;flex-direction:column}
+.rc-rules li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:12px 0;box-shadow:inset 0 -1px 0 var(--rule);font-size:14.5px}
+.rc-rules li b{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-top:3px;border-radius:50%;background:var(--sunk);font:500 11px "Maple Mono",monospace}
+.rc-rules small{display:block;font-size:13px;color:var(--muted)}
+@media (max-width:1000px){.rc-mp{grid-template-columns:minmax(0,1fr)}.rc-sheets{overflow-x:auto}}
+</style>
+</helmet>
+<div class="rc" style="{{vars}}">
+<div class="rc-in">
+  <h1>简历上会出现什么</h1>
+  <p class="rc-lead">先不看现在的后端字段，把一份简历可能写到的内容全部列出来，再按形态、对外可见性和多页时的行为归类。后面的数据模型、编辑器和模板都从这张表推出来。</p>
+
+  <div class="rc-bar">
+    <span>按投递对象看</span>
+    <div class="rc-seg" role="radiogroup" aria-label="投递对象"><sc-for list="{{auds}}" as="a" hint-placeholder-count="7"><button class="{{a.cls}}" role="radio" aria-checked="{{a.on}}" onClick="{{a.pick}}">{{a.t}}</button></sc-for></div>
+    <span class="rc-hint">{{audHint}}</span>
+  </div>
+
+  <div class="rc-legend">
+    <span class="rc-s pub"><i></i>默认对外</span>
+    <span class="rc-s opt"><i></i>可按链接隐藏</span>
+    <span class="rc-s hid"><i></i>默认隐藏，需主动放开</span>
+    <span class="rc-s no"><i></i>不建议收集</span>
+    <span class="rc-s meta"><i></i>纸面自动生成</span>
+  </div>
+
+  <sc-for list="{{groups}}" as="g" hint-placeholder-count="9">
+    <section class="rc-grp">
+      <div class="rc-gh"><b>{{g.no}}</b><h3>{{g.t}}</h3><span>{{g.d}}</span></div>
+      <div class="rc-wrap">
+      <table class="rc-tbl">
+        <thead><tr><th>内容</th><th>示例与细项</th><th>形态</th><th>对外</th><th>多页时</th><th>常见于</th></tr></thead>
+        <tbody>
+          <sc-for list="{{g.rows}}" as="r" hint-placeholder-count="5">
+            <tr class="{{r.cls}}">
+              <td class="nm">{{r.n}}<sc-if value="{{r.sub}}" hint-placeholder-val="{{ false }}"><small>{{r.sub}}</small></sc-if></td>
+              <td class="eg">{{r.eg}}</td>
+              <td class="sh">{{r.shape}}</td>
+              <td class="ss"><span class="rc-s {{r.sc}}"><i></i>{{r.st}}</span></td>
+              <td class="pg">{{r.pg}}</td>
+              <td class="au">{{r.au}}</td>
+            </tr>
+          </sc-for>
+        </tbody>
+      </table>
+      </div>
+    </section>
+  </sc-for>
+
+  <h2>八种内容形态</h2>
+  <p>上面五十多项内容，落到数据和排版上只有八种形态。编辑器按形态给表单，模板按形态排版，分页也按形态决定能不能拆。</p>
+  <div class="rc-shapes">
+    <div class="rc-shape"><div><h4>单值<em>scalar</em></h4><p>一个字段一个值。</p><dl><dt>用在</dt><dd>姓名、英文名、一句话定位、所在城市</dd><dt>分页</dt><dd>只出现在第 1 页头部；姓名与定位在续页页眉重复</dd></dl></div>
+      <div class="rc-ink"><b style="font:700 20px 'Noto Serif SC',serif;letter-spacing:.04em">林间</b><div style="color:#4b4852">后端工程师 · Go / PostgreSQL</div></div></div>
+    <div class="rc-shape"><div><h4>联系方式<em>contact[]</em></h4><p>带类型的有序列表，每一项可以单独隐藏。</p><dl><dt>类型</dt><dd>电话、邮箱、微信、网站、GitHub、LinkedIn、Google Scholar、其他链接</dd><dt>分页</dt><dd>第 1 页头部或侧栏</dd></dl></div>
+      <div class="rc-ink mo">linjian@hey.com / 微信 linjian_dev / 杭州 / github.com/linjian</div></div>
+    <div class="rc-shape"><div><h4>键值组<em>fields</em></h4><p>一组固定或自定义的「名称：值」，常排成两三列小表。</p><dl><dt>用在</dt><dd>个人信息、求职意向</dd><dt>分页</dt><dd>整组不拆，跟在头部后面</dd></dl></div>
+      <div class="rc-ink" style="display:grid;grid-template-columns:auto 1fr auto 1fr;gap:2px 10px"><span style="color:#6b6873">期望岗位</span><span>后端 / 基础架构</span><span style="color:#6b6873">期望城市</span><span>杭州、上海</span><span style="color:#6b6873">到岗</span><span>一个月内</span><span style="color:#6b6873">期望薪资</span><span>40–50k × 15</span></div></div>
+    <div class="rc-shape"><div><h4>长文本<em>markdown</em></h4><p>一段到几段，支持粗体、斜体、行内代码、列表、链接。</p><dl><dt>用在</dt><dd>个人简介、核心亮点、自我评价、自定义说明</dd><dt>分页</dt><dd>可以在段落或要点之间拆</dd></dl></div>
+      <div class="rc-ink">六年后端经验，做过支付对账与即时通讯两条高并发链路。习惯先把可观测性搭好再写功能。</div></div>
+    <div class="rc-shape"><div><h4>时间段条目<em>timed item</em></h4><p>经历类的主体。有起止或「至今」，下面是要点。</p><dl><dt>字段</dt><dd>机构、角色、部门、类型（全职 / 实习 / 兼职）、地点、起止、要点、技术栈、链接、来源</dd><dt>分页</dt><dd>整条不拆；超过半页的长条目按要点拆，下一页标「续」</dd></dl></div>
+      <div class="rc-ink"><div class="r"><span><b>云栖支付</b> 高级后端工程师</span><span class="mo">2023.03 – 至今</span></div><ul><li>对账时延由 T+1 缩短到 <b>15 分钟</b></li><li>重复扣款工单下降 <b>92%</b></li></ul><span class="ch">Go</span><span class="ch">Kafka</span></div></div>
+    <div class="rc-shape"><div><h4>单日期条目<em>dated item</em></h4><p>一行就能说完的成果，只有一个日期。</p><dl><dt>字段</dt><dd>名称、颁发方或刊物、日期、级别或名次、编号、链接</dd><dt>分页</dt><dd>一行一条，可以在任意两条之间拆</dd></dl></div>
+      <div class="rc-ink"><div class="r"><span><b>系统架构设计师</b> · 软考高级</span><span class="mo">2022.11</span></div><div class="r"><span><b>AWS Solutions Architect</b> · Associate</span><span class="mo">2023.06</span></div></div></div>
+    <div class="rc-shape"><div><h4>分组与等级<em>levels</em></h4><p>没有时间，只有归类和程度。</p><dl><dt>用在</dt><dd>技能（分组或精通 / 熟悉 / 了解）、语言（等级与分数）、工具</dd><dt>分页</dt><dd>一组不拆</dd></dl></div>
+      <div class="rc-ink"><div><span style="color:#6b6873">精通</span>　Go · PostgreSQL</div><div><span style="color:#6b6873">熟悉</span>　Redis · Kafka · Kubernetes</div><div><span style="color:#6b6873">英语</span>　CET-6 586 · 可作工作语言</div></div></div>
+    <div class="rc-shape"><div><h4>图片<em>media</em></h4><p>只用本站素材，导出时内联。</p><dl><dt>用在</dt><dd>头像或证件照、作品集封面、在线版二维码</dd><dt>分页</dt><dd>不拆；放不下就整块移到下一页</dd></dl></div>
+      <div class="rc-ink" style="display:flex;gap:10px;align-items:center"><img src="assets/6088255c64459277009c55192955e1ab.jpg" alt="" style="width:44px;height:44px;border-radius:50%;object-fit:cover"><span style="width:44px;height:44px;background:conic-gradient(#1c1b20 25%,#fff 0 50%,#1c1b20 0 75%,#fff 0);background-size:11px 11px;border-radius:2px" aria-hidden="true"></span><span class="mo">头像 · 二维码</span></div></div>
+  </div>
+
+  <h2>不同投递对象的取舍</h2>
+  <p>同一套内容，投给不同的人，顺序和取舍差很多。可以做成新建时的「起点」：预置区块顺序和默认隐藏项。</p>
+  <div class="rc-wrap">
+  <table class="rc-aud">
+    <thead><tr><th>对象</th><th>常见顺序</th><th>一定要有</th><th>通常不要</th><th>篇幅</th></tr></thead>
+    <tbody>
+      <sc-for list="{{audRows}}" as="a" hint-placeholder-count="6">
+        <tr class="{{a.cls}}"><td>{{a.t}}</td><td><ol><sc-for list="{{a.order}}" as="o" hint-placeholder-count="5"><li>{{o}}</li></sc-for></ol></td><td>{{a.must}}</td><td>{{a.not}}</td><td>{{a.len}}</td></tr>
+      </sc-for>
+    </tbody>
+  </table>
+  </div>
+
+  <h2>多页时怎么排</h2>
+  <p>内容一多就会超过一页：学术和作品型本来就是多页，社招常在 1–2 页之间。规则对所有模板一致，双栏模板多一条侧栏规则。</p>
+  <div class="rc-mp">
+    <div class="rc-sheets" aria-hidden="true">
+      <div class="rc-sh"><span class="k" style="top:24px">1</span><span class="k" style="top:200px">4</span>
+        <div class="rc-bx hd"></div>
+        <div class="rc-bx t"></div><div class="rc-bx it"></div><div class="rc-bx it"></div>
+        <div class="rc-bx t"></div><div class="rc-bx it"></div><div class="rc-bx it tall" style="height:48px"></div>
+        <div class="rc-pf"><span>林间 · 后端工程师</span><span>1 / 2</span></div>
+      </div>
+      <div class="rc-sh"><span class="k" style="top:14px">2</span><span class="k" style="top:46px">3</span><span class="k" style="top:276px">5</span>
+        <div class="rc-bx run"></div>
+        <div class="rc-bx t" style="margin-top:0;width:56%"></div><div class="rc-bx cut"></div><div class="rc-bx it"></div>
+        <div class="rc-bx t"></div><div class="rc-bx it" style="height:20px"></div>
+        <div class="rc-bx t"></div><div class="rc-bx it" style="height:16px"></div>
+        <div class="rc-pf"><span>林间 · 后端工程师</span><span>2 / 2</span></div>
+      </div>
+    </div>
+    <ol class="rc-rules">
+      <li><b>1</b><span>头部、个人信息、求职意向只在第 1 页<small>第 2 页起不再重复联系方式，避免打印后多处出现电话号码</small></span></li>
+      <li><b>2</b><span>第 2 页起有一行页眉：姓名 · 定位<small>纸张散开后仍能认出是谁的简历</small></span></li>
+      <li><b>3</b><span>条目整条不拆；区块标题不落在页底<small>标题总和下一条在同一页。超过半页的长条目按要点拆，续页的区块标题后加「续」</small></span></li>
+      <li><b>4</b><span>只有一页时没有页码，多页时页脚显示「1 / 2」<small>页脚还可以放更新日期；私密链接的 PDF 可以在这里加「仅供某某查看」</small></span></li>
+      <li><b>5</b><span>最后一页只剩几行时提示压缩<small>比如「第 2 页只有 6 行，换紧凑字号或页边距 12 mm 可回到 1 页」，一键试用</small></span></li>
+      <li><b>6</b><span>双栏模板：侧栏和正文各自分页<small>侧栏内容在第 1 页排完后，续页侧栏只保留页眉；侧栏放不下的才流到第 2 页侧栏</small></span></li>
+      <li><b>7</b><span>页数是排版结果，不是设置<small>编辑器、公开页、私密链接和 PDF 显示同一个页数；缩略图右下角标页数</small></span></li>
+    </ol>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"season":{"editor":"enum","options":["春","夏","秋","冬"],"default":"春"},"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":5200}}'>
+class Component extends DCLogic {
+  state = { aud: 'all' };
+  renderVals() {
+    const p = this.props, st = this.state, set = (o) => this.setState(o);
+    const S = { '春': ['#f47983', 16.6], '夏': ['#2f9e7a', 162], '秋': ['#d9a21b', 82.95], '冬': ['#7d8ea3', 252] };
+    const [seed, h] = S[p.season] || S['春'];
+    const dark = !!p.dark;
+    const vars = dark
+      ? `--bg:oklch(0.17 0.0087 ${h});--sheet:oklch(0.235 0.011 ${h});--sunk:oklch(0.29 0.012 ${h});--fg:oklch(0.9373 0.015 ${h});--fg2:oklch(0.88 0.015 ${h});--muted:oklch(0.8 0.0225 ${h});--rule:oklch(0.9373 0.015 ${h} / .12);--rule2:oklch(0.9373 0.015 ${h} / .3);--deco:${seed};--accent:oklch(0.8589 0.1031 ${h});--danger:oklch(0.74 0.14 25);`
+      : `--bg:oklch(0.968 0.006 ${h});--sheet:oklch(0.994 0.003 ${h});--sunk:oklch(0.945 0.007 ${h});--fg:oklch(0.3331 0.0175 ${h});--fg2:oklch(0.38 0.0175 ${h});--muted:oklch(0.4717 0.0225 ${h});--rule:oklch(0.3331 0.0175 ${h} / .11);--rule2:oklch(0.3331 0.0175 ${h} / .3);--deco:${seed};--accent:oklch(0.4739 0.0974 ${h});--danger:oklch(0.52 0.16 27);`;
+
+    const AUD = [['all', '全部'], ['she', '社招'], ['xiao', '校招 / 实习'], ['zuo', '作品型'], ['xue', '学术'], ['ats', '外企 / ATS'], ['ti', '国企 / 体制内']];
+    const AN = Object.fromEntries(AUD);
+    const ST = { pub: '默认对外', opt: '可隐藏', hid: '默认隐藏', no: '不收集', meta: '自动生成' };
+    const ALL = 'she,xiao,zuo,xue,ats,ti';
+    // [名称, 细项, 示例, 形态, 对外, 多页, 常见于]
+    const G = [
+      ['01', '身份与联系', '决定这是谁、怎么找到人', [
+        ['姓名', '', '林间', '单值', 'pub', '第 1 页；续页页眉重复', ALL],
+        ['英文名', '', 'Lin Jian', '单值', 'pub', '第 1 页', 'ats,xue'],
+        ['一句话定位', '头衔', '后端工程师 · Go / PostgreSQL', '单值', 'pub', '第 1 页；续页页眉重复', 'she,zuo,ats'],
+        ['头像 / 证件照', '', '生活照或白底证件照', '图片', 'opt', '第 1 页', 'xiao,ti'],
+        ['电话', '', '138 0571 2046', '联系方式', 'hid', '第 1 页', ALL],
+        ['邮箱', '', 'linjian@hey.com', '联系方式', 'opt', '第 1 页', ALL],
+        ['微信', '', 'linjian_dev', '联系方式', 'hid', '第 1 页', 'she,xiao,ti'],
+        ['所在城市', '', '杭州', '单值', 'opt', '第 1 页', ALL],
+        ['链接', '', 'GitHub、博客、作品集、LinkedIn、Google Scholar、ORCID', '联系方式', 'pub', '第 1 页', 'she,zuo,xue,ats'],
+        ['在线版二维码', '', '打印件上扫码打开公开页或私密链接', '图片', 'meta', '第 1 页右上或末页', 'she,xiao'],
+      ]],
+      ['02', '个人信息', '多见于国内校招与体制内，敏感，默认都不对外', [
+        ['性别、出生年月', '年龄', '男 · 1998.04', '键值组', 'hid', '第 1 页', 'xiao,ti'],
+        ['民族、籍贯、户口', '', '汉族 · 浙江绍兴', '键值组', 'hid', '第 1 页', 'ti'],
+        ['政治面貌', '', '中共党员', '键值组', 'hid', '第 1 页', 'xiao,ti'],
+        ['工作年限、最高学历', '可从经历推算', '6 年 · 本科', '键值组', 'pub', '第 1 页', 'she,ti'],
+        ['婚育、身高体重', '', '—', '键值组', 'no', '—', ''],
+        ['身份证号', '', '—', '—', 'no', '—', ''],
+      ]],
+      ['03', '求职意向', '对方最先确认的几件事', [
+        ['期望岗位与行业', '', '后端 / 基础架构 · 金融科技', '键值组', 'pub', '第 1 页，跟在头部后', 'she,xiao,ti'],
+        ['期望城市', '', '杭州、上海', '键值组', 'pub', '第 1 页', 'she,xiao,ti'],
+        ['期望薪资', '', '40–50k × 15', '键值组', 'hid', '第 1 页', 'she'],
+        ['求职状态与到岗时间', '', '在职 · 一个月内到岗', '键值组', 'opt', '第 1 页', 'she,xiao'],
+        ['工作形式', '', '全职 · 可远程 · 可出差', '键值组', 'opt', '第 1 页', 'she,ats'],
+      ]],
+      ['04', '概述', '一段话说清楚为什么值得往下看', [
+        ['个人简介', '职业摘要', '两三句：年限、方向、最拿得出手的事', '长文本', 'pub', '第 1 页', 'she,zuo,ats'],
+        ['核心亮点', '', '3 条带数字的要点', '长文本', 'pub', '第 1 页', 'she,ats'],
+        ['自我评价', '', '放在末尾的一段', '长文本', 'pub', '可拆，通常在末页', 'xiao,ti'],
+      ]],
+      ['05', '经历', '有起止时间的条目，简历的主体', [
+        ['工作经历', '', '公司 · 部门 · 职位 · 全职 · 地点 · 起止 · 团队规模 · 职责与成果 · 技术栈', '时间段条目', 'pub', '整条不拆；长条目按要点拆', 'she,zuo,ats,ti'],
+        ['实习', '', '同工作经历，标「实习」', '时间段条目', 'pub', '整条不拆', 'xiao'],
+        ['项目', '', '名称 · 角色 · 起止 · 链接 · 背景、做法、结果 · 技术栈 · 来自站内项目或 GitHub', '时间段条目', 'pub', '整条不拆', 'she,xiao,zuo'],
+        ['教育', '', '学校 · 学院 · 专业 · 学位 · 起止 · GPA / 排名 · 主修课程 · 论文与导师 · 交换', '时间段条目', 'pub', '整条不拆', ALL],
+        ['科研经历', '', '课题 · 实验室 · 导师 · 起止 · 成果', '时间段条目', 'pub', '整条不拆', 'xue,xiao'],
+        ['校园经历', '社团、学生工作', '组织 · 职务 · 起止 · 做了什么', '时间段条目', 'pub', '整条不拆', 'xiao,ti'],
+        ['志愿服务', '', '组织 · 角色 · 时长', '时间段条目', 'pub', '整条不拆', 'xiao,ats'],
+        ['培训与课程', '', '机构 · 课程 · 日期', '时间段条目', 'pub', '整条不拆', 'ti'],
+      ]],
+      ['06', '成果与资质', '一行一条，只有一个日期', [
+        ['荣誉奖项', '', '名称 · 级别 · 颁发方 · 日期', '单日期条目', 'pub', '任意两条间可拆', ALL],
+        ['竞赛', '', '名称 · 名次 · 日期', '单日期条目', 'pub', '任意两条间可拆', 'xiao'],
+        ['证书与资格', '', '名称 · 颁发方 · 编号 · 取得日期 · 有效期', '单日期条目', 'pub', '任意两条间可拆', 'she,ats,ti'],
+        ['论文与出版物', '', '作者（本人加粗）· 题目 · 刊物 · 年份 · DOI', '单日期条目', 'pub', '任意两条间可拆', 'xue'],
+        ['专利', '', '名称 · 专利号 · 状态', '单日期条目', 'pub', '任意两条间可拆', 'xue,she'],
+        ['演讲与分享', '', '题目 · 会议 · 日期 · 链接', '单日期条目', 'pub', '任意两条间可拆', 'she,xue'],
+        ['开源贡献', '', '仓库 · 角色 · ★ · 合并的 PR', '单日期条目', 'pub', '任意两条间可拆', 'she'],
+        ['作品集', '', '封面图 · 标题 · 一句话 · 链接', '图片', 'pub', '整块不拆，放不下挪到下一页', 'zuo'],
+      ]],
+      ['07', '能力', '没有时间，只有归类和程度', [
+        ['技能', '', '按类别分组，或按精通 / 熟悉 / 了解分档', '分组与等级', 'pub', '一组不拆', ALL],
+        ['语言', '', '英语 · CET-6 586 · 可作工作语言；日语 · N3', '分组与等级', 'pub', '一组不拆', 'she,xiao,ats,xue'],
+        ['工具与软件', '', 'Figma · Docker · Office', '分组与等级', 'pub', '一组不拆', 'zuo,ti'],
+      ]],
+      ['08', '其他', '可有可无，按人放', [
+        ['兴趣爱好', '', '骑行 · 写作', '长文本', 'pub', '可拆', 'xiao'],
+        ['推荐人', '', '姓名 · 关系 · 联系方式，或「可应要求提供」', '键值组', 'hid', '末页', 'ats'],
+        ['声明', '', '本人承诺以上信息真实有效', '长文本', 'pub', '末页', 'ti'],
+        ['自定义区块', '', '任意标题，内容选上面任一种形态', '任意', 'pub', '按所选形态', ALL],
+      ]],
+      ['09', '纸面元信息', '不由用户填写，由排版生成', [
+        ['续页页眉', '', '林间 · 后端工程师', '单值', 'meta', '第 2 页起', ALL],
+        ['页码', '', '1 / 2', '—', 'meta', '只在多页时出现', ALL],
+        ['更新日期与版本', '', '2026.12.01 · 第 4 版', '—', 'meta', '页脚，可关', ALL],
+        ['分享水印', '', '仅供 字节跳动 · 基础架构 查看', '—', 'meta', '私密链接的网页与 PDF 每页', 'she,xiao'],
+      ]],
+    ];
+    const aud = st.aud;
+    const groups = G.map(([no, t, d, rows]) => ({ no, t, d, rows: rows.map(([n, sub, eg, shape, s, pg, au]) => {
+      const list = au ? au.split(',') : [];
+      const hit = aud === 'all' || list.indexOf(aud) >= 0;
+      return { n, sub, eg, shape, sc: s, st: ST[s], pg, au: au === ALL ? '都会用' : list.length ? list.map((k) => AN[k]).join('、') : '—', cls: hit ? '' : 'is-dim' };
+    }) }));
+    const AR = [
+      ['she', '社招', ['定位与简介', '工作经历', '项目', '技能', '教育'], '量化成果、技术栈、求职意向', '个人信息、照片、自我评价', '1–2 页'],
+      ['xiao', '校招 / 实习', ['教育', '实习', '项目与竞赛', '校园经历', '技能'], 'GPA 或排名、主修课程、实习', '期望薪资', '1 页'],
+      ['zuo', '作品型', ['定位', '作品集', '工作经历', '工具'], '作品封面与链接', '长篇职责描述', '2 页以上常见'],
+      ['xue', '学术', ['教育', '科研经历', '论文', '演讲与奖项'], '完整论文列表、导师', '期望薪资、自我评价', '不限'],
+      ['ats', '外企 / ATS', ['Summary', 'Experience', 'Skills', 'Education'], '英文、关键词、单栏无图形', '照片与一切个人信息', '1–2 页'],
+      ['ti', '国企 / 体制内', ['个人信息', '教育', '工作经历', '奖惩', '自我评价', '声明'], '证件照、政治面貌、声明', '外链与开源', '1–2 页'],
+    ];
+    const n = aud === 'all' ? 0 : groups.reduce((s, g) => s + g.rows.filter((r) => !r.cls).length, 0);
+    return {
+      vars,
+      auds: AUD.map(([k, t]) => ({ t, cls: aud === k ? 'is-on' : '', on: aud === k ? 'true' : 'false', pick: () => set({ aud: k }) })),
+      audHint: aud === 'all' ? '点一个对象，只亮出它常用的内容' : AN[aud] + '常用 ' + n + ' 项',
+      groups,
+      audRows: AR.map(([k, t, order, must, not, len]) => ({ t, order, must, not, len, cls: aud === k ? 'is-on' : '' })),
+    };
+  }
+}
+</script>
+</body>
+</html>

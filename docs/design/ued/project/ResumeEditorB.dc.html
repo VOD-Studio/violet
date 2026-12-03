@@ -1,0 +1,1288 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>简历编辑器 · 像写文档</title>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Noto+Serif+SC:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+@font-face{font-family:"Maple Mono";font-weight:400;font-style:normal;src:url(assets/a3ecea3add4961def4d089b95f486230.woff2) format("woff2")}
+@font-face{font-family:"Maple Mono";font-weight:500;font-style:normal;src:url(assets/1ba23035f8e49762aeac0a2a66f83fa0.woff2) format("woff2")}
+body{margin:0}
+.eb{position:relative;height:100vh;min-height:900px;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font-family:'Songti SC','Noto Serif SC',serif;font-size:15px;line-height:1.7;--ease:cubic-bezier(.32,.72,0,1);overflow:hidden}
+.eb button{font-family:inherit}
+.eb :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.eb-mono{font-family:"Maple Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.eb-top{flex:none;display:flex;align-items:center;gap:14px;height:56px;padding:0 20px 0 14px}
+.eb-back{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:999px;color:var(--muted)}
+.eb-back:hover{background:var(--sunk);color:var(--fg)}
+.eb-top h1{margin:0;font-size:16px;font-weight:600}
+.eb-st{font-size:12.5px;color:var(--muted)}
+.eb-st i{display:inline-block;width:6px;height:6px;margin-right:6px;border-radius:50%;background:var(--deco);vertical-align:.1em}
+.eb-acts{margin-left:auto;display:flex;align-items:center;gap:2px}
+.eb-tb{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border:0;border-radius:999px;background:transparent;font-size:13.5px;color:var(--muted);cursor:pointer}
+.eb-tb:hover{background:var(--sunk);color:var(--fg)}
+.eb .eb-pri{display:inline-flex;align-items:center;height:34px;margin-left:8px;padding:0 16px;border:0;border-radius:999px;background:var(--fg);color:var(--bg);font-size:13.5px;font-weight:500;cursor:pointer}
+
+.eb-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 440px}
+.eb-scroll{overflow:auto;padding:12px 24px 80px}
+.eb-doc{max-width:720px;margin:0 auto;padding:52px 64px 56px 96px;border-radius:16px;background:var(--sheet);box-shadow:0 4px 24px rgb(0 0 0 / .05),0 0 0 1px var(--ol)}
+
+/* 文字本身就是输入框 */
+.eb-t{display:block;box-sizing:border-box;width:100%;padding:0;margin:0;border:0;background:transparent;font:inherit;color:inherit;outline:none;resize:none;field-sizing:content;border-radius:4px;transition:background-color .16s}
+.eb-t:hover{background:color-mix(in oklab,var(--fg) 3%,transparent)}
+.eb-t:focus{background:color-mix(in oklab,var(--deco) 8%,transparent)}
+.eb-t::placeholder{color:color-mix(in oklab,var(--muted) 60%,transparent)}
+.eb-name{font-size:34px;font-weight:700;letter-spacing:.04em;line-height:1.25}
+.eb-head{margin-top:2px;font-size:16px;color:var(--muted)}
+
+.eb-pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}
+.eb-pill{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px 0 9px;border:0;border-radius:999px;background:var(--sunk);font-size:12.5px;color:var(--fg);cursor:pointer;transition:background-color .16s,color .16s}
+.eb-pill:hover{background:color-mix(in oklab,var(--fg) 9%,var(--sunk))}
+.eb-pill svg{flex:none;color:var(--muted)}
+.eb-pill.is-off{background:transparent;box-shadow:inset 0 0 0 1px var(--rule);color:var(--muted)}
+.eb-pill.add{background:transparent;color:var(--muted)}
+.eb-line{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;font-size:13px;color:var(--muted)}
+.eb-line > span:first-child{margin-right:4px}
+.eb-sum{margin-top:22px;font-size:15.5px;line-height:1.9}
+
+.eb-h2{position:relative;display:flex;align-items:center;gap:10px;margin:44px 0 10px}
+.eb-h2 h2{margin:0;font-size:20px;font-weight:600;letter-spacing:.04em}
+.eb-h2 em{font-style:normal;font-size:12.5px;color:var(--muted)}
+.eb-h2::after{content:"";flex:1;height:1px;background:var(--rule)}
+.eb-hand{position:absolute;left:-30px;display:inline-flex;align-items:center;justify-content:center;width:22px;height:26px;border:0;border-radius:6px;background:transparent;color:var(--muted);cursor:grab;opacity:0;transition:opacity .16s}
+.eb-h2:hover .eb-hand,.eb-it:hover .eb-hand{opacity:.7}
+.eb-hact{display:flex;gap:2px;opacity:0;transition:opacity .16s;order:3}
+.eb-h2:hover .eb-hact{opacity:1}
+.eb-ib{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:0;border-radius:7px;background:transparent;color:var(--muted);cursor:pointer}
+.eb-ib:hover{background:var(--sunk);color:var(--fg)}
+
+.eb-it{position:relative;margin-top:18px;padding:8px 10px 10px;margin-left:-10px;margin-right:-10px;border-radius:12px;transition:background-color .2s,box-shadow .2s}
+.eb-it.is-on{background:color-mix(in oklab,var(--sunk) 55%,var(--sheet));box-shadow:0 0 0 1px var(--rule)}
+.eb-it .eb-hand{top:10px}
+.eb-org{display:flex;align-items:baseline;gap:10px}
+.eb-org .eb-t{flex:0 1 auto;width:auto;font-size:17px;font-weight:600}
+.eb-org small{font-size:13px;color:var(--muted)}
+.eb-org .d{margin-left:auto;font-size:12px;color:var(--muted)}
+.eb-role{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}
+.eb-role .eb-t{flex:0 1 auto;width:auto;font-size:15px;font-weight:500}
+.eb-meta{margin-left:auto;display:flex;gap:4px}
+.eb-meta button{height:24px;padding:0 9px;border:0;border-radius:999px;background:transparent;box-shadow:inset 0 0 0 1px var(--rule);font-size:12px;color:var(--muted);cursor:pointer}
+.eb-meta button:hover{color:var(--fg);box-shadow:inset 0 0 0 1px var(--rule2)}
+.eb-meta .eb-mono{font-size:11.5px}
+
+.eb-bl{margin-top:6px}
+.eb-b{position:relative;display:grid;grid-template-columns:minmax(0,1fr);font-size:14.5px;line-height:1.8}
+.eb-b + .eb-b{margin-top:2px}
+.eb-k{position:absolute;left:-74px;top:3px;width:52px;padding:0;border:0;background:transparent;text-align:right;font-size:11.5px;font-weight:600;color:var(--muted);cursor:pointer;opacity:.75;transition:opacity .16s}
+.eb-k:hover{opacity:1}
+.eb-k.res{color:var(--ok)}.eb-k.hard{color:var(--warn)}.eb-k.sol{color:var(--accent)}
+.eb-b::before{content:"";position:absolute;left:-12px;top:.9em;width:5px;height:1px;background:var(--muted);opacity:.6}
+.eb-b.sol::before{display:none}
+.eb-b.is-hid .eb-t{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--rule2)}
+.eb-bx{position:absolute;right:-34px;top:2px;opacity:0;transition:opacity .16s}
+.eb-b:hover .eb-bx,.eb-b.is-hid .eb-bx{opacity:1}
+.eb-sub{margin-top:12px;margin-left:18px}
+.eb-sub .h{display:flex;align-items:baseline;gap:10px;font-size:14.5px}
+.eb-sub .h b{font-weight:600}
+.eb-sub .h small{font-size:12.5px;color:var(--muted)}
+.eb-sub .h .d{margin-left:auto;font-size:11.5px;color:var(--muted)}
+.eb-tags{margin-top:8px;font-size:12px;color:var(--muted)}
+.eb-plus{display:flex;gap:2px;margin-top:6px;opacity:0;transition:opacity .16s}
+.eb-it:hover .eb-plus,.eb-it.is-on .eb-plus{opacity:1}
+.eb-gh{height:28px;padding:0 8px;border:0;border-radius:7px;background:transparent;font-size:12.5px;color:var(--muted);cursor:pointer}
+.eb-gh:hover{background:var(--sunk);color:var(--fg)}
+
+.eb-slash{position:relative;margin-top:40px}
+.eb-slash input{font-size:15px;color:var(--muted)}
+.eb-menu{position:absolute;left:0;top:34px;z-index:20;width:300px;padding:6px;border-radius:12px;background:var(--sheet);box-shadow:0 4px 24px rgb(0 0 0 / .1),0 0 0 1px var(--ol);animation:eb-float .2s var(--ease) both}
+.eb-mi{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:6px 10px;border:0;border-radius:8px;background:transparent;text-align:left;font-size:14px;color:var(--fg);cursor:pointer}
+.eb-mi:hover,.eb-mi.is-hl{background:var(--sunk)}
+.eb-mi small{display:block;font-size:12px;color:var(--muted)}
+.eb-mh{padding:6px 10px 2px;font-size:11.5px;color:var(--muted)}
+
+/* 右：实时预览 */
+.eb-pv{display:flex;flex-direction:column;min-height:0;margin:0 16px 16px 0;border-radius:16px;background:var(--sunk);overflow:hidden}
+.eb-pvh{flex:none;display:flex;align-items:center;gap:8px;padding:12px 14px}
+.eb-pvh b{font-size:13px;font-weight:600}
+.eb-pvh .r{margin-left:auto;font-size:12px;color:var(--muted)}
+.eb-tsel{position:relative}
+.eb-tbtn{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:0;border-radius:999px;background:var(--sheet);box-shadow:0 4px 24px rgb(0 0 0 / .05);font-size:12.5px;color:var(--fg);cursor:pointer}
+.eb-tmenu{position:absolute;left:0;top:36px;z-index:10;width:200px;padding:6px;border-radius:12px;background:var(--sheet);box-shadow:0 4px 24px rgb(0 0 0 / .1),0 0 0 1px var(--ol);animation:eb-float .2s var(--ease) both}
+.eb-tmenu button{display:flex;justify-content:space-between;width:100%;height:34px;padding:0 10px;border:0;border-radius:8px;background:transparent;font-size:13px;color:var(--fg);cursor:pointer}
+.eb-tmenu button:hover{background:var(--sunk)}
+.eb-tmenu button small{color:var(--muted);font-size:11.5px}
+.eb-pvb{flex:1;overflow:auto;padding:4px 0 24px;display:flex;justify-content:center}
+.eb-pvf{flex:none;display:flex;align-items:center;gap:8px;padding:10px 14px;font-size:12.5px;color:var(--muted);box-shadow:inset 0 1px 0 var(--rule)}
+.eb-link{padding:0;border:0;background:transparent;font-size:12.5px;color:var(--accent);text-decoration:underline;text-decoration-color:color-mix(in oklab,var(--accent) 35%,transparent);text-underline-offset:3px;cursor:pointer}
+@keyframes eb-float{from{opacity:0;transform:translateY(-4px)}}
+@media (max-width:1180px){.eb-body{grid-template-columns:minmax(0,1fr)}.eb-pv{display:none}.eb-doc{padding:40px 28px 40px 72px}}
+
+/* ===== 精修：动效与细节 ===== */
+.eb-st{display:inline-flex;align-items:center;gap:6px}
+.eb-st i{margin:0}
+.eb-st.is-saving i{background:var(--muted);animation:eb-pulse 1s ease-in-out infinite}
+@keyframes eb-pulse{50%{opacity:.25}}
+.eb-ur{display:flex;margin-right:6px}
+.eb-ib2{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border:0;border-radius:999px;background:transparent;color:var(--muted);cursor:pointer}
+.eb-ib2:hover{background:var(--sunk);color:var(--fg)}
+.eb-ib2[aria-disabled="true"]{opacity:.35;pointer-events:none}
+
+/* 要点类型：平时只留难点与方案，悬停或选中条目时才显示其余标签 */
+.eb-k{opacity:0;transition:opacity .2s,color .2s}
+.eb-it:hover .eb-k,.eb-it.is-on .eb-k,.eb-k.hard,.eb-k.sol{opacity:.85}
+.eb-k:hover{opacity:1 !important}
+.eb-b::before{left:-13px;top:.82em;width:4px;height:4px;border-radius:50%;opacity:.45}
+.eb-b.is-new{animation:eb-new .32s var(--ease) both}
+@keyframes eb-new{from{opacity:0;transform:translateY(-4px)}}
+.eb-pill{transition:background-color .2s,color .2s,box-shadow .2s}
+.eb-pill.is-off span{text-decoration:line-through;text-decoration-color:var(--rule2)}
+.eb-it{transition:background-color .24s var(--ease),box-shadow .24s var(--ease)}
+.eb-it:not(.is-on):hover{background:color-mix(in oklab,var(--sunk) 35%,var(--sheet))}
+
+/* 行尾小标签与弹出编辑 */
+.eb-mw{position:relative}
+.eb-meta button.is-open{color:var(--fg);box-shadow:inset 0 0 0 1px var(--fg)}
+.eb-pop{position:absolute;right:0;top:32px;z-index:30;padding:12px;border-radius:12px;background:var(--sheet);box-shadow:0 4px 24px rgb(0 0 0 / .1),0 0 0 1px var(--ol);animation:eb-float .2s var(--ease) both}
+.eb-pop.dates{width:248px}
+.eb-pop .row{display:flex;align-items:center;gap:6px}
+.eb-pop input.d{box-sizing:border-box;width:86px;height:32px;padding:0 8px;border:0;border-radius:8px;background:var(--sunk);font:400 13px "Maple Mono",monospace;color:var(--fg);text-align:center;outline:none}
+.eb-pop input.d:focus{background:var(--sheet);box-shadow:0 0 0 1px var(--fg),0 0 0 4px color-mix(in oklab,var(--fg) 7%,transparent)}
+.eb-pop .lab{margin:0 0 6px;font-size:12px;color:var(--muted)}
+.eb-swc{position:relative;display:inline-flex;align-items:center;gap:6px;margin-top:10px;font-size:12.5px;color:var(--muted);cursor:pointer}
+.eb-swc input{position:absolute;opacity:0;width:0;height:0}
+.eb-swc i{position:relative;width:26px;height:16px;border-radius:999px;background:color-mix(in oklab,var(--fg) 18%,var(--sunk));transition:background-color .2s}
+.eb-swc i::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgb(0 0 0 / .2);transition:transform .24s var(--ease)}
+.eb-swc input:checked + i{background:var(--fg)}
+.eb-swc input:checked + i::after{transform:translateX(10px)}
+.eb-pop.types{width:140px;padding:6px}
+.eb-pop.types button{display:flex;align-items:center;justify-content:space-between;width:100%;height:32px;padding:0 10px;border:0;border-radius:8px;background:transparent;box-shadow:none;font-size:13px;color:var(--fg)}
+.eb-pop.types button:hover{background:var(--sunk)}
+
+/* 区块可以折叠 */
+.eb-fold{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin-left:-4px;border:0;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer;transition:transform .28s var(--ease),background-color .16s}
+.eb-fold:hover{background:var(--sunk);color:var(--fg)}
+.eb-fold.is-closed{transform:rotate(-90deg)}
+.eb-secb{display:grid;grid-template-rows:1fr;transition:grid-template-rows .32s var(--ease),opacity .24s}
+.eb-secb > div{min-height:0;overflow:hidden;margin:0 -48px 0 -96px;padding:0 48px 0 96px}
+.eb-secb.is-closed{grid-template-rows:0fr;opacity:0}
+.eb-h2 .eb-hact{order:0}
+
+/* 「/」菜单：过滤、方向键、滑动高亮 */
+.eb-menu{padding:6px}
+.eb-mlist{position:relative}
+.eb-mhl{position:absolute;left:0;right:0;top:0;height:40px;border-radius:8px;background:var(--sunk);transition:transform .2s var(--ease),opacity .15s;pointer-events:none}
+.eb-mi{position:relative;z-index:1;height:40px;min-height:0;background:transparent !important}
+.eb-mi kbd{margin-left:auto;font:400 11px "Maple Mono",monospace;color:var(--muted)}
+.eb-mempty{padding:10px;font-size:13px;color:var(--muted)}
+
+/* 右侧模板菜单 */
+.eb-tmenu button .ck{opacity:0;color:var(--fg)}
+.eb-tmenu button.is-on .ck{opacity:1}
+.eb-tmenu button.is-on{font-weight:600}
+@media (prefers-reduced-motion:reduce){.eb *{animation-duration:.01ms !important;transition-duration:.01ms !important}}
+
+.eb .eb-t:focus-visible{outline:none}
+.eb-it.solo .eb-role .eb-t{font-size:17px;font-weight:600}
+.eb-it.solo .eb-role{margin-top:0}
+
+/* 大屏：工作区最宽 1760 并居中，预览栏随屏宽变宽 */
+.eb-top{width:100%;max-width:1760px;margin:0 auto;box-sizing:border-box}
+.eb-body{width:100%;max-width:1760px;margin:0 auto;grid-template-columns:minmax(0,1fr) clamp(420px,32vw,620px)}
+.eb-doc{max-width:760px}
+@media (min-width:1800px){.eb-doc{max-width:800px;padding:60px 72px 64px 104px}.eb-scroll{padding:16px 32px 96px}}
+
+/* 要点右侧：隐藏与删除；轻提示可撤销 */
+.eb-scroll{overflow-x:hidden}
+/* 条目卡片把左侧类型标签一起包进来；所有标签对齐同一列 */
+.eb-it{--rowbg:var(--sheet);margin-left:-86px;padding-left:86px}
+.eb-it:not(.is-on):hover{--rowbg:color-mix(in oklab,var(--sunk) 35%,var(--sheet))}
+.eb-it.is-on{--rowbg:color-mix(in oklab,var(--sunk) 55%,var(--sheet))}
+.eb-it .eb-hand{left:58px;top:11px}
+.eb-k{left:-78px;width:56px}
+.eb-sub .eb-k{left:-96px}
+/* 行内右侧操作：叠在文字末端，背后用卡片同色渐隐 */
+.eb-bx{right:0;top:0;bottom:0;display:flex;align-items:flex-start;gap:2px;padding:2px 0 0 32px;background:linear-gradient(to right,transparent,var(--rowbg) 30px)}
+.eb-b{border-radius:6px;transition:background-color .16s}
+.eb-b .eb-t:hover{background:transparent}
+.eb-b:hover{--rowbg:color-mix(in oklab,var(--fg) 4%,var(--sheet));background:var(--rowbg)}
+.eb-it.is-on .eb-b:hover{--rowbg:color-mix(in oklab,var(--fg) 4%,color-mix(in oklab,var(--sunk) 55%,var(--sheet)))}
+.eb-del:hover{color:var(--danger) !important;background:color-mix(in oklab,var(--danger) 9%,var(--sheet)) !important}
+.eb-b.is-leaving{animation:eb-leave .18s ease forwards}
+@keyframes eb-leave{to{opacity:0;transform:translateX(-4px)}}
+.eb-toast{position:fixed;z-index:80;left:50%;bottom:24px;display:flex;align-items:center;gap:14px;padding:10px 10px 10px 16px;border-radius:12px;background:var(--sheet);box-shadow:0 4px 24px rgb(0 0 0 / .1),0 0 0 1px var(--ol);font-size:13.5px;transform:translateX(-50%);animation:eb-rise .32s var(--ease) both}
+.eb-toast button{height:30px;padding:0 12px;border:0;border-radius:999px;background:var(--sunk);font-size:13px;color:var(--fg);cursor:pointer}
+.eb-toast button:hover{background:color-mix(in oklab,var(--fg) 9%,var(--sunk))}
+@keyframes eb-rise{from{opacity:0;transform:translate(-50%,10px)}}
+
+/* 左右联动后的补充：列表型区块、预览放大 */
+.eb-lst{margin-top:10px}
+.eb-lr{position:relative;display:flex;align-items:baseline;gap:12px;min-height:34px;font-size:14.5px}
+.eb-lr .eb-t{flex:1;min-width:0}
+.eb-lr .d{flex:none;font-size:11.5px;color:var(--muted)}
+.eb .eb-k.eb-g{opacity:.85;color:var(--muted);font-weight:500;cursor:default}
+.eb-body{grid-template-columns:minmax(0,1fr) clamp(460px,42vw,820px)}
+.eb-zm{display:inline-flex;margin-left:8px;padding:2px;border-radius:999px;background:var(--sheet)}
+.eb-zm button{height:24px;padding:0 9px;border:0;border-radius:999px;background:transparent;font-size:11.5px;color:var(--muted);cursor:pointer;transition:background-color .2s,color .2s}
+.eb-zm button.is-on{background:var(--fg);color:var(--sheet)}
+.eb-pvb.is-full{justify-content:flex-start;padding-left:16px;padding-right:16px}
+
+/* ===== 从旧编辑器移植的浮层与分享样式（re-） ===== */
+
+@font-face{font-family:"Maple Mono";font-weight:400;font-style:normal;src:url(assets/a3ecea3add4961def4d089b95f486230.woff2) format("woff2")}
+@font-face{font-family:"Maple Mono";font-weight:500;font-style:normal;src:url(assets/1ba23035f8e49762aeac0a2a66f83fa0.woff2) format("woff2")}
+body{margin:0}
+.re{position:relative;box-sizing:border-box;min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font-family:'Songti SC','Noto Serif SC','Source Han Serif SC',STSong,serif;font-size:14px;line-height:1.6;--ease:cubic-bezier(.32,.72,0,1)}
+.re a{color:inherit;text-decoration:none}
+.re button{font-family:inherit;color:inherit}
+.re :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.re .mono{font-family:"Maple Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.re-sheet{background:var(--sheet);box-shadow:0 4px 24px rgb(0 0 0 / .05),0 0 0 1px var(--ol)}
+
+/* 按钮：小 32 / 中 36 */
+.re-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;height:36px;padding:0 14px;border:0;border-radius:999px;background:var(--sunk);font-size:14px;font-weight:500;white-space:nowrap;cursor:pointer;transition:background-color .16s,color .16s}
+.re-btn:hover{background:color-mix(in oklab,var(--fg) 9%,var(--sunk))}
+.re-btn.gho{background:transparent;color:var(--muted)}
+.re-btn.gho:hover,.re-btn.gho.is-on{background:var(--sunk);color:var(--fg)}
+.re-btn.pri{background:var(--fg);color:var(--bg)}
+.re-btn.pri:hover{background:color-mix(in oklab,var(--fg) 86%,var(--bg))}
+.re-btn.sm{height:32px;padding:0 12px;font-size:13px}
+.re-btn.dng{color:var(--danger)}
+.re-btn.ic{width:32px;height:32px;padding:0}
+.re-btn[aria-disabled="true"]{opacity:.45;pointer-events:none}
+.re-badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:var(--deco);color:#fff;font-size:11px}
+
+/* 顶栏 */
+.re-top{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:12px;height:60px;padding:0 16px;background:color-mix(in oklab,var(--bg) 88%,transparent);backdrop-filter:blur(12px)}
+.re-back{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:999px;color:var(--muted)}
+.re-back:hover{background:var(--sunk);color:var(--fg)}
+.re-ttl{display:flex;align-items:center;gap:12px;min-width:0}
+.re-name{width:220px;height:36px;padding:0 10px;margin-left:-10px;border:0;border-radius:10px;background:transparent;font:600 17px 'Songti SC','Noto Serif SC',serif;color:var(--fg);outline:none;transition:background-color .16s,box-shadow .16s}
+.re-name:hover{background:var(--sunk)}
+.re-name:focus{background:var(--sheet);box-shadow:0 0 0 1px var(--fg),0 0 0 5px color-mix(in oklab,var(--deco) 22%,transparent)}
+.re-chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;background:var(--sunk);font-size:12px;color:var(--muted);white-space:nowrap}
+.re-chip i{width:6px;height:6px;border-radius:50%;background:currentColor}
+.re-chip.ok{background:color-mix(in oklab,var(--ok) 12%,var(--sheet));color:var(--ok)}
+.re-chip.wait{background:color-mix(in oklab,var(--deco) 14%,var(--sheet));color:var(--accent)}
+.re-save{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap}
+.re-acts{display:flex;align-items:center;gap:4px;margin-left:auto}
+.re-pw{position:relative}
+
+/* 冲突提示（409） */
+.re-conf{display:flex;align-items:center;gap:14px;margin:0 16px 12px;padding:12px 12px 12px 16px;border-radius:16px;background:color-mix(in oklab,var(--warn) 13%,var(--sheet));animation:re-fade .24s var(--ease) both}
+.re-conf > svg{flex:none;color:var(--warn)}
+.re-conf b{display:block;font-size:14px;font-weight:600}
+.re-conf span{display:block;font-size:13px;color:var(--muted)}
+.re-conf .re-btn{background:var(--sheet)}
+.re-conf .re-btn.pri{background:var(--fg)}
+
+/* 三栏 */
+.re-body{flex:1;display:grid;grid-template-columns:232px minmax(0,1fr) 604px;gap:12px;padding:0 16px 16px;min-height:0}
+@media (max-width:1180px){.re-body{grid-template-columns:200px minmax(0,1fr)}.re-desk{grid-column:1 / -1}}
+@media (max-width:760px){.re-body{grid-template-columns:minmax(0,1fr)}.re-top{flex-wrap:wrap;height:auto;padding:10px 16px}.re-acts{margin-left:0}}
+
+/* 大纲：当前项是浮起的纸片，悬停是下沉浅底 */
+.re-ol{align-self:start;position:sticky;top:60px;padding:10px;border-radius:16px}
+.re-olh{display:flex;align-items:center;justify-content:space-between;padding:4px 8px 8px;font-size:12px;color:var(--muted)}
+.re-oi{position:relative;display:flex;align-items:center;gap:8px;height:40px;margin-top:2px;padding:0 6px 0 4px;border-radius:10px;cursor:pointer;transition:background-color .16s,box-shadow .2s,opacity .2s}
+.re-oi:hover{background:var(--sunk)}
+.re-oi.is-on{background:var(--sheet);box-shadow:0 4px 24px rgb(0 0 0 / .06),0 0 0 1px var(--rule)}
+.re-oi.is-off .re-ot,.re-oi.is-off .re-oic{opacity:.45}
+.re-oi.is-drag{opacity:.4}
+.re-oi.is-over::before{content:"";position:absolute;left:8px;right:8px;top:-3px;height:2px;border-radius:2px;background:var(--deco)}
+.re-grip{display:inline-flex;width:14px;justify-content:center;color:var(--muted);opacity:0;cursor:grab;transition:opacity .16s}
+.re-oi:hover .re-grip,.re-oi.is-on .re-grip{opacity:.7}
+.re-oic{display:inline-flex;color:var(--muted)}
+.re-oi.is-on .re-oic{color:var(--accent)}
+.re-ot{flex:1;min-width:0;border:0;background:transparent;padding:0;text-align:left;font-size:14px;cursor:pointer}
+.re-oi.is-on .re-ot{font-weight:600}
+.re-on{font-size:12px;color:var(--muted)}
+.re-eye{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;opacity:0;transition:opacity .16s,background-color .16s}
+.re-oi:hover .re-eye,.re-oi.is-off .re-eye,.re-eye:focus-visible{opacity:1}
+.re-eye:hover{background:color-mix(in oklab,var(--fg) 7%,transparent);color:var(--fg)}
+.re-olsep{height:1px;margin:8px 8px;background:var(--rule)}
+.re-add{display:flex;align-items:center;gap:8px;width:100%;height:36px;margin-top:6px;padding:0 10px;border:0;border-radius:10px;background:transparent;font-size:13px;color:var(--muted);cursor:pointer}
+.re-add:hover{background:var(--sunk);color:var(--fg)}
+.re-olf{padding:10px 8px 2px;font-size:12px;color:var(--muted)}
+
+/* 中栏表单 */
+.re-mid{border-radius:16px;padding:22px 24px 28px;min-width:0}
+.re-mh{display:flex;align-items:center;gap:10px}
+.re-mh h2{margin:0;font-size:20px;font-weight:600;letter-spacing:.02em}
+.re-mh .re-sw{margin-left:auto}
+.re-mh small{font-size:12px;color:var(--muted)}
+.re-f{display:flex;flex-direction:column;gap:6px;min-width:0}
+.re-f > span{display:flex;align-items:baseline;gap:8px;font-size:13px;font-weight:500}
+.re-f > span em{font-style:normal;font-weight:400;font-size:12px;color:var(--muted)}
+.re-in{box-sizing:border-box;width:100%;height:36px;padding:0 12px;border:0;border-radius:10px;background:var(--sunk);font:inherit;font-size:14px;color:var(--fg);outline:none;transition:background-color .16s,box-shadow .16s}
+.re-in::placeholder{color:color-mix(in oklab,var(--muted) 70%,transparent)}
+.re-in:hover{box-shadow:inset 0 0 0 1px var(--rule)}
+.re-in:focus{background:var(--sheet);box-shadow:0 0 0 1px var(--fg),0 0 0 5px color-mix(in oklab,var(--fg) 8%,transparent)}
+.re-g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px}
+@media (max-width:760px){.re-g2{grid-template-columns:minmax(0,1fr)}}
+.re-range{display:flex;align-items:center;gap:6px}
+.re-range .re-in{width:92px;text-align:center}
+.re-range i{font-style:normal;font-size:13px;color:var(--muted)}
+.re-ck{display:inline-flex;align-items:center;gap:6px;margin-left:4px;font-size:13px;color:var(--muted);cursor:pointer;white-space:nowrap}
+.re-ck input{width:16px;height:16px;margin:0;accent-color:var(--fg)}
+.re-md{border-radius:12px;background:var(--sunk);transition:background-color .16s,box-shadow .16s}
+.re-md:focus-within{background:var(--sheet);box-shadow:0 0 0 1px var(--fg),0 0 0 5px color-mix(in oklab,var(--fg) 8%,transparent)}
+.re-mdb{display:flex;align-items:center;gap:2px;padding:4px 4px 0}
+.re-mdb button{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer}
+.re-mdb button:hover{background:color-mix(in oklab,var(--fg) 7%,transparent);color:var(--fg)}
+.re-mdb span{margin-left:auto;padding-right:8px;font-size:12px;color:var(--muted)}
+.re-md textarea{display:block;box-sizing:border-box;width:100%;min-height:118px;padding:6px 12px 12px;border:0;background:transparent;font:400 13.5px/1.85 'Songti SC','Noto Serif SC',serif;color:var(--fg);resize:vertical;outline:none}
+.re-tags{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:36px;box-sizing:border-box;padding:4px 6px;border-radius:10px;background:var(--sunk)}
+.re-tag{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 4px 0 10px;border-radius:999px;background:var(--sheet);font-size:12.5px}
+.re-tag button{display:inline-flex;width:18px;height:18px;align-items:center;justify-content:center;border:0;border-radius:50%;background:transparent;color:var(--muted);cursor:pointer}
+.re-tag button:hover{background:var(--sunk);color:var(--fg)}
+.re-tags input{flex:1;min-width:80px;height:26px;border:0;background:transparent;font:inherit;font-size:13px;color:var(--fg);outline:none}
+
+/* 条目 */
+.re-items{display:flex;flex-direction:column;gap:6px;margin-top:18px}
+.re-it{border-radius:14px;transition:background-color .2s,box-shadow .2s}
+.re-it.is-exp{background:var(--sheet);box-shadow:0 0 0 1px var(--rule),0 4px 24px rgb(0 0 0 / .04)}
+.re-ih{display:flex;align-items:center;gap:6px;padding:4px 6px 4px 4px}
+.re-it:not(.is-exp) .re-ih:hover{background:var(--sunk);border-radius:14px}
+.re-ihb{flex:1;display:flex;align-items:center;gap:10px;min-width:0;height:48px;padding:0 6px;border:0;background:transparent;text-align:left;cursor:pointer}
+.re-ihb b{font-size:15px;font-weight:600;white-space:nowrap}
+.re-ihb small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--muted)}
+.re-it.is-hid .re-ihb b,.re-it.is-hid .re-ihb small{opacity:.45;text-decoration:line-through;text-decoration-color:var(--rule2)}
+.re-chev{flex:none;margin-left:auto;color:var(--muted);transition:transform .24s var(--ease)}
+.re-it.is-exp .re-chev{transform:rotate(180deg)}
+.re-src{display:inline-flex;align-items:center;gap:5px;flex:none;height:22px;padding:0 8px;border-radius:999px;background:var(--sunk);font-size:11.5px;color:var(--muted)}
+.re-ib{display:inline-flex;align-items:center;justify-content:center;flex:none;width:30px;height:30px;border:0;border-radius:9px;background:transparent;color:var(--muted);cursor:pointer}
+.re-ib:hover{background:color-mix(in oklab,var(--fg) 7%,transparent);color:var(--fg)}
+.re-body-it{display:flex;flex-direction:column;gap:14px;padding:6px 16px 16px;animation:re-fade .24s var(--ease) both}
+.re-note{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--sunk);font-size:12.5px;color:var(--muted)}
+.re-note svg{flex:none}
+.re-note .re-btn{margin-left:auto;background:var(--sheet)}
+.re-ifoot{display:flex;gap:4px;justify-content:flex-end}
+.re-more{display:flex;align-items:center;gap:8px;width:100%;height:44px;margin-top:6px;padding:0 14px;border:0;border-radius:14px;background:transparent;font-size:14px;color:var(--muted);cursor:pointer}
+.re-more:hover{background:var(--sunk);color:var(--fg)}
+
+/* 基本信息 */
+.re-avr{display:flex;align-items:center;gap:14px;margin-top:18px;padding:12px;border-radius:14px;background:var(--sunk)}
+.re-avr img{width:56px;height:56px;border-radius:50%;object-fit:cover}
+.re-avr b{display:block;font-size:14px;font-weight:600}
+.re-avr small{font-size:12.5px;color:var(--muted)}
+.re-avr .re-btn{background:var(--sheet)}
+.re-lk{display:grid;grid-template-columns:120px minmax(0,1fr) 30px;gap:8px;align-items:center}
+.re-sk{display:grid;grid-template-columns:96px minmax(0,1fr) 30px;gap:8px;align-items:start}
+
+/* 开关 */
+.re-sw{position:relative;display:inline-flex;flex:none;width:36px;height:20px;cursor:pointer}
+.re-sw input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer}
+.re-sw i{position:absolute;inset:0;border-radius:999px;background:color-mix(in oklab,var(--fg) 18%,var(--sunk));transition:background-color .2s}
+.re-sw i::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgb(0 0 0 / .18);transition:transform .24s var(--ease)}
+.re-sw input:checked + i{background:var(--fg)}
+.re-sw input:checked + i::after{transform:translateX(16px)}
+.re-sw input:focus-visible + i{outline:2px solid var(--accent);outline-offset:2px}
+
+/* 预览台 */
+.re-desk{min-width:0;display:flex;flex-direction:column;align-items:center;gap:12px}
+.re-dt{display:flex;align-items:center;gap:8px;width:100%;max-width:604px}
+.re-seg{display:inline-flex;padding:2px;border-radius:999px;background:var(--sunk)}
+.re-seg button{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:0;border-radius:999px;background:transparent;font-size:13px;color:var(--muted);cursor:pointer;transition:background-color .2s,color .2s,box-shadow .2s}
+.re-seg button.is-on{background:var(--sheet);color:var(--fg);font-weight:500;box-shadow:0 4px 24px rgb(0 0 0 / .06)}
+.re-pg{margin-left:auto;font-size:12px;color:var(--muted)}
+.re-lens{display:flex;align-items:center;gap:10px;width:100%;max-width:556px;box-sizing:border-box;padding:8px 8px 8px 14px;border-radius:12px;background:color-mix(in oklab,var(--deco) 12%,var(--sheet));font-size:13px;animation:re-fade .24s var(--ease) both}
+.re-lens b{font-weight:600}
+.re-lens span{color:var(--muted)}
+.re-lens .re-btn{margin-left:auto;background:var(--sheet)}
+.re-paper{border-radius:3px;overflow:hidden;box-shadow:0 4px 24px rgb(0 0 0 / .07),0 0 0 1px rgb(0 0 0 / .04);transition:opacity .24s}
+.re-paper.is-past{box-shadow:0 4px 24px rgb(0 0 0 / .07),0 0 0 2px color-mix(in oklab,var(--deco) 40%,transparent)}
+.re-dfoot{font-size:12px;color:var(--muted)}
+
+/* 浮层：纸色底、唯一软影、圆角 12；从触发器一侧浮出 */
+.re-pop{position:absolute;z-index:40;top:44px;right:0;width:300px;padding:6px;border-radius:12px;background:var(--sheet);box-shadow:0 4px 24px rgb(0 0 0 / .08),0 0 0 1px var(--ol);animation:re-float .2s var(--ease) both}
+.re-pop.left{left:0;right:auto}
+.re-mi{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:8px 10px;border:0;border-radius:8px;background:transparent;text-align:left;cursor:pointer}
+.re-mi:hover{background:var(--sunk)}
+.re-mi b{display:block;font-size:14px;font-weight:600}
+.re-mi small{display:block;font-size:12px;color:var(--muted)}
+.re-mi .st{margin-left:auto;flex:none;font-size:12px;color:var(--muted);text-align:right}
+.re-mi .st.ok{color:var(--ok)}
+.re-mi .st.bad{color:var(--danger)}
+.re-bar{position:relative;height:2px;margin:4px 10px 6px;border-radius:2px;background:var(--sunk);overflow:hidden}
+.re-bar i{position:absolute;left:0;top:0;bottom:0;width:100%;transform-origin:left;background:var(--fg);transition:transform .2s linear}
+.re-popf{margin:4px 4px 2px;padding:8px 6px 2px;border-top:1px solid var(--rule);font-size:11.5px;color:var(--muted)}
+.re-sws{display:flex;gap:8px}
+.re-swc{width:26px;height:26px;border:0;border-radius:50%;cursor:pointer;box-shadow:inset 0 0 0 1px rgb(0 0 0 / .08);transition:box-shadow .2s}
+.re-swc.is-on{box-shadow:0 0 0 2px var(--sheet),0 0 0 4px var(--fg)}
+.re-pl{display:flex;flex-direction:column;gap:8px;padding:10px 8px}
+.re-pl + .re-pl{border-top:1px solid var(--rule)}
+.re-pl > span{font-size:12px;color:var(--muted)}
+.re-rng{display:flex;align-items:center;gap:10px}
+.re-rng input{flex:1;accent-color:var(--fg)}
+
+/* 对话框：淡入并由虚变实 */
+.re-scrim{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-start;justify-content:center;padding:96px 16px 16px;background:color-mix(in oklab,var(--bg) 55%,transparent);animation:re-fade .2s ease both}
+.re-dlg{width:100%;max-width:480px;box-sizing:border-box;padding:22px;border-radius:12px;background:var(--sheet);box-shadow:0 4px 24px rgb(0 0 0 / .08),0 24px 60px rgb(0 0 0 / .1),0 0 0 1px var(--ol);animation:re-dlg .22s var(--ease) both}
+.re-dlg.wide{max-width:600px}
+.re-dlg h3{margin:0;font-size:18px;font-weight:600}
+.re-dlg > p{margin:4px 0 0;font-size:13px;color:var(--muted)}
+.re-dact{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+.re-chk{margin:16px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px;font-size:13.5px}
+.re-chk li{display:flex;align-items:flex-start;gap:10px}
+.re-chk li svg{flex:none;margin-top:3px}
+.re-chk .ok svg{color:var(--ok)}
+.re-chk .wn svg{color:var(--warn)}
+.re-chk small{display:block;font-size:12px;color:var(--muted)}
+.re-diff{margin-top:16px;padding:12px 14px;border-radius:12px;background:var(--sunk)}
+.re-diff h4{margin:0 0 6px;font-size:12px;font-weight:400;color:var(--muted)}
+.re-dr{display:grid;grid-template-columns:18px minmax(0,1fr);gap:6px;font-size:13px;line-height:1.9}
+.re-dr i{font-style:normal;font-family:"Maple Mono",monospace;text-align:center}
+.re-dr .a{color:var(--ok)}.re-dr .m{color:var(--accent)}.re-dr .d{color:var(--danger)}
+.re-reach{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px;font-size:12.5px;color:var(--muted);align-items:center}
+.re-reach span{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px;border-radius:999px;background:var(--sunk);color:var(--fg)}
+
+/* 侧边面板：离窗口边 12、圆角 12，从右侧滑入 */
+.re-side{position:fixed;z-index:55;top:12px;right:12px;bottom:12px;width:400px;max-width:calc(100% - 24px);display:flex;flex-direction:column;border-radius:12px;background:var(--sheet);box-shadow:0 4px 24px rgb(0 0 0 / .08),0 24px 60px rgb(0 0 0 / .1),0 0 0 1px var(--ol);animation:re-slide .36s var(--ease) both}
+.re-sdh{display:flex;align-items:center;gap:8px;padding:18px 18px 6px 22px}
+.re-sdh h3{margin:0;font-size:18px;font-weight:600}
+.re-sdh .re-ib{margin-left:auto}
+.re-sdp{margin:0 22px 10px;font-size:12.5px;color:var(--muted)}
+.re-sdb{flex:1;overflow:auto;padding:4px 12px 16px}
+.re-rv{border-radius:12px;transition:background-color .2s,box-shadow .2s}
+.re-rv + .re-rv{margin-top:2px}
+.re-rv.is-on{background:var(--sheet);box-shadow:0 0 0 1px var(--rule),0 4px 24px rgb(0 0 0 / .05)}
+.re-rvb{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;width:100%;padding:12px 10px;border:0;border-radius:12px;background:transparent;text-align:left;cursor:pointer}
+.re-rv:not(.is-on) .re-rvb:hover{background:var(--sunk)}
+.re-dot{position:relative;display:flex;justify-content:center;padding-top:5px}
+.re-dot i{width:9px;height:9px;border-radius:50%;background:var(--sheet);box-shadow:inset 0 0 0 2px var(--rule2)}
+.re-rv.is-cur .re-dot i{background:var(--deco);box-shadow:none}
+.re-rv.is-draft .re-dot i{background:transparent;box-shadow:inset 0 0 0 2px var(--deco)}
+.re-rvt{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.re-rvt b{font-size:14.5px;font-weight:600}
+.re-rvm{display:block;margin-top:2px;font-size:12px;color:var(--muted)}
+.re-rvn{display:block;margin-top:4px;font-size:13.5px}
+.re-rva{display:flex;align-items:center;gap:6px;padding:0 10px 12px 42px;animation:re-fade .2s var(--ease) both}
+.re-rva span{font-size:12.5px;color:var(--muted)}
+
+/* 导入 */
+.re-tabs{display:flex;gap:2px;margin-top:16px;padding:2px;border-radius:999px;background:var(--sunk);width:max-content}
+.re-tabs button{height:32px;padding:0 14px;border:0;border-radius:999px;background:transparent;font-size:13px;color:var(--muted);cursor:pointer}
+.re-tabs button.is-on{background:var(--sheet);color:var(--fg);font-weight:500;box-shadow:0 4px 24px rgb(0 0 0 / .06)}
+.re-pjs{display:flex;flex-direction:column;gap:2px;margin-top:12px}
+.re-pj{display:grid;grid-template-columns:20px 40px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px;border-radius:12px;cursor:pointer}
+.re-pj:hover{background:var(--sunk)}
+.re-pj input{width:16px;height:16px;margin:0;accent-color:var(--fg)}
+.re-pj img,.re-pj .ph{width:40px;height:40px;border-radius:10px;object-fit:cover;background:var(--sunk)}
+.re-pj b{display:block;font-size:14px;font-weight:600}
+.re-pj small{display:block;font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.re-pj .st{font-size:12px;color:var(--muted)}
+.re-gh{display:flex;gap:8px;margin-top:14px}
+.re-ghc{margin-top:12px;padding:16px;border-radius:14px;background:var(--sunk);animation:re-fade .24s var(--ease) both}
+.re-ghc h4{display:flex;align-items:center;gap:8px;margin:0;font:600 15px "Maple Mono",monospace}
+.re-ghc p{margin:6px 0 0;font-size:13.5px}
+.re-ghm{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:12.5px;color:var(--muted)}
+.re-lang{display:flex;height:6px;margin-top:12px;border-radius:999px;overflow:hidden}
+.re-as{margin-top:12px;padding-top:12px;border-top:1px solid var(--rule);display:grid;grid-template-columns:72px minmax(0,1fr);gap:6px 10px;font-size:13px}
+.re-as dt{color:var(--muted)}
+.re-as dd{margin:0}
+.re-foot{display:flex;align-items:flex-start;gap:8px;margin-top:14px;font-size:12.5px;color:var(--muted)}
+.re-foot svg{flex:none;margin-top:3px}
+
+/* 分享 */
+.re-tg{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;padding:12px;border:0;border-radius:14px;background:transparent;text-align:left;cursor:pointer;transition:background-color .2s,box-shadow .2s}
+.re-tg:hover{background:var(--sunk)}
+.re-tg.is-on,.re-tg.is-on:hover{background:var(--sheet);box-shadow:0 0 0 1px var(--rule),0 4px 24px rgb(0 0 0 / .05)}
+.re-tg.is-dead{opacity:.55}
+.re-tgi{display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:10px;background:var(--sunk);color:var(--muted)}
+.re-tg.is-on .re-tgi{background:color-mix(in oklab,var(--deco) 14%,var(--sheet));color:var(--accent)}
+.re-tg b{display:block;font-size:14.5px;font-weight:600}
+.re-tg small{display:block;font-size:12px;color:var(--muted)}
+.re-tgs{text-align:right;font-size:12px;color:var(--muted);white-space:nowrap}
+.re-tgs em{display:block;font-style:normal;color:var(--fg)}
+.re-shl{display:flex;align-items:center;justify-content:space-between;margin:22px 4px 6px;font-size:13px;color:var(--muted)}
+.re-cfg{margin-top:12px;padding:16px;border-radius:14px;background:var(--sunk);display:flex;flex-direction:column;gap:14px;animation:re-fade .24s var(--ease) both}
+.re-cfg h4{margin:0;font-size:14px;font-weight:600}
+.re-cfr{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.re-cfr > span{font-size:13.5px}
+.re-cfr small{display:block;font-size:12px;color:var(--muted)}
+.re-mask{display:flex;flex-wrap:wrap;gap:6px}
+.re-mask button{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border:0;border-radius:999px;background:var(--sheet);font-size:13px;color:var(--muted);cursor:pointer;transition:background-color .16s,color .16s}
+.re-mask button svg{display:none}
+.re-mask button.is-on{background:var(--fg);color:var(--sheet)}
+.re-mask button.is-on svg{display:block}
+.re-url{display:flex;align-items:center;gap:6px;padding:4px 4px 4px 12px;border-radius:10px;background:var(--sheet)}
+.re-url code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 13px "Maple Mono",monospace}
+.re-code{display:flex;gap:6px}
+.re-code span{display:inline-flex;align-items:center;justify-content:center;width:34px;height:40px;border-radius:10px;background:var(--sheet);font:500 18px "Maple Mono",monospace}
+.re-cfa{display:flex;gap:6px;justify-content:flex-end}
+.re-cfa .re-btn{background:var(--sheet)}
+.re-cfa .re-btn.pri{background:var(--fg)}
+
+/* 轻提示 */
+.re-toast{position:fixed;z-index:80;right:24px;bottom:24px;display:flex;gap:12px;width:340px;box-sizing:border-box;padding:16px 18px;border-radius:12px;background:var(--sheet);box-shadow:0 4px 24px rgb(0 0 0 / .1),0 0 0 1px var(--ol);animation:re-rise .4s ease both}
+.re-toast svg{flex:none;color:var(--ok);margin-top:1px}
+.re-toast b{display:block;font-size:13.5px;font-weight:600}
+.re-toast span{display:block;margin-top:2px;font-size:12px;color:var(--muted)}
+
+@keyframes re-fade{from{opacity:0}}
+@keyframes re-float{from{opacity:0;transform:translateY(-6px)}}
+@keyframes re-dlg{from{opacity:0;filter:blur(6px)}}
+@keyframes re-slide{from{transform:translateX(calc(100% + 24px))}}
+@keyframes re-rise{from{opacity:0;transform:translateY(100%)}}
+@media (prefers-reduced-motion:reduce){.re *{animation-duration:.01ms !important;transition-duration:.01ms !important}}
+/* —— 第二版：多页、经历分组、要点类型 —— */
+.re-paper{border-radius:0;overflow:visible;box-shadow:none;background:transparent;transition:opacity .24s}
+.re-paper.is-past{outline:2px solid color-mix(in oklab,var(--deco) 40%,transparent);outline-offset:6px;border-radius:4px}
+.re-ol .re-oi.fixed .re-grip{opacity:0 !important}
+.re-osub{margin-left:22px}
+.re-oi.is-sub{height:34px;font-size:13px}
+.re-oi.is-sub .re-ot{font-size:13px}
+.re-pgline{display:flex;align-items:center;gap:8px;width:100%;max-width:556px;box-sizing:border-box;padding:8px 8px 8px 14px;border-radius:12px;background:var(--sheet);box-shadow:0 4px 24px rgb(0 0 0 / .05);font-size:13px;animation:re-fade .24s var(--ease) both}
+.re-pgline .pv{display:inline-flex;gap:3px;margin-right:2px}
+.re-pgline .pv i{width:9px;height:12px;border-radius:1.5px;background:var(--rule2)}
+.re-pgline .pv i.l{background:linear-gradient(to bottom,var(--rule2) var(--f),var(--sunk) var(--f))}
+.re-pgline span{color:var(--muted)}
+.re-pgline b{font-weight:600}
+.re-pgline .re-btn{background:var(--sunk)}
+.re-pgline .sp{margin-left:auto;display:flex;gap:6px}
+
+/* 公司组与职位 */
+.re-co{border-radius:16px;transition:background-color .2s,box-shadow .2s}
+.re-co.is-exp{background:var(--sheet);box-shadow:0 0 0 1px var(--rule),0 4px 24px rgb(0 0 0 / .04)}
+.re-coh{display:flex;align-items:center;gap:6px;padding:4px 6px 4px 4px}
+.re-co:not(.is-exp) .re-coh:hover{background:var(--sunk);border-radius:16px}
+.re-cob{display:flex;flex-direction:column;gap:12px;padding:4px 16px 16px}
+.re-roles{display:flex;flex-direction:column;gap:8px;margin-top:2px}
+.re-role{border-radius:12px;background:var(--sunk);transition:background-color .2s}
+.re-role.is-exp{background:color-mix(in oklab,var(--sunk) 55%,var(--sheet));box-shadow:inset 0 0 0 1px var(--rule)}
+.re-rh{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:0 10px 0 12px;border:0;border-radius:12px;background:transparent;text-align:left;cursor:pointer}
+.re-rh b{font-size:14px;font-weight:600}
+.re-rh small{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.re-rh .re-chev{margin-left:auto}
+.re-role.is-exp .re-chev{transform:rotate(180deg)}
+.re-rb{display:flex;flex-direction:column;gap:12px;padding:2px 12px 14px}
+.re-rb .re-in,.re-rb .re-tags,.re-cob .re-in{background:var(--sheet)}
+.re-rb .re-in:focus,.re-cob .re-in:focus{box-shadow:0 0 0 1px var(--fg),0 0 0 5px color-mix(in oklab,var(--fg) 8%,transparent)}
+.re-sg{display:inline-flex;flex-wrap:wrap;padding:2px;border-radius:999px;background:var(--sheet);width:max-content;max-width:100%}
+.re-sg button{height:28px;padding:0 11px;border:0;border-radius:999px;background:transparent;font-size:12.5px;color:var(--muted);cursor:pointer}
+.re-sg button.is-on{background:var(--fg);color:var(--sheet)}
+.re-g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:760px){.re-g3{grid-template-columns:minmax(0,1fr)}}
+.re-hint{font-size:12px;color:var(--muted)}
+
+/* 要点编辑：类型标签 + 文本 + 显示 */
+.re-bl{display:flex;flex-direction:column;gap:4px}
+.re-bi{display:grid;grid-template-columns:14px 48px minmax(0,1fr) 30px;gap:6px;align-items:start;padding:4px 2px;border-radius:10px;transition:background-color .16s,opacity .2s}
+.re-bi:hover{background:color-mix(in oklab,var(--fg) 3%,transparent)}
+.re-bi .re-grip{margin-top:9px;opacity:.5}
+.re-bi.is-hid .re-bt{opacity:.45}
+.re-bi.is-hid textarea{text-decoration:line-through;text-decoration-color:var(--rule2)}
+.re-kind{height:24px;margin-top:5px;padding:0;border:0;border-radius:6px;background:var(--sheet);box-shadow:inset 0 0 0 1px var(--rule);font-size:12px;color:var(--muted);cursor:pointer;transition:background-color .16s,color .16s}
+.re-kind:hover{color:var(--fg)}
+.re-kind.k-res{background:color-mix(in oklab,var(--ok) 12%,var(--sheet));box-shadow:none;color:var(--ok)}
+.re-kind.k-hard{background:color-mix(in oklab,var(--warn) 16%,var(--sheet));box-shadow:none;color:var(--warn)}
+.re-kind.k-bg{background:var(--sunk);box-shadow:none}
+.re-bt{display:flex;flex-direction:column;gap:4px}
+.re-bt textarea{box-sizing:border-box;width:100%;min-height:34px;padding:6px 10px;border:0;border-radius:8px;background:var(--sheet);font:400 13.5px/1.7 'Songti SC','Noto Serif SC',serif;color:var(--fg);resize:none;field-sizing:content;outline:none;transition:box-shadow .16s}
+.re-bt textarea:focus{box-shadow:0 0 0 1px var(--fg),0 0 0 4px color-mix(in oklab,var(--fg) 8%,transparent)}
+.re-sol{display:grid;grid-template-columns:36px minmax(0,1fr);gap:6px;align-items:start}
+.re-sol span{margin-top:7px;font-size:12px;color:var(--muted);text-align:right}
+.re-badd{display:flex;align-items:center;gap:4px;padding-left:20px}
+.re-badd span{margin-left:auto;font-size:12px;color:var(--muted)}
+.re-subs{display:flex;flex-direction:column;gap:4px}
+.re-sub{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 6px 0 12px;border-radius:10px;background:var(--sheet);font-size:13.5px}
+.re-sub b{font-weight:600}
+.re-sub small{font-size:12px;color:var(--muted)}
+.re-sub .re-ib{margin-left:auto}
+.re-lbl{display:flex;align-items:baseline;gap:8px;font-size:13px;font-weight:500}
+.re-lbl em{font-style:normal;font-weight:400;font-size:12px;color:var(--muted)}
+
+/* 链接与指标 */
+.re-lr{display:grid;grid-template-columns:92px minmax(0,1fr) auto 30px;gap:8px;align-items:center}
+.re-lt{height:36px;border:0;border-radius:10px;background:var(--sheet);font-size:13px;color:var(--fg);cursor:pointer}
+.re-priv{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;color:var(--muted);white-space:nowrap}
+.re-priv input{margin:0;width:15px;height:15px;accent-color:var(--fg)}
+
+/* 键值 */
+.re-kv{display:grid;grid-template-columns:120px minmax(0,1fr) 30px;gap:8px;align-items:center}
+.re-flag{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:999px;background:color-mix(in oklab,var(--deco) 14%,var(--sheet));font-size:11.5px;font-weight:400;color:var(--accent)}
+
+/* 分享：挑选要点 */
+.re-pickh{display:flex;align-items:center;justify-content:space-between;width:100%;padding:0;border:0;background:transparent;font-size:13.5px;cursor:pointer}
+.re-pickh small{font-size:12px;color:var(--muted)}
+.re-picks{display:flex;flex-direction:column;gap:2px;max-height:320px;overflow:auto;margin:0 -6px;padding:0 6px}
+.re-pg-h{margin:8px 0 2px;font-size:12px;color:var(--muted)}
+.re-pk{display:grid;grid-template-columns:18px minmax(0,1fr);gap:8px;align-items:start;padding:5px 6px;border-radius:8px;font-size:13px;cursor:pointer}
+.re-pk:hover{background:var(--sheet)}
+.re-pk input{margin:3px 0 0;width:15px;height:15px;accent-color:var(--fg)}
+.re-pk span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.re-pk.off span{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--rule2)}
+
+.re-tpop{width:540px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:8px}
+.re-tp{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:8px;border:0;border-radius:10px;background:transparent;text-align:left;cursor:pointer;transition:background-color .16s}
+.re-tp:hover{background:var(--sunk)}
+.re-tp .th{display:block;width:111px;height:157px;margin-bottom:6px;border-radius:2px;overflow:hidden;background:#fff;box-shadow:0 2px 10px rgb(0 0 0 / .06),0 0 0 1px rgb(0 0 0 / .05);pointer-events:none;transition:box-shadow .2s}
+.re-tp.is-on .th{box-shadow:0 2px 10px rgb(0 0 0 / .06),0 0 0 2px var(--fg)}
+.re-tp > b{font-size:13.5px;font-weight:600}
+.re-tp > small{font-size:11.5px;line-height:1.45;color:var(--muted)}
+
+/* 第三版：分享设置与预览说明 */
+.re-cfg{margin-top:18px;padding:18px 4px 0;border-radius:0;background:transparent;box-shadow:inset 0 1px 0 var(--rule);gap:12px}
+.re-cfg .re-url{background:var(--sunk)}
+.re-cfg .re-code span{background:var(--sunk)}
+.re-cfg .re-cfa .re-btn{background:var(--sunk)}
+.re-cfg .re-cfa .re-btn.pri{background:var(--fg)}
+.re-cfh{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.re-cfh h4{margin:0;font-size:16px;font-weight:600}
+.re-cfh small{display:block;margin-top:2px;font-size:12.5px;color:var(--muted)}
+.re-gt{display:flex;align-items:baseline;gap:10px;margin-top:6px;font-size:13px;font-weight:600}
+.re-gt span{font-weight:400;font-size:12px;color:var(--muted)}
+.re-vis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 20px}
+@media (max-width:1180px){.re-vis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.re-vgt{padding:4px 0 2px;font-size:12px;color:var(--muted)}
+.re-vr{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:34px;padding:0;border:0;background:transparent;text-align:left;font-size:13.5px;cursor:pointer}
+.re-vr > span:first-child{min-width:0}
+.re-vr small{display:block;font-size:12px;color:var(--muted)}
+.re-vr.is-off > span:first-child{color:var(--muted)}
+.re-opts{display:flex;flex-direction:column;gap:2px}
+.re-opts .re-vr{min-height:42px;box-shadow:inset 0 -1px 0 var(--rule)}
+.re-opts .re-vr:last-child{box-shadow:none}
+.re-pickgo{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;color:var(--muted)}
+.re-picks{margin:0;padding:4px 0 0}
+.re-pk:hover{background:var(--sunk)}
+.re-sw.sm{width:30px;height:18px}
+.re-sw.sm i::after{width:14px;height:14px}
+.re-sw.sm input:checked + i::after{transform:translateX(12px)}
+.re-cap{width:100%;max-width:556px;display:flex;flex-direction:column;gap:2px;padding:0 2px}
+.re-cap1{display:flex;align-items:center;gap:10px;min-height:32px;font-size:13.5px}
+.re-cap1 b{font-weight:600}
+.re-cap1 .mono{margin-left:auto;font-size:12px;color:var(--muted)}
+.re-cap2{font-size:12.5px;color:var(--muted)}
+.re-link{margin-left:8px;padding:0;border:0;background:transparent;font-size:12.5px;color:var(--accent);text-decoration:underline;text-decoration-color:color-mix(in oklab,var(--accent) 35%,transparent);text-underline-offset:3px;cursor:pointer}
+
+.re-cob > .re-g3 .re-in{background:var(--sunk)}
+.re-cob > .re-g3 .re-in:focus{background:var(--sheet)}
+
+:where(.eb) button{color:inherit}
+.eb-tb.is-on{background:var(--sunk);color:var(--fg)}
+.eb .eb-pri .re-badge{margin-left:6px;background:var(--deco);color:#fff}
+.eb-share{padding:40px 48px 48px}
+.eb-share .re-mh h2{font-size:22px}
+.eb-cap{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:0 14px 10px;padding:10px 12px;border-radius:12px;background:var(--sheet);font-size:13px;animation:re-fade .24s var(--ease) both}
+.eb-cap b{font-weight:600}
+.eb-cap span{color:var(--muted);font-size:12.5px}
+.eb-cap .re-btn{margin-left:auto}
+.eb > .re-conf{width:100%;max-width:1728px;box-sizing:border-box;margin:0 auto 12px}
+.eb-tbtn[aria-disabled="true"]{opacity:.6;pointer-events:none}
+
+/* ===== 第七版：顶栏按钮、导出、模板格、历史版本 ===== */
+.eb-tb{gap:6px;height:34px;padding:0 12px;border-radius:999px;transition:background-color .2s,color .2s,box-shadow .2s}
+.eb-tb svg{flex:none}
+.eb-tb.is-on,.eb-tb.is-on:hover{background:var(--sheet);color:var(--fg);box-shadow:0 4px 24px rgb(0 0 0 / .06),0 0 0 1px var(--rule)}
+
+.eb-xp{position:absolute;right:0;top:44px;z-index:40;width:328px;padding:14px;border-radius:14px;background:var(--sheet);box-shadow:0 4px 24px rgb(0 0 0 / .1),0 0 0 1px var(--ol);animation:eb-float .2s var(--ease) both}
+.eb-xph{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:0 2px 10px}
+.eb-xph b{font-size:15px;font-weight:600}
+.eb-xph span{font-size:11.5px;color:var(--muted)}
+.eb-xos{display:flex;flex-direction:column;gap:6px}
+.eb-xo{display:grid;grid-template-columns:34px minmax(0,1fr) 18px;align-items:center;gap:12px;width:100%;padding:10px 12px 10px 10px;border:0;border-radius:12px;background:var(--sunk);text-align:left;cursor:pointer;transition:background-color .2s,box-shadow .2s}
+.eb-xo:hover{background:color-mix(in oklab,var(--fg) 7%,var(--sunk))}
+.eb-xo.is-on{background:var(--sheet);box-shadow:0 0 0 1.5px var(--fg)}
+.eb-xpg{position:relative;width:34px;height:44px}
+.eb-xpg i{position:absolute;width:28px;height:38px;border-radius:2px;background:#fff;box-shadow:0 1px 3px rgb(0 0 0 / .12),0 0 0 1px rgb(0 0 0 / .05)}
+.eb-xpg i:first-child{left:6px;top:6px}
+.eb-xpg i:nth-child(2){left:0;top:0;background:linear-gradient(#fff 0 0) padding-box,repeating-linear-gradient(#fff 0 6px,#ecebef 6px 7.5px);background-clip:content-box;padding:8px 5px;box-sizing:border-box;background-color:#fff}
+.eb-xpg em{position:absolute;left:-2px;bottom:-2px;padding:1px 4px;border-radius:4px;background:var(--deco);color:#fff;font:500 9px/1.3 Inter,sans-serif;font-style:normal}
+.eb-xt b{display:block;font-size:14px;font-weight:600}
+.eb-xt small{display:block;font-size:12px;color:var(--muted);line-height:1.5}
+.eb-xr{width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--rule2);transition:box-shadow .2s}
+.eb-xo.is-on .eb-xr{box-shadow:inset 0 0 0 5px var(--fg)}
+.eb-xgo{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;width:100%;height:40px;margin-top:12px;border:0;border-radius:999px;background:var(--fg);color:var(--bg) !important;font-size:14px;font-weight:500;cursor:pointer;transition:background-color .2s}
+.eb-xgo .fill{position:absolute;left:0;top:0;bottom:0;width:100%;transform-origin:left;background:color-mix(in oklab,var(--bg) 22%,transparent);transition:transform .18s linear}
+.eb-xgo span{position:relative}
+.eb-xgo.is-done{background:var(--ok)}
+.eb-xgo[aria-disabled="true"]{cursor:progress}
+.eb-xf{margin-top:10px;font-size:11.5px;color:var(--muted);text-align:center}
+
+.eb-tgrid{position:absolute;left:0;top:38px;z-index:10;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 6px;width:440px;padding:12px;border-radius:14px;background:var(--sheet);box-shadow:0 4px 24px rgb(0 0 0 / .1),0 0 0 1px var(--ol);animation:eb-float .2s var(--ease) both}
+.eb-tcard{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:6px;border:0;border-radius:10px;background:transparent;text-align:left;cursor:pointer;transition:background-color .16s}
+.eb-tcard:hover{background:var(--sunk)}
+.eb-tcard .th{display:block;width:89px;height:126px;margin-bottom:6px;border-radius:2px;overflow:hidden;background:#fff;box-shadow:0 2px 8px rgb(0 0 0 / .06),0 0 0 1px rgb(0 0 0 / .05);pointer-events:none;transition:box-shadow .2s,transform .24s var(--ease)}
+.eb-tcard:hover .th{transform:translateY(-2px)}
+.eb-tcard.is-on .th{box-shadow:0 2px 8px rgb(0 0 0 / .06),0 0 0 2px var(--fg)}
+.eb-tcard b{font-size:13px;font-weight:600}
+.eb-tcard small{font-size:11.5px;color:var(--muted)}
+
+.eb-hist{width:420px}
+.eb-hh{display:flex;align-items:flex-start;gap:10px;padding:20px 18px 12px 22px}
+.eb-hh > div{flex:1}
+.eb-hh h3{margin:0;font-size:19px;font-weight:600}
+.eb-hh small{display:block;margin-top:2px;font-size:12.5px;color:var(--muted)}
+.eb-hb{flex:1;overflow:auto;padding:4px 12px 20px}
+.eb-hv{border-radius:14px;transition:background-color .2s,box-shadow .2s}
+.eb-hv + .eb-hv{margin-top:4px}
+.eb-hv.is-on{background:var(--sheet);box-shadow:0 0 0 1px var(--rule),0 4px 24px rgb(0 0 0 / .06)}
+.eb-hvb,.eb-hvd{display:grid;grid-template-columns:79px minmax(0,1fr);align-items:center;gap:16px;width:100%;padding:10px;border:0;border-radius:14px;background:transparent;text-align:left;cursor:pointer}
+.eb-hv:not(.is-on) .eb-hvb:hover,.eb-hvd:not(.is-on):hover{background:var(--sunk)}
+.eb-hvd.is-on{background:var(--sheet);box-shadow:0 0 0 1px var(--rule),0 4px 24px rgb(0 0 0 / .06)}
+.eb-hvd{grid-template-columns:79px minmax(0,1fr)}
+.eb-hth{display:block;width:79px;height:112px;border-radius:2px;overflow:hidden;background:#fff;box-shadow:0 2px 8px rgb(0 0 0 / .07),0 0 0 1px rgb(0 0 0 / .05);pointer-events:none}
+.eb-hth.draft{height:56px;display:flex;align-items:center;justify-content:center;background:color-mix(in oklab,var(--deco) 10%,var(--sheet));box-shadow:none;color:var(--accent)}
+.eb-hm{display:flex;flex-direction:column;gap:3px;min-width:0}
+.eb-hm b{font-size:15px;font-weight:600}
+.eb-hm .t{display:flex;align-items:center;gap:8px}
+.eb-hm em{display:inline-flex;align-items:center;gap:5px;font-style:normal;font-size:12px;color:var(--ok)}
+.eb-hm em::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.eb-hm .n{font-size:13.5px;line-height:1.5}
+.eb-hm small{font-size:12px;color:var(--muted)}
+.eb-hsep{margin:14px 10px 6px;font-size:12px;color:var(--muted)}
+.eb-hvact{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 10px 12px 105px;animation:re-fade .2s var(--ease) both}
+.eb-hvact .q{flex-basis:100%;font-size:12.5px;color:var(--muted)}
+</style>
+</helmet>
+<div class="eb" style="{{vars}}">
+  <header class="eb-top">
+    <a class="eb-back" href="ResumeStudio.dc.html" aria-label="返回我的简历"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"></path></svg></a>
+    <h1>后端工程师 · 中文</h1>
+    <span class="eb-st {{saveCls}}" role="status"><i></i>{{saveText}}</span>
+    <div class="eb-acts">
+      <span class="eb-ur"><button class="eb-ib2" aria-label="撤销" title="撤销 ⌘Z" aria-disabled="{{noUndo}}" onClick="{{undo}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"></path></svg></button><button class="eb-ib2" aria-label="重做" aria-disabled="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13"></path></svg></button></span><button class="eb-tb {{histCls}}" onClick="{{openHistory}}" aria-pressed="{{histOn}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"></path></svg>历史</button><button class="eb-tb {{shareCls}}" onClick="{{toggleShare}}" aria-pressed="{{shareOn}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"></path></svg>分享</button><div class="re-pw" data-pop="1">
+      <button class="eb-tb {{expCls}}" onClick="{{toggleExport}}" aria-expanded="{{expOpen}}" aria-haspopup="dialog"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"></path></svg>导出</button>
+      <sc-if value="{{expOpen}}" hint-placeholder-val="{{ false }}">
+        <div class="eb-xp" role="dialog" aria-label="导出 PDF">
+          <div class="eb-xph"><b>导出 PDF</b><span class="eb-mono">A4 · {{xPages}} 页 · {{xTpl}}</span></div>
+          <div class="eb-xos" role="radiogroup" aria-label="导出哪个版本"><sc-for list="{{xopts}}" as="o" hint-placeholder-count="2">
+            <button class="eb-xo {{o.cls}}" role="radio" aria-checked="{{o.on}}" onClick="{{o.pick}}"><span class="eb-xpg" aria-hidden="true"><i></i><i></i><sc-if value="{{o.draft}}" hint-placeholder-val="{{ false }}"><em>草稿</em></sc-if></span><span class="eb-xt"><b>{{o.t}}</b><small>{{o.d}}</small></span><span class="eb-xr" aria-hidden="true"></span></button>
+          </sc-for></div>
+          <button class="eb-xgo {{xgoCls}}" onClick="{{xgo}}" aria-disabled="{{xBusy}}"><i class="fill" style="{{xBar}}" aria-hidden="true"></i><span>{{xgoT}}</span></button>
+          <div class="eb-xf">文字可选中 · 链接可点 · 招聘系统能读取</div>
+        </div>
+      </sc-if>
+    </div><button class="eb-pri" onClick="{{openPublish}}">发布<sc-if value="{{dirty}}" hint-placeholder-val="{{ true }}"><span class="re-badge eb-mono">{{dirty}}</span></sc-if></button>
+    </div>
+  </header>
+
+<sc-if value="{{conflict}}" hint-placeholder-val="{{ false }}">
+  <div class="re-conf" role="alert">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path></svg>
+    <div style="flex:1;min-width:0"><b>工作稿已在别处更新</b><span>violet-resumes（Claude）2 分钟前改写了「工作经历」的 3 条描述，版本从 14 变为 15。你在这里的 2 处修改还没保存。</span></div>
+    <button class="re-btn sm" onClick="{{conflictMine}}">用我的修改覆盖</button>
+    <button class="re-btn sm pri" onClick="{{conflictLoad}}">载入最新版本</button>
+  </div>
+</sc-if>
+  <div class="eb-body">
+    <div class="eb-scroll" ref="{{docRef}}" onScroll="{{onDocScroll}}">
+      <sc-if value="{{isEdit}}" hint-placeholder-val="{{ true }}"><article class="eb-doc" aria-label="简历内容" onInput="{{onEdit}}">
+        <div data-pv="head"><input class="eb-t eb-name" value="{{f.name.v}}" onInput="{{f.name.on}}" aria-label="姓名" onFocus="{{selHead}}">
+        <input class="eb-t eb-head" value="{{f.head.v}}" onInput="{{f.head.on}}" aria-label="一句话定位" onFocus="{{selHead}}">
+        <div class="eb-pills"><sc-for list="{{contacts}}" as="c" hint-placeholder-count="6"><button class="eb-pill {{c.cls}}" onClick="{{c.toggle}}" title="{{c.tip}}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{c.d}}"></path></svg><span class="eb-mono" style="font-size:12px">{{c.t}}</span></button></sc-for><button class="eb-pill add">+ 联系方式</button></div>
+        </div><div class="eb-line" data-pv="intent"><span>求职意向</span><sc-for list="{{intent}}" as="c" hint-placeholder-count="5"><button class="eb-pill {{c.cls}}" title="{{c.tip}}"><sc-if value="{{c.lock}}" hint-placeholder-val="{{ false }}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4"></path></svg></sc-if>{{c.t}}</button></sc-for></div>
+        <textarea class="eb-t eb-sum" data-pv="sum" rows="2" aria-label="个人简介" value="{{f.sum.v}}" onInput="{{f.sum.on}}" onFocus="{{selSum}}"></textarea>
+
+        <sc-for list="{{sections}}" as="sec" hint-placeholder-count="2">
+          <div>
+            <div class="eb-h2"><button class="eb-fold {{sec.fcls}}" onClick="{{sec.fold}}" aria-expanded="{{sec.open}}" aria-label="折叠或展开{{sec.t}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button><button class="eb-hand" aria-label="拖动排序"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01"></path></svg></button><h2>{{sec.t}}</h2><em>{{sec.n}}</em><span class="eb-hact"><button class="eb-ib" aria-label="在简历中隐藏"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"></path></svg></button><button class="eb-ib" aria-label="更多"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></button></span></div>
+            <div class="eb-secb {{sec.fcls}}"><div><sc-for list="{{sec.items}}" as="it" hint-placeholder-count="2">
+              <div class="eb-it {{it.cls}}" data-item="{{it.iid}}" onClick="{{it.pick}}" onMouseEnter="{{it.enter}}" onMouseLeave="{{it.leave}}">
+                <button class="eb-hand" aria-label="拖动排序"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01"></path></svg></button>
+                <sc-if value="{{it.org}}" hint-placeholder-val="{{ true }}"><div class="eb-org"><input class="eb-t" value="{{it.orgF.v}}" aria-label="机构" onInput="{{it.orgF.on}}"><small>{{it.note}}</small><span class="d eb-mono">{{it.span}}</span></div></sc-if>
+                <sc-for list="{{it.roles}}" as="r" hint-placeholder-count="1">
+                  <div data-pv="{{r.pv}}" onClick="{{r.pick}}">
+                    <div class="eb-role"><input class="eb-t" value="{{r.titleF.v}}" aria-label="职位或名称" onInput="{{r.titleF.on}}"><span style="font-size:13px;color:var(--muted)">{{r.dept}}</span><span class="eb-meta eb-mw" data-pop="1"><sc-for list="{{r.meta}}" as="m" hint-placeholder-count="3"><button class="{{m.c}}" onClick="{{m.go}}" aria-expanded="{{m.open}}">{{m.t}}</button></sc-for>
+                      <sc-if value="{{r.dOpen}}" hint-placeholder-val="{{ false }}"><div class="eb-pop dates" role="dialog" aria-label="时间"><div class="lab">时间</div><div class="row"><input class="d" value="{{r.from}}" aria-label="开始" onInput="{{noop}}"><span style="color:var(--muted)">–</span><sc-if value="{{r.cur}}" hint-placeholder-val="{{ true }}"><span class="eb-mono" style="width:86px;text-align:center;font-size:13px">至今</span></sc-if><sc-if value="{{r.notCur}}" hint-placeholder-val="{{ false }}"><input class="d" value="{{r.to}}" aria-label="结束" onInput="{{noop}}"></sc-if></div><label class="eb-swc"><input type="checkbox" checked="{{r.cur}}" onChange="{{r.toggleCur}}"><i></i>至今仍在</label></div></sc-if>
+                      <sc-if value="{{r.tOpen}}" hint-placeholder-val="{{ false }}"><div class="eb-pop types" role="menu"><sc-for list="{{r.types}}" as="x" hint-placeholder-count="4"><button role="menuitemradio" aria-checked="{{x.on}}" onClick="{{x.pick}}">{{x.t}}<sc-if value="{{x.on}}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></sc-if></button></sc-for></div></sc-if>
+                    </span></div>
+                    <div class="eb-bl"><sc-for list="{{r.bullets}}" as="l" hint-placeholder-count="3">
+                      <div class="eb-b {{l.cls}}"><button class="eb-k {{l.kc}}" onClick="{{l.cycle}}" aria-label="要点类型：{{l.k}}">{{l.k}}</button><textarea class="eb-t" rows="1" aria-label="{{l.k}}" value="{{l.v}}" onInput="{{l.on}}" onKeyDown="{{l.key}}" placeholder="{{l.ph}}" data-new="{{l.isNew}}"></textarea><span class="eb-bx"><button class="eb-ib" onClick="{{l.eye}}" aria-label="{{l.eyeL}}" title="{{l.eyeL}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{l.eyeD}}"></path></svg></button><button class="eb-ib eb-del" onClick="{{l.rm}}" aria-label="{{l.rmL}}" title="{{l.rmL}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg></button></span></div>
+                    </sc-for></div>
+                    <sc-for list="{{r.subs}}" as="sp" hint-placeholder-count="1"><div class="eb-sub" data-pv="{{sp.pv}}" onClick="{{sp.pick}}"><div class="h"><b>{{sp.t}}</b><small>{{sp.s}}</small><span class="d eb-mono">{{sp.d}}</span></div><div class="eb-bl"><sc-for list="{{sp.bullets}}" as="l" hint-placeholder-count="1"><div class="eb-b {{l.cls}}"><span class="eb-k {{l.kc}}" style="cursor:default">{{l.k}}</span><textarea class="eb-t" rows="1" aria-label="{{l.k}}" value="{{l.v}}" onInput="{{l.on}}" onKeyDown="{{l.key}}"></textarea><span class="eb-bx"><button class="eb-ib eb-del" onClick="{{l.rm}}" aria-label="{{l.rmL}}" title="{{l.rmL}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg></button></span></div></sc-for></div></div></sc-for>
+                    <sc-if value="{{r.tags}}" hint-placeholder-val="{{ false }}"><div class="eb-tags eb-mono">{{r.tags}}</div></sc-if>
+                  </div>
+                </sc-for>
+                <div class="eb-plus"><button class="eb-gh" onClick="{{it.addB}}">+ 要点</button><button class="eb-gh" onClick="{{it.addH}}">+ 难点与方案</button><button class="eb-gh">{{it.plus}}</button></div>
+              </div>
+            </sc-for>
+            <sc-if value="{{sec.isList}}" hint-placeholder-val="{{ false }}"><div class="eb-it eb-lst {{sec.cls}}" data-item="{{sec.pv}}" data-pv="{{sec.pv}}" onClick="{{sec.pick}}" onMouseEnter="{{sec.enter}}" onMouseLeave="{{sec.leave}}">
+              <sc-for list="{{sec.rows}}" as="x" hint-placeholder-count="2"><div class="eb-lr"><span class="eb-k eb-g">{{x.g}}</span><input class="eb-t" value="{{x.f.v}}" onInput="{{x.f.on}}" aria-label="{{x.g}}{{sec.t}}"><sc-if value="{{x.d}}" hint-placeholder-val="{{ false }}"><span class="d eb-mono">{{x.d}}</span></sc-if></div></sc-for>
+              <div class="eb-plus"><button class="eb-gh">{{sec.addT}}</button></div>
+            </div></sc-if>
+            </div></div>
+          </div>
+        </sc-for>
+
+        <div class="eb-slash" data-pop="1">
+          <input class="eb-t" placeholder="输入 / 插入区块、条目或难点与方案" value="{{slashV}}" onInput="{{onSlash}}" onFocus="{{openSlash}}" onKeyDown="{{slashKey}}" aria-label="插入" aria-expanded="{{slashOpen}}" aria-controls="eb-slash-menu">
+          <sc-if value="{{slashOpen}}" hint-placeholder-val="{{ false }}"><div class="eb-menu" role="listbox" id="eb-slash-menu">
+            <div class="eb-mlist"><i class="eb-mhl" style="{{mhl}}" aria-hidden="true"></i>
+              <sc-for list="{{slashItems}}" as="x" hint-placeholder-count="6"><button class="eb-mi" role="option" aria-selected="{{x.on}}" onClick="{{x.go}}" onMouseEnter="{{x.enter}}"><span>{{x.t}}<small>{{x.d}}</small></span><kbd>{{x.k}}</kbd></button></sc-for>
+            </div>
+            <sc-if value="{{slashNone}}" hint-placeholder-val="{{ false }}"><div class="eb-mempty">没有匹配的条目或区块</div></sc-if>
+          </div></sc-if>
+        </div>
+      </article></sc-if>
+    <sc-if value="{{isShare}}" hint-placeholder-val="{{ false }}"><div class="eb-doc eb-share">
+      <div class="re-mh"><button class="re-ib" onClick="{{toggleShare}}" aria-label="返回编辑"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"></path></svg></button><h2>分享与公开</h2><small style="margin-left:auto">访客看到的都是发布版 · 第 {{ver}} 版</small></div>
+      <div style="margin-top:16px">
+        <button class="re-tg {{tPub.cls}}" onClick="{{tPub.pick}}">
+          <span class="re-tgi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"></path></svg></span>
+          <span style="min-width:0"><b>公开主简历</b><small class="eb-mono">xunrua.top/users/linjian/resume</small></span>
+          <span class="re-tgs"><em>{{pubState}}</em>本月 <span class="eb-mono">86</span> 次浏览</span>
+        </button>
+      </div>
+      <div class="re-shl"><span>私密链接 · <span class="eb-mono">{{liveLinks}}</span> 条有效</span><button class="re-btn sm" onClick="{{newLink}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>新建链接</button></div>
+      <sc-for list="{{links}}" as="l" hint-placeholder-count="3">
+        <button class="re-tg {{l.cls}}" onClick="{{l.pick}}">
+          <span class="re-tgi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{l.ic}}"></path></svg></span>
+          <span style="min-width:0"><b>{{l.t}}</b><small>{{l.d}}</small></span>
+          <span class="re-tgs"><em class="eb-mono">{{l.v}}</em>{{l.last}}</span>
+        </button>
+      </sc-for>
+
+      <sc-if value="{{creating}}" hint-placeholder-val="{{ false }}">
+        <div class="re-cfg">
+          <h4>新建私密链接</h4>
+          <label class="re-f"><span>备注<em>只有你能看到，用来区分投给了谁</em></span><input class="re-in" placeholder="例如：阿里云 · 数据库团队" value="{{nlName}}" onInput="{{onNlName}}"></label>
+          <div class="re-f"><span>有效期</span><div class="re-seg" style="width:max-content"><sc-for list="{{nlExp}}" as="e" hint-placeholder-count="4"><button class="{{e.cls}}" onClick="{{e.pick}}">{{e.t}}</button></sc-for></div></div>
+          <div class="re-cfr"><span>访问码<small>对方打开链接后要先输入 6 位数字</small></span><label class="re-sw"><input type="checkbox" checked="{{nlCode}}" onChange="{{toggleNlCode}}" aria-label="启用访问码"><i></i></label></div>
+          <div class="re-gt">对方能看到<span>默认沿用公开主简历</span></div>
+          <div class="re-vis"><sc-for list="{{nlVisGroups}}" as="vg" hint-placeholder-count="3"><div class="re-vg"><div class="re-vgt">{{vg.t}}</div><sc-for list="{{vg.items}}" as="m" hint-placeholder-count="3"><label class="re-vr {{m.cls}}"><span>{{m.t}}</span><span class="re-sw sm"><input type="checkbox" checked="{{m.vis}}" onChange="{{m.pick}}" aria-label="{{m.t}}对方可见"><i></i></span></label></sc-for></div></sc-for></div>
+          <div class="re-cfr"><span>允许下载 PDF</span><label class="re-sw"><input type="checkbox" checked="{{nlPdf}}" onChange="{{toggleNlPdf}}" aria-label="允许下载 PDF"><i></i></label></div>
+          <div class="re-cfa"><button class="re-btn sm" onClick="{{cancelNew}}">取消</button><button class="re-btn sm pri" onClick="{{createLink}}">创建链接</button></div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{created}}" hint-placeholder-val="{{ false }}">
+        <div class="re-cfg">
+          <h4>「{{nlTitle}}」已创建</h4>
+          <div class="re-url"><code>xunrua.top/r/Hq3vN8sLe2</code><button class="re-btn sm" onClick="{{copy}}">复制链接</button></div>
+          <sc-if value="{{nlCode}}" hint-placeholder-val="{{ true }}"><div class="re-f"><span>访问码<em>只显示这一次，建议和链接分开发送</em></span><div style="display:flex;align-items:center;gap:10px"><div class="re-code" aria-label="访问码 382914"><span>3</span><span>8</span><span>2</span><span>9</span><span>1</span><span>4</span></div><button class="re-btn sm" style="background:var(--sheet)" onClick="{{copy}}">复制</button></div></div></sc-if>
+          <div class="re-cfa"><button class="re-btn sm pri" onClick="{{doneNew}}">完成</button></div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{showCfg}}" hint-placeholder-val="{{ true }}">
+        <div class="re-cfg">
+          <div class="re-cfh">
+            <div style="min-width:0"><h4>{{cfgTitle}}</h4><small>{{cfgMetaLine}}</small></div>
+            <sc-if value="{{cfgIsPub}}" hint-placeholder-val="{{ false }}"><label class="re-cfr" style="gap:8px"><small>公开</small><span class="re-sw sm"><input type="checkbox" checked="{{pubOn}}" onChange="{{togglePub}}" aria-label="公开这份简历"><i></i></span></label></sc-if>
+            <sc-if value="{{cfgIsLink}}" hint-placeholder-val="{{ true }}"><span style="display:flex;gap:6px;flex:none">
+              <sc-if value="{{revokeAsk}}" hint-placeholder-val="{{ false }}"><span style="display:flex;gap:6px"><button class="re-btn sm" onClick="{{revokeNo}}">取消</button><button class="re-btn sm dng" onClick="{{revokeYes}}">确认吊销</button></span></sc-if>
+              <sc-if value="{{revokeIdle}}" hint-placeholder-val="{{ true }}"><button class="re-btn sm gho dng" onClick="{{revokeAskGo}}">吊销</button></sc-if>
+            </span></sc-if>
+          </div>
+          <sc-if value="{{cfgIsLink}}" hint-placeholder-val="{{ true }}"><div class="re-url"><code>{{cfgUrl}}</code><button class="re-btn sm gho" onClick="{{copy}}">复制</button></div></sc-if>
+          <div class="re-gt">对方能看到<span>关掉的内容在服务端裁掉，网页和 PDF 都拿不到</span></div>
+          <div class="re-vis"><sc-for list="{{visGroups}}" as="vg" hint-placeholder-count="3"><div class="re-vg"><div class="re-vgt">{{vg.t}}</div><sc-for list="{{vg.items}}" as="m" hint-placeholder-count="3"><label class="re-vr {{m.cls}}"><span>{{m.t}}</span><span class="re-sw sm"><input type="checkbox" checked="{{m.vis}}" onChange="{{m.pick}}" aria-label="{{m.t}}对方可见"><i></i></span></label></sc-for></div></sc-for></div>
+          <div class="re-gt">其他</div>
+          <div class="re-opts">
+            <label class="re-vr"><span>显示真实公司名<small>关掉时「云栖支付」显示为「某头部支付公司」</small></span><span class="re-sw sm"><input type="checkbox" checked="{{cfgReal}}" onChange="{{toggleCfgAlias}}" aria-label="显示真实公司名"><i></i></span></label>
+            <label class="re-vr"><span>允许下载 PDF</span><span class="re-sw sm"><input type="checkbox" checked="{{cfgPdf}}" onChange="{{toggleCfgPdf}}" aria-label="允许下载 PDF"><i></i></span></label>
+            <sc-if value="{{cfgIsLink}}" hint-placeholder-val="{{ true }}"><label class="re-vr"><span>页脚水印<small>每页写「仅供{{cfgWho}}查看」</small></span><span class="re-sw sm"><input type="checkbox" checked="{{cfgWm}}" onChange="{{toggleCfgWm}}" aria-label="页脚水印"><i></i></span></label></sc-if>
+            <button class="re-vr re-pickh" onClick="{{togglePicks}}" aria-expanded="{{picksOpen}}"><span>要点<small>{{pickSummary}}</small></span><span class="re-pickgo">{{picksBtn}}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="{{picksChev}}"><path d="M6 9l6 6 6-6"></path></svg></span></button>
+          </div>
+          <sc-if value="{{picksOpen}}" hint-placeholder-val="{{ false }}"><div class="re-picks">
+            <sc-for list="{{picks}}" as="g" hint-placeholder-count="4"><div><div class="re-pg-h">{{g.t}}</div><sc-for list="{{g.items}}" as="it" hint-placeholder-count="2"><label class="re-pk {{it.cls}}"><input type="checkbox" checked="{{it.on}}" onChange="{{it.toggle}}"><span>{{it.t}}</span></label></sc-for></div></sc-for>
+          </div></sc-if>
+        </div>
+      </sc-if>
+    </div></sc-if>
+
+    </div>
+
+<sc-if value="{{pubOpen}}" hint-placeholder-val="{{ false }}">
+  <div class="re-scrim" onClick="{{closeAll}}">
+    <div class="re-dlg" role="dialog" aria-modal="true" aria-label="发布简历" onClick="{{stop}}">
+      <h3>发布第 {{nextVer}} 版</h3>
+      <p>发布后，公开主简历和 2 条私密链接立即显示新内容；工作稿保持不变。</p>
+      <ul class="re-chk">
+        <li class="ok"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg><span>姓名、头衔和至少一种联系方式已填写</span></li>
+        <li class="ok"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg><span>{{visCount}} 个区块会显示，排版为 {{pageLabel}}</span></li>
+        <li class="wn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path></svg><span>「kite-queue」还没有写结果<small>不影响发布，建议补一条带数字的结果</small></span></li>
+      </ul>
+      <div class="re-diff">
+        <h4>相较第 {{ver}} 版</h4>
+        <div class="re-dr"><i class="a">+</i><span>工作经历 · 云栖支付：新增 1 条描述</span></div>
+        <div class="re-dr"><i class="a">+</i><span>证书、语言两个区块</span></div><div class="re-dr"><i class="m">~</i><span>技能改为按熟练度分组</span></div>
+        <div class="re-dr"><i class="m">~</i><span>模板：双栏 → 经典</span></div>
+      </div>
+      <label class="re-f" style="margin-top:16px"><span>发布说明<em>可选，只在历史版本里显示</em></span><input class="re-in" placeholder="例如：投递字节前精简项目经历" value="{{pubNote}}" onInput="{{onPubNote}}"></label>
+      <div class="re-dact"><button class="re-btn" onClick="{{closeAll}}">取消</button><button class="re-btn pri" onClick="{{doPublish}}" aria-disabled="{{publishing}}">{{pubBtn}}</button></div>
+    </div>
+  </div>
+</sc-if>
+
+<sc-if value="{{imOpen}}" hint-placeholder-val="{{ false }}">
+  <div class="re-scrim" onClick="{{closeAll}}">
+    <div class="re-dlg wide" role="dialog" aria-modal="true" aria-label="导入项目" onClick="{{stop}}">
+      <h3>导入项目</h3>
+      <p>导入的是一份快照：之后在简历里修改不会影响原项目，原项目更新也不会自动带过来。</p>
+      <div class="re-tabs" role="tablist"><button class="{{imSiteCls}}" role="tab" aria-selected="{{imSite}}" onClick="{{imToSite}}">站内项目</button><button class="{{imGhCls}}" role="tab" aria-selected="{{imGh}}" onClick="{{imToGh}}">GitHub 仓库</button></div>
+      <sc-if value="{{imSite}}" hint-placeholder-val="{{ true }}">
+        <div class="re-pjs">
+          <sc-for list="{{siteProjects}}" as="pj" hint-placeholder-count="4">
+            <label class="re-pj"><input type="checkbox" checked="{{pj.on}}" onChange="{{pj.toggle}}"><span class="ph" style="{{pj.style}}"></span><span style="min-width:0"><b>{{pj.t}}</b><small>{{pj.d}}</small></span><span class="st">{{pj.st}}</span></label>
+          </sc-for>
+        </div>
+      </sc-if>
+      <sc-if value="{{imGh}}" hint-placeholder-val="{{ false }}">
+        <div class="re-gh"><input class="re-in eb-mono" value="{{ghUrl}}" onInput="{{onGhUrl}}" aria-label="GitHub 仓库地址" placeholder="https://github.com/owner/repo"><button class="re-btn" onClick="{{ghFetch}}">{{ghBtn}}</button></div>
+        <sc-if value="{{ghLoaded}}" hint-placeholder-val="{{ true }}">
+          <div class="re-ghc">
+            <h4><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12 12 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"></path></svg>linjian/kite-queue</h4>
+            <p>基于 PostgreSQL SKIP LOCKED 的轻量任务队列，支持延迟任务与死信。</p>
+            <div class="re-ghm"><span class="eb-mono">★ 486</span><span>MIT</span><span>最近推送 <span class="eb-mono">11.30</span></span></div>
+            <div class="re-lang" aria-label="语言占比：Go 88%，SQL 9%，其他 3%"><i style="width:88%;background:#00add8"></i><i style="width:9%;background:#e38c00"></i><i style="flex:1;background:var(--rule2)"></i></div>
+            <div class="re-ghm" style="margin-top:6px"><span>Go <span class="eb-mono">88%</span></span><span>SQL <span class="eb-mono">9%</span></span><span>其他 <span class="eb-mono">3%</span></span></div>
+            <dl class="re-as"><dt>导入为</dt><dd><b>kite-queue</b> · 开源 · ★ 486</dd><dt>描述</dt><dd>基于 PostgreSQL SKIP LOCKED 的轻量任务队列，支持延迟任务与死信。</dd><dt>标签</dt><dd>Go · PostgreSQL</dd></dl>
+          </div>
+        </sc-if>
+      </sc-if>
+      <div class="re-dact"><button class="re-btn" onClick="{{closeAll}}">取消</button><button class="re-btn pri" onClick="{{doImport}}" aria-disabled="{{imNone}}">{{imBtn}}</button></div>
+    </div>
+  </div>
+</sc-if>
+
+<sc-if value="{{histOpen}}" hint-placeholder-val="{{ false }}">
+  <aside class="re-side eb-hist" role="dialog" aria-label="历史版本" data-pop="1">
+    <div class="eb-hh"><div><h3>历史版本</h3><small>{{revCount}} 次发布 · 恢复只改写工作稿，已发布的不变</small></div><button class="eb-ib" onClick="{{closeAll}}" aria-label="关闭"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg></button></div>
+    <div class="eb-hb">
+      <button class="eb-hv eb-hvd {{draftRvCls}}" onClick="{{pickDraft}}"><span class="eb-hth draft" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg></span><span class="eb-hm"><b>工作稿</b><small>{{dirty}} 处修改未发布 · 今天 14:32</small></span></button>
+      <div class="eb-hsep">已发布</div>
+      <sc-for list="{{revs}}" as="r" hint-placeholder-count="4">
+        <div class="eb-hv {{r.cls}}">
+          <button class="eb-hvb" onClick="{{r.pick}}" aria-expanded="{{r.onS}}">
+            <span class="eb-hth"><dc-import name="ResumePaper" tpl="{{r.tpl}}" hide-sections="{{r.secs}}" content="full" zoom="{{ 0.1 }}" flat="{{ true }}" hint-size="79px,112px"></dc-import></span>
+            <span class="eb-hm"><span class="t"><b>第 {{r.no}} 版</b><sc-if value="{{r.isCur}}" hint-placeholder-val="{{ false }}"><em>当前发布</em></sc-if></span><span class="n">{{r.note}}</span><small><span class="eb-mono">{{r.at}}</span> · {{r.tplName}}</small></span>
+          </button>
+          <sc-if value="{{r.on}}" hint-placeholder-val="{{ false }}"><div class="eb-hvact">
+            <sc-if value="{{r.asking}}" hint-placeholder-val="{{ false }}"><span class="q">会替换工作稿里的 {{dirty}} 处修改</span><button class="re-btn sm" onClick="{{r.no2}}">取消</button><button class="re-btn sm pri" onClick="{{r.yes}}">恢复</button></sc-if>
+            <sc-if value="{{r.idle}}" hint-placeholder-val="{{ true }}"><button class="re-btn sm" onClick="{{r.ask}}">恢复到工作稿</button><button class="re-btn sm gho">导出这版 PDF</button></sc-if>
+          </div></sc-if>
+        </div>
+      </sc-for>
+    </div>
+  </aside>
+</sc-if>
+
+    <sc-if value="{{toast}}" hint-placeholder-val="{{ false }}"><div class="eb-toast" role="status"><span>{{toast}}</span><sc-if value="{{canUndoDel}}" hint-placeholder-val="{{ false }}"><button onClick="{{undoDel}}">撤销</button></sc-if></div></sc-if>
+    <aside class="eb-pv" aria-label="预览">
+      <div class="eb-pvh">
+        <div class="eb-tsel" data-pop="1"><button class="eb-tbtn" onClick="{{toggleT}}" aria-expanded="{{tOpen}}" aria-disabled="{{tLocked}}" title="{{tTip}}">{{pvTplName}}<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+          <sc-if value="{{tOpen}}" hint-placeholder-val="{{ false }}"><div class="eb-tgrid" role="listbox" aria-label="选择模板"><sc-for list="{{tpls}}" as="t" hint-placeholder-count="7"><button class="eb-tcard {{t.cls}}" role="option" aria-selected="{{t.on}}" onClick="{{t.pick}}"><span class="th"><dc-import name="ResumePaper" tpl="{{t.id}}" accent="{{accent}}" content="short" zoom="{{ 0.112 }}" flat="{{ true }}" hint-size="89px,126px"></dc-import></span><b>{{t.t}}</b><small>{{t.m}}</small></button></sc-for></div></sc-if>
+        </div>
+        <span class="r eb-mono">A4 · {{pg.count}} 页</span><span class="eb-zm"><sc-for list="{{pzModes}}" as="z" hint-placeholder-count="2"><button class="{{z.cls}}" onClick="{{z.pick}}">{{z.t}}</button></sc-for></span>
+      </div>
+      <sc-if value="{{cap}}" hint-placeholder-val="{{ false }}"><div class="eb-cap"><b>{{cap.t}}</b><span>{{cap.d}}</span><sc-if value="{{cap.back}}" hint-placeholder-val="{{ false }}"><button class="re-btn sm" onClick="{{cap.back}}">回到工作稿</button></sc-if></div></sc-if>
+      <div class="eb-pvb {{pvbCls}}" ref="{{pvRef}}" onPointerEnter="{{pvIn}}" onPointerLeave="{{pvOut}}"><dc-import name="ResumePaper" tpl="{{pp.tpl}}" accent="{{accent}}" zoom="{{pz}}" gap="{{ 14 }}" hide-bullets="{{pp.hb}}" hide-phone="{{pp.phone}}" hide-email="{{pp.email}}" hide-wechat="{{pp.wechat}}" hide-location="{{pp.loc}}" hide-avatar="{{pp.avatar}}" hide-salary="{{pp.salary}}" show-personal="{{pp.personal}}" alias-org="{{pp.alias}}" hide-sections="{{pp.secs}}" watermark="{{pp.wm}}" sel="{{pvSel}}" hov="{{pvHov}}" follow="{{ true }}" pick="{{pvPick}}" report="{{onPages}}" hint-size="381px,1092px"></dc-import></div>
+      <div class="eb-pvf"><span>{{fillText}}</span><sc-if value="{{canSqueeze}}" hint-placeholder-val="{{ false }}"><button class="eb-link" onClick="{{toCompact}}">换紧凑字号试试</button></sc-if></div>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"season":{"editor":"enum","options":["春","夏","秋","冬"],"default":"春"},"dark":{"editor":"boolean","default":false},"view":{"editor":"enum","options":["edit","publish","history","import","share","export"],"default":"edit"},"conflict":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  state = {};
+  componentDidMount() {
+    this._doc = (e) => { const t = e.target; if ((this.state.tOpen || this.state.slash || this.state.mpop || this.state.open === 'export' || (this.state.open === undefined && this.props.view === 'export')) && !(t && t.closest && t.closest('[data-pop]'))) this.setState({ tOpen: false, slash: false, mpop: null, open: (this.state.open === 'export' || (this.state.open === undefined && this.props.view === 'export')) ? null : this.state.open }); };
+    document.addEventListener('pointerdown', this._doc);
+  }
+  componentWillUnmount() { document.removeEventListener('pointerdown', this._doc); clearTimeout(this._sv); clearTimeout(this._tt); clearInterval(this._iv); clearTimeout(this._p); if (this._ro) this._ro.disconnect(); }
+  syncPreview() {
+    const sc = this._docEl, pv = this._pvEl;
+    if (!sc || !pv || this._pvHover || (this._lockSync && Date.now() < this._lockSync)) return;
+    const st = sc.getBoundingClientRect(), line = st.top + Math.min(160, sc.clientHeight * 0.22);
+    const els = [...sc.querySelectorAll('[data-pv]')];
+    let cur = els[0];
+    for (const el of els) { const r = el.getBoundingClientRect(); if (r.height && r.top <= line) cur = el; }
+    if (!cur) return;
+    const id = cur.getAttribute('data-pv');
+    const blk = pv.querySelector('[data-b="' + id + '"]');
+    if (!blk) return;
+    const r = cur.getBoundingClientRect();
+    const frac = Math.min(1, Math.max(0, (line - r.top) / Math.max(1, r.height)));
+    const br = blk.getBoundingClientRect(), pr = pv.getBoundingClientRect();
+    const target = pv.scrollTop + (br.top - pr.top) + frac * br.height - pv.clientHeight * ((line - st.top) / sc.clientHeight);
+    pv.scrollTop = sc.scrollTop < 4 ? 0 : Math.max(0, target);
+  }
+  componentDidUpdate() { if (this._focusNew) { const el = document.querySelector('textarea[data-new="true"]'); if (el) { el.focus(); this._focusNew = false; } } }
+  componentWillUnmount2() {}
+  renderVals() {
+    const p = this.props, st = this.state, set = (o) => this.setState(o);
+    const g = (k, d) => (st[k] === undefined ? d : st[k]);
+    const S = { '春': ['#f47983', 16.6], '夏': ['#2f9e7a', 162], '秋': ['#d9a21b', 82.95], '冬': ['#7d8ea3', 252] };
+    const [seed, h] = S[p.season] || S['春'];
+    const dark = !!p.dark;
+    const vars = dark
+      ? `--bg:oklch(0.17 0.0087 ${h});--sheet:oklch(0.235 0.011 ${h});--sunk:oklch(0.29 0.012 ${h});--fg:oklch(0.9373 0.015 ${h});--muted:oklch(0.8 0.0225 ${h});--rule:oklch(0.9373 0.015 ${h} / .12);--rule2:oklch(0.9373 0.015 ${h} / .3);--deco:${seed};--accent:oklch(0.8589 0.1031 ${h});--danger:oklch(0.74 0.14 25);--ok:oklch(0.74 0.15 155);--warn:oklch(0.8 0.13 75);--ol:rgb(255 255 255 / .08);`
+      : `--bg:oklch(0.968 0.006 ${h});--sheet:oklch(0.994 0.003 ${h});--sunk:oklch(0.945 0.007 ${h});--fg:oklch(0.3331 0.0175 ${h});--muted:oklch(0.4717 0.0225 ${h});--rule:oklch(0.3331 0.0175 ${h} / .11);--rule2:oklch(0.3331 0.0175 ${h} / .3);--deco:${seed};--accent:oklch(0.4739 0.0974 ${h});--danger:oklch(0.52 0.16 27);--ok:oklch(0.52 0.13 155);--warn:oklch(0.6 0.13 70);--ol:transparent;`;
+    const noop = () => {};
+    const f = g('f', {});
+    const F = (k, d) => ({ v: f[k] === undefined ? d : f[k], on: (e) => this.setState({ f: Object.assign({}, this.state.f || {}, { [k]: e.target.value }) }) });
+    const sel = g('sel', 'r1');
+    const tpl = g('tpl', 'airy-grid');
+    const hb = g('hb', {}), kinds = g('kinds', {}), coff = g('coff', {});
+    const EYE = 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z';
+    const EYEOFF = 'M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6';
+    const C = [
+      ['email', 'linjian@hey.com', 'M4 5h16v14H4zM4 7l8 6 8-6'], ['phone', '138 0571 2046', 'M5 4h4l2 5-3 2a11 11 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2'],
+      ['wechat', 'linjian_dev', 'M8 14a6 5 0 1 1 4.5 2.2L9 18l.6-2.6A5 5 0 0 1 8 14z'], ['loc', '杭州', 'M12 21s-7-6.1-7-11.5a7 7 0 0 1 14 0C19 14.9 12 21 12 21z'],
+      ['web', 'linjian.dev', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18'], ['gh', 'github.com/linjian', 'M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12 12 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21'],
+    ];
+    const contacts = C.map(([k, t, d]) => ({ t, d, cls: coff[k] ? 'is-off' : '', tip: coff[k] ? '已从简历中隐藏，点一下放回' : '点一下从简历中隐藏', toggle: () => set({ coff: Object.assign({}, coff, { [k]: !coff[k] }) }) }));
+    const intent = [['后端 / 基础架构工程师'], ['杭州、上海'], ['一个月内到岗'], ['全职 · 可混合办公'], ['40–50k × 15', true]].map(([t, lock]) => ({ t, lock: !!lock, cls: lock ? 'is-off' : '', tip: lock ? '只有自己能看到，可在分享时按链接放开' : '' }));
+    const KN = { do: '做法', res: '结果', bg: '背景', hard: '难点', sol: '方案' }, CYC = { do: 'res', res: 'bg', bg: 'do' };
+    const tx = g('tx', {}), del = g('del', {});
+    const TX = (k, d) => ({ v: tx[k] === undefined ? d : tx[k], on: (e) => this.setState({ tx: Object.assign({}, this.state.tx || {}, { [k]: e.target.value }) }) });
+    const flash = (m, undo) => { this.setState({ toast: m, undoIds: undo || null }); clearTimeout(this._tt); this._tt = setTimeout(() => this.setState({ toast: '', undoIds: null }), 4000); };
+    const pairOf = (id) => (/h$/.test(id) ? id.replace(/h$/, 's') : null);
+    const remove = (id, el) => {
+      const ids = [id].concat(pairOf(id) ? [pairOf(id)] : []);
+      const go = () => { const d = Object.assign({}, this.state.del || {}); ids.forEach((x) => { d[x] = true; }); this.setState({ del: d }); flash(ids.length > 1 ? '已删除一组难点与方案' : '已删除一条要点', ids); };
+      const row = el && el.closest ? el.closest('.eb-b') : null;
+      if (row && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) { row.classList.add('is-leaving'); setTimeout(go, 170); } else go();
+    };
+    const bl = (arr, rid) => arr.filter(([id]) => !del[id]).map(([id, k0, t, ph, isNew]) => { const k = kinds[id] || k0; const f0 = TX('b:' + id, t || '');
+      return { id, k: KN[k], kc: k, v: f0.v, on: f0.on, ph: ph || '', isNew: isNew ? 'true' : 'false', cls: (k === 'sol' ? 'sol ' : '') + (hb[id] ? 'is-hid ' : '') + (isNew ? 'is-new' : ''),
+        cycle: (e) => { e.stopPropagation(); if (CYC[k]) set({ kinds: Object.assign({}, kinds, { [id]: CYC[k] }) }); },
+        eye: (e) => { e.stopPropagation(); set({ hb: Object.assign({}, hb, { [id]: !hb[id] }) }); }, eyeL: hb[id] ? '放回简历' : '不放进简历', eyeD: hb[id] ? EYEOFF : EYE,
+        rm: (e) => { e.stopPropagation(); remove(id, e.currentTarget); }, rmL: k === 'hard' ? '删除这组难点与方案' : '删除这条',
+        key: (e) => {
+          const val = e.target.value;
+          if (e.key === 'Backspace' && val === '' && k !== 'sol') { e.preventDefault(); const rows = [...e.target.closest('.eb-bl').querySelectorAll('textarea')]; const i = rows.indexOf(e.target); const prev = rows[i - 1]; remove(id, e.target); if (prev) setTimeout(() => { prev.focus(); prev.setSelectionRange(prev.value.length, prev.value.length); }, 200); }
+          else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && rid) { e.preventDefault(); addTo(rid, 'do'); }
+        } }; });
+    const mpop = st.mpop || null, curM = g('curM', {}), tyM = g('tyM', {}), extra = g('extra', {});
+    const addTo = (rid, kind) => { const base = 'n' + Date.now(); const add = kind === 'hard' ? [{ id: base + 'h', kind: 'hard' }, { id: base + 's', kind: 'sol' }] : [{ id: base, kind: 'do' }];
+      this._focusNew = true; this.setState({ extra: Object.assign({}, this.state.extra || {}, { [rid]: ((this.state.extra || {})[rid] || []).concat(add) }), lastNew: add[0].id }); };
+    const M = (from, to, ty, loc) => ({ from, to, ty, loc });
+    const PVM = { '高级后端工程师2024.04': 'r1', '后端工程师2023.03': 'r2', '后端工程师2020.07': 'r3', '后端开发实习生2019.07': 'r4', 'pgwatch-lite2022.05': 'p1', 'Violet2025.02': 'p2', '软件工程 · 工学学士 · 全日制2016.09': 'e0' };
+    const choose = (pid) => { if (this.state.sel !== pid) this.setState({ sel: pid }); };
+    const item = (id, o) => { const firstRole = () => (o.roles && o.roles[0] ? o.roles[0]._id : id);
+      const add = (kind) => (e) => { e.stopPropagation(); set({ sel: id }); addTo(firstRole(), kind); };
+      return Object.assign({ iid: id, cls: (sel === id || (o.ids || []).indexOf(sel) >= 0 ? 'is-on' : '') + (o.org ? '' : ' solo'), pick: () => choose(id), enter: () => set({ hov: id }), leave: () => set({ hov: '' }), addB: add('do'), addH: add('hard'), orgF: TX('o:' + id, o.org || '') }, o); };
+    const R = (title, dept, m, bullets, subs, tags) => {
+      const id = title + m.from; const cur = curM[id] === undefined ? !m.to : curM[id]; const ty = tyM[id] || m.ty;
+      const PH = { do: '写一条要点，最好带数字', hard: '遇到了什么难题', sol: '怎么解决的，结果如何' };
+      const more = (extra[id] || []).map((x) => [x.id, x.kind, '', PH[x.kind], x.id === st.lastNew]);
+      const meta = [{ t: m.from + ' – ' + (cur ? '至今' : m.to), c: 'eb-mono' + (mpop === id + 'd' ? ' is-open' : ''), open: mpop === id + 'd' ? 'true' : 'false', go: (e) => { e.stopPropagation(); set({ mpop: mpop === id + 'd' ? null : id + 'd' }); } }]
+        .concat(ty ? [{ t: ty, c: mpop === id + 't' ? 'is-open' : '', open: mpop === id + 't' ? 'true' : 'false', go: (e) => { e.stopPropagation(); set({ mpop: mpop === id + 't' ? null : id + 't' }); } }] : [])
+        .concat(m.loc ? [{ t: m.loc, c: '', open: 'false', go: noop }] : []);
+      return { title, dept, meta, from: m.from, to: m.to || '', cur, notCur: !cur, dOpen: mpop === id + 'd', tOpen: mpop === id + 't',
+        toggleCur: () => set({ curM: Object.assign({}, curM, { [id]: !cur }) }),
+        types: ['全职', '实习', '兼职', '外包'].map((t) => ({ t, on: ty === t, pick: () => set({ tyM: Object.assign({}, tyM, { [id]: t }), mpop: null }) })),
+        bullets: bl(bullets.concat(more), id), titleF: TX('t:' + id, title), subs: (subs || []).map((x) => Object.assign({ pick: (e) => { e.stopPropagation(); choose(x.pv); } }, x)), tags: tags || '', _id: id, pv: PVM[id] || id, pick: (e) => { e.stopPropagation(); choose(PVM[id] || id); } };
+    };
+    const fold = g('fold', {});
+    const sections = [
+      { t: '工作经历', n: '3 家公司 · 4 个职位', items: [
+        item('r1', { ids: ['r2', 's11', 's21'], org: '云栖支付', note: '金融科技 · 约 2,000 人', span: '2023.03 – 至今', plus: '+ 同公司的另一个职位', roles: [
+          R('高级后端工程师', '支付中台 · 对账组', M('2024.04', '', '全职', '杭州'), [['b11', 'res', '主导对账服务从单体拆为事件驱动架构，日处理 1,200 万笔流水，对账时延由 T+1 缩短到 15 分钟。'], ['b12', 'res', '设计统一的幂等键与重试框架，重复扣款类工单下降 92%。'], ['b13', 'do', '建立 on-call 轮值与故障复盘制度，全年 P1 故障 0 起。'], ['b14', 'res', '推动渠道接口标准化，新渠道接入周期由 3 周缩短到 4 天。']],
+            [{ pv: 's11', t: '实时对账看板', s: '技术负责人 · 3 人', d: '2024.09 – 2025.03', bullets: bl([['b15', 'do', '基于 ClickHouse 物化视图做分钟级差错发现，资金差错平均发现时间提前到 5 分钟内。']]) }], 'Go · Kafka · PostgreSQL · ClickHouse'),
+          R('后端工程师', '支付中台 · 2024 年 4 月晋升', M('2023.03', '2024.03', '', ''), [['b21', 'do', '负责清结算对外接口，接入 14 家支付渠道。']],
+            [{ pv: 's21', t: '对账系统重构', s: '核心开发', d: '2023.06 – 2024.02', bullets: bl([['b2h', 'hard', '夜间批处理失败后，重跑与回滚要 6 小时。'], ['b2s', 'sol', '改为 Kafka 事务 + PostgreSQL 分区表的流式对账，回滚窗口降到 20 分钟。']]) }]),
+        ] }),
+        item('r3', { org: '拾光科技', note: '社交 App · 约 300 人', span: '', plus: '+ 同公司的另一个职位', roles: [
+          R('后端工程师', '消息组', M('2020.07', '2023.02', '全职', '杭州'), [['b31', 'res', '负责 IM 消息网关，峰值 18 万长连接，P99 推送延迟低于 120 ms。'], ['b32', 'res', '推动 PostgreSQL 慢查询治理，三个月内慢查询数量下降 70%。'], ['b33', 'do', '设计网关连接迁移方案，发布时客户端零断线。']], [], 'Go · Redis Streams · PostgreSQL')] }),
+        item('r4', { org: '网易', note: '', span: '', plus: '+ 同公司的另一个职位', roles: [R('后端开发实习生', '企业应用部 · 获转正 offer', M('2019.07', '2019.12', '实习', '杭州'), [['b41', 'do', '为内部工单系统实现全文检索，平均查询从 2.1 秒降到 180 ms。']])] }),
+      ] },
+      { t: '项目', n: '3', items: [
+        item('p1', { org: '', plus: '+ 链接', roles: [R('pgwatch-lite', '开源 · 个人 · ★ 1.2k · 月下载 8,000+', M('2022.05', '', '', ''), [['p1a', 'do', '插件式采集器，内置 40+ 条慢查询与锁等待诊断规则。'], ['p1h', 'hard', '采集本身会拖慢被监控的数据库。'], ['p1s', 'sol', '按负载自适应采样，增量读取 pg_stat_statements，额外开销 < 1% CPU。'], ['p1r', 'res', '用户团队定位锁等待的平均用时从 40 分钟降到 5 分钟。']], [], 'Go · PostgreSQL · Prometheus　仓库 · 文档 · 演示视频')] }),
+        item('p2', { org: '', plus: '+ 链接', roles: [R('Violet', '开源 · 核心贡献者', M('2025.02', '', '', ''), [['p2a', 'do', '实现评论风控引擎与段落批注定位。'], ['p2h', 'hard', '改稿后段落批注的锚点会失效。'], ['p2s', 'sol', '锚点按 UTF-16 区间存储，改稿后用文本相似度重新定位，97% 的批注自动找回。']], [], 'Go · React · PostgreSQL')] }),
+      ] },
+      { t: '教育', n: '1', items: [
+        item('e0', { org: '浙江大学', note: '计算机科学与技术学院', span: '', plus: '+ 主修课程', roles: [R('软件工程 · 工学学士 · 全日制', 'GPA 3.7 / 4.0 · 专业前 10%', M('2016.09', '2020.06', '', ''), [], [], '主修：操作系统、数据库系统、分布式系统')] }),
+      ] },
+      { t: '技能', n: '3 组', isList: true, pv: 'skills', addT: '+ 分组', rows: [['精通', 'Go · PostgreSQL', ''], ['熟悉', 'Redis · Kafka · Kubernetes · OpenTelemetry', ''], ['了解', 'Rust · ClickHouse', '']] },
+      { t: '语言', n: '2', isList: true, pv: 'llang', addT: '+ 语言', rows: [['英语', 'CET-6 586 · 可作工作语言', ''], ['日语', 'JLPT N3', '']] },
+      { t: '证书', n: '2', isList: true, pv: 'lcert', addT: '+ 证书', rows: [['', '系统架构设计师 · 软考高级', '2022.11'], ['', 'AWS Solutions Architect · Associate', '2023.06']] },
+      { t: '荣誉与演讲', n: '2', isList: true, pv: 'lawards', addT: '+ 一项', rows: [['', '云栖支付年度技术奖 · 对账架构重构', '2024'], ['', 'GopherChina 2021 · 演讲《IM 网关的连接迁移》', '2021']] },
+    ];
+    sections.forEach((sc) => { if (sc.isList) { Object.assign(sc, { items: [], cls: sel === sc.pv ? 'is-on' : '', pick: () => choose(sc.pv), enter: () => set({ hov: sc.pv }), leave: () => set({ hov: '' }),
+      rows: sc.rows.map(([gg, v, d], i) => ({ g: gg, d, f: TX('l:' + sc.pv + i, v) })) }); } else { sc.isList = false; } });
+    sections.forEach((sc) => { const open = !fold[sc.t]; Object.assign(sc, { open: open ? 'true' : 'false', fcls: open ? '' : 'is-closed', fold: () => set({ fold: Object.assign({}, fold, { [sc.t]: open }) }) }); });
+    const SL = [['工作经历', '公司、职位、要点', 'exp'], ['项目', '可从站内项目或 GitHub 导入', 'proj'], ['难点与方案', '插到当前条目下', 'hard'], ['科研经历', '课题、实验室、导师', 'res'], ['作品集', '封面图、标题与链接', 'pf'], ['自定义区块', '任意标题', 'cus']];
+    const q = String(st.slashV || '').replace(/^\//, '').trim();
+    const sl = SL.filter(([t, d]) => !q || t.indexOf(q) >= 0 || d.indexOf(q) >= 0);
+    const hi = Math.min(st.hi || 0, Math.max(0, sl.length - 1));
+    const pickSl = (t) => { set({ slash: false, slashV: '', hi: 0 }); };
+    /* ===== 移植：发布、历史、导入、分享、导出、冲突 ===== */
+    const view = p.view || 'edit';
+    const open = g('open', { publish: 'publish', history: 'history', import: 'import', export: 'export' }[view] || null);
+    const mode = g('mode', view === 'share' ? 'share' : 'edit');
+    const ver = g('ver', 4), dirty = g('dirty', 3);
+    const flash2 = (t, d) => flash(t + (d ? ' · ' + d : ''));
+    const close = () => set({ open: null, rev: null, revAsk: false });
+    const stop = (e) => e.stopPropagation();
+    const TPLN = { 'airy-grid': '留白', 'timeline': '时间线', 'soft-band': '色带', 'serif-center': '素笺', 'classic-mono': '经典', 'editorial-split': '双栏', 'compact-ats': '紧凑 ATS' };
+/* —— 分享：每个对象一份隐藏规则与要点挑选 —— */
+    const T0 = {
+      pub: { phone: true, wechat: true, email: false, loc: false, avatar: false, salary: true, personal: true, awards: false, cert: false, alias: true, pdf: true, wm: false, hb: {} },
+      byte: { phone: true, wechat: false, email: false, loc: false, avatar: false, salary: false, personal: true, awards: true, cert: false, alias: false, pdf: true, wm: true, hb: { b14: true } },
+      hunter: { phone: true, wechat: true, email: true, loc: false, avatar: true, salary: true, personal: true, awards: false, cert: false, alias: true, pdf: false, wm: true, hb: {} },
+    };
+    const masks = g('masks', T0);
+    const target = g('target', 'byte');
+    const revoked = g('revoked', {});
+    const pubOn = g('pubOn', true);
+    const LINKS = [
+      { id: 'byte', t: '字节跳动 · 基础架构', d: '访问码 · 12 月 31 日到期', url: 'xunrua.top/r/k7Fq2mWx', v: '12 浏览 · 2 下载', last: '3 小时前', lock: true },
+      { id: 'hunter', t: '猎头 · 王女士', d: '不过期 · 不可下载', url: 'xunrua.top/r/Pz81c0Qe', v: '3 浏览', last: '昨天', lock: false },
+      { id: 'shiguang', t: '拾光内推', d: '已吊销 · 11 月 20 日', url: 'xunrua.top/r/aT5mW0kR', v: '5 浏览', last: '11.19', dead: true },
+    ].concat(st.newLinks || []);
+    const LOCK = 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4', LINK = 'M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7', DEAD = 'M18 6 6 18M6 6l12 12';
+    const links = LINKS.map((l) => { const dd = l.dead || revoked[l.id]; return { t: l.t, d: revoked[l.id] ? '已吊销 · 刚刚' : l.d, v: l.v, last: l.last, ic: dd ? DEAD : l.lock ? LOCK : LINK,
+      cls: (target === l.id && !st.creating && !st.created ? 'is-on ' : '') + (dd ? 'is-dead' : ''), pick: () => set({ target: l.id, creating: false, created: false, revokeAsk: false }) }; });
+    const liveLinks = LINKS.filter((l) => !l.dead && !revoked[l.id]).length;
+    const tm = masks[target] || T0.byte;
+    const MASKS = [['phone', '手机号'], ['wechat', '微信'], ['email', '邮箱'], ['loc', '所在地'], ['avatar', '头像'], ['salary', '期望薪资'], ['personal', '个人信息'], ['cert', '证书'], ['awards', '荣誉与演讲']];
+    const upd = (patch, msg) => { set({ masks: Object.assign({}, masks, { [target]: Object.assign({}, tm, patch) }) }); if (msg) flash2('已更新，立即生效', msg); };
+    const mkMask = (m, onPick) => MASKS.map(([k, t]) => ({ t, on: m[k] ? 'true' : 'false', cls: m[k] ? 'is-on' : '', pick: () => onPick(k) }));
+    const cfgMask = mkMask(tm, (k) => upd({ [k]: !tm[k] }, '网页和 PDF 都会按新规则裁剪'));
+    const VG = [['联系方式', ['phone', 'wechat', 'email', 'loc', 'avatar']], ['求职', ['salary', 'personal']], ['区块', ['cert', 'awards']]];
+    const MT = Object.fromEntries(MASKS);
+    const mkVis = (m, onPick) => VG.map(([t, ks]) => ({ t, items: ks.map((k) => ({ t: MT[k], vis: !m[k], cls: m[k] ? 'is-off' : '', pick: () => onPick(k) })) }));
+    const visGroups = mkVis(tm, (k) => upd({ [k]: !tm[k] }, '网页和 PDF 都会按新规则裁剪'));
+    const tl = LINKS.find((l) => l.id === target) || LINKS[0];
+    const isDeadT = target !== 'pub' && (tl.dead || revoked[target]);
+    const nl = g('nl', Object.assign({}, T0.pub, { code: true, exp: '30', alias: false, wm: true }));
+    const NLEXP = [['7', '7 天'], ['30', '30 天'], ['90', '90 天'], ['0', '不过期']];
+    const shareMask = st.creating ? nl : tm;
+    const picksOpen = g('picksOpen', false);
+    const allB = [];
+    const picks = sections.filter((sc) => !sc.isList).flatMap((sc) => sc.items.flatMap((it) => it.roles.map((r) => ({ t: (it.org ? it.org + ' · ' : '') + r.titleF.v, bs: r.bullets.filter((b) => b.kc !== 'sol') })))).filter((x) => x.bs.length).map((grp) => ({ t: grp.t, items: grp.bs.map((b) => {
+      allB.push(b.id); const off = !!(tm.hb || {})[b.id];
+      return { t: b.v, on: !off, cls: off ? 'off' : '', toggle: () => upd({ hb: Object.assign({}, tm.hb || {}, { [b.id]: !off }) }, '') };
+    }) }));
+    const offN = allB.filter((id) => (tm.hb || {})[id]).length;
+    const maskList = MASKS.filter(([k]) => shareMask[k]).map((x) => x[1]);
+
+    /* —— 历史版本 —— */
+    const REVS = [
+      { no: 4, at: '2026.12.01 21:04', note: '投递字节前精简项目经历', tpl: 'editorial-split', secs: '' },
+      { no: 3, at: '2026.11.20 09:12', note: '补充 Violet 项目', tpl: 'editorial-split', secs: 'awards,cert' },
+      { no: 2, at: '2026.11.02 22:40', note: '换成双栏模板', tpl: 'editorial-split', secs: 'proj,awards,cert,lang' },
+      { no: 1, at: '2026.10.18 23:55', note: '首次发布', tpl: 'classic-mono', secs: 'proj,awards,cert,lang' },
+    ];
+    const revSel = g('rev', view === 'history' ? 3 : null);
+    const revs = REVS.map((r) => ({ no: r.no, at: r.at, note: r.note, tpl: r.tpl, secs: r.secs, onS: revSel === r.no ? 'true' : 'false', tplName: TPLN[r.tpl], isCur: r.no === ver, on: revSel === r.no,
+      cls: (revSel === r.no ? 'is-on ' : '') + (r.no === ver ? 'is-cur' : ''), pick: () => set({ rev: revSel === r.no ? null : r.no, revAsk: false }),
+      asking: revSel === r.no && !!st.revAsk, idle: !(revSel === r.no && st.revAsk), ask: () => set({ revAsk: true }), no2: () => set({ revAsk: false }),
+      yes: () => { set({ rev: null, revAsk: false, open: null, tpl: r.tpl, dirty: 1 }); flash2('已用第 ' + r.no + ' 版覆盖工作稿', '还没有发布，公开内容仍是第 ' + ver + ' 版'); } }));
+    const rv = REVS.find((r) => r.no === revSel);
+
+        /* —— 导出 —— */
+    const ex = g('ex', view === 'export' ? { draft: { ph: 'render', p: 0.62 } } : {});
+    const runExport = (k) => {
+      const e0 = (this.state.ex || ex)[k] || {};
+      if (e0.ph === 'queue' || e0.ph === 'render') return;
+      if (e0.ph === 'done') { set({ ex: Object.assign({}, this.state.ex || ex, { [k]: { ph: 'done', cached: true, secs: '0.1' } }) }); return; }
+      set({ ex: Object.assign({}, this.state.ex || ex, { [k]: { ph: 'queue', p: 0 } }) });
+      clearInterval(this._iv); let pr = 0;
+      this._p = setTimeout(() => { this._iv = setInterval(() => { pr = Math.min(1, pr + 0.08); const c2 = Object.assign({}, this.state.ex || {}); c2[k] = pr >= 1 ? { ph: 'done', secs: '3.1' } : { ph: 'render', p: pr }; this.setState({ ex: c2 }); if (pr >= 1) { clearInterval(this._iv); flash2('已下载 林间-后端工程师.pdf', 'A4 · 2 页 · 用时 3.1 秒'); } }, 180); }, 500);
+    };
+    const exLine = (k, t, d) => { const e = ex[k] || {}; const st0 = e.ph === 'queue' ? '排队中' : e.ph === 'render' ? '渲染中 ' + Math.round((e.p || 0) * 100) + '%' : e.ph === 'done' ? (e.cached ? '命中缓存 · ' + e.secs + ' 秒' : '已下载 · ' + e.secs + ' 秒') : '';
+      return { t, d, go: () => runExport(k), st: st0, stCls: e.ph === 'done' ? 'ok' : '', busy: e.ph === 'queue' || e.ph === 'render' ? 'true' : 'false', showBar: e.ph === 'queue' || e.ph === 'render', pct: Math.round((e.p || 0) * 100), barStyle: `transform:scaleX(${e.p || 0.02})` }; };
+    const exports = [exLine('draft', '工作稿', '含 ' + dirty + ' 处未发布修改，仅自己可见'), exLine('pub', '发布版 · 第 ' + ver + ' 版', '与公开页、私密链接一致')];
+
+    const publishing = !!st.publishing;
+    const doPublish = () => { if (publishing) return; set({ publishing: true }); setTimeout(() => { this.setState({ publishing: false, open: null, ver: ver + 1, dirty: 0 }); flash2('已发布第 ' + (ver + 1) + ' 版', '公开主简历与 2 条私密链接已更新'); }, 700); };
+    const imTab = g('imTab', view === 'import' ? 'gh' : 'site');
+    const imSel = g('imSel', { inkline: true });
+    const ghLoaded = g('ghLoaded', view === 'import');
+    const PJ = [
+      { id: 'violet', t: 'Violet', d: '多人博客平台 · Go / React / PostgreSQL', st: '已导入', style: 'background:linear-gradient(135deg,#f6c1c7,#b9a2e6)' },
+      { id: 'inkline', t: 'inkline', d: '把文字排成动画的 React 组件库', st: '', style: 'background:linear-gradient(135deg,#d7e6f5,#7d8ea3)' },
+      { id: 'tweet', t: 'react-tweet', d: '离线渲染推文卡片，不依赖官方脚本', st: '', style: 'background:linear-gradient(135deg,#cfe8dc,#2f9e7a)' },
+      { id: 'kite', t: 'Kite Player', d: '站点音乐播放器与歌单同步', st: '', style: 'background:linear-gradient(135deg,#f4e1b5,#d9a21b)' },
+    ];
+    const siteProjects = PJ.map((x) => ({ t: x.t, d: x.d, st: x.st, style: x.style, on: !!imSel[x.id], toggle: () => set({ imSel: Object.assign({}, imSel, { [x.id]: !imSel[x.id] }) }) }));
+    const imCount = imTab === 'gh' ? (ghLoaded ? 1 : 0) : Object.keys(imSel).filter((k) => imSel[k]).length;
+
+    const histOpen = open === 'history';
+    let pp, cap = null;
+    const hbStr = Object.keys(hb).filter((k) => hb[k]).join(',');
+    if (histOpen && rv) { pp = { tpl: rv.tpl, secs: rv.secs, hb: '', phone: false, email: false, wechat: false, loc: false, avatar: false, salary: false, personal: false, alias: false, wm: '' };
+      cap = { t: '第 ' + rv.no + ' 版 · 只读', d: rv.at.slice(0, 10) + ' · ' + rv.note, back: () => set({ rev: null }) }; }
+    else if (mode === 'share') { const m = shareMask; const who = st.creating ? '新链接' : target === 'pub' ? '访客' : tl.t;
+      pp = { tpl: 'editorial-split', secs: ['cert', 'awards'].filter((k) => m[k]).join(','), hb: Object.keys(m.hb || {}).filter((k) => m.hb[k]).join(','), phone: !!m.phone, email: !!m.email, wechat: !!m.wechat, loc: !!m.loc, avatar: !!m.avatar, salary: !!m.salary, personal: !m.personal, alias: !!m.alias, wm: m.wm && target !== 'pub' && !st.creating ? '仅供' + tl.t + '查看' : '' };
+      const hid = maskList.concat(offN && !st.creating ? [offN + ' 条要点'] : []).concat(m.alias ? ['真实公司名'] : []);
+      cap = { t: who + ' 看到的第 ' + ver + ' 版', d: hid.length ? '不显示：' + hid.join('、') : '没有隐藏任何内容', back: null }; }
+    else pp = { tpl, secs: '', hb: hbStr, phone: !!coff.phone, email: !!coff.email, wechat: !!coff.wechat, loc: !!coff.loc, avatar: false, salary: true, personal: false, alias: false, wm: '' };
+    const TPL = [['airy-grid', '留白', '时间左置'], ['timeline', '时间线', '层级清楚'], ['soft-band', '色带', '轻彩色'], ['serif-center', '素笺', '居中衬线'], ['classic-mono', '经典', '悬挂标题'], ['editorial-split', '双栏', '侧栏'], ['compact-ats', '紧凑 ATS', '纯文字']];
+    const pg = st.pg || { count: 2, fill: 0.4 };
+    const pct = Math.round(pg.fill * 100);
+    return {
+      vars, noop, sel, tpl, accent: '#2f5d8a', f: { name: F('name', '林间'), head: F('head', '后端工程师 · Go / PostgreSQL'), sum: F('sum', '六年后端经验，做过支付对账与即时通讯两条高并发链路。习惯先把可观测性搭好再写功能；近两年带 4 人小组，负责 on-call 轮值与故障复盘。') },
+      contacts, intent, sections, hb: Object.keys(hb).filter((k) => hb[k]).join(','), hidePhone: !!coff.phone,
+      selHead: () => set({ sel: 'head' }), selSum: () => set({ sel: 'sum' }),
+      pickPv: this._pvPick = (sec, id) => { const pid = id || sec; set({ sel: pid }); const sc = this._docEl; if (!sc) return; const el = sc.querySelector('[data-pv="' + pid + '"]') || sc.querySelector('[data-item="' + pid + '"]'); if (!el) return;
+        this._lockSync = Date.now() + 900; const top = sc.scrollTop + el.getBoundingClientRect().top - sc.getBoundingClientRect().top - 120;
+        sc.scrollTo({ top: Math.max(0, top), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
+      docRef: this._docRef || (this._docRef = (el) => { this._docEl = el; }),
+      onDocScroll: () => { if (this._raf) return; this._raf = requestAnimationFrame(() => { this._raf = 0; this.syncPreview(); }); },
+      pvIn: () => { this._pvHover = true; }, pvOut: () => { this._pvHover = false; },
+      pzModes: [['fit', '适应'], ['full', '100%']].map(([k, t]) => ({ t, cls: (st.pzMode || 'fit') === k ? 'is-on' : '', pick: () => set({ pzMode: k }) })),
+      pvbCls: st.pzMode === 'full' ? 'is-full' : '',
+      tplName: (TPL.find((x) => x[0] === tpl) || TPL[0])[1], tOpen: !!st.tOpen, toggleT: () => set({ tOpen: !st.tOpen }),
+      tpls: TPL.map(([id, t, m]) => ({ id, t, m, on: tpl === id ? 'true' : 'false', cls: tpl === id ? 'is-on' : '', pick: () => set({ tpl: id, tOpen: false }) })),
+      slashOpen: !!st.slash, slashV: st.slashV || '', openSlash: () => set({ slash: true }), onSlash: (e) => set({ slashV: e.target.value, slash: true, hi: 0 }),
+      slashItems: sl.map(([t, d], i) => ({ t, d, k: i === hi ? '↵' : '', on: i === hi ? 'true' : 'false', go: () => pickSl(t), enter: () => set({ hi: i }) })),
+      slashNone: sl.length === 0, mhl: sl.length ? `transform:translateY(${hi * 40}px)` : 'opacity:0',
+      slashKey: (e) => { if (!st.slash) return; if (e.key === 'ArrowDown') { e.preventDefault(); set({ hi: (hi + 1) % Math.max(1, sl.length) }); } else if (e.key === 'ArrowUp') { e.preventDefault(); set({ hi: (hi - 1 + sl.length) % Math.max(1, sl.length) }); } else if (e.key === 'Enter') { e.preventDefault(); if (sl[hi]) pickSl(sl[hi][0]); } else if (e.key === 'Escape') { set({ slash: false }); } },
+      pz: st.pzMode === 'full' ? 1 : (st.pz || 0.6),
+      pvRef: this._pvRef || (this._pvRef = (el) => { if (!el || this._pvEl === el) return; this._pvEl = el; if (this._ro) this._ro.disconnect(); if (!window.ResizeObserver) return;
+        this._ro = new ResizeObserver(() => { const w = el.clientWidth; const z = Math.round(Math.max(0.45, Math.min(1, (w - 40) / 794)) * 1000) / 1000; if (Math.abs(z - (this.state.pz || 0)) > 0.004) this.setState({ pz: z }); }); this._ro.observe(el); }),
+      pvSel: mode === 'edit' && !(histOpen && rv) ? sel : '', pvHov: mode === 'edit' && !(histOpen && rv) ? (st.hov || '') : '', pvPick: mode === 'edit' && !(histOpen && rv) ? ((sec, id) => this._pvPick(sec, id)) : null,
+      pvTplName: TPLN[pp.tpl] || '', tLocked: mode === 'edit' && !(histOpen && rv) ? 'false' : 'true', tTip: mode === 'edit' && !(histOpen && rv) ? '' : '这里显示的是发布版的模板',
+      pp, cap, isEdit: mode === 'edit', isShare: mode === 'share', noop, stop, closeAll: close, ver, dirty, nextVer: ver + 1, visCount: 7, pageLabel: 'A4 · ' + ((st.pg || {}).count || 2) + ' 页',
+      histOn: histOpen ? 'true' : 'false', revCount: REVS.length,
+      ...(() => { const xs = g('xsel', p.view === 'export' ? 'draft' : 'pub'); const e = ex[xs] || {}; const busy = e.ph === 'queue' || e.ph === 'render';
+        return { xPages: (st.pg || {}).count || 2, xTpl: TPLN[tpl] || '', xBusy: busy ? 'true' : 'false',
+          xopts: [['draft', '工作稿', '含 ' + dirty + ' 处未发布修改，仅自己可见'], ['pub', '发布版 · 第 ' + ver + ' 版', '与公开页、私密链接一致']].map(([k, t, d]) => ({ t, d, draft: k === 'draft', on: xs === k ? 'true' : 'false', cls: xs === k ? 'is-on' : '', pick: () => set({ xsel: k }) })),
+          xgo: () => runExport(xs), xBar: busy ? `transform:scaleX(${e.p || 0.03})` : 'transform:scaleX(0)', xgoCls: e.ph === 'done' ? 'is-done' : '',
+          xgoT: e.ph === 'queue' ? '排队中…' : e.ph === 'render' ? '正在生成 ' + Math.round((e.p || 0) * 100) + '%' : e.ph === 'done' ? (e.cached ? '已下载 · 命中缓存 0.1 秒' : '已下载 · 用时 ' + e.secs + ' 秒') : '下载 PDF' }; })(),
+      histCls: histOpen ? 'is-on' : '', openHistory: () => set({ open: histOpen ? null : 'history', rev: null }),
+      shareOn: mode === 'share' ? 'true' : 'false', shareCls: mode === 'share' ? 'is-on' : '', toggleShare: () => set({ mode: mode === 'share' ? 'edit' : 'share', open: null }),
+      expOpen: open === 'export', expCls: open === 'export' ? 'is-on' : '', toggleExport: () => set({ open: open === 'export' ? null : 'export' }), exports,
+      openPublish: () => set({ open: 'publish' }), pubOpen: open === 'publish', pubNote: g('pubNote', ''), onPubNote: (e) => set({ pubNote: e.target.value }),
+      doPublish, publishing: publishing ? 'true' : 'false', pubBtn: publishing ? '发布中…' : '发布',
+      conflict: g('conflict', !!p.conflict), conflictLoad: () => { set({ conflict: false }); flash2('已载入第 15 版工作稿', '你的 2 处修改已放弃'); }, conflictMine: () => { set({ conflict: false }); flash2('已用你的修改覆盖', '工作稿现为第 16 版'); },
+      openImport: () => set({ open: 'import' }),
+      tPub: { cls: target === 'pub' && !st.creating && !st.created ? 'is-on' : '', pick: () => set({ target: 'pub', creating: false, created: false, revokeAsk: false }) },
+      pubState: pubOn ? '公开中' : '未公开', links, liveLinks,
+      newLink: () => set({ creating: true, created: false }), creating: !!st.creating, created: !!st.created,
+      nlName: g('nlName', ''), onNlName: (e) => set({ nlName: e.target.value }),
+      nlExp: NLEXP.map(([k, t]) => ({ t, cls: nl.exp === k ? 'is-on' : '', pick: () => set({ nl: Object.assign({}, nl, { exp: k }) }) })),
+      nlCode: !!nl.code, toggleNlCode: () => set({ nl: Object.assign({}, nl, { code: !nl.code }) }), nlPdf: !!nl.pdf, toggleNlPdf: () => set({ nl: Object.assign({}, nl, { pdf: !nl.pdf }) }),
+      nlVisGroups: mkVis(nl, (k) => set({ nl: Object.assign({}, nl, { [k]: !nl[k] }) })), visGroups, cancelNew: () => set({ creating: false }),
+      createLink: () => { const t = (st.nlName || '').trim() || '未命名链接'; set({ creating: false, created: true, nlTitle: t, newLinks: (st.newLinks || []).concat([{ id: 'n' + Date.now(), t, d: (nl.code ? '访问码 · ' : '') + (nl.exp === '0' ? '不过期' : nl.exp + ' 天后到期'), url: 'xunrua.top/r/Hq3vN8sLe2', v: '0 浏览', last: '刚刚', lock: nl.code }]) }); },
+      nlTitle: st.nlTitle || '', doneNew: () => set({ created: false, nlName: '' }), copy: () => flash2('已复制', '链接已复制到剪贴板'),
+      showCfg: mode === 'share' && !st.creating && !st.created,
+      cfgTitle: target === 'pub' ? '公开主简历的设置' : '「' + tl.t + '」的设置', cfgIsPub: target === 'pub', cfgIsLink: target !== 'pub' && !isDeadT, cfgWho: tl.t,
+      cfgUrl: tl.url, cfgPdf: !!tm.pdf, toggleCfgPdf: () => upd({ pdf: !tm.pdf }, tm.pdf ? '对方不能再下载 PDF' : '对方可以下载 PDF'),
+      cfgReal: !tm.alias, cfgMetaLine: target === 'pub' ? 'xunrua.top/users/linjian/resume · 本月 86 次浏览' : tl.d + ' · ' + tl.v + ' · 最近 ' + tl.last, picksBtn: picksOpen ? '收起' : '挑选', toggleCfgAlias: () => upd({ alias: !tm.alias }, tm.alias ? '显示真实公司名' : '当前公司显示为代称'),
+      cfgWm: !!tm.wm, toggleCfgWm: () => upd({ wm: !tm.wm }, tm.wm ? '已去掉页脚水印' : '每页页脚加上「仅供' + tl.t + '查看」'),
+      picksOpen, togglePicks: () => set({ picksOpen: !picksOpen }), picksChev: picksOpen ? 'transform:rotate(180deg)' : '', picks, pickSummary: '显示 ' + (allB.length - offN) + ' / ' + allB.length + ' 条',
+      pubOn, togglePub: () => { set({ pubOn: !pubOn }); flash2(pubOn ? '已取消公开' : '已设为公开主简历', pubOn ? '个人主页不再显示简历入口' : 'xunrua.top/users/linjian/resume'); },
+      revokeAsk: !!st.revokeAsk, revokeIdle: !st.revokeAsk, revokeAskGo: () => set({ revokeAsk: true }), revokeNo: () => set({ revokeAsk: false }),
+      revokeYes: () => { set({ revokeAsk: false, revoked: Object.assign({}, revoked, { [target]: true }) }); flash2('链接已吊销', '再打开会显示「链接不存在或已失效」'); },
+      histOpen, revs, draftRvCls: revSel == null ? 'is-on' : '', pickDraft: () => set({ rev: null }),
+      imOpen: open === 'import', imSite: imTab === 'site', imGh: imTab === 'gh', imSiteCls: imTab === 'site' ? 'is-on' : '', imGhCls: imTab === 'gh' ? 'is-on' : '',
+      imToSite: () => set({ imTab: 'site' }), imToGh: () => set({ imTab: 'gh' }), siteProjects,
+      ghUrl: g('ghUrl', 'https://github.com/linjian/kite-queue'), onGhUrl: (e) => set({ ghUrl: e.target.value, ghLoaded: false }),
+      ghFetch: () => { set({ ghBusy: true }); setTimeout(() => this.setState({ ghBusy: false, ghLoaded: true }), 600); }, ghBtn: st.ghBusy ? '读取中…' : '读取', ghLoaded,
+      imNone: imCount ? 'false' : 'true', imBtn: imCount ? '导入 ' + imCount + ' 个项目' : '导入',
+      doImport: () => { set({ open: null, sel: 'p1', mode: 'edit' }); flash2('已导入 ' + imCount + ' 个项目', '加在「项目」末尾'); },
+      toast: st.toast || '', canUndoDel: !!(st.undoIds && st.undoIds.length), undoDel: () => { const d = Object.assign({}, this.state.del || {}); (this.state.undoIds || []).forEach((x) => { delete d[x]; }); this.setState({ del: d, toast: '', undoIds: null }); },
+      hov: st.hov || '', saveCls: st.saving ? 'is-saving' : '', saveText: st.saving ? '保存中…' : st.edited ? '已保存 · 刚刚 · 4 处修改未发布' : '已保存 · 3 处修改未发布',
+      onEdit: () => { if (!this.state.saving) this.setState({ saving: true, edited: true }); clearTimeout(this._sv); this._sv = setTimeout(() => this.setState({ saving: false }), 900); },
+      noUndo: st.edited ? 'false' : 'true', undo: () => set({ edited: false }),
+      pg, pgFill: pct, fillText: pct >= 90 ? pg.count + ' 页都排满了' : '最后一页用了 ' + pct + '%', canSqueeze: pg.count > 1 && pct < 45 && g('mode', p.view === 'share' ? 'share' : 'edit') === 'edit' && !(g('open', null) === 'history'), toCompact: noop,
+      onPages: (o) => { const c = this.state.pg; if (!c || c.count !== o.count || Math.abs(c.fill - o.fill) > 0.01) this.setState({ pg: o }); },
+    };
+  }
+}
+</script>
+</body>
+</html>
