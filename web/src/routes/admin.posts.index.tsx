@@ -1277,18 +1277,19 @@ function TagFilter({
 						})
 					)}
 				</div>
-				{selected.length > 0 ? (
-					<div className="border-t p-2">
-						<Button
-							variant="ghost"
-							size="sm"
-							className="w-full"
-							onClick={() => onChange([])}
-						>
-							清除全部
-						</Button>
-					</div>
-				) : null}
+				<div className="flex items-center justify-between border-t p-2">
+					<Button
+						variant="ghost"
+						size="sm"
+						disabled={selected.length === 0}
+						onClick={() => onChange([])}
+					>
+						清除
+					</Button>
+					<Button variant="secondary" size="sm" onClick={() => setOpen(false)}>
+						完成
+					</Button>
+				</div>
 			</PopoverContent>
 		</Popover>
 	);
