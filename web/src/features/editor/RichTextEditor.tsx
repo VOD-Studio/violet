@@ -74,7 +74,11 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 		// 画布模式下的块级悬浮操作槽状态（+ 插入 / ⋮⋮ 拖动排序与块操作菜单）
 		const [hoveredBlock, setHoveredBlock] = useState<HoveredBlock | null>(null);
 		const [blockMenuOpen, setBlockMenuOpen] = useState(false);
-		const [blockDragging, setBlockDragging] = useState(false);
+		// 用同步 ref 记录手柄按住/拖拽期，避免 pointerdown 后鼠标微移越过左缘触发 mouseleave 卸载手柄
+		const blockInteractionLockedRef = useRef(false);
+		const handleBlockInteractionLock = useCallback((locked: boolean) => {
+			blockInteractionLockedRef.current = locked;
+		}, []);
 
 		const handlePickImage = useCallback(() => {
 			if (onPickImageRef.current) {
@@ -236,19 +240,20 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 
 		const handleCanvasMouseMove = useCallback(
 			(e: React.MouseEvent<HTMLDivElement>) => {
-				if (!isCanvas || !editor || blockMenuOpen || blockDragging) return;
+				if (!isCanvas || !editor || blockMenuOpen || blockInteractionLockedRef.current)
+					return;
 				const hit = resolveHoveredBlock(editor, e.clientY, e.currentTarget);
 				if (!hit) return;
 				setHoveredBlock((prev) =>
 					prev && prev.index === hit.index && prev.top === hit.top ? prev : hit,
 				);
 			},
-			[isCanvas, editor, blockMenuOpen, blockDragging],
+			[isCanvas, editor, blockMenuOpen],
 		);
 
 		const handleCanvasMouseLeave = useCallback(() => {
-			if (!blockMenuOpen && !blockDragging) setHoveredBlock(null);
-		}, [blockMenuOpen, blockDragging]);
+			if (!blockMenuOpen && !blockInteractionLockedRef.current) setHoveredBlock(null);
+		}, [blockMenuOpen]);
 
 		return (
 			<div
@@ -310,10 +315,11 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 							<EditorBlockGutter
 								editor={editor}
 								wrapper={scrollContainer}
+								scrollTarget={autoGrow ? scrollTarget : scrollContainer}
 								block={hoveredBlock}
 								menuOpen={blockMenuOpen}
 								onMenuOpenChange={setBlockMenuOpen}
-								onDraggingChange={setBlockDragging}
+								onInteractionLockChange={handleBlockInteractionLock}
 								onClear={() => setHoveredBlock(null)}
 							/>
 						) : null}

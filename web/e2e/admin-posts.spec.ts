@@ -635,18 +635,20 @@ test("写文章工作台：实时预览、转载原文与逐篇互动开关落�
 	const gutter = page.getByTestId("editor-block-gutter");
 	await expect(gutter).toBeVisible();
 
-	// 按住 ⋮⋮ 将第一段拖到第二段下方，直接完成排序
+	// 按住 ⋮⋮ 先向左滑出编辑区左缘再向下拖到第二段下方（回归：越过左缘不能卸载手柄丢掉拖拽效果）
 	const grip = gutter.getByRole("button", { name: "块操作" });
 	const gripBox = await grip.boundingBox();
 	const secondBox = await secondBlock.boundingBox();
 	if (!gripBox || !secondBox) throw new Error("未获取到块手柄或段落位置");
 	await page.mouse.move(gripBox.x + gripBox.width / 2, gripBox.y + gripBox.height / 2);
 	await page.mouse.down();
-	await page.mouse.move(gripBox.x + gripBox.width / 2, secondBox.y + secondBox.height + 8, {
+	await page.mouse.move(gripBox.x - 40, secondBox.y + secondBox.height + 8, {
 		steps: 6,
 	});
+	await expect(page.getByTestId("editor-block-drag-ghost")).toBeVisible();
 	await expect(page.getByTestId("editor-block-drop-line")).toBeVisible();
 	await page.mouse.up();
+	await expect(page.getByTestId("editor-block-drag-ghost")).toHaveCount(0);
 	await expect(prose.locator("p").first()).toContainText("第二段可拖动排序");
 	await expect(prose.locator("p").nth(1)).toContainText("这是一段实时预览正文");
 
