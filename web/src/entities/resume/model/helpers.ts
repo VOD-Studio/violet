@@ -189,3 +189,13 @@ export function formatResumeDateRange(
 	}
 	return s || e || currentLabel;
 }
+
+/**
+ * 提取简历接口异常中的可读错误文案。
+ */
+export function resumeErrorMessage(err: unknown, fallback: string): string {
+	if (err instanceof Error && err.message.trim()) {
+		return err.message;
+	}
+	return fallback;
+}
