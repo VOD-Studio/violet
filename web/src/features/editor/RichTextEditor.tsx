@@ -30,6 +30,7 @@ import { buildEmbedSlashItems, buildSlashItems } from "./slash-menu/slash-items"
 import { EditorToolbar } from "./toolbar/EditorToolbar";
 import { TableToolbar } from "./toolbar/TableToolbar";
 import type { ImportUrlOpts, RichTextEditorHandle, RichTextEditorProps } from "./types";
+import { EditorBlockGutter, type HoveredBlock, resolveHoveredBlock } from "./ui/EditorBlockGutter";
 import { EmbedInsertDialog } from "./ui/EmbedInsertDialog";
 import { ImportUrlButton } from "./ui/ImportUrlButton";
 import { MarkdownSourceEditor } from "./ui/MarkdownSourceEditor";
@@ -70,6 +71,9 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 		const features = useMemo(() => resolveFeatures(disabledFeatures), [disabledFeatures]);
 		// Slash 菜单选中的文章嵌入，非 null 时打开它的选择弹层
 		const [embedPick, setEmbedPick] = useState<ArticleEmbedDefinition | null>(null);
+		// 画布模式下的块级悬浮操作槽状态（+ 插入 / ⋮⋮ 块操作菜单）
+		const [hoveredBlock, setHoveredBlock] = useState<HoveredBlock | null>(null);
+		const [blockMenuOpen, setBlockMenuOpen] = useState(false);
 
 		const handlePickImage = useCallback(() => {
 			if (onPickImageRef.current) {
@@ -229,10 +233,26 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 			});
 		};
 
+		const handleCanvasMouseMove = useCallback(
+			(e: React.MouseEvent<HTMLDivElement>) => {
+				if (!isCanvas || !editor || blockMenuOpen) return;
+				const hit = resolveHoveredBlock(editor, e.clientY, e.currentTarget);
+				if (!hit) return;
+				setHoveredBlock((prev) =>
+					prev && prev.index === hit.index && prev.top === hit.top ? prev : hit,
+				);
+			},
+			[isCanvas, editor, blockMenuOpen],
+		);
+
+		const handleCanvasMouseLeave = useCallback(() => {
+			if (!blockMenuOpen) setHoveredBlock(null);
+		}, [blockMenuOpen]);
+
 		return (
 			<div
 				className={cn(
-					"flex flex-col",
+					"flex min-w-0 flex-col",
 					isCanvas
 						? "bg-transparent"
 						: "overflow-hidden rounded-lg border border-edge-hairline bg-background",
@@ -277,12 +297,23 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 				) : (
 					<div
 						ref={setScrollContainer}
+						onMouseMove={isCanvas ? handleCanvasMouseMove : undefined}
+						onMouseLeave={isCanvas ? handleCanvasMouseLeave : undefined}
 						className={cn(
-							"relative",
+							"relative min-w-0",
 							isCanvas ? "px-2 py-1" : "px-4 py-3",
 							!autoGrow && "flex-1 overflow-y-auto",
 						)}
 					>
+						{isCanvas && editor ? (
+							<EditorBlockGutter
+								editor={editor}
+								block={hoveredBlock}
+								menuOpen={blockMenuOpen}
+								onMenuOpenChange={setBlockMenuOpen}
+								onClear={() => setHoveredBlock(null)}
+							/>
+						) : null}
 						{editor ? (
 							<EditorBubbleMenu
 								editor={editor}
