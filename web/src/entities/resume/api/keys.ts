@@ -1,0 +1,15 @@
+import type { PageQuery } from "@shared/api/types";
+
+/** 简历域 TanStack Query key 工厂 */
+export const resumeKeys = {
+	all: ["resumes"] as const,
+	mineList: () => [...resumeKeys.all, "mine", "list"] as const,
+	mineDetail: (id: string) => [...resumeKeys.all, "mine", "detail", id] as const,
+	revisions: (id: string) => [...resumeKeys.all, "mine", "revisions", id] as const,
+	sitePublic: () => [...resumeKeys.all, "public", "site"] as const,
+	userPublic: (username: string) =>
+		[...resumeKeys.all, "public", "user", username.toLowerCase()] as const,
+	adminSettings: () => [...resumeKeys.all, "admin", "settings"] as const,
+	adminPublicList: (query: PageQuery & { q?: string }) =>
+		[...resumeKeys.all, "admin", "public", query] as const,
+};
