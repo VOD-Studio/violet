@@ -55,6 +55,7 @@ type Container struct {
 	Journal         *JournalContainer
 	Publication     *PublicationContainer
 	Persona         *PersonaContainer
+	Resume          *ResumeContainer
 	Notification    *NotificationContainer
 	Chat            *ChatContainer
 	CustomEmoji     *CustomEmojiContainer
@@ -140,6 +141,7 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 	journal := NewJournalContainer(db, note.Service, settings.Store)
 	publication := NewPublicationContainer(db, []byte(cfg.ResourceSigningKey))
 	persona := NewPersonaContainer(db)
+	resume := NewResumeContainer(db, settings.Store, bus)
 	mcp := NewMCPContainer(apiToken.TokenLookup, post.PostService, tag.TagService, subscription.SubscriptionService, comment.CommentService, series.SeriesService, note.Service, media.UploadService,
 		roadmap.Service, roadmap.RelationService, content.ProjectService, newMCPOperatorResolver(gormrepo.NewUserRepository(db)))
 	codeRunner := NewCodeRunnerContainer(rdb, policies, cfg.CodeRunner)
@@ -164,7 +166,7 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 		OMPUsage: ompUsage,
 		Media:    media, CodeRunner: codeRunner, Image: image, Tweet: tweet, FriendLink: friendLink,
 		PublicProfile: publicProfile,
-		Series:        series, Gallery: gallery, Note: note, Journal: journal, Publication: publication, Persona: persona, Notification: notification, Chat: chat, CustomEmoji: customEmoji,
+		Series:        series, Gallery: gallery, Note: note, Journal: journal, Publication: publication, Persona: persona, Resume: resume, Notification: notification, Chat: chat, CustomEmoji: customEmoji,
 		LinkPreview: linkPreview, Presence: presence, Window: window,
 	}
 	return c, roleCleanup, nil

@@ -15,6 +15,7 @@ import (
 	presencehttp "blog-api/internal/interfaces/http/handler/presence"
 	publicationhttp "blog-api/internal/interfaces/http/handler/publication"
 	profilehttp "blog-api/internal/interfaces/http/handler/publicprofile"
+	resumehttp "blog-api/internal/interfaces/http/handler/resume"
 	settingshttp "blog-api/internal/interfaces/http/handler/settings"
 	siteidentityhttp "blog-api/internal/interfaces/http/handler/siteidentity"
 	siteimpressionhttp "blog-api/internal/interfaces/http/handler/siteimpression"
@@ -53,6 +54,7 @@ func fullRouterDeps() *Deps {
 		SiteImpression:         &siteimpressionhttp.Handler{},
 		Publication:            &publicationhttp.Handler{},
 		PublicProfile:          &profilehttp.Handler{},
+		Resume:                 &resumehttp.Handler{},
 		Music:                  &musichttp.Handler{},
 		OMPUsage:               &ompusagehttp.Handler{},
 		OMPUsageAuth:           identity,

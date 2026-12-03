@@ -180,6 +180,7 @@ func buildRoutingDeps(cfg *config.Config, redisClient *redis.Client, c *Containe
 		Journal:                c.Journal.Handler,
 		Publication:            c.Publication.Handler,
 		Persona:                c.Persona.Handler,
+		Resume:                 c.Resume.Handler,
 		Notification:           c.Notification.NotificationHandler,
 		NotificationStream:     c.Notification.StreamHandler,
 		Chat:                   c.Chat.ChatHandler,

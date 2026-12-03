@@ -111,6 +111,7 @@ func build() (*openapi3.T, error) {
 	registerJournalPaths(t)
 	registerPublicationPaths(t)
 	registerPersonaPaths(t)
+	registerResumePaths(t)
 	registerChatPaths(t)
 	registerAdminChatBadgePaths(t)
 	registerBotPaths(t)
