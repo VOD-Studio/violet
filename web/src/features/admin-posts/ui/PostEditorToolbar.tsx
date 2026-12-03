@@ -19,6 +19,7 @@ import {
 	Ellipsis,
 	Eye,
 	FileEdit,
+	History,
 	Link2,
 	Maximize2,
 	Minimize2,
@@ -51,6 +52,8 @@ export interface PostEditorToolbarProps {
 	status?: string;
 	/** 右侧栏选中的发布意图，与主按钮文案实时联动 */
 	publishMode?: EditorPublishMode;
+	/** 覆盖主按钮文案（如编辑已排期文章未改时间或仅具编辑权限时显示「保存修改」） */
+	primaryLabel?: string;
 	slug?: string;
 	/** 画布模式下格式工具栏是否展开 */
 	formatBarOpen?: boolean;
@@ -60,10 +63,8 @@ export interface PostEditorToolbarProps {
 	onToggleSourceMode?: () => void;
 	onExportMarkdown?: () => void;
 	onBack: () => void;
-	/** 执行当前 publishMode 对应的主提交动作（保存草稿 / 发布 / 定时发布） */
+	/** 执行当前 publishMode 对应的主提交动作（保存草稿 / 发布 / 定时发布 / 保存修改） */
 	onPrimaryAction?: () => void;
-	/** 仅在编辑非草稿文章时提供：只保存正文/元信息，不变更发布状态与排期 */
-	onSaveContentOnly?: () => void;
 	onSaveInPlace?: () => void;
 	onPublishNow?: () => void;
 	onSelectSchedule?: () => void;
@@ -97,6 +98,7 @@ export function PostEditorToolbar({
 	hasLocalBackup = false,
 	status,
 	publishMode = "draft",
+	primaryLabel: primaryLabelProp,
 	slug,
 	formatBarOpen = false,
 	onToggleFormatBar,
@@ -105,7 +107,6 @@ export function PostEditorToolbar({
 	onExportMarkdown,
 	onBack,
 	onPrimaryAction,
-	onSaveContentOnly,
 	onSaveInPlace,
 	onPublishNow,
 	onSelectSchedule,
@@ -143,13 +144,14 @@ export function PostEditorToolbar({
 	})();
 
 	const primaryLabel =
-		publishMode === "scheduled"
+		primaryLabelProp ??
+		(publishMode === "scheduled"
 			? "定时发布"
 			: publishMode === "published"
 				? isEdit && status === "published"
 					? "更新发布"
 					: "发布"
-				: "保存草稿";
+				: "保存草稿");
 
 	const moreMenuItems = (includeMobileSettings: boolean) => (
 		<>
@@ -200,7 +202,7 @@ export function PostEditorToolbar({
 			)}
 			{isEdit && onOpenVersions && (
 				<DropdownMenuItem onClick={onOpenVersions} disabled={isDisabled}>
-					历史版本
+					<History /> 历史版本
 				</DropdownMenuItem>
 			)}
 			<DropdownMenuItem
@@ -327,17 +329,6 @@ export function PostEditorToolbar({
 					<DropdownMenuContent align="end">{moreMenuItems(true)}</DropdownMenuContent>
 				</DropdownMenu>
 
-				{onSaveContentOnly && (
-					<Button
-						variant={onPrimaryAction ? "ghost" : "primary"}
-						size="sm"
-						onClick={onSaveContentOnly}
-						disabled={isDisabled}
-					>
-						保存修改
-					</Button>
-				)}
-
 				{onPrimaryAction && (
 					<div className="inline-flex items-center gap-px">
 						<Button
@@ -378,7 +369,9 @@ export function PostEditorToolbar({
 								{onSaveInPlace && (
 									<DropdownMenuItem onClick={onSaveInPlace}>
 										<FileEdit />
-										保存为草稿（⌘S）
+										{isEdit && status !== "draft"
+											? "保存修改（⌘S）"
+											: "保存为草稿（⌘S）"}
 									</DropdownMenuItem>
 								)}
 								{isEdit && status === "scheduled" && onRevertDraft && (

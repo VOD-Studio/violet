@@ -602,6 +602,12 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 		return date.toISOString();
 	};
 
+	const originalScheduleText = existing?.scheduled_at
+		? formatPickerValue(new Date(existing.scheduled_at), "datetime")
+		: "";
+	const scheduleUnchanged =
+		scheduled && publishMode === "scheduled" && scheduleInput === originalScheduleText;
+
 	const handlePrimaryAction = () => {
 		if (!canPublish) {
 			void submit(undefined)();
@@ -612,7 +618,14 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 			return;
 		}
 		if (publishMode === "published") {
-			void submit({ status: "published" })();
+			void submit(
+				isEdit && currentStatus === "published" ? undefined : { status: "published" },
+			)();
+			return;
+		}
+		if (scheduleUnchanged) {
+			// 编辑已排期文章且未改计划时间：仅保存正文与设置，不动原排期
+			void submit(undefined)();
 			return;
 		}
 		// publishMode === "scheduled"：先校验文章表单（标题/slug），再校验内联定时时间并提交
@@ -911,6 +924,11 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 				hasLocalBackup={hasLocalBackup}
 				status={existing?.status}
 				publishMode={publishMode}
+				primaryLabel={
+					(!canPublish && isEdit && currentStatus !== "draft") || scheduleUnchanged
+						? "保存修改"
+						: undefined
+				}
 				slug={slugValue}
 				formatBarOpen={formatBarOpen}
 				onToggleFormatBar={() => setFormatBarOpen((v) => !v)}
@@ -918,14 +936,7 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 				onToggleSourceMode={() => editorRef.current?.toggleSourceMode()}
 				onExportMarkdown={() => editorRef.current?.exportMarkdown()}
 				onBack={() => navigate({ to: "/admin/posts" })}
-				onPrimaryAction={
-					canSave && (canPublish || !isEdit || currentStatus === "draft")
-						? handlePrimaryAction
-						: undefined
-				}
-				onSaveContentOnly={
-					canSave && isEdit && currentStatus !== "draft" ? submit() : undefined
-				}
+				onPrimaryAction={canSave ? handlePrimaryAction : undefined}
 				onSaveInPlace={canSave ? submit(undefined, { stay: true }) : undefined}
 				onPublishNow={canPublish ? submit({ status: "published" }) : undefined}
 				onSelectSchedule={
