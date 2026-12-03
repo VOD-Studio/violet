@@ -202,6 +202,8 @@ func NewAdminRouter(d *Deps) chi.Router {
 			r.Patch("/batch-status", commentH.BatchUpdateStatus)
 			r.Post("/{id}/reply", commentH.AdminReply)
 		})
+		r.With(middleware.RequirePermission(perm, permission.ModerationManage.String())).
+			Post("/{id}/blacklist", commentH.BlacklistAuthor)
 	})
 
 	// 文章管理（读：post:view；写：权限下放应用层，所有权 + 权限码判定）

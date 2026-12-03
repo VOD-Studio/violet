@@ -460,4 +460,31 @@ func registerCommentPaths(t *openapi3.T) {
 			404, errorResponse("评论不存在"),
 		),
 	})
+
+	post(t, "/admin/comments/{id}/blacklist", &openapi3.Operation{
+		Tags:        []string{"评论管理"},
+		Summary:     "一键拉黑评论作者",
+		Description: "将评论作者的 IP Hash、邮箱或邮箱域名加入内容风控黑名单。需 moderation:manage 权限。",
+		Security:    securityAdmin(),
+		Parameters:  openapi3.Parameters{pathStrParam("id", "评论 ID（UUID）"), csrfHeaderParam()},
+		RequestBody: &openapi3.RequestBodyRef{Value: &openapi3.RequestBody{
+			Required:    true,
+			Description: "拉黑维度与原因",
+			Content: openapi3.Content{
+				"application/json": {Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{
+					Type:     &openapi3.Types{openapi3.TypeObject},
+					Required: []string{"kind"},
+					Properties: openapi3.Schemas{
+						"kind":   strEnum("拉黑维度", "ip_hash", "email", "email_domain"),
+						"reason": optStr("原因说明"),
+					},
+				}}},
+			},
+		}},
+		Responses: responses(
+			201, messageResponse("已加入内容风控黑名单"),
+			400, errorResponse("缺少对应标识或参数无效"),
+			404, errorResponse("评论不存在"),
+		),
+	})
 }

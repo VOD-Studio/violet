@@ -13,6 +13,7 @@ import (
 
 	appcomment "blog-api/internal/application/comment"
 	domaincomment "blog-api/internal/domain/comment"
+	domainmod "blog-api/internal/domain/moderation"
 	domainpost "blog-api/internal/domain/post"
 	"blog-api/internal/domain/shared"
 	domainuser "blog-api/internal/domain/user"
@@ -39,6 +40,7 @@ type commentService interface {
 	GetDetail(ctx context.Context, id string) (appcomment.AdminCommentDTO, error)
 	BatchUpdateStatus(ctx context.Context, ids []string, status string) (int64, error)
 	AdminReply(ctx context.Context, in appcomment.AdminReplyInput) (appcomment.AdminReplyResult, error)
+	BlacklistAuthor(ctx context.Context, commentID string, kind domainmod.BlacklistKind, reason string) (domainmod.BlacklistEntry, error)
 	Approve(ctx context.Context, id string) error
 	MarkSpam(ctx context.Context, id string) error
 	Delete(ctx context.Context, id string) error
@@ -482,6 +484,31 @@ func (h *Handler) AdminReply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.RespondCreated(w, res)
+}
+
+type blacklistAuthorRequest struct {
+	Kind   domainmod.BlacklistKind `json:"kind" validate:"required,oneof=ip_hash email email_domain"`
+	Reason string                  `json:"reason"`
+}
+
+// BlacklistAuthor 将评论作者的 IP Hash / 邮箱 / 邮箱域名一键加入内容风控黑名单。
+func (h *Handler) BlacklistAuthor(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var req blacklistAuthorRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	if err := h.validate.Struct(req); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	entry, err := h.svc.BlacklistAuthor(r.Context(), id, req.Kind, req.Reason)
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondCreated(w, entry)
 }
 
 // Approve 审核通过

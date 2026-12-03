@@ -140,6 +140,8 @@ type CommentRepository interface {
 	CountPending(ctx context.Context) (int64, error)
 	// CountByStatus 按审核状态聚合统计评论数（支持叠加 anchor 维度筛选）
 	CountByStatus(ctx context.Context, anchorFilter AnchorFilter) (StatusCounts, error)
+	// CountApprovedByUser 统计指定登录用户历史上已通过审核的评论数（用于风控信任免审判定）
+	CountApprovedByUser(ctx context.Context, userID shared.ID) (int64, error)
 	// CountByPostAndAnon 统计某文章下某匿名身份已留存的评论数。
 	//
 	// 匿名身份 = (ipHash, email) 双因子：同 IP 不同 email 算不同身份（解决 NAT 误伤），

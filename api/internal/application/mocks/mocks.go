@@ -369,6 +369,11 @@ func (m *MockCommentRepository) CountByStatus(ctx context.Context, anchorFilter 
 	return args.Get(0).(domaincomment.StatusCounts), args.Error(1)
 }
 
+func (m *MockCommentRepository) CountApprovedByUser(ctx context.Context, userID shared.ID) (int64, error) {
+	args := m.Called(ctx, userID)
+	return args.Get(0).(int64), args.Error(1)
+}
+
 func (m *MockCommentRepository) CountByPostAndAnon(ctx context.Context, postID shared.ID, ipHash, email string) (int64, error) {
 	args := m.Called(ctx, postID, ipHash, email)
 	return args.Get(0).(int64), args.Error(1)

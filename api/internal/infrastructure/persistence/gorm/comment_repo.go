@@ -31,6 +31,12 @@ func commentToPO(c *comment.Comment) (model.Comment, error) {
 	} else {
 		picturesJSON = []byte("[]")
 	}
+	var hitsJSON []byte
+	if len(c.ModerationHits()) > 0 {
+		hitsJSON, _ = json.Marshal(c.ModerationHits())
+	} else {
+		hitsJSON = []byte("[]")
+	}
 	var parentID *interface{}
 	_ = parentID
 
@@ -40,6 +46,7 @@ func commentToPO(c *comment.Comment) (model.Comment, error) {
 		AuthorURL: c.AuthorURL(), AvatarURL: c.AvatarURL(),
 		Body: c.Body(), Pictures: picturesJSON,
 		Status: c.Status(), IPHash: c.IPHash(), UserAgent: c.UserAgent(), IsAI: c.IsAI(),
+		ModerationHits: hitsJSON,
 	}
 	po.PostID = c.PostID().UUID()
 	if p := c.ParentID(); p != nil {
@@ -100,7 +107,7 @@ func commentToDomain(po model.Comment) (*comment.Comment, error) {
 			BlockHashSync: derefStr(po.AnchorBlockTextHash),
 		}
 	}
-	return comment.ReconstructComment(
+	c := comment.ReconstructComment(
 		domainshared.MustParseID(po.ID.String()),
 		domainshared.MustParseID(po.PostID.String()),
 		userID,
@@ -109,7 +116,14 @@ func commentToDomain(po model.Comment) (*comment.Comment, error) {
 		po.AuthorName, po.AuthorEmail, po.AuthorURL, po.AvatarURL,
 		po.Body, pictures, po.Status, po.IPHash, po.UserAgent, po.IsAI,
 		po.CreatedAt, po.UpdatedAt,
-	), nil
+	)
+	if len(po.ModerationHits) > 0 {
+		var hits []comment.ModerationHit
+		if err := json.Unmarshal(po.ModerationHits, &hits); err == nil && len(hits) > 0 {
+			c.SetModerationHits(hits)
+		}
+	}
+	return c, nil
 }
 
 // derefStr 安全解引用 *string，nil 返回空串。
@@ -405,6 +419,17 @@ func (r *CommentRepository) CountByStatus(ctx context.Context, anchorFilter comm
 		}
 	}
 	return counts, nil
+}
+
+// CountApprovedByUser 统计指定登录用户历史已过审评论数（用于信任免审）
+func (r *CommentRepository) CountApprovedByUser(ctx context.Context, userID domainshared.ID) (int64, error) {
+	var count int64
+	if err := r.db.WithContext(ctx).Model(&model.Comment{}).
+		Where("created_by = ? AND status = ?", userID.UUID(), comment.StatusApproved).
+		Count(&count).Error; err != nil {
+		return 0, domainshared.Internal("统计用户历史过审评论失败", err)
+	}
+	return count, nil
 }
 
 // commentWithPostRow 用于 join posts 表的查询结果

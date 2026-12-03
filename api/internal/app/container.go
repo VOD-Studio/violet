@@ -116,6 +116,7 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 	presence := NewPresenceContainer(db, bus)
 	moderation := NewModerationContainer(ctx, db, rdb)
 	comment := NewCommentContainer(db, rdb, emailSender, settings.Service, customEmoji.Service, bus)
+	comment.CommentService.WithModeration(moderation.Service, moderation.Service)
 	post := NewPostContainer(db, permissionChecker, settings.Store, bus, cfg.UploadPathPrefix)
 	tag := NewTagContainer(db)
 	github := NewGitHubContainer(settings.Store)

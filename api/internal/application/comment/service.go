@@ -12,6 +12,7 @@ import (
 
 	appshared "blog-api/internal/application/shared"
 	domain "blog-api/internal/domain/comment"
+	domainmod "blog-api/internal/domain/moderation"
 	post "blog-api/internal/domain/post"
 	"blog-api/internal/domain/shared"
 	user "blog-api/internal/domain/user"
@@ -165,6 +166,8 @@ type Service struct {
 	emojiLookup EmojiLookup
 	sitePolicy  SitePolicy
 	bus         appshared.EventBus
+	guard       ModerationGuard
+	blacklist   BlacklistWriter
 }
 
 // ArticleLookup 仅取公开可见文章正文，避免评论用例依赖整个文章仓储。
@@ -229,7 +232,7 @@ func (s *Service) AnnotationSummary(ctx context.Context, postID, viewerUserID, p
 	return dtos, nil
 }
 
-// AdminCommentDTO 后台管理评论读模型（含所属文章信息与父评论上下文）
+// AdminCommentDTO 后台管理评论读模型（含所属文章信息、父评论上下文与真实风控命中）
 type AdminCommentDTO struct {
 	CommentDTO
 	PostID    string `json:"post_id"`
@@ -237,6 +240,11 @@ type AdminCommentDTO struct {
 	PostSlug  string `json:"post_slug"`
 	// ParentBody 被回复评论正文（仅回复评论且父评论仍存在时返回，供后台核对对话上下文）
 	ParentBody string `json:"parent_body,omitempty"`
+	// ModerationHits 提交时真实命中的风控规则列表（无命中时省略）
+	ModerationHits []domain.ModerationHit `json:"moderation_hits,omitempty"`
+	// HasIPHash / HasEmail 仅告知工作台是否具备一键拉黑条件，不向只读角色暴露明文信息
+	HasIPHash bool `json:"has_ip_hash,omitempty"`
+	HasEmail  bool `json:"has_email,omitempty"`
 }
 
 // latestDefaultLimit / latestMaxLimit 全站最新评论端点（GET /comments/latest）的
@@ -265,10 +273,13 @@ func (s *Service) ListAll(ctx context.Context, status string, anchorFilter domai
 	dtos := make([]AdminCommentDTO, 0, len(items))
 	for _, cwp := range items {
 		dtos = append(dtos, AdminCommentDTO{
-			CommentDTO: toDTO(cwp.Comment, nil, ""),
-			PostID:     cwp.Post.ID.String(),
-			PostTitle:  cwp.Post.Title,
-			PostSlug:   cwp.Post.Slug,
+			CommentDTO:     toDTO(cwp.Comment, nil, ""),
+			PostID:         cwp.Post.ID.String(),
+			PostTitle:      cwp.Post.Title,
+			PostSlug:       cwp.Post.Slug,
+			ModerationHits: cwp.Comment.ModerationHits(),
+			HasIPHash:      cwp.Comment.IPHash() != "",
+			HasEmail:       cwp.Comment.AuthorEmail() != "",
 		})
 	}
 	allComments, err := s.resolveAdminReplyTargets(ctx, dtos, comments)
@@ -346,10 +357,13 @@ func (s *Service) GetDetail(ctx context.Context, id string) (AdminCommentDTO, er
 		return AdminCommentDTO{}, err
 	}
 	adminDTOs := []AdminCommentDTO{{
-		CommentDTO: toDTO(cwp.Comment, nil, ""),
-		PostID:     cwp.Post.ID.String(),
-		PostTitle:  cwp.Post.Title,
-		PostSlug:   cwp.Post.Slug,
+		CommentDTO:     toDTO(cwp.Comment, nil, ""),
+		PostID:         cwp.Post.ID.String(),
+		PostTitle:      cwp.Post.Title,
+		PostSlug:       cwp.Post.Slug,
+		ModerationHits: cwp.Comment.ModerationHits(),
+		HasIPHash:      cwp.Comment.IPHash() != "",
+		HasEmail:       cwp.Comment.AuthorEmail() != "",
 	}}
 	allComments, err := s.resolveAdminReplyTargets(ctx, adminDTOs, []*domain.Comment{cwp.Comment})
 	if err != nil {
@@ -538,6 +552,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (CommentDTO, error
 	}
 	isAnon := in.UserID == ""
 	var userIDPtr *shared.ID
+	actorExempt := false
 	if !isAnon {
 		uid, err := shared.ParseID(in.UserID)
 		if err != nil {
@@ -549,16 +564,19 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (CommentDTO, error
 				return CommentDTO{}, err
 			}
 		}
-		// 真人登录态缺少作者快照时从用户资料补齐；AI 自署名不读取持有人资料。
-		if !in.IsAI && in.AuthorName == "" && s.userRepo != nil {
+		// 真人登录态补齐作者快照，同时识别管理角色用于风控豁免；AI 自署名不读取持有人资料。
+		if !in.IsAI && s.userRepo != nil && (in.AuthorName == "" || s.guard != nil) {
 			u, err := s.userRepo.FindByID(ctx, *userIDPtr)
 			if err != nil {
 				return CommentDTO{}, err
 			}
-			in.AuthorName = u.Username().String()
-			in.AuthorEmail = u.Email().String()
-			if in.AvatarURL == "" {
-				in.AvatarURL = u.AvatarURL()
+			actorExempt = u.Role().IsAdmin()
+			if in.AuthorName == "" {
+				in.AuthorName = u.Username().String()
+				in.AuthorEmail = u.Email().String()
+				if in.AvatarURL == "" {
+					in.AvatarURL = u.AvatarURL()
+				}
 			}
 		}
 	}
@@ -599,6 +617,22 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (CommentDTO, error
 		}
 	}
 
+	modDecision, err := s.evaluateModeration(ctx, in, userIDPtr, actorExempt)
+	if err != nil {
+		return CommentDTO{}, err
+	}
+	if modDecision.Action == domainmod.ActionBlock {
+		return CommentDTO{}, shared.BadRequest("评论内容包含不允许发布的信息，请修改后重试")
+	}
+	if modDecision.Action == domainmod.ActionMask && len(modDecision.Sanitized) > 0 {
+		if sanitizedBody, ok := modDecision.Sanitized["body"]; ok {
+			in.Body = sanitizedBody
+		}
+		if sanitizedName, ok := modDecision.Sanitized["author_name"]; ok {
+			in.AuthorName = sanitizedName
+		}
+	}
+
 	c, err := domain.NewComment(domain.CreateParams{
 		ID:          shared.NewID(),
 		PostID:      postID,
@@ -616,6 +650,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (CommentDTO, error
 	}
 	c.SetIPHash(in.IPHash)
 	c.SetUserAgent(in.UserAgent)
+	c.SetModerationHits(toCommentHits(modDecision.Hits))
 	// pictures 接线（Issue-0003）：handler 传入则覆盖 NewComment 的空默认值。
 	if len(in.Pictures) > 0 {
 		c.SetPictures(in.Pictures)
@@ -667,18 +702,30 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (CommentDTO, error
 	} else {
 		_ = c.SetParent(nil)
 	}
-	// 免审核模式：跳过待审直接公开；需审核则保持 pending 由管理员处理
-	if !moderation {
-		c.Approve()
+	// 结合内容风控结论与站点审核策略决定最终初始状态：
+	// spam → 直接归入垃圾箱；review → 强制待审；其余按免审核或信任阈值自动通过。
+	switch modDecision.Action {
+	case domainmod.ActionSpam:
+		c.MarkSpam()
+	case domainmod.ActionReview:
+		// 保持 pending，由审核员在工作台复核
+	default:
+		if !moderation || modDecision.Trusted {
+			c.Approve()
+		}
 	}
 	if err := s.commentRepo.Save(ctx, c); err != nil {
 		return CommentDTO{}, err
 	}
-	if c.Status() == domain.StatusApproved {
-		// 免审直接公开：发 approved 事件（Auto=true，通知侧跳过评论者自我通知）
+	switch c.Status() {
+	case domain.StatusApproved:
+		// 免审或信任放行直接公开：发 approved 事件（Auto=true，跳过评论者自我通知）
 		s.publish(ctx, domain.NewCommentAutoApproved(c.ID()))
-	} else {
-		// 提交即 pending（人工审核制），发事件供通知管理员待审
+	case domain.StatusSpam:
+		// 命中风控垃圾规则：发 spammed 事件进审计
+		s.publish(ctx, domain.NewCommentSpammed(c.ID()))
+	default:
+		// 提交即 pending（人工审核制或命中待审规则），发事件供通知管理员待审
 		s.publish(ctx, domain.NewCommentSubmitted(c.ID()))
 	}
 	dtos := []CommentDTO{toDTO(c, nil, replyToName)}

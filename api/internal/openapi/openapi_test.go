@@ -234,7 +234,7 @@ func TestCommentPaths(t *testing.T) {
 		"/comments/{id}/approve", "/comments/{id}/spam", "/comments/{id}",
 		"/comments/latest",
 		"/admin/comments/pending", "/admin/comments/pending/count", "/admin/comments/counts",
-		"/admin/comments", "/admin/comments/{id}", "/admin/comments/{id}/reply", "/admin/comments/batch-status",
+		"/admin/comments", "/admin/comments/{id}", "/admin/comments/{id}/reply", "/admin/comments/{id}/blacklist", "/admin/comments/batch-status",
 	} {
 		require.NotNil(t, spec.Paths.Find(p), "missing comment path %s", p)
 	}

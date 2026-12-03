@@ -19,6 +19,7 @@ import (
 
 	appcomment "blog-api/internal/application/comment"
 	domaincomment "blog-api/internal/domain/comment"
+	domainmod "blog-api/internal/domain/moderation"
 	domainshared "blog-api/internal/domain/shared"
 	domainuser "blog-api/internal/domain/user"
 	"blog-api/internal/middleware"
@@ -118,6 +119,9 @@ func (s *stubCommentService) AdminReply(_ context.Context, in appcomment.AdminRe
 	s.adminReplyCalled = true
 	s.adminReplyInput = in
 	return s.adminReplyResult, s.adminReplyErr
+}
+func (s *stubCommentService) BlacklistAuthor(context.Context, string, domainmod.BlacklistKind, string) (domainmod.BlacklistEntry, error) {
+	return domainmod.BlacklistEntry{}, nil
 }
 
 // ListLatest stub：记录 limit 入参供透传断言。
