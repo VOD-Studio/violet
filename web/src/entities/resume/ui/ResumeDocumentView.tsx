@@ -9,7 +9,12 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { formatResumeDateRange, isSafeResumeHref, RESUME_LINK_KIND_LABELS } from "../model/helpers";
+import {
+	DEFAULT_RESUME_ACCENT_COLOR,
+	formatResumeDateRange,
+	isSafeResumeHref,
+	RESUME_LINK_KIND_LABELS,
+} from "../model/helpers";
 import type {
 	ResumeBullet,
 	ResumeBulletKind,
@@ -707,7 +712,7 @@ export function ResumePaper({
 	const resolvedTpl: ResumeTemplateId =
 		templateId && templateId in TEMPLATE_CLASS ? templateId : "classic-mono";
 	const split = resolvedTpl === "editorial-split";
-	const accent = themeConfig.accent_color || "#2f5d8a";
+	const accent = themeConfig.accent_color || DEFAULT_RESUME_ACCENT_COLOR;
 	const fs = FONT_SCALE_FACTOR[themeConfig.font_scale] ?? 1;
 	const defaultMargin = resolvedTpl === "compact-ats" ? 12 : 14;
 	const mm = Math.max(8, Math.min(24, themeConfig.page_margin_mm || defaultMargin));

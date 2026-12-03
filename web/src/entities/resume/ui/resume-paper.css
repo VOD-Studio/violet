@@ -1,14 +1,45 @@
-/* 简历纸面（rp-）：编辑器预览、公开页、私密链接与打印共用。固定白纸，不受站点暗色主题影响。 */
+/* 简历纸面（rp-）：编辑器预览、公开页、私密链接与打印共用。
+ * 全部色值映射自 @violet/ui 固定明度 token（不随站点暗色主题反色），保证白纸黑字打印一致。
+ */
 .rp {
+	--rp-paper: var(--fixed-image-overlay-foreground);
+	--rp-paper-subtle: var(--immersive-neutral-10);
+	--rp-ink-deep: var(--immersive-neutral-1);
+	--rp-ink-strong: var(--immersive-neutral-3);
+	--rp-ink-body: var(--immersive-neutral-5);
+	--rp-ink-sub: color-mix(in oklab, var(--immersive-neutral-6) 75%, var(--immersive-neutral-7));
+	--rp-ink-muted: var(--immersive-neutral-7);
+	--rp-ink-faint: var(--immersive-neutral-8);
+	--rp-line-soft: var(--immersive-neutral-12);
+	--rp-line-mid: var(--immersive-neutral-11);
+	--rp-ink-tint-3: color-mix(in oklab, var(--immersive-neutral-2) 3%, transparent);
+	--rp-ink-tint-5: color-mix(in oklab, var(--immersive-neutral-2) 5%, transparent);
+	--rp-ink-tint-14: color-mix(in oklab, var(--immersive-neutral-2) 14%, transparent);
+	--rp-ink-tint-70: color-mix(in oklab, var(--immersive-neutral-2) 70%, transparent);
+
 	position: relative;
 	display: flex;
 	align-items: flex-start;
 	gap: var(--rp-gap, 24px);
-	color: #1c1b20;
+	color: var(--rp-ink-strong);
 	-webkit-font-smoothing: antialiased;
 	text-rendering: optimizeLegibility;
 	print-color-adjust: exact;
 	-webkit-print-color-adjust: exact;
+}
+
+/* 缩略图与空态纸面公共基座（固定白纸，供 Studio 与公开页未公开态复用） */
+.rp-sheet-surface {
+	background: var(--fixed-image-overlay-foreground);
+	color: var(--immersive-neutral-3);
+	box-shadow:
+		var(--fixed-shadow-soft),
+		0 0 0 1px color-mix(in oklab, var(--immersive-neutral-2) 6%, transparent);
+}
+
+.rp-sheet-badge {
+	background: color-mix(in oklab, var(--immersive-neutral-2) 84%, transparent);
+	color: var(--fixed-image-overlay-foreground);
 }
 
 .rp.rp-col {
@@ -38,15 +69,15 @@
 	width: var(--rp-pw, 794px);
 	height: var(--rp-ph, 1123px);
 	padding: var(--rp-mg, 53px);
-	background: #fff;
+	background: var(--rp-paper);
 	overflow: hidden;
-	color: #1c1b20;
+	color: var(--rp-ink-strong);
 }
 
 .rp.rp-sh .rp-pg {
 	box-shadow:
-		0 4px 24px rgb(0 0 0 / 0.07),
-		0 0 0 1px rgb(0 0 0 / 0.05);
+		var(--fixed-shadow-soft),
+		0 0 0 1px var(--rp-ink-tint-5);
 	border-radius: 2px;
 }
 
@@ -66,11 +97,11 @@
 		400 8.5px "JetBrains Mono",
 		ui-monospace,
 		monospace;
-	color: #9a97a3;
+	color: var(--rp-ink-faint);
 }
 
 .rp-pf .rp-wm {
-	color: color-mix(in oklab, var(--rp-ac) 70%, #9a97a3);
+	color: color-mix(in oklab, var(--rp-ac) 70%, var(--rp-ink-faint));
 }
 
 .rp-run {
@@ -85,12 +116,12 @@
 		"Noto Sans SC",
 		system-ui,
 		sans-serif;
-	color: #8a8792;
+	color: var(--rp-ink-faint);
 }
 
 .rp-run b {
 	font-weight: 600;
-	color: #1c1b20;
+	color: var(--rp-ink-strong);
 }
 
 .rp-sec {
@@ -174,12 +205,13 @@
 	font-weight: 600;
 }
 
-.rp-ul code {
+.rp-ul code,
+.rp-inline-code {
 	font-family: "JetBrains Mono", ui-monospace, monospace;
 	font-size: 0.9em;
 	padding: 0 3px;
 	border-radius: 2px;
-	background: rgb(28 27 32 / 0.05);
+	background: var(--rp-ink-tint-5);
 }
 
 .rp-lb {
@@ -193,7 +225,7 @@
 		system-ui,
 		sans-serif;
 	letter-spacing: 0.04em;
-	color: color-mix(in oklab, var(--rp-ac) 82%, #1c1b20);
+	color: color-mix(in oklab, var(--rp-ac) 82%, var(--rp-ink-strong));
 	vertical-align: 0.04em;
 }
 
@@ -208,12 +240,12 @@
 }
 
 .rp-org .rp-on {
-	color: #6b6873;
+	color: var(--rp-ink-muted);
 	font-size: 0.86em;
 }
 
 .rp-org .rp-ct {
-	color: #9a97a3;
+	color: var(--rp-ink-faint);
 	font-size: 0.86em;
 }
 
@@ -222,7 +254,7 @@
 .rp-ih .rp-dt {
 	margin-left: auto;
 	flex: none;
-	color: #6b6873;
+	color: var(--rp-ink-muted);
 }
 
 .rp-rh,
@@ -242,23 +274,23 @@
 .rp-ih h4 small {
 	margin-left: 7px;
 	font-weight: 400;
-	color: #4b4852;
+	color: var(--rp-ink-sub);
 	font-size: inherit;
 }
 
 .rp-meta {
-	color: #6b6873;
+	color: var(--rp-ink-muted);
 }
 
 .rp-sum1 {
-	color: #2c2a31;
+	color: var(--rp-ink-body);
 }
 
 .rp-subp {
 	margin-top: 6px;
 	padding: 7px 10px 8px;
 	border-radius: 3px;
-	background: rgb(28 27 32 / 0.03);
+	background: var(--rp-ink-tint-3);
 }
 
 .rp-subp .rp-ih h4 {
@@ -267,21 +299,21 @@
 
 .rp-tg {
 	margin-top: 3px;
-	color: #6b6873;
+	color: var(--rp-ink-muted);
 }
 
 .rp-mt {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 0 12px;
-	color: #1c1b20;
+	color: var(--rp-ink-strong);
 }
 
 .rp-lk {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 0 10px;
-	color: color-mix(in oklab, var(--rp-ac) 85%, #1c1b20);
+	color: color-mix(in oklab, var(--rp-ac) 85%, var(--rp-ink-strong));
 }
 
 .rp-kv {
@@ -297,7 +329,7 @@
 }
 
 .rp-kv dt {
-	color: #6b6873;
+	color: var(--rp-ink-muted);
 }
 
 .rp-lst .rp-r {
@@ -309,11 +341,11 @@
 .rp-lst .rp-r .rp-dt {
 	margin-left: auto;
 	flex: none;
-	color: #6b6873;
+	color: var(--rp-ink-muted);
 }
 
 .rp-lst .rp-r small {
-	color: #4b4852;
+	color: var(--rp-ink-sub);
 	font-size: inherit;
 }
 
@@ -324,7 +356,7 @@
 }
 
 .rp-sk dt {
-	color: #6b6873;
+	color: var(--rp-ink-muted);
 }
 
 .rp-sk dd {
@@ -340,7 +372,7 @@
 	font-family: Inter, "Noto Sans SC", system-ui, sans-serif;
 	font-size: calc(11.25px * var(--rp-fs, 1));
 	line-height: 1.72;
-	color: #2c2a31;
+	color: var(--rp-ink-body);
 }
 
 .rp-t-c .rp-hd {
@@ -357,7 +389,7 @@
 		"Songti SC",
 		serif;
 	letter-spacing: 0.04em;
-	color: #1c1b20;
+	color: var(--rp-ink-strong);
 }
 
 .rp-t-c .rp-nm small {
@@ -366,14 +398,14 @@
 		400 calc(12px * var(--rp-fs, 1)) Inter,
 		sans-serif;
 	letter-spacing: 0;
-	color: #6b6873;
+	color: var(--rp-ink-muted);
 }
 
 .rp-t-c .rp-hl {
 	margin-top: 5px;
 	font-weight: 500;
 	font-size: calc(12.5px * var(--rp-fs, 1));
-	color: #4b4852;
+	color: var(--rp-ink-sub);
 }
 
 .rp-t-c .rp-cn {
@@ -381,19 +413,19 @@
 	flex-wrap: wrap;
 	margin-top: 8px;
 	font-size: calc(9.75px * var(--rp-fs, 1));
-	color: #4b4852;
+	color: var(--rp-ink-sub);
 }
 
 .rp-t-c .rp-cn span + span::before {
 	content: "/";
 	margin: 0 7px;
-	color: #c2bfc8;
+	color: var(--rp-line-mid);
 }
 
 .rp-t-c .rp-pi {
 	margin-top: 3px;
 	font-size: calc(9.75px * var(--rp-fs, 1));
-	color: #6b6873;
+	color: var(--rp-ink-muted);
 }
 
 .rp-t-c .rp-pi span + span::before {
@@ -411,7 +443,7 @@
 .rp-t-c .rp-rule {
 	height: 1px;
 	margin-top: 16px;
-	background: #1c1b20;
+	background: var(--rp-ink-strong);
 	opacity: 0.85;
 }
 
@@ -434,7 +466,7 @@
 		400 calc(11.75px * var(--rp-fs, 1)) / 1.85 "Noto Serif SC",
 		"Songti SC",
 		serif;
-	color: #2c2a31;
+	color: var(--rp-ink-body);
 }
 
 .rp-t-c .rp-row {
@@ -450,7 +482,7 @@
 		"Noto Sans SC",
 		sans-serif;
 	letter-spacing: 0.12em;
-	color: #1c1b20;
+	color: var(--rp-ink-strong);
 }
 
 .rp-t-c .rp-lab em {
@@ -469,7 +501,7 @@
 	font-style: normal;
 	font-weight: 400;
 	letter-spacing: 0;
-	color: #9a97a3;
+	color: var(--rp-ink-faint);
 }
 
 .rp-t-c .rp-org {
@@ -511,7 +543,7 @@
 	font-family: "Noto Sans SC", Inter, system-ui, sans-serif;
 	font-size: calc(11px * var(--rp-fs, 1));
 	line-height: 1.72;
-	color: #2c2a31;
+	color: var(--rp-ink-body);
 }
 
 .rp-t-e .rp-cols.rp-split {
@@ -524,7 +556,7 @@
 .rp-t-e .rp-side {
 	box-sizing: border-box;
 	padding: var(--rp-mg, 53px) 22px var(--rp-mg, 53px) var(--rp-mg, 53px);
-	background: color-mix(in oklab, var(--rp-ac) 7%, #fff);
+	background: color-mix(in oklab, var(--rp-ac) 7%, var(--rp-paper));
 	font-size: calc(10px * var(--rp-fs, 1));
 }
 
@@ -549,7 +581,7 @@
 		"Songti SC",
 		serif;
 	letter-spacing: 0.06em;
-	color: #1c1b20;
+	color: var(--rp-ink-strong);
 }
 
 .rp-t-e .rp-nm small {
@@ -559,14 +591,14 @@
 		400 calc(11px * var(--rp-fs, 1)) Inter,
 		sans-serif;
 	letter-spacing: 0.02em;
-	color: #6b6873;
+	color: var(--rp-ink-muted);
 }
 
 .rp-t-e .rp-hl {
 	margin-top: 8px;
 	font-size: calc(11px * var(--rp-fs, 1));
 	line-height: 1.6;
-	color: #4b4852;
+	color: var(--rp-ink-sub);
 }
 
 .rp-t-e .rp-h5 {
@@ -576,7 +608,7 @@
 		sans-serif;
 	letter-spacing: 0.16em;
 	text-transform: uppercase;
-	color: color-mix(in oklab, var(--rp-ac) 80%, #1c1b20);
+	color: color-mix(in oklab, var(--rp-ac) 80%, var(--rp-ink-strong));
 }
 
 .rp-t-e .rp-ci {
@@ -591,7 +623,7 @@
 
 .rp-t-e .rp-ci svg {
 	flex: none;
-	color: color-mix(in oklab, var(--rp-ac) 70%, #6b6873);
+	color: color-mix(in oklab, var(--rp-ac) 70%, var(--rp-ink-muted));
 }
 
 .rp-t-e .rp-skv {
@@ -606,7 +638,7 @@
 }
 
 .rp-t-e .rp-skv dt {
-	color: #6b6873;
+	color: var(--rp-ink-muted);
 	font-size: 0.92em;
 }
 
@@ -627,7 +659,7 @@
 
 .rp-t-e .rp-sg small {
 	margin: 0;
-	color: #8a8792;
+	color: var(--rp-ink-faint);
 }
 
 .rp-t-e .rp-sl + .rp-sl {
@@ -641,7 +673,7 @@
 
 .rp-t-e .rp-sl span {
 	display: block;
-	color: #4b4852;
+	color: var(--rp-ink-sub);
 }
 
 .rp-t-e .rp-srun {
@@ -655,14 +687,14 @@
 		700 calc(15px * var(--rp-fs, 1)) "Noto Serif SC",
 		serif;
 	letter-spacing: 0.06em;
-	color: #1c1b20;
+	color: var(--rp-ink-strong);
 }
 
 .rp-t-e .rp-srun span {
 	font:
 		400 9px "JetBrains Mono",
 		monospace;
-	color: #6b6873;
+	color: var(--rp-ink-muted);
 }
 
 .rp-t-e .rp-sb {
@@ -675,7 +707,7 @@
 		400 calc(12.5px * var(--rp-fs, 1)) / 1.9 "Noto Serif SC",
 		"Songti SC",
 		serif;
-	color: #2c2a31;
+	color: var(--rp-ink-body);
 }
 
 .rp-t-e .rp-row .rp-lab {
@@ -688,14 +720,14 @@
 		"Songti SC",
 		serif;
 	letter-spacing: 0.08em;
-	color: #1c1b20;
+	color: var(--rp-ink-strong);
 }
 
 .rp-t-e .rp-row .rp-lab::after {
 	content: "";
 	flex: 1;
 	height: 1px;
-	background: rgb(28 27 32 / 0.14);
+	background: var(--rp-ink-tint-14);
 }
 
 .rp-t-e .rp-row .rp-lab em {
@@ -707,7 +739,7 @@
 	font-weight: 400;
 	letter-spacing: 0;
 	font-size: 0.8em;
-	color: #9a97a3;
+	color: var(--rp-ink-faint);
 }
 
 .rp-t-e .rp-row .rp-lab:empty {
@@ -729,7 +761,7 @@
 .rp .rp-t-e .rp-dt {
 	font-family: "JetBrains Mono", monospace;
 	font-size: calc(9px * var(--rp-fs, 1));
-	color: color-mix(in oklab, var(--rp-ac) 82%, #1c1b20);
+	color: color-mix(in oklab, var(--rp-ac) 82%, var(--rp-ink-strong));
 }
 
 .rp-t-e .rp-meta,
@@ -744,7 +776,7 @@
 	font-family: Inter, "Noto Sans SC", system-ui, sans-serif;
 	font-size: calc(10.5px * var(--rp-fs, 1));
 	line-height: 1.55;
-	color: #111;
+	color: var(--rp-ink-deep);
 }
 
 .rp-t-a .rp-av,
@@ -767,13 +799,13 @@
 	margin-left: 8px;
 	font-size: calc(11px * var(--rp-fs, 1));
 	font-weight: 400;
-	color: #333;
+	color: var(--rp-ink-body);
 }
 
 .rp-t-a .rp-hl {
 	margin-top: 2px;
 	font-size: calc(11px * var(--rp-fs, 1));
-	color: #333;
+	color: var(--rp-ink-body);
 }
 
 .rp-t-a .rp-cn,
@@ -782,14 +814,14 @@
 	flex-wrap: wrap;
 	margin-top: 4px;
 	font-size: calc(9.75px * var(--rp-fs, 1));
-	color: #333;
+	color: var(--rp-ink-body);
 }
 
 .rp-t-a .rp-cn span + span::before,
 .rp-t-a .rp-pi span + span::before {
 	content: "|";
 	margin: 0 6px;
-	color: #999;
+	color: var(--rp-ink-faint);
 }
 
 .rp-t-a .rp-itn {
@@ -797,7 +829,7 @@
 }
 
 .rp-t-a .rp-kv dt {
-	color: #333;
+	color: var(--rp-ink-body);
 }
 
 .rp-t-a .rp-sm {
@@ -807,7 +839,7 @@
 .rp-t-a .rp-row .rp-lab {
 	margin-bottom: 4px;
 	padding-bottom: 2px;
-	border-bottom: 1px solid #111;
+	border-bottom: 1px solid var(--rp-ink-deep);
 	font-size: calc(10.75px * var(--rp-fs, 1));
 	font-weight: 700;
 	letter-spacing: 0.05em;
@@ -845,14 +877,14 @@
 .rp .rp-t-a .rp-ih .rp-dt,
 .rp .rp-t-a .rp-dt {
 	font-size: calc(9.75px * var(--rp-fs, 1));
-	color: #333;
+	color: var(--rp-ink-body);
 }
 
 .rp-t-a .rp-meta,
 .rp-t-a .rp-tg,
 .rp-t-a .rp-lk,
 .rp-t-a .rp-mt {
-	color: #333;
+	color: var(--rp-ink-body);
 }
 
 .rp-t-a .rp-subp {
@@ -863,7 +895,7 @@
 .rp .rp-t-a .rp-lb {
 	width: auto;
 	margin-right: 2px;
-	color: #111;
+	color: var(--rp-ink-deep);
 	font-weight: 600;
 }
 
@@ -890,7 +922,7 @@
 	font-family: Inter, "Noto Sans SC", system-ui, sans-serif;
 	font-size: calc(10.75px * var(--rp-fs, 1));
 	line-height: 1.8;
-	color: #3a3840;
+	color: var(--rp-ink-body);
 }
 
 .rp-t-y .rp-hd {
@@ -911,7 +943,7 @@
 		"Noto Sans SC",
 		sans-serif;
 	letter-spacing: -0.01em;
-	color: #16151a;
+	color: var(--rp-ink-deep);
 }
 
 .rp-t-y .rp-nm small {
@@ -921,14 +953,14 @@
 	font-weight: 500;
 	letter-spacing: 0.22em;
 	text-transform: uppercase;
-	color: #a3a0ab;
+	color: var(--rp-ink-faint);
 }
 
 .rp-t-y .rp-hl {
 	grid-column: 1;
 	margin-top: 16px;
 	font-size: calc(12.5px * var(--rp-fs, 1));
-	color: #3a3840;
+	color: var(--rp-ink-body);
 }
 
 .rp-t-y .rp-hl::before {
@@ -951,7 +983,7 @@
 	gap: 1px;
 	margin: 2px 0 0;
 	font-size: calc(9.25px * var(--rp-fs, 1));
-	color: #6b6873;
+	color: var(--rp-ink-muted);
 	text-align: right;
 }
 
@@ -963,7 +995,7 @@
 	grid-column: 1;
 	margin-top: 4px;
 	font-size: calc(9.5px * var(--rp-fs, 1));
-	color: #9a97a3;
+	color: var(--rp-ink-faint);
 }
 
 .rp-t-y .rp-pi span + span::before {
@@ -982,7 +1014,7 @@
 }
 
 .rp-t-y .rp-kv dt {
-	color: #a3a0ab;
+	color: var(--rp-ink-faint);
 }
 
 .rp-t-y .rp-sm {
@@ -992,7 +1024,7 @@
 		300 calc(12.5px * var(--rp-fs, 1)) / 1.9 Inter,
 		"Noto Sans SC",
 		sans-serif;
-	color: #3a3840;
+	color: var(--rp-ink-body);
 }
 
 .rp-t-y .rp-row {
@@ -1007,13 +1039,13 @@
 	gap: 10px;
 	margin-bottom: 10px;
 	padding-top: 12px;
-	border-top: 1px solid #ecebef;
+	border-top: 1px solid var(--rp-line-soft);
 	font:
 		500 calc(9px * var(--rp-fs, 1)) Inter,
 		"Noto Sans SC",
 		sans-serif;
 	letter-spacing: 0.22em;
-	color: #a3a0ab;
+	color: var(--rp-ink-faint);
 }
 
 .rp-t-y .rp-row > .rp-lab:empty {
@@ -1050,7 +1082,7 @@
 	font:
 		400 calc(8.75px * var(--rp-fs, 1)) / 1.7 "JetBrains Mono",
 		monospace;
-	color: #a3a0ab;
+	color: var(--rp-ink-faint);
 	white-space: normal;
 }
 
@@ -1060,11 +1092,11 @@
 
 .rp-t-y .rp-org b {
 	font-weight: 600;
-	color: #16151a;
+	color: var(--rp-ink-deep);
 }
 
 .rp-t-y .rp-org .rp-on {
-	color: #a3a0ab;
+	color: var(--rp-ink-faint);
 }
 
 .rp-t-y .rp-rh,
@@ -1075,7 +1107,7 @@
 .rp-t-y .rp-rh h4,
 .rp-t-y .rp-ih h4 {
 	font-weight: 500;
-	color: #16151a;
+	color: var(--rp-ink-deep);
 }
 
 .rp-t-y .rp-meta,
@@ -1083,11 +1115,11 @@
 .rp-t-y .rp-mt,
 .rp-t-y .rp-lk {
 	font-size: calc(9.25px * var(--rp-fs, 1));
-	color: #9a97a3;
+	color: var(--rp-ink-faint);
 }
 
 .rp-t-y .rp-mt {
-	color: #3a3840;
+	color: var(--rp-ink-body);
 }
 
 .rp-t-y .rp-ul li::before {
@@ -1099,7 +1131,7 @@
 }
 
 .rp-t-y .rp-subp {
-	background: #f8f8fa;
+	background: var(--rp-paper-subtle);
 }
 
 /* 5. timeline 时间线 */
@@ -1107,7 +1139,7 @@
 	font-family: "Noto Sans SC", Inter, system-ui, sans-serif;
 	font-size: calc(10.75px * var(--rp-fs, 1));
 	line-height: 1.72;
-	color: #2f2d34;
+	color: var(--rp-ink-body);
 }
 
 .rp-t-l .rp-hd {
@@ -1131,7 +1163,7 @@
 		700 calc(26px * var(--rp-fs, 1)) / 1.2 "Noto Sans SC",
 		sans-serif;
 	letter-spacing: 0.03em;
-	color: #16151a;
+	color: var(--rp-ink-deep);
 }
 
 .rp-t-l .rp-nm small {
@@ -1139,14 +1171,14 @@
 	font:
 		400 calc(11px * var(--rp-fs, 1)) Inter,
 		sans-serif;
-	color: #9a97a3;
+	color: var(--rp-ink-faint);
 }
 
 .rp-t-l .rp-hl {
 	margin-top: 3px;
 	font-weight: 500;
 	font-size: calc(12px * var(--rp-fs, 1));
-	color: color-mix(in oklab, var(--rp-ac) 88%, #1c1b20);
+	color: color-mix(in oklab, var(--rp-ac) 88%, var(--rp-ink-strong));
 }
 
 .rp-t-l .rp-cn,
@@ -1155,20 +1187,20 @@
 	flex-wrap: wrap;
 	margin-top: 6px;
 	font-size: calc(9.5px * var(--rp-fs, 1));
-	color: #6b6873;
+	color: var(--rp-ink-muted);
 }
 
 .rp-t-l .rp-cn span + span::before,
 .rp-t-l .rp-pi span + span::before {
 	content: "·";
 	margin: 0 7px;
-	color: #c2bfc8;
+	color: var(--rp-line-mid);
 }
 
 .rp-t-l .rp-rule {
 	height: 0;
 	margin-top: 18px;
-	border-top: 1px solid #ecebef;
+	border-top: 1px solid var(--rp-line-soft);
 }
 
 .rp-t-l .rp-rule i {
@@ -1182,7 +1214,7 @@
 
 .rp-t-l .rp-sm {
 	padding-top: 10px;
-	color: #4b4852;
+	color: var(--rp-ink-sub);
 }
 
 .rp-t-l .rp-sec:has(> .rp-row)::before {
@@ -1192,7 +1224,7 @@
 	top: 0;
 	bottom: 0;
 	width: 1px;
-	background: #e4e2e8;
+	background: var(--rp-line-soft);
 }
 
 .rp-t-l .rp-sec.rp-g1:has(> .rp-row)::before {
@@ -1212,7 +1244,7 @@
 		700 calc(12px * var(--rp-fs, 1)) "Noto Sans SC",
 		sans-serif;
 	letter-spacing: 0.06em;
-	color: #16151a;
+	color: var(--rp-ink-deep);
 }
 
 .rp-t-l .rp-row > .rp-lab::before {
@@ -1224,7 +1256,7 @@
 	height: 11px;
 	border-radius: 50%;
 	background: var(--rp-ac);
-	box-shadow: 0 0 0 3px #fff;
+	box-shadow: 0 0 0 3px var(--rp-paper);
 }
 
 .rp-t-l .rp-row > .rp-lab:empty {
@@ -1238,7 +1270,7 @@
 .rp-t-l .rp-lab i {
 	font-style: normal;
 	font-weight: 400;
-	color: #9a97a3;
+	color: var(--rp-ink-faint);
 }
 
 .rp-t-l .rp-org,
@@ -1255,8 +1287,8 @@
 	width: 7px;
 	height: 7px;
 	border-radius: 50%;
-	background: #2f2d34;
-	box-shadow: 0 0 0 3px #fff;
+	background: var(--rp-ink-body);
+	box-shadow: 0 0 0 3px var(--rp-paper);
 }
 
 .rp-t-l .rp-rh::before,
@@ -1268,10 +1300,10 @@
 	width: 7px;
 	height: 7px;
 	border-radius: 50%;
-	background: #fff;
+	background: var(--rp-paper);
 	box-shadow:
-		inset 0 0 0 1.5px #2f2d34,
-		0 0 0 3px #fff;
+		inset 0 0 0 1.5px var(--rp-ink-body),
+		0 0 0 3px var(--rp-paper);
 }
 
 .rp-t-l .rp-org + div > .rp-rh::before {
@@ -1288,8 +1320,8 @@
 	height: 5px;
 	left: -23px;
 	box-shadow:
-		inset 0 0 0 1px #8a8792,
-		0 0 0 3px #fff;
+		inset 0 0 0 1px var(--rp-ink-faint),
+		0 0 0 3px var(--rp-paper);
 }
 
 .rp-t-l .rp-org {
@@ -1307,7 +1339,7 @@
 .rp .rp-t-l .rp-dt {
 	font-family: "JetBrains Mono", monospace;
 	font-size: calc(9px * var(--rp-fs, 1));
-	color: color-mix(in oklab, var(--rp-ac) 80%, #6b6873);
+	color: color-mix(in oklab, var(--rp-ac) 80%, var(--rp-ink-muted));
 }
 
 .rp-t-l .rp-meta,
@@ -1326,13 +1358,13 @@
 	font-family: "Noto Sans SC", Inter, system-ui, sans-serif;
 	font-size: calc(10.75px * var(--rp-fs, 1));
 	line-height: 1.72;
-	color: #2f2d34;
+	color: var(--rp-ink-body);
 }
 
 .rp-t-b [data-b="head"] {
 	margin: calc(var(--rp-mg, 53px) * -1) calc(var(--rp-mg, 53px) * -1) 0;
 	padding: calc(var(--rp-mg, 53px) * 0.9) var(--rp-mg, 53px) 24px;
-	background: color-mix(in oklab, var(--rp-ac) 9%, #fff);
+	background: color-mix(in oklab, var(--rp-ac) 9%, var(--rp-paper));
 }
 
 .rp-t-b .rp-hd {
@@ -1348,7 +1380,7 @@
 		700 calc(28px * var(--rp-fs, 1)) / 1.2 "Noto Sans SC",
 		sans-serif;
 	letter-spacing: 0.03em;
-	color: #16151a;
+	color: var(--rp-ink-deep);
 }
 
 .rp-t-b .rp-nm small {
@@ -1356,14 +1388,14 @@
 	font:
 		500 calc(11px * var(--rp-fs, 1)) Inter,
 		sans-serif;
-	color: color-mix(in oklab, var(--rp-ac) 55%, #8a8792);
+	color: color-mix(in oklab, var(--rp-ac) 55%, var(--rp-ink-faint));
 }
 
 .rp-t-b .rp-hl {
 	margin-top: 4px;
 	font-weight: 500;
 	font-size: calc(12.5px * var(--rp-fs, 1));
-	color: color-mix(in oklab, var(--rp-ac) 82%, #1c1b20);
+	color: color-mix(in oklab, var(--rp-ac) 82%, var(--rp-ink-strong));
 }
 
 .rp-t-b .rp-cn {
@@ -1372,7 +1404,7 @@
 	gap: 4px;
 	margin-top: 12px;
 	font-size: calc(9.25px * var(--rp-fs, 1));
-	color: #4b4852;
+	color: var(--rp-ink-sub);
 }
 
 .rp-t-b .rp-cn span {
@@ -1381,7 +1413,7 @@
 	height: 20px;
 	padding: 0 9px;
 	border-radius: 999px;
-	background: #fff;
+	background: var(--rp-paper);
 }
 
 .rp-t-b .rp-cn span + span::before {
@@ -1391,7 +1423,7 @@
 .rp-t-b .rp-pi {
 	margin-top: 6px;
 	font-size: calc(9.5px * var(--rp-fs, 1));
-	color: #6b6873;
+	color: var(--rp-ink-muted);
 }
 
 .rp-t-b .rp-pi span + span::before {
@@ -1404,7 +1436,7 @@
 	height: 78px;
 	border-radius: 50%;
 	object-fit: cover;
-	box-shadow: 0 0 0 4px #fff;
+	box-shadow: 0 0 0 4px var(--rp-paper);
 }
 
 .rp-t-b .rp-rule {
@@ -1417,12 +1449,12 @@
 }
 
 .rp-t-b .rp-kv dt {
-	color: #9a97a3;
+	color: var(--rp-ink-faint);
 }
 
 .rp-t-b .rp-sm {
 	padding-top: 10px;
-	color: #3a3840;
+	color: var(--rp-ink-body);
 }
 
 .rp-t-b .rp-row {
@@ -1437,12 +1469,12 @@
 	margin-bottom: 8px;
 	padding: 0 11px;
 	border-radius: 999px;
-	background: color-mix(in oklab, var(--rp-ac) 11%, #fff);
+	background: color-mix(in oklab, var(--rp-ac) 11%, var(--rp-paper));
 	font:
 		600 calc(10.5px * var(--rp-fs, 1)) "Noto Sans SC",
 		sans-serif;
 	letter-spacing: 0.08em;
-	color: color-mix(in oklab, var(--rp-ac) 85%, #1c1b20);
+	color: color-mix(in oklab, var(--rp-ac) 85%, var(--rp-ink-strong));
 }
 
 .rp-t-b .rp-row > .rp-lab:empty {
@@ -1472,7 +1504,7 @@
 .rp-t-b .rp-dt {
 	font-family: "JetBrains Mono", monospace;
 	font-size: calc(9px * var(--rp-fs, 1));
-	color: #9a97a3;
+	color: var(--rp-ink-faint);
 }
 
 .rp-t-b .rp-meta,
@@ -1483,7 +1515,7 @@
 }
 
 .rp-t-b .rp-subp {
-	background: color-mix(in oklab, var(--rp-ac) 5%, #fff);
+	background: color-mix(in oklab, var(--rp-ac) 5%, var(--rp-paper));
 	border-radius: 6px;
 }
 
@@ -1501,7 +1533,7 @@
 	font-family: "Noto Serif SC", "Songti SC", serif;
 	font-size: calc(11px * var(--rp-fs, 1));
 	line-height: 1.85;
-	color: #2c2a31;
+	color: var(--rp-ink-body);
 }
 
 .rp-t-m .rp-hd {
@@ -1517,7 +1549,7 @@
 		"Songti SC",
 		serif;
 	letter-spacing: 0.5em;
-	color: #16151a;
+	color: var(--rp-ink-deep);
 }
 
 .rp-t-m .rp-nm small {
@@ -1529,13 +1561,13 @@
 		sans-serif;
 	letter-spacing: 0.3em;
 	text-transform: uppercase;
-	color: #a3a0ab;
+	color: var(--rp-ink-faint);
 }
 
 .rp-t-m .rp-hl {
 	margin-top: 8px;
 	font-size: calc(12px * var(--rp-fs, 1));
-	color: #4b4852;
+	color: var(--rp-ink-sub);
 }
 
 .rp-t-m .rp-cn,
@@ -1548,7 +1580,7 @@
 		400 calc(9.5px * var(--rp-fs, 1)) Inter,
 		"Noto Sans SC",
 		sans-serif;
-	color: #6b6873;
+	color: var(--rp-ink-muted);
 }
 
 .rp-t-m .rp-pi {
@@ -1559,7 +1591,7 @@
 .rp-t-m .rp-pi span + span::before {
 	content: "·";
 	margin: 0 8px;
-	color: #c2bfc8;
+	color: var(--rp-line-mid);
 }
 
 .rp-t-m .rp-av {
@@ -1570,8 +1602,8 @@
 	height: 2px;
 	margin-top: 16px;
 	background: none;
-	border-top: 1px solid rgb(28 27 32 / 0.7);
-	border-bottom: 1px solid rgb(28 27 32 / 0.7);
+	border-top: 1px solid var(--rp-ink-tint-70);
+	border-bottom: 1px solid var(--rp-ink-tint-70);
 }
 
 .rp-t-m .rp-rule i {
@@ -1595,13 +1627,13 @@
 }
 
 .rp-t-m .rp-kv dt {
-	color: #9a97a3;
+	color: var(--rp-ink-faint);
 }
 
 .rp-t-m .rp-sm {
 	padding: 10px 8% 0;
 	text-align: center;
-	color: #3a3840;
+	color: var(--rp-ink-body);
 }
 
 .rp-t-m .rp-row {
@@ -1620,7 +1652,7 @@
 		"Songti SC",
 		serif;
 	letter-spacing: 0.4em;
-	color: color-mix(in oklab, var(--rp-ac) 85%, #1c1b20);
+	color: color-mix(in oklab, var(--rp-ac) 85%, var(--rp-ink-strong));
 }
 
 .rp-t-m .rp-row > .rp-lab::before,
@@ -1659,7 +1691,7 @@
 	font:
 		italic 400 calc(9.5px * var(--rp-fs, 1)) Inter,
 		sans-serif;
-	color: #8a8792;
+	color: var(--rp-ink-faint);
 }
 
 .rp-t-m .rp-meta,
@@ -1670,7 +1702,7 @@
 }
 
 .rp-t-m .rp-subp {
-	background: #faf9fb;
+	background: var(--rp-paper-subtle);
 }
 
 .rp-t-m .rp-ul li::before {

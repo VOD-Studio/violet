@@ -9,7 +9,7 @@ function renderInlineMarkdown(line: string, keyPrefix: string): ReactNode[] {
 		const key = `${keyPrefix}-${idx}`;
 		if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
 			return (
-				<strong key={key} className="font-semibold text-neutral-900">
+				<strong key={key} className="font-semibold">
 					{part.slice(2, -2)}
 				</strong>
 			);
@@ -23,10 +23,7 @@ function renderInlineMarkdown(line: string, keyPrefix: string): ReactNode[] {
 		}
 		if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
 			return (
-				<code
-					key={key}
-					className="rounded bg-neutral-100 px-1 py-0.5 font-mono text-[0.88em] text-neutral-800"
-				>
+				<code key={key} className="rp-inline-code">
 					{part.slice(1, -1)}
 				</code>
 			);
@@ -41,7 +38,7 @@ function renderInlineMarkdown(line: string, keyPrefix: string): ReactNode[] {
 						href={href}
 						target="_blank"
 						rel="noopener noreferrer"
-						className="underline decoration-neutral-400 underline-offset-2 hover:text-neutral-950"
+						className="underline underline-offset-2"
 					>
 						{label}
 					</a>

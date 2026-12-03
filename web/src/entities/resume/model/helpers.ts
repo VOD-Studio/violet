@@ -52,8 +52,10 @@ export const RESUME_LINK_KIND_LABELS: Record<ResumeTypedLinkKind, string> = {
 };
 
 /** 强调色预设色板 */
+export const DEFAULT_RESUME_ACCENT_COLOR = "#2f5d8a";
+
 export const RESUME_ACCENT_SWATCHES = [
-	{ color: "#2f5d8a", label: "墨蓝" },
+	{ color: DEFAULT_RESUME_ACCENT_COLOR, label: "墨蓝" },
 	{ color: "#8a3b4a", label: "酒红" },
 	{ color: "#3f6b4f", label: "松绿" },
 	{ color: "#9a5b2e", label: "赭石" },
