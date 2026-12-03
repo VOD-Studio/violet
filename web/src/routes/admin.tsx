@@ -98,7 +98,7 @@ function AdminLayout() {
 				className={
 					overview
 						? "admin-overview-viewport flex min-h-0 min-w-0 flex-1 flex-col"
-						: "flex min-h-0 min-w-0 flex-1 flex-col bg-card md:my-3 md:mr-3 md:overflow-hidden md:rounded-2xl md:border md:border-edge-hairline md:shadow-xs"
+						: "flex min-h-0 min-w-0 flex-1 flex-col bg-card md:my-3.5 md:mr-3.5 md:ml-3 md:overflow-hidden md:rounded-2xl md:border md:border-edge-hairline md:shadow-xs"
 				}
 			>
 				{editor ? (
