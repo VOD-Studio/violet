@@ -49,12 +49,17 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 			onImportUrlWarnings,
 			onHeadingsChange,
 			onWordCountChange,
+			onSourceModeChange,
+			appearance = "boxed",
+			toolbarVisible,
 			className,
 			minHeight = 420,
 			autoGrow,
 		},
 		ref,
 	) {
+		const isCanvas = appearance === "canvas";
+		const showToolbar = toolbarVisible ?? !isCanvas;
 		// onPickImageRef 让 handlePickImage 始终引用最新回调，避免循环依赖
 		const onPickImageRef = useRef(onPickImage);
 		onPickImageRef.current = onPickImage;
@@ -123,11 +128,19 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 			onHeadingsChange?.(headings);
 		}, [headings, onHeadingsChange]);
 
+		useEffect(() => {
+			onSourceModeChange?.(sourceMode);
+		}, [sourceMode, onSourceModeChange]);
+
 		// 同步 ref，供稳定回调 handlePickImage 引用最新实例
 		const pickLocalFileRef = useRef(pickLocalFile);
 		pickLocalFileRef.current = pickLocalFile;
 
-		// 暴露命令式方法给父组件（插入图片、取值、标题定位）
+		const handleExport = useCallback(() => {
+			if (editor) exportMarkdown(getMarkdown(), exportName);
+		}, [editor, getMarkdown, exportName]);
+
+		// 暴露命令式方法给父组件（插入图片、取值、标题定位、源码切换与导出）
 		useImperativeHandle(
 			ref,
 			() => ({
@@ -157,8 +170,18 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 					const pos = Math.min(target.position + 1, editor.state.doc.content.size);
 					editor.chain().focus().setTextSelection(pos).run();
 				},
+				toggleSourceMode,
+				exportMarkdown: handleExport,
 			}),
-			[editor, getMarkdown, headings, sourceMode, sourceEditorRef],
+			[
+				editor,
+				getMarkdown,
+				handleExport,
+				headings,
+				sourceMode,
+				sourceEditorRef,
+				toggleSourceMode,
+			],
 		);
 
 		const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -167,10 +190,6 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 				await importMarkdownFile(editor, file);
 			}
 			e.target.value = "";
-		};
-
-		const handleExport = () => {
-			if (editor) exportMarkdown(getMarkdown(), exportName);
 		};
 
 		// —— 链接插入弹窗（替代原生 window.prompt）——
@@ -212,31 +231,56 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 		return (
 			<div
 				className={cn(
-					"flex flex-col overflow-hidden rounded-lg border border-edge-hairline bg-background",
+					"flex flex-col",
+					isCanvas
+						? "bg-transparent"
+						: "overflow-hidden rounded-lg border border-edge-hairline bg-background",
 					!autoGrow && "h-full",
 					className,
 				)}
 			>
-				<EditorToolbar
-					editor={editor}
-					features={features}
-					onPickImage={handlePickImage}
-					onUploadImage={() => pickLocalFileRef.current?.()}
-					onInsertLink={openLinkDialog}
-				/>
+				{showToolbar ? (
+					<div
+						className={
+							isCanvas
+								? "mb-4 overflow-hidden rounded-xl border border-edge-hairline bg-muted/30"
+								: undefined
+						}
+					>
+						<EditorToolbar
+							editor={editor}
+							features={features}
+							onPickImage={handlePickImage}
+							onUploadImage={() => pickLocalFileRef.current?.()}
+							onInsertLink={openLinkDialog}
+						/>
+					</div>
+				) : null}
 				{features.table && editor ? <TableToolbar editor={editor} /> : null}
 				{sourceMode ? (
-					<MarkdownSourceEditor
-						ref={sourceEditorRef}
-						value={sourceText}
-						onChange={changeSource}
-						minHeight={minHeight}
-						initialScrollLine={pendingSourceLine}
-					/>
+					<div
+						className={
+							isCanvas
+								? "overflow-hidden rounded-xl border border-edge-hairline bg-background"
+								: undefined
+						}
+					>
+						<MarkdownSourceEditor
+							ref={sourceEditorRef}
+							value={sourceText}
+							onChange={changeSource}
+							minHeight={minHeight}
+							initialScrollLine={pendingSourceLine}
+						/>
+					</div>
 				) : (
 					<div
 						ref={setScrollContainer}
-						className={cn("relative px-4 py-3", !autoGrow && "flex-1 overflow-y-auto")}
+						className={cn(
+							"relative",
+							isCanvas ? "px-2 py-1" : "px-4 py-3",
+							!autoGrow && "flex-1 overflow-y-auto",
+						)}
 					>
 						{editor ? (
 							<EditorBubbleMenu
@@ -248,45 +292,47 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 						<EditorContent editor={editor} />
 					</div>
 				)}
-				<div className="flex items-center justify-between gap-2 border-t border-edge-hairline bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground">
-					<span>{wordCount} 字</span>
-					<div className="flex items-center gap-1">
-						<Button
-							type="button"
-							variant={sourceMode ? "secondary" : "ghost"}
-							size="sm"
-							title="切换 Markdown 源码 / 富文本"
-							onClick={toggleSourceMode}
-						>
-							<Code2 /> 源码
-						</Button>
-						{features.importFile ? (
-							<Button asChild size="sm" variant="ghost" title="导入 .md 文件">
-								<label className="cursor-pointer">
-									<input
-										type="file"
-										accept=".md,.markdown,.txt"
-										className="hidden"
-										onChange={handleImport}
-									/>
-									<FileUp /> 导入
-								</label>
-							</Button>
-						) : null}
-						{onImportUrl ? <ImportUrlButton onConfirm={handleImportUrl} /> : null}
-						{features.exportFile ? (
+				{!isCanvas ? (
+					<div className="flex items-center justify-between gap-2 border-t border-edge-hairline bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground">
+						<span>{wordCount} 字</span>
+						<div className="flex items-center gap-1">
 							<Button
 								type="button"
-								variant="ghost"
+								variant={sourceMode ? "secondary" : "ghost"}
 								size="sm"
-								title="导出为 .md"
-								onClick={handleExport}
+								title="切换 Markdown 源码 / 富文本"
+								onClick={toggleSourceMode}
 							>
-								<Download /> 导出
+								<Code2 /> 源码
 							</Button>
-						) : null}
+							{features.importFile ? (
+								<Button asChild size="sm" variant="ghost" title="导入 .md 文件">
+									<label className="cursor-pointer">
+										<input
+											type="file"
+											accept=".md,.markdown,.txt"
+											className="hidden"
+											onChange={handleImport}
+										/>
+										<FileUp /> 导入
+									</label>
+								</Button>
+							) : null}
+							{onImportUrl ? <ImportUrlButton onConfirm={handleImportUrl} /> : null}
+							{features.exportFile ? (
+								<Button
+									type="button"
+									variant="ghost"
+									size="sm"
+									title="导出为 .md"
+									onClick={handleExport}
+								>
+									<Download /> 导出
+								</Button>
+							) : null}
+						</div>
 					</div>
-				</div>
+				) : null}
 				<EmbedInsertDialog
 					definition={embedPick}
 					onSubmit={(source) => {

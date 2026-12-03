@@ -17,6 +17,10 @@ export interface RichTextEditorHandle {
 	getMarkdown: () => string;
 	/** 按目录索引平滑滚动并定位到对应标题。 */
 	scrollToHeading: (index: number) => void;
+	/** 切换富文本 / Markdown 源码模式。 */
+	toggleSourceMode: () => void;
+	/** 导出当前文档为 .md 文件。 */
+	exportMarkdown: () => void;
 }
 
 export interface RichTextEditorProps {
@@ -39,6 +43,12 @@ export interface RichTextEditorProps {
 	onHeadingsChange?: (headings: EditorHeading[]) => void;
 	/** 正文字数变化时同步给外部元信息栏。 */
 	onWordCountChange?: (count: number) => void;
+	/** 源码模式切换时通知外部工具栏。 */
+	onSourceModeChange?: (sourceMode: boolean) => void;
+	/** boxed：带边框与常驻工具栏（默认）；canvas：无框纸面画布，工具栏按需展开。 */
+	appearance?: "boxed" | "canvas";
+	/** canvas 模式下控制顶部格式工具栏是否展开。 */
+	toolbarVisible?: boolean;
 	className?: string;
 	/** 最小高度，单位 px，默认 420。 */
 	minHeight?: number;
