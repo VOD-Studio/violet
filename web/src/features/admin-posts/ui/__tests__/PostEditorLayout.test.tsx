@@ -43,7 +43,11 @@ vi.mock("@features/admin-posts/api/mutations", () => ({
 	useCreatePost: () => ({ mutate: () => {}, isPending: false }),
 	useUpdatePost: () => ({ mutate: () => {}, isPending: false }),
 	useUpdatePostStatus: () => ({ isPending: false }),
+	useDeletePost: () => ({ mutate: () => {}, isPending: false }),
 	importPostUrl: () => Promise.resolve({ html: "" }),
+}));
+vi.mock("@features/admin-series/api/queries", () => ({
+	useAdminSeries: () => ({ data: { data: [] } }),
 }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => () => {} }));
 vi.mock("@tanstack/react-query", () => ({

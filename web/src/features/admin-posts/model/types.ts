@@ -42,12 +42,18 @@ export interface CreatePost {
 	seo_title?: string;
 	/** SEO 描述 */
 	seo_description?: string;
+	/** 转载原文 URL；传 null 或空串切回原创，省略时更新保持原值 */
+	canonical_url?: string | null;
 	/** 标签名列表 */
 	tags?: string[];
 	/** 是否精选 */
 	is_featured?: boolean;
 	/** 是否在正文末尾显示作者签名 */
 	show_signature?: boolean;
+	/** 是否允许自由评论 */
+	allow_comments?: boolean;
+	/** 是否允许划线批注 */
+	allow_annotations?: boolean;
 }
 
 /**
