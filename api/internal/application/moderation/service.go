@@ -23,13 +23,13 @@ type Guard interface {
 	Check(ctx context.Context, in domain.CheckInput) (domain.Decision, error)
 }
 
-// ScenePolicyView 带场景元信息的策略响应视图。
+// ScenePolicyView 带场景元信息的策略响应视图，供后台渲染合法动作下拉项。
 type ScenePolicyView struct {
 	domain.ScenePolicy
 	Label          string          `json:"label"`
 	Description    string          `json:"description"`
-	AllowedActions []domain.Action `json:"allowed_actions"`
-	SupportsTrust  bool            `json:"supports_trust"`
+	AllowedActions []domain.Action `json:"allowed_actions"` // 该场景允许配置的合法动作子集
+	SupportsTrust  bool            `json:"supports_trust"`  // 是否支持历史过审数信任免审
 }
 
 // CreateTermInput 创建词条/白名单/正则入参。
@@ -38,11 +38,11 @@ type CreateTermInput struct {
 	Pattern  string
 	Category domain.TermCategory
 	Severity domain.TermSeverity
-	Enabled  *bool
+	Enabled  *bool // nil 默认启用
 	Note     string
 }
 
-// UpdateTermInput 更新词条入参。
+// UpdateTermInput 局部更新词条入参，nil 字段保持原值。
 type UpdateTermInput struct {
 	ID       string
 	Pattern  *string
@@ -54,19 +54,19 @@ type UpdateTermInput struct {
 
 // ImportTermsInput 批量导入入参（TXT 逐行或 CSV 表格）。
 type ImportTermsInput struct {
-	Format          string // "txt" | "csv"
-	Content         string
-	DefaultKind     domain.TermKind
-	DefaultCategory domain.TermCategory
-	DefaultSeverity domain.TermSeverity
+	Format          string              // "txt" | "csv"，空串默认 "txt"
+	Content         string              // 原始导入文本
+	DefaultKind     domain.TermKind     // TXT 或 CSV 缺省列时使用的规则类型
+	DefaultCategory domain.TermCategory // TXT 或 CSV 缺省列时使用的分类
+	DefaultSeverity domain.TermSeverity // TXT 或 CSV 缺省列时使用的严重度
 }
 
-// ImportTermsResult 批量导入结果汇总。
+// ImportTermsResult 批量导入或恢复内置种子的结果汇总。
 type ImportTermsResult struct {
 	Created int      `json:"created"`
 	Updated int      `json:"updated"`
 	Skipped int      `json:"skipped"`
-	Errors  []string `json:"errors,omitempty"`
+	Errors  []string `json:"errors,omitempty"` // 最多保留前 20 条失败行原因
 }
 
 // CreateBlacklistInput 新增黑名单入参。
@@ -74,10 +74,10 @@ type CreateBlacklistInput struct {
 	Kind    domain.BlacklistKind
 	Value   string
 	Reason  string
-	Enabled *bool
+	Enabled *bool // nil 默认启用
 }
 
-// UpdateBlacklistInput 更新黑名单入参。
+// UpdateBlacklistInput 局部更新黑名单入参，nil 字段保持原值。
 type UpdateBlacklistInput struct {
 	ID      string
 	Value   *string

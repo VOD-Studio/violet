@@ -225,7 +225,7 @@ SQLite 集成夹具在 `AutoMigrate` 后显式补建 `sort_order` 列；模型�
 | 文章与知识 | `post`、`series`、`note`、`tag`、`markdown` | 文章、系列、笔记、标签与正文转换 |
 | 仓库进展 | `repositoryactivity`、`journal` | 公开仓库快照、活动查询与关于页生长历史 |
 | 视觉内容 | `gallery`、`persona` | 图集工作稿与公开版本、多语言人设 |
-| 评论互动 | `comment`、`commentreaction` | 普通评论、锚点批注、审核与表情反应 |
+| 评论互动 | `comment`、`commentreaction`、`moderation` | 普通评论、锚点批注、审核、表情反应与全站内容风控规则 |
 | 社区与消息 | `tweet`、`chat`、`chatappearance`、`notification` | 推文、X 转发、聊天、Bot、外观与通知 |
 | 项目 | `project`、`roadmap` | 项目资料、路线图条目与关系 |
 | 媒体 | `media`、`image`、`customemoji` | 上传、表情目录、图片处理与个人表情 |
