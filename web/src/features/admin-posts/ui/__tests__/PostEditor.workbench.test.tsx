@@ -124,12 +124,12 @@ describe("PostEditor 写文章工作台 (#832)", () => {
 		await user.type(screen.getByRole("textbox", { name: "正文编辑区" }), "<p>未提交正文</p>");
 
 		// 切到目录页签并点击定位
-		await user.click(screen.getByRole("tab", { name: "目录" }));
+		await user.click(screen.getByRole("radio", { name: "目录" }));
 		await user.click(screen.getByRole("button", { name: "心跳与超时" }));
 		expect(scrollToHeadingSpy).toHaveBeenCalledWith(1);
 
 		// 切回设置页签，标题不丢失
-		await user.click(screen.getByRole("tab", { name: "设置" }));
+		await user.click(screen.getByRole("radio", { name: "设置" }));
 		expect((screen.getByRole("textbox", { name: "文章标题" }) as HTMLInputElement).value).toBe(
 			"实时推送指南",
 		);

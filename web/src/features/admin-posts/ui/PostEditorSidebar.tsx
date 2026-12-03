@@ -11,16 +11,13 @@ import {
 	Input,
 	iconProps,
 	Label,
+	Segmented,
 	Select,
 	SelectContent,
 	SelectItem,
 	SelectTrigger,
 	SelectValue,
 	Switch,
-	Tabs,
-	TabsContent,
-	TabsList,
-	TabsTrigger,
 	Tag,
 	Textarea,
 } from "@violet/ui";
@@ -69,7 +66,7 @@ export interface PostEditorSidebarProps {
 const EXCERPT_SOFT_LIMIT = 160;
 
 /**
- * PostEditorSidebar - 写文章右侧三页签面板（设置 / 目录 / 版本）。
+ * PostEditorSidebar - 写文章右侧 340px 贴边三页签面板（设置 / 目录 / 版本）。
  *
  * 「设置」按画板顺序组织：发布方式、链接、系列及章位、标签、封面、摘要、来源、互动与展示、SEO、回收站。
  */
@@ -101,37 +98,41 @@ export function PostEditorSidebar({
 	const source = useWatch({ control, name: "source" }) ?? "original";
 
 	const tab = activeTab ?? internalTab;
-	const setTab = (next: string) => {
-		const value =
-			next === "toc" || next === "versions" || next === "settings" ? next : "settings";
-		if (onTabChange) onTabChange(value);
-		else setInternalTab(value);
+	const setTab = (next: EditorSidebarTab) => {
+		if (onTabChange) onTabChange(next);
+		else setInternalTab(next);
 	};
 
 	const activeSeriesTitle =
 		seriesOptions?.find((s) => s.id === selectedSeriesId)?.title ?? currentSeries?.title;
 
 	return (
-		<aside
-			aria-label="文章侧栏面板"
-			className="flex h-full min-h-0 flex-col rounded-xl border border-edge-hairline bg-card"
-		>
-			<Tabs value={tab} onValueChange={setTab} className="flex h-full min-h-0 flex-col">
-				<div className="shrink-0 border-b border-edge-hairline px-4 pt-3 pb-2">
-					<TabsList aria-label="文章侧栏页签" className="grid w-full grid-cols-3">
-						<TabsTrigger value="settings">设置</TabsTrigger>
-						<TabsTrigger value="toc">目录</TabsTrigger>
-						<TabsTrigger value="versions">版本</TabsTrigger>
-					</TabsList>
-				</div>
+		<aside aria-label="文章侧栏面板" className="flex h-full min-h-0 flex-col bg-card">
+			<div className="shrink-0 px-6 pt-4 pb-3">
+				<Segmented<EditorSidebarTab>
+					value={tab}
+					onValueChange={setTab}
+					aria-label="文章侧栏页签"
+					variant="soft"
+					size="sm"
+					rounded="full"
+					block
+					segments={[
+						{ value: "settings", label: "设置" },
+						{ value: "toc", label: "目录" },
+						{ value: "versions", label: "版本" },
+					]}
+				/>
+			</div>
 
-				<TabsContent value="settings" className="min-h-0 flex-1 overflow-y-auto px-4 pb-5">
+			{tab === "settings" ? (
+				<div className="min-h-0 flex-1 overflow-y-auto px-6 pb-8">
 					<div className="divide-y divide-edge-hairline">
 						{publication ? <div className="py-4">{publication}</div> : null}
 
 						<section className="space-y-2 py-4">
 							<Label htmlFor="sidebar-slug">链接</Label>
-							<div className="flex items-center rounded-lg border border-edge-hairline bg-muted/40 px-2.5 focus-within:border-ring focus-within:bg-background">
+							<div className="flex h-9 items-center rounded-xl bg-muted/60 px-3 transition-colors focus-within:bg-background focus-within:ring-2 focus-within:ring-ring/30">
 								<span className="shrink-0 select-none font-mono text-xs text-muted-foreground">
 									/blog/
 								</span>
@@ -161,11 +162,11 @@ export function PostEditorSidebar({
 							) : null}
 						</section>
 
-						{seriesOptions !== undefined ? (
+						{seriesOptions !== undefined || currentSeries ? (
 							<section className="space-y-2 py-4">
 								<div className="flex items-center justify-between gap-2">
-									<Label htmlFor="post-series-select">系列</Label>
-									{selectedSeriesId ? (
+									<Label htmlFor="sidebar-series">系列</Label>
+									{selectedSeriesId && canEditSeries ? (
 										<Link
 											to="/admin/series/$id"
 											params={{ id: selectedSeriesId }}
@@ -176,145 +177,177 @@ export function PostEditorSidebar({
 										</Link>
 									) : null}
 								</div>
-								<div className="flex items-center gap-2">
-									{canEditSeries && onSeriesChange ? (
-										<Select
-											value={selectedSeriesId || "none"}
-											onValueChange={(v) =>
-												onSeriesChange(v === "none" ? "" : v)
-											}
-											disabled={seriesPending}
-										>
-											<SelectTrigger
-												id="post-series-select"
-												controlSize="sm"
-												aria-label="所属系列"
-												className="min-w-0 flex-1"
+								{canEditSeries && seriesOptions && onSeriesChange ? (
+									<div className="flex items-center gap-2">
+										<div className="min-w-0 flex-1">
+											<Select
+												value={selectedSeriesId || "__none__"}
+												disabled={seriesPending}
+												onValueChange={(v) =>
+													onSeriesChange(v === "__none__" ? "" : v)
+												}
 											>
-												<SelectValue placeholder="未归属系列" />
-											</SelectTrigger>
-											<SelectContent>
-												<SelectItem value="none">无系列</SelectItem>
-												{seriesOptions.map((s) => (
-													<SelectItem key={s.id} value={s.id}>
-														{s.title}
-													</SelectItem>
-												))}
-											</SelectContent>
-										</Select>
-									) : (
-										<span className="text-sm text-muted-foreground">
-											{activeSeriesTitle || "未归属系列"}
+												<SelectTrigger
+													id="sidebar-series"
+													controlSize="sm"
+													aria-label="所属系列"
+													className="w-full"
+												>
+													<SelectValue placeholder="无系列" />
+												</SelectTrigger>
+												<SelectContent>
+													<SelectItem value="__none__">无系列</SelectItem>
+													{seriesOptions.map((item) => (
+														<SelectItem key={item.id} value={item.id}>
+															{item.title}
+														</SelectItem>
+													))}
+												</SelectContent>
+											</Select>
+										</div>
+										{currentSeries?.chapter_no &&
+										currentSeries.id === selectedSeriesId ? (
+											<span className="shrink-0 rounded-xl bg-muted/60 px-2.5 py-1.5 text-xs text-muted-foreground tabular-nums">
+												第{" "}
+												<strong className="font-semibold text-foreground">
+													{currentSeries.chapter_no}
+												</strong>{" "}
+												章
+											</span>
+										) : null}
+									</div>
+								) : (
+									<div className="flex items-center justify-between rounded-xl bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+										<span className="truncate">
+											{activeSeriesTitle ?? "未归属系列"}
 										</span>
-									)}
-									{currentSeries &&
-									currentSeries.id === selectedSeriesId &&
-									currentSeries.chapter_no ? (
-										<span className="shrink-0 rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground tabular-nums">
-											第 {currentSeries.chapter_no} 章
-										</span>
-									) : null}
-								</div>
-								<p className="text-xs text-muted-foreground">
-									章节顺序沿用系列编排，挂入新系列默认追加到末尾。
-								</p>
+										{currentSeries?.chapter_no ? (
+											<span className="shrink-0 tabular-nums">
+												第 {currentSeries.chapter_no} 章
+											</span>
+										) : null}
+									</div>
+								)}
 							</section>
 						) : null}
 
-						<Controller
-							control={control}
-							name="tags"
-							render={({ field }) => {
-								const handleTagKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-									if (e.key !== "Enter") return;
-									e.preventDefault();
-									const q = tagInput.trim();
-									if (!q) return;
-									const matched = tags.find(
+						<section className="space-y-2 py-4">
+							<Label htmlFor="sidebar-tag-input">标签</Label>
+							<Controller
+								control={control}
+								name="tags"
+								render={({ field }) => {
+									const selected = field.value ?? [];
+									const addTagByName = (raw: string) => {
+										const normalized = raw.trim();
+										if (!normalized) return;
+										const matched = tags.find(
+											(t) =>
+												t.name.toLowerCase() === normalized.toLowerCase(),
+										);
+										if (!matched) {
+											toast.info(
+												`标签「${normalized}」不存在，请先在标签管理中创建`,
+											);
+											return;
+										}
+										if (!selected.includes(matched.name)) {
+											field.onChange([...selected, matched.name]);
+										}
+										setTagInput("");
+									};
+									const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+										if (e.key === "Enter") {
+											e.preventDefault();
+											addTagByName(tagInput);
+										} else if (
+											e.key === "Backspace" &&
+											!tagInput &&
+											selected.length > 0
+										) {
+											field.onChange(selected.slice(0, -1));
+										}
+									};
+									const remaining = tags.filter(
 										(t) =>
-											t.name.toLowerCase() === q.toLowerCase() ||
-											t.slug.toLowerCase() === q.toLowerCase(),
+											!selected.includes(t.name) &&
+											(!tagInput.trim() ||
+												t.name
+													.toLowerCase()
+													.includes(tagInput.trim().toLowerCase())),
 									);
-									if (!matched) {
-										toast.error(`未找到标签「${q}」，请先在标签管理中创建`);
-										return;
-									}
-									if (!field.value.includes(matched.name)) {
-										field.onChange([...field.value, matched.name]);
-									}
-									setTagInput("");
-								};
-								return (
-									<section className="space-y-2 py-4">
-										<Label htmlFor="post-tag-input">标签</Label>
-										<div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-edge-hairline bg-muted/40 p-1.5 focus-within:border-ring focus-within:bg-background">
-											{field.value.map((t) => (
-												<Tag
-													key={t}
-													size="xs"
-													onRemove={() =>
-														field.onChange(
-															field.value.filter((x) => x !== t),
-														)
-													}
-													removeLabel={`移除标签 ${t}`}
-												>
-													{t}
-												</Tag>
-											))}
-											<input
-												id="post-tag-input"
-												type="text"
-												value={tagInput}
-												onChange={(e) => setTagInput(e.target.value)}
-												onKeyDown={handleTagKeyDown}
-												placeholder="回车添加已有标签"
-												className="min-w-24 flex-1 bg-transparent px-1 py-0.5 text-xs outline-none placeholder:text-muted-foreground"
-											/>
-										</div>
-										<div className="flex flex-wrap gap-1">
-											{tags
-												.filter((t) => !field.value.includes(t.name))
-												.slice(0, 8)
-												.map((t) => (
-													<button
-														type="button"
-														key={t.id}
-														onClick={() =>
-															field.onChange([...field.value, t.name])
+									return (
+										<div className="space-y-2">
+											<div className="flex min-h-9 flex-wrap items-center gap-1.5 rounded-xl bg-muted/60 px-2.5 py-1.5 transition-colors focus-within:bg-background focus-within:ring-2 focus-within:ring-ring/30">
+												{selected.map((name) => (
+													<Tag
+														key={name}
+														size="sm"
+														className="bg-card shadow-2xs"
+														onRemove={() =>
+															field.onChange(
+																selected.filter((x) => x !== name),
+															)
 														}
-														className="rounded-full border border-edge-hairline px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:border-selected-foreground hover:text-link"
 													>
-														+ {t.name}
-													</button>
+														{name}
+													</Tag>
 												))}
+												<input
+													id="sidebar-tag-input"
+													type="text"
+													value={tagInput}
+													onChange={(e) => setTagInput(e.target.value)}
+													onKeyDown={onKeyDown}
+													placeholder={
+														selected.length === 0
+															? "回车添加标签"
+															: "回车添加"
+													}
+													aria-label="添加标签"
+													className="min-w-20 flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
+												/>
+											</div>
+											{remaining.length > 0 && (
+												<div className="flex flex-wrap gap-1">
+													{remaining.slice(0, 8).map((tag) => (
+														<Tag
+															key={tag.id}
+															size="xs"
+															onClick={() =>
+																field.onChange([
+																	...selected,
+																	tag.name,
+																])
+															}
+														>
+															+ {tag.name}
+														</Tag>
+													))}
+												</div>
+											)}
 										</div>
-									</section>
-								);
-							}}
-						/>
-
-						<Controller
-							control={control}
-							name="cover_image"
-							render={({ field }) => (
-								<section className="space-y-2 py-4">
-									<Label>封面</Label>
-									<Cover
-										value={field.value}
-										onChange={field.onChange}
-										onClear={() => field.onChange("")}
-										title="选择封面图"
-									/>
-								</section>
-							)}
-						/>
+									);
+								}}
+							/>
+						</section>
 
 						<section className="space-y-2 py-4">
-							<div className="flex items-center justify-between">
-								<Label htmlFor="excerpt">摘要</Label>
+							<Label>封面</Label>
+							<Controller
+								control={control}
+								name="cover_image"
+								render={({ field }) => (
+									<Cover value={field.value} onChange={field.onChange} />
+								)}
+							/>
+						</section>
+
+						<section className="space-y-2 py-4">
+							<div className="flex items-center justify-between gap-2">
+								<Label htmlFor="post-excerpt">摘要</Label>
 								<span
-									className={`text-xs tabular-nums ${
+									className={`font-mono text-xs tabular-nums ${
 										excerpt.length > EXCERPT_SOFT_LIMIT
 											? "text-amber-600 dark:text-amber-400"
 											: "text-muted-foreground"
@@ -324,9 +357,9 @@ export function PostEditorSidebar({
 								</span>
 							</div>
 							<Textarea
-								id="excerpt"
+								id="post-excerpt"
 								{...register("excerpt")}
-								placeholder="一句话概括文章内容…"
+								placeholder="文章简介（留空自动截取正文）"
 								rows={3}
 								className="text-sm"
 							/>
@@ -338,36 +371,19 @@ export function PostEditorSidebar({
 								control={control}
 								name="source"
 								render={({ field }) => (
-									<div
-										role="radiogroup"
+									<Segmented<"original" | "repost">
+										value={field.value}
+										onValueChange={field.onChange}
 										aria-label="文章来源"
-										className="grid grid-cols-2 gap-1 rounded-full bg-muted p-0.5"
-									>
-										{(
-											[
-												{ value: "original", label: "原创" },
-												{ value: "repost", label: "转载" },
-											] as const
-										).map((opt) => {
-											const active = field.value === opt.value;
-											return (
-												<button
-													key={opt.value}
-													type="button"
-													role="radio"
-													aria-checked={active}
-													onClick={() => field.onChange(opt.value)}
-													className={`h-8 rounded-full text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
-														active
-															? "bg-background text-foreground shadow-xs"
-															: "text-muted-foreground hover:text-foreground"
-													}`}
-												>
-													{opt.label}
-												</button>
-											);
-										})}
-									</div>
+										variant="soft"
+										size="sm"
+										rounded="full"
+										block
+										segments={[
+											{ value: "original", label: "原创" },
+											{ value: "repost", label: "转载" },
+										]}
+									/>
 								)}
 							/>
 							{source === "repost" ? (
@@ -396,7 +412,7 @@ export function PostEditorSidebar({
 						</section>
 
 						<section className="space-y-3 py-4">
-							<p className="text-sm font-medium">互动与展示</p>
+							<p className="text-sm font-medium">互动</p>
 							<Controller
 								control={control}
 								name="allow_comments"
@@ -534,9 +550,11 @@ export function PostEditorSidebar({
 							</section>
 						) : null}
 					</div>
-				</TabsContent>
+				</div>
+			) : null}
 
-				<TabsContent value="toc" className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+			{tab === "toc" ? (
+				<div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
 					{headings.length === 0 ? (
 						<Empty variant="compact" title="正文里还没有标题" />
 					) : (
@@ -559,12 +577,14 @@ export function PostEditorSidebar({
 							))}
 						</nav>
 					)}
-				</TabsContent>
+				</div>
+			) : null}
 
-				<TabsContent value="versions" className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+			{tab === "versions" ? (
+				<div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
 					<PostVersionsTimeline postId={postId} onRestored={onVersionRestored} />
-				</TabsContent>
-			</Tabs>
+				</div>
+			) : null}
 		</aside>
 	);
 }

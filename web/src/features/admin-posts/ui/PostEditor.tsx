@@ -50,6 +50,7 @@ import {
 	Button,
 	ConfirmDialog,
 	Input,
+	Segmented,
 	Sheet,
 	SheetBody,
 	SheetContent,
@@ -105,6 +106,8 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 	const [previewOpen, setPreviewOpen] = useState(false);
 	const [trashOpen, setTrashOpen] = useState(false);
 	const [sidebarTab, setSidebarTab] = useState<EditorSidebarTab>("settings");
+	const [formatBarOpen, setFormatBarOpen] = useState(false);
+	const [sourceMode, setSourceMode] = useState(false);
 	const [headings, setHeadings] = useState<EditorHeading[]>([]);
 	const [wordCount, setWordCount] = useState(0);
 	const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
@@ -564,48 +567,41 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 				</span>
 			</div>
 			{canPublish ? (
-				<div className="grid grid-cols-3 gap-1 rounded-full bg-muted p-0.5">
-					<button
-						type="button"
-						disabled={saving}
-						onClick={
-							isEdit && currentStatus !== "draft"
-								? submit({ status: "draft" })
-								: submit(undefined, { stay: true })
+				<Segmented<"draft" | "published" | "scheduled">
+					value={
+						currentStatus === "published" || currentStatus === "scheduled"
+							? currentStatus
+							: "draft"
+					}
+					onValueChange={(next) => {
+						if (next === "draft") {
+							if (isEdit && currentStatus !== "draft") {
+								submit({ status: "draft" })();
+							} else {
+								submit(undefined, { stay: true })();
+							}
+						} else if (next === "published") {
+							submit({ status: "published" })();
+						} else if (next === "scheduled") {
+							openSchedule(null);
 						}
-						className={`h-8 rounded-full text-xs font-medium transition-colors ${
-							currentStatus === "draft"
-								? "bg-background text-foreground shadow-xs"
-								: "text-muted-foreground hover:text-foreground"
-						}`}
-					>
-						草稿
-					</button>
-					<button
-						type="button"
-						disabled={saving}
-						onClick={submit({ status: "published" })}
-						className={`h-8 rounded-full text-xs font-medium transition-colors ${
-							currentStatus === "published"
-								? "bg-background text-foreground shadow-xs"
-								: "text-muted-foreground hover:text-foreground"
-						}`}
-					>
-						发布
-					</button>
-					<button
-						type="button"
-						disabled={saving || (isEdit && currentStatus === "published")}
-						onClick={(e) => openSchedule(e.currentTarget)}
-						className={`h-8 rounded-full text-xs font-medium transition-colors disabled:opacity-45 ${
-							currentStatus === "scheduled"
-								? "bg-background text-foreground shadow-xs"
-								: "text-muted-foreground hover:text-foreground"
-						}`}
-					>
-						定时
-					</button>
-				</div>
+					}}
+					aria-label="发布状态切换"
+					variant="soft"
+					size="sm"
+					rounded="full"
+					block
+					disabled={saving}
+					segments={[
+						{ value: "draft", label: "草稿" },
+						{ value: "published", label: "发布" },
+						{
+							value: "scheduled",
+							label: "定时",
+							disabled: isEdit && currentStatus === "published",
+						},
+					]}
+				/>
 			) : null}
 			{scheduled && existing?.scheduled_at ? (
 				<div className="space-y-2 rounded-lg bg-muted/50 p-2.5 text-xs">
@@ -772,7 +768,7 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 
 	if (isEdit && (isLoading || !initialized.current)) {
 		return (
-			<div className="flex h-full flex-col gap-4">
+			<div className="flex h-full min-h-0 flex-col bg-card">
 				<PostEditorToolbar
 					isEdit={isEdit}
 					saving={false}
@@ -782,35 +778,27 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 					onOpenVersions={() => setVersionsOpen(true)}
 				/>
 
-				<div className="-m-1 grid flex-1 grid-cols-1 gap-4 overflow-hidden p-1 lg:grid-cols-[minmax(0,1fr)_340px]">
-					<div className="mx-auto flex min-h-0 w-full max-w-175 flex-col gap-2">
-						<Input
-							value={initialData?.title ?? ""}
-							readOnly
-							placeholder="文章标题…"
-							variant="plain"
-							controlSize="lg"
-							className="text-2xl font-semibold md:text-3xl"
-							classNames={{ control: "px-2" }}
-						/>
-						<div className="min-h-0 flex-1">
-							<div className="flex h-full flex-col overflow-hidden rounded-lg border border-edge-hairline bg-background">
-								<div className="flex h-10 items-center gap-1 border-b border-edge-hairline bg-muted/30 px-2">
-									<div className="h-6 w-6 animate-pulse rounded bg-muted" />
-									<div className="h-6 w-6 animate-pulse rounded bg-muted" />
-									<div className="h-6 w-6 animate-pulse rounded bg-muted" />
-									<div className="ml-auto h-6 w-20 animate-pulse rounded bg-muted" />
-								</div>
-								<div className="flex-1 space-y-3 p-4">
-									<div className="h-4 w-3/4 animate-pulse rounded bg-muted" />
-									<div className="h-4 w-1/2 animate-pulse rounded bg-muted" />
-									<div className="h-4 w-5/6 animate-pulse rounded bg-muted" />
-								</div>
+				<div className="flex min-h-0 flex-1 overflow-hidden">
+					<div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-6 py-8 md:px-16 md:py-12">
+						<div className="mx-auto flex w-full max-w-175 flex-col gap-3">
+							<Input
+								value={initialData?.title ?? ""}
+								readOnly
+								placeholder="文章标题…"
+								variant="plain"
+								controlSize="lg"
+								className="text-3xl font-semibold tracking-tight md:text-[34px]"
+								classNames={{ control: "px-2" }}
+							/>
+							<div className="space-y-3 px-2 pt-6">
+								<div className="h-4 w-3/4 animate-pulse rounded bg-muted" />
+								<div className="h-4 w-1/2 animate-pulse rounded bg-muted" />
+								<div className="h-4 w-5/6 animate-pulse rounded bg-muted" />
 							</div>
 						</div>
 					</div>
 
-					<div className="hidden min-h-0 lg:block">
+					<div className="hidden min-h-0 w-85 shrink-0 border-l border-edge-hairline lg:block">
 						<PostEditorSidebar control={control} register={register} />
 					</div>
 				</div>
@@ -824,8 +812,8 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 		<div
 			className={
 				zenMode
-					? "fixed inset-0 z-40 flex flex-col gap-4 bg-background p-4 md:p-6"
-					: "flex h-full flex-col gap-4"
+					? "fixed inset-0 z-40 flex flex-col bg-card"
+					: "flex h-full min-h-0 flex-col bg-card"
 			}
 		>
 			<PostEditorToolbar
@@ -837,6 +825,11 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 				hasLocalBackup={hasLocalBackup}
 				status={existing?.status}
 				slug={slugValue}
+				formatBarOpen={formatBarOpen}
+				onToggleFormatBar={() => setFormatBarOpen((v) => !v)}
+				sourceMode={sourceMode}
+				onToggleSourceMode={() => editorRef.current?.toggleSourceMode()}
+				onExportMarkdown={() => editorRef.current?.exportMarkdown()}
 				onBack={() => navigate({ to: "/admin/posts" })}
 				onSave={canSave ? submit() : undefined}
 				onSaveInPlace={canSave ? submit(undefined, { stay: true }) : undefined}
@@ -855,21 +848,17 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 				onOpenSettings={() => setSettingsOpen(true)}
 			/>
 
-			<div
-				className={
-					sidebarCollapsed
-						? "-m-1 grid flex-1 grid-cols-1 gap-4 overflow-hidden p-1"
-						: "-m-1 grid flex-1 grid-cols-1 gap-4 overflow-hidden p-1 lg:grid-cols-[minmax(0,1fr)_340px]"
-				}
-			>
-				{/* 中间写作列：居中约 700px，min-w-0 防止长代码行挤压右侧面板 */}
+			<div className="flex min-h-0 flex-1 overflow-hidden">
+				{/* 中间写作画布：纯净无框白纸，居中约 700px，标题与正文同容器平滑滚动 */}
 				<div
 					data-testid="editor-workspace"
-					className="flex min-h-0 min-w-0 flex-col items-center overflow-hidden"
+					className="min-h-0 min-w-0 flex-1 overflow-y-auto px-6 py-8 md:px-16 md:py-12"
 				>
-					<div className="flex h-full min-h-0 w-full max-w-175 flex-col gap-2">
+					<div className="mx-auto flex w-full max-w-175 flex-col">
 						{seriesLabel ? (
-							<p className="px-2 text-xs font-medium text-primary">{seriesLabel}</p>
+							<p className="mb-1 px-2 text-xs font-medium text-primary">
+								{seriesLabel}
+							</p>
 						) : null}
 						<Input
 							{...register("title", {
@@ -885,16 +874,16 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 							aria-describedby={errors.title ? "post-title-error" : undefined}
 							variant="plain"
 							controlSize="lg"
-							className="text-2xl font-semibold md:text-3xl"
+							className="text-3xl font-semibold tracking-tight md:text-[34px]"
 							classNames={{ control: "px-2" }}
 						/>
 						{errors.title ? (
-							<p id="post-title-error" className="px-2 text-xs text-destructive">
+							<p id="post-title-error" className="mt-1 px-2 text-xs text-destructive">
 								{errors.title.message}
 							</p>
 						) : null}
 
-						<div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 text-xs text-muted-foreground">
+						<div className="mt-2 mb-8 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 text-xs text-muted-foreground">
 							<span className="shrink-0 tabular-nums">{wordCount} 字</span>
 							<span aria-hidden="true">·</span>
 							<span className="shrink-0 tabular-nums">约 {readingMinutes} 分钟</span>
@@ -928,39 +917,44 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 							</div>
 						</div>
 						{errors.slug ? (
-							<p id="post-slug-error" className="px-2 text-xs text-destructive">
+							<p
+								id="post-slug-error"
+								className="-mt-6 mb-6 px-2 text-xs text-destructive"
+							>
 								{errors.slug.message}
 							</p>
 						) : null}
 
-						<div className="min-h-0 flex-1 pt-1">
-							<Controller
-								control={control}
-								name="content_html"
-								render={({ field }) => (
-									<RichTextEditor
-										ref={editorRef}
-										value={field.value}
-										onChange={field.onChange}
-										exportName={slugValue || "article"}
-										onPickImage={() => setImagePickerOpen(true)}
-										onImportUrl={handleImportUrl}
-										onImportUrlMeta={handleImportUrlMeta}
-										onImportUrlWarnings={handleImportUrlWarnings}
-										onHeadingsChange={setHeadings}
-										onWordCountChange={setWordCount}
-										className="h-full"
-										minHeight={editorMinHeight}
-									/>
-								)}
-							/>
-						</div>
+						<Controller
+							control={control}
+							name="content_html"
+							render={({ field }) => (
+								<RichTextEditor
+									ref={editorRef}
+									value={field.value}
+									onChange={field.onChange}
+									appearance="canvas"
+									autoGrow
+									toolbarVisible={formatBarOpen}
+									onSourceModeChange={setSourceMode}
+									placeholder="输入 / 插入内容…"
+									exportName={slugValue || "article"}
+									onPickImage={() => setImagePickerOpen(true)}
+									onImportUrl={handleImportUrl}
+									onImportUrlMeta={handleImportUrlMeta}
+									onImportUrlWarnings={handleImportUrlWarnings}
+									onHeadingsChange={setHeadings}
+									onWordCountChange={setWordCount}
+									minHeight={editorMinHeight}
+								/>
+							)}
+						/>
 					</div>
 				</div>
 
-				{/* 右侧 340px 面板（设置 / 目录 / 版本）；桌面可折叠，窄屏收进 Sheet 不丢正文 */}
+				{/* 右侧 340px 贴边面板（设置 / 目录 / 版本）；桌面可折叠，窄屏收进 Sheet 不丢正文 */}
 				{!sidebarCollapsed && (
-					<div className="hidden min-h-0 lg:block">
+					<div className="hidden min-h-0 w-85 shrink-0 border-l border-edge-hairline lg:block">
 						<PostEditorSidebar {...sidebarProps} />
 					</div>
 				)}
@@ -979,7 +973,7 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 						<SheetHeader>
 							<SheetTitle>文章设置</SheetTitle>
 						</SheetHeader>
-						<SheetBody className="flex min-h-0 flex-1 flex-col p-3">
+						<SheetBody className="flex min-h-0 flex-1 flex-col p-0">
 							<PostEditorSidebar {...sidebarProps} />
 						</SheetBody>
 					</SheetContent>

@@ -7,9 +7,27 @@ async function articles(context: BrowserContext, writable = true) {
 	await authenticated(
 		context,
 		writable
-			? ["admin:access", "post:view", "post:create", "post:update", "post:publish"]
+			? [
+					"admin:access",
+					"post:view",
+					"post:create",
+					"post:update",
+					"post:publish",
+					"series:view",
+				]
 			: ["admin:access", "post:view"],
 	);
+	const mockSeries = [
+		{
+			id: "11111111-1111-4000-8000-000000000001",
+			slug: "violet-arch",
+			title: "Violet 架构手记",
+			description: "",
+			cover_image: "",
+			status: "published",
+			chapter_count: 1,
+		},
+	];
 	let posts = Array.from({ length: 52 }, (_, i) => ({
 		id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
 		title: `文章${String(i + 1).padStart(2, "0")}`,
@@ -22,10 +40,24 @@ async function articles(context: BrowserContext, writable = true) {
 		content_md: "只有后台可见的草稿正文",
 		seo_title: "",
 		seo_description: "",
+		canonical_url: i === 4 ? "https://example.com/repost-5" : "",
 		show_signature: false,
+		allow_comments: true,
+		allow_annotations: true,
 		is_featured: i === 0,
-		view_count: 0,
+		view_count: (52 - i) * 10,
+		comment_count: i === 0 ? 5 : 0,
+		series:
+			i === 1
+				? {
+						id: mockSeries[0].id,
+						slug: mockSeries[0].slug,
+						title: mockSeries[0].title,
+						chapter_no: 1,
+					}
+				: undefined,
 		tags: [],
+		updated_at: "2026-11-17T08:00:00Z",
 		published_at: i === 2 || i === 3 ? undefined : "2026-11-17T00:00:00Z",
 	}));
 	const initialIDs = posts.map((post) => post.id);
@@ -36,20 +68,58 @@ async function articles(context: BrowserContext, writable = true) {
 	let rejectOrder = false;
 	let releaseOrder: (() => void) | undefined;
 	let orderGate: Promise<void> | undefined;
+	await context.route("**/api/v1/admin/series**", async (route) => {
+		if (route.request().method() === "GET") {
+			return route.fulfill({
+				json: {
+					data: mockSeries,
+					meta: {
+						pagination: {
+							page: 1,
+							limit: 100,
+							total: mockSeries.length,
+							total_pages: 1,
+						},
+					},
+				},
+			});
+		}
+		return route.fallback();
+	});
 	await context.route("**/api/v1/admin/posts**", async (route) => {
 		const request = route.request();
 		const url = new URL(request.url());
+		if (request.method() === "GET" && url.pathname.endsWith("/admin/posts/counts")) {
+			return route.fulfill({
+				json: {
+					data: {
+						all: posts.length,
+						published: posts.filter((p) => p.status === "published").length,
+						draft: posts.filter((p) => p.status === "draft").length,
+						scheduled: posts.filter((p) => p.status === "scheduled").length,
+						archived: posts.filter((p) => p.status === "archived").length,
+						trashed: 0,
+					},
+				},
+			});
+		}
 		if (request.method() === "GET" && url.pathname.endsWith("/admin/posts")) {
 			const limit = Number(url.searchParams.get("limit") ?? 20);
 			const page = Number(url.searchParams.get("page") ?? 1);
 			if (!url.searchParams.has("status")) limits.push(String(limit));
 			const keyword = url.searchParams.get("keyword") ?? "";
 			const status = url.searchParams.get("status");
+			const source = url.searchParams.get("source");
+			const seriesId = url.searchParams.get("series_id");
 			const from = url.searchParams.get("scheduled_from");
 			const before = url.searchParams.get("scheduled_before");
 			const filtered = posts.filter((post) => {
 				if (!post.title.includes(keyword) || (status && post.status !== status))
 					return false;
+				if (source === "original" && post.canonical_url) return false;
+				if (source === "repost" && !post.canonical_url) return false;
+				if (seriesId === "none" && post.series) return false;
+				if (seriesId && seriesId !== "none" && post.series?.id !== seriesId) return false;
 				if (!from && !before) return true;
 				if (!from || !before || !post.scheduled_at) return false;
 				const instant = Date.parse(post.scheduled_at);
@@ -163,12 +233,12 @@ async function articles(context: BrowserContext, writable = true) {
 	};
 }
 
-test("默认50篇，分组拖动持久化，刷新与翻页不丢文章", async ({ page, context }) => {
+test("默认20篇，分组拖动持久化，刷新与翻页不丢文章", async ({ page, context }) => {
 	const fixture = await articles(context);
 	await openClientPage(page, "/admin/posts");
 	await expect(page.getByRole("table", { name: "文章列表" })).toBeVisible();
-	expect(fixture.limits[0]).toBe("50");
-	await expect(page.getByRole("row")).toHaveCount(51);
+	expect(fixture.limits[0]).toBe("20");
+	await expect(page.getByRole("row")).toHaveCount(21);
 	const table = page.getByRole("table", { name: "文章列表" });
 	await expect(table.locator("img")).toHaveAttribute("src", /article-cover/);
 	const first = await table
@@ -186,17 +256,17 @@ test("默认50篇，分组拖动持久化，刷新与翻页不丢文章", async 
 	await expect(table.getByRole("checkbox", { checked: true })).toHaveCount(0);
 	await expect(page).toHaveURL(/\/admin\/posts\/?$/);
 	expect(fixture.reorders).toHaveLength(1);
-	expect(fixture.reorders[0].expected_ids).toHaveLength(49);
+	expect(fixture.reorders[0].expected_ids).toHaveLength(19);
 	expect(fixture.reorders[0].ids.slice(0, 2)).toEqual([
 		"00000000-0000-4000-8000-000000000003",
 		"00000000-0000-4000-8000-000000000002",
 	]);
 	await page.reload();
 	await expect(page.getByRole("row").nth(2)).toContainText("文章03");
-	await page.getByRole("button", { name: "第 2 页", exact: true }).click();
-	await expect(table.getByRole("row")).toHaveCount(3);
-	await expect(table.getByRole("row").nth(1)).toContainText("文章51");
-	await expect(table.getByRole("row").nth(2)).toContainText("文章52");
+	await page.getByRole("button", { name: "第 3 页", exact: true }).click();
+	await expect(table.getByRole("row")).toHaveCount(13);
+	await expect(table.getByRole("row").nth(1)).toContainText("文章41");
+	await expect(table.getByRole("row").nth(12)).toContainText("文章52");
 });
 
 test("浏览走阅读地址，草稿受保护预览，置顶可取消", async ({ page, context }) => {
@@ -241,7 +311,7 @@ test("保存失败保留原顺序且不显示成功", async ({ page, context }) 
 	const request = await saving;
 	expect(request.method()).toBe("POST");
 	const { expected_ids, ids } = request.postDataJSON();
-	expect(expected_ids).toHaveLength(49);
+	expect(expected_ids).toHaveLength(19);
 	expect(ids).toEqual([expected_ids[1], expected_ids[0], ...expected_ids.slice(2)]);
 	await expect(table).toHaveAttribute("aria-busy", "true");
 	await expect(table.getByRole("row").nth(2)).toContainText("文章03");
@@ -327,7 +397,7 @@ test("键盘只移动筛选集合，保存期间锁定，置顶边界与取消�
 		...fixture.reorders[0].expected_ids.slice(2),
 	]);
 	await page.getByRole("searchbox", { name: "搜索文章标题或正文" }).fill("");
-	await expect(table.getByRole("row")).toHaveCount(51);
+	await expect(table.getByRole("row")).toHaveCount(21);
 	await expect(table.getByRole("row").nth(9)).toContainText("文章09");
 	await expect(table.getByRole("row").nth(10)).toContainText("文章11");
 	await expect(table.getByRole("row").nth(11)).toContainText("文章10");
@@ -352,7 +422,8 @@ test.describe("定时发布", () => {
 		await expect(tab).toHaveAttribute("aria-selected", "true");
 		const table = page.getByRole("table", { name: "文章列表" });
 		const more = table.getByRole("button", { name: "更多操作" });
-		await expect(table.getByRole("columnheader", { name: "计划发布时间" })).toBeVisible();
+		await expect(table.getByRole("columnheader", { name: "状态" })).toBeVisible();
+		await expect(table.getByRole("columnheader", { name: "更新" })).toBeVisible();
 		await expect(table.getByText("2099-02-10 10:45")).toBeVisible();
 		await expect(table.getByRole("button", { name: /^移动 / })).toHaveCount(0);
 		await more.click();
@@ -442,7 +513,10 @@ test.describe("定时发布", () => {
 		const row = page
 			.getByRole("row")
 			.filter({ has: page.getByRole("button", { name: "排期中的修改", exact: true }) });
-		await expect(row.locator("time")).toHaveAttribute("datetime", "2099-04-03T01:20:00.000Z");
+		await expect(row.locator("time").first()).toHaveAttribute(
+			"datetime",
+			"2099-04-03T01:20:00.000Z",
+		);
 		expect(writes.map((write) => write.method)).toEqual([
 			"POST",
 			"PATCH",
@@ -452,5 +526,112 @@ test.describe("定时发布", () => {
 		]);
 		expect(writes.at(-1)?.body).not.toHaveProperty("status");
 		expect(writes.at(-1)?.body).not.toHaveProperty("scheduled_at");
+	});
+});
+
+test("文章清单展示状态计数、系列与来源筛选，窄屏表内横向滚动不溢出整页", async ({
+	page,
+	context,
+}) => {
+	await articles(context);
+	await openClientPage(page, "/admin/posts");
+	await expect(page.getByRole("tab", { name: /^全部/ })).toContainText("52");
+	await expect(page.getByRole("tab", { name: /^已发布/ })).toContainText("50");
+	await expect(page.getByRole("tab", { name: /^草稿/ })).toContainText("1");
+	await expect(page.getByRole("tab", { name: /^定时/ })).toContainText("1");
+	await expect(page.getByRole("link", { name: /^系列\s*1$/ })).toHaveAttribute(
+		"href",
+		"/admin/series",
+	);
+
+	// 按来源筛选「转载」只保留文章05
+	await page.getByRole("combobox", { name: "按来源筛选" }).click();
+	await page.getByRole("option", { name: "转载", exact: true }).click();
+	const table = page.getByRole("table", { name: "文章列表" });
+	await expect(table.getByRole("row")).toHaveCount(2);
+	await expect(table.getByRole("row").nth(1)).toContainText("文章05");
+	await expect(table.getByRole("row").nth(1)).toContainText("转载");
+	await page.getByRole("button", { name: "清除筛选" }).click();
+	await expect(table.getByRole("row")).toHaveCount(21);
+
+	// 按系列筛选「Violet 架构手记」只保留文章02
+	await page.getByRole("combobox", { name: "按系列筛选" }).click();
+	await page.getByRole("option", { name: "Violet 架构手记" }).click();
+	await expect(table.getByRole("row")).toHaveCount(2);
+	await expect(table.getByRole("row").nth(1)).toContainText("文章02");
+	await page.getByRole("button", { name: "清除筛选" }).click();
+
+	// 窄屏下表格内部横向滚动，整页不出现水平溢出
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect(table).toBeVisible();
+	const overflow = await table.evaluate((tbl) => {
+		let el = tbl.parentElement;
+		let tableScrollable = false;
+		while (el && el !== document.body) {
+			const style = window.getComputedStyle(el);
+			if (
+				(style.overflowX === "auto" || style.overflowX === "scroll") &&
+				el.scrollWidth > el.clientWidth + 1
+			) {
+				tableScrollable = true;
+				break;
+			}
+			el = el.parentElement;
+		}
+		return {
+			docOverflow: document.documentElement.scrollWidth - window.innerWidth,
+			tableScrollable,
+		};
+	});
+	expect(overflow.docOverflow).toBeLessThanOrEqual(1);
+	expect(overflow.tableScrollable).toBe(true);
+});
+
+test("写文章工作台：实时预览、转载原文与逐篇互动开关落库，窄屏抽屉切回不丢正文", async ({
+	page,
+	context,
+}) => {
+	const { writes } = await articles(context);
+	await openClientPage(page, "/admin/posts/new");
+	await page.getByRole("textbox", { name: "文章标题" }).fill("架构工作台验收");
+	await page.getByRole("textbox", { name: "文章 slug" }).fill("workbench-e2e");
+
+	// 在编辑器输入正文并打开当前编辑内容预览
+	const prose = page.locator(".ProseMirror").first();
+	await prose.click();
+	await page.keyboard.type("这是一段实时预览正文");
+	await page.getByRole("button", { name: "预览", exact: true }).click();
+	const preview = page.getByRole("dialog", { name: /实时预览/ });
+	await expect(preview.getByRole("heading", { level: 1, name: "架构工作台验收" })).toBeVisible();
+	await expect(preview.getByText("这是一段实时预览正文")).toBeVisible();
+	await preview.getByRole("button", { name: "关闭", exact: true }).click();
+
+	// 切换转载来源并关闭本篇评论与划词批注
+	await page.getByRole("radio", { name: "转载", exact: true }).click();
+	await page
+		.getByRole("textbox", { name: "原文地址" })
+		.fill("https://example.com/original-article");
+	await page.getByRole("switch", { name: "允许评论" }).click();
+	await page.getByRole("switch", { name: "允许批注" }).click();
+
+	// 窄屏打开设置抽屉切到目录再关闭，验证正文不丢失
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.getByRole("button", { name: "打开文章设置" }).click();
+	const sheet = page.getByRole("dialog", { name: "文章设置" });
+	await sheet.getByRole("radio", { name: "目录" }).click();
+	await expect(sheet.getByText("正文里还没有标题")).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(prose).toContainText("这是一段实时预览正文");
+
+	// 保存草稿并验证 payload 包含 canonical_url、allow_comments=false、allow_annotations=false
+	await page.getByRole("button", { name: "保存草稿" }).click();
+	await expect.poll(() => writes.length).toBeGreaterThanOrEqual(1);
+	expect(writes[0].method).toBe("POST");
+	expect(writes[0].body).toMatchObject({
+		title: "架构工作台验收",
+		slug: "workbench-e2e",
+		canonical_url: "https://example.com/original-article",
+		allow_comments: false,
+		allow_annotations: false,
 	});
 });

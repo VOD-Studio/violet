@@ -27,11 +27,10 @@ import { usePagedQuery } from "@features/admin-shared/ui/data-table";
 import { useMe } from "@features/auth/api/queries";
 import { useHasPermission } from "@features/auth/hooks/usePermissions";
 import { useTags } from "@features/tags/api/queries";
-import { formatDateTime } from "@shared/lib/date";
+import { formatDate, formatDateTime } from "@shared/lib/date";
 import { imageUrl } from "@shared/lib/image-url";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
-	Badge,
 	Button,
 	Checkbox,
 	ConfirmDialog,
@@ -103,11 +102,11 @@ export const Route = createFileRoute("/admin/posts/")({
 			: {},
 });
 
-const STATUS_META: Record<string, { label: string; tone: "neutral" | "ok" | "off" }> = {
-	draft: { label: "草稿", tone: "neutral" },
-	scheduled: { label: "定时", tone: "neutral" },
-	published: { label: "已发布", tone: "ok" },
-	archived: { label: "已归档", tone: "off" },
+const STATUS_META: Record<string, { label: string; dot: string }> = {
+	draft: { label: "草稿", dot: "border-[1.5px] border-muted-foreground/55 bg-transparent" },
+	scheduled: { label: "定时", dot: "bg-decoration" },
+	published: { label: "已发布", dot: "bg-emerald-500" },
+	archived: { label: "已归档", dot: "bg-muted-foreground/45" },
 };
 
 const STATUS_OPTIONS: readonly {
@@ -353,7 +352,7 @@ function AdminPostsPage() {
 			key: "title",
 			header: "标题",
 			hideable: false,
-			width: "320px",
+			width: "260px",
 			cell: (row) => (
 				<div className="flex min-w-0 items-center gap-3 py-1">
 					{row.cover_image ? (
@@ -401,9 +400,9 @@ function AdminPostsPage() {
 						<div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
 							<span className="truncate font-mono">/blog/{row.slug}</span>
 							{row.canonical_url ? (
-								<Badge tone="neutral" className="shrink-0 px-1.5 py-0 text-[11px]">
+								<span className="shrink-0 rounded-full bg-muted px-1.5 py-0 text-[11px] leading-4.5 text-muted-foreground">
 									转载
-								</Badge>
+								</span>
 							) : null}
 						</div>
 					</div>
@@ -416,22 +415,36 @@ function AdminPostsPage() {
 			width: "120px",
 			cell: (row) => {
 				if (status === "trashed") {
-					return <Badge tone="danger">已删除</Badge>;
+					return (
+						<span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+							<span
+								aria-hidden="true"
+								className="size-1.5 shrink-0 rounded-full bg-destructive"
+							/>
+							已删除
+						</span>
+					);
 				}
 				const meta = STATUS_META[row.status] ?? {
 					label: row.status,
-					tone: "off" as const,
+					dot: "bg-muted-foreground/45",
 				};
 				return (
 					<div className="flex flex-col items-start gap-0.5">
-						<Badge tone={meta.tone}>{meta.label}</Badge>
+						<span className="inline-flex items-center gap-2 text-xs text-foreground">
+							<span
+								aria-hidden="true"
+								className={`size-1.5 shrink-0 rounded-full ${meta.dot}`}
+							/>
+							{meta.label}
+						</span>
 						{row.status === "scheduled" && row.scheduled_at ? (
 							<time
 								dateTime={row.scheduled_at}
 								title={formatDateTime(row.scheduled_at)}
-								className="text-xs text-muted-foreground tabular-nums"
+								className="whitespace-nowrap pl-3.5 text-[11px] text-muted-foreground tabular-nums"
 							>
-								{formatDateTime(row.scheduled_at, "short-minute")}
+								{formatDateTime(row.scheduled_at)}
 							</time>
 						) : null}
 					</div>
@@ -441,12 +454,12 @@ function AdminPostsPage() {
 		{
 			key: "series",
 			header: "系列",
-			width: "140px",
+			width: "112px",
 			ellipsis: true,
 			cell: (row) =>
 				row.series ? (
 					<span
-						className="block truncate text-sm text-muted-foreground"
+						className="block truncate text-xs text-muted-foreground"
 						title={
 							row.series.chapter_no
 								? `${row.series.title} · 第 ${row.series.chapter_no} 章`
@@ -462,7 +475,7 @@ function AdminPostsPage() {
 		{
 			key: "tags",
 			header: "标签",
-			width: "160px",
+			width: "128px",
 			cell: (row) =>
 				row.tags.length > 0 ? (
 					<div className="flex flex-wrap items-center gap-1">
@@ -484,7 +497,7 @@ function AdminPostsPage() {
 		{
 			key: "view_count",
 			header: "浏览",
-			width: "84px",
+			width: "64px",
 			align: "right",
 			sortable: true,
 			stopClickPropagation: true,
@@ -495,7 +508,7 @@ function AdminPostsPage() {
 					<Button
 						variant="ghost"
 						size="sm"
-						className="tabular-nums"
+						className="h-7 px-1.5 text-xs tabular-nums"
 						disabled={!canView}
 						aria-label={`查看「${row.title}」的浏览记录，累计 ${row.view_count} 次`}
 						onClick={() => setViewingPost(row)}
@@ -508,7 +521,7 @@ function AdminPostsPage() {
 		{
 			key: "comment_count",
 			header: "评论",
-			width: "76px",
+			width: "54px",
 			align: "right",
 			sortable: true,
 			cell: (row) => {
@@ -516,7 +529,7 @@ function AdminPostsPage() {
 				const showZeroAsDash =
 					count === 0 && (row.status === "draft" || row.status === "scheduled");
 				return (
-					<span className="text-sm text-muted-foreground tabular-nums">
+					<span className="text-xs text-muted-foreground tabular-nums">
 						{showZeroAsDash ? "—" : count.toLocaleString()}
 					</span>
 				);
@@ -525,16 +538,16 @@ function AdminPostsPage() {
 		{
 			key: "updated_at",
 			header: "更新",
-			width: "136px",
+			width: "76px",
 			sortable: true,
 			cell: (row) =>
 				row.updated_at ? (
 					<time
 						dateTime={row.updated_at}
 						title={formatDateTime(row.updated_at)}
-						className="text-xs text-muted-foreground tabular-nums"
+						className="whitespace-nowrap font-mono text-xs text-muted-foreground tabular-nums"
 					>
-						{formatDateTime(row.updated_at, "short-minute")}
+						{formatDate(row.updated_at, "month-day")}
 					</time>
 				) : (
 					<span className="text-xs text-muted-foreground">—</span>
@@ -546,7 +559,7 @@ function AdminPostsPage() {
 			sticky: "right",
 			hideable: false,
 			stopClickPropagation: true,
-			width: "96px",
+			width: "72px",
 			cell: (row) => (
 				<RowActions
 					row={row}
@@ -575,7 +588,11 @@ function AdminPostsPage() {
 					canCreate ? (
 						<div className="flex flex-wrap justify-end gap-2">
 							<PostMarkdownImport />
-							<Button size="sm" onClick={() => navigate({ to: "/admin/posts/new" })}>
+							<Button
+								variant="primary"
+								size="sm"
+								onClick={() => navigate({ to: "/admin/posts/new" })}
+							>
 								<Plus {...iconProps(14)} />
 								写文章
 							</Button>
@@ -585,10 +602,10 @@ function AdminPostsPage() {
 				sticky={
 					<>
 						<div
-							className="flex flex-wrap items-center gap-3"
+							className="flex flex-wrap items-center gap-3 border-b border-edge-hairline"
 							inert={reorderPosts.isPending}
 						>
-							<TabsList aria-label="文章状态">
+							<TabsList aria-label="文章状态" className="-mb-px border-b-0">
 								{STATUS_OPTIONS.map(({ value, label }) => (
 									<TabsTrigger
 										key={value}
@@ -623,7 +640,7 @@ function AdminPostsPage() {
 							) : null}
 						</div>
 						<div
-							className="flex flex-wrap items-center gap-2 pt-2"
+							className="flex flex-wrap items-center gap-2 pt-3"
 							inert={reorderPosts.isPending}
 						>
 							<div className="min-w-50 max-w-70 flex-1">
@@ -962,7 +979,7 @@ function RowActions({
 
 	if (viewStatus === "trashed") {
 		return (
-			<div className="v-table__row-actions items-center justify-end gap-1">
+			<div className="flex items-center justify-end gap-0.5 text-muted-foreground">
 				{canDelete ? (
 					<Button
 						iconOnly
@@ -994,7 +1011,7 @@ function RowActions({
 	}
 
 	return (
-		<div className="v-table__row-actions items-center justify-end">
+		<div className="flex items-center justify-end gap-0.5 text-muted-foreground">
 			{canView ? (
 				row.status === "published" ? (
 					<Button
@@ -1002,6 +1019,7 @@ function RowActions({
 						iconOnly
 						variant="ghost"
 						size="sm"
+						className="opacity-70 hover:opacity-100 focus-visible:opacity-100"
 						aria-label={`浏览 ${row.title}`}
 					>
 						<a
@@ -1017,6 +1035,7 @@ function RowActions({
 						iconOnly
 						variant="ghost"
 						size="sm"
+						className="opacity-70 hover:opacity-100 focus-visible:opacity-100"
 						aria-label={`预览 ${row.title}`}
 						onClick={() => setPreviewOpen(true)}
 					>
@@ -1027,7 +1046,7 @@ function RowActions({
 			{previewOpen ? (
 				<PostPreviewDialog postId={row.id} onClose={() => setPreviewOpen(false)} />
 			) : null}
-			{canEdit || canPublish || canDelete || canFeature || canView ? (
+			{canEdit || canPublish || canDelete || canFeature ? (
 				<DropdownMenu>
 					<DropdownMenuTrigger asChild>
 						<Button
@@ -1035,6 +1054,7 @@ function RowActions({
 							iconOnly
 							variant="ghost"
 							size="sm"
+							className="opacity-70 hover:opacity-100 focus-visible:opacity-100"
 							aria-label={`更多操作：${row.title}`}
 							title="更多操作"
 						>

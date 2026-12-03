@@ -9,8 +9,9 @@
  * - 新建模式清空：清空全部字段 + 删除本地草稿 + 编辑器 value 收敛为空。
  * - 编辑模式重置：放弃改动，恢复到服务器原始数据。
  */
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // capturedValues 需在 vi.mock factory 中引用，故用 hoisted 提前初始化
 const { capturedValues, existing } = vi.hoisted(() => ({
@@ -83,7 +84,12 @@ describe("PostEditor 清空/重置", () => {
 		localStorage.clear();
 	});
 
+	afterEach(() => {
+		cleanup();
+	});
+
 	it("新建模式点击清空后清空表单、删除草稿、编辑器内容收敛为空", async () => {
+		const user = userEvent.setup();
 		// 预置残留草稿（复现 bug 的前置：上次新建未保存即离开）
 		localStorage.setItem(
 			"post-draft:new",
@@ -102,10 +108,11 @@ describe("PostEditor 清空/重置", () => {
 			expect(screen.getByDisplayValue("上次未保存的草稿")).toBeTruthy();
 		});
 
-		// 点击工具栏「清空」按钮
-		fireEvent.click(screen.getByRole("button", { name: /^清空$/ }));
+		// 通过更多写作工具菜单触发「清空内容」
+		await user.click(screen.getByRole("button", { name: "更多写作工具" }));
+		await user.click(await screen.findByRole("menuitem", { name: "清空内容" }));
 
-		// 确认框内的「清空」按钮（与工具栏按钮同名，限定在确认框内取）
+		// 确认框内的「清空」按钮
 		const dialog = await screen.findByRole("alertdialog");
 		fireEvent.click(within(dialog).getByRole("button", { name: "清空" }));
 
@@ -121,6 +128,7 @@ describe("PostEditor 清空/重置", () => {
 	});
 
 	it("编辑模式点击重置后放弃改动并恢复服务器原始数据", async () => {
+		const user = userEvent.setup();
 		render(<PostEditor postId="p1" />);
 
 		// 等 existing 预填完成
@@ -136,8 +144,9 @@ describe("PostEditor 清空/重置", () => {
 			expect(screen.getByDisplayValue("被修改的标题")).toBeTruthy();
 		});
 
-		// 点击工具栏「重置」
-		fireEvent.click(screen.getByRole("button", { name: /^重置$/ }));
+		// 通过更多写作工具菜单触发「重置改动」
+		await user.click(screen.getByRole("button", { name: "更多写作工具" }));
+		await user.click(await screen.findByRole("menuitem", { name: "重置改动" }));
 
 		// 确认弹窗内的「重置」按钮
 		const dialog = await screen.findByRole("alertdialog");

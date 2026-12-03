@@ -3,6 +3,7 @@
  */
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { capturedValues, existing } = vi.hoisted(() => ({
@@ -73,15 +74,19 @@ describe("PostEditor Zen 专注模式", () => {
 		localStorage.clear();
 		usePostEditorStore.setState({ zenMode: false });
 	});
-	it("非专注模式显示专注按钮，标题为新建文章", () => {
+	it("非专注模式在更多写作工具中提供进入专注，标题为新建文章", async () => {
+		const user = userEvent.setup();
 		render(<PostEditor />);
-		expect(screen.getByRole("button", { name: "专注" })).toBeTruthy();
+		await user.click(screen.getByRole("button", { name: "更多写作工具" }));
+		expect(await screen.findByRole("menuitem", { name: "进入专注" })).toBeTruthy();
 	});
 
-	it("点击专注后标题变为专注写作，偏好持久化", async () => {
+	it("点击进入专注后标题变为专注写作，偏好持久化", async () => {
+		const user = userEvent.setup();
 		render(<PostEditor />);
 		expect(screen.queryByText("专注写作")).toBeNull();
-		fireEvent.click(screen.getByRole("button", { name: "专注" }));
+		await user.click(screen.getByRole("button", { name: "更多写作工具" }));
+		await user.click(await screen.findByRole("menuitem", { name: "进入专注" }));
 		await waitFor(() => {
 			expect(screen.getByText("专注写作")).toBeTruthy();
 		});
@@ -90,8 +95,10 @@ describe("PostEditor Zen 专注模式", () => {
 	});
 
 	it("专注模式下按 Esc 退出（非 input/textarea 焦点时）", async () => {
+		const user = userEvent.setup();
 		render(<PostEditor />);
-		fireEvent.click(screen.getByRole("button", { name: "专注" }));
+		await user.click(screen.getByRole("button", { name: "更多写作工具" }));
+		await user.click(await screen.findByRole("menuitem", { name: "进入专注" }));
 		await waitFor(() => {
 			expect(screen.getByText("专注写作")).toBeTruthy();
 		});

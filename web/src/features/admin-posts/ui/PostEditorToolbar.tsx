@@ -14,6 +14,9 @@ import {
 	CalendarClock,
 	ChevronDown,
 	ChevronLeft,
+	Code2,
+	Download,
+	Ellipsis,
 	Eye,
 	FileEdit,
 	Link2,
@@ -23,6 +26,7 @@ import {
 	RotateCcw,
 	Send,
 	SlidersHorizontal,
+	Type,
 } from "lucide-react";
 import { PostMarkdownImport } from "./PostMarkdownImport";
 
@@ -43,6 +47,13 @@ export interface PostEditorToolbarProps {
 	hasLocalBackup?: boolean;
 	status?: string;
 	slug?: string;
+	/** 画布模式下格式工具栏是否展开 */
+	formatBarOpen?: boolean;
+	onToggleFormatBar?: () => void;
+	/** 当前是否处于 Markdown 源码模式 */
+	sourceMode?: boolean;
+	onToggleSourceMode?: () => void;
+	onExportMarkdown?: () => void;
 	onBack: () => void;
 	onSave?: () => void;
 	onSaveInPlace?: () => void;
@@ -67,7 +78,7 @@ export interface PostEditorToolbarProps {
 	onOpenSettings?: () => void;
 }
 
-/** PostEditorToolbar - 写文章顶栏：返回、当前标题、真实服务端保存状态、预览与发布动作。 */
+/** PostEditorToolbar - 写文章顶栏：返回、面包屑、真实服务端保存态、预览、面板开关与深色分裂发布按钮。 */
 export function PostEditorToolbar({
 	isEdit,
 	saving,
@@ -78,6 +89,11 @@ export function PostEditorToolbar({
 	hasLocalBackup = false,
 	status,
 	slug,
+	formatBarOpen = false,
+	onToggleFormatBar,
+	sourceMode = false,
+	onToggleSourceMode,
+	onExportMarkdown,
 	onBack,
 	onSave,
 	onSaveInPlace,
@@ -119,9 +135,69 @@ export function PostEditorToolbar({
 	const publishLabel =
 		status === "scheduled" ? "立即发布" : status === "published" ? "更新发布" : "发布";
 
+	const moreMenuItems = (includeMobileSettings: boolean) => (
+		<>
+			{includeMobileSettings && onOpenSettings && (
+				<>
+					<DropdownMenuItem onClick={onOpenSettings} disabled={isDisabled}>
+						<SlidersHorizontal /> 文章设置
+					</DropdownMenuItem>
+					{onPreview ? (
+						<DropdownMenuItem onClick={onPreview} disabled={disabled}>
+							<Eye /> 实时预览
+						</DropdownMenuItem>
+					) : null}
+					<DropdownMenuSeparator />
+				</>
+			)}
+			{onToggleFormatBar && (
+				<DropdownMenuItem onClick={onToggleFormatBar} disabled={disabled}>
+					<Type />
+					{formatBarOpen ? "收起格式工具栏" : "展开格式工具栏"}
+				</DropdownMenuItem>
+			)}
+			{onToggleSourceMode && (
+				<DropdownMenuItem onClick={onToggleSourceMode} disabled={disabled}>
+					<Code2 />
+					{sourceMode ? "切回富文本模式" : "切换 Markdown 源码"}
+				</DropdownMenuItem>
+			)}
+			{onExportMarkdown && (
+				<DropdownMenuItem onClick={onExportMarkdown} disabled={disabled}>
+					<Download />
+					导出 Markdown
+				</DropdownMenuItem>
+			)}
+			{(onToggleFormatBar || onToggleSourceMode || onExportMarkdown) && (
+				<DropdownMenuSeparator />
+			)}
+			{onToggleZen && !zenMode && (
+				<DropdownMenuItem onClick={onToggleZen} disabled={isDisabled}>
+					<Maximize2 /> 进入专注
+				</DropdownMenuItem>
+			)}
+			{onReset && (
+				<DropdownMenuItem onClick={onReset} disabled={isDisabled}>
+					<RotateCcw />
+					{isEdit ? "重置改动" : "清空内容"}
+				</DropdownMenuItem>
+			)}
+			{isEdit && onOpenVersions && (
+				<DropdownMenuItem onClick={onOpenVersions} disabled={isDisabled}>
+					历史版本
+				</DropdownMenuItem>
+			)}
+			<DropdownMenuItem
+				onClick={() => window.open("/projects/violet/docs/editor", "_blank", "noopener")}
+			>
+				<BookOpen /> 语法手册
+			</DropdownMenuItem>
+		</>
+	);
+
 	return (
-		<div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-edge-hairline pb-3">
-			<div className="flex min-w-0 items-center gap-2">
+		<header className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-2 border-b border-edge-hairline bg-card px-3 py-2 md:h-14 md:flex-nowrap md:gap-3 md:px-4 md:py-0">
+			<div className="flex min-w-0 items-center gap-1.5 md:gap-2">
 				{zenMode ? (
 					onToggleZen && (
 						<Button
@@ -140,18 +216,18 @@ export function PostEditorToolbar({
 						variant="ghost"
 						size="sm"
 						onClick={onBack}
-						className="shrink-0 gap-1 px-2"
+						className="shrink-0 gap-1 px-2 text-foreground"
 					>
 						<ChevronLeft {...iconProps(16)} />
 						文章
 					</Button>
 				)}
-				<span className="truncate text-sm font-medium text-foreground">
+				<span className="hidden truncate text-sm text-muted-foreground sm:inline">
 					{zenMode ? "专注写作" : breadcrumb || (isEdit ? "编辑文章" : "新建文章")}
 				</span>
 				<span
 					aria-live="polite"
-					className="hidden shrink-0 items-center gap-1.5 text-xs text-muted-foreground sm:inline-flex"
+					className="hidden shrink-0 items-center gap-1.5 pl-1 text-xs text-muted-foreground sm:inline-flex"
 				>
 					<span
 						aria-hidden="true"
@@ -161,12 +237,17 @@ export function PostEditorToolbar({
 				</span>
 			</div>
 
-			<div className="flex flex-wrap items-center justify-end gap-1.5">
-				{!isEdit && !zenMode && onSave && <PostMarkdownImport />}
+			<div className="flex shrink-0 items-center gap-1 md:gap-1.5">
+				{!isEdit && !zenMode && onSave && (
+					<div className="hidden sm:block">
+						<PostMarkdownImport />
+					</div>
+				)}
 				{onPreview ? (
 					<Button
 						variant="ghost"
 						size="sm"
+						className="hidden sm:inline-flex"
 						onClick={onPreview}
 						disabled={disabled}
 						title="预览当前编辑内容"
@@ -175,55 +256,30 @@ export function PostEditorToolbar({
 						预览
 					</Button>
 				) : null}
-				{onToggleZen && !zenMode && (
-					<Button
-						variant="ghost"
-						size="sm"
-						className="hidden lg:inline-flex"
-						onClick={onToggleZen}
-						disabled={isDisabled}
-						title="进入专注模式"
-					>
-						<Maximize2 {...iconProps(14)} />
-						专注
-					</Button>
-				)}
-				{onReset && (
-					<Button
-						variant="ghost"
-						size="sm"
-						className="hidden lg:inline-flex"
-						onClick={onReset}
-						disabled={isDisabled}
-						title={isEdit ? "放弃改动，恢复到原始数据" : "清空所有内容并删除本地草稿"}
-					>
-						<RotateCcw {...iconProps(14)} />
-						{isEdit ? "重置" : "清空"}
-					</Button>
-				)}
-				<Button
-					iconOnly
-					asChild
-					variant="ghost"
-					size="sm"
-					className="hidden lg:inline-flex"
-				>
-					<a
-						href="/projects/violet/docs/editor"
-						target="_blank"
-						rel="noreferrer"
-						aria-label="语法与功能手册（新标签页）"
-						title="语法与功能手册（新标签页）"
-					>
-						<BookOpen {...iconProps(16)} />
-					</a>
-				</Button>
+
+				{/* 桌面端收进更多图标菜单，保持顶栏清爽贴合画板；移动端保留「更多」文字按钮 */}
+				<DropdownMenu>
+					<DropdownMenuTrigger asChild>
+						<Button
+							iconOnly
+							variant="ghost"
+							size="sm"
+							className="hidden lg:inline-flex"
+							aria-label="更多写作工具"
+							title="格式工具栏 / 源码 / 专注 / 手册"
+						>
+							<Ellipsis {...iconProps(16)} />
+						</Button>
+					</DropdownMenuTrigger>
+					<DropdownMenuContent align="end">{moreMenuItems(false)}</DropdownMenuContent>
+				</DropdownMenu>
+
 				{onToggleSidebar && (
 					<Button
 						iconOnly
-						variant={sidebarCollapsed ? "ghost" : "secondary"}
+						variant="ghost"
 						size="sm"
-						className="hidden lg:inline-flex"
+						className={`hidden lg:inline-flex ${sidebarCollapsed ? "text-muted-foreground" : "text-foreground"}`}
 						onClick={onToggleSidebar}
 						aria-label={sidebarCollapsed ? "展开文章设置面板" : "收起文章设置面板"}
 						aria-pressed={!sidebarCollapsed}
@@ -232,6 +288,7 @@ export function PostEditorToolbar({
 						<PanelRight {...iconProps(16)} />
 					</Button>
 				)}
+
 				{onOpenSettings && (
 					<Button
 						iconOnly
@@ -245,71 +302,42 @@ export function PostEditorToolbar({
 						<SlidersHorizontal {...iconProps(16)} />
 					</Button>
 				)}
+
 				<DropdownMenu>
 					<DropdownMenuTrigger asChild>
 						<Button variant="outline" size="sm" className="lg:hidden" title="更多操作">
 							更多
 						</Button>
 					</DropdownMenuTrigger>
-					<DropdownMenuContent align="end">
-						{onOpenSettings && (
-							<>
-								<DropdownMenuItem onClick={onOpenSettings} disabled={isDisabled}>
-									<SlidersHorizontal /> 文章设置
-								</DropdownMenuItem>
-								<DropdownMenuSeparator />
-							</>
-						)}
-						{onToggleZen && !zenMode && (
-							<DropdownMenuItem onClick={onToggleZen} disabled={isDisabled}>
-								<Maximize2 /> 进入专注
-							</DropdownMenuItem>
-						)}
-						{onReset && (
-							<DropdownMenuItem onClick={onReset} disabled={isDisabled}>
-								<RotateCcw />
-								{isEdit ? "重置" : "清空"}
-							</DropdownMenuItem>
-						)}
-						{isEdit && onOpenVersions && (
-							<DropdownMenuItem onClick={onOpenVersions} disabled={isDisabled}>
-								历史版本
-							</DropdownMenuItem>
-						)}
-						<DropdownMenuItem
-							onClick={() =>
-								window.open("/projects/violet/docs/editor", "_blank", "noopener")
-							}
-						>
-							<BookOpen /> 语法手册
-						</DropdownMenuItem>
-					</DropdownMenuContent>
+					<DropdownMenuContent align="end">{moreMenuItems(true)}</DropdownMenuContent>
 				</DropdownMenu>
 
 				{onSave && (
-					<Button variant="outline" size="sm" onClick={onSave} disabled={isDisabled}>
+					<Button variant="ghost" size="sm" onClick={onSave} disabled={isDisabled}>
 						{isEdit && status !== "draft" ? "保存修改" : "保存草稿"}
 					</Button>
 				)}
 
 				{onPublish && (
-					<div className="inline-flex items-center">
+					<div className="inline-flex items-center gap-px">
 						<Button
+							variant="primary"
 							size="sm"
 							onClick={onPublish}
 							disabled={isDisabled}
-							className="rounded-r-none"
+							className="rounded-l-full rounded-r-sm pr-3 pl-3.5"
 						>
 							{publishLabel}
 						</Button>
 						<DropdownMenu>
 							<DropdownMenuTrigger asChild>
 								<Button
+									variant="primary"
 									size="sm"
 									iconOnly
 									disabled={isDisabled}
 									aria-label="更多发布选项"
-									className="w-7 rounded-l-none border-l border-primary-foreground/20 px-0"
+									className="w-7.5 rounded-l-sm rounded-r-full px-0"
 								>
 									<ChevronDown {...iconProps(14)} />
 								</Button>
@@ -367,6 +395,6 @@ export function PostEditorToolbar({
 					</div>
 				)}
 			</div>
-		</div>
+		</header>
 	);
 }
