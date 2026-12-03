@@ -5,10 +5,11 @@ import { getSeries, listSeries } from "./client";
 import { adminSeriesKeys } from "./keys";
 
 /** 后台书列表 hook。 */
-export const useAdminSeries = (query: AdminSeriesListQuery = {}) =>
+export const useAdminSeries = (query: AdminSeriesListQuery = {}, options?: { enabled?: boolean }) =>
 	useQuery({
 		queryKey: adminSeriesKeys.list(query),
 		queryFn: () => listSeries(query),
+		enabled: options?.enabled ?? true,
 	});
 
 /** 后台书详情 hook。id 空串时不启用查询。 */

@@ -1,4 +1,11 @@
-import { type AdminPostListItem, useAdminPosts } from "@entities/post/api/admin-list";
+import {
+	type AdminPostListItem,
+	type AdminPostSortKey,
+	type AdminPostStatusCounts,
+	useAdminPostCounts,
+	useAdminPosts,
+} from "@entities/post/api/admin-list";
+import type { PostSource } from "@entities/post/model/types";
 import { PageShell } from "@features/admin-layout/ui/PageShell";
 import {
 	useBatchAction,
@@ -14,13 +21,15 @@ import { PostMarkdownImport } from "@features/admin-posts/ui/PostMarkdownImport"
 import { PostPreviewDialog } from "@features/admin-posts/ui/PostPreviewDialog";
 import { PostScheduleDialog } from "@features/admin-posts/ui/PostScheduleDialog";
 import { PostViewsDialog } from "@features/admin-posts/ui/PostViewsDialog";
+import { useAdminSeries } from "@features/admin-series/api/queries";
+import type { AdminSeriesListItem } from "@features/admin-series/model/types";
 import { usePagedQuery } from "@features/admin-shared/ui/data-table";
 import { useMe } from "@features/auth/api/queries";
 import { useHasPermission } from "@features/auth/hooks/usePermissions";
 import { useTags } from "@features/tags/api/queries";
 import { formatDateTime } from "@shared/lib/date";
 import { imageUrl } from "@shared/lib/image-url";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
 	Badge,
 	Button,
@@ -28,6 +37,7 @@ import {
 	ConfirmDialog,
 	DataTable,
 	type DataTableColumn,
+	type DataTableSort,
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
@@ -39,6 +49,11 @@ import {
 	PopoverContent,
 	PopoverTrigger,
 	SearchInput,
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
 	Tabs,
 	TabsContent,
 	TabsCount,
@@ -53,26 +68,31 @@ import {
 	Ellipsis,
 	Eye,
 	FileEdit,
+	FileText,
+	FolderKanban,
+	Link2,
 	Pencil,
 	Pin,
 	Plus,
 	RotateCcw,
+	Rss,
 	Send,
 	Star,
 	StarOff,
 	Tag as TagIcon,
 	Trash2,
 	Undo2,
+	X,
 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { Tag as TagEntity } from "@/entities/tag/model/types";
 
 /**
- * /admin/posts - 文章管理列表页
+ * /admin/posts - 文章清单页
  *
- * 复用 PageShell + DataTable：标题 / 状态 Badge / 浏览量 / 标签 / 发布时间 / 操作。
- * 顶部「新建文章」跳转编辑器全屏页；状态筛选 + 服务端分页。
+ * 状态页签（带计数）+ 系列管理入口、多维度筛选（关键词 / 标签 / 系列 / 来源）、
+ * 服务端分页与排序；保持 PageShell → DataTable 内部滚动高度链。
  */
 export const Route = createFileRoute("/admin/posts/")({
 	component: AdminPostsPage,
@@ -89,7 +109,10 @@ const STATUS_META: Record<string, { label: string; tone: "neutral" | "ok" | "off
 	archived: { label: "已归档", tone: "off" },
 };
 
-const STATUS_OPTIONS = [
+const STATUS_OPTIONS: readonly {
+	value: keyof AdminPostStatusCounts;
+	label: string;
+}[] = [
 	{ value: "all", label: "全部" },
 	{ value: "published", label: "已发布" },
 	{ value: "draft", label: "草稿" },
@@ -98,7 +121,9 @@ const STATUS_OPTIONS = [
 	{ value: "trashed", label: "回收站" },
 ];
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 20;
+
+const SORTABLE_KEYS = new Set<AdminPostSortKey>(["view_count", "comment_count", "updated_at"]);
 
 /** 批量操作 -> 中文动词，用于确认文案与 toast */
 const BATCH_ACTION_LABEL: Record<PostBatchAction, string> = {
@@ -122,7 +147,11 @@ function AdminPostsPage() {
 	const schedulePost = useUpdatePostStatus();
 
 	const [keyword, setKeyword] = useState("");
+	const [searchKey, setSearchKey] = useState(0);
 	const [selectedTags, setSelectedTags] = useState<string[]>([]);
+	const [selectedSeries, setSelectedSeries] = useState<string>("all");
+	const [selectedSource, setSelectedSource] = useState<"all" | PostSource>("all");
+	const [sort, setSort] = useState<DataTableSort | null>(null);
 	const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 	const deselect = (id: string) => {
 		setSelectedIds((current) => {
@@ -144,18 +173,34 @@ function AdminPostsPage() {
 	const canCreate = useHasPermission("post:create");
 	const canReorder = useHasPermission("post:publish");
 	const canView = useHasPermission("post:view");
+	const canViewSeries = useHasPermission("series:view");
 	const { data: me } = useMe({ enabled: true });
 	const { data: tags = [] } = useTags();
+	const { data: statusCounts } = useAdminPostCounts();
+	const { data: seriesList } = useAdminSeries(
+		{ page: 1, limit: 100 },
+		{ enabled: canViewSeries },
+	);
+
+	const sortKey =
+		sort && SORTABLE_KEYS.has(sort.key as AdminPostSortKey)
+			? (sort.key as AdminPostSortKey)
+			: undefined;
+
 	const { data, isLoading, error, refetch, pagination, setPage } = usePagedQuery(
 		useAdminPosts,
 		{
 			status: status === "all" ? undefined : status,
 			keyword: keyword || undefined,
 			tags: selectedTags.length > 0 ? selectedTags : undefined,
+			series_id: selectedSeries === "all" ? undefined : selectedSeries,
+			source: selectedSource === "all" ? undefined : selectedSource,
+			sort: sortKey,
+			order: sortKey ? sort?.order : undefined,
 		},
 		{ initialPageSize: PAGE_SIZE },
 	);
-	const { data: scheduledCount } = useAdminPosts({ status: "scheduled", page: 1, limit: 1 });
+
 	// 浏览器前进、后退和侧栏深链同样改变数据集，不能保留上一个标签的跨页勾选。
 	const [previousStatus, setPreviousStatus] = useState(status);
 	if (previousStatus !== status) {
@@ -171,9 +216,22 @@ function AdminPostsPage() {
 	const [optimisticPosts, setOptimisticPosts] = useState<AdminPostListItem[] | null>(null);
 
 	const posts = data?.data ?? [];
+	const seriesItems = seriesList?.data ?? [];
+	const totalSeries = seriesList?.pagination?.total;
+	const hasActiveFilters =
+		keyword.trim().length > 0 ||
+		selectedTags.length > 0 ||
+		selectedSeries !== "all" ||
+		selectedSource !== "all";
 
 	const handleReorder = async (ordered: AdminPostListItem[], expected: AdminPostListItem[]) => {
-		if (reorderLock.current || !canReorder || status === "trashed" || status === "scheduled")
+		if (
+			reorderLock.current ||
+			!canReorder ||
+			status === "trashed" ||
+			status === "scheduled" ||
+			sortKey !== undefined
+		)
 			return;
 		reorderLock.current = true;
 		const movedIds = new Set(expected.map((post) => post.id));
@@ -198,16 +256,51 @@ function AdminPostsPage() {
 		void navigate({ to: "/admin/posts", search: v === "all" ? {} : { status: v } });
 	};
 
-	// 搜索 / 标签筛选改变时重置分页与选中（数据集已变）
-	const handleSearch = (v: string) => {
-		setKeyword(v);
+	// 任意筛选或排序改变时重置分页与选中（数据集已变）
+	const resetViewSelection = () => {
 		setPage(1);
 		setSelectedIds(new Set());
 	};
+
+	const handleSearch = (v: string) => {
+		setKeyword(v);
+		resetViewSelection();
+	};
+
 	const handleTagsChange = (slugs: string[]) => {
 		setSelectedTags(slugs);
+		resetViewSelection();
+	};
+
+	const handleSeriesChange = (next: string) => {
+		setSelectedSeries(next);
+		resetViewSelection();
+	};
+
+	const handleSourceChange = (next: string) => {
+		setSelectedSource(next === "original" || next === "repost" ? next : "all");
+		resetViewSelection();
+	};
+
+	const handleSortChange = (next: DataTableSort) => {
+		// 降序 → 升序 → 恢复默认手动顺序，便于随时切回拖拽排布。
+		if (!sort || sort.key !== next.key) {
+			setSort({ key: next.key, order: "desc" });
+		} else if (sort.order === "desc") {
+			setSort({ key: next.key, order: "asc" });
+		} else {
+			setSort(null);
+		}
 		setPage(1);
-		setSelectedIds(new Set());
+	};
+
+	const clearFilters = () => {
+		setKeyword("");
+		setSearchKey((k) => k + 1);
+		setSelectedTags([]);
+		setSelectedSeries("all");
+		setSelectedSource("all");
+		resetViewSelection();
 	};
 
 	const confirmDelete = () => {
@@ -256,48 +349,70 @@ function AdminPostsPage() {
 
 	const columns: DataTableColumn<AdminPostListItem>[] = [
 		{
-			key: "cover_image",
-			header: "封面",
-			width: "80px",
-			fitContent: true,
-			cell: (row) =>
-				row.cover_image ? (
-					<img
-						src={imageUrl(row.cover_image, { w: 112, format: "webp" })}
-						alt=""
-						loading="lazy"
-						className="h-8 w-14 rounded object-cover"
-					/>
-				) : (
-					<span className="text-xs text-muted-foreground">—</span>
-				),
-		},
-		{
 			key: "title",
 			header: "标题",
 			hideable: false,
-			sortable: false,
-			ellipsis: true,
+			width: "320px",
 			cell: (row) => (
-				<button
-					type="button"
-					onClick={() =>
-						navigate({
-							to: "/admin/posts/$id",
-							params: { id: row.id },
-							state: { post: row } as Record<string, unknown>,
-						})
-					}
-					className="font-medium text-left hover:text-primary hover:underline"
-				>
-					{row.title}
-				</button>
+				<div className="flex min-w-0 items-center gap-3 py-1">
+					{row.cover_image ? (
+						<img
+							src={imageUrl(row.cover_image, { w: 96, format: "webp" })}
+							alt=""
+							loading="lazy"
+							className="h-8 w-12 shrink-0 rounded-md object-cover"
+						/>
+					) : (
+						<span
+							aria-hidden="true"
+							className="flex h-8 w-12 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground"
+						>
+							<FileText {...iconProps(14)} />
+						</span>
+					)}
+					<div className="min-w-0 flex-1">
+						<div className="flex min-w-0 items-center gap-1.5">
+							<button
+								type="button"
+								onClick={() =>
+									navigate({
+										to: "/admin/posts/$id",
+										params: { id: row.id },
+										state: { post: row } as Record<string, unknown>,
+									})
+								}
+								className="truncate text-left font-medium text-foreground hover:text-primary hover:underline focus-visible:rounded-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+								title={row.title}
+							>
+								{row.title}
+							</button>
+							{row.is_featured ? (
+								<Tag
+									size="xs"
+									icon={<Pin />}
+									className="shrink-0"
+									aria-label="精选置顶"
+								>
+									置顶
+								</Tag>
+							) : null}
+						</div>
+						<div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+							<span className="truncate font-mono">/blog/{row.slug}</span>
+							{row.canonical_url ? (
+								<Badge tone="neutral" className="shrink-0 px-1.5 py-0 text-[11px]">
+									转载
+								</Badge>
+							) : null}
+						</div>
+					</div>
+				</div>
 			),
 		},
 		{
 			key: "status",
 			header: "状态",
-			width: "100px",
+			width: "120px",
 			cell: (row) => {
 				if (status === "trashed") {
 					return <Badge tone="danger">已删除</Badge>;
@@ -306,17 +421,39 @@ function AdminPostsPage() {
 					label: row.status,
 					tone: "off" as const,
 				};
-				return <Badge tone={meta.tone}>{meta.label}</Badge>;
+				return (
+					<div className="flex flex-col items-start gap-0.5">
+						<Badge tone={meta.tone}>{meta.label}</Badge>
+						{row.status === "scheduled" && row.scheduled_at ? (
+							<time
+								dateTime={row.scheduled_at}
+								title={formatDateTime(row.scheduled_at)}
+								className="text-xs text-muted-foreground tabular-nums"
+							>
+								{formatDateTime(row.scheduled_at, "short-minute")}
+							</time>
+						) : null}
+					</div>
+				);
 			},
 		},
 		{
-			key: "is_featured",
-			header: "置顶",
-			width: "80px",
-			align: "center",
+			key: "series",
+			header: "系列",
+			width: "140px",
+			ellipsis: true,
 			cell: (row) =>
-				row.is_featured ? (
-					<Tag icon={<Pin />}>置顶</Tag>
+				row.series ? (
+					<span
+						className="block truncate text-sm text-muted-foreground"
+						title={
+							row.series.chapter_no
+								? `${row.series.title} · 第 ${row.series.chapter_no} 章`
+								: row.series.title
+						}
+					>
+						{row.series.title}
+					</span>
 				) : (
 					<span className="text-xs text-muted-foreground">—</span>
 				),
@@ -324,17 +461,18 @@ function AdminPostsPage() {
 		{
 			key: "tags",
 			header: "标签",
+			width: "160px",
 			cell: (row) =>
 				row.tags.length > 0 ? (
-					<div className="flex flex-wrap gap-1">
-						{row.tags.slice(0, 3).map((t) => (
+					<div className="flex flex-wrap items-center gap-1">
+						{row.tags.slice(0, 2).map((t) => (
 							<Tag key={t} size="xs">
 								{t}
 							</Tag>
 						))}
-						{row.tags.length > 3 ? (
-							<span className="text-xs text-muted-foreground">
-								+{row.tags.length - 3}
+						{row.tags.length > 2 ? (
+							<span className="text-xs text-muted-foreground tabular-nums">
+								+{row.tags.length - 2}
 							</span>
 						) : null}
 					</div>
@@ -345,42 +483,61 @@ function AdminPostsPage() {
 		{
 			key: "view_count",
 			header: "浏览",
-			width: "80px",
+			width: "84px",
 			align: "right",
+			sortable: true,
 			stopClickPropagation: true,
-			cell: (row) => (
-				<Button
-					variant="ghost"
-					size="sm"
-					className="tabular-nums"
-					disabled={!canView}
-					aria-label={`查看「${row.title}」的浏览记录，累计 ${row.view_count} 次`}
-					onClick={() => setViewingPost(row)}
-				>
-					{row.view_count}
-				</Button>
-			),
+			cell: (row) => {
+				const showZeroAsDash =
+					row.view_count === 0 && (row.status === "draft" || row.status === "scheduled");
+				return (
+					<Button
+						variant="ghost"
+						size="sm"
+						className="tabular-nums"
+						disabled={!canView}
+						aria-label={`查看「${row.title}」的浏览记录，累计 ${row.view_count} 次`}
+						onClick={() => setViewingPost(row)}
+					>
+						{showZeroAsDash ? "—" : row.view_count.toLocaleString()}
+					</Button>
+				);
+			},
 		},
 		{
-			key: "published_at",
-			header: status === "scheduled" ? "计划发布时间" : "发布时间",
-			width: "160px",
+			key: "comment_count",
+			header: "评论",
+			width: "76px",
+			align: "right",
+			sortable: true,
 			cell: (row) => {
-				if (row.status === "scheduled" && row.scheduled_at)
-					return (
-						<time className="text-xs" dateTime={row.scheduled_at}>
-							{status !== "scheduled" && "计划 "}
-							{formatDateTime(row.scheduled_at)}
-						</time>
-					);
-				if (!row.published_at)
-					return <span className="text-xs text-muted-foreground">未发布</span>;
+				const count = row.comment_count ?? 0;
+				const showZeroAsDash =
+					count === 0 && (row.status === "draft" || row.status === "scheduled");
 				return (
-					<span className="text-xs text-muted-foreground">
-						{row.published_at ? formatDateTime(row.published_at) : "—"}
+					<span className="text-sm text-muted-foreground tabular-nums">
+						{showZeroAsDash ? "—" : count.toLocaleString()}
 					</span>
 				);
 			},
+		},
+		{
+			key: "updated_at",
+			header: "更新",
+			width: "136px",
+			sortable: true,
+			cell: (row) =>
+				row.updated_at ? (
+					<time
+						dateTime={row.updated_at}
+						title={formatDateTime(row.updated_at)}
+						className="text-xs text-muted-foreground tabular-nums"
+					>
+						{formatDateTime(row.updated_at, "short-minute")}
+					</time>
+				) : (
+					<span className="text-xs text-muted-foreground">—</span>
+				),
 		},
 		{
 			key: "actions_col",
@@ -388,7 +545,7 @@ function AdminPostsPage() {
 			sticky: "right",
 			hideable: false,
 			stopClickPropagation: true,
-			width: "120px",
+			width: "96px",
 			cell: (row) => (
 				<RowActions
 					row={row}
@@ -412,45 +569,69 @@ function AdminPostsPage() {
 	return (
 		<Tabs value={status} onValueChange={handleStatusChange} className="h-full min-w-0">
 			<PageShell
-				title="文章管理"
-				description="撰写、发布与管理博客文章"
+				title="文章"
 				action={
 					canCreate ? (
 						<div className="flex flex-wrap justify-end gap-2">
 							<PostMarkdownImport />
 							<Button size="sm" onClick={() => navigate({ to: "/admin/posts/new" })}>
 								<Plus {...iconProps(14)} />
-								新建文章
+								写文章
 							</Button>
 						</div>
 					) : null
 				}
 				sticky={
 					<>
-						<TabsList aria-label="文章状态" inert={reorderPosts.isPending}>
-							{STATUS_OPTIONS.map(({ value, label }) => (
-								<TabsTrigger
-									key={value}
-									value={value}
-									ref={status === value ? activeTab : undefined}
-								>
-									{label}
-									{value === "scheduled" && scheduledCount?.pagination && (
-										<TabsCount>{scheduledCount.pagination.total}</TabsCount>
-									)}
-								</TabsTrigger>
-							))}
-						</TabsList>
 						<div
-							className="flex flex-wrap items-center gap-3 pt-1"
+							className="flex flex-wrap items-center gap-3"
 							inert={reorderPosts.isPending}
 						>
-							<div className="min-w-50 max-w-80 flex-1">
+							<TabsList aria-label="文章状态">
+								{STATUS_OPTIONS.map(({ value, label }) => (
+									<TabsTrigger
+										key={value}
+										value={value}
+										ref={status === value ? activeTab : undefined}
+									>
+										{label}
+										{statusCounts !== undefined ? (
+											<TabsCount>{statusCounts[value]}</TabsCount>
+										) : null}
+									</TabsTrigger>
+								))}
+							</TabsList>
+							{canViewSeries ? (
+								<>
+									<span
+										aria-hidden="true"
+										className="hidden h-4 w-px bg-border sm:inline-block"
+									/>
+									<Link
+										to="/admin/series"
+										className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+									>
+										<span>系列</span>
+										{totalSeries !== undefined ? (
+											<span className="text-xs tabular-nums">
+												{totalSeries}
+											</span>
+										) : null}
+									</Link>
+								</>
+							) : null}
+						</div>
+						<div
+							className="flex flex-wrap items-center gap-2 pt-2"
+							inert={reorderPosts.isPending}
+						>
+							<div className="min-w-50 max-w-70 flex-1">
 								<SearchInput
+									key={searchKey}
 									controlSize="sm"
 									aria-label="搜索文章标题或正文"
 									defaultValue=""
-									placeholder="搜索标题 / 正文..."
+									placeholder="搜索标题或正文..."
 									onSearch={handleSearch}
 								/>
 							</div>
@@ -459,6 +640,41 @@ function AdminPostsPage() {
 								selected={selectedTags}
 								onChange={handleTagsChange}
 							/>
+							{canViewSeries ? (
+								<SeriesFilter
+									series={seriesItems}
+									value={selectedSeries}
+									onChange={handleSeriesChange}
+								/>
+							) : null}
+							<Select value={selectedSource} onValueChange={handleSourceChange}>
+								<SelectTrigger
+									controlSize="sm"
+									aria-label="按来源筛选"
+									className="w-auto min-w-26 gap-1.5"
+								>
+									<Rss {...iconProps(14, "text-muted-foreground")} />
+									<SelectValue placeholder="来源" />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="all">全部来源</SelectItem>
+									<SelectItem value="original">原创</SelectItem>
+									<SelectItem value="repost">转载</SelectItem>
+								</SelectContent>
+							</Select>
+							{hasActiveFilters ? (
+								<Button variant="ghost" size="sm" onClick={clearFilters}>
+									<X {...iconProps(14)} />
+									清除筛选
+								</Button>
+							) : null}
+							<span className="ml-auto text-sm text-muted-foreground">
+								共{" "}
+								<strong className="font-medium text-foreground tabular-nums">
+									{pagination.total}
+								</strong>{" "}
+								篇
+							</span>
 						</div>
 					</>
 				}
@@ -470,8 +686,13 @@ function AdminPostsPage() {
 				>
 					<DataTable<AdminPostListItem>
 						data={optimisticPosts ?? posts}
+						sort={sort}
+						onSortChange={handleSortChange}
 						rowReorder={
-							canReorder && status !== "trashed" && status !== "scheduled"
+							canReorder &&
+							status !== "trashed" &&
+							status !== "scheduled" &&
+							sortKey === undefined
 								? {
 										getLabel: (post) => post.title,
 										getGroup: (post) =>
@@ -567,7 +788,7 @@ function AdminPostsPage() {
 										disabled={batchMut.isPending}
 									>
 										<Trash2 {...iconProps(14)} />
-										删除
+										移到回收站
 									</Button>
 								</>
 							)
@@ -575,13 +796,24 @@ function AdminPostsPage() {
 						loading={isLoading}
 						error={error ? new Error(error.message) : null}
 						onRetry={() => refetch()}
-						filtered={keyword.trim().length > 0 || selectedTags.length > 0}
+						filtered={hasActiveFilters}
+						filteredAction={
+							hasActiveFilters ? (
+								<Button variant="outline" size="sm" onClick={clearFilters}>
+									清除筛选
+								</Button>
+							) : undefined
+						}
 						rowClassName={(row) => (row.is_featured ? "bg-primary/5" : "")}
-						storageKey="admin-posts-columns"
+						storageKey="admin-posts-columns-v2"
 						caption="文章列表"
 						emptyTitle="暂无文章"
 						emptyDescription={
-							status === "scheduled" ? "还没有定时发布的文章" : "还没有发布任何文章"
+							status === "scheduled"
+								? "还没有定时发布的文章"
+								: status === "trashed"
+									? "回收站里没有文章"
+									: "还没有任何文章"
 						}
 					/>
 				</TabsContent>
@@ -613,26 +845,26 @@ function AdminPostsPage() {
 					open={deleteOpen}
 					onOpenChange={setDeleteOpen}
 					onConfirm={confirmDelete}
-					title="确认删除文章"
+					title={status === "trashed" ? "确认彻底删除文章" : "移到回收站"}
 					description={
 						status === "trashed"
 							? `确定要彻底删除文章「${deleting?.title}」吗？此操作无法恢复！`
-							: `确定要删除文章「${deleting?.title}」吗？文章将移至回收站，后续可恢复。`
+							: `确定要将文章「${deleting?.title}」移至回收站吗？后续可从回收站恢复。`
 					}
-					confirmLabel={status === "trashed" ? "彻底删除" : "删除"}
+					confirmLabel={status === "trashed" ? "彻底删除" : "移到回收站"}
 					loading={status === "trashed" ? hardDeletePost.isPending : deletePost.isPending}
 				/>
 				<ConfirmDialog
 					open={bulkDeleteOpen}
 					onOpenChange={setBulkDeleteOpen}
 					onConfirm={confirmBulk}
-					title={pendingBulk === "hard_delete" ? "确认彻底删除" : "确认删除"}
+					title={pendingBulk === "hard_delete" ? "确认彻底删除" : "批量移到回收站"}
 					description={
 						pendingBulk === "hard_delete"
 							? `确定要彻底删除选中的 ${bulkDeleteIds.length} 篇文章吗？此操作无法恢复！`
-							: `确定要删除选中的 ${bulkDeleteIds.length} 篇文章吗？文章将移至回收站，后续可恢复。`
+							: `确定要将选中的 ${bulkDeleteIds.length} 篇文章移至回收站吗？后续可恢复。`
 					}
-					confirmLabel={pendingBulk === "hard_delete" ? "彻底删除" : "删除"}
+					confirmLabel={pendingBulk === "hard_delete" ? "彻底删除" : "移到回收站"}
 					loading={batchMut.isPending}
 				/>
 			</PageShell>
@@ -649,7 +881,7 @@ interface RowActionsProps {
 	onStatusChanged: (id: string, opener: HTMLButtonElement | null) => void;
 }
 
-/** 提供公开浏览、非公开预览与受权限保护的文章操作。 */
+/** 提供公开浏览、非公开预览、复制链接与受权限保护的文章操作。 */
 function RowActions({
 	row,
 	viewStatus,
@@ -667,20 +899,15 @@ function RowActions({
 
 	const [previewOpen, setPreviewOpen] = useState(false);
 	const canView = useHasPermission("post:view");
-	// 所有权：自己的文章可以编辑/删除/发布（后端应用层放行）
 	const isOwner = !!row.author_id && row.author_id === currentUserId;
-	// 权限码：操作他人的文章需要对应权限
 	const hasUpdate = useHasPermission("post:update");
 	const hasPublish = useHasPermission("post:publish");
 	const hasDelete = useHasPermission("post:delete");
 
-	// 实际可用 = 所有权放行 OR 权限码放行（加精/硬删仅权限码，不含所有权）
 	const canEdit = isOwner || hasUpdate;
 	const canPublish = isOwner || hasPublish;
 	const canDelete = isOwner || hasDelete;
-	// 加精是运营动作，仅权限码
 	const canFeature = hasPublish;
-	// 硬删不可恢复，仅权限码
 	const canHardDelete = hasDelete;
 
 	const changeStatus = async (status: "draft" | "published" | "archived") => {
@@ -711,6 +938,16 @@ function RowActions({
 		});
 	};
 
+	const copyLink = async () => {
+		const url = `${window.location.origin}/blog/${encodeURIComponent(row.slug)}`;
+		try {
+			await navigator.clipboard.writeText(url);
+			toast.success("已复制文章链接");
+		} catch {
+			toast.error("复制链接失败");
+		}
+	};
+
 	if (viewStatus === "trashed") {
 		return (
 			<div className="v-table__row-actions items-center justify-end gap-1">
@@ -719,7 +956,7 @@ function RowActions({
 						iconOnly
 						variant="ghost"
 						size="sm"
-						aria-label="恢复"
+						aria-label={`恢复 ${row.title}`}
 						title="恢复"
 						onClick={handleRestore}
 						disabled={restorePost.isPending}
@@ -732,7 +969,7 @@ function RowActions({
 						iconOnly
 						variant="ghost"
 						size="sm"
-						aria-label="彻底删除"
+						aria-label={`彻底删除 ${row.title}`}
 						title="彻底删除"
 						className="hover:bg-destructive/10 hover:text-destructive"
 						onClick={() => onDelete(row)}
@@ -778,7 +1015,7 @@ function RowActions({
 			{previewOpen ? (
 				<PostPreviewDialog postId={row.id} onClose={() => setPreviewOpen(false)} />
 			) : null}
-			{canEdit || canPublish || canDelete || canFeature ? (
+			{canEdit || canPublish || canDelete || canFeature || canView ? (
 				<DropdownMenu>
 					<DropdownMenuTrigger asChild>
 						<Button
@@ -786,12 +1023,10 @@ function RowActions({
 							iconOnly
 							variant="ghost"
 							size="sm"
-							aria-label="更多操作"
+							aria-label={`更多操作：${row.title}`}
 							title="更多操作"
-							className="w-auto min-w-8 px-1.5"
 						>
 							<Ellipsis />
-							<ChevronDown {...iconProps(12, "opacity-50")} />
 						</Button>
 					</DropdownMenuTrigger>
 					<DropdownMenuContent
@@ -817,6 +1052,10 @@ function RowActions({
 								编辑
 							</DropdownMenuItem>
 						) : null}
+						<DropdownMenuItem onClick={() => void copyLink()}>
+							<Link2 />
+							复制链接
+						</DropdownMenuItem>
 						{canPublish ? (
 							<>
 								<DropdownMenuSeparator />
@@ -880,7 +1119,7 @@ function RowActions({
 									onClick={() => onDelete(row)}
 								>
 									<Trash2 />
-									删除
+									移到回收站
 								</DropdownMenuItem>
 							</>
 						) : null}
@@ -891,11 +1130,41 @@ function RowActions({
 	);
 }
 
+/** 按系列筛选文章（含「全部系列」「未归属系列」及各系列）。 */
+function SeriesFilter({
+	series,
+	value,
+	onChange,
+}: {
+	series: AdminSeriesListItem[];
+	value: string;
+	onChange: (next: string) => void;
+}) {
+	return (
+		<Select value={value} onValueChange={onChange}>
+			<SelectTrigger
+				controlSize="sm"
+				aria-label="按系列筛选"
+				className="w-auto min-w-28 max-w-48 gap-1.5"
+			>
+				<FolderKanban {...iconProps(14, "shrink-0 text-muted-foreground")} />
+				<SelectValue placeholder="系列" />
+			</SelectTrigger>
+			<SelectContent>
+				<SelectItem value="all">全部系列</SelectItem>
+				<SelectItem value="none">未归属系列</SelectItem>
+				{series.map((s) => (
+					<SelectItem key={s.id} value={s.id}>
+						{s.title}
+					</SelectItem>
+				))}
+			</SelectContent>
+		</Select>
+	);
+}
+
 /**
- * TagFilter - 标签多选筛选器
- *
- * Popover + 复选框列表实现（项目无现成 Combobox）。
- * 值为标签 slug 列表，AND 关系由后端过滤。
+ * TagFilter - 标签多选筛选器（值为标签 slug 列表，AND 关系由后端过滤）。
  */
 function TagFilter({
 	tags,
@@ -926,9 +1195,14 @@ function TagFilter({
 	return (
 		<Popover open={open} onOpenChange={setOpen}>
 			<PopoverTrigger asChild>
-				<Button variant="outline" size="sm" className="h-9">
+				<Button variant="outline" size="sm" className="h-8 gap-1.5">
 					<TagIcon {...iconProps(14)} />
-					{selected.length > 0 ? `标签 (${selected.length})` : "标签筛选"}
+					<span>标签</span>
+					{selected.length > 0 ? (
+						<span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-medium text-primary-foreground tabular-nums">
+							{selected.length}
+						</span>
+					) : null}
 					<ChevronDown {...iconProps(12, "opacity-50")} />
 				</Button>
 			</PopoverTrigger>
@@ -946,7 +1220,7 @@ function TagFilter({
 				</div>
 				<div className="max-h-60 overflow-y-auto p-1">
 					{filtered.length === 0 ? (
-						<p className="text-muted-foreground px-3 py-4 text-center text-sm">
+						<p className="px-3 py-4 text-center text-sm text-muted-foreground">
 							无匹配标签
 						</p>
 					) : (
@@ -965,7 +1239,7 @@ function TagFilter({
 										className="pointer-events-none"
 									/>
 									<span className="flex-1 truncate">{t.name}</span>
-									<span className="text-muted-foreground shrink-0 text-xs">
+									<span className="shrink-0 text-xs text-muted-foreground">
 										{t.slug}
 									</span>
 								</button>
