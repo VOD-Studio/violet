@@ -53,13 +53,13 @@ runner-check: ## 以非 root 用户验收 runner 镜像基础依赖
 # ==================== 开发环境 ====================
 
 dev: ## 一键启动完整开发环境
-	@./dev.sh
+	@./scripts/dev/dev.sh
 
 dev-dind: ## 容器内开发（Docker-in-Docker）：DB 经 host.docker.internal 连宿主容器
-	@./dev-dind.sh
+	@./scripts/dev/dev-dind.sh
 
 dev-mixed: ## 混合开发：后端套件容器化 (PostgreSQL+Redis+API) + 本地前端 Vite
-	@./dev-mixed.sh
+	@./scripts/dev/dev-mixed.sh
 
 docker-dev: ## 一键启动完整 Docker 开发环境 (PostgreSQL + Redis + API + Web 均运行于容器内)
 	@if [ ! -f .env ]; then echo "⚠️  缺少 .env 文件，运行 make env 创建"; exit 1; fi

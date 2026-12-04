@@ -11,6 +11,7 @@
 #   - 已执行 cp .env.docker-dev.example .env.docker-dev（host 覆盖）
 
 set -e
+cd "$(dirname "$0")/../.."
 
 echo "启动容器内开发环境..."
 
