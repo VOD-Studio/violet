@@ -363,11 +363,12 @@ export interface ResumeAdminMemberResumeMetaDTO {
 	updated_at: string;
 }
 
-/** 后台成员详情抽屉中的只读私密短链统计（不含访问码，后台不可单独吊销） */
+/** 后台成员详情抽屉中的只读私密短链统计（不含完整短链令牌与访问码，后台不可单独吊销） */
 export interface ResumeAdminMemberShareMetaDTO {
 	id: string;
 	resume_id: string;
-	token: string;
+	/** 脱敏后的短链前缀预览（如 `aB3d••••`），不可拼出可访问路径 */
+	token_preview: string;
 	label: string;
 	has_passcode: boolean;
 	allow_pdf: boolean;

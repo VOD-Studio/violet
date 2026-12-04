@@ -286,7 +286,9 @@ function MemberShareMetaRow({ link }: { link: ResumeAdminMemberShareMetaDTO }) {
 				<p className="truncate font-medium text-sm text-foreground">
 					{link.label || "未命名私密链接"}
 				</p>
-				<p className="truncate font-mono text-xs text-muted-foreground">/r/{link.token}</p>
+				<p className="truncate font-mono text-xs text-muted-foreground">
+					/r/{link.token_preview}
+				</p>
 				<p className="mt-0.5 text-xs text-muted-foreground">{metaParts.join(" · ")}</p>
 			</div>
 			<span className="shrink-0">
