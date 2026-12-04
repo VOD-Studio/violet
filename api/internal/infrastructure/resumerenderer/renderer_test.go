@@ -464,6 +464,19 @@ func TestHTTPHandlerAuthLimitsAndStatusMapping(t *testing.T) {
 		}
 	})
 
+	t.Run("POST /internal/render accepts payload with 2MiB base64-inlined avatar", func(t *testing.T) {
+		// 2MiB 原始图片经 base64 编码后约 2.67MiB，必须在请求体预算内通过而非返回 413。
+		encodedAvatar := strings.Repeat("A", 2_800_000)
+		body := `{"payload":{"document":{"basics":{"avatar_url":"data:image/png;base64,` + encodedAvatar + `"}}},"paper_size":"A4"}`
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/internal/render", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer secret-token-123")
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 for 2MiB inlined avatar payload, got %d: %s", rec.Code, rec.Body.String())
+		}
+	})
+
 	t.Run("POST /internal/render rejects oversized body with 413", func(t *testing.T) {
 		huge := bytes.Repeat([]byte("a"), MaxRequestBodyBytes+1024)
 		rec := httptest.NewRecorder()

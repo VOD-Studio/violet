@@ -45,7 +45,7 @@ COPY --chown=65532:65532 . .
 COPY --from=webp-builder /cwebp /usr/local/bin/cwebp
 
 RUN addgroup -g 65532 -S appgroup && adduser -u 65532 -S appuser -G appgroup && \
-    mkdir -p /app/uploads /app/backups /app/tmp /home/appuser/.cache/go-build && \
+    mkdir -p /app/uploads /app/backups /app/cache/resumes-pdf /app/tmp /home/appuser/.cache/go-build && \
     chown -R 65532:65532 /app /go /home/appuser
 ENV HOME=/home/appuser GOCACHE=/home/appuser/.cache/go-build
 USER appuser:appgroup

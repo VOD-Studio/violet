@@ -50,6 +50,8 @@ resume_pdf:
   timeout_secs: 15
   # env: RESUME_PDF_CACHE_TTL_DAYS（发布版 PDF 缓存天数）
   cache_ttl_days: 30
+  # env: RESUME_PDF_CACHE_DIR（独立私有缓存目录，禁止位于公开 upload_dir 下）
+  cache_dir: cache/resumes-pdf
   # env: RESUME_PDF_RENDERER_VERSION（模板/渲染器缓存版本，升级时递增失效旧缓存）
   renderer_version: "1.0.0"
 

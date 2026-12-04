@@ -120,6 +120,30 @@ func TestServeImage_ServesOriginalFile_Returns200(t *testing.T) {
 	assert.Equal(t, content, rec.Body.Bytes())
 }
 
+// TestServeImage_DeniesDirectoryListingAndResumePDFCache 禁止目录列举与遗留 resumes-pdf 私有子树访问。
+func TestServeImage_DeniesDirectoryListingAndResumePDFCache(t *testing.T) {
+	dir := t.TempDir()
+	pdfDir := filepath.Join(dir, "resumes-pdf", "ab")
+	require.NoError(t, os.MkdirAll(pdfDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(pdfDir, "secret.pdf"), []byte("%PDF-1.4"), 0o644))
+	subDir := filepath.Join(dir, "avatars")
+	require.NoError(t, os.MkdirAll(subDir, 0o755))
+
+	h := NewHandler(nil, dir, "/uploads")
+
+	for _, target := range []string{
+		"/uploads/",
+		"/uploads/avatars/",
+		"/uploads/resumes-pdf",
+		"/uploads/resumes-pdf/",
+		"/uploads/resumes-pdf/ab/secret.pdf",
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeImage(rec, httptest.NewRequest(http.MethodGet, target, nil))
+		assert.Equal(t, http.StatusNotFound, rec.Code, "path %s must return 404", target)
+	}
+}
+
 func TestServeImageRejectsInvalidQuality(t *testing.T) {
 	h := NewHandler(nil, t.TempDir(), "/uploads")
 	for _, quality := range []string{"0", "101", "-1", "abc", "80.5"} {

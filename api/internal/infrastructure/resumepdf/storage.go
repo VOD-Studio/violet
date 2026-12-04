@@ -9,19 +9,21 @@ import (
 	"strings"
 )
 
-// DiskStorage 将生成的简历 PDF 缓存在 uploads/resumes-pdf 独立目录下。
+// DiskStorage 将生成的简历 PDF 缓存在独立私有目录下（不得位于公开 /uploads/ 静态目录内）。
 type DiskStorage struct {
 	rootDir string
 }
 
-// NewDiskStorage 构造基于本地磁盘的 PDF 缓存存储。
-func NewDiskStorage(uploadDir string) *DiskStorage {
-	base := strings.TrimSpace(uploadDir)
-	if base == "" {
-		base = "uploads"
+// NewDiskStorage 构造基于本地磁盘的 PDF 私有缓存存储。
+//
+// cacheDir 为私有缓存根目录（留空时回退至 cache/resumes-pdf），与公开上传目录物理隔离。
+func NewDiskStorage(cacheDir string) *DiskStorage {
+	dir := strings.TrimSpace(cacheDir)
+	if dir == "" {
+		dir = filepath.Join("cache", "resumes-pdf")
 	}
 	return &DiskStorage{
-		rootDir: filepath.Join(base, "resumes-pdf"),
+		rootDir: dir,
 	}
 }
 

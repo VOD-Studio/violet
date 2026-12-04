@@ -45,7 +45,7 @@ func NewResumeContainer(
 		cfg.ResumePDF.TimeoutSecs,
 		cfg.ResumePDF.RendererVersion,
 	)
-	storage := resumepdf.NewDiskStorage(cfg.UploadDir)
+	storage := resumepdf.NewDiskStorage(cfg.ResumePDF.CacheDir)
 	inliner := resumepdf.NewLocalAvatarInliner(cfg.UploadDir, cfg.UploadPathPrefix)
 	limiter := appresume.NewRedisRenderRateLimiter(rdb)
 	exportService := appresume.NewExportService(

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -101,6 +102,8 @@ type ResumePDFConfig struct {
 	TimeoutSecs int
 	// CacheTTLDays 已发布简历 PDF 缓存天数，默认 30。
 	CacheTTLDays int
+	// CacheDir 独立私有 PDF 缓存目录（默认 cache/resumes-pdf），禁止位于公开 upload_dir 下。
+	CacheDir string
 	// RendererVersion 渲染器/模板缓存失效版本号，变更时自动令旧缓存失效。
 	RendererVersion string
 }
@@ -344,6 +347,7 @@ func Load() *Config {
 	v.SetDefault("resume_pdf.renderer_token", "")
 	v.SetDefault("resume_pdf.timeout_secs", 15)
 	v.SetDefault("resume_pdf.cache_ttl_days", 30)
+	v.SetDefault("resume_pdf.cache_dir", "cache/resumes-pdf")
 	v.SetDefault("resume_pdf.renderer_version", "1.0.0")
 
 	// 读取配置文件（不存在也不报错）
@@ -406,6 +410,7 @@ func Load() *Config {
 			RendererToken:   strings.TrimSpace(v.GetString("resume_pdf.renderer_token")),
 			TimeoutSecs:     v.GetInt("resume_pdf.timeout_secs"),
 			CacheTTLDays:    v.GetInt("resume_pdf.cache_ttl_days"),
+			CacheDir:        strings.TrimSpace(v.GetString("resume_pdf.cache_dir")),
 			RendererVersion: strings.TrimSpace(v.GetString("resume_pdf.renderer_version")),
 		},
 		BotMediaMaxBytes: v.GetInt64("bot_media_max_bytes"),
@@ -532,6 +537,15 @@ func (c *Config) Validate() error {
 	}
 	if strings.TrimSpace(c.BackupDir) == "" {
 		return fmt.Errorf("backup_dir 不能为空")
+	}
+	if cacheDir := strings.TrimSpace(c.ResumePDF.CacheDir); cacheDir != "" && strings.TrimSpace(c.UploadDir) != "" {
+		if absCache, err1 := filepath.Abs(cacheDir); err1 == nil {
+			if absUpload, err2 := filepath.Abs(c.UploadDir); err2 == nil {
+				if rel, err3 := filepath.Rel(absUpload, absCache); err3 == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+					return fmt.Errorf("resume_pdf.cache_dir (%s) 不得位于公开 upload_dir (%s) 内", cacheDir, c.UploadDir)
+				}
+			}
+		}
 	}
 
 	// Redis 配置必须完整

@@ -16,8 +16,9 @@ import (
 const (
 	// MaxResumePages 单份简历 PDF 允许的最大页数上限。
 	MaxResumePages = 10
-	// MaxRequestBodyBytes /internal/render 单次请求体大小硬上限（512KB）。
-	MaxRequestBodyBytes = 512 << 10
+	// MaxRequestBodyBytes /internal/render 单次请求体大小硬上限（4MiB）。
+	// 覆盖 512KiB 简历文档 JSON + 最大 2MiB 头像 base64 内联（约 2.67MiB）及信封开销。
+	MaxRequestBodyBytes = 4 << 20
 	// DefaultRendererVersion 默认渲染器版本（参与后端内容寻址缓存键计算）。
 	DefaultRendererVersion = "1.0.0"
 )
