@@ -143,10 +143,12 @@ func (r *PostRepository) FindPage(ctx context.Context, filter post.ListFilter, q
 	}
 	for _, kw := range strings.Fields(filter.Keyword) {
 		like := "%" + likeEscaper.Replace(kw) + "%"
-		query = query.Where(
-			"(LOWER(title) LIKE LOWER(?) ESCAPE '\\' OR LOWER(excerpt) LIKE LOWER(?) ESCAPE '\\' OR LOWER(content_md) LIKE LOWER(?) ESCAPE '\\')",
-			like, like, like,
-		)
+		const textMatch = "LOWER(title) LIKE LOWER(?) ESCAPE '\\' OR LOWER(excerpt) LIKE LOWER(?) ESCAPE '\\' OR LOWER(content_md) LIKE LOWER(?) ESCAPE '\\'"
+		if filter.MatchSlug {
+			query = query.Where("("+textMatch+" OR LOWER(posts.slug) LIKE LOWER(?) ESCAPE '\\')", like, like, like, like)
+		} else {
+			query = query.Where("("+textMatch+")", like, like, like)
+		}
 	}
 	query = filterPostSource(query, filter.Source)
 	query = filterPostTags(query, filter.Tags)

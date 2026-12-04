@@ -360,7 +360,7 @@ func registerPostPaths(t *openapi3.T) {
 				}},
 				Description: "按状态过滤",
 			}},
-			queryStrParam("keyword", "按标题、摘要或正文搜索"),
+			queryStrParam("keyword", "按标题、slug、摘要或正文搜索；空格分词取交集"),
 			queryStrParam("tags", "按标签 slug 逗号分隔取交集"),
 			postSourceParam(),
 			queryStrParam("series_id", "按所属系列 UUID 过滤；传 none 仅看未归属系列的文章"),

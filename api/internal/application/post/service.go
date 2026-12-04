@@ -339,6 +339,7 @@ func (s *Service) ListAll(ctx context.Context, filter domain.ListFilter, q share
 	default:
 		return shared.PageResult[PostListItemDTO]{}, shared.BadRequest("无效的排序方向")
 	}
+	filter.MatchSlug = true
 	return s.listPage(ctx, filter, q)
 }
 
