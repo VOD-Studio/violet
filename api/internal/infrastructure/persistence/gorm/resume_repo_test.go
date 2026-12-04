@@ -49,10 +49,10 @@ func TestResumeRepositoryCRUDVersionAndPrimarySwitch(t *testing.T) {
 	doc.Basics.Name = "张三"
 	doc.Basics.SummaryMD = "Go 工程师"
 	require.NoError(t, r1.SaveDraft("中文简历 v2", "zh-CN", "classic-mono", domainresume.DefaultThemeConfig(), doc, now.Add(2*time.Second)))
-	err = repo.SaveWithVersion(ctx, r1, 999)
+	err = repo.SaveDraftWithVersion(ctx, r1, 999)
 	assert.ErrorIs(t, err, domainresume.ErrVersionConflict)
 
-	require.NoError(t, repo.SaveWithVersion(ctx, r1, 1))
+	require.NoError(t, repo.SaveDraftWithVersion(ctx, r1, 1))
 	loaded, err := repo.FindByID(ctx, r1.GetID())
 	require.NoError(t, err)
 	assert.Equal(t, int64(2), loaded.Version())

@@ -72,9 +72,32 @@ func (r *ResumeRepository) Create(ctx context.Context, entity *domainresume.Resu
 	return nil
 }
 
+type resumeReadRow struct {
+	model.Resume
+	PublishedTitle       string
+	PublishedLocale      string
+	PublishedTemplateID  string
+	PublishedThemeConfig datatypes.JSON
+}
+
+// 主表保留发布标记；正文、展示配置、摘要和发布时间均来自同一条不可变快照。
+func (r *ResumeRepository) withPublication(ctx context.Context) *gorm.DB {
+	return r.db.WithContext(ctx).Model(&model.Resume{}).
+		Joins(`LEFT JOIN resume_revisions pub ON pub.id = (
+			SELECT id FROM resume_revisions WHERE resume_id = resumes.id AND resumes.published_doc IS NOT NULL
+			ORDER BY revision_no DESC LIMIT 1
+		)`).
+		Select(`resumes.id, resumes.owner_id, resumes.title, resumes.locale, resumes.template_id, resumes.theme_config,
+			resumes.draft_doc, resumes.is_primary_public, resumes.public_privacy_mask, resumes.public_allow_pdf,
+			resumes.version, resumes.created_at, resumes.updated_at,
+			pub.title AS published_title, pub.locale AS published_locale, pub.template_id AS published_template_id,
+			pub.theme_config AS published_theme_config, pub.doc_snapshot AS published_doc,
+			pub.content_hash AS published_hash, pub.created_at AS published_at`)
+}
+
 func (r *ResumeRepository) FindByID(ctx context.Context, id shared.ID) (*domainresume.Resume, error) {
-	var row model.Resume
-	if err := r.db.WithContext(ctx).Where("id = ? AND deleted_at IS NULL", id.UUID()).First(&row).Error; err != nil {
+	var row resumeReadRow
+	if err := r.withPublication(ctx).Where("resumes.id = ? AND resumes.deleted_at IS NULL", id.UUID()).Take(&row).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, domainresume.ErrNotFound
 		}
@@ -84,10 +107,10 @@ func (r *ResumeRepository) FindByID(ctx context.Context, id shared.ID) (*domainr
 }
 
 func (r *ResumeRepository) ListByOwner(ctx context.Context, ownerID shared.ID) ([]*domainresume.Resume, error) {
-	var rows []model.Resume
-	if err := r.db.WithContext(ctx).
+	var rows []resumeReadRow
+	if err := r.withPublication(ctx).
 		Where("owner_id = ? AND deleted_at IS NULL", ownerID.UUID()).
-		Order("is_primary_public DESC, updated_at DESC, id DESC").
+		Order("resumes.is_primary_public DESC, resumes.updated_at DESC, resumes.id DESC").
 		Find(&rows).Error; err != nil {
 		return nil, shared.Internal("查询个人简历列表失败", err)
 	}
@@ -114,10 +137,10 @@ func (r *ResumeRepository) CountByOwner(ctx context.Context, ownerID shared.ID) 
 }
 
 func (r *ResumeRepository) FindPrimaryPublicByOwner(ctx context.Context, ownerID shared.ID) (*domainresume.Resume, error) {
-	var row model.Resume
-	if err := r.db.WithContext(ctx).
-		Where("owner_id = ? AND is_primary_public = ? AND published_doc IS NOT NULL AND deleted_at IS NULL", ownerID.UUID(), true).
-		First(&row).Error; err != nil {
+	var row resumeReadRow
+	if err := r.withPublication(ctx).
+		Where("resumes.owner_id = ? AND resumes.is_primary_public AND pub.id IS NOT NULL AND resumes.deleted_at IS NULL", ownerID.UUID()).
+		Take(&row).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, domainresume.ErrPublicNotFound
 		}
@@ -128,19 +151,18 @@ func (r *ResumeRepository) FindPrimaryPublicByOwner(ctx context.Context, ownerID
 
 func (r *ResumeRepository) FindPublicPage(ctx context.Context, search string, q shared.PageQuery) (shared.PageResult[*domainresume.Resume], error) {
 	q = q.Normalize()
-	query := r.db.WithContext(ctx).
-		Model(&model.Resume{}).
-		Where("is_primary_public = ? AND published_doc IS NOT NULL AND deleted_at IS NULL", true)
+	query := r.withPublication(ctx).
+		Where("resumes.is_primary_public AND pub.id IS NOT NULL AND resumes.deleted_at IS NULL")
 	if trimmed := strings.TrimSpace(search); trimmed != "" {
 		like := "%" + strings.ToLower(trimmed) + "%"
 		query = query.Where(
-			"LOWER(resumes.title) LIKE ? OR EXISTS (SELECT 1 FROM users u WHERE u.id = resumes.owner_id AND (LOWER(u.username) LIKE ? OR LOWER(u.nickname) LIKE ?))",
+			"LOWER(pub.title) LIKE ? OR EXISTS (SELECT 1 FROM users u WHERE u.id = resumes.owner_id AND (LOWER(u.username) LIKE ? OR LOWER(u.display_name) LIKE ?))",
 			like, like, like,
 		)
 	}
 
-	var rows []model.Resume
-	total, err := countAndFind(query.Order("published_at DESC, updated_at DESC, id DESC"), q, &rows, "公开简历")
+	var rows []resumeReadRow
+	total, err := countAndFind(query.Order("pub.created_at DESC, resumes.id DESC"), q, &rows, "公开简历")
 	if err != nil {
 		return shared.PageResult[*domainresume.Resume]{}, err
 	}
@@ -153,6 +175,20 @@ func (r *ResumeRepository) FindPublicPage(ctx context.Context, search string, q 
 		items = append(items, entity)
 	}
 	return shared.NewPageResult(q, items, total), nil
+}
+
+func (r *ResumeRepository) SaveDraftWithVersion(ctx context.Context, entity *domainresume.Resume, expectedVersion int64) error {
+	doc := entity.DraftDoc()
+	return r.updateVersion(ctx, entity.GetID(), expectedVersion, map[string]any{
+		"title":          entity.Title(),
+		"locale":         entity.Locale(),
+		"template_id":    entity.TemplateID(),
+		"theme_config":   datatypes.NewJSONType(entity.ThemeConfig()),
+		"schema_version": doc.SchemaVersion,
+		"draft_doc":      datatypes.NewJSONType(doc),
+		"version":        entity.Version(),
+		"updated_at":     entity.UpdatedAt(),
+	})
 }
 
 func (r *ResumeRepository) SaveWithVersion(ctx context.Context, entity *domainresume.Resume, expectedVersion int64) error {
@@ -176,9 +212,13 @@ func (r *ResumeRepository) SaveWithVersion(ctx context.Context, entity *domainre
 		"published_at":        row.PublishedAt,
 		"updated_at":          row.UpdatedAt,
 	}
+	return r.updateVersion(ctx, entity.GetID(), expectedVersion, updates)
+}
+
+func (r *ResumeRepository) updateVersion(ctx context.Context, id shared.ID, expectedVersion int64, updates map[string]any) error {
 	res := r.db.WithContext(ctx).
 		Model(&model.Resume{}).
-		Where("id = ? AND version = ? AND deleted_at IS NULL", entity.GetID().UUID(), expectedVersion).
+		Where("id = ? AND version = ? AND deleted_at IS NULL", id.UUID(), expectedVersion).
 		Updates(updates)
 	if res.Error != nil {
 		return shared.Internal("保存简历失败", res.Error)
@@ -228,11 +268,12 @@ func (r *ResumeRepository) CreateRevision(ctx context.Context, rev *domainresume
 }
 
 func (r *ResumeRepository) createRevision(ctx context.Context, rev *domainresume.Revision) error {
-	themeJSON, err := json.Marshal(rev.ThemeConfig())
+	snapshot := rev.Snapshot()
+	themeJSON, err := json.Marshal(snapshot.ThemeConfig)
 	if err != nil {
 		return shared.Internal("序列化快照主题失败", err)
 	}
-	docJSON, err := json.Marshal(rev.DocSnapshot())
+	docJSON, err := json.Marshal(snapshot.Document)
 	if err != nil {
 		return shared.Internal("序列化快照文档失败", err)
 	}
@@ -241,7 +282,9 @@ func (r *ResumeRepository) createRevision(ctx context.Context, rev *domainresume
 		ResumeID:    rev.ResumeID().UUID(),
 		RevisionNo:  rev.RevisionNo(),
 		Note:        rev.Note(),
-		TemplateID:  rev.TemplateID(),
+		Title:       snapshot.Title,
+		Locale:      snapshot.Locale,
+		TemplateID:  snapshot.TemplateID,
 		ThemeConfig: datatypes.JSON(themeJSON),
 		DocSnapshot: datatypes.JSON(docJSON),
 		ContentHash: rev.ContentHash(),
@@ -381,7 +424,7 @@ func resumeToPO(r *domainresume.Resume) (model.Resume, error) {
 	}, nil
 }
 
-func resumeFromPO(row model.Resume) (*domainresume.Resume, error) {
+func resumeFromPO(row resumeReadRow) (*domainresume.Resume, error) {
 	theme := domainresume.DefaultThemeConfig()
 	if len(row.ThemeConfig) > 0 {
 		if err := json.Unmarshal(row.ThemeConfig, &theme); err != nil {
@@ -394,13 +437,13 @@ func resumeFromPO(row model.Resume) (*domainresume.Resume, error) {
 			return nil, shared.Internal("反序列化简历工作稿失败", err)
 		}
 	}
-	var pub *domainresume.Document
-	if len(row.PublishedDoc) > 0 && string(row.PublishedDoc) != "null" {
-		var p domainresume.Document
-		if err := json.Unmarshal(row.PublishedDoc, &p); err != nil {
-			return nil, shared.Internal("反序列化简历发布版失败", err)
+	var pub *domainresume.Snapshot
+	if row.PublishedAt != nil {
+		snapshot, err := snapshotFromPO(row.PublishedTitle, row.PublishedLocale, row.PublishedTemplateID, row.PublishedThemeConfig, row.PublishedDoc)
+		if err != nil {
+			return nil, err
 		}
-		pub = &p
+		pub = &snapshot
 	}
 	mask := domainresume.DefaultPublicPrivacyMask()
 	if len(row.PublicPrivacyMask) > 0 {
@@ -416,7 +459,7 @@ func resumeFromPO(row model.Resume) (*domainresume.Resume, error) {
 		TemplateID:        row.TemplateID,
 		ThemeConfig:       theme,
 		DraftDoc:          draft,
-		PublishedDoc:      pub,
+		Published:         pub,
 		PublishedHash:     row.PublishedHash,
 		IsPrimaryPublic:   row.IsPrimaryPublic,
 		PublicPrivacyMask: mask,
@@ -428,27 +471,30 @@ func resumeFromPO(row model.Resume) (*domainresume.Resume, error) {
 	}), nil
 }
 
-func resumeRevisionFromPO(row model.ResumeRevision) (*domainresume.Revision, error) {
-	theme := domainresume.DefaultThemeConfig()
-	if len(row.ThemeConfig) > 0 {
-		if err := json.Unmarshal(row.ThemeConfig, &theme); err != nil {
-			return nil, shared.Internal("反序列化快照主题失败", err)
-		}
+func snapshotFromPO(title, locale, templateID string, themeJSON, docJSON datatypes.JSON) (domainresume.Snapshot, error) {
+	snapshot := domainresume.Snapshot{Presentation: domainresume.Presentation{
+		Title: title, Locale: locale, TemplateID: templateID, ThemeConfig: domainresume.DefaultThemeConfig(),
+	}}
+	if err := json.Unmarshal(themeJSON, &snapshot.ThemeConfig); err != nil {
+		return domainresume.Snapshot{}, shared.Internal("反序列化快照主题失败", err)
 	}
-	var doc domainresume.Document
-	if len(row.DocSnapshot) > 0 {
-		if err := json.Unmarshal(row.DocSnapshot, &doc); err != nil {
-			return nil, shared.Internal("反序列化快照文档失败", err)
-		}
+	if err := json.Unmarshal(docJSON, &snapshot.Document); err != nil {
+		return domainresume.Snapshot{}, shared.Internal("反序列化快照文档失败", err)
+	}
+	return snapshot, nil
+}
+
+func resumeRevisionFromPO(row model.ResumeRevision) (*domainresume.Revision, error) {
+	snapshot, err := snapshotFromPO(row.Title, row.Locale, row.TemplateID, row.ThemeConfig, row.DocSnapshot)
+	if err != nil {
+		return nil, err
 	}
 	return domainresume.ReconstructRevision(
 		shared.IDFromUUID(row.ID),
 		shared.IDFromUUID(row.ResumeID),
 		row.RevisionNo,
 		row.Note,
-		row.TemplateID,
-		theme,
-		doc,
+		snapshot,
 		row.ContentHash,
 		row.CreatedAt,
 	), nil

@@ -148,6 +148,7 @@ export function RevisionsDrawer({
 												document={rev.doc_snapshot}
 												templateId={rev.template_id}
 												themeConfig={rev.theme_config}
+												locale={rev.locale}
 												zoom={0.1}
 												flat
 												firstPageOnly

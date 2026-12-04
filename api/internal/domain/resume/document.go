@@ -993,19 +993,21 @@ func itemHasContent(item SectionItem) bool {
 	return false
 }
 
-// ContentHash 计算文档 + 模板 + 主题的确定性 SHA-256 哈希，用于版本比对与 PDF 缓存键。
+// ContentHash 计算结构化文档、模板与主题的确定性摘要；兼容历史快照标识。
 func ContentHash(doc Document, templateID string, theme ThemeConfig) string {
 	payload := struct {
 		TemplateID string      `json:"template_id"`
 		Theme      ThemeConfig `json:"theme"`
 		Doc        Document    `json:"doc"`
-	}{
-		TemplateID: templateID,
-		Theme:      theme,
-		Doc:        doc,
-	}
+	}{templateID, theme, doc}
 	b, _ := json.Marshal(payload)
 	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// hashWithContent 将语言与标题纳入发布标识，使只改语言的再发布也能使渲染缓存失效。
+func (p Presentation) hashWithContent(content string) string {
+	sum := sha256.Sum256([]byte(content + "\x00" + p.Locale + "\x00" + p.Title))
 	return hex.EncodeToString(sum[:])
 }
 

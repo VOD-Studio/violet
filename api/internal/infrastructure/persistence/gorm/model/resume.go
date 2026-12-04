@@ -37,6 +37,8 @@ type ResumeRevision struct {
 	ResumeID    uuid.UUID      `gorm:"type:uuid;column:resume_id;not null;index"`
 	RevisionNo  int            `gorm:"column:revision_no;not null"`
 	Note        string         `gorm:"type:varchar(200);not null;default:''"`
+	Title       string         `gorm:"type:varchar(120);not null"`
+	Locale      string         `gorm:"type:varchar(35);not null"`
 	TemplateID  string         `gorm:"type:varchar(40);column:template_id;not null;default:'classic-mono'"`
 	ThemeConfig datatypes.JSON `gorm:"column:theme_config;not null"`
 	DocSnapshot datatypes.JSON `gorm:"column:doc_snapshot;not null"`

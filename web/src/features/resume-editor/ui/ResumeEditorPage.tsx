@@ -405,7 +405,7 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 	const handleExportJSON = async (target: "draft" | "published") => {
 		try {
 			const data = await exportMyResumeJSON(resumeId, target);
-			const safe = (title || "resume").replace(/[\\/:*?"<>|]/g, "-");
+			const safe = (data.title || "resume").replace(/[\\/:*?"<>|]/g, "-");
 			downloadJSONFile(`${safe}-${target}.json`, data);
 			toast.success("已导出 Schema v1 JSON 备份");
 		} catch (err) {
@@ -437,6 +437,7 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 		if (historyOpen && previewRevision) {
 			return {
 				doc: previewRevision.doc_snapshot,
+				locale: previewRevision.locale,
 				tpl: previewRevision.template_id,
 				theme: previewRevision.theme_config,
 				locked: true,
@@ -465,8 +466,9 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 
 			return {
 				doc: maskedDoc,
-				tpl: server.template_id,
-				theme: server.theme_config,
+				locale: server.published_presentation?.locale ?? locale,
+				tpl: server.published_presentation?.template_id ?? templateId,
+				theme: server.published_presentation?.theme_config ?? themeConfig,
 				locked: true,
 				captionTitle: server.is_published
 					? "公开访客看到的发布版"
@@ -481,6 +483,7 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 
 		return {
 			doc,
+			locale,
 			tpl: templateId,
 			theme: themeConfig,
 			locked: false,
@@ -490,6 +493,7 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 		};
 	}, [
 		doc,
+		locale,
 		detailQuery.data,
 		historyOpen,
 		previewRevision,
@@ -1081,7 +1085,7 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 							document={previewState.doc}
 							templateId={previewState.tpl}
 							themeConfig={previewState.theme}
-							locale={locale}
+							locale={previewState.locale}
 							zoom={zoomMode === "full" ? 1 : fitZoom}
 							gap={16}
 							selectedBlockId={previewState.locked ? "" : selectedBlockId}
@@ -1139,7 +1143,7 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 				draftDoc={doc}
 				publishedDoc={detail.published_doc}
 				draftTemplateId={templateId}
-				publishedTemplateId={detail.template_id}
+				publishedTemplateId={detail.published_presentation?.template_id}
 				nextRevisionNo={detail.is_published ? detail.version + 1 : 1}
 				isPending={saveMutation.isPending || publishMutation.isPending}
 				onConfirmPublish={handlePublishConfirm}

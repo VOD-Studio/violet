@@ -20,6 +20,8 @@ type Repository interface {
 	FindPrimaryPublicByOwner(ctx context.Context, ownerID shared.ID) (*Resume, error)
 	// FindPublicPage 后台治理：分页列出全站已设为公开主简历的记录。
 	FindPublicPage(ctx context.Context, search string, q shared.PageQuery) (shared.PageResult[*Resume], error)
+	// SaveDraftWithVersion 仅写工作稿字段，不重写已发布内容或公开设置。
+	SaveDraftWithVersion(ctx context.Context, r *Resume, expectedVersion int64) error
 	// SaveWithVersion 按乐观锁更新简历全量状态，版本不匹配返回 ErrVersionConflict。
 	SaveWithVersion(ctx context.Context, r *Resume, expectedVersion int64) error
 	// ClearPrimaryPublicByOwner 取消指定用户除 excludeID 外的所有公开主简历标记。

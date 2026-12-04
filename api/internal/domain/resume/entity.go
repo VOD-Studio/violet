@@ -26,6 +26,26 @@ var (
 	ErrPublicNotFound      = shared.NotFound("公开简历")
 )
 
+// Presentation 随文档一起发布或恢复的简历展示元数据。
+type Presentation struct {
+	// Title 简历标题。
+	Title string `json:"title"`
+	// Locale 简历语言代码。
+	Locale string `json:"locale"`
+	// TemplateID 排版模板标识。
+	TemplateID string `json:"template_id"`
+	// ThemeConfig 主题与纸张配置。
+	ThemeConfig ThemeConfig `json:"theme_config"`
+}
+
+// Snapshot 将同一次发布的文档与展示元数据绑定。
+type Snapshot struct {
+	// Presentation 发布时的标题、语言及排版配置。
+	Presentation
+	// Document 未脱敏的原始文档。
+	Document Document `json:"document"`
+}
+
 // Resume 简历聚合根：封装工作稿、发布态、公开主简历开关与乐观锁不变量。
 type Resume struct {
 	shared.AggregateRoot
@@ -41,9 +61,9 @@ type Resume struct {
 	themeConfig ThemeConfig
 	// draftDoc 工作稿结构化文档，仅本人可见。
 	draftDoc Document
-	// publishedDoc 已发布快照文档，未发布时为 nil。
-	publishedDoc *Document
-	// publishedHash 已发布文档与主题的 SHA-256 摘要，未发布时为空串。
+	// published 最近一次生效的发布快照，未发布或已下架时为 nil。
+	published *Snapshot
+	// publishedHash 生效快照的 SHA-256 摘要，未发布时为空串。
 	publishedHash string
 	// isPrimaryPublic 是否为该用户的唯一公开主简历（必有 publishedDoc）。
 	isPrimaryPublic bool
@@ -71,12 +91,8 @@ type Revision struct {
 	revisionNo int
 	// note 发布说明备注（可选）。
 	note string
-	// templateID 发布当时选用的模板标识。
-	templateID string
-	// themeConfig 发布当时的主题配置快照。
-	themeConfig ThemeConfig
-	// docSnapshot 发布当时的结构化文档快照。
-	docSnapshot Document
+	// snapshot 本次发布的完整内容，与工作稿独立。
+	snapshot Snapshot
 	// contentHash 发布内容的 SHA-256 哈希。
 	contentHash string
 	// createdAt 发布时间。
@@ -177,8 +193,8 @@ type ReconstructParams struct {
 	ThemeConfig ThemeConfig
 	// DraftDoc 工作稿文档。
 	DraftDoc Document
-	// PublishedDoc 发布版文档（未发布为 nil）。
-	PublishedDoc *Document
+	// Published 当前生效的历史快照（未发布为 nil）。
+	Published *Snapshot
 	// PublishedHash 发布内容哈希。
 	PublishedHash string
 	// IsPrimaryPublic 是否为本人公开主简历。
@@ -206,7 +222,7 @@ func Reconstruct(p ReconstructParams) *Resume {
 		templateID:        p.TemplateID,
 		themeConfig:       p.ThemeConfig,
 		draftDoc:          p.DraftDoc,
-		publishedDoc:      p.PublishedDoc,
+		published:         p.Published,
 		publishedHash:     p.PublishedHash,
 		isPrimaryPublic:   p.IsPrimaryPublic,
 		publicPrivacyMask: p.PublicPrivacyMask.Normalize(),
@@ -221,15 +237,13 @@ func Reconstruct(p ReconstructParams) *Resume {
 }
 
 // ReconstructRevision 从持久化记录重建历史快照实体。
-func ReconstructRevision(id, resumeID shared.ID, revisionNo int, note, templateID string, theme ThemeConfig, doc Document, hash string, createdAt time.Time) *Revision {
+func ReconstructRevision(id, resumeID shared.ID, revisionNo int, note string, snapshot Snapshot, hash string, createdAt time.Time) *Revision {
 	return &Revision{
 		id:          id,
 		resumeID:    resumeID,
 		revisionNo:  revisionNo,
 		note:        note,
-		templateID:  templateID,
-		themeConfig: theme,
-		docSnapshot: doc,
+		snapshot:    snapshot,
 		contentHash: hash,
 		createdAt:   createdAt,
 	}
@@ -243,9 +257,9 @@ func (r *Resume) Locale() string                 { return r.locale }
 func (r *Resume) TemplateID() string             { return r.templateID }
 func (r *Resume) ThemeConfig() ThemeConfig       { return r.themeConfig }
 func (r *Resume) DraftDoc() Document             { return r.draftDoc }
-func (r *Resume) PublishedDoc() *Document        { return r.publishedDoc }
+func (r *Resume) Published() *Snapshot           { return r.published }
 func (r *Resume) PublishedHash() string          { return r.publishedHash }
-func (r *Resume) IsPublished() bool              { return r.publishedDoc != nil }
+func (r *Resume) IsPublished() bool              { return r.published != nil }
 func (r *Resume) IsPrimaryPublic() bool          { return r.isPrimaryPublic }
 func (r *Resume) PublicPrivacyMask() PrivacyMask { return r.publicPrivacyMask }
 func (r *Resume) PublicAllowPDF() bool           { return r.publicAllowPDF }
@@ -254,20 +268,33 @@ func (r *Resume) PublishedAt() *time.Time        { return r.publishedAt }
 func (r *Resume) CreatedAt() time.Time           { return r.createdAt }
 func (r *Resume) UpdatedAt() time.Time           { return r.updatedAt }
 
+func (r *Resume) DraftPresentation() Presentation {
+	return Presentation{Title: r.title, Locale: r.locale, TemplateID: r.templateID, ThemeConfig: r.themeConfig}
+}
+
+func (r *Resume) PublishedDoc() *Document {
+	if r.published == nil {
+		return nil
+	}
+	return &r.published.Document
+}
+
 // HasUnpublishedChanges 判断当前工作稿是否与已发布版本存在内容差异。
 func (r *Resume) HasUnpublishedChanges() bool {
-	if r.publishedDoc == nil {
+	if r.published == nil || r.DraftPresentation() != r.published.Presentation {
 		return true
 	}
-	return ContentHash(r.draftDoc, r.templateID, r.themeConfig) != r.publishedHash
+	// 原有历史记录的摘要只覆盖文档、模板与主题，不能因升级改变旧快照的标识。
+	content := ContentHash(r.draftDoc, r.templateID, r.themeConfig)
+	return content != r.publishedHash && r.published.Presentation.hashWithContent(content) != r.publishedHash
 }
 
 // PublicView 生成经服务端脱敏裁剪后的公开文档；未发布时返回 nil。
 func (r *Resume) PublicView() *Document {
-	if r.publishedDoc == nil {
+	if r.published == nil {
 		return nil
 	}
-	masked := ApplyPrivacyMask(*r.publishedDoc, r.publicPrivacyMask)
+	masked := ApplyPrivacyMask(r.published.Document, r.publicPrivacyMask)
 	return &masked
 }
 
@@ -314,9 +341,8 @@ func (r *Resume) Publish(nextRevisionNo int, note string, now time.Time) (*Revis
 		return nil, shared.Validation("发布说明不能超过 200 字符")
 	}
 
-	snapshotDoc := r.draftDoc
-	hash := ContentHash(snapshotDoc, r.templateID, r.themeConfig)
-	r.publishedDoc = &snapshotDoc
+	snapshot := Snapshot{Presentation: r.DraftPresentation(), Document: r.draftDoc}
+	hash := snapshot.Presentation.hashWithContent(ContentHash(snapshot.Document, snapshot.TemplateID, snapshot.ThemeConfig))
 	r.publishedHash = hash
 	publishedTime := now
 	r.publishedAt = &publishedTime
@@ -328,18 +354,17 @@ func (r *Resume) Publish(nextRevisionNo int, note string, now time.Time) (*Revis
 		resumeID:    r.GetID(),
 		revisionNo:  nextRevisionNo,
 		note:        cleanNote,
-		templateID:  r.templateID,
-		themeConfig: r.themeConfig,
-		docSnapshot: snapshotDoc,
+		snapshot:    snapshot,
 		contentHash: hash,
 		createdAt:   now,
 	}
+	r.published = &rev.snapshot
 	return rev, nil
 }
 
 // SetPrimaryPublic 设置或取消本人公开主简历状态及公开脱敏策略。
 func (r *Resume) SetPrimaryPublic(enabled bool, mask *PrivacyMask, allowPDF *bool, now time.Time) error {
-	if enabled && r.publishedDoc == nil {
+	if enabled && !r.IsPublished() {
 		return ErrNotPublished
 	}
 	r.isPrimaryPublic = enabled
@@ -356,9 +381,9 @@ func (r *Resume) SetPrimaryPublic(enabled bool, mask *PrivacyMask, allowPDF *boo
 
 // RestoreFromRevision 将指定历史快照恢复到当前工作稿，不影响已发布态。
 func (r *Resume) RestoreFromRevision(rev *Revision, now time.Time) {
-	r.templateID = rev.templateID
-	r.themeConfig = rev.themeConfig
-	r.draftDoc = rev.docSnapshot
+	s := rev.snapshot
+	r.title, r.locale = s.Title, s.Locale
+	r.templateID, r.themeConfig, r.draftDoc = s.TemplateID, s.ThemeConfig, s.Document
 	r.version++
 	r.updatedAt = now
 }
@@ -370,7 +395,7 @@ func (r *Resume) UnpublishByAdmin(reason string, now time.Time) error {
 		return shared.Validation("下架原因不能超过 300 字符")
 	}
 	r.isPrimaryPublic = false
-	r.publishedDoc = nil
+	r.published = nil
 	r.publishedHash = ""
 	r.publishedAt = nil
 	r.version++
@@ -381,15 +406,13 @@ func (r *Resume) UnpublishByAdmin(reason string, now time.Time) error {
 
 // --- Revision getters ---
 
-func (rv *Revision) ID() shared.ID            { return rv.id }
-func (rv *Revision) ResumeID() shared.ID      { return rv.resumeID }
-func (rv *Revision) RevisionNo() int          { return rv.revisionNo }
-func (rv *Revision) Note() string             { return rv.note }
-func (rv *Revision) TemplateID() string       { return rv.templateID }
-func (rv *Revision) ThemeConfig() ThemeConfig { return rv.themeConfig }
-func (rv *Revision) DocSnapshot() Document    { return rv.docSnapshot }
-func (rv *Revision) ContentHash() string      { return rv.contentHash }
-func (rv *Revision) CreatedAt() time.Time     { return rv.createdAt }
+func (rv *Revision) ID() shared.ID        { return rv.id }
+func (rv *Revision) ResumeID() shared.ID  { return rv.resumeID }
+func (rv *Revision) RevisionNo() int      { return rv.revisionNo }
+func (rv *Revision) Note() string         { return rv.note }
+func (rv *Revision) Snapshot() Snapshot   { return rv.snapshot }
+func (rv *Revision) ContentHash() string  { return rv.contentHash }
+func (rv *Revision) CreatedAt() time.Time { return rv.createdAt }
 
 func normalizeTitle(raw string) (string, error) {
 	title := strings.TrimSpace(raw)

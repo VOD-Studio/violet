@@ -33,24 +33,25 @@ type QuotaDTO struct {
 
 // DetailDTO 本人工作区编辑详情 DTO（包含工作稿、发布元数据与脱敏设置）。
 type DetailDTO struct {
-	ID                    string                   `json:"id"`
-	OwnerID               string                   `json:"owner_id"`
-	Title                 string                   `json:"title"`
-	Locale                string                   `json:"locale"`
-	TemplateID            string                   `json:"template_id"`
-	ThemeConfig           domainresume.ThemeConfig `json:"theme_config"`
-	DraftDoc              domainresume.Document    `json:"draft_doc"`
-	PublishedDoc          *domainresume.Document   `json:"published_doc"`
-	PublishedHash         string                   `json:"published_hash"`
-	IsPublished           bool                     `json:"is_published"`
-	IsPrimaryPublic       bool                     `json:"is_primary_public"`
-	HasUnpublishedChanges bool                     `json:"has_unpublished_changes"`
-	PublicPrivacyMask     domainresume.PrivacyMask `json:"public_privacy_mask"`
-	PublicAllowPDF        bool                     `json:"public_allow_pdf"`
-	Version               int64                    `json:"version"`
-	PublishedAt           *string                  `json:"published_at"`
-	CreatedAt             time.Time                `json:"created_at"`
-	UpdatedAt             time.Time                `json:"updated_at"`
+	ID                    string                     `json:"id"`
+	OwnerID               string                     `json:"owner_id"`
+	Title                 string                     `json:"title"`
+	Locale                string                     `json:"locale"`
+	TemplateID            string                     `json:"template_id"`
+	ThemeConfig           domainresume.ThemeConfig   `json:"theme_config"`
+	DraftDoc              domainresume.Document      `json:"draft_doc"`
+	PublishedDoc          *domainresume.Document     `json:"published_doc"`
+	PublishedPresentation *domainresume.Presentation `json:"published_presentation"`
+	PublishedHash         string                     `json:"published_hash"`
+	IsPublished           bool                       `json:"is_published"`
+	IsPrimaryPublic       bool                       `json:"is_primary_public"`
+	HasUnpublishedChanges bool                       `json:"has_unpublished_changes"`
+	PublicPrivacyMask     domainresume.PrivacyMask   `json:"public_privacy_mask"`
+	PublicAllowPDF        bool                       `json:"public_allow_pdf"`
+	Version               int64                      `json:"version"`
+	PublishedAt           *string                    `json:"published_at"`
+	CreatedAt             time.Time                  `json:"created_at"`
+	UpdatedAt             time.Time                  `json:"updated_at"`
 }
 
 // PublicOwnerDTO 公开简历附带的作者基础展示信息。
@@ -79,6 +80,8 @@ type RevisionDTO struct {
 	ID          string                   `json:"id"`
 	RevisionNo  int                      `json:"revision_no"`
 	Note        string                   `json:"note"`
+	Title       string                   `json:"title"`
+	Locale      string                   `json:"locale"`
 	TemplateID  string                   `json:"template_id"`
 	ThemeConfig domainresume.ThemeConfig `json:"theme_config"`
 	DocSnapshot domainresume.Document    `json:"doc_snapshot"`
@@ -107,15 +110,15 @@ type AdminSettingsDTO struct {
 
 // AdminPublicResumeDTO 后台公开主简历治理列表项。
 type AdminPublicResumeDTO struct {
-	ID              string         `json:"id"`
-	Title           string         `json:"title"`
-	Locale          string         `json:"locale"`
-	TemplateID      string         `json:"template_id"`
-	PublicAllowPDF  bool           `json:"public_allow_pdf"`
-	PublishedAt     *string        `json:"published_at"`
-	UpdatedAt       time.Time      `json:"updated_at"`
-	Owner           PublicOwnerDTO `json:"owner"`
-	OwnerID         string         `json:"owner_id"`
+	ID             string         `json:"id"`
+	Title          string         `json:"title"`
+	Locale         string         `json:"locale"`
+	TemplateID     string         `json:"template_id"`
+	PublicAllowPDF bool           `json:"public_allow_pdf"`
+	PublishedAt    *string        `json:"published_at"`
+	UpdatedAt      time.Time      `json:"updated_at"`
+	Owner          PublicOwnerDTO `json:"owner"`
+	OwnerID        string         `json:"owner_id"`
 }
 
 func formatOptTime(t *time.Time) *string {
@@ -146,6 +149,10 @@ func toSummaryDTO(r *domainresume.Resume) SummaryDTO {
 }
 
 func toDetailDTO(r *domainresume.Resume) DetailDTO {
+	var presentation *domainresume.Presentation
+	if pub := r.Published(); pub != nil {
+		presentation = &pub.Presentation
+	}
 	return DetailDTO{
 		ID:                    r.GetID().String(),
 		OwnerID:               r.OwnerID().String(),
@@ -155,6 +162,7 @@ func toDetailDTO(r *domainresume.Resume) DetailDTO {
 		ThemeConfig:           r.ThemeConfig(),
 		DraftDoc:              r.DraftDoc(),
 		PublishedDoc:          r.PublishedDoc(),
+		PublishedPresentation: presentation,
 		PublishedHash:         r.PublishedHash(),
 		IsPublished:           r.IsPublished(),
 		IsPrimaryPublic:       r.IsPrimaryPublic(),
@@ -169,13 +177,16 @@ func toDetailDTO(r *domainresume.Resume) DetailDTO {
 }
 
 func toRevisionDTO(rv *domainresume.Revision) RevisionDTO {
+	snapshot := rv.Snapshot()
 	return RevisionDTO{
 		ID:          rv.ID().String(),
 		RevisionNo:  rv.RevisionNo(),
 		Note:        rv.Note(),
-		TemplateID:  rv.TemplateID(),
-		ThemeConfig: rv.ThemeConfig(),
-		DocSnapshot: rv.DocSnapshot(),
+		Title:       snapshot.Title,
+		Locale:      snapshot.Locale,
+		TemplateID:  snapshot.TemplateID,
+		ThemeConfig: snapshot.ThemeConfig,
+		DocSnapshot: snapshot.Document,
 		ContentHash: rv.ContentHash(),
 		CreatedAt:   rv.CreatedAt(),
 	}

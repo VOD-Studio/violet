@@ -228,6 +228,10 @@ export interface ResumeDetailDTO {
 	theme_config: ResumeThemeConfig;
 	draft_doc: ResumeDocument;
 	published_doc: ResumeDocument | null;
+	published_presentation: Pick<
+		ResumeSummaryDTO,
+		"title" | "locale" | "template_id" | "theme_config"
+	> | null;
 	published_hash: string;
 	is_published: boolean;
 	is_primary_public: boolean;
@@ -263,6 +267,8 @@ export interface ResumeRevisionDTO {
 	id: string;
 	revision_no: number;
 	note: string;
+	title: string;
+	locale: string;
 	template_id: ResumeTemplateId;
 	theme_config: ResumeThemeConfig;
 	doc_snapshot: ResumeDocument;

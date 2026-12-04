@@ -215,7 +215,7 @@ func (s *Service) Save(ctx context.Context, input SaveInput) (DetailDTO, error) 
 	if err := r.SaveDraft(input.Title, input.Locale, input.TemplateID, input.ThemeConfig, input.DraftDoc, s.now()); err != nil {
 		return DetailDTO{}, err
 	}
-	if err := s.repo.SaveWithVersion(ctx, r, input.ExpectedVersion); err != nil {
+	if err := s.repo.SaveDraftWithVersion(ctx, r, input.ExpectedVersion); err != nil {
 		return DetailDTO{}, err
 	}
 	return toDetailDTO(r), nil
@@ -373,7 +373,7 @@ func (s *Service) RestoreRevision(ctx context.Context, ownerIDStr, resumeIDStr, 
 		return DetailDTO{}, err
 	}
 	r.RestoreFromRevision(rev, s.now())
-	if err := s.repo.SaveWithVersion(ctx, r, expectedVersion); err != nil {
+	if err := s.repo.SaveDraftWithVersion(ctx, r, expectedVersion); err != nil {
 		return DetailDTO{}, err
 	}
 	return toDetailDTO(r), nil
@@ -389,21 +389,21 @@ func (s *Service) ExportJSON(ctx context.Context, ownerIDStr, resumeIDStr, targe
 	if err != nil {
 		return ExportJSONDTO{}, err
 	}
-	doc := r.DraftDoc()
+	snapshot := domainresume.Snapshot{Presentation: r.DraftPresentation(), Document: r.DraftDoc()}
 	if strings.EqualFold(strings.TrimSpace(target), "published") {
-		if r.PublishedDoc() == nil {
+		if !r.IsPublished() {
 			return ExportJSONDTO{}, domainresume.ErrNotPublished
 		}
-		doc = *r.PublishedDoc()
+		snapshot = *r.Published()
 	}
 	return ExportJSONDTO{
 		SchemaVersion: domainresume.CurrentSchemaVersion,
 		ExportedAt:    s.now().Format(time.RFC3339),
-		Title:         r.Title(),
-		Locale:        r.Locale(),
-		TemplateID:    r.TemplateID(),
-		ThemeConfig:   r.ThemeConfig(),
-		Document:      doc,
+		Title:         snapshot.Title,
+		Locale:        snapshot.Locale,
+		TemplateID:    snapshot.TemplateID,
+		ThemeConfig:   snapshot.ThemeConfig,
+		Document:      snapshot.Document,
 	}, nil
 }
 
@@ -454,20 +454,18 @@ func (s *Service) GetPublicByUsername(ctx context.Context, rawUsername string) (
 	if maskedDoc == nil {
 		return PublicResumeDTO{}, domainresume.ErrPublicNotFound
 	}
-	publishedAt := ""
-	if r.PublishedAt() != nil {
-		publishedAt = r.PublishedAt().UTC().Format(time.RFC3339)
-	}
+	pub := r.Published()
+	publishedAt := r.PublishedAt().UTC()
 	return PublicResumeDTO{
 		ID:          r.GetID().String(),
-		Title:       r.Title(),
-		Locale:      r.Locale(),
-		TemplateID:  r.TemplateID(),
-		ThemeConfig: r.ThemeConfig(),
+		Title:       pub.Title,
+		Locale:      pub.Locale,
+		TemplateID:  pub.TemplateID,
+		ThemeConfig: pub.ThemeConfig,
 		Document:    *maskedDoc,
 		AllowPDF:    r.PublicAllowPDF(),
-		PublishedAt: publishedAt,
-		UpdatedAt:   r.UpdatedAt(),
+		PublishedAt: publishedAt.Format(time.RFC3339),
+		UpdatedAt:   publishedAt,
 		Owner:       buildPublicOwnerDTO(u),
 	}, nil
 }
@@ -568,14 +566,15 @@ func (s *Service) AdminListPublic(ctx context.Context, search string, q shared.P
 		if u, ok := ownerMap[r.OwnerID()]; ok {
 			owner = buildPublicOwnerDTO(u)
 		}
+		pub := r.Published()
 		items = append(items, AdminPublicResumeDTO{
 			ID:             r.GetID().String(),
-			Title:          r.Title(),
-			Locale:         r.Locale(),
-			TemplateID:     r.TemplateID(),
+			Title:          pub.Title,
+			Locale:         pub.Locale,
+			TemplateID:     pub.TemplateID,
 			PublicAllowPDF: r.PublicAllowPDF(),
 			PublishedAt:    formatOptTime(r.PublishedAt()),
-			UpdatedAt:      r.UpdatedAt(),
+			UpdatedAt:      *r.PublishedAt(),
 			Owner:          owner,
 			OwnerID:        r.OwnerID().String(),
 		})

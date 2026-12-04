@@ -166,6 +166,13 @@ func registerResumePaths(t *openapi3.T) {
 		"updated_at":              reqStr("更新时间 RFC3339"),
 	}, "id", "title", "locale", "template_id", "theme_config", "draft_doc", "is_published", "is_primary_public", "has_unpublished_changes", "public_allow_pdf", "version", "published_at", "created_at", "updated_at")
 
+	registerSchema(t, "ResumePresentation", openapi3.Schemas{
+		"title":        reqStr("发布时的标题"),
+		"locale":       reqStr("发布时的语言代码"),
+		"template_id":  reqStr("发布时的模板"),
+		"theme_config": optRef("发布时的主题配置", "ResumeThemeConfig"),
+	}, "title", "locale", "template_id", "theme_config")
+
 	registerSchema(t, "ResumeDetailDTO", openapi3.Schemas{
 		"id":                      reqStr("简历 UUID"),
 		"owner_id":                reqStr("归属用户 UUID"),
@@ -175,6 +182,7 @@ func registerResumePaths(t *openapi3.T) {
 		"theme_config":            optRef("主题配置", "ResumeThemeConfig"),
 		"draft_doc":               optRef("工作稿文档", "ResumeDocument"),
 		"published_doc":           {Value: &openapi3.Schema{Description: "已发布文档快照，未发布为 null", Nullable: true, AllOf: openapi3.SchemaRefs{{Ref: "#/components/schemas/ResumeDocument"}}}},
+		"published_presentation":  {Value: &openapi3.Schema{Description: "与 published_doc 同次发布的展示配置，未发布为 null", Nullable: true, AllOf: openapi3.SchemaRefs{{Ref: "#/components/schemas/ResumePresentation"}}}},
 		"published_hash":          reqStr("已发布内容哈希"),
 		"is_published":            optBool("是否已发布"),
 		"is_primary_public":       optBool("是否为本人公开主简历"),
@@ -185,7 +193,7 @@ func registerResumePaths(t *openapi3.T) {
 		"published_at":            nullableStr("最近发布时间 RFC3339"),
 		"created_at":              reqStr("创建时间 RFC3339"),
 		"updated_at":              reqStr("更新时间 RFC3339"),
-	}, "id", "owner_id", "title", "locale", "template_id", "theme_config", "draft_doc", "published_doc", "published_hash", "is_published", "is_primary_public", "has_unpublished_changes", "public_privacy_mask", "public_allow_pdf", "version", "published_at", "created_at", "updated_at")
+	}, "id", "owner_id", "title", "locale", "template_id", "theme_config", "draft_doc", "published_doc", "published_presentation", "published_hash", "is_published", "is_primary_public", "has_unpublished_changes", "public_privacy_mask", "public_allow_pdf", "version", "published_at", "created_at", "updated_at")
 
 	registerSchema(t, "ResumePublicOwnerDTO", openapi3.Schemas{
 		"username":     reqStr("用户名"),
@@ -210,12 +218,14 @@ func registerResumePaths(t *openapi3.T) {
 		"id":           reqStr("历史快照 UUID"),
 		"revision_no":  optInt("递增版本号"),
 		"note":         reqStr("发布说明"),
+		"title":        reqStr("发布时的标题"),
+		"locale":       reqStr("发布时的语言代码"),
 		"template_id":  reqStr("模板标识"),
 		"theme_config": optRef("主题快照", "ResumeThemeConfig"),
 		"doc_snapshot": optRef("文档快照", "ResumeDocument"),
 		"content_hash": reqStr("快照哈希"),
 		"created_at":   reqStr("发布时间 RFC3339"),
-	}, "id", "revision_no", "note", "template_id", "theme_config", "doc_snapshot", "content_hash", "created_at")
+	}, "id", "revision_no", "note", "title", "locale", "template_id", "theme_config", "doc_snapshot", "content_hash", "created_at")
 
 	registerSchema(t, "ResumeExportJSONDTO", openapi3.Schemas{
 		"schema_version": optInt("导出 Schema 版本，固定为 1"),
