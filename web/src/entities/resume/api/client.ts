@@ -1,8 +1,9 @@
 import { ApiError } from "@shared/api/error";
-import { apiDelete, apiGet, apiGetPaged, apiPost, apiPut } from "@shared/api/request";
+import { apiDelete, apiGet, apiGetPaged, apiPatch, apiPost, apiPut } from "@shared/api/request";
 import type { PagedResponse, PageQuery } from "@shared/api/types";
 import type {
 	CreateResumePayload,
+	CreateResumeSharePayload,
 	PublicResumeDTO,
 	PublishResumePayload,
 	ResumeAdminPublicDTO,
@@ -12,9 +13,12 @@ import type {
 	ResumeQuotaDTO,
 	ResumeRendererHealthDTO,
 	ResumeRevisionDTO,
+	ResumeShareLinkDTO,
 	ResumeSummaryDTO,
 	SaveResumePayload,
 	SetPrimaryResumePayload,
+	SharedResumeResponseDTO,
+	UpdateResumeSharePayload,
 } from "../model/types";
 
 export const fetchMyResumes = (): Promise<ResumeSummaryDTO[]> =>
@@ -175,4 +179,57 @@ export async function downloadResumePDF(
 	URL.revokeObjectURL(objectUrl);
 
 	return { filename, pageCount, cacheHit };
+}
+
+export const fetchMyResumeShares = (resumeId: string): Promise<ResumeShareLinkDTO[]> =>
+	apiGet<ResumeShareLinkDTO[]>(`/me/resumes/${encodeURIComponent(resumeId)}/shares`);
+
+export const createMyResumeShare = (
+	resumeId: string,
+	payload: CreateResumeSharePayload,
+): Promise<ResumeShareLinkDTO> =>
+	apiPost<ResumeShareLinkDTO>(`/me/resumes/${encodeURIComponent(resumeId)}/shares`, payload);
+
+export const updateMyResumeShare = (
+	resumeId: string,
+	shareId: string,
+	payload: UpdateResumeSharePayload,
+): Promise<ResumeShareLinkDTO> =>
+	apiPatch<ResumeShareLinkDTO>(
+		`/me/resumes/${encodeURIComponent(resumeId)}/shares/${encodeURIComponent(shareId)}`,
+		payload,
+	);
+
+export const revokeMyResumeShare = (resumeId: string, shareId: string): Promise<void> =>
+	apiDelete(`/me/resumes/${encodeURIComponent(resumeId)}/shares/${encodeURIComponent(shareId)}`);
+
+/**
+ * 按短链令牌读取脱敏发布版简历。
+ *
+ * 设有访问码且未验码时返回 200 `{ requires_passcode: true, resume: null }` 而非 401；
+ * 过期、吊销或不存在的链接统一返回 404 防枚举。
+ */
+export const fetchSharedResume = (token: string): Promise<SharedResumeResponseDTO> =>
+	apiGet<SharedResumeResponseDTO>(`/resumes/shared/${encodeURIComponent(token)}`);
+
+/**
+ * 校验私密短链访问码；通过后由服务端下发作用域限定于该短链路径的短期 HttpOnly Cookie。
+ *
+ * @remarks 服务端附带按 IP 限流（防爆破），连续错码将返回 429。
+ */
+export const verifySharedResumePasscode = (
+	token: string,
+	passcode: string,
+): Promise<{ verified: boolean }> =>
+	apiPost<{ verified: boolean }>(`/resumes/shared/${encodeURIComponent(token)}/verify`, {
+		passcode,
+	});
+
+/** 拼装私密短链的完整可复制地址（SSR/测试环境回退相对路径） */
+export function buildResumeShareURL(token: string, origin?: string): string {
+	const path = `/r/${encodeURIComponent(token)}`;
+	const resolvedOrigin =
+		origin ??
+		(typeof window !== "undefined" && window.location?.origin ? window.location.origin : "");
+	return resolvedOrigin ? `${resolvedOrigin.replace(/\/$/, "")}${path}` : path;
 }
