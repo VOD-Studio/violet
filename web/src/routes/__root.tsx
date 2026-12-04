@@ -144,6 +144,7 @@ function RootComponent() {
 	const isAdminRoute = pathname.startsWith("/admin");
 	const isInternalPrintRoute =
 		pathname === "/internal/resume-print" || pathname === "/internal/resume-print/";
+	const isSharedResumeRoute = pathname.startsWith("/r/");
 	const isChatRoute = pathname === "/chat" || pathname === "/chat/";
 	const isWorkbenchRoute =
 		pathname === "/projects/inkline/docs" || pathname.startsWith("/projects/inkline/docs/");
@@ -169,8 +170,8 @@ function RootComponent() {
 	return (
 		<AppProvider>
 			<SystemAppearanceTransition />
-			{isInternalPrintRoute ? (
-				// 专供服务端无头浏览器渲染 PDF 的纯净打印页，无全局导航、页脚与背景装饰
+			{isInternalPrintRoute || isSharedResumeRoute ? (
+				// 纯净独立视口：服务端 PDF 打印页与私密分享链接页均不挂载全局站点导航、页脚与背景装饰
 				<Outlet />
 			) : isAdminRoute ? (
 				// 后台路由：完全独立的布局，不包含前台 Header/Footer
@@ -217,7 +218,7 @@ function RootComponent() {
 				</div>
 			)}
 			<DocumentScrollbar />
-			{!isAdminRoute && <CommandPalette />}
+			{!isAdminRoute && !isInternalPrintRoute && !isSharedResumeRoute && <CommandPalette />}
 			<LoginDialog />
 			<LinkConfirmDialog />
 			<ApiDocsDialog />
