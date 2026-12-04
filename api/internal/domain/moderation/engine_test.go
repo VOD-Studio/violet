@@ -20,7 +20,7 @@ func TestSnapshot_Evaluate_ObfuscatedMaskAndWhitelist(t *testing.T) {
 	// 夹杂符号 + 零宽字符的轻度词在聊天室被精准打码，不影响周围正文
 	res := snap.Evaluate(CheckInput{
 		Scene:  SceneChat,
-		Fields: map[string]string{"body": "你真是个傻*​逼啊，别吵了"},
+		Fields: map[string]string{"body": "你真是个傻*\u200b逼啊，别吵了"},
 	})
 	assert.Equal(t, ActionMask, res.Action)
 	assert.Equal(t, "你真是个***啊，别吵了", res.Sanitized["body"])
