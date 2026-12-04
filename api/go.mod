@@ -1,4 +1,4 @@
-module blog-api
+module violet-api
 
 go 1.26.10
 

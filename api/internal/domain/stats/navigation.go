@@ -3,7 +3,7 @@ package stats
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // NavigationSection 限定一次读取的面板；待办角标不随面板切换。

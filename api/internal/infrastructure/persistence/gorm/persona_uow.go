@@ -7,11 +7,11 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	apppersona "blog-api/internal/application/persona"
-	domainpersona "blog-api/internal/domain/persona"
-	"blog-api/internal/domain/shared"
-	domainupload "blog-api/internal/domain/upload"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	apppersona "violet-api/internal/application/persona"
+	domainpersona "violet-api/internal/domain/persona"
+	"violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // PersonaUnitOfWork 为档案、当前选择和素材引用提供同一个 PostgreSQL 事务。

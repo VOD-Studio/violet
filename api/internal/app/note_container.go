@@ -1,9 +1,9 @@
 package app
 
 import (
-	appnote "blog-api/internal/application/note"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	notehttp "blog-api/internal/interfaces/http/handler/note"
+	appnote "violet-api/internal/application/note"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	notehttp "violet-api/internal/interfaces/http/handler/note"
 
 	"gorm.io/gorm"
 )

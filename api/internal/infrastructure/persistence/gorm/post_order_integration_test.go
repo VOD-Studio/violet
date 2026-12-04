@@ -10,11 +10,11 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	apppost "blog-api/internal/application/post"
-	"blog-api/internal/domain/post"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
-	"blog-api/internal/middleware"
+	apppost "violet-api/internal/application/post"
+	"violet-api/internal/domain/post"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
+	"violet-api/internal/middleware"
 )
 
 func seedOrderedPosts(t *testing.T, db *gorm.DB, count int) (*PostRepository, []shared.ID) {

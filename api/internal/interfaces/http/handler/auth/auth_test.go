@@ -13,14 +13,14 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	"blog-api/config"
-	authcmd "blog-api/internal/application/auth/command"
-	"blog-api/internal/application/mocks"
-	domainsession "blog-api/internal/domain/session"
-	domainshared "blog-api/internal/domain/shared"
-	domainuser "blog-api/internal/domain/user"
-	infraeventbus "blog-api/internal/infrastructure/eventbus"
-	"blog-api/internal/middleware"
+	"violet-api/config"
+	authcmd "violet-api/internal/application/auth/command"
+	"violet-api/internal/application/mocks"
+	domainsession "violet-api/internal/domain/session"
+	domainshared "violet-api/internal/domain/shared"
+	domainuser "violet-api/internal/domain/user"
+	infraeventbus "violet-api/internal/infrastructure/eventbus"
+	"violet-api/internal/middleware"
 )
 
 // testCookieCfg 测试用 Cookie 配置（与默认 violet_session/violet_csrf 名对齐）。

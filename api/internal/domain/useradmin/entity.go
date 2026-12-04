@@ -8,8 +8,8 @@ package useradmin
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/domain/user"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/domain/user"
 )
 
 // ListFilter 用户列表筛选条件（FindPage 入参，维度正交组合）。

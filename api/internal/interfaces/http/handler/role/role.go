@@ -10,12 +10,12 @@ import (
 
 	"github.com/go-playground/validator/v10"
 
-	apppermcmd "blog-api/internal/application/permission/command"
-	apppermq "blog-api/internal/application/permission/query"
-	approle "blog-api/internal/application/role"
-	"blog-api/internal/application/role/command"
-	"blog-api/internal/application/role/query"
-	"blog-api/internal/interfaces/http/response"
+	apppermcmd "violet-api/internal/application/permission/command"
+	apppermq "violet-api/internal/application/permission/query"
+	approle "violet-api/internal/application/role"
+	"violet-api/internal/application/role/command"
+	"violet-api/internal/application/role/query"
+	"violet-api/internal/interfaces/http/response"
 )
 
 // Handler role/permission HTTP 处理器（DDD 版）

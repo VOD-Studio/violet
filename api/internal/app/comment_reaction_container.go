@@ -3,9 +3,9 @@ package app
 import (
 	"gorm.io/gorm"
 
-	appcr "blog-api/internal/application/commentreaction"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	crhttp "blog-api/internal/interfaces/http/handler/commentreaction"
+	appcr "violet-api/internal/application/commentreaction"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	crhttp "violet-api/internal/interfaces/http/handler/commentreaction"
 )
 
 // CommentReactionContainer 评论反应模块容器

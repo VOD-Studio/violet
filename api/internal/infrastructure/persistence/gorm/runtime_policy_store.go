@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	domainsettings "blog-api/internal/domain/settings"
+	domainsettings "violet-api/internal/domain/settings"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )

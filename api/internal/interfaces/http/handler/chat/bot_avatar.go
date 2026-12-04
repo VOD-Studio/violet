@@ -6,10 +6,10 @@ import (
 	"mime"
 	"net/http"
 
-	appchat "blog-api/internal/application/chat"
-	appmedia "blog-api/internal/application/media"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/interfaces/http/response"
+	appchat "violet-api/internal/application/chat"
+	appmedia "violet-api/internal/application/media"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/interfaces/http/response"
 	"github.com/rs/zerolog/log"
 )
 

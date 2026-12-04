@@ -8,8 +8,8 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
-	domaincoderunner "blog-api/internal/domain/coderunner"
-	domainshared "blog-api/internal/domain/shared"
+	domaincoderunner "violet-api/internal/domain/coderunner"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 const taskKeyPrefix = "code_runner:task:"

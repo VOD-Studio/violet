@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	domainpublication "blog-api/internal/domain/publication"
-	"blog-api/internal/domain/shared"
+	domainpublication "violet-api/internal/domain/publication"
+	"violet-api/internal/domain/shared"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

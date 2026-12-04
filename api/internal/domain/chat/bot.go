@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	domainshared "blog-api/internal/domain/shared"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // botTokenPrefix 明文 token 前缀，便于人眼与日志识别（与 PAT 的 violet_pat_ 同构）。

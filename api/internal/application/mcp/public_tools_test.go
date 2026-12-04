@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	apppost "blog-api/internal/application/post"
-	domain "blog-api/internal/domain/post"
-	shared "blog-api/internal/domain/shared"
+	apppost "violet-api/internal/application/post"
+	domain "violet-api/internal/domain/post"
+	shared "violet-api/internal/domain/shared"
 )
 
 // fakePublicPostService 内存版公开文章服务，按 slug 预设返回。

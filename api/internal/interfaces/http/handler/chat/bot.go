@@ -12,13 +12,13 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	appchat "blog-api/internal/application/chat"
-	appcustomemoji "blog-api/internal/application/customemoji"
-	appmedia "blog-api/internal/application/media"
-	domainchat "blog-api/internal/domain/chat"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/interfaces/http/response"
-	"blog-api/internal/middleware"
+	appchat "violet-api/internal/application/chat"
+	appcustomemoji "violet-api/internal/application/customemoji"
+	appmedia "violet-api/internal/application/media"
+	domainchat "violet-api/internal/domain/chat"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/interfaces/http/response"
+	"violet-api/internal/middleware"
 )
 
 // BotHandler 面向外部 bot 的聊天 HTTP 适配器（/api/v1/chat/bot/*）。

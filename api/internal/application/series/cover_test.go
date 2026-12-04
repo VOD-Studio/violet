@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	domain "blog-api/internal/domain/series"
-	"blog-api/internal/domain/shared"
+	domain "violet-api/internal/domain/series"
+	"violet-api/internal/domain/shared"
 )
 
 // stubImageClient 可控的生图客户端 stub。

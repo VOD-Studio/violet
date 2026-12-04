@@ -14,10 +14,10 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/domain/user"
-	"blog-api/internal/domain/useradmin"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/domain/user"
+	"violet-api/internal/domain/useradmin"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // setupAdminUserTestDB 初始化 SQLite 临时文件库并迁移 users 表。

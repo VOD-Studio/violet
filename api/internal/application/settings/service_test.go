@@ -7,9 +7,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 
-	infraeventbus "blog-api/internal/infrastructure/eventbus"
+	infraeventbus "violet-api/internal/infrastructure/eventbus"
 
-	domainsettings "blog-api/internal/domain/settings"
+	domainsettings "violet-api/internal/domain/settings"
 )
 
 // mockSettingsStore 手写 SettingsStore 桩（application/mocks 包未提供该接口）。

@@ -7,9 +7,9 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	appshared "blog-api/internal/application/shared"
-	domainapitoken "blog-api/internal/domain/api_token"
-	"blog-api/internal/domain/shared"
+	appshared "violet-api/internal/application/shared"
+	domainapitoken "violet-api/internal/domain/api_token"
+	"violet-api/internal/domain/shared"
 )
 
 // Service PAT 应用服务。

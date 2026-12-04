@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"net/http"
 
-	authcmd "blog-api/internal/application/auth/command"
-	appsettings "blog-api/internal/application/settings"
-	"blog-api/internal/interfaces/http/response"
+	authcmd "violet-api/internal/application/auth/command"
+	appsettings "violet-api/internal/application/settings"
+	"violet-api/internal/interfaces/http/response"
 )
 
 // Handler 站点配置 HTTP handler

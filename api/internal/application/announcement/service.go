@@ -7,9 +7,9 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	appshared "blog-api/internal/application/shared"
-	domain "blog-api/internal/domain/announcement"
-	"blog-api/internal/domain/shared"
+	appshared "violet-api/internal/application/shared"
+	domain "violet-api/internal/domain/announcement"
+	"violet-api/internal/domain/shared"
 )
 
 // AnnouncementDTO 公告读模型

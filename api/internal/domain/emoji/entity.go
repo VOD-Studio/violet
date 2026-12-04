@@ -1,7 +1,7 @@
 // Package emoji 定义表情聚合的领域模型。
 package emoji
 
-import "blog-api/internal/domain/shared"
+import "violet-api/internal/domain/shared"
 
 // 表情来源类型
 const (

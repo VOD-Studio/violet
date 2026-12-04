@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	"blog-api/internal/application/mocks"
-	domainemoji "blog-api/internal/domain/emoji"
-	"blog-api/internal/infrastructure/bilibili"
+	"violet-api/internal/application/mocks"
+	domainemoji "violet-api/internal/domain/emoji"
+	"violet-api/internal/infrastructure/bilibili"
 )
 
 // imgServer 提供一个返回固定字节的图片 HTTP server，供 downloader 下载。

@@ -6,10 +6,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"blog-api/config"
-	appsiteidentity "blog-api/internal/application/siteidentity"
-	siteidentityhttp "blog-api/internal/interfaces/http/handler/siteidentity"
-	"blog-api/internal/middleware"
+	"violet-api/config"
+	appsiteidentity "violet-api/internal/application/siteidentity"
+	siteidentityhttp "violet-api/internal/interfaces/http/handler/siteidentity"
+	"violet-api/internal/middleware"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"

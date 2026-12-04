@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 func TestNewEntry_DefaultsToPending(t *testing.T) {

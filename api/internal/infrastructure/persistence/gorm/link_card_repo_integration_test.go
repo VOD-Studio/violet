@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	domainlink "blog-api/internal/domain/linkpreview"
-	domainshared "blog-api/internal/domain/shared"
+	domainlink "violet-api/internal/domain/linkpreview"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 func newCardRow(t *testing.T, url string, now time.Time) *domainlink.LinkCard {

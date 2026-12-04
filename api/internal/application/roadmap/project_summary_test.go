@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	appproject "blog-api/internal/application/project"
-	domain "blog-api/internal/domain/roadmap"
-	"blog-api/internal/domain/shared"
+	appproject "violet-api/internal/application/project"
+	domain "violet-api/internal/domain/roadmap"
+	"violet-api/internal/domain/shared"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

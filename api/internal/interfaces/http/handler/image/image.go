@@ -12,9 +12,9 @@ import (
 	"strconv"
 	"strings"
 
-	appimage "blog-api/internal/application/image"
-	domainimage "blog-api/internal/domain/image"
-	"blog-api/internal/interfaces/http/response"
+	appimage "violet-api/internal/application/image"
+	domainimage "violet-api/internal/domain/image"
+	"violet-api/internal/interfaces/http/response"
 )
 
 type Handler struct {

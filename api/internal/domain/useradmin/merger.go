@@ -3,7 +3,7 @@ package useradmin
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // UserMerger 账号合并的存储端口（30+ 张 user 归属表迁移由 infrastructure 实现）。

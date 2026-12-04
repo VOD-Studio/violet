@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"blog-api/internal/domain/permission"
-	"blog-api/internal/openapi"
+	"violet-api/internal/domain/permission"
+	"violet-api/internal/openapi"
 )
 
 type roadmapRouteChecker struct{ checked []string }

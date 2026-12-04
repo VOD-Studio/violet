@@ -9,10 +9,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	apppost "blog-api/internal/application/post"
-	domainpost "blog-api/internal/domain/post"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/middleware"
+	apppost "violet-api/internal/application/post"
+	domainpost "violet-api/internal/domain/post"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/middleware"
 )
 
 func TestInvalidScheduleInputsReturnBadRequest(t *testing.T) {

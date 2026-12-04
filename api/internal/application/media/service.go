@@ -22,10 +22,10 @@ import (
 	"github.com/rs/zerolog/log"
 	_ "golang.org/x/image/webp"
 
-	appshared "blog-api/internal/application/shared"
-	domainemoji "blog-api/internal/domain/emoji"
-	"blog-api/internal/domain/shared"
-	domainupload "blog-api/internal/domain/upload"
+	appshared "violet-api/internal/application/shared"
+	domainemoji "violet-api/internal/domain/emoji"
+	"violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
 )
 
 // ============================================================

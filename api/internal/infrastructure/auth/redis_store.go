@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	appshared "blog-api/internal/application/shared"
+	appshared "violet-api/internal/application/shared"
 
 	"github.com/redis/go-redis/v9"
 )

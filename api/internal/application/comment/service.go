@@ -10,11 +10,11 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	appshared "blog-api/internal/application/shared"
-	domain "blog-api/internal/domain/comment"
-	post "blog-api/internal/domain/post"
-	"blog-api/internal/domain/shared"
-	user "blog-api/internal/domain/user"
+	appshared "violet-api/internal/application/shared"
+	domain "violet-api/internal/domain/comment"
+	post "violet-api/internal/domain/post"
+	"violet-api/internal/domain/shared"
+	user "violet-api/internal/domain/user"
 )
 
 // codePrefix 匿名评论验证码在 CodeStore 中的场景前缀。

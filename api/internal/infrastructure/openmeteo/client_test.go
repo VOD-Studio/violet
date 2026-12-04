@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	domainwindow "blog-api/internal/domain/window"
+	domainwindow "violet-api/internal/domain/window"
 )
 
 func TestCurrent(t *testing.T) {

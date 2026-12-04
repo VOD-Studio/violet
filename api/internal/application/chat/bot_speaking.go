@@ -3,8 +3,8 @@ package chat
 import (
 	"context"
 
-	domainchat "blog-api/internal/domain/chat"
-	domainshared "blog-api/internal/domain/shared"
+	domainchat "violet-api/internal/domain/chat"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // SetBotSilenced 由房主决定机器人成员能否在本会话发言。

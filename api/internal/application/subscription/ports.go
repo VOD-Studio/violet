@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"time"
 
-	apppost "blog-api/internal/application/post"
+	apppost "violet-api/internal/application/post"
 )
 
 // PostImporter 文章导入端口：抓正文 + 建草稿 + 发布。

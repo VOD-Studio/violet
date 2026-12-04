@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	domainshared "blog-api/internal/domain/shared"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // PushSubscription 站内通知的浏览器 Web Push 订阅。

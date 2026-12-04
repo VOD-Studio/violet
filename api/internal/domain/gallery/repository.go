@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // PublishedCursor 是公开流稳定排序键。

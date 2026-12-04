@@ -7,9 +7,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	domain "blog-api/internal/domain/customemoji"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/middleware"
+	domain "violet-api/internal/domain/customemoji"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/middleware"
 )
 
 // fakeRepo 内存态 domain.Repository 替身，参照 application/chat/reply_test.go 的手写 fake 风格。

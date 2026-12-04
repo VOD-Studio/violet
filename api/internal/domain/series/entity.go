@@ -25,7 +25,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // 状态枚举

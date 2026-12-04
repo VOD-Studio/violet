@@ -7,7 +7,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/stretchr/testify/require"
 
-	"blog-api/internal/version"
+	"violet-api/internal/version"
 )
 
 func TestSpec_BuildsWithoutError(t *testing.T) {

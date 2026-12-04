@@ -6,9 +6,9 @@ import (
 
 	"gorm.io/gorm"
 
-	domainentry "blog-api/internal/domain/subscription_entry"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	domainentry "violet-api/internal/domain/subscription_entry"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // SubscriptionEntryRepository 订阅条目 GORM 实现。

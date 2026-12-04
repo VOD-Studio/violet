@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"time"
 
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/domain/user"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/domain/user"
 )
 
 // Stats counts currently public content; received likes count tweet likes, not emoji reactions.

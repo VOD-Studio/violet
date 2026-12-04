@@ -3,7 +3,7 @@ package friendlink
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 type FriendLinkRepository interface {

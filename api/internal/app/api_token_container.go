@@ -3,11 +3,11 @@ package app
 import (
 	"gorm.io/gorm"
 
-	appapitoken "blog-api/internal/application/api_token"
-	appshared "blog-api/internal/application/shared"
-	domainapitoken "blog-api/internal/domain/api_token"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	apitokenhttp "blog-api/internal/interfaces/http/handler/api_token"
+	appapitoken "violet-api/internal/application/api_token"
+	appshared "violet-api/internal/application/shared"
+	domainapitoken "violet-api/internal/domain/api_token"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	apitokenhttp "violet-api/internal/interfaces/http/handler/api_token"
 )
 
 // APITokenContainer PAT 模块容器。

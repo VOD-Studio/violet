@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode"
 
-	domaincoderunner "blog-api/internal/domain/coderunner"
+	domaincoderunner "violet-api/internal/domain/coderunner"
 )
 
 // LanguageDef 单个语言的运行定义。语言名即 Languages 注册表的 key。

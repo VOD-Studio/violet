@@ -7,9 +7,9 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	"blog-api/internal/application/mocks"
-	domainshared "blog-api/internal/domain/shared"
-	domainuser "blog-api/internal/domain/user"
+	"violet-api/internal/application/mocks"
+	domainshared "violet-api/internal/domain/shared"
+	domainuser "violet-api/internal/domain/user"
 )
 
 // TestChangePassword_RevokesAllSessions 验证改密成功后吊销该用户全部 session。

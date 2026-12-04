@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	domainapitoken "blog-api/internal/domain/api_token"
-	domainpost "blog-api/internal/domain/post"
+	domainapitoken "violet-api/internal/domain/api_token"
+	domainpost "violet-api/internal/domain/post"
 )
 
 // promptReq 构造带 TokenInfo 与 arguments 的 GetPromptRequest。

@@ -12,12 +12,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	apppost "blog-api/internal/application/post"
-	appsub "blog-api/internal/application/subscription"
-	apptag "blog-api/internal/application/tag"
-	domainapitoken "blog-api/internal/domain/api_token"
-	domainpost "blog-api/internal/domain/post"
-	domainshared "blog-api/internal/domain/shared"
+	apppost "violet-api/internal/application/post"
+	appsub "violet-api/internal/application/subscription"
+	apptag "violet-api/internal/application/tag"
+	domainapitoken "violet-api/internal/domain/api_token"
+	domainpost "violet-api/internal/domain/post"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // fakePostService 内存版文章服务，记录被调参数。seam #2：不依赖 DB。

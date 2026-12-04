@@ -8,8 +8,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	domain "blog-api/internal/domain/omp_usage"
-	"blog-api/internal/domain/shared"
+	domain "violet-api/internal/domain/omp_usage"
+	"violet-api/internal/domain/shared"
 )
 
 const MaxBatchSize = 200

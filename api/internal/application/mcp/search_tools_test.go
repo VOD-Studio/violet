@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	apppost "blog-api/internal/application/post"
-	domainapitoken "blog-api/internal/domain/api_token"
-	"blog-api/internal/domain/shared"
+	apppost "violet-api/internal/application/post"
+	domainapitoken "violet-api/internal/domain/api_token"
+	"violet-api/internal/domain/shared"
 )
 
 // fakeSearchService 内存版检索服务，记录被调参数。seam #2：不依赖 DB。

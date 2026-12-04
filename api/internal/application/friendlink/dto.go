@@ -3,7 +3,7 @@ package friendlink
 import (
 	"time"
 
-	domain "blog-api/internal/domain/friendlink"
+	domain "violet-api/internal/domain/friendlink"
 )
 
 // FriendLinkDTO 公开读模型（GET /friend-links，仅 approved）。

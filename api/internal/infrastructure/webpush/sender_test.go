@@ -15,8 +15,8 @@ import (
 	webpushlib "github.com/SherClockHolmes/webpush-go"
 	"github.com/stretchr/testify/require"
 
-	appchat "blog-api/internal/application/chat"
-	domainchat "blog-api/internal/domain/chat"
+	appchat "violet-api/internal/application/chat"
+	domainchat "violet-api/internal/domain/chat"
 )
 
 func TestSendClassifiesExpiredSubscriptions(t *testing.T) {

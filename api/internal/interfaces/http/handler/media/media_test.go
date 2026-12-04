@@ -13,8 +13,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appmedia "blog-api/internal/application/media"
-	domainemoji "blog-api/internal/domain/emoji"
+	appmedia "violet-api/internal/application/media"
+	domainemoji "violet-api/internal/domain/emoji"
 )
 
 // =====================================================================

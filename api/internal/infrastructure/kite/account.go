@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"net/url"
 
-	appmusic "blog-api/internal/application/music"
-	"blog-api/internal/domain/music"
+	appmusic "violet-api/internal/application/music"
+	"violet-api/internal/domain/music"
 )
 
 type sessionWire struct {

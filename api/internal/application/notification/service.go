@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	domainnotification "blog-api/internal/domain/notification"
-	domainshared "blog-api/internal/domain/shared"
+	domainnotification "violet-api/internal/domain/notification"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // Service 通知查询与已读管理用例。

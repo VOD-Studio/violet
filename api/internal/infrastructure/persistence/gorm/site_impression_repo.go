@@ -3,9 +3,9 @@ package gorm
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
-	domainsiteimpression "blog-api/internal/domain/siteimpression"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	"violet-api/internal/domain/shared"
+	domainsiteimpression "violet-api/internal/domain/siteimpression"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"

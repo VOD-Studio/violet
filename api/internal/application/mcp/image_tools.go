@@ -7,9 +7,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	appmedia "blog-api/internal/application/media"
-	domainapitoken "blog-api/internal/domain/api_token"
-	domainshared "blog-api/internal/domain/shared"
+	appmedia "violet-api/internal/application/media"
+	domainapitoken "violet-api/internal/domain/api_token"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // maxUploadImageBytes 单张配图解码后的字节上限；base64 经 agent 上下文传输，过大既慢又贵。

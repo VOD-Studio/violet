@@ -6,10 +6,10 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	appshared "blog-api/internal/application/shared"
-	"blog-api/internal/domain/permission"
-	"blog-api/internal/domain/role"
-	"blog-api/internal/domain/shared"
+	appshared "violet-api/internal/application/shared"
+	"violet-api/internal/domain/permission"
+	"violet-api/internal/domain/role"
+	"violet-api/internal/domain/shared"
 )
 
 // ============================================================

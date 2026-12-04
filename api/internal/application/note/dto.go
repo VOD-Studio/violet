@@ -3,7 +3,7 @@ package note
 import (
 	"time"
 
-	domainnote "blog-api/internal/domain/note"
+	domainnote "violet-api/internal/domain/note"
 )
 
 // NoteDTO 后台笔记详情（含草稿态与 Markdown 源）。

@@ -7,8 +7,8 @@ import (
 
 	"github.com/rs/zerolog"
 
-	domainchat "blog-api/internal/domain/chat"
-	domainshared "blog-api/internal/domain/shared"
+	domainchat "violet-api/internal/domain/chat"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // BotConnectionManager 维护 bot 的 SSE 连接，按 bot ID 分桶。

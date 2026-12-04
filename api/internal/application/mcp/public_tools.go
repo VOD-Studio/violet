@@ -8,10 +8,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	apppost "blog-api/internal/application/post"
-	appseries "blog-api/internal/application/series"
-	domainpost "blog-api/internal/domain/post"
-	domainshared "blog-api/internal/domain/shared"
+	apppost "violet-api/internal/application/post"
+	appseries "violet-api/internal/application/series"
+	domainpost "violet-api/internal/domain/post"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // PublicPostService 公开只读通道依赖的文章服务端口。

@@ -17,7 +17,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // setupStatsTestDB 初始化 SQLite 测试库并迁移 stats 依赖的表。

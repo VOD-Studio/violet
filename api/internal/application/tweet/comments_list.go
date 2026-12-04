@@ -3,8 +3,8 @@ package tweet
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
-	domaintweet "blog-api/internal/domain/tweet"
+	"violet-api/internal/domain/shared"
+	domaintweet "violet-api/internal/domain/tweet"
 )
 
 // ListComments 列出推文顶层评论，支持真实分页前的时间或总回应数排序。

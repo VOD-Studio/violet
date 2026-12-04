@@ -20,11 +20,11 @@ import (
 	_ "golang.org/x/image/webp"
 	"golang.org/x/sync/errgroup"
 
-	apptweet "blog-api/internal/application/tweet"
-	"blog-api/internal/domain/tweet"
-	domainupload "blog-api/internal/domain/upload"
-	"blog-api/internal/infrastructure/ssrf"
-	"blog-api/internal/infrastructure/storage"
+	apptweet "violet-api/internal/application/tweet"
+	"violet-api/internal/domain/tweet"
+	domainupload "violet-api/internal/domain/upload"
+	"violet-api/internal/infrastructure/ssrf"
+	"violet-api/internal/infrastructure/storage"
 )
 
 const (

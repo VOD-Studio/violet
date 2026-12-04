@@ -7,7 +7,7 @@ package middleware
 import (
 	"net/http"
 
-	"blog-api/internal/middleware"
+	"violet-api/internal/middleware"
 )
 
 // GetUserIDFromContext 从 request context 获取认证后的用户 ID

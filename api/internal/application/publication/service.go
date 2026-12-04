@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	domainpublication "blog-api/internal/domain/publication"
-	"blog-api/internal/domain/shared"
+	domainpublication "violet-api/internal/domain/publication"
+	"violet-api/internal/domain/shared"
 )
 
 const (

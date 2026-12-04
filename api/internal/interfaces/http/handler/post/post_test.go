@@ -22,7 +22,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	apppost "blog-api/internal/application/post"
+	apppost "violet-api/internal/application/post"
 )
 
 // newTestHandler 构造依赖全部为 nil 的真实 Service 的 Handler。

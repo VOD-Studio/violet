@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/mock"
 
-	domainemoji "blog-api/internal/domain/emoji"
+	domainemoji "violet-api/internal/domain/emoji"
 )
 
 // MockEmojiGroupRepository emoji.EmojiGroupRepository 的 mock 实现

@@ -7,9 +7,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	domainpresence "blog-api/internal/domain/presence"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	domainpresence "violet-api/internal/domain/presence"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // PresenceRepository GORM 实现的实时状态设备与设置仓储。

@@ -1,12 +1,12 @@
 package app
 
 import (
-	"blog-api/config"
-	appmusic "blog-api/internal/application/music"
-	"blog-api/internal/infrastructure/crypto"
-	"blog-api/internal/infrastructure/kite"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	musichttp "blog-api/internal/interfaces/http/handler/music"
+	"violet-api/config"
+	appmusic "violet-api/internal/application/music"
+	"violet-api/internal/infrastructure/crypto"
+	"violet-api/internal/infrastructure/kite"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	musichttp "violet-api/internal/interfaces/http/handler/music"
 
 	"gorm.io/gorm"
 )

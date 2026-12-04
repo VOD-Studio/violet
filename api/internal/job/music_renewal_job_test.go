@@ -11,10 +11,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appmusic "blog-api/internal/application/music"
-	"blog-api/internal/domain/music"
-	"blog-api/internal/infrastructure/crypto"
-	"blog-api/internal/job"
+	appmusic "violet-api/internal/application/music"
+	"violet-api/internal/domain/music"
+	"violet-api/internal/infrastructure/crypto"
+	"violet-api/internal/job"
 )
 
 type renewalRepository struct {

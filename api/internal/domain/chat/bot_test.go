@@ -9,8 +9,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"blog-api/internal/domain/chat"
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/chat"
+	"violet-api/internal/domain/shared"
 )
 
 func TestNewBotGeneratesTokenAndHash(t *testing.T) {

@@ -11,9 +11,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	appsettings "blog-api/internal/application/settings"
-	domainsettings "blog-api/internal/domain/settings"
-	settingshttp "blog-api/internal/interfaces/http/handler/settings"
+	appsettings "violet-api/internal/application/settings"
+	domainsettings "violet-api/internal/domain/settings"
+	settingshttp "violet-api/internal/interfaces/http/handler/settings"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

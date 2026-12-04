@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	domainchat "blog-api/internal/domain/chat"
-	domainshared "blog-api/internal/domain/shared"
+	domainchat "violet-api/internal/domain/chat"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // MusicShareDTO 只读取发送时的快照，不依赖音乐服务的当前状态。

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	appnotification "blog-api/internal/application/notification"
-	domainnotification "blog-api/internal/domain/notification"
+	appnotification "violet-api/internal/application/notification"
+	domainnotification "violet-api/internal/domain/notification"
 )
 
 // NotificationSender 把通用 Sender 适配为站内通知的 WebPushSender 端口。

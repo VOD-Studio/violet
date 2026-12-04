@@ -20,9 +20,9 @@ import (
 	"strings"
 	"time"
 
-	"blog-api/config"
-	appsystem "blog-api/internal/application/system"
-	domainshared "blog-api/internal/domain/shared"
+	"violet-api/config"
+	appsystem "violet-api/internal/application/system"
+	domainshared "violet-api/internal/domain/shared"
 	"github.com/google/uuid"
 )
 

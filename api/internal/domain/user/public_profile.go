@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // PublicProfileDetails 保存本人主动公开的资料，不包含私有阅读记录。

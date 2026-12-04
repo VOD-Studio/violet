@@ -4,8 +4,8 @@ package journal
 import (
 	"net/http"
 
-	appjournal "blog-api/internal/application/journal"
-	"blog-api/internal/interfaces/http/response"
+	appjournal "violet-api/internal/application/journal"
+	"violet-api/internal/interfaces/http/response"
 )
 
 type Handler struct {

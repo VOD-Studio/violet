@@ -11,11 +11,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appgallery "blog-api/internal/application/gallery"
-	domaingallery "blog-api/internal/domain/gallery"
-	"blog-api/internal/domain/permission"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/middleware"
+	appgallery "violet-api/internal/application/gallery"
+	domaingallery "violet-api/internal/domain/gallery"
+	"violet-api/internal/domain/permission"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/middleware"
 )
 
 type stubGalleryService struct {

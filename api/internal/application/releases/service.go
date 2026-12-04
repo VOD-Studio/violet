@@ -13,8 +13,8 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
-	domainreleases "blog-api/internal/domain/releases"
-	domainsettings "blog-api/internal/domain/settings"
+	domainreleases "violet-api/internal/domain/releases"
+	domainsettings "violet-api/internal/domain/settings"
 )
 
 // breakingKeywords 触发 breaking change 标记的标题/条目关键词

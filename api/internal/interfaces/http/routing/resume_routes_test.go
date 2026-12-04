@@ -10,9 +10,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"blog-api/internal/domain/permission"
-	resumehttp "blog-api/internal/interfaces/http/handler/resume"
-	"blog-api/internal/middleware"
+	"violet-api/internal/domain/permission"
+	resumehttp "violet-api/internal/interfaces/http/handler/resume"
+	"violet-api/internal/middleware"
 )
 
 type stubResumePermChecker struct {

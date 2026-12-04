@@ -9,8 +9,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 
-	apptweet "blog-api/internal/application/tweet"
-	"blog-api/internal/domain/shared"
+	apptweet "violet-api/internal/application/tweet"
+	"violet-api/internal/domain/shared"
 )
 
 const (

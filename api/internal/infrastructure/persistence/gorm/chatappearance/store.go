@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	domain "blog-api/internal/domain/chatappearance"
+	domain "violet-api/internal/domain/chatappearance"
 )
 
 // ChatAppearanceStore 只读写公开装饰,不改写消息内容。

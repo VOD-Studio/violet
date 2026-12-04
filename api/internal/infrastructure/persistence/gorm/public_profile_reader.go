@@ -8,8 +8,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"blog-api/internal/application/publicprofile"
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/application/publicprofile"
+	"violet-api/internal/domain/shared"
 )
 
 // PublicProfileReader only projects current public sources, including after moderation/deletion.

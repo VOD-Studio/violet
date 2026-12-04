@@ -8,10 +8,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	appproject "blog-api/internal/application/project"
-	approadmap "blog-api/internal/application/roadmap"
-	domainapitoken "blog-api/internal/domain/api_token"
-	"blog-api/internal/middleware"
+	appproject "violet-api/internal/application/project"
+	approadmap "violet-api/internal/application/roadmap"
+	domainapitoken "violet-api/internal/domain/api_token"
+	"violet-api/internal/middleware"
 )
 
 // RoadmapService 路线图 MCP tool 依赖的条目服务端口；application/roadmap.Service 实现之。

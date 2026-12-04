@@ -9,12 +9,12 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	appshared "blog-api/internal/application/shared"
-	domainresume "blog-api/internal/domain/resume"
-	"blog-api/internal/domain/shared"
-	domainuser "blog-api/internal/domain/user"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	appshared "violet-api/internal/application/shared"
+	domainresume "violet-api/internal/domain/resume"
+	"violet-api/internal/domain/shared"
+	domainuser "violet-api/internal/domain/user"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 type memSettingsStore struct {

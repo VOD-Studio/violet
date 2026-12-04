@@ -1,6 +1,6 @@
 package note
 
-import "blog-api/internal/domain/shared"
+import "violet-api/internal/domain/shared"
 
 // Type 为作者声明的手记类别，与发布状态无关。
 type Type string

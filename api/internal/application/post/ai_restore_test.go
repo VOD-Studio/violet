@@ -10,7 +10,7 @@ import (
 
 	"golang.org/x/net/html"
 
-	domainsettings "blog-api/internal/domain/settings"
+	domainsettings "violet-api/internal/domain/settings"
 )
 
 // fakeSettingsStore 内存版 SettingsStore，测试用。

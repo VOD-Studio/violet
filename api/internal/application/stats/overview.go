@@ -3,8 +3,8 @@ package stats
 import (
 	"context"
 
-	"blog-api/internal/domain/permission"
-	"blog-api/internal/domain/stats"
+	"violet-api/internal/domain/permission"
+	"violet-api/internal/domain/stats"
 )
 
 // OverviewQuery 在聚合前裁剪资源范围；基础门禁由后台路由负责。

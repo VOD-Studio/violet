@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"time"
 
-	domainsettings "blog-api/internal/domain/settings"
-	"blog-api/internal/domain/shared"
+	domainsettings "violet-api/internal/domain/settings"
+	"violet-api/internal/domain/shared"
 
 	"github.com/redis/go-redis/v9"
 	"github.com/rs/zerolog/log"

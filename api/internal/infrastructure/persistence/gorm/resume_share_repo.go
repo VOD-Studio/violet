@@ -10,9 +10,9 @@ import (
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
 
-	domainresume "blog-api/internal/domain/resume"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	domainresume "violet-api/internal/domain/resume"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // GormResumeShareLinkRepository 基于 GORM 的简历私密分享短链仓储实现。

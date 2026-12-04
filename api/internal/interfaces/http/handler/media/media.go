@@ -11,9 +11,9 @@ import (
 
 	"github.com/go-playground/validator/v10"
 
-	appmedia "blog-api/internal/application/media"
-	interfacesmw "blog-api/internal/interfaces/http/middleware"
-	"blog-api/internal/interfaces/http/response"
+	appmedia "violet-api/internal/application/media"
+	interfacesmw "violet-api/internal/interfaces/http/middleware"
+	"violet-api/internal/interfaces/http/response"
 )
 
 // Handler emoji/upload HTTP 处理器

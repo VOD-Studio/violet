@@ -16,9 +16,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	apptag "blog-api/internal/application/tag"
-	domainshared "blog-api/internal/domain/shared"
-	domaintag "blog-api/internal/domain/tag"
+	apptag "violet-api/internal/application/tag"
+	domainshared "violet-api/internal/domain/shared"
+	domaintag "violet-api/internal/domain/tag"
 )
 
 // stubTagRepo 手写 stub，实现 domaintag.TagRepository。

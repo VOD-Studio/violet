@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appsub "blog-api/internal/application/subscription"
-	domainsubscription "blog-api/internal/domain/subscription"
-	"blog-api/internal/domain/shared"
+	appsub "violet-api/internal/application/subscription"
+	domainsubscription "violet-api/internal/domain/subscription"
+	"violet-api/internal/domain/shared"
 )
 
 // --- fakes ---

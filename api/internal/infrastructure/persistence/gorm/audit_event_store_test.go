@@ -12,8 +12,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	domainaudit "blog-api/internal/domain/audit"
-	domainshared "blog-api/internal/domain/shared"
+	domainaudit "violet-api/internal/domain/audit"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // setupAuditEventDB 初始化 SQLite 临时文件库并迁移 audit_events 表。

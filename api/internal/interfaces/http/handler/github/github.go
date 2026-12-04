@@ -4,8 +4,8 @@ package github
 import (
 	"net/http"
 
-	appgithub "blog-api/internal/application/github"
-	"blog-api/internal/interfaces/http/response"
+	appgithub "violet-api/internal/application/github"
+	"violet-api/internal/interfaces/http/response"
 )
 
 // Handler GitHub 数据 HTTP handler

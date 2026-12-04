@@ -14,17 +14,17 @@ import (
 	"github.com/rs/zerolog/log"
 	"golang.org/x/net/html"
 
-	"blog-api/internal/application/markdown"
-	appshared "blog-api/internal/application/shared"
-	"blog-api/internal/brand"
-	"blog-api/internal/domain/permission"
-	domain "blog-api/internal/domain/post"
-	domainpublication "blog-api/internal/domain/publication"
-	domainsettings "blog-api/internal/domain/settings"
-	"blog-api/internal/domain/shared"
-	userdomain "blog-api/internal/domain/user"
-	"blog-api/internal/infrastructure/ssrf"
-	"blog-api/internal/middleware"
+	"violet-api/internal/application/markdown"
+	appshared "violet-api/internal/application/shared"
+	"violet-api/internal/brand"
+	"violet-api/internal/domain/permission"
+	domain "violet-api/internal/domain/post"
+	domainpublication "violet-api/internal/domain/publication"
+	domainsettings "violet-api/internal/domain/settings"
+	"violet-api/internal/domain/shared"
+	userdomain "violet-api/internal/domain/user"
+	"violet-api/internal/infrastructure/ssrf"
+	"violet-api/internal/middleware"
 )
 
 // PostPermissionChecker 权限检查端口（避免直接依赖 service 包）

@@ -7,12 +7,12 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	appgallery "blog-api/internal/application/gallery"
-	domaingallery "blog-api/internal/domain/gallery"
-	domainpublication "blog-api/internal/domain/publication"
-	"blog-api/internal/domain/shared"
-	domainupload "blog-api/internal/domain/upload"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	appgallery "violet-api/internal/application/gallery"
+	domaingallery "violet-api/internal/domain/gallery"
+	domainpublication "violet-api/internal/domain/publication"
+	"violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // GalleryUnitOfWork 为图集、素材引用和发布物投影提供同一个 PostgreSQL 事务。

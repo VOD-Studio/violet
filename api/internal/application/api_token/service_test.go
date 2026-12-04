@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	infraeventbus "blog-api/internal/infrastructure/eventbus"
+	infraeventbus "violet-api/internal/infrastructure/eventbus"
 
-	domainapitoken "blog-api/internal/domain/api_token"
-	"blog-api/internal/domain/shared"
+	domainapitoken "violet-api/internal/domain/api_token"
+	"violet-api/internal/domain/shared"
 )
 
 // fakeRepo TokenRepository 的内存 stub，记录调用参数与返回值。

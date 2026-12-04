@@ -1,7 +1,7 @@
 // Package chatreaction 提供聊天消息反应的聚合读模型与存储端口。
 package chatreaction
 
-import "blog-api/internal/domain/shared"
+import "violet-api/internal/domain/shared"
 
 const (
 	// MaxReactionsPerMessagePerUser 单个用户对同一消息可添加的不同表情上限。

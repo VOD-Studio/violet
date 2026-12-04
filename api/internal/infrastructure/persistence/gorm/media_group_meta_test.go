@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	domainemoji "blog-api/internal/domain/emoji"
+	domainemoji "violet-api/internal/domain/emoji"
 )
 
 // TestEmojiGroupMetaRoundtrip 覆盖 EmojiGroup 的 meta（分组级 size）在 PO↔domain 转换中的保持。

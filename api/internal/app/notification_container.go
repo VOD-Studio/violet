@@ -7,15 +7,15 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
-	"blog-api/config"
-	appnotification "blog-api/internal/application/notification"
-	appshared "blog-api/internal/application/shared"
-	domaincomment "blog-api/internal/domain/comment"
-	domainshared "blog-api/internal/domain/shared"
-	domainsubscription "blog-api/internal/domain/subscription"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	infrapush "blog-api/internal/infrastructure/webpush"
-	notificationhttp "blog-api/internal/interfaces/http/handler/notification"
+	"violet-api/config"
+	appnotification "violet-api/internal/application/notification"
+	appshared "violet-api/internal/application/shared"
+	domaincomment "violet-api/internal/domain/comment"
+	domainshared "violet-api/internal/domain/shared"
+	domainsubscription "violet-api/internal/domain/subscription"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	infrapush "violet-api/internal/infrastructure/webpush"
+	notificationhttp "violet-api/internal/interfaces/http/handler/notification"
 )
 
 // NotificationContainer 通知模块容器。

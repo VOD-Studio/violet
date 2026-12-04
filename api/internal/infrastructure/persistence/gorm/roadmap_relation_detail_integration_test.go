@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	approadmap "blog-api/internal/application/roadmap"
-	appshared "blog-api/internal/application/shared"
+	approadmap "violet-api/internal/application/roadmap"
+	appshared "violet-api/internal/application/shared"
 )
 
 func relationDetailItem(t *testing.T, detail approadmap.DetailDTO, id string) approadmap.ItemDTO {

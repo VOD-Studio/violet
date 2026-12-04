@@ -11,12 +11,12 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	appseries "blog-api/internal/application/series"
-	"blog-api/internal/domain/post"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
-	serieshttp "blog-api/internal/interfaces/http/handler/series"
-	"blog-api/internal/middleware"
+	appseries "violet-api/internal/application/series"
+	"violet-api/internal/domain/post"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
+	serieshttp "violet-api/internal/interfaces/http/handler/series"
+	"violet-api/internal/middleware"
 )
 
 func TestSeriesChapterTransferIntegration(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 
 	"golang.org/x/text/language"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 const (

@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"net/http"
 
-	appwindow "blog-api/internal/application/window"
-	domainshared "blog-api/internal/domain/shared"
-	domainwindow "blog-api/internal/domain/window"
-	"blog-api/internal/interfaces/http/response"
+	appwindow "violet-api/internal/application/window"
+	domainshared "violet-api/internal/domain/shared"
+	domainwindow "violet-api/internal/domain/window"
+	"violet-api/internal/interfaces/http/response"
 )
 
 // errBadBody 请求体不是合法 JSON

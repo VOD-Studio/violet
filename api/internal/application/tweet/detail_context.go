@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"blog-api/internal/domain/shared"
-	domaintweet "blog-api/internal/domain/tweet"
+	"violet-api/internal/domain/shared"
+	domaintweet "violet-api/internal/domain/tweet"
 )
 
 // DetailContextProfileDTO 详情上下文中的公开身份资料。

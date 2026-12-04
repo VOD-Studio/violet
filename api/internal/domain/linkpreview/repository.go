@@ -3,7 +3,7 @@ package linkpreview
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // LinkCardRepository 链接卡片仓储契约。

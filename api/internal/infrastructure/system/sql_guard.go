@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode"
 
-	domainshared "blog-api/internal/domain/shared"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 type sqlToken struct {

@@ -4,10 +4,10 @@ import (
 	"context"
 	"time"
 
-	appshared "blog-api/internal/application/shared"
-	"blog-api/internal/domain/session"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/domain/user"
+	appshared "violet-api/internal/application/shared"
+	"violet-api/internal/domain/session"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/domain/user"
 )
 
 // CreateSessionInput 创建 opaque session 的入参。

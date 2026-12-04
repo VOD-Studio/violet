@@ -9,12 +9,12 @@ import (
 	"net/http"
 	"strings"
 
-	appmedia "blog-api/internal/application/media"
-	apptweet "blog-api/internal/application/tweet"
-	domainchat "blog-api/internal/domain/chat"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/interfaces/http/response"
-	"blog-api/internal/middleware"
+	appmedia "violet-api/internal/application/media"
+	apptweet "violet-api/internal/application/tweet"
+	domainchat "violet-api/internal/domain/chat"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/interfaces/http/response"
+	"violet-api/internal/middleware"
 )
 
 // botMediaSaver 推文媒体入库端口（upload 域实现）。

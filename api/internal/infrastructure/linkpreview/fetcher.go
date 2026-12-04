@@ -20,8 +20,8 @@ import (
 
 	"golang.org/x/net/html"
 
-	applp "blog-api/internal/application/linkpreview"
-	"blog-api/internal/infrastructure/ssrf"
+	applp "violet-api/internal/application/linkpreview"
+	"violet-api/internal/infrastructure/ssrf"
 )
 
 const (

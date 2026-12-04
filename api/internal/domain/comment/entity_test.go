@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // TestNewComment_Validation 覆盖 NewComment 的双轨认证校验。

@@ -12,7 +12,7 @@ import (
 	"regexp"
 	"time"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // 订阅源类型（source_type 字段）。本期仅支持 rss，page 为 Phase 2 单页监控预留。

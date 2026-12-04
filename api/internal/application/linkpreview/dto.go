@@ -1,6 +1,6 @@
 package linkpreview
 
-import domainlink "blog-api/internal/domain/linkpreview"
+import domainlink "violet-api/internal/domain/linkpreview"
 
 // LinkCardDTO 链接卡片读模型（推文 DTO 内嵌与通用 lookup 端点共用）。
 //

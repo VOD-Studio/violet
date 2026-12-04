@@ -15,14 +15,14 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	appshared "blog-api/internal/application/shared"
-	apptweet "blog-api/internal/application/tweet"
-	"blog-api/internal/domain/shared"
-	domaintweet "blog-api/internal/domain/tweet"
-	domainuser "blog-api/internal/domain/user"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
-	"blog-api/internal/infrastructure/xtweet"
-	"blog-api/internal/middleware"
+	appshared "violet-api/internal/application/shared"
+	apptweet "violet-api/internal/application/tweet"
+	"violet-api/internal/domain/shared"
+	domaintweet "violet-api/internal/domain/tweet"
+	domainuser "violet-api/internal/domain/user"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
+	"violet-api/internal/infrastructure/xtweet"
+	"violet-api/internal/middleware"
 )
 
 type externalUserRepo struct{ domainuser.UserRepository }

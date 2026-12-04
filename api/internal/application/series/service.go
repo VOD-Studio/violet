@@ -5,10 +5,10 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	appshared "blog-api/internal/application/shared"
-	domainpost "blog-api/internal/domain/post"
-	domain "blog-api/internal/domain/series"
-	"blog-api/internal/domain/shared"
+	appshared "violet-api/internal/application/shared"
+	domainpost "violet-api/internal/domain/post"
+	domain "violet-api/internal/domain/series"
+	"violet-api/internal/domain/shared"
 )
 
 // 领域/用例错误（映射见 internal/interfaces/http/response/error.go 的 httpStatusForCode）

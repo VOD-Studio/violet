@@ -3,7 +3,7 @@ package role
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // RoleRepository 角色仓储接口（端口）

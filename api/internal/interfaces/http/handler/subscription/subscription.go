@@ -10,9 +10,9 @@ import (
 	"encoding/json"
 	"net/http"
 
-	appsub "blog-api/internal/application/subscription"
-	interfacesmw "blog-api/internal/interfaces/http/middleware"
-	"blog-api/internal/interfaces/http/response"
+	appsub "violet-api/internal/application/subscription"
+	interfacesmw "violet-api/internal/interfaces/http/middleware"
+	"violet-api/internal/interfaces/http/response"
 )
 
 // Handler 订阅管理 HTTP handler（后台 admin）。

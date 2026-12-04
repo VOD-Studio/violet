@@ -9,7 +9,7 @@ import (
 	"encoding/json"
 	"strconv"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 const (

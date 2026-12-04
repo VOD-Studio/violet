@@ -5,9 +5,9 @@ import (
 	"errors"
 	"net/http"
 
-	apppost "blog-api/internal/application/post"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/interfaces/http/response"
+	apppost "violet-api/internal/application/post"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/interfaces/http/response"
 )
 
 // PrepareMarkdownImport 按输入顺序返回每篇的元数据，不读取本地文件、不创建文章。

@@ -6,9 +6,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"blog-api/internal/domain/permission"
-	"blog-api/internal/middleware"
-	"blog-api/internal/openapi"
+	"violet-api/internal/domain/permission"
+	"violet-api/internal/middleware"
+	"violet-api/internal/openapi"
 )
 
 // RegisterRoutes 注册全部业务路由。

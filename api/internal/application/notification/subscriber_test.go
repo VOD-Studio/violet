@@ -10,15 +10,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	domainapitoken "blog-api/internal/domain/api_token"
-	domaincomment "blog-api/internal/domain/comment"
-	domainfriendlink "blog-api/internal/domain/friendlink"
-	domainnotification "blog-api/internal/domain/notification"
-	domainshared "blog-api/internal/domain/shared"
-	domainsubscription "blog-api/internal/domain/subscription"
-	domaintweet "blog-api/internal/domain/tweet"
-	domainuser "blog-api/internal/domain/user"
-	domainwindow "blog-api/internal/domain/window"
+	domainapitoken "violet-api/internal/domain/api_token"
+	domaincomment "violet-api/internal/domain/comment"
+	domainfriendlink "violet-api/internal/domain/friendlink"
+	domainnotification "violet-api/internal/domain/notification"
+	domainshared "violet-api/internal/domain/shared"
+	domainsubscription "violet-api/internal/domain/subscription"
+	domaintweet "violet-api/internal/domain/tweet"
+	domainuser "violet-api/internal/domain/user"
+	domainwindow "violet-api/internal/domain/window"
 )
 
 // --- fakes ---

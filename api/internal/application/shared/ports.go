@@ -8,7 +8,7 @@ import (
 	"context"
 	"time"
 
-	domainsession "blog-api/internal/domain/session"
+	domainsession "violet-api/internal/domain/session"
 )
 
 // CodeStore 验证码存储端口

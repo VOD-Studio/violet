@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/bcrypt"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 func TestHashAndVerifySharePasscode_UnicodeBeyondBcrypt72Bytes(t *testing.T) {

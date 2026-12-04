@@ -14,7 +14,7 @@ import (
 
 	_ "golang.org/x/image/webp"
 
-	domainsettings "blog-api/internal/domain/settings"
+	domainsettings "violet-api/internal/domain/settings"
 )
 
 type sourceImage struct {

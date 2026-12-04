@@ -8,9 +8,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	domaincustomemoji "blog-api/internal/domain/customemoji"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	domaincustomemoji "violet-api/internal/domain/customemoji"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // CustomEmojiRepository 自定义表情 GORM 仓储实现。

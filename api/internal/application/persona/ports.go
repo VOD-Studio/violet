@@ -5,8 +5,8 @@ import (
 	"context"
 	"time"
 
-	domainpersona "blog-api/internal/domain/persona"
-	"blog-api/internal/domain/shared"
+	domainpersona "violet-api/internal/domain/persona"
+	"violet-api/internal/domain/shared"
 )
 
 // Asset 是人设用例从媒体域读取的最小素材投影。

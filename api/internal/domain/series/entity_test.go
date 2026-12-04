@@ -3,7 +3,7 @@ package series
 import (
 	"testing"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 func newAuthorID(t *testing.T) shared.ID {

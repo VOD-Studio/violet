@@ -7,9 +7,9 @@ import (
 
 	"github.com/stretchr/testify/mock"
 
-	"blog-api/internal/application/mocks"
-	domainrole "blog-api/internal/domain/role"
-	domainshared "blog-api/internal/domain/shared"
+	"violet-api/internal/application/mocks"
+	domainrole "violet-api/internal/domain/role"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // mustRoleName 构造测试用角色名，忽略校验错误。

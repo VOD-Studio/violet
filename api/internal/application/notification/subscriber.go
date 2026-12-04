@@ -7,18 +7,18 @@ import (
 
 	"github.com/rs/zerolog"
 
-	appshared "blog-api/internal/application/shared"
-	domainannouncement "blog-api/internal/domain/announcement"
-	domainapitoken "blog-api/internal/domain/api_token"
-	domainchat "blog-api/internal/domain/chat"
-	domaincomment "blog-api/internal/domain/comment"
-	domainfriendlink "blog-api/internal/domain/friendlink"
-	domainnotification "blog-api/internal/domain/notification"
-	domainshared "blog-api/internal/domain/shared"
-	domainsubscription "blog-api/internal/domain/subscription"
-	domaintweet "blog-api/internal/domain/tweet"
-	domainuser "blog-api/internal/domain/user"
-	domainwindow "blog-api/internal/domain/window"
+	appshared "violet-api/internal/application/shared"
+	domainannouncement "violet-api/internal/domain/announcement"
+	domainapitoken "violet-api/internal/domain/api_token"
+	domainchat "violet-api/internal/domain/chat"
+	domaincomment "violet-api/internal/domain/comment"
+	domainfriendlink "violet-api/internal/domain/friendlink"
+	domainnotification "violet-api/internal/domain/notification"
+	domainshared "violet-api/internal/domain/shared"
+	domainsubscription "violet-api/internal/domain/subscription"
+	domaintweet "violet-api/internal/domain/tweet"
+	domainuser "violet-api/internal/domain/user"
+	domainwindow "violet-api/internal/domain/window"
 )
 
 // --- 接收者解析端口（由 wiring 层适配现有仓储实现）---

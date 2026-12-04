@@ -3,8 +3,8 @@ package tweet
 import (
 	"context"
 
-	"blog-api/internal/domain/commentreaction"
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/commentreaction"
+	"violet-api/internal/domain/shared"
 )
 
 // CommentReactionStore 推文评论回应端口，与文章评论分表持久化，共享公开读模型。

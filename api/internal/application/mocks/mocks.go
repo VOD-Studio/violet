@@ -10,14 +10,14 @@ import (
 
 	"github.com/stretchr/testify/mock"
 
-	appshared "blog-api/internal/application/shared"
-	"blog-api/internal/domain/announcement"
-	domaincomment "blog-api/internal/domain/comment"
-	"blog-api/internal/domain/permission"
-	"blog-api/internal/domain/role"
-	domainsession "blog-api/internal/domain/session"
-	"blog-api/internal/domain/shared"
-	domainuser "blog-api/internal/domain/user"
+	appshared "violet-api/internal/application/shared"
+	"violet-api/internal/domain/announcement"
+	domaincomment "violet-api/internal/domain/comment"
+	"violet-api/internal/domain/permission"
+	"violet-api/internal/domain/role"
+	domainsession "violet-api/internal/domain/session"
+	"violet-api/internal/domain/shared"
+	domainuser "violet-api/internal/domain/user"
 )
 
 // ============================================================

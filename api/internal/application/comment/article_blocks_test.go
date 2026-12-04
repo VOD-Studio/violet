@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	domain "blog-api/internal/domain/comment"
+	domain "violet-api/internal/domain/comment"
 )
 
 func TestExtractArticleBlocks_MatchesNewAnchorNodeMatrix(t *testing.T) {

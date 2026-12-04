@@ -9,12 +9,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	apppost "blog-api/internal/application/post"
-	"blog-api/internal/domain/post"
-	"blog-api/internal/domain/publication"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/eventbus"
-	"blog-api/internal/middleware"
+	apppost "violet-api/internal/application/post"
+	"violet-api/internal/domain/post"
+	"violet-api/internal/domain/publication"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/eventbus"
+	"violet-api/internal/middleware"
 )
 
 func TestScheduledPostsIntegrationWindowAndClaim(t *testing.T) {

@@ -3,10 +3,10 @@ package app
 import (
 	"github.com/redis/go-redis/v9"
 
-	"blog-api/config"
-	appcoderunner "blog-api/internal/application/coderunner"
-	infracoderunner "blog-api/internal/infrastructure/coderunner"
-	codehttp "blog-api/internal/interfaces/http/handler/coderunner"
+	"violet-api/config"
+	appcoderunner "violet-api/internal/application/coderunner"
+	infracoderunner "violet-api/internal/infrastructure/coderunner"
+	codehttp "violet-api/internal/interfaces/http/handler/coderunner"
 )
 
 // CodeRunnerContainer code-runner 模块容器。

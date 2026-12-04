@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	domainapitoken "blog-api/internal/domain/api_token"
+	domainapitoken "violet-api/internal/domain/api_token"
 )
 
 // bearerTransport 给每个请求带上令牌，模拟 MCP 客户端的 Authorization 头。

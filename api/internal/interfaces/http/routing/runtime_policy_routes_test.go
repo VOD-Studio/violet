@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	appmedia "blog-api/internal/application/media"
-	appsettings "blog-api/internal/application/settings"
-	domainsettings "blog-api/internal/domain/settings"
-	mediahttp "blog-api/internal/interfaces/http/handler/media"
-	settingshttp "blog-api/internal/interfaces/http/handler/settings"
-	"blog-api/internal/middleware"
+	appmedia "violet-api/internal/application/media"
+	appsettings "violet-api/internal/application/settings"
+	domainsettings "violet-api/internal/domain/settings"
+	mediahttp "violet-api/internal/interfaces/http/handler/media"
+	settingshttp "violet-api/internal/interfaces/http/handler/settings"
+	"violet-api/internal/middleware"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/go-chi/chi/v5"

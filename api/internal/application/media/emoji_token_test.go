@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	domainemoji "blog-api/internal/domain/emoji"
+	domainemoji "violet-api/internal/domain/emoji"
 )
 
 func TestEmojiDTOIncludesToken(t *testing.T) {

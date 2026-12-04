@@ -3,9 +3,9 @@ package audit
 import (
 	"fmt"
 
-	domainaudit "blog-api/internal/domain/audit"
-	"blog-api/internal/domain/roadmap"
-	"blog-api/internal/domain/shared"
+	domainaudit "violet-api/internal/domain/audit"
+	"violet-api/internal/domain/roadmap"
+	"violet-api/internal/domain/shared"
 )
 
 func mapRoadmapEvent(actor domainaudit.Actor, event shared.DomainEvent) (domainaudit.AuditEvent, bool) {

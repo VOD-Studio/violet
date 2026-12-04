@@ -5,8 +5,8 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"blog-api/internal/domain/shared"
-	domainuser "blog-api/internal/domain/user"
+	"violet-api/internal/domain/shared"
+	domainuser "violet-api/internal/domain/user"
 )
 
 // MergeInput 合并账号入参。

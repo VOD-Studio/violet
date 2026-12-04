@@ -5,19 +5,19 @@ import (
 
 	mcpauth "github.com/modelcontextprotocol/go-sdk/auth"
 
-	appcomment "blog-api/internal/application/comment"
-	appmcp "blog-api/internal/application/mcp"
-	appmedia "blog-api/internal/application/media"
-	appnote "blog-api/internal/application/note"
-	apppost "blog-api/internal/application/post"
-	appproject "blog-api/internal/application/project"
-	appresume "blog-api/internal/application/resume"
-	approadmap "blog-api/internal/application/roadmap"
-	appseries "blog-api/internal/application/series"
-	appsub "blog-api/internal/application/subscription"
-	apptag "blog-api/internal/application/tag"
-	domainapitoken "blog-api/internal/domain/api_token"
-	inframcp "blog-api/internal/infrastructure/mcp"
+	appcomment "violet-api/internal/application/comment"
+	appmcp "violet-api/internal/application/mcp"
+	appmedia "violet-api/internal/application/media"
+	appnote "violet-api/internal/application/note"
+	apppost "violet-api/internal/application/post"
+	appproject "violet-api/internal/application/project"
+	appresume "violet-api/internal/application/resume"
+	approadmap "violet-api/internal/application/roadmap"
+	appseries "violet-api/internal/application/series"
+	appsub "violet-api/internal/application/subscription"
+	apptag "violet-api/internal/application/tag"
+	domainapitoken "violet-api/internal/domain/api_token"
+	inframcp "violet-api/internal/infrastructure/mcp"
 )
 
 // MCPContainer MCP 服务器容器（ADR-0007 + ADR-0008 + PRD-0008 + #879：七个独立 server）。

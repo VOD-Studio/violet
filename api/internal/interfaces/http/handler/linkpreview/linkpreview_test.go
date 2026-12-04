@@ -10,7 +10,7 @@ import (
 
 	"github.com/go-playground/validator/v10"
 
-	applp "blog-api/internal/application/linkpreview"
+	applp "violet-api/internal/application/linkpreview"
 )
 
 type stubLookup struct {

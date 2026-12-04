@@ -8,9 +8,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	appsystem "blog-api/internal/application/system"
-	systemhttp "blog-api/internal/interfaces/http/handler/system"
-	"blog-api/internal/version"
+	appsystem "violet-api/internal/application/system"
+	systemhttp "violet-api/internal/interfaces/http/handler/system"
+	"violet-api/internal/version"
 )
 
 type overviewGrants map[string]bool

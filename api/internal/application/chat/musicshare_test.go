@@ -7,9 +7,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	domainchat "blog-api/internal/domain/chat"
-	domainmusic "blog-api/internal/domain/music"
-	domainshared "blog-api/internal/domain/shared"
+	domainchat "violet-api/internal/domain/chat"
+	domainmusic "violet-api/internal/domain/music"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 type shareMusicResolver struct {

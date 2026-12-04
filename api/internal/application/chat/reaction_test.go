@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	domainchat "blog-api/internal/domain/chat"
-	domainchatreaction "blog-api/internal/domain/chatreaction"
-	domainshared "blog-api/internal/domain/shared"
-	domainuser "blog-api/internal/domain/user"
+	domainchat "violet-api/internal/domain/chat"
+	domainchatreaction "violet-api/internal/domain/chatreaction"
+	domainshared "violet-api/internal/domain/shared"
+	domainuser "violet-api/internal/domain/user"
 )
 
 type reactionStoreStub struct {

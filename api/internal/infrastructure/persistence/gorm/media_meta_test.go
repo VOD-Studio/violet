@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	domainemoji "blog-api/internal/domain/emoji"
+	domainemoji "violet-api/internal/domain/emoji"
 )
 
 // TestEmojiMetaRoundtrip 覆盖 domain EmojiMeta 与 JSONB 字节串的双向转换。

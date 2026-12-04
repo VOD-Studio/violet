@@ -3,7 +3,7 @@ package project
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 type RoadmapProgressDTO struct {

@@ -11,8 +11,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"blog-api/internal/domain/settings"
-	"blog-api/internal/domain/stats"
+	"violet-api/internal/domain/settings"
+	"violet-api/internal/domain/stats"
 )
 
 func TestOverviewStatsIntegration(t *testing.T) {

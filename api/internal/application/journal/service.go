@@ -11,12 +11,12 @@ import (
 	"github.com/rs/zerolog/log"
 	"golang.org/x/sync/errgroup"
 
-	appnote "blog-api/internal/application/note"
-	appactivity "blog-api/internal/application/repositoryactivity"
-	domainnote "blog-api/internal/domain/note"
-	"blog-api/internal/domain/releases"
-	activity "blog-api/internal/domain/repositoryactivity"
-	"blog-api/internal/domain/shared"
+	appnote "violet-api/internal/application/note"
+	appactivity "violet-api/internal/application/repositoryactivity"
+	domainnote "violet-api/internal/domain/note"
+	"violet-api/internal/domain/releases"
+	activity "violet-api/internal/domain/repositoryactivity"
+	"violet-api/internal/domain/shared"
 )
 
 const progressType = "progress"

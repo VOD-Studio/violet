@@ -8,9 +8,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appgithub "blog-api/internal/application/github"
-	domaingithub "blog-api/internal/domain/github"
-	domainsettings "blog-api/internal/domain/settings"
+	appgithub "violet-api/internal/application/github"
+	domaingithub "violet-api/internal/domain/github"
+	domainsettings "violet-api/internal/domain/settings"
 )
 
 // ============================================================

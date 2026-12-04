@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 var base = time.Date(2026, 10, 28, 12, 0, 0, 0, time.UTC)

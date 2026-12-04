@@ -5,10 +5,10 @@ import (
 
 	"gorm.io/gorm"
 
-	appcustomemoji "blog-api/internal/application/customemoji"
-	appsettings "blog-api/internal/application/settings"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	customemojihttp "blog-api/internal/interfaces/http/handler/customemoji"
+	appcustomemoji "violet-api/internal/application/customemoji"
+	appsettings "violet-api/internal/application/settings"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	customemojihttp "violet-api/internal/interfaces/http/handler/customemoji"
 )
 
 // CustomEmojiContainer 自定义表情模块容器

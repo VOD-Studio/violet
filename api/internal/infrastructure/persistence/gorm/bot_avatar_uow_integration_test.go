@@ -8,10 +8,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	appchat "blog-api/internal/application/chat"
-	domainchat "blog-api/internal/domain/chat"
-	domainshared "blog-api/internal/domain/shared"
-	domainupload "blog-api/internal/domain/upload"
+	appchat "violet-api/internal/application/chat"
+	domainchat "violet-api/internal/domain/chat"
+	domainshared "violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
 )
 
 func TestBotAvatarUnitOfWorkIntegrationRollsBackProfileAndReference(t *testing.T) {

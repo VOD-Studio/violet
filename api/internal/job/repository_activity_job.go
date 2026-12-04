@@ -6,7 +6,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	appactivity "blog-api/internal/application/repositoryactivity"
+	appactivity "violet-api/internal/application/repositoryactivity"
 )
 
 // RunRepositoryActivity 在启动时回填一批，此后定期继续同步；取消应用上下文即停止。

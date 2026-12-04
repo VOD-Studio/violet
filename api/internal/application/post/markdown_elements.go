@@ -3,8 +3,8 @@ package post
 import (
 	"strings"
 
-	domaincoderunner "blog-api/internal/domain/coderunner"
-	infracoderunner "blog-api/internal/infrastructure/coderunner"
+	domaincoderunner "violet-api/internal/domain/coderunner"
+	infracoderunner "violet-api/internal/infrastructure/coderunner"
 )
 
 // Markdown 元素提取器：扫描存储态 content_md，提取数学公式与围栏代码块。

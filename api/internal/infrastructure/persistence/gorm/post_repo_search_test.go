@@ -10,9 +10,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	apppost "blog-api/internal/application/post"
-	"blog-api/internal/domain/post"
-	domainshared "blog-api/internal/domain/shared"
+	apppost "violet-api/internal/application/post"
+	"violet-api/internal/domain/post"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // seedSearchPost 写入一篇带正文/摘要的文章，供 Search 测试检索。

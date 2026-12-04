@@ -4,8 +4,8 @@ package publicprofile
 import (
 	"net/http"
 
-	appprofile "blog-api/internal/application/publicprofile"
-	"blog-api/internal/interfaces/http/response"
+	appprofile "violet-api/internal/application/publicprofile"
+	"violet-api/internal/interfaces/http/response"
 )
 
 type Handler struct{ service *appprofile.Service }

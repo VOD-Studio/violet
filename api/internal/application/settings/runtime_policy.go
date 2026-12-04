@@ -13,10 +13,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	appshared "blog-api/internal/application/shared"
-	domaincoderunner "blog-api/internal/domain/coderunner"
-	domainsettings "blog-api/internal/domain/settings"
-	"blog-api/internal/domain/shared"
+	appshared "violet-api/internal/application/shared"
+	domaincoderunner "violet-api/internal/domain/coderunner"
+	domainsettings "violet-api/internal/domain/settings"
+	"violet-api/internal/domain/shared"
 	"github.com/rs/zerolog/log"
 )
 

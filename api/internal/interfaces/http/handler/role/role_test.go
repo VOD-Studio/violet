@@ -24,9 +24,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"blog-api/internal/application/role/query"
-	domainrole "blog-api/internal/domain/role"
-	domainshared "blog-api/internal/domain/shared"
+	"violet-api/internal/application/role/query"
+	domainrole "violet-api/internal/domain/role"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // stubRoleRepo 手写 role.RoleRepository stub：FindAll/CountUsersByIDs 返回 canned 数据，

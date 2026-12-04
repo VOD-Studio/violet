@@ -4,7 +4,7 @@ import (
 	"context"
 	"io"
 
-	domainshared "blog-api/internal/domain/shared"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // GetDatabaseStatus 读取 PostgreSQL 诊断聚合。

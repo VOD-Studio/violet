@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	appcoderunner "blog-api/internal/application/coderunner"
+	appcoderunner "violet-api/internal/application/coderunner"
 )
 
 func TestStreamRegistry_InsertAndTake(t *testing.T) {

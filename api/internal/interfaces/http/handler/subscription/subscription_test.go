@@ -17,9 +17,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appsub "blog-api/internal/application/subscription"
-	domainshared "blog-api/internal/domain/shared"
-	domainsubscription "blog-api/internal/domain/subscription"
+	appsub "violet-api/internal/application/subscription"
+	domainshared "violet-api/internal/domain/shared"
+	domainsubscription "violet-api/internal/domain/subscription"
 )
 
 // stubSubRepo 手写 stub，实现 domainsubscription.SubscriptionRepository。

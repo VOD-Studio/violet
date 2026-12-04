@@ -11,10 +11,10 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/rs/zerolog"
 
-	appchat "blog-api/internal/application/chat"
-	domainchat "blog-api/internal/domain/chat"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/middleware"
+	appchat "violet-api/internal/application/chat"
+	domainchat "violet-api/internal/domain/chat"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/middleware"
 )
 
 // streamChatRepo 只实现 FindEventsAfter：补发面测试仅依赖它。

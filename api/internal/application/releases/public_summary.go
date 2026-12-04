@@ -11,7 +11,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"golang.org/x/sync/singleflight"
 
-	domainreleases "blog-api/internal/domain/releases"
+	domainreleases "violet-api/internal/domain/releases"
 )
 
 const (

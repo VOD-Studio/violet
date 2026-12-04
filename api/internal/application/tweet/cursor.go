@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"blog-api/internal/domain/shared"
-	domaintweet "blog-api/internal/domain/tweet"
+	"violet-api/internal/domain/shared"
+	domaintweet "violet-api/internal/domain/tweet"
 )
 
 // cursor.go 时间线游标的传输编解码（base64url("RFC3339Nano|uuid")）。

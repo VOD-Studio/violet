@@ -10,11 +10,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	approadmap "blog-api/internal/application/roadmap"
-	appshared "blog-api/internal/application/shared"
-	domain "blog-api/internal/domain/roadmap"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/middleware"
+	approadmap "violet-api/internal/application/roadmap"
+	appshared "violet-api/internal/application/shared"
+	domain "violet-api/internal/domain/roadmap"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/middleware"
 )
 
 type relationIntegrationChecker struct{}

@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"sort"
 
-	domainsettings "blog-api/internal/domain/settings"
-	"blog-api/internal/domain/shared"
+	domainsettings "violet-api/internal/domain/settings"
+	"violet-api/internal/domain/shared"
 )
 
 func runtimeView[T any](p *RuntimePolicies, group domainsettings.RuntimeGroup) RuntimeView[T] {

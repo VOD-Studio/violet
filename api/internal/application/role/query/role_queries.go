@@ -7,10 +7,10 @@ import (
 	"context"
 	"time"
 
-	approle "blog-api/internal/application/role"
-	"blog-api/internal/domain/permission"
-	"blog-api/internal/domain/role"
-	domainshared "blog-api/internal/domain/shared"
+	approle "violet-api/internal/application/role"
+	"violet-api/internal/domain/permission"
+	"violet-api/internal/domain/role"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // ============================================================

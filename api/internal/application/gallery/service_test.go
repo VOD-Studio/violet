@@ -9,13 +9,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appshared "blog-api/internal/application/shared"
-	domaingallery "blog-api/internal/domain/gallery"
-	"blog-api/internal/domain/permission"
-	domainpublication "blog-api/internal/domain/publication"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/domain/upload"
-	"blog-api/internal/middleware"
+	appshared "violet-api/internal/application/shared"
+	domaingallery "violet-api/internal/domain/gallery"
+	"violet-api/internal/domain/permission"
+	domainpublication "violet-api/internal/domain/publication"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/domain/upload"
+	"violet-api/internal/middleware"
 )
 
 type fakeGalleryRepo struct {

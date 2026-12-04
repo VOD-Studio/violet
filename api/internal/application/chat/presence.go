@@ -6,8 +6,8 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	domainchat "blog-api/internal/domain/chat"
-	domainshared "blog-api/internal/domain/shared"
+	domainchat "violet-api/internal/domain/chat"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // PresenceReader 报告用户当前是否有活跃的聊天连接。

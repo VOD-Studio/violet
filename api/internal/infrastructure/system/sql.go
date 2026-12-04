@@ -16,8 +16,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	appsystem "blog-api/internal/application/system"
-	domainshared "blog-api/internal/domain/shared"
+	appsystem "violet-api/internal/application/system"
+	domainshared "violet-api/internal/domain/shared"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/lib/pq"
 )

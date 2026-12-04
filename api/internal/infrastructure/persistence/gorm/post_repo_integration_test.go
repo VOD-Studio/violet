@@ -18,8 +18,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	"blog-api/internal/domain/post"
-	domainshared "blog-api/internal/domain/shared"
+	"violet-api/internal/domain/post"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // 这批集成测试连真实 PostgreSQL 并执行真实 migration 文件，

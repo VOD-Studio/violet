@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	domainpresence "blog-api/internal/domain/presence"
+	domainpresence "violet-api/internal/domain/presence"
 )
 
 const sample = `{"protocolVersion":1,"type":"snapshot","connectionId":"01234567-89ab-4cde-8fab-0123456789ab","sequence":1,"observedAt":"2026-10-25T12:30:00.123Z","sources":{"application":{"displayName":"示例应用"},"window":{"title":"示例窗口"},"media":{"sessionId":"11234567-89ab-4cde-8fab-0123456789ab","playerName":"示例播放器","title":"虚构曲目","artist":null,"album":null,"playback":{"state":"playing","durationMs":10000,"positionMs":500,"rate":1}}}}`

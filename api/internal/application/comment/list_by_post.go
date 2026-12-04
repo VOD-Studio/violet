@@ -3,8 +3,8 @@ package comment
 import (
 	"context"
 
-	domain "blog-api/internal/domain/comment"
-	"blog-api/internal/domain/shared"
+	domain "violet-api/internal/domain/comment"
+	"violet-api/internal/domain/shared"
 )
 
 // ListByPost 按文章分页列出评论。匿名黑洞直接返回 []；登录返回 approved ∪ 自己 pending。

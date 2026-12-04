@@ -11,8 +11,8 @@ import (
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
 
-	"blog-api/internal/domain/permission"
-	"blog-api/internal/middleware"
+	"violet-api/internal/domain/permission"
+	"violet-api/internal/middleware"
 )
 
 func newRoutingTestRedis(t *testing.T) *redis.Client {

@@ -4,13 +4,13 @@ import (
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
-	appfriendlink "blog-api/internal/application/friendlink"
-	appshared "blog-api/internal/application/shared"
-	infraauth "blog-api/internal/infrastructure/auth"
-	infraemail "blog-api/internal/infrastructure/email"
-	infrafriendlink "blog-api/internal/infrastructure/friendlink"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	friendlinkhttp "blog-api/internal/interfaces/http/handler/friendlink"
+	appfriendlink "violet-api/internal/application/friendlink"
+	appshared "violet-api/internal/application/shared"
+	infraauth "violet-api/internal/infrastructure/auth"
+	infraemail "violet-api/internal/infrastructure/email"
+	infrafriendlink "violet-api/internal/infrastructure/friendlink"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	friendlinkhttp "violet-api/internal/interfaces/http/handler/friendlink"
 )
 
 type FriendLinkContainer struct {

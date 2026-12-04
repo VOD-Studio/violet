@@ -3,7 +3,7 @@ package tweet
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // CommentRepository 推文评论仓储接口（端口）。

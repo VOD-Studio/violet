@@ -10,8 +10,8 @@ import (
 	"github.com/rs/zerolog/log"
 	"golang.org/x/sync/errgroup"
 
-	domainemoji "blog-api/internal/domain/emoji"
-	"blog-api/internal/infrastructure/bilibili"
+	domainemoji "violet-api/internal/domain/emoji"
+	"violet-api/internal/infrastructure/bilibili"
 )
 
 // SeedResult 种子数据导入结果

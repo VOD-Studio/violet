@@ -17,8 +17,8 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	domainimage "blog-api/internal/domain/image"
-	domainsettings "blog-api/internal/domain/settings"
+	domainimage "violet-api/internal/domain/image"
+	domainsettings "violet-api/internal/domain/settings"
 )
 
 // DiskCache 只管理图片派生缓存，不遍历素材或分片目录。

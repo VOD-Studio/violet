@@ -14,17 +14,17 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	"blog-api/config"
-	appperm "blog-api/internal/application/permission"
-	appstats "blog-api/internal/application/stats"
-	"blog-api/internal/domain/session"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/domain/stats"
-	infraauth "blog-api/internal/infrastructure/auth"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
-	statshttp "blog-api/internal/interfaces/http/handler/stats"
-	"blog-api/internal/interfaces/http/routing"
-	"blog-api/internal/middleware"
+	"violet-api/config"
+	appperm "violet-api/internal/application/permission"
+	appstats "violet-api/internal/application/stats"
+	"violet-api/internal/domain/session"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/domain/stats"
+	infraauth "violet-api/internal/infrastructure/auth"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
+	statshttp "violet-api/internal/interfaces/http/handler/stats"
+	"violet-api/internal/interfaces/http/routing"
+	"violet-api/internal/middleware"
 )
 
 func grantNavigationRole(t *testing.T, db *gorm.DB, name string, codes ...string) {

@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"blog-api/internal/application/mocks"
-	domainuser "blog-api/internal/domain/user"
+	"violet-api/internal/application/mocks"
+	domainuser "violet-api/internal/domain/user"
 	"github.com/stretchr/testify/mock"
 )
 

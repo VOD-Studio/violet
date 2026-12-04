@@ -14,9 +14,9 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"blog-api/internal/brand"
-	domainsettings "blog-api/internal/domain/settings"
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/brand"
+	domainsettings "violet-api/internal/domain/settings"
+	"violet-api/internal/domain/shared"
 )
 
 // OAuthCredentials OAuth 凭据的运行时可变存储。

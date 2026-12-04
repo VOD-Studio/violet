@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"blog-api/internal/version"
+	"violet-api/internal/version"
 )
 
 // HTTPOverview 描述当前 API 实例；重启会清空请求观测，不合并其他副本。

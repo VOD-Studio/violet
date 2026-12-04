@@ -11,14 +11,14 @@ import (
 
 	"github.com/go-playground/validator/v10"
 
-	appcomment "blog-api/internal/application/comment"
-	domaincomment "blog-api/internal/domain/comment"
-	domainpost "blog-api/internal/domain/post"
-	"blog-api/internal/domain/shared"
-	domainuser "blog-api/internal/domain/user"
-	interfacesmw "blog-api/internal/interfaces/http/middleware"
-	"blog-api/internal/interfaces/http/response"
-	"blog-api/internal/middleware"
+	appcomment "violet-api/internal/application/comment"
+	domaincomment "violet-api/internal/domain/comment"
+	domainpost "violet-api/internal/domain/post"
+	"violet-api/internal/domain/shared"
+	domainuser "violet-api/internal/domain/user"
+	interfacesmw "violet-api/internal/interfaces/http/middleware"
+	"violet-api/internal/interfaces/http/response"
+	"violet-api/internal/middleware"
 )
 
 // commentService handler 层依赖的 application service 接口视图。

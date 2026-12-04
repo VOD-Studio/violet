@@ -8,10 +8,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
-	"blog-api/internal/domain/comment"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/domain/tweet"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	"violet-api/internal/domain/comment"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/domain/tweet"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 func sortFixtureIDs() []uuid.UUID {

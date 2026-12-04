@@ -8,10 +8,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	appnote "blog-api/internal/application/note"
-	domainnote "blog-api/internal/domain/note"
-	activity "blog-api/internal/domain/repositoryactivity"
-	"blog-api/internal/domain/shared"
+	appnote "violet-api/internal/application/note"
+	domainnote "violet-api/internal/domain/note"
+	activity "violet-api/internal/domain/repositoryactivity"
+	"violet-api/internal/domain/shared"
 )
 
 type noteRows struct {

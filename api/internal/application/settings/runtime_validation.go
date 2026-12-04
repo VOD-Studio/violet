@@ -5,7 +5,7 @@ import (
 	"math"
 	"slices"
 
-	domainsettings "blog-api/internal/domain/settings"
+	domainsettings "violet-api/internal/domain/settings"
 )
 
 // RuntimeValidationError 携带可定位到表单字段的错误。

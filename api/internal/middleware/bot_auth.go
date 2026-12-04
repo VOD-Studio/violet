@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"strings"
 
-	domainchat "blog-api/internal/domain/chat"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/interfaces/http/response"
+	domainchat "violet-api/internal/domain/chat"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/interfaces/http/response"
 )
 
 // BotLookup bot token 鉴权端口，由 application/chat.BotService 实现。

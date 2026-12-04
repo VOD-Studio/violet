@@ -7,12 +7,12 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	appchat "blog-api/internal/application/chat"
-	domainchat "blog-api/internal/domain/chat"
-	domainshared "blog-api/internal/domain/shared"
-	domainuser "blog-api/internal/domain/user"
-	"blog-api/internal/infrastructure/crypto"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	appchat "violet-api/internal/application/chat"
+	domainchat "violet-api/internal/domain/chat"
+	domainshared "violet-api/internal/domain/shared"
+	domainuser "violet-api/internal/domain/user"
+	"violet-api/internal/infrastructure/crypto"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // BotAvatarUnitOfWork 串行化同一 bot 的头像资料写入并原子提交两张表。

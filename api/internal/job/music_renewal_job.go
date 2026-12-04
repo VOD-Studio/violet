@@ -6,7 +6,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"blog-api/internal/application/music"
+	"violet-api/internal/application/music"
 )
 
 type MusicRenewalJob struct{ service *music.Service }

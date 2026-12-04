@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"blog-api/internal/application/tweet"
+	"violet-api/internal/application/tweet"
 	"github.com/rs/zerolog/log"
 )
 

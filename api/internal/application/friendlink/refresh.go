@@ -7,7 +7,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	domain "blog-api/internal/domain/friendlink"
+	domain "violet-api/internal/domain/friendlink"
 )
 
 // ActivityFetcher 分别探测首页和 RSS；单站点失败只体现在该站快照中。

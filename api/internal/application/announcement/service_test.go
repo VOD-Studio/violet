@@ -9,10 +9,10 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	infraeventbus "blog-api/internal/infrastructure/eventbus"
+	infraeventbus "violet-api/internal/infrastructure/eventbus"
 
-	"blog-api/internal/application/mocks"
-	domain "blog-api/internal/domain/announcement"
+	"violet-api/internal/application/mocks"
+	domain "violet-api/internal/domain/announcement"
 )
 
 func newServiceWithMock() (*Service, *mocks.MockAnnouncementRepository) {

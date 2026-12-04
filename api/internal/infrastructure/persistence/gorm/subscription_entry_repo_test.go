@@ -12,9 +12,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	domainentry "blog-api/internal/domain/subscription_entry"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	domainentry "violet-api/internal/domain/subscription_entry"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // setupEntryTestDB 初始化 SQLite 临时文件库并迁移 subscription_entries 表。

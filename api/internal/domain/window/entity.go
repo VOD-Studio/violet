@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	domainshared "blog-api/internal/domain/shared"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // Condition 窗外的天气状况（受控枚举，前端按它选择雨、雪、晴等画法）

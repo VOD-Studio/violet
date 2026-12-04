@@ -9,12 +9,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appchat "blog-api/internal/application/chat"
-	apptweet "blog-api/internal/application/tweet"
-	domainchat "blog-api/internal/domain/chat"
-	"blog-api/internal/domain/shared"
-	domaintweet "blog-api/internal/domain/tweet"
-	domainuser "blog-api/internal/domain/user"
+	appchat "violet-api/internal/application/chat"
+	apptweet "violet-api/internal/application/tweet"
+	domainchat "violet-api/internal/domain/chat"
+	"violet-api/internal/domain/shared"
+	domaintweet "violet-api/internal/domain/tweet"
+	domainuser "violet-api/internal/domain/user"
 )
 
 type fakeTweetEventReader struct {

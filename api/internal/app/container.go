@@ -9,15 +9,15 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"blog-api/config"
-	appaudit "blog-api/internal/application/audit"
-	authcmd "blog-api/internal/application/auth/command"
-	appprofile "blog-api/internal/application/publicprofile"
-	infraemail "blog-api/internal/infrastructure/email"
-	infraeventbus "blog-api/internal/infrastructure/eventbus"
-	infraimage "blog-api/internal/infrastructure/image"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	profilehttp "blog-api/internal/interfaces/http/handler/publicprofile"
+	"violet-api/config"
+	appaudit "violet-api/internal/application/audit"
+	authcmd "violet-api/internal/application/auth/command"
+	appprofile "violet-api/internal/application/publicprofile"
+	infraemail "violet-api/internal/infrastructure/email"
+	infraeventbus "violet-api/internal/infrastructure/eventbus"
+	infraimage "violet-api/internal/infrastructure/image"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	profilehttp "violet-api/internal/interfaces/http/handler/publicprofile"
 )
 
 type Container struct {

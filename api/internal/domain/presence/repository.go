@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	domainshared "blog-api/internal/domain/shared"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // ErrDeviceNotFound 设备不存在或已撤销。

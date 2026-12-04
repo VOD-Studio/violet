@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appstats "blog-api/internal/application/stats"
-	domainstats "blog-api/internal/domain/stats"
+	appstats "violet-api/internal/application/stats"
+	domainstats "violet-api/internal/domain/stats"
 )
 
 // stubStatsStore 手写 stub，实现 domainstats.StatsStore。

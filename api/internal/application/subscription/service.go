@@ -15,13 +15,13 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	appshared "blog-api/internal/application/shared"
-	"blog-api/internal/domain/shared"
-	domainsubscription "blog-api/internal/domain/subscription"
-	domainentry "blog-api/internal/domain/subscription_entry"
-	"blog-api/internal/middleware"
+	appshared "violet-api/internal/application/shared"
+	"violet-api/internal/domain/shared"
+	domainsubscription "violet-api/internal/domain/subscription"
+	domainentry "violet-api/internal/domain/subscription_entry"
+	"violet-api/internal/middleware"
 
-	apppost "blog-api/internal/application/post"
+	apppost "violet-api/internal/application/post"
 )
 
 // Service 订阅源用例服务。

@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	domain "blog-api/internal/domain/post"
-	"blog-api/internal/domain/shared"
+	domain "violet-api/internal/domain/post"
+	"violet-api/internal/domain/shared"
 )
 
 // PublishDue 在同一事务内领取一批到期文章并更新公开投影。只有提交成功的批次才发送事件。

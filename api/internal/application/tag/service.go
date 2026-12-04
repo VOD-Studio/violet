@@ -9,8 +9,8 @@ import (
 
 	"github.com/google/uuid"
 
-	domainshared "blog-api/internal/domain/shared"
-	domaintag "blog-api/internal/domain/tag"
+	domainshared "violet-api/internal/domain/shared"
+	domaintag "violet-api/internal/domain/tag"
 )
 
 // TagDTO 标签读模型

@@ -9,12 +9,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	domainsubscription "blog-api/internal/domain/subscription"
-	domainentry "blog-api/internal/domain/subscription_entry"
-	"blog-api/internal/domain/shared"
+	domainsubscription "violet-api/internal/domain/subscription"
+	domainentry "violet-api/internal/domain/subscription_entry"
+	"violet-api/internal/domain/shared"
 
-	apppost "blog-api/internal/application/post"
-	appshared "blog-api/internal/application/shared"
+	apppost "violet-api/internal/application/post"
+	appshared "violet-api/internal/application/shared"
 )
 
 // --- FetchOne 依赖的 fake ---

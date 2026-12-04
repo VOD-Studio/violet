@@ -17,9 +17,9 @@ import (
 
 	"github.com/mmcdole/gofeed"
 
-	appsub "blog-api/internal/application/subscription"
-	"blog-api/internal/brand"
-	"blog-api/internal/infrastructure/ssrf"
+	appsub "violet-api/internal/application/subscription"
+	"violet-api/internal/brand"
+	"violet-api/internal/infrastructure/ssrf"
 )
 
 // GoFeedParser 用 mmcdole/gofeed 实现 FeedParser 端口。

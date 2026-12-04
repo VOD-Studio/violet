@@ -3,7 +3,7 @@ package roadmap
 import (
 	"time"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // RelationType 的图约束各自独立，不能跨类型合并检测环。

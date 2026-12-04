@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode"
 
-	domainshared "blog-api/internal/domain/shared"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // leadingCommandTarget 只识别正文开头的提及加斜杠命令，参数中的提及不参与寻址。

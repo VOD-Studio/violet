@@ -5,9 +5,9 @@ import (
 	"context"
 	"regexp"
 
-	domaingithub "blog-api/internal/domain/github"
-	domainsettings "blog-api/internal/domain/settings"
-	"blog-api/internal/domain/shared"
+	domaingithub "violet-api/internal/domain/github"
+	domainsettings "violet-api/internal/domain/settings"
+	"violet-api/internal/domain/shared"
 )
 
 // Service GitHub 数据用例服务

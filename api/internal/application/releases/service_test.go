@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	domainreleases "blog-api/internal/domain/releases"
-	domainsettings "blog-api/internal/domain/settings"
+	domainreleases "violet-api/internal/domain/releases"
+	domainsettings "violet-api/internal/domain/settings"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

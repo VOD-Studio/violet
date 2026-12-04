@@ -15,10 +15,10 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
-	appshared "blog-api/internal/application/shared"
-	domainsettings "blog-api/internal/domain/settings"
-	domainshared "blog-api/internal/domain/shared"
-	domainwindow "blog-api/internal/domain/window"
+	appshared "violet-api/internal/application/shared"
+	domainsettings "violet-api/internal/domain/settings"
+	domainshared "violet-api/internal/domain/shared"
+	domainwindow "violet-api/internal/domain/window"
 )
 
 const (

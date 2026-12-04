@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	domainreleases "blog-api/internal/domain/releases"
+	domainreleases "violet-api/internal/domain/releases"
 )
 
 type releasesRoundTripper func(*http.Request) (*http.Response, error)

@@ -9,10 +9,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	authcmd "blog-api/internal/application/auth/command"
-	appshared "blog-api/internal/application/shared"
-	"blog-api/internal/domain/user"
-	infraauth "blog-api/internal/infrastructure/auth"
+	authcmd "violet-api/internal/application/auth/command"
+	appshared "violet-api/internal/application/shared"
+	"violet-api/internal/domain/user"
+	infraauth "violet-api/internal/infrastructure/auth"
 )
 
 func TestRegistrationIntegration_CorrectPendingEmail(t *testing.T) {

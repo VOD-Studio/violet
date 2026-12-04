@@ -7,7 +7,7 @@ import (
 	"sort"
 	"time"
 
-	activity "blog-api/internal/domain/repositoryactivity"
+	activity "violet-api/internal/domain/repositoryactivity"
 )
 
 const sweepInterval = 24 * time.Hour

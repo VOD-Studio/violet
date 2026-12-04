@@ -3,7 +3,7 @@ package emoji
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // EmojiGroupRepository 表情分组仓储接口

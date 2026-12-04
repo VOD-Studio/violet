@@ -7,9 +7,9 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/domain/user"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/domain/user"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // CreatePendingRegistration 持久化待验证账号和邮箱更正凭据的摘要。

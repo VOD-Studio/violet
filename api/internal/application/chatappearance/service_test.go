@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	domain "blog-api/internal/domain/chatappearance"
+	domain "violet-api/internal/domain/chatappearance"
 )
 
 const userA = "11111111-1111-4111-8111-111111111111"

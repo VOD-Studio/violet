@@ -11,7 +11,7 @@ import (
 	"net/http"
 	"time"
 
-	"blog-api/config"
+	"violet-api/config"
 )
 
 // CSRFCookieMaxAge CSRF double-submit Cookie 的 MaxAge（秒）

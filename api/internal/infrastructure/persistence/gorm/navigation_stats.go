@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/domain/stats"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/domain/stats"
 )
 
 // 查询片段只取自固定白名单；拼接用户的面板名、权限或 SQL 标识符都不安全。

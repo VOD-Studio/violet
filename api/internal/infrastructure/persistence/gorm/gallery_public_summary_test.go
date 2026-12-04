@@ -12,9 +12,9 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	domaingallery "blog-api/internal/domain/gallery"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	domaingallery "violet-api/internal/domain/gallery"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 func TestGalleryPublishedSummaryAndPagesIgnoreWorkingAndWithdrawnRevisions(t *testing.T) {

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	domainreleases "blog-api/internal/domain/releases"
-	activity "blog-api/internal/domain/repositoryactivity"
+	domainreleases "violet-api/internal/domain/releases"
+	activity "violet-api/internal/domain/repositoryactivity"
 )
 
 const (

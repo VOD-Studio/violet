@@ -3,9 +3,9 @@ package routing
 import (
 	"net/http"
 
-	domainsettings "blog-api/internal/domain/settings"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/middleware"
+	domainsettings "violet-api/internal/domain/settings"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/middleware"
 )
 
 type rateBinding struct {

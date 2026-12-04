@@ -4,8 +4,8 @@ package publication
 import (
 	"net/http"
 
-	apppublication "blog-api/internal/application/publication"
-	"blog-api/internal/interfaces/http/response"
+	apppublication "violet-api/internal/application/publication"
+	"violet-api/internal/interfaces/http/response"
 )
 
 const cacheControl = "public, max-age=30, stale-while-revalidate=120"

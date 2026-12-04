@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"sync"
 
-	domainshared "blog-api/internal/domain/shared"
+	domainshared "violet-api/internal/domain/shared"
 	"github.com/rs/zerolog"
 )
 

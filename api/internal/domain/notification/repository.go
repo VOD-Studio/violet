@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	domainshared "blog-api/internal/domain/shared"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // ErrNotFound 通知不存在。

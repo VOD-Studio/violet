@@ -3,8 +3,8 @@ package roadmap
 import (
 	"time"
 
-	appproject "blog-api/internal/application/project"
-	domain "blog-api/internal/domain/roadmap"
+	appproject "violet-api/internal/application/project"
+	domain "violet-api/internal/domain/roadmap"
 )
 
 type LinkDTO struct {

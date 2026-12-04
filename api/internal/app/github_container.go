@@ -1,10 +1,10 @@
 package app
 
 import (
-	appgithub "blog-api/internal/application/github"
-	domainsettings "blog-api/internal/domain/settings"
-	infragithub "blog-api/internal/infrastructure/github"
-	githubhttp "blog-api/internal/interfaces/http/handler/github"
+	appgithub "violet-api/internal/application/github"
+	domainsettings "violet-api/internal/domain/settings"
+	infragithub "violet-api/internal/infrastructure/github"
+	githubhttp "violet-api/internal/interfaces/http/handler/github"
 )
 
 // GitHubContainer GitHub 数据模块容器

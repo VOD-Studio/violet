@@ -6,7 +6,7 @@ import (
 
 	"golang.org/x/net/html"
 
-	"blog-api/internal/application/markdown"
+	"violet-api/internal/application/markdown"
 )
 
 // 文章元信息提取。

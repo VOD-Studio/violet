@@ -3,13 +3,13 @@ package app
 import (
 	"gorm.io/gorm"
 
-	appjournal "blog-api/internal/application/journal"
-	appnote "blog-api/internal/application/note"
-	appactivity "blog-api/internal/application/repositoryactivity"
-	domainsettings "blog-api/internal/domain/settings"
-	infragithub "blog-api/internal/infrastructure/github"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	journalhttp "blog-api/internal/interfaces/http/handler/journal"
+	appjournal "violet-api/internal/application/journal"
+	appnote "violet-api/internal/application/note"
+	appactivity "violet-api/internal/application/repositoryactivity"
+	domainsettings "violet-api/internal/domain/settings"
+	infragithub "violet-api/internal/infrastructure/github"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	journalhttp "violet-api/internal/interfaces/http/handler/journal"
 )
 
 type JournalContainer struct {

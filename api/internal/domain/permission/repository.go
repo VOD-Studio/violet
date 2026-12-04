@@ -3,7 +3,7 @@ package permission
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // PermissionRepository 权限点仓储接口（端口）

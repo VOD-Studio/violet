@@ -3,9 +3,9 @@ package app
 import (
 	"context"
 
-	appmcp "blog-api/internal/application/mcp"
-	domainshared "blog-api/internal/domain/shared"
-	domainuser "blog-api/internal/domain/user"
+	appmcp "violet-api/internal/application/mcp"
+	domainshared "violet-api/internal/domain/shared"
+	domainuser "violet-api/internal/domain/user"
 )
 
 // userFinder 解析操作者只需要按 ID 查用户。

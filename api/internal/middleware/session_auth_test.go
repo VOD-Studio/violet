@@ -9,9 +9,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"blog-api/config"
-	domainshared "blog-api/internal/domain/shared"
-	domainsession "blog-api/internal/domain/session"
+	"violet-api/config"
+	domainshared "violet-api/internal/domain/shared"
+	domainsession "violet-api/internal/domain/session"
 )
 
 // fakeLookup 内存版 SessionLookup，避免依赖 Redis。touched 记录是否被调 Touch。

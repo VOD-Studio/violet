@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"blog-api/internal/application/publicprofile"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	"violet-api/internal/application/publicprofile"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 func TestPublicProfileIntegration_StableMixedCursorAndPrivacy(t *testing.T) {

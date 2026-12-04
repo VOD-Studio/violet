@@ -8,8 +8,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	appseries "blog-api/internal/application/series"
-	domainapitoken "blog-api/internal/domain/api_token"
+	appseries "violet-api/internal/application/series"
+	domainapitoken "violet-api/internal/domain/api_token"
 )
 
 // fakeSeriesToolsService 记录调用的最小桩。

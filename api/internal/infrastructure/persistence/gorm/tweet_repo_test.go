@@ -11,9 +11,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	domainshared "blog-api/internal/domain/shared"
-	domaintweet "blog-api/internal/domain/tweet"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	domainshared "violet-api/internal/domain/shared"
+	domaintweet "violet-api/internal/domain/tweet"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // setupTweetTestDB 镜像 setupSubTestDB：sqlite 临时文件 + AutoMigrate。

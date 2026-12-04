@@ -3,7 +3,7 @@ package roadmap
 import (
 	"time"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 type ItemDeleted struct {

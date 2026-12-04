@@ -10,9 +10,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/domain/upload"
-	newmodel "blog-api/internal/infrastructure/persistence/gorm/model"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/domain/upload"
+	newmodel "violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // UploadSessionRepository 上传会话仓储（复用旧 newmodel.UploadSession）

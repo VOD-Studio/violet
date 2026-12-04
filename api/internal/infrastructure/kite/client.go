@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	appmusic "blog-api/internal/application/music"
-	"blog-api/internal/infrastructure/ssrf"
+	appmusic "violet-api/internal/application/music"
+	"violet-api/internal/infrastructure/ssrf"
 )
 
 type Client struct {

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	domain "blog-api/internal/domain/post"
-	"blog-api/internal/domain/shared"
+	domain "violet-api/internal/domain/post"
+	"violet-api/internal/domain/shared"
 )
 
 // 检索编排：为 MCP 检索 tool（PRD-0006 S1）提供用例层支撑。

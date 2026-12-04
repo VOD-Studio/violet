@@ -10,8 +10,8 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	appshared "blog-api/internal/application/shared"
-	"blog-api/internal/domain/shared"
+	appshared "violet-api/internal/application/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // InMemory 进程内同步事件总线

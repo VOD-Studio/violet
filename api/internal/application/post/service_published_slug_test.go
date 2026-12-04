@@ -7,9 +7,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	domain "blog-api/internal/domain/post"
-	"blog-api/internal/domain/shared"
-	userdomain "blog-api/internal/domain/user"
+	domain "violet-api/internal/domain/post"
+	"violet-api/internal/domain/shared"
+	userdomain "violet-api/internal/domain/user"
 )
 
 // fakePublishedSlugRepo 覆盖 FindBySlug / FindActiveByID，按预设返回文章（或 ErrNotFound）。

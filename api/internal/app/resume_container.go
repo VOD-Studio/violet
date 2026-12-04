@@ -4,13 +4,13 @@ import (
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
-	"blog-api/config"
-	appresume "blog-api/internal/application/resume"
-	appshared "blog-api/internal/application/shared"
-	domainsettings "blog-api/internal/domain/settings"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	"blog-api/internal/infrastructure/resumepdf"
-	resumehttp "blog-api/internal/interfaces/http/handler/resume"
+	"violet-api/config"
+	appresume "violet-api/internal/application/resume"
+	appshared "violet-api/internal/application/shared"
+	domainsettings "violet-api/internal/domain/settings"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	"violet-api/internal/infrastructure/resumepdf"
+	resumehttp "violet-api/internal/interfaces/http/handler/resume"
 )
 
 // ResumeContainer 装配多用户简历模块、私密短链分享与服务端 PDF 导出链路的全部依赖。

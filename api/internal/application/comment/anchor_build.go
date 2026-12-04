@@ -7,8 +7,8 @@ import (
 	"strings"
 	"unicode/utf16"
 
-	domain "blog-api/internal/domain/comment"
-	"blog-api/internal/domain/shared"
+	domain "violet-api/internal/domain/comment"
+	"violet-api/internal/domain/shared"
 )
 
 // ComputeBlockID 计算块纯文本的 block_id（SHA-256 前 8 位 hex）。

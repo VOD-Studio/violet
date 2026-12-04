@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

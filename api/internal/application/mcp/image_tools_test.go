@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appmedia "blog-api/internal/application/media"
-	domainapitoken "blog-api/internal/domain/api_token"
-	domainshared "blog-api/internal/domain/shared"
+	appmedia "violet-api/internal/application/media"
+	domainapitoken "violet-api/internal/domain/api_token"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 type fakeImageService struct {

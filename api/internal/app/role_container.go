@@ -8,15 +8,15 @@ package app
 import (
 	"gorm.io/gorm"
 
-	appperm "blog-api/internal/application/permission"
-	permcmd "blog-api/internal/application/permission/command"
-	permquery "blog-api/internal/application/permission/query"
-	rolecmd "blog-api/internal/application/role/command"
-	rolequery "blog-api/internal/application/role/query"
-	role2 "blog-api/internal/domain/role"
-	infraeventbus "blog-api/internal/infrastructure/eventbus"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	rolehttp "blog-api/internal/interfaces/http/handler/role"
+	appperm "violet-api/internal/application/permission"
+	permcmd "violet-api/internal/application/permission/command"
+	permquery "violet-api/internal/application/permission/query"
+	rolecmd "violet-api/internal/application/role/command"
+	rolequery "violet-api/internal/application/role/query"
+	role2 "violet-api/internal/domain/role"
+	infraeventbus "violet-api/internal/infrastructure/eventbus"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	rolehttp "violet-api/internal/interfaces/http/handler/role"
 )
 
 // RoleContainer role/permission 模块容器

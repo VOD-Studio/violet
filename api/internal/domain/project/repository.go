@@ -3,7 +3,7 @@ package project
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // ProjectRepository 项目仓储接口

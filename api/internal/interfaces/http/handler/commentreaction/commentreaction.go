@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"strconv"
 
-	appcr "blog-api/internal/application/commentreaction"
-	interfacesmw "blog-api/internal/interfaces/http/middleware"
-	"blog-api/internal/interfaces/http/response"
-	"blog-api/internal/middleware"
+	appcr "violet-api/internal/application/commentreaction"
+	interfacesmw "violet-api/internal/interfaces/http/middleware"
+	"violet-api/internal/interfaces/http/response"
+	"violet-api/internal/middleware"
 )
 
 // Handler 评论反应 HTTP handler

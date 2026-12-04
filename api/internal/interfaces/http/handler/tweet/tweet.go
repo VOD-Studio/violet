@@ -11,9 +11,9 @@ import (
 	"net/http"
 	"strings"
 
-	apptweet "blog-api/internal/application/tweet"
-	interfacesmw "blog-api/internal/interfaces/http/middleware"
-	"blog-api/internal/interfaces/http/response"
+	apptweet "violet-api/internal/application/tweet"
+	interfacesmw "violet-api/internal/interfaces/http/middleware"
+	"violet-api/internal/interfaces/http/response"
 )
 
 // Handler 推文 HTTP handler。

@@ -3,10 +3,10 @@
 package app
 
 import (
-	appperm "blog-api/internal/application/permission"
-	infraeventbus "blog-api/internal/infrastructure/eventbus"
+	appperm "violet-api/internal/application/permission"
+	infraeventbus "violet-api/internal/infrastructure/eventbus"
 
-	domainrole "blog-api/internal/domain/role"
+	domainrole "violet-api/internal/domain/role"
 )
 
 // eventRolePermissionsChanged 角色权限变更事件名，与 domain/role 的 NewRolePermissionsChanged 一致。

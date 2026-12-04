@@ -7,8 +7,8 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	domain "blog-api/internal/domain/roadmap"
-	"blog-api/internal/domain/shared"
+	domain "violet-api/internal/domain/roadmap"
+	"violet-api/internal/domain/shared"
 )
 
 type RoadmapSummaryReader struct{ db *gorm.DB }

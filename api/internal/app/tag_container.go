@@ -3,9 +3,9 @@ package app
 import (
 	"gorm.io/gorm"
 
-	apptag "blog-api/internal/application/tag"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	taghttp "blog-api/internal/interfaces/http/handler/tag"
+	apptag "violet-api/internal/application/tag"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	taghttp "violet-api/internal/interfaces/http/handler/tag"
 )
 
 // TagContainer 标签模块容器

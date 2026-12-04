@@ -8,9 +8,9 @@ import (
 	"github.com/PuerkitoBio/goquery"
 	"golang.org/x/net/html"
 
-	"blog-api/internal/application/markdown"
-	domain "blog-api/internal/domain/comment"
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/application/markdown"
+	domain "violet-api/internal/domain/comment"
+	"violet-api/internal/domain/shared"
 )
 
 // 新锚点能力边界（与前端 selection-to-anchor 的 BLOCK_SELECTOR + 不可批注容器选择器

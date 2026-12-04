@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	appseries "blog-api/internal/application/series"
+	appseries "violet-api/internal/application/series"
 )
 
 func TestListPublished_InvalidSource_Returns400(t *testing.T) {

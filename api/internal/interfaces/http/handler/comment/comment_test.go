@@ -17,11 +17,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appcomment "blog-api/internal/application/comment"
-	domaincomment "blog-api/internal/domain/comment"
-	domainshared "blog-api/internal/domain/shared"
-	domainuser "blog-api/internal/domain/user"
-	"blog-api/internal/middleware"
+	appcomment "violet-api/internal/application/comment"
+	domaincomment "violet-api/internal/domain/comment"
+	domainshared "violet-api/internal/domain/shared"
+	domainuser "violet-api/internal/domain/user"
+	"violet-api/internal/middleware"
 )
 
 // stubCommentService 手写 stub，记录调用入参供断言。

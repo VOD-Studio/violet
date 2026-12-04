@@ -1,16 +1,16 @@
 package chat
 
 import (
-	apptweet "blog-api/internal/application/tweet"
+	apptweet "violet-api/internal/application/tweet"
 	"context"
 	"errors"
 
-	domainchat "blog-api/internal/domain/chat"
-	domainmusic "blog-api/internal/domain/music"
-	domainshared "blog-api/internal/domain/shared"
-	domaintweet "blog-api/internal/domain/tweet"
-	domainupload "blog-api/internal/domain/upload"
-	domainuser "blog-api/internal/domain/user"
+	domainchat "violet-api/internal/domain/chat"
+	domainmusic "violet-api/internal/domain/music"
+	domainshared "violet-api/internal/domain/shared"
+	domaintweet "violet-api/internal/domain/tweet"
+	domainupload "violet-api/internal/domain/upload"
+	domainuser "violet-api/internal/domain/user"
 )
 
 // UserRepository 聊天所需的用户查询端口。

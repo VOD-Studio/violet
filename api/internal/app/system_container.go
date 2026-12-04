@@ -7,11 +7,11 @@ import (
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
-	"blog-api/config"
-	appsystem "blog-api/internal/application/system"
-	domainsettings "blog-api/internal/domain/settings"
-	infrasystem "blog-api/internal/infrastructure/system"
-	systemhttp "blog-api/internal/interfaces/http/handler/system"
+	"violet-api/config"
+	appsystem "violet-api/internal/application/system"
+	domainsettings "violet-api/internal/domain/settings"
+	infrasystem "violet-api/internal/infrastructure/system"
+	systemhttp "violet-api/internal/interfaces/http/handler/system"
 )
 
 // SystemContainer 聚合系统面板服务与 HTTP 入口。

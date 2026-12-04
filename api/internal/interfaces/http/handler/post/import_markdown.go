@@ -7,9 +7,9 @@ import (
 	"reflect"
 	"strings"
 
-	apppost "blog-api/internal/application/post"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/interfaces/http/response"
+	apppost "violet-api/internal/application/post"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/interfaces/http/response"
 )
 
 // 显式 null 与不提供字段不同，例如 slug:null 不得悄悄切换成自动命名。

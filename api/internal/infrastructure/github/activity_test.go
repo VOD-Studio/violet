@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	activity "blog-api/internal/domain/repositoryactivity"
+	activity "violet-api/internal/domain/repositoryactivity"
 )
 
 func TestActivityAdapterReadsOnlyPublicMetadata(t *testing.T) {

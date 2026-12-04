@@ -6,11 +6,11 @@ import (
 	"encoding/json"
 	"net/http"
 
-	apppersona "blog-api/internal/application/persona"
-	domainpersona "blog-api/internal/domain/persona"
-	"blog-api/internal/domain/shared"
-	ifmw "blog-api/internal/interfaces/http/middleware"
-	"blog-api/internal/interfaces/http/response"
+	apppersona "violet-api/internal/application/persona"
+	domainpersona "violet-api/internal/domain/persona"
+	"violet-api/internal/domain/shared"
+	ifmw "violet-api/internal/interfaces/http/middleware"
+	"violet-api/internal/interfaces/http/response"
 )
 
 type personaService interface {

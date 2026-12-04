@@ -9,8 +9,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	activity "blog-api/internal/domain/repositoryactivity"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	activity "violet-api/internal/domain/repositoryactivity"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 type RepositoryActivityRepository struct {

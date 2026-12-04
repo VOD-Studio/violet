@@ -11,11 +11,11 @@ import (
 
 	"github.com/go-playground/validator/v10"
 
-	apppost "blog-api/internal/application/post"
-	domainpost "blog-api/internal/domain/post"
-	domainshared "blog-api/internal/domain/shared"
-	interfacesmw "blog-api/internal/interfaces/http/middleware"
-	"blog-api/internal/interfaces/http/response"
+	apppost "violet-api/internal/application/post"
+	domainpost "violet-api/internal/domain/post"
+	domainshared "violet-api/internal/domain/shared"
+	interfacesmw "violet-api/internal/interfaces/http/middleware"
+	"violet-api/internal/interfaces/http/response"
 )
 
 // Handler 文章 HTTP 处理器

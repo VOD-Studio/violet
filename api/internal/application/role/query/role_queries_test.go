@@ -9,11 +9,11 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	approle "blog-api/internal/application/role"
-	"blog-api/internal/application/mocks"
-	"blog-api/internal/application/role/query"
-	"blog-api/internal/domain/permission"
-	"blog-api/internal/domain/role"
+	approle "violet-api/internal/application/role"
+	"violet-api/internal/application/mocks"
+	"violet-api/internal/application/role/query"
+	"violet-api/internal/domain/permission"
+	"violet-api/internal/domain/role"
 )
 
 // now 固定时间戳，便于断言 RFC3339 格式化

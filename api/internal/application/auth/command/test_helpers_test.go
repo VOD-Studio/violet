@@ -3,8 +3,8 @@ package command
 import (
 	"time"
 
-	domainshared "blog-api/internal/domain/shared"
-	domainuser "blog-api/internal/domain/user"
+	domainshared "violet-api/internal/domain/shared"
+	domainuser "violet-api/internal/domain/user"
 )
 
 // testUserID 测试用固定 UUID（ParseID 要求合法 UUID 格式）

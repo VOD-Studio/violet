@@ -7,8 +7,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
-	"blog-api/internal/domain/chat"
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/chat"
+	"violet-api/internal/domain/shared"
 )
 
 func TestNewConversationValidatesRoomTitle(t *testing.T) {

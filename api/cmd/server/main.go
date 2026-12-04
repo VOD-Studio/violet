@@ -11,8 +11,8 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 
-	"blog-api/config"
-	"blog-api/internal/app"
+	"violet-api/config"
+	"violet-api/internal/app"
 )
 
 func main() {
@@ -37,5 +37,5 @@ func initLogger(cfg *config.Config) {
 	} else {
 		zerolog.SetGlobalLevel(zerolog.InfoLevel)
 	}
-	log.Logger = log.With().Str("service", "blog-api").Logger()
+	log.Logger = log.With().Str("service", "violet-api").Logger()
 }

@@ -11,16 +11,16 @@ import (
 
 	"github.com/go-playground/validator/v10"
 
-	"blog-api/config"
-	authcmd "blog-api/internal/application/auth/command"
-	authquery "blog-api/internal/application/auth/query"
-	appsettings "blog-api/internal/application/settings"
-	domainsettings "blog-api/internal/domain/settings"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/domain/user"
-	interfacesmw "blog-api/internal/interfaces/http/middleware"
-	"blog-api/internal/interfaces/http/response"
-	"blog-api/internal/middleware"
+	"violet-api/config"
+	authcmd "violet-api/internal/application/auth/command"
+	authquery "violet-api/internal/application/auth/query"
+	appsettings "violet-api/internal/application/settings"
+	domainsettings "violet-api/internal/domain/settings"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/domain/user"
+	interfacesmw "violet-api/internal/interfaces/http/middleware"
+	"violet-api/internal/interfaces/http/response"
+	"violet-api/internal/middleware"
 )
 
 // Handler auth HTTP 处理器（DDD 版）

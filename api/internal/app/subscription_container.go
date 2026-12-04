@@ -3,13 +3,13 @@ package app
 import (
 	"gorm.io/gorm"
 
-	apppost "blog-api/internal/application/post"
-	appshared "blog-api/internal/application/shared"
-	appsub "blog-api/internal/application/subscription"
-	domainsubscription "blog-api/internal/domain/subscription"
-	infrafeed "blog-api/internal/infrastructure/feed"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	subscriptionhttp "blog-api/internal/interfaces/http/handler/subscription"
+	apppost "violet-api/internal/application/post"
+	appshared "violet-api/internal/application/shared"
+	appsub "violet-api/internal/application/subscription"
+	domainsubscription "violet-api/internal/domain/subscription"
+	infrafeed "violet-api/internal/infrastructure/feed"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	subscriptionhttp "violet-api/internal/interfaces/http/handler/subscription"
 )
 
 // SubscriptionContainer 订阅模块容器。

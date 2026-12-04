@@ -5,11 +5,11 @@ import (
 	"crypto/sha256"
 	"net/http"
 
-	"blog-api/config"
-	appsiteimpression "blog-api/internal/application/siteimpression"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	siteimpressionhttp "blog-api/internal/interfaces/http/handler/siteimpression"
-	"blog-api/internal/middleware"
+	"violet-api/config"
+	appsiteimpression "violet-api/internal/application/siteimpression"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	siteimpressionhttp "violet-api/internal/interfaces/http/handler/siteimpression"
+	"violet-api/internal/middleware"
 
 	"gorm.io/gorm"
 )

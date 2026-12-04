@@ -7,10 +7,10 @@ import (
 
 	"gorm.io/gorm"
 
-	domainshared "blog-api/internal/domain/shared"
-	domainuser "blog-api/internal/domain/user"
-	domainuseradmin "blog-api/internal/domain/useradmin"
-	newmodel "blog-api/internal/infrastructure/persistence/gorm/model"
+	domainshared "violet-api/internal/domain/shared"
+	domainuser "violet-api/internal/domain/user"
+	domainuseradmin "violet-api/internal/domain/useradmin"
+	newmodel "violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // AdminUserStore 实现领域 AdminUserStore 端口

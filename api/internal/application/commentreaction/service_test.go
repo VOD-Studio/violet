@@ -13,10 +13,10 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	appcr "blog-api/internal/application/commentreaction"
-	domaincr "blog-api/internal/domain/commentreaction"
-	persistence "blog-api/internal/infrastructure/persistence/gorm"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	appcr "violet-api/internal/application/commentreaction"
+	domaincr "violet-api/internal/domain/commentreaction"
+	persistence "violet-api/internal/infrastructure/persistence/gorm"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 func TestService_RecentUsersAvailableToAnonymousViewer(t *testing.T) {

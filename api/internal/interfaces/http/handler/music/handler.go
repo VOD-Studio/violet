@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"net/http"
 
-	appmusic "blog-api/internal/application/music"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/interfaces/http/response"
-	"blog-api/internal/middleware"
+	appmusic "violet-api/internal/application/music"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/interfaces/http/response"
+	"violet-api/internal/middleware"
 )
 
 type Handler struct{ svc *appmusic.Service }

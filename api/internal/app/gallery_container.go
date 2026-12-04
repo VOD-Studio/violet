@@ -1,11 +1,11 @@
 package app
 
 import (
-	appgallery "blog-api/internal/application/gallery"
-	appshared "blog-api/internal/application/shared"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	galleryhttp "blog-api/internal/interfaces/http/handler/gallery"
-	"blog-api/internal/middleware"
+	appgallery "violet-api/internal/application/gallery"
+	appshared "violet-api/internal/application/shared"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	galleryhttp "violet-api/internal/interfaces/http/handler/gallery"
+	"violet-api/internal/middleware"
 
 	"gorm.io/gorm"
 )

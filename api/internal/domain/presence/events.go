@@ -1,6 +1,6 @@
 package presence
 
-import domainshared "blog-api/internal/domain/shared"
+import domainshared "violet-api/internal/domain/shared"
 
 // DeviceAuthorized 设备凭证已签发事件；凭证生命周期需要审计。
 type DeviceAuthorized struct {

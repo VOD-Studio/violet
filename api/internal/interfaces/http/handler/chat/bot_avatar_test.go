@@ -19,14 +19,14 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 
-	appchat "blog-api/internal/application/chat"
-	appmedia "blog-api/internal/application/media"
-	domainchat "blog-api/internal/domain/chat"
-	domainshared "blog-api/internal/domain/shared"
-	domainupload "blog-api/internal/domain/upload"
-	domainuser "blog-api/internal/domain/user"
-	"blog-api/internal/infrastructure/storage"
-	"blog-api/internal/middleware"
+	appchat "violet-api/internal/application/chat"
+	appmedia "violet-api/internal/application/media"
+	domainchat "violet-api/internal/domain/chat"
+	domainshared "violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
+	domainuser "violet-api/internal/domain/user"
+	"violet-api/internal/infrastructure/storage"
+	"violet-api/internal/middleware"
 )
 
 type avatarBotStore struct {

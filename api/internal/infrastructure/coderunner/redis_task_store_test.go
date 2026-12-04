@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	domaincoderunner "blog-api/internal/domain/coderunner"
-	domainshared "blog-api/internal/domain/shared"
+	domaincoderunner "violet-api/internal/domain/coderunner"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // newTestTaskStore 启动 miniredis 并返回 store 句柄。

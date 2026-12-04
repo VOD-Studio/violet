@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	domainshared "blog-api/internal/domain/shared"
+	domainshared "violet-api/internal/domain/shared"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 )

@@ -3,8 +3,8 @@ package routing
 import (
 	"github.com/go-chi/chi/v5"
 
-	domainapitoken "blog-api/internal/domain/api_token"
-	"blog-api/internal/middleware"
+	domainapitoken "violet-api/internal/domain/api_token"
+	"violet-api/internal/middleware"
 )
 
 func registerOMPUsageIngestRoute(r chi.Router, d *Deps) {

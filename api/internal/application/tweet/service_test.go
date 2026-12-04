@@ -9,12 +9,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	applp "blog-api/internal/application/linkpreview"
-	appshared "blog-api/internal/application/shared"
-	"blog-api/internal/domain/shared"
-	domaintweet "blog-api/internal/domain/tweet"
-	domainuser "blog-api/internal/domain/user"
-	"blog-api/internal/middleware"
+	applp "violet-api/internal/application/linkpreview"
+	appshared "violet-api/internal/application/shared"
+	"violet-api/internal/domain/shared"
+	domaintweet "violet-api/internal/domain/tweet"
+	domainuser "violet-api/internal/domain/user"
+	"violet-api/internal/middleware"
 )
 
 // --- 测试替身 ---

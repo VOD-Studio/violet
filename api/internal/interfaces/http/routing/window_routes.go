@@ -3,7 +3,7 @@ package routing
 import (
 	"github.com/go-chi/chi/v5"
 
-	"blog-api/internal/middleware"
+	"violet-api/internal/middleware"
 )
 
 // registerWindowPublicRoutes 注册窗的公开读取与敲窗端点；敲窗按访客每小时一次。

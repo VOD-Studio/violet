@@ -9,8 +9,8 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	domainlink "blog-api/internal/domain/linkpreview"
-	"blog-api/internal/domain/shared"
+	domainlink "violet-api/internal/domain/linkpreview"
+	"violet-api/internal/domain/shared"
 )
 
 const (

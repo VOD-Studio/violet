@@ -9,9 +9,9 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	appshared "blog-api/internal/application/shared"
-	domainpresence "blog-api/internal/domain/presence"
-	domainshared "blog-api/internal/domain/shared"
+	appshared "violet-api/internal/application/shared"
+	domainpresence "violet-api/internal/domain/presence"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // IngestPath 设备上报的 WebSocket 路由；签发凭证时随结果返回，客户端拼成完整 wss:// 地址。

@@ -13,9 +13,9 @@ import (
 	"time"
 	"unicode/utf16"
 
-	apptweet "blog-api/internal/application/tweet"
-	"blog-api/internal/domain/tweet"
-	"blog-api/internal/infrastructure/ssrf"
+	apptweet "violet-api/internal/application/tweet"
+	"violet-api/internal/domain/tweet"
+	"violet-api/internal/infrastructure/ssrf"
 )
 
 const maxJSONBytes = 2 << 20

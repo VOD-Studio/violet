@@ -11,8 +11,8 @@ import (
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/version"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/version"
 )
 
 // snapshotKey Redis 存储历史采样点的 key

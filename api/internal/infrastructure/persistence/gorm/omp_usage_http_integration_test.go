@@ -15,16 +15,16 @@ import (
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
 
-	"blog-api/config"
-	appusage "blog-api/internal/application/omp_usage"
-	domainapitoken "blog-api/internal/domain/api_token"
-	domainusage "blog-api/internal/domain/omp_usage"
-	domainsession "blog-api/internal/domain/session"
-	infraauth "blog-api/internal/infrastructure/auth"
-	inframcp "blog-api/internal/infrastructure/mcp"
-	usagehttp "blog-api/internal/interfaces/http/handler/omp_usage"
-	"blog-api/internal/interfaces/http/routing"
-	"blog-api/internal/middleware"
+	"violet-api/config"
+	appusage "violet-api/internal/application/omp_usage"
+	domainapitoken "violet-api/internal/domain/api_token"
+	domainusage "violet-api/internal/domain/omp_usage"
+	domainsession "violet-api/internal/domain/session"
+	infraauth "violet-api/internal/infrastructure/auth"
+	inframcp "violet-api/internal/infrastructure/mcp"
+	usagehttp "violet-api/internal/interfaces/http/handler/omp_usage"
+	"violet-api/internal/interfaces/http/routing"
+	"violet-api/internal/middleware"
 )
 
 type usageHTTPFixture struct {

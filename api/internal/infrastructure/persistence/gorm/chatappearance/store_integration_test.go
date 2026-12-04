@@ -14,7 +14,7 @@ import (
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 
-	domain "blog-api/internal/domain/chatappearance"
+	domain "violet-api/internal/domain/chatappearance"
 )
 
 // 仅显式开启:必须使用专用测试库,严禁指向生产 DSN。

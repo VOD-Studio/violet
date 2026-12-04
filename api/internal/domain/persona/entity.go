@@ -8,7 +8,7 @@ import (
 
 	"golang.org/x/text/language"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // Persona 是一份可长期编辑、包含多个语言版本的人设档案。

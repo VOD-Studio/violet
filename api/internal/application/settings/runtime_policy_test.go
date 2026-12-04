@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	domainsettings "blog-api/internal/domain/settings"
-	"blog-api/internal/domain/shared"
+	domainsettings "violet-api/internal/domain/settings"
+	"violet-api/internal/domain/shared"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

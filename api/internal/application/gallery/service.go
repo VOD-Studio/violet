@@ -8,13 +8,13 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	appshared "blog-api/internal/application/shared"
-	domaingallery "blog-api/internal/domain/gallery"
-	"blog-api/internal/domain/permission"
-	domainpublication "blog-api/internal/domain/publication"
-	"blog-api/internal/domain/shared"
-	domainupload "blog-api/internal/domain/upload"
-	"blog-api/internal/middleware"
+	appshared "violet-api/internal/application/shared"
+	domaingallery "violet-api/internal/domain/gallery"
+	"violet-api/internal/domain/permission"
+	domainpublication "violet-api/internal/domain/publication"
+	"violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
+	"violet-api/internal/middleware"
 )
 
 // Service 编排图集工作稿的创建、读取与完整保存。

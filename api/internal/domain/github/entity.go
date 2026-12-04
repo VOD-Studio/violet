@@ -4,7 +4,7 @@ package github
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // ContributionData GitHub 贡献数据

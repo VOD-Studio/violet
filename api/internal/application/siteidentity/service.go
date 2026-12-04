@@ -9,8 +9,8 @@ import (
 	"net/url"
 	"strings"
 
-	domainsettings "blog-api/internal/domain/settings"
-	"blog-api/internal/domain/shared"
+	domainsettings "violet-api/internal/domain/settings"
+	"violet-api/internal/domain/shared"
 )
 
 const (

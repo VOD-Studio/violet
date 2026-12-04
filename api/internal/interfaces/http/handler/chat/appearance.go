@@ -5,11 +5,11 @@ import (
 	"mime"
 	"net/http"
 
-	appappearance "blog-api/internal/application/chatappearance"
-	domainappearance "blog-api/internal/domain/chatappearance"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/interfaces/http/handler/chatappearanceinput"
-	"blog-api/internal/interfaces/http/response"
+	appappearance "violet-api/internal/application/chatappearance"
+	domainappearance "violet-api/internal/domain/chatappearance"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/interfaces/http/handler/chatappearanceinput"
+	"violet-api/internal/interfaces/http/response"
 )
 
 // WithAppearanceService 以装饰器方式注入可选外观服务,不改动 chat 服务的构造函数。

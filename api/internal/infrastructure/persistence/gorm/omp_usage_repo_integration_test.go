@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	domain "blog-api/internal/domain/omp_usage"
+	domain "violet-api/internal/domain/omp_usage"
 
 	"github.com/stretchr/testify/require"
 )

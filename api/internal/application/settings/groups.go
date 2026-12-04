@@ -4,7 +4,7 @@ package settings
 import (
 	"encoding/json"
 
-	domainsettings "blog-api/internal/domain/settings"
+	domainsettings "violet-api/internal/domain/settings"
 )
 
 // 本文件定义 admin 分组视图。

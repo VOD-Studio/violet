@@ -7,10 +7,10 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	apppost "blog-api/internal/application/post"
-	"blog-api/internal/domain/post"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	apppost "violet-api/internal/application/post"
+	"violet-api/internal/domain/post"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // WithinMarkdownImport 复用普通文章仓储的正文、标签关系及版本写入。

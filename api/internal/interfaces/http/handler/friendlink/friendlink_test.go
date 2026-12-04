@@ -11,11 +11,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appfriendlink "blog-api/internal/application/friendlink"
-	domainshared "blog-api/internal/domain/shared"
-	domainuser "blog-api/internal/domain/user"
-	ifmw "blog-api/internal/interfaces/http/middleware"
-	"blog-api/internal/middleware"
+	appfriendlink "violet-api/internal/application/friendlink"
+	domainshared "violet-api/internal/domain/shared"
+	domainuser "violet-api/internal/domain/user"
+	ifmw "violet-api/internal/interfaces/http/middleware"
+	"violet-api/internal/middleware"
 )
 
 // stubFriendlinkService 手写 stub，记录调用入参供断言。

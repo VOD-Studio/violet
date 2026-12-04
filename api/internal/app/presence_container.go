@@ -3,10 +3,10 @@ package app
 import (
 	"gorm.io/gorm"
 
-	apppresence "blog-api/internal/application/presence"
-	appshared "blog-api/internal/application/shared"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	presencehttp "blog-api/internal/interfaces/http/handler/presence"
+	apppresence "violet-api/internal/application/presence"
+	appshared "violet-api/internal/application/shared"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	presencehttp "violet-api/internal/interfaces/http/handler/presence"
 )
 
 type PresenceContainer struct {

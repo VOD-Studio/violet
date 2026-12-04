@@ -5,8 +5,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"blog-api/internal/domain/shared"
-	domaintweet "blog-api/internal/domain/tweet"
+	"violet-api/internal/domain/shared"
+	domaintweet "violet-api/internal/domain/tweet"
 )
 
 const detailContextQuoteLimit = 6

@@ -38,7 +38,7 @@ ARG API_VERSION=dev
 
 # 构建 server 与 migrate 两个二进制，ldflags 去除调试信息减小体积
 RUN --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w -X blog-api/internal/version.Version=${API_VERSION#v}" -o /server ./cmd/server && \
+    CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w -X violet-api/internal/version.Version=${API_VERSION#v}" -o /server ./cmd/server && \
     CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /migrate ./cmd/migrate
 
 # 阶段2: 运行时，保留 shell 与 wget 以便健康检查和调试

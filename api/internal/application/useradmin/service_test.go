@@ -10,11 +10,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	infraeventbus "blog-api/internal/infrastructure/eventbus"
+	infraeventbus "violet-api/internal/infrastructure/eventbus"
 
-	domainsession "blog-api/internal/domain/session"
-	"blog-api/internal/domain/shared"
-	domainuser "blog-api/internal/domain/user"
+	domainsession "violet-api/internal/domain/session"
+	"violet-api/internal/domain/shared"
+	domainuser "violet-api/internal/domain/user"
 )
 
 // fakeStore AdminUserStore 的内存 stub，记录调用参数与返回值。

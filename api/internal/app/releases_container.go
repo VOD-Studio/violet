@@ -1,10 +1,10 @@
 package app
 
 import (
-	appreleases "blog-api/internal/application/releases"
-	domainsettings "blog-api/internal/domain/settings"
-	infragithub "blog-api/internal/infrastructure/github"
-	releaseshttp "blog-api/internal/interfaces/http/handler/releases"
+	appreleases "violet-api/internal/application/releases"
+	domainsettings "violet-api/internal/domain/settings"
+	infragithub "violet-api/internal/infrastructure/github"
+	releaseshttp "violet-api/internal/interfaces/http/handler/releases"
 
 	"github.com/redis/go-redis/v9"
 )

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // PDFExportStatus 简历 PDF 缓存记录状态受控枚举。

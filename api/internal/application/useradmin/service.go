@@ -8,11 +8,11 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	appshared "blog-api/internal/application/shared"
-	domainapitoken "blog-api/internal/domain/api_token"
-	"blog-api/internal/domain/shared"
-	domainuser "blog-api/internal/domain/user"
-	domainuseradmin "blog-api/internal/domain/useradmin"
+	appshared "violet-api/internal/application/shared"
+	domainapitoken "violet-api/internal/domain/api_token"
+	"violet-api/internal/domain/shared"
+	domainuser "violet-api/internal/domain/user"
+	domainuseradmin "violet-api/internal/domain/useradmin"
 )
 
 // ListFilter 用户列表筛选条件（别名 domain 类型）

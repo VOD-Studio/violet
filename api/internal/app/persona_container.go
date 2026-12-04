@@ -1,9 +1,9 @@
 package app
 
 import (
-	apppersona "blog-api/internal/application/persona"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	personahttp "blog-api/internal/interfaces/http/handler/persona"
+	apppersona "violet-api/internal/application/persona"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	personahttp "violet-api/internal/interfaces/http/handler/persona"
 
 	"gorm.io/gorm"
 )

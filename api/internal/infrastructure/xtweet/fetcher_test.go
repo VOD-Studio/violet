@@ -11,8 +11,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	apptweet "blog-api/internal/application/tweet"
-	"blog-api/internal/domain/tweet"
+	apptweet "violet-api/internal/application/tweet"
+	"violet-api/internal/domain/tweet"
 	"github.com/stretchr/testify/require"
 )
 

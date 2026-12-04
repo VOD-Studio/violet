@@ -11,10 +11,10 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	appgallery "blog-api/internal/application/gallery"
-	domaingallery "blog-api/internal/domain/gallery"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	appgallery "violet-api/internal/application/gallery"
+	domaingallery "violet-api/internal/domain/gallery"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 func TestGalleryRepositoryCreatePersistsRequiredWorkingRevisionWithoutUpdate(t *testing.T) {

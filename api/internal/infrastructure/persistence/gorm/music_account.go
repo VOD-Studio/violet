@@ -8,8 +8,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"blog-api/internal/domain/music"
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/music"
+	"violet-api/internal/domain/shared"
 )
 
 type MusicRepository struct{ db *gorm.DB }

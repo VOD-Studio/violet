@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // BotReplyStatus 描述一条 bot 回复的生成阶段。

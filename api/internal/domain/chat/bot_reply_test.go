@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	chat "blog-api/internal/domain/chat"
-	shared "blog-api/internal/domain/shared"
+	chat "violet-api/internal/domain/chat"
+	shared "violet-api/internal/domain/shared"
 )
 
 func TestBotReplyLifecycle(t *testing.T) {

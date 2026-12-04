@@ -6,8 +6,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"blog-api/internal/domain/music"
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/music"
+	"violet-api/internal/domain/shared"
 )
 
 func (s *Service) Featured(ctx context.Context) ([]music.FeaturedPlaylist, error) {

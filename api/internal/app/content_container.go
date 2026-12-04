@@ -4,14 +4,14 @@ import (
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
-	appann "blog-api/internal/application/announcement"
-	appproj "blog-api/internal/application/project"
-	appreleases "blog-api/internal/application/releases"
-	approadmap "blog-api/internal/application/roadmap"
-	appshared "blog-api/internal/application/shared"
-	infragithub "blog-api/internal/infrastructure/github"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	contenthttp "blog-api/internal/interfaces/http/handler/content"
+	appann "violet-api/internal/application/announcement"
+	appproj "violet-api/internal/application/project"
+	appreleases "violet-api/internal/application/releases"
+	approadmap "violet-api/internal/application/roadmap"
+	appshared "violet-api/internal/application/shared"
+	infragithub "violet-api/internal/infrastructure/github"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	contenthttp "violet-api/internal/interfaces/http/handler/content"
 )
 
 // ContentContainer announcement + project 模块容器

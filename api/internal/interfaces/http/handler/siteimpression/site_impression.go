@@ -4,9 +4,9 @@ package siteimpression
 import (
 	"net/http"
 
-	"blog-api/config"
-	appsiteimpression "blog-api/internal/application/siteimpression"
-	"blog-api/internal/interfaces/http/response"
+	"violet-api/config"
+	appsiteimpression "violet-api/internal/application/siteimpression"
+	"violet-api/internal/interfaces/http/response"
 )
 
 const (

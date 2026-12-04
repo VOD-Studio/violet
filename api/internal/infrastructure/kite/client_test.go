@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appmusic "blog-api/internal/application/music"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/kite"
+	appmusic "violet-api/internal/application/music"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/kite"
 )
 
 func TestPublicMusicNeverForwardsAccountCookie(t *testing.T) {

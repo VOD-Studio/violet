@@ -17,13 +17,13 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	appapitoken "blog-api/internal/application/api_token"
-	appshared "blog-api/internal/application/shared"
-	domainapitoken "blog-api/internal/domain/api_token"
-	inframcp "blog-api/internal/infrastructure/mcp"
-	persist "blog-api/internal/infrastructure/persistence/gorm"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
-	"blog-api/internal/middleware"
+	appapitoken "violet-api/internal/application/api_token"
+	appshared "violet-api/internal/application/shared"
+	domainapitoken "violet-api/internal/domain/api_token"
+	inframcp "violet-api/internal/infrastructure/mcp"
+	persist "violet-api/internal/infrastructure/persistence/gorm"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
+	"violet-api/internal/middleware"
 )
 
 func setupUpdateHandler(t *testing.T) (*Handler, *persist.APITokenRepository, *domainapitoken.PAT, string) {

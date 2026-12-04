@@ -11,9 +11,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	domainsub "blog-api/internal/domain/subscription"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	domainsub "violet-api/internal/domain/subscription"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // setupSubTestDB 镜像 setupTokenTestDB：sqlite 临时文件 + AutoMigrate。

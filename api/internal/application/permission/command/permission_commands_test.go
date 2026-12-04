@@ -8,9 +8,9 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	"blog-api/internal/application/mocks"
-	"blog-api/internal/application/permission/command"
-	"blog-api/internal/domain/permission"
+	"violet-api/internal/application/mocks"
+	"violet-api/internal/application/permission/command"
+	"violet-api/internal/domain/permission"
 )
 
 func TestCreatePermissionHandler_Success(t *testing.T) {

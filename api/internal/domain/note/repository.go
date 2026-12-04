@@ -3,7 +3,7 @@ package note
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // BrowseFilter 公开流筛选条件；零值表示不过滤。

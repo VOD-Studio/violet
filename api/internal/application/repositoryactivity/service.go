@@ -7,9 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"blog-api/internal/domain/project"
-	activity "blog-api/internal/domain/repositoryactivity"
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/project"
+	activity "violet-api/internal/domain/repositoryactivity"
+	"violet-api/internal/domain/shared"
 )
 
 const (
