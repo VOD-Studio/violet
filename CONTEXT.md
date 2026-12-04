@@ -236,6 +236,9 @@ _Avoid_: 把评论检索塞进文章 server（评论是独立 bounded context）
 **violet-comments（评论检索与发表通道）**:承载已审核读者反馈的检索，以及经授权的 AI 评论与批注发表。评论与文章属于独立领域；授予访问权限的站内用户不等同于发言的 AI 评论者。
 _Avoid_: 评论 server（未点明检索/反馈语义）；把写入写成「冒充 PAT 持有人」
 
+**violet-resumes（简历工作稿域 server）**:`/api/v1/mcp/resumes`，PAT `resumes:read/write`，独立限流 `mcp-resumes`。仅暴露 PAT 持有人本人的工作稿读取、历史快照查询、`tailor_resume_for_jd` Prompt 与带乐观锁的 `update_resume_draft`；绝不直接发布、修改公开主简历或管理私密短链。
+_Avoid_: 在 MCP 中暴露简历发布或分享链接写操作（所有对外公开动作必须经用户站内确认）
+
 **写作改进闭环（S1+S2+S3 组合）**:读者批注/评论 → S3 检索反馈（含锚点选区原文 `anchor.selected_text`）→ agent 理解"读者对原文 X 的反馈是 Y"→ S1 get_post 读草稿 / S2 reader 读已发布全文 → agent 起草改进 → update_post 写回；亦可经 S3 写入工具以明确的 AI 评论者身份回复读者。S3 是闭环的"反馈数据接入 + AI 回复"环（人工审核仍归后台 UI）。
 
 **AI 评论者（AI Commenter）**:

@@ -197,6 +197,7 @@ func buildRoutingDeps(cfg *config.Config, redisClient *redis.Client, c *Containe
 			Comments: c.MCP.CommentsHandler,
 			Notes:    c.MCP.NotesHandler,
 			Roadmap:  c.MCP.RoadmapHandler,
+			Resumes:  c.MCP.ResumesHandler,
 		},
 	}
 }

@@ -11,6 +11,7 @@ import (
 	appnote "blog-api/internal/application/note"
 	apppost "blog-api/internal/application/post"
 	appproject "blog-api/internal/application/project"
+	appresume "blog-api/internal/application/resume"
 	approadmap "blog-api/internal/application/roadmap"
 	appseries "blog-api/internal/application/series"
 	appsub "blog-api/internal/application/subscription"
@@ -19,7 +20,7 @@ import (
 	inframcp "blog-api/internal/infrastructure/mcp"
 )
 
-// MCPContainer MCP 服务器容器（ADR-0007 + ADR-0008 + PRD-0008：六个独立 server）。
+// MCPContainer MCP 服务器容器（ADR-0007 + ADR-0008 + PRD-0008 + #879：七个独立 server）。
 //
 // PostHandler 挂 /api/v1/mcp（文章 CRUD + 检索，PAT 鉴权，低风险），
 // ScraperHandler 挂 /api/v1/mcp/scraper（抓取 + 订阅，PAT 鉴权，高风险，可独立限流），
@@ -27,7 +28,8 @@ import (
 // CommentsHandler 挂 /api/v1/mcp/comments（评论检索+写入，PAT comments:read/write，评论独立 bounded context）。
 // NotesHandler 挂 /api/v1/mcp/notes（笔记写入，PAT notes:read/write/publish，AI 会话沉淀运输层）。
 // RoadmapHandler 挂 /api/v1/mcp/roadmap（项目路线图读写，PAT roadmap:read/write，写还需持有人有 project:update）。
-// 五个 PAT handler 用 auth.RequireBearerToken 包裹；PublicHandler 裸 handler（匿名）。
+// ResumesHandler 挂 /api/v1/mcp/resumes（个人简历工作稿读取与润色写回，PAT resumes:read/write，绝不直发）。
+// 六个 PAT handler 用 auth.RequireBearerToken 包裹；PublicHandler 裸 handler（匿名）。
 type MCPContainer struct {
 	PostHandler     http.Handler
 	ScraperHandler  http.Handler
@@ -35,14 +37,15 @@ type MCPContainer struct {
 	CommentsHandler http.Handler
 	NotesHandler    http.Handler
 	RoadmapHandler  http.Handler
+	ResumesHandler  http.Handler
 }
 
 // NewMCPContainer 装配 MCP 服务器。
 //
 // tokenLookup 来自 PAT 模块（apiTokenContainer.TokenLookup），
-// postSvc/tagSvc/subSvc/commentSvc 来自各域模块；
+// postSvc/tagSvc/subSvc/commentSvc/resumeSvc 来自各域模块；
 // roadmapSvc/relationSvc/projectSvc/operators 供路线图 server 使用。
-func NewMCPContainer(tokenLookup domainapitoken.TokenLookup, postSvc *apppost.Service, tagSvc *apptag.Service, subSvc *appsub.Service, commentSvc *appcomment.Service, seriesSvc *appseries.Service, noteSvc *appnote.Service, uploadSvc *appmedia.UploadService, roadmapSvc *approadmap.Service, relationSvc *approadmap.RelationService, projectSvc *appproject.Service, operators appmcp.OperatorResolver) *MCPContainer {
+func NewMCPContainer(tokenLookup domainapitoken.TokenLookup, postSvc *apppost.Service, tagSvc *apptag.Service, subSvc *appsub.Service, commentSvc *appcomment.Service, seriesSvc *appseries.Service, noteSvc *appnote.Service, uploadSvc *appmedia.UploadService, roadmapSvc *approadmap.Service, relationSvc *approadmap.RelationService, projectSvc *appproject.Service, operators appmcp.OperatorResolver, resumeSvc *appresume.Service, permChecker appmcp.ResumePermissionChecker) *MCPContainer {
 	verifier := inframcp.NewPATVerifier(tokenLookup)
 	robots := inframcp.NewRobotsChecker()
 
@@ -67,6 +70,8 @@ func NewMCPContainer(tokenLookup domainapitoken.TokenLookup, postSvc *apppost.Se
 	notesServer := appmcp.NewNotesServer(noteTools)
 	// 路线图 server（10 个 tool；写入以 PAT 持有人身份走路线图服务，由其校验 project:update）
 	roadmapServer := appmcp.NewRoadmapServer(appmcp.NewRoadmapTools(roadmapSvc, relationSvc, projectSvc, operators))
+	// 简历 server（4 个草稿读写 tool + 1 个 JD 润色 prompt；仅操作 PAT 持有人工作稿，实时校验 resume:self 且绝不直发）
+	resumesServer := appmcp.NewResumesServer(appmcp.NewResumeTools(resumeSvc, operators, permChecker))
 
 	auth := mcpauth.RequireBearerToken(verifier.Verify, nil)
 	return &MCPContainer{
@@ -77,5 +82,6 @@ func NewMCPContainer(tokenLookup domainapitoken.TokenLookup, postSvc *apppost.Se
 		CommentsHandler: auth(appmcp.StreamableHandler(commentsServer)),
 		NotesHandler:    auth(appmcp.StreamableHandler(notesServer)),
 		RoadmapHandler:  auth(appmcp.StreamableHandler(roadmapServer)),
+		ResumesHandler:  auth(appmcp.StreamableHandler(resumesServer)),
 	}
 }

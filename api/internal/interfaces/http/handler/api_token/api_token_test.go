@@ -77,4 +77,6 @@ func TestCreateTokenRequest_AcceptsEveryDomainScope(t *testing.T) {
 	}
 	assert.Contains(t, scopes, domainapitoken.ScopeRoadmapRead)
 	assert.Contains(t, scopes, domainapitoken.ScopeRoadmapWrite)
+	assert.Contains(t, scopes, domainapitoken.ScopeResumesRead)
+	assert.Contains(t, scopes, domainapitoken.ScopeResumesWrite)
 }

@@ -61,7 +61,7 @@ import (
 	"blog-api/internal/middleware"
 )
 
-// MCPHandlers 聚合 6 个 MCP JSON-RPC 端点 handler（顶层挂载，PAT 鉴权在内层完成）。
+// MCPHandlers 聚合 7 个 MCP JSON-RPC 端点 handler（顶层挂载，PAT 鉴权在内层完成）。
 type MCPHandlers struct {
 	Post     http.Handler // /api/v1/mcp（文章 CRUD + 检索）
 	Scraper  http.Handler // /api/v1/mcp/scraper（抓取 + 订阅）
@@ -69,6 +69,7 @@ type MCPHandlers struct {
 	Comments http.Handler // /api/v1/mcp/comments（评论检索）
 	Notes    http.Handler // /api/v1/mcp/notes（笔记写入，AI 会话沉淀）
 	Roadmap  http.Handler // /api/v1/mcp/roadmap（项目路线图读写）
+	Resumes  http.Handler // /api/v1/mcp/resumes（个人简历工作稿读写与润色）
 }
 
 // Deps 聚合路由注册所需的全部依赖：配置、基础设施中间件依赖与各模块 handler。
