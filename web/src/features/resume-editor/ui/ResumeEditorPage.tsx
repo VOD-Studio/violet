@@ -1,4 +1,4 @@
-import { exportMyResumeJSON } from "@entities/resume/api/client";
+import { downloadResumePDF, exportMyResumeJSON } from "@entities/resume/api/client";
 import {
 	useMyResume,
 	usePublishMyResume,
@@ -397,6 +397,31 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 		}
 	};
 
+	const [exportingPDF, setExportingPDF] = useState(false);
+
+	const handleExportPDF = async (target: "draft" | "published") => {
+		if (target === "draft" && dirty && detailQuery.data) {
+			const saved = await saveDraft(detailQuery.data.version);
+			if (!saved) return;
+		}
+		setExportingPDF(true);
+		try {
+			const safe = (title || "resume").replace(/[\\/:*?"<>|]/g, "-");
+			const res = await downloadResumePDF(
+				`/me/resumes/${encodeURIComponent(resumeId)}/pdf?target=${target}`,
+				`${safe}-${target}.pdf`,
+			);
+			toast.success(`已导出 PDF（${res.pageCount} 页${res.cacheHit ? " · 命中缓存" : ""}）`);
+		} catch (err) {
+			if (err instanceof ApiError && err.status === 503) {
+				toast.error("服务端 PDF 渲染服务暂未启用或繁忙，可使用「浏览器打印」兜底");
+			} else {
+				toast.error(resumeErrorMessage(err, "导出 PDF 失败"));
+			}
+		} finally {
+			setExportingPDF(false);
+		}
+	};
 	const handleExportJSON = async (target: "draft" | "published") => {
 		try {
 			const data = await exportMyResumeJSON(resumeId, target);
@@ -719,14 +744,46 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 							</div>
 							<button
 								type="button"
+								disabled={exportingPDF}
+								onClick={() => void handleExportPDF("draft")}
+								className="flex w-full items-center gap-3 rounded-xl bg-muted/60 px-3 py-2.5 text-left transition-colors hover:bg-muted disabled:opacity-50"
+							>
+								<Download className="size-4 shrink-0 text-muted-foreground" />
+								<div>
+									<p className="font-medium text-sm">
+										{exportingPDF ? "正在生成 PDF..." : "导出工作稿 PDF"}
+									</p>
+									<p className="text-xs text-muted-foreground">
+										服务端 Chromium 渲染矢量 A4 PDF（自动先保存草稿）
+									</p>
+								</div>
+							</button>
+							{detail.is_published && (
+								<button
+									type="button"
+									disabled={exportingPDF}
+									onClick={() => void handleExportPDF("published")}
+									className="flex w-full items-center gap-3 rounded-xl bg-muted/60 px-3 py-2.5 text-left transition-colors hover:bg-muted disabled:opacity-50"
+								>
+									<Download className="size-4 shrink-0 text-muted-foreground" />
+									<div>
+										<p className="font-medium text-sm">导出发布版 PDF</p>
+										<p className="text-xs text-muted-foreground">
+											与已发布快照一致，支持内容寻址缓存秒下
+										</p>
+									</div>
+								</button>
+							)}
+							<button
+								type="button"
 								onClick={() => window.print()}
 								className="flex w-full items-center gap-3 rounded-xl bg-muted/60 px-3 py-2.5 text-left transition-colors hover:bg-muted"
 							>
 								<Printer className="size-4 shrink-0 text-muted-foreground" />
 								<div>
-									<p className="font-medium text-sm">打印 / 另存为 PDF</p>
+									<p className="font-medium text-sm">浏览器打印 / 另存为 PDF</p>
 									<p className="text-xs text-muted-foreground">
-										使用浏览器打印当前白纸 A4 排版
+										轻量本地兜底打印当前白纸 A4 排版
 									</p>
 								</div>
 							</button>

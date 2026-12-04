@@ -142,6 +142,8 @@ function RootComponent() {
 	const { auth } = Route.useRouteContext();
 	const pathname = useRouterState({ select: (s) => s.location.pathname });
 	const isAdminRoute = pathname.startsWith("/admin");
+	const isInternalPrintRoute =
+		pathname === "/internal/resume-print" || pathname === "/internal/resume-print/";
 	const isChatRoute = pathname === "/chat" || pathname === "/chat/";
 	const isWorkbenchRoute =
 		pathname === "/projects/inkline/docs" || pathname.startsWith("/projects/inkline/docs/");
@@ -167,7 +169,10 @@ function RootComponent() {
 	return (
 		<AppProvider>
 			<SystemAppearanceTransition />
-			{isAdminRoute ? (
+			{isInternalPrintRoute ? (
+				// 专供服务端无头浏览器渲染 PDF 的纯净打印页，无全局导航、页脚与背景装饰
+				<Outlet />
+			) : isAdminRoute ? (
 				// 后台路由：完全独立的布局，不包含前台 Header/Footer
 				<Outlet />
 			) : isAuthEntryRoute ? (

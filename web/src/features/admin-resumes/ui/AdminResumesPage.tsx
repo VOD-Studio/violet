@@ -1,5 +1,6 @@
 import {
 	useAdminPublicResumes,
+	useAdminResumeRendererHealth,
 	useAdminResumeSettings,
 	useAdminUnpublishResume,
 	useUpdateAdminResumeSettings,
@@ -32,7 +33,7 @@ import {
 	Skeleton,
 	Textarea,
 } from "@violet/ui";
-import { ExternalLink, Search, ShieldAlert } from "lucide-react";
+import { ExternalLink, RefreshCw, Search, ShieldAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -76,6 +77,7 @@ export function AdminResumesPage() {
 function AdminResumesContent({ canManage }: { canManage: boolean }) {
 	const [search, setSearch] = useState("");
 	const settingsQuery = useAdminResumeSettings(true);
+	const rendererHealthQuery = useAdminResumeRendererHealth(true);
 	const allPublicQuery = useAdminPublicResumes({ page: 1, limit: 100 }, true);
 
 	const baseQuery = useMemo(() => ({ q: search.trim() || undefined }), [search]);
@@ -312,8 +314,8 @@ function AdminResumesContent({ canManage }: { canManage: boolean }) {
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col gap-5">
-			{/* 顶部双栏配置卡片（站点 /resume 入口 + 单用户份数上限） */}
-			<div className="grid shrink-0 grid-cols-1 gap-4 lg:grid-cols-2">
+			{/* 顶部三栏配置与服务状态卡片（站点 /resume 入口 + 单用户份数上限 + PDF 渲染服务健康） */}
+			<div className="grid shrink-0 grid-cols-1 gap-4 lg:grid-cols-3">
 				<Card className="gap-0 rounded-2xl p-5 shadow-xs">
 					<div className="flex items-baseline gap-2">
 						<h2 className="font-semibold text-base">站点简历入口</h2>
@@ -432,6 +434,97 @@ function AdminResumesContent({ canManage }: { canManage: boolean }) {
 								份公开主简历
 							</p>
 						</div>
+					)}
+				</Card>
+
+				<Card className="gap-0 rounded-2xl p-5 shadow-xs">
+					<div className="flex items-center justify-between gap-2">
+						<h2 className="font-semibold text-base">PDF 渲染服务</h2>
+						<Button
+							size="sm"
+							variant="ghost"
+							aria-label="刷新 PDF 渲染服务状态"
+							disabled={rendererHealthQuery.isFetching}
+							onClick={() => void rendererHealthQuery.refetch()}
+						>
+							<RefreshCw
+								className={
+									rendererHealthQuery.isFetching
+										? "size-3.5 animate-spin"
+										: "size-3.5"
+								}
+							/>
+						</Button>
+					</div>
+					<p className="mt-1 text-xs text-muted-foreground">
+						独立内网 Chromium 无头渲染容器（resume-renderer）实时状态。
+					</p>
+
+					{rendererHealthQuery.isLoading ? (
+						<Skeleton className="mt-4 h-16 w-full" />
+					) : rendererHealthQuery.data ? (
+						<div className="mt-4 space-y-2.5">
+							<div className="flex flex-wrap items-center gap-2">
+								{!rendererHealthQuery.data.configured ? (
+									<Badge tone="neutral">未配置</Badge>
+								) : rendererHealthQuery.data.healthy ? (
+									<Badge tone="ok">在线可用</Badge>
+								) : (
+									<Badge tone="danger">服务异常</Badge>
+								)}
+								{rendererHealthQuery.data.renderer_version && (
+									<Badge tone="neutral" className="font-mono text-[11px]">
+										v{rendererHealthQuery.data.renderer_version}
+									</Badge>
+								)}
+								{rendererHealthQuery.data.configured &&
+									rendererHealthQuery.data.healthy && (
+										<span className="font-mono text-xs text-muted-foreground">
+											Chromium{" "}
+											{rendererHealthQuery.data.browser_connected
+												? "已常驻"
+												: "待命"}
+										</span>
+									)}
+							</div>
+
+							{rendererHealthQuery.data.configured &&
+							rendererHealthQuery.data.healthy ? (
+								<div className="grid grid-cols-3 gap-2 rounded-lg bg-muted/50 px-3 py-2 font-mono text-xs">
+									<div>
+										<span className="block text-[11px] text-muted-foreground">
+											并发/排队
+										</span>
+										<span>
+											{rendererHealthQuery.data.active_jobs}/
+											{rendererHealthQuery.data.max_concurrent} ·{" "}
+											{rendererHealthQuery.data.queued_jobs}
+										</span>
+									</div>
+									<div>
+										<span className="block text-[11px] text-muted-foreground">
+											累计渲染
+										</span>
+										<span>{rendererHealthQuery.data.total_rendered}</span>
+									</div>
+									<div>
+										<span className="block text-[11px] text-muted-foreground">
+											内存占用
+										</span>
+										<span>{rendererHealthQuery.data.rss_mb} MB</span>
+									</div>
+								</div>
+							) : (
+								<p className="text-xs text-muted-foreground">
+									{rendererHealthQuery.data.message ||
+										"未配置 RESUME_PDF_RENDERER_URL 时前端将自动退回浏览器打印。"}
+								</p>
+							)}
+						</div>
+					) : (
+						<p className="mt-4 text-xs text-muted-foreground">
+							暂无法读取渲染服务状态。
+						</p>
 					)}
 				</Card>
 			</div>
