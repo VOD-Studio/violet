@@ -286,7 +286,7 @@ func (r *Resume) HasUnpublishedChanges() bool {
 	}
 	// 原有历史记录的摘要只覆盖文档、模板与主题，不能因升级改变旧快照的标识。
 	content := ContentHash(r.draftDoc, r.templateID, r.themeConfig)
-	return content != r.publishedHash && r.published.Presentation.hashWithContent(content) != r.publishedHash
+	return content != r.publishedHash && r.published.hashWithContent(content) != r.publishedHash
 }
 
 // PublicView 生成经服务端脱敏裁剪后的公开文档；未发布时返回 nil。
@@ -342,7 +342,7 @@ func (r *Resume) Publish(nextRevisionNo int, note string, now time.Time) (*Revis
 	}
 
 	snapshot := Snapshot{Presentation: r.DraftPresentation(), Document: r.draftDoc}
-	hash := snapshot.Presentation.hashWithContent(ContentHash(snapshot.Document, snapshot.TemplateID, snapshot.ThemeConfig))
+	hash := snapshot.hashWithContent(ContentHash(snapshot.Document, snapshot.TemplateID, snapshot.ThemeConfig))
 	r.publishedHash = hash
 	publishedTime := now
 	r.publishedAt = &publishedTime
