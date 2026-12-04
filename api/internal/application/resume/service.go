@@ -136,38 +136,30 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (DetailDTO, err
 	if err != nil {
 		return DetailDTO{}, shared.Unauthorized("无效的用户会话")
 	}
-	if err := s.ensureQuota(ctx, ownerID); err != nil {
-		return DetailDTO{}, err
+	// 资料查询使用独立仓储；先读完再开启配额事务，避免等待第二条数据库连接。
+	var profile *domainuser.User
+	if input.Document == nil && s.users != nil {
+		profile, _ = s.users.FindByID(ctx, ownerID)
 	}
-	doc := input.Document
-	if doc == nil {
-		cleanLocale, lErr := domainresume.ValidateLocale(input.Locale)
-		if lErr != nil {
-			return DetailDTO{}, lErr
-		}
-		prefilled := domainresume.DefaultDocument(cleanLocale)
-		if s.users != nil {
-			if u, uErr := s.users.FindByID(ctx, ownerID); uErr == nil && u != nil {
-				display := strings.TrimSpace(u.DisplayName().String())
-				if display == "" {
-					display = u.Username().String()
-				}
-				prefilled.Basics.Name = display
-				if avatar := strings.TrimSpace(u.AvatarURL()); domainresume.IsAllowedAvatarURL(avatar) {
-					prefilled.Basics.AvatarURL = avatar
-				}
+	return s.createWithinQuota(ctx, ownerID, func(_ domainresume.Repository) (*domainresume.Resume, error) {
+		doc := input.Document
+		if profile != nil {
+			cleanLocale, err := domainresume.ValidateLocale(input.Locale)
+			if err != nil {
+				return nil, err
 			}
+			prefilled := domainresume.DefaultDocument(cleanLocale)
+			prefilled.Basics.Name = strings.TrimSpace(profile.DisplayName().String())
+			if prefilled.Basics.Name == "" {
+				prefilled.Basics.Name = profile.Username().String()
+			}
+			if avatar := strings.TrimSpace(profile.AvatarURL()); domainresume.IsAllowedAvatarURL(avatar) {
+				prefilled.Basics.AvatarURL = avatar
+			}
+			doc = &prefilled
 		}
-		doc = &prefilled
-	}
-	entity, err := domainresume.NewResume(ownerID, input.Title, input.Locale, input.TemplateID, doc, input.Theme, s.now())
-	if err != nil {
-		return DetailDTO{}, err
-	}
-	if err := s.repo.Create(ctx, entity); err != nil {
-		return DetailDTO{}, err
-	}
-	return toDetailDTO(entity), nil
+		return domainresume.NewResume(ownerID, input.Title, input.Locale, input.TemplateID, doc, input.Theme, s.now())
+	})
 }
 
 // Clone 复制本人已有简历的工作稿生成一份新简历（草稿态，不继承主简历标记）。
@@ -176,27 +168,19 @@ func (s *Service) Clone(ctx context.Context, ownerIDStr, resumeIDStr, newTitle s
 	if err != nil {
 		return DetailDTO{}, err
 	}
-	if err := s.ensureQuota(ctx, ownerID); err != nil {
-		return DetailDTO{}, err
-	}
-	src, err := s.findOwned(ctx, ownerID, resumeID)
-	if err != nil {
-		return DetailDTO{}, err
-	}
-	title := strings.TrimSpace(newTitle)
-	if title == "" {
-		title = src.Title() + " (副本)"
-	}
-	doc := src.DraftDoc()
-	theme := src.ThemeConfig()
-	cloned, err := domainresume.NewResume(ownerID, title, src.Locale(), src.TemplateID(), &doc, &theme, s.now())
-	if err != nil {
-		return DetailDTO{}, err
-	}
-	if err := s.repo.Create(ctx, cloned); err != nil {
-		return DetailDTO{}, err
-	}
-	return toDetailDTO(cloned), nil
+	return s.createWithinQuota(ctx, ownerID, func(repo domainresume.Repository) (*domainresume.Resume, error) {
+		src, err := findOwnedFromRepo(ctx, repo, ownerID, resumeID)
+		if err != nil {
+			return nil, err
+		}
+		title := strings.TrimSpace(newTitle)
+		if title == "" {
+			title = src.Title() + " (副本)"
+		}
+		doc := src.DraftDoc()
+		theme := src.ThemeConfig()
+		return domainresume.NewResume(ownerID, title, src.Locale(), src.TemplateID(), &doc, &theme, s.now())
+	})
 }
 
 // GetMine 获取本人指定简历的完整工作稿与发布状态。
@@ -624,19 +608,24 @@ func (s *Service) AdminUnpublish(ctx context.Context, resumeIDStr, reason string
 	return nil
 }
 
-func (s *Service) ensureQuota(ctx context.Context, ownerID shared.ID) error {
+func (s *Service) createWithinQuota(ctx context.Context, ownerID shared.ID, build func(domainresume.Repository) (*domainresume.Resume, error)) (DetailDTO, error) {
 	cfg, err := s.readSiteConfig(ctx)
 	if err != nil {
-		return err
+		return DetailDTO{}, err
 	}
-	count, err := s.repo.CountByOwner(ctx, ownerID)
+	var entity *domainresume.Resume
+	err = s.uow.WithinCreationQuota(ctx, ownerID, cfg.MaxPerUser, func(repo domainresume.Repository) error {
+		r, err := build(repo)
+		if err != nil {
+			return err
+		}
+		entity = r
+		return repo.Create(ctx, r)
+	})
 	if err != nil {
-		return err
+		return DetailDTO{}, err
 	}
-	if int(count) >= cfg.MaxPerUser {
-		return domainresume.ErrQuotaExceeded
-	}
-	return nil
+	return toDetailDTO(entity), nil
 }
 
 func (s *Service) readSiteConfig(ctx context.Context) (domainresume.SiteConfig, error) {

@@ -118,11 +118,12 @@ func newTestUser(t *testing.T, uname, emailStr string) *domainuser.User {
 	return domainuser.NewUser(shared.NewID(), email, username, domainuser.PasswordHash{})
 }
 
-func setupResumeService(t *testing.T) (*Service, *memUserRepo, *memSettingsStore, *recordingEventBus) {
+func setupResumeService(t *testing.T, owners ...*domainuser.User) (*Service, *memSettingsStore, *recordingEventBus) {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&model.Resume{}, &model.ResumeRevision{}))
+	require.NoError(t, db.Exec("CREATE TABLE users (id TEXT PRIMARY KEY)").Error)
 
 	repo := gormrepo.NewResumeRepository(db)
 	revRepo := gormrepo.NewResumeRevisionRepository(db)
@@ -131,22 +132,23 @@ func setupResumeService(t *testing.T) (*Service, *memUserRepo, *memSettingsStore
 		byID:       map[shared.ID]*domainuser.User{},
 		byUsername: map[string]*domainuser.User{},
 	}
+	for _, u := range owners {
+		require.NoError(t, db.Exec("INSERT INTO users (id) VALUES (?)", u.GetID().String()).Error)
+		users.byID[u.GetID()] = u
+		users.byUsername[u.Username().String()] = u
+	}
 	settings := &memSettingsStore{data: map[string]string{}}
 	bus := &recordingEventBus{}
 	svc := NewService(repo, revRepo, uow, users, settings, bus)
-	return svc, users, settings, bus
+	return svc, settings, bus
 }
 
 func TestResumeServiceFullFlow(t *testing.T) {
-	svc, users, settings, bus := setupResumeService(t)
 	ctx := context.Background()
 
 	alice := newTestUser(t, "alice", "alice@example.com")
 	bob := newTestUser(t, "bob", "bob@example.com")
-	users.byID[alice.GetID()] = alice
-	users.byUsername["alice"] = alice
-	users.byID[bob.GetID()] = bob
-	users.byUsername["bob"] = bob
+	svc, settings, bus := setupResumeService(t, alice, bob)
 
 	// 配额校验与新建空白简历预填姓名
 	settings.data[domainresume.SettingKeyMaxPerUser] = "2"

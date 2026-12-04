@@ -2,6 +2,7 @@ package gorm
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	domainresume "blog-api/internal/domain/resume"
 	"blog-api/internal/domain/shared"
@@ -37,6 +39,26 @@ func (u *ResumeUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx co
 	return u.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return fn(ctx, NewResumeRepository(tx), NewResumeRevisionRepository(tx))
 	})
+}
+
+func (u *ResumeUnitOfWork) WithinCreationQuota(ctx context.Context, ownerID shared.ID, limit int, create func(domainresume.Repository) error) error {
+	return u.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 即使该用户还没有简历也能锁定归属行；等待者在拿锁后的下一条语句中读取最新已提交数量。
+		var owner struct{ ID string }
+		if err := tx.Table("users").Select("id").Clauses(clause.Locking{Strength: "NO KEY UPDATE"}).
+			Where("id = ?", ownerID.UUID()).Take(&owner).Error; err != nil {
+			return shared.Internal("锁定简历归属用户失败", err)
+		}
+		repo := NewResumeRepository(tx)
+		count, err := repo.CountByOwner(ctx, ownerID)
+		if err != nil {
+			return err
+		}
+		if count >= int64(limit) {
+			return domainresume.ErrQuotaExceeded
+		}
+		return create(repo)
+	}, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 }
 
 func (r *ResumeRepository) Create(ctx context.Context, entity *domainresume.Resume) error {
