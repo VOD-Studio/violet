@@ -7,6 +7,19 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.31.1](https://github.com/VOD-Studio/violet/compare/v2.31.0...v2.31.1) (2026-12-04)
+
+
+### 重构
+
+* **api:** 统一后端 Go 模块名为 violet-api ([662a296](https://github.com/VOD-Studio/violet/commit/662a29637b7cd3527bb94d6e76d1ae611aee5133))
+* **deploy:** 收口生产与 CI Compose 编排至 deploy/compose ([341f9dc](https://github.com/VOD-Studio/violet/commit/341f9dcdd6dde3f0f82620164677d7d90bbc8d3c))
+* **dev:** 收口根目录开发启动脚本至 scripts/dev ([ee3d594](https://github.com/VOD-Studio/violet/commit/ee3d5948f2cd05e2ad1c65b2040b06fac2f0a90a))
+* **dev:** 统一本地开发容器名为 violet 前缀 ([c04a585](https://github.com/VOD-Studio/violet/commit/c04a5856ce6be6d63b719194da4987ad2e52df93))
+* **repo:** 统一 violet 命名与仓库目录结构 ([7299e22](https://github.com/VOD-Studio/violet/commit/7299e221eeefeea426f82c25a75fbec04d7bc5a6))
+* **scripts:** 按职责将 CI 与部署脚本收口至子目录 ([3973d9e](https://github.com/VOD-Studio/violet/commit/3973d9ebe5fcd6918acf4d7ef1c431a5786dd429))
+* **web:** 统一前端包名为 violet-web ([0ce3493](https://github.com/VOD-Studio/violet/commit/0ce3493839440d67169e03e0d48a4b7a49b8d810))
+
 ## [2.31.0](https://github.com/VOD-Studio/violet/compare/v2.30.0...v2.31.0) (2026-12-04)
 
 
