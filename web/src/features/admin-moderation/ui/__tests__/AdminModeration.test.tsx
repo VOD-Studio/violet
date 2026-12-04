@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { httpClient } from "@/shared/api/http";
 import * as client from "../../api/client";
 import { ScenePoliciesTab } from "../ScenePoliciesTab";
 import { TermsTab } from "../TermsTab";
@@ -116,6 +117,31 @@ describe("admin-moderation UI", () => {
 		expect(screen.getByText("内置种子")).toBeTruthy();
 		expect(screen.queryByRole("button", { name: "新增规则" })).toBeNull();
 		expect(screen.queryByRole("button", { name: "批量导入" })).toBeNull();
+	});
+
+	it("词库的两种下载都使用配置的 API 地址并保留筛选", async () => {
+		const previous = httpClient.defaults.baseURL;
+		try {
+			httpClient.defaults.baseURL = "https://api.example.test/gateway/v1/";
+			vi.mocked(client.listModerationTerms).mockResolvedValue([]);
+			renderWithQuery(<TermsTab />);
+			const search = await screen.findByPlaceholderText("搜索词条、正则或备注...");
+			fireEvent.change(search, { target: { value: "  白名单 & C++  " } });
+			for (const [name, format] of [
+				["导出 CSV", "csv"],
+				["TXT", "txt"],
+			]) {
+				const link = screen.getByRole<HTMLAnchorElement>("link", { name });
+				const url = new URL(link.href);
+				expect(url.origin + url.pathname).toBe(
+					"https://api.example.test/gateway/v1/admin/moderation/terms/export",
+				);
+				expect(url.searchParams.get("format")).toBe(format);
+				expect(url.searchParams.get("q")).toBe("白名单 & C++");
+			}
+		} finally {
+			httpClient.defaults.baseURL = previous;
+		}
 	});
 
 	it("TestSandboxTab 展示命中明细与打码预览", async () => {

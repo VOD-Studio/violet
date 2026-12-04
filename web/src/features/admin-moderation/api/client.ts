@@ -1,3 +1,4 @@
+import { httpClient } from "@/shared/api/http";
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@/shared/api/request";
 import type {
 	BlacklistEntry,
@@ -74,7 +75,7 @@ export const buildExportTermsUrl = (
 	if (filter.category) params.set("category", filter.category);
 	if (filter.source) params.set("source", filter.source);
 	if (filter.q?.trim()) params.set("q", filter.q.trim());
-	return `/api/v1${BASE}/terms/export?${params.toString()}`;
+	return httpClient.getUri({ url: `${BASE}/terms/export`, params });
 };
 
 export const listModerationBlacklist = async (
