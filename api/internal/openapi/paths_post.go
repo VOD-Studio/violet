@@ -253,7 +253,7 @@ func registerPostPaths(t *openapi3.T) {
 		Tags:    []string{"文章"},
 		Summary: "已发布文章列表",
 		Description: "获取已发布文章列表（offset 分页）。前台 limit 上限为 50。" +
-			"可按 tag slug 与 source 联合过滤，仅返回未软删除文章，精选（置顶）优先，再按 sort_order ASC,published_at DESC,id DESC 排序。",
+			"可按 tag slug 与 source 联合过滤，仅返回未软删除文章，精选（置顶）优先，再按 sort_order ASC,published_at DESC,id DESC 排序。公开文章不含后台系列归属。",
 		Parameters: openapi3.Parameters{
 			pageParam(), limitParam(50), queryStrParam("tag", "按标签 slug 过滤"), postSourceParam(),
 		},
@@ -299,8 +299,9 @@ func registerPostPaths(t *openapi3.T) {
 	})
 
 	get(t, "/posts/{slug}", &openapi3.Operation{
-		Tags:       []string{"文章"},
-		Summary:    "按 slug 获取已发布文章",
+		Tags:        []string{"文章"},
+		Summary:     "按 slug 获取已发布文章",
+		Description: "不含后台系列归属；公开系列与可见章序由 GET /series/context/{postSlug} 返回。",
 		Parameters: openapi3.Parameters{pathStrParam("slug", "文章 slug")},
 		Responses: responses(
 			200, dataResponse("PostDTO", "文章详情", 200),

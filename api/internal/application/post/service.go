@@ -69,7 +69,7 @@ type PostDTO struct {
 	SEODescription   string         `json:"seo_description"`
 	PublishedAt      string         `json:"published_at,omitempty"`
 	ScheduledAt      string         `json:"scheduled_at,omitempty"` // 仅定时状态返回（RFC3339）。
-	Series           *PostSeriesDTO `json:"series,omitempty"`       // 所属系列及管理视角连续章序；未归属系列省略。
+	Series           *PostSeriesDTO `json:"series,omitempty"`       // 仅后台详情返回所属系列及全书章序。
 	// EditedAt 发布后最近一次版本快照时间（RFC3339）；空串=发布后未编辑过。
 	// 判据是 post_versions 而非 posts.updated_at：后者会被精选、标签等元数据操作刷新，误报编辑。
 	EditedAt           string   `json:"edited_at,omitempty"`
@@ -133,7 +133,7 @@ type PostListItemDTO struct {
 	ScheduledAt   string         `json:"scheduled_at,omitempty"`
 	UpdatedAt     string         `json:"updated_at,omitempty"`
 	CanonicalURL  *string        `json:"canonical_url,omitempty"` // nil/缺省/空串为原创，非空为转载来源
-	Series        *PostSeriesDTO `json:"series,omitempty"`        // 所属系列与章序；未归属系列省略
+	Series        *PostSeriesDTO `json:"series,omitempty"`        // 仅后台列表返回所属系列及全书章序。
 	Tags          []string       `json:"tags"`
 	AuthorID      string         `json:"author_id"` // 文章作者 ID（前端判断所有权，控制操作按钮）
 	Author        *AuthorDTO     `json:"author,omitempty"`
@@ -252,14 +252,7 @@ func (s *Service) GetByID(ctx context.Context, id string) (PostDTO, error) {
 	if err != nil {
 		return PostDTO{}, err
 	}
-	return s.detailDTO(ctx, p), nil
-}
-
-func (s *Service) detailDTO(ctx context.Context, p *domain.Post) PostDTO {
-	dtos := []PostDTO{toDTO(p)}
-	s.fillAuthor(ctx, dtos)
-	s.fillCollaborators(ctx, &dtos[0])
-	dto := dtos[0]
+	dto := s.detailDTO(ctx, p)
 	if adminRepo, ok := s.repo.(domain.AdminReadRepository); ok {
 		if seriesMap, err := adminRepo.FindSeriesByPostIDs(ctx, []shared.ID{p.ID()}); err == nil {
 			if meta, ok := seriesMap[dto.ID]; ok {
@@ -267,6 +260,14 @@ func (s *Service) detailDTO(ctx context.Context, p *domain.Post) PostDTO {
 			}
 		}
 	}
+	return dto, nil
+}
+
+func (s *Service) detailDTO(ctx context.Context, p *domain.Post) PostDTO {
+	dtos := []PostDTO{toDTO(p)}
+	s.fillAuthor(ctx, dtos)
+	s.fillCollaborators(ctx, &dtos[0])
+	dto := dtos[0]
 	// 编辑标记只看发布后的版本快照；查询失败降级为「未编辑」，不阻塞详情返回。
 	if published := p.PublishedAt(); published != nil {
 		if versions, err := s.repo.FindVersionsAfter(ctx, p.ID(), *published); err == nil && len(versions) > 0 {
@@ -289,7 +290,7 @@ func (s *Service) ListPublished(ctx context.Context, filter domain.BrowseFilter,
 	}
 	return s.listPage(ctx, domain.ListFilter{
 		Status: domain.StatusPublished, Tags: tags, Source: filter.Source, Sort: domain.SortPublished,
-	}, q)
+	}, q, false)
 }
 
 type PublishedTagDTO struct {
@@ -340,7 +341,7 @@ func (s *Service) ListAll(ctx context.Context, filter domain.ListFilter, q share
 		return shared.PageResult[PostListItemDTO]{}, shared.BadRequest("无效的排序方向")
 	}
 	filter.MatchSlug = true
-	return s.listPage(ctx, filter, q)
+	return s.listPage(ctx, filter, q, true)
 }
 
 // CountByStatus 返回后台各状态文章数量（回收站单独计软删除行）。
@@ -363,8 +364,8 @@ func (s *Service) CountByStatus(ctx context.Context) (PostStatusCountsDTO, error
 	}, nil
 }
 
-// listPage 两者的共享实现：仓储 FindPage → 列表项 DTO + 作者/协同者/评论数/系列批量填充。
-func (s *Service) listPage(ctx context.Context, filter domain.ListFilter, q shared.PageQuery) (shared.PageResult[PostListItemDTO], error) {
+// listPage 共享文章与评论数投影；全状态系列与章序仅为后台清单加载。
+func (s *Service) listPage(ctx context.Context, filter domain.ListFilter, q shared.PageQuery, includeAdminSeries bool) (shared.PageResult[PostListItemDTO], error) {
 	result, err := s.repo.FindPage(ctx, filter, q)
 	if err != nil {
 		return shared.PageResult[PostListItemDTO]{}, err
@@ -372,7 +373,7 @@ func (s *Service) listPage(ctx context.Context, filter domain.ListFilter, q shar
 	dtos := toListItemDTOs(result.Items)
 	s.fillListItemAuthor(ctx, dtos)
 	s.fillListItemCollaborators(ctx, dtos)
-	s.fillListItemAdminMeta(ctx, result.Items, dtos)
+	s.fillListItemMeta(ctx, result.Items, dtos, includeAdminSeries)
 	return shared.NewPageResult(shared.PageQuery{Page: result.Page, Limit: result.Limit}, dtos, result.Total), nil
 }
 
@@ -1285,8 +1286,7 @@ func toPostSeriesDTO(meta domain.PostSeriesMeta) *PostSeriesDTO {
 	}
 }
 
-// fillListItemAdminMeta 批量补充列表项的已通过评论数与真实系列归属。
-func (s *Service) fillListItemAdminMeta(ctx context.Context, items []*domain.Post, dtos []PostListItemDTO) {
+func (s *Service) fillListItemMeta(ctx context.Context, items []*domain.Post, dtos []PostListItemDTO, includeAdminSeries bool) {
 	if len(items) == 0 {
 		return
 	}
@@ -1302,6 +1302,9 @@ func (s *Service) fillListItemAdminMeta(ctx context.Context, items []*domain.Pos
 		for i := range dtos {
 			dtos[i].CommentCount = counts[dtos[i].ID]
 		}
+	}
+	if !includeAdminSeries {
+		return
 	}
 	if seriesMap, err := adminRepo.FindSeriesByPostIDs(ctx, ids); err == nil {
 		for i := range dtos {
