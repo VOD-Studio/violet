@@ -4,7 +4,7 @@
 #   docker compose up -d(或 make up)
 #   然后在宿主机运行: make dev
 #
-# 完整容器化部署走 docker-compose.prod.yml(make deploy-prod),本文件不含 api/web 服务。
+# 完整容器化部署走 deploy/compose/docker-compose.prod.yml(make deploy-prod),本文件不含 api/web 服务。
 
 services:
   # PostgreSQL 数据库

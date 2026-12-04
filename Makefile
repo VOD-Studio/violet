@@ -322,22 +322,24 @@ docker-up: ## Docker 生产模式启动
 deploy-prod-init: ## 生产环境首次初始化（从模板生成 .env）
 	@./scripts/init-production.sh
 
+PROD_COMPOSE ?= docker compose --project-directory . -f deploy/compose/docker-compose.prod.yml
+
 deploy-prod: deploy-prod-init ## 构建、迁移并启动生产环境容器
-	@docker compose -f docker-compose.prod.yml build api web
-	@docker compose -f docker-compose.prod.yml run --rm --entrypoint /migrate api up
-	@docker compose -f docker-compose.prod.yml up -d --no-build
+	@$(PROD_COMPOSE) build api web
+	@$(PROD_COMPOSE) run --rm --entrypoint /migrate api up
+	@$(PROD_COMPOSE) up -d --no-build
 
 deploy-prod-build: ## 只构建生产环境镜像，不运行容器
-	@docker compose -f docker-compose.prod.yml build
+	@$(PROD_COMPOSE) build
 
 deploy-prod-down: ## 停止生产环境容器
-	@docker compose -f docker-compose.prod.yml down
+	@$(PROD_COMPOSE) down
 
 deploy-prod-ps: ## 查看生产环境容器状态
-	@docker compose -f docker-compose.prod.yml ps
+	@$(PROD_COMPOSE) ps
 
 deploy-prod-logs: ## 查看生产环境容器日志
-	@docker compose -f docker-compose.prod.yml logs -f
+	@$(PROD_COMPOSE) logs -f
 
 # ==================== 远程部署 (rua) ====================
 

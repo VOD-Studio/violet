@@ -135,4 +135,4 @@ curl -sS --proxy http://127.0.0.1:20171 --connect-timeout 8 --max-time 12 \
 - **deploy 一直 pending**：runner 离线。检查 `systemctl status`、网络、磁盘空间。
 - **checkout 失败**：rua 访问 github.com 超时，检查出网。
 - **步骤失败后 job 长时间不结束，日志下载返回 `BlobNotFound`**：读取 `/root/actions-runner/_diag/Worker_*.log` 的 `JobServerQueue`。结果服务或 Azure Blob 不通时，日志上传重试会拖延 job 收尾；只测 `github.com` 不够。
-- **migrate 步骤连不上 postgres**：确认 postgres 容器在 `violet_network` 内健康，`.env` 与 `docker-compose.prod.yml` 的 `DATABASE_HOST=postgres` 一致。
+- **migrate 步骤连不上 postgres**：确认 postgres 容器在 `violet_network` 内健康，`.env` 与 `deploy/compose/docker-compose.prod.yml` 的 `DATABASE_HOST=postgres` 一致。
