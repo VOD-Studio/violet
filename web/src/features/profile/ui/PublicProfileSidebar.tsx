@@ -1,5 +1,7 @@
+import { useUserPublicResume } from "@entities/resume/api/queries";
 import { getDisplayName } from "@entities/user/model/display-name";
 import type { UserDTO } from "@entities/user/model/types";
+import { useHasPermission } from "@features/auth/hooks/usePermissions";
 import { useCreateChatConversation } from "@features/chat/api/queries";
 import { avatarUrl } from "@shared/lib/image-url";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -16,6 +18,7 @@ import {
 import {
 	CalendarDays,
 	Ellipsis,
+	FileText,
 	Gauge,
 	LinkIcon,
 	MapPin,
@@ -39,6 +42,9 @@ export function PublicProfileSidebar({
 	const navigate = useNavigate();
 	const chat = useCreateChatConversation();
 	const isSelf = currentUser?.id === profile.id;
+	const canManageSelfResume = useHasPermission("resume:self");
+	const publicResumeQuery = useUserPublicResume(profile.username);
+	const hasPublicResume = Boolean(publicResumeQuery.data);
 	const name = getDisplayName(profile);
 	return (
 		<aside className="relative z-1 flex min-w-0 flex-col gap-4 lg:-mt-30">
@@ -145,6 +151,25 @@ export function PublicProfileSidebar({
 								<Share2 className="size-4" />
 								复制主页链接
 							</DropdownMenuItem>
+							{hasPublicResume && (
+								<DropdownMenuItem asChild>
+									<Link
+										to="/users/$username/resume"
+										params={{ username: profile.username }}
+									>
+										<FileText className="size-4" />
+										查看公开简历
+									</Link>
+								</DropdownMenuItem>
+							)}
+							{isSelf && canManageSelfResume && (
+								<DropdownMenuItem asChild>
+									<Link to="/resumes">
+										<FileText className="size-4" />
+										我的简历
+									</Link>
+								</DropdownMenuItem>
+							)}
 							{isSelf && (
 								<DropdownMenuItem asChild>
 									<Link

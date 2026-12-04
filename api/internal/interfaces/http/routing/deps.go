@@ -42,6 +42,7 @@ import (
 	publicationhttp "blog-api/internal/interfaces/http/handler/publication"
 	profilehttp "blog-api/internal/interfaces/http/handler/publicprofile"
 	releaseshttp "blog-api/internal/interfaces/http/handler/releases"
+	resumehttp "blog-api/internal/interfaces/http/handler/resume"
 	roadmaphttp "blog-api/internal/interfaces/http/handler/roadmap"
 	rolehttp "blog-api/internal/interfaces/http/handler/role"
 	serieshttp "blog-api/internal/interfaces/http/handler/series"
@@ -130,6 +131,7 @@ type Deps struct {
 	Journal            *journalhttp.Handler
 	Publication        *publicationhttp.Handler
 	Persona            *personahttp.Handler
+	Resume             *resumehttp.Handler
 	Notification       *notificationhttp.Handler
 	NotificationStream *notificationhttp.StreamHandler
 	Chat               *chathttp.Handler

@@ -177,6 +177,7 @@ const catalog: readonly CatalogSection[] = [
 					page("/admin/personas", "人设档案", "persona:view"),
 					page("/admin/personas/$id", "人设档案详情", "persona:view"),
 				),
+				link("简历治理", FileText, page("/admin/resumes", "简历治理", "resume:view")),
 				link("聊天 Bot", Bot, page("/admin/chat-bots", "聊天 Bot", "chat:bot-manage")),
 			),
 			group(

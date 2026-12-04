@@ -342,6 +342,7 @@ func NewAdminRouter(d *Deps) chi.Router {
 
 	// 人设档案：读 persona:view；创建、保存、激活与删除 persona:manage。
 	registerAdminPersonaRoutes(r, d.Persona, perm)
+	registerAdminResumeRoutes(r, d.Resume, perm)
 
 	// 聊天 Bot 凭证管理：注册、改名换像、启停、重置 token 与吊销。
 	// 与 chat:manage（消息处置）分码：能删违规消息的人未必要能给外部程序发凭据。

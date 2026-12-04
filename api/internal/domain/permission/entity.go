@@ -142,6 +142,10 @@ var (
 	// presence
 	PresenceView   = MustParse("presence:view")   // Nowbeam 设备列表、连接诊断与公开设置
 	PresenceManage = MustParse("presence:manage") // 签发与撤销设备凭证、切换公开读取
+	// resume
+	ResumeSelf   = MustParse("resume:self")   // 注册用户自带的个人简历自助管理权限（可按角色收回）
+	ResumeView   = MustParse("resume:view")   // 后台查看站点简历绑定、配额与公开主简历列表
+	ResumeManage = MustParse("resume:manage") // 后台配置站点默认简历入口、配额与紧急下架违规公开简历
 	// 既有的后台读取入口；复用路由已使用的权限点，不引入新的授权。
 	SeriesView         = MustParse("series:view")
 	FriendLinkView     = MustParse("friendlink:view")

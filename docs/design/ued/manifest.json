@@ -89,7 +89,29 @@
   "assets/eb4210561b3c04659b349b6813d7ba9c.svg": "e677628192beb7bb80347ed100af9bcc58c832b6cd631745053ddadfac61d031",
   "assets/f4961af0e552cbba606908f217a44b37.svg": "f95cd2ece3f0816824b35929fe1a2e0b7ae933e2ee3c40e352369a84e4045391",
   "assets/fc0dfd2db5525fe1dcf85d29dc6157d6.jpg": "66a1df03181c1db2aaa180e132746b40f78f95a290a19125584b517a1a8f099c",
-  "canvas.json": "2f4c1e46ac571db0c7456ed3c566d892e8f1f9550cb1111c7fe464b2ae7b256e"
+  "canvas.json": "cd397076ff8d637ae617453abf01545f130842ff2d4f67ce6a46155ae762b431",
+  "ResumeContent.dc.html": "a0dded3351f9bbd1b01fa865178a3211c5ce0eea8c03883295e22e71bf09d3f8",
+  "ResumeExperience.dc.html": "aca0878400a1e57a4b5e45687acbb305a9fc6c240cc9f4fc6389fd5c86adcb29",
+  "ResumeStudio.dc.html": "1d99bb046b72e3ec1c219cba4bd67c62bd99053a80902e118b8098523002d817",
+  "ResumeEditorB.dc.html": "172f9c13db4482e5b6ee2886ca268db760256aed7607687a21ba8c18da137086",
+  "ResumeEditorPublish.dc.html": "2e09b1723827f4138178abe8c3b14a7be9895c6dff97aa19a7fd330ca63ab821",
+  "ResumeEditorHistory.dc.html": "c4c960d764994a99502fe1893c85e87eff8f83887ea4c732c8bff162b26f51c5",
+  "ResumeEditorImport.dc.html": "4e33e51b8100d844cb34460f08df98605520ac619dcb29c06c2ba97675127997",
+  "ResumeEditorShare.dc.html": "df13796ac2fcfb02a65aa8c7a07f85d4e92aef6905736992c06a35d67c077dcc",
+  "ResumeEditorExport.dc.html": "9bc169d5ae3791170f8939fe266df84943d5c50e482c027bdc54554aab06d9f3",
+  "ResumePublic.dc.html": "8a139aae09cee36e687cf3c9b8ff0f84728b5f3df3cc260a48eb06e214084834",
+  "ResumePublicEmpty.dc.html": "83e36cf61cd9b409303d9141798462cb67b7a6e77450868fa5300d415ca89d9e",
+  "ResumeShareLink.dc.html": "c8a7e9d5ec8c0ee350e9223a0bdaec9cdef7da4533e363b7595a90b607469eb9",
+  "ResumeShareLinkGate.dc.html": "43d50bf23ccb94ce61233f3a4d24a4982732b478ebcd64038f77996f1cfc7cdc",
+  "ResumeShareLinkGone.dc.html": "735dc80f0faceea5a37ce26424a555251b3f9a1c7277aebacf9193b51d75e3a1",
+  "ResumeTemplates.dc.html": "746ab03c64a9fae903ab673f96473979076261e46cfdcbe69222137bb6a779ca",
+  "ResumePaper.dc.html": "d1eedbbc524e889bf18596668e09c08ac3049092de0c2242015a119c4f0aee25",
+  "AdminResumes.dc.html": "7f9af8fbccfc27443ca1ed6d36f1527968e1bb150c05c9320da8acd3175cf9a0",
+  "Header.dc.html": "ca3304a21e4fcef93f7df24ec00205bc856d01b06217cf1dc3e04a703c5ac899",
+  "Footer.dc.html": "70084182b45b7f9672ffeff770c7a19a27d0d69fb0497f596a1f8dc4884bb410",
+  "assets/268d5588424e417cb38d6d8b8f352afa.webp": "3651108073f88532707701c44a312c0f685ce12a30c1297ab61b1766b0b582b1",
+  "assets/6a7269db1b64b16cd026e8a24b9e2754.webp": "dcc7e72b55f5fced39c9308602e7f05a3d06ae09189dbdb938a87bf445053838",
+  "assets/fc7353803e574fa49845d0f0ea1027e8.jpg": "90bd3ea42df6948655d03664d07adcd5a5f9c6f4fe3402fdeffbc7741afd5936"
  },
  "blobs": {
   "01cd050057dcea6d01381bbf9869cb0f": {
@@ -384,6 +406,38 @@
    "AdminMediaRefs.dc.html",
    "AdminSeriesCover.dc.html",
    "ChatBotStream.dc.html"
+  ],
+  "previews": "Playwright 以 1440 宽、页面实际高度截取，cwebp -q 80"
+ },
+ "resume": {
+  "updatedAt": "2026-12-03",
+  "source": "https://claude.ai/artifact/1wmjWasieMjQjBJYDoX8b8#page-resume",
+  "canvasVersion": "1796310088-5955",
+  "format": "画布文件直接导出，/_blob/<id> 改写为 assets/<id>.<ext>，./support.js 改写为 ./_runtime/support.js",
+  "added": [
+   "ResumeContent.dc.html",
+   "ResumeExperience.dc.html",
+   "ResumeStudio.dc.html",
+   "ResumeEditorB.dc.html",
+   "ResumeEditorPublish.dc.html",
+   "ResumeEditorHistory.dc.html",
+   "ResumeEditorImport.dc.html",
+   "ResumeEditorShare.dc.html",
+   "ResumeEditorExport.dc.html",
+   "ResumePublic.dc.html",
+   "ResumePublicEmpty.dc.html",
+   "ResumeShareLink.dc.html",
+   "ResumeShareLinkGate.dc.html",
+   "ResumeShareLinkGone.dc.html",
+   "ResumeTemplates.dc.html",
+   "ResumePaper.dc.html",
+   "AdminResumes.dc.html",
+   "Header.dc.html",
+   "Footer.dc.html"
+  ],
+  "notArchived": [
+   "ResumeEditor.dc.html（旧三栏编辑器，已被方向 B 取代）",
+   "ResumeEditorA.dc.html（方向 A，未选用）"
   ],
   "previews": "Playwright 以 1440 宽、页面实际高度截取，cwebp -q 80"
  }

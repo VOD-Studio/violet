@@ -18,8 +18,10 @@ Claude Design 画布「Violet UED 设计」的保留原稿。2026-11-12 按产�
 | 页面 | `site` | 14：含新增的文章详情与 Bot 流式回复 |
 | 后台 | `admin` | 25：19 个页面、5 个补画页、1 个侧栏方向对照 |
 | 状态 | `states` | 2：加载、空状态与错误 |
+| 简历 | `resume` | 17：内容概念 2、工作区与编辑器 7、公开与私密链接 5、模板 2、后台 1 |
+| （组件） | — | 2：导航与页脚，供页面画板 `dc-import` |
 
-`project/` 保存 45 个 `.dc.html` 和裁剪后的 `canvas.json`。其中 25 个后台画板、文章详情与 Bot 流式回复可从本地 HTTP 服务直接打开。`project/assets/` 是后台与文章详情引用的 36 个素材；保留导出的文件名和扩展名，以便 HTML 按相对路径加载。`_blob/` 继续保留旧格式的 44 个资源。
+`project/` 保存 64 个 `.dc.html` 和裁剪后的 `canvas.json`。其中 25 个后台画板、文章详情、Bot 流式回复与 17 个简历画板可从本地 HTTP 服务直接打开；页面画板依赖的 `Header`、`Footer` 一并归档。`project/assets/` 是这些画板引用的 39 个素材；保留导出的文件名和扩展名，以便 HTML 按相对路径加载。`_blob/` 继续保留旧格式的 44 个资源。
 
 `canvas.json` 的画板、排序与页面列表已移除组件和组件展示项；它是本地派生索引，不再声明与上游逐字节一致。原索引 sha256 留在 `manifest.json` 的 `selection.originalCanvasSha256`；`project` 和 `blobs` 保存当前文件的校验值。
 
@@ -69,6 +71,37 @@ Claude Design 画布「Violet UED 设计」的保留原稿。2026-11-12 按产�
 | [文章详情](https://claude.ai/artifact/1wmjWasieMjQjBJYDoX8b8#play-BlogPost) | [看图](previews/site/BlogPost.webp) | [BlogPost.dc.html](project/BlogPost.dc.html) | [#858](https://github.com/VOD-Studio/violet/issues/858) |
 
 文章详情按现有 `BlogDetailPage` 的结构出稿：页头、阅读轨迹目录（悬停展开）、段落批注、嵌入卡、章节导航、评论与全书目录。右侧目录保持原设计。
+
+## 简历画板
+
+[简历模块需求 #875](https://github.com/VOD-Studio/violet/issues/875)（T1 [#876](https://github.com/VOD-Studio/violet/issues/876)、T2 [#877](https://github.com/VOD-Studio/violet/issues/877)、T3 [#878](https://github.com/VOD-Studio/violet/issues/878)、T4 [#879](https://github.com/VOD-Studio/violet/issues/879)）的设计稿，画布页面为[「简历」](https://claude.ai/artifact/1wmjWasieMjQjBJYDoX8b8#page-resume)。`feat/resume-core` 上已有的前端界面不作依据，按这批画板重做。
+
+| 画板 | 全页图 | 导出 HTML | 对应 |
+|---|---|---|---|
+| [内容概念](https://claude.ai/artifact/1wmjWasieMjQjBJYDoX8b8#play-ResumeContent) | [看图](previews/resume/ResumeContent.webp) | [ResumeContent.dc.html](project/ResumeContent.dc.html) | 内容模型：9 组 50 余项、8 种形态、6 类投递对象、多页规则 |
+| [经历与项目条目](https://claude.ai/artifact/1wmjWasieMjQjBJYDoX8b8#play-ResumeExperience) | [看图](previews/resume/ResumeExperience.webp) | [ResumeExperience.dc.html](project/ResumeExperience.dc.html) | 条目字段、要点类型、特殊情况 |
+| [我的简历](https://claude.ai/artifact/1wmjWasieMjQjBJYDoX8b8#play-ResumeStudio) | [看图](previews/resume/ResumeStudio.webp) | [ResumeStudio.dc.html](project/ResumeStudio.dc.html) | T1 `/resumes` |
+| [编辑器](https://claude.ai/artifact/1wmjWasieMjQjBJYDoX8b8#play-ResumeEditorB) | [看图](previews/resume/ResumeEditorB.webp) | [ResumeEditorB.dc.html](project/ResumeEditorB.dc.html) | T1 `/resumes/$id` |
+| 编辑器 · 发布 | [看图](previews/resume/ResumeEditorPublish.webp) | [ResumeEditorPublish.dc.html](project/ResumeEditorPublish.dc.html) | T1 发布与完整性检查 |
+| 编辑器 · 历史版本 | [看图](previews/resume/ResumeEditorHistory.webp) | [ResumeEditorHistory.dc.html](project/ResumeEditorHistory.dc.html) | T1 快照与恢复 |
+| 编辑器 · 导入项目 | [看图](previews/resume/ResumeEditorImport.webp) | [ResumeEditorImport.dc.html](project/ResumeEditorImport.dc.html) | T1 站内项目与 GitHub 快照 |
+| 编辑器 · 分享与公开 | [看图](previews/resume/ResumeEditorShare.webp) | [ResumeEditorShare.dc.html](project/ResumeEditorShare.dc.html) | T1 公开主简历、T3 私密链接 |
+| 编辑器 · 导出 PDF | [看图](previews/resume/ResumeEditorExport.webp) | [ResumeEditorExport.dc.html](project/ResumeEditorExport.dc.html) | T2 |
+| [公开页](https://claude.ai/artifact/1wmjWasieMjQjBJYDoX8b8#play-ResumePublic) | [看图](previews/resume/ResumePublic.webp) | [ResumePublic.dc.html](project/ResumePublic.dc.html) | T1 `/users/$username/resume`、`/resume` |
+| 公开页 · 未公开 | [看图](previews/resume/ResumePublicEmpty.webp) | [ResumePublicEmpty.dc.html](project/ResumePublicEmpty.dc.html) | T1 |
+| [私密链接](https://claude.ai/artifact/1wmjWasieMjQjBJYDoX8b8#play-ResumeShareLink) | [看图](previews/resume/ResumeShareLink.webp) | [ResumeShareLink.dc.html](project/ResumeShareLink.dc.html) | T3 `/r/$token` |
+| 私密链接 · 访问码 | [看图](previews/resume/ResumeShareLinkGate.webp) | [ResumeShareLinkGate.dc.html](project/ResumeShareLinkGate.dc.html) | T3（演示码 382914） |
+| 私密链接 · 失效 | [看图](previews/resume/ResumeShareLinkGone.webp) | [ResumeShareLinkGone.dc.html](project/ResumeShareLinkGone.dc.html) | T3 |
+| [七套模板](https://claude.ai/artifact/1wmjWasieMjQjBJYDoX8b8#play-ResumeTemplates) | [看图](previews/resume/ResumeTemplates.webp) | [ResumeTemplates.dc.html](project/ResumeTemplates.dc.html) | T1、T3 模板 |
+| 简历纸面（组件） | [看图](previews/resume/ResumePaper.webp) | [ResumePaper.dc.html](project/ResumePaper.dc.html) | 模板唯一来源 |
+| [后台 · 简历](https://claude.ai/artifact/1wmjWasieMjQjBJYDoX8b8#play-AdminResumes) | [看图](previews/resume/AdminResumes.webp) | [AdminResumes.dc.html](project/AdminResumes.dc.html) | T1 治理、T2 渲染服务 |
+
+几条实现时要守住的约定：
+
+- **纸面是唯一模板来源**。`ResumePaper` 同时服务编辑器预览、公开页、私密链接和打印路由；按块实测高度分页，条目不拆，区块标题不落页底，续页有页眉与「续」，多页才显示页码。七套模板只改排版，不改内容与分页规则。
+- **内容模型**：个人信息是自定义键值、默认不对外；求职意向单独成块，期望薪资默认不对外；工作经历是「公司 → 职位 → 子项目」；要点可单独隐藏、按私密链接挑选，并带「背景 / 做法 / 难点与方案 / 结果」类型。证书、语言、科研、作品集是独立区块，实习是工作经历的类型。
+- **编辑器选用「像写文档」方向**：左侧文档直接编辑，右侧实时预览并与左侧滚动联动。画布上的旧三栏编辑器与「纸上直接改」方向未归档。
+- 演示数据（林间、云栖支付等）为虚构；画板里的 `view`、`state` 属性只用于切换演示状态。
 
 ## 校验
 

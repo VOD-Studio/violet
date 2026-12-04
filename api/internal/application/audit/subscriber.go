@@ -25,6 +25,7 @@ import (
 	domaingallery "blog-api/internal/domain/gallery"
 	domainpost "blog-api/internal/domain/post"
 	domainpresence "blog-api/internal/domain/presence"
+	domainresume "blog-api/internal/domain/resume"
 	domainrole "blog-api/internal/domain/role"
 	domainsettings "blog-api/internal/domain/settings"
 	"blog-api/internal/domain/shared"
@@ -895,6 +896,25 @@ func (s *Subscriber) mapEvent(ctx context.Context, event shared.DomainEvent) (do
 			Actor:      actor,
 			Resource:   domainaudit.ResourceRef{Type: "gallery", ID: e.AggregateID().String(), Name: e.Title},
 			Summary:    fmt.Sprintf("删除图集「%s」", e.Title),
+			OccurredAt: e.OccurredAt(),
+		}, true
+
+	case domainresume.ResumeUnpublishedByAdmin:
+		meta := map[string]any{"owner_id": e.OwnerID.String()}
+		if e.Reason != "" {
+			meta["reason"] = e.Reason
+		}
+		summary := fmt.Sprintf("下架公开简历「%s」", e.Title)
+		if e.Reason != "" {
+			summary = fmt.Sprintf("下架公开简历「%s」（原因：%s）", e.Title, e.Reason)
+		}
+		return domainaudit.AuditEvent{
+			EventID:    e.EventID(),
+			Action:     domainaudit.ActionUnpublish,
+			Actor:      actor,
+			Resource:   domainaudit.ResourceRef{Type: "resume", ID: e.AggregateID().String(), Name: e.Title},
+			Summary:    summary,
+			Metadata:   meta,
 			OccurredAt: e.OccurredAt(),
 		}, true
 

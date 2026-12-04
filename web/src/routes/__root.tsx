@@ -148,9 +148,16 @@ function RootComponent() {
 	const isFullscreenRoute = isChatRoute || isWorkbenchRoute;
 	const viewportRef = useVisualViewport(isFullscreenRoute);
 	const isSettingsRoute = pathname === "/settings" || pathname === "/settings/";
+	const isResumeWorkspaceRoute =
+		pathname === "/resumes" ||
+		pathname.startsWith("/resumes/") ||
+		pathname === "/resume" ||
+		pathname === "/resume/" ||
+		/^\/users\/[^/]+\/resume\/?$/.test(pathname);
+	const isResumeEditorRoute = pathname.startsWith("/resumes/") && pathname !== "/resumes/";
 	const isAuthEntryRoute =
 		pathname === "/login" || pathname === "/register" || pathname === "/forgot-password";
-	const showBackdrop = !isSettingsRoute && !isFullscreenRoute;
+	const showBackdrop = !isSettingsRoute && !isFullscreenRoute && !isResumeWorkspaceRoute;
 
 	// 首次 hydration 复用 SSR claims，不一定重跑客户端 beforeLoad。
 	useEffect(() => {
@@ -200,7 +207,7 @@ function RootComponent() {
 					>
 						<Outlet />
 					</main>
-					{!isFullscreenRoute && <Footer />}
+					{!isFullscreenRoute && !isResumeEditorRoute && <Footer />}
 					{showBackdrop && <SiteMusicPlayer />}
 				</div>
 			)}

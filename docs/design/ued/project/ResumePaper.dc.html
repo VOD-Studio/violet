@@ -1,0 +1,628 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>简历纸面</title>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;family=Noto+Sans+SC:wght@400;500;700&amp;family=Noto+Serif+SC:wght@400;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+/* 简历纸面（rp-）：编辑器、公开页、私密链接与打印共用。按块实测高度分页：条目不拆，区块标题不落页底，续页有页眉与「续」 */
+.rp{position:relative;display:flex;align-items:flex-start;gap:var(--gap);color:#1c1b20;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+.rp.rp-col{flex-direction:column}
+.rp a{color:inherit;text-decoration:none}
+.rp .rp-mono{font-family:'JetBrains Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums;letter-spacing:0}
+.rp-pg{position:relative;flex:none;box-sizing:border-box;width:var(--pw);height:var(--ph);padding:var(--mg);background:#fff;overflow:hidden}
+.rp.rp-sh .rp-pg{box-shadow:0 4px 24px rgb(0 0 0 / .07),0 0 0 1px rgb(0 0 0 / .04);border-radius:2px}
+.rp-cols{height:100%}
+.rp-pf{position:absolute;left:var(--mg);right:var(--mg);bottom:calc(var(--mg) * .42);display:flex;justify-content:space-between;gap:12px;font:400 8.5px 'JetBrains Mono',monospace;color:#9a97a3}
+.rp-pf .rp-wm{color:color-mix(in oklab,var(--ac) 70%,#9a97a3)}
+.rp-run{display:flex;justify-content:space-between;box-sizing:border-box;height:28px;padding-bottom:10px;margin-bottom:0;font:500 9.5px Inter,'Noto Sans SC',sans-serif;color:#8a8792;border-bottom:0}
+.rp-run b{font-weight:600;color:#1c1b20}
+
+.rp-sec{position:relative;border-radius:3px;transition:background-color .2s,box-shadow .2s}
+.rp-sec.rp-pk{cursor:pointer}
+.rp-sec.rp-pk:hover{background:rgb(28 27 32 / .025);box-shadow:0 0 0 5px rgb(28 27 32 / .025)}
+.rp-sec.rp-is-sel,.rp-sec.rp-is-sel:hover{background:color-mix(in oklab,var(--ac) 7%,transparent);box-shadow:0 0 0 5px color-mix(in oklab,var(--ac) 7%,transparent)}
+.rp-g1{padding-top:calc(20px * var(--fs))}
+.rp-g2{padding-top:calc(12px * var(--fs))}
+.rp-g3{padding-top:calc(7px * var(--fs))}
+
+/* 通用条目 */
+.rp-ul{margin:4px 0 0;padding:0;list-style:none}
+.rp-ul li{position:relative;padding-left:13px}
+.rp-ul li::before{content:"";position:absolute;left:2px;top:.8em;width:6px;height:1px;background:currentColor;opacity:.5}
+.rp-ul li.rp-sol{padding-left:13px}
+.rp-ul li.rp-sol::before{display:none}
+.rp-ul .rp-bb{font-weight:600}
+.rp-lb{display:inline-block;margin-right:5px;padding:0 4px;border-radius:2px;background:rgb(28 27 32 / .055);font:500 .8em/1.5 Inter,'Noto Sans SC',sans-serif;color:#5c5965;vertical-align:.06em}
+.rp-org{display:flex;align-items:baseline;gap:8px}
+.rp-org b{font-weight:700}
+.rp-org .rp-on{color:#6b6873;font-size:.86em}
+.rp-org .rp-ct{color:#9a97a3;font-size:.86em}
+.rp-org .rp-dt,.rp-rh .rp-dt,.rp-ih .rp-dt{margin-left:auto;flex:none;color:#6b6873}
+.rp-rh,.rp-ih{display:flex;align-items:baseline;gap:8px}
+.rp-rh h4,.rp-ih h4{margin:0;font-weight:600}
+.rp-rh h4 small,.rp-ih h4 small{margin-left:7px;font-weight:400;color:#4b4852;font-size:inherit}
+.rp-meta{color:#6b6873}
+.rp-sum1{color:#2c2a31}
+.rp-subp{margin-top:6px;padding:7px 10px 8px;border-radius:3px;background:rgb(28 27 32 / .03)}
+.rp-subp .rp-ih h4{font-weight:600}
+.rp-tg{margin-top:3px;color:#6b6873}
+.rp-mt{display:flex;flex-wrap:wrap;gap:0 12px;color:#1c1b20}
+.rp-lk{display:flex;flex-wrap:wrap;gap:0 12px;color:color-mix(in oklab,var(--ac) 85%,#1c1b20)}
+.rp-kv{display:grid;grid-template-columns:repeat(3,max-content max-content);justify-content:start;gap:1px 10px}
+.rp-kv dd{padding-right:26px}
+.rp-kv dt{color:#6b6873}
+.rp-kv dd{margin:0}
+.rp-lst .rp-r{display:flex;align-items:baseline;gap:8px}
+.rp-lst .rp-r .rp-dt{margin-left:auto;flex:none;color:#6b6873}
+.rp-lst .rp-r small{color:#4b4852;font-size:inherit}
+.rp-sk{display:grid;grid-template-columns:auto minmax(0,1fr);gap:1px 12px}
+.rp-sk dt{color:#6b6873}
+.rp-sk dd{margin:0}
+
+/* classic-mono */
+.rp-t-c{font-family:Inter,'Noto Sans SC',sans-serif;font-size:calc(11.25px * var(--fs));line-height:1.72;color:#2c2a31}
+.rp-t-c .rp-hd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px;align-items:end}
+.rp-t-c .rp-nm{margin:0;font:700 calc(30px * var(--fs))/1.15 'Noto Serif SC',serif;letter-spacing:.04em;color:#1c1b20}
+.rp-t-c .rp-nm small{margin-left:10px;font:400 calc(12px * var(--fs)) Inter,sans-serif;letter-spacing:0;color:#6b6873}
+.rp-t-c .rp-hl{margin-top:5px;font-weight:500;font-size:calc(12.5px * var(--fs));color:#4b4852}
+.rp-t-c .rp-cn{display:flex;flex-wrap:wrap;margin-top:8px;font-size:calc(9.75px * var(--fs));color:#4b4852}
+.rp-t-c .rp-cn span + span::before{content:"/";margin:0 7px;color:#c2bfc8}
+.rp-t-c .rp-pi{margin-top:3px;font-size:calc(9.75px * var(--fs));color:#6b6873}
+.rp-t-c .rp-pi span + span::before{content:"·";margin:0 6px}
+.rp-t-c .rp-av{width:66px;height:66px;border-radius:50%;object-fit:cover}
+.rp-t-c .rp-rule{height:1px;margin-top:16px;background:#1c1b20;opacity:.85}
+.rp-t-c .rp-rule i{display:block;width:40px;height:3px;margin-top:-1px;background:var(--ac)}
+.rp-t-c .rp-itn{padding-top:12px;font-size:calc(10.5px * var(--fs))}
+.rp-t-c .rp-itn .rp-kv{grid-template-columns:repeat(3,max-content max-content)}
+.rp-t-c .rp-sm{padding-top:10px;font:400 calc(11.75px * var(--fs))/1.85 'Noto Serif SC',serif;color:#2c2a31}
+.rp-t-c .rp-row{display:grid;grid-template-columns:92px minmax(0,1fr);gap:18px}
+.rp-t-c .rp-lab{padding-top:1px;font:600 calc(10.25px * var(--fs)) Inter,'Noto Sans SC',sans-serif;letter-spacing:.12em;color:#1c1b20}
+.rp-t-c .rp-lab em{display:block;margin-bottom:2px;font:500 8.5px 'JetBrains Mono',monospace;font-style:normal;letter-spacing:0;color:var(--ac)}
+.rp-t-c .rp-lab i{display:block;font-style:normal;font-weight:400;letter-spacing:0;color:#9a97a3}
+.rp-t-c .rp-org{font-size:calc(13px * var(--fs))}
+.rp-t-c .rp-org b{font-family:'Noto Serif SC',serif}
+.rp-t-c .rp-rh,.rp-t-c .rp-ih{font-size:calc(12px * var(--fs))}
+.rp-t-c .rp-org + .rp-rl,.rp-t-c .rp-org + div .rp-rh{margin-top:2px}
+.rp-t-c .rp-dt{font-family:'JetBrains Mono',monospace;font-size:calc(9.25px * var(--fs))}
+.rp-t-c .rp-meta,.rp-t-c .rp-tg,.rp-t-c .rp-mt,.rp-t-c .rp-lk{font-size:calc(9.75px * var(--fs))}
+.rp-t-c .rp-tg,.rp-t-c .rp-mt{font-family:'JetBrains Mono',monospace}
+
+/* editorial-split */
+.rp-t-e{font-family:'Noto Sans SC',Inter,sans-serif;font-size:calc(11px * var(--fs));line-height:1.72;color:#2c2a31}
+.rp-t-e .rp-cols.rp-split{display:grid;grid-template-columns:var(--sw) minmax(0,1fr);margin:calc(var(--mg) * -1);height:calc(100% + var(--mg) * 2)}
+.rp-t-e .rp-side{box-sizing:border-box;padding:var(--mg) 22px var(--mg) var(--mg);background:color-mix(in oklab,var(--ac) 7%,#fff);font-size:calc(10px * var(--fs))}
+.rp-t-e .rp-main{box-sizing:border-box;padding:var(--mg) var(--mg) var(--mg) 30px}
+.rp-t-e .rp-av{display:block;width:80px;height:80px;border-radius:50%;object-fit:cover;margin-bottom:16px}
+.rp-t-e .rp-nm{margin:0;font:700 calc(27px * var(--fs))/1.15 'Noto Serif SC',serif;letter-spacing:.06em;color:#1c1b20}
+.rp-t-e .rp-nm small{display:block;margin-top:3px;font:400 calc(11px * var(--fs)) Inter,sans-serif;letter-spacing:.02em;color:#6b6873}
+.rp-t-e .rp-hl{margin-top:8px;font-size:calc(11px * var(--fs));line-height:1.6;color:#4b4852}
+.rp-t-e .rp-h5{margin:0 0 7px;font:600 calc(9px * var(--fs)) Inter,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:color-mix(in oklab,var(--ac) 80%,#1c1b20)}
+.rp-t-e .rp-ci{display:flex;align-items:center;gap:7px;font-family:'JetBrains Mono',monospace;font-size:calc(9.25px * var(--fs));line-height:1.95;word-break:break-all}
+.rp-t-e .rp-ci svg{flex:none;color:color-mix(in oklab,var(--ac) 70%,#6b6873)}
+.rp-t-e .rp-skv{display:flex;flex-direction:column;gap:3px}
+.rp-t-e .rp-skv div{display:flex;flex-direction:column}
+.rp-t-e .rp-skv dt{color:#6b6873;font-size:.92em}
+.rp-t-e .rp-skv dd{margin:0}
+.rp-t-e .rp-chips{display:flex;flex-wrap:wrap;gap:4px}
+.rp-t-e .rp-chips span{display:inline-flex;align-items:center;height:19px;padding:0 7px;border-radius:3px;background:#fff}
+.rp-t-e .rp-sg + .rp-sg{margin-top:8px}
+.rp-t-e .rp-sg small{display:block;margin-bottom:4px;color:#6b6873}
+.rp-t-e .rp-sl + .rp-sl{margin-top:7px}
+.rp-t-e .rp-sl b{display:block;font-weight:600}
+.rp-t-e .rp-sl span{display:block;color:#4b4852}
+.rp-t-e .rp-srun{height:56px;box-sizing:border-box}
+.rp-t-e .rp-srun b{display:block;font:700 calc(15px * var(--fs)) 'Noto Serif SC',serif;letter-spacing:.06em;color:#1c1b20}
+.rp-t-e .rp-srun span{font:400 9px 'JetBrains Mono',monospace;color:#6b6873}
+.rp-t-e .rp-sb{padding-top:calc(20px * var(--fs))}
+.rp-t-e .rp-sm{margin:0;font:400 calc(12.5px * var(--fs))/1.9 'Noto Serif SC',serif;color:#2c2a31}
+.rp-t-e .rp-row .rp-lab{display:flex;align-items:center;gap:12px;padding-bottom:9px;font:700 calc(14px * var(--fs)) 'Noto Serif SC',serif;letter-spacing:.08em;color:#1c1b20}
+.rp-t-e .rp-row .rp-lab::after{content:"";flex:1;height:1px;background:rgb(28 27 32 / .14)}
+.rp-t-e .rp-row .rp-lab em{display:none}
+.rp-t-e .rp-row .rp-lab i{font-style:normal;font-weight:400;letter-spacing:0;font-size:.8em;color:#9a97a3}
+.rp-t-e .rp-row .rp-lab:empty{display:none}
+.rp-t-e .rp-org{font-size:calc(12.5px * var(--fs))}
+.rp-t-e .rp-rh,.rp-t-e .rp-ih{font-size:calc(11.75px * var(--fs))}
+.rp-t-e .rp-dt{font-family:'JetBrains Mono',monospace;font-size:calc(9px * var(--fs));color:color-mix(in oklab,var(--ac) 82%,#1c1b20) !important}
+.rp-t-e .rp-meta,.rp-t-e .rp-tg,.rp-t-e .rp-mt,.rp-t-e .rp-lk{font-size:calc(9.5px * var(--fs))}
+
+/* compact-ats：纯文字线性 */
+.rp-t-a{font-family:Inter,'Noto Sans SC',sans-serif;font-size:calc(10.5px * var(--fs));line-height:1.55;color:#111}
+.rp-t-a .rp-av,.rp-t-a .rp-rule,.rp-t-a .rp-ap{display:none}
+.rp-t-a .rp-hd{display:block}
+.rp-t-a .rp-nm{margin:0;font-size:calc(20px * var(--fs));font-weight:700;line-height:1.2}
+.rp-t-a .rp-nm small{margin-left:8px;font-size:calc(11px * var(--fs));font-weight:400;color:#333}
+.rp-t-a .rp-hl{margin-top:2px;font-size:calc(11px * var(--fs));color:#333}
+.rp-t-a .rp-cn,.rp-t-a .rp-pi{display:flex;flex-wrap:wrap;margin-top:4px;font-size:calc(9.75px * var(--fs));color:#333}
+.rp-t-a .rp-cn span + span::before,.rp-t-a .rp-pi span + span::before{content:"|";margin:0 6px;color:#999}
+.rp-t-a .rp-itn{padding-top:8px}
+.rp-t-a .rp-itn .rp-kv{grid-template-columns:repeat(3,max-content max-content)}
+.rp-t-a .rp-kv dt{color:#333}
+.rp-t-a .rp-sm{padding-top:8px}
+.rp-t-a .rp-row .rp-lab{margin-bottom:4px;padding-bottom:2px;border-bottom:1px solid #111;font-size:calc(10.75px * var(--fs));font-weight:700;letter-spacing:.05em}
+.rp-t-a .rp-row .rp-lab em{display:none}
+.rp-t-a .rp-row .rp-lab i{font-style:normal;font-weight:400}
+.rp-t-a .rp-row .rp-lab:empty{display:none}
+.rp-t-a .rp-g1{padding-top:calc(12px * var(--fs))}
+.rp-t-a .rp-g2{padding-top:calc(6px * var(--fs))}
+.rp-t-a .rp-org,.rp-t-a .rp-rh,.rp-t-a .rp-ih{font-size:calc(10.75px * var(--fs))}
+.rp-t-a .rp-dt{font-size:calc(9.75px * var(--fs));color:#333 !important}
+.rp-t-a .rp-meta,.rp-t-a .rp-tg,.rp-t-a .rp-lk,.rp-t-a .rp-mt{color:#333}
+.rp-t-a .rp-subp{background:none;padding:2px 0 0 12px}
+.rp-t-a .rp-lb{background:none;padding:0;color:#111;font-weight:600}
+.rp-t-a .rp-lb::after{content:"："}
+.rp-t-a .rp-ul li::before{content:"•";width:auto;height:auto;background:none;top:0;left:2px;opacity:1}
+.rp-t-a .rp-ul li.rp-sol::before{display:none}
+
+/* airy-grid 留白：时间独占左栏，细体大字 */
+.rp-t-y{font-family:Inter,'Noto Sans SC',sans-serif;font-size:calc(10.75px * var(--fs));line-height:1.8;color:#3a3840}
+.rp-t-y .rp-hd{display:block}
+.rp-t-y .rp-hd > div{display:grid;grid-template-columns:minmax(0,1fr) 200px;column-gap:24px}
+.rp-t-y .rp-nm{grid-column:1;margin:0;font:300 calc(40px * var(--fs))/1.05 Inter,'Noto Sans SC',sans-serif;letter-spacing:-.01em;color:#16151a}
+.rp-t-y .rp-nm small{display:block;margin:8px 0 0;font-size:calc(9.5px * var(--fs));font-weight:500;letter-spacing:.22em;text-transform:uppercase;color:#a3a0ab}
+.rp-t-y .rp-hl{grid-column:1;margin-top:16px;font-size:calc(12.5px * var(--fs));color:#3a3840}
+.rp-t-y .rp-hl::before{content:"";display:inline-block;width:6px;height:6px;margin-right:9px;border-radius:50%;background:var(--ac);vertical-align:.12em}
+.rp-t-y .rp-cn{grid-column:2;grid-row:1 / span 4;display:flex;flex-direction:column;align-items:flex-end;gap:1px;margin:2px 0 0;font-size:calc(9.25px * var(--fs));color:#6b6873;text-align:right}
+.rp-t-y .rp-cn span + span::before{display:none}
+.rp-t-y .rp-pi{grid-column:1;margin-top:4px;font-size:calc(9.5px * var(--fs));color:#9a97a3}
+.rp-t-y .rp-pi span + span::before{content:"·";margin:0 6px}
+.rp-t-y .rp-av,.rp-t-y .rp-rule{display:none}
+.rp-t-y .rp-itn{padding-top:22px;font-size:calc(10px * var(--fs))}
+.rp-t-y .rp-itn .rp-kv{grid-template-columns:repeat(3,max-content max-content);gap:2px 12px}
+.rp-t-y .rp-kv dt{color:#a3a0ab}
+.rp-t-y .rp-sm{padding-top:16px;padding-right:14%;font:300 calc(12.5px * var(--fs))/1.9 Inter,'Noto Sans SC',sans-serif;color:#3a3840}
+.rp-t-y .rp-row{display:grid;grid-template-columns:118px minmax(0,1fr)}
+.rp-t-y .rp-row > .rp-lab{grid-column:1 / -1;display:flex;align-items:baseline;gap:10px;margin-bottom:10px;padding-top:12px;border-top:1px solid #ecebef;font:500 calc(9px * var(--fs)) Inter,'Noto Sans SC',sans-serif;letter-spacing:.22em;color:#a3a0ab}
+.rp-t-y .rp-row > .rp-lab:empty{display:none}
+.rp-t-y .rp-lab em{font:500 9px 'JetBrains Mono',monospace;font-style:normal;letter-spacing:0;color:var(--ac)}
+.rp-t-y .rp-lab i{font-style:normal;letter-spacing:0}
+.rp-t-y .rp-row > div:last-child{grid-column:2;position:relative}
+.rp-t-y .rp-dt{position:absolute;left:-118px;width:104px;margin:0 !important;font:400 calc(8.75px * var(--fs))/1.7 'JetBrains Mono',monospace;color:#a3a0ab;white-space:normal}
+.rp-t-y .rp-org{font-size:calc(12.5px * var(--fs))}
+.rp-t-y .rp-org b{font-weight:600;color:#16151a}
+.rp-t-y .rp-org .rp-on{color:#a3a0ab}
+.rp-t-y .rp-rh,.rp-t-y .rp-ih{font-size:calc(11.5px * var(--fs))}
+.rp-t-y .rp-rh h4,.rp-t-y .rp-ih h4{font-weight:500;color:#16151a}
+.rp-t-y .rp-meta,.rp-t-y .rp-tg,.rp-t-y .rp-mt,.rp-t-y .rp-lk{font-size:calc(9.25px * var(--fs));color:#9a97a3}
+.rp-t-y .rp-mt{color:#3a3840}
+.rp-t-y .rp-ul li::before{width:3px;height:3px;border-radius:50%;top:.75em;opacity:.55}
+.rp-t-y .rp-subp{background:#f8f8fa}
+.rp-t-y .rp-lb{background:none;padding:0;color:var(--ac);font-weight:600}
+
+/* timeline 时间线：一条细线串起区块、公司、职位 */
+.rp-t-l{font-family:'Noto Sans SC',Inter,sans-serif;font-size:calc(10.75px * var(--fs));line-height:1.72;color:#2f2d34}
+.rp-t-l .rp-hd{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:center}
+.rp-t-l .rp-av{order:-1;width:72px;height:72px;border-radius:50%;object-fit:cover}
+.rp-t-l .rp-nm{margin:0;font:700 calc(26px * var(--fs))/1.2 'Noto Sans SC',sans-serif;letter-spacing:.03em;color:#16151a}
+.rp-t-l .rp-nm small{margin-left:10px;font:400 calc(11px * var(--fs)) Inter,sans-serif;color:#9a97a3}
+.rp-t-l .rp-hl{margin-top:3px;font-weight:500;font-size:calc(12px * var(--fs));color:color-mix(in oklab,var(--ac) 88%,#1c1b20)}
+.rp-t-l .rp-cn,.rp-t-l .rp-pi{display:flex;flex-wrap:wrap;margin-top:6px;font-size:calc(9.5px * var(--fs));color:#6b6873}
+.rp-t-l .rp-cn span + span::before,.rp-t-l .rp-pi span + span::before{content:"·";margin:0 7px;color:#c2bfc8}
+.rp-t-l .rp-rule{height:0;margin-top:18px;border-top:1px solid #ecebef}
+.rp-t-l .rp-rule i{display:none}
+.rp-t-l .rp-itn{padding-top:14px;font-size:calc(10.25px * var(--fs))}
+.rp-t-l .rp-itn .rp-kv{grid-template-columns:repeat(3,max-content max-content)}
+.rp-t-l .rp-sm{padding-top:10px;color:#4b4852}
+.rp-t-l .rp-sec:has(> .rp-row)::before{content:"";position:absolute;left:5px;top:0;bottom:0;width:1px;background:#e4e2e8}
+.rp-t-l .rp-sec.rp-g1:has(> .rp-row)::before{top:calc(20px * var(--fs) + 10px)}
+.rp-t-l .rp-row{display:block;padding-left:26px}
+.rp-t-l .rp-row > .rp-lab{position:relative;margin:0 0 7px -26px;padding-left:26px;font:700 calc(12px * var(--fs)) 'Noto Sans SC',sans-serif;letter-spacing:.06em;color:#16151a}
+.rp-t-l .rp-row > .rp-lab::before{content:"";position:absolute;left:0;top:.3em;width:11px;height:11px;border-radius:50%;background:var(--ac);box-shadow:0 0 0 3px #fff}
+.rp-t-l .rp-row > .rp-lab:empty{display:none}
+.rp-t-l .rp-lab em{display:none}
+.rp-t-l .rp-lab i{font-style:normal;font-weight:400;color:#9a97a3}
+.rp-t-l .rp-org,.rp-t-l .rp-rh,.rp-t-l .rp-ih{position:relative}
+.rp-t-l .rp-org::before{content:"";position:absolute;left:-24px;top:.5em;width:7px;height:7px;border-radius:50%;background:#2f2d34;box-shadow:0 0 0 3px #fff}
+.rp-t-l .rp-rh::before,.rp-t-l .rp-ih::before{content:"";position:absolute;left:-24px;top:.55em;width:7px;height:7px;border-radius:50%;background:#fff;box-shadow:inset 0 0 0 1.5px #2f2d34,0 0 0 3px #fff}
+.rp-t-l .rp-org + div > .rp-rh::before{display:none}
+.rp-t-l .rp-subp{background:none;padding:3px 0 0}
+.rp-t-l .rp-subp .rp-ih::before{width:5px;height:5px;left:-23px;box-shadow:inset 0 0 0 1px #8a8792,0 0 0 3px #fff}
+.rp-t-l .rp-org{font-size:calc(12.5px * var(--fs))}
+.rp-t-l .rp-rh,.rp-t-l .rp-ih{font-size:calc(11.5px * var(--fs))}
+.rp-t-l .rp-dt{font-family:'JetBrains Mono',monospace;font-size:calc(9px * var(--fs));color:color-mix(in oklab,var(--ac) 80%,#6b6873) !important}
+.rp-t-l .rp-meta,.rp-t-l .rp-tg,.rp-t-l .rp-mt,.rp-t-l .rp-lk{font-size:calc(9.5px * var(--fs))}
+.rp-t-l .rp-tg{font-family:'JetBrains Mono',monospace}
+
+/* soft-band 色带：浅色头部 + 胶囊标题 */
+.rp-t-b{font-family:'Noto Sans SC',Inter,sans-serif;font-size:calc(10.75px * var(--fs));line-height:1.72;color:#2f2d34}
+.rp-t-b [data-b="head"]{margin:calc(var(--mg) * -1) calc(var(--mg) * -1) 0;padding:calc(var(--mg) * .9) var(--mg) 24px;background:color-mix(in oklab,var(--ac) 9%,#fff)}
+.rp-t-b .rp-hd{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.rp-t-b .rp-nm{margin:0;font:700 calc(28px * var(--fs))/1.2 'Noto Sans SC',sans-serif;letter-spacing:.03em;color:#16151a}
+.rp-t-b .rp-nm small{margin-left:10px;font:500 calc(11px * var(--fs)) Inter,sans-serif;color:color-mix(in oklab,var(--ac) 55%,#8a8792)}
+.rp-t-b .rp-hl{margin-top:4px;font-weight:500;font-size:calc(12.5px * var(--fs));color:color-mix(in oklab,var(--ac) 82%,#1c1b20)}
+.rp-t-b .rp-cn{display:flex;flex-wrap:wrap;gap:4px;margin-top:12px;font-size:calc(9.25px * var(--fs));color:#4b4852}
+.rp-t-b .rp-cn span{display:inline-flex;align-items:center;height:20px;padding:0 9px;border-radius:999px;background:#fff}
+.rp-t-b .rp-cn span + span::before{display:none}
+.rp-t-b .rp-pi{margin-top:6px;font-size:calc(9.5px * var(--fs));color:#6b6873}
+.rp-t-b .rp-pi span + span::before{content:"·";margin:0 6px}
+.rp-t-b .rp-av{width:78px;height:78px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 4px #fff}
+.rp-t-b .rp-rule{display:none}
+.rp-t-b .rp-itn{padding-top:16px;font-size:calc(10.25px * var(--fs))}
+.rp-t-b .rp-itn .rp-kv{grid-template-columns:repeat(3,max-content max-content)}
+.rp-t-b .rp-kv dt{color:#9a97a3}
+.rp-t-b .rp-sm{padding-top:10px;color:#3a3840}
+.rp-t-b .rp-row{display:block}
+.rp-t-b .rp-row > .rp-lab{display:inline-flex;align-items:center;gap:6px;height:22px;margin-bottom:8px;padding:0 11px;border-radius:999px;background:color-mix(in oklab,var(--ac) 11%,#fff);font:600 calc(10.5px * var(--fs)) 'Noto Sans SC',sans-serif;letter-spacing:.08em;color:color-mix(in oklab,var(--ac) 85%,#1c1b20)}
+.rp-t-b .rp-row > .rp-lab:empty{display:none}
+.rp-t-b .rp-lab em{display:none}
+.rp-t-b .rp-lab i{font-style:normal;font-weight:400;letter-spacing:0;opacity:.7}
+.rp-t-b .rp-org{font-size:calc(12.5px * var(--fs))}
+.rp-t-b .rp-rh,.rp-t-b .rp-ih{font-size:calc(11.5px * var(--fs))}
+.rp-t-b .rp-dt{font-family:'JetBrains Mono',monospace;font-size:calc(9px * var(--fs));color:#9a97a3}
+.rp-t-b .rp-meta,.rp-t-b .rp-tg,.rp-t-b .rp-mt,.rp-t-b .rp-lk{font-size:calc(9.5px * var(--fs))}
+.rp-t-b .rp-subp{background:color-mix(in oklab,var(--ac) 5%,#fff);border-radius:6px}
+.rp-t-b .rp-lb{background:color-mix(in oklab,var(--ac) 12%,#fff);color:color-mix(in oklab,var(--ac) 85%,#1c1b20)}
+.rp-t-b .rp-ul li::before{width:4px;height:4px;border-radius:50%;top:.72em;background:var(--ac);opacity:.75}
+
+/* serif-center 素笺：居中衬线，双线与两侧细线标题 */
+.rp-t-m{font-family:'Noto Serif SC',serif;font-size:calc(11px * var(--fs));line-height:1.85;color:#2c2a31}
+.rp-t-m .rp-hd{display:block;text-align:center}
+.rp-t-m .rp-nm{margin:0;padding-left:.5em;font:600 calc(28px * var(--fs))/1.2 'Noto Serif SC',serif;letter-spacing:.5em;color:#16151a}
+.rp-t-m .rp-nm small{display:block;margin-top:4px;padding-left:0;font:500 calc(9.5px * var(--fs)) Inter,sans-serif;letter-spacing:.3em;text-transform:uppercase;color:#a3a0ab}
+.rp-t-m .rp-hl{margin-top:8px;font-size:calc(12px * var(--fs));color:#4b4852}
+.rp-t-m .rp-cn,.rp-t-m .rp-pi{display:flex;flex-wrap:wrap;justify-content:center;margin-top:8px;font:400 calc(9.5px * var(--fs)) Inter,'Noto Sans SC',sans-serif;color:#6b6873}
+.rp-t-m .rp-pi{margin-top:3px}
+.rp-t-m .rp-cn span + span::before,.rp-t-m .rp-pi span + span::before{content:"·";margin:0 8px;color:#c2bfc8}
+.rp-t-m .rp-av{display:none}
+.rp-t-m .rp-rule{height:2px;margin-top:16px;background:none;border-top:1px solid rgb(28 27 32 / .7);border-bottom:1px solid rgb(28 27 32 / .7)}
+.rp-t-m .rp-rule i{display:none}
+.rp-t-m .rp-itn{padding-top:12px;font-size:calc(10.25px * var(--fs))}
+.rp-t-m .rp-itn .rp-kv{width:max-content;max-width:100%;margin:0 auto !important;gap:0 10px}
+.rp-t-m .rp-kv dd:nth-of-type(3n){padding-right:0}
+.rp-t-m .rp-kv dt{color:#9a97a3}
+.rp-t-m .rp-sm{padding:10px 8% 0;text-align:center;color:#3a3840}
+.rp-t-m .rp-row{display:block}
+.rp-t-m .rp-row > .rp-lab{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:10px;padding-left:.4em;font:600 calc(12px * var(--fs)) 'Noto Serif SC',serif;letter-spacing:.4em;color:color-mix(in oklab,var(--ac) 85%,#1c1b20)}
+.rp-t-m .rp-row > .rp-lab::before,.rp-t-m .rp-row > .rp-lab::after{content:"";width:44px;height:1px;background:currentColor;opacity:.45}
+.rp-t-m .rp-row > .rp-lab:empty{display:none}
+.rp-t-m .rp-lab em{display:none}
+.rp-t-m .rp-lab i{font-style:normal;font-weight:400;letter-spacing:0}
+.rp-t-m .rp-org{font-size:calc(12.5px * var(--fs))}
+.rp-t-m .rp-rh,.rp-t-m .rp-ih{font-size:calc(11.75px * var(--fs))}
+.rp-t-m .rp-dt{font:italic 400 calc(9.5px * var(--fs)) Inter,sans-serif;color:#8a8792}
+.rp-t-m .rp-meta,.rp-t-m .rp-tg,.rp-t-m .rp-mt,.rp-t-m .rp-lk{font-size:calc(9.75px * var(--fs))}
+.rp-t-m .rp-subp{background:#faf9fb}
+.rp-t-m .rp-lb{background:none;padding:0;color:color-mix(in oklab,var(--ac) 85%,#1c1b20);font-weight:600}
+.rp-t-m .rp-ul li::before{content:"·";width:auto;height:auto;background:none;top:0;left:3px;opacity:.6}
+
+/* 第四版：标签、侧栏技能、选中与直接编辑 */
+.rp-lb{display:inline-block;width:2.5em;margin:0;padding:0;border-radius:0;background:none !important;font:600 .84em/1 Inter,'Noto Sans SC',sans-serif;letter-spacing:.04em;color:color-mix(in oklab,var(--ac) 82%,#1c1b20) !important;vertical-align:.04em}
+.rp-ul li.rp-sol{padding-left:13px}
+.rp-t-a .rp-lb{width:auto;margin-right:2px;color:#111 !important}
+.rp-t-e .rp-sg{display:grid;grid-template-columns:2.6em minmax(0,1fr);gap:0 6px;align-items:baseline}
+.rp-t-e .rp-sg + .rp-sg{margin-top:3px}
+.rp-t-e .rp-sg small{margin:0;color:#8a8792}
+.rp-sec.rp-is-sel,.rp-sec.rp-is-sel:hover{background:transparent;box-shadow:none;outline:1.5px solid color-mix(in oklab,var(--ac) 60%,transparent);outline-offset:5px}
+.rp-sec.rp-pk:hover{background:transparent;box-shadow:none;outline:1px solid color-mix(in oklab,var(--ac) 22%,transparent);outline-offset:5px}
+.rp-ed [data-e]{border-radius:2px;cursor:text;transition:background-color .16s}
+.rp-ed [data-e]:hover{background:color-mix(in oklab,var(--ac) 6%,transparent)}
+.rp-ed [data-e]:focus{outline:none;background:color-mix(in oklab,var(--ac) 9%,transparent)}
+
+/* 第五版：选中框淡入、悬停联动、要点闪烁 */
+.rp-sec.rp-pk{outline:1.5px solid transparent;outline-offset:9px;transition:outline-color .24s cubic-bezier(.32,.72,0,1),outline-offset .24s cubic-bezier(.32,.72,0,1)}
+.rp-sec.rp-pk:hover,.rp-sec.rp-is-hov{outline-color:color-mix(in oklab,var(--ac) 22%,transparent);outline-offset:5px}
+.rp-sec.rp-is-sel,.rp-sec.rp-is-sel:hover{outline-color:color-mix(in oklab,var(--ac) 62%,transparent);outline-offset:5px}
+.rp li.rp-flash{animation:rp-flash 1.2s cubic-bezier(.32,.72,0,1)}
+@keyframes rp-flash{0%,30%{background:color-mix(in oklab,var(--ac) 16%,transparent)}100%{background:transparent}}
+@media (prefers-reduced-motion:reduce){.rp-sec.rp-pk{transition:none}.rp li.rp-flash{animation:none}}
+
+/* 第六版：框画在内容上（不含块上方的间距），偏移 3px，相邻两块不会叠框 */
+.rp-sec.rp-pk,.rp-sec.rp-pk:hover,.rp-sec.rp-is-hov,.rp-sec.rp-is-sel,.rp-sec.rp-is-sel:hover{outline:none !important;background:transparent !important;box-shadow:none !important}
+.rp-sec.rp-pk > *{border-radius:3px;outline:1.5px solid transparent;outline-offset:7px;transition:outline-color .24s cubic-bezier(.32,.72,0,1),outline-offset .24s cubic-bezier(.32,.72,0,1),background-color .24s}
+.rp-sec.rp-pk:hover > *,.rp-sec.rp-is-hov > *{outline-width:1px;outline-color:color-mix(in oklab,var(--ac) 26%,transparent);outline-offset:3px}
+.rp-sec.rp-is-sel > *,.rp-sec.rp-is-sel:hover > *{outline-width:1.5px;outline-color:color-mix(in oklab,var(--ac) 66%,transparent);outline-offset:3px;background-color:color-mix(in oklab,var(--ac) 4%,transparent)}
+@media (prefers-reduced-motion:reduce){.rp-sec.rp-pk > *{transition:none}}
+</style>
+</helmet>
+<div class="rp {{rootCls}}" style="{{rootStyle}}" ref="{{rootRef}}">
+<div data-ref="1" aria-hidden="true" style="position:absolute;left:0;top:0;width:1px;height:1000px;visibility:hidden;pointer-events:none"></div>
+<sc-for list="{{pages}}" as="pg" hint-placeholder-count="1">
+<section class="rp-pg {{tplCls}}" aria-label="第 {{pg.no}} 页">
+  <sc-if value="{{pg.run}}" hint-placeholder-val="{{ false }}"><div class="rp-run"><span><b>{{runName}}</b> · {{runHead}}</span><span class="rp-mono">{{pg.no}} / {{count}}</span></div></sc-if>
+  <div class="rp-cols {{pg.colsCls}}">
+    <sc-if value="{{pg.split}}" hint-placeholder-val="{{ false }}">
+      <aside class="rp-side">
+        <sc-if value="{{pg.srun}}" hint-placeholder-val="{{ false }}"><div class="rp-srun"><b>{{runName}}</b><span>{{runHead}}</span></div></sc-if>
+        <sc-for list="{{pg.side}}" as="b" hint-placeholder-count="3">
+          <div class="rp-sec {{b.cls}}" data-b="{{b.id}}" onClick="{{b.pick}}">
+            <sc-if value="{{b.isSHead}}" hint-placeholder-val="{{ false }}"><div>
+              <sc-if value="{{showAvatar}}" hint-placeholder-val="{{ true }}"><img class="rp-av" src="assets/6088255c64459277009c55192955e1ab.jpg" alt="林间的头像"></sc-if>
+              <h1 class="rp-nm"><span data-e="1">{{bs.name}}</span><sc-if value="{{bs.en}}" hint-placeholder-val="{{ true }}"><small>{{bs.en}}</small></sc-if></h1>
+              <div class="rp-hl" data-e="1">{{bs.headline}}</div>
+              <div class="rp-sb"><div class="rp-h5">Contact</div><sc-for list="{{contactsIc}}" as="c" hint-placeholder-count="4"><div class="rp-ci"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{c.d}}"></path></svg>{{c.t}}</div></sc-for></div>
+            </div></sc-if>
+            <sc-if value="{{b.isSKV}}" hint-placeholder-val="{{ false }}"><div class="rp-sb"><div class="rp-h5">{{b.title}}</div><dl class="rp-skv" style="margin:0"><sc-for list="{{b.kv}}" as="k" hint-placeholder-count="3"><div><dt>{{k.k}}</dt><dd>{{k.v}}</dd></div></sc-for></dl></div></sc-if>
+            <sc-if value="{{b.isSChips}}" hint-placeholder-val="{{ false }}"><div class="rp-sb"><div class="rp-h5">{{b.title}}</div><sc-for list="{{skills}}" as="k" hint-placeholder-count="3"><div class="rp-sg"><small>{{k.g}}</small><span data-e="1">{{k.v}}</span></div></sc-for></div></sc-if>
+            <sc-if value="{{b.isSList}}" hint-placeholder-val="{{ false }}"><div class="rp-sb"><div class="rp-h5">{{b.title}}</div><sc-for list="{{b.rows}}" as="r" hint-placeholder-count="2"><div class="rp-sl"><b>{{r.t}}</b><span>{{r.s}}</span><sc-if value="{{r.d}}" hint-placeholder-val="{{ true }}"><span class="rp-mono">{{r.d}}</span></sc-if></div></sc-for></div></sc-if>
+          </div>
+        </sc-for>
+      </aside>
+    </sc-if>
+    <div class="rp-main">
+      <sc-for list="{{pg.blocks}}" as="b" hint-placeholder-count="5">
+        <div class="rp-sec {{b.cls}} {{b.gap}}" data-b="{{b.id}}" onClick="{{b.pick}}">
+          <sc-if value="{{b.isHead}}" hint-placeholder-val="{{ false }}"><div>
+            <div class="rp-hd"><div>
+              <h1 class="rp-nm"><span data-e="1">{{bs.name}}</span><sc-if value="{{bs.en}}" hint-placeholder-val="{{ true }}"><small>{{bs.en}}</small></sc-if></h1>
+              <div class="rp-hl" data-e="1">{{bs.headline}}</div>
+              <div class="rp-cn rp-mono"><sc-for list="{{contacts}}" as="c" hint-placeholder-count="4"><span>{{c.t}}</span></sc-for></div>
+              <sc-if value="{{personal.on}}" hint-placeholder-val="{{ false }}"><div class="rp-pi"><sc-for list="{{personal.list}}" as="k" hint-placeholder-count="3"><span>{{k.v}}</span></sc-for></div></sc-if>
+            </div><sc-if value="{{showAvatar}}" hint-placeholder-val="{{ true }}"><img class="rp-av" src="assets/6088255c64459277009c55192955e1ab.jpg" alt="林间的头像"></sc-if></div>
+            <div class="rp-rule"><i></i></div>
+          </div></sc-if>
+          <sc-if value="{{b.isIntent}}" hint-placeholder-val="{{ false }}"><div class="rp-itn"><dl class="rp-kv" style="margin:0"><sc-for list="{{intent}}" as="k" hint-placeholder-count="4"><dt>{{k.k}}</dt><dd>{{k.v}}</dd></sc-for></dl></div></sc-if>
+          <sc-if value="{{b.isSum}}" hint-placeholder-val="{{ false }}"><p class="rp-sm" style="margin:0" data-e="1">{{bs.summary}}</p></sc-if>
+          <sc-if value="{{b.isRow}}" hint-placeholder-val="{{ true }}">
+            <div class="rp-row">
+              <div class="rp-lab"><sc-if value="{{b.lab}}" hint-placeholder-val="{{ true }}"><em>{{b.no}}</em>{{b.lab}}<sc-if value="{{b.cont}}" hint-placeholder-val="{{ false }}"><i data-cont="1">（续）</i></sc-if></sc-if></div>
+              <div>
+                <sc-if value="{{b.org}}" hint-placeholder-val="{{ false }}"><div class="rp-org"><b data-e="1">{{b.org.name}}</b><sc-if value="{{b.org.cont}}" hint-placeholder-val="{{ false }}"><span class="rp-ct" data-cont="1">（续）</span></sc-if><span class="rp-on">{{b.org.note}}</span><span class="rp-dt">{{b.org.span}}</span></div></sc-if>
+                <sc-if value="{{b.role}}" hint-placeholder-val="{{ false }}"><div>
+                  <div class="rp-rh"><h4 data-e="1">{{b.role.title}}<small>{{b.role.dept}}</small></h4><span class="rp-dt">{{b.role.date}}</span></div>
+                  <div class="rp-meta">{{b.role.meta}}</div>
+                  <sc-if value="{{b.role.sum}}" hint-placeholder-val="{{ false }}"><div class="rp-sum1">{{b.role.sum}}</div></sc-if>
+                  <ul class="rp-ul"><sc-for list="{{b.role.bullets}}" as="l" hint-placeholder-count="2"><li class="{{l.cls}}" data-bid="{{l.id}}"><sc-if value="{{l.lab}}" hint-placeholder-val="{{ false }}"><span class="rp-lb">{{l.lab}}</span></sc-if><span data-e="1"><sc-for list="{{l.seg}}" as="x" hint-placeholder-count="1"><span class="{{x.c}}">{{x.t}}</span></sc-for></span></li></sc-for></ul>
+                  <sc-if value="{{b.role.tags}}" hint-placeholder-val="{{ false }}"><div class="rp-tg">{{b.role.tags}}</div></sc-if>
+                </div></sc-if>
+                <sc-if value="{{b.subp}}" hint-placeholder-val="{{ false }}"><div class="rp-subp">
+                  <div class="rp-ih"><h4 data-e="1">{{b.subp.title}}<small>{{b.subp.sub}}</small></h4><span class="rp-dt">{{b.subp.date}}</span></div>
+                  <ul class="rp-ul"><sc-for list="{{b.subp.bullets}}" as="l" hint-placeholder-count="2"><li class="{{l.cls}}" data-bid="{{l.id}}"><sc-if value="{{l.lab}}" hint-placeholder-val="{{ false }}"><span class="rp-lb">{{l.lab}}</span></sc-if><span data-e="1"><sc-for list="{{l.seg}}" as="x" hint-placeholder-count="1"><span class="{{x.c}}">{{x.t}}</span></sc-for></span></li></sc-for></ul>
+                </div></sc-if>
+                <sc-if value="{{b.tagsAfter}}" hint-placeholder-val="{{ false }}"><div class="rp-tg">{{b.tagsAfter}}</div></sc-if>
+                <sc-if value="{{b.item}}" hint-placeholder-val="{{ false }}"><div>
+                  <div class="rp-ih"><h4 data-e="1">{{b.item.title}}<small>{{b.item.sub}}</small></h4><span class="rp-dt">{{b.item.date}}</span></div>
+                  <sc-if value="{{b.item.meta}}" hint-placeholder-val="{{ false }}"><div class="rp-meta">{{b.item.meta}}</div></sc-if>
+                  <sc-if value="{{b.item.metrics}}" hint-placeholder-val="{{ false }}"><div class="rp-mt">{{b.item.metrics}}</div></sc-if>
+                  <ul class="rp-ul"><sc-for list="{{b.item.bullets}}" as="l" hint-placeholder-count="2"><li class="{{l.cls}}" data-bid="{{l.id}}"><sc-if value="{{l.lab}}" hint-placeholder-val="{{ false }}"><span class="rp-lb">{{l.lab}}</span></sc-if><span data-e="1"><sc-for list="{{l.seg}}" as="x" hint-placeholder-count="1"><span class="{{x.c}}">{{x.t}}</span></sc-for></span></li></sc-for></ul>
+                  <sc-if value="{{b.item.tags}}" hint-placeholder-val="{{ false }}"><div class="rp-tg">{{b.item.tags}}</div></sc-if>
+                  <sc-if value="{{b.item.links}}" hint-placeholder-val="{{ false }}"><div class="rp-lk">{{b.item.links}}</div></sc-if>
+                </div></sc-if>
+                <sc-if value="{{b.list}}" hint-placeholder-val="{{ false }}"><div class="rp-lst"><sc-for list="{{b.list}}" as="r" hint-placeholder-count="2"><div class="rp-r"><b>{{r.t}}</b><small>{{r.s}}</small><span class="rp-dt">{{r.d}}</span></div></sc-for></div></sc-if>
+                <sc-if value="{{b.isSkills}}" hint-placeholder-val="{{ false }}"><dl class="rp-sk" style="margin:0"><sc-for list="{{skills}}" as="k" hint-placeholder-count="3"><dt>{{k.g}}</dt><dd>{{k.v}}</dd></sc-for></dl></sc-if>
+              </div>
+            </div>
+          </sc-if>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+  <sc-if value="{{showFoot}}" hint-placeholder-val="{{ false }}"><div class="rp-pf"><span>{{runName}} · {{runHead}}</span><sc-if value="{{watermark}}" hint-placeholder-val="{{ false }}"><span class="rp-wm">{{watermark}}</span></sc-if><span>{{pg.no}} / {{count}}</span></div></sc-if>
+</section>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tpl":{"editor":"enum","options":["classic-mono","editorial-split","compact-ats","airy-grid","timeline","soft-band","serif-center"],"default":"classic-mono"},"content":{"editor":"enum","options":["full","short"],"default":"full"},"accent":{"editor":"color","options":["#2f5d8a","#8a3b4a","#3f6b4f","#1c1b20"],"default":"#2f5d8a"},"scale":{"editor":"enum","options":["compact","normal","relaxed"],"default":"normal"},"margin":{"editor":"range","min":8,"max":24,"step":1,"unit":"mm","default":14},"paper":{"editor":"enum","options":["A4","Letter"],"default":"A4"},"zoom":{"editor":"float","default":1},"gap":{"editor":"int","default":24},"dir":{"editor":"enum","options":["column","row"],"default":"column"},"flat":{"editor":"boolean","default":false},"hidePhone":{"editor":"boolean","default":false},"hideEmail":{"editor":"boolean","default":false},"hideWechat":{"editor":"boolean","default":false},"hideLocation":{"editor":"boolean","default":false},"hideAvatar":{"editor":"boolean","default":false},"hideSalary":{"editor":"boolean","default":false},"showPersonal":{"editor":"boolean","default":false},"aliasOrg":{"editor":"boolean","default":false},"hideSections":{"editor":"text","default":""},"hideBullets":{"editor":"text","default":""},"watermark":{"editor":"text","default":""},"order":{"editor":null,"default":""},"sel":{"editor":null,"default":""},"pick":{"editor":null},"editable":{"editor":"boolean","default":false},"hov":{"editor":null,"default":""},"follow":{"editor":"boolean","default":false},"report":{"editor":null},"$preview":{"width":794,"height":2270}}'>
+class Component extends DCLogic {
+  state = {};
+  componentDidMount() {
+    this._m = () => this.measure();
+    try { document.fonts && document.fonts.ready.then(() => this._m && this._m()); } catch (e) {}
+    this._t1 = setTimeout(() => { this._m && this._m(); this.editable(); }, 60); this._t2 = setTimeout(this._m, 600);
+  }
+  componentDidUpdate(prev) {
+    this.measure(); this.editable();
+    if (this.props.follow && prev && prev.sel !== this.props.sel && this.props.sel && this._root) {
+      const el = this._root.querySelector('.rp-is-sel');
+      if (el) { const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches; el.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' }); }
+    }
+  }
+  editable() {
+    const root = this._root; if (!root) return;
+    const on = !!this.props.editable;
+    root.querySelectorAll('[data-e]').forEach((el) => { if (on && el.contentEditable !== 'true') { el.contentEditable = 'true'; el.spellcheck = false; } else if (!on && el.contentEditable === 'true') el.contentEditable = 'false'; });
+  }
+  componentWillUnmount() { this._m = null; clearTimeout(this._t1); clearTimeout(this._t2); }
+  measure() {
+    const root = this._root; const L = this._layout;
+    if (!root || !L) return;
+    const ref = root.querySelector('[data-ref]');
+    const k = ref && ref.offsetHeight ? 1000 / ref.offsetHeight : 1;
+    const hs = {};
+    root.querySelectorAll('[data-b]').forEach((el) => {
+      hs[el.getAttribute('data-b')] = el.offsetHeight * k;
+    });
+    const pack = (ids, capFirst, capRest) => {
+      const pages = [[]]; let used = 0, cap = capFirst;
+      ids.forEach((id) => { const h = hs[id] || 0; if (pages[pages.length - 1].length && used + h > cap) { pages.push([]); used = 0; cap = capRest; } pages[pages.length - 1].push(id); used += h; });
+      return { pages, fill: cap ? used / cap : 1 };
+    };
+    const H = L.ph - 2 * L.mg;
+    let plan;
+    if (L.split) {
+      const m = pack(L.main, H - 4, H - 8), s = pack(L.side, H - 4, H - 56 - 4);
+      plan = { main: m.pages, side: s.pages, count: Math.max(m.pages.length, s.pages.length), fill: m.pages.length >= s.pages.length ? m.fill : s.fill };
+    } else {
+      const m = pack(L.main, H - 4, H - 28 - 4);
+      plan = { main: m.pages, side: [], count: m.pages.length, fill: m.fill };
+    }
+    const key = JSON.stringify([plan.main, plan.side]);
+    if (key !== this.state.key) this.setState({ key, plan });
+    const rep = plan.count + ':' + Math.round(plan.fill * 100);
+    if (rep !== this._rep && typeof this.props.report === 'function') { this._rep = rep; this.props.report({ count: plan.count, fill: plan.fill }); }
+  }
+  renderVals() {
+    const p = this.props;
+    const tpl = p.tpl || 'classic-mono';
+    const full = (p.content || 'full') !== 'short';
+    const ac = p.accent || '#2f5d8a';
+    const fs = { compact: 0.92, normal: 1, relaxed: 1.07 }[p.scale] || 1;
+    const mm = Math.max(8, Math.min(24, Number(p.margin) || (tpl === 'compact-ats' ? 12 : 14)));
+    const mg = Math.round(mm * 3.7795);
+    const letter = p.paper === 'Letter';
+    const pw = letter ? 816 : 794, ph = letter ? 1056 : 1123;
+    const zoom = Number(p.zoom) || 1;
+    const gap = p.gap == null ? 24 : Number(p.gap);
+    const hidden = String(p.hideSections || '').split(',').map((x) => x.trim()).filter(Boolean);
+    const hb = String(p.hideBullets || '').split(',').map((x) => x.trim()).filter(Boolean);
+    const sel = p.sel || '';
+    const hov = p.hov || '';
+    const pick = typeof p.pick === 'function' ? p.pick : null;
+    const mk = (sec) => ({ _sec: sec });
+
+    /* —— 内容：按「内容概念」的模型组织 —— */
+    const bs = { name: '林间', en: 'Lin Jian', headline: '后端工程师 · Go / PostgreSQL',
+      summary: '六年后端经验，做过支付对账与即时通讯两条高并发链路。习惯先把可观测性搭好再写功能；近两年带 4 人小组，负责 on-call 轮值与故障复盘。' };
+    const C = [
+      ['邮箱', 'linjian@hey.com', 'M4 5h16v14H4zM4 7l8 6 8-6', !p.hideEmail],
+      ['电话', '138 0571 2046', 'M5 4h4l2 5-3 2a11 11 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2', !p.hidePhone],
+      ['微信', '微信 linjian_dev', 'M8 14a6 5 0 1 1 4.5 2.2L9 18l.6-2.6A5 5 0 0 1 8 14zM14.5 18.5A5 4.2 0 1 0 19 12', !p.hideWechat && full],
+      ['城市', '杭州', 'M12 21s-7-6.1-7-11.5a7 7 0 0 1 14 0C19 14.9 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z', !p.hideLocation],
+      ['网站', 'linjian.dev', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18', true],
+      ['GitHub', 'github.com/linjian', 'M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12 12 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21', true],
+    ];
+    const contacts = C.filter((x) => x[3]).map((x) => ({ t: x[1] }));
+    const contactsIc = C.filter((x) => x[3]).map((x) => ({ t: x[1], d: x[2] }));
+    const PERSONAL = [{ k: '性别', v: '男' }, { k: '出生', v: '1998.04' }, { k: '籍贯', v: '浙江绍兴' }];
+    const personal = { on: !!p.showPersonal, list: PERSONAL };
+    const intent = [{ k: '期望岗位', v: '后端 / 基础架构工程师' }, { k: '期望城市', v: '杭州、上海' }, { k: '到岗', v: '在职 · 一个月内' }]
+      .concat(p.hideSalary ? [] : [{ k: '期望薪资', v: '40–50k × 15' }]).concat(full ? [{ k: '工作形式', v: '全职 · 可混合办公' }] : []);
+
+    const seg = (s) => String(s).split('**').map((t, i) => ({ t, c: i % 2 ? 'rp-bb' : '' })).filter((x) => x.t);
+    const LBL = { bg: '背景', hard: '难点', sol: '方案', res: '' , do: '' };
+    const B = (id, kind, text) => ({ id, kind, text });
+    const bl = (arr) => arr.filter((x) => hb.indexOf(x.id) < 0 && (x.kind !== 'sol' || hb.indexOf(x.id.replace(/s$/, 'h')) < 0)).map((x) => ({ id: x.id, lab: LBL[x.kind] || '', cls: x.kind === 'sol' ? 'rp-sol' : '', seg: seg(x.text) }));
+
+    const EXP = [
+      { id: 'g1', org: '云栖支付', alias: '某头部支付公司', note: '金融科技 · 约 2,000 人', span: '2023.03 – 至今', roles: [
+        { id: 'r1', title: '高级后端工程师', dept: '支付中台 · 对账组', meta: '全职 · 杭州 · 带 4 人', date: '2024.04 – 至今', sum: '', tags: 'Go · Kafka · PostgreSQL · ClickHouse', bullets: [
+          B('b11', 'res', '主导对账服务从单体拆为事件驱动架构，日处理 **1,200 万** 笔流水，对账时延由 T+1 缩短到 **15 分钟**。'),
+          B('b12', 'res', '设计统一的幂等键与重试框架，重复扣款类工单下降 **92%**。'),
+          B('b13', 'do', '建立 on-call 轮值与故障复盘制度，全年 P1 故障 **0** 起。'),
+          B('b14', 'res', '推动渠道接口标准化，新渠道接入周期由 3 周缩短到 **4 天**。')],
+          subs: full ? [{ id: 's11', title: '实时对账看板', sub: '技术负责人 · 3 人', date: '2024.09 – 2025.03', bullets: [B('b15', 'do', '基于 ClickHouse 物化视图做分钟级差错发现，资金差错平均发现时间从次日提前到 **5 分钟**内。')] }] : [] },
+        { id: 'r2', title: '后端工程师', dept: '支付中台', meta: '全职 · 杭州 · 2024 年 4 月晋升', date: '2023.03 – 2024.03', sum: '', tags: '', bullets: [B('b21', 'do', '负责清结算对外接口，接入 **14** 家支付渠道。')],
+          subs: full ? [{ id: 's21', title: '对账系统重构', sub: '核心开发', date: '2023.06 – 2024.02', bullets: [B('b2h', 'hard', '夜间批处理失败后，重跑与回滚要 6 小时。'), B('b2s', 'sol', '改为 Kafka 事务 + PostgreSQL 分区表的流式对账，回滚窗口降到 **20 分钟**。')] }] : [] },
+      ] },
+      { id: 'rp-g2', org: '拾光科技', note: '社交 App · 约 300 人', span: '2020.07 – 2023.02', roles: [
+        { id: 'r3', title: '后端工程师', dept: '消息组', meta: '全职 · 杭州', date: '2020.07 – 2023.02', sum: '', tags: 'Go · Redis Streams · PostgreSQL', bullets: [
+          B('b31', 'res', '负责 IM 消息网关，峰值 **18 万** 长连接，P99 推送延迟低于 **120 ms**。'),
+          B('b32', 'res', '推动 PostgreSQL 慢查询治理，三个月内慢查询数量下降 **70%**。')].concat(full ? [B('b33', 'do', '设计网关连接迁移方案，发布时客户端零断线。')] : []), subs: [] },
+      ] },
+    ].concat(full ? [{ id: 'rp-g3', org: '网易', note: '', span: '', roles: [
+        { id: 'r4', title: '后端开发实习生', dept: '企业应用部', meta: '实习 · 杭州 · 获转正 offer', date: '2019.07 – 2019.12', sum: '', tags: '', bullets: [B('b41', 'do', '为内部工单系统实现全文检索，平均查询从 2.1 秒降到 **180 ms**。')], subs: [] },
+      ] }] : []);
+    const PROJ = [
+      { id: 'p1', title: 'pgwatch-lite', sub: '开源 · 个人 · 维护中', date: '2022.05 – 至今', meta: '单二进制的 PostgreSQL 指标采集与诊断工具 · 作者与维护者', metrics: '★ 1.2k · 月下载 8,000+ · 30+ 团队在用', tags: 'Go · PostgreSQL · Prometheus', links: '仓库 github.com/linjian/pgwatch-lite · 文档 · 演示视频', bullets: [
+        B('p1a', 'do', '插件式采集器，内置 **40+** 条慢查询与锁等待诊断规则。')].concat(full ? [B('p1h', 'hard', '采集本身会拖慢被监控的数据库。'), B('p1s', 'sol', '按负载自适应采样，增量读取 pg_stat_statements，额外开销 **< 1% CPU**。'), B('p1r', 'res', '用户团队定位锁等待的平均用时从 40 分钟降到 **5 分钟**。')] : []) },
+      { id: 'p2', title: 'Violet', sub: '开源 · 核心贡献者', date: '2025.02 – 至今', meta: '多人博客平台', metrics: '', tags: 'Go · React · PostgreSQL', links: full ? '仓库 · 线上 xunrua.top' : '', bullets: [
+        B('p2a', 'do', '实现评论风控引擎与段落批注定位。')].concat(full ? [B('p2h', 'hard', '改稿后段落批注的锚点会失效。'), B('p2s', 'sol', '锚点按 UTF-16 区间存储，改稿后用文本相似度重新定位，**97%** 的批注自动找回。')] : []) },
+    ].concat(full ? [{ id: 'p3', title: 'kite-queue', sub: '开源 · 个人', date: '2024', meta: '基于 PostgreSQL SKIP LOCKED 的任务队列', metrics: '★ 486', tags: '', links: '仓库 github.com/linjian/kite-queue', bullets: [B('p3a', 'do', '支持延迟任务、死信与按租户限流，单库每秒 **3,000** 个任务。')] }] : []);
+    const SEC = {
+      exp: { title: '工作经历' }, proj: { title: '项目' }, edu: { title: '教育' }, skills: { title: '技能' },
+      lang: { title: '语言', rows: [{ t: '英语', s: 'CET-6 586 · 可作工作语言', d: '' }, { t: '日语', s: 'JLPT N3', d: '' }] },
+      cert: { title: '证书', rows: [{ t: '系统架构设计师', s: '软考高级', d: '2022.11' }, { t: 'AWS Solutions Architect', s: 'Associate', d: '2023.06' }] },
+      awards: { title: '荣誉与演讲', rows: [{ t: '云栖支付年度技术奖', s: '对账架构重构', d: '2024' }, { t: 'GopherChina 2021', s: '演讲《IM 网关的连接迁移》', d: '2021' }] },
+    };
+    const EDU = [{ title: '浙江大学', sub: '软件工程 · 工学学士 · 全日制', date: '2016.09 – 2020.06', meta: 'GPA 3.7 / 4.0 · 专业前 10% · 主修：操作系统、数据库系统、分布式系统', bullets: [] }];
+    const skills = [
+      { g: '精通', v: 'Go · PostgreSQL', list: ['Go', 'PostgreSQL'] },
+      { g: '熟悉', v: 'Redis · Kafka · Kubernetes · OpenTelemetry', list: ['Redis', 'Kafka', 'Kubernetes', 'OpenTelemetry'] },
+      { g: '了解', v: 'Rust · ClickHouse', list: ['Rust', 'ClickHouse'] },
+    ];
+
+    const DEF = full ? 'exp,proj,edu,skills,lang,cert,awards' : 'exp,proj,edu,skills,awards';
+    const order = String(p.order || DEF).split(',').map((x) => x.trim()).filter((x) => SEC[x] && (full || (x !== 'lang' && x !== 'cert')));
+    const vis = order.filter((id) => hidden.indexOf(id) < 0);
+    const split = tpl === 'editorial-split';
+    const sideIds = split ? ['skills', 'lang', 'cert', 'edu'] : [];
+
+    /* —— 生成可分页的块 —— */
+    const blocks = {}; const main = []; const side = [];
+    const add = (arr, b) => { blocks[b.id] = b; arr.push(b.id); };
+    const noOf = {}; let n = 0;
+    vis.filter((id) => sideIds.indexOf(id) < 0).forEach((id) => { n += 1; noOf[id] = String(n).padStart(2, '0'); });
+    if (split) {
+      add(side, Object.assign({ id: 'shead', isSHead: true }, mk('basics')));
+      if (personal.on) add(side, Object.assign({ id: 'spers', isSKV: true, title: '个人信息', kv: PERSONAL }, mk('basics')));
+      if (hidden.indexOf('intent') < 0) add(side, Object.assign({ id: 'sint', isSKV: true, title: '求职意向', kv: intent }, mk('intent')));
+      vis.filter((id) => sideIds.indexOf(id) >= 0).forEach((id) => {
+        if (id === 'skills') add(side, Object.assign({ id: 'sskills', isSChips: true, title: SEC.skills.title }, mk(id)));
+        else if (id === 'edu') add(side, Object.assign({ id: 'sedu', isSList: true, title: '教育', rows: EDU.map((e) => ({ t: e.title, s: e.sub + ' · ' + e.meta.split(' · ')[0], d: e.date })) }, mk(id)));
+        else add(side, Object.assign({ id: 's' + id, isSList: true, title: SEC[id].title, rows: SEC[id].rows }, mk(id)));
+      });
+      add(main, Object.assign({ id: 'sum', isSum: true, gap: '' }, mk('basics')));
+    } else {
+      add(main, Object.assign({ id: 'head', isHead: true, gap: '' }, mk('basics')));
+      if (hidden.indexOf('intent') < 0) add(main, Object.assign({ id: 'intent', isIntent: true, gap: '' }, mk('intent')));
+      add(main, Object.assign({ id: 'sum', isSum: true, gap: '' }, mk('basics')));
+    }
+    vis.filter((id) => sideIds.indexOf(id) < 0).forEach((id) => {
+      const base = { isRow: true, sec: id, secTitle: SEC[id].title, no: noOf[id] };
+      let first = true;
+      const push = (extra, gapCls) => { add(main, Object.assign({}, base, mk(id), { lab: first ? SEC[id].title : '', sfirst: first, gap: first ? 'rp-g1' : gapCls }, extra)); first = false; };
+      if (id === 'exp') {
+        EXP.forEach((g) => g.roles.forEach((r, ri) => {
+          const orgName = p.aliasOrg && g.alias ? g.alias : g.org;
+          push({ id: r.id, gid: g.id, orgObj: { name: orgName, note: p.aliasOrg && g.alias ? '' : g.note, span: g.roles.length > 1 ? g.span : '' }, org: ri === 0 ? { name: orgName, note: p.aliasOrg && g.alias ? '' : g.note, span: g.roles.length > 1 ? g.span : '', cont: false } : null,
+            role: { title: r.title, dept: r.dept, meta: r.meta, date: r.date, sum: r.sum, tags: r.subs.length ? '' : r.tags, bullets: bl(r.bullets) } }, ri === 0 ? 'rp-g2' : 'rp-g3');
+          r.subs.forEach((s, si) => push({ id: s.id, gid: g.id, orgObj: { name: orgName, note: '', span: '' }, org: null, subp: { title: s.title, sub: s.sub, date: s.date, bullets: bl(s.bullets) },
+            role: null, tagsAfter: si === r.subs.length - 1 ? r.tags : '' }, 'rp-g3'));
+        }));
+      } else if (id === 'proj') {
+        PROJ.forEach((x) => push({ id: x.id, item: { title: x.title, sub: x.sub, date: x.date, meta: x.meta, metrics: x.metrics, tags: x.tags, links: x.links, bullets: bl(x.bullets) } }, 'rp-g2'));
+      } else if (id === 'edu') {
+        EDU.forEach((x, i) => push({ id: 'e' + i, item: { title: x.title, sub: x.sub, date: x.date, meta: x.meta, metrics: '', tags: '', links: '', bullets: [] } }, 'rp-g2'));
+      } else if (id === 'skills') {
+        push({ id: 'skills', isSkills: true }, 'rp-g2');
+      } else {
+        push({ id: 'l' + id, list: SEC[id].rows }, 'rp-g2');
+      }
+    });
+
+    Object.keys(blocks).forEach((id) => { const b = blocks[id]; const sec = b._sec || b.sec || 'basics';
+      b.cls = (pick ? 'rp-pk ' : '') + (sel && (sel === sec || sel === id) ? 'rp-is-sel' : (hov && (hov === sec || hov === id) ? 'rp-is-hov' : ''));
+      b.pick = pick ? (e) => { if (e.target && e.target.closest && e.target.closest('[contenteditable="true"]') && sel === id) return; e.stopPropagation(); pick(sec, id); } : null; });
+    /* —— 按上一次实测的分页方案装页；新出现的块先放在最后一页，下一次实测后归位 —— */
+    const plan = this.state.plan;
+    const place = (ids, planned) => {
+      const pages = (planned && planned.length ? planned : [[]]).map((pg) => pg.filter((id) => blocks[id]));
+      const seen = {}; pages.forEach((pg) => pg.forEach((id) => { seen[id] = 1; }));
+      ids.forEach((id) => { if (!seen[id]) pages[pages.length - 1].push(id); });
+      const order1 = {}; ids.forEach((id, i) => { order1[id] = i; });
+      const flat = []; pages.forEach((pg, pi) => pg.forEach((id) => flat.push([id, pi])));
+      flat.sort((a, b) => order1[a[0]] - order1[b[0]]);
+      const out = pages.map(() => []); let last = 0;
+      flat.forEach(([id, pi]) => { const q = Math.max(pi, last); out[q].push(id); last = q; });
+      return out.filter((pg, i) => pg.length || i === 0);
+    };
+    const mainPages = place(main, plan && plan.main);
+    const sidePages = split ? place(side, plan && plan.side) : [];
+    const count = Math.max(mainPages.length, sidePages.length || 1);
+    const pages = [];
+    for (let i = 0; i < count; i++) {
+      const mb = (mainPages[i] || []).map((id, j) => {
+        const b = blocks[id];
+        if (i > 0 && j === 0 && b.isRow) {
+          const o = Object.assign({}, b);
+          if (!b.sfirst) { o.lab = b.secTitle; o.cont = true; o.gap = ''; }
+          if (b.gid && !b.org) o.org = Object.assign({}, b.orgObj, { cont: true });
+          return o;
+        }
+        return b;
+      });
+      pages.push({ no: i + 1, blocks: mb, side: (sidePages[i] || []).map((id) => blocks[id]), split, colsCls: split ? 'rp-split' : '', srun: split && i > 0, run: !split && i > 0 });
+    }
+    this._layout = { main, side: split ? side : [], split, ph, mg };
+    if (!this._rootRef) this._rootRef = (el) => { this._root = el; };
+
+    const tplCls = { 'classic-mono': 'rp-t-c', 'editorial-split': 'rp-t-e', 'compact-ats': 'rp-t-a', 'airy-grid': 'rp-t-y', 'timeline': 'rp-t-l', 'soft-band': 'rp-t-b', 'serif-center': 'rp-t-m' }[tpl] || 'rp-t-c';
+    return {
+      rootRef: this._rootRef,
+      rootCls: (p.dir === 'row' ? '' : 'rp-col ') + (p.flat ? '' : 'rp-sh') + (p.editable ? ' rp-ed' : ''),
+      rootStyle: `--ac:${ac};--fs:${fs};--mg:${mg}px;--pw:${pw}px;--ph:${ph}px;--gap:${gap}px;--sw:${Math.round(240 * fs)}px;zoom:${zoom};`,
+      tplCls, pages, count, showFoot: count > 1 || !!p.watermark, watermark: p.watermark || '',
+      runName: bs.name, runHead: bs.headline, bs, contacts, contactsIc, personal, intent, skills,
+      showAvatar: !p.hideAvatar,
+    };
+  }
+}
+</script>
+</body>
+</html>

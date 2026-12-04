@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>简历模板</title>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Noto+Serif+SC:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+@font-face{font-family:"Maple Mono";font-weight:400;font-style:normal;src:url(assets/a3ecea3add4961def4d089b95f486230.woff2) format("woff2")}
+body{margin:0}
+.rt{min-height:100vh;box-sizing:border-box;padding:88px 64px 120px;background:var(--bg);color:var(--fg);font-family:'Songti SC','Noto Serif SC',serif;line-height:1.7;--ease:cubic-bezier(.32,.72,0,1)}
+.rt button{font-family:inherit;color:inherit}
+.rt :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rt .mono{font-family:"Maple Mono",ui-monospace,monospace}
+.rt-in{max-width:1280px;margin:0 auto}
+.rt h1{margin:0;font-size:56px;font-weight:600;line-height:1.1}
+.rt-lead{margin:16px 0 0;max-width:680px;font-size:16px;color:var(--muted)}
+.rt h2{margin:88px 0 0;font-size:30px;font-weight:600}
+.rt h2 + p{margin:8px 0 0;font-size:15px;color:var(--muted)}
+.rt-ctl{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:28px;margin:36px -16px 0;padding:12px 16px;background:color-mix(in oklab,var(--bg) 88%,transparent);backdrop-filter:blur(12px)}
+.rt-ctl > div{display:flex;align-items:center;gap:12px}
+.rt-ctl > div > span{font-size:13px;color:var(--muted)}
+.rt-sws{display:flex;gap:8px}
+.rt-swc{width:24px;height:24px;border:0;border-radius:50%;cursor:pointer;box-shadow:inset 0 0 0 1px rgb(0 0 0 / .08);transition:box-shadow .2s}
+.rt-swc.is-on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--fg)}
+.rt-seg{display:inline-flex;padding:2px;border-radius:999px;background:var(--sunk)}
+.rt-seg button{height:30px;padding:0 12px;border:0;border-radius:999px;background:transparent;font-size:13px;color:var(--muted);cursor:pointer;transition:background-color .2s,color .2s}
+.rt-seg button.is-on{background:var(--sheet);color:var(--fg);font-weight:500;box-shadow:0 4px 24px rgb(0 0 0 / .06)}
+
+.rt-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:48px 28px;margin-top:40px}
+@media (max-width:1200px){.rt-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.rt{padding:64px 16px}}
+.rt-card{display:flex;flex-direction:column;align-items:flex-start;gap:14px;padding:0;border:0;background:transparent;text-align:left;cursor:pointer}
+.rt-th{position:relative;width:238px;height:337px;border-radius:2px;overflow:hidden;background:#fff;box-shadow:0 4px 24px rgb(0 0 0 / .06),0 0 0 1px rgb(0 0 0 / .04);transition:transform .3s var(--ease),box-shadow .3s var(--ease)}
+.rt-card:hover .rt-th{transform:translateY(-3px);box-shadow:0 12px 32px rgb(0 0 0 / .09),0 0 0 1px rgb(0 0 0 / .04)}
+.rt-card.is-on .rt-th{box-shadow:0 12px 32px rgb(0 0 0 / .09),0 0 0 2px var(--fg)}
+.rt-th > div{pointer-events:none}
+.rt-new{position:absolute;right:8px;top:8px;z-index:2;height:20px;padding:0 8px;border-radius:999px;background:rgb(28 27 32 / .82);color:#fff;font:500 11px/20px Inter,sans-serif}
+.rt-card > h3{display:flex;align-items:baseline;gap:8px;margin:0;font-size:19px;font-weight:600}
+.rt-card > h3 code{font:400 12px "Maple Mono",monospace;color:var(--muted)}
+.rt-card > p{margin:-8px 0 0;max-width:260px;font-size:13.5px;color:var(--muted)}
+.rt-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:-4px}
+.rt-tags span{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;background:var(--sunk);font-size:12px;color:var(--muted)}
+
+.rt-mp{display:flex;flex-direction:column;gap:20px;margin-top:32px}
+.rt-pages{padding:32px;border-radius:16px;background:var(--sunk);overflow-x:auto}
+.rt-spec{margin:0;border-collapse:collapse;font-size:14px;width:100%}
+.rt-spec th{width:84px;padding:10px 0;text-align:left;font-weight:400;color:var(--muted);vertical-align:top;box-shadow:inset 0 1px 0 var(--rule)}
+.rt-spec td{padding:10px 0;box-shadow:inset 0 1px 0 var(--rule)}
+.rt-sel h3{margin:0 0 4px;font-size:24px;font-weight:600}
+.rt-sel > p{margin:0 0 18px;font-size:14.5px;color:var(--muted)}
+.rt-print{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:32px;margin-top:80px;padding-top:32px;border-top:1px solid var(--rule)}
+@media (max-width:1000px){.rt-print{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.rt-print b{display:block;font-size:15px;font-weight:600}
+.rt-print p{margin:6px 0 0;font-size:13.5px;color:var(--muted)}
+
+.rt-selh{display:flex;align-items:baseline;gap:14px}
+.rt-selh h3{margin:0;font-size:24px;font-weight:600}
+.rt-selh span{font-size:13px;color:var(--muted)}
+.rt-dl{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:20px;margin:14px 0 0}
+.rt-dl div{padding-top:10px;box-shadow:inset 0 1px 0 var(--rule)}
+.rt-dl dt{font-size:12.5px;color:var(--muted)}
+.rt-dl dd{margin:4px 0 0;font-size:14px;line-height:1.6}
+@media (max-width:1000px){.rt-dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</helmet>
+<div class="rt" style="{{vars}}">
+<div class="rt-in">
+  <h1>七套模板</h1>
+  <p class="rt-lead">内容、分页和隐藏规则都一样，模板只决定怎么排。编辑器预览、公开页、私密链接和导出的 PDF 用同一个组件；纸面始终是白纸。</p>
+
+  <div class="rt-ctl">
+    <div><span>强调色</span><div class="rt-sws"><sc-for list="{{swatches}}" as="s" hint-placeholder-count="5"><button class="rt-swc {{s.cls}}" style="{{s.style}}" onClick="{{s.pick}}" aria-label="{{s.t}}" aria-pressed="{{s.on}}"></button></sc-for></div></div>
+    <div><span>字号</span><div class="rt-seg"><sc-for list="{{scales}}" as="s" hint-placeholder-count="3"><button class="{{s.cls}}" onClick="{{s.pick}}">{{s.t}}</button></sc-for></div></div>
+    <div><span>内容</span><div class="rt-seg"><sc-for list="{{contents}}" as="s" hint-placeholder-count="2"><button class="{{s.cls}}" onClick="{{s.pick}}">{{s.t}}</button></sc-for></div></div>
+  </div>
+
+  <div class="rt-grid">
+    <sc-for list="{{tpls}}" as="t" hint-placeholder-count="7">
+      <button class="rt-card {{t.cls}}" onClick="{{t.pick}}" aria-pressed="{{t.on}}">
+        <span class="rt-th"><div><dc-import name="ResumePaper" tpl="{{t.id}}" accent="{{accent}}" scale="{{scale}}" content="{{content}}" zoom="{{ 0.3 }}" flat="{{ true }}" hint-size="238px,337px"></dc-import></div></span>
+        <h3>{{t.t}}<code>{{t.id}}</code></h3>
+        <p>{{t.d}}</p>
+        <span class="rt-tags"><sc-for list="{{t.tags}}" as="x" hint-placeholder-count="3"><span>{{x}}</span></sc-for></span>
+      </button>
+    </sc-for>
+  </div>
+
+  <h2>多页时的样子</h2>
+  <p>点上面任一套模板，这里显示完整的两页：续页页眉、页码、区块和公司的「续」都由排版自动生成。</p>
+  <div class="rt-mp">
+    <div class="rt-sel">
+      <div class="rt-selh"><h3>{{cur.t}}</h3><span class="mono">A4 · {{pages}} 页</span></div>
+      <dl class="rt-dl">
+        <div><dt>结构</dt><dd>{{cur.s1}}</dd></div>
+        <div><dt>字体</dt><dd>{{cur.s2}}</dd></div>
+        <div><dt>强调色</dt><dd>{{cur.s3}}</dd></div>
+        <div><dt>头像</dt><dd>{{cur.s4}}</dd></div>
+        <div><dt>适合</dt><dd>{{cur.s5}}</dd></div>
+      </dl>
+    </div>
+    <div class="rt-pages"><dc-import name="ResumePaper" tpl="{{cur.id}}" accent="{{accent}}" scale="{{scale}}" content="{{content}}" zoom="{{ 0.46 }}" dir="row" gap="{{ 24 }}" report="{{onPages}}" hint-size="760px,517px"></dc-import></div>
+  </div>
+
+  <div class="rt-print">
+    <div><b>同一份模板</b><p>网页和打印路由 /internal/resume-print 渲染同一个组件，渲染器只负责打印。</p></div>
+    <div><b>分页</b><p>按块实测高度分页：条目不拆，区块标题不落页底，续页标「续」。</p></div>
+    <div><b>文字</b><p>Tagged PDF、矢量字、链接可点。字体随渲染容器预装，不依赖访客电脑。</p></div>
+    <div><b>头像</b><p>只允许本站素材，由 API 读出后内联进页面；渲染器不访问任何外部地址。</p></div>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"season":{"editor":"enum","options":["春","夏","秋","冬"],"default":"春"},"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":2400}}'>
+class Component extends DCLogic {
+  state = {};
+  renderVals() {
+    const p = this.props, st = this.state, set = (o) => this.setState(o);
+    const S = { '春': ['#f47983', 16.6], '夏': ['#2f9e7a', 162], '秋': ['#d9a21b', 82.95], '冬': ['#7d8ea3', 252] };
+    const [seed, h] = S[p.season] || S['春'];
+    const dark = !!p.dark;
+    const vars = dark
+      ? `--bg:oklch(0.17 0.0087 ${h});--sheet:oklch(0.235 0.011 ${h});--sunk:oklch(0.29 0.012 ${h});--fg:oklch(0.9373 0.015 ${h});--muted:oklch(0.8 0.0225 ${h});--rule:oklch(0.9373 0.015 ${h} / .12);--accent:oklch(0.8589 0.1031 ${h});`
+      : `--bg:oklch(0.968 0.006 ${h});--sheet:oklch(0.994 0.003 ${h});--sunk:oklch(0.945 0.007 ${h});--fg:oklch(0.3331 0.0175 ${h});--muted:oklch(0.4717 0.0225 ${h});--rule:oklch(0.3331 0.0175 ${h} / .11);--accent:oklch(0.4739 0.0974 ${h});`;
+    const accent = st.accent || '#2f5d8a';
+    const scale = st.scale || 'normal';
+    const content = st.content || 'full';
+    const TPL = [
+      { id: 'airy-grid', t: '留白', isNew: true, d: '时间独占左栏，细体大字，大量留白。最「清爽」的一套。', tags: ['单栏', '无头像', '时间左置'], s1: '左侧 118 px 时间栏 + 正文；区块之间一条极细分隔线', s2: 'Inter 细体与 Noto Sans SC，日期 JetBrains Mono', s3: '定位前的圆点、区块序号', s4: '不显示', s5: '设计、产品、外企；想让人一眼看到时间脉络' },
+      { id: 'timeline', t: '时间线', isNew: true, d: '一条细线串起区块、公司和职位，圆点分出层级。', tags: ['单栏', '头像在左', '层级清楚'], s1: '左侧细线；区块实心大点、公司实心小点、职位空心点', s2: 'Noto Sans SC，日期 JetBrains Mono', s3: '区块圆点、定位、日期', s4: '左上，圆形', s5: '经历多、晋升转岗多的社招' },
+      { id: 'soft-band', t: '色带', isNew: true, d: '头部一条浅色带，区块标题是胶囊，联系方式做成小标签。', tags: ['单栏', '头像在右', '轻彩色'], s1: '第 1 页头部满版浅色带；正文单栏', s2: 'Noto Sans SC', s3: '色带 9%、标题胶囊、要点圆点', s4: '右侧，白色描边', s5: '校招、互联网，想要一点亲和力' },
+      { id: 'serif-center', t: '素笺', isNew: true, d: '居中衬线，双线分隔，标题两侧细线，像一页书。', tags: ['单栏', '居中', '衬线'], s1: '页头居中，双细线；区块标题居中带两侧细线', s2: 'Noto Serif SC，日期 Inter 斜体', s3: '区块标题', s4: '不显示', s5: '文字、教育、研究与体制内' },
+      { id: 'classic-mono', t: '经典', d: '单栏，栏目名悬挂在左侧，日期右对齐。', tags: ['单栏', '头像在右', '悬挂标题'], s1: '栏目名悬挂 92 px + 正文', s2: '姓名 Noto Serif SC，正文 Inter / Noto Sans SC', s3: '名字下短线、栏目序号', s4: '右上', s5: '大多数中文投递' },
+      { id: 'editorial-split', t: '双栏', d: '左栏放联系方式、意向、技能与教育，右栏只讲经历。', tags: ['双栏', '头像在左栏', '侧栏分页'], s1: '左栏 240 px 浅底 + 右栏正文，两栏各自分页', s2: '姓名 Noto Serif SC，正文 Noto Sans SC', s3: '左栏底色 7%、日期与小标题', s4: '左栏顶部', s5: '项目多、想先让人看到成果' },
+      { id: 'compact-ats', t: '紧凑 ATS', d: '纯文字线性排版，没有颜色和栏位，招聘系统解析最稳。', tags: ['单栏', '无图形', '最省版面'], s1: '单栏，标题下划线', s2: 'Inter / Noto Sans SC', s3: '不使用', s4: '不显示', s5: '外企、海投、招聘系统筛选' },
+    ];
+    const curId = st.cur || 'airy-grid';
+    const cur = TPL.find((x) => x.id === curId) || TPL[0];
+    return {
+      vars, accent, scale, content, cur, pages: st.pages || 2,
+      onPages: (o) => { if (o.count !== this.state.pages) this.setState({ pages: o.count }); },
+      tpls: TPL.map((x) => Object.assign({}, x, { cls: x.id === curId ? 'is-on' : '', on: x.id === curId ? 'true' : 'false', pick: () => set({ cur: x.id }) })),
+      swatches: [['#2f5d8a', '墨蓝'], ['#8a3b4a', '酒红'], ['#3f6b4f', '松绿'], ['#9a5b2e', '赭石'], ['#1c1b20', '墨黑']].map(([c, t]) => ({ t, style: `background:${c}`, cls: accent === c ? 'is-on' : '', on: accent === c ? 'true' : 'false', pick: () => set({ accent: c }) })),
+      scales: [['compact', '紧凑'], ['normal', '标准'], ['relaxed', '宽松']].map(([k, t]) => ({ t, cls: scale === k ? 'is-on' : '', pick: () => set({ scale: k }) })),
+      contents: [['full', '完整（两页）'], ['short', '精简（一页）']].map(([k, t]) => ({ t, cls: content === k ? 'is-on' : '', pick: () => set({ content: k }) })),
+    };
+  }
+}
+</script>
+</body>
+</html>

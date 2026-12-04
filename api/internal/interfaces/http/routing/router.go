@@ -111,6 +111,9 @@ func RegisterRoutes(r chi.Router, d *Deps) {
 		// 人设档案（前台公开：唯一当前人设）
 		registerPersonaPublicRoute(v1, d)
 
+		// 简历（公开主简历 + 本人工作区）
+		registerResumeRoutes(v1, d)
+
 		// 发布物（首页统一文章、笔记与图集时间流）
 		registerPublicationRoutes(v1, d)
 
