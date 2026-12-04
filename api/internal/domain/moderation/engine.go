@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Snapshot 不可变风控规则编译快照，供高并发无锁只读评估。
@@ -38,7 +39,7 @@ func NewSnapshot(policies []ScenePolicy, terms []Term, blacklist []BlacklistEntr
 	pm := DefaultScenePolicies()
 	for _, p := range policies {
 		if IsValidScene(p.Scene) {
-			pm[p.Scene] = p
+			pm[p.Scene] = p.WithEffectiveActions()
 		}
 	}
 
@@ -266,17 +267,34 @@ func (s *Snapshot) Evaluate(in CheckInput) Decision {
 		// 正则规则匹配（在折叠后的原文上执行，同时保留原始字符边界）
 		foldedText := string(folded)
 		for _, rule := range s.regexRules {
-			if rule.re.MatchString(raw) || rule.re.MatchString(foldedText) {
-				action := mapRegexAction(policy, rule.term)
-				label := "命中正则规则"
-				if rule.term.Note != "" {
-					label += "：" + rule.term.Note
+			action := mapRegexAction(policy, rule.term)
+			if action == ActionMask {
+				spans := maskSpansByField[field]
+				before := len(spans)
+				spans, empty := appendRegexSpans(spans, rule.re, raw, nil)
+				if !empty && foldedText != raw {
+					spans, empty = appendRegexSpans(spans, rule.re, foldedText, foldedMap)
 				}
-				addHit(RuleHit{
-					Source: "local", RuleType: "regex", Category: string(rule.term.Category),
-					Field: field, Label: label, Action: action,
-				})
+				switch {
+				case empty:
+					// 零宽命中不含可替换字符，不能原样放行。
+					action = ActionBlock
+				case len(spans) == before:
+					continue
+				default:
+					maskSpansByField[field] = spans
+				}
+			} else if !rule.re.MatchString(raw) && (foldedText == raw || !rule.re.MatchString(foldedText)) {
+				continue
 			}
+			label := "命中正则规则"
+			if rule.term.Note != "" {
+				label += "：" + rule.term.Note
+			}
+			addHit(RuleHit{
+				Source: "local", RuleType: "regex", Category: string(rule.term.Category),
+				Field: field, Label: label, Action: action,
+			})
 		}
 	}
 
@@ -375,6 +393,24 @@ func sortedKeys(m map[string]string) []string {
 type runeSpan struct {
 	start int
 	end   int
+}
+
+// appendRegexSpans 将 RE2 字节区间转回原文 rune 区间；空匹配单独返回，不能视为打码成功。
+func appendRegexSpans(spans []runeSpan, re *regexp.Regexp, text string, original []int) ([]runeSpan, bool) {
+	var prevByte, prevRune int
+	for _, match := range re.FindAllStringIndex(text, -1) {
+		if match[0] == match[1] {
+			return spans, true
+		}
+		start := prevRune + utf8.RuneCountInString(text[prevByte:match[0]])
+		end := start + utf8.RuneCountInString(text[match[0]:match[1]])
+		prevByte, prevRune = match[1], end
+		if original != nil {
+			start, end = original[start], original[end-1]+1
+		}
+		spans = append(spans, runeSpan{start: start, end: end})
+	}
+	return spans, false
 }
 
 func coveredByAny(span runeSpan, covers []runeSpan) bool {

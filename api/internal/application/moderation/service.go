@@ -192,7 +192,7 @@ func (s *Service) ListScenePolicies(ctx context.Context) ([]ScenePolicyView, err
 	out := make([]ScenePolicyView, 0, len(connectedScenes))
 	for _, scene := range connectedScenes {
 		m, _ := domain.GetSceneMeta(scene)
-		p := byScene[scene]
+		p := byScene[scene].WithEffectiveActions()
 		p.LLMEnabled = false // 语义复核尚未接入，不展示存量开关为已生效。
 		p.LLMFallbackAction = domain.ActionReview
 		out = append(out, ScenePolicyView{

@@ -252,6 +252,9 @@ func (p ScenePolicy) Validate() error {
 			return shared.BadRequest(c.name + " 不适用于当前场景")
 		}
 	}
+	if p.AdAction == ActionMask || p.BlacklistAction == ActionMask {
+		return shared.BadRequest("外链数量和黑名单没有可替换的文本范围，不能使用打码动作")
+	}
 	if p.MaxLinks < -1 || p.MaxLinks > 100 {
 		return shared.BadRequest("外链上限必须在 -1 到 100 之间")
 	}
@@ -259,6 +262,17 @@ func (p ScenePolicy) Validate() error {
 		return shared.BadRequest("信任免审阈值必须在 0 到 1000 之间")
 	}
 	return nil
+}
+
+// WithEffectiveActions 读取存量策略时，无替换范围的打码映射按拦截执行。
+func (p ScenePolicy) WithEffectiveActions() ScenePolicy {
+	if p.AdAction == ActionMask {
+		p.AdAction = ActionBlock
+	}
+	if p.BlacklistAction == ActionMask {
+		p.BlacklistAction = ActionBlock
+	}
+	return p
 }
 
 // DefaultScenePolicies 返回 6 个场景的默认策略，用作初始化兜底。

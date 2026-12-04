@@ -132,3 +132,41 @@ func TestScenePolicy_ValidateRejectsDisallowedAction(t *testing.T) {
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "不适用于当前场景")
 }
+
+func TestRegexMaskPreservesSurroundingText(t *testing.T) {
+	snap := NewSnapshot(nil, []Term{{
+		Kind: TermKindRegex, Category: CategoryCustom, Severity: SeverityMask, Enabled: true,
+		Pattern: `编号[0-9]{2}`,
+	}}, nil)
+	got := snap.Evaluate(CheckInput{Scene: SceneComment, Fields: map[string]string{
+		"body": "收件：编号12；另见编号３４。", "author_name": "编辑部",
+	}})
+	require.Equal(t, ActionMask, got.Action)
+	assert.Equal(t, map[string]string{"body": "收件：***；另见***。", "author_name": "编辑部"}, got.Sanitized)
+	assert.NotContains(t, got.Reason, "编号")
+}
+
+func TestMaskWithoutReplaceableTextCannotAllow(t *testing.T) {
+	p := DefaultScenePolicies()[SceneComment]
+	p.BlacklistAction = ActionMask
+	require.Error(t, p.Validate())
+	snap := NewSnapshot([]ScenePolicy{p}, nil, []BlacklistEntry{{
+		Kind: BlacklistEmail, Value: "reader@example.test", Enabled: true,
+	}})
+	decision := snap.Evaluate(CheckInput{Scene: SceneComment, Actor: ActorContext{Email: "reader@example.test"}})
+	assert.Equal(t, ActionBlock, decision.Action)
+	assert.NotContains(t, decision.Reason, "reader@example.test")
+
+	p = DefaultScenePolicies()[SceneComment]
+	p.AdAction, p.MaxLinks = ActionMask, 0
+	require.Error(t, p.Validate())
+	snap = NewSnapshot([]ScenePolicy{p}, nil, nil)
+	decision = snap.Evaluate(CheckInput{Scene: SceneComment, Links: []string{"https://example.test"}})
+	assert.Equal(t, ActionBlock, decision.Action)
+
+	snap = NewSnapshot(nil, []Term{{
+		Kind: TermKindRegex, Pattern: "^", Category: CategoryCustom, Severity: SeverityMask, Enabled: true,
+	}}, nil)
+	decision = snap.Evaluate(CheckInput{Scene: SceneComment, Fields: map[string]string{"body": "阅读笔记"}})
+	assert.Equal(t, ActionBlock, decision.Action)
+}
