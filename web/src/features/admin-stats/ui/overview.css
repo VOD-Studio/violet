@@ -1,7 +1,3 @@
-[data-admin-overview] {
-	--font-sans: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
-	font-family: var(--font-sans);
-}
 .admin-overview {
 	container-type: inline-size;
 	--overview-accent: color-mix(in oklab, var(--chart-1), var(--chart-4));
