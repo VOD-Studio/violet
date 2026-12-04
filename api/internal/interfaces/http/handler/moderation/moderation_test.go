@@ -17,6 +17,7 @@ import (
 
 	appmod "blog-api/internal/application/moderation"
 	domain "blog-api/internal/domain/moderation"
+	"blog-api/internal/domain/shared"
 	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
 	"blog-api/internal/infrastructure/persistence/gorm/model"
 )
@@ -91,4 +92,49 @@ func TestHandler_PolicyTermsAndTestSandbox(t *testing.T) {
 	require.Equal(t, http.StatusOK, testRR.Code)
 	assert.Contains(t, testRR.Body.String(), `"action":"mask"`)
 	assert.Contains(t, testRR.Body.String(), `别当***啦`)
+}
+
+func TestModerationRowIDCanAddressListedEntry(t *testing.T) {
+	h := newTestHandler(t)
+	for _, tc := range []struct {
+		path   string
+		create http.HandlerFunc
+		list   http.HandlerFunc
+		update http.HandlerFunc
+		body   string
+	}{
+		{"terms", h.CreateTerm, h.ListTerms, h.UpdateTerm, `{"kind":"word","pattern":"样张","category":"custom","severity":"review"}`},
+		{"blacklist", h.CreateBlacklist, h.ListBlacklist, h.UpdateBlacklist, `{"kind":"email","value":"reader@example.test"}`},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			type row struct {
+				ID      string `json:"id"`
+				Enabled bool   `json:"enabled"`
+			}
+			base := "/admin/moderation/" + tc.path
+			created := httptest.NewRecorder()
+			tc.create(created, httptest.NewRequest(http.MethodPost, base, bytes.NewBufferString(tc.body)))
+			require.Equal(t, http.StatusCreated, created.Code)
+			var item struct{ Data row }
+			require.NoError(t, json.Unmarshal(created.Body.Bytes(), &item))
+			_, err := shared.ParseID(item.Data.ID)
+			require.NoError(t, err)
+			assert.True(t, item.Data.Enabled)
+
+			listed := httptest.NewRecorder()
+			tc.list(listed, httptest.NewRequest(http.MethodGet, base, nil))
+			var list struct{ Data []row }
+			require.NoError(t, json.Unmarshal(listed.Body.Bytes(), &list))
+			require.Equal(t, []row{item.Data}, list.Data)
+
+			req := httptest.NewRequest(http.MethodPatch, base+"/"+list.Data[0].ID, bytes.NewBufferString(`{"enabled":false}`))
+			req.SetPathValue("id", list.Data[0].ID)
+			updated := httptest.NewRecorder()
+			tc.update(updated, req)
+			require.Equal(t, http.StatusOK, updated.Code)
+			var patched struct{ Data row }
+			require.NoError(t, json.Unmarshal(updated.Body.Bytes(), &patched))
+			assert.Equal(t, row{ID: item.Data.ID, Enabled: false}, patched.Data)
+		})
+	}
 }

@@ -97,6 +97,15 @@ func (h *Handler) UpdatePolicy(w http.ResponseWriter, r *http.Request) {
 	response.RespondOK(w, updated)
 }
 
+type termResponse struct {
+	*domain.Term
+	ID string `json:"id"`
+}
+
+func termView(term *domain.Term) termResponse {
+	return termResponse{Term: term, ID: term.ID.String()}
+}
+
 // ListTerms 列出词库、白名单与正则规则。
 func (h *Handler) ListTerms(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
@@ -110,7 +119,11 @@ func (h *Handler) ListTerms(w http.ResponseWriter, r *http.Request) {
 		response.RespondError(w, r, err)
 		return
 	}
-	response.RespondOK(w, items)
+	out := make([]termResponse, len(items))
+	for i := range items {
+		out[i] = termView(&items[i])
+	}
+	response.RespondOK(w, out)
 }
 
 type createTermRequest struct {
@@ -145,7 +158,7 @@ func (h *Handler) CreateTerm(w http.ResponseWriter, r *http.Request) {
 		response.RespondError(w, r, err)
 		return
 	}
-	response.RespondCreated(w, item)
+	response.RespondCreated(w, termView(&item))
 }
 
 type updateTermRequest struct {
@@ -176,7 +189,7 @@ func (h *Handler) UpdateTerm(w http.ResponseWriter, r *http.Request) {
 		response.RespondError(w, r, err)
 		return
 	}
-	response.RespondOK(w, item)
+	response.RespondOK(w, termView(&item))
 }
 
 // DeleteTerm 删除词条。
@@ -258,6 +271,15 @@ func (h *Handler) ResetBuiltinTerms(w http.ResponseWriter, r *http.Request) {
 	response.RespondOK(w, res)
 }
 
+type blacklistResponse struct {
+	*domain.BlacklistEntry
+	ID string `json:"id"`
+}
+
+func blacklistView(entry *domain.BlacklistEntry) blacklistResponse {
+	return blacklistResponse{BlacklistEntry: entry, ID: entry.ID.String()}
+}
+
 // ListBlacklist 列出黑名单条目。
 func (h *Handler) ListBlacklist(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
@@ -269,7 +291,11 @@ func (h *Handler) ListBlacklist(w http.ResponseWriter, r *http.Request) {
 		response.RespondError(w, r, err)
 		return
 	}
-	response.RespondOK(w, items)
+	out := make([]blacklistResponse, len(items))
+	for i := range items {
+		out[i] = blacklistView(&items[i])
+	}
+	response.RespondOK(w, out)
 }
 
 type createBlacklistRequest struct {
@@ -300,7 +326,7 @@ func (h *Handler) CreateBlacklist(w http.ResponseWriter, r *http.Request) {
 		response.RespondError(w, r, err)
 		return
 	}
-	response.RespondCreated(w, entry)
+	response.RespondCreated(w, blacklistView(&entry))
 }
 
 type updateBlacklistRequest struct {
@@ -327,7 +353,7 @@ func (h *Handler) UpdateBlacklist(w http.ResponseWriter, r *http.Request) {
 		response.RespondError(w, r, err)
 		return
 	}
-	response.RespondOK(w, entry)
+	response.RespondOK(w, blacklistView(&entry))
 }
 
 // DeleteBlacklist 删除黑名单条目。
