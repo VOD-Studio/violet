@@ -13,6 +13,7 @@ import {
 	createMyResume,
 	deleteMyResume,
 	fetchAdminPublicResumes,
+	fetchAdminResumeRendererHealth,
 	fetchAdminResumeSettings,
 	fetchMyResume,
 	fetchMyResumeQuota,
@@ -173,6 +174,15 @@ export const useAdminResumeSettings = (enabled = true) =>
 		queryKey: resumeKeys.adminSettings(),
 		queryFn: fetchAdminResumeSettings,
 		enabled,
+	});
+
+export const useAdminResumeRendererHealth = (enabled = true) =>
+	useQuery({
+		queryKey: resumeKeys.adminRendererHealth(),
+		queryFn: fetchAdminResumeRendererHealth,
+		enabled,
+		staleTime: 15_000,
+		refetchOnWindowFocus: false,
 	});
 
 export const useUpdateAdminResumeSettings = () => {

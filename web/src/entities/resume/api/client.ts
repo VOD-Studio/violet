@@ -1,3 +1,4 @@
+import { ApiError } from "@shared/api/error";
 import { apiDelete, apiGet, apiGetPaged, apiPost, apiPut } from "@shared/api/request";
 import type { PagedResponse, PageQuery } from "@shared/api/types";
 import type {
@@ -9,6 +10,7 @@ import type {
 	ResumeDetailDTO,
 	ResumeExportJSONDTO,
 	ResumeQuotaDTO,
+	ResumeRendererHealthDTO,
 	ResumeRevisionDTO,
 	ResumeSummaryDTO,
 	SaveResumePayload,
@@ -83,6 +85,9 @@ export const fetchUserPublicResume = (username: string): Promise<PublicResumeDTO
 export const fetchAdminResumeSettings = (): Promise<ResumeAdminSettingsDTO> =>
 	apiGet<ResumeAdminSettingsDTO>("/admin/resumes/settings");
 
+export const fetchAdminResumeRendererHealth = (): Promise<ResumeRendererHealthDTO> =>
+	apiGet<ResumeRendererHealthDTO>("/admin/resumes/renderer-health");
+
 export const updateAdminResumeSettings = (payload: {
 	default_username?: string;
 	max_per_user?: number;
@@ -96,3 +101,78 @@ export const fetchAdminPublicResumes = (
 
 export const adminUnpublishResume = (id: string, reason?: string): Promise<null> =>
 	apiPost<null>(`/admin/resumes/${encodeURIComponent(id)}/unpublish`, { reason: reason ?? "" });
+
+/** 从 RFC 5987 Content-Disposition 响应头解析文件名 */
+export function parseContentDispositionFilename(header: string | null, fallback: string): string {
+	if (!header) return fallback;
+	const utf8Match = header.match(/filename\*\s*=\s*UTF-8''([^;\s]+)/i);
+	if (utf8Match?.[1]) {
+		try {
+			const decoded = decodeURIComponent(utf8Match[1]);
+			if (decoded.trim()) return decoded.trim();
+		} catch {
+			// 解码失败回退到 ASCII filename
+		}
+	}
+	const asciiMatch = header.match(/filename\s*=\s*"?([^";\n]+)"?/i);
+	if (asciiMatch?.[1]?.trim()) {
+		return asciiMatch[1].trim();
+	}
+	return fallback;
+}
+
+export interface DownloadPDFResult {
+	filename: string;
+	pageCount: number;
+	cacheHit: boolean;
+}
+
+/**
+ * 调用后端服务端 PDF 导出端点并触发浏览器下载。
+ *
+ * @param endpoint - 相对 `/api/v1` 的路径（如 `/resume/pdf`、`/me/resumes/:id/pdf?target=draft`）
+ * @param fallbackFilename - 响应头缺失时的兜底文件名
+ */
+export async function downloadResumePDF(
+	endpoint: string,
+	fallbackFilename = "resume.pdf",
+): Promise<DownloadPDFResult> {
+	const base = (import.meta.env.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
+	const path = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
+	const resp = await fetch(`${base}${path}`, {
+		method: "GET",
+		credentials: "include",
+	});
+
+	if (!resp.ok) {
+		let code = "PDF_RENDER_FAILED";
+		let message = "导出 PDF 失败，请稍后重试";
+		try {
+			const errJson = (await resp.json()) as { error?: string; message?: string };
+			if (errJson.error) code = errJson.error;
+			if (errJson.message) message = errJson.message;
+		} catch {
+			// 非 JSON 错误体保留默认文案
+		}
+		throw new ApiError({ error: code, message, status: resp.status });
+	}
+
+	const blob = await resp.blob();
+	const filename = parseContentDispositionFilename(
+		resp.headers.get("Content-Disposition"),
+		fallbackFilename,
+	);
+	const pageCount = Number(resp.headers.get("X-Resume-Page-Count") ?? "1") || 1;
+	const cacheHit = resp.headers.get("X-Resume-PDF-Cache") === "HIT";
+
+	const objectUrl = URL.createObjectURL(blob);
+	const a = document.createElement("a");
+	a.href = objectUrl;
+	a.download = filename;
+	document.body.appendChild(a);
+	a.click();
+	a.remove();
+	URL.revokeObjectURL(objectUrl);
+
+	return { filename, pageCount, cacheHit };
+}

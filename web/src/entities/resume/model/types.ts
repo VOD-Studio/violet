@@ -291,6 +291,28 @@ export interface ResumeAdminSettingsDTO {
 	max_per_user: number;
 }
 
+export interface ResumeRendererHealthDTO {
+	configured: boolean;
+	healthy: boolean;
+	browser_connected: boolean;
+	active_jobs: number;
+	queued_jobs: number;
+	max_concurrent: number;
+	total_rendered: number;
+	rss_mb: number;
+	renderer_version: string;
+	message?: string;
+}
+
+/** 服务端无头渲染器注入给 /internal/resume-print 的完整打印载荷 */
+export interface ResumePrintPayload {
+	document: ResumeDocument;
+	template_id: ResumeTemplateId;
+	theme_config: ResumeThemeConfig;
+	locale: string;
+	watermark?: string;
+}
+
 export interface ResumeAdminPublicDTO {
 	id: string;
 	title: string;
