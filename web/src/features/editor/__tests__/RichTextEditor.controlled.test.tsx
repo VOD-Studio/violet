@@ -1,4 +1,4 @@
-import { act, render } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { RichTextEditor } from "../RichTextEditor";
 
@@ -34,5 +34,20 @@ describe("RichTextEditor controlled value", () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+});
+
+describe("RichTextEditor 导入能力", () => {
+	it.each(["boxed", "canvas"] as const)("%s 独立控制文件导入与链接导入", (appearance) => {
+		const props = { appearance, toolbarVisible: true, value: "", onChange: vi.fn() };
+		const { rerender } = render(
+			<RichTextEditor {...props} disabledFeatures={["importFile"]} onImportUrl={vi.fn()} />,
+		);
+		expect(screen.queryByRole("button", { name: "从文件导入正文" })).toBeNull();
+		expect(screen.getByRole("button", { name: "从链接导入正文" })).toBeTruthy();
+
+		rerender(<RichTextEditor {...props} />);
+		expect(screen.getByRole("button", { name: "从文件导入正文" })).toBeTruthy();
+		expect(screen.queryByRole("button", { name: "从链接导入正文" })).toBeNull();
 	});
 });

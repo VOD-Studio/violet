@@ -701,3 +701,54 @@ test("写文章工作台：实时预览、转载原文与逐篇互动开关落�
 		allow_annotations: false,
 	});
 });
+
+test("画布导入文件和链接替换当前文章，原地保存不新建草稿", async ({ page, context }) => {
+	const { writes } = await articles(context);
+	const id = "00000000-0000-4000-8000-000000000003";
+	const url = "https://example.org/reading-notes";
+	let importedUrl: string | undefined;
+	await context.route("**/api/v1/admin/posts/import-url", (route) => {
+		importedUrl = route.request().postDataJSON().url;
+		return route.fulfill({
+			json: {
+				data: { html: "<p>来自链接的<strong>读书笔记</strong></p>", title: "参考资料" },
+			},
+		});
+	});
+	await openClientPage(page, `/admin/posts/${id}`);
+	const more = page.getByRole("button", { name: "更多写作工具" });
+	await more.click();
+	await page.getByRole("menuitem", { name: "展开格式工具栏" }).click();
+	const file = page.getByRole("button", { name: "从文件导入正文" });
+	const [chooser] = await Promise.all([page.waitForEvent("filechooser"), file.click()]);
+	await chooser.setFiles({
+		name: "walk.md",
+		mimeType: "text/markdown",
+		buffer: Buffer.from("## 散步记录\n\n本地文稿"),
+	});
+	const editor = page.locator(".ProseMirror");
+	await expect(editor.getByRole("heading", { level: 2, name: "散步记录" })).toBeVisible();
+	await expect(editor).not.toContainText("只有后台可见的草稿正文");
+	await page.keyboard.press("Control+s");
+	await expect.poll(() => writes.map((w) => w.method)).toEqual(["PUT"]);
+	expect(writes[0].body.content_md).toContain("## 散步记录");
+
+	await more.click();
+	await page.getByRole("menuitem", { name: "切换 Markdown 源码" }).click();
+	await page.getByRole("button", { name: "从链接导入正文" }).click();
+	const dialog = page.getByRole("dialog", { name: "导入远程链接" });
+	await dialog.getByRole("textbox", { name: "网页 URL" }).fill(url);
+	await dialog.getByRole("button", { name: "导入", exact: true }).click();
+	const source = page.locator(".cm-content");
+	await expect(source).toContainText("来自链接的**读书笔记**");
+	await expect(source).not.toContainText("散步记录");
+	expect(importedUrl).toBe(url);
+	await page.keyboard.press("Control+s");
+	await expect.poll(() => writes.map((w) => w.method)).toEqual(["PUT", "PUT"]);
+	expect(writes[1].body).toMatchObject({
+		title: "文章03",
+		slug: "article-3",
+		content_html: "<p>来自链接的<strong>读书笔记</strong></p>",
+	});
+	await expect(page).toHaveURL(new RegExp(`/admin/posts/${id}$`));
+});

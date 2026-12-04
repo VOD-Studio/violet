@@ -194,6 +194,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 			],
 		);
 
+		const importFileRef = useRef<HTMLInputElement>(null);
 		const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
 			const file = e.target.files?.[0];
 			if (file && editor) {
@@ -255,6 +256,32 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 			if (!blockMenuOpen && !blockInteractionLockedRef.current) setHoveredBlock(null);
 		}, [blockMenuOpen]);
 
+		const importControls = (
+			<>
+				{features.importFile ? (
+					<>
+						<Button
+							type="button"
+							size="sm"
+							variant="ghost"
+							title="导入 .md 文件"
+							onClick={() => importFileRef.current?.click()}
+						>
+							<FileUp /> 从文件导入正文
+						</Button>
+						<input
+							ref={importFileRef}
+							type="file"
+							accept=".md,.markdown,.txt"
+							hidden
+							onChange={handleImport}
+						/>
+					</>
+				) : null}
+				{onImportUrl ? <ImportUrlButton onConfirm={handleImportUrl} /> : null}
+			</>
+		);
+
 		return (
 			<div
 				className={cn(
@@ -281,6 +308,11 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 							onUploadImage={() => pickLocalFileRef.current?.()}
 							onInsertLink={openLinkDialog}
 						/>
+						{isCanvas && (features.importFile || onImportUrl) ? (
+							<div className="flex flex-wrap items-center gap-1 px-2 py-1">
+								{importControls}
+							</div>
+						) : null}
 					</div>
 				) : null}
 				{features.table && editor ? <TableToolbar editor={editor} /> : null}
@@ -348,20 +380,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 							>
 								<Code2 /> 源码
 							</Button>
-							{features.importFile ? (
-								<Button asChild size="sm" variant="ghost" title="导入 .md 文件">
-									<label className="cursor-pointer">
-										<input
-											type="file"
-											accept=".md,.markdown,.txt"
-											className="hidden"
-											onChange={handleImport}
-										/>
-										<FileUp /> 导入
-									</label>
-								</Button>
-							) : null}
-							{onImportUrl ? <ImportUrlButton onConfirm={handleImportUrl} /> : null}
+							{importControls}
 							{features.exportFile ? (
 								<Button
 									type="button"
