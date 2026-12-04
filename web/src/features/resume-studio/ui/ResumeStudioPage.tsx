@@ -17,6 +17,7 @@ import {
 	Button,
 	ConfirmDialog,
 	Dialog,
+	DialogBody,
 	DialogContent,
 	DialogDescription,
 	DialogFooter,
@@ -569,7 +570,7 @@ export function ResumeStudioPage() {
 						</DialogDescription>
 					</DialogHeader>
 
-					<div className="py-2">
+					<DialogBody>
 						{!importPreview ? (
 							<button
 								type="button"
@@ -625,7 +626,7 @@ export function ResumeStudioPage() {
 						{importError && (
 							<p className="mt-2.5 text-xs text-destructive">{importError}</p>
 						)}
-					</div>
+					</DialogBody>
 
 					<DialogFooter>
 						<Button variant="secondary" onClick={() => setImportOpen(false)}>

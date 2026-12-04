@@ -45,6 +45,8 @@ import type {
 import {
 	Button,
 	Checkbox,
+	Combobox,
+	type ComboboxOption,
 	Input,
 	Popover,
 	PopoverContent,
@@ -1740,7 +1742,6 @@ export function DocumentEditorCanvas({
 }: DocumentEditorCanvasProps) {
 	const [slashQuery, setSlashQuery] = useState("");
 	const [slashOpen, setSlashOpen] = useState(false);
-	const [slashIndex, setSlashIndex] = useState(0);
 	const [personalOpen, setPersonalOpen] = useState((doc.basics.personal_info?.length ?? 0) > 0);
 
 	const sensors = useSensors(
@@ -1776,20 +1777,15 @@ export function DocumentEditorCanvas({
 		}));
 	};
 
-	const filteredSlash = SLASH_OPTIONS.filter((opt) => {
-		const q = slashQuery.replace(/^\//, "").trim().toLowerCase();
-		if (!q) return true;
-		return (
-			opt.title.toLowerCase().includes(q) ||
-			opt.desc.toLowerCase().includes(q) ||
-			opt.key.includes(q)
-		);
-	});
+	const slashComboboxOptions: ComboboxOption[] = SLASH_OPTIONS.map((opt) => ({
+		value: opt.key,
+		label: opt.title,
+		description: opt.desc,
+	}));
 
 	const executeSlashOption = (opt: (typeof SLASH_OPTIONS)[number]) => {
 		setSlashOpen(false);
 		setSlashQuery("");
-		setSlashIndex(0);
 		if (opt.action.kind === "import") {
 			onOpenProjectImport();
 			return;
@@ -2147,85 +2143,44 @@ export function DocumentEditorCanvas({
 				</SortableContext>
 			</DndContext>
 
-			{/* 底部「/」斜杠插入命令条 */}
-			<div className="relative mt-10 border-t border-border/50 pt-4">
-				<input
+			{/* 底部「/」斜杠插入命令条（复用 @violet/ui Combobox） */}
+			<div className="mt-10 border-t border-border/50 pt-4">
+				<Combobox
+					variant="plain"
 					aria-label="斜杠插入区块"
 					placeholder="输入 / 插入新区块（证书、语言、科研、作品集等）或导入项目"
-					value={slashQuery}
-					onFocus={() => setSlashOpen(true)}
-					onBlur={() => {
-						window.setTimeout(() => setSlashOpen(false), 160);
+					options={slashComboboxOptions}
+					value=""
+					inputValue={slashQuery}
+					open={slashOpen}
+					onOpenChange={setSlashOpen}
+					clearable={false}
+					maxSuggestions={20}
+					emptyText="没有匹配的区块类型"
+					filter={(option, rawQuery) => {
+						const q = rawQuery.replace(/^\//, "").trim().toLowerCase();
+						if (!q) return true;
+						const meta = SLASH_OPTIONS.find((item) => item.key === option.value);
+						return (
+							option.label.toLowerCase().includes(q) ||
+							(meta?.desc.toLowerCase().includes(q) ?? false) ||
+							option.value.includes(q)
+						);
 					}}
-					onChange={(e) => {
-						setSlashQuery(e.target.value);
-						setSlashOpen(true);
-						setSlashIndex(0);
-					}}
-					onKeyDown={(e) => {
-						if (!slashOpen) return;
-						if (e.key === "ArrowDown") {
-							e.preventDefault();
-							setSlashIndex((i) => (i + 1) % Math.max(1, filteredSlash.length));
-						} else if (e.key === "ArrowUp") {
-							e.preventDefault();
-							setSlashIndex(
-								(i) =>
-									(i - 1 + Math.max(1, filteredSlash.length)) %
-									Math.max(1, filteredSlash.length),
-							);
-						} else if (e.key === "Enter" && filteredSlash[slashIndex]) {
-							e.preventDefault();
-							executeSlashOption(filteredSlash[slashIndex]);
-						} else if (e.key === "Escape") {
-							setSlashOpen(false);
+					onInputChange={(text, reason) => {
+						if (reason === "input" || reason === "clear") {
+							setSlashQuery(text);
+						} else if (reason === "select" || reason === "revert") {
+							setSlashQuery("");
 						}
 					}}
-					className="w-full bg-transparent text-sm text-muted-foreground outline-none placeholder:text-muted-foreground/55 focus:text-foreground"
+					onValueChange={(val) => {
+						const picked = SLASH_OPTIONS.find((item) => item.key === val);
+						if (picked) executeSlashOption(picked);
+					}}
+					className="w-full"
+					panelClassName="w-80"
 				/>
-
-				{slashOpen && (
-					<div
-						role="listbox"
-						aria-label="插入区块菜单"
-						className="absolute bottom-full left-0 z-30 mb-2 w-80 rounded-xl bg-popover p-1.5 shadow-lg ring-1 ring-border"
-					>
-						{filteredSlash.length === 0 ? (
-							<p className="px-3 py-2 text-xs text-muted-foreground">
-								没有匹配的区块类型
-							</p>
-						) : (
-							filteredSlash.map((opt, idx) => (
-								<button
-									key={opt.key}
-									type="button"
-									role="option"
-									aria-selected={idx === slashIndex}
-									onMouseDown={(e) => {
-										e.preventDefault();
-										executeSlashOption(opt);
-									}}
-									onMouseEnter={() => setSlashIndex(idx)}
-									className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition-colors ${
-										idx === slashIndex ? "bg-muted" : ""
-									}`}
-								>
-									<div>
-										<p className="font-medium text-sm leading-tight">
-											{opt.title}
-										</p>
-										<p className="text-xs text-muted-foreground">{opt.desc}</p>
-									</div>
-									{idx === slashIndex && (
-										<kbd className="font-mono text-[11px] text-muted-foreground">
-											↵
-										</kbd>
-									)}
-								</button>
-							))
-						)}
-					</div>
-				)}
 			</div>
 		</article>
 	);

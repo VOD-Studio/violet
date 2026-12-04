@@ -17,6 +17,7 @@ import {
 	DataTable,
 	type DataTableColumn,
 	Dialog,
+	DialogBody,
 	DialogContent,
 	DialogDescription,
 	DialogFooter,
@@ -620,7 +621,7 @@ function AdminResumesContent({ canManage }: { canManage: boolean }) {
 						</DialogDescription>
 					</DialogHeader>
 
-					<div className="space-y-4 py-2">
+					<DialogBody className="space-y-4">
 						<div className="space-y-2">
 							<p className="font-medium text-xs text-muted-foreground">常见原因</p>
 							<div className="flex flex-wrap gap-1.5">
@@ -657,7 +658,7 @@ function AdminResumesContent({ canManage }: { canManage: boolean }) {
 								onChange={(e) => setExtraNote(e.target.value)}
 							/>
 						</div>
-					</div>
+					</DialogBody>
 
 					<DialogFooter>
 						<Button variant="secondary" onClick={() => setUnpublishTarget(null)}>
