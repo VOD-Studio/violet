@@ -65,13 +65,15 @@ const detail = {
 	version: 3,
 };
 
+test.beforeEach(async ({ context, baseURL }) => {
+	if (baseURL === "http://127.0.0.1:4173") await loadClient(context);
+	await authenticated(context, ["resume:self"]);
+});
+
 test("合法的跨区块同名条目分页后分别保留，点击后一个只定位到对应编辑项", async ({
 	context,
 	page,
-	baseURL,
 }) => {
-	if (baseURL === "http://127.0.0.1:4173") await loadClient(context);
-	await authenticated(context, ["resume:self"]);
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await context.route(endpoint, (route) => route.fulfill({ json: { data: detail } }));
@@ -88,4 +90,64 @@ test("合法的跨区块同名条目分页后分别保留，点击后一个只�
 	await expect(editor.locator('input[value="第一栏的独立项目"]')).not.toBeInViewport();
 	await first.click();
 	await expect(editor.locator('input[value="第一栏的独立项目"]')).toBeInViewport();
+});
+
+test("保存期间仍能改稿，回包后用新版本保存最新内容", async ({ context, page }) => {
+	let stored = {
+		...detail,
+		draft_doc: { ...detail.draft_doc, sections: [] as typeof detail.draft_doc.sections },
+	};
+	const writes: {
+		expected_version: number;
+		title: string;
+		draft_doc: typeof stored.draft_doc;
+	}[] = [];
+	let releaseFirstResponse: (() => void) | undefined;
+	const firstResponse = new Promise<void>((resolve) => {
+		releaseFirstResponse = resolve;
+	});
+	await context.route(endpoint, async (route) => {
+		if (route.request().method() === "PUT") {
+			const payload = route.request().postDataJSON() as (typeof writes)[number];
+			writes.push(payload);
+			if (writes.length === 1) await firstResponse;
+			if (payload.expected_version !== stored.version) {
+				return route.fulfill({ status: 409, json: { message: "版本冲突" } });
+			}
+			stored = {
+				...stored,
+				title: payload.title,
+				draft_doc: payload.draft_doc,
+				version: stored.version + 1,
+			};
+		}
+		await route.fulfill({ json: { data: stored } });
+	});
+	await page.goto(url);
+	const summary = page.getByRole("textbox", { name: "个人简介" });
+	const title = page.getByRole("textbox", { name: "简历管理标题" });
+	const save = page.getByRole("button", { name: "保存", exact: true });
+	await summary.fill("第一次编辑");
+	await save.click();
+	await expect.poll(() => writes.length).toBe(1);
+	expect(writes[0]).toMatchObject({
+		expected_version: 3,
+		draft_doc: { basics: { summary_md: "第一次编辑" } },
+	});
+	await summary.fill("请求在途时继续写的段落");
+	await title.fill("最新管理标题");
+	releaseFirstResponse?.();
+	await expect(page.getByRole("status").filter({ hasText: "有未保存修改" })).toBeVisible();
+	await expect(summary).toHaveValue("请求在途时继续写的段落");
+	await expect(title).toHaveValue("最新管理标题");
+	await save.click();
+	await expect(page.getByText("已保存 · v5")).toBeVisible();
+	expect(writes[1]).toMatchObject({
+		expected_version: 4,
+		title: "最新管理标题",
+		draft_doc: { basics: { summary_md: "请求在途时继续写的段落" } },
+	});
+	await page.reload();
+	await expect(summary).toHaveValue("请求在途时继续写的段落");
+	await expect(title).toHaveValue("最新管理标题");
 });

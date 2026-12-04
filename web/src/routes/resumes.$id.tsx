@@ -9,7 +9,7 @@ interface ResumeEditSearch {
 function ResumeEditRoute() {
 	const { id } = Route.useParams();
 	const { mode } = Route.useSearch();
-	return <ResumeEditorPage resumeId={id} initialMode={mode} />;
+	return <ResumeEditorPage key={id} resumeId={id} initialMode={mode} />;
 }
 
 /**

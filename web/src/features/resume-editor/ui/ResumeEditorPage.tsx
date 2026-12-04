@@ -101,6 +101,11 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 	const [doc, setDoc] = useState<ResumeDocument | null>(null);
 	const [version, setVersion] = useState(1);
 	const [dirty, setDirty] = useState(false);
+	const editRevision = useRef(0);
+	const markDraftChanged = useCallback(() => {
+		editRevision.current++;
+		setDirty(true);
+	}, []);
 	const [conflictOpen, setConflictOpen] = useState(false);
 
 	// 撤销/重做历史栈（最多保留 40 步）
@@ -187,17 +192,20 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 		return () => ro.disconnect();
 	}, [hasDoc]);
 
-	const handleDocChange = useCallback((updater: (prev: ResumeDocument) => ResumeDocument) => {
-		setDoc((prev) => {
-			if (!prev) return prev;
-			const next = updater(prev);
-			if (next === prev) return prev;
-			setUndoStack((stack) => [...stack.slice(-39), prev]);
-			setRedoStack([]);
-			setDirty(true);
-			return next;
-		});
-	}, []);
+	const handleDocChange = useCallback(
+		(updater: (prev: ResumeDocument) => ResumeDocument) => {
+			setDoc((prev) => {
+				if (!prev) return prev;
+				const next = updater(prev);
+				if (next === prev) return prev;
+				setUndoStack((stack) => [...stack.slice(-39), prev]);
+				setRedoStack([]);
+				markDraftChanged();
+				return next;
+			});
+		},
+		[markDraftChanged],
+	);
 
 	const handleUndo = useCallback(() => {
 		setUndoStack((stack) => {
@@ -206,10 +214,10 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 			if (!prev) return stack;
 			setRedoStack((r) => [...r.slice(-39), doc]);
 			setDoc(prev);
-			setDirty(true);
+			markDraftChanged();
 			return stack.slice(0, -1);
 		});
-	}, [doc]);
+	}, [doc, markDraftChanged]);
 
 	const handleRedo = useCallback(() => {
 		setRedoStack((stack) => {
@@ -218,15 +226,16 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 			if (!next) return stack;
 			setUndoStack((u) => [...u.slice(-39), doc]);
 			setDoc(next);
-			setDirty(true);
+			markDraftChanged();
 			return stack.slice(0, -1);
 		});
-	}, [doc]);
+	}, [doc, markDraftChanged]);
 
 	// 保存工作稿（支持冲突覆盖传自定义版本号）
 	const saveDraft = useCallback(
 		async (overrideVersion?: number) => {
 			if (!doc) return null;
+			const submittedRevision = editRevision.current;
 			try {
 				const updated = await saveMutation.mutateAsync({
 					expected_version: overrideVersion ?? version,
@@ -238,8 +247,10 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 				});
 				hydratedRef.current = `${updated.id}:${updated.version}`;
 				setVersion(updated.version);
-				setDirty(false);
 				setConflictOpen(false);
+				// 服务器确认的是提交时的草稿，不可把在途时的新输入标为已保存或继续发布。
+				if (editRevision.current !== submittedRevision) return null;
+				setDirty(false);
 				return updated;
 			} catch (err) {
 				if (err instanceof ApiError && err.status === 409) {
@@ -574,7 +585,7 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 					value={title}
 					onChange={(e) => {
 						setTitle(e.target.value);
-						setDirty(true);
+						markDraftChanged();
 					}}
 					className="min-w-28 max-w-64 rounded-lg bg-transparent px-2 py-1 font-semibold text-base outline-none transition-colors hover:bg-muted/70 focus:bg-card focus:ring-1 focus:ring-foreground"
 				/>
@@ -857,7 +868,7 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 												type="button"
 												onClick={() => {
 													setTemplateId(tpl.id);
-													setDirty(true);
+													markDraftChanged();
 													setTemplatePopoverOpen(false);
 												}}
 												className={`flex min-w-0 flex-col items-start gap-1 rounded-xl p-1.5 text-left transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
@@ -923,7 +934,7 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 																...t,
 																accent_color: sw.color,
 															}));
-															setDirty(true);
+															markDraftChanged();
 														}}
 														className={`size-6 rounded-full transition-shadow ${
 															active
@@ -955,7 +966,7 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 															...t,
 															font_scale: scale,
 														}));
-														setDirty(true);
+														markDraftChanged();
 													}}
 													className={`h-7 rounded-full px-3 text-xs transition-colors ${
 														themeConfig.font_scale === scale
@@ -987,7 +998,7 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 													...t,
 													page_margin_mm: Number(e.target.value),
 												}));
-												setDirty(true);
+												markDraftChanged();
 											}}
 											className="w-full accent-foreground"
 										/>
@@ -1005,7 +1016,7 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 															...t,
 															paper_size: sz,
 														}));
-														setDirty(true);
+														markDraftChanged();
 													}}
 													className={`h-6 rounded-full px-2.5 font-mono text-xs ${
 														themeConfig.paper_size === sz
@@ -1109,7 +1120,7 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 												...t,
 												font_scale: "compact",
 											}));
-											setDirty(true);
+											markDraftChanged();
 										}}
 										className="text-primary underline underline-offset-3"
 									>
@@ -1124,7 +1135,7 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 												...t,
 												page_margin_mm: 12,
 											}));
-											setDirty(true);
+											markDraftChanged();
 										}}
 										className="text-primary underline underline-offset-3"
 									>
