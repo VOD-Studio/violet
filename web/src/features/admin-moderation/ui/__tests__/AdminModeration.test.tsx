@@ -75,6 +75,13 @@ describe("admin-moderation UI", () => {
 		canManage = true;
 		renderWithQuery(<ScenePoliciesTab />);
 		const maxLinksInput = await screen.findByLabelText(/外链数量上限/);
+		for (const label of ["广告与超链", "黑名单命中"]) {
+			fireEvent.click(screen.getByRole("combobox", { name: label }));
+			expect(screen.queryByRole("option", { name: "打码放行" })).toBeNull();
+			fireEvent.click(screen.getByRole("option", { name: "直接拦截" }));
+		}
+		fireEvent.click(screen.getByRole("combobox", { name: "轻度词命中" }));
+		fireEvent.click(screen.getByRole("option", { name: "打码放行" }));
 		fireEvent.change(maxLinksInput, { target: { value: "5" } });
 		const saveBtn = screen.getByRole("button", { name: "保存策略" }) as HTMLButtonElement;
 		expect(saveBtn.disabled).toBe(false);

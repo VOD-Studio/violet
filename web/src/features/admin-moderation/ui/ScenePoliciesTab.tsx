@@ -53,6 +53,7 @@ function ScenePolicyCard({ policy, canManage }: ScenePolicyCardProps) {
 	}, [policy]);
 
 	const isDirty = JSON.stringify(draft) !== JSON.stringify(toDraft(policy));
+	const nonTextActions = policy.allowed_actions.filter((action) => action !== "mask");
 	const actionFields: {
 		key:
 			| "prohibited_action"
@@ -117,7 +118,12 @@ function ScenePolicyCard({ policy, canManage }: ScenePolicyCardProps) {
 			<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
 				{actionFields.map(({ key, label }) => (
 					<div key={key} className="space-y-1.5">
-						<Label className="text-xs text-muted-foreground">{label}</Label>
+						<Label
+							htmlFor={`${policy.scene}-${key}`}
+							className="text-xs text-muted-foreground"
+						>
+							{label}
+						</Label>
 						<Select
 							value={draft[key]}
 							disabled={!canManage || !draft.enabled}
@@ -128,11 +134,14 @@ function ScenePolicyCard({ policy, canManage }: ScenePolicyCardProps) {
 								}))
 							}
 						>
-							<SelectTrigger className="w-full">
+							<SelectTrigger id={`${policy.scene}-${key}`} className="w-full">
 								<SelectValue />
 							</SelectTrigger>
 							<SelectContent>
-								{policy.allowed_actions.map((action) => (
+								{(key === "ad_action" || key === "blacklist_action"
+									? nonTextActions
+									: policy.allowed_actions
+								).map((action) => (
 									<SelectItem key={action} value={action}>
 										{ACTION_LABELS[action]}
 									</SelectItem>

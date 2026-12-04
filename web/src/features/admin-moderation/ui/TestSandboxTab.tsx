@@ -1,12 +1,4 @@
-import {
-	Badge,
-	Button,
-	Card,
-	Input,
-	Label,
-	Switch,
-	Textarea,
-} from "@violet/ui";
+import { Badge, Button, Card, Input, Label, Switch, Textarea } from "@violet/ui";
 import { Play } from "lucide-react";
 import { useState } from "react";
 import { useTestModerationEvaluate } from "../api/queries";
