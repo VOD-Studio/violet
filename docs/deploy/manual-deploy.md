@@ -95,7 +95,7 @@ volumes:
 
 版本化 vhost 配置在 `deploy/nginx/xunrua.top`，由部署事务快照和安装。API 只暴露 9090，Web 只暴露 3000，80/443 由 nginx-proxy 占用；两侧必须加入 proxy 网络。`/api/health` 使用 GET。
 
-事务从候选 Web 镜像提前提取 `dist/client/`，逐文件原子更新共享目录并保留旧 hash 文件。独立 `sync-client.sh` 入口已停用，避免绕过事务清空静态目录。磁盘清理须按保留的发布集合处理，不能直接 prune 归档需要的镜像。
+事务从候选 Web 镜像提前提取 `dist/client/`，逐文件原子更新共享目录并保留旧 hash 文件，不再支持绕过事务单独同步静态目录。磁盘清理须按保留的发布集合处理，不能直接 prune 归档需要的镜像。
 
 ### 服务器级代理组件（OAuth 外呼）
 
