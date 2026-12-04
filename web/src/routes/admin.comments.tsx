@@ -122,24 +122,15 @@ export function AdminCommentsWorkbench() {
 	const activeComment = activeIndex >= 0 ? items[activeIndex] : null;
 	const isModerating = approveMut.isPending || spamMut.isPending || deleteMut.isPending;
 
-	const checkedInPageCount = useMemo(
-		() => items.reduce((acc, item) => (checkedIds.has(item.id) ? acc + 1 : acc), 0),
-		[checkedIds, items],
-	);
-	const allCheckedInPage = items.length > 0 && checkedInPageCount === items.length;
-	const someCheckedInPage = checkedInPageCount > 0 && checkedInPageCount < items.length;
-
 	const selectedItems = useMemo(
 		() => items.filter((item) => checkedIds.has(item.id)),
 		[checkedIds, items],
 	);
-	// 仅展示会改变当前勾选条目状态的批量动作：已通过页签不重复显示「通过」，垃圾页签不重复显示「标垃圾」
-	const showBulkApprove =
-		tab !== "approved" &&
-		(selectedItems.length === 0 || selectedItems.some((item) => item.status !== "approved"));
-	const showBulkSpam =
-		tab !== "spam" &&
-		(selectedItems.length === 0 || selectedItems.some((item) => item.status !== "spam"));
+	const checkedInPageCount = selectedItems.length;
+	const allCheckedInPage = items.length > 0 && checkedInPageCount === items.length;
+	const someCheckedInPage = checkedInPageCount > 0 && checkedInPageCount < items.length;
+	const showBulkApprove = selectedItems.some((item) => item.status !== "approved");
+	const showBulkSpam = selectedItems.some((item) => item.status !== "spam");
 
 	const toggleSelectAllInPage = () => {
 		setCheckedIds((prev) => {
@@ -259,11 +250,13 @@ export function AdminCommentsWorkbench() {
 	};
 
 	const handleBatchStatus = (nextStatus: "approved" | "spam") => {
-		if (checkedIds.size === 0 || !canApprove) return;
-		batchMut.mutate(
-			{ ids: [...checkedIds], status: nextStatus },
-			{ onSuccess: () => setCheckedIds(new Set()) },
-		);
+		if (!canApprove) return;
+		const ids: string[] = [];
+		for (const item of selectedItems) {
+			if (item.status !== nextStatus) ids.push(item.id);
+		}
+		if (!ids.length) return;
+		batchMut.mutate({ ids, status: nextStatus }, { onSuccess: () => setCheckedIds(new Set()) });
 	};
 
 	// 全局连续审核快捷键：仅 J/K 切换、A 通过、S 标垃圾；刻意不绑定 R 静默删除。
@@ -423,8 +416,8 @@ export function AdminCommentsWorkbench() {
 											htmlFor="comments-select-all"
 											className="cursor-pointer text-xs font-normal text-muted-foreground"
 										>
-											{checkedIds.size > 0
-												? `已选 ${checkedIds.size} / ${items.length}`
+											{checkedInPageCount > 0
+												? `已选 ${checkedInPageCount} / ${items.length}`
 												: "全选本页"}
 										</Label>
 									</div>
@@ -468,58 +461,54 @@ export function AdminCommentsWorkbench() {
 									</ListHighlight>
 								</div>
 
-								{canApprove &&
-									checkedIds.size > 0 &&
-									(showBulkApprove || showBulkSpam) && (
-										<div className="pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-3 lg:absolute lg:inset-x-0 lg:bottom-3 lg:z-20 lg:px-2">
-											<div
-												role="toolbar"
-												aria-label="批量操作"
-												className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-border bg-card/95 px-3 py-1.5 shadow-lg backdrop-blur-sm"
-											>
-												<span className="shrink-0 whitespace-nowrap text-xs font-medium text-foreground tabular-nums">
-													已选 {checkedIds.size} 项
-												</span>
-												<div className="flex shrink-0 items-center gap-1 pl-1">
-													{showBulkApprove && (
-														<Button
-															size="sm"
-															variant="primary"
-															disabled={batchMut.isPending}
-															onClick={() =>
-																handleBatchStatus("approved")
-															}
-														>
-															<Check {...iconProps(14)} />
-															<span>通过</span>
-														</Button>
-													)}
-													{showBulkSpam && (
-														<Button
-															size="sm"
-															variant="secondary"
-															disabled={batchMut.isPending}
-															onClick={() =>
-																handleBatchStatus("spam")
-															}
-														>
-															<Ban {...iconProps(14)} />
-															<span>标垃圾</span>
-														</Button>
-													)}
+								{canApprove && (showBulkApprove || showBulkSpam) && (
+									<div className="pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-3 lg:absolute lg:inset-x-0 lg:bottom-3 lg:z-20 lg:px-2">
+										<div
+											role="toolbar"
+											aria-label="批量操作"
+											className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-border bg-card/95 px-3 py-1.5 shadow-lg backdrop-blur-sm"
+										>
+											<span className="shrink-0 whitespace-nowrap text-xs font-medium text-foreground tabular-nums">
+												已选 {checkedInPageCount} 项
+											</span>
+											<div className="flex shrink-0 items-center gap-1 pl-1">
+												{showBulkApprove && (
 													<Button
-														iconOnly
 														size="sm"
-														variant="ghost"
-														aria-label="清空勾选"
-														onClick={() => setCheckedIds(new Set())}
+														variant="primary"
+														disabled={batchMut.isPending}
+														onClick={() =>
+															handleBatchStatus("approved")
+														}
 													>
-														<X {...iconProps(14)} />
+														<Check {...iconProps(14)} />
+														<span>通过</span>
 													</Button>
-												</div>
+												)}
+												{showBulkSpam && (
+													<Button
+														size="sm"
+														variant="secondary"
+														disabled={batchMut.isPending}
+														onClick={() => handleBatchStatus("spam")}
+													>
+														<Ban {...iconProps(14)} />
+														<span>标垃圾</span>
+													</Button>
+												)}
+												<Button
+													iconOnly
+													size="sm"
+													variant="ghost"
+													aria-label="清空勾选"
+													onClick={() => setCheckedIds(new Set())}
+												>
+													<X {...iconProps(14)} />
+												</Button>
 											</div>
 										</div>
-									)}
+									</div>
+								)}
 							</div>
 
 							{totalPages > 1 && (

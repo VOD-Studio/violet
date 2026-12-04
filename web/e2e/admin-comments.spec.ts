@@ -203,6 +203,40 @@ async function setupCommentsAPI(context: BrowserContext) {
 	return { store, replyRequests };
 }
 
+for (const [action, status] of [
+	["通过", "approved"],
+	["标垃圾", "spam"],
+] as const) {
+	test(`全部页混选时「${action}」只提交状态需要改变的评论`, async ({ context, page }) => {
+		const { store } = await setupCommentsAPI(context);
+		const [pending, spam, approved] = store;
+		spam.status = "spam";
+		const endpoint = "**/api/v1/admin/comments/batch-status";
+		await context.route(endpoint, (route) =>
+			route.fulfill({ json: { data: { affected: 2 } } }),
+		);
+		await openClientPage(page, "/admin/comments");
+		await page.getByRole("tab", { name: /全部/ }).click();
+		const queue = page.getByRole("region", { name: "评论队列" });
+		await expect(queue.getByRole("checkbox")).toHaveCount(4);
+		await queue.getByRole("checkbox", { name: "全选当前页评论" }).click();
+		const toolbar = queue.getByRole("toolbar", { name: "批量操作" });
+		await expect(toolbar.getByText("已选 3 项")).toBeVisible();
+		const [request] = await Promise.all([
+			page.waitForRequest(endpoint),
+			toolbar.getByRole("button", { name: action }).click(),
+		]);
+		expect(request.method()).toBe("PATCH");
+		const body = request.postDataJSON();
+		expect(body.status).toBe(status);
+		expect(body.ids.sort()).toEqual([
+			pending.id,
+			status === "approved" ? spam.id : approved.id,
+		]);
+		await expect(toolbar).toBeHidden();
+	});
+}
+
 test("桌面端双栏工作台：切项防串扰、快捷键边界、只回复与回复并通过", async ({ context, page }) => {
 	const { replyRequests } = await setupCommentsAPI(context);
 	await openClientPage(page, "/admin/comments");
