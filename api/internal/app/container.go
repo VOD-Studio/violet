@@ -162,13 +162,13 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 		Music: music,
 		Role:  role, Settings: settings, SiteIdentity: siteIdentity, SiteImpression: siteImpression, Auth: auth, Content: content, Roadmap: roadmap, Comment: comment,
 		Post: post, Tag: tag, GitHub: github, Releases: releases, Audit: audit,
-		Stats: stats, UserAdmin: userAdmin, CommentReaction: commentReaction,
+		Stats: stats, UserAdmin: userAdmin, CommentReaction: commentReaction, Moderation: moderation,
 		APIToken: apiToken, Subscription: subscription, MCP: mcp, System: system,
 		OMPUsage: ompUsage,
 		Media:    media, CodeRunner: codeRunner, Image: image, Tweet: tweet, FriendLink: friendLink,
 		PublicProfile: publicProfile,
 		Series:        series, Gallery: gallery, Note: note, Journal: journal, Publication: publication, Persona: persona, Notification: notification, Chat: chat, CustomEmoji: customEmoji,
-		LinkPreview: linkPreview, Presence: presence, Moderation: moderation, Window: window,
+		LinkPreview: linkPreview, Presence: presence, Window: window,
 	}
 	return c, roleCleanup, nil
 }
