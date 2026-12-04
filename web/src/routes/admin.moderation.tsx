@@ -7,13 +7,13 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@violet/ui";
 
 /**
- * /admin/moderation - 全站内容风控：场景策略、敏感词与白名单、黑名单及试测沙箱。
+ * /admin/moderation - 已接入场景的策略、词库与黑名单管理及只读试测。
  */
 function AdminModerationPage() {
 	return (
 		<PageShell
 			title="内容风控"
-			description="统一管理全站敏感词库、白名单、广告特征正则、黑名单与各 UGC 场景处置策略。"
+			description="当前仅对文章评论、批注与回复生效（Comments only）。可配置词库、正则、外链与黑名单规则。"
 		>
 			<Tabs defaultValue="policies" className="space-y-4">
 				<TabsList>

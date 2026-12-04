@@ -112,7 +112,6 @@ describe("admin-moderation UI", () => {
 	});
 
 	it("TestSandboxTab 展示命中明细与打码预览", async () => {
-		vi.mocked(client.listModerationPolicies).mockResolvedValue([]);
 		vi.mocked(client.testModerationEvaluate).mockResolvedValue({
 			action: "mask",
 			sanitized: { body: "别骂人***" },
@@ -136,6 +135,9 @@ describe("admin-moderation UI", () => {
 		fireEvent.click(screen.getByRole("button", { name: "执行试测" }));
 
 		expect(await screen.findByText("最终动作：打码放行")).toBeTruthy();
+		expect(client.testModerationEvaluate).toHaveBeenCalledWith(
+			expect.objectContaining({ scene: "comment", text: "别骂人傻逼" }),
+		);
 		expect(screen.getByText("别骂人***")).toBeTruthy();
 		expect(screen.getByText("辱骂词库命中：基础辱骂词")).toBeTruthy();
 	});

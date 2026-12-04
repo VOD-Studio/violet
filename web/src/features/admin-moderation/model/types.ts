@@ -1,11 +1,5 @@
-/** 全站支持接入内容风控的 UGC 场景标识。 */
-export type ModerationScene =
-	| "comment"
-	| "friendlink"
-	| "chat"
-	| "tweet"
-	| "profile"
-	| "custom_emoji";
+/** 已在业务提交时执行内容风控的场景。 */
+export type ModerationScene = "comment";
 
 /** 风控引擎输出的最终处置动作；多条规则同时命中时按严格度取高（block > spam > review > mask > allow）。 */
 export type ModerationAction = "allow" | "mask" | "review" | "spam" | "block";
@@ -30,7 +24,7 @@ export interface ScenePolicyView {
 	scene: ModerationScene;
 	label: string;
 	description: string;
-	/** 该场景支持的合法动作子集（即发即出场景如 chat/tweet 不含 review 与 spam）。 */
+	/** 该场景支持的合法动作子集。 */
 	allowed_actions: ModerationAction[];
 	/** 是否支持按登录用户历史已过审数触发信任免审。 */
 	supports_trust: boolean;
