@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	domainchat "blog-api/internal/domain/chat"
-	domainshared "blog-api/internal/domain/shared"
+	domainchat "violet-api/internal/domain/chat"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 func newBotToolCallService(t *testing.T) (*Service, *botReadRepo, domainshared.ID, domainshared.ID) {

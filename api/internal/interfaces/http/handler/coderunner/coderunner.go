@@ -13,11 +13,11 @@ import (
 	"net/http"
 	"time"
 
-	appcoderunner "blog-api/internal/application/coderunner"
-	domaincoderunner "blog-api/internal/domain/coderunner"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/interfaces/http/response"
-	"blog-api/internal/middleware"
+	appcoderunner "violet-api/internal/application/coderunner"
+	domaincoderunner "violet-api/internal/domain/coderunner"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/interfaces/http/response"
+	"violet-api/internal/middleware"
 )
 
 // Handler code-runner HTTP 处理器。

@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 
-	domainstats "blog-api/internal/domain/stats"
+	domainstats "violet-api/internal/domain/stats"
 )
 
 // mockStatsStore 手写 StatsStore 桩（application/mocks 包未提供该接口）。

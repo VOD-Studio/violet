@@ -3,9 +3,9 @@ package routing
 import (
 	"github.com/go-chi/chi/v5"
 
-	"blog-api/internal/domain/permission"
-	roadmaphttp "blog-api/internal/interfaces/http/handler/roadmap"
-	"blog-api/internal/middleware"
+	"violet-api/internal/domain/permission"
+	roadmaphttp "violet-api/internal/interfaces/http/handler/roadmap"
+	"violet-api/internal/middleware"
 )
 
 func registerRoadmapPublicRoutes(projects chi.Router, handler *roadmaphttp.Handler) {

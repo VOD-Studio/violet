@@ -4,14 +4,14 @@ import (
 	"context"
 	"fmt"
 
-	appmedia "blog-api/internal/application/media"
-	appseries "blog-api/internal/application/series"
-	appshared "blog-api/internal/application/shared"
-	domainsettings "blog-api/internal/domain/settings"
-	"blog-api/internal/domain/shared"
-	infrallm "blog-api/internal/infrastructure/llm"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	serieshttp "blog-api/internal/interfaces/http/handler/series"
+	appmedia "violet-api/internal/application/media"
+	appseries "violet-api/internal/application/series"
+	appshared "violet-api/internal/application/shared"
+	domainsettings "violet-api/internal/domain/settings"
+	"violet-api/internal/domain/shared"
+	infrallm "violet-api/internal/infrastructure/llm"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	serieshttp "violet-api/internal/interfaces/http/handler/series"
 
 	"gorm.io/gorm"
 )

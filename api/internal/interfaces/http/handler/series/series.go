@@ -9,10 +9,10 @@ import (
 
 	"github.com/go-playground/validator/v10"
 
-	appseries "blog-api/internal/application/series"
-	domainpost "blog-api/internal/domain/post"
-	ifmw "blog-api/internal/interfaces/http/middleware"
-	"blog-api/internal/interfaces/http/response"
+	appseries "violet-api/internal/application/series"
+	domainpost "violet-api/internal/domain/post"
+	ifmw "violet-api/internal/interfaces/http/middleware"
+	"violet-api/internal/interfaces/http/response"
 )
 
 // seriesService handler 层依赖的 application service 接口视图。

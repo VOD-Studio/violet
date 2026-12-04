@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appprofile "blog-api/internal/application/publicprofile"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/domain/user"
+	appprofile "violet-api/internal/application/publicprofile"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/domain/user"
 )
 
 type publicUsers struct {

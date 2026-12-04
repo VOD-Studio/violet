@@ -5,12 +5,12 @@ import (
 
 	"gorm.io/gorm"
 
-	appusage "blog-api/internal/application/omp_usage"
-	domainapitoken "blog-api/internal/domain/api_token"
-	inframcp "blog-api/internal/infrastructure/mcp"
-	persist "blog-api/internal/infrastructure/persistence/gorm"
-	usagehttp "blog-api/internal/interfaces/http/handler/omp_usage"
-	"blog-api/internal/middleware"
+	appusage "violet-api/internal/application/omp_usage"
+	domainapitoken "violet-api/internal/domain/api_token"
+	inframcp "violet-api/internal/infrastructure/mcp"
+	persist "violet-api/internal/infrastructure/persistence/gorm"
+	usagehttp "violet-api/internal/interfaces/http/handler/omp_usage"
+	"violet-api/internal/middleware"
 )
 
 type OMPUsageContainer struct {

@@ -1,7 +1,7 @@
 package command
 
 import (
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // UserLoggedIn 用户登录成功事件（应用层事实，非聚合根状态变更）。

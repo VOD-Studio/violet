@@ -8,9 +8,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	domainpersona "blog-api/internal/domain/persona"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	domainpersona "violet-api/internal/domain/persona"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 func TestPersonaRepositoryIntegration_FindPageCountsJoinedSelection(t *testing.T) {

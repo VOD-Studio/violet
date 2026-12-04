@@ -9,9 +9,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"blog-api/internal/domain/shared"
-	domaintweet "blog-api/internal/domain/tweet"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	"violet-api/internal/domain/shared"
+	domaintweet "violet-api/internal/domain/tweet"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 const ownTweetImages = "tweets.images <> '[]'"

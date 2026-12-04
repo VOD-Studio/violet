@@ -4,8 +4,8 @@ package siteidentity
 import (
 	"net/http"
 
-	appsiteidentity "blog-api/internal/application/siteidentity"
-	"blog-api/internal/interfaces/http/response"
+	appsiteidentity "violet-api/internal/application/siteidentity"
+	"violet-api/internal/interfaces/http/response"
 )
 
 const cacheControl = "public, max-age=60, stale-while-revalidate=300"

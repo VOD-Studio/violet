@@ -3,7 +3,7 @@ package user
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // UserRepository 用户仓储接口（端口）

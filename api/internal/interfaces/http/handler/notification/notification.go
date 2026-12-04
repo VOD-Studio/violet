@@ -9,10 +9,10 @@ import (
 	"io"
 	"net/http"
 
-	appnotification "blog-api/internal/application/notification"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/interfaces/http/response"
-	"blog-api/internal/middleware"
+	appnotification "violet-api/internal/application/notification"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/interfaces/http/response"
+	"violet-api/internal/middleware"
 )
 
 // Handler 通知 HTTP handler。

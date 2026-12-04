@@ -4,7 +4,7 @@ package repositoryactivity
 import (
 	"time"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // Location 是手记日和周的站点日历时区，周一为每周首日。

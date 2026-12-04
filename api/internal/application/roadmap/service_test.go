@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	appshared "blog-api/internal/application/shared"
-	"blog-api/internal/domain/permission"
-	domainproject "blog-api/internal/domain/project"
-	domain "blog-api/internal/domain/roadmap"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/middleware"
+	appshared "violet-api/internal/application/shared"
+	"violet-api/internal/domain/permission"
+	domainproject "violet-api/internal/domain/project"
+	domain "violet-api/internal/domain/roadmap"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/middleware"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	domainshared "blog-api/internal/domain/shared"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 func TestParseCustomEmojiToken(t *testing.T) {

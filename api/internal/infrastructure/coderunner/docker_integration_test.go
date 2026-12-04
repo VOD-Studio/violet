@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	appcoderunner "blog-api/internal/application/coderunner"
-	domaincoderunner "blog-api/internal/domain/coderunner"
+	appcoderunner "violet-api/internal/application/coderunner"
+	domaincoderunner "violet-api/internal/domain/coderunner"
 )
 
 // TestDockerRunner_RunPython 端到端验证：起真实容器执行 python hello world。

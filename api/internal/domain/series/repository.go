@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"blog-api/internal/domain/post"
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/post"
+	"violet-api/internal/domain/shared"
 )
 
 // PostMeta 挂章校验所需的文章元数据（跨聚合读模型）。

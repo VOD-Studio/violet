@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"time"
 
-	domainwindow "blog-api/internal/domain/window"
+	domainwindow "violet-api/internal/domain/window"
 )
 
 const (

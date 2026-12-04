@@ -3,7 +3,7 @@ package roadmap
 import (
 	"net/http"
 
-	"blog-api/internal/interfaces/http/response"
+	"violet-api/internal/interfaces/http/response"
 )
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {

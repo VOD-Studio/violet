@@ -6,11 +6,11 @@ import (
 	"encoding/json"
 	"net/http"
 
-	appgallery "blog-api/internal/application/gallery"
-	domaingallery "blog-api/internal/domain/gallery"
-	"blog-api/internal/domain/shared"
-	ifmw "blog-api/internal/interfaces/http/middleware"
-	"blog-api/internal/interfaces/http/response"
+	appgallery "violet-api/internal/application/gallery"
+	domaingallery "violet-api/internal/domain/gallery"
+	"violet-api/internal/domain/shared"
+	ifmw "violet-api/internal/interfaces/http/middleware"
+	"violet-api/internal/interfaces/http/response"
 )
 
 type galleryService interface {

@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
-	"blog-api/internal/application/markdown"
-	domainnote "blog-api/internal/domain/note"
-	domainpublication "blog-api/internal/domain/publication"
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/application/markdown"
+	domainnote "violet-api/internal/domain/note"
+	domainpublication "violet-api/internal/domain/publication"
+	"violet-api/internal/domain/shared"
 )
 
 // PublicationTransaction 暴露同一事务中的笔记与发布物 adapter。

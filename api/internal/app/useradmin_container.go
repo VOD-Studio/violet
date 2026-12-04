@@ -3,11 +3,11 @@ package app
 import (
 	"gorm.io/gorm"
 
-	authcmd "blog-api/internal/application/auth/command"
-	appshared "blog-api/internal/application/shared"
-	appuseradmin "blog-api/internal/application/useradmin"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	useradminhttp "blog-api/internal/interfaces/http/handler/useradmin"
+	authcmd "violet-api/internal/application/auth/command"
+	appshared "violet-api/internal/application/shared"
+	appuseradmin "violet-api/internal/application/useradmin"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	useradminhttp "violet-api/internal/interfaces/http/handler/useradmin"
 )
 
 // UserAdminContainer 用户管理模块容器

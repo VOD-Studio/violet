@@ -4,13 +4,13 @@ import (
 	"context"
 	"gorm.io/gorm"
 
-	"blog-api/config"
-	applp "blog-api/internal/application/linkpreview"
-	domainimage "blog-api/internal/domain/image"
-	infraimage "blog-api/internal/infrastructure/image"
-	infralp "blog-api/internal/infrastructure/linkpreview"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	linkpreviewhttp "blog-api/internal/interfaces/http/handler/linkpreview"
+	"violet-api/config"
+	applp "violet-api/internal/application/linkpreview"
+	domainimage "violet-api/internal/domain/image"
+	infraimage "violet-api/internal/infrastructure/image"
+	infralp "violet-api/internal/infrastructure/linkpreview"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	linkpreviewhttp "violet-api/internal/interfaces/http/handler/linkpreview"
 )
 
 // LinkPreviewContainer 链接卡片模块容器。

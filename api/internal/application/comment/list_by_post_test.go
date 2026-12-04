@@ -6,8 +6,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	domain "blog-api/internal/domain/comment"
-	"blog-api/internal/domain/shared"
+	domain "violet-api/internal/domain/comment"
+	"violet-api/internal/domain/shared"
 )
 
 func TestListByPostSortPreservesAnonymousBlackhole(t *testing.T) {

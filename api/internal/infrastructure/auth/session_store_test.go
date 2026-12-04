@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	domainshared "blog-api/internal/domain/shared"
-	domainsession "blog-api/internal/domain/session"
+	domainshared "violet-api/internal/domain/shared"
+	domainsession "violet-api/internal/domain/session"
 )
 
 // newTestStore 启动 miniredis 并返回 store 与 miniredis 句柄，测试结束自动关闭。

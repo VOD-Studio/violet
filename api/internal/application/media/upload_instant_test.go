@@ -10,8 +10,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	domainshared "blog-api/internal/domain/shared"
-	domainupload "blog-api/internal/domain/upload"
+	domainshared "violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
 )
 
 type instantFileRepo struct {

@@ -9,10 +9,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	appresume "blog-api/internal/application/resume"
-	domainapitoken "blog-api/internal/domain/api_token"
-	"blog-api/internal/domain/permission"
-	domainresume "blog-api/internal/domain/resume"
+	appresume "violet-api/internal/application/resume"
+	domainapitoken "violet-api/internal/domain/api_token"
+	"violet-api/internal/domain/permission"
+	domainresume "violet-api/internal/domain/resume"
 )
 
 // ResumePermissionChecker 校验 PAT 持有人当前角色是否拥有指定 RBAC 权限码。

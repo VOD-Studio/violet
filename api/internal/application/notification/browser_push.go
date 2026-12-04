@@ -7,8 +7,8 @@ package notification
 import (
 	"context"
 
-	domainnotification "blog-api/internal/domain/notification"
-	domainshared "blog-api/internal/domain/shared"
+	domainnotification "violet-api/internal/domain/notification"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // BrowserNotification 浏览器系统通知内容（application 层中立形态）。

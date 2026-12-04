@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// Version 由构建命令经 -X blog-api/internal/version.Version 注入。
+// Version 由构建命令经 -X violet-api/internal/version.Version 注入。
 var Version = "dev"
 
 // DeploymentTime 只接受部署方注入的 API 镜像切换时刻；无记录不使用启动或构建时间代替。

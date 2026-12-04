@@ -10,9 +10,9 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/domain/user"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/domain/user"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // UserRepository GORM 实现的用户仓储

@@ -5,8 +5,8 @@ import (
 	"sort"
 	"time"
 
-	domainchat "blog-api/internal/domain/chat"
-	domainshared "blog-api/internal/domain/shared"
+	domainchat "violet-api/internal/domain/chat"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // BotCommandDTO 是当前会话可见的单个 bot 目录。

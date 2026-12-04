@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appshared "blog-api/internal/application/shared"
-	"blog-api/internal/domain/shared"
+	appshared "violet-api/internal/application/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // fakeEvent 简单的领域事件实现，供测试路由用。

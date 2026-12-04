@@ -3,8 +3,8 @@ package routing
 import (
 	"github.com/go-chi/chi/v5"
 
-	"blog-api/internal/domain/permission"
-	"blog-api/internal/middleware"
+	"violet-api/internal/domain/permission"
+	"violet-api/internal/middleware"
 )
 
 // registerPresencePublicRoutes 注册实时状态公开读取、推送与 Nowbeam 上报端点。

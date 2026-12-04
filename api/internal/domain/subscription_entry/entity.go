@@ -12,7 +12,7 @@ package subscription_entry
 import (
 	"time"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // 条目状态。

@@ -12,9 +12,9 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/rs/zerolog/log"
 
-	appsystem "blog-api/internal/application/system"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/interfaces/http/response"
+	appsystem "violet-api/internal/application/system"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/interfaces/http/response"
 )
 
 const (

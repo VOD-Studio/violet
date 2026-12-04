@@ -4,7 +4,7 @@ package command
 import (
 	"context"
 
-	"blog-api/internal/domain/permission"
+	"violet-api/internal/domain/permission"
 )
 
 // ============================================================

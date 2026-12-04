@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	appshared "blog-api/internal/application/shared"
-	domain "blog-api/internal/domain/roadmap"
-	"blog-api/internal/domain/shared"
+	appshared "violet-api/internal/application/shared"
+	domain "violet-api/internal/domain/roadmap"
+	"violet-api/internal/domain/shared"
 
 	"github.com/rs/zerolog/log"
 )

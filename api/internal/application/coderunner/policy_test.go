@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	domaincoderunner "blog-api/internal/domain/coderunner"
-	domainsettings "blog-api/internal/domain/settings"
-	domainshared "blog-api/internal/domain/shared"
+	domaincoderunner "violet-api/internal/domain/coderunner"
+	domainsettings "violet-api/internal/domain/settings"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 type controlledRunner struct {

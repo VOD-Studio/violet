@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"blog-api/internal/infrastructure/resumerenderer"
+	"violet-api/internal/infrastructure/resumerenderer"
 
 	"github.com/rs/zerolog"
 )

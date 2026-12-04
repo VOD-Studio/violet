@@ -14,7 +14,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	domainshared "blog-api/internal/domain/shared"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // DeviceTokenPrefix 设备凭证明文前缀，便于在客户端配置与日志脱敏时识别。

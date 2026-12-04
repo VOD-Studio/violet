@@ -8,7 +8,7 @@ import (
 
 	"gorm.io/datatypes"
 
-	activity "blog-api/internal/domain/repositoryactivity"
+	activity "violet-api/internal/domain/repositoryactivity"
 )
 
 func (r *RepositoryActivityRepository) Growth(ctx context.Context, bindings []activity.Binding, today string, cutoff time.Time) (activity.GrowthHistory, error) {

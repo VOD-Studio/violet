@@ -15,8 +15,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appimage "blog-api/internal/application/image"
-	infraimage "blog-api/internal/infrastructure/image"
+	appimage "violet-api/internal/application/image"
+	infraimage "violet-api/internal/infrastructure/image"
 )
 
 // TestServeImage_PathTraversal_Returns400 路径含 ".." → 拒绝 400。

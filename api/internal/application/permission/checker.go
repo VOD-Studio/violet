@@ -11,8 +11,8 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	domainrole "blog-api/internal/domain/role"
-	domainshared "blog-api/internal/domain/shared"
+	domainrole "violet-api/internal/domain/role"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // Checker 运行时权限检查器

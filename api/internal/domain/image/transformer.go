@@ -8,7 +8,7 @@ import (
 	"context"
 	"fmt"
 
-	domainsettings "blog-api/internal/domain/settings"
+	domainsettings "violet-api/internal/domain/settings"
 )
 
 // TransformParams 动态处理参数

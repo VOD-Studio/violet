@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appsystem "blog-api/internal/application/system"
+	appsystem "violet-api/internal/application/system"
 )
 
 // stubMetricCollector 手写 stub，实现 appsystem.MetricCollector。

@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	domainimage "blog-api/internal/domain/image"
-	domainsettings "blog-api/internal/domain/settings"
+	domainimage "violet-api/internal/domain/image"
+	domainsettings "violet-api/internal/domain/settings"
 )
 
 const encoderVersion = "1.6.0"

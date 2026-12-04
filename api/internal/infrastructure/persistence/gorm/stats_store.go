@@ -9,9 +9,9 @@ import (
 
 	"gorm.io/gorm"
 
-	domainshared "blog-api/internal/domain/shared"
-	domainstats "blog-api/internal/domain/stats"
-	newmodel "blog-api/internal/infrastructure/persistence/gorm/model"
+	domainshared "violet-api/internal/domain/shared"
+	domainstats "violet-api/internal/domain/stats"
+	newmodel "violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // StatsStore 实现领域 StatsStore 端口

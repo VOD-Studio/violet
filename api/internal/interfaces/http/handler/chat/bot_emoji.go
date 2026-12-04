@@ -5,11 +5,11 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	appcustomemoji "blog-api/internal/application/customemoji"
-	appmedia "blog-api/internal/application/media"
-	appshared "blog-api/internal/application/shared"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/interfaces/http/response"
+	appcustomemoji "violet-api/internal/application/customemoji"
+	appmedia "violet-api/internal/application/media"
+	appshared "violet-api/internal/application/shared"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/interfaces/http/response"
 )
 
 // botEmojiCatalogDTO 是 GET /api/v1/chat/bot/emojis 的响应体。

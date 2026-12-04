@@ -6,9 +6,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"blog-api/internal/domain/post"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	"violet-api/internal/domain/post"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 type PostViewRepository struct {

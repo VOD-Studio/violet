@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"strings"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // CodeMaxLength 权限代码最大长度

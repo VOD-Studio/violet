@@ -13,11 +13,11 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	apppost "blog-api/internal/application/post"
-	"blog-api/internal/domain/post"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
-	posthttp "blog-api/internal/interfaces/http/handler/post"
+	apppost "violet-api/internal/application/post"
+	"violet-api/internal/domain/post"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
+	posthttp "violet-api/internal/interfaces/http/handler/post"
 )
 
 func seedPublicBrowsePosts(t *testing.T, db *gorm.DB, authorID domainshared.ID) []model.Post {

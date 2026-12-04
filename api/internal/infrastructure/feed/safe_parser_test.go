@@ -10,7 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"blog-api/internal/infrastructure/ssrf"
+	"violet-api/internal/infrastructure/ssrf"
 )
 
 type safeRoundTrip func(*http.Request) (*http.Response, error)

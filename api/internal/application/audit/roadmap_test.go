@@ -7,9 +7,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	domainaudit "blog-api/internal/domain/audit"
-	"blog-api/internal/domain/roadmap"
-	"blog-api/internal/domain/shared"
+	domainaudit "violet-api/internal/domain/audit"
+	"violet-api/internal/domain/roadmap"
+	"violet-api/internal/domain/shared"
 )
 
 func TestSubscriber_RoadmapItemContent(t *testing.T) {

@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 
-	approadmap "blog-api/internal/application/roadmap"
-	"blog-api/internal/interfaces/http/response"
+	approadmap "violet-api/internal/application/roadmap"
+	"violet-api/internal/interfaces/http/response"
 )
 
 type RelationHandler struct{ svc *approadmap.RelationService }

@@ -4,7 +4,7 @@ package series
 import (
 	"time"
 
-	domain "blog-api/internal/domain/series"
+	domain "violet-api/internal/domain/series"
 )
 
 // SeriesDTO 公开书架项（GET /series）。

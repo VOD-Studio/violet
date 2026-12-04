@@ -1,9 +1,9 @@
 package app
 
 import (
-	apppublication "blog-api/internal/application/publication"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	publicationhttp "blog-api/internal/interfaces/http/handler/publication"
+	apppublication "violet-api/internal/application/publication"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	publicationhttp "violet-api/internal/interfaces/http/handler/publication"
 
 	"gorm.io/gorm"
 )

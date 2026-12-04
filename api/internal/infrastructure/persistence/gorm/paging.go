@@ -4,7 +4,7 @@ package gorm
 import (
 	"gorm.io/gorm"
 
-	domainshared "blog-api/internal/domain/shared"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // countAndFind 对已组装好筛选/排序的 query 执行 Count + Offset/Limit Find。

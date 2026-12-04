@@ -11,10 +11,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appproject "blog-api/internal/application/project"
-	approadmap "blog-api/internal/application/roadmap"
-	domainapitoken "blog-api/internal/domain/api_token"
-	"blog-api/internal/middleware"
+	appproject "violet-api/internal/application/project"
+	approadmap "violet-api/internal/application/roadmap"
+	domainapitoken "violet-api/internal/domain/api_token"
+	"violet-api/internal/middleware"
 )
 
 const projectUUID = "11111111-1111-1111-1111-111111111111"

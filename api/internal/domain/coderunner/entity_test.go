@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	domainshared "blog-api/internal/domain/shared"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 func createTime() time.Time { return time.Date(2026, 7, 23, 12, 0, 0, 0, time.UTC) }

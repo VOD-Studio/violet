@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"os"
 
-	"blog-api/config"
-	domainpublication "blog-api/internal/domain/publication"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
+	"violet-api/config"
+	domainpublication "violet-api/internal/domain/publication"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
 
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"

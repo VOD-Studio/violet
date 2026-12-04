@@ -3,7 +3,7 @@ package chat
 import (
 	"context"
 
-	domainshared "blog-api/internal/domain/shared"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // BotRepository bot 聚合的持久化端口。

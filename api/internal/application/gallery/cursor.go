@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"time"
 
-	domaingallery "blog-api/internal/domain/gallery"
-	"blog-api/internal/domain/shared"
+	domaingallery "violet-api/internal/domain/gallery"
+	"violet-api/internal/domain/shared"
 )
 
 type publishedCursorPayload struct {

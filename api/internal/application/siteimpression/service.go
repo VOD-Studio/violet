@@ -6,8 +6,8 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 
-	"blog-api/internal/domain/shared"
-	domainsiteimpression "blog-api/internal/domain/siteimpression"
+	"violet-api/internal/domain/shared"
+	domainsiteimpression "violet-api/internal/domain/siteimpression"
 )
 
 const tokenSize = 16

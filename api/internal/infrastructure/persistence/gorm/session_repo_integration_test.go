@@ -14,10 +14,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	appmedia "blog-api/internal/application/media"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/domain/upload"
-	"blog-api/internal/infrastructure/storage"
+	appmedia "violet-api/internal/application/media"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/domain/upload"
+	"violet-api/internal/infrastructure/storage"
 )
 
 func TestUploadSessionIntegrationCancelAndCompleteHaveOneWinner(t *testing.T) {

@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"strconv"
 
-	apptag "blog-api/internal/application/tag"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/interfaces/http/response"
+	apptag "violet-api/internal/application/tag"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/interfaces/http/response"
 )
 
 // Handler 标签 HTTP handler

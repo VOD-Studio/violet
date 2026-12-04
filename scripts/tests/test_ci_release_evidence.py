@@ -13,7 +13,7 @@ import zipfile
 
 
 spec = importlib.util.spec_from_file_location(
-    "ci_release_evidence", Path(__file__).parents[1] / "ci-release-evidence.py",
+    "ci_release_evidence", Path(__file__).parents[1] / "ci" / "ci-release-evidence.py",
 )
 cli = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cli)

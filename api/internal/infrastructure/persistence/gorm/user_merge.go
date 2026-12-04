@@ -6,7 +6,7 @@ import (
 
 	"gorm.io/gorm"
 
-	domainshared "blog-api/internal/domain/shared"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // userMergeExecutor GORM 实现的账号合并（PRD-0033，30+ 张 user 归属表）。

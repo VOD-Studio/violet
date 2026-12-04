@@ -1,6 +1,6 @@
 package roadmap
 
-import "blog-api/internal/domain/shared"
+import "violet-api/internal/domain/shared"
 
 type Change struct {
 	// Field 变更字段名，使用 HTTP 读模型的 snake_case 名称。

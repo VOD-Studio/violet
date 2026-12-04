@@ -17,8 +17,8 @@ import (
 
 	"golang.org/x/sync/singleflight"
 
-	domaingithub "blog-api/internal/domain/github"
-	domainreleases "blog-api/internal/domain/releases"
+	domaingithub "violet-api/internal/domain/github"
+	domainreleases "violet-api/internal/domain/releases"
 )
 
 // Adapter GitHub API 适配器

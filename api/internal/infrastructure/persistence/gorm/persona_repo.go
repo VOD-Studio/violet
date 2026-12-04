@@ -10,9 +10,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	domainpersona "blog-api/internal/domain/persona"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	domainpersona "violet-api/internal/domain/persona"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // PersonaRepository 持久化多语言人设档案及站点当前选择关系。

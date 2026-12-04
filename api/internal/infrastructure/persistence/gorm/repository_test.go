@@ -12,11 +12,11 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	"blog-api/internal/domain/permission"
-	"blog-api/internal/domain/role"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/domain/user"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	"violet-api/internal/domain/permission"
+	"violet-api/internal/domain/role"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/domain/user"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // setupTestDB 初始化内存 SQLite 数据库并 AutoMigrate 所有表

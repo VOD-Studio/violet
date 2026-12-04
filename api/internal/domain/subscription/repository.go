@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // ErrNotFound 订阅不存在。

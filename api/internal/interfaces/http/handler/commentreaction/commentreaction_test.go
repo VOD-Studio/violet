@@ -19,8 +19,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appcr "blog-api/internal/application/commentreaction"
-	domaincr "blog-api/internal/domain/commentreaction"
+	appcr "violet-api/internal/application/commentreaction"
+	domaincr "violet-api/internal/domain/commentreaction"
 )
 
 // stubCRStore 手写 stub，实现 domaincr.CommentReactionStore，记录 List 调用入参。

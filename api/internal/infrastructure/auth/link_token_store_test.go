@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	authcmd "blog-api/internal/application/auth/command"
-	domainshared "blog-api/internal/domain/shared"
+	authcmd "violet-api/internal/application/auth/command"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 func TestLinkTokenStore(t *testing.T) {

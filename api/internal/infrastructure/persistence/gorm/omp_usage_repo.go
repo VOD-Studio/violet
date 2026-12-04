@@ -7,10 +7,10 @@ import (
 
 	"gorm.io/gorm"
 
-	domain "blog-api/internal/domain/omp_usage"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
-	"blog-api/pkg/ompusage"
+	domain "violet-api/internal/domain/omp_usage"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
+	"violet-api/pkg/ompusage"
 )
 
 type OMPUsageRepository struct{ db *gorm.DB }

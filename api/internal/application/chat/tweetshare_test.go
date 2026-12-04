@@ -8,12 +8,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	apptweet "blog-api/internal/application/tweet"
+	apptweet "violet-api/internal/application/tweet"
 
-	domainchat "blog-api/internal/domain/chat"
-	domainshared "blog-api/internal/domain/shared"
-	domaintweet "blog-api/internal/domain/tweet"
-	domainuser "blog-api/internal/domain/user"
+	domainchat "violet-api/internal/domain/chat"
+	domainshared "violet-api/internal/domain/shared"
+	domaintweet "violet-api/internal/domain/tweet"
+	domainuser "violet-api/internal/domain/user"
 )
 
 type shareTweetRepo struct {

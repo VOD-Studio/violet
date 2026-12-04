@@ -8,8 +8,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	domainlink "blog-api/internal/domain/linkpreview"
-	"blog-api/internal/domain/shared"
+	domainlink "violet-api/internal/domain/linkpreview"
+	"violet-api/internal/domain/shared"
 )
 
 type memoryCards struct {

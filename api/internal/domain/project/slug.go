@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 const maxSlugLength = 255

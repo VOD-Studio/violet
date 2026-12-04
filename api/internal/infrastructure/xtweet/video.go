@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"time"
 
-	apptweet "blog-api/internal/application/tweet"
+	apptweet "violet-api/internal/application/tweet"
 )
 
 // videoHeaderTimeout 只限制等待响应头；正文随客户端请求的上下文流式传输，不设总时长。

@@ -8,9 +8,9 @@ import (
 	"github.com/lib/pq"
 	"gorm.io/gorm"
 
-	"blog-api/internal/domain/settings"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/domain/stats"
+	"violet-api/internal/domain/settings"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/domain/stats"
 )
 
 const overviewDayCount = 60

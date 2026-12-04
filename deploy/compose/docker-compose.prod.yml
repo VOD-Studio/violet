@@ -1,5 +1,5 @@
 # 生产环境配置
-# 使用: docker compose -f docker-compose.prod.yml up -d
+# 使用: docker compose --project-directory . -f deploy/compose/docker-compose.prod.yml up -d（或 make deploy-prod）
 #
 # 前置条件:
 # 1. 复制 .env.example 为 .env 并修改配置(特别是 DATABASE_PASSWORD、RESOURCE_SIGNING_KEY、BOT_TOKEN_KEY 和 SUPERADMIN_PASSWORD)
@@ -59,7 +59,7 @@ services:
     container_name: blog-api
     restart: always
     # API Dockerfile 创建 UID/GID 65532 的非 root 用户，
-    # 密钥由 scripts/init-production.sh 设为 65532:65532 或 chmod 644 可读
+    # 密钥由 scripts/deploy/init-production.sh 设为 65532:65532 或 chmod 644 可读
     # 端口不对外暴露，通过 nginx-proxy 反向代理 /api/v1/
     expose:
       - "9090"

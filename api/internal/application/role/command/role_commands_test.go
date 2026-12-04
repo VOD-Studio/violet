@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	"blog-api/internal/application/mocks"
-	"blog-api/internal/application/role/command"
-	"blog-api/internal/domain/role"
+	"violet-api/internal/application/mocks"
+	"violet-api/internal/application/role/command"
+	"violet-api/internal/domain/role"
 )
 
 // 辅助：构造一个 mock EventBus 返回 nil

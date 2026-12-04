@@ -3,7 +3,7 @@ package coderunner
 import (
 	"context"
 
-	domaincoderunner "blog-api/internal/domain/coderunner"
+	domaincoderunner "violet-api/internal/domain/coderunner"
 )
 
 // OutputChunk 流式执行的单个输出片段（SSE 一个事件）。

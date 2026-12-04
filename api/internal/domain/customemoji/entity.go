@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // CustomEmoji 自定义表情聚合根。

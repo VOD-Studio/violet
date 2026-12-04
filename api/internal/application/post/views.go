@@ -5,10 +5,10 @@ import (
 	"strconv"
 	"time"
 
-	"blog-api/internal/domain/permission"
-	domain "blog-api/internal/domain/post"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/middleware"
+	"violet-api/internal/domain/permission"
+	domain "violet-api/internal/domain/post"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/middleware"
 )
 
 type ViewDTO struct {

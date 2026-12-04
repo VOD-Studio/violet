@@ -3,7 +3,7 @@ package gorm
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // IsBlocked 在调用方当前事务中读取本次写入后的有效阻塞关系。

@@ -11,7 +11,7 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 
-	"blog-api/internal/version"
+	"violet-api/internal/version"
 )
 
 var (

@@ -33,7 +33,9 @@ jobs:
         with:
           # 决定能否使用自托管机的脚本不从待审 PR 检出。
           ref: ${{ github.event.pull_request.base.sha || github.sha }}
-          sparse-checkout: scripts/pick-ci-runner.sh
+          sparse-checkout: |
+            scripts/ci/pick-ci-runner.sh
+            scripts/pick-ci-runner.sh
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - id: pick
@@ -46,4 +48,9 @@ jobs:
           REPO: ${{ github.repository }}
           RUNNER_ID: "216"
           ORG: VOD-Studio
-        run: bash scripts/pick-ci-runner.sh
+        run: |
+          if [ -f scripts/ci/pick-ci-runner.sh ]; then
+            bash scripts/ci/pick-ci-runner.sh
+          else
+            bash scripts/pick-ci-runner.sh
+          fi

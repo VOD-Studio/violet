@@ -8,10 +8,10 @@ import (
 	"net/http"
 	"strconv"
 
-	app "blog-api/internal/application/tweetcommentreaction"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/interfaces/http/middleware"
-	"blog-api/internal/interfaces/http/response"
+	app "violet-api/internal/application/tweetcommentreaction"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/interfaces/http/middleware"
+	"violet-api/internal/interfaces/http/response"
 )
 
 const maxBatchBodyBytes = 16 << 10

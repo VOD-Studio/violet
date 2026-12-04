@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"time"
 
-	domainshared "blog-api/internal/domain/shared"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // SourceType 通知来源类型（受控枚举）。

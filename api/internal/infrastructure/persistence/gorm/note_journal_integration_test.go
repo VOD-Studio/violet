@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	appnote "blog-api/internal/application/note"
-	domainnote "blog-api/internal/domain/note"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	appnote "violet-api/internal/application/note"
+	domainnote "violet-api/internal/domain/note"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"time"
 
-	appsystem "blog-api/internal/application/system"
+	appsystem "violet-api/internal/application/system"
 )
 
 // Database 实现系统面板的 PostgreSQL 诊断、SQL 与导出端口。

@@ -8,9 +8,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	apppost "blog-api/internal/application/post"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/middleware"
+	apppost "violet-api/internal/application/post"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/middleware"
 )
 
 type orderHTTPRepository struct {

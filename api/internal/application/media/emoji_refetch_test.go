@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	domainemoji "blog-api/internal/domain/emoji"
-	domainshared "blog-api/internal/domain/shared"
+	domainemoji "violet-api/internal/domain/emoji"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // fakeReseeder 记录是否被调用

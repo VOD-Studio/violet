@@ -9,12 +9,12 @@ import (
 	"strings"
 	"time"
 
-	app "blog-api/internal/application/friendlink"
-	appsub "blog-api/internal/application/subscription"
-	"blog-api/internal/brand"
-	domain "blog-api/internal/domain/friendlink"
-	"blog-api/internal/infrastructure/feed"
-	"blog-api/internal/infrastructure/ssrf"
+	app "violet-api/internal/application/friendlink"
+	appsub "violet-api/internal/application/subscription"
+	"violet-api/internal/brand"
+	domain "violet-api/internal/domain/friendlink"
+	"violet-api/internal/infrastructure/feed"
+	"violet-api/internal/infrastructure/ssrf"
 )
 
 // Fetcher 用独立的安全直连客户端抓 RSS 和探测首页。

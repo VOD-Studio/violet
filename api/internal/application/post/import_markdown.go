@@ -8,11 +8,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"blog-api/internal/application/markdown"
-	"blog-api/internal/domain/permission"
-	domain "blog-api/internal/domain/post"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/middleware"
+	"violet-api/internal/application/markdown"
+	"violet-api/internal/domain/permission"
+	domain "violet-api/internal/domain/post"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/middleware"
 )
 
 // MarkdownImportTransaction 将文章、标签、版本及可选的未分卷章节一起提交。

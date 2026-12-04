@@ -1,7 +1,7 @@
 package coderunner
 
 import (
-	domaincoderunner "blog-api/internal/domain/coderunner"
+	domaincoderunner "violet-api/internal/domain/coderunner"
 )
 
 // defaultLangResolver LangResolver 的默认实现，包装 Languages 注册表的包级函数。

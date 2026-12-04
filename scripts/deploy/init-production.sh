@@ -3,7 +3,7 @@ set -euo pipefail
 
 # 从脚本位置确定项目根目录
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$PROJECT_ROOT"
 
 # 生产环境唯一 env 文件:根 .env(compose 插值与 api 容器 env_file 共用)

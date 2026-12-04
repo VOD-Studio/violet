@@ -9,8 +9,8 @@ import (
 
 	"github.com/rs/zerolog"
 
-	domainnotification "blog-api/internal/domain/notification"
-	domainshared "blog-api/internal/domain/shared"
+	domainnotification "violet-api/internal/domain/notification"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // ErrPushSubscriptionExpired 推送服务确认订阅已失效，可删除本地记录。

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // RepositoryKey 只接受 HTTPS 仓库首页，以不区分大小写的 owner/repo 作为同步键。

@@ -8,10 +8,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	appcomment "blog-api/internal/application/comment"
-	apppost "blog-api/internal/application/post"
-	domainapitoken "blog-api/internal/domain/api_token"
-	domaincomment "blog-api/internal/domain/comment"
+	appcomment "violet-api/internal/application/comment"
+	apppost "violet-api/internal/application/post"
+	domainapitoken "violet-api/internal/domain/api_token"
+	domaincomment "violet-api/internal/domain/comment"
 )
 
 // CommentSearchService 评论检索 MCP tool 依赖的服务端口。

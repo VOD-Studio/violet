@@ -3,7 +3,7 @@ package upload
 import (
 	"testing"
 
-	domainshared "blog-api/internal/domain/shared"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 func TestFile_ReplaceStoredFile(t *testing.T) {

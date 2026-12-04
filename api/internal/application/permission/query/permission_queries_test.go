@@ -8,10 +8,10 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	approle "blog-api/internal/application/role"
-	"blog-api/internal/application/mocks"
-	"blog-api/internal/application/permission/query"
-	"blog-api/internal/domain/permission"
+	approle "violet-api/internal/application/role"
+	"violet-api/internal/application/mocks"
+	"violet-api/internal/application/permission/query"
+	"violet-api/internal/domain/permission"
 )
 
 // ============================================================

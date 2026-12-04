@@ -8,9 +8,9 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	appshared "blog-api/internal/application/shared"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/domain/user"
+	appshared "violet-api/internal/application/shared"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/domain/user"
 )
 
 // linkTokenTTL 绑定确认中间态有效期：从 OAuth 第一阶段起算，超时整个流程重来。

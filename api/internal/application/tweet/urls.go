@@ -1,6 +1,6 @@
 package tweet
 
-import domainlink "blog-api/internal/domain/linkpreview"
+import domainlink "violet-api/internal/domain/linkpreview"
 
 // ExtractURLs returns unique, normalized HTTP cache keys in their original order.
 func ExtractURLs(content string) []string {

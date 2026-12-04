@@ -17,12 +17,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appshared "blog-api/internal/application/shared"
-	apptweet "blog-api/internal/application/tweet"
-	"blog-api/internal/domain/shared"
-	domaintweet "blog-api/internal/domain/tweet"
-	domainuser "blog-api/internal/domain/user"
-	"blog-api/internal/middleware"
+	appshared "violet-api/internal/application/shared"
+	apptweet "violet-api/internal/application/tweet"
+	"violet-api/internal/domain/shared"
+	domaintweet "violet-api/internal/domain/tweet"
+	domainuser "violet-api/internal/domain/user"
+	"violet-api/internal/middleware"
 )
 
 // stubTweetRepo 内嵌接口保持编译通过，仅覆盖用到的查询方法。

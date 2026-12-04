@@ -10,10 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appaudit "blog-api/internal/application/audit"
-	domainaudit "blog-api/internal/domain/audit"
-	"blog-api/internal/domain/roadmap"
-	"blog-api/internal/domain/shared"
+	appaudit "violet-api/internal/application/audit"
+	domainaudit "violet-api/internal/domain/audit"
+	"violet-api/internal/domain/roadmap"
+	"violet-api/internal/domain/shared"
 )
 
 func TestRoadmapAuditIntegration_LongTitle(t *testing.T) {

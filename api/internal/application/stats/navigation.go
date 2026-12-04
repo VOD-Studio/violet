@@ -3,9 +3,9 @@ package stats
 import (
 	"context"
 
-	"blog-api/internal/domain/permission"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/domain/stats"
+	"violet-api/internal/domain/permission"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/domain/stats"
 )
 
 // PermissionChecker 沿用后台路由的角色权限缓存与 root 通配语义。

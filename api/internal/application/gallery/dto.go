@@ -4,8 +4,8 @@ import (
 	"strconv"
 	"time"
 
-	domaingallery "blog-api/internal/domain/gallery"
-	"blog-api/internal/domain/shared"
+	domaingallery "violet-api/internal/domain/gallery"
+	"violet-api/internal/domain/shared"
 )
 
 // GallerySummaryDTO 后台图集列表项。

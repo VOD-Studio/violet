@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	domain "blog-api/internal/domain/project"
-	"blog-api/internal/domain/shared"
+	domain "violet-api/internal/domain/project"
+	"violet-api/internal/domain/shared"
 )
 
 func TestCreateGeneratedSlugResolvesExistingSuffixes(t *testing.T) {

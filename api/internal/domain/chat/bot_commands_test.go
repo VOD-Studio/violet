@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 func TestNewBotCommandCatalogNormalizesRevision(t *testing.T) {

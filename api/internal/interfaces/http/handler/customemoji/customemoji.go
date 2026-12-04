@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"strings"
 
-	appcustomemoji "blog-api/internal/application/customemoji"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/interfaces/http/response"
-	"blog-api/internal/middleware"
+	appcustomemoji "violet-api/internal/application/customemoji"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/interfaces/http/response"
+	"violet-api/internal/middleware"
 )
 
 // customEmojiService 抽出的窄接口，供 handler 依赖倒置、便于 stub 测试

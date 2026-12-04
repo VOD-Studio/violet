@@ -3,12 +3,12 @@ package app
 import (
 	"gorm.io/gorm"
 
-	apppost "blog-api/internal/application/post"
-	appshared "blog-api/internal/application/shared"
-	domainsettings "blog-api/internal/domain/settings"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	posthttp "blog-api/internal/interfaces/http/handler/post"
-	"blog-api/internal/middleware"
+	apppost "violet-api/internal/application/post"
+	appshared "violet-api/internal/application/shared"
+	domainsettings "violet-api/internal/domain/settings"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	posthttp "violet-api/internal/interfaces/http/handler/post"
+	"violet-api/internal/middleware"
 )
 
 // PostContainer 文章模块容器

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	domain "blog-api/internal/domain/post"
-	"blog-api/internal/domain/shared"
+	domain "violet-api/internal/domain/post"
+	"violet-api/internal/domain/shared"
 )
 
 type fakeSlugRepo struct {

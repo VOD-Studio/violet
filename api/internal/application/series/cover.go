@@ -7,8 +7,8 @@ import (
 	"strings"
 	"unicode"
 
-	appmedia "blog-api/internal/application/media"
-	"blog-api/internal/domain/shared"
+	appmedia "violet-api/internal/application/media"
+	"violet-api/internal/domain/shared"
 )
 
 // CoverGenerator 生图端口：由 infrastructure/llm 适配（OpenAI images 协议）。

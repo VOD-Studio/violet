@@ -22,8 +22,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"blog-api/internal/domain/tweet"
-	infraimage "blog-api/internal/infrastructure/image"
+	"violet-api/internal/domain/tweet"
+	infraimage "violet-api/internal/infrastructure/image"
 )
 
 func mediaPNG(t *testing.T) []byte {

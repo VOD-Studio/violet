@@ -14,10 +14,10 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
-	"blog-api/config"
-	"blog-api/internal/interfaces/http/routing"
-	"blog-api/internal/job"
-	"blog-api/internal/middleware"
+	"violet-api/config"
+	"violet-api/internal/interfaces/http/routing"
+	"violet-api/internal/job"
+	"violet-api/internal/middleware"
 )
 
 func Run(ctx context.Context, cfg *config.Config) error {

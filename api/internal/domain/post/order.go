@@ -3,7 +3,7 @@ package post
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // OrderRepository 仅交换指定文章占用的顺序位置，不移动未提交的文章。

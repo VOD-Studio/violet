@@ -8,7 +8,7 @@ import (
 	"context"
 	"strings"
 
-	domainshared "blog-api/internal/domain/shared"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // RepositoryTarget 兼容完整 owner/repo 和只填仓库名的站点发布配置。

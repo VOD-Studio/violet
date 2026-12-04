@@ -5,8 +5,8 @@ import (
 	"context"
 	"sort"
 
-	approle "blog-api/internal/application/role"
-	"blog-api/internal/domain/permission"
+	approle "violet-api/internal/application/role"
+	"violet-api/internal/domain/permission"
 )
 
 // ListPermissionsHandler 查询所有权限点用例

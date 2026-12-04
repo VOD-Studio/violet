@@ -6,9 +6,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	appchat "blog-api/internal/application/chat"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/interfaces/http/response"
+	appchat "violet-api/internal/application/chat"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/interfaces/http/response"
 )
 
 // BotAdminHandler bot 凭证的后台管理适配器（/admin/chat/bots）。

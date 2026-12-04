@@ -8,9 +8,9 @@ import (
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
 
-	domainapitoken "blog-api/internal/domain/api_token"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	domainapitoken "violet-api/internal/domain/api_token"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // APITokenRepository GORM 实现的 PAT 仓储。

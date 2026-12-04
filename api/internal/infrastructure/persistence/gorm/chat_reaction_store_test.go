@@ -12,9 +12,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	domainchatreaction "blog-api/internal/domain/chatreaction"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	domainchatreaction "violet-api/internal/domain/chatreaction"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 func setupChatReactionTestDB(t *testing.T) *gorm.DB {

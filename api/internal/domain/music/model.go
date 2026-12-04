@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 type Artist struct {

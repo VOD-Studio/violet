@@ -10,9 +10,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	domainannouncement "blog-api/internal/domain/announcement"
-	domainnotification "blog-api/internal/domain/notification"
-	domainshared "blog-api/internal/domain/shared"
+	domainannouncement "violet-api/internal/domain/announcement"
+	domainnotification "violet-api/internal/domain/notification"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // --- 公告通知 ---

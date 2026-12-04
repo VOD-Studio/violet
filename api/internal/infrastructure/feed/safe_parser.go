@@ -8,8 +8,8 @@ import (
 
 	"github.com/mmcdole/gofeed"
 
-	appsub "blog-api/internal/application/subscription"
-	"blog-api/internal/infrastructure/ssrf"
+	appsub "violet-api/internal/application/subscription"
+	"violet-api/internal/infrastructure/ssrf"
 )
 
 // NewSafeClient 直连公开地址，每跳限制协议和目标，不读取环境或配置代理。

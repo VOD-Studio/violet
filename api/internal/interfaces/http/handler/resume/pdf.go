@@ -7,11 +7,11 @@ import (
 	"net/url"
 	"strconv"
 
-	appresume "blog-api/internal/application/resume"
-	domainresume "blog-api/internal/domain/resume"
-	ifmw "blog-api/internal/interfaces/http/middleware"
-	"blog-api/internal/interfaces/http/response"
-	"blog-api/internal/middleware"
+	appresume "violet-api/internal/application/resume"
+	domainresume "violet-api/internal/domain/resume"
+	ifmw "violet-api/internal/interfaces/http/middleware"
+	"violet-api/internal/interfaces/http/response"
+	"violet-api/internal/middleware"
 )
 
 type resumeExportService interface {

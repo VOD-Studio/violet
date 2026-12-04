@@ -3,7 +3,7 @@ package gorm
 import (
 	"encoding/json"
 
-	domainemoji "blog-api/internal/domain/emoji"
+	domainemoji "violet-api/internal/domain/emoji"
 )
 
 // emojiMetaJSON 是 meta JSONB 列的序列化中间结构。

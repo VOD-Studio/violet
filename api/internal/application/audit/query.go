@@ -3,8 +3,8 @@ package audit
 import (
 	"context"
 
-	domainaudit "blog-api/internal/domain/audit"
-	"blog-api/internal/domain/shared"
+	domainaudit "violet-api/internal/domain/audit"
+	"violet-api/internal/domain/shared"
 )
 
 // Query 操作日志查询用例（读侧）。

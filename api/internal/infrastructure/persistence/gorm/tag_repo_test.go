@@ -10,8 +10,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	domaintag "blog-api/internal/domain/tag"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	domaintag "violet-api/internal/domain/tag"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // setupTagTestDB 初始化 SQLite 临时文件库并迁移 tags 表。

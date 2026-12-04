@@ -1,11 +1,11 @@
 package app
 
 import (
-	approadmap "blog-api/internal/application/roadmap"
-	appshared "blog-api/internal/application/shared"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	roadmaphttp "blog-api/internal/interfaces/http/handler/roadmap"
-	"blog-api/internal/middleware"
+	approadmap "violet-api/internal/application/roadmap"
+	appshared "violet-api/internal/application/shared"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	roadmaphttp "violet-api/internal/interfaces/http/handler/roadmap"
+	"violet-api/internal/middleware"
 
 	"gorm.io/gorm"
 )

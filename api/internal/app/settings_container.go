@@ -3,13 +3,13 @@ package app
 import (
 	"gorm.io/gorm"
 
-	"blog-api/config"
-	authcmd "blog-api/internal/application/auth/command"
-	appsettings "blog-api/internal/application/settings"
-	appshared "blog-api/internal/application/shared"
-	domainsettings "blog-api/internal/domain/settings"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	settingshttp "blog-api/internal/interfaces/http/handler/settings"
+	"violet-api/config"
+	authcmd "violet-api/internal/application/auth/command"
+	appsettings "violet-api/internal/application/settings"
+	appshared "violet-api/internal/application/shared"
+	domainsettings "violet-api/internal/domain/settings"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	settingshttp "violet-api/internal/interfaces/http/handler/settings"
 )
 
 type SettingsContainer struct {

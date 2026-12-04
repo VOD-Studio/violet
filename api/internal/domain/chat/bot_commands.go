@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 var commandPathPartPattern = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9._:-]{0,79}$`)

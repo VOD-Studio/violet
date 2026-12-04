@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	activity "blog-api/internal/domain/repositoryactivity"
+	activity "violet-api/internal/domain/repositoryactivity"
 )
 
 // Growth 为关于页提供运行天数及同一快照上的仓库活动。

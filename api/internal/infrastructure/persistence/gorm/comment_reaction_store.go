@@ -7,9 +7,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	domaincr "blog-api/internal/domain/commentreaction"
-	domainshared "blog-api/internal/domain/shared"
-	newmodel "blog-api/internal/infrastructure/persistence/gorm/model"
+	domaincr "violet-api/internal/domain/commentreaction"
+	domainshared "violet-api/internal/domain/shared"
+	newmodel "violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // CommentReactionStore 实现领域 CommentReactionStore 端口

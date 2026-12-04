@@ -7,9 +7,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	appresume "blog-api/internal/application/resume"
-	domainresume "blog-api/internal/domain/resume"
-	"blog-api/internal/domain/shared"
+	appresume "violet-api/internal/application/resume"
+	domainresume "violet-api/internal/domain/resume"
+	"violet-api/internal/domain/shared"
 )
 
 func TestResumePublishedPresentationIntegration(t *testing.T) {

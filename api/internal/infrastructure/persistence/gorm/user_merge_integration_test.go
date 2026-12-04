@@ -8,7 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 func TestUserMergeExecutorIntegrationPreservesTweetCommentReactions(t *testing.T) {

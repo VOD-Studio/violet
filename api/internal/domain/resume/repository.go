@@ -3,7 +3,7 @@ package resume
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // Repository 简历聚合仓储端口。

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	domainapitoken "blog-api/internal/domain/api_token"
+	domainapitoken "violet-api/internal/domain/api_token"
 )
 
 type stubLookup struct {

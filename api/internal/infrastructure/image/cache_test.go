@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	domainimage "blog-api/internal/domain/image"
+	domainimage "violet-api/internal/domain/image"
 )
 
 func sampleResult() domainimage.TransformResult {

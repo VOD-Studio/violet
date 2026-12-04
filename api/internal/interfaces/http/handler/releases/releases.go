@@ -4,8 +4,8 @@ package releases
 import (
 	"net/http"
 
-	appreleases "blog-api/internal/application/releases"
-	"blog-api/internal/interfaces/http/response"
+	appreleases "violet-api/internal/application/releases"
+	"violet-api/internal/interfaces/http/response"
 )
 
 // Handler 更新日志 HTTP handler

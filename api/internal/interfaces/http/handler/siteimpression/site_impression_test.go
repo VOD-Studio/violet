@@ -7,9 +7,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"blog-api/config"
-	appsiteimpression "blog-api/internal/application/siteimpression"
-	domainsiteimpression "blog-api/internal/domain/siteimpression"
+	"violet-api/config"
+	appsiteimpression "violet-api/internal/application/siteimpression"
+	domainsiteimpression "violet-api/internal/domain/siteimpression"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

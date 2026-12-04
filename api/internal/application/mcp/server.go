@@ -5,7 +5,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"blog-api/internal/brand"
+	"violet-api/internal/brand"
 )
 
 // ServerMeta 服务器实现元信息（MCP initialize 响应里的 name/version）。

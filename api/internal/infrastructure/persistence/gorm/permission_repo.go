@@ -6,9 +6,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"blog-api/internal/domain/permission"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	"violet-api/internal/domain/permission"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // PermissionRepository GORM 实现的权限点仓储

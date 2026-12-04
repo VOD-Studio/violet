@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode"
 
-	infracoderunner "blog-api/internal/infrastructure/coderunner"
+	infracoderunner "violet-api/internal/infrastructure/coderunner"
 
 	md "github.com/JohannesKaufmann/html-to-markdown"
 	"github.com/JohannesKaufmann/html-to-markdown/plugin"

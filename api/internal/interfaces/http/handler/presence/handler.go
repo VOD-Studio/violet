@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"time"
 
-	apppresence "blog-api/internal/application/presence"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/interfaces/http/response"
-	"blog-api/internal/middleware"
+	apppresence "violet-api/internal/application/presence"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/interfaces/http/response"
+	"violet-api/internal/middleware"
 )
 
 // streamHeartbeat 推送流心跳；短于反向代理默认的 60 秒空闲超时。

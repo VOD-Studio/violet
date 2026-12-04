@@ -12,11 +12,11 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	appchat "blog-api/internal/application/chat"
-	domainchat "blog-api/internal/domain/chat"
-	domainshared "blog-api/internal/domain/shared"
-	domainuser "blog-api/internal/domain/user"
-	"blog-api/internal/middleware"
+	appchat "violet-api/internal/application/chat"
+	domainchat "violet-api/internal/domain/chat"
+	domainshared "violet-api/internal/domain/shared"
+	domainuser "violet-api/internal/domain/user"
+	"violet-api/internal/middleware"
 )
 
 type botEditRepo struct {

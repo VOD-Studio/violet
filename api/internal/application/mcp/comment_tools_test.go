@@ -10,11 +10,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appcomment "blog-api/internal/application/comment"
-	apppost "blog-api/internal/application/post"
-	domainapitoken "blog-api/internal/domain/api_token"
-	domaincomment "blog-api/internal/domain/comment"
-	"blog-api/internal/middleware"
+	appcomment "violet-api/internal/application/comment"
+	apppost "violet-api/internal/application/post"
+	domainapitoken "violet-api/internal/domain/api_token"
+	domaincomment "violet-api/internal/domain/comment"
+	"violet-api/internal/middleware"
 )
 
 // textOf 提取 CallToolResult 首条内容的文本（okResult/errResult 都是 TextContent）。

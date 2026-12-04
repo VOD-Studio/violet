@@ -20,8 +20,8 @@ import (
 	"crypto/subtle"
 	"net/http"
 
-	"blog-api/config"
-	"blog-api/internal/interfaces/http/response"
+	"violet-api/config"
+	"violet-api/internal/interfaces/http/response"
 
 	"github.com/rs/zerolog/log"
 )

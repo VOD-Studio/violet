@@ -3,7 +3,7 @@ package friendlink
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // ListPublicPage 只读取服务端快照，不在请求或 SSR 中抓取外站。

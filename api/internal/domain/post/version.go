@@ -3,7 +3,7 @@ package post
 import (
 	"time"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // PostVersion 文章版本快照实体

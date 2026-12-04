@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/middleware"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/middleware"
 )
 
 func TestBatchFeaturedRequiresPublishPermission(t *testing.T) {

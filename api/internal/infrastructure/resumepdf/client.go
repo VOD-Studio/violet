@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	domainresume "blog-api/internal/domain/resume"
+	domainresume "violet-api/internal/domain/resume"
 )
 
 const (

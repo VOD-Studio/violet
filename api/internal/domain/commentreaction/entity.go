@@ -7,7 +7,7 @@ package commentreaction
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // RecentUser 是聚合反应中可公开展示的最近回应者。

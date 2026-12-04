@@ -7,11 +7,11 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	apppost "blog-api/internal/application/post"
-	appsub "blog-api/internal/application/subscription"
-	domainapitoken "blog-api/internal/domain/api_token"
-	domainpost "blog-api/internal/domain/post"
-	domainshared "blog-api/internal/domain/shared"
+	apppost "violet-api/internal/application/post"
+	appsub "violet-api/internal/application/subscription"
+	domainapitoken "violet-api/internal/domain/api_token"
+	domainpost "violet-api/internal/domain/post"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // errResult 把 error 包成 MCP tool error（IsError=true + 文本内容），不作为 protocol error。

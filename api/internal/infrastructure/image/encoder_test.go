@@ -13,8 +13,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	domainimage "blog-api/internal/domain/image"
-	domainsettings "blog-api/internal/domain/settings"
+	domainimage "violet-api/internal/domain/image"
+	domainsettings "violet-api/internal/domain/settings"
 )
 
 func webPChunk(kind string, data []byte) []byte {

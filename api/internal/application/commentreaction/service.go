@@ -6,7 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 
-	domaincr "blog-api/internal/domain/commentreaction"
+	domaincr "violet-api/internal/domain/commentreaction"
 )
 
 // Service 评论反应用例服务

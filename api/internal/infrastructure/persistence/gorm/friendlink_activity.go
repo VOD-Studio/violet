@@ -7,9 +7,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	domain "blog-api/internal/domain/friendlink"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	domain "violet-api/internal/domain/friendlink"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 func (r *FriendLinkRepository) FindApprovedPage(ctx context.Context, sort string, q shared.PageQuery) (shared.PageResult[*domain.FriendLink], error) {

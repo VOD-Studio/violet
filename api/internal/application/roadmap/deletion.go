@@ -3,7 +3,7 @@ package roadmap
 import (
 	"context"
 
-	domain "blog-api/internal/domain/roadmap"
+	domain "violet-api/internal/domain/roadmap"
 )
 
 func (s *Service) Delete(ctx context.Context, projectID, itemID string) error {

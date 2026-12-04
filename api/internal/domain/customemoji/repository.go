@@ -3,7 +3,7 @@ package customemoji
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // Repository 自定义表情与收藏关系的持久化端口。

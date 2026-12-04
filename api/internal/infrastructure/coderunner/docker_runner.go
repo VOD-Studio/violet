@@ -14,8 +14,8 @@ import (
 	"github.com/docker/docker/client"
 	"github.com/rs/zerolog/log"
 
-	appcoderunner "blog-api/internal/application/coderunner"
-	domaincoderunner "blog-api/internal/domain/coderunner"
+	appcoderunner "violet-api/internal/application/coderunner"
+	domaincoderunner "violet-api/internal/domain/coderunner"
 )
 
 // 共享 Docker 客户端。socket 缺失时为 nil（功能降级，对应 yggdrasil DOCKER_CLIENT 的 None 兜底）。

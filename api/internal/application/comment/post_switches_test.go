@@ -8,11 +8,11 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	"blog-api/internal/application/mocks"
-	domain "blog-api/internal/domain/comment"
-	domainpost "blog-api/internal/domain/post"
-	"blog-api/internal/domain/shared"
-	infraeventbus "blog-api/internal/infrastructure/eventbus"
+	"violet-api/internal/application/mocks"
+	domain "violet-api/internal/domain/comment"
+	domainpost "violet-api/internal/domain/post"
+	"violet-api/internal/domain/shared"
+	infraeventbus "violet-api/internal/infrastructure/eventbus"
 )
 
 func TestPostInteractionSwitches(t *testing.T) {

@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	domaincoderunner "blog-api/internal/domain/coderunner"
-	domainsettings "blog-api/internal/domain/settings"
+	domaincoderunner "violet-api/internal/domain/coderunner"
+	domainsettings "violet-api/internal/domain/settings"
 	"github.com/rs/zerolog/log"
 )
 

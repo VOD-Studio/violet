@@ -15,10 +15,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appreleases "blog-api/internal/application/releases"
-	domainreleases "blog-api/internal/domain/releases"
-	domainsettings "blog-api/internal/domain/settings"
-	domainshared "blog-api/internal/domain/shared"
+	appreleases "violet-api/internal/application/releases"
+	domainreleases "violet-api/internal/domain/releases"
+	domainsettings "violet-api/internal/domain/settings"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // stubReleasesProvider 手写 stub，实现 domainreleases.Provider，记录调用入参。

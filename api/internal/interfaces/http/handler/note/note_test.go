@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appnote "blog-api/internal/application/note"
-	domainnote "blog-api/internal/domain/note"
-	"blog-api/internal/domain/shared"
+	appnote "violet-api/internal/application/note"
+	domainnote "violet-api/internal/domain/note"
+	"violet-api/internal/domain/shared"
 )
 
 // stubNoteService 记录入参并返回预设，覆盖 handler 适配逻辑。

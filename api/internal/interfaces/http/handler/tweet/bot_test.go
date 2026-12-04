@@ -13,14 +13,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appmedia "blog-api/internal/application/media"
-	appshared "blog-api/internal/application/shared"
-	apptweet "blog-api/internal/application/tweet"
-	domainchat "blog-api/internal/domain/chat"
-	"blog-api/internal/domain/shared"
-	domaintweet "blog-api/internal/domain/tweet"
-	domainuser "blog-api/internal/domain/user"
-	"blog-api/internal/middleware"
+	appmedia "violet-api/internal/application/media"
+	appshared "violet-api/internal/application/shared"
+	apptweet "violet-api/internal/application/tweet"
+	domainchat "violet-api/internal/domain/chat"
+	"violet-api/internal/domain/shared"
+	domaintweet "violet-api/internal/domain/tweet"
+	domainuser "violet-api/internal/domain/user"
+	"violet-api/internal/middleware"
 )
 
 // stubBotTweetRepo 在 stubTweetRepo 之上补齐 publication 幂等端口。

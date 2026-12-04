@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	appsiteidentity "blog-api/internal/application/siteidentity"
+	appsiteidentity "violet-api/internal/application/siteidentity"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

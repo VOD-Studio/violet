@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"time"
 
-	domain "blog-api/internal/domain/project"
-	domainreleases "blog-api/internal/domain/releases"
-	domainshared "blog-api/internal/domain/shared"
+	domain "violet-api/internal/domain/project"
+	domainreleases "violet-api/internal/domain/releases"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // ProjectDTO 项目读模型

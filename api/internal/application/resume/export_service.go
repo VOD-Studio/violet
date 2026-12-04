@@ -12,11 +12,11 @@ import (
 	"github.com/rs/zerolog/log"
 	"golang.org/x/sync/singleflight"
 
-	appshared "blog-api/internal/application/shared"
-	domainresume "blog-api/internal/domain/resume"
-	domainsettings "blog-api/internal/domain/settings"
-	"blog-api/internal/domain/shared"
-	domainuser "blog-api/internal/domain/user"
+	appshared "violet-api/internal/application/shared"
+	domainresume "violet-api/internal/domain/resume"
+	domainsettings "violet-api/internal/domain/settings"
+	"violet-api/internal/domain/shared"
+	domainuser "violet-api/internal/domain/user"
 )
 
 const (

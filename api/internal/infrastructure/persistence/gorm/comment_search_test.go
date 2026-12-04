@@ -9,10 +9,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	domaincomment "blog-api/internal/domain/comment"
-	domainpost "blog-api/internal/domain/post"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	domaincomment "violet-api/internal/domain/comment"
+	domainpost "violet-api/internal/domain/post"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // setupCommentSearchTestDB 初始化含 user/comment/post 三表的测试库（Search/Stats 的 JOIN 需要 post）。

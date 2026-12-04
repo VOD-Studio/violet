@@ -4,7 +4,7 @@
 // 排队超时及策略拒绝保留明确原因，依赖故障不降级为无隔离执行。
 package coderunner
 
-import domaincoderunner "blog-api/internal/domain/coderunner"
+import domaincoderunner "violet-api/internal/domain/coderunner"
 
 // ExecRequest 代码执行请求（前端 POST body）。
 //

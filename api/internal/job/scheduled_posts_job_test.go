@@ -6,7 +6,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"blog-api/internal/job"
+	"violet-api/internal/job"
 	"github.com/stretchr/testify/require"
 )
 

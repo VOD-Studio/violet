@@ -13,8 +13,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	apppresence "blog-api/internal/application/presence"
-	domainpresence "blog-api/internal/domain/presence"
+	apppresence "violet-api/internal/application/presence"
+	domainpresence "violet-api/internal/domain/presence"
 )
 
 // nowbeam.v1 线上消息。字段名与协议 Schema 一致（camelCase），与站点 REST 的 snake_case 无关。

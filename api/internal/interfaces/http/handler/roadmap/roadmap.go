@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"net/http"
 
-	approadmap "blog-api/internal/application/roadmap"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/interfaces/http/response"
+	approadmap "violet-api/internal/application/roadmap"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/interfaces/http/response"
 )
 
 type Handler struct{ svc *approadmap.Service }

@@ -6,8 +6,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"blog-api/internal/domain/music"
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/music"
+	"violet-api/internal/domain/shared"
 )
 
 type musicPlaylistRow struct {

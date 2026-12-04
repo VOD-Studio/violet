@@ -4,6 +4,7 @@
 # 数据库迁移由 API 服务启动时自动执行（见 internal/migrate）
 
 set -e
+cd "$(dirname "$0")/../.."
 
 echo "启动开发环境..."
 

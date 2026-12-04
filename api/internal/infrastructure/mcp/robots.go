@@ -19,8 +19,8 @@ import (
 
 	"github.com/temoto/robotstxt"
 
-	"blog-api/internal/brand"
-	"blog-api/internal/infrastructure/ssrf"
+	"violet-api/internal/brand"
+	"violet-api/internal/infrastructure/ssrf"
 )
 
 // RobotsChecker robots.txt 预检的默认实现。

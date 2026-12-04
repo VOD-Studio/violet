@@ -7,10 +7,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	appnote "blog-api/internal/application/note"
-	apptag "blog-api/internal/application/tag"
-	domainapitoken "blog-api/internal/domain/api_token"
-	domainnote "blog-api/internal/domain/note"
+	appnote "violet-api/internal/application/note"
+	apptag "violet-api/internal/application/tag"
+	domainapitoken "violet-api/internal/domain/api_token"
+	domainnote "violet-api/internal/domain/note"
 )
 
 // NoteWritingService 笔记 MCP tool 依赖的服务端口。

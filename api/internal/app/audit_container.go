@@ -3,9 +3,9 @@ package app
 import (
 	"gorm.io/gorm"
 
-	appaudit "blog-api/internal/application/audit"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	audithttp "blog-api/internal/interfaces/http/handler/audit"
+	appaudit "violet-api/internal/application/audit"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	audithttp "violet-api/internal/interfaces/http/handler/audit"
 )
 
 // AuditContainer 操作日志模块容器（读侧：订阅者写入，Query 读取）

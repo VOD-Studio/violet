@@ -4,10 +4,10 @@ import (
 	"context"
 	"testing"
 
-	approadmap "blog-api/internal/application/roadmap"
-	appshared "blog-api/internal/application/shared"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/middleware"
+	approadmap "violet-api/internal/application/roadmap"
+	appshared "violet-api/internal/application/shared"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/middleware"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

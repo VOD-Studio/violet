@@ -7,11 +7,11 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"blog-api/config"
-	apppublication "blog-api/internal/application/publication"
-	domainpublication "blog-api/internal/domain/publication"
-	publicationhttp "blog-api/internal/interfaces/http/handler/publication"
-	"blog-api/internal/middleware"
+	"violet-api/config"
+	apppublication "violet-api/internal/application/publication"
+	domainpublication "violet-api/internal/domain/publication"
+	publicationhttp "violet-api/internal/interfaces/http/handler/publication"
+	"violet-api/internal/middleware"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"

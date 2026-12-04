@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 
-	"blog-api/internal/domain/shared"
-	domaintag "blog-api/internal/domain/tag"
+	"violet-api/internal/domain/shared"
+	domaintag "violet-api/internal/domain/tag"
 )
 
 // mockTagRepo 手写 TagRepository 桩（application/mocks 包未提供该接口）。

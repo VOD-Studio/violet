@@ -12,8 +12,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	domainapitoken "blog-api/internal/domain/api_token"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	domainapitoken "violet-api/internal/domain/api_token"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 func setupTokenTestDB(t *testing.T) *gorm.DB {

@@ -9,8 +9,8 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
-	domainemoji "blog-api/internal/domain/emoji"
-	domainshared "blog-api/internal/domain/shared"
+	domainemoji "violet-api/internal/domain/emoji"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 const (

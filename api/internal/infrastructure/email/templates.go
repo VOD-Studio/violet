@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	appshared "blog-api/internal/application/shared"
+	appshared "violet-api/internal/application/shared"
 )
 
 type codeEmailCopy struct {

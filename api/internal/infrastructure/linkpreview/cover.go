@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	domainupload "blog-api/internal/domain/upload"
-	"blog-api/internal/infrastructure/ssrf"
-	"blog-api/internal/infrastructure/storage"
+	domainupload "violet-api/internal/domain/upload"
+	"violet-api/internal/infrastructure/ssrf"
+	"violet-api/internal/infrastructure/storage"
 )
 
 const (

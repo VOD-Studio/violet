@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	domainchat "blog-api/internal/domain/chat"
-	domainshared "blog-api/internal/domain/shared"
-	domainupload "blog-api/internal/domain/upload"
-	domainuser "blog-api/internal/domain/user"
+	domainchat "violet-api/internal/domain/chat"
+	domainshared "violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
+	domainuser "violet-api/internal/domain/user"
 )
 
 func newImageCaptionService(

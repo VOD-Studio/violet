@@ -3,7 +3,7 @@ package chatreaction
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // Store 聊天消息反应持久化端口。

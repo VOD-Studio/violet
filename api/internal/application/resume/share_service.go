@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	domainresume "blog-api/internal/domain/resume"
-	"blog-api/internal/domain/shared"
-	domainuser "blog-api/internal/domain/user"
+	domainresume "violet-api/internal/domain/resume"
+	"violet-api/internal/domain/shared"
+	domainuser "violet-api/internal/domain/user"
 )
 
 const (

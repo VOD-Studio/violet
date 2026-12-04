@@ -9,10 +9,10 @@ import (
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 
-	"blog-api/config"
-	newmodel "blog-api/internal/infrastructure/persistence/gorm/model"
-	"blog-api/internal/middleware"
-	"blog-api/internal/migrate"
+	"violet-api/config"
+	newmodel "violet-api/internal/infrastructure/persistence/gorm/model"
+	"violet-api/internal/middleware"
+	"violet-api/internal/migrate"
 
 	"github.com/rs/zerolog/log"
 )

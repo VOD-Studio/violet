@@ -9,7 +9,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 
-	domainshared "blog-api/internal/domain/shared"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // ID opaque session 标识。

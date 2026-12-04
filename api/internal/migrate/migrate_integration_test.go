@@ -19,7 +19,7 @@ import (
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // MIGRATE_TEST_DSN 必须指向专用测试库。每例创建独立 schema，并仅清理该 schema。

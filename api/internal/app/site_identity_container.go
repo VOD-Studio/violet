@@ -1,8 +1,8 @@
 package app
 
 import (
-	appsiteidentity "blog-api/internal/application/siteidentity"
-	siteidentityhttp "blog-api/internal/interfaces/http/handler/siteidentity"
+	appsiteidentity "violet-api/internal/application/siteidentity"
+	siteidentityhttp "violet-api/internal/interfaces/http/handler/siteidentity"
 )
 
 // SiteIdentityContainer 持有站点身份的公开 HTTP 入口。

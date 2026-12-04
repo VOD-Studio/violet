@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"strconv"
 
-	appstats "blog-api/internal/application/stats"
-	domainstats "blog-api/internal/domain/stats"
-	"blog-api/internal/interfaces/http/response"
-	"blog-api/internal/middleware"
+	appstats "violet-api/internal/application/stats"
+	domainstats "violet-api/internal/domain/stats"
+	"violet-api/internal/interfaces/http/response"
+	"violet-api/internal/middleware"
 )
 
 // Handler 仪表盘统计 HTTP handler

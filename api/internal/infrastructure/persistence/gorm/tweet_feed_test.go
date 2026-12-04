@@ -18,15 +18,15 @@ import (
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 
-	appshared "blog-api/internal/application/shared"
-	apptweet "blog-api/internal/application/tweet"
-	"blog-api/internal/domain/shared"
-	domaintweet "blog-api/internal/domain/tweet"
-	domainuser "blog-api/internal/domain/user"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
-	"blog-api/internal/infrastructure/tweetfeed"
-	tweethttp "blog-api/internal/interfaces/http/handler/tweet"
-	"blog-api/internal/middleware"
+	appshared "violet-api/internal/application/shared"
+	apptweet "violet-api/internal/application/tweet"
+	"violet-api/internal/domain/shared"
+	domaintweet "violet-api/internal/domain/tweet"
+	domainuser "violet-api/internal/domain/user"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
+	"violet-api/internal/infrastructure/tweetfeed"
+	tweethttp "violet-api/internal/interfaces/http/handler/tweet"
+	"violet-api/internal/middleware"
 )
 
 func seedFeedAuthor(t *testing.T, db *gorm.DB, username string, deletedAt *time.Time) shared.ID {

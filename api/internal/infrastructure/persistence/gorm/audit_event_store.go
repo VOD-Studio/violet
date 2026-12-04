@@ -8,8 +8,8 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	domainaudit "blog-api/internal/domain/audit"
-	domainshared "blog-api/internal/domain/shared"
+	domainaudit "violet-api/internal/domain/audit"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // AuditEventPO 操作日志 PO（append-only）。

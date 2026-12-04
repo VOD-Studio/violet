@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	domainshared "blog-api/internal/domain/shared"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // EmojiToken 把系统表情名称规范化为可直接发进正文的 [name] token。

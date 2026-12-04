@@ -7,8 +7,8 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"blog-api/config"
-	domainsession "blog-api/internal/domain/session"
+	"violet-api/config"
+	domainsession "violet-api/internal/domain/session"
 )
 
 // SessionIDKey 当前 session id 的 context key，供登出端点取出删除当前 session。

@@ -6,8 +6,8 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/domain/user"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/domain/user"
 )
 
 // ============================================================

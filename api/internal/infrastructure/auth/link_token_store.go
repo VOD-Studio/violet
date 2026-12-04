@@ -11,8 +11,8 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
-	authcmd "blog-api/internal/application/auth/command"
-	domainshared "blog-api/internal/domain/shared"
+	authcmd "violet-api/internal/application/auth/command"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // ============================================================

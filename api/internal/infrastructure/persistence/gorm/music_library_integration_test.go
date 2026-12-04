@@ -10,10 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appmusic "blog-api/internal/application/music"
-	"blog-api/internal/domain/music"
-	"blog-api/internal/infrastructure/kite"
-	musichttp "blog-api/internal/interfaces/http/handler/music"
+	appmusic "violet-api/internal/application/music"
+	"violet-api/internal/domain/music"
+	"violet-api/internal/infrastructure/kite"
+	musichttp "violet-api/internal/interfaces/http/handler/music"
 )
 
 func TestMusicLibraryIntegrationPublicVisibilityNeverReadsSavedCredential(t *testing.T) {

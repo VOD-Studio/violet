@@ -13,7 +13,7 @@ import unittest
 
 
 spec = importlib.util.spec_from_file_location(
-    "release_candidate", Path(__file__).parents[1] / "release-candidate.py"
+    "release_candidate", Path(__file__).parents[1] / "deploy" / "release-candidate.py"
 )
 release = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(release)

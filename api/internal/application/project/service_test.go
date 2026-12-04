@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 
-	domain "blog-api/internal/domain/project"
-	"blog-api/internal/domain/shared"
+	domain "violet-api/internal/domain/project"
+	"violet-api/internal/domain/shared"
 )
 
 // mockProjectRepo 手写 ProjectRepository 桩（application/mocks 包未提供该接口）。

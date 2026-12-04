@@ -12,9 +12,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	domainshared "blog-api/internal/domain/shared"
-	domainupload "blog-api/internal/domain/upload"
-	"blog-api/internal/infrastructure/storage"
+	domainshared "violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
+	"violet-api/internal/infrastructure/storage"
 )
 
 func TestSaveBotAvatarPersistsOriginalSupportedImages(t *testing.T) {

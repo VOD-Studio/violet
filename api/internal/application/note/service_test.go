@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	domainnote "blog-api/internal/domain/note"
-	domainpublication "blog-api/internal/domain/publication"
-	"blog-api/internal/domain/shared"
+	domainnote "violet-api/internal/domain/note"
+	domainpublication "violet-api/internal/domain/publication"
+	"violet-api/internal/domain/shared"
 )
 
 // fakeNoteRepo 记录调用参数并按内存数据应答，覆盖 service 用例所需行为。

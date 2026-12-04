@@ -9,12 +9,12 @@ import (
 	"net/http"
 	"strconv"
 
-	"blog-api/config"
-	appresume "blog-api/internal/application/resume"
-	domainresume "blog-api/internal/domain/resume"
-	"blog-api/internal/domain/shared"
-	ifmw "blog-api/internal/interfaces/http/middleware"
-	"blog-api/internal/interfaces/http/response"
+	"violet-api/config"
+	appresume "violet-api/internal/application/resume"
+	domainresume "violet-api/internal/domain/resume"
+	"violet-api/internal/domain/shared"
+	ifmw "violet-api/internal/interfaces/http/middleware"
+	"violet-api/internal/interfaces/http/response"
 )
 
 const (

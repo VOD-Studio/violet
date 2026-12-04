@@ -4,10 +4,10 @@ import (
 	"net/http"
 	"time"
 
-	appnotification "blog-api/internal/application/notification"
-	domainnotification "blog-api/internal/domain/notification"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/interfaces/http/response"
+	appnotification "violet-api/internal/application/notification"
+	domainnotification "violet-api/internal/domain/notification"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/interfaces/http/response"
 )
 
 // StreamHandler 通知 SSE 流 handler。

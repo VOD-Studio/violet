@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	domainshared "blog-api/internal/domain/shared"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // TokenLookup PAT 查找与使用记录端口，由 PAT 鉴权中间件依赖。

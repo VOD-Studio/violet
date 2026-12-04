@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // DetailContextRepository 查询匿名可见的推文详情上下文。

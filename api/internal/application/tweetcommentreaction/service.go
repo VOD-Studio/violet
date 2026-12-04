@@ -4,10 +4,10 @@ package tweetcommentreaction
 import (
 	"context"
 
-	"blog-api/internal/domain/commentreaction"
-	"blog-api/internal/domain/emoji"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/domain/tweet"
+	"violet-api/internal/domain/commentreaction"
+	"violet-api/internal/domain/emoji"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/domain/tweet"
 )
 
 // MaxBatchCommentIDs 限制每次批量读取的唯一评论数，重复 UUID 不占用额外名额。

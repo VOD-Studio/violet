@@ -14,8 +14,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/domain/upload"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/domain/upload"
 )
 
 // uploadSessionMigrate 是 model.UploadSession 的测试迁移镜像。

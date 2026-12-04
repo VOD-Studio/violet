@@ -12,9 +12,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appcustomemoji "blog-api/internal/application/customemoji"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/middleware"
+	appcustomemoji "violet-api/internal/application/customemoji"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/middleware"
 )
 
 type stubService struct {

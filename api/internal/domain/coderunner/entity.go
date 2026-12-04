@@ -3,7 +3,7 @@ package coderunner
 import (
 	"time"
 
-	domainshared "blog-api/internal/domain/shared"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // 终态 stderr 的固定文案。

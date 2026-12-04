@@ -3,7 +3,7 @@ package coderunner
 import (
 	"testing"
 
-	domaincoderunner "blog-api/internal/domain/coderunner"
+	domaincoderunner "violet-api/internal/domain/coderunner"
 )
 
 func TestBuildHostConfig(t *testing.T) {

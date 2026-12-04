@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	domainnotification "blog-api/internal/domain/notification"
+	domainnotification "violet-api/internal/domain/notification"
 )
 
 // 结构化字段在 payload 中的保留键。写入时与 title/body 同为快照；读侧由

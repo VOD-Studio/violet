@@ -12,11 +12,11 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	appperm "blog-api/internal/application/permission"
-	apppost "blog-api/internal/application/post"
-	"blog-api/internal/domain/shared"
-	posthttp "blog-api/internal/interfaces/http/handler/post"
-	"blog-api/internal/middleware"
+	appperm "violet-api/internal/application/permission"
+	apppost "violet-api/internal/application/post"
+	"violet-api/internal/domain/shared"
+	posthttp "violet-api/internal/interfaces/http/handler/post"
+	"violet-api/internal/middleware"
 )
 
 func markdownImportContext(id shared.ID, root bool) context.Context {

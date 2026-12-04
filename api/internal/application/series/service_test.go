@@ -4,10 +4,10 @@ import (
 	"context"
 	"testing"
 
-	appshared "blog-api/internal/application/shared"
-	domainpost "blog-api/internal/domain/post"
-	domain "blog-api/internal/domain/series"
-	"blog-api/internal/domain/shared"
+	appshared "violet-api/internal/application/shared"
+	domainpost "violet-api/internal/domain/post"
+	domain "violet-api/internal/domain/series"
+	"violet-api/internal/domain/shared"
 )
 
 // stubRepo 内存仓储 stub：覆盖用例路径所需方法集。

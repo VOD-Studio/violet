@@ -9,8 +9,8 @@ import (
 
 	"github.com/disintegration/imaging"
 
-	domainimage "blog-api/internal/domain/image"
-	domainsettings "blog-api/internal/domain/settings"
+	domainimage "violet-api/internal/domain/image"
+	domainsettings "violet-api/internal/domain/settings"
 )
 
 // Transformer 动态图片处理器，与上传共享编码并发预算。

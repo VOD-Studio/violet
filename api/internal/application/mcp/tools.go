@@ -14,13 +14,13 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	apppost "blog-api/internal/application/post"
-	appsub "blog-api/internal/application/subscription"
-	apptag "blog-api/internal/application/tag"
-	domainapitoken "blog-api/internal/domain/api_token"
-	domainpost "blog-api/internal/domain/post"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/middleware"
+	apppost "violet-api/internal/application/post"
+	appsub "violet-api/internal/application/subscription"
+	apptag "violet-api/internal/application/tag"
+	domainapitoken "violet-api/internal/domain/api_token"
+	domainpost "violet-api/internal/domain/post"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/middleware"
 )
 
 // PostService MCP tool 依赖的文章服务端口。

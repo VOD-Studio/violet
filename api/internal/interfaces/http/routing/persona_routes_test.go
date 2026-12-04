@@ -6,7 +6,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 
-	"blog-api/internal/middleware"
+	"violet-api/internal/middleware"
 )
 
 type personaRoutePermissionChecker struct{}

@@ -5,11 +5,11 @@ package routing
 import (
 	"github.com/go-chi/chi/v5"
 
-	"blog-api/internal/domain/permission"
-	galleryhttp "blog-api/internal/interfaces/http/handler/gallery"
-	notehttp "blog-api/internal/interfaces/http/handler/note"
-	personahttp "blog-api/internal/interfaces/http/handler/persona"
-	"blog-api/internal/middleware"
+	"violet-api/internal/domain/permission"
+	galleryhttp "violet-api/internal/interfaces/http/handler/gallery"
+	notehttp "violet-api/internal/interfaces/http/handler/note"
+	personahttp "violet-api/internal/interfaces/http/handler/persona"
+	"violet-api/internal/middleware"
 )
 
 // NewAdminRouter 构建管理后台独立 sub-router。

@@ -3,8 +3,8 @@
 package app
 
 import (
-	appshared "blog-api/internal/application/shared"
-	infraauth "blog-api/internal/infrastructure/auth"
+	appshared "violet-api/internal/application/shared"
+	infraauth "violet-api/internal/infrastructure/auth"
 )
 
 // RedisCodeStore 的方法签名已与 appshared.CodeStore 端口一致，通过断言直接满足。

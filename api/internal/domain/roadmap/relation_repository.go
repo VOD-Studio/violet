@@ -3,7 +3,7 @@ package roadmap
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 var ErrRelationNotFound = shared.NotFound("路线图条目关系")

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	domainreleases "blog-api/internal/domain/releases"
+	domainreleases "violet-api/internal/domain/releases"
 )
 
 // SummarizePublicReleases 匿名遍历 GitHub 正式发布，不使用站点令牌或跟随重定向。

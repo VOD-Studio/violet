@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	infraimage "blog-api/internal/infrastructure/image"
+	infraimage "violet-api/internal/infrastructure/image"
 )
 
 func TestCoverStoreKeepsImmutableVersions(t *testing.T) {

@@ -6,14 +6,14 @@ import (
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
-	"blog-api/config"
-	appmedia "blog-api/internal/application/media"
-	domainimage "blog-api/internal/domain/image"
-	infraemoji "blog-api/internal/infrastructure/emoji"
-	infrapimage "blog-api/internal/infrastructure/image"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	"blog-api/internal/infrastructure/storage"
-	mediahttp "blog-api/internal/interfaces/http/handler/media"
+	"violet-api/config"
+	appmedia "violet-api/internal/application/media"
+	domainimage "violet-api/internal/domain/image"
+	infraemoji "violet-api/internal/infrastructure/emoji"
+	infrapimage "violet-api/internal/infrastructure/image"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	"violet-api/internal/infrastructure/storage"
+	mediahttp "violet-api/internal/interfaces/http/handler/media"
 )
 
 // MediaContainer emoji/upload 模块容器

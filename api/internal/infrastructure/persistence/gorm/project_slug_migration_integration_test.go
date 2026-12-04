@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	domainshared "blog-api/internal/domain/shared"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 func setupRoadmapMigrationTest(t *testing.T, version uint) (*gorm.DB, *migrate.Migrate) {

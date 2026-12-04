@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"blog-api/internal/application/markdown"
-	domainpersona "blog-api/internal/domain/persona"
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/application/markdown"
+	domainpersona "violet-api/internal/domain/persona"
+	"violet-api/internal/domain/shared"
 )
 
 // Service 编排多语言人设档案管理、当前选择和公开读取。

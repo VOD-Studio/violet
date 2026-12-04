@@ -4,7 +4,7 @@ package resume
 import (
 	"time"
 
-	domainresume "blog-api/internal/domain/resume"
+	domainresume "violet-api/internal/domain/resume"
 )
 
 // SummaryDTO 个人工作区列表项 DTO。

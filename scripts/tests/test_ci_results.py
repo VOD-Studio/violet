@@ -5,7 +5,7 @@ import sys
 import unittest
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / "check-ci-results.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "ci" / "check-ci-results.py"
 
 
 def results(*, api=False, web=False, infrastructure=False):

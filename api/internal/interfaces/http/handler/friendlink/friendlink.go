@@ -2,12 +2,12 @@
 package friendlink
 
 import (
-	appfriendlink "blog-api/internal/application/friendlink"
-	"blog-api/internal/domain/shared"
-	domainuser "blog-api/internal/domain/user"
-	ifmw "blog-api/internal/interfaces/http/middleware"
-	"blog-api/internal/interfaces/http/response"
-	mw "blog-api/internal/middleware"
+	appfriendlink "violet-api/internal/application/friendlink"
+	"violet-api/internal/domain/shared"
+	domainuser "violet-api/internal/domain/user"
+	ifmw "violet-api/internal/interfaces/http/middleware"
+	"violet-api/internal/interfaces/http/response"
+	mw "violet-api/internal/middleware"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"

@@ -13,8 +13,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	domaincr "blog-api/internal/domain/commentreaction"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	domaincr "violet-api/internal/domain/commentreaction"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // setupCommentReactionTestDB 初始化内存 SQLite 并迁移反应相关表。

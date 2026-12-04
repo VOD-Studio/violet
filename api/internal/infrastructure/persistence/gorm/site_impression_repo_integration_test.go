@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	domainsiteimpression "blog-api/internal/domain/siteimpression"
+	domainsiteimpression "violet-api/internal/domain/siteimpression"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

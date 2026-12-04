@@ -7,9 +7,9 @@ import (
 
 	"github.com/go-playground/validator/v10"
 
-	applp "blog-api/internal/application/linkpreview"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/interfaces/http/response"
+	applp "violet-api/internal/application/linkpreview"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/interfaces/http/response"
 )
 
 type lookupService interface {

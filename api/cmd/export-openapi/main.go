@@ -7,7 +7,7 @@ package main
 import (
 	"os"
 
-	"blog-api/internal/openapi"
+	"violet-api/internal/openapi"
 )
 
 func main() {

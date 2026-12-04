@@ -10,12 +10,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
-	app "blog-api/internal/application/friendlink"
-	appshared "blog-api/internal/application/shared"
-	domain "blog-api/internal/domain/friendlink"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
-	friendhttp "blog-api/internal/interfaces/http/handler/friendlink"
+	app "violet-api/internal/application/friendlink"
+	appshared "violet-api/internal/application/shared"
+	domain "violet-api/internal/domain/friendlink"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
+	friendhttp "violet-api/internal/interfaces/http/handler/friendlink"
 )
 
 func TestFriendLinkPublicOrderingAndFailureSnapshot(t *testing.T) {

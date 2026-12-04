@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	domainchat "blog-api/internal/domain/chat"
-	domainshared "blog-api/internal/domain/shared"
-	domainuser "blog-api/internal/domain/user"
+	domainchat "violet-api/internal/domain/chat"
+	domainshared "violet-api/internal/domain/shared"
+	domainuser "violet-api/internal/domain/user"
 )
 
 // receiptChatRepo stub：已读回执所需的最小接口，阅读位置落内存以支持推进检测。

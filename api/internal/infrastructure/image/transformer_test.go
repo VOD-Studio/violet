@@ -17,8 +17,8 @@ import (
 	"github.com/disintegration/imaging"
 	"github.com/stretchr/testify/require"
 
-	domainimage "blog-api/internal/domain/image"
-	domainsettings "blog-api/internal/domain/settings"
+	domainimage "violet-api/internal/domain/image"
+	domainsettings "violet-api/internal/domain/settings"
 )
 
 func fixture(t *testing.T, name string) []byte {

@@ -11,12 +11,12 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	domainresume "blog-api/internal/domain/resume"
-	"blog-api/internal/domain/shared"
-	domainuser "blog-api/internal/domain/user"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
-	"blog-api/internal/infrastructure/resumepdf"
+	domainresume "violet-api/internal/domain/resume"
+	"violet-api/internal/domain/shared"
+	domainuser "violet-api/internal/domain/user"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
+	"violet-api/internal/infrastructure/resumepdf"
 )
 
 func TestShareServicePasscodePrivacyIsolationAndPDFCache(t *testing.T) {

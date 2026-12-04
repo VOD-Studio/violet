@@ -4,7 +4,7 @@
 // Set:先写磁盘(持久),再写内存(加速)。
 package image
 
-import domainimage "blog-api/internal/domain/image"
+import domainimage "violet-api/internal/domain/image"
 
 // CompositeCache 组合内存 + 磁盘缓存
 type CompositeCache struct {

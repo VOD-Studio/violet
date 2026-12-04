@@ -10,7 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	domain "blog-api/internal/domain/friendlink"
+	domain "violet-api/internal/domain/friendlink"
 )
 
 type activityRepoFixture struct {

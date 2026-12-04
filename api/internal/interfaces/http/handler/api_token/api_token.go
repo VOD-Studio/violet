@@ -8,10 +8,10 @@ import (
 
 	"github.com/go-playground/validator/v10"
 
-	appapitoken "blog-api/internal/application/api_token"
-	domainshared "blog-api/internal/domain/shared"
-	interfacesmw "blog-api/internal/interfaces/http/middleware"
-	"blog-api/internal/interfaces/http/response"
+	appapitoken "violet-api/internal/application/api_token"
+	domainshared "violet-api/internal/domain/shared"
+	interfacesmw "violet-api/internal/interfaces/http/middleware"
+	"violet-api/internal/interfaces/http/response"
 )
 
 // Handler PAT 管理 HTTP handler。

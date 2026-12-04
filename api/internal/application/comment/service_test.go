@@ -10,13 +10,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 
-	"blog-api/internal/application/mocks"
-	appshared "blog-api/internal/application/shared"
-	domain "blog-api/internal/domain/comment"
-	domainpost "blog-api/internal/domain/post"
-	"blog-api/internal/domain/shared"
-	domainuser "blog-api/internal/domain/user"
-	infraeventbus "blog-api/internal/infrastructure/eventbus"
+	"violet-api/internal/application/mocks"
+	appshared "violet-api/internal/application/shared"
+	domain "violet-api/internal/domain/comment"
+	domainpost "violet-api/internal/domain/post"
+	"violet-api/internal/domain/shared"
+	domainuser "violet-api/internal/domain/user"
+	infraeventbus "violet-api/internal/infrastructure/eventbus"
 )
 
 // noopEmojiLookup 是 EmojiLookup 的空实现，测试中评论 body 不含表情占位符时使用。

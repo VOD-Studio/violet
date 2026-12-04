@@ -1,6 +1,6 @@
 package project
 
-import "blog-api/internal/domain/shared"
+import "violet-api/internal/domain/shared"
 
 func newID() shared.ID { return shared.NewID() }
 

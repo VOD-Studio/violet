@@ -1,6 +1,6 @@
 # 手动部署与服务器前置配置
 
-日常发布使用 [发布与回滚手册](release-runbook.md)。Runner 不可用时，SSH 入口仍调用 `scripts/deploy-release.py`，共用生产锁、迁移门禁、归档与健康检查。
+日常发布使用 [发布与回滚手册](release-runbook.md)。Runner 不可用时，SSH 入口仍调用 `scripts/deploy/deploy-release.py`，共用生产锁、迁移门禁、归档与健康检查。
 
 ## 连接与运行环境
 
@@ -42,7 +42,7 @@ KITE_NETWORK_EXTERNAL=true
 ## SSH 回滚
 
 ```bash
-./scripts/deploy-prod.sh --host rua --rollback v2.0.1
+./scripts/deploy/deploy-prod.sh --host rua --rollback v2.0.1
 # 或
 make deploy-remote-skip-build host=rua v=v2.0.1
 ```
@@ -67,7 +67,7 @@ make deploy-remote-skip-build host=rua v=v2.0.1
 ```
 
 ```bash
-./scripts/deploy-prod.sh --host rua   --manifest /tmp/release-manifest.json   --source-root /root/build/violet
+./scripts/deploy/deploy-prod.sh --host rua   --manifest /tmp/release-manifest.json   --source-root /root/build/violet
 # source-root 是服务器 Git checkout；manifest 是本地文件。
 ```
 
@@ -78,7 +78,7 @@ SSH wrapper 只传输事务脚本与候选清单，不同步源码、不构建�
 回滚后的首次恢复：
 
 ```bash
-./scripts/deploy-prod.sh --host rua --manifest /tmp/release-manifest.json --source-root /root/build/violet --resume
+./scripts/deploy/deploy-prod.sh --host rua --manifest /tmp/release-manifest.json --source-root /root/build/violet --resume
 ```
 
 `--resume` 不能与 `--rollback` 同用。不要通过删除 `paused.json` 绕过选定版本的验证。
@@ -95,12 +95,12 @@ volumes:
 
 版本化 vhost 配置在 `deploy/nginx/xunrua.top`，由部署事务快照和安装。API 只暴露 9090，Web 只暴露 3000，80/443 由 nginx-proxy 占用；两侧必须加入 proxy 网络。`/api/health` 使用 GET。
 
-事务从候选 Web 镜像提前提取 `dist/client/`，逐文件原子更新共享目录并保留旧 hash 文件。独立 `sync-client.sh` 入口已停用，避免绕过事务清空静态目录。磁盘清理须按保留的发布集合处理，不能直接 prune 归档需要的镜像。
+事务从候选 Web 镜像提前提取 `dist/client/`，逐文件原子更新共享目录并保留旧 hash 文件，不再支持绕过事务单独同步静态目录。磁盘清理须按保留的发布集合处理，不能直接 prune 归档需要的镜像。
 
 ### 服务器级代理组件（OAuth 外呼）
 
 腾讯云国内机直连 `googleapis.com` 被 GFW 掐断，Google 登录会一直超时。
-`docker-compose.prod.yml` 给 api 服务注入 `HTTPS_PROXY` 指向宿主机 v2rayA 的
+`deploy/compose/docker-compose.prod.yml` 给 api 服务注入 `HTTPS_PROXY` 指向宿主机 v2rayA 的
 **分流端口 20172**（海外域名走远端节点、B 站等国内域名直连）。
 
 依赖两个服务器级手工组件（不在 compose 内，重装机器需重建）：
@@ -162,7 +162,7 @@ GitHub、GHCR 与 Actions 日志域名由服务器部署专用 balancer 处理�
 
 3. **配置部署默认值**：通过 `CODE_RUNNER_MAX_*`、`CODE_RUNNER_LANGUAGES` 设置启动默认资源与语言；已有后台覆盖不会被部署默认值替换。启停、资源上限与白名单在 `/admin/settings/code-runner` 保存，不再使用 `CODE_RUNNER_ENABLED`。
 
-4. **挂载 sock**：`docker-compose.prod.yml` 已配 `${DOCKER_SOCKET_PATH:-/var/run/docker.sock}:/var/run/docker.sock`，通过 `DOCKER_SOCKET_PATH` 环境变量控制宿主端路径。
+4. **挂载 sock**：`deploy/compose/docker-compose.prod.yml` 已配 `${DOCKER_SOCKET_PATH:-/var/run/docker.sock}:/var/run/docker.sock`，通过 `DOCKER_SOCKET_PATH` 环境变量控制宿主端路径。
 
    API 以 UID/GID `65532` 运行，须通过宿主 socket 所属组或限定 ACL 授权该用户访问；不要以改回 root 或全局 `chmod 666` 代替授权。运行器容器仍以 `1000:1000`、只读根目录和受限网络执行；Go 镜像的 `GOCACHE`、`GOTMPDIR`、`GOPATH` 应位于可写 `/tmp`，临时页受任务同一内存 cgroup 约束。
 

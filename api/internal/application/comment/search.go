@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	domain "blog-api/internal/domain/comment"
-	"blog-api/internal/domain/shared"
+	domain "violet-api/internal/domain/comment"
+	"violet-api/internal/domain/shared"
 )
 
 // commentPageMeta 评论检索分页元数据（内嵌进结果，JSON 展平）。

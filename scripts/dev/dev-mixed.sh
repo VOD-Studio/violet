@@ -8,6 +8,7 @@
 # 停止：Ctrl+C 退出本地 Vite 和源码监听，后端容器保持运行；彻底停止用 make docker-dev-down。
 
 set -e
+cd "$(dirname "$0")/../.."
 
 echo "启动混合开发环境（后端容器 + 本地前端）..."
 

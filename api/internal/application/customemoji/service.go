@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	appshared "blog-api/internal/application/shared"
-	domain "blog-api/internal/domain/customemoji"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/middleware"
+	appshared "violet-api/internal/application/shared"
+	domain "violet-api/internal/domain/customemoji"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/middleware"
 )
 
 // Relation 表示 viewer 与某个自定义表情的关系，决定全站右键菜单展示哪一项：

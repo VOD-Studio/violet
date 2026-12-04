@@ -3,7 +3,7 @@ package chat
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // BotCommandCatalogRepository 持久化 bot 的完整命令目录。

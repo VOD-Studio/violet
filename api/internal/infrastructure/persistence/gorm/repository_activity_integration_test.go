@@ -10,10 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appactivity "blog-api/internal/application/repositoryactivity"
-	"blog-api/internal/domain/project"
-	activity "blog-api/internal/domain/repositoryactivity"
-	"blog-api/internal/domain/shared"
+	appactivity "violet-api/internal/application/repositoryactivity"
+	"violet-api/internal/domain/project"
+	activity "violet-api/internal/domain/repositoryactivity"
+	"violet-api/internal/domain/shared"
 )
 
 func TestRepositoryActivityIntegration(t *testing.T) {

@@ -1,7 +1,7 @@
 package tweet
 
 import (
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 	"github.com/stretchr/testify/require"
 	"testing"
 )

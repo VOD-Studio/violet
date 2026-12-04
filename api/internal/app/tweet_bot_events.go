@@ -7,13 +7,13 @@ import (
 
 	"github.com/rs/zerolog"
 
-	appchat "blog-api/internal/application/chat"
-	appshared "blog-api/internal/application/shared"
-	apptweet "blog-api/internal/application/tweet"
-	domainchat "blog-api/internal/domain/chat"
-	"blog-api/internal/domain/shared"
-	domaintweet "blog-api/internal/domain/tweet"
-	domainuser "blog-api/internal/domain/user"
+	appchat "violet-api/internal/application/chat"
+	appshared "violet-api/internal/application/shared"
+	apptweet "violet-api/internal/application/tweet"
+	domainchat "violet-api/internal/domain/chat"
+	"violet-api/internal/domain/shared"
+	domaintweet "violet-api/internal/domain/tweet"
+	domainuser "violet-api/internal/domain/user"
 )
 
 // bot 推文互动事件名。bot 的 SSE 流与聊天共用 /api/v1/chat/bot/events，

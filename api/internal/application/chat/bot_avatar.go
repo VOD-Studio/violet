@@ -7,12 +7,12 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	appmedia "blog-api/internal/application/media"
-	appshared "blog-api/internal/application/shared"
-	domainchat "blog-api/internal/domain/chat"
-	domainshared "blog-api/internal/domain/shared"
-	domainupload "blog-api/internal/domain/upload"
-	domainuser "blog-api/internal/domain/user"
+	appmedia "violet-api/internal/application/media"
+	appshared "violet-api/internal/application/shared"
+	domainchat "violet-api/internal/domain/chat"
+	domainshared "violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
+	domainuser "violet-api/internal/domain/user"
 )
 
 // MaxBotAvatarBytes 是头像原始文件的字节上限，不包含 multipart 开销。

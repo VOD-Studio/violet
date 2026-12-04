@@ -7,9 +7,9 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	appshared "blog-api/internal/application/shared"
-	domain "blog-api/internal/domain/friendlink"
-	"blog-api/internal/domain/shared"
+	appshared "violet-api/internal/application/shared"
+	domain "violet-api/internal/domain/friendlink"
+	"violet-api/internal/domain/shared"
 )
 
 // codePrefix 匿名友链申请验证码在 CodeStore 中的场景前缀。

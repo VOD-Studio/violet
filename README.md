@@ -109,7 +109,7 @@ make docker-dev
 
 ## 生产部署
 
-仓库提供 [Docker Compose 生产配置](docker-compose.prod.yml)，但它沿用了当前线上实例的部署环境，不能不改配置就当作通用的一键安装包：
+仓库提供 [Docker Compose 生产配置](deploy/compose/docker-compose.prod.yml)，但它沿用了当前线上实例的部署环境，不能不改配置就当作通用的一键安装包：
 
 - 配置自己的域名、CORS 来源与 HTTPS 反向代理；当前编排依赖外部 `nginx-proxy` 网络。
 - 核对数据库密码、`RESOURCE_SIGNING_KEY`、`BOT_TOKEN_KEY` 与管理员配置，敏感值放在根 `.env`，不提交到仓库。
@@ -175,11 +175,11 @@ violet/
 │   │   ├── widgets/        页面级组合组件
 │   │   └── shared/         站点级通用能力
 │   └── server.mjs          SSR 生产服务器
+├── deploy/                 部署资产（生产 Compose 编排、Nginx vhost、CI Runner）
 ├── docs/                   项目文档（索引见 docs/README.md）
-├── scripts/                工具脚本（Git 钩子、部署、冒烟测试）
+├── scripts/                工具脚本（本地开发启动、Git 钩子、部署、冒烟测试）
 ├── tools/omp-violet-usage/  独立 OMP 用量采集扩展
-├── docker-compose.yml      开发基础服务编排
-└── docker-compose.prod.yml 生产环境编排
+└── docker-compose.yml      开发基础服务编排
 ```
 
 ## Git 工作流

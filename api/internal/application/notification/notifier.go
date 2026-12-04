@@ -7,9 +7,9 @@ import (
 
 	"github.com/rs/zerolog"
 
-	appshared "blog-api/internal/application/shared"
-	domainnotification "blog-api/internal/domain/notification"
-	domainshared "blog-api/internal/domain/shared"
+	appshared "violet-api/internal/application/shared"
+	domainnotification "violet-api/internal/domain/notification"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // SSEEvent SSE 推送的通知事件（序列化为 SSE data 行）。

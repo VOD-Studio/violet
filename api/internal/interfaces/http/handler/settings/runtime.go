@@ -7,9 +7,9 @@ import (
 	"io"
 	"net/http"
 
-	appsettings "blog-api/internal/application/settings"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/interfaces/http/response"
+	appsettings "violet-api/internal/application/settings"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/interfaces/http/response"
 )
 
 // RuntimeHandler 只暴露固定四组策略，不提供任意键写入口。

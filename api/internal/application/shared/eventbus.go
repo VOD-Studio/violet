@@ -7,7 +7,7 @@ package shared
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // EventHandler 领域事件处理函数。

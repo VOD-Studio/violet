@@ -5,10 +5,10 @@ import (
 	"database/sql"
 	"errors"
 
-	domainproject "blog-api/internal/domain/project"
-	domain "blog-api/internal/domain/roadmap"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	domainproject "violet-api/internal/domain/project"
+	domain "violet-api/internal/domain/roadmap"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"

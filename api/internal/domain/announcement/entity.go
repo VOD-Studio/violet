@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // 严重程度枚举（DB 列名仍为 type，语义重定义为 severity）

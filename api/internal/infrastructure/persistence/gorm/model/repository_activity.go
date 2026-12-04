@@ -5,7 +5,7 @@ import (
 
 	"gorm.io/datatypes"
 
-	activity "blog-api/internal/domain/repositoryactivity"
+	activity "violet-api/internal/domain/repositoryactivity"
 )
 
 type RepositoryActivitySource struct {

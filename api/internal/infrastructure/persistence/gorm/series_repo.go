@@ -9,10 +9,10 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	domainpost "blog-api/internal/domain/post"
-	domainseries "blog-api/internal/domain/series"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	domainpost "violet-api/internal/domain/post"
+	domainseries "violet-api/internal/domain/series"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // SeriesRepository 系列书仓储 GORM 实现。

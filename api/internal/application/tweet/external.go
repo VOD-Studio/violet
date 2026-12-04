@@ -14,9 +14,9 @@ import (
 	"github.com/rs/zerolog/log"
 	"golang.org/x/sync/singleflight"
 
-	"blog-api/internal/domain/shared"
-	domaintweet "blog-api/internal/domain/tweet"
-	"blog-api/internal/middleware"
+	"violet-api/internal/domain/shared"
+	domaintweet "violet-api/internal/domain/tweet"
+	"violet-api/internal/middleware"
 )
 
 const externalPreviewTTL = 15 * time.Minute

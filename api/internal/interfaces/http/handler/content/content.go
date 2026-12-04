@@ -9,10 +9,10 @@ import (
 
 	"github.com/go-playground/validator/v10"
 
-	appann "blog-api/internal/application/announcement"
-	appproj "blog-api/internal/application/project"
-	domainproj "blog-api/internal/domain/project"
-	"blog-api/internal/interfaces/http/response"
+	appann "violet-api/internal/application/announcement"
+	appproj "violet-api/internal/application/project"
+	domainproj "violet-api/internal/domain/project"
+	"violet-api/internal/interfaces/http/response"
 )
 
 // Handler announcement + project HTTP 处理器

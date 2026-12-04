@@ -3,7 +3,7 @@ package subscription_entry
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // EntryRepository 订阅条目仓储端口。

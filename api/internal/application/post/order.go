@@ -3,10 +3,10 @@ package post
 import (
 	"context"
 
-	"blog-api/internal/domain/permission"
-	domain "blog-api/internal/domain/post"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/middleware"
+	"violet-api/internal/domain/permission"
+	domain "violet-api/internal/domain/post"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/middleware"
 )
 
 // ReorderInput 只包含本次可见分组，未列出的文章保持位置不变。

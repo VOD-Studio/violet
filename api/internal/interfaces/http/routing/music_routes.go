@@ -3,8 +3,8 @@ package routing
 import (
 	"github.com/go-chi/chi/v5"
 
-	"blog-api/internal/domain/permission"
-	"blog-api/internal/middleware"
+	"violet-api/internal/domain/permission"
+	"violet-api/internal/middleware"
 )
 
 func registerMusicPublicRoutes(r chi.Router, d *Deps) {

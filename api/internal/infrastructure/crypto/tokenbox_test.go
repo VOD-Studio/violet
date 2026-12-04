@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"blog-api/internal/infrastructure/crypto"
+	"violet-api/internal/infrastructure/crypto"
 )
 
 func testBox(t *testing.T) *crypto.TokenBox {

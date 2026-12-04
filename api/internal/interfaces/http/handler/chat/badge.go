@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"time"
 
-	domainappearance "blog-api/internal/domain/chatappearance"
-	"blog-api/internal/interfaces/http/response"
+	domainappearance "violet-api/internal/domain/chatappearance"
+	"violet-api/internal/interfaces/http/response"
 )
 
 // badgeGrantDTO 徽章持有记录的对外形态;awarded_by 为空表示系统授予。

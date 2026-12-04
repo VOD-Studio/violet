@@ -6,11 +6,11 @@ import (
 	"encoding/json"
 	"net/http"
 
-	appnote "blog-api/internal/application/note"
-	domainnote "blog-api/internal/domain/note"
-	"blog-api/internal/domain/shared"
-	ifmw "blog-api/internal/interfaces/http/middleware"
-	"blog-api/internal/interfaces/http/response"
+	appnote "violet-api/internal/application/note"
+	domainnote "violet-api/internal/domain/note"
+	"violet-api/internal/domain/shared"
+	ifmw "violet-api/internal/interfaces/http/middleware"
+	"violet-api/internal/interfaces/http/response"
 )
 
 type noteService interface {

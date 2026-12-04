@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	applp "blog-api/internal/application/linkpreview"
-	domainlink "blog-api/internal/domain/linkpreview"
+	applp "violet-api/internal/application/linkpreview"
+	domainlink "violet-api/internal/domain/linkpreview"
 )
 
 type progressRepository struct {

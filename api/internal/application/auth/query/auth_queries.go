@@ -5,9 +5,9 @@ import (
 	"context"
 	"time"
 
-	"blog-api/internal/domain/role"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/domain/user"
+	"violet-api/internal/domain/role"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/domain/user"
 )
 
 // UserDTO 用户读模型（query 返回，供 HTTP handler 序列化）

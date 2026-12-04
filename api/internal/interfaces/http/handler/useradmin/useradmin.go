@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"net/http"
 
-	domainshared "blog-api/internal/domain/shared"
+	domainshared "violet-api/internal/domain/shared"
 
-	appuseradmin "blog-api/internal/application/useradmin"
-	interfacesmw "blog-api/internal/interfaces/http/middleware"
-	"blog-api/internal/interfaces/http/response"
+	appuseradmin "violet-api/internal/application/useradmin"
+	interfacesmw "violet-api/internal/interfaces/http/middleware"
+	"violet-api/internal/interfaces/http/response"
 )
 
 // Handler 用户管理 HTTP handler

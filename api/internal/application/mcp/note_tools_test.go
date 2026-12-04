@@ -7,10 +7,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appnote "blog-api/internal/application/note"
-	apptag "blog-api/internal/application/tag"
-	domainapitoken "blog-api/internal/domain/api_token"
-	domainnote "blog-api/internal/domain/note"
+	appnote "violet-api/internal/application/note"
+	apptag "violet-api/internal/application/tag"
+	domainapitoken "violet-api/internal/domain/api_token"
+	domainnote "violet-api/internal/domain/note"
 )
 
 // fakeNoteToolsService 记录调用的最小桩。

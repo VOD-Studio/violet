@@ -10,10 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appshared "blog-api/internal/application/shared"
-	domainapitoken "blog-api/internal/domain/api_token"
-	"blog-api/internal/domain/shared"
-	infraeventbus "blog-api/internal/infrastructure/eventbus"
+	appshared "violet-api/internal/application/shared"
+	domainapitoken "violet-api/internal/domain/api_token"
+	"violet-api/internal/domain/shared"
+	infraeventbus "violet-api/internal/infrastructure/eventbus"
 )
 
 func updateFixture() *domainapitoken.PAT {

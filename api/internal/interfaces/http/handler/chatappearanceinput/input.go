@@ -7,7 +7,7 @@ import (
 	"io"
 	"strings"
 
-	domain "blog-api/internal/domain/chatappearance"
+	domain "violet-api/internal/domain/chatappearance"
 )
 
 // MaxBodyBytes 在解码前拦住超大输入。

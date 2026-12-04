@@ -3,7 +3,7 @@ package persona
 import (
 	"time"
 
-	domainpersona "blog-api/internal/domain/persona"
+	domainpersona "violet-api/internal/domain/persona"
 )
 
 // FactDTO 是一条有序人设资料。

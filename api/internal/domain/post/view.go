@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // View 是已持久化的浏览事件，不推断访问者身份或来源。

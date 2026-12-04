@@ -14,9 +14,9 @@ import (
 	"github.com/disintegration/imaging"
 	"github.com/rs/zerolog/log"
 
-	domainimage "blog-api/internal/domain/image"
-	domainsettings "blog-api/internal/domain/settings"
-	domainupload "blog-api/internal/domain/upload"
+	domainimage "violet-api/internal/domain/image"
+	domainsettings "violet-api/internal/domain/settings"
+	domainupload "violet-api/internal/domain/upload"
 )
 
 // Processor 上传图片处理器。

@@ -8,9 +8,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 
-	domainshared "blog-api/internal/domain/shared"
-	inframcp "blog-api/internal/infrastructure/mcp"
-	"blog-api/internal/interfaces/http/response"
+	domainshared "violet-api/internal/domain/shared"
+	inframcp "violet-api/internal/infrastructure/mcp"
+	"violet-api/internal/interfaces/http/response"
 )
 
 const patScopesKey contextKey = "patScopes"

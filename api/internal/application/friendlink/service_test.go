@@ -7,9 +7,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appshared "blog-api/internal/application/shared"
-	domain "blog-api/internal/domain/friendlink"
-	"blog-api/internal/domain/shared"
+	appshared "violet-api/internal/application/shared"
+	domain "violet-api/internal/domain/friendlink"
+	"violet-api/internal/domain/shared"
 )
 
 // --- 测试替身（inline fakes，镜像 tweet service_test 先例） ---

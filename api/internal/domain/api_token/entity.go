@@ -4,7 +4,7 @@ import (
 	"sort"
 	"time"
 
-	domainshared "blog-api/internal/domain/shared"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // PAT 权限采用 REST 与 MCP 共用的显式白名单。

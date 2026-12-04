@@ -10,13 +10,13 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	appgallery "blog-api/internal/application/gallery"
-	appshared "blog-api/internal/application/shared"
-	domaingallery "blog-api/internal/domain/gallery"
-	"blog-api/internal/domain/permission"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
-	"blog-api/internal/middleware"
+	appgallery "violet-api/internal/application/gallery"
+	appshared "violet-api/internal/application/shared"
+	domaingallery "violet-api/internal/domain/gallery"
+	"violet-api/internal/domain/permission"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
+	"violet-api/internal/middleware"
 )
 
 type galleryOwnerPermissions struct{}

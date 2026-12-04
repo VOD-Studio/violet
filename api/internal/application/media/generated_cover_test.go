@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	domainshared "blog-api/internal/domain/shared"
-	domainupload "blog-api/internal/domain/upload"
-	"blog-api/internal/infrastructure/storage"
+	domainshared "violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
+	"violet-api/internal/infrastructure/storage"
 )
 
 // recordingFileRepo 记录 Save 的 fake，校验落库字段。

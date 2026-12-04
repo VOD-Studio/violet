@@ -8,10 +8,10 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"blog-api/internal/domain/emoji"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/domain/upload"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	"violet-api/internal/domain/emoji"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/domain/upload"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // ============================================================

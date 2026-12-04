@@ -5,9 +5,9 @@ import (
 	"io"
 	"time"
 
-	applp "blog-api/internal/application/linkpreview"
-	"blog-api/internal/domain/shared"
-	domaintweet "blog-api/internal/domain/tweet"
+	applp "violet-api/internal/application/linkpreview"
+	"violet-api/internal/domain/shared"
+	domaintweet "violet-api/internal/domain/tweet"
 )
 
 // TweetImageChecker 推文图片归属校验端口。

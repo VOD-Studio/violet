@@ -12,8 +12,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 
-	domainapitoken "blog-api/internal/domain/api_token"
-	inframcp "blog-api/internal/infrastructure/mcp"
+	domainapitoken "violet-api/internal/domain/api_token"
+	inframcp "violet-api/internal/infrastructure/mcp"
 )
 
 type patLookup struct {

@@ -7,8 +7,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	appsettings "blog-api/internal/application/settings"
-	domainsettings "blog-api/internal/domain/settings"
+	appsettings "violet-api/internal/application/settings"
+	domainsettings "violet-api/internal/domain/settings"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

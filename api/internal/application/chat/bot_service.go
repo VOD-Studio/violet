@@ -8,11 +8,11 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	appshared "blog-api/internal/application/shared"
-	domainchat "blog-api/internal/domain/chat"
-	domainshared "blog-api/internal/domain/shared"
-	domainupload "blog-api/internal/domain/upload"
-	domainuser "blog-api/internal/domain/user"
+	appshared "violet-api/internal/application/shared"
+	domainchat "violet-api/internal/domain/chat"
+	domainshared "violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
+	domainuser "violet-api/internal/domain/user"
 )
 
 // BotDTO bot 读模型。

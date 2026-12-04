@@ -11,9 +11,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/domain/tweet"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/domain/tweet"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 type ExternalTweetRepository struct{ db *gorm.DB }

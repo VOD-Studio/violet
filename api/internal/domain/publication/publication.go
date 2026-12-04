@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // Kind 标识发布物来源类型。

@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	appcoderunner "blog-api/internal/application/coderunner"
+	appcoderunner "violet-api/internal/application/coderunner"
 )
 
 // StreamRegistry 进程内 SSE channel 注册表。

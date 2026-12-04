@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
-	apppost "blog-api/internal/application/post"
-	domainpost "blog-api/internal/domain/post"
-	domainpublication "blog-api/internal/domain/publication"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/middleware"
+	apppost "violet-api/internal/application/post"
+	domainpost "violet-api/internal/domain/post"
+	domainpublication "violet-api/internal/domain/publication"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/middleware"
 
 	"github.com/stretchr/testify/require"
 )

@@ -22,12 +22,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appann "blog-api/internal/application/announcement"
-	appproj "blog-api/internal/application/project"
-	domainann "blog-api/internal/domain/announcement"
-	domainproj "blog-api/internal/domain/project"
-	domainshared "blog-api/internal/domain/shared"
-	infraeventbus "blog-api/internal/infrastructure/eventbus"
+	appann "violet-api/internal/application/announcement"
+	appproj "violet-api/internal/application/project"
+	domainann "violet-api/internal/domain/announcement"
+	domainproj "violet-api/internal/domain/project"
+	domainshared "violet-api/internal/domain/shared"
+	infraeventbus "violet-api/internal/infrastructure/eventbus"
 )
 
 // ---------------------------------------------------------------------

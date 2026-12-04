@@ -8,10 +8,10 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 
-	"blog-api/config"
-	apptweet "blog-api/internal/application/tweet"
-	tweethttp "blog-api/internal/interfaces/http/handler/tweet"
-	"blog-api/internal/middleware"
+	"violet-api/config"
+	apptweet "violet-api/internal/application/tweet"
+	tweethttp "violet-api/internal/interfaces/http/handler/tweet"
+	"violet-api/internal/middleware"
 )
 
 func TestTweetViewRouteAllowsAnonymousCSRF(t *testing.T) {

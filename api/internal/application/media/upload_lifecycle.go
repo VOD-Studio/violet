@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"blog-api/internal/domain/shared"
-	domainupload "blog-api/internal/domain/upload"
+	"violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
 )
 
 // InitSession 复用稳定上传标识；取消墓碑不能被迟到的初始化覆盖。

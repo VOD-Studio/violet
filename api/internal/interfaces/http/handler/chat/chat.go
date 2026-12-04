@@ -7,12 +7,12 @@ import (
 	"strconv"
 	"strings"
 
-	appchat "blog-api/internal/application/chat"
-	appappearance "blog-api/internal/application/chatappearance"
-	domainchat "blog-api/internal/domain/chat"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/interfaces/http/response"
-	"blog-api/internal/middleware"
+	appchat "violet-api/internal/application/chat"
+	appappearance "violet-api/internal/application/chatappearance"
+	domainchat "violet-api/internal/domain/chat"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/interfaces/http/response"
+	"violet-api/internal/middleware"
 	"github.com/go-chi/chi/v5"
 )
 

@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	appresume "blog-api/internal/application/resume"
-	domainresume "blog-api/internal/domain/resume"
+	appresume "violet-api/internal/application/resume"
+	domainresume "violet-api/internal/domain/resume"
 )
 
 func resumeService(db *gorm.DB) *appresume.Service {

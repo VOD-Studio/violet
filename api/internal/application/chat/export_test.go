@@ -3,9 +3,9 @@ package chat
 import (
 	"testing"
 
-	domainchat "blog-api/internal/domain/chat"
-	domainchatreaction "blog-api/internal/domain/chatreaction"
-	domainshared "blog-api/internal/domain/shared"
+	domainchat "violet-api/internal/domain/chat"
+	domainchatreaction "violet-api/internal/domain/chatreaction"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // NewReactionServiceForTest 供 chat_test 外部测试使用：持久化包反向依赖本包，

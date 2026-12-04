@@ -15,7 +15,7 @@ services:
   # PostgreSQL 数据库
   postgres:
     image: postgres:16-alpine
-    container_name: blog-postgres-dev
+    container_name: violet-postgres-dev
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${DATABASE_USER:-blog}
@@ -37,7 +37,7 @@ services:
   # Redis 缓存
   redis:
     image: redis:7-alpine
-    container_name: blog-redis-dev
+    container_name: violet-redis-dev
     restart: unless-stopped
     command: >
       sh -c "if [ -n \"$${REDIS_PASSWORD}\" ]; then
@@ -93,7 +93,7 @@ services:
     build:
       context: ./api
       dockerfile: Dockerfile.dev
-    container_name: blog-api-dev
+    container_name: violet-api-dev
     restart: unless-stopped
     ports:
       - "9090:9090"
@@ -172,7 +172,7 @@ services:
     build:
       context: ./web
       dockerfile: Dockerfile.dev
-    container_name: blog-web-dev
+    container_name: violet-web-dev
     restart: unless-stopped
     ports:
       - "5173:5173"
@@ -223,7 +223,7 @@ services:
     build:
       context: ./api
       dockerfile: Dockerfile.renderer
-    container_name: blog-resume-renderer-dev
+    container_name: violet-resume-renderer-dev
     restart: unless-stopped
     init: true
     environment:

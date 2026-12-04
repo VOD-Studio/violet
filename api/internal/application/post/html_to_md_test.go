@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	markdown "blog-api/internal/application/markdown"
+	markdown "violet-api/internal/application/markdown"
 )
 
 // TestHTMLToMarkdown 验证 HTML→Markdown 转换的各语义节点正确性。

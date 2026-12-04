@@ -7,9 +7,9 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	appshared "blog-api/internal/application/shared"
-	domainsettings "blog-api/internal/domain/settings"
-	"blog-api/internal/domain/shared"
+	appshared "violet-api/internal/application/shared"
+	domainsettings "violet-api/internal/domain/settings"
+	"violet-api/internal/domain/shared"
 )
 
 // Service 站点配置用例服务

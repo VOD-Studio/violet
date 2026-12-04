@@ -5,7 +5,7 @@
 package settings
 
 import (
-	authcmd "blog-api/internal/application/auth/command"
+	authcmd "violet-api/internal/application/auth/command"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -17,9 +17,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appsettings "blog-api/internal/application/settings"
-	domainsettings "blog-api/internal/domain/settings"
-	infraeventbus "blog-api/internal/infrastructure/eventbus"
+	appsettings "violet-api/internal/application/settings"
+	domainsettings "violet-api/internal/domain/settings"
+	infraeventbus "violet-api/internal/infrastructure/eventbus"
 )
 
 // stubSettingsStore 手写 stub，实现 domainsettings.SettingsStore。

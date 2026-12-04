@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"blog-api/internal/domain/emoji"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	"violet-api/internal/domain/emoji"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 func setupEmojiTestDB(t *testing.T) *EmojiGroupRepository {

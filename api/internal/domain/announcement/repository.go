@@ -3,7 +3,7 @@ package announcement
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // AnnouncementRepository 公告仓储接口

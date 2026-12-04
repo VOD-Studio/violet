@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	domainapitoken "blog-api/internal/domain/api_token"
+	domainapitoken "violet-api/internal/domain/api_token"
 )
 
 // fakeLookup 内存版 TokenLookup，按 hash 注入 PAT。

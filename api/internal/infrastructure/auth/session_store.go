@@ -8,7 +8,7 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
-	domainsession "blog-api/internal/domain/session"
+	domainsession "violet-api/internal/domain/session"
 )
 
 // sessionKey 单个 session 的 Redis key。

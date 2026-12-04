@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	domain "blog-api/internal/domain/chatappearance"
+	domain "violet-api/internal/domain/chatappearance"
 )
 
 // Service 不持有进程级用户状态;鉴权由 HTTP 边界完成。

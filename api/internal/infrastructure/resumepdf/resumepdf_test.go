@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	domainresume "blog-api/internal/domain/resume"
+	domainresume "violet-api/internal/domain/resume"
 )
 
 func TestLocalAvatarInlinerBlocksTraversalAndExternalURLs(t *testing.T) {

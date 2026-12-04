@@ -6,17 +6,17 @@ import (
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
-	appcomment "blog-api/internal/application/comment"
-	appcustomemoji "blog-api/internal/application/customemoji"
-	appsettings "blog-api/internal/application/settings"
-	appshared "blog-api/internal/application/shared"
-	domainemoji "blog-api/internal/domain/emoji"
-	"blog-api/internal/domain/shared"
-	infraauth "blog-api/internal/infrastructure/auth"
-	infraemail "blog-api/internal/infrastructure/email"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	commenthttp "blog-api/internal/interfaces/http/handler/comment"
-	"blog-api/internal/middleware"
+	appcomment "violet-api/internal/application/comment"
+	appcustomemoji "violet-api/internal/application/customemoji"
+	appsettings "violet-api/internal/application/settings"
+	appshared "violet-api/internal/application/shared"
+	domainemoji "violet-api/internal/domain/emoji"
+	"violet-api/internal/domain/shared"
+	infraauth "violet-api/internal/infrastructure/auth"
+	infraemail "violet-api/internal/infrastructure/email"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	commenthttp "violet-api/internal/interfaces/http/handler/comment"
+	"violet-api/internal/middleware"
 )
 
 // CommentContainer 评论模块容器

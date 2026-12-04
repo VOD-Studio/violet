@@ -12,12 +12,12 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	appchat "blog-api/internal/application/chat"
-	domainchat "blog-api/internal/domain/chat"
-	domainchatreaction "blog-api/internal/domain/chatreaction"
-	domainshared "blog-api/internal/domain/shared"
-	persistence "blog-api/internal/infrastructure/persistence/gorm"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	appchat "violet-api/internal/application/chat"
+	domainchat "violet-api/internal/domain/chat"
+	domainchatreaction "violet-api/internal/domain/chatreaction"
+	domainshared "violet-api/internal/domain/shared"
+	persistence "violet-api/internal/infrastructure/persistence/gorm"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 func TestListMessagesIncludesRecentReactionsFromStorage(t *testing.T) {

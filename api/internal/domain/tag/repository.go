@@ -3,7 +3,7 @@ package tag
 import (
 	"context"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // TagRepository 标签仓储接口

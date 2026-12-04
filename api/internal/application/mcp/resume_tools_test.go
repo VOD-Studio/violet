@@ -16,14 +16,14 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	appresume "blog-api/internal/application/resume"
-	appshared "blog-api/internal/application/shared"
-	domainapitoken "blog-api/internal/domain/api_token"
-	domainsettings "blog-api/internal/domain/settings"
-	"blog-api/internal/domain/shared"
-	domainuser "blog-api/internal/domain/user"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	appresume "violet-api/internal/application/resume"
+	appshared "violet-api/internal/application/shared"
+	domainapitoken "violet-api/internal/domain/api_token"
+	domainsettings "violet-api/internal/domain/settings"
+	"violet-api/internal/domain/shared"
+	domainuser "violet-api/internal/domain/user"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 type noopSettingsStore struct {

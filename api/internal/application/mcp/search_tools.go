@@ -6,9 +6,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	apppost "blog-api/internal/application/post"
-	domainapitoken "blog-api/internal/domain/api_token"
-	"blog-api/internal/domain/shared"
+	apppost "violet-api/internal/application/post"
+	domainapitoken "violet-api/internal/domain/api_token"
+	"violet-api/internal/domain/shared"
 )
 
 // SearchService MCP 检索 tool 依赖的检索服务端口。

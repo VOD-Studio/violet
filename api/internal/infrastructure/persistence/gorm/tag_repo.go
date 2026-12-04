@@ -7,9 +7,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"blog-api/internal/domain/shared"
-	domaintag "blog-api/internal/domain/tag"
-	newmodel "blog-api/internal/infrastructure/persistence/gorm/model"
+	"violet-api/internal/domain/shared"
+	domaintag "violet-api/internal/domain/tag"
+	newmodel "violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // TagRepository 实现领域 TagRepository 端口

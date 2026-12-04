@@ -7,7 +7,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	domainapitoken "blog-api/internal/domain/api_token"
+	domainapitoken "violet-api/internal/domain/api_token"
 )
 
 // writingStyleGuide 是本博客品牌写作风格指南（硬编码常量）。

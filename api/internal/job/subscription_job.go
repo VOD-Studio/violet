@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	appsub "blog-api/internal/application/subscription"
-	domainsubscription "blog-api/internal/domain/subscription"
+	appsub "violet-api/internal/application/subscription"
+	domainsubscription "violet-api/internal/domain/subscription"
 )
 
 // dueOversubscribeFactor FindDue 取 worker 数的多少倍候选，让 worker pool 吃满。

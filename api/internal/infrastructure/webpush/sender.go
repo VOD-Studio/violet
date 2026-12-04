@@ -14,8 +14,8 @@ import (
 
 	webpushlib "github.com/SherClockHolmes/webpush-go"
 
-	appchat "blog-api/internal/application/chat"
-	domainchat "blog-api/internal/domain/chat"
+	appchat "violet-api/internal/application/chat"
+	domainchat "violet-api/internal/domain/chat"
 )
 
 // ErrSubscriptionExpired 推送服务确认订阅已失效，调用方可删除本地记录。

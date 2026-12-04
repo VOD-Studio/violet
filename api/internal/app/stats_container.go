@@ -3,9 +3,9 @@ package app
 import (
 	"gorm.io/gorm"
 
-	appstats "blog-api/internal/application/stats"
-	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
-	statshttp "blog-api/internal/interfaces/http/handler/stats"
+	appstats "violet-api/internal/application/stats"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	statshttp "violet-api/internal/interfaces/http/handler/stats"
 )
 
 // StatsContainer 仪表盘统计模块容器

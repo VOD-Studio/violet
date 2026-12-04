@@ -14,10 +14,10 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	domainannouncement "blog-api/internal/domain/announcement"
-	domainproject "blog-api/internal/domain/project"
-	domainshared "blog-api/internal/domain/shared"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	domainannouncement "violet-api/internal/domain/announcement"
+	domainproject "violet-api/internal/domain/project"
+	domainshared "violet-api/internal/domain/shared"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
 // setupContentTestDB 初始化 SQLite 测试库并迁移 announcement / project 表。

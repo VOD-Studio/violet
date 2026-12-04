@@ -8,8 +8,8 @@ import (
 
 	"github.com/google/uuid"
 
-	domainpresence "blog-api/internal/domain/presence"
-	domainshared "blog-api/internal/domain/shared"
+	domainpresence "violet-api/internal/domain/presence"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 var (

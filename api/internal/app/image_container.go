@@ -4,10 +4,10 @@ import (
 	"context"
 	"path/filepath"
 
-	appimage "blog-api/internal/application/image"
-	domainimage "blog-api/internal/domain/image"
-	infrapimage "blog-api/internal/infrastructure/image"
-	imagehttp "blog-api/internal/interfaces/http/handler/image"
+	appimage "violet-api/internal/application/image"
+	domainimage "violet-api/internal/domain/image"
+	infrapimage "violet-api/internal/infrastructure/image"
+	imagehttp "violet-api/internal/interfaces/http/handler/image"
 )
 
 // ImageContainer 图片服务容器(装配 transformer + 二级缓存 + service)

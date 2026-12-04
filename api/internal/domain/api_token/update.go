@@ -6,7 +6,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	domainshared "blog-api/internal/domain/shared"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 // UpdateInput 的 nil 字段保持原值；ExpiresAt 指向零时间表示永不过期。

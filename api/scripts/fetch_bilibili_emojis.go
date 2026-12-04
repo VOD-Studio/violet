@@ -11,8 +11,8 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"blog-api/config"
-	"blog-api/internal/infrastructure/bilibili"
+	"violet-api/config"
+	"violet-api/internal/infrastructure/bilibili"
 )
 
 // 复用公共包的类型定义，避免本地副本

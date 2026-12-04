@@ -4,9 +4,9 @@ package audit
 import (
 	"net/http"
 
-	appaudit "blog-api/internal/application/audit"
-	domainaudit "blog-api/internal/domain/audit"
-	"blog-api/internal/interfaces/http/response"
+	appaudit "violet-api/internal/application/audit"
+	domainaudit "violet-api/internal/domain/audit"
+	"violet-api/internal/interfaces/http/response"
 )
 
 // Handler 操作日志 HTTP handler

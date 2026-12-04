@@ -6,7 +6,7 @@ import (
 
 	"golang.org/x/net/html"
 
-	"blog-api/internal/application/markdown"
+	"violet-api/internal/application/markdown"
 )
 
 // 数学公式还原相关常量。

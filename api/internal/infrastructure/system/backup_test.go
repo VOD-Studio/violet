@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"blog-api/config"
-	appsystem "blog-api/internal/application/system"
+	"violet-api/config"
+	appsystem "violet-api/internal/application/system"
 )
 
 func TestBackupImportAcceptsCurrentInstanceSignatureAndRejectsTampering(t *testing.T) {

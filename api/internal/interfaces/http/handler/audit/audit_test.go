@@ -12,9 +12,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appaudit "blog-api/internal/application/audit"
-	domainaudit "blog-api/internal/domain/audit"
-	"blog-api/internal/domain/shared"
+	appaudit "violet-api/internal/application/audit"
+	domainaudit "violet-api/internal/domain/audit"
+	"violet-api/internal/domain/shared"
 )
 
 // fakeQuery EventStore 的 stub，供 handler 测试。

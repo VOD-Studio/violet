@@ -16,14 +16,14 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	app "blog-api/internal/application/tweetcommentreaction"
-	"blog-api/internal/domain/commentreaction"
-	"blog-api/internal/domain/emoji"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/domain/tweet"
-	repo "blog-api/internal/infrastructure/persistence/gorm"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
-	handler "blog-api/internal/interfaces/http/handler/tweetcommentreaction"
+	app "violet-api/internal/application/tweetcommentreaction"
+	"violet-api/internal/domain/commentreaction"
+	"violet-api/internal/domain/emoji"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/domain/tweet"
+	repo "violet-api/internal/infrastructure/persistence/gorm"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
+	handler "violet-api/internal/interfaces/http/handler/tweetcommentreaction"
 )
 
 type fixture struct {

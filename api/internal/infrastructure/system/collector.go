@@ -16,7 +16,7 @@ import (
 	"github.com/shirou/gopsutil/v3/mem"
 	"github.com/shirou/gopsutil/v3/net"
 
-	appsystem "blog-api/internal/application/system"
+	appsystem "violet-api/internal/application/system"
 )
 
 // startTime 进程启动时刻（包级常量，供 Uptime 计算）

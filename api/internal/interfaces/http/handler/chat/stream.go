@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"time"
 
-	appchat "blog-api/internal/application/chat"
-	"blog-api/internal/interfaces/http/response"
+	appchat "violet-api/internal/application/chat"
+	"violet-api/internal/interfaces/http/response"
 )
 
 type StreamHandler struct {

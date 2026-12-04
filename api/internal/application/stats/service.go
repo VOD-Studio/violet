@@ -4,7 +4,7 @@ package stats
 import (
 	"context"
 
-	domainstats "blog-api/internal/domain/stats"
+	domainstats "violet-api/internal/domain/stats"
 )
 
 // Service 统计用例服务

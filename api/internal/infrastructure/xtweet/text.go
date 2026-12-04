@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode/utf16"
 
-	"blog-api/internal/domain/tweet"
+	"violet-api/internal/domain/tweet"
 )
 
 type facet struct {

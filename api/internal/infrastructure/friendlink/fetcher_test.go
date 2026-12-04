@@ -10,8 +10,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	appsub "blog-api/internal/application/subscription"
-	domain "blog-api/internal/domain/friendlink"
+	appsub "violet-api/internal/application/subscription"
+	domain "violet-api/internal/domain/friendlink"
 )
 
 type feedFixture struct {

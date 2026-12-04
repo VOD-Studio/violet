@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"net/url"
 
-	app "blog-api/internal/application/omp_usage"
-	"blog-api/internal/domain/shared"
-	"blog-api/internal/interfaces/http/response"
-	"blog-api/internal/middleware"
+	app "violet-api/internal/application/omp_usage"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/interfaces/http/response"
+	"violet-api/internal/middleware"
 )
 
 // MaxBatchBytes 在解析前限制请求体，事件数量另由应用层限制为 200。

@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	appshared "blog-api/internal/application/shared"
-	domainshared "blog-api/internal/domain/shared"
-	domainwindow "blog-api/internal/domain/window"
+	appshared "violet-api/internal/application/shared"
+	domainshared "violet-api/internal/domain/shared"
+	domainwindow "violet-api/internal/domain/window"
 )
 
 type memStore struct{ m map[string]string }

@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"blog-api/config"
+	"violet-api/config"
 )
 
 // testCSRFCfg 构造测试用 Cookie 配置

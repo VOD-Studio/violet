@@ -17,8 +17,8 @@ import (
 	"github.com/coder/websocket"
 	"github.com/rs/zerolog/log"
 
-	apppresence "blog-api/internal/application/presence"
-	domainpresence "blog-api/internal/domain/presence"
+	apppresence "violet-api/internal/application/presence"
+	domainpresence "violet-api/internal/domain/presence"
 )
 
 const subprotocol = "nowbeam.v1"

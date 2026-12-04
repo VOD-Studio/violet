@@ -7,7 +7,7 @@ import (
 	"time"
 	"unicode"
 
-	"blog-api/internal/domain/shared"
+	"violet-api/internal/domain/shared"
 )
 
 // Status 项目维护状态，与路线图条目的阶段独立。

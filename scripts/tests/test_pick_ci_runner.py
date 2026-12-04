@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / "pick-ci-runner.sh"
+SCRIPT = Path(__file__).resolve().parents[1] / "ci" / "pick-ci-runner.sh"
 
 
 class PickRunnerTests(unittest.TestCase):

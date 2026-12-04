@@ -53,13 +53,13 @@ runner-check: ## 以非 root 用户验收 runner 镜像基础依赖
 # ==================== 开发环境 ====================
 
 dev: ## 一键启动完整开发环境
-	@./dev.sh
+	@./scripts/dev/dev.sh
 
 dev-dind: ## 容器内开发（Docker-in-Docker）：DB 经 host.docker.internal 连宿主容器
-	@./dev-dind.sh
+	@./scripts/dev/dev-dind.sh
 
 dev-mixed: ## 混合开发：后端套件容器化 (PostgreSQL+Redis+API) + 本地前端 Vite
-	@./dev-mixed.sh
+	@./scripts/dev/dev-mixed.sh
 
 docker-dev: ## 一键启动完整 Docker 开发环境 (PostgreSQL + Redis + API + Web 均运行于容器内)
 	@if [ ! -f .env ]; then echo "⚠️  缺少 .env 文件，运行 make env 创建"; exit 1; fi
@@ -320,32 +320,34 @@ docker-up: ## Docker 生产模式启动
 	docker compose -f docker-compose.yml up -d --build
 
 deploy-prod-init: ## 生产环境首次初始化（从模板生成 .env）
-	@./scripts/init-production.sh
+	@./scripts/deploy/init-production.sh
+
+PROD_COMPOSE ?= docker compose --project-directory . -f deploy/compose/docker-compose.prod.yml
 
 deploy-prod: deploy-prod-init ## 构建、迁移并启动生产环境容器
-	@docker compose -f docker-compose.prod.yml build api web
-	@docker compose -f docker-compose.prod.yml run --rm --entrypoint /migrate api up
-	@docker compose -f docker-compose.prod.yml up -d --no-build
+	@$(PROD_COMPOSE) build api web
+	@$(PROD_COMPOSE) run --rm --entrypoint /migrate api up
+	@$(PROD_COMPOSE) up -d --no-build
 
 deploy-prod-build: ## 只构建生产环境镜像，不运行容器
-	@docker compose -f docker-compose.prod.yml build
+	@$(PROD_COMPOSE) build
 
 deploy-prod-down: ## 停止生产环境容器
-	@docker compose -f docker-compose.prod.yml down
+	@$(PROD_COMPOSE) down
 
 deploy-prod-ps: ## 查看生产环境容器状态
-	@docker compose -f docker-compose.prod.yml ps
+	@$(PROD_COMPOSE) ps
 
 deploy-prod-logs: ## 查看生产环境容器日志
-	@docker compose -f docker-compose.prod.yml logs -f
+	@$(PROD_COMPOSE) logs -f
 
 # ==================== 远程部署 (rua) ====================
 
 deploy-remote: ## SSH 部署不可变镜像，用法: make deploy-remote manifest=发布清单.json source=/服务器/检出目录
-	@./scripts/deploy-prod.sh --manifest "$(manifest)" --source-root "$(source)" --host "$(or $(host),rua)"
+	@./scripts/deploy/deploy-prod.sh --manifest "$(manifest)" --source-root "$(source)" --host "$(or $(host),rua)"
 
 deploy-remote-skip-build: ## SSH 恢复完整归档，用法: make deploy-remote-skip-build v=v2.0.0
-	@./scripts/deploy-prod.sh --rollback "$(v)" --host "$(or $(host),rua)"
+	@./scripts/deploy/deploy-prod.sh --rollback "$(v)" --host "$(or $(host),rua)"
 
 deploy-remote-patch: ## nginx 配置随完整发布清单部署，不支持单独覆盖
 	@echo "请通过 make deploy-remote 部署含 nginx 配置的发布清单"; exit 1

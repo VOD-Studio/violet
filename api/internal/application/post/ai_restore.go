@@ -10,7 +10,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"golang.org/x/net/html"
 
-	"blog-api/internal/infrastructure/llm"
+	"violet-api/internal/infrastructure/llm"
 )
 
 // aiRestoreTimeout LLM 反推单次调用超时（占位批量发送，30s 足够）。

@@ -6,9 +6,9 @@ import (
 	"errors"
 	"strings"
 
-	domainshared "blog-api/internal/domain/shared"
-	domaintweet "blog-api/internal/domain/tweet"
-	"blog-api/internal/infrastructure/persistence/gorm/model"
+	domainshared "violet-api/internal/domain/shared"
+	domaintweet "violet-api/internal/domain/tweet"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
 	"gorm.io/gorm"
 )
 

@@ -12,7 +12,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/rs/zerolog/log"
 
-	domainapitoken "blog-api/internal/domain/api_token"
+	domainapitoken "violet-api/internal/domain/api_token"
 )
 
 // PATVerifier 把博客 PAT 适配为 MCP SDK 的 auth.TokenVerifier。
