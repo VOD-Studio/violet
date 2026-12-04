@@ -19,6 +19,7 @@ import (
 
 	appcomment "blog-api/internal/application/comment"
 	domaincomment "blog-api/internal/domain/comment"
+	domainmod "blog-api/internal/domain/moderation"
 	domainshared "blog-api/internal/domain/shared"
 	domainuser "blog-api/internal/domain/user"
 	"blog-api/internal/middleware"
@@ -56,6 +57,15 @@ type stubCommentService struct {
 	sendCodeInput  appcomment.SendCodeInput
 	sendCodeErr    error
 	sendCodeCalled bool
+
+	countByStatusFilter domaincomment.AnchorFilter
+	countByStatusResult domaincomment.StatusCounts
+	countByStatusCalled bool
+
+	adminReplyInput  appcomment.AdminReplyInput
+	adminReplyResult appcomment.AdminReplyResult
+	adminReplyErr    error
+	adminReplyCalled bool
 }
 
 func (s *stubCommentService) ListByPost(ctx context.Context, postID, viewerUserID, postAuthorID string, anchorFilter domaincomment.AnchorFilter, depthFilter domaincomment.DepthFilter, blockID, sort string, page, limit int) ([]appcomment.CommentDTO, int64, error) {
@@ -100,6 +110,19 @@ func (s *stubCommentService) ListAll(_ context.Context, _ string, anchorFilter d
 	return s.listAllResult, int64(len(s.listAllResult)), nil
 }
 func (s *stubCommentService) CountPending(context.Context) (int64, error) { return 0, nil }
+func (s *stubCommentService) CountByStatus(_ context.Context, anchorFilter domaincomment.AnchorFilter) (domaincomment.StatusCounts, error) {
+	s.countByStatusCalled = true
+	s.countByStatusFilter = anchorFilter
+	return s.countByStatusResult, nil
+}
+func (s *stubCommentService) AdminReply(_ context.Context, in appcomment.AdminReplyInput) (appcomment.AdminReplyResult, error) {
+	s.adminReplyCalled = true
+	s.adminReplyInput = in
+	return s.adminReplyResult, s.adminReplyErr
+}
+func (s *stubCommentService) BlacklistAuthor(context.Context, string, domainmod.BlacklistKind, string) (domainmod.BlacklistEntry, error) {
+	return domainmod.BlacklistEntry{}, nil
+}
 
 // ListLatest stub：记录 limit 入参供透传断言。
 func (s *stubCommentService) ListLatest(_ context.Context, limit int) ([]appcomment.AdminCommentDTO, error) {
@@ -458,6 +481,46 @@ func TestCreate_AnchorAdmissionErrorsUseSafeHTTPStatus(t *testing.T) {
 			assert.True(t, svc.createCalled)
 		})
 	}
+}
+
+func TestCountByStatus_ForwardsAnchorFilter(t *testing.T) {
+	svc := &stubCommentService{
+		countByStatusResult: domaincomment.StatusCounts{All: 5, Pending: 2, Approved: 2, Spam: 1},
+	}
+	h := newHandlerWithStub(svc)
+
+	req := httptest.NewRequest(http.MethodGet, "/admin/comments/counts?type=annotation", nil)
+	rr := httptest.NewRecorder()
+	h.CountByStatus(rr, req)
+
+	assert.Equal(t, http.StatusOK, rr.Code)
+	assert.True(t, svc.countByStatusCalled)
+	assert.Equal(t, domaincomment.AnchorFilterAnnotation, svc.countByStatusFilter)
+	assert.Contains(t, rr.Body.String(), `"pending":2`)
+}
+
+func TestAdminReply_PassesPayloadAndApproveParent(t *testing.T) {
+	svc := &stubCommentService{
+		adminReplyResult: appcomment.AdminReplyResult{
+			Reply:          appcomment.CommentDTO{ID: "r1", Body: "感谢反馈", Status: domaincomment.StatusApproved},
+			ParentApproved: true,
+		},
+	}
+	h := newHandlerWithStub(svc)
+
+	uid := domainshared.NewID().String()
+	req := newJSONRequest(t, http.MethodPost, "/admin/comments/c1/reply", `{"body":"感谢反馈","approve_parent":true}`)
+	req.SetPathValue("id", "c1")
+	req = withViewer(req, uid)
+	rr := httptest.NewRecorder()
+	h.AdminReply(rr, req)
+
+	assert.Equal(t, http.StatusCreated, rr.Code)
+	assert.True(t, svc.adminReplyCalled)
+	assert.Equal(t, "c1", svc.adminReplyInput.ParentID)
+	assert.Equal(t, uid, svc.adminReplyInput.UserID)
+	assert.Equal(t, "感谢反馈", svc.adminReplyInput.Body)
+	assert.True(t, svc.adminReplyInput.ApproveParent)
 }
 
 // 编译期断言：确保 stubCommentService 满足 commentService 接口。

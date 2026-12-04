@@ -12,6 +12,7 @@ import (
 
 	appshared "blog-api/internal/application/shared"
 	domain "blog-api/internal/domain/comment"
+	domainmod "blog-api/internal/domain/moderation"
 	post "blog-api/internal/domain/post"
 	"blog-api/internal/domain/shared"
 	user "blog-api/internal/domain/user"
@@ -165,6 +166,8 @@ type Service struct {
 	emojiLookup EmojiLookup
 	sitePolicy  SitePolicy
 	bus         appshared.EventBus
+	guard       ModerationGuard
+	blacklist   BlacklistWriter
 }
 
 // ArticleLookup 仅取公开可见文章正文，避免评论用例依赖整个文章仓储。
@@ -229,12 +232,19 @@ func (s *Service) AnnotationSummary(ctx context.Context, postID, viewerUserID, p
 	return dtos, nil
 }
 
-// AdminCommentDTO 后台管理评论读模型（含所属文章信息）
+// AdminCommentDTO 后台管理评论读模型（含所属文章信息、父评论上下文与真实风控命中）
 type AdminCommentDTO struct {
 	CommentDTO
 	PostID    string `json:"post_id"`
 	PostTitle string `json:"post_title"`
 	PostSlug  string `json:"post_slug"`
+	// ParentBody 被回复评论正文（仅回复评论且父评论仍存在时返回，供后台核对对话上下文）
+	ParentBody string `json:"parent_body,omitempty"`
+	// ModerationHits 提交时真实命中的风控规则列表（无命中时省略）
+	ModerationHits []domain.ModerationHit `json:"moderation_hits,omitempty"`
+	// HasIPHash / HasEmail 仅告知工作台是否具备一键拉黑条件，不向只读角色暴露明文信息
+	HasIPHash bool `json:"has_ip_hash,omitempty"`
+	HasEmail  bool `json:"has_email,omitempty"`
 }
 
 // latestDefaultLimit / latestMaxLimit 全站最新评论端点（GET /comments/latest）的
@@ -256,25 +266,28 @@ func (s *Service) ListAll(ctx context.Context, status string, anchorFilter domai
 		return nil, 0, err
 	}
 	items := result.Items
-	// 建 parent_id → author_name 索引（从这批 comments 里取，跨页的 parent 取不到则留空）
 	comments := make([]*domain.Comment, 0, len(items))
 	for _, cwp := range items {
 		comments = append(comments, cwp.Comment)
 	}
-	parentNames := buildParentNameMap(comments)
 	dtos := make([]AdminCommentDTO, 0, len(items))
 	for _, cwp := range items {
-		name := ""
-		if cwp.Comment.ParentID() != nil {
-			name = parentNames[cwp.Comment.ParentID().String()]
-		}
-		dto := AdminCommentDTO{
-			CommentDTO: toDTO(cwp.Comment, nil, name),
-			PostID:     cwp.Post.ID.String(),
-			PostTitle:  cwp.Post.Title,
-			PostSlug:   cwp.Post.Slug,
-		}
-		dtos = append(dtos, dto)
+		dtos = append(dtos, AdminCommentDTO{
+			CommentDTO:     toDTO(cwp.Comment, nil, ""),
+			PostID:         cwp.Post.ID.String(),
+			PostTitle:      cwp.Post.Title,
+			PostSlug:       cwp.Post.Slug,
+			ModerationHits: cwp.Comment.ModerationHits(),
+			HasIPHash:      cwp.Comment.IPHash() != "",
+			HasEmail:       cwp.Comment.AuthorEmail() != "",
+		})
+	}
+	allComments, err := s.resolveAdminReplyTargets(ctx, dtos, comments)
+	if err != nil {
+		return nil, 0, err
+	}
+	if err := s.enrichAdminIdentities(ctx, dtos, allComments); err != nil {
+		return nil, 0, err
 	}
 	if err := s.enrichAdminEmotes(ctx, dtos); err != nil {
 		return nil, 0, err
@@ -328,7 +341,12 @@ func (s *Service) CountPending(ctx context.Context) (int64, error) {
 	return s.commentRepo.CountPending(ctx)
 }
 
-// GetDetail 获取评论详情（后台管理，含所属文章）
+// CountByStatus 按审核状态汇总评论数（支持叠加 anchor 维度筛选）
+func (s *Service) CountByStatus(ctx context.Context, anchorFilter domain.AnchorFilter) (domain.StatusCounts, error) {
+	return s.commentRepo.CountByStatus(ctx, anchorFilter)
+}
+
+// GetDetail 获取评论详情（后台管理，含所属文章与父评论上下文）
 func (s *Service) GetDetail(ctx context.Context, id string) (AdminCommentDTO, error) {
 	cid, err := shared.ParseID(id)
 	if err != nil {
@@ -338,14 +356,22 @@ func (s *Service) GetDetail(ctx context.Context, id string) (AdminCommentDTO, er
 	if err != nil {
 		return AdminCommentDTO{}, err
 	}
-	// 单条详情，parent 不在上下文里，reply_to_name 留空（后台详情不强依赖回复关系展示）
-	dto := AdminCommentDTO{
-		CommentDTO: toDTO(cwp.Comment, nil, ""),
-		PostID:     cwp.Post.ID.String(),
-		PostTitle:  cwp.Post.Title,
-		PostSlug:   cwp.Post.Slug,
+	adminDTOs := []AdminCommentDTO{{
+		CommentDTO:     toDTO(cwp.Comment, nil, ""),
+		PostID:         cwp.Post.ID.String(),
+		PostTitle:      cwp.Post.Title,
+		PostSlug:       cwp.Post.Slug,
+		ModerationHits: cwp.Comment.ModerationHits(),
+		HasIPHash:      cwp.Comment.IPHash() != "",
+		HasEmail:       cwp.Comment.AuthorEmail() != "",
+	}}
+	allComments, err := s.resolveAdminReplyTargets(ctx, adminDTOs, []*domain.Comment{cwp.Comment})
+	if err != nil {
+		return AdminCommentDTO{}, err
 	}
-	adminDTOs := []AdminCommentDTO{dto}
+	if err := s.enrichAdminIdentities(ctx, adminDTOs, allComments); err != nil {
+		return AdminCommentDTO{}, err
+	}
 	if err := s.enrichAdminEmotes(ctx, adminDTOs); err != nil {
 		return AdminCommentDTO{}, err
 	}
@@ -411,12 +437,11 @@ func (s *Service) BatchUpdateStatus(ctx context.Context, ids []string, status st
 		}
 		domainIDs = append(domainIDs, id)
 	}
-	affected, err := s.commentRepo.BatchUpdateStatus(ctx, domainIDs, status)
+	changed, err := s.commentRepo.BatchUpdateStatus(ctx, domainIDs, status)
 	if err != nil {
 		return 0, err
 	}
-	// 批量审核审计：按目标状态逐个发布事件（approved→approve / spam→reject）
-	for _, id := range domainIDs {
+	for _, id := range changed {
 		switch status {
 		case domain.StatusApproved:
 			s.publish(ctx, domain.NewCommentApproved(id))
@@ -424,7 +449,7 @@ func (s *Service) BatchUpdateStatus(ctx context.Context, ids []string, status st
 			s.publish(ctx, domain.NewCommentSpammed(id))
 		}
 	}
-	return affected, nil
+	return int64(len(changed)), nil
 }
 
 // ListPending 列出待审核评论（后台，可选 anchor 维度筛选，Issue-0008）
@@ -526,6 +551,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (CommentDTO, error
 	}
 	isAnon := in.UserID == ""
 	var userIDPtr *shared.ID
+	actorExempt := false
 	if !isAnon {
 		uid, err := shared.ParseID(in.UserID)
 		if err != nil {
@@ -537,16 +563,19 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (CommentDTO, error
 				return CommentDTO{}, err
 			}
 		}
-		// 真人登录态缺少作者快照时从用户资料补齐；AI 自署名不读取持有人资料。
-		if !in.IsAI && in.AuthorName == "" && s.userRepo != nil {
+		// 真人登录态补齐作者快照，同时识别管理角色用于风控豁免；AI 自署名不读取持有人资料。
+		if !in.IsAI && s.userRepo != nil && (in.AuthorName == "" || s.guard != nil) {
 			u, err := s.userRepo.FindByID(ctx, *userIDPtr)
 			if err != nil {
 				return CommentDTO{}, err
 			}
-			in.AuthorName = u.Username().String()
-			in.AuthorEmail = u.Email().String()
-			if in.AvatarURL == "" {
-				in.AvatarURL = u.AvatarURL()
+			actorExempt = u.Role().IsAdmin()
+			if in.AuthorName == "" {
+				in.AuthorName = u.Username().String()
+				in.AuthorEmail = u.Email().String()
+				if in.AvatarURL == "" {
+					in.AvatarURL = u.AvatarURL()
+				}
 			}
 		}
 	}
@@ -587,6 +616,22 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (CommentDTO, error
 		}
 	}
 
+	modDecision, err := s.evaluateModeration(ctx, in, userIDPtr, actorExempt)
+	if err != nil {
+		return CommentDTO{}, err
+	}
+	if modDecision.Action == domainmod.ActionBlock {
+		return CommentDTO{}, shared.BadRequest("评论内容包含不允许发布的信息，请修改后重试")
+	}
+	if modDecision.Action == domainmod.ActionMask && len(modDecision.Sanitized) > 0 {
+		if sanitizedBody, ok := modDecision.Sanitized["body"]; ok {
+			in.Body = sanitizedBody
+		}
+		if sanitizedName, ok := modDecision.Sanitized["author_name"]; ok {
+			in.AuthorName = sanitizedName
+		}
+	}
+
 	c, err := domain.NewComment(domain.CreateParams{
 		ID:          shared.NewID(),
 		PostID:      postID,
@@ -604,6 +649,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (CommentDTO, error
 	}
 	c.SetIPHash(in.IPHash)
 	c.SetUserAgent(in.UserAgent)
+	c.SetModerationHits(toCommentHits(modDecision.Hits))
 	// pictures 接线（Issue-0003）：handler 传入则覆盖 NewComment 的空默认值。
 	if len(in.Pictures) > 0 {
 		c.SetPictures(in.Pictures)
@@ -655,18 +701,30 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (CommentDTO, error
 	} else {
 		_ = c.SetParent(nil)
 	}
-	// 免审核模式：跳过待审直接公开；需审核则保持 pending 由管理员处理
-	if !moderation {
-		c.Approve()
+	// 结合内容风控结论与站点审核策略决定最终初始状态：
+	// spam → 直接归入垃圾箱；review → 强制待审；其余按免审核或信任阈值自动通过。
+	switch modDecision.Action {
+	case domainmod.ActionSpam:
+		c.MarkSpam()
+	case domainmod.ActionReview:
+		// 保持 pending，由审核员在工作台复核
+	default:
+		if !moderation || modDecision.Trusted {
+			c.Approve()
+		}
 	}
 	if err := s.commentRepo.Save(ctx, c); err != nil {
 		return CommentDTO{}, err
 	}
-	if c.Status() == domain.StatusApproved {
-		// 免审直接公开：发 approved 事件（Auto=true，通知侧跳过评论者自我通知）
+	switch c.Status() {
+	case domain.StatusApproved:
+		// 免审或信任放行直接公开：发 approved 事件（Auto=true，跳过评论者自我通知）
 		s.publish(ctx, domain.NewCommentAutoApproved(c.ID()))
-	} else {
-		// 提交即 pending（人工审核制），发事件供通知管理员待审
+	case domain.StatusSpam:
+		// 命中风控垃圾规则：发 spammed 事件进审计
+		s.publish(ctx, domain.NewCommentSpammed(c.ID()))
+	default:
+		// 提交即 pending（人工审核制或命中待审规则），发事件供通知管理员待审
 		s.publish(ctx, domain.NewCommentSubmitted(c.ID()))
 	}
 	dtos := []CommentDTO{toDTO(c, nil, replyToName)}
@@ -814,6 +872,118 @@ func (s *Service) SendCode(ctx context.Context, in SendCodeInput) error {
 		log.Warn().Err(err).Str("email", email).Msg("发送评论验证邮件失败")
 	}
 	return nil
+}
+
+// AdminReplyInput 后台审核员直接回复评论的入参。
+type AdminReplyInput struct {
+	ParentID      string // 被回复评论 ID
+	UserID        string // 当前登录审核员用户 ID（必填）
+	AuthorName    string // 审核员昵称（为空时从 userRepo 读取）
+	AuthorEmail   string // 审核员邮箱
+	AvatarURL     string // 审核员头像
+	Body          string // 回复正文（纯文本）
+	ApproveParent bool   // 为 true 时同步将非 approved 的父评论审核通过
+	IPHash        string
+	UserAgent     string
+}
+
+// AdminReplyResult 后台管理员回复结果。
+type AdminReplyResult struct {
+	// Reply 新建的回复评论（已自动置为 approved）
+	Reply CommentDTO `json:"reply"`
+	// ParentApproved 本次操作是否将父评论状态更新为了 approved
+	ParentApproved bool `json:"parent_approved"`
+}
+
+// AdminReply 后台工作台直接回复评论，可选在同一事务中将父评论审核通过。
+//
+// 与前台 Create 的区别：
+//   - 始终以当前登录管理员账号署名（不硬编码“站长”），且回复直接置为 approved
+//   - 绕过站点审核开关与前台评论关闭拦截，允许审核员处理存量/待审留言
+//   - 回复批注时自动继承父评论锚点，确保前台文章页在同一批注线程内展示
+func (s *Service) AdminReply(ctx context.Context, in AdminReplyInput) (AdminReplyResult, error) {
+	if in.UserID == "" {
+		return AdminReplyResult{}, shared.Unauthorized("请先登录")
+	}
+	uid, err := shared.ParseID(in.UserID)
+	if err != nil {
+		return AdminReplyResult{}, err
+	}
+	parentID, err := shared.ParseID(in.ParentID)
+	if err != nil {
+		return AdminReplyResult{}, err
+	}
+	parent, err := s.commentRepo.FindByID(ctx, parentID)
+	if err != nil {
+		return AdminReplyResult{}, err
+	}
+	if parent.Status() == domain.StatusDeleted {
+		return AdminReplyResult{}, shared.BadRequest("已删除的评论无法回复")
+	}
+
+	body := strings.TrimSpace(in.Body)
+	if validator, ok := s.emojiLookup.(appshared.CustomEmojiContentValidator); ok {
+		if err := validator.ValidateContent(ctx, body, uid); err != nil {
+			return AdminReplyResult{}, err
+		}
+	}
+	if in.AuthorName == "" && s.userRepo != nil {
+		u, err := s.userRepo.FindByID(ctx, uid)
+		if err != nil {
+			return AdminReplyResult{}, err
+		}
+		in.AuthorName = u.Username().String()
+		in.AuthorEmail = u.Email().String()
+		if in.AvatarURL == "" {
+			in.AvatarURL = u.AvatarURL()
+		}
+	}
+
+	reply, err := domain.NewComment(domain.CreateParams{
+		ID:          shared.NewID(),
+		PostID:      parent.PostID(),
+		UserID:      &uid,
+		AuthorName:  in.AuthorName,
+		AuthorEmail: in.AuthorEmail,
+		AvatarURL:   in.AvatarURL,
+		Body:        body,
+	})
+	if err != nil {
+		return AdminReplyResult{}, err
+	}
+	reply.SetIPHash(in.IPHash)
+	reply.SetUserAgent(in.UserAgent)
+	if err := reply.SetParent(parent); err != nil {
+		return AdminReplyResult{}, err
+	}
+	if parent.Anchor() != nil {
+		reply.SetInheritedAnchor(parent.Anchor())
+	}
+	reply.Approve()
+
+	needApproveParent := in.ApproveParent && !parent.IsApproved()
+	if needApproveParent {
+		if err := s.commentRepo.SaveReplyAndApproveParent(ctx, reply, parent.ID()); err != nil {
+			return AdminReplyResult{}, err
+		}
+		s.publish(ctx, domain.NewCommentApproved(parent.ID()))
+		s.publish(ctx, domain.NewCommentAutoApproved(reply.ID()))
+	} else {
+		if err := s.commentRepo.Save(ctx, reply); err != nil {
+			return AdminReplyResult{}, err
+		}
+		s.publish(ctx, domain.NewCommentAutoApproved(reply.ID()))
+	}
+
+	dtos := []CommentDTO{toDTO(reply, nil, parent.AuthorName())}
+	if err := s.enrichOAuthIdentities(ctx, dtos, []*domain.Comment{reply, parent}); err != nil {
+		return AdminReplyResult{}, err
+	}
+	dto := dtos[0]
+	if err := s.enrichSingleEmote(ctx, &dto); err != nil {
+		return AdminReplyResult{}, err
+	}
+	return AdminReplyResult{Reply: dto, ParentApproved: needApproveParent}, nil
 }
 
 // Approve 审核通过
@@ -1169,6 +1339,68 @@ func (s *Service) enrichAdminEmotes(ctx context.Context, dtos []AdminCommentDTO)
 	}
 	for i := range dtos {
 		dtos[i].Emote = filterEmoteForBody(dtos[i].Body, emoteMap)
+	}
+	return nil
+}
+
+// resolveAdminReplyTargets 跨页补齐后台评论的被回复目标昵称与正文（后台无黑洞限制）。
+func (s *Service) resolveAdminReplyTargets(ctx context.Context, dtos []AdminCommentDTO, comments []*domain.Comment) ([]*domain.Comment, error) {
+	byID := make(map[string]*domain.Comment, len(comments))
+	for _, c := range comments {
+		byID[c.ID().String()] = c
+	}
+	missing := make([]shared.ID, 0)
+	seen := make(map[shared.ID]struct{})
+	for _, c := range comments {
+		parentID := c.ParentID()
+		if parentID == nil {
+			continue
+		}
+		if _, ok := byID[parentID.String()]; ok {
+			continue
+		}
+		if _, ok := seen[*parentID]; ok {
+			continue
+		}
+		seen[*parentID] = struct{}{}
+		missing = append(missing, *parentID)
+	}
+	if len(missing) > 0 {
+		parents, err := s.commentRepo.FindByIDs(ctx, missing)
+		if err != nil {
+			return nil, err
+		}
+		for _, parent := range parents {
+			byID[parent.ID().String()] = parent
+			comments = append(comments, parent)
+		}
+	}
+	for i := range dtos {
+		if dtos[i].ParentID == "" {
+			continue
+		}
+		if parent, ok := byID[dtos[i].ParentID]; ok {
+			dtos[i].ReplyToName = parent.AuthorName()
+			dtos[i].ParentBody = parent.Body()
+		}
+	}
+	return comments, nil
+}
+
+// enrichAdminIdentities 复用 enrichOAuthIdentities 为后台 DTO 填充真实登录渠道与注销占位。
+func (s *Service) enrichAdminIdentities(ctx context.Context, dtos []AdminCommentDTO, comments []*domain.Comment) error {
+	if s.userRepo == nil || len(dtos) == 0 || len(comments) == 0 {
+		return nil
+	}
+	base := make([]CommentDTO, len(dtos))
+	for i := range dtos {
+		base[i] = dtos[i].CommentDTO
+	}
+	if err := s.enrichOAuthIdentities(ctx, base, comments); err != nil {
+		return err
+	}
+	for i := range dtos {
+		dtos[i].CommentDTO = base[i]
 	}
 	return nil
 }

@@ -32,6 +32,7 @@ import (
 	journalhttp "blog-api/internal/interfaces/http/handler/journal"
 	linkpreviewhttp "blog-api/internal/interfaces/http/handler/linkpreview"
 	mediahttp "blog-api/internal/interfaces/http/handler/media"
+	moderationhttp "blog-api/internal/interfaces/http/handler/moderation"
 	musichttp "blog-api/internal/interfaces/http/handler/music"
 	notehttp "blog-api/internal/interfaces/http/handler/note"
 	notificationhttp "blog-api/internal/interfaces/http/handler/notification"
@@ -101,6 +102,7 @@ type Deps struct {
 	Music                  *musichttp.Handler
 	Presence               *presencehttp.Handler
 	PresenceIngest         *presencehttp.IngestHandler
+	Moderation             *moderationhttp.Handler
 	Window                 *windowhttp.Handler
 	RoadmapRelations       *roadmaphttp.RelationHandler
 	Comment                *commenthttp.Handler

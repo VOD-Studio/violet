@@ -31,6 +31,12 @@ func commentToPO(c *comment.Comment) (model.Comment, error) {
 	} else {
 		picturesJSON = []byte("[]")
 	}
+	var hitsJSON []byte
+	if len(c.ModerationHits()) > 0 {
+		hitsJSON, _ = json.Marshal(c.ModerationHits())
+	} else {
+		hitsJSON = []byte("[]")
+	}
 	var parentID *interface{}
 	_ = parentID
 
@@ -40,6 +46,7 @@ func commentToPO(c *comment.Comment) (model.Comment, error) {
 		AuthorURL: c.AuthorURL(), AvatarURL: c.AvatarURL(),
 		Body: c.Body(), Pictures: picturesJSON,
 		Status: c.Status(), IPHash: c.IPHash(), UserAgent: c.UserAgent(), IsAI: c.IsAI(),
+		ModerationHits: hitsJSON,
 	}
 	po.PostID = c.PostID().UUID()
 	if p := c.ParentID(); p != nil {
@@ -100,7 +107,7 @@ func commentToDomain(po model.Comment) (*comment.Comment, error) {
 			BlockHashSync: derefStr(po.AnchorBlockTextHash),
 		}
 	}
-	return comment.ReconstructComment(
+	c := comment.ReconstructComment(
 		domainshared.MustParseID(po.ID.String()),
 		domainshared.MustParseID(po.PostID.String()),
 		userID,
@@ -109,7 +116,14 @@ func commentToDomain(po model.Comment) (*comment.Comment, error) {
 		po.AuthorName, po.AuthorEmail, po.AuthorURL, po.AvatarURL,
 		po.Body, pictures, po.Status, po.IPHash, po.UserAgent, po.IsAI,
 		po.CreatedAt, po.UpdatedAt,
-	), nil
+	)
+	if len(po.ModerationHits) > 0 {
+		var hits []comment.ModerationHit
+		if err := json.Unmarshal(po.ModerationHits, &hits); err == nil && len(hits) > 0 {
+			c.SetModerationHits(hits)
+		}
+	}
+	return c, nil
 }
 
 // derefStr 安全解引用 *string，nil 返回空串。
@@ -374,6 +388,50 @@ func (r *CommentRepository) CountPending(ctx context.Context) (int64, error) {
 	return count, nil
 }
 
+// CountByStatus 按审核状态汇总评论数量（支持叠加 anchor 维度筛选）
+func (r *CommentRepository) CountByStatus(ctx context.Context, anchorFilter comment.AnchorFilter) (comment.StatusCounts, error) {
+	query := r.db.WithContext(ctx).Model(&model.Comment{})
+	switch anchorFilter {
+	case comment.AnchorFilterFree:
+		query = query.Where("anchor_block_id IS NULL")
+	case comment.AnchorFilterAnnotation:
+		query = query.Where("anchor_block_id IS NOT NULL")
+	}
+	var rows []struct {
+		Status string `gorm:"column:status"`
+		Count  int64  `gorm:"column:count"`
+	}
+	if err := query.Select("status, COUNT(*) AS count").Group("status").Scan(&rows).Error; err != nil {
+		return comment.StatusCounts{}, domainshared.Internal("统计评论状态分布失败", err)
+	}
+	var counts comment.StatusCounts
+	for _, row := range rows {
+		counts.All += row.Count
+		switch row.Status {
+		case comment.StatusPending:
+			counts.Pending = row.Count
+		case comment.StatusApproved:
+			counts.Approved = row.Count
+		case comment.StatusSpam:
+			counts.Spam = row.Count
+		case comment.StatusDeleted:
+			counts.Deleted = row.Count
+		}
+	}
+	return counts, nil
+}
+
+// CountApprovedByUser 统计指定登录用户历史已过审评论数（用于信任免审）
+func (r *CommentRepository) CountApprovedByUser(ctx context.Context, userID domainshared.ID) (int64, error) {
+	var count int64
+	if err := r.db.WithContext(ctx).Model(&model.Comment{}).
+		Where("created_by = ? AND status = ?", userID.UUID(), comment.StatusApproved).
+		Count(&count).Error; err != nil {
+		return 0, domainshared.Internal("统计用户历史过审评论失败", err)
+	}
+	return count, nil
+}
+
 // commentWithPostRow 用于 join posts 表的查询结果
 type commentWithPostRow struct {
 	model.Comment
@@ -513,19 +571,25 @@ func (r *CommentRepository) FindByIDWithPost(ctx context.Context, id domainshare
 	return rowToCommentWithPost(row)
 }
 
-// BatchUpdateStatus 批量更新评论状态，返回受影响行数
-func (r *CommentRepository) BatchUpdateStatus(ctx context.Context, ids []domainshared.ID, status string) (int64, error) {
-	uuids := make([]interface{}, len(ids))
+// BatchUpdateStatus 以同一条 UPDATE 判定状态转换并返回实际被修改的评论 ID。
+func (r *CommentRepository) BatchUpdateStatus(ctx context.Context, ids []domainshared.ID, status string) ([]domainshared.ID, error) {
+	uuids := make([]uuid.UUID, len(ids))
 	for i, id := range ids {
 		uuids[i] = id.UUID()
 	}
-	result := r.db.WithContext(ctx).Model(&model.Comment{}).
-		Where("id IN ?", uuids).
-		Updates(map[string]any{"status": status, "updated_at": time.Now()})
-	if result.Error != nil {
-		return 0, domainshared.Internal("批量更新评论状态失败", result.Error)
+	var updated []uuid.UUID
+	err := r.db.WithContext(ctx).Raw(`
+		UPDATE comments SET status = ?, updated_at = ?
+		WHERE id IN ? AND status <> ?
+		RETURNING id`, status, time.Now(), uuids, status).Scan(&updated).Error
+	if err != nil {
+		return nil, domainshared.Internal("批量更新评论状态失败", err)
 	}
-	return result.RowsAffected, nil
+	changed := make([]domainshared.ID, len(updated))
+	for i, id := range updated {
+		changed[i] = domainshared.IDFromUUID(id)
+	}
+	return changed, nil
 }
 
 func (r *CommentRepository) Save(ctx context.Context, c *comment.Comment) error {
@@ -537,6 +601,29 @@ func (r *CommentRepository) Save(ctx context.Context, c *comment.Comment) error 
 		return domainshared.Internal("保存评论失败", err)
 	}
 	return nil
+}
+
+// SaveReplyAndApproveParent 在同一事务内通过父评论并保存回复。
+func (r *CommentRepository) SaveReplyAndApproveParent(ctx context.Context, reply *comment.Comment, parentID domainshared.ID) error {
+	po, err := commentToPO(reply)
+	if err != nil {
+		return err
+	}
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		res := tx.Model(&model.Comment{}).
+			Where("id = ?", parentID.UUID()).
+			Updates(map[string]any{"status": comment.StatusApproved, "updated_at": time.Now()})
+		if res.Error != nil {
+			return domainshared.Internal("更新父评论状态失败", res.Error)
+		}
+		if res.RowsAffected == 0 {
+			return comment.ErrNotFound
+		}
+		if err := tx.Create(&po).Error; err != nil {
+			return domainshared.Internal("保存管理员回复失败", err)
+		}
+		return nil
+	})
 }
 
 func (r *CommentRepository) UpdateStatus(ctx context.Context, id domainshared.ID, status string) error {

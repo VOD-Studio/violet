@@ -122,7 +122,27 @@ export interface Comment {
 }
 
 /**
- * AdminComment - 后台评论读模型，含所属文章信息
+ * CommentModerationHit - 评论提交时命中的真实风控规则摘要
+ *
+ * 对应后端 domain/comment/entity.go 的 ModerationHit，仅随 AdminComment 返回。
+ */
+export interface CommentModerationHit {
+	/** 触发来源：local（本地规则快照）或 llm（语义复核） */
+	source: string;
+	/** 命中维度：word / regex / link_limit / blacklist */
+	rule_type: string;
+	/** 分类标签：prohibited / ad / abuse / blacklist / custom */
+	category: string;
+	/** 命中的输入字段名 */
+	field?: string;
+	/** 面向审核员的命中原因说明 */
+	label: string;
+	/** 触发该命中的处置动作 */
+	action: string;
+}
+
+/**
+ * AdminComment - 后台评论读模型，含所属文章信息、跨页回复上下文与真实风控命中
  *
  * 对应 application/comment/service.go 的 AdminCommentDTO。
  * post_id 继承自 Comment。
@@ -132,4 +152,12 @@ export interface AdminComment extends Comment {
 	post_title: string;
 	/** 所属文章 slug */
 	post_slug: string;
+	/** 被回复父评论正文（仅回复评论且父评论存在时返回，支持跨页查询） */
+	parent_body?: string;
+	/** 提交时真实命中的风控规则列表；无命中时省略 */
+	moderation_hits?: CommentModerationHit[];
+	/** 该评论是否记录了 IP 哈希（用于控制工作台一键拉黑按钮可用性，不暴露原值） */
+	has_ip_hash?: boolean;
+	/** 该评论是否记录了作者邮箱（用于控制工作台一键拉黑按钮可用性，不暴露原值） */
+	has_email?: boolean;
 }

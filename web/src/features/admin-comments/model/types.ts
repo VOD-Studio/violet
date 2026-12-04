@@ -8,6 +8,7 @@
 import type {
 	AdminComment,
 	Comment,
+	CommentModerationHit,
 	CommentPicture,
 	CommentStatus,
 } from "@entities/comment/model/types";
@@ -29,7 +30,43 @@ export interface CommentListQuery extends PageQuery {
 
 // 领域读模型转出
 // 复用前台 CommentType，避免重复定义
-export type { AdminComment, Comment, CommentPicture, CommentStatus, CommentType };
+export type {
+	AdminComment,
+	Comment,
+	CommentModerationHit,
+	CommentPicture,
+	CommentStatus,
+	CommentType,
+};
+
+/** 后台评论按审核状态的聚合计数（可叠加 type 筛选）。 */
+export interface CommentStatusCounts {
+	all: number;
+	pending: number;
+	approved: number;
+	spam: number;
+	deleted: number;
+}
+
+/** 管理员在审核工作台直接回复评论的请求载荷。 */
+export interface AdminReplyRequest {
+	body: string;
+	/** 为 true 时在服务端同一事务中同步将父评论置为 approved。 */
+	approve_parent?: boolean;
+}
+
+/** 管理员直接回复接口返回结果。 */
+export interface AdminReplyResult {
+	reply: Comment;
+	/** 本次操作是否同步将父评论状态更新为 approved。 */
+	parent_approved: boolean;
+}
+
+/** 从评论审核工作台一键拉黑作者的请求载荷。 */
+export interface BlacklistCommentAuthorRequest {
+	kind: "ip_hash" | "email" | "email_domain";
+	reason?: string;
+}
 
 /**
  * BatchUpdateCommentsRequest - 批量更新评论状态请求体

@@ -13,6 +13,7 @@ import (
 
 	appcomment "blog-api/internal/application/comment"
 	domaincomment "blog-api/internal/domain/comment"
+	domainmod "blog-api/internal/domain/moderation"
 	domainpost "blog-api/internal/domain/post"
 	"blog-api/internal/domain/shared"
 	domainuser "blog-api/internal/domain/user"
@@ -35,8 +36,11 @@ type commentService interface {
 	ListAll(ctx context.Context, status string, anchorFilter domaincomment.AnchorFilter, page, limit int) ([]appcomment.AdminCommentDTO, int64, error)
 	ListLatest(ctx context.Context, limit int) ([]appcomment.AdminCommentDTO, error)
 	CountPending(ctx context.Context) (int64, error)
+	CountByStatus(ctx context.Context, anchorFilter domaincomment.AnchorFilter) (domaincomment.StatusCounts, error)
 	GetDetail(ctx context.Context, id string) (appcomment.AdminCommentDTO, error)
 	BatchUpdateStatus(ctx context.Context, ids []string, status string) (int64, error)
+	AdminReply(ctx context.Context, in appcomment.AdminReplyInput) (appcomment.AdminReplyResult, error)
+	BlacklistAuthor(ctx context.Context, commentID string, kind domainmod.BlacklistKind, reason string) (domainmod.BlacklistEntry, error)
 	Approve(ctx context.Context, id string) error
 	MarkSpam(ctx context.Context, id string) error
 	Delete(ctx context.Context, id string) error
@@ -239,6 +243,17 @@ func (h *Handler) CountPending(w http.ResponseWriter, r *http.Request) {
 	response.RespondOK(w, map[string]any{"count": count})
 }
 
+// CountByStatus 按审核状态汇总评论数量（后台审核工作台标签计数，支持 ?type=all|free|annotation）
+func (h *Handler) CountByStatus(w http.ResponseWriter, r *http.Request) {
+	anchorFilter := mapAdminCommentType(r.URL.Query().Get("type"))
+	counts, err := h.svc.CountByStatus(r.Context(), anchorFilter)
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, counts)
+}
+
 // GetDetail 获取评论详情（后台管理，含所属文章）
 func (h *Handler) GetDetail(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
@@ -416,6 +431,84 @@ func hashIP(ip string) string {
 	}
 	sum := sha256.Sum256([]byte(ip))
 	return hex.EncodeToString(sum[:])
+}
+
+type adminReplyRequest struct {
+	Body          string `json:"body" validate:"required"`
+	ApproveParent bool   `json:"approve_parent"`
+}
+
+// AdminReply 后台审核员回复评论（可选同步将父评论审核通过）
+func (h *Handler) AdminReply(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var req adminReplyRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	if err := h.validate.Struct(req); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	userID := interfacesmw.GetUserIDFromContext(r)
+	if userID == "" {
+		response.RespondError(w, r, shared.Unauthorized("请先登录"))
+		return
+	}
+	in := appcomment.AdminReplyInput{
+		ParentID:      id,
+		UserID:        userID,
+		Body:          req.Body,
+		ApproveParent: req.ApproveParent,
+		IPHash:        hashIP(middleware.GetClientIP(r)),
+		UserAgent:     r.UserAgent(),
+	}
+	if h.users != nil {
+		uid, err := shared.ParseID(userID)
+		if err != nil {
+			response.RespondError(w, r, err)
+			return
+		}
+		u, err := h.users.FindByID(r.Context(), uid)
+		if err != nil {
+			response.RespondError(w, r, err)
+			return
+		}
+		in.AuthorName = u.Username().String()
+		in.AuthorEmail = u.Email().String()
+		in.AvatarURL = u.AvatarURL()
+	}
+	res, err := h.svc.AdminReply(r.Context(), in)
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondCreated(w, res)
+}
+
+type blacklistAuthorRequest struct {
+	Kind   domainmod.BlacklistKind `json:"kind" validate:"required,oneof=ip_hash email email_domain"`
+	Reason string                  `json:"reason"`
+}
+
+// BlacklistAuthor 将评论作者的 IP Hash / 邮箱 / 邮箱域名一键加入内容风控黑名单。
+func (h *Handler) BlacklistAuthor(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var req blacklistAuthorRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	if err := h.validate.Struct(req); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	entry, err := h.svc.BlacklistAuthor(r.Context(), id, req.Kind, req.Reason)
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondCreated(w, entry)
 }
 
 // Approve 审核通过
