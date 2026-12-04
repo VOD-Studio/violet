@@ -2,6 +2,7 @@ package resume
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -260,6 +261,12 @@ func TestShareServicePasscodePrivacyIsolationAndPDFCache(t *testing.T) {
 	assert.Equal(t, "alice_share", memberDetail.Owner.Username)
 	require.Len(t, memberDetail.Resumes, 1)
 	assert.Equal(t, int64(1), memberDetail.ActiveShareCount)
+	require.Len(t, memberDetail.ShareLinks, 2)
+	for _, sm := range memberDetail.ShareLinks {
+		assert.NotEqual(t, shareA.Token, sm.TokenPreview, "member detail must never expose raw share bearer token")
+		assert.NotEqual(t, shareB.Token, sm.TokenPreview, "member detail must never expose raw share bearer token")
+		assert.Contains(t, sm.TokenPreview, "••••")
+	}
 
 	// GetRendererHealth 应带回真实缓存文件数与字节数（前面已渲染 shareA 与 shareB 两份 PDF）。
 	health := exportSvc.GetRendererHealth(ctx)
@@ -273,4 +280,101 @@ func TestShareServicePasscodePrivacyIsolationAndPDFCache(t *testing.T) {
 	memberDetailAfter, err := svc.AdminGetMemberDetail(ctx, alice.GetID().String())
 	require.NoError(t, err)
 	assert.Equal(t, int64(0), memberDetailAfter.ActiveShareCount)
+}
+
+type failingRevokeShareRepo struct {
+	domainresume.ShareLinkRepository
+	err error
+}
+
+func (f failingRevokeShareRepo) RevokeAllByResume(context.Context, shared.ID, time.Time) (int64, error) {
+	return 0, f.err
+}
+
+type failingRevokeUnitOfWork struct {
+	inner     *gormrepo.ResumeUnitOfWork
+	revokeErr error
+}
+
+func (u failingRevokeUnitOfWork) WithinTransaction(
+	ctx context.Context,
+	fn func(ctx context.Context, repo domainresume.Repository, revRepo domainresume.RevisionRepository, shareRepo domainresume.ShareLinkRepository) error,
+) error {
+	return u.inner.WithinTransaction(ctx, func(txCtx context.Context, repo domainresume.Repository, revRepo domainresume.RevisionRepository, shareRepo domainresume.ShareLinkRepository) error {
+		return fn(txCtx, repo, revRepo, failingRevokeShareRepo{ShareLinkRepository: shareRepo, err: u.revokeErr})
+	})
+}
+
+func (u failingRevokeUnitOfWork) WithinCreationQuota(ctx context.Context, ownerID shared.ID, limit int, create func(domainresume.Repository) error) error {
+	return u.inner.WithinCreationQuota(ctx, ownerID, limit, create)
+}
+
+func TestAdminUnpublish_RollsBackWhenShareRevocationFails(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:resume_admin_unpublish_rollback_test?mode=memory&cache=shared"), &gorm.Config{})
+	require.NoError(t, err)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	sqlDB.SetMaxOpenConns(1)
+	require.NoError(t, db.AutoMigrate(
+		&model.Resume{},
+		&model.ResumeRevision{},
+		&model.ResumeShareLink{},
+	))
+	require.NoError(t, db.Exec("CREATE TABLE users (id TEXT PRIMARY KEY)").Error)
+
+	repo := gormrepo.NewResumeRepository(db)
+	revRepo := gormrepo.NewResumeRevisionRepository(db)
+	shareRepo := gormrepo.NewResumeShareLinkRepository(db)
+	baseUOW := gormrepo.NewResumeUnitOfWork(db)
+	users := &memUserRepo{
+		byID:       map[shared.ID]*domainuser.User{},
+		byUsername: map[string]*domainuser.User{},
+	}
+	settings := &memSettingsStore{data: map[string]string{}}
+	bus := &recordingEventBus{}
+
+	// 先正常创建、发布、设为公开主简历并签发一条私密短链。
+	setupSvc := NewService(repo, revRepo, baseUOW, users, settings, bus)
+	setupSvc.SetShareLinkRepository(shareRepo)
+	shareSvc := NewShareService(repo, shareRepo, users, []byte("test-signing-key-32-bytes-minimum!!"))
+
+	alice := newTestUser(t, "alice_rollback", "alice_rollback@example.com")
+	require.NoError(t, db.Exec("INSERT INTO users (id) VALUES (?)", alice.GetID().String()).Error)
+	users.byID[alice.GetID()] = alice
+	users.byUsername["alice_rollback"] = alice
+
+	ctx := context.Background()
+	created, err := setupSvc.Create(ctx, CreateInput{OwnerID: alice.GetID().String(), Title: "回滚测试简历"})
+	require.NoError(t, err)
+	doc := created.DraftDoc
+	doc.Basics.Name = "回滚测试用户"
+	doc.Basics.SummaryMD = "用于验证管理员下架短链吊销失败时的事务回滚"
+	saved, err := setupSvc.Save(ctx, SaveInput{
+		OwnerID: alice.GetID().String(), ResumeID: created.ID, ExpectedVersion: created.Version,
+		Title: "回滚测试简历", Locale: "zh-CN", TemplateID: created.TemplateID,
+		ThemeConfig: created.ThemeConfig, DraftDoc: doc,
+	})
+	require.NoError(t, err)
+	pub, err := setupSvc.Publish(ctx, PublishInput{OwnerID: alice.GetID().String(), ResumeID: created.ID, ExpectedVersion: saved.Version})
+	require.NoError(t, err)
+	_, err = setupSvc.SetPrimary(ctx, SetPrimaryInput{OwnerID: alice.GetID().String(), ResumeID: created.ID, ExpectedVersion: pub.Version, Enabled: true})
+	require.NoError(t, err)
+	share, err := shareSvc.CreateShare(ctx, CreateShareInput{OwnerID: alice.GetID().String(), ResumeID: created.ID, Label: "有效短链"})
+	require.NoError(t, err)
+
+	// 注入短链吊销失败的 UoW，执行 AdminUnpublish 必须返回错误并完整回滚简历下架与审计事件。
+	failingSvc := NewService(repo, revRepo, failingRevokeUnitOfWork{inner: baseUOW, revokeErr: errors.New("db write failed")}, users, settings, bus)
+	failingSvc.SetShareLinkRepository(shareRepo)
+	err = failingSvc.AdminUnpublish(ctx, created.ID, "测试事务回滚")
+	require.Error(t, err)
+
+	after, err := setupSvc.GetMine(ctx, alice.GetID().String(), created.ID)
+	require.NoError(t, err)
+	assert.True(t, after.IsPublished, "resume must remain published when share revocation rolls back")
+	assert.True(t, after.IsPrimaryPublic, "resume must remain primary public when share revocation rolls back")
+	assert.Empty(t, bus.events, "must not publish takedown audit event when transaction rolls back")
+
+	view, err := shareSvc.GetSharedResume(ctx, share.Token, "")
+	require.NoError(t, err)
+	assert.NotNil(t, view.Resume)
 }

@@ -274,7 +274,7 @@ func (s *Service) Publish(ctx context.Context, input PublishInput) (DetailDTO, e
 	}
 
 	var updated *domainresume.Resume
-	err = s.uow.WithinTransaction(ctx, func(txCtx context.Context, repo domainresume.Repository, revRepo domainresume.RevisionRepository) error {
+	err = s.uow.WithinTransaction(ctx, func(txCtx context.Context, repo domainresume.Repository, revRepo domainresume.RevisionRepository, _ domainresume.ShareLinkRepository) error {
 		r, findErr := findOwnedFromRepo(txCtx, repo, ownerID, resumeID)
 		if findErr != nil {
 			return findErr
@@ -319,7 +319,7 @@ func (s *Service) SetPrimary(ctx context.Context, input SetPrimaryInput) (Detail
 	}
 
 	var updated *domainresume.Resume
-	err = s.uow.WithinTransaction(ctx, func(txCtx context.Context, repo domainresume.Repository, _ domainresume.RevisionRepository) error {
+	err = s.uow.WithinTransaction(ctx, func(txCtx context.Context, repo domainresume.Repository, _ domainresume.RevisionRepository, _ domainresume.ShareLinkRepository) error {
 		r, findErr := findOwnedFromRepo(txCtx, repo, ownerID, resumeID)
 		if findErr != nil {
 			return findErr
@@ -693,7 +693,7 @@ func (s *Service) AdminGetMemberDetail(ctx context.Context, userIDStr string) (A
 				shareItems = append(shareItems, AdminMemberShareMetaDTO{
 					ID:             lk.ID().String(),
 					ResumeID:       lk.ResumeID().String(),
-					Token:          lk.Token(),
+					TokenPreview:   redactShareToken(lk.Token()),
 					Label:          lk.Label(),
 					HasPasscode:    lk.HasPasscode(),
 					AllowPDF:       lk.AllowPDF(),
@@ -718,30 +718,50 @@ func (s *Service) AdminGetMemberDetail(ctx context.Context, userIDStr string) (A
 	}, nil
 }
 
-// AdminUnpublish 管理员紧急下架某份违规公开简历，同步停用其全部私密短链并发布审计事件。
+// redactShareToken 将私密短链令牌脱敏为不可复原的前缀预览，避免只读治理权限（resume:view）泄露可访问的 bearer token。
+func redactShareToken(token string) string {
+	cleaned := strings.TrimSpace(token)
+	if len(cleaned) < 8 {
+		return "••••"
+	}
+	return cleaned[:4] + "••••"
+}
+
+// AdminUnpublish 管理员紧急下架某份违规公开简历，同事务停用其全部私密短链并发布审计事件。
 func (s *Service) AdminUnpublish(ctx context.Context, resumeIDStr, reason string) error {
 	resumeID, err := shared.ParseID(resumeIDStr)
 	if err != nil {
 		return domainresume.ErrNotFound
 	}
-	r, err := s.repo.FindByID(ctx, resumeID)
+	now := s.now()
+	var updated *domainresume.Resume
+	err = s.uow.WithinTransaction(ctx, func(txCtx context.Context, repo domainresume.Repository, _ domainresume.RevisionRepository, shareRepo domainresume.ShareLinkRepository) error {
+		r, findErr := repo.FindByID(txCtx, resumeID)
+		if findErr != nil {
+			return findErr
+		}
+		expectedVersion := r.Version()
+		if unpubErr := r.UnpublishByAdmin(reason, now); unpubErr != nil {
+			return unpubErr
+		}
+		if saveErr := repo.SaveWithVersion(txCtx, r, expectedVersion); saveErr != nil {
+			return saveErr
+		}
+		// 下架公开主简历时在同一事务内停用该简历名下全部私密分享短链（恢复公开不会自动恢复短链）；
+		// 若短链吊销失败，事务整体回滚并返回错误，避免出现已下架但旧短链可在重发后复活的半完成状态。
+		if s.shares != nil && shareRepo != nil {
+			if _, revErr := shareRepo.RevokeAllByResume(txCtx, resumeID, now); revErr != nil {
+				return shared.Internal("停用简历私密分享短链失败", revErr)
+			}
+		}
+		updated = r
+		return nil
+	})
 	if err != nil {
 		return err
 	}
-	now := s.now()
-	expectedVersion := r.Version()
-	if err := r.UnpublishByAdmin(reason, now); err != nil {
-		return err
-	}
-	if err := s.repo.SaveWithVersion(ctx, r, expectedVersion); err != nil {
-		return err
-	}
-	// 下架公开主简历时一并停用该简历名下全部私密分享短链（恢复公开不会自动恢复短链）。
-	if s.shares != nil {
-		_, _ = s.shares.RevokeAllByResume(ctx, resumeID, now)
-	}
-	if s.bus != nil {
-		if events := r.PullEvents(); len(events) > 0 {
+	if s.bus != nil && updated != nil {
+		if events := updated.PullEvents(); len(events) > 0 {
 			_ = s.bus.Publish(ctx, events)
 		}
 	}

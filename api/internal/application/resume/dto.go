@@ -137,11 +137,12 @@ type AdminMemberResumeMetaDTO struct {
 	UpdatedAt       time.Time `json:"updated_at"`
 }
 
-// AdminMemberShareMetaDTO 后台成员详情抽屉中的只读私密短链统计（不含访问码哈希，后台不可单独吊销）。
+// AdminMemberShareMetaDTO 后台成员详情抽屉中的只读私密短链统计（不含完整短链令牌与访问码哈希，后台不可单独吊销）。
 type AdminMemberShareMetaDTO struct {
-	ID             string  `json:"id"`
-	ResumeID       string  `json:"resume_id"`
-	Token          string  `json:"token"`
+	ID       string `json:"id"`
+	ResumeID string `json:"resume_id"`
+	// TokenPreview 脱敏后的短链前缀预览（如 `aB3d••••`），仅用于人工核对，不可拼出有效访问路径。
+	TokenPreview   string  `json:"token_preview"`
 	Label          string  `json:"label"`
 	HasPasscode    bool    `json:"has_passcode"`
 	AllowPDF       bool    `json:"allow_pdf"`

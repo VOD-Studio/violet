@@ -3,6 +3,7 @@ package resume
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"strings"
 	"time"
@@ -20,12 +21,14 @@ const (
 	MaxShareLabelLength = 120
 	// MinSharePasscodeLength 分享链接访问码最小长度。
 	MinSharePasscodeLength = 4
-	// MaxSharePasscodeLength 分享链接访问码最大长度（遵循 bcrypt 72 字节上限以内）。
+	// MaxSharePasscodeLength 分享链接访问码最大字符数（通过 SHA-256 预哈希绕过 bcrypt 72 字节上限）。
 	MaxSharePasscodeLength = 64
 	// ShareTokenRandomBytes 短链 token 随机熵字节数（24 字节 = 192 bit，base64url 编码为 32 字符）。
 	ShareTokenRandomBytes = 24
 	// sharePasscodeBcryptCost 访问码哈希成本（兼顾校验响应速度与离线抗爆破）。
 	sharePasscodeBcryptCost = 10
+	// sharePasscodeHashPrefix 标识经 SHA-256 预哈希再做 bcrypt 的存储格式，避免多字节 Unicode 访问码触发 bcrypt 72 字节限制。
+	sharePasscodeHashPrefix = "sha256-bcrypt:"
 )
 
 // 私密短链分享相关领域错误。
@@ -85,7 +88,16 @@ func GenerateShareToken() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(buf), nil
 }
 
-// HashSharePasscode 校验访问码长度并生成 bcrypt 哈希；空串返回空串（无访问码）。
+// passcodeBcryptDigest 对访问码做 SHA-256 预哈希并 base64 编码为固定 44 字节 ASCII 串，
+// 使任意 4–64 字符的 Unicode 访问码（含中文、Emoji 等超过 72 UTF-8 字节的输入）均不触发 bcrypt 72 字节上限且无 NUL 截断风险。
+func passcodeBcryptDigest(code string) []byte {
+	sum := sha256.Sum256([]byte(code))
+	out := make([]byte, base64.StdEncoding.EncodedLen(len(sum)))
+	base64.StdEncoding.Encode(out, sum[:])
+	return out
+}
+
+// HashSharePasscode 校验访问码字符数并生成预哈希 bcrypt 凭证；空串返回空串（无访问码）。
 func HashSharePasscode(raw string) (string, error) {
 	code := strings.TrimSpace(raw)
 	if code == "" {
@@ -95,11 +107,11 @@ func HashSharePasscode(raw string) (string, error) {
 	if n < MinSharePasscodeLength || n > MaxSharePasscodeLength {
 		return "", shared.Validation("访问码长度需在 4 到 64 个字符之间")
 	}
-	hashed, err := bcrypt.GenerateFromPassword([]byte(code), sharePasscodeBcryptCost)
+	hashed, err := bcrypt.GenerateFromPassword(passcodeBcryptDigest(code), sharePasscodeBcryptCost)
 	if err != nil {
 		return "", err
 	}
-	return string(hashed), nil
+	return sharePasscodeHashPrefix + string(hashed), nil
 }
 
 // NewShareLink 创建一条新的简历私密分享短链。
@@ -206,13 +218,19 @@ func (s *ShareLink) IsActive(now time.Time) bool {
 	return !s.IsRevoked() && !s.IsExpired(now)
 }
 
-// VerifyPasscode 校验访客提交的访问码是否匹配。
+// VerifyPasscode 校验访客提交的访问码是否匹配（兼容历史裸 bcrypt 哈希与新版 sha256-bcrypt 前缀格式）。
 func (s *ShareLink) VerifyPasscode(raw string) bool {
 	if !s.HasPasscode() {
 		return true
 	}
 	code := strings.TrimSpace(raw)
 	if code == "" {
+		return false
+	}
+	if rawHash, ok := strings.CutPrefix(s.passcodeHash, sharePasscodeHashPrefix); ok {
+		return bcrypt.CompareHashAndPassword([]byte(rawHash), passcodeBcryptDigest(code)) == nil
+	}
+	if len(code) > 72 {
 		return false
 	}
 	return bcrypt.CompareHashAndPassword([]byte(s.passcodeHash), []byte(code)) == nil

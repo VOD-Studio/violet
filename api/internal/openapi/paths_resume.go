@@ -314,7 +314,7 @@ func registerResumePaths(t *openapi3.T) {
 	registerSchema(t, "ResumeAdminMemberShareMetaDTO", openapi3.Schemas{
 		"id":               reqStr("私密短链 UUID"),
 		"resume_id":        reqStr("归属简历 UUID"),
-		"token":            reqStr("短链令牌"),
+		"token_preview":    reqStr("脱敏后的短链前缀预览（不可用于构造可访问路径）"),
 		"label":            optStr("备注标签"),
 		"has_passcode":     optBool("是否设有访问码"),
 		"allow_pdf":        optBool("是否允许下载 PDF"),
@@ -324,7 +324,7 @@ func registerResumePaths(t *openapi3.T) {
 		"view_count":       optInt64("累计浏览次数"),
 		"download_count":   optInt64("累计 PDF 下载次数"),
 		"last_accessed_at": nullableStr("最近访问时间 RFC3339"),
-	}, "id", "resume_id", "token", "has_passcode", "allow_pdf", "is_active", "view_count", "download_count")
+	}, "id", "resume_id", "token_preview", "has_passcode", "allow_pdf", "is_active", "view_count", "download_count")
 
 	registerSchema(t, "ResumeAdminMemberDetailDTO", openapi3.Schemas{
 		"owner":              optRef("成员展示信息", "ResumePublicOwnerDTO"),
