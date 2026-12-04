@@ -61,6 +61,7 @@ var rateBindings = map[string]rateBinding{
 	"window-knock":        {"敲窗", "hashed_ip", 3600, 1},
 	"image_processing":    {"图片处理与读取", "ip", 60, 60},
 	"resume-pdf-download": {"简历 PDF 下载", "ip", 60, 60},
+	"resume-share-verify": {"简历分享访问码校验", "ip", 60, 5},
 }
 
 func (d *Deps) limit(id string, endpoints ...string) func(http.Handler) http.Handler {

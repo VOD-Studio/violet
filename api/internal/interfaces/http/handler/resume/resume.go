@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"blog-api/config"
 	appresume "blog-api/internal/application/resume"
 	domainresume "blog-api/internal/domain/resume"
 	"blog-api/internal/domain/shared"
@@ -68,16 +69,32 @@ type resumeService interface {
 
 // Handler 处理简历相关的所有 HTTP 请求。
 type Handler struct {
-	service  resumeService
-	exporter resumeExportService
+	service   resumeService
+	exporter  resumeExportService
+	shares    resumeShareService
+	cookieCfg config.CookieConfig
 }
 
-func NewHandler(service *appresume.Service, exporter *appresume.ExportService) *Handler {
+func NewHandler(
+	service *appresume.Service,
+	exporter *appresume.ExportService,
+	shares *appresume.ShareService,
+	cookieCfg config.CookieConfig,
+) *Handler {
 	var exp resumeExportService
 	if exporter != nil {
 		exp = exporter
 	}
-	return &Handler{service: service, exporter: exp}
+	var sh resumeShareService
+	if shares != nil {
+		sh = shares
+	}
+	return &Handler{
+		service:   service,
+		exporter:  exp,
+		shares:    sh,
+		cookieCfg: cookieCfg,
+	}
 }
 
 type createRequest struct {

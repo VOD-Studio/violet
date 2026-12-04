@@ -108,6 +108,7 @@ func (l *RedisRenderRateLimiter) Allow(ctx context.Context, identity string, aut
 type ExportService struct {
 	repo         domainresume.Repository
 	pdfRepo      domainresume.PDFExportRepository
+	shares       domainresume.ShareLinkRepository
 	users        domainuser.UserRepository
 	settings     domainsettings.SettingsStore
 	renderer     domainresume.PDFRenderer
@@ -243,6 +244,47 @@ func (s *ExportService) ExportUserPublicPDF(ctx context.Context, rawUsername, cl
 	res, err := s.renderOrCached(ctx, r.GetID(), payload, s.publishedTTL, clientIdentity, authenticated)
 	if err != nil {
 		return PDFDownloadResult{}, err
+	}
+	res.Filename = buildPDFFilename(maskedDoc.Basics.Name, r.Title(), false)
+	res.IsDraft = false
+	res.ResumeID = r.GetID().String()
+	return res, nil
+}
+
+// SetShareLinkRepository 绑定私密短链仓储，用于在短链 PDF 导出成功后累加下载计数。
+func (s *ExportService) SetShareLinkRepository(shares domainresume.ShareLinkRepository) {
+	s.shares = shares
+}
+
+// ExportSharedPDF 导出私密分享短链对应的脱敏版 PDF。
+// 严格应用该短链自身的 PrivacyMask 与页脚水印，使不同脱敏组合天然拥有独立内容寻址缓存键。
+func (s *ExportService) ExportSharedPDF(
+	ctx context.Context,
+	link *domainresume.ShareLink,
+	r *domainresume.Resume,
+	clientIdentity string,
+	authenticated bool,
+) (PDFDownloadResult, error) {
+	if link == nil || r == nil || r.PublishedDoc() == nil {
+		return PDFDownloadResult{}, domainresume.ErrShareNotFound
+	}
+	if !link.AllowPDF() {
+		return PDFDownloadResult{}, domainresume.ErrPDFNotAllowed
+	}
+	maskedDoc := domainresume.ApplyPrivacyMask(*r.PublishedDoc(), link.PrivacyMask())
+	payload := domainresume.PDFRenderPayload{
+		Document:    maskedDoc,
+		TemplateID:  r.TemplateID(),
+		ThemeConfig: r.ThemeConfig(),
+		Locale:      r.Locale(),
+		Watermark:   link.PrivacyMask().Watermark,
+	}
+	res, err := s.renderOrCached(ctx, r.GetID(), payload, s.publishedTTL, clientIdentity, authenticated)
+	if err != nil {
+		return PDFDownloadResult{}, err
+	}
+	if s.shares != nil {
+		_ = s.shares.IncrementDownload(ctx, link.ID(), s.now())
 	}
 	res.Filename = buildPDFFilename(maskedDoc.Basics.Name, r.Title(), false)
 	res.IsDraft = false

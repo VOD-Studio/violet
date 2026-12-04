@@ -64,3 +64,24 @@ type ResumePDFExport struct {
 }
 
 func (ResumePDFExport) TableName() string { return "resume_pdf_exports" }
+
+// ResumeShareLink 简历私密分享短链 GORM 持久化模型。
+type ResumeShareLink struct {
+	ID             uuid.UUID      `gorm:"type:uuid;primaryKey"`
+	ResumeID       uuid.UUID      `gorm:"type:uuid;column:resume_id;not null;index"`
+	OwnerID        uuid.UUID      `gorm:"type:uuid;column:owner_id;not null;index"`
+	Token          string         `gorm:"type:varchar(64);not null;uniqueIndex"`
+	Label          string         `gorm:"type:varchar(120);not null;default:''"`
+	PasscodeHash   string         `gorm:"type:varchar(255);column:passcode_hash;not null;default:''"`
+	PrivacyMask    datatypes.JSON `gorm:"column:privacy_mask;not null"`
+	AllowPDF       bool           `gorm:"column:allow_pdf;not null"`
+	ExpiresAt      *time.Time     `gorm:"column:expires_at"`
+	RevokedAt      *time.Time     `gorm:"column:revoked_at"`
+	ViewCount      int64          `gorm:"column:view_count;not null;default:0"`
+	DownloadCount  int64          `gorm:"column:download_count;not null;default:0"`
+	LastAccessedAt *time.Time     `gorm:"column:last_accessed_at"`
+	CreatedAt      time.Time      `gorm:"column:created_at;not null;default:CURRENT_TIMESTAMP"`
+	UpdatedAt      time.Time      `gorm:"column:updated_at;not null;default:CURRENT_TIMESTAMP"`
+}
+
+func (ResumeShareLink) TableName() string { return "resume_share_links" }

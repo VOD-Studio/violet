@@ -19,6 +19,7 @@ type SummaryDTO struct {
 	IsPrimaryPublic       bool                     `json:"is_primary_public"`
 	HasUnpublishedChanges bool                     `json:"has_unpublished_changes"`
 	PublicAllowPDF        bool                     `json:"public_allow_pdf"`
+	ActiveShareCount      int64                    `json:"active_share_count"`
 	Version               int64                    `json:"version"`
 	PublishedAt           *string                  `json:"published_at"`
 	CreatedAt             time.Time                `json:"created_at"`

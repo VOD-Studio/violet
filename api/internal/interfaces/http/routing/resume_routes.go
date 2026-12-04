@@ -22,6 +22,11 @@ func registerResumeRoutes(v1 chi.Router, d *Deps) {
 	v1.Get("/users/{username}/resume", d.Resume.GetUserPublic)
 	v1.With(d.OptionalAuth, d.limit("resume-pdf-download", "GET /api/v1/users/{username}/resume/pdf")).
 		Get("/users/{username}/resume/pdf", d.Resume.GetUserPublicPDF)
+	v1.Get("/resumes/shared/{token}", d.Resume.GetSharedResume)
+	v1.With(d.limit("resume-share-verify", "POST /api/v1/resumes/shared/{token}/verify")).
+		Post("/resumes/shared/{token}/verify", d.Resume.VerifySharedPasscode)
+	v1.With(d.OptionalAuth, d.limit("resume-pdf-download", "GET /api/v1/resumes/shared/{token}/pdf")).
+		Get("/resumes/shared/{token}/pdf", d.Resume.GetSharedPDF)
 
 	v1.Route("/me/resumes", func(r chi.Router) {
 		r.Use(d.SessionAuth)
@@ -41,6 +46,10 @@ func registerResumeRoutes(v1 chi.Router, d *Deps) {
 		r.Get("/{id}/export", d.Resume.ExportJSON)
 		r.With(d.limit("resume-pdf-download", "GET /api/v1/me/resumes/{id}/pdf")).
 			Get("/{id}/pdf", d.Resume.ExportMinePDF)
+		r.Get("/{id}/shares", d.Resume.ListShares)
+		r.Post("/{id}/shares", d.Resume.CreateShare)
+		r.Patch("/{id}/shares/{shareId}", d.Resume.UpdateShare)
+		r.Delete("/{id}/shares/{shareId}", d.Resume.RevokeShare)
 	})
 }
 

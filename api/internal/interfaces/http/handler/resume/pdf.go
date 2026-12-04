@@ -18,6 +18,7 @@ type resumeExportService interface {
 	ExportMinePDF(ctx context.Context, ownerID, resumeID, target string) (appresume.PDFDownloadResult, error)
 	ExportUserPublicPDF(ctx context.Context, username, clientIdentity string, authenticated bool) (appresume.PDFDownloadResult, error)
 	ExportSiteDefaultPDF(ctx context.Context, clientIdentity string, authenticated bool) (appresume.PDFDownloadResult, error)
+	ExportSharedPDF(ctx context.Context, link *domainresume.ShareLink, r *domainresume.Resume, clientIdentity string, authenticated bool) (appresume.PDFDownloadResult, error)
 	GetRendererHealth(ctx context.Context) domainresume.RendererHealth
 }
 

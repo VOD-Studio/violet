@@ -64,11 +64,17 @@ type UpdateAdminSettingsInput struct {
 type Service struct {
 	repo     domainresume.Repository
 	revRepo  domainresume.RevisionRepository
+	shares   domainresume.ShareLinkRepository
 	uow      domainresume.UnitOfWork
 	users    domainuser.UserRepository
 	settings domainsettings.SettingsStore
 	bus      appshared.EventBus
 	now      func() time.Time
+}
+
+// SetShareLinkRepository 绑定短链仓储以在工作区列表汇总有效分享链接数。
+func (s *Service) SetShareLinkRepository(shares domainresume.ShareLinkRepository) {
+	s.shares = shares
 }
 
 // NewService 构造简历应用服务。
@@ -102,8 +108,22 @@ func (s *Service) ListMine(ctx context.Context, ownerIDStr string) ([]SummaryDTO
 		return nil, err
 	}
 	out := make([]SummaryDTO, 0, len(list))
+	var shareCounts map[shared.ID]int64
+	if s.shares != nil && len(list) > 0 {
+		ids := make([]shared.ID, 0, len(list))
+		for _, r := range list {
+			ids = append(ids, r.GetID())
+		}
+		if counts, err := s.shares.CountActiveByResumeIDs(ctx, ids, s.now()); err == nil {
+			shareCounts = counts
+		}
+	}
 	for _, r := range list {
-		out = append(out, toSummaryDTO(r))
+		dto := toSummaryDTO(r)
+		if shareCounts != nil {
+			dto.ActiveShareCount = shareCounts[r.GetID()]
+		}
+		out = append(out, dto)
 	}
 	return out, nil
 }

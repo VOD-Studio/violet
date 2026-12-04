@@ -13,10 +13,11 @@ import (
 	resumehttp "blog-api/internal/interfaces/http/handler/resume"
 )
 
-// ResumeContainer 装配多用户简历模块与服务端 PDF 导出链路的全部依赖。
+// ResumeContainer 装配多用户简历模块、私密短链分享与服务端 PDF 导出链路的全部依赖。
 type ResumeContainer struct {
 	Handler       *resumehttp.Handler
 	Service       *appresume.Service
+	ShareService  *appresume.ShareService
 	ExportService *appresume.ExportService
 }
 
@@ -30,9 +31,13 @@ func NewResumeContainer(
 	repo := gormrepo.NewResumeRepository(db)
 	revRepo := gormrepo.NewResumeRevisionRepository(db)
 	pdfRepo := gormrepo.NewResumePDFExportRepository(db)
+	shareRepo := gormrepo.NewResumeShareLinkRepository(db)
 	uow := gormrepo.NewResumeUnitOfWork(db)
 	userRepo := gormrepo.NewUserRepository(db)
 	service := appresume.NewService(repo, revRepo, uow, userRepo, settingsStore, bus)
+	service.SetShareLinkRepository(shareRepo)
+
+	shareService := appresume.NewShareService(repo, shareRepo, userRepo, []byte(cfg.ResourceSigningKey))
 
 	renderer := resumepdf.NewClient(
 		cfg.ResumePDF.RendererURL,
@@ -46,10 +51,12 @@ func NewResumeContainer(
 	exportService := appresume.NewExportService(
 		repo, pdfRepo, userRepo, settingsStore, renderer, storage, inliner, limiter, cfg.ResumePDF.CacheTTLDays,
 	)
+	exportService.SetShareLinkRepository(shareRepo)
 
 	return &ResumeContainer{
-		Handler:       resumehttp.NewHandler(service, exportService),
+		Handler:       resumehttp.NewHandler(service, exportService, shareService, cfg.Cookie),
 		Service:       service,
+		ShareService:  shareService,
 		ExportService: exportService,
 	}
 }

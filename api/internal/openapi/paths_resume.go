@@ -160,6 +160,7 @@ func registerResumePaths(t *openapi3.T) {
 		"is_primary_public":       optBool("是否为本人公开主简历"),
 		"has_unpublished_changes": optBool("工作稿与发布版是否存在未发布差异"),
 		"public_allow_pdf":        optBool("公开页是否允许导出 PDF"),
+		"active_share_count":      optInt64("当前生效中的私密分享短链数"),
 		"version":                 optInt64("乐观锁版本号"),
 		"published_at":            nullableStr("最近发布时间 RFC3339"),
 		"created_at":              reqStr("创建时间 RFC3339"),
@@ -428,6 +429,107 @@ func registerResumePaths(t *openapi3.T) {
 		Description: "导出本人工作稿（target=draft）或发布版（target=published）的矢量 PDF。需 resume:self 权限。",
 		Security:    cookieSec, Parameters: openapi3.Parameters{pathStrParam("id", "简历 UUID"), queryStrParam("target", "导出目标：draft 或 published（省略时优先 published）")},
 		Responses:   responses(200, pdfBinaryResp, 400, errorResponse("尚未发布或超过页数上限"), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:self 权限"), 404, errorResponse("简历不存在"), 429, errorResponse("导出过于频繁"), 503, errorResponse("PDF 渲染服务未配置或繁忙")),
+	})
+
+	registerSchema(t, "ResumeShareLinkDTO", openapi3.Schemas{
+		"id":               reqStr("分享链接 UUID"),
+		"resume_id":        reqStr("所属简历 UUID"),
+		"token":            reqStr("高熵短链令牌"),
+		"label":            optStr("备注标签"),
+		"has_passcode":     optBool("是否启用了访问码"),
+		"privacy_mask":     optRef("该短链独立生效的脱敏规则", "ResumePrivacyMask"),
+		"allow_pdf":        optBool("是否允许下载 PDF"),
+		"expires_at":       nullableStr("过期时间（RFC3339），null 表示永不过期"),
+		"revoked_at":       nullableStr("吊销时间（RFC3339）"),
+		"is_active":        optBool("当前是否有效"),
+		"view_count":       optInt64("累计浏览次数"),
+		"download_count":   optInt64("累计 PDF 下载次数"),
+		"last_accessed_at": nullableStr("最近访问时间"),
+		"created_at":       reqStr("创建时间"),
+		"updated_at":       reqStr("更新时间"),
+	}, "id", "resume_id", "token", "has_passcode", "privacy_mask", "allow_pdf", "is_active", "view_count", "download_count", "created_at", "updated_at")
+
+	registerSchema(t, "ResumeCreateShareRequest", openapi3.Schemas{
+		"label":           optStr("投递备注标签（最多 120 字）"),
+		"passcode":        optStr("可选访问码（4–64 字符）"),
+		"privacy_mask":    optRef("该短链独立脱敏规则", "ResumePrivacyMask"),
+		"allow_pdf":       optBool("是否允许导出 PDF（默认 true）"),
+		"expires_at":      nullableStr("显式过期时间（RFC3339）"),
+		"expires_in_days": optInt("便捷有效天数（1–3650）"),
+	})
+
+	registerSchema(t, "ResumeUpdateShareRequest", openapi3.Schemas{
+		"label":           optStr("备注标签"),
+		"passcode":        optStr("重设新访问码（4–64 字符）"),
+		"clear_passcode":  optBool("为 true 时清除访问码"),
+		"privacy_mask":    optRef("该短链独立脱敏规则", "ResumePrivacyMask"),
+		"allow_pdf":       optBool("是否允许导出 PDF"),
+		"expires_at":      nullableStr("显式过期时间（RFC3339）"),
+		"expires_in_days": optInt("便捷有效天数"),
+		"clear_expiry":    optBool("为 true 时改为永不过期"),
+	})
+
+	registerSchema(t, "ResumeVerifySharePasscodeRequest", openapi3.Schemas{
+		"passcode": reqStr("访客输入的访问码"),
+	}, "passcode")
+
+	registerSchema(t, "ResumeVerifySharePasscodeResponse", openapi3.Schemas{
+		"verified": optBool("访问码是否校验通过"),
+	}, "verified")
+
+	registerSchema(t, "ResumeSharedResponseDTO", openapi3.Schemas{
+		"requires_passcode": optBool("为 true 时需先调用 /verify 校验访问码，resume 为 null"),
+		"label":             optStr("分享备注标签"),
+		"allow_pdf":         optBool("是否允许导出 PDF（锁定时为 false）"),
+		"watermark":         optStr("页脚水印文本"),
+		"expires_at":        nullableStr("过期时间"),
+		"resume":            {Value: &openapi3.Schema{Description: "解锁后的脱敏简历，未验证时为 null", Nullable: true, AllOf: openapi3.SchemaRefs{{Ref: "#/components/schemas/PublicResumeDTO"}}}},
+	}, "requires_passcode", "allow_pdf")
+
+	get(t, "/me/resumes/{id}/shares", &openapi3.Operation{
+		Tags: []string{"简历工作区"}, Summary: "获取简历的私密分享短链列表",
+		Description: "列出当前简历的全部私密短链配置与访问统计。需 resume:self 权限。",
+		Security:    cookieSec, Parameters: openapi3.Parameters{pathStrParam("id", "简历 UUID")},
+		Responses:   responses(200, dataArrayResponse("ResumeShareLinkDTO", "分享短链列表", 200, false), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:self 权限"), 404, errorResponse("简历不存在")),
+	})
+	post(t, "/me/resumes/{id}/shares", &openapi3.Operation{
+		Tags: []string{"简历工作区"}, Summary: "创建私密分享短链",
+		Description: "为已发布简历生成独立高熵短链，支持独立脱敏、访问码、有效期与 PDF 开关。需 resume:self 权限。",
+		Security:    cookieSec, Parameters: openapi3.Parameters{pathStrParam("id", "简历 UUID"), csrfHeaderParam()},
+		RequestBody: jsonBody("ResumeCreateShareRequest", true, "分享短链配置"),
+		Responses:   responses(201, dataResponse("ResumeShareLinkDTO", "创建后的分享短链", 201), 400, errorResponse("简历未发布、配额已满或参数非法"), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:self 权限"), 404, errorResponse("简历不存在")),
+	})
+	patch(t, "/me/resumes/{id}/shares/{shareId}", &openapi3.Operation{
+		Tags: []string{"简历工作区"}, Summary: "更新私密分享短链配置",
+		Description: "修改短链备注、脱敏规则、PDF 开关、有效期或访问码。需 resume:self 权限。",
+		Security:    cookieSec, Parameters: openapi3.Parameters{pathStrParam("id", "简历 UUID"), pathStrParam("shareId", "短链 UUID"), csrfHeaderParam()},
+		RequestBody: jsonBody("ResumeUpdateShareRequest", true, "更新字段"),
+		Responses:   responses(200, dataResponse("ResumeShareLinkDTO", "更新后的分享短链", 200), 400, errorResponse("参数非法"), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:self 权限"), 404, errorResponse("分享短链不存在"), 409, errorResponse("已吊销的短链不可修改")),
+	})
+	del(t, "/me/resumes/{id}/shares/{shareId}", &openapi3.Operation{
+		Tags: []string{"简历工作区"}, Summary: "吊销私密分享短链",
+		Description: "立即使指定分享短链失效。需 resume:self 权限。",
+		Security:    cookieSec, Parameters: openapi3.Parameters{pathStrParam("id", "简历 UUID"), pathStrParam("shareId", "短链 UUID"), csrfHeaderParam()},
+		Responses:   responses(204, noContentResponse("已吊销"), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:self 权限"), 404, errorResponse("分享短链不存在")),
+	})
+	get(t, "/resumes/shared/{token}", &openapi3.Operation{
+		Tags: []string{"简历"}, Summary: "访问私密分享短链简历",
+		Description: "按短链 token 读取脱敏发布版简历；设有访问码且未验证时仅返回门禁元信息。过期、吊销或不存在统一返回 404。",
+		Parameters:  openapi3.Parameters{pathStrParam("token", "私密短链 token")},
+		Responses:   responses(200, dataResponse("ResumeSharedResponseDTO", "短链访问响应", 200), 404, errorResponse("分享链接不存在或已失效")),
+	})
+	post(t, "/resumes/shared/{token}/verify", &openapi3.Operation{
+		Tags: []string{"简历"}, Summary: "校验私密分享短链访问码",
+		Description: "校验访问码并在通过后下发作用域受限的短期 HttpOnly Cookie（带防爆破限流）。",
+		Parameters:  openapi3.Parameters{pathStrParam("token", "私密短链 token"), csrfHeaderParam()},
+		RequestBody: jsonBody("ResumeVerifySharePasscodeRequest", true, "访问码"),
+		Responses:   responses(200, dataResponse("ResumeVerifySharePasscodeResponse", "校验通过", 200), 401, errorResponse("访问码错误"), 404, errorResponse("分享链接不存在或已失效"), 429, errorResponse("尝试过于频繁")),
+	})
+	get(t, "/resumes/shared/{token}/pdf", &openapi3.Operation{
+		Tags: []string{"简历"}, Summary: "导出私密分享短链脱敏 PDF",
+		Description: "按该短链独立脱敏规则与水印导出矢量 PDF，受访问码凭证与 allow_pdf 控制。",
+		Parameters:  openapi3.Parameters{pathStrParam("token", "私密短链 token")},
+		Responses:   responses(200, pdfBinaryResp, 403, errorResponse("未通过访问码校验或禁止下载 PDF"), 404, errorResponse("分享链接不存在或已失效"), 429, errorResponse("导出过于频繁"), 503, errorResponse("PDF 渲染服务未配置或繁忙")),
 	})
 
 	registerSchema(t, "ResumeRendererHealthDTO", openapi3.Schemas{

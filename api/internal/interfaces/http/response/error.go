@@ -124,9 +124,9 @@ func httpStatusForCode(code domainshared.ErrorCode) int {
 		return http.StatusNotFound
 	case domainshared.CodeBadRequest, domainshared.CodeValidation:
 		return http.StatusBadRequest
-	case domainshared.CodeUnauthorized:
+	case domainshared.CodeUnauthorized, "SHARE_PASSCODE_INVALID":
 		return http.StatusUnauthorized
-	case domainshared.CodeForbidden:
+	case domainshared.CodeForbidden, "SHARE_PASSCODE_REQUIRED":
 		return http.StatusForbidden
 	case domainshared.CodeConflict, "TWEET_HOT_CURSOR_EXPIRED":
 		return http.StatusConflict
