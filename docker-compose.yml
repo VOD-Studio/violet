@@ -10,7 +10,7 @@ services:
   # PostgreSQL 数据库
   postgres:
     image: postgres:16-alpine
-    container_name: blog-postgres
+    container_name: violet-postgres
     restart: unless-stopped
     ports:
       - "127.0.0.1:${DATABASE_PORT:-5432}:5432"
@@ -30,7 +30,7 @@ services:
   # Redis 缓存
   redis:
     image: redis:7-alpine
-    container_name: blog-redis
+    container_name: violet-redis
     restart: unless-stopped
     ports:
       - "127.0.0.1:6379:6379"

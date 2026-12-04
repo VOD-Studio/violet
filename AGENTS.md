@@ -1,4 +1,4 @@
-# violet (blog-project)
+# violet
 
 全栈博客平台 monorepo。
 
