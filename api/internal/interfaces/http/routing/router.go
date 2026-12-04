@@ -423,7 +423,7 @@ func registerCodeRunnerRoutes(v1 chi.Router, d *Deps) {
 	})
 }
 
-// registerMCPRoutes 注册 6 个 MCP 端点（顶层 r，独立限流维度）。
+// registerMCPRoutes 注册 7 个 MCP 端点（顶层 r，独立限流维度）。
 // 绕过 v1 的 CSRF（MCP 是 JSON-RPC、无 X-CSRF-Token）与 SessionAuth（用 PAT）。
 // PAT 鉴权在 handler 内（auth.RequireBearerToken），此处仅叠加独立限流。
 func registerMCPRoutes(r chi.Router, d *Deps) {
@@ -441,6 +441,10 @@ func registerMCPRoutes(r chi.Router, d *Deps) {
 		Handle("/api/v1/mcp/reader", mcp.Public)
 	r.With(d.limit("mcp-comments", "* /api/v1/mcp/comments")).
 		Handle("/api/v1/mcp/comments", mcp.Comments)
+	if mcp.Resumes != nil {
+		r.With(d.limit("mcp-resumes", "* /api/v1/mcp/resumes")).
+			Handle("/api/v1/mcp/resumes", mcp.Resumes)
+	}
 }
 
 // registerFriendLinkRoutes 注册友链前台公开路由。

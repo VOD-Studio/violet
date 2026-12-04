@@ -20,7 +20,7 @@ func registerAdminAPITokenPaths(t *openapi3.T) {
 
 	registerSchema(t, "CreatePATRequest", openapi3.Schemas{
 		"name":        reqStr("令牌名（≤100 字）"),
-		"scopes":      strArray("授权范围（至少一项）；usage:write 仅允许上报持有人的模型用量"),
+		"scopes":      strArray("授权范围（至少一项）；resumes:read/write 控制 violet-resumes MCP，usage:write 仅允许上报持有人的模型用量"),
 		"expires_at":  optStr("过期日（YYYY-MM-DD 或 never；空串=90 天）"),
 		"interactive": optBool("是否交互式会话令牌"),
 	}, "name", "scopes")

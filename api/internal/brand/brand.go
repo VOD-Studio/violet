@@ -36,4 +36,6 @@ const (
 	MCPNotesServerName = "violet-notes"
 	// MCPRoadmapServerName 路线图域 MCP server 标识（PAT，项目开发计划的读写）。
 	MCPRoadmapServerName = "violet-roadmap"
+	// MCPResumesServerName 简历域 MCP server 标识（PAT，个人工作稿读取与润色更新）。
+	MCPResumesServerName = "violet-resumes"
 )

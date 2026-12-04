@@ -59,6 +59,21 @@ var RoadmapServerMeta = &mcp.Implementation{
 	Version: "1.0.0",
 }
 
+// ResumesServerMeta 简历域 MCP server 元信息（PAT，个人工作稿读取与 AI 润色写回）。
+var ResumesServerMeta = &mcp.Implementation{
+	Name:    brand.MCPResumesServerName,
+	Title:   "Violet 简历",
+	Version: "1.0.0",
+}
+
+// resumesInstructions 进 initialize 响应、入 agent context：声明只操作本人工作稿、乐观锁与绝不直发边界。
+const resumesInstructions = `本 server 管理 PAT 持有人本人的简历工作稿与历史发布快照，严禁跨用户访问。
+
+核心约束：
+1. 读取需 resumes:read（list_resumes / get_resume / list_resume_revisions / tailor_resume_for_jd），更新工作稿需 resumes:write（update_resume_draft）。
+2. 更新工作稿前必须先调用 get_resume 获取最新 version，并在 update_resume_draft 中传入 expected_version；过期版本或非法 Schema v1 / 含原始 HTML 的 Markdown 都会被拒绝。
+3. 本 server 仅读写工作稿（draft_doc），不提供发布、公开主简历切换或私密短链管理——修改完成后请提醒用户在站内预览确认并手动发布。`
+
 // roadmapInstructions 进 initialize 响应、入 agent context：交代路线图的模型与写入约定，
 // 让一个对这个站点一无所知的 agent 也能为自己的项目生成合理的路线图。
 const roadmapInstructions = `本 server 读写站点上项目的开发路线图。项目用 slug 定位（list_projects 查看），条目用项目内编号（#N 的 N，get_roadmap 里的 number）定位。
@@ -326,6 +341,16 @@ func NewCommentsServer(tools *CommentTools) *mcp.Server {
 			"服务端生成全块锚点，可用 ai_name 自署名。需 comments:write 权限。",
 	}, tools.CreateBlockComment)
 
+	return s
+}
+
+// NewResumesServer 构造简历域 MCP 服务器（/api/v1/mcp/resumes），注册 4 个工作稿工具与 1 个 JD 润色 Prompt。
+// 仅读写 PAT 持有人本人的工作稿，不暴露发布、公开开关或私密短链接口。
+func NewResumesServer(tools *ResumeTools) *mcp.Server {
+	s := mcp.NewServer(ResumesServerMeta, &mcp.ServerOptions{
+		Instructions: resumesInstructions,
+	})
+	RegisterResumesTools(s, tools)
 	return s
 }
 

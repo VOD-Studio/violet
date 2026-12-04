@@ -49,6 +49,17 @@ func TestNewPAT_AcceptsRoadmapScopesIndependently(t *testing.T) {
 	assert.False(t, write.HasScope(ScopeRoadmapRead), "写不含读")
 }
 
+func TestNewPAT_AcceptsResumeScopesIndependently(t *testing.T) {
+	read, _, err := NewPAT("u-1", "x", []string{ScopeResumesRead}, time.Time{}, time.Now())
+	assert.NoError(t, err, "resumes:read 是合法 scope")
+	assert.True(t, read.HasScope(ScopeResumesRead))
+	assert.False(t, read.HasScope(ScopeResumesWrite), "读不含写")
+
+	write, _, err := NewPAT("u-1", "x", []string{ScopeResumesWrite}, time.Time{}, time.Now())
+	assert.NoError(t, err, "resumes:write 是合法 scope")
+	assert.False(t, write.HasScope(ScopeResumesRead), "写不含读")
+}
+
 func TestAllScopes_IsSortedAndMatchesValidity(t *testing.T) {
 	scopes := AllScopes()
 	assert.IsIncreasing(t, scopes, "升序，便于核对")

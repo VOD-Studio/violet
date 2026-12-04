@@ -1,6 +1,6 @@
 # Violet MCP Server 使用指南
 
-violet 通过 MCP（Model Context Protocol）向外暴露博客内容读写能力。共 6 个面向 AI agent 的 server，按「读/写/抓取/评论/笔记/路线图」切分权限边界，互不重叠。
+violet 通过 MCP（Model Context Protocol）向外暴露博客内容读写能力。共 7 个面向 AI agent 的 server，按「读/写/抓取/评论/笔记/路线图/简历」切分权限边界，互不重叠。
 
 ## 总览
 
@@ -12,8 +12,9 @@ violet 通过 MCP（Model Context Protocol）向外暴露博客内容读写能�
 | `violet-scraper` | 外站抓取 + RSS 订阅 | PAT（`posts:scrape` / `subscriptions:*`） | 外站内容 + 订阅配置 |
 | `violet-notes` | 知识笔记写入（AI 会话沉淀） | PAT（`notes:read/write/publish`） | 当前用户名下笔记（含草稿） |
 | `violet-roadmap` | 项目开发路线图读写 | PAT（`roadmap:read` / `roadmap:write`），写入还需持有人账号有项目更新权限 | 公开项目的路线图条目与关系 |
+| `violet-resumes` | 个人简历工作稿读写与润色 | PAT（`resumes:read` / `resumes:write`） | 仅 PAT 持有人本人简历工作稿与历史快照（不直接发布） |
 
-此外 `.omp/mcp.json` 还保留了一个本地开发用的 `violet` server（指向 `localhost:5174`），是全量 server，用于本地联调；生产环境拆分为上述 6 个最小权限通道。
+此外 `.omp/mcp.json` 还保留了一个本地开发用的 `violet` server（指向 `localhost:5174`），是全量 server，用于本地联调；生产环境拆分为上述 7 个最小权限通道。
 
 ## 配置
 
@@ -173,6 +174,20 @@ MCP 不可用时仍可完成本地稿件。保存或发布失败保留同一稿�
 
 **生成一份路线图的做法**：先 `list_projects` 找到 slug，`get_roadmap` 看现状；按优先级从高到低排好条目（同阶段按创建顺序排列），已完成的带完成日期与交付版本；条目内的待办步骤写进 `checklist`（每项 `text` 加 `done`，最多 100 项），别塞进简介；能单独交付的功能点另建条目；确有依赖才建关系，别拿关系当分组；整份用一次 `create_items` 提交。
 
+### violet-resumes — 个人简历工作稿读写与润色
+
+挂载于 `/api/v1/mcp/resumes`（独立限流维度 `mcp-resumes`），仅读写 PAT 持有人名下的简历工作稿与历史发布快照，不暴露跨用户访问、线上发布、公开主简历切换或私密短链管理。
+
+| 工具 / Prompt | 类型 | 用途 | scope |
+|------|------|------|------|
+| `list_resumes` | Tool | 列出本人全部简历的 ID、标题、模板、乐观锁 `version` 与发布态（不含正文） | `resumes:read` |
+| `get_resume` | Tool | 读取指定简历的完整工作稿 `draft_doc`、主题配置与最新 `version`（可选附带 `published_doc`） | `resumes:read` |
+| `list_resume_revisions` | Tool | 查看指定简历的历史发布快照列表（默认仅元数据，传 `include_snapshots=true` 返回完整快照） | `resumes:read` |
+| `update_resume_draft` | Tool | 携带 `expected_version` 更新工作稿 `draft_doc`（强制 Schema v1 与安全 Markdown 校验，未传元数据保留原值） | `resumes:write` |
+| `tailor_resume_for_jd` | Prompt | 注入当前工作稿 JSON（`violet://resumes/{id}/draft`）与目标岗位 JD，按不编造事实的约束生成润色建议 | `resumes:read` |
+
+**安全边界**：`update_resume_draft` 必须传 `expected_version`（来自 `get_resume`），版本过期返回冲突错误；所有写入只落入 `draft_doc`，不改动 `published_doc`、公开主简历开关或私密分享链接，需由本人在站内确认预览后手动发布。
+
 ## 使用决策
 
 - 读公开已发布内容 → **reader**（resources）或 posts 的 `search_posts`
@@ -181,6 +196,7 @@ MCP 不可用时仍可完成本地稿件。保存或发布失败保留同一稿�
 - 搬运外站 / 订阅 RSS → **scraper**
 - 会话沉淀知识笔记 → **notes**（配合 `.agents/skills/blog-writing`）
 - 为项目生成、维护开发路线图 → **roadmap**
+- 审阅并按目标岗位 JD 润色个人简历工作稿 → **resumes**
 
 ## 更新日志
 
@@ -191,3 +207,4 @@ MCP 不可用时仍可完成本地稿件。保存或发布失败保留同一稿�
 - 2026-10-18: 路线图条目新增 `checklist` 子项清单，`create_item`、`create_items`、`update_item` 可读写
 - 2026-10-18: 新增 `violet-roadmap`：10 个路线图工具、`roadmap:read/write` scope；写入同时要求持有人有项目更新权限
 - 2026-09-07: 功能级文章调整为源码驱动的工程长文；新增 MCP 不可用时经用户确认保存并提交项目恢复稿，在连接恢复入库后提交删除
+- 2026-12-04: 新增 `violet-resumes`（#879）：`/api/v1/mcp/resumes`、4 个工作稿工具 + `tailor_resume_for_jd` Prompt、`resumes:read/write` scope 与独立限流 `mcp-resumes`

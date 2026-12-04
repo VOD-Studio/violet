@@ -22,6 +22,8 @@ const (
 	ScopeNotesPublish       = "notes:publish"       // 以 published 状态建笔记（直发；draft 不需要）
 	ScopeRoadmapRead        = "roadmap:read"        // 列项目与读路线图（MCP violet-roadmap server）
 	ScopeRoadmapWrite       = "roadmap:write"       // 写条目与关系；还需要持有人自己有 project:update 权限
+	ScopeResumesRead        = "resumes:read"        // 列/查本人简历与历史快照（MCP violet-resumes server）
+	ScopeResumesWrite       = "resumes:write"       // 携带乐观锁更新本人简历工作稿（不直接发布或改公开态）
 	ScopeUsageWrite         = "usage:write"
 )
 
@@ -41,6 +43,8 @@ var validScopes = map[string]struct{}{
 	ScopeNotesPublish:       {},
 	ScopeRoadmapRead:        {},
 	ScopeRoadmapWrite:       {},
+	ScopeResumesRead:        {},
+	ScopeResumesWrite:       {},
 	ScopeUsageWrite:         {},
 }
 
