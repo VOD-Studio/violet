@@ -537,8 +537,7 @@ func extractHost(raw string) string {
 		return ""
 	}
 	host := strings.ToLower(strings.TrimSpace(u.Hostname()))
-	host = strings.TrimPrefix(host, "www.")
-	return host
+	return strings.TrimPrefix(strings.TrimSuffix(host, "."), "www.")
 }
 
 // ============================================================

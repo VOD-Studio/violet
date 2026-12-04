@@ -78,3 +78,27 @@ func TestModerationRepository_CRUDAndUpsert(t *testing.T) {
 	assert.Equal(t, bl1.ID, bl2.ID)
 	assert.Equal(t, "补充原因", bl2.Reason)
 }
+
+func TestModerationRepository_ReusesExistingAbsoluteDomain(t *testing.T) {
+	db := setupModerationTestDB(t)
+	repo := NewModerationRepository(db)
+	legacyID := domainshared.NewID()
+	require.NoError(t, db.Create(&model.ModerationBlacklist{
+		ID: legacyID.UUID(), Kind: "link_domain", Value: "library.example.", Enabled: true,
+	}).Error)
+
+	entry := domain.BlacklistEntry{
+		ID: domainshared.NewID(), Kind: domain.BlacklistLinkDomain, Value: "library.example", Enabled: true,
+	}
+	_, err := repo.SaveBlacklist(t.Context(), entry)
+	require.Error(t, err)
+	got, err := repo.UpsertBlacklist(t.Context(), entry)
+	require.NoError(t, err)
+	assert.Equal(t, legacyID, got.ID)
+	assert.Equal(t, "library.example", got.Value)
+	list, err := repo.ListBlacklist(t.Context(), domain.BlacklistFilter{})
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	assert.Equal(t, legacyID, list[0].ID)
+	assert.Equal(t, "library.example", list[0].Value)
+}

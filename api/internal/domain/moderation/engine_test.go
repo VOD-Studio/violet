@@ -91,6 +91,41 @@ func TestSnapshot_Evaluate_LinksRegexAndBlacklist(t *testing.T) {
 	assert.Len(t, ipHit.Hits, 2)
 }
 
+func TestLinkDomainUsesSameDNSNameForStorageAndLookup(t *testing.T) {
+	const name = "library.example"
+	entry := BlacklistEntry{Kind: BlacklistLinkDomain, Value: "WWW.Library.Example.", Enabled: true}
+	require.NoError(t, entry.NormalizeAndValidate())
+	assert.Equal(t, name, entry.Value)
+
+	for _, stored := range []string{name, name + "."} {
+		t.Run(stored, func(t *testing.T) {
+			// 快照也会直接读到旧数据，不经新建条目的校验。
+			entry := BlacklistEntry{Kind: BlacklistLinkDomain, Value: stored, Enabled: true}
+			snap := NewSnapshot(nil, nil, []BlacklistEntry{entry})
+			for _, tc := range []struct {
+				host    string
+				matched bool
+			}{
+				{"library.example", true},
+				{"library.example.", true},
+				{"catalog.library.example.", true},
+				{"otherlibrary.example.", false},
+				{"library.example.net.", false},
+			} {
+				result := snap.Evaluate(CheckInput{Scene: SceneComment, Links: []string{"https://" + tc.host + "/catalog"}})
+				if tc.matched {
+					require.Len(t, result.Hits, 1, tc.host)
+					assert.Equal(t, "blacklist", result.Hits[0].RuleType, tc.host)
+					assert.Equal(t, ActionSpam, result.Action, tc.host)
+				} else {
+					assert.Empty(t, result.Hits, tc.host)
+					assert.Equal(t, ActionAllow, result.Action, tc.host)
+				}
+			}
+		})
+	}
+}
+
 func TestSnapshot_Evaluate_AdminExemptAndTrustBypass(t *testing.T) {
 	policy := DefaultScenePolicies()[SceneComment]
 	policy.TrustApprovedThreshold = 3

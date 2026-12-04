@@ -213,10 +213,19 @@ func (r *ModerationRepository) FindBlacklistByID(ctx context.Context, id domains
 	return blacklistToDomain(po), nil
 }
 
+func (r *ModerationRepository) blacklistByValue(ctx context.Context, b domain.BlacklistEntry) *gorm.DB {
+	q := r.db.WithContext(ctx).Where("kind = ?", string(b.Kind))
+	if b.Kind == domain.BlacklistLinkDomain {
+		// 新值已规范化；兼容旧版保存的末尾根点，不为同一域名再建一条记录。
+		return q.Where("LOWER(value) IN (LOWER(?), LOWER(?))", b.Value, b.Value+".").Order("length(value)")
+	}
+	return q.Where("LOWER(value) = LOWER(?)", b.Value)
+}
+
 func (r *ModerationRepository) SaveBlacklist(ctx context.Context, b domain.BlacklistEntry) (domain.BlacklistEntry, error) {
 	var existing model.ModerationBlacklist
-	err := r.db.WithContext(ctx).
-		Where("kind = ? AND LOWER(value) = LOWER(?) AND id != ?", string(b.Kind), b.Value, b.ID.UUID()).
+	err := r.blacklistByValue(ctx, b).
+		Where("id != ?", b.ID.UUID()).
 		First(&existing).Error
 	if err == nil {
 		return domain.BlacklistEntry{}, domainshared.Conflict("该黑名单条目已存在")
@@ -239,9 +248,7 @@ func (r *ModerationRepository) SaveBlacklist(ctx context.Context, b domain.Black
 func (r *ModerationRepository) UpsertBlacklist(ctx context.Context, b domain.BlacklistEntry) (domain.BlacklistEntry, error) {
 	now := time.Now()
 	var existing model.ModerationBlacklist
-	err := r.db.WithContext(ctx).
-		Where("kind = ? AND LOWER(value) = LOWER(?)", string(b.Kind), b.Value).
-		First(&existing).Error
+	err := r.blacklistByValue(ctx, b).First(&existing).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		if b.ID.IsZero() {
 			b.ID = domainshared.NewID()
@@ -258,6 +265,9 @@ func (r *ModerationRepository) UpsertBlacklist(ctx context.Context, b domain.Bla
 		return domain.BlacklistEntry{}, domainshared.Internal("查询黑名单记录失败", err)
 	}
 	existing.Enabled = true
+	if b.Kind == domain.BlacklistLinkDomain {
+		existing.Value = strings.TrimSuffix(existing.Value, ".")
+	}
 	if b.Reason != "" {
 		existing.Reason = b.Reason
 	}
