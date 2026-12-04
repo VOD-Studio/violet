@@ -213,10 +213,11 @@ class Transactions(unittest.TestCase):
         self.source = self.root / "source"
         self.production.mkdir()
         (self.source / "deploy/nginx").mkdir(parents=True)
+        (self.source / DEPLOY.SOURCE_COMPOSE_DIR).mkdir(parents=True)
         (self.source / "deploy/nginx/xunrua.top").write_text("new nginx")
         for filename in DEPLOY.COMPOSE_FILES:
             (self.production / filename).write_text("old " + filename)
-            (self.source / filename).write_text("new " + filename)
+            (self.source / DEPLOY.SOURCE_COMPOSE_DIR / filename).write_text("new " + filename)
         (self.production / ".env").write_text("secret=keep")
         (self.production / ".current-version-api").write_text("v1.0.0")
         (self.production / ".current-version-web").write_text("v1.0.0")

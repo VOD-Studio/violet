@@ -24,6 +24,7 @@ VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
 DIGEST = re.compile(r"ghcr\.io/[a-z0-9/_.-]+@sha256:[a-f0-9]{64}\Z")
 REVISION = re.compile(r"[a-f0-9]{40}\Z")
 COMPOSE_FILES = ("docker-compose.prod.yml", "docker-compose.ci.yml")
+SOURCE_COMPOSE_DIR = Path("deploy/compose")
 
 
 class DeployError(RuntimeError):
@@ -369,7 +370,7 @@ class Deployment:
             source_revision = self.run(["git", "rev-parse", "--verify", "HEAD"], cwd=self.args.source_root).stdout.strip()
             if source_revision != candidate["revision"]:
                 raise DeployError("Source checkout HEAD does not match the candidate revision")
-            config_paths = [*COMPOSE_FILES, "deploy/nginx/xunrua.top"]
+            config_paths = [str(SOURCE_COMPOSE_DIR / name) for name in COMPOSE_FILES] + ["deploy/nginx/xunrua.top"]
             self.run(["git", "ls-files", "--error-unmatch", "--", *config_paths], cwd=self.args.source_root)
             clean = self.run(["git", "diff", "--quiet", "HEAD", "--", *config_paths],
                              cwd=self.args.source_root, check=False)
@@ -422,7 +423,8 @@ class Deployment:
         write_json(old_config / "manifest.json", previous)
         new_config.mkdir(parents=True)
         for filename in COMPOSE_FILES:
-            shutil.copyfile(source / filename, new_config / filename)
+            compose_source = source / filename if rollback else source / SOURCE_COMPOSE_DIR / filename
+            shutil.copyfile(compose_source, new_config / filename)
         self.image_override(new_config, candidate)
         nginx_source = source / "nginx.json" if rollback else source / "deploy/nginx/xunrua.top"
         nginx = json.loads(nginx_source.read_text()) if rollback else {"content": nginx_source.read_text()}
