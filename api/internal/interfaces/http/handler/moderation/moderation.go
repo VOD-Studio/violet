@@ -40,7 +40,7 @@ func NewHandler(svc *appmod.Service) *Handler {
 	return &Handler{svc: svc, validate: validator.New()}
 }
 
-// ListPolicies 列出全部 6 个场景的风控策略与合法动作元信息。
+// ListPolicies 列出已接入业务的场景策略与合法动作。
 func (h *Handler) ListPolicies(w http.ResponseWriter, r *http.Request) {
 	items, err := h.svc.ListScenePolicies(r.Context())
 	if err != nil {

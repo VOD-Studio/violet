@@ -3,6 +3,7 @@ package moderation
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"gorm.io/gorm/logger"
 
 	appmod "blog-api/internal/application/moderation"
+	domain "blog-api/internal/domain/moderation"
 	gormrepo "blog-api/internal/infrastructure/persistence/gorm"
 	"blog-api/internal/infrastructure/persistence/gorm/model"
 )
@@ -38,25 +40,40 @@ func newTestHandler(t *testing.T) *Handler {
 func TestHandler_PolicyTermsAndTestSandbox(t *testing.T) {
 	h := newTestHandler(t)
 
-	// 1. 列出 6 个场景策略
+	// 场景列表不应把仅有领域默认值的场景展示为已接入。
 	req := httptest.NewRequest(http.MethodGet, "/admin/moderation/policies", nil)
 	rr := httptest.NewRecorder()
 	h.ListPolicies(rr, req)
 	require.Equal(t, http.StatusOK, rr.Code)
-	assert.Contains(t, rr.Body.String(), `"comment"`)
-	assert.Contains(t, rr.Body.String(), `"custom_emoji"`)
+	var list struct{ Data []appmod.ScenePolicyView }
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &list))
+	require.Len(t, list.Data, 1)
+	assert.Equal(t, domain.SceneComment, list.Data[0].Scene)
 
-	// 2. 更新聊天室策略非法动作（spam 不适用 chat）返回 400
-	badReq := httptest.NewRequest(http.MethodPut, "/admin/moderation/policies/chat", bytes.NewBufferString(`{
-		"enabled":true,"exempt_admin":true,
-		"prohibited_action":"block","sensitive_action":"spam","mild_action":"mask",
-		"ad_action":"block","blacklist_action":"block","max_links":2,
-		"trust_approved_threshold":0,"llm_enabled":false,"llm_fallback_action":"allow"
-	}`))
-	badReq.SetPathValue("scene", "chat")
-	badRR := httptest.NewRecorder()
-	h.UpdatePolicy(badRR, badReq)
-	assert.Equal(t, http.StatusBadRequest, badRR.Code)
+	for _, scene := range []domain.Scene{domain.SceneFriendLink, domain.SceneChat, domain.SceneTweet, domain.SceneProfile, domain.SceneCustomEmoji} {
+		policy := domain.DefaultScenePolicies()[scene]
+		payload, err := json.Marshal(policy)
+		require.NoError(t, err)
+		badReq := httptest.NewRequest(http.MethodPut, "/admin/moderation/policies/"+string(scene), bytes.NewReader(payload))
+		badReq.SetPathValue("scene", string(scene))
+		badRR := httptest.NewRecorder()
+		h.UpdatePolicy(badRR, badReq)
+		assert.Equal(t, http.StatusBadRequest, badRR.Code, scene)
+
+		sandbox := httptest.NewRecorder()
+		h.TestEvaluate(sandbox, httptest.NewRequest(http.MethodPost, "/admin/moderation/test", bytes.NewReader(payload)))
+		assert.Equal(t, http.StatusBadRequest, sandbox.Code, scene)
+	}
+
+	policy := list.Data[0].ScenePolicy
+	policy.LLMEnabled = true
+	payload, err := json.Marshal(policy)
+	require.NoError(t, err)
+	llmReq := httptest.NewRequest(http.MethodPut, "/admin/moderation/policies/comment", bytes.NewReader(payload))
+	llmReq.SetPathValue("scene", "comment")
+	llmRR := httptest.NewRecorder()
+	h.UpdatePolicy(llmRR, llmReq)
+	assert.Equal(t, http.StatusBadRequest, llmRR.Code)
 
 	// 3. 创建一条轻度词并通过试测沙箱看到打码预览
 	createReq := httptest.NewRequest(http.MethodPost, "/admin/moderation/terms", bytes.NewBufferString(`{
@@ -67,7 +84,7 @@ func TestHandler_PolicyTermsAndTestSandbox(t *testing.T) {
 	require.Equal(t, http.StatusCreated, createRR.Code)
 
 	testReq := httptest.NewRequest(http.MethodPost, "/admin/moderation/test", bytes.NewBufferString(`{
-		"scene":"chat","text":"别当笨*蛋啦"
+		"scene":"comment","text":"别当笨*蛋啦"
 	}`))
 	testRR := httptest.NewRecorder()
 	h.TestEvaluate(testRR, testReq)

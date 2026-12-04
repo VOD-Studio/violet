@@ -31,12 +31,12 @@ func registerModerationPaths(t *openapi3.T) {
 	}
 
 	get(t, "/admin/moderation/policies", &openapi3.Operation{
-		Tags: tags, Summary: "获取各场景风控策略", Security: securityAdmin(),
+		Tags: tags, Summary: "获取已接入的评论风控策略", Security: securityAdmin(),
 		Responses: responses(200, okAny("场景风控策略列表")),
 	})
 	put(t, "/admin/moderation/policies/{scene}", &openapi3.Operation{
 		Tags: tags, Summary: "更新指定场景风控策略", Security: securityAdmin(),
-		Parameters:  openapi3.Parameters{pathStrParam("scene", "风控场景标识"), csrfHeaderParam()},
+		Parameters:  openapi3.Parameters{pathStrParam("scene", "已接入的风控场景（目前仅 comment）"), csrfHeaderParam()},
 		RequestBody: jsonObjBody("场景风控策略配置"),
 		Responses:   responses(200, okAny("更新后的场景策略"), 400, errorResponse("参数校验失败")),
 	})
@@ -103,7 +103,7 @@ func registerModerationPaths(t *openapi3.T) {
 	post(t, "/admin/moderation/test", &openapi3.Operation{
 		Tags: tags, Summary: "风控规则在线试测沙箱", Security: securityAdmin(),
 		Parameters:  openapi3.Parameters{csrfHeaderParam()},
-		RequestBody: jsonObjBody("试测场景与样本文本"),
-		Responses:   responses(200, okAny("风控判定结果")),
+		RequestBody: jsonObjBody("评论场景（comment）与样本文本"),
+		Responses:   responses(200, okAny("风控判定结果"), 400, errorResponse("未接入的场景或无效参数")),
 	})
 }

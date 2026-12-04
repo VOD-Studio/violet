@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/csv"
 	"io"
+	"slices"
 	"strings"
 	"sync/atomic"
 
@@ -17,6 +18,9 @@ import (
 )
 
 const reloadChannel = "violet:moderation:reload"
+
+// 仅登记已在业务提交路径调用 Guard 的场景，领域默认值不代表业务已接入。
+var connectedScenes = []domain.Scene{domain.SceneComment}
 
 // Guard 供业务模块依赖的极薄内容风控端口。
 type Guard interface {
@@ -109,8 +113,8 @@ func NewService(ctx context.Context, repo domain.Repository, rdb *redis.Client) 
 
 // Check 执行纯内存风控判定（微秒级，零 DB 查询）。
 func (s *Service) Check(_ context.Context, in domain.CheckInput) (domain.Decision, error) {
-	if !domain.IsValidScene(in.Scene) {
-		return domain.Decision{}, shared.BadRequest("无效的风控场景")
+	if !slices.Contains(connectedScenes, in.Scene) {
+		return domain.Decision{}, shared.BadRequest("该场景尚未接入内容风控")
 	}
 	snap := s.snapshot.Load()
 	if snap == nil {
@@ -175,7 +179,7 @@ func (s *Service) subscribeReload(ctx context.Context) {
 	}
 }
 
-// ListScenePolicies 按固定顺序返回全部 6 个场景的当前策略与元信息。
+// ListScenePolicies 返回已接入场景的有效策略。
 func (s *Service) ListScenePolicies(ctx context.Context) ([]ScenePolicyView, error) {
 	rows, err := s.repo.ListScenePolicies(ctx)
 	if err != nil {
@@ -185,11 +189,14 @@ func (s *Service) ListScenePolicies(ctx context.Context) ([]ScenePolicyView, err
 	for _, r := range rows {
 		byScene[r.Scene] = r
 	}
-	metas := domain.AllSceneMetas()
-	out := make([]ScenePolicyView, 0, len(metas))
-	for _, m := range metas {
+	out := make([]ScenePolicyView, 0, len(connectedScenes))
+	for _, scene := range connectedScenes {
+		m, _ := domain.GetSceneMeta(scene)
+		p := byScene[scene]
+		p.LLMEnabled = false // 语义复核尚未接入，不展示存量开关为已生效。
+		p.LLMFallbackAction = domain.ActionReview
 		out = append(out, ScenePolicyView{
-			ScenePolicy:    byScene[m.Scene],
+			ScenePolicy:    p,
 			Label:          m.Label,
 			Description:    m.Description,
 			AllowedActions: m.AllowedActions,
@@ -201,6 +208,12 @@ func (s *Service) ListScenePolicies(ctx context.Context) ([]ScenePolicyView, err
 
 // UpdateScenePolicy 校验并保存单个场景策略，立即刷新内存快照。
 func (s *Service) UpdateScenePolicy(ctx context.Context, p domain.ScenePolicy) (ScenePolicyView, error) {
+	if !slices.Contains(connectedScenes, p.Scene) {
+		return ScenePolicyView{}, shared.BadRequest("该场景尚未接入内容风控")
+	}
+	if p.LLMEnabled || p.LLMFallbackAction != domain.ActionReview {
+		return ScenePolicyView{}, shared.BadRequest("语义复核尚未接入，不能配置")
+	}
 	if err := p.Validate(); err != nil {
 		return ScenePolicyView{}, err
 	}
