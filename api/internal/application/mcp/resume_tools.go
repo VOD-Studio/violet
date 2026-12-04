@@ -11,8 +11,14 @@ import (
 
 	appresume "blog-api/internal/application/resume"
 	domainapitoken "blog-api/internal/domain/api_token"
+	"blog-api/internal/domain/permission"
 	domainresume "blog-api/internal/domain/resume"
 )
+
+// ResumePermissionChecker 校验 PAT 持有人当前角色是否拥有指定 RBAC 权限码。
+type ResumePermissionChecker interface {
+	HasPermission(role string, isRoot bool, codes ...string) bool
+}
 
 // ResumeMCPService 简历 MCP 工具与 Prompt 依赖的应用层端口。
 //
@@ -27,14 +33,43 @@ type ResumeMCPService interface {
 
 // ResumeTools 简历域 MCP 工具与 Prompt 集合，挂在 violet-resumes server（/api/v1/mcp/resumes）。
 //
-// 所有读写一律以 PAT 持有人作为 ownerID，不接受调用方传入其他用户 ID。
+// 所有读写一律以 PAT 持有人作为 ownerID，且每次调用实时校验账号启用态与 `resume:self` 权限，
+// 防止管理员在 RBAC 收回工作区权限后旧 PAT 仍可绕过限制。
 type ResumeTools struct {
-	resumes ResumeMCPService
+	resumes   ResumeMCPService
+	operators OperatorResolver
+	perms     ResumePermissionChecker
 }
 
 // NewResumeTools 构造简历 MCP 工具集合。
-func NewResumeTools(resumes ResumeMCPService) *ResumeTools {
-	return &ResumeTools{resumes: resumes}
+func NewResumeTools(resumes ResumeMCPService, operators OperatorResolver, perms ResumePermissionChecker) *ResumeTools {
+	return &ResumeTools{
+		resumes:   resumes,
+		operators: operators,
+		perms:     perms,
+	}
+}
+
+// authorizeOperator 校验 PAT 持有人账号处于活跃态且实时具备 resume:self 工作区权限（fail-closed）。
+func (t *ResumeTools) authorizeOperator(ctx context.Context, userID string) (string, error) {
+	uid := strings.TrimSpace(userID)
+	if uid == "" {
+		return "", fmt.Errorf("未认证：缺少访问令牌")
+	}
+	if t.operators == nil || t.perms == nil {
+		return "", fmt.Errorf("权限校验器未初始化，拒绝访问简历工作区")
+	}
+	operator, err := t.operators.Resolve(ctx, uid)
+	if err != nil {
+		return "", fmt.Errorf("读取令牌持有人失败: %w", err)
+	}
+	if !operator.Active {
+		return "", fmt.Errorf("令牌持有人的账号已停用")
+	}
+	if !t.perms.HasPermission(operator.Role, operator.IsRoot, permission.ResumeSelf.String()) {
+		return "", fmt.Errorf("权限不足：当前账号缺少 %s 工作区权限", permission.ResumeSelf.String())
+	}
+	return uid, nil
 }
 
 // --- Tool 参数与精简输出结构 ---
@@ -100,12 +135,16 @@ type resumeRevisionItem struct {
 	DocSnapshot *domainresume.Document `json:"doc_snapshot,omitempty"`
 }
 
-// ListResumes 列出 PAT 持有人名下的全部简历元数据与发布状态（需 resumes:read）。
+// ListResumes 列出 PAT 持有人名下的全部简历元数据与发布状态（需 resumes:read 与 resume:self）。
 func (t *ResumeTools) ListResumes(ctx context.Context, req *mcp.CallToolRequest, _ listResumesArgs) (*mcp.CallToolResult, any, error) {
 	if err := requireScope(req, domainapitoken.ScopeResumesRead); err != nil {
 		return errResult(err), nil, nil
 	}
-	list, err := t.resumes.ListMine(ctx, operatorUserID(req))
+	ownerID, err := t.authorizeOperator(ctx, operatorUserID(req))
+	if err != nil {
+		return errResult(err), nil, nil
+	}
+	list, err := t.resumes.ListMine(ctx, ownerID)
 	if err != nil {
 		return errResult(err), nil, nil
 	}
@@ -130,16 +169,20 @@ func (t *ResumeTools) ListResumes(ctx context.Context, req *mcp.CallToolRequest,
 	}), nil, nil
 }
 
-// GetResume 读取 PAT 持有人指定简历的完整工作稿与乐观锁版本号（需 resumes:read）。
+// GetResume 读取 PAT 持有人指定简历的完整工作稿与乐观锁版本号（需 resumes:read 与 resume:self）。
 func (t *ResumeTools) GetResume(ctx context.Context, req *mcp.CallToolRequest, args getResumeArgs) (*mcp.CallToolResult, any, error) {
 	if err := requireScope(req, domainapitoken.ScopeResumesRead); err != nil {
+		return errResult(err), nil, nil
+	}
+	ownerID, err := t.authorizeOperator(ctx, operatorUserID(req))
+	if err != nil {
 		return errResult(err), nil, nil
 	}
 	resumeID := strings.TrimSpace(args.ResumeID)
 	if resumeID == "" {
 		return errResult(fmt.Errorf("缺少必填参数 resume_id")), nil, nil
 	}
-	detail, err := t.resumes.GetMine(ctx, operatorUserID(req), resumeID)
+	detail, err := t.resumes.GetMine(ctx, ownerID, resumeID)
 	if err != nil {
 		return errResult(err), nil, nil
 	}
@@ -163,16 +206,20 @@ func (t *ResumeTools) GetResume(ctx context.Context, req *mcp.CallToolRequest, a
 	return okResult(out), nil, nil
 }
 
-// ListResumeRevisions 列出 PAT 持有人指定简历的历史发布快照列表（需 resumes:read）。
+// ListResumeRevisions 列出 PAT 持有人指定简历的历史发布快照列表（需 resumes:read 与 resume:self）。
 func (t *ResumeTools) ListResumeRevisions(ctx context.Context, req *mcp.CallToolRequest, args listResumeRevisionsArgs) (*mcp.CallToolResult, any, error) {
 	if err := requireScope(req, domainapitoken.ScopeResumesRead); err != nil {
+		return errResult(err), nil, nil
+	}
+	ownerID, err := t.authorizeOperator(ctx, operatorUserID(req))
+	if err != nil {
 		return errResult(err), nil, nil
 	}
 	resumeID := strings.TrimSpace(args.ResumeID)
 	if resumeID == "" {
 		return errResult(fmt.Errorf("缺少必填参数 resume_id")), nil, nil
 	}
-	revs, err := t.resumes.ListRevisions(ctx, operatorUserID(req), resumeID)
+	revs, err := t.resumes.ListRevisions(ctx, ownerID, resumeID)
 	if err != nil {
 		return errResult(err), nil, nil
 	}
@@ -207,6 +254,10 @@ func (t *ResumeTools) UpdateResumeDraft(ctx context.Context, req *mcp.CallToolRe
 	if err := requireScope(req, domainapitoken.ScopeResumesWrite); err != nil {
 		return errResult(err), nil, nil
 	}
+	ownerID, err := t.authorizeOperator(ctx, operatorUserID(req))
+	if err != nil {
+		return errResult(err), nil, nil
+	}
 	resumeID := strings.TrimSpace(args.ResumeID)
 	if resumeID == "" {
 		return errResult(fmt.Errorf("缺少必填参数 resume_id")), nil, nil
@@ -218,7 +269,6 @@ func (t *ResumeTools) UpdateResumeDraft(ctx context.Context, req *mcp.CallToolRe
 		return errResult(fmt.Errorf("缺少必填参数 draft_doc")), nil, nil
 	}
 
-	ownerID := operatorUserID(req)
 	current, err := t.resumes.GetMine(ctx, ownerID, resumeID)
 	if err != nil {
 		return errResult(err), nil, nil
@@ -274,6 +324,10 @@ func (t *ResumeTools) TailorResumeForJD(ctx context.Context, req *mcp.GetPromptR
 	if err := requirePromptScope(req, domainapitoken.ScopeResumesRead); err != nil {
 		return nil, err
 	}
+	ownerID, err := t.authorizeOperator(ctx, promptOperatorUserID(req))
+	if err != nil {
+		return nil, err
+	}
 	resumeID := strings.TrimSpace(req.Params.Arguments["resume_id"])
 	if resumeID == "" {
 		return nil, fmt.Errorf("缺少必填参数 resume_id：要润色的简历 UUID")
@@ -284,7 +338,7 @@ func (t *ResumeTools) TailorResumeForJD(ctx context.Context, req *mcp.GetPromptR
 	}
 	focus := strings.TrimSpace(req.Params.Arguments["focus"])
 
-	detail, err := t.resumes.GetMine(ctx, promptOperatorUserID(req), resumeID)
+	detail, err := t.resumes.GetMine(ctx, ownerID, resumeID)
 	if err != nil {
 		return nil, fmt.Errorf("读取简历失败（resume_id=%s，可能不存在或无权访问）: %w", resumeID, err)
 	}

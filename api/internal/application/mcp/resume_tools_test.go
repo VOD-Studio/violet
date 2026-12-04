@@ -72,7 +72,53 @@ func (v *dynamicTokenVerifier) SetScopes(raw string, scopes ...string) {
 	}
 }
 
-func setupResumeMCPTest(t *testing.T) (*appresume.Service, *dynamicTokenVerifier, *httptest.Server, shared.ID, shared.ID) {
+type dynamicResumeOperators struct {
+	mu    sync.RWMutex
+	users map[string]Operator
+}
+
+func (o *dynamicResumeOperators) Resolve(_ context.Context, userID string) (Operator, error) {
+	o.mu.RLock()
+	defer o.mu.RUnlock()
+	op, ok := o.users[userID]
+	if !ok {
+		return Operator{}, auth.ErrInvalidToken
+	}
+	return op, nil
+}
+
+func (o *dynamicResumeOperators) Set(userID string, op Operator) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.users[userID] = op
+}
+
+type dynamicResumePermChecker struct {
+	mu    sync.RWMutex
+	allow map[string]bool
+}
+
+func (p *dynamicResumePermChecker) HasPermission(role string, isRoot bool, codes ...string) bool {
+	if isRoot {
+		return true
+	}
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	for _, code := range codes {
+		if p.allow[role+":"+code] {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *dynamicResumePermChecker) Set(role, code string, granted bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.allow[role+":"+code] = granted
+}
+
+func setupResumeMCPTest(t *testing.T) (*appresume.Service, *dynamicTokenVerifier, *dynamicResumeOperators, *dynamicResumePermChecker, *httptest.Server, shared.ID, shared.ID) {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open("file:mcp_resume_test?mode=memory&cache=shared"), &gorm.Config{})
 	require.NoError(t, err)
@@ -106,9 +152,21 @@ func setupResumeMCPTest(t *testing.T) (*appresume.Service, *dynamicTokenVerifier
 		},
 	}
 
-	server := httptest.NewServer(auth.RequireBearerToken(verifier.Verify, nil)(StreamableHandler(NewResumesServer(NewResumeTools(svc)))))
+	operators := &dynamicResumeOperators{
+		users: map[string]Operator{
+			aliceID.String(): {Role: "user", IsRoot: false, Active: true},
+			bobID.String():   {Role: "user", IsRoot: false, Active: true},
+		},
+	}
+	perms := &dynamicResumePermChecker{
+		allow: map[string]bool{
+			"user:resume:self": true,
+		},
+	}
+
+	server := httptest.NewServer(auth.RequireBearerToken(verifier.Verify, nil)(StreamableHandler(NewResumesServer(NewResumeTools(svc, operators, perms)))))
 	t.Cleanup(server.Close)
-	return svc, verifier, server, aliceID, bobID
+	return svc, verifier, operators, perms, server, aliceID, bobID
 }
 
 func connectResumeMCP(t *testing.T, url, token string) *mcp.ClientSession {
@@ -125,7 +183,7 @@ func connectResumeMCP(t *testing.T, url, token string) *mcp.ClientSession {
 }
 
 func TestResumesMCPServer_EndToEnd(t *testing.T) {
-	svc, verifier, srv, aliceID, _ := setupResumeMCPTest(t)
+	svc, verifier, operators, perms, srv, aliceID, _ := setupResumeMCPTest(t)
 	ctx := context.Background()
 
 	// Alice 在站内创建、编辑并发布一份简历，生成第 1 版历史快照。
@@ -280,5 +338,47 @@ func TestResumesMCPServer_EndToEnd(t *testing.T) {
 		assert.Contains(t, after.DraftDoc.Basics.SummaryMD, "核心支付对账链路")
 		require.NotNil(t, after.PublishedDoc)
 		assert.Equal(t, "6 年高并发后端经验", after.PublishedDoc.Basics.SummaryMD, "MCP 绝不能直接修改线上发布版")
+	})
+
+	t.Run("收回 resume:self 权限或停用账号后，全部工具与 Prompt 立即被拒", func(t *testing.T) {
+		verifier.SetScopes("alice-token", domainapitoken.ScopeResumesRead, domainapitoken.ScopeResumesWrite)
+		perms.Set("user", "resume:self", false)
+		t.Cleanup(func() { perms.Set("user", "resume:self", true) })
+
+		listRes := call(t, aliceSession, "list_resumes", map[string]any{})
+		assert.True(t, listRes.IsError)
+		assert.Contains(t, textOf(t, listRes), "resume:self")
+
+		getRes := call(t, aliceSession, "get_resume", map[string]any{"resume_id": created.ID})
+		assert.True(t, getRes.IsError)
+		assert.Contains(t, textOf(t, getRes), "resume:self")
+
+		revRes := call(t, aliceSession, "list_resume_revisions", map[string]any{"resume_id": created.ID})
+		assert.True(t, revRes.IsError)
+		assert.Contains(t, textOf(t, revRes), "resume:self")
+
+		updRes := call(t, aliceSession, "update_resume_draft", map[string]any{
+			"resume_id":        created.ID,
+			"expected_version": published.Version + 1,
+			"draft_doc":        doc,
+		})
+		assert.True(t, updRes.IsError)
+		assert.Contains(t, textOf(t, updRes), "resume:self")
+
+		_, err := aliceSession.GetPrompt(ctx, &mcp.GetPromptParams{
+			Name:      "tailor_resume_for_jd",
+			Arguments: map[string]string{"resume_id": created.ID, "jd": "Go 后端"},
+		})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "resume:self")
+
+		// 恢复权限但停用账号同样被拒。
+		perms.Set("user", "resume:self", true)
+		operators.Set(aliceID.String(), Operator{Role: "user", IsRoot: false, Active: false})
+		t.Cleanup(func() { operators.Set(aliceID.String(), Operator{Role: "user", IsRoot: false, Active: true}) })
+
+		disabledRes := call(t, aliceSession, "list_resumes", map[string]any{})
+		assert.True(t, disabledRes.IsError)
+		assert.Contains(t, textOf(t, disabledRes), "已停用")
 	})
 }
