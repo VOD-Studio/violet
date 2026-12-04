@@ -42,12 +42,9 @@ import {
 	AlertTriangle,
 	ArrowLeft,
 	ChevronDown,
-	Download,
-	FileJson,
 	History,
 	Link2,
 	Palette,
-	Printer,
 	Redo2,
 	Save,
 	Undo2,
@@ -55,10 +52,11 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { DocumentEditorCanvas } from "./DocumentEditorCanvas";
+import { ExportPDFPopover } from "./ExportPDFPopover";
 import { ProjectImportDialog } from "./ProjectImportDialog";
 import { PublishDialog } from "./PublishDialog";
 import { RevisionsDrawer } from "./RevisionsDrawer";
-import { SharePanel } from "./SharePanel";
+import { SharePanel, type SharePreviewTarget } from "./SharePanel";
 
 export interface ResumeEditorPageProps {
 	resumeId: string;
@@ -115,11 +113,12 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 	const [undoStack, setUndoStack] = useState<ResumeDocument[]>([]);
 	const [redoStack, setRedoStack] = useState<ResumeDocument[]>([]);
 
-	// 分享面板本地编辑状态（右侧预览实时联动）
+	// 分享面板本地编辑状态（右侧预览实时联动，含当前选中的公开主简历或私密短链）
 	const [shareEnabled, setShareEnabled] = useState(false);
 	const [shareAllowPDF, setShareAllowPDF] = useState(true);
 	const [shareMask, setShareMask] = useState<ResumePrivacyMask>(createDefaultPrivacyMask);
 	const [shareDirty, setShareDirty] = useState(false);
+	const [activeSharePreview, setActiveSharePreview] = useState<SharePreviewTarget | null>(null);
 
 	// 浮层与抽屉状态
 	const [publishOpen, setPublishOpen] = useState(false);
@@ -460,6 +459,7 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 				locale: previewRevision.locale,
 				tpl: previewRevision.template_id,
 				theme: previewRevision.theme_config,
+				watermark: undefined,
 				locked: true,
 				captionTitle: `第 ${previewRevision.revision_no} 版 · 只读`,
 				captionDetail: `${new Date(previewRevision.created_at).toLocaleDateString("zh-CN")} · ${previewRevision.note || "常规发布"}`,
@@ -468,20 +468,22 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 		}
 
 		if (mode === "share") {
+			const effectiveMask = activeSharePreview?.mask ?? shareMask;
+			const viewerName = activeSharePreview?.viewerName ?? "公开访客";
 			const baseDoc = server.published_doc ?? doc;
-			const maskedDoc = applyResumePrivacyMask(baseDoc, shareMask);
+			const maskedDoc = applyResumePrivacyMask(baseDoc, effectiveMask);
 			const hiddenLabels: string[] = [];
-			if (shareMask.hide_phone) hiddenLabels.push("手机号");
-			if (shareMask.hide_wechat) hiddenLabels.push("微信");
-			if (shareMask.hide_email) hiddenLabels.push("邮箱");
-			if (shareMask.hide_location) hiddenLabels.push("所在地");
-			if (shareMask.hide_avatar) hiddenLabels.push("头像");
-			if (shareMask.hide_salary) hiddenLabels.push("期望薪资");
-			if (!shareMask.show_personal_info) hiddenLabels.push("个人信息");
-			if (shareMask.alias_org) hiddenLabels.push("真实公司名");
-			const hiddenSecCount = shareMask.hidden_section_ids?.length ?? 0;
+			if (effectiveMask.hide_phone) hiddenLabels.push("手机号");
+			if (effectiveMask.hide_wechat) hiddenLabels.push("微信");
+			if (effectiveMask.hide_email) hiddenLabels.push("邮箱");
+			if (effectiveMask.hide_location) hiddenLabels.push("所在地");
+			if (effectiveMask.hide_avatar) hiddenLabels.push("头像");
+			if (effectiveMask.hide_salary) hiddenLabels.push("期望薪资");
+			if (!effectiveMask.show_personal_info) hiddenLabels.push("个人信息");
+			if (effectiveMask.alias_org) hiddenLabels.push("真实公司名");
+			const hiddenSecCount = effectiveMask.hidden_section_ids?.length ?? 0;
 			if (hiddenSecCount > 0) hiddenLabels.push(`${hiddenSecCount} 个区块`);
-			const hiddenBulletCount = shareMask.hidden_bullet_ids?.length ?? 0;
+			const hiddenBulletCount = effectiveMask.hidden_bullet_ids?.length ?? 0;
 			if (hiddenBulletCount > 0) hiddenLabels.push(`${hiddenBulletCount} 条要点`);
 
 			return {
@@ -489,10 +491,11 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 				locale: server.published_presentation?.locale ?? locale,
 				tpl: server.published_presentation?.template_id ?? templateId,
 				theme: server.published_presentation?.theme_config ?? themeConfig,
+				watermark: activeSharePreview?.watermark,
 				locked: true,
 				captionTitle: server.is_published
-					? "公开访客看到的发布版"
-					: "尚未发布（暂以当前工作稿预览脱敏效果）",
+					? `${viewerName} 看到的发布版`
+					: `${viewerName} 预览（尚未发布，暂以工作稿预览）`,
 				captionDetail:
 					hiddenLabels.length > 0
 						? `不显示：${hiddenLabels.join("、")}`
@@ -506,6 +509,7 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 			locale,
 			tpl: templateId,
 			theme: themeConfig,
+			watermark: undefined,
 			locked: false,
 			captionTitle: "",
 			captionDetail: "",
@@ -519,6 +523,7 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 		previewRevision,
 		mode,
 		shareMask,
+		activeSharePreview,
 		templateId,
 		themeConfig,
 	]);
@@ -724,99 +729,17 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 						分享
 					</button>
 
-					{/* 导出 Popover */}
-					<Popover>
-						<PopoverTrigger asChild>
-							<button
-								type="button"
-								className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-							>
-								<Download className="size-3.5" />
-								导出
-							</button>
-						</PopoverTrigger>
-						<PopoverContent align="end" className="w-72 space-y-2 p-3">
-							<div className="flex items-baseline justify-between px-1">
-								<span className="font-semibold text-sm">导出简历</span>
-								<span className="font-mono text-[11px] text-muted-foreground">
-									{themeConfig.paper_size} · {pagination.count} 页
-								</span>
-							</div>
-							<button
-								type="button"
-								disabled={exportingPDF}
-								onClick={() => void handleExportPDF("draft")}
-								className="flex w-full items-center gap-3 rounded-xl bg-muted/60 px-3 py-2.5 text-left transition-colors hover:bg-muted disabled:opacity-50"
-							>
-								<Download className="size-4 shrink-0 text-muted-foreground" />
-								<div>
-									<p className="font-medium text-sm">
-										{exportingPDF ? "正在生成 PDF..." : "导出工作稿 PDF"}
-									</p>
-									<p className="text-xs text-muted-foreground">
-										服务端 Chromium 渲染矢量 A4 PDF（自动先保存草稿）
-									</p>
-								</div>
-							</button>
-							{detail.is_published && (
-								<button
-									type="button"
-									disabled={exportingPDF}
-									onClick={() => void handleExportPDF("published")}
-									className="flex w-full items-center gap-3 rounded-xl bg-muted/60 px-3 py-2.5 text-left transition-colors hover:bg-muted disabled:opacity-50"
-								>
-									<Download className="size-4 shrink-0 text-muted-foreground" />
-									<div>
-										<p className="font-medium text-sm">导出发布版 PDF</p>
-										<p className="text-xs text-muted-foreground">
-											与已发布快照一致，支持内容寻址缓存秒下
-										</p>
-									</div>
-								</button>
-							)}
-							<button
-								type="button"
-								onClick={() => window.print()}
-								className="flex w-full items-center gap-3 rounded-xl bg-muted/60 px-3 py-2.5 text-left transition-colors hover:bg-muted"
-							>
-								<Printer className="size-4 shrink-0 text-muted-foreground" />
-								<div>
-									<p className="font-medium text-sm">浏览器打印 / 另存为 PDF</p>
-									<p className="text-xs text-muted-foreground">
-										轻量本地兜底打印当前白纸 A4 排版
-									</p>
-								</div>
-							</button>
-							<button
-								type="button"
-								onClick={() => void handleExportJSON("draft")}
-								className="flex w-full items-center gap-3 rounded-xl bg-muted/60 px-3 py-2.5 text-left transition-colors hover:bg-muted"
-							>
-								<FileJson className="size-4 shrink-0 text-muted-foreground" />
-								<div>
-									<p className="font-medium text-sm">导出工作稿 JSON</p>
-									<p className="text-xs text-muted-foreground">
-										标准 Schema v1 备份，可重新导入
-									</p>
-								</div>
-							</button>
-							{detail.is_published && (
-								<button
-									type="button"
-									onClick={() => void handleExportJSON("published")}
-									className="flex w-full items-center gap-3 rounded-xl bg-muted/60 px-3 py-2.5 text-left transition-colors hover:bg-muted"
-								>
-									<FileJson className="size-4 shrink-0 text-muted-foreground" />
-									<div>
-										<p className="font-medium text-sm">导出发布版 JSON</p>
-										<p className="text-xs text-muted-foreground">
-											与公开页内容一致
-										</p>
-									</div>
-								</button>
-							)}
-						</PopoverContent>
-					</Popover>
+					{/* 导出 PDF 弹层（对齐 UED `ResumeEditorExport`） */}
+					<ExportPDFPopover
+						paperSize={themeConfig.paper_size || "A4"}
+						pageCount={pagination.count}
+						templateName={getResumeTemplateName(templateId)}
+						isPublished={detail.is_published}
+						hasUnpublished={hasUnpublished}
+						exportingPDF={exportingPDF}
+						onExportPDF={handleExportPDF}
+						onExportJSON={handleExportJSON}
+					/>
 
 					<Button size="sm" className="ml-1" onClick={() => setPublishOpen(true)}>
 						<span>发布</span>
@@ -887,6 +810,7 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 							}}
 							onSave={handleSaveShareSettings}
 							onBackToEdit={() => setMode("edit")}
+							onPreviewTargetChange={setActiveSharePreview}
 						/>
 					) : (
 						<DocumentEditorCanvas
@@ -1176,6 +1100,7 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 							templateId={previewState.tpl}
 							themeConfig={previewState.theme}
 							locale={previewState.locale}
+							watermark={previewState.watermark}
 							zoom={zoomMode === "full" ? 1 : fitZoom}
 							gap={16}
 							selectedBlockId={previewState.locked ? "" : selectedBlockId}
