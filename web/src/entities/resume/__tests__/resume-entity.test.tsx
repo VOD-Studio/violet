@@ -171,6 +171,41 @@ describe("entities/resume", () => {
 		expect(screen.getByText(/恶意链接/)).toBeTruthy();
 	});
 
+	it("keeps nested roles and subprojects distinct even when imported IDs contain separators", () => {
+		const sections = ["work", "work/a"].map((id, i) => ({
+			id,
+			type: "experience" as const,
+			title: `经历 ${i}`,
+			visible: true,
+			items: [
+				{
+					id: i === 0 ? "a/b" : "b",
+					title: `单位 ${i}`,
+					visible: true,
+					subtitle: "",
+					description_md: "",
+					tags: [],
+					roles: [
+						{
+							id: "head",
+							title: `职位 ${i}`,
+							sub_projects: [{ id: "sum", title: `子项目 ${i}` }],
+						},
+					],
+				},
+			],
+		}));
+		render(
+			<ResumePaper
+				document={{ ...SAMPLE_DOC, sections }}
+				themeConfig={createDefaultThemeConfig()}
+			/>,
+		);
+		for (const text of ["职位 0", "职位 1", "子项目 0", "子项目 1"]) {
+			expect(screen.getByText(text, { exact: true })).toBeTruthy();
+		}
+	});
+
 	it("renders editorial-split sidebar and main column", () => {
 		const { container } = render(
 			<ResumePaper

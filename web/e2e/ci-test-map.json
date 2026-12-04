@@ -21,6 +21,15 @@
 	],
 	"rules": [
 		{
+			"name": "resume",
+			"prefixes": [
+				"src/entities/resume/",
+				"src/features/resume-editor/",
+				"src/routes/resumes"
+			],
+			"specs": ["e2e/resume-editor.spec.ts"]
+		},
+		{
 			"name": "chat",
 			"prefixes": ["src/features/chat/", "src/routes/chat.tsx"],
 			"specs": [

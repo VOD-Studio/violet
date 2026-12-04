@@ -133,6 +133,15 @@ export function getResumeTemplateName(id?: string | null): string {
 	return RESUME_TEMPLATE_MAP[id as ResumeTemplateId]?.name ?? id;
 }
 
+/**
+ * 为纸面分页、选中和编辑定位生成同一条路径。文档 ID 只在父节点内唯一。
+ * @param sectionId 区块 ID
+ * @param children 依次为条目、职位和子项目的原始 ID
+ */
+export function resumeBlockKey(sectionId: string, ...children: string[]): string {
+	return JSON.stringify([sectionId, ...children]);
+}
+
 /** 创建唯一本地条目 ID（供拖拽 key 与局部状态使用） */
 export function createLocalResumeId(prefix: string): string {
 	if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {

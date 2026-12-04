@@ -28,6 +28,7 @@ import {
 	RESUME_BULLET_KIND_LABELS,
 	RESUME_LINK_KIND_LABELS,
 	RESUME_SECTION_TYPE_LABELS,
+	resumeBlockKey,
 } from "@entities/resume/model/helpers";
 import type {
 	ResumeBullet,
@@ -496,6 +497,7 @@ function SortableSectionBlock({
 		id: section.id,
 	});
 	const [collapsed, setCollapsed] = useState(false);
+	const sectionKey = resumeBlockKey(section.id);
 
 	const style = {
 		transform: CSS.Transform.toString(transform),
@@ -525,7 +527,12 @@ function SortableSectionBlock({
 		section.type === "publications";
 
 	return (
-		<section ref={setNodeRef} style={style} className={section.visible ? "" : "opacity-55"}>
+		<section
+			ref={setNodeRef}
+			data-section={section.id}
+			style={style}
+			className={section.visible ? "" : "opacity-55"}
+		>
 			{/* 区块标题行 */}
 			<div className="group/h2 relative mt-10 mb-2.5 flex items-center gap-2">
 				<button
@@ -609,14 +616,28 @@ function SortableSectionBlock({
 						<div className="space-y-4">
 							{section.items.map((item) => {
 								const roles = ensureExperienceRoles(item);
-								const itemBlockIds = [
-									item.id,
-									...roles.map((r) => r.id),
-									...roles.flatMap((r) =>
-										(r.sub_projects ?? []).map((s) => s.id),
-									),
-								];
-								const isSelected = itemBlockIds.includes(selectedBlockId);
+								const itemKey = resumeBlockKey(section.id, item.id);
+								const roleKey = (role: ResumeExperienceRole) =>
+									item.roles?.length
+										? resumeBlockKey(section.id, item.id, role.id)
+										: itemKey;
+								const firstKey = roles[0] ? roleKey(roles[0]) : itemKey;
+								const isSelected =
+									selectedBlockId === itemKey ||
+									roles.some(
+										(role) =>
+											selectedBlockId === roleKey(role) ||
+											role.sub_projects?.some(
+												(sp) =>
+													selectedBlockId ===
+													resumeBlockKey(
+														section.id,
+														item.id,
+														role.id,
+														sp.id,
+													),
+											),
+									);
 
 								const setRoles = (nextRoles: ResumeExperienceRole[]) => {
 									updateItem(item.id, (it) => ({
@@ -629,13 +650,11 @@ function SortableSectionBlock({
 								return (
 									<div
 										key={item.id}
-										data-item={item.id}
-										onMouseEnter={() => onHoverBlock(roles[0]?.id ?? item.id)}
+										data-item={itemKey}
+										onMouseEnter={() => onHoverBlock(firstKey)}
 										onMouseLeave={() => onHoverBlock("")}
-										onMouseDown={() => onSelectBlock(roles[0]?.id ?? item.id)}
-										onFocusCapture={() =>
-											onSelectBlock(roles[0]?.id ?? item.id)
-										}
+										onMouseDown={() => onSelectBlock(firstKey)}
+										onFocusCapture={() => onSelectBlock(firstKey)}
 										className={`group/item relative -ml-[86px] rounded-xl py-2.5 pr-3 pl-[86px] transition-all ${
 											isSelected
 												? "bg-muted/45 ring-1 ring-border"
@@ -742,6 +761,7 @@ function SortableSectionBlock({
 										{/* 公司下各职位 */}
 										<div className="mt-2 space-y-3">
 											{roles.map((role, rIdx) => {
+												const key = roleKey(role);
 												const patchRole = (
 													updater: (
 														r: ResumeExperienceRole,
@@ -756,14 +776,14 @@ function SortableSectionBlock({
 												return (
 													<div
 														key={role.id}
-														data-pv={role.id}
+														data-pv={key}
 														onMouseDown={(e) => {
 															e.stopPropagation();
-															onSelectBlock(role.id);
+															onSelectBlock(key);
 														}}
 														onFocusCapture={(e) => {
 															e.stopPropagation();
-															onSelectBlock(role.id);
+															onSelectBlock(key);
 														}}
 														className="space-y-1"
 													>
@@ -908,6 +928,12 @@ function SortableSectionBlock({
 														{/* 职位下的子项目 */}
 														{(role.sub_projects ?? []).map(
 															(sp, spIdx) => {
+																const subKey = resumeBlockKey(
+																	section.id,
+																	item.id,
+																	role.id,
+																	sp.id,
+																);
 																const patchSub = (
 																	updater: (
 																		s: ResumeSubProject,
@@ -927,14 +953,14 @@ function SortableSectionBlock({
 																return (
 																	<div
 																		key={sp.id}
-																		data-pv={sp.id}
+																		data-pv={subKey}
 																		onMouseDown={(e) => {
 																			e.stopPropagation();
-																			onSelectBlock(sp.id);
+																			onSelectBlock(subKey);
 																		}}
 																		onFocusCapture={(e) => {
 																			e.stopPropagation();
-																			onSelectBlock(sp.id);
+																			onSelectBlock(subKey);
 																		}}
 																		className="mt-2.5 ml-[18px] border-l-2 border-border/60 pl-3"
 																	>
@@ -1167,14 +1193,13 @@ function SortableSectionBlock({
 					{/* 紧凑列表型区块（技能 / 语言 / 证书 / 荣誉与演讲 / 发表） */}
 					{isCompactListType && (
 						<div
-							data-pv={section.id}
-							data-item={section.id}
-							onMouseEnter={() => onHoverBlock(section.id)}
+							data-pv={sectionKey}
+							onMouseEnter={() => onHoverBlock(sectionKey)}
 							onMouseLeave={() => onHoverBlock("")}
-							onMouseDown={() => onSelectBlock(section.id)}
-							onFocusCapture={() => onSelectBlock(section.id)}
+							onMouseDown={() => onSelectBlock(sectionKey)}
+							onFocusCapture={() => onSelectBlock(sectionKey)}
 							className={`group/item relative -ml-[86px] rounded-xl py-2 pr-3 pl-[86px] transition-all ${
-								selectedBlockId === section.id
+								selectedBlockId === sectionKey
 									? "bg-muted/45 ring-1 ring-border"
 									: "hover:bg-muted/25"
 							}`}
@@ -1312,7 +1337,8 @@ function SortableSectionBlock({
 					{section.type !== "experience" && !isCompactListType && (
 						<div className="space-y-4">
 							{section.items.map((item) => {
-								const isSelected = selectedBlockId === item.id;
+								const itemKey = resumeBlockKey(section.id, item.id);
+								const isSelected = selectedBlockId === itemKey;
 								const bullets =
 									item.bullets && item.bullets.length > 0
 										? item.bullets
@@ -1331,12 +1357,11 @@ function SortableSectionBlock({
 								return (
 									<div
 										key={item.id}
-										data-pv={item.id}
-										data-item={item.id}
-										onMouseEnter={() => onHoverBlock(item.id)}
+										data-pv={itemKey}
+										onMouseEnter={() => onHoverBlock(itemKey)}
 										onMouseLeave={() => onHoverBlock("")}
-										onMouseDown={() => onSelectBlock(item.id)}
-										onFocusCapture={() => onSelectBlock(item.id)}
+										onMouseDown={() => onSelectBlock(itemKey)}
+										onFocusCapture={() => onSelectBlock(itemKey)}
 										className={`group/item relative -ml-[86px] rounded-xl py-2.5 pr-3 pl-[86px] transition-all ${
 											isSelected
 												? "bg-muted/45 ring-1 ring-border"
@@ -1776,7 +1801,7 @@ export function DocumentEditorCanvas({
 			...prev,
 			sections: [...prev.sections, newSec],
 		}));
-		onSelectBlock(newSec.items[0]?.id ?? newSec.id);
+		onSelectBlock(resumeBlockKey(newSec.id));
 	};
 
 	const intent = doc.basics.intent ?? {};

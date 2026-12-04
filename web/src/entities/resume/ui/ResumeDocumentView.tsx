@@ -14,6 +14,7 @@ import {
 	formatResumeDateRange,
 	isSafeResumeHref,
 	RESUME_LINK_KIND_LABELS,
+	resumeBlockKey,
 } from "../model/helpers";
 import type {
 	ResumeBullet,
@@ -115,6 +116,7 @@ interface OrgHeader {
 
 interface PaperBlock {
 	id: string;
+	sectionKey?: string;
 	secId: string;
 	secTitle?: string;
 	no?: string;
@@ -361,7 +363,7 @@ function buildPaperBlocks(
 		: [];
 
 	if (split) {
-		add(side, { id: "shead", secId: "basics", kind: "side-head" });
+		add(side, { id: "head", secId: "basics", kind: "side-head" });
 		if (personalKV.length > 0) {
 			add(side, {
 				id: "spers",
@@ -373,7 +375,7 @@ function buildPaperBlocks(
 		}
 		if (intentKV.length > 0) {
 			add(side, {
-				id: "sint",
+				id: "intent",
 				secId: "intent",
 				kind: "side-kv",
 				title: "求职意向",
@@ -381,9 +383,10 @@ function buildPaperBlocks(
 			});
 		}
 		for (const sec of sideSections) {
+			const sectionKey = resumeBlockKey(sec.id);
 			if (sec.type === "skills") {
 				add(side, {
-					id: `s-${sec.id}`,
+					id: sectionKey,
 					secId: sec.id,
 					kind: "side-skills",
 					title: sec.title,
@@ -391,7 +394,7 @@ function buildPaperBlocks(
 				});
 			} else {
 				add(side, {
-					id: `s-${sec.id}`,
+					id: sectionKey,
 					secId: sec.id,
 					kind: "side-list",
 					title: sec.title,
@@ -417,6 +420,7 @@ function buildPaperBlocks(
 	}
 
 	mainSections.forEach((sec, secIdx) => {
+		const sectionKey = resumeBlockKey(sec.id);
 		const no = String(secIdx + 1).padStart(2, "0");
 		let first = true;
 		const pushRow = (
@@ -426,6 +430,7 @@ function buildPaperBlocks(
 			add(main, {
 				...block,
 				secId: sec.id,
+				sectionKey,
 				secTitle: sec.title,
 				no,
 				lab: first ? sec.title : "",
@@ -452,7 +457,7 @@ function buildPaperBlocks(
 						const roleTags = (role.tags ?? []).join(" · ");
 						pushRow(
 							{
-								id: role.id,
+								id: resumeBlockKey(sec.id, item.id, role.id),
 								kind: "row-role",
 								gid: item.id,
 								orgObj,
@@ -477,7 +482,7 @@ function buildPaperBlocks(
 						visibleSubs.forEach((sp, si) => {
 							pushRow(
 								{
-									id: sp.id,
+									id: resumeBlockKey(sec.id, item.id, role.id, sp.id),
 									kind: "row-subp",
 									gid: item.id,
 									orgObj: { name: item.title, note: "", span: "" },
@@ -510,7 +515,7 @@ function buildPaperBlocks(
 					};
 					pushRow(
 						{
-							id: item.id,
+							id: resumeBlockKey(sec.id, item.id),
 							kind: "row-role",
 							gid: item.id,
 							orgObj,
@@ -538,7 +543,7 @@ function buildPaperBlocks(
 		} else if (sec.type === "skills") {
 			pushRow(
 				{
-					id: sec.id,
+					id: sectionKey,
 					kind: "row-skills",
 					skills: buildSkillRows(sec),
 				},
@@ -547,7 +552,7 @@ function buildPaperBlocks(
 		} else if (isSimpleListSection(sec)) {
 			pushRow(
 				{
-					id: sec.id,
+					id: sectionKey,
 					kind: "row-list",
 					listRows: sec.items.map((it) => ({
 						t: it.title,
@@ -562,7 +567,7 @@ function buildPaperBlocks(
 				const meta = [item.team_info, item.location].filter(Boolean).join(" · ");
 				pushRow(
 					{
-						id: item.id,
+						id: resumeBlockKey(sec.id, item.id),
 						kind: "row-item",
 						item: {
 							title: item.title,
@@ -854,9 +859,9 @@ export function ResumePaper({
 		const parts = ["rp-sec"];
 		if (b.gap) parts.push(b.gap);
 		if (onPickBlock) parts.push("rp-pk");
-		if (selectedBlockId && (selectedBlockId === b.id || selectedBlockId === b.secId)) {
+		if (selectedBlockId === b.id || selectedBlockId === b.sectionKey) {
 			parts.push("rp-is-sel");
-		} else if (hoveredBlockId && (hoveredBlockId === b.id || hoveredBlockId === b.secId)) {
+		} else if (hoveredBlockId === b.id || hoveredBlockId === b.sectionKey) {
 			parts.push("rp-is-hov");
 		}
 		return parts.join(" ");

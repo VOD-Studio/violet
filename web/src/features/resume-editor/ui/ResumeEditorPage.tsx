@@ -319,7 +319,8 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 		const escaped = CSS.escape(pid);
 		const el =
 			sc.querySelector<HTMLElement>(`[data-pv="${escaped}"]`) ??
-			sc.querySelector<HTMLElement>(`[data-item="${escaped}"]`);
+			sc.querySelector<HTMLElement>(`[data-item="${escaped}"]`) ??
+			sc.querySelector<HTMLElement>(`[data-section="${CSS.escape(sectionId)}"]`);
 		if (!el) return;
 		lockSyncUntilRef.current = Date.now() + 900;
 		const top =
