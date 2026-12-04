@@ -93,3 +93,72 @@ func TestService_HotReloadImportExportAndResetBuiltin(t *testing.T) {
 	assert.Contains(t, contentType, "text/csv")
 	assert.Contains(t, csvOut, "推广返利测试文档")
 }
+
+func TestService_CSVRestoresDisabledTermsAndProvenance(t *testing.T) {
+	ctx := context.Background()
+	original, restored := newTestService(t), newTestService(t)
+	header := "kind,pattern,category,severity,note,enabled,source\n"
+	rows := "word,样张,custom,block,\"示例,非正式\",false,builtin\n" +
+		"word,校对,custom,review,,true,custom\n"
+	input := func(content string) appmod.ImportTermsInput {
+		return appmod.ImportTermsInput{Format: "csv", Content: content}
+	}
+	created, err := original.ImportTerms(ctx, input(header+rows))
+	require.NoError(t, err)
+	require.Equal(t, 2, created.Created)
+	exported, _, err := original.ExportTerms(ctx, "csv", domain.TermFilter{})
+	require.NoError(t, err)
+
+	// 目标已有不同来源的同名规则，另一条需要新建。
+	_, err = restored.ImportTerms(ctx, input("word,校对,custom,block,旧备注,false,builtin"))
+	require.NoError(t, err)
+	result, err := restored.ImportTerms(ctx, input(exported))
+	require.NoError(t, err)
+	assert.Equal(t, 1, result.Created)
+	assert.Equal(t, 1, result.Updated)
+	assert.Empty(t, result.Errors)
+
+	for _, tc := range []struct {
+		pattern string
+		source  domain.TermSource
+		enabled bool
+		note    string
+		action  domain.Action
+	}{
+		{"样张", domain.SourceBuiltin, false, "示例,非正式", domain.ActionAllow},
+		{"校对", domain.SourceCustom, true, "", domain.ActionReview},
+	} {
+		terms, err := restored.ListTerms(ctx, domain.TermFilter{Query: tc.pattern})
+		require.NoError(t, err)
+		require.Len(t, terms, 1)
+		assert.Equal(t, tc.source, terms[0].Source)
+		assert.Equal(t, tc.enabled, terms[0].Enabled)
+		assert.Equal(t, tc.note, terms[0].Note)
+		d, err := restored.Check(ctx, domain.CheckInput{Scene: domain.SceneComment, Fields: map[string]string{"body": tc.pattern}})
+		require.NoError(t, err)
+		assert.Equal(t, tc.action, d.Action)
+	}
+
+	result, err = restored.ImportTerms(ctx, input("word,样张,custom,review,传统五列\n"+
+		"word,空开关,custom,review,,,custom\n"+
+		"word,错开关,custom,review,,unknown,custom\n"+
+		"word,错来源,custom,review,,true,other\n"+
+		"word,空来源,custom,review,,true,\n"))
+	require.NoError(t, err)
+	assert.Equal(t, 1, result.Updated)
+	assert.Zero(t, result.Created)
+	assert.Equal(t, 4, result.Skipped)
+	assert.Len(t, result.Errors, 4)
+	terms, err := restored.ListTerms(ctx, domain.TermFilter{Query: "样张"})
+	require.NoError(t, err)
+	require.Len(t, terms, 1)
+	assert.True(t, terms[0].Enabled)
+	assert.Equal(t, domain.SourceBuiltin, terms[0].Source)
+
+	result, err = restored.ImportTerms(ctx, input(exported))
+	require.NoError(t, err)
+	require.Equal(t, 2, result.Updated)
+	decision, err := restored.Check(ctx, domain.CheckInput{Scene: domain.SceneComment, Fields: map[string]string{"body": "样张"}})
+	require.NoError(t, err)
+	assert.Equal(t, domain.ActionAllow, decision.Action)
+}

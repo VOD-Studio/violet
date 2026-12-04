@@ -574,6 +574,7 @@ type Repository interface {
 	ListTerms(ctx context.Context, filter TermFilter) ([]Term, error)
 	FindTermByID(ctx context.Context, id shared.ID) (Term, error)
 	SaveTerm(ctx context.Context, term Term) (Term, error)
+	// UpsertTerms 未指定 Source 时，新建按自定义处理，更新保留原来源。
 	UpsertTerms(ctx context.Context, terms []Term) (created int, updated int, err error)
 	DeleteTerm(ctx context.Context, id shared.ID) error
 

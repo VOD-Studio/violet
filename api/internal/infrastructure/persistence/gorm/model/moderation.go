@@ -32,7 +32,7 @@ type ModerationTerm struct {
 	Pattern   string    `gorm:"type:text;not null"`
 	Category  string    `gorm:"type:text;not null;default:'custom'"`
 	Severity  string    `gorm:"type:text;not null;default:'review'"`
-	Enabled   bool      `gorm:"not null;default:true"`
+	Enabled   bool      `gorm:"not null"`
 	Source    string    `gorm:"type:text;not null;default:'custom'"`
 	Note      string    `gorm:"type:text;not null;default:''"`
 	CreatedAt time.Time `gorm:"not null"`

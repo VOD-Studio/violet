@@ -133,6 +133,9 @@ func (r *ModerationRepository) UpsertTerms(ctx context.Context, terms []domain.T
 				if t.ID.IsZero() {
 					t.ID = domainshared.NewID()
 				}
+				if t.Source == "" {
+					t.Source = domain.SourceCustom
+				}
 				t.CreatedAt = now
 				t.UpdatedAt = now
 				po := termToPO(t)
@@ -148,11 +151,11 @@ func (r *ModerationRepository) UpsertTerms(ctx context.Context, terms []domain.T
 			existing.Category = string(t.Category)
 			existing.Severity = string(t.Severity)
 			existing.Enabled = t.Enabled
-			if t.Note != "" {
+			if t.Note != "" || t.Source != "" {
 				existing.Note = t.Note
 			}
-			if t.Source == domain.SourceBuiltin {
-				existing.Source = string(domain.SourceBuiltin)
+			if t.Source != "" {
+				existing.Source = string(t.Source)
 			}
 			existing.UpdatedAt = now
 			if err := tx.Save(&existing).Error; err != nil {

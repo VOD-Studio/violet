@@ -323,7 +323,7 @@ func (s *Service) ResetBuiltinTerms(ctx context.Context) (ImportTermsResult, err
 	return ImportTermsResult{Created: created, Updated: updated}, nil
 }
 
-// ImportTerms 从 TXT（每行一词，# 开头为注释）或 CSV（kind,pattern,category,severity,note）批量导入。
+// ImportTerms 从逐行 TXT 或 CSV 导入；CSV 在 note 后可附加 enabled、source。
 func (s *Service) ImportTerms(ctx context.Context, in ImportTermsInput) (ImportTermsResult, error) {
 	format := strings.ToLower(strings.TrimSpace(in.Format))
 	if format == "" {
@@ -352,12 +352,16 @@ func (s *Service) ImportTerms(ctx context.Context, in ImportTermsInput) (ImportT
 	var result ImportTermsResult
 	seen := make(map[string]struct{})
 
-	appendCandidate := func(t domain.Term, lineNo int) {
+	skipRow := func(message string) {
+		result.Skipped++
+		if len(result.Errors) < 20 {
+			result.Errors = append(result.Errors, message)
+		}
+	}
+	appendCandidate := func(t domain.Term) {
+		source := t.Source
 		if err := t.NormalizeAndValidate(); err != nil {
-			result.Skipped++
-			if len(result.Errors) < 20 {
-				result.Errors = append(result.Errors, err.Error())
-			}
+			skipRow(err.Error())
 			return
 		}
 		key := string(t.Kind) + "|" + strings.ToLower(t.Pattern)
@@ -366,12 +370,14 @@ func (s *Service) ImportTerms(ctx context.Context, in ImportTermsInput) (ImportT
 			return
 		}
 		seen[key] = struct{}{}
+		// 没有来源列时，新建采用 custom，合并则保留已有来源。
+		t.Source = source
 		parsed = append(parsed, t)
 	}
 
 	if format == "txt" {
 		lines := strings.Split(strings.ReplaceAll(in.Content, "\r\n", "\n"), "\n")
-		for idx, rawLine := range lines {
+		for _, rawLine := range lines {
 			line := strings.TrimSpace(rawLine)
 			if line == "" || strings.HasPrefix(line, "#") {
 				continue
@@ -383,8 +389,7 @@ func (s *Service) ImportTerms(ctx context.Context, in ImportTermsInput) (ImportT
 				Category: defCat,
 				Severity: defSev,
 				Enabled:  true,
-				Source:   domain.SourceCustom,
-			}, idx+1)
+			})
 		}
 	} else {
 		reader := csv.NewReader(strings.NewReader(in.Content))
@@ -397,10 +402,7 @@ func (s *Service) ImportTerms(ctx context.Context, in ImportTermsInput) (ImportT
 			}
 			rowIdx++
 			if err != nil {
-				result.Skipped++
-				if len(result.Errors) < 20 {
-					result.Errors = append(result.Errors, err.Error())
-				}
+				skipRow(err.Error())
 				continue
 			}
 			if len(rec) == 0 {
@@ -411,14 +413,12 @@ func (s *Service) ImportTerms(ctx context.Context, in ImportTermsInput) (ImportT
 			if rowIdx == 1 && (strings.EqualFold(first, "kind") || strings.EqualFold(first, "pattern")) {
 				continue
 			}
-			// 支持 1 列（pattern）或 5 列（kind,pattern,category,severity,note）
 			t := domain.Term{
 				ID:       shared.NewID(),
 				Kind:     defKind,
 				Category: defCat,
 				Severity: defSev,
 				Enabled:  true,
-				Source:   domain.SourceCustom,
 			}
 			if len(rec) == 1 {
 				t.Pattern = first
@@ -436,8 +436,26 @@ func (s *Service) ImportTerms(ctx context.Context, in ImportTermsInput) (ImportT
 				if len(rec) >= 5 {
 					t.Note = strings.TrimSpace(rec[4])
 				}
+				if len(rec) >= 6 {
+					switch strings.ToLower(strings.TrimSpace(rec[5])) {
+					case "true":
+						t.Enabled = true
+					case "false":
+						t.Enabled = false
+					default:
+						skipRow("enabled 必须为 true 或 false")
+						continue
+					}
+				}
+				if len(rec) >= 7 {
+					t.Source = domain.TermSource(strings.ToLower(strings.TrimSpace(rec[6])))
+					if t.Source == "" {
+						skipRow("source 必须为 builtin 或 custom")
+						continue
+					}
+				}
 			}
-			appendCandidate(t, rowIdx)
+			appendCandidate(t)
 		}
 	}
 
