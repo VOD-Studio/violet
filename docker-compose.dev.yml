@@ -113,6 +113,8 @@ services:
       SUPERADMIN_USERNAME: ${SUPERADMIN_USERNAME:-}
       SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL:-}
       SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:-}
+      RESUME_PDF_RENDERER_URL: ${RESUME_PDF_RENDERER_URL:-}
+      RESUME_PDF_RENDERER_TOKEN: ${RESUME_PDF_RENDERER_TOKEN:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     develop:
@@ -210,6 +212,32 @@ services:
       resources:
         limits:
           memory: 2G
+
+  # 简历 PDF 无头渲染服务（Go + chromedp，按需启用：docker compose -f docker-compose.dev.yml --profile pdf up -d --build resume-renderer）
+  resume-renderer:
+    profiles: ["pdf"]
+    image: violet-dev-resume-renderer
+    build:
+      context: ./api
+      dockerfile: Dockerfile.renderer
+    container_name: blog-resume-renderer-dev
+    restart: unless-stopped
+    init: true
+    environment:
+      PORT: "3100"
+      PRINT_BASE_URL: ${RESUME_PDF_PRINT_BASE_URL:-http://host.docker.internal:5173}
+      RENDERER_AUTH_TOKEN: ${RESUME_PDF_RENDERER_TOKEN:-}
+      MAX_CONCURRENT: "2"
+      MAX_QUEUE: "10"
+      MAX_JOBS_PER_BROWSER: "100"
+      MAX_BROWSER_RSS_MB: "800"
+      RENDER_TIMEOUT_MS: "15000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    deploy:
+      resources:
+        limits:
+          memory: 1G
 
 volumes:
   postgres_data:

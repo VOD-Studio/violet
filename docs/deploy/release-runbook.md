@@ -79,6 +79,8 @@ PR 检查拒绝小于或等于目标分支 manifest 的版本意图；release-pl
 
 音乐是可选后端模块。默认 Compose 自建空 `violet_music` 网络；同机接入 Kite 时由 `.env` 显式指定 `KITE_NETWORK_NAME=kite_network`、`KITE_NETWORK_EXTERNAL=true`，发布前确认该外部网络已存在。只有 API 加入 Kite 专网，服务令牌与 Cookie 加密密钥仅留在后端部署环境。前置配置及验收见 [Kite 音乐服务](manual-deploy.md#kite-音乐服务可选)。
 
+简历服务端 PDF 导出由独立内网容器 `resume-renderer`（镜像由 `api/Dockerfile.renderer` 构建，Go + `chromedp` + Alpine Chromium，决策见 [ADR-0031](../adr/0031-resume-pdf-go-renderer.md)）承担。该容器只接入 `internal: true` 的 `violet_resume_renderer` 网络，无外网出口，仅允许访问 `http://web:3000/internal/resume-print`。生产通过 `.env` 配置 `RESUME_PDF_RENDERER_TOKEN` 鉴权；若 `RESUME_PDF_RENDERER_URL` 留空，后端返回 `PDF_RENDERER_UNAVAILABLE`，前台保留浏览器打印降级路径。
+
 首次接入要求现有 API/Web 容器与 Compose 配置齐全、数据库迁移记录 clean。脚本先捕获实际镜像 ID 和配置，保存为 `bootstrap-*` 归档，再部署候选。它不是空服务器安装器。后续版本以 `/root/docker/violet/.releases/` 为准：
 
 | 文件 | 运维用途 |

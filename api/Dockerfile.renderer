@@ -1,0 +1,72 @@
+# syntax=docker/dockerfile:1
+# 独立内网简历 PDF 无头渲染服务（Go + chromedp + Alpine Chromium）
+# 与主站 api/Dockerfile 共享 Go 模块与构建习惯，但不进入主站 server 镜像。
+
+ARG APK_MIRROR=mirrors.aliyun.com
+
+FROM golang:1.26.10-alpine AS builder
+
+# 国内构建默认用镜像源；GitHub 托管 runner 通过构建参数覆盖为 Go 官方代理。
+ARG GOPROXY=https://goproxy.cn,direct
+
+WORKDIR /app
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /resume-renderer ./cmd/resume-renderer
+
+FROM alpine:3.24
+ARG APK_MIRROR
+
+WORKDIR /app
+
+# 安装无头 Chromium、tini 僵尸进程回收器，以及与前端 resume-paper.css 对齐的中英/等宽字体包。
+RUN sed -i "s#dl-cdn.alpinelinux.org#${APK_MIRROR}#g" /etc/apk/repositories && \
+    (apk add --no-cache \
+      ca-certificates wget tini \
+      chromium nss freetype harfbuzz fontconfig \
+      font-noto-cjk font-inter font-jetbrains-mono || \
+     (sed -i "s#${APK_MIRROR}#dl-cdn.alpinelinux.org#g" /etc/apk/repositories && \
+      apk add --no-cache \
+        ca-certificates wget tini \
+        chromium nss freetype harfbuzz fontconfig \
+        font-noto-cjk font-inter font-jetbrains-mono))
+
+COPY build/resume-renderer-fonts.conf /etc/fonts/local.conf
+
+# 刷新字体缓存并在构建期实测 Chromium 与关键字体映射，防止镜像缺字体静默降级。
+RUN fc-cache -f && \
+    (command -v chromium-browser || command -v chromium) && \
+    (chromium-browser --version || chromium --version) && \
+    fc-match "Noto Sans SC" && \
+    fc-match "Noto Serif SC" && \
+    fc-match "Inter" && \
+    fc-match "JetBrains Mono"
+
+# 非 root 运行用户（UID/GID 65532，与 api/Dockerfile 保持一致）
+RUN addgroup -g 65532 -S appgroup && adduser -u 65532 -S appuser -G appgroup
+
+COPY --from=builder --chown=appuser:appgroup /resume-renderer /resume-renderer
+
+ENV PORT=3100 \
+    CHROME_BIN=/usr/bin/chromium-browser \
+    CHROME_NO_SANDBOX=true \
+    MAX_CONCURRENT=2 \
+    MAX_QUEUE=10 \
+    MAX_JOBS_PER_BROWSER=100 \
+    MAX_BROWSER_RSS_MB=800 \
+    RENDER_TIMEOUT_MS=15000 \
+    RENDERER_VERSION=1.0.0
+
+USER appuser:appgroup
+
+EXPOSE 3100
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget --no-verbose --tries=1 -O /dev/null http://127.0.0.1:3100/health || exit 1
+
+ENTRYPOINT ["/sbin/tini", "--", "/resume-renderer"]
