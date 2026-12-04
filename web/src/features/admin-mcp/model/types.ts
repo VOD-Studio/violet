@@ -13,6 +13,8 @@ export const PAT_SCOPES = [
 	"notes:publish",
 	"roadmap:read",
 	"roadmap:write",
+	"resumes:read",
+	"resumes:write",
 	"usage:write",
 ] as const;
 export type PATScope = (typeof PAT_SCOPES)[number];
@@ -80,6 +82,13 @@ export const MCP_SERVERS: MCPServerSpec[] = [
 		description:
 			"项目路线图读写 tool（条目、阶段、关系，可批量创建；写入还需账号有项目更新权限）",
 		scopes: ["roadmap:read", "roadmap:write"],
+	},
+	{
+		key: "violet-resumes",
+		label: "简历",
+		endpoint: "/api/v1/mcp/resumes",
+		description: "个人简历工作稿读取、历史快照查询、JD 润色 Prompt 与乐观锁写回（绝不直发）",
+		scopes: ["resumes:read", "resumes:write"],
 	},
 ];
 

@@ -54,6 +54,17 @@ describe("serversForScopes", () => {
 		]);
 	});
 
+	it("resumes:read 与 resumes:write 各自命中简历 server（reader 恒并入）", () => {
+		expect(serversForScopes(["resumes:read"]).map((s) => s.key)).toEqual([
+			"violet-reader",
+			"violet-resumes",
+		]);
+		expect(serversForScopes(["resumes:write"]).map((s) => s.key)).toEqual([
+			"violet-reader",
+			"violet-resumes",
+		]);
+	});
+
 	it("comments:write 命中评论 server（reader 恒并入）", () => {
 		expect(serversForScopes(["comments:write"]).map((s) => s.key)).toEqual([
 			"violet-reader",
@@ -68,8 +79,8 @@ describe("MCP_CLIENTS 配置生成", () => {
 		if (view.kind !== "commands") {
 			throw new Error("expect commands");
 		}
-		// 6 个 server（violet-posts / scraper / reader / comments / notes / roadmap）各一条命令
-		expect(view.commands).toHaveLength(6);
+		// 7 个 server（violet-posts / scraper / reader / comments / notes / roadmap / resumes）各一条命令
+		expect(view.commands).toHaveLength(7);
 		expect(view.commands[0]).toContain(
 			"claude mcp add --transport http violet-posts https://blog.example.com/api/v1/mcp",
 		);
@@ -157,8 +168,8 @@ describe("MCP_CLIENTS 配置生成", () => {
 		if (view.kind !== "deeplinks") {
 			throw new Error("expect deeplinks");
 		}
-		// 6 个 server 各一个 deeplink
-		expect(view.links).toHaveLength(6);
+		// 7 个 server 各一个 deeplink
+		expect(view.links).toHaveLength(7);
 		const url = new URL(view.links[0].href.replace("cursor://", "https://deeplink/"));
 		const config = JSON.parse(atob(url.searchParams.get("config") ?? ""));
 		expect(config.url).toBe("https://blog.example.com/api/v1/mcp");
