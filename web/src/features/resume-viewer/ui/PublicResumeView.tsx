@@ -14,8 +14,14 @@ export interface PublicResumeViewProps {
 	isLoading: boolean;
 	isError: boolean;
 	error?: unknown;
-	/** 后端 PDF 导出相对接口路径（如 /resume/pdf 或 /users/:username/resume/pdf） */
+	/** 后端 PDF 导出相对接口路径（如 /resume/pdf、/users/:username/resume/pdf 或 /resumes/shared/:token/pdf） */
 	pdfEndpoint?: string;
+	/** 可选页脚水印文本（来自公开脱敏配置或私密短链配置） */
+	watermark?: string;
+	/** 私密短链分享备注（非空时在左侧信息轨展示分享标记） */
+	shareLabel?: string;
+	/** 私密短链到期时间（RFC3339） */
+	shareExpiresAt?: string | null;
 	/** 找不到简历时的空态标题 */
 	emptyTitle?: string;
 	/** 找不到简历时的空态说明 */
@@ -34,6 +40,9 @@ export function PublicResumeView({
 	isError,
 	error,
 	pdfEndpoint,
+	watermark,
+	shareLabel,
+	shareExpiresAt,
 	emptyTitle = "这里还没有公开的简历",
 	emptyDescription = "作者还没有公开主简历，或站点尚未指定默认展示的简历。",
 }: PublicResumeViewProps) {
@@ -192,6 +201,22 @@ export function PublicResumeView({
 								{data.theme_config.paper_size || "A4"} · {pageCount} 页
 							</span>
 						</div>
+						{shareLabel && (
+							<div className="flex justify-between gap-2">
+								<span>分享对象</span>
+								<span className="truncate text-foreground">{shareLabel}</span>
+							</div>
+						)}
+						{shareExpiresAt && (
+							<div className="flex justify-between gap-2">
+								<span>有效期至</span>
+								<span className="font-mono text-foreground">
+									{new Date(shareExpiresAt)
+										.toLocaleDateString("zh-CN")
+										.replace(/\//g, ".")}
+								</span>
+							</div>
+						)}
 					</div>
 
 					<div className="ml-auto flex gap-2 lg:ml-0 lg:flex-col">
@@ -249,6 +274,7 @@ export function PublicResumeView({
 							templateId={data.template_id}
 							themeConfig={data.theme_config}
 							locale={data.locale}
+							watermark={watermark}
 							zoom={paperZoom}
 							gap={28}
 							onPaginationChange={(info) => {

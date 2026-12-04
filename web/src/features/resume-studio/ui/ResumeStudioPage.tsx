@@ -216,6 +216,7 @@ function ResumePaperCard({ item, onClone, onExportJSON, onRequestDelete }: Resum
 				<span className="text-xs text-muted-foreground">
 					{getResumeTemplateName(item.template_id)} · {formatShortDate(item.updated_at)}{" "}
 					编辑
+					{(item.active_share_count ?? 0) > 0 && ` · ${item.active_share_count} 条短链`}
 				</span>
 			</div>
 		</article>

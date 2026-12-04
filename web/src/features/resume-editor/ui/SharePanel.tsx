@@ -8,6 +8,7 @@ import { Button, Checkbox, Switch } from "@violet/ui";
 import { ArrowLeft, ChevronDown, ChevronRight, Globe, Link2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { PrivateShareLinksSection } from "./PrivateShareLinksSection";
 
 export interface SharePanelProps {
 	resume: ResumeDetailDTO;
@@ -341,6 +342,9 @@ export function SharePanel({
 					</Button>
 				</div>
 			</div>
+
+			{/* 私密投递短链管理区 */}
+			<PrivateShareLinksSection resume={resume} />
 		</div>
 	);
 }
