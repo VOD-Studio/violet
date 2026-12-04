@@ -107,7 +107,7 @@ vi.mock("@shared/ui/markdown-preview/ArticleContent", () => ({
 
 import { PostEditor } from "@features/admin-posts/ui/PostEditor";
 
-describe("PostEditor 写文章工作台 (#832)", () => {
+describe("PostEditor 写文章工作台", () => {
 	beforeEach(() => {
 		localStorage.clear();
 		scrollToHeadingSpy.mockReset();

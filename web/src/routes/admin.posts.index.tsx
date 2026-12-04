@@ -105,7 +105,7 @@ export const Route = createFileRoute("/admin/posts/")({
 const STATUS_META: Record<string, { label: string; dot: string }> = {
 	draft: { label: "草稿", dot: "border-[1.5px] border-muted-foreground/55 bg-transparent" },
 	scheduled: { label: "定时", dot: "bg-decoration" },
-	published: { label: "已发布", dot: "bg-emerald-500" },
+	published: { label: "已发布", dot: "bg-success" },
 	archived: { label: "已归档", dot: "bg-muted-foreground/45" },
 };
 
