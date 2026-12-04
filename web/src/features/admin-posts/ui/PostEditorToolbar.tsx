@@ -130,13 +130,13 @@ export function PostEditorToolbar({
 		if (saving) return { dot: "bg-primary animate-pulse", text: "正在保存…" };
 		if (isDirty) {
 			return {
-				dot: "bg-amber-500",
+				dot: "bg-warning",
 				text: hasLocalBackup ? "未保存（本机已暂存）" : "未保存",
 			};
 		}
 		if (lastSavedAt) {
 			return {
-				dot: "bg-emerald-500",
+				dot: "bg-success",
 				text: `已保存 ${formatTime(lastSavedAt)}`,
 			};
 		}

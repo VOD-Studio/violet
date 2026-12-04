@@ -146,11 +146,15 @@ func (s *stubRepo) AttachChapters(ctx context.Context, seriesID shared.ID, assig
 	return nil
 }
 
-func (s *stubRepo) DetachChapter(ctx context.Context, seriesID shared.ID, postID shared.ID) error {
+func (s *stubRepo) MoveChapter(ctx context.Context, seriesID, postID shared.ID, targetID *shared.ID) error {
 	remaining := make([]domain.Chapter, 0, len(s.chapters[seriesID]))
 	for _, ch := range s.chapters[seriesID] {
 		if ch.PostID != postID {
 			remaining = append(remaining, ch)
+		} else if targetID != nil {
+			ch.SectionID = nil
+			ch.ChapterOrder = len(s.chapters[*targetID])
+			s.chapters[*targetID] = append(s.chapters[*targetID], ch)
 		}
 	}
 	s.chapters[seriesID] = remaining

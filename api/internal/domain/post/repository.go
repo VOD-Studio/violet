@@ -120,6 +120,8 @@ type ListFilter struct {
 	WithoutSeries bool
 	// Keyword 关键词检索（空格分词多关键词 AND，命中 title/excerpt/content_md 三列，大小写不敏感），空串 = 不过滤
 	Keyword string
+	// MatchSlug 后台清单额外在 slug 中匹配每个关键词；正文检索不启用。
+	MatchSlug bool
 	// AuthorID 限定作者（检索自己的文章），nil = 不限作者
 	AuthorID *shared.ID
 	// Sort 非定时列表的排序键，见 SortXxx 常量；空串 = SortCreatedAt。

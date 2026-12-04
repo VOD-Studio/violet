@@ -9,6 +9,7 @@ import type { MediaFile } from "@entities/media/model/types";
 import { MediaPicker } from "@entities/media/ui/MediaPicker";
 import type { AdminPostListItem } from "@entities/post/api/admin-list";
 import { adminSeriesRootKey } from "@entities/series/api/admin-keys";
+import { transferPostChapter } from "@features/admin-posts/api/client";
 import { adminPostKeys } from "@features/admin-posts/api/keys";
 import {
 	importPostUrl,
@@ -20,7 +21,7 @@ import {
 } from "@features/admin-posts/api/mutations";
 import { fetchAdminPost, useAdminPost } from "@features/admin-posts/api/queries";
 import { type PostForm, postSchema } from "@features/admin-posts/model/schema";
-import type { CreatePost, UpdatePostStatus } from "@features/admin-posts/model/types";
+import type { AdminPost, CreatePost, UpdatePostStatus } from "@features/admin-posts/model/types";
 import { PostDraftPreviewDialog } from "@features/admin-posts/ui/PostDraftPreviewDialog";
 import {
 	type EditorSidebarTab,
@@ -124,7 +125,8 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 	const [wordCount, setWordCount] = useState(0);
 	const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
 	const [hasLocalBackup, setHasLocalBackup] = useState(false);
-	const [selectedSeriesId, setSelectedSeriesId] = useState<string>("");
+	const [draftSeriesId, setDraftSeriesId] = useState("");
+	const selectedSeriesId = isEdit ? (existing?.series?.id ?? "") : draftSeriesId;
 	const [seriesPending, setSeriesPending] = useState(false);
 
 	const schedulePickerRef = useRef<HTMLInputElement | null>(null);
@@ -241,7 +243,6 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 				allow_annotations: existing.allow_annotations ?? true,
 			});
 			setLastSavedAt(existing.updated_at || null);
-			setSelectedSeriesId(existing.series?.id ?? "");
 			setPublishMode(
 				existing.status === "published"
 					? "published"
@@ -450,30 +451,35 @@ export function PostEditor({ postId, initialData }: PostEditorProps) {
 	});
 
 	const handleSeriesChange = async (nextSeriesId: string) => {
-		if (!isEdit || !postId) {
-			setSelectedSeriesId(nextSeriesId);
+		if (!postId) {
+			setDraftSeriesId(nextSeriesId);
 			return;
 		}
 		const prevSeriesId = selectedSeriesId;
 		if (nextSeriesId === prevSeriesId) return;
 		setSeriesPending(true);
 		try {
-			if (prevSeriesId) {
+			if (prevSeriesId && nextSeriesId) {
+				await transferPostChapter(postId, prevSeriesId, nextSeriesId);
+			} else if (prevSeriesId) {
 				await detachChapter(prevSeriesId, postId);
-			}
-			if (nextSeriesId) {
+			} else {
 				await attachChapters(nextSeriesId, { post_ids: [postId] });
 			}
-			setSelectedSeriesId(nextSeriesId);
-			await Promise.all([
-				queryClient.invalidateQueries({ queryKey: adminPostKeys.detail(postId) }),
-				queryClient.invalidateQueries({ queryKey: adminPostKeys.all }),
-				queryClient.invalidateQueries({ queryKey: adminSeriesRootKey }),
-			]);
+			const target = seriesPage?.data?.find((series) => series.id === nextSeriesId);
+			const series = target && { id: target.id, title: target.title, slug: target.slug };
+			queryClient.setQueryData<AdminPost>(adminPostKeys.detail(postId), (post) =>
+				post ? { ...post, series } : post,
+			);
 			toast.success(nextSeriesId ? "已更新所属系列" : "已移出系列");
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : "更新所属系列失败");
 		} finally {
+			// 响应丢失时写入也可能已提交；以重新读取的详情校准选择器与章序。
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: adminPostKeys.all }),
+				queryClient.invalidateQueries({ queryKey: adminSeriesRootKey }),
+			]);
 			setSeriesPending(false);
 		}
 	};

@@ -391,7 +391,7 @@ export function PostEditorSidebar({
 								<span
 									className={`font-mono text-xs tabular-nums ${
 										excerpt.length > EXCERPT_SOFT_LIMIT
-											? "text-amber-600 dark:text-amber-400"
+											? "text-warning"
 											: "text-muted-foreground"
 									}`}
 								>

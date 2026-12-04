@@ -329,6 +329,7 @@ func NewAdminRouter(d *Deps) chi.Router {
 			r.Delete("/{id}/sections/{sectionId}", seriesH.RemoveSection)
 			r.Put("/{id}/sections/order", seriesH.ReorderSections)
 			r.Post("/{id}/chapters", seriesH.AttachChapters)
+			r.Patch("/{id}/chapters/{postId}", seriesH.TransferChapter)
 			r.Delete("/{id}/chapters/{postId}", seriesH.DetachChapter)
 			r.Put("/{id}/chapters/order", seriesH.ReorderChapters)
 			r.Post("/{id}/cover/generate", seriesH.GenerateCovers)
