@@ -411,9 +411,12 @@ func (m *MockCommentRepository) FindByIDWithPost(ctx context.Context, id shared.
 	return args.Get(0).(*domaincomment.CommentWithPost), args.Error(1)
 }
 
-func (m *MockCommentRepository) BatchUpdateStatus(ctx context.Context, ids []shared.ID, status string) (int64, error) {
+func (m *MockCommentRepository) BatchUpdateStatus(ctx context.Context, ids []shared.ID, status string) ([]shared.ID, error) {
 	args := m.Called(ctx, ids, status)
-	return args.Get(0).(int64), args.Error(1)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]shared.ID), args.Error(1)
 }
 
 func (m *MockCommentRepository) Save(ctx context.Context, c *domaincomment.Comment) error {

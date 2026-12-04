@@ -160,8 +160,8 @@ type CommentRepository interface {
 	Stats(ctx context.Context, status string) ([]PostCommentStat, error)
 	// FindByIDWithPost 按ID查评论并关联所属文章（后台详情）
 	FindByIDWithPost(ctx context.Context, id shared.ID) (*CommentWithPost, error)
-	// BatchUpdateStatus 批量更新评论状态，返回受影响行数
-	BatchUpdateStatus(ctx context.Context, ids []shared.ID, status string) (int64, error)
+	// BatchUpdateStatus 仅返回此次实际发生状态转换的评论 ID，每条最多一次。
+	BatchUpdateStatus(ctx context.Context, ids []shared.ID, status string) ([]shared.ID, error)
 	Save(ctx context.Context, c *Comment) error
 	// SaveReplyAndApproveParent 在同一事务内通过父评论并保存回复（避免半成功或重复提交）
 	SaveReplyAndApproveParent(ctx context.Context, reply *Comment, parentID shared.ID) error

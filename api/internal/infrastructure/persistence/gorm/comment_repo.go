@@ -571,19 +571,25 @@ func (r *CommentRepository) FindByIDWithPost(ctx context.Context, id domainshare
 	return rowToCommentWithPost(row)
 }
 
-// BatchUpdateStatus 批量更新评论状态，返回受影响行数
-func (r *CommentRepository) BatchUpdateStatus(ctx context.Context, ids []domainshared.ID, status string) (int64, error) {
-	uuids := make([]interface{}, len(ids))
+// BatchUpdateStatus 以同一条 UPDATE 判定状态转换并返回实际被修改的评论 ID。
+func (r *CommentRepository) BatchUpdateStatus(ctx context.Context, ids []domainshared.ID, status string) ([]domainshared.ID, error) {
+	uuids := make([]uuid.UUID, len(ids))
 	for i, id := range ids {
 		uuids[i] = id.UUID()
 	}
-	result := r.db.WithContext(ctx).Model(&model.Comment{}).
-		Where("id IN ?", uuids).
-		Updates(map[string]any{"status": status, "updated_at": time.Now()})
-	if result.Error != nil {
-		return 0, domainshared.Internal("批量更新评论状态失败", result.Error)
+	var updated []uuid.UUID
+	err := r.db.WithContext(ctx).Raw(`
+		UPDATE comments SET status = ?, updated_at = ?
+		WHERE id IN ? AND status <> ?
+		RETURNING id`, status, time.Now(), uuids, status).Scan(&updated).Error
+	if err != nil {
+		return nil, domainshared.Internal("批量更新评论状态失败", err)
 	}
-	return result.RowsAffected, nil
+	changed := make([]domainshared.ID, len(updated))
+	for i, id := range updated {
+		changed[i] = domainshared.IDFromUUID(id)
+	}
+	return changed, nil
 }
 
 func (r *CommentRepository) Save(ctx context.Context, c *comment.Comment) error {

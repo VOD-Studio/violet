@@ -437,12 +437,11 @@ func (s *Service) BatchUpdateStatus(ctx context.Context, ids []string, status st
 		}
 		domainIDs = append(domainIDs, id)
 	}
-	affected, err := s.commentRepo.BatchUpdateStatus(ctx, domainIDs, status)
+	changed, err := s.commentRepo.BatchUpdateStatus(ctx, domainIDs, status)
 	if err != nil {
 		return 0, err
 	}
-	// 批量审核审计：按目标状态逐个发布事件（approved→approve / spam→reject）
-	for _, id := range domainIDs {
+	for _, id := range changed {
 		switch status {
 		case domain.StatusApproved:
 			s.publish(ctx, domain.NewCommentApproved(id))
@@ -450,7 +449,7 @@ func (s *Service) BatchUpdateStatus(ctx context.Context, ids []string, status st
 			s.publish(ctx, domain.NewCommentSpammed(id))
 		}
 	}
-	return affected, nil
+	return int64(len(changed)), nil
 }
 
 // ListPending 列出待审核评论（后台，可选 anchor 维度筛选，Issue-0008）
