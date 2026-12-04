@@ -7,6 +7,27 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.31.0](https://github.com/VOD-Studio/violet/compare/v2.30.0...v2.31.0) (2026-12-04)
+
+
+### 新增
+
+* **admin-mcp:** 接入简历 MCP 服务与 resumes:read/write 授权选项 ([225998a](https://github.com/VOD-Studio/violet/commit/225998a0184385ede428cf6dcb965f7546bfb44f))
+* **mcp:** 新增独立简历 MCP 服务 violet-resumes 与 PAT 权限范围 ([37a6de2](https://github.com/VOD-Studio/violet/commit/37a6de277c6b150d82c9f46748bd3781801d9e19))
+* **resume:** 实现个人简历核心模块 ([b45332b](https://github.com/VOD-Studio/violet/commit/b45332bfff2b6f057fe167696bf8f6df51857313))
+* **resume:** 实现简历 PDF 导出与私密分享治理 ([123c191](https://github.com/VOD-Studio/violet/commit/123c191760c197c5fc0da4a1a2bfdb75a6226d04))
+* **resume:** 新增独立简历 MCP 服务 ([0bb7fde](https://github.com/VOD-Studio/violet/commit/0bb7fde67b788795bfcfed0190b93310defdb98e))
+
+
+### 修复
+
+* **admin-layout:** 统一后台全局无衬线字体避免切换页面跳变 ([2fe3081](https://github.com/VOD-Studio/violet/commit/2fe308169386ee24d332df5c28eb1ee23506c845))
+* **admin-resumes:** 适配成员详情短链脱敏预览字段 token_preview ([e7cd328](https://github.com/VOD-Studio/violet/commit/e7cd32817929af770a5f563897ca6e54a78864b2))
+* **mcp:** 为简历 MCP 全部工具与 Prompt 强制校验 resume:self 实时权限 ([8bdbf04](https://github.com/VOD-Studio/violet/commit/8bdbf0483c362ca6ec789215570b63fcb1b4b1df))
+* **resume:** 修复下架事务回滚、管理端令牌脱敏与多字节访问码哈希 ([3df5281](https://github.com/VOD-Studio/violet/commit/3df5281eb796a2a55288a9a01ef97872f7cb8d29))
+* **resume:** 补齐简历弹窗 DialogBody 并将斜杠菜单改为 Combobox ([fe677bc](https://github.com/VOD-Studio/violet/commit/fe677bc3ec1e36b30e213429f05481ec4487d2df))
+* **resume:** 隔离 PDF 私有缓存目录并调大渲染请求体上限 ([c860c13](https://github.com/VOD-Studio/violet/commit/c860c1338c0d46abfd665891f2fd16f9c99a13ec))
+
 ## [2.30.0](https://github.com/VOD-Studio/violet/compare/v2.29.2...v2.30.0) (2026-12-04)
 
 
