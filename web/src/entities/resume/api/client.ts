@@ -6,6 +6,7 @@ import type {
 	CreateResumeSharePayload,
 	PublicResumeDTO,
 	PublishResumePayload,
+	ResumeAdminMemberDetailDTO,
 	ResumeAdminPublicDTO,
 	ResumeAdminSettingsDTO,
 	ResumeDetailDTO,
@@ -91,6 +92,14 @@ export const fetchAdminResumeSettings = (): Promise<ResumeAdminSettingsDTO> =>
 
 export const fetchAdminResumeRendererHealth = (): Promise<ResumeRendererHealthDTO> =>
 	apiGet<ResumeRendererHealthDTO>("/admin/resumes/renderer-health");
+
+/** 请求独立内网 PDF 渲染服务排空在途任务并平滑重启常驻 Chromium（需 resume:manage 权限） */
+export const restartAdminResumeRenderer = (): Promise<null> =>
+	apiPost<null>("/admin/resumes/renderer-restart");
+
+/** 查询成员名下全部简历标题/状态与只读私密短链统计（不含正文，需 resume:view 权限） */
+export const fetchAdminResumeMemberDetail = (userId: string): Promise<ResumeAdminMemberDetailDTO> =>
+	apiGet<ResumeAdminMemberDetailDTO>(`/admin/resumes/members/${encodeURIComponent(userId)}`);
 
 export const updateAdminResumeSettings = (payload: {
 	default_username?: string;

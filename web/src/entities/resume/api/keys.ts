@@ -14,6 +14,8 @@ export const resumeKeys = {
 		[...resumeKeys.all, "public", "user", username.toLowerCase()] as const,
 	adminSettings: () => [...resumeKeys.all, "admin", "settings"] as const,
 	adminRendererHealth: () => [...resumeKeys.all, "admin", "renderer-health"] as const,
+	adminMemberDetail: (userId: string) =>
+		[...resumeKeys.all, "admin", "member-detail", userId] as const,
 	adminPublicList: (query: PageQuery & { q?: string }) =>
 		[...resumeKeys.all, "admin", "public", query] as const,
 };

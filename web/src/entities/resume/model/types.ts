@@ -292,15 +292,33 @@ export interface ResumeAdminSettingsDTO {
 	max_per_user: number;
 }
 
+/** 独立内网 PDF 渲染服务的实时健康与容量快照 DTO */
 export interface ResumeRendererHealthDTO {
 	configured: boolean;
 	healthy: boolean;
 	browser_connected: boolean;
+	/** 常驻 Chromium 版本号（如 Chrome/158.0...） */
+	chromium_version?: string;
 	active_jobs: number;
 	queued_jobs: number;
 	max_concurrent: number;
+	/** 渲染服务允许排队的请求上限 */
+	max_queue: number;
 	total_rendered: number;
+	/** 进程启动以来累计失败次数 */
+	total_failed: number;
+	/** 进程启动以来累计平滑重启 Chromium 次数 */
+	browser_restarts: number;
+	/** 渲染器与 Chromium 整棵进程树当前物理常驻内存（PSS，MB） */
 	rss_mb: number;
+	/** 触发平滑重启的物理内存阈值（MB） */
+	max_browser_rss_mb: number;
+	/** 触发平滑重启的单实例累计渲染任务阈值 */
+	max_jobs_per_browser: number;
+	/** 当前有效未过期的 PDF 磁盘缓存文件总数 */
+	cache_file_count: number;
+	/** 当前有效未过期的 PDF 磁盘缓存总字节占用 */
+	cache_total_bytes: number;
 	renderer_version: string;
 	message?: string;
 }
@@ -314,16 +332,62 @@ export interface ResumePrintPayload {
 	watermark?: string;
 }
 
+/** 后台公开主简历列表项（只暴露标题、状态与统计，不暴露正文） */
 export interface ResumeAdminPublicDTO {
 	id: string;
 	title: string;
 	locale: string;
 	template_id: ResumeTemplateId;
 	public_allow_pdf: boolean;
+	/** 当前有效私密分享短链数 */
+	active_share_count: number;
+	/** 该简历名下私密短链累计浏览次数 */
+	share_view_count: number;
+	/** 该简历名下私密短链累计 PDF 下载次数 */
+	share_download_count: number;
 	published_at: string | null;
 	updated_at: string;
 	owner_id: string;
 	owner: ResumePublicOwnerDTO;
+}
+
+/** 后台成员详情抽屉中的单份简历元数据（不含工作稿与发布正文） */
+export interface ResumeAdminMemberResumeMetaDTO {
+	id: string;
+	title: string;
+	template_id: ResumeTemplateId;
+	is_published: boolean;
+	is_primary_public: boolean;
+	public_allow_pdf: boolean;
+	published_at: string | null;
+	updated_at: string;
+}
+
+/** 后台成员详情抽屉中的只读私密短链统计（不含访问码，后台不可单独吊销） */
+export interface ResumeAdminMemberShareMetaDTO {
+	id: string;
+	resume_id: string;
+	token: string;
+	label: string;
+	has_passcode: boolean;
+	allow_pdf: boolean;
+	is_active: boolean;
+	expires_at: string | null;
+	revoked_at: string | null;
+	view_count: number;
+	download_count: number;
+	last_accessed_at: string | null;
+}
+
+/** 后台成员简历治理详情抽屉 DTO（严格遵守只看标题、状态与统计原则） */
+export interface ResumeAdminMemberDetailDTO {
+	owner: ResumePublicOwnerDTO;
+	owner_id: string;
+	/** 当前站点单用户简历配额上限 */
+	max_per_user: number;
+	resumes: ResumeAdminMemberResumeMetaDTO[];
+	share_links: ResumeAdminMemberShareMetaDTO[];
+	active_share_count: number;
 }
 
 export interface CreateResumePayload {

@@ -16,6 +16,7 @@ import {
 	createMyResumeShare,
 	deleteMyResume,
 	fetchAdminPublicResumes,
+	fetchAdminResumeMemberDetail,
 	fetchAdminResumeRendererHealth,
 	fetchAdminResumeSettings,
 	fetchMyResume,
@@ -28,6 +29,7 @@ import {
 	fetchUserPublicResume,
 	importMyResumeJSON,
 	publishMyResume,
+	restartAdminResumeRenderer,
 	restoreMyResumeRevision,
 	revokeMyResumeShare,
 	saveMyResume,
@@ -192,6 +194,25 @@ export const useAdminResumeRendererHealth = (enabled = true) =>
 		staleTime: 15_000,
 		refetchOnWindowFocus: false,
 	});
+
+/** 查询后台成员简历治理详情抽屉数据（仅元数据，不含正文） */
+export const useAdminResumeMemberDetail = (userId: string | null, enabled = true) =>
+	useQuery({
+		queryKey: resumeKeys.adminMemberDetail(userId ?? ""),
+		queryFn: () => fetchAdminResumeMemberDetail(userId ?? ""),
+		enabled: enabled && Boolean(userId),
+	});
+
+/** 手动触发内网 PDF 渲染服务平滑重启，完成后自动刷新健康指标 */
+export const useRestartAdminResumeRenderer = () => {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: restartAdminResumeRenderer,
+		onSuccess: () => {
+			void qc.invalidateQueries({ queryKey: resumeKeys.adminRendererHealth() });
+		},
+	});
+};
 
 export const useUpdateAdminResumeSettings = () => {
 	const qc = useQueryClient();
