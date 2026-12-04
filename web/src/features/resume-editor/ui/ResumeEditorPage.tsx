@@ -66,6 +66,9 @@ export interface ResumeEditorPageProps {
 	initialMode?: "edit" | "share";
 }
 
+const MAX_RESUME_SECTIONS = 16;
+const MAX_SECTION_ITEMS = 30;
+
 function downloadJSONFile(filename: string, data: ResumeExportJSONDTO) {
 	const blob = new Blob([JSON.stringify(data, null, 2)], {
 		type: "application/json;charset=utf-8",
@@ -394,26 +397,6 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 		}
 	};
 
-	const handleImportProjects = (items: ResumeSectionItem[]) => {
-		if (items.length === 0) return;
-		handleDocChange((prev) => {
-			const targetIdx = importTargetSectionId
-				? prev.sections.findIndex((s) => s.id === importTargetSectionId)
-				: prev.sections.findIndex((s) => s.type === "projects");
-			if (targetIdx >= 0) {
-				return {
-					...prev,
-					sections: prev.sections.map((s, idx) =>
-						idx === targetIdx ? { ...s, items: [...items, ...s.items] } : s,
-					),
-				};
-			}
-			const newSec = createEmptySection("projects");
-			newSec.items = items;
-			return { ...prev, sections: [...prev.sections, newSec] };
-		});
-	};
-
 	const handleExportJSON = async (target: "draft" | "published") => {
 		try {
 			const data = await exportMyResumeJSON(resumeId, target);
@@ -552,6 +535,44 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 	}
 
 	const detail = detailQuery.data;
+	const importTarget = importOpen
+		? doc.sections.find((s) =>
+				importTargetSectionId ? s.id === importTargetSectionId : s.type === "projects",
+			)
+		: undefined;
+	const cannotCreateSection = !importTarget && doc.sections.length >= MAX_RESUME_SECTIONS;
+	const importCapacity = cannotCreateSection
+		? 0
+		: Math.max(0, MAX_SECTION_ITEMS - (importTarget?.items.length ?? 0));
+	const importLimitMessage = cannotCreateSection
+		? `已有 ${MAX_RESUME_SECTIONS} 个区块，无法再创建项目区块。请先移除一个区块。`
+		: `此区块已有 ${MAX_SECTION_ITEMS} 个项目，请先移除条目再导入。`;
+
+	const handleImportProjects = (items: ResumeSectionItem[]) => {
+		if (items.length > importCapacity) {
+			toast.error(
+				importCapacity === 0
+					? importLimitMessage
+					: `此区块还可导入 ${importCapacity} 个项目，请重新选择。`,
+			);
+			return false;
+		}
+		handleDocChange((prev) => {
+			if (importTarget) {
+				return {
+					...prev,
+					sections: prev.sections.map((s) =>
+						s.id === importTarget.id ? { ...s, items: [...items, ...s.items] } : s,
+					),
+				};
+			}
+			return {
+				...prev,
+				sections: [...prev.sections, { ...createEmptySection("projects"), items }],
+			};
+		});
+		return true;
+	};
 	const hasUnpublished = dirty || detail.has_unpublished_changes;
 	const fillPct = Math.round(pagination.fill * 100);
 	const canSqueeze =
@@ -1178,6 +1199,9 @@ export function ResumeEditorPage({ resumeId, initialMode = "edit" }: ResumeEdito
 
 			{/* 项目快照导入弹窗 */}
 			<ProjectImportDialog
+				key={importTargetSectionId}
+				capacity={importCapacity}
+				fullMessage={importLimitMessage}
 				open={importOpen}
 				onOpenChange={setImportOpen}
 				onImportItems={handleImportProjects}

@@ -30,9 +30,11 @@ import { toast } from "sonner";
 
 export interface ProjectImportDialogProps {
 	open: boolean;
+	capacity: number;
+	fullMessage: string;
 	onOpenChange: (open: boolean) => void;
 	/** 选中站内项目或确认 GitHub 仓库快照后的批量回调 */
-	onImportItems: (items: ResumeSectionItem[]) => void;
+	onImportItems: (items: ResumeSectionItem[]) => boolean;
 }
 
 /**
@@ -41,6 +43,8 @@ export interface ProjectImportDialogProps {
  */
 export function ProjectImportDialog({
 	open,
+	capacity,
+	fullMessage,
 	onOpenChange,
 	onImportItems,
 }: ProjectImportDialogProps) {
@@ -66,11 +70,16 @@ export function ProjectImportDialog({
 
 	const toggleProject = (id: string) => {
 		setSelectedIds((prev) =>
-			prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+			prev.includes(id)
+				? prev.filter((x) => x !== id)
+				: prev.length < capacity
+					? [...prev, id]
+					: prev,
 		);
 	};
 
 	const handleFetchGitHub = async () => {
+		if (capacity === 0) return;
 		const slug = parseGitHubRepoSlug(repoInput);
 		if (!slug) {
 			toast.error("请输入有效的 GitHub 仓库链接或 owner/repo");
@@ -131,7 +140,7 @@ export function ProjectImportDialog({
 				source_project_id: proj.id,
 				source_synced_at: nowISO,
 			}));
-			onImportItems(items);
+			if (!onImportItems(items)) return;
 			setSelectedIds([]);
 			onOpenChange(false);
 			toast.success(`已导入 ${items.length} 个站内项目快照`);
@@ -168,7 +177,7 @@ export function ProjectImportDialog({
 				source_repo: slug,
 				source_synced_at: nowISO,
 			};
-			onImportItems([item]);
+			if (!onImportItems([item])) return;
 			setRepoInput("");
 			setFetchedRepo(null);
 			onOpenChange(false);
@@ -176,7 +185,10 @@ export function ProjectImportDialog({
 		}
 	};
 
-	const canConfirm = tab === "site" ? selectedIds.length > 0 : Boolean(fetchedRepo);
+	const canConfirm =
+		tab === "site"
+			? selectedIds.length > 0 && selectedIds.length <= capacity
+			: capacity > 0 && Boolean(fetchedRepo);
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -187,6 +199,13 @@ export function ProjectImportDialog({
 						导入的是一份独立快照：之后在简历里修改不会影响原项目，原项目更新也不会覆盖你的改写。
 					</DialogDescription>
 				</DialogHeader>
+				<p role="status" className="text-sm text-muted-foreground">
+					{capacity === 0
+						? fullMessage
+						: tab === "site"
+							? `还可选择 ${Math.max(0, capacity - selectedIds.length)} 个项目`
+							: `此区块还可导入 ${capacity} 个项目`}
+				</p>
 
 				<Tabs value={tab} onValueChange={setTab} className="mt-2">
 					<TabsList className="grid w-full grid-cols-2">
@@ -233,6 +252,9 @@ export function ProjectImportDialog({
 											<Checkbox
 												id={boxId}
 												checked={checked}
+												disabled={
+													!checked && selectedIds.length >= capacity
+												}
 												onCheckedChange={() => toggleProject(proj.id)}
 											/>
 											<div className="min-w-0 flex-1 space-y-1">
@@ -281,7 +303,7 @@ export function ProjectImportDialog({
 							/>
 							<Button
 								variant="secondary"
-								disabled={fetchingRepo}
+								disabled={fetchingRepo || capacity === 0}
 								onClick={handleFetchGitHub}
 							>
 								{fetchingRepo ? "拉取中…" : "拉取"}

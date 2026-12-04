@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { type BrowserContext, expect, test } from "@playwright/test";
 import { loadClient } from "./client";
 import { authenticated } from "./support";
 
@@ -151,3 +151,102 @@ test("保存期间仍能改稿，回包后用新版本保存最新内容", async
 	await expect(summary).toHaveValue("请求在途时继续写的段落");
 	await expect(title).toHaveValue("最新管理标题");
 });
+
+const projectChoices = [
+	{ id: "project-a", title: "城市图册", description: "", tech_stack: [] },
+	{ id: "project-b", title: "阅读清单", description: "", tech_stack: [] },
+];
+
+function otherSections(count: number) {
+	return Array.from({ length: count }, (_, i) => ({
+		...detail.draft_doc.sections[1],
+		id: `section-${i}`,
+		title: `区块 ${i}`,
+		items: [],
+	}));
+}
+
+async function setupProjectImport(
+	context: BrowserContext,
+	sections: typeof detail.draft_doc.sections,
+) {
+	const resume = { ...detail, draft_doc: { ...detail.draft_doc, sections } };
+	await context.route("**/api/v1/projects?*", (route) =>
+		route.fulfill({ json: { data: projectChoices } }),
+	);
+	await context.route(endpoint, async (route) => {
+		if (route.request().method() === "PUT") {
+			resume.draft_doc = route.request().postDataJSON().draft_doc;
+			resume.version++;
+		}
+		await route.fulfill({ json: { data: resume } });
+	});
+	return resume;
+}
+
+test("项目导入在 29 项时可改选最后一项，保存后满区块不再接受站内或 GitHub 项目", async ({
+	context,
+	page,
+}) => {
+	const existing = Array.from({ length: 29 }, (_, i) => item(`p${i}`, `已录入 ${i}`));
+	const resume = await setupProjectImport(context, [
+		{ ...detail.draft_doc.sections[0], items: existing },
+		...otherSections(15),
+	]);
+	await page.goto(url);
+	const open = page.getByRole("button", { name: "导入项目", exact: true });
+	await open.click();
+	const dialog = page.getByRole("dialog", { name: "导入项目" });
+	const a = dialog.getByRole("checkbox", { name: "城市图册" });
+	const b = dialog.getByRole("checkbox", { name: "阅读清单" });
+	await expect(dialog.getByText("还可选择 1 个项目")).toBeVisible();
+	await a.check();
+	await expect(b).toBeDisabled();
+	await a.uncheck();
+	await b.check();
+	await dialog.getByRole("button", { name: "导入 1 个项目" }).click();
+	await page.getByRole("button", { name: "保存", exact: true }).click();
+	await expect(page.getByText("已保存 · v4")).toBeVisible();
+	expect(resume.draft_doc.sections[0].items.map((it) => it.title)).toEqual([
+		"阅读清单",
+		...existing.map((it) => it.title),
+	]);
+	await open.click();
+	await expect(dialog.getByText("此区块已有 30 个项目，请先移除条目再导入。")).toBeVisible();
+	await expect(a).toBeDisabled();
+	await expect(dialog.getByRole("button", { name: "导入", exact: true })).toBeDisabled();
+	await dialog.getByRole("tab", { name: "GitHub 仓库" }).click();
+	await expect(dialog.getByRole("button", { name: "拉取", exact: true })).toBeDisabled();
+	await expect(dialog.getByRole("button", { name: "导入到项目区块" })).toBeDisabled();
+});
+
+for (const sectionCount of [15, 16]) {
+	test(`从斜杠导入项目时遵守现有 ${sectionCount} 个区块的容量`, async ({ context, page }) => {
+		const resume = await setupProjectImport(context, otherSections(sectionCount));
+		await page.goto(url);
+		const slash = page.getByRole("textbox", { name: "斜杠插入区块" });
+		await slash.fill("导入项目快照");
+		await slash.press("Enter");
+		const dialog = page.getByRole("dialog", { name: "导入项目" });
+		const project = dialog.getByRole("checkbox", { name: "城市图册" });
+		if (sectionCount === 16) {
+			await expect(
+				dialog.getByText("已有 16 个区块，无法再创建项目区块。请先移除一个区块。"),
+			).toBeVisible();
+			await expect(project).toBeDisabled();
+			await dialog.getByRole("button", { name: "取消" }).click();
+			await expect(page.getByText("已保存 · v3")).toBeVisible();
+		} else {
+			await expect(dialog.getByText("还可选择 30 个项目")).toBeVisible();
+			await project.check();
+			await dialog.getByRole("button", { name: "导入 1 个项目" }).click();
+			await page.getByRole("button", { name: "保存", exact: true }).click();
+			await expect(page.getByText("已保存 · v4")).toBeVisible();
+			expect(resume.draft_doc.sections).toHaveLength(16);
+			expect(resume.draft_doc.sections[15]).toMatchObject({
+				type: "projects",
+				items: [{ title: "城市图册" }],
+			});
+		}
+	});
+}
