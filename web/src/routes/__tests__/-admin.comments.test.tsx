@@ -146,7 +146,7 @@ function renderWorkbench() {
 	);
 }
 
-describe("AdminCommentsWorkbench (#833)", () => {
+describe("AdminCommentsWorkbench", () => {
 	beforeEach(() => {
 		grantedPermissions = new Set([
 			"comment:view",
