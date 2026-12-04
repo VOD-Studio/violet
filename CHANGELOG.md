@@ -7,6 +7,23 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.30.0](https://github.com/VOD-Studio/violet/compare/v2.29.2...v2.30.0) (2026-12-04)
+
+
+### 新增
+
+* **admin-posts:** 后台文章清单与写作工作台 ([2f6f65d](https://github.com/VOD-Studio/violet/commit/2f6f65d01c73a606c0ffcfd597d8b780f041b6d6))
+* **series:** 支持原子转移章节到目标书根 ([bc11c37](https://github.com/VOD-Studio/violet/commit/bc11c373e851b5311b9ea164607fe3ebb19e680d))
+
+
+### 修复
+
+* **admin-posts:** 用语义颜色表达文章状态 ([83f67d4](https://github.com/VOD-Studio/violet/commit/83f67d40ed5af6a2afc043bfe556f1153c12fca7))
+* **editor:** 恢复画布内的正文导入入口 ([8e4b7a4](https://github.com/VOD-Studio/violet/commit/8e4b7a45c71d7660689ffdb5c8df32aebd837d43))
+* **post-editor:** 切换所属系列时保留原章节归属 ([ce98b2d](https://github.com/VOD-Studio/violet/commit/ce98b2dad0dcb48427cd19c766cf48319c257d67))
+* **post:** 将全书章序限定在后台文章读取 ([a339d71](https://github.com/VOD-Studio/violet/commit/a339d715489eddbca179e1a5c5d08cc5c72b41fb))
+* **post:** 让后台文章清单按 slug 检索 ([0836ab4](https://github.com/VOD-Studio/violet/commit/0836ab43a6eedf5b915f014ac371a37ebd8acfaa))
+
 ## [2.29.2](https://github.com/VOD-Studio/violet/compare/v2.29.1...v2.29.2) (2026-12-01)
 
 
