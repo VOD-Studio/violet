@@ -286,16 +286,54 @@ func registerResumePaths(t *openapi3.T) {
 	})
 
 	registerSchema(t, "ResumeAdminPublicDTO", openapi3.Schemas{
-		"id":               reqStr("简历 UUID"),
-		"title":            reqStr("简历标题"),
-		"locale":           reqStr("语言代码"),
-		"template_id":      reqStr("模板标识"),
-		"public_allow_pdf": optBool("公开页是否允许导出 PDF"),
-		"published_at":     nullableStr("发布时间 RFC3339"),
-		"updated_at":       reqStr("更新时间 RFC3339"),
-		"owner_id":         reqStr("归属用户 UUID"),
-		"owner":            optRef("作者展示信息", "ResumePublicOwnerDTO"),
-	}, "id", "title", "locale", "template_id", "public_allow_pdf", "published_at", "updated_at", "owner_id", "owner")
+		"id":                   reqStr("简历 UUID"),
+		"title":                reqStr("简历标题"),
+		"locale":               reqStr("语言代码"),
+		"template_id":          reqStr("模板标识"),
+		"public_allow_pdf":     optBool("公开页是否允许导出 PDF"),
+		"active_share_count":   optInt64("当前有效私密分享短链数"),
+		"share_view_count":     optInt64("名下私密短链累计浏览次数"),
+		"share_download_count": optInt64("名下私密短链累计 PDF 下载次数"),
+		"published_at":         nullableStr("发布时间 RFC3339"),
+		"updated_at":           reqStr("更新时间 RFC3339"),
+		"owner_id":             reqStr("归属用户 UUID"),
+		"owner":                optRef("作者展示信息", "ResumePublicOwnerDTO"),
+	}, "id", "title", "locale", "template_id", "public_allow_pdf", "active_share_count", "share_view_count", "share_download_count", "published_at", "updated_at", "owner_id", "owner")
+
+	registerSchema(t, "ResumeAdminMemberResumeMetaDTO", openapi3.Schemas{
+		"id":                reqStr("简历 UUID"),
+		"title":             reqStr("简历标题（不含正文）"),
+		"template_id":       reqStr("模板标识"),
+		"is_published":      optBool("是否已有发布版本"),
+		"is_primary_public": optBool("是否为本人公开主简历"),
+		"public_allow_pdf":  optBool("公开页是否允许导出 PDF"),
+		"published_at":      nullableStr("最近发布时间 RFC3339"),
+		"updated_at":        reqStr("更新时间 RFC3339"),
+	}, "id", "title", "template_id", "is_published", "is_primary_public", "public_allow_pdf", "published_at", "updated_at")
+
+	registerSchema(t, "ResumeAdminMemberShareMetaDTO", openapi3.Schemas{
+		"id":               reqStr("私密短链 UUID"),
+		"resume_id":        reqStr("归属简历 UUID"),
+		"token":            reqStr("短链令牌"),
+		"label":            optStr("备注标签"),
+		"has_passcode":     optBool("是否设有访问码"),
+		"allow_pdf":        optBool("是否允许下载 PDF"),
+		"is_active":        optBool("当前是否有效"),
+		"expires_at":       nullableStr("过期时间 RFC3339"),
+		"revoked_at":       nullableStr("停用/吊销时间 RFC3339"),
+		"view_count":       optInt64("累计浏览次数"),
+		"download_count":   optInt64("累计 PDF 下载次数"),
+		"last_accessed_at": nullableStr("最近访问时间 RFC3339"),
+	}, "id", "resume_id", "token", "has_passcode", "allow_pdf", "is_active", "view_count", "download_count")
+
+	registerSchema(t, "ResumeAdminMemberDetailDTO", openapi3.Schemas{
+		"owner":              optRef("成员展示信息", "ResumePublicOwnerDTO"),
+		"owner_id":           reqStr("成员 UUID"),
+		"max_per_user":       optInt("当前站点单用户简历配额上限"),
+		"resumes":            refArray("成员名下全部简历元数据（只含标题与状态，不含正文）", "ResumeAdminMemberResumeMetaDTO"),
+		"share_links":        refArray("成员名下只读私密短链统计列表", "ResumeAdminMemberShareMetaDTO"),
+		"active_share_count": optInt64("成员当前有效私密短链总数"),
+	}, "owner", "owner_id", "max_per_user", "resumes", "share_links", "active_share_count")
 
 	registerSchema(t, "ResumeAdminUnpublishRequest", openapi3.Schemas{
 		"reason": optStr("下架原因（记入审计日志）"),
@@ -533,24 +571,44 @@ func registerResumePaths(t *openapi3.T) {
 	})
 
 	registerSchema(t, "ResumeRendererHealthDTO", openapi3.Schemas{
-		"configured":        optBool("是否已配置服务端 PDF 渲染器地址"),
-		"healthy":           optBool("渲染器是否可达且健康"),
-		"browser_connected": optBool("常驻 Chromium 进程当前是否在线"),
-		"active_jobs":       optInt("当前并发渲染中的任务数"),
-		"queued_jobs":       optInt("当前排队任务数"),
-		"max_concurrent":    optInt("最大并发渲染槽位"),
-		"total_rendered":    optInt64("累计渲染次数"),
-		"rss_mb":            optInt("渲染器常驻内存（MB）"),
-		"renderer_version":  reqStr("渲染器版本号"),
-		"message":           optStr("未配置或不可用时的诊断提示"),
-	}, "configured", "healthy", "browser_connected", "active_jobs", "queued_jobs", "max_concurrent", "total_rendered", "rss_mb", "renderer_version")
+		"configured":           optBool("是否已配置服务端 PDF 渲染器地址"),
+		"healthy":              optBool("渲染器是否可达且健康"),
+		"browser_connected":    optBool("常驻 Chromium 进程当前是否在线"),
+		"chromium_version":     optStr("常驻 Chromium 浏览器版本"),
+		"active_jobs":          optInt("当前并发渲染中的任务数"),
+		"queued_jobs":          optInt("当前排队任务数"),
+		"max_concurrent":       optInt("最大并发渲染槽位"),
+		"max_queue":            optInt("最大排队容量"),
+		"total_rendered":       optInt64("累计完成渲染次数"),
+		"total_failed":         optInt64("累计渲染失败次数"),
+		"browser_restarts":     optInt64("累计平滑重启浏览器次数"),
+		"rss_mb":               optInt("渲染器常驻物理内存（PSS，MB）"),
+		"max_browser_rss_mb":   optInt("平滑重启内存阈值（MB）"),
+		"max_jobs_per_browser": optInt64("平滑重启累计任务阈值"),
+		"cache_file_count":     optInt64("当前有效 PDF 缓存文件数"),
+		"cache_total_bytes":    optInt64("当前有效 PDF 缓存总字节数"),
+		"renderer_version":     reqStr("渲染器版本号"),
+		"message":              optStr("未配置或不可用时的诊断提示"),
+	}, "configured", "healthy", "browser_connected", "active_jobs", "queued_jobs", "max_concurrent", "max_queue", "total_rendered", "total_failed", "browser_restarts", "rss_mb", "max_browser_rss_mb", "max_jobs_per_browser", "cache_file_count", "cache_total_bytes", "renderer_version")
 
 	// 后台治理接口
 	get(t, "/admin/resumes/renderer-health", &openapi3.Operation{
 		Tags: []string{"简历治理"}, Summary: "查询服务端 PDF 渲染服务健康状态",
-		Description: "探测独立内网 resume-renderer 实时健康与并发状态。需 resume:view 权限。",
+		Description: "探测独立内网 resume-renderer 实时健康、容量与 PDF 缓存占用状态。需 resume:view 权限。",
 		Security:    adminSec,
 		Responses:   responses(200, dataResponse("ResumeRendererHealthDTO", "渲染服务健康状态", 200), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:view 权限")),
+	})
+	post(t, "/admin/resumes/renderer-restart", &openapi3.Operation{
+		Tags: []string{"简历治理"}, Summary: "平滑重启服务端 PDF 渲染服务",
+		Description: "请求独立内网 resume-renderer 排空在途任务并滚动重启常驻 Chromium 实例。需 resume:manage 权限。",
+		Security:    adminSec, Parameters: openapi3.Parameters{csrfHeaderParam()},
+		Responses:   responses(204, noContentResponse("已发起平滑重启"), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:manage 权限"), 503, errorResponse("PDF 渲染服务未配置或不可用")),
+	})
+	get(t, "/admin/resumes/members/{userId}", &openapi3.Operation{
+		Tags: []string{"简历治理"}, Summary: "查询成员简历与私密短链治理详情",
+		Description: "只返回指定成员名下简历标题、发布状态与私密短链只读统计，绝不返回工作稿或发布正文。需 resume:view 权限。",
+		Security:    adminSec, Parameters: openapi3.Parameters{pathStrParam("userId", "成员 UUID")},
+		Responses:   responses(200, dataResponse("ResumeAdminMemberDetailDTO", "成员简历治理详情", 200), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:view 权限"), 404, errorResponse("用户不存在")),
 	})
 	get(t, "/admin/resumes/settings", &openapi3.Operation{
 		Tags: []string{"简历治理"}, Summary: "获取站点简历治理配置",

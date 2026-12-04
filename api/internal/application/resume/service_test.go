@@ -249,9 +249,13 @@ func TestResumeServiceFullFlow(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, primary.Version+1, restored.Version)
 
-	// 管理员下架产生审计事件且公开入口不可见
+	// 管理员更新配置与下架分别产生审计事件，且下架后公开入口不可见
 	require.NoError(t, svc.AdminUnpublish(ctx, created.ID, "测试治理下架"))
-	assert.Len(t, bus.events, 1)
+	assert.Len(t, bus.events, 2)
+	_, okSettings := bus.events[0].(domainresume.ResumeSettingsUpdated)
+	_, okUnpub := bus.events[1].(domainresume.ResumeUnpublishedByAdmin)
+	assert.True(t, okSettings)
+	assert.True(t, okUnpub)
 	_, err = svc.GetPublicByUsername(ctx, "alice")
 	assert.ErrorIs(t, err, domainresume.ErrPublicNotFound)
 }

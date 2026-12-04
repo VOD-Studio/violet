@@ -306,10 +306,14 @@ type ShareLinkRepository interface {
 	FindByToken(ctx context.Context, token string) (*ShareLink, error)
 	// ListByResume 列出某份简历的全部短链（按创建时间倒序）。
 	ListByResume(ctx context.Context, resumeID shared.ID) ([]*ShareLink, error)
+	// ListByOwner 列出某位成员名下全部简历的短链元数据（按创建时间倒序，供后台成员详情抽屉只读展示）。
+	ListByOwner(ctx context.Context, ownerID shared.ID) ([]*ShareLink, error)
 	// CountActiveByResume 统计某份简历当前未吊销且未过期的有效短链数量。
 	CountActiveByResume(ctx context.Context, resumeID shared.ID, now time.Time) (int64, error)
 	// CountActiveByResumeIDs 批量统计多份简历的有效短链数量，供工作区列表展示。
 	CountActiveByResumeIDs(ctx context.Context, resumeIDs []shared.ID, now time.Time) (map[shared.ID]int64, error)
+	// RevokeAllByResume 立即吊销某份简历下所有尚未吊销的私密短链，返回本次吊销条数（下架公开主简历联动）。
+	RevokeAllByResume(ctx context.Context, resumeID shared.ID, now time.Time) (int64, error)
 	// IncrementView 原子累加浏览计数并刷新最近访问时间。
 	IncrementView(ctx context.Context, id shared.ID, now time.Time) error
 	// IncrementDownload 原子累加 PDF 下载计数并刷新最近访问时间。

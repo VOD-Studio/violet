@@ -147,14 +147,20 @@ func (c *Client) Render(ctx context.Context, payload domainresume.PDFRenderPaylo
 }
 
 type rendererHealthPayload struct {
-	OK               bool   `json:"ok"`
-	BrowserConnected bool   `json:"browser_connected"`
-	ActiveJobs       int    `json:"active_jobs"`
-	QueuedJobs       int    `json:"queued_jobs"`
-	MaxConcurrent    int    `json:"max_concurrent"`
-	TotalRendered    int64  `json:"total_rendered"`
-	RssMB            int    `json:"rss_mb"`
-	RendererVersion  string `json:"renderer_version"`
+	OK                bool   `json:"ok"`
+	BrowserConnected  bool   `json:"browser_connected"`
+	ChromiumVersion   string `json:"chromium_version"`
+	ActiveJobs        int    `json:"active_jobs"`
+	QueuedJobs        int    `json:"queued_jobs"`
+	MaxConcurrent     int    `json:"max_concurrent"`
+	MaxQueue          int    `json:"max_queue"`
+	TotalRendered     int64  `json:"total_rendered"`
+	TotalFailed       int64  `json:"total_failed"`
+	BrowserRestarts   int64  `json:"browser_restarts"`
+	RssMB             int    `json:"rss_mb"`
+	MaxBrowserRssMB   int    `json:"max_browser_rss_mb"`
+	MaxJobsPerBrowser int64  `json:"max_jobs_per_browser"`
+	RendererVersion   string `json:"renderer_version"`
 }
 
 func (c *Client) Health(ctx context.Context) domainresume.RendererHealth {
@@ -211,14 +217,46 @@ func (c *Client) Health(ctx context.Context) domainresume.RendererHealth {
 	}
 
 	return domainresume.RendererHealth{
-		Configured:       true,
-		Healthy:          body.OK,
-		BrowserConnected: body.BrowserConnected,
-		ActiveJobs:       body.ActiveJobs,
-		QueuedJobs:       body.QueuedJobs,
-		MaxConcurrent:    body.MaxConcurrent,
-		TotalRendered:    body.TotalRendered,
-		RssMB:            body.RssMB,
-		RendererVersion:  body.RendererVersion,
+		Configured:        true,
+		Healthy:           body.OK,
+		BrowserConnected:  body.BrowserConnected,
+		ChromiumVersion:   body.ChromiumVersion,
+		ActiveJobs:        body.ActiveJobs,
+		QueuedJobs:        body.QueuedJobs,
+		MaxConcurrent:     body.MaxConcurrent,
+		MaxQueue:          body.MaxQueue,
+		TotalRendered:     body.TotalRendered,
+		TotalFailed:       body.TotalFailed,
+		BrowserRestarts:   body.BrowserRestarts,
+		RssMB:             body.RssMB,
+		MaxBrowserRssMB:   body.MaxBrowserRssMB,
+		MaxJobsPerBrowser: body.MaxJobsPerBrowser,
+		RendererVersion:   body.RendererVersion,
 	}
+}
+
+// Restart 请求内网渲染服务排空在途任务并平滑重启常驻 Chromium 实例。
+func (c *Client) Restart(ctx context.Context) error {
+	if !c.IsConfigured() {
+		return domainresume.ErrPDFRendererUnavailable
+	}
+	reqCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, c.baseURL+"/internal/restart", nil)
+	if err != nil {
+		return domainresume.ErrPDFRenderFailed.WithErr(err)
+	}
+	if c.authToken != "" {
+		req.Header.Set("Authorization", "Bearer "+c.authToken)
+	}
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return domainresume.ErrPDFRendererUnavailable.WithErr(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return domainresume.ErrPDFRenderFailed.WithMessage(fmt.Sprintf("重启渲染器返回状态码 %d", resp.StatusCode))
+	}
+	return nil
 }

@@ -20,6 +20,7 @@ type resumeExportService interface {
 	ExportSiteDefaultPDF(ctx context.Context, clientIdentity string, authenticated bool) (appresume.PDFDownloadResult, error)
 	ExportSharedPDF(ctx context.Context, link *domainresume.ShareLink, r *domainresume.Resume, clientIdentity string, authenticated bool) (appresume.PDFDownloadResult, error)
 	GetRendererHealth(ctx context.Context) domainresume.RendererHealth
+	RestartRenderer(ctx context.Context) error
 }
 
 // ExportMinePDF 导出本人工作稿或发布版 PDF（需登录与 resume:self 权限）。
@@ -94,6 +95,19 @@ func (h *Handler) AdminGetRendererHealth(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	response.RespondOK(w, h.exporter.GetRendererHealth(r.Context()))
+}
+
+// AdminRestartRenderer 请求独立 PDF 渲染服务排空在途任务并平滑重启常驻 Chromium（需 resume:manage）。
+func (h *Handler) AdminRestartRenderer(w http.ResponseWriter, r *http.Request) {
+	if h.exporter == nil {
+		response.RespondError(w, r, domainresume.ErrPDFRendererUnavailable)
+		return
+	}
+	if err := h.exporter.RestartRenderer(r.Context()); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondNoContent(w)
 }
 
 func writePDFResponse(w http.ResponseWriter, res appresume.PDFDownloadResult) {

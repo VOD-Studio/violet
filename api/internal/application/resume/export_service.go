@@ -12,6 +12,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"golang.org/x/sync/singleflight"
 
+	appshared "blog-api/internal/application/shared"
 	domainresume "blog-api/internal/domain/resume"
 	domainsettings "blog-api/internal/domain/settings"
 	"blog-api/internal/domain/shared"
@@ -115,6 +116,7 @@ type ExportService struct {
 	storage      domainresume.PDFStorage
 	inliner      domainresume.AvatarInliner
 	limiter      RenderRateLimiter
+	bus          appshared.EventBus
 	publishedTTL time.Duration
 	draftTTL     time.Duration
 	sf           singleflight.Group
@@ -166,18 +168,31 @@ func (s *ExportService) ExportMinePDF(ctx context.Context, ownerIDStr, resumeIDS
 	normTarget := strings.ToLower(strings.TrimSpace(target))
 	isDraft := false
 	var doc domainresume.Document
+	tplID := r.TemplateID()
+	theme := r.ThemeConfig()
+	locale := r.Locale()
+	title := r.Title()
 	switch normTarget {
 	case "draft":
 		isDraft = true
 		doc = r.DraftDoc()
 	case "published":
-		if r.PublishedDoc() == nil {
+		pub := r.Published()
+		if pub == nil {
 			return PDFDownloadResult{}, domainresume.ErrNotPublished
 		}
-		doc = *r.PublishedDoc()
+		doc = pub.Document
+		tplID = pub.TemplateID
+		theme = pub.ThemeConfig
+		locale = pub.Locale
+		title = pub.Title
 	default:
-		if r.PublishedDoc() != nil {
-			doc = *r.PublishedDoc()
+		if pub := r.Published(); pub != nil {
+			doc = pub.Document
+			tplID = pub.TemplateID
+			theme = pub.ThemeConfig
+			locale = pub.Locale
+			title = pub.Title
 		} else {
 			isDraft = true
 			doc = r.DraftDoc()
@@ -186,9 +201,9 @@ func (s *ExportService) ExportMinePDF(ctx context.Context, ownerIDStr, resumeIDS
 
 	payload := domainresume.PDFRenderPayload{
 		Document:    doc,
-		TemplateID:  r.TemplateID(),
-		ThemeConfig: r.ThemeConfig(),
-		Locale:      r.Locale(),
+		TemplateID:  tplID,
+		ThemeConfig: theme,
+		Locale:      locale,
 	}
 	ttl := s.publishedTTL
 	if isDraft {
@@ -198,7 +213,7 @@ func (s *ExportService) ExportMinePDF(ctx context.Context, ownerIDStr, resumeIDS
 	if err != nil {
 		return PDFDownloadResult{}, err
 	}
-	res.Filename = buildPDFFilename(doc.Basics.Name, r.Title(), isDraft)
+	res.Filename = buildPDFFilename(doc.Basics.Name, title, isDraft)
 	res.IsDraft = isDraft
 	res.ResumeID = r.GetID().String()
 	return res, nil
@@ -230,22 +245,23 @@ func (s *ExportService) ExportUserPublicPDF(ctx context.Context, rawUsername, cl
 	if !r.PublicAllowPDF() {
 		return PDFDownloadResult{}, domainresume.ErrPDFNotAllowed
 	}
+	pub := r.Published()
 	maskedDoc := r.PublicView()
-	if maskedDoc == nil {
+	if pub == nil || maskedDoc == nil {
 		return PDFDownloadResult{}, domainresume.ErrPublicNotFound
 	}
 	payload := domainresume.PDFRenderPayload{
 		Document:    *maskedDoc,
-		TemplateID:  r.TemplateID(),
-		ThemeConfig: r.ThemeConfig(),
-		Locale:      r.Locale(),
+		TemplateID:  pub.TemplateID,
+		ThemeConfig: pub.ThemeConfig,
+		Locale:      pub.Locale,
 		Watermark:   r.PublicPrivacyMask().Watermark,
 	}
 	res, err := s.renderOrCached(ctx, r.GetID(), payload, s.publishedTTL, clientIdentity, authenticated)
 	if err != nil {
 		return PDFDownloadResult{}, err
 	}
-	res.Filename = buildPDFFilename(maskedDoc.Basics.Name, r.Title(), false)
+	res.Filename = buildPDFFilename(maskedDoc.Basics.Name, pub.Title, false)
 	res.IsDraft = false
 	res.ResumeID = r.GetID().String()
 	return res, nil
@@ -257,7 +273,8 @@ func (s *ExportService) SetShareLinkRepository(shares domainresume.ShareLinkRepo
 }
 
 // ExportSharedPDF 导出私密分享短链对应的脱敏版 PDF。
-// 严格应用该短链自身的 PrivacyMask 与页脚水印，使不同脱敏组合天然拥有独立内容寻址缓存键。
+// 严格应用该短链自身的 PrivacyMask、页脚水印与同次发布冻结的模板/主题配置，
+// 使不同脱敏组合天然拥有独立内容寻址缓存键且不受草稿改版影响。
 func (s *ExportService) ExportSharedPDF(
 	ctx context.Context,
 	link *domainresume.ShareLink,
@@ -265,18 +282,19 @@ func (s *ExportService) ExportSharedPDF(
 	clientIdentity string,
 	authenticated bool,
 ) (PDFDownloadResult, error) {
-	if link == nil || r == nil || r.PublishedDoc() == nil {
+	if link == nil || r == nil || r.Published() == nil {
 		return PDFDownloadResult{}, domainresume.ErrShareNotFound
 	}
 	if !link.AllowPDF() {
 		return PDFDownloadResult{}, domainresume.ErrPDFNotAllowed
 	}
-	maskedDoc := domainresume.ApplyPrivacyMask(*r.PublishedDoc(), link.PrivacyMask())
+	pub := r.Published()
+	maskedDoc := domainresume.ApplyPrivacyMask(pub.Document, link.PrivacyMask())
 	payload := domainresume.PDFRenderPayload{
 		Document:    maskedDoc,
-		TemplateID:  r.TemplateID(),
-		ThemeConfig: r.ThemeConfig(),
-		Locale:      r.Locale(),
+		TemplateID:  pub.TemplateID,
+		ThemeConfig: pub.ThemeConfig,
+		Locale:      pub.Locale,
 		Watermark:   link.PrivacyMask().Watermark,
 	}
 	res, err := s.renderOrCached(ctx, r.GetID(), payload, s.publishedTTL, clientIdentity, authenticated)
@@ -286,7 +304,7 @@ func (s *ExportService) ExportSharedPDF(
 	if s.shares != nil {
 		_ = s.shares.IncrementDownload(ctx, link.ID(), s.now())
 	}
-	res.Filename = buildPDFFilename(maskedDoc.Basics.Name, r.Title(), false)
+	res.Filename = buildPDFFilename(maskedDoc.Basics.Name, pub.Title, false)
 	res.IsDraft = false
 	res.ResumeID = r.GetID().String()
 	return res, nil
@@ -308,16 +326,45 @@ func (s *ExportService) ExportSiteDefaultPDF(ctx context.Context, clientIdentity
 	return s.ExportUserPublicPDF(ctx, defaultUsername, clientIdentity, authenticated)
 }
 
-// GetRendererHealth 返回渲染服务实时健康快照（供后台简历治理页监控）。
+// GetRendererHealth 返回渲染服务实时健康快照与有效缓存占用（供后台简历治理页监控）。
 func (s *ExportService) GetRendererHealth(ctx context.Context) domainresume.RendererHealth {
+	var snap domainresume.RendererHealth
 	if s.renderer == nil {
-		return domainresume.RendererHealth{
+		snap = domainresume.RendererHealth{
 			Configured: false,
 			Healthy:    false,
 			Message:    "渲染器适配器未初始化",
 		}
+	} else {
+		snap = s.renderer.Health(ctx)
 	}
-	return s.renderer.Health(ctx)
+	if s.pdfRepo != nil {
+		if cnt, totalBytes, err := s.pdfRepo.Stats(ctx, s.now()); err == nil {
+			snap.CacheFileCount = cnt
+			snap.CacheTotalBytes = totalBytes
+		}
+	}
+	return snap
+}
+
+// SetEventBus 注入领域事件总线，用于记录管理员手动重启渲染器等治理审计日志。
+func (s *ExportService) SetEventBus(bus appshared.EventBus) {
+	s.bus = bus
+}
+
+// RestartRenderer 请求内网渲染服务排空在途任务并平滑滚动重启常驻 Chromium 实例。
+func (s *ExportService) RestartRenderer(ctx context.Context) error {
+	if s.renderer == nil || !s.renderer.IsConfigured() {
+		return domainresume.ErrPDFRendererUnavailable
+	}
+	if err := s.renderer.Restart(ctx); err != nil {
+		return err
+	}
+	if s.bus != nil {
+		evt := domainresume.NewResumeRendererRestarted(s.renderer.RendererVersion())
+		_ = s.bus.Publish(ctx, []shared.DomainEvent{evt})
+	}
+	return nil
 }
 
 // CleanupExpiredPDFs 清理过期 PDF 缓存文件与数据库记录。

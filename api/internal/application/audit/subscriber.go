@@ -918,6 +918,54 @@ func (s *Subscriber) mapEvent(ctx context.Context, event shared.DomainEvent) (do
 			OccurredAt: e.OccurredAt(),
 		}, true
 
+	case domainresume.ResumeSettingsUpdated:
+		changes := make([]domainaudit.FieldChange, 0, 2)
+		parts := make([]string, 0, 2)
+		if e.OldDefaultUsername != e.NewDefaultUsername {
+			changes = append(changes, domainaudit.FieldChange{
+				Field: "default_username",
+				From:  e.OldDefaultUsername,
+				To:    e.NewDefaultUsername,
+			})
+			if e.NewDefaultUsername == "" {
+				parts = append(parts, "取消站点 /resume 默认绑定")
+			} else {
+				parts = append(parts, fmt.Sprintf("将站点 /resume 入口绑定至 @%s", e.NewDefaultUsername))
+			}
+		}
+		if e.OldMaxPerUser != e.NewMaxPerUser {
+			changes = append(changes, domainaudit.FieldChange{
+				Field: "max_per_user",
+				From:  e.OldMaxPerUser,
+				To:    e.NewMaxPerUser,
+			})
+			parts = append(parts, fmt.Sprintf("调整单用户简历上限为 %d 份", e.NewMaxPerUser))
+		}
+		summary := "更新简历治理配置"
+		if len(parts) > 0 {
+			summary = strings.Join(parts, "，")
+		}
+		return domainaudit.AuditEvent{
+			EventID:    e.EventID(),
+			Action:     domainaudit.ActionUpdateConfig,
+			Actor:      actor,
+			Resource:   domainaudit.ResourceRef{Type: "resume", ID: "settings", Name: "站点简历治理配置"},
+			Summary:    summary,
+			Changes:    changes,
+			OccurredAt: e.OccurredAt(),
+		}, true
+
+	case domainresume.ResumeRendererRestarted:
+		return domainaudit.AuditEvent{
+			EventID:    e.EventID(),
+			Action:     domainaudit.ActionUpdate,
+			Actor:      actor,
+			Resource:   domainaudit.ResourceRef{Type: "resume", ID: "renderer", Name: "PDF 渲染服务"},
+			Summary:    "手动触发 PDF 渲染服务平滑重启",
+			Metadata:   map[string]any{"kind": "renderer_restart", "renderer_version": e.RendererVersion},
+			OccurredAt: e.OccurredAt(),
+		}, true
+
 	default:
 		return domainaudit.AuditEvent{}, false
 	}

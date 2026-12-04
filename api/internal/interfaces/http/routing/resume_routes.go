@@ -63,11 +63,13 @@ func registerAdminResumeRoutes(r chi.Router, resumeH *resumehttp.Handler, perm m
 			r.Use(middleware.RequirePermission(perm, permission.ResumeView.String()))
 			r.Get("/settings", resumeH.AdminGetSettings)
 			r.Get("/public", resumeH.AdminListPublic)
+			r.Get("/members/{userId}", resumeH.AdminGetMemberDetail)
 			r.Get("/renderer-health", resumeH.AdminGetRendererHealth)
 		})
 		r.Group(func(r chi.Router) {
 			r.Use(middleware.RequirePermission(perm, permission.ResumeManage.String()))
 			r.Put("/settings", resumeH.AdminUpdateSettings)
+			r.Post("/renderer-restart", resumeH.AdminRestartRenderer)
 			r.Post("/{id}/unpublish", resumeH.AdminUnpublish)
 		})
 	})

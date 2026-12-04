@@ -30,6 +30,7 @@ func TestShareServicePasscodePrivacyIsolationAndPDFCache(t *testing.T) {
 		&model.ResumePDFExport{},
 		&model.ResumeShareLink{},
 	))
+	require.NoError(t, db.Exec("CREATE TABLE users (id TEXT PRIMARY KEY)").Error)
 
 	repo := gormrepo.NewResumeRepository(db)
 	revRepo := gormrepo.NewResumeRevisionRepository(db)
@@ -53,6 +54,7 @@ func TestShareServicePasscodePrivacyIsolationAndPDFCache(t *testing.T) {
 	exportSvc.SetShareLinkRepository(shareRepo)
 
 	alice := newTestUser(t, "alice_share", "alice_share@example.com")
+	require.NoError(t, db.Exec("INSERT INTO users (id) VALUES (?)", alice.GetID().String()).Error)
 	users.byID[alice.GetID()] = alice
 	users.byUsername["alice_share"] = alice
 
@@ -228,4 +230,47 @@ func TestShareServicePasscodePrivacyIsolationAndPDFCache(t *testing.T) {
 	assert.ErrorIs(t, err, domainresume.ErrShareNotFound)
 	_, _, err = shareSvc.ResolveAuthorizedForPDF(ctx, shareA.Token, cookieA.Value)
 	assert.ErrorIs(t, err, domainresume.ErrShareNotFound)
+
+	// 8. 冻结展示态校验：修改工作稿模板与标题后未重新发布时，私密短链浏览与 PDF 导出必须继续使用已发布快照。
+	detail, err := svc.GetMine(ctx, alice.GetID().String(), created.ID)
+	require.NoError(t, err)
+	_, err = svc.Save(ctx, SaveInput{
+		OwnerID: alice.GetID().String(), ResumeID: created.ID, ExpectedVersion: detail.Version,
+		Title: "未发布新标题", Locale: "en-US", TemplateID: "classic-mono",
+		ThemeConfig: detail.ThemeConfig, DraftDoc: detail.DraftDoc,
+	})
+	require.NoError(t, err)
+	viewBAfterDraftEdit, err := shareSvc.GetSharedResume(ctx, shareB.Token, "")
+	require.NoError(t, err)
+	require.NotNil(t, viewBAfterDraftEdit.Resume)
+	assert.Equal(t, "Go 架构师简历", viewBAfterDraftEdit.Resume.Title)
+	assert.Equal(t, "editorial-split", viewBAfterDraftEdit.Resume.TemplateID)
+
+	// 9. 后台成员详情只返回元数据与只读短链统计；管理员下架公开简历时一并停用该简历全部私密短链。
+	detail2, err := svc.GetMine(ctx, alice.GetID().String(), created.ID)
+	require.NoError(t, err)
+	_, err = svc.SetPrimary(ctx, SetPrimaryInput{
+		OwnerID: alice.GetID().String(), ResumeID: created.ID, ExpectedVersion: detail2.Version,
+		Enabled: true,
+	})
+	require.NoError(t, err)
+
+	memberDetail, err := svc.AdminGetMemberDetail(ctx, alice.GetID().String())
+	require.NoError(t, err)
+	assert.Equal(t, "alice_share", memberDetail.Owner.Username)
+	require.Len(t, memberDetail.Resumes, 1)
+	assert.Equal(t, int64(1), memberDetail.ActiveShareCount)
+
+	// GetRendererHealth 应带回真实缓存文件数与字节数（前面已渲染 shareA 与 shareB 两份 PDF）。
+	health := exportSvc.GetRendererHealth(ctx)
+	assert.Equal(t, int64(2), health.CacheFileCount)
+	assert.Greater(t, health.CacheTotalBytes, int64(0))
+
+	// 下架公开简历后，尚存活的 shareB 也必须被联动停用，外部访问返回 404。
+	require.NoError(t, svc.AdminUnpublish(ctx, created.ID, "测试合规下架"))
+	_, err = shareSvc.GetSharedResume(ctx, shareB.Token, "")
+	assert.ErrorIs(t, err, domainresume.ErrShareNotFound)
+	memberDetailAfter, err := svc.AdminGetMemberDetail(ctx, alice.GetID().String())
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), memberDetailAfter.ActiveShareCount)
 }

@@ -47,6 +47,7 @@ func (s *stubPDFRenderer) Render(_ context.Context, payload domainresume.PDFRend
 func (s *stubPDFRenderer) Health(_ context.Context) domainresume.RendererHealth {
 	return domainresume.RendererHealth{Configured: s.configured, Healthy: s.configured, RendererVersion: "test-1.0"}
 }
+func (s *stubPDFRenderer) Restart(_ context.Context) error { return nil }
 
 type stubAvatarInliner struct {
 	result string
@@ -61,6 +62,7 @@ func TestExportServiceCacheSingleflightRateLimitAndPrivacy(t *testing.T) {
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)
 	require.NoError(t, db.AutoMigrate(&model.Resume{}, &model.ResumeRevision{}, &model.ResumePDFExport{}))
+	require.NoError(t, db.Exec("CREATE TABLE users (id TEXT PRIMARY KEY)").Error)
 
 	repo := gormrepo.NewResumeRepository(db)
 	revRepo := gormrepo.NewResumeRevisionRepository(db)
@@ -74,6 +76,7 @@ func TestExportServiceCacheSingleflightRateLimitAndPrivacy(t *testing.T) {
 	svc := NewService(repo, revRepo, uow, users, settings, &recordingEventBus{})
 
 	alice := newTestUser(t, "alice", "alice@example.com")
+	require.NoError(t, db.Exec("INSERT INTO users (id) VALUES (?)", alice.GetID().String()).Error)
 	users.byID[alice.GetID()] = alice
 	users.byUsername["alice"] = alice
 

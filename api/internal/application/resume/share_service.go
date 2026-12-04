@@ -435,12 +435,20 @@ func buildPublicDTOWithMask(r *domainresume.Resume, owner *domainuser.User, mask
 	if displayName == "" {
 		displayName = owner.Username().String()
 	}
+	pub := r.Published()
+	title, locale, tplID, theme := r.Title(), r.Locale(), r.TemplateID(), r.ThemeConfig()
+	if pub != nil {
+		title = pub.Title
+		locale = pub.Locale
+		tplID = pub.TemplateID
+		theme = pub.ThemeConfig
+	}
 	return PublicResumeDTO{
 		ID:          r.GetID().String(),
-		Title:       r.Title(),
-		Locale:      r.Locale(),
-		TemplateID:  r.TemplateID(),
-		ThemeConfig: r.ThemeConfig(),
+		Title:       title,
+		Locale:      locale,
+		TemplateID:  tplID,
+		ThemeConfig: theme,
 		Document:    maskedDoc,
 		AllowPDF:    allowPDF,
 		PublishedAt: pubAt,

@@ -98,16 +98,32 @@ type RendererHealth struct {
 	Healthy bool `json:"healthy"`
 	// BrowserConnected Chromium 常驻进程当前是否处于连接态。
 	BrowserConnected bool `json:"browser_connected"`
+	// ChromiumVersion 常驻 Chromium 产品版本（如 Chrome/158.0...）。
+	ChromiumVersion string `json:"chromium_version,omitempty"`
 	// ActiveJobs 当前正在渲染的并发任务数。
 	ActiveJobs int `json:"active_jobs"`
 	// QueuedJobs 当前排队等待的任务数。
 	QueuedJobs int `json:"queued_jobs"`
 	// MaxConcurrent 渲染器配置的最大并发渲染槽位。
 	MaxConcurrent int `json:"max_concurrent"`
+	// MaxQueue 渲染器配置的最大排队上限。
+	MaxQueue int `json:"max_queue"`
 	// TotalRendered 进程启动以来累计完成的渲染次数。
 	TotalRendered int64 `json:"total_rendered"`
-	// RssMB 渲染器进程当前常驻内存（MB）。
+	// TotalFailed 进程启动以来累计失败的渲染次数。
+	TotalFailed int64 `json:"total_failed"`
+	// BrowserRestarts 进程启动以来累计平滑重启 Chromium 的次数。
+	BrowserRestarts int64 `json:"browser_restarts"`
+	// RssMB 渲染器与 Chromium 整棵进程树当前物理常驻内存（PSS，MB）。
 	RssMB int `json:"rss_mb"`
+	// MaxBrowserRssMB 触发平滑重启的内存阈值（MB）。
+	MaxBrowserRssMB int `json:"max_browser_rss_mb"`
+	// MaxJobsPerBrowser 触发平滑重启的单实例累计任务数阈值。
+	MaxJobsPerBrowser int64 `json:"max_jobs_per_browser"`
+	// CacheFileCount 当前有效未过期的 PDF 缓存文件数。
+	CacheFileCount int64 `json:"cache_file_count"`
+	// CacheTotalBytes 当前有效未过期的 PDF 缓存总字节数。
+	CacheTotalBytes int64 `json:"cache_total_bytes"`
 	// RendererVersion 渲染器上报的版本号。
 	RendererVersion string `json:"renderer_version"`
 	// Message 不可用或未配置时的说明文案。
@@ -143,6 +159,8 @@ type PDFExportRepository interface {
 	DeleteByIDs(ctx context.Context, ids []shared.ID) error
 	// ListByResume 列出某简历关联的全部缓存记录（删除简历时用于清理文件）。
 	ListByResume(ctx context.Context, resumeID shared.ID) ([]*PDFExport, error)
+	// Stats 统计当前未过期就绪缓存的文件数与总字节占用，供后台渲染服务面板展示。
+	Stats(ctx context.Context, now time.Time) (count int64, totalBytes int64, err error)
 }
 
 // PDFRenderer 调用无头渲染服务生成 PDF 的基础设施端口。
@@ -155,6 +173,8 @@ type PDFRenderer interface {
 	Render(ctx context.Context, payload PDFRenderPayload) (PDFRenderResult, error)
 	// Health 探测渲染器实时健康状态。
 	Health(ctx context.Context) RendererHealth
+	// Restart 请求渲染器排空在途任务并平滑重启常驻 Chromium 实例。
+	Restart(ctx context.Context) error
 }
 
 // PDFStorage 负责持久化与读取生成后的 PDF 文件。

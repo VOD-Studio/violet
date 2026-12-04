@@ -12,17 +12,20 @@ import (
 
 // HealthSnapshot 描述渲染服务的实时健康状态与容量指标，与后端 resumepdf.Client 字段契约对齐。
 type HealthSnapshot struct {
-	OK               bool   `json:"ok"`
-	BrowserConnected bool   `json:"browser_connected"`
-	ChromiumVersion  string `json:"chromium_version,omitempty"`
-	ActiveJobs       int    `json:"active_jobs"`
-	QueuedJobs       int    `json:"queued_jobs"`
-	MaxConcurrent    int    `json:"max_concurrent"`
-	TotalRendered    int64  `json:"total_rendered"`
-	TotalFailed      int64  `json:"total_failed"`
-	BrowserRestarts  int64  `json:"browser_restarts"`
-	RssMB            int    `json:"rss_mb"`
-	RendererVersion  string `json:"renderer_version"`
+	OK                bool   `json:"ok"`
+	BrowserConnected  bool   `json:"browser_connected"`
+	ChromiumVersion   string `json:"chromium_version,omitempty"`
+	ActiveJobs        int    `json:"active_jobs"`
+	QueuedJobs        int    `json:"queued_jobs"`
+	MaxConcurrent     int    `json:"max_concurrent"`
+	MaxQueue          int    `json:"max_queue"`
+	TotalRendered     int64  `json:"total_rendered"`
+	TotalFailed       int64  `json:"total_failed"`
+	BrowserRestarts   int64  `json:"browser_restarts"`
+	RssMB             int    `json:"rss_mb"`
+	MaxBrowserRssMB   int    `json:"max_browser_rss_mb"`
+	MaxJobsPerBrowser int64  `json:"max_jobs_per_browser"`
+	RendererVersion   string `json:"renderer_version"`
 }
 
 // managedBrowser 记录一个常驻 Chromium 实例及其当前在途渲染引用计数，
@@ -185,18 +188,48 @@ func (p *Pool) Health() HealthSnapshot {
 	}
 
 	return HealthSnapshot{
-		OK:               !closing,
-		BrowserConnected: connected,
-		ChromiumVersion:  chromeVer,
-		ActiveJobs:       active,
-		QueuedJobs:       queued,
-		MaxConcurrent:    p.cfg.MaxConcurrent,
-		TotalRendered:    totalRendered,
-		TotalFailed:      totalFailed,
-		BrowserRestarts:  restarts,
-		RssMB:            p.rssFn(pid),
-		RendererVersion:  p.cfg.RendererVersion,
+		OK:                !closing,
+		BrowserConnected:  connected,
+		ChromiumVersion:   chromeVer,
+		ActiveJobs:        active,
+		QueuedJobs:        queued,
+		MaxConcurrent:     p.cfg.MaxConcurrent,
+		MaxQueue:          p.cfg.MaxQueue,
+		TotalRendered:     totalRendered,
+		TotalFailed:       totalFailed,
+		BrowserRestarts:   restarts,
+		RssMB:             p.rssFn(pid),
+		MaxBrowserRssMB:   p.cfg.MaxBrowserRssMB,
+		MaxJobsPerBrowser: p.cfg.MaxJobsPerBrowser,
+		RendererVersion:   p.cfg.RendererVersion,
 	}
+}
+
+// TriggerRestart 触发一次手动平滑滚动重启：标记当前 Chromium 实例退役，待在途任务排空后关闭，
+// 下一个请求或异步预热会自动拉起全新的浏览器实例。
+func (p *Pool) TriggerRestart() bool {
+	p.mu.Lock()
+	mb := p.current
+	if mb == nil || mb.retired || p.closing {
+		p.mu.Unlock()
+		return false
+	}
+	mb.retired = true
+	p.current = nil
+	p.browserRestart++
+	closeNow := mb.inFlight == 0
+	p.mu.Unlock()
+
+	p.logger.Info().Msg("manual graceful chromium restart requested")
+	if closeNow {
+		mb.signalRetiredDrained()
+		go func() {
+			closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = mb.inst.Close(closeCtx)
+		}()
+	}
+	return true
 }
 
 // Close 优雅停机：拒绝新请求、等待在途任务完成（受 ctx 截止时间约束）并关闭常驻 Chromium 进程。

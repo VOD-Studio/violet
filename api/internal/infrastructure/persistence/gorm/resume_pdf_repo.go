@@ -113,6 +113,20 @@ func (r *ResumePDFExportRepository) ListByResume(ctx context.Context, resumeID s
 	return out, nil
 }
 
+func (r *ResumePDFExportRepository) Stats(ctx context.Context, now time.Time) (int64, int64, error) {
+	var row struct {
+		Cnt   int64 `gorm:"column:cnt"`
+		Total int64 `gorm:"column:total"`
+	}
+	if err := r.db.WithContext(ctx).Model(&model.ResumePDFExport{}).
+		Select("COUNT(*) AS cnt, COALESCE(SUM(file_size), 0) AS total").
+		Where("status = ? AND expires_at > ?", string(domainresume.PDFStatusReady), now).
+		Scan(&row).Error; err != nil {
+		return 0, 0, shared.Internal("统计简历 PDF 缓存占用失败", err)
+	}
+	return row.Cnt, row.Total, nil
+}
+
 func pdfExportFromPO(row model.ResumePDFExport) *domainresume.PDFExport {
 	return &domainresume.PDFExport{
 		ID:           shared.IDFromUUID(row.ID),

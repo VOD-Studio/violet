@@ -52,6 +52,7 @@ func NewResumeContainer(
 		repo, pdfRepo, userRepo, settingsStore, renderer, storage, inliner, limiter, cfg.ResumePDF.CacheTTLDays,
 	)
 	exportService.SetShareLinkRepository(shareRepo)
+	exportService.SetEventBus(bus)
 
 	return &ResumeContainer{
 		Handler:       resumehttp.NewHandler(service, exportService, shareService, cfg.Cookie),

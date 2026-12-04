@@ -514,10 +514,14 @@ func (s *Service) AdminGetSettings(ctx context.Context) (AdminSettingsDTO, error
 	}, nil
 }
 
-// AdminUpdateSettings 更新站点默认 /resume 绑定用户及单用户最大配额。
+// AdminUpdateSettings 更新站点默认 /resume 绑定用户及单用户最大配额，并在发生变更时记录审计事件。
 func (s *Service) AdminUpdateSettings(ctx context.Context, input UpdateAdminSettingsInput) (AdminSettingsDTO, error) {
 	if s.settings == nil {
 		return AdminSettingsDTO{}, shared.Internal("站点配置存储未初始化", nil)
+	}
+	before, err := s.readSiteConfig(ctx)
+	if err != nil {
+		return AdminSettingsDTO{}, err
 	}
 	kvs := make(map[string]string, 2)
 	if input.DefaultUsername != nil {
@@ -552,7 +556,18 @@ func (s *Service) AdminUpdateSettings(ctx context.Context, input UpdateAdminSett
 			return AdminSettingsDTO{}, shared.Internal("保存简历治理配置失败", err)
 		}
 	}
-	return s.AdminGetSettings(ctx)
+	after, err := s.AdminGetSettings(ctx)
+	if err != nil {
+		return AdminSettingsDTO{}, err
+	}
+	if s.bus != nil && (before.DefaultUsername != after.DefaultUsername || before.MaxPerUser != after.MaxPerUser) {
+		evt := domainresume.NewResumeSettingsUpdated(
+			before.DefaultUsername, after.DefaultUsername,
+			before.MaxPerUser, after.MaxPerUser,
+		)
+		_ = s.bus.Publish(ctx, []shared.DomainEvent{evt})
+	}
+	return after, nil
 }
 
 // AdminListPublic 分页列出全站当前已设为公开主简历的条目，供治理巡检。
@@ -580,6 +595,18 @@ func (s *Service) AdminListPublic(ctx context.Context, search string, q shared.P
 		}
 	}
 
+	now := s.now()
+	var activeShareMap map[shared.ID]int64
+	if s.shares != nil && len(page.Items) > 0 {
+		ids := make([]shared.ID, 0, len(page.Items))
+		for _, r := range page.Items {
+			ids = append(ids, r.GetID())
+		}
+		if m, mErr := s.shares.CountActiveByResumeIDs(ctx, ids, now); mErr == nil {
+			activeShareMap = m
+		}
+	}
+
 	items := make([]AdminPublicResumeDTO, 0, len(page.Items))
 	for _, r := range page.Items {
 		var owner PublicOwnerDTO
@@ -587,22 +614,111 @@ func (s *Service) AdminListPublic(ctx context.Context, search string, q shared.P
 			owner = buildPublicOwnerDTO(u)
 		}
 		pub := r.Published()
+		var shareViews, shareDownloads int64
+		if s.shares != nil {
+			if links, lErr := s.shares.ListByResume(ctx, r.GetID()); lErr == nil {
+				for _, lk := range links {
+					shareViews += lk.ViewCount()
+					shareDownloads += lk.DownloadCount()
+				}
+			}
+		}
 		items = append(items, AdminPublicResumeDTO{
-			ID:             r.GetID().String(),
-			Title:          pub.Title,
-			Locale:         pub.Locale,
-			TemplateID:     pub.TemplateID,
-			PublicAllowPDF: r.PublicAllowPDF(),
-			PublishedAt:    formatOptTime(r.PublishedAt()),
-			UpdatedAt:      *r.PublishedAt(),
-			Owner:          owner,
-			OwnerID:        r.OwnerID().String(),
+			ID:                 r.GetID().String(),
+			Title:              pub.Title,
+			Locale:             pub.Locale,
+			TemplateID:         pub.TemplateID,
+			PublicAllowPDF:     r.PublicAllowPDF(),
+			ActiveShareCount:   activeShareMap[r.GetID()],
+			ShareViewCount:     shareViews,
+			ShareDownloadCount: shareDownloads,
+			PublishedAt:        formatOptTime(r.PublishedAt()),
+			UpdatedAt:          *r.PublishedAt(),
+			Owner:              owner,
+			OwnerID:            r.OwnerID().String(),
 		})
 	}
 	return shared.NewPageResult(q.Normalize(), items, page.Total), nil
 }
 
-// AdminUnpublish 管理员紧急下架某份违规公开简历，并发布审计事件。
+// AdminGetMemberDetail 返回指定成员的简历与私密短链治理详情（只暴露标题、状态与统计，不含正文）。
+func (s *Service) AdminGetMemberDetail(ctx context.Context, userIDStr string) (AdminMemberDetailDTO, error) {
+	ownerID, err := shared.ParseID(userIDStr)
+	if err != nil {
+		return AdminMemberDetailDTO{}, domainuser.ErrNotFound
+	}
+	u, err := s.users.FindByID(ctx, ownerID)
+	if err != nil {
+		return AdminMemberDetailDTO{}, err
+	}
+	cfg, err := s.readSiteConfig(ctx)
+	if err != nil {
+		return AdminMemberDetailDTO{}, err
+	}
+	list, err := s.repo.ListByOwner(ctx, ownerID)
+	if err != nil {
+		return AdminMemberDetailDTO{}, err
+	}
+	resumes := make([]AdminMemberResumeMetaDTO, 0, len(list))
+	for _, r := range list {
+		title := r.Title()
+		tplID := r.TemplateID()
+		if pub := r.Published(); pub != nil && r.IsPrimaryPublic() {
+			title = pub.Title
+			tplID = pub.TemplateID
+		}
+		resumes = append(resumes, AdminMemberResumeMetaDTO{
+			ID:              r.GetID().String(),
+			Title:           title,
+			TemplateID:      tplID,
+			IsPublished:     r.IsPublished(),
+			IsPrimaryPublic: r.IsPrimaryPublic(),
+			PublicAllowPDF:  r.PublicAllowPDF(),
+			PublishedAt:     formatOptTime(r.PublishedAt()),
+			UpdatedAt:       r.UpdatedAt(),
+		})
+	}
+
+	now := s.now()
+	shareItems := []AdminMemberShareMetaDTO{}
+	var activeShareCount int64
+	if s.shares != nil {
+		if links, lErr := s.shares.ListByOwner(ctx, ownerID); lErr == nil {
+			shareItems = make([]AdminMemberShareMetaDTO, 0, len(links))
+			for _, lk := range links {
+				active := lk.IsActive(now)
+				if active {
+					activeShareCount++
+				}
+				shareItems = append(shareItems, AdminMemberShareMetaDTO{
+					ID:             lk.ID().String(),
+					ResumeID:       lk.ResumeID().String(),
+					Token:          lk.Token(),
+					Label:          lk.Label(),
+					HasPasscode:    lk.HasPasscode(),
+					AllowPDF:       lk.AllowPDF(),
+					IsActive:       active,
+					ExpiresAt:      formatOptTime(lk.ExpiresAt()),
+					RevokedAt:      formatOptTime(lk.RevokedAt()),
+					ViewCount:      lk.ViewCount(),
+					DownloadCount:  lk.DownloadCount(),
+					LastAccessedAt: formatOptTime(lk.LastAccessedAt()),
+				})
+			}
+		}
+	}
+
+	return AdminMemberDetailDTO{
+		Owner:            buildPublicOwnerDTO(u),
+		OwnerID:          ownerID.String(),
+		MaxPerUser:       cfg.MaxPerUser,
+		Resumes:          resumes,
+		ShareLinks:       shareItems,
+		ActiveShareCount: activeShareCount,
+	}, nil
+}
+
+// AdminUnpublish 管理员紧急下架某份违规公开简历，同步停用其全部私密短链并发布审计事件。
 func (s *Service) AdminUnpublish(ctx context.Context, resumeIDStr, reason string) error {
 	resumeID, err := shared.ParseID(resumeIDStr)
 	if err != nil {
@@ -612,12 +728,17 @@ func (s *Service) AdminUnpublish(ctx context.Context, resumeIDStr, reason string
 	if err != nil {
 		return err
 	}
+	now := s.now()
 	expectedVersion := r.Version()
-	if err := r.UnpublishByAdmin(reason, s.now()); err != nil {
+	if err := r.UnpublishByAdmin(reason, now); err != nil {
 		return err
 	}
 	if err := s.repo.SaveWithVersion(ctx, r, expectedVersion); err != nil {
 		return err
+	}
+	// 下架公开主简历时一并停用该简历名下全部私密分享短链（恢复公开不会自动恢复短链）。
+	if s.shares != nil {
+		_, _ = s.shares.RevokeAllByResume(ctx, resumeID, now)
 	}
 	if s.bus != nil {
 		if events := r.PullEvents(); len(events) > 0 {

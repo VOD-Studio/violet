@@ -105,6 +105,43 @@ func (r *GormResumeShareLinkRepository) ListByResume(ctx context.Context, resume
 	return out, nil
 }
 
+func (r *GormResumeShareLinkRepository) ListByOwner(ctx context.Context, ownerID shared.ID) ([]*domainresume.ShareLink, error) {
+	uid, err := uuid.Parse(ownerID.String())
+	if err != nil {
+		return []*domainresume.ShareLink{}, nil
+	}
+	var rows []model.ResumeShareLink
+	if err := r.db.WithContext(ctx).
+		Where("owner_id = ?", uid).
+		Order("created_at DESC, id DESC").
+		Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	out := make([]*domainresume.ShareLink, 0, len(rows))
+	for i := range rows {
+		item, err := toDomainShareLink(&rows[i])
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
+	return out, nil
+}
+
+func (r *GormResumeShareLinkRepository) RevokeAllByResume(ctx context.Context, resumeID shared.ID, now time.Time) (int64, error) {
+	uid, err := uuid.Parse(resumeID.String())
+	if err != nil {
+		return 0, nil
+	}
+	res := r.db.WithContext(ctx).Model(&model.ResumeShareLink{}).
+		Where("resume_id = ? AND revoked_at IS NULL", uid).
+		Updates(map[string]any{
+			"revoked_at": now,
+			"updated_at": now,
+		})
+	return res.RowsAffected, res.Error
+}
+
 func (r *GormResumeShareLinkRepository) CountActiveByResume(ctx context.Context, resumeID shared.ID, now time.Time) (int64, error) {
 	uid, err := uuid.Parse(resumeID.String())
 	if err != nil {

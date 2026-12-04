@@ -25,12 +25,27 @@ type httpErrorBody struct {
 	Message string `json:"message"`
 }
 
-// NewHandler 构造内网渲染 HTTP 处理器（GET /health 与 POST /internal/render）。
+// NewHandler 构造内网渲染 HTTP 处理器（GET /health、POST /internal/render 与 POST /internal/restart）。
 func NewHandler(pool *Pool, cfg Config, logger zerolog.Logger) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", handleHealth(pool))
 	mux.HandleFunc("POST /internal/render", handleRender(pool, cfg, logger))
+	mux.HandleFunc("POST /internal/restart", handleRestart(pool, cfg))
 	return mux
+}
+
+func handleRestart(pool *Pool, cfg Config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !verifyBearerToken(r.Header.Get("Authorization"), cfg.AuthToken) {
+			writeJSON(w, http.StatusUnauthorized, httpErrorBody{
+				Code:    "UNAUTHORIZED",
+				Message: "missing or invalid renderer bearer token",
+			})
+			return
+		}
+		restarted := pool.TriggerRestart()
+		writeJSON(w, http.StatusOK, map[string]bool{"restarted": restarted})
+	}
 }
 
 func handleHealth(pool *Pool) http.HandlerFunc {

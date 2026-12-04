@@ -60,7 +60,9 @@ func TestResumeRoutesExposePublicWorkspaceAndAdminEndpoints(t *testing.T) {
 	require.Contains(t, adminRoutes, "GET /resumes/settings")
 	require.Contains(t, adminRoutes, "PUT /resumes/settings")
 	require.Contains(t, adminRoutes, "GET /resumes/public")
+	require.Contains(t, adminRoutes, "GET /resumes/members/{userId}")
 	require.Contains(t, adminRoutes, "GET /resumes/renderer-health")
+	require.Contains(t, adminRoutes, "POST /resumes/renderer-restart")
 	require.Contains(t, adminRoutes, "POST /resumes/{id}/unpublish")
 }
 

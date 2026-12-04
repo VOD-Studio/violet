@@ -64,6 +64,7 @@ type resumeService interface {
 	AdminGetSettings(ctx context.Context) (appresume.AdminSettingsDTO, error)
 	AdminUpdateSettings(ctx context.Context, input appresume.UpdateAdminSettingsInput) (appresume.AdminSettingsDTO, error)
 	AdminListPublic(ctx context.Context, search string, q shared.PageQuery) (shared.PageResult[appresume.AdminPublicResumeDTO], error)
+	AdminGetMemberDetail(ctx context.Context, userID string) (appresume.AdminMemberDetailDTO, error)
 	AdminUnpublish(ctx context.Context, resumeID, reason string) error
 }
 
@@ -409,6 +410,16 @@ func (h *Handler) AdminListPublic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.RespondPaged(w, result.Items, result.Page, result.Limit, result.Total)
+}
+
+// AdminGetMemberDetail 返回指定成员的简历与私密短链治理详情（只暴露标题、状态与统计，不含正文）。
+func (h *Handler) AdminGetMemberDetail(w http.ResponseWriter, r *http.Request) {
+	dto, err := h.service.AdminGetMemberDetail(r.Context(), r.PathValue("userId"))
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, dto)
 }
 
 func (h *Handler) AdminUnpublish(w http.ResponseWriter, r *http.Request) {
