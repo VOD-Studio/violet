@@ -615,6 +615,26 @@
    "w": 1440,
    "x": 1520,
    "y": 0
+  },
+  "ResumeEditor.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "简历 · 编辑器",
+   "page": "resume",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ResumeEditorA.dc.html": {
+   "x": 10640,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "编辑器 · 方向 A：纸上直接改",
+   "page": "resume",
+   "expand": "fill",
+   "is_interactive": true
   }
  },
  "createdOnFiles": {
@@ -709,6 +729,8 @@
   "ResumeContent.dc.html",
   "ResumeExperience.dc.html",
   "ResumeStudio.dc.html",
+  "ResumeEditor.dc.html",
+  "ResumeEditorA.dc.html",
   "ResumeEditorB.dc.html",
   "ResumeEditorPublish.dc.html",
   "ResumeEditorHistory.dc.html",

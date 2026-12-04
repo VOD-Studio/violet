@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>简历编辑器 · 纸上直接改</title>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Noto+Serif+SC:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+@font-face{font-family:"Maple Mono";font-weight:400;font-style:normal;src:url(assets/a3ecea3add4961def4d089b95f486230.woff2) format("woff2")}
+@font-face{font-family:"Maple Mono";font-weight:500;font-style:normal;src:url(assets/1ba23035f8e49762aeac0a2a66f83fa0.woff2) format("woff2")}
+body{margin:0}
+.ea{position:relative;height:100vh;min-height:900px;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font-family:'Songti SC','Noto Serif SC',serif;font-size:14px;line-height:1.6;--ease:cubic-bezier(.32,.72,0,1);overflow:hidden}
+.ea button{font-family:inherit;color:inherit}
+.ea :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ea-mono{font-family:"Maple Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+
+/* 顶栏：只留名字、保存状态和四个动作 */
+.ea-top{flex:none;display:flex;align-items:center;gap:14px;height:56px;padding:0 20px 0 14px}
+.ea-back{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:999px;color:var(--muted);text-decoration:none}
+.ea-back:hover{background:var(--sunk);color:var(--fg)}
+.ea-top h1{margin:0;font-size:16px;font-weight:600}
+.ea-st{font-size:12.5px;color:var(--muted)}
+.ea-st i{display:inline-block;width:6px;height:6px;margin-right:6px;border-radius:50%;background:var(--deco);vertical-align:.1em}
+.ea-acts{margin-left:auto;display:flex;align-items:center;gap:2px}
+.ea-tb{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border:0;border-radius:999px;background:transparent;font-size:13.5px;color:var(--muted);cursor:pointer}
+.ea-tb:hover{background:var(--sunk);color:var(--fg)}
+.ea .ea-pri{display:inline-flex;align-items:center;height:34px;margin-left:8px;padding:0 16px;border:0;border-radius:999px;background:var(--fg);color:var(--bg);font-size:13.5px;font-weight:500;cursor:pointer}
+
+.ea-body{flex:1;min-height:0;display:grid;grid-template-columns:188px minmax(0,1fr) 340px}
+
+/* 左：区块目录，不加卡片 */
+.ea-rail{padding:8px 8px 20px 20px;overflow:auto}
+.ea-rh{padding:6px 8px 8px;font-size:12px;color:var(--muted)}
+.ea-ri{position:relative;display:flex;align-items:center;gap:8px;width:100%;height:32px;padding:0 8px;border:0;border-radius:8px;background:transparent;text-align:left;font-size:13.5px;color:var(--muted);cursor:pointer;transition:background-color .16s,color .16s}
+.ea-ri:hover{background:var(--sunk);color:var(--fg)}
+.ea-ri.is-on{color:var(--fg);font-weight:600}
+.ea-ri.is-on::before{content:"";position:absolute;left:-6px;top:12px;width:4px;height:8px;border-radius:2px;background:var(--deco)}
+.ea-ri.is-off span:first-child{text-decoration:line-through;text-decoration-color:var(--rule2)}
+.ea-ri em{margin-left:auto;font-style:normal;font-size:11.5px;color:var(--muted);font-weight:400}
+.ea-rsep{height:1px;margin:10px 8px;background:var(--rule)}
+.ea-radd{display:flex;align-items:center;gap:6px;height:32px;padding:0 8px;border:0;background:transparent;font-size:13px;color:var(--muted);cursor:pointer}
+.ea-radd:hover{color:var(--fg)}
+
+/* 中：纸就是编辑区 */
+.ea-desk{position:relative;overflow:auto;padding:20px 24px 64px;display:flex;flex-direction:column;align-items:center}
+.ea-cap{width:651px;max-width:100%;display:flex;align-items:center;gap:10px;margin-bottom:12px;font-size:12.5px;color:var(--muted)}
+.ea-cap b{font-weight:600;color:var(--fg)}
+.ea-cap .r{margin-left:auto}
+.ea-link{padding:0;border:0;background:transparent;font-size:12.5px;color:var(--accent);text-decoration:underline;text-decoration-color:color-mix(in oklab,var(--accent) 35%,transparent);text-underline-offset:3px;cursor:pointer}
+
+/* 右：检查器 */
+.ea-ins{margin:0 16px 16px 0;border-radius:16px;background:var(--sheet);box-shadow:0 4px 24px rgb(0 0 0 / .05),0 0 0 1px var(--ol);overflow:auto;animation:ea-fade .2s var(--ease) both}
+.ea-ih{position:sticky;top:0;z-index:2;padding:18px 20px 12px;background:var(--sheet)}
+.ea-crumb{font-size:12px;color:var(--muted)}
+.ea-ih h2{display:flex;align-items:center;gap:8px;margin:2px 0 0;font-size:18px;font-weight:600;line-height:1.35}
+.ea-x{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer}
+.ea-x:hover{background:var(--sunk);color:var(--fg)}
+.ea-sec{padding:12px 20px 14px;box-shadow:inset 0 1px 0 var(--rule)}
+.ea-st2{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:12px;color:var(--muted)}
+.ea-row{display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;gap:10px;min-height:34px;font-size:13.5px}
+.ea-row > span{font-size:12.5px;color:var(--muted)}
+.ea-in{box-sizing:border-box;width:100%;height:30px;padding:0 8px;margin-left:-8px;border:0;border-radius:7px;background:transparent;font:inherit;font-size:13.5px;color:var(--fg);outline:none;transition:background-color .16s,box-shadow .16s}
+.ea-in:hover{background:var(--sunk)}
+.ea-in:focus{background:var(--sheet);box-shadow:0 0 0 1px var(--fg),0 0 0 4px color-mix(in oklab,var(--fg) 7%,transparent)}
+.ea-dates{display:flex;align-items:center;gap:4px}
+.ea-dates .ea-in{width:64px;padding:0 4px;margin-left:0;text-align:center}
+.ea-dates i{font-style:normal;color:var(--muted)}
+.ea-cur{white-space:nowrap;display:inline-flex;align-items:center;gap:5px;margin-left:6px;font-size:12.5px;color:var(--muted);cursor:pointer}
+.ea-cur input{margin:0;width:14px;height:14px;accent-color:var(--fg)}
+.ea-pills{display:flex;flex-wrap:wrap;gap:4px}
+.ea-pill{height:26px;padding:0 10px;border:0;border-radius:999px;background:transparent;box-shadow:inset 0 0 0 1px var(--rule);font-size:12.5px;color:var(--muted);cursor:pointer;transition:background-color .16s,color .16s,box-shadow .16s}
+.ea-pill:hover{color:var(--fg)}
+.ea-pill.is-on{background:var(--fg);box-shadow:none;color:var(--sheet)}
+.ea-bl{display:flex;flex-direction:column}
+.ea-bi{display:grid;grid-template-columns:34px minmax(0,1fr) 26px;align-items:center;gap:6px;min-height:34px;padding:0 4px;margin:0 -4px;border-radius:8px;font-size:13px;cursor:pointer}
+.ea-bi:hover{background:var(--sunk)}
+.ea-bi.is-hid .ea-bt{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--rule2)}
+.ea-k{font-size:11.5px;font-weight:600;color:var(--muted)}
+.ea-k.res{color:var(--ok)}.ea-k.hard{color:var(--warn)}
+.ea-bt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ea-eye{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border:0;border-radius:7px;background:transparent;color:var(--muted);cursor:pointer;opacity:0;transition:opacity .16s}
+.ea-bi:hover .ea-eye,.ea-bi.is-hid .ea-eye,.ea-eye:focus-visible{opacity:1}
+.ea-adds{display:flex;gap:2px;margin-top:4px}
+.ea-gh{height:28px;padding:0 8px;border:0;border-radius:7px;background:transparent;font-size:12.5px;color:var(--muted);cursor:pointer}
+.ea-gh:hover{background:var(--sunk);color:var(--fg)}
+.ea-chips{display:flex;flex-wrap:wrap;gap:4px}
+.ea-chip{display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:999px;background:var(--sunk);font-size:12px}
+.ea-vis{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted)}
+.ea-vis b{font-weight:500;color:var(--fg)}
+.ea-foot{display:flex;gap:4px;padding:10px 16px 16px;box-shadow:inset 0 1px 0 var(--rule)}
+.ea-foot .dng{color:var(--danger)}
+
+/* 版式 */
+.ea-tg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px}
+.ea-tp{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:0;border:0;background:transparent;text-align:left;cursor:pointer}
+.ea-tp > .th{display:block;width:142px;height:201px;border-radius:2px;overflow:hidden;background:#fff;box-shadow:0 2px 10px rgb(0 0 0 / .06),0 0 0 1px rgb(0 0 0 / .05);pointer-events:none;transition:box-shadow .2s}
+.ea-tp.is-on > .th{box-shadow:0 2px 10px rgb(0 0 0 / .06),0 0 0 2px var(--fg)}
+.ea-tp > b{font-size:13px;font-weight:600}
+.ea-sws{display:flex;gap:8px}
+.ea-sw{width:22px;height:22px;border:0;border-radius:50%;cursor:pointer;box-shadow:inset 0 0 0 1px rgb(0 0 0 / .08)}
+.ea-sw.is-on{box-shadow:0 0 0 2px var(--sheet),0 0 0 3.5px var(--fg)}
+.ea-rng{display:flex;align-items:center;gap:10px}
+.ea-rng input{flex:1;accent-color:var(--fg)}
+.ea-pg{display:flex;align-items:center;gap:8px;font-size:13px}
+.ea-pv{display:inline-flex;gap:3px}
+.ea-pv i{width:10px;height:14px;border-radius:2px;background:var(--rule2)}
+.ea-pv i.l{background:linear-gradient(to bottom,var(--rule2) var(--f),var(--sunk) var(--f))}
+
+.ea-toast{position:fixed;z-index:80;left:50%;bottom:24px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;height:40px;padding:0 16px;border-radius:999px;background:var(--fg);color:var(--bg);font-size:13px;animation:ea-rise .3s var(--ease) both}
+@keyframes ea-fade{from{opacity:0}}
+@keyframes ea-rise{from{opacity:0;transform:translate(-50%,8px)}}
+@media (max-width:1100px){.ea-body{grid-template-columns:minmax(0,1fr) 320px}.ea-rail{display:none}}
+
+/* ===== 精修：动效与细节 ===== */
+.ea-st{display:inline-flex;align-items:center;gap:6px;transition:color .2s}
+.ea-st i{margin:0;transition:background-color .2s}
+.ea-st.is-saving i{background:var(--muted);animation:ea-pulse 1s ease-in-out infinite}
+@keyframes ea-pulse{50%{opacity:.25}}
+.ea-ur{display:flex;gap:0;margin-right:6px}
+.ea-ib{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border:0;border-radius:999px;background:transparent;color:var(--muted);cursor:pointer;transition:background-color .16s,color .16s,opacity .16s}
+.ea-ib:hover{background:var(--sunk);color:var(--fg)}
+.ea-ib[aria-disabled="true"]{opacity:.35;pointer-events:none}
+.ea .ea-pri{transition:transform .16s var(--ease),background-color .16s}
+.ea .ea-pri:active{transform:scale(.97)}
+
+/* 左栏：当前项是浮起的纸片，切换时滑过去 */
+.ea-rlist{position:relative}
+.ea-rind{position:absolute;left:0;right:0;top:0;height:32px;border-radius:8px;background:var(--sheet);box-shadow:0 4px 24px rgb(0 0 0 / .06),0 0 0 1px var(--rule);transition:transform .28s var(--ease),opacity .2s;pointer-events:none}
+.ea-ri{z-index:1;background:transparent !important}
+.ea-ri:hover{color:var(--fg)}
+.ea-ri:not(.is-on):hover::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:8px;background:var(--sunk)}
+.ea-ri.is-on::before{display:none}
+
+/* 画布说明行 */
+.ea-cap{gap:8px}
+.ea-capb{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:0;border-radius:999px;background:var(--sheet);box-shadow:0 4px 24px rgb(0 0 0 / .05);font-size:12.5px;color:var(--fg);cursor:pointer}
+.ea-zoom{display:inline-flex;padding:2px;border-radius:999px;background:var(--sunk)}
+.ea-zoom button{height:24px;padding:0 9px;border:0;border-radius:999px;background:transparent;font-size:12px;color:var(--muted);cursor:pointer;transition:background-color .2s,color .2s}
+.ea-zoom button.is-on{background:var(--sheet);color:var(--fg);box-shadow:0 2px 8px rgb(0 0 0 / .06)}
+.ea-paper{transition:opacity .2s}
+
+/* 检查器：换选中内容时淡入并上移一点 */
+.ea-swap{animation:ea-inA .26s var(--ease) both}
+.ea-swap.b{animation-name:ea-inB}
+@keyframes ea-inA{from{opacity:0;transform:translateY(6px)}}
+@keyframes ea-inB{from{opacity:0;transform:translateY(6px)}}
+.ea-ih{transition:box-shadow .2s}
+.ea-row{grid-template-columns:56px minmax(0,1fr)}
+.ea-row + .ea-row{margin-top:2px}
+.ea-swc{position:relative;display:inline-flex;align-items:center;gap:6px;margin-left:8px;font-size:12.5px;color:var(--muted);cursor:pointer;white-space:nowrap}
+.ea-swc input{position:absolute;opacity:0;width:0;height:0}
+.ea-swc i{position:relative;width:26px;height:16px;border-radius:999px;background:color-mix(in oklab,var(--fg) 18%,var(--sunk));transition:background-color .2s}
+.ea-swc i::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgb(0 0 0 / .2);transition:transform .24s var(--ease)}
+.ea-swc input:checked + i{background:var(--fg)}
+.ea-swc input:checked + i::after{transform:translateX(10px)}
+.ea-swc input:focus-visible + i{outline:2px solid var(--accent);outline-offset:2px}
+.ea-pill{transition:background-color .2s,color .2s,box-shadow .2s}
+
+/* 要点行：两行截断，类型是浅色小签 */
+.ea-bi{grid-template-columns:40px minmax(0,1fr) 26px;align-items:start;padding:6px 4px;min-height:0;transition:background-color .16s}
+.ea-bt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;line-height:1.55;font-size:13px}
+.ea .ea-k{display:inline-flex;align-items:center;justify-content:center;height:20px;margin-top:1px;padding:0;border:0;border-radius:6px;background:var(--sunk);font-size:11px;font-weight:600;color:var(--muted);cursor:pointer;transition:background-color .2s,color .2s}
+.ea .ea-k.res{background:color-mix(in oklab,var(--ok) 12%,var(--sheet));color:var(--ok)}
+.ea .ea-k.hard{background:color-mix(in oklab,var(--warn) 14%,var(--sheet));color:var(--warn)}
+.ea .ea-k.pop{animation:ea-pop .28s var(--ease)}
+@keyframes ea-pop{40%{transform:scale(1.12)}}
+.ea-eye{margin-top:-2px}
+.ea-bi.is-hid .ea-bt{opacity:.55}
+
+/* 版式里的模板缩略图 */
+.ea-tp > .th{transition:box-shadow .24s var(--ease),transform .24s var(--ease)}
+.ea-tp:hover > .th{transform:translateY(-2px)}
+
+/* 轻提示：右下角纸片，从下方升起 */
+.ea-toast{left:auto;right:24px;transform:none;height:auto;padding:14px 18px;border-radius:12px;background:var(--sheet);color:var(--fg);box-shadow:0 4px 24px rgb(0 0 0 / .1),0 0 0 1px var(--ol);animation:ea-rise2 .4s ease both}
+.ea-toast svg{color:var(--ok)}
+@keyframes ea-rise2{from{opacity:0;transform:translateY(100%)}}
+@media (prefers-reduced-motion:reduce){.ea *{animation-duration:.01ms !important;transition-duration:.01ms !important}}
+
+.ea-lks{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ea-lk{display:grid;grid-template-columns:34px minmax(0,1fr);gap:6px;align-items:baseline;min-height:26px;font-size:13px}
+.ea-lk b{font-weight:500}
+.ea-lk span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--muted)}
+
+/* 大屏：工作区最宽 1800 并居中，检查器随屏宽略增 */
+.ea-top{width:100%;max-width:1800px;margin:0 auto;box-sizing:border-box}
+.ea-body{width:100%;max-width:1800px;margin:0 auto;grid-template-columns:200px minmax(0,1fr) clamp(340px,22vw,400px)}
+.ea-tp > .th{width:100%;height:auto;aspect-ratio:794 / 1123}
+</style>
+</helmet>
+<div class="ea" style="{{vars}}">
+  <header class="ea-top">
+    <a class="ea-back" href="ResumeStudio.dc.html" aria-label="返回我的简历"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"></path></svg></a>
+    <h1>后端工程师 · 中文</h1>
+    <span class="ea-st {{saveCls}}" role="status"><i></i>{{saveText}}</span>
+    <div class="ea-acts">
+      <span class="ea-ur"><button class="ea-ib" aria-label="撤销" title="撤销 ⌘Z" aria-disabled="{{noUndo}}" onClick="{{undo}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"></path></svg></button><button class="ea-ib" aria-label="重做" title="重做 ⇧⌘Z" aria-disabled="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13"></path></svg></button></span>
+      <button class="ea-tb"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"></path></svg>历史</button>
+      <button class="ea-tb"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"></path></svg>分享</button>
+      <button class="ea-tb"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"></path></svg>导出</button>
+      <button class="ea-pri">发布</button>
+    </div>
+  </header>
+
+  <div class="ea-body">
+    <nav class="ea-rail" aria-label="区块">
+      <div class="ea-rh">区块</div>
+      <div class="ea-rlist">
+        <i class="ea-rind" style="{{railInd}}" aria-hidden="true"></i>
+        <sc-for list="{{railTop}}" as="r" hint-placeholder-count="3"><button class="ea-ri {{r.cls}}" onClick="{{r.pick}}" aria-current="{{r.cur}}"><span>{{r.t}}</span><em>{{r.n}}</em></button></sc-for>
+        <div class="ea-rsep"></div>
+        <sc-for list="{{rail}}" as="r" hint-placeholder-count="7"><button class="ea-ri {{r.cls}}" onClick="{{r.pick}}" aria-current="{{r.cur}}"><span>{{r.t}}</span><em>{{r.n}}</em></button></sc-for>
+      </div>
+      <button class="ea-radd"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>添加区块</button>
+    </nav>
+
+    <main class="ea-desk" onClick="{{deselect}}" ref="{{deskRef}}">
+      <div class="ea-cap" style="{{capW}}" onClick="{{stop}}"><button class="ea-capb" onClick="{{deselect}}" title="打开版式">{{tplName}}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button><span>点字直接改，选中一条在右边调整</span><span class="r ea-mono">A4 · {{pg.count}} 页</span><span class="ea-zoom"><sc-for list="{{zooms}}" as="z" hint-placeholder-count="2"><button class="{{z.cls}}" onClick="{{z.pick}}">{{z.t}}</button></sc-for></span></div>
+      <div class="ea-paper" onClick="{{stop}}" onInput="{{onEdit}}"><dc-import name="ResumePaper" tpl="{{tpl}}" accent="{{accent}}" scale="{{scale}}" margin="{{margin}}" zoom="{{zoom}}" gap="{{ 24 }}" editable="{{ true }}" follow="{{ true }}" hide-bullets="{{hb}}" hide-sections="{{hidSecs}}" sel="{{sel}}" pick="{{pick}}" report="{{onPages}}" hint-size="651px,1866px"></dc-import></div>
+    </main>
+
+    <aside class="ea-ins" aria-label="{{insLabel}}">
+      <sc-if value="{{isItem}}" hint-placeholder-val="{{ true }}"><div class="ea-swap {{swap}}">
+        <div class="ea-ih"><div class="ea-crumb">{{it.crumb}}</div><h2>{{it.title}}<button class="ea-x" onClick="{{deselect}}" aria-label="取消选中"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg></button></h2></div>
+        <sc-if value="{{it.isRole}}" hint-placeholder-val="{{ true }}"><div class="ea-sec">
+          <div class="ea-row"><span>类型</span><div class="ea-pills"><sc-for list="{{it.types}}" as="x" hint-placeholder-count="4"><button class="ea-pill {{x.cls}}" onClick="{{x.pick}}">{{x.t}}</button></sc-for></div></div>
+          <div class="ea-row"><span>时间</span><div class="ea-dates"><input class="ea-in ea-mono" value="{{it.from}}" aria-label="开始" onInput="{{noop}}"><i>–</i><sc-if value="{{showTo}}" hint-placeholder-val="{{ false }}"><input class="ea-in ea-mono" value="{{it.to}}" aria-label="结束" onInput="{{noop}}"></sc-if><sc-if value="{{curOn}}" hint-placeholder-val="{{ true }}"><span class="ea-mono" style="padding:0 4px;font-size:13px">至今</span></sc-if><label class="ea-swc"><input type="checkbox" checked="{{curOn}}" onChange="{{toggleCur}}"><i></i>至今</label></div></div>
+          <div class="ea-row"><span>部门</span><input class="ea-in" value="{{it.dept}}" onInput="{{noop}}"></div>
+          <div class="ea-row"><span>地点</span><input class="ea-in" value="{{it.loc}}" onInput="{{noop}}"></div>
+          <div class="ea-row"><span>团队</span><input class="ea-in" value="{{it.scope}}" placeholder="带几人 · 向谁汇报" onInput="{{noop}}"></div>
+        </div></sc-if>
+        <sc-if value="{{it.isProj}}" hint-placeholder-val="{{ false }}"><div class="ea-sec">
+          <div class="ea-row"><span>性质</span><div class="ea-pills"><sc-for list="{{it.natures}}" as="x" hint-placeholder-count="4"><button class="ea-pill {{x.cls}}" onClick="{{x.pick}}">{{x.t}}</button></sc-for></div></div>
+          <div class="ea-row"><span>时间</span><div class="ea-dates"><input class="ea-in ea-mono" value="{{it.from}}" aria-label="开始" onInput="{{noop}}"><i>–</i><input class="ea-in ea-mono" value="{{it.to}}" placeholder="至今" aria-label="结束" onInput="{{noop}}"></div></div>
+          <div class="ea-row"><span>角色</span><input class="ea-in" value="{{it.role}}" onInput="{{noop}}"></div>
+          <div class="ea-row"><span>指标</span><div class="ea-chips"><sc-for list="{{it.metrics}}" as="x" hint-placeholder-count="2"><span class="ea-chip">{{x}}</span></sc-for><button class="ea-gh">+</button></div></div>
+          <div class="ea-row" style="align-items:start;padding-top:6px"><span>链接</span><div class="ea-lks"><sc-for list="{{it.links}}" as="x" hint-placeholder-count="2"><div class="ea-lk"><b>{{x.k}}</b><span class="ea-mono">{{x.v}}</span></div></sc-for><button class="ea-gh" style="align-self:flex-start;margin-left:-8px">+ 链接</button></div></div>
+        </div></sc-if>
+        <sc-if value="{{it.hasBullets}}" hint-placeholder-val="{{ true }}"><div class="ea-sec">
+          <div class="ea-st2"><span>要点 · {{it.bn}}</span><span>点类型切换</span></div>
+          <div class="ea-bl"><sc-for list="{{it.bullets}}" as="l" hint-placeholder-count="4">
+            <div class="ea-bi {{l.cls}}" onClick="{{l.go}}"><button class="ea-k {{l.kc}}" onClick="{{l.cycle}}" aria-label="类型：{{l.k}}，点击切换">{{l.k}}</button><span class="ea-bt">{{l.t}}</span><button class="ea-eye" onClick="{{l.eye}}" aria-label="{{l.eyeL}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{l.eyeD}}"></path></svg></button></div>
+          </sc-for></div>
+          <div class="ea-adds"><button class="ea-gh">+ 要点</button><button class="ea-gh">+ 难点与方案</button></div>
+        </div></sc-if>
+        <sc-if value="{{it.hasSubs}}" hint-placeholder-val="{{ false }}"><div class="ea-sec">
+          <div class="ea-st2"><span>子项目</span></div>
+          <sc-for list="{{it.subs}}" as="x" hint-placeholder-count="1"><button class="ea-bi" style="width:100%;border:0;background:transparent;text-align:left;grid-template-columns:minmax(0,1fr) 16px" onClick="{{x.go}}"><span class="ea-bt">{{x.t}}</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:var(--muted)"><path d="M9 6l6 6-6 6"></path></svg></button></sc-for>
+          <div class="ea-adds"><button class="ea-gh">+ 子项目</button></div>
+        </div></sc-if>
+        <sc-if value="{{it.hasTags}}" hint-placeholder-val="{{ true }}"><div class="ea-sec">
+          <div class="ea-st2"><span>技术栈</span></div>
+          <div class="ea-chips"><sc-for list="{{it.tags}}" as="x" hint-placeholder-count="3"><span class="ea-chip">{{x}}</span></sc-for><button class="ea-gh">+ 添加</button></div>
+        </div></sc-if>
+        <sc-if value="{{it.hasNote}}" hint-placeholder-val="{{ false }}"><div class="ea-sec"><div class="ea-vis">{{it.note}}</div></div></sc-if>
+        <div class="ea-sec">
+          <div class="ea-st2"><span>谁能看到</span><button class="ea-link">分享设置</button></div>
+          <div class="ea-vis"><span><b>公开主简历</b>　{{it.v1}}</span><span><b>字节跳动 · 基础架构</b>　{{it.v2}}</span><span><b>猎头 · 王女士</b>　{{it.v3}}</span></div>
+        </div>
+        <div class="ea-foot"><button class="ea-gh">复制</button><button class="ea-gh">{{it.hideT}}</button><button class="ea-gh dng" style="margin-left:auto">删除</button></div>
+      </div></sc-if>
+
+      <sc-if value="{{isLayout}}" hint-placeholder-val="{{ false }}"><div class="ea-swap {{swap}}">
+        <div class="ea-ih"><div class="ea-crumb">未选中内容</div><h2>版式</h2></div>
+        <div class="ea-sec">
+          <div class="ea-pg"><span class="ea-pv" aria-hidden="true"><sc-for list="{{pgIcons}}" as="x" hint-placeholder-count="2"><i class="{{x.c}}" style="{{x.s}}"></i></sc-for></span><b style="font-weight:600">{{pg.count}} 页</b><span style="color:var(--muted)">· {{fillText}}</span></div>
+          <sc-if value="{{canSqueeze}}" hint-placeholder-val="{{ false }}"><div style="margin-top:6px;font-size:12.5px;color:var(--muted)">想压回 1 页：<button class="ea-link" onClick="{{toCompact}}">换紧凑字号</button>　<button class="ea-link" onClick="{{toMargin}}">页边距 12 mm</button></div></sc-if>
+        </div>
+        <div class="ea-sec">
+          <div class="ea-st2"><span>模板</span></div>
+          <div class="ea-tg"><sc-for list="{{tpls}}" as="t" hint-placeholder-count="7"><button class="ea-tp {{t.cls}}" onClick="{{t.pick}}" aria-pressed="{{t.on}}"><span class="th"><dc-import name="ResumePaper" tpl="{{t.id}}" accent="{{accent}}" content="short" zoom="{{ 0.179 }}" flat="{{ true }}" hint-size="142px,201px"></dc-import></span><b>{{t.t}}</b></button></sc-for></div>
+        </div>
+        <div class="ea-sec">
+          <div class="ea-row"><span>强调色</span><div class="ea-sws"><sc-for list="{{swatches}}" as="s" hint-placeholder-count="5"><button class="ea-sw {{s.cls}}" style="{{s.style}}" onClick="{{s.pick}}" aria-label="{{s.t}}"></button></sc-for></div></div>
+          <div class="ea-row"><span>字号</span><div class="ea-pills"><sc-for list="{{scales}}" as="x" hint-placeholder-count="3"><button class="ea-pill {{x.cls}}" onClick="{{x.pick}}">{{x.t}}</button></sc-for></div></div>
+          <div class="ea-row"><span>页边距</span><div class="ea-rng"><input type="range" min="8" max="24" step="1" value="{{margin}}" onInput="{{onMargin}}" aria-label="页边距"><span class="ea-mono" style="font-size:12px;width:44px;text-align:right">{{margin}} mm</span></div></div>
+          <div class="ea-row"><span>纸张</span><div class="ea-pills"><button class="ea-pill is-on">A4</button><button class="ea-pill">Letter</button></div></div>
+        </div>
+      </div></sc-if>
+    </aside>
+  </div>
+  <sc-if value="{{toast}}" hint-placeholder-val="{{ false }}"><div class="ea-toast" role="status"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.1V12a10 10 0 1 1-5.9-9.1M22 4 12 14l-3-3"></path></svg>{{toast}}</div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"selected":{"editor":"enum","options":["r1","p1","none"],"default":"r1"},"season":{"editor":"enum","options":["春","夏","秋","冬"],"default":"春"},"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  state = {};
+  componentWillUnmount() { clearTimeout(this._t); clearTimeout(this._sv); if (this._ro) this._ro.disconnect(); }
+  flash(m) { this.setState({ toast: m }); clearTimeout(this._t); this._t = setTimeout(() => this.setState({ toast: '' }), 1800); }
+  renderVals() {
+    const p = this.props, st = this.state, set = (o) => this.setState(o);
+    const g = (k, d) => (st[k] === undefined ? d : st[k]);
+    const S = { '春': ['#f47983', 16.6], '夏': ['#2f9e7a', 162], '秋': ['#d9a21b', 82.95], '冬': ['#7d8ea3', 252] };
+    const [seed, h] = S[p.season] || S['春'];
+    const dark = !!p.dark;
+    const vars = dark
+      ? `--bg:oklch(0.17 0.0087 ${h});--sheet:oklch(0.235 0.011 ${h});--sunk:oklch(0.29 0.012 ${h});--fg:oklch(0.9373 0.015 ${h});--muted:oklch(0.8 0.0225 ${h});--rule:oklch(0.9373 0.015 ${h} / .12);--rule2:oklch(0.9373 0.015 ${h} / .3);--deco:${seed};--accent:oklch(0.8589 0.1031 ${h});--danger:oklch(0.74 0.14 25);--ok:oklch(0.74 0.15 155);--warn:oklch(0.8 0.13 75);--ol:rgb(255 255 255 / .08);`
+      : `--bg:oklch(0.968 0.006 ${h});--sheet:oklch(0.994 0.003 ${h});--sunk:oklch(0.945 0.007 ${h});--fg:oklch(0.3331 0.0175 ${h});--muted:oklch(0.4717 0.0225 ${h});--rule:oklch(0.3331 0.0175 ${h} / .11);--rule2:oklch(0.3331 0.0175 ${h} / .3);--deco:${seed};--accent:oklch(0.4739 0.0974 ${h});--danger:oklch(0.52 0.16 27);--ok:oklch(0.52 0.13 155);--warn:oklch(0.6 0.13 70);--ol:transparent;`;
+    const noop = () => {};
+    const sel0 = p.selected === 'none' ? '' : (p.selected || 'r1');
+    const sel = g('sel', sel0);
+    const tpl = g('tpl', 'airy-grid'), accent = g('accent', '#2f5d8a'), scale = g('scale', 'normal'), margin = g('margin', 14);
+    const hb = g('hb', {}), kinds = g('kinds', {}), hid = g('hid', {}), rtype = g('rtype', {});
+    const EYE = 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z';
+    const EYEOFF = 'M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6';
+    const TPL = [['airy-grid', '留白'], ['timeline', '时间线'], ['soft-band', '色带'], ['serif-center', '素笺'], ['classic-mono', '经典'], ['editorial-split', '双栏'], ['compact-ats', '紧凑 ATS']];
+    const SECN = { exp: '工作经历', proj: '项目', edu: '教育', skills: '技能', lang: '语言', cert: '证书', awards: '荣誉与演讲' };
+    const ORDER = ['exp', 'proj', 'edu', 'skills', 'lang', 'cert', 'awards'];
+    const CNT = { exp: 4, proj: 3, edu: 1, skills: 3, lang: 2, cert: 2, awards: 2 };
+    const ITEM_SEC = { r1: 'exp', r2: 'exp', r3: 'exp', r4: 'exp', s11: 'exp', s21: 'exp', p1: 'proj', p2: 'proj', p3: 'proj', e0: 'edu', skills: 'skills', llang: 'lang', lcert: 'cert', lawards: 'awards', head: 'basics', sum: 'basics', intent: 'intent' };
+    const curSec = ITEM_SEC[sel] || sel;
+    const railTop = [['basics', '基本信息', ''], ['intent', '求职意向', ''], ['personal', '个人信息', '未放入']].map(([k, t, n]) => ({ t, n, cur: curSec === k ? 'true' : 'false', cls: curSec === k ? 'is-on' : (k === 'personal' ? 'is-off' : ''), pick: () => set({ sel: k === 'basics' ? 'head' : k }) }));
+    const rail = ORDER.map((k) => ({ t: SECN[k], n: CNT[k], cur: curSec === k ? 'true' : 'false', cls: (curSec === k ? 'is-on ' : '') + (hid[k] ? 'is-off' : ''), pick: () => set({ sel: { exp: 'r1', proj: 'p1', edu: 'e0', skills: 'skills', lang: 'llang', cert: 'lcert', awards: 'lawards' }[k] }) }));
+
+    const topIdx = ['basics', 'intent', 'personal'].indexOf(curSec), botIdx = ORDER.indexOf(curSec);
+    const railY = topIdx >= 0 ? topIdx * 32 : botIdx >= 0 ? 3 * 32 + 21 + botIdx * 32 : -1;
+    const railInd = railY < 0 ? 'opacity:0;transform:translateY(0)' : `transform:translateY(${railY}px)`;
+    const KN = { do: '做法', res: '结果', bg: '背景', hard: '难点' }, CYC = { do: 'res', res: 'bg', bg: 'do', hard: 'hard' };
+    const B = (id, k, t) => ({ id, k, t });
+    const mkB = (arr) => arr.map((b) => { const k = kinds[b.id] || b.k; return { k: KN[k], kc: k + (st.popK === b.id ? ' pop' : ''), t: b.t, cls: hb[b.id] ? 'is-hid' : '',
+      cycle: (e) => { e.stopPropagation(); if (k !== 'hard') set({ kinds: Object.assign({}, kinds, { [b.id]: CYC[k] }), popK: b.id }); },
+      go: () => { const el = document.querySelector('[data-bid="' + b.id + '"]'); if (!el) return; el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.remove('rp-flash'); void el.offsetWidth; el.classList.add('rp-flash'); const ed = el.querySelector('[data-e]'); if (ed) setTimeout(() => ed.focus({ preventScroll: true }), 300); },
+      eye: (e) => { e.stopPropagation(); set({ hb: Object.assign({}, hb, { [b.id]: !hb[b.id] }) }); }, eyeL: hb[b.id] ? '放回简历' : '不放进简历', eyeD: hb[b.id] ? EYEOFF : EYE }; });
+    const ROLES = {
+      r1: { crumb: '工作经历 / 云栖支付', title: '高级后端工程师', type: '全职', from: '2024.04', to: '', cur: true, dept: '支付中台 · 对账组', loc: '杭州 · 混合办公', scope: '带 4 人 · 向技术总监汇报', tags: ['Go', 'Kafka', 'PostgreSQL', 'ClickHouse'], subs: [['s11', '实时对账看板 · 2024.09 – 2025.03']],
+        bullets: [B('b11', 'res', '主导对账服务从单体拆为事件驱动架构，日处理 1,200 万笔流水，对账时延由 T+1 缩短到 15 分钟。'), B('b12', 'res', '设计统一的幂等键与重试框架，重复扣款类工单下降 92%。'), B('b13', 'do', '建立 on-call 轮值与故障复盘制度，全年 P1 故障 0 起。'), B('b14', 'res', '推动渠道接口标准化，新渠道接入周期由 3 周缩短到 4 天。')], v: ['公司显示为代称', '隐藏第 4 条要点', '公司显示为代称'] },
+      r2: { crumb: '工作经历 / 云栖支付', title: '后端工程师', type: '全职', from: '2023.03', to: '2024.03', cur: false, dept: '支付中台', loc: '杭州', scope: '', tags: [], subs: [['s21', '对账系统重构 · 2023.06 – 2024.02']], bullets: [B('b21', 'do', '负责清结算对外接口，接入 14 家支付渠道。')], v: ['显示', '显示', '显示'] },
+      r3: { crumb: '工作经历 / 拾光科技', title: '后端工程师', type: '全职', from: '2020.07', to: '2023.02', cur: false, dept: '消息组', loc: '杭州', scope: '', tags: ['Go', 'Redis Streams', 'PostgreSQL'], subs: [], bullets: [B('b31', 'res', '负责 IM 消息网关，峰值 18 万长连接，P99 推送延迟低于 120 ms。'), B('b32', 'res', '推动 PostgreSQL 慢查询治理，三个月内慢查询数量下降 70%。'), B('b33', 'do', '设计网关连接迁移方案，发布时客户端零断线。')], v: ['显示', '显示', '显示'] },
+      r4: { crumb: '工作经历 / 网易', title: '后端开发实习生', type: '实习', from: '2019.07', to: '2019.12', cur: false, dept: '企业应用部', loc: '杭州', scope: '获转正 offer', tags: [], subs: [], bullets: [B('b41', 'do', '为内部工单系统实现全文检索，平均查询从 2.1 秒降到 180 ms。')], v: ['显示', '显示', '显示'] },
+    };
+    const PROJS = {
+      p1: { crumb: '项目', title: 'pgwatch-lite', nature: '开源', from: '2022.05', to: '', role: '作者与维护者 · 独立完成核心', metrics: ['★ 1.2k', '月下载 8,000+', '30+ 团队在用'], links: [{ k: '仓库', v: 'github.com/linjian/pgwatch-lite' }, { k: '文档', v: 'pgwatch-lite.dev/docs' }], tags: ['Go', 'PostgreSQL', 'Prometheus'],
+        bullets: [B('p1a', 'do', '插件式采集器，内置 40+ 条慢查询与锁等待诊断规则。'), B('p1h', 'hard', '采集本身会拖慢被监控的数据库 → 自适应采样，开销 < 1% CPU。'), B('p1r', 'res', '用户团队定位锁等待的平均用时从 40 分钟降到 5 分钟。')], v: ['显示', '显示', '显示'] },
+      p2: { crumb: '项目', title: 'Violet', nature: '开源', from: '2025.02', to: '', role: '核心贡献者 · 负责评论与批注', metrics: [], links: [{ k: '仓库', v: 'github.com/VOD-Studio/violet' }, { k: '线上', v: 'xunrua.top' }], tags: ['Go', 'React', 'PostgreSQL'],
+        bullets: [B('p2a', 'do', '实现评论风控引擎与段落批注定位。'), B('p2h', 'hard', '改稿后批注锚点失效 → 按 UTF-16 区间存储并重新定位。')], v: ['显示', '显示', '显示'] },
+      p3: { crumb: '项目', title: 'kite-queue', nature: '个人', from: '2024', to: '2024', role: '独立完成', metrics: ['★ 486'], links: [{ k: '仓库', v: 'github.com/linjian/kite-queue' }], tags: ['Go'], bullets: [B('p3a', 'do', '支持延迟任务、死信与按租户限流，单库每秒 3,000 个任务。')], v: ['显示', '显示', '显示'] },
+    };
+    const OTHER = {
+      s11: ['工作经历 / 云栖支付 / 高级后端工程师', '实时对账看板', '子项目：技术负责人 · 3 人 · 2024.09 – 2025.03'],
+      s21: ['工作经历 / 云栖支付 / 后端工程师', '对账系统重构', '子项目：核心开发 · 2023.06 – 2024.02，含 1 组难点与方案'],
+      e0: ['教育', '浙江大学', '软件工程 · 工学学士 · 全日制 · 2016.09 – 2020.06 · GPA 3.7 / 4.0'],
+      skills: ['技能', '技能', '按熟练度分三组：精通、熟悉、了解'], llang: ['语言', '语言', '英语 CET-6 586；日语 JLPT N3'], lcert: ['证书', '证书', '系统架构设计师；AWS Solutions Architect'], lawards: ['荣誉与演讲', '荣誉与演讲', '2 条'],
+      head: ['基本信息', '林间', '姓名、定位、联系方式和头像。在纸上点文字直接改；每项联系方式能在分享时单独隐藏。'], sum: ['基本信息', '个人简介', '两三句，写年限、方向和最拿得出手的事。'], intent: ['求职意向', '求职意向', '期望岗位、城市、到岗时间、工作形式；期望薪资默认只自己可见。'], personal: ['个人信息', '个人信息', '还没有放进简历。打开后在所有对外版本中默认隐藏。'],
+    };
+    let it = null;
+    if (ROLES[sel]) { const r = ROLES[sel]; const ty = rtype[sel] || r.type;
+      it = Object.assign({}, r, { isRole: true, isProj: false, hasBullets: true, hasSubs: r.subs.length > 0, hasTags: r.tags.length > 0, hasNote: false, bn: r.bullets.length,
+        types: ['全职', '实习', '兼职', '外包'].map((t) => ({ t, cls: ty === t ? 'is-on' : '', pick: () => set({ rtype: Object.assign({}, rtype, { [sel]: t }) }) })),
+        bullets: mkB(r.bullets), subs: r.subs.map(([id, t]) => ({ t, go: () => set({ sel: id }) })), v1: r.v[0], v2: r.v[1], v3: r.v[2], hideT: '从简历隐藏' }); }
+    else if (PROJS[sel]) { const r = PROJS[sel];
+      it = Object.assign({}, r, { isRole: false, isProj: true, hasBullets: true, hasSubs: false, hasTags: true, hasNote: false, bn: r.bullets.length, cur: !r.to,
+        natures: ['公司', '个人', '开源', '比赛'].map((t) => ({ t, cls: r.nature === t ? 'is-on' : '', pick: noop })), bullets: mkB(r.bullets), v1: r.v[0], v2: r.v[1], v3: r.v[2], hideT: '从简历隐藏' }); }
+    else if (OTHER[sel]) { const [c, t, n] = OTHER[sel]; it = { crumb: c, title: t, note: n, isRole: false, isProj: false, hasBullets: false, hasSubs: false, hasTags: false, hasNote: true, v1: '显示', v2: '显示', v3: '显示', hideT: '从简历隐藏' }; }
+
+    const pg = st.pg || { count: 2, fill: 0.4 };
+    if (this._lastSel !== sel) { this._lastSel = sel; this._swap = !this._swap; }
+    const fit = st.fit || 0.82;
+    const zoom = g('zoom', 'fit') === 'fit' ? fit : g('zoom', 'fit');
+    const curMap = g('cur', {});
+    const curOn = curMap[sel] === undefined ? !!(it && it.cur) : curMap[sel];
+    const saving = !!st.saving;
+    const pct = Math.round(pg.fill * 100);
+    return {
+      vars, noop, stop: (e) => e.stopPropagation(), toast: st.toast || '', railInd, swap: this._swap ? 'b' : '',
+      saveCls: saving ? 'is-saving' : '', saveText: saving ? '保存中…' : st.edited ? '已保存 · 刚刚 · 4 处修改未发布' : '已保存 · 3 处修改未发布',
+      onEdit: () => { if (!this.state.saving) this.setState({ saving: true, edited: true }); clearTimeout(this._sv); this._sv = setTimeout(() => this.setState({ saving: false }), 900); },
+      noUndo: st.edited ? 'false' : 'true', undo: () => { set({ edited: false }); this.flash('已撤销上一次修改'); },
+      zoom, capW: `width:${Math.round(794 * zoom)}px`, zooms: [['fit', '适应'], [1, '100%']].map(([z, t]) => ({ t, cls: g('zoom', 'fit') === z ? 'is-on' : '', pick: () => set({ zoom: z }) })),
+      deskRef: this._deskRef || (this._deskRef = (el) => { if (!el || this._deskEl === el) return; this._deskEl = el; if (this._ro) this._ro.disconnect(); if (!window.ResizeObserver) return;
+        this._ro = new ResizeObserver(() => { const w = el.clientWidth; const z = Math.round(Math.max(0.6, Math.min(1.12, (w - 64) / 794)) * 1000) / 1000; if (Math.abs(z - (this.state.fit || 0)) > 0.004) this.setState({ fit: z }); }); this._ro.observe(el); }),
+      curOn, showTo: !curOn, toggleCur: () => set({ cur: Object.assign({}, curMap, { [sel]: !curOn }) }),
+      railTop, rail, sel, tpl, accent, scale, margin,
+      tplName: (TPL.find((x) => x[0] === tpl) || TPL[0])[1],
+      hb: Object.keys(hb).filter((k) => hb[k]).join(','), hidSecs: ORDER.filter((k) => hid[k]).join(','),
+      pick: (sec, id) => set({ sel: id || sec }), deselect: () => set({ sel: '' }),
+      onPages: (o) => { const c = this.state.pg; if (!c || c.count !== o.count || Math.abs(c.fill - o.fill) > 0.01) this.setState({ pg: o }); },
+      pg, pgFill: pct, fillText: pct >= 90 ? '每页都排满了' : '最后一页用了 ' + pct + '%', canSqueeze: pg.count > 1 && pct < 45,
+      pgIcons: Array.from({ length: Math.min(pg.count, 4) }, (_, i) => ({ c: i === pg.count - 1 ? 'l' : '', s: i === pg.count - 1 ? `--f:${pct}%` : '' })),
+      toCompact: () => { set({ scale: 'compact' }); this.flash('已换成紧凑字号'); }, toMargin: () => set({ margin: 12 }),
+      isItem: !!it, isLayout: !it, it: it || { crumb: '', title: '', types: [], natures: [], bullets: [], subs: [], tags: [], metrics: [], links: [] }, insLabel: it ? '选中内容的设置' : '版式',
+      tpls: TPL.map(([id, t]) => ({ id, t, cls: tpl === id ? 'is-on' : '', on: tpl === id ? 'true' : 'false', pick: () => set({ tpl: id }) })),
+      swatches: [['#2f5d8a', '墨蓝'], ['#8a3b4a', '酒红'], ['#3f6b4f', '松绿'], ['#9a5b2e', '赭石'], ['#1c1b20', '墨黑']].map(([c, t]) => ({ t, style: `background:${c}`, cls: accent === c ? 'is-on' : '', pick: () => set({ accent: c }) })),
+      scales: [['compact', '紧凑'], ['normal', '标准'], ['relaxed', '宽松']].map(([k, t]) => ({ t, cls: scale === k ? 'is-on' : '', pick: () => set({ scale: k }) })),
+      onMargin: (e) => set({ margin: Number(e.target.value) }),
+    };
+  }
+}
+</script>
+</body>
+</html>
