@@ -990,6 +990,6 @@ jobs:
         run: |
           temp_dir=$(mktemp -d)
           trap 'rm -rf "$temp_dir"' EXIT
-          cp docker-compose.prod.yml docker-compose.ci.yml "$temp_dir/"
+          cp deploy/compose/docker-compose.prod.yml deploy/compose/docker-compose.ci.yml "$temp_dir/"
           touch "$temp_dir/.env"
           docker compose --project-directory "$temp_dir" -f "$temp_dir/docker-compose.prod.yml" -f "$temp_dir/docker-compose.ci.yml" config --quiet
