@@ -94,12 +94,15 @@ Claude Design 画布「Violet UED 设计」的保留原稿。2026-11-12 按产�
 | 私密链接 · 失效 | [看图](previews/resume/ResumeShareLinkGone.webp) | [ResumeShareLinkGone.dc.html](project/ResumeShareLinkGone.dc.html) | T3 |
 | [七套模板](https://claude.ai/artifact/1wmjWasieMjQjBJYDoX8b8#play-ResumeTemplates) | [看图](previews/resume/ResumeTemplates.webp) | [ResumeTemplates.dc.html](project/ResumeTemplates.dc.html) | T1、T3 模板 |
 | 简历纸面（组件） | [看图](previews/resume/ResumePaper.webp) | [ResumePaper.dc.html](project/ResumePaper.dc.html) | 模板唯一来源 |
-| [后台 · 简历](https://claude.ai/artifact/1wmjWasieMjQjBJYDoX8b8#play-AdminResumes) | [看图](previews/resume/AdminResumes.webp) | [AdminResumes.dc.html](project/AdminResumes.dc.html) | T1 治理、T2 渲染服务 |
+| [后台 · 简历](https://claude.ai/artifact/1wmjWasieMjQjBJYDoX8b8#play-AdminResumes) | [成员](previews/resume/AdminResumes.webp) · [成员详情](previews/resume/AdminResumesMember.webp) · [渲染服务](previews/resume/AdminResumesRenderer.webp) · [审计记录](previews/resume/AdminResumesAudit.webp) | [AdminResumes.dc.html](project/AdminResumes.dc.html) | T1 治理、T2 渲染服务、T3 链接联动 |
+
+2026-12-04 按画布版本 `1796354493-63ee` 重新核对：只有「后台 · 简历」改过稿，其余简历画板与 12 月 3 日的归档一致。新稿分「成员 / 渲染服务 / 审计记录」三个标签：成员表支持状态筛选与搜索，详情抽屉里查看该成员的简历与私密链接、单独设置份数上限、下架或恢复公开。
 
 几条实现时要守住的约定：
 
 - **纸面是唯一模板来源**。`ResumePaper` 同时服务编辑器预览、公开页、私密链接和打印路由；按块实测高度分页，条目不拆，区块标题不落页底，续页有页眉与「续」，多页才显示页码。七套模板只改排版，不改内容与分页规则。
 - **内容模型**：个人信息是自定义键值、默认不对外；求职意向单独成块，期望薪资默认不对外；工作经历是「公司 → 职位 → 子项目」；要点可单独隐藏、按私密链接挑选，并带「背景 / 做法 / 难点与方案 / 结果」类型。证书、语言、科研、作品集是独立区块，实习是工作经历的类型。
+- **后台只看标题、状态和统计**，不显示正文与工作稿，也不能单独吊销私密链接。下架公开主简历会一并停用其私密链接、通知成员原因并写审计记录；恢复公开不会自动恢复链接。
 - **编辑器选用「像写文档」方向**：左侧文档直接编辑，右侧实时预览并与左侧滚动联动。画布上的旧三栏编辑器与「纸上直接改」方向未归档。
 - 演示数据（林间、云栖支付等）为虚构；画板里的 `view`、`state` 属性只用于切换演示状态。
 

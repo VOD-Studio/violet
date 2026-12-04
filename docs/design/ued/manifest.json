@@ -89,7 +89,7 @@
   "assets/eb4210561b3c04659b349b6813d7ba9c.svg": "e677628192beb7bb80347ed100af9bcc58c832b6cd631745053ddadfac61d031",
   "assets/f4961af0e552cbba606908f217a44b37.svg": "f95cd2ece3f0816824b35929fe1a2e0b7ae933e2ee3c40e352369a84e4045391",
   "assets/fc0dfd2db5525fe1dcf85d29dc6157d6.jpg": "66a1df03181c1db2aaa180e132746b40f78f95a290a19125584b517a1a8f099c",
-  "canvas.json": "cd397076ff8d637ae617453abf01545f130842ff2d4f67ce6a46155ae762b431",
+  "canvas.json": "0e89e135ed59c80393239d158f1e0f9d67954e4e7265f1279bcbad968ae4e38c",
   "ResumeContent.dc.html": "a0dded3351f9bbd1b01fa865178a3211c5ce0eea8c03883295e22e71bf09d3f8",
   "ResumeExperience.dc.html": "aca0878400a1e57a4b5e45687acbb305a9fc6c240cc9f4fc6389fd5c86adcb29",
   "ResumeStudio.dc.html": "1d99bb046b72e3ec1c219cba4bd67c62bd99053a80902e118b8098523002d817",
@@ -106,7 +106,7 @@
   "ResumeShareLinkGone.dc.html": "735dc80f0faceea5a37ce26424a555251b3f9a1c7277aebacf9193b51d75e3a1",
   "ResumeTemplates.dc.html": "746ab03c64a9fae903ab673f96473979076261e46cfdcbe69222137bb6a779ca",
   "ResumePaper.dc.html": "d1eedbbc524e889bf18596668e09c08ac3049092de0c2242015a119c4f0aee25",
-  "AdminResumes.dc.html": "7f9af8fbccfc27443ca1ed6d36f1527968e1bb150c05c9320da8acd3175cf9a0",
+  "AdminResumes.dc.html": "57a17bcb9cd8beb1ef1830d576e04dcd306a279f79325cefebc5202375eb9d72",
   "Header.dc.html": "ca3304a21e4fcef93f7df24ec00205bc856d01b06217cf1dc3e04a703c5ac899",
   "Footer.dc.html": "70084182b45b7f9672ffeff770c7a19a27d0d69fb0497f596a1f8dc4884bb410",
   "assets/268d5588424e417cb38d6d8b8f352afa.webp": "3651108073f88532707701c44a312c0f685ce12a30c1297ab61b1766b0b582b1",
@@ -410,9 +410,9 @@
   "previews": "Playwright 以 1440 宽、页面实际高度截取，cwebp -q 80"
  },
  "resume": {
-  "updatedAt": "2026-12-03",
+  "updatedAt": "2026-12-04",
   "source": "https://claude.ai/artifact/1wmjWasieMjQjBJYDoX8b8#page-resume",
-  "canvasVersion": "1796310088-5955",
+  "canvasVersion": "1796354493-63ee",
   "format": "画布文件直接导出，/_blob/<id> 改写为 assets/<id>.<ext>，./support.js 改写为 ./_runtime/support.js",
   "added": [
    "ResumeContent.dc.html",
@@ -434,6 +434,9 @@
    "AdminResumes.dc.html",
    "Header.dc.html",
    "Footer.dc.html"
+  ],
+  "changed": [
+   "AdminResumes.dc.html"
   ],
   "notArchived": [
    "ResumeEditor.dc.html（旧三栏编辑器，已被方向 B 取代）",
