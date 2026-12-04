@@ -23,9 +23,11 @@ type Post struct {
 	ViewCount   int       `gorm:"default:0" json:"view_count"`
 	IsFeatured  bool      `gorm:"default:false" json:"is_featured"`
 	// SortOrder 的序列默认值由 SQL 迁移维护；AutoMigrate 与正文保存不得覆盖。
-	SortOrder      int64      `gorm:"not null;-:migration" json:"-"`
-	ShowSignature  bool       `gorm:"default:false;column:show_signature" json:"show_signature"`
-	SEOTitle       string     `gorm:"type:varchar(255);column:seo_title" json:"seo_title"`
+	SortOrder        int64      `gorm:"not null;-:migration" json:"-"`
+	ShowSignature    bool       `gorm:"default:false;column:show_signature" json:"show_signature"`
+	AllowComments    bool       `gorm:"not null;column:allow_comments" json:"allow_comments"`
+	AllowAnnotations bool       `gorm:"not null;column:allow_annotations" json:"allow_annotations"`
+	SEOTitle         string     `gorm:"type:varchar(255);column:seo_title" json:"seo_title"`
 	SEODescription string     `gorm:"type:text;column:seo_description" json:"seo_description"`
 	PublishedAt    *time.Time `gorm:"column:published_at" json:"published_at,omitempty"`
 	ScheduledAt    *time.Time `gorm:"column:scheduled_at" json:"scheduled_at,omitempty"`

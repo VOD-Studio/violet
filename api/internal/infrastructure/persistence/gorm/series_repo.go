@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	domainpost "blog-api/internal/domain/post"
 	domainseries "blog-api/internal/domain/series"
@@ -333,15 +334,27 @@ func (r *SeriesRepository) AttachChapters(ctx context.Context, seriesID domainsh
 	return nil
 }
 
-// DetachChapter 摘章：置空三列并重排同范围剩余章节。
-func (r *SeriesRepository) DetachChapter(ctx context.Context, seriesID domainshared.ID, postID domainshared.ID) error {
+// MoveChapter 在一个事务里更新文章归属并重排原范围；失败保留原书、卷与章序。
+func (r *SeriesRepository) MoveChapter(ctx context.Context, seriesID, postID domainshared.ID, targetID *domainshared.ID) error {
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 按相同次序锁书，使跨书移动、摘章及追加至目标书根的导入按序取位。
+		ids := []uuid.UUID{seriesID.UUID()}
+		if targetID != nil {
+			ids = append(ids, targetID.UUID())
+		}
+		var locked []uuid.UUID
+		if err := tx.Model(&model.Series{}).Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id IN ?", ids).Order("id").Pluck("id", &locked).Error; err != nil {
+			return err
+		}
+		if len(locked) != len(ids) {
+			return domainseries.ErrNotFound
+		}
 		var row struct {
 			SeriesSectionID *uuid.UUID `gorm:"column:series_section_id"`
-			ChapterOrder    *int       `gorm:"column:chapter_order"`
 		}
-		if err := tx.Model(&model.Post{}).
-			Select("series_section_id, chapter_order").
+		if err := tx.Model(&model.Post{}).Clauses(clause.Locking{Strength: "UPDATE"}).
+			Select("series_section_id").
 			Where("id = ? AND series_id = ?", postID.UUID(), seriesID.UUID()).
 			Take(&row).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -349,13 +362,12 @@ func (r *SeriesRepository) DetachChapter(ctx context.Context, seriesID domainsha
 			}
 			return err
 		}
-		if err := tx.Model(&model.Post{}).
-			Where("id = ?", postID.UUID()).
-			Updates(map[string]any{
-				"series_id":         nil,
-				"series_section_id": nil,
-				"chapter_order":     nil,
-			}).Error; err != nil {
+		changes := map[string]any{"series_id": nil, "series_section_id": nil, "chapter_order": nil}
+		if targetID != nil {
+			changes["series_id"] = targetID.UUID()
+			changes["chapter_order"] = nextRootChapterOrder(tx, targetID.UUID())
+		}
+		if err := tx.Model(&model.Post{}).Where("id = ?", postID.UUID()).Updates(changes).Error; err != nil {
 			return err
 		}
 		// 重排同范围剩余章节（0..n-1 连续）
@@ -379,12 +391,17 @@ func (r *SeriesRepository) DetachChapter(ctx context.Context, seriesID domainsha
 		return nil
 	})
 	if err != nil {
-		if errors.Is(err, domainseries.ErrChapterNotInSeries) {
+		if errors.Is(err, domainseries.ErrChapterNotInSeries) || errors.Is(err, domainseries.ErrNotFound) {
 			return err
 		}
-		return domainshared.Internal("摘章失败", err)
+		return domainshared.Internal("更新章节归属失败", err)
 	}
 	return nil
+}
+
+func nextRootChapterOrder(tx *gorm.DB, seriesID uuid.UUID) *gorm.DB {
+	return tx.Model(&model.Post{}).Select("COALESCE(MAX(chapter_order), -1) + 1").
+		Where("series_id = ? AND series_section_id IS NULL", seriesID)
 }
 
 // ReorderChapters 全树全量调序：事务内按 plan 重写 posts 归属三列。

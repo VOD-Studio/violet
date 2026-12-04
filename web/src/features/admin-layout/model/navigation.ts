@@ -6,7 +6,6 @@ import {
 	CloudSun,
 	ContactRound,
 	Cpu,
-	FilePenLine,
 	FileText,
 	FolderKanban,
 	FolderOpen,
@@ -16,7 +15,6 @@ import {
 	KeyRound,
 	LayoutDashboard,
 	LayoutPanelLeft,
-	Library,
 	Link2,
 	type LucideIcon,
 	Megaphone,
@@ -110,26 +108,14 @@ const catalog: readonly CatalogSection[] = [
 		label: "内容",
 		icon: BookOpenText,
 		entries: [
-			group(
+			link(
 				"文章",
 				FileText,
-				link(
-					"文章管理",
-					FileText,
-					page("/admin/posts", "文章管理", "post:view"),
-					page("/admin/posts/$id", "编辑文章", "post:view", true),
-				),
-				link(
-					"新建文章",
-					FilePenLine,
-					page("/admin/posts/new", "新建文章", "post:create", true),
-				),
-				link(
-					"系列书管理",
-					Library,
-					page("/admin/series", "系列书管理", "series:view"),
-					page("/admin/series/$id", "系列书详情", "series:view"),
-				),
+				page("/admin/posts", "文章", "post:view"),
+				page("/admin/posts/$id", "编辑文章", "post:view", true),
+				page("/admin/posts/new", "新建文章", "post:create", true),
+				page("/admin/series", "系列", "series:view"),
+				page("/admin/series/$id", "系列详情", "series:view"),
 			),
 			link(
 				"手记",
@@ -247,8 +233,12 @@ function visibleEntries(
 			const children = visibleEntries(entry.children, grants);
 			if (children.length) visible.push({ label, icon, children });
 		} else {
-			const [destination] = entry.pages;
-			if (grants.has("*") || destination.permissions.some((code) => grants.has(code))) {
+			const destination = entry.pages.find(
+				(spec) =>
+					!spec.path.includes("$") &&
+					(grants.has("*") || spec.permissions.some((code) => grants.has(code))),
+			);
+			if (destination) {
 				visible.push({ label, icon, to: destination.path });
 			}
 		}

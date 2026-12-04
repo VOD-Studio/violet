@@ -55,7 +55,8 @@ test.describe("编辑器里的路线图入口", () => {
 		// 焦点回到编辑器，可以接着写
 		await expect(page.locator(".ProseMirror")).toBeFocused();
 
-		await page.getByRole("button", { name: "源码" }).click();
+		await page.getByRole("button", { name: "更多写作工具" }).click();
+		await page.getByRole("menuitem", { name: "切换 Markdown 源码" }).click();
 		await expect(page.locator(".cm-content")).toContainText("```roadmap");
 		expect(diagnostics.filter((entry) => !entry.includes("Failed to load resource"))).toEqual(
 			[],

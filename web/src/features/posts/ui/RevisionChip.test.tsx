@@ -17,6 +17,8 @@ function mockPost(overrides: Partial<PostDetail> = {}): PostDetail {
 		view_count: 42,
 		is_featured: false,
 		show_signature: false,
+		allow_comments: true,
+		allow_annotations: true,
 		seo_title: "",
 		seo_description: "",
 		tags: ["test"],

@@ -34,7 +34,7 @@ type seriesService interface {
 	ReorderSections(ctx context.Context, seriesID string, orderedSectionIDs []string, userID string) error
 
 	AttachChapters(ctx context.Context, seriesID string, in appseries.AttachInput) (appseries.SeriesDetailDTO, error)
-	DetachChapter(ctx context.Context, seriesID, postID, userID string) error
+	MoveChapter(ctx context.Context, seriesID, postID, targetID, userID string) error
 	ReorderChapters(ctx context.Context, seriesID string, in appseries.ReorderChaptersInput) error
 
 	GenerateCoverSuggestions(ctx context.Context, id, userID, customPrompt string, n int) ([]string, error)
@@ -296,12 +296,33 @@ func (h *Handler) AttachChapters(w http.ResponseWriter, r *http.Request) {
 	response.RespondOK(w, dto)
 }
 
+// TransferChapter 将章节移至另一本书的书根末尾。
+func (h *Handler) TransferChapter(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		TargetID string `json:"target_series_id" validate:"required"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	if err := h.validate.Struct(req); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	if err := h.svc.MoveChapter(r.Context(), r.PathValue("id"), r.PathValue("postId"), req.TargetID, ifmw.GetUserIDFromContext(r)); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondMessage(w, http.StatusOK, "章节已移至目标系列")
+}
+
 // DetachChapter 摘章（DELETE /admin/series/{id}/chapters/{postId}）。
 func (h *Handler) DetachChapter(w http.ResponseWriter, r *http.Request) {
-	err := h.svc.DetachChapter(
+	err := h.svc.MoveChapter(
 		r.Context(),
 		r.PathValue("id"),
 		r.PathValue("postId"),
+		"",
 		ifmw.GetUserIDFromContext(r),
 	)
 	if err != nil {

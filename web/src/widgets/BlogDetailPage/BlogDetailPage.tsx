@@ -59,10 +59,14 @@ export function BlogDetailPage({ slug, initialPost }: BlogDetailPageProps) {
 	const { mutate: incrementView } = useIncrementView();
 	const contentRef = useRef<HTMLElement>(null);
 	const articleImages = useArticleImagePreview();
+	const { data: siteSettings } = useSettings();
+	const siteCommentsEnabled = siteSettings?.comments_enabled ?? true;
+	const commentsEnabled = siteCommentsEnabled && (post?.allow_comments ?? true);
+	const annotationsEnabled = siteCommentsEnabled && (post?.allow_annotations ?? true);
 	// 批注数据流：summary 轻量计数用于角标渲染，
 	// 点击角标后按 block_id 懒加载完整批注。
 	// 自由评论由 CommentSection 内部 useComments(type=free) 独立拉取，互不污染。
-	const { data: summary } = useAnnotationSummary(post?.id ?? "");
+	const { data: summary } = useAnnotationSummary(annotationsEnabled ? (post?.id ?? "") : "");
 	const me = useMe();
 	const isLoggedIn = !!me.data;
 	const { data: chapterCtx } = useChapterContext(slug);
@@ -73,8 +77,6 @@ export function BlogDetailPage({ slug, initialPost }: BlogDetailPageProps) {
 		setCommentsRequested(true);
 		setCommentsOpen(true);
 	};
-	const { data: siteSettings } = useSettings();
-	const commentsEnabled = siteSettings?.comments_enabled ?? true;
 	const contentType = post?.content_html.trim() ? "html" : "markdown";
 	const body = (contentType === "html" ? post?.content_html : post?.content_md) ?? "";
 	const toc = useMemo(
@@ -173,7 +175,7 @@ export function BlogDetailPage({ slug, initialPost }: BlogDetailPageProps) {
 								) : null}
 							</main>
 
-							{commentsEnabled && (
+							{annotationsEnabled && (
 								<ArticleAnnotations
 									key={post.id}
 									contentRef={contentRef}

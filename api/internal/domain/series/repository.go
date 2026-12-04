@@ -91,8 +91,8 @@ type SeriesRepository interface {
 	FindPostMeta(ctx context.Context, postIDs []shared.ID) ([]PostMeta, error)
 	// AttachChapters 批量挂章（事务内逐章 UPDATE posts 三列；调用方保证归属已校验）
 	AttachChapters(ctx context.Context, seriesID shared.ID, assignments []ChapterAssignment) error
-	// DetachChapter 摘章：置空 posts 三列并重排所在范围剩余章节
-	DetachChapter(ctx context.Context, seriesID shared.ID, postID shared.ID) error
+	// MoveChapter 将原书中的章节移到目标书根末尾（nil 表示摘除），与原范围重排原子提交。
+	MoveChapter(ctx context.Context, sourceID, postID shared.ID, targetID *shared.ID) error
 	// ReorderChapters 全树全量调序（事务内按 plan 重写 posts.series_section_id + chapter_order）
 	ReorderChapters(ctx context.Context, seriesID shared.ID, plans []ReorderPlan) error
 	// CountChaptersInSection 卷内章节数（「非空卷拒绝删除」依据；含全部状态——

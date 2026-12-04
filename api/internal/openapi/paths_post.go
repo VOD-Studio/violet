@@ -14,6 +14,20 @@ func registerPostPaths(t *openapi3.T) {
 		"user_agent": reqStr("请求 User-Agent，未记录时为空"),
 		"created_at": reqStr("访问时间（RFC3339）"),
 	})
+	registerSchema(t, "PostSeriesDTO", openapi3.Schemas{
+		"id":         reqStr("系列 ID（UUID）"),
+		"slug":       reqStr("系列 URL slug"),
+		"title":      reqStr("系列标题"),
+		"chapter_no": optInt("在系列管理视角下的连续章序（1 起）"),
+	}, "id", "slug", "title")
+	registerSchema(t, "PostStatusCountsDTO", openapi3.Schemas{
+		"all":       optInt64("未软删除的文章总数"),
+		"published": optInt64("已发布文章数"),
+		"draft":     optInt64("草稿数"),
+		"scheduled": optInt64("定时发布文章数"),
+		"archived":  optInt64("已归档文章数"),
+		"trashed":   optInt64("回收站文章数"),
+	})
 	registerSchema(t, "PostDTO", openapi3.Schemas{
 		"id":                   reqStr("文章 ID（UUID）"),
 		"title":                reqStr("标题"),
@@ -27,10 +41,14 @@ func registerPostPaths(t *openapi3.T) {
 		"author_id":            reqStr("作者 ID（UUID）"),
 		"view_count":           optInt("浏览数"),
 		"is_featured":          optBool("是否精选"),
+		"show_signature":       optBool("是否展示作者签名"),
+		"allow_comments":       optBool("是否允许自由评论"),
+		"allow_annotations":    optBool("是否允许划线批注"),
 		"seo_title":            optStr("SEO 标题"),
 		"seo_description":      optStr("SEO 描述"),
 		"published_at":         optStr("发布时间（RFC3339，可空）"),
 		"scheduled_at":         optStr("计划发布时间（RFC3339），仅定时文章返回"),
+		"series":               &openapi3.SchemaRef{Ref: "#/components/schemas/PostSeriesDTO"},
 		"edited_at":            optStr("发布后最近一次版本快照时间（RFC3339，可空）；缺省=发布后未编辑过"),
 		"edited_version_count": optInt("发布后版本快照数；缺省=发布后未编辑过"),
 		"tags":                 strArray("标签名称列表"),
@@ -48,9 +66,12 @@ func registerPostPaths(t *openapi3.T) {
 		"status":        strEnum("状态", "draft", "scheduled", "published", "archived"),
 		"is_featured":   optBool("是否精选"),
 		"view_count":    optInt("浏览数"),
+		"comment_count": optInt64("已通过评论数"),
 		"published_at":  optStr("发布时间（RFC3339，可空）"),
 		"scheduled_at":  optStr("计划发布时间（RFC3339），仅定时文章返回"),
+		"updated_at":    optStr("最后更新时间（RFC3339）"),
 		"canonical_url": optStr("转载源 URL；缺省或空串为原创，非空为转载"),
+		"series":        &openapi3.SchemaRef{Ref: "#/components/schemas/PostSeriesDTO"},
 		"tags":          strArray("标签名列表"),
 	}, "id", "slug", "title")
 
@@ -61,15 +82,20 @@ func registerPostPaths(t *openapi3.T) {
 	}, "slug", "name", "count")
 
 	registerSchema(t, "CreatePostRequest", openapi3.Schemas{
-		"title":           reqStr("标题"),
-		"slug":            reqStr("URL slug"),
-		"content_md":      optStr("Markdown 原文"),
-		"content_html":    optStr("渲染后 HTML"),
-		"excerpt":         optStr("摘要"),
-		"cover_image":     optStr("封面图 URL"),
-		"seo_title":       optStr("SEO 标题"),
-		"seo_description": optStr("SEO 描述"),
-		"tags":            strArray("标签 slug 列表"),
+		"title":             reqStr("标题"),
+		"slug":              reqStr("URL slug"),
+		"content_md":        optStr("Markdown 原文"),
+		"content_html":      optStr("渲染后 HTML"),
+		"excerpt":           optStr("摘要"),
+		"cover_image":       optStr("封面图 URL"),
+		"seo_title":         optStr("SEO 标题"),
+		"seo_description":   optStr("SEO 描述"),
+		"canonical_url":     optStr("转载来源 http(s) URL；传空串或 null 切回原创"),
+		"tags":              strArray("标签名称列表"),
+		"is_featured":       optBool("是否精选"),
+		"show_signature":    optBool("是否展示作者签名"),
+		"allow_comments":    optBool("是否允许自由评论（默认 true）"),
+		"allow_annotations": optBool("是否允许划线批注（默认 true）"),
 	}, "title", "slug")
 
 	registerSchema(t, "ImportMarkdownRequest", openapi3.Schemas{
@@ -227,7 +253,7 @@ func registerPostPaths(t *openapi3.T) {
 		Tags:    []string{"文章"},
 		Summary: "已发布文章列表",
 		Description: "获取已发布文章列表（offset 分页）。前台 limit 上限为 50。" +
-			"可按 tag slug 与 source 联合过滤，仅返回未软删除文章，精选（置顶）优先，再按 sort_order ASC,published_at DESC,id DESC 排序。",
+			"可按 tag slug 与 source 联合过滤，仅返回未软删除文章，精选（置顶）优先，再按 sort_order ASC,published_at DESC,id DESC 排序。公开文章不含后台系列归属。",
 		Parameters: openapi3.Parameters{
 			pageParam(), limitParam(50), queryStrParam("tag", "按标签 slug 过滤"), postSourceParam(),
 		},
@@ -273,8 +299,9 @@ func registerPostPaths(t *openapi3.T) {
 	})
 
 	get(t, "/posts/{slug}", &openapi3.Operation{
-		Tags:       []string{"文章"},
-		Summary:    "按 slug 获取已发布文章",
+		Tags:        []string{"文章"},
+		Summary:     "按 slug 获取已发布文章",
+		Description: "不含后台系列归属；公开系列与可见章序由 GET /series/context/{postSlug} 返回。",
 		Parameters: openapi3.Parameters{pathStrParam("slug", "文章 slug")},
 		Responses: responses(
 			200, dataResponse("PostDTO", "文章详情", 200),
@@ -323,7 +350,7 @@ func registerPostPaths(t *openapi3.T) {
 	get(t, "/admin/posts", &openapi3.Operation{
 		Tags:        []string{"文章管理"},
 		Summary:     "所有文章列表",
-		Description: "需 post:view。定时清单按计划时间升序返回；其余清单按置顶与手动顺序排列。pagination.total 是当前筛选条件命中的总篇数。",
+		Description: "需 post:view。支持状态、关键词、多标签、系列、来源筛选及排序。pagination.total 是当前筛选条件命中的总篇数。",
 		Security:    securityAdmin(),
 		Parameters: openapi3.Parameters{
 			pageParam(), limitParam(100),
@@ -334,12 +361,28 @@ func registerPostPaths(t *openapi3.T) {
 				}},
 				Description: "按状态过滤",
 			}},
+			queryStrParam("keyword", "按标题、slug、摘要或正文搜索；空格分词取交集"),
+			queryStrParam("tags", "按标签 slug 逗号分隔取交集"),
+			postSourceParam(),
+			queryStrParam("series_id", "按所属系列 UUID 过滤；传 none 仅看未归属系列的文章"),
+			queryStrParam("sort", "排序字段：manual（默认）/ updated_at / view_count / comment_count"),
+			queryStrParam("order", "排序方向：desc（默认）/ asc"),
 			queryStrParam("scheduled_from", "计划时间下限（含，RFC3339），仅在 status=scheduled 时与 scheduled_before 成对使用"),
 			queryStrParam("scheduled_before", "计划时间上限（不含，RFC3339），须晚于 scheduled_from"),
 		},
 		Responses: responses(
 			200, dataArrayResponse("PostListItemDTO", "文章列表", 200, true),
-			400, errorResponse("排期筛选区间无效"),
+			400, errorResponse("筛选或排序参数无效"),
+		),
+	})
+
+	get(t, "/admin/posts/counts", &openapi3.Operation{
+		Tags:        []string{"文章管理"},
+		Summary:     "文章状态计数",
+		Description: "需 post:view。汇总全部未删除文章及各状态、回收站的数量。",
+		Security:    securityAdmin(),
+		Responses: responses(
+			200, dataResponse("PostStatusCountsDTO", "各状态数量", 200),
 		),
 	})
 

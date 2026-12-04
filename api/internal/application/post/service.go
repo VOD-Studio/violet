@@ -60,13 +60,16 @@ type PostDTO struct {
 	AuthorID       string       `json:"author_id"`
 	Author         *AuthorDTO   `json:"author,omitempty"`        // 文章所有者（Owner）
 	Collaborators  []*AuthorDTO `json:"collaborators,omitempty"` // 协同者列表（编辑过但非所有者），按首次编辑时间排序
-	ViewCount      int          `json:"view_count"`
-	IsFeatured     bool         `json:"is_featured"`
-	ShowSignature  bool         `json:"show_signature"`
-	SEOTitle       string       `json:"seo_title"`
-	SEODescription string       `json:"seo_description"`
-	PublishedAt    string       `json:"published_at,omitempty"`
-	ScheduledAt    string       `json:"scheduled_at,omitempty"` // 仅定时状态返回（RFC3339）。
+	ViewCount        int            `json:"view_count"`
+	IsFeatured       bool           `json:"is_featured"`
+	ShowSignature    bool           `json:"show_signature"`
+	AllowComments    bool           `json:"allow_comments"`
+	AllowAnnotations bool           `json:"allow_annotations"`
+	SEOTitle         string         `json:"seo_title"`
+	SEODescription   string         `json:"seo_description"`
+	PublishedAt      string         `json:"published_at,omitempty"`
+	ScheduledAt      string         `json:"scheduled_at,omitempty"` // 仅定时状态返回（RFC3339）。
+	Series           *PostSeriesDTO `json:"series,omitempty"`       // 仅后台详情返回所属系列及全书章序。
 	// EditedAt 发布后最近一次版本快照时间（RFC3339）；空串=发布后未编辑过。
 	// 判据是 post_versions 而非 posts.updated_at：后者会被精选、标签等元数据操作刷新，误报编辑。
 	EditedAt           string   `json:"edited_at,omitempty"`
@@ -96,24 +99,45 @@ type AuthorDTO struct {
 	AvatarURL string `json:"avatar_url"`
 }
 
+// PostSeriesDTO 文章所属系列的摘要与连续章序。
+type PostSeriesDTO struct {
+	ID        string `json:"id"`
+	Slug      string `json:"slug"`
+	Title     string `json:"title"`
+	ChapterNo int    `json:"chapter_no,omitempty"` // 1 起连续章序；软删除文章不在目录中时省略
+}
+
+// PostStatusCountsDTO 后台文章按状态聚合计数。
+type PostStatusCountsDTO struct {
+	All       int64 `json:"all"`
+	Published int64 `json:"published"`
+	Draft     int64 `json:"draft"`
+	Scheduled int64 `json:"scheduled"`
+	Archived  int64 `json:"archived"`
+	Trashed   int64 `json:"trashed"`
+}
+
 // PostListItemDTO 文章列表项，不含正文，避免响应过大。
 // ListPublished 与 ListAll 共用；详情接口仍返回完整 PostDTO。
 type PostListItemDTO struct {
-	ID            string       `json:"id"`
-	Slug          string       `json:"slug"`
-	Title         string       `json:"title"`
-	Excerpt       string       `json:"excerpt"`
-	CoverImage    string       `json:"cover_image"`
-	Status        string       `json:"status"`
-	IsFeatured    bool         `json:"is_featured"`
-	ViewCount     int          `json:"view_count"`
-	PublishedAt   string       `json:"published_at,omitempty"`
-	ScheduledAt   string       `json:"scheduled_at,omitempty"`
-	CanonicalURL  *string      `json:"canonical_url,omitempty"` // nil/缺省/空串为原创，非空为转载来源
-	Tags          []string     `json:"tags"`
-	AuthorID      string       `json:"author_id"` // 文章作者 ID（前端判断所有权，控制操作按钮）
-	Author        *AuthorDTO   `json:"author,omitempty"`
-	Collaborators []*AuthorDTO `json:"collaborators,omitempty"` // 协同者列表（编辑过但非所有者），按首次编辑时间排序
+	ID            string         `json:"id"`
+	Slug          string         `json:"slug"`
+	Title         string         `json:"title"`
+	Excerpt       string         `json:"excerpt"`
+	CoverImage    string         `json:"cover_image"`
+	Status        string         `json:"status"`
+	IsFeatured    bool           `json:"is_featured"`
+	ViewCount     int            `json:"view_count"`
+	CommentCount  int64          `json:"comment_count"`
+	PublishedAt   string         `json:"published_at,omitempty"`
+	ScheduledAt   string         `json:"scheduled_at,omitempty"`
+	UpdatedAt     string         `json:"updated_at,omitempty"`
+	CanonicalURL  *string        `json:"canonical_url,omitempty"` // nil/缺省/空串为原创，非空为转载来源
+	Series        *PostSeriesDTO `json:"series,omitempty"`        // 仅后台列表返回所属系列及全书章序。
+	Tags          []string       `json:"tags"`
+	AuthorID      string         `json:"author_id"` // 文章作者 ID（前端判断所有权，控制操作按钮）
+	Author        *AuthorDTO     `json:"author,omitempty"`
+	Collaborators []*AuthorDTO   `json:"collaborators,omitempty"` // 协同者列表（编辑过但非所有者），按首次编辑时间排序
 }
 
 // ArchiveItemDTO 归档文章项（精简字段，不含正文，避免响应过大）。
@@ -228,7 +252,15 @@ func (s *Service) GetByID(ctx context.Context, id string) (PostDTO, error) {
 	if err != nil {
 		return PostDTO{}, err
 	}
-	return s.detailDTO(ctx, p), nil
+	dto := s.detailDTO(ctx, p)
+	if adminRepo, ok := s.repo.(domain.AdminReadRepository); ok {
+		if seriesMap, err := adminRepo.FindSeriesByPostIDs(ctx, []shared.ID{p.ID()}); err == nil {
+			if meta, ok := seriesMap[dto.ID]; ok {
+				dto.Series = toPostSeriesDTO(meta)
+			}
+		}
+	}
+	return dto, nil
 }
 
 func (s *Service) detailDTO(ctx context.Context, p *domain.Post) PostDTO {
@@ -258,7 +290,7 @@ func (s *Service) ListPublished(ctx context.Context, filter domain.BrowseFilter,
 	}
 	return s.listPage(ctx, domain.ListFilter{
 		Status: domain.StatusPublished, Tags: tags, Source: filter.Source, Sort: domain.SortPublished,
-	}, q)
+	}, q, false)
 }
 
 type PublishedTagDTO struct {
@@ -284,20 +316,56 @@ func (s *Service) ListPublishedTags(ctx context.Context, source string) ([]Publi
 }
 
 // ListAll 分页列出所有文章（后台，含回收站视图），返回不含正文的列表项。
-// keyword 标题+正文搜索（空格分词 AND）；tags 为标签 slug 列表（AND 关系）。
+// keyword 标题+slug+正文搜索（空格分词 AND）；tags 为标签 slug 列表（AND 关系）；
+// 支持 source（original/repost）、series_id 过滤及 manual/updated_at/view_count/comment_count 排序。
 func (s *Service) ListAll(ctx context.Context, filter domain.ListFilter, q shared.PageQuery) (shared.PageResult[PostListItemDTO], error) {
+	if err := (domain.BrowseFilter{Source: filter.Source}).Validate(); err != nil {
+		return shared.PageResult[PostListItemDTO]{}, err
+	}
 	if filter.ScheduledFrom != nil || filter.ScheduledBefore != nil {
 		if filter.Status != domain.StatusScheduled || filter.ScheduledFrom == nil || filter.ScheduledBefore == nil ||
 			!filter.ScheduledFrom.Before(*filter.ScheduledBefore) {
 			return shared.PageResult[PostListItemDTO]{}, shared.BadRequest("定时窗口须在定时状态下同时指定起止时间，且起点早于终点")
 		}
 	}
-	filter.Sort = domain.SortManual
-	return s.listPage(ctx, filter, q)
+	switch filter.Sort {
+	case "", domain.SortManual:
+		filter.Sort = domain.SortManual
+	case domain.SortUpdated, domain.SortViews, domain.SortComments:
+	default:
+		return shared.PageResult[PostListItemDTO]{}, shared.BadRequest("无效的排序字段")
+	}
+	switch strings.ToLower(filter.Order) {
+	case "", "asc", "desc":
+	default:
+		return shared.PageResult[PostListItemDTO]{}, shared.BadRequest("无效的排序方向")
+	}
+	filter.MatchSlug = true
+	return s.listPage(ctx, filter, q, true)
 }
 
-// listPage 两者的共享实现：仓储 FindPage → 列表项 DTO + 作者/协同者批量填充。
-func (s *Service) listPage(ctx context.Context, filter domain.ListFilter, q shared.PageQuery) (shared.PageResult[PostListItemDTO], error) {
+// CountByStatus 返回后台各状态文章数量（回收站单独计软删除行）。
+func (s *Service) CountByStatus(ctx context.Context) (PostStatusCountsDTO, error) {
+	adminRepo, ok := s.repo.(domain.AdminReadRepository)
+	if !ok {
+		return PostStatusCountsDTO{}, nil
+	}
+	counts, err := adminRepo.CountByStatus(ctx)
+	if err != nil {
+		return PostStatusCountsDTO{}, err
+	}
+	return PostStatusCountsDTO{
+		All:       counts.All,
+		Published: counts.Published,
+		Draft:     counts.Draft,
+		Scheduled: counts.Scheduled,
+		Archived:  counts.Archived,
+		Trashed:   counts.Trashed,
+	}, nil
+}
+
+// listPage 共享文章与评论数投影；全状态系列与章序仅为后台清单加载。
+func (s *Service) listPage(ctx context.Context, filter domain.ListFilter, q shared.PageQuery, includeAdminSeries bool) (shared.PageResult[PostListItemDTO], error) {
 	result, err := s.repo.FindPage(ctx, filter, q)
 	if err != nil {
 		return shared.PageResult[PostListItemDTO]{}, err
@@ -305,6 +373,7 @@ func (s *Service) listPage(ctx context.Context, filter domain.ListFilter, q shar
 	dtos := toListItemDTOs(result.Items)
 	s.fillListItemAuthor(ctx, dtos)
 	s.fillListItemCollaborators(ctx, dtos)
+	s.fillListItemMeta(ctx, result.Items, dtos, includeAdminSeries)
 	return shared.NewPageResult(shared.PageQuery{Page: result.Page, Limit: result.Limit}, dtos, result.Total), nil
 }
 
@@ -320,9 +389,11 @@ type CreateInput struct {
 	SEOTitle       string
 	SEODescription string
 	CanonicalURL   *string // 转载源 URL；nil = 原创，非 nil = 转载
-	Tags           []string
-	IsFeatured     bool
-	ShowSignature  bool
+	Tags             []string
+	IsFeatured       bool
+	ShowSignature    bool
+	AllowComments    *bool // nil 时默认允许评论
+	AllowAnnotations *bool // nil 时默认允许批注
 }
 
 // Create 创建文章
@@ -330,6 +401,9 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (PostDTO, error) {
 	authorID, err := shared.ParseID(in.AuthorID)
 	if err != nil {
 		return PostDTO{}, err
+	}
+	if in.CanonicalURL != nil && !validImportURL(*in.CanonicalURL, "") {
+		return PostDTO{}, shared.BadRequest("转载原文地址须为有效的 http(s) URL")
 	}
 	// slug 冲突时自动追加 -2/-3/… 直到不冲突(上限 99),不再直接报错
 	// 让用户手改。多篇文章同标题(如多篇「随笔」)能各自拿到可用 slug。
@@ -355,6 +429,12 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (PostDTO, error) {
 	p.SetTags(in.Tags)
 	p.SetFeatured(in.IsFeatured)
 	p.SetShowSignature(in.ShowSignature)
+	if in.AllowComments != nil {
+		p.SetAllowComments(*in.AllowComments)
+	}
+	if in.AllowAnnotations != nil {
+		p.SetAllowAnnotations(*in.AllowAnnotations)
+	}
 	if err := s.repo.Save(ctx, p); err != nil {
 		return PostDTO{}, err
 	}
@@ -405,11 +485,13 @@ type UpdateInput struct {
 	CoverImage     string
 	SEOTitle       string
 	SEODescription string
-	CanonicalURL   *string // 转载源 URL；nil = 原创，非 nil = 转载
-	PreserveCanonicalURL bool // 普通 HTTP 编辑器不编辑来源字段；其他调用仍可用 nil 清空。
-	Tags           []string
-	IsFeatured     bool
-	ShowSignature  bool
+	CanonicalURL         *string // 转载源 URL；nil = 原创，非 nil = 转载
+	PreserveCanonicalURL bool    // 请求未携带 canonical_url 时保持原值；显式传 null/空串才切回原创。
+	Tags                 []string
+	IsFeatured           bool
+	ShowSignature        bool
+	AllowComments        *bool // nil 时保持原值
+	AllowAnnotations     *bool // nil 时保持原值
 }
 
 // Update 更新文章
@@ -421,6 +503,9 @@ func (s *Service) Update(ctx context.Context, in UpdateInput, operatorID string)
 	opID, err := shared.ParseID(operatorID)
 	if err != nil {
 		return err
+	}
+	if !in.PreserveCanonicalURL && in.CanonicalURL != nil && !validImportURL(*in.CanonicalURL, "") {
+		return shared.BadRequest("转载原文地址须为有效的 http(s) URL")
 	}
 	markdown.EnsureHTML(&in.ContentHTML, in.ContentMD)
 	var snapshot *domain.PostVersion
@@ -448,6 +533,12 @@ func (s *Service) Update(ctx context.Context, in UpdateInput, operatorID string)
 		p.SetTags(in.Tags)
 		p.SetFeatured(in.IsFeatured)
 		p.SetShowSignature(in.ShowSignature)
+		if in.AllowComments != nil {
+			p.SetAllowComments(*in.AllowComments)
+		}
+		if in.AllowAnnotations != nil {
+			p.SetAllowAnnotations(*in.AllowAnnotations)
+		}
 		if err := saveWithPublication(ctx, tx, p); err != nil {
 			return err
 		}
@@ -1113,8 +1204,10 @@ func toDTO(p *domain.Post) PostDTO {
 		Excerpt: p.Excerpt(), CoverImage: p.CoverImage(),
 		Status: p.Status(), AuthorID: p.AuthorID().String(),
 		ViewCount: p.ViewCount(), IsFeatured: p.IsFeatured(),
-		ShowSignature: p.ShowSignature(),
-		SEOTitle:      p.SEOTitle(), SEODescription: p.SEODescription(),
+		ShowSignature:    p.ShowSignature(),
+		AllowComments:    p.AllowComments(),
+		AllowAnnotations: p.AllowAnnotations(),
+		SEOTitle:         p.SEOTitle(), SEODescription: p.SEODescription(),
 		CanonicalURL: p.CanonicalURL(),
 		Tags:         p.Tags(),
 		CreatedAt:    p.CreatedAt().Format(time.RFC3339),
@@ -1178,7 +1271,48 @@ func toListItemDTO(p *domain.Post) PostListItemDTO {
 	if at := p.ScheduledAt(); at != nil {
 		dto.ScheduledAt = at.UTC().Format(time.RFC3339Nano)
 	}
+	if !p.UpdatedAt().IsZero() {
+		dto.UpdatedAt = p.UpdatedAt().UTC().Format(time.RFC3339)
+	}
 	return dto
+}
+
+func toPostSeriesDTO(meta domain.PostSeriesMeta) *PostSeriesDTO {
+	return &PostSeriesDTO{
+		ID:        meta.ID.String(),
+		Slug:      meta.Slug,
+		Title:     meta.Title,
+		ChapterNo: meta.ChapterNo,
+	}
+}
+
+func (s *Service) fillListItemMeta(ctx context.Context, items []*domain.Post, dtos []PostListItemDTO, includeAdminSeries bool) {
+	if len(items) == 0 {
+		return
+	}
+	adminRepo, ok := s.repo.(domain.AdminReadRepository)
+	if !ok {
+		return
+	}
+	ids := make([]shared.ID, 0, len(items))
+	for _, p := range items {
+		ids = append(ids, p.ID())
+	}
+	if counts, err := adminRepo.FindCommentCountsByPostIDs(ctx, ids); err == nil {
+		for i := range dtos {
+			dtos[i].CommentCount = counts[dtos[i].ID]
+		}
+	}
+	if !includeAdminSeries {
+		return
+	}
+	if seriesMap, err := adminRepo.FindSeriesByPostIDs(ctx, ids); err == nil {
+		for i := range dtos {
+			if meta, ok := seriesMap[dtos[i].ID]; ok {
+				dtos[i].Series = toPostSeriesDTO(meta)
+			}
+		}
+	}
 }
 
 func toListItemDTOs(items []*domain.Post) []PostListItemDTO {

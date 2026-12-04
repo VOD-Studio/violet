@@ -201,6 +201,7 @@ func NewAdminRouter(d *Deps) chi.Router {
 
 	// 文章管理（读：post:view；写：权限下放应用层，所有权 + 权限码判定）
 	r.With(middleware.RequirePermission(perm, "post:view")).Get("/posts", postH.ListAll)
+	r.With(middleware.RequirePermission(perm, "post:view")).Get("/posts/counts", postH.CountByStatus)
 	r.With(middleware.RequirePermission(perm, "post:view")).Get("/posts/{id}", postH.GetByID)
 	r.With(middleware.RequirePermission(perm, permission.PostView.String())).Get("/posts/{id}/views", postH.ListViews)
 	r.With(middleware.RequirePermission(perm, "post:create")).Post("/posts", postH.Create)
@@ -321,6 +322,7 @@ func NewAdminRouter(d *Deps) chi.Router {
 			r.Delete("/{id}/sections/{sectionId}", seriesH.RemoveSection)
 			r.Put("/{id}/sections/order", seriesH.ReorderSections)
 			r.Post("/{id}/chapters", seriesH.AttachChapters)
+			r.Patch("/{id}/chapters/{postId}", seriesH.TransferChapter)
 			r.Delete("/{id}/chapters/{postId}", seriesH.DetachChapter)
 			r.Put("/{id}/chapters/order", seriesH.ReorderChapters)
 			r.Post("/{id}/cover/generate", seriesH.GenerateCovers)

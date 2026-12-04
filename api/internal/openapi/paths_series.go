@@ -117,6 +117,10 @@ func registerSeriesPaths(t *openapi3.T) {
 		"after_post_id": optStr("插入到该章节之后（空=范围末尾）"),
 	}, "post_ids")
 
+	registerSchema(t, "SeriesTransferChapterRequest", openapi3.Schemas{
+		"target_series_id": reqStr("目标系列书 ID"),
+	}, "target_series_id")
+
 	registerSchema(t, "SeriesChapterOrderPlan", openapi3.Schemas{
 		"section_id":       optStr("卷 ID（空=书根）"),
 		"ordered_post_ids": strArray("该范围内按序排列的文章 ID"),
@@ -279,6 +283,21 @@ func registerSeriesPaths(t *openapi3.T) {
 		RequestBody: jsonBody("SeriesChaptersOrderRequest", true, "排序计划"),
 		Responses: responses(
 			200, messageResponse("章节顺序已更新"),
+			404, errorResponse("书不存在"),
+		),
+	})
+
+	patch(t, "/admin/series/{id}/chapters/{postId}", &openapi3.Operation{
+		Tags:        []string{"系列书管理"},
+		Summary:     "移动章节到另一本书",
+		Description: "需 series:update 权限。原书、目标书和文章须属于操作者。章节追加至目标书根末尾；失败时保留原书、卷和章序。",
+		Security:    securityAdmin(),
+		Parameters:  openapi3.Parameters{pathStrParam("id", "原系列书 ID"), pathStrParam("postId", "章节文章 ID"), csrfHeaderParam()},
+		RequestBody: jsonBody("SeriesTransferChapterRequest", true, "目标系列书"),
+		Responses: responses(
+			200, messageResponse("章节已移至目标系列"),
+			400, errorResponse("文章不可转移或不在原书"),
+			403, errorResponse("无权操作此书"),
 			404, errorResponse("书不存在"),
 		),
 	})

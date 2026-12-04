@@ -199,7 +199,7 @@ func (f *fakeArticleLookup) FindActiveByID(_ context.Context, id shared.ID) (*do
 
 func articleForAnnotation(id shared.ID, contentHTML, contentMD, status string) *domainpost.Post {
 	return domainpost.ReconstructPost(id, shared.NewID(), "文章", "article", contentMD, contentHTML,
-		"", "", status, 0, false, false, "", "", nil, nil, nil, nil, time.Time{}, time.Time{})
+		"", "", status, 0, false, false, true, true, "", "", nil, nil, nil, nil, time.Time{}, time.Time{})
 }
 
 // newServiceWithMocks 构造带 mock 的 service，返回 service + 各 mock 便于断言。

@@ -34,12 +34,13 @@ function matchEntry(entries: readonly AdminNavEntry[], pathname: string): string
 	let best: string | undefined;
 	for (const { to, children } of entries) {
 		const match = children ? matchEntry(children, pathname) : to;
-		if (
+		const hit =
 			match &&
-			(pathname === match || pathname.startsWith(`${match}/`)) &&
-			(!best || match.length > best.length)
-		)
-			best = match;
+			(pathname === match ||
+				pathname.startsWith(`${match}/`) ||
+				(match === "/admin/posts" &&
+					(pathname === "/admin/series" || pathname.startsWith("/admin/series/"))));
+		if (hit && (!best || match.length > best.length)) best = match;
 	}
 	return best;
 }

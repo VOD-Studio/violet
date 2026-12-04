@@ -40,7 +40,7 @@ export function ImportUrlButton({ onConfirm }: ImportUrlButtonProps) {
 					setOpen(true);
 				}}
 			>
-				<Globe /> 链接
+				<Globe /> 从链接导入正文
 			</Button>
 			<Modal
 				open={open}

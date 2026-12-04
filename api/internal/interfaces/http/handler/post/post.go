@@ -133,13 +133,42 @@ func (h *Handler) SearchPublished(w http.ResponseWriter, r *http.Request) {
 	response.RespondPaged(w, res.Posts, page, limit, res.TotalCount)
 }
 
+// CountByStatus 按文章状态返回后台文章数量统计。
+func (h *Handler) CountByStatus(w http.ResponseWriter, r *http.Request) {
+	counts, err := h.svc.CountByStatus(r.Context())
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, counts)
+}
+
 // ListAll 列出所有文章（后台）
-// 支持 keyword（标题+正文搜索）与 tags（逗号分隔的标签 slug，AND 关系）查询参数。
+// 支持 keyword（标题+slug+正文搜索）、tags（逗号分隔的标签 slug，AND 关系）、
+// source（original/repost）、series_id（UUID 或 "none"）及 sort/order 查询参数。
 func (h *Handler) ListAll(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
-	filter := domainpost.ListFilter{Status: query.Get("status"), Keyword: query.Get("keyword")}
+	filter := domainpost.ListFilter{
+		Status:  query.Get("status"),
+		Keyword: query.Get("keyword"),
+		Source:  query.Get("source"),
+		Sort:    query.Get("sort"),
+		Order:   query.Get("order"),
+	}
 	if tags := query.Get("tags"); tags != "" {
 		filter.Tags = strings.Split(tags, ",")
+	}
+	if seriesParam := strings.TrimSpace(query.Get("series_id")); seriesParam != "" {
+		if seriesParam == "none" {
+			filter.WithoutSeries = true
+		} else {
+			sid, err := domainshared.ParseID(seriesParam)
+			if err != nil {
+				response.RespondError(w, r, domainshared.BadRequest("无效的系列 ID"))
+				return
+			}
+			filter.SeriesID = &sid
+		}
 	}
 	var err error
 	if query.Has("scheduled_from") {
@@ -164,18 +193,46 @@ func (h *Handler) ListAll(w http.ResponseWriter, r *http.Request) {
 	response.RespondPaged(w, result.Items, result.Page, result.Limit, result.Total)
 }
 
+// optionalString 区分 JSON 字段「未传」与「显式传 null/空串」。
+type optionalString struct {
+	Set   bool
+	Value *string
+}
+
+func (o *optionalString) UnmarshalJSON(data []byte) error {
+	o.Set = true
+	if strings.TrimSpace(string(data)) == "null" {
+		o.Value = nil
+		return nil
+	}
+	var raw string
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		o.Value = nil
+		return nil
+	}
+	o.Value = &trimmed
+	return nil
+}
+
 type createPostRequest struct {
-	Title          string   `json:"title" validate:"required"`
-	Slug           string   `json:"slug" validate:"required"`
-	ContentMD      string   `json:"content_md"`
-	ContentHTML    string   `json:"content_html"`
-	Excerpt        string   `json:"excerpt"`
-	CoverImage     string   `json:"cover_image"`
-	SEOTitle       string   `json:"seo_title"`
-	SEODescription string   `json:"seo_description"`
-	Tags           []string `json:"tags"`
-	IsFeatured     bool     `json:"is_featured"`
-	ShowSignature  bool     `json:"show_signature"`
+	Title            string         `json:"title" validate:"required"`
+	Slug             string         `json:"slug" validate:"required"`
+	ContentMD        string         `json:"content_md"`
+	ContentHTML      string         `json:"content_html"`
+	Excerpt          string         `json:"excerpt"`
+	CoverImage       string         `json:"cover_image"`
+	SEOTitle         string         `json:"seo_title"`
+	SEODescription   string         `json:"seo_description"`
+	CanonicalURL     optionalString `json:"canonical_url"`
+	Tags             []string       `json:"tags"`
+	IsFeatured       bool           `json:"is_featured"`
+	ShowSignature    bool           `json:"show_signature"`
+	AllowComments    *bool          `json:"allow_comments"`
+	AllowAnnotations *bool          `json:"allow_annotations"`
 }
 
 // Create 创建文章（后台）
@@ -195,8 +252,11 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		ContentMD: req.ContentMD, ContentHTML: req.ContentHTML,
 		Excerpt: req.Excerpt, CoverImage: req.CoverImage,
 		SEOTitle: req.SEOTitle, SEODescription: req.SEODescription,
-		Tags: req.Tags, IsFeatured: req.IsFeatured,
-		ShowSignature: req.ShowSignature,
+		CanonicalURL: req.CanonicalURL.Value,
+		Tags:         req.Tags, IsFeatured: req.IsFeatured,
+		ShowSignature:    req.ShowSignature,
+		AllowComments:    req.AllowComments,
+		AllowAnnotations: req.AllowAnnotations,
 	})
 	if err != nil {
 		response.RespondError(w, r, err)
@@ -219,9 +279,12 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		ContentMD: req.ContentMD, ContentHTML: req.ContentHTML,
 		Excerpt: req.Excerpt, CoverImage: req.CoverImage,
 		SEOTitle: req.SEOTitle, SEODescription: req.SEODescription,
-		Tags: req.Tags, IsFeatured: req.IsFeatured,
-		ShowSignature: req.ShowSignature,
-		PreserveCanonicalURL: true,
+		CanonicalURL:         req.CanonicalURL.Value,
+		PreserveCanonicalURL: !req.CanonicalURL.Set,
+		Tags:                 req.Tags, IsFeatured: req.IsFeatured,
+		ShowSignature:    req.ShowSignature,
+		AllowComments:    req.AllowComments,
+		AllowAnnotations: req.AllowAnnotations,
 	}, userID); err != nil {
 		response.RespondError(w, r, err)
 		return

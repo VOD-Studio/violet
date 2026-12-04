@@ -124,6 +124,10 @@ type Post struct {
 	isFeatured bool
 	// showSignature 是否在文章正文末尾展示作者签名
 	showSignature bool
+	// allowComments 是否允许对该文章发表自由评论（受站点评论总开关约束）
+	allowComments bool
+	// allowAnnotations 是否允许对该文章发表划线批注（受站点评论总开关约束）
+	allowAnnotations bool
 	// seoTitle SEO 专用标题，为空时回退到 title
 	seoTitle string
 	// seoDescription SEO 专用描述，为空时回退到 excerpt
@@ -150,12 +154,14 @@ func NewPost(id, authorID shared.ID, title, slug string) (*Post, error) {
 	}
 	return &Post{
 		id: id, authorID: authorID, title: title, slug: slug,
-		status: StatusDraft, viewCount: 0, tags: []string{},
+		status: StatusDraft, viewCount: 0,
+		allowComments: true, allowAnnotations: true,
+		tags: []string{},
 	}, nil
 }
 
 // ReconstructPost 从持久化数据重建
-func ReconstructPost(id, authorID shared.ID, title, slug, contentMD, contentHTML, excerpt, coverImage, status string, viewCount int, isFeatured, showSignature bool, seoTitle, seoDescription string, publishedAt, scheduledAt *time.Time, canonicalURL *string, tags []string, createdAt, updatedAt time.Time) *Post {
+func ReconstructPost(id, authorID shared.ID, title, slug, contentMD, contentHTML, excerpt, coverImage, status string, viewCount int, isFeatured, showSignature, allowComments, allowAnnotations bool, seoTitle, seoDescription string, publishedAt, scheduledAt *time.Time, canonicalURL *string, tags []string, createdAt, updatedAt time.Time) *Post {
 	if tags == nil {
 		tags = []string{}
 	}
@@ -164,6 +170,7 @@ func ReconstructPost(id, authorID shared.ID, title, slug, contentMD, contentHTML
 		contentMD: contentMD, contentHTML: contentHTML, excerpt: excerpt,
 		coverImage: coverImage, status: status, viewCount: viewCount,
 		isFeatured: isFeatured, showSignature: showSignature,
+		allowComments: allowComments, allowAnnotations: allowAnnotations,
 		seoTitle: seoTitle, seoDescription: seoDescription,
 		publishedAt: publishedAt, scheduledAt: scheduledAt, canonicalURL: canonicalURL, tags: tags,
 		timestamps: shared.Timestamps{CreatedAt: createdAt, UpdatedAt: updatedAt},
@@ -256,6 +263,12 @@ func (p *Post) SetFeatured(featured bool) { p.isFeatured = featured }
 // SetShowSignature 设置文章末尾作者签名的展示偏好。
 func (p *Post) SetShowSignature(show bool) { p.showSignature = show }
 
+// SetAllowComments 设置是否允许对该文章发表自由评论。
+func (p *Post) SetAllowComments(allow bool) { p.allowComments = allow }
+
+// SetAllowAnnotations 设置是否允许对该文章发表划线批注。
+func (p *Post) SetAllowAnnotations(allow bool) { p.allowAnnotations = allow }
+
 // UpdateContent 更新内容
 func (p *Post) UpdateContent(title, contentMD, contentHTML, excerpt, coverImage string) error {
 	if title == "" {
@@ -313,6 +326,8 @@ func (p *Post) AuthorID() shared.ID     { return p.authorID }
 func (p *Post) ViewCount() int          { return p.viewCount }
 func (p *Post) IsFeatured() bool        { return p.isFeatured }
 func (p *Post) ShowSignature() bool     { return p.showSignature }
+func (p *Post) AllowComments() bool     { return p.allowComments }
+func (p *Post) AllowAnnotations() bool  { return p.allowAnnotations }
 func (p *Post) SEOTitle() string        { return p.seoTitle }
 func (p *Post) SEODescription() string  { return p.seoDescription }
 func (p *Post) PublishedAt() *time.Time { return p.publishedAt }
