@@ -165,3 +165,75 @@ func TestSeriesRepositoryIntegration_PublicBrowse(t *testing.T) {
 	assert.Equal(t, int64(2), body.Data[0].ChapterCount, "匹配一章仍返回整书两篇公开章节")
 	assert.Equal(t, int64(1), body.Meta.Pagination.Total)
 }
+
+func TestPostSeriesProjectionVisibility(t *testing.T) {
+	db := setupIntegrationDB(t)
+	owner := preseedAuthor(t, db)
+	chapter := func(slug, status string, book model.Series, order int) domainshared.ID {
+		id := seedSearchPost(t, db, owner, slug, slug, "正文", "", status)
+		require.NoError(t, db.Exec("UPDATE posts SET series_id=?, chapter_order=? WHERE id=?", book.ID, order, id.UUID()).Error)
+		return id
+	}
+	book := func(slug, status string) model.Series {
+		s := model.Series{ID: uuid.New(), AuthorID: owner.UUID(), Title: slug, Slug: slug, Status: status}
+		require.NoError(t, db.Create(&s).Error)
+		return s
+	}
+	diary, guide := book("diary", "draft"), book("guide", "published")
+	diaryPost := chapter("walk", post.StatusPublished, diary, 0)
+	chapter("introduction", post.StatusDraft, guide, 0)
+	guidePost := chapter("trails", post.StatusPublished, guide, 1)
+	require.NoError(t, db.Create(&model.Comment{
+		ID: uuid.New(), PostID: guidePost.UUID(), AuthorName: "reader", Body: "谢谢", Status: "approved",
+	}).Error)
+
+	ctx := t.Context()
+	svc := apppost.NewService(NewPostRepository(db), nil, nil, nil, nil, nil)
+	series := appseries.NewService(NewSeriesRepository(db), nil)
+	published, err := svc.ListPublished(ctx, post.BrowseFilter{}, domainshared.PageQuery{})
+	require.NoError(t, err)
+	require.Len(t, published.Items, 2)
+	admin, err := svc.ListAll(ctx, post.ListFilter{Status: post.StatusPublished}, domainshared.PageQuery{})
+	require.NoError(t, err)
+	require.Len(t, admin.Items, 2)
+	adminSeries := make(map[string]*apppost.PostSeriesDTO)
+	for _, item := range admin.Items {
+		adminSeries[item.Slug] = item.Series
+	}
+	for _, item := range published.Items {
+		assert.Nil(t, item.Series)
+		if item.ID == guidePost.String() {
+			assert.Equal(t, int64(1), item.CommentCount)
+		}
+	}
+	for _, tc := range []struct {
+		id   domainshared.ID
+		slug string
+		book model.Series
+		no   int
+	}{
+		{diaryPost, "walk", diary, 1}, {guidePost, "trails", guide, 2},
+	} {
+		t.Run(tc.slug, func(t *testing.T) {
+			public, err := svc.GetPublishedBySlug(ctx, tc.slug)
+			require.NoError(t, err)
+			assert.Nil(t, public.Series)
+			public, err = svc.GetPublishedByID(ctx, tc.id.String())
+			require.NoError(t, err)
+			assert.Nil(t, public.Series)
+			detail, err := svc.GetByID(ctx, tc.id.String())
+			require.NoError(t, err)
+			want := &apppost.PostSeriesDTO{ID: tc.book.ID.String(), Slug: tc.book.Slug, Title: tc.book.Title, ChapterNo: tc.no}
+			assert.Equal(t, want, detail.Series)
+			assert.Equal(t, want, adminSeries[tc.slug])
+		})
+	}
+	hidden, err := series.GetChapterContextBySlug(ctx, "walk")
+	require.NoError(t, err)
+	assert.Nil(t, hidden)
+	visible, err := series.GetChapterContextBySlug(ctx, "trails")
+	require.NoError(t, err)
+	require.NotNil(t, visible)
+	assert.Equal(t, 1, visible.ChapterNo)
+	assert.Equal(t, 1, visible.TotalChapters)
+}
