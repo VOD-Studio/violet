@@ -1,10 +1,11 @@
-import { getResumeTemplateName } from "@entities/resume/model/helpers";
+import { downloadResumePDF } from "@entities/resume/api/client";
+import { getResumeTemplateName, resumeErrorMessage } from "@entities/resume/model/helpers";
 import type { PublicResumeDTO } from "@entities/resume/model/types";
 import { ResumePaper } from "@entities/resume/ui/ResumeDocumentView";
 import { ApiError } from "@shared/api/error";
 import { Link } from "@tanstack/react-router";
 import { Button, PageShell, Skeleton } from "@violet/ui";
-import { ArrowRight, Link2, Printer } from "lucide-react";
+import { ArrowRight, Download, Link2, Printer } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -13,6 +14,14 @@ export interface PublicResumeViewProps {
 	isLoading: boolean;
 	isError: boolean;
 	error?: unknown;
+	/** 后端 PDF 导出相对接口路径（如 /resume/pdf、/users/:username/resume/pdf 或 /resumes/shared/:token/pdf） */
+	pdfEndpoint?: string;
+	/** 可选页脚水印文本（来自公开脱敏配置或私密短链配置） */
+	watermark?: string;
+	/** 私密短链分享备注（非空时在左侧信息轨展示分享标记） */
+	shareLabel?: string;
+	/** 私密短链到期时间（RFC3339） */
+	shareExpiresAt?: string | null;
 	/** 找不到简历时的空态标题 */
 	emptyTitle?: string;
 	/** 找不到简历时的空态说明 */
@@ -30,12 +39,17 @@ export function PublicResumeView({
 	isLoading,
 	isError,
 	error,
+	pdfEndpoint,
+	watermark,
+	shareLabel,
+	shareExpiresAt,
 	emptyTitle = "这里还没有公开的简历",
 	emptyDescription = "作者还没有公开主简历，或站点尚未指定默认展示的简历。",
 }: PublicResumeViewProps) {
 	const paperWrapRef = useRef<HTMLDivElement>(null);
 	const [paperZoom, setPaperZoom] = useState(1);
 	const [pageCount, setPageCount] = useState(1);
+	const [downloadingPDF, setDownloadingPDF] = useState(false);
 
 	const resumeId = data?.id;
 	useEffect(() => {
@@ -99,6 +113,27 @@ export function PublicResumeView({
 	const updatedLabel = data.published_at
 		? new Date(data.published_at).toLocaleDateString("zh-CN").replace(/\//g, ".")
 		: new Date(data.updated_at).toLocaleDateString("zh-CN").replace(/\//g, ".");
+
+	const handleDownloadPDF = async () => {
+		if (!pdfEndpoint) {
+			window.print();
+			return;
+		}
+		setDownloadingPDF(true);
+		try {
+			const fallbackName = `${(data.document.basics.name || data.title || "resume").replace(/[\\/:*?"<>|]/g, "_")}.pdf`;
+			const res = await downloadResumePDF(pdfEndpoint, fallbackName);
+			toast.success(`已导出 PDF（${res.pageCount} 页）`);
+		} catch (err) {
+			if (err instanceof ApiError && err.status === 503) {
+				toast.error("服务端 PDF 渲染暂未启用或繁忙，可使用下方「浏览器打印」另存为 PDF");
+			} else {
+				toast.error(resumeErrorMessage(err, "导出 PDF 失败，请稍后重试"));
+			}
+		} finally {
+			setDownloadingPDF(false);
+		}
+	};
 
 	const handleCopyLink = async () => {
 		try {
@@ -166,19 +201,47 @@ export function PublicResumeView({
 								{data.theme_config.paper_size || "A4"} · {pageCount} 页
 							</span>
 						</div>
+						{shareLabel && (
+							<div className="flex justify-between gap-2">
+								<span>分享对象</span>
+								<span className="truncate text-foreground">{shareLabel}</span>
+							</div>
+						)}
+						{shareExpiresAt && (
+							<div className="flex justify-between gap-2">
+								<span>有效期至</span>
+								<span className="font-mono text-foreground">
+									{new Date(shareExpiresAt)
+										.toLocaleDateString("zh-CN")
+										.replace(/\//g, ".")}
+								</span>
+							</div>
+						)}
 					</div>
 
 					<div className="ml-auto flex gap-2 lg:ml-0 lg:flex-col">
 						{data.allow_pdf && (
-							<Button
-								className="lg:w-full"
-								onClick={() => {
-									window.print();
-								}}
-							>
-								<Printer className="size-4" />
-								打印 / 另存为 PDF
-							</Button>
+							<>
+								<Button
+									className="lg:w-full"
+									disabled={downloadingPDF}
+									onClick={() => void handleDownloadPDF()}
+								>
+									<Download className="size-4" />
+									{downloadingPDF ? "正在生成 PDF..." : "导出 PDF"}
+								</Button>
+								<Button
+									variant="secondary"
+									size="sm"
+									className="lg:w-full"
+									onClick={() => {
+										window.print();
+									}}
+								>
+									<Printer className="size-4" />
+									浏览器打印
+								</Button>
+							</>
 						)}
 						<Button
 							variant="secondary"
@@ -211,6 +274,7 @@ export function PublicResumeView({
 							templateId={data.template_id}
 							themeConfig={data.theme_config}
 							locale={data.locale}
+							watermark={watermark}
 							zoom={paperZoom}
 							gap={28}
 							onPaginationChange={(info) => {

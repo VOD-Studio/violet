@@ -77,6 +77,14 @@ function AdminLayout() {
 		}
 	}, [pathname]);
 
+	// 同步标记到根元素，使挂载在 document.body 下的后台弹层、抽屉与下拉菜单统一使用后台无衬线字体。
+	useEffect(() => {
+		document.documentElement.dataset.adminShell = "";
+		return () => {
+			delete document.documentElement.dataset.adminShell;
+		};
+	}, []);
+
 	if (!page) throw notFound();
 	if (!user) return null;
 	const overview = page.section === "overview";
@@ -84,6 +92,7 @@ function AdminLayout() {
 	return (
 		<div
 			className="flex h-dvh min-w-0 flex-col bg-muted/40 md:flex-row"
+			data-admin-shell=""
 			data-admin-overview={overview || undefined}
 		>
 			<AdminSidebar

@@ -5,8 +5,8 @@ import { createFileRoute } from "@tanstack/react-router";
 function AdminResumesRoute() {
 	return (
 		<PageShell
-			title="简历治理"
-			description="配置站点 /resume 快捷入口与单用户份数上限，巡检并紧急下架全站公开主简历。"
+			title="简历"
+			description="成员的公开主简历与私密链接、份数配额和 PDF 渲染服务。需要 resume:manage 权限。"
 		>
 			<AdminResumesPage />
 		</PageShell>

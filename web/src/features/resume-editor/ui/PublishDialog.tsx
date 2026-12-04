@@ -6,6 +6,7 @@ import type { ResumeDocument, ResumeTemplateId } from "@entities/resume/model/ty
 import {
 	Button,
 	Dialog,
+	DialogBody,
 	DialogContent,
 	DialogDescription,
 	DialogFooter,
@@ -66,7 +67,7 @@ export function PublishDialog({
 					</DialogDescription>
 				</DialogHeader>
 
-				<div className="space-y-4 py-2">
+				<DialogBody className="space-y-4">
 					{/* 完整性检查 */}
 					<ul className="space-y-2 text-sm">
 						{checks.map((c) => (
@@ -139,7 +140,7 @@ export function PublishDialog({
 							onChange={(e) => setNote(e.target.value)}
 						/>
 					</div>
-				</div>
+				</DialogBody>
 
 				<DialogFooter>
 					<Button variant="secondary" onClick={() => onOpenChange(false)}>

@@ -35,9 +35,9 @@ func NewResumeUnitOfWork(db *gorm.DB) *ResumeUnitOfWork {
 	return &ResumeUnitOfWork{db: db}
 }
 
-func (u *ResumeUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, repo domainresume.Repository, revRepo domainresume.RevisionRepository) error) error {
+func (u *ResumeUnitOfWork) WithinTransaction(ctx context.Context, fn func(ctx context.Context, repo domainresume.Repository, revRepo domainresume.RevisionRepository, shareRepo domainresume.ShareLinkRepository) error) error {
 	return u.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return fn(ctx, NewResumeRepository(tx), NewResumeRevisionRepository(tx))
+		return fn(ctx, NewResumeRepository(tx), NewResumeRevisionRepository(tx), NewResumeShareLinkRepository(tx))
 	})
 }
 

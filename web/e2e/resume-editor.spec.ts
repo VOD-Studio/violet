@@ -224,7 +224,7 @@ for (const sectionCount of [15, 16]) {
 	test(`从斜杠导入项目时遵守现有 ${sectionCount} 个区块的容量`, async ({ context, page }) => {
 		const resume = await setupProjectImport(context, otherSections(sectionCount));
 		await page.goto(url);
-		const slash = page.getByRole("textbox", { name: "斜杠插入区块" });
+		const slash = page.getByRole("combobox", { name: "斜杠插入区块" });
 		await slash.fill("导入项目快照");
 		await slash.press("Enter");
 		const dialog = page.getByRole("dialog", { name: "导入项目" });

@@ -141,7 +141,7 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 	journal := NewJournalContainer(db, note.Service, settings.Store)
 	publication := NewPublicationContainer(db, []byte(cfg.ResourceSigningKey))
 	persona := NewPersonaContainer(db)
-	resume := NewResumeContainer(db, settings.Store, bus)
+	resume := NewResumeContainer(db, rdb, cfg, settings.Store, bus)
 	mcp := NewMCPContainer(apiToken.TokenLookup, post.PostService, tag.TagService, subscription.SubscriptionService, comment.CommentService, series.SeriesService, note.Service, media.UploadService,
 		roadmap.Service, roadmap.RelationService, content.ProjectService, newMCPOperatorResolver(gormrepo.NewUserRepository(db)))
 	codeRunner := NewCodeRunnerContainer(rdb, policies, cfg.CodeRunner)

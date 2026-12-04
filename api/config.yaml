@@ -40,6 +40,21 @@ kite_auth_token: ""
 # env: MUSIC_CREDENTIAL_KEY（至少 32 字节；更换后需重新扫码）
 music_credential_key: ""
 
+# ── 简历 PDF 无头渲染服务（可选，T2）─────────
+resume_pdf:
+  # env: RESUME_PDF_RENDERER_URL（内网服务地址，如 http://resume-renderer:3100；留空禁用服务端导出）
+  renderer_url: ""
+  # env: RESUME_PDF_RENDERER_TOKEN（内网 Bearer 共享密钥，禁止写入本文件）
+  renderer_token: ""
+  # env: RESUME_PDF_TIMEOUT_SECS（单次渲染硬超时秒数）
+  timeout_secs: 15
+  # env: RESUME_PDF_CACHE_TTL_DAYS（发布版 PDF 缓存天数）
+  cache_ttl_days: 30
+  # env: RESUME_PDF_CACHE_DIR（独立私有缓存目录，禁止位于公开 upload_dir 下）
+  cache_dir: cache/resumes-pdf
+  # env: RESUME_PDF_RENDERER_VERSION（模板/渲染器缓存版本，升级时递增失效旧缓存）
+  renderer_version: "1.0.0"
+
 # ── 数据库 ──────────────────────────────────
 database:
   # env: DATABASE_HOST

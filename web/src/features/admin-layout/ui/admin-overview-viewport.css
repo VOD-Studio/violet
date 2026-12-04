@@ -1,3 +1,10 @@
+/* 后台统一使用无衬线字体（含挂在 body 下的抽屉、弹层与下拉菜单），避免切换栏目时跳回前台宋体。 */
+:root[data-admin-shell],
+[data-admin-shell] {
+	--font-sans: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+	font-family: var(--font-sans);
+}
+
 .admin-overview-viewport {
 	--overview-canvas: color-mix(in oklab, var(--muted) 40%, var(--background));
 	--overview-toolbar-height: 4rem;

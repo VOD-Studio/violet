@@ -96,6 +96,20 @@ func TestValidateRejectsNegativeBotMediaLimit(t *testing.T) {
 	}
 }
 
+func TestValidateRejectsResumePDFCacheInsideUploadDir(t *testing.T) {
+	cfg := validTestConfig()
+	cfg.UploadDir = "uploads"
+	cfg.ResumePDF.CacheDir = "uploads/resumes-pdf"
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("PDF 缓存目录落在公开 upload_dir 下应校验失败")
+	}
+
+	cfg.ResumePDF.CacheDir = "cache/resumes-pdf"
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("独立私有 PDF 缓存目录应通过校验: %v", err)
+	}
+}
+
 func validTestConfig() Config {
 	return Config{
 		Database: DatabaseConfig{

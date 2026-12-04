@@ -607,10 +607,100 @@ a.ad-it{text-decoration:none}
 .ai-btn.dng-solid{background:var(--danger);color:#fff}
 .ai-btn[aria-disabled="true"]{opacity:.45;pointer-events:none}
 @keyframes rr-float{from{opacity:0;transform:translateY(-6px)}}
-@media (max-width:860px){.rr-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.pg-two{grid-template-columns:minmax(0,1fr)}}
+.rr-sum{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.rr-sum > span{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:999px;background:var(--card);font-size:13px;color:var(--fg2);white-space:nowrap}
+.rr-sum b{font-size:14px;font-weight:600;color:var(--fg)}
+.rr-sum > span.warn{background:color-mix(in oklab,var(--danger) 10%,var(--card));color:var(--danger)}
+.rr-sum > span.warn b{color:var(--danger)}
+.rr-sum .pg-dot{margin-right:0;vertical-align:0}
+.rr-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:10px 0 12px}
+.rr-q{width:260px;max-width:100%}
+.rr-q:focus-within{box-shadow:0 0 0 1px var(--fg),0 0 0 4px color-mix(in oklab,var(--violet) 22%,transparent)}
+.rr-q input::-webkit-search-cancel-button{opacity:.6}
+.rr-scroll{overflow-x:auto;margin:0 -4px;padding:4px}
+.rr-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.rr-rowact{display:inline-flex;gap:4px}
+.rr-flagt{display:flex;align-items:center;gap:5px;margin-top:2px;font-size:12px;color:var(--danger)}
+.rr-flagt svg,.rr-warn svg{flex:none}
+.rr-warn{display:flex;align-items:flex-start;gap:8px;margin:12px 0 0;padding:10px 12px;border-radius:10px;background:color-mix(in oklab,var(--danger) 9%,var(--card));font-size:12.5px;line-height:1.55;color:var(--danger)}
+.rr-warn svg{margin-top:2px}
+.pg-tbl tr.rr-empty td{padding:28px 10px;text-align:center;font-size:13px;color:var(--muted);white-space:normal}
+.pg-tbl tr.rr-empty:hover td{background:none}
+.pg-tbl tr.rr-empty .ai-btn{margin-left:10px}
+.pg-dlg:focus{outline:none}
+.rr-tag.vi{background:var(--violet-soft);color:var(--violet-ink)}
+.rs-tabs{display:flex;gap:4px;width:max-content;max-width:100%;margin-top:18px;padding:3px;border-radius:999px;background:var(--sunk);overflow-x:auto}
+.rs-tabs button{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 16px;border:0;border-radius:999px;background:transparent;font:500 13.5px inherit;font-family:inherit;color:var(--muted);cursor:pointer;white-space:nowrap;transition:background-color .16s,color .16s}
+.rs-tabs button:hover{color:var(--fg)}
+.rs-tabs button.on{background:var(--card);color:var(--fg);box-shadow:0 1px 3px rgb(0 0 0 / .08)}
+.rs-tabs em{font-style:normal;font-size:11.5px;font-family:"Maple Mono",ui-monospace,monospace;opacity:.75}
+.rs-tabs em.warn{color:var(--danger);opacity:1}
+.pg-wrap.rs-panel{margin-top:12px}
+.pg-two > .pg-card + .pg-card{margin-top:0}
+.rs-panel .rr-num{padding:10px 12px}
+.rs-mem{display:inline-flex;align-items:center;gap:10px;margin:-4px -6px;padding:4px 6px;border:0;border-radius:10px;background:transparent;text-align:left;font-family:inherit;color:var(--fg);cursor:pointer;transition:background-color .16s}
+.rs-mem:hover{background:var(--tint)}
+.rs-mem b{display:block;font-size:14px;font-weight:600;line-height:1.35}
+.rs-mem small{display:block;font-size:12px;color:var(--muted);line-height:1.35}
+.rs-sub{display:block;margin-top:2px;font-size:12px;color:var(--muted)}
+.rs-muted{color:var(--muted)}
+.rs-meter{display:block;width:72px;height:3px;margin-top:6px;border-radius:999px;background:var(--rule);overflow:hidden}
+.rs-meter i{display:block;height:100%;border-radius:999px;background:var(--fg)}
+.rs-st{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--fg2);white-space:nowrap}
+.rs-st i{width:7px;height:7px;border-radius:50%;background:var(--muted);opacity:.6}
+.rs-st.ok i{background:var(--ok);opacity:1}
+.rs-st.warn{color:var(--danger)}.rs-st.warn i{background:var(--danger);opacity:1}
+.rs-st.off{color:var(--muted)}
+.pg-tbl tr.rs-cur td{background:var(--tint)}
+.rs-foot{margin:12px 2px 0;font-size:12px;color:var(--muted)}
+.rs-meters{display:flex;flex-direction:column;gap:12px}
+.rs-meters > div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:4px 10px;font-size:13px}
+.rs-meters span{color:var(--muted)}
+.rs-meters b{font-weight:500}
+.rs-meters .rr-bar{grid-column:1/-1;margin-top:0}
+.rs-fonts{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+.rs-fonts li{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:999px;background:var(--sunk);font-size:12.5px;color:var(--fg2)}
+.rs-fonts svg{color:var(--ok)}
+.rs-dl{margin:12px 0 0}
+.rs-dl > div{display:grid;grid-template-columns:170px minmax(0,1fr);gap:10px;padding:8px 0;box-shadow:inset 0 1px 0 var(--line2);font-size:13px}
+.rs-dl dt{color:var(--muted)}
+.rs-dl dd{margin:0}
+.rr-kpis.rs-k3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.rs-scrim{position:fixed;inset:0;z-index:60;background:rgb(20 18 30 / .14);animation:ai-in .2s var(--ease) both}
+.rs-sheet{position:fixed;top:0;right:0;bottom:0;z-index:61;display:flex;flex-direction:column;width:min(520px,100%);background:var(--card);box-shadow:0 16px 48px rgb(0 0 0 / .12);animation:rs-in .28s var(--ease) both}
+.rs-sheet:focus{outline:none}
+@keyframes rs-in{from{transform:translateX(24px);opacity:0}}
+.rs-shd{display:flex;align-items:center;gap:12px;padding:20px 24px 16px;box-shadow:inset 0 -1px 0 var(--line2)}
+.rs-shd h2{margin:0;font-size:18px;font-weight:600;line-height:1.3}
+.rs-shd p{margin:2px 0 0;font-size:12.5px;color:var(--muted)}
+.rs-shb{flex:1;min-height:0;overflow-y:auto;padding:18px 24px 24px}
+.rs-shf{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 24px;box-shadow:inset 0 1px 0 var(--line2)}
+.rs-sec + .rs-sec{margin-top:22px}
+.rs-sec > h3{display:flex;align-items:baseline;gap:8px;margin:0 0 8px;font-size:13px;font-weight:600;color:var(--muted)}
+.rs-sec > h3 span{font-size:12px;font-weight:400}
+.rs-box{padding:14px;border-radius:12px;background:var(--sunk)}
+.rs-box .rr-doc{font-size:14px}
+.rs-box-down{background:color-mix(in oklab,var(--danger) 7%,var(--sunk))}
+.rs-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.rs-empty{margin:0;padding:12px 14px;border-radius:12px;background:var(--sunk);font-size:13px}
+.rs-list{margin:0;padding:0;list-style:none}
+.rs-list li{display:grid;grid-template-columns:minmax(0,1fr) auto 56px;align-items:center;gap:10px;padding:9px 2px;font-size:13.5px}
+.rs-list li + li{box-shadow:inset 0 1px 0 var(--line2)}
+.rs-list li > .rr-mono:last-child{text-align:right;font-size:12px}
+.rs-links li{grid-template-columns:28px minmax(0,1fr) auto}
+.rs-links b{display:block;font-size:13.5px;font-weight:600}
+.rs-links small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--muted)}
+.rs-lic{display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:8px;background:var(--sunk);color:var(--fg2)}
+.rs-links li.rs-dead{opacity:.55}
+.rs-hist li{grid-template-columns:92px minmax(0,1fr)}
+.rs-hist li > .rr-mono:first-child{font-size:12px}
+.rs-cons{margin:0 0 14px;padding-left:18px;font-size:13px;line-height:1.6;color:var(--fg2)}
+.rs-cons li + li{margin-top:4px}
+.pg-scrim.rs-top{z-index:80}
+@media (max-width:860px){.rr-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.pg-two{grid-template-columns:minmax(0,1fr)}.ai-hd{flex-wrap:wrap}.rr-sum{justify-content:flex-start}.rr-q{width:100%}.rr-kpis.rs-k3{grid-template-columns:repeat(3,minmax(0,1fr))}.rs-dl > div{grid-template-columns:minmax(0,1fr)}}
 </style>
 </helmet>
-<div style="{{vars}}position:relative;overflow:clip;width:1440px;min-height:1100px;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font-family:Inter,'PingFang SC','Noto Sans SC','Microsoft YaHei',sans-serif;font-size:15px;line-height:1.8">
+<div style="{{vars}}position:relative;overflow:clip;width:1440px;min-height:1300px;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font-family:Inter,'PingFang SC','Noto Sans SC','Microsoft YaHei',sans-serif;font-size:15px;line-height:1.8">
 <div class="paper-l" style="display:{{showLight}}"></div>
 <div class="paper-d" style="display:{{showDark}}"></div>
 
@@ -660,164 +750,421 @@ a.ad-it{text-decoration:none}
     <a class="vs-fcx" href="{{vsFly.cx.href}}" tabindex="{{vsFlyTab}}"><b>{{vsFly.cx.k}}</b><span>{{vsFly.cx.title}}</span><svg class="vs-ic" width="14" height="14" aria-hidden="true"><use href="#vsi-arrow-right"></use></svg></a>
   </div>
 </aside><main class="ad-main ai">
-  <div class="ai-hd"><div><h1>简历</h1><p>站点 /resume 指向谁、每人能建几份、PDF 渲染服务是否健康；违规的公开简历在这里紧急下架。</p></div></div>
-  <div class="pg-wrap">
+  <div class="ai-hd"><div><h1>简历</h1><p>成员的公开主简历与私密链接、份数配额和 PDF 渲染服务。需要 <span class="rr-mono">resume:manage</span> 权限。</p></div>
+    <div class="rr-sum" aria-label="概况">
+      <span><b class="rr-mono">{{rsPubN}}</b>份公开主简历</span>
+      <span><b class="rr-mono">{{rsLinkN}}</b>条私密链接有效</span>
+      <span class="{{rsSumFlagCls}}"><b class="rr-mono">{{rsFlagN}}</b>需留意</span>
+      <span><i class="pg-dot {{rrRenDot}}"></i>渲染{{rrRenState}}</span>
+    </div>
+  </div>
+  <div class="rs-tabs" role="tablist" aria-label="简历后台" onKeyDown="{{rsTabKey}}">
+    <sc-for list="{{rsTabs}}" as="t" hint-placeholder-count="3"><button class="{{t.cls}}" role="tab" id="{{t.id}}" aria-selected="{{t.on}}" aria-controls="{{t.panel}}" tabindex="{{t.tab}}" onClick="{{t.go}}">{{t.t}}<sc-if value="{{t.hasN}}" hint-placeholder-val="{{ false }}"><em class="{{t.ncls}}">{{t.n}}</em></sc-if></button></sc-for>
+  </div>
+  <sc-if value="{{rsTabM}}" hint-placeholder-val="{{ true }}"><div class="pg-wrap rs-panel" role="tabpanel" id="rs-p-m" aria-labelledby="rs-t-m">
     <div class="pg-two">
       <div class="pg-card">
         <h3>站点简历入口<span class="rr-mono">/resume</span></h3>
-        <p>访客打开 xunrua.top/resume 时看到这位成员的公开主简历。</p>
+        <p>访客打开 xunrua.top/resume 时，看到这位成员的公开主简历。</p>
         <div class="rr-bind" data-rr-pop="1">
           <button class="rr-who" onClick="{{rrToggleBind}}" aria-expanded="{{rrBindOpen}}" aria-haspopup="listbox">
-            <sc-if value="{{rrBound.img}}" hint-placeholder-val="{{ true }}"><img src="{{rrBound.img}}" alt=""></sc-if>
-            <sc-if value="{{rrBound.none}}" hint-placeholder-val="{{ false }}"><i class="rr-noav"></i></sc-if>
+            <sc-if value="{{rrBound.img}}" hint-placeholder-val="{{ true }}"><img class="k-av" src="{{rrBound.img}}" alt="" style="width:32px;height:32px"></sc-if><sc-if value="{{rrBound.none}}" hint-placeholder-val="{{ false }}"><span class="k-av" style="width:32px;height:32px;font-size:13px" aria-hidden="true">{{rrBound.letter}}</span></sc-if>
             <span><b>{{rrBound.name}}</b><small>{{rrBound.doc}}</small></span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin-left:auto;color:var(--muted)"><path d="M6 9l6 6 6-6"></path></svg>
+            <span style="margin-left:auto;display:inline-flex;color:var(--muted)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></span>
           </button>
           <sc-if value="{{rrBindOpen}}" hint-placeholder-val="{{ false }}">
-            <div class="rr-pop" role="listbox" aria-label="选择成员">
+            <div class="rr-pop rs-pop" role="listbox" aria-label="选择成员">
               <sc-for list="{{rrCands}}" as="c" hint-placeholder-count="4">
                 <button class="rr-opt {{c.cls}}" role="option" aria-selected="{{c.on}}" onClick="{{c.pick}}">
-                  <sc-if value="{{c.img}}" hint-placeholder-val="{{ true }}"><img src="{{c.img}}" alt=""></sc-if>
-                  <sc-if value="{{c.none}}" hint-placeholder-val="{{ false }}"><i class="rr-noav"></i></sc-if>
+                  <sc-if value="{{c.img}}" hint-placeholder-val="{{ true }}"><img class="k-av" src="{{c.img}}" alt="" style="width:32px;height:32px"></sc-if><sc-if value="{{c.none}}" hint-placeholder-val="{{ false }}"><span class="k-av" style="width:32px;height:32px;font-size:13px" aria-hidden="true">{{c.letter}}</span></sc-if>
                   <span><b>{{c.name}}</b><small>{{c.doc}}</small></span>
-                  <sc-if value="{{c.isOn}}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin-left:auto"><path d="M20 6 9 17l-5-5"></path></svg></sc-if>
+                  <sc-if value="{{c.isOn}}" hint-placeholder-val="{{ false }}"><span style="margin-left:auto;display:inline-flex"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span></sc-if>
                 </button>
               </sc-for>
-              <div class="rr-popf">只列出已有公开主简历的成员</div>
+              <div class="rr-popf">只列出公开主简历正常的成员</div>
             </div>
           </sc-if>
         </div>
+        <div class="rr-hint" style="margin-top:10px">只列出公开主简历正常的成员；选「不设置」时 /resume 显示未公开</div>
+        <sc-if value="{{rrBoundDown}}" hint-placeholder-val="{{ false }}"><p class="rr-warn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4"></path><path d="M12 17h.01"></path><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path></svg>这份简历已下架，/resume 现在显示「这里还没有公开的简历」。换一位成员，或在成员详情里恢复公开。</p></sc-if>
       </div>
       <div class="pg-card">
-        <h3>每人份数上限</h3>
-        <p>成员在「我的简历」里最多能建几份，已有的不受影响。</p>
+        <h3>默认份数上限</h3>
+        <p>成员在「我的简历」里最多能建几份，已有的简历不受影响。</p>
         <div class="rr-num">
-          <button class="ai-ib" onClick="{{rrDec}}" aria-label="减少"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
-          <output class="rr-mono" aria-live="polite">{{rrQuota}}</output>
-          <button class="ai-ib" onClick="{{rrInc}}" aria-label="增加"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
-          <span class="rr-hint">份</span>
-          <sc-if value="{{rrQuotaDirty}}" hint-placeholder-val="{{ false }}"><span style="margin-left:auto;display:flex;gap:6px"><button class="ai-btn sm" onClick="{{rrQuotaReset}}">还原</button><button class="ai-btn sm pri" onClick="{{rrQuotaSave}}">保存</button></span></sc-if>
+          <button class="ai-ib" onClick="{{rsDefDec}}" aria-label="减少默认份数" aria-disabled="{{rsDefDecDis}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+          <output class="rr-mono" aria-live="polite">{{rsDef}}</output>
+          <button class="ai-ib" onClick="{{rsDefInc}}" aria-label="增加默认份数" aria-disabled="{{rsDefIncDis}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+          <span class="rr-hint">份 · 1 到 20</span>
+          <sc-if value="{{rsDefDirty}}" hint-placeholder-val="{{ false }}"><span style="margin-left:auto;display:flex;gap:6px"><button class="ai-btn sm" onClick="{{rsDefReset}}">还原</button><button class="ai-btn sm pri" onClick="{{rsDefSave}}">保存</button></span></sc-if>
         </div>
-        <div class="rr-hint" style="margin-top:10px"><span class="rr-mono">23</span> 位成员在用，共 <span class="rr-mono">41</span> 份；最多的一位有 <span class="rr-mono">5</span> 份</div>
+        <div class="rr-hint" style="margin-top:10px">{{rsDefNote}}</div>
       </div>
     </div>
 
     <div class="pg-card" style="margin-top:12px">
-      <h3>PDF 渲染服务<span><i class="pg-dot {{rrRenDot}}"></i>{{rrRenState}}</span></h3>
-      <p>resume-renderer · Chromium 131 · 渲染器 v1.2.0 · 只在内网接收 API 的请求</p>
-      <div class="rr-kpis">
-        <div><b class="rr-mono">37</b><span>今日渲染</span></div>
-        <div><b class="rr-mono">81%</b><span>缓存命中</span></div>
-        <div><b class="rr-mono">{{rrQueue}}</b><span>队列 / 并发上限</span></div>
-        <div><b class="rr-mono">2.4 s</b><span>平均用时</span></div>
-        <div><b class="rr-mono">412 MB</b><span>内存 · 上限 1 GB</span><i class="rr-bar"><i style="width:40%"></i></i></div>
+      <h3>成员的简历<span>{{rsMembersN}} 位成员建过简历</span></h3>
+      <div class="rr-tools">
+        <div class="pg-sv" role="group" aria-label="筛选成员"><sc-for list="{{rsFilters}}" as="f" hint-placeholder-count="5"><button class="{{f.cls}}" onClick="{{f.pick}}" aria-pressed="{{f.on}}">{{f.t}}<em>{{f.n}}</em></button></sc-for></div>
+        <label class="pg-q rr-q"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg><input type="search" value="{{rsKwV}}" onInput="{{rsOnKw}}" placeholder="搜索成员或简历标题" aria-label="搜索成员或简历标题"></label>
       </div>
-      <div class="rr-life">已渲染 <span class="rr-mono">146</span> 次，达到 <span class="rr-mono">200</span> 次或内存超过 <span class="rr-mono">800 MB</span> 时平滑重启 · 上次重启 <span class="rr-mono">2</span> 小时前</div>
+      <div class="rr-scroll">
+      <table class="pg-tbl rs-tbl">
+        <thead><tr><th>成员</th><th>公开主简历</th><th>份数</th><th>私密链接</th><th style="text-align:right">本月浏览 · 下载</th><th>状态</th><th><span class="rr-sr">操作</span></th></tr></thead>
+        <tbody>
+          <sc-for list="{{rsRows}}" as="r" hint-placeholder-count="6">
+            <tr class="{{r.cls}}">
+              <td><button class="rs-mem" onClick="{{r.open}}" aria-label="{{r.openLabel}}"><sc-if value="{{r.img}}" hint-placeholder-val="{{ true }}"><img class="k-av" src="{{r.img}}" alt="" style="width:32px;height:32px"></sc-if><sc-if value="{{r.none}}" hint-placeholder-val="{{ false }}"><span class="k-av" style="width:32px;height:32px;font-size:13px" aria-hidden="true">{{r.letter}}</span></sc-if><span><b>{{r.name}}</b><small class="rr-mono">@{{r.u}} · {{r.role}}</small></span></button></td>
+              <td>
+                <sc-if value="{{r.hasPub}}" hint-placeholder-val="{{ true }}"><span class="rr-doc">{{r.doc}}</span><sc-if value="{{r.site}}" hint-placeholder-val="{{ false }}"><span class="rr-tag ac">/resume</span></sc-if><small class="rs-sub">{{r.tpl}} · 第 {{r.ver}} 版 · {{r.at}} 发布</small></sc-if>
+                <sc-if value="{{r.noPub}}" hint-placeholder-val="{{ false }}"><span class="rs-muted">{{r.noPubT}}</span></sc-if>
+                <sc-if value="{{r.showFlag}}" hint-placeholder-val="{{ false }}"><small class="rr-flagt"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4"></path><path d="M12 17h.01"></path><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path></svg>{{r.flag}}</small></sc-if>
+                <sc-if value="{{r.down}}" hint-placeholder-val="{{ false }}"><small class="rr-down">{{r.downT}}</small></sc-if>
+              </td>
+              <td><span class="rr-mono">{{r.used}} / {{r.quota}}</span><sc-if value="{{r.own}}" hint-placeholder-val="{{ false }}"><span class="rr-tag" style="margin-left:6px">单独</span></sc-if><span class="rs-meter" aria-hidden="true"><i style="{{r.meter}}"></i></span></td>
+              <td><span class="rr-mono">{{r.links}}</span> <span class="rs-muted">条有效</span></td>
+              <td class="rr-mono" style="text-align:right">{{r.views}} · {{r.dl}}</td>
+              <td><span class="rs-st {{r.stc}}"><i></i>{{r.stT}}</span></td>
+              <td><span class="rr-rowact"><sc-if value="{{r.canTake}}" hint-placeholder-val="{{ false }}"><button class="ai-btn sm dng" onClick="{{r.take}}" aria-label="{{r.takeLabel}}">下架</button></sc-if><button class="ai-btn sm" onClick="{{r.open}}" aria-label="{{r.openLabel}}">详情</button></span></td>
+            </tr>
+          </sc-for>
+          <sc-if value="{{rsNoRows}}" hint-placeholder-val="{{ false }}"><tr class="rr-empty"><td colspan="7">{{rsEmptyT}}<sc-if value="{{rsCanClear}}" hint-placeholder-val="{{ false }}"><button class="ai-btn sm" onClick="{{rsClear}}">清除筛选</button></sc-if></td></tr></sc-if>
+        </tbody>
+      </table>
+      </div>
+      <p class="rs-foot">后台只显示简历标题、状态和统计，不显示正文与工作稿；联系方式按成员的公开脱敏设置处理。</p>
+    </div>
+  </div></sc-if>
+  <sc-if value="{{rsTabR}}" hint-placeholder-val="{{ false }}"><div class="pg-wrap rs-panel" role="tabpanel" id="rs-p-r" aria-labelledby="rs-t-r">
+    <div class="pg-card">
+      <h3>resume-renderer<span><i class="pg-dot {{rrRenDot}}"></i>{{rrRenState}}</span></h3>
+      <p>渲染器 v1.2.0 · Chromium 131 · Playwright 常驻进程 · 部署在无外网出口的内网，只接收 API 的请求；头像由 API 校验后内联，渲染器不发起任何网络请求。</p>
+      <div class="rr-kpis">
+        <div><b class="rr-mono">61</b><span>今日导出</span></div>
+        <div><b class="rr-mono">81%</b><span>缓存命中</span></div>
+        <div><b class="rr-mono">12</b><span>合并的并发请求</span></div>
+        <div><b class="rr-mono">2.4 s</b><span>平均用时 · P95 5.8 s</span></div>
+        <div><b class="rr-mono">1</b><span>今日失败</span></div>
+      </div>
       <div class="rr-acts">
         <button class="ai-btn" onClick="{{rrProbe}}" aria-disabled="{{rrProbing}}">{{rrProbeT}}</button>
-        <sc-if value="{{rrProbeRes}}" hint-placeholder-val="{{ false }}"><span class="rr-ok"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>{{rrProbeRes}}</span></sc-if>
+        <sc-if value="{{rrProbeRes}}" hint-placeholder-val="{{ false }}"><span class="rr-ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>{{rrProbeRes}}</span></sc-if>
         <span style="margin-left:auto;display:flex;gap:6px;align-items:center">
-          <sc-if value="{{rrRestartAsk}}" hint-placeholder-val="{{ false }}"><span class="rr-hint">正在渲染的请求会排到重启之后</span><button class="ai-btn sm" onClick="{{rrRestartNo}}">取消</button><button class="ai-btn sm dng" onClick="{{rrRestartYes}}">重启</button></sc-if>
-          <sc-if value="{{rrRestartIdle}}" hint-placeholder-val="{{ true }}"><button class="ai-btn sm" onClick="{{rrRestartGo}}">立即重启</button></sc-if>
+          <sc-if value="{{rrRestartAsk}}" hint-placeholder-val="{{ false }}"><span class="rr-hint">进行中的渲染会先完成，新请求排到重启之后</span><button class="ai-btn sm" onClick="{{rrRestartNo}}">取消</button><button class="ai-btn sm dng" onClick="{{rrRestartYes}}">平滑重启</button></sc-if>
+          <sc-if value="{{rrRestartIdle}}" hint-placeholder-val="{{ true }}"><button class="ai-btn sm" onClick="{{rrRestartGo}}" aria-disabled="{{rrRestartDis}}">平滑重启</button></sc-if>
         </span>
       </div>
-      <div class="rr-log">
-        <div><span class="rr-mono">12.02 18:14</span><span class="rr-tag warn">超时</span><span>单次渲染超过 20 秒，已终止并释放页面；用户重试后成功</span></div>
-        <div><span class="rr-mono">12.01 09:02</span><span class="rr-tag">限流</span><span>resume-pdf-render 触发 3 次，同一用户 1 分钟内反复导出未命中缓存的版本</span></div>
+    </div>
+    <div class="pg-two" style="margin-top:12px">
+      <div class="pg-card">
+        <h3>实例</h3>
+        <p>每次渲染使用独立的 BrowserContext，用完即销毁。</p>
+        <div class="rs-meters">
+          <div><span>并发</span><b class="rr-mono">{{rsConc}} / 4</b><i class="rr-bar"><i style="{{rsConcBar}}"></i></i></div>
+          <div><span>排队</span><b class="rr-mono">0 / 16</b><i class="rr-bar"><i style="width:0%"></i></i></div>
+          <div><span>内存</span><b class="rr-mono">412 MB / 1 GB</b><i class="rr-bar"><i style="width:40%"></i></i></div>
+          <div><span>距滚动重启</span><b class="rr-mono">{{rsLife}} / 200 次</b><i class="rr-bar"><i style="{{rsLifeBar}}"></i></i></div>
+        </div>
+        <div class="rr-life">渲染满 <span class="rr-mono">200</span> 次或内存超过 <span class="rr-mono">800 MB</span> 时平滑重启 · 上次重启 {{rsLastRestart}}</div>
+      </div>
+      <div class="pg-card">
+        <h3>字体与限制</h3>
+        <p>中文矢量可选字依赖预装字体；超过限制的请求直接返回明确错误。</p>
+        <ul class="rs-fonts">
+          <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>Noto Sans CJK SC</li><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>Noto Serif CJK SC</li><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>Inter</li><li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>JetBrains Mono</li>
+        </ul>
+        <dl class="rs-dl">
+          <div><dt>单次硬超时</dt><dd class="rr-mono">20 s</dd></div>
+          <div><dt>页数上限</dt><dd class="rr-mono">12 页</dd></div>
+          <div><dt>限流 <span class="rr-mono">resume-pdf-render</span></dt><dd>每人每分钟 <span class="rr-mono">6</span> 次，只计未命中缓存的渲染</dd></div>
+        </dl>
       </div>
     </div>
-
     <div class="pg-card" style="margin-top:12px">
-      <h3>公开中的简历<span>{{rrPubN}} 份</span></h3>
-      <div style="overflow-x:auto">
+      <h3>导出缓存<span>resume_pdf_exports · 对象存储</span></h3>
+      <p>按 sha256(内容 + 模板 + 主题 + 脱敏 + 渲染器版本) 寻址；同一键的并发请求合并为一次渲染。升级渲染器版本后旧缓存自然失效，不需要手动清空。</p>
+      <div class="rr-kpis rs-k3">
+        <div><b class="rr-mono">1,284</b><span>缓存文件</span></div>
+        <div><b class="rr-mono">2.3 GB</b><span>占用</span></div>
+        <div><b class="rr-mono">0.1 s</b><span>命中时返回用时</span></div>
+      </div>
+    </div>
+    <div class="pg-card" style="margin-top:12px">
+      <h3>最近事件</h3>
+      <div class="rr-log">
+        <sc-for list="{{rsEvents}}" as="e" hint-placeholder-count="4"><div><span class="rr-mono">{{e.at}}</span><span class="rr-tag {{e.cls}}">{{e.tag}}</span><span>{{e.t}}</span></div></sc-for>
+      </div>
+    </div>
+  </div></sc-if>
+  <sc-if value="{{rsTabA}}" hint-placeholder-val="{{ false }}"><div class="pg-wrap rs-panel" role="tabpanel" id="rs-p-a" aria-labelledby="rs-t-a">
+    <div class="pg-card">
+      <h3>审计记录<span>resume:manage 的每次操作都会留下记录，不能删除</span></h3>
+      <div class="rr-tools">
+        <div class="pg-sv" role="group" aria-label="筛选记录"><sc-for list="{{rsAFilters}}" as="f" hint-placeholder-count="5"><button class="{{f.cls}}" onClick="{{f.pick}}" aria-pressed="{{f.on}}">{{f.t}}</button></sc-for></div>
+      </div>
+      <div class="rr-scroll">
       <table class="pg-tbl">
-        <thead><tr><th>成员</th><th>简历</th><th>模板</th><th>发布</th><th>PDF</th><th style="text-align:right">本月浏览</th><th></th></tr></thead>
+        <thead><tr><th>时间</th><th>操作人</th><th>操作</th><th>对象</th><th>原因与说明</th></tr></thead>
         <tbody>
-          <sc-for list="{{rrRows}}" as="r" hint-placeholder-count="4">
-            <tr class="{{r.cls}}">
-              <td><span class="pg-who"><sc-if value="{{r.img}}" hint-placeholder-val="{{ true }}"><img src="{{r.img}}" alt=""></sc-if><sc-if value="{{r.none}}" hint-placeholder-val="{{ false }}"><i class="rr-noav" style="width:24px;height:24px"></i></sc-if><span>{{r.name}}</span></span></td>
-              <td><span class="rr-doc">{{r.doc}}</span><sc-if value="{{r.site}}" hint-placeholder-val="{{ false }}"><span class="rr-tag ac">/resume</span></sc-if><sc-if value="{{r.down}}" hint-placeholder-val="{{ false }}"><small class="rr-down">{{r.downT}}</small></sc-if></td>
-              <td>{{r.tpl}}</td>
-              <td class="rr-mono">{{r.at}}</td>
-              <td>{{r.pdf}}</td>
-              <td class="rr-mono" style="text-align:right">{{r.views}}</td>
-              <td>
-                <sc-if value="{{r.live}}" hint-placeholder-val="{{ true }}"><span style="display:inline-flex;gap:4px"><a class="ai-btn sm" href="ResumePublic.dc.html">查看</a><button class="ai-btn sm dng" onClick="{{r.take}}">下架</button></span></sc-if>
-                <sc-if value="{{r.down}}" hint-placeholder-val="{{ false }}"><a class="ai-btn sm" href="AdminSystem.dc.html">审计日志</a></sc-if>
-              </td>
-            </tr>
+          <sc-for list="{{rsAudit}}" as="a" hint-placeholder-count="6">
+            <tr><td class="rr-mono" style="white-space:nowrap">{{a.at}}</td><td>{{a.by}}</td><td><span class="rr-tag {{a.cls}}">{{a.act}}</span></td><td>{{a.obj}}</td><td class="rs-muted" style="text-align:left;white-space:normal">{{a.note}}</td></tr>
           </sc-for>
         </tbody>
       </table>
       </div>
     </div>
-  </div>
+  </div></sc-if>
+  <sc-if value="{{rsSheetOpen}}" hint-placeholder-val="{{ false }}"><div class="rs-scrim" onClick="{{rsClose}}"></div>
+  <aside class="rs-sheet" role="dialog" aria-modal="true" aria-labelledby="rs-sh-t" tabindex="-1" ref="{{rsSheetRef}}">
+    <div class="rs-shd">
+      <sc-if value="{{rsM.img}}" hint-placeholder-val="{{ true }}"><img class="k-av" src="{{rsM.img}}" alt="" style="width:44px;height:44px"></sc-if><sc-if value="{{rsM.none}}" hint-placeholder-val="{{ false }}"><span class="k-av" style="width:44px;height:44px;font-size:18px" aria-hidden="true">{{rsM.letter}}</span></sc-if>
+      <div style="flex:1;min-width:0"><h2 id="rs-sh-t">{{rsM.name}}</h2><p class="rr-mono">@{{rsM.u}} · {{rsM.role}} · {{rsM.since}} 加入</p></div>
+      <button class="ai-ib" onClick="{{rsClose}}" aria-label="关闭成员详情"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button>
+    </div>
+    <div class="rs-shb">
+      <sc-if value="{{rsM.showFlag}}" hint-placeholder-val="{{ false }}"><p class="rr-warn" style="margin:0 0 16px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4"></path><path d="M12 17h.01"></path><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path></svg>{{rsM.flag}}</p></sc-if>
 
-  <sc-if value="{{rrTakeOpen}}" hint-placeholder-val="{{ false }}"><div class="pg-scrim" onClick="{{rrTakeClose}}"><div class="pg-dlg" role="alertdialog" aria-modal="true" aria-label="下架简历" onClick="{{pgStop}}">
-    <h3>下架「{{rrTakeDoc}}」</h3>
-    <p>公开页和这份简历的私密链接立即停用，成员会收到通知。操作人和原因写入审计日志。</p>
-    <div class="ai-f" style="margin-top:0"><span>原因</span>
-      <div class="pg-sv"><sc-for list="{{rrReasons}}" as="x" hint-placeholder-count="4"><button class="{{x.cls}}" onClick="{{x.pick}}" aria-pressed="{{x.on}}">{{x.t}}</button></sc-for></div>
+      <section class="rs-sec" aria-labelledby="rs-s1"><h3 id="rs-s1">公开主简历</h3>
+        <sc-if value="{{rsM.hasPub}}" hint-placeholder-val="{{ true }}"><div class="rs-box">
+          <b class="rr-doc">{{rsM.doc}}</b><sc-if value="{{rsM.site}}" hint-placeholder-val="{{ false }}"><span class="rr-tag ac">/resume</span></sc-if>
+          <small class="rs-sub">{{rsM.tpl}} · 第 {{rsM.ver}} 版 · {{rsM.at}} 发布 · 本月 {{rsM.views}} 次浏览</small>
+          <small class="rs-sub">公开脱敏：{{rsM.mask}} · PDF 下载{{rsM.pdfT}}</small>
+          <div class="rs-row"><a class="ai-btn sm" href="ResumePublic.dc.html"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg>查看公开页</a><span class="rr-mono rs-muted">/users/{{rsM.u}}/resume</span></div>
+        </div></sc-if>
+        <sc-if value="{{rsM.down}}" hint-placeholder-val="{{ false }}"><div class="rs-box rs-box-down">
+          <b class="rr-doc">{{rsM.downDoc}}</b><small class="rr-down">{{rsM.downT}}</small>
+          <small class="rs-sub">恢复后公开页重新可见；随下架停用的私密链接不会自动恢复，需要成员在编辑器里重新开启。</small>
+          <div class="rs-row"><button class="ai-btn sm" onClick="{{rsRestore}}">恢复公开</button></div>
+        </div></sc-if>
+        <sc-if value="{{rsM.noPub}}" hint-placeholder-val="{{ false }}"><p class="rs-muted rs-empty">没有公开主简历，只有工作稿或仅自己可见的版本。</p></sc-if>
+      </section>
+
+      <section class="rs-sec" aria-labelledby="rs-s2"><h3 id="rs-s2">全部简历<span class="rr-mono">{{rsM.used}} / {{rsM.quota}}</span></h3>
+        <ul class="rs-list"><sc-for list="{{rsM.docs}}" as="d" hint-placeholder-count="3"><li><span>{{d.t}}</span><span class="rr-tag {{d.cls}}">{{d.st}}</span><span class="rr-mono rs-muted">{{d.at}}</span></li></sc-for></ul>
+      </section>
+
+      <section class="rs-sec" aria-labelledby="rs-s3"><h3 id="rs-s3">私密链接<span class="rr-mono">{{rsM.links}} 条有效</span></h3>
+        <sc-if value="{{rsM.hasLinks}}" hint-placeholder-val="{{ true }}"><ul class="rs-list rs-links"><sc-for list="{{rsM.linkList}}" as="l" hint-placeholder-count="2"><li class="{{l.cls}}"><span class="rs-lic"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 17H7A5 5 0 0 1 7 7h2"></path><path d="M15 7h2a5 5 0 1 1 0 10h-2"></path><line x1="8" x2="16" y1="12" y2="12"></line></svg></span><span style="min-width:0"><b>{{l.t}}</b><small class="rr-mono">{{l.url}}</small><small>{{l.d}} · {{l.v}}</small></span><span class="rs-st {{l.stc}}"><i></i>{{l.st}}</span></li></sc-for></ul>
+        <p class="rr-hint" style="margin:8px 0 0">后台不能单独吊销链接；下架公开主简历时，这些链接一并停用。</p></sc-if>
+        <sc-if value="{{rsM.noLinks}}" hint-placeholder-val="{{ false }}"><p class="rs-muted rs-empty">{{rsM.noLinksT}}</p></sc-if>
+      </section>
+
+      <section class="rs-sec" aria-labelledby="rs-s4"><h3 id="rs-s4">份数上限</h3>
+        <div class="pg-sv" role="group" aria-label="份数上限"><button class="{{rsQ.followCls}}" aria-pressed="{{rsQ.followOn}}" onClick="{{rsQ.follow}}">跟随默认<em>{{rsDefSaved}} 份</em></button><button class="{{rsQ.ownCls}}" aria-pressed="{{rsQ.ownOn}}" onClick="{{rsQ.own}}">单独设置</button></div>
+        <sc-if value="{{rsQ.isOwn}}" hint-placeholder-val="{{ false }}"><div class="rr-num" style="margin-top:10px">
+          <button class="ai-ib" onClick="{{rsQ.dec}}" aria-label="减少" aria-disabled="{{rsQ.decDis}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+          <output class="rr-mono" aria-live="polite">{{rsQ.v}}</output>
+          <button class="ai-ib" onClick="{{rsQ.inc}}" aria-label="增加" aria-disabled="{{rsQ.incDis}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+          <span class="rr-hint">份 · 1 到 50</span>
+        </div></sc-if>
+        <sc-if value="{{rsQ.under}}" hint-placeholder-val="{{ false }}"><p class="rr-hint" style="margin:8px 0 0">已有 {{rsM.used}} 份，高于新上限；已有的保留，但不能再新建。</p></sc-if>
+        <sc-if value="{{rsQ.dirty}}" hint-placeholder-val="{{ false }}"><div class="rs-row"><button class="ai-btn sm" onClick="{{rsQ.reset}}">还原</button><button class="ai-btn sm pri" onClick="{{rsQ.save}}">保存</button></div></sc-if>
+      </section>
+
+      <section class="rs-sec" aria-labelledby="rs-s5"><h3 id="rs-s5">记录</h3>
+        <ul class="rs-list rs-hist"><sc-for list="{{rsM.hist}}" as="h" hint-placeholder-count="3"><li><span class="rr-mono rs-muted">{{h.at}}</span><span>{{h.t}}</span></li></sc-for></ul>
+      </section>
+    </div>
+    <sc-if value="{{rsM.canTake}}" hint-placeholder-val="{{ false }}"><div class="rs-shf">
+      <span class="rr-hint">下架会同时停用 {{rsM.links}} 条私密链接</span>
+      <button class="ai-btn dng" onClick="{{rsM.take}}">下架公开简历</button>
+    </div></sc-if>
+  </aside></sc-if>
+  <sc-if value="{{rrTakeOpen}}" hint-placeholder-val="{{ false }}"><div class="pg-scrim rs-top" onClick="{{rrTakeClose}}"><div class="pg-dlg" role="alertdialog" aria-modal="true" aria-labelledby="rr-dlg-t" aria-describedby="rr-dlg-d" tabindex="-1" ref="{{rrDlgRef}}" onClick="{{pgStop}}">
+    <h3 id="rr-dlg-t">下架「{{rrTakeDoc}}」</h3>
+    <p id="rr-dlg-d">{{rrTakeWho}} 的公开主简历会立即下线。</p>
+    <ul class="rs-cons"><sc-for list="{{rrTakeCons}}" as="c" hint-placeholder-count="3"><li>{{c.t}}</li></sc-for></ul>
+    <sc-if value="{{rrTakeFlag}}" hint-placeholder-val="{{ false }}"><p class="rr-warn" style="margin:0 0 14px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4"></path><path d="M12 17h.01"></path><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path></svg>{{rrTakeFlag}}</p></sc-if>
+    <div class="ai-f" style="margin-top:0"><span id="rr-dlg-r">原因</span>
+      <div class="pg-sv" role="group" aria-labelledby="rr-dlg-r"><sc-for list="{{rrReasons}}" as="x" hint-placeholder-count="4"><button class="{{x.cls}}" onClick="{{x.pick}}" aria-pressed="{{x.on}}">{{x.t}}</button></sc-for></div>
     </div>
     <label class="ai-f"><span>补充说明（成员能看到）</span><textarea rows="3" value="{{rrTakeNote}}" onInput="{{rrOnTakeNote}}" placeholder="例如：简历正文是代写广告，包含站外联系方式"></textarea></label>
-    <div class="act"><button class="ai-btn" onClick="{{rrTakeClose}}">取消</button><button class="ai-btn dng-solid" onClick="{{rrTakeDo}}" aria-disabled="{{rrNoReason}}">下架</button></div>
+    <div class="act"><button class="ai-btn" onClick="{{rrTakeClose}}">取消</button><button class="ai-btn dng-solid" onClick="{{rrTakeDo}}" aria-disabled="{{rrNoReason}}">下架并停用链接</button></div>
   </div></div></sc-if>
   <sc-if value="{{aiToast}}" hint-placeholder-val="{{ false }}"><div class="ai-toast" role="status">{{aiToast}}</div></sc-if>
 </main></div><sc-if value="{{ov_cmd}}" hint-placeholder-val="{{ false }}"><div class="k-ovl" ref="{{lockAll}}" style="align-items:flex-start;padding-top:120px"><div class="k-scr {{ph_cmd}}" style="background:rgb(20 16 14 / .18)" onClick="{{ovClose}}"></div><div class="k-pnl k-cmd {{ph_cmd}}" role="dialog" aria-label="搜索或跳转" style="width:560px;overflow:hidden"><div style="display:flex;align-items:center;gap:10px;height:52px;padding:0 16px;box-shadow:inset 0 -1px 0 var(--rule)"><span style="display:inline-flex;color:var(--muted)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5"></path></svg></span><input ref="{{focusCmd}}" value="{{q}}" onInput="{{setQ}}" placeholder="搜索文章、页面或命令" aria-label="搜索" style="flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:16px;color:var(--fg)"><kbd class="ad-kbd">Esc</kbd></div><div data-scroll="" style="max-height:380px;padding:6px"><div class="k-hlw" onMouseLeave="{{hlCmd.leave}}"><span class="k-hl" style="{{hlCmd.style}}"></span><sc-for list="{{cmds}}" as="c" hint-placeholder-count="8"><sc-if value="{{c.isL}}" hint-placeholder-val="{{ false }}"><div class="k-lbl">{{c.label}}</div></sc-if><sc-if value="{{c.isA}}" hint-placeholder-val="{{ false }}"><a class="k-mi" href="{{c.href}}" onMouseEnter="{{hlCmd.enter}}" style="text-decoration:none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 10 4 15l5 5M20 4v7a4 4 0 0 1-4 4H4"></path></svg>{{c.label}}<span class="k">{{c.k}}</span></a></sc-if><sc-if value="{{c.isB}}" hint-placeholder-val="{{ true }}"><button class="k-mi" onMouseEnter="{{hlCmd.enter}}" onClick="{{c.go}}"><sc-if value="{{c.isPage}}" hint-placeholder-val="{{ true }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 10 4 15l5 5M20 4v7a4 4 0 0 1-4 4H4"></path></svg></sc-if><sc-if value="{{c.isAct}}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></sc-if>{{c.label}}<span class="k">{{c.k}}</span></button></sc-if></sc-for></div><sc-if value="{{noHit}}" hint-placeholder-val="{{ false }}"><p style="margin:0;padding:24px 10px;text-align:center;font-size:14px;color:var(--muted)">没有找到「{{q}}」</p></sc-if></div></div></div></sc-if><div class="k-toaster {{tst.cls}}" role="region" aria-label="通知（⌥T）" tabindex="-1" ref="{{tst.ref}}" onMouseEnter="{{tst.enter}}" onMouseLeave="{{tst.leave}}" onFocus="{{tst.focus}}" onBlur="{{tst.blur}}" style="position:fixed;right:24px;bottom:24px;z-index:90"><span class="k-thit" style="{{tst.hit}}"></span><sc-for list="{{tst.slots}}" as="s" hint-placeholder-count="0"><div class="k-to {{s.cls}}" role="{{s.role}}" style="{{s.style}}" onPointerDown="{{s.down}}" onPointerMove="{{s.move}}" onPointerUp="{{s.up}}" onPointerCancel="{{s.up}}"><div class="k-ti" ref="{{s.ref}}"><span class="k-tic {{s.type}}"><span class="i-ok"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"></path><path class="ck" d="m8.5 12.5 2.5 2.5 4.5-5"></path></svg></span><span class="i-err"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 8v4M12 16h.01"></path></svg></span><span class="i-warn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"></path></svg></span><span class="i-info"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16v-4M12 8h.01"></path></svg></span><span class="i-load"><svg class="k-arc" width="18" height="18" viewBox="0 0 16 16" aria-hidden="true" style="color:currentColor"><circle cx="8" cy="8" r="6.1" fill="none" stroke="currentColor" stroke-opacity=".22" stroke-width="1.75"></circle><circle class="a" cx="8" cy="8" r="6.1" pathLength="100" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" transform="rotate(-90 8 8)"></circle></svg></span></span><div style="flex:1;min-width:0"><div class="k-tt">{{s.title}}<sc-if value="{{s.multi}}" hint-placeholder-val="{{ false }}"><span class="k-tn num {{s.bump}}">×{{s.count}}</span></sc-if></div><sc-if value="{{s.hasDesc}}" hint-placeholder-val="{{ false }}"><div class="k-td">{{s.desc}}</div></sc-if></div><sc-if value="{{s.hasAct}}" hint-placeholder-val="{{ false }}"><button class="k-ta" onClick="{{s.act}}">{{s.action}}</button></sc-if></div><button class="k-tx" aria-label="关闭" onClick="{{s.close}}"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg></button></div></sc-for></div>
 
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"season":{"editor":"enum","options":["春","夏","秋","冬"],"default":"春"},"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":1100}}'>
+<script type="text/x-dc" data-dc-script data-props='{"season":{"editor":"enum","options":["春","夏","秋","冬"],"default":"春"},"dark":{"editor":"boolean","default":false},"view":{"editor":"enum","options":["成员","渲染服务","审计记录"],"default":"成员"},"sheet":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":1300}}'>
 class Component extends DCLogic {
   _pg() {
     const st = this.state, set = (o) => this.setState(o);
-    const flash = (m) => { set({ aiToast: m }); clearTimeout(this._pgT); this._pgT = setTimeout(() => this.setState({ aiToast: '' }), 2000); };
+    const flash = (m) => { set({ aiToast: m }); clearTimeout(this._pgT); this._pgT = setTimeout(() => this.setState({ aiToast: '' }), 2400); };
     if (!this._rrDoc) {
       this._rrDoc = (e) => { const t = e.target; if (this.state.rrBind && !(t && t.closest && t.closest('[data-rr-pop]'))) this.setState({ rrBind: false }); };
       document.addEventListener('pointerdown', this._rrDoc);
     }
     const AV1 = 'assets/6088255c64459277009c55192955e1ab.jpg', AV2 = 'assets/5f28c4bf59a4c2a6947f80a6b4b0bc2f.png';
-    const CANDS = [
-      { id: 'xunrua', name: 'xunrua', doc: '全栈工程师 · 中文 · 第 7 版', img: AV2 },
-      { id: 'linjian', name: '林间', doc: '后端工程师 · 中文 · 第 4 版', img: AV1 },
-      { id: 'qiandao', name: '千岛', doc: '产品设计师 · 作品集 · 第 2 版', img: '' },
-      { id: '', name: '不设置', doc: '/resume 显示「这里还没有公开的简历」', img: '' },
+    // 样例数据：后台只拿到标题、状态与统计，不拿正文
+    const M = [
+      { id: 'x', u: 'xunrua', name: 'xunrua', img: AV2, role: '站长', since: '2024.04', used: 3, own: null,
+        pub: { doc: '全栈工程师 · 中文', tpl: '经典', ver: 7, at: '11.30', mask: '隐藏手机号、期望薪资', pdf: true }, views: 214, dl: 18,
+        docs: [['全栈工程师 · 中文', 'pub', '11.30'], ['Full-stack Engineer · EN', 'rel', '11.12'], ['技术顾问 · 精简版', 'draft', '10.28']],
+        links: [['拾光科技 · 后端', 'xunrua.top/r/Lm4tQ9vB', '访问码 · 1 月 15 日到期', '6 浏览 · 1 下载'], ['猎头 · 陈先生', 'xunrua.top/r/Wd2pX7nA', '不过期 · 不可下载', '2 浏览']],
+        hist: [['11.30 20:12', '发布第 7 版'], ['11.02 09:40', '站点 /resume 指向 xunrua']] },
+      { id: 'l', u: 'linjian', name: '林间', img: AV1, role: '作者', since: '2024.09', used: 2, own: null,
+        pub: { doc: '后端工程师 · 中文', tpl: '双栏', ver: 4, at: '12.01', mask: '隐藏手机号、所在地', pdf: true }, views: 86, dl: 9,
+        docs: [['后端工程师 · 中文', 'pub', '12.01'], ['实习简历 · 2023', 'draft', '09.14']],
+        links: [['字节跳动 · 基础架构', 'xunrua.top/r/k7Fq2mWx', '访问码 · 12 月 31 日到期', '12 浏览 · 2 下载'], ['猎头 · 王女士', 'xunrua.top/r/Pz81c0Qe', '不过期 · 不可下载', '3 浏览'], ['拾光内推', 'xunrua.top/r/aT5mW0kR', '11 月 20 日', '5 浏览', 'revoked']],
+        hist: [['12.01 21:04', '发布第 4 版'], ['11.20 10:31', '吊销私密链接「拾光内推」']] },
+      { id: 'q', u: 'qiandao', name: '千岛', img: '', role: '作者', since: '2025.03', used: 4, own: 8,
+        pub: { doc: '产品设计师 · 作品集', tpl: '留白', ver: 2, at: '11.18', mask: '隐藏手机号、邮箱', pdf: false }, views: 31, dl: 0,
+        docs: [['产品设计师 · 作品集', 'pub', '11.18'], ['交互设计 · 英文', 'rel', '11.05'], ['视觉设计 · 精简', 'draft', '10.30'], ['自由职业 · 报价', 'draft', '10.02']],
+        links: [['设计工作室 · 内推', 'xunrua.top/r/Ne8sR1fK', '访问码 · 12 月 20 日到期', '4 浏览']],
+        hist: [['11.06 15:20', '份数上限单独设为 8 份 · 作品集需要多份'], ['11.18 22:47', '发布第 2 版']] },
+      { id: 'f', u: 'fastcv', name: 'fastcv', img: '', role: '读者', since: '12.02', used: 5, own: null,
+        pub: { doc: '接单代写简历 · 加 V 详聊', tpl: '紧凑 ATS', ver: 1, at: '12.03', mask: '不隐藏', pdf: true }, views: 7, dl: 3,
+        docs: [['接单代写简历 · 加 V 详聊', 'pub', '12.03'], ['简历模板 1', 'rel', '12.03'], ['简历模板 2', 'rel', '12.03'], ['简历模板 3', 'draft', '12.03'], ['简历模板 4', 'draft', '12.02']],
+        links: [['客户 A', 'xunrua.top/r/Zq0vB3cT', '不过期', '2 浏览'], ['客户 B', 'xunrua.top/r/Hy6uE2kD', '不过期', '1 浏览'], ['客户 C', 'xunrua.top/r/Rb9mL5sG', '不过期', '0 浏览'], ['客户 D', 'xunrua.top/r/Cv1nP8wQ', '不过期', '0 浏览'], ['客户 E', 'xunrua.top/r/Jt4kF6yM', '不过期', '1 浏览'], ['客户 F', 'xunrua.top/r/Ux7hS0aZ', '不过期', '0 浏览']],
+        flag: '疑似引流：正文含站外联系方式；注册 2 天内建满 5 份并新建 6 条私密链接', reason: '广告引流',
+        hist: [['12.03 01:12', '发布第 1 版'], ['12.02 23:58', '注册']] },
+      { id: 'b', u: 'baiyu', name: '白榆', img: '', role: '读者', since: '2025.10', used: 1, own: null, pub: null, views: 0, dl: 0,
+        docs: [['应届生 · 数据分析', 'draft', '11.27']], links: [], hist: [['11.27 19:03', '新建简历']] },
+      { id: 'c', u: 'ache', name: '阿澈', img: '', role: '读者', since: '2025.06', used: 2, own: null,
+        pub: { doc: '高级架构师 · 中文', tpl: '经典', ver: 3, at: '11.21', mask: '隐藏手机号', pdf: true }, views: 0, dl: 0,
+        docs: [['高级架构师 · 中文', 'pub', '11.21'], ['架构师 · 英文', 'draft', '11.20']], links: [],
+        hist: [['11.26 14:05', '被下架 · 冒用他人身份 · 3 条私密链接一并停用'], ['11.21 08:30', '发布第 3 版']] },
     ];
+    const DOWN0 = { c: { t: '11.26', why: '冒用他人身份', links: 3 } };
+    const down = st.rsDown || DOWN0;
+    const ownQ = st.rsOwn || {};
+    const defSaved = st.rsDefSaved || 5, def = st.rsDef === undefined ? defSaved : st.rsDef;
+    const quotaOf = (m) => { const o = ownQ[m.id] !== undefined ? ownQ[m.id] : m.own; return o == null ? defSaved : o; };
+    const hasOwn = (m) => (ownQ[m.id] !== undefined ? ownQ[m.id] : m.own) != null;
+    const linksOff = st.rsLinksOff || { c: true };
+    const liveLinks = (m) => (down[m.id] || linksOff[m.id] ? 0 : m.links.filter((l) => l[4] !== 'revoked').length);
+    const isPub = (m) => !!m.pub && !down[m.id];
+    const isFlag = (m) => !!m.flag && isPub(m);
+    const letter = (m) => m.name.slice(0, 1).toUpperCase();
+
+    // /resume 入口
+    const CANDS = M.filter((m) => m.pub).map((m) => ({ id: m.u, m })).concat([{ id: '', m: null }]);
     const bound = st.rrBound === undefined ? 'xunrua' : st.rrBound;
-    const B = CANDS.find((c) => c.id === bound) || CANDS[3];
-    const rrCands = CANDS.map((c) => ({ name: c.name, doc: c.doc, img: c.img, none: !c.img, isOn: c.id === bound, on: c.id === bound ? 'true' : 'false', cls: c.id === bound ? 'is-on' : '',
-      pick: () => { set({ rrBound: c.id, rrBind: false }); flash(c.id ? '/resume 现在指向 ' + c.name : '已取消 /resume 的指向'); } }));
-    const q0 = 5, q = st.rrQ === undefined ? q0 : st.rrQ;
-    const rendering = !!st.rrProbing;
-    const ROWS = [
-      { id: 'x', name: 'xunrua', img: AV2, doc: '全栈工程师 · 中文', tpl: '经典', at: '11.30', pdf: '允许', views: '214', site: true },
-      { id: 'l', name: '林间', img: AV1, doc: '后端工程师 · 中文', tpl: '双栏', at: '12.01', pdf: '允许', views: '86' },
-      { id: 'q', name: '千岛', img: '', doc: '产品设计师 · 作品集', tpl: '双栏', at: '11.18', pdf: '不允许', views: '31' },
-      { id: 'f', name: 'fastcv', img: '', doc: '接单代写简历 · 加 V 详聊', tpl: '紧凑 ATS', at: '12.03', pdf: '允许', views: '7' },
-    ];
-    const down = st.rrDown || {};
-    const rrRows = ROWS.map((r) => ({ name: r.name, img: r.img, none: !r.img, doc: r.doc, tpl: r.tpl, at: r.at, pdf: r.pdf, views: r.views, site: !!r.site && bound === 'xunrua',
-      live: !down[r.id], down: !!down[r.id], downT: down[r.id] ? '已下架 · ' + down[r.id] : '', cls: down[r.id] ? 'rr-gone' : '',
-      take: () => set({ rrTake: r.id, rrReason: null, rrTakeNote: '' }) }));
-    const TR = ROWS.find((r) => r.id === st.rrTake);
+    const BM = M.find((m) => m.u === bound) || null;
+    const boundDown = !!(BM && down[BM.id]);
+    const candView = (c) => c.m ? { name: c.m.name, doc: c.m.pub.doc + ' · 第 ' + c.m.pub.ver + ' 版', img: c.m.img, none: !c.m.img, letter: letter(c.m) } : { name: '不设置', doc: '/resume 显示「这里还没有公开的简历」', img: '', none: true, letter: '—' };
+    const rrCands = CANDS.filter((c) => !c.m || c.id === bound || (isPub(c.m) && !c.m.flag)).map((c) => Object.assign(candView(c), { isOn: c.id === bound, on: c.id === bound ? 'true' : 'false', cls: c.id === bound ? 'is-on' : '',
+      pick: () => { set({ rrBound: c.id, rrBind: false, rsLog: [[now(), '更改入口', '/resume', c.m ? '指向 ' + c.m.name : '取消指向', 'cfg']].concat(st.rsLog || []) }); flash(c.m ? '/resume 现在指向 ' + c.m.name : '已取消 /resume 的指向'); } }));
+    const now = () => { const d = new Date(); const p = (n) => String(n).padStart(2, '0'); return p(d.getMonth() + 1) + '.' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); };
+    const log = (row) => [row].concat(st.rsLog || []);
+
+    // 标签页
+    const tabKey = st.rsTab || ({ '渲染服务': 'r', '审计记录': 'a' }[this.props.view] || 'm');
+    const TABS = [['m', '成员', M.length, ''], ['r', '渲染服务', st.rrRestarting ? '重启中' : '', 'warn'], ['a', '审计记录', '', '']];
+    const goTab = (k) => set({ rsTab: k, rsOpen: null });
+    const rsTabs = TABS.map(([k, t, n, nc]) => ({ t, n, hasN: n !== '', ncls: nc, id: 'rs-t-' + k, panel: 'rs-p-' + k, on: tabKey === k ? 'true' : 'false', tab: tabKey === k ? '0' : '-1', cls: tabKey === k ? 'on' : '', go: () => goTab(k) }));
+    const rsTabKey = (e) => { const keys = TABS.map((x) => x[0]); let i = keys.indexOf(tabKey);
+      if (e.key === 'ArrowRight') i = (i + 1) % keys.length; else if (e.key === 'ArrowLeft') i = (i + keys.length - 1) % keys.length; else if (e.key === 'Home') i = 0; else if (e.key === 'End') i = keys.length - 1; else return;
+      e.preventDefault(); goTab(keys[i]); const host = e.currentTarget; requestAnimationFrame(() => { const b = host && host.querySelectorAll('[role=tab]')[i]; if (b) b.focus(); }); };
+
+    // 成员表
+    const filter = st.rsFilter || 'all', kw = (st.rsKw || '').trim().toLowerCase();
+    const FL = { all: () => true, pub: isPub, flag: isFlag, down: (m) => !!down[m.id], own: hasOwn };
+    const FNAMES = [['all', '全部'], ['pub', '公开中'], ['flag', '需留意'], ['down', '已下架'], ['own', '单独配额']];
+    const shown = M.filter(FL[filter]).filter((m) => !kw || (m.name + ' ' + m.u + ' ' + m.docs.map((d) => d[0]).join(' ')).toLowerCase().indexOf(kw) >= 0);
+    const status = (m) => down[m.id] ? ['已下架', 'off'] : isFlag(m) ? ['需留意', 'warn'] : isPub(m) ? ['公开中', 'ok'] : ['未公开', ''];
+    const openM = (m) => (e) => { this._rsRet = e && e.currentTarget; this._rsFocused = false; set({ rsOpen: m.id, rsQDraft: undefined, rrBind: false }); };
+    const takeM = (m) => (e) => { this._rrRet = e && e.currentTarget; this._rrFocused = false; set({ rrTake: m.id, rrReason: m.reason || null, rrTakeNote: '' }); };
+    const rsRows = shown.map((m) => { const [stT, stc] = status(m), q = quotaOf(m);
+      return { name: m.name, u: m.u, role: m.role, img: m.img, none: !m.img, letter: letter(m),
+        hasPub: isPub(m), noPub: !isPub(m) && !down[m.id], noPubT: '仅工作稿，未公开',
+        doc: m.pub ? m.pub.doc : '', tpl: m.pub ? m.pub.tpl : '', ver: m.pub ? m.pub.ver : '', at: m.pub ? m.pub.at : '', site: m.u === bound && isPub(m),
+        flag: m.flag || '', showFlag: isFlag(m), down: !!down[m.id], downT: down[m.id] ? '「' + m.pub.doc + '」' + down[m.id].t + ' 下架 · ' + down[m.id].why : '',
+        used: m.used, quota: q, own: hasOwn(m), meter: 'width:' + Math.min(100, Math.round(m.used / q * 100)) + '%;' + (m.used >= q ? 'background:var(--danger)' : ''),
+        links: liveLinks(m), views: m.views, dl: m.dl, stT, stc, cls: (down[m.id] ? 'rr-gone ' : '') + (st.rsOpen === m.id ? 'rs-cur' : ''),
+        canTake: isFlag(m), take: takeM(m), takeLabel: '下架 ' + m.name + ' 的公开简历', open: openM(m), openLabel: '查看 ' + m.name + ' 的简历详情' }; });
+    const emptyT = kw ? '没有匹配「' + (st.rsKw || '').trim() + '」的成员或简历' : { flag: '没有需要留意的简历', down: '没有下架的简历', own: '没有单独设置配额的成员', pub: '没有公开中的简历' }[filter] || '还没有成员建简历';
+    const ownN = M.filter(hasOwn).length;
+
+    // 抽屉
+    const OM = this.props.sheet && st.rsOpen === undefined ? M.find((m) => m.id === 'f') : M.find((m) => m.id === st.rsOpen);
+    const sheetOpen = !!OM && tabKey === 'm';
+    const closeSheet = () => { set({ rsOpen: null, rsQDraft: undefined }); const el = this._rsRet; this._rsRet = null; if (el && el.focus) requestAnimationFrame(() => { if (el.isConnected) el.focus(); }); };
+    let rsM = { docs: [], linkList: [], hist: [] }, rsQ = {};
+    if (OM) {
+      const q = quotaOf(OM), own = hasOwn(OM), draft = st.rsQDraft;
+      const dOwn = draft === undefined ? own : draft !== null, dVal = draft === undefined ? q : draft === null ? defSaved : draft;
+      const DOCST = { pub: ['公开主简历', 'vi'], rel: ['已发布', ''], draft: ['仅工作稿', ''] };
+      const dn = down[OM.id];
+      rsM = { name: OM.name, u: OM.u, role: OM.role, since: OM.since, img: OM.img, none: !OM.img, letter: letter(OM),
+        flag: OM.flag || '', showFlag: isFlag(OM), hasPub: isPub(OM), down: !!dn, noPub: !OM.pub,
+        doc: OM.pub ? OM.pub.doc : '', tpl: OM.pub ? OM.pub.tpl : '', ver: OM.pub ? OM.pub.ver : '', at: OM.pub ? OM.pub.at : '', views: OM.views,
+        mask: OM.pub ? OM.pub.mask : '', pdfT: OM.pub && OM.pub.pdf ? '开启' : '关闭', site: OM.u === bound && isPub(OM),
+        downDoc: OM.pub ? OM.pub.doc : '', downT: dn ? dn.t + ' 下架 · ' + dn.why + ' · ' + dn.links + ' 条私密链接已停用' : '',
+        used: OM.used, quota: q, links: liveLinks(OM), hasLinks: OM.links.length > 0 && !dn && !linksOff[OM.id], noLinks: OM.links.length === 0 || !!dn || !!linksOff[OM.id],
+        noLinksT: dn || linksOff[OM.id] ? '私密链接已随下架停用' + (dn ? '' : '，需要成员在编辑器里重新开启') + '。' : '没有私密链接。',
+        docs: OM.docs.map(([t, k, at]) => ({ t, at, st: (k === 'pub' && dn) ? '已下架' : DOCST[k][0], cls: (k === 'pub' && dn) ? 'warn' : DOCST[k][1] })),
+        linkList: OM.links.map((l) => { const rv = l[4] === 'revoked'; return { t: l[0], url: l[1], d: rv ? '已吊销 · ' + l[2] : l[2], v: l[3], st: rv ? '已吊销' : '有效', stc: rv ? '' : 'ok', cls: rv ? 'rs-dead' : '' }; }),
+        hist: (st.rsLog || []).filter((r) => r[2] && r[2].indexOf(OM.name) >= 0).map((r) => ({ at: r[0], t: r[1] + (r[3] ? ' · ' + r[3] : '') })).concat(OM.hist.map(([at, t]) => ({ at, t }))),
+        canTake: isPub(OM), take: takeM(OM) };
+      const QMAX = 50;
+      rsQ = { isOwn: dOwn, v: dVal, followOn: dOwn ? 'false' : 'true', ownOn: dOwn ? 'true' : 'false', followCls: dOwn ? '' : 'on', ownCls: dOwn ? 'on' : '',
+        follow: () => set({ rsQDraft: null }), own: () => set({ rsQDraft: dOwn ? dVal : Math.max(defSaved, OM.used) }),
+        dec: () => { if (dVal > 1) set({ rsQDraft: dVal - 1 }); }, inc: () => { if (dVal < QMAX) set({ rsQDraft: dVal + 1 }); },
+        decDis: dVal <= 1 ? 'true' : 'false', incDis: dVal >= QMAX ? 'true' : 'false', under: OM.used > (dOwn ? dVal : defSaved),
+        dirty: draft !== undefined && (dOwn !== own || (dOwn && dVal !== q)),
+        reset: () => set({ rsQDraft: undefined }),
+        save: () => { const v = dOwn ? dVal : null; set({ rsOwn: Object.assign({}, ownQ, { [OM.id]: v }), rsQDraft: undefined, rsLog: log([now(), '调整配额', OM.name, v == null ? '改为跟随默认 ' + defSaved + ' 份' : '单独设为 ' + v + ' 份', 'cfg']) }); flash(OM.name + (v == null ? ' 的份数上限改为跟随默认' : ' 的份数上限已设为 ' + v + ' 份')); } };
+    }
+
+    // 下架
+    const TR = M.find((m) => m.id === st.rrTake);
     const reason = st.rrReason || null;
     const REASONS = ['广告引流', '冒用他人身份', '违法或不实信息', '其他'];
+    const closeTake = () => { set({ rrTake: null }); const el = this._rrRet; this._rrRet = null; if (el && el.focus) requestAnimationFrame(() => { if (el.isConnected) el.focus(); }); };
+    const cons = TR ? [
+      '公开页 /users/' + TR.u + '/resume 显示「这里还没有公开的简历」',
+      liveLinks(TR) + ' 条私密链接立即停用，再打开显示「链接不存在或已失效」',
+    ].concat(TR.u === bound ? ['站点 /resume 指向这份简历，会一起变为未公开'] : []).concat(['成员收到站内通知，能看到原因和补充说明；操作人与原因写入审计记录']) : [];
+
+    const baseEsc = this._esc;
+    this._esc = () => { if (this.state.rrTake) closeTake(); else if (sheetOpen) closeSheet(); else if (this.state.rrBind) set({ rrBind: false }); else if (baseEsc) baseEsc(); };
+
+    // 渲染服务
+    const rendering = !!st.rrProbing, restarting = !!st.rrRestarting, life = restarting ? 0 : st.rsLifeReset ? (rendering ? 1 : 0) : (rendering ? 147 : 146);
+    const EV0 = [['12.03 18:14', '超时', 'warn', '单次渲染超过 20 秒，已终止并释放上下文；用户重试后命中新渲染成功'], ['12.03 09:02', '限流', '', 'resume-pdf-render 触发 3 次：同一用户 1 分钟内反复导出未命中缓存的版本'], ['12.02 22:40', '滚动重启', '', '渲染满 200 次，平滑重启用时 3.1 秒，期间 2 个请求排队后完成'], ['12.01 04:00', '字体检查', '', '4 套字体齐全，试渲染中文矢量文字可选中']];
+    const rsEvents = (st.rsEv || []).concat(EV0).map(([at, tag, cls, t]) => ({ at, tag, cls, t }));
+
+    // 审计记录
+    const A0 = [['11.30 20:15', 'xunrua', '更改入口', '/resume', '指向 xunrua', 'cfg'], ['11.26 14:05', 'xunrua', '下架', '阿澈「高级架构师 · 中文」', '冒用他人身份 · 照片与履历来自他人公开资料；3 条私密链接一并停用', 'warn'], ['11.06 15:20', 'xunrua', '调整配额', '千岛', '单独设为 8 份 · 作品集需要多份', 'cfg'], ['11.02 09:40', 'xunrua', '调整配额', '默认', '3 份 → 5 份', 'cfg'], ['10.28 11:12', 'xunrua', '重启渲染', 'resume-renderer', '手动平滑重启 · 升级到渲染器 v1.2.0', 'ren']];
+    const aF = st.rsAF || 'all';
+    const AFN = [['all', '全部'], ['warn', '下架与恢复'], ['cfg', '配置'], ['ren', '渲染服务']];
+    const rsAudit = (st.rsLog || []).map((r) => [r[0], 'xunrua', r[1], r[2], r[3], r[4]]).concat(A0).filter((r) => aF === 'all' || r[5] === aF)
+      .map(([at, by, act, obj, note, k]) => ({ at, by, act, obj, note, cls: k === 'warn' ? 'warn' : k === 'ren' ? '' : 'vi' }));
+
     return {
-      rrBound: { name: B.name, doc: B.doc, img: B.img, none: !B.img }, rrCands,
+      rsTabs, rsTabKey, rsTabM: tabKey === 'm', rsTabR: tabKey === 'r', rsTabA: tabKey === 'a',
+      rsPubN: M.filter(isPub).length, rsLinkN: M.reduce((s, m) => s + liveLinks(m), 0), rsFlagN: M.filter(isFlag).length, rsSumFlagCls: M.some(isFlag) ? 'warn' : '',
+      rrBound: Object.assign(candView({ m: BM && BM.pub ? BM : null }), {}), rrCands, rrBoundDown: boundDown,
       rrBindOpen: !!st.rrBind, rrToggleBind: () => set({ rrBind: !st.rrBind }),
-      rrQuota: q, rrInc: () => set({ rrQ: Math.min(20, q + 1) }), rrDec: () => set({ rrQ: Math.max(1, q - 1) }),
-      rrQuotaDirty: q !== (st.rrQSaved || q0), rrQuotaReset: () => set({ rrQ: st.rrQSaved || q0 }), rrQuotaSave: () => { set({ rrQSaved: q }); flash('上限已改为每人 ' + q + ' 份'); },
-      rrRenDot: st.rrRestarting ? 'off' : '', rrRenState: st.rrRestarting ? '重启中' : '正常',
-      rrQueue: rendering ? '1 / 4' : '0 / 4',
-      rrProbe: () => { if (rendering) return; set({ rrProbing: true, rrProbeRes: '' }); setTimeout(() => this.setState({ rrProbing: false, rrProbeRes: '试渲染成功 · 1 页 · 2.1 秒 · 字体齐全' }), 1400); },
-      rrProbing: rendering ? 'true' : 'false', rrProbeT: rendering ? '渲染中…' : '试渲染一页', rrProbeRes: st.rrProbeRes || '',
-      rrRestartAsk: !!st.rrAsk, rrRestartIdle: !st.rrAsk, rrRestartGo: () => set({ rrAsk: true }), rrRestartNo: () => set({ rrAsk: false }),
-      rrRestartYes: () => { set({ rrAsk: false, rrRestarting: true }); setTimeout(() => { this.setState({ rrRestarting: false }); flash('渲染服务已重启，用时 3.2 秒'); }, 1600); },
-      rrPubN: ROWS.filter((r) => !down[r.id]).length, rrRows,
-      rrTakeOpen: !!TR, rrTakeDoc: TR ? TR.doc : '', rrTakeClose: () => set({ rrTake: null }),
+      rsDef: def, rsDefSaved: defSaved, rsDefDecDis: def <= 1 ? 'true' : 'false', rsDefIncDis: def >= 20 ? 'true' : 'false',
+      rsDefDec: () => { if (def > 1) set({ rsDef: def - 1 }); }, rsDefInc: () => { if (def < 20) set({ rsDef: def + 1 }); },
+      rsDefDirty: def !== defSaved, rsDefReset: () => set({ rsDef: undefined }),
+      rsDefSave: () => { set({ rsDefSaved: def, rsDef: undefined, rsLog: log([now(), '调整配额', '默认', defSaved + ' 份 → ' + def + ' 份', 'cfg']) }); flash('默认上限已改为每人 ' + def + ' 份'); },
+      rsDefNote: ownN ? (M.length - ownN) + ' 位成员跟随默认；' + ownN + ' 位单独设置，不受这里影响' : '全部成员跟随默认',
+      rsMembersN: M.length, rsFilters: FNAMES.map(([k, t]) => ({ t, n: M.filter(FL[k]).length, cls: filter === k ? 'on' : '', on: filter === k ? 'true' : 'false', pick: () => set({ rsFilter: k }) })),
+      rsKwV: st.rsKw || '', rsOnKw: (e) => set({ rsKw: e.target.value }),
+      rsRows, rsNoRows: rsRows.length === 0, rsEmptyT: emptyT, rsCanClear: !!kw || filter !== 'all', rsClear: () => set({ rsKw: '', rsFilter: 'all' }),
+      rsSheetOpen: sheetOpen, rsM, rsQ, rsClose: closeSheet,
+      rsSheetRef: (el) => { if (el && !this._rsFocused) { this._rsFocused = true; el.focus(); } },
+      rsRestore: () => { if (!OM) return; const d = Object.assign({}, down); delete d[OM.id]; set({ rsDown: d, rsLog: log([now(), '恢复公开', OM.name + '「' + OM.pub.doc + '」', '私密链接保持停用', 'warn']) }); flash('已恢复公开；私密链接需成员重新开启'); },
+      rrRenDot: restarting ? 'off' : '', rrRenState: restarting ? '重启中' : '正常',
+      rsConc: rendering ? 2 : 1, rsConcBar: 'width:' + (rendering ? 50 : 25) + '%', rsLife: life, rsLifeBar: 'width:' + (life / 2).toFixed(1) + '%', rsLastRestart: st.rsLifeReset ? '刚刚' : '2 小时前',
+      rrProbe: () => { if (rendering || restarting) return; set({ rrProbing: true, rrProbeRes: '' }); setTimeout(() => this.setState({ rrProbing: false, rrProbeRes: '试渲染成功 · 1 页 · 2.1 秒 · 字体齐全 · 文字可选中' }), 1400); },
+      rrProbing: rendering || restarting ? 'true' : 'false', rrProbeT: rendering ? '渲染中…' : '试渲染一页', rrProbeRes: st.rrProbeRes || '',
+      rrRestartAsk: !!st.rrAsk, rrRestartIdle: !st.rrAsk, rrRestartDis: restarting ? 'true' : 'false',
+      rrRestartGo: () => { if (!restarting) set({ rrAsk: true }); }, rrRestartNo: () => set({ rrAsk: false }),
+      rrRestartYes: () => { set({ rrAsk: false, rrRestarting: true, rrProbeRes: '' }); setTimeout(() => { const t = now(); this.setState((p) => ({ rrRestarting: false, rsLifeReset: true, rsEv: [[t, '手动重启', '', '平滑重启用时 3.2 秒，没有请求失败']].concat(p.rsEv || []), rsLog: [[t, '重启渲染', 'resume-renderer', '手动平滑重启', 'ren']].concat(p.rsLog || []) })); flash('渲染服务已重启，用时 3.2 秒'); }, 1600); },
+      rsEvents,
+      rsAFilters: AFN.map(([k, t]) => ({ t, cls: aF === k ? 'on' : '', on: aF === k ? 'true' : 'false', pick: () => set({ rsAF: k }) })), rsAudit,
+      rrTakeOpen: !!TR, rrTakeDoc: TR ? TR.pub.doc : '', rrTakeWho: TR ? TR.name : '', rrTakeFlag: TR && TR.flag ? TR.flag : '', rrTakeCons: cons.map((t) => ({ t })), rrTakeClose: closeTake,
+      rrDlgRef: (el) => { if (el && !this._rrFocused) { this._rrFocused = true; el.focus(); } },
       rrReasons: REASONS.map((t) => ({ t, cls: reason === t ? 'on' : '', on: reason === t ? 'true' : 'false', pick: () => set({ rrReason: t }) })),
       rrNoReason: reason ? 'false' : 'true', rrTakeNote: st.rrTakeNote || '', rrOnTakeNote: (e) => set({ rrTakeNote: e.target.value }),
-      rrTakeDo: () => { if (!reason || !TR) return; set({ rrTake: null, rrDown: Object.assign({}, down, { [TR.id]: '刚刚 · ' + reason }) }); flash('已下架「' + TR.doc + '」，已写入审计日志'); },
+      rrTakeDo: () => { if (!reason || !TR) return; const n = liveLinks(TR), note = (st.rrTakeNote || '').trim();
+        set({ rsDown: Object.assign({}, down, { [TR.id]: { t: '刚刚', why: reason, links: n } }), rsLinksOff: Object.assign({}, linksOff, { [TR.id]: true }), rsLog: log([now(), '下架', TR.name + '「' + TR.pub.doc + '」', reason + (note ? ' · ' + note : '') + '；' + n + ' 条私密链接一并停用', 'warn']) });
+        closeTake(); flash('已下架「' + TR.pub.doc + '」，' + n + ' 条私密链接已停用'); },
       pgStop: (e) => e.stopPropagation(),
       aiToast: st.aiToast || '',
     };

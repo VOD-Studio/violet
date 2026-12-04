@@ -13,6 +13,7 @@ import {
 	Button,
 	Checkbox,
 	Dialog,
+	DialogBody,
 	DialogContent,
 	DialogDescription,
 	DialogFooter,
@@ -199,162 +200,166 @@ export function ProjectImportDialog({
 						导入的是一份独立快照：之后在简历里修改不会影响原项目，原项目更新也不会覆盖你的改写。
 					</DialogDescription>
 				</DialogHeader>
-				<p role="status" className="text-sm text-muted-foreground">
-					{capacity === 0
-						? fullMessage
-						: tab === "site"
-							? `还可选择 ${Math.max(0, capacity - selectedIds.length)} 个项目`
-							: `此区块还可导入 ${capacity} 个项目`}
-				</p>
+				<DialogBody className="space-y-2">
+					<p role="status" className="text-sm text-muted-foreground">
+						{capacity === 0
+							? fullMessage
+							: tab === "site"
+								? `还可选择 ${Math.max(0, capacity - selectedIds.length)} 个项目`
+								: `此区块还可导入 ${capacity} 个项目`}
+					</p>
 
-				<Tabs value={tab} onValueChange={setTab} className="mt-2">
-					<TabsList className="grid w-full grid-cols-2">
-						<TabsTrigger value="site">
-							<FolderGit2 className="mr-1.5 size-4" />
-							站内项目
-						</TabsTrigger>
-						<TabsTrigger value="github">
-							<GitBranch className="mr-1.5 size-4" />
-							GitHub 仓库
-						</TabsTrigger>
-					</TabsList>
+					<Tabs value={tab} onValueChange={setTab}>
+						<TabsList className="grid w-full grid-cols-2">
+							<TabsTrigger value="site">
+								<FolderGit2 className="mr-1.5 size-4" />
+								站内项目
+							</TabsTrigger>
+							<TabsTrigger value="github">
+								<GitBranch className="mr-1.5 size-4" />
+								GitHub 仓库
+							</TabsTrigger>
+						</TabsList>
 
-					<TabsContent value="site" className="mt-4 space-y-3">
-						<Input
-							leading={<Search className="size-4" />}
-							clearable
-							aria-label="筛选站内项目"
-							placeholder="按项目名、简介或技术栈筛选..."
-							value={search}
-							onChange={(e) => setSearch(e.target.value)}
-							onClear={() => setSearch("")}
-						/>
-
-						<div className="max-h-72 space-y-1.5 overflow-y-auto p-1">
-							{projectsQuery.isLoading ? (
-								<p className="py-8 text-center text-sm text-muted-foreground">
-									加载站内项目中...
-								</p>
-							) : filteredProjects.length === 0 ? (
-								<p className="py-8 text-center text-sm text-muted-foreground">
-									暂无匹配的站内公开项目
-								</p>
-							) : (
-								filteredProjects.map((proj) => {
-									const checked = selectedIds.includes(proj.id);
-									const boxId = `import-proj-${proj.id}`;
-									return (
-										<label
-											key={proj.id}
-											htmlFor={boxId}
-											className="flex cursor-pointer items-start gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/50"
-										>
-											<Checkbox
-												id={boxId}
-												checked={checked}
-												disabled={
-													!checked && selectedIds.length >= capacity
-												}
-												onCheckedChange={() => toggleProject(proj.id)}
-											/>
-											<div className="min-w-0 flex-1 space-y-1">
-												<p className="font-medium text-sm">{proj.title}</p>
-												{proj.description && (
-													<p className="line-clamp-2 text-xs text-muted-foreground">
-														{proj.description}
-													</p>
-												)}
-												{(proj.tech_stack ?? []).length > 0 && (
-													<div className="flex flex-wrap gap-1 pt-0.5">
-														{(proj.tech_stack ?? [])
-															.slice(0, 6)
-															.map((tech) => (
-																<Badge
-																	key={tech}
-																	tone="neutral"
-																	className="text-[11px]"
-																>
-																	{tech}
-																</Badge>
-															))}
-													</div>
-												)}
-											</div>
-										</label>
-									);
-								})
-							)}
-						</div>
-					</TabsContent>
-
-					<TabsContent value="github" className="mt-4 space-y-4">
-						<div className="flex gap-2">
+						<TabsContent value="site" className="mt-4 space-y-3">
 							<Input
-								className="font-mono"
-								placeholder="https://github.com/owner/repo 或 owner/repo"
-								value={repoInput}
-								onChange={(e) => setRepoInput(e.target.value)}
-								onKeyDown={(e) => {
-									if (e.key === "Enter") {
-										e.preventDefault();
-										void handleFetchGitHub();
-									}
-								}}
+								leading={<Search className="size-4" />}
+								clearable
+								aria-label="筛选站内项目"
+								placeholder="按项目名、简介或技术栈筛选..."
+								value={search}
+								onChange={(e) => setSearch(e.target.value)}
+								onClear={() => setSearch("")}
 							/>
-							<Button
-								variant="secondary"
-								disabled={fetchingRepo || capacity === 0}
-								onClick={handleFetchGitHub}
-							>
-								{fetchingRepo ? "拉取中…" : "拉取"}
-							</Button>
-						</div>
 
-						{fetchedRepo ? (
-							<div className="space-y-3 rounded-xl bg-muted/60 p-4">
-								<div className="flex items-center gap-2">
-									<GitBranch className="size-4 text-muted-foreground" />
-									<span className="font-mono font-semibold text-sm">
-										{fetchedRepo.slug}
-									</span>
-								</div>
-								{fetchedRepo.repo.description && (
-									<p className="text-sm text-foreground">
-										{fetchedRepo.repo.description}
+							<div className="max-h-72 space-y-1.5 overflow-y-auto p-1">
+								{projectsQuery.isLoading ? (
+									<p className="py-8 text-center text-sm text-muted-foreground">
+										加载站内项目中...
 									</p>
+								) : filteredProjects.length === 0 ? (
+									<p className="py-8 text-center text-sm text-muted-foreground">
+										暂无匹配的站内公开项目
+									</p>
+								) : (
+									filteredProjects.map((proj) => {
+										const checked = selectedIds.includes(proj.id);
+										const boxId = `import-proj-${proj.id}`;
+										return (
+											<label
+												key={proj.id}
+												htmlFor={boxId}
+												className="flex cursor-pointer items-start gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/50"
+											>
+												<Checkbox
+													id={boxId}
+													checked={checked}
+													disabled={
+														!checked && selectedIds.length >= capacity
+													}
+													onCheckedChange={() => toggleProject(proj.id)}
+												/>
+												<div className="min-w-0 flex-1 space-y-1">
+													<p className="font-medium text-sm">
+														{proj.title}
+													</p>
+													{proj.description && (
+														<p className="line-clamp-2 text-xs text-muted-foreground">
+															{proj.description}
+														</p>
+													)}
+													{(proj.tech_stack ?? []).length > 0 && (
+														<div className="flex flex-wrap gap-1 pt-0.5">
+															{(proj.tech_stack ?? [])
+																.slice(0, 6)
+																.map((tech) => (
+																	<Badge
+																		key={tech}
+																		tone="neutral"
+																		className="text-[11px]"
+																	>
+																		{tech}
+																	</Badge>
+																))}
+														</div>
+													)}
+												</div>
+											</label>
+										);
+									})
 								)}
-								<div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-									<span className="inline-flex items-center gap-1 font-mono">
-										<Star className="size-3.5" />
-										{fetchedRepo.repo.stars}
-									</span>
-									{fetchedRepo.repo.language && (
-										<span>{fetchedRepo.repo.language}</span>
-									)}
-								</div>
-								<dl className="grid grid-cols-[64px_minmax(0,1fr)] gap-x-2.5 gap-y-1.5 border-t border-border/70 pt-3 text-xs">
-									<dt className="text-muted-foreground">导入为</dt>
-									<dd className="font-medium">
-										{fetchedRepo.repo.name || fetchedRepo.slug} · 开源项目
-										{fetchedRepo.repo.stars > 0
-											? ` · ★ ${fetchedRepo.repo.stars}`
-											: ""}
-									</dd>
-									{fetchedRepo.repo.language && (
-										<>
-											<dt className="text-muted-foreground">标签</dt>
-											<dd>{fetchedRepo.repo.language}</dd>
-										</>
-									)}
-								</dl>
 							</div>
-						) : (
-							<p className="text-xs text-muted-foreground">
-								通过后端代理拉取公开仓库元数据，不会在浏览器暴露凭据。
-							</p>
-						)}
-					</TabsContent>
-				</Tabs>
+						</TabsContent>
+
+						<TabsContent value="github" className="mt-4 space-y-4">
+							<div className="flex gap-2">
+								<Input
+									className="font-mono"
+									placeholder="https://github.com/owner/repo 或 owner/repo"
+									value={repoInput}
+									onChange={(e) => setRepoInput(e.target.value)}
+									onKeyDown={(e) => {
+										if (e.key === "Enter") {
+											e.preventDefault();
+											void handleFetchGitHub();
+										}
+									}}
+								/>
+								<Button
+									variant="secondary"
+									disabled={fetchingRepo || capacity === 0}
+									onClick={handleFetchGitHub}
+								>
+									{fetchingRepo ? "拉取中…" : "拉取"}
+								</Button>
+							</div>
+
+							{fetchedRepo ? (
+								<div className="space-y-3 rounded-xl bg-muted/60 p-4">
+									<div className="flex items-center gap-2">
+										<GitBranch className="size-4 text-muted-foreground" />
+										<span className="font-mono font-semibold text-sm">
+											{fetchedRepo.slug}
+										</span>
+									</div>
+									{fetchedRepo.repo.description && (
+										<p className="text-sm text-foreground">
+											{fetchedRepo.repo.description}
+										</p>
+									)}
+									<div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+										<span className="inline-flex items-center gap-1 font-mono">
+											<Star className="size-3.5" />
+											{fetchedRepo.repo.stars}
+										</span>
+										{fetchedRepo.repo.language && (
+											<span>{fetchedRepo.repo.language}</span>
+										)}
+									</div>
+									<dl className="grid grid-cols-[64px_minmax(0,1fr)] gap-x-2.5 gap-y-1.5 border-t border-border/70 pt-3 text-xs">
+										<dt className="text-muted-foreground">导入为</dt>
+										<dd className="font-medium">
+											{fetchedRepo.repo.name || fetchedRepo.slug} · 开源项目
+											{fetchedRepo.repo.stars > 0
+												? ` · ★ ${fetchedRepo.repo.stars}`
+												: ""}
+										</dd>
+										{fetchedRepo.repo.language && (
+											<>
+												<dt className="text-muted-foreground">标签</dt>
+												<dd>{fetchedRepo.repo.language}</dd>
+											</>
+										)}
+									</dl>
+								</div>
+							) : (
+								<p className="text-xs text-muted-foreground">
+									通过后端代理拉取公开仓库元数据，不会在浏览器暴露凭据。
+								</p>
+							)}
+						</TabsContent>
+					</Tabs>
+				</DialogBody>
 
 				<DialogFooter>
 					<Button variant="secondary" onClick={() => onOpenChange(false)}>

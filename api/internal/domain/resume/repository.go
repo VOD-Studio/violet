@@ -44,9 +44,9 @@ type RevisionRepository interface {
 	PruneOld(ctx context.Context, resumeID shared.ID, keep int) error
 }
 
-// UnitOfWork 为跨表/多记录原子操作提供事务边界（如发布+写快照、主简历原子切换）。
+// UnitOfWork 为跨表/多记录原子操作提供事务边界（如发布+写快照、主简历原子切换、管理员下架联动停用短链）。
 type UnitOfWork interface {
-	WithinTransaction(ctx context.Context, fn func(ctx context.Context, repo Repository, revRepo RevisionRepository) error) error
+	WithinTransaction(ctx context.Context, fn func(ctx context.Context, repo Repository, revRepo RevisionRepository, shareRepo ShareLinkRepository) error) error
 	// WithinCreationQuota 同一用户的检查与新建共享事务，配额已满时不执行 create。
 	WithinCreationQuota(ctx context.Context, ownerID shared.ID, limit int, create func(Repository) error) error
 }

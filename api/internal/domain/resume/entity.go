@@ -128,6 +128,45 @@ func NewResumeUnpublishedByAdmin(resumeID, ownerID shared.ID, title, reason stri
 	}
 }
 
+// ResumeSettingsUpdated 管理员更新站点简历治理配置（默认绑定用户或配额上限）时发布的领域事件。
+type ResumeSettingsUpdated struct {
+	shared.BaseEvent
+	// OldDefaultUsername 变更前站点 /resume 绑定的用户名（空串表示未绑定）。
+	OldDefaultUsername string
+	// NewDefaultUsername 变更后站点 /resume 绑定的用户名（空串表示未绑定）。
+	NewDefaultUsername string
+	// OldMaxPerUser 变更前的单用户最大简历份数。
+	OldMaxPerUser int
+	// NewMaxPerUser 变更后的单用户最大简历份数。
+	NewMaxPerUser int
+}
+
+// NewResumeSettingsUpdated 构造站点简历治理配置更新事件。
+func NewResumeSettingsUpdated(oldUser, newUser string, oldMax, newMax int) ResumeSettingsUpdated {
+	return ResumeSettingsUpdated{
+		BaseEvent:          shared.NewBaseEvent("resume.settings_updated", shared.NewID()),
+		OldDefaultUsername: oldUser,
+		NewDefaultUsername: newUser,
+		OldMaxPerUser:      oldMax,
+		NewMaxPerUser:      newMax,
+	}
+}
+
+// ResumeRendererRestarted 管理员在后台手动触发 PDF 渲染服务平滑重启时发布的领域事件。
+type ResumeRendererRestarted struct {
+	shared.BaseEvent
+	// RendererVersion 触发重启时配置的渲染器版本标识。
+	RendererVersion string
+}
+
+// NewResumeRendererRestarted 构造 PDF 渲染服务平滑重启事件。
+func NewResumeRendererRestarted(rendererVersion string) ResumeRendererRestarted {
+	return ResumeRendererRestarted{
+		BaseEvent:       shared.NewBaseEvent("resume.renderer_restarted", shared.NewID()),
+		RendererVersion: rendererVersion,
+	}
+}
+
 // NewResume 创建一份新的工作稿简历。
 func NewResume(ownerID shared.ID, title, locale, templateID string, doc *Document, theme *ThemeConfig, now time.Time) (*Resume, error) {
 	if ownerID.IsZero() {

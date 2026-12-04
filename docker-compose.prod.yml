@@ -97,12 +97,16 @@ services:
       # 部署步骤见 docs/deploy/manual-deploy.md)
       HTTPS_PROXY: http://host.containers.internal:20172
       HTTP_PROXY: http://host.containers.internal:20172
-      NO_PROXY: localhost,127.0.0.1,::1,postgres,redis,kite,10.89.0.0/16
+      NO_PROXY: localhost,127.0.0.1,::1,postgres,redis,kite,resume-renderer,10.89.0.0/16
+      RESUME_PDF_RENDERER_URL: ${RESUME_PDF_RENDERER_URL:-http://resume-renderer:3100}
+      RESUME_PDF_RENDERER_TOKEN: ${RESUME_PDF_RENDERER_TOKEN:-}
     volumes:
       # 持久化上传文件
       - uploads_data:/app/uploads
       # 系统面板数据库备份，独立于公开 uploads 持久化
       - backups_data:/app/backups
+      # 简历 PDF 私有缓存，独立于公开 uploads 持久化
+      - resume_pdf_cache:/app/cache/resumes-pdf
       # 代码运行器：挂载宿主 docker/podman sock 起隔离容器执行用户代码。
       # 生产 podman：设 DOCKER_SOCKET_PATH=/run/podman/podman.sock（见 manual-deploy.md）。
       # 安全权衡见 ADR-0006。
@@ -125,6 +129,7 @@ services:
       - backend
       - proxy
       - kite
+      - renderer_internal
 
   # 前端生产服务（2.0 SSR：Node 运行 TanStack Start Nitro server）
   web:
@@ -159,6 +164,34 @@ services:
     networks:
       - backend
       - proxy
+      - renderer_internal
+
+  # 独立内网简历 PDF 渲染服务（Go + chromedp，无外网出口：仅挂载 internal 网络，仅可访问同源 web 打印路由）
+  resume-renderer:
+    build:
+      context: ./api
+      dockerfile: Dockerfile.renderer
+    image: localhost/violet-resume-renderer:latest
+    container_name: blog-resume-renderer
+    restart: always
+    init: true
+    expose:
+      - "3100"
+    environment:
+      PORT: "3100"
+      PRINT_BASE_URL: http://web:3000
+      RENDERER_AUTH_TOKEN: ${RESUME_PDF_RENDERER_TOKEN:-}
+      MAX_CONCURRENT: ${RESUME_PDF_MAX_CONCURRENT:-2}
+      MAX_QUEUE: ${RESUME_PDF_MAX_QUEUE:-10}
+      MAX_JOBS_PER_BROWSER: ${RESUME_PDF_MAX_JOBS_PER_BROWSER:-100}
+      MAX_BROWSER_RSS_MB: ${RESUME_PDF_MAX_RSS_MB:-800}
+      RENDER_TIMEOUT_MS: ${RESUME_PDF_TIMEOUT_MS:-15000}
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    networks:
+      - renderer_internal
 
 volumes:
   postgres_data:
@@ -169,6 +202,8 @@ volumes:
     name: blog_uploads_data
   backups_data:
     name: blog_backups_data
+  resume_pdf_cache:
+    name: blog_resume_pdf_cache
 
 networks:
   backend:
@@ -179,3 +214,6 @@ networks:
   kite:
     name: ${KITE_NETWORK_NAME:-violet_music}
     external: ${KITE_NETWORK_EXTERNAL:-false}
+  renderer_internal:
+    name: violet_resume_renderer
+    internal: true

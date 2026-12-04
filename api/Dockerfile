@@ -68,7 +68,7 @@ COPY --from=webp-builder /cwebp /usr/local/bin/cwebp
 COPY --from=builder --chown=appuser:appgroup /app/config.yaml ./config.yaml
 
 # 预创建持久化目录并设置所有权：命名卷首次挂载会继承镜像内路径属主。
-RUN mkdir -p /app/uploads /app/backups && chown -R 65532:65532 /app/uploads /app/backups
+RUN mkdir -p /app/uploads /app/backups /app/cache/resumes-pdf && chown -R 65532:65532 /app/uploads /app/backups /app/cache
 
 USER appuser:appgroup
 

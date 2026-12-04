@@ -11,6 +11,7 @@ function UserPublicResumePage() {
 			isLoading={query.isLoading}
 			isError={query.isError}
 			error={query.error}
+			pdfEndpoint={`/users/${encodeURIComponent(username)}/resume/pdf`}
 			emptyTitle="该用户暂未公开简历"
 			emptyDescription={`@${username} 尚未设置或发布公开主简历。`}
 		/>

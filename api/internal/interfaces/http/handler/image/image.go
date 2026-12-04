@@ -6,6 +6,7 @@ package image
 import (
 	"fmt"
 	"net/http"
+	"os"
 	"path"
 	"path/filepath"
 	"strconv"
@@ -39,6 +40,11 @@ func (h *Handler) ServeImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	relPath = path.Clean(relPath)
+	// 纵深防御：禁止通过公开上传路由访问遗留或误放的私有简历 PDF 缓存子目录。
+	if relPath == h.urlPrefix+"/resumes-pdf" || strings.HasPrefix(relPath, h.urlPrefix+"/resumes-pdf/") {
+		response.WriteJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+		return
+	}
 
 	params, hasParams, err := parseParams(r)
 	if err != nil {
@@ -99,6 +105,12 @@ func (h *Handler) serveOriginal(w http.ResponseWriter, r *http.Request, relPath 
 	}
 	rel, err := filepath.Rel(root, clean)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		response.WriteJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+		return
+	}
+	// 禁止返回目录列表（http.ServeFile 对目录会输出 HTML 文件列表）。
+	info, err := os.Stat(clean)
+	if err != nil || info.IsDir() {
 		response.WriteJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 		return
 	}

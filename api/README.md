@@ -234,6 +234,7 @@ SQLite 集成夹具在 `AutoMigrate` 后显式补建 `sort_order` 列；模型�
 | 外部内容 | `subscription`、`github`、`releases`、`music`、`linkpreview` | RSS、GitHub、版本记录、Kite 音乐与共享网页预览 |
 | 实时状态 | `presence` | Nowbeam 上报接收、设备凭证与公开推送 |
 | 窗 | `window` | 站长城市的天气（Open-Meteo）、窗外照片与敲窗通知 |
+| 简历 | `resume` | 多用户简历工作稿/发布版、公开展示与服务端 PDF 导出缓存 |
 | 开放与运营 | `mcp`、`coderunner`、`audit`、`system` | MCP、沙箱、审计、数据库运维 |
 | 个人用量 | `omp_usage` | PAT 批量摄取、个人会话聚合与跨语言同源 PostgreSQL 契约 |
 
@@ -438,7 +439,7 @@ docker compose -f docker-compose.dev.yml exec -T api go test ./...
 
 ```text
 api/
-├── cmd/                  server、migrate、export-openapi、check-publications
+├── cmd/                  server、migrate、resume-renderer、export-openapi、check-publications
 ├── config/               配置加载与校验
 ├── config.yaml           配置键与非敏感默认值
 ├── migrations/           SQL 迁移

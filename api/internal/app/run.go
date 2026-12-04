@@ -47,6 +47,7 @@ func Run(ctx context.Context, cfg *config.Config) error {
 	var background sync.WaitGroup
 	background.Go(func() { container.FriendLink.FriendLinkRefresh.Run(backgroundCtx) })
 	background.Go(func() { job.RunScheduledPosts(backgroundCtx, container.Post.PostService) })
+	background.Go(func() { container.Resume.ExportService.RunCleanupLoop(backgroundCtx) })
 	defer func() {
 		stopBackground()
 		background.Wait()

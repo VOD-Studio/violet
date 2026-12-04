@@ -19,6 +19,7 @@ type SummaryDTO struct {
 	IsPrimaryPublic       bool                     `json:"is_primary_public"`
 	HasUnpublishedChanges bool                     `json:"has_unpublished_changes"`
 	PublicAllowPDF        bool                     `json:"public_allow_pdf"`
+	ActiveShareCount      int64                    `json:"active_share_count"`
 	Version               int64                    `json:"version"`
 	PublishedAt           *string                  `json:"published_at"`
 	CreatedAt             time.Time                `json:"created_at"`
@@ -108,17 +109,59 @@ type AdminSettingsDTO struct {
 	MaxPerUser int `json:"max_per_user"`
 }
 
-// AdminPublicResumeDTO 后台公开主简历治理列表项。
+// AdminPublicResumeDTO 后台公开主简历治理列表项（只暴露标题、状态与统计，不暴露正文）。
 type AdminPublicResumeDTO struct {
-	ID             string         `json:"id"`
-	Title          string         `json:"title"`
-	Locale         string         `json:"locale"`
-	TemplateID     string         `json:"template_id"`
-	PublicAllowPDF bool           `json:"public_allow_pdf"`
-	PublishedAt    *string        `json:"published_at"`
-	UpdatedAt      time.Time      `json:"updated_at"`
-	Owner          PublicOwnerDTO `json:"owner"`
-	OwnerID        string         `json:"owner_id"`
+	ID                 string         `json:"id"`
+	Title              string         `json:"title"`
+	Locale             string         `json:"locale"`
+	TemplateID         string         `json:"template_id"`
+	PublicAllowPDF     bool           `json:"public_allow_pdf"`
+	ActiveShareCount   int64          `json:"active_share_count"`
+	ShareViewCount     int64          `json:"share_view_count"`
+	ShareDownloadCount int64          `json:"share_download_count"`
+	PublishedAt        *string        `json:"published_at"`
+	UpdatedAt          time.Time      `json:"updated_at"`
+	Owner              PublicOwnerDTO `json:"owner"`
+	OwnerID            string         `json:"owner_id"`
+}
+
+// AdminMemberResumeMetaDTO 后台成员详情抽屉中的单份简历元数据（不含工作稿与发布正文）。
+type AdminMemberResumeMetaDTO struct {
+	ID              string    `json:"id"`
+	Title           string    `json:"title"`
+	TemplateID      string    `json:"template_id"`
+	IsPublished     bool      `json:"is_published"`
+	IsPrimaryPublic bool      `json:"is_primary_public"`
+	PublicAllowPDF  bool      `json:"public_allow_pdf"`
+	PublishedAt     *string   `json:"published_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
+}
+
+// AdminMemberShareMetaDTO 后台成员详情抽屉中的只读私密短链统计（不含完整短链令牌与访问码哈希，后台不可单独吊销）。
+type AdminMemberShareMetaDTO struct {
+	ID       string `json:"id"`
+	ResumeID string `json:"resume_id"`
+	// TokenPreview 脱敏后的短链前缀预览（如 `aB3d••••`），仅用于人工核对，不可拼出有效访问路径。
+	TokenPreview   string  `json:"token_preview"`
+	Label          string  `json:"label"`
+	HasPasscode    bool    `json:"has_passcode"`
+	AllowPDF       bool    `json:"allow_pdf"`
+	IsActive       bool    `json:"is_active"`
+	ExpiresAt      *string `json:"expires_at"`
+	RevokedAt      *string `json:"revoked_at"`
+	ViewCount      int64   `json:"view_count"`
+	DownloadCount  int64   `json:"download_count"`
+	LastAccessedAt *string `json:"last_accessed_at"`
+}
+
+// AdminMemberDetailDTO 后台成员简历治理详情抽屉 DTO（严格遵守只看标题、状态与统计原则）。
+type AdminMemberDetailDTO struct {
+	Owner            PublicOwnerDTO             `json:"owner"`
+	OwnerID          string                     `json:"owner_id"`
+	MaxPerUser       int                        `json:"max_per_user"`
+	Resumes          []AdminMemberResumeMetaDTO `json:"resumes"`
+	ShareLinks       []AdminMemberShareMetaDTO  `json:"share_links"`
+	ActiveShareCount int64                      `json:"active_share_count"`
 }
 
 func formatOptTime(t *time.Time) *string {
