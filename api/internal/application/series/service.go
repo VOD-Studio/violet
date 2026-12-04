@@ -544,8 +544,8 @@ func (s *Service) AttachChapters(ctx context.Context, seriesID string, in Attach
 	return s.GetAdmin(ctx, seriesID)
 }
 
-// DetachChapter 摘章（归属解除，文章不受影响）。
-func (s *Service) DetachChapter(ctx context.Context, seriesID, postID, userID string) error {
+// MoveChapter 从指定书摘除一章；目标书非空时改为移至该书根末尾。
+func (s *Service) MoveChapter(ctx context.Context, seriesID, postID, targetID, userID string) error {
 	sid, err := shared.ParseID(seriesID)
 	if err != nil {
 		return err
@@ -554,17 +554,31 @@ func (s *Service) DetachChapter(ctx context.Context, seriesID, postID, userID st
 	if err != nil {
 		return err
 	}
-	if _, err := s.loadOwned(ctx, sid, userID); err != nil {
+	source, err := s.loadOwned(ctx, sid, userID)
+	if err != nil {
+		return err
+	}
+	if targetID == "" {
+		return s.repo.MoveChapter(ctx, sid, pid, nil)
+	}
+	target, err := shared.ParseID(targetID)
+	if err != nil {
+		return err
+	}
+	if target.Equal(sid) {
+		return shared.BadRequest("目标系列不能是原系列")
+	}
+	if _, err := s.loadOwned(ctx, target, userID); err != nil {
 		return err
 	}
 	metas, err := s.repo.FindPostMeta(ctx, []shared.ID{pid})
 	if err != nil {
 		return err
 	}
-	if len(metas) == 0 || metas[0].SeriesID == nil || !metas[0].SeriesID.Equal(sid) {
-		return domain.ErrChapterNotInSeries
+	if len(metas) == 0 || !metas[0].AuthorID.Equal(source.AuthorID()) {
+		return ErrPostNotAttachable
 	}
-	return s.repo.DetachChapter(ctx, sid, pid)
+	return s.repo.MoveChapter(ctx, sid, pid, &target)
 }
 
 // ReorderChaptersInput 全树调序入参（PUT chapters/order）。

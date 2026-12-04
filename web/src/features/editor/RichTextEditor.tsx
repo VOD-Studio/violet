@@ -5,9 +5,18 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import { Button, PromptDialog } from "@violet/ui";
 import { cn } from "cn";
 import { Code2, Download, FileUp } from "lucide-react";
-import { forwardRef, useCallback, useImperativeHandle, useMemo, useRef, useState } from "react";
+import {
+	forwardRef,
+	useCallback,
+	useEffect,
+	useImperativeHandle,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 
 import { EditorBubbleMenu } from "./bubble-menu/EditorBubbleMenu";
+import { useEditorHeadings } from "./hooks/useEditorHeadings";
 import { useEditorUpload } from "./hooks/useEditorUpload";
 import { useMarkdownSource } from "./hooks/useMarkdownSource";
 import { useWordCount } from "./hooks/useWordCount";
@@ -21,6 +30,7 @@ import { buildEmbedSlashItems, buildSlashItems } from "./slash-menu/slash-items"
 import { EditorToolbar } from "./toolbar/EditorToolbar";
 import { TableToolbar } from "./toolbar/TableToolbar";
 import type { ImportUrlOpts, RichTextEditorHandle, RichTextEditorProps } from "./types";
+import { EditorBlockGutter, type HoveredBlock, resolveHoveredBlock } from "./ui/EditorBlockGutter";
 import { EmbedInsertDialog } from "./ui/EmbedInsertDialog";
 import { ImportUrlButton } from "./ui/ImportUrlButton";
 import { MarkdownSourceEditor } from "./ui/MarkdownSourceEditor";
@@ -38,12 +48,20 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 			onImportUrl,
 			onImportUrlMeta,
 			onImportUrlWarnings,
+			onHeadingsChange,
+			onWordCountChange,
+			onSourceModeChange,
+			appearance = "boxed",
+			toolbarVisible,
 			className,
 			minHeight = 420,
 			autoGrow,
+			scrollTarget,
 		},
 		ref,
 	) {
+		const isCanvas = appearance === "canvas";
+		const showToolbar = toolbarVisible ?? !isCanvas;
 		// onPickImageRef 让 handlePickImage 始终引用最新回调，避免循环依赖
 		const onPickImageRef = useRef(onPickImage);
 		onPickImageRef.current = onPickImage;
@@ -53,6 +71,14 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 		const features = useMemo(() => resolveFeatures(disabledFeatures), [disabledFeatures]);
 		// Slash 菜单选中的文章嵌入，非 null 时打开它的选择弹层
 		const [embedPick, setEmbedPick] = useState<ArticleEmbedDefinition | null>(null);
+		// 画布模式下的块级悬浮操作槽状态（+ 插入 / ⋮⋮ 拖动排序与块操作菜单）
+		const [hoveredBlock, setHoveredBlock] = useState<HoveredBlock | null>(null);
+		const [blockMenuOpen, setBlockMenuOpen] = useState(false);
+		// 用同步 ref 记录手柄按住/拖拽期，避免 pointerdown 后鼠标微移越过左缘触发 mouseleave 卸载手柄
+		const blockInteractionLockedRef = useRef(false);
+		const handleBlockInteractionLock = useCallback((locked: boolean) => {
+			blockInteractionLockedRef.current = locked;
+		}, []);
 
 		const handlePickImage = useCallback(() => {
 			if (onPickImageRef.current) {
@@ -100,13 +126,31 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 		} = useMarkdownSource({ editor, value, contentType, onChange, scrollContainer });
 
 		const { pickLocalFile } = useEditorUpload(editor);
-		const wordCount = useWordCount(editor);
+		const docWordCount = useWordCount(editor);
+		const wordCount = sourceMode ? sourceText.replace(/\s+/g, "").length : docWordCount;
+		const headings = useEditorHeadings(editor, sourceMode, sourceText);
+
+		useEffect(() => {
+			onWordCountChange?.(wordCount);
+		}, [wordCount, onWordCountChange]);
+
+		useEffect(() => {
+			onHeadingsChange?.(headings);
+		}, [headings, onHeadingsChange]);
+
+		useEffect(() => {
+			onSourceModeChange?.(sourceMode);
+		}, [sourceMode, onSourceModeChange]);
 
 		// 同步 ref，供稳定回调 handlePickImage 引用最新实例
 		const pickLocalFileRef = useRef(pickLocalFile);
 		pickLocalFileRef.current = pickLocalFile;
 
-		// 暴露命令式方法给父组件（插入图片、取值）
+		const handleExport = useCallback(() => {
+			if (editor) exportMarkdown(getMarkdown(), exportName);
+		}, [editor, getMarkdown, exportName]);
+
+		// 暴露命令式方法给父组件（插入图片、取值、标题定位、源码切换与导出）
 		useImperativeHandle(
 			ref,
 			() => ({
@@ -121,20 +165,42 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 				},
 				getHTML: () => editor?.getHTML() ?? "",
 				getMarkdown,
+				scrollToHeading: (index) => {
+					const target = headings[index];
+					if (!target) return;
+					if (sourceMode) {
+						sourceEditorRef.current?.scrollToLine(target.position);
+						return;
+					}
+					if (!editor || editor.isDestroyed) return;
+					const dom = editor.view.nodeDOM(target.position);
+					if (dom instanceof HTMLElement) {
+						dom.scrollIntoView({ behavior: "smooth", block: "center" });
+					}
+					const pos = Math.min(target.position + 1, editor.state.doc.content.size);
+					editor.chain().focus().setTextSelection(pos).run();
+				},
+				toggleSourceMode,
+				exportMarkdown: handleExport,
 			}),
-			[editor, getMarkdown],
+			[
+				editor,
+				getMarkdown,
+				handleExport,
+				headings,
+				sourceMode,
+				sourceEditorRef,
+				toggleSourceMode,
+			],
 		);
 
+		const importFileRef = useRef<HTMLInputElement>(null);
 		const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
 			const file = e.target.files?.[0];
 			if (file && editor) {
 				await importMarkdownFile(editor, file);
 			}
 			e.target.value = "";
-		};
-
-		const handleExport = () => {
-			if (editor) exportMarkdown(getMarkdown(), exportName);
 		};
 
 		// —— 链接插入弹窗（替代原生 window.prompt）——
@@ -173,84 +239,162 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
 			});
 		};
 
+		const handleCanvasMouseMove = useCallback(
+			(e: React.MouseEvent<HTMLDivElement>) => {
+				if (!isCanvas || !editor || blockMenuOpen || blockInteractionLockedRef.current)
+					return;
+				const hit = resolveHoveredBlock(editor, e.clientY, e.currentTarget);
+				if (!hit) return;
+				setHoveredBlock((prev) =>
+					prev && prev.index === hit.index && prev.top === hit.top ? prev : hit,
+				);
+			},
+			[isCanvas, editor, blockMenuOpen],
+		);
+
+		const handleCanvasMouseLeave = useCallback(() => {
+			if (!blockMenuOpen && !blockInteractionLockedRef.current) setHoveredBlock(null);
+		}, [blockMenuOpen]);
+
+		const importControls = (
+			<>
+				{features.importFile ? (
+					<>
+						<Button
+							type="button"
+							size="sm"
+							variant="ghost"
+							title="导入 .md 文件"
+							onClick={() => importFileRef.current?.click()}
+						>
+							<FileUp /> 从文件导入正文
+						</Button>
+						<input
+							ref={importFileRef}
+							type="file"
+							accept=".md,.markdown,.txt"
+							hidden
+							onChange={handleImport}
+						/>
+					</>
+				) : null}
+				{onImportUrl ? <ImportUrlButton onConfirm={handleImportUrl} /> : null}
+			</>
+		);
+
 		return (
 			<div
 				className={cn(
-					"flex flex-col overflow-hidden rounded-lg border border-edge-hairline bg-background",
+					"flex min-w-0 flex-col",
+					isCanvas
+						? "bg-transparent"
+						: "overflow-hidden rounded-lg border border-edge-hairline bg-background",
 					!autoGrow && "h-full",
 					className,
 				)}
 			>
-				<EditorToolbar
-					editor={editor}
-					features={features}
-					onPickImage={handlePickImage}
-					onUploadImage={() => pickLocalFileRef.current?.()}
-					onInsertLink={openLinkDialog}
-				/>
+				{showToolbar ? (
+					<div
+						className={
+							isCanvas
+								? "mb-4 overflow-hidden rounded-xl border border-edge-hairline bg-muted/30"
+								: undefined
+						}
+					>
+						<EditorToolbar
+							editor={editor}
+							features={features}
+							onPickImage={handlePickImage}
+							onUploadImage={() => pickLocalFileRef.current?.()}
+							onInsertLink={openLinkDialog}
+						/>
+						{isCanvas && (features.importFile || onImportUrl) ? (
+							<div className="flex flex-wrap items-center gap-1 px-2 py-1">
+								{importControls}
+							</div>
+						) : null}
+					</div>
+				) : null}
 				{features.table && editor ? <TableToolbar editor={editor} /> : null}
 				{sourceMode ? (
-					<MarkdownSourceEditor
-						ref={sourceEditorRef}
-						value={sourceText}
-						onChange={changeSource}
-						minHeight={minHeight}
-						initialScrollLine={pendingSourceLine}
-					/>
+					<div
+						className={
+							isCanvas
+								? "overflow-hidden rounded-xl border border-edge-hairline bg-background"
+								: undefined
+						}
+					>
+						<MarkdownSourceEditor
+							ref={sourceEditorRef}
+							value={sourceText}
+							onChange={changeSource}
+							minHeight={minHeight}
+							initialScrollLine={pendingSourceLine}
+						/>
+					</div>
 				) : (
 					<div
 						ref={setScrollContainer}
-						className={cn("relative px-4 py-3", !autoGrow && "flex-1 overflow-y-auto")}
+						onMouseMove={isCanvas ? handleCanvasMouseMove : undefined}
+						onMouseLeave={isCanvas ? handleCanvasMouseLeave : undefined}
+						className={cn(
+							"relative min-w-0",
+							isCanvas ? "px-2 py-1" : "px-4 py-3",
+							!autoGrow && "flex-1 overflow-y-auto",
+						)}
 					>
+						{isCanvas && editor ? (
+							<EditorBlockGutter
+								editor={editor}
+								wrapper={scrollContainer}
+								scrollTarget={autoGrow ? scrollTarget : scrollContainer}
+								block={hoveredBlock}
+								menuOpen={blockMenuOpen}
+								onMenuOpenChange={setBlockMenuOpen}
+								onInteractionLockChange={handleBlockInteractionLock}
+								onClear={() => setHoveredBlock(null)}
+							/>
+						) : null}
 						{editor ? (
 							<EditorBubbleMenu
 								editor={editor}
-								scrollTarget={scrollContainer ?? undefined}
+								scrollTarget={
+									(autoGrow ? scrollTarget : scrollContainer) ?? undefined
+								}
 								onInsertLink={openLinkDialog}
 							/>
 						) : null}
 						<EditorContent editor={editor} />
 					</div>
 				)}
-				<div className="flex items-center justify-between gap-2 border-t border-edge-hairline bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground">
-					<span>{wordCount} 字</span>
-					<div className="flex items-center gap-1">
-						<Button
-							type="button"
-							variant={sourceMode ? "secondary" : "ghost"}
-							size="sm"
-							title="切换 Markdown 源码 / 富文本"
-							onClick={toggleSourceMode}
-						>
-							<Code2 /> 源码
-						</Button>
-						{features.importFile ? (
-							<Button asChild size="sm" variant="ghost" title="导入 .md 文件">
-								<label className="cursor-pointer">
-									<input
-										type="file"
-										accept=".md,.markdown,.txt"
-										className="hidden"
-										onChange={handleImport}
-									/>
-									<FileUp /> 导入
-								</label>
-							</Button>
-						) : null}
-						{onImportUrl ? <ImportUrlButton onConfirm={handleImportUrl} /> : null}
-						{features.exportFile ? (
+				{!isCanvas ? (
+					<div className="flex items-center justify-between gap-2 border-t border-edge-hairline bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground">
+						<span>{wordCount} 字</span>
+						<div className="flex items-center gap-1">
 							<Button
 								type="button"
-								variant="ghost"
+								variant={sourceMode ? "secondary" : "ghost"}
 								size="sm"
-								title="导出为 .md"
-								onClick={handleExport}
+								title="切换 Markdown 源码 / 富文本"
+								onClick={toggleSourceMode}
 							>
-								<Download /> 导出
+								<Code2 /> 源码
 							</Button>
-						) : null}
+							{importControls}
+							{features.exportFile ? (
+								<Button
+									type="button"
+									variant="ghost"
+									size="sm"
+									title="导出为 .md"
+									onClick={handleExport}
+								>
+									<Download /> 导出
+								</Button>
+							) : null}
+						</div>
 					</div>
-				</div>
+				) : null}
 				<EmbedInsertDialog
 					definition={embedPick}
 					onSubmit={(source) => {

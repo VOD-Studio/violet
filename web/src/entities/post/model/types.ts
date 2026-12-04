@@ -10,6 +10,15 @@ import type { AvatarUser } from "@shared/lib/avatar-user";
 /** 依据文章 canonical URL 区分原创与转载。 */
 export type PostSource = "original" | "repost";
 
+/** 文章所属系列的摘要与全书连续章序。 */
+export interface PostSeriesRef {
+	id: string;
+	slug: string;
+	title: string;
+	/** 1 起连续章序；回收站文章不在系列目录中时省略。 */
+	chapter_no?: number;
+}
+
 /** 公开文章、系列候选与归档共用的筛选条件。 */
 export interface PostBrowseFilter {
 	/** 单个标签 slug，不是展示名称。 */
@@ -36,8 +45,14 @@ export interface Post {
 	cover_image: string;
 	/** 浏览量 */
 	view_count: number;
+	/** 已通过评论数（含自由评论与批注） */
+	comment_count?: number;
 	/** 发布时间，RFC3339 */
 	published_at: string;
+	/** 最近更新时间，RFC3339 */
+	updated_at?: string;
+	/** 所属系列与章序；未归属系列时省略 */
+	series?: PostSeriesRef;
 	/** 标签名列表 */
 	tags: string[];
 	/** 是否精选 */
@@ -87,6 +102,12 @@ export interface PostDetail {
 	is_featured: boolean;
 	/** 是否在正文末尾显示作者签名 */
 	show_signature: boolean;
+	/** 是否允许自由评论（受站点评论总开关约束） */
+	allow_comments: boolean;
+	/** 是否允许划线批注（受站点评论总开关约束） */
+	allow_annotations: boolean;
+	/** 所属系列及章序；未归属系列时省略 */
+	series?: PostSeriesRef;
 	/** SEO 标题 */
 	seo_title: string;
 	/** SEO 描述 */

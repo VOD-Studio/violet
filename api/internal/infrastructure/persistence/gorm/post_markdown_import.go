@@ -37,8 +37,7 @@ func (t markdownImportTx) AppendOwnedRootChapter(ctx context.Context, slug strin
 		return shared.Forbidden("series：只能向自己的系列追加章节")
 	}
 	// 仅更改这篇刚插入的草稿，不重排其他章节，也不把分卷的顺序混入根范围。
-	return db.Exec(`UPDATE posts SET series_id = ?, chapter_order = (
-		SELECT COALESCE(MAX(chapter_order), -1) + 1 FROM posts
-		WHERE series_id = ? AND series_section_id IS NULL AND deleted_at IS NULL
-	) WHERE id = ?`, book.ID, book.ID, draft.ID().UUID()).Error
+	return db.Model(&model.Post{}).Where("id = ?", draft.ID().UUID()).UpdateColumns(map[string]any{
+		"series_id": book.ID, "chapter_order": nextRootChapterOrder(db, book.ID),
+	}).Error
 }

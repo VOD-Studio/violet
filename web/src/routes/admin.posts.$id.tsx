@@ -7,7 +7,7 @@ import { createFileRoute, useRouterState } from "@tanstack/react-router";
  *
  * 复用 PostEditor 组件，传 postId 即编辑模式（useAdminPost 预填）。
  * 列表页跳转时可带 location state 作为骨架屏预填数据。
- * 不套 PageShell；内边距由本路由自带（同 admin.posts.new），h-full 保持高度链。
+ * 贴合后台白底画布边缘，h-full + min-w-0 保持滚动与窄宽约束链。
  */
 export const Route = createFileRoute("/admin/posts/$id")({
 	component: EditPostPage,
@@ -19,7 +19,7 @@ function EditPostPage() {
 		select: (s) => (s.location.state as { post?: AdminPostListItem } | undefined)?.post,
 	});
 	return (
-		<div className="h-full px-4 pt-4 pb-6 md:px-6">
+		<div className="h-full min-w-0">
 			<PostEditor postId={id} initialData={post} />
 		</div>
 	);

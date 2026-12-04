@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	apppost "blog-api/internal/application/post"
 	"blog-api/internal/domain/post"
 	domainshared "blog-api/internal/domain/shared"
 )
@@ -43,6 +44,24 @@ func searchPage(ctx context.Context, repo *PostRepository, authorID domainshared
 		return nil, 0, err
 	}
 	return result.Items, result.Total, nil
+}
+
+func TestPostSearch_SlugOnlyInAdminList(t *testing.T) {
+	db := setupPostTestDB(t)
+	svc := apppost.NewService(NewPostRepository(db), nil, nil, nil, nil, nil)
+	author := domainshared.NewID()
+	want := seedSearchPost(t, db, author, "archive-needle", "游记", "正文", "", post.StatusPublished)
+	seedSearchPost(t, db, author, "archive-notes", "游记", "正文", "", post.StatusPublished)
+
+	admin, err := svc.ListAll(t.Context(), post.ListFilter{Keyword: "NEEDLE 游记"}, domainshared.PageQuery{})
+	require.NoError(t, err)
+	require.Len(t, admin.Items, 1)
+	assert.Equal(t, want.String(), admin.Items[0].ID)
+	assert.Equal(t, int64(1), admin.Total)
+
+	public, err := svc.SearchPublished(t.Context(), "needle", domainshared.PageQuery{})
+	require.NoError(t, err)
+	assert.Empty(t, public.Posts)
 }
 
 func TestPostRepository_Search(t *testing.T) {

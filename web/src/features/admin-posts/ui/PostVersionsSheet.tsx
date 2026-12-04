@@ -10,6 +10,7 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
+	Empty,
 	iconProps,
 	Sheet,
 	SheetBody,
@@ -30,6 +31,93 @@ interface PostVersionsSheetProps {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	onRestored?: () => void;
+}
+
+export function PostVersionsTimeline({
+	postId,
+	onRestored,
+}: {
+	postId: string;
+	onRestored?: () => void;
+}) {
+	const { data: versions, isLoading } = usePostVersions(postId);
+	const [previewId, setPreviewId] = useState<string | null>(null);
+
+	if (!postId) {
+		return <Empty variant="compact" title="保存文章后将自动记录历史版本" />;
+	}
+	if (isLoading) {
+		return (
+			<div className="flex justify-center p-6">
+				<Spinner size={20} className="text-primary" aria-hidden="true" />
+			</div>
+		);
+	}
+	if (!versions?.length) {
+		return <Empty variant="compact" title="暂无历史版本记录" />;
+	}
+
+	return (
+		<>
+			<ol className="relative space-y-1 pl-4 before:absolute before:top-3 before:bottom-3 before:left-1 before:w-px before:bg-border">
+				{versions.map((v, idx) => (
+					<li
+						key={v.id}
+						className="group relative flex items-start justify-between gap-2 rounded-lg py-2 pr-1 pl-2 transition-colors hover:bg-muted/50"
+					>
+						<span
+							aria-hidden="true"
+							className={`absolute top-3.5 -left-3.75 size-2 rounded-full border ${
+								idx === 0
+									? "border-foreground bg-foreground"
+									: "border-muted-foreground/50 bg-background"
+							}`}
+						/>
+						<div className="min-w-0 flex-1 space-y-0.5">
+							<div className="flex flex-wrap items-center gap-x-2 text-xs">
+								<time
+									dateTime={v.created_at}
+									className="font-medium text-foreground tabular-nums"
+								>
+									{formatDateTime(v.created_at, "short-minute")}
+								</time>
+								<span className="truncate text-muted-foreground">
+									{v.summary || "自动保存"}
+								</span>
+							</div>
+							<div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+								{idx === 0 ? <span>当前</span> : null}
+								{v.editor ? (
+									<span>
+										{idx === 0 ? "· " : ""}
+										{v.editor.display_name || v.editor.username}
+									</span>
+								) : null}
+							</div>
+						</div>
+						<Button
+							variant="ghost"
+							size="sm"
+							onClick={() => setPreviewId(v.id)}
+							className="h-7 shrink-0 px-2 text-xs"
+						>
+							{idx === 0 ? "查看" : "预览/恢复"}
+						</Button>
+					</li>
+				))}
+			</ol>
+			<VersionPreviewDialog
+				postId={postId}
+				versionId={previewId || ""}
+				open={!!previewId}
+				onClose={() => setPreviewId(null)}
+				onRestored={() => {
+					setPreviewId(null);
+					onRestored?.();
+				}}
+			/>
+		</>
+	);
 }
 
 export function PostVersionsSheet({
@@ -100,7 +188,7 @@ export function PostVersionsSheet({
 								</div>
 							))
 						) : (
-							<p className="text-sm text-muted-foreground">暂无历史版本记录</p>
+							<Empty variant="compact" title="暂无历史版本记录" />
 						)}
 					</SheetBody>
 				</SheetContent>

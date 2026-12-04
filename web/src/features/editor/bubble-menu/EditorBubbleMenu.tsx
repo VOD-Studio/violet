@@ -7,9 +7,18 @@
 
 import type { Editor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
-import { Button } from "@violet/ui";
+import { Button, iconProps } from "@violet/ui";
 import { cn } from "cn";
-import { Bold, Code, Italic, Link as LinkIcon } from "lucide-react";
+import {
+	Bold,
+	Code,
+	Heading2,
+	Heading3,
+	Italic,
+	Link as LinkIcon,
+	Quote,
+	Strikethrough,
+} from "lucide-react";
 import type { MouseEvent } from "react";
 
 import { shouldShowBubbleMenu } from "./should-show";
@@ -64,9 +73,10 @@ export function EditorBubbleMenu({ editor, scrollTarget, onInsertLink }: EditorB
 				size="sm"
 				onClick={() => editor.chain().focus().toggleBold().run()}
 				aria-label="加粗"
-				className={cn(editor.isActive("bold") && "bg-accent")}
+				aria-pressed={editor.isActive("bold")}
+				className={cn(editor.isActive("bold") && "bg-primary text-primary-foreground")}
 			>
-				<Bold />
+				<Bold {...iconProps(14)} />
 			</Button>
 			<Button
 				iconOnly
@@ -74,9 +84,21 @@ export function EditorBubbleMenu({ editor, scrollTarget, onInsertLink }: EditorB
 				size="sm"
 				onClick={() => editor.chain().focus().toggleItalic().run()}
 				aria-label="斜体"
-				className={cn(editor.isActive("italic") && "bg-accent")}
+				aria-pressed={editor.isActive("italic")}
+				className={cn(editor.isActive("italic") && "bg-primary text-primary-foreground")}
 			>
-				<Italic />
+				<Italic {...iconProps(14)} />
+			</Button>
+			<Button
+				iconOnly
+				variant="ghost"
+				size="sm"
+				onClick={() => editor.chain().focus().toggleStrike().run()}
+				aria-label="删除线"
+				aria-pressed={editor.isActive("strike")}
+				className={cn(editor.isActive("strike") && "bg-primary text-primary-foreground")}
+			>
+				<Strikethrough {...iconProps(14)} />
 			</Button>
 			<Button
 				iconOnly
@@ -84,9 +106,10 @@ export function EditorBubbleMenu({ editor, scrollTarget, onInsertLink }: EditorB
 				size="sm"
 				onClick={() => editor.chain().focus().toggleCode().run()}
 				aria-label="行内代码"
-				className={cn(editor.isActive("code") && "bg-accent")}
+				aria-pressed={editor.isActive("code")}
+				className={cn(editor.isActive("code") && "bg-primary text-primary-foreground")}
 			>
-				<Code />
+				<Code {...iconProps(14)} />
 			</Button>
 			<Button
 				iconOnly
@@ -94,9 +117,52 @@ export function EditorBubbleMenu({ editor, scrollTarget, onInsertLink }: EditorB
 				size="sm"
 				onClick={onInsertLink}
 				aria-label="插入链接"
-				className={cn(editor.isActive("link") && "bg-accent")}
+				aria-pressed={editor.isActive("link")}
+				className={cn(editor.isActive("link") && "bg-primary text-primary-foreground")}
 			>
-				<LinkIcon />
+				<LinkIcon {...iconProps(14)} />
+			</Button>
+			<span aria-hidden="true" className="mx-0.5 h-4 w-px bg-border" />
+			<Button
+				iconOnly
+				variant="ghost"
+				size="sm"
+				onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+				aria-label="标题 H2"
+				aria-pressed={editor.isActive("heading", { level: 2 })}
+				className={cn(
+					editor.isActive("heading", { level: 2 }) &&
+						"bg-primary text-primary-foreground",
+				)}
+			>
+				<Heading2 {...iconProps(14)} />
+			</Button>
+			<Button
+				iconOnly
+				variant="ghost"
+				size="sm"
+				onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
+				aria-label="小标题 H3"
+				aria-pressed={editor.isActive("heading", { level: 3 })}
+				className={cn(
+					editor.isActive("heading", { level: 3 }) &&
+						"bg-primary text-primary-foreground",
+				)}
+			>
+				<Heading3 {...iconProps(14)} />
+			</Button>
+			<Button
+				iconOnly
+				variant="ghost"
+				size="sm"
+				onClick={() => editor.chain().focus().toggleBlockquote().run()}
+				aria-label="引用"
+				aria-pressed={editor.isActive("blockquote")}
+				className={cn(
+					editor.isActive("blockquote") && "bg-primary text-primary-foreground",
+				)}
+			>
+				<Quote {...iconProps(14)} />
 			</Button>
 		</BubbleMenu>
 	);

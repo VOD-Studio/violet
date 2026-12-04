@@ -3,6 +3,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { CreateTag, Tag, UpdateTagRequest } from "../model/types";
 import { tagKeys } from "./keys";
 
+/** 直接请求创建单个标签，供 useCreateTag 与编辑器内联建标复用。 */
+export function createTagRequest(body: CreateTag) {
+	return apiPost<Tag>("/tags", body);
+}
+
 /**
  * useCreateTag - 创建标签 mutation
  *
@@ -11,7 +16,7 @@ import { tagKeys } from "./keys";
 export const useCreateTag = () => {
 	const queryClient = useQueryClient();
 	return useMutation({
-		mutationFn: (body: CreateTag) => apiPost<Tag>("/tags", body),
+		mutationFn: createTagRequest,
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: tagKeys.lists() });
 		},
