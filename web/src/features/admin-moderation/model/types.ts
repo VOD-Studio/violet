@@ -110,7 +110,7 @@ export interface UpdateTermRequest {
 	note?: string;
 }
 
-/** 批量导入载荷：txt 按行解析（# 注释行跳过），csv 支持 kind,pattern,category,severity,note 列。 */
+/** TXT 跳过 # 注释行；CSV 在 kind,pattern,category,severity,note 后可附 enabled、source。 */
 export interface ImportTermsRequest {
 	format: "txt" | "csv";
 	content: string;

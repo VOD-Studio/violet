@@ -562,7 +562,7 @@ export function TermsTab() {
 								placeholder={
 									importFormat === "txt"
 										? "# 以 # 开头的注释行会自动跳过\n推广返利\n代开发票"
-										: "kind,pattern,category,severity,note\nword,刷单兼职,ad,review,兼职引流\nwhitelist,现代考古学,custom,none,避免误伤"
+										: "kind,pattern,category,severity,note,enabled,source\nword,样张,custom,review,暂不启用,false,custom\nwhitelist,现代考古学,custom,none,避免误伤,true,custom"
 								}
 							/>
 						</div>
