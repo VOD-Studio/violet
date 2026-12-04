@@ -4,6 +4,8 @@ package resume
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"strconv"
 
@@ -13,6 +15,34 @@ import (
 	ifmw "blog-api/internal/interfaces/http/middleware"
 	"blog-api/internal/interfaces/http/response"
 )
+
+const (
+	// 领域限制作用于规范化后的文档；传输层还包含导出信封、JSON 缩进及字符转义。
+	maxDocumentRequestBytes = 8 * domainresume.MaxDocumentBytes
+	maxCommandRequestBytes  = 16 << 10
+)
+
+func decodeResumeJSON(w http.ResponseWriter, r *http.Request, dst any, limit int64, invalidMessage string) bool {
+	if r.ContentLength > limit {
+		response.RespondPayloadTooLarge(w, r, "简历请求体积超过上限")
+		return false
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
+	err := dec.Decode(dst)
+	if err == nil {
+		// 也检查流式请求的结尾，不将截断的载荷或第二个 JSON 值当成完整请求。
+		if _, err = dec.Token(); errors.Is(err, io.EOF) {
+			return true
+		}
+	}
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		response.RespondPayloadTooLarge(w, r, "简历请求体积超过上限")
+	} else {
+		response.RespondError(w, r, shared.BadRequest(invalidMessage))
+	}
+	return false
+}
 
 type resumeService interface {
 	ListMine(ctx context.Context, ownerID string) ([]appresume.SummaryDTO, error)
@@ -112,8 +142,7 @@ func (h *Handler) GetQuota(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	var req createRequest
 	if r.Body != nil && r.ContentLength != 0 {
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			response.RespondError(w, r, shared.BadRequest("请求体 JSON 格式无效"))
+		if !decodeResumeJSON(w, r, &req, maxDocumentRequestBytes, "请求体 JSON 格式无效") {
 			return
 		}
 	}
@@ -135,8 +164,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Clone(w http.ResponseWriter, r *http.Request) {
 	var req cloneRequest
 	if r.Body != nil && r.ContentLength != 0 {
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			response.RespondError(w, r, shared.BadRequest("请求体 JSON 格式无效"))
+		if !decodeResumeJSON(w, r, &req, maxCommandRequestBytes, "请求体 JSON 格式无效") {
 			return
 		}
 	}
@@ -159,8 +187,7 @@ func (h *Handler) GetMine(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Save(w http.ResponseWriter, r *http.Request) {
 	var req saveRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		response.RespondError(w, r, shared.BadRequest("请求体 JSON 格式无效"))
+	if !decodeResumeJSON(w, r, &req, maxDocumentRequestBytes, "请求体 JSON 格式无效") {
 		return
 	}
 	if req.ExpectedVersion == nil || req.DraftDoc == nil {
@@ -195,7 +222,10 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		expectedVersion = v
 	} else if r.Body != nil && r.ContentLength != 0 {
 		var req versionRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.ExpectedVersion == nil {
+		if !decodeResumeJSON(w, r, &req, maxCommandRequestBytes, "删除请求必须提供 expected_version") {
+			return
+		}
+		if req.ExpectedVersion == nil {
 			response.RespondError(w, r, shared.BadRequest("删除请求必须提供 expected_version"))
 			return
 		}
@@ -214,8 +244,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Publish(w http.ResponseWriter, r *http.Request) {
 	var req publishRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		response.RespondError(w, r, shared.BadRequest("请求体 JSON 格式无效"))
+	if !decodeResumeJSON(w, r, &req, maxCommandRequestBytes, "请求体 JSON 格式无效") {
 		return
 	}
 	if req.ExpectedVersion == nil {
@@ -237,8 +266,7 @@ func (h *Handler) Publish(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) SetPrimary(w http.ResponseWriter, r *http.Request) {
 	var req setPrimaryRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		response.RespondError(w, r, shared.BadRequest("请求体 JSON 格式无效"))
+	if !decodeResumeJSON(w, r, &req, maxCommandRequestBytes, "请求体 JSON 格式无效") {
 		return
 	}
 	if req.ExpectedVersion == nil || req.Enabled == nil {
@@ -271,7 +299,10 @@ func (h *Handler) ListRevisions(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) RestoreRevision(w http.ResponseWriter, r *http.Request) {
 	var req versionRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.ExpectedVersion == nil {
+	if !decodeResumeJSON(w, r, &req, maxCommandRequestBytes, "恢复历史版本必须提供 expected_version") {
+		return
+	}
+	if req.ExpectedVersion == nil {
 		response.RespondError(w, r, shared.BadRequest("恢复历史版本必须提供 expected_version"))
 		return
 	}
@@ -294,8 +325,7 @@ func (h *Handler) ExportJSON(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) ImportJSON(w http.ResponseWriter, r *http.Request) {
 	var payload appresume.ExportJSONDTO
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-		response.RespondError(w, r, shared.BadRequest("导入文件 JSON 格式无效"))
+	if !decodeResumeJSON(w, r, &payload, maxDocumentRequestBytes, "导入文件 JSON 格式无效") {
 		return
 	}
 	dto, err := h.service.ImportJSON(r.Context(), ifmw.GetUserIDFromContext(r), payload)
@@ -335,8 +365,7 @@ func (h *Handler) AdminGetSettings(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) AdminUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	var req adminUpdateSettingsRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		response.RespondError(w, r, shared.BadRequest("请求体 JSON 格式无效"))
+	if !decodeResumeJSON(w, r, &req, maxCommandRequestBytes, "请求体 JSON 格式无效") {
 		return
 	}
 	dto, err := h.service.AdminUpdateSettings(r.Context(), appresume.UpdateAdminSettingsInput{
@@ -363,8 +392,7 @@ func (h *Handler) AdminListPublic(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) AdminUnpublish(w http.ResponseWriter, r *http.Request) {
 	var req adminUnpublishRequest
 	if r.Body != nil && r.ContentLength != 0 {
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			response.RespondError(w, r, shared.BadRequest("请求体 JSON 格式无效"))
+		if !decodeResumeJSON(w, r, &req, maxCommandRequestBytes, "请求体 JSON 格式无效") {
 			return
 		}
 	}
