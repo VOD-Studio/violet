@@ -403,7 +403,53 @@ func registerResumePaths(t *openapi3.T) {
 		Responses:   responses(200, dataResponse("ResumeExportJSONDTO", "导出 JSON", 200), 400, errorResponse("尚未发布"), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:self 权限"), 404, errorResponse("简历不存在")),
 	})
 
+	pdfBinaryResp := &openapi3.ResponseRef{Value: &openapi3.Response{
+		Description: strPtr("矢量 PDF 文件二进制流（Content-Type: application/pdf）"),
+		Content: openapi3.Content{
+			"application/pdf": &openapi3.MediaType{
+				Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeString}, Format: "binary"}},
+			},
+		},
+	}}
+
+	get(t, "/resume/pdf", &openapi3.Operation{
+		Tags: []string{"简历"}, Summary: "导出站点默认公开主简历 PDF",
+		Description: "下载站点 /resume 绑定的公开主简历脱敏 PDF（由服务端无头 Chromium 渲染并缓存）。",
+		Responses:   responses(200, pdfBinaryResp, 403, errorResponse("未开启公开 PDF 导出"), 404, errorResponse("未配置或未公开"), 429, errorResponse("导出过于频繁"), 503, errorResponse("PDF 渲染服务未配置或繁忙")),
+	})
+	get(t, "/users/{username}/resume/pdf", &openapi3.Operation{
+		Tags: []string{"简历"}, Summary: "导出指定用户公开主简历 PDF",
+		Description: "下载指定用户的公开主简历脱敏 PDF。",
+		Parameters:  openapi3.Parameters{pathStrParam("username", "用户名")},
+		Responses:   responses(200, pdfBinaryResp, 403, errorResponse("未开启公开 PDF 导出"), 404, errorResponse("用户不存在或未公开简历"), 429, errorResponse("导出过于频繁"), 503, errorResponse("PDF 渲染服务未配置或繁忙")),
+	})
+	get(t, "/me/resumes/{id}/pdf", &openapi3.Operation{
+		Tags: []string{"简历工作区"}, Summary: "导出本人简历 PDF",
+		Description: "导出本人工作稿（target=draft）或发布版（target=published）的矢量 PDF。需 resume:self 权限。",
+		Security:    cookieSec, Parameters: openapi3.Parameters{pathStrParam("id", "简历 UUID"), queryStrParam("target", "导出目标：draft 或 published（省略时优先 published）")},
+		Responses:   responses(200, pdfBinaryResp, 400, errorResponse("尚未发布或超过页数上限"), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:self 权限"), 404, errorResponse("简历不存在"), 429, errorResponse("导出过于频繁"), 503, errorResponse("PDF 渲染服务未配置或繁忙")),
+	})
+
+	registerSchema(t, "ResumeRendererHealthDTO", openapi3.Schemas{
+		"configured":        optBool("是否已配置服务端 PDF 渲染器地址"),
+		"healthy":           optBool("渲染器是否可达且健康"),
+		"browser_connected": optBool("常驻 Chromium 进程当前是否在线"),
+		"active_jobs":       optInt("当前并发渲染中的任务数"),
+		"queued_jobs":       optInt("当前排队任务数"),
+		"max_concurrent":    optInt("最大并发渲染槽位"),
+		"total_rendered":    optInt64("累计渲染次数"),
+		"rss_mb":            optInt("渲染器常驻内存（MB）"),
+		"renderer_version":  reqStr("渲染器版本号"),
+		"message":           optStr("未配置或不可用时的诊断提示"),
+	}, "configured", "healthy", "browser_connected", "active_jobs", "queued_jobs", "max_concurrent", "total_rendered", "rss_mb", "renderer_version")
+
 	// 后台治理接口
+	get(t, "/admin/resumes/renderer-health", &openapi3.Operation{
+		Tags: []string{"简历治理"}, Summary: "查询服务端 PDF 渲染服务健康状态",
+		Description: "探测独立内网 resume-renderer 实时健康与并发状态。需 resume:view 权限。",
+		Security:    adminSec,
+		Responses:   responses(200, dataResponse("ResumeRendererHealthDTO", "渲染服务健康状态", 200), 401, errorResponse("未登录"), 403, errorResponse("缺少 resume:view 权限")),
+	})
 	get(t, "/admin/resumes/settings", &openapi3.Operation{
 		Tags: []string{"简历治理"}, Summary: "获取站点简历治理配置",
 		Description: "读取站点 /resume 快捷绑定用户名与单用户配额上限。需 resume:view 权限。",

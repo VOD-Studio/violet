@@ -68,11 +68,16 @@ type resumeService interface {
 
 // Handler 处理简历相关的所有 HTTP 请求。
 type Handler struct {
-	service resumeService
+	service  resumeService
+	exporter resumeExportService
 }
 
-func NewHandler(service *appresume.Service) *Handler {
-	return &Handler{service: service}
+func NewHandler(service *appresume.Service, exporter *appresume.ExportService) *Handler {
+	var exp resumeExportService
+	if exporter != nil {
+		exp = exporter
+	}
+	return &Handler{service: service, exporter: exp}
 }
 
 type createRequest struct {

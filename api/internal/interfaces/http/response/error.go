@@ -130,6 +130,12 @@ func httpStatusForCode(code domainshared.ErrorCode) int {
 		return http.StatusForbidden
 	case domainshared.CodeConflict, "TWEET_HOT_CURSOR_EXPIRED":
 		return http.StatusConflict
+	case "RATE_LIMITED":
+		return http.StatusTooManyRequests
+	case "PDF_RENDERER_UNAVAILABLE", "PDF_RENDERER_BUSY":
+		return http.StatusServiceUnavailable
+	case "PDF_RENDER_FAILED":
+		return http.StatusBadGateway
 	case domainshared.CodeInternal:
 		return http.StatusInternalServerError
 	default:

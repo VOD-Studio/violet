@@ -17,7 +17,11 @@ func registerResumeRoutes(v1 chi.Router, d *Deps) {
 		return
 	}
 	v1.Get("/resume", d.Resume.GetSitePublic)
+	v1.With(d.OptionalAuth, d.limit("resume-pdf-download", "GET /api/v1/resume/pdf")).
+		Get("/resume/pdf", d.Resume.GetSitePublicPDF)
 	v1.Get("/users/{username}/resume", d.Resume.GetUserPublic)
+	v1.With(d.OptionalAuth, d.limit("resume-pdf-download", "GET /api/v1/users/{username}/resume/pdf")).
+		Get("/users/{username}/resume/pdf", d.Resume.GetUserPublicPDF)
 
 	v1.Route("/me/resumes", func(r chi.Router) {
 		r.Use(d.SessionAuth)
@@ -35,10 +39,12 @@ func registerResumeRoutes(v1 chi.Router, d *Deps) {
 		r.Get("/{id}/revisions", d.Resume.ListRevisions)
 		r.Post("/{id}/revisions/{revId}/restore", d.Resume.RestoreRevision)
 		r.Get("/{id}/export", d.Resume.ExportJSON)
+		r.With(d.limit("resume-pdf-download", "GET /api/v1/me/resumes/{id}/pdf")).
+			Get("/{id}/pdf", d.Resume.ExportMinePDF)
 	})
 }
 
-// registerAdminResumeRoutes 注册后台简历治理路由（配置站点 /resume 绑定、配额与紧急下架）。
+// registerAdminResumeRoutes 注册后台简历治理路由（配置站点 /resume 绑定、配额、渲染器健康与紧急下架）。
 func registerAdminResumeRoutes(r chi.Router, resumeH *resumehttp.Handler, perm middleware.PermissionChecker) {
 	if resumeH == nil {
 		return
@@ -48,6 +54,7 @@ func registerAdminResumeRoutes(r chi.Router, resumeH *resumehttp.Handler, perm m
 			r.Use(middleware.RequirePermission(perm, permission.ResumeView.String()))
 			r.Get("/settings", resumeH.AdminGetSettings)
 			r.Get("/public", resumeH.AdminListPublic)
+			r.Get("/renderer-health", resumeH.AdminGetRendererHealth)
 		})
 		r.Group(func(r chi.Router) {
 			r.Use(middleware.RequirePermission(perm, permission.ResumeManage.String()))

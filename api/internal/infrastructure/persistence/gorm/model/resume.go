@@ -47,3 +47,20 @@ type ResumeRevision struct {
 }
 
 func (ResumeRevision) TableName() string { return "resume_revisions" }
+
+// ResumePDFExport 简历 PDF 渲染内容寻址缓存表 GORM 模型。
+type ResumePDFExport struct {
+	ID           uuid.UUID `gorm:"type:uuid;primaryKey"`
+	ResumeID     uuid.UUID `gorm:"type:uuid;column:resume_id;not null;index"`
+	CacheKey     string    `gorm:"type:varchar(64);column:cache_key;not null;uniqueIndex"`
+	Status       string    `gorm:"type:varchar(20);not null;default:'ready'"`
+	StorageKey   string    `gorm:"type:varchar(255);column:storage_key;not null;default:''"`
+	FileSize     int64     `gorm:"column:file_size;not null;default:0"`
+	PageCount    int       `gorm:"column:page_count;not null;default:0"`
+	ErrorMessage string    `gorm:"type:text;column:error_message;not null;default:''"`
+	ExpiresAt    time.Time `gorm:"column:expires_at;not null;index"`
+	CreatedAt    time.Time `gorm:"column:created_at;not null;default:CURRENT_TIMESTAMP"`
+	UpdatedAt    time.Time `gorm:"column:updated_at;not null;default:CURRENT_TIMESTAMP"`
+}
+
+func (ResumePDFExport) TableName() string { return "resume_pdf_exports" }
