@@ -1,6 +1,9 @@
+import type * as postQueries from "@features/admin-posts/api/queries";
 import type { CreatePost } from "@features/admin-posts/model/types";
 import type { EditorHeading } from "@features/editor";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { apiDelete, apiGet, apiPatch } from "@shared/api/request";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -57,11 +60,10 @@ vi.mock("@features/editor", async () => {
 	};
 });
 
-vi.mock("@features/admin-posts/api/queries", () => ({
-	useAdminPost: () => ({ data: undefined, isLoading: false }),
+vi.mock("@features/admin-posts/api/queries", async (importOriginal) => ({
+	...(await importOriginal<typeof postQueries>()),
 	usePostVersions: () => ({ data: [], isLoading: false }),
 	usePostVersion: () => ({ data: undefined, isLoading: false }),
-	fetchAdminPost: () => Promise.resolve(undefined),
 }));
 vi.mock("@features/admin-posts/api/mutations", () => ({
 	useCreatePost: () => ({ mutateAsync: createPostSpy, isPending: false }),
@@ -73,7 +75,14 @@ vi.mock("@features/admin-posts/api/mutations", () => ({
 	slugifyPost: () => Promise.resolve({ slug: "sse-guide" }),
 }));
 vi.mock("@features/admin-series/api/queries", () => ({
-	useAdminSeries: () => ({ data: { data: [] } }),
+	useAdminSeries: () => ({
+		data: {
+			data: [
+				{ id: "diary", slug: "diary", title: "旅行日记" },
+				{ id: "reading", slug: "reading", title: "读书笔记" },
+			],
+		},
+	}),
 }));
 vi.mock("@features/tags/api/queries", () => ({
 	useTags: () => ({ data: [{ id: 1, name: "Rust", slug: "rust" }] }),
@@ -90,11 +99,11 @@ vi.mock("@tanstack/react-router", () => ({
 	),
 	useNavigate: () => vi.fn(),
 }));
-vi.mock("@tanstack/react-query", () => ({
-	useQueryClient: () => ({
-		fetchQuery: () => Promise.resolve(undefined),
-		invalidateQueries: () => Promise.resolve(),
-	}),
+vi.mock(import("@shared/api/request"), async (importOriginal) => ({
+	...(await importOriginal()),
+	apiGet: vi.fn(),
+	apiPatch: vi.fn(),
+	apiDelete: vi.fn(),
 }));
 vi.mock("@entities/media/ui/MediaPicker", () => ({ MediaPicker: () => null }));
 vi.mock("@features/admin-media/ui/Cover", () => ({ Cover: () => null }));
@@ -106,6 +115,15 @@ vi.mock("@shared/ui/markdown-preview/ArticleContent", () => ({
 }));
 
 import { PostEditor } from "@features/admin-posts/ui/PostEditor";
+
+function renderEditor(postId?: string) {
+	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	return render(
+		<QueryClientProvider client={client}>
+			<PostEditor postId={postId} />
+		</QueryClientProvider>,
+	);
+}
 
 describe("PostEditor 写文章工作台", () => {
 	beforeEach(() => {
@@ -121,7 +139,7 @@ describe("PostEditor 写文章工作台", () => {
 
 	it("展示字数与阅读时间，切换目录定位标题且预览反映未提交内容", async () => {
 		const user = userEvent.setup();
-		render(<PostEditor />);
+		renderEditor();
 
 		// 实时元信息：450 字 · 约 2 分钟
 		expect(screen.getByText("450 字")).toBeTruthy();
@@ -151,7 +169,7 @@ describe("PostEditor 写文章工作台", () => {
 
 	it("支持转载原文地址与逐篇评论/批注开关保存", async () => {
 		const user = userEvent.setup();
-		render(<PostEditor />);
+		renderEditor();
 
 		await user.type(screen.getByRole("textbox", { name: "文章标题" }), "转载测试");
 		await user.type(screen.getByRole("textbox", { name: "文章 slug" }), "repost-demo");
@@ -180,7 +198,7 @@ describe("PostEditor 写文章工作台", () => {
 
 	it("侧栏切换发布意图仅联动顶栏主按钮与内联定时时间，不立即触发提交", async () => {
 		const user = userEvent.setup();
-		render(<PostEditor />);
+		renderEditor();
 
 		expect(screen.getByRole("button", { name: "保存草稿" })).toBeTruthy();
 
@@ -199,9 +217,58 @@ describe("PostEditor 写文章工作台", () => {
 		expect(createPostSpy).not.toHaveBeenCalled();
 	});
 
+	it("跨系列写入失败不先摘章，重试成功后同步新章序，选择无系列才摘章", async () => {
+		const user = userEvent.setup();
+		const oldSeries = { id: "diary", slug: "diary", title: "旅行日记", chapter_no: 3 };
+		const newSeries = { id: "reading", slug: "reading", title: "读书笔记", chapter_no: 7 };
+		const post = {
+			id: "article",
+			title: "散步",
+			slug: "walk",
+			author_id: "u1",
+			tags: [],
+			status: "draft",
+			content_html: "<p>正文</p>",
+			content_md: "正文",
+		};
+		let series: typeof oldSeries | undefined = oldSeries;
+		vi.mocked(apiGet).mockImplementation(async () => ({ ...post, series }));
+		vi.mocked(apiPatch)
+			.mockRejectedValueOnce(new Error("目标写入失败"))
+			.mockImplementationOnce(async () => {
+				series = newSeries;
+			});
+		vi.mocked(apiDelete).mockImplementationOnce(async () => {
+			series = undefined;
+		});
+
+		renderEditor(post.id);
+		const selector = await screen.findByRole("combobox", { name: "所属系列" });
+		const select = async (title: string) => {
+			await user.click(selector);
+			await user.click(await screen.findByRole("option", { name: title }));
+			await waitFor(() => expect(selector.hasAttribute("disabled")).toBe(false));
+		};
+		await select("读书笔记");
+		expect(apiPatch).toHaveBeenCalledWith("/admin/series/diary/chapters/article", {
+			target_series_id: "reading",
+		});
+		expect(apiDelete).not.toHaveBeenCalled();
+		expect(selector.textContent).toContain("旅行日记");
+
+		await select("读书笔记");
+		expect(selector.textContent).toContain("读书笔记");
+		expect(
+			await within(screen.getByRole("banner")).findByText("读书笔记 · 第 7 章"),
+		).toBeTruthy();
+		await select("无系列");
+		expect(apiDelete).toHaveBeenCalledWith("/admin/series/reading/chapters/article");
+		expect(selector.textContent).toContain("无系列");
+	});
+
 	it("具备建标权限时在标签框输入不存在的新标签会自动调用创建接口并保留选中", async () => {
 		const user = userEvent.setup();
-		render(<PostEditor />);
+		renderEditor();
 
 		const tagBox = screen.getByRole("combobox", { name: "添加标签" });
 		await user.type(tagBox, "👋{Enter}");
