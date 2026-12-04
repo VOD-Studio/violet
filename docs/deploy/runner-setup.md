@@ -94,7 +94,7 @@ gh variable set SELF_HOSTED_RUNNER --body true
 
 Runner 服务和部署 job 使用 `http://127.0.0.1:20171`，大小写代理变量保持一致。API 的业务外呼仍使用分流端口 `20172`；两端口中的 GitHub、GHCR、GitHub 静态资源和 Azure Blob 日志流量都由 `github-actions` balancer 处理。
 
-仓库脚本 [`scripts/v2ray-feed-fix.py`](../../scripts/v2ray-feed-fix.py) 安装到服务器 `/usr/local/bin/v2ray-feed-fix.py`，由 `v2ray-feed-fix.timer` 每五分钟执行，维护 `/etc/v2raya/config.json`：
+仓库脚本 [`scripts/deploy/v2ray-feed-fix.py`](../../scripts/deploy/v2ray-feed-fix.py) 安装到服务器 `/usr/local/bin/v2ray-feed-fix.py`，由 `v2ray-feed-fix.timer` 每五分钟执行，维护 `/etc/v2raya/config.json`：
 
 - `github-actions` 按 `https://github.com/robots.txt` 的实际可达性选出口，不再固定到单个节点，也不借用 Google 探测结果。
 - 节点域名使用 `1.1.1.1` 与 `9.9.9.9` 的 TCP DNS，匹配后不退回普通解析。其他域名保留既有 DNS。
@@ -106,7 +106,7 @@ Runner 服务和部署 job 使用 `http://127.0.0.1:20171`，大小写代理变�
 在已有维护 service 的服务器上，从仓库根目录更新脚本：
 
 ```bash
-sudo install -m 0755 scripts/v2ray-feed-fix.py /usr/local/bin/v2ray-feed-fix.py
+sudo install -m 0755 scripts/deploy/v2ray-feed-fix.py /usr/local/bin/v2ray-feed-fix.py
 sudo systemctl start v2ray-feed-fix.service
 sudo systemctl is-active v2ray-feed-fix.timer
 ```

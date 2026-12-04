@@ -3,7 +3,7 @@ import importlib.util
 from pathlib import Path
 import unittest
 
-spec = importlib.util.spec_from_file_location("v2ray_feed_fix", Path(__file__).parents[1] / "v2ray-feed-fix.py")
+spec = importlib.util.spec_from_file_location("v2ray_feed_fix", Path(__file__).parents[1] / "deploy" / "v2ray-feed-fix.py")
 proxy = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(proxy)
 

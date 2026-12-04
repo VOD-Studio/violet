@@ -6,7 +6,7 @@ import sys
 import unittest
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / "check-web-results.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "ci" / "check-web-results.py"
 spec = importlib.util.spec_from_file_location("web_results", SCRIPT)
 web_results = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(web_results)

@@ -48,16 +48,16 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           GH_REPO: ${{ github.repository }}
-        run: python3 scripts/release-candidate.py maintenance
+        run: python3 scripts/deploy/release-candidate.py maintenance
       - name: 检查当前发布批次的版本意图
         if: steps.candidate.outputs.maintain == 'true'
         run: |
           set -euo pipefail
           # 检查当前主干整批未发布提交，覆盖 PR 检查后基线又推进的情况。
           baseline=$(git log --first-parent -1 --format=%H -- .release-please-manifest.json)
-          python3 scripts/check-release-version.py --base "$baseline" --head HEAD
+          python3 scripts/ci/check-release-version.py --base "$baseline" --head HEAD
           if previous=$(git rev-parse --verify "$baseline^" 2>/dev/null); then
-            python3 scripts/check-release-version.py --base "$previous" --head "$baseline" --release-pr
+            python3 scripts/ci/check-release-version.py --base "$previous" --head "$baseline" --release-pr
           fi
       - id: release
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5

@@ -1,6 +1,6 @@
 # 手动部署与服务器前置配置
 
-日常发布使用 [发布与回滚手册](release-runbook.md)。Runner 不可用时，SSH 入口仍调用 `scripts/deploy-release.py`，共用生产锁、迁移门禁、归档与健康检查。
+日常发布使用 [发布与回滚手册](release-runbook.md)。Runner 不可用时，SSH 入口仍调用 `scripts/deploy/deploy-release.py`，共用生产锁、迁移门禁、归档与健康检查。
 
 ## 连接与运行环境
 
@@ -42,7 +42,7 @@ KITE_NETWORK_EXTERNAL=true
 ## SSH 回滚
 
 ```bash
-./scripts/deploy-prod.sh --host rua --rollback v2.0.1
+./scripts/deploy/deploy-prod.sh --host rua --rollback v2.0.1
 # 或
 make deploy-remote-skip-build host=rua v=v2.0.1
 ```
@@ -67,7 +67,7 @@ make deploy-remote-skip-build host=rua v=v2.0.1
 ```
 
 ```bash
-./scripts/deploy-prod.sh --host rua   --manifest /tmp/release-manifest.json   --source-root /root/build/violet
+./scripts/deploy/deploy-prod.sh --host rua   --manifest /tmp/release-manifest.json   --source-root /root/build/violet
 # source-root 是服务器 Git checkout；manifest 是本地文件。
 ```
 
@@ -78,7 +78,7 @@ SSH wrapper 只传输事务脚本与候选清单，不同步源码、不构建�
 回滚后的首次恢复：
 
 ```bash
-./scripts/deploy-prod.sh --host rua --manifest /tmp/release-manifest.json --source-root /root/build/violet --resume
+./scripts/deploy/deploy-prod.sh --host rua --manifest /tmp/release-manifest.json --source-root /root/build/violet --resume
 ```
 
 `--resume` 不能与 `--rollback` 同用。不要通过删除 `paused.json` 绕过选定版本的验证。

@@ -14,7 +14,7 @@ from unittest import mock
 from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 
-SPEC = importlib.util.spec_from_file_location("deploy_release", Path(__file__).parents[1] / "deploy-release.py")
+SPEC = importlib.util.spec_from_file_location("deploy_release", Path(__file__).parents[1] / "deploy" / "deploy-release.py")
 DEPLOY = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(DEPLOY)
 OLD_REVISION = "a" * 40

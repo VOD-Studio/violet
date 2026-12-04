@@ -97,7 +97,7 @@ jobs:
           fi
           revision="$REVISION_INPUT"
           if [ "$GITHUB_EVENT_NAME" = workflow_run ]; then revision="$CI_REVISION"; fi
-          python3 scripts/release-candidate.py prepare \
+          python3 scripts/deploy/release-candidate.py prepare \
             --version "$VERSION_INPUT" --revision "$revision" \
             --rollback "$SKIP_BUILD" --component "$COMPONENT"
 
@@ -112,7 +112,7 @@ jobs:
         run: |
           args=(--revision "$REVISION" --output "$RUNNER_TEMP/release-manifest.json")
           if [ -n "$CI_RUN_ID" ]; then args+=(--run-id "$CI_RUN_ID"); fi
-          python3 scripts/ci-release-evidence.py fetch "${args[@]}"
+          python3 scripts/ci/ci-release-evidence.py fetch "${args[@]}"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         id: evidence
@@ -161,7 +161,7 @@ jobs:
           API_DIGEST: ${{ needs.prepare.outputs.api_digest }}
           WEB_DIGEST: ${{ needs.prepare.outputs.web_digest }}
         run: |
-          python3 scripts/release-candidate.py publish \
+          python3 scripts/deploy/release-candidate.py publish \
             --version "$VERSION" --revision "$REVISION" \
             --api-digest "$API_DIGEST" --web-digest "$WEB_DIGEST" \
             --verification "$RUNNER_TEMP/verified-release/release-manifest.json"
@@ -258,14 +258,14 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$MODE" = rollback ]; then
-            python3 scripts/deploy-release.py --rollback "$VERSION" --component "$COMPONENT"
+            python3 scripts/deploy/deploy-release.py --rollback "$VERSION" --component "$COMPONENT"
           else
             printf '%s\n' "$MANIFEST" > "$RUNNER_TEMP/release-manifest.json"
             args=(--manifest "$RUNNER_TEMP/release-manifest.json" --source-root release-source --component "$COMPONENT")
             if [ "$RESUME" = true ]; then
               args+=(--resume)
             fi
-            python3 scripts/deploy-release.py "${args[@]}"
+            python3 scripts/deploy/deploy-release.py "${args[@]}"
           fi
       - name: 清理仓库凭据
         if: always()

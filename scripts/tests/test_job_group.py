@@ -5,7 +5,7 @@ import sys
 import unittest
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / "check-job-group.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "ci" / "check-job-group.py"
 
 
 def results(**overrides):

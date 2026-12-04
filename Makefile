@@ -320,7 +320,7 @@ docker-up: ## Docker 生产模式启动
 	docker compose -f docker-compose.yml up -d --build
 
 deploy-prod-init: ## 生产环境首次初始化（从模板生成 .env）
-	@./scripts/init-production.sh
+	@./scripts/deploy/init-production.sh
 
 PROD_COMPOSE ?= docker compose --project-directory . -f deploy/compose/docker-compose.prod.yml
 
@@ -344,10 +344,10 @@ deploy-prod-logs: ## 查看生产环境容器日志
 # ==================== 远程部署 (rua) ====================
 
 deploy-remote: ## SSH 部署不可变镜像，用法: make deploy-remote manifest=发布清单.json source=/服务器/检出目录
-	@./scripts/deploy-prod.sh --manifest "$(manifest)" --source-root "$(source)" --host "$(or $(host),rua)"
+	@./scripts/deploy/deploy-prod.sh --manifest "$(manifest)" --source-root "$(source)" --host "$(or $(host),rua)"
 
 deploy-remote-skip-build: ## SSH 恢复完整归档，用法: make deploy-remote-skip-build v=v2.0.0
-	@./scripts/deploy-prod.sh --rollback "$(v)" --host "$(or $(host),rua)"
+	@./scripts/deploy/deploy-prod.sh --rollback "$(v)" --host "$(or $(host),rua)"
 
 deploy-remote-patch: ## nginx 配置随完整发布清单部署，不支持单独覆盖
 	@echo "请通过 make deploy-remote 部署含 nginx 配置的发布清单"; exit 1

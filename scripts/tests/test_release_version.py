@@ -9,7 +9,7 @@ import unittest
 
 
 spec = importlib.util.spec_from_file_location(
-    "check_release_version", Path(__file__).parents[1] / "check-release-version.py"
+    "check_release_version", Path(__file__).parents[1] / "ci" / "check-release-version.py"
 )
 checker = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(checker)

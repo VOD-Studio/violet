@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / "ci-go-tests.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "ci" / "ci-go-tests.py"
 MODULE = "example.test/selector"
 INTEGRATION = {
     f"{MODULE}/internal/migrate",
@@ -43,7 +43,7 @@ class GoTestPlanTests(unittest.TestCase):
         self.command("git", "init", "--quiet")
         self.command("git", "config", "user.email", "ci-selector@example.test")
         self.command("git", "config", "user.name", "CI Selector Tests")
-        self.write("scripts/ci-go-tests.py", SCRIPT.read_text())
+        self.write("scripts/ci/ci-go-tests.py", SCRIPT.read_text())
         self.write("api/go.mod", f"module {MODULE}\n\ngo 1.22\n")
         self.write("api/internal/shared/shared.go", "package shared\n\nconst Value = 1\n")
         self.write(
@@ -106,7 +106,7 @@ class GoTestPlanTests(unittest.TestCase):
     def invoke(self, *arguments, cwd=None):
         output = self.root / ".git" / "plan-output" / "plan.json"
         result = subprocess.run(
-            [sys.executable, str(self.root / "scripts/ci-go-tests.py"), "--output", str(output), *arguments],
+            [sys.executable, str(self.root / "scripts/ci/ci-go-tests.py"), "--output", str(output), *arguments],
             cwd=cwd or self.root, env=self.environment, capture_output=True, text=True, check=False,
         )
         return result, output

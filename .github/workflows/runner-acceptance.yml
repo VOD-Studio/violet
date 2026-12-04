@@ -8,7 +8,7 @@ on:
       - .github/workflows/runner-acceptance.yml
       - .github/workflows/ci.yml
       - .github/workflows/pick-runner.yml
-      - scripts/pick-ci-runner.sh
+      - scripts/ci/pick-ci-runner.sh
       - scripts/tests/test_pick_ci_runner.py
   workflow_dispatch:
 

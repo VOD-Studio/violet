@@ -90,11 +90,11 @@ jobs:
               - 'api/**'
               - '!api/README.md'
               - '.github/workflows/ci.yml'
-              - 'scripts/check-ci-results.py'
+              - 'scripts/ci/check-ci-results.py'
               - 'scripts/tests/test_ci_results.py'
-              - 'scripts/check-job-group.py'
+              - 'scripts/ci/check-job-group.py'
               - 'scripts/tests/test_job_group.py'
-              - 'scripts/ci-go-tests.py'
+              - 'scripts/ci/ci-go-tests.py'
               - 'scripts/tests/test_ci_go_tests.py'
             'web':
               - 'web/**'
@@ -102,11 +102,11 @@ jobs:
               - '.github/workflows/ci.yml'
               - '.github/workflows/publish-npm.yml'
               - '.github/actions/setup-web/**'
-              - 'scripts/check-ci-results.py'
+              - 'scripts/ci/check-ci-results.py'
               - 'scripts/tests/test_ci_results.py'
-              - 'scripts/check-job-group.py'
+              - 'scripts/ci/check-job-group.py'
               - 'scripts/tests/test_job_group.py'
-              - 'scripts/check-web-results.py'
+              - 'scripts/ci/check-web-results.py'
               - 'scripts/tests/test_web_results.py'
               - 'api/internal/interfaces/http/**'
               - 'api/internal/openapi/**'
@@ -245,7 +245,7 @@ jobs:
         run: |
           args=(--output "$RUNNER_TEMP/go-test-plan.json")
           if [ "$FULL" = true ]; then args+=(--full); else args+=(--base "$BASE_SHA"); fi
-          python3 ../scripts/ci-go-tests.py "${args[@]}"
+          python3 ../scripts/ci/ci-go-tests.py "${args[@]}"
 
       - name: Prepare production WebP encoder
         run: |
@@ -332,13 +332,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ inputs.ref || github.sha }}
-          sparse-checkout: scripts/check-job-group.py
+          sparse-checkout: scripts/ci/check-job-group.py
           sparse-checkout-cone-mode: false
 
       - name: Require backend jobs
         env:
           CI_NEEDS_JSON: ${{ toJSON(needs) }}
-        run: python3 scripts/check-job-group.py --optional backend-image <<< "$CI_NEEDS_JSON"
+        run: python3 scripts/ci/check-job-group.py --optional backend-image <<< "$CI_NEEDS_JSON"
 
   # ============================================================
   # 前端检查（TypeScript）
@@ -696,13 +696,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ inputs.ref || github.sha }}
-          sparse-checkout: scripts/check-web-results.py
+          sparse-checkout: scripts/ci/check-web-results.py
           sparse-checkout-cone-mode: false
 
       - name: Require frontend jobs
         env:
           CI_NEEDS_JSON: ${{ toJSON(needs) }}
-        run: python3 scripts/check-web-results.py <<< "$CI_NEEDS_JSON"
+        run: python3 scripts/ci/check-web-results.py <<< "$CI_NEEDS_JSON"
 
   release-evidence:
     name: Release evidence
@@ -730,7 +730,7 @@ jobs:
           BUILD_API_RESULT: ${{ needs.backend-image.result }}
           BUILD_WEB_RESULT: ${{ needs.web-image.result }}
         run: |
-          python3 scripts/ci-release-evidence.py create \
+          python3 scripts/ci/ci-release-evidence.py create \
             --revision "$GITHUB_SHA" --version "$VERSION" \
             --api-digest "$API_DIGEST" --web-digest "$WEB_DIGEST" \
             --output release-manifest.json
@@ -859,13 +859,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ inputs.ref || github.sha }}
-          sparse-checkout: scripts/check-ci-results.py
+          sparse-checkout: scripts/ci/check-ci-results.py
           sparse-checkout-cone-mode: false
 
       - name: Enforce selected checks
         env:
           CI_NEEDS_JSON: ${{ toJSON(needs) }}
-        run: python3 scripts/check-ci-results.py <<< "$CI_NEEDS_JSON"
+        run: python3 scripts/ci/check-ci-results.py <<< "$CI_NEEDS_JSON"
 
   infrastructure:
     name: Infrastructure
@@ -894,7 +894,7 @@ jobs:
           if [[ "$HEAD_BRANCH" == release-please--* ]]; then
             args+=(--release-pr)
           fi
-          python3 scripts/check-release-version.py "${args[@]}"
+          python3 scripts/ci/check-release-version.py "${args[@]}"
 
       - name: Setup workflow checker toolchain
         if: needs.changes.outputs.infrastructure == 'true'
