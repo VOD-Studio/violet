@@ -1,5 +1,4 @@
-import { getCSRFToken } from "@shared/api/csrf";
-import { apiGet, apiPost } from "@shared/api/request";
+import { apiPost, ensureCSRFToken } from "@shared/api/request";
 import type { LinkPreviewLookup, LinkPreviewState } from "../model/types";
 
 interface WaitingLookup {
@@ -9,7 +8,6 @@ interface WaitingLookup {
 }
 
 const waiting: WaitingLookup[] = [];
-let csrfRequest: Promise<unknown> | undefined;
 
 /** 同一轮挂载的各张卡片合并查询，避免一条推文、一次轮询各发一个 HTTP 请求。 */
 export function lookupLinkPreview(url: string): Promise<LinkPreviewState> {
@@ -22,12 +20,7 @@ export function lookupLinkPreview(url: string): Promise<LinkPreviewState> {
 async function flush() {
 	const batch = waiting.splice(0);
 	try {
-		if (!getCSRFToken()) {
-			csrfRequest ??= apiGet("/auth/csrf-token").finally(() => {
-				csrfRequest = undefined;
-			});
-			await csrfRequest;
-		}
+		await ensureCSRFToken();
 		const urls = [...new Set(batch.map((item) => item.url))];
 		for (let start = 0; start < urls.length; start += 10) {
 			const group = urls.slice(start, start + 10);

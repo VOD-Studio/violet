@@ -5,8 +5,10 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@shared/api/csrf", () => ({ getCSRFToken: () => "csrf-token" }));
-vi.mock("@shared/api/request", () => ({ apiGet: vi.fn(), apiPost: vi.fn() }));
+vi.mock("@shared/api/request", () => ({
+	apiPost: vi.fn(),
+	ensureCSRFToken: vi.fn().mockResolvedValue(undefined),
+}));
 
 const readyURL = "https://example.com/article";
 const blockedURL = "https://blocked.example.com/";
