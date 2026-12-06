@@ -225,7 +225,19 @@ for (const sectionCount of [15, 16]) {
 		const resume = await setupProjectImport(context, otherSections(sectionCount));
 		await page.goto(url);
 		const slash = page.getByRole("combobox", { name: "斜杠插入区块" });
+		// 15/16 个区块时斜杠输入框位于 720px 视口外；先完整滚入视野再输入，
+		// 避免 focus 自动滚动期间 PickerPanel 的 IntersectionObserver 误判离屏并收起面板
+		await slash.scrollIntoViewIfNeeded();
+		await expect(slash).toBeInViewport({ ratio: 1 });
 		await slash.fill("导入项目快照");
+		// 等待受控过滤与高亮项同步后再按 Enter，避免慢速 runner 上抢跑吞键
+		const options = page.getByRole("option");
+		await expect(options).toHaveCount(1);
+		const importOption = options.filter({ hasText: "导入项目快照" });
+		await expect(importOption).toBeVisible();
+		const optionId = await importOption.getAttribute("id");
+		expect(optionId).toBeTruthy();
+		await expect(slash).toHaveAttribute("aria-activedescendant", String(optionId));
 		await slash.press("Enter");
 		const dialog = page.getByRole("dialog", { name: "导入项目" });
 		const project = dialog.getByRole("checkbox", { name: "城市图册" });
