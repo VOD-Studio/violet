@@ -10,7 +10,7 @@ services:
   postgres:
     # 用全限定镜像名，避免 podman 误匹配到 localhost/ 下残留的错误架构镜像
     image: docker.io/library/postgres:16-alpine
-    container_name: blog-postgres
+    container_name: violet-postgres
     restart: always
     # 端口不对外暴露，仅内部网络访问
     expose:
@@ -33,7 +33,7 @@ services:
   # Redis 缓存
   redis:
     image: docker.io/library/redis:7-alpine
-    container_name: blog-redis
+    container_name: violet-redis
     restart: always
     # 端口不对外暴露，仅内部网络访问
     expose:
@@ -56,7 +56,7 @@ services:
       context: ./api
       dockerfile: Dockerfile
     image: localhost/violet-api:latest
-    container_name: blog-api
+    container_name: violet-api
     restart: always
     # API Dockerfile 创建 UID/GID 65532 的非 root 用户，
     # 密钥由 scripts/deploy/init-production.sh 设为 65532:65532 或 chmod 644 可读
@@ -142,7 +142,7 @@ services:
         VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
         VITE_GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID}
     image: localhost/violet-web:latest
-    container_name: blog-web
+    container_name: violet-web
     restart: always
     expose:
       - "3000"
@@ -172,7 +172,7 @@ services:
       context: ./api
       dockerfile: Dockerfile.renderer
     image: localhost/violet-resume-renderer:latest
-    container_name: blog-resume-renderer
+    container_name: violet-resume-renderer
     restart: always
     init: true
     expose:
@@ -195,15 +195,15 @@ services:
 
 volumes:
   postgres_data:
-    name: blog_postgres_data
+    name: violet_postgres_data
   redis_data:
-    name: blog_redis_data
+    name: violet_redis_data
   uploads_data:
-    name: blog_uploads_data
+    name: violet_uploads_data
   backups_data:
-    name: blog_backups_data
+    name: violet_backups_data
   resume_pdf_cache:
-    name: blog_resume_pdf_cache
+    name: violet_resume_pdf_cache
 
 networks:
   backend:

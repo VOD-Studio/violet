@@ -139,13 +139,13 @@ class Deployment:
                 time.sleep(2 ** attempt)
 
     def actual_image(self, component, require_running=True):
-        details = json.loads(self.run(["docker", "inspect", "blog-" + component]).stdout)[0]
+        details = json.loads(self.run(["docker", "inspect", "violet-" + component]).stdout)[0]
         if require_running and not details["State"].get("Running"):
             raise DeployError(f"Existing {component} container is not running")
         return details["Image"]
 
     def schema(self):
-        result = self.run(["docker", "exec", "blog-postgres", "sh", "-c",
+        result = self.run(["docker", "exec", "violet-postgres", "sh", "-c",
                            'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT version, dirty FROM schema_migrations"'])
         row = result.stdout.strip().split("|")
         if len(row) != 2 or not row[0].isdigit() or row[1] != "f":
@@ -547,7 +547,7 @@ def arguments(argv=None):
     parser.add_argument("--component", choices=("both", "api", "web"), default="both")
     parser.add_argument("--deploy-dir", type=Path, default=Path("/root/docker/violet"))
     parser.add_argument("--nginx-config", type=Path, default=Path("/root/docker/nginx-proxy/vhost.d/xunrua.top"))
-    parser.add_argument("--assets-dir", type=Path, default=Path("/root/docker/nginx-proxy/blog-client"))
+    parser.add_argument("--assets-dir", type=Path, default=Path("/root/docker/nginx-proxy/violet-client"))
     parser.add_argument("--site-url", default="https://xunrua.top")
     parser.add_argument("--health-attempts", type=int, default=15)
     parser.add_argument("--health-interval", type=float, default=6)
