@@ -840,3 +840,20 @@ func TestSubscriber_PATUpdated_RecordsTokenIDAndSafeChanges(t *testing.T) {
 	}, event.Changes)
 	assert.Empty(t, event.Metadata)
 }
+
+func TestSubscriber_PATViewed_RecordsViewSecretAction(t *testing.T) {
+	store := &fakeStore{}
+	sub := newTestSubscriber(store)
+	ctx := auditCtx(t, "actor", "admin@blog.com", "1.2.3.4", "ua")
+	tokenID := shared.NewID()
+
+	require.NoError(t, sub.Handle(ctx, domainapitoken.NewPATViewed(tokenID, "resume")))
+	require.Len(t, store.appended, 1)
+	event := store.appended[0]
+	assert.Equal(t, domainaudit.ActionViewSecret, event.Action)
+	assert.Equal(t, domainaudit.ResourceRef{Type: "api_token", ID: tokenID.String(), Name: "resume"}, event.Resource)
+	assert.Equal(t, "查看访问令牌「resume」", event.Summary)
+	assert.Equal(t, "actor", event.Actor.UserID)
+	assert.Empty(t, event.Changes)
+	assert.Empty(t, event.Metadata)
+}

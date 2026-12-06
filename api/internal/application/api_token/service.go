@@ -35,12 +35,13 @@ type CreateInput struct {
 	Interactive *bool
 }
 
-// CreateResult 创建结果。Token 为明文，仅此一次返回。
+// CreateResult 创建结果。Token.PlaintextToken 含刚签发的明文；若已配置 API_TOKEN_KEY，
+// Token.TokenViewable 为 true，之后可通过 Reveal 再次查看。
 type CreateResult struct {
-	Token PATDTO // 明文 token 在 DTO.PlaintextToken 中，仅创建时非空
+	Token PATDTO
 }
 
-// Create 创建 PAT，返回明文 token（仅此一次）。
+// Create 创建 PAT，返回明文 token。
 func (s *Service) Create(ctx context.Context, in CreateInput) (CreateResult, error) {
 	var opts []domainapitoken.PATOption
 	if in.Interactive != nil {
@@ -127,6 +128,29 @@ func (s *Service) ListPage(ctx context.Context, userID string, q shared.PageQuer
 	return shared.NewPageResult(shared.PageQuery{Page: result.Page, Limit: result.Limit}, out, result.Total), nil
 }
 
+// Reveal 取回本人指定 PAT 当前可用的明文凭据，供后台随时查看。
+//
+// 每次查看均发布 api_token.viewed 审计事件（不含凭据本身）；
+// 无可解密明文（早于密文列创建、未配置 API_TOKEN_KEY 或密钥已变更）时报错而非返回空串。
+func (s *Service) Reveal(ctx context.Context, id, userID string) (PATDTO, error) {
+	tokenID, err := shared.ParseID(id)
+	if err != nil {
+		return PATDTO{}, domainapitoken.ErrNotFound
+	}
+	p, err := s.repo.FindByID(ctx, id, userID)
+	if err != nil {
+		return PATDTO{}, err
+	}
+	plain := p.Token()
+	if plain == "" {
+		return PATDTO{}, shared.BadRequest("该令牌无法查看（凭据未加密保存、未配置 API_TOKEN_KEY 或密钥已变更），请重新创建令牌")
+	}
+	if err := s.bus.Publish(ctx, []shared.DomainEvent{domainapitoken.NewPATViewed(tokenID, p.Name())}); err != nil {
+		log.Warn().Err(err).Msg("发布 PAT 查看事件失败")
+	}
+	return toDTO(p, plain), nil
+}
+
 // Delete 吊销 PAT。按 id + userID 双重定位，防越权。
 func (s *Service) Delete(ctx context.Context, id, userID string) error {
 	// 删除前先查 name（删除后无法追溯）
@@ -159,7 +183,9 @@ type PATDTO struct {
 	ExpiresAt      string   `json:"expires_at,omitempty"`   // 空表示永不过期
 	LastUsedAt     string   `json:"last_used_at,omitempty"` // 空表示从未使用
 	CreatedAt      string   `json:"created_at"`
-	PlaintextToken string   `json:"token,omitempty"` // 明文 token（一次性，仅创建响应非空）；列表及其他场景恒为空
+	PlaintextToken string   `json:"token,omitempty"` // 明文 token，仅创建与查看响应非空；列表及编辑响应恒为空
+	// TokenViewable 当前能否在后台回看明文；false 表示未存密文（历史令牌、未配 API_TOKEN_KEY 或密钥已变更）
+	TokenViewable bool `json:"token_viewable"`
 	// Interactive MCP 写 tool 交互偏好；nil/true=冲突返回候选，false=一路到底
 	Interactive *bool `json:"interactive,omitempty"`
 }
@@ -173,6 +199,7 @@ func toDTO(p *domainapitoken.PAT, plaintext string) PATDTO {
 		Scopes:         p.Scopes(),
 		CreatedAt:      p.CreatedAt().Format(time.RFC3339),
 		PlaintextToken: plaintext,
+		TokenViewable:  p.Token() != "",
 	}
 	if !p.ExpiresAt().IsZero() {
 		dto.ExpiresAt = p.ExpiresAt().Format(time.RFC3339)

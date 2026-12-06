@@ -123,7 +123,7 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 	audit := NewAuditContainer(db)
 	stats := NewStatsContainer(db, permissionChecker)
 	userAdmin := NewUserAdminContainer(db, authcmd.NewBcryptHasher(), bus, auth.SessionStore)
-	apiToken := NewAPITokenContainer(db, bus)
+	apiToken := NewAPITokenContainer(db, cfg, bus)
 	ompUsage := NewOMPUsageContainer(db, apiToken.TokenLookup)
 	subscription := NewSubscriptionContainer(db, post.PostService, bus, cfg.FeedProxyURL)
 	commentReaction := NewCommentReactionContainer(db)

@@ -47,6 +47,10 @@ type Config struct {
 	// 未配置时仍能注册 bot，但凭据不落密文，只能靠创建/重置那一次响应拿到；
 	// 改了它只影响解密：库里旧密文全部作废，对应 bot 需重置一次凭据。
 	BotTokenKey string
+	// APITokenKey 加密 MCP 个人访问令牌（PAT）明文的独立密钥（AES-256-GCM）。
+	// 未配置时 PAT 仍可签发与鉴权，但仅创建时返回一次明文，无法事后查看；
+	// 更换后旧密文不可解密，但不影响 token_hash 鉴权。
+	APITokenKey string
 	// Music 留空时音乐模块不可用，不阻塞其他 API。
 	Music MusicConfig
 	// ResumePDF 独立简历 PDF 无头渲染服务配置；RendererURL 为空时禁用服务端 PDF 导出。
@@ -303,6 +307,7 @@ func Load() *Config {
 	v.SetDefault("upload_dir", "uploads")
 	v.SetDefault("backup_dir", "backups")
 	v.SetDefault("resource_signing_key", "")
+	v.SetDefault("api_token_key", "")
 	v.SetDefault("bot_media_max_bytes", int64(10<<20))
 	v.SetDefault("bilibili_cookies", "")
 	v.SetDefault("bilibili_api_type", "user")
@@ -400,6 +405,7 @@ func Load() *Config {
 		BackupDir:          v.GetString("backup_dir"),
 		ResourceSigningKey: v.GetString("resource_signing_key"),
 		BotTokenKey:        v.GetString("bot_token_key"),
+		APITokenKey:        v.GetString("api_token_key"),
 		Music: MusicConfig{
 			BaseURL:       v.GetString("kite_base_url"),
 			AuthToken:     v.GetString("kite_auth_token"),
@@ -518,6 +524,10 @@ func (c *Config) Validate() error {
 		// 不配就只能一次性展示凭据，管理员关掉弹窗就再也取不回
 		if len(c.BotTokenKey) < 32 {
 			return fmt.Errorf("生产环境 BOT_TOKEN_KEY 至少需要 32 字节")
+		}
+		// 可选启用 PAT 事后回看；一旦配置则强制满足最小强度
+		if c.APITokenKey != "" && len(c.APITokenKey) < 32 {
+			return fmt.Errorf("生产环境 API_TOKEN_KEY 至少需要 32 字节")
 		}
 	}
 

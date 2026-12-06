@@ -1,7 +1,8 @@
 // Package apitoken 定义个人访问令牌（PAT）领域模型。
 //
 // PAT 是供 AI agent / 机器客户端鉴权的程序化凭证，以 Bearer 方式呈现，
-// 取代浏览器专用 session cookie。明文仅在创建时返回一次，库中只存哈希。
+// 取代浏览器专用 session cookie。鉴权始终只比对 SHA-256 哈希；若配置了加密密钥，
+// 持久化层可并存 AES-256-GCM 密文供持有人在后台按需回看。
 package apitoken
 
 import (

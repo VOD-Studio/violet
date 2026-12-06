@@ -13,9 +13,10 @@ func registerAdminAPITokenPaths(t *openapi3.T) {
 		"scopes":       strArray("授权范围"),
 		"expires_at":   optStr("过期时间（RFC3339，缺省=永不过期）"),
 		"last_used_at": optStr("最近使用时间（RFC3339，从未使用缺省）"),
-		"created_at":   reqStr("创建时间（RFC3339）"),
-		"token":        optStr("令牌明文（仅创建响应返回一次；列表及编辑响应不含此字段）"),
-		"interactive":  optBool("MCP 交互偏好；缺失/null 视为 true，false 表示按推荐项自动决策"),
+		"created_at":     reqStr("创建时间（RFC3339）"),
+		"token":          optStr("令牌明文（仅创建与查看凭据响应返回；列表及编辑响应不含此字段）"),
+		"token_viewable": optBool("当前能否按需回看明文；false 表示历史未加密令牌、未配 API_TOKEN_KEY 或密钥已变更"),
+		"interactive":    optBool("MCP 交互偏好；缺失/null 视为 true，false 表示按推荐项自动决策"),
 	})
 
 	registerSchema(t, "CreatePATRequest", openapi3.Schemas{
@@ -46,12 +47,12 @@ func registerAdminAPITokenPaths(t *openapi3.T) {
 	post(t, "/admin/api-tokens", &openapi3.Operation{
 		Tags:        []string{"MCP 令牌"},
 		Summary:     "创建令牌",
-		Description: "需 mcp:manage-tokens 权限。token 明文仅本次响应返回，之后不可再取。",
+		Description: "需 mcp:manage-tokens 权限。响应携带明文 token；已配置 API_TOKEN_KEY 时会同步加密落库（token_viewable=true），后续可通过 POST /admin/api-tokens/{id}/token 再次查看。",
 		Security:    secure,
 		Parameters:  openapi3.Parameters{csrfHeaderParam()},
 		RequestBody: jsonBody("CreatePATRequest", true, "令牌参数"),
 		Responses: responses(
-			201, dataResponse("PATDTO", "新建令牌（含一次性明文）", 201),
+			201, dataResponse("PATDTO", "新建令牌（含明文）", 201),
 			400, errorResponse("过期日早于今天或 scope 非法"),
 		),
 	})
@@ -66,6 +67,20 @@ func registerAdminAPITokenPaths(t *openapi3.T) {
 		Responses: responses(
 			200, dataResponse("PATDTO", "更新后的令牌（无明文及哈希）", 200),
 			400, errorResponse("名称、权限范围或过期时间非法"),
+			404, errorResponse("令牌不存在或不属于当前用户"),
+		),
+	})
+
+	post(t, "/admin/api-tokens/{id}/token", &openapi3.Operation{
+		Tags:    []string{"MCP 令牌"},
+		Summary: "查看令牌明文",
+		Description: "需 mcp:manage-tokens 权限且只能查看当前用户自己的令牌。解密库中 AES-256-GCM 密文回显当前可用明文（响应带 Cache-Control: no-store），每次查看写入操作日志。" +
+			"走 POST 而非 GET 以受 CSRF 保护并避免缓存。早于密文列创建、未配 API_TOKEN_KEY 或密钥已变更时返回 400。",
+		Security:   secure,
+		Parameters: openapi3.Parameters{pathStrParam("id", "令牌 ID"), csrfHeaderParam()},
+		Responses: responses(
+			200, dataResponse("PATDTO", "含明文 token 的令牌", 200),
+			400, errorResponse("凭据不可查看，需重新创建令牌"),
 			404, errorResponse("令牌不存在或不属于当前用户"),
 		),
 	})
