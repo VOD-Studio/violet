@@ -1,5 +1,13 @@
 import { ApiError } from "@shared/api/error";
-import { apiDelete, apiGet, apiGetPaged, apiPatch, apiPost, apiPut } from "@shared/api/request";
+import {
+	apiDelete,
+	apiGet,
+	apiGetPaged,
+	apiPatch,
+	apiPost,
+	apiPut,
+	ensureCSRFToken,
+} from "@shared/api/request";
 import type { PagedResponse, PageQuery } from "@shared/api/types";
 import type {
 	CreateResumePayload,
@@ -224,15 +232,21 @@ export const fetchSharedResume = (token: string): Promise<SharedResumeResponseDT
 /**
  * 校验私密短链访问码；通过后由服务端下发作用域限定于该短链路径的短期 HttpOnly Cookie。
  *
- * @remarks 服务端附带按 IP 限流（防爆破），连续错码将返回 429。
+ * @remarks 匿名访客直达 `/r/$token` 时可能尚未持有 CSRF Cookie，提交前先补齐令牌；
+ * 服务端附带按 IP 限流（防爆破），连续错码将返回 429。
  */
-export const verifySharedResumePasscode = (
+export const verifySharedResumePasscode = async (
 	token: string,
 	passcode: string,
-): Promise<{ verified: boolean }> =>
-	apiPost<{ verified: boolean }>(`/resumes/shared/${encodeURIComponent(token)}/verify`, {
-		passcode,
-	});
+): Promise<{ verified: boolean }> => {
+	await ensureCSRFToken();
+	// 访客验码 401 表示访问码错误而非登录态失效，不触发全局登录弹窗
+	return apiPost<{ verified: boolean }>(
+		`/resumes/shared/${encodeURIComponent(token)}/verify`,
+		{ passcode },
+		{ __skipAuthDialog: true },
+	);
+};
 
 /** 拼装私密短链的完整可复制地址（SSR/测试环境回退相对路径） */
 export function buildResumeShareURL(token: string, origin?: string): string {
