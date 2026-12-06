@@ -3,7 +3,7 @@ package openapi
 import "github.com/getkin/kin-openapi/openapi3"
 
 // registerAdminAPITokenPaths 注册 MCP PAT（个人访问令牌）管理接口：
-// 列表/创建/编辑/吊销，仅操作当前用户自己的令牌。
+// 列表/创建/编辑/查看/吊销，仅操作当前用户自己的令牌。
 func registerAdminAPITokenPaths(t *openapi3.T) {
 	secure := securityAdmin()
 

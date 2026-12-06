@@ -405,7 +405,7 @@ func Load() *Config {
 		BackupDir:          v.GetString("backup_dir"),
 		ResourceSigningKey: v.GetString("resource_signing_key"),
 		BotTokenKey:        v.GetString("bot_token_key"),
-		APITokenKey:        v.GetString("api_token_key"),
+		APITokenKey:        strings.TrimSpace(v.GetString("api_token_key")),
 		Music: MusicConfig{
 			BaseURL:       v.GetString("kite_base_url"),
 			AuthToken:     v.GetString("kite_auth_token"),
@@ -525,8 +525,8 @@ func (c *Config) Validate() error {
 		if len(c.BotTokenKey) < 32 {
 			return fmt.Errorf("生产环境 BOT_TOKEN_KEY 至少需要 32 字节")
 		}
-		// 可选启用 PAT 事后回看；一旦配置则强制满足最小强度
-		if c.APITokenKey != "" && len(c.APITokenKey) < 32 {
+		// 可选启用 PAT 事后回看；一旦配置则强制满足最小强度（忽略首尾空白）
+		if apiTokenKey := strings.TrimSpace(c.APITokenKey); apiTokenKey != "" && len(apiTokenKey) < 32 {
 			return fmt.Errorf("生产环境 API_TOKEN_KEY 至少需要 32 字节")
 		}
 	}

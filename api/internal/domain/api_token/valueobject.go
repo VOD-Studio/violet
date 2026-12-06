@@ -29,7 +29,7 @@ func GenerateToken() (string, error) {
 
 // HashToken 对明文 token 取 SHA-256 hex。
 //
-// 库中只存哈希：明文 token 泄露后无法从哈希反推；校验时对入参同样哈希再比对。
+// 鉴权比对只用哈希：校验时对入参同样哈希再比对，明文不可从哈希反推。
 func HashToken(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])

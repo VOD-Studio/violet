@@ -1,6 +1,8 @@
 package app
 
 import (
+	"strings"
+
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
@@ -31,13 +33,17 @@ func NewAPITokenContainer(db *gorm.DB, cfg *config.Config, bus appshared.EventBu
 	}
 }
 
-// newAPITokenBox 按配置装配 PAT 凭据加解密件；未配置 API_TOKEN_KEY 时返回 nil（降级为仅创建时可见一次）。
+// newAPITokenBox 按配置装配 PAT 凭据加解密件；未配置或纯空白 API_TOKEN_KEY 时返回 nil（降级为仅创建时可见一次）。
 func newAPITokenBox(cfg *config.Config) *crypto.TokenBox {
-	if cfg == nil || cfg.APITokenKey == "" {
+	key := ""
+	if cfg != nil {
+		key = strings.TrimSpace(cfg.APITokenKey)
+	}
+	if key == "" {
 		log.Warn().Msg("API_TOKEN_KEY 未配置：MCP 访问令牌仅创建时可见一次，无法事后查看")
 		return nil
 	}
-	box, err := crypto.NewTokenBoxFromSecret(cfg.APITokenKey)
+	box, err := crypto.NewTokenBoxFromSecret(key)
 	if err != nil {
 		log.Error().Err(err).Msg("API_TOKEN_KEY 无法初始化凭据加解密件，MCP 访问令牌将不可回看")
 		return nil

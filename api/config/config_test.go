@@ -91,6 +91,14 @@ func TestValidateRequiresStrongResourceSigningKeyInProduction(t *testing.T) {
 	if err := cfg.Validate(); err == nil {
 		t.Fatal("生产环境短 API_TOKEN_KEY 应校验失败")
 	}
+	cfg.APITokenKey = "   short-with-padding-spaces        "
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("生产环境去除首尾空白后不足 32 字节的 API_TOKEN_KEY 应校验失败")
+	}
+	cfg.APITokenKey = "                                "
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("纯空白 API_TOKEN_KEY 视为未配置应通过校验: %v", err)
+	}
 	cfg.APITokenKey = "fedcba9876543210fedcba9876543210"
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("API_TOKEN_KEY 够长应通过校验: %v", err)

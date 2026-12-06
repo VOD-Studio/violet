@@ -149,9 +149,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	response.RespondPaged(w, result.Items, result.Page, result.Limit, result.Total)
 }
 
-// Reveal 回显当前用户指定 PAT 的明文 token（后台「查看令牌」）。
-//
-// 走 POST 而非 GET 以套用 CSRF 校验并避免敏感响应被缓存或预取。
+// Reveal 回显当前用户指定 PAT 的明文 token（需 CSRF 校验，响应附带 Cache-Control: no-store）。
 func (h *Handler) Reveal(w http.ResponseWriter, r *http.Request) {
 	dto, err := h.svc.Reveal(r.Context(), r.PathValue("id"), interfacesmw.GetUserIDFromContext(r))
 	if err != nil {
