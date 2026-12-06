@@ -90,7 +90,7 @@ nginx-proxy 的 Compose 挂载应包含：
 ```yaml
 volumes:
   - ./vhost.d:/etc/nginx/vhost.d
-  - ./blog-client:/var/www/blog-client:ro
+  - ./violet-client:/var/www/violet-client:ro
 ```
 
 版本化 vhost 配置在 `deploy/nginx/xunrua.top`，由部署事务快照和安装。API 只暴露 9090，Web 只暴露 3000，80/443 由 nginx-proxy 占用；两侧必须加入 proxy 网络。`/api/health` 使用 GET。
@@ -172,7 +172,7 @@ GitHub、GHCR 与 Actions 日志域名由服务器部署专用 balancer 处理�
 # 配置改动通过新的双侧发布生效，随后检查 socket 与 runner 镜像
 
 # api 容器内验证能调 podman daemon
-ssh rua "podman exec blog-api ls /var/run/docker.sock"
+ssh rua "podman exec violet-api ls /var/run/docker.sock"
 
 # 验证 runner 镜像可见（api 通过 podman sock 调宿主 daemon，镜像在宿主层）
 ssh rua "podman images | grep yggdrasil-runner"

@@ -33,7 +33,7 @@ location ^~ /v2raya/ {
 }
 
 location = /feed.xml {
-    proxy_pass http://blog-web:3000;
+    proxy_pass http://violet-web:3000;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -42,7 +42,7 @@ location = /feed.xml {
 
 # Nowbeam 设备上报：WebSocket 长连接，空闲超时须大于 45 秒租约；不记录 Authorization
 location = /api/v1/presence/ingest {
-    proxy_pass http://blog-api:9090;
+    proxy_pass http://violet-api:9090;
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection $proxy_connection;
@@ -56,7 +56,7 @@ location = /api/v1/presence/ingest {
 }
 
 location ^~ /api/ {
-    proxy_pass http://blog-api:9090;
+    proxy_pass http://violet-api:9090;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -64,7 +64,7 @@ location ^~ /api/ {
 }
 
 location ^~ /uploads/ {
-    proxy_pass http://blog-api:9090;
+    proxy_pass http://violet-api:9090;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -72,7 +72,7 @@ location ^~ /uploads/ {
 }
 
 location ~* \.(css|js|mjs|svg|png|jpg|jpeg|gif|webp|ico|woff|woff2|ttf|wasm|map|json|txt|xml|webmanifest)$ {
-    root /var/www/blog-client;
+    root /var/www/violet-client;
     expires 1y;
     add_header Cache-Control "public, max-age=31536000, immutable";
     try_files $uri =404;
