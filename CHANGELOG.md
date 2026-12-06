@@ -7,6 +7,22 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.32.1](https://github.com/VOD-Studio/violet/compare/v2.32.0...v2.32.1) (2026-12-06)
+
+
+### 修复
+
+* **api:** 新增单飞 ensureCSRFToken 辅助函数 ([2918231](https://github.com/VOD-Studio/violet/commit/291823109fcf1e7f4c95f0900372e199f3f4fe5f))
+* **resume-viewer:** 修正私密访问码门禁表单显示 ([87db53b](https://github.com/VOD-Studio/violet/commit/87db53b9a6f3ccbda0b24c1062fcb06e35376472))
+* **resume:** 修复私密简历访问码门禁缺陷 ([ff9478b](https://github.com/VOD-Studio/violet/commit/ff9478bbb60dea512b7a4aaf2a31f42963436da1))
+* **resume:** 校验分享访问码前补齐 CSRF 令牌 ([35a458a](https://github.com/VOD-Studio/violet/commit/35a458a84e357fd7bd4099d14d1de23080c25b9e))
+* **ui:** 窄屏下等比收缩 InputOTP 格子 ([286fac0](https://github.com/VOD-Studio/violet/commit/286fac08cb1bd58f4e07806b6a4c9a49e046a454))
+
+
+### 重构
+
+* **link-preview:** 复用共享 ensureCSRFToken ([8ab0aec](https://github.com/VOD-Studio/violet/commit/8ab0aec94c79756435de4a6205c5bdd2bda5c31e))
+
 ## [2.32.0](https://github.com/VOD-Studio/violet/compare/v2.31.1...v2.32.0) (2026-12-06)
 
 
