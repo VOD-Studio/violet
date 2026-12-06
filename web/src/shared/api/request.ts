@@ -1,4 +1,5 @@
 import type { AxiosRequestConfig } from "axios";
+import { getCSRFToken } from "./csrf";
 import { httpClient, type UnpackedResponse } from "./http";
 import type { PagedResponse } from "./types";
 
@@ -84,3 +85,18 @@ export const apiDelete = async <T>(url: string, config?: AxiosRequestConfig): Pr
 	const res = await httpClient.delete<UnpackedResponse<T>>(url, config);
 	return res.data.data;
 };
+
+let csrfRequest: Promise<void> | undefined;
+
+/**
+ * 确保客户端已持有 CSRF Cookie；缺失时发一次 `GET /auth/csrf-token`，并发调用复用同一请求。
+ */
+export async function ensureCSRFToken(): Promise<void> {
+	if (getCSRFToken()) return;
+	csrfRequest ??= apiGet("/auth/csrf-token")
+		.then(() => undefined)
+		.finally(() => {
+			csrfRequest = undefined;
+		});
+	await csrfRequest;
+}
