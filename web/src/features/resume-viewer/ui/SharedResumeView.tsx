@@ -4,7 +4,7 @@ import { resumeErrorMessage } from "@entities/resume/model/helpers";
 import { type ResumePaginationInfo, ResumePaper } from "@entities/resume/ui/ResumeDocumentView";
 import { ApiError } from "@shared/api/error";
 import { Avatar, Button, Input, InputOTP, Skeleton } from "@violet/ui";
-import { Download, Eye, EyeOff, Loader2, Lock } from "lucide-react";
+import { Download, Loader2, Lock } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -28,7 +28,6 @@ export function SharedResumeView({ token }: SharedResumeViewProps) {
 
 	const [passcode, setPasscode] = useState("");
 	const [inputMode, setInputMode] = useState<"otp" | "text">("otp");
-	const [showPasscode, setShowPasscode] = useState(false);
 	const [verifyError, setVerifyError] = useState<string | null>(null);
 	const [downloadingPDF, setDownloadingPDF] = useState(false);
 	const [pagination, setPagination] = useState<ResumePaginationInfo>({ count: 1, fill: 0.6 });
@@ -137,7 +136,7 @@ export function SharedResumeView({ token }: SharedResumeViewProps) {
 		return (
 			<ShareStandaloneShell pillText={expiryPillText}>
 				<div className="flex flex-1 items-center justify-center px-4 py-12">
-					<div className="w-full max-w-108 rounded-2xl bg-card p-8 shadow-sm ring-1 ring-border/60 sm:p-9">
+					<div className="w-full max-w-108 rounded-2xl bg-card p-6 shadow-sm ring-1 ring-border/60 sm:p-9">
 						<h1 className="font-semibold text-xl text-foreground">输入访问码</h1>
 						<p className="mt-2 text-sm leading-relaxed text-muted-foreground">
 							{inputMode === "otp"
@@ -164,35 +163,23 @@ export function SharedResumeView({ token }: SharedResumeViewProps) {
 									/>
 								</div>
 							) : (
-								<div className="relative">
-									<Input
-										type={showPasscode ? "text" : "password"}
-										value={passcode}
-										autoFocus
-										autoComplete="off"
-										maxLength={64}
-										placeholder="请输入访问码"
-										aria-label="分享链接访问码"
-										aria-invalid={Boolean(verifyError)}
-										className="pr-10"
-										onChange={(e) => {
-											setPasscode(e.target.value);
-											if (verifyError) setVerifyError(null);
-										}}
-									/>
-									<button
-										type="button"
-										aria-label={showPasscode ? "隐藏访问码" : "显示访问码"}
-										onClick={() => setShowPasscode((v) => !v)}
-										className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
-									>
-										{showPasscode ? (
-											<EyeOff className="size-4" />
-										) : (
-											<Eye className="size-4" />
-										)}
-									</button>
-								</div>
+								<Input
+									type="password"
+									passwordToggle
+									passwordToggleLabel="显示访问码"
+									value={passcode}
+									autoFocus
+									autoComplete="off"
+									maxLength={64}
+									placeholder="请输入访问码"
+									aria-label="分享链接访问码"
+									invalid={Boolean(verifyError)}
+									disabled={verifyPasscode.isPending}
+									onChange={(e) => {
+										setPasscode(e.target.value);
+										if (verifyError) setVerifyError(null);
+									}}
+								/>
 							)}
 
 							{verifyError && (
