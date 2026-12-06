@@ -57,6 +57,7 @@ function AdminMCPPage() {
 				<Button
 					size="sm"
 					onClick={() => {
+						setRevealed(null);
 						setEditingToken(null);
 						setDialogOpen(true);
 					}}

@@ -15,8 +15,8 @@ import {
 } from "@violet/ui";
 
 import { Cable, Eye, Pencil, Trash2 } from "lucide-react";
+import * as React from "react";
 
-/** MCP 访问令牌列表属性。 */
 export interface PATTableProps {
 	tokens: PATDTO[];
 	pagination: DataTablePagination;
@@ -41,6 +41,18 @@ export function PATTable({
 }: PATTableProps) {
 	const del = useDeletePAT();
 	const reveal = useRevealPAT();
+	// 递增序号拦截并发竞态：查看请求在途时若触发接入/编辑/吊销或卸载，丢弃迟到明文。
+	const revealSeq = React.useRef(0);
+	const cancelPendingReveal = () => {
+		revealSeq.current += 1;
+		reveal.reset();
+	};
+	React.useEffect(
+		() => () => {
+			revealSeq.current += 1;
+		},
+		[],
+	);
 
 	const columns: DataTableColumn<PATDTO>[] = [
 		{
@@ -95,11 +107,17 @@ export function PATTable({
 									variant="ghost"
 									size="sm"
 									disabled={!row.token_viewable || reveal.isPending}
-									onClick={() =>
+									onClick={() => {
+										const seq = ++revealSeq.current;
 										reveal.mutate(row.id, {
-											onSuccess: (next) => onReveal(next),
-										})
-									}
+											onSuccess: (next) => {
+												reveal.reset();
+												if (revealSeq.current === seq) {
+													onReveal(next);
+												}
+											},
+										});
+									}}
 									aria-label={`查看令牌 ${row.name}`}
 								>
 									<Eye {...iconProps(14)} />
@@ -109,7 +127,7 @@ export function PATTable({
 						<TooltipContent>
 							{row.token_viewable
 								? "查看令牌"
-								: "该令牌未加密保存，无法查看，请重新创建令牌"}
+								: "无法查看（未加密保存、未配置 API_TOKEN_KEY 或密钥已变更），请重新创建令牌"}
 						</TooltipContent>
 					</Tooltip>
 					<Tooltip>
@@ -119,7 +137,10 @@ export function PATTable({
 									iconOnly
 									variant="ghost"
 									size="sm"
-									onClick={() => onConnect(row)}
+									onClick={() => {
+										cancelPendingReveal();
+										onConnect(row);
+									}}
 									aria-label={`查看令牌 ${row.name} 接入配置`}
 								>
 									<Cable {...iconProps(14)} />
@@ -134,7 +155,10 @@ export function PATTable({
 								iconOnly
 								variant="ghost"
 								size="sm"
-								onClick={() => onEdit(row)}
+								onClick={() => {
+									cancelPendingReveal();
+									onEdit(row);
+								}}
 								aria-label={`编辑令牌 ${row.name}`}
 							>
 								<Pencil {...iconProps(14)} />
@@ -150,11 +174,12 @@ export function PATTable({
 									variant="ghost"
 									size="sm"
 									className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-									onClick={() =>
+									onClick={() => {
+										cancelPendingReveal();
 										del.mutate(row.id, {
 											onSuccess: () => onDeleted?.(row.id),
-										})
-									}
+										});
+									}}
 									disabled={del.isPending}
 									aria-label={`吊销令牌 ${row.name}`}
 								>

@@ -7,13 +7,21 @@ describe("ClientConnectPanel", () => {
 		cleanup();
 	});
 
-	it("tokenViewable=false 时显示一次性提示横幅，关闭后令牌不再可见", async () => {
-		render(<ClientConnectPanel token="tok_secret" scopes={null} />);
+	it("tokenViewable=false 时显示一次性提示横幅，关闭后横幅与命令均恢复占位符", async () => {
+		const { rerender } = render(<ClientConnectPanel token="tok_secret" scopes={null} />);
 		expect(screen.getByText("令牌已创建，仅此一次完整显示")).toBeTruthy();
 		expect(screen.getByText("tok_secret")).toBeTruthy();
 		expect((await screen.findAllByText(/Bearer tok_secret/)).length).toBeGreaterThan(0);
 		fireEvent.click(screen.getByTitle("我已保存，关闭提示"));
 		expect(screen.queryByText("tok_secret")).toBeNull();
+		expect(screen.queryByText(/Bearer tok_secret/)).toBeNull();
+		expect((await screen.findAllByText(/<TOKEN>/)).length).toBeGreaterThan(0);
+
+		// A → B → A 切换后重新显示 A 的横幅，不滞留旧 dismiss 状态
+		rerender(<ClientConnectPanel token="tok_other" scopes={null} />);
+		expect(screen.getByText("tok_other")).toBeTruthy();
+		rerender(<ClientConnectPanel token="tok_secret" scopes={null} />);
+		expect(screen.getByText("tok_secret")).toBeTruthy();
 	});
 
 	it("tokenViewable=true 时显示可反复查看横幅并支持收起回调", async () => {

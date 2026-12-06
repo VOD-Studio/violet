@@ -14,10 +14,13 @@ export const usePATs = (query: PageQuery) =>
 
 /**
  * 创建访问令牌；响应包含刚签发的明文 token，已启用密文存储时可由 useRevealPAT 再次查看。
+ *
+ * @remarks 设 gcTime=0，调用方交付明文后调用 reset() 即可从 MutationCache 释放凭据。
  */
 export const useCreatePAT = () => {
 	const qc = useQueryClient();
 	return useMutation({
+		gcTime: 0,
 		mutationFn: (body: CreatePATRequest) => api.createPAT(body),
 		onSuccess: () => {
 			qc.invalidateQueries({ queryKey: mcpKeys.all });
@@ -43,10 +46,12 @@ export const useUpdatePAT = () => {
 /**
  * 按需取回本人令牌的明文凭据。
  *
- * @remarks 走 mutation 不进查询缓存，凭据仅暂存在页面 state 中，收起即丢弃。
+ * @remarks 设 gcTime=0 且不进查询缓存；调用方交付明文后应立即调用 reset()，
+ * 避免明文继续滞留在 mutation 状态或 MutationCache 中。
  */
 export const useRevealPAT = () =>
 	useMutation({
+		gcTime: 0,
 		mutationFn: (id: string) => api.revealPAT(id),
 		onError: (e: Error) => toast.error(e.message),
 	});

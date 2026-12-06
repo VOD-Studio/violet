@@ -118,7 +118,9 @@ export function PATDialog({ open, onOpenChange, token, onCreated, onUpdated }: P
 				if (expiresAt !== initialExpiry) changes.expires_at = expires_at;
 				onUpdated(await update.mutateAsync({ id: token.id, body: changes }));
 			} else {
-				onCreated(await create.mutateAsync(body));
+				const created = await create.mutateAsync(body);
+				create.reset();
+				onCreated(created);
 			}
 		} catch {
 			// Mutation 已显示错误；保留字段，供用户修正或重试。

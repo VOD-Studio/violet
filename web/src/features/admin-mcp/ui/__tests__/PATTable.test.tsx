@@ -50,7 +50,7 @@ function renderTable(
 			/>
 		</QueryClientProvider>,
 	);
-	return { onConnect, onReveal, onEdit, onDeleted };
+	return { qc, onConnect, onReveal, onEdit, onDeleted };
 }
 
 beforeEach(() => {
@@ -62,14 +62,49 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("PATTable", () => {
-	it("点击查看令牌调用 POST /admin/api-tokens/{id}/token 并回传明文", async () => {
-		const { onReveal } = renderTable([pat()]);
+	it("点击查看令牌调用 POST /admin/api-tokens/{id}/token、回传明文并清空 mutation 缓存", async () => {
+		const { qc, onReveal } = renderTable([pat()]);
 		fireEvent.click(screen.getByRole("button", { name: "查看令牌 resume" }));
 		await waitFor(() => expect(apiPost).toHaveBeenCalledWith("/admin/api-tokens/pat-1/token"));
 		await waitFor(() => expect(onReveal).toHaveBeenCalledOnce());
 		expect(onReveal).toHaveBeenCalledWith(
 			expect.objectContaining({ token: "violet_pat_revealed" }),
 		);
+		await waitFor(() => {
+			const cached = JSON.stringify(
+				qc
+					.getMutationCache()
+					.getAll()
+					.map((m) => m.state.data),
+			);
+			expect(cached).not.toContain("violet_pat_revealed");
+		});
+	});
+
+	it("查看请求在途时触发吊销，迟到的明文响应被丢弃且不滞留缓存", async () => {
+		let resolveReveal!: (value: PATDTO) => void;
+		vi.mocked(apiPost).mockImplementation(
+			() =>
+				new Promise<PATDTO>((resolve) => {
+					resolveReveal = resolve;
+				}),
+		);
+		const { qc, onReveal, onDeleted } = renderTable([pat()]);
+		fireEvent.click(screen.getByRole("button", { name: "查看令牌 resume" }));
+		fireEvent.click(screen.getByRole("button", { name: "吊销令牌 resume" }));
+		await waitFor(() => expect(onDeleted).toHaveBeenCalledWith("pat-1"));
+
+		resolveReveal(pat({ token: "violet_pat_stale" }));
+		await waitFor(() => {
+			const cached = JSON.stringify(
+				qc
+					.getMutationCache()
+					.getAll()
+					.map((m) => m.state.data),
+			);
+			expect(cached).not.toContain("violet_pat_stale");
+		});
+		expect(onReveal).not.toHaveBeenCalled();
 	});
 
 	it("历史未加密令牌（token_viewable=false）查看入口置灰且不发请求", () => {
