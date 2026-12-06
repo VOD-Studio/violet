@@ -7,6 +7,27 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.32.0](https://github.com/VOD-Studio/violet/compare/v2.31.1...v2.32.0) (2026-12-06)
+
+
+### 新增
+
+* **admin-mcp:** 令牌列表支持随时查看明文凭据 ([da866ca](https://github.com/VOD-Studio/violet/commit/da866ca3ae6111a2030e0866b6910857c8475052))
+* **api-token:** 支持 PAT 密文存储与按需查看 ([c39564d](https://github.com/VOD-Studio/violet/commit/c39564d407738a65861eba75b60203b03221d861))
+* **mcp:** 完善 MCP 简历创建与令牌回看流程 ([bfa954b](https://github.com/VOD-Studio/violet/commit/bfa954bdeb322db657167c4707c72f9ed7e2a602))
+* **mcp:** 简历服务新增 create_resume 工具 ([b28e1f9](https://github.com/VOD-Studio/violet/commit/b28e1f9d23023d59fcd145ff6cae8bfc8529997f))
+
+
+### 修复
+
+* **admin-mcp:** 清理查看令牌 mutation 缓存与竞态 ([72d23ca](https://github.com/VOD-Studio/violet/commit/72d23caa8de0a8f6b68367397a8e0091484710b6))
+* **api-token:** 收紧密钥空白校验与领域不变式 ([2035c1b](https://github.com/VOD-Studio/violet/commit/2035c1b551efcbaf624b93da15e177070bf42d58))
+
+
+### 重构
+
+* **deploy:** 统一生产容器、数据卷与静态目录为 violet 命名 ([#888](https://github.com/VOD-Studio/violet/issues/888)) ([e63fc28](https://github.com/VOD-Studio/violet/commit/e63fc282b681be7894c9da67d6a4fc0ebcae616b))
+
 ## [2.31.1](https://github.com/VOD-Studio/violet/compare/v2.31.0...v2.31.1) (2026-12-04)
 
 
