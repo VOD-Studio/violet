@@ -20,6 +20,7 @@ const existingToken: PATDTO = {
 	expires_at: "2020-03-04T23:59:59.123456789Z",
 	created_at: "2019-03-04T12:00:00Z",
 	interactive: false,
+	token_viewable: true,
 };
 
 function renderDialog(overrides: Partial<ComponentProps<typeof PATDialog>> = {}) {

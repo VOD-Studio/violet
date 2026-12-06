@@ -12,7 +12,9 @@ export const usePATs = (query: PageQuery) =>
 		queryFn: () => api.listPATs(query),
 	});
 
-/** useCreatePAT - 创建 PAT hook。返回 mutation，onSuccess 含一次性明文 token。 */
+/**
+ * 创建访问令牌；响应包含刚签发的明文 token，已启用密文存储时可由 useRevealPAT 再次查看。
+ */
 export const useCreatePAT = () => {
 	const qc = useQueryClient();
 	return useMutation({
@@ -37,6 +39,17 @@ export const useUpdatePAT = () => {
 		onError: (e: Error) => toast.error(`保存失败：${e.message}`),
 	});
 };
+
+/**
+ * 按需取回本人令牌的明文凭据。
+ *
+ * @remarks 走 mutation 不进查询缓存，凭据仅暂存在页面 state 中，收起即丢弃。
+ */
+export const useRevealPAT = () =>
+	useMutation({
+		mutationFn: (id: string) => api.revealPAT(id),
+		onError: (e: Error) => toast.error(e.message),
+	});
 
 /** useDeletePAT - 吊销 PAT hook */
 export const useDeletePAT = () => {

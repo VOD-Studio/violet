@@ -20,14 +20,34 @@ function AdminMCPPage() {
 	const tokens = paged?.data ?? [];
 	const [dialogOpen, setDialogOpen] = React.useState(false);
 	const [editingToken, setEditingToken] = React.useState<PATDTO | null>(null);
-	// 创建成功后的一次性明文令牌；其余时刻恒为 null（配置走占位符）
-	const [revealToken, setRevealToken] = React.useState<string | null>(null);
+	// 刚创建或刚按需回显的明文令牌；收起或切换上下文后立即从内存清除
+	const [revealed, setRevealed] = React.useState<{
+		id: string;
+		name: string;
+		token: string;
+		viewable: boolean;
+	} | null>(null);
 	// 接入区的 scope 上下文；null 表示展示全部 server
 	const [activeScopes, setActiveScopes] = React.useState<readonly PATScope[] | null>(null);
 	const [activeTokenId, setActiveTokenId] = React.useState<string | null>(null);
 	const connectRef = React.useRef<HTMLDivElement>(null);
 	const scrollToConnect = () =>
 		connectRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+	const showToken = (token: PATDTO) => {
+		setRevealed(
+			token.token
+				? {
+						id: token.id,
+						name: token.name,
+						token: token.token,
+						viewable: token.token_viewable,
+					}
+				: null,
+		);
+		setActiveTokenId(token.id);
+		setActiveScopes(token.scopes);
+		scrollToConnect();
+	};
 
 	return (
 		<PageShell
@@ -53,19 +73,33 @@ function AdminMCPPage() {
 						pagination={pagination}
 						loading={isLoading}
 						onConnect={(token) => {
-							setRevealToken(null);
+							setRevealed(null);
 							setActiveTokenId(token.id);
 							setActiveScopes(token.scopes);
 							scrollToConnect();
 						}}
+						onReveal={showToken}
 						onEdit={(token) => {
-							setRevealToken(null);
+							setRevealed(null);
 							setEditingToken(token);
 							setDialogOpen(true);
 						}}
+						onDeleted={(id) => {
+							setRevealed((prev) => (prev?.id === id ? null : prev));
+							if (activeTokenId === id) {
+								setActiveTokenId(null);
+								setActiveScopes(null);
+							}
+						}}
 					/>
 					<div ref={connectRef} className="scroll-mt-6">
-						<ClientConnectPanel token={revealToken} scopes={activeScopes} />
+						<ClientConnectPanel
+							token={revealed?.token ?? null}
+							tokenName={revealed?.name ?? null}
+							tokenViewable={revealed?.viewable ?? false}
+							onDismissToken={() => setRevealed(null)}
+							scopes={activeScopes}
+						/>
 					</div>
 				</div>
 			</PermissionGuard>
@@ -76,14 +110,11 @@ function AdminMCPPage() {
 				token={editingToken}
 				onCreated={(token) => {
 					setDialogOpen(false);
-					setRevealToken(token.token ?? null);
-					setActiveTokenId(token.id);
-					setActiveScopes(token.scopes);
-					scrollToConnect();
+					showToken(token);
 				}}
 				onUpdated={(token) => {
 					setDialogOpen(false);
-					setRevealToken(null);
+					setRevealed(null);
 					if (activeTokenId === token.id) setActiveScopes(token.scopes);
 				}}
 			/>
