@@ -6,21 +6,26 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 0.5rem;
+		min-inline-size: 0;
 		max-inline-size: 100%;
 		color: var(--foreground);
 	}
 
 	.v-otp__group {
 		display: flex;
+		flex: 0 1 auto;
 		align-items: center;
 		gap: 0.5rem;
+		min-inline-size: 0;
+		max-inline-size: 100%;
 	}
 
 	.v-otp__cell {
 		position: relative;
 		display: block;
-		flex: 0 0 2.75rem;
+		flex: 0 1 2.75rem;
 		box-sizing: border-box;
+		min-inline-size: 0;
 		inline-size: 2.75rem;
 		block-size: 3.25rem;
 		border-radius: 0.625rem;
