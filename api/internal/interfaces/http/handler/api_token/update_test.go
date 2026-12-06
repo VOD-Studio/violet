@@ -20,6 +20,7 @@ import (
 	appapitoken "violet-api/internal/application/api_token"
 	appshared "violet-api/internal/application/shared"
 	domainapitoken "violet-api/internal/domain/api_token"
+	"violet-api/internal/infrastructure/crypto"
 	inframcp "violet-api/internal/infrastructure/mcp"
 	persist "violet-api/internal/infrastructure/persistence/gorm"
 	"violet-api/internal/infrastructure/persistence/gorm/model"
@@ -38,7 +39,7 @@ func setupUpdateHandler(t *testing.T) (*Handler, *persist.APITokenRepository, *d
 	raw := "violet_pat_original-plaintext"
 	p := domainapitoken.Reconstruct("00000000-0000-0000-0000-000000000001", "owner", "原名", domainapitoken.HashToken(raw),
 		[]string{domainapitoken.ScopePostsRead}, created.Add(time.Hour), created.Add(time.Minute), created, true)
-	repo := persist.NewAPITokenRepository(db)
+	repo := persist.NewAPITokenRepository(db, nil)
 	require.NoError(t, repo.Save(context.Background(), p))
 	return NewHandler(appapitoken.NewService(repo, appshared.NoopEventBus{})), repo, p, raw
 }
@@ -204,4 +205,97 @@ func TestHandlerUsageScope_CreateUpdateList(t *testing.T) {
 	for _, token := range list.Data {
 		require.Equal(t, []string{"usage:write"}, token.Scopes)
 	}
+}
+
+func TestHandlerReveal_WithAndWithoutTokenBox(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "reveal.db")), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&model.APIToken{}))
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
+
+	box, err := crypto.NewTokenBoxFromSecret("handler-test-api-token-key-0123456789")
+	require.NoError(t, err)
+	repo := persist.NewAPITokenRepository(db, box)
+	h := NewHandler(appapitoken.NewService(repo, appshared.NoopEventBus{}))
+
+	// 插入一条无密文的历史令牌
+	legacy := domainapitoken.Reconstruct("00000000-0000-0000-0000-000000000099", "owner", "旧令牌", domainapitoken.HashToken("violet_pat_legacy"),
+		[]string{domainapitoken.ScopePostsRead}, time.Time{}, time.Time{}, time.Now().UTC(), true)
+	require.NoError(t, repo.Save(context.Background(), legacy))
+
+	// 1. 新建令牌：返回明文且 token_viewable=true，附带 no-store
+	createReq := httptest.NewRequest(http.MethodPost, "/api/v1/admin/api-tokens", strings.NewReader(`{"name":"mcp","scopes":["resumes:read","resumes:write"],"expires_at":"never"}`))
+	createReq = createReq.WithContext(context.WithValue(createReq.Context(), middleware.UserIDKey, "owner"))
+	createRes := httptest.NewRecorder()
+	h.Create(createRes, createReq)
+	require.Equal(t, http.StatusCreated, createRes.Code, createRes.Body.String())
+	assert.Equal(t, "no-store", createRes.Header().Get("Cache-Control"))
+	var created struct {
+		Data struct {
+			ID            string `json:"id"`
+			Token         string `json:"token"`
+			TokenViewable bool   `json:"token_viewable"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(createRes.Body.Bytes(), &created))
+	require.NotEmpty(t, created.Data.Token)
+	assert.True(t, created.Data.TokenViewable)
+
+	// 2. 编辑元数据后不泄露明文且保留 token_viewable=true
+	editRes := patchToken(h, created.Data.ID, "owner", `{"name":"mcp-renamed"}`)
+	require.Equal(t, http.StatusOK, editRes.Code, editRes.Body.String())
+	assert.NotContains(t, editRes.Body.String(), created.Data.Token)
+	var edited struct {
+		Data map[string]any `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(editRes.Body.Bytes(), &edited))
+	assert.NotContains(t, edited.Data, "token")
+	assert.Equal(t, true, edited.Data["token_viewable"])
+
+	// 3. POST /{id}/token 回显原始明文 + Cache-Control: no-store
+	reveal := func(id, userID string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPost, "/api/v1/admin/api-tokens/"+id+"/token", nil)
+		r.SetPathValue("id", id)
+		r = r.WithContext(context.WithValue(r.Context(), middleware.UserIDKey, userID))
+		w := httptest.NewRecorder()
+		h.Reveal(w, r)
+		return w
+	}
+	okReveal := reveal(created.Data.ID, "owner")
+	require.Equal(t, http.StatusOK, okReveal.Code, okReveal.Body.String())
+	assert.Equal(t, "no-store", okReveal.Header().Get("Cache-Control"))
+	var revealed struct {
+		Data struct {
+			Token         string `json:"token"`
+			TokenViewable bool   `json:"token_viewable"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(okReveal.Body.Bytes(), &revealed))
+	assert.Equal(t, created.Data.Token, revealed.Data.Token)
+	assert.True(t, revealed.Data.TokenViewable)
+
+	// 4. 历史无密文令牌返回 400
+	assert.Equal(t, http.StatusBadRequest, reveal(legacy.ID(), "owner").Code)
+	// 5. 他人或非法 ID 返回 404
+	assert.Equal(t, http.StatusNotFound, reveal(created.Data.ID, "other").Code)
+	assert.Equal(t, http.StatusNotFound, reveal("bad-id", "owner").Code)
+
+	// 6. 未配置密钥时 Create 仍返回一次明文，但 token_viewable=false
+	hNoKey := NewHandler(appapitoken.NewService(persist.NewAPITokenRepository(db, nil), appshared.NoopEventBus{}))
+	reqNoKey := httptest.NewRequest(http.MethodPost, "/api/v1/admin/api-tokens", strings.NewReader(`{"name":"once","scopes":["posts:read"],"expires_at":"never"}`))
+	reqNoKey = reqNoKey.WithContext(context.WithValue(reqNoKey.Context(), middleware.UserIDKey, "owner"))
+	resNoKey := httptest.NewRecorder()
+	hNoKey.Create(resNoKey, reqNoKey)
+	require.Equal(t, http.StatusCreated, resNoKey.Code, resNoKey.Body.String())
+	var onceCreated struct {
+		Data struct {
+			Token         string `json:"token"`
+			TokenViewable bool   `json:"token_viewable"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(resNoKey.Body.Bytes(), &onceCreated))
+	assert.NotEmpty(t, onceCreated.Data.Token)
+	assert.False(t, onceCreated.Data.TokenViewable)
 }

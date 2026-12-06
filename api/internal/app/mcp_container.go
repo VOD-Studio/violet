@@ -70,7 +70,7 @@ func NewMCPContainer(tokenLookup domainapitoken.TokenLookup, postSvc *apppost.Se
 	notesServer := appmcp.NewNotesServer(noteTools)
 	// 路线图 server（10 个 tool；写入以 PAT 持有人身份走路线图服务，由其校验 project:update）
 	roadmapServer := appmcp.NewRoadmapServer(appmcp.NewRoadmapTools(roadmapSvc, relationSvc, projectSvc, operators))
-	// 简历 server（4 个草稿读写 tool + 1 个 JD 润色 prompt；仅操作 PAT 持有人工作稿，实时校验 resume:self 且绝不直发）
+	// 简历 server（5 个草稿读写 tool + 1 个 JD 润色 prompt；仅操作 PAT 持有人工作稿，实时校验 resume:self 且绝不直发）
 	resumesServer := appmcp.NewResumesServer(appmcp.NewResumeTools(resumeSvc, operators, permChecker))
 
 	auth := mcpauth.RequireBearerToken(verifier.Verify, nil)

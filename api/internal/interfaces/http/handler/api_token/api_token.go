@@ -34,7 +34,7 @@ type createTokenRequest struct {
 	Interactive *bool `json:"interactive"`
 }
 
-// Create 创建 PAT（后台 admin）。返回明文 token，仅此一次。
+// Create 创建 PAT（后台 admin）。返回明文 token；已配置 API_TOKEN_KEY 时之后可随时回看。
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	userID := interfacesmw.GetUserIDFromContext(r)
 	var req createTokenRequest
@@ -62,6 +62,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		response.RespondError(w, r, err)
 		return
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	response.RespondCreated(w, result.Token)
 }
 
@@ -146,6 +147,17 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.RespondPaged(w, result.Items, result.Page, result.Limit, result.Total)
+}
+
+// Reveal 回显当前用户指定 PAT 的明文 token（需 CSRF 校验，响应附带 Cache-Control: no-store）。
+func (h *Handler) Reveal(w http.ResponseWriter, r *http.Request) {
+	dto, err := h.svc.Reveal(r.Context(), r.PathValue("id"), interfacesmw.GetUserIDFromContext(r))
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	response.RespondOK(w, dto)
 }
 
 // Delete 吊销 PAT。

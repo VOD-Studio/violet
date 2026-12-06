@@ -35,7 +35,7 @@ func (f *fakeRepo) FindByID(_ context.Context, id, userID string) (*domainapitok
 	}
 	for _, p := range f.findByUser {
 		if p.ID() == id && p.UserID() == userID {
-			return domainapitoken.Reconstruct(p.ID(), p.UserID(), p.Name(), p.TokenHash(), p.Scopes(), p.ExpiresAt(), p.LastUsedAt(), p.CreatedAt(), p.Interactive()), nil
+			return domainapitoken.Reconstruct(p.ID(), p.UserID(), p.Name(), p.TokenHash(), p.Scopes(), p.ExpiresAt(), p.LastUsedAt(), p.CreatedAt(), p.Interactive(), domainapitoken.WithToken(p.Token())), nil
 		}
 	}
 	return nil, domainapitoken.ErrNotFound
@@ -108,7 +108,7 @@ func TestService_Create_ReturnsPlaintextToken(t *testing.T) {
 		t.Error("ID 为空, want 聚合根生成的 id")
 	}
 
-	// repo.Save 被调用一次，且持久化的聚合根不含明文（只存哈希）
+	// repo.Save 被调用一次，TokenHash 存哈希而非明文
 	if len(repo.saveCalls) != 1 {
 		t.Fatalf("repo.Save 调用 %d 次, want 1", len(repo.saveCalls))
 	}
@@ -199,5 +199,66 @@ func TestService_List_PropagatesFindError(t *testing.T) {
 
 	if _, err := svc.List(context.Background(), "user-1"); !errors.Is(err, wantErr) {
 		t.Errorf("err = %v, want %v", err, wantErr)
+	}
+}
+
+func TestService_Reveal_ReturnsPlaintextAndPublishesAuditEvent(t *testing.T) {
+	now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	tokenID := shared.NewID().String()
+	legacyID := shared.NewID().String()
+	raw := "violet_pat_secret-value"
+	repo := &fakeRepo{
+		findByUser: []*domainapitoken.PAT{
+			domainapitoken.Reconstruct(tokenID, "user-1", "可看", domainapitoken.HashToken(raw),
+				[]string{domainapitoken.ScopeResumesRead}, time.Time{}, time.Time{}, now, true, domainapitoken.WithToken(raw)),
+			domainapitoken.Reconstruct(legacyID, "user-1", "历史旧令牌", "legacy-hash",
+				[]string{domainapitoken.ScopePostsRead}, time.Time{}, time.Time{}, now, true),
+		},
+	}
+	bus := infraeventbus.NewInMemory()
+	var events []shared.DomainEvent
+	bus.Subscribe("", func(_ context.Context, evt shared.DomainEvent) error {
+		events = append(events, evt)
+		return nil
+	})
+	svc := NewService(repo, bus)
+
+	// 列表反映 token_viewable 但不泄露明文
+	listed, err := svc.List(context.Background(), "user-1")
+	if err != nil {
+		t.Fatalf("List 失败: %v", err)
+	}
+	if !listed[0].TokenViewable || listed[0].PlaintextToken != "" {
+		t.Fatalf("首条列表 DTO 不符预期: %+v", listed[0])
+	}
+	if listed[1].TokenViewable || listed[1].PlaintextToken != "" {
+		t.Fatalf("第二条列表 DTO 不符预期: %+v", listed[1])
+	}
+
+	// Reveal 成功返回明文并发布审计事件
+	revealed, err := svc.Reveal(context.Background(), tokenID, "user-1")
+	if err != nil {
+		t.Fatalf("Reveal 返回错误: %v", err)
+	}
+	if revealed.PlaintextToken != raw || !revealed.TokenViewable {
+		t.Fatalf("Reveal DTO = %+v, want token=%q viewable=true", revealed, raw)
+	}
+	if len(events) != 1 || events[0].EventName() != "api_token.viewed" {
+		t.Fatalf("审计事件 = %+v, want 1 条 api_token.viewed", events)
+	}
+
+	// 无密文旧令牌返回 400 且不发审计事件
+	if _, err := svc.Reveal(context.Background(), legacyID, "user-1"); err == nil {
+		t.Fatal("历史无密文令牌应报错")
+	}
+	// 跨用户与非法 ID 返回 ErrNotFound
+	if _, err := svc.Reveal(context.Background(), tokenID, "other-user"); !errors.Is(err, domainapitoken.ErrNotFound) {
+		t.Errorf("跨用户 err = %v, want ErrNotFound", err)
+	}
+	if _, err := svc.Reveal(context.Background(), "not-a-uuid", "user-1"); !errors.Is(err, domainapitoken.ErrNotFound) {
+		t.Errorf("非法 ID err = %v, want ErrNotFound", err)
+	}
+	if len(events) != 1 {
+		t.Errorf("失败路径不应发布审计事件，实际 %d 条", len(events))
 	}
 }

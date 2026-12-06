@@ -19,6 +19,7 @@ import (
 	appresume "violet-api/internal/application/resume"
 	appshared "violet-api/internal/application/shared"
 	domainapitoken "violet-api/internal/domain/api_token"
+	domainresume "violet-api/internal/domain/resume"
 	domainsettings "violet-api/internal/domain/settings"
 	"violet-api/internal/domain/shared"
 	domainuser "violet-api/internal/domain/user"
@@ -28,9 +29,13 @@ import (
 
 type noopSettingsStore struct {
 	domainsettings.SettingsStore
+	values map[string]string
 }
 
-func (noopSettingsStore) GetAll(context.Context) (map[string]string, error) {
+func (s noopSettingsStore) GetAll(context.Context) (map[string]string, error) {
+	if s.values != nil {
+		return s.values, nil
+	}
 	return map[string]string{}, nil
 }
 
@@ -218,7 +223,7 @@ func TestResumesMCPServer_EndToEnd(t *testing.T) {
 	aliceSession := connectResumeMCP(t, srv.URL, "alice-token")
 	bobSession := connectResumeMCP(t, srv.URL, "bob-token")
 
-	t.Run("仅暴露 4 个读写草稿工具与 1 个 JD 润色 Prompt，不含发布/公开/短链工具", func(t *testing.T) {
+	t.Run("仅暴露 5 个读写草稿工具与 1 个 JD 润色 Prompt，不含发布/公开/短链工具", func(t *testing.T) {
 		toolsRes, err := aliceSession.ListTools(ctx, nil)
 		require.NoError(t, err)
 		toolNames := make([]string, 0, len(toolsRes.Tools))
@@ -226,13 +231,14 @@ func TestResumesMCPServer_EndToEnd(t *testing.T) {
 			toolNames = append(toolNames, tool.Name)
 		}
 		assert.ElementsMatch(t, []string{
-			"list_resumes", "get_resume", "list_resume_revisions", "update_resume_draft",
+			"list_resumes", "get_resume", "list_resume_revisions", "create_resume", "update_resume_draft",
 		}, toolNames)
 
 		promptsRes, err := aliceSession.ListPrompts(ctx, nil)
 		require.NoError(t, err)
 		require.Len(t, promptsRes.Prompts, 1)
 		assert.Equal(t, "tailor_resume_for_jd", promptsRes.Prompts[0].Name)
+		assert.Contains(t, aliceSession.InitializeResult().Instructions, "create_resume")
 		assert.Contains(t, aliceSession.InitializeResult().Instructions, "expected_version")
 	})
 
@@ -268,6 +274,12 @@ func TestResumesMCPServer_EndToEnd(t *testing.T) {
 		assert.Contains(t, promptRes.Description, "Go 后端工程师")
 
 		// 仅有 resumes:read 时调用写工具必须被拒。
+		deniedCreate := call(t, aliceSession, "create_resume", map[string]any{
+			"title": "未授权新建",
+		})
+		assert.True(t, deniedCreate.IsError)
+		assert.Contains(t, textOf(t, deniedCreate), "resumes:write")
+
 		denied := call(t, aliceSession, "update_resume_draft", map[string]any{
 			"resume_id":        created.ID,
 			"expected_version": published.Version,
@@ -297,6 +309,66 @@ func TestResumesMCPServer_EndToEnd(t *testing.T) {
 			Arguments: map[string]string{"resume_id": created.ID, "jd": "Go 后端"},
 		})
 		assert.Error(t, err)
+	})
+
+	t.Run("create_resume 可创建空白或携带完整 Schema v1 的未发布草稿，且归属当前 PAT 持有人", func(t *testing.T) {
+		// Bob 创建空白简历（省略标题与 draft_doc）。
+		blankRes := call(t, bobSession, "create_resume", map[string]any{})
+		require.False(t, blankRes.IsError, textOf(t, blankRes))
+		var blankOut struct {
+			ID                    string                `json:"id"`
+			Title                 string                `json:"title"`
+			Locale                string                `json:"locale"`
+			Version               int64                 `json:"version"`
+			IsPublished           bool                  `json:"is_published"`
+			HasUnpublishedChanges bool                  `json:"has_unpublished_changes"`
+			DraftDoc              domainresume.Document `json:"draft_doc"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(textOf(t, blankRes)), &blankOut))
+		assert.NotEmpty(t, blankOut.ID)
+		assert.Equal(t, "未命名简历", blankOut.Title)
+		assert.Equal(t, int64(1), blankOut.Version)
+		assert.False(t, blankOut.IsPublished)
+		assert.True(t, blankOut.HasUnpublishedChanges)
+		assert.Equal(t, domainresume.CurrentSchemaVersion, blankOut.DraftDoc.SchemaVersion)
+
+		// Bob 携带完整 draft_doc 创建简历。
+		fullDoc := doc
+		fullDoc.Basics.Name = "鲍勃"
+		fullDoc.Basics.Headline = "前端工程师 · React / TypeScript"
+		fullRes := call(t, bobSession, "create_resume", map[string]any{
+			"title":       "前端开发工程师",
+			"locale":      "zh-CN",
+			"template_id": "classic-mono",
+			"draft_doc":   fullDoc,
+		})
+		require.False(t, fullRes.IsError, textOf(t, fullRes))
+		var fullOut struct {
+			ID          string                `json:"id"`
+			Title       string                `json:"title"`
+			Version     int64                 `json:"version"`
+			IsPublished bool                  `json:"is_published"`
+			DraftDoc    domainresume.Document `json:"draft_doc"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(textOf(t, fullRes)), &fullOut))
+		assert.Equal(t, "前端开发工程师", fullOut.Title)
+		assert.Equal(t, int64(1), fullOut.Version)
+		assert.False(t, fullOut.IsPublished)
+		assert.Equal(t, "鲍勃", fullOut.DraftDoc.Basics.Name)
+
+		// 跨用户隔离：Alice 看不到 Bob 新建的简历。
+		aliceList := call(t, aliceSession, "list_resumes", map[string]any{})
+		require.False(t, aliceList.IsError)
+		assert.NotContains(t, textOf(t, aliceList), fullOut.ID)
+
+		// 非法 HTML Markdown 被拒绝。
+		unsafeDoc := fullDoc
+		unsafeDoc.Basics.SummaryMD = "<script>alert(1)</script>"
+		unsafeCreate := call(t, bobSession, "create_resume", map[string]any{
+			"title":     "含脚本",
+			"draft_doc": unsafeDoc,
+		})
+		assert.True(t, unsafeCreate.IsError)
 	})
 
 	t.Run("在线编辑 PAT 权限即时生效，强制乐观锁与安全 Markdown，且绝不改动线上发布版", func(t *testing.T) {
@@ -357,6 +429,12 @@ func TestResumesMCPServer_EndToEnd(t *testing.T) {
 		assert.True(t, revRes.IsError)
 		assert.Contains(t, textOf(t, revRes), "resume:self")
 
+		createRes := call(t, aliceSession, "create_resume", map[string]any{
+			"title": "无权限新建",
+		})
+		assert.True(t, createRes.IsError)
+		assert.Contains(t, textOf(t, createRes), "resume:self")
+
 		updRes := call(t, aliceSession, "update_resume_draft", map[string]any{
 			"resume_id":        created.ID,
 			"expected_version": published.Version + 1,
@@ -380,5 +458,52 @@ func TestResumesMCPServer_EndToEnd(t *testing.T) {
 		disabledRes := call(t, aliceSession, "list_resumes", map[string]any{})
 		assert.True(t, disabledRes.IsError)
 		assert.Contains(t, textOf(t, disabledRes), "已停用")
+
+		disabledCreate := call(t, aliceSession, "create_resume", map[string]any{"title": "停用新建"})
+		assert.True(t, disabledCreate.IsError)
+		assert.Contains(t, textOf(t, disabledCreate), "已停用")
 	})
+}
+
+func TestResumesMCPServer_CreateRespectsQuota(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
+	require.NoError(t, err)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	sqlDB.SetMaxOpenConns(1)
+	require.NoError(t, db.AutoMigrate(&model.Resume{}, &model.ResumeRevision{}))
+	require.NoError(t, db.Exec("CREATE TABLE users (id TEXT PRIMARY KEY)").Error)
+
+	ownerID := shared.NewID()
+	require.NoError(t, db.Exec("INSERT INTO users (id) VALUES (?)", ownerID.String()).Error)
+
+	svc := appresume.NewService(
+		gormrepo.NewResumeRepository(db),
+		gormrepo.NewResumeRevisionRepository(db),
+		gormrepo.NewResumeUnitOfWork(db),
+		noopUserRepo{},
+		noopSettingsStore{values: map[string]string{domainresume.SettingKeyMaxPerUser: "1"}},
+		noopEventBus{},
+	)
+	verifier := &dynamicTokenVerifier{
+		tokens: map[string]*auth.TokenInfo{
+			"owner-token": {
+				UserID:     ownerID.String(),
+				Scopes:     []string{domainapitoken.ScopeResumesRead, domainapitoken.ScopeResumesWrite},
+				Expiration: time.Now().Add(time.Hour),
+			},
+		},
+	}
+	operators := &dynamicResumeOperators{users: map[string]Operator{ownerID.String(): {Role: "user", Active: true}}}
+	perms := &dynamicResumePermChecker{allow: map[string]bool{"user:resume:self": true}}
+	srv := httptest.NewServer(auth.RequireBearerToken(verifier.Verify, nil)(StreamableHandler(NewResumesServer(NewResumeTools(svc, operators, perms)))))
+	t.Cleanup(srv.Close)
+
+	session := connectResumeMCP(t, srv.URL, "owner-token")
+	first := call(t, session, "create_resume", map[string]any{"title": "第一份"})
+	require.False(t, first.IsError, textOf(t, first))
+
+	second := call(t, session, "create_resume", map[string]any{"title": "超额第二份"})
+	assert.True(t, second.IsError)
+	assert.Contains(t, textOf(t, second), "上限")
 }

@@ -48,7 +48,7 @@ func newUsageHTTPFixture(t *testing.T) usageHTTPFixture {
 	cache.SetTime(clock)
 	redisClient := redis.NewClient(&redis.Options{Addr: cache.Addr()})
 	t.Cleanup(func() { require.NoError(t, redisClient.Close()) })
-	tokens := NewAPITokenRepository(db)
+	tokens := NewAPITokenRepository(db, nil)
 	store := infraauth.NewRedisSessionStore(redisClient)
 	cookieCfg := config.CookieConfig{SessionName: "violet_session", CSRFName: "violet_csrf", SameSite: "lax"}
 	owner := preseedAuthor(t, db)

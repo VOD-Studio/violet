@@ -49,7 +49,7 @@ MCP server 在 `.omp/mcp.json` 声明：
 
 - **鉴权**：除 `reader` 匿名外，其余 server 通过 `VIOLET_MCP_PAT` 环境变量传 PAT（Personal Access Token）。PAT 在博客后台生成，scope 决定该 server 可用的工具集。
 - **调整授权**：在 `/admin/mcp` 点击现有令牌的编辑按钮，修改名称、权限、有效期或交互偏好后保存；原令牌与客户端配置不变，下一次 MCP 请求使用新授权，既有会话同样生效。
-- **有效期与明文**：编辑时未改动有效期则保留原到期时间；选择“永不过期”才移除到期限制。明文仍只在创建时展示一次，编辑不会重新显示或生成明文。
+- **有效期与明文**：编辑时未改动有效期则保留原到期时间；选择“永不过期”才移除到期限制，编辑响应不包含明文。服务端配置独立的 `API_TOKEN_KEY`（生产至少 32 字节）后，新建令牌的明文会以 AES-256-GCM 密文落库，持有人可在 `/admin/mcp` 按需点击查看（`POST /api/v1/admin/api-tokens/{id}/token`，每次查看记入操作日志）；未配置该密钥或早于密文列创建的旧令牌无法回看，需重新创建。
 - **用量上报授权**：`usage:write` 允许通过 REST 上报当前 PAT 持有人的模型用量，不授予文章、笔记、MCP 工具或其他用户数据的权限；可单独创建仅含该 scope 的令牌，并在同一编辑界面调整或撤销。
 - **本地开发**：把对应 url 改为 `http://localhost:5174/api/v1/mcp…`，或直接用全量 `violet` server。
 
@@ -183,6 +183,7 @@ MCP 不可用时仍可完成本地稿件。保存或发布失败保留同一稿�
 | `list_resumes` | Tool | 列出本人全部简历的 ID、标题、模板、乐观锁 `version` 与发布态（不含正文） | `resumes:read` |
 | `get_resume` | Tool | 读取指定简历的完整工作稿 `draft_doc`、主题配置与最新 `version`（可选附带 `published_doc`） | `resumes:read` |
 | `list_resume_revisions` | Tool | 查看指定简历的历史发布快照列表（默认仅元数据，传 `include_snapshots=true` 返回完整快照） | `resumes:read` |
+| `create_resume` | Tool | 创建新的简历工作稿（受单用户配额约束；可省略 `draft_doc` 建空白草稿或直接传 Schema v1 `draft_doc`，不自动发布） | `resumes:write` |
 | `update_resume_draft` | Tool | 携带 `expected_version` 更新工作稿 `draft_doc`（强制 Schema v1 与安全 Markdown 校验，未传元数据保留原值） | `resumes:write` |
 | `tailor_resume_for_jd` | Prompt | 注入当前工作稿 JSON（`violet://resumes/{id}/draft`）与目标岗位 JD，按不编造事实的约束生成润色建议 | `resumes:read` |
 
@@ -208,3 +209,4 @@ MCP 不可用时仍可完成本地稿件。保存或发布失败保留同一稿�
 - 2026-10-18: 新增 `violet-roadmap`：10 个路线图工具、`roadmap:read/write` scope；写入同时要求持有人有项目更新权限
 - 2026-09-07: 功能级文章调整为源码驱动的工程长文；新增 MCP 不可用时经用户确认保存并提交项目恢复稿，在连接恢复入库后提交删除
 - 2026-12-04: 新增 `violet-resumes`（#879）：`/api/v1/mcp/resumes`、4 个工作稿工具 + `tailor_resume_for_jd` Prompt、`resumes:read/write` scope 与独立限流 `mcp-resumes`
+- 2026-12-06: `violet-resumes` 新增 `create_resume`，支持创建空白或携带 Schema v1 `draft_doc` 的未发布简历工作稿（受单用户配额约束）

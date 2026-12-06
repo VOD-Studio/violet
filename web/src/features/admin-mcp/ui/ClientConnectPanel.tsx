@@ -16,15 +16,31 @@ import { Check, Copy, Globe, KeyRound, X } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
 
-interface ClientConnectPanelProps {
-	/** 一次性明文令牌；null 时配置以 <TOKEN> 占位 */
+export interface ClientConnectPanelProps {
+	/** 刚创建或刚回显的明文令牌；null 时配置以 <TOKEN> 占位 */
 	token: string | null;
+	/** 当前明文令牌的名称，用于横幅标题 */
+	tokenName?: string | null;
+	/**
+	 * 当前令牌是否已加密落库可反复查看；false 时按一次性展示提示。
+	 *
+	 * @default false
+	 */
+	tokenViewable?: boolean;
+	/** 收起明文横幅时回调，由页面同步清除内存中的明文 */
+	onDismissToken?: () => void;
 	/** 限定令牌的 scope；null 表示展示全部 server */
 	scopes: readonly string[] | null;
 }
 
 /** ClientConnectPanel - 客户端接入区：令牌横幅 + server 开关 + 纵向客户端切换 + 安装方式 */
-export function ClientConnectPanel({ token, scopes }: ClientConnectPanelProps) {
+export function ClientConnectPanel({
+	token,
+	tokenName,
+	tokenViewable = false,
+	onDismissToken,
+	scopes,
+}: ClientConnectPanelProps) {
 	const available = React.useMemo(
 		() => (scopes ? serversForScopes(scopes) : MCP_SERVERS),
 		[scopes],
@@ -42,12 +58,25 @@ export function ClientConnectPanel({ token, scopes }: ClientConnectPanelProps) {
 	}
 
 	const [clientKey, setClientKey] = React.useState(MCP_CLIENTS[0].key);
-	const [dismissedToken, setDismissedToken] = React.useState<string | null>(null);
-	const showBanner = token !== null && token !== dismissedToken;
+	const [prevToken, setPrevToken] = React.useState<string | null>(token);
+	const [dismissed, setDismissed] = React.useState(false);
+	if (token !== prevToken) {
+		setPrevToken(token);
+		setDismissed(false);
+	}
+	const showBanner = token !== null && !dismissed;
+	const effectiveToken = showBanner ? token : null;
+	const dismissBanner = () => {
+		if (onDismissToken) {
+			onDismissToken();
+		} else {
+			setDismissed(true);
+		}
+	};
 
 	const activeServers = available.filter((s) => enabled.has(s.key));
 	const origin = typeof window !== "undefined" ? window.location.origin : "";
-	const ctx: ConfigContext = { origin, token, servers: activeServers };
+	const ctx: ConfigContext = { origin, token: effectiveToken, servers: activeServers };
 	const client = MCP_CLIENTS.find((c) => c.key === clientKey) ?? MCP_CLIENTS[0];
 	const primary = client.primary(ctx);
 	const fallback = client.fallback?.(ctx);
@@ -80,7 +109,12 @@ export function ClientConnectPanel({ token, scopes }: ClientConnectPanelProps) {
 			</div>
 
 			{showBanner ? (
-				<TokenBanner token={token} onDismiss={() => setDismissedToken(token)} />
+				<TokenBanner
+					token={token}
+					tokenName={tokenName ?? undefined}
+					viewable={tokenViewable}
+					onDismiss={dismissBanner}
+				/>
 			) : null}
 
 			<div className="flex flex-wrap items-center gap-2">
@@ -177,16 +211,54 @@ export function ClientConnectPanel({ token, scopes }: ClientConnectPanelProps) {
 	);
 }
 
-/** TokenBanner - 创建成功后的一次性明文令牌横幅 */
-function TokenBanner({ token, onDismiss }: { token: string; onDismiss: () => void }) {
-	const [copied, setCopied] = React.useState(false);
+export interface TokenBannerProps {
+	/** 待展示的明文令牌 */
+	token: string;
+	/** 令牌显示名，用于可回看横幅标题 */
+	tokenName?: string;
+	/** 是否已加密落库可反复查看；false 时按一次性告警样式提示 */
+	viewable: boolean;
+	onDismiss: () => void;
+}
+
+function TokenBanner({ token, tokenName, viewable, onDismiss }: TokenBannerProps) {
+	const [copiedToken, setCopiedToken] = React.useState<string | null>(null);
+	const copyTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+	React.useEffect(
+		() => () => {
+			if (copyTimer.current !== null) {
+				clearTimeout(copyTimer.current);
+				copyTimer.current = null;
+			}
+		},
+		[],
+	);
+	const copied = copiedToken === token;
+	const dismissLabel = viewable ? "收起明文" : "我已保存，关闭提示";
+
 	return (
-		<div className="flex items-start gap-3 rounded-md border border-warning/50 bg-warning/10 p-3">
-			<KeyRound className="mt-0.5 size-4 shrink-0 text-warning" />
+		<div
+			className={cn(
+				"flex items-start gap-3 rounded-md border p-3",
+				viewable ? "border-border bg-muted/40" : "border-warning/50 bg-warning/10",
+			)}
+		>
+			<KeyRound
+				className={cn(
+					"mt-0.5 size-4 shrink-0",
+					viewable ? "text-muted-foreground" : "text-warning",
+				)}
+			/>
 			<div className="min-w-0 flex-1 space-y-1.5">
-				<p className="text-sm font-medium">令牌已创建，仅此一次完整显示</p>
+				<p className="text-sm font-medium">
+					{viewable
+						? tokenName
+							? `令牌「${tokenName}」`
+							: "当前令牌"
+						: "令牌已创建，仅此一次完整显示"}
+				</p>
 				<div className="flex items-center gap-2">
-					<code className="min-w-0 break-all rounded bg-background/80 px-2 py-1 font-mono text-xs">
+					<code className="min-w-0 break-all rounded bg-background/80 px-2 py-1 font-mono text-xs select-all">
 						{token}
 					</code>
 					<Button
@@ -197,20 +269,28 @@ function TokenBanner({ token, onDismiss }: { token: string; onDismiss: () => voi
 						onClick={async () => {
 							const ok = await copyText(token);
 							if (ok) {
-								setCopied(true);
+								if (copyTimer.current !== null) {
+									clearTimeout(copyTimer.current);
+								}
+								setCopiedToken(token);
 								toast.success("令牌已复制");
-								setTimeout(() => setCopied(false), 2000);
+								copyTimer.current = setTimeout(() => {
+									copyTimer.current = null;
+									setCopiedToken(null);
+								}, 2000);
 							} else {
 								toast.error("复制失败");
 							}
 						}}
 					>
 						{copied ? <Check {...iconProps(14)} /> : <Copy {...iconProps(14)} />}
-						复制
+						{copied ? "已复制" : "复制"}
 					</Button>
 				</div>
 				<p className="text-xs text-muted-foreground">
-					关闭或刷新页面后将无法再次查看，请立即保存。下方安装命令已填入该令牌。
+					{viewable
+						? "凭据已加密保存，收起后随时可在列表中重新查看。下方安装命令已填入该令牌。"
+						: "当前未启用密文存储，关闭或刷新页面后将无法再次查看，请立即保存。下方安装命令已填入该令牌。"}
 				</p>
 			</div>
 			<Button
@@ -219,8 +299,8 @@ function TokenBanner({ token, onDismiss }: { token: string; onDismiss: () => voi
 				variant="ghost"
 				size="sm"
 				className="shrink-0"
-				aria-label="我已保存，关闭提示"
-				title="我已保存，关闭提示"
+				aria-label={dismissLabel}
+				title={dismissLabel}
 				onClick={onDismiss}
 			>
 				<X className="size-4" />

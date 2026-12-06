@@ -87,7 +87,8 @@ export const MCP_SERVERS: MCPServerSpec[] = [
 		key: "violet-resumes",
 		label: "简历",
 		endpoint: "/api/v1/mcp/resumes",
-		description: "个人简历工作稿读取、历史快照查询、JD 润色 Prompt 与乐观锁写回（绝不直发）",
+		description:
+			"个人简历工作稿读取、新建、历史快照查询、JD 润色 Prompt 与乐观锁写回（绝不直发）",
 		scopes: ["resumes:read", "resumes:write"],
 	},
 ];
@@ -112,8 +113,10 @@ export interface PATDTO {
 	created_at: string;
 	/** 未返回或为 null 时沿用开启交互的默认行为。 */
 	interactive?: boolean | null;
-	/** 明文 token，仅创建响应返回 */
+	/** 明文 token，仅创建与查看凭据响应返回 */
 	token?: string;
+	/** 当前能否在后台按需回看明文；false 表示历史未加密令牌、未配 API_TOKEN_KEY 或密钥已变更 */
+	token_viewable: boolean;
 }
 
 /** 创建 PAT 请求 */

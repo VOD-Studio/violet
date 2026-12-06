@@ -70,8 +70,8 @@ var ResumesServerMeta = &mcp.Implementation{
 const resumesInstructions = `本 server 管理 PAT 持有人本人的简历工作稿与历史发布快照，严禁跨用户访问。
 
 核心约束：
-1. 读取需 resumes:read（list_resumes / get_resume / list_resume_revisions / tailor_resume_for_jd），更新工作稿需 resumes:write（update_resume_draft）。
-2. 更新工作稿前必须先调用 get_resume 获取最新 version，并在 update_resume_draft 中传入 expected_version；过期版本或非法 Schema v1 / 含原始 HTML 的 Markdown 都会被拒绝。
+1. 读取需 resumes:read（list_resumes / get_resume / list_resume_revisions / tailor_resume_for_jd），创建与更新工作稿需 resumes:write（create_resume / update_resume_draft）。
+2. 新建工作稿用 create_resume（受单用户配额约束；可省略 draft_doc 创建空白草稿，也可直接传入完整 Schema v1 draft_doc）；更新已有工作稿前必须先调用 get_resume 获取最新 version，并在 update_resume_draft 中传入 expected_version；过期版本或非法 Schema v1 / 含原始 HTML 的 Markdown 都会被拒绝。
 3. 本 server 仅读写工作稿（draft_doc），不提供发布、公开主简历切换或私密短链管理——修改完成后请提醒用户在站内预览确认并手动发布。`
 
 // roadmapInstructions 进 initialize 响应、入 agent context：交代路线图的模型与写入约定，
@@ -344,7 +344,7 @@ func NewCommentsServer(tools *CommentTools) *mcp.Server {
 	return s
 }
 
-// NewResumesServer 构造简历域 MCP 服务器（/api/v1/mcp/resumes），注册 4 个工作稿工具与 1 个 JD 润色 Prompt。
+// NewResumesServer 构造简历域 MCP 服务器（/api/v1/mcp/resumes），注册 5 个工作稿工具与 1 个 JD 润色 Prompt。
 // 仅读写 PAT 持有人本人的工作稿，不暴露发布、公开开关或私密短链接口。
 func NewResumesServer(tools *ResumeTools) *mcp.Server {
 	s := mcp.NewServer(ResumesServerMeta, &mcp.ServerOptions{

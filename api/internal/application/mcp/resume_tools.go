@@ -22,12 +22,13 @@ type ResumePermissionChecker interface {
 
 // ResumeMCPService 简历 MCP 工具与 Prompt 依赖的应用层端口。
 //
-// 仅暴露本人工作区只读与草稿保存能力，刻意不包含发布、公开主简历切换、删除或私密短链管理，
+// 仅暴露本人工作区只读、新建草稿与草稿保存能力，刻意不包含发布、公开主简历切换、删除或私密短链管理，
 // 从类型边界杜绝 MCP 通道绕过用户在站内确认直接改动线上公开版本。
 type ResumeMCPService interface {
 	ListMine(ctx context.Context, ownerID string) ([]appresume.SummaryDTO, error)
 	GetMine(ctx context.Context, ownerID, resumeID string) (appresume.DetailDTO, error)
 	ListRevisions(ctx context.Context, ownerID, resumeID string) ([]appresume.RevisionDTO, error)
+	Create(ctx context.Context, input appresume.CreateInput) (appresume.DetailDTO, error)
 	Save(ctx context.Context, input appresume.SaveInput) (appresume.DetailDTO, error)
 }
 
@@ -84,6 +85,14 @@ type getResumeArgs struct {
 type listResumeRevisionsArgs struct {
 	ResumeID         string `json:"resume_id" jsonschema:"简历 UUID"`
 	IncludeSnapshots bool   `json:"include_snapshots,omitempty" jsonschema:"为 true 时一并返回每个历史版本的完整 doc_snapshot；默认 false 仅返回元数据以节省上下文"`
+}
+
+type createResumeArgs struct {
+	Title       string                    `json:"title,omitempty" jsonschema:"可选简历管理标题（≤120 字符）；省略或空串默认「未命名简历」"`
+	Locale      string                    `json:"locale,omitempty" jsonschema:"可选语言代码（如 zh-CN / en-US）；省略则使用默认语言 zh-CN"`
+	TemplateID  string                    `json:"template_id,omitempty" jsonschema:"可选排版模板标识；省略则使用默认模板"`
+	ThemeConfig *domainresume.ThemeConfig `json:"theme_config,omitempty" jsonschema:"可选主题配置；省略则使用默认主题"`
+	DraftDoc    *domainresume.Document    `json:"draft_doc,omitempty" jsonschema:"可选初始结构化简历工作稿（Schema v1，经服务端安全 Markdown 与结构校验）；省略时创建预填个人资料的空白草稿"`
 }
 
 type updateResumeDraftArgs struct {
@@ -246,6 +255,44 @@ func (t *ResumeTools) ListResumeRevisions(ctx context.Context, req *mcp.CallTool
 	}), nil, nil
 }
 
+// CreateResume 为 PAT 持有人创建一份新的简历工作稿（需 resumes:write 与 resume:self，受单用户配额约束）。
+//
+// 安全约束：仅创建未发布的工作稿 draft_doc，不直接发布、不设公开主简历、不创建短链。
+func (t *ResumeTools) CreateResume(ctx context.Context, req *mcp.CallToolRequest, args createResumeArgs) (*mcp.CallToolResult, any, error) {
+	if err := requireScope(req, domainapitoken.ScopeResumesWrite); err != nil {
+		return errResult(err), nil, nil
+	}
+	ownerID, err := t.authorizeOperator(ctx, operatorUserID(req))
+	if err != nil {
+		return errResult(err), nil, nil
+	}
+	created, err := t.resumes.Create(ctx, appresume.CreateInput{
+		OwnerID:    ownerID,
+		Title:      args.Title,
+		Locale:     args.Locale,
+		TemplateID: args.TemplateID,
+		Theme:      args.ThemeConfig,
+		Document:   args.DraftDoc,
+	})
+	if err != nil {
+		return errResult(err), nil, nil
+	}
+	return okResult(map[string]any{
+		"id":                      created.ID,
+		"title":                   created.Title,
+		"locale":                  created.Locale,
+		"template_id":             created.TemplateID,
+		"theme_config":            created.ThemeConfig,
+		"version":                 created.Version,
+		"is_published":            created.IsPublished,
+		"has_unpublished_changes": created.HasUnpublishedChanges,
+		"created_at":              created.CreatedAt,
+		"updated_at":              created.UpdatedAt,
+		"draft_doc":               created.DraftDoc,
+		"notice":                  "已创建未发布的简历工作稿 draft_doc；请提醒用户在站内预览并手动发布。",
+	}), nil, nil
+}
+
 // UpdateResumeDraft 携带乐观锁版本号更新 PAT 持有人的简历工作稿（需 resumes:write）。
 //
 // 安全约束：仅更新 draft_doc 及可选排版元数据，绝不直接发布、切换公开主简历或修改短链；
@@ -387,7 +434,7 @@ func (t *ResumeTools) TailorResumeForJD(ctx context.Context, req *mcp.GetPromptR
 	}, nil
 }
 
-// RegisterResumesTools 将简历域 4 个 tool 与 1 个编排 prompt 注册到独立 violet-resumes server。
+// RegisterResumesTools 将简历域 5 个 tool 与 1 个编排 prompt 注册到独立 violet-resumes server。
 func RegisterResumesTools(s *mcp.Server, tools *ResumeTools) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "list_resumes",
@@ -403,6 +450,12 @@ func RegisterResumesTools(s *mcp.Server, tools *ResumeTools) {
 		Name:        "list_resume_revisions",
 		Description: "列出 PAT 持有人指定简历的历史发布快照记录（默认仅元数据，传 include_snapshots=true 返回完整快照）。需 resumes:read 权限。",
 	}, tools.ListResumeRevisions)
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name: "create_resume",
+		Description: "为 PAT 持有人创建一份新的简历工作稿（受单用户配额约束，经服务端 Schema v1 与安全 Markdown 校验）。" +
+			"可省略 draft_doc 创建预填个人资料的空白草稿，也可直接传入完整 draft_doc；仅建未发布草稿，绝不直接发布或设为公开主简历。需 resumes:write 权限。",
+	}, tools.CreateResume)
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "update_resume_draft",

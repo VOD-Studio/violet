@@ -562,6 +562,16 @@ func (s *Subscriber) mapEvent(ctx context.Context, event shared.DomainEvent) (do
 			OccurredAt: e.OccurredAt(),
 		}, true
 
+	case domainapitoken.PATViewed:
+		return domainaudit.AuditEvent{
+			EventID:    e.EventID(),
+			Action:     domainaudit.ActionViewSecret,
+			Actor:      actor,
+			Resource:   domainaudit.ResourceRef{Type: "api_token", ID: e.AggregateID().String(), Name: e.Name},
+			Summary:    fmt.Sprintf("查看访问令牌「%s」", e.Name),
+			OccurredAt: e.OccurredAt(),
+		}, true
+
 	case domainapitoken.PATDeleted:
 		return domainaudit.AuditEvent{
 			EventID:    e.EventID(),

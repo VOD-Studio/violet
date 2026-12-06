@@ -170,6 +170,7 @@ func NewAdminRouter(d *Deps) chi.Router {
 		r.Get("/", d.APIToken.List)
 		r.Post("/", d.APIToken.Create)
 		r.Patch("/{id}", d.APIToken.Update)
+		r.Post("/{id}/token", d.APIToken.Reveal)
 		r.Delete("/{id}", d.APIToken.Delete)
 	})
 

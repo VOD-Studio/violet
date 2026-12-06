@@ -54,6 +54,7 @@ func TestMaskValue(t *testing.T) {
 		{"resend_api_key", "re_123", "***"},
 		{"resource_signing_key", "cursor-signing-secret", "***"},
 		{"bot_token_key", "violet-bot-token-key-0123456789", "***"},
+		{"api_token_key", "violet-api-token-key-0123456789", "***"},
 		{"music_credential_key", "private-music-cookie-key", "***"},
 		{"cookie.csrf_name", "violet_csrf", "violet_csrf"},
 		{"cookie.session_name", "violet_session", "violet_session"},
@@ -84,7 +85,23 @@ func TestValidateRequiresStrongResourceSigningKeyInProduction(t *testing.T) {
 	}
 	cfg.BotTokenKey = "0123456789abcdef0123456789abcdef"
 	if err := cfg.Validate(); err != nil {
-		t.Fatalf("两把密钥都够长应通过校验: %v", err)
+		t.Fatalf("两把密钥都够长且 API_TOKEN_KEY 留空应通过校验: %v", err)
+	}
+	cfg.APITokenKey = "too-short"
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("生产环境短 API_TOKEN_KEY 应校验失败")
+	}
+	cfg.APITokenKey = "   short-with-padding-spaces        "
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("生产环境去除首尾空白后不足 32 字节的 API_TOKEN_KEY 应校验失败")
+	}
+	cfg.APITokenKey = "                                "
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("纯空白 API_TOKEN_KEY 视为未配置应通过校验: %v", err)
+	}
+	cfg.APITokenKey = "fedcba9876543210fedcba9876543210"
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("API_TOKEN_KEY 够长应通过校验: %v", err)
 	}
 }
 

@@ -122,3 +122,12 @@ func TestReconstruct_PreservesAllFields(t *testing.T) {
 	assert.True(t, p.LastUsedAt().Equal(lastUsed))
 	assert.True(t, p.CreatedAt().Equal(created))
 }
+
+func TestNewPAT_IgnoresWithTokenOverride(t *testing.T) {
+	p, raw, err := NewPAT("u-1", "test", []string{ScopePostsRead}, time.Time{}, time.Now(), WithToken("forged"))
+	if !assert.NoError(t, err) {
+		return
+	}
+	assert.Equal(t, raw, p.Token())
+	assert.Equal(t, HashToken(raw), p.TokenHash())
+}

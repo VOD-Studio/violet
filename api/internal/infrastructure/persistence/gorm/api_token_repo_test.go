@@ -13,6 +13,7 @@ import (
 	"gorm.io/gorm/logger"
 
 	domainapitoken "violet-api/internal/domain/api_token"
+	"violet-api/internal/infrastructure/crypto"
 	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
@@ -34,7 +35,7 @@ func setupTokenTestDB(t *testing.T) *gorm.DB {
 
 func TestAPITokenRepository_SaveAndFindByHash(t *testing.T) {
 	db := setupTokenTestDB(t)
-	repo := NewAPITokenRepository(db)
+	repo := NewAPITokenRepository(db, nil)
 	ctx := context.Background()
 	now := time.Date(2026, 7, 27, 12, 0, 0, 0, time.UTC)
 
@@ -55,14 +56,14 @@ func TestAPITokenRepository_SaveAndFindByHash(t *testing.T) {
 
 func TestAPITokenRepository_FindByHash_NotFound(t *testing.T) {
 	db := setupTokenTestDB(t)
-	repo := NewAPITokenRepository(db)
+	repo := NewAPITokenRepository(db, nil)
 	_, err := repo.FindByHash(context.Background(), "nonexistent-hash")
 	assert.ErrorIs(t, err, domainapitoken.ErrNotFound)
 }
 
 func TestAPITokenRepository_NeverExpires_Roundtrip(t *testing.T) {
 	db := setupTokenTestDB(t)
-	repo := NewAPITokenRepository(db)
+	repo := NewAPITokenRepository(db, nil)
 	now := time.Now()
 
 	p, pt, _ := domainapitoken.NewPAT("u-1", "永久", []string{domainapitoken.ScopePostsRead}, time.Time{}, now)
@@ -74,7 +75,7 @@ func TestAPITokenRepository_NeverExpires_Roundtrip(t *testing.T) {
 
 func TestAPITokenRepository_FindByUser(t *testing.T) {
 	db := setupTokenTestDB(t)
-	repo := NewAPITokenRepository(db)
+	repo := NewAPITokenRepository(db, nil)
 	ctx := context.Background()
 	now := time.Now()
 
@@ -92,7 +93,7 @@ func TestAPITokenRepository_FindByUser(t *testing.T) {
 
 func TestAPITokenRepository_Delete(t *testing.T) {
 	db := setupTokenTestDB(t)
-	repo := NewAPITokenRepository(db)
+	repo := NewAPITokenRepository(db, nil)
 	ctx := context.Background()
 	now := time.Now()
 
@@ -107,7 +108,7 @@ func TestAPITokenRepository_Delete(t *testing.T) {
 
 func TestAPITokenRepository_Delete_PreventsCrossUser(t *testing.T) {
 	db := setupTokenTestDB(t)
-	repo := NewAPITokenRepository(db)
+	repo := NewAPITokenRepository(db, nil)
 	ctx := context.Background()
 	now := time.Now()
 
@@ -123,7 +124,7 @@ func TestAPITokenRepository_Delete_PreventsCrossUser(t *testing.T) {
 
 func TestAPITokenRepository_TouchLastUsed(t *testing.T) {
 	db := setupTokenTestDB(t)
-	repo := NewAPITokenRepository(db)
+	repo := NewAPITokenRepository(db, nil)
 	ctx := context.Background()
 	now := time.Now()
 
@@ -148,7 +149,7 @@ func (r *APITokenRepository) FindByHashMust(t *testing.T, hash string) *domainap
 
 func TestAPITokenRepository_UpdatePreservesIdentityAndConcurrentUsage(t *testing.T) {
 	db := setupTokenTestDB(t)
-	repo := NewAPITokenRepository(db)
+	repo := NewAPITokenRepository(db, nil)
 	ctx := context.Background()
 	created := time.Date(2026, 1, 1, 0, 0, 0, 123456789, time.UTC)
 	expiry := created.Add(time.Hour)
@@ -193,7 +194,7 @@ func TestAPITokenRepository_UpdatePreservesIdentityAndConcurrentUsage(t *testing
 
 func TestAPITokenRepository_UpdateRejectsMissingAndForeignOwner(t *testing.T) {
 	db := setupTokenTestDB(t)
-	repo := NewAPITokenRepository(db)
+	repo := NewAPITokenRepository(db, nil)
 	ctx := context.Background()
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	original := domainapitoken.Reconstruct("id", "owner", "原名", "hash", []string{domainapitoken.ScopePostsRead}, time.Time{}, time.Time{}, now, true)
@@ -212,4 +213,80 @@ func TestAPITokenRepository_UpdateRejectsMissingAndForeignOwner(t *testing.T) {
 	var count int64
 	require.NoError(t, db.Model(&model.APIToken{}).Count(&count).Error)
 	assert.EqualValues(t, 1, count)
+}
+
+func TestAPITokenRepository_TokenCiphertextRoundTripAndDegradation(t *testing.T) {
+	db := setupTokenTestDB(t)
+	box, err := crypto.NewTokenBoxFromSecret("unit-test-api-token-key-0123456789")
+	require.NoError(t, err)
+	otherBox, err := crypto.NewTokenBoxFromSecret("different-api-token-key-9876543210")
+	require.NoError(t, err)
+
+	repo := NewAPITokenRepository(db, box)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+
+	p, raw, err := domainapitoken.NewPAT("u-1", "可回看令牌", []string{domainapitoken.ScopeResumesRead}, time.Time{}, now)
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(ctx, p))
+	assert.Equal(t, raw, p.Token(), "已配密钥时保存后实体保留明文")
+
+	// 库里存的是密文而非明文
+	var po model.APIToken
+	require.NoError(t, db.First(&po, "id = ?", p.ID()).Error)
+	require.NotNil(t, po.TokenEncrypted)
+	assert.NotEqual(t, raw, *po.TokenEncrypted)
+
+	// FindByID / FindByUser / FindPageByUser 解密回填明文；FindByHash 鉴权路径不解密
+	byID, err := repo.FindByID(ctx, p.ID(), "u-1")
+	require.NoError(t, err)
+	assert.Equal(t, raw, byID.Token())
+	byUser, err := repo.FindByUser(ctx, "u-1")
+	require.NoError(t, err)
+	require.Len(t, byUser, 1)
+	assert.Equal(t, raw, byUser[0].Token())
+	byHash, err := repo.FindByHash(ctx, domainapitoken.HashToken(raw))
+	require.NoError(t, err)
+	assert.Empty(t, byHash.Token(), "FindByHash 鉴权热路径应跳过密文解密")
+
+	// Update 不覆盖 token_encrypted
+	renamed := "改名后仍可看"
+	_, err = byID.Update(domainapitoken.UpdateInput{Name: &renamed}, now)
+	require.NoError(t, err)
+	require.NoError(t, repo.Update(ctx, byID))
+	afterUpdate, err := repo.FindByID(ctx, p.ID(), "u-1")
+	require.NoError(t, err)
+	assert.Equal(t, raw, afterUpdate.Token())
+	assert.Equal(t, renamed, afterUpdate.Name())
+
+	// 换密钥：列表/详情不报错也不隐藏行，仅归为空串；哈希鉴权仍可用
+	otherRepo := NewAPITokenRepository(db, otherBox)
+	unreadable, err := otherRepo.FindByID(ctx, p.ID(), "u-1")
+	require.NoError(t, err)
+	assert.Empty(t, unreadable.Token())
+	stillAuthed, err := otherRepo.FindByHash(ctx, domainapitoken.HashToken(raw))
+	require.NoError(t, err)
+	assert.Equal(t, p.ID(), stillAuthed.ID())
+
+	// 未配密钥：读取返回空明文；新建时落 NULL 且清除实体内存明文
+	plainRepo := NewAPITokenRepository(db, nil)
+	noKeyRead, err := plainRepo.FindByID(ctx, p.ID(), "u-1")
+	require.NoError(t, err)
+	assert.Empty(t, noKeyRead.Token())
+
+	p2, _, err := domainapitoken.NewPAT("u-1", "无密钥令牌", []string{domainapitoken.ScopePostsRead}, time.Time{}, now)
+	require.NoError(t, err)
+	require.NoError(t, plainRepo.Save(ctx, p2))
+	assert.Empty(t, p2.Token(), "未配密钥时 Save 必须清除内存明文，避免误报 token_viewable=true")
+	var po2 model.APIToken
+	require.NoError(t, db.First(&po2, "id = ?", p2.ID()).Error)
+	assert.Nil(t, po2.TokenEncrypted)
+
+	// 密文解出的明文与 token_hash 不匹配时拒绝返回
+	mismatchedSealed, err := box.Seal("violet_pat_wrong-token")
+	require.NoError(t, err)
+	require.NoError(t, db.Model(&model.APIToken{}).Where("id = ?", p.ID()).Update("token_encrypted", mismatchedSealed).Error)
+	mismatchRead, err := repo.FindByID(ctx, p.ID(), "u-1")
+	require.NoError(t, err)
+	assert.Empty(t, mismatchRead.Token())
 }

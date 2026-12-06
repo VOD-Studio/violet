@@ -23,7 +23,7 @@ const (
 	ScopeRoadmapRead        = "roadmap:read"        // 列项目与读路线图（MCP violet-roadmap server）
 	ScopeRoadmapWrite       = "roadmap:write"       // 写条目与关系；还需要持有人自己有 project:update 权限
 	ScopeResumesRead        = "resumes:read"        // 列/查本人简历与历史快照（MCP violet-resumes server）
-	ScopeResumesWrite       = "resumes:write"       // 携带乐观锁更新本人简历工作稿（不直接发布或改公开态）
+	ScopeResumesWrite       = "resumes:write"       // 创建或携带乐观锁更新本人简历工作稿（不直接发布或改公开态）
 	ScopeUsageWrite         = "usage:write"
 )
 
@@ -97,10 +97,26 @@ func NewPATDeleted(userID domainshared.ID, name string) PATDeleted {
 	}
 }
 
+// PATViewed PAT 明文被查看事件（只读但敏感，必须审计；绝不含明文或哈希）。
+type PATViewed struct {
+	domainshared.BaseEvent
+	// Name PAT 名称快照
+	Name string
+}
+
+// NewPATViewed 构造 PAT 查看事件，聚合 ID 为令牌 ID。
+func NewPATViewed(id domainshared.ID, name string) PATViewed {
+	return PATViewed{
+		BaseEvent: domainshared.NewBaseEvent("api_token.viewed", id),
+		Name:      name,
+	}
+}
+
 // PAT 个人访问令牌聚合根。
 //
 // 不变量：
-//   - tokenHash 创建后永不变（明文仅在创建时返回一次，库中只存哈希）
+//   - tokenHash 创建后永不变，鉴权路径始终只比对哈希
+//   - token 仅承载创建时或仓储解密 token_encrypted 回填的明文；空串表示不可事后查看
 //   - expiresAt 零值表示永不过期；非零值时与 now 比较判过期
 //   - scopes 是当前授权的权限子集，校验时按子集判定
 //
@@ -113,8 +129,10 @@ type PAT struct {
 	userID string
 	// name 用户自命名（便于区分多个 PAT）
 	name string
-	// tokenHash 令牌哈希（创建后永不变；明文仅在创建时一次性返回，库中只存哈希）
+	// tokenHash 令牌哈希（创建后永不变，供鉴权路径比对）
 	tokenHash string
+	// token 令牌明文（仅创建时或仓储解密密文后回填；空串表示不可回看）
+	token string
 	// scopes 当前授权 scope 列表，HasScope 按子集判定
 	scopes []string
 	// expiresAt 过期时间（零值表示永不过期；非零值时与 now 比较判过期）
@@ -129,7 +147,7 @@ type PAT struct {
 	createdAt time.Time
 }
 
-// PATOption NewPAT 的可选配置。
+// PATOption NewPAT 与 Reconstruct 的可选配置。
 type PATOption func(*PAT)
 
 // WithInteractive 声明交互偏好（默认 true）。
@@ -137,7 +155,12 @@ func WithInteractive(v bool) PATOption {
 	return func(p *PAT) { p.interactive = v }
 }
 
-// NewPAT 创建新 PAT。返回聚合根与 token 哈希（明文由调用方保留并一次性返回）。
+// WithToken 回填解密后的明文凭据（仅供仓储重建与测试使用；空串表示不可回看）。
+func WithToken(token string) PATOption {
+	return func(p *PAT) { p.token = token }
+}
+
+// NewPAT 创建新 PAT。返回聚合根与明文 token；仓储若配置了加密密钥会将明文以密文落库。
 //
 // expiresAt 零值表示永不过期；非零值时与 now 比较判过期。
 // 随机源失败返回错误，调用方映射为 500。
@@ -158,6 +181,7 @@ func NewPAT(userID, name string, scopes []string, expiresAt, now time.Time, opts
 		userID:      userID,
 		name:        name,
 		tokenHash:   HashToken(raw),
+		token:       raw,
 		scopes:      scopes,
 		expiresAt:   expiresAt,
 		interactive: true,
@@ -166,22 +190,34 @@ func NewPAT(userID, name string, scopes []string, expiresAt, now time.Time, opts
 	for _, opt := range opts {
 		opt(p)
 	}
+	// 保证新签发 PAT 的 token 与 tokenHash 始终对应，不被 WithToken 选项覆盖。
+	p.token = raw
 	return p, raw, nil
 }
 
 // Reconstruct 从持久化数据重建 PAT 聚合（不触发事件、不设默认值）。
-func Reconstruct(id, userID, name, tokenHash string, scopes []string, expiresAt, lastUsedAt, createdAt time.Time, interactive bool) *PAT {
-	return &PAT{
+func Reconstruct(id, userID, name, tokenHash string, scopes []string, expiresAt, lastUsedAt, createdAt time.Time, interactive bool, opts ...PATOption) *PAT {
+	p := &PAT{
 		id: id, userID: userID, name: name, tokenHash: tokenHash,
 		scopes: scopes, expiresAt: expiresAt, lastUsedAt: lastUsedAt, createdAt: createdAt,
 		interactive: interactive,
 	}
+	for _, opt := range opts {
+		opt(p)
+	}
+	return p
 }
 
 func (p *PAT) ID() string            { return p.id }
 func (p *PAT) UserID() string        { return p.userID }
 func (p *PAT) Name() string          { return p.name }
-func (p *PAT) TokenHash() string     { return p.tokenHash }
+func (p *PAT) TokenHash() string { return p.tokenHash }
+
+// Token 返回内存持有的明文凭据；空串表示未加密存储、未解密或不可回看。
+func (p *PAT) Token() string { return p.token }
+
+// ClearToken 清除内存持有的明文凭据，在仓储未落密文时用于如实反映不可回看状态。
+func (p *PAT) ClearToken() { p.token = "" }
 func (p *PAT) Scopes() []string      { return p.scopes }
 func (p *PAT) ExpiresAt() time.Time  { return p.expiresAt }
 func (p *PAT) LastUsedAt() time.Time { return p.lastUsedAt }

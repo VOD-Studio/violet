@@ -1,4 +1,4 @@
-import { useDeletePAT } from "@features/admin-mcp/api/queries";
+import { useDeletePAT, useRevealPAT } from "@features/admin-mcp/api/queries";
 import type { PATDTO } from "@features/admin-mcp/model/types";
 import { formatDate, formatDateTime } from "@shared/lib/date";
 import {
@@ -14,19 +14,45 @@ import {
 	TooltipTrigger,
 } from "@violet/ui";
 
-import { Cable, Pencil, Trash2 } from "lucide-react";
+import { Cable, Eye, Pencil, Trash2 } from "lucide-react";
+import * as React from "react";
 
-interface PATTableProps {
+export interface PATTableProps {
 	tokens: PATDTO[];
 	pagination: DataTablePagination;
 	loading: boolean;
-	/** 跳转接入区，按该令牌 scope 推导可见 server。 */
+	/** 跳转接入区，按该令牌 scope 推导可见 server（占位符模式）。 */
 	onConnect: (token: PATDTO) => void;
+	/** 取回明文凭据后回调，交由页面展示并自动填入下方接入命令。 */
+	onReveal: (token: PATDTO) => void;
 	onEdit: (token: PATDTO) => void;
+	/** 吊销成功后通知页面清理已展开的明文上下文。 */
+	onDeleted?: (id: string) => void;
 }
 
-export function PATTable({ tokens, pagination, loading, onConnect, onEdit }: PATTableProps) {
+export function PATTable({
+	tokens,
+	pagination,
+	loading,
+	onConnect,
+	onReveal,
+	onEdit,
+	onDeleted,
+}: PATTableProps) {
 	const del = useDeletePAT();
+	const reveal = useRevealPAT();
+	// 递增序号拦截并发竞态：查看请求在途时若触发接入/编辑/吊销或卸载，丢弃迟到明文。
+	const revealSeq = React.useRef(0);
+	const cancelPendingReveal = () => {
+		revealSeq.current += 1;
+		reveal.reset();
+	};
+	React.useEffect(
+		() => () => {
+			revealSeq.current += 1;
+		},
+		[],
+	);
 
 	const columns: DataTableColumn<PATDTO>[] = [
 		{
@@ -70,7 +96,7 @@ export function PATTable({ tokens, pagination, loading, onConnect, onEdit }: PAT
 			header: "操作",
 			hideable: false,
 			sticky: "right",
-			width: "136px",
+			width: "168px",
 			cell: (row) => (
 				<div className="v-table__row-actions items-center gap-2">
 					<Tooltip>
@@ -80,7 +106,41 @@ export function PATTable({ tokens, pagination, loading, onConnect, onEdit }: PAT
 									iconOnly
 									variant="ghost"
 									size="sm"
-									onClick={() => onConnect(row)}
+									disabled={!row.token_viewable || reveal.isPending}
+									onClick={() => {
+										const seq = ++revealSeq.current;
+										reveal.mutate(row.id, {
+											onSuccess: (next) => {
+												reveal.reset();
+												if (revealSeq.current === seq) {
+													onReveal(next);
+												}
+											},
+										});
+									}}
+									aria-label={`查看令牌 ${row.name}`}
+								>
+									<Eye {...iconProps(14)} />
+								</Button>
+							</span>
+						</TooltipTrigger>
+						<TooltipContent>
+							{row.token_viewable
+								? "查看令牌"
+								: "无法查看（未加密保存、未配置 API_TOKEN_KEY 或密钥已变更），请重新创建令牌"}
+						</TooltipContent>
+					</Tooltip>
+					<Tooltip>
+						<TooltipTrigger asChild>
+							<span>
+								<Button
+									iconOnly
+									variant="ghost"
+									size="sm"
+									onClick={() => {
+										cancelPendingReveal();
+										onConnect(row);
+									}}
 									aria-label={`查看令牌 ${row.name} 接入配置`}
 								>
 									<Cable {...iconProps(14)} />
@@ -95,7 +155,10 @@ export function PATTable({ tokens, pagination, loading, onConnect, onEdit }: PAT
 								iconOnly
 								variant="ghost"
 								size="sm"
-								onClick={() => onEdit(row)}
+								onClick={() => {
+									cancelPendingReveal();
+									onEdit(row);
+								}}
 								aria-label={`编辑令牌 ${row.name}`}
 							>
 								<Pencil {...iconProps(14)} />
@@ -111,7 +174,12 @@ export function PATTable({ tokens, pagination, loading, onConnect, onEdit }: PAT
 									variant="ghost"
 									size="sm"
 									className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-									onClick={() => del.mutate(row.id)}
+									onClick={() => {
+										cancelPendingReveal();
+										del.mutate(row.id, {
+											onSuccess: () => onDeleted?.(row.id),
+										});
+									}}
 									disabled={del.isPending}
 									aria-label={`吊销令牌 ${row.name}`}
 								>
