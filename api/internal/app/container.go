@@ -61,6 +61,7 @@ type Container struct {
 	CustomEmoji     *CustomEmojiContainer
 	LinkPreview     *LinkPreviewContainer
 	Presence        *PresenceContainer
+	Moderation      *ModerationContainer
 	Window          *WindowContainer
 }
 
@@ -114,6 +115,7 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 	roadmap := NewRoadmapContainer(db, permissionChecker, bus)
 	music := NewMusicContainer(db, cfg.Music)
 	presence := NewPresenceContainer(db, bus)
+	moderation := NewModerationContainer(ctx, db, rdb)
 	comment := NewCommentContainer(db, rdb, emailSender, settings.Service, customEmoji.Service, bus)
 	post := NewPostContainer(db, permissionChecker, settings.Store, bus, cfg.UploadPathPrefix)
 	tag := NewTagContainer(db)
@@ -161,7 +163,7 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 		Music: music,
 		Role:  role, Settings: settings, SiteIdentity: siteIdentity, SiteImpression: siteImpression, Auth: auth, Content: content, Roadmap: roadmap, Comment: comment,
 		Post: post, Tag: tag, GitHub: github, Releases: releases, Audit: audit,
-		Stats: stats, UserAdmin: userAdmin, CommentReaction: commentReaction,
+		Stats: stats, UserAdmin: userAdmin, CommentReaction: commentReaction, Moderation: moderation,
 		APIToken: apiToken, Subscription: subscription, MCP: mcp, System: system,
 		OMPUsage: ompUsage,
 		Media:    media, CodeRunner: codeRunner, Image: image, Tweet: tweet, FriendLink: friendLink,

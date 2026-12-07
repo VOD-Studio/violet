@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"violet-api/config"
+	moderationhttp "violet-api/internal/interfaces/http/handler/moderation"
 	musichttp "violet-api/internal/interfaces/http/handler/music"
 	ompusagehttp "violet-api/internal/interfaces/http/handler/omp_usage"
 	presencehttp "violet-api/internal/interfaces/http/handler/presence"
@@ -60,6 +61,7 @@ func fullRouterDeps() *Deps {
 		OMPUsageAuth:           identity,
 		Presence:               &presencehttp.Handler{},
 		PresenceIngest:         &presencehttp.IngestHandler{},
+		Moderation:             &moderationhttp.Handler{},
 		Window:                 &windowhttp.Handler{},
 	}
 }
