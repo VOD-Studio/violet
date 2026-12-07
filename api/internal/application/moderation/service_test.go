@@ -2,6 +2,7 @@ package moderation_test
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -15,6 +16,7 @@ import (
 
 	appmod "violet-api/internal/application/moderation"
 	domain "violet-api/internal/domain/moderation"
+	"violet-api/internal/domain/shared"
 	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
 	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
@@ -167,6 +169,8 @@ func TestService_CSVRestoresDisabledTermsAndProvenance(t *testing.T) {
 
 type fakeReloadNotifier struct {
 	published    atomic.Int32
+	attempts     atomic.Int32
+	subscribeFn  func(attempt int32) error
 	onSubscribed func()
 	ch           chan struct{}
 }
@@ -177,6 +181,12 @@ func (f *fakeReloadNotifier) Publish(_ context.Context) error {
 }
 
 func (f *fakeReloadNotifier) Subscribe(ctx context.Context, onReload func()) error {
+	attempt := f.attempts.Add(1)
+	if f.subscribeFn != nil {
+		if err := f.subscribeFn(attempt); err != nil {
+			return err
+		}
+	}
 	if f.onSubscribed != nil {
 		f.onSubscribed()
 	}
@@ -281,4 +291,215 @@ func TestService_UsesReloadNotifierPortForPublishAndSubscribe(t *testing.T) {
 		})
 		return checkErr == nil && d.Action == domain.ActionBlock
 	}, 2*time.Second, 10*time.Millisecond)
+}
+
+type blockingReloadRepo struct {
+	domain.Repository
+	listTermsCalls   atomic.Int32
+	inFirstReload    atomic.Bool
+	overlapped       atomic.Bool
+	firstReadStarted chan struct{}
+	releaseFirstRead chan struct{}
+}
+
+func (r *blockingReloadRepo) ListTerms(ctx context.Context, filter domain.TermFilter) ([]domain.Term, error) {
+	terms, err := r.Repository.ListTerms(ctx, filter)
+	call := r.listTermsCalls.Add(1)
+	if call == 1 {
+		r.inFirstReload.Store(true)
+		close(r.firstReadStarted)
+		<-r.releaseFirstRead
+		r.inFirstReload.Store(false)
+		return terms, err
+	}
+	if r.inFirstReload.Load() {
+		r.overlapped.Store(true)
+	}
+	return terms, err
+}
+
+func TestService_SerializesStartupAndNotificationReloads(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "mod_serialize.db")), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Silent),
+	})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&model.ModerationScenePolicy{}, &model.ModerationTerm{}, &model.ModerationBlacklist{}))
+	t.Cleanup(func() {
+		if sqlDB, err := db.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+
+	baseRepo := gormrepo.NewModerationRepository(db)
+	repo := &blockingReloadRepo{
+		Repository:       baseRepo,
+		firstReadStarted: make(chan struct{}),
+		releaseFirstRead: make(chan struct{}),
+	}
+	notifier := &fakeReloadNotifier{ch: make(chan struct{}, 1)}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	svcCh := make(chan *appmod.Service, 1)
+	go func() {
+		svcCh <- appmod.NewService(ctx, repo, notifier)
+	}()
+
+	<-repo.firstReadStarted
+
+	// 初始 Reload 已读出旧词库但尚未写回快照；此时其他实例写入新词并广播刷新。
+	newTerm := domain.Term{
+		ID:       shared.NewID(),
+		Kind:     domain.TermKindWord,
+		Pattern:  "启动竞态新词",
+		Category: domain.CategoryAd,
+		Severity: domain.SeverityBlock,
+		Enabled:  true,
+		Source:   domain.SourceCustom,
+	}
+	require.NoError(t, newTerm.NormalizeAndValidate())
+	_, err = baseRepo.SaveTerm(ctx, newTerm)
+	require.NoError(t, err)
+
+	notifier.ch <- struct{}{}
+	// 给订阅回调调度窗口，确认其被 reloadMu 阻塞而不会抢先并发读取。
+	time.Sleep(30 * time.Millisecond)
+	assert.Equal(t, int32(1), repo.listTermsCalls.Load(), "广播 Reload 必须等待初始 Reload 释放锁")
+
+	close(repo.releaseFirstRead)
+	svc := <-svcCh
+
+	require.Eventually(t, func() bool {
+		return repo.listTermsCalls.Load() >= 2
+	}, 2*time.Second, 10*time.Millisecond)
+	assert.False(t, repo.overlapped.Load(), "初始 Reload 与广播 Reload 不得并发重叠")
+
+	d, err := svc.Check(ctx, domain.CheckInput{
+		Scene:  domain.SceneComment,
+		Fields: map[string]string{"body": "包含启动竞态新词的内容"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, domain.ActionBlock, d.Action, "慢速初始 Reload 不得用旧快照覆盖广播刷新结果")
+}
+
+func TestService_RetriesInitialSubscribeAndCatchesUpSnapshot(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "mod_retry.db")), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Silent),
+	})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&model.ModerationScenePolicy{}, &model.ModerationTerm{}, &model.ModerationBlacklist{}))
+	t.Cleanup(func() {
+		if sqlDB, err := db.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+
+	repo := gormrepo.NewModerationRepository(db)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	saveWord := func(pattern string) {
+		t.Helper()
+		term := domain.Term{
+			ID:       shared.NewID(),
+			Kind:     domain.TermKindWord,
+			Pattern:  pattern,
+			Category: domain.CategoryAd,
+			Severity: domain.SeverityBlock,
+			Enabled:  true,
+			Source:   domain.SourceCustom,
+		}
+		require.NoError(t, term.NormalizeAndValidate())
+		_, saveErr := repo.SaveTerm(ctx, term)
+		require.NoError(t, saveErr)
+	}
+	saveWord("启动已有词")
+
+	allowSubscribe := make(chan struct{})
+	secondFailed := make(chan struct{})
+	notifier := &fakeReloadNotifier{
+		ch: make(chan struct{}, 1),
+		subscribeFn: func(attempt int32) error {
+			switch attempt {
+			case 1:
+				return errors.New("redis temporary error 1")
+			case 2:
+				close(secondFailed)
+				return errors.New("redis temporary error 2")
+			default:
+				<-allowSubscribe
+				return nil
+			}
+		},
+	}
+
+	svc := appmod.NewServiceWithRetryForTest(ctx, repo, notifier, 5*time.Millisecond, 15*time.Millisecond)
+
+	// 即使首次订阅失败，初始快照仍应正常加载。
+	d0, err := svc.Check(ctx, domain.CheckInput{
+		Scene:  domain.SceneComment,
+		Fields: map[string]string{"body": "包含启动已有词"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, domain.ActionBlock, d0.Action)
+
+	<-secondFailed
+
+	// 在断链窗口内写入新词（不补发 Pub/Sub），恢复订阅后应通过补刷 Reload 生效。
+	saveWord("断链窗口漏收词")
+	close(allowSubscribe)
+
+	require.Eventually(t, func() bool {
+		d, checkErr := svc.Check(ctx, domain.CheckInput{
+			Scene:  domain.SceneComment,
+			Fields: map[string]string{"body": "包含断链窗口漏收词"},
+		})
+		return checkErr == nil && d.Action == domain.ActionBlock
+	}, 2*time.Second, 10*time.Millisecond)
+	assert.Equal(t, int32(3), notifier.attempts.Load())
+
+	// 恢复订阅后，后续广播通知也能正常触发热刷新。
+	saveWord("恢复后广播词")
+	notifier.ch <- struct{}{}
+	require.Eventually(t, func() bool {
+		d, checkErr := svc.Check(ctx, domain.CheckInput{
+			Scene:  domain.SceneComment,
+			Fields: map[string]string{"body": "包含恢复后广播词"},
+		})
+		return checkErr == nil && d.Action == domain.ActionBlock
+	}, 2*time.Second, 10*time.Millisecond)
+}
+
+func TestService_StopsSubscribeRetryWhenContextCanceled(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "mod_retry_cancel.db")), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Silent),
+	})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&model.ModerationScenePolicy{}, &model.ModerationTerm{}, &model.ModerationBlacklist{}))
+	t.Cleanup(func() {
+		if sqlDB, err := db.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+
+	repo := gormrepo.NewModerationRepository(db)
+	ctx, cancel := context.WithCancel(context.Background())
+
+	notifier := &fakeReloadNotifier{
+		ch: make(chan struct{}, 1),
+		subscribeFn: func(_ int32) error {
+			return errors.New("redis down")
+		},
+	}
+
+	_ = appmod.NewServiceWithRetryForTest(ctx, repo, notifier, 5*time.Millisecond, 10*time.Millisecond)
+	require.Eventually(t, func() bool {
+		return notifier.attempts.Load() >= 2
+	}, time.Second, 5*time.Millisecond)
+
+	cancel()
+	time.Sleep(30 * time.Millisecond)
+	afterCancel := notifier.attempts.Load()
+	time.Sleep(40 * time.Millisecond)
+	assert.Equal(t, afterCancel, notifier.attempts.Load(), "ctx 取消后应立即停止后台重订阅")
 }

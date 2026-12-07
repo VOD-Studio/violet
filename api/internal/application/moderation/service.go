@@ -8,7 +8,9 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/rs/zerolog/log"
 
@@ -94,26 +96,41 @@ type UpdateBlacklistInput struct {
 	Enabled *bool
 }
 
+const (
+	defaultSubscribeRetryInitial = time.Second
+	defaultSubscribeRetryMax     = 30 * time.Second
+)
+
 // Service 内容风控应用服务，同时实现 Guard 端口与后台规则管理用例。
 type Service struct {
 	repo     domain.Repository
 	notifier ReloadNotifier
+	reloadMu sync.Mutex
 	snapshot atomic.Pointer[domain.Snapshot]
 }
 
 // NewService 构造内容风控服务并加载初始内存快照；notifier 为 nil 时仅在本实例内热刷新。
 //
-// 启动时必须先确认跨实例订阅就绪再执行首次 Reload，防止两步之间的并发规则变更广播丢失。
+// 启动时必须先确认跨实例订阅就绪再执行首次 Reload，防止两步之间的并发规则变更广播丢失；
+// 若首次订阅失败，则在后台按指数退避重试，并在订阅恢复后补做一次 Reload。
 func NewService(ctx context.Context, repo domain.Repository, notifier ReloadNotifier) *Service {
+	return newService(ctx, repo, notifier, defaultSubscribeRetryInitial, defaultSubscribeRetryMax)
+}
+
+func newService(ctx context.Context, repo domain.Repository, notifier ReloadNotifier, retryInitial, retryMax time.Duration) *Service {
 	s := &Service{repo: repo, notifier: notifier}
 	s.snapshot.Store(domain.NewSnapshot(nil, domain.BuiltinTerms(), nil))
 	if notifier != nil && repo != nil {
-		if err := notifier.Subscribe(ctx, func() {
+		onReload := func() {
 			if err := s.Reload(ctx); err != nil {
 				log.Warn().Err(err).Msg("响应内容风控广播刷新失败")
 			}
-		}); err != nil {
-			log.Warn().Err(err).Msg("订阅内容风控广播失败，本实例暂不接收跨实例热刷新通知")
+		}
+		if err := notifier.Subscribe(ctx, onReload); err != nil {
+			if ctx.Err() == nil {
+				log.Warn().Err(err).Msg("订阅内容风控广播失败，将在后台重试跨实例热刷新订阅")
+				go s.retrySubscribe(ctx, onReload, retryInitial, retryMax)
+			}
 		}
 	}
 	if repo != nil {
@@ -122,6 +139,41 @@ func NewService(ctx context.Context, repo domain.Repository, notifier ReloadNoti
 		}
 	}
 	return s
+}
+
+func (s *Service) retrySubscribe(ctx context.Context, onReload func(), initial, maxDelay time.Duration) {
+	if initial <= 0 {
+		initial = defaultSubscribeRetryInitial
+	}
+	if maxDelay < initial {
+		maxDelay = initial
+	}
+	delay := initial
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+		}
+		if err := s.notifier.Subscribe(ctx, onReload); err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			if delay < maxDelay {
+				delay = min(delay*2, maxDelay)
+			}
+			log.Warn().Err(err).Dur("retry_in", delay).Msg("重试订阅内容风控广播失败")
+			timer.Reset(delay)
+			continue
+		}
+		log.Info().Msg("重试订阅内容风控广播成功，立即补刷本地快照")
+		if err := s.Reload(ctx); err != nil && ctx.Err() == nil {
+			log.Warn().Err(err).Msg("重试订阅后补刷内容风控快照失败")
+		}
+		return
+	}
 }
 
 // Check 执行纯内存风控判定（微秒级，零 DB 查询）。
@@ -142,10 +194,14 @@ func (s *Service) TestEvaluate(ctx context.Context, in domain.CheckInput) (domai
 }
 
 // Reload 从仓储重新加载策略、词库与黑名单并原子替换内存快照。
+//
+// 串行化读取与替换过程，防止慢速初始或并发 Reload 用旧快照覆盖较新的广播刷新结果。
 func (s *Service) Reload(ctx context.Context) error {
 	if s.repo == nil {
 		return nil
 	}
+	s.reloadMu.Lock()
+	defer s.reloadMu.Unlock()
 	policies, err := s.repo.ListScenePolicies(ctx)
 	if err != nil {
 		return err
