@@ -318,6 +318,46 @@ func registerCommentPaths(t *openapi3.T) {
 		),
 	})
 
+	get(t, "/admin/comments/counts", &openapi3.Operation{
+		Tags:        []string{"评论管理"},
+		Summary:     "评论状态分布计数",
+		Description: "按审核状态聚合返回评论数量，支持按 type（all/free/annotation）过滤。需 comment:view 权限。",
+		Security:    securityAdmin(),
+		Parameters: openapi3.Parameters{
+			&openapi3.ParameterRef{Value: &openapi3.Parameter{
+				Name: "type", In: openapi3.ParameterInQuery,
+				Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{
+					Type: &openapi3.Types{openapi3.TypeString},
+					Enum: []any{"all", "free", "annotation"},
+				}},
+				Description: "按评论类型过滤（全部/自由评论/批注）",
+			}},
+		},
+		Responses: responses(
+			200, &openapi3.ResponseRef{Value: &openapi3.Response{
+				Description: strPtr("各审核状态评论数量"),
+				Content: openapi3.Content{
+					"application/json": {Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{
+						Type: &openapi3.Types{openapi3.TypeObject},
+						Properties: openapi3.Schemas{
+							"data": {Value: &openapi3.Schema{
+								Type: &openapi3.Types{openapi3.TypeObject},
+								Properties: openapi3.Schemas{
+									"all":      optInt64("全部评论数"),
+									"pending":  optInt64("待审评论数"),
+									"approved": optInt64("已通过评论数"),
+									"spam":     optInt64("垃圾评论数"),
+									"deleted":  optInt64("已删除评论数"),
+								},
+							}},
+							"meta": {Ref: "#/components/schemas/" + compMeta},
+						},
+					}}},
+				},
+			}},
+		),
+	})
+
 	get(t, "/admin/comments", &openapi3.Operation{
 		Tags:        []string{"评论管理"},
 		Summary:     "所有评论列表",
@@ -374,6 +414,77 @@ func registerCommentPaths(t *openapi3.T) {
 					}}},
 				},
 			}},
+		),
+	})
+
+	post(t, "/admin/comments/{id}/reply", &openapi3.Operation{
+		Tags:        []string{"评论管理"},
+		Summary:     "管理员回复评论",
+		Description: "以当前登录审核员身份发表直接通过的回复，可选同步审核通过父评论。需 comment:approve 权限。",
+		Security:    securityAdmin(),
+		Parameters:  openapi3.Parameters{pathStrParam("id", "被回复评论 ID（UUID）"), csrfHeaderParam()},
+		RequestBody: &openapi3.RequestBodyRef{Value: &openapi3.RequestBody{
+			Required:    true,
+			Description: "回复正文与是否同步通过父评论",
+			Content: openapi3.Content{
+				"application/json": {Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{
+					Type:     &openapi3.Types{openapi3.TypeObject},
+					Required: []string{"body"},
+					Properties: openapi3.Schemas{
+						"body":           reqStr("回复正文"),
+						"approve_parent": optBool("是否同步审核通过父评论"),
+					},
+				}}},
+			},
+		}},
+		Responses: responses(
+			201, &openapi3.ResponseRef{Value: &openapi3.Response{
+				Description: strPtr("管理员回复创建成功"),
+				Content: openapi3.Content{
+					"application/json": {Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{
+						Type: &openapi3.Types{openapi3.TypeObject},
+						Properties: openapi3.Schemas{
+							"data": {Value: &openapi3.Schema{
+								Type: &openapi3.Types{openapi3.TypeObject},
+								Properties: openapi3.Schemas{
+									"reply":           {Ref: "#/components/schemas/CommentDTO"},
+									"parent_approved": optBool("本次是否同步将父评论置为 approved"),
+								},
+							}},
+							"meta": {Ref: "#/components/schemas/" + compMeta},
+						},
+					}}},
+				},
+			}},
+			400, errorResponse("参数校验失败或评论已删除"),
+			404, errorResponse("评论不存在"),
+		),
+	})
+
+	post(t, "/admin/comments/{id}/blacklist", &openapi3.Operation{
+		Tags:        []string{"评论管理"},
+		Summary:     "一键拉黑评论作者",
+		Description: "将评论作者的 IP Hash、邮箱或邮箱域名加入内容风控黑名单。需 moderation:manage 权限。",
+		Security:    securityAdmin(),
+		Parameters:  openapi3.Parameters{pathStrParam("id", "评论 ID（UUID）"), csrfHeaderParam()},
+		RequestBody: &openapi3.RequestBodyRef{Value: &openapi3.RequestBody{
+			Required:    true,
+			Description: "拉黑维度与原因",
+			Content: openapi3.Content{
+				"application/json": {Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{
+					Type:     &openapi3.Types{openapi3.TypeObject},
+					Required: []string{"kind"},
+					Properties: openapi3.Schemas{
+						"kind":   strEnum("拉黑维度", "ip_hash", "email", "email_domain"),
+						"reason": optStr("原因说明"),
+					},
+				}}},
+			},
+		}},
+		Responses: responses(
+			201, messageResponse("已加入内容风控黑名单"),
+			400, errorResponse("缺少对应标识或参数无效"),
+			404, errorResponse("评论不存在"),
 		),
 	})
 }

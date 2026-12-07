@@ -199,8 +199,26 @@ type Comment struct {
 	// isAI 是否由 MCP/AI agent 发表。true 时展示 AI 身份徽章与专用头像，
 	// 不得与真人评论混淆（created_by 仍指向 PAT 持有人便于追溯）。
 	isAI bool
+	// moderationHits 评论提交时真实命中的风控规则摘要列表（供后台审核工作台展示，不伪造标签）
+	moderationHits []ModerationHit
 
 	timestamps shared.Timestamps // 创建/更新时间
+}
+
+// ModerationHit 评论提交时命中的真实风控规则摘要。
+type ModerationHit struct {
+	// Source 触发来源：local / llm
+	Source string `json:"source"`
+	// RuleType 命中维度：word / regex / link_limit / blacklist
+	RuleType string `json:"rule_type"`
+	// Category 规则分类：prohibited / ad / abuse / blacklist / custom
+	Category string `json:"category"`
+	// Field 命中的输入字段名
+	Field string `json:"field,omitempty"`
+	// Label 面向审核员的命中原因
+	Label string `json:"label"`
+	// Action 该命中对应的处置动作
+	Action string `json:"action"`
 }
 
 // Picture 评论图片（Bilibili 式附图，每张含显示尺寸与体积元数据）。
@@ -379,6 +397,16 @@ func (c *Comment) Status() string               { return c.status }
 func (c *Comment) IPHash() string               { return c.ipHash }
 func (c *Comment) UserAgent() string            { return c.userAgent }
 func (c *Comment) IsAI() bool                   { return c.isAI }
+func (c *Comment) ModerationHits() []ModerationHit {
+	return c.moderationHits
+}
+func (c *Comment) SetModerationHits(hits []ModerationHit) {
+	if len(hits) == 0 {
+		c.moderationHits = nil
+		return
+	}
+	c.moderationHits = hits
+}
 func (c *Comment) CreatedAt() time.Time         { return c.timestamps.CreatedAt }
 func (c *Comment) UpdatedAt() time.Time         { return c.timestamps.UpdatedAt }
 
