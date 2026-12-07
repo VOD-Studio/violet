@@ -406,3 +406,28 @@ func FormatInUseMessage(refs []MediaReference) string {
 	}
 	return fmt.Sprintf("素材正在被 %d 处使用（%s%s），请先解除引用后再删除", len(refs), strings.Join(parts, "、"), suffix)
 }
+
+// FormatUnresolvedBlockMessage 构造因存在疑似指向该素材的未归一路径而拦截删除的说明。
+func FormatUnresolvedBlockMessage(items []UnresolvedReference) string {
+	if len(items) == 0 {
+		return "存在疑似指向该素材的未归一路径，请先核实并修正对应内容后再删除"
+	}
+	parts := make([]string, 0, min(3, len(items)))
+	for i, item := range items {
+		if i >= 3 {
+			break
+		}
+		kind := ReferenceKindLabel(item.OwnerType, item.Field)
+		title := strings.TrimSpace(item.OwnerTitle)
+		if title != "" {
+			parts = append(parts, fmt.Sprintf("%s「%s」", kind, title))
+		} else {
+			parts = append(parts, kind)
+		}
+	}
+	suffix := ""
+	if len(items) > 3 {
+		suffix = fmt.Sprintf(" 等 %d 处", len(items))
+	}
+	return fmt.Sprintf("存在 %d 处疑似指向该素材的未归一路径（%s%s），请先核实或修正引用并重新核对后再删除", len(items), strings.Join(parts, "、"), suffix)
+}

@@ -45,7 +45,11 @@ var (
 
 // ExtractAndNormalizeURLs 从单值 URL 列表与富文本列表中提取并归一所有本站受管素材路径。
 func ExtractAndNormalizeURLs(uploadPrefix string, directURLs []string, texts []string) NormalizedURLs {
-	prefix := canonicalUploadPrefix(uploadPrefix)
+	prefix := CanonicalUploadPrefix(uploadPrefix)
+	localPrefixRe := reLocalUploads
+	if prefix != "/uploads/" {
+		localPrefixRe = regexp.MustCompile(`(?:^|[\s"'(\[=:,])(` + regexp.QuoteMeta(prefix) + `[^\s"'<>)\]]+)`)
+	}
 	managedSet := make(map[string]struct{})
 	unresolvedSet := make(map[string]struct{})
 	out := NormalizedURLs{}
@@ -100,7 +104,7 @@ func ExtractAndNormalizeURLs(uploadPrefix string, directURLs []string, texts []s
 		for _, m := range reAbsoluteURL.FindAllString(txt, -1) {
 			classify(m)
 		}
-		for _, m := range reLocalUploads.FindAllStringSubmatch(txt, -1) {
+		for _, m := range localPrefixRe.FindAllStringSubmatch(txt, -1) {
 			if len(m) > 1 {
 				classify(m[1])
 			}
@@ -141,7 +145,8 @@ func ExtractStringsFromJSON(raw []byte) []string {
 	return result
 }
 
-func canonicalUploadPrefix(prefix string) string {
+// CanonicalUploadPrefix 将配置的上传前缀归一化为带前后斜杠的标准形式（缺省 /uploads/）。
+func CanonicalUploadPrefix(prefix string) string {
 	p := strings.TrimSpace(prefix)
 	if p == "" {
 		return "/uploads/"

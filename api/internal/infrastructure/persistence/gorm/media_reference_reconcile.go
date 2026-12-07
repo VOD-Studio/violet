@@ -101,7 +101,7 @@ type reconcileCollector struct {
 
 func newReconcileCollector(prefix string, idx *fileLookupIndex) *reconcileCollector {
 	return &reconcileCollector{
-		prefix: prefix,
+		prefix: upload.CanonicalUploadPrefix(prefix),
 		index:  idx,
 		refs:   make(map[scannedRefKey]scannedRefEntry),
 	}
@@ -172,7 +172,7 @@ type sourceScanner struct {
 // 重复执行绝不重复累计引用；只要有任一来源核对失败，audit 标为 partial 且不刷新 ref_verified_at，
 // 保证未完成核对时不会把零引用素材误标为安全可清理。
 func (r *MediaReferenceRepository) ReconcileAll(ctx context.Context) (*upload.ReferenceAudit, error) {
-	startedAt := time.Now()
+	startedAt := dbNow(r.db.WithContext(ctx))
 	auditID := domainshared.NewID().UUID()
 	auditPO := model.MediaReferenceAudit{
 		ID:             auditID,
@@ -212,22 +212,55 @@ func (r *MediaReferenceRepository) ReconcileAll(ctx context.Context) (*upload.Re
 		checkedOwnerTypes = append(checkedOwnerTypes, sc.ownerTypes...)
 	}
 
-	completedAt := time.Now()
 	status := upload.AuditStatusCompleted
 	if len(failedSources) > 0 {
 		status = upload.AuditStatusPartial
 	}
+	if r.reconcileBeforeApply != nil {
+		r.reconcileBeforeApply()
+	}
 
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		completedAt := dbNow(tx)
+
+		// 读取事务内最新的未软删素材列表，避免覆盖扫描期间发生的软删/新增素材状态
+		var currentFiles []model.File
+		if err := tx.
+			Where("deleted_at IS NULL AND status IN ?", []string{upload.StatusReady, upload.StatusDeleting}).
+			Find(&currentFiles).Error; err != nil {
+			return domainshared.Internal("读取最新素材表失败", err)
+		}
+		liveReadyFiles := make(map[uuid.UUID]struct{}, len(currentFiles))
+		for _, f := range currentFiles {
+			if f.Status == upload.StatusReady && f.DeletedAt == nil {
+				liveReadyFiles[f.ID] = struct{}{}
+			}
+		}
+
 		// 1. 仅针对核对成功的 owner_type 做幂等对账（插入/更新新集合，删除过时项）
+		//    并发写入保护：扫描开始（startedAt）之后实时同步写入的引用绝不被旧快照覆盖或误删。
 		if len(checkedOwnerTypes) > 0 {
 			var existing []model.MediaReference
 			if err := tx.Where("owner_type IN ?", checkedOwnerTypes).Find(&existing).Error; err != nil {
 				return domainshared.Internal("读取既有素材引用失败", err)
 			}
 
+			type ownerKey struct {
+				OwnerType string
+				OwnerID   string
+			}
+			concurrentOwners := make(map[ownerKey]struct{})
+			for _, row := range existing {
+				if !row.UpdatedAt.Before(startedAt) {
+					concurrentOwners[ownerKey{OwnerType: row.OwnerType, OwnerID: row.OwnerID}] = struct{}{}
+				}
+			}
+
 			var staleIDs []uuid.UUID
 			for _, row := range existing {
+				if _, concurrent := concurrentOwners[ownerKey{OwnerType: row.OwnerType, OwnerID: row.OwnerID}]; concurrent {
+					continue
+				}
 				key := scannedRefKey{
 					FileID:    row.FileID,
 					OwnerType: row.OwnerType,
@@ -244,10 +277,16 @@ func (r *MediaReferenceRepository) ReconcileAll(ctx context.Context) (*upload.Re
 				}
 			}
 
-			// 批量幂等写入本次扫描到的权威引用
+			// 批量幂等写入本次扫描到的权威引用（跳过扫描期间发生并发更新的实体与非就绪素材）
 			if len(col.refs) > 0 {
 				batch := make([]model.MediaReference, 0, len(col.refs))
 				for _, entry := range col.refs {
+					if _, concurrent := concurrentOwners[ownerKey{OwnerType: entry.OwnerType, OwnerID: entry.OwnerID}]; concurrent {
+						continue
+					}
+					if _, ready := liveReadyFiles[entry.FileID]; !ready {
+						continue
+					}
 					batch = append(batch, model.MediaReference{
 						ID:         domainshared.NewID().UUID(),
 						FileID:     entry.FileID,
@@ -261,21 +300,23 @@ func (r *MediaReferenceRepository) ReconcileAll(ctx context.Context) (*upload.Re
 						UpdatedAt:  completedAt,
 					})
 				}
-				if err := tx.Clauses(clause.OnConflict{
-					Columns: []clause.Column{
-						{Name: "file_id"},
-						{Name: "owner_type"},
-						{Name: "owner_id"},
-						{Name: "field"},
-					},
-					DoUpdates: clause.Assignments(map[string]any{
-						"protection":  gorm.Expr("EXCLUDED.protection"),
-						"owner_title": gorm.Expr("EXCLUDED.owner_title"),
-						"owner_href":  gorm.Expr("EXCLUDED.owner_href"),
-						"updated_at":  completedAt,
-					}),
-				}).CreateInBatches(batch, 200).Error; err != nil {
-					return domainshared.Internal("回填素材引用记录失败", err)
+				if len(batch) > 0 {
+					if err := tx.Clauses(clause.OnConflict{
+						Columns: []clause.Column{
+							{Name: "file_id"},
+							{Name: "owner_type"},
+							{Name: "owner_id"},
+							{Name: "field"},
+						},
+						DoUpdates: clause.Assignments(map[string]any{
+							"protection":  gorm.Expr("EXCLUDED.protection"),
+							"owner_title": gorm.Expr("EXCLUDED.owner_title"),
+							"owner_href":  gorm.Expr("EXCLUDED.owner_href"),
+							"updated_at":  completedAt,
+						}),
+					}).CreateInBatches(batch, 200).Error; err != nil {
+						return domainshared.Internal("回填素材引用记录失败", err)
+					}
 				}
 			}
 		}
@@ -297,7 +338,7 @@ func (r *MediaReferenceRepository) ReconcileAll(ctx context.Context) (*upload.Re
 			countByID[cr.FileID] = cr.Cnt
 		}
 
-		for _, f := range allFiles {
+		for _, f := range currentFiles {
 			newCount := countByID[f.ID]
 			updates := map[string]any{
 				"ref_count": newCount,
@@ -348,7 +389,7 @@ func (r *MediaReferenceRepository) ReconcileAll(ctx context.Context) (*upload.Re
 		auditPO.CompletedAt = &completedAt
 		auditPO.CheckedSources = marshalJSONSlice(checkedSources)
 		auditPO.FailedSources = marshalJSONSlice(failedSources)
-		auditPO.ScannedFiles = len(allFiles)
+		auditPO.ScannedFiles = len(currentFiles)
 		auditPO.TotalReferences = int(totalRefs)
 		auditPO.UnresolvedCount = len(col.unresolved)
 		return tx.Save(&auditPO).Error
@@ -938,7 +979,7 @@ func scanSiteSettings(ctx context.Context, db *gorm.DB, col *reconcileCollector)
 		return err
 	}
 	for _, row := range rows {
-		if row.Value == "" || !strings.Contains(row.Value, "/uploads/") {
+		if row.Value == "" || !strings.Contains(row.Value, col.prefix) {
 			continue
 		}
 		strs := upload.ExtractStringsFromJSON([]byte(row.Value))

@@ -41,7 +41,8 @@ func (s *Service) syncSettingRefs(ctx context.Context, updates map[string]string
 		if isSensitiveSettingKey(k) {
 			continue
 		}
-		if k != "avatar_url" && k != "about_config" && k != "bio" && k != "footer_text" && !strings.Contains(v, "/uploads/") {
+		// 包含本地路径的任意非敏感配置键及固定富文本/图片配置键均同步（不硬编码 /uploads/ 前缀）
+		if k != "avatar_url" && k != "about_config" && k != "bio" && k != "footer_text" && !strings.Contains(v, "/") {
 			continue
 		}
 		strs := domainupload.ExtractStringsFromJSON([]byte(v))

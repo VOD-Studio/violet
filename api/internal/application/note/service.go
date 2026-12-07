@@ -42,14 +42,14 @@ func (s *Service) WithMediaRefs(syncer domainupload.ReferenceSyncer) *Service {
 	return s
 }
 
-func (s *Service) syncNoteRefs(ctx context.Context, n *domainnote.Note, derefReason string) error {
-	if s.mediaRefs == nil || n == nil {
-		return nil
-	}
-	prot := domainupload.RefProtectionDraft
-	if n.IsPublished() {
-		prot = domainupload.RefProtectionPublished
-	}
+type noteRefSnapshot struct {
+	id        string
+	title     string
+	published bool
+	texts     []string
+}
+
+func snapshotNoteRefs(n *domainnote.Note) noteRefSnapshot {
 	title := n.Title()
 	if title == "" {
 		title = "手记 " + n.ID().String()[:8]
@@ -58,14 +58,37 @@ func (s *Service) syncNoteRefs(ctx context.Context, n *domainnote.Note, derefRea
 	if pf := n.Journal().Pitfall; pf != nil {
 		texts = append(texts, pf.Symptom, pf.Cause, pf.Remedy)
 	}
+	return noteRefSnapshot{
+		id:        n.ID().String(),
+		title:     title,
+		published: n.IsPublished(),
+		texts:     texts,
+	}
+}
+
+func (s *Service) syncNoteRefSnapshot(ctx context.Context, snap noteRefSnapshot, derefReason string) error {
+	if s.mediaRefs == nil || snap.id == "" {
+		return nil
+	}
+	prot := domainupload.RefProtectionDraft
+	if snap.published {
+		prot = domainupload.RefProtectionPublished
+	}
 	return s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
 		OwnerType:  domainupload.RefOwnerNote,
-		OwnerID:    n.ID().String(),
+		OwnerID:    snap.id,
 		Field:      "content",
 		Protection: prot,
-		OwnerTitle: title,
+		OwnerTitle: snap.title,
 		OwnerHref:  "/admin/notes",
-	}, domainupload.ReferenceTarget{Texts: texts}, derefReason)
+	}, domainupload.ReferenceTarget{Texts: snap.texts}, derefReason)
+}
+
+func (s *Service) syncNoteRefs(ctx context.Context, n *domainnote.Note, derefReason string) error {
+	if s.mediaRefs == nil || n == nil {
+		return nil
+	}
+	return s.syncNoteRefSnapshot(ctx, snapshotNoteRefs(n), derefReason)
 }
 
 // Create 创建草稿笔记；content_html 由 markdown 管线在保存前生成。
@@ -116,6 +139,7 @@ func (s *Service) Update(ctx context.Context, in UpdateInput) (NoteDTO, error) {
 	if err != nil {
 		return NoteDTO{}, err
 	}
+	prevRefs := snapshotNoteRefs(n)
 	if err := n.Edit(in.Title, in.ContentMD, html, in.Tags, journal); err != nil {
 		return NoteDTO{}, err
 	}
@@ -123,6 +147,7 @@ func (s *Service) Update(ctx context.Context, in UpdateInput) (NoteDTO, error) {
 		return NoteDTO{}, err
 	}
 	if err := s.saveWithPublication(ctx, n); err != nil {
+		_ = s.syncNoteRefSnapshot(ctx, prevRefs, "手记更新失败回滚")
 		return NoteDTO{}, err
 	}
 	return toDTO(n), nil
@@ -169,11 +194,13 @@ func (s *Service) Publish(ctx context.Context, noteID string) (NoteDTO, error) {
 	if err != nil {
 		return NoteDTO{}, err
 	}
+	prevRefs := snapshotNoteRefs(n)
 	n.Publish(time.Now().UTC())
-	if err := s.syncNoteRefs(ctx, n, "手记内容更新"); err != nil {
+	if err := s.syncNoteRefs(ctx, n, "手记发布"); err != nil {
 		return NoteDTO{}, err
 	}
 	if err := s.saveWithPublication(ctx, n); err != nil {
+		_ = s.syncNoteRefSnapshot(ctx, prevRefs, "手记发布失败回滚")
 		return NoteDTO{}, err
 	}
 	return toDTO(n), nil

@@ -57,3 +57,14 @@ func TestExtractStringsFromJSON(t *testing.T) {
 	assert.Contains(t, strs, "/uploads/avatar/2026/01/01/me.webp")
 	assert.Contains(t, strs, "hero")
 }
+
+func TestExtractAndNormalizeURLs_CustomPrefix(t *testing.T) {
+	txt := "纯文本路径 /assets/site/logo.webp 与 ![配图](/assets/post/2026/a.webp?w=600) 及 https://cdn.example.com/assets/post/2026/ext.webp"
+	res := ExtractAndNormalizeURLs("/assets", nil, []string{txt})
+	assert.ElementsMatch(t, []string{
+		"/assets/site/logo.webp",
+		"/assets/post/2026/a.webp",
+	}, res.ManagedPaths)
+	require.Len(t, res.UnresolvedURLs, 1)
+	assert.Equal(t, "/assets/post/2026/ext.webp", res.UnresolvedURLs[0].SuffixPath)
+}

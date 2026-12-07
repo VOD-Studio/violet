@@ -172,7 +172,7 @@ func (s *ReferenceService) GetFileReferences(ctx context.Context, fileID string)
 		unresolvedDTOs = append(unresolvedDTOs, unresolvedRefToDTO(u))
 	}
 
-	canDelete := f.Status() == domainupload.StatusReady && f.DeletedAt() == nil && len(refs) == 0 && f.RefCount() == 0
+	canDelete := f.Status() == domainupload.StatusReady && f.DeletedAt() == nil && len(refs) == 0 && len(unresolved) == 0 && f.RefCount() == 0
 	blockReason := ""
 	switch {
 	case f.Status() == domainupload.StatusDeleted || f.DeletedAt() != nil:
@@ -181,6 +181,8 @@ func (s *ReferenceService) GetFileReferences(ctx context.Context, fileID string)
 		blockReason = "素材正被其他清理或删除流程占用"
 	case len(refs) > 0:
 		blockReason = domainupload.FormatInUseMessage(refs)
+	case len(unresolved) > 0:
+		blockReason = domainupload.FormatUnresolvedBlockMessage(unresolved)
 	case f.RefCount() > 0:
 		blockReason = "素材存在未核对的引用计数，请先执行全站引用核对"
 	}

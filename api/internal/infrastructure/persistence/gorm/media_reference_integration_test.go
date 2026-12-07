@@ -251,3 +251,135 @@ func TestMediaSoftDeleteBlocksWhenReferencedAndPreservesFileAfterDereference(t *
 	_, statErr = os.Stat(diskPath)
 	assert.NoError(t, statErr, "普通删除不提前永久删物理文件，留待延迟清理阶段")
 }
+
+// TestMediaReferenceReviewRegressions 覆盖 4 项评审边界：
+// 1. 存在疑似指向该素材的未归一路径时，禁止软删与清理占用
+// 2. 自定义 upload_path_prefix（如 /assets/）时，站点设置核对正确识别本地素材
+// 3. 全站核对扫描与应用之间发生并发内容更新时，保留实时写入的新引用且不复活旧引用
+func TestMediaReferenceReviewRegressions(t *testing.T) {
+	t.Run("unresolved candidate blocks soft delete and claim", func(t *testing.T) {
+		db := setupIntegrationDB(t)
+		ctx := context.Background()
+		ownerID := preseedAuthor(t, db)
+		files := NewFileRepository(db)
+		refRepo := NewMediaReferenceRepository(db, "/uploads/")
+
+		fileID := domainshared.NewID()
+		f, err := domainupload.NewFile(fileID, ownerID, domainupload.PurposePost, "fog-lake.webp", "/tmp/fog-lake.webp", "/uploads/post/2026/01/01/fog-lake.webp", 1024, "image/webp", "hash-fog")
+		require.NoError(t, err)
+		require.NoError(t, files.Save(ctx, f))
+
+		require.NoError(t, db.Create(&model.Post{
+			ID:        domainshared.NewID().UUID(),
+			Title:     "带外链本地路径的文章",
+			Slug:      "ext-local-path",
+			ContentMD: "![雾湖](https://cdn.example.com/uploads/post/2026/01/01/fog-lake.webp)",
+			Status:    "published",
+			AuthorID:  ownerID.UUID(),
+		}).Error)
+
+		audit, err := refRepo.ReconcileAll(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, 1, audit.UnresolvedCount)
+
+		blocked, err := refRepo.SoftDeleteIfUnreferenced(ctx, fileID, nil)
+		require.Error(t, err)
+		require.NotNil(t, blocked)
+		assert.Contains(t, err.Error(), "未归一路径")
+		assert.Contains(t, err.Error(), "带外链本地路径的文章")
+
+		err = refRepo.ClaimForDelete(ctx, fileID)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "未归一路径")
+	})
+
+	t.Run("custom upload prefix scans site settings", func(t *testing.T) {
+		db := setupIntegrationDB(t)
+		ctx := context.Background()
+		ownerID := preseedAuthor(t, db)
+		files := NewFileRepository(db)
+		refRepo := NewMediaReferenceRepository(db, "/assets/")
+
+		fileID := domainshared.NewID()
+		f, err := domainupload.NewFile(fileID, ownerID, domainupload.PurposeMaterial, "logo.webp", "/tmp/logo.webp", "/assets/site/logo.webp", 512, "image/webp", "hash-logo")
+		require.NoError(t, err)
+		require.NoError(t, files.Save(ctx, f))
+
+		require.NoError(t, db.Create(&SiteSetting{
+			Key:   "avatar_url",
+			Value: "/assets/site/logo.webp",
+		}).Error)
+
+		audit, err := refRepo.ReconcileAll(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, domainupload.AuditStatusCompleted, audit.Status)
+		assert.Equal(t, 1, audit.TotalReferences)
+
+		stored, err := files.FindByID(ctx, fileID)
+		require.NoError(t, err)
+		assert.Equal(t, 1, stored.RefCount())
+	})
+
+	t.Run("reconcile preserves live refs updated concurrently during scan", func(t *testing.T) {
+		db := setupIntegrationDB(t)
+		ctx := context.Background()
+		ownerID := preseedAuthor(t, db)
+		files := NewFileRepository(db)
+		refRepo := NewMediaReferenceRepository(db, "/uploads/")
+
+		fileAID := domainshared.NewID()
+		fileBID := domainshared.NewID()
+		fileA, err := domainupload.NewFile(fileAID, ownerID, domainupload.PurposePost, "cover-a.webp", "/tmp/cover-a.webp", "/uploads/post/2026/01/01/cover-a.webp", 1000, "image/webp", "hash-a")
+		require.NoError(t, err)
+		require.NoError(t, files.Save(ctx, fileA))
+		fileB, err := domainupload.NewFile(fileBID, ownerID, domainupload.PurposePost, "cover-b.webp", "/tmp/cover-b.webp", "/uploads/post/2026/01/01/cover-b.webp", 1000, "image/webp", "hash-b")
+		require.NoError(t, err)
+		require.NoError(t, files.Save(ctx, fileB))
+
+		postID := domainshared.NewID()
+		require.NoError(t, db.Create(&model.Post{
+			ID:         postID.UUID(),
+			Title:      "并发更新测试",
+			Slug:       "concurrent-reconcile-post",
+			CoverImage: fileA.URL(),
+			Status:     "published",
+			AuthorID:   ownerID.UUID(),
+		}).Error)
+		require.NoError(t, refRepo.SyncOwnerField(ctx, domainupload.ReferenceSource{
+			OwnerType:  domainupload.RefOwnerPost,
+			OwnerID:    postID.String(),
+			Field:      "cover_image",
+			Protection: domainupload.RefProtectionPublished,
+			OwnerTitle: "并发更新测试",
+			OwnerHref:  "/admin/posts/" + postID.String() + "/edit",
+		}, domainupload.ReferenceTarget{URLs: []string{fileA.URL()}}, ""))
+
+		// 在扫描捕获 A 之后、应用对账事务之前，模拟实时更新把文章从 A 切换到 B
+		refRepo.reconcileBeforeApply = func() {
+			require.NoError(t, db.Model(&model.Post{}).Where("id = ?", postID.UUID()).Update("cover_image", fileB.URL()).Error)
+			require.NoError(t, refRepo.SyncOwnerField(ctx, domainupload.ReferenceSource{
+				OwnerType:  domainupload.RefOwnerPost,
+				OwnerID:    postID.String(),
+				Field:      "cover_image",
+				Protection: domainupload.RefProtectionPublished,
+				OwnerTitle: "并发更新测试",
+				OwnerHref:  "/admin/posts/" + postID.String() + "/edit",
+			}, domainupload.ReferenceTarget{URLs: []string{fileB.URL()}}, "并发切图"))
+		}
+
+		audit, err := refRepo.ReconcileAll(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, domainupload.AuditStatusCompleted, audit.Status)
+
+		storedA, err := files.FindByID(ctx, fileAID)
+		require.NoError(t, err)
+		storedB, err := files.FindByID(ctx, fileBID)
+		require.NoError(t, err)
+		assert.Equal(t, 0, storedA.RefCount(), "旧引用 A 不应被陈旧扫描快照复活")
+		assert.Equal(t, 1, storedB.RefCount(), "扫描期间实时写入的新引用 B 必须保留")
+
+		refsB, err := refRepo.ListByFileID(ctx, fileBID)
+		require.NoError(t, err)
+		assert.Len(t, refsB, 1)
+	})
+}

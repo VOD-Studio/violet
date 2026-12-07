@@ -178,39 +178,67 @@ func (s *Service) WithMediaRefs(syncer domainupload.ReferenceSyncer) *Service {
 	return s
 }
 
-func (s *Service) syncPostRefs(ctx context.Context, p *domain.Post, deleted bool, derefReason string) error {
-	if s.mediaRefs == nil || p == nil {
+type postRefSnapshot struct {
+	id        string
+	title     string
+	cover     string
+	contentMD string
+	contentHL string
+	published bool
+	deleted   bool
+}
+
+func snapshotPostRefs(p *domain.Post, deleted bool) postRefSnapshot {
+	return postRefSnapshot{
+		id:        p.ID().String(),
+		title:     p.Title(),
+		cover:     p.CoverImage(),
+		contentMD: p.ContentMD(),
+		contentHL: p.ContentHTML(),
+		published: p.IsPublished(),
+		deleted:   deleted,
+	}
+}
+
+func (s *Service) syncPostRefSnapshot(ctx context.Context, snap postRefSnapshot, derefReason string) error {
+	if s.mediaRefs == nil || snap.id == "" {
 		return nil
 	}
 	prot := domainupload.RefProtectionPublished
-	title := p.Title()
+	title := snap.title
 	switch {
-	case deleted:
+	case snap.deleted:
 		prot = domainupload.RefProtectionHistory
 		title += "（回收站）"
-	case !p.IsPublished():
+	case !snap.published:
 		prot = domainupload.RefProtectionDraft
 	}
-	pid := p.ID().String()
-	href := "/admin/posts/" + pid + "/edit"
+	href := "/admin/posts/" + snap.id + "/edit"
 	if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
 		OwnerType:  domainupload.RefOwnerPost,
-		OwnerID:    pid,
+		OwnerID:    snap.id,
 		Field:      "cover_image",
 		Protection: prot,
 		OwnerTitle: title,
 		OwnerHref:  href,
-	}, domainupload.ReferenceTarget{URLs: []string{p.CoverImage()}}, derefReason); err != nil {
+	}, domainupload.ReferenceTarget{URLs: []string{snap.cover}}, derefReason); err != nil {
 		return err
 	}
 	return s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
 		OwnerType:  domainupload.RefOwnerPost,
-		OwnerID:    pid,
+		OwnerID:    snap.id,
 		Field:      "content",
 		Protection: prot,
 		OwnerTitle: title,
 		OwnerHref:  href,
-	}, domainupload.ReferenceTarget{Texts: []string{p.ContentMD(), p.ContentHTML()}}, derefReason)
+	}, domainupload.ReferenceTarget{Texts: []string{snap.contentMD, snap.contentHL}}, derefReason)
+}
+
+func (s *Service) syncPostRefs(ctx context.Context, p *domain.Post, deleted bool, derefReason string) error {
+	if s.mediaRefs == nil || p == nil {
+		return nil
+	}
+	return s.syncPostRefSnapshot(ctx, snapshotPostRefs(p, deleted), derefReason)
 }
 
 func (s *Service) syncPostVersionRef(ctx context.Context, v *domain.PostVersion) {
@@ -496,6 +524,9 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (PostDTO, error) {
 		p.SetAllowAnnotations(*in.AllowAnnotations)
 	}
 	if err := s.syncPostRefs(ctx, p, false, ""); err != nil {
+		if s.mediaRefs != nil {
+			_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerPost, p.ID().String(), "文章创建引用同步失败回滚")
+		}
 		return PostDTO{}, err
 	}
 	if err := s.repo.Save(ctx, p); err != nil {
@@ -577,10 +608,14 @@ func (s *Service) Update(ctx context.Context, in UpdateInput, operatorID string)
 	}
 	markdown.EnsureHTML(&in.ContentHTML, in.ContentMD)
 	var snapshot *domain.PostVersion
+	var prevRefs *postRefSnapshot
+	refsTouched := false
 	updatedPost, err := s.mutateActive(ctx, pid, func(tx PublicationTransaction, p *domain.Post) error {
 		if !s.canModify(ctx, p, "post:update") {
 			return shared.Forbidden("无权编辑他人文章")
 		}
+		orig := snapshotPostRefs(p, false)
+		prevRefs = &orig
 		if in.Slug != "" && in.Slug != p.Slug() {
 			slug, err := resolveSlugConflict(ctx, tx.Posts(), in.Slug)
 			if err != nil {
@@ -607,6 +642,7 @@ func (s *Service) Update(ctx context.Context, in UpdateInput, operatorID string)
 		if in.AllowAnnotations != nil {
 			p.SetAllowAnnotations(*in.AllowAnnotations)
 		}
+		refsTouched = true
 		if err := s.syncPostRefs(ctx, p, false, "文章内容更新"); err != nil {
 			return err
 		}
@@ -618,13 +654,19 @@ func (s *Service) Update(ctx context.Context, in UpdateInput, operatorID string)
 		}
 		return nil
 	})
-	if err == nil && snapshot != nil {
+	if err != nil {
+		if refsTouched && prevRefs != nil {
+			_ = s.syncPostRefSnapshot(ctx, *prevRefs, "文章更新失败回滚")
+		}
+		return err
+	}
+	if snapshot != nil {
 		if verr := s.repo.SaveVersion(ctx, snapshot); verr == nil {
 			s.syncPostVersionRef(ctx, snapshot)
 		}
 	}
 	_ = updatedPost
-	return err
+	return nil
 }
 
 // SetFeatured 设置文章精选标记（后台）

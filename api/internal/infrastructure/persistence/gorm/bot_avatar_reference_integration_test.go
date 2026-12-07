@@ -210,3 +210,83 @@ func TestPostDraftHistoryAndHardDeleteMediaProtection(t *testing.T) {
 	require.NoError(t, uploadSvc.DeleteFile(ctx, coverV1.ID().String()))
 	require.NoError(t, uploadSvc.DeleteFile(ctx, coverV2.ID().String()))
 }
+
+// TestPostUpdateRollbackCompensatesMediaReferences 验证文章更新在第二字段同步或落库失败时，
+// 原文章持有的素材引用会被补偿恢复，避免未变更文章的封面失去保护。
+func TestPostUpdateRollbackCompensatesMediaReferences(t *testing.T) {
+	db := setupIntegrationDB(t)
+	ownerID := preseedAuthor(t, db)
+	ctx := context.Background()
+	ctx = context.WithValue(ctx, middleware.UserIDKey, ownerID.String())
+	ctx = context.WithValue(ctx, middleware.UserRoleKey, "superadmin")
+	ctx = context.WithValue(ctx, middleware.UserIsRootKey, true)
+
+	tmpDir := t.TempDir()
+	fileRepo := NewFileRepository(db)
+	sessionRepo := NewUploadSessionRepository(db)
+	refRepo := NewMediaReferenceRepository(db, "/uploads/")
+	postRepo := NewPostRepository(db)
+	userRepo := NewUserRepository(db)
+	settingsStore := NewSettingsStore(db)
+	bus := infraeventbus.NewInMemory()
+
+	uploadSvc := appmedia.NewUploadService(
+		fileRepo, sessionRepo,
+		storage.NewLocalStorage(tmpDir, "/uploads"),
+		nil, filepath.Join(tmpDir, "tmp"), tmpDir, "/uploads",
+	).WithReferences(refRepo)
+	refSvc := appmedia.NewReferenceService(fileRepo, refRepo)
+	postSvc := apppost.NewService(
+		postRepo, userRepo, allowAllPostPerm{}, settingsStore, bus, NewPostPublicationUnitOfWork(db),
+	).WithMediaRefs(refSvc)
+
+	mkImg := func(name string) *domainupload.File {
+		id := domainshared.NewID()
+		phys := filepath.Join(tmpDir, name)
+		require.NoError(t, os.WriteFile(phys, []byte("fake-webp"), 0o600))
+		f, err := domainupload.NewFile(id, ownerID, domainupload.PurposePost, name, phys, "/uploads/post/2026/05/01/"+name, 9, "image/webp", "hash-"+id.String()[:8])
+		require.NoError(t, err)
+		require.NoError(t, fileRepo.Save(ctx, f))
+		return f
+	}
+
+	coverA := mkImg("rollback-cover-a.webp")
+	coverB := mkImg("rollback-cover-b.webp")
+	deletingBodyImg := mkImg("rollback-deleting-body.webp")
+
+	created, err := postSvc.Create(ctx, apppost.CreateInput{
+		Title:      "回滚补偿测试",
+		ContentMD:  "原始正文",
+		CoverImage: coverA.URL(),
+		AuthorID:   ownerID.String(),
+	})
+	require.NoError(t, err)
+
+	// 先占住 deletingBodyImg 为 deleting，使 Update 在同步第 2 个字段 content 时必然失败
+	require.NoError(t, refRepo.ClaimForDelete(ctx, deletingBodyImg.ID()))
+
+	err = postSvc.Update(ctx, apppost.UpdateInput{
+		ID:         created.ID,
+		Title:      "回滚补偿测试（失败版）",
+		Slug:       created.Slug,
+		ContentMD:  "![损坏](" + deletingBodyImg.URL() + ")",
+		CoverImage: coverB.URL(),
+	}, ownerID.String())
+	require.Error(t, err)
+
+	// 补偿后：coverA 仍受文章封面引用保护，coverB 未被错误持有
+	refsA, err := refRepo.ListByFileID(ctx, coverA.ID())
+	require.NoError(t, err)
+	hasPostCoverA := false
+	for _, r := range refsA {
+		if r.OwnerType == domainupload.RefOwnerPost && r.Field == "cover_image" {
+			hasPostCoverA = true
+		}
+	}
+	assert.True(t, hasPostCoverA, "更新失败回滚后原文章封面引用必须被补偿恢复")
+	require.Error(t, uploadSvc.DeleteFile(ctx, coverA.ID().String()))
+
+	refsB, err := refRepo.ListByFileID(ctx, coverB.ID())
+	require.NoError(t, err)
+	assert.Empty(t, refsB, "失败的更新不得残留对新封面 B 的引用")
+}

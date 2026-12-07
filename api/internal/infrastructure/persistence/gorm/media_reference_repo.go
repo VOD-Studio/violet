@@ -22,8 +22,9 @@ import (
 
 // MediaReferenceRepository 基于 GORM/PostgreSQL 实现权威素材引用登记、核对与孤儿预览。
 type MediaReferenceRepository struct {
-	db           *gorm.DB
-	uploadPrefix string
+	db                   *gorm.DB
+	uploadPrefix         string
+	reconcileBeforeApply func() // 仅包内测试用于确定性复现核对扫描与应用之间的并发写入
 }
 
 // NewMediaReferenceRepository 构造素材引用仓储。
@@ -132,6 +133,14 @@ func (r *MediaReferenceRepository) SyncOwnerField(ctx context.Context, src uploa
 	})
 }
 
+func dbNow(db *gorm.DB) time.Time {
+	var now time.Time
+	if err := db.Raw("SELECT NOW()").Scan(&now).Error; err != nil || now.IsZero() {
+		return time.Now()
+	}
+	return now
+}
+
 func (r *MediaReferenceRepository) syncOwnerFieldTx(
 	tx *gorm.DB,
 	src upload.ReferenceSource,
@@ -139,7 +148,7 @@ func (r *MediaReferenceRepository) syncOwnerFieldTx(
 	managedPaths []string,
 	derefReason string,
 ) error {
-	now := time.Now()
+	now := dbNow(tx)
 
 	// 1. 解析目标 file_id 集合（显式 ID + URL/缩略图路径归一）
 	desiredSet := make(map[uuid.UUID]struct{}, len(explicitIDs)+len(managedPaths))
@@ -388,15 +397,18 @@ func (r *MediaReferenceRepository) ListByFileID(ctx context.Context, fileID doma
 	return result, nil
 }
 
-// ListUnresolvedByFileID 查询最近一次全站核对中疑似指向该素材的未归一路径。
-func (r *MediaReferenceRepository) ListUnresolvedByFileID(ctx context.Context, fileID domainshared.ID) ([]upload.UnresolvedReference, error) {
-	audit, err := r.LatestAudit(ctx)
-	if err != nil || audit == nil {
-		return []upload.UnresolvedReference{}, err
+func findUnresolvedByFileIDTx(tx *gorm.DB, fileID uuid.UUID) ([]upload.UnresolvedReference, error) {
+	var auditPO model.MediaReferenceAudit
+	err := tx.Order("started_at DESC, id DESC").First(&auditPO).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return []upload.UnresolvedReference{}, nil
+	}
+	if err != nil {
+		return nil, domainshared.Internal("查询最新素材引用核对记录失败", err)
 	}
 	var rows []model.MediaUnresolvedReference
-	if err := r.db.WithContext(ctx).
-		Where("audit_id = ? AND candidate_file_id = ?", audit.ID.UUID(), fileID.UUID()).
+	if err := tx.
+		Where("audit_id = ? AND candidate_file_id = ?", auditPO.ID, fileID).
 		Order("created_at DESC").
 		Find(&rows).Error; err != nil {
 		return nil, domainshared.Internal("查询素材未归一引用失败", err)
@@ -408,14 +420,19 @@ func (r *MediaReferenceRepository) ListUnresolvedByFileID(ctx context.Context, f
 	return result, nil
 }
 
+// ListUnresolvedByFileID 查询最近一次全站核对中疑似指向该素材的未归一路径。
+func (r *MediaReferenceRepository) ListUnresolvedByFileID(ctx context.Context, fileID domainshared.ID) ([]upload.UnresolvedReference, error) {
+	return findUnresolvedByFileIDTx(r.db.WithContext(ctx), fileID.UUID())
+}
+
 // SoftDeleteIfUnreferenced 在事务内行锁素材、复核权威引用并原子软删（status=deleted）。
 //
-// 当素材仍被引用时返回 (DeleteBlockedInfo, ConflictError)，指出具体持有来源；
+// 当素材仍被引用或存在疑似指向它的未归一路径时返回 (DeleteBlockedInfo, ConflictError)，指出具体来源；
 // 当素材无引用时仅更新 status='deleted' 与 deleted_at，保留数据库记录供延迟清理追踪。
 func (r *MediaReferenceRepository) SoftDeleteIfUnreferenced(ctx context.Context, fileID domainshared.ID, ownerCheck *domainshared.ID) (*upload.DeleteBlockedInfo, error) {
-	now := time.Now()
 	var blocked *upload.DeleteBlockedInfo
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		now := dbNow(tx)
 		var po model.File
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			First(&po, "id = ?", fileID.UUID()).Error; err != nil {
@@ -461,6 +478,22 @@ func (r *MediaReferenceRepository) SoftDeleteIfUnreferenced(ctx context.Context,
 			return domainshared.Conflict(reason)
 		}
 
+		unresolved, err := findUnresolvedByFileIDTx(tx, fileID.UUID())
+		if err != nil {
+			return err
+		}
+		if len(unresolved) > 0 {
+			reason := upload.FormatUnresolvedBlockMessage(unresolved)
+			blocked = &upload.DeleteBlockedInfo{
+				FileID:       fileID,
+				OriginalName: po.OriginalName,
+				RefCount:     0,
+				Reason:       reason,
+				References:   []upload.MediaReference{},
+			}
+			return domainshared.Conflict(reason)
+		}
+
 		if err := tx.Model(&model.File{}).
 			Where("id = ?", fileID.UUID()).
 			Updates(map[string]any{
@@ -477,8 +510,8 @@ func (r *MediaReferenceRepository) SoftDeleteIfUnreferenced(ctx context.Context,
 
 // ClaimForDelete 原子将无引用就绪素材从 ready 占为 deleting，防止并发新增引用。
 func (r *MediaReferenceRepository) ClaimForDelete(ctx context.Context, fileID domainshared.ID) error {
-	now := time.Now()
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		now := dbNow(tx)
 		var po model.File
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			First(&po, "id = ?", fileID.UUID()).Error; err != nil {
@@ -506,6 +539,13 @@ func (r *MediaReferenceRepository) ClaimForDelete(ctx context.Context, fileID do
 				refs = append(refs, mediaRefToDomain(row))
 			}
 			return domainshared.Conflict(upload.FormatInUseMessage(refs))
+		}
+		unresolved, err := findUnresolvedByFileIDTx(tx, fileID.UUID())
+		if err != nil {
+			return err
+		}
+		if len(unresolved) > 0 {
+			return domainshared.Conflict(upload.FormatUnresolvedBlockMessage(unresolved))
 		}
 		return tx.Model(&model.File{}).
 			Where("id = ? AND status = ?", fileID.UUID(), upload.StatusReady).
