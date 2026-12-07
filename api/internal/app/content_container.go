@@ -26,8 +26,8 @@ func NewContentContainer(db *gorm.DB, bus appshared.EventBus, rdb *redis.Client)
 	annRepo := gormrepo.NewAnnouncementRepository(db)
 	projRepo := gormrepo.NewProjectRepository(db)
 
-	annSvc := appann.NewService(annRepo, bus)
-	projSvc := appproj.NewService(projRepo).WithRoadmapSummaries(
+	annSvc := appann.NewService(annRepo, bus).WithUnitOfWork(gormrepo.NewAnnouncementUnitOfWork(db))
+	projSvc := appproj.NewService(projRepo).WithUnitOfWork(gormrepo.NewProjectUnitOfWork(db)).WithRoadmapSummaries(
 		approadmap.NewProjectSummaryReader(gormrepo.NewRoadmapSummaryReader(db)),
 	).WithReleaseSummaries(appreleases.NewPublicSummaryReader(infragithub.NewAdapter(), rdb))
 

@@ -11,6 +11,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	appann "violet-api/internal/application/announcement"
+	appproj "violet-api/internal/application/project"
+	appseries "violet-api/internal/application/series"
+	appshared "violet-api/internal/application/shared"
+	domainann "violet-api/internal/domain/announcement"
 	domainchat "violet-api/internal/domain/chat"
 	domainshared "violet-api/internal/domain/shared"
 	domainupload "violet-api/internal/domain/upload"
@@ -509,4 +514,110 @@ func TestMediaReferenceReviewRegressions(t *testing.T) {
 		require.NotNil(t, blocked, "命中唯一未归一候选时必须拦截软删")
 	})
 
+	t.Run("项目公告与系列更新在引用同步失败时整事务回滚", func(t *testing.T) {
+		db := setupIntegrationDB(t)
+		ctx := context.Background()
+		ownerID := preseedAuthor(t, db)
+		files := NewFileRepository(db)
+		refRepo := NewMediaReferenceRepository(db, "/uploads/")
+
+		mkFile := func(name, url, hash string) *domainupload.File {
+			id := domainshared.NewID()
+			f, err := domainupload.NewFile(id, ownerID, domainupload.PurposeMaterial, name, "/tmp/"+name, url, 1024, "image/webp", hash)
+			require.NoError(t, err)
+			require.NoError(t, files.Save(ctx, f))
+			return f
+		}
+
+		projOld := mkFile("proj-old.webp", "/uploads/material/2026/01/01/proj-old.webp", "hash-po")
+		annOld := mkFile("ann-old.webp", "/uploads/material/2026/01/01/ann-old.webp", "hash-ao")
+		seriesOld := mkFile("series-old.webp", "/uploads/material/2026/01/01/series-old.webp", "hash-so")
+		deletedFile := mkFile("race-deleted.webp", "/uploads/material/2026/01/01/race-deleted.webp", "hash-rd")
+
+		// 先完成核对，再将 deletedFile 软删，模拟更新与删除竞态后同步被拒绝。
+		_, err := refRepo.ReconcileAll(ctx)
+		require.NoError(t, err)
+		blocked, err := refRepo.SoftDeleteIfUnreferenced(ctx, deletedFile.ID(), nil)
+		require.NoError(t, err)
+		assert.Nil(t, blocked)
+
+		// 1. Project
+		projRepo := NewProjectRepository(db)
+		projSvc := appproj.NewService(projRepo).WithUnitOfWork(NewProjectUnitOfWork(db)).WithMediaRefs(refRepo)
+		require.NoError(t, projSvc.Create(ctx, appproj.CreateInput{
+			Title:       "旧项目",
+			Slug:        "old-project",
+			Description: "旧简介",
+			ImageURL:    projOld.URL(),
+		}))
+		pBefore, err := projRepo.FindBySlug(ctx, "old-project")
+		require.NoError(t, err)
+		err = projSvc.Update(ctx, pBefore.ID().String(), appproj.UpdateInput{
+			Title:       "新项目",
+			Description: "新简介",
+			ImageURL:    deletedFile.URL(),
+		})
+		require.ErrorIs(t, err, domainupload.ErrFileAlreadyDeleted)
+		pAfter, err := projRepo.FindByID(ctx, pBefore.ID())
+		require.NoError(t, err)
+		assert.Equal(t, "旧项目", pAfter.Title())
+		assert.Equal(t, projOld.URL(), pAfter.ImageURL())
+		storedProjOld, err := files.FindByID(ctx, projOld.ID())
+		require.NoError(t, err)
+		assert.Equal(t, 1, storedProjOld.RefCount())
+
+		// 2. Announcement
+		noopBus := appshared.NoopEventBus{}
+		annRepo := NewAnnouncementRepository(db)
+		annSvc := appann.NewService(annRepo, noopBus).WithUnitOfWork(NewAnnouncementUnitOfWork(db)).WithMediaRefs(refRepo)
+		annID, err := annSvc.Create(ctx, appann.CreateInput{
+			Title:      "旧公告",
+			Content:    "旧正文",
+			Type:       domainann.SeverityInfo,
+			CoverImage: annOld.URL(),
+		})
+		require.NoError(t, err)
+		err = annSvc.Update(ctx, appann.UpdateInput{
+			ID:         annID,
+			Title:      "新公告",
+			Content:    "新正文",
+			Type:       domainann.SeverityInfo,
+			CoverImage: deletedFile.URL(),
+		})
+		require.ErrorIs(t, err, domainupload.ErrFileAlreadyDeleted)
+		aAfter, err := annRepo.FindByID(ctx, annID)
+		require.NoError(t, err)
+		assert.Equal(t, "旧公告", aAfter.Title())
+		assert.Equal(t, annOld.URL(), aAfter.CoverImage())
+		storedAnnOld, err := files.FindByID(ctx, annOld.ID())
+		require.NoError(t, err)
+		assert.Equal(t, 1, storedAnnOld.RefCount())
+
+		// 3. Series
+		seriesRepo := NewSeriesRepository(db)
+		seriesSvc := appseries.NewService(seriesRepo, noopBus).WithUnitOfWork(NewSeriesUnitOfWork(db)).WithMediaRefs(refRepo)
+		createdSeries, err := seriesSvc.Create(ctx, appseries.CreateInput{
+			UserID:      ownerID.String(),
+			Title:       "旧系列",
+			Slug:        "old-series",
+			Description: "旧简介",
+			CoverImage:  seriesOld.URL(),
+		})
+		require.NoError(t, err)
+		newTitle := "新系列"
+		badCover := deletedFile.URL()
+		_, err = seriesSvc.Update(ctx, createdSeries.ID, appseries.UpdateInput{
+			UserID:     ownerID.String(),
+			Title:      &newTitle,
+			CoverImage: &badCover,
+		})
+		require.ErrorIs(t, err, domainupload.ErrFileAlreadyDeleted)
+		sAfter, err := seriesRepo.FindByID(ctx, domainshared.MustParseID(createdSeries.ID))
+		require.NoError(t, err)
+		assert.Equal(t, "旧系列", sAfter.Title())
+		assert.Equal(t, seriesOld.URL(), sAfter.CoverImage())
+		storedSeriesOld, err := files.FindByID(ctx, seriesOld.ID())
+		require.NoError(t, err)
+		assert.Equal(t, 1, storedSeriesOld.RefCount())
+	})
 }

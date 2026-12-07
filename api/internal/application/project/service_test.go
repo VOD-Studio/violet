@@ -7,9 +7,11 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 
 	domain "violet-api/internal/domain/project"
 	"violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
 )
 
 // mockProjectRepo 手写 ProjectRepository 桩（application/mocks 包未提供该接口）。
@@ -160,4 +162,124 @@ func TestService_Delete_InvalidID(t *testing.T) {
 	svc, _ := newSvc()
 	err := svc.Delete(context.Background(), "bad")
 	assert.Error(t, err)
+}
+
+type stubMediaRefSyncer struct {
+	syncFn  func(ctx context.Context, src domainupload.ReferenceSource, target domainupload.ReferenceTarget, derefReason string) error
+	clearFn func(ctx context.Context, ownerType, ownerID, derefReason string) error
+}
+
+func (s *stubMediaRefSyncer) SyncOwnerField(ctx context.Context, src domainupload.ReferenceSource, target domainupload.ReferenceTarget, derefReason string) error {
+	if s.syncFn != nil {
+		return s.syncFn(ctx, src, target, derefReason)
+	}
+	return nil
+}
+
+func (s *stubMediaRefSyncer) ClearOwner(ctx context.Context, ownerType, ownerID, derefReason string) error {
+	if s.clearFn != nil {
+		return s.clearFn(ctx, ownerType, ownerID, derefReason)
+	}
+	return nil
+}
+
+type stubProjectTx struct {
+	repo  domain.ProjectRepository
+	txKey any
+}
+
+func (t *stubProjectTx) Projects() domain.ProjectRepository { return t.repo }
+func (t *stubProjectTx) TxContext(ctx context.Context) context.Context {
+	return context.WithValue(ctx, t.txKey, true)
+}
+
+type stubProjectUOW struct {
+	repo       domain.ProjectRepository
+	txKey      any
+	rolledBack bool
+}
+
+func (u *stubProjectUOW) Do(ctx context.Context, fn func(Transaction) error) error {
+	err := fn(&stubProjectTx{repo: u.repo, txKey: u.txKey})
+	if err != nil {
+		u.rolledBack = true
+	}
+	return err
+}
+
+func TestService_Update_WithUnitOfWorkSharesTxContextAndRollsBack(t *testing.T) {
+	type txCtxKey struct{}
+	txRepo := new(mockProjectRepo)
+	uow := &stubProjectUOW{repo: txRepo, txKey: txCtxKey{}}
+	syncer := &stubMediaRefSyncer{
+		syncFn: func(ctx context.Context, src domainupload.ReferenceSource, _ domainupload.ReferenceTarget, _ string) error {
+			assert.Equal(t, true, ctx.Value(txCtxKey{}), "引用同步必须复用同一事务上下文")
+			if src.Field == "image_url" {
+				return domainupload.ErrFileAlreadyDeleted
+			}
+			return nil
+		},
+	}
+
+	outerRepo := new(mockProjectRepo)
+	svc := NewService(outerRepo).WithUnitOfWork(uow).WithMediaRefs(syncer)
+
+	id := shared.MustParseID(testUUID)
+	existing := domain.ReconstructProject(id, "Old", "old", "old desc", "", "", "/uploads/old.webp", "", domain.StatusActive, []string{"Go"}, 1, time.Now(), time.Now())
+	txRepo.On("FindByID", mock.Anything, id).Return(existing, nil).Once()
+	txRepo.On("Save", mock.Anything, mock.AnythingOfType("*project.Project")).Return(nil).Once()
+
+	err := svc.Update(context.Background(), id.String(), UpdateInput{
+		Title:       "New",
+		Description: "new desc",
+		ImageURL:    "/uploads/deleted.webp",
+		TechStack:   []string{"Rust"},
+	})
+	require.ErrorIs(t, err, domainupload.ErrFileAlreadyDeleted)
+	assert.True(t, uow.rolledBack, "引用同步失败必须触发事务回滚")
+	outerRepo.AssertNotCalled(t, "Save")
+	txRepo.AssertExpectations(t)
+}
+
+func TestService_Update_CompensatesWhenRefSyncFailsWithoutUnitOfWork(t *testing.T) {
+	svc, repo := newSvc()
+	id := shared.MustParseID(testUUID)
+	existing := domain.ReconstructProject(id, "Old", "old", "old desc", "https://old.example", "", "/uploads/old.webp", "/docs", domain.StatusStable, []string{"Go"}, 2, time.Now(), time.Now())
+
+	var savedImages []string
+	repo.On("FindByID", mock.Anything, id).Return(existing, nil).Once()
+	repo.On("Save", mock.Anything, mock.AnythingOfType("*project.Project")).Run(func(args mock.Arguments) {
+		savedImages = append(savedImages, args.Get(1).(*domain.Project).ImageURL())
+	}).Return(nil).Twice()
+
+	var synced []string
+	svc.WithMediaRefs(&stubMediaRefSyncer{
+		syncFn: func(_ context.Context, src domainupload.ReferenceSource, target domainupload.ReferenceTarget, reason string) error {
+			synced = append(synced, src.Field+":"+reason)
+			if src.Field == "description" && reason == "项目封面或简介更新" {
+				return domainupload.ErrFileDeleting
+			}
+			if reason == "项目更新引用同步失败回滚" && src.Field == "image_url" {
+				assert.Equal(t, []string{"/uploads/old.webp"}, target.URLs)
+			}
+			return nil
+		},
+	})
+
+	err := svc.Update(context.Background(), id.String(), UpdateInput{
+		Title:       "New",
+		Description: "![bad](/uploads/deleting.webp)",
+		ImageURL:    "/uploads/new.webp",
+		TechStack:   []string{"Rust"},
+		SortOrder:   9,
+	})
+	require.ErrorIs(t, err, domainupload.ErrFileDeleting)
+	assert.Equal(t, []string{"/uploads/new.webp", "/uploads/old.webp"}, savedImages, "无 UoW 时引用同步失败必须回滚项目记录")
+	assert.Equal(t, []string{
+		"image_url:项目封面或简介更新",
+		"description:项目封面或简介更新",
+		"image_url:项目更新引用同步失败回滚",
+		"description:项目更新引用同步失败回滚",
+	}, synced)
+	repo.AssertExpectations(t)
 }

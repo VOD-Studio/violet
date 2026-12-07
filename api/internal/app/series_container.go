@@ -27,7 +27,7 @@ type SeriesContainer struct {
 // 不依赖 post 域应用层；bus 发布 series.* 事件（审计订阅者消费）。
 func NewSeriesContainer(db *gorm.DB, bus appshared.EventBus, settingsStore domainsettings.SettingsStore, uploadSvc *appmedia.UploadService) *SeriesContainer {
 	repo := gormrepo.NewSeriesRepository(db)
-	svc := appseries.NewService(repo, bus)
+	svc := appseries.NewService(repo, bus).WithUnitOfWork(gormrepo.NewSeriesUnitOfWork(db))
 	// AI 封面依赖可空注入：站点未配 llm_* 时 GenerateCoverSuggestions 降级置灰。
 	if settingsStore != nil && uploadSvc != nil {
 		svc.SetCoverDeps(

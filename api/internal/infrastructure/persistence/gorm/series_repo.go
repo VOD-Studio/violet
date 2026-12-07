@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	appseries "violet-api/internal/application/series"
 	domainpost "violet-api/internal/domain/post"
 	domainseries "violet-api/internal/domain/series"
 	domainshared "violet-api/internal/domain/shared"
@@ -576,3 +577,30 @@ func (r *SeriesRepository) reconstructList(ctx context.Context, pos []model.Seri
 
 // 编译期断言：仓储实现满足领域接口。
 var _ domainseries.SeriesRepository = (*SeriesRepository)(nil)
+
+// SeriesUnitOfWork 在同一 PostgreSQL 事务中执行系列书写入与素材引用同步。
+type SeriesUnitOfWork struct{ db *gorm.DB }
+
+// NewSeriesUnitOfWork 构造系列书事务工作单元。
+func NewSeriesUnitOfWork(db *gorm.DB) *SeriesUnitOfWork {
+	return &SeriesUnitOfWork{db: db}
+}
+
+// Do 在单个事务中执行 fn，并向回调暴露带事务句柄的 context。
+func (u *SeriesUnitOfWork) Do(ctx context.Context, fn func(appseries.Transaction) error) error {
+	return u.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return fn(&seriesTransaction{tx: tx, series: NewSeriesRepository(tx)})
+	})
+}
+
+type seriesTransaction struct {
+	tx     *gorm.DB
+	series domainseries.SeriesRepository
+}
+
+func (t *seriesTransaction) Series() domainseries.SeriesRepository { return t.series }
+func (t *seriesTransaction) TxContext(ctx context.Context) context.Context {
+	return withGormTx(ctx, t.tx)
+}
+
+var _ appseries.UnitOfWork = (*SeriesUnitOfWork)(nil)
