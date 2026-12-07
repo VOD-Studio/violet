@@ -4,24 +4,58 @@ package settings
 import (
 	"context"
 	"strconv"
+	"strings"
 
 	"github.com/rs/zerolog/log"
 
 	appshared "violet-api/internal/application/shared"
 	domainsettings "violet-api/internal/domain/settings"
 	"violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
 )
 
 // Service 站点配置用例服务
 type Service struct {
-	store   domainsettings.SettingsStore
-	bus     appshared.EventBus
-	runtime *RuntimePolicies
+	store     domainsettings.SettingsStore
+	bus       appshared.EventBus
+	runtime   *RuntimePolicies
+	mediaRefs domainupload.ReferenceSyncer
 }
 
 // NewService 构造配置服务
 func NewService(store domainsettings.SettingsStore, bus appshared.EventBus) *Service {
 	return &Service{store: store, bus: bus}
+}
+
+// WithMediaRefs 注入权威素材引用同步器，维护站点设置中的本地素材引用。
+func (s *Service) WithMediaRefs(syncer domainupload.ReferenceSyncer) *Service {
+	s.mediaRefs = syncer
+	return s
+}
+
+func (s *Service) syncSettingRefs(ctx context.Context, updates map[string]string) {
+	if s.mediaRefs == nil || len(updates) == 0 {
+		return
+	}
+	for k, v := range updates {
+		if isSensitiveSettingKey(k) {
+			continue
+		}
+		if k != "avatar_url" && k != "about_config" && k != "bio" && k != "footer_text" && !strings.Contains(v, "/uploads/") {
+			continue
+		}
+		strs := domainupload.ExtractStringsFromJSON([]byte(v))
+		if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+			OwnerType:  domainupload.RefOwnerSiteSetting,
+			OwnerID:    k,
+			Field:      "value",
+			Protection: domainupload.RefProtectionActive,
+			OwnerTitle: "站点设置：" + k,
+			OwnerHref:  "/admin/settings",
+		}, domainupload.ReferenceTarget{URLs: strs, Texts: []string{v}}, "站点设置变更"); err != nil {
+			log.Warn().Err(err).Str("setting_key", k).Msg("同步站点设置素材引用失败")
+		}
+	}
 }
 
 // SetRuntimePolicies 接入统一有效快照，公开投影不读取旧运行器键。
@@ -190,6 +224,7 @@ func (s *Service) Update(ctx context.Context, in UpdateInput) (domainsettings.Si
 			log.Error().Err(err).Msg("批量更新配置失败")
 			return domainsettings.SiteSettings{}, err
 		}
+		s.syncSettingRefs(ctx, updates)
 	}
 	// 配置变更审计（不含敏感值，只记变更键名）
 	if len(updates) > 0 {

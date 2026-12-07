@@ -30,6 +30,7 @@ func (s *Service) Delete(ctx context.Context, projectID, itemID string) error {
 	if err != nil {
 		return err
 	}
+	s.syncRoadmapItemRef(ctx, item, "路线图条目移入回收")
 	s.publishEvents(ctx, item)
 	return nil
 }
@@ -62,6 +63,7 @@ func (s *Service) Restore(ctx context.Context, projectID, itemID string) (ItemDT
 	if err != nil {
 		return ItemDTO{}, err
 	}
+	s.syncRoadmapItemRef(ctx, item, "路线图条目恢复")
 	s.publishEvents(ctx, item)
 	return dto, nil
 }

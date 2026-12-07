@@ -26,6 +26,7 @@ import (
 	appshared "violet-api/internal/application/shared"
 	"violet-api/internal/domain/shared"
 	domaintweet "violet-api/internal/domain/tweet"
+	domainupload "violet-api/internal/domain/upload"
 	domainuser "violet-api/internal/domain/user"
 	"violet-api/internal/middleware"
 )
@@ -49,9 +50,106 @@ type Service struct {
 	feedStore   FeedStore
 
 	detailContextRepo domaintweet.DetailContextRepository
+	mediaRefs         domainupload.ReferenceSyncer
 }
 
 func (s *Service) WithExternal(external *ExternalService) *Service { s.external = external; return s }
+
+// WithMediaRefs 注入权威素材引用同步器，维护推文与推文评论中的本地图片引用。
+func (s *Service) WithMediaRefs(syncer domainupload.ReferenceSyncer) *Service {
+	s.mediaRefs = syncer
+	return s
+}
+
+func (s *Service) syncTweetRefs(ctx context.Context, tw *domaintweet.Tweet) error {
+	if s.mediaRefs == nil || tw == nil {
+		return nil
+	}
+	title := tw.Content()
+	if len([]rune(title)) > 30 {
+		title = string([]rune(title)[:30])
+	}
+	if title == "" {
+		title = "推文 " + tw.ID().String()[:8]
+	}
+	href := "/tweets/" + tw.ID().String()
+	urls := make([]string, 0, len(tw.Images()))
+	for _, img := range tw.Images() {
+		if u := img.URL(); u != "" {
+			urls = append(urls, u)
+		}
+	}
+	if len(urls) > 0 {
+		if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+			OwnerType:  domainupload.RefOwnerTweet,
+			OwnerID:    tw.ID().String(),
+			Field:      "images",
+			Protection: domainupload.RefProtectionActive,
+			OwnerTitle: title,
+			OwnerHref:  href,
+		}, domainupload.ReferenceTarget{URLs: urls}, ""); err != nil {
+			return err
+		}
+	}
+	if tw.Content() != "" {
+		if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+			OwnerType:  domainupload.RefOwnerTweet,
+			OwnerID:    tw.ID().String(),
+			Field:      "content",
+			Protection: domainupload.RefProtectionActive,
+			OwnerTitle: title,
+			OwnerHref:  href,
+		}, domainupload.ReferenceTarget{Texts: []string{tw.Content()}}, ""); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) syncTweetCommentRefs(ctx context.Context, c *domaintweet.Comment) error {
+	if s.mediaRefs == nil || c == nil {
+		return nil
+	}
+	title := c.Body()
+	if len([]rune(title)) > 30 {
+		title = string([]rune(title)[:30])
+	}
+	if title == "" {
+		title = "推文评论"
+	}
+	href := "/tweets/" + c.TweetID().String()
+	urls := make([]string, 0, len(c.Pictures()))
+	for _, p := range c.Pictures() {
+		if p.URL != "" {
+			urls = append(urls, p.URL)
+		}
+	}
+	if len(urls) > 0 {
+		if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+			OwnerType:  domainupload.RefOwnerTweetComment,
+			OwnerID:    c.ID().String(),
+			Field:      "pictures",
+			Protection: domainupload.RefProtectionActive,
+			OwnerTitle: title,
+			OwnerHref:  href,
+		}, domainupload.ReferenceTarget{URLs: urls}, ""); err != nil {
+			return err
+		}
+	}
+	if c.Body() != "" {
+		if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+			OwnerType:  domainupload.RefOwnerTweetComment,
+			OwnerID:    c.ID().String(),
+			Field:      "body",
+			Protection: domainupload.RefProtectionActive,
+			OwnerTitle: title,
+			OwnerHref:  href,
+		}, domainupload.ReferenceTarget{Texts: []string{c.Body()}}, ""); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // NewService 构造服务。
 // checker 为 nil 时跳过图片归属校验（仅限测试场景；生产容器必须注入）。
@@ -263,6 +361,9 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (TweetDTO, error) 
 			return TweetDTO{}, err
 		}
 	}
+	if err := s.syncTweetRefs(ctx, tw); err != nil {
+		log.Warn().Err(err).Str("tweet_id", tw.ID().String()).Msg("同步推文素材引用失败")
+	}
 	events := tw.PullEvents()
 	// 引用转发额外通知被引用推文的作者；quoted 已在上方校验存在
 	if quoteOf != nil {
@@ -292,6 +393,9 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	}
 	if err := s.repo.Delete(ctx, tw.ID()); err != nil {
 		return err
+	}
+	if s.mediaRefs != nil {
+		_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerTweet, tw.ID().String(), "推文删除")
 	}
 	// 物理删除后聚合根不复存在，删除事件由应用层手动构造发布
 	s.publishEvents(ctx, []shared.DomainEvent{domaintweet.NewTweetDeleted(tw)})
@@ -911,6 +1015,9 @@ func (s *Service) CreateComment(ctx context.Context, in CreateCommentInput) (Com
 		}
 		return CommentDTO{}, err
 	}
+	if err := s.syncTweetCommentRefs(ctx, c); err != nil {
+		log.Warn().Err(err).Str("comment_id", c.ID().String()).Msg("同步推文评论素材引用失败")
+	}
 	s.publishEvents(ctx, []shared.DomainEvent{domaintweet.NewTweetCommented(c, tw, repliedToAuthorID)})
 	dto := s.commentsToDTOs(ctx, []*domaintweet.Comment{c})[0]
 	if err := s.enrichSingleEmote(ctx, &dto); err != nil {
@@ -939,7 +1046,13 @@ func (s *Service) DeleteComment(ctx context.Context, id string) error {
 	if !s.canDeleteComment(ctx, c) {
 		return shared.Forbidden("无权删除他人评论")
 	}
-	return s.commentRepo.Delete(ctx, cid)
+	if err := s.commentRepo.Delete(ctx, cid); err != nil {
+		return err
+	}
+	if s.mediaRefs != nil {
+		_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerTweetComment, cid.String(), "推文评论删除")
+	}
+	return nil
 }
 
 // attachRepliesCount 批量填充顶层评论的回复数（一次 GROUP BY 查询，避免 N+1）。

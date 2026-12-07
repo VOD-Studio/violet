@@ -3,14 +3,18 @@ package resume
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/rs/zerolog/log"
 
 	appshared "violet-api/internal/application/shared"
 	domainresume "violet-api/internal/domain/resume"
 	domainsettings "violet-api/internal/domain/settings"
 	"violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
 	domainuser "violet-api/internal/domain/user"
 )
 
@@ -62,14 +66,90 @@ type UpdateAdminSettingsInput struct {
 
 // Service 编排个人简历工作区、公开查看与后台治理用例。
 type Service struct {
-	repo     domainresume.Repository
-	revRepo  domainresume.RevisionRepository
-	shares   domainresume.ShareLinkRepository
-	uow      domainresume.UnitOfWork
-	users    domainuser.UserRepository
-	settings domainsettings.SettingsStore
-	bus      appshared.EventBus
-	now      func() time.Time
+	repo      domainresume.Repository
+	revRepo   domainresume.RevisionRepository
+	shares    domainresume.ShareLinkRepository
+	uow       domainresume.UnitOfWork
+	users     domainuser.UserRepository
+	settings  domainsettings.SettingsStore
+	bus       appshared.EventBus
+	now       func() time.Time
+	mediaRefs domainupload.ReferenceSyncer
+}
+
+// WithMediaRefs 注入权威素材引用同步器，分别保护简历草稿、发布态与历史快照中的头像素材。
+func (s *Service) WithMediaRefs(syncer domainupload.ReferenceSyncer) *Service {
+	s.mediaRefs = syncer
+	return s
+}
+
+func resumeAvatarTarget(doc domainresume.Document) domainupload.ReferenceTarget {
+	target := domainupload.ReferenceTarget{}
+	if id, err := shared.ParseID(strings.TrimSpace(doc.Basics.AvatarMediaID)); err == nil && !id.IsZero() {
+		target.FileIDs = append(target.FileIDs, id)
+	}
+	if u := strings.TrimSpace(doc.Basics.AvatarURL); u != "" {
+		target.URLs = append(target.URLs, u)
+	}
+	return target
+}
+
+func (s *Service) syncResumeRefs(ctx context.Context, r *domainresume.Resume, softDeleted bool, derefReason string) {
+	if s.mediaRefs == nil || r == nil {
+		return
+	}
+	title := r.Title()
+	if title == "" {
+		title = "简历 " + r.GetID().String()[:8]
+	}
+	draftProt := domainupload.RefProtectionDraft
+	pubProt := domainupload.RefProtectionPublished
+	if softDeleted {
+		draftProt = domainupload.RefProtectionHistory
+		pubProt = domainupload.RefProtectionHistory
+		title += "（已删除）"
+	}
+	if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerResume,
+		OwnerID:    r.GetID().String(),
+		Field:      "draft_doc",
+		Protection: draftProt,
+		OwnerTitle: title,
+		OwnerHref:  "/admin/resumes",
+	}, resumeAvatarTarget(r.DraftDoc()), derefReason); err != nil {
+		log.Warn().Err(err).Stringer("resume_id", r.GetID()).Msg("同步简历草稿素材引用失败")
+	}
+	pubTarget := domainupload.ReferenceTarget{}
+	if pub := r.Published(); pub != nil {
+		pubTarget = resumeAvatarTarget(pub.Document)
+	}
+	if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerResume,
+		OwnerID:    r.GetID().String(),
+		Field:      "published_doc",
+		Protection: pubProt,
+		OwnerTitle: title,
+		OwnerHref:  "/admin/resumes",
+	}, pubTarget, derefReason); err != nil {
+		log.Warn().Err(err).Stringer("resume_id", r.GetID()).Msg("同步简历发布版素材引用失败")
+	}
+}
+
+func (s *Service) syncResumeRevisionRef(ctx context.Context, rev *domainresume.Revision) {
+	if s.mediaRefs == nil || rev == nil {
+		return
+	}
+	snap := rev.Snapshot()
+	if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerResumeRevision,
+		OwnerID:    rev.ID().String(),
+		Field:      "doc_snapshot",
+		Protection: domainupload.RefProtectionHistory,
+		OwnerTitle: fmt.Sprintf("%s · 快照 #%d", snap.Title, rev.RevisionNo()),
+		OwnerHref:  "/admin/resumes",
+	}, resumeAvatarTarget(snap.Document), "简历快照创建"); err != nil {
+		log.Warn().Err(err).Stringer("revision_id", rev.ID()).Msg("同步简历快照素材引用失败")
+	}
 }
 
 // SetShareLinkRepository 绑定短链仓储以在工作区列表汇总有效分享链接数。
@@ -238,6 +318,7 @@ func (s *Service) Save(ctx context.Context, input SaveInput) (DetailDTO, error) 
 	if err := s.repo.SaveDraftWithVersion(ctx, r, input.ExpectedVersion); err != nil {
 		return DetailDTO{}, err
 	}
+	s.syncResumeRefs(ctx, r, false, "简历工作稿变更")
 	return toDetailDTO(r), nil
 }
 
@@ -260,7 +341,11 @@ func (s *Service) Delete(ctx context.Context, ownerIDStr, resumeIDStr string, ex
 	if r.IsPrimaryPublic() {
 		return domainresume.ErrCannotDeletePrimary
 	}
-	return s.repo.SoftDelete(ctx, resumeID, expectedVersion)
+	if err := s.repo.SoftDelete(ctx, resumeID, expectedVersion); err != nil {
+		return err
+	}
+	s.syncResumeRefs(ctx, r, true, "简历软删除")
+	return nil
 }
 
 // Publish 校验工作稿并原子发布，同时生成一条不可变历史快照并清理超限旧快照。
@@ -274,6 +359,7 @@ func (s *Service) Publish(ctx context.Context, input PublishInput) (DetailDTO, e
 	}
 
 	var updated *domainresume.Resume
+	var createdRev *domainresume.Revision
 	err = s.uow.WithinTransaction(ctx, func(txCtx context.Context, repo domainresume.Repository, revRepo domainresume.RevisionRepository, _ domainresume.ShareLinkRepository) error {
 		r, findErr := findOwnedFromRepo(txCtx, repo, ownerID, resumeID)
 		if findErr != nil {
@@ -300,11 +386,14 @@ func (s *Service) Publish(ctx context.Context, input PublishInput) (DetailDTO, e
 			return pruneErr
 		}
 		updated = r
+		createdRev = rev
 		return nil
 	})
 	if err != nil {
 		return DetailDTO{}, err
 	}
+	s.syncResumeRefs(ctx, updated, false, "简历发布")
+	s.syncResumeRevisionRef(ctx, createdRev)
 	return toDetailDTO(updated), nil
 }
 
@@ -396,6 +485,7 @@ func (s *Service) RestoreRevision(ctx context.Context, ownerIDStr, resumeIDStr, 
 	if err := s.repo.SaveDraftWithVersion(ctx, r, expectedVersion); err != nil {
 		return DetailDTO{}, err
 	}
+	s.syncResumeRefs(ctx, r, false, "恢复简历历史版本")
 	return toDetailDTO(r), nil
 }
 
@@ -760,6 +850,7 @@ func (s *Service) AdminUnpublish(ctx context.Context, resumeIDStr, reason string
 	if err != nil {
 		return err
 	}
+	s.syncResumeRefs(ctx, updated, false, "管理员下架简历")
 	if s.bus != nil && updated != nil {
 		if events := updated.PullEvents(); len(events) > 0 {
 			_ = s.bus.Publish(ctx, events)
@@ -785,6 +876,7 @@ func (s *Service) createWithinQuota(ctx context.Context, ownerID shared.ID, buil
 	if err != nil {
 		return DetailDTO{}, err
 	}
+	s.syncResumeRefs(ctx, entity, false, "创建简历")
 	return toDetailDTO(entity), nil
 }
 

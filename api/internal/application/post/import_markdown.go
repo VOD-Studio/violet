@@ -12,7 +12,10 @@ import (
 	"violet-api/internal/domain/permission"
 	domain "violet-api/internal/domain/post"
 	"violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
 	"violet-api/internal/middleware"
+
+	"github.com/rs/zerolog/log"
 )
 
 // MarkdownImportTransaction 将文章、标签、版本及可选的未分卷章节一起提交。
@@ -30,10 +33,17 @@ type MarkdownImporter struct {
 	uow          MarkdownImportUnitOfWork
 	perm         PostPermissionChecker
 	uploadPrefix string
+	mediaRefs    domainupload.ReferenceSyncer
 }
 
 func NewMarkdownImporter(uow MarkdownImportUnitOfWork, perm PostPermissionChecker, uploadPrefix string) *MarkdownImporter {
 	return &MarkdownImporter{uow: uow, perm: perm, uploadPrefix: strings.TrimRight(uploadPrefix, "/") + "/"}
+}
+
+// WithMediaRefs 注入权威素材引用同步器，维护导入文章草稿与初始版本的本地素材引用。
+func (s *MarkdownImporter) WithMediaRefs(syncer domainupload.ReferenceSyncer) *MarkdownImporter {
+	s.mediaRefs = syncer
+	return s
 }
 
 type MarkdownImportInput struct {
@@ -116,6 +126,7 @@ func (s *MarkdownImporter) Import(ctx context.Context, in MarkdownImportInput) (
 	}
 	p.SetTags(in.Tags)
 	p.SetCanonicalURL(in.CanonicalURL)
+	var initialVer *domain.PostVersion
 	err = s.uow.WithinMarkdownImport(ctx, func(tx MarkdownImportTransaction) error {
 		if in.Slug != nil {
 			// 直接由唯一索引裁决，不把显式 slug 改名，也不存在先查再写的窗口。
@@ -130,10 +141,49 @@ func (s *MarkdownImporter) Import(ctx context.Context, in MarkdownImportInput) (
 				return err
 			}
 		}
-		return tx.SaveVersion(ctx, domain.NewPostVersion(p, author, "初始版本"))
+		initialVer = domain.NewPostVersion(p, author, "初始版本")
+		return tx.SaveVersion(ctx, initialVer)
 	})
 	if err != nil {
 		return PostDTO{}, err
+	}
+	if s.mediaRefs != nil {
+		href := "/admin/posts/" + p.ID().String() + "/edit"
+		if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+			OwnerType:  domainupload.RefOwnerPost,
+			OwnerID:    p.ID().String(),
+			Field:      "cover_image",
+			Protection: domainupload.RefProtectionDraft,
+			OwnerTitle: p.Title(),
+			OwnerHref:  href,
+		}, domainupload.ReferenceTarget{URLs: []string{p.CoverImage()}}, "导入文章"); err != nil {
+			log.Warn().Err(err).Stringer("post_id", p.ID()).Msg("同步导入文章封面素材引用失败")
+		}
+		if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+			OwnerType:  domainupload.RefOwnerPost,
+			OwnerID:    p.ID().String(),
+			Field:      "content",
+			Protection: domainupload.RefProtectionDraft,
+			OwnerTitle: p.Title(),
+			OwnerHref:  href,
+		}, domainupload.ReferenceTarget{Texts: []string{p.ContentMD(), p.ContentHTML()}}, "导入文章"); err != nil {
+			log.Warn().Err(err).Stringer("post_id", p.ID()).Msg("同步导入文章正文素材引用失败")
+		}
+		if initialVer != nil {
+			if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+				OwnerType:  domainupload.RefOwnerPostVersion,
+				OwnerID:    initialVer.ID().String(),
+				Field:      "revision",
+				Protection: domainupload.RefProtectionHistory,
+				OwnerTitle: initialVer.Title() + " · 历史版本",
+				OwnerHref:  href,
+			}, domainupload.ReferenceTarget{
+				URLs:  []string{initialVer.CoverImage()},
+				Texts: []string{initialVer.ContentMD(), initialVer.ContentHTML()},
+			}, "导入文章初始版本"); err != nil {
+				log.Warn().Err(err).Stringer("version_id", initialVer.ID()).Msg("同步导入文章版本素材引用失败")
+			}
+		}
 	}
 	return toDTO(p), nil
 }

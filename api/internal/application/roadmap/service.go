@@ -10,6 +10,7 @@ import (
 	domainproject "violet-api/internal/domain/project"
 	domain "violet-api/internal/domain/roadmap"
 	"violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
 	"violet-api/internal/middleware"
 
 	"github.com/rs/zerolog/log"
@@ -24,6 +25,42 @@ type Service struct {
 	bus       appshared.EventBus
 	now       func() time.Time
 	relations RelationReader
+	mediaRefs domainupload.ReferenceSyncer
+}
+
+// WithMediaRefs 注入权威素材引用同步器，维护路线图条目正文与链接中的本地素材引用。
+func (s *Service) WithMediaRefs(syncer domainupload.ReferenceSyncer) *Service {
+	s.mediaRefs = syncer
+	return s
+}
+
+func (s *Service) syncRoadmapItemRef(ctx context.Context, item *domain.Item, derefReason string) {
+	if s.mediaRefs == nil || item == nil {
+		return
+	}
+	prot := domainupload.RefProtectionActive
+	title := item.Title()
+	if item.DeletedAt() != nil {
+		prot = domainupload.RefProtectionHistory
+		title += "（已移除）"
+	}
+	links := item.Links()
+	urls := make([]string, 0, len(links))
+	for _, lk := range links {
+		if lk.URL != "" {
+			urls = append(urls, lk.URL)
+		}
+	}
+	if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerRoadmapItem,
+		OwnerID:    item.ID().String(),
+		Field:      "content",
+		Protection: prot,
+		OwnerTitle: title,
+		OwnerHref:  "/admin/projects",
+	}, domainupload.ReferenceTarget{URLs: urls, Texts: []string{item.Description()}}, derefReason); err != nil {
+		log.Warn().Err(err).Stringer("roadmap_item_id", item.ID()).Msg("同步路线图条目素材引用失败")
+	}
 }
 
 func NewService(repo domain.Repository, projects domainproject.ProjectRepository, checker PermissionChecker, bus appshared.EventBus, options ...Option) *Service {
@@ -101,6 +138,7 @@ func (s *Service) Create(ctx context.Context, projectID string, in CreateInput) 
 	if err != nil {
 		return ItemDTO{}, err
 	}
+	s.syncRoadmapItemRef(ctx, item, "创建路线图条目")
 	s.publishEvents(ctx, item)
 	return toDTO(item), nil
 }
@@ -142,6 +180,7 @@ func (s *Service) Update(ctx context.Context, projectID, itemID string, in Updat
 	if err != nil {
 		return ItemDTO{}, err
 	}
+	s.syncRoadmapItemRef(ctx, item, "路线图条目变更")
 	s.publishEvents(ctx, item)
 	return dto, nil
 }

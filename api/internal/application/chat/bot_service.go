@@ -77,11 +77,12 @@ type UpdateBotInput struct {
 
 // BotService 聊天 bot 凭证的管理与鉴权用例。
 type BotService struct {
-	bots  domainchat.BotRepository
-	users domainuser.UserRepository
-	files FileRepository
-	bus   appshared.EventBus
-	now   func() time.Time
+	bots      domainchat.BotRepository
+	users     domainuser.UserRepository
+	files     FileRepository
+	mediaRefs domainupload.ReferenceSyncer
+	bus       appshared.EventBus
+	now       func() time.Time
 }
 
 // NewBotService 构造 bot 管理服务。files 为 nil 时不接受头像入参。
@@ -96,6 +97,12 @@ func NewBotService(
 		now = time.Now
 	}
 	return &BotService{bots: bots, users: users, files: files, bus: bus, now: now}
+}
+
+// WithMediaRefs 注入权威素材引用同步器，在后台选/换/清/吊销 Bot 头像时维护引用记录。
+func (s *BotService) WithMediaRefs(syncer domainupload.ReferenceSyncer) *BotService {
+	s.mediaRefs = syncer
+	return s
 }
 
 // CreateBot 注册 bot：建虚拟用户 + bot 凭证。
@@ -166,6 +173,15 @@ func (s *BotService) CreateBot(ctx context.Context, in CreateBotInput) (BotDTO, 
 			s.compensateUser(ctx, user.GetID())
 		}
 		return BotDTO{}, err
+	}
+	if avatarID != nil {
+		if err := s.syncBotAvatarRef(ctx, bot, "Bot 创建设头像"); err != nil {
+			_ = s.bots.Delete(ctx, bot.ID())
+			if freshUser {
+				s.compensateUser(ctx, user.GetID())
+			}
+			return BotDTO{}, err
+		}
 	}
 	s.publishEvents(ctx, user.PullEvents(), bot.PullEvents())
 	dto := newBotDTO(bot, user)
@@ -269,6 +285,11 @@ func (s *BotService) updateBot(ctx context.Context, in UpdateBotInput) (BotDTO, 
 	now := s.now()
 	changed := false
 
+	prevAvatarID := bot.AvatarID()
+	prevUserAvatarURL := user.AvatarURL()
+	avatarChanged := false
+	nameChanged := false
+
 	if in.Name != nil {
 		previous := bot.Name()
 		if err := bot.Rename(*in.Name, now); err != nil {
@@ -277,7 +298,8 @@ func (s *BotService) updateBot(ctx context.Context, in UpdateBotInput) (BotDTO, 
 		if displayName, derr := domainuser.ParseDisplayName(strings.TrimSpace(*in.Name)); derr == nil {
 			user.UpdateDisplayName(displayName)
 		}
-		changed = changed || previous != bot.Name()
+		nameChanged = previous != bot.Name()
+		changed = changed || nameChanged
 	}
 	if in.Description != nil {
 		previous := bot.Description()
@@ -297,6 +319,7 @@ func (s *BotService) updateBot(ctx context.Context, in UpdateBotInput) (BotDTO, 
 		} else {
 			user.UpdateAvatarURL("")
 		}
+		avatarChanged = true
 		changed = true
 	}
 	if in.Enabled != nil {
@@ -318,10 +341,30 @@ func (s *BotService) updateBot(ctx context.Context, in UpdateBotInput) (BotDTO, 
 	if !changed {
 		return newBotDTO(bot, user), nil, nil
 	}
+	// 先校验并登记素材引用（防止引用正被清理占用的素材），失败直接中止保存
+	if avatarChanged || (nameChanged && bot.AvatarID() != nil) {
+		reason := "Bot 头像更换"
+		if bot.AvatarID() == nil {
+			reason = "Bot 头像清除"
+		}
+		if err := s.syncBotAvatarRef(ctx, bot, reason); err != nil {
+			return BotDTO{}, nil, err
+		}
+	}
 	if err := s.bots.Save(ctx, bot); err != nil {
+		if avatarChanged {
+			bot.SetAvatar(prevAvatarID, now)
+			_ = s.syncBotAvatarRef(ctx, bot, "Bot 头像更新回滚")
+		}
 		return BotDTO{}, nil, err
 	}
 	if err := s.users.Save(ctx, user); err != nil {
+		if avatarChanged {
+			bot.SetAvatar(prevAvatarID, now)
+			user.UpdateAvatarURL(prevUserAvatarURL)
+			_ = s.bots.Save(ctx, bot)
+			_ = s.syncBotAvatarRef(ctx, bot, "Bot 头像更新回滚")
+		}
 		return BotDTO{}, nil, err
 	}
 	events := append(bot.PullEvents(), user.PullEvents()...)
@@ -390,6 +433,15 @@ func (s *BotService) DeleteBot(ctx context.Context, id domainshared.ID) error {
 	if err := s.bots.Delete(ctx, id); err != nil {
 		return err
 	}
+	if s.mediaRefs != nil {
+		if err := s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerChatBot, bot.ID().String(), "Bot 吊销"); err != nil {
+			log.Warn().Err(err).Str("bot_id", id.String()).Msg("吊销 bot 后清除头像素材引用失败")
+		}
+	} else if bot.AvatarID() != nil && s.files != nil {
+		if err := s.files.UpdateRefCount(ctx, *bot.AvatarID(), -1); err != nil {
+			log.Warn().Err(err).Str("bot_id", id.String()).Msg("吊销 bot 后扣减头像引用计数失败")
+		}
+	}
 	if user, uerr := s.users.FindByID(ctx, bot.UserID()); uerr == nil {
 		user.Deactivate()
 		if serr := s.users.Save(ctx, user); serr != nil {
@@ -429,11 +481,38 @@ func (s *BotService) resolveAvatar(ctx context.Context, id domainshared.ID) (*do
 	if err != nil {
 		return nil, nil, err
 	}
+	if file.Status() == domainupload.StatusDeleting {
+		return nil, nil, domainupload.ErrFileDeleting
+	}
+	if file.Status() == domainupload.StatusDeleted || file.DeletedAt() != nil {
+		return nil, nil, domainupload.ErrFileAlreadyDeleted
+	}
 	if file.Status() != domainupload.StatusReady || !strings.HasPrefix(file.MimeType(), "image/") {
 		return nil, nil, domainshared.BadRequest("头像必须是已就绪的图片")
 	}
 	avatarID := id
 	return &avatarID, file, nil
+}
+
+// syncBotAvatarRef 将 bot 当前头像同步到权威引用登记表（与 #354 共用同一模型）。
+func (s *BotService) syncBotAvatarRef(ctx context.Context, bot *domainchat.Bot, derefReason string) error {
+	if s.mediaRefs == nil {
+		return nil
+	}
+	var ids []domainshared.ID
+	if bot.AvatarID() != nil {
+		ids = []domainshared.ID{*bot.AvatarID()}
+	}
+	return s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerChatBot,
+		OwnerID:    bot.ID().String(),
+		Field:      "avatar",
+		Protection: domainupload.RefProtectionActive,
+		OwnerTitle: bot.Name(),
+		OwnerHref:  "/admin/bots",
+	}, domainupload.ReferenceTarget{
+		FileIDs: ids,
+	}, derefReason)
 }
 
 // parseAvatarID 解析 UpdateBotInput.AvatarID：空串=清除，非法 ID=400。

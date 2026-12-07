@@ -7,6 +7,7 @@ import (
 
 	appshared "violet-api/internal/application/shared"
 	"violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
 	"violet-api/internal/domain/user"
 )
 
@@ -175,12 +176,19 @@ type UpdateProfileInput struct {
 
 // UpdateProfileHandler 更新个人资料用例
 type UpdateProfileHandler struct {
-	userRepo user.UserRepository
+	userRepo  user.UserRepository
+	mediaRefs domainupload.ReferenceSyncer
 }
 
 // NewUpdateProfileHandler 构造更新资料用例
 func NewUpdateProfileHandler(repo user.UserRepository) *UpdateProfileHandler {
 	return &UpdateProfileHandler{userRepo: repo}
+}
+
+// WithMediaRefs 注入权威素材引用同步器，维护用户头像与背景封面的本地素材引用。
+func (h *UpdateProfileHandler) WithMediaRefs(syncer domainupload.ReferenceSyncer) *UpdateProfileHandler {
+	h.mediaRefs = syncer
+	return h
 }
 
 // Handle 执行更新资料
@@ -237,6 +245,36 @@ func (h *UpdateProfileHandler) Handle(ctx context.Context, in UpdateProfileInput
 
 	if err := h.userRepo.Save(ctx, u); err != nil {
 		return nil, err
+	}
+	if h.mediaRefs != nil && (in.AvatarURL != nil || in.CoverURL != nil) {
+		title := u.DisplayName().String()
+		if title == "" {
+			title = u.Username().String()
+		}
+		if in.AvatarURL != nil {
+			if err := h.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+				OwnerType:  domainupload.RefOwnerUser,
+				OwnerID:    u.GetID().String(),
+				Field:      "avatar_url",
+				Protection: domainupload.RefProtectionActive,
+				OwnerTitle: title,
+				OwnerHref:  "/admin/users",
+			}, domainupload.ReferenceTarget{URLs: []string{u.AvatarURL()}}, "用户头像变更"); err != nil {
+				log.Warn().Err(err).Stringer("user_id", u.GetID()).Msg("同步用户头像素材引用失败")
+			}
+		}
+		if in.CoverURL != nil {
+			if err := h.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+				OwnerType:  domainupload.RefOwnerUser,
+				OwnerID:    u.GetID().String(),
+				Field:      "cover_url",
+				Protection: domainupload.RefProtectionActive,
+				OwnerTitle: title,
+				OwnerHref:  "/admin/users",
+			}, domainupload.ReferenceTarget{URLs: []string{u.CoverURL()}}, "用户封面变更"); err != nil {
+				log.Warn().Err(err).Stringer("user_id", u.GetID()).Msg("同步用户封面素材引用失败")
+			}
+		}
 	}
 	return u, nil
 }

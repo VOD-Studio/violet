@@ -51,6 +51,13 @@ type Service struct {
 	settings     domainchat.UserSettingsRepository
 	presenceMu   sync.Mutex
 	music        MusicResolver
+	mediaRefs    domainupload.ReferenceSyncer
+}
+
+// WithMediaRefs 注入权威素材引用同步器，同步维护聊天图片消息的素材引用登记。
+func (s *Service) WithMediaRefs(syncer domainupload.ReferenceSyncer) *Service {
+	s.mediaRefs = syncer
+	return s
 }
 
 // WithBotNotifier 注入 bot 事件投递器，返回自身便于装配链式调用。
@@ -959,12 +966,31 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 			}
 		}
 	}
-	for i, file := range files {
-		if err := s.files.UpdateRefCount(ctx, file.ID(), 1); err != nil {
-			for _, previous := range files[:i] {
-				_ = s.files.UpdateRefCount(ctx, previous.ID(), -1)
+	if len(files) > 0 {
+		if s.mediaRefs != nil {
+			fileIDs := make([]domainshared.ID, 0, len(files))
+			for _, f := range files {
+				fileIDs = append(fileIDs, f.ID())
 			}
-			return MessageDTO{}, err
+			if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+				OwnerType:  domainupload.RefOwnerChatMessage,
+				OwnerID:    message.ID().String(),
+				Field:      "media",
+				Protection: domainupload.RefProtectionActive,
+				OwnerTitle: "聊天消息 " + message.ID().String()[:8],
+				OwnerHref:  "/chat",
+			}, domainupload.ReferenceTarget{FileIDs: fileIDs}, ""); err != nil {
+				return MessageDTO{}, err
+			}
+		} else {
+			for i, file := range files {
+				if err := s.files.UpdateRefCount(ctx, file.ID(), 1); err != nil {
+					for _, previous := range files[:i] {
+						_ = s.files.UpdateRefCount(ctx, previous.ID(), -1)
+					}
+					return MessageDTO{}, err
+				}
+			}
 		}
 	}
 	preview := "发送了一张图片"
@@ -986,8 +1012,14 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 	}
 	events, err := s.repo.SaveMessage(ctx, message, recipients, payload)
 	if err != nil {
-		for _, file := range files {
-			_ = s.files.UpdateRefCount(ctx, file.ID(), -1)
+		if len(files) > 0 {
+			if s.mediaRefs != nil {
+				_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerChatMessage, message.ID().String(), "消息发送失败回滚")
+			} else {
+				for _, file := range files {
+					_ = s.files.UpdateRefCount(ctx, file.ID(), -1)
+				}
+			}
 		}
 		if existing, findErr := s.repo.FindMessageByIdempotency(ctx, in.ConversationID, in.UserID, in.IdempotencyKey); findErr == nil {
 			return s.messageDTO(ctx, existing, in.UserID)
@@ -1311,8 +1343,12 @@ func (s *Service) DeleteMessage(ctx context.Context, adminID, conversationID, me
 			return err
 		}
 	}
-	for _, mediaID := range message.MediaIDs() {
-		_ = s.files.UpdateRefCount(ctx, mediaID, -1)
+	if s.mediaRefs != nil {
+		_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerChatMessage, message.ID().String(), "聊天消息删除")
+	} else {
+		for _, mediaID := range message.MediaIDs() {
+			_ = s.files.UpdateRefCount(ctx, mediaID, -1)
+		}
 	}
 	members, err := s.repo.ListMembers(ctx, conversationID, false)
 	if err != nil {
@@ -1363,23 +1399,47 @@ func (s *Service) EditMessage(ctx context.Context, in EditMessageInput) (Message
 	if message.EditedAt() == nil {
 		return s.messageDTOWithReadState(ctx, message, in.UserID)
 	}
-	added := diffMediaIDs(message.MediaIDs(), previousMedia)
-	for i, mediaID := range added {
-		if err := s.files.UpdateRefCount(ctx, mediaID, 1); err != nil {
-			for _, previous := range added[:i] {
-				_ = s.files.UpdateRefCount(ctx, previous, -1)
+	if s.mediaRefs != nil {
+		if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+			OwnerType:  domainupload.RefOwnerChatMessage,
+			OwnerID:    message.ID().String(),
+			Field:      "media",
+			Protection: domainupload.RefProtectionActive,
+			OwnerTitle: "聊天消息 " + message.ID().String()[:8],
+			OwnerHref:  "/chat",
+		}, domainupload.ReferenceTarget{FileIDs: message.MediaIDs()}, "聊天消息更换图片"); err != nil {
+			return MessageDTO{}, err
+		}
+		if err := s.repo.UpdateMessage(ctx, message); err != nil {
+			_ = s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+				OwnerType:  domainupload.RefOwnerChatMessage,
+				OwnerID:    message.ID().String(),
+				Field:      "media",
+				Protection: domainupload.RefProtectionActive,
+				OwnerTitle: "聊天消息 " + message.ID().String()[:8],
+				OwnerHref:  "/chat",
+			}, domainupload.ReferenceTarget{FileIDs: previousMedia}, "聊天消息更新回滚")
+			return MessageDTO{}, err
+		}
+	} else {
+		added := diffMediaIDs(message.MediaIDs(), previousMedia)
+		for i, mediaID := range added {
+			if err := s.files.UpdateRefCount(ctx, mediaID, 1); err != nil {
+				for _, previous := range added[:i] {
+					_ = s.files.UpdateRefCount(ctx, previous, -1)
+				}
+				return MessageDTO{}, err
+			}
+		}
+		if err := s.repo.UpdateMessage(ctx, message); err != nil {
+			for _, mediaID := range added {
+				_ = s.files.UpdateRefCount(ctx, mediaID, -1)
 			}
 			return MessageDTO{}, err
 		}
-	}
-	if err := s.repo.UpdateMessage(ctx, message); err != nil {
-		for _, mediaID := range added {
+		for _, mediaID := range diffMediaIDs(previousMedia, message.MediaIDs()) {
 			_ = s.files.UpdateRefCount(ctx, mediaID, -1)
 		}
-		return MessageDTO{}, err
-	}
-	for _, mediaID := range diffMediaIDs(previousMedia, message.MediaIDs()) {
-		_ = s.files.UpdateRefCount(ctx, mediaID, -1)
 	}
 	members, err := s.repo.ListMembers(ctx, in.ConversationID, false)
 	if err != nil {

@@ -3,6 +3,7 @@ package announcement
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -10,6 +11,7 @@ import (
 	appshared "violet-api/internal/application/shared"
 	domain "violet-api/internal/domain/announcement"
 	"violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
 )
 
 // AnnouncementDTO 公告读模型
@@ -36,13 +38,45 @@ type AnnouncementDTO struct {
 
 // Service 公告用例服务（简化 DDD：CRUD 不强制 command/query 分包）
 type Service struct {
-	repo domain.AnnouncementRepository
-	bus  appshared.EventBus
+	repo      domain.AnnouncementRepository
+	bus       appshared.EventBus
+	mediaRefs domainupload.ReferenceSyncer
 }
 
 // NewService 构造公告用例服务
 func NewService(repo domain.AnnouncementRepository, bus appshared.EventBus) *Service {
 	return &Service{repo: repo, bus: bus}
+}
+
+// WithMediaRefs 注入权威素材引用同步器，维护公告封面与正文中的本地素材引用。
+func (s *Service) WithMediaRefs(syncer domainupload.ReferenceSyncer) *Service {
+	s.mediaRefs = syncer
+	return s
+}
+
+func (s *Service) syncAnnouncementRefs(ctx context.Context, a *domain.Announcement, derefReason string) error {
+	if s.mediaRefs == nil || a == nil {
+		return nil
+	}
+	idStr := fmt.Sprintf("%d", a.ID())
+	if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerAnnouncement,
+		OwnerID:    idStr,
+		Field:      "cover_image",
+		Protection: domainupload.RefProtectionActive,
+		OwnerTitle: a.Title(),
+		OwnerHref:  "/admin/announcements",
+	}, domainupload.ReferenceTarget{URLs: []string{a.CoverImage()}}, derefReason); err != nil {
+		return err
+	}
+	return s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerAnnouncement,
+		OwnerID:    idStr,
+		Field:      "content",
+		Protection: domainupload.RefProtectionActive,
+		OwnerTitle: a.Title(),
+		OwnerHref:  "/admin/announcements",
+	}, domainupload.ReferenceTarget{Texts: []string{a.Content(), a.ContentMD(), a.ContentHTML()}}, derefReason)
 }
 
 // List 获取所有公告
@@ -149,6 +183,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (int32, error) {
 	}
 	// 回填自增 ID，手动构造创建事件发布（聚合根不在 NewAnnouncement 里 RecordEvent）
 	a.SetID(id)
+	_ = s.syncAnnouncementRefs(ctx, a, "")
 	if err := s.bus.Publish(ctx, []shared.DomainEvent{domain.NewAnnouncementCreated(id)}); err != nil {
 		log.Warn().Err(err).Msg("发布公告创建事件失败")
 	}
@@ -215,6 +250,9 @@ func (s *Service) Update(ctx context.Context, in UpdateInput) error {
 	if err := a.SetTimeRange(in.StartTime, in.EndTime); err != nil {
 		return err
 	}
+	if err := s.syncAnnouncementRefs(ctx, a, "公告内容更新"); err != nil {
+		return err
+	}
 	if _, err := s.repo.Save(ctx, a); err != nil {
 		return err
 	}
@@ -226,6 +264,9 @@ func (s *Service) Update(ctx context.Context, in UpdateInput) error {
 func (s *Service) Delete(ctx context.Context, id int32) error {
 	if err := s.repo.Delete(ctx, id); err != nil {
 		return err
+	}
+	if s.mediaRefs != nil {
+		_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerAnnouncement, fmt.Sprintf("%d", id), "公告删除")
 	}
 	// 删除后聚合根不可继续存在，手动构造事件发布
 	if err := s.bus.Publish(ctx, []shared.DomainEvent{domain.NewAnnouncementDeleted(id)}); err != nil {

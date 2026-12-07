@@ -9,6 +9,7 @@ import (
 	domainpost "violet-api/internal/domain/post"
 	domain "violet-api/internal/domain/series"
 	"violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
 )
 
 // 领域/用例错误（映射见 internal/interfaces/http/response/error.go 的 httpStatusForCode）
@@ -36,11 +37,47 @@ type Service struct {
 	// coverGenerator/coverStore AI 封面生成依赖，nil = 站点 LLM 未配置（GenerateCoverSuggestions 降级）。
 	coverGenerator CoverGenerator
 	coverStore     GeneratedCoverStore
+	mediaRefs      domainupload.ReferenceSyncer
 }
 
 // NewService 构造系列书用例服务。bus 发布 series.* 事件（审计订阅者消费）。
 func NewService(repo domain.SeriesRepository, bus appshared.EventBus) *Service {
 	return &Service{repo: repo, bus: bus}
+}
+
+// WithMediaRefs 注入权威素材引用同步器，维护系列封面与简介中的本地素材引用。
+func (s *Service) WithMediaRefs(syncer domainupload.ReferenceSyncer) *Service {
+	s.mediaRefs = syncer
+	return s
+}
+
+func (s *Service) syncSeriesRefs(ctx context.Context, sr *domain.Series, derefReason string) error {
+	if s.mediaRefs == nil || sr == nil {
+		return nil
+	}
+	prot := domainupload.RefProtectionDraft
+	if sr.Status() == domain.StatusPublished {
+		prot = domainupload.RefProtectionPublished
+	}
+	sid := sr.ID().String()
+	if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerSeries,
+		OwnerID:    sid,
+		Field:      "cover_image",
+		Protection: prot,
+		OwnerTitle: sr.Title(),
+		OwnerHref:  "/admin/posts",
+	}, domainupload.ReferenceTarget{URLs: []string{sr.CoverImage()}}, derefReason); err != nil {
+		return err
+	}
+	return s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerSeries,
+		OwnerID:    sid,
+		Field:      "description",
+		Protection: prot,
+		OwnerTitle: sr.Title(),
+		OwnerHref:  "/admin/posts",
+	}, domainupload.ReferenceTarget{Texts: []string{sr.Description()}}, derefReason)
 }
 
 // SetCoverDeps 注入 AI 封面生成依赖（容器装配期调用一次）。
@@ -225,7 +262,13 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (SeriesAdminDTO, e
 	if err != nil {
 		return SeriesAdminDTO{}, err
 	}
+	if err := s.syncSeriesRefs(ctx, series, ""); err != nil {
+		return SeriesAdminDTO{}, err
+	}
 	if err := s.repo.Save(ctx, series); err != nil {
+		if s.mediaRefs != nil {
+			_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerSeries, series.ID().String(), "系列创建失败回滚")
+		}
 		return SeriesAdminDTO{}, err
 	}
 	s.publishEvents(ctx, series)
@@ -283,6 +326,9 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateInput) (Series
 			return SeriesAdminDTO{}, err
 		}
 	}
+	if err := s.syncSeriesRefs(ctx, series, "系列内容更新"); err != nil {
+		return SeriesAdminDTO{}, err
+	}
 	if err := s.repo.Save(ctx, series); err != nil {
 		return SeriesAdminDTO{}, err
 	}
@@ -302,6 +348,9 @@ func (s *Service) Delete(ctx context.Context, id, userID string) error {
 	}
 	if err := s.repo.Delete(ctx, sid); err != nil {
 		return err
+	}
+	if s.mediaRefs != nil {
+		_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerSeries, sid.String(), "系列删除")
 	}
 	// 物理删除后聚合不存在，事件手动构造发布（同 friendlink 先例）
 	s.publish(ctx, domain.NewSeriesDeleted(sid, series.Title()))

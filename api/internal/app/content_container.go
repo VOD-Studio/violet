@@ -16,8 +16,9 @@ import (
 
 // ContentContainer announcement + project 模块容器
 type ContentContainer struct {
-	ContentHandler *contenthttp.Handler
-	ProjectService *appproj.Service
+	ContentHandler      *contenthttp.Handler
+	AnnouncementService *appann.Service
+	ProjectService      *appproj.Service
 }
 
 // NewContentContainer 装配 announcement + project DDD 模块
@@ -31,7 +32,8 @@ func NewContentContainer(db *gorm.DB, bus appshared.EventBus, rdb *redis.Client)
 	).WithReleaseSummaries(appreleases.NewPublicSummaryReader(infragithub.NewAdapter(), rdb))
 
 	return &ContentContainer{
-		ContentHandler: contenthttp.NewHandler(annSvc, projSvc),
-		ProjectService: projSvc,
+		ContentHandler:      contenthttp.NewHandler(annSvc, projSvc),
+		AnnouncementService: annSvc,
+		ProjectService:      projSvc,
 	}
 }

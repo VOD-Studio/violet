@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -100,6 +101,45 @@ type EmojiService struct {
 	urlPrefix   string
 	reseeder    ReseedRunner                   // 重新拉取执行器
 	statusStore domainemoji.RefetchStatusStore // 重新拉取任务状态
+	mediaRefs   domainupload.ReferenceSyncer
+}
+
+// WithMediaRefs 注入权威素材引用同步器，维护表情分组封面与表情图片的本地素材引用。
+func (s *EmojiService) WithMediaRefs(syncer domainupload.ReferenceSyncer) *EmojiService {
+	s.mediaRefs = syncer
+	return s
+}
+
+func (s *EmojiService) syncEmojiGroupRef(ctx context.Context, id int32, name, coverURL, derefReason string) {
+	if s.mediaRefs == nil || id == 0 {
+		return
+	}
+	if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerEmojiGroup,
+		OwnerID:    strconv.FormatInt(int64(id), 10),
+		Field:      "cover_url",
+		Protection: domainupload.RefProtectionActive,
+		OwnerTitle: name,
+		OwnerHref:  "/admin/emojis",
+	}, domainupload.ReferenceTarget{URLs: []string{coverURL}}, derefReason); err != nil {
+		log.Warn().Err(err).Int32("group_id", id).Msg("同步表情分组封面素材引用失败")
+	}
+}
+
+func (s *EmojiService) syncEmojiRef(ctx context.Context, id int32, name, url, gifURL, derefReason string) {
+	if s.mediaRefs == nil || id == 0 {
+		return
+	}
+	if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerEmoji,
+		OwnerID:    strconv.FormatInt(int64(id), 10),
+		Field:      "url",
+		Protection: domainupload.RefProtectionActive,
+		OwnerTitle: name,
+		OwnerHref:  "/admin/emojis",
+	}, domainupload.ReferenceTarget{URLs: []string{url, gifURL}}, derefReason); err != nil {
+		log.Warn().Err(err).Int32("emoji_id", id).Msg("同步表情图片素材引用失败")
+	}
 }
 
 // NewEmojiService 构造表情服务。
@@ -178,7 +218,12 @@ func (s *EmojiService) CreateGroup(ctx context.Context, in CreateGroupInput) (in
 	if !in.IsEnabled {
 		g.SetEnabled(false)
 	}
-	return s.repo.Save(ctx, g)
+	id, err := s.repo.Save(ctx, g)
+	if err != nil {
+		return 0, err
+	}
+	s.syncEmojiGroupRef(ctx, id, g.Name(), g.CoverURL(), "创建表情分组")
+	return id, nil
 }
 
 // UpdateGroupInput 更新分组入参（指针字段表部分更新）
@@ -227,8 +272,11 @@ func (s *EmojiService) UpdateGroup(ctx context.Context, in UpdateGroupInput) err
 	if in.Meta != nil {
 		g.SetMeta(metaDTOToDomain(in.Meta))
 	}
-	_, err = s.repo.Save(ctx, g)
-	return err
+	if _, err = s.repo.Save(ctx, g); err != nil {
+		return err
+	}
+	s.syncEmojiGroupRef(ctx, g.ID(), g.Name(), g.CoverURL(), "更新表情分组")
+	return nil
 }
 
 // SetEnabled 启用/禁用分组
@@ -246,7 +294,17 @@ func (s *EmojiService) BatchUpdateEnabled(ctx context.Context, ids []int32, enab
 
 // DeleteGroup 删除分组
 func (s *EmojiService) DeleteGroup(ctx context.Context, id int32) error {
-	return s.repo.Delete(ctx, id)
+	emojis, _ := s.repo.FindEmojisByGroup(ctx, id)
+	if err := s.repo.Delete(ctx, id); err != nil {
+		return err
+	}
+	if s.mediaRefs != nil {
+		_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerEmojiGroup, strconv.FormatInt(int64(id), 10), "删除表情分组")
+		for _, e := range emojis {
+			_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerEmoji, strconv.FormatInt(int64(e.ID()), 10), "删除表情分组")
+		}
+	}
+	return nil
 }
 
 // ListEmojisByGroup 列出分组内表情
@@ -286,7 +344,12 @@ func (s *EmojiService) CreateEmoji(ctx context.Context, in CreateEmojiInput) (in
 	e := domainemoji.NewEmoji(0, in.GroupID, in.Name, in.URL)
 	e.Update(in.Name, in.URL, in.TextContent, in.GifURL, in.SourceURL, in.SortOrder)
 	e.SetMeta(metaDTOToDomain(in.Meta))
-	return s.repo.SaveEmoji(ctx, e)
+	id, err := s.repo.SaveEmoji(ctx, e)
+	if err != nil {
+		return 0, err
+	}
+	s.syncEmojiRef(ctx, id, e.Name(), e.URL(), e.GifURL(), "创建表情")
+	return id, nil
 }
 
 // UpdateEmojiInput 更新表情入参
@@ -312,8 +375,11 @@ func (s *EmojiService) UpdateEmoji(ctx context.Context, in UpdateEmojiInput) err
 	if in.Meta != nil {
 		e.SetMeta(metaDTOToDomain(in.Meta))
 	}
-	_, err = s.repo.SaveEmoji(ctx, e)
-	return err
+	if _, err = s.repo.SaveEmoji(ctx, e); err != nil {
+		return err
+	}
+	s.syncEmojiRef(ctx, e.ID(), e.Name(), e.URL(), e.GifURL(), "更新表情")
+	return nil
 }
 
 // metaDTOToDomain 将输入 DTO 转为 domain EmojiMeta。空对象对应清空为零值 meta。
@@ -325,7 +391,13 @@ func metaDTOToDomain(m *EmojiMetaDTO) domainemoji.EmojiMeta {
 
 // DeleteEmoji 删除表情
 func (s *EmojiService) DeleteEmoji(ctx context.Context, id int32) error {
-	return s.repo.DeleteEmoji(ctx, id)
+	if err := s.repo.DeleteEmoji(ctx, id); err != nil {
+		return err
+	}
+	if s.mediaRefs != nil {
+		_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerEmoji, strconv.FormatInt(int64(id), 10), "删除表情")
+	}
+	return nil
 }
 
 // Refetch 异步触发 B站表情重新拉取。立即返回当前状态(running)。

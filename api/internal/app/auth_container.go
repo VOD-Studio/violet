@@ -19,6 +19,8 @@ import (
 type AuthContainer struct {
 	AuthHandler      *authhttp.Handler
 	ensureSuperAdmin *authcmd.EnsureSuperAdminHandler
+	// UpdateProfile 供根容器注入权威素材引用同步器。
+	UpdateProfile *authcmd.UpdateProfileHandler
 	// SessionStore 同时实现 appshared.SessionStore 与 middleware.SessionLookup，
 	// 由 main.go 挂载 SessionAuth/OptionalSessionAuth/SessionAuthReadOnly 中间件时使用。
 	SessionStore *infraauth.RedisSessionStore
@@ -67,7 +69,7 @@ func NewAuthContainer(
 		updatePf, changePwd, getMe, settingsSvc, oauthCreds, cfg.Cookie, cfg.Session,
 	)
 
-	return &AuthContainer{AuthHandler: authHandler, ensureSuperAdmin: ensureSuperAdmin, SessionStore: sessionStore}, nil
+	return &AuthContainer{AuthHandler: authHandler, ensureSuperAdmin: ensureSuperAdmin, UpdateProfile: updatePf, SessionStore: sessionStore}, nil
 }
 
 func (c *AuthContainer) SeedSuperAdmin(ctx context.Context, sa config.SuperAdminConfig) error {

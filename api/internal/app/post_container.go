@@ -13,8 +13,9 @@ import (
 
 // PostContainer 文章模块容器
 type PostContainer struct {
-	PostHandler *posthttp.Handler
-	PostService *apppost.Service // 供 MCP 模块复用（tool handler 委托文章写操作）
+	PostHandler      *posthttp.Handler
+	PostService      *apppost.Service // 供 MCP 模块复用（tool handler 委托文章写操作）
+	MarkdownImporter *apppost.MarkdownImporter
 }
 
 // NewPostContainer 装配文章模块。
@@ -23,6 +24,7 @@ func NewPostContainer(db *gorm.DB, perm middleware.PermissionChecker, settingsSt
 	repo := gormrepo.NewPostRepository(db)
 	userRepo := gormrepo.NewUserRepository(db)
 	svc := apppost.NewService(repo, userRepo, perm, settingsStore, bus, gormrepo.NewPostPublicationUnitOfWork(db))
-	handler := posthttp.NewHandler(svc, apppost.NewOrderService(repo, perm), apppost.NewViewQuery(gormrepo.NewPostViewRepository(db), perm), apppost.NewMarkdownImporter(repo, perm, uploadPrefix))
-	return &PostContainer{PostHandler: handler, PostService: svc}
+	importer := apppost.NewMarkdownImporter(repo, perm, uploadPrefix)
+	handler := posthttp.NewHandler(svc, apppost.NewOrderService(repo, perm), apppost.NewViewQuery(gormrepo.NewPostViewRepository(db), perm), importer)
+	return &PostContainer{PostHandler: handler, PostService: svc, MarkdownImporter: importer}
 }

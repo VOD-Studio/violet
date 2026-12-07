@@ -150,8 +150,27 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 	linkPreview := NewLinkPreviewContainer(ctx, db, cfg, policies, encoder)
 	tweet := NewTweetContainer(db, rdb, cfg, permissionChecker, customEmoji.Service, bus, policies, encoder, linkPreview, media.UploadService)
 	publicProfile := profilehttp.NewHandler(appprofile.NewService(gormrepo.NewUserRepository(db), gormrepo.NewPublicProfileReader(db)))
-	chat := NewChatContainer(db, cfg, customEmoji.Service, media.EmojiService, media.UploadService, music.Service, bus)
+	chat := NewChatContainer(db, cfg, customEmoji.Service, media.EmojiService, media.UploadService, media.ReferenceService, music.Service, bus)
 	chat.ChatService.WithTweetReader(tweet.TweetService)
+
+	// 全站内容写入路径接入权威素材引用同步，与后台全站核对共享同一媒体引用模型。
+	mediaRefs := media.ReferenceService
+	settings.Service.WithMediaRefs(mediaRefs)
+	auth.UpdateProfile.WithMediaRefs(mediaRefs)
+	userAdmin.Service.WithMediaRefs(mediaRefs)
+	post.PostService.WithMediaRefs(mediaRefs)
+	post.MarkdownImporter.WithMediaRefs(mediaRefs)
+	comment.CommentService.WithMediaRefs(mediaRefs)
+	tweet.TweetService.WithMediaRefs(mediaRefs)
+	series.SeriesService.WithMediaRefs(mediaRefs)
+	gallery.Service.WithMediaRefs(mediaRefs)
+	note.Service.WithMediaRefs(mediaRefs)
+	persona.Service.WithMediaRefs(mediaRefs)
+	resume.Service.WithMediaRefs(mediaRefs)
+	friendLink.FriendLinkService.WithMediaRefs(mediaRefs)
+	content.ProjectService.WithMediaRefs(mediaRefs)
+	content.AnnouncementService.WithMediaRefs(mediaRefs)
+	roadmap.Service.WithMediaRefs(mediaRefs)
 	// 推文互动事件复用 bot 的聊天 SSE 流，须在 ChatContainer 装配后订阅。
 	NewTweetBotEventSubscriber(
 		tweet.TweetService, chat.BotRepository, gormrepo.NewUserRepository(db), chat.BotConnections, log.Logger,

@@ -37,14 +37,21 @@ type BotAvatarUnitOfWork interface {
 
 // BotAvatarService 只为经过鉴权的 bot 更换自身头像，不接受目标 ID。
 type BotAvatarService struct {
-	uploader BotAvatarUploader
-	uow      BotAvatarUnitOfWork
-	bus      appshared.EventBus
+	uploader  BotAvatarUploader
+	uow       BotAvatarUnitOfWork
+	mediaRefs domainupload.ReferenceSyncer
+	bus       appshared.EventBus
 }
 
 // NewBotAvatarService 绑定真实上传与资料事务；缺少任一依赖时 Set 拒绝写入。
 func NewBotAvatarService(uploader BotAvatarUploader, uow BotAvatarUnitOfWork, bus appshared.EventBus) *BotAvatarService {
 	return &BotAvatarService{uploader: uploader, uow: uow, bus: bus}
+}
+
+// WithMediaRefs 注入权威素材引用同步器，使自助换头像与后台共用同一套引用登记模型。
+func (s *BotAvatarService) WithMediaRefs(syncer domainupload.ReferenceSyncer) *BotAvatarService {
+	s.mediaRefs = syncer
+	return s
 }
 
 // Set 保存头像后原子更新资料；资料提交失败时保留已上传但未引用的素材。
@@ -112,6 +119,20 @@ func (s *BotAvatarService) Set(ctx context.Context, authenticated *domainchat.Bo
 	})
 	if err != nil {
 		return BotDTO{}, err
+	}
+	if s.mediaRefs != nil {
+		if syncErr := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+			OwnerType:  domainupload.RefOwnerChatBot,
+			OwnerID:    authenticated.ID().String(),
+			Field:      "avatar",
+			Protection: domainupload.RefProtectionActive,
+			OwnerTitle: dto.Name,
+			OwnerHref:  "/admin/bots",
+		}, domainupload.ReferenceTarget{
+			FileIDs: []domainshared.ID{fileID},
+		}, "Bot 自助更换头像"); syncErr != nil {
+			log.Warn().Err(syncErr).Str("bot_id", authenticated.ID().String()).Msg("Bot 自助换头像后同步权威素材引用失败")
+		}
 	}
 	if s.bus != nil {
 		if err := s.bus.Publish(ctx, events); err != nil {

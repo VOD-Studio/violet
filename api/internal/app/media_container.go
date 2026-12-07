@@ -51,6 +51,7 @@ func NewMediaContainer(db *gorm.DB, redisClient *redis.Client, cfg *config.Confi
 	uploadSvc := appmedia.NewUploadService(fileRepo, sessionRepo, localStorage, processor, chunkDir, uploadRoot, urlPrefix).
 		WithReferences(refRepo)
 	refSvc := appmedia.NewReferenceService(fileRepo, refRepo)
+	emojiSvc.WithMediaRefs(refSvc)
 
 	return &MediaContainer{
 		MediaHandler:     mediahttp.NewHandler(emojiSvc, uploadSvc).WithReferenceService(refSvc),

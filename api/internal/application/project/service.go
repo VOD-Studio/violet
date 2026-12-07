@@ -10,6 +10,7 @@ import (
 	domain "violet-api/internal/domain/project"
 	domainreleases "violet-api/internal/domain/releases"
 	domainshared "violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
 )
 
 // ProjectDTO 项目读模型
@@ -41,11 +42,43 @@ type Service struct {
 	repo      domain.ProjectRepository
 	summaries RoadmapSummaryReader
 	releases  ReleaseSummaryReader
+	mediaRefs domainupload.ReferenceSyncer
 }
 
 // NewService 构造项目用例服务
 func NewService(repo domain.ProjectRepository) *Service {
 	return &Service{repo: repo}
+}
+
+// WithMediaRefs 注入权威素材引用同步器，维护项目封面与简介中的本地素材引用。
+func (s *Service) WithMediaRefs(syncer domainupload.ReferenceSyncer) *Service {
+	s.mediaRefs = syncer
+	return s
+}
+
+func (s *Service) syncProjectRefs(ctx context.Context, p *domain.Project, derefReason string) error {
+	if s.mediaRefs == nil || p == nil {
+		return nil
+	}
+	pid := p.ID().String()
+	if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerProject,
+		OwnerID:    pid,
+		Field:      "image_url",
+		Protection: domainupload.RefProtectionActive,
+		OwnerTitle: p.Title(),
+		OwnerHref:  "/admin/projects",
+	}, domainupload.ReferenceTarget{URLs: []string{p.ImageURL()}}, derefReason); err != nil {
+		return err
+	}
+	return s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerProject,
+		OwnerID:    pid,
+		Field:      "description",
+		Protection: domainupload.RefProtectionActive,
+		OwnerTitle: p.Title(),
+		OwnerHref:  "/admin/projects",
+	}, domainupload.ReferenceTarget{Texts: []string{p.Description()}}, derefReason)
 }
 
 // WithRoadmapSummaries 在构造时配置列表摘要读取，不参与运行时配置切换。
@@ -194,7 +227,16 @@ func (s *Service) Create(ctx context.Context, in CreateInput) error {
 	}
 	p.SetTechStack(in.TechStack)
 	p.SetSortOrder(in.SortOrder)
-	return s.repo.Save(ctx, p)
+	if err := s.syncProjectRefs(ctx, p, ""); err != nil {
+		return err
+	}
+	if err := s.repo.Save(ctx, p); err != nil {
+		if s.mediaRefs != nil {
+			_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerProject, p.ID().String(), "项目创建失败回滚")
+		}
+		return err
+	}
+	return nil
 }
 
 // UpdateInput 更新项目入参
@@ -239,6 +281,9 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateInput) error {
 	}
 	p.SetTechStack(in.TechStack)
 	p.SetSortOrder(in.SortOrder)
+	if err := s.syncProjectRefs(ctx, p, "项目封面或简介更新"); err != nil {
+		return err
+	}
 	return s.repo.Save(ctx, p)
 }
 
@@ -296,7 +341,13 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	return s.repo.Delete(ctx, pid)
+	if err := s.repo.Delete(ctx, pid); err != nil {
+		return err
+	}
+	if s.mediaRefs != nil {
+		_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerProject, pid.String(), "项目删除")
+	}
+	return nil
 }
 
 // ToDTO 返回公开项目字段与 RFC3339 格式的创建时间。

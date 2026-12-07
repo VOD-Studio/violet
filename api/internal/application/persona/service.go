@@ -10,17 +10,79 @@ import (
 	"violet-api/internal/application/markdown"
 	domainpersona "violet-api/internal/domain/persona"
 	"violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
 )
 
 // Service 编排多语言人设档案管理、当前选择和公开读取。
 type Service struct {
-	repo   domainpersona.Repository
-	assets AssetStore
-	uow    UnitOfWork
+	repo      domainpersona.Repository
+	assets    AssetStore
+	uow       UnitOfWork
+	mediaRefs domainupload.ReferenceSyncer
 }
 
 func NewService(repo domainpersona.Repository, assets AssetStore, uow UnitOfWork) *Service {
 	return &Service{repo: repo, assets: assets, uow: uow}
+}
+
+// WithMediaRefs 注入权威素材引用同步器，维护人设头像、设定图及多语言正文中的本地素材引用。
+func (s *Service) WithMediaRefs(syncer domainupload.ReferenceSyncer) *Service {
+	s.mediaRefs = syncer
+	return s
+}
+
+func (s *Service) syncPersonaRefs(ctx context.Context, p *domainpersona.Persona, derefReason string) {
+	if s.mediaRefs == nil || p == nil {
+		return
+	}
+	pid := p.ID().String()
+	href := "/admin/personas/" + pid
+	title := "人设 " + pid[:8]
+	for _, loc := range p.Localizations() {
+		if loc.Name() != "" {
+			title = loc.Name()
+			break
+		}
+	}
+	var avatarIDs []shared.ID
+	if !p.AvatarFileID().IsZero() {
+		avatarIDs = []shared.ID{p.AvatarFileID()}
+	}
+	_ = s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerPersona,
+		OwnerID:    pid,
+		Field:      "avatar",
+		Protection: domainupload.RefProtectionActive,
+		OwnerTitle: title,
+		OwnerHref:  href,
+	}, domainupload.ReferenceTarget{FileIDs: avatarIDs}, derefReason)
+
+	imageIDSet := make(map[shared.ID]struct{})
+	var imageIDs []shared.ID
+	for _, loc := range p.Localizations() {
+		for _, img := range loc.Images() {
+			if _, ok := imageIDSet[img.FileID()]; !ok {
+				imageIDSet[img.FileID()] = struct{}{}
+				imageIDs = append(imageIDs, img.FileID())
+			}
+		}
+		_ = s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+			OwnerType:  domainupload.RefOwnerPersona,
+			OwnerID:    pid,
+			Field:      "content_" + loc.Locale(),
+			Protection: domainupload.RefProtectionActive,
+			OwnerTitle: title,
+			OwnerHref:  href,
+		}, domainupload.ReferenceTarget{Texts: []string{loc.ContentMD(), loc.ContentHTML()}}, derefReason)
+	}
+	_ = s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerPersona,
+		OwnerID:    pid,
+		Field:      "images",
+		Protection: domainupload.RefProtectionActive,
+		OwnerTitle: title,
+		OwnerHref:  href,
+	}, domainupload.ReferenceTarget{FileIDs: imageIDs}, derefReason)
 }
 
 // Create 创建带空默认语言版本的人设档案。
@@ -127,6 +189,7 @@ func (s *Service) Save(ctx context.Context, input SaveInput) (DetailDTO, error) 
 	if err != nil {
 		return DetailDTO{}, err
 	}
+	s.syncPersonaRefs(ctx, saved, "人设档案更新")
 	return toDetailDTO(saved, savedAssets, active)
 }
 
@@ -175,7 +238,7 @@ func (s *Service) Delete(ctx context.Context, input VersionInput) error {
 	if err != nil {
 		return err
 	}
-	return s.uow.Do(ctx, func(tx Transaction) error {
+	if err := s.uow.Do(ctx, func(tx Transaction) error {
 		persona, findErr := tx.Personas().FindByIDForUpdate(ctx, personaID)
 		if findErr != nil {
 			return findErr
@@ -203,7 +266,13 @@ func (s *Service) Delete(ctx context.Context, input VersionInput) error {
 			}
 		}
 		return nil
-	})
+	}); err != nil {
+		return err
+	}
+	if s.mediaRefs != nil {
+		_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerPersona, personaID.String(), "人设档案删除")
+	}
+	return nil
 }
 
 // GetActive 返回按请求语言匹配后的当前人设公开投影。
