@@ -60,20 +60,32 @@ func buildFileLookupIndex(files []model.File) *fileLookupIndex {
 		byBaseName: make(map[string][]uuid.UUID, len(files)),
 		allIDs:     make([]uuid.UUID, 0, len(files)),
 	}
+	addBaseName := func(raw string, id uuid.UUID) {
+		base := strings.ToLower(path.Base(raw))
+		if base == "" || base == "." || base == "/" {
+			return
+		}
+		ids := idx.byBaseName[base]
+		if len(ids) >= 2 {
+			return
+		}
+		if len(ids) == 1 && ids[0] == id {
+			return
+		}
+		idx.byBaseName[base] = append(ids, id)
+	}
 	for _, f := range files {
 		idx.byID[f.ID] = f
 		idx.allIDs = append(idx.allIDs, f.ID)
 		if f.URL != "" {
 			idx.byURL[f.URL] = f.ID
-			base := strings.ToLower(path.Base(f.URL))
-			idx.byBaseName[base] = append(idx.byBaseName[base], f.ID)
+			addBaseName(f.URL, f.ID)
 		}
 		if f.Thumbnail != "" {
 			idx.byURL[f.Thumbnail] = f.ID
 		}
 		if f.OriginalName != "" {
-			base := strings.ToLower(path.Base(f.OriginalName))
-			idx.byBaseName[base] = append(idx.byBaseName[base], f.ID)
+			addBaseName(f.OriginalName, f.ID)
 		}
 	}
 	return idx

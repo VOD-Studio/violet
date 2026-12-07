@@ -474,4 +474,39 @@ func TestMediaReferenceReviewRegressions(t *testing.T) {
 		assert.Equal(t, 0, storedA.RefCount(), "陈旧扫描不得复活已替换的旧封面 A")
 		assert.Equal(t, 1, storedB.RefCount(), "跨快照在途事务提交的新引用 B 必须保留")
 	})
+
+	t.Run("同名原始文件名与URL不会误判歧义导致候选保护失效", func(t *testing.T) {
+		db := setupIntegrationDB(t)
+		ctx := context.Background()
+		ownerID := preseedAuthor(t, db)
+		files := NewFileRepository(db)
+		refRepo := NewMediaReferenceRepository(db, "/uploads/")
+
+		fileID := domainshared.NewID()
+		f, err := domainupload.NewFile(fileID, ownerID, domainupload.PurposePost, "unique-legacy.webp", "/tmp/unique-legacy.webp", "/uploads/post/2026/01/01/unique-legacy.webp", 1024, "image/webp", "hash-ul")
+		require.NoError(t, err)
+		require.NoError(t, files.Save(ctx, f))
+
+		require.NoError(t, db.Create(&model.Post{
+			ID:        domainshared.NewID().UUID(),
+			Title:     "旧路径引用文章",
+			Slug:      "legacy-basename-post",
+			ContentMD: "![旧图](https://cdn.example.com/uploads/old-dir/unique-legacy.webp)",
+			Status:    "published",
+			AuthorID:  ownerID.UUID(),
+		}).Error)
+
+		audit, err := refRepo.ReconcileAll(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, domainupload.AuditStatusCompleted, audit.Status)
+
+		unresolved, err := refRepo.ListUnresolvedByFileID(ctx, fileID)
+		require.NoError(t, err)
+		require.Len(t, unresolved, 1, "同一文件的 URL 与 OriginalName 共享 basename 时应唯一命中候选")
+
+		blocked, err := refRepo.SoftDeleteIfUnreferenced(ctx, fileID, nil)
+		require.Error(t, err)
+		require.NotNil(t, blocked, "命中唯一未归一候选时必须拦截软删")
+	})
+
 }
