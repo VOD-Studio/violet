@@ -1,36 +1,46 @@
 import { adminNavigationRootKey } from "@entities/admin-stats/api/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import type { BatchUpdateCommentsRequest, CommentListQuery } from "../model/types";
+import type {
+	AdminReplyRequest,
+	BatchUpdateCommentsRequest,
+	BlacklistCommentAuthorRequest,
+	CommentListQuery,
+	CommentType,
+} from "../model/types";
 import * as api from "./client";
 import { commentKeys } from "./keys";
 
-/** useAllComments - 全部评论列表 hook（按状态筛选，服务端分页） */
 export const useAllComments = (query: CommentListQuery = {}) =>
 	useQuery({
 		queryKey: commentKeys.list(query),
 		queryFn: () => api.listAllComments(query),
 	});
 
-/** usePendingCommentCount - 待审核评论数量 hook（徽标用） */
 export const usePendingCommentCount = () =>
 	useQuery({
 		queryKey: commentKeys.pendingCount(),
 		queryFn: () => api.countPendingComments(),
 	});
 
-/** 评论变更后失效全部列表 + 待审核计数 */
+export const useCommentCounts = (type?: CommentType) =>
+	useQuery({
+		queryKey: commentKeys.counts(type),
+		queryFn: () => api.countCommentsByStatus(type),
+	});
+
+/** 评论状态变更后失效列表、各状态计数与侧栏导航角标。 */
 const useInvalidateComments = () => {
 	const qc = useQueryClient();
 	return () => {
 		qc.invalidateQueries({ queryKey: commentKeys.lists() });
+		qc.invalidateQueries({ queryKey: commentKeys.countsRoot() });
 		qc.invalidateQueries({ queryKey: commentKeys.pending() });
 		qc.invalidateQueries({ queryKey: commentKeys.pendingCount() });
 		void qc.invalidateQueries({ queryKey: adminNavigationRootKey });
 	};
 };
 
-/** useApproveComment - 审核通过单条评论 */
 export const useApproveComment = () => {
 	const invalidate = useInvalidateComments();
 	return useMutation({
@@ -43,7 +53,6 @@ export const useApproveComment = () => {
 	});
 };
 
-/** useMarkCommentSpam - 标记单条评论为垃圾 */
 export const useMarkCommentSpam = () => {
 	const invalidate = useInvalidateComments();
 	return useMutation({
@@ -56,7 +65,6 @@ export const useMarkCommentSpam = () => {
 	});
 };
 
-/** useDeleteComment - 删除单条评论 */
 export const useDeleteComment = () => {
 	const invalidate = useInvalidateComments();
 	return useMutation({
@@ -69,7 +77,6 @@ export const useDeleteComment = () => {
 	});
 };
 
-/** useBatchUpdateComments - 批量更新评论状态 */
 export const useBatchUpdateComments = () => {
 	const invalidate = useInvalidateComments();
 	return useMutation({
@@ -81,3 +88,32 @@ export const useBatchUpdateComments = () => {
 		onError: (e: Error) => toast.error(`批量操作失败：${e.message}`),
 	});
 };
+
+/**
+ * 管理员在审核工作台回复评论（可选同步将父评论置为 approved）。
+ */
+export const useAdminReplyComment = () => {
+	const invalidate = useInvalidateComments();
+	return useMutation({
+		mutationFn: ({ id, body }: { id: string; body: AdminReplyRequest }) =>
+			api.replyAdminComment(id, body),
+		onSuccess: (res) => {
+			invalidate();
+			toast.success(res.parent_approved ? "已回复并审核通过" : "回复已发表");
+		},
+		onError: (e: Error) => toast.error(`回复失败：${e.message}`),
+	});
+};
+
+/**
+ * 将当前评论作者标识一键加入内容风控黑名单。
+ */
+export const useBlacklistCommentAuthor = () =>
+	useMutation({
+		mutationFn: ({ id, body }: { id: string; body: BlacklistCommentAuthorRequest }) =>
+			api.blacklistCommentAuthor(id, body),
+		onSuccess: () => {
+			toast.success("已加入内容风控黑名单");
+		},
+		onError: (e: Error) => toast.error(`拉黑失败：${e.message}`),
+	});
