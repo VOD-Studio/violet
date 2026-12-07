@@ -10,14 +10,11 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/redis/go-redis/v9"
 	"github.com/rs/zerolog/log"
 
 	domain "violet-api/internal/domain/moderation"
 	"violet-api/internal/domain/shared"
 )
-
-const reloadChannel = "violet:moderation:reload"
 
 // 仅登记已在业务提交路径调用 Guard 的场景，领域默认值不代表业务已接入。
 var connectedScenes = []domain.Scene{domain.SceneComment}
@@ -25,6 +22,14 @@ var connectedScenes = []domain.Scene{domain.SceneComment}
 // Guard 供业务模块依赖的极薄内容风控端口。
 type Guard interface {
 	Check(ctx context.Context, in domain.CheckInput) (domain.Decision, error)
+}
+
+// ReloadNotifier 跨实例内容风控规则热刷新通知端口，屏蔽具体消息传输实现（如 Redis Pub/Sub）。
+type ReloadNotifier interface {
+	// Publish 广播一次规则变更信号，通知其他实例刷新本地内存快照。
+	Publish(ctx context.Context) error
+	// Subscribe 持续监听规则变更广播并在每次收到信号时调用 onReload，直至 ctx 取消或底层通道关闭。
+	Subscribe(ctx context.Context, onReload func())
 }
 
 // ScenePolicyView 带场景元信息的策略响应视图，供后台渲染合法动作下拉项。
@@ -92,21 +97,25 @@ type UpdateBlacklistInput struct {
 // Service 内容风控应用服务，同时实现 Guard 端口与后台规则管理用例。
 type Service struct {
 	repo     domain.Repository
-	rdb      *redis.Client
+	notifier ReloadNotifier
 	snapshot atomic.Pointer[domain.Snapshot]
 }
 
-// NewService 构造内容风控服务并加载初始内存快照。
-func NewService(ctx context.Context, repo domain.Repository, rdb *redis.Client) *Service {
-	s := &Service{repo: repo, rdb: rdb}
+// NewService 构造内容风控服务并加载初始内存快照；notifier 为 nil 时仅在本实例内热刷新。
+func NewService(ctx context.Context, repo domain.Repository, notifier ReloadNotifier) *Service {
+	s := &Service{repo: repo, notifier: notifier}
 	s.snapshot.Store(domain.NewSnapshot(nil, domain.BuiltinTerms(), nil))
 	if repo != nil {
 		if err := s.Reload(ctx); err != nil {
 			log.Warn().Err(err).Msg("初始化内容风控快照失败，暂用内置默认策略兜底")
 		}
 	}
-	if rdb != nil && repo != nil {
-		go s.subscribeReload(ctx)
+	if notifier != nil && repo != nil {
+		go notifier.Subscribe(ctx, func() {
+			if err := s.Reload(ctx); err != nil {
+				log.Warn().Err(err).Msg("响应内容风控广播刷新失败")
+			}
+		})
 	}
 	return s
 }
@@ -153,28 +162,9 @@ func (s *Service) reloadAndBroadcast(ctx context.Context) {
 	if err := s.Reload(ctx); err != nil {
 		log.Warn().Err(err).Msg("刷新本地内容风控快照失败")
 	}
-	if s.rdb != nil {
-		if err := s.rdb.Publish(ctx, reloadChannel, "1").Err(); err != nil {
+	if s.notifier != nil {
+		if err := s.notifier.Publish(ctx); err != nil {
 			log.Warn().Err(err).Msg("广播内容风控快照刷新失败")
-		}
-	}
-}
-
-func (s *Service) subscribeReload(ctx context.Context) {
-	pubsub := s.rdb.Subscribe(ctx, reloadChannel)
-	defer func() { _ = pubsub.Close() }()
-	ch := pubsub.Channel()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case _, ok := <-ch:
-			if !ok {
-				return
-			}
-			if err := s.Reload(ctx); err != nil {
-				log.Warn().Err(err).Msg("响应内容风控广播刷新失败")
-			}
 		}
 	}
 }

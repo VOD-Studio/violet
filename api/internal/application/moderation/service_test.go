@@ -3,7 +3,9 @@ package moderation_test
 import (
 	"context"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -161,4 +163,70 @@ func TestService_CSVRestoresDisabledTermsAndProvenance(t *testing.T) {
 	decision, err := restored.Check(ctx, domain.CheckInput{Scene: domain.SceneComment, Fields: map[string]string{"body": "样张"}})
 	require.NoError(t, err)
 	assert.Equal(t, domain.ActionAllow, decision.Action)
+}
+
+type fakeReloadNotifier struct {
+	published atomic.Int32
+	ch        chan struct{}
+}
+
+func (f *fakeReloadNotifier) Publish(_ context.Context) error {
+	f.published.Add(1)
+	return nil
+}
+
+func (f *fakeReloadNotifier) Subscribe(ctx context.Context, onReload func()) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case _, ok := <-f.ch:
+			if !ok {
+				return
+			}
+			onReload()
+		}
+	}
+}
+
+func TestService_UsesReloadNotifierPortForPublishAndSubscribe(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "mod_notifier.db")), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Silent),
+	})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&model.ModerationScenePolicy{}, &model.ModerationTerm{}, &model.ModerationBlacklist{}))
+	t.Cleanup(func() {
+		if sqlDB, err := db.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+
+	repo := gormrepo.NewModerationRepository(db)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	notifierA := &fakeReloadNotifier{ch: make(chan struct{}, 1)}
+	notifierB := &fakeReloadNotifier{ch: make(chan struct{}, 1)}
+	svcA := appmod.NewService(ctx, repo, notifierA)
+	svcB := appmod.NewService(ctx, repo, notifierB)
+
+	// 实例 A 新增词条后应通过端口广播一次，不直接耦合 Redis
+	_, err = svcA.CreateTerm(ctx, appmod.CreateTermInput{
+		Kind:     domain.TermKindWord,
+		Pattern:  "跨实例热刷词",
+		Category: domain.CategoryAd,
+		Severity: domain.SeverityBlock,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, int32(1), notifierA.published.Load())
+
+	// 模拟广播到达实例 B，实例 B 自动刷新快照并拦截该词
+	notifierB.ch <- struct{}{}
+	require.Eventually(t, func() bool {
+		d, checkErr := svcB.Check(ctx, domain.CheckInput{
+			Scene:  domain.SceneComment,
+			Fields: map[string]string{"body": "包含跨实例热刷词的内容"},
+		})
+		return checkErr == nil && d.Action == domain.ActionBlock
+	}, 2*time.Second, 10*time.Millisecond)
 }

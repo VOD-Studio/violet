@@ -7,6 +7,7 @@ import (
 	"gorm.io/gorm"
 
 	appmod "violet-api/internal/application/moderation"
+	inframod "violet-api/internal/infrastructure/moderation"
 	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
 	moderationhttp "violet-api/internal/interfaces/http/handler/moderation"
 )
@@ -19,7 +20,11 @@ type ModerationContainer struct {
 
 func NewModerationContainer(ctx context.Context, db *gorm.DB, rdb *redis.Client) *ModerationContainer {
 	repo := gormrepo.NewModerationRepository(db)
-	svc := appmod.NewService(ctx, repo, rdb)
+	var notifier appmod.ReloadNotifier
+	if rdb != nil {
+		notifier = inframod.NewRedisReloadNotifier(rdb)
+	}
+	svc := appmod.NewService(ctx, repo, notifier)
 	return &ModerationContainer{
 		Service: svc,
 		Handler: moderationhttp.NewHandler(svc),
