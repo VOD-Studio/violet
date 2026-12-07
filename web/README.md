@@ -173,7 +173,7 @@ SSR 通过 `/auth/session` 只读探活，不续期、不写 Cookie。客户端�
 | 明暗外观切换 | `features/appearance`，SSR 与 cookie 桥接在 `shared/` |
 | 主题切换 | `features/theme-switcher`，预设、偏好解析与 SSR 在 `shared/` |
 | 四季装饰与图层控制 | `features/seasonal-decor`，入口在 `theme-switcher` 与命令面板 |
-| 管理后台 | `features/admin-*`，公共后台布局与表格在 `admin-layout` / `admin-shared` |
+| 管理后台 | `features/admin-*`（含内容风控 `admin-moderation`），公共后台布局与表格在 `admin-layout` / `admin-shared` |
 | 运行策略与代码执行 | `entities/runtime-policy`、`entities/code-runner`、`features/admin-settings` |
 | 公开站点身份模型与查询 | `entities/site-identity` |
 | 首页与阅读页组合 | `widgets/` |

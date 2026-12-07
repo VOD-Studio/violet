@@ -27,6 +27,7 @@ import {
 	ScrollText,
 	Settings2,
 	Shield,
+	ShieldAlert,
 	SlidersHorizontal,
 	Smile,
 	Tag,
@@ -144,9 +145,10 @@ const catalog: readonly CatalogSection[] = [
 		label: "互动",
 		icon: MessagesSquare,
 		entries: [
-			link("评论", MessageSquare, page("/admin/comments", "评论审核", "comment:view")),
+			link("评论", MessageSquare, page("/admin/comments", "评论", "comment:view")),
 			link("友链", Link2, page("/admin/friend-links", "友链管理", "friendlink:view")),
 			link("公告", Megaphone, page("/admin/announcements", "公告管理", "announcement:view")),
+			link("内容风控", ShieldAlert, page("/admin/moderation", "内容风控", "moderation:view")),
 		],
 	},
 	{
