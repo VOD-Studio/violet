@@ -28,8 +28,8 @@ type Guard interface {
 type ReloadNotifier interface {
 	// Publish 广播一次规则变更信号，通知其他实例刷新本地内存快照。
 	Publish(ctx context.Context) error
-	// Subscribe 持续监听规则变更广播并在每次收到信号时调用 onReload，直至 ctx 取消或底层通道关闭。
-	Subscribe(ctx context.Context, onReload func())
+	// Subscribe 同步确认底层订阅建立完成后启动后台监听，每次收到信号时调用 onReload，直至 ctx 取消或通道关闭。
+	Subscribe(ctx context.Context, onReload func()) error
 }
 
 // ScenePolicyView 带场景元信息的策略响应视图，供后台渲染合法动作下拉项。
@@ -102,20 +102,24 @@ type Service struct {
 }
 
 // NewService 构造内容风控服务并加载初始内存快照；notifier 为 nil 时仅在本实例内热刷新。
+//
+// 启动时必须先确认跨实例订阅就绪再执行首次 Reload，防止两步之间的并发规则变更广播丢失。
 func NewService(ctx context.Context, repo domain.Repository, notifier ReloadNotifier) *Service {
 	s := &Service{repo: repo, notifier: notifier}
 	s.snapshot.Store(domain.NewSnapshot(nil, domain.BuiltinTerms(), nil))
+	if notifier != nil && repo != nil {
+		if err := notifier.Subscribe(ctx, func() {
+			if err := s.Reload(ctx); err != nil {
+				log.Warn().Err(err).Msg("响应内容风控广播刷新失败")
+			}
+		}); err != nil {
+			log.Warn().Err(err).Msg("订阅内容风控广播失败，本实例暂不接收跨实例热刷新通知")
+		}
+	}
 	if repo != nil {
 		if err := s.Reload(ctx); err != nil {
 			log.Warn().Err(err).Msg("初始化内容风控快照失败，暂用内置默认策略兜底")
 		}
-	}
-	if notifier != nil && repo != nil {
-		go notifier.Subscribe(ctx, func() {
-			if err := s.Reload(ctx); err != nil {
-				log.Warn().Err(err).Msg("响应内容风控广播刷新失败")
-			}
-		})
 	}
 	return s
 }

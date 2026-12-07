@@ -28,20 +28,27 @@ func (n *RedisReloadNotifier) Publish(ctx context.Context) error {
 	return n.rdb.Publish(ctx, n.channel, "1").Err()
 }
 
-// Subscribe 持续监听规则刷新广播并在收到消息时触发回调，直至 ctx 取消或连接关闭。
-func (n *RedisReloadNotifier) Subscribe(ctx context.Context, onReload func()) {
+// Subscribe 同步等待 Redis 订阅确认就绪后再启动后台消费循环，避免启动窗口漏收广播。
+func (n *RedisReloadNotifier) Subscribe(ctx context.Context, onReload func()) error {
 	pubsub := n.rdb.Subscribe(ctx, n.channel)
-	defer func() { _ = pubsub.Close() }()
-	ch := pubsub.Channel()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case _, ok := <-ch:
-			if !ok {
-				return
-			}
-			onReload()
-		}
+	if _, err := pubsub.Receive(ctx); err != nil {
+		_ = pubsub.Close()
+		return err
 	}
+	ch := pubsub.Channel()
+	go func() {
+		defer func() { _ = pubsub.Close() }()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case _, ok := <-ch:
+				if !ok {
+					return
+				}
+				onReload()
+			}
+		}
+	}()
+	return nil
 }

@@ -166,8 +166,9 @@ func TestService_CSVRestoresDisabledTermsAndProvenance(t *testing.T) {
 }
 
 type fakeReloadNotifier struct {
-	published atomic.Int32
-	ch        chan struct{}
+	published    atomic.Int32
+	onSubscribed func()
+	ch           chan struct{}
 }
 
 func (f *fakeReloadNotifier) Publish(_ context.Context) error {
@@ -175,18 +176,69 @@ func (f *fakeReloadNotifier) Publish(_ context.Context) error {
 	return nil
 }
 
-func (f *fakeReloadNotifier) Subscribe(ctx context.Context, onReload func()) {
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case _, ok := <-f.ch:
-			if !ok {
-				return
-			}
-			onReload()
-		}
+func (f *fakeReloadNotifier) Subscribe(ctx context.Context, onReload func()) error {
+	if f.onSubscribed != nil {
+		f.onSubscribed()
 	}
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case _, ok := <-f.ch:
+				if !ok {
+					return
+				}
+				onReload()
+			}
+		}
+	}()
+	return nil
+}
+
+type orderRecordingRepo struct {
+	domain.Repository
+	onFirstRead func()
+	readOnce    atomic.Bool
+}
+
+func (r *orderRecordingRepo) ListScenePolicies(ctx context.Context) ([]domain.ScenePolicy, error) {
+	if r.onFirstRead != nil && r.readOnce.CompareAndSwap(false, true) {
+		r.onFirstRead()
+	}
+	return r.Repository.ListScenePolicies(ctx)
+}
+
+func TestService_SubscribesBeforeLoadingInitialSnapshot(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "mod_order.db")), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Silent),
+	})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&model.ModerationScenePolicy{}, &model.ModerationTerm{}, &model.ModerationBlacklist{}))
+	t.Cleanup(func() {
+		if sqlDB, err := db.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+
+	var order []string
+	repo := &orderRecordingRepo{
+		Repository: gormrepo.NewModerationRepository(db),
+		onFirstRead: func() {
+			order = append(order, "initial_reload")
+		},
+	}
+	notifier := &fakeReloadNotifier{
+		ch: make(chan struct{}, 1),
+		onSubscribed: func() {
+			order = append(order, "subscribe_confirmed")
+		},
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	_ = appmod.NewService(ctx, repo, notifier)
+	assert.Equal(t, []string{"subscribe_confirmed", "initial_reload"}, order, "必须先确认订阅就绪再加载初始快照")
 }
 
 func TestService_UsesReloadNotifierPortForPublishAndSubscribe(t *testing.T) {
