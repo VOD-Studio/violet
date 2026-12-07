@@ -1,0 +1,253 @@
+package gorm
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	domainchat "violet-api/internal/domain/chat"
+	domainshared "violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
+)
+
+func TestMediaReferenceReconcileIdempotentAndOrphanPreview(t *testing.T) {
+	db := setupIntegrationDB(t)
+	ctx := context.Background()
+	ownerID := preseedAuthor(t, db)
+	files := NewFileRepository(db)
+	refRepo := NewMediaReferenceRepository(db, "/uploads/")
+
+	// 准备 6 个素材：
+	// 1. 文章封面 + 历史版本持有
+	// 2. 聊天 Bot 头像持有
+	// 3. 超期零引用（45 天前上传）→ 核对前应为 undetermined，核对后应为 eligible
+	// 4. 保护期内零引用（5 天前上传）→ 核对后应为 protected
+	// 5. 外链形式 URL 疑似引用 → 核对后应为 undetermined
+	// 6. 普通删除目标（先被引用后解除）
+	mkFile := func(name, url string, size int64, ageDays int) *domainupload.File {
+		id := domainshared.NewID()
+		f, err := domainupload.NewFile(id, ownerID, domainupload.PurposeMaterial, name, "/tmp/"+name, url, size, "image/webp", "hash-"+id.String()[:8])
+		require.NoError(t, err)
+		require.NoError(t, files.Save(ctx, f))
+		if ageDays > 0 {
+			ts := time.Now().AddDate(0, 0, -ageDays)
+			require.NoError(t, db.Model(&model.File{}).Where("id = ?", id.UUID()).Update("created_at", ts).Error)
+		}
+		return f
+	}
+
+	fPost := mkFile("dukuroad-cover.webp", "/uploads/post/2026/01/01/dukuroad-cover.webp", 3200, 40)
+	fBot := mkFile("rua-avatar.webp", "/uploads/avatar/2026/01/01/rua-avatar.webp", 1500, 40)
+	fEligible := mkFile("old-unused.webp", "/uploads/material/2026/01/01/old-unused.webp", 4096, 45)
+	fProtected := mkFile("recent-unused.webp", "/uploads/material/2026/05/01/recent-unused.webp", 2048, 5)
+	fUnresolved := mkFile("fog-lake.webp", "/uploads/post/2026/01/01/fog-lake.webp", 1024, 50)
+
+	// 核对未完成前：禁止将零引用素材判为可清理
+	preAudit, err := refRepo.PreviewOrphans(ctx, domainupload.OrphanPreviewFilter{ProtectionDays: 30}, domainshared.PageQuery{Page: 1, Limit: 50})
+	require.NoError(t, err)
+	assert.Nil(t, preAudit.Audit)
+	assert.Equal(t, 0, preAudit.Summary.EligibleCount, "未完成核对前绝不能有可清理候选")
+	assert.Equal(t, 5, preAudit.Summary.UndeterminedCount)
+
+	// 插入文章 + 可恢复历史版本 + 带外链形式 URL 的正文
+	postID := domainshared.NewID()
+	require.NoError(t, db.Create(&model.Post{
+		ID:         postID.UUID(),
+		Title:      "独库公路，六天",
+		Slug:       "duku-road",
+		CoverImage: fPost.URL() + "?crop=0,0,100,100",
+		ContentMD:  "![正文](https://cdn.example.com" + fUnresolved.URL() + ") 和 ![外链](https://images.unsplash.com/photo-1.jpg)",
+		Status:     "published",
+		AuthorID:   ownerID.UUID(),
+	}).Error)
+	require.NoError(t, db.Create(&model.PostVersion{
+		ID:         domainshared.NewID().UUID(),
+		PostID:     postID.UUID(),
+		Title:      "独库公路，六天",
+		CoverImage: fPost.URL(),
+		ContentMD:  "历史正文",
+		Tags:       "[]",
+		EditorID:   ownerID.UUID(),
+	}).Error)
+
+	// 插入 Bot 引用 fBot
+	bot, _, err := domainchat.NewBot(domainshared.NewID(), ownerID, "Rua", func() *domainshared.ID { id := fBot.ID(); return &id }(), time.Now())
+	require.NoError(t, err)
+	require.NoError(t, NewBotRepository(db, testTokenBox(t)).Save(ctx, bot))
+
+	// 第 1 次全站回填核对
+	audit1, err := refRepo.ReconcileAll(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, domainupload.AuditStatusCompleted, audit1.Status)
+	assert.Empty(t, audit1.FailedSources)
+	assert.Equal(t, 3, audit1.TotalReferences, "文章封面 + 文章历史版本 + Bot 头像 = 3 处引用")
+	assert.Equal(t, 1, audit1.UnresolvedCount, "应捕获外链形式的本地路径")
+
+	// 第 2 次重复回填核对：严格幂等，不重复累计引用
+	audit2, err := refRepo.ReconcileAll(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, domainupload.AuditStatusCompleted, audit2.Status)
+	assert.Equal(t, 3, audit2.TotalReferences, "重复核对绝不重复累计引用")
+
+	storedPostFile, err := files.FindByID(ctx, fPost.ID())
+	require.NoError(t, err)
+	assert.Equal(t, 2, storedPostFile.RefCount(), "封面 + 历史版本共 2 处引用")
+	assert.NotNil(t, storedPostFile.RefVerifiedAt())
+
+	refs, err := refRepo.ListByFileID(ctx, fPost.ID())
+	require.NoError(t, err)
+	require.Len(t, refs, 2)
+	protections := []string{refs[0].Protection, refs[1].Protection}
+	assert.ElementsMatch(t, []string{domainupload.RefProtectionPublished, domainupload.RefProtectionHistory}, protections)
+
+	// 核对后孤儿预览：验证三类分布与只读特性
+	preview, err := refRepo.PreviewOrphans(ctx, domainupload.OrphanPreviewFilter{ProtectionDays: 30}, domainshared.PageQuery{Page: 1, Limit: 50})
+	require.NoError(t, err)
+	assert.Equal(t, 1, preview.Summary.EligibleCount)
+	assert.Equal(t, int64(4096), preview.Summary.EligibleBytes)
+	assert.Equal(t, 1, preview.Summary.ProtectedCount)
+	assert.Equal(t, int64(2048), preview.Summary.ProtectedBytes)
+	assert.Equal(t, 1, preview.Summary.UndeterminedCount)
+	assert.Equal(t, int64(1024), preview.Summary.UndeterminedBytes)
+
+	byFileID := make(map[string]domainupload.OrphanCandidate, len(preview.Items))
+	for _, it := range preview.Items {
+		byFileID[it.File.ID().String()] = it
+	}
+	assert.Equal(t, domainupload.OrphanStateEligible, byFileID[fEligible.ID().String()].State)
+	assert.Equal(t, domainupload.OrphanStateProtected, byFileID[fProtected.ID().String()].State)
+	assert.Greater(t, byFileID[fProtected.ID().String()].RemainingDays, 0)
+	assert.Equal(t, domainupload.OrphanStateUndetermined, byFileID[fUnresolved.ID().String()].State)
+	assert.Contains(t, byFileID[fUnresolved.ID().String()].Reason, "外链形式")
+	// 被引用的 fPost、fBot 绝不出现在孤儿候选中
+	_, hasPost := byFileID[fPost.ID().String()]
+	_, hasBot := byFileID[fBot.ID().String()]
+	assert.False(t, hasPost)
+	assert.False(t, hasBot)
+}
+
+func TestMediaReferenceAtomicConcurrencyBetweenSyncAndDeleteClaim(t *testing.T) {
+	db := setupIntegrationDB(t)
+	ctx := context.Background()
+	ownerID := preseedAuthor(t, db)
+	files := NewFileRepository(db)
+	refRepo := NewMediaReferenceRepository(db, "/uploads/")
+
+	for iter := 0; iter < 5; iter++ {
+		id := domainshared.NewID()
+		f, err := domainupload.NewFile(id, ownerID, domainupload.PurposeMaterial, "race.webp", "/tmp/race.webp", "/uploads/material/race-"+id.String()+".webp", 512, "image/webp", "h-"+id.String()[:8])
+		require.NoError(t, err)
+		require.NoError(t, files.Save(ctx, f))
+
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+		var claimErr, syncErr error
+
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			claimErr = refRepo.ClaimForDelete(ctx, id)
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			syncErr = refRepo.SyncOwnerField(ctx, domainupload.ReferenceSource{
+				OwnerType:  domainupload.RefOwnerPost,
+				OwnerID:    domainshared.NewID().String(),
+				Field:      "cover_image",
+				Protection: domainupload.RefProtectionDraft,
+				OwnerTitle: "并发测试文章",
+			}, domainupload.ReferenceTarget{
+				FileIDs: []domainshared.ID{id},
+			}, "测试解除")
+		}()
+
+		close(start)
+		wg.Wait()
+
+		// 两者必有一方明确失败，绝不同时成功
+		require.False(t, claimErr == nil && syncErr == nil, "并发清理占用与新增引用绝不能同时成功")
+		require.True(t, claimErr == nil || syncErr == nil, "并发竞争应有一方成功: claimErr=%v syncErr=%v", claimErr, syncErr)
+
+		stored, err := files.FindByID(ctx, id)
+		require.NoError(t, err)
+		refs, err := refRepo.ListByFileID(ctx, id)
+		require.NoError(t, err)
+
+		if claimErr == nil {
+			assert.Equal(t, domainupload.StatusDeleting, stored.Status())
+			assert.Empty(t, refs, "清理占用胜出时不得残留新引用")
+			assert.Equal(t, 0, stored.RefCount())
+		} else {
+			assert.Equal(t, domainupload.StatusReady, stored.Status())
+			assert.Len(t, refs, 1, "新增引用胜出时必须持久化引用且保持 ready")
+			assert.Equal(t, 1, stored.RefCount())
+		}
+	}
+}
+
+func TestMediaSoftDeleteBlocksWhenReferencedAndPreservesFileAfterDereference(t *testing.T) {
+	db := setupIntegrationDB(t)
+	ctx := context.Background()
+	ownerID := preseedAuthor(t, db)
+	files := NewFileRepository(db)
+	refRepo := NewMediaReferenceRepository(db, "/uploads/")
+
+	// 创建真实的隔离物理文件以验证普通删除路径与物理文件结果
+	tmpDir := t.TempDir()
+	diskPath := filepath.Join(tmpDir, "bot-avatar.webp")
+	require.NoError(t, os.WriteFile(diskPath, []byte("fake-webp-bytes"), 0o644))
+
+	fileID := domainshared.NewID()
+	f, err := domainupload.NewFile(fileID, ownerID, domainupload.PurposeAvatar, "bot-avatar.webp", diskPath, "/uploads/avatar/bot-avatar.webp", 15, "image/webp", "hash-bot")
+	require.NoError(t, err)
+	require.NoError(t, files.Save(ctx, f))
+
+	// 模拟 Bot 头像建立引用
+	botID := domainshared.NewID().String()
+	require.NoError(t, refRepo.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerChatBot,
+		OwnerID:    botID,
+		Field:      "avatar",
+		Protection: domainupload.RefProtectionActive,
+		OwnerTitle: "Rua",
+		OwnerHref:  "/admin/bots",
+	}, domainupload.ReferenceTarget{
+		FileIDs: []domainshared.ID{fileID},
+	}, ""))
+
+	// 在用期间删除必须失败，且错误明确指出持有来源「Rua」
+	blocked, err := refRepo.SoftDeleteIfUnreferenced(ctx, fileID, nil)
+	require.Error(t, err)
+	require.NotNil(t, blocked)
+	assert.Equal(t, 1, blocked.RefCount)
+	assert.Contains(t, err.Error(), "Rua")
+	assert.Contains(t, err.Error(), "Bot 头像")
+
+	// 物理文件与 DB 记录均完好无损
+	_, statErr := os.Stat(diskPath)
+	assert.NoError(t, statErr)
+
+	// 解除引用后删除：应进入 status=deleted 软删延迟清理态，不硬删唯一 DB 行也不立刻物理删除磁盘文件
+	require.NoError(t, refRepo.ClearOwner(ctx, domainupload.RefOwnerChatBot, botID, "Bot 头像清除"))
+	blocked, err = refRepo.SoftDeleteIfUnreferenced(ctx, fileID, nil)
+	require.NoError(t, err)
+	assert.Nil(t, blocked)
+
+	stored, err := files.FindByID(ctx, fileID)
+	require.NoError(t, err, "软删后 DB 记录必须保留供延迟清理追踪")
+	assert.Equal(t, domainupload.StatusDeleted, stored.Status())
+	assert.NotNil(t, stored.DeletedAt())
+	assert.NotNil(t, stored.LastDereferencedAt())
+	assert.Equal(t, "Bot 头像清除", stored.LastDereferencedReason())
+	_, statErr = os.Stat(diskPath)
+	assert.NoError(t, statErr, "普通删除不提前永久删物理文件，留待延迟清理阶段")
+}

@@ -24,6 +24,8 @@ type MediaContainer struct {
 	EmojiService *appmedia.EmojiService
 	// UploadService 供其他模块（series AI 封面）复用上传落盘管线。
 	UploadService *appmedia.UploadService
+	// ReferenceService 供全站内容拥有模块维护素材权威引用与后台孤儿预览。
+	ReferenceService *appmedia.ReferenceService
 }
 
 // NewMediaContainer 装配 emoji/upload DDD 模块。
@@ -38,6 +40,7 @@ func NewMediaContainer(db *gorm.DB, redisClient *redis.Client, cfg *config.Confi
 	emojiRepo := gormrepo.NewEmojiGroupRepository(db)
 	fileRepo := gormrepo.NewFileRepository(db)
 	sessionRepo := gormrepo.NewUploadSessionRepository(db)
+	refRepo := gormrepo.NewMediaReferenceRepository(db, urlPrefix)
 	localStorage := storage.NewLocalStorage(uploadRoot, urlPrefix)
 
 	emojiSeedService := infraemoji.NewEmojiSeedService(emojiRepo, emojiDir, urlPrefix, cfg.BilibiliCookie, cfg.BilibiliAPIType)
@@ -45,12 +48,15 @@ func NewMediaContainer(db *gorm.DB, redisClient *redis.Client, cfg *config.Confi
 
 	emojiSvc := appmedia.NewEmojiService(emojiRepo, emojiDir, urlPrefix, emojiSeedService, refetchStatusStore)
 	processor := infrapimage.NewProcessor(uploadRoot, urlPrefix, policies, encoder)
-	uploadSvc := appmedia.NewUploadService(fileRepo, sessionRepo, localStorage, processor, chunkDir, uploadRoot, urlPrefix)
+	uploadSvc := appmedia.NewUploadService(fileRepo, sessionRepo, localStorage, processor, chunkDir, uploadRoot, urlPrefix).
+		WithReferences(refRepo)
+	refSvc := appmedia.NewReferenceService(fileRepo, refRepo)
 
 	return &MediaContainer{
-		MediaHandler:     mediahttp.NewHandler(emojiSvc, uploadSvc),
+		MediaHandler:     mediahttp.NewHandler(emojiSvc, uploadSvc).WithReferenceService(refSvc),
 		EmojiSeedService: emojiSeedService,
 		EmojiService:     emojiSvc,
 		UploadService:    uploadSvc,
+		ReferenceService: refSvc,
 	}
 }

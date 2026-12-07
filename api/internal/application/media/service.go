@@ -482,30 +482,43 @@ var allowedUploadTypes = map[string]string{
 
 // FileDTO 文件读模型
 type FileDTO struct {
-	ID           string `json:"id"`
-	OwnerID      string `json:"owner_id"`
-	Purpose      string `json:"purpose"`
-	OriginalName string `json:"original_name"`
-	URL          string `json:"url"`
-	Size         int64  `json:"size"`
-	MimeType     string `json:"mime_type"`
-	Thumbnail    string `json:"thumbnail"`
-	Status       string `json:"status"`
-	AltText      string `json:"alt_text"`
-	Category     string `json:"category"`
-	CreatedAt    string `json:"created_at"`
-	UpdatedAt    string `json:"updated_at"`
+	ID                     string  `json:"id"`
+	OwnerID                string  `json:"owner_id"`
+	Purpose                string  `json:"purpose"`
+	OriginalName           string  `json:"original_name"`
+	URL                    string  `json:"url"`
+	Size                   int64   `json:"size"`
+	MimeType               string  `json:"mime_type"`
+	Width                  *int    `json:"width,omitempty"`
+	Height                 *int    `json:"height,omitempty"`
+	Thumbnail              string  `json:"thumbnail"`
+	Status                 string  `json:"status"`
+	RefCount               int     `json:"ref_count"`
+	RefVerifiedAt          *string `json:"ref_verified_at,omitempty"`
+	LastDereferencedAt     *string `json:"last_dereferenced_at,omitempty"`
+	LastDereferencedReason string  `json:"last_dereferenced_reason,omitempty"`
+	AltText                string  `json:"alt_text"`
+	Category               string  `json:"category"`
+	CreatedAt              string  `json:"created_at"`
+	UpdatedAt              string  `json:"updated_at"`
 }
 
 // UploadService 文件上传用例服务
 type UploadService struct {
 	fileRepo    domainupload.FileRepository
 	sessionRepo domainupload.UploadSessionRepository
+	refRepo     domainupload.ReferenceRepository
 	storage     domainupload.ChunkStorage
 	processor   domainupload.ImageProcessor
 	chunkDir    string
 	uploadDir   string // 上传根目录（缩略图等直写路径用）
 	urlPrefix   string // 上传 URL 前缀
+}
+
+// WithReferences 注入权威引用仓储，用于删除前原子复核持有来源并返回可定位冲突原因。
+func (s *UploadService) WithReferences(refRepo domainupload.ReferenceRepository) *UploadService {
+	s.refRepo = refRepo
+	return s
 }
 
 // NewUploadService 构造上传服务。
@@ -849,15 +862,35 @@ func (s *UploadService) ListByOwner(ctx context.Context, ownerID string, in List
 	return s.listPage(ctx, filter, q)
 }
 
-// DeleteFile 删除文件（需引用计数为 0）
+// DeleteFile 后台删除文件（原子检查引用与状态，无引用时进入软删延迟清理态）。
 func (s *UploadService) DeleteFile(ctx context.Context, id string) error {
+	return s.deleteFile(ctx, id, nil)
+}
+
+// DeleteFileForOwner 普通用户删除本人上传的文件（校验归属并原子检查引用）。
+func (s *UploadService) DeleteFileForOwner(ctx context.Context, id, callerID string) error {
+	cid, err := shared.ParseID(callerID)
+	if err != nil {
+		return shared.BadRequest("无效的调用者 ID")
+	}
+	return s.deleteFile(ctx, id, &cid)
+}
+
+func (s *UploadService) deleteFile(ctx context.Context, id string, ownerCheck *shared.ID) error {
 	fid, err := shared.ParseID(id)
 	if err != nil {
+		return err
+	}
+	if s.refRepo != nil {
+		_, err := s.refRepo.SoftDeleteIfUnreferenced(ctx, fid, ownerCheck)
 		return err
 	}
 	f, err := s.fileRepo.FindByID(ctx, fid)
 	if err != nil {
 		return err
+	}
+	if ownerCheck != nil && !f.OwnerID().Equal(*ownerCheck) {
+		return shared.Forbidden("无权删除他人上传的素材")
 	}
 	if !f.CanPhysicallyDelete() {
 		return domainupload.ErrFileInUse
@@ -879,29 +912,81 @@ func (s *UploadService) GetFile(ctx context.Context, id string) (*FileDTO, error
 	return &dto, nil
 }
 
-// BatchDeleteFiles 批量删除文件（软删除，返回成功删除数）
-func (s *UploadService) BatchDeleteFiles(ctx context.Context, ids []string) (int, error) {
-	if len(ids) == 0 {
-		return 0, shared.BadRequest("文件 ID 列表不能为空")
+// BatchDeleteFiles 后台批量删除文件（软删除，返回成功数与被引用拦截明细）。
+func (s *UploadService) BatchDeleteFiles(ctx context.Context, ids []string) (BatchDeleteResult, error) {
+	return s.batchDeleteFiles(ctx, ids, nil)
+}
+
+// BatchDeleteFilesForOwner 普通用户批量删除本人文件。
+func (s *UploadService) BatchDeleteFilesForOwner(ctx context.Context, ids []string, callerID string) (BatchDeleteResult, error) {
+	cid, err := shared.ParseID(callerID)
+	if err != nil {
+		return BatchDeleteResult{}, shared.BadRequest("无效的调用者 ID")
 	}
-	deleted := 0
+	return s.batchDeleteFiles(ctx, ids, &cid)
+}
+
+func (s *UploadService) batchDeleteFiles(ctx context.Context, ids []string, ownerCheck *shared.ID) (BatchDeleteResult, error) {
+	if len(ids) == 0 {
+		return BatchDeleteResult{}, shared.BadRequest("文件 ID 列表不能为空")
+	}
+	res := BatchDeleteResult{
+		Blocked: make([]DeleteBlockedItemDTO, 0),
+	}
 	for _, idStr := range ids {
 		fid, err := shared.ParseID(idStr)
 		if err != nil {
+			res.Skipped++
+			continue
+		}
+		if s.refRepo != nil {
+			blocked, derr := s.refRepo.SoftDeleteIfUnreferenced(ctx, fid, ownerCheck)
+			if derr == nil {
+				res.Deleted++
+				continue
+			}
+			res.Skipped++
+			if blocked != nil {
+				refs := make([]MediaReferenceDTO, 0, len(blocked.References))
+				for _, r := range blocked.References {
+					refs = append(refs, mediaRefToDTO(r))
+				}
+				res.Blocked = append(res.Blocked, DeleteBlockedItemDTO{
+					FileID:       blocked.FileID.String(),
+					OriginalName: blocked.OriginalName,
+					RefCount:     blocked.RefCount,
+					Reason:       blocked.Reason,
+					References:   refs,
+				})
+			}
 			continue
 		}
 		f, err := s.fileRepo.FindByID(ctx, fid)
 		if err != nil {
-			continue // 不存在跳过
+			res.Skipped++
+			continue
+		}
+		if ownerCheck != nil && !f.OwnerID().Equal(*ownerCheck) {
+			res.Skipped++
+			continue
 		}
 		if !f.CanPhysicallyDelete() {
-			continue // 被引用跳过
+			res.Skipped++
+			res.Blocked = append(res.Blocked, DeleteBlockedItemDTO{
+				FileID:       fid.String(),
+				OriginalName: f.OriginalName(),
+				RefCount:     f.RefCount(),
+				Reason:       domainupload.ErrFileInUse.Message,
+			})
+			continue
 		}
 		if err := s.fileRepo.Delete(ctx, fid); err == nil {
-			deleted++
+			res.Deleted++
+		} else {
+			res.Skipped++
 		}
 	}
-	return deleted, nil
+	return res, nil
 }
 
 // ListFilesInput 文件列表筛选条件；Owner 由具体用例决定。
@@ -1174,12 +1259,26 @@ func (s *UploadService) ReplaceMediaFile(ctx context.Context, in ReplaceMediaFil
 }
 
 func fileToDTO(f *domainupload.File) FileDTO {
+	var refVerifiedAt *string
+	if t := f.RefVerifiedAt(); t != nil {
+		s := t.Format(time.RFC3339)
+		refVerifiedAt = &s
+	}
+	var lastDerefAt *string
+	if t := f.LastDereferencedAt(); t != nil {
+		s := t.Format(time.RFC3339)
+		lastDerefAt = &s
+	}
 	return FileDTO{
 		ID: f.ID().String(), OwnerID: f.OwnerID().String(),
 		Purpose: f.Purpose(), OriginalName: f.OriginalName(),
 		URL: f.URL(), Size: f.Size(), MimeType: f.MimeType(),
+		Width: f.Width(), Height: f.Height(),
 		Thumbnail: f.Thumbnail(), Status: f.Status(),
-		AltText: f.AltText(), Category: f.Category(),
+		RefCount: f.RefCount(), RefVerifiedAt: refVerifiedAt,
+		LastDereferencedAt:     lastDerefAt,
+		LastDereferencedReason: f.LastDereferencedReason(),
+		AltText:                f.AltText(), Category: f.Category(),
 		CreatedAt: f.CreatedAt().Format(time.RFC3339),
 		UpdatedAt: f.UpdatedAt().Format(time.RFC3339),
 	}

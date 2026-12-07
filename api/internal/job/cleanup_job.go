@@ -132,9 +132,9 @@ func (j *CleanupJob) CleanOrphanTmp(ctx context.Context) (int, error) {
 }
 
 // PhysicalDeleteFiles 物理删除已软删超过保留天数的文件
-// 顺序：先删磁盘文件，成功后再删 DB 行。
-// 这样 os.Remove 失败时 DB 行保留，下次 tick 重试；避免删了 DB 行却留下孤儿文件。
-// ref_count > 0 的文件会被跳过（安全检查）
+// 顺序：先原子 CAS 占为 deleting 并复核权威引用表为空，再删磁盘文件，成功后再删 DB 行。
+// 这样 os.Remove 失败时回退 status=deleted 保留 DB 行待重试；避免删了 DB 行却留下孤儿文件。
+// 存在任意权威引用或 ref_count > 0 的文件一律跳过。
 func (j *CleanupJob) PhysicalDeleteFiles(ctx context.Context, retentionDays int) (int, error) {
 	cutoff := time.Now().AddDate(0, 0, -retentionDays)
 
@@ -152,16 +152,31 @@ func (j *CleanupJob) PhysicalDeleteFiles(ctx context.Context, retentionDays int)
 
 	cleaned := 0
 	for _, f := range files {
-		// 安全检查：跳过仍有引用的文件
+		// 安全检查：原子 CAS deleted → deleting，同时校验 media_references 零引用
+		var refCount int64
+		if err := j.db.WithContext(ctx).Model(&model.MediaReference{}).
+			Where("file_id = ?", f.ID).Count(&refCount).Error; err == nil && refCount > 0 {
+			log.Printf("清理: 跳过文件 %s，权威引用表仍有 %d 处引用", f.ID, refCount)
+			continue
+		}
 		if f.RefCount > 0 {
 			log.Printf("清理: 跳过文件 %s，仍有 %d 个引用", f.ID, f.RefCount)
 			continue
 		}
+		claim := j.db.WithContext(ctx).Model(&model.File{}).
+			Where("id = ? AND status = ? AND ref_count = 0", f.ID, model.FileStatusDeleted).
+			Update("status", model.FileStatusDeleting)
+		if claim.Error != nil || claim.RowsAffected == 0 {
+			continue
+		}
 
-		// 先删磁盘文件；失败则保留 DB 行，下次 tick 重试
+		// 先删磁盘文件；失败则回退 status=deleted，保留 DB 行下次重试
 		if f.Path != "" {
 			if err := os.Remove(f.Path); err != nil && !os.IsNotExist(err) {
 				log.Printf("清理: 删除物理文件 %s 失败，保留 DB 行待重试: %v", f.Path, err)
+				_ = j.db.WithContext(ctx).Model(&model.File{}).
+					Where("id = ? AND status = ?", f.ID, model.FileStatusDeleting).
+					Update("status", model.FileStatusDeleted)
 				continue
 			}
 		}
@@ -223,14 +238,10 @@ func (j *CleanupJob) runHourly(ctx context.Context) {
 	}
 }
 
-// runDaily 执行每日已软删素材的物理清理。
-func (j *CleanupJob) runDaily(ctx context.Context) {
-	files, err := j.PhysicalDeleteFiles(ctx, 7)
-	if err != nil {
-		log.Printf("清理任务: 物理删除文件出错: %v", err)
-	} else {
-		log.Printf("清理任务: 物理删除了 %d 个文件", files)
-	}
+// runDaily 预留每日正式素材延迟清理入口。
+// 当前阶段（#354）仅维护引用登记与孤儿预览，不启用定时永久删除（待 #355 默认关闭策略接管）。
+func (j *CleanupJob) runDaily(_ context.Context) {
+	log.Println("清理任务: 自动永久删除策略未启用，跳过每日物理文件清理")
 }
 
 // isValidUUID 检查字符串是否为标准 UUID 格式

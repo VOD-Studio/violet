@@ -232,11 +232,14 @@ type File struct {
 	Thumbnail    string     `gorm:"type:varchar(500)" json:"thumbnail"`
 	Status       string     `gorm:"type:varchar(20);default:pending" json:"status"`
 	RefCount     int        `gorm:"default:0" json:"ref_count"`
-	AltText      string     `gorm:"type:varchar(500);column:alt_text;default:''" json:"alt_text"`
-	Category     string     `gorm:"type:varchar(50);column:category;default:''" json:"category"`
-	DeletedAt    *time.Time `gorm:"column:deleted_at" json:"deleted_at,omitempty"`
-	CreatedAt    time.Time  `gorm:"not null;default:CURRENT_TIMESTAMP" json:"created_at"`
-	UpdatedAt    time.Time  `gorm:"not null;default:CURRENT_TIMESTAMP" json:"updated_at"`
+	AltText                string     `gorm:"type:varchar(500);column:alt_text;default:''" json:"alt_text"`
+	Category               string     `gorm:"type:varchar(50);column:category;default:''" json:"category"`
+	DeletedAt              *time.Time `gorm:"column:deleted_at" json:"deleted_at,omitempty"`
+	LastDereferencedAt     *time.Time `gorm:"column:last_dereferenced_at" json:"last_dereferenced_at,omitempty"`
+	LastDereferencedReason string     `gorm:"type:varchar(120);column:last_dereferenced_reason;not null;default:''" json:"last_dereferenced_reason"`
+	RefVerifiedAt          *time.Time `gorm:"column:ref_verified_at" json:"ref_verified_at,omitempty"`
+	CreatedAt              time.Time  `gorm:"not null;default:CURRENT_TIMESTAMP" json:"created_at"`
+	UpdatedAt              time.Time  `gorm:"not null;default:CURRENT_TIMESTAMP" json:"updated_at"`
 }
 
 func (File) TableName() string { return "files" }
@@ -249,6 +252,7 @@ const (
 	FileStatusProcessing FileStatus = "processing"
 	FileStatusReady      FileStatus = "ready"
 	FileStatusFailed     FileStatus = "failed"
+	FileStatusDeleting   FileStatus = "deleting"
 	FileStatusDeleted    FileStatus = "deleted"
 )
 

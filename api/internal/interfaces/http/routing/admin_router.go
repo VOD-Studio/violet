@@ -254,7 +254,10 @@ func NewAdminRouter(d *Deps) chi.Router {
 
 	// 媒体素材管理（细粒度权限）
 	r.With(middleware.RequirePermission(perm, "media:view")).Get("/media", mediaH.ListAllFiles)
+	r.With(middleware.RequirePermission(perm, "media:view")).Get("/media/orphans/preview", mediaH.PreviewOrphans)
+	r.With(middleware.RequirePermission(perm, "media:view")).Get("/media/{id}/references", mediaH.GetFileReferences)
 	r.With(middleware.RequirePermission(perm, "media:upload")).Patch("/media/{id}", mediaH.UpdateFileMetadata)
+	r.With(middleware.RequirePermission(perm, "media:delete")).Post("/media/references/reconcile", mediaH.ReconcileReferences)
 	r.With(middleware.RequirePermission(perm, "media:delete")).Delete("/media/{id}", mediaH.DeleteFile)
 	r.With(middleware.RequirePermission(perm, "media:delete")).Post("/media/batch-delete", mediaH.BatchDeleteMedia)
 

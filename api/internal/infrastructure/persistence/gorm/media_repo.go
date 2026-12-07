@@ -367,7 +367,10 @@ func fileToPO(f *upload.File) model.File {
 		Size: f.Size(), MimeType: f.MimeType(), FileHash: f.FileHash(),
 		Width: f.Width(), Height: f.Height(), Thumbnail: f.Thumbnail(),
 		Status: f.Status(), RefCount: f.RefCount(), AltText: f.AltText(), Category: f.Category(),
-		DeletedAt: f.DeletedAt(),
+		DeletedAt:              f.DeletedAt(),
+		LastDereferencedAt:     f.LastDereferencedAt(),
+		LastDereferencedReason: f.LastDereferencedReason(),
+		RefVerifiedAt:          f.RefVerifiedAt(),
 	}
 	if c := f.CreatedAt(); !c.IsZero() {
 		po.CreatedAt = c
@@ -380,7 +383,7 @@ func fileToPO(f *upload.File) model.File {
 }
 
 func fileToDomain(po model.File) (*upload.File, error) {
-	return upload.ReconstructFile(
+	f := upload.ReconstructFile(
 		domainshared.MustParseID(po.ID.String()),
 		domainshared.MustParseID(po.OwnerID.String()),
 		po.Purpose, po.OriginalName, po.Path, po.URL,
@@ -388,7 +391,9 @@ func fileToDomain(po model.File) (*upload.File, error) {
 		po.Width, po.Height, po.Thumbnail,
 		po.Status, po.RefCount, po.AltText, po.Category, po.DeletedAt,
 		po.CreatedAt, po.UpdatedAt,
-	), nil
+	)
+	f.SetReferenceMeta(po.LastDereferencedAt, po.LastDereferencedReason, po.RefVerifiedAt)
+	return f, nil
 }
 
 func (r *FileRepository) FindByID(ctx context.Context, id domainshared.ID) (*upload.File, error) {
@@ -487,15 +492,42 @@ func (r *FileRepository) Save(ctx context.Context, f *upload.File) error {
 	return nil
 }
 
+// Delete 将无引用的就绪文件软删除为 status=deleted（保留数据库追踪记录供后续延迟清理，不再直接硬删 DB 行遗留幽灵物理文件）。
 func (r *FileRepository) Delete(ctx context.Context, id domainshared.ID) error {
-	result := r.db.WithContext(ctx).Where("id = ?", id.UUID()).Delete(&model.File{})
-	if result.Error != nil {
-		return domainshared.Internal("删除文件失败", result.Error)
-	}
-	if result.RowsAffected == 0 {
-		return upload.ErrFileNotFound
-	}
-	return nil
+	now := time.Now()
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var po model.File
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			First(&po, "id = ?", id.UUID()).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return upload.ErrFileNotFound
+			}
+			return domainshared.Internal("锁定待删除文件失败", err)
+		}
+		if po.Status == upload.StatusDeleted || po.DeletedAt != nil {
+			return upload.ErrFileNotFound
+		}
+		if po.Status == upload.StatusDeleting {
+			return upload.ErrFileDeleting
+		}
+		if po.RefCount > 0 {
+			return upload.ErrFileInUse
+		}
+		var refRows int64
+		if err := tx.Model(&model.MediaReference{}).Where("file_id = ?", id.UUID()).Count(&refRows).Error; err == nil && refRows > 0 {
+			return upload.ErrFileInUse
+		}
+		if err := tx.Model(&model.File{}).
+			Where("id = ?", id.UUID()).
+			Updates(map[string]any{
+				"status":     upload.StatusDeleted,
+				"deleted_at": &now,
+				"updated_at": now,
+			}).Error; err != nil {
+			return domainshared.Internal("软删除文件失败", err)
+		}
+		return nil
+	})
 }
 
 func refCountExpr(delta int) clause.Expr {
