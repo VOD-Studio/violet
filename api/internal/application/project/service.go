@@ -227,12 +227,13 @@ func (s *Service) Create(ctx context.Context, in CreateInput) error {
 	}
 	p.SetTechStack(in.TechStack)
 	p.SetSortOrder(in.SortOrder)
-	if err := s.syncProjectRefs(ctx, p, ""); err != nil {
+	if err := s.repo.Save(ctx, p); err != nil {
 		return err
 	}
-	if err := s.repo.Save(ctx, p); err != nil {
+	if err := s.syncProjectRefs(ctx, p, ""); err != nil {
+		_ = s.repo.Delete(ctx, p.ID())
 		if s.mediaRefs != nil {
-			_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerProject, p.ID().String(), "项目创建失败回滚")
+			_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerProject, p.ID().String(), "项目创建引用同步失败回滚")
 		}
 		return err
 	}
@@ -281,10 +282,10 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateInput) error {
 	}
 	p.SetTechStack(in.TechStack)
 	p.SetSortOrder(in.SortOrder)
-	if err := s.syncProjectRefs(ctx, p, "项目封面或简介更新"); err != nil {
+	if err := s.repo.Save(ctx, p); err != nil {
 		return err
 	}
-	return s.repo.Save(ctx, p)
+	return s.syncProjectRefs(ctx, p, "项目封面或简介更新")
 }
 
 func applyOverview(p *domain.Project, status *domain.Status, docsURL *string) error {

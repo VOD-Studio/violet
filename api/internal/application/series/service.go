@@ -262,12 +262,13 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (SeriesAdminDTO, e
 	if err != nil {
 		return SeriesAdminDTO{}, err
 	}
-	if err := s.syncSeriesRefs(ctx, series, ""); err != nil {
+	if err := s.repo.Save(ctx, series); err != nil {
 		return SeriesAdminDTO{}, err
 	}
-	if err := s.repo.Save(ctx, series); err != nil {
+	if err := s.syncSeriesRefs(ctx, series, ""); err != nil {
+		_ = s.repo.Delete(ctx, series.ID())
 		if s.mediaRefs != nil {
-			_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerSeries, series.ID().String(), "系列创建失败回滚")
+			_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerSeries, series.ID().String(), "系列创建引用同步失败回滚")
 		}
 		return SeriesAdminDTO{}, err
 	}
@@ -326,10 +327,10 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateInput) (Series
 			return SeriesAdminDTO{}, err
 		}
 	}
-	if err := s.syncSeriesRefs(ctx, series, "系列内容更新"); err != nil {
+	if err := s.repo.Save(ctx, series); err != nil {
 		return SeriesAdminDTO{}, err
 	}
-	if err := s.repo.Save(ctx, series); err != nil {
+	if err := s.syncSeriesRefs(ctx, series, "系列内容更新"); err != nil {
 		return SeriesAdminDTO{}, err
 	}
 	s.publishEvents(ctx, series)

@@ -63,6 +63,10 @@ func TestBotAvatarReferenceLifecycleFixes411(t *testing.T) {
 	avatar2 := mkAvatar("rua-v2.webp")
 	avatar3 := mkAvatar("rua-v3.webp")
 
+	// 建立首次基线核对，模拟系统完成存量回填后的正常运行态
+	_, err := refSvc.ReconcileAll(ctx)
+	require.NoError(t, err)
+
 	// 1. 创建 Bot 并指定 avatar1 → 写入权威引用，删除素材必须被拒并指出持有 Bot 名称
 	created, err := botSvc.CreateBot(ctx, appchat.CreateBotInput{
 		Name:     "Rua 助手",
@@ -172,6 +176,9 @@ func TestPostDraftHistoryAndHardDeleteMediaProtection(t *testing.T) {
 	coverV1 := mkImg("cover-v1.webp")
 	coverV2 := mkImg("cover-v2.webp")
 
+	_, err := refSvc.ReconcileAll(ctx)
+	require.NoError(t, err)
+
 	// 1. 新建草稿并写入 coverV1 → 产生 draft + 初始历史版本 history 双重保护
 	created, err := postSvc.Create(ctx, apppost.CreateInput{
 		Title:      "封面保护测试文章",
@@ -253,6 +260,9 @@ func TestPostUpdateRollbackCompensatesMediaReferences(t *testing.T) {
 	coverA := mkImg("rollback-cover-a.webp")
 	coverB := mkImg("rollback-cover-b.webp")
 	deletingBodyImg := mkImg("rollback-deleting-body.webp")
+
+	_, err := refSvc.ReconcileAll(ctx)
+	require.NoError(t, err)
 
 	created, err := postSvc.Create(ctx, apppost.CreateInput{
 		Title:      "回滚补偿测试",

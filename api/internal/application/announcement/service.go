@@ -250,10 +250,10 @@ func (s *Service) Update(ctx context.Context, in UpdateInput) error {
 	if err := a.SetTimeRange(in.StartTime, in.EndTime); err != nil {
 		return err
 	}
-	if err := s.syncAnnouncementRefs(ctx, a, "公告内容更新"); err != nil {
+	if _, err := s.repo.Save(ctx, a); err != nil {
 		return err
 	}
-	if _, err := s.repo.Save(ctx, a); err != nil {
+	if err := s.syncAnnouncementRefs(ctx, a, "公告内容更新"); err != nil {
 		return err
 	}
 	s.publishEvents(ctx, a)

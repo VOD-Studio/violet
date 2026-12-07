@@ -279,6 +279,8 @@ type ReferenceRepository interface {
 	ReconcileAll(ctx context.Context) (*ReferenceAudit, error)
 	// LatestAudit 返回最近一次全站核对记录（不存在时返回 nil, nil）。
 	LatestAudit(ctx context.Context) (*ReferenceAudit, error)
+	// LatestCompletedAudit 返回最近一次状态为 completed 的全站核对记录（不存在时返回 nil, nil）。
+	LatestCompletedAudit(ctx context.Context) (*ReferenceAudit, error)
 	// PreviewOrphans 纯只读计算孤儿候选分类、保护期与预计释放空间。
 	PreviewOrphans(ctx context.Context, filter OrphanPreviewFilter, q shared.PageQuery) (*OrphanPreviewResult, error)
 }

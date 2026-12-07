@@ -341,31 +341,30 @@ func (s *BotService) updateBot(ctx context.Context, in UpdateBotInput) (BotDTO, 
 	if !changed {
 		return newBotDTO(bot, user), nil, nil
 	}
-	// 先校验并登记素材引用（防止引用正被清理占用的素材），失败直接中止保存
+	if err := s.bots.Save(ctx, bot); err != nil {
+		return BotDTO{}, nil, err
+	}
+	if err := s.users.Save(ctx, user); err != nil {
+		if avatarChanged {
+			bot.SetAvatar(prevAvatarID, now)
+			_ = s.bots.Save(ctx, bot)
+		}
+		return BotDTO{}, nil, err
+	}
 	if avatarChanged || (nameChanged && bot.AvatarID() != nil) {
 		reason := "Bot 头像更换"
 		if bot.AvatarID() == nil {
 			reason = "Bot 头像清除"
 		}
 		if err := s.syncBotAvatarRef(ctx, bot, reason); err != nil {
+			if avatarChanged {
+				bot.SetAvatar(prevAvatarID, now)
+				user.UpdateAvatarURL(prevUserAvatarURL)
+				_ = s.bots.Save(ctx, bot)
+				_ = s.users.Save(ctx, user)
+			}
 			return BotDTO{}, nil, err
 		}
-	}
-	if err := s.bots.Save(ctx, bot); err != nil {
-		if avatarChanged {
-			bot.SetAvatar(prevAvatarID, now)
-			_ = s.syncBotAvatarRef(ctx, bot, "Bot 头像更新回滚")
-		}
-		return BotDTO{}, nil, err
-	}
-	if err := s.users.Save(ctx, user); err != nil {
-		if avatarChanged {
-			bot.SetAvatar(prevAvatarID, now)
-			user.UpdateAvatarURL(prevUserAvatarURL)
-			_ = s.bots.Save(ctx, bot)
-			_ = s.syncBotAvatarRef(ctx, bot, "Bot 头像更新回滚")
-		}
-		return BotDTO{}, nil, err
 	}
 	events := append(bot.PullEvents(), user.PullEvents()...)
 	return newBotDTO(bot, user), events, nil

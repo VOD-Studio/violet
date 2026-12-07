@@ -42,6 +42,17 @@ func (s *Service) WithMediaRefs(syncer domainupload.ReferenceSyncer) *Service {
 	return s
 }
 
+type txContextProvider interface {
+	TxContext(ctx context.Context) context.Context
+}
+
+func txCtxOf(ctx context.Context, tx PublicationTransaction) context.Context {
+	if p, ok := tx.(txContextProvider); ok {
+		return p.TxContext(ctx)
+	}
+	return ctx
+}
+
 type noteRefSnapshot struct {
 	id        string
 	title     string
@@ -109,12 +120,13 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (NoteDTO, error) {
 	if err != nil {
 		return NoteDTO{}, err
 	}
-	if err := s.syncNoteRefs(ctx, n, ""); err != nil {
+	if err := s.repo.Create(ctx, n); err != nil {
 		return NoteDTO{}, err
 	}
-	if err := s.repo.Create(ctx, n); err != nil {
+	if err := s.syncNoteRefs(ctx, n, ""); err != nil {
+		_ = s.repo.Delete(ctx, n.ID())
 		if s.mediaRefs != nil {
-			_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerNote, n.ID().String(), "手记创建失败回滚")
+			_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerNote, n.ID().String(), "手记创建引用同步失败回滚")
 		}
 		return NoteDTO{}, err
 	}
@@ -139,15 +151,10 @@ func (s *Service) Update(ctx context.Context, in UpdateInput) (NoteDTO, error) {
 	if err != nil {
 		return NoteDTO{}, err
 	}
-	prevRefs := snapshotNoteRefs(n)
 	if err := n.Edit(in.Title, in.ContentMD, html, in.Tags, journal); err != nil {
 		return NoteDTO{}, err
 	}
-	if err := s.syncNoteRefs(ctx, n, "手记内容更新"); err != nil {
-		return NoteDTO{}, err
-	}
-	if err := s.saveWithPublication(ctx, n); err != nil {
-		_ = s.syncNoteRefSnapshot(ctx, prevRefs, "手记更新失败回滚")
+	if err := s.saveWithPublication(ctx, n, "手记内容更新"); err != nil {
 		return NoteDTO{}, err
 	}
 	return toDTO(n), nil
@@ -194,13 +201,8 @@ func (s *Service) Publish(ctx context.Context, noteID string) (NoteDTO, error) {
 	if err != nil {
 		return NoteDTO{}, err
 	}
-	prevRefs := snapshotNoteRefs(n)
 	n.Publish(time.Now().UTC())
-	if err := s.syncNoteRefs(ctx, n, "手记发布"); err != nil {
-		return NoteDTO{}, err
-	}
-	if err := s.saveWithPublication(ctx, n); err != nil {
-		_ = s.syncNoteRefSnapshot(ctx, prevRefs, "手记发布失败回滚")
+	if err := s.saveWithPublication(ctx, n, "手记发布"); err != nil {
 		return NoteDTO{}, err
 	}
 	return toDTO(n), nil
@@ -226,9 +228,12 @@ func (s *Service) Delete(ctx context.Context, noteID string) error {
 	return nil
 }
 
-func (s *Service) saveWithPublication(ctx context.Context, n *domainnote.Note) error {
+func (s *Service) saveWithPublication(ctx context.Context, n *domainnote.Note, refReason string) error {
 	return s.publicationUOW.Do(ctx, func(tx PublicationTransaction) error {
 		if err := tx.Notes().Save(ctx, n); err != nil {
+			return err
+		}
+		if err := s.syncNoteRefs(txCtxOf(ctx, tx), n, refReason); err != nil {
 			return err
 		}
 		if !n.IsPublished() || n.PublishedAt() == nil {

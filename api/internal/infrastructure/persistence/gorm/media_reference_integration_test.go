@@ -140,6 +140,10 @@ func TestMediaReferenceAtomicConcurrencyBetweenSyncAndDeleteClaim(t *testing.T) 
 	files := NewFileRepository(db)
 	refRepo := NewMediaReferenceRepository(db, "/uploads/")
 
+	// 建立基线全站核对，使后续新上传素材满足删除前核对门槛
+	_, err := refRepo.ReconcileAll(ctx)
+	require.NoError(t, err)
+
 	for iter := 0; iter < 5; iter++ {
 		id := domainshared.NewID()
 		f, err := domainupload.NewFile(id, ownerID, domainupload.PurposeMaterial, "race.webp", "/tmp/race.webp", "/uploads/material/race-"+id.String()+".webp", 512, "image/webp", "h-"+id.String()[:8])
@@ -210,6 +214,15 @@ func TestMediaSoftDeleteBlocksWhenReferencedAndPreservesFileAfterDereference(t *
 	f, err := domainupload.NewFile(fileID, ownerID, domainupload.PurposeAvatar, "bot-avatar.webp", diskPath, "/uploads/avatar/bot-avatar.webp", 15, "image/webp", "hash-bot")
 	require.NoError(t, err)
 	require.NoError(t, files.Save(ctx, f))
+
+	// 首次全站核对完成前，禁止软删未核对素材
+	blockedUnverified, err := refRepo.SoftDeleteIfUnreferenced(ctx, fileID, nil)
+	require.Error(t, err)
+	require.NotNil(t, blockedUnverified)
+	assert.Contains(t, err.Error(), "全站素材引用核对")
+
+	_, err = refRepo.ReconcileAll(ctx)
+	require.NoError(t, err)
 
 	// 模拟 Bot 头像建立引用
 	botID := domainshared.NewID().String()
@@ -291,6 +304,25 @@ func TestMediaReferenceReviewRegressions(t *testing.T) {
 		err = refRepo.ClaimForDelete(ctx, fileID)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "未归一路径")
+
+		// 模拟存在更新的 running / partial 核对批次：不得掩盖上一次 completed 核对产出的未归一路径提示
+		runningAudit := model.MediaReferenceAudit{
+			ID:             domainshared.NewID().UUID(),
+			Status:         domainupload.AuditStatusRunning,
+			StartedAt:      time.Now().Add(time.Second),
+			CheckedSources: marshalJSONSlice([]string{}),
+			FailedSources:  marshalJSONSlice([]domainupload.FailedReferenceSource{}),
+		}
+		require.NoError(t, db.Create(&runningAudit).Error)
+
+		blockedDuringRunning, err := refRepo.SoftDeleteIfUnreferenced(ctx, fileID, nil)
+		require.Error(t, err)
+		require.NotNil(t, blockedDuringRunning)
+		assert.Contains(t, err.Error(), "未归一路径")
+
+		preview, err := refRepo.PreviewOrphans(ctx, domainupload.OrphanPreviewFilter{ProtectionDays: 30}, domainshared.PageQuery{Page: 1, Limit: 20})
+		require.NoError(t, err)
+		assert.Len(t, preview.Unresolved, 1, "运行中核对批次不得隐藏上次已完成核对的未归一路径提示")
 	})
 
 	t.Run("custom upload prefix scans site settings", func(t *testing.T) {
@@ -381,5 +413,65 @@ func TestMediaReferenceReviewRegressions(t *testing.T) {
 		refsB, err := refRepo.ListByFileID(ctx, fileBID)
 		require.NoError(t, err)
 		assert.Len(t, refsB, 1)
+	})
+
+	t.Run("reconcile preserves in-flight transaction whose sync predated audit start snapshot", func(t *testing.T) {
+		db := setupIntegrationDB(t)
+		ctx := context.Background()
+		ownerID := preseedAuthor(t, db)
+		files := NewFileRepository(db)
+		refRepo := NewMediaReferenceRepository(db, "/uploads/")
+
+		fileAID := domainshared.NewID()
+		fileBID := domainshared.NewID()
+		fileA, err := domainupload.NewFile(fileAID, ownerID, domainupload.PurposePost, "snap-a.webp", "/tmp/snap-a.webp", "/uploads/post/2026/01/01/snap-a.webp", 1000, "image/webp", "hash-sa")
+		require.NoError(t, err)
+		require.NoError(t, files.Save(ctx, fileA))
+		fileB, err := domainupload.NewFile(fileBID, ownerID, domainupload.PurposePost, "snap-b.webp", "/tmp/snap-b.webp", "/uploads/post/2026/01/01/snap-b.webp", 1000, "image/webp", "hash-sb")
+		require.NoError(t, err)
+		require.NoError(t, files.Save(ctx, fileB))
+
+		postID := domainshared.NewID()
+		require.NoError(t, db.Create(&model.Post{
+			ID:         postID.UUID(),
+			Title:      "跨快照在途事务测试",
+			Slug:       "inflight-snapshot-post",
+			CoverImage: fileA.URL(),
+			Status:     "published",
+			AuthorID:   ownerID.UUID(),
+		}).Error)
+		_, err = refRepo.ReconcileAll(ctx)
+		require.NoError(t, err)
+
+		// 开启在途事务：在 ReconcileAll 开始前写入新引用 B 与文章更新，但直到扫描完成后才提交！
+		tx := db.Begin()
+		require.NoError(t, tx.Error)
+		txCtx := withGormTx(ctx, tx)
+		require.NoError(t, refRepo.SyncOwnerField(txCtx, domainupload.ReferenceSource{
+			OwnerType:  domainupload.RefOwnerPost,
+			OwnerID:    postID.String(),
+			Field:      "cover_image",
+			Protection: domainupload.RefProtectionPublished,
+			OwnerTitle: "跨快照在途事务测试",
+			OwnerHref:  "/admin/posts/" + postID.String() + "/edit",
+		}, domainupload.ReferenceTarget{URLs: []string{fileB.URL()}}, "在途更新"))
+		require.NoError(t, tx.Model(&model.Post{}).Where("id = ?", postID.UUID()).Update("cover_image", fileB.URL()).Error)
+
+		// 在 ReconcileAll 扫描捕获旧值 A 之后、进入对账写事务之前提交该在途事务
+		// 注意：其 media_references.updated_at 早于 ReconcileAll.startedAt，靠 pg_visible_in_snapshot 捕获！
+		refRepo.reconcileBeforeApply = func() {
+			require.NoError(t, tx.Commit().Error)
+		}
+
+		audit, err := refRepo.ReconcileAll(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, domainupload.AuditStatusCompleted, audit.Status)
+
+		storedA, err := files.FindByID(ctx, fileAID)
+		require.NoError(t, err)
+		storedB, err := files.FindByID(ctx, fileBID)
+		require.NoError(t, err)
+		assert.Equal(t, 0, storedA.RefCount(), "陈旧扫描不得复活已替换的旧封面 A")
+		assert.Equal(t, 1, storedB.RefCount(), "跨快照在途事务提交的新引用 B 必须保留")
 	})
 }

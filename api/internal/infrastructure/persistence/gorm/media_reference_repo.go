@@ -128,6 +128,9 @@ func (r *MediaReferenceRepository) SyncOwnerField(ctx context.Context, src uploa
 
 	normalized := upload.ExtractAndNormalizeURLs(r.uploadPrefix, target.URLs, target.Texts)
 
+	if tx, ok := gormTxFromContext(ctx); ok {
+		return r.syncOwnerFieldTx(tx.WithContext(ctx), src, target.FileIDs, normalized.ManagedPaths, derefReason)
+	}
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return r.syncOwnerFieldTx(tx, src, target.FileIDs, normalized.ManagedPaths, derefReason)
 	})
@@ -289,13 +292,16 @@ func (r *MediaReferenceRepository) ClearOwner(ctx context.Context, ownerType, ow
 		return nil
 	}
 	derefReason = truncateString(derefReason, 120)
+	if tx, ok := gormTxFromContext(ctx); ok {
+		return r.clearOwnerTx(tx.WithContext(ctx), ownerType, ownerID, derefReason)
+	}
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return r.clearOwnerTx(tx, ownerType, ownerID, derefReason)
 	})
 }
 
 func (r *MediaReferenceRepository) clearOwnerTx(tx *gorm.DB, ownerType, ownerID, derefReason string) error {
-	now := time.Now()
+	now := dbNow(tx)
 	var existing []model.MediaReference
 	if err := tx.Where("owner_type = ? AND owner_id = ?", ownerType, ownerID).Find(&existing).Error; err != nil {
 		return domainshared.Internal("查询待清除素材引用失败", err)
@@ -397,14 +403,42 @@ func (r *MediaReferenceRepository) ListByFileID(ctx context.Context, fileID doma
 	return result, nil
 }
 
-func findUnresolvedByFileIDTx(tx *gorm.DB, fileID uuid.UUID) ([]upload.UnresolvedReference, error) {
+func findLatestCompletedAuditTx(tx *gorm.DB) (*model.MediaReferenceAudit, error) {
 	var auditPO model.MediaReferenceAudit
-	err := tx.Order("started_at DESC, id DESC").First(&auditPO).Error
+	err := tx.Where("status = ?", upload.AuditStatusCompleted).
+		Order("completed_at DESC NULLS LAST, started_at DESC, id DESC").
+		First(&auditPO).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return []upload.UnresolvedReference{}, nil
+		return nil, nil
 	}
 	if err != nil {
-		return nil, domainshared.Internal("查询最新素材引用核对记录失败", err)
+		return nil, domainshared.Internal("查询最近已完成素材引用核对记录失败", err)
+	}
+	return &auditPO, nil
+}
+
+func checkVerificationBeforeDeleteTx(tx *gorm.DB, po model.File) (string, error) {
+	completedAudit, err := findLatestCompletedAuditTx(tx)
+	if err != nil {
+		return "", err
+	}
+	if completedAudit == nil {
+		if po.RefVerifiedAt == nil {
+			return "尚未完成首次全站素材引用核对，为防误删存量被引用素材，请先执行全站引用核对后再删除", nil
+		}
+		return "", nil
+	}
+	// 存量早于最近一次完整核对开始前上传却仍未打标核对的素材，拒绝直接删除
+	if po.RefVerifiedAt == nil && po.CreatedAt.Before(completedAudit.StartedAt) {
+		return "该素材尚未完成全站引用核对，请先重新执行全站引用核对后再删除", nil
+	}
+	return "", nil
+}
+
+func findUnresolvedByFileIDTx(tx *gorm.DB, fileID uuid.UUID) ([]upload.UnresolvedReference, error) {
+	auditPO, err := findLatestCompletedAuditTx(tx)
+	if err != nil || auditPO == nil {
+		return []upload.UnresolvedReference{}, err
 	}
 	var rows []model.MediaUnresolvedReference
 	if err := tx.
@@ -478,6 +512,19 @@ func (r *MediaReferenceRepository) SoftDeleteIfUnreferenced(ctx context.Context,
 			return domainshared.Conflict(reason)
 		}
 
+		if verifyBlock, err := checkVerificationBeforeDeleteTx(tx, po); err != nil {
+			return err
+		} else if verifyBlock != "" {
+			blocked = &upload.DeleteBlockedInfo{
+				FileID:       fileID,
+				OriginalName: po.OriginalName,
+				RefCount:     0,
+				Reason:       verifyBlock,
+				References:   []upload.MediaReference{},
+			}
+			return domainshared.Conflict(verifyBlock)
+		}
+
 		unresolved, err := findUnresolvedByFileIDTx(tx, fileID.UUID())
 		if err != nil {
 			return err
@@ -540,6 +587,11 @@ func (r *MediaReferenceRepository) ClaimForDelete(ctx context.Context, fileID do
 			}
 			return domainshared.Conflict(upload.FormatInUseMessage(refs))
 		}
+		if verifyBlock, err := checkVerificationBeforeDeleteTx(tx, po); err != nil {
+			return err
+		} else if verifyBlock != "" {
+			return domainshared.Conflict(verifyBlock)
+		}
 		unresolved, err := findUnresolvedByFileIDTx(tx, fileID.UUID())
 		if err != nil {
 			return err
@@ -573,7 +625,7 @@ func (r *MediaReferenceRepository) ReleaseDeleteClaim(ctx context.Context, fileI
 // LatestAudit 返回最近一次全站核对记录。
 func (r *MediaReferenceRepository) LatestAudit(ctx context.Context) (*upload.ReferenceAudit, error) {
 	var po model.MediaReferenceAudit
-	err := r.db.WithContext(ctx).Order("started_at DESC").First(&po).Error
+	err := r.db.WithContext(ctx).Order("started_at DESC, id DESC").First(&po).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -581,6 +633,16 @@ func (r *MediaReferenceRepository) LatestAudit(ctx context.Context) (*upload.Ref
 		return nil, domainshared.Internal("查询最近素材核对记录失败", err)
 	}
 	a := auditToDomain(po)
+	return &a, nil
+}
+
+// LatestCompletedAudit 返回最近一次状态为 completed 的全站核对记录。
+func (r *MediaReferenceRepository) LatestCompletedAudit(ctx context.Context) (*upload.ReferenceAudit, error) {
+	po, err := findLatestCompletedAuditTx(r.db.WithContext(ctx))
+	if err != nil || po == nil {
+		return nil, err
+	}
+	a := auditToDomain(*po)
 	return &a, nil
 }
 
@@ -628,13 +690,23 @@ func (r *MediaReferenceRepository) PreviewOrphans(ctx context.Context, filter up
 		refCountByFile[row.FileID] = row.Cnt
 	}
 
-	// 3. 加载最近一次核对中的未归一 URL
+	// 3. 加载最近一次已完成核对中的未归一 URL（运行中或失败批次不掩盖既有未归一提示）
+	unresolvedAudit := audit
+	if unresolvedAudit == nil || unresolvedAudit.Status != upload.AuditStatusCompleted {
+		completedAudit, cerr := r.LatestCompletedAudit(ctx)
+		if cerr != nil {
+			return nil, cerr
+		}
+		if completedAudit != nil {
+			unresolvedAudit = completedAudit
+		}
+	}
 	unresolvedByFile := make(map[uuid.UUID][]upload.UnresolvedReference)
 	var allUnresolved []upload.UnresolvedReference
-	if audit != nil {
+	if unresolvedAudit != nil {
 		var unresolvedRows []model.MediaUnresolvedReference
 		if err := r.db.WithContext(ctx).
-			Where("audit_id = ?", audit.ID.UUID()).
+			Where("audit_id = ?", unresolvedAudit.ID.UUID()).
 			Order("created_at DESC").
 			Find(&unresolvedRows).Error; err != nil {
 			return nil, domainshared.Internal("查询未归一引用失败", err)

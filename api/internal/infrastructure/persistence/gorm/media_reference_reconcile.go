@@ -173,6 +173,8 @@ type sourceScanner struct {
 // 保证未完成核对时不会把零引用素材误标为安全可清理。
 func (r *MediaReferenceRepository) ReconcileAll(ctx context.Context) (*upload.ReferenceAudit, error) {
 	startedAt := dbNow(r.db.WithContext(ctx))
+	var startSnapshot string
+	_ = r.db.WithContext(ctx).Raw("SELECT pg_current_snapshot()::text").Scan(&startSnapshot).Error
 	auditID := domainshared.NewID().UUID()
 	auditPO := model.MediaReferenceAudit{
 		ID:             auditID,
@@ -238,10 +240,21 @@ func (r *MediaReferenceRepository) ReconcileAll(ctx context.Context) (*upload.Re
 		}
 
 		// 1. 仅针对核对成功的 owner_type 做幂等对账（插入/更新新集合，删除过时项）
-		//    并发写入保护：扫描开始（startedAt）之后实时同步写入的引用绝不被旧快照覆盖或误删。
+		//    并发写入保护：凡在核对开始快照中尚不可见（进行中事务或后起事务）或 updated_at >= startedAt 的引用，
+		//    其所属实体均视为并发变更实体，绝不被旧快照覆盖或误删。
 		if len(checkedOwnerTypes) > 0 {
-			var existing []model.MediaReference
-			if err := tx.Where("owner_type IN ?", checkedOwnerTypes).Find(&existing).Error; err != nil {
+			type existingRefRow struct {
+				model.MediaReference
+				VisibleAtStart bool `gorm:"column:visible_at_start"`
+			}
+			var existing []existingRefRow
+			query := tx.Table("media_references").Where("owner_type IN ?", checkedOwnerTypes)
+			if startSnapshot != "" {
+				query = query.Select("media_references.*, pg_visible_in_snapshot(xmin::text::xid8, ?::pg_snapshot) AS visible_at_start", startSnapshot)
+			} else {
+				query = query.Select("media_references.*, TRUE AS visible_at_start")
+			}
+			if err := query.Find(&existing).Error; err != nil {
 				return domainshared.Internal("读取既有素材引用失败", err)
 			}
 
@@ -251,7 +264,7 @@ func (r *MediaReferenceRepository) ReconcileAll(ctx context.Context) (*upload.Re
 			}
 			concurrentOwners := make(map[ownerKey]struct{})
 			for _, row := range existing {
-				if !row.UpdatedAt.Before(startedAt) {
+				if !row.VisibleAtStart || !row.UpdatedAt.Before(startedAt) {
 					concurrentOwners[ownerKey{OwnerType: row.OwnerType, OwnerID: row.OwnerID}] = struct{}{}
 				}
 			}

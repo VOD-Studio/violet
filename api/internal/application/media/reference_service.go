@@ -162,6 +162,10 @@ func (s *ReferenceService) GetFileReferences(ctx context.Context, fileID string)
 	if err != nil {
 		return nil, err
 	}
+	completedAudit, err := s.refRepo.LatestCompletedAudit(ctx)
+	if err != nil {
+		return nil, err
+	}
 
 	refDTOs := make([]MediaReferenceDTO, 0, len(refs))
 	for _, r := range refs {
@@ -172,7 +176,17 @@ func (s *ReferenceService) GetFileReferences(ctx context.Context, fileID string)
 		unresolvedDTOs = append(unresolvedDTOs, unresolvedRefToDTO(u))
 	}
 
-	canDelete := f.Status() == domainupload.StatusReady && f.DeletedAt() == nil && len(refs) == 0 && len(unresolved) == 0 && f.RefCount() == 0
+	verifyBlockReason := ""
+	if completedAudit == nil {
+		if f.RefVerifiedAt() == nil {
+			verifyBlockReason = "尚未完成首次全站素材引用核对，为防误删存量被引用素材，请先执行全站引用核对后再删除"
+		}
+	} else if f.RefVerifiedAt() == nil && f.CreatedAt().Before(completedAudit.StartedAt) {
+		verifyBlockReason = "该素材尚未完成全站引用核对，请先重新执行全站引用核对后再删除"
+	}
+
+	canDelete := f.Status() == domainupload.StatusReady && f.DeletedAt() == nil &&
+		len(refs) == 0 && len(unresolved) == 0 && f.RefCount() == 0 && verifyBlockReason == ""
 	blockReason := ""
 	switch {
 	case f.Status() == domainupload.StatusDeleted || f.DeletedAt() != nil:
@@ -181,10 +195,12 @@ func (s *ReferenceService) GetFileReferences(ctx context.Context, fileID string)
 		blockReason = "素材正被其他清理或删除流程占用"
 	case len(refs) > 0:
 		blockReason = domainupload.FormatInUseMessage(refs)
-	case len(unresolved) > 0:
-		blockReason = domainupload.FormatUnresolvedBlockMessage(unresolved)
 	case f.RefCount() > 0:
 		blockReason = "素材存在未核对的引用计数，请先执行全站引用核对"
+	case verifyBlockReason != "":
+		blockReason = verifyBlockReason
+	case len(unresolved) > 0:
+		blockReason = domainupload.FormatUnresolvedBlockMessage(unresolved)
 	}
 
 	return &FileReferencesDTO{

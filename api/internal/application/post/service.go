@@ -178,6 +178,17 @@ func (s *Service) WithMediaRefs(syncer domainupload.ReferenceSyncer) *Service {
 	return s
 }
 
+type txContextProvider interface {
+	TxContext(ctx context.Context) context.Context
+}
+
+func txCtxOf(ctx context.Context, tx PublicationTransaction) context.Context {
+	if p, ok := tx.(txContextProvider); ok {
+		return p.TxContext(ctx)
+	}
+	return ctx
+}
+
 type postRefSnapshot struct {
 	id        string
 	title     string
@@ -523,15 +534,13 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (PostDTO, error) {
 	if in.AllowAnnotations != nil {
 		p.SetAllowAnnotations(*in.AllowAnnotations)
 	}
-	if err := s.syncPostRefs(ctx, p, false, ""); err != nil {
-		if s.mediaRefs != nil {
-			_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerPost, p.ID().String(), "文章创建引用同步失败回滚")
-		}
+	if err := s.repo.Save(ctx, p); err != nil {
 		return PostDTO{}, err
 	}
-	if err := s.repo.Save(ctx, p); err != nil {
+	if err := s.syncPostRefs(ctx, p, false, ""); err != nil {
+		_ = s.repo.HardDelete(ctx, p.ID())
 		if s.mediaRefs != nil {
-			_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerPost, p.ID().String(), "文章创建失败回滚")
+			_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerPost, p.ID().String(), "文章创建引用同步失败回滚")
 		}
 		return PostDTO{}, err
 	}
@@ -643,7 +652,8 @@ func (s *Service) Update(ctx context.Context, in UpdateInput, operatorID string)
 			p.SetAllowAnnotations(*in.AllowAnnotations)
 		}
 		refsTouched = true
-		if err := s.syncPostRefs(ctx, p, false, "文章内容更新"); err != nil {
+		txCtx := txCtxOf(ctx, tx)
+		if err := s.syncPostRefs(txCtx, p, false, "文章内容更新"); err != nil {
 			return err
 		}
 		if err := saveWithPublication(ctx, tx, p); err != nil {
@@ -655,6 +665,7 @@ func (s *Service) Update(ctx context.Context, in UpdateInput, operatorID string)
 		return nil
 	})
 	if err != nil {
+		// 非事务性测试桩场景回退补偿；真实 GORM UoW 下 syncPostRefs 已随同一 PostgreSQL 事务原子回滚。
 		if refsTouched && prevRefs != nil {
 			_ = s.syncPostRefSnapshot(ctx, *prevRefs, "文章更新失败回滚")
 		}
@@ -739,7 +750,7 @@ func (s *Service) changeStatus(ctx context.Context, id shared.ID, status string,
 		if err := saveStatusWithPublication(ctx, tx, p); err != nil {
 			return err
 		}
-		_ = s.syncPostRefs(ctx, p, false, "文章状态变更")
+		_ = s.syncPostRefs(txCtxOf(ctx, tx), p, false, "文章状态变更")
 		return nil
 	})
 }
@@ -1022,7 +1033,7 @@ func (s *Service) RestoreVersion(ctx context.Context, postID, versionID, operato
 			return err
 		}
 		p.SetTags(v.Tags())
-		if err := s.syncPostRefs(ctx, p, false, "文章回滚版本"); err != nil {
+		if err := s.syncPostRefs(txCtxOf(ctx, tx), p, false, "文章回滚版本"); err != nil {
 			return err
 		}
 		if err := saveWithPublication(ctx, tx, p); err != nil {
