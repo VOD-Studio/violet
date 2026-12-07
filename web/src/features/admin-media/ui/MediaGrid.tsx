@@ -2,7 +2,7 @@ import type { MediaFile } from "@entities/media/model/types";
 import { imageUrl } from "@shared/lib/image-url";
 import { Button, iconProps } from "@violet/ui";
 import type { LucideIcon } from "lucide-react";
-import { Crop, FileText, Film, Music, Pencil, Trash2 } from "lucide-react";
+import { Crop, FileText, Film, Link2, Music, Pencil, Trash2 } from "lucide-react";
 
 interface MediaGridProps {
 	files: MediaFile[];
@@ -13,6 +13,8 @@ interface MediaGridProps {
 	onPreview?: (file: MediaFile, trigger?: HTMLElement | null) => void;
 	onEdit?: (file: MediaFile) => void;
 	onDelete?: (file: MediaFile) => void;
+	/** 查看该素材的持有来源详情 */
+	onInspectReferences?: (file: MediaFile) => void;
 	/** 选帧设封面（仅视频卡片显示此按钮） */
 	onPickCover?: (file: MediaFile) => void;
 	/** 裁剪（仅图片卡片显示此按钮） */
@@ -31,6 +33,7 @@ export function MediaGrid({
 	onPreview,
 	onEdit,
 	onDelete,
+	onInspectReferences,
 	onPickCover,
 	onCrop,
 }: MediaGridProps) {
@@ -43,6 +46,7 @@ export function MediaGrid({
 					onPreview={onPreview}
 					onEdit={onEdit}
 					onDelete={onDelete}
+					onInspectReferences={onInspectReferences}
 					onPickCover={onPickCover}
 					onCrop={onCrop}
 				/>
@@ -56,6 +60,7 @@ function MediaCard({
 	onPreview,
 	onEdit,
 	onDelete,
+	onInspectReferences,
 	onPickCover,
 	onCrop,
 }: {
@@ -63,6 +68,7 @@ function MediaCard({
 	onPreview?: (file: MediaFile, trigger?: HTMLElement | null) => void;
 	onEdit?: (file: MediaFile) => void;
 	onDelete?: (file: MediaFile) => void;
+	onInspectReferences?: (file: MediaFile) => void;
 	onPickCover?: (file: MediaFile) => void;
 	onCrop?: (file: MediaFile) => void;
 }) {
@@ -108,12 +114,29 @@ function MediaCard({
 				</p>
 				<div className="flex items-center justify-between text-[10px] text-muted-foreground">
 					<span>{formatSize(file.size)}</span>
-					<span className="capitalize">{getFileKind(isImage, isVideo, isAudio)}</span>
+					<span>
+						{(file.ref_count ?? 0) > 0
+							? `${file.ref_count} 处引用`
+							: getFileKind(isImage, isVideo, isAudio)}
+					</span>
 				</div>
 			</div>
 
-			{/* 悬停操作 */}
-			<div className="absolute top-1 right-1 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+			{/* 悬停与聚焦操作 */}
+			<div className="absolute top-1 right-1 flex gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+				{onInspectReferences ? (
+					<Button
+						iconOnly
+						size="sm"
+						variant="secondary"
+						className="size-7 shadow-sm"
+						onClick={() => onInspectReferences(file)}
+						aria-label="查看引用来源"
+						title="查看引用来源"
+					>
+						<Link2 {...iconProps(12)} />
+					</Button>
+				) : null}
 				{isVideo && onPickCover ? (
 					<Button
 						iconOnly
