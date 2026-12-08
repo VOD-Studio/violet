@@ -988,3 +988,117 @@ func TestAnnotationSummary_AnonymousViewerReturnsEmpty(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Empty(t, got)
 }
+
+func TestListAll_ResolvesCrossPageParentContext(t *testing.T) {
+	svc, repo, _, _ := newServiceWithMocks(nil)
+	postID := shared.NewID()
+	parentID := shared.NewID()
+	parent := domain.ReconstructComment(parentID, postID, nil, nil, parentID.String()+"/", 0, nil,
+		"林深", "lin@x.com", "", "", "父评论原文内容", nil, domain.StatusApproved, "", "", false, time.Now(), time.Now())
+	replyID := shared.NewID()
+	reply := domain.ReconstructComment(replyID, postID, nil, &parentID, parentID.String()+"/"+replyID.String()+"/", 1, nil,
+		"小陈", "chen@x.com", "", "", "跟进回复", nil, domain.StatusPending, "", "", false, time.Now(), time.Now())
+
+	repo.On("FindPageWithPost", mock.Anything, domain.ListFilter{
+		Status: domain.StatusPending, AnchorFilter: domain.AnchorFilterAll,
+	}, shared.PageQuery{Page: 1, Limit: 20}).Return(shared.PageResult[*domain.CommentWithPost]{
+		Items: []*domain.CommentWithPost{{
+			Comment: reply,
+			Post:    domain.PostRef{ID: postID, Title: "关于异步队列", Slug: "async-queue"},
+		}},
+		Total: 1,
+	}, nil).Once()
+	repo.On("FindByIDs", mock.Anything, []shared.ID{parentID}).Return([]*domain.Comment{parent}, nil).Once()
+
+	items, total, err := svc.ListAll(context.Background(), domain.StatusPending, domain.AnchorFilterAll, 1, 20)
+	assert.NoError(t, err)
+	assert.Equal(t, int64(1), total)
+	if assert.Len(t, items, 1) {
+		assert.Equal(t, "林深", items[0].ReplyToName)
+		assert.Equal(t, "父评论原文内容", items[0].ParentBody)
+	}
+	repo.AssertExpectations(t)
+}
+
+func TestAdminReply_OnlyReplyKeepsPendingParentAndInheritsAnchor(t *testing.T) {
+	repo := new(mocks.MockCommentRepository)
+	userRepo := new(mocks.MockUserRepository)
+	svc := NewService(repo, userRepo, new(mocks.MockCommentCodeStore), new(mocks.MockCommentEmailSender), noopEmojiLookup{}, nil, infraeventbus.NewInMemory(), nil)
+
+	postID := shared.NewID()
+	parentID := shared.NewID()
+	readerID := shared.NewID()
+	adminID := shared.NewID()
+	anchor := &domain.Anchor{
+		BlockID: "blk-1", StartOffset: 0, EndOffset: 4, SelectedText: "局部更新", BlockHashSync: "hash-1",
+	}
+	parent := domain.ReconstructComment(parentID, postID, &readerID, nil, parentID.String()+"/", 0, anchor,
+		"reader", "r@x.com", "", "", "这条批注请看一下", nil, domain.StatusPending, "", "", false, time.Now(), time.Now())
+
+	adminEmail, _ := domainuser.ParseEmail("mod@x.com")
+	adminName, _ := domainuser.ParseUsername("alice_mod")
+	adminUser := domainuser.ReconstructUser(adminID, adminEmail, adminName, domainuser.DisplayName{},
+		domainuser.NewPasswordHash(""), "https://avatar.example/mod.png", "", "", domainuser.RoleAdmin,
+		nil, nil, nil, false, true, true, time.Time{}, time.Time{}, time.Time{})
+
+	repo.On("FindByID", mock.Anything, parentID).Return(parent, nil).Once()
+	userRepo.On("FindByID", mock.Anything, adminID).Return(adminUser, nil).Once()
+	repo.On("Save", mock.Anything, mock.MatchedBy(func(c *domain.Comment) bool {
+		return c.Status() == domain.StatusApproved &&
+			c.AuthorName() == "alice_mod" &&
+			c.ParentID() != nil && *c.ParentID() == parentID &&
+			c.Anchor() != nil && c.Anchor().SelectedText == "局部更新"
+	})).Return(nil).Once()
+	userRepo.On("FindByIDsForDisplay", mock.Anything, mock.AnythingOfType("[]shared.ID")).
+		Return([]*domainuser.User{adminUser}, nil).Once()
+
+	res, err := svc.AdminReply(context.Background(), AdminReplyInput{
+		ParentID: parentID.String(), UserID: adminID.String(), Body: "  感谢指出，已记下  ", ApproveParent: false,
+	})
+	assert.NoError(t, err)
+	assert.False(t, res.ParentApproved)
+	assert.Equal(t, domain.StatusApproved, res.Reply.Status)
+	assert.Equal(t, "alice_mod", res.Reply.AuthorName)
+	assert.Equal(t, "感谢指出，已记下", res.Reply.Body)
+	assert.Equal(t, "reader", res.Reply.ReplyToName)
+	repo.AssertNotCalled(t, "SaveReplyAndApproveParent")
+	repo.AssertExpectations(t)
+}
+
+func TestAdminReply_ApproveParentUsesAtomicRepoCall(t *testing.T) {
+	svc, repo, _, _ := newServiceWithMocks(nil)
+	postID := shared.NewID()
+	parentID := shared.NewID()
+	adminID := shared.NewID()
+	parent := domain.ReconstructComment(parentID, postID, nil, nil, parentID.String()+"/", 0, nil,
+		"访客", "g@x.com", "", "", "很好的文章", nil, domain.StatusPending, "", "", false, time.Now(), time.Now())
+
+	repo.On("FindByID", mock.Anything, parentID).Return(parent, nil).Once()
+	repo.On("SaveReplyAndApproveParent", mock.Anything, mock.MatchedBy(func(c *domain.Comment) bool {
+		return c.Status() == domain.StatusApproved && c.AuthorName() == "editor_chen"
+	}), parentID).Return(nil).Once()
+
+	res, err := svc.AdminReply(context.Background(), AdminReplyInput{
+		ParentID: parentID.String(), UserID: adminID.String(), AuthorName: "editor_chen", Body: "谢谢阅读", ApproveParent: true,
+	})
+	assert.NoError(t, err)
+	assert.True(t, res.ParentApproved)
+	assert.Equal(t, domain.StatusApproved, res.Reply.Status)
+	repo.AssertNotCalled(t, "Save")
+	repo.AssertExpectations(t)
+}
+
+func TestAdminReply_RejectsDeletedParent(t *testing.T) {
+	svc, repo, _, _ := newServiceWithMocks(nil)
+	parentID := shared.NewID()
+	parent := domain.ReconstructComment(parentID, shared.NewID(), nil, nil, parentID.String()+"/", 0, nil,
+		"访客", "g@x.com", "", "", "已删评论", nil, domain.StatusDeleted, "", "", false, time.Now(), time.Now())
+
+	repo.On("FindByID", mock.Anything, parentID).Return(parent, nil).Once()
+
+	_, err := svc.AdminReply(context.Background(), AdminReplyInput{
+		ParentID: parentID.String(), UserID: shared.NewID().String(), AuthorName: "mod", Body: "hi",
+	})
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "已删除")
+}

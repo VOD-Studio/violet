@@ -32,6 +32,7 @@ import (
 	journalhttp "violet-api/internal/interfaces/http/handler/journal"
 	linkpreviewhttp "violet-api/internal/interfaces/http/handler/linkpreview"
 	mediahttp "violet-api/internal/interfaces/http/handler/media"
+	moderationhttp "violet-api/internal/interfaces/http/handler/moderation"
 	musichttp "violet-api/internal/interfaces/http/handler/music"
 	notehttp "violet-api/internal/interfaces/http/handler/note"
 	notificationhttp "violet-api/internal/interfaces/http/handler/notification"
@@ -103,6 +104,7 @@ type Deps struct {
 	Music                  *musichttp.Handler
 	Presence               *presencehttp.Handler
 	PresenceIngest         *presencehttp.IngestHandler
+	Moderation             *moderationhttp.Handler
 	Window                 *windowhttp.Handler
 	RoadmapRelations       *roadmaphttp.RelationHandler
 	Comment                *commenthttp.Handler
