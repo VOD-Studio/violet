@@ -11,6 +11,7 @@ import (
 	appshared "violet-api/internal/application/shared"
 	domainapitoken "violet-api/internal/domain/api_token"
 	"violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
 	domainuser "violet-api/internal/domain/user"
 	domainuseradmin "violet-api/internal/domain/useradmin"
 )
@@ -33,10 +34,57 @@ type Service struct {
 	patRepo domainapitoken.TokenRepository
 	// merger 账号合并执行器（30+ 表迁移）；nil 时 MergeUsers 拒绝
 	merger domainuseradmin.UserMerger
+	// mediaRefs 权威素材引用同步器，注销/恢复时更新用户头像与封面的保护语义。
+	mediaRefs domainupload.ReferenceSyncer
 }
 
 func NewService(store domainuseradmin.AdminUserStore, hasher PasswordHasher, bus appshared.EventBus, sessions appshared.SessionStore, patRepo domainapitoken.TokenRepository) *Service {
 	return &Service{store: store, hasher: hasher, bus: bus, sessions: sessions, patRepo: patRepo}
+}
+
+// WithMediaRefs 注入权威素材引用同步器。
+func (s *Service) WithMediaRefs(syncer domainupload.ReferenceSyncer) *Service {
+	s.mediaRefs = syncer
+	return s
+}
+
+func (s *Service) syncUserRefs(ctx context.Context, u *domainuser.User, derefReason string) {
+	if s.mediaRefs == nil || u == nil {
+		return
+	}
+	botSuffix := "@" + domainuser.BotUserEmailDomain
+	if strings.HasPrefix(u.Email().String(), "bot+") && strings.HasSuffix(u.Email().String(), botSuffix) {
+		return
+	}
+	prot := domainupload.RefProtectionActive
+	title := u.DisplayName().String()
+	if title == "" {
+		title = u.Username().String()
+	}
+	if u.IsDeleted() {
+		prot = domainupload.RefProtectionHistory
+		title += "（已注销）"
+	}
+	if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerUser,
+		OwnerID:    u.GetID().String(),
+		Field:      "avatar_url",
+		Protection: prot,
+		OwnerTitle: title,
+		OwnerHref:  "/admin/users",
+	}, domainupload.ReferenceTarget{URLs: []string{u.AvatarURL()}}, derefReason); err != nil {
+		log.Warn().Err(err).Stringer("user_id", u.GetID()).Msg("同步用户头像素材引用失败")
+	}
+	if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerUser,
+		OwnerID:    u.GetID().String(),
+		Field:      "cover_url",
+		Protection: prot,
+		OwnerTitle: title,
+		OwnerHref:  "/admin/users",
+	}, domainupload.ReferenceTarget{URLs: []string{u.CoverURL()}}, derefReason); err != nil {
+		log.Warn().Err(err).Stringer("user_id", u.GetID()).Msg("同步用户封面素材引用失败")
+	}
 }
 
 // SetMerger 注入合并执行器（与 NewService 分离：merger 与 store 同源装配）。
@@ -313,6 +361,7 @@ func (s *Service) Delete(ctx context.Context, id, operatorID, operatorRole strin
 	if err := s.store.Save(ctx, u); err != nil {
 		return err
 	}
+	s.syncUserRefs(ctx, u, "账号注销")
 	// 注销即失去全部登录凭证：session 与 PAT 同步吊销，
 	// 否则 TTL 内残留登录态仍通过鉴权（session 中间件不反查用户）产生孤儿数据。
 	s.revokeSessions(ctx, uid.String())
@@ -360,6 +409,7 @@ func (s *Service) Restore(ctx context.Context, id, operatorID, operatorRole stri
 	if err := s.store.Save(ctx, u); err != nil {
 		return UserDTO{}, err
 	}
+	s.syncUserRefs(ctx, u, "账号恢复")
 	if err := s.bus.Publish(ctx, u.PullEvents()); err != nil {
 		log.Warn().Err(err).Msg("发布用户恢复事件失败")
 	}

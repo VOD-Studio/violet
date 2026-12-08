@@ -10,6 +10,7 @@ import (
 	appshared "violet-api/internal/application/shared"
 	domain "violet-api/internal/domain/friendlink"
 	"violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
 )
 
 // codePrefix 匿名友链申请验证码在 CodeStore 中的场景前缀。
@@ -45,6 +46,7 @@ type Service struct {
 	codeStore   appshared.CodeStore
 	emailSender EmailSender
 	bus         appshared.EventBus
+	mediaRefs   domainupload.ReferenceSyncer
 }
 
 // NewService 构造友链用例服务。
@@ -53,6 +55,26 @@ type Service struct {
 // bus 发布领域事件（审计订阅者消费）。
 func NewService(repo domain.FriendLinkRepository, codeStore appshared.CodeStore, emailSender EmailSender, bus appshared.EventBus) *Service {
 	return &Service{repo: repo, codeStore: codeStore, emailSender: emailSender, bus: bus}
+}
+
+// WithMediaRefs 注入权威素材引用同步器，维护友链头像中的本地素材引用。
+func (s *Service) WithMediaRefs(syncer domainupload.ReferenceSyncer) *Service {
+	s.mediaRefs = syncer
+	return s
+}
+
+func (s *Service) syncFriendLinkRef(ctx context.Context, f *domain.FriendLink, derefReason string) error {
+	if s.mediaRefs == nil || f == nil {
+		return nil
+	}
+	return s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerFriendLink,
+		OwnerID:    f.ID().String(),
+		Field:      "avatar_url",
+		Protection: domainupload.RefProtectionActive,
+		OwnerTitle: f.Name(),
+		OwnerHref:  "/admin/friend-links",
+	}, domainupload.ReferenceTarget{URLs: []string{f.AvatarURL()}}, derefReason)
 }
 
 // ============================================================
@@ -149,6 +171,9 @@ func (s *Service) Apply(ctx context.Context, in ApplyInput) (FriendLinkDTO, erro
 	}
 	if err := s.repo.Save(ctx, f); err != nil {
 		return FriendLinkDTO{}, err
+	}
+	if err := s.syncFriendLinkRef(ctx, f, "申请友链"); err != nil {
+		log.Warn().Err(err).Stringer("friendlink_id", f.ID()).Msg("同步友链头像素材引用失败")
 	}
 	s.publishEvents(ctx, f)
 	return toDTO(f), nil
@@ -276,7 +301,13 @@ func (s *Service) CreateManual(ctx context.Context, in ManualInput) (FriendLinkA
 	if err := f.SetRSSURL(in.RSSURL); err != nil {
 		return FriendLinkAdminDTO{}, err
 	}
+	if err := s.syncFriendLinkRef(ctx, f, ""); err != nil {
+		return FriendLinkAdminDTO{}, err
+	}
 	if err := s.repo.Save(ctx, f); err != nil {
+		if s.mediaRefs != nil {
+			_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerFriendLink, f.ID().String(), "友链创建失败回滚")
+		}
 		return FriendLinkAdminDTO{}, err
 	}
 	s.publishEvents(ctx, f)
@@ -306,6 +337,9 @@ func (s *Service) Update(ctx context.Context, id string, in ManualInput) (Friend
 		RSSURL:       in.RSSURL,
 		ContactEmail: in.ContactEmail, SortOrder: in.SortOrder,
 	}); err != nil {
+		return FriendLinkAdminDTO{}, err
+	}
+	if err := s.syncFriendLinkRef(ctx, f, "友链图标更新"); err != nil {
 		return FriendLinkAdminDTO{}, err
 	}
 	if err := s.repo.Save(ctx, f); err != nil {
@@ -368,6 +402,9 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	}
 	if err := s.repo.Delete(ctx, fid); err != nil {
 		return err
+	}
+	if s.mediaRefs != nil {
+		_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerFriendLink, fid.String(), "友链删除")
 	}
 	// 删除后聚合根不可继续存在，手动构造事件发布（同 announcement/comment 先例）
 	s.publish(ctx, domain.NewFriendLinkDeleted(fid, f.Name()))

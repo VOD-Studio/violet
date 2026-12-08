@@ -28,7 +28,9 @@ const (
 	StatusProcessing = "processing"
 	StatusReady      = "ready"
 	StatusFailed     = "failed"
-	StatusDeleted    = "deleted"
+	// StatusDeleting 表示清理/删除流程已原子占用该素材，并发新增引用必须失败。
+	StatusDeleting = "deleting"
+	StatusDeleted  = "deleted"
 )
 
 // 上传会话状态
@@ -94,6 +96,12 @@ type File struct {
 	category string
 	// deletedAt 软删除时间戳（nil 表示未删除；SoftDelete 写入，参与物理删除判定）
 	deletedAt *time.Time
+	// lastDereferencedAt 最后一次从有引用降为 0 引用的时刻，供孤儿保护期计龄
+	lastDereferencedAt *time.Time
+	// lastDereferencedReason 最后一次解除引用的来源原因说明
+	lastDereferencedReason string
+	// refVerifiedAt 最近一次全站引用核对确认该文件引用状态的时刻（nil 表示尚未完成核对）
+	refVerifiedAt *time.Time
 	// timestamps 创建/更新时间（ReconstructFile 从持久化层恢复，NewFile 自动取当前时间）
 	timestamps shared.Timestamps
 }
@@ -140,8 +148,17 @@ func (f *File) DecrementRef() {
 	}
 }
 
-// CanPhysicallyDelete 是否可物理删除（引用计数为 0 且未软删除）
-func (f *File) CanPhysicallyDelete() bool { return f.refCount == 0 && f.deletedAt == nil }
+// CanPhysicallyDelete 是否可进入删除/清理流程（仅当处于 ready、引用计数为 0 且未软删除）
+func (f *File) CanPhysicallyDelete() bool {
+	return f.status == StatusReady && f.refCount == 0 && f.deletedAt == nil
+}
+
+// SetReferenceMeta 从持久化层回填引用追踪元数据（最后解除引用时间/原因、全站核对时间）。
+func (f *File) SetReferenceMeta(lastDereferencedAt *time.Time, lastDereferencedReason string, refVerifiedAt *time.Time) {
+	f.lastDereferencedAt = lastDereferencedAt
+	f.lastDereferencedReason = lastDereferencedReason
+	f.refVerifiedAt = refVerifiedAt
+}
 
 // SoftDelete 软删除
 func (f *File) SoftDelete() {
@@ -205,8 +222,11 @@ func (f *File) Status() string        { return f.status }
 func (f *File) RefCount() int         { return f.refCount }
 func (f *File) AltText() string       { return f.altText }
 func (f *File) Category() string      { return f.category }
-func (f *File) DeletedAt() *time.Time { return f.deletedAt }
-func (f *File) CreatedAt() time.Time  { return f.timestamps.CreatedAt }
+func (f *File) DeletedAt() *time.Time           { return f.deletedAt }
+func (f *File) LastDereferencedAt() *time.Time  { return f.lastDereferencedAt }
+func (f *File) LastDereferencedReason() string  { return f.lastDereferencedReason }
+func (f *File) RefVerifiedAt() *time.Time       { return f.refVerifiedAt }
+func (f *File) CreatedAt() time.Time            { return f.timestamps.CreatedAt }
 func (f *File) UpdatedAt() time.Time  { return f.timestamps.UpdatedAt }
 
 // ============================================================

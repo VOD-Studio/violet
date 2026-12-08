@@ -3,6 +3,8 @@ package announcement
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -10,6 +12,7 @@ import (
 	appshared "violet-api/internal/application/shared"
 	domain "violet-api/internal/domain/announcement"
 	"violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
 )
 
 // AnnouncementDTO 公告读模型
@@ -34,15 +37,65 @@ type AnnouncementDTO struct {
 	CreatedAt   string   `json:"created_at"`
 }
 
+// Transaction 提供同一数据库事务内的公告仓储与事务上下文。
+type Transaction interface {
+	Announcements() domain.AnnouncementRepository
+	TxContext(ctx context.Context) context.Context
+}
+
+// UnitOfWork 在单个数据库事务内协调公告写入与素材引用同步。
+type UnitOfWork interface {
+	Do(ctx context.Context, fn func(Transaction) error) error
+}
+
 // Service 公告用例服务（简化 DDD：CRUD 不强制 command/query 分包）
 type Service struct {
-	repo domain.AnnouncementRepository
-	bus  appshared.EventBus
+	repo      domain.AnnouncementRepository
+	uow       UnitOfWork
+	bus       appshared.EventBus
+	mediaRefs domainupload.ReferenceSyncer
 }
 
 // NewService 构造公告用例服务
 func NewService(repo domain.AnnouncementRepository, bus appshared.EventBus) *Service {
 	return &Service{repo: repo, bus: bus}
+}
+
+// WithUnitOfWork 注入事务工作单元，使公告写入与素材引用同步在同一事务内提交或回滚。
+func (s *Service) WithUnitOfWork(uow UnitOfWork) *Service {
+	s.uow = uow
+	return s
+}
+
+// WithMediaRefs 注入权威素材引用同步器，维护公告封面与正文中的本地素材引用。
+func (s *Service) WithMediaRefs(syncer domainupload.ReferenceSyncer) *Service {
+	s.mediaRefs = syncer
+	return s
+}
+
+func (s *Service) syncAnnouncementRefs(ctx context.Context, a *domain.Announcement, derefReason string) error {
+	if s.mediaRefs == nil || a == nil {
+		return nil
+	}
+	idStr := fmt.Sprintf("%d", a.ID())
+	if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerAnnouncement,
+		OwnerID:    idStr,
+		Field:      "cover_image",
+		Protection: domainupload.RefProtectionActive,
+		OwnerTitle: a.Title(),
+		OwnerHref:  "/admin/announcements",
+	}, domainupload.ReferenceTarget{URLs: []string{a.CoverImage()}}, derefReason); err != nil {
+		return err
+	}
+	return s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerAnnouncement,
+		OwnerID:    idStr,
+		Field:      "content",
+		Protection: domainupload.RefProtectionActive,
+		OwnerTitle: a.Title(),
+		OwnerHref:  "/admin/announcements",
+	}, domainupload.ReferenceTarget{Texts: []string{a.Content(), a.ContentMD(), a.ContentHTML()}}, derefReason)
 }
 
 // List 获取所有公告
@@ -143,12 +196,37 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (int32, error) {
 	a.SetSortOrder(in.SortOrder)
 	a.SetAffects(in.Affects)
 	a.SetRichContent(in.ContentMD, in.ContentHTML, in.CoverImage, in.Excerpt)
-	id, err := s.repo.Save(ctx, a)
-	if err != nil {
-		return 0, err
+	var id int32
+	if s.uow != nil {
+		err = s.uow.Do(ctx, func(tx Transaction) error {
+			txCtx := tx.TxContext(ctx)
+			savedID, saveErr := tx.Announcements().Save(txCtx, a)
+			if saveErr != nil {
+				return saveErr
+			}
+			id = savedID
+			a.SetID(savedID)
+			return s.syncAnnouncementRefs(txCtx, a, "")
+		})
+		if err != nil {
+			return 0, err
+		}
+	} else {
+		savedID, saveErr := s.repo.Save(ctx, a)
+		if saveErr != nil {
+			return 0, saveErr
+		}
+		id = savedID
+		// 回填自增 ID，手动构造创建事件发布（聚合根不在 NewAnnouncement 里 RecordEvent）
+		a.SetID(savedID)
+		if syncErr := s.syncAnnouncementRefs(ctx, a, ""); syncErr != nil {
+			_ = s.repo.Delete(ctx, savedID)
+			if s.mediaRefs != nil {
+				_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerAnnouncement, fmt.Sprintf("%d", savedID), "公告创建引用同步失败回滚")
+			}
+			return 0, syncErr
+		}
 	}
-	// 回填自增 ID，手动构造创建事件发布（聚合根不在 NewAnnouncement 里 RecordEvent）
-	a.SetID(id)
 	if err := s.bus.Publish(ctx, []shared.DomainEvent{domain.NewAnnouncementCreated(id)}); err != nil {
 		log.Warn().Err(err).Msg("发布公告创建事件失败")
 	}
@@ -182,9 +260,38 @@ type UpdateInput struct {
 // display 字段创建后不可变更：不同形态的语义与必填字段不同，
 // 中途切换会导致数据不完整（如从 card 切到 article 缺正文 html）。
 func (s *Service) Update(ctx context.Context, in UpdateInput) error {
-	a, err := s.repo.FindByID(ctx, in.ID)
+	var updated *domain.Announcement
+	if s.uow != nil {
+		if err := s.uow.Do(ctx, func(tx Transaction) error {
+			txCtx := tx.TxContext(ctx)
+			a, err := s.updateWithRepo(txCtx, tx.Announcements(), in, false)
+			if err != nil {
+				return err
+			}
+			updated = a
+			return nil
+		}); err != nil {
+			return err
+		}
+	} else {
+		a, err := s.updateWithRepo(ctx, s.repo, in, true)
+		if err != nil {
+			return err
+		}
+		updated = a
+	}
+	s.publishEvents(ctx, updated)
+	return nil
+}
+
+func (s *Service) updateWithRepo(ctx context.Context, repo domain.AnnouncementRepository, in UpdateInput, compensate bool) (*domain.Announcement, error) {
+	a, err := repo.FindByID(ctx, in.ID)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	var prev *domain.Announcement
+	if compensate {
+		prev = cloneAnnouncement(a)
 	}
 	if in.LinkURL != nil || in.LinkText != nil {
 		address, text := a.LinkURL(), a.LinkText()
@@ -198,11 +305,11 @@ func (s *Service) Update(ctx context.Context, in UpdateInput) error {
 			}
 		}
 		if err := a.UpdateLink(address, text); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if err := a.Update(in.Title, in.Content, in.Type); err != nil {
-		return err
+		return nil, err
 	}
 	if in.IsActive != nil {
 		a.SetActive(*in.IsActive)
@@ -213,19 +320,66 @@ func (s *Service) Update(ctx context.Context, in UpdateInput) error {
 	a.SetAffects(in.Affects)
 	a.SetRichContent(in.ContentMD, in.ContentHTML, in.CoverImage, in.Excerpt)
 	if err := a.SetTimeRange(in.StartTime, in.EndTime); err != nil {
-		return err
+		return nil, err
 	}
-	if _, err := s.repo.Save(ctx, a); err != nil {
-		return err
+	if _, err := repo.Save(ctx, a); err != nil {
+		return nil, err
 	}
-	s.publishEvents(ctx, a)
-	return nil
+	if err := s.syncAnnouncementRefs(ctx, a, "公告内容更新"); err != nil {
+		if compensate && prev != nil {
+			_, _ = repo.Save(ctx, prev)
+			_ = s.syncAnnouncementRefs(ctx, prev, "公告更新引用同步失败回滚")
+		}
+		return nil, err
+	}
+	return a, nil
+}
+
+func cloneAnnouncement(a *domain.Announcement) *domain.Announcement {
+	var startCopy, endCopy *time.Time
+	if s := a.StartTime(); s != nil {
+		v := *s
+		startCopy = &v
+	}
+	if e := a.EndTime(); e != nil {
+		v := *e
+		endCopy = &v
+	}
+	var createdByCopy *shared.ID
+	if c := a.CreatedBy(); c != nil {
+		v := *c
+		createdByCopy = &v
+	}
+	return domain.ReconstructAnnouncement(
+		a.ID(), a.Title(), a.Content(), a.Severity(), a.Display(), a.IsActive(),
+		startCopy, endCopy, a.SortOrder(), slices.Clone(a.Affects()),
+		a.ContentMD(), a.ContentHTML(), a.CoverImage(), a.Excerpt(), a.LinkURL(), a.LinkText(),
+		createdByCopy, a.CreatedAt(), a.UpdatedAt(),
+	)
 }
 
 // Delete 删除公告
 func (s *Service) Delete(ctx context.Context, id int32) error {
-	if err := s.repo.Delete(ctx, id); err != nil {
-		return err
+	if s.uow != nil {
+		if err := s.uow.Do(ctx, func(tx Transaction) error {
+			txCtx := tx.TxContext(ctx)
+			if err := tx.Announcements().Delete(txCtx, id); err != nil {
+				return err
+			}
+			if s.mediaRefs != nil {
+				return s.mediaRefs.ClearOwner(txCtx, domainupload.RefOwnerAnnouncement, fmt.Sprintf("%d", id), "公告删除")
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+	} else {
+		if err := s.repo.Delete(ctx, id); err != nil {
+			return err
+		}
+		if s.mediaRefs != nil {
+			_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerAnnouncement, fmt.Sprintf("%d", id), "公告删除")
+		}
 	}
 	// 删除后聚合根不可继续存在，手动构造事件发布
 	if err := s.bus.Publish(ctx, []shared.DomainEvent{domain.NewAnnouncementDeleted(id)}); err != nil {

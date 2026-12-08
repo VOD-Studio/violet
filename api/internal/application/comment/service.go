@@ -15,6 +15,7 @@ import (
 	domainmod "violet-api/internal/domain/moderation"
 	post "violet-api/internal/domain/post"
 	"violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
 	user "violet-api/internal/domain/user"
 )
 
@@ -166,8 +167,49 @@ type Service struct {
 	emojiLookup EmojiLookup
 	sitePolicy  SitePolicy
 	bus         appshared.EventBus
+	mediaRefs   domainupload.ReferenceSyncer
 	guard       ModerationGuard
 	blacklist   BlacklistWriter
+}
+
+// WithMediaRefs 注入权威素材引用同步器，维护评论配图与正文中的本地素材引用。
+func (s *Service) WithMediaRefs(syncer domainupload.ReferenceSyncer) *Service {
+	s.mediaRefs = syncer
+	return s
+}
+
+func (s *Service) syncCommentRefs(ctx context.Context, c *domain.Comment) {
+	if s.mediaRefs == nil || c == nil {
+		return
+	}
+	cid := c.ID().String()
+	title := c.AuthorName() + " 的评论"
+	urls := make([]string, 0, len(c.Pictures()))
+	for _, p := range c.Pictures() {
+		if p.URL != "" {
+			urls = append(urls, p.URL)
+		}
+	}
+	if len(urls) > 0 {
+		_ = s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+			OwnerType:  domainupload.RefOwnerComment,
+			OwnerID:    cid,
+			Field:      "pictures",
+			Protection: domainupload.RefProtectionActive,
+			OwnerTitle: title,
+			OwnerHref:  "/admin/comments",
+		}, domainupload.ReferenceTarget{URLs: urls}, "")
+	}
+	if c.Body() != "" {
+		_ = s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+			OwnerType:  domainupload.RefOwnerComment,
+			OwnerID:    cid,
+			Field:      "body",
+			Protection: domainupload.RefProtectionActive,
+			OwnerTitle: title,
+			OwnerHref:  "/admin/comments",
+		}, domainupload.ReferenceTarget{Texts: []string{c.Body()}}, "")
+	}
 }
 
 // ArticleLookup 仅取公开可见文章正文，避免评论用例依赖整个文章仓储。
@@ -716,6 +758,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (CommentDTO, error
 	if err := s.commentRepo.Save(ctx, c); err != nil {
 		return CommentDTO{}, err
 	}
+	s.syncCommentRefs(ctx, c)
 	switch c.Status() {
 	case domain.StatusApproved:
 		// 免审或信任放行直接公开：发 approved 事件（Auto=true，跳过评论者自我通知）
@@ -1021,6 +1064,9 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	}
 	if err := s.commentRepo.Delete(ctx, cid); err != nil {
 		return err
+	}
+	if s.mediaRefs != nil {
+		_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerComment, cid.String(), "评论删除")
 	}
 	s.publish(ctx, domain.NewCommentDeleted(cid))
 	return nil

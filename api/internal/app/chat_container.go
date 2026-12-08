@@ -38,7 +38,7 @@ type ChatContainer struct {
 
 // NewChatContainer 装配聊天领域、持久化与浏览器推送。
 // customEmojiSvc 解析消息正文中的 [name:uuid] 自定义表情占位符；emojiSvc 供 Bot API 下发系统表情目录。
-func NewChatContainer(db *gorm.DB, cfg *config.Config, customEmojiSvc *appcustomemoji.Service, emojiSvc *appmedia.EmojiService, uploadSvc *appmedia.UploadService, music appchat.MusicResolver, bus appshared.EventBus) *ChatContainer {
+func NewChatContainer(db *gorm.DB, cfg *config.Config, customEmojiSvc *appcustomemoji.Service, emojiSvc *appmedia.EmojiService, uploadSvc *appmedia.UploadService, mediaRefs *appmedia.ReferenceService, music appchat.MusicResolver, bus appshared.EventBus) *ChatContainer {
 	repo := gormrepo.NewChatRepository(db)
 	reactionStore := gormrepo.NewChatMessageReactionStore(db)
 	userRepo := gormrepo.NewUserRepository(db)
@@ -49,7 +49,8 @@ func NewChatContainer(db *gorm.DB, cfg *config.Config, customEmojiSvc *appcustom
 	if cfg.WebPush.VAPIDPublicKey != "" && cfg.WebPush.VAPIDPrivateKey != "" && cfg.WebPush.VAPIDSubject != "" {
 		pushSender = infrapush.NewSender(cfg.WebPush.VAPIDPublicKey, cfg.WebPush.VAPIDPrivateKey, cfg.WebPush.VAPIDSubject)
 	}
-	svc := appchat.NewService(repo, userRepo, fileRepo, manager, pushSender, cfg.WebPush.VAPIDPublicKey, nil, bus, reactionStore, tweetRepo, &chatCustomEmojiResolver{svc: customEmojiSvc})
+	svc := appchat.NewService(repo, userRepo, fileRepo, manager, pushSender, cfg.WebPush.VAPIDPublicKey, nil, bus, reactionStore, tweetRepo, &chatCustomEmojiResolver{svc: customEmojiSvc}).
+		WithMediaRefs(mediaRefs)
 	svc.WithMusicResolver(music)
 	appearanceStore := appearancegorm.NewChatAppearanceStore(db)
 
@@ -62,8 +63,8 @@ func NewChatContainer(db *gorm.DB, cfg *config.Config, customEmojiSvc *appcustom
 	})
 	botConnections := appchat.NewBotConnectionManager(log.Logger)
 	svc.WithBotNotifier(appchat.NewBotEventDispatcher(repo, botRepo, botConnections, log.Logger))
-	botService := appchat.NewBotService(botRepo, userRepo, fileRepo, bus, nil)
-	botAvatars := appchat.NewBotAvatarService(uploadSvc, gormrepo.NewBotAvatarUnitOfWork(db, botTokenBox), bus)
+	botService := appchat.NewBotService(botRepo, userRepo, fileRepo, bus, nil).WithMediaRefs(mediaRefs)
+	botAvatars := appchat.NewBotAvatarService(uploadSvc, gormrepo.NewBotAvatarUnitOfWork(db, botTokenBox), bus).WithMediaRefs(mediaRefs)
 	botCommands := appchat.NewBotCommandService(repo, botRepo, gormrepo.NewBotCommandCatalogRepository(db), userRepo)
 
 	return &ChatContainer{

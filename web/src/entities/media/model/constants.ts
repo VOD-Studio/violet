@@ -18,10 +18,12 @@ export const MEDIA_PURPOSE_OPTIONS: { value: string; label: string }[] = [
 	{ value: "all", label: "全部用途" },
 	{ value: "material", label: "通用素材" },
 	{ value: "avatar", label: "头像" },
+	{ value: "cover", label: "封面" },
 	{ value: "emoji", label: "表情" },
 	{ value: "post", label: "文章" },
 	{ value: "comment", label: "评论" },
 	{ value: "tweet", label: "推文" },
+	{ value: "chat", label: "聊天" },
 ];
 
 /** 类型筛选项（下拉选择框使用） */
@@ -37,8 +39,10 @@ export const MEDIA_TYPE_OPTIONS: { value: string; label: string }[] = [
 export const MEDIA_PURPOSE_LABELS: Record<MediaPurpose, string> = {
 	material: "通用素材",
 	avatar: "头像",
+	cover: "封面",
 	emoji: "表情",
 	post: "文章",
 	comment: "评论",
 	tweet: "推文",
+	chat: "聊天",
 };

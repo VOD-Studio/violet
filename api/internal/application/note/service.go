@@ -10,6 +10,7 @@ import (
 	domainnote "violet-api/internal/domain/note"
 	domainpublication "violet-api/internal/domain/publication"
 	"violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
 )
 
 // PublicationTransaction 暴露同一事务中的笔记与发布物 adapter。
@@ -27,11 +28,78 @@ type PublicationUnitOfWork interface {
 type Service struct {
 	repo           domainnote.Repository
 	publicationUOW PublicationUnitOfWork
+	mediaRefs      domainupload.ReferenceSyncer
 }
 
 // NewService 创建笔记用例服务；publicationUOW 负责公开状态与投影的原子写入。
 func NewService(repo domainnote.Repository, publicationUOW PublicationUnitOfWork) *Service {
 	return &Service{repo: repo, publicationUOW: publicationUOW}
+}
+
+// WithMediaRefs 注入权威素材引用同步器，维护手记正文与踩坑字段中的本地素材引用。
+func (s *Service) WithMediaRefs(syncer domainupload.ReferenceSyncer) *Service {
+	s.mediaRefs = syncer
+	return s
+}
+
+type txContextProvider interface {
+	TxContext(ctx context.Context) context.Context
+}
+
+func txCtxOf(ctx context.Context, tx PublicationTransaction) context.Context {
+	if p, ok := tx.(txContextProvider); ok {
+		return p.TxContext(ctx)
+	}
+	return ctx
+}
+
+type noteRefSnapshot struct {
+	id        string
+	title     string
+	published bool
+	texts     []string
+}
+
+func snapshotNoteRefs(n *domainnote.Note) noteRefSnapshot {
+	title := n.Title()
+	if title == "" {
+		title = "手记 " + n.ID().String()[:8]
+	}
+	texts := []string{n.ContentMD(), n.ContentHTML()}
+	if pf := n.Journal().Pitfall; pf != nil {
+		texts = append(texts, pf.Symptom, pf.Cause, pf.Remedy)
+	}
+	return noteRefSnapshot{
+		id:        n.ID().String(),
+		title:     title,
+		published: n.IsPublished(),
+		texts:     texts,
+	}
+}
+
+func (s *Service) syncNoteRefSnapshot(ctx context.Context, snap noteRefSnapshot, derefReason string) error {
+	if s.mediaRefs == nil || snap.id == "" {
+		return nil
+	}
+	prot := domainupload.RefProtectionDraft
+	if snap.published {
+		prot = domainupload.RefProtectionPublished
+	}
+	return s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerNote,
+		OwnerID:    snap.id,
+		Field:      "content",
+		Protection: prot,
+		OwnerTitle: snap.title,
+		OwnerHref:  "/admin/notes",
+	}, domainupload.ReferenceTarget{Texts: snap.texts}, derefReason)
+}
+
+func (s *Service) syncNoteRefs(ctx context.Context, n *domainnote.Note, derefReason string) error {
+	if s.mediaRefs == nil || n == nil {
+		return nil
+	}
+	return s.syncNoteRefSnapshot(ctx, snapshotNoteRefs(n), derefReason)
 }
 
 // Create 创建草稿笔记；content_html 由 markdown 管线在保存前生成。
@@ -53,6 +121,13 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (NoteDTO, error) {
 		return NoteDTO{}, err
 	}
 	if err := s.repo.Create(ctx, n); err != nil {
+		return NoteDTO{}, err
+	}
+	if err := s.syncNoteRefs(ctx, n, ""); err != nil {
+		_ = s.repo.Delete(ctx, n.ID())
+		if s.mediaRefs != nil {
+			_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerNote, n.ID().String(), "手记创建引用同步失败回滚")
+		}
 		return NoteDTO{}, err
 	}
 	return toDTO(n), nil
@@ -79,7 +154,7 @@ func (s *Service) Update(ctx context.Context, in UpdateInput) (NoteDTO, error) {
 	if err := n.Edit(in.Title, in.ContentMD, html, in.Tags, journal); err != nil {
 		return NoteDTO{}, err
 	}
-	if err := s.saveWithPublication(ctx, n); err != nil {
+	if err := s.saveWithPublication(ctx, n, "手记内容更新"); err != nil {
 		return NoteDTO{}, err
 	}
 	return toDTO(n), nil
@@ -127,7 +202,7 @@ func (s *Service) Publish(ctx context.Context, noteID string) (NoteDTO, error) {
 		return NoteDTO{}, err
 	}
 	n.Publish(time.Now().UTC())
-	if err := s.saveWithPublication(ctx, n); err != nil {
+	if err := s.saveWithPublication(ctx, n, "手记发布"); err != nil {
 		return NoteDTO{}, err
 	}
 	return toDTO(n), nil
@@ -139,17 +214,26 @@ func (s *Service) Delete(ctx context.Context, noteID string) error {
 	if err != nil {
 		return err
 	}
-	return s.publicationUOW.Do(ctx, func(tx PublicationTransaction) error {
+	if err := s.publicationUOW.Do(ctx, func(tx PublicationTransaction) error {
 		if err := tx.Notes().Delete(ctx, id); err != nil {
 			return err
 		}
 		return tx.Publications().Delete(ctx, domainpublication.KindNote, id)
-	})
+	}); err != nil {
+		return err
+	}
+	if s.mediaRefs != nil {
+		_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerNote, id.String(), "手记删除")
+	}
+	return nil
 }
 
-func (s *Service) saveWithPublication(ctx context.Context, n *domainnote.Note) error {
+func (s *Service) saveWithPublication(ctx context.Context, n *domainnote.Note, refReason string) error {
 	return s.publicationUOW.Do(ctx, func(tx PublicationTransaction) error {
 		if err := tx.Notes().Save(ctx, n); err != nil {
+			return err
+		}
+		if err := s.syncNoteRefs(txCtxOf(ctx, tx), n, refReason); err != nil {
 			return err
 		}
 		if !n.IsPublished() || n.PublishedAt() == nil {

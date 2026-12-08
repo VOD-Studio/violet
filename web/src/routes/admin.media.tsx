@@ -10,11 +10,13 @@ import {
 import type { MediaFile, MediaPurpose } from "@entities/media/model/types";
 import { PageShell } from "@features/admin-layout/ui/PageShell";
 import { useAdminDeleteFile, useBatchDeleteMedia } from "@features/admin-media/api/mutations";
+import { getMediaErrorMessage } from "@features/admin-media/lib/format";
 import { EditMediaDialog } from "@features/admin-media/ui/EditMediaDialog";
 import { MediaCoverDialog } from "@features/admin-media/ui/MediaCoverDialog";
 import { MediaGrid } from "@features/admin-media/ui/MediaGrid";
 import { MediaGridSkeleton } from "@features/admin-media/ui/MediaGridSkeleton";
 import { MediaLightbox } from "@features/admin-media/ui/MediaLightbox";
+import { MediaReferencesTab } from "@features/admin-media/ui/MediaReferencesTab";
 import { type MediaViewMode, MediaViewSwitch } from "@features/admin-media/ui/MediaViewSwitch";
 import { DEFAULT_PAGE_SIZE, usePagedQuery } from "@features/admin-shared/ui/data-table";
 import { useHasPermission } from "@features/auth/hooks/usePermissions";
@@ -28,6 +30,7 @@ import { ImageCropper } from "@shared/ui/image-cropper/ImageCropper";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import {
+	Badge,
 	Button,
 	ConfirmDialog,
 	DataTable,
@@ -41,8 +44,12 @@ import {
 	SelectItem,
 	SelectTrigger,
 	SelectValue,
+	Tabs,
+	TabsContent,
+	TabsList,
+	TabsTrigger,
 } from "@violet/ui";
-import { Images, Pencil, Trash2 } from "lucide-react";
+import { Images, Link2, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -56,7 +63,12 @@ export const Route = createFileRoute("/admin/media")({
 	component: AdminMediaPage,
 });
 
+type AdminMediaTab = "library" | "references";
+
 function AdminMediaPage() {
+	const [activeTab, setActiveTab] = useState<AdminMediaTab>("library");
+	const [inspectedFileId, setInspectedFileId] = useState<string | null>(null);
+
 	// 筛选状态
 	const [purpose, setPurpose] = useState<string>("");
 	const [fileType, setFileType] = useState<string>("");
@@ -149,12 +161,35 @@ function AdminMediaPage() {
 		if (selectedIds.size === 0) return;
 		batchDeleteMutation.mutate(Array.from(selectedIds), {
 			onSuccess: (res) => {
-				toast.success(`已删除 ${res.deleted} 个素材`);
 				setBatchDeleteOpen(false);
-				setSelectedIds(new Set());
+				if (res.blocked && res.blocked.length > 0) {
+					const summary = res.blocked
+						.slice(0, 2)
+						.map((item) => `${item.original_name}（${item.reason}）`)
+						.join("；");
+					const suffix = res.blocked.length > 2 ? ` 等 ${res.blocked.length} 项` : "";
+					if (res.deleted > 0) {
+						toast.warning(
+							`已软删除 ${res.deleted} 个素材，${res.blocked.length} 个被引用拦截：${summary}${suffix}`,
+						);
+					} else {
+						toast.error(
+							`未能删除，${res.blocked.length} 个素材仍被引用：${summary}${suffix}`,
+						);
+					}
+					setSelectedIds(new Set(res.blocked.map((item) => item.file_id)));
+				} else {
+					toast.success(`已软删除 ${res.deleted} 个素材`);
+					setSelectedIds(new Set());
+				}
 			},
-			onError: () => toast.error("批量删除失败"),
+			onError: (err) => toast.error(getMediaErrorMessage(err, "批量删除失败")),
 		});
+	};
+
+	const handleInspectReferences = (file: MediaFile) => {
+		setInspectedFileId(file.id);
+		setActiveTab("references");
 	};
 
 	const handleEdit = (file: MediaFile) => {
@@ -219,13 +254,22 @@ function AdminMediaPage() {
 
 	const confirmDelete = () => {
 		if (!deleteFile) return;
-		deleteMutation.mutate(deleteFile.id, {
+		const target = deleteFile;
+		deleteMutation.mutate(target.id, {
 			onSuccess: () => {
-				toast.success("已删除");
+				toast.success("已标记为软删除");
 				setDeleteOpen(false);
 				setDeleteFile(null);
 			},
-			onError: () => toast.error("删除失败"),
+			onError: (err) => {
+				toast.error(getMediaErrorMessage(err, "删除失败"), {
+					action: {
+						label: "查看引用",
+						onClick: () => handleInspectReferences(target),
+					},
+				});
+				setDeleteOpen(false);
+			},
 		});
 	};
 
@@ -236,250 +280,279 @@ function AdminMediaPage() {
 	};
 
 	return (
-		<PageShell
-			title="素材管理"
-			description="管理系统媒体文件"
-			action={
-				canUpload ? (
-					<Uploader
-						entry="button"
-						purpose="material"
-						accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.rar,.7z,.md"
-						maxSize={1024 * 1024 * 1024}
-						maxFiles={10}
-						label="上传素材"
-						hint="支持图片、视频、音频、文档，单文件最大 1GB"
-						onBatchUploaded={() => {
-							void queryClient.invalidateQueries({
-								queryKey: mediaCatalogKeys.lists(),
-							});
-						}}
-					/>
-				) : null
-			}
-			sticky={
-				<div className="flex flex-wrap items-center gap-3 pt-1">
-					<Select
-						value={purpose || "all"}
-						onValueChange={(v) => {
-							const next = v === "all" ? "" : v;
-							setPurpose(next);
-							if (isImageOnlyPurpose(next)) {
-								setFileType("");
-							}
-							setPage(1);
-						}}
-					>
-						<SelectTrigger className="h-9 w-32 text-xs">
-							<SelectValue placeholder="用途" />
-						</SelectTrigger>
-						<SelectContent>
-							{MEDIA_PURPOSE_OPTIONS.map((opt) => (
-								<SelectItem key={opt.value} value={opt.value}>
-									{opt.label}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
-
-					<Select
-						disabled={isImageOnly}
-						value={isImageOnly ? "image" : fileType || "all"}
-						onValueChange={(v) => {
-							setFileType(v === "all" ? "" : v);
-							setPage(1);
-						}}
-					>
-						<SelectTrigger
-							className="h-9 w-32 text-xs"
-							title={isImageOnly ? "当前用途仅支持图片格式" : undefined}
-						>
-							<SelectValue placeholder="类型" />
-						</SelectTrigger>
-						<SelectContent>
-							{MEDIA_TYPE_OPTIONS.map((opt) => (
-								<SelectItem key={opt.value} value={opt.value}>
-									{opt.label}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
-
-					<div className="min-w-40 max-w-72 flex-1">
-						<SearchInput
-							controlSize="sm"
-							aria-label="搜索媒体文件名"
-							defaultValue=""
-							placeholder="搜索文件名…"
-							onSearch={(v) => {
-								setKeyword(v);
-								setPage(1);
+		<Tabs
+			value={activeTab}
+			onValueChange={(v) => setActiveTab(v as AdminMediaTab)}
+			className="h-full min-w-0"
+		>
+			<PageShell
+				title="素材管理"
+				description="管理系统媒体文件与全站引用关系"
+				action={
+					canUpload ? (
+						<Uploader
+							entry="button"
+							purpose="material"
+							accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.rar,.7z,.md"
+							maxSize={1024 * 1024 * 1024}
+							maxFiles={10}
+							label="上传素材"
+							hint="支持图片、视频、音频、文档，单文件最大 1GB"
+							onBatchUploaded={() => {
+								void queryClient.invalidateQueries({
+									queryKey: mediaCatalogKeys.lists(),
+								});
 							}}
 						/>
-					</div>
+					) : null
+				}
+				sticky={
+					<div className="space-y-3">
+						<TabsList aria-label="素材管理视图">
+							<TabsTrigger value="library">素材库</TabsTrigger>
+							<TabsTrigger value="references">引用与清理</TabsTrigger>
+						</TabsList>
 
-					<MediaViewSwitch value={view} onValueChange={setView} />
-				</div>
-			}
-		>
-			{/* 内容区 */}
-			{currentLoading && currentFiles.length === 0 ? (
-				view === "grid" ? (
-					<MediaGridSkeleton count={10} />
-				) : (
-					<MediaTable
-						files={[]}
-						loading={true}
-						selectedIds={selectedIds}
-						onSelectionChange={setSelectedIds}
-					/>
-				)
-			) : currentFiles.length === 0 ? (
-				<div className="flex h-40 flex-col items-center justify-center gap-2 text-muted-foreground">
-					<Images className="size-6 opacity-40" />
-					<p className="text-sm">暂无素材</p>
-				</div>
-			) : view === "grid" ? (
-				<div className="space-y-6">
-					<MediaGrid
-						files={gridFiles}
-						onPreview={handlePreview}
-						onEdit={canUpload ? handleEdit : undefined}
-						onDelete={canDeleteMedia ? handleDelete : undefined}
-						onPickCover={canUpload ? handlePickCover : undefined}
-						onCrop={canUpload ? handleCrop : undefined}
-					/>
-
-					{/* 触底哨兵与追加加载状态 */}
-					<div ref={sentinelRef} className="py-2">
-						{isFetchingNextPage ? (
-							<MediaGridSkeleton count={5} />
-						) : !hasNextPage && gridFiles.length > 0 ? (
-							<p className="py-4 text-center text-xs text-muted-foreground">
-								已加载全部 {gridTotal} 个素材
-							</p>
-						) : null}
-					</div>
-				</div>
-			) : (
-				<MediaTable
-					files={tableFiles}
-					selectedIds={selectedIds}
-					onSelectionChange={setSelectedIds}
-					onEdit={canUpload ? handleEdit : undefined}
-					onDelete={canDeleteMedia ? handleDelete : undefined}
-					onPreview={handlePreview}
-					onBatchDelete={canDeleteMedia ? () => setBatchDeleteOpen(true) : undefined}
-					batchDeleting={batchDeleteMutation.isPending}
-					pagination={pagination}
-				/>
-			)}
-
-			{/* 编辑弹窗 */}
-			<EditMediaDialog open={editOpen} onOpenChange={setEditOpen} file={editFile} />
-
-			{/* 视频选帧设封面弹窗 */}
-			<MediaCoverDialog open={coverOpen} onOpenChange={setCoverOpen} file={coverFile} />
-
-			{/* 图片裁剪弹窗 */}
-			<Modal
-				open={cropOpen}
-				onOpenChange={setCropOpen}
-				title={cropFile ? `裁剪「${cropFile.original_name}」` : "裁剪"}
-				size="md"
-				footer={
-					<div className="flex items-center justify-between">
-						{cropFile && !cropFile.mime_type.includes("gif") ? (
-							<label className="flex cursor-pointer items-center gap-2 text-sm">
-								<input
-									type="checkbox"
-									checked={overwrite}
-									onChange={(e) => setOverwrite(e.target.checked)}
-									className="size-4"
-								/>
-								覆盖原图
-							</label>
-						) : (
-							<span />
-						)}
-						<div className="flex gap-2">
-							<Button
-								variant="ghost"
-								onClick={() => setCropOpen(false)}
-								disabled={replaceMedia.isPending}
-							>
-								取消
-							</Button>
-							{cropRect && (
-								<Button
-									variant="ghost"
-									onClick={() => setCropRect(undefined)}
-									disabled={replaceMedia.isPending}
+						{activeTab === "library" ? (
+							<div className="flex flex-wrap items-center gap-3 pt-1">
+								<Select
+									value={purpose || "all"}
+									onValueChange={(v) => {
+										const next = v === "all" ? "" : v;
+										setPurpose(next);
+										if (isImageOnlyPurpose(next)) {
+											setFileType("");
+										}
+										setPage(1);
+									}}
 								>
-									清除选区
-								</Button>
-							)}
-							<Button
-								onClick={handleCropConfirm}
-								disabled={!cropRect || replaceMedia.isPending}
-							>
-								{replaceMedia.isPending
-									? "处理中..."
-									: overwrite
-										? "确认覆盖"
-										: "确认上传"}
-							</Button>
-						</div>
+									<SelectTrigger className="h-9 w-32 text-xs">
+										<SelectValue placeholder="用途" />
+									</SelectTrigger>
+									<SelectContent>
+										{MEDIA_PURPOSE_OPTIONS.map((opt) => (
+											<SelectItem key={opt.value} value={opt.value}>
+												{opt.label}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+
+								<Select
+									disabled={isImageOnly}
+									value={isImageOnly ? "image" : fileType || "all"}
+									onValueChange={(v) => {
+										setFileType(v === "all" ? "" : v);
+										setPage(1);
+									}}
+								>
+									<SelectTrigger
+										className="h-9 w-32 text-xs"
+										title={isImageOnly ? "当前用途仅支持图片格式" : undefined}
+									>
+										<SelectValue placeholder="类型" />
+									</SelectTrigger>
+									<SelectContent>
+										{MEDIA_TYPE_OPTIONS.map((opt) => (
+											<SelectItem key={opt.value} value={opt.value}>
+												{opt.label}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+
+								<div className="min-w-40 max-w-72 flex-1">
+									<SearchInput
+										controlSize="sm"
+										aria-label="搜索媒体文件名"
+										defaultValue=""
+										placeholder="搜索文件名…"
+										onSearch={(v) => {
+											setKeyword(v);
+											setPage(1);
+										}}
+									/>
+								</div>
+
+								<MediaViewSwitch value={view} onValueChange={setView} />
+							</div>
+						) : null}
 					</div>
 				}
 			>
-				{cropFile ? (
-					<ImageCropper
-						src={cropFile.url}
-						aspect={undefined}
-						rect={cropRect}
-						onChange={setCropRect}
+				<TabsContent value="library" className="min-w-0">
+					{/* 素材库内容区 */}
+					{currentLoading && currentFiles.length === 0 ? (
+						view === "grid" ? (
+							<MediaGridSkeleton count={10} />
+						) : (
+							<MediaTable
+								files={[]}
+								loading={true}
+								selectedIds={selectedIds}
+								onSelectionChange={setSelectedIds}
+							/>
+						)
+					) : currentFiles.length === 0 ? (
+						<div className="flex h-40 flex-col items-center justify-center gap-2 text-muted-foreground">
+							<Images className="size-6 opacity-40" />
+							<p className="text-sm">暂无素材</p>
+						</div>
+					) : view === "grid" ? (
+						<div className="space-y-6">
+							<MediaGrid
+								files={gridFiles}
+								onPreview={handlePreview}
+								onEdit={canUpload ? handleEdit : undefined}
+								onDelete={canDeleteMedia ? handleDelete : undefined}
+								onInspectReferences={handleInspectReferences}
+								onPickCover={canUpload ? handlePickCover : undefined}
+								onCrop={canUpload ? handleCrop : undefined}
+							/>
+
+							{/* 触底哨兵与追加加载状态 */}
+							<div ref={sentinelRef} className="py-2">
+								{isFetchingNextPage ? (
+									<MediaGridSkeleton count={5} />
+								) : !hasNextPage && gridFiles.length > 0 ? (
+									<p className="py-4 text-center text-xs text-muted-foreground">
+										已加载全部 {gridTotal} 个素材
+									</p>
+								) : null}
+							</div>
+						</div>
+					) : (
+						<MediaTable
+							files={tableFiles}
+							selectedIds={selectedIds}
+							onSelectionChange={setSelectedIds}
+							onEdit={canUpload ? handleEdit : undefined}
+							onDelete={canDeleteMedia ? handleDelete : undefined}
+							onInspectReferences={handleInspectReferences}
+							onPreview={handlePreview}
+							onBatchDelete={
+								canDeleteMedia ? () => setBatchDeleteOpen(true) : undefined
+							}
+							batchDeleting={batchDeleteMutation.isPending}
+							pagination={pagination}
+						/>
+					)}
+				</TabsContent>
+
+				<TabsContent value="references" className="min-w-0">
+					<MediaReferencesTab
+						canDelete={canDeleteMedia}
+						selectedFileId={inspectedFileId}
+						onSelectFileId={setInspectedFileId}
 					/>
-				) : null}
-			</Modal>
+				</TabsContent>
 
-			{/* 删除确认 */}
-			<ConfirmDialog
-				open={deleteOpen}
-				onOpenChange={setDeleteOpen}
-				title="删除素材"
-				description={`确定删除「${deleteFile?.original_name ?? ""}」吗？此操作不可恢复。`}
-				confirmLabel="删除"
-				loading={deleteMutation.isPending}
-				onConfirm={confirmDelete}
-			/>
+				{/* 编辑弹窗 */}
+				<EditMediaDialog open={editOpen} onOpenChange={setEditOpen} file={editFile} />
 
-			{/* 批量删除确认 */}
-			<ConfirmDialog
-				open={batchDeleteOpen}
-				onOpenChange={setBatchDeleteOpen}
-				title="批量删除素材"
-				description={`确定删除选中的 ${selectedIds.size} 个素材吗？此操作不可恢复。`}
-				confirmLabel="删除"
-				loading={batchDeleteMutation.isPending}
-				onConfirm={handleBatchDelete}
-			/>
+				{/* 视频选帧设封面弹窗 */}
+				<MediaCoverDialog open={coverOpen} onOpenChange={setCoverOpen} file={coverFile} />
 
-			{/* 灯箱预览 */}
-			<MediaLightbox
-				open={previewIndex >= 0}
-				onOpenChange={(o) => {
-					if (!o) {
-						setPreviewIndex(-1);
-						setPreviewTrigger(null);
+				{/* 图片裁剪弹窗 */}
+				<Modal
+					open={cropOpen}
+					onOpenChange={setCropOpen}
+					title={cropFile ? `裁剪「${cropFile.original_name}」` : "裁剪"}
+					size="md"
+					footer={
+						<div className="flex items-center justify-between">
+							{cropFile && !cropFile.mime_type.includes("gif") ? (
+								<label className="flex cursor-pointer items-center gap-2 text-sm">
+									<input
+										type="checkbox"
+										checked={overwrite}
+										onChange={(e) => setOverwrite(e.target.checked)}
+										className="size-4"
+									/>
+									覆盖原图
+								</label>
+							) : (
+								<span />
+							)}
+							<div className="flex gap-2">
+								<Button
+									variant="ghost"
+									onClick={() => setCropOpen(false)}
+									disabled={replaceMedia.isPending}
+								>
+									取消
+								</Button>
+								{cropRect && (
+									<Button
+										variant="ghost"
+										onClick={() => setCropRect(undefined)}
+										disabled={replaceMedia.isPending}
+									>
+										清除选区
+									</Button>
+								)}
+								<Button
+									onClick={handleCropConfirm}
+									disabled={!cropRect || replaceMedia.isPending}
+								>
+									{replaceMedia.isPending
+										? "处理中..."
+										: overwrite
+											? "确认覆盖"
+											: "确认上传"}
+								</Button>
+							</div>
+						</div>
 					}
-				}}
-				files={currentFiles}
-				index={Math.max(0, previewIndex)}
-				onIndexChange={setPreviewIndex}
-				triggerElement={previewTrigger}
-			/>
-		</PageShell>
+				>
+					{cropFile ? (
+						<ImageCropper
+							src={cropFile.url}
+							aspect={undefined}
+							rect={cropRect}
+							onChange={setCropRect}
+						/>
+					) : null}
+				</Modal>
+
+				{/* 删除确认 */}
+				<ConfirmDialog
+					open={deleteOpen}
+					onOpenChange={setDeleteOpen}
+					title="软删除素材"
+					description={`确定删除「${deleteFile?.original_name ?? ""}」吗？若仍被内容引用将被拦截；删除后会标记为软删除并保留物理文件。`}
+					confirmLabel="删除"
+					loading={deleteMutation.isPending}
+					onConfirm={confirmDelete}
+				/>
+
+				{/* 批量删除确认 */}
+				<ConfirmDialog
+					open={batchDeleteOpen}
+					onOpenChange={setBatchDeleteOpen}
+					title="批量软删除素材"
+					description={`确定删除选中的 ${selectedIds.size} 个素材吗？仍被引用的素材会自动保留并返回具体原因。`}
+					confirmLabel="删除"
+					loading={batchDeleteMutation.isPending}
+					onConfirm={handleBatchDelete}
+				/>
+
+				{/* 灯箱预览 */}
+				<MediaLightbox
+					open={previewIndex >= 0}
+					onOpenChange={(o) => {
+						if (!o) {
+							setPreviewIndex(-1);
+							setPreviewTrigger(null);
+						}
+					}}
+					files={currentFiles}
+					index={Math.max(0, previewIndex)}
+					onIndexChange={setPreviewIndex}
+					triggerElement={previewTrigger}
+				/>
+			</PageShell>
+		</Tabs>
 	);
 }
 
@@ -494,6 +567,7 @@ function MediaTable({
 	onSelectionChange,
 	onEdit,
 	onDelete,
+	onInspectReferences,
 	onPreview,
 	onBatchDelete,
 	batchDeleting,
@@ -505,6 +579,7 @@ function MediaTable({
 	onSelectionChange: (ids: Set<string>) => void;
 	onEdit?: (file: MediaFile) => void;
 	onDelete?: (file: MediaFile) => void;
+	onInspectReferences?: (file: MediaFile) => void;
 	onPreview?: (file: MediaFile, trigger?: HTMLElement | null) => void;
 	onBatchDelete?: () => void;
 	batchDeleting?: boolean;
@@ -592,6 +667,21 @@ function MediaTable({
 			cell: (file) => file.category || "-",
 		},
 		{
+			key: "ref_count",
+			header: "引用状态",
+			width: "108px",
+			cell: (file) => {
+				const count = file.ref_count ?? 0;
+				if (count > 0) {
+					return <Badge tone="ok">{count} 处引用</Badge>;
+				}
+				if (file.ref_verified_at) {
+					return <Badge tone="neutral">未引用</Badge>;
+				}
+				return <Badge tone="off">待核对</Badge>;
+			},
+		},
+		{
 			key: "created_at",
 			header: "创建时间",
 			width: "120px",
@@ -605,10 +695,22 @@ function MediaTable({
 			key: "actions_col",
 			header: "操作",
 			sticky: "right",
-			width: "96px",
+			width: "120px",
 			align: "center",
 			cell: (file) => (
 				<div className="v-table__row-actions gap-1">
+					{onInspectReferences ? (
+						<Button
+							iconOnly
+							size="sm"
+							variant="ghost"
+							aria-label="查看引用来源"
+							title="查看引用来源"
+							onClick={() => onInspectReferences(file)}
+						>
+							<Link2 {...iconProps(14)} />
+						</Button>
+					) : null}
 					{onEdit ? (
 						<Button
 							iconOnly

@@ -24,8 +24,9 @@ type Service struct {
 	uow    UnitOfWork
 	bus    appshared.EventBus
 	// perm 供「作者或 gallery:moderate」维护判定的权限码分支（与 tweet.PermDeleteAny 同构）。
-	perm  PermissionChecker
-	users UserDirectory
+	perm      PermissionChecker
+	users     UserDirectory
+	mediaRefs domainupload.ReferenceSyncer
 }
 
 func NewService(
@@ -37,6 +38,49 @@ func NewService(
 	users UserDirectory,
 ) *Service {
 	return &Service{repo: repo, assets: assets, uow: uow, bus: bus, perm: perm, users: users}
+}
+
+// WithMediaRefs 注入权威素材引用同步器，分别登记图集工作稿与公开版本。
+func (s *Service) WithMediaRefs(syncer domainupload.ReferenceSyncer) *Service {
+	s.mediaRefs = syncer
+	return s
+}
+
+func (s *Service) syncGalleryRefs(ctx context.Context, g *domaingallery.Gallery, derefReason string) {
+	if s.mediaRefs == nil || g == nil {
+		return
+	}
+	gid := g.ID().String()
+	href := "/admin/galleries/" + gid
+	workTitle := g.WorkingRevision().Title()
+	if workTitle == "" {
+		workTitle = "图集 " + gid[:8]
+	}
+	_ = s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerGallery,
+		OwnerID:    gid,
+		Field:      "working_item",
+		Protection: domainupload.RefProtectionDraft,
+		OwnerTitle: workTitle + "（工作稿）",
+		OwnerHref:  href,
+	}, domainupload.ReferenceTarget{FileIDs: fileIDs(g.WorkingRevision().Items())}, derefReason)
+
+	var pubIDs []shared.ID
+	pubTitle := workTitle
+	if pub := g.PublishedRevision(); pub != nil {
+		pubIDs = fileIDs(pub.Items())
+		if pub.Title() != "" {
+			pubTitle = pub.Title()
+		}
+	}
+	_ = s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerGallery,
+		OwnerID:    gid,
+		Field:      "published_item",
+		Protection: domainupload.RefProtectionPublished,
+		OwnerTitle: pubTitle + "（公开版本）",
+		OwnerHref:  href,
+	}, domainupload.ReferenceTarget{FileIDs: pubIDs}, derefReason)
 }
 
 // canMaintain 判断操作者可否对该图集执行撤回或删除。
@@ -212,6 +256,7 @@ func (s *Service) Save(ctx context.Context, in SaveInput) (GalleryDetailDTO, err
 	if err != nil {
 		return GalleryDetailDTO{}, err
 	}
+	s.syncGalleryRefs(ctx, saved, "图集工作稿更新")
 	return toDetailDTO(saved, savedAssets)
 }
 
@@ -269,6 +314,7 @@ func (s *Service) Publish(ctx context.Context, in PublishInput) (GalleryDetailDT
 	if err != nil {
 		return GalleryDetailDTO{}, err
 	}
+	s.syncGalleryRefs(ctx, published, "图集发布更新")
 	if err := s.bus.Publish(ctx, published.PullEvents()); err != nil {
 		log.Error().Err(err).Str("gallery_id", published.ID().String()).Msg("发布图集公开事件失败")
 	}
@@ -320,6 +366,7 @@ func (s *Service) Unpublish(ctx context.Context, in VersionInput) (GalleryDetail
 	if err != nil {
 		return GalleryDetailDTO{}, err
 	}
+	s.syncGalleryRefs(ctx, unpublished, "图集撤回公开版本")
 	if err := s.bus.Publish(ctx, unpublished.PullEvents()); err != nil {
 		log.Error().Err(err).Str("gallery_id", unpublished.ID().String()).Msg("发布图集撤回事件失败")
 	}
@@ -368,6 +415,9 @@ func (s *Service) Delete(ctx context.Context, in VersionInput) error {
 	})
 	if err != nil {
 		return err
+	}
+	if s.mediaRefs != nil {
+		_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerGallery, deleted.ID().String(), "图集删除")
 	}
 	// 聚合已删除,事件不再挂在聚合上,按删除成功时的快照手动构造发布。
 	if err := s.bus.Publish(ctx, []shared.DomainEvent{

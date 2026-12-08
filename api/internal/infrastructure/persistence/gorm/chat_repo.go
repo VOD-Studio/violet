@@ -108,7 +108,46 @@ func (r *ChatRepository) SaveConversation(ctx context.Context, conversation *dom
 
 // DeleteConversation 删除已无成员的私有房间。
 func (r *ChatRepository) DeleteConversation(ctx context.Context, conversationID domainshared.ID) error {
-	return r.db.WithContext(ctx).Where("id = ?", conversationID.UUID()).Delete(&model.ChatConversation{}).Error
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var messageIDs []uuid.UUID
+		if err := tx.Model(&model.ChatMessage{}).
+			Where("conversation_id = ?", conversationID.UUID()).
+			Pluck("id", &messageIDs).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("id = ?", conversationID.UUID()).Delete(&model.ChatConversation{}).Error; err != nil {
+			return err
+		}
+		if len(messageIDs) > 0 {
+			ownerIDs := make([]string, 0, len(messageIDs))
+			for _, mid := range messageIDs {
+				ownerIDs = append(ownerIDs, mid.String())
+			}
+			var existing []model.MediaReference
+			if err := tx.Where("owner_type = ? AND owner_id IN ?", "chat_message", ownerIDs).Find(&existing).Error; err == nil && len(existing) > 0 {
+				affectedSet := make(map[uuid.UUID]struct{}, len(existing))
+				for _, e := range existing {
+					affectedSet[e.FileID] = struct{}{}
+				}
+				affectedIDs := sortedUUIDs(affectedSet)
+				var lockedFiles []model.File
+				if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id IN ?", affectedIDs).Order("id ASC").Find(&lockedFiles).Error; err != nil {
+					return err
+				}
+				lockedByID := make(map[uuid.UUID]model.File, len(lockedFiles))
+				for _, f := range lockedFiles {
+					lockedByID[f.ID] = f
+				}
+				if err := tx.Where("owner_type = ? AND owner_id IN ?", "chat_message", ownerIDs).Delete(&model.MediaReference{}).Error; err != nil {
+					return err
+				}
+				if err := recomputeFileRefCountsTx(tx, affectedIDs, lockedByID, "聊天会话解散", time.Now()); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
 }
 
 // RenameConversation 修改房间名称。

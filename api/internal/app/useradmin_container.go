@@ -13,6 +13,7 @@ import (
 // UserAdminContainer 用户管理模块容器
 type UserAdminContainer struct {
 	UserAdminHandler *useradminhttp.Handler
+	Service          *appuseradmin.Service
 }
 
 func NewUserAdminContainer(db *gorm.DB, hasher authcmd.PasswordHasher, bus appshared.EventBus, sessionStore appshared.SessionStore) *UserAdminContainer {
@@ -22,5 +23,5 @@ func NewUserAdminContainer(db *gorm.DB, hasher authcmd.PasswordHasher, bus appsh
 	svc := appuseradmin.NewService(store, hasher, bus, sessionStore, patRepo)
 	// 账号合并执行器（30+ 表迁移，与 store 同 db）
 	svc.SetMerger(gormrepo.NewUserMergeExecutor(db))
-	return &UserAdminContainer{UserAdminHandler: useradminhttp.NewHandler(svc)}
+	return &UserAdminContainer{UserAdminHandler: useradminhttp.NewHandler(svc), Service: svc}
 }

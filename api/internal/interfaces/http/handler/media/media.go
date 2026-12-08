@@ -20,12 +20,19 @@ import (
 type Handler struct {
 	emojiSvc  *appmedia.EmojiService
 	uploadSvc *appmedia.UploadService
+	refSvc    *appmedia.ReferenceService
 	validate  *validator.Validate
 }
 
 // NewHandler 创建 media handler
 func NewHandler(emojiSvc *appmedia.EmojiService, uploadSvc *appmedia.UploadService) *Handler {
 	return &Handler{emojiSvc: emojiSvc, uploadSvc: uploadSvc, validate: validator.New()}
+}
+
+// WithReferenceService 绑定素材引用查询、全站核对与孤儿预览服务。
+func (h *Handler) WithReferenceService(refSvc *appmedia.ReferenceService) *Handler {
+	h.refSvc = refSvc
+	return h
 }
 
 // allowedImageMIME 允许的图片 MIME 类型白名单
@@ -371,10 +378,21 @@ func (h *Handler) ListFiles(w http.ResponseWriter, r *http.Request) {
 	response.RespondPaged(w, result.Items, result.Page, result.Limit, result.Total)
 }
 
-// DeleteFile 删除文件
+// DeleteFile 后台删除文件（需 media:delete 权限）
 func (h *Handler) DeleteFile(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if err := h.uploadSvc.DeleteFile(r.Context(), id); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondMessage(w, http.StatusOK, "文件已删除")
+}
+
+// DeleteOwnFile 普通登录用户删除本人上传的文件（校验归属并拒绝删除在用素材）
+func (h *Handler) DeleteOwnFile(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	callerID := interfacesmw.GetUserIDFromContext(r)
+	if err := h.uploadSvc.DeleteFileForOwner(r.Context(), id, callerID); err != nil {
 		response.RespondError(w, r, err)
 		return
 	}
@@ -447,7 +465,7 @@ func (h *Handler) UpdateFileMetadata(w http.ResponseWriter, r *http.Request) {
 	response.RespondOK(w, dto)
 }
 
-// BatchDeleteMedia 批量删除媒体
+// BatchDeleteMedia 后台批量删除媒体
 func (h *Handler) BatchDeleteMedia(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		IDs []string `json:"ids" validate:"required,min=1"`
@@ -456,12 +474,71 @@ func (h *Handler) BatchDeleteMedia(w http.ResponseWriter, r *http.Request) {
 		response.RespondError(w, r, err)
 		return
 	}
-	deleted, err := h.uploadSvc.BatchDeleteFiles(r.Context(), req.IDs)
+	result, err := h.uploadSvc.BatchDeleteFiles(r.Context(), req.IDs)
 	if err != nil {
 		response.RespondError(w, r, err)
 		return
 	}
-	response.RespondOK(w, map[string]any{"deleted": deleted})
+	response.RespondOK(w, result)
+}
+
+// BatchDeleteOwnMedia 普通登录用户批量删除本人上传的媒体
+func (h *Handler) BatchDeleteOwnMedia(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		IDs []string `json:"ids" validate:"required,min=1"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	callerID := interfacesmw.GetUserIDFromContext(r)
+	result, err := h.uploadSvc.BatchDeleteFilesForOwner(r.Context(), req.IDs, callerID)
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, result)
+}
+
+// GetFileReferences 查询单个素材的权威持有来源与删除拦截状态（GET /admin/media/{id}/references）
+func (h *Handler) GetFileReferences(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	dto, err := h.refSvc.GetFileReferences(r.Context(), id)
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, dto)
+}
+
+// PreviewOrphans 纯只读预览全站孤儿素材候选（GET /admin/media/orphans/preview）
+func (h *Handler) PreviewOrphans(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	protectionDays := 0
+	if raw := q.Get("protection_days"); raw != "" {
+		if parsed, err := strconv.Atoi(raw); err == nil && parsed > 0 {
+			protectionDays = parsed
+		}
+	}
+	dto, err := h.refSvc.PreviewOrphans(r.Context(), appmedia.PreviewOrphansInput{
+		ProtectionDays: protectionDays,
+		State:          q.Get("state"),
+	}, response.ParsePageQuery(r))
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, dto)
+}
+
+// ReconcileReferences 手动触发全站素材引用核对与存量回填（POST /admin/media/references/reconcile）
+func (h *Handler) ReconcileReferences(w http.ResponseWriter, r *http.Request) {
+	dto, err := h.refSvc.ReconcileAll(r.Context())
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, dto)
 }
 
 // UploadThumbnail 上传缩略图

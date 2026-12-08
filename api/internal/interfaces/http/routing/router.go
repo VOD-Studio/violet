@@ -330,8 +330,8 @@ func registerMediaRoutes(v1 chi.Router, d *Deps) {
 		r.Group(func(r chi.Router) {
 			r.Use(d.SessionAuth)
 			r.Get("/", mediaH.ListFiles)
-			r.Delete("/{id}", mediaH.DeleteFile)
-			r.Post("/batch-delete", mediaH.BatchDeleteMedia)
+			r.Delete("/{id}", mediaH.DeleteOwnFile)
+			r.Post("/batch-delete", mediaH.BatchDeleteOwnMedia)
 		})
 	})
 

@@ -9,6 +9,8 @@ import (
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
 
+	appannouncement "violet-api/internal/application/announcement"
+	appproject "violet-api/internal/application/project"
 	"violet-api/internal/domain/announcement"
 	"violet-api/internal/domain/project"
 	domainshared "violet-api/internal/domain/shared"
@@ -264,3 +266,58 @@ func (r *ProjectRepository) Delete(ctx context.Context, id domainshared.ID) erro
 }
 
 var _ project.ProjectRepository = (*ProjectRepository)(nil)
+
+// AnnouncementUnitOfWork 在同一 PostgreSQL 事务中执行公告写入与素材引用同步。
+type AnnouncementUnitOfWork struct{ db *gorm.DB }
+
+// NewAnnouncementUnitOfWork 构造公告事务工作单元。
+func NewAnnouncementUnitOfWork(db *gorm.DB) *AnnouncementUnitOfWork {
+	return &AnnouncementUnitOfWork{db: db}
+}
+
+// Do 在单个事务中执行 fn，并向回调暴露带事务句柄的 context。
+func (u *AnnouncementUnitOfWork) Do(ctx context.Context, fn func(appannouncement.Transaction) error) error {
+	return u.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return fn(&announcementTransaction{tx: tx, announcements: NewAnnouncementRepository(tx)})
+	})
+}
+
+type announcementTransaction struct {
+	tx            *gorm.DB
+	announcements announcement.AnnouncementRepository
+}
+
+func (t *announcementTransaction) Announcements() announcement.AnnouncementRepository {
+	return t.announcements
+}
+func (t *announcementTransaction) TxContext(ctx context.Context) context.Context {
+	return withGormTx(ctx, t.tx)
+}
+
+// ProjectUnitOfWork 在同一 PostgreSQL 事务中执行项目写入与素材引用同步。
+type ProjectUnitOfWork struct{ db *gorm.DB }
+
+// NewProjectUnitOfWork 构造项目事务工作单元。
+func NewProjectUnitOfWork(db *gorm.DB) *ProjectUnitOfWork {
+	return &ProjectUnitOfWork{db: db}
+}
+
+// Do 在单个事务中执行 fn，并向回调暴露带事务句柄的 context。
+func (u *ProjectUnitOfWork) Do(ctx context.Context, fn func(appproject.Transaction) error) error {
+	return u.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return fn(&projectTransaction{tx: tx, projects: NewProjectRepository(tx)})
+	})
+}
+
+type projectTransaction struct {
+	tx       *gorm.DB
+	projects project.ProjectRepository
+}
+
+func (t *projectTransaction) Projects() project.ProjectRepository { return t.projects }
+func (t *projectTransaction) TxContext(ctx context.Context) context.Context {
+	return withGormTx(ctx, t.tx)
+}
+
+var _ appannouncement.UnitOfWork = (*AnnouncementUnitOfWork)(nil)
+var _ appproject.UnitOfWork = (*ProjectUnitOfWork)(nil)

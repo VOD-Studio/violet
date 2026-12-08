@@ -2,6 +2,7 @@ package series
 
 import (
 	"context"
+	"slices"
 
 	"github.com/rs/zerolog/log"
 
@@ -9,6 +10,7 @@ import (
 	domainpost "violet-api/internal/domain/post"
 	domain "violet-api/internal/domain/series"
 	"violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
 )
 
 // 领域/用例错误（映射见 internal/interfaces/http/response/error.go 的 httpStatusForCode）
@@ -29,18 +31,72 @@ var (
 	ErrPostInOtherSeries = shared.Conflict("该文章已挂入其他书，请先从原书摘除")
 )
 
+// Transaction 提供同一数据库事务内的系列书仓储与事务上下文。
+type Transaction interface {
+	Series() domain.SeriesRepository
+	TxContext(ctx context.Context) context.Context
+}
+
+// UnitOfWork 在单个数据库事务内协调系列书写入与素材引用同步。
+type UnitOfWork interface {
+	Do(ctx context.Context, fn func(Transaction) error) error
+}
+
 // Service 系列书用例服务。
 type Service struct {
 	repo domain.SeriesRepository
+	uow  UnitOfWork
 	bus  appshared.EventBus
 	// coverGenerator/coverStore AI 封面生成依赖，nil = 站点 LLM 未配置（GenerateCoverSuggestions 降级）。
 	coverGenerator CoverGenerator
 	coverStore     GeneratedCoverStore
+	mediaRefs      domainupload.ReferenceSyncer
 }
 
 // NewService 构造系列书用例服务。bus 发布 series.* 事件（审计订阅者消费）。
 func NewService(repo domain.SeriesRepository, bus appshared.EventBus) *Service {
 	return &Service{repo: repo, bus: bus}
+}
+
+// WithUnitOfWork 注入事务工作单元，使系列书写入与素材引用同步在同一事务内提交或回滚。
+func (s *Service) WithUnitOfWork(uow UnitOfWork) *Service {
+	s.uow = uow
+	return s
+}
+
+// WithMediaRefs 注入权威素材引用同步器，维护系列封面与简介中的本地素材引用。
+func (s *Service) WithMediaRefs(syncer domainupload.ReferenceSyncer) *Service {
+	s.mediaRefs = syncer
+	return s
+}
+
+func (s *Service) syncSeriesRefs(ctx context.Context, sr *domain.Series, derefReason string) error {
+	if s.mediaRefs == nil || sr == nil {
+		return nil
+	}
+	prot := domainupload.RefProtectionDraft
+	if sr.Status() == domain.StatusPublished {
+		prot = domainupload.RefProtectionPublished
+	}
+	sid := sr.ID().String()
+	if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerSeries,
+		OwnerID:    sid,
+		Field:      "cover_image",
+		Protection: prot,
+		OwnerTitle: sr.Title(),
+		OwnerHref:  "/admin/posts",
+	}, domainupload.ReferenceTarget{URLs: []string{sr.CoverImage()}}, derefReason); err != nil {
+		return err
+	}
+	return s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerSeries,
+		OwnerID:    sid,
+		Field:      "description",
+		Protection: prot,
+		OwnerTitle: sr.Title(),
+		OwnerHref:  "/admin/posts",
+	}, domainupload.ReferenceTarget{Texts: []string{sr.Description()}}, derefReason)
 }
 
 // SetCoverDeps 注入 AI 封面生成依赖（容器装配期调用一次）。
@@ -216,20 +272,53 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (SeriesAdminDTO, e
 	if err != nil {
 		return SeriesAdminDTO{}, err
 	}
-	if taken, err := s.repo.ExistsBySlug(ctx, in.Slug, shared.ID{}); err != nil {
-		return SeriesAdminDTO{}, err
+	var created *domain.Series
+	if s.uow != nil {
+		if err := s.uow.Do(ctx, func(tx Transaction) error {
+			txCtx := tx.TxContext(ctx)
+			sr, err := s.createWithRepo(txCtx, tx.Series(), uid, in, false)
+			if err != nil {
+				return err
+			}
+			created = sr
+			return nil
+		}); err != nil {
+			return SeriesAdminDTO{}, err
+		}
+	} else {
+		sr, err := s.createWithRepo(ctx, s.repo, uid, in, true)
+		if err != nil {
+			return SeriesAdminDTO{}, err
+		}
+		created = sr
+	}
+	s.publishEvents(ctx, created)
+	return toAdminDTO(created), nil
+}
+
+func (s *Service) createWithRepo(ctx context.Context, repo domain.SeriesRepository, uid shared.ID, in CreateInput, compensate bool) (*domain.Series, error) {
+	if taken, err := repo.ExistsBySlug(ctx, in.Slug, shared.ID{}); err != nil {
+		return nil, err
 	} else if taken {
-		return SeriesAdminDTO{}, ErrSlugTaken
+		return nil, ErrSlugTaken
 	}
 	series, err := domain.NewSeries(shared.NewID(), uid, in.Title, in.Slug, in.Description, in.CoverImage)
 	if err != nil {
-		return SeriesAdminDTO{}, err
+		return nil, err
 	}
-	if err := s.repo.Save(ctx, series); err != nil {
-		return SeriesAdminDTO{}, err
+	if err := repo.Save(ctx, series); err != nil {
+		return nil, err
 	}
-	s.publishEvents(ctx, series)
-	return toAdminDTO(series), nil
+	if err := s.syncSeriesRefs(ctx, series, ""); err != nil {
+		if compensate {
+			_ = repo.Delete(ctx, series.ID())
+			if s.mediaRefs != nil {
+				_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerSeries, series.ID().String(), "系列创建引用同步失败回滚")
+			}
+		}
+		return nil, err
+	}
+	return series, nil
 }
 
 // UpdateInput 编辑书入参（PATCH）。
@@ -250,9 +339,38 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateInput) (Series
 	if err != nil {
 		return SeriesAdminDTO{}, err
 	}
-	series, err := s.loadOwned(ctx, sid, in.UserID)
+	var updated *domain.Series
+	if s.uow != nil {
+		if err := s.uow.Do(ctx, func(tx Transaction) error {
+			txCtx := tx.TxContext(ctx)
+			sr, err := s.updateWithRepo(txCtx, tx.Series(), sid, in, false)
+			if err != nil {
+				return err
+			}
+			updated = sr
+			return nil
+		}); err != nil {
+			return SeriesAdminDTO{}, err
+		}
+	} else {
+		sr, err := s.updateWithRepo(ctx, s.repo, sid, in, true)
+		if err != nil {
+			return SeriesAdminDTO{}, err
+		}
+		updated = sr
+	}
+	s.publishEvents(ctx, updated)
+	return toAdminDTO(updated), nil
+}
+
+func (s *Service) updateWithRepo(ctx context.Context, repo domain.SeriesRepository, sid shared.ID, in UpdateInput, compensate bool) (*domain.Series, error) {
+	series, err := s.loadOwnedWith(ctx, repo, sid, in.UserID)
 	if err != nil {
-		return SeriesAdminDTO{}, err
+		return nil, err
+	}
+	var prev *domain.Series
+	if compensate {
+		prev = cloneSeries(series)
 	}
 	title := series.Title()
 	description := series.Description()
@@ -271,7 +389,7 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateInput) (Series
 		Description: description,
 		CoverImage:  coverImage,
 	}); err != nil {
-		return SeriesAdminDTO{}, err
+		return nil, err
 	}
 	if in.Publish != nil {
 		if *in.Publish {
@@ -280,14 +398,27 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateInput) (Series
 			err = series.Unpublish()
 		}
 		if err != nil {
-			return SeriesAdminDTO{}, err
+			return nil, err
 		}
 	}
-	if err := s.repo.Save(ctx, series); err != nil {
-		return SeriesAdminDTO{}, err
+	if err := repo.Save(ctx, series); err != nil {
+		return nil, err
 	}
-	s.publishEvents(ctx, series)
-	return toAdminDTO(series), nil
+	if err := s.syncSeriesRefs(ctx, series, "系列内容更新"); err != nil {
+		if compensate && prev != nil {
+			_ = repo.Save(ctx, prev)
+			_ = s.syncSeriesRefs(ctx, prev, "系列更新引用同步失败回滚")
+		}
+		return nil, err
+	}
+	return series, nil
+}
+
+func cloneSeries(sr *domain.Series) *domain.Series {
+	return domain.ReconstructSeries(
+		sr.ID(), sr.AuthorID(), sr.Title(), sr.Slug(), sr.Description(), sr.CoverImage(), sr.Status(),
+		slices.Clone(sr.Sections()), sr.CreatedAt(), sr.UpdatedAt(),
+	)
 }
 
 // Delete 解散书（解绑全部章节，文章原样保留）。
@@ -296,15 +427,42 @@ func (s *Service) Delete(ctx context.Context, id, userID string) error {
 	if err != nil {
 		return err
 	}
-	series, err := s.loadOwned(ctx, sid, userID)
-	if err != nil {
-		return err
-	}
-	if err := s.repo.Delete(ctx, sid); err != nil {
-		return err
+	var deletedTitle string
+	if s.uow != nil {
+		if err := s.uow.Do(ctx, func(tx Transaction) error {
+			txCtx := tx.TxContext(ctx)
+			sr, err := s.loadOwnedWith(txCtx, tx.Series(), sid, userID)
+			if err != nil {
+				return err
+			}
+			if err := tx.Series().Delete(txCtx, sid); err != nil {
+				return err
+			}
+			if s.mediaRefs != nil {
+				if err := s.mediaRefs.ClearOwner(txCtx, domainupload.RefOwnerSeries, sid.String(), "系列删除"); err != nil {
+					return err
+				}
+			}
+			deletedTitle = sr.Title()
+			return nil
+		}); err != nil {
+			return err
+		}
+	} else {
+		series, err := s.loadOwned(ctx, sid, userID)
+		if err != nil {
+			return err
+		}
+		if err := s.repo.Delete(ctx, sid); err != nil {
+			return err
+		}
+		if s.mediaRefs != nil {
+			_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerSeries, sid.String(), "系列删除")
+		}
+		deletedTitle = series.Title()
 	}
 	// 物理删除后聚合不存在，事件手动构造发布（同 friendlink 先例）
-	s.publish(ctx, domain.NewSeriesDeleted(sid, series.Title()))
+	s.publish(ctx, domain.NewSeriesDeleted(sid, deletedTitle))
 	return nil
 }
 
@@ -662,11 +820,15 @@ func (s *Service) ReorderChapters(ctx context.Context, seriesID string, in Reord
 
 // loadOwned 加载并校验 owner（非 owner → 403，PRD owner-only 写约束）。
 func (s *Service) loadOwned(ctx context.Context, id shared.ID, userID string) (*domain.Series, error) {
+	return s.loadOwnedWith(ctx, s.repo, id, userID)
+}
+
+func (s *Service) loadOwnedWith(ctx context.Context, repo domain.SeriesRepository, id shared.ID, userID string) (*domain.Series, error) {
 	uid, err := shared.ParseID(userID)
 	if err != nil {
 		return nil, err
 	}
-	series, err := s.repo.FindByID(ctx, id)
+	series, err := repo.FindByID(ctx, id)
 	if err != nil {
 		return nil, err
 	}

@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -100,6 +101,45 @@ type EmojiService struct {
 	urlPrefix   string
 	reseeder    ReseedRunner                   // 重新拉取执行器
 	statusStore domainemoji.RefetchStatusStore // 重新拉取任务状态
+	mediaRefs   domainupload.ReferenceSyncer
+}
+
+// WithMediaRefs 注入权威素材引用同步器，维护表情分组封面与表情图片的本地素材引用。
+func (s *EmojiService) WithMediaRefs(syncer domainupload.ReferenceSyncer) *EmojiService {
+	s.mediaRefs = syncer
+	return s
+}
+
+func (s *EmojiService) syncEmojiGroupRef(ctx context.Context, id int32, name, coverURL, derefReason string) {
+	if s.mediaRefs == nil || id == 0 {
+		return
+	}
+	if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerEmojiGroup,
+		OwnerID:    strconv.FormatInt(int64(id), 10),
+		Field:      "cover_url",
+		Protection: domainupload.RefProtectionActive,
+		OwnerTitle: name,
+		OwnerHref:  "/admin/emojis",
+	}, domainupload.ReferenceTarget{URLs: []string{coverURL}}, derefReason); err != nil {
+		log.Warn().Err(err).Int32("group_id", id).Msg("同步表情分组封面素材引用失败")
+	}
+}
+
+func (s *EmojiService) syncEmojiRef(ctx context.Context, id int32, name, url, gifURL, derefReason string) {
+	if s.mediaRefs == nil || id == 0 {
+		return
+	}
+	if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerEmoji,
+		OwnerID:    strconv.FormatInt(int64(id), 10),
+		Field:      "url",
+		Protection: domainupload.RefProtectionActive,
+		OwnerTitle: name,
+		OwnerHref:  "/admin/emojis",
+	}, domainupload.ReferenceTarget{URLs: []string{url, gifURL}}, derefReason); err != nil {
+		log.Warn().Err(err).Int32("emoji_id", id).Msg("同步表情图片素材引用失败")
+	}
 }
 
 // NewEmojiService 构造表情服务。
@@ -178,7 +218,12 @@ func (s *EmojiService) CreateGroup(ctx context.Context, in CreateGroupInput) (in
 	if !in.IsEnabled {
 		g.SetEnabled(false)
 	}
-	return s.repo.Save(ctx, g)
+	id, err := s.repo.Save(ctx, g)
+	if err != nil {
+		return 0, err
+	}
+	s.syncEmojiGroupRef(ctx, id, g.Name(), g.CoverURL(), "创建表情分组")
+	return id, nil
 }
 
 // UpdateGroupInput 更新分组入参（指针字段表部分更新）
@@ -227,8 +272,11 @@ func (s *EmojiService) UpdateGroup(ctx context.Context, in UpdateGroupInput) err
 	if in.Meta != nil {
 		g.SetMeta(metaDTOToDomain(in.Meta))
 	}
-	_, err = s.repo.Save(ctx, g)
-	return err
+	if _, err = s.repo.Save(ctx, g); err != nil {
+		return err
+	}
+	s.syncEmojiGroupRef(ctx, g.ID(), g.Name(), g.CoverURL(), "更新表情分组")
+	return nil
 }
 
 // SetEnabled 启用/禁用分组
@@ -246,7 +294,17 @@ func (s *EmojiService) BatchUpdateEnabled(ctx context.Context, ids []int32, enab
 
 // DeleteGroup 删除分组
 func (s *EmojiService) DeleteGroup(ctx context.Context, id int32) error {
-	return s.repo.Delete(ctx, id)
+	emojis, _ := s.repo.FindEmojisByGroup(ctx, id)
+	if err := s.repo.Delete(ctx, id); err != nil {
+		return err
+	}
+	if s.mediaRefs != nil {
+		_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerEmojiGroup, strconv.FormatInt(int64(id), 10), "删除表情分组")
+		for _, e := range emojis {
+			_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerEmoji, strconv.FormatInt(int64(e.ID()), 10), "删除表情分组")
+		}
+	}
+	return nil
 }
 
 // ListEmojisByGroup 列出分组内表情
@@ -286,7 +344,12 @@ func (s *EmojiService) CreateEmoji(ctx context.Context, in CreateEmojiInput) (in
 	e := domainemoji.NewEmoji(0, in.GroupID, in.Name, in.URL)
 	e.Update(in.Name, in.URL, in.TextContent, in.GifURL, in.SourceURL, in.SortOrder)
 	e.SetMeta(metaDTOToDomain(in.Meta))
-	return s.repo.SaveEmoji(ctx, e)
+	id, err := s.repo.SaveEmoji(ctx, e)
+	if err != nil {
+		return 0, err
+	}
+	s.syncEmojiRef(ctx, id, e.Name(), e.URL(), e.GifURL(), "创建表情")
+	return id, nil
 }
 
 // UpdateEmojiInput 更新表情入参
@@ -312,8 +375,11 @@ func (s *EmojiService) UpdateEmoji(ctx context.Context, in UpdateEmojiInput) err
 	if in.Meta != nil {
 		e.SetMeta(metaDTOToDomain(in.Meta))
 	}
-	_, err = s.repo.SaveEmoji(ctx, e)
-	return err
+	if _, err = s.repo.SaveEmoji(ctx, e); err != nil {
+		return err
+	}
+	s.syncEmojiRef(ctx, e.ID(), e.Name(), e.URL(), e.GifURL(), "更新表情")
+	return nil
 }
 
 // metaDTOToDomain 将输入 DTO 转为 domain EmojiMeta。空对象对应清空为零值 meta。
@@ -325,7 +391,13 @@ func metaDTOToDomain(m *EmojiMetaDTO) domainemoji.EmojiMeta {
 
 // DeleteEmoji 删除表情
 func (s *EmojiService) DeleteEmoji(ctx context.Context, id int32) error {
-	return s.repo.DeleteEmoji(ctx, id)
+	if err := s.repo.DeleteEmoji(ctx, id); err != nil {
+		return err
+	}
+	if s.mediaRefs != nil {
+		_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerEmoji, strconv.FormatInt(int64(id), 10), "删除表情")
+	}
+	return nil
 }
 
 // Refetch 异步触发 B站表情重新拉取。立即返回当前状态(running)。
@@ -482,30 +554,43 @@ var allowedUploadTypes = map[string]string{
 
 // FileDTO 文件读模型
 type FileDTO struct {
-	ID           string `json:"id"`
-	OwnerID      string `json:"owner_id"`
-	Purpose      string `json:"purpose"`
-	OriginalName string `json:"original_name"`
-	URL          string `json:"url"`
-	Size         int64  `json:"size"`
-	MimeType     string `json:"mime_type"`
-	Thumbnail    string `json:"thumbnail"`
-	Status       string `json:"status"`
-	AltText      string `json:"alt_text"`
-	Category     string `json:"category"`
-	CreatedAt    string `json:"created_at"`
-	UpdatedAt    string `json:"updated_at"`
+	ID                     string  `json:"id"`
+	OwnerID                string  `json:"owner_id"`
+	Purpose                string  `json:"purpose"`
+	OriginalName           string  `json:"original_name"`
+	URL                    string  `json:"url"`
+	Size                   int64   `json:"size"`
+	MimeType               string  `json:"mime_type"`
+	Width                  *int    `json:"width,omitempty"`
+	Height                 *int    `json:"height,omitempty"`
+	Thumbnail              string  `json:"thumbnail"`
+	Status                 string  `json:"status"`
+	RefCount               int     `json:"ref_count"`
+	RefVerifiedAt          *string `json:"ref_verified_at,omitempty"`
+	LastDereferencedAt     *string `json:"last_dereferenced_at,omitempty"`
+	LastDereferencedReason string  `json:"last_dereferenced_reason,omitempty"`
+	AltText                string  `json:"alt_text"`
+	Category               string  `json:"category"`
+	CreatedAt              string  `json:"created_at"`
+	UpdatedAt              string  `json:"updated_at"`
 }
 
 // UploadService 文件上传用例服务
 type UploadService struct {
 	fileRepo    domainupload.FileRepository
 	sessionRepo domainupload.UploadSessionRepository
+	refRepo     domainupload.ReferenceRepository
 	storage     domainupload.ChunkStorage
 	processor   domainupload.ImageProcessor
 	chunkDir    string
 	uploadDir   string // 上传根目录（缩略图等直写路径用）
 	urlPrefix   string // 上传 URL 前缀
+}
+
+// WithReferences 注入权威引用仓储，用于删除前原子复核持有来源并返回可定位冲突原因。
+func (s *UploadService) WithReferences(refRepo domainupload.ReferenceRepository) *UploadService {
+	s.refRepo = refRepo
+	return s
 }
 
 // NewUploadService 构造上传服务。
@@ -849,15 +934,35 @@ func (s *UploadService) ListByOwner(ctx context.Context, ownerID string, in List
 	return s.listPage(ctx, filter, q)
 }
 
-// DeleteFile 删除文件（需引用计数为 0）
+// DeleteFile 后台删除文件（原子检查引用与状态，无引用时进入软删延迟清理态）。
 func (s *UploadService) DeleteFile(ctx context.Context, id string) error {
+	return s.deleteFile(ctx, id, nil)
+}
+
+// DeleteFileForOwner 普通用户删除本人上传的文件（校验归属并原子检查引用）。
+func (s *UploadService) DeleteFileForOwner(ctx context.Context, id, callerID string) error {
+	cid, err := shared.ParseID(callerID)
+	if err != nil {
+		return shared.BadRequest("无效的调用者 ID")
+	}
+	return s.deleteFile(ctx, id, &cid)
+}
+
+func (s *UploadService) deleteFile(ctx context.Context, id string, ownerCheck *shared.ID) error {
 	fid, err := shared.ParseID(id)
 	if err != nil {
+		return err
+	}
+	if s.refRepo != nil {
+		_, err := s.refRepo.SoftDeleteIfUnreferenced(ctx, fid, ownerCheck)
 		return err
 	}
 	f, err := s.fileRepo.FindByID(ctx, fid)
 	if err != nil {
 		return err
+	}
+	if ownerCheck != nil && !f.OwnerID().Equal(*ownerCheck) {
+		return shared.Forbidden("无权删除他人上传的素材")
 	}
 	if !f.CanPhysicallyDelete() {
 		return domainupload.ErrFileInUse
@@ -879,29 +984,81 @@ func (s *UploadService) GetFile(ctx context.Context, id string) (*FileDTO, error
 	return &dto, nil
 }
 
-// BatchDeleteFiles 批量删除文件（软删除，返回成功删除数）
-func (s *UploadService) BatchDeleteFiles(ctx context.Context, ids []string) (int, error) {
-	if len(ids) == 0 {
-		return 0, shared.BadRequest("文件 ID 列表不能为空")
+// BatchDeleteFiles 后台批量删除文件（软删除，返回成功数与被引用拦截明细）。
+func (s *UploadService) BatchDeleteFiles(ctx context.Context, ids []string) (BatchDeleteResult, error) {
+	return s.batchDeleteFiles(ctx, ids, nil)
+}
+
+// BatchDeleteFilesForOwner 普通用户批量删除本人文件。
+func (s *UploadService) BatchDeleteFilesForOwner(ctx context.Context, ids []string, callerID string) (BatchDeleteResult, error) {
+	cid, err := shared.ParseID(callerID)
+	if err != nil {
+		return BatchDeleteResult{}, shared.BadRequest("无效的调用者 ID")
 	}
-	deleted := 0
+	return s.batchDeleteFiles(ctx, ids, &cid)
+}
+
+func (s *UploadService) batchDeleteFiles(ctx context.Context, ids []string, ownerCheck *shared.ID) (BatchDeleteResult, error) {
+	if len(ids) == 0 {
+		return BatchDeleteResult{}, shared.BadRequest("文件 ID 列表不能为空")
+	}
+	res := BatchDeleteResult{
+		Blocked: make([]DeleteBlockedItemDTO, 0),
+	}
 	for _, idStr := range ids {
 		fid, err := shared.ParseID(idStr)
 		if err != nil {
+			res.Skipped++
+			continue
+		}
+		if s.refRepo != nil {
+			blocked, derr := s.refRepo.SoftDeleteIfUnreferenced(ctx, fid, ownerCheck)
+			if derr == nil {
+				res.Deleted++
+				continue
+			}
+			res.Skipped++
+			if blocked != nil {
+				refs := make([]MediaReferenceDTO, 0, len(blocked.References))
+				for _, r := range blocked.References {
+					refs = append(refs, mediaRefToDTO(r))
+				}
+				res.Blocked = append(res.Blocked, DeleteBlockedItemDTO{
+					FileID:       blocked.FileID.String(),
+					OriginalName: blocked.OriginalName,
+					RefCount:     blocked.RefCount,
+					Reason:       blocked.Reason,
+					References:   refs,
+				})
+			}
 			continue
 		}
 		f, err := s.fileRepo.FindByID(ctx, fid)
 		if err != nil {
-			continue // 不存在跳过
+			res.Skipped++
+			continue
+		}
+		if ownerCheck != nil && !f.OwnerID().Equal(*ownerCheck) {
+			res.Skipped++
+			continue
 		}
 		if !f.CanPhysicallyDelete() {
-			continue // 被引用跳过
+			res.Skipped++
+			res.Blocked = append(res.Blocked, DeleteBlockedItemDTO{
+				FileID:       fid.String(),
+				OriginalName: f.OriginalName(),
+				RefCount:     f.RefCount(),
+				Reason:       domainupload.ErrFileInUse.Message,
+			})
+			continue
 		}
 		if err := s.fileRepo.Delete(ctx, fid); err == nil {
-			deleted++
+			res.Deleted++
+		} else {
+			res.Skipped++
 		}
 	}
-	return deleted, nil
+	return res, nil
 }
 
 // ListFilesInput 文件列表筛选条件；Owner 由具体用例决定。
@@ -1174,12 +1331,26 @@ func (s *UploadService) ReplaceMediaFile(ctx context.Context, in ReplaceMediaFil
 }
 
 func fileToDTO(f *domainupload.File) FileDTO {
+	var refVerifiedAt *string
+	if t := f.RefVerifiedAt(); t != nil {
+		s := t.Format(time.RFC3339)
+		refVerifiedAt = &s
+	}
+	var lastDerefAt *string
+	if t := f.LastDereferencedAt(); t != nil {
+		s := t.Format(time.RFC3339)
+		lastDerefAt = &s
+	}
 	return FileDTO{
 		ID: f.ID().String(), OwnerID: f.OwnerID().String(),
 		Purpose: f.Purpose(), OriginalName: f.OriginalName(),
 		URL: f.URL(), Size: f.Size(), MimeType: f.MimeType(),
+		Width: f.Width(), Height: f.Height(),
 		Thumbnail: f.Thumbnail(), Status: f.Status(),
-		AltText: f.AltText(), Category: f.Category(),
+		RefCount: f.RefCount(), RefVerifiedAt: refVerifiedAt,
+		LastDereferencedAt:     lastDerefAt,
+		LastDereferencedReason: f.LastDereferencedReason(),
+		AltText:                f.AltText(), Category: f.Category(),
 		CreatedAt: f.CreatedAt().Format(time.RFC3339),
 		UpdatedAt: f.UpdatedAt().Format(time.RFC3339),
 	}

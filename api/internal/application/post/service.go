@@ -22,6 +22,7 @@ import (
 	domainpublication "violet-api/internal/domain/publication"
 	domainsettings "violet-api/internal/domain/settings"
 	"violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
 	userdomain "violet-api/internal/domain/user"
 	"violet-api/internal/infrastructure/ssrf"
 	"violet-api/internal/middleware"
@@ -168,6 +169,104 @@ type Service struct {
 	settingsStore  domainsettings.SettingsStore
 	bus            appshared.EventBus
 	publicationUOW PublicationUnitOfWork
+	mediaRefs      domainupload.ReferenceSyncer
+}
+
+// WithMediaRefs 注入权威素材引用同步器，维护文章封面、正文及可恢复历史版本的素材引用。
+func (s *Service) WithMediaRefs(syncer domainupload.ReferenceSyncer) *Service {
+	s.mediaRefs = syncer
+	return s
+}
+
+type txContextProvider interface {
+	TxContext(ctx context.Context) context.Context
+}
+
+func txCtxOf(ctx context.Context, tx PublicationTransaction) context.Context {
+	if p, ok := tx.(txContextProvider); ok {
+		return p.TxContext(ctx)
+	}
+	return ctx
+}
+
+type postRefSnapshot struct {
+	id        string
+	title     string
+	cover     string
+	contentMD string
+	contentHL string
+	published bool
+	deleted   bool
+}
+
+func snapshotPostRefs(p *domain.Post, deleted bool) postRefSnapshot {
+	return postRefSnapshot{
+		id:        p.ID().String(),
+		title:     p.Title(),
+		cover:     p.CoverImage(),
+		contentMD: p.ContentMD(),
+		contentHL: p.ContentHTML(),
+		published: p.IsPublished(),
+		deleted:   deleted,
+	}
+}
+
+func (s *Service) syncPostRefSnapshot(ctx context.Context, snap postRefSnapshot, derefReason string) error {
+	if s.mediaRefs == nil || snap.id == "" {
+		return nil
+	}
+	prot := domainupload.RefProtectionPublished
+	title := snap.title
+	switch {
+	case snap.deleted:
+		prot = domainupload.RefProtectionHistory
+		title += "（回收站）"
+	case !snap.published:
+		prot = domainupload.RefProtectionDraft
+	}
+	href := "/admin/posts/" + snap.id + "/edit"
+	if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerPost,
+		OwnerID:    snap.id,
+		Field:      "cover_image",
+		Protection: prot,
+		OwnerTitle: title,
+		OwnerHref:  href,
+	}, domainupload.ReferenceTarget{URLs: []string{snap.cover}}, derefReason); err != nil {
+		return err
+	}
+	return s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerPost,
+		OwnerID:    snap.id,
+		Field:      "content",
+		Protection: prot,
+		OwnerTitle: title,
+		OwnerHref:  href,
+	}, domainupload.ReferenceTarget{Texts: []string{snap.contentMD, snap.contentHL}}, derefReason)
+}
+
+func (s *Service) syncPostRefs(ctx context.Context, p *domain.Post, deleted bool, derefReason string) error {
+	if s.mediaRefs == nil || p == nil {
+		return nil
+	}
+	return s.syncPostRefSnapshot(ctx, snapshotPostRefs(p, deleted), derefReason)
+}
+
+func (s *Service) syncPostVersionRef(ctx context.Context, v *domain.PostVersion) {
+	if s.mediaRefs == nil || v == nil {
+		return
+	}
+	_ = s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerPostVersion,
+		OwnerID:    v.ID().String(),
+		Field:      "revision",
+		Protection: domainupload.RefProtectionHistory,
+		OwnerTitle: v.Title() + " · 历史版本",
+		OwnerHref:  "/admin/posts/" + v.PostID().String() + "/edit",
+	}, domainupload.ReferenceTarget{
+		URLs:  []string{v.CoverImage()},
+		Texts: []string{v.ContentMD(), v.ContentHTML()},
+	}, "")
 }
 
 // NewService 构造文章用例服务
@@ -438,9 +537,18 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (PostDTO, error) {
 	if err := s.repo.Save(ctx, p); err != nil {
 		return PostDTO{}, err
 	}
+	if err := s.syncPostRefs(ctx, p, false, ""); err != nil {
+		_ = s.repo.HardDelete(ctx, p.ID())
+		if s.mediaRefs != nil {
+			_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerPost, p.ID().String(), "文章创建引用同步失败回滚")
+		}
+		return PostDTO{}, err
+	}
 	// 创建初始版本快照
 	v := domain.NewPostVersion(p, authorID, "初始版本")
-	_ = s.repo.SaveVersion(ctx, v) // 快照失败不阻塞创建
+	if err := s.repo.SaveVersion(ctx, v); err == nil {
+		s.syncPostVersionRef(ctx, v)
+	}
 	return toDTO(p), nil
 }
 
@@ -509,10 +617,14 @@ func (s *Service) Update(ctx context.Context, in UpdateInput, operatorID string)
 	}
 	markdown.EnsureHTML(&in.ContentHTML, in.ContentMD)
 	var snapshot *domain.PostVersion
-	_, err = s.mutateActive(ctx, pid, func(tx PublicationTransaction, p *domain.Post) error {
+	var prevRefs *postRefSnapshot
+	refsTouched := false
+	updatedPost, err := s.mutateActive(ctx, pid, func(tx PublicationTransaction, p *domain.Post) error {
 		if !s.canModify(ctx, p, "post:update") {
 			return shared.Forbidden("无权编辑他人文章")
 		}
+		orig := snapshotPostRefs(p, false)
+		prevRefs = &orig
 		if in.Slug != "" && in.Slug != p.Slug() {
 			slug, err := resolveSlugConflict(ctx, tx.Posts(), in.Slug)
 			if err != nil {
@@ -539,6 +651,11 @@ func (s *Service) Update(ctx context.Context, in UpdateInput, operatorID string)
 		if in.AllowAnnotations != nil {
 			p.SetAllowAnnotations(*in.AllowAnnotations)
 		}
+		refsTouched = true
+		txCtx := txCtxOf(ctx, tx)
+		if err := s.syncPostRefs(txCtx, p, false, "文章内容更新"); err != nil {
+			return err
+		}
 		if err := saveWithPublication(ctx, tx, p); err != nil {
 			return err
 		}
@@ -547,10 +664,20 @@ func (s *Service) Update(ctx context.Context, in UpdateInput, operatorID string)
 		}
 		return nil
 	})
-	if err == nil && snapshot != nil {
-		_ = s.repo.SaveVersion(ctx, snapshot) // 历史快照沿用尽力保存，不改变正文与投影的提交结果。
+	if err != nil {
+		// 非事务性测试桩场景回退补偿；真实 GORM UoW 下 syncPostRefs 已随同一 PostgreSQL 事务原子回滚。
+		if refsTouched && prevRefs != nil {
+			_ = s.syncPostRefSnapshot(ctx, *prevRefs, "文章更新失败回滚")
+		}
+		return err
 	}
-	return err
+	if snapshot != nil {
+		if verr := s.repo.SaveVersion(ctx, snapshot); verr == nil {
+			s.syncPostVersionRef(ctx, snapshot)
+		}
+	}
+	_ = updatedPost
+	return nil
 }
 
 // SetFeatured 设置文章精选标记（后台）
@@ -620,7 +747,11 @@ func (s *Service) changeStatus(ctx context.Context, id shared.ID, status string,
 				return err
 			}
 		}
-		return saveStatusWithPublication(ctx, tx, p)
+		if err := saveStatusWithPublication(ctx, tx, p); err != nil {
+			return err
+		}
+		_ = s.syncPostRefs(txCtxOf(ctx, tx), p, false, "文章状态变更")
+		return nil
 	})
 }
 
@@ -662,7 +793,15 @@ func (s *Service) HardDelete(ctx context.Context, id string) error {
 }
 
 func (s *Service) hardDeletePost(ctx context.Context, id shared.ID, allowOwner bool) error {
-	return s.publicationUOW.Do(ctx, func(tx PublicationTransaction) error {
+	var versionIDs []string
+	if s.mediaRefs != nil {
+		if versions, verr := s.repo.FindVersionsByPostID(ctx, id); verr == nil {
+			for _, v := range versions {
+				versionIDs = append(versionIDs, v.ID().String())
+			}
+		}
+	}
+	if err := s.publicationUOW.Do(ctx, func(tx PublicationTransaction) error {
 		p, err := tx.Posts().FindByID(ctx, id) // 包含回收站；仅取不可变的所有权，不回写快照。
 		if err != nil {
 			return err
@@ -676,7 +815,16 @@ func (s *Service) hardDeletePost(ctx context.Context, id shared.ID, allowOwner b
 			return err
 		}
 		return tx.Publications().Delete(ctx, domainpublication.KindArticle, id)
-	})
+	}); err != nil {
+		return err
+	}
+	if s.mediaRefs != nil {
+		_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerPost, id.String(), "文章彻底删除")
+		for _, vid := range versionIDs {
+			_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerPostVersion, vid, "文章彻底删除")
+		}
+	}
+	return nil
 }
 
 // BatchActionInput 批量操作入参。
@@ -741,7 +889,7 @@ func (s *Service) BatchAction(ctx context.Context, in BatchActionInput) (int, er
 }
 
 func (s *Service) deletePost(ctx context.Context, id shared.ID) error {
-	_, err := s.mutateActive(ctx, id, func(tx PublicationTransaction, p *domain.Post) error {
+	p, err := s.mutateActive(ctx, id, func(tx PublicationTransaction, p *domain.Post) error {
 		if !s.canModify(ctx, p, "post:delete") {
 			return shared.Forbidden("无权删除他人文章")
 		}
@@ -750,11 +898,16 @@ func (s *Service) deletePost(ctx context.Context, id shared.ID) error {
 		}
 		return tx.Publications().Delete(ctx, domainpublication.KindArticle, id)
 	})
+	if err == nil {
+		// 软删进回收站保留 history 保护，防止误删仍可恢复文章的素材
+		_ = s.syncPostRefs(ctx, p, true, "")
+	}
 	return err
 }
 
 func (s *Service) restorePost(ctx context.Context, id shared.ID) error {
-	return s.publicationUOW.Do(ctx, func(tx PublicationTransaction) error {
+	var restored *domain.Post
+	if err := s.publicationUOW.Do(ctx, func(tx PublicationTransaction) error {
 		// 恢复 UPDATE 先取得行锁；从当前行建投影，不能使用恢复前读到的快照。
 		if err := tx.Posts().Restore(ctx, id); err != nil {
 			return err
@@ -766,8 +919,13 @@ func (s *Service) restorePost(ctx context.Context, id shared.ID) error {
 		if !s.canModify(ctx, p, "post:delete") {
 			return shared.Forbidden("无权恢复他人文章")
 		}
+		restored = p
 		return syncPostPublication(ctx, tx.Publications(), p)
-	})
+	}); err != nil {
+		return err
+	}
+	_ = s.syncPostRefs(ctx, restored, false, "")
+	return nil
 }
 
 func (s *Service) mutateActive(ctx context.Context, id shared.ID, change func(PublicationTransaction, *domain.Post) error) (*domain.Post, error) {
@@ -875,6 +1033,9 @@ func (s *Service) RestoreVersion(ctx context.Context, postID, versionID, operato
 			return err
 		}
 		p.SetTags(v.Tags())
+		if err := s.syncPostRefs(txCtxOf(ctx, tx), p, false, "文章回滚版本"); err != nil {
+			return err
+		}
 		if err := saveWithPublication(ctx, tx, p); err != nil {
 			return err
 		}
@@ -882,7 +1043,9 @@ func (s *Service) RestoreVersion(ctx context.Context, postID, versionID, operato
 		return nil
 	})
 	if err == nil {
-		_ = s.repo.SaveVersion(ctx, snapshot)
+		if verr := s.repo.SaveVersion(ctx, snapshot); verr == nil {
+			s.syncPostVersionRef(ctx, snapshot)
+		}
 	}
 	return err
 }

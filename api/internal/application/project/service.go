@@ -4,12 +4,14 @@ package project
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"time"
 
 	domain "violet-api/internal/domain/project"
 	domainreleases "violet-api/internal/domain/releases"
 	domainshared "violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
 )
 
 // ProjectDTO 项目读模型
@@ -36,16 +38,66 @@ type ReleaseSummaryReader interface {
 	ReadSummaries(ctx context.Context, githubURLs []string) map[string]domainreleases.PublicSummary
 }
 
+// Transaction 提供同一数据库事务内的项目仓储与事务上下文。
+type Transaction interface {
+	Projects() domain.ProjectRepository
+	TxContext(ctx context.Context) context.Context
+}
+
+// UnitOfWork 在单个数据库事务内协调项目写入与素材引用同步。
+type UnitOfWork interface {
+	Do(ctx context.Context, fn func(Transaction) error) error
+}
+
 // Service 项目用例服务
 type Service struct {
 	repo      domain.ProjectRepository
+	uow       UnitOfWork
 	summaries RoadmapSummaryReader
 	releases  ReleaseSummaryReader
+	mediaRefs domainupload.ReferenceSyncer
 }
 
 // NewService 构造项目用例服务
 func NewService(repo domain.ProjectRepository) *Service {
 	return &Service{repo: repo}
+}
+
+// WithUnitOfWork 注入事务工作单元，使项目写入与素材引用同步在同一事务内提交或回滚。
+func (s *Service) WithUnitOfWork(uow UnitOfWork) *Service {
+	s.uow = uow
+	return s
+}
+
+// WithMediaRefs 注入权威素材引用同步器，维护项目封面与简介中的本地素材引用。
+func (s *Service) WithMediaRefs(syncer domainupload.ReferenceSyncer) *Service {
+	s.mediaRefs = syncer
+	return s
+}
+
+func (s *Service) syncProjectRefs(ctx context.Context, p *domain.Project, derefReason string) error {
+	if s.mediaRefs == nil || p == nil {
+		return nil
+	}
+	pid := p.ID().String()
+	if err := s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerProject,
+		OwnerID:    pid,
+		Field:      "image_url",
+		Protection: domainupload.RefProtectionActive,
+		OwnerTitle: p.Title(),
+		OwnerHref:  "/admin/projects",
+	}, domainupload.ReferenceTarget{URLs: []string{p.ImageURL()}}, derefReason); err != nil {
+		return err
+	}
+	return s.mediaRefs.SyncOwnerField(ctx, domainupload.ReferenceSource{
+		OwnerType:  domainupload.RefOwnerProject,
+		OwnerID:    pid,
+		Field:      "description",
+		Protection: domainupload.RefProtectionActive,
+		OwnerTitle: p.Title(),
+		OwnerHref:  "/admin/projects",
+	}, domainupload.ReferenceTarget{Texts: []string{p.Description()}}, derefReason)
 }
 
 // WithRoadmapSummaries 在构造时配置列表摘要读取，不参与运行时配置切换。
@@ -170,15 +222,25 @@ type CreateInput struct {
 
 // Create 创建项目
 func (s *Service) Create(ctx context.Context, in CreateInput) error {
+	if s.uow != nil {
+		return s.uow.Do(ctx, func(tx Transaction) error {
+			txCtx := tx.TxContext(ctx)
+			return s.createWithRepo(txCtx, tx.Projects(), in, false)
+		})
+	}
+	return s.createWithRepo(ctx, s.repo, in, true)
+}
+
+func (s *Service) createWithRepo(ctx context.Context, repo domain.ProjectRepository, in CreateInput, compensate bool) error {
 	p, err := domain.NewProject(newID(), in.Title, in.Description)
 	if err != nil {
 		return err
 	}
 	slug := in.Slug
 	if slug == "" {
-		slug, err = s.availableSlug(ctx, p.Slug())
+		slug, err = s.availableSlugWith(ctx, repo, p.Slug())
 	} else {
-		err = s.checkSlug(ctx, slug, p.ID())
+		err = s.checkSlugWith(ctx, repo, slug, p.ID())
 	}
 	if err != nil {
 		return err
@@ -194,7 +256,19 @@ func (s *Service) Create(ctx context.Context, in CreateInput) error {
 	}
 	p.SetTechStack(in.TechStack)
 	p.SetSortOrder(in.SortOrder)
-	return s.repo.Save(ctx, p)
+	if err := repo.Save(ctx, p); err != nil {
+		return err
+	}
+	if err := s.syncProjectRefs(ctx, p, ""); err != nil {
+		if compensate {
+			_ = repo.Delete(ctx, p.ID())
+			if s.mediaRefs != nil {
+				_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerProject, p.ID().String(), "项目创建引用同步失败回滚")
+			}
+		}
+		return err
+	}
+	return nil
 }
 
 // UpdateInput 更新项目入参
@@ -217,12 +291,26 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateInput) error {
 	if err != nil {
 		return err
 	}
-	p, err := s.repo.FindByID(ctx, pid)
+	if s.uow != nil {
+		return s.uow.Do(ctx, func(tx Transaction) error {
+			txCtx := tx.TxContext(ctx)
+			return s.updateWithRepo(txCtx, tx.Projects(), pid, in, false)
+		})
+	}
+	return s.updateWithRepo(ctx, s.repo, pid, in, true)
+}
+
+func (s *Service) updateWithRepo(ctx context.Context, repo domain.ProjectRepository, pid domainshared.ID, in UpdateInput, compensate bool) error {
+	p, err := repo.FindByID(ctx, pid)
 	if err != nil {
 		return err
 	}
+	var prev *domain.Project
+	if compensate {
+		prev = cloneProject(p)
+	}
 	if in.Slug != nil && *in.Slug != p.Slug() {
-		if err := s.checkSlug(ctx, *in.Slug, p.ID()); err != nil {
+		if err := s.checkSlugWith(ctx, repo, *in.Slug, p.ID()); err != nil {
 			return err
 		}
 	}
@@ -239,7 +327,24 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateInput) error {
 	}
 	p.SetTechStack(in.TechStack)
 	p.SetSortOrder(in.SortOrder)
-	return s.repo.Save(ctx, p)
+	if err := repo.Save(ctx, p); err != nil {
+		return err
+	}
+	if err := s.syncProjectRefs(ctx, p, "项目封面或简介更新"); err != nil {
+		if compensate && prev != nil {
+			_ = repo.Save(ctx, prev)
+			_ = s.syncProjectRefs(ctx, prev, "项目更新引用同步失败回滚")
+		}
+		return err
+	}
+	return nil
+}
+
+func cloneProject(p *domain.Project) *domain.Project {
+	return domain.ReconstructProject(
+		p.ID(), p.Title(), p.Slug(), p.Description(), p.URL(), p.GithubURL(), p.ImageURL(),
+		p.DocsURL(), p.Status(), slices.Clone(p.TechStack()), p.SortOrder(), p.CreatedAt(), p.UpdatedAt(),
+	)
 }
 
 func applyOverview(p *domain.Project, status *domain.Status, docsURL *string) error {
@@ -254,11 +359,11 @@ func applyOverview(p *domain.Project, status *domain.Status, docsURL *string) er
 	return nil
 }
 
-func (s *Service) checkSlug(ctx context.Context, slug string, except domainshared.ID) error {
+func (s *Service) checkSlugWith(ctx context.Context, repo domain.ProjectRepository, slug string, except domainshared.ID) error {
 	if !domain.IsValidSlug(slug) {
 		return domainshared.BadRequest("项目 slug 格式不合法")
 	}
-	existing, err := s.repo.FindBySlug(ctx, slug)
+	existing, err := repo.FindBySlug(ctx, slug)
 	if errors.Is(err, domain.ErrNotFound) {
 		return nil
 	}
@@ -271,7 +376,7 @@ func (s *Service) checkSlug(ctx context.Context, slug string, except domainshare
 	return nil
 }
 
-func (s *Service) availableSlug(ctx context.Context, base string) (string, error) {
+func (s *Service) availableSlugWith(ctx context.Context, repo domain.ProjectRepository, base string) (string, error) {
 	for suffix := 1; ; suffix++ {
 		if err := ctx.Err(); err != nil {
 			return "", err
@@ -280,7 +385,7 @@ func (s *Service) availableSlug(ctx context.Context, base string) (string, error
 		if suffix > 1 {
 			candidate += "-" + strconv.Itoa(suffix)
 		}
-		_, err := s.repo.FindBySlug(ctx, candidate)
+		_, err := repo.FindBySlug(ctx, candidate)
 		if errors.Is(err, domain.ErrNotFound) {
 			return candidate, nil
 		}
@@ -296,7 +401,25 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	return s.repo.Delete(ctx, pid)
+	if s.uow != nil {
+		return s.uow.Do(ctx, func(tx Transaction) error {
+			txCtx := tx.TxContext(ctx)
+			if err := tx.Projects().Delete(txCtx, pid); err != nil {
+				return err
+			}
+			if s.mediaRefs != nil {
+				return s.mediaRefs.ClearOwner(txCtx, domainupload.RefOwnerProject, pid.String(), "项目删除")
+			}
+			return nil
+		})
+	}
+	if err := s.repo.Delete(ctx, pid); err != nil {
+		return err
+	}
+	if s.mediaRefs != nil {
+		_ = s.mediaRefs.ClearOwner(ctx, domainupload.RefOwnerProject, pid.String(), "项目删除")
+	}
+	return nil
 }
 
 // ToDTO 返回公开项目字段与 RFC3339 格式的创建时间。

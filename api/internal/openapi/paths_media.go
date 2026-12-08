@@ -6,16 +6,22 @@ import "github.com/getkin/kin-openapi/openapi3"
 func registerMediaPaths(t *openapi3.T) {
 	// ---- schema ----
 	registerSchema(t, "FileDTO", openapi3.Schemas{
-		"id":            reqStr("文件 ID（UUID）"),
-		"owner_id":      reqStr("所有者 ID（UUID）"),
-		"purpose":       optStr("用途"),
-		"original_name": optStr("原始文件名"),
-		"url":           reqStr("访问 URL"),
-		"size":          optInt64("字节数"),
-		"mime_type":     optStr("MIME 类型"),
-		"thumbnail":     optStr("缩略图 URL"),
-		"status":        optStr("状态"),
-		"created_at":    optStr("创建时间（RFC3339）"),
+		"id":                       reqStr("文件 ID（UUID）"),
+		"owner_id":                 reqStr("所有者 ID（UUID）"),
+		"purpose":                  optStr("用途"),
+		"original_name":            optStr("原始文件名"),
+		"url":                      reqStr("访问 URL"),
+		"size":                     optInt64("字节数"),
+		"mime_type":                optStr("MIME 类型"),
+		"width":                    optInt("图片宽度"),
+		"height":                   optInt("图片高度"),
+		"thumbnail":                optStr("缩略图 URL"),
+		"status":                   optStr("状态（ready/deleting/deleted 等）"),
+		"ref_count":                optInt("权威引用计数快照"),
+		"ref_verified_at":          optStr("最近一次全站引用核对确认时间（RFC3339）"),
+		"last_dereferenced_at":     optStr("最后一次解除引用时间（RFC3339）"),
+		"last_dereferenced_reason": optStr("最后一次解除引用原因"),
+		"created_at":               optStr("创建时间（RFC3339）"),
 	})
 
 	// InitSessionResult：秒传命中时只填 instant/file_id/url；
@@ -314,8 +320,75 @@ func registerMediaPaths(t *openapi3.T) {
 		"original_name": optStr("原始文件名（缺省=不改）"),
 	})
 
+	registerSchema(t, "MediaReferenceDTO", openapi3.Schemas{
+		"id":           reqStr("引用记录 ID"),
+		"owner_type":   reqStr("持有者模块类型"),
+		"owner_id":     reqStr("持有者实体 ID"),
+		"field":        reqStr("持有字段"),
+		"kind_label":   reqStr("中文来源类型标签"),
+		"protection":   reqStr("保护级别：active/draft/published/history"),
+		"is_protected": optBool("是否为工作稿/公开版本/可恢复历史受保护引用"),
+		"owner_title":  optStr("持有者展示标题"),
+		"owner_href":   optStr("后台直达路径"),
+		"created_at":   optStr("创建时间"),
+		"updated_at":   optStr("更新时间"),
+	})
+
+	registerSchema(t, "UnresolvedReferenceDTO", openapi3.Schemas{
+		"id":                reqStr("记录 ID"),
+		"owner_type":        reqStr("来源模块类型"),
+		"owner_id":          reqStr("来源实体 ID"),
+		"field":             reqStr("来源字段"),
+		"kind_label":        reqStr("中文来源标签"),
+		"owner_title":       optStr("来源标题"),
+		"owner_href":        optStr("后台直达路径"),
+		"raw_url":           reqStr("未归一的原始 URL"),
+		"candidate_file_id": optStr("疑似匹配的素材 ID"),
+		"reason":            reqStr("无法判定原因"),
+		"created_at":        optStr("发现时间"),
+	})
+
+	registerSchema(t, "FileReferencesDTO", openapi3.Schemas{
+		"file":                optRef("素材详情", "FileDTO"),
+		"references":          refArray("持有来源列表", "MediaReferenceDTO"),
+		"unresolved":          refArray("未归一疑似引用列表", "UnresolvedReferenceDTO"),
+		"can_delete":          optBool("当前是否允许软删除"),
+		"delete_block_reason": optStr("不可删除原因"),
+	})
+
+	registerSchema(t, "ReferenceAuditDTO", openapi3.Schemas{
+		"id":               reqStr("核对批次 ID"),
+		"status":           reqStr("状态：running/completed/partial/failed"),
+		"started_at":       reqStr("开始时间"),
+		"completed_at":     optStr("完成时间"),
+		"checked_sources":  strArray("已完成核对的来源列表"),
+		"scanned_files":    optInt("扫描素材总数"),
+		"total_references": optInt("有效引用总数"),
+		"unresolved_count": optInt("未归一路径数量"),
+		"error_message":    optStr("异常信息"),
+	})
+
+	registerSchema(t, "OrphanPreviewDTO", openapi3.Schemas{
+		"audit":           optRef("最近一次全站核对记录", "ReferenceAuditDTO"),
+		"protection_days": optInt("当前保护期天数"),
+		"page":            optInt("页码"),
+		"limit":           optInt("每页条数"),
+		"total":           optInt64("总候选数"),
+		"unresolved":      refArray("未归一路径明细", "UnresolvedReferenceDTO"),
+	})
+
+	registerSchema(t, "DeleteBlockedItemDTO", openapi3.Schemas{
+		"file_id":       reqStr("被拦截素材 ID"),
+		"original_name": optStr("文件名"),
+		"ref_count":     optInt("引用数"),
+		"reason":        reqStr("拦截原因"),
+		"references":    refArray("持有来源摘要", "MediaReferenceDTO"),
+	})
+
 	registerSchema(t, "BatchDeleteResponse", openapi3.Schemas{
 		"deleted": optInt("已删除数量"),
+		"skipped": optInt("跳过数量"),
+		"blocked": refArray("被引用拦截的素材明细", "DeleteBlockedItemDTO"),
 	})
 
 	get(t, "/admin/media", &openapi3.Operation{
@@ -337,6 +410,47 @@ func registerMediaPaths(t *openapi3.T) {
 		),
 	})
 
+	get(t, "/admin/media/orphans/preview", &openapi3.Operation{
+		Tags:        []string{"媒体管理"},
+		Summary:     "只读孤儿素材候选预览",
+		Description: "需 media:view 权限。按全站核对结果与保护期分类展示可清理/保护期内/无法判定候选及预计释放空间；预览不会修改任何内容或删除文件。",
+		Security:    securityAdmin(),
+		Parameters: append(
+			openapi3.Parameters{
+				queryStrParam("state", "候选状态筛选：all/eligible/protected/undetermined"),
+				queryStrParam("protection_days", "覆盖预览保护期天数（默认 30）"),
+			},
+			pageParam(), limitParam(100),
+		),
+		Responses: responses(
+			200, dataResponse("OrphanPreviewDTO", "孤儿候选预览", 200),
+		),
+	})
+
+	get(t, "/admin/media/{id}/references", &openapi3.Operation{
+		Tags:        []string{"媒体管理"},
+		Summary:     "查询单素材持有来源",
+		Description: "需 media:view 权限。列出该素材的全部权威持有来源（区分工作稿、公开版本、可恢复历史等保护态）及删除拦截状态。",
+		Security:    securityAdmin(),
+		Parameters:  openapi3.Parameters{pathStrParam("id", "文件 ID")},
+		Responses: responses(
+			200, dataResponse("FileReferencesDTO", "素材持有来源详情", 200),
+			404, errorResponse("文件不存在"),
+		),
+	})
+
+	post(t, "/admin/media/references/reconcile", &openapi3.Operation{
+		Tags:        []string{"媒体管理"},
+		Summary:     "触发全站素材引用核对与存量回填",
+		Description: "需 media:delete 权限。幂等扫描全站已登记来源表回填权威引用并更新核对状态，不删除任何文件。",
+		Security:    securityAdmin(),
+		Parameters:  openapi3.Parameters{csrfHeaderParam()},
+		Responses: responses(
+			200, dataResponse("ReferenceAuditDTO", "核对结果", 200),
+			409, errorResponse("已有核对任务正在执行"),
+		),
+	})
+
 	patch(t, "/admin/media/{id}", &openapi3.Operation{
 		Tags:        []string{"媒体管理"},
 		Summary:     "更新媒体元信息",
@@ -352,25 +466,26 @@ func registerMediaPaths(t *openapi3.T) {
 
 	del(t, "/admin/media/{id}", &openapi3.Operation{
 		Tags:        []string{"媒体管理"},
-		Summary:     "删除媒体",
-		Description: "需 media:delete 权限。",
+		Summary:     "软删除无引用媒体",
+		Description: "需 media:delete 权限。事务内行锁复核权威引用，在用时返回 409 并指出持有来源，无引用时软删除为 deleted 延迟清理态。",
 		Security:    securityAdmin(),
 		Parameters:  openapi3.Parameters{pathStrParam("id", "文件 ID"), csrfHeaderParam()},
 		Responses: responses(
 			200, messageResponse("文件已删除"),
 			404, errorResponse("文件不存在"),
+			409, errorResponse("素材正在被引用或占用"),
 		),
 	})
 
 	post(t, "/admin/media/batch-delete", &openapi3.Operation{
 		Tags:        []string{"媒体管理"},
-		Summary:     "批量删除媒体",
-		Description: "需 media:delete 权限。",
+		Summary:     "批量软删除媒体",
+		Description: "需 media:delete 权限。返回实际删除数、跳过数及被引用拦截明细。",
 		Security:    securityAdmin(),
 		Parameters:  openapi3.Parameters{csrfHeaderParam()},
 		RequestBody: jsonBody("BatchDeleteMediaRequest", true, "文件 ID 列表"),
 		Responses: responses(
-			200, dataResponse("BatchDeleteResponse", "已删除数量", 200),
+			200, dataResponse("BatchDeleteResponse", "批量删除结果", 200),
 			400, errorResponse("ids 为空"),
 		),
 	})
