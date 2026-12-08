@@ -7,6 +7,38 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.33.0](https://github.com/VOD-Studio/violet/compare/v2.32.1...v2.33.0) (2026-12-08)
+
+
+### 新增
+
+* **admin-comments:** 重做双栏评论审核工作台 ([a4311dd](https://github.com/VOD-Studio/violet/commit/a4311dd05d125208d466c3bf08498365ce7b4fb8))
+* **admin-comments:** 重做双栏评论审核工作台并接入内容风控 ([534c028](https://github.com/VOD-Studio/violet/commit/534c02866d1b1b022d56ff83663d029417de89d7))
+* **admin-media:** 实现素材持有来源详情与孤儿候选预览 ([eee782a](https://github.com/VOD-Studio/violet/commit/eee782afb008e08407e4c55238c9736c5fd19ee9))
+* **admin-moderation:** 新增后台内容风控管理页 ([ba53bc0](https://github.com/VOD-Studio/violet/commit/ba53bc0efdbd0026afa0b09e641125542f3b64c3))
+* **comment:** 增强后台评论审核接口 ([6062b71](https://github.com/VOD-Studio/violet/commit/6062b71320a849c66c1cb3bd734a4712391848a2))
+* **comment:** 扩展后台评论实体的风控命中与上下文类型 ([5169134](https://github.com/VOD-Studio/violet/commit/516913480a664aa16b516891a4826a61c0d9d183))
+* **media:** 全站内容写入路径接入素材引用同步 ([579ff23](https://github.com/VOD-Studio/violet/commit/579ff23283279b666696556398543eff6b6efd9c))
+* **media:** 建立全站素材引用登记与只读孤儿预览 ([508259a](https://github.com/VOD-Studio/violet/commit/508259a156c14c077c20dcb7e0880cf567f9fd8d))
+* **media:** 建立素材引用登记模型与孤儿预览接口 ([730de6f](https://github.com/VOD-Studio/violet/commit/730de6ff3d47a83731efc554437cefcd383340f7))
+* **media:** 扩展素材实体引用与用途字段类型 ([97819e2](https://github.com/VOD-Studio/violet/commit/97819e2109ed5cace58d22c3d9fca560e2f848f1))
+* **moderation:** 实现站内内容风控引擎 ([9b22c6d](https://github.com/VOD-Studio/violet/commit/9b22c6da08cb22cec19705d1e81a4c9f0cdba0b3))
+
+
+### 修复
+
+* **media:** 修复素材引用核对并发覆盖与删除保护边界 ([3b897cd](https://github.com/VOD-Studio/violet/commit/3b897cdffaab1a244cad32d1b038852ab771119b))
+* **media:** 去重 basename 候选索引中的重复文件 ID ([45d9fbb](https://github.com/VOD-Studio/violet/commit/45d9fbb75f485ebc3f121f1cad600bc33196280f))
+* **media:** 将项目公告系列写入纳入引用同步事务 ([a440c6b](https://github.com/VOD-Studio/violet/commit/a440c6b1311076314f985fd4356d08fd28aaeb98))
+* **media:** 补强核对快照并发一致性与删除前核对门槛 ([dda5140](https://github.com/VOD-Studio/violet/commit/dda51409cbacc8372e4558f32a33215c38794ccc))
+* **moderation:** 加固跨实例热刷新启动链路 ([5db230d](https://github.com/VOD-Studio/violet/commit/5db230d324e24b6c4b177f20f5bc40f12d84c177))
+* **moderation:** 启动时先确认订阅就绪再加载初始快照 ([9d349b2](https://github.com/VOD-Studio/violet/commit/9d349b248b1f80f5ec8db0cdb8d7162375dfb47c))
+
+
+### 重构
+
+* **moderation:** 将规则热刷新通知抽离为应用层端口 ([c81c886](https://github.com/VOD-Studio/violet/commit/c81c8867c6c056fc91ed5ed12662011ee609d696))
+
 ## [2.32.1](https://github.com/VOD-Studio/violet/compare/v2.32.0...v2.32.1) (2026-12-06)
 
 
