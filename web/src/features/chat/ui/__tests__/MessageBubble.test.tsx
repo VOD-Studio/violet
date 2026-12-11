@@ -496,7 +496,7 @@ it("纯单图与纯多图消息不包裹气泡外壳，多图以堆叠切换呈�
 		/>,
 	);
 	expect(container.querySelector('[data-chat-standalone-media="image"]')).not.toBeNull();
-	expect(container.querySelector("[data-bubble-theme]")).toBeNull();
+	expect(container.querySelector("[data-chat-bubble]")).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "查看图片" }));
 	expect(onImage).toHaveBeenCalledWith(media, expect.any(HTMLElement));
 
@@ -517,8 +517,82 @@ it("纯单图与纯多图消息不包裹气泡外壳，多图以堆叠切换呈�
 		/>,
 	);
 	expect(container.querySelector('[data-chat-standalone-media="gallery"]')).not.toBeNull();
-	expect(container.querySelector("[data-bubble-theme]")).toBeNull();
+	expect(container.querySelector("[data-chat-bubble]")).toBeNull();
 	expect(container.querySelector("[data-photo-stack]")).not.toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "聊天图片 1" }));
 	expect(onImages).toHaveBeenCalledWith([media, mediaB], 0, expect.any(HTMLElement));
+});
+
+it("单个自定义表情、大表情(size=2)和联邦贴纸按微信/QQ 风格无气泡大图展示，小表情保持气泡", () => {
+	const onImage = vi.fn();
+	const emoteMap = {
+		"[猫猫头]": {
+			url: "https://cdn.example.com/cat.webp",
+			custom_emoji_id: "ce_1",
+			relation: "favorited" as const,
+		},
+		"[2233娘_喝茶]": {
+			url: "https://cdn.example.com/tea.png",
+			size: 2,
+		},
+		"[tv_可爱]": {
+			url: "https://cdn.example.com/tv.png",
+			size: 1,
+		},
+	};
+
+	const renderCase = (message: ChatMessage) =>
+		render(
+			<MessageBubble
+				animateIn={false}
+				conversationKind="direct"
+				currentUserID="u_1"
+				emoteMap={emoteMap}
+				highlighted={false}
+				message={message}
+				messageRef={() => {}}
+				onImage={onImage}
+				showSender
+				showSenderName
+			/>,
+		);
+	const textMsg = (content: string): ChatMessage => ({
+		...imageMessage(content),
+		type: "text",
+		media: undefined,
+	});
+
+	// 1. 自定义表情：无气泡大图 + 保留右键收藏所需的 data-custom-emoji-id
+	const customView = renderCase(textMsg("[猫猫头]"));
+	expect(
+		customView.container.querySelector('[data-chat-standalone-media="sticker"]'),
+	).not.toBeNull();
+	expect(customView.container.querySelector("[data-chat-bubble]")).toBeNull();
+	const customImg = customView.container.querySelector('img[data-custom-emoji-id="ce_1"]');
+	expect(customImg?.getAttribute("data-relation")).toBe("favorited");
+	customView.unmount();
+
+	// 2. 系统大表情 (size=2)：无气泡大图
+	const largeView = renderCase(textMsg("[2233娘_喝茶]"));
+	expect(
+		largeView.container.querySelector('[data-chat-standalone-media="sticker"]'),
+	).not.toBeNull();
+	expect(largeView.container.querySelector("[data-chat-bubble]")).toBeNull();
+	largeView.unmount();
+
+	// 3. 系统小表情 (size=1)：保持原有气泡
+	const smallView = renderCase(textMsg("[tv_可爱]"));
+	expect(smallView.container.querySelector('[data-chat-standalone-media="sticker"]')).toBeNull();
+	expect(smallView.container.querySelector("[data-chat-bubble]")).not.toBeNull();
+	smallView.unmount();
+
+	// 4. 联邦贴纸消息：无气泡大图
+	const fedStickerView = renderCase({
+		...imageMessage(""),
+		media: [{ ...media, emoji_size: "sticker", alt: "挥手" }],
+	});
+	expect(
+		fedStickerView.container.querySelector('[data-chat-standalone-media="sticker"]'),
+	).not.toBeNull();
+	expect(fedStickerView.container.querySelector("[data-chat-bubble]")).toBeNull();
 });

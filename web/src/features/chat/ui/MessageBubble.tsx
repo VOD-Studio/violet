@@ -91,11 +91,14 @@ export function MessageBubble({
 	const isBotReply = message.sender.is_bot && message.type === "text";
 	const body = message.type === "image" ? imageBubbleContent(message) : (message.content ?? "");
 	const linkPreview = useMemo(() => parseChatLinks(body), [body]);
-	const standaloneMedia = useMemo(() => resolveStandaloneChatMedia(message), [message]);
 	const [editing, setEditing] = useState(false);
 	const mergedEmote = useMemo(
 		() => (message.custom_emote ? { ...emoteMap, ...message.custom_emote } : emoteMap),
 		[emoteMap, message.custom_emote],
+	);
+	const standaloneMedia = useMemo(
+		() => resolveStandaloneChatMedia(message, mergedEmote),
+		[message, mergedEmote],
 	);
 	const [actionsOpen, setActionsOpen] = useState(false);
 	const [readersOpen, setReadersOpen] = useState(false);

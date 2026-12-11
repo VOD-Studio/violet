@@ -44,7 +44,8 @@ function galleryAspectClass(first: ChatMedia | undefined): string {
 }
 
 /**
- * 纯图片与合并多图消息的无气泡展示：单图按自然比例裸图呈现，多图以可切换堆叠卡呈现。
+ * 纯图片、合并多图与贴纸/大表情消息的无气泡展示：
+ * 单图按自然比例裸图呈现，多图以可切换堆叠卡呈现，自定义表情与大表情按微信/QQ 风格无气泡大图呈现。
  */
 export function ChatStandaloneMedia({
 	layout,
@@ -63,6 +64,39 @@ export function ChatStandaloneMedia({
 			{reply}
 		</div>
 	) : null;
+
+	if (layout.kind === "sticker") {
+		return (
+			<div
+				data-chat-standalone-media="sticker"
+				className={cn("flex flex-col", mine ? "items-end" : "items-start")}
+			>
+				{replyCapsule}
+				<button
+					type="button"
+					aria-label={layout.label}
+					onClick={(event) =>
+						onImage(
+							{ url: layout.originalUrl, thumbnail: layout.src },
+							event.currentTarget,
+						)
+					}
+					className="group/sticker block rounded-xl transition-transform hover:scale-[1.03] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+				>
+					<img
+						src={layout.src}
+						alt={layout.alt}
+						data-emoji="true"
+						data-custom-emoji-id={layout.customEmojiID}
+						data-relation={layout.relation}
+						className="block max-h-32 max-w-32 object-contain"
+						loading="lazy"
+						draggable={false}
+					/>
+				</button>
+			</div>
+		);
+	}
 
 	if (layout.kind === "image") {
 		const { media } = layout;

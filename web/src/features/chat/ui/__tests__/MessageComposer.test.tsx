@@ -21,11 +21,70 @@ vi.mock("../../api/queries", () => ({
 vi.mock("../../hooks/useChatTyping", () => ({
 	useChatTypingBroadcaster: () => ({ notifyTyping: vi.fn(), notifyStopped: vi.fn() }),
 }));
+const mockEmojiGroups: unknown[] = [];
+const mockCustomEmojis: { owned: unknown[]; favorited: unknown[] } = { owned: [], favorited: [] };
 vi.mock("@features/emojis/api/queries", () => ({
-	useAllEmojis: () => ({ data: [], isLoading: false }),
+	useAllEmojis: () => ({ data: mockEmojiGroups, isLoading: false }),
 }));
 vi.mock("@features/customemoji/api/queries", () => ({
-	useMyCustomEmojis: () => ({ data: [], isLoading: false }),
+	useMyCustomEmojis: () => ({ data: mockCustomEmojis, isLoading: false }),
+}));
+vi.mock("@features/emojis/ui/EmojiPicker", () => ({
+	EmojiPicker: ({
+		onSelect,
+	}: {
+		onSelect: (emoji: {
+			id: number;
+			name: string;
+			url: string;
+			custom_emoji_id?: string;
+			relation?: "owned" | "favorited";
+			meta?: { size?: number; type?: number };
+		}) => void;
+	}) => (
+		<div>
+			<button
+				type="button"
+				onClick={() =>
+					onSelect({
+						id: -1,
+						name: "自传猫",
+						url: "/uploads/cat.gif",
+						custom_emoji_id: "ce_1",
+						relation: "owned",
+					})
+				}
+			>
+				点自定义表情
+			</button>
+			<button
+				type="button"
+				onClick={() =>
+					onSelect({
+						id: 200,
+						name: "[2233娘_喝茶]",
+						url: "/uploads/tea.png",
+						meta: { size: 2, type: 2 },
+					})
+				}
+			>
+				点大表情
+			</button>
+			<button
+				type="button"
+				onClick={() =>
+					onSelect({
+						id: 201,
+						name: "[tv_可爱]",
+						url: "/uploads/tv.png",
+						meta: { size: 1, type: 1 },
+					})
+				}
+			>
+				点小表情
+			</button>
+		</div>
+	),
 }));
 vi.mock("@features/emojis/api/mutations", () => ({
 	useUploadEmoji: () => ({ mutate: vi.fn(), isPending: false }),
@@ -1029,4 +1088,32 @@ it("纯多图发送支持合并发送与单独发送切换", async () => {
 	expect(firstReq.images[0].task.file).toBe(fileA);
 	expect(secondReq.images[0].task.file).toBe(fileB);
 	expect(firstReq.idempotencyKey).not.toBe(secondReq.idempotencyKey);
+});
+
+it("点击自定义表情与大表情(size=2)立即发送且保留输入框草稿，小表情仅插入输入框", async () => {
+	render(
+		<MessageComposer
+			conversationID="c_1"
+			currentUserID={selfID}
+			onCancelReply={() => {}}
+			replyTarget={null}
+		/>,
+	);
+	const editor = screen.getByRole("textbox");
+	typeInto(editor, "未发草稿");
+
+	fireEvent.click(screen.getByRole("button", { name: "点自定义表情" }));
+	await vi.waitFor(() => expect(sendMocks.mutateAsync).toHaveBeenCalledTimes(1));
+	expect(sendMocks.mutateAsync.mock.calls[0][0].input.content).toBe("[自传猫:ce_1]");
+	expect(sendMocks.mutateAsync.mock.calls[0][0].draft.custom_emote).toEqual({
+		"[自传猫:ce_1]": expect.objectContaining({ custom_emoji_id: "ce_1", relation: "owned" }),
+	});
+	expect(editor.textContent).toBe("未发草稿");
+	fireEvent.click(screen.getByRole("button", { name: "点大表情" }));
+	await vi.waitFor(() => expect(sendMocks.mutateAsync).toHaveBeenCalledTimes(2));
+	expect(sendMocks.mutateAsync.mock.calls[1][0].input.content).toBe("[2233娘_喝茶]");
+	expect(editor.textContent).toBe("未发草稿");
+
+	fireEvent.click(screen.getByRole("button", { name: "点小表情" }));
+	expect(sendMocks.mutateAsync).toHaveBeenCalledTimes(2);
 });

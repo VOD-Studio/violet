@@ -1,4 +1,5 @@
 import { toEmojiToken } from "@entities/emoji/model/token";
+import type { Emoji } from "@entities/emoji/model/types";
 import { useMyCustomEmojis } from "@features/customemoji/api/queries";
 import type { ImageUploadReference } from "@shared/lib/image-upload-task";
 import { mentionTokenPattern } from "@shared/lib/mention-token";
@@ -62,6 +63,7 @@ export interface UseMessageComposerReturn {
 	onImagesChange: (images: ImageUploadReference[]) => void;
 	onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
 	sendMessage: () => void;
+	sendInstantEmoji: (emoji: Emoji) => void;
 }
 
 /** 组合草稿、输入状态和命令寻址，提交时移交上传任务及乐观快照。 */
@@ -237,6 +239,58 @@ export function useMessageComposer({
 		onMessageSent?.();
 		richInputRef.current?.focus();
 	};
+	const sendInstantEmoji = (emoji: Emoji) => {
+		const token = toEmojiToken(emoji);
+		if (!token) {
+			return;
+		}
+		const senderDraft: ChatUser = currentUser ?? {
+			id: currentUserID,
+			username: "",
+			display_name: "我",
+			avatar_url: "",
+		};
+		const replyDraft =
+			replyTarget && replyTarget.type !== "system"
+				? {
+						id: replyTarget.id,
+						sender: replyTarget.sender,
+						type: replyTarget.type,
+						content: replyTarget.content,
+						media: replyTarget.media?.[0],
+						is_deleted: replyTarget.is_deleted,
+					}
+				: undefined;
+		void send.mutateAsync({
+			id: conversationID,
+			input: {
+				type: "text",
+				content: token,
+				...(replyTarget ? { reply_to_id: replyTarget.id } : {}),
+			},
+			idempotencyKey: crypto.randomUUID(),
+			images: [],
+			draft: {
+				...(emoji.custom_emoji_id
+					? {
+							custom_emote: {
+								[token]: {
+									url: emoji.url,
+									gif_url: emoji.gif_url,
+									custom_emoji_id: emoji.custom_emoji_id,
+									relation: emoji.relation,
+								},
+							},
+						}
+					: {}),
+				sender: senderDraft,
+				reply_to: replyDraft,
+			},
+		});
+		onCancelReply();
+		onMessageSent?.();
+		richInputRef.current?.focus();
+	};
 	const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
 		if (event.key !== "Escape" || !event.currentTarget.contains(event.target as Node)) {
 			return;
@@ -269,5 +323,6 @@ export function useMessageComposer({
 		onImagesChange: setImages,
 		onKeyDown,
 		sendMessage,
+		sendInstantEmoji,
 	};
 }

@@ -113,6 +113,7 @@ export function MessageComposer({
 						value={composer.content}
 						initialImageUploads={composer.images}
 						onChange={composer.onContentChange}
+						onInstantEmoji={composer.sendInstantEmoji}
 						onSubmit={composer.sendMessage}
 						onSlashQueryChange={commands.onQueryChange}
 						onSlashKeyDown={commands.onKeyDown}
