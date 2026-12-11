@@ -48,4 +48,20 @@ func TestFederationBody_MediaAndSticker(t *testing.T) {
 		require.Equal(t, "image", msgType)
 		require.Equal(t, "![img:sticker-688f6368-84ba-5041-9ac1-5905cb9085ee@peer.example]", body)
 	})
+
+	t.Run("图文混排标准 alt 表情标记在入站还原为内联表情图片", func(t *testing.T) {
+		raw := json.RawMessage(`{"items":[{"media_id":"emoji-0a459008-b96d-5e5d-8ca5-35b638f7ace5@peer.example","mime_type":"image/png","size":1200,"alt":"tv_可爱"}],"caption":"哈哈:tv_可爱:真好看:tv_可爱:"}`)
+		body, msgType, err := federationBody(v1.EventMessageMedia, raw, "哈哈:tv_可爱:真好看:tv_可爱:")
+		require.NoError(t, err)
+		require.Equal(t, "image", msgType)
+		require.Equal(t, "哈哈![img:emoji-0a459008-b96d-5e5d-8ca5-35b638f7ace5@peer.example]真好看![img:emoji-0a459008-b96d-5e5d-8ca5-35b638f7ace5@peer.example]", body)
+	})
+
+	t.Run("兼容旧版 :violet.emoji-uuid: 标记且不误替换普通图片 alt", func(t *testing.T) {
+		raw := json.RawMessage(`{"items":[{"media_id":"emoji-0a459008-b96d-5e5d-8ca5-35b638f7ace5@peer.example","mime_type":"image/png","size":1200,"alt":"tv_可爱"},{"media_id":"photo-1@peer.example","mime_type":"image/png","size":2048,"alt":"photo"}],"caption":"旧版:violet.emoji-0a459008-b96d-5e5d-8ca5-35b638f7ace5: 普通:photo:"}`)
+		body, msgType, err := federationBody(v1.EventMessageMedia, raw, "fallback")
+		require.NoError(t, err)
+		require.Equal(t, "image", msgType)
+		require.Equal(t, "旧版![img:emoji-0a459008-b96d-5e5d-8ca5-35b638f7ace5@peer.example] 普通:photo:", body)
+	})
 }

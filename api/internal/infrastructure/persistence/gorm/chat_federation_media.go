@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"sort"
 	"strings"
 
 	v1 "github.com/VOD-Studio/kizuna/adapter/v1"
@@ -121,24 +122,52 @@ func federationStickerItem(content json.RawMessage) (v1.MediaItem, bool) {
 var federationEmojiMarker = regexp.MustCompile(`:violet\.((?:emoji|sticker)-[0-9a-f-]{36}):`)
 
 // Restore inline placement only for emoji IDs declared in the media payload.
+// Supports both legacy :violet.(emoji|sticker)-<uuid>: markers and standard :<alt>: tokens.
 func renderFederationEmojiTokens(body string, items []v1.MediaItem) string {
-	if len(items) == 0 || !strings.Contains(body, ":violet.") {
+	if len(items) == 0 || !strings.Contains(body, ":") {
 		return body
 	}
 	ids := make(map[string]string, len(items))
+	altToAddress := make(map[string]string, len(items))
 	for _, item := range items[:min(len(items), maxFederationMediaItems)] {
 		if id, _, ok := appchat.FederationEmojiMediaID(item.MediaID); ok && validFederatedImage(item) &&
 			item.Size > 0 && item.Size <= maxFederationImageSize {
 			ids[id] = item.MediaID
+			alt := strings.TrimSpace(sanitizeFederationText(item.Alt))
+			if alt != "" && !strings.ContainsAny(alt, ":\r\n") {
+				if _, exists := altToAddress[alt]; !exists {
+					altToAddress[alt] = item.MediaID
+				}
+			}
 		}
 	}
-	return federationEmojiMarker.ReplaceAllStringFunc(body, func(marker string) string {
-		id := strings.TrimSuffix(strings.TrimPrefix(marker, ":violet."), ":")
-		if address := ids[id]; address != "" {
-			return "![img:" + address + "]"
+	if strings.Contains(body, ":violet.") {
+		body = federationEmojiMarker.ReplaceAllStringFunc(body, func(marker string) string {
+			id := strings.TrimSuffix(strings.TrimPrefix(marker, ":violet."), ":")
+			if address := ids[id]; address != "" {
+				return "![img:" + address + "]"
+			}
+			return marker
+		})
+	}
+	if len(altToAddress) == 0 {
+		return body
+	}
+	alts := make([]string, 0, len(altToAddress))
+	for alt := range altToAddress {
+		alts = append(alts, alt)
+	}
+	sort.Slice(alts, func(i, j int) bool {
+		if len(alts[i]) != len(alts[j]) {
+			return len(alts[i]) > len(alts[j])
 		}
-		return marker
+		return alts[i] < alts[j]
 	})
+	pairs := make([]string, 0, len(alts)*2)
+	for _, alt := range alts {
+		pairs = append(pairs, ":"+alt+":", "![img:"+altToAddress[alt]+"]")
+	}
+	return strings.NewReplacer(pairs...).Replace(body)
 }
 
 func (r *ChatFederationRepository) localAvatarRelative(rawURL string) (string, bool) {

@@ -456,3 +456,127 @@ func TestChatFederationBidirectionalAvatars(t *testing.T) {
 	_, err = federation.ShadowAvatarMedia(ctx, stranger.UUID(), remoteMediaID)
 	require.Error(t, err)
 }
+
+func TestChatFederationEmojiOutboundCleanCaptions(t *testing.T) {
+	db := setupIntegrationDB(t)
+	ctx := context.Background()
+	owner := preseedAuthor(t, db)
+	const domain = "site-a.example"
+
+	uploadDir := t.TempDir()
+	smallRel := filepath.Join("emojis", "tv", "cute.png")
+	largeRel := filepath.Join("emojis", "2233", "laugh.png")
+	require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(uploadDir, smallRel)), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(uploadDir, largeRel)), 0o755))
+	pngBytes := []byte{
+		0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n',
+		0x00, 0x00, 0x00, 0x0d, 'I', 'H', 'D', 'R',
+		0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+		0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xde,
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(uploadDir, smallRel), pngBytes, 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(uploadDir, largeRel), pngBytes, 0o644))
+
+	var groupID int32
+	require.NoError(t, db.Raw(
+		`INSERT INTO emoji_groups (name, source, cover_url, sort_order, is_enabled, type, meta)
+		 VALUES ('小电视测试', 'bilibili', '/uploads/emojis/tv/cute.png', 100, true, 0, '{"size":1}'::jsonb)
+		 RETURNING id`,
+	).Scan(&groupID).Error)
+	require.NoError(t, db.Exec(
+		`INSERT INTO emojis (group_id, name, url, sort_order, meta)
+		 VALUES (?, '[tv_可爱]', '/uploads/emojis/tv/cute.png', 1, '{"size":1}'::jsonb),
+		        (?, '[2233娘_大笑]', '/uploads/emojis/2233/laugh.png', 2, '{"size":2}'::jsonb)`,
+		groupID, groupID,
+	).Error)
+
+	rooms := NewChatRepository(db)
+	rooms.WithFederationEmojiFiles(uploadDir, "/uploads")
+	federation := NewChatFederationRepository(db, domain)
+
+	room, err := chat.NewConversation(chat.ConversationRoom, owner, "表情联邦测试", time.Now())
+	require.NoError(t, err)
+	roomOwner, err := chat.NewMember(room.ID(), owner, chat.MemberOwner, time.Now())
+	require.NoError(t, err)
+	require.NoError(t, rooms.SaveConversation(ctx, room, []*chat.Member{roomOwner}))
+	_, err = federation.Enable(ctx, room.ID().UUID(), v1.EnableFederationRequest{
+		ActorLocalUserID: owner.String(),
+		FederationRoomID: "01J9Z8EMOJI@site-a.example",
+		OwnerDomain:      domain,
+		Role:             v1.FederationRoleOwner,
+	})
+	require.NoError(t, err)
+
+	before, err := federation.Outbox(ctx, "", 50, 0)
+	require.NoError(t, err)
+
+	// 1. 连续发送 5 个相同小表情：出站为 kizuna.message.media，展开 5 项且 caption 为空（不泄露 :violet.emoji-...:）。
+	fiveSmall, err := chat.NewTextMessage(room.ID(), owner, "[tv_可爱][tv_可爱][tv_可爱][tv_可爱][tv_可爱]", "emoji-five", time.Now(), nil)
+	require.NoError(t, err)
+	_, err = rooms.SaveMessage(ctx, fiveSmall, []shared.ID{owner}, nil)
+	require.NoError(t, err)
+
+	// 2. 图文混排：caption 使用可读 :tv_可爱:，且 Violet 入站可无损还原为内联图片占位符。
+	mixed, err := chat.NewTextMessage(room.ID(), owner, "哈哈[tv_可爱]真好看[tv_可爱]", "emoji-mixed", time.Now(), nil)
+	require.NoError(t, err)
+	_, err = rooms.SaveMessage(ctx, mixed, []shared.ID{owner}, nil)
+	require.NoError(t, err)
+
+	// 3. 单个大表情：保持 kizuna.ext.sticker。
+	oneLarge, err := chat.NewTextMessage(room.ID(), owner, "[2233娘_大笑]", "emoji-large-one", time.Now(), nil)
+	require.NoError(t, err)
+	_, err = rooms.SaveMessage(ctx, oneLarge, []shared.ID{owner}, nil)
+	require.NoError(t, err)
+
+	// 4. 连发两个大表情：退化为 kizuna.message.media，展开 2 项且 caption 为空。
+	twoLarge, err := chat.NewTextMessage(room.ID(), owner, "[2233娘_大笑][2233娘_大笑]", "emoji-large-two", time.Now(), nil)
+	require.NoError(t, err)
+	_, err = rooms.SaveMessage(ctx, twoLarge, []shared.ID{owner}, nil)
+	require.NoError(t, err)
+
+	outbox, err := federation.Outbox(ctx, before.NextCursor, 50, 0)
+	require.NoError(t, err)
+	require.Len(t, outbox.Events, 4)
+
+	// 验证 1：5 个小表情
+	require.Equal(t, v1.EventMessageMedia, outbox.Events[0].EventType)
+	require.Equal(t, ":tv_可爱::tv_可爱::tv_可爱::tv_可爱::tv_可爱:", outbox.Events[0].FallbackText)
+	require.NotContains(t, string(outbox.Events[0].Payload), ":violet.")
+	var fivePayload v1.MediaMessageContent
+	require.NoError(t, json.Unmarshal(outbox.Events[0].Payload, &fivePayload))
+	require.Empty(t, fivePayload.Caption)
+	require.Len(t, fivePayload.Items, 5)
+	for _, item := range fivePayload.Items {
+		require.Equal(t, "tv_可爱", item.Alt)
+		require.True(t, len(item.MediaID) > 6 && item.MediaID[:6] == "emoji-")
+	}
+
+	// 验证 2：图文混排 + 入站回环还原
+	require.Equal(t, v1.EventMessageMedia, outbox.Events[1].EventType)
+	require.Equal(t, "哈哈:tv_可爱:真好看:tv_可爱:", outbox.Events[1].FallbackText)
+	require.NotContains(t, string(outbox.Events[1].Payload), ":violet.")
+	var mixedPayload v1.MediaMessageContent
+	require.NoError(t, json.Unmarshal(outbox.Events[1].Payload, &mixedPayload))
+	require.Equal(t, "哈哈:tv_可爱:真好看:tv_可爱:", mixedPayload.Caption)
+	require.Len(t, mixedPayload.Items, 1)
+	// 模拟经 Kizuna 边车补全 @domain 后的入站解析
+	qualified := mixedPayload
+	qualified.Items[0].MediaID += "@" + domain
+	rawQualified, err := json.Marshal(qualified)
+	require.NoError(t, err)
+	restoredBody, restoredType, err := federationBody(v1.EventMessageMedia, rawQualified, outbox.Events[1].FallbackText)
+	require.NoError(t, err)
+	require.Equal(t, "image", restoredType)
+	require.Equal(t, "哈哈![img:"+qualified.Items[0].MediaID+"]真好看![img:"+qualified.Items[0].MediaID+"]", restoredBody)
+
+	// 验证 3：单个大表情 -> kizuna.ext.sticker
+	require.Equal(t, v1.EventExtSticker, outbox.Events[2].EventType)
+	require.Equal(t, "[贴纸] 2233娘_大笑", outbox.Events[2].FallbackText)
+
+	// 验证 4：两个大表情 -> kizuna.message.media (2 项，无 caption)
+	require.Equal(t, v1.EventMessageMedia, outbox.Events[3].EventType)
+	var twoPayload v1.MediaMessageContent
+	require.NoError(t, json.Unmarshal(outbox.Events[3].Payload, &twoPayload))
+	require.Empty(t, twoPayload.Caption)
+	require.Len(t, twoPayload.Items, 2)
+}
