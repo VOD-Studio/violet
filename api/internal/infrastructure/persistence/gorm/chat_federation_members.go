@@ -23,7 +23,8 @@ func federationMembers(db *gorm.DB, room uuid.UUID) *gorm.DB {
 }
 
 func (r *ChatFederationRepository) Members(ctx context.Context, room uuid.UUID) (v1.RoomMemberListResponse, error) {
-	q := federationMembers(r.db.WithContext(ctx), room).Where("u.federation_id IS NOT NULL OR u.email NOT LIKE '%@bot.violet.invalid'")
+	q := federationMembers(r.db.WithContext(ctx), room).Where(`u.federation_id IS NOT NULL OR u.email NOT LIKE '%@bot.violet.invalid'
+		OR EXISTS (SELECT 1 FROM chat_bots bot WHERE bot.user_id = u.id AND bot.enabled)`)
 	page := v1.RoomMemberListResponse{Items: []v1.RoomMember{}}
 	err := q.Order("m.joined_at, m.user_id").Find(&page.Items).Error
 	return page, err
@@ -46,6 +47,18 @@ func (r *ChatFederationRepository) ChangeMember(ctx context.Context, room uuid.U
 		user, err := r.userForAddress(tx, target)
 		if err != nil {
 			return err
+		}
+		if in.Action == v1.MemberActionJoin && !remoteAddress(target, r.domain) {
+			var allowed bool
+			if err := tx.Raw(`SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = ?
+				AND (u.email NOT LIKE '%@bot.violet.invalid' OR EXISTS (
+					SELECT 1 FROM chat_bots b WHERE b.user_id = u.id AND b.enabled
+				)))`, user).Scan(&allowed).Error; err != nil {
+				return err
+			}
+			if !allowed {
+				return federationForbidden
+			}
 		}
 		read := func() error {
 			member = v1.RoomMember{}

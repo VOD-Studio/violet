@@ -38,13 +38,15 @@ func registerChatPaths(t *openapi3.T) {
 		"can_speak": optBool("机器人成员是否被允许在本会话发言；被房主禁言为 false，真人恒为 true"),
 	})
 	registerSchema(t, "ChatMediaDTO", openapi3.Schemas{
-		"id":        reqStr("媒体 ID"),
-		"url":       reqStr("原图地址"),
-		"thumbnail": optStr("缩略图地址"),
-		"mime_type": reqStr("MIME 类型"),
-		"size":      optInt64("字节数"),
-		"width":     optInt("图片宽度"),
-		"height":    optInt("图片高度"),
+		"id":         reqStr("媒体 ID"),
+		"url":        reqStr("原图地址"),
+		"thumbnail":  optStr("缩略图地址"),
+		"mime_type":  reqStr("MIME 类型"),
+		"size":       optInt64("字节数"),
+		"width":      optInt("图片宽度"),
+		"height":     optInt("图片高度"),
+		"alt":        optStr("跨站媒体的替代文本"),
+		"emoji_size": optStr("联邦图片表情的显示尺寸，emoji 或 sticker"),
 	})
 	registerSchema(t, "ChatSharedTweetDTO", openapi3.Schemas{
 		"external_tweet": optRef("当前 X 原文，撤回后仅返回来源占位", "ExternalTweetDTO"),
@@ -83,6 +85,7 @@ func registerChatPaths(t *openapi3.T) {
 		"media":             &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeArray}, Items: &openapi3.SchemaRef{Ref: "#/components/schemas/ChatMediaDTO"}}},
 		"shared_tweet":      &openapi3.SchemaRef{Ref: "#/components/schemas/ChatSharedTweetDTO"},
 		"music_share":       optRef("发送时保存的歌曲资料；读取历史不查询音乐服务", "ChatMusicShareDTO"),
+		"poll":              optRef("房间持有方确认的联邦投票状态", "ChatFederationPoll"),
 		"reply_to":          &openapi3.SchemaRef{Ref: "#/components/schemas/ChatMessageReferenceDTO"},
 		"is_deleted":        optBool("是否已被管理员删除"),
 		"deleted_at":        optStr("删除时间"),
@@ -274,6 +277,22 @@ func registerChatPaths(t *openapi3.T) {
 		RequestBody: jsonBody("ChatEditMessageRequest", true, "新消息内容"),
 		Responses:   responses(200, dataResponse("ChatMessageDTO", "编辑后的消息", 200)),
 	})
+
+	// ---- 聊天联邦 ----
+
+	registerSchema(t, "ChatFederationPollOption", openapi3.Schemas{
+		"id": reqStr("选项 ID"), "text": reqStr("选项文字"),
+	}, "id", "text")
+	registerSchema(t, "ChatFederationPollTally", openapi3.Schemas{
+		"option_id": reqStr("选项 ID"), "votes": optInt64("票数"),
+	}, "option_id", "votes")
+	registerSchema(t, "ChatFederationPoll", openapi3.Schemas{
+		"question": reqStr("投票问题"), "options": refArray("投票选项", "ChatFederationPollOption"),
+		"multi_select": optBool("允许多选"), "tally": refArray("持有站点的计票结果", "ChatFederationPollTally"),
+		"total_voters": optInt64("参与人数"), "closed": optBool("投票已结束"), "ready": optBool("投票已由持有站点确认"),
+		"closes_at": optStr("计划截止时间"), "ended_at": optStr("实际截止时间"),
+	}, "question", "options", "multi_select", "total_voters", "closed", "ready")
+	registerChatFederationPaths(t)
 
 	// ---- 账号级聊天外观 ----
 

@@ -33,13 +33,18 @@ type FederationStore interface {
 	Invite(context.Context, uuid.UUID, v1.InviteRemoteUserRequest) (v1.InvitationRecord, error)
 	Messages(context.Context, uuid.UUID, string, string, int) (v1.MessageListResponse, error)
 	WriteMessage(context.Context, uuid.UUID, v1.WriteMessageRequest) (v1.MessageRecord, []domainchat.Event, error)
-	Ack(context.Context, uuid.UUID, v1.AckMessageRequest) (v1.MessageRecord, error)
+	Ack(context.Context, uuid.UUID, v1.AckMessageRequest) (v1.MessageRecord, []domainchat.Event, error)
 	Edit(context.Context, uuid.UUID, string, v1.EditMessageRequest) (v1.MessageRecord, []domainchat.Event, error)
 	Redact(context.Context, uuid.UUID, string, v1.RedactMessageRequest) (v1.MessageRecord, []domainchat.Event, error)
 	Reaction(context.Context, uuid.UUID, string, v1.SetReactionRequest) (v1.ReactionRecord, []domainchat.Event, error)
 	ReadReceipt(context.Context, uuid.UUID, v1.UpdateReadReceiptRequest) (v1.ReadReceipt, []domainchat.Event, error)
 	UpdatePrivacy(context.Context, uuid.UUID, *bool, *bool, *bool) error
 	CanControl(context.Context, uuid.UUID, uuid.UUID, bool) error
+	EphemeralAudience(context.Context, uuid.UUID, string) ([]FederationEphemeralRecipient, error)
+	LocalMedia(context.Context, string) (FederationMediaFile, error)
+	RemoteMedia(context.Context, uuid.UUID, uuid.UUID) ([]v1.MediaItem, error)
+	RichAction(context.Context, uuid.UUID, uuid.UUID, FederationRichAction) ([]domainchat.Event, error)
+	Poll(context.Context, uuid.UUID, uuid.UUID) (*FederationPoll, error)
 }
 
 type FederationError struct {
@@ -75,4 +80,30 @@ func (s *Service) requireWritableFederationRoom(ctx context.Context, id shared.I
 // PublishFederatedEvents fans out committed adapter writes through the normal chat event stream.
 func (s *Service) PublishFederatedEvents(ctx context.Context, events []domainchat.Event) {
 	s.notifyEvents(ctx, events)
+	if s.bots == nil {
+		return
+	}
+	seen := make(map[shared.ID]bool)
+	for _, event := range events {
+		if event.Type != domainchat.EventMessageCreated || event.Payload["mentions"] == nil {
+			continue
+		}
+		room, roomErr := eventConversationID(event)
+		raw, _ := event.Payload["message_id"].(string)
+		messageID, messageErr := shared.ParseID(raw)
+		if roomErr != nil || messageErr != nil || seen[messageID] {
+			continue
+		}
+		seen[messageID] = true
+		conversation, err := s.repo.FindByIDForMember(ctx, room, event.UserID)
+		if err != nil {
+			continue
+		}
+		message, err := s.repo.FindMessage(ctx, room, messageID)
+		if err != nil || message.DeletedAt() != nil {
+			continue
+		}
+		mentioned, _ := parseMentionTokens(message.Content())
+		s.dispatchBotMessage(ctx, conversation, message, mentioned)
+	}
 }

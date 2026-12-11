@@ -5,9 +5,12 @@ interface FederationSettings {
 	address: string;
 	allow_federated_dm: boolean;
 	share_read_receipts: boolean;
+	share_presence: boolean;
 }
 
 const settingsPath = "/chat/federation/settings";
+
+export const federationSettingsKey = ["chat", "federation-settings"] as const;
 
 export const fetchFederationSettings = () => apiGet<FederationSettings>(settingsPath);
 
@@ -29,3 +32,11 @@ export const openFederatedDM = (address: string) =>
 	apiPost<NonNullable<ChatConversation["federation"]>>("/chat/federation/direct-messages", {
 		target_federation_id: address,
 	});
+
+type FederationAction =
+	| { kind: "pat" | "close"; target_id: string }
+	| { kind: "poll"; question: string; options: string[]; multi_select: boolean }
+	| { kind: "vote"; target_id: string; option_ids: string[] };
+
+export const submitFederationAction = (roomID: string, action: FederationAction, txnID: string) =>
+	apiPost(`/chat/conversations/${roomID}/federation/actions`, { ...action, txn_id: txnID });

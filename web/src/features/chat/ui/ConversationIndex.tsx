@@ -30,6 +30,7 @@ import { ChatAppearanceButton } from "./appearance/ChatAppearanceButton";
 import { ChatAppearanceProvider } from "./appearance/ChatAppearanceProvider";
 import { ChatAvatar } from "./ChatAvatar";
 import { ChatContactSkeleton } from "./ChatContactSkeleton";
+import { FederationAddressButton } from "./FederationAddress";
 import { NewConversationForm } from "./NewConversationForm";
 import { PresenceVisibilityButton } from "./PresenceVisibilityButton";
 
@@ -164,6 +165,7 @@ export function ConversationIndex({
 				className="flex shrink-0 items-center gap-2 border-t border-border px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3"
 			>
 				<span className="mr-auto text-xs text-muted-foreground">隐私与外观</span>
+				<FederationAddressButton />
 				<PresenceVisibilityButton />
 				<ChatAppearanceButton active={appearanceOpen} onClick={onOpenAppearance} />
 			</div>

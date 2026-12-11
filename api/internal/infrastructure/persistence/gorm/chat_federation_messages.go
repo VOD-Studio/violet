@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	appchat "violet-api/internal/application/chat"
 	chat "violet-api/internal/domain/chat"
 	"violet-api/internal/domain/shared"
 	"violet-api/internal/domain/upload"
@@ -49,8 +50,29 @@ func federationBody(event string, content json.RawMessage, fallback string) (str
 		return "", invalidFederationInput
 	}
 	var body string
-	if event == v1.EventMessageText {
+	var media v1.MediaMessageContent
+	switch event {
+	case v1.EventMessageText, v1.EventMessageMedia, v1.EventExtSticker:
 		_ = json.Unmarshal(object["body"], &body)
+		if object["items"] != nil && json.Unmarshal(content, &media) == nil && media.Caption != "" {
+			body = media.Caption
+		}
+		if event == v1.EventExtSticker && len(media.Items) == 0 {
+			if item, ok := federationStickerItem(content); ok {
+				if _, _, isEmoji := appchat.FederationEmojiMediaID(item.MediaID); isEmoji {
+					return "![img:" + item.MediaID + "]", nil
+				}
+			}
+		}
+	case v1.EventExtPollCreate:
+		var poll appchat.FederationPoll
+		if json.Unmarshal(content, &poll) != nil || strings.TrimSpace(poll.Question) == "" {
+			return "", invalidFederationInput
+		}
+		body = "[投票] " + poll.Question
+		if poll.Closed {
+			body = "[投票已截止] " + poll.Question
+		}
 	}
 	if strings.TrimSpace(body) == "" {
 		body = fallback
@@ -60,6 +82,7 @@ func federationBody(event string, content json.RawMessage, fallback string) (str
 	}
 	// Prevent peer text from being interpreted as a local mention, custom emoji or inline media reference.
 	body = strings.NewReplacer("@(", "@（", "![img:", "［图片：", "[", "［").Replace(body)
+	body = renderFederationEmojiTokens(body, media.Items)
 	return shortText(body, 4000), nil
 }
 
@@ -99,9 +122,19 @@ func (r *ChatFederationRepository) WriteMessage(ctx context.Context, id uuid.UUI
 		if err := disableFederationTriggers(tx); err != nil {
 			return err
 		}
+		var mentioned []string
+		if in.EventType == v1.EventMessageText || in.EventType == v1.EventMessageMedia {
+			body, mentioned, err = r.localizeFederationMentions(tx, id, body)
+			if err != nil {
+				return err
+			}
+		}
 		// Use the holder's apply order for the local timeline. The sender controls origin_ts.
 		message := model.ChatMessage{ID: uuid.New(), ConversationID: id, SenderID: sender, MessageType: "text",
 			Content: body, IdempotencyKey: uuid.NewString(), ReplyToID: reply, CreatedAt: time.Now().UTC()}
+		if in.EventType == v1.EventExtPat {
+			message.MessageType = "system"
+		}
 		if err := tx.Create(&message).Error; err != nil {
 			return err
 		}
@@ -114,9 +147,17 @@ func (r *ChatFederationRepository) WriteMessage(ctx context.Context, id uuid.UUI
 			Updates(map[string]any{"last_message_at": message.CreatedAt, "updated_at": message.CreatedAt}).Error; err != nil {
 			return err
 		}
-		events, err = federationChatEvents(tx, id, chat.EventMessageCreated, map[string]any{
-			"message_id": message.ID.String(), "sender_id": sender.String(), "message_type": "text",
-		})
+		payload := map[string]any{
+			"message_id": message.ID.String(), "sender_id": sender.String(), "message_type": message.MessageType,
+		}
+		if len(mentioned) > 0 {
+			payload["mentions"] = mentioned
+		}
+		include := make([]uuid.UUID, 0, len(mentioned))
+		for _, address := range mentioned {
+			include = append(include, uuid.MustParse(address))
+		}
+		events, err = federationChatEvents(tx, id, chat.EventMessageCreated, payload, include...)
 		if err != nil {
 			return err
 		}
@@ -125,10 +166,11 @@ func (r *ChatFederationRepository) WriteMessage(ctx context.Context, id uuid.UUI
 	return record, events, err
 }
 
-func (r *ChatFederationRepository) Ack(ctx context.Context, room uuid.UUID, in v1.AckMessageRequest) (v1.MessageRecord, error) {
+func (r *ChatFederationRepository) Ack(ctx context.Context, room uuid.UUID, in v1.AckMessageRequest) (v1.MessageRecord, []chat.Event, error) {
 	var record v1.MessageRecord
+	var events []chat.Event
 	if in.TxnID == "" || in.FederationID == "" || in.Seq <= 0 {
-		return record, invalidFederationInput
+		return record, nil, invalidFederationInput
 	}
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if _, err := withFederationRoom(tx, room, false); err != nil {
@@ -147,9 +189,14 @@ func (r *ChatFederationRepository) Ack(ctx context.Context, room uuid.UUID, in v
 			return err
 		}
 		record.FederationID, record.Seq = in.FederationID, in.Seq
+		if record.EventType == v1.EventExtPollCreate {
+			var err error
+			events, err = federationChatEvents(tx, room, chat.EventMessageUpdated, map[string]any{"message_id": record.LocalMessageID})
+			return err
+		}
 		return nil
 	})
-	return record, err
+	return record, events, err
 }
 
 func (r *ChatFederationRepository) Edit(ctx context.Context, room uuid.UUID, address string, in v1.EditMessageRequest) (v1.MessageRecord, []chat.Event, error) {
@@ -184,7 +231,24 @@ func (r *ChatFederationRepository) mutateFederatedMessage(ctx context.Context, r
 			}
 			return federationConflict
 		}
-		if !redact {
+		if !redact && record.EventType == v1.EventExtPollCreate {
+			var result struct {
+				Tally    json.RawMessage `json:"tally"`
+				Closed   *bool           `json:"closed"`
+				ClosedAt *time.Time      `json:"closed_at"`
+			}
+			var current, next appchat.FederationPoll
+			if json.Unmarshal(content, &result) != nil || result.Tally == nil || result.Closed == nil ||
+				json.Unmarshal(record.Content, &current) != nil || json.Unmarshal(content, &next) != nil {
+				return federationForbidden
+			}
+			next.PollCreateContent = current.PollCreateContent
+			next.EndedAt = result.ClosedAt
+			content, err = json.Marshal(next)
+			if err != nil {
+				return err
+			}
+		} else if !redact {
 			author := record.SenderFederationID
 			if author == "" {
 				author = record.SenderLocalUserID + "@" + r.domain
@@ -193,14 +257,28 @@ func (r *ChatFederationRepository) mutateFederatedMessage(ctx context.Context, r
 				return federationForbidden
 			}
 		}
-		body, err := federationBody(record.EventType, content, fallback)
-		if err != nil {
-			return err
+		body := ""
+		if !redact {
+			body, err = federationBody(record.EventType, content, fallback)
+			if err != nil {
+				return err
+			}
+			if record.SenderFederationID != "" && (record.EventType == v1.EventMessageText ||
+				record.EventType == v1.EventMessageMedia || record.EventType == v1.EventExtSticker) {
+				body, _, err = r.localizeFederationMentions(tx, room, body)
+				if err != nil {
+					return err
+				}
+			}
 		}
 		mutation := tx.Exec(`UPDATE chat_federation_messages SET mutation_seq = ?, content = ?::jsonb, fallback_text = ?
 			WHERE message_id = ? AND mutation_seq < ?`, seq, string(content), fallback, record.LocalMessageID, seq)
 		if mutation.Error != nil || mutation.RowsAffected == 0 {
 			return mutation.Error
+		}
+		if !redact && record.SenderFederationID == "" && record.EventType != v1.EventExtPollCreate {
+			// An edit echo confirms the wire snapshot. Keep the sender's original content and attachments.
+			return federationMessages(tx, room).Where("f.federation_id = ?", address).Take(&record).Error
 		}
 		if err := disableFederationTriggers(tx); err != nil {
 			return err
@@ -210,7 +288,7 @@ func (r *ChatFederationRepository) mutateFederatedMessage(ctx context.Context, r
 		if redact {
 			eventType = chat.EventMessageDeleted
 			updates = map[string]any{"content": "", "deleted_at": time.Now().UTC(), "shared_tweet_id": nil, "music_share": nil}
-			for _, table := range []string{"chat_message_media", "chat_message_reactions"} {
+			for _, table := range []string{"chat_message_media", "chat_message_reactions", "chat_federation_emoji_media"} {
 				if err := tx.Exec("DELETE FROM "+table+" WHERE message_id = ?", record.LocalMessageID).Error; err != nil {
 					return err
 				}

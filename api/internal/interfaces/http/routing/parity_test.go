@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"violet-api/config"
+	chathttp "violet-api/internal/interfaces/http/handler/chat"
 	moderationhttp "violet-api/internal/interfaces/http/handler/moderation"
 	musichttp "violet-api/internal/interfaces/http/handler/music"
 	ompusagehttp "violet-api/internal/interfaces/http/handler/omp_usage"
@@ -42,11 +43,14 @@ func isParityExcluded(route string) bool {
 // 必须给非零值，否则对账会把 spec 里对应条目误判为过期。
 func fullRouterDeps() *Deps {
 	identity := func(h http.Handler) http.Handler { return h }
+	chat := &chathttp.Handler{}
+	chat.WithFederation(nil, "", "", "")
 	return &Deps{
 		Cfg:                   &config.Config{UploadPathPrefix: "/uploads/"},
 		SessionAuth:           identity,
 		OptionalAuth:          identity,
 		SessionAuthReadOnlyMW: identity,
+		Chat:                  chat,
 		// BotAuth 是预构造中间件，nil 会让 chi 在 Use 处 panic（路由注册不吃 nil func）。
 		BotAuth:                identity,
 		SiteImpressionIdentity: func(*http.Request) string { return "test" },

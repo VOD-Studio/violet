@@ -55,12 +55,24 @@ func (s *Service) SetHideOnline(ctx context.Context, userID domainshared.ID, hid
 	if s.settings == nil {
 		return domainshared.Internal("聊天设置未启用", nil)
 	}
-	if err := s.settings.SetHideOnline(ctx, userID, hide); err != nil {
-		return err
-	}
 	s.presenceMu.Lock()
 	defer s.presenceMu.Unlock()
-	s.pushPresence(ctx, userID, s.isOnline(userID) && !hide)
+	if hide {
+		// Kizuna 出站前会回查 LocalUser.Privacy.SharePresence（含 NOT hide_online）；
+		// 在线用户切入隐身时须先撤回远端租约再落库，否则边车会直接丢弃下线通知。
+		if s.isOnline(userID) {
+			s.sendFederatedPresence(ctx, userID, false)
+		}
+		if err := s.settings.SetHideOnline(ctx, userID, true); err != nil {
+			return err
+		}
+		s.pushLocalPresence(ctx, userID, false)
+		return nil
+	}
+	if err := s.settings.SetHideOnline(ctx, userID, false); err != nil {
+		return err
+	}
+	s.pushPresence(ctx, userID, s.isOnline(userID))
 	return nil
 }
 
@@ -70,7 +82,7 @@ func (s *Service) SetHideOnline(ctx context.Context, userID domainshared.ID, hid
 // 与 SetHideOnline 共用一把锁：对外状态在锁内现取现发，较早的回调不会在较晚的
 // 可见性变更之后推出过期状态。
 func (s *Service) PresenceChanged(ctx context.Context, userID domainshared.ID) {
-	if s.notifier == nil {
+	if s.notifier == nil && s.federationEphemeral == nil {
 		return
 	}
 	s.presenceMu.Lock()
@@ -90,6 +102,11 @@ func (s *Service) PresenceChanged(ctx context.Context, userID domainshared.ID) {
 //
 // 事件不持久化、不带 ID，与输入状态相同，不污染 Last-Event-ID 续传序号。
 func (s *Service) pushPresence(ctx context.Context, userID domainshared.ID, online bool) {
+	s.pushLocalPresence(ctx, userID, online)
+	s.sendFederatedPresence(ctx, userID, online)
+}
+
+func (s *Service) pushLocalPresence(ctx context.Context, userID domainshared.ID, online bool) {
 	if s.notifier == nil {
 		return
 	}

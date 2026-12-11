@@ -19,7 +19,8 @@ import (
 
 // ChatRepository 聊天 GORM 仓储实现。
 type ChatRepository struct {
-	db *gorm.DB
+	db                   *gorm.DB
+	federationEmojiFiles *federationEmojiFiles
 }
 
 // NewChatRepository 构造聊天仓储。
@@ -345,6 +346,9 @@ func (r *ChatRepository) SaveMessage(ctx context.Context, message *domainchat.Me
 				return err
 			}
 		}
+		if err := r.saveFederationEmojiMedia(tx, message, false); err != nil {
+			return err
+		}
 		if err := tx.Model(&model.ChatConversation{}).
 			Where("id = ?", message.ConversationID().UUID()).
 			Updates(map[string]any{"last_message_at": message.CreatedAt(), "updated_at": message.CreatedAt()}).Error; err != nil {
@@ -458,18 +462,24 @@ func (r *ChatRepository) DeleteMessage(ctx context.Context, message *domainchat.
 // UpdateMessage 保存消息编辑结果：更新正文与编辑时间，并按新媒体列表整体重建关联行。
 func (r *ChatRepository) UpdateMessage(ctx context.Context, message *domainchat.Message) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&model.ChatMessage{}).
-			Where("id = ? AND conversation_id = ?", message.ID().UUID(), message.ConversationID().UUID()).
-			Updates(map[string]any{"content": message.Content(), "edited_at": message.EditedAt(), "updated_at": message.UpdatedAt}).Error; err != nil {
+		var row model.ChatMessage
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").
+			Take(&row, "id = ? AND conversation_id = ?", message.ID().UUID(), message.ConversationID().UUID()).Error; err != nil {
 			return err
 		}
 		if err := tx.Where("message_id = ?", message.ID().UUID()).Delete(&model.ChatMessageMedia{}).Error; err != nil {
 			return err
 		}
 		if media := messageMediaToPOs(message); len(media) > 0 {
-			return tx.Create(&media).Error
+			if err := tx.Create(&media).Error; err != nil {
+				return err
+			}
 		}
-		return nil
+		if err := r.saveFederationEmojiMedia(tx, message, true); err != nil {
+			return err
+		}
+		// The federation trigger snapshots attachments along with the edited content.
+		return tx.Model(&row).Updates(map[string]any{"content": message.Content(), "edited_at": message.EditedAt(), "updated_at": message.UpdatedAt}).Error
 	})
 }
 
@@ -481,6 +491,11 @@ func (r *ChatRepository) UpdateBotReply(ctx context.Context, message *domainchat
 	}
 	var events []domainchat.Event
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if reply.Status() == domainchat.BotReplyCompleted {
+			if err := r.saveFederationEmojiMedia(tx, message, true); err != nil {
+				return err
+			}
+		}
 		result := tx.Model(&model.ChatMessage{}).
 			Where("id = ? AND conversation_id = ? AND sender_id = ? AND bot_revision = ? AND bot_status IN ? AND deleted_at IS NULL",
 				message.ID().UUID(), message.ConversationID().UUID(), message.SenderID().UUID(), previousRevision,

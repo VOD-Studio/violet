@@ -239,6 +239,8 @@ export interface ChatMessageContentProps {
 	) => void;
 	/** bot 启用标题、表格与任务列表。 */
 	variant?: "chat" | "bot";
+	/** 外层另行展示预览时复用已解析链接，正文仍按纯链接消息规则渲染。 */
+	separateLinkCards?: ReturnType<typeof parseChatLinks>;
 }
 
 export function ChatMessageContent({
@@ -250,8 +252,12 @@ export function ChatMessageContent({
 	inlineMedia,
 	onImage,
 	variant = "chat",
+	separateLinkCards,
 }: ChatMessageContentProps) {
-	const { links, linkOnly } = useMemo(() => parseChatLinks(content, variant), [content, variant]);
+	const { links, linkOnly } = useMemo(
+		() => separateLinkCards ?? parseChatLinks(content, variant),
+		[content, variant, separateLinkCards],
+	);
 	const rehypePlugins = useMemo(
 		() => [
 			rehypeChatEmoji(emote),
@@ -274,11 +280,19 @@ export function ChatMessageContent({
 				if (!media) {
 					return chatImg({ src, alt, ...rest, onImage });
 				}
+				const emoji = media.emoji_size !== undefined;
 				const img = (
 					<img
 						src={media.thumbnail || media.url}
-						alt={alt ?? "聊天图片"}
-						className={props.className as string | undefined}
+						alt={media.alt || alt || "聊天图片"}
+						className={
+							emoji
+								? cn(
+										"inline-block object-contain align-text-bottom",
+										media.emoji_size === "sticker" ? "size-10" : "size-5",
+									)
+								: (props.className as string | undefined)
+						}
 						loading="lazy"
 						draggable={false}
 					/>
@@ -286,7 +300,7 @@ export function ChatMessageContent({
 				if (!onImage) return img;
 				return (
 					<button
-						aria-label="查看图片"
+						aria-label={emoji && media.alt ? `查看表情 ${media.alt}` : "查看图片"}
 						className="inline-block align-text-bottom focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
 						onClick={(event) => onImage(media, event.currentTarget)}
 						type="button"
@@ -310,7 +324,7 @@ export function ChatMessageContent({
 					{content}
 				</ReactMarkdown>
 			)}
-			<ChatLinkCards links={links} />
+			{!separateLinkCards && <ChatLinkCards links={links} />}
 		</div>
 	);
 }

@@ -1,18 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, Input, Modal, Switch } from "@violet/ui";
-import { useId, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Badge, Button, Card, Input, Modal } from "@violet/ui";
+import { useState } from "react";
 import { toast } from "sonner";
-import {
-	changeFederation,
-	fetchFederationSettings,
-	inviteRemoteMember,
-	openFederatedDM,
-	updateFederationSettings,
-} from "../api/federation";
+import { changeFederation, inviteRemoteMember, openFederatedDM } from "../api/federation";
 import { chatKeys } from "../api/keys";
 import type { ChatConversation } from "../model/types";
-
-const settingsKey = ["chat", "federation-settings"] as const;
+import { FederationAddressButton } from "./FederationAddress";
+import { FederationPollDialog } from "./FederationPoll";
 
 export function FederatedDirectMessageButton({
 	address,
@@ -51,15 +45,8 @@ export function RoomFederationSettings({
 }) {
 	const [invite, setInvite] = useState({ address: "", txnID: "" });
 	const [confirming, setConfirming] = useState(false);
-	const addressID = useId();
-	const allowDMID = useId();
-	const shareReadID = useId();
+	const [creatingPoll, setCreatingPoll] = useState(false);
 	const client = useQueryClient();
-	const settings = useQuery({ queryKey: settingsKey, queryFn: fetchFederationSettings });
-	const privacy = useMutation({
-		mutationFn: updateFederationSettings,
-		onSuccess: (value) => client.setQueryData(settingsKey, value),
-	});
 	const change = useMutation({
 		mutationFn: (enable: boolean) => changeFederation(conversation.id, enable),
 		onSuccess: async () => {
@@ -81,21 +68,77 @@ export function RoomFederationSettings({
 	const room = conversation.federation;
 	if (!room) return null;
 	const canChange = conversation.kind === "room" && canControl && room.role !== "mirror";
+	const canInvite = canChange && room.federated && !room.read_only && room.role === "owner";
+	const canPoll =
+		conversation.kind === "room" && room.federated && !room.read_only && room.role === "owner";
 
 	return (
-		<section aria-label="聊天联邦" className="flex flex-col gap-3">
-			<p className="text-xs text-muted-foreground">
-				{room.read_only ? "联邦会话已归档" : room.federated ? "联邦已开启" : "联邦未开启"}
-			</p>
-			{canChange && !room.read_only && (
-				<Button
-					size="sm"
-					variant="secondary"
-					disabled={change.isPending}
-					onClick={() => setConfirming(true)}
-				>
-					{room.federated ? "退出联邦" : "开启联邦"}
-				</Button>
+		<section aria-label="聊天联邦">
+			<Card className="flex flex-col gap-3">
+				<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+					<h3 className="mr-auto text-sm font-semibold">聊天联邦</h3>
+					<Badge tone={room.read_only || !room.federated ? "off" : "ok"}>
+						{room.read_only ? "已归档" : room.federated ? "已开启" : "未开启"}
+					</Badge>
+					<FederationAddressButton />
+				</div>
+				{canPoll && (
+					<Button
+						size="sm"
+						variant="secondary"
+						className="self-start"
+						onClick={() => setCreatingPoll(true)}
+					>
+						发起投票
+					</Button>
+				)}
+				{canChange && !room.read_only && (
+					<Button
+						size="sm"
+						className="self-start"
+						variant={room.federated ? "ghost" : "secondary"}
+						disabled={change.isPending}
+						onClick={() => setConfirming(true)}
+					>
+						{room.federated ? "退出联邦" : "开启联邦"}
+					</Button>
+				)}
+				{canInvite && (
+					<form
+						className="grid gap-2 border-t border-border pt-3"
+						onSubmit={(event) => {
+							event.preventDefault();
+							if (invite.address.trim()) inviteMember.mutate(invite);
+						}}
+					>
+						<Input
+							aria-label="远端用户联邦地址"
+							placeholder="用户 ID@站点域名"
+							value={invite.address}
+							onChange={(event) =>
+								setInvite({
+									address: event.target.value,
+									txnID: crypto.randomUUID(),
+								})
+							}
+						/>
+						{inviteMember.error && <p role="alert">{inviteMember.error.message}</p>}
+						<Button
+							size="sm"
+							type="submit"
+							className="justify-self-end"
+							disabled={!invite.address.trim() || inviteMember.isPending}
+						>
+							邀请远端用户
+						</Button>
+					</form>
+				)}
+			</Card>
+			{creatingPoll && (
+				<FederationPollDialog
+					roomID={conversation.id}
+					onClose={() => setCreatingPoll(false)}
+				/>
 			)}
 			{confirming && (
 				<Modal
@@ -122,62 +165,6 @@ export function RoomFederationSettings({
 					{change.error && <p role="alert">{change.error.message}</p>}
 				</Modal>
 			)}
-			{conversation.kind === "room" && room.federated && room.role === "owner" && (
-				<form
-					className="flex flex-wrap gap-2"
-					onSubmit={(event) => {
-						event.preventDefault();
-						if (invite.address.trim()) inviteMember.mutate(invite);
-					}}
-				>
-					<Input
-						aria-label="远端用户联邦地址"
-						placeholder="用户 ID@站点域名"
-						value={invite.address}
-						onChange={(event) =>
-							setInvite({ address: event.target.value, txnID: crypto.randomUUID() })
-						}
-					/>
-					<Button size="sm" type="submit" disabled={inviteMember.isPending}>
-						邀请远端用户
-					</Button>
-					{inviteMember.error && <p role="alert">{inviteMember.error.message}</p>}
-				</form>
-			)}
-			{settings.data && (
-				<>
-					<label className="flex flex-col gap-2" htmlFor={addressID}>
-						我的联邦地址
-						<Input id={addressID} value={settings.data.address} readOnly />
-					</label>
-					<label className="flex items-center justify-between gap-2" htmlFor={allowDMID}>
-						允许共同房间的远端用户发起私聊
-						<Switch
-							id={allowDMID}
-							checked={settings.data.allow_federated_dm}
-							disabled={privacy.isPending}
-							onCheckedChange={(allow) =>
-								privacy.mutate({ allow_federated_dm: allow })
-							}
-						/>
-					</label>
-					<label
-						className="flex items-center justify-between gap-2"
-						htmlFor={shareReadID}
-					>
-						同步联邦消息已读状态
-						<Switch
-							id={shareReadID}
-							checked={settings.data.share_read_receipts}
-							disabled={privacy.isPending}
-							onCheckedChange={(share) =>
-								privacy.mutate({ share_read_receipts: share })
-							}
-						/>
-					</label>
-				</>
-			)}
-			{privacy.error && <p role="alert">{privacy.error.message}</p>}
 		</section>
 	);
 }

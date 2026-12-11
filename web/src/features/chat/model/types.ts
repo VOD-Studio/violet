@@ -79,6 +79,8 @@ export interface ChatMedia {
 	size: number;
 	width?: number;
 	height?: number;
+	alt?: string;
+	emoji_size?: "emoji" | "sticker";
 }
 
 /** 按本站推文 ID 读取的当前内容；`is_deleted` 时仅保留 ID 与删除标记。 */
@@ -115,6 +117,15 @@ export interface ChatMessageReference {
 }
 
 export interface ChatMessage {
+	poll?: {
+		question: string;
+		options: { id: string; text: string }[];
+		multi_select: boolean;
+		tally?: { option_id: string; votes: number }[];
+		total_voters: number;
+		closed: boolean;
+		ready: boolean;
+	};
 	/** 仅发送者可见，与发送请求的 Idempotency-Key 一致。 */
 	client_message_id?: string;
 	id: string;
@@ -226,6 +237,7 @@ export interface ChatSettings {
 export interface ChatPresenceEventData {
 	user_id: string;
 	online: boolean;
+	ttl_ms?: number;
 }
 
 /** typing.updated 事件的 data 载荷；不持久化，仅供实时推送消费。 */
@@ -233,6 +245,7 @@ export interface ChatTypingEventData {
 	conversation_id: string;
 	user_id: string;
 	is_typing: boolean;
+	ttl_ms?: number;
 }
 
 export interface PushConfig {

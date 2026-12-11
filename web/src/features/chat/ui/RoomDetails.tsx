@@ -2,12 +2,14 @@
  * 会话详情抽屉：成员管理、邀请、通知设置与离开会话。
  */
 
+import { useMutation } from "@tanstack/react-query";
 import { Button, Input, iconProps, List, Switch, Tag } from "@violet/ui";
 
-import { Bot, LogOut, Plus, ShieldCheck, Users } from "lucide-react";
+import { Bot, Hand, LogOut, Plus, ShieldCheck, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { fetchChatUser } from "../api/client";
+import { submitFederationAction } from "../api/federation";
 import {
 	useBotCommands,
 	useInviteChatMember,
@@ -71,6 +73,11 @@ function RoomDetailsContent({
 	);
 	const readOnly = conversation.federation?.read_only ?? false;
 	const isOwner = currentMember?.role === "owner" && !readOnly;
+	const canPat =
+		currentMember &&
+		conversation.kind === "room" &&
+		conversation.federation?.federated &&
+		!readOnly;
 	useEffect(() => {
 		if (!open) return;
 		setTitle(conversation.title);
@@ -188,6 +195,9 @@ function RoomDetailsContent({
 											站长
 										</Tag>
 									)}
+									{canPat && member.user.id !== currentUserID && (
+										<PatMemberButton roomID={conversation.id} member={member} />
+									)}
 									{member.user.federation_id &&
 										conversation.kind === "room" &&
 										conversation.federation?.federated &&
@@ -275,5 +285,35 @@ function RoomDetailsContent({
 				</Button>
 			</div>
 		</>
+	);
+}
+
+interface PatMemberButtonProps {
+	roomID: string;
+	member: ChatMember;
+}
+
+function PatMemberButton({ roomID, member }: PatMemberButtonProps) {
+	const pat = useMutation({
+		mutationFn: () =>
+			submitFederationAction(
+				roomID,
+				{ kind: "pat", target_id: member.user.id },
+				crypto.randomUUID(),
+			),
+		onError: (error) => toast.error(error.message),
+	});
+	return (
+		<Button
+			iconOnly
+			size="sm"
+			variant="ghost"
+			aria-label={`拍一拍 ${member.user.display_name}`}
+			title="拍一拍"
+			disabled={pat.isPending}
+			onClick={() => pat.mutate()}
+		>
+			<Hand {...iconProps(14)} />
+		</Button>
 	);
 }

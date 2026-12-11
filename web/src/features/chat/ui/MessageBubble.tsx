@@ -4,13 +4,16 @@ import { TriangleAlert } from "lucide-react";
 import { motion } from "motion/react";
 import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useChatAppearance } from "../hooks/useChatAppearance";
+import { parseChatLinks } from "../lib/chat-links";
 import { imageBubbleContent } from "../lib/conversation";
 import type { OutgoingMessage } from "../model/chat-outbox";
 import type { ChatMessage, ChatUser, ConversationKind } from "../model/types";
 import { AppearanceBadgeStrip } from "./appearance/AppearanceBadgeStrip";
 import { BotReplyCard } from "./BotReplyCard";
 import { BubbleShell, BubbleTimestamp } from "./bubble-shell";
+import { ChatLinkCards } from "./ChatLinkCards";
 import { ChatMessageContent, type ChatMessageContentProps } from "./ChatMessageContent";
+import { FederationPollCard } from "./FederationPoll";
 import { MessageActions } from "./MessageActions";
 import { MessageDeliveryStatus } from "./MessageDeliveryStatus";
 import { MessageEditComposer } from "./MessageEditComposer";
@@ -31,6 +34,8 @@ export interface MessageBubbleProps {
 	currentUserID: string;
 	/** 会话形态决定已读回执是否提供成员名单。 */
 	conversationKind: ConversationKind;
+	/** 房主在联邦房间的持有站点可结束成员发起的投票。 */
+	canClosePoll?: boolean;
 	highlighted: boolean;
 	emoteMap: Record<string, { url: string; gif_url?: string; size?: number }>;
 	showSender: boolean;
@@ -49,7 +54,7 @@ export interface MessageBubbleProps {
 /**
  * 同组消息共用头像；回应与元信息在气泡外排布，长按打开消息菜单。
  *
- * @remarks 代码块与 data-chat-rich-content 占用气泡可用宽度，普通文本保持内容宽度；
+ * @remarks 代码块占用气泡可用宽度，普通文本保持内容宽度；
  * inline-size 容器不贡献内容固有宽度，必须同时约束消息列与正文。
  */
 export function MessageBubble({
@@ -59,6 +64,7 @@ export function MessageBubble({
 	onRetry,
 	currentUserID,
 	conversationKind,
+	canClosePoll = false,
 	emoteMap,
 	highlighted,
 	showSender,
@@ -74,6 +80,8 @@ export function MessageBubble({
 	const appearance = useChatAppearance(message.sender.id);
 	const mine = message.sender.id === currentUserID;
 	const isBotReply = message.sender.is_bot && message.type === "text";
+	const body = message.type === "image" ? imageBubbleContent(message) : (message.content ?? "");
+	const linkPreview = useMemo(() => parseChatLinks(body), [body]);
 	const [editing, setEditing] = useState(false);
 	const mergedEmote = useMemo(
 		() => (message.custom_emote ? { ...emoteMap, ...message.custom_emote } : emoteMap),
@@ -152,14 +160,13 @@ export function MessageBubble({
 	) : undefined;
 	const content = (
 		<ChatMessageContent
-			content={
-				message.type === "image" ? imageBubbleContent(message) : (message.content ?? "")
-			}
+			content={body}
 			emote={mergedEmote}
 			mentions={message.mentions}
 			viewerID={currentUserID}
 			inlineMedia={message.type === "image" ? message.media : undefined}
 			onImage={onImage}
+			separateLinkCards={linkPreview}
 		/>
 	);
 	const hasReactions = Boolean(message.reactions?.length);
@@ -239,7 +246,7 @@ export function MessageBubble({
 				{!mine && <div className="size-9 shrink-0" />}
 				<div
 					className={cn(
-						"relative flex min-w-0 flex-col has-[.v-code-block,[data-chat-rich-content]]:w-full",
+						"relative flex min-w-0 flex-col has-[.v-code-block]:w-full",
 						mine
 							? "max-w-[85%] items-end md:max-w-[75%]"
 							: "max-w-[calc(100%-2.75rem)] items-start md:max-w-[80%]",
@@ -249,7 +256,7 @@ export function MessageBubble({
 					<div
 						data-chat-message-body
 						className={cn(
-							"relative min-w-0 max-w-full has-[.v-code-block,[data-chat-rich-content]]:w-full",
+							"relative min-w-0 max-w-full has-[.v-code-block]:w-full",
 							isBotReply && "w-full",
 						)}
 					>
@@ -280,7 +287,9 @@ export function MessageBubble({
 								onImage={onImage}
 								replyPreview={reply}
 							/>
-						) : (
+						) : message.poll ? (
+							<FederationPollCard message={message} canClose={mine || canClosePoll} />
+						) : message.type === "text" && linkPreview.linkOnly && !reply ? null : (
 							<BubbleShell
 								mine={mine}
 								themeId={appearance.bubble_theme_id}
@@ -307,6 +316,9 @@ export function MessageBubble({
 									</div>
 								)}
 							</BubbleShell>
+						)}
+						{!editing && !message.is_deleted && !isBotReply && !message.poll && (
+							<ChatLinkCards links={linkPreview.links} />
 						)}
 					</div>
 				</div>
@@ -338,7 +350,7 @@ export function MessageBubble({
 								open={actionsOpen}
 								onOpenChange={setActionsOpen}
 								disabled={Boolean(sending)}
-								onEdit={mine ? () => setEditing(true) : undefined}
+								onEdit={mine && !message.poll ? () => setEditing(true) : undefined}
 								onReply={onReply}
 								onDelete={onDelete}
 							/>

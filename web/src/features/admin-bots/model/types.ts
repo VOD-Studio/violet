@@ -3,6 +3,7 @@ export interface BotDTO {
 	id: string;
 	/** 对应虚拟用户 ID：消息 sender.id 即此值 */
 	user_id: string;
+	federation_address?: string;
 	/** @提及与私聊寻址用的用户名 */
 	username: string;
 	name: string;

@@ -28,6 +28,9 @@ type federationControls struct {
 func (h *Handler) WithFederation(repo appchat.FederationStore, url, secret, domain string) {
 	h.federation = &federationControls{repo: repo, url: strings.TrimRight(url, "/"), secret: secret, domain: domain,
 		client: &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	if h.svc != nil {
+		h.svc.WithFederationEphemeral(h.federation.sendEphemeral)
+	}
 }
 
 // RegisterFederationControls mounts the authenticated browser API. The adapter uses a different listener.
@@ -41,6 +44,33 @@ func (h *Handler) RegisterFederationControls(r chi.Router, auth func(http.Handle
 	r.With(auth).Post("/conversations/{conversationId}/federation", h.changeRoomFederation)
 	r.With(auth).Delete("/conversations/{conversationId}/federation", h.changeRoomFederation)
 	r.With(auth).Post("/conversations/{conversationId}/federation/invitations", h.inviteFederatedMember)
+	r.With(auth).Get("/conversations/{conversationId}/messages/{messageId}/federated-media/{mediaID}", h.serveFederatedMedia)
+	r.With(auth).Post("/conversations/{conversationId}/federation/actions", h.federationRichAction)
+}
+
+func (h *Handler) federationRichAction(w http.ResponseWriter, r *http.Request) {
+	user, err := currentUserID(r)
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	room, err := parsePathID(chi.URLParam(r, "conversationId"))
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	var in appchat.FederationRichAction
+	if err := decodeJSON(r, &in); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	events, err := h.federation.repo.RichAction(r.Context(), room.UUID(), user.UUID(), in)
+	if err != nil {
+		respondFederationError(w, r, err)
+		return
+	}
+	h.svc.PublishFederatedEvents(r.Context(), events)
+	response.RespondOK(w, map[string]bool{"accepted": true})
 }
 
 func (h *Handler) federationSettings(w http.ResponseWriter, r *http.Request) {
@@ -59,7 +89,15 @@ func (h *Handler) federationSettings(w http.ResponseWriter, r *http.Request) {
 			response.RespondError(w, r, err)
 			return
 		}
-		if err := h.federation.repo.UpdatePrivacy(r.Context(), user.UUID(), patch.AllowDM, patch.ReadReceipts, patch.Presence); err != nil {
+		update := func() error {
+			return h.federation.repo.UpdatePrivacy(r.Context(), user.UUID(), patch.AllowDM, patch.ReadReceipts, patch.Presence)
+		}
+		if h.svc != nil && patch.Presence != nil {
+			err = h.svc.UpdateFederatedPresenceSharing(r.Context(), user, *patch.Presence, update)
+		} else {
+			err = update()
+		}
+		if err != nil {
 			respondFederationError(w, r, err)
 			return
 		}
@@ -157,6 +195,12 @@ func (c *federationControls) call(ctx context.Context, path string, input map[st
 	return room, err
 }
 
+func (c *federationControls) sendEphemeral(ctx context.Context, event appchat.FederationEphemeral) {
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	_ = c.request(ctx, http.MethodPost, "/local/v1/ephemeral", event, nil)
+}
+
 func (c *federationControls) request(ctx context.Context, method, path string, input, out any) error {
 	var data []byte
 	if input != nil {
@@ -179,6 +223,9 @@ func (c *federationControls) request(ctx context.Context, method, path string, i
 	defer res.Body.Close()
 	decoder := json.NewDecoder(io.LimitReader(res.Body, 64<<10))
 	if res.StatusCode >= 200 && res.StatusCode < 300 {
+		if out == nil {
+			return nil
+		}
 		return decoder.Decode(out)
 	}
 	if res.StatusCode >= 400 && res.StatusCode < 500 {

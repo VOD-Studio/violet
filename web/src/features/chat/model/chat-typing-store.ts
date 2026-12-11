@@ -21,20 +21,20 @@ export interface ChatTypingState {
 	/** conversationID -> 正在输入的 userID 集合 */
 	typing: Record<string, Record<string, true>>;
 	/** 标记用户正在输入，并（重新）启动该用户的 TTL 过期计时器 */
-	setTyping: (conversationID: string, userID: string) => void;
+	setTyping: (conversationID: string, userID: string, ttlMS?: number) => void;
 	/** 显式清除用户的输入状态（发送消息/清空输入框/失焦/TTL 到期时调用） */
 	clearTyping: (conversationID: string, userID: string) => void;
 }
 
 export const useChatTypingStore = create<ChatTypingState>((set, get) => ({
 	typing: {},
-	setTyping: (conversationID, userID) => {
+	setTyping: (conversationID, userID, ttlMS = TYPING_TTL_MS) => {
 		const key = timerKey(conversationID, userID);
 		const existing = timers.get(key);
 		if (existing !== undefined) window.clearTimeout(existing);
 		timers.set(
 			key,
-			window.setTimeout(() => get().clearTyping(conversationID, userID), TYPING_TTL_MS),
+			window.setTimeout(() => get().clearTyping(conversationID, userID), ttlMS),
 		);
 		set((state) => ({
 			typing: {
