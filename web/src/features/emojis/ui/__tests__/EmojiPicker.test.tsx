@@ -300,3 +300,41 @@ it("最近页连续点击同一位置不重排，关闭重开后再应用新的�
 		screen.getAllByRole("option").map((option) => option.getAttribute("aria-label")),
 	).toEqual(["开心", "赞"]);
 });
+
+it("内置默认表情使用短名展示，同时提交带命名空间前缀的占位符", async () => {
+	const original = [...groups];
+	groups.splice(0, groups.length, {
+		id: 25,
+		name: "默认表情",
+		source: "system",
+		sort_order: -100,
+		is_enabled: true,
+		type: 2,
+		emojis: [
+			{
+				id: 790,
+				name: "[默认_点赞]",
+				url: "/emoji-defaults/1f44d.svg",
+				text_content: "👍",
+				meta: { alias: "点赞", size: 1 },
+			},
+		],
+	});
+	try {
+		const onSelect = vi.fn();
+		render(
+			<QueryClientProvider client={queryClient}>
+				<EmojiPicker onSelect={onSelect} />
+			</QueryClientProvider>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "添加表情" }));
+		fireEvent.click(await screen.findByRole("tab", { name: "默认表情" }));
+		const option = await screen.findByRole("option", { name: "点赞" });
+		fireEvent.click(option);
+		expect(onSelect).toHaveBeenCalledWith(
+			expect.objectContaining({ id: 790, name: "[默认_点赞]" }),
+		);
+	} finally {
+		groups.splice(0, groups.length, ...original);
+	}
+});

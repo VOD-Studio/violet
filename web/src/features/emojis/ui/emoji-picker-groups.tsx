@@ -1,5 +1,5 @@
 import { emojiKey } from "@entities/emoji/model/recent";
-import { toEmojiToken } from "@entities/emoji/model/token";
+import { emojiDisplayName, toEmojiToken } from "@entities/emoji/model/token";
 import type { Emoji, EmojiGroup } from "@entities/emoji/model/types";
 import { isImageURL } from "@shared/lib/url";
 import type { EmojiPickerGroup, EmojiPickerItem, EmojiPickerSection } from "@violet/ui";
@@ -26,7 +26,7 @@ export function toEmojiPickerItem(
 ): EmojiPickerItem {
 	return {
 		id: emojiKey(emoji),
-		name: emoji.name.replace(/^\[|\]$/g, ""),
+		name: emojiDisplayName(emoji),
 		content: <EmojiContent emoji={emoji} />,
 		placeholder: toEmojiToken(emoji),
 		aliases: emoji.meta?.alias?.split(/[\s,，]+/).filter(Boolean),
