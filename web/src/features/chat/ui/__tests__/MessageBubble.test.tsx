@@ -458,3 +458,21 @@ it("待发送图片显示进度并隐藏编辑与已读，失败原因可通过�
 	expect(retry).toHaveBeenCalledOnce();
 	expect(screen.getByText("配图")).toBeTruthy();
 });
+
+it("联邦图片消息使用含 @domain 的媒体 ID 渲染为图片而非 mailto 占位符文本", () => {
+	const media = {
+		id: "lxq-4dc485ed-925b-4366-ba40-c0cfc8ee123d@lxq.info",
+		url: "/api/v1/chat/conversations/c_1/messages/m_fed/federated-media/lxq-4dc485ed-925b-4366-ba40-c0cfc8ee123d%40lxq.info",
+		mime_type: "image/png",
+		size: 40738,
+	};
+	const { container } = renderBubble({
+		...imageMessage(""),
+		id: "m_fed",
+		media: [media],
+	});
+	const img = container.querySelector("img");
+	expect(img?.getAttribute("src")).toBe(media.url);
+	expect(container.querySelector('a[href^="mailto:"]')).toBeNull();
+	expect(container.textContent).not.toContain("![img:");
+});

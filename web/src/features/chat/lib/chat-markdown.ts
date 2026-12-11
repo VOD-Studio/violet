@@ -19,14 +19,142 @@ import type { CommentEmoteRef } from "@entities/comment/model/types";
 import { MENTION_ALL, mentionTokenPattern } from "@shared/lib/mention-token";
 import { isImageURL } from "@shared/lib/url";
 import type { Element, ElementContent, Root as HastRoot, Text as HastText } from "hast";
-import type { Root as MdastRoot } from "mdast";
+import type { Root as MdastRoot, PhrasingContent } from "mdast";
+import type { Extension as FromMarkdownExtension } from "mdast-util-from-markdown";
 import { gfmAutolinkLiteralFromMarkdown } from "mdast-util-gfm-autolink-literal";
 import { gfmStrikethroughFromMarkdown } from "mdast-util-gfm-strikethrough";
 import { gfmAutolinkLiteral } from "micromark-extension-gfm-autolink-literal";
 import { gfmStrikethrough } from "micromark-extension-gfm-strikethrough";
+import type {
+	Code,
+	Construct,
+	Extension as MicromarkExtension,
+	State,
+	Tokenizer,
+} from "micromark-util-types";
 import type { Processor } from "unified";
 import { visit } from "unist-util-visit";
 import type { ChatUser } from "../model/types";
+
+declare module "micromark-util-types" {
+	interface TokenTypeMap {
+		chatInlineImage: "chatInlineImage";
+		chatInlineImageMarker: "chatInlineImageMarker";
+		chatInlineImageId: "chatInlineImageId";
+	}
+}
+
+const INLINE_IMAGE_PREFIX = "![img:";
+const CHAR_BANG = 33;
+const CHAR_RBRACKET = 93;
+const CHAR_LPAREN = 40;
+const INLINE_IMAGE_CLASS = [
+	"inline-block",
+	"size-16",
+	"rounded-lg",
+	"object-cover",
+	"align-text-bottom",
+];
+
+/**
+ * 在 micromark 词法阶段优先识别 `![img:<id>]`，避免联邦媒体 ID（含 `@domain` 或 `_`）
+ * 先被 gfmAutolinkLiteral 拆成 mailto 链接或被下划线强调打碎。
+ */
+const tokenizeChatInlineImage: Tokenizer = (effects, ok, nok) => {
+	let prefixIndex = 0;
+	let idLength = 0;
+
+	const start: State = (code: Code) => {
+		if (code !== CHAR_BANG) return nok(code);
+		effects.enter("chatInlineImage");
+		effects.enter("chatInlineImageMarker");
+		effects.consume(code);
+		prefixIndex = 1;
+		return matchPrefix;
+	};
+
+	const matchPrefix: State = (code: Code) => {
+		if (code !== INLINE_IMAGE_PREFIX.charCodeAt(prefixIndex)) return nok(code);
+		effects.consume(code);
+		prefixIndex++;
+		if (prefixIndex === INLINE_IMAGE_PREFIX.length) {
+			effects.exit("chatInlineImageMarker");
+			effects.enter("chatInlineImageId");
+			return matchId;
+		}
+		return matchPrefix;
+	};
+
+	const matchId: State = (code: Code) => {
+		if (code === null || code <= 32) return nok(code);
+		if (code === CHAR_RBRACKET) {
+			if (idLength === 0) return nok(code);
+			effects.exit("chatInlineImageId");
+			effects.enter("chatInlineImageMarker");
+			effects.consume(code);
+			effects.exit("chatInlineImageMarker");
+			return afterClose;
+		}
+		idLength++;
+		effects.consume(code);
+		return matchId;
+	};
+
+	const afterClose: State = (code: Code) => {
+		// 紧跟 `(` 说明是普通 Markdown 图片语法 `![img:foo](url)`，交回原生解析走外链降级。
+		if (code === CHAR_LPAREN) return nok(code);
+		effects.exit("chatInlineImage");
+		return ok(code);
+	};
+
+	return start;
+};
+
+const chatInlineImageConstruct: Construct = {
+	name: "chatInlineImage",
+	tokenize: tokenizeChatInlineImage,
+};
+
+function chatInlineImageSyntax(): MicromarkExtension {
+	return {
+		text: { [CHAR_BANG]: chatInlineImageConstruct },
+	};
+}
+
+function chatInlineImageFromMarkdown(): FromMarkdownExtension {
+	return {
+		enter: {
+			chatInlineImage(token) {
+				this.enter(
+					{
+						type: "chatInlineImage",
+						data: { hName: "img", hProperties: {} },
+					} as unknown as PhrasingContent,
+					token,
+				);
+			},
+		},
+		exit: {
+			chatInlineImageId(token) {
+				const id = this.sliceSerialize(token);
+				const node = this.stack[this.stack.length - 1] as {
+					data?: { hProperties?: Record<string, unknown> };
+				};
+				if (node?.data) {
+					node.data.hProperties = {
+						alt: "聊天图片",
+						"data-image": id,
+						className: INLINE_IMAGE_CLASS,
+						loading: "lazy",
+					};
+				}
+			},
+			chatInlineImage(token) {
+				this.exit(token);
+			},
+		},
+	};
+}
 
 export function remarkChatInline(this: unknown): void {
 	const self = this as Processor<MdastRoot>;
@@ -35,10 +163,13 @@ export function remarkChatInline(this: unknown): void {
 	data.fromMarkdownExtensions ??= [];
 	const micromarkExtensions = data.micromarkExtensions;
 	const fromMarkdownExtensions = data.fromMarkdownExtensions;
-	micromarkExtensions.push(gfmStrikethrough(), gfmAutolinkLiteral());
-	fromMarkdownExtensions.push(gfmStrikethroughFromMarkdown(), gfmAutolinkLiteralFromMarkdown());
+	micromarkExtensions.push(chatInlineImageSyntax(), gfmStrikethrough(), gfmAutolinkLiteral());
+	fromMarkdownExtensions.push(
+		chatInlineImageFromMarkdown(),
+		gfmStrikethroughFromMarkdown(),
+		gfmAutolinkLiteralFromMarkdown(),
+	);
 }
-
 const EMOJI_TOKEN = /\[([^\]]+)\]/g;
 
 /** 表情占位符替换插件工厂：未命中 emote 表或非图片 URL 的占位符原样保留为文本。 */
@@ -122,6 +253,12 @@ export function rehypeChatInlineImage() {
 	return () => (tree: HastRoot) => {
 		visit(tree, "text", (node, index, parent) => {
 			if (index === undefined || !parent) return;
+			if (
+				parent.type === "element" &&
+				(parent.tagName === "code" || parent.tagName === "pre")
+			) {
+				return;
+			}
 			const replacement = splitInlineImageText(node.value);
 			if (replacement) parent.children.splice(index, 1, ...replacement);
 		});
