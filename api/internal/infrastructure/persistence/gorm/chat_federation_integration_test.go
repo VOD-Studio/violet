@@ -12,6 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"violet-api/internal/domain/chat"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/domain/upload"
 	"violet-api/internal/infrastructure/persistence/gorm/model"
 	chathttp "violet-api/internal/interfaces/http/handler/chat"
 )
@@ -95,4 +97,70 @@ func TestChatFederationAccountDeletionAfterLeaving(t *testing.T) {
 	require.Len(t, afterDeletion.Events, 1)
 	require.Equal(t, v1.EventUserDeleted, afterDeletion.Events[0].EventType)
 	require.Equal(t, formerMember.String(), afterDeletion.Events[0].ActorLocalUserID)
+}
+
+func TestChatFederationRedactionClearsMediaReferences(t *testing.T) {
+	db := setupIntegrationDB(t)
+	ctx := context.Background()
+	sender := preseedAuthor(t, db)
+	federation := NewChatFederationRepository(db, "site-a.example")
+	mirror, err := federation.UpsertMirror(ctx, v1.UpsertMirrorRoomRequest{
+		FederationRoomID: "01J9Z8MEDIA@site-b.example", OwnerDomain: "site-b.example", Name: "联邦群聊", Kind: v1.RoomKindGroup,
+	})
+	require.NoError(t, err)
+	roomID := shared.MustParseID(mirror.LocalRoomID)
+	_, _, err = federation.ChangeMember(ctx, roomID.UUID(), sender.String()+"@site-a.example",
+		v1.MemberChangeRequest{EventFederationID: "01J9Z8JOIN@site-b.example", Action: v1.MemberActionJoin, Role: v1.MemberRoleMember, Seq: 1})
+	require.NoError(t, err)
+
+	files := NewFileRepository(db)
+	refs := NewMediaReferenceRepository(db, "/uploads/")
+	fileID := shared.NewID()
+	file, err := upload.NewFile(fileID, sender, upload.PurposeChat, "image.webp", "/tmp/image.webp",
+		"/uploads/chat/image.webp", 16, "image/webp", fileID.String())
+	require.NoError(t, err)
+	require.NoError(t, files.Save(ctx, file))
+	message, err := chat.NewImageMessage(roomID, sender, []shared.ID{fileID}, "图片", "send-image", time.Now(), nil)
+	require.NoError(t, err)
+	require.NoError(t, refs.SyncOwnerField(ctx, upload.ReferenceSource{
+		OwnerType: upload.RefOwnerChatMessage, OwnerID: message.ID().String(), Field: "media",
+	}, upload.ReferenceTarget{FileIDs: message.MediaIDs()}, ""))
+	chatRepo := NewChatRepository(db)
+	_, err = chatRepo.SaveMessage(ctx, message, []shared.ID{sender}, nil)
+	require.NoError(t, err)
+	const messageAddress = "01J9Z8IMAGE@site-a.example"
+	_, err = federation.Ack(ctx, roomID.UUID(), v1.AckMessageRequest{
+		TxnID: message.ID().String(), FederationID: messageAddress, Seq: 2,
+	})
+	require.NoError(t, err)
+
+	in := v1.RedactMessageRequest{
+		RedactFederationID: "01J9Z8REDACT@site-b.example", SenderFederationID: "owner@site-b.example", Seq: 3,
+	}
+	require.NoError(t, db.Exec(`CREATE FUNCTION reject_reference_cleanup() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN RAISE EXCEPTION 'reference cleanup unavailable'; END;
+		$$;
+		CREATE TRIGGER reject_reference_cleanup BEFORE DELETE ON media_references
+		FOR EACH ROW EXECUTE FUNCTION reject_reference_cleanup();`).Error)
+	_, _, err = federation.Redact(ctx, roomID.UUID(), messageAddress, in)
+	require.Error(t, err, "素材清理失败必须阻止撤回提交")
+	stored, err := chatRepo.FindMessage(ctx, roomID, message.ID())
+	require.NoError(t, err)
+	require.Nil(t, stored.DeletedAt())
+	require.Equal(t, []shared.ID{fileID}, stored.MediaIDs())
+	require.NoError(t, db.Exec("DROP TRIGGER reject_reference_cleanup ON media_references").Error)
+
+	record, _, err := federation.Redact(ctx, roomID.UUID(), messageAddress, in)
+	require.NoError(t, err, "同一撤回事件可以在清理恢复后重试")
+	require.True(t, record.Redacted)
+	stored, err = chatRepo.FindMessage(ctx, roomID, message.ID())
+	require.NoError(t, err)
+	require.Empty(t, stored.MediaIDs())
+	remaining, err := refs.ListByFileID(ctx, fileID)
+	require.NoError(t, err)
+	require.Empty(t, remaining)
+	file, err = files.FindByID(ctx, fileID)
+	require.NoError(t, err)
+	require.Zero(t, file.RefCount())
+	require.NotNil(t, file.LastDereferencedAt())
 }

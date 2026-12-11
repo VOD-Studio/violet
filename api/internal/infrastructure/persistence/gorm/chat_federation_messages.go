@@ -13,8 +13,11 @@ import (
 
 	chat "violet-api/internal/domain/chat"
 	"violet-api/internal/domain/shared"
+	"violet-api/internal/domain/upload"
 	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
+
+const federationRedactReason = "联邦聊天消息撤回"
 
 func federationMessages(db *gorm.DB, room uuid.UUID) *gorm.DB {
 	return db.Table("chat_federation_messages f").Joins("JOIN chat_messages m ON m.id = f.message_id").
@@ -177,7 +180,7 @@ func (r *ChatFederationRepository) mutateFederatedMessage(ctx context.Context, r
 		}
 		if record.Redacted {
 			if redact {
-				return nil
+				return clearMediaOwnerTx(tx, upload.RefOwnerChatMessage, record.LocalMessageID, federationRedactReason)
 			}
 			return federationConflict
 		}
@@ -215,6 +218,11 @@ func (r *ChatFederationRepository) mutateFederatedMessage(ctx context.Context, r
 		}
 		if err := tx.Model(&model.ChatMessage{}).Where("id = ?", record.LocalMessageID).Updates(updates).Error; err != nil {
 			return err
+		}
+		if redact {
+			if err := clearMediaOwnerTx(tx, upload.RefOwnerChatMessage, record.LocalMessageID, federationRedactReason); err != nil {
+				return err
+			}
 		}
 		events, err = federationChatEvents(tx, room, eventType, map[string]any{"message_id": record.LocalMessageID})
 		if err != nil {
