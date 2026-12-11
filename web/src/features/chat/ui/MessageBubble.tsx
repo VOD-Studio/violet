@@ -13,6 +13,7 @@ import { BotReplyCard } from "./BotReplyCard";
 import { BubbleShell, BubbleTimestamp } from "./bubble-shell";
 import { ChatLinkCards } from "./ChatLinkCards";
 import { ChatMessageContent, type ChatMessageContentProps } from "./ChatMessageContent";
+import { FederationPollCard } from "./FederationPoll";
 import { MessageActions } from "./MessageActions";
 import { MessageDeliveryStatus } from "./MessageDeliveryStatus";
 import { MessageEditComposer } from "./MessageEditComposer";
@@ -33,6 +34,8 @@ export interface MessageBubbleProps {
 	currentUserID: string;
 	/** 会话形态决定已读回执是否提供成员名单。 */
 	conversationKind: ConversationKind;
+	/** 房主在联邦房间的持有站点可结束成员发起的投票。 */
+	canClosePoll?: boolean;
 	highlighted: boolean;
 	emoteMap: Record<string, { url: string; gif_url?: string; size?: number }>;
 	showSender: boolean;
@@ -61,6 +64,7 @@ export function MessageBubble({
 	onRetry,
 	currentUserID,
 	conversationKind,
+	canClosePoll = false,
 	emoteMap,
 	highlighted,
 	showSender,
@@ -283,6 +287,8 @@ export function MessageBubble({
 								onImage={onImage}
 								replyPreview={reply}
 							/>
+						) : message.poll ? (
+							<FederationPollCard message={message} canClose={mine || canClosePoll} />
 						) : message.type === "text" && linkPreview.linkOnly && !reply ? null : (
 							<BubbleShell
 								mine={mine}
@@ -311,7 +317,7 @@ export function MessageBubble({
 								)}
 							</BubbleShell>
 						)}
-						{!editing && !message.is_deleted && !isBotReply && (
+						{!editing && !message.is_deleted && !isBotReply && !message.poll && (
 							<ChatLinkCards links={linkPreview.links} />
 						)}
 					</div>
@@ -344,7 +350,7 @@ export function MessageBubble({
 								open={actionsOpen}
 								onOpenChange={setActionsOpen}
 								disabled={Boolean(sending)}
-								onEdit={mine ? () => setEditing(true) : undefined}
+								onEdit={mine && !message.poll ? () => setEditing(true) : undefined}
 								onReply={onReply}
 								onDelete={onDelete}
 							/>

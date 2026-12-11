@@ -115,6 +115,15 @@ export interface ChatMessageReference {
 }
 
 export interface ChatMessage {
+	poll?: {
+		question: string;
+		options: { id: string; text: string }[];
+		multi_select: boolean;
+		tally?: { option_id: string; votes: number }[];
+		total_voters: number;
+		closed: boolean;
+		ready: boolean;
+	};
 	/** 仅发送者可见，与发送请求的 Idempotency-Key 一致。 */
 	client_message_id?: string;
 	id: string;

@@ -2,12 +2,14 @@
  * 会话详情抽屉：成员管理、邀请、通知设置与离开会话。
  */
 
+import { useMutation } from "@tanstack/react-query";
 import { Button, Input, iconProps, List, Switch, Tag } from "@violet/ui";
 
-import { Bot, LogOut, Plus, ShieldCheck, Users } from "lucide-react";
+import { Bot, Hand, LogOut, Plus, ShieldCheck, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { fetchChatUser } from "../api/client";
+import { submitFederationAction } from "../api/federation";
 import {
 	useBotCommands,
 	useInviteChatMember,
@@ -71,6 +73,20 @@ function RoomDetailsContent({
 	);
 	const readOnly = conversation.federation?.read_only ?? false;
 	const isOwner = currentMember?.role === "owner" && !readOnly;
+	const canPat =
+		currentMember &&
+		conversation.kind === "room" &&
+		conversation.federation?.federated &&
+		!readOnly;
+	const pat = useMutation({
+		mutationFn: (target: string) =>
+			submitFederationAction(
+				conversation.id,
+				{ kind: "pat", target_id: target },
+				crypto.randomUUID(),
+			),
+		onError: (error) => toast.error(error.message),
+	});
 	useEffect(() => {
 		if (!open) return;
 		setTitle(conversation.title);
@@ -187,6 +203,19 @@ function RoomDetailsContent({
 										<Tag size="sm" tone="accent">
 											站长
 										</Tag>
+									)}
+									{canPat && member.user.id !== currentUserID && (
+										<Button
+											iconOnly
+											size="sm"
+											variant="ghost"
+											aria-label={`拍一拍 ${member.user.display_name}`}
+											title="拍一拍"
+											disabled={pat.isPending}
+											onClick={() => pat.mutate(member.user.id)}
+										>
+											<Hand {...iconProps(14)} />
+										</Button>
 									)}
 									{member.user.federation_id &&
 										conversation.kind === "room" &&

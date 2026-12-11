@@ -64,6 +64,10 @@ export function ConversationPanel({
 	} = useChatMessages(conversation.id);
 	const { data: memberData } = useChatMembers(conversation.id);
 	const members = memberData ?? [];
+	const canClosePoll =
+		conversation.federation?.role === "owner" &&
+		!conversation.federation.read_only &&
+		members.some((member) => member.user.id === currentUserID && member.role === "owner");
 	const canManage = useHasPermission("chat:manage");
 	const deleteMessage = useDeleteChatMessage();
 	const imagePreview = useImagePreview();
@@ -148,6 +152,7 @@ export function ConversationPanel({
 		animateIn: animateInIds.has(message.id),
 		conversationKind: conversation.kind,
 		currentUserID,
+		canClosePoll,
 		emoteMap,
 		highlighted: highlightedID === message.id,
 		message,

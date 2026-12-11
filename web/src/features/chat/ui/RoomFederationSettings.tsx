@@ -6,6 +6,7 @@ import { changeFederation, inviteRemoteMember, openFederatedDM } from "../api/fe
 import { chatKeys } from "../api/keys";
 import type { ChatConversation } from "../model/types";
 import { FederationAddressButton } from "./FederationAddress";
+import { FederationPollDialog } from "./FederationPoll";
 
 export function FederatedDirectMessageButton({
 	address,
@@ -44,6 +45,7 @@ export function RoomFederationSettings({
 }) {
 	const [invite, setInvite] = useState({ address: "", txnID: "" });
 	const [confirming, setConfirming] = useState(false);
+	const [creatingPoll, setCreatingPoll] = useState(false);
 	const client = useQueryClient();
 	const change = useMutation({
 		mutationFn: (enable: boolean) => changeFederation(conversation.id, enable),
@@ -67,6 +69,8 @@ export function RoomFederationSettings({
 	if (!room) return null;
 	const canChange = conversation.kind === "room" && canControl && room.role !== "mirror";
 	const canInvite = canChange && room.federated && !room.read_only && room.role === "owner";
+	const canPoll =
+		conversation.kind === "room" && room.federated && !room.read_only && room.role === "owner";
 
 	return (
 		<section aria-label="聊天联邦">
@@ -78,6 +82,16 @@ export function RoomFederationSettings({
 					</Badge>
 					<FederationAddressButton />
 				</div>
+				{canPoll && (
+					<Button
+						size="sm"
+						variant="secondary"
+						className="self-start"
+						onClick={() => setCreatingPoll(true)}
+					>
+						发起投票
+					</Button>
+				)}
 				{canChange && !room.read_only && (
 					<Button
 						size="sm"
@@ -120,6 +134,12 @@ export function RoomFederationSettings({
 					</form>
 				)}
 			</Card>
+			{creatingPoll && (
+				<FederationPollDialog
+					roomID={conversation.id}
+					onClose={() => setCreatingPoll(false)}
+				/>
+			)}
 			{confirming && (
 				<Modal
 					open
