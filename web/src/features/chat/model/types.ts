@@ -79,6 +79,8 @@ export interface ChatMedia {
 	size: number;
 	width?: number;
 	height?: number;
+	alt?: string;
+	emoji_size?: "emoji" | "sticker";
 }
 
 /** 按本站推文 ID 读取的当前内容；`is_deleted` 时仅保留 ID 与删除标记。 */

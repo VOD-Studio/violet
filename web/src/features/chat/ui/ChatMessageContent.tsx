@@ -280,11 +280,19 @@ export function ChatMessageContent({
 				if (!media) {
 					return chatImg({ src, alt, ...rest, onImage });
 				}
+				const emoji = media.emoji_size !== undefined;
 				const img = (
 					<img
 						src={media.thumbnail || media.url}
-						alt={alt ?? "聊天图片"}
-						className={props.className as string | undefined}
+						alt={media.alt || alt || "聊天图片"}
+						className={
+							emoji
+								? cn(
+										"inline-block object-contain align-text-bottom",
+										media.emoji_size === "sticker" ? "size-10" : "size-5",
+									)
+								: (props.className as string | undefined)
+						}
 						loading="lazy"
 						draggable={false}
 					/>
@@ -292,7 +300,7 @@ export function ChatMessageContent({
 				if (!onImage) return img;
 				return (
 					<button
-						aria-label="查看图片"
+						aria-label={emoji && media.alt ? `查看表情 ${media.alt}` : "查看图片"}
 						className="inline-block align-text-bottom focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
 						onClick={(event) => onImage(media, event.currentTarget)}
 						type="button"
