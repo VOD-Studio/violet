@@ -22,7 +22,10 @@ BEGIN
             SELECT 1 FROM chat_conversation_members m JOIN chat_federation_rooms r ON r.room_id = m.conversation_id
             WHERE m.user_id = NEW.id AND m.left_at IS NULL AND NOT r.read_only
         ) THEN
-        IF NEW.avatar_url ~* '^/uploads/avatars?/[^?#]+$' AND position('..' in NEW.avatar_url) = 0 THEN
+        IF NEW.avatar_url ~* '^/(?:[^/?#]+/)*avatars?/[^?#]+$'
+            AND NEW.avatar_url !~* '^/api/'
+            AND position('..' in NEW.avatar_url) = 0
+            AND position('//' in NEW.avatar_url) = 0 THEN
             avatar_media_id := 'avatar-' || NEW.id::text || '-' || left(md5(NEW.avatar_url), 8);
         END IF;
         data := jsonb_strip_nulls(jsonb_build_object(
@@ -54,8 +57,10 @@ BEGIN
         WHERE usr.federation_id IS NULL
           AND usr.deleted_at IS NULL
           AND usr.is_active
-          AND usr.avatar_url ~* '^/uploads/avatars?/[^?#]+$'
+          AND usr.avatar_url ~* '^/(?:[^/?#]+/)*avatars?/[^?#]+$'
+          AND usr.avatar_url !~* '^/api/'
           AND position('..' in usr.avatar_url) = 0
+          AND position('//' in usr.avatar_url) = 0
     LOOP
         data := jsonb_build_object(
             'display_name', coalesce(nullif(u.display_name, ''), u.username),

@@ -425,6 +425,24 @@ func TestChatFederationBidirectionalAvatars(t *testing.T) {
 	require.NoError(t, json.Unmarshal(outbox.Events[0].Payload, &profile))
 	require.Equal(t, expectedMediaID, profile.AvatarMediaID)
 
+	// 1b. 出站（自定义 upload_path_prefix）：使用 /assets 前缀同样触发 profile 并携带一致的 avatar_media_id。
+	federation.WithUploadConfig(uploadDir, "/assets")
+	const customAvatarURL = "/assets/avatar/2026/12/owner.png"
+	require.NoError(t, db.Exec("UPDATE users SET avatar_url = ? WHERE id = ?", customAvatarURL, owner.UUID()).Error)
+
+	customUser, err := federation.LocalUser(ctx, owner.UUID())
+	require.NoError(t, err)
+	expectedCustomMediaID := appchat.FormatFederationAvatarMediaID(owner.UUID(), customAvatarURL)
+	require.Equal(t, expectedCustomMediaID, customUser.AvatarMediaID)
+
+	customOutbox, err := federation.Outbox(ctx, outbox.NextCursor, 50, 0)
+	require.NoError(t, err)
+	require.Len(t, customOutbox.Events, 1)
+	require.Equal(t, v1.EventUserProfile, customOutbox.Events[0].EventType)
+	var customProfile v1.UserProfilePayload
+	require.NoError(t, json.Unmarshal(customOutbox.Events[0].Payload, &customProfile))
+	require.Equal(t, expectedCustomMediaID, customProfile.AvatarMediaID)
+
 	// 2. 入站：UpsertShadow 保留边车原始 URL（满足 Kizuna v1 契约），UserRepository 读取时映射为同源代理路径，仅同室成员通过 ShadowAvatarMedia 鉴权。
 	const remoteMediaID = "avatar-137-f07ba8b6dbc03c6480263d895a25b0a6@lxq.info"
 	const rawSidecarAvatarURL = "http://kizuna-local:8449/local/v1/media/" + remoteMediaID + "?exp=1797066397&sig=deadbeef"
