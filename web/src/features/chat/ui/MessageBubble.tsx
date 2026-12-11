@@ -136,6 +136,14 @@ export function MessageBubble({
 						角色
 					</Tag>
 				)}
+				{message.sender.federation_id && (
+					<span
+						className="truncate text-xs text-muted-foreground"
+						title={message.sender.federation_id}
+					>
+						{message.sender.federation_id.split("@")[1]}
+					</span>
+				)}
 				<AppearanceBadgeStrip badgeIDs={appearance.badge_ids} />
 			</div>
 		) : undefined;

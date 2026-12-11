@@ -155,6 +155,7 @@ export function ChatWorkspace() {
 									conversation={selected}
 									currentUserID={me?.id ?? ""}
 									onBack={clearSelection}
+									onOpenConversation={selectConversation}
 									showDetails={showDetails}
 									onToggleDetails={() => setShowDetails((value) => !value)}
 								/>

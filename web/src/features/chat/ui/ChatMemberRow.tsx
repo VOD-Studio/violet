@@ -24,7 +24,7 @@ export function ChatMemberRow({ member, subtitle, trailing }: ChatMemberRowProps
 			<ChatAvatar user={member.user} className="size-9" />
 			<ListItemContent>
 				<ListItemTitle>{member.user.display_name}</ListItemTitle>
-				<ListItemDescription>{subtitle}</ListItemDescription>
+				<ListItemDescription>{member.user.federation_id ?? subtitle}</ListItemDescription>
 			</ListItemContent>
 			{trailing}
 		</ListItem>

@@ -37,6 +37,7 @@ export interface ConversationPanelProps {
 	currentUserID: string;
 	/** 返回会话列表。 */
 	onBack: () => void;
+	onOpenConversation?: (id: string) => void;
 	/** 是否显示成员详情。 */
 	showDetails: boolean;
 	/** 切换成员详情抽屉。 */
@@ -48,6 +49,7 @@ export function ConversationPanel({
 	conversation,
 	currentUserID,
 	onBack,
+	onOpenConversation,
 	showDetails,
 	onToggleDetails,
 }: ConversationPanelProps) {
@@ -236,23 +238,29 @@ export function ConversationPanel({
 							/>
 						</ConversationMessageViewport>
 						<TypingIndicator conversationID={conversation.id} members={members} />
-						<MessageComposer
-							key={conversation.id}
-							currentUser={
-								members.find((member) => member.user.id === currentUserID)?.user
-							}
-							inputRef={inputRef}
-							conversationTitle={conversationLabel(conversation, currentUserID)}
-							conversationID={conversation.id}
-							conversationKind={conversation.kind}
-							currentUserID={currentUserID}
-							onCancelReply={() => setReplyTarget(null)}
-							onMessageSent={() => {
-								setReplyTarget(null);
-								scrollToBottom(true);
-							}}
-							replyTarget={replyTarget}
-						/>
+						{conversation.federation?.read_only ? (
+							<p role="status" className="px-4 py-3 text-sm text-muted-foreground">
+								此联邦会话已归档，可以查看历史。
+							</p>
+						) : (
+							<MessageComposer
+								key={conversation.id}
+								currentUser={
+									members.find((member) => member.user.id === currentUserID)?.user
+								}
+								inputRef={inputRef}
+								conversationTitle={conversationLabel(conversation, currentUserID)}
+								conversationID={conversation.id}
+								conversationKind={conversation.kind}
+								currentUserID={currentUserID}
+								onCancelReply={() => setReplyTarget(null)}
+								onMessageSent={() => {
+									setReplyTarget(null);
+									scrollToBottom(true);
+								}}
+								replyTarget={replyTarget}
+							/>
+						)}
 					</section>
 
 					<RoomDetails
@@ -261,6 +269,7 @@ export function ConversationPanel({
 						currentUserID={currentUserID}
 						members={members}
 						onClose={onToggleDetails}
+						onOpenConversation={onOpenConversation}
 					/>
 				</div>
 				<ImagePreview

@@ -181,6 +181,11 @@ const catalog: readonly CatalogSection[] = [
 				),
 				link("简历治理", FileText, page("/admin/resumes", "简历治理", "resume:view")),
 				link("聊天 Bot", Bot, page("/admin/chat-bots", "聊天 Bot", "chat:bot-manage")),
+				link(
+					"聊天联邦",
+					RadioTower,
+					page("/admin/chat-federation", "聊天联邦", "chat:federation-view"),
+				),
 			),
 			group(
 				"成员与权限",
