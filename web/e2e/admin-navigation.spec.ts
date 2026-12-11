@@ -345,6 +345,8 @@ test("折叠时进入手记，再打开浮卡，未悬停的当前行与底色�
 	await content.hover();
 	await notes.click();
 	await expect(page).toHaveURL(/\/admin\/notes$/);
+	// 路由切换会重挂浮卡触发器。等侧栏跟随路由后再移入，避免旧触发器丢弃悬停定时器。
+	await expect(content).toHaveAttribute("aria-pressed", "true");
 	await expect(card).not.toBeVisible();
 	await content.hover();
 	await expect(notes).toHaveAttribute("aria-current", "page");
