@@ -92,3 +92,41 @@ func registerChatFederationPaths(t *openapi3.T) {
 		}}, 404, errorResponse("该消息不存在可读的图片")),
 	})
 }
+
+func registerAdminChatFederationPaths(t *openapi3.T) {
+	registerSchema(t, "ChatFederationPeer", openapi3.Schemas{
+		"domain":              reqStr("对端的联邦域名"),
+		"endpoint":            reqStr("对端服务的 HTTP 或 HTTPS 地址"),
+		"allow_insecure_http": optBool("是否允许明文 HTTP 连接"),
+		"blocked":             optBool("对端的阻止状态"),
+	}, "domain", "endpoint")
+	registerSchema(t, "ChatFederationPeerList", openapi3.Schemas{
+		"enabled": optBool("本站已启用聊天联邦"),
+		"items":   refArray("对端列表", "ChatFederationPeer"),
+	}, "enabled", "items")
+	registerSchema(t, "ChatFederationPeerResult", openapi3.Schemas{
+		"status": reqStr("保存为 ok，移除为 removed"),
+		"domain": reqStr("对端的联邦域名"),
+	}, "status", "domain")
+
+	secure := securityCookie()
+	const peersPath = "/admin/chat-federation/peers"
+	get(t, peersPath, &openapi3.Operation{
+		Tags: []string{"聊天管理"}, Summary: "列出聊天联邦对端", Security: secure,
+		Description: "需 chat:federation-view 权限。",
+		Responses:   responses(200, dataResponse("ChatFederationPeerList", "联邦对端列表", 200)),
+	})
+	post(t, peersPath, &openapi3.Operation{
+		Tags: []string{"聊天管理"}, Summary: "保存聊天联邦对端", Security: secure,
+		Description: "需 chat:federation-view 和 chat:federation-manage 权限。",
+		Parameters:  openapi3.Parameters{csrfHeaderParam()},
+		RequestBody: jsonBody("ChatFederationPeer", true, "对端域名、服务地址和连接选项"),
+		Responses:   responses(200, dataResponse("ChatFederationPeerResult", "对端已保存", 200)),
+	})
+	del(t, peersPath+"/{domain}", &openapi3.Operation{
+		Tags: []string{"聊天管理"}, Summary: "移除聊天联邦对端", Security: secure,
+		Description: "需 chat:federation-view 和 chat:federation-manage 权限。",
+		Parameters:  openapi3.Parameters{pathStrParam("domain", "对端的联邦域名"), csrfHeaderParam()},
+		Responses:   responses(200, dataResponse("ChatFederationPeerResult", "对端已移除", 200)),
+	})
+}
