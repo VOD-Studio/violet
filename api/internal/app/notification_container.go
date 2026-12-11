@@ -8,6 +8,7 @@ import (
 	"gorm.io/gorm"
 
 	"violet-api/config"
+	appchat "violet-api/internal/application/chat"
 	appnotification "violet-api/internal/application/notification"
 	appshared "violet-api/internal/application/shared"
 	domaincomment "violet-api/internal/domain/comment"
@@ -83,18 +84,22 @@ type actorAdapter struct {
 
 func (a *actorAdapter) FindActor(ctx context.Context, userID domainshared.ID) appnotification.Actor {
 	var row struct {
-		Name      string
-		AvatarURL string
+		Name         string
+		AvatarURL    string
+		FederationID string
 	}
 	err := a.db.WithContext(ctx).
 		Table("users").
-		Select("COALESCE(NULLIF(display_name, ''), username) AS name, COALESCE(avatar_url, '') AS avatar_url").
+		Select("COALESCE(NULLIF(display_name, ''), username) AS name, COALESCE(avatar_url, '') AS avatar_url, COALESCE(federation_id, '') AS federation_id").
 		Where("id = ?", userID.UUID()).
 		Limit(1).
 		Scan(&row).Error
 	if err != nil {
 		log.Warn().Err(err).Str("user_id", userID.String()).Msg("查询行为人资料失败")
 		return appnotification.Actor{}
+	}
+	if row.FederationID != "" {
+		row.AvatarURL = appchat.SanitizeFederatedAvatarURL(row.AvatarURL)
 	}
 	return appnotification.Actor{Name: row.Name, AvatarURL: row.AvatarURL}
 }

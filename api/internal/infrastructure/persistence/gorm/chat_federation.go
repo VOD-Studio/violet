@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -17,6 +16,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	appchat "violet-api/internal/application/chat"
+	"violet-api/internal/domain/upload"
 	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
@@ -30,12 +30,20 @@ var (
 )
 
 type ChatFederationRepository struct {
-	db     *gorm.DB
-	domain string
+	db              *gorm.DB
+	domain          string
+	uploadDir       string
+	uploadURLPrefix string
 }
 
 func NewChatFederationRepository(db *gorm.DB, domain string) *ChatFederationRepository {
-	return &ChatFederationRepository{db: db, domain: domain}
+	return &ChatFederationRepository{db: db, domain: domain, uploadURLPrefix: upload.CanonicalUploadPrefix("")}
+}
+
+// WithUploadConfig 配置本站上传目录与公开 URL 前缀，用于校验和提供本地用户头像文件。
+func (r *ChatFederationRepository) WithUploadConfig(dir, prefix string) {
+	r.uploadDir = dir
+	r.uploadURLPrefix = upload.CanonicalUploadPrefix(prefix)
 }
 
 var userAddress = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}@[a-z0-9][a-z0-9.-]{0,252}$`)
@@ -78,8 +86,10 @@ type federationShadow struct {
 }
 
 func (u federationShadow) record() v1.ShadowUser {
-	return v1.ShadowUser{LocalUserID: u.ID.String(), FederationID: u.FederationID, DisplayName: u.DisplayName,
-		AvatarURL: u.AvatarURL, Bio: u.Bio, Anonymized: u.FederationAnonymizedAt != nil, UpdatedAt: u.UpdatedAt.UTC()}
+	return v1.ShadowUser{
+		LocalUserID: u.ID.String(), FederationID: u.FederationID, DisplayName: u.DisplayName,
+		AvatarURL: u.AvatarURL, Bio: u.Bio, Anonymized: u.FederationAnonymizedAt != nil, UpdatedAt: u.UpdatedAt.UTC(),
+	}
 }
 
 func (r *ChatFederationRepository) Shadow(ctx context.Context, address string) (v1.ShadowUser, error) {
@@ -93,10 +103,9 @@ func (r *ChatFederationRepository) UpsertShadow(ctx context.Context, in v1.Upser
 		return v1.ShadowUser{}, invalidFederationInput
 	}
 	avatar := ""
-	// Preserve the adapter's avatar reference. Public profile reads apply a separate browser URL policy.
-	if u, err := url.Parse(in.AvatarURL); err == nil && u.User == nil && strings.HasPrefix(u.Path, "/local/v1/media/") &&
-		(u.Scheme == "https" || u.Scheme == "http" || u.Scheme == "" && u.Host == "") {
-		avatar = u.String()
+	// 保留边车传入的原始头像引用（满足 Kizuna Adapter v1 契约）；对外展示时由用户仓储映射为同源代理路径。
+	if _, ok := appchat.ExtractFederationProxyMediaID(in.AvatarURL); ok {
+		avatar = strings.TrimSpace(in.AvatarURL)
 	}
 	id := uuid.New()
 	err := r.db.WithContext(ctx).Exec(`INSERT INTO users (id, username, email, password_hash, federation_id, display_name, avatar_url, bio)
@@ -177,8 +186,10 @@ func (r *ChatFederationRepository) Rooms(ctx context.Context, role string, after
 }
 
 func (row federationRoomRow) mirror() v1.MirrorRoom {
-	return v1.MirrorRoom{LocalRoomID: row.LocalRoomID, FederationRoomID: row.FederationRoomID, Name: row.Name,
-		Kind: row.Kind, OwnerDomain: row.OwnerDomain, ReadOnly: row.ReadOnly, UpdatedAt: row.UpdatedAt.UTC()}
+	return v1.MirrorRoom{
+		LocalRoomID: row.LocalRoomID, FederationRoomID: row.FederationRoomID, Name: row.Name,
+		Kind: row.Kind, OwnerDomain: row.OwnerDomain, ReadOnly: row.ReadOnly, UpdatedAt: row.UpdatedAt.UTC(),
+	}
 }
 
 func (r *ChatFederationRepository) Mirror(ctx context.Context, address string) (v1.MirrorRoom, error) {
@@ -255,9 +266,15 @@ func (r *ChatFederationRepository) LocalUser(ctx context.Context, id uuid.UUID) 
 			coalesce(s.allow_federated_dm, true) AS allow_dm, coalesce(s.share_federated_read_receipts, true) AS share_read,
 			coalesce(s.share_federated_presence AND NOT s.hide_online, false) AS share_presence`).
 		Where("u.id = ? AND (u.deleted_at IS NULL OR u.federation_id IS NOT NULL)", id).Take(&row).Error
-	return v1.LocalUser{LocalUserID: row.LocalUserID, DisplayName: row.DisplayName, AvatarURL: row.AvatarURL,
-		Bio: row.Bio, FederationID: row.FederationID, IsShadow: row.IsShadow, CanLogin: row.CanLogin,
-		Privacy: v1.UserPrivacySettings{AllowFederatedDM: row.CanLogin && row.AllowDM, ShareReadReceipts: row.CanLogin && row.ShareRead, SharePresence: row.CanLogin && row.SharePresence}}, federationError(err)
+	avatarMediaID := ""
+	if err == nil && !row.IsShadow && row.CanLogin && row.AvatarURL != "" && r.canServeLocalAvatar(ctx, row.AvatarURL) {
+		avatarMediaID = appchat.FormatFederationAvatarMediaID(id, row.AvatarURL)
+	}
+	return v1.LocalUser{
+		LocalUserID: row.LocalUserID, DisplayName: row.DisplayName, AvatarURL: row.AvatarURL,
+		AvatarMediaID: avatarMediaID, Bio: row.Bio, FederationID: row.FederationID, IsShadow: row.IsShadow, CanLogin: row.CanLogin,
+		Privacy: v1.UserPrivacySettings{AllowFederatedDM: row.CanLogin && row.AllowDM, ShareReadReceipts: row.CanLogin && row.ShareRead, SharePresence: row.CanLogin && row.SharePresence},
+	}, federationError(err)
 }
 
 func (r *ChatFederationRepository) UpdatePrivacy(ctx context.Context, id uuid.UUID, allow, read, presence *bool) error {

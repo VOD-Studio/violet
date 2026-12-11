@@ -91,6 +91,15 @@ func registerChatFederationPaths(t *openapi3.T) {
 			},
 		}}, 404, errorResponse("该消息不存在可读的图片")),
 	})
+	get(t, "/chat/federation/avatars/{mediaID}", &openapi3.Operation{
+		Tags: []string{"聊天"}, Summary: "读取联邦影子用户头像", Security: secure,
+		Parameters: openapi3.Parameters{pathStrParam("mediaID", "远端头像媒体联邦地址")},
+		Responses: responses(200, &openapi3.ResponseRef{Value: &openapi3.Response{
+			Description: strPtr("头像图片字节流"), Content: openapi3.Content{
+				"image/*": {Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeString}, Format: "binary"}}},
+			},
+		}}, 404, errorResponse("头像不存在或无权查看")),
+	})
 }
 
 func registerAdminChatFederationPaths(t *openapi3.T) {

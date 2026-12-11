@@ -43,6 +43,7 @@ type FederationStore interface {
 	EphemeralAudience(context.Context, uuid.UUID, string) ([]FederationEphemeralRecipient, error)
 	LocalMedia(context.Context, string) (FederationMediaFile, error)
 	RemoteMedia(context.Context, uuid.UUID, uuid.UUID) ([]v1.MediaItem, error)
+	ShadowAvatarMedia(context.Context, uuid.UUID, string) (string, error)
 	RichAction(context.Context, uuid.UUID, uuid.UUID, FederationRichAction) ([]domainchat.Event, error)
 	Poll(context.Context, uuid.UUID, uuid.UUID) (*FederationPoll, error)
 }

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -359,4 +361,98 @@ func TestChatFederationMediaBodyMentionsAndReactions(t *testing.T) {
 	require.NotEmpty(t, outbox.Events[1].FallbackText)
 	require.Equal(t, v1.EventExtReactionSet, outbox.Events[2].EventType)
 	require.NotEmpty(t, outbox.Events[2].FallbackText)
+}
+
+func TestChatFederationBidirectionalAvatars(t *testing.T) {
+	db := setupIntegrationDB(t)
+	ctx := context.Background()
+	owner := preseedAuthor(t, db)
+	stranger := preseedAuthor(t, db)
+	const domain = "site-a.example"
+
+	uploadDir := t.TempDir()
+	avatarRel := filepath.Join("avatar", "2026", "12", "owner.png")
+	require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(uploadDir, avatarRel)), 0o755))
+	pngBytes := []byte{
+		0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n',
+		0x00, 0x00, 0x00, 0x0d, 'I', 'H', 'D', 'R',
+		0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+		0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xde,
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(uploadDir, avatarRel), pngBytes, 0o644))
+
+	rooms := NewChatRepository(db)
+	users := NewUserRepository(db)
+	federation := NewChatFederationRepository(db, domain)
+	federation.WithUploadConfig(uploadDir, "/uploads")
+
+	room, err := chat.NewConversation(chat.ConversationRoom, owner, "头像联邦测试", time.Now())
+	require.NoError(t, err)
+	roomOwner, err := chat.NewMember(room.ID(), owner, chat.MemberOwner, time.Now())
+	require.NoError(t, err)
+	require.NoError(t, rooms.SaveConversation(ctx, room, []*chat.Member{roomOwner}))
+	_, err = federation.Enable(ctx, room.ID().UUID(), v1.EnableFederationRequest{
+		ActorLocalUserID: owner.String(),
+		FederationRoomID: "01J9Z8AVATAR@site-a.example",
+		OwnerDomain:      domain,
+		Role:             v1.FederationRoleOwner,
+	})
+	require.NoError(t, err)
+
+	before, err := federation.Outbox(ctx, "", 50, 0)
+	require.NoError(t, err)
+
+	// 1. 出站：更新本地用户头像触发 kizuna.user.profile 并携带与 LocalUser 一致的 avatar_media_id，LocalMedia 可读取真实文件。
+	const localAvatarURL = "/uploads/avatar/2026/12/owner.png"
+	require.NoError(t, db.Exec("UPDATE users SET avatar_url = ? WHERE id = ?", localAvatarURL, owner.UUID()).Error)
+
+	localUser, err := federation.LocalUser(ctx, owner.UUID())
+	require.NoError(t, err)
+	expectedMediaID := appchat.FormatFederationAvatarMediaID(owner.UUID(), localAvatarURL)
+	require.Equal(t, expectedMediaID, localUser.AvatarMediaID)
+
+	mediaFile, err := federation.LocalMedia(ctx, expectedMediaID)
+	require.NoError(t, err)
+	require.Equal(t, "avatar/2026/12/owner.png", mediaFile.Path)
+	require.Equal(t, "image/png", mediaFile.MIMEType)
+	require.True(t, mediaFile.UploadRelative)
+
+	outbox, err := federation.Outbox(ctx, before.NextCursor, 50, 0)
+	require.NoError(t, err)
+	require.Len(t, outbox.Events, 1)
+	require.Equal(t, v1.EventUserProfile, outbox.Events[0].EventType)
+	var profile v1.UserProfilePayload
+	require.NoError(t, json.Unmarshal(outbox.Events[0].Payload, &profile))
+	require.Equal(t, expectedMediaID, profile.AvatarMediaID)
+
+	// 2. 入站：UpsertShadow 保留边车原始 URL（满足 Kizuna v1 契约），UserRepository 读取时映射为同源代理路径，仅同室成员通过 ShadowAvatarMedia 鉴权。
+	const remoteMediaID = "avatar-137-f07ba8b6dbc03c6480263d895a25b0a6@lxq.info"
+	const rawSidecarAvatarURL = "http://kizuna-local:8449/local/v1/media/" + remoteMediaID + "?exp=1797066397&sig=deadbeef"
+	shadow, err := federation.UpsertShadow(ctx, v1.UpsertShadowUserRequest{
+		FederationID: "137@lxq.info",
+		DisplayName:  "万煊佳",
+		AvatarURL:    rawSidecarAvatarURL,
+	})
+	require.NoError(t, err)
+	require.Equal(t, rawSidecarAvatarURL, shadow.AvatarURL)
+
+	expectedProxyURL := appchat.FederatedAvatarProxyURL(remoteMediaID)
+	loadedShadow, err := users.FindByID(ctx, shared.MustParseID(shadow.LocalUserID))
+	require.NoError(t, err)
+	require.Equal(t, expectedProxyURL, loadedShadow.AvatarURL())
+
+	_, _, err = federation.ChangeMember(ctx, room.ID().UUID(), "137@lxq.info", v1.MemberChangeRequest{
+		EventFederationID: "01J9Z8JOINAVATAR@site-a.example",
+		Action:            v1.MemberActionJoin,
+		Role:              v1.MemberRoleMember,
+		Seq:               1,
+	})
+	require.NoError(t, err)
+
+	allowedID, err := federation.ShadowAvatarMedia(ctx, owner.UUID(), remoteMediaID)
+	require.NoError(t, err)
+	require.Equal(t, remoteMediaID, allowedID)
+
+	_, err = federation.ShadowAvatarMedia(ctx, stranger.UUID(), remoteMediaID)
+	require.Error(t, err)
 }
