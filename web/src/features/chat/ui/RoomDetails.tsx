@@ -78,15 +78,6 @@ function RoomDetailsContent({
 		conversation.kind === "room" &&
 		conversation.federation?.federated &&
 		!readOnly;
-	const pat = useMutation({
-		mutationFn: (target: string) =>
-			submitFederationAction(
-				conversation.id,
-				{ kind: "pat", target_id: target },
-				crypto.randomUUID(),
-			),
-		onError: (error) => toast.error(error.message),
-	});
 	useEffect(() => {
 		if (!open) return;
 		setTitle(conversation.title);
@@ -205,17 +196,7 @@ function RoomDetailsContent({
 										</Tag>
 									)}
 									{canPat && member.user.id !== currentUserID && (
-										<Button
-											iconOnly
-											size="sm"
-											variant="ghost"
-											aria-label={`拍一拍 ${member.user.display_name}`}
-											title="拍一拍"
-											disabled={pat.isPending}
-											onClick={() => pat.mutate(member.user.id)}
-										>
-											<Hand {...iconProps(14)} />
-										</Button>
+										<PatMemberButton roomID={conversation.id} member={member} />
 									)}
 									{member.user.federation_id &&
 										conversation.kind === "room" &&
@@ -304,5 +285,35 @@ function RoomDetailsContent({
 				</Button>
 			</div>
 		</>
+	);
+}
+
+interface PatMemberButtonProps {
+	roomID: string;
+	member: ChatMember;
+}
+
+function PatMemberButton({ roomID, member }: PatMemberButtonProps) {
+	const pat = useMutation({
+		mutationFn: () =>
+			submitFederationAction(
+				roomID,
+				{ kind: "pat", target_id: member.user.id },
+				crypto.randomUUID(),
+			),
+		onError: (error) => toast.error(error.message),
+	});
+	return (
+		<Button
+			iconOnly
+			size="sm"
+			variant="ghost"
+			aria-label={`拍一拍 ${member.user.display_name}`}
+			title="拍一拍"
+			disabled={pat.isPending}
+			onClick={() => pat.mutate()}
+		>
+			<Hand {...iconProps(14)} />
+		</Button>
 	);
 }
