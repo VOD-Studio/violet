@@ -44,30 +44,43 @@ func (r *ChatFederationRepository) Messages(ctx context.Context, room uuid.UUID,
 	return page, err
 }
 
-func federationBody(event string, content json.RawMessage, fallback string) (string, error) {
+func federationBody(event string, content json.RawMessage, fallback string) (string, string, error) {
 	var object map[string]json.RawMessage
 	if json.Unmarshal(content, &object) != nil || object == nil {
-		return "", invalidFederationInput
+		return "", "", invalidFederationInput
 	}
 	var body string
 	var media v1.MediaMessageContent
+	msgType := "text"
 	switch event {
-	case v1.EventMessageText, v1.EventMessageMedia, v1.EventExtSticker:
+	case v1.EventExtPat:
+		msgType = "system"
+	case v1.EventMessageText:
 		_ = json.Unmarshal(object["body"], &body)
-		if object["items"] != nil && json.Unmarshal(content, &media) == nil && media.Caption != "" {
-			body = media.Caption
-		}
-		if event == v1.EventExtSticker && len(media.Items) == 0 {
-			if item, ok := federationStickerItem(content); ok {
-				if _, _, isEmoji := appchat.FederationEmojiMediaID(item.MediaID); isEmoji {
-					return "![img:" + item.MediaID + "]", nil
-				}
+	case v1.EventMessageMedia:
+		if json.Unmarshal(content, &media) == nil && hasValidFederatedMedia(media.Items) {
+			// 有效媒体消息按 image 落库；无 caption 时保留空正文，避免把 fallback_text（如「[图片]」）转义成残缺文字混进图片气泡。
+			caption := strings.TrimSpace(media.Caption)
+			if caption == "" {
+				return "", "image", nil
 			}
+			caption = sanitizeFederationText(caption)
+			caption = renderFederationEmojiTokens(caption, media.Items)
+			return shortText(caption, 4000), "image", nil
 		}
+		_ = json.Unmarshal(object["body"], &body)
+	case v1.EventExtSticker:
+		if item, ok := federationStickerItem(content); ok {
+			if _, _, isEmoji := appchat.FederationEmojiMediaID(item.MediaID); isEmoji {
+				return "![img:" + item.MediaID + "]", "image", nil
+			}
+			return "", "image", nil
+		}
+		_ = json.Unmarshal(object["body"], &body)
 	case v1.EventExtPollCreate:
 		var poll appchat.FederationPoll
 		if json.Unmarshal(content, &poll) != nil || strings.TrimSpace(poll.Question) == "" {
-			return "", invalidFederationInput
+			return "", "", invalidFederationInput
 		}
 		body = "[投票] " + poll.Question
 		if poll.Closed {
@@ -80,10 +93,14 @@ func federationBody(event string, content json.RawMessage, fallback string) (str
 	if strings.TrimSpace(body) == "" {
 		body = "[消息]"
 	}
-	// Prevent peer text from being interpreted as a local mention, custom emoji or inline media reference.
-	body = strings.NewReplacer("@(", "@（", "![img:", "［图片：", "[", "［").Replace(body)
+	body = sanitizeFederationText(body)
 	body = renderFederationEmojiTokens(body, media.Items)
-	return shortText(body, 4000), nil
+	return shortText(body, 4000), msgType, nil
+}
+
+// Prevent peer text from being interpreted as a local mention, custom emoji or inline media reference.
+func sanitizeFederationText(body string) string {
+	return strings.NewReplacer("@(", "@（", "![img:", "［图片：", "[", "［").Replace(body)
 }
 
 func (r *ChatFederationRepository) WriteMessage(ctx context.Context, id uuid.UUID, in v1.WriteMessageRequest) (v1.MessageRecord, []chat.Event, error) {
@@ -92,7 +109,7 @@ func (r *ChatFederationRepository) WriteMessage(ctx context.Context, id uuid.UUI
 	if in.FederationID == "" || in.Seq <= 0 || in.EventType == "" {
 		return record, nil, invalidFederationInput
 	}
-	body, err := federationBody(in.EventType, in.Content, in.FallbackText)
+	body, msgType, err := federationBody(in.EventType, in.Content, in.FallbackText)
 	if err != nil {
 		return record, nil, err
 	}
@@ -123,17 +140,16 @@ func (r *ChatFederationRepository) WriteMessage(ctx context.Context, id uuid.UUI
 			return err
 		}
 		var mentioned []string
-		if in.EventType == v1.EventMessageText || in.EventType == v1.EventMessageMedia {
+		if body != "" && (in.EventType == v1.EventMessageText || in.EventType == v1.EventMessageMedia) {
 			body, mentioned, err = r.localizeFederationMentions(tx, id, body)
 			if err != nil {
 				return err
 			}
 		}
 		// Use the holder's apply order for the local timeline. The sender controls origin_ts.
-		message := model.ChatMessage{ID: uuid.New(), ConversationID: id, SenderID: sender, MessageType: "text",
-			Content: body, IdempotencyKey: uuid.NewString(), ReplyToID: reply, CreatedAt: time.Now().UTC()}
-		if in.EventType == v1.EventExtPat {
-			message.MessageType = "system"
+		message := model.ChatMessage{
+			ID: uuid.New(), ConversationID: id, SenderID: sender, MessageType: msgType,
+			Content: body, IdempotencyKey: uuid.NewString(), ReplyToID: reply, CreatedAt: time.Now().UTC(),
 		}
 		if err := tx.Create(&message).Error; err != nil {
 			return err
@@ -208,7 +224,8 @@ func (r *ChatFederationRepository) Redact(ctx context.Context, room uuid.UUID, a
 }
 
 func (r *ChatFederationRepository) mutateFederatedMessage(ctx context.Context, room uuid.UUID, address, event, sender string,
-	seq int64, content json.RawMessage, fallback string, redact bool) (v1.MessageRecord, []chat.Event, error) {
+	seq int64, content json.RawMessage, fallback string, redact bool,
+) (v1.MessageRecord, []chat.Event, error) {
 	var record v1.MessageRecord
 	var events []chat.Event
 	if seq <= 0 || !userAddress.MatchString(sender) {
@@ -258,12 +275,13 @@ func (r *ChatFederationRepository) mutateFederatedMessage(ctx context.Context, r
 			}
 		}
 		body := ""
+		msgType := "text"
 		if !redact {
-			body, err = federationBody(record.EventType, content, fallback)
+			body, msgType, err = federationBody(record.EventType, content, fallback)
 			if err != nil {
 				return err
 			}
-			if record.SenderFederationID != "" && (record.EventType == v1.EventMessageText ||
+			if body != "" && record.SenderFederationID != "" && (record.EventType == v1.EventMessageText ||
 				record.EventType == v1.EventMessageMedia || record.EventType == v1.EventExtSticker) {
 				body, _, err = r.localizeFederationMentions(tx, room, body)
 				if err != nil {
@@ -284,7 +302,7 @@ func (r *ChatFederationRepository) mutateFederatedMessage(ctx context.Context, r
 			return err
 		}
 		eventType := chat.EventMessageUpdated
-		updates := map[string]any{"content": body, "edited_at": time.Now().UTC()}
+		updates := map[string]any{"message_type": msgType, "content": body, "edited_at": time.Now().UTC()}
 		if redact {
 			eventType = chat.EventMessageDeleted
 			updates = map[string]any{"content": "", "deleted_at": time.Now().UTC(), "shared_tweet_id": nil, "music_share": nil}

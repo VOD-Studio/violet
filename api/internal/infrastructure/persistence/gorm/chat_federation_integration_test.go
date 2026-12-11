@@ -2,6 +2,7 @@ package gorm
 
 import (
 	"context"
+	"encoding/json"
 	"net/http/httptest"
 	"testing"
 	"time"
@@ -25,8 +26,10 @@ func TestChatFederationAdapterConformance(t *testing.T) {
 	room := uuid.New()
 	require.NoError(t, db.Create(&model.ChatConversation{ID: room, Kind: "room", Title: "联邦验收", OwnerID: actor}).Error)
 	require.NoError(t, db.Create(&model.ChatConversationMember{ConversationID: room, UserID: actor, Role: "owner"}).Error)
-	message := model.ChatMessage{ID: uuid.New(), ConversationID: room, SenderID: actor, MessageType: "text",
-		Content: "待定序的本站消息", IdempotencyKey: uuid.NewString()}
+	message := model.ChatMessage{
+		ID: uuid.New(), ConversationID: room, SenderID: actor, MessageType: "text",
+		Content: "待定序的本站消息", IdempotencyKey: uuid.NewString(),
+	}
 	require.NoError(t, db.Create(&message).Error)
 
 	const secret = "kizuna-local-conformance-test-secret"
@@ -71,8 +74,10 @@ func TestChatFederationAccountDeletionAfterLeaving(t *testing.T) {
 	member, err := chat.NewMember(room.ID(), formerMember, chat.MemberMember, time.Now())
 	require.NoError(t, err)
 	require.NoError(t, rooms.SaveConversation(ctx, room, []*chat.Member{roomOwner, member}))
-	_, err = federation.Enable(ctx, room.ID().UUID(), v1.EnableFederationRequest{ActorLocalUserID: owner.String(),
-		FederationRoomID: "01J9Z8FORMERMEMBER@site-a.example", OwnerDomain: domain, Role: v1.FederationRoleOwner})
+	_, err = federation.Enable(ctx, room.ID().UUID(), v1.EnableFederationRequest{
+		ActorLocalUserID: owner.String(),
+		FederationRoomID: "01J9Z8FORMERMEMBER@site-a.example", OwnerDomain: domain, Role: v1.FederationRoleOwner,
+	})
 	require.NoError(t, err)
 	require.NoError(t, rooms.LeaveMember(chat.WithFederationActor(ctx, formerMember), room.ID(), formerMember, time.Now()))
 
@@ -264,4 +269,94 @@ func TestChatFederationRichActionSerializesOutboxCursor(t *testing.T) {
 	require.Equal(t, roomA.String(), after.Events[0].LocalRoomID)
 	require.Equal(t, v1.EventExtPollCreate, after.Events[1].EventType)
 	require.Equal(t, roomB.String(), after.Events[1].LocalRoomID)
+}
+
+func TestChatFederationMediaBodyMentionsAndReactions(t *testing.T) {
+	db := setupIntegrationDB(t)
+	ctx := context.Background()
+	owner := preseedAuthor(t, db)
+	const domain = "site-a.example"
+	rooms := NewChatRepository(db)
+	federation := NewChatFederationRepository(db, domain)
+
+	room, err := chat.NewConversation(chat.ConversationRoom, owner, "联邦互通验收", time.Now())
+	require.NoError(t, err)
+	roomOwner, err := chat.NewMember(room.ID(), owner, chat.MemberOwner, time.Now())
+	require.NoError(t, err)
+	require.NoError(t, rooms.SaveConversation(ctx, room, []*chat.Member{roomOwner}))
+	_, err = federation.Enable(ctx, room.ID().UUID(), v1.EnableFederationRequest{
+		ActorLocalUserID: owner.String(),
+		FederationRoomID: "01J9Z8INTEROP@site-a.example",
+		OwnerDomain:      domain,
+		Role:             v1.FederationRoleOwner,
+	})
+	require.NoError(t, err)
+
+	shadow, err := federation.UpsertShadow(ctx, v1.UpsertShadowUserRequest{
+		FederationID: "1@lxq.info",
+		DisplayName:  "我为超管",
+	})
+	require.NoError(t, err)
+	_, _, err = federation.ChangeMember(ctx, room.ID().UUID(), "1@lxq.info", v1.MemberChangeRequest{
+		EventFederationID: "01J9Z8JOINLXQ@site-a.example",
+		Action:            v1.MemberActionJoin,
+		Role:              v1.MemberRoleMember,
+		Seq:               1,
+	})
+	require.NoError(t, err)
+
+	// 1. 对端纯图片消息入站应存为 image 且不带转义后的「［图片]」文案。
+	mediaRec, _, err := federation.WriteMessage(ctx, room.ID().UUID(), v1.WriteMessageRequest{
+		FederationID:       "01J9Z8PEERIMG@lxq.info",
+		Seq:                2,
+		SenderFederationID: "1@lxq.info",
+		EventType:          v1.EventMessageMedia,
+		Content:            json.RawMessage(`{"items":[{"media_id":"lxq-4dc485ed-925b-4366-ba40-c0cfc8ee123d@lxq.info","mime_type":"image/png","size":40738}]}`),
+		FallbackText:       "[图片]",
+	})
+	require.NoError(t, err)
+	storedMedia, err := rooms.FindMessage(ctx, room.ID(), shared.MustParseID(mediaRec.LocalMessageID))
+	require.NoError(t, err)
+	require.Equal(t, chat.MessageImage, storedMedia.Type())
+	require.Empty(t, storedMedia.Content())
+
+	before, err := federation.Outbox(ctx, "", 50, 0)
+	require.NoError(t, err)
+
+	// 2. 出站 @远端影子用户与 @全体成员 应转为人类可读的 @显示名，不得输出非标 <@1@lxq.info> 或 remote_*。
+	var shadowUsername string
+	require.NoError(t, db.Raw("SELECT username FROM users WHERE id = ?", shadow.LocalUserID).Scan(&shadowUsername).Error)
+	mentionText := "@(" + shadowUsername + ":" + shadow.LocalUserID + ") @(all:all) 看一下"
+	mentionMsg, err := chat.NewTextMessage(room.ID(), owner, mentionText, "mention-outbox", time.Now(), nil)
+	require.NoError(t, err)
+	_, err = rooms.SaveMessage(ctx, mentionMsg, []shared.ID{owner}, nil)
+	require.NoError(t, err)
+
+	// 3. 出站表情回应应携带非空 fallback_text，避免被 Kizuna 拒收进死信队列。
+	var emojiID int32
+	require.NoError(t, db.Raw("SELECT id FROM emojis WHERE url LIKE '/emoji-defaults/%.svg' ORDER BY id LIMIT 1").Scan(&emojiID).Error)
+	require.NotZero(t, emojiID)
+	require.NoError(t, db.Exec(
+		"INSERT INTO chat_message_reactions (message_id, user_id, emoji_id) VALUES (?, ?, ?)",
+		mediaRec.LocalMessageID, owner.UUID(), emojiID,
+	).Error)
+	require.NoError(t, db.Exec(
+		"DELETE FROM chat_message_reactions WHERE message_id = ? AND user_id = ? AND emoji_id = ?",
+		mediaRec.LocalMessageID, owner.UUID(), emojiID,
+	).Error)
+
+	outbox, err := federation.Outbox(ctx, before.NextCursor, 50, 0)
+	require.NoError(t, err)
+	require.Len(t, outbox.Events, 3)
+
+	require.Equal(t, v1.EventMessageText, outbox.Events[0].EventType)
+	require.Equal(t, "@我为超管 @所有人 看一下", outbox.Events[0].FallbackText)
+	var payload v1.TextMessageContent
+	require.NoError(t, json.Unmarshal(outbox.Events[0].Payload, &payload))
+	require.Equal(t, "@我为超管 @所有人 看一下", payload.Body)
+
+	require.Equal(t, v1.EventExtReactionSet, outbox.Events[1].EventType)
+	require.NotEmpty(t, outbox.Events[1].FallbackText)
+	require.Equal(t, v1.EventExtReactionSet, outbox.Events[2].EventType)
+	require.NotEmpty(t, outbox.Events[2].FallbackText)
 }

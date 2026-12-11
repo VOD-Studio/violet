@@ -88,6 +88,15 @@ func validFederatedImage(item v1.MediaItem) bool {
 	return userAddress.MatchString(item.MediaID) && appchat.FederationImageMIME(item.MimeType)
 }
 
+func hasValidFederatedMedia(items []v1.MediaItem) bool {
+	for _, item := range items[:min(len(items), maxFederationMediaItems)] {
+		if validFederatedImage(item) && item.Size > 0 && item.Size <= maxFederationImageSize {
+			return true
+		}
+	}
+	return false
+}
+
 func federationStickerItem(content json.RawMessage) (v1.MediaItem, bool) {
 	var sticker v1.StickerContent
 	if json.Unmarshal(content, &sticker) != nil {
