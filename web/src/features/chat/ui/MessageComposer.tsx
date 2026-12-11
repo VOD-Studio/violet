@@ -6,8 +6,9 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 	iconProps,
+	Segmented,
 } from "@violet/ui";
-import { Plus, Reply, Send, X } from "lucide-react";
+import { Images, Plus, Reply, Send, X } from "lucide-react";
 import { useRef } from "react";
 import { type UseMessageComposerOptions, useMessageComposer } from "../hooks/use-message-composer";
 import { ChatRichInput } from "./ChatRichInput";
@@ -54,33 +55,57 @@ export function MessageComposer({
 					<ChatRichInput
 						inputClassName="min-h-10 py-2 text-[15px] leading-6"
 						inlineHeader={
-							replyTarget && (
-								<div className="flex items-center gap-2 border-b border-border px-3 py-1.5">
-									<Reply className="size-3.5 shrink-0 text-muted-foreground" />
-									<div className="flex min-w-0 flex-1 items-baseline gap-2 text-xs">
-										<span className="max-w-1/2 shrink-0 truncate font-semibold text-primary">
-											回复{" "}
-											{replyTarget.sender.display_name ||
-												replyTarget.sender.username}
-										</span>
-										<span className="truncate text-muted-foreground">
-											{stripPlaceholdersForPreview(
-												replyTarget.content ?? "",
-											).trim() ||
-												(replyTarget.type === "image"
-													? "图片消息"
-													: "文本消息")}
-										</span>
-									</div>
-									<Button
-										aria-label="取消回复"
-										iconOnly
-										onClick={onCancelReply}
-										size="sm"
-										variant="ghost"
-									>
-										<X {...iconProps(14)} />
-									</Button>
+							(replyTarget || composer.canChooseImageSendMode) && (
+								<div className="divide-y divide-border border-b border-border">
+									{replyTarget && (
+										<div className="flex items-center gap-2 px-3 py-1.5">
+											<Reply className="size-3.5 shrink-0 text-muted-foreground" />
+											<div className="flex min-w-0 flex-1 items-baseline gap-2 text-xs">
+												<span className="max-w-1/2 shrink-0 truncate font-semibold text-primary">
+													回复{" "}
+													{replyTarget.sender.display_name ||
+														replyTarget.sender.username}
+												</span>
+												<span className="truncate text-muted-foreground">
+													{stripPlaceholdersForPreview(
+														replyTarget.content ?? "",
+													).trim() ||
+														(replyTarget.type === "image"
+															? "图片消息"
+															: "文本消息")}
+												</span>
+											</div>
+											<Button
+												aria-label="取消回复"
+												iconOnly
+												onClick={onCancelReply}
+												size="sm"
+												variant="ghost"
+											>
+												<X {...iconProps(14)} />
+											</Button>
+										</div>
+									)}
+									{composer.canChooseImageSendMode && (
+										<div className="flex items-center justify-between gap-2 px-3 py-1.5">
+											<div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+												<Images className="size-3.5 shrink-0" />
+												<span className="truncate">
+													已选 {composer.imageCount} 张图片
+												</span>
+											</div>
+											<Segmented
+												aria-label="多图发送方式"
+												size="sm"
+												value={composer.imageSendMode}
+												onValueChange={composer.setImageSendMode}
+												segments={[
+													{ value: "merged", label: "合并发送" },
+													{ value: "separate", label: "单独发送" },
+												]}
+											/>
+										</div>
+									)}
 								</div>
 							)
 						}
@@ -88,6 +113,7 @@ export function MessageComposer({
 						value={composer.content}
 						initialImageUploads={composer.images}
 						onChange={composer.onContentChange}
+						onInstantEmoji={composer.sendInstantEmoji}
 						onSubmit={composer.sendMessage}
 						onSlashQueryChange={commands.onQueryChange}
 						onSlashKeyDown={commands.onKeyDown}

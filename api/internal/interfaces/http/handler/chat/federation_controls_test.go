@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	v1 "github.com/VOD-Studio/kizuna/adapter/v1"
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
@@ -24,6 +25,8 @@ type memoryFederationPrivacyStore struct {
 	appchat.FederationStore
 	mu      sync.Mutex
 	privacy map[uuid.UUID]v1.UserPrivacySettings
+	avatars map[string]uuid.UUID
+	media   map[string]appchat.FederationMediaFile
 }
 
 func (s *memoryFederationPrivacyStore) LocalUser(_ context.Context, id uuid.UUID) (v1.LocalUser, error) {
@@ -59,6 +62,20 @@ func (s *memoryFederationPrivacyStore) UpdatePrivacy(_ context.Context, id uuid.
 	}
 	s.privacy[id] = privacy
 	return nil
+}
+
+func (s *memoryFederationPrivacyStore) ShadowAvatarMedia(_ context.Context, viewer uuid.UUID, mediaID string) (string, error) {
+	if allowed, ok := s.avatars[mediaID]; ok && allowed == viewer {
+		return mediaID, nil
+	}
+	return "", appchat.FederationError{Status: http.StatusNotFound, Code: v1.ErrorCodeNotFound}
+}
+
+func (s *memoryFederationPrivacyStore) LocalMedia(_ context.Context, id string) (appchat.FederationMediaFile, error) {
+	if file, ok := s.media[id]; ok {
+		return file, nil
+	}
+	return appchat.FederationMediaFile{}, appchat.FederationError{Status: http.StatusNotFound, Code: v1.ErrorCodeNotFound}
 }
 
 func TestFederationSettingsPresenceSharingWithdrawsAndRenewsLease(t *testing.T) {
@@ -186,4 +203,50 @@ func TestFederationSettingsPresenceSharingWithdrawsAndRenewsLease(t *testing.T) 
 	mu.Lock()
 	require.Empty(t, received)
 	mu.Unlock()
+}
+
+func TestServeFederatedAvatarAndLocalAvatarAdapter(t *testing.T) {
+	const secret = "test-avatar-secret"
+	const mediaID = "avatar-137-f07ba8b6dbc03c6480263d895a25b0a6@lxq.info"
+	viewer := shared.NewID()
+	stranger := shared.NewID()
+	pngBytes := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 0}
+
+	var gotPath, gotExp, gotSig string
+	sidecar := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		gotExp = r.URL.Query().Get("exp")
+		gotSig = r.URL.Query().Get("sig")
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(pngBytes)
+	}))
+	defer sidecar.Close()
+
+	store := &memoryFederationPrivacyStore{
+		avatars: map[string]uuid.UUID{mediaID: viewer.UUID()},
+	}
+	handler := NewHandler(nil)
+	handler.WithFederation(store, sidecar.URL, secret, "local.example")
+	router := chi.NewRouter()
+	handler.RegisterFederationControls(router, func(next http.Handler) http.Handler { return next })
+
+	// 1. 授权成员读取远端影子用户头像：重签请求边车并透传图片字节流。
+	req := httptest.NewRequest(http.MethodGet, "/federation/avatars/"+mediaID, nil)
+	req = req.WithContext(context.WithValue(req.Context(), middleware.UserIDKey, viewer.String()))
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Equal(t, "image/png", rec.Header().Get("Content-Type"))
+	require.Equal(t, "private, max-age=300", rec.Header().Get("Cache-Control"))
+	require.Equal(t, pngBytes, rec.Body.Bytes())
+	require.Equal(t, "/local/v1/media/"+mediaID, gotPath)
+	require.NotEmpty(t, gotExp)
+	require.NotEmpty(t, gotSig)
+
+	// 2. 非同室陌生人请求返回 404，防止任意 mediaID 探测。
+	reqDenied := httptest.NewRequest(http.MethodGet, "/federation/avatars/"+mediaID, nil)
+	reqDenied = reqDenied.WithContext(context.WithValue(reqDenied.Context(), middleware.UserIDKey, stranger.String()))
+	recDenied := httptest.NewRecorder()
+	router.ServeHTTP(recDenied, reqDenied)
+	require.Equal(t, http.StatusNotFound, recDenied.Code)
 }

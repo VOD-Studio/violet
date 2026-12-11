@@ -23,9 +23,8 @@ export interface PhotoStackCardProps {
 	state: "current" | "left" | "right";
 	/** 后置深度，顶卡为 0。 */
 	depth: number;
-	/** 仅顶卡提供点击回调，后置卡保持不可交互。 */
+	/** 顶卡与两侧露边后卡提供点击回调，深层后卡保持不可交互。 */
 	onClick?: MouseEventHandler<HTMLButtonElement>;
-	/** 覆盖图片的原生加载策略。 */
 	loading?: "eager" | "lazy";
 }
 export function PhotoStackCard({
@@ -45,7 +44,11 @@ export function PhotoStackCard({
 	return (
 		<motion.button
 			type="button"
-			className="absolute left-[4%] top-0 h-full w-[92%] rounded-lg border border-edge-hairline bg-background shadow-md"
+			className={
+				state !== "current" && onClick
+					? "absolute left-[4%] top-0 h-full w-[92%] cursor-pointer rounded-lg border border-edge-hairline bg-background shadow-md"
+					: "absolute left-[4%] top-0 h-full w-[92%] rounded-lg border border-edge-hairline bg-background shadow-md"
+			}
 			style={{
 				x,
 				y,

@@ -15,7 +15,7 @@ import { useConversationScroll } from "../hooks/useConversationScroll";
 import { panelAppearanceUserIDs } from "../lib/appearance-users";
 import { conversationLabel } from "../lib/conversation";
 import { retryChatMessage, useChatOutbox } from "../model/chat-outbox";
-import type { ChatConversation, ChatMessage, ChatUser } from "../model/types";
+import type { ChatConversation, ChatMedia, ChatMessage, ChatUser } from "../model/types";
 import { ChatAppearanceProvider } from "./appearance/ChatAppearanceProvider";
 import { useChatBackground } from "./appearance/useChatBackground";
 import type { ChatMessageContentProps } from "./ChatMessageContent";
@@ -85,6 +85,27 @@ export function ConversationPanel({
 			const height = media.height ?? (isOriginal ? image.naturalHeight : 0);
 			setPreviewNaturalSize(width > 0 && height > 0 ? { w: width, h: height } : null);
 			imagePreview.openPreview([media.url], 0, trigger, [media.thumbnail || media.url]);
+		},
+		[imagePreview.openPreview],
+	);
+	const handleImages = useCallback(
+		(medias: readonly ChatMedia[], index: number, trigger: HTMLElement | null) => {
+			const current = medias[index];
+			if (!current) return;
+			const image = trigger?.querySelector("img");
+			const isOriginal =
+				image &&
+				new URL(image.currentSrc || image.src, document.baseURI).href ===
+					new URL(current.url, document.baseURI).href;
+			const width = current.width ?? (isOriginal ? image.naturalWidth : 0);
+			const height = current.height ?? (isOriginal ? image.naturalHeight : 0);
+			setPreviewNaturalSize(width > 0 && height > 0 ? { w: width, h: height } : null);
+			imagePreview.openPreview(
+				medias.map((item) => item.url),
+				index,
+				trigger ?? undefined,
+				medias.map((item) => item.thumbnail || item.url),
+			);
 		},
 		[imagePreview.openPreview],
 	);
@@ -173,6 +194,7 @@ export function ConversationPanel({
 						})
 				: undefined,
 		onImage: handleImage,
+		onImages: handleImages,
 		onMention: handleMention,
 		onReply:
 			message.type !== "system" && !message.is_deleted && !pendingByID.has(message.id)

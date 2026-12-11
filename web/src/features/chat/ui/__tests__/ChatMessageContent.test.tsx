@@ -213,6 +213,28 @@ describe("ChatMessageContent", () => {
 		expect(container.textContent).not.toContain("![img:other]");
 		expect(container.textContent).toContain("文字");
 	});
+
+	it("含 @domain 或下划线的联邦媒体占位符不被自动链接或强调拆分", () => {
+		const media = {
+			id: "lxq_a_b-4dc485ed@lxq.info",
+			url: "/api/v1/chat/conversations/c1/messages/m1/federated-media/lxq_a_b-4dc485ed%40lxq.info",
+			mime_type: "image/png",
+			size: 40738,
+		};
+		const { container } = render(
+			<ChatMessageContent
+				content="![img:lxq_a_b-4dc485ed@lxq.info]配文 `![img:code@lxq.info]` ![img:alt@lxq.info](https://evil.example/a.png)"
+				inlineMedia={[media]}
+			/>,
+		);
+		const imgs = container.querySelectorAll("img");
+		expect(imgs).toHaveLength(1);
+		expect(imgs[0]?.getAttribute("src")).toBe(media.url);
+		expect(container.querySelector('a[href^="mailto:"]')).toBeNull();
+		expect(container.querySelector("code")?.textContent).toBe("![img:code@lxq.info]");
+		const link = container.querySelector("a");
+		expect(link?.getAttribute("href")).toBe("https://evil.example/a.png");
+	});
 });
 
 describe("ChatMessageContent 全体提及", () => {

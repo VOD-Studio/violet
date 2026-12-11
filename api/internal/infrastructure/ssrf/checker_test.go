@@ -74,11 +74,11 @@ func TestIsPrivateIP_AcceptsPublicAddresses(t *testing.T) {
 
 func TestIsPrivateIP_RejectsIPv6Private(t *testing.T) {
 	cases := []string{
-		"::1",       // loopback
-		"fe80::1",   // link-local
-		"fc00::1",   // ULA fc00::/7
-		"fd00::1",   // ULA fc00::/7（fd00 属于 fc00::/7）
-		"ff02::1",   // 多播
+		"::1",     // loopback
+		"fe80::1", // link-local
+		"fc00::1", // ULA fc00::/7
+		"fd00::1", // ULA fc00::/7（fd00 属于 fc00::/7）
+		"ff02::1", // 多播
 	}
 	for _, ip := range cases {
 		parsed := net.ParseIP(ip)
@@ -146,4 +146,28 @@ func TestLimitBody_BoundaryExactlyAtLimit(t *testing.T) {
 	got, err := io.ReadAll(limited)
 	require.NoError(t, err, "正好等于上限应成功")
 	assert.Equal(t, payload, string(got))
+}
+
+func TestDialCheckedIPs_FallsBackToNextPublicIP(t *testing.T) {
+	c1, c2 := net.Pipe()
+	defer c1.Close()
+	defer c2.Close()
+
+	var tried []string
+	conn, err := dialCheckedIPs(
+		context.Background(),
+		"tcp",
+		"443",
+		[]net.IP{net.ParseIP("198.51.100.1"), net.ParseIP("203.0.113.2")},
+		func(_ context.Context, _, addr string) (net.Conn, error) {
+			tried = append(tried, addr)
+			if addr == "198.51.100.1:443" {
+				return nil, net.ErrClosed
+			}
+			return c1, nil
+		},
+	)
+	require.NoError(t, err)
+	assert.Equal(t, c1, conn)
+	assert.Equal(t, []string{"198.51.100.1:443", "203.0.113.2:443"}, tried)
 }

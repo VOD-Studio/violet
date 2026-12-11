@@ -167,12 +167,32 @@ func NewSafeTransport() *http.Transport {
 			if err := checkIPs(host, ips); err != nil {
 				return nil, err
 			}
-			// 全部 IP 已通过私网校验，拨任一结果均安全，取第一个
-			target := ips[0].String()
-			if port != "" {
-				target = net.JoinHostPort(target, port)
-			}
-			return dialer.DialContext(ctx, network, target)
+			return dialCheckedIPs(ctx, network, port, ips, dialer.DialContext)
 		},
 	}
+}
+
+// dialCheckedIPs 依次尝试所有已通过私网校验的 IP，避免首个地址不可达导致整次请求失败。
+func dialCheckedIPs(
+	ctx context.Context,
+	network, port string,
+	ips []net.IP,
+	dialFn func(ctx context.Context, network, addr string) (net.Conn, error),
+) (net.Conn, error) {
+	var lastErr error
+	for _, ip := range ips {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		target := ip.String()
+		if port != "" {
+			target = net.JoinHostPort(target, port)
+		}
+		conn, err := dialFn(ctx, network, target)
+		if err == nil {
+			return conn, nil
+		}
+		lastErr = err
+	}
+	return nil, lastErr
 }

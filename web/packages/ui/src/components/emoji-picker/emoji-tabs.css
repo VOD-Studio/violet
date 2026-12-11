@@ -19,6 +19,10 @@
 		scrollbar-width: none;
 	}
 
+	.v-emoji-picker__strip::-webkit-scrollbar {
+		display: none;
+	}
+
 	.v-emoji-picker__tab {
 		display: inline-flex;
 		flex: none;

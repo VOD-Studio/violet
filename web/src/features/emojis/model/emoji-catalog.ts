@@ -4,8 +4,6 @@ import type { MineCustomEmojis } from "@features/customemoji/model/types";
 
 const TEXT_GROUP_TYPE = 1;
 const LARGE_EMOJI_SIZE = 2;
-const MEMBER_EMOJI_TYPE = 2;
-const PURCHASED_EMOJI_TYPE = 3;
 const TEXT_EMOJI_TYPE = 4;
 
 /** 公开分组保持统一密度，最近使用可混合三种密度。 */
@@ -75,14 +73,18 @@ export function getEmojiGroupDensity(group: EmojiGroup): EmojiDensity {
 	return "small";
 }
 
-/** 预览说明与实际选择使用同一可用性规则。 */
-export function getEmojiUnavailableReason(emoji: Emoji): string | undefined {
-	switch (emoji.meta?.type) {
-		case MEMBER_EMOJI_TYPE:
-			return "会员专属表情，当前不可用";
-		case PURCHASED_EMOJI_TYPE:
-			return "购买后可用";
-		default:
-			return undefined;
+/**
+ * 表情在当前站点是否被禁用。
+ * 导入本站的 B 站表情包不再继承 B 站原站的会员/购买锁定，启用分组内的表情全员可用。
+ */
+export function getEmojiUnavailableReason(_emoji: Emoji): string | undefined {
+	return undefined;
+}
+
+/** 自定义表情与 size=2 的大表情按贴纸语义处理（聊天中点击即发、无气泡大图展示）。 */
+export function isStickerEmoji(emoji: Emoji): boolean {
+	if (emoji.meta?.type === TEXT_EMOJI_TYPE) {
+		return false;
 	}
+	return Boolean(emoji.custom_emoji_id) || emoji.meta?.size === LARGE_EMOJI_SIZE;
 }

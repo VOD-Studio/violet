@@ -102,3 +102,30 @@ test("提及标签可退格删除并保留相邻文字", async ({ page }) => {
 	await expect(editor).toContainText("@林间");
 	await expect(editor).toContainText("保留");
 });
+
+test("退格删空提及后再点击成员名不会产生上方空行，且 Shift+Enter 仍可换行", async ({ page }) => {
+	await prepareChat(page);
+	const editor = page.getByRole("textbox", { name: "消息内容" });
+	const shell = page.locator('[data-slot="rich-text-input"]');
+	const initialBox = await shell.boundingBox();
+	if (!initialBox) throw new Error("缺少输入区");
+
+	const mentionButton = page.getByRole("button", { name: "提及 林间" }).last();
+	await mentionButton.click();
+	await expect(editor).toContainText("@林间");
+	await editor.press("Backspace");
+	await expect(editor).toBeEmpty();
+
+	await mentionButton.click();
+	await expect(editor).toContainText("@林间");
+	expect(await editor.locator("br").count()).toBe(0);
+	const afterBox = await shell.boundingBox();
+	if (!afterBox) throw new Error("缺少输入区");
+	expect(Math.abs(afterBox.height - initialBox.height)).toBeLessThanOrEqual(1);
+
+	await editor.press("Shift+Enter");
+	await editor.type("第二行");
+	const multilineBox = await shell.boundingBox();
+	if (!multilineBox) throw new Error("缺少输入区");
+	expect(multilineBox.height).toBeGreaterThan(initialBox.height + 16);
+});

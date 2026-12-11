@@ -3,10 +3,12 @@
  * 只放跨页面共享的基础规则；组件专属样式归组件旁的 CSS Module。
  */
 
-/* thin 不保证覆盖模式；文档使用 DocumentScrollbar 避免原生滚动条占宽。 */
-* {
-	scrollbar-width: thin;
-	scrollbar-color: color-mix(in oklch, var(--muted-foreground), transparent 60%) transparent;
+@layer base {
+	/* thin 不保证覆盖模式；放在 base 层避免压过 @layer components 里的 scrollbar-width: none。 */
+	* {
+		scrollbar-width: thin;
+		scrollbar-color: color-mix(in oklch, var(--muted-foreground), transparent 60%) transparent;
+	}
 }
 
 ::selection {

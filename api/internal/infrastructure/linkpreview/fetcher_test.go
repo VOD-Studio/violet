@@ -139,3 +139,35 @@ func TestFetcher_HugeBodyRejected(t *testing.T) {
 		t.Error("超过 2MiB 的响应应被拒绝")
 	}
 }
+
+func TestFetcher_StopsAfterHeadWithoutDownloadingHugeBody(t *testing.T) {
+	// 模拟类似 B 站的巨型 SSR 页面：</head> 之后的 <body> 阻塞不发数据且远超 2MiB，
+	// 抓取器读到 </head> 应立即返回元信息而不等待正文结束。
+	bodyBlocked := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte(`<!doctype html><html><head>
+			<meta property="og:title" content="长页面标题">
+			<meta property="og:site_name" content="B站">
+		</head><body>`))
+		if flusher, ok := w.(http.Flusher); ok {
+			flusher.Flush()
+		}
+		select {
+		case <-r.Context().Done():
+		case <-bodyBlocked:
+		}
+	}))
+	defer func() {
+		close(bodyBlocked)
+		srv.Close()
+	}()
+
+	meta, err := testFetcher().Fetch(context.Background(), srv.URL)
+	if err != nil {
+		t.Fatalf("Fetch should finish after </head>: %v", err)
+	}
+	if meta.Title != "长页面标题" || meta.SiteName != "B站" {
+		t.Fatalf("unexpected meta: %+v", meta)
+	}
+}

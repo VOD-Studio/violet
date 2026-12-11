@@ -4,7 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"net/url"
+	"os"
+	"path"
 	"regexp"
+	"sort"
 	"strings"
 
 	v1 "github.com/VOD-Studio/kizuna/adapter/v1"
@@ -12,10 +17,13 @@ import (
 	"gorm.io/gorm"
 
 	appchat "violet-api/internal/application/chat"
+	appmedia "violet-api/internal/application/media"
 )
 
-const maxFederationMediaItems = 12
-const maxFederationImageSize = 10 << 20
+const (
+	maxFederationMediaItems = 12
+	maxFederationImageSize  = 10 << 20
+)
 
 func (r *ChatFederationRepository) LocalMedia(ctx context.Context, id string) (appchat.FederationMediaFile, error) {
 	var file appchat.FederationMediaFile
@@ -28,6 +36,11 @@ func (r *ChatFederationRepository) LocalMedia(ctx context.Context, id string) (a
 			Where("e.media_id = ?", id).Take(&file).Error
 		file.UploadRelative = true
 		return file, federationError(err)
+	}
+	if !strings.Contains(id, "@") {
+		if userID, ok := appchat.ParseFederationAvatarMediaID(id); ok {
+			return r.localAvatarMedia(ctx, userID)
+		}
 	}
 	fileID, err := federationID(id)
 	if err != nil {
@@ -88,6 +101,15 @@ func validFederatedImage(item v1.MediaItem) bool {
 	return userAddress.MatchString(item.MediaID) && appchat.FederationImageMIME(item.MimeType)
 }
 
+func hasValidFederatedMedia(items []v1.MediaItem) bool {
+	for _, item := range items[:min(len(items), maxFederationMediaItems)] {
+		if validFederatedImage(item) && item.Size > 0 && item.Size <= maxFederationImageSize {
+			return true
+		}
+	}
+	return false
+}
+
 func federationStickerItem(content json.RawMessage) (v1.MediaItem, bool) {
 	var sticker v1.StickerContent
 	if json.Unmarshal(content, &sticker) != nil {
@@ -100,22 +122,176 @@ func federationStickerItem(content json.RawMessage) (v1.MediaItem, bool) {
 var federationEmojiMarker = regexp.MustCompile(`:violet\.((?:emoji|sticker)-[0-9a-f-]{36}):`)
 
 // Restore inline placement only for emoji IDs declared in the media payload.
+// Supports both legacy :violet.(emoji|sticker)-<uuid>: markers and standard :<alt>: tokens.
 func renderFederationEmojiTokens(body string, items []v1.MediaItem) string {
-	if len(items) == 0 || !strings.Contains(body, ":violet.") {
+	if len(items) == 0 || !strings.Contains(body, ":") {
 		return body
 	}
 	ids := make(map[string]string, len(items))
+	altToAddress := make(map[string]string, len(items))
 	for _, item := range items[:min(len(items), maxFederationMediaItems)] {
 		if id, _, ok := appchat.FederationEmojiMediaID(item.MediaID); ok && validFederatedImage(item) &&
 			item.Size > 0 && item.Size <= maxFederationImageSize {
 			ids[id] = item.MediaID
+			alt := strings.TrimSpace(sanitizeFederationText(item.Alt))
+			if alt != "" && !strings.ContainsAny(alt, ":\r\n") {
+				if _, exists := altToAddress[alt]; !exists {
+					altToAddress[alt] = item.MediaID
+				}
+			}
 		}
 	}
-	return federationEmojiMarker.ReplaceAllStringFunc(body, func(marker string) string {
-		id := strings.TrimSuffix(strings.TrimPrefix(marker, ":violet."), ":")
-		if address := ids[id]; address != "" {
-			return "![img:" + address + "]"
+	if strings.Contains(body, ":violet.") {
+		body = federationEmojiMarker.ReplaceAllStringFunc(body, func(marker string) string {
+			id := strings.TrimSuffix(strings.TrimPrefix(marker, ":violet."), ":")
+			if address := ids[id]; address != "" {
+				return "![img:" + address + "]"
+			}
+			return marker
+		})
+	}
+	if len(altToAddress) == 0 {
+		return body
+	}
+	alts := make([]string, 0, len(altToAddress))
+	for alt := range altToAddress {
+		alts = append(alts, alt)
+	}
+	sort.Slice(alts, func(i, j int) bool {
+		if len(alts[i]) != len(alts[j]) {
+			return len(alts[i]) > len(alts[j])
 		}
-		return marker
+		return alts[i] < alts[j]
 	})
+	pairs := make([]string, 0, len(alts)*2)
+	for _, alt := range alts {
+		pairs = append(pairs, ":"+alt+":", "![img:"+altToAddress[alt]+"]")
+	}
+	return strings.NewReplacer(pairs...).Replace(body)
+}
+
+func (r *ChatFederationRepository) localAvatarRelative(rawURL string) (string, bool) {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || u.IsAbs() || u.Host != "" || u.RawQuery != "" || u.Fragment != "" || path.Clean(u.Path) != u.Path {
+		return "", false
+	}
+	prefix := r.uploadURLPrefix
+	if prefix == "" {
+		prefix = "/uploads/"
+	}
+	relative, ok := strings.CutPrefix(u.Path, prefix)
+	if !ok || strings.Contains(relative, "..") {
+		return "", false
+	}
+	if !strings.HasPrefix(relative, "avatar/") && !strings.HasPrefix(relative, "avatars/") {
+		return "", false
+	}
+	return relative, true
+}
+
+func (r *ChatFederationRepository) inspectLocalAvatar(rawURL string) (appchat.FederationMediaFile, bool) {
+	relative, ok := r.localAvatarRelative(rawURL)
+	if !ok {
+		return appchat.FederationMediaFile{}, false
+	}
+	if r.uploadDir == "" {
+		return appchat.FederationMediaFile{}, false
+	}
+	root, err := os.OpenRoot(r.uploadDir)
+	if err != nil {
+		return appchat.FederationMediaFile{}, false
+	}
+	defer root.Close()
+	file, err := root.Open(relative)
+	if err != nil {
+		return appchat.FederationMediaFile{}, false
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() < 1 || info.Size() > maxFederationImageSize {
+		return appchat.FederationMediaFile{}, false
+	}
+	var header [32]byte
+	n, err := io.ReadFull(file, header[:])
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return appchat.FederationMediaFile{}, false
+	}
+	ext, ok := appmedia.SniffImageExt(header[:n])
+	if !ok {
+		return appchat.FederationMediaFile{}, false
+	}
+	mimeType := "image/" + strings.TrimPrefix(ext, ".")
+	if mimeType == "image/jpg" {
+		mimeType = "image/jpeg"
+	}
+	if !appchat.FederationImageMIME(mimeType) {
+		return appchat.FederationMediaFile{}, false
+	}
+	return appchat.FederationMediaFile{Path: relative, MIMEType: mimeType, UploadRelative: true}, true
+}
+
+func (r *ChatFederationRepository) canServeLocalAvatar(ctx context.Context, rawURL string) bool {
+	if _, ok := r.localAvatarRelative(rawURL); !ok {
+		return false
+	}
+	if r.uploadDir != "" {
+		_, ok := r.inspectLocalAvatar(rawURL)
+		return ok
+	}
+	var count int64
+	err := r.db.WithContext(ctx).Table("files").
+		Where("url = ? AND status = 'ready' AND deleted_at IS NULL AND mime_type IN ?", rawURL,
+			[]string{"image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"}).
+		Count(&count).Error
+	return err == nil && count > 0
+}
+
+func (r *ChatFederationRepository) localAvatarMedia(ctx context.Context, userID uuid.UUID) (appchat.FederationMediaFile, error) {
+	var row struct{ AvatarURL string }
+	err := r.db.WithContext(ctx).Table("users").Select("avatar_url").
+		Where("id = ? AND federation_id IS NULL AND is_active AND deleted_at IS NULL AND email NOT LIKE '%@bot.violet.invalid'", userID).
+		Take(&row).Error
+	if err != nil {
+		return appchat.FederationMediaFile{}, federationError(err)
+	}
+	if row.AvatarURL == "" {
+		return appchat.FederationMediaFile{}, federationNotFound
+	}
+	if file, ok := r.inspectLocalAvatar(row.AvatarURL); ok {
+		return file, nil
+	}
+	var file appchat.FederationMediaFile
+	err = r.db.WithContext(ctx).Table("files").Select("path, mime_type").
+		Where("url = ? AND status = 'ready' AND deleted_at IS NULL", row.AvatarURL).
+		Take(&file).Error
+	if err != nil || !appchat.FederationImageMIME(file.MIMEType) {
+		return appchat.FederationMediaFile{}, federationNotFound
+	}
+	return file, nil
+}
+
+// ShadowAvatarMedia 校验当前用户是否有权读取某个远端影子用户的联邦头像（须与该影子用户同处至少一个未退出会话）。
+func (r *ChatFederationRepository) ShadowAvatarMedia(ctx context.Context, viewer uuid.UUID, mediaID string) (string, error) {
+	if !userAddress.MatchString(mediaID) {
+		return "", federationNotFound
+	}
+	localPart, _, _ := strings.Cut(mediaID, "@")
+	var avatarURLs []string
+	err := r.db.WithContext(ctx).Table("users peer").
+		Where("peer.federation_id IS NOT NULL AND peer.federation_anonymized_at IS NULL AND strpos(peer.avatar_url, ?) > 0", localPart).
+		Where(`EXISTS (
+			SELECT 1 FROM chat_conversation_members self
+			JOIN chat_conversation_members other ON other.conversation_id = self.conversation_id
+			WHERE self.user_id = ? AND self.left_at IS NULL AND other.user_id = peer.id
+		)`, viewer).
+		Pluck("peer.avatar_url", &avatarURLs).Error
+	if err != nil {
+		return "", err
+	}
+	for _, raw := range avatarURLs {
+		if extracted, ok := appchat.ExtractFederationProxyMediaID(raw); ok && extracted == mediaID {
+			return mediaID, nil
+		}
+	}
+	return "", federationNotFound
 }

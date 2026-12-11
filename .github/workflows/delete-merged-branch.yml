@@ -1,0 +1,79 @@
+# PR 合并后自动清理源分支
+#
+# 触发：同仓库 PR 合并关闭后自动删除源分支（不依赖仓库手动勾选「Automatically delete head branches」，
+# 若同时勾选两者幂等兼容，已删除时直接跳过）。
+#
+# 安全边界：
+#   - 仅处理同仓库已合并 PR，跳过 Fork PR 与未合并关闭的 PR
+#   - 保护默认分支、main/master、release/* 以及发布状态分支（release-candidate / release-state）
+#   - 若仍有其他开放 PR 以该分支为目标基线（子任务 PR），跳过删除
+#   - 若分支在合并后已有新提交（远端 SHA 与 PR head SHA 不一致），跳过删除
+
+name: Delete Merged Branch
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: write      # 删除已合并的同仓库分支
+  pull-requests: read  # 检查是否仍有开放 PR 以该分支为 base
+
+concurrency:
+  group: delete-merged-branch-${{ github.event.pull_request.head.ref }}
+  cancel-in-progress: false
+
+jobs:
+  delete-branch:
+    name: Delete merged branch
+    if: >-
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref != github.event.pull_request.base.ref &&
+      github.event.pull_request.head.ref != github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: 删除已合并分支
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          case "$BRANCH" in
+            main|master|release-candidate|release-state|release/*)
+              echo "跳过受保护或长期分支: $BRANCH"
+              exit 0
+              ;;
+          esac
+
+          encoded_query=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$BRANCH")
+          encoded_ref=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe="/"))' "$BRANCH")
+
+          dependent_count=$(gh api "repos/$GH_REPO/pulls?state=open&base=$encoded_query&per_page=1" --jq 'length')
+          if [ "$dependent_count" -gt 0 ]; then
+            echo "仍有开放 PR 以 $BRANCH 为目标分支，跳过删除"
+            exit 0
+          fi
+
+          if ! ref_sha=$(gh api "repos/$GH_REPO/git/ref/heads/$encoded_ref" --jq '.object.sha' 2>/dev/null); then
+            echo "分支已不存在，无需重复删除: $BRANCH"
+            exit 0
+          fi
+
+          if [ "$ref_sha" != "$HEAD_SHA" ]; then
+            echo "分支 $BRANCH 已推进到新提交 ($ref_sha != $HEAD_SHA)，跳过删除"
+            exit 0
+          fi
+
+          if output=$(gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$encoded_ref" 2>&1); then
+            echo "已删除已合并分支: $BRANCH"
+          elif echo "$output" | grep -qiE "Reference does not exist|Not Found"; then
+            echo "分支已被其他流程删除: $BRANCH"
+          else
+            echo "$output" >&2
+            exit 1
+          fi

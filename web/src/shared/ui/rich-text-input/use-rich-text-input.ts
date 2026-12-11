@@ -180,11 +180,12 @@ export function useRichTextInput({
 	const emojiMap = useMemo(() => {
 		const map = new Map<string, InlineEmoji>();
 		for (const emoji of emojis) {
-			map.set(emoji.token, emoji);
+			if (!map.has(emoji.token)) {
+				map.set(emoji.token, emoji);
+			}
 		}
 		return map;
 	}, [emojis]);
-
 	const markdownToHtml = useCallback(
 		(markdown: string): string => {
 			if (!markdown) return "";
@@ -236,7 +237,7 @@ export function useRichTextInput({
 
 	const htmlToMarkdown = useCallback((): string => {
 		const div = contentRef.current;
-		if (!div) return "";
+		if (!div || isOnlyPlaceholderBreak(div)) return "";
 		let markdown = "";
 		const traverse = (node: Node) => {
 			if (node.nodeType === Node.TEXT_NODE) {
@@ -316,6 +317,7 @@ export function useRichTextInput({
 			if (!div || disabled) {
 				return;
 			}
+			clearPlaceholderBreak(div);
 			const selection = window.getSelection();
 			const liveRange = selection?.rangeCount ? selection.getRangeAt(0) : null;
 			const savedRange = emojiCaret.current;
@@ -423,6 +425,7 @@ export function useRichTextInput({
 		(userID: string, username: string, displayName: string) => {
 			const div = contentRef.current;
 			if (!div || disabled) return;
+			clearPlaceholderBreak(div);
 			div.focus();
 
 			const element = createMentionElement(userID, username, displayName);
@@ -474,18 +477,21 @@ export function useRichTextInput({
 	}, [htmlToMarkdown]);
 
 	const handleInput = useCallback(() => {
+		if (contentRef.current) {
+			clearPlaceholderBreak(contentRef.current);
+		}
 		const markdown = htmlToMarkdown();
 		lastSyncedRef.current = markdown;
 		onChangeRef.current?.(markdown);
 		refreshQueries();
 	}, [htmlToMarkdown, refreshQueries]);
-
 	const startMentionQuery = useCallback(() => {
 		const div = contentRef.current;
 		const selection = window.getSelection();
 		if (!div || disabled || !selection) {
 			return false;
 		}
+		clearPlaceholderBreak(div);
 		const liveRange = selection.rangeCount ? selection.getRangeAt(0) : null;
 		const savedRange = emojiCaret.current;
 		const range =
@@ -658,6 +664,7 @@ export function useRichTextInput({
 	const focus = useCallback(() => {
 		const div = contentRef.current;
 		if (!div) return;
+		clearPlaceholderBreak(div);
 		div.focus();
 		const selection = window.getSelection();
 		if (!selection) return;
@@ -727,6 +734,33 @@ function selectMentionForBackspace(root: HTMLElement): void {
 	// 只扩展选区，实际删除与撤销交给浏览器，草稿仍由原生 input 事件同步。
 	selection.removeAllRanges();
 	selection.addRange(range);
+}
+
+/**
+ * 识别浏览器在 contentEditable 删空后自动保留的单个占位 `<br>`。
+ * 主动 Shift+Enter 换行会产生多个 `<br>` 或同行文本/块节点，不会被误判。
+ */
+function isOnlyPlaceholderBreak(root: HTMLElement): boolean {
+	let brCount = 0;
+	for (const node of Array.from(root.childNodes)) {
+		if (node.nodeType === Node.TEXT_NODE) {
+			if ((node.textContent ?? "") !== "") return false;
+			continue;
+		}
+		if (node.nodeType === Node.ELEMENT_NODE && (node as HTMLElement).tagName === "BR") {
+			brCount++;
+			if (brCount > 1) return false;
+			continue;
+		}
+		return false;
+	}
+	return brCount === 1;
+}
+
+function clearPlaceholderBreak(root: HTMLElement): void {
+	if (isOnlyPlaceholderBreak(root)) {
+		root.innerHTML = "";
+	}
 }
 
 function leadingSlashRange(root: HTMLElement): { range: Range; query: string } | null {

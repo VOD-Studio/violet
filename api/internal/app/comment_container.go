@@ -87,15 +87,11 @@ func (a *emojiLookupAdapter) FindByNames(ctx context.Context, names []string) (m
 	if err != nil {
 		return nil, err
 	}
-	for _, g := range groups {
-		for _, e := range g.Emojis() {
-			if tokens.SystemNames[e.Name()] {
-				result[e.Name()] = appcomment.EmojiRef{
-					URL:    e.URL(),
-					GifURL: e.GifURL(),
-					Size:   int(e.Meta().Size()),
-				}
-			}
+	for name, ref := range resolveSystemEmojis(groups, tokens.SystemNames) {
+		result[name] = appcomment.EmojiRef{
+			URL:    ref.URL,
+			GifURL: ref.GifURL,
+			Size:   ref.Size,
 		}
 	}
 	return result, nil

@@ -48,7 +48,9 @@ func serveLocalFederationImage(w http.ResponseWriter, r *http.Request, uploadDir
 	}
 	imagePath := image.Path
 	if image.UploadRelative {
-		if !filepath.IsLocal(imagePath) || !strings.HasPrefix(filepath.ToSlash(imagePath), "emojis/") {
+		slashed := filepath.ToSlash(imagePath)
+		if !filepath.IsLocal(imagePath) || (!strings.HasPrefix(slashed, "emojis/") &&
+			!strings.HasPrefix(slashed, "avatar/") && !strings.HasPrefix(slashed, "avatars/")) {
 			return false
 		}
 		imagePath = filepath.Join(rootPath, imagePath)
@@ -102,7 +104,29 @@ func (h *Handler) serveFederatedMedia(w http.ResponseWriter, r *http.Request) {
 		response.RespondError(w, r, err)
 		return
 	}
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, h.federation.mediaURL(item.MediaID, time.Now()), nil)
+	h.proxyFederatedImage(w, r, item.MediaID, "private, no-store")
+}
+
+func (h *Handler) serveFederatedAvatar(w http.ResponseWriter, r *http.Request) {
+	viewer, err := currentUserID(r)
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	rawID := chi.URLParam(r, "mediaID")
+	if decoded, err := url.PathUnescape(rawID); err == nil {
+		rawID = decoded
+	}
+	mediaID, err := h.federation.repo.ShadowAvatarMedia(r.Context(), viewer.UUID(), rawID)
+	if err != nil {
+		respondFederationError(w, r, err)
+		return
+	}
+	h.proxyFederatedImage(w, r, mediaID, "private, max-age=300")
+}
+
+func (h *Handler) proxyFederatedImage(w http.ResponseWriter, r *http.Request, mediaID, cacheControl string) {
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, h.federation.mediaURL(mediaID, time.Now()), nil)
 	if err != nil {
 		http.Error(w, "联邦图片暂不可用", http.StatusBadGateway)
 		return
@@ -120,7 +144,7 @@ func (h *Handler) serveFederatedMedia(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("Cache-Control", cacheControl)
 	_, _ = io.Copy(w, io.LimitReader(res.Body, federationMediaLimit))
 }
 

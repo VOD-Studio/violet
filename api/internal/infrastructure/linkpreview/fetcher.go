@@ -6,7 +6,6 @@
 package linkpreview
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -126,11 +125,7 @@ func (f *Fetcher) Fetch(ctx context.Context, rawURL string) (PageMeta, error) {
 		return PageMeta{}, &FetchError{Reason: "not html"}
 	}
 
-	body, err := io.ReadAll(ssrf.LimitBody(res.Body, maxHTMLBytes))
-	if err != nil {
-		return PageMeta{}, &FetchError{Reason: "read body", Err: err}
-	}
-	meta, err := parseMeta(body)
+	meta, err := parseMeta(ssrf.LimitBody(res.Body, maxHTMLBytes))
 	if err != nil {
 		return PageMeta{}, &FetchError{Reason: "parse html", Err: err}
 	}
@@ -138,97 +133,98 @@ func (f *Fetcher) Fetch(ctx context.Context, rawURL string) (PageMeta, error) {
 	return meta, nil
 }
 
-// parseMeta 从 HTML 提取 og/twitter meta 与 <title>。
-func parseMeta(body []byte) (PageMeta, error) {
-	root, err := html.Parse(bytes.NewReader(body))
-	if err != nil {
-		return PageMeta{}, err
-	}
+// parseMeta 流式扫描 HTML，提取 og/twitter meta 与 <title>。
+// 读到 </head> 或 <body> 立即停止，避免为解析几 KB 的元信息下载数 MB 的正文或初始状态 JSON。
+func parseMeta(r io.Reader) (PageMeta, error) {
+	z := html.NewTokenizer(r)
 	var m PageMeta
 	var ogTitle, twitterTitle, htmlTitle string
 	var ogDesc, twitterDesc, nameDesc string
 	var ogImage, twitterImage string
-
-	for node := range iterNodes(root) {
-		if node.Type != html.ElementNode {
-			continue
-		}
-		switch node.Data {
-		case "title":
-			if htmlTitle == "" {
-				htmlTitle = nodeText(node)
+	var inTitle bool
+	var titleBuf strings.Builder
+	for {
+		tt := z.Next()
+		switch tt {
+		case html.ErrorToken:
+			if err := z.Err(); err != nil && !errors.Is(err, io.EOF) {
+				return PageMeta{}, err
 			}
-		case "meta":
-			name, prop, content := metaAttrs(node)
-			switch {
-			case prop == "og:title":
-				setFirst(&ogTitle, content)
-			case prop == "og:description":
-				setFirst(&ogDesc, content)
-			case prop == "og:site_name":
-				setFirst(&m.SiteName, content)
-			case prop == "og:image" || prop == "og:image:url" || prop == "og:image:secure_url":
-				// 宽高等 og:image:* 属性不是图片地址。
-				setFirst(&ogImage, content)
-			case name == "twitter:title" || prop == "twitter:title":
-				setFirst(&twitterTitle, content)
-			case name == "twitter:description" || prop == "twitter:description":
-				setFirst(&twitterDesc, content)
-			case name == "twitter:image" || prop == "twitter:image":
-				setFirst(&twitterImage, content)
-			case name == "description":
-				setFirst(&nameDesc, content)
+			goto done
+		case html.StartTagToken, html.SelfClosingTagToken:
+			rawName, hasAttr := z.TagName()
+			tag := strings.ToLower(string(rawName))
+			switch tag {
+			case "body":
+				goto done
+			case "title":
+				if tt == html.StartTagToken && htmlTitle == "" {
+					inTitle = true
+					titleBuf.Reset()
+				}
+			case "meta":
+				if !hasAttr {
+					continue
+				}
+				var name, prop, content string
+				for {
+					k, v, more := z.TagAttr()
+					switch strings.ToLower(string(k)) {
+					case "name":
+						name = strings.ToLower(string(v))
+					case "property":
+						prop = strings.ToLower(string(v))
+					case "content":
+						content = strings.TrimSpace(string(v))
+					}
+					if !more {
+						break
+					}
+				}
+				switch {
+				case prop == "og:title":
+					setFirst(&ogTitle, content)
+				case prop == "og:description":
+					setFirst(&ogDesc, content)
+				case prop == "og:site_name":
+					setFirst(&m.SiteName, content)
+				case prop == "og:image" || prop == "og:image:url" || prop == "og:image:secure_url":
+					// 宽高等 og:image:* 属性不是图片地址。
+					setFirst(&ogImage, content)
+				case name == "twitter:title" || prop == "twitter:title":
+					setFirst(&twitterTitle, content)
+				case name == "twitter:description" || prop == "twitter:description":
+					setFirst(&twitterDesc, content)
+				case name == "twitter:image" || prop == "twitter:image":
+					setFirst(&twitterImage, content)
+				case name == "description":
+					setFirst(&nameDesc, content)
+				}
+			}
+		case html.TextToken:
+			if inTitle {
+				titleBuf.Write(z.Text())
+			}
+		case html.EndTagToken:
+			rawName, _ := z.TagName()
+			tag := strings.ToLower(string(rawName))
+			if tag == "title" && inTitle {
+				htmlTitle = strings.TrimSpace(titleBuf.String())
+				inTitle = false
+			} else if tag == "head" {
+				goto done
 			}
 		}
 	}
 
+done:
+	if inTitle && htmlTitle == "" {
+		htmlTitle = strings.TrimSpace(titleBuf.String())
+	}
 	m.Title = firstNonEmpty(ogTitle, twitterTitle, htmlTitle)
 	m.Description = firstNonEmpty(ogDesc, twitterDesc, nameDesc)
 	m.ImageURL = firstNonEmpty(ogImage, twitterImage)
 	return m, nil
-}
-
-// iterNodes 深度优先遍历全部节点。
-func iterNodes(n *html.Node) func(yield func(*html.Node) bool) {
-	return func(yield func(*html.Node) bool) {
-		var walk func(*html.Node) bool
-		walk = func(node *html.Node) bool {
-			if !yield(node) {
-				return false
-			}
-			for child := node.FirstChild; child != nil; child = child.NextSibling {
-				if !walk(child) {
-					return false
-				}
-			}
-			return true
-		}
-		walk(n)
-	}
-}
-
-func metaAttrs(node *html.Node) (name, prop, content string) {
-	for _, attr := range node.Attr {
-		switch strings.ToLower(attr.Key) {
-		case "name":
-			name = strings.ToLower(attr.Val)
-		case "property":
-			prop = strings.ToLower(attr.Val)
-		case "content":
-			content = strings.TrimSpace(attr.Val)
-		}
-	}
-	return
-}
-
-func nodeText(node *html.Node) string {
-	var sb strings.Builder
-	for child := range iterNodes(node) {
-		if child.Type == html.TextNode {
-			sb.WriteString(child.Data)
-		}
-	}
-	return strings.TrimSpace(sb.String())
 }
 
 func setFirst(dst *string, val string) {

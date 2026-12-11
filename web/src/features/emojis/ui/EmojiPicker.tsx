@@ -36,6 +36,8 @@ export interface EmojiPickerProps {
 	 * @default true
 	 */
 	closeOnSelect?: boolean;
+	/** 按具体选中的表情动态决定是否关闭浮层；未提供时回退 closeOnSelect。 */
+	shouldCloseOnSelect?: (emoji: Emoji) => boolean;
 	/**
 	 * 回应入口只接受系统表情时设为 false，不显示个人收藏与上传。
 	 *
@@ -62,6 +64,7 @@ function EmojiPickerSession({
 	align = "start",
 	selectedIds,
 	closeOnSelect = true,
+	shouldCloseOnSelect,
 	showMyEmojis = true,
 	disabled = false,
 }: EmojiPickerProps) {
@@ -164,7 +167,10 @@ function EmojiPickerSession({
 							return;
 						}
 						onSelect(emoji);
-						if (closeOnSelect) {
+						const shouldClose = shouldCloseOnSelect
+							? shouldCloseOnSelect(emoji)
+							: closeOnSelect;
+						if (shouldClose) {
 							handleOpenChange(false);
 						}
 					}}

@@ -2,7 +2,10 @@ package chat
 
 import (
 	"context"
+	"crypto/md5"
+	"encoding/hex"
 	"net/url"
+	"regexp"
 	"strings"
 
 	v1 "github.com/VOD-Studio/kizuna/adapter/v1"
@@ -77,6 +80,81 @@ func FederationEmojiMediaID(address string) (string, string, bool) {
 		}
 	}
 	return "", "", false
+}
+
+// FederatedAvatarProxyPrefix 是浏览器读取跨站影子用户头像的同源代理前缀。
+const FederatedAvatarProxyPrefix = "/api/v1/chat/federation/avatars/"
+
+var federationAddressPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}@[a-z0-9][a-z0-9.-]{0,252}$`)
+
+// FederatedAvatarProxyURL 构造影子用户头像的浏览器同源代理路径。
+func FederatedAvatarProxyURL(mediaID string) string {
+	return FederatedAvatarProxyPrefix + url.PathEscape(mediaID)
+}
+
+// ExtractFederationProxyMediaID 从边车私有代理 URL（/local/v1/media/<mediaID>?...）或同源代理路径中提取合法媒体联邦地址。
+func ExtractFederationProxyMediaID(rawURL string) (string, bool) {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || u.User != nil {
+		return "", false
+	}
+	var rawID string
+	switch {
+	case strings.HasPrefix(u.Path, "/local/v1/media/") && (u.Scheme == "https" || u.Scheme == "http" || (u.Scheme == "" && u.Host == "")):
+		rawID = strings.TrimPrefix(u.Path, "/local/v1/media/")
+	case strings.HasPrefix(u.Path, FederatedAvatarProxyPrefix) && u.Scheme == "" && u.Host == "":
+		rawID = strings.TrimPrefix(u.Path, FederatedAvatarProxyPrefix)
+	default:
+		return "", false
+	}
+	mediaID, err := url.PathUnescape(rawID)
+	if err != nil || strings.Contains(mediaID, "/") || !federationAddressPattern.MatchString(mediaID) {
+		return "", false
+	}
+	return mediaID, true
+}
+
+// SanitizeFederatedAvatarURL 将影子用户的边车私有头像引用转换为浏览器可访问的同源代理路径；非法值返回空串。
+func SanitizeFederatedAvatarURL(rawURL string) string {
+	if mediaID, ok := ExtractFederationProxyMediaID(rawURL); ok {
+		return FederatedAvatarProxyURL(mediaID)
+	}
+	return ""
+}
+
+// FormatFederationAvatarMediaID 为本站托管头像生成稳定的跨站媒体 ID（含 URL 摘要用于缓存失效，总长 52 <= 64）。
+// 摘要算法与数据库触发器 chat_federation_local_profile 中的 left(md5(avatar_url), 8) 保持一致。
+func FormatFederationAvatarMediaID(userID uuid.UUID, avatarURL string) string {
+	sum := md5.Sum([]byte(avatarURL))
+	return "avatar-" + userID.String() + "-" + hex.EncodeToString(sum[:4])
+}
+
+// ParseFederationAvatarMediaID 解析 avatar-<uuid> 或 avatar-<uuid>-<8hex> 形式的头像媒体 ID（可带 @domain）。
+func ParseFederationAvatarMediaID(address string) (uuid.UUID, bool) {
+	id, _, _ := strings.Cut(address, "@")
+	rest, ok := strings.CutPrefix(id, "avatar-")
+	if !ok {
+		return uuid.Nil, false
+	}
+	if len(rest) == 36 {
+		parsed, err := uuid.Parse(rest)
+		return parsed, err == nil && parsed != uuid.Nil && parsed.String() == rest
+	}
+	if len(rest) != 45 || rest[36] != '-' {
+		return uuid.Nil, false
+	}
+	parsed, err := uuid.Parse(rest[:36])
+	if err != nil || parsed == uuid.Nil || parsed.String() != rest[:36] {
+		return uuid.Nil, false
+	}
+	suffix := rest[37:]
+	for i := range len(suffix) {
+		c := suffix[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return uuid.Nil, false
+		}
+	}
+	return parsed, true
 }
 
 // FederationImageMIME mirrors the supported raster formats in the v0.1.0 media proxy.

@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	appchat "violet-api/internal/application/chat"
 	domainshared "violet-api/internal/domain/shared"
 	"violet-api/internal/domain/user"
 	"violet-api/internal/infrastructure/persistence/gorm/model"
@@ -94,9 +95,9 @@ func toDomain(po model.User) (*user.User, error) {
 	// 此处用 po.ID.String() 解析，保证 ID 重建一致性
 	rebuiltID := domainshared.MustParseID(po.ID.String())
 	id := rebuiltID
-	if po.FederationID != nil && !strings.HasPrefix(po.AvatarURL, "/local/v1/media/") {
-		// The adapter may receive a private sidecar URL. Browsers only load same-origin proxy URLs.
-		po.AvatarURL = ""
+	if po.FederationID != nil {
+		// 影子用户在库中保留边车私有 URL，浏览器统一通过同源鉴权代理读取。
+		po.AvatarURL = appchat.SanitizeFederatedAvatarURL(po.AvatarURL)
 	}
 
 	u := user.ReconstructUser(

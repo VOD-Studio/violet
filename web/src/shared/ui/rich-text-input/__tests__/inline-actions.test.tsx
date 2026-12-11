@@ -183,4 +183,25 @@ describe("inline toolbar consumer contract", () => {
 		act(() => screen.getByRole("button", { name: "输入区外" }).focus());
 		expect(screen.queryByRole("option")).toBeNull();
 	});
+
+	it("退格删空残留占位 <br> 后再追加提及不会在上方产生空行", () => {
+		const inputRef = createRef<RichTextInputHandle>();
+		const onChange = vi.fn();
+		render(<Host initialValue="" inputRef={inputRef} onChange={onChange} />);
+		const editor = screen.getByRole("textbox");
+		// 模拟 Chromium 退格删空最后一个提及后在空 contentEditable 里保留的占位 <br>
+		editor.innerHTML = "<br>";
+		fireEvent.input(editor);
+		expect(editor.innerHTML).toBe("");
+		expect(onChange).toHaveBeenLastCalledWith("");
+
+		// 即使未经过 input 事件直接外部追加提及（如点击消息发送者名称），也应先清掉占位 <br>
+		editor.innerHTML = "<br>";
+		act(() => {
+			expect(inputRef.current?.appendMention("bob")).toBe(true);
+		});
+		expect(editor.querySelector("br")).toBeNull();
+		expect(editor.querySelector("[data-mention]")?.textContent).toBe("@Bob");
+		expect(onChange).toHaveBeenLastCalledWith("@(bob:bob)\u00a0");
+	});
 });

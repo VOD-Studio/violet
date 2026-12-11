@@ -25,21 +25,24 @@ export interface PhotoStackProps {
 	footer?: React.ReactNode;
 	/** 栈面比例，默认竖向 3:4。 */
 	aspectClass?: string;
+	/** 舞台宽度等附加类名，默认居中 `w-[72%]`。 */
+	stageClassName?: string;
 	/** 折叠态顶图的原生加载策略，默认 eager。 */
 	loading?: "eager" | "lazy";
 	className?: string;
-	/** 是否渲染舞台浮动覆盖层（左下页码胶囊与底部拖动把手），默认 true。 */
+	/** 是否渲染舞台浮动覆盖层（页码胶囊、拖动把手与翻页钮），默认 true。 */
 	overlay?: boolean;
+	/** 是否显示底部「展开全部」控制，默认 true；聊天紧凑场景可关闭。 */
+	expandable?: boolean;
 	/** 自定义展开态渲染。未提供时默认使用媒体墙。 */
 	renderExpanded?: (props: {
 		images: PhotoStackImage[];
 		currentIndex: number;
 		collapse: () => void;
 	}) => React.ReactNode;
-	/** 点击顶图或展开媒体墙中的图片时返回原始下标。 */
-	onImageOpen?: (index: number) => void;
+	/** 点击顶图或展开媒体墙中的图片时返回原始下标；顶图点击额外附带触发元素供灯箱定位。 */
+	onImageOpen?: (index: number, triggerElement?: HTMLElement | null) => void;
 }
-
 /** 收拢期间持续跟随的时长，需覆盖展板退场、容器收拢与卡片归位。 */
 const SCROLL_FOLLOW_MS = 750;
 
@@ -61,9 +64,11 @@ export function PhotoStack({
 	images,
 	footer,
 	aspectClass = "aspect-3/4",
+	stageClassName,
 	loading,
 	className,
 	overlay = true,
+	expandable = true,
 	renderExpanded,
 	onImageOpen,
 }: PhotoStackProps) {
@@ -190,6 +195,7 @@ export function PhotoStack({
 								images={images}
 								currentIndex={currentIndex}
 								aspectClass={aspectClass}
+								stageClassName={stageClassName}
 								loading={loading}
 								overlay={overlay}
 								formation={formation}
@@ -201,22 +207,32 @@ export function PhotoStack({
 					)}
 				</AnimatePresence>
 			</motion.div>
-			<div className="mt-3 flex items-start justify-between gap-3">
-				<div className="min-w-0 flex-1">{footer}</div>
-				<button
-					type="button"
-					onClick={toggleExpanded}
-					disabled={formation !== "idle"}
-					aria-expanded={expanded}
-					aria-label={expanded ? "收起为堆叠" : `展开全部照片，共 ${images.length} 张`}
-					className="mt-0.5 inline-flex shrink-0 items-center gap-2 rounded-md px-1.5 py-1 text-xs font-medium text-muted-foreground/80 transition-colors duration-200 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current disabled:opacity-60"
-				>
-					{expanded ? <Minimize2 {...iconProps(14)} /> : <Maximize2 {...iconProps(14)} />}
-					<span className="hidden sm:inline">
-						{expanded ? "收起" : `展开 ${images.length}`}
-					</span>
-				</button>
-			</div>
+			{(footer || expandable) && (
+				<div className="mt-3 flex items-start justify-between gap-3">
+					<div className="min-w-0 flex-1">{footer}</div>
+					{expandable && (
+						<button
+							type="button"
+							onClick={toggleExpanded}
+							disabled={formation !== "idle"}
+							aria-expanded={expanded}
+							aria-label={
+								expanded ? "收起为堆叠" : `展开全部照片，共 ${images.length} 张`
+							}
+							className="mt-0.5 inline-flex shrink-0 items-center gap-2 rounded-md px-1.5 py-1 text-xs font-medium text-muted-foreground/80 transition-colors duration-200 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current disabled:opacity-60"
+						>
+							{expanded ? (
+								<Minimize2 {...iconProps(14)} />
+							) : (
+								<Maximize2 {...iconProps(14)} />
+							)}
+							<span className="hidden sm:inline">
+								{expanded ? "收起" : `展开 ${images.length}`}
+							</span>
+						</button>
+					)}
+				</div>
+			)}
 		</article>
 	);
 }

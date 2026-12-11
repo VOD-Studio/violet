@@ -300,3 +300,100 @@ it("最近页连续点击同一位置不重排，关闭重开后再应用新的�
 		screen.getAllByRole("option").map((option) => option.getAttribute("aria-label")),
 	).toEqual(["开心", "赞"]);
 });
+
+it("内置默认表情使用短名展示，同时提交带命名空间前缀的占位符", async () => {
+	const original = [...groups];
+	groups.splice(0, groups.length, {
+		id: 25,
+		name: "默认表情",
+		source: "system",
+		sort_order: -100,
+		is_enabled: true,
+		type: 2,
+		emojis: [
+			{
+				id: 790,
+				name: "[默认_点赞]",
+				url: "/emoji-defaults/1f44d.svg",
+				text_content: "👍",
+				meta: { alias: "点赞", size: 1 },
+			},
+		],
+	});
+	try {
+		const onSelect = vi.fn();
+		render(
+			<QueryClientProvider client={queryClient}>
+				<EmojiPicker onSelect={onSelect} />
+			</QueryClientProvider>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "添加表情" }));
+		fireEvent.click(await screen.findByRole("tab", { name: "默认表情" }));
+		const option = await screen.findByRole("option", { name: "点赞" });
+		fireEvent.click(option);
+		expect(onSelect).toHaveBeenCalledWith(
+			expect.objectContaining({ id: 790, name: "[默认_点赞]" }),
+		);
+	} finally {
+		groups.splice(0, groups.length, ...original);
+	}
+});
+
+it("导入的 B 站付费/大会员表情分组不再上锁，并支持按表情类型动态决定选后关闭", async () => {
+	const original = [...groups];
+	groups.splice(0, groups.length, {
+		id: 23,
+		name: "大会员专属表情包",
+		source: "bilibili",
+		sort_order: 1,
+		is_enabled: true,
+		type: 2,
+		meta: { size: 2, type: 2 },
+		emojis: [
+			{
+				id: 901,
+				name: "[大会员_点赞]",
+				url: "/uploads/emojis/vip-like.png",
+				meta: { type: 2, size: 2 },
+			},
+			{
+				id: 902,
+				name: "[tv_可爱]",
+				url: "/uploads/emojis/tv-cute.png",
+				meta: { type: 1, size: 1 },
+			},
+		],
+	});
+	try {
+		const onSelect = vi.fn();
+		render(
+			<QueryClientProvider client={queryClient}>
+				<EmojiPicker
+					onSelect={onSelect}
+					closeOnSelect={false}
+					shouldCloseOnSelect={(emoji) => emoji.meta?.size === 2}
+				/>
+			</QueryClientProvider>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "添加表情" }));
+		fireEvent.click(await screen.findByRole("tab", { name: "大会员专属表情包" }));
+
+		const small = await screen.findByRole("option", { name: "tv_可爱" });
+		const big = await screen.findByRole("option", { name: "大会员_点赞" });
+		expect(big.getAttribute("aria-disabled")).not.toBe("true");
+
+		// 小表情选完保持打开
+		fireEvent.click(small);
+		expect(onSelect).toHaveBeenLastCalledWith(expect.objectContaining({ id: 902 }));
+		expect(screen.getByRole("dialog", { name: "表情选择器" })).toBeTruthy();
+
+		// 大表情选完立即关闭
+		fireEvent.click(big);
+		expect(onSelect).toHaveBeenLastCalledWith(expect.objectContaining({ id: 901 }));
+		await waitFor(() =>
+			expect(screen.queryByRole("dialog", { name: "表情选择器" })).toBeNull(),
+		);
+	} finally {
+		groups.splice(0, groups.length, ...original);
+	}
+});

@@ -215,3 +215,79 @@ it("离开未加载消息的会话后仍能保留发送成功结果", async () =
 	reconcileChatOutbox([response()]);
 	expect(useChatOutbox.getState().entries).toHaveLength(0);
 });
+
+it("携带 after 的多图单独发送并行上传且按序提交消息，前置失败不阻塞后续", async () => {
+	const uploadA = deferred<UploadedImage>();
+	const uploadB = deferred<UploadedImage>();
+	const uploadC = deferred<UploadedImage>();
+	const taskA = createImageUploadTask(new File(["a"], "a.png"), () => uploadA.promise);
+	const taskB = createImageUploadTask(new File(["b"], "b.png"), () => uploadB.promise);
+	const taskC = createImageUploadTask(new File(["c"], "c.png"), () => uploadC.promise);
+	const sentOrder: string[] = [];
+	vi.mocked(sendChatMessage).mockImplementation(async (_id, input, key) => {
+		sentOrder.push(key);
+		return { ...response(key), content: input.content };
+	});
+
+	const first = enqueueChatMessage(qc, {
+		...request("img-1"),
+		input: { type: "image", content: "![img:a]" },
+		images: [{ id: "a", task: taskA }],
+	});
+	const second = enqueueChatMessage(qc, {
+		...request("img-2"),
+		input: { type: "image", content: "![img:b]" },
+		images: [{ id: "b", task: taskB }],
+		after: first,
+	});
+	const third = enqueueChatMessage(qc, {
+		...request("img-3"),
+		input: { type: "image", content: "![img:c]" },
+		images: [{ id: "c", task: taskC }],
+		after: second,
+	});
+
+	// 第二张图比第一张图先上传完，但不应抢先调用发送接口
+	uploadB.resolve(imageResult("m-b"));
+	await Promise.resolve();
+	await Promise.resolve();
+	expect(sentOrder).toEqual([]);
+
+	// 第一张图上传完成并发送后，第二张图紧随其后按序发送
+	uploadA.resolve(imageResult("m-a"));
+	await second;
+	expect(sentOrder).toEqual(["img-1", "img-2"]);
+
+	uploadC.resolve(imageResult("m-c"));
+	await third;
+	expect(sentOrder).toEqual(["img-1", "img-2", "img-3"]);
+
+	// 验证前序失败不会阻塞后续图片发送
+	const failUpload = deferred<UploadedImage>();
+	const okUpload = deferred<UploadedImage>();
+	const failedFirst = enqueueChatMessage(qc, {
+		...request("img-fail"),
+		input: { type: "image", content: "![img:fail]" },
+		images: [
+			{
+				id: "fail",
+				task: createImageUploadTask(new File(["f"], "f.png"), () => failUpload.promise),
+			},
+		],
+	});
+	const afterFail = enqueueChatMessage(qc, {
+		...request("img-after-fail"),
+		input: { type: "image", content: "![img:ok]" },
+		images: [
+			{
+				id: "ok",
+				task: createImageUploadTask(new File(["o"], "o.png"), () => okUpload.promise),
+			},
+		],
+		after: failedFirst,
+	});
+	okUpload.resolve(imageResult("m-ok"));
+	failUpload.reject(new Error("upload failed"));
+	await afterFail;
+	expect(sentOrder).toEqual(["img-1", "img-2", "img-3", "img-after-fail"]);
+});

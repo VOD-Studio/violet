@@ -1,7 +1,8 @@
+import { iconProps } from "@violet/ui";
 import { cn } from "cn";
-import { GripHorizontal } from "lucide-react";
+import { ChevronLeft, ChevronRight, GripHorizontal } from "lucide-react";
 import { animate } from "motion/react";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type { PointerEvent as ReactPointerEvent, WheelEvent as ReactWheelEvent } from "react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { PhotoStackImage } from "./photo-stack";
 import { type PhotoStackCardMotion, PhotoStackCards } from "./photo-stack-cards";
@@ -32,15 +33,16 @@ export interface PhotoStackStageProps {
 	images: PhotoStackImage[];
 	currentIndex: number;
 	aspectClass: string;
+	stageClassName?: string;
 	loading?: "eager" | "lazy";
-	/** 是否渲染舞台浮动覆盖层（页码胶囊与拖动把手），默认 true。 */
+	/** 是否渲染舞台浮动覆盖层（页码胶囊、拖动把手与翻页钮），默认 true。 */
 	overlay?: boolean;
 	/** 队形编排：scatter 逐张飞离（展开前），assemble 从散开位收拢（收起后挂载）。 */
 	formation?: PhotoStackFormation;
 	/** scatter 或 assemble 编排完成后触发。 */
 	onFormationSettled?: () => void;
 	onIndexChange: (index: number) => void;
-	onImageOpen?: (index: number) => void;
+	onImageOpen?: (index: number, triggerElement?: HTMLElement | null) => void;
 }
 const INSERT_MS = 220;
 const RELEASE_PEAK_MS = 56;
@@ -56,6 +58,7 @@ export function PhotoStackStage({
 	images,
 	currentIndex,
 	aspectClass,
+	stageClassName,
 	loading,
 	overlay = true,
 	formation = "idle",
@@ -74,6 +77,12 @@ export function PhotoStackStage({
 					: "middle";
 	const stackRef = useRef<HTMLDivElement>(null);
 	const pointerStartX = useRef<number | null>(null);
+	const pointerMaxDelta = useRef(0);
+	const pointerDownCard = useRef<{
+		state: "current" | "left" | "right";
+		depth: number;
+		button: HTMLButtonElement;
+	} | null>(null);
 	const suppressClickUntil = useRef(0);
 	const suppressClickTimer = useRef(0);
 	const settling = useRef(false);
@@ -83,6 +92,8 @@ export function PhotoStackStage({
 	const dragSamples = useRef<DragSample[]>([]);
 	const dragOrigin = useRef({ x: 0, y: 0, rotate: 0, rotateY: 0, scale: 1 });
 	const cardDragOrigins = useRef(new Map<number, DragCardOrigin>());
+	const wheelAccum = useRef(0);
+	const wheelCooldownUntil = useRef(0);
 	const [stackWidth, setStackWidth] = useState(0);
 	const [dragging, setDragging] = useState(false);
 	const [dragDirection, setDragDirection] = useState<StackDirection | null>(null);
@@ -489,15 +500,53 @@ export function PhotoStackStage({
 		}, 320);
 	};
 
+	const stepCard = useCallback(
+		(direction: -1 | 1) => {
+			if (formation !== "idle") return;
+			const nextIndex = safeIndex + direction;
+			if (nextIndex < 0 || nextIndex >= images.length) return;
+			const top = images[safeIndex];
+			if (!top) return;
+			const width = stackWidth || 280;
+			insertToSlot(
+				direction,
+				motionOf(top, safeIndex),
+				0,
+				true,
+				direction === 1 ? -width * 0.28 : width * 0.28,
+			);
+		},
+		[formation, images, insertToSlot, motionOf, safeIndex, stackWidth],
+	);
+
 	const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
 		if (event.button !== 0) return;
 		if (pendingCommit.current) {
 			window.clearTimeout(thresholdTimer.current);
 			const commit = pendingCommit.current;
 			commit();
+			return;
 		}
 		settling.current = false;
 		pointerStartX.current = event.clientX;
+		pointerMaxDelta.current = 0;
+		const targetEl =
+			event.target instanceof Element
+				? event.target.closest<HTMLButtonElement>("button[data-card-state]")
+				: null;
+		const cardState = targetEl?.dataset.cardState;
+		if (
+			targetEl &&
+			(cardState === "current" || cardState === "left" || cardState === "right")
+		) {
+			pointerDownCard.current = {
+				state: cardState,
+				depth: Number(targetEl.dataset.cardDepth ?? "0"),
+				button: targetEl,
+			};
+		} else {
+			pointerDownCard.current = null;
+		}
 		dragSamples.current = [{ t: event.timeStamp, x: event.clientX }];
 		cardDragOrigins.current.clear();
 		setCurrentOffset(0);
@@ -519,13 +568,15 @@ export function PhotoStackStage({
 			value.rotateY.stop();
 			value.scale.stop();
 			value.opacity.stop();
-			value.x.set(0);
-			value.y.set(0);
-			value.rotate.set(0);
-			value.rotateY.set(0);
-			value.scale.set(1);
+			// 回槽尚未完成时保留顶卡活值作为拖拽起点，避免接管瞬间归零闪跳。
+			dragOrigin.current = {
+				x: value.x.get(),
+				y: value.y.get(),
+				rotate: value.rotate.get(),
+				rotateY: value.rotateY.get(),
+				scale: value.scale.get(),
+			};
 			value.opacity.set(1);
-			dragOrigin.current = { x: 0, y: 0, rotate: 0, rotateY: 0, scale: 1 };
 		}
 	};
 	const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -534,7 +585,8 @@ export function PhotoStackStage({
 		if (!top) return;
 		const value = motionOf(top, safeIndex);
 		const rawDelta = event.clientX - pointerStartX.current;
-		if (Math.abs(rawDelta) > 8) {
+		pointerMaxDelta.current = Math.max(pointerMaxDelta.current, Math.abs(rawDelta));
+		if (pointerMaxDelta.current > 8) {
 			suppressClick();
 		}
 		const canFlip =
@@ -542,13 +594,27 @@ export function PhotoStackStage({
 		const width = stackWidth || 280;
 		const direction: StackDirection = rawDelta < 0 ? "right" : "left";
 		const result = getDraggedTopSlot(rawDelta, width, canFlip);
-		const { topSlot, rotateY, isPastThreshold: past, pullProgress } = result;
+		const {
+			topSlot: rawTopSlot,
+			rotateY,
+			isPastThreshold: past,
+			pullProgress,
+			insertProgress,
+		} = result;
+		const originWeight = 1 - pullProgress;
+		const xOriginWeight = past ? 1 - insertProgress : 1;
+		const topSlot: PhotoStackSlot = {
+			x: rawTopSlot.x + dragOrigin.current.x * xOriginWeight,
+			y: rawTopSlot.y + dragOrigin.current.y * originWeight,
+			rotate: rawTopSlot.rotate + dragOrigin.current.rotate * originWeight,
+			scale: rawTopSlot.scale + (dragOrigin.current.scale - 1) * originWeight,
+		};
 		setCurrentOffset(topSlot.x);
 		setIncomingProgress(canFlip ? pullProgress : 0);
 		setIsPastThreshold(canFlip && past);
 		setDragDirection(direction);
 		setStackSlot(value, topSlot);
-		value.rotateY.set(rotateY);
+		value.rotateY.set(rotateY + dragOrigin.current.rotateY * originWeight);
 		recordSample(dragSamples.current, event.timeStamp, event.clientX);
 		visibleCards.forEach((card) => {
 			const cardValue = motionOf(card.image, card.index);
@@ -592,7 +658,11 @@ export function PhotoStackStage({
 	const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
 		if (pointerStartX.current === null) return;
 		const rawDelta = event.clientX - pointerStartX.current;
+		const maxDelta = Math.max(pointerMaxDelta.current, Math.abs(rawDelta));
+		const pressedCard = pointerDownCard.current;
 		pointerStartX.current = null;
+		pointerMaxDelta.current = 0;
+		pointerDownCard.current = null;
 		setDragging(false);
 		const top = images[safeIndex];
 		if (!top) return;
@@ -607,14 +677,15 @@ export function PhotoStackStage({
 			(direction === -1 && safeIndex > 0);
 		const flipThreshold = Math.min((stackWidth || 280) * FLIP_THRESHOLD_RATIO, 80);
 		const vel = recentVelocity(dragSamples.current, 160, event.timeStamp);
-		if (canFlip && shouldFlip(rawDelta, vel, flipThreshold, canFlip)) {
+		const flipped = canFlip && shouldFlip(rawDelta, vel, flipThreshold, canFlip);
+		if (flipped) {
 			const releaseVelocity = vel;
 			const completePullPhase =
 				Math.abs(rawDelta) < (stackWidth || 280) * PULL_THRESHOLD_RATIO;
 			if (!completePullPhase) setIsPastThreshold(true);
 			insertToSlot(direction, value, releaseVelocity, completePullPhase, rawDelta);
 		} else {
-			if (canFlip) {
+			if (canFlip || maxDelta === 0) {
 				resetTop();
 				resetCards();
 			} else {
@@ -632,11 +703,23 @@ export function PhotoStackStage({
 			// 捕获已经失效时无需处理。
 		}
 		cardDragOrigins.current.clear();
+		// setPointerCapture 会把真实浏览器的合成 click 重定向到舞台容器而非卡片按钮；
+		// 纯点击（位移 ≤ 8px）在此直接响应并抑制随后的原生 click，避免丢点击或双触发。
+		if (!flipped && maxDelta <= 8 && pressedCard && Date.now() >= suppressClickUntil.current) {
+			suppressClick();
+			if (pressedCard.state === "current") {
+				onImageOpen?.(safeIndex, pressedCard.button);
+			} else if (pressedCard.depth === 1) {
+				stepCard(pressedCard.state === "left" ? -1 : 1);
+			}
+		}
 	};
 
 	const onPointerCancel = () => {
 		if (pointerStartX.current === null) return;
 		pointerStartX.current = null;
+		pointerMaxDelta.current = 0;
+		pointerDownCard.current = null;
 		setDragging(false);
 		setDragDirection(null);
 		setCurrentOffset(0);
@@ -646,6 +729,22 @@ export function PhotoStackStage({
 		suppressClick();
 		resetTop();
 		resetCards();
+	};
+
+	const onWheel = (event: ReactWheelEvent<HTMLDivElement>) => {
+		if (formation !== "idle" || images.length <= 1) return;
+		if (Math.abs(event.deltaX) <= Math.abs(event.deltaY) * 1.2 || Math.abs(event.deltaX) < 4) {
+			return;
+		}
+		const now = Date.now();
+		if (now < wheelCooldownUntil.current) return;
+		wheelAccum.current += event.deltaX;
+		if (Math.abs(wheelAccum.current) >= 48) {
+			const dir: -1 | 1 = wheelAccum.current > 0 ? 1 : -1;
+			wheelAccum.current = 0;
+			wheelCooldownUntil.current = now + 320;
+			stepCard(dir);
+		}
 	};
 	if (images.length === 0) return null;
 
@@ -665,6 +764,7 @@ export function PhotoStackStage({
 				dragging ? "cursor-grabbing" : "cursor-grab",
 				formation !== "idle" && "pointer-events-none",
 				aspectClass,
+				stageClassName,
 			)}
 			data-current-offset={currentOffset}
 			data-incoming-progress={incomingProgress}
@@ -672,15 +772,14 @@ export function PhotoStackStage({
 				if (formation !== "idle") return;
 				if (event.key === "ArrowLeft" && safeIndex > 0) {
 					event.preventDefault();
-					const top = images[safeIndex];
-					if (top) insertToSlot(-1, motionOf(top, safeIndex));
+					stepCard(-1);
 				}
 				if (event.key === "ArrowRight" && safeIndex < images.length - 1) {
 					event.preventDefault();
-					const top = images[safeIndex];
-					if (top) insertToSlot(1, motionOf(top, safeIndex));
+					stepCard(1);
 				}
 			}}
+			onWheel={onWheel}
 			onPointerDown={onPointerDown}
 			onPointerMove={onPointerMove}
 			onPointerUp={onPointerUp}
@@ -694,8 +793,11 @@ export function PhotoStackStage({
 				stackWidth={stackWidth}
 				layoutPrefix={layoutPrefix}
 				motionOf={motionOf}
-				onCurrentClick={() => {
-					if (Date.now() >= suppressClickUntil.current) onImageOpen?.(safeIndex);
+				onCurrentClick={(trigger) => {
+					if (Date.now() >= suppressClickUntil.current) onImageOpen?.(safeIndex, trigger);
+				}}
+				onAdjacentClick={(dir) => {
+					if (Date.now() >= suppressClickUntil.current) stepCard(dir);
 				}}
 				dragDirection={dragDirection}
 				isPastThreshold={isPastThreshold}
@@ -704,12 +806,40 @@ export function PhotoStackStage({
 			/>
 			{overlay ? (
 				<>
-					<div className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center">
+					{safeIndex > 0 ? (
+						<button
+							type="button"
+							aria-label="上一张"
+							onPointerDown={(event) => event.stopPropagation()}
+							onClick={(event) => {
+								event.stopPropagation();
+								stepCard(-1);
+							}}
+							className="absolute inset-s-2 top-1/2 z-110 flex size-7 -translate-y-1/2 items-center justify-center rounded-full bg-card/85 text-foreground shadow-sm backdrop-blur-sm transition-opacity hover:bg-card focus-visible:outline-2 focus-visible:outline-ring md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+						>
+							<ChevronLeft {...iconProps(16)} />
+						</button>
+					) : null}
+					{safeIndex < images.length - 1 ? (
+						<button
+							type="button"
+							aria-label="下一张"
+							onPointerDown={(event) => event.stopPropagation()}
+							onClick={(event) => {
+								event.stopPropagation();
+								stepCard(1);
+							}}
+							className="absolute inset-e-2 top-1/2 z-110 flex size-7 -translate-y-1/2 items-center justify-center rounded-full bg-card/85 text-foreground shadow-sm backdrop-blur-sm transition-opacity hover:bg-card focus-visible:outline-2 focus-visible:outline-ring md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+						>
+							<ChevronRight {...iconProps(16)} />
+						</button>
+					) : null}
+					<div className="pointer-events-none absolute inset-x-0 bottom-3 z-110 flex justify-center">
 						<span className="rounded-full bg-card/80 p-1.5 backdrop-blur-sm">
 							<GripHorizontal className="size-4 text-foreground/90" />
 						</span>
 					</div>
-					<div className="pointer-events-none absolute bottom-3 left-3 z-30 rounded-full bg-card/80 px-2 py-0.5 font-mono text-[10px] text-foreground/90 backdrop-blur-sm">
+					<div className="pointer-events-none absolute bottom-3 inset-s-3 z-110 rounded-full bg-card/80 px-2 py-0.5 font-mono text-[10px] text-foreground/90 backdrop-blur-sm">
 						{safeIndex + 1} / {images.length}
 					</div>
 				</>
