@@ -57,6 +57,7 @@ type Service struct {
 	federationRoom      func(context.Context, uuid.UUID) (v1.Room, error)
 	federationEphemeral func(context.Context, FederationEphemeral)
 	federationMedia     func(context.Context, uuid.UUID, uuid.UUID) ([]v1.MediaItem, error)
+	federationPoll      func(context.Context, uuid.UUID, uuid.UUID) (*FederationPoll, error)
 }
 
 // WithMediaRefs 注入权威素材引用同步器，同步维护聊天图片消息的素材引用登记。
@@ -312,6 +313,8 @@ type MemberDTO struct {
 
 // MessageDTO 消息读模型。
 type MessageDTO struct {
+	// Poll is set for a Kizuna poll and carries the owner site's current tally.
+	Poll *FederationPoll `json:"poll,omitempty"`
 	// ClientMessageID 原始发送幂等键；仅发送者可见，用于合并本地待发送消息。
 	ClientMessageID string `json:"client_message_id,omitempty"`
 	// ID 消息 ID。
@@ -1414,6 +1417,11 @@ func (s *Service) EditMessage(ctx context.Context, in EditMessageInput) (Message
 	if message.SenderID() != in.UserID {
 		return MessageDTO{}, domainshared.Forbidden("只能编辑自己的消息")
 	}
+	if poll, err := s.messageFederationPoll(ctx, message); err != nil {
+		return MessageDTO{}, err
+	} else if poll != nil {
+		return MessageDTO{}, domainshared.BadRequest("投票可结束或撤回")
+	}
 	if s.customEmojis != nil && in.Content != "" {
 		if err := s.customEmojis.ValidateContent(ctx, in.Content, in.UserID); err != nil {
 			return MessageDTO{}, err
@@ -1791,6 +1799,10 @@ func (s *Service) messageDTOWithReactions(ctx context.Context, message *domainch
 		if len(media) > 0 {
 			dto.Type, dto.Media = string(domainchat.MessageImage), media
 		}
+	}
+	dto.Poll, err = s.messageFederationPoll(ctx, message)
+	if err != nil {
+		return MessageDTO{}, err
 	}
 	if message.ReplyToID() != nil {
 		target, err := s.repo.FindMessage(ctx, message.ConversationID(), *message.ReplyToID())

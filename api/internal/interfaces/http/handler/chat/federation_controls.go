@@ -45,6 +45,32 @@ func (h *Handler) RegisterFederationControls(r chi.Router, auth func(http.Handle
 	r.With(auth).Delete("/conversations/{conversationId}/federation", h.changeRoomFederation)
 	r.With(auth).Post("/conversations/{conversationId}/federation/invitations", h.inviteFederatedMember)
 	r.With(auth).Get("/conversations/{conversationId}/messages/{messageId}/federated-media/{mediaID}", h.serveFederatedMedia)
+	r.With(auth).Post("/conversations/{conversationId}/federation/actions", h.federationRichAction)
+}
+
+func (h *Handler) federationRichAction(w http.ResponseWriter, r *http.Request) {
+	user, err := currentUserID(r)
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	room, err := parsePathID(chi.URLParam(r, "conversationId"))
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	var in appchat.FederationRichAction
+	if err := decodeJSON(r, &in); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	events, err := h.federation.repo.RichAction(r.Context(), room.UUID(), user.UUID(), in)
+	if err != nil {
+		respondFederationError(w, r, err)
+		return
+	}
+	h.svc.PublishFederatedEvents(r.Context(), events)
+	response.RespondOK(w, map[string]bool{"accepted": true})
 }
 
 func (h *Handler) federationSettings(w http.ResponseWriter, r *http.Request) {

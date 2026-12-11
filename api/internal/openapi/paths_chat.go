@@ -83,6 +83,7 @@ func registerChatPaths(t *openapi3.T) {
 		"media":             &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeArray}, Items: &openapi3.SchemaRef{Ref: "#/components/schemas/ChatMediaDTO"}}},
 		"shared_tweet":      &openapi3.SchemaRef{Ref: "#/components/schemas/ChatSharedTweetDTO"},
 		"music_share":       optRef("发送时保存的歌曲资料；读取历史不查询音乐服务", "ChatMusicShareDTO"),
+		"poll":              optRef("房间持有方确认的联邦投票状态", "ChatFederationPoll"),
 		"reply_to":          &openapi3.SchemaRef{Ref: "#/components/schemas/ChatMessageReferenceDTO"},
 		"is_deleted":        optBool("是否已被管理员删除"),
 		"deleted_at":        optStr("删除时间"),
@@ -273,6 +274,45 @@ func registerChatPaths(t *openapi3.T) {
 		Parameters:  openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), pathStrParam("messageId", "消息 ID"), csrfHeaderParam()},
 		RequestBody: jsonBody("ChatEditMessageRequest", true, "新消息内容"),
 		Responses:   responses(200, dataResponse("ChatMessageDTO", "编辑后的消息", 200)),
+	})
+
+	// ---- 聊天联邦 ----
+
+	registerSchema(t, "ChatFederationPollOption", openapi3.Schemas{
+		"id": reqStr("选项 ID"), "text": reqStr("选项文字"),
+	}, "id", "text")
+	registerSchema(t, "ChatFederationPollTally", openapi3.Schemas{
+		"option_id": reqStr("选项 ID"), "votes": optInt64("票数"),
+	}, "option_id", "votes")
+	registerSchema(t, "ChatFederationPoll", openapi3.Schemas{
+		"question": reqStr("投票问题"), "options": refArray("投票选项", "ChatFederationPollOption"),
+		"multi_select": optBool("允许多选"), "tally": refArray("持有站点的计票结果", "ChatFederationPollTally"),
+		"total_voters": optInt64("参与人数"), "closed": optBool("投票已结束"), "ready": optBool("投票已由持有站点确认"),
+		"closes_at": optStr("计划截止时间"), "ended_at": optStr("实际截止时间"),
+	}, "question", "options", "multi_select", "total_voters", "closed", "ready")
+	registerSchema(t, "ChatFederationActionRequest", openapi3.Schemas{
+		"kind": reqStr("pat、poll、vote 或 close"), "txn_id": reqStr("客户端生成的操作 UUID"),
+		"target_id": optStr("拍一拍的成员 ID，或投票消息 ID"), "question": optStr("新投票的题目"),
+		"options": strArray("新投票的选项"), "multi_select": optBool("新投票是否允许多选"),
+		"option_ids": strArray("选中的选项 ID"),
+	}, "kind", "txn_id")
+	registerSchema(t, "ChatFederationActionResult", openapi3.Schemas{
+		"accepted": optBool("动作已提交给联邦发件箱"),
+	}, "accepted")
+	post(t, "/chat/conversations/{conversationId}/federation/actions", &openapi3.Operation{
+		Tags: []string{"聊天"}, Summary: "提交联邦群聊互动", Security: secure,
+		Parameters:  openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), csrfHeaderParam()},
+		RequestBody: jsonBody("ChatFederationActionRequest", true, "拍一拍、发起投票、投票或结束投票"),
+		Responses:   responses(200, dataResponse("ChatFederationActionResult", "动作已提交", 200), 409, errorResponse("尚未联邦确认或投票已结束")),
+	})
+	get(t, "/chat/conversations/{conversationId}/messages/{messageId}/federated-media/{mediaID}", &openapi3.Operation{
+		Tags: []string{"聊天"}, Summary: "读取联邦消息图片", Security: secure,
+		Parameters: openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), pathStrParam("messageId", "消息 ID"), pathStrParam("mediaID", "媒体联邦地址")},
+		Responses: responses(200, &openapi3.ResponseRef{Value: &openapi3.Response{
+			Description: strPtr("图片字节流"), Content: openapi3.Content{
+				"image/*": {Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeString}, Format: "binary"}}},
+			},
+		}}, 404, errorResponse("该消息不存在可读的图片")),
 	})
 
 	// ---- 账号级聊天外观 ----

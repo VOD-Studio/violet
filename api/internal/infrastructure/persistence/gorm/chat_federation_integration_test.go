@@ -129,7 +129,7 @@ func TestChatFederationRedactionClearsMediaReferences(t *testing.T) {
 	_, err = chatRepo.SaveMessage(ctx, message, []shared.ID{sender}, nil)
 	require.NoError(t, err)
 	const messageAddress = "01J9Z8IMAGE@site-a.example"
-	_, err = federation.Ack(ctx, roomID.UUID(), v1.AckMessageRequest{
+	_, _, err = federation.Ack(ctx, roomID.UUID(), v1.AckMessageRequest{
 		TxnID: message.ID().String(), FederationID: messageAddress, Seq: 2,
 	})
 	require.NoError(t, err)

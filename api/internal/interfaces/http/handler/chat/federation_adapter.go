@@ -40,7 +40,8 @@ func FederationAdapter(repo appchat.FederationStore, secret, uploadDir string, p
 		r.Get("/capabilities", func(w http.ResponseWriter, req *http.Request) {
 			writeAdapter(w, v1.CapabilitiesResponse{AdapterVersion: v1.AdapterVersion, Capabilities: []string{
 				v1.CapabilityCoreText, v1.CapabilityCoreMedia, v1.CapabilityCoreReply, v1.CapabilityCoreEdit, v1.CapabilityCoreRedact,
-				v1.CapabilityExtReaction, v1.CapabilityExtSticker, v1.CapabilityCoreRead, v1.CapabilityCoreDM, v1.CapabilityCoreGovernance, v1.CapabilityCoreEphemeral,
+				v1.CapabilityExtReaction, v1.CapabilityExtSticker, v1.CapabilityExtPat, v1.CapabilityExtPoll,
+				v1.CapabilityCoreRead, v1.CapabilityCoreDM, v1.CapabilityCoreGovernance, v1.CapabilityCoreEphemeral,
 			}}, http.StatusOK)
 		})
 		r.Get("/outbox", adapterQuery(func(req *http.Request) (v1.OutboxResponse, error) {
@@ -110,7 +111,7 @@ func FederationAdapter(repo appchat.FederationStore, secret, uploadDir string, p
 			r.Post("/messages", adapterWrite(publish, func(req *http.Request, room uuid.UUID, in v1.WriteMessageRequest) (v1.MessageRecord, []domainchat.Event, error) {
 				return repo.WriteMessage(req.Context(), room, in)
 			}))
-			r.Post("/messages/ack", adapterRoomInput(func(req *http.Request, room uuid.UUID, in v1.AckMessageRequest) (v1.MessageRecord, error) {
+			r.Post("/messages/ack", adapterWrite(publish, func(req *http.Request, room uuid.UUID, in v1.AckMessageRequest) (v1.MessageRecord, []domainchat.Event, error) {
 				return repo.Ack(req.Context(), room, in)
 			}))
 			r.Patch("/messages/{address}", adapterWrite(publish, func(req *http.Request, room uuid.UUID, in v1.EditMessageRequest) (v1.MessageRecord, []domainchat.Event, error) {

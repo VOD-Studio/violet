@@ -33,7 +33,7 @@ type FederationStore interface {
 	Invite(context.Context, uuid.UUID, v1.InviteRemoteUserRequest) (v1.InvitationRecord, error)
 	Messages(context.Context, uuid.UUID, string, string, int) (v1.MessageListResponse, error)
 	WriteMessage(context.Context, uuid.UUID, v1.WriteMessageRequest) (v1.MessageRecord, []domainchat.Event, error)
-	Ack(context.Context, uuid.UUID, v1.AckMessageRequest) (v1.MessageRecord, error)
+	Ack(context.Context, uuid.UUID, v1.AckMessageRequest) (v1.MessageRecord, []domainchat.Event, error)
 	Edit(context.Context, uuid.UUID, string, v1.EditMessageRequest) (v1.MessageRecord, []domainchat.Event, error)
 	Redact(context.Context, uuid.UUID, string, v1.RedactMessageRequest) (v1.MessageRecord, []domainchat.Event, error)
 	Reaction(context.Context, uuid.UUID, string, v1.SetReactionRequest) (v1.ReactionRecord, []domainchat.Event, error)
@@ -43,6 +43,8 @@ type FederationStore interface {
 	EphemeralAudience(context.Context, uuid.UUID, string) ([]FederationEphemeralRecipient, error)
 	LocalMedia(context.Context, uuid.UUID) (FederationMediaFile, error)
 	RemoteMedia(context.Context, uuid.UUID, uuid.UUID) ([]v1.MediaItem, error)
+	RichAction(context.Context, uuid.UUID, uuid.UUID, FederationRichAction) ([]domainchat.Event, error)
+	Poll(context.Context, uuid.UUID, uuid.UUID) (*FederationPoll, error)
 }
 
 type FederationError struct {
