@@ -24,6 +24,8 @@ type BotDTO struct {
 	ID string `json:"id"`
 	// UserID bot 对应的虚拟用户 ID，消息 sender.id 即此值。
 	UserID string `json:"user_id"`
+	// FederationAddress 是启用联邦时公开给受邀房间的地址。
+	FederationAddress string `json:"federation_address,omitempty"`
 	// Username 虚拟用户名，@提及与私聊寻址用。
 	Username string `json:"username"`
 	// Name 显示名。
@@ -77,12 +79,13 @@ type UpdateBotInput struct {
 
 // BotService 聊天 bot 凭证的管理与鉴权用例。
 type BotService struct {
-	bots      domainchat.BotRepository
-	users     domainuser.UserRepository
-	files     FileRepository
-	mediaRefs domainupload.ReferenceSyncer
-	bus       appshared.EventBus
-	now       func() time.Time
+	federationDomain string
+	bots             domainchat.BotRepository
+	users            domainuser.UserRepository
+	files            FileRepository
+	mediaRefs        domainupload.ReferenceSyncer
+	bus              appshared.EventBus
+	now              func() time.Time
 }
 
 // NewBotService 构造 bot 管理服务。files 为 nil 时不接受头像入参。
@@ -103,6 +106,11 @@ func NewBotService(
 func (s *BotService) WithMediaRefs(syncer domainupload.ReferenceSyncer) *BotService {
 	s.mediaRefs = syncer
 	return s
+}
+
+// WithFederationDomain 为启用的 Bot 生成联邦地址。
+func (s *BotService) WithFederationDomain(domain string) {
+	s.federationDomain = domain
 }
 
 // CreateBot 注册 bot：建虚拟用户 + bot 凭证。
@@ -184,7 +192,7 @@ func (s *BotService) CreateBot(ctx context.Context, in CreateBotInput) (BotDTO, 
 		}
 	}
 	s.publishEvents(ctx, user.PullEvents(), bot.PullEvents())
-	dto := newBotDTO(bot, user)
+	dto := s.newBotDTO(bot, user)
 	dto.Token = token.Value
 	return dto, nil
 }
@@ -228,7 +236,7 @@ func (s *BotService) GetBot(ctx context.Context, id domainshared.ID) (BotDTO, er
 	if err != nil {
 		return BotDTO{}, err
 	}
-	return newBotDTO(bot, user), nil
+	return s.newBotDTO(bot, user), nil
 }
 
 // ListBots 分页列出 bot。
@@ -258,7 +266,7 @@ func (s *BotService) ListBots(ctx context.Context, q domainshared.PageQuery) (do
 		if !ok {
 			continue
 		}
-		items = append(items, newBotDTO(bot, user))
+		items = append(items, s.newBotDTO(bot, user))
 	}
 	return domainshared.NewPageResult(q, items, page.Total), nil
 }
@@ -339,7 +347,7 @@ func (s *BotService) updateBot(ctx context.Context, in UpdateBotInput) (BotDTO, 
 		changed = true
 	}
 	if !changed {
-		return newBotDTO(bot, user), nil, nil
+		return s.newBotDTO(bot, user), nil, nil
 	}
 	if err := s.bots.Save(ctx, bot); err != nil {
 		return BotDTO{}, nil, err
@@ -367,7 +375,7 @@ func (s *BotService) updateBot(ctx context.Context, in UpdateBotInput) (BotDTO, 
 		}
 	}
 	events := append(bot.PullEvents(), user.PullEvents()...)
-	return newBotDTO(bot, user), events, nil
+	return s.newBotDTO(bot, user), events, nil
 }
 
 // RegenerateToken 重置 token，旧 token 立即失效。返回的 DTO.Token 是新明文。
@@ -388,7 +396,7 @@ func (s *BotService) RegenerateToken(ctx context.Context, id domainshared.ID) (B
 		return BotDTO{}, err
 	}
 	s.publishEvents(ctx, bot.PullEvents())
-	dto := newBotDTO(bot, user)
+	dto := s.newBotDTO(bot, user)
 	dto.Token = token.Value
 	return dto, nil
 }
@@ -414,7 +422,7 @@ func (s *BotService) RevealToken(ctx context.Context, id domainshared.ID) (BotDT
 		return BotDTO{}, err
 	}
 	s.publishEvents(ctx, []domainshared.DomainEvent{domainchat.NewBotTokenViewed(bot.ID(), bot.Name())})
-	dto := newBotDTO(bot, user)
+	dto := s.newBotDTO(bot, user)
 	dto.Token = plain
 	return dto, nil
 }
@@ -528,7 +536,7 @@ func (s *BotService) parseAvatarID(ctx context.Context, value string) (*domainsh
 }
 
 // newBotDTO 组装读模型。明文 token 不在此处出现，由调用方按需附加。
-func newBotDTO(bot *domainchat.Bot, user *domainuser.User) BotDTO {
+func (s *BotService) newBotDTO(bot *domainchat.Bot, user *domainuser.User) BotDTO {
 	dto := BotDTO{
 		ID:                      bot.ID().String(),
 		UserID:                  bot.UserID().String(),
@@ -542,6 +550,9 @@ func newBotDTO(bot *domainchat.Bot, user *domainuser.User) BotDTO {
 		AvatarURL:               user.AvatarURL(),
 		CreatedAt:               bot.CreatedAt.Format(time.RFC3339Nano),
 		UpdatedAt:               bot.UpdatedAt.Format(time.RFC3339Nano),
+	}
+	if s.federationDomain != "" && bot.IsEnabled() && user.IsActive() {
+		dto.FederationAddress = bot.UserID().String() + "@" + s.federationDomain
 	}
 	if bot.AvatarID() != nil {
 		dto.AvatarID = bot.AvatarID().String()
@@ -577,5 +588,5 @@ func (s *BotService) BotProfile(ctx context.Context, bot *domainchat.Bot) (BotDT
 	if err != nil {
 		return BotDTO{}, err
 	}
-	return newBotDTO(bot, user), nil
+	return s.newBotDTO(bot, user), nil
 }

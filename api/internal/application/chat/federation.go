@@ -78,4 +78,30 @@ func (s *Service) requireWritableFederationRoom(ctx context.Context, id shared.I
 // PublishFederatedEvents fans out committed adapter writes through the normal chat event stream.
 func (s *Service) PublishFederatedEvents(ctx context.Context, events []domainchat.Event) {
 	s.notifyEvents(ctx, events)
+	if s.bots == nil {
+		return
+	}
+	seen := make(map[shared.ID]bool)
+	for _, event := range events {
+		if event.Type != domainchat.EventMessageCreated || event.Payload["mentions"] == nil {
+			continue
+		}
+		room, roomErr := eventConversationID(event)
+		raw, _ := event.Payload["message_id"].(string)
+		messageID, messageErr := shared.ParseID(raw)
+		if roomErr != nil || messageErr != nil || seen[messageID] {
+			continue
+		}
+		seen[messageID] = true
+		conversation, err := s.repo.FindByIDForMember(ctx, room, event.UserID)
+		if err != nil {
+			continue
+		}
+		message, err := s.repo.FindMessage(ctx, room, messageID)
+		if err != nil || message.DeletedAt() != nil {
+			continue
+		}
+		mentioned, _ := parseMentionTokens(message.Content())
+		s.dispatchBotMessage(ctx, conversation, message, mentioned)
+	}
 }

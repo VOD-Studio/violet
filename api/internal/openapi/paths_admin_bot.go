@@ -9,6 +9,7 @@ func registerAdminBotPaths(t *openapi3.T) {
 	registerSchema(t, "BotDTO", openapi3.Schemas{
 		"id":                        reqStr("bot 凭证 ID"),
 		"user_id":                   reqStr("对应虚拟用户 ID，消息 sender.id 即此值"),
+		"federation_address":        optStr("供其他站点邀请的 Bot 联邦地址"),
 		"username":                  reqStr("虚拟用户名，@提及与私聊寻址用"),
 		"name":                      reqStr("显示名"),
 		"description":               optStr("角色简介，未填为空串"),

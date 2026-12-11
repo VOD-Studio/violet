@@ -101,6 +101,13 @@ func (r *ChatFederationRepository) WriteMessage(ctx context.Context, id uuid.UUI
 		if err := disableFederationTriggers(tx); err != nil {
 			return err
 		}
+		var mentioned []string
+		if in.EventType == v1.EventMessageText || in.EventType == v1.EventMessageMedia {
+			body, mentioned, err = r.localizeFederationMentions(tx, id, body)
+			if err != nil {
+				return err
+			}
+		}
 		// Use the holder's apply order for the local timeline. The sender controls origin_ts.
 		message := model.ChatMessage{ID: uuid.New(), ConversationID: id, SenderID: sender, MessageType: "text",
 			Content: body, IdempotencyKey: uuid.NewString(), ReplyToID: reply, CreatedAt: time.Now().UTC()}
@@ -116,9 +123,17 @@ func (r *ChatFederationRepository) WriteMessage(ctx context.Context, id uuid.UUI
 			Updates(map[string]any{"last_message_at": message.CreatedAt, "updated_at": message.CreatedAt}).Error; err != nil {
 			return err
 		}
-		events, err = federationChatEvents(tx, id, chat.EventMessageCreated, map[string]any{
+		payload := map[string]any{
 			"message_id": message.ID.String(), "sender_id": sender.String(), "message_type": "text",
-		})
+		}
+		if len(mentioned) > 0 {
+			payload["mentions"] = mentioned
+		}
+		include := make([]uuid.UUID, 0, len(mentioned))
+		for _, address := range mentioned {
+			include = append(include, uuid.MustParse(address))
+		}
+		events, err = federationChatEvents(tx, id, chat.EventMessageCreated, payload, include...)
 		if err != nil {
 			return err
 		}
