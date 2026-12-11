@@ -120,6 +120,35 @@ func TestChatFederationSidecarInterop(t *testing.T) {
 		profile, err := repoB.Shadow(ctx, owner.String()+"@site-a.example")
 		return err == nil && profile.DisplayName == "联邦新昵称"
 	}, 12*time.Second, 100*time.Millisecond, "profile changes propagate after commit")
+
+	guestRepo := NewChatRepository(b)
+	guestCtx := chat.WithFederationActor(ctx, guest)
+	require.NoError(t, guestRepo.LeaveMember(guestCtx, shared.MustParseID(privateRoom.LocalRoomID), guest, time.Now()))
+	require.NoError(t, guestRepo.LeaveMember(guestCtx, mirrorID, guest, time.Now()))
+	guestAddress := guest.String() + "@site-b.example"
+	for _, localRoom := range []uuid.UUID{room, uuid.MustParse(dm.LocalRoomID)} {
+		require.Eventually(t, func() bool {
+			members, err := repoA.Members(ctx, localRoom)
+			if err != nil {
+				return false
+			}
+			for _, member := range members.Items {
+				if member.FederationID == guestAddress {
+					return !member.Active
+				}
+			}
+			return false
+		}, 12*time.Second, 100*time.Millisecond, "leaving reaches the room owner")
+	}
+	guestUsers := NewUserRepository(b)
+	guestAccount, err := guestUsers.FindByID(ctx, guest)
+	require.NoError(t, err)
+	guestAccount.Delete(time.Now())
+	require.NoError(t, guestUsers.Save(ctx, guestAccount))
+	require.Eventually(t, func() bool {
+		profile, err := repoA.Shadow(ctx, guestAddress)
+		return err == nil && profile.Anonymized && profile.DisplayName == "已注销用户"
+	}, 12*time.Second, 100*time.Millisecond, "former federated members are anonymized on the peer")
 }
 
 type federationSidecarAddresses struct{ public, local string }
