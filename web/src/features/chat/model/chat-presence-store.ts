@@ -1,5 +1,7 @@
 import { create } from "zustand";
 
+const timers = new Map<string, number>();
+
 /**
  * ChatPresenceState - 成员在线状态的实时覆盖层
  *
@@ -10,15 +12,29 @@ import { create } from "zustand";
 export interface ChatPresenceState {
 	/** userID -> 最近一次事件给出的在线状态；缺失表示以成员读模型为准 */
 	overrides: Record<string, boolean>;
-	setOnline: (userID: string, online: boolean) => void;
+	setOnline: (userID: string, online: boolean, ttlMS?: number) => void;
 	reset: () => void;
 }
 
-export const useChatPresenceStore = create<ChatPresenceState>((set) => ({
+export const useChatPresenceStore = create<ChatPresenceState>((set, get) => ({
 	overrides: {},
-	setOnline: (userID, online) =>
-		set((state) => ({ overrides: { ...state.overrides, [userID]: online } })),
-	reset: () => set({ overrides: {} }),
+	setOnline: (userID, online, ttlMS) => {
+		const previous = timers.get(userID);
+		if (previous !== undefined) window.clearTimeout(previous);
+		timers.delete(userID);
+		if (online && ttlMS !== undefined) {
+			timers.set(
+				userID,
+				window.setTimeout(() => get().setOnline(userID, false), ttlMS),
+			);
+		}
+		set((state) => ({ overrides: { ...state.overrides, [userID]: online } }));
+	},
+	reset: () => {
+		for (const timer of timers.values()) window.clearTimeout(timer);
+		timers.clear();
+		set({ overrides: {} });
+	},
 }));
 
 /** 实时覆盖优先，缺失时回退成员读模型。 */

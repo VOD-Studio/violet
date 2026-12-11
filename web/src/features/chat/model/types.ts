@@ -226,6 +226,7 @@ export interface ChatSettings {
 export interface ChatPresenceEventData {
 	user_id: string;
 	online: boolean;
+	ttl_ms?: number;
 }
 
 /** typing.updated 事件的 data 载荷；不持久化，仅供实时推送消费。 */
@@ -233,6 +234,7 @@ export interface ChatTypingEventData {
 	conversation_id: string;
 	user_id: string;
 	is_typing: boolean;
+	ttl_ms?: number;
 }
 
 export interface PushConfig {

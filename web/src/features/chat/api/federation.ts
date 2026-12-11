@@ -5,6 +5,7 @@ interface FederationSettings {
 	address: string;
 	allow_federated_dm: boolean;
 	share_read_receipts: boolean;
+	share_presence: boolean;
 }
 
 const settingsPath = "/chat/federation/settings";

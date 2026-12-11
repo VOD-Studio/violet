@@ -10,6 +10,7 @@ import {
 	updateFederationSettings,
 } from "../api/federation";
 import { chatKeys } from "../api/keys";
+import { useChatSettings } from "../api/queries";
 import type { ChatConversation } from "../model/types";
 
 const settingsKey = ["chat", "federation-settings"] as const;
@@ -54,7 +55,9 @@ export function RoomFederationSettings({
 	const addressID = useId();
 	const allowDMID = useId();
 	const shareReadID = useId();
+	const sharePresenceID = useId();
 	const client = useQueryClient();
+	const chatSettings = useChatSettings();
 	const settings = useQuery({ queryKey: settingsKey, queryFn: fetchFederationSettings });
 	const privacy = useMutation({
 		mutationFn: updateFederationSettings,
@@ -159,6 +162,22 @@ export function RoomFederationSettings({
 							onCheckedChange={(allow) =>
 								privacy.mutate({ allow_federated_dm: allow })
 							}
+						/>
+					</label>
+					<label
+						className="flex items-center justify-between gap-2"
+						htmlFor={sharePresenceID}
+					>
+						{chatSettings.data?.hide_online
+							? "同步联邦在线状态（隐身中）"
+							: "同步联邦在线状态"}
+						<Switch
+							id={sharePresenceID}
+							checked={
+								settings.data.share_presence && !chatSettings.data?.hide_online
+							}
+							disabled={privacy.isPending || chatSettings.data?.hide_online}
+							onCheckedChange={(share) => privacy.mutate({ share_presence: share })}
 						/>
 					</label>
 					<label

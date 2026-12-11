@@ -69,7 +69,9 @@ export const useChatStream = () => {
 					// 只驱动展示状态，不触发任何查询失效。
 					const data = payload.data as unknown as ChatTypingEventData;
 					if (data.is_typing) {
-						useChatTypingStore.getState().setTyping(data.conversation_id, data.user_id);
+						useChatTypingStore
+							.getState()
+							.setTyping(data.conversation_id, data.user_id, data.ttl_ms);
 					} else {
 						useChatTypingStore
 							.getState()
@@ -80,7 +82,9 @@ export const useChatStream = () => {
 				if (payload.type === "presence.updated") {
 					// 与输入状态相同的瞬态事件：只写覆盖层，不触发查询失效。
 					const data = payload.data as unknown as ChatPresenceEventData;
-					useChatPresenceStore.getState().setOnline(data.user_id, data.online);
+					useChatPresenceStore
+						.getState()
+						.setOnline(data.user_id, data.online, data.ttl_ms);
 					return;
 				}
 				if (payload.type === "read.advanced") {
