@@ -4,8 +4,8 @@ import {
 } from "@shared/ui/rich-text-input/use-rich-text-input";
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { Emoji } from "../model/types";
-import { toInlineEmoji } from "./inline-emoji";
+import type { Emoji, EmojiGroup } from "../model/types";
+import { toInlineEmoji, toInlineEmojis } from "./inline-emoji";
 
 function insertEmoji(emoji: Emoji) {
 	let controller: UseRichTextInputReturn;
@@ -60,4 +60,58 @@ it("图片地址缺失时仍保留自定义表情身份，不把显示名写入�
 		url: "",
 	});
 	expect(onChange).toHaveBeenLastCalledWith("[招手:00000000-0000-0000-0000-000000000001]");
+});
+
+it("toInlineEmojis 按分组排序保留先出现项，并为未冲突的内置默认表情补充历史短名", () => {
+	const groups: EmojiGroup[] = [
+		{
+			id: 25,
+			name: "默认表情",
+			source: "system",
+			sort_order: -100,
+			is_enabled: true,
+			type: 2,
+			emojis: [
+				{
+					id: 790,
+					name: "[默认_点赞]",
+					url: "/emoji-defaults/1f44d.svg",
+					meta: { alias: "点赞", size: 1 },
+				},
+				{
+					id: 854,
+					name: "[默认_小丑]",
+					url: "/emoji-defaults/1f921.svg",
+					meta: { alias: "小丑", size: 1 },
+				},
+			],
+		},
+		{
+			id: 2,
+			name: "小黄脸",
+			source: "bilibili",
+			sort_order: 2,
+			is_enabled: true,
+			type: 2,
+			emojis: [
+				{ id: 62, name: "[点赞]", url: "/uploads/emojis/bili-like.png" },
+				{ id: 63, name: "[重名]", url: "/uploads/emojis/first.png" },
+			],
+		},
+		{
+			id: 7,
+			name: "喵",
+			source: "bilibili",
+			sort_order: 7,
+			is_enabled: true,
+			type: 2,
+			emojis: [{ id: 458, name: "[重名]", url: "/uploads/emojis/second.png" }],
+		},
+	];
+	const byToken = new Map(toInlineEmojis(groups).map((item) => [item.token, item.src]));
+	expect(byToken.get("[默认_点赞]")).toBe("/emoji-defaults/1f44d.svg");
+	expect(byToken.get("[点赞]")).toBe("/uploads/emojis/bili-like.png");
+	expect(byToken.get("[默认_小丑]")).toBe("/emoji-defaults/1f921.svg");
+	expect(byToken.get("[小丑]")).toBe("/emoji-defaults/1f921.svg");
+	expect(byToken.get("[重名]")).toBe("/uploads/emojis/first.png");
 });
