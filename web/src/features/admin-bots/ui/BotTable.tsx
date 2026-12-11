@@ -20,7 +20,7 @@ import {
 	Switch,
 } from "@violet/ui";
 import { cn } from "cn";
-import { Eye, KeyRound, Trash2 } from "lucide-react";
+import { Eye, KeyRound, Network, Trash2 } from "lucide-react";
 import * as React from "react";
 
 interface BotTableProps {
@@ -40,6 +40,7 @@ export function BotTable({ bots, pagination, loading, onTokenRevealed }: BotTabl
 	const del = useDeleteBot();
 	const [pending, setPending] = React.useState<PendingAction>(null);
 	const [confirmOpen, setConfirmOpen] = React.useState(false);
+	const [federationBot, setFederationBot] = React.useState<BotDTO | null>(null);
 
 	const confirmText = React.useMemo(() => {
 		if (!pending) return { title: "", description: "", confirm: "" };
@@ -186,9 +187,22 @@ export function BotTable({ bots, pagination, loading, onTokenRevealed }: BotTabl
 			header: "操作",
 			hideable: false,
 			sticky: "right",
-			width: "128px",
+			width: bots.some((bot) => bot.federation_address) ? "164px" : "128px",
+			stopClickPropagation: true,
 			cell: (row) => (
 				<div className="v-table__row-actions items-center gap-2">
+					{row.federation_address && (
+						<Button
+							iconOnly
+							variant="ghost"
+							size="sm"
+							aria-label={`查看 ${row.name} 的联邦地址`}
+							title="查看联邦地址"
+							onClick={() => setFederationBot(row)}
+						>
+							<Network {...iconProps(14)} />
+						</Button>
+					)}
 					{/* 库里无密文（早于密文列创建、密钥已换）时置灰：撞错误不如直接说明为什么看不了 */}
 					<Button
 						iconOnly
@@ -239,6 +253,21 @@ export function BotTable({ bots, pagination, loading, onTokenRevealed }: BotTabl
 
 	return (
 		<>
+			<Modal
+				open={federationBot !== null}
+				onOpenChange={(open) => !open && setFederationBot(null)}
+				title={`${federationBot?.name ?? "Bot"} 的联邦地址`}
+				description="把地址发给对方房主，对方可以用它邀请这个 Bot。"
+				size="sm"
+			>
+				<Input
+					aria-label="Bot 联邦地址"
+					value={federationBot?.federation_address ?? ""}
+					readOnly
+					copyable
+					copyLabel="复制 Bot 联邦地址"
+				/>
+			</Modal>
 			<DataTable<BotDTO>
 				columns={columns}
 				data={bots}
