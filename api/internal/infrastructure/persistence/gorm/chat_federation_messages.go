@@ -204,7 +204,7 @@ func (r *ChatFederationRepository) mutateFederatedMessage(ctx context.Context, r
 		if mutation.Error != nil || mutation.RowsAffected == 0 {
 			return mutation.Error
 		}
-		if !redact && record.EventType == v1.EventMessageMedia && record.SenderFederationID == "" {
+		if !redact && record.SenderFederationID == "" && (record.EventType == v1.EventMessageMedia || record.EventType == v1.EventExtSticker) {
 			// An edit echo confirms the wire snapshot. Retain the local inline placement and attachments.
 			return federationMessages(tx, room).Where("f.federation_id = ?", address).Take(&record).Error
 		}

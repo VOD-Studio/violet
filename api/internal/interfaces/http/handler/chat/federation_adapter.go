@@ -40,7 +40,7 @@ func FederationAdapter(repo appchat.FederationStore, secret, uploadDir string, p
 		r.Get("/capabilities", func(w http.ResponseWriter, req *http.Request) {
 			writeAdapter(w, v1.CapabilitiesResponse{AdapterVersion: v1.AdapterVersion, Capabilities: []string{
 				v1.CapabilityCoreText, v1.CapabilityCoreMedia, v1.CapabilityCoreReply, v1.CapabilityCoreEdit, v1.CapabilityCoreRedact,
-				v1.CapabilityExtReaction, v1.CapabilityCoreRead, v1.CapabilityCoreDM, v1.CapabilityCoreGovernance, v1.CapabilityCoreEphemeral,
+				v1.CapabilityExtReaction, v1.CapabilityExtSticker, v1.CapabilityCoreRead, v1.CapabilityCoreDM, v1.CapabilityCoreGovernance, v1.CapabilityCoreEphemeral,
 			}}, http.StatusOK)
 		})
 		r.Get("/outbox", adapterQuery(func(req *http.Request) (v1.OutboxResponse, error) {
