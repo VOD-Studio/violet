@@ -50,11 +50,21 @@ func federationBody(event string, content json.RawMessage, fallback string) (str
 		return "", invalidFederationInput
 	}
 	var body string
-	if event == v1.EventMessageText {
+	var media v1.MediaMessageContent
+	switch event {
+	case v1.EventMessageText, v1.EventMessageMedia, v1.EventExtSticker:
 		_ = json.Unmarshal(object["body"], &body)
-	} else if event == v1.EventMessageMedia {
-		_ = json.Unmarshal(object["caption"], &body)
-	} else if event == v1.EventExtPollCreate {
+		if object["items"] != nil && json.Unmarshal(content, &media) == nil && media.Caption != "" {
+			body = media.Caption
+		}
+		if event == v1.EventExtSticker && len(media.Items) == 0 {
+			if item, ok := federationStickerItem(content); ok {
+				if _, _, isEmoji := appchat.FederationEmojiMediaID(item.MediaID); isEmoji {
+					return "![img:" + item.MediaID + "]", nil
+				}
+			}
+		}
+	case v1.EventExtPollCreate:
 		var poll appchat.FederationPoll
 		if json.Unmarshal(content, &poll) != nil || strings.TrimSpace(poll.Question) == "" {
 			return "", invalidFederationInput
@@ -72,6 +82,7 @@ func federationBody(event string, content json.RawMessage, fallback string) (str
 	}
 	// Prevent peer text from being interpreted as a local mention, custom emoji or inline media reference.
 	body = strings.NewReplacer("@(", "@（", "![img:", "［图片：", "[", "［").Replace(body)
+	body = renderFederationEmojiTokens(body, media.Items)
 	return shortText(body, 4000), nil
 }
 
@@ -252,7 +263,8 @@ func (r *ChatFederationRepository) mutateFederatedMessage(ctx context.Context, r
 			if err != nil {
 				return err
 			}
-			if record.SenderFederationID != "" && (record.EventType == v1.EventMessageText || record.EventType == v1.EventMessageMedia) {
+			if record.SenderFederationID != "" && (record.EventType == v1.EventMessageText ||
+				record.EventType == v1.EventMessageMedia || record.EventType == v1.EventExtSticker) {
 				body, _, err = r.localizeFederationMentions(tx, room, body)
 				if err != nil {
 					return err
@@ -264,8 +276,8 @@ func (r *ChatFederationRepository) mutateFederatedMessage(ctx context.Context, r
 		if mutation.Error != nil || mutation.RowsAffected == 0 {
 			return mutation.Error
 		}
-		if !redact && record.SenderFederationID == "" && (record.EventType == v1.EventMessageMedia || record.EventType == v1.EventExtSticker) {
-			// An edit echo confirms the wire snapshot. Retain the local inline placement and attachments.
+		if !redact && record.SenderFederationID == "" && record.EventType != v1.EventExtPollCreate {
+			// An edit echo confirms the wire snapshot. Keep the sender's original content and attachments.
 			return federationMessages(tx, room).Where("f.federation_id = ?", address).Take(&record).Error
 		}
 		if err := disableFederationTriggers(tx); err != nil {
@@ -276,7 +288,7 @@ func (r *ChatFederationRepository) mutateFederatedMessage(ctx context.Context, r
 		if redact {
 			eventType = chat.EventMessageDeleted
 			updates = map[string]any{"content": "", "deleted_at": time.Now().UTC(), "shared_tweet_id": nil, "music_share": nil}
-			for _, table := range []string{"chat_message_media", "chat_message_reactions"} {
+			for _, table := range []string{"chat_message_media", "chat_message_reactions", "chat_federation_emoji_media"} {
 				if err := tx.Exec("DELETE FROM "+table+" WHERE message_id = ?", record.LocalMessageID).Error; err != nil {
 					return err
 				}

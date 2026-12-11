@@ -41,7 +41,7 @@ type FederationStore interface {
 	UpdatePrivacy(context.Context, uuid.UUID, *bool, *bool, *bool) error
 	CanControl(context.Context, uuid.UUID, uuid.UUID, bool) error
 	EphemeralAudience(context.Context, uuid.UUID, string) ([]FederationEphemeralRecipient, error)
-	LocalMedia(context.Context, uuid.UUID) (FederationMediaFile, error)
+	LocalMedia(context.Context, string) (FederationMediaFile, error)
 	RemoteMedia(context.Context, uuid.UUID, uuid.UUID) ([]v1.MediaItem, error)
 	RichAction(context.Context, uuid.UUID, uuid.UUID, FederationRichAction) ([]domainchat.Event, error)
 	Poll(context.Context, uuid.UUID, uuid.UUID) (*FederationPoll, error)

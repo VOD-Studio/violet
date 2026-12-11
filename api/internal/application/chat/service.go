@@ -270,6 +270,10 @@ type MediaDTO struct {
 	Width *int `json:"width,omitempty"`
 	// Height 图片高度。
 	Height *int `json:"height,omitempty"`
+	// Alt 远端为图片提供的替代文字。
+	Alt string `json:"alt,omitempty"`
+	// EmojiSize 保留跨站表情的行内尺寸。
+	EmojiSize string `json:"emoji_size,omitempty"`
 }
 
 // SharedTweetDTO 分享到聊天时读取的当前推文内容。

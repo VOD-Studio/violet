@@ -38,13 +38,15 @@ func registerChatPaths(t *openapi3.T) {
 		"can_speak": optBool("机器人成员是否被允许在本会话发言；被房主禁言为 false，真人恒为 true"),
 	})
 	registerSchema(t, "ChatMediaDTO", openapi3.Schemas{
-		"id":        reqStr("媒体 ID"),
-		"url":       reqStr("原图地址"),
-		"thumbnail": optStr("缩略图地址"),
-		"mime_type": reqStr("MIME 类型"),
-		"size":      optInt64("字节数"),
-		"width":     optInt("图片宽度"),
-		"height":    optInt("图片高度"),
+		"id":         reqStr("媒体 ID"),
+		"url":        reqStr("原图地址"),
+		"thumbnail":  optStr("缩略图地址"),
+		"mime_type":  reqStr("MIME 类型"),
+		"size":       optInt64("字节数"),
+		"width":      optInt("图片宽度"),
+		"height":     optInt("图片高度"),
+		"alt":        optStr("跨站媒体的替代文本"),
+		"emoji_size": optStr("联邦图片表情的显示尺寸，emoji 或 sticker"),
 	})
 	registerSchema(t, "ChatSharedTweetDTO", openapi3.Schemas{
 		"external_tweet": optRef("当前 X 原文，撤回后仅返回来源占位", "ExternalTweetDTO"),

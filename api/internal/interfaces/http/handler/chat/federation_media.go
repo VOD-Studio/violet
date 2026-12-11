@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	v1 "github.com/VOD-Studio/kizuna/adapter/v1"
@@ -25,13 +26,9 @@ const federationMediaLimit = 10 << 20
 
 func adapterMedia(repo appchat.FederationStore, uploadDir string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, err := adapterID(r, "mediaID")
-		if err == nil {
-			var image appchat.FederationMediaFile
-			image, err = repo.LocalMedia(r.Context(), id)
-			if err == nil && serveLocalFederationImage(w, r, uploadDir, image) {
-				return
-			}
+		image, err := repo.LocalMedia(r.Context(), chi.URLParam(r, "mediaID"))
+		if err == nil && serveLocalFederationImage(w, r, uploadDir, image) {
+			return
 		}
 		if err == nil {
 			err = appchat.FederationError{Status: http.StatusNotFound, Code: v1.ErrorCodeNotFound}
@@ -49,7 +46,14 @@ func serveLocalFederationImage(w http.ResponseWriter, r *http.Request, uploadDir
 	if err != nil {
 		return false
 	}
-	path, err := filepath.Abs(image.Path)
+	imagePath := image.Path
+	if image.UploadRelative {
+		if !filepath.IsLocal(imagePath) || !strings.HasPrefix(filepath.ToSlash(imagePath), "emojis/") {
+			return false
+		}
+		imagePath = filepath.Join(rootPath, imagePath)
+	}
+	path, err := filepath.Abs(imagePath)
 	if err != nil {
 		return false
 	}
