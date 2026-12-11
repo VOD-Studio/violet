@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import signal
 import subprocess
@@ -25,6 +26,7 @@ DIGEST = re.compile(r"ghcr\.io/[a-z0-9/_.-]+@sha256:[a-f0-9]{64}\Z")
 REVISION = re.compile(r"[a-f0-9]{40}\Z")
 COMPOSE_FILES = ("docker-compose.prod.yml", "docker-compose.ci.yml")
 SOURCE_COMPOSE_DIR = Path("deploy/compose")
+DOMAIN_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z")
 
 
 class DeployError(RuntimeError):
@@ -109,6 +111,8 @@ class Deployment:
     def compose(self, manifest, *arguments, config_root=None):
         folder = config_root or self.root
         env = dict(os.environ, API_IMAGE=manifest["api_image"], WEB_IMAGE=manifest["web_image"])
+        if manifest.get("kizuna_domain"):
+            env["VIOLET_KIZUNA_RUNTIME_SECRET"] = (self.state / "kizuna" / "adapter-secret").read_text().strip()
         command = ["docker", "compose", "--project-directory", str(self.root), "--env-file", str(self.root / ".env")]
         for filename in (*COMPOSE_FILES, ".release-images.json"):
             command.extend(["-f", str(folder / filename)])
@@ -168,7 +172,58 @@ class Deployment:
         if manifest.get("migration_bundle"):
             services["api"]["volumes"] = [{"type": "bind", "source": manifest["migration_bundle"],
                                            "target": "/app/migrations", "read_only": True}]
+        if domain := manifest.get("kizuna_domain"):
+            services["api"].setdefault("environment", {}).update({
+                "KIZUNA_DOMAIN": domain,
+                "KIZUNA_ADAPTER_LISTEN": "violet-kizuna-adapter:9091",
+                "KIZUNA_LOCAL_URL": "http://kizuna-local:8449",
+                "KIZUNA_ADAPTER_SECRET": "${VIOLET_KIZUNA_RUNTIME_SECRET:?Kizuna adapter secret is required}",
+            })
         write_json(folder / ".release-images.json", {"services": services})
+
+    def prepare_kizuna_config(self, domain):
+        if len(domain) > 253 or not all(DOMAIN_LABEL.fullmatch(label) for label in domain.split(".")):
+            raise DeployError("KIZUNA_DOMAIN must be a lowercase DNS name")
+        state = self.state / "kizuna"
+        config = state / "config.json"
+        if config.exists() and json.loads(config.read_text())["server"]["domain"] != domain:
+            raise DeployError("KIZUNA_DOMAIN differs from the initialized federation identity")
+        secret = state / "adapter-secret"
+        if not secret.exists():
+            atomic_write(secret, secrets.token_hex(32) + "\n")
+        if not config.exists():
+            write_json(config, {
+                "server": {"domain": domain, "public_url": f"https://{domain}",
+                           "listen": "0.0.0.0:8448", "local_listen": "kizuna-local:8449"},
+                "site": {"adapter_url": "http://violet-kizuna-adapter:9091/adapter/v1"},
+                "storage": {"path": "/var/lib/kizuna/kizuna.db",
+                            "snapshot": {"dir": "/var/lib/kizuna/snapshots", "interval": "6h", "keep": 8}},
+                "keys": {"file": "/var/lib/kizuna/keys.json"},
+            })
+        config.chmod(0o644)
+
+    def initialize_kizuna(self, manifest, folder, pull):
+        if not manifest.get("kizuna_domain"):
+            return
+        if pull:
+            self.compose(manifest, "pull", "kizuna", config_root=folder)
+        self.compose(manifest, "run", "--rm", "--no-deps", "kizuna-volume-init", config_root=folder)
+        keys = ("run", "--rm", "--no-deps", "kizuna", "keys")
+        try:
+            self.compose(manifest, *keys, "list", "--file", "/var/lib/kizuna/keys.json", config_root=folder)
+        except DeployError:
+            if not pull:
+                raise
+            self.compose(manifest, *keys, "init", "--file", "/var/lib/kizuna/keys.json", config_root=folder)
+
+    def switch_containers(self, manifest, displaced):
+        self.compose(manifest, "up", "-d", "--no-build", "--no-deps", "api", "web")
+        if manifest.get("kizuna_domain"):
+            self.compose(manifest, "up", "-d", "--no-build", "--no-deps", "kizuna")
+        elif displaced.get("kizuna_domain"):
+            status = self.run(["docker", "inspect", "--format", "{{.State.Running}}", "violet-kizuna"], check=False)
+            if status.returncode == 0 and status.stdout.strip() == "true":
+                self.run(["docker", "stop", "violet-kizuna"])
 
     def current(self):
         if self.current_path.exists():
@@ -231,6 +286,12 @@ class Deployment:
             content, content_type = self.fetch(asset)
             if not content or "text/html" in content_type:
                 raise DeployError("SSR asset returned empty content or HTML")
+        if domain := manifest.get("kizuna_domain"):
+            self.run(["docker", "exec", "violet-api", "wget", "-q", "-O", "/dev/null", "http://kizuna-local:8449/readyz"])
+            well_known, _ = self.fetch(f"https://{domain}/.well-known/kizuna")
+            record = json.loads(well_known)
+            if record.get("server") != domain or "core.text" not in record.get("capabilities", []):
+                raise DeployError("Kizuna discovery returned an unexpected federation domain")
 
     def wait_healthy(self, manifest):
         for attempt in range(self.args.health_attempts):
@@ -408,6 +469,9 @@ class Deployment:
                 else:
                     candidate[component + "_image"] = previous[component + "_image"]
             source = self.args.source_root
+            candidate["kizuna_domain"] = (
+                previous.get("kizuna_domain") if self.args.component == "web" else os.environ.get("KIZUNA_DOMAIN", "").strip()
+            ) or None
         transaction = uuid.uuid4().hex
         self.log(
             f"Starting {'rollback' if rollback else 'deploy'} transaction {transaction[:12]} "
@@ -428,6 +492,10 @@ class Deployment:
         self.image_override(new_config, candidate)
         nginx_source = source / "nginx.json" if rollback else source / "deploy/nginx/xunrua.top"
         nginx = json.loads(nginx_source.read_text()) if rollback else {"content": nginx_source.read_text()}
+        if domain := candidate.get("kizuna_domain"):
+            if not rollback:
+                self.prepare_kizuna_config(domain)
+                nginx["content"] += "\n" + (source / "deploy/nginx/kizuna.conf").read_text()
         write_json(new_config / "nginx.json", nginx)
         self.log("Validating compose configuration")
         self.compose(candidate, "config", "--quiet", config_root=new_config)
@@ -440,8 +508,9 @@ class Deployment:
         archive = self.state / "versions" / candidate["version"]
         if archive.exists():
             recorded = json.loads((archive / "manifest.json").read_text())
-            if any(recorded.get(key) != candidate.get(key) for key in ("revision", "api_image", "web_image")):
+            if any(recorded.get(key) != candidate.get(key) for key in ("revision", "api_image", "web_image", "kizuna_domain")):
                 raise DeployError("Version already identifies a different release")
+        self.initialize_kizuna(candidate, new_config, pull=not rollback)
         if not rollback and self.args.component in ("both", "api"):
             candidate["migration_bundle"] = self.export_migrations(candidate)
         elif self.schema_path.exists():
@@ -484,7 +553,7 @@ class Deployment:
             switched = True
             self.log("Switching containers and reloading nginx")
             self.install_config(new_config)
-            self.compose(candidate, "up", "-d", "--no-build", "--no-deps", "api", "web")
+            self.switch_containers(candidate, previous)
             self.reload_nginx()
             self.log("Verifying public release health")
             self.wait_healthy(candidate)
@@ -504,7 +573,7 @@ class Deployment:
                         self.image_override(old_config, previous)
                         self.install_config(old_config)
                         self.stage_assets(previous)
-                        self.compose(previous, "up", "-d", "--no-build", "--no-deps", "api", "web")
+                        self.switch_containers(previous, candidate)
                         self.reload_nginx()
                         self.wait_healthy(previous)
                         previous["schema_version"] = self.schema()

@@ -22,6 +22,7 @@ import type { ChatConversation, ChatMember } from "../model/types";
 import { ChatMemberRow, RemoveMemberButton } from "./ChatMemberRow";
 import { ChatNotificationSettings } from "./ChatNotificationSettings";
 import { ConversationDetailsFrame } from "./ConversationDetailsFrame";
+import { FederatedDirectMessageButton, RoomFederationSettings } from "./RoomFederationSettings";
 
 export interface RoomDetailsProps {
 	open: boolean;
@@ -33,6 +34,7 @@ export interface RoomDetailsProps {
 	members: ChatMember[];
 	/** 关闭详情抽屉。 */
 	onClose: () => void;
+	onOpenConversation?: (id: string) => void;
 }
 
 /** 详情会话随 Sheet 内容挂载，关闭动画结束后释放。 */
@@ -50,6 +52,7 @@ function RoomDetailsContent({
 	currentUserID,
 	members,
 	onClose,
+	onOpenConversation,
 }: RoomDetailsProps) {
 	const [title, setTitle] = useState(conversation.title);
 	const [inviteUsername, setInviteUsername] = useState("");
@@ -66,7 +69,8 @@ function RoomDetailsContent({
 	const descriptions = new Map(
 		(botCommands.data?.bots ?? []).map((bot) => [bot.bot_user_id, bot.description]),
 	);
-	const isOwner = currentMember?.role === "owner";
+	const readOnly = conversation.federation?.read_only ?? false;
+	const isOwner = currentMember?.role === "owner" && !readOnly;
 	useEffect(() => {
 		if (!open) return;
 		setTitle(conversation.title);
@@ -184,6 +188,15 @@ function RoomDetailsContent({
 											站长
 										</Tag>
 									)}
+									{member.user.federation_id &&
+										conversation.kind === "room" &&
+										conversation.federation?.federated &&
+										onOpenConversation && (
+											<FederatedDirectMessageButton
+												address={member.user.federation_id}
+												onOpenConversation={onOpenConversation}
+											/>
+										)}
 									{member.role === "owner" ? (
 										<ShieldCheck className="size-4 text-muted-foreground" />
 									) : (
@@ -207,7 +220,7 @@ function RoomDetailsContent({
 				</List>
 			</div>
 
-			{conversation.kind === "room" && currentMember && (
+			{conversation.kind === "room" && currentMember && !readOnly && (
 				<div>
 					<p className="mb-2 text-xs text-muted-foreground">邀请成员</p>
 					<div className="flex gap-2">
@@ -231,6 +244,10 @@ function RoomDetailsContent({
 					</div>
 					<p className="mt-2 text-xs text-muted-foreground">所有成员都可以邀请新成员</p>
 				</div>
+			)}
+
+			{conversation.federation && (
+				<RoomFederationSettings conversation={conversation} canControl={isOwner} />
 			)}
 
 			<ChatNotificationSettings

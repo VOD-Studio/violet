@@ -35,6 +35,10 @@ func NewUserRepository(db *gorm.DB) *UserRepository {
 func toPO(u *user.User) model.User {
 	details := u.PublicDetails()
 	preferences, _ := json.Marshal(details.ReadingPreferences)
+	var federationID *string
+	if address := u.FederationID(); address != "" {
+		federationID = &address
+	}
 	return model.User{
 		BaseModel: model.BaseModel{
 			ID:        u.GetID().UUID(),
@@ -44,6 +48,7 @@ func toPO(u *user.User) model.User {
 		Username:                 u.Username().String(),
 		DisplayName:              u.DisplayName().String(),
 		Email:                    u.Email().String(),
+		FederationID:             federationID,
 		PasswordHash:             u.PasswordHash().String(),
 		AvatarURL:                u.AvatarURL(),
 		CoverURL:                 u.CoverURL(),
@@ -89,6 +94,10 @@ func toDomain(po model.User) (*user.User, error) {
 	// 此处用 po.ID.String() 解析，保证 ID 重建一致性
 	rebuiltID := domainshared.MustParseID(po.ID.String())
 	id := rebuiltID
+	if po.FederationID != nil && !strings.HasPrefix(po.AvatarURL, "/local/v1/media/") {
+		// The adapter may receive a private sidecar URL. Browsers only load same-origin proxy URLs.
+		po.AvatarURL = ""
+	}
 
 	u := user.ReconstructUser(
 		id,
@@ -111,6 +120,9 @@ func toDomain(po model.User) (*user.User, error) {
 		po.UpdatedAt,
 	)
 	preferences := []string{}
+	if po.FederationID != nil {
+		u.WithFederationIdentity(*po.FederationID)
+	}
 	if len(po.PublicReadingPreferences) > 0 {
 		if err := json.Unmarshal(po.PublicReadingPreferences, &preferences); err != nil {
 			return nil, domainshared.Internal("读取公开偏好失败", err)

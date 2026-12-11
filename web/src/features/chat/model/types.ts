@@ -13,6 +13,7 @@ export interface ChatUser {
 	is_bot?: boolean;
 	/** 站长（root 账号），成员列表中标出。 */
 	is_site_owner?: boolean;
+	federation_id?: string;
 }
 
 export interface BotToolCall {
@@ -165,6 +166,13 @@ export interface ChatConversation {
 	unread_count: number;
 	created_at: string;
 	updated_at: string;
+	federation?: {
+		local_room_id: string;
+		federated: boolean;
+		role: "none" | "owner" | "mirror";
+		owner_domain?: string;
+		read_only: boolean;
+	};
 }
 
 export interface CreateConversationInput {

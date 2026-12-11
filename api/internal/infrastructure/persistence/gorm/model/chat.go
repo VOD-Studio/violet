@@ -30,10 +30,15 @@ type ChatConversationMember struct {
 	LeftAt         *time.Time `gorm:"column:left_at" json:"left_at,omitempty"`
 	IsMuted        bool       `gorm:"column:is_muted;not null;default:false" json:"is_muted"`
 	Silenced       bool       `gorm:"column:silenced;not null;default:false" json:"silenced"`
+	SilencedUntil  *time.Time `gorm:"column:silenced_until" json:"-"`
 }
 
 // TableName 显式指定表名。
 func (ChatConversationMember) TableName() string { return "chat_conversation_members" }
+
+func (m ChatConversationMember) IsSilencedAt(now time.Time) bool {
+	return m.Silenced && (m.SilencedUntil == nil || m.SilencedUntil.After(now))
+}
 
 // ChatDirectPair 一对一会话唯一配对持久化模型。
 type ChatDirectPair struct {

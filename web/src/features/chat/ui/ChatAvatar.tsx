@@ -64,7 +64,7 @@ export function ChatAvatar({ user, className, linked = true }: ChatAvatarProps) 
 			{avatar}
 		</AvatarDecoration>
 	);
-	if (!linked) return decorated;
+	if (!linked || user.federation_id) return decorated;
 	return (
 		<Link
 			aria-label={`${label} 的个人主页`}

@@ -97,7 +97,7 @@ services:
       # 部署步骤见 docs/deploy/manual-deploy.md)
       HTTPS_PROXY: http://host.containers.internal:20172
       HTTP_PROXY: http://host.containers.internal:20172
-      NO_PROXY: localhost,127.0.0.1,::1,postgres,redis,kite,resume-renderer,10.89.0.0/16
+      NO_PROXY: localhost,127.0.0.1,::1,postgres,redis,kite,kizuna-local,resume-renderer,10.89.0.0/16
       RESUME_PDF_RENDERER_URL: ${RESUME_PDF_RENDERER_URL:-http://resume-renderer:3100}
       RESUME_PDF_RENDERER_TOKEN: ${RESUME_PDF_RENDERER_TOKEN:-}
     volumes:
@@ -126,10 +126,35 @@ services:
       retries: 3
       start_period: 30s
     networks:
-      - backend
-      - proxy
-      - kite
-      - renderer_internal
+      backend:
+        aliases: [violet-kizuna-adapter]
+      proxy:
+      kite:
+      renderer_internal:
+
+  kizuna:
+    profiles: [kizuna]
+    image: ghcr.io/vod-studio/kizuna@sha256:d88324819b71951a07440219d01a361d16f8863fbcacfdeac95ed6ccc5632e90
+    container_name: violet-kizuna
+    restart: always
+    environment:
+      KIZUNA_ADAPTER_SECRET: ${VIOLET_KIZUNA_RUNTIME_SECRET:-}
+    volumes:
+      - kizuna_data:/var/lib/kizuna
+      - ./.releases/kizuna/config.json:/etc/kizuna/config.yaml:ro
+    networks:
+      backend:
+        aliases: [kizuna-local]
+      proxy:
+
+  kizuna-volume-init:
+    profiles: [kizuna]
+    image: ${API_IMAGE:-localhost/violet-api:latest}
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-ec", "chown 65532:65532 /var/lib/kizuna"]
+    network_mode: none
+    volumes:
+      - kizuna_data:/var/lib/kizuna
 
   # 前端生产服务（2.0 SSR：Node 运行 TanStack Start Nitro server）
   web:
@@ -204,6 +229,8 @@ volumes:
     name: violet_backups_data
   resume_pdf_cache:
     name: violet_resume_pdf_cache
+  kizuna_data:
+    name: violet_kizuna_data
 
 networks:
   backend:

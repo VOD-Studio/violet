@@ -7,13 +7,13 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/go-chi/chi/v5"
 	appchat "violet-api/internal/application/chat"
 	appappearance "violet-api/internal/application/chatappearance"
 	domainchat "violet-api/internal/domain/chat"
 	domainshared "violet-api/internal/domain/shared"
 	"violet-api/internal/interfaces/http/response"
 	"violet-api/internal/middleware"
-	"github.com/go-chi/chi/v5"
 )
 
 // Handler 聊天 HTTP 适配器。
@@ -21,6 +21,7 @@ type Handler struct {
 	svc        *appchat.Service
 	appearance *appappearance.Service
 	commands   *appchat.BotCommandService
+	federation *federationControls
 }
 
 // NewHandler 构造聊天 handler。

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"net/http"
 
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
@@ -33,7 +34,8 @@ type ChatContainer struct {
 	// 推文互动事件订阅者向它投递。
 	BotConnections *appchat.BotConnectionManager
 	// BotRepository 按虚拟用户反查 bot 凭证（推文事件判定收件人）。
-	BotRepository domainchat.BotRepository
+	BotRepository     domainchat.BotRepository
+	FederationAdapter http.Handler
 }
 
 // NewChatContainer 装配聊天领域、持久化与浏览器推送。
@@ -67,15 +69,24 @@ func NewChatContainer(db *gorm.DB, cfg *config.Config, customEmojiSvc *appcustom
 	botAvatars := appchat.NewBotAvatarService(uploadSvc, gormrepo.NewBotAvatarUnitOfWork(db, botTokenBox), bus).WithMediaRefs(mediaRefs)
 	botCommands := appchat.NewBotCommandService(repo, botRepo, gormrepo.NewBotCommandCatalogRepository(db), userRepo)
 
+	chatHandler := chathttp.NewHandler(svc).WithAppearanceService(appappearance.NewService(appearanceStore, appearanceStore)).WithBotCommands(botCommands)
+	var federationAdapter http.Handler
+	if cfg.Kizuna.Enabled() {
+		federation := gormrepo.NewChatFederationRepository(db, cfg.Kizuna.Domain)
+		federationAdapter = chathttp.FederationAdapter(federation, cfg.Kizuna.Secret, svc.PublishFederatedEvents)
+		chatHandler.WithFederation(federation, cfg.Kizuna.LocalURL, cfg.Kizuna.Secret, cfg.Kizuna.Domain)
+		svc.WithFederationRoom(federation.Room)
+	}
 	return &ChatContainer{
-		ChatService:     svc,
-		ChatHandler:     chathttp.NewHandler(svc).WithAppearanceService(appappearance.NewService(appearanceStore, appearanceStore)).WithBotCommands(botCommands),
-		StreamHandler:   chathttp.NewStreamHandler(manager, svc),
-		BotService:      botService,
-		BotHandler:      chathttp.NewBotHandler(svc, botService, botConnections, uploadSvc, cfg.BotMediaMaxBytes).WithBotAvatars(botAvatars).WithBotCommands(botCommands).WithEmojiCatalog(emojiSvc, customEmojiSvc),
-		BotAdminHandler: chathttp.NewBotAdminHandler(botService),
-		BotConnections:  botConnections,
-		BotRepository:   botRepo,
+		ChatService:       svc,
+		ChatHandler:       chatHandler,
+		StreamHandler:     chathttp.NewStreamHandler(manager, svc),
+		BotService:        botService,
+		BotHandler:        chathttp.NewBotHandler(svc, botService, botConnections, uploadSvc, cfg.BotMediaMaxBytes).WithBotAvatars(botAvatars).WithBotCommands(botCommands).WithEmojiCatalog(emojiSvc, customEmojiSvc),
+		BotAdminHandler:   chathttp.NewBotAdminHandler(botService),
+		BotConnections:    botConnections,
+		BotRepository:     botRepo,
+		FederationAdapter: federationAdapter,
 	}
 }
 

@@ -503,6 +503,7 @@ func registerNotificationRoutes(v1 chi.Router, d *Deps) {
 func registerChatRoutes(v1 chi.Router, d *Deps) {
 	h := d.Chat
 	v1.Route("/chat", func(r chi.Router) {
+		h.RegisterFederationControls(r, d.SessionAuth)
 		r.With(d.SessionAuth).Get("/appearance", h.GetAppearance)
 		r.With(d.SessionAuth).Get("/appearances", h.ListAppearances)
 		r.With(d.SessionAuth).Get("/badges", h.GetMyBadges)

@@ -293,14 +293,14 @@ func (r *MediaReferenceRepository) ClearOwner(ctx context.Context, ownerType, ow
 	}
 	derefReason = truncateString(derefReason, 120)
 	if tx, ok := gormTxFromContext(ctx); ok {
-		return r.clearOwnerTx(tx.WithContext(ctx), ownerType, ownerID, derefReason)
+		return clearMediaOwnerTx(tx.WithContext(ctx), ownerType, ownerID, derefReason)
 	}
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return r.clearOwnerTx(tx, ownerType, ownerID, derefReason)
+		return clearMediaOwnerTx(tx, ownerType, ownerID, derefReason)
 	})
 }
 
-func (r *MediaReferenceRepository) clearOwnerTx(tx *gorm.DB, ownerType, ownerID, derefReason string) error {
+func clearMediaOwnerTx(tx *gorm.DB, ownerType, ownerID, derefReason string) error {
 	now := dbNow(tx)
 	var existing []model.MediaReference
 	if err := tx.Where("owner_type = ? AND owner_id = ?", ownerType, ownerID).Find(&existing).Error; err != nil {

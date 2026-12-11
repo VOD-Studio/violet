@@ -39,6 +39,10 @@ KITE_NETWORK_EXTERNAL=true
 
 随正常发布执行迁移 `140_add_music_admin`。使用具有 `music:manage` 权限的管理员 Session 调用 `POST /api/v1/admin/music/verify` 检查连接与服务令牌，再生成二维码、由用户在网易云确认。账号 Cookie 只落加密数据库，不回传给客户端。完整接口、匿名播放边界及已知 Kite 限制见 [API 说明](../../api/README.md#站点音乐接口kite)。
 
+## Kizuna 聊天联邦（可选）
+
+正常发布使用 [Kizuna 聊天联邦配置](release-runbook.md#kizuna-聊天联邦)。从服务器上手工执行发布脚本时，将 `KIZUNA_DOMAIN` 作为部署进程的环境变量传入。站点外部仍需有该域名的 DNS 和有效 TLS 证书。
+
 ## SSH 回滚
 
 ```bash

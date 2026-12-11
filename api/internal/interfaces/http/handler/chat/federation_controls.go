@@ -1,0 +1,211 @@
+package chat
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	v1 "github.com/VOD-Studio/kizuna/adapter/v1"
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+
+	appchat "violet-api/internal/application/chat"
+	"violet-api/internal/domain/shared"
+	"violet-api/internal/interfaces/http/response"
+)
+
+type federationControls struct {
+	repo                appchat.FederationStore
+	url, secret, domain string
+	client              *http.Client
+}
+
+func (h *Handler) WithFederation(repo appchat.FederationStore, url, secret, domain string) {
+	h.federation = &federationControls{repo: repo, url: strings.TrimRight(url, "/"), secret: secret, domain: domain,
+		client: &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+}
+
+// RegisterFederationControls mounts the authenticated browser API. The adapter uses a different listener.
+func (h *Handler) RegisterFederationControls(r chi.Router, auth func(http.Handler) http.Handler) {
+	if h == nil || h.federation == nil {
+		return
+	}
+	r.With(auth).Get("/federation/settings", h.federationSettings)
+	r.With(auth).Patch("/federation/settings", h.federationSettings)
+	r.With(auth).Post("/federation/direct-messages", h.federatedDirectMessage)
+	r.With(auth).Post("/conversations/{conversationId}/federation", h.changeRoomFederation)
+	r.With(auth).Delete("/conversations/{conversationId}/federation", h.changeRoomFederation)
+	r.With(auth).Post("/conversations/{conversationId}/federation/invitations", h.inviteFederatedMember)
+}
+
+func (h *Handler) federationSettings(w http.ResponseWriter, r *http.Request) {
+	user, err := currentUserID(r)
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	if r.Method == http.MethodPatch {
+		var patch struct {
+			AllowDM      *bool `json:"allow_federated_dm"`
+			ReadReceipts *bool `json:"share_read_receipts"`
+			Presence     *bool `json:"share_presence"`
+		}
+		if err := decodeJSON(r, &patch); err != nil {
+			response.RespondError(w, r, err)
+			return
+		}
+		if err := h.federation.repo.UpdatePrivacy(r.Context(), user.UUID(), patch.AllowDM, patch.ReadReceipts, patch.Presence); err != nil {
+			respondFederationError(w, r, err)
+			return
+		}
+	}
+	local, err := h.federation.repo.LocalUser(r.Context(), user.UUID())
+	if err != nil {
+		respondFederationError(w, r, err)
+		return
+	}
+	response.RespondOK(w, struct {
+		Address string `json:"address"`
+		v1.UserPrivacySettings
+	}{Address: user.String() + "@" + h.federation.domain, UserPrivacySettings: local.Privacy})
+}
+
+func (h *Handler) changeRoomFederation(w http.ResponseWriter, r *http.Request) {
+	actor, err := currentUserID(r)
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	room, err := parsePathID(chi.URLParam(r, "conversationId"))
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	if err := h.federation.repo.CanControl(r.Context(), room.UUID(), actor.UUID(), true); err != nil {
+		respondFederationError(w, r, err)
+		return
+	}
+	action := "/federate"
+	if r.Method == http.MethodDelete {
+		action = "/unfederate"
+	}
+	result, err := h.federation.call(r.Context(), "/local/v1/rooms/"+room.String()+action, map[string]string{"actor_local_user_id": actor.String()})
+	if err != nil {
+		respondFederationError(w, r, err)
+		return
+	}
+	response.RespondOK(w, result)
+}
+
+func (h *Handler) inviteFederatedMember(w http.ResponseWriter, r *http.Request) {
+	actor, err := currentUserID(r)
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	room, err := parsePathID(chi.URLParam(r, "conversationId"))
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	var in v1.InviteRemoteUserRequest
+	if err := decodeJSON(r, &in); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	in.ActorLocalUserID = actor.String()
+	result, err := h.federation.repo.Invite(r.Context(), room.UUID(), in)
+	if err != nil {
+		respondFederationError(w, r, err)
+		return
+	}
+	response.RespondOK(w, result)
+}
+
+func (h *Handler) federatedDirectMessage(w http.ResponseWriter, r *http.Request) {
+	actor, err := currentUserID(r)
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	var in v1.OpenDirectMessageRequest
+	if err := decodeJSON(r, &in); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	if in.TxnID == "" {
+		in.TxnID = uuid.NewSHA1(uuid.NameSpaceURL, []byte(actor.String()+"@"+in.TargetFederationID)).String()
+	}
+	result, err := h.federation.call(r.Context(), "/local/v1/direct-messages", map[string]string{
+		"initiator_local_user_id": actor.String(), "target_federation_id": in.TargetFederationID, "txn_id": in.TxnID,
+	})
+	if err != nil {
+		respondFederationError(w, r, err)
+		return
+	}
+	response.RespondOK(w, result)
+}
+
+func (c *federationControls) call(ctx context.Context, path string, input map[string]string) (v1.Room, error) {
+	var room v1.Room
+	err := c.request(ctx, http.MethodPost, path, input, &room)
+	return room, err
+}
+
+func (c *federationControls) request(ctx context.Context, method, path string, input, out any) error {
+	var data []byte
+	if input != nil {
+		var err error
+		data, err = json.Marshal(input)
+		if err != nil {
+			return err
+		}
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.url+path, bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.secret)
+	req.Header.Set("Content-Type", "application/json")
+	res, err := c.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	decoder := json.NewDecoder(io.LimitReader(res.Body, 64<<10))
+	if res.StatusCode >= 200 && res.StatusCode < 300 {
+		return decoder.Decode(out)
+	}
+	if res.StatusCode >= 400 && res.StatusCode < 500 {
+		var body v1.ErrorResponse
+		_ = decoder.Decode(&body)
+		return appchat.FederationError{Status: res.StatusCode, Code: body.Error.Code}
+	}
+	return fmt.Errorf("边车 Local API 返回 HTTP %d", res.StatusCode)
+}
+
+func respondFederationError(w http.ResponseWriter, r *http.Request, err error) {
+	status, detail := appchat.FederationStatus(err)
+	switch status {
+	case http.StatusBadRequest:
+		err = shared.BadRequest("联邦请求参数无效")
+	case http.StatusForbidden:
+		message := "当前用户无权执行联邦操作"
+		if detail.Code == v1.ErrorCodeDMForbidden {
+			message = "跨站私聊需要共同的联邦房间，并由对方允许接收"
+		}
+		err = shared.Forbidden(message)
+	case http.StatusNotFound:
+		err = shared.NotFound("联邦房间或用户")
+	case http.StatusConflict:
+		err = shared.Conflict("房间当前的联邦状态不允许该操作")
+	default:
+		err = shared.Internal("联邦服务暂不可用", err)
+	}
+	response.RespondError(w, r, err)
+}
