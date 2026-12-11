@@ -75,6 +75,7 @@ func (h *StreamHandler) Stream(w http.ResponseWriter, r *http.Request) {
 		case <-ticker.C:
 			_, _ = fmt.Fprint(w, ": heartbeat\n\n")
 			flusher.Flush()
+			h.svc.RefreshFederatedPresence(r.Context(), userID)
 		}
 	}
 }

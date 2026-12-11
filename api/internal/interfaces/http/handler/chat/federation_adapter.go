@@ -21,7 +21,8 @@ import (
 )
 
 // FederationAdapter is mounted on a dedicated listener shared only with the local sidecar.
-func FederationAdapter(repo appchat.FederationStore, secret string, publish func(context.Context, []domainchat.Event)) http.Handler {
+func FederationAdapter(repo appchat.FederationStore, secret string, publish func(context.Context, []domainchat.Event),
+	publishEphemeral func(uuid.UUID, v1.EphemeralEventRequest, []appchat.FederationEphemeralRecipient)) http.Handler {
 	r := chi.NewRouter()
 	want := sha256.Sum256([]byte(secret))
 	r.Use(func(next http.Handler) http.Handler {
@@ -39,7 +40,7 @@ func FederationAdapter(repo appchat.FederationStore, secret string, publish func
 		r.Get("/capabilities", func(w http.ResponseWriter, req *http.Request) {
 			writeAdapter(w, v1.CapabilitiesResponse{AdapterVersion: v1.AdapterVersion, Capabilities: []string{
 				v1.CapabilityCoreText, v1.CapabilityCoreReply, v1.CapabilityCoreEdit, v1.CapabilityCoreRedact,
-				v1.CapabilityExtReaction, v1.CapabilityCoreRead, v1.CapabilityCoreDM, v1.CapabilityCoreGovernance,
+				v1.CapabilityExtReaction, v1.CapabilityCoreRead, v1.CapabilityCoreDM, v1.CapabilityCoreGovernance, v1.CapabilityCoreEphemeral,
 			}}, http.StatusOK)
 		})
 		r.Get("/outbox", adapterQuery(func(req *http.Request) (v1.OutboxResponse, error) {
@@ -123,9 +124,37 @@ func FederationAdapter(repo appchat.FederationStore, secret string, publish func
 			r.Put("/read-receipts", adapterWrite(publish, func(req *http.Request, room uuid.UUID, in v1.UpdateReadReceiptRequest) (v1.ReadReceipt, []domainchat.Event, error) {
 				return repo.ReadReceipt(req.Context(), room, in)
 			}))
+			r.Post("/ephemeral", adapterEphemeral(repo, publishEphemeral))
 		})
 	})
 	return r
+}
+
+func adapterEphemeral(repo appchat.FederationStore, publish func(uuid.UUID, v1.EphemeralEventRequest, []appchat.FederationEphemeralRecipient)) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		room, err := adapterID(req, "room")
+		var in v1.EphemeralEventRequest
+		if err == nil {
+			decoder := json.NewDecoder(http.MaxBytesReader(w, req.Body, 4096))
+			if decoder.Decode(&in) != nil || decoder.Decode(new(any)) != io.EOF ||
+				(in.Kind != v1.EphemeralKindTyping && in.Kind != v1.EphemeralKindPresence) {
+				err = appchat.FederationError{Status: http.StatusBadRequest, Code: v1.ErrorCodeInvalidRequest}
+			}
+		}
+		if err == nil {
+			var recipients []appchat.FederationEphemeralRecipient
+			recipients, err = repo.EphemeralAudience(req.Context(), room, in.SenderFederationID)
+			if err == nil {
+				if publish != nil {
+					publish(room, in, recipients)
+				}
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+		}
+		status, detail := appchat.FederationStatus(err)
+		writeAdapter(w, v1.ErrorResponse{Error: detail}, status)
+	}
 }
 
 func adapterPage(r *http.Request) (string, int) {

@@ -35,26 +35,27 @@ const (
 
 // Service 聊天用例服务。
 type Service struct {
-	repo           domainchat.ConversationRepository
-	users          UserRepository
-	files          FileRepository
-	tweets         TweetRepository
-	tweetReader    TweetReader
-	reactions      domainchatreaction.Store
-	notifier       EventNotifier
-	push           PushSender
-	bus            appshared.EventBus
-	now            func() time.Time
-	publicKey      string
-	customEmojis   CustomEmojiResolver
-	bots           BotNotifier
-	botRepo        domainchat.BotRepository
-	presence       PresenceReader
-	settings       domainchat.UserSettingsRepository
-	presenceMu     sync.Mutex
-	music          MusicResolver
-	mediaRefs      domainupload.ReferenceSyncer
-	federationRoom func(context.Context, uuid.UUID) (v1.Room, error)
+	repo                domainchat.ConversationRepository
+	users               UserRepository
+	files               FileRepository
+	tweets              TweetRepository
+	tweetReader         TweetReader
+	reactions           domainchatreaction.Store
+	notifier            EventNotifier
+	push                PushSender
+	bus                 appshared.EventBus
+	now                 func() time.Time
+	publicKey           string
+	customEmojis        CustomEmojiResolver
+	bots                BotNotifier
+	botRepo             domainchat.BotRepository
+	presence            PresenceReader
+	settings            domainchat.UserSettingsRepository
+	presenceMu          sync.Mutex
+	music               MusicResolver
+	mediaRefs           domainupload.ReferenceSyncer
+	federationRoom      func(context.Context, uuid.UUID) (v1.Room, error)
+	federationEphemeral func(context.Context, FederationEphemeral)
 }
 
 // WithMediaRefs 注入权威素材引用同步器，同步维护聊天图片消息的素材引用登记。

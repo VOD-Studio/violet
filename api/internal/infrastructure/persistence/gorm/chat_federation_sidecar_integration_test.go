@@ -155,7 +155,7 @@ type federationSidecarAddresses struct{ public, local string }
 
 func startFederationTestSidecar(t *testing.T, binary string, db *gorm.DB, domain string) federationSidecarAddresses {
 	t.Helper()
-	adapter := httptest.NewServer(chathttp.FederationAdapter(NewChatFederationRepository(db, domain), sidecarTestSecret, nil))
+	adapter := httptest.NewServer(chathttp.FederationAdapter(NewChatFederationRepository(db, domain), sidecarTestSecret, nil, nil))
 	t.Cleanup(adapter.Close)
 	address := func() string {
 		listener, err := net.Listen("tcp", "127.0.0.1:0")

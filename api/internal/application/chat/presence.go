@@ -113,4 +113,5 @@ func (s *Service) pushPresence(ctx context.Context, userID domainshared.ID, onli
 		}
 		s.notifier.Push(peer, dto)
 	}
+	s.sendFederatedPresence(ctx, userID, online)
 }

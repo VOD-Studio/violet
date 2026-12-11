@@ -40,6 +40,7 @@ type FederationStore interface {
 	ReadReceipt(context.Context, uuid.UUID, v1.UpdateReadReceiptRequest) (v1.ReadReceipt, []domainchat.Event, error)
 	UpdatePrivacy(context.Context, uuid.UUID, *bool, *bool, *bool) error
 	CanControl(context.Context, uuid.UUID, uuid.UUID, bool) error
+	EphemeralAudience(context.Context, uuid.UUID, string) ([]FederationEphemeralRecipient, error)
 }
 
 type FederationError struct {

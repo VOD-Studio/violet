@@ -58,5 +58,6 @@ func (s *Service) SetTyping(ctx context.Context, in SetTypingInput) error {
 	if s.bots != nil {
 		s.bots.Dispatch(ctx, conversation, in.UserID, nil, dto)
 	}
+	s.sendFederatedTyping(ctx, in)
 	return nil
 }
