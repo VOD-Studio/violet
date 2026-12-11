@@ -7,6 +7,39 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.1](https://github.com/VOD-Studio/violet/compare/v2.34.0...v2.34.1) (2026-12-11)
+
+
+### 新增
+
+* **chat:** 在后台复制机器人联邦地址 ([51fbed6](https://github.com/VOD-Studio/violet/commit/51fbed6ccd6112be8b577ae8bc352437eb920d9c))
+* **chat:** 在聊天列表查看联邦地址 ([14b8b66](https://github.com/VOD-Studio/violet/commit/14b8b667daa94a49e771b311fb0a224a00b916aa))
+* **chat:** 展示联邦成员的实时状态 ([35d8738](https://github.com/VOD-Studio/violet/commit/35d8738e6adc15710e744b4dfe8873b647434923))
+* **chat:** 接入联邦图片消息 ([860d82f](https://github.com/VOD-Studio/violet/commit/860d82f5efcb705906a1034fc62c3f4e049f28ad))
+* **chat:** 接入联邦拍一拍和投票 ([bb86965](https://github.com/VOD-Studio/violet/commit/bb86965a78d7a9bee48803f8461140ddca0df458))
+* **chat:** 接入联邦输入与在线状态 ([1956bdc](https://github.com/VOD-Studio/violet/commit/1956bdc33a784c571ca0ce45c8908034f7a703f0))
+* **chat:** 接通机器人的跨站邀请和收发 ([630e765](https://github.com/VOD-Studio/violet/commit/630e765fe6e4d49f73eb6e0fd07647c6ed137a1d))
+* **chat:** 提供跨站拍一拍和投票入口 ([e054659](https://github.com/VOD-Studio/violet/commit/e054659dc9c4da06fa758b345fb4f64e7510ea1b))
+* **chat:** 补齐 Kizuna 聊天联邦能力 ([cf0cc3f](https://github.com/VOD-Studio/violet/commit/cf0cc3fa955e204f6709bfa69e9ffe5ca9318d41))
+* **chat:** 跨站同步自定义贴纸 ([7175a8b](https://github.com/VOD-Studio/violet/commit/7175a8bb4a15bef76e9d879785c9f8aa7c653758))
+
+
+### 修复
+
+* **chat:** 串行化联邦富交互发件箱游标写入 ([03799fa](https://github.com/VOD-Studio/violet/commit/03799fa862255dd2e6dd4f51dc13e03c1b078918))
+* **chat:** 以独立卡片展示链接预览 ([03e294c](https://github.com/VOD-Studio/violet/commit/03e294c1f6004c444d38d6f4401f07d7076a9ce4))
+* **chat:** 修复联邦接口的后端检查 ([512bd86](https://github.com/VOD-Studio/violet/commit/512bd86e789c6b2eefd1a84f9e53966de89d8ff7))
+* **chat:** 关闭在线共享或隐身前撤回联邦租约 ([4ee0764](https://github.com/VOD-Studio/violet/commit/4ee076414568c204b50d0a041ee2bf259e738050))
+* **chat:** 在正文显示跨站表情 ([f2c835d](https://github.com/VOD-Studio/violet/commit/f2c835da6d9f42a2190076948904c46b2cb99c66))
+* **chat:** 按需加载拍一拍按钮 ([ad54cec](https://github.com/VOD-Studio/violet/commit/ad54cec6e930b7c9ee51c5592643c9cc9067b0a6))
+* **chat:** 补齐联邦对端管理接口契约 ([b92bcd4](https://github.com/VOD-Studio/violet/commit/b92bcd44f52043b4e69c62a4f7808ae22af9e060))
+* **chat:** 跨站传输消息表情图片 ([f2b39c8](https://github.com/VOD-Studio/violet/commit/f2b39c8ffd65d749e88ca9b18836c30c6fd7164e))
+
+
+### 重构
+
+* **chat:** 整理房间联邦设置布局 ([8db70ed](https://github.com/VOD-Studio/violet/commit/8db70ed9e2cadf6dfd3cde2b8836ba303437be82))
+
 ## [2.34.0](https://github.com/VOD-Studio/violet/compare/v2.33.0...v2.34.0) (2026-12-11)
 
 
