@@ -47,6 +47,7 @@ type Config struct {
 	// 未配置时仍能注册 bot，但凭据不落密文，只能靠创建/重置那一次响应拿到；
 	// 改了它只影响解密：库里旧密文全部作废，对应 bot 需重置一次凭据。
 	BotTokenKey string
+	Kizuna      KizunaConfig
 	// APITokenKey 加密 MCP 个人访问令牌（PAT）明文的独立密钥（AES-256-GCM）。
 	// 未配置时 PAT 仍可签发与鉴权，但仅创建时返回一次明文，无法事后查看；
 	// 更换后旧密文不可解密，但不影响 token_hash 鉴权。
@@ -405,7 +406,11 @@ func Load() *Config {
 		BackupDir:          v.GetString("backup_dir"),
 		ResourceSigningKey: v.GetString("resource_signing_key"),
 		BotTokenKey:        v.GetString("bot_token_key"),
-		APITokenKey:        strings.TrimSpace(v.GetString("api_token_key")),
+		Kizuna: KizunaConfig{
+			Domain: v.GetString("kizuna_domain"), Listen: v.GetString("kizuna_adapter_listen"),
+			LocalURL: v.GetString("kizuna_local_url"), Secret: v.GetString("kizuna_adapter_secret"),
+		},
+		APITokenKey: strings.TrimSpace(v.GetString("api_token_key")),
 		Music: MusicConfig{
 			BaseURL:       v.GetString("kite_base_url"),
 			AuthToken:     v.GetString("kite_auth_token"),
@@ -493,6 +498,9 @@ func codeRunnerDefaultSources(v *viper.Viper) map[string]string {
 
 // Validate 验证配置的有效性
 func (c *Config) Validate() error {
+	if err := c.Kizuna.validate(); err != nil {
+		return err
+	}
 	if c.BotMediaMaxBytes < 0 {
 		return fmt.Errorf("bot_media_max_bytes 不能为负数")
 	}

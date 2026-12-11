@@ -61,7 +61,7 @@ func Run(ctx context.Context, cfg *config.Config) error {
 		}
 	}
 
-	return serveHTTP(ctx, cfg, handler)
+	return serveWithFederation(ctx, cfg, handler, container.Chat.FederationAdapter)
 }
 
 func startJobs(ctx context.Context, c *Container, gormDB *gorm.DB, uploadRoot string) {

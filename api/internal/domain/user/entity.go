@@ -11,6 +11,9 @@ import (
 // 永不解析：邮箱字段被误用于发信也不会投递出去。
 const BotUserEmailDomain = "bot.violet.invalid"
 
+// ShadowUserEmailDomain is reserved for federation-managed identities without login credentials.
+const ShadowUserEmailDomain = "kizuna.violet.invalid"
+
 // ============================================================
 // 领域事件
 // ============================================================
@@ -280,6 +283,8 @@ type User struct {
 
 	// email 邮箱（值对象）
 	email Email
+	// federationID 仅影子用户持有，值为其他站点的联邦地址。
+	federationID string
 	// username 用户名（值对象，唯一登录标识）
 	username Username
 	// displayName 显示名（值对象，可空）。纯展示用途，空时回退 username
@@ -615,6 +620,18 @@ func (u *User) Email() Email { return u.email }
 func (u *User) IsBot() bool {
 	local, domain, found := strings.Cut(u.email.String(), "@")
 	return found && domain == BotUserEmailDomain && local == "bot+"+u.GetID().String()
+}
+
+func (u *User) IsShadow() bool {
+	return u.federationID != "" || strings.HasSuffix(u.Email().String(), "@"+ShadowUserEmailDomain)
+}
+
+func (u *User) FederationID() string { return u.federationID }
+
+// WithFederationIdentity restores the remote address when reading a persisted shadow user.
+func (u *User) WithFederationIdentity(address string) *User {
+	u.federationID = address
+	return u
 }
 
 func (u *User) Username() Username { return u.username }

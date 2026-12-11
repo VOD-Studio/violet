@@ -1,0 +1,251 @@
+package gorm
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	v1 "github.com/VOD-Studio/kizuna/adapter/v1"
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
+	chat "violet-api/internal/domain/chat"
+	"violet-api/internal/infrastructure/persistence/gorm/model"
+)
+
+func federationMembers(db *gorm.DB, room uuid.UUID) *gorm.DB {
+	return db.Table("chat_conversation_members m").Joins("JOIN users u ON u.id = m.user_id").
+		Joins("LEFT JOIN chat_federation_members f ON f.room_id = m.conversation_id AND f.user_id = m.user_id").
+		Where("m.conversation_id = ?", room).Select(`m.user_id::text AS local_user_id, coalesce(u.federation_id, '') AS federation_id,
+			u.federation_id IS NOT NULL AS is_shadow, coalesce(nullif(f.role, ''), m.role) AS role,
+			m.left_at IS NULL AS active, m.silenced AND coalesce(m.silenced_until > now(), true) AS muted, m.silenced_until AS muted_until`)
+}
+
+func (r *ChatFederationRepository) Members(ctx context.Context, room uuid.UUID) (v1.RoomMemberListResponse, error) {
+	q := federationMembers(r.db.WithContext(ctx), room).Where("u.federation_id IS NOT NULL OR u.email NOT LIKE '%@bot.violet.invalid'")
+	page := v1.RoomMemberListResponse{Items: []v1.RoomMember{}}
+	err := q.Order("m.joined_at, m.user_id").Find(&page.Items).Error
+	return page, err
+}
+
+func (r *ChatFederationRepository) ChangeMember(ctx context.Context, room uuid.UUID, target string, in v1.MemberChangeRequest) (v1.RoomMember, []chat.Event, error) {
+	var member v1.RoomMember
+	var events []chat.Event
+	if in.Seq <= 0 || (in.Role != "" && in.Role != v1.MemberRoleMember && in.Role != v1.MemberRoleOwner && in.Role != v1.MemberRoleAdmin) {
+		return member, nil, invalidFederationInput
+	}
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		roomRecord, err := withFederationRoom(tx, room, true)
+		if err != nil {
+			return err
+		}
+		if !roomRecord.Federated {
+			return federationNotFound
+		}
+		user, err := r.userForAddress(tx, target)
+		if err != nil {
+			return err
+		}
+		read := func() error {
+			member = v1.RoomMember{}
+			return federationError(federationMembers(tx, room).Where("m.user_id = ?", user).Take(&member).Error)
+		}
+		fresh, err := markFederationApplied(tx, in.EventFederationID)
+		if err != nil {
+			return err
+		}
+		if !fresh {
+			return read()
+		}
+		if err := disableFederationTriggers(tx); err != nil {
+			return err
+		}
+		if in.Action == v1.MemberActionJoin {
+			if err := tx.Exec(`INSERT INTO chat_conversation_members (conversation_id, user_id, role) VALUES (?, ?, 'member')
+				ON CONFLICT (conversation_id, user_id) DO NOTHING`, room, user).Error; err != nil {
+				return err
+			}
+		}
+		if err := read(); err != nil {
+			return err
+		}
+		updated := tx.Exec(`INSERT INTO chat_federation_members (room_id, user_id, seq) VALUES (?, ?, ?)
+			ON CONFLICT (room_id, user_id) DO UPDATE SET seq = EXCLUDED.seq WHERE chat_federation_members.seq < EXCLUDED.seq`, room, user, in.Seq)
+		if updated.Error != nil || updated.RowsAffected == 0 {
+			return updated.Error
+		}
+		updates := map[string]any{}
+		metadata := map[string]any{}
+		switch in.Action {
+		case v1.MemberActionJoin:
+			updates["left_at"] = nil
+			updates["silenced"] = false
+			updates["silenced_until"] = nil
+			if !member.Active {
+				updates["joined_at"] = time.Now().UTC()
+			}
+		case v1.MemberActionLeave, v1.MemberActionKick:
+			updates["left_at"] = time.Now().UTC()
+		case v1.MemberActionMute, v1.MemberActionUnmute:
+			updates["silenced"] = in.Action == v1.MemberActionMute
+			updates["silenced_until"] = in.MutedUntil
+		case v1.MemberActionRole:
+			if in.Role == "" {
+				return invalidFederationInput
+			}
+		default:
+			return invalidFederationInput
+		}
+		if in.Role != "" && (in.Action == v1.MemberActionJoin || in.Action == v1.MemberActionRole) {
+			metadata["role"] = in.Role
+			updates["role"] = "member"
+			if in.Role == v1.MemberRoleOwner {
+				updates["role"] = "owner"
+				if err := tx.Model(&model.ChatConversation{}).Where("id = ?", room).Update("owner_id", user).Error; err != nil {
+					return err
+				}
+			}
+		}
+		if len(updates) > 0 {
+			if err := tx.Model(&model.ChatConversationMember{}).Where("conversation_id = ? AND user_id = ?", room, user).Updates(updates).Error; err != nil {
+				return err
+			}
+		}
+		if len(metadata) > 0 {
+			if err := tx.Table("chat_federation_members").Where("room_id = ? AND user_id = ?", room, user).Updates(metadata).Error; err != nil {
+				return err
+			}
+		}
+		var additionally []uuid.UUID
+		if !member.IsShadow {
+			additionally = append(additionally, user)
+		}
+		events, err = federationChatEvents(tx, room, chat.EventMemberChanged, map[string]any{"user_id": user.String()}, additionally...)
+		if err != nil {
+			return err
+		}
+		return read()
+	})
+	return member, events, err
+}
+
+func (r *ChatFederationRepository) Reaction(ctx context.Context, room uuid.UUID, address string, in v1.SetReactionRequest) (v1.ReactionRecord, []chat.Event, error) {
+	result := v1.ReactionRecord{MessageFederationID: address, SenderFederationID: in.SenderFederationID, Emoji: in.Emoji}
+	var events []chat.Event
+	if in.Emoji == "" || len(in.Emoji) > 200 || in.Seq <= 0 || (in.Action != v1.ReactionActionAdd && in.Action != v1.ReactionActionRemove) {
+		return result, nil, invalidFederationInput
+	}
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if _, err := withFederationRoom(tx, room, true); err != nil {
+			return err
+		}
+		var record v1.MessageRecord
+		if err := federationMessages(tx, room).Where("f.federation_id = ?", address).Take(&record).Error; err != nil {
+			return federationError(err)
+		}
+		if record.Redacted {
+			return nil
+		}
+		user, err := r.userForAddress(tx, in.SenderFederationID)
+		if err != nil {
+			return err
+		}
+		fresh, err := markFederationApplied(tx, in.EventFederationID)
+		if err != nil {
+			return err
+		}
+		if fresh {
+			if err := disableFederationTriggers(tx); err != nil {
+				return err
+			}
+			active := in.Action == v1.ReactionActionAdd
+			saved := tx.Exec(`INSERT INTO chat_federation_reactions (message_id, user_id, emoji, active, seq) VALUES (?, ?, ?, ?, ?)
+				ON CONFLICT (message_id, user_id, emoji) DO UPDATE SET active = EXCLUDED.active, seq = EXCLUDED.seq
+				WHERE chat_federation_reactions.seq < EXCLUDED.seq`, record.LocalMessageID, user, in.Emoji, active, in.Seq)
+			if saved.Error != nil {
+				return saved.Error
+			}
+			if saved.RowsAffected > 0 {
+				var emoji struct{ ID int32 }
+				err := tx.Table("emojis").Select("id").Where("text_content = ? OR name = ?", in.Emoji, strings.Trim(in.Emoji, ":")).Order("id").Take(&emoji).Error
+				if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+					return err
+				}
+				if err == nil && active {
+					if err := tx.Exec(`INSERT INTO chat_message_reactions (message_id, user_id, emoji_id) VALUES (?, ?, ?)
+						ON CONFLICT (message_id, user_id, emoji_id) DO NOTHING`, record.LocalMessageID, user, emoji.ID).Error; err != nil {
+						return err
+					}
+				} else if err == nil {
+					if err := tx.Exec("DELETE FROM chat_message_reactions WHERE message_id = ? AND user_id = ? AND emoji_id = ?", record.LocalMessageID, user, emoji.ID).Error; err != nil {
+						return err
+					}
+				}
+				events, err = federationChatEvents(tx, room, chat.EventMessageReactionUpdated, map[string]any{"message_id": record.LocalMessageID})
+				if err != nil {
+					return err
+				}
+			}
+		}
+		return tx.Table("chat_federation_reactions").Where("message_id = ? AND user_id = ? AND emoji = ?", record.LocalMessageID, user, in.Emoji).Pluck("active", &result.Active).Error
+	})
+	return result, events, err
+}
+
+func (r *ChatFederationRepository) ReadReceipt(ctx context.Context, room uuid.UUID, in v1.UpdateReadReceiptRequest) (v1.ReadReceipt, []chat.Event, error) {
+	result := v1.ReadReceipt{LocalRoomID: room.String(), FederationUserID: in.FederationUserID}
+	var events []chat.Event
+	if in.LastReadSeq <= 0 {
+		return result, nil, invalidFederationInput
+	}
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if _, err := withFederationRoom(tx, room, true); err != nil {
+			return err
+		}
+		user, err := r.userForAddress(tx, in.FederationUserID)
+		if err != nil {
+			return err
+		}
+		if err := disableFederationTriggers(tx); err != nil {
+			return err
+		}
+		// Keep the receipt independently of local history so receipts after backfill can still advance.
+		updated := tx.Exec(`INSERT INTO chat_federation_receipts (room_id, user_id, read_seq, read_at)
+			VALUES (?, ?, ?, now())
+			ON CONFLICT (room_id, user_id) DO UPDATE SET read_seq = EXCLUDED.read_seq, read_at = EXCLUDED.read_at
+			WHERE chat_federation_receipts.read_seq < EXCLUDED.read_seq`, room, user, in.LastReadSeq)
+		if updated.Error != nil {
+			return updated.Error
+		}
+		if err := tx.Table("chat_federation_receipts").Select("read_seq AS last_read_seq, read_at AS updated_at").
+			Where("room_id = ? AND user_id = ?", room, user).Take(&result).Error; err != nil {
+			return federationError(err)
+		}
+		if updated.RowsAffected == 0 {
+			return nil
+		}
+		var message struct {
+			ID        uuid.UUID
+			CreatedAt time.Time
+		}
+		err = tx.Table("chat_federation_messages f").Joins("JOIN chat_messages m ON m.id = f.message_id").Select("m.id, m.created_at").
+			Where("f.room_id = ? AND f.seq > 0 AND f.seq <= ?", room, in.LastReadSeq).Order("f.seq DESC").Take(&message).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if err := tx.Exec(`INSERT INTO chat_read_positions (conversation_id, user_id, last_message_id, read_at)
+			VALUES (?, ?, ?, ?) ON CONFLICT (conversation_id, user_id) DO UPDATE SET last_message_id = EXCLUDED.last_message_id,
+			read_at = EXCLUDED.read_at`, room, user, message.ID, result.UpdatedAt).Error; err != nil {
+			return err
+		}
+		events, err = federationChatEvents(tx, room, chat.EventReadPositionAdvanced, map[string]any{
+			"user_id": user.String(), "last_message_id": message.ID.String(), "read_at": result.UpdatedAt,
+		})
+		return err
+	})
+	return result, events, err
+}

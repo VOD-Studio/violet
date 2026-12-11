@@ -368,6 +368,16 @@ func NewAdminRouter(d *Deps) chi.Router {
 		r.Post("/{botId}/token", d.ChatBotAdmin.RevealToken)
 	})
 
+	if d.Chat != nil {
+		r.Route("/chat-federation/peers", func(r chi.Router) {
+			r.Use(middleware.RequirePermission(perm, permission.ChatFederationView.String()))
+			r.Get("/", d.Chat.FederationPeers)
+			write := middleware.RequirePermission(perm, permission.ChatFederationManage.String())
+			r.With(write).Post("/", d.Chat.SaveFederationPeer)
+			r.With(write).Delete("/{domain}", d.Chat.RemoveFederationPeer)
+		})
+	}
+
 	// 聊天徽章授予:持有台账的管理动作统一收在 chat:manage(与删除违规消息同域)。
 	r.Route("/chat-badges", func(r chi.Router) {
 		r.Use(middleware.RequirePermission(perm, permission.ChatManage.String()))

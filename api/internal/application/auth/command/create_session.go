@@ -54,14 +54,14 @@ func (h *CreateSessionHandler) Handle(ctx context.Context, in CreateSessionInput
 		return CreateSessionOutput{}, user.ErrInvalidCredentials
 	}
 	u, err := h.userRepo.FindByID(ctx, id)
-	if err != nil {
+	if err != nil || u.IsShadow() {
 		return CreateSessionOutput{}, user.ErrInvalidCredentials
 	}
 	sess, err := session.NewSession(session.UserSnapshot{
-		UserID:              u.GetID(),
-		Email:               u.Email().String(),
-		Role:                string(u.Role()),
-		IsRoot:              u.IsRoot(),
+		UserID: u.GetID(),
+		Email:  u.Email().String(),
+		Role:   string(u.Role()),
+		IsRoot: u.IsRoot(),
 	}, time.Now(), in.MaxTTL)
 	if err != nil {
 		return CreateSessionOutput{}, shared.Internal("创建 session 失败", err)

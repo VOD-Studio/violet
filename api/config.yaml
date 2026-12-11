@@ -29,6 +29,12 @@ resource_signing_key: ""
 # env: BOT_TOKEN_KEY（密钥，生产必填；加密保存 bot 明文凭据，供后台随时查看）
 # 留空则 bot token 只在创建/重置那一次可见；改这个值会让库里旧密文解不开，需逐个重置
 bot_token_key: ""
+# env: KIZUNA_DOMAIN, KIZUNA_ADAPTER_LISTEN, KIZUNA_LOCAL_URL, KIZUNA_ADAPTER_SECRET
+# 四个空值关闭聊天联邦。正式部署由发布事务写入容器环境。
+kizuna_domain: ""
+kizuna_adapter_listen: ""
+kizuna_local_url: ""
+kizuna_adapter_secret: ""
 # env: API_TOKEN_KEY（可选，生产配置时至少 32 字节；独立加密 MCP 访问令牌明文，供后台随时查看）
 # 留空则 PAT 仅创建时可见一次；改这个值不影响旧令牌鉴权，但旧密文不可再查看
 api_token_key: ""

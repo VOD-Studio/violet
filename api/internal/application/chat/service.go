@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 
+	v1 "github.com/VOD-Studio/kizuna/adapter/v1"
+	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 
 	appshared "violet-api/internal/application/shared"
@@ -33,25 +35,26 @@ const (
 
 // Service 聊天用例服务。
 type Service struct {
-	repo         domainchat.ConversationRepository
-	users        UserRepository
-	files        FileRepository
-	tweets       TweetRepository
-	tweetReader  TweetReader
-	reactions    domainchatreaction.Store
-	notifier     EventNotifier
-	push         PushSender
-	bus          appshared.EventBus
-	now          func() time.Time
-	publicKey    string
-	customEmojis CustomEmojiResolver
-	bots         BotNotifier
-	botRepo      domainchat.BotRepository
-	presence     PresenceReader
-	settings     domainchat.UserSettingsRepository
-	presenceMu   sync.Mutex
-	music        MusicResolver
-	mediaRefs    domainupload.ReferenceSyncer
+	repo           domainchat.ConversationRepository
+	users          UserRepository
+	files          FileRepository
+	tweets         TweetRepository
+	tweetReader    TweetReader
+	reactions      domainchatreaction.Store
+	notifier       EventNotifier
+	push           PushSender
+	bus            appshared.EventBus
+	now            func() time.Time
+	publicKey      string
+	customEmojis   CustomEmojiResolver
+	bots           BotNotifier
+	botRepo        domainchat.BotRepository
+	presence       PresenceReader
+	settings       domainchat.UserSettingsRepository
+	presenceMu     sync.Mutex
+	music          MusicResolver
+	mediaRefs      domainupload.ReferenceSyncer
+	federationRoom func(context.Context, uuid.UUID) (v1.Room, error)
 }
 
 // WithMediaRefs 注入权威素材引用同步器，同步维护聊天图片消息的素材引用登记。
@@ -215,7 +218,8 @@ type UserDTO struct {
 	AvatarURL string `json:"avatar_url"`
 	IsBot     bool   `json:"is_bot"`
 	// IsSiteOwner 是否为站长（root 账号），用于在成员列表中标出。
-	IsSiteOwner bool `json:"is_site_owner"`
+	IsSiteOwner  bool   `json:"is_site_owner"`
+	FederationID string `json:"federation_id,omitempty"`
 }
 
 // BotToolCallDTO 工具调用读模型。
@@ -397,7 +401,8 @@ type ConversationDTO struct {
 	// CreatedAt 创建时间。
 	CreatedAt string `json:"created_at"`
 	// UpdatedAt 最近更新时间。
-	UpdatedAt string `json:"updated_at"`
+	UpdatedAt  string   `json:"updated_at"`
+	Federation *v1.Room `json:"federation,omitempty"`
 }
 
 // EventDTO SSE 聊天事件信封。
@@ -470,8 +475,12 @@ func (s *Service) CreateConversation(ctx context.Context, in CreateConversationI
 		if len(participants) != 1 {
 			return ConversationDTO{}, domainshared.BadRequest("私聊必须指定一个其他用户")
 		}
-		if _, err := s.users.FindByID(ctx, participants[0]); err != nil {
+		target, err := s.users.FindByID(ctx, participants[0])
+		if err != nil {
 			return ConversationDTO{}, err
+		}
+		if target.IsShadow() {
+			return ConversationDTO{}, domainshared.Forbidden("远端用户须通过跨站入口发起私聊")
 		}
 		if existing, err := s.repo.FindDirect(ctx, in.UserID, participants[0]); err == nil {
 			_ = s.repo.SaveMember(ctx, mustMember(existing.ID(), in.UserID, domainchat.MemberMember, now))
@@ -492,6 +501,9 @@ func (s *Service) CreateConversation(ctx context.Context, in CreateConversationI
 		user, err := s.users.FindByID(ctx, participantID)
 		if err != nil {
 			return ConversationDTO{}, err
+		}
+		if user.IsShadow() {
+			return ConversationDTO{}, domainshared.Forbidden("远端用户须通过联邦房间邀请")
 		}
 		participantUsers = append(participantUsers, user)
 	}
@@ -591,7 +603,13 @@ func (s *Service) InviteMember(ctx context.Context, userID, conversationID, invi
 	if inviteeID.Equal(userID) {
 		return domainshared.BadRequest("不能邀请自己")
 	}
-	if err := s.repo.SaveMember(ctx, mustMember(conversationID, inviteeID, domainchat.MemberMember, s.now())); err != nil {
+	if invitee.IsShadow() {
+		return domainshared.Forbidden("远端用户须通过联邦房间邀请")
+	}
+	if err := s.requireWritableFederationRoom(ctx, conversationID); err != nil {
+		return err
+	}
+	if err := s.repo.SaveMember(domainchat.WithFederationActor(ctx, userID), mustMember(conversationID, inviteeID, domainchat.MemberMember, s.now())); err != nil {
 		return err
 	}
 	if err := s.saveSystemMessage(ctx, conversationID, userID, userToDTO(invitee).DisplayName+"已加入群聊"); err != nil {
@@ -648,7 +666,10 @@ func (s *Service) RemoveMember(ctx context.Context, userID, conversationID, targ
 	if err != nil {
 		return err
 	}
-	if err := s.repo.RemoveMember(ctx, conversationID, targetID, s.now()); err != nil {
+	if err := s.requireWritableFederationRoom(ctx, conversationID); err != nil {
+		return err
+	}
+	if err := s.repo.RemoveMember(domainchat.WithFederationActor(ctx, userID), conversationID, targetID, s.now()); err != nil {
 		return err
 	}
 	if err := s.saveSystemMessage(ctx, conversationID, userID, userToDTO(target).DisplayName+"已被移出群聊"); err != nil {
@@ -683,6 +704,16 @@ func (s *Service) LeaveConversation(ctx context.Context, userID, conversationID 
 	}
 	now := s.now()
 	ownerLeft := conversation.Kind() == domainchat.ConversationRoom && member.Role() == domainchat.MemberOwner
+	if ownerLeft && s.federationRoom != nil {
+		room, err := s.federationRoom(ctx, conversationID.UUID())
+		if err != nil {
+			return err
+		}
+		if room.Federated {
+			return domainshared.Conflict("房主离开前须退出房间联邦")
+		}
+		ownerLeft = !room.ReadOnly
+	}
 	members, err := s.repo.ListMembers(ctx, conversationID, false)
 	if err != nil {
 		return err
@@ -706,7 +737,7 @@ func (s *Service) LeaveConversation(ctx context.Context, userID, conversationID 
 			return err
 		}
 	}
-	if err := s.repo.LeaveMember(ctx, conversationID, userID, now); err != nil {
+	if err := s.repo.LeaveMember(domainchat.WithFederationActor(ctx, userID), conversationID, userID, now); err != nil {
 		return err
 	}
 	leaverName := userToDTO(leaver).DisplayName
@@ -896,6 +927,9 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 	if existing, err := s.repo.FindMessageByIdempotency(ctx, in.ConversationID, in.UserID, in.IdempotencyKey); err == nil {
 		return s.messageDTO(ctx, existing, in.UserID)
 	} else if !errors.Is(err, domainchat.ErrMessageNotFound) {
+		return MessageDTO{}, err
+	}
+	if err := s.requireWritableFederationRoom(ctx, in.ConversationID); err != nil {
 		return MessageDTO{}, err
 	}
 	var replyToID *domainshared.ID
@@ -1586,6 +1620,13 @@ func (s *Service) conversationDTO(ctx context.Context, conversation *domainchat.
 		return ConversationDTO{}, err
 	}
 	dto := ConversationDTO{ID: conversation.ID().String(), Kind: string(conversation.Kind()), Title: conversation.Title(), Owner: userToDTO(owner), CreatedAt: conversation.CreatedAt.Format(time.RFC3339Nano), UpdatedAt: conversation.UpdatedAt.Format(time.RFC3339Nano)}
+	if s.federationRoom != nil {
+		room, err := s.federationRoom(ctx, conversation.ID().UUID())
+		if err != nil {
+			return ConversationDTO{}, err
+		}
+		dto.Federation = &room
+	}
 	unread, err := s.repo.CountUnread(ctx, conversation.ID(), userID)
 	if err != nil {
 		return ConversationDTO{}, err
@@ -2189,7 +2230,7 @@ func userToDTO(user *domainuser.User) UserDTO {
 	if displayName == "" {
 		displayName = username
 	}
-	return UserDTO{ID: user.GetID().String(), Username: username, DisplayName: displayName, AvatarURL: user.AvatarURL(), IsBot: user.IsBot(), IsSiteOwner: user.IsRoot()}
+	return UserDTO{ID: user.GetID().String(), Username: username, DisplayName: displayName, AvatarURL: user.AvatarURL(), IsBot: user.IsBot(), IsSiteOwner: user.IsRoot(), FederationID: user.FederationID()}
 }
 
 func memberIDs(members []*domainchat.Member) []domainshared.ID {

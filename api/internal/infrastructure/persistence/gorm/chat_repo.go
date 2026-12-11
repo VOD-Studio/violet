@@ -192,29 +192,50 @@ func (r *ChatRepository) FindMember(ctx context.Context, conversationID, userID 
 // SaveMember 新增或重新激活成员。
 func (r *ChatRepository) SaveMember(ctx context.Context, member *domainchat.Member) error {
 	po := memberToPO(member)
-	return r.db.WithContext(ctx).Clauses(clause.OnConflict{
-		Columns: []clause.Column{{Name: "conversation_id"}, {Name: "user_id"}},
-		DoUpdates: clause.Assignments(map[string]any{
-			"role":      po.Role,
-			"joined_at": po.JoinedAt,
-			"left_at":   nil,
-			"is_muted":  po.IsMuted,
-		}),
-	}).Create(po).Error
+	return r.withFederationActor(ctx, po.ConversationID, func(tx *gorm.DB) error {
+		return tx.Clauses(clause.OnConflict{
+			Columns: []clause.Column{{Name: "conversation_id"}, {Name: "user_id"}},
+			DoUpdates: clause.Assignments(map[string]any{
+				"role":      po.Role,
+				"joined_at": po.JoinedAt,
+				"left_at":   nil,
+				"is_muted":  po.IsMuted,
+			}),
+		}).Create(po).Error
+	})
 }
 
 // LeaveMember 标记成员离开。
 func (r *ChatRepository) LeaveMember(ctx context.Context, conversationID, userID domainshared.ID, now time.Time) error {
-	result := r.db.WithContext(ctx).Model(&model.ChatConversationMember{}).
-		Where("conversation_id = ? AND user_id = ? AND left_at IS NULL", conversationID.UUID(), userID.UUID()).
-		Update("left_at", now)
-	if result.Error != nil {
-		return result.Error
+	return r.withFederationActor(ctx, conversationID.UUID(), func(tx *gorm.DB) error {
+		result := tx.Model(&model.ChatConversationMember{}).
+			Where("conversation_id = ? AND user_id = ? AND left_at IS NULL", conversationID.UUID(), userID.UUID()).
+			Update("left_at", now)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return domainchat.ErrMemberNotFound
+		}
+		return nil
+	})
+}
+
+func (r *ChatRepository) withFederationActor(ctx context.Context, room uuid.UUID, write func(*gorm.DB) error) error {
+	db := r.db.WithContext(ctx)
+	actor := domainchat.FederationActor(ctx)
+	if actor.IsZero() || db.Name() != "postgres" {
+		return write(db)
 	}
-	if result.RowsAffected == 0 {
-		return domainchat.ErrMemberNotFound
-	}
-	return nil
+	return db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec("SELECT id FROM chat_conversations WHERE id = ? FOR NO KEY UPDATE", room).Error; err != nil {
+			return err
+		}
+		if err := tx.Exec("SELECT set_config('violet.kizuna_actor', ?, true)", actor.String()).Error; err != nil {
+			return err
+		}
+		return write(tx)
+	})
 }
 
 // RemoveMember 标记成员被房主移除。
@@ -661,7 +682,7 @@ func memberToPO(m *domainchat.Member) *model.ChatConversationMember {
 
 func memberToDomain(po model.ChatConversationMember) *domainchat.Member {
 	member := domainchat.ReconstructMember(domainshared.IDFromUUID(po.ConversationID), domainshared.IDFromUUID(po.UserID), domainchat.MemberRole(po.Role), po.JoinedAt, po.LeftAt, po.IsMuted)
-	member.SetSilenced(po.Silenced)
+	member.SetSilenced(po.IsSilencedAt(time.Now()))
 	return member
 }
 

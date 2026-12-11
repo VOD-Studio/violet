@@ -532,7 +532,7 @@ _Avoid_: 点赞（推文域已占用该词，语义是喜欢而非获得能力�
 
 ## 聊天（Chat）
 
-> 聊天能力是站内的集中式私域通信，不是 Matrix 协议兼容或联邦网络。
+> 聊天默认是站内的集中式私域通信。房主可通过 Kizuna 开启房间联邦，详见 [ADR-0032](docs/adr/0032-kizuna-chat-federation.md)。
 
 **User（用户）**:
 参与聊天的现有登录账号。聊天不另造身份体系；用户可按用户名发起私聊，多人会话通过邀请加入。
@@ -609,6 +609,9 @@ _Avoid_: 自动成就判定、商城/付费解锁、逐条消息外观冻结
 
 **集中式聊天（Centralized Chat）**:
 消息由 Violet 单一服务承载，登录用户通过本站加入会话。第一版不承诺 Matrix 客户端兼容、跨服务器联邦或端到端加密。
+
+**联邦房间（Federated Room）**:
+由持有站点启用 Kizuna 的私有房间。各参与站点保存自己的房间记录，持有方边车为跨站事件定序。联邦地址由本站用户 ID 与联邦域名组成。远端成员在本站对应一个不可登录的影子用户，保留来源地址并展示由来源站点提供的资料。
 
 **聊天 Bot（Chat Bot）**:
 以虚拟用户身份接入 Violet 站内聊天的外部程序（如 AI agent）。bot 是独立聚合根（`domain/chat/bot.go`）：持有 name、avatar、tokenHash、token（明文，可能为空）、enabled 与 showThinking，通过 admin 后台注册创建，生成明文 token（`violet_bot_` 前缀 + 32 字节 crypto/rand base64url），库里同时存它的 SHA-256 hex（鉴权比对）与 AES-256-GCM 密文（供后台随时回看，密钥 `BOT_TOKEN_KEY`）。bot 对应 `domain/user` 的一个虚拟用户，以此身份收发消息、走现有 `chat.Service` 全链路；消息公开资料以 `is_bot` 标记身份，凭据吊销后历史消息仍显示 Bot 卡片。鉴权走独立 `BotAuth` 中间件（Bearer token），不进 session cookie 体系。bot 的 SSE 事件流只推送 bot 参与会话的事件（direct 对端是 bot、或正文 mention 了 bot），不全量推送；bot 自己发的消息不推给任何 bot，避免回环。

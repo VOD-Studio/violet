@@ -1,0 +1,214 @@
+package chat
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/json"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	v1 "github.com/VOD-Studio/kizuna/adapter/v1"
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+	"github.com/rs/zerolog/log"
+
+	appchat "violet-api/internal/application/chat"
+	domainchat "violet-api/internal/domain/chat"
+)
+
+// FederationAdapter is mounted on a dedicated listener shared only with the local sidecar.
+func FederationAdapter(repo appchat.FederationStore, secret string, publish func(context.Context, []domainchat.Event)) http.Handler {
+	r := chi.NewRouter()
+	want := sha256.Sum256([]byte(secret))
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			value, ok := strings.CutPrefix(req.Header.Get("Authorization"), "Bearer ")
+			got := sha256.Sum256([]byte(value))
+			if !ok || subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
+				writeAdapter(w, v1.ErrorResponse{Error: v1.ErrorDetail{Code: v1.ErrorCodeUnauthorized, Message: "invalid adapter credentials"}}, http.StatusUnauthorized)
+				return
+			}
+			next.ServeHTTP(w, req)
+		})
+	})
+	r.Route("/adapter/v1", func(r chi.Router) {
+		r.Get("/capabilities", func(w http.ResponseWriter, req *http.Request) {
+			writeAdapter(w, v1.CapabilitiesResponse{AdapterVersion: v1.AdapterVersion, Capabilities: []string{
+				v1.CapabilityCoreText, v1.CapabilityCoreReply, v1.CapabilityCoreEdit, v1.CapabilityCoreRedact,
+				v1.CapabilityExtReaction, v1.CapabilityCoreRead, v1.CapabilityCoreDM, v1.CapabilityCoreGovernance,
+			}}, http.StatusOK)
+		})
+		r.Get("/outbox", adapterQuery(func(req *http.Request) (v1.OutboxResponse, error) {
+			after, limit := adapterPage(req)
+			wait, _ := strconv.Atoi(req.URL.Query().Get("wait"))
+			return repo.Outbox(req.Context(), after, limit, time.Duration(max(0, min(wait, 30)))*time.Second)
+		}))
+		r.Put("/shadow-users", adapterInput(func(req *http.Request, in v1.UpsertShadowUserRequest) (v1.ShadowUser, error) {
+			return repo.UpsertShadow(req.Context(), in)
+		}))
+		r.Get("/shadow-users", adapterQuery(func(req *http.Request) (v1.ShadowUserListResponse, error) {
+			after, limit := adapterPage(req)
+			return repo.ListShadows(req.Context(), after, limit)
+		}))
+		r.Get("/shadow-users/{address}", adapterQuery(func(req *http.Request) (v1.ShadowUser, error) {
+			return repo.Shadow(req.Context(), chi.URLParam(req, "address"))
+		}))
+		r.Post("/shadow-users/{address}/anonymize", adapterInput(func(req *http.Request, in v1.AnonymizeShadowUserRequest) (v1.ShadowUser, error) {
+			return repo.AnonymizeShadow(req.Context(), chi.URLParam(req, "address"), in)
+		}))
+		r.Put("/mirror-rooms", adapterInput(func(req *http.Request, in v1.UpsertMirrorRoomRequest) (v1.MirrorRoom, error) {
+			return repo.UpsertMirror(req.Context(), in)
+		}))
+		r.Get("/mirror-rooms", adapterQuery(func(req *http.Request) (v1.MirrorRoomListResponse, error) {
+			after, limit := adapterPage(req)
+			return repo.Mirrors(req.Context(), after, limit)
+		}))
+		r.Get("/mirror-rooms/{address}", adapterQuery(func(req *http.Request) (v1.MirrorRoom, error) {
+			return repo.Mirror(req.Context(), chi.URLParam(req, "address"))
+		}))
+		r.Get("/users/{user}", adapterByID("user", func(req *http.Request, id uuid.UUID) (v1.LocalUser, error) {
+			return repo.LocalUser(req.Context(), id)
+		}))
+		r.Get("/rooms", adapterQuery(func(req *http.Request) (v1.RoomListResponse, error) {
+			after, limit := adapterPage(req)
+			return repo.Rooms(req.Context(), req.URL.Query().Get("role"), after, limit)
+		}))
+		r.Post("/direct-messages", adapterInput(func(req *http.Request, in v1.OpenDirectMessageRequest) (v1.Room, error) {
+			return repo.OpenDM(req.Context(), in)
+		}))
+		r.Route("/rooms/{room}", func(r chi.Router) {
+			r.Get("/", adapterByID("room", func(req *http.Request, id uuid.UUID) (v1.Room, error) {
+				return repo.Room(req.Context(), id)
+			}))
+			r.Get("/members", adapterByID("room", func(req *http.Request, id uuid.UUID) (v1.RoomMemberListResponse, error) {
+				return repo.Members(req.Context(), id)
+			}))
+			r.Put("/members/{address}", adapterWrite(publish, func(req *http.Request, room uuid.UUID, in v1.MemberChangeRequest) (v1.RoomMember, []domainchat.Event, error) {
+				return repo.ChangeMember(req.Context(), room, chi.URLParam(req, "address"), in)
+			}))
+			r.Put("/federation", adapterRoomInput(func(req *http.Request, room uuid.UUID, in v1.EnableFederationRequest) (v1.Room, error) {
+				return repo.Enable(req.Context(), room, in)
+			}))
+			r.Delete("/federation", adapterRoomInput(func(req *http.Request, room uuid.UUID, in struct {
+				Actor string `json:"actor_local_user_id"`
+			}) (v1.Room, error) {
+				return repo.Disable(req.Context(), room, in.Actor)
+			}))
+			r.Post("/invitations", adapterRoomInput(func(req *http.Request, room uuid.UUID, in v1.InviteRemoteUserRequest) (v1.InvitationRecord, error) {
+				return repo.Invite(req.Context(), room, in)
+			}))
+			r.Get("/messages", adapterByID("room", func(req *http.Request, id uuid.UUID) (v1.MessageListResponse, error) {
+				after, limit := adapterPage(req)
+				return repo.Messages(req.Context(), id, req.URL.Query().Get("federation_id"), after, limit)
+			}))
+			r.Post("/messages", adapterWrite(publish, func(req *http.Request, room uuid.UUID, in v1.WriteMessageRequest) (v1.MessageRecord, []domainchat.Event, error) {
+				return repo.WriteMessage(req.Context(), room, in)
+			}))
+			r.Post("/messages/ack", adapterRoomInput(func(req *http.Request, room uuid.UUID, in v1.AckMessageRequest) (v1.MessageRecord, error) {
+				return repo.Ack(req.Context(), room, in)
+			}))
+			r.Patch("/messages/{address}", adapterWrite(publish, func(req *http.Request, room uuid.UUID, in v1.EditMessageRequest) (v1.MessageRecord, []domainchat.Event, error) {
+				return repo.Edit(req.Context(), room, chi.URLParam(req, "address"), in)
+			}))
+			r.Post("/messages/{address}/redact", adapterWrite(publish, func(req *http.Request, room uuid.UUID, in v1.RedactMessageRequest) (v1.MessageRecord, []domainchat.Event, error) {
+				return repo.Redact(req.Context(), room, chi.URLParam(req, "address"), in)
+			}))
+			r.Put("/messages/{address}/reactions", adapterWrite(publish, func(req *http.Request, room uuid.UUID, in v1.SetReactionRequest) (v1.ReactionRecord, []domainchat.Event, error) {
+				return repo.Reaction(req.Context(), room, chi.URLParam(req, "address"), in)
+			}))
+			r.Put("/read-receipts", adapterWrite(publish, func(req *http.Request, room uuid.UUID, in v1.UpdateReadReceiptRequest) (v1.ReadReceipt, []domainchat.Event, error) {
+				return repo.ReadReceipt(req.Context(), room, in)
+			}))
+		})
+	})
+	return r
+}
+
+func adapterPage(r *http.Request) (string, int) {
+	query := r.URL.Query()
+	limit, _ := strconv.Atoi(query.Get("limit"))
+	if limit <= 0 {
+		limit = 50
+	}
+	return query.Get("after"), min(limit, 200)
+}
+
+func writeAdapter(w http.ResponseWriter, out any, status int) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(out)
+}
+
+func adapterQuery[Out any](fn func(*http.Request) (Out, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		out, err := fn(req)
+		if err == nil {
+			writeAdapter(w, out, http.StatusOK)
+			return
+		}
+		status, detail := appchat.FederationStatus(err)
+		if status >= 500 && req.Context().Err() == nil {
+			log.Error().Err(err).Str("path", req.URL.Path).Msg("Kizuna adapter request failed")
+		}
+		writeAdapter(w, v1.ErrorResponse{Error: detail}, status)
+	}
+}
+
+func adapterByID[Out any](key string, fn func(*http.Request, uuid.UUID) (Out, error)) http.HandlerFunc {
+	return adapterQuery(func(req *http.Request) (Out, error) {
+		id, err := adapterID(req, key)
+		if err != nil {
+			var out Out
+			return out, err
+		}
+		return fn(req, id)
+	})
+}
+
+func adapterID(r *http.Request, key string) (uuid.UUID, error) {
+	id, err := uuid.Parse(chi.URLParam(r, key))
+	if err != nil {
+		return uuid.Nil, appchat.FederationError{Status: http.StatusNotFound, Code: v1.ErrorCodeNotFound}
+	}
+	return id, nil
+}
+
+func adapterInput[In, Out any](fn func(*http.Request, In) (Out, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		var in In
+		reader := http.MaxBytesReader(w, req.Body, 128<<10)
+		decoder := json.NewDecoder(reader)
+		err := decoder.Decode(&in)
+		emptyDelete := err == io.EOF && req.Method == http.MethodDelete
+		if !emptyDelete && (err != nil || decoder.Decode(new(any)) != io.EOF) {
+			writeAdapter(w, v1.ErrorResponse{Error: v1.ErrorDetail{Code: v1.ErrorCodeInvalidRequest, Message: "invalid JSON body"}}, http.StatusBadRequest)
+			return
+		}
+		adapterQuery(func(req *http.Request) (Out, error) { return fn(req, in) })(w, req)
+	}
+}
+
+func adapterRoomInput[In, Out any](fn func(*http.Request, uuid.UUID, In) (Out, error)) http.HandlerFunc {
+	return adapterInput(func(req *http.Request, in In) (Out, error) {
+		id, err := adapterID(req, "room")
+		if err != nil {
+			var out Out
+			return out, err
+		}
+		return fn(req, id, in)
+	})
+}
+
+func adapterWrite[In, Out any](publish func(context.Context, []domainchat.Event), fn func(*http.Request, uuid.UUID, In) (Out, []domainchat.Event, error)) http.HandlerFunc {
+	return adapterRoomInput(func(req *http.Request, id uuid.UUID, in In) (Out, error) {
+		out, events, err := fn(req, id, in)
+		if err == nil && len(events) > 0 && publish != nil {
+			publish(req.Context(), events)
+		}
+		return out, err
+	})
+}
