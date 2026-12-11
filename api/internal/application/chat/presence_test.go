@@ -191,3 +191,43 @@ func TestHideOnlinePushesVisibilityChangeToCoMembers(t *testing.T) {
 		t.Fatalf("取消隐身后仍在线则推送在线: %+v", f.notifier.pushed)
 	}
 }
+
+func TestHideOnlineWithdrawsFederatedPresenceBeforePersisting(t *testing.T) {
+	f := newPresenceFixture(t)
+	var forwarded []FederationEphemeral
+	// 模拟 Kizuna 边车门控：每次出站 presence 前按最新隐身设置判定是否放行。
+	f.svc.WithFederationEphemeral(func(_ context.Context, ev FederationEphemeral) {
+		if !f.settings.hidden[f.peer] {
+			forwarded = append(forwarded, ev)
+		}
+	})
+
+	_, cleanup := f.manager.Register(f.peer)
+	if err := f.svc.SetHideOnline(context.Background(), f.peer, true); err != nil {
+		t.Fatal(err)
+	}
+	if len(forwarded) != 1 || forwarded[0].Active {
+		t.Fatalf("在线用户切入隐身应先在落库前撤回远端租约: %+v", forwarded)
+	}
+	if !f.settings.hidden[f.peer] {
+		t.Fatal("隐身设置应已落库")
+	}
+
+	forwarded = nil
+	if err := f.svc.SetHideOnline(context.Background(), f.peer, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(forwarded) != 1 || !forwarded[0].Active {
+		t.Fatalf("取消隐身应在落库后恢复远端在线租约: %+v", forwarded)
+	}
+
+	// 离线用户切入隐身不触发远端撤回。
+	cleanup()
+	forwarded = nil
+	if err := f.svc.SetHideOnline(context.Background(), f.peer, true); err != nil {
+		t.Fatal(err)
+	}
+	if len(forwarded) != 0 {
+		t.Fatalf("离线用户切入隐身不应发送远端租约撤回: %+v", forwarded)
+	}
+}

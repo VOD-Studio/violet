@@ -89,12 +89,17 @@ func (h *Handler) federationSettings(w http.ResponseWriter, r *http.Request) {
 			response.RespondError(w, r, err)
 			return
 		}
-		if err := h.federation.repo.UpdatePrivacy(r.Context(), user.UUID(), patch.AllowDM, patch.ReadReceipts, patch.Presence); err != nil {
+		update := func() error {
+			return h.federation.repo.UpdatePrivacy(r.Context(), user.UUID(), patch.AllowDM, patch.ReadReceipts, patch.Presence)
+		}
+		if h.svc != nil && patch.Presence != nil {
+			err = h.svc.UpdateFederatedPresenceSharing(r.Context(), user, *patch.Presence, update)
+		} else {
+			err = update()
+		}
+		if err != nil {
 			respondFederationError(w, r, err)
 			return
-		}
-		if h.svc != nil && patch.Presence != nil && *patch.Presence {
-			h.svc.RefreshFederatedPresence(r.Context(), user)
 		}
 	}
 	local, err := h.federation.repo.LocalUser(r.Context(), user.UUID())

@@ -55,9 +55,34 @@ func (s *Service) sendFederatedPresence(ctx context.Context, userID shared.ID, o
 
 // RefreshFederatedPresence renews the lease for an active SSE user. The sidecar checks privacy on every send.
 func (s *Service) RefreshFederatedPresence(ctx context.Context, userID shared.ID) {
-	if s.federationEphemeral != nil && s.isOnline(userID) {
+	if s.federationEphemeral == nil {
+		return
+	}
+	s.presenceMu.Lock()
+	defer s.presenceMu.Unlock()
+	if s.isOnline(userID) {
 		s.sendFederatedPresence(ctx, userID, true)
 	}
+}
+
+// UpdateFederatedPresenceSharing serializes privacy persistence with remote lease updates.
+// Disabling sharing withdraws the active lease before persisting so the sidecar still sees SharePresence=true.
+func (s *Service) UpdateFederatedPresenceSharing(ctx context.Context, userID shared.ID, share bool, persist func() error) error {
+	s.presenceMu.Lock()
+	defer s.presenceMu.Unlock()
+	if !share {
+		if s.isOnline(userID) {
+			s.sendFederatedPresence(ctx, userID, false)
+		}
+		return persist()
+	}
+	if err := persist(); err != nil {
+		return err
+	}
+	if s.isOnline(userID) {
+		s.sendFederatedPresence(ctx, userID, true)
+	}
+	return nil
 }
 
 // PublishFederatedEphemeral exposes transient updates through SSE without a replay sequence.
