@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	appchat "violet-api/internal/application/chat"
 	"violet-api/internal/domain/chat"
 	"violet-api/internal/domain/shared"
 	"violet-api/internal/domain/upload"
@@ -163,4 +164,104 @@ func TestChatFederationRedactionClearsMediaReferences(t *testing.T) {
 	require.NoError(t, err)
 	require.Zero(t, file.RefCount())
 	require.NotNil(t, file.LastDereferencedAt())
+}
+
+func TestChatFederationRichActionSerializesOutboxCursor(t *testing.T) {
+	db := setupIntegrationDB(t)
+	ctx := context.Background()
+	owner := preseedAuthor(t, db)
+	const domain = "site-a.example"
+	rooms := NewChatRepository(db)
+	federation := NewChatFederationRepository(db, domain)
+
+	createFederatedRoom := func(title, fedID string) shared.ID {
+		room, err := chat.NewConversation(chat.ConversationRoom, owner, title, time.Now())
+		require.NoError(t, err)
+		roomOwner, err := chat.NewMember(room.ID(), owner, chat.MemberOwner, time.Now())
+		require.NoError(t, err)
+		require.NoError(t, rooms.SaveConversation(ctx, room, []*chat.Member{roomOwner}))
+		_, err = federation.Enable(ctx, room.ID().UUID(), v1.EnableFederationRequest{
+			ActorLocalUserID: owner.String(),
+			FederationRoomID: fedID,
+			OwnerDomain:      domain,
+			Role:             v1.FederationRoleOwner,
+		})
+		require.NoError(t, err)
+		return room.ID()
+	}
+
+	roomA := createFederatedRoom("联邦群A", "01J9Z8OUTBOXA@site-a.example")
+	roomB := createFederatedRoom("联邦群B", "01J9Z8OUTBOXB@site-a.example")
+	before, err := federation.Outbox(ctx, "", 50, 0)
+	require.NoError(t, err)
+
+	// 事务 A 先在 roomA 触发 chat_federation_emit，拿到咨询锁 704155907 与较小游标但暂不提交。
+	txA := db.WithContext(ctx).Begin()
+	require.NoError(t, txA.Error)
+	committedA := false
+	defer func() {
+		if !committedA {
+			_ = txA.Rollback().Error
+		}
+	}()
+	require.NoError(t, txA.Exec("SET CONSTRAINTS ALL IMMEDIATE").Error)
+	msgA := model.ChatMessage{
+		ID:             uuid.New(),
+		ConversationID: roomA.UUID(),
+		SenderID:       owner.UUID(),
+		MessageType:    "text",
+		Content:        "先分配游标但稍后提交的消息",
+		IdempotencyKey: uuid.NewString(),
+		CreatedAt:      time.Now().UTC(),
+	}
+	require.NoError(t, txA.Create(&msgA).Error)
+
+	// 并发在另一个房间 roomB 发起 RichAction，必须等待同一把咨询锁，不能抢先提交更大的游标。
+	richCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	richDone := make(chan error, 1)
+	go func() {
+		_, actionErr := federation.RichAction(richCtx, roomB.UUID(), owner.UUID(), appchat.FederationRichAction{
+			Kind:     "poll",
+			Question: "并发投票游标顺序",
+			Options:  []string{"选项一", "选项二"},
+			TxnID:    uuid.NewString(),
+		})
+		richDone <- actionErr
+	}()
+
+	var richCompletedEarly bool
+	var richErr error
+	require.Eventually(t, func() bool {
+		select {
+		case richErr = <-richDone:
+			richCompletedEarly = true
+			return true
+		default:
+		}
+		var waiting int64
+		if err := db.Raw(`SELECT count(*) FROM pg_locks
+			WHERE locktype = 'advisory' AND objsubid = 1 AND classid = 0 AND objid = 704155907 AND NOT granted`).
+			Scan(&waiting).Error; err != nil {
+			return false
+		}
+		return waiting > 0
+	}, 3*time.Second, 20*time.Millisecond, "RichAction 应等待与 chat_federation_emit 相同的咨询锁")
+	require.False(t, richCompletedEarly, "RichAction 在持锁事务提交前就结束了 (err=%v)，可能跳过更小游标的 outbox 事件", richErr)
+
+	mid, err := federation.Outbox(ctx, before.NextCursor, 50, 0)
+	require.NoError(t, err)
+	require.Empty(t, mid.Events, "持锁事务提交前不应提前暴露更大游标的 RichAction 事件")
+
+	require.NoError(t, txA.Commit().Error)
+	committedA = true
+	require.NoError(t, <-richDone)
+
+	after, err := federation.Outbox(ctx, before.NextCursor, 50, 0)
+	require.NoError(t, err)
+	require.Len(t, after.Events, 2)
+	require.Equal(t, v1.EventMessageText, after.Events[0].EventType)
+	require.Equal(t, roomA.String(), after.Events[0].LocalRoomID)
+	require.Equal(t, v1.EventExtPollCreate, after.Events[1].EventType)
+	require.Equal(t, roomB.String(), after.Events[1].LocalRoomID)
 }

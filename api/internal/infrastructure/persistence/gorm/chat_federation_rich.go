@@ -173,6 +173,10 @@ func submitFederationPollAction(tx *gorm.DB, room v1.Room, actor, eventID uuid.U
 }
 
 func queueFederationAction(tx *gorm.DB, room v1.Room, actor, eventID uuid.UUID, kind string, body json.RawMessage, fallback string) error {
+	// 与 chat_federation_emit 共用事务级咨询锁，保证提交顺序与 outbox 游标递增一致。
+	if err := tx.Exec("SELECT pg_advisory_xact_lock(704155907)").Error; err != nil {
+		return err
+	}
 	return tx.Exec(`INSERT INTO chat_federation_outbox (event_id, event_type, local_room_id, federation_room_id, actor_local_user_id, txn_id, payload, fallback_text)
 		VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?) ON CONFLICT (event_id) DO NOTHING`,
 		eventID, kind, room.LocalRoomID, room.FederationRoomID, actor.String(), eventID.String(), string(body), fallback).Error
