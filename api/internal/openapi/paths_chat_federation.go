@@ -1,0 +1,94 @@
+package openapi
+
+import "github.com/getkin/kin-openapi/openapi3"
+
+func registerChatFederationPaths(t *openapi3.T) {
+	secure := securityCookie()
+	registerSchema(t, "ChatFederationPrivacyPatch", openapi3.Schemas{
+		"allow_federated_dm":  optBool("允许跨站私聊"),
+		"share_read_receipts": optBool("跨站同步已读状态"),
+		"share_presence":      optBool("跨站同步在线状态"),
+	})
+	registerSchema(t, "ChatFederationSettings", openapi3.Schemas{
+		"address":             reqStr("当前用户的联邦地址"),
+		"allow_federated_dm":  optBool("允许跨站私聊"),
+		"share_read_receipts": optBool("跨站同步已读状态"),
+		"share_presence":      optBool("跨站同步在线状态"),
+	}, "address", "allow_federated_dm", "share_read_receipts", "share_presence")
+	registerSchema(t, "ChatFederationTarget", openapi3.Schemas{
+		"target_federation_id": reqStr("对端用户的联邦地址"),
+		"txn_id":               optStr("操作幂等键，发起私聊时可省略"),
+	}, "target_federation_id")
+	registerSchema(t, "ChatFederationRoom", openapi3.Schemas{
+		"local_room_id":      reqStr("本站会话 ID"),
+		"name":               reqStr("会话名称"),
+		"kind":               reqStr("group 或 direct"),
+		"federated":          optBool("已开启联邦"),
+		"federation_room_id": optStr("房间联邦地址"),
+		"role":               reqStr("none、owner 或 mirror"),
+		"owner_domain":       optStr("持有方域名"),
+		"read_only":          optBool("已归档为只读"),
+	}, "local_room_id", "name", "kind", "federated", "role", "read_only")
+	registerSchema(t, "ChatFederationInvitation", openapi3.Schemas{
+		"invitation_id":        reqStr("邀请记录 ID"),
+		"local_room_id":        reqStr("本站会话 ID"),
+		"federation_room_id":   reqStr("房间联邦地址"),
+		"target_federation_id": reqStr("被邀请者的联邦地址"),
+		"txn_id":               reqStr("操作幂等键"),
+		"created_at":           reqStr("邀请创建时间"),
+	}, "invitation_id", "local_room_id", "federation_room_id", "target_federation_id", "txn_id", "created_at")
+	get(t, "/chat/federation/settings", &openapi3.Operation{
+		Tags: []string{"聊天"}, Summary: "读取联邦地址和隐私设置", Security: secure,
+		Responses: responses(200, dataResponse("ChatFederationSettings", "联邦设置", 200)),
+	})
+	patch(t, "/chat/federation/settings", &openapi3.Operation{
+		Tags: []string{"聊天"}, Summary: "更新联邦隐私设置", Security: secure,
+		Parameters:  openapi3.Parameters{csrfHeaderParam()},
+		RequestBody: jsonBody("ChatFederationPrivacyPatch", true, "需要更新的隐私设置"),
+		Responses:   responses(200, dataResponse("ChatFederationSettings", "更新后的联邦设置", 200)),
+	})
+	post(t, "/chat/federation/direct-messages", &openapi3.Operation{
+		Tags: []string{"聊天"}, Summary: "发起跨站私聊", Security: secure,
+		Parameters:  openapi3.Parameters{csrfHeaderParam()},
+		RequestBody: jsonBody("ChatFederationTarget", true, "私聊对端地址"),
+		Responses:   responses(200, dataResponse("ChatFederationRoom", "跨站私聊会话", 200)),
+	})
+	roomParams := openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), csrfHeaderParam()}
+	roomPath := "/chat/conversations/{conversationId}/federation"
+	post(t, roomPath, &openapi3.Operation{
+		Tags: []string{"聊天"}, Summary: "开启聊天群联邦", Security: secure, Parameters: roomParams,
+		Responses: responses(200, dataResponse("ChatFederationRoom", "已开启联邦", 200)),
+	})
+	del(t, roomPath, &openapi3.Operation{
+		Tags: []string{"聊天"}, Summary: "关闭聊天群联邦", Security: secure, Parameters: roomParams,
+		Responses: responses(200, dataResponse("ChatFederationRoom", "已关闭联邦", 200)),
+	})
+	post(t, roomPath+"/invitations", &openapi3.Operation{
+		Tags: []string{"聊天"}, Summary: "邀请对端账号加入联邦群", Security: secure, Parameters: roomParams,
+		RequestBody: jsonBody("ChatFederationTarget", true, "被邀请者的地址和操作幂等键"),
+		Responses:   responses(200, dataResponse("ChatFederationInvitation", "邀请已受理", 200)),
+	})
+	registerSchema(t, "ChatFederationActionRequest", openapi3.Schemas{
+		"kind": reqStr("pat、poll、vote 或 close"), "txn_id": reqStr("客户端生成的操作 UUID"),
+		"target_id": optStr("拍一拍的成员 ID，或投票消息 ID"), "question": optStr("新投票的题目"),
+		"options": strArray("新投票的选项"), "multi_select": optBool("新投票是否允许多选"),
+		"option_ids": strArray("选中的选项 ID"),
+	}, "kind", "txn_id")
+	registerSchema(t, "ChatFederationActionResult", openapi3.Schemas{
+		"accepted": optBool("动作已提交给联邦发件箱"),
+	}, "accepted")
+	post(t, roomPath+"/actions", &openapi3.Operation{
+		Tags: []string{"聊天"}, Summary: "提交联邦群聊互动", Security: secure, Parameters: roomParams,
+		RequestBody: jsonBody("ChatFederationActionRequest", true, "拍一拍、发起投票、投票或结束投票"),
+		Responses:   responses(200, dataResponse("ChatFederationActionResult", "动作已提交", 200), 409, errorResponse("尚未联邦确认或投票已结束")),
+	})
+	get(t, "/chat/conversations/{conversationId}/messages/{messageId}/federated-media/{mediaID}", &openapi3.Operation{
+		Tags: []string{"聊天"}, Summary: "读取联邦消息图片", Security: secure,
+		Parameters: openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), pathStrParam("messageId", "消息 ID"), pathStrParam("mediaID", "媒体联邦地址")},
+		Responses: responses(200, &openapi3.ResponseRef{Value: &openapi3.Response{
+			Description: strPtr("图片字节流"), Content: openapi3.Content{
+				"image/*": {Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeString}, Format: "binary"}}},
+			},
+		}}, 404, errorResponse("该消息不存在可读的图片")),
+	})
+}
