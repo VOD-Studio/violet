@@ -51,6 +51,8 @@ func federationBody(event string, content json.RawMessage, fallback string) (str
 	var body string
 	if event == v1.EventMessageText {
 		_ = json.Unmarshal(object["body"], &body)
+	} else if event == v1.EventMessageMedia {
+		_ = json.Unmarshal(object["caption"], &body)
 	}
 	if strings.TrimSpace(body) == "" {
 		body = fallback
@@ -201,6 +203,10 @@ func (r *ChatFederationRepository) mutateFederatedMessage(ctx context.Context, r
 			WHERE message_id = ? AND mutation_seq < ?`, seq, string(content), fallback, record.LocalMessageID, seq)
 		if mutation.Error != nil || mutation.RowsAffected == 0 {
 			return mutation.Error
+		}
+		if !redact && record.EventType == v1.EventMessageMedia && record.SenderFederationID == "" {
+			// An edit echo confirms the wire snapshot. Retain the local inline placement and attachments.
+			return federationMessages(tx, room).Where("f.federation_id = ?", address).Take(&record).Error
 		}
 		if err := disableFederationTriggers(tx); err != nil {
 			return err

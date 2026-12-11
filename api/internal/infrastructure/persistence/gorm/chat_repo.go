@@ -458,18 +458,21 @@ func (r *ChatRepository) DeleteMessage(ctx context.Context, message *domainchat.
 // UpdateMessage 保存消息编辑结果：更新正文与编辑时间，并按新媒体列表整体重建关联行。
 func (r *ChatRepository) UpdateMessage(ctx context.Context, message *domainchat.Message) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&model.ChatMessage{}).
-			Where("id = ? AND conversation_id = ?", message.ID().UUID(), message.ConversationID().UUID()).
-			Updates(map[string]any{"content": message.Content(), "edited_at": message.EditedAt(), "updated_at": message.UpdatedAt}).Error; err != nil {
+		var row model.ChatMessage
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").
+			Take(&row, "id = ? AND conversation_id = ?", message.ID().UUID(), message.ConversationID().UUID()).Error; err != nil {
 			return err
 		}
 		if err := tx.Where("message_id = ?", message.ID().UUID()).Delete(&model.ChatMessageMedia{}).Error; err != nil {
 			return err
 		}
 		if media := messageMediaToPOs(message); len(media) > 0 {
-			return tx.Create(&media).Error
+			if err := tx.Create(&media).Error; err != nil {
+				return err
+			}
 		}
-		return nil
+		// The federation trigger snapshots attachments along with the edited content.
+		return tx.Model(&row).Updates(map[string]any{"content": message.Content(), "edited_at": message.EditedAt(), "updated_at": message.UpdatedAt}).Error
 	})
 }
 

@@ -21,7 +21,7 @@ import (
 )
 
 // FederationAdapter is mounted on a dedicated listener shared only with the local sidecar.
-func FederationAdapter(repo appchat.FederationStore, secret string, publish func(context.Context, []domainchat.Event),
+func FederationAdapter(repo appchat.FederationStore, secret, uploadDir string, publish func(context.Context, []domainchat.Event),
 	publishEphemeral func(uuid.UUID, v1.EphemeralEventRequest, []appchat.FederationEphemeralRecipient)) http.Handler {
 	r := chi.NewRouter()
 	want := sha256.Sum256([]byte(secret))
@@ -39,7 +39,7 @@ func FederationAdapter(repo appchat.FederationStore, secret string, publish func
 	r.Route("/adapter/v1", func(r chi.Router) {
 		r.Get("/capabilities", func(w http.ResponseWriter, req *http.Request) {
 			writeAdapter(w, v1.CapabilitiesResponse{AdapterVersion: v1.AdapterVersion, Capabilities: []string{
-				v1.CapabilityCoreText, v1.CapabilityCoreReply, v1.CapabilityCoreEdit, v1.CapabilityCoreRedact,
+				v1.CapabilityCoreText, v1.CapabilityCoreMedia, v1.CapabilityCoreReply, v1.CapabilityCoreEdit, v1.CapabilityCoreRedact,
 				v1.CapabilityExtReaction, v1.CapabilityCoreRead, v1.CapabilityCoreDM, v1.CapabilityCoreGovernance, v1.CapabilityCoreEphemeral,
 			}}, http.StatusOK)
 		})
@@ -48,6 +48,7 @@ func FederationAdapter(repo appchat.FederationStore, secret string, publish func
 			wait, _ := strconv.Atoi(req.URL.Query().Get("wait"))
 			return repo.Outbox(req.Context(), after, limit, time.Duration(max(0, min(wait, 30)))*time.Second)
 		}))
+		r.Get("/media/{mediaID}", adapterMedia(repo, uploadDir))
 		r.Put("/shadow-users", adapterInput(func(req *http.Request, in v1.UpsertShadowUserRequest) (v1.ShadowUser, error) {
 			return repo.UpsertShadow(req.Context(), in)
 		}))

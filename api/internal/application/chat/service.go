@@ -56,6 +56,7 @@ type Service struct {
 	mediaRefs           domainupload.ReferenceSyncer
 	federationRoom      func(context.Context, uuid.UUID) (v1.Room, error)
 	federationEphemeral func(context.Context, FederationEphemeral)
+	federationMedia     func(context.Context, uuid.UUID, uuid.UUID) ([]v1.MediaItem, error)
 }
 
 // WithMediaRefs 注入权威素材引用同步器，同步维护聊天图片消息的素材引用登记。
@@ -1782,6 +1783,15 @@ func (s *Service) messageDTOWithReactions(ctx context.Context, message *domainch
 		}
 		dto.Media = append(dto.Media, *media)
 	}
+	if sender.FederationID() != "" && s.federationMedia != nil {
+		media, err := s.federatedMediaDTOs(ctx, message)
+		if err != nil {
+			return MessageDTO{}, err
+		}
+		if len(media) > 0 {
+			dto.Type, dto.Media = string(domainchat.MessageImage), media
+		}
+	}
 	if message.ReplyToID() != nil {
 		target, err := s.repo.FindMessage(ctx, message.ConversationID(), *message.ReplyToID())
 		if err != nil {
@@ -1933,6 +1943,14 @@ func (s *Service) messageReferenceDTO(ctx context.Context, message *domainchat.M
 		dto.Media, err = s.mediaDTO(ctx, ids[0])
 		if err != nil {
 			return nil, err
+		}
+	} else if sender.FederationID() != "" && s.federationMedia != nil {
+		media, err := s.federatedMediaDTOs(ctx, message)
+		if err != nil {
+			return nil, err
+		}
+		if len(media) > 0 {
+			dto.Type, dto.Media = string(domainchat.MessageImage), &media[0]
 		}
 	}
 	return dto, nil

@@ -68,6 +68,8 @@ make api
 
 后台路径 `/api/v1/admin/chat-federation/peers` 代理边车运行时白名单。读取需要 `chat:federation-view`，写入还需要 `chat:federation-manage`。生产初始化、反代和验收见[发布手册](../docs/deploy/release-runbook.md#kizuna-聊天联邦)。
 
+跨站图片由 Kizuna 拉取。浏览器通过消息响应中的同源 URL 查看图片，每次读取都校验房间成员身份。
+
 ### 接口入口
 
 服务默认监听 `:9090`。下面的资源接口均位于 `/api/v1`，健康检查、MCP 与媒体地址不应机械地拼上此前缀。

@@ -41,6 +41,8 @@ type FederationStore interface {
 	UpdatePrivacy(context.Context, uuid.UUID, *bool, *bool, *bool) error
 	CanControl(context.Context, uuid.UUID, uuid.UUID, bool) error
 	EphemeralAudience(context.Context, uuid.UUID, string) ([]FederationEphemeralRecipient, error)
+	LocalMedia(context.Context, uuid.UUID) (FederationMediaFile, error)
+	RemoteMedia(context.Context, uuid.UUID, uuid.UUID) ([]v1.MediaItem, error)
 }
 
 type FederationError struct {
