@@ -14,6 +14,8 @@ export interface ChatSendRequest {
 	idempotencyKey: string;
 	draft: Pick<ChatMessage, "sender" | "reply_to" | "shared_tweet" | "custom_emote" | "mentions">;
 	images?: ImageUploadReference[];
+	/** 若存在，则等待前置消息发送流程落定后再提交消息，用于多图单独发送保序。 */
+	after?: Promise<unknown>;
 }
 
 export interface OutgoingMessage {
@@ -168,6 +170,10 @@ async function deliver(qc: QueryClient, entry: OutgoingMessage) {
 		if (!active()) return;
 		uploading = false;
 		update(key, { status: "sending", progress: 100 });
+		if (request.after) {
+			await request.after.catch(() => undefined);
+			if (!active()) return;
+		}
 		const response = await sendChatMessage(request.id, input, key);
 		if (!active()) return;
 		await qc.cancelQueries({ queryKey: chatKeys.messages(request.id) });

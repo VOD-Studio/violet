@@ -181,10 +181,11 @@ export function useMessageComposer({
 				: undefined;
 		submittedRef.current = true;
 		if (attachments.length >= 2 && !caption && imageSendMode === "separate") {
+			let previous: Promise<unknown> | undefined;
 			for (let index = 0; index < attachments.length; index++) {
 				const image = attachments[index];
 				const withReply = index === 0 && replyTarget;
-				void send.mutateAsync({
+				const delivery = send.mutateAsync({
 					id: conversationID,
 					input: {
 						type: "image",
@@ -193,11 +194,13 @@ export function useMessageComposer({
 					},
 					idempotencyKey: crypto.randomUUID(),
 					images: [image],
+					...(previous ? { after: previous } : {}),
 					draft: {
 						sender: senderDraft,
 						reply_to: index === 0 ? replyDraft : undefined,
 					},
 				});
+				previous = delivery?.catch(() => undefined);
 			}
 		} else {
 			const input: SendMessageInput = {

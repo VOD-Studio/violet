@@ -1063,6 +1063,9 @@ it("乐观发送含联邦影子用户提及的消息时在 draft 中携带 menti
 
 it("纯多图发送支持合并发送与单独发送切换", async () => {
 	sendMocks.upload.mockImplementation(() => new Promise(() => {}));
+	const firstDone = Promise.resolve();
+	const secondDone = Promise.resolve();
+	sendMocks.mutateAsync.mockReturnValueOnce(firstDone).mockReturnValueOnce(secondDone);
 	const { container } = render(
 		<MessageComposer
 			conversationID="c_1"
@@ -1088,6 +1091,8 @@ it("纯多图发送支持合并发送与单独发送切换", async () => {
 	expect(firstReq.images[0].task.file).toBe(fileA);
 	expect(secondReq.images[0].task.file).toBe(fileB);
 	expect(firstReq.idempotencyKey).not.toBe(secondReq.idempotencyKey);
+	expect(firstReq.after).toBeUndefined();
+	expect(secondReq.after).toBeInstanceOf(Promise);
 });
 
 it("点击自定义表情与大表情(size=2)立即发送且保留输入框草稿，小表情仅插入输入框", async () => {
