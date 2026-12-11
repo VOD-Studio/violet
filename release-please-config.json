@@ -10,6 +10,7 @@
     ".": {
       "changelog-path": "CHANGELOG.md",
       "release-type": "simple",
+      "versioning": "always-bump-patch",
       "exclude-paths": [
         ".github",
         "scripts",

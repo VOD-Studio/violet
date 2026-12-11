@@ -63,7 +63,7 @@ python3 -m unittest discover -s scripts/tests -p 'test_web_results.py' -v
 
 ### 多个 PR 与补丁版本
 
-默认不写 `Release-As`，由 release-please 对本批提交统一推导版本。用户明确要求锁定版本时，在发布批次确定后集中设置一次意图，避免多个并行分支各自把“下个 patch”写死。
+release-please 为每个发版批次递增一次补丁号，例如 `2.34.0` 到 `2.34.1`。新增功能仍归入更新日志的「新增」章节。需要指定次版本、主版本或其他目标版本时，在发布批次确定后为整批设置一次 `Release-As`。
 
 PR 检查拒绝小于或等于目标分支 manifest 的版本意图；release-please 执行前再次检查最新主干整个未发布批次。若 release PR 先合并、旧 PR 后合并，过期 footer 会让发布流程明确失败，不能静默重用旧版本。修复时移除或更新尚未合并分支中的过期 footer；若已进入主干，需维护者处理该批次历史，普通追加一个新 footer 不会抵消旧 footer。
 
