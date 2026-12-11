@@ -106,6 +106,16 @@ API 镜像内置固定 `cwebp 1.6.0`，构建阶段实际执行 PNG→WebP 探�
 开发与生产 API 均以 UID/GID `65532` 运行。开发 Compose 的 `api-volume-init` 仅在启动前准备编译缓存和备份卷属主；API 不以 root 运行。首次升级时执行 `docker compose -f docker-compose.dev.yml up --build -d`，由该一次性服务处理旧 root 卷；不要手工对整个开发目录递归 `chmod`。
 
 
+## Kizuna 聊天联邦
+
+在 GitHub 仓库变量中设置 `KIZUNA_DOMAIN` 为本站已接入 TLS 的域名，例如 `xunrua.top`。下一次包含 API 的发布会启动固定摘要的 Kizuna 边车。留空时发布关闭联邦入口，已有的边车数据卷会保留。联邦地址包含该域名，初始化以后应继续使用原域名。
+
+部署事务首次生成适配接口共享密钥，保存到服务器 `.releases/kizuna/adapter-secret`。签名密钥、SQLite 数据库与快照保存在 `violet_kizuna_data` 卷内。后续发布复用这些文件，备份时一并保留。适配器与边车 Local API 只在 Compose 后端网络上监听。
+
+nginx 仅将 `/.well-known/kizuna` 与 `/_kizuna/` 转发到边车。发布检查边车就绪探针和公开发现响应。恢复或回滚时按归档启动或停止边车。
+
+发布完成后，在 **后台 → 聊天联邦** 填写对端的联邦域名和服务地址。对端也需要把本站加入白名单。双方启用后，在聊天房间详情开启联邦并按联邦地址邀请用户。
+
 ## 回滚与手动部署
 
 回滚仅接受服务器已归档的完整发布，恢复双侧镜像和配置；不构建、不拉远程镜像、不执行迁移。所需镜像必须仍在服务器缓存。

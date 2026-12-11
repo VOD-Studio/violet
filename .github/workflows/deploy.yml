@@ -256,6 +256,7 @@ jobs:
           MODE: ${{ needs.prepare.outputs.mode }}
           RESUME: ${{ inputs.resume || false }}
           COMPONENT: ${{ inputs.component || 'both' }}
+          KIZUNA_DOMAIN: ${{ vars.KIZUNA_DOMAIN }}
           REGISTRY_AUTH_FILE: ${{ runner.temp }}/violet-registry-auth.json
         run: |
           set -euo pipefail

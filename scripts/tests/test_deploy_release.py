@@ -83,12 +83,12 @@ class FakeDeployment(DEPLOY.Deployment):
 
     def compose(self, manifest, *arguments, **kwargs):
         self.commands.append(["compose", *arguments])
-        if arguments[0] == "run":
+        if arguments[0] == "run" and "/migrate" in arguments:
             self.migrate_count += 1
             if self.fail_migration:
                 raise DEPLOY.DeployError("migration failure")
             self.schema_version = max(self.schema_version, 11)
-        if arguments[0] == "up":
+        if arguments[0] == "up" and "api" in arguments:
             self.stopped.clear()
             self.up_count += 1
             self.live["api"] = self.inspect_image(manifest["api_image"])
@@ -102,6 +102,8 @@ class FakeDeployment(DEPLOY.Deployment):
             raise DEPLOY.DeployError("nginx reload failed")
 
     def fetch(self, url):
+        if url == "https://federation.example/.well-known/kizuna":
+            return b'{"server":"federation.example","capabilities":["core.text"]}', "application/json"
         if self.fail_verify and self.up_count == 1:
             raise OSError("public ingress failure")
         if url.endswith("api/health"):
@@ -239,6 +241,30 @@ class Transactions(unittest.TestCase):
 
     def current(self):
         return json.loads(self.deployment.current_path.read_text())
+
+    def test_kizuna_initializes_with_the_api_release(self):
+        snippet = self.source / "deploy/nginx/kizuna.conf"
+        snippet.write_text("kizuna nginx")
+        with mock.patch.dict(os.environ, {"KIZUNA_DOMAIN": "federation.example"}):
+            self.deployment.execute()
+
+        current = self.current()
+        self.assertEqual(current["kizuna_domain"], "federation.example")
+        self.assertIn("kizuna nginx", self.nginx.read_text())
+        state = self.deployment.state / "kizuna"
+        secret = (state / "adapter-secret").read_text()
+        self.assertGreaterEqual(len(secret.strip()), 32)
+        self.assertNotIn(secret.strip(), self.deployment.images_file.read_text())
+        self.deployment.prepare_kizuna_config("federation.example")
+        self.assertEqual((state / "adapter-secret").read_text(), secret)
+        with self.assertRaises(DEPLOY.DeployError):
+            self.deployment.prepare_kizuna_config("another.example")
+
+        commands = self.deployment.commands
+        started = ["compose", "up", "-d", "--no-build", "--no-deps", "kizuna"]
+        volume = ["compose", "run", "--rm", "--no-deps", "kizuna-volume-init"]
+        self.assertLess(commands.index(volume), commands.index(started))
+        self.assertIn(["compose", "pull", "kizuna"], commands)
 
     def restart_deployment(self):
         previous = self.deployment
