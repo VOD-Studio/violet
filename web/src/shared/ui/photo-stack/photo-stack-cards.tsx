@@ -36,9 +36,10 @@ export interface PhotoStackCardsProps {
 		index: number,
 		init?: PhotoStackSlot,
 	) => PhotoStackCardMotion;
-	/** 当前顶图点击回调。 */
-	onCurrentClick: () => void;
-	/** 拖拽目标侧，用于覆盖层级。 */
+	/** 当前顶图点击回调，附带触发按钮供灯箱缩放定位。 */
+	onCurrentClick: (triggerElement: HTMLButtonElement) => void;
+	/** 点击两侧露出的相邻后卡时触发前后翻页。 */
+	onAdjacentClick?: (direction: -1 | 1) => void;
 	dragDirection: "left" | "right" | null;
 	/** 是否已达到或超过拉出阈值，用于决定顶卡与目标卡层级反转。 */
 	isPastThreshold?: boolean;
@@ -57,6 +58,7 @@ export function PhotoStackCards({
 	layoutPrefix,
 	motionOf,
 	onCurrentClick,
+	onAdjacentClick,
 	dragDirection,
 	isPastThreshold = false,
 	currentLoading,
@@ -101,6 +103,11 @@ export function PhotoStackCards({
 						)}
 						state={card.axis}
 						depth={card.depth}
+						onClick={
+							card.depth === 1 && onAdjacentClick
+								? () => onAdjacentClick(card.axis === "left" ? -1 : 1)
+								: undefined
+						}
 					/>
 				);
 			})}
@@ -116,7 +123,7 @@ export function PhotoStackCards({
 				zIndex={isPastThreshold ? 90 : 100}
 				state="current"
 				depth={0}
-				onClick={onCurrentClick}
+				onClick={(event) => onCurrentClick(event.currentTarget)}
 				loading={currentLoading}
 			/>
 		</>

@@ -563,4 +563,43 @@ describe("PhotoStack", () => {
 		act(() => vi.advanceTimersByTime(220));
 		expect(stack.getAttribute("data-current-index")).toBe("1");
 	});
+
+	it("支持点击顶图经 pointer 事件打开预览、点击露边后卡与箭头切页及水平滚轮切页", () => {
+		vi.useFakeTimers();
+		const onImageOpen = vi.fn();
+		render(<PhotoStack {...stackProps(onImageOpen)} expandable={false} footer={undefined} />);
+		const stack = screen.getByRole("group");
+		expect(screen.queryByRole("button", { name: /展开全部照片/ })).toBeNull();
+
+		// 真实浏览器中 setPointerCapture 会把 click 重定向到舞台，但 pointerDown→pointerUp 轻点顶图应打开预览
+		const firstButton = screen.getByRole("button", { name: "第一张" });
+		fireEvent.pointerDown(firstButton, { button: 0, clientX: 120, pointerId: 11 });
+		fireEvent.pointerUp(stack, { clientX: 122, pointerId: 11 });
+		fireEvent.click(firstButton);
+		expect(onImageOpen).toHaveBeenCalledTimes(1);
+		expect(onImageOpen).toHaveBeenCalledWith(0, firstButton);
+
+		// 点击右侧露出的相邻后卡应切到下一张
+		act(() => vi.advanceTimersByTime(400));
+		const secondButton = screen.getByRole("button", { name: "第二张" });
+		fireEvent.pointerDown(secondButton, { button: 0, clientX: 200, pointerId: 12 });
+		fireEvent.pointerUp(stack, { clientX: 200, pointerId: 12 });
+		act(() => vi.advanceTimersByTime(260));
+		expect(stack.getAttribute("data-current-index")).toBe("1");
+
+		// 点击翻页箭头按钮切到第三张再切回第二张
+		fireEvent.click(screen.getByRole("button", { name: "下一张" }));
+		act(() => vi.advanceTimersByTime(260));
+		expect(stack.getAttribute("data-current-index")).toBe("2");
+
+		fireEvent.click(screen.getByRole("button", { name: "上一张" }));
+		act(() => vi.advanceTimersByTime(260));
+		expect(stack.getAttribute("data-current-index")).toBe("1");
+
+		// 触控板水平滑动翻页
+		act(() => vi.advanceTimersByTime(400));
+		fireEvent.wheel(stack, { deltaX: 60, deltaY: 2 });
+		act(() => vi.advanceTimersByTime(260));
+		expect(stack.getAttribute("data-current-index")).toBe("2");
+	});
 });
