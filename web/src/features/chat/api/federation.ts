@@ -10,6 +10,8 @@ interface FederationSettings {
 
 const settingsPath = "/chat/federation/settings";
 
+export const federationSettingsKey = ["chat", "federation-settings"] as const;
+
 export const fetchFederationSettings = () => apiGet<FederationSettings>(settingsPath);
 
 export const updateFederationSettings = (patch: Partial<Omit<FederationSettings, "address">>) =>

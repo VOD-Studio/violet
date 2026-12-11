@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import {
 	changeFederation,
+	federationSettingsKey,
 	fetchFederationSettings,
 	inviteRemoteMember,
 	openFederatedDM,
@@ -12,8 +13,7 @@ import {
 import { chatKeys } from "../api/keys";
 import { useChatSettings } from "../api/queries";
 import type { ChatConversation } from "../model/types";
-
-const settingsKey = ["chat", "federation-settings"] as const;
+import { FederationAddressField } from "./FederationAddress";
 
 export function FederatedDirectMessageButton({
 	address,
@@ -52,16 +52,18 @@ export function RoomFederationSettings({
 }) {
 	const [invite, setInvite] = useState({ address: "", txnID: "" });
 	const [confirming, setConfirming] = useState(false);
-	const addressID = useId();
 	const allowDMID = useId();
 	const shareReadID = useId();
 	const sharePresenceID = useId();
 	const client = useQueryClient();
 	const chatSettings = useChatSettings();
-	const settings = useQuery({ queryKey: settingsKey, queryFn: fetchFederationSettings });
+	const settings = useQuery({
+		queryKey: federationSettingsKey,
+		queryFn: fetchFederationSettings,
+	});
 	const privacy = useMutation({
 		mutationFn: updateFederationSettings,
-		onSuccess: (value) => client.setQueryData(settingsKey, value),
+		onSuccess: (value) => client.setQueryData(federationSettingsKey, value),
 	});
 	const change = useMutation({
 		mutationFn: (enable: boolean) => changeFederation(conversation.id, enable),
@@ -149,10 +151,7 @@ export function RoomFederationSettings({
 			)}
 			{settings.data && (
 				<>
-					<label className="flex flex-col gap-2" htmlFor={addressID}>
-						我的联邦地址
-						<Input id={addressID} value={settings.data.address} readOnly />
-					</label>
+					<FederationAddressField address={settings.data.address} />
 					<label className="flex items-center justify-between gap-2" htmlFor={allowDMID}>
 						允许共同房间的远端用户发起私聊
 						<Switch
