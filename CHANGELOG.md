@@ -12,28 +12,19 @@ v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/go
 
 ### 新增
 
-* **chat:** 纯图无气泡展示并支持多图合并或单独发送 ([dea4836](https://github.com/VOD-Studio/violet/commit/dea4836c714a5b20635d5eebff6b448155ccb712))
-* **chat:** 解锁导入表情包并支持贴纸和大表情点击即发与无气泡展示 ([1a519e4](https://github.com/VOD-Studio/violet/commit/1a519e4131bf1317a65b9da57ed9e6fd4c99c00a))
+* **聊天:** 纯图消息无气泡展示，多图支持合并堆叠或按序单独发送
+* **聊天:** 解锁导入本站的 B 站表情包，支持自定义表情与大表情点击即发及无气泡大图展示
 
 
 ### 修复
 
-* **chat:** 乐观发送消息在草稿中携带提及映射 ([0ad8cc1](https://github.com/VOD-Studio/violet/commit/0ad8cc177cac3f6922def94f651233dc3c09a700))
-* **chat:** 修复联邦聊天互通与表情图片交互问题 ([f56a368](https://github.com/VOD-Studio/violet/commit/f56a3682b5de0995b05e5f9ac19fb9f44ff6f8b9))
-* **chat:** 修正联邦纯图正文、出站提及与回应回退文本 ([fc0f378](https://github.com/VOD-Studio/violet/commit/fc0f378a452632468003b58ce2102e5927ba0d27))
-* **chat:** 在词法阶段解析内联图片占位符避免被自动链接拆分 ([52bb608](https://github.com/VOD-Studio/violet/commit/52bb6089c97ceacd36e58e9b9613f74783bf79ef))
-* **chat:** 多图单独发送按序提交消息避免上传竞态乱序 ([50cf615](https://github.com/VOD-Studio/violet/commit/50cf615264e0c755bc5191bd2d66941567828bfb))
-* **chat:** 支持联邦聊天双向头像同步与同源代理读取 ([4d59337](https://github.com/VOD-Studio/violet/commit/4d59337f729abfdd8fbf7c7d589a0bd694311ad4))
-* **chat:** 清理联邦自定义表情出站配文并展开纯表情重复项 ([b3f67b8](https://github.com/VOD-Studio/violet/commit/b3f67b87fbf75fd5c8052abd7b889f729ea388e4))
-* **chat:** 聊天表情表保留高优先级映射并展示默认表情短名 ([4e45f7c](https://github.com/VOD-Studio/violet/commit/4e45f7ca53554a59bbfc9d90aa734a965b81a1bc))
-* **chat:** 联邦头像触发器兼容自定义上传路径前缀 ([d6c9b2a](https://github.com/VOD-Studio/violet/commit/d6c9b2a91536149baf76db0d233542f16568a95e))
-* **emoji:** 为内置默认表情增加命名空间前缀并统一查表优先级 ([181de50](https://github.com/VOD-Studio/violet/commit/181de506d099beab7e35ff16ab20dbbe680ce4ce))
-* **emoji:** 补充默认表情短名展示与无冲突别名映射 ([7e5d4ea](https://github.com/VOD-Studio/violet/commit/7e5d4ea47c27dbc36465a69eaf344763389fd47b))
-* **linkpreview:** 流式解析页面 head 并支持多 IP 拨号回退 ([7243133](https://github.com/VOD-Studio/violet/commit/7243133949268356fb111842b43bced8d2bc4e44))
-* **photo-stack:** 优化堆叠照片点击预览、翻页控制与连续拖拽交互 ([34b6b96](https://github.com/VOD-Studio/violet/commit/34b6b960b99845b6270736b59e9fa8858d7e42c1))
-* **rich-text-input:** 清理编辑区删空残留的占位换行节点 ([0a572ba](https://github.com/VOD-Studio/violet/commit/0a572ba8b32c2595bdb6b8bb789144882b67cd39))
-* **styles:** 将全局滚动条样式放入 base 层避免覆盖组件隐藏规则 ([7614b30](https://github.com/VOD-Studio/violet/commit/7614b306d6ab08d1e1ea45f640194148fb79a6b5))
-* **ui:** 隐藏表情选择器标签栏 WebKit 滚动条 ([52c64e4](https://github.com/VOD-Studio/violet/commit/52c64e4a05564e96764257037d35cb10270025c9))
+* **聊天:** 支持联邦聊天双向头像同步与同源代理读取
+* **聊天:** 修复联邦自定义表情出站附带原始占位符文本及连发相同小表情仅解析一个的问题
+* **聊天:** 修正联邦纯图消息残余转义文案、内联图片占位符被自动链接拆分及出站提及/回应回退文本异常
+* **聊天:** 修复乐观发送消息时草稿 `@提及` 未渲染为显示名的问题
+* **聊天:** 优化堆叠照片点击预览、翻页控制与连续拖拽交互，并修复编辑区删空残留换行节点的问题
+* **表情:** 为内置默认表情增加命名空间前缀并统一查表优先级，隐藏表情选择器标签栏滚动条
+* **链接预览:** 改用流式解析页面 `<head>` 并支持多 IP 拨号回退，修复 Bilibili 等站点预览抓取失败
 
 ## [2.34.1](https://github.com/VOD-Studio/violet/compare/v2.34.0...v2.34.1) (2026-12-11)
 
