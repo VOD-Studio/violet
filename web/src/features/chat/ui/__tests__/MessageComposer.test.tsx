@@ -1001,3 +1001,32 @@ it("乐观发送含联邦影子用户提及的消息时在 draft 中携带 menti
 	expect(request.input.content).toBe(token);
 	expect(request.draft.mentions).toEqual({ [token]: federatedPeer });
 });
+
+it("纯多图发送支持合并发送与单独发送切换", async () => {
+	sendMocks.upload.mockImplementation(() => new Promise(() => {}));
+	const { container } = render(
+		<MessageComposer
+			conversationID="c_1"
+			currentUserID={selfID}
+			onCancelReply={() => {}}
+			replyTarget={null}
+		/>,
+	);
+	const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+	const fileA = new File(["a"], "a.png", { type: "image/png" });
+	const fileB = new File(["b"], "b.png", { type: "image/png" });
+	fireEvent.change(fileInput, { target: { files: [fileA, fileB] } });
+
+	expect(await screen.findByText("已选 2 张图片")).toBeTruthy();
+	const separateTab = screen.getByRole("radio", { name: "单独发送" });
+	fireEvent.click(separateTab);
+
+	fireEvent.click(screen.getByRole("button", { name: "发送消息" }));
+	await vi.waitFor(() => expect(sendMocks.mutateAsync).toHaveBeenCalledTimes(2));
+	const [firstReq, secondReq] = sendMocks.mutateAsync.mock.calls.map(([req]) => req);
+	expect(firstReq.images).toHaveLength(1);
+	expect(secondReq.images).toHaveLength(1);
+	expect(firstReq.images[0].task.file).toBe(fileA);
+	expect(secondReq.images[0].task.file).toBe(fileB);
+	expect(firstReq.idempotencyKey).not.toBe(secondReq.idempotencyKey);
+});

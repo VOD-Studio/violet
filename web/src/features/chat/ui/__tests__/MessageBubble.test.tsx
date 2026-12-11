@@ -476,3 +476,49 @@ it("联邦图片消息使用含 @domain 的媒体 ID 渲染为图片而非 mailt
 	expect(container.querySelector('a[href^="mailto:"]')).toBeNull();
 	expect(container.textContent).not.toContain("![img:");
 });
+
+it("纯单图与纯多图消息不包裹气泡外壳，多图以堆叠切换呈现并支持打开整组预览", () => {
+	const onImage = vi.fn();
+	const onImages = vi.fn();
+	const { container, rerender } = render(
+		<MessageBubble
+			animateIn={false}
+			conversationKind="direct"
+			currentUserID="u_1"
+			emoteMap={{}}
+			highlighted={false}
+			message={imageMessage("")}
+			messageRef={() => {}}
+			onImage={onImage}
+			onImages={onImages}
+			showSender
+			showSenderName
+		/>,
+	);
+	expect(container.querySelector('[data-chat-standalone-media="image"]')).not.toBeNull();
+	expect(container.querySelector("[data-bubble-theme]")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "查看图片" }));
+	expect(onImage).toHaveBeenCalledWith(media, expect.any(HTMLElement));
+
+	const mediaB = { ...media, id: "media-2", url: "https://cdn.example.com/b.png" };
+	rerender(
+		<MessageBubble
+			animateIn={false}
+			conversationKind="direct"
+			currentUserID="u_1"
+			emoteMap={{}}
+			highlighted={false}
+			message={{ ...imageMessage(""), media: [media, mediaB] }}
+			messageRef={() => {}}
+			onImage={onImage}
+			onImages={onImages}
+			showSender
+			showSenderName
+		/>,
+	);
+	expect(container.querySelector('[data-chat-standalone-media="gallery"]')).not.toBeNull();
+	expect(container.querySelector("[data-bubble-theme]")).toBeNull();
+	expect(container.querySelector("[data-photo-stack]")).not.toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "聊天图片 1" }));
+	expect(onImages).toHaveBeenCalledWith([media, mediaB], 0, expect.any(HTMLElement));
+});

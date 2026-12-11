@@ -5,14 +5,16 @@ import { motion } from "motion/react";
 import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useChatAppearance } from "../hooks/useChatAppearance";
 import { parseChatLinks } from "../lib/chat-links";
+import { resolveStandaloneChatMedia } from "../lib/chat-media-layout";
 import { imageBubbleContent } from "../lib/conversation";
 import type { OutgoingMessage } from "../model/chat-outbox";
-import type { ChatMessage, ChatUser, ConversationKind } from "../model/types";
+import type { ChatMedia, ChatMessage, ChatUser, ConversationKind } from "../model/types";
 import { AppearanceBadgeStrip } from "./appearance/AppearanceBadgeStrip";
 import { BotReplyCard } from "./BotReplyCard";
 import { BubbleShell, BubbleTimestamp } from "./bubble-shell";
 import { ChatLinkCards } from "./ChatLinkCards";
 import { ChatMessageContent, type ChatMessageContentProps } from "./ChatMessageContent";
+import { ChatStandaloneMedia } from "./ChatStandaloneMedia";
 import { FederationPollCard } from "./FederationPoll";
 import { MessageActions } from "./MessageActions";
 import { MessageDeliveryStatus } from "./MessageDeliveryStatus";
@@ -44,6 +46,12 @@ export interface MessageBubbleProps {
 	messageRef: (node: HTMLElement | null) => void;
 	onDelete?: () => void;
 	onImage: NonNullable<ChatMessageContentProps["onImage"]>;
+	/** 合并多图堆叠打开整组灯箱预览。 */
+	onImages?: (
+		media: readonly ChatMedia[],
+		index: number,
+		triggerElement: HTMLElement | null,
+	) => void;
 	/** 点击发送者或已读成员名字时追加提及。 */
 	onMention?: (user: ChatUser) => void;
 	onReply?: () => void;
@@ -73,6 +81,7 @@ export function MessageBubble({
 	messageRef,
 	onDelete,
 	onImage,
+	onImages,
 	onMention,
 	onReply,
 	onReplyTo,
@@ -82,6 +91,7 @@ export function MessageBubble({
 	const isBotReply = message.sender.is_bot && message.type === "text";
 	const body = message.type === "image" ? imageBubbleContent(message) : (message.content ?? "");
 	const linkPreview = useMemo(() => parseChatLinks(body), [body]);
+	const standaloneMedia = useMemo(() => resolveStandaloneChatMedia(message), [message]);
 	const [editing, setEditing] = useState(false);
 	const mergedEmote = useMemo(
 		() => (message.custom_emote ? { ...emoteMap, ...message.custom_emote } : emoteMap),
@@ -289,6 +299,14 @@ export function MessageBubble({
 							/>
 						) : message.poll ? (
 							<FederationPollCard message={message} canClose={mine || canClosePoll} />
+						) : standaloneMedia ? (
+							<ChatStandaloneMedia
+								layout={standaloneMedia}
+								mine={mine}
+								reply={reply}
+								onImage={onImage}
+								onGalleryOpen={onImages}
+							/>
 						) : message.type === "text" && linkPreview.linkOnly && !reply ? null : (
 							<BubbleShell
 								mine={mine}

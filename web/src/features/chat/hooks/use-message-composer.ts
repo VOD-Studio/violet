@@ -39,6 +39,9 @@ export interface UseMessageComposerOptions {
 	onMessageSent?: () => void;
 }
 
+/** 纯多图发送模式：merged 合并为一条堆叠切换消息，separate 拆成逐条独立单图发送。 */
+export type ImageSendMode = "merged" | "separate";
+
 /** 输入区渲染与操作所需的草稿、上传任务及命令控制器。 */
 export interface UseMessageComposerReturn {
 	composerRef: RefObject<HTMLDivElement | null>;
@@ -47,6 +50,12 @@ export interface UseMessageComposerReturn {
 	images: ImageUploadReference[];
 	resetNonce: number;
 	canSend: boolean;
+	/** 草稿中待发送图片数量（与正文占位符对齐）。 */
+	imageCount: number;
+	/** 仅当待发图片 >= 2 且无附带文字时允许选择合并或单独发送。 */
+	canChooseImageSendMode: boolean;
+	imageSendMode: ImageSendMode;
+	setImageSendMode: (mode: ImageSendMode) => void;
 	mentionCandidates: MentionCandidate[];
 	commands: UseComposerCommandsReturn;
 	onContentChange: (value: string) => void;
@@ -69,6 +78,7 @@ export function useMessageComposer({
 	const [content, setContent] = useChatDraftField(conversationID, "content");
 	const [images, setImages] = useChatDraftField(conversationID, "images");
 	const [resetNonce, setResetNonce] = useState(0);
+	const [imageSendMode, setImageSendMode] = useState<ImageSendMode>("merged");
 	const submittedRef = useRef(false);
 	const richInputRef = useRef<RichTextInputHandle | null>(null);
 	const composerRef = useRef<HTMLDivElement>(null);
@@ -93,6 +103,18 @@ export function useMessageComposer({
 	const mentionCandidates = useMentionCandidates(conversationID, currentUserID, conversationKind);
 	const send = useSendChatMessage();
 	const { data: customEmojis } = useMyCustomEmojis(true);
+	const draftImageOrder = extractImageIds(content);
+	const draftImageIDSet = new Set(draftImageOrder);
+	const draftImageCount = images.filter((image) => draftImageIDSet.has(image.id)).length;
+	const hasDraftCaption = Boolean(
+		stripImagePlaceholders(content).replaceAll("\u00a0", " ").trim(),
+	);
+	const canChooseImageSendMode = draftImageCount >= 2 && !hasDraftCaption;
+	useEffect(() => {
+		if (!canChooseImageSendMode && imageSendMode !== "merged") {
+			setImageSendMode("merged");
+		}
+	}, [canChooseImageSendMode, imageSendMode]);
 	useEffect(() => {
 		if (content.trim()) {
 			notifyTyping();
@@ -115,11 +137,13 @@ export function useMessageComposer({
 		if (submittedRef.current) {
 			return;
 		}
-		const ids = new Set(extractImageIds(content));
-		const attachments = images.filter((image) => ids.has(image.id));
-		const text = (
-			attachments.length ? content.trim() : stripImagePlaceholders(content).trim()
-		).replaceAll("\u00a0", " ");
+		const orderedIDs = extractImageIds(content);
+		const byID = new Map(images.map((image) => [image.id, image] as const));
+		const attachments = orderedIDs
+			.map((id) => byID.get(id))
+			.filter((image): image is ImageUploadReference => Boolean(image));
+		const caption = stripImagePlaceholders(content).replaceAll("\u00a0", " ").trim();
+		const text = (attachments.length ? content.trim() : caption).replaceAll("\u00a0", " ");
 		if (!text && !attachments.length) {
 			return;
 		}
@@ -136,53 +160,77 @@ export function useMessageComposer({
 				draftMentions[token] = user;
 			}
 		}
-		const input: SendMessageInput = {
-			type: attachments.length ? "image" : "text",
-			content: addressedText,
-			...(replyTarget ? { reply_to_id: replyTarget.id } : {}),
+		const senderDraft: ChatUser = currentUser ?? {
+			id: currentUserID,
+			username: "",
+			display_name: "我",
+			avatar_url: "",
 		};
+		const replyDraft =
+			replyTarget && replyTarget.type !== "system"
+				? {
+						id: replyTarget.id,
+						sender: replyTarget.sender,
+						type: replyTarget.type,
+						content: replyTarget.content,
+						media: replyTarget.media?.[0],
+						is_deleted: replyTarget.is_deleted,
+					}
+				: undefined;
 		submittedRef.current = true;
-		void send.mutateAsync({
-			id: conversationID,
-			input,
-			idempotencyKey: crypto.randomUUID(),
-			images: attachments,
-			draft: {
-				...(Object.keys(draftMentions).length > 0 ? { mentions: draftMentions } : {}),
-				custom_emote: Object.fromEntries(
-					[...(customEmojis?.owned ?? []), ...(customEmojis?.favorited ?? [])]
-						.filter((emoji) => addressedText.includes(toEmojiToken(emoji)))
-						.map((emoji) => [
-							toEmojiToken(emoji),
-							{
-								url: emoji.url,
-								custom_emoji_id: emoji.custom_emoji_id,
-								relation: emoji.relation,
-							},
-						]),
-				),
-				sender: currentUser ?? {
-					id: currentUserID,
-					username: "",
-					display_name: "我",
-					avatar_url: "",
+		if (attachments.length >= 2 && !caption && imageSendMode === "separate") {
+			for (let index = 0; index < attachments.length; index++) {
+				const image = attachments[index];
+				const withReply = index === 0 && replyTarget;
+				void send.mutateAsync({
+					id: conversationID,
+					input: {
+						type: "image",
+						content: `![img:${image.id}]`,
+						...(withReply ? { reply_to_id: replyTarget.id } : {}),
+					},
+					idempotencyKey: crypto.randomUUID(),
+					images: [image],
+					draft: {
+						sender: senderDraft,
+						reply_to: index === 0 ? replyDraft : undefined,
+					},
+				});
+			}
+		} else {
+			const input: SendMessageInput = {
+				type: attachments.length ? "image" : "text",
+				content: addressedText,
+				...(replyTarget ? { reply_to_id: replyTarget.id } : {}),
+			};
+			void send.mutateAsync({
+				id: conversationID,
+				input,
+				idempotencyKey: crypto.randomUUID(),
+				images: attachments,
+				draft: {
+					...(Object.keys(draftMentions).length > 0 ? { mentions: draftMentions } : {}),
+					custom_emote: Object.fromEntries(
+						[...(customEmojis?.owned ?? []), ...(customEmojis?.favorited ?? [])]
+							.filter((emoji) => addressedText.includes(toEmojiToken(emoji)))
+							.map((emoji) => [
+								toEmojiToken(emoji),
+								{
+									url: emoji.url,
+									custom_emoji_id: emoji.custom_emoji_id,
+									relation: emoji.relation,
+								},
+							]),
+					),
+					sender: senderDraft,
+					reply_to: replyDraft,
 				},
-				reply_to:
-					replyTarget && replyTarget.type !== "system"
-						? {
-								id: replyTarget.id,
-								sender: replyTarget.sender,
-								type: replyTarget.type,
-								content: replyTarget.content,
-								media: replyTarget.media?.[0],
-								is_deleted: replyTarget.is_deleted,
-							}
-						: undefined,
-			},
-		});
+			});
+		}
 		setContent("");
 		commands.clear();
 		setImages([]);
+		setImageSendMode("merged");
 		setResetNonce((nonce) => nonce + 1);
 		notifyStopped();
 		onCancelReply();
@@ -208,6 +256,10 @@ export function useMessageComposer({
 		images,
 		resetNonce,
 		canSend: Boolean(content.trim() || images.length),
+		imageCount: draftImageCount,
+		canChooseImageSendMode,
+		imageSendMode,
+		setImageSendMode,
 		mentionCandidates,
 		commands,
 		onContentChange(value) {
