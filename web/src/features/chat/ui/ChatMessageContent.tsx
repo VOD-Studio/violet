@@ -239,6 +239,8 @@ export interface ChatMessageContentProps {
 	) => void;
 	/** bot 启用标题、表格与任务列表。 */
 	variant?: "chat" | "bot";
+	/** 外层另行展示预览时复用已解析链接，正文仍按纯链接消息规则渲染。 */
+	separateLinkCards?: ReturnType<typeof parseChatLinks>;
 }
 
 export function ChatMessageContent({
@@ -250,8 +252,12 @@ export function ChatMessageContent({
 	inlineMedia,
 	onImage,
 	variant = "chat",
+	separateLinkCards,
 }: ChatMessageContentProps) {
-	const { links, linkOnly } = useMemo(() => parseChatLinks(content, variant), [content, variant]);
+	const { links, linkOnly } = useMemo(
+		() => separateLinkCards ?? parseChatLinks(content, variant),
+		[content, variant, separateLinkCards],
+	);
 	const rehypePlugins = useMemo(
 		() => [
 			rehypeChatEmoji(emote),
@@ -310,7 +316,7 @@ export function ChatMessageContent({
 					{content}
 				</ReactMarkdown>
 			)}
-			<ChatLinkCards links={links} />
+			{!separateLinkCards && <ChatLinkCards links={links} />}
 		</div>
 	);
 }

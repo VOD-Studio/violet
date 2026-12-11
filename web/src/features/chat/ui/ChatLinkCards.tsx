@@ -24,7 +24,6 @@ function GitHubLinkCard({ link }: { link: Extract<ChatLink, { kind: "github" }> 
 	if (!query.data) return <PreviewState link={link} pending={query.isPending} />;
 	return (
 		<GitHubProjectReference
-			compact
 			config={{
 				repo: link.repo,
 				href: link.href,
@@ -43,14 +42,14 @@ function TweetLinkCard({ link }: { link: Extract<ChatLink, { kind: "tweet" }> })
 	if (query.data.availability !== "available" || !query.data.snapshot) {
 		return <PreviewState link={link} pending={false} />;
 	}
-	return <ExternalTweetCard tweet={query.data} compact />;
+	return <ExternalTweetCard tweet={query.data} />;
 }
 
 /** 三类链接共用加载与不可用形态，成功后保留各自已有卡片。 */
 export function ChatLinkCards({ links }: { links: ChatLink[] }) {
 	if (!links.length) return null;
 	return (
-		<div className="min-w-0 space-y-2 not-first:mt-2" data-chat-rich-content>
+		<div className="grid w-fit min-w-0 max-w-full justify-items-start gap-2 not-first:mt-2">
 			{links.map((link) => {
 				let card: ReactNode;
 				if (link.kind === "github") {
@@ -62,7 +61,12 @@ export function ChatLinkCards({ links }: { links: ChatLink[] }) {
 				}
 				return (
 					<ChatLinkContextMenu key={link.key} href={link.href}>
-						<div data-chat-link-url={link.href}>{card}</div>
+						<div
+							className="w-fit min-w-0 max-w-full *:my-0! has-[.v-link-card]:w-80"
+							data-chat-link-url={link.href}
+						>
+							{card}
+						</div>
 					</ChatLinkContextMenu>
 				);
 			})}
