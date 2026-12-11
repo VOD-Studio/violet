@@ -962,3 +962,42 @@ it("提及与命令候选都在输入壳外呈现，并保留正文、焦点和�
 	}
 	expect(sendMocks.mutateAsync).not.toHaveBeenCalled();
 });
+
+it("乐观发送含联邦影子用户提及的消息时在 draft 中携带 mentions 映射", async () => {
+	const federatedPeer: ChatUser = {
+		id: "a70d9d9a-e558-44a0-aa82-edc6d3cfbbe2",
+		username: "remote_a70d9d9ae55844a0aa82edc6",
+		display_name: "我为超管",
+		avatar_url: "",
+		federation_id: "1@lxq.info",
+	};
+	activeMembers = [
+		...members,
+		{
+			user: federatedPeer,
+			role: "member",
+			joined_at: "2026-12-11T13:00:00Z",
+			is_muted: false,
+			online: true,
+			can_speak: true,
+		},
+	];
+	render(
+		<MessageComposer
+			conversationID="c_1"
+			conversationKind="room"
+			currentUserID={selfID}
+			onCancelReply={() => {}}
+			replyTarget={null}
+		/>,
+	);
+	const editor = screen.getByRole("textbox");
+	typeInto(editor, "@我为");
+	fireEvent.click(screen.getByRole("option", { name: /我为超管/ }));
+	fireEvent.keyDown(editor, { key: "Enter" });
+	await vi.waitFor(() => expect(sendMocks.mutateAsync).toHaveBeenCalledOnce());
+	const request = sendMocks.mutateAsync.mock.calls[0][0];
+	const token = `@(${federatedPeer.username}:${federatedPeer.id})`;
+	expect(request.input.content).toBe(token);
+	expect(request.draft.mentions).toEqual({ [token]: federatedPeer });
+});

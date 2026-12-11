@@ -1,6 +1,7 @@
 import { toEmojiToken } from "@entities/emoji/model/token";
 import { useMyCustomEmojis } from "@features/customemoji/api/queries";
 import type { ImageUploadReference } from "@shared/lib/image-upload-task";
+import { mentionTokenPattern } from "@shared/lib/mention-token";
 import type { RichTextInputHandle } from "@shared/ui/rich-text-input/RichTextInput";
 import {
 	extractImageIds,
@@ -17,7 +18,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { useSendChatMessage } from "../api/queries";
+import { useChatMembers, useSendChatMessage } from "../api/queries";
 import type { ChatMessage, ChatUser, ConversationKind, SendMessageInput } from "../model/types";
 import { useChatDraftField } from "./use-chat-draft";
 import { type UseComposerCommandsReturn, useComposerCommands } from "./use-composer-commands";
@@ -88,10 +89,10 @@ export function useMessageComposer({
 		inputRef: richInputRef,
 	});
 	const { notifyTyping, notifyStopped } = useChatTypingBroadcaster(conversationID);
+	const { data: members } = useChatMembers(conversationID);
 	const mentionCandidates = useMentionCandidates(conversationID, currentUserID, conversationKind);
 	const send = useSendChatMessage();
 	const { data: customEmojis } = useMyCustomEmojis(true);
-
 	useEffect(() => {
 		if (content.trim()) {
 			notifyTyping();
@@ -126,6 +127,15 @@ export function useMessageComposer({
 		if (addressedText === null) {
 			return;
 		}
+		const membersByID = new Map((members ?? []).map((member) => [member.user.id, member.user]));
+		const draftMentions: Record<string, ChatUser> = {};
+		for (const match of addressedText.matchAll(mentionTokenPattern())) {
+			const [token, , userID] = match;
+			const user = membersByID.get(userID);
+			if (user) {
+				draftMentions[token] = user;
+			}
+		}
 		const input: SendMessageInput = {
 			type: attachments.length ? "image" : "text",
 			content: addressedText,
@@ -138,6 +148,7 @@ export function useMessageComposer({
 			idempotencyKey: crypto.randomUUID(),
 			images: attachments,
 			draft: {
+				...(Object.keys(draftMentions).length > 0 ? { mentions: draftMentions } : {}),
 				custom_emote: Object.fromEntries(
 					[...(customEmojis?.owned ?? []), ...(customEmojis?.favorited ?? [])]
 						.filter((emoji) => addressedText.includes(toEmojiToken(emoji)))
