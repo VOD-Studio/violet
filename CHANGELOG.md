@@ -7,6 +7,22 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.0](https://github.com/VOD-Studio/violet/compare/v2.33.0...v2.34.0) (2026-12-11)
+
+
+### 新增
+
+* **chat:** 增加聊天联邦管理界面 ([744c461](https://github.com/VOD-Studio/violet/commit/744c46109622b9be35d07c57257d8b337a20fb86))
+* **chat:** 接入 Kizuna 聊天联邦 ([560af40](https://github.com/VOD-Studio/violet/commit/560af40605de92df97ac21a56652e8ab0a3e74be))
+* **chat:** 接入 Kizuna 联邦适配器 ([a716289](https://github.com/VOD-Studio/violet/commit/a71628937cc028dd6fefc2f683120024582a8f9f))
+* **deploy:** 随发布初始化 Kizuna 边车 ([e93e2da](https://github.com/VOD-Studio/violet/commit/e93e2dadd9a8f30cb499cfdcd5f14e3911d8f7b2))
+
+
+### 修复
+
+* **chat:** 同步已退群用户的联邦注销 ([189c9e1](https://github.com/VOD-Studio/violet/commit/189c9e1a285b33373c56913b22476673fe3f60f9))
+* **chat:** 联邦撤回时清理素材引用 ([0ec9477](https://github.com/VOD-Studio/violet/commit/0ec947781946e3be2118d93f2dc5c57232a685fe))
+
 ## [2.33.0](https://github.com/VOD-Studio/violet/compare/v2.32.1...v2.33.0) (2026-12-08)
 
 
