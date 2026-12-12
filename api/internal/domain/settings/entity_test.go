@@ -28,8 +28,8 @@ func TestMergeFrom_FullMap(t *testing.T) {
 		"tech_stack":                      "Go+React",
 		"bio":                             "后端工程师",
 		"footer_text":                     "© 2026",
-		"icp_number":                      "皖ICP备2025106353号",
-		"police_beian":                    "皖公网安备 34010402700001号",
+		"icp_number":                      "京ICP备2025000001号",
+		"police_beian":                    "京公网安备 11000002000001号",
 		"about_config":                    `{"sections":[]}`,
 		"avatar_url":                      "https://cdn/avatar.png",
 		"tagline":                         "写代码的人",
@@ -66,8 +66,8 @@ func TestMergeFrom_FullMap(t *testing.T) {
 	assert.Equal(t, "Go+React", s.TechStack)
 	assert.Equal(t, "后端工程师", s.Bio)
 	assert.Equal(t, "© 2026", s.FooterText)
-	assert.Equal(t, "皖ICP备2025106353号", s.ICPNumber)
-	assert.Equal(t, "皖公网安备 34010402700001号", s.PoliceBeian)
+	assert.Equal(t, "京ICP备2025000001号", s.ICPNumber)
+	assert.Equal(t, "京公网安备 11000002000001号", s.PoliceBeian)
 	assert.JSONEq(t, `{"sections":[]}`, string(s.AboutConfig))
 	assert.Equal(t, "https://cdn/avatar.png", s.AvatarURL)
 	assert.Equal(t, "写代码的人", s.Tagline)

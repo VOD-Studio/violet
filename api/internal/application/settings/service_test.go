@@ -50,8 +50,8 @@ func TestService_GetPublic(t *testing.T) {
 		"github_username":                 "sun",
 		"github_token":                    "super-secret",
 		"tech_stack":                      "Go,React",
-		"icp_number":                      "皖ICP备2025106353号",
-		"police_beian":                    "皖公网安备 34010402700001号",
+		"icp_number":                      "京ICP备2025000001号",
+		"police_beian":                    "京公网安备 11000002000001号",
 		"comments_enabled":                "true",
 		"home_footprint_enabled":          "false",
 		"home_footprint_aggregation_days": "14",
@@ -63,8 +63,8 @@ func TestService_GetPublic(t *testing.T) {
 	assert.Equal(t, "Violet", pub["site_name"])
 	assert.Equal(t, "sun", pub["github_username"])
 	assert.Equal(t, "Go,React", pub["tech_stack"])
-	assert.Equal(t, "皖ICP备2025106353号", pub["icp_number"])
-	assert.Equal(t, "皖公网安备 34010402700001号", pub["police_beian"])
+	assert.Equal(t, "京ICP备2025000001号", pub["icp_number"])
+	assert.Equal(t, "京公网安备 11000002000001号", pub["police_beian"])
 	assert.Equal(t, true, pub["comments_enabled"])
 	assert.Equal(t, false, pub["home_footprint_enabled"])
 	assert.Equal(t, 14, pub["home_footprint_aggregation_days"])
@@ -118,20 +118,20 @@ func TestService_GetAll_Defaults(t *testing.T) {
 func TestService_Update(t *testing.T) {
 	svc, store := newSvc()
 	name := "New Name"
-	icp := "  皖ICP备2025106353号  "
+	icp := "  京ICP备2025000001号  "
 	police := "  "
 	enabled := false
 	aggregationDays := 14
 	store.On("UpsertMany", mock.Anything, map[string]string{
 		"site_name":                       "New Name",
-		"icp_number":                      "皖ICP备2025106353号",
+		"icp_number":                      "京ICP备2025000001号",
 		"police_beian":                    "",
 		"home_footprint_enabled":          "false",
 		"home_footprint_aggregation_days": "14",
 	}).Return(nil).Once()
 	store.On("GetAll", mock.Anything).Return(map[string]string{
 		"site_name":                       "New Name",
-		"icp_number":                      "皖ICP备2025106353号",
+		"icp_number":                      "京ICP备2025000001号",
 		"police_beian":                    "",
 		"home_footprint_enabled":          "false",
 		"home_footprint_aggregation_days": "14",
@@ -146,7 +146,7 @@ func TestService_Update(t *testing.T) {
 	})
 	assert.NoError(t, err)
 	assert.Equal(t, "New Name", got.SiteName)
-	assert.Equal(t, "皖ICP备2025106353号", got.ICPNumber)
+	assert.Equal(t, "京ICP备2025000001号", got.ICPNumber)
 	assert.Equal(t, "", got.PoliceBeian)
 	assert.False(t, got.HomeFootprintEnabled)
 	assert.Equal(t, 14, got.HomeFootprintAggregationDays)
