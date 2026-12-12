@@ -24,6 +24,8 @@ func registerPublicPaths(t *openapi3.T) {
 		"tech_stack":            optStr("技术栈"),
 		"bio":                   optStr("个人简介"),
 		"footer_text":           optStr("页脚文案"),
+		"icp_number":            optStr("工信部 ICP 备案号（留空不展示）"),
+		"police_beian":          optStr("公安联网备案号（留空不展示）"),
 		"code_runner_enabled":   optBool("当前实例实际生效的运行器启停状态"),
 		"code_runner_languages": strArray("当前实例实际生效的语言白名单，空数组禁用全部"),
 	})

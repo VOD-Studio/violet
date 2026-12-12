@@ -24,11 +24,15 @@ import (
 
 // ---- 分组读模型（admin GET 返回视图，聚合字段的子集）----
 
-// GeneralView 基础信息组：站点名称/URL/页脚文案/分页/评论开关/技术栈
+// GeneralView 基础信息组：站点名称/URL/页脚文案/备案信息/分页/评论开关/技术栈
 type GeneralView struct {
 	SiteName             string `json:"site_name"`
 	SiteURL              string `json:"site_url"`
 	FooterText           string `json:"footer_text"`
+	// ICPNumber 工信部 ICP 备案号，空串表示页脚不展示。
+	ICPNumber string `json:"icp_number"`
+	// PoliceBeian 公安联网备案号，空串表示页脚不展示。
+	PoliceBeian          string `json:"police_beian"`
 	PostsPerPage         int    `json:"posts_per_page"`
 	HomeFootprintEnabled bool   `json:"home_footprint_enabled"`
 	// HomeFootprintAggregationDays 单个节点聚合天数，合法范围 1–31
@@ -93,6 +97,8 @@ func generalView(s domainsettings.SiteSettings) GeneralView {
 		SiteName:                     s.SiteName,
 		SiteURL:                      s.SiteURL,
 		FooterText:                   s.FooterText,
+		ICPNumber:                    s.ICPNumber,
+		PoliceBeian:                  s.PoliceBeian,
 		PostsPerPage:                 s.PostsPerPage,
 		HomeFootprintEnabled:         s.HomeFootprintEnabled,
 		HomeFootprintAggregationDays: s.HomeFootprintAggregationDays,
@@ -160,6 +166,8 @@ type GeneralUpdate struct {
 	SiteName                     *string
 	SiteURL                      *string
 	FooterText                   *string
+	ICPNumber                    *string
+	PoliceBeian                  *string
 	PostsPerPage                 *int
 	HomeFootprintEnabled         *bool
 	HomeFootprintAggregationDays *int

@@ -99,6 +99,8 @@ func (s *Service) GetPublic(ctx context.Context) (map[string]any, error) {
 		"tech_stack":                      settings.TechStack,
 		"bio":                             settings.Bio,
 		"footer_text":                     settings.FooterText,
+		"icp_number":                      settings.ICPNumber,
+		"police_beian":                    settings.PoliceBeian,
 		"about_config":                    settings.AboutConfig,
 		"avatar_url":                      settings.AvatarURL,
 		"tagline":                         settings.Tagline,
@@ -179,6 +181,12 @@ func (s *Service) Update(ctx context.Context, in UpdateInput) (domainsettings.Si
 	}
 	if in.FooterText != nil {
 		updates["footer_text"] = *in.FooterText
+	}
+	if in.ICPNumber != nil {
+		updates["icp_number"] = strings.TrimSpace(*in.ICPNumber)
+	}
+	if in.PoliceBeian != nil {
+		updates["police_beian"] = strings.TrimSpace(*in.PoliceBeian)
 	}
 	if in.AboutConfig != nil {
 		updates["about_config"] = string(*in.AboutConfig)
@@ -279,6 +287,7 @@ func (s *Service) UpdateGeneral(ctx context.Context, in GeneralUpdate) (GeneralV
 	all, err := s.Update(ctx, domainsettings.UpdateInput{
 		SiteName: in.SiteName,
 		SiteURL:  in.SiteURL, FooterText: in.FooterText,
+		ICPNumber: in.ICPNumber, PoliceBeian: in.PoliceBeian,
 		PostsPerPage: in.PostsPerPage, CommentsEnabled: in.CommentsEnabled,
 		CommentsModeration: in.CommentsModeration, TechStack: in.TechStack,
 		CustomEmojiMaxPerUser:        in.CustomEmojiMaxPerUser,
