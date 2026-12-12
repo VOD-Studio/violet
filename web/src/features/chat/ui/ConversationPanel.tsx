@@ -4,6 +4,7 @@
 
 import { useHasPermission } from "@features/auth/hooks/usePermissions";
 import { ImagePreview, useImagePreview } from "@shared/ui/image-preview";
+import { MediaViewer } from "@shared/ui/media-viewer";
 import type { RichTextInputHandle } from "@shared/ui/rich-text-input/RichTextInput";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -71,6 +72,10 @@ export function ConversationPanel({
 	const canManage = useHasPermission("chat:manage");
 	const deleteMessage = useDeleteChatMessage();
 	const imagePreview = useImagePreview();
+	const [videoPreview, setVideoPreview] = useState<{
+		media: ChatMedia;
+		trigger: HTMLElement | null;
+	} | null>(null);
 	const [previewNaturalSize, setPreviewNaturalSize] = useState<{ w: number; h: number } | null>(
 		null,
 	);
@@ -109,6 +114,9 @@ export function ConversationPanel({
 		},
 		[imagePreview.openPreview],
 	);
+	const handleVideo = useCallback((media: ChatMedia, trigger: HTMLElement) => {
+		setVideoPreview({ media, trigger });
+	}, []);
 	const [replyTarget, setReplyTarget] = useChatDraftField(conversation.id, "reply");
 	const inputRef = useRef<RichTextInputHandle>(null);
 	const headingRef = useRef<HTMLHeadingElement>(null);
@@ -195,6 +203,7 @@ export function ConversationPanel({
 				: undefined,
 		onImage: handleImage,
 		onImages: handleImages,
+		onVideo: handleVideo,
 		onMention: handleMention,
 		onReply:
 			message.type !== "system" && !message.is_deleted && !pendingByID.has(message.id)
@@ -309,6 +318,28 @@ export function ConversationPanel({
 					wheelAction="close"
 					onClose={imagePreview.closePreview}
 					onIndexChange={imagePreview.setCurrentIndex}
+				/>
+				<MediaViewer
+					open={videoPreview !== null}
+					onOpenChange={(open) => {
+						if (!open) setVideoPreview(null);
+					}}
+					items={
+						videoPreview
+							? [
+									{
+										id: videoPreview.media.id,
+										url: videoPreview.media.url,
+										name: videoPreview.media.alt || "聊天视频",
+										mimeType: videoPreview.media.mime_type || "video/mp4",
+										size: videoPreview.media.size,
+									},
+								]
+							: []
+					}
+					index={0}
+					onIndexChange={() => {}}
+					triggerElement={videoPreview?.trigger ?? null}
 				/>
 			</div>
 		</ChatAppearanceProvider>

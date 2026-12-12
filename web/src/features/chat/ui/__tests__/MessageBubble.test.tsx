@@ -596,3 +596,63 @@ it("单个自定义表情、大表情(size=2)和联邦贴纸按微信/QQ 风格�
 	).not.toBeNull();
 	expect(fedStickerView.container.querySelector("[data-chat-bubble]")).toBeNull();
 });
+
+it("带配文的合并多图保留 PhotoStack 画廊并在下方展示配文，视频消息渲染播放器与放大入口", () => {
+	const onImage = vi.fn();
+	const onImages = vi.fn();
+	const onVideo = vi.fn();
+	const mediaB = { ...media, id: "media-2", url: "https://cdn.example.com/b.png" };
+	const { container, rerender } = render(
+		<MessageBubble
+			animateIn={false}
+			conversationKind="direct"
+			currentUserID="u_1"
+			emoteMap={{}}
+			highlighted={false}
+			message={{ ...imageMessage("今日份合集"), media: [media, mediaB] }}
+			messageRef={() => {}}
+			onImage={onImage}
+			onImages={onImages}
+			onVideo={onVideo}
+			showSender
+			showSenderName
+		/>,
+	);
+	expect(container.querySelector('[data-chat-standalone-media="gallery"]')).not.toBeNull();
+	expect(container.querySelector("[data-photo-stack]")).not.toBeNull();
+	expect(screen.getByText("今日份合集")).toBeTruthy();
+
+	const videoMedia = {
+		id: "video-1",
+		url: "https://cdn.example.com/clip.mp4",
+		mime_type: "video/mp4",
+		size: 2048,
+		alt: "演示片段",
+	};
+	rerender(
+		<MessageBubble
+			animateIn={false}
+			conversationKind="direct"
+			currentUserID="u_1"
+			emoteMap={{}}
+			highlighted={false}
+			message={{
+				...imageMessage("快看这段视频"),
+				type: "video",
+				media: [videoMedia],
+			}}
+			messageRef={() => {}}
+			onImage={onImage}
+			onImages={onImages}
+			onVideo={onVideo}
+			showSender
+			showSenderName
+		/>,
+	);
+	expect(container.querySelector('[data-chat-standalone-media="video"]')).not.toBeNull();
+	const videoEl = container.querySelector("video");
+	expect(videoEl?.getAttribute("src")).toBe(videoMedia.url);
+	expect(screen.getByText("快看这段视频")).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "放大查看视频" }));
+	expect(onVideo).toHaveBeenCalledWith(videoMedia, expect.any(HTMLElement));
+});

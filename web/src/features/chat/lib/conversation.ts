@@ -40,6 +40,8 @@ export function messagePreview(message: ChatMessage) {
 	}
 	if (message.type === "image")
 		return stripPlaceholdersForPreview(message.content ?? "").trim() || "发送了一张图片";
+	if (message.type === "video")
+		return stripPlaceholdersForPreview(message.content ?? "").trim() || "发送了一段视频";
 	if (message.type === "tweet_share")
 		return stripPlaceholdersForPreview(message.content ?? "").trim() || "分享了一条推文";
 	return stripPlaceholdersForPreview(message.content ?? "").trim() || "文本消息";

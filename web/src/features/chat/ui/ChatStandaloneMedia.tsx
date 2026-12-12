@@ -1,5 +1,7 @@
 import { PhotoStack } from "@shared/ui/photo-stack";
+import { iconProps } from "@violet/ui";
 import { cn } from "cn";
+import { Maximize2 } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import type { ChatStandaloneMediaLayout } from "../lib/chat-media-layout";
 import type { ChatMedia } from "../model/types";
@@ -8,6 +10,8 @@ export interface ChatStandaloneMediaProps {
 	layout: ChatStandaloneMediaLayout;
 	mine: boolean;
 	reply?: ReactNode;
+	/** 附带配文节点（当单图、多图或视频携带非内联配文时展示在媒体下方）。 */
+	caption?: ReactNode;
 	onImage: (
 		media: Pick<ChatMedia, "url" | "thumbnail" | "width" | "height">,
 		triggerElement: HTMLElement,
@@ -17,6 +21,7 @@ export interface ChatStandaloneMediaProps {
 		index: number,
 		triggerElement: HTMLElement | null,
 	) => void;
+	onVideo?: (media: ChatMedia, triggerElement: HTMLElement) => void;
 }
 
 const MIN_SINGLE_RATIO = 0.45;
@@ -44,15 +49,17 @@ function galleryAspectClass(first: ChatMedia | undefined): string {
 }
 
 /**
- * 纯图片、合并多图与贴纸/大表情消息的无气泡展示：
- * 单图按自然比例裸图呈现，多图以可切换堆叠卡呈现，自定义表情与大表情按微信/QQ 风格无气泡大图呈现。
+ * 图片、合并多图、视频与贴纸/大表情消息的无气泡展示：
+ * 单图按自然比例呈现，多图以可切换堆叠卡呈现，视频内嵌原生播放器并支持灯箱放大，贴纸按无气泡大图呈现。
  */
 export function ChatStandaloneMedia({
 	layout,
 	mine,
 	reply,
+	caption,
 	onImage,
 	onGalleryOpen,
+	onVideo,
 }: ChatStandaloneMediaProps) {
 	const replyCapsule = reply ? (
 		<div
@@ -64,6 +71,8 @@ export function ChatStandaloneMedia({
 			{reply}
 		</div>
 	) : null;
+
+	const captionSlot = caption ? <div className="mt-1.5 max-w-full">{caption}</div> : null;
 
 	if (layout.kind === "sticker") {
 		return (
@@ -98,6 +107,43 @@ export function ChatStandaloneMedia({
 		);
 	}
 
+	if (layout.kind === "video") {
+		const { media } = layout;
+		return (
+			<div
+				data-chat-standalone-media="video"
+				className={cn("flex flex-col", mine ? "items-end" : "items-start")}
+			>
+				{replyCapsule}
+				<div className="group/video relative w-64 max-w-full overflow-hidden rounded-2xl border border-edge-hairline/70 bg-muted/40 shadow-xs sm:w-80">
+					{/* biome-ignore lint/a11y/useMediaCaption: 用户上传聊天视频无独立字幕轨道 */}
+					<video
+						aria-label={media.alt || "聊天视频"}
+						src={media.url}
+						poster={media.thumbnail}
+						controls
+						playsInline
+						preload="metadata"
+						style={singleImageStyle(media)}
+						className="block max-h-80 w-full object-contain"
+					/>
+					{onVideo && (
+						<button
+							type="button"
+							aria-label="放大查看视频"
+							title="放大查看视频"
+							onClick={(event) => onVideo(media, event.currentTarget)}
+							className="absolute end-2 top-2 inline-flex size-7 items-center justify-center rounded-full bg-card/85 text-foreground shadow-sm backdrop-blur-sm transition-opacity hover:bg-card focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:opacity-0 sm:group-hover/video:opacity-100"
+						>
+							<Maximize2 {...iconProps(14)} />
+						</button>
+					)}
+				</div>
+				{captionSlot}
+			</div>
+		);
+	}
+
 	if (layout.kind === "image") {
 		const { media } = layout;
 		return (
@@ -121,6 +167,7 @@ export function ChatStandaloneMedia({
 						draggable={false}
 					/>
 				</button>
+				{captionSlot}
 			</div>
 		);
 	}
@@ -154,6 +201,7 @@ export function ChatStandaloneMedia({
 					}
 				}}
 			/>
+			{captionSlot}
 		</div>
 	);
 }

@@ -1,7 +1,8 @@
 import { toEmojiToken } from "@entities/emoji/model/token";
 import type { Emoji } from "@entities/emoji/model/types";
+import { useChunkedUpload } from "@entities/media/hooks/use-chunked-upload";
 import { useMyCustomEmojis } from "@features/customemoji/api/queries";
-import type { ImageUploadReference } from "@shared/lib/image-upload-task";
+import { createImageUploadTask, type ImageUploadReference } from "@shared/lib/image-upload-task";
 import { mentionTokenPattern } from "@shared/lib/mention-token";
 import type { RichTextInputHandle } from "@shared/ui/rich-text-input/RichTextInput";
 import {
@@ -19,6 +20,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { toast } from "sonner";
 import { useChatMembers, useSendChatMessage } from "../api/queries";
 import type { ChatMessage, ChatUser, ConversationKind, SendMessageInput } from "../model/types";
 import { useChatDraftField } from "./use-chat-draft";
@@ -39,6 +41,10 @@ export interface UseMessageComposerOptions {
 	onCancelReply: () => void;
 	onMessageSent?: () => void;
 }
+
+const MAX_CHAT_VIDEO_BYTES = 50 * 1024 * 1024;
+const ALLOWED_CHAT_VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime"]);
+const ALLOWED_CHAT_VIDEO_EXT = /\.(mp4|webm|mov)$/i;
 
 /** 纯多图发送模式：merged 合并为一条堆叠切换消息，separate 拆成逐条独立单图发送。 */
 export type ImageSendMode = "merged" | "separate";
@@ -63,6 +69,7 @@ export interface UseMessageComposerReturn {
 	onImagesChange: (images: ImageUploadReference[]) => void;
 	onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
 	sendMessage: () => void;
+	sendVideo: (file: File) => void;
 	sendInstantEmoji: (emoji: Emoji) => void;
 }
 
@@ -104,6 +111,7 @@ export function useMessageComposer({
 	const { data: members } = useChatMembers(conversationID);
 	const mentionCandidates = useMentionCandidates(conversationID, currentUserID, conversationKind);
 	const send = useSendChatMessage();
+	const { uploadFile } = useChunkedUpload({ purpose: "chat" });
 	const { data: customEmojis } = useMyCustomEmojis(true);
 	const draftImageOrder = extractImageIds(content);
 	const draftImageIDSet = new Set(draftImageOrder);
@@ -242,6 +250,76 @@ export function useMessageComposer({
 		onMessageSent?.();
 		richInputRef.current?.focus();
 	};
+	const sendVideo = (file: File) => {
+		const normalizedType = file.type.toLowerCase();
+		const typeAllowed = normalizedType
+			? ALLOWED_CHAT_VIDEO_TYPES.has(normalizedType)
+			: ALLOWED_CHAT_VIDEO_EXT.test(file.name);
+		if (!typeAllowed) {
+			toast.error("仅支持 MP4、WebM 或 MOV 格式的视频");
+			return;
+		}
+		if (file.size <= 0 || file.size > MAX_CHAT_VIDEO_BYTES) {
+			toast.error("视频文件大小不能超过 50MB");
+			return;
+		}
+		const senderDraft: ChatUser = currentUser ?? {
+			id: currentUserID,
+			username: "",
+			display_name: "我",
+			avatar_url: "",
+		};
+		const replyDraft =
+			replyTarget && replyTarget.type !== "system"
+				? {
+						id: replyTarget.id,
+						sender: replyTarget.sender,
+						type: replyTarget.type,
+						content: replyTarget.content,
+						media: replyTarget.media?.[0],
+						is_deleted: replyTarget.is_deleted,
+					}
+				: undefined;
+		const draftCaption =
+			images.length === 0
+				? stripImagePlaceholders(content).replaceAll("\u00a0", " ").trim()
+				: "";
+		const task = createImageUploadTask(file, async (source, report) => {
+			const uploaded = await uploadFile(source, {
+				onProgress: (progress) => report(progress.percent),
+			});
+			return {
+				id: uploaded.file_id,
+				url: uploaded.url,
+				width: uploaded.width ?? 0,
+				height: uploaded.height ?? 0,
+				size: source.size,
+			};
+		});
+		void send.mutateAsync({
+			id: conversationID,
+			input: {
+				type: "video",
+				...(draftCaption ? { content: draftCaption } : {}),
+				...(replyTarget ? { reply_to_id: replyTarget.id } : {}),
+			},
+			idempotencyKey: crypto.randomUUID(),
+			images: [{ id: crypto.randomUUID(), task }],
+			draft: {
+				sender: senderDraft,
+				reply_to: replyDraft,
+			},
+		});
+		if (draftCaption) {
+			setContent("");
+			commands.clear();
+			setResetNonce((nonce) => nonce + 1);
+			notifyStopped();
+		}
+		onCancelReply();
+		onMessageSent?.();
+		richInputRef.current?.focus();
+	};
 	const sendInstantEmoji = (emoji: Emoji) => {
 		const token = toEmojiToken(emoji);
 		if (!token) {
@@ -326,6 +404,7 @@ export function useMessageComposer({
 		onImagesChange: setImages,
 		onKeyDown,
 		sendMessage,
+		sendVideo,
 		sendInstantEmoji,
 	};
 }

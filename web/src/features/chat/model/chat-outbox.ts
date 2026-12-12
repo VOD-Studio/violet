@@ -161,7 +161,7 @@ async function deliver(qc: QueryClient, entry: OutgoingMessage) {
 			let content = input.content ?? "";
 			const mediaIDs = images.map(({ id, task }) => {
 				const result = task.result;
-				if (!result) throw new Error("图片尚未上传完成");
+				if (!result) throw new Error("媒体尚未上传完成");
 				content = content.replaceAll(`![img:${id}]`, `![img:${result.id}]`);
 				return result.id;
 			});
