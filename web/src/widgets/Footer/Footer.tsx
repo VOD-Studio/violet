@@ -19,6 +19,8 @@ const Footer = () => {
 			tagline={data?.tagline?.trim() || "一花一叶，皆成文章。"}
 			year={year}
 			domain={domain}
+			icpNumber={data?.icp_number?.trim() || undefined}
+			policeBeian={data?.police_beian?.trim() || undefined}
 			copyright={data?.footer_text?.trim()?.replace(/My Blog/g, "Violet") || undefined}
 			rssHref={data?.social_rss || undefined}
 			githubHref={
