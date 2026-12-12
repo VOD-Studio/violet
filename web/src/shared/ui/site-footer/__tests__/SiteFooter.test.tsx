@@ -60,10 +60,10 @@ describe("SiteFooter", () => {
 				tagline="x"
 				year={2026}
 				domain="xunrua.top"
-				icpNumber="皖ICP备2025106353号"
+				icpNumber="京ICP备2025000001号"
 			/>,
 		);
-		const icpLink = screen.getByRole("link", { name: "皖ICP备2025106353号" });
+		const icpLink = screen.getByRole("link", { name: "京ICP备2025000001号" });
 		expect(icpLink.getAttribute("href")).toBe("https://beian.miit.gov.cn/");
 		expect(icpLink.getAttribute("target")).toBe("_blank");
 		expect(icpLink.getAttribute("rel")).toContain("noopener");
@@ -74,14 +74,14 @@ describe("SiteFooter", () => {
 				siteName="Violet"
 				tagline="x"
 				year={2026}
-				icpNumber="皖ICP备2025106353号"
+				icpNumber="京ICP备2025000001号"
 			/>,
 		);
-		expect(screen.getByRole("link", { name: "皖ICP备2025106353号" })).toBeTruthy();
+		expect(screen.getByRole("link", { name: "京ICP备2025000001号" })).toBeTruthy();
 		expect(screen.queryByText("·")).toBeNull();
 
 		rerender(<SiteFooter siteName="Violet" tagline="x" year={2026} icpNumber="   " />);
-		expect(screen.queryByRole("link", { name: "皖ICP备2025106353号" })).toBeNull();
+		expect(screen.queryByRole("link", { name: "京ICP备2025000001号" })).toBeNull();
 	});
 
 	it("提供公安联网备案号时自动提取数字生成核验链接，并与域名、ICP 并排展示", () => {
@@ -91,13 +91,13 @@ describe("SiteFooter", () => {
 				tagline="x"
 				year={2026}
 				domain="xunrua.top"
-				icpNumber="皖ICP备2025106353号"
-				policeBeian="皖公网安备 34010402700001号"
+				icpNumber="京ICP备2025000001号"
+				policeBeian="京公网安备 11000002000001号"
 			/>,
 		);
-		const policeLink = screen.getByRole("link", { name: "皖公网安备 34010402700001号" });
+		const policeLink = screen.getByRole("link", { name: "京公网安备 11000002000001号" });
 		expect(policeLink.getAttribute("href")).toBe(
-			"https://beian.mps.gov.cn/#/query/webSearch?code=34010402700001",
+			"https://beian.mps.gov.cn/#/query/webSearch?code=11000002000001",
 		);
 		expect(policeLink.getAttribute("target")).toBe("_blank");
 		expect(policeLink.getAttribute("rel")).toContain("noopener");

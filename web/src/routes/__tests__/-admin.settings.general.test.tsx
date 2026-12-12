@@ -18,7 +18,7 @@ it("基础设置拒绝超精度输入；保存和清空目标后下次打开概�
 		site_name: "Violet",
 		site_url: "",
 		footer_text: "",
-		icp_number: "皖ICP备2025106353号",
+		icp_number: "京ICP备2025000001号",
 		police_beian: "",
 		posts_per_page: 10,
 		home_footprint_enabled: true,
@@ -93,7 +93,7 @@ it("基础设置支持回填、编辑、清空备案号并使公开站点配置�
 		site_name: "Violet",
 		site_url: "https://xunrua.top",
 		footer_text: "",
-		icp_number: "皖ICP备2025106353号",
+		icp_number: "京ICP备2025000001号",
 		police_beian: "",
 		posts_per_page: 10,
 		home_footprint_enabled: true,
@@ -108,7 +108,7 @@ it("基础设置支持回填、编辑、清空备案号并使公开站点配置�
 	vi.mocked(apiPut).mockResolvedValueOnce({
 		...initial,
 		icp_number: "",
-		police_beian: "皖公网安备 34010402700001号",
+		police_beian: "京公网安备 11000002000001号",
 	});
 
 	const client = new QueryClient();
@@ -128,11 +128,11 @@ it("基础设置支持回填、编辑、清空备案号并使公开站点配置�
 
 	const icpInput = await screen.findByRole("textbox", { name: "ICP 备案号" });
 	const policeInput = screen.getByRole("textbox", { name: "公安联网备案号" });
-	await waitFor(() => expect(icpInput).toHaveProperty("value", "皖ICP备2025106353号"));
+	await waitFor(() => expect(icpInput).toHaveProperty("value", "京ICP备2025000001号"));
 	expect(policeInput).toHaveProperty("value", "");
 
 	fireEvent.change(icpInput, { target: { value: "" } });
-	fireEvent.change(policeInput, { target: { value: "皖公网安备 34010402700001号" } });
+	fireEvent.change(policeInput, { target: { value: "京公网安备 11000002000001号" } });
 	fireEvent.click(screen.getByRole("button", { name: "保存设置" }));
 
 	await waitFor(() =>
@@ -140,7 +140,7 @@ it("基础设置支持回填、编辑、清空备案号并使公开站点配置�
 			"/admin/settings/general",
 			expect.objectContaining({
 				icp_number: "",
-				police_beian: "皖公网安备 34010402700001号",
+				police_beian: "京公网安备 11000002000001号",
 			}),
 		),
 	);

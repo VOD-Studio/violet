@@ -31,8 +31,8 @@ describe("Footer", () => {
 			site_name: "Rua",
 			tagline: "慢慢写。",
 			site_url: "https://xunrua.top/",
-			icp_number: "皖ICP备2025106353号",
-			police_beian: "皖公网安备 34010402700001号",
+			icp_number: "京ICP备2025000001号",
+			police_beian: "京公网安备 11000002000001号",
 			github_username: "xunrua",
 			social_rss: "/rss.xml",
 		};
@@ -40,12 +40,12 @@ describe("Footer", () => {
 		expect(screen.getByRole("link", { name: "Rua" })).toBeTruthy();
 		expect(screen.getByText("慢慢写。")).toBeTruthy();
 		expect(screen.getByText("xunrua.top")).toBeTruthy();
-		expect(screen.getByRole("link", { name: "皖ICP备2025106353号" }).getAttribute("href")).toBe(
+		expect(screen.getByRole("link", { name: "京ICP备2025000001号" }).getAttribute("href")).toBe(
 			"https://beian.miit.gov.cn/",
 		);
 		expect(
-			screen.getByRole("link", { name: "皖公网安备 34010402700001号" }).getAttribute("href"),
-		).toBe("https://beian.mps.gov.cn/#/query/webSearch?code=34010402700001");
+			screen.getByRole("link", { name: "京公网安备 11000002000001号" }).getAttribute("href"),
+		).toBe("https://beian.mps.gov.cn/#/query/webSearch?code=11000002000001");
 		expect(screen.getByRole("link", { name: "GitHub" }).getAttribute("href")).toBe(
 			"https://github.com/xunrua",
 		);

@@ -68,14 +68,14 @@ function GeneralSettingsPage() {
 					<Input {...register("footer_text")} />
 				</Field>
 				<Field label="ICP 备案号" hint="留空则隐藏，展示于站点页脚并链接至工信部备案平台。">
-					<Input placeholder="例如：皖ICP备2025106353号" {...register("icp_number")} />
+					<Input placeholder="例如：京ICP备2025000001号" {...register("icp_number")} />
 				</Field>
 				<Field
 					label="公安联网备案号"
 					hint="留空则隐藏，自动提取编号链接至全国互联网安全管理服务平台。"
 				>
 					<Input
-						placeholder="例如：皖公网安备 34010402700001号"
+						placeholder="例如：京公网安备 11000002000001号"
 						{...register("police_beian")}
 					/>
 				</Field>
