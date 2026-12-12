@@ -7,6 +7,22 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.3](https://github.com/VOD-Studio/violet/compare/v2.34.2...v2.34.3) (2026-12-12)
+
+
+### 新增
+
+* **footer:** 站点页脚接入可配置域名备案展示 ([9fd32ea](https://github.com/VOD-Studio/violet/commit/9fd32ea32c44e8ac947e8fe1902fe39c763ab128))
+* **settings:** 后台基础信息支持配置备案号并同步页脚展示 ([8ff969a](https://github.com/VOD-Studio/violet/commit/8ff969a1075ce749fd7fa0dbafa5d7657d92d67c))
+* **settings:** 新增 ICP 与公安联网备案号配置字段 ([d73a0b5](https://github.com/VOD-Studio/violet/commit/d73a0b5a98571cc6ad586bd599af6c245e7a67e5))
+* **site-footer:** 支持在页脚底行并排展示域名备案号 ([90f72e5](https://github.com/VOD-Studio/violet/commit/90f72e56b1a4ceb19c9fbcadbc8ef8a76c096907))
+
+
+### 修复
+
+* **settings:** 将表单占位符与前端测试中的备案号改为通用示例 ([7fa4250](https://github.com/VOD-Studio/violet/commit/7fa42501d48fb976193093092d0ed9d18fea1c0f))
+* **settings:** 迁移默认留空站点备案号避免污染其他部署实例 ([cfd2206](https://github.com/VOD-Studio/violet/commit/cfd2206d6f92d1b5b5de31f7eb2df7c0c63b8328))
+
 ## [2.34.2](https://github.com/VOD-Studio/violet/compare/v2.34.1...v2.34.2) (2026-12-11)
 
 
