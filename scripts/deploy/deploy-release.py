@@ -181,17 +181,30 @@ class Deployment:
             })
         write_json(folder / ".release-images.json", {"services": services})
 
+    KIZUNA_MEDIA_ALLOWED_MIME = [
+        "image/jpeg",
+        "image/png",
+        "image/gif",
+        "image/webp",
+        "image/avif",
+        "video/mp4",
+        "video/webm",
+    ]
+    KIZUNA_MEDIA_MAX_FILE_BYTES = 52428800
+    KIZUNA_MEDIA_MAX_CACHE_BYTES = 268435456
+
     def prepare_kizuna_config(self, domain):
         if len(domain) > 253 or not all(DOMAIN_LABEL.fullmatch(label) for label in domain.split(".")):
             raise DeployError("KIZUNA_DOMAIN must be a lowercase DNS name")
         state = self.state / "kizuna"
         config = state / "config.json"
-        if config.exists() and json.loads(config.read_text())["server"]["domain"] != domain:
+        existing = json.loads(config.read_text()) if config.exists() else None
+        if existing is not None and existing["server"]["domain"] != domain:
             raise DeployError("KIZUNA_DOMAIN differs from the initialized federation identity")
         secret = state / "adapter-secret"
         if not secret.exists():
             atomic_write(secret, secrets.token_hex(32) + "\n")
-        if not config.exists():
+        if existing is None:
             write_json(config, {
                 "server": {"domain": domain, "public_url": f"https://{domain}",
                            "listen": "0.0.0.0:8448", "local_listen": "kizuna-local:8449"},
@@ -199,7 +212,32 @@ class Deployment:
                 "storage": {"path": "/var/lib/kizuna/kizuna.db",
                             "snapshot": {"dir": "/var/lib/kizuna/snapshots", "interval": "6h", "keep": 8}},
                 "keys": {"file": "/var/lib/kizuna/keys.json"},
+                "media": {
+                    "allowed_mime": list(self.KIZUNA_MEDIA_ALLOWED_MIME),
+                    "max_file_bytes": self.KIZUNA_MEDIA_MAX_FILE_BYTES,
+                    "max_cache_bytes": self.KIZUNA_MEDIA_MAX_CACHE_BYTES,
+                },
             })
+        else:
+            media = dict(existing.get("media") or {})
+            allowed = list(media.get("allowed_mime") or [])
+            changed = False
+            for mime_type in self.KIZUNA_MEDIA_ALLOWED_MIME:
+                if mime_type not in allowed:
+                    allowed.append(mime_type)
+                    changed = True
+            if media.get("allowed_mime") != allowed:
+                media["allowed_mime"] = allowed
+                changed = True
+            if int(media.get("max_file_bytes") or 0) < self.KIZUNA_MEDIA_MAX_FILE_BYTES:
+                media["max_file_bytes"] = self.KIZUNA_MEDIA_MAX_FILE_BYTES
+                changed = True
+            if int(media.get("max_cache_bytes") or 0) < self.KIZUNA_MEDIA_MAX_CACHE_BYTES:
+                media["max_cache_bytes"] = self.KIZUNA_MEDIA_MAX_CACHE_BYTES
+                changed = True
+            if changed:
+                existing["media"] = media
+                write_json(config, existing)
         config.chmod(0o644)
 
     def initialize_kizuna(self, manifest, folder, pull):

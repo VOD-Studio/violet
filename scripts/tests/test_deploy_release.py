@@ -257,6 +257,17 @@ class Transactions(unittest.TestCase):
         self.assertNotIn(secret.strip(), self.deployment.images_file.read_text())
         self.deployment.prepare_kizuna_config("federation.example")
         self.assertEqual((state / "adapter-secret").read_text(), secret)
+        config_data = json.loads((state / "config.json").read_text())
+        self.assertIn("video/mp4", config_data["media"]["allowed_mime"])
+        self.assertIn("video/webm", config_data["media"]["allowed_mime"])
+        self.assertEqual(config_data["media"]["max_file_bytes"], 52428800)
+        # 模拟旧版无 media 段配置，再次执行应幂等补齐视频媒体配置
+        config_data.pop("media", None)
+        (state / "config.json").write_text(json.dumps(config_data))
+        self.deployment.prepare_kizuna_config("federation.example")
+        upgraded = json.loads((state / "config.json").read_text())
+        self.assertIn("video/mp4", upgraded["media"]["allowed_mime"])
+        self.assertEqual(upgraded["media"]["max_file_bytes"], 52428800)
         with self.assertRaises(DEPLOY.DeployError):
             self.deployment.prepare_kizuna_config("another.example")
 

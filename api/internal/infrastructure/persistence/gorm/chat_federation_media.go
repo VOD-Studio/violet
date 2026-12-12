@@ -90,7 +90,8 @@ func (r *ChatFederationRepository) RemoteMedia(ctx context.Context, room, messag
 	}
 	items := make([]v1.MediaItem, 0, min(len(content.Items), maxFederationMediaItems))
 	for _, item := range content.Items[:min(len(content.Items), maxFederationMediaItems)] {
-		if validFederatedImage(item) && item.Size > 0 && item.Size <= maxFederationImageSize {
+		if validFederatedAttachment(item) {
+			item.MimeType = appchat.NormalizeFederationMIME(item.MimeType)
 			items = append(items, item)
 		}
 	}
@@ -101,13 +102,34 @@ func validFederatedImage(item v1.MediaItem) bool {
 	return userAddress.MatchString(item.MediaID) && appchat.FederationImageMIME(item.MimeType)
 }
 
+func validFederatedAttachment(item v1.MediaItem) bool {
+	if !userAddress.MatchString(item.MediaID) {
+		return false
+	}
+	limit := appchat.FederationMediaMaxBytes(item.MimeType)
+	if limit <= 0 {
+		return false
+	}
+	// 允许对端省略 size（0），实际字节数在代理流式读取时受 limit 硬限制。
+	return item.Size >= 0 && item.Size <= limit
+}
+
 func hasValidFederatedMedia(items []v1.MediaItem) bool {
 	for _, item := range items[:min(len(items), maxFederationMediaItems)] {
-		if validFederatedImage(item) && item.Size > 0 && item.Size <= maxFederationImageSize {
+		if validFederatedAttachment(item) {
 			return true
 		}
 	}
 	return false
+}
+
+func federatedMediaType(items []v1.MediaItem) string {
+	for _, item := range items[:min(len(items), maxFederationMediaItems)] {
+		if validFederatedAttachment(item) && appchat.FederationVideoMIME(item.MimeType) {
+			return "video"
+		}
+	}
+	return "image"
 }
 
 func federationStickerItem(content json.RawMessage) (v1.MediaItem, bool) {
@@ -131,7 +153,7 @@ func renderFederationEmojiTokens(body string, items []v1.MediaItem) string {
 	altToAddress := make(map[string]string, len(items))
 	for _, item := range items[:min(len(items), maxFederationMediaItems)] {
 		if id, _, ok := appchat.FederationEmojiMediaID(item.MediaID); ok && validFederatedImage(item) &&
-			item.Size > 0 && item.Size <= maxFederationImageSize {
+			item.Size >= 0 && item.Size <= maxFederationImageSize {
 			ids[id] = item.MediaID
 			alt := strings.TrimSpace(sanitizeFederationText(item.Alt))
 			if alt != "" && !strings.ContainsAny(alt, ":\r\n") {

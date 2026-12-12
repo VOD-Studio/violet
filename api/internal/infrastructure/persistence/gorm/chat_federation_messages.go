@@ -59,14 +59,16 @@ func federationBody(event string, content json.RawMessage, fallback string) (str
 		_ = json.Unmarshal(object["body"], &body)
 	case v1.EventMessageMedia:
 		if json.Unmarshal(content, &media) == nil && hasValidFederatedMedia(media.Items) {
-			// 有效媒体消息按 image 落库；无 caption 时保留空正文，避免把 fallback_text（如「[图片]」）转义成残缺文字混进图片气泡。
-			caption := strings.TrimSpace(media.Caption)
+			mediaType := federatedMediaType(media.Items)
+			// 有效媒体消息按 image/video 落库；无 caption 或仅有占位说明（如「[图片]」「[视频]」）时保留空正文，
+			// 避免把占位文本转义成残缺字符并破坏前端多图画廊/视频卡片布局。
+			caption := stripFederationMediaPlaceholderCaption(media.Caption)
 			if caption == "" {
-				return "", "image", nil
+				return "", mediaType, nil
 			}
 			caption = sanitizeFederationText(caption)
 			caption = renderFederationEmojiTokens(caption, media.Items)
-			return shortText(caption, 4000), "image", nil
+			return shortText(caption, 4000), mediaType, nil
 		}
 		_ = json.Unmarshal(object["body"], &body)
 	case v1.EventExtSticker:
@@ -96,6 +98,26 @@ func federationBody(event string, content json.RawMessage, fallback string) (str
 	body = sanitizeFederationText(body)
 	body = renderFederationEmojiTokens(body, media.Items)
 	return shortText(body, 4000), msgType, nil
+}
+
+// stripFederationMediaPlaceholderCaption 去除对端站点写入 caption 的纯媒体占位文本（如「[图片]」「[视频]」）。
+func stripFederationMediaPlaceholderCaption(caption string) string {
+	trimmed := strings.TrimSpace(caption)
+	if trimmed == "" {
+		return ""
+	}
+	cleaned := strings.TrimSpace(strings.NewReplacer(
+		"[图片]", "",
+		"[视频]", "",
+		"[Image]", "",
+		"[image]", "",
+		"[Video]", "",
+		"[video]", "",
+	).Replace(trimmed))
+	if cleaned == "" {
+		return ""
+	}
+	return trimmed
 }
 
 // Prevent peer text from being interpreted as a local mention, custom emoji or inline media reference.

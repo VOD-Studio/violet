@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/md5"
 	"encoding/hex"
+	"mime"
 	"net/url"
 	"regexp"
 	"strings"
@@ -42,7 +43,7 @@ func (s *Service) FederationMediaForMember(ctx context.Context, viewer, room, me
 			}
 		}
 	}
-	return v1.MediaItem{}, shared.NotFound("联邦图片")
+	return v1.MediaItem{}, shared.NotFound("联邦媒体")
 }
 
 func (s *Service) federatedMediaDTOs(ctx context.Context, message *domainchat.Message) ([]MediaDTO, error) {
@@ -157,12 +158,57 @@ func ParseFederationAvatarMediaID(address string) (uuid.UUID, bool) {
 	return parsed, true
 }
 
-// FederationImageMIME mirrors the supported raster formats in the v0.1.0 media proxy.
+const (
+	// MaxFederationImageSize 联邦图片/表情/头像单文件大小上限（10 MiB）。
+	MaxFederationImageSize int64 = 10 << 20
+	// MaxFederationVideoSize 联邦视频单文件大小上限（50 MiB）。
+	MaxFederationVideoSize int64 = 50 << 20
+)
+
+// NormalizeFederationMIME 规范化媒体 MIME 类型（去除参数并转为小写）。
+func NormalizeFederationMIME(value string) string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return ""
+	}
+	if parsed, _, err := mime.ParseMediaType(trimmed); err == nil && parsed != "" {
+		return strings.ToLower(parsed)
+	}
+	return strings.ToLower(trimmed)
+}
+
+// FederationImageMIME mirrors the supported raster formats in the media proxy.
 func FederationImageMIME(value string) bool {
-	switch value {
+	switch NormalizeFederationMIME(value) {
 	case "image/jpeg", "image/png", "image/gif", "image/webp", "image/avif":
 		return true
 	default:
 		return false
 	}
+}
+
+// FederationVideoMIME 判断是否为联邦允许透传的视频 MIME 类型。
+func FederationVideoMIME(value string) bool {
+	switch NormalizeFederationMIME(value) {
+	case "video/mp4", "video/webm":
+		return true
+	default:
+		return false
+	}
+}
+
+// FederationAttachmentMIME 判断是否为联邦聊天消息允许的附件类型（图片或视频）。
+func FederationAttachmentMIME(value string) bool {
+	return FederationImageMIME(value) || FederationVideoMIME(value)
+}
+
+// FederationMediaMaxBytes 返回对应 MIME 类型的联邦传输字节上限；不支持的类型返回 0。
+func FederationMediaMaxBytes(value string) int64 {
+	if FederationVideoMIME(value) {
+		return MaxFederationVideoSize
+	}
+	if FederationImageMIME(value) {
+		return MaxFederationImageSize
+	}
+	return 0
 }
