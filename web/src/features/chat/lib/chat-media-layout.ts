@@ -65,7 +65,7 @@ export function resolveStandaloneChatMedia(
 			return null;
 		}
 		const ref = emoteMap[trimmed];
-		if (!ref || (!ref.custom_emoji_id && ref.size !== 2)) {
+		if (!ref || ref.combinable || (!ref.custom_emoji_id && ref.size !== 2)) {
 			return null;
 		}
 		const src = ref.gif_url || ref.url;

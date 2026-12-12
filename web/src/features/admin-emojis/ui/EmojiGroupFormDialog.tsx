@@ -60,10 +60,13 @@ export function EmojiGroupFormDialog({
 			is_enabled: true,
 			type: 2,
 			metaSize: 1,
+			metaCombinable: false,
 		},
 	});
 
 	const isEnabled = watch("is_enabled");
+	const groupType = watch("type");
+	const metaCombinable = watch("metaCombinable");
 
 	useEffect(() => {
 		if (!open) return;
@@ -76,6 +79,7 @@ export function EmojiGroupFormDialog({
 				is_enabled: editingGroup.is_enabled,
 				type: editingGroup.type,
 				metaSize: editingGroup.meta?.size ?? 1,
+				metaCombinable: Boolean(editingGroup.meta?.combinable),
 			});
 		} else {
 			reset({
@@ -86,6 +90,7 @@ export function EmojiGroupFormDialog({
 				is_enabled: true,
 				type: 2,
 				metaSize: 1,
+				metaCombinable: false,
 			});
 		}
 	}, [open, editingGroup, groupCount, reset]);
@@ -98,7 +103,11 @@ export function EmojiGroupFormDialog({
 			sort_order: data.sort_order,
 			is_enabled: data.is_enabled,
 			type: data.type,
-			meta: { size: data.metaSize },
+			meta: {
+				size: data.metaSize,
+				type: editingGroup?.meta?.type || undefined,
+				combinable: data.type === 2 && data.metaCombinable ? true : undefined,
+			},
 		};
 
 		if (editingGroup) {
@@ -271,6 +280,25 @@ export function EmojiGroupFormDialog({
 						<p className="text-sm text-destructive">{errors.sort_order.message}</p>
 					)}
 				</div>
+
+				{groupType === 2 && (
+					<div className="flex items-center justify-between gap-4">
+						<div className="space-y-0.5">
+							<Label htmlFor="group-combinable" className="cursor-pointer">
+								可拼接行内模式
+							</Label>
+							<p className="text-xs text-muted-foreground">
+								开启后点击组内表情插入输入框无缝拼接，不作为单图贴纸即点即发
+							</p>
+						</div>
+						<Switch
+							id="group-combinable"
+							checked={metaCombinable}
+							disabled={submitting}
+							onCheckedChange={(checked) => setValue("metaCombinable", checked)}
+						/>
+					</div>
+				)}
 
 				<div className="flex items-center justify-between">
 					<Label htmlFor="group-enabled" className="cursor-pointer">

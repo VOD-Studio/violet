@@ -86,6 +86,7 @@ function chatImg({
 }) {
 	const props = rest as Record<string, unknown>;
 	if (props["data-emoji"]) {
+		const combinable = props["data-emoji-combinable"] === "true";
 		const customEmojiID =
 			typeof props["data-custom-emoji-id"] === "string"
 				? props["data-custom-emoji-id"]
@@ -96,19 +97,39 @@ function chatImg({
 			<img
 				src={typeof src === "string" ? src : undefined}
 				alt={alt ?? ""}
+				data-emoji-combinable={combinable ? "true" : undefined}
 				data-custom-emoji-id={customEmojiID}
 				data-relation={customEmojiID ? (relation ?? "none") : undefined}
-				className={props.className as string | undefined}
+				className={
+					combinable
+						? "block h-10 w-auto object-contain"
+						: (props.className as string | undefined)
+				}
 				loading="lazy"
 			/>
 		);
-		if (!onImage || typeof src !== "string") return image;
+		if (!onImage || typeof src !== "string") {
+			return combinable ? (
+				<img
+					src={typeof src === "string" ? src : undefined}
+					alt={alt ?? ""}
+					data-emoji-combinable="true"
+					className="inline-block h-10 w-auto align-bottom object-contain"
+					loading="lazy"
+				/>
+			) : (
+				image
+			);
+		}
 		return (
 			<button
 				type="button"
 				aria-label={`查看表情 ${alt ?? ""}`}
+				data-emoji-combinable={combinable ? "true" : undefined}
 				className={cn(
-					props.className as string | undefined,
+					combinable
+						? "inline-block border-0 p-0 leading-none align-bottom"
+						: (props.className as string | undefined),
 					"focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2",
 				)}
 				onClick={(event) =>

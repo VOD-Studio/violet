@@ -216,6 +216,14 @@ function textNode(value: string): HastText {
 }
 
 function emojiImageNode(alt: string, src: string, ref: CommentEmoteRef): Element {
+	const className = ref.combinable
+		? ["inline-block", "h-10", "w-auto", "align-bottom"]
+		: [
+				"inline-block",
+				"align-text-bottom",
+				// 自定义表情没有 size 元数据，按贴纸语义渲染为大表情档
+				ref.custom_emoji_id || ref.size === 2 ? "size-10" : "size-5",
+			];
 	return {
 		type: "element",
 		tagName: "img",
@@ -224,18 +232,14 @@ function emojiImageNode(alt: string, src: string, ref: CommentEmoteRef): Element
 			alt,
 			// 与 Markdown 图片语法 ![]() 的 img 区分：那类降级为链接不加载，见 img 组件覆盖
 			"data-emoji": "true",
+			...(ref.combinable ? { "data-emoji-combinable": "true" } : {}),
 			...(ref.custom_emoji_id
 				? {
 						"data-custom-emoji-id": ref.custom_emoji_id,
 						"data-relation": ref.relation ?? "none",
 					}
 				: {}),
-			// 自定义表情没有 size 元数据，按贴纸语义渲染为大表情档
-			className: [
-				"inline-block",
-				"align-text-bottom",
-				ref.custom_emoji_id || ref.size === 2 ? "size-10" : "size-5",
-			],
+			className,
 			loading: "lazy",
 		},
 		children: [],
