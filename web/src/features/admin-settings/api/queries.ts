@@ -1,3 +1,4 @@
+import { settingsKeys as publicSettingsKeys } from "@features/settings/api/keys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import type {
@@ -30,6 +31,7 @@ export const useUpdateGeneral = () => {
 		mutationFn: (body: Partial<GeneralSettingsDTO>) => api.updateGeneral(body),
 		onSuccess: (data, body) => {
 			qc.setQueryData(settingsKeys.general(), data);
+			void qc.invalidateQueries({ queryKey: publicSettingsKeys.public() });
 			if (body.overview_view_goal !== undefined) {
 				void qc.invalidateQueries({
 					predicate: (query) => query.meta?.overviewStats === true,

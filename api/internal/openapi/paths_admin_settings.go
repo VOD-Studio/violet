@@ -11,6 +11,8 @@ func registerAdminSettingsPaths(t *openapi3.T) {
 		"site_name":           optStr("站点名称"),
 		"site_url":            optStr("站点 URL"),
 		"footer_text":         optStr("页脚文案"),
+		"icp_number":          optStr("工信部 ICP 备案号（留空隐藏）"),
+		"police_beian":        optStr("公安联网备案号（留空隐藏）"),
 		"posts_per_page":      optInt("每页文章数"),
 		"overview_view_goal": {Value: &openapi3.Schema{
 			Type: &openapi3.Types{openapi3.TypeInteger}, Format: "int64", Nullable: true,

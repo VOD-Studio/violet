@@ -59,6 +59,10 @@ export interface SiteSettings {
 	bio: string;
 	/** 页脚文案 */
 	footer_text: string;
+	/** 工信部 ICP 备案号（空串表示页脚隐藏） */
+	icp_number: string;
+	/** 公安联网备案号（空串表示页脚隐藏） */
+	police_beian: string;
 	/**
 	 * 关于页区块版面配置（原生 JSON 对象，后端 json.RawMessage 序列化）。
 	 * 结构 { sections: [{ id, enabled, order, params }] }，前台按 order 排序、enabled 过滤渲染。

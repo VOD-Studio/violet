@@ -18,18 +18,21 @@ describe("Footer", () => {
 		settings.data = undefined;
 	});
 
-	it("没有站点设置时使用默认站名与格言，并带上季节挂件", () => {
+	it("没有站点设置时使用默认站名与格言，带上季节挂件且不显示备案链接", () => {
 		render(<Footer />);
 		expect(screen.getByRole("link", { name: "Violet" })).toBeTruthy();
 		expect(screen.getByText("一花一叶，皆成文章。")).toBeTruthy();
 		expect(screen.getByTestId("ornament")).toBeTruthy();
+		expect(screen.queryByRole("link", { name: /ICP备|公网安备/ })).toBeNull();
 	});
 
-	it("站名、格言、域名与外链来自站点设置，本地域名不显示", () => {
+	it("站名、格言、域名、备案号与外链来自站点设置，本地域名不显示", () => {
 		settings.data = {
 			site_name: "Rua",
 			tagline: "慢慢写。",
 			site_url: "https://xunrua.top/",
+			icp_number: "京ICP备2025000001号",
+			police_beian: "京公网安备 11000002000001号",
 			github_username: "xunrua",
 			social_rss: "/rss.xml",
 		};
@@ -37,6 +40,12 @@ describe("Footer", () => {
 		expect(screen.getByRole("link", { name: "Rua" })).toBeTruthy();
 		expect(screen.getByText("慢慢写。")).toBeTruthy();
 		expect(screen.getByText("xunrua.top")).toBeTruthy();
+		expect(screen.getByRole("link", { name: "京ICP备2025000001号" }).getAttribute("href")).toBe(
+			"https://beian.miit.gov.cn/",
+		);
+		expect(
+			screen.getByRole("link", { name: "京公网安备 11000002000001号" }).getAttribute("href"),
+		).toBe("https://beian.mps.gov.cn/#/query/webSearch?code=11000002000001");
 		expect(screen.getByRole("link", { name: "GitHub" }).getAttribute("href")).toBe(
 			"https://github.com/xunrua",
 		);

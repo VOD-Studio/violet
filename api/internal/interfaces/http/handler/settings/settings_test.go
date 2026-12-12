@@ -197,3 +197,46 @@ func TestGeneralOverviewViewGoal(t *testing.T) {
 		require.Equal(t, "null", getGoal())
 	}
 }
+
+func TestGeneralBeianSettings(t *testing.T) {
+	store := &stubSettingsStore{all: map[string]string{}}
+	h := newSettingsHandler(store)
+
+	// 写入备案号（自动裁剪首尾空白）
+	rr := httptest.NewRecorder()
+	h.UpdateGeneral(rr, newJSONRequest(
+		http.MethodPut,
+		"/admin/settings/general",
+		`{"icp_number":" 京ICP备2025000001号 ","police_beian":" 京公网安备 11000002000001号 "}`,
+	))
+	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+
+	var generalResp struct {
+		Data struct {
+			ICPNumber   string `json:"icp_number"`
+			PoliceBeian string `json:"police_beian"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &generalResp))
+	assert.Equal(t, "京ICP备2025000001号", generalResp.Data.ICPNumber)
+	assert.Equal(t, "京公网安备 11000002000001号", generalResp.Data.PoliceBeian)
+
+	// 公开设置接口同步返回
+	pubRR := httptest.NewRecorder()
+	h.GetPublicSettings(pubRR, httptest.NewRequest(http.MethodGet, "/settings", nil))
+	require.Equal(t, http.StatusOK, pubRR.Code)
+	var pubResp struct {
+		Data map[string]any `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(pubRR.Body.Bytes(), &pubResp))
+	assert.Equal(t, "京ICP备2025000001号", pubResp.Data["icp_number"])
+	assert.Equal(t, "京公网安备 11000002000001号", pubResp.Data["police_beian"])
+
+	// 传空串清除 ICP，同时未传 police_beian 时保留原值
+	clearRR := httptest.NewRecorder()
+	h.UpdateGeneral(clearRR, newJSONRequest(http.MethodPut, "/admin/settings/general", `{"icp_number":""}`))
+	require.Equal(t, http.StatusOK, clearRR.Code)
+	require.NoError(t, json.Unmarshal(clearRR.Body.Bytes(), &generalResp))
+	assert.Equal(t, "", generalResp.Data.ICPNumber)
+	assert.Equal(t, "京公网安备 11000002000001号", generalResp.Data.PoliceBeian)
+}

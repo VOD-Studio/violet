@@ -74,9 +74,11 @@ func (p *overviewGoalPatch) UnmarshalJSON(data []byte) error {
 // UpdateGeneral 更新基础信息组
 func (h *Handler) UpdateGeneral(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		SiteName                     *string `json:"site_name"`
-		SiteURL                      *string `json:"site_url"`
-		FooterText                   *string `json:"footer_text"`
+		SiteName                     *string           `json:"site_name"`
+		SiteURL                      *string           `json:"site_url"`
+		FooterText                   *string           `json:"footer_text"`
+		ICPNumber                    *string           `json:"icp_number"`
+		PoliceBeian                  *string           `json:"police_beian"`
 		PostsPerPage                 *int    `json:"posts_per_page"`
 		HomeFootprintEnabled         *bool   `json:"home_footprint_enabled"`
 		HomeFootprintAggregationDays *int    `json:"home_footprint_aggregation_days"`
@@ -93,6 +95,7 @@ func (h *Handler) UpdateGeneral(w http.ResponseWriter, r *http.Request) {
 	data, err := h.svc.UpdateGeneral(r.Context(), appsettings.GeneralUpdate{
 		SiteName: req.SiteName,
 		SiteURL:  req.SiteURL, FooterText: req.FooterText,
+		ICPNumber: req.ICPNumber, PoliceBeian: req.PoliceBeian,
 		PostsPerPage: req.PostsPerPage, CommentsEnabled: req.CommentsEnabled,
 		CommentsModeration: req.CommentsModeration, TechStack: req.TechStack,
 		CustomEmojiMaxPerUser:        req.CustomEmojiMaxPerUser,

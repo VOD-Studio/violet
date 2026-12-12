@@ -72,6 +72,10 @@ type SiteSettings struct {
 	Bio string `json:"bio"`
 	// FooterText 页脚文案
 	FooterText string `json:"footer_text"`
+	// ICPNumber 工信部 ICP 备案号（空串表示前台页脚不显示）
+	ICPNumber string `json:"icp_number"`
+	// PoliceBeian 公安联网备案号（空串表示前台页脚不显示）
+	PoliceBeian string `json:"police_beian"`
 	// AboutConfig 关于页区块版面配置（{sections:[{id,enabled,order,params}]}）。
 	// 存储层为 JSON 字符串（site_settings key-value 表）；API 边界用 json.RawMessage
 	// 使其序列化为原生 JSON 对象（空配置序列化为 null），前端无需二次 parse。
@@ -153,6 +157,10 @@ type UpdateInput struct {
 	Bio *string
 	// FooterText 页脚文案（nil 不更新）
 	FooterText *string
+	// ICPNumber 工信部 ICP 备案号（nil 不更新；空串清除展示）
+	ICPNumber *string
+	// PoliceBeian 公安联网备案号（nil 不更新；空串清除展示）
+	PoliceBeian *string
 	// AboutConfig 关于页区块版面配置（nil 不更新；空 RawMessage 清空配置）
 	AboutConfig *json.RawMessage
 	// 关于博主（A 线）内容字段（nil 不更新）
@@ -245,6 +253,8 @@ func fromMap(m map[string]string) SiteSettings {
 	s.TechStack = m["tech_stack"]
 	s.Bio = m["bio"]
 	s.FooterText = m["footer_text"]
+	s.ICPNumber = m["icp_number"]
+	s.PoliceBeian = m["police_beian"]
 	if raw := m["about_config"]; raw != "" {
 		s.AboutConfig = json.RawMessage(raw)
 	}

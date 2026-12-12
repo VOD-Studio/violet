@@ -52,4 +52,63 @@ describe("SiteFooter", () => {
 		rerender(<SiteFooter siteName="Violet" tagline="x" year={2026} />);
 		expect(screen.queryByText("xunrua.top")).toBeNull();
 	});
+
+	it("提供 ICP 备案号时渲染指向工信部的外链，并在有域名时以分隔点并排", () => {
+		const { rerender } = render(
+			<SiteFooter
+				siteName="Violet"
+				tagline="x"
+				year={2026}
+				domain="xunrua.top"
+				icpNumber="京ICP备2025000001号"
+			/>,
+		);
+		const icpLink = screen.getByRole("link", { name: "京ICP备2025000001号" });
+		expect(icpLink.getAttribute("href")).toBe("https://beian.miit.gov.cn/");
+		expect(icpLink.getAttribute("target")).toBe("_blank");
+		expect(icpLink.getAttribute("rel")).toContain("noopener");
+		expect(screen.getByText("·")).toBeTruthy();
+
+		rerender(
+			<SiteFooter
+				siteName="Violet"
+				tagline="x"
+				year={2026}
+				icpNumber="京ICP备2025000001号"
+			/>,
+		);
+		expect(screen.getByRole("link", { name: "京ICP备2025000001号" })).toBeTruthy();
+		expect(screen.queryByText("·")).toBeNull();
+
+		rerender(<SiteFooter siteName="Violet" tagline="x" year={2026} icpNumber="   " />);
+		expect(screen.queryByRole("link", { name: "京ICP备2025000001号" })).toBeNull();
+	});
+
+	it("提供公安联网备案号时自动提取数字生成核验链接，并与域名、ICP 并排展示", () => {
+		const { rerender } = render(
+			<SiteFooter
+				siteName="Violet"
+				tagline="x"
+				year={2026}
+				domain="xunrua.top"
+				icpNumber="京ICP备2025000001号"
+				policeBeian="京公网安备 11000002000001号"
+			/>,
+		);
+		const policeLink = screen.getByRole("link", { name: "京公网安备 11000002000001号" });
+		expect(policeLink.getAttribute("href")).toBe(
+			"https://beian.mps.gov.cn/#/query/webSearch?code=11000002000001",
+		);
+		expect(policeLink.getAttribute("target")).toBe("_blank");
+		expect(policeLink.getAttribute("rel")).toContain("noopener");
+		expect(screen.getAllByText("·")).toHaveLength(2);
+
+		rerender(
+			<SiteFooter siteName="Violet" tagline="x" year={2026} policeBeian="无编号备案文案" />,
+		);
+		expect(screen.getByRole("link", { name: "无编号备案文案" }).getAttribute("href")).toBe(
+			"https://beian.mps.gov.cn/",
+		);
+		expect(screen.queryByText("·")).toBeNull();
+	});
 });

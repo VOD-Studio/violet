@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { iconProps } from "@violet/ui";
-import { ArrowUpRight } from "lucide-react";
-import type { ComponentType, ReactNode } from "react";
+import { ArrowUpRight, BadgeCheck, ShieldCheck } from "lucide-react";
+import { type ComponentType, Fragment, type ReactNode } from "react";
 
 /** 页脚站内链接的渲染契约；展品里注入只阻止跳转的实现。 */
 export interface SiteFooterLinkProps {
@@ -41,6 +41,24 @@ const SECTIONS: { title: string; links: { label: string; href: string }[] }[] = 
 ];
 
 const LINK_CLASS = "transition-colors hover:text-foreground";
+const BEIAN_LINK_CLASS =
+	"group/beian inline-flex items-center gap-1 rounded-xs transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+const BEIAN_ICON_CLASS =
+	"shrink-0 opacity-65 transition-opacity group-hover/beian:opacity-100 group-focus-visible/beian:opacity-100";
+const BEIAN_TEXT_CLASS =
+	"tabular-nums underline-offset-4 group-hover/beian:underline group-hover/beian:decoration-muted-foreground/45";
+const DEFAULT_ICP_HREF = "https://beian.miit.gov.cn/";
+const DEFAULT_POLICE_BEIAN_HREF = "https://beian.mps.gov.cn/";
+
+/** 从公安联网备案号提取数字编号拼装核验链接；无数字时回退官网首页。 */
+function resolvePoliceBeianHref(beian: string, explicitHref?: string): string {
+	const custom = explicitHref?.trim();
+	if (custom) return custom;
+	const digits = beian.match(/\d+/)?.[0];
+	return digits
+		? `${DEFAULT_POLICE_BEIAN_HREF}#/query/webSearch?code=${digits}`
+		: DEFAULT_POLICE_BEIAN_HREF;
+}
 
 export interface SiteFooterProps {
 	/** 左上角品牌名，同时是回首页的链接 */
@@ -51,6 +69,22 @@ export interface SiteFooterProps {
 	year: number;
 	/** 底行左侧的站点域名；省略则不显示 */
 	domain?: string;
+	/** 底行左侧与域名并排展示的 ICP 备案号；省略或为空白时不显示 */
+	icpNumber?: string;
+	/**
+	 * ICP 备案核验外链地址。
+	 *
+	 * @default https://beian.miit.gov.cn/
+	 */
+	icpHref?: string;
+	/** 底行左侧并排展示的公安联网备案号；省略或为空白时不显示 */
+	policeBeian?: string;
+	/**
+	 * 公安联网备案核验外链地址；省略时自动提取备案号中的数字拼装查询链接。
+	 *
+	 * @default https://beian.mps.gov.cn/
+	 */
+	policeBeianHref?: string;
 	/** 底行右侧版权文案；省略时为「© 年份 站名. All rights reserved.」 */
 	copyright?: string;
 	/** 「RSS 订阅」的地址；省略则不显示该项 */
@@ -76,12 +110,59 @@ export function SiteFooter({
 	tagline,
 	year,
 	domain,
+	icpNumber,
+	icpHref = DEFAULT_ICP_HREF,
+	policeBeian,
+	policeBeianHref,
 	copyright,
 	rssHref,
 	githubHref,
 	ornament,
 	LinkComponent = RouterLink,
 }: SiteFooterProps) {
+	const normalizedDomain = domain?.trim() || undefined;
+	const normalizedIcp = icpNumber?.trim() || undefined;
+	const normalizedPoliceBeian = policeBeian?.trim() || undefined;
+
+	const metaItems: { key: string; node: ReactNode }[] = [];
+	if (normalizedDomain) {
+		metaItems.push({ key: "domain", node: <span>{normalizedDomain}</span> });
+	}
+	if (normalizedIcp) {
+		metaItems.push({
+			key: "icp",
+			node: (
+				<a
+					href={icpHref}
+					target="_blank"
+					rel="noopener noreferrer"
+					title="工业和信息化部政务服务平台"
+					className={BEIAN_LINK_CLASS}
+				>
+					<ShieldCheck aria-hidden="true" {...iconProps(12, BEIAN_ICON_CLASS)} />
+					<span className={BEIAN_TEXT_CLASS}>{normalizedIcp}</span>
+				</a>
+			),
+		});
+	}
+	if (normalizedPoliceBeian) {
+		metaItems.push({
+			key: "police-beian",
+			node: (
+				<a
+					href={resolvePoliceBeianHref(normalizedPoliceBeian, policeBeianHref)}
+					target="_blank"
+					rel="noopener noreferrer"
+					title="全国互联网安全管理服务平台"
+					className={BEIAN_LINK_CLASS}
+				>
+					<BadgeCheck aria-hidden="true" {...iconProps(12, BEIAN_ICON_CLASS)} />
+					<span className={BEIAN_TEXT_CLASS}>{normalizedPoliceBeian}</span>
+				</a>
+			),
+		});
+	}
+
 	return (
 		<footer className="@container text-foreground relative z-1 w-full pt-16">
 			<div
@@ -176,8 +257,24 @@ export function SiteFooter({
 							</div>
 						</nav>
 					</div>
-					<div className="text-muted-foreground mt-4 flex flex-col gap-1 font-mono text-xs @md:flex-row @md:items-center @md:gap-3">
-						{domain ? <span>{domain}</span> : null}
+					<div className="text-muted-foreground mt-4 flex flex-col gap-1.5 font-mono text-xs @md:flex-row @md:items-center @md:gap-3">
+						{metaItems.length > 0 ? (
+							<div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+								{metaItems.map((item, index) => (
+									<Fragment key={item.key}>
+										{index > 0 ? (
+											<span
+												aria-hidden="true"
+												className="text-muted-foreground/45 select-none"
+											>
+												·
+											</span>
+										) : null}
+										{item.node}
+									</Fragment>
+								))}
+							</div>
+						) : null}
 						<p className="tabular-nums @md:ml-auto">
 							{copyright ?? `© ${year} ${siteName}. All rights reserved.`}
 						</p>

@@ -6,6 +6,10 @@ export interface GeneralSettingsDTO {
 	site_name: string;
 	site_url: string;
 	footer_text: string;
+	/** 工信部 ICP 备案号，空串表示页脚隐藏 */
+	icp_number: string;
+	/** 公安联网备案号，空串表示页脚隐藏 */
+	police_beian: string;
 	posts_per_page: number;
 	/** 概览累计浏览目标；未配置为 null，写入 null 或 0 均可禁用。 */
 	overview_view_goal: number | null;

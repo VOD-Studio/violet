@@ -17,6 +17,8 @@ interface GeneralForm {
 	site_name: string;
 	site_url: string;
 	footer_text: string;
+	icp_number: string;
+	police_beian: string;
 	posts_per_page: number;
 	overview_view_goal: number | null;
 	home_footprint_enabled: boolean;
@@ -34,6 +36,8 @@ function GeneralSettingsPage() {
 		site_name: data.site_name,
 		site_url: data.site_url,
 		footer_text: data.footer_text,
+		icp_number: data.icp_number ?? "",
+		police_beian: data.police_beian ?? "",
 		posts_per_page: data.posts_per_page,
 		overview_view_goal: data.overview_view_goal ?? null,
 		home_footprint_enabled: data.home_footprint_enabled ?? true,
@@ -62,6 +66,18 @@ function GeneralSettingsPage() {
 				</Field>
 				<Field label="页脚文案">
 					<Input {...register("footer_text")} />
+				</Field>
+				<Field label="ICP 备案号" hint="留空则隐藏，展示于站点页脚并链接至工信部备案平台。">
+					<Input placeholder="例如：京ICP备2025000001号" {...register("icp_number")} />
+				</Field>
+				<Field
+					label="公安联网备案号"
+					hint="留空则隐藏，自动提取编号链接至全国互联网安全管理服务平台。"
+				>
+					<Input
+						placeholder="例如：京公网安备 11000002000001号"
+						{...register("police_beian")}
+					/>
 				</Field>
 			</section>
 
