@@ -41,15 +41,17 @@ export interface Emoji {
 /**
  * EmojiMeta - 表情元数据读模型
  *
- * 对应后端 EmojiMetaDTO，三字段均带 omitempty，为空时后端省略整个 meta。
+ * 对应后端 EmojiMetaDTO，各字段均带 omitempty，为空时后端省略整个 meta。
  */
 export interface EmojiMeta {
 	/** 别名，用于搜索/补全 */
 	alias?: string;
 	/** 尺寸：1=小 2=大 */
 	size?: number;
-	/** 门槛类型：1=普通 2=会员专属 3=购买所得 4=颜文字 */
+	/** 门槛/表现类型：1=普通 2=会员专属 3=购买所得 4=颜文字 8=可拼接组合表情 */
 	type?: number;
+	/** 是否按可拼接行内模式处理（无缝连接，不作为单图贴纸即点即发） */
+	combinable?: boolean;
 }
 
 /**

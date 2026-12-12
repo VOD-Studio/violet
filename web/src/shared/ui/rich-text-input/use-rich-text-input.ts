@@ -211,8 +211,13 @@ export function useRichTextInput({
 					const emoji = emojiMap.get(fullMatch);
 					const url = emoji?.src;
 					if (url && isImageURL(url)) {
-						const sizeClass = emoji?.size === 2 ? "size-10" : "size-5";
-						html += `<img src="${url}" alt="${escapeHtml(fullMatch)}" data-emoji="${escapeHtml(fullMatch)}" class="inline-block align-text-bottom ${sizeClass}" draggable="false" />`;
+						const emojiClass = emoji?.combinable
+							? "inline-block h-10 w-auto align-bottom"
+							: `inline-block align-text-bottom ${emoji?.size === 2 ? "size-10" : "size-5"}`;
+						const combinableAttr = emoji?.combinable
+							? ' data-emoji-combinable="true"'
+							: "";
+						html += `<img src="${url}" alt="${escapeHtml(fullMatch)}" data-emoji="${escapeHtml(fullMatch)}"${combinableAttr} class="${emojiClass}" draggable="false" />`;
 					} else {
 						const text = emoji?.text || fullMatch;
 						html += `<span data-emoji="${escapeHtml(fullMatch)}">${escapeHtml(text)}</span>`;
@@ -340,7 +345,7 @@ export function useRichTextInput({
 			}
 			const element =
 				emoji.src && isImageURL(emoji.src)
-					? createEmojiElement(emoji.token, emoji.src, emoji.size)
+					? createEmojiElement(emoji.token, emoji.src, emoji.size, emoji.combinable)
 					: document.createTextNode(emoji.token);
 			range.deleteContents();
 			range.insertNode(element);
@@ -810,13 +815,23 @@ function activeMentionQuery(root: HTMLElement): string | null {
 	return parseMentionTrigger(before)?.query ?? null;
 }
 
-function createEmojiElement(name: string, display: string, size?: number): HTMLElement {
+function createEmojiElement(
+	name: string,
+	display: string,
+	size?: number,
+	combinable?: boolean,
+): HTMLElement {
 	if (display && isImageURL(display)) {
 		const img = document.createElement("img");
 		img.src = display;
 		img.alt = name;
 		img.dataset.emoji = name;
-		img.className = `inline-block align-text-bottom ${size === 2 ? "size-10" : "size-5"}`;
+		if (combinable) {
+			img.dataset.emojiCombinable = "true";
+			img.className = "inline-block h-10 w-auto align-bottom";
+		} else {
+			img.className = `inline-block align-text-bottom ${size === 2 ? "size-10" : "size-5"}`;
+		}
 		img.draggable = false;
 		return img;
 	}
