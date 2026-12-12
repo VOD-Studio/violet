@@ -89,9 +89,10 @@ func (a *emojiLookupAdapter) FindByNames(ctx context.Context, names []string) (m
 	}
 	for name, ref := range resolveSystemEmojis(groups, tokens.SystemNames) {
 		result[name] = appcomment.EmojiRef{
-			URL:    ref.URL,
-			GifURL: ref.GifURL,
-			Size:   ref.Size,
+			URL:        ref.URL,
+			GifURL:     ref.GifURL,
+			Size:       ref.Size,
+			Combinable: ref.Combinable,
 		}
 	}
 	return result, nil

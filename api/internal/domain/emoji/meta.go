@@ -25,16 +25,17 @@ type EmojiType int
 
 // B站已知的表情门槛取值。
 const (
-	TypeNormal    EmojiType = 1 // 普通
-	TypeVIP       EmojiType = 2 // 会员专属
-	TypePurchased EmojiType = 3 // 购买所得
-	TypeText      EmojiType = 4 // 颜文字
+	TypeNormal     EmojiType = 1 // 普通
+	TypeVIP        EmojiType = 2 // 会员专属
+	TypePurchased  EmojiType = 3 // 购买所得
+	TypeText       EmojiType = 4 // 颜文字
+	TypeCombinable EmojiType = 8 // 可拼接组合表情
 )
 
 // IsValid 判断门槛类型是否为已知取值。仅用于业务校验，不用于拉取过滤。
 func (t EmojiType) IsValid() bool {
 	switch t {
-	case TypeNormal, TypeVIP, TypePurchased, TypeText:
+	case TypeNormal, TypeVIP, TypePurchased, TypeText, TypeCombinable:
 		return true
 	}
 	return false
@@ -67,8 +68,10 @@ type EmojiMeta struct {
 	alias string
 	// size 尺寸（SizeSmall 小 / SizeLarge 大），picker 渲染列数依据
 	size EmojiSize
-	// typ 获取门槛类型（普通/会员专属/购买/颜文字），仅展示不参与拉取过滤
+	// typ 获取门槛类型（普通/会员专属/购买/颜文字/可拼接），仅展示与行为判定
 	typ EmojiType
+	// combinable 是否显式标记为可拼接行内表情（供自定义分组/表情启用无缝拼接）
+	combinable bool
 }
 
 // ReconstructEmojiMeta 从持久化或拉取数据重建表情元数据。
@@ -76,6 +79,26 @@ func ReconstructEmojiMeta(alias string, size EmojiSize, typ EmojiType) EmojiMeta
 	return EmojiMeta{alias: alias, size: size, typ: typ}
 }
 
-func (m EmojiMeta) Alias() string   { return m.alias }
-func (m EmojiMeta) Size() EmojiSize { return m.size }
-func (m EmojiMeta) Type() EmojiType { return m.typ }
+// WithCombinable 返回附带可拼接标记的新 EmojiMeta 副本（值对象不可变）。
+func (m EmojiMeta) WithCombinable(combinable bool) EmojiMeta {
+	m.combinable = combinable
+	return m
+}
+
+func (m EmojiMeta) Alias() string    { return m.alias }
+func (m EmojiMeta) Size() EmojiSize  { return m.size }
+func (m EmojiMeta) Type() EmojiType  { return m.typ }
+func (m EmojiMeta) Combinable() bool { return m.combinable }
+
+// IsCombinable 判断元数据自身是否表示可拼接行内表情（显式标记或 B站 type=8）。
+func (m EmojiMeta) IsCombinable() bool {
+	return m.typ != TypeText && (m.combinable || m.typ == TypeCombinable)
+}
+
+// IsCombinableInGroup 结合所属分组元数据判断是否按可拼接行内表情处理。
+func (m EmojiMeta) IsCombinableInGroup(groupMeta EmojiMeta) bool {
+	if m.typ == TypeText {
+		return false
+	}
+	return m.IsCombinable() || groupMeta.IsCombinable()
+}

@@ -849,6 +849,7 @@ type EmojiRef struct {
 	URL           string `json:"url"`
 	GifURL        string `json:"gif_url,omitempty"`
 	Size          int    `json:"size,omitempty"`
+	Combinable    bool   `json:"combinable,omitempty"`
 	CustomEmojiID string `json:"custom_emoji_id,omitempty"`
 	Relation      string `json:"relation,omitempty"`
 }

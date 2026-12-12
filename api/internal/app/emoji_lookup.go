@@ -10,9 +10,10 @@ import (
 const defaultEmojiURLPrefix = "/emoji-defaults/"
 
 type resolvedSystemEmoji struct {
-	URL    string
-	GifURL string
-	Size   int
+	URL        string
+	GifURL     string
+	Size       int
+	Combinable bool
 }
 
 // resolveSystemEmojis 按分组排序优先级（先出现优先）解析系统表情，
@@ -33,9 +34,10 @@ func resolveSystemEmojis(groups []*domainemoji.EmojiGroup, systemNames map[strin
 				claimed[key] = true
 				if systemNames[key] {
 					result[key] = resolvedSystemEmoji{
-						URL:    e.URL(),
-						GifURL: e.GifURL(),
-						Size:   int(e.Meta().Size()),
+						URL:        e.URL(),
+						GifURL:     e.GifURL(),
+						Size:       int(e.Meta().Size()),
+						Combinable: e.Meta().IsCombinableInGroup(g.Meta()),
 					}
 				}
 			}
@@ -56,9 +58,10 @@ func resolveSystemEmojis(groups []*domainemoji.EmojiGroup, systemNames map[strin
 			}
 			claimed[legacy] = true
 			result[legacy] = resolvedSystemEmoji{
-				URL:    e.URL(),
-				GifURL: e.GifURL(),
-				Size:   int(e.Meta().Size()),
+				URL:        e.URL(),
+				GifURL:     e.GifURL(),
+				Size:       int(e.Meta().Size()),
+				Combinable: e.Meta().IsCombinableInGroup(g.Meta()),
 			}
 		}
 	}

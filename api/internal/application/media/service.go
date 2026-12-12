@@ -61,11 +61,12 @@ type EmojiDTO struct {
 	Token string `json:"token"`
 }
 
-// EmojiMetaDTO 表情元数据读模型（alias/size/type，源自 B站 meta 子对象与顶层 type）
+// EmojiMetaDTO 表情元数据读模型（alias/size/type/combinable）
 type EmojiMetaDTO struct {
-	Alias string `json:"alias,omitempty"`
-	Size  int    `json:"size,omitempty"`
-	Type  int    `json:"type,omitempty"`
+	Alias      string `json:"alias,omitempty"`
+	Size       int    `json:"size,omitempty"`
+	Type       int    `json:"type,omitempty"`
+	Combinable bool   `json:"combinable,omitempty"`
 }
 
 // 表情图片上传限制
@@ -386,7 +387,7 @@ func (s *EmojiService) UpdateEmoji(ctx context.Context, in UpdateEmojiInput) err
 func metaDTOToDomain(m *EmojiMetaDTO) domainemoji.EmojiMeta {
 	return domainemoji.ReconstructEmojiMeta(
 		m.Alias, domainemoji.EmojiSize(m.Size), domainemoji.EmojiType(m.Type),
-	)
+	).WithCombinable(m.Combinable)
 }
 
 // DeleteEmoji 删除表情
@@ -519,13 +520,13 @@ func emojiToDTO(e domainemoji.Emoji) EmojiDTO {
 	return dto
 }
 
-// metaToDTO 将 domain EmojiMeta 转为 DTO 指针。三字段全空时返回 nil（omitempty 省略）。
+// metaToDTO 将 domain EmojiMeta 转为 DTO 指针。全空时返回 nil（omitempty 省略）。
 func metaToDTO(m domainemoji.EmojiMeta) *EmojiMetaDTO {
-	if m.Alias() == "" && m.Size() == 0 && m.Type() == 0 {
+	if m.Alias() == "" && m.Size() == 0 && m.Type() == 0 && !m.Combinable() {
 		return nil
 	}
 	return &EmojiMetaDTO{
-		Alias: m.Alias(), Size: int(m.Size()), Type: int(m.Type()),
+		Alias: m.Alias(), Size: int(m.Size()), Type: int(m.Type()), Combinable: m.Combinable(),
 	}
 }
 
