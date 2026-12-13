@@ -169,6 +169,7 @@ export function ConversationPanel({
 		conversationID: conversation.id,
 		currentUserID,
 		messages,
+		unreadCount: conversation.unread_count,
 		active,
 		showDetails,
 		hasNextPage,

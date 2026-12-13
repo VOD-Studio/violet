@@ -24,6 +24,7 @@ import {
 	reconcileChatOutbox,
 } from "../model/chat-outbox";
 import type {
+	ChatConversation,
 	ChatMessage,
 	CreateConversationInput,
 	EditChatMessageInput,
@@ -333,10 +334,53 @@ export const useMarkChatRead = () => {
 	return useMutation({
 		mutationFn: ({ id, messageId }: { id: string; messageId?: string }) =>
 			markChatRead(id, messageId),
-		onSuccess: (_, variables) => {
-			qc.invalidateQueries({ queryKey: chatKeys.conversation(variables.id) });
-			qc.invalidateQueries({ queryKey: chatKeys.conversations() });
-			qc.invalidateQueries({ queryKey: chatKeys.unreadCount() });
+		onSuccess: async (data, variables) => {
+			// 先取消已读提交前在途的旧列表/未读查询，避免 SSE 触发的旧响应晚于 POST /read 回写未读数。
+			await Promise.all([
+				qc.cancelQueries({ queryKey: chatKeys.conversation(variables.id) }),
+				qc.cancelQueries({ queryKey: chatKeys.conversations() }),
+				qc.cancelQueries({ queryKey: chatKeys.unreadCount() }),
+			]);
+			if (typeof data?.unread_count === "number") {
+				const nextUnread = data.unread_count;
+				let previousUnread: number | undefined;
+				qc.setQueryData<ChatConversation>(
+					chatKeys.conversation(variables.id),
+					(current) => {
+						if (!current) return current;
+						previousUnread = current.unread_count;
+						return current.unread_count === nextUnread
+							? current
+							: { ...current, unread_count: nextUnread };
+					},
+				);
+				qc.setQueryData<PagedResponse<ChatConversation>>(
+					chatKeys.conversations(),
+					(current) => {
+						if (!current) return current;
+						let changed = false;
+						const nextData = current.data.map((item) => {
+							if (item.id !== variables.id) return item;
+							if (previousUnread === undefined) previousUnread = item.unread_count;
+							if (item.unread_count === nextUnread) return item;
+							changed = true;
+							return { ...item, unread_count: nextUnread };
+						});
+						return changed ? { ...current, data: nextData } : current;
+					},
+				);
+				if (previousUnread !== undefined && previousUnread !== nextUnread) {
+					const delta = nextUnread - previousUnread;
+					qc.setQueryData<{ unread_count: number }>(chatKeys.unreadCount(), (current) =>
+						current
+							? { unread_count: Math.max(0, current.unread_count + delta) }
+							: current,
+					);
+				}
+			}
+			void qc.invalidateQueries({ queryKey: chatKeys.conversation(variables.id) });
+			void qc.invalidateQueries({ queryKey: chatKeys.conversations() });
+			void qc.invalidateQueries({ queryKey: chatKeys.unreadCount() });
 		},
 	});
 };
