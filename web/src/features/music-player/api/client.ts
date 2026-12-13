@@ -1,33 +1,23 @@
-import type { MusicPlaylist, MusicSong } from "@entities/music/model/types";
 import type {
 	MusicLyricDTO,
 	MusicPlaybackDTO,
 	MusicPlaybackStatusDTO,
 } from "@features/music-player/model/types";
 import { httpClient } from "@shared/api/http";
-import { apiGet, apiGetPaged } from "@shared/api/request";
-import type { PagedResponse, PageQuery } from "@shared/api/types";
+import { apiGet } from "@shared/api/request";
+
+export {
+	getPublicMusicPlaylists,
+	getPublicPlaylistTracks,
+	getPublicSong,
+	searchPublicSongs,
+} from "@entities/music/api/client";
 
 const BASE = "/music";
 const READ_OPTIONS = { "axios-retry": { retries: 0 } };
 
-export const getPublicMusicPlaylists = (signal?: AbortSignal): Promise<MusicPlaylist[]> =>
-	apiGet<MusicPlaylist[]>(`${BASE}/playlists`, { ...READ_OPTIONS, signal });
-
 export const getPublicPlaybackStatus = (signal?: AbortSignal): Promise<MusicPlaybackStatusDTO> =>
 	apiGet<MusicPlaybackStatusDTO>(`${BASE}/playback`, { ...READ_OPTIONS, signal });
-
-export const getPublicPlaylistTracks = (
-	id: string,
-	query: PageQuery,
-): Promise<PagedResponse<MusicSong>> =>
-	apiGetPaged<MusicSong>(`${BASE}/playlists/${encodeURIComponent(id)}/tracks`, {
-		...READ_OPTIONS,
-		params: query,
-	});
-
-export const getPublicSong = (id: string): Promise<MusicSong> =>
-	apiGet<MusicSong>(`${BASE}/songs/${encodeURIComponent(id)}`, READ_OPTIONS);
 
 export const getPublicPlayback = (id: string, signal?: AbortSignal): Promise<MusicPlaybackDTO> =>
 	apiGet<MusicPlaybackDTO>(`${BASE}/songs/${encodeURIComponent(id)}/url`, {
