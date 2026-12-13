@@ -129,5 +129,19 @@ describe("EmojiText", () => {
 			const many = render(<EmojiText text="[cat][cat][cat][cat][cat]" emote={emote} />);
 			expect(many.container.querySelector("img")?.className).toContain("size-9");
 		});
+
+		it("纯可拼接表情超过 4 节仍保持等高无缝拼接尺寸", () => {
+			const piece = { url: "/piece.png", size: 2, combinable: true };
+			const { container } = render(
+				<EmojiText text="[p][p][p][p][p]" emote={{ "[p]": piece }} />,
+			);
+			const imgs = container.querySelectorAll("img");
+			expect(imgs).toHaveLength(5);
+			for (const img of imgs) {
+				expect(img.dataset.emojiCombinable).toBe("true");
+				expect(img.className).toContain("h-12");
+				expect(img.className).toContain("w-auto");
+			}
+		});
 	});
 });

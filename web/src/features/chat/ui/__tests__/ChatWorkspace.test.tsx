@@ -514,6 +514,96 @@ describe("ChatWorkspace", () => {
 		}
 	});
 
+	it("贴底子像素误差不阻塞已读提交，且最新消息可见但未读仍大于 0 时自动对账一次", () => {
+		let frame: FrameRequestCallback | undefined;
+		const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+			frame = callback;
+			return 1;
+		});
+		const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+		const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+		const flushFrame = () =>
+			act(() => {
+				const callback = frame;
+				frame = undefined;
+				callback?.(0);
+			});
+		const latest = {
+			...mockConversation.last_message,
+			id: "m_latest",
+			sender: mockOtherUser,
+			created_at: "2026-08-20T08:31:00Z",
+		};
+		useChatMessagesMock.mockReturnValue({
+			...defaultChatMessagesResult(),
+			data: {
+				pages: [
+					{
+						data: [latest, mockConversation.last_message],
+						pagination: { has_more: false },
+					},
+				],
+				pageParams: [""],
+			},
+		});
+		try {
+			const view = render(
+				<ConversationPanel
+					conversation={{ ...mockConversation, unread_count: 1 }}
+					currentUserID={mockMe.id}
+					onBack={() => {}}
+					showDetails={false}
+					onToggleDetails={() => {}}
+				/>,
+				{ wrapper: createWrapper() },
+			);
+			const list = screen.getByTestId("chat-message-list");
+			vi.spyOn(list, "getBoundingClientRect").mockReturnValue({
+				top: 0,
+				bottom: 300,
+				height: 300,
+			} as DOMRect);
+			vi.spyOn(
+				screen.getByTestId("chat-message-m_1"),
+				"getBoundingClientRect",
+			).mockReturnValue({ top: 180, bottom: 240, height: 60 } as DOMRect);
+			// 模拟高 DPI 下子像素偏移（超出 viewport.bottom 1.5px）
+			vi.spyOn(
+				screen.getByTestId("chat-message-m_latest"),
+				"getBoundingClientRect",
+			).mockReturnValue({ top: 245, bottom: 301.5, height: 56.5 } as DOMRect);
+
+			flushFrame();
+			expect(mockReadMutate).toHaveBeenCalledTimes(1);
+			expect(mockReadMutate).toHaveBeenLastCalledWith(
+				{ id: "c_1", messageId: "m_latest" },
+				expect.anything(),
+			);
+
+			// 模拟旧列表响应竞态：会话仍残留 unread_count=1，触发交互后只补发一次对账，不死循环
+			view.rerender(
+				<ConversationPanel
+					conversation={{ ...mockConversation, unread_count: 1 }}
+					currentUserID={mockMe.id}
+					onBack={() => {}}
+					showDetails={false}
+					onToggleDetails={() => {}}
+				/>,
+			);
+			fireEvent.pointerDown(window);
+			flushFrame();
+			expect(mockReadMutate).toHaveBeenCalledTimes(2);
+			fireEvent.pointerDown(window);
+			flushFrame();
+			expect(mockReadMutate).toHaveBeenCalledTimes(2);
+		} finally {
+			cleanup();
+			raf.mockRestore();
+			visibility.mockRestore();
+			focus.mockRestore();
+		}
+	});
+
 	it("长按聊天消息显示消息操作栏", () => {
 		vi.useFakeTimers();
 		try {

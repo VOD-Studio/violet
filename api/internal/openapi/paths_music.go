@@ -135,5 +135,17 @@ func registerMusicPaths(t *openapi3.T) {
 	songSchema := songResponse.Value.Content["application/json"].Schema
 	playlistSchema := playlistResponse.Value.Content["application/json"].Schema
 	unionResponse := &openapi3.ResponseRef{Value: &openapi3.Response{Description: strPtr("按 type 返回歌曲或歌单分页信封"), Content: openapi3.Content{"application/json": &openapi3.MediaType{Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{OneOf: openapi3.SchemaRefs{songSchema, playlistSchema}}}}}}}
+	get(t, "/music/songs/search", &openapi3.Operation{
+		Tags:        []string{"音乐"},
+		Summary:     "匿名搜索歌曲",
+		Description: "匿名调用 Kite 搜索歌曲，供聊天音乐分享检索使用；不附加站点网易云 Cookie。与歌曲资料、播放地址、歌词与曲目查询共用每 IP 每分钟 60 次配额；超限返回 429 和 Retry-After。",
+		Parameters:  openapi3.Parameters{query, pageParam(), limitParam(100)},
+		Responses: responses(
+			200, songResponse,
+			400, errorResponse("搜索参数错误"),
+			429, errorResponse("公开音乐查询过于频繁"),
+			500, errorResponse("Kite 连接、响应或服务令牌错误"),
+		),
+	})
 	get(t, "/admin/music/library/search", &openapi3.Operation{Tags: []string{"音乐"}, Summary: "匿名搜索歌曲或歌单", Description: "需 admin:access 与 music:view；不附加站点网易云 Cookie。", Security: securityAdmin(), Parameters: openapi3.Parameters{query, searchType, pageParam(), limitParam(100)}, Responses: responses(200, unionResponse, 400, errorResponse("搜索参数错误"), 500, errorResponse("Kite 连接、响应或服务令牌错误"))})
 }

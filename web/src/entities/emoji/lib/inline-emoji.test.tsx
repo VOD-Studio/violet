@@ -115,3 +115,50 @@ it("toInlineEmojis 按分组排序保留先出现项，并为未冲突的内置�
 	expect(byToken.get("[小丑]")).toBe("/emoji-defaults/1f921.svg");
 	expect(byToken.get("[重名]")).toBe("/uploads/emojis/first.png");
 });
+
+it("可拼接表情（type=8 或分组 combinable=true）在编辑器内联渲染为无缝等高图片", () => {
+	const groups: EmojiGroup[] = [
+		{
+			id: 6,
+			name: "2025年度表情",
+			source: "bilibili",
+			sort_order: 6,
+			is_enabled: true,
+			type: 2,
+			meta: { size: 1 },
+			emojis: [
+				{
+					id: 1,
+					name: "[25年度表情包_一]",
+					url: "/uploads/emojis/head.png",
+					meta: { alias: "一", size: 2, type: 8 },
+				},
+				{
+					id: 2,
+					name: "[25年度表情包_起]",
+					url: "/uploads/emojis/body.png",
+					meta: { alias: "起", size: 2, type: 8 },
+				},
+			],
+		},
+		{
+			id: 99,
+			name: "自制拼接",
+			source: "custom",
+			sort_order: 99,
+			is_enabled: true,
+			type: 2,
+			meta: { size: 2, combinable: true },
+			emojis: [{ id: 3, name: "[拼_左]", url: "/uploads/emojis/left.png" }],
+		},
+	];
+	const inline = toInlineEmojis(groups);
+	expect(inline.every((item) => item.combinable === true)).toBe(true);
+
+	const { container, onChange } = insertEmoji(groups[0].emojis[0]);
+	const img = container.querySelector("img");
+	expect(img?.dataset.emojiCombinable).toBe("true");
+	expect(img?.className).toContain("h-10");
+	expect(img?.className).toContain("w-auto");
+	expect(onChange).toHaveBeenLastCalledWith("[25年度表情包_一]");
+});

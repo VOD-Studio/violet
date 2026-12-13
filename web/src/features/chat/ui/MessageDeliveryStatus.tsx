@@ -16,10 +16,15 @@ import type { OutgoingMessage } from "../model/chat-outbox";
 /** 尚未确认的消息显示上传或失败状态，重试仍复用原草稿和幂等键。 */
 export interface MessageDeliveryStatusProps {
 	sending: Pick<OutgoingMessage, "status" | "progress" | "error">;
+	mediaKind?: "image" | "video";
 	onRetry?: () => void;
 }
 
-export function MessageDeliveryStatus({ sending, onRetry }: MessageDeliveryStatusProps) {
+export function MessageDeliveryStatus({
+	sending,
+	mediaKind = "image",
+	onRetry,
+}: MessageDeliveryStatusProps) {
 	const reasonID = useId();
 	const reason = sending.error ?? "消息发送失败，请稍后重试";
 	return (
@@ -70,7 +75,7 @@ export function MessageDeliveryStatus({ sending, onRetry }: MessageDeliveryStatu
 					)}
 					<span className="sr-only">
 						{sending.status === "uploading"
-							? `图片上传中 ${sending.progress}%`
+							? `${mediaKind === "video" ? "视频" : "图片"}上传中 ${sending.progress}%`
 							: "发送中"}
 					</span>
 				</>

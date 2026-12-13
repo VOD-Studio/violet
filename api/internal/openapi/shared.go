@@ -153,6 +153,8 @@ func setOp(t *openapi3.T, path, method string, op *openapi3.Operation) {
 	switch method {
 	case "GET":
 		item.Get = op
+	case "HEAD":
+		item.Head = op
 	case "POST":
 		item.Post = op
 	case "PUT":
@@ -165,8 +167,9 @@ func setOp(t *openapi3.T, path, method string, op *openapi3.Operation) {
 	t.Paths.Set(path, item)
 }
 
-// getOp/POST/PUT/PATCH/DELETE 便捷封装
+// getOp/HEAD/POST/PUT/PATCH/DELETE 便捷封装
 func get(t *openapi3.T, path string, op *openapi3.Operation)   { setOp(t, path, "GET", op) }
+func head(t *openapi3.T, path string, op *openapi3.Operation)  { setOp(t, path, "HEAD", op) }
 func post(t *openapi3.T, path string, op *openapi3.Operation)  { setOp(t, path, "POST", op) }
 func put(t *openapi3.T, path string, op *openapi3.Operation)   { setOp(t, path, "PUT", op) }
 func patch(t *openapi3.T, path string, op *openapi3.Operation) { setOp(t, path, "PATCH", op) }

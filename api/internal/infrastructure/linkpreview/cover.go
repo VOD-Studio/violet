@@ -50,7 +50,7 @@ func NewCoverStore(root, prefix string, processor domainupload.ImageProcessor, c
 		c = *client
 	}
 	if c.Transport == nil {
-		c.Transport = ssrf.NewSafeTransport()
+		c.Transport = newSafeTransport()
 	}
 	c.Timeout = 15 * time.Second
 	c.CheckRedirect = redirectPolicy

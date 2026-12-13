@@ -12,6 +12,7 @@ import {
 	SelectItem,
 	SelectTrigger,
 	SelectValue,
+	Switch,
 } from "@violet/ui";
 
 import { useEffect } from "react";
@@ -43,6 +44,8 @@ export function EmojiEditDialog({
 		handleSubmit,
 		reset,
 		control,
+		watch,
+		setValue,
 		formState: { errors },
 	} = useForm<EmojiEditForm>({
 		resolver: zodResolver(emojiEditSchema),
@@ -53,8 +56,11 @@ export function EmojiEditDialog({
 			metaAlias: "",
 			metaSize: 0,
 			metaType: 0,
+			metaCombinable: false,
 		},
 	});
+
+	const metaCombinable = watch("metaCombinable");
 
 	useEffect(() => {
 		if (!open) return;
@@ -66,16 +72,26 @@ export function EmojiEditDialog({
 				metaAlias: emoji.meta?.alias ?? "",
 				metaSize: emoji.meta?.size ?? 0,
 				metaType: emoji.meta?.type ?? 0,
+				metaCombinable: Boolean(emoji.meta?.combinable),
 			});
 		} else {
-			reset({ name: "", url: "", textContent: "", metaAlias: "", metaSize: 0, metaType: 0 });
+			reset({
+				name: "",
+				url: "",
+				textContent: "",
+				metaAlias: "",
+				metaSize: 0,
+				metaType: 0,
+				metaCombinable: false,
+			});
 		}
 	}, [open, emoji, reset]);
 
 	const onSubmit = (data: EmojiEditForm) => {
 		const alias = data.metaAlias?.trim();
-		// meta 三字段全空时不传 meta（保持后端原值）；任一有值则整体下发
-		const hasMeta = alias || data.metaSize || data.metaType;
+		const combinable = Boolean(data.metaCombinable);
+		// meta 全空时下发空对象清空后端 meta；任一有值则整体下发
+		const hasMeta = alias || data.metaSize || data.metaType || combinable;
 		const body: UpdateEmojiRequest = {
 			name: data.name.trim(),
 			url: emoji?.url ? data.url?.trim() || undefined : undefined,
@@ -85,6 +101,7 @@ export function EmojiEditDialog({
 						alias: alias || undefined,
 						size: data.metaSize || undefined,
 						type: data.metaType || undefined,
+						combinable: combinable || undefined,
 					}
 				: {},
 		};
@@ -231,12 +248,27 @@ export function EmojiEditDialog({
 											<SelectItem value="2">会员专属（2）</SelectItem>
 											<SelectItem value="3">购买所得（3）</SelectItem>
 											<SelectItem value="4">颜文字（4）</SelectItem>
+											<SelectItem value="8">可拼接（8）</SelectItem>
 										</SelectContent>
 									</Select>
 								)}
 							/>
 						</div>
 					</div>
+
+					{isImage && (
+						<div className="flex items-center justify-between gap-4 pt-1">
+							<Label htmlFor="emoji-edit-combinable" className="cursor-pointer">
+								可拼接行内模式
+							</Label>
+							<Switch
+								id="emoji-edit-combinable"
+								checked={Boolean(metaCombinable)}
+								disabled={isSaving}
+								onCheckedChange={(checked) => setValue("metaCombinable", checked)}
+							/>
+						</div>
+					)}
 				</div>
 			</form>
 		</Modal>

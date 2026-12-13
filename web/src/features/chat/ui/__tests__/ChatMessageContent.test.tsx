@@ -235,6 +235,30 @@ describe("ChatMessageContent", () => {
 		const link = container.querySelector("a");
 		expect(link?.getAttribute("href")).toBe("https://evil.example/a.png");
 	});
+
+	it("可拼接表情紧邻渲染为无边距等高块，不退化为独立贴纸", () => {
+		const emote = {
+			"[25年度表情包_一]": { url: "/uploads/emojis/head.png", size: 2, combinable: true },
+			"[25年度表情包_猫]": { url: "/uploads/emojis/tail.png", size: 2, combinable: true },
+		};
+		const onImage = vi.fn();
+		const { container } = render(
+			<ChatMessageContent
+				content="[25年度表情包_一][25年度表情包_猫]"
+				emote={emote}
+				onImage={onImage}
+			/>,
+		);
+		const buttons = container.querySelectorAll('button[data-emoji-combinable="true"]');
+		expect(buttons).toHaveLength(2);
+		for (const button of buttons) {
+			expect(button.className).toContain("p-0");
+			expect(button.className).toContain("leading-none");
+			const img = button.querySelector("img");
+			expect(img?.className).toContain("h-10");
+			expect(img?.className).toContain("w-auto");
+		}
+	});
 });
 
 describe("ChatMessageContent 全体提及", () => {

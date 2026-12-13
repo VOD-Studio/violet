@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyChatLink, parseChatLinks } from "../chat-links";
+import { classifyChatLink, extractNeteaseSongID, parseChatLinks } from "../chat-links";
 
 describe("parseChatLinks", () => {
 	it.each([
@@ -58,6 +58,8 @@ describe("parseChatLinks", () => {
 	it.each([
 		["https://github.com/VOD-Studio/violet", true],
 		["https://x.com/jack/status/20\n\nhttps://example.com/page", true],
+		["https://x.com/jack/status/20\nhttps://example.com/page", true],
+		["https://x.com/jack/status/20  \nhttps://example.com/page", true],
 		["<https://example.com/page>", true],
 		["https://example.com/page\n<ftp://example.com/file>", false],
 		["请看 https://example.com/page", false],
@@ -71,12 +73,34 @@ describe("parseChatLinks", () => {
 		expect(parseChatLinks(content).linkOnly).toBe(linkOnly);
 	});
 
+	it("文字与裸链接混发时从 displayContent 剥离裸 URL，保留正文、命名链接与代码", () => {
+		expect(
+			parseChatLinks(
+				"https://x.com/StudioNoGimmick/status/2131630131819217303?s=20\n试试能解析吗",
+			).displayContent,
+		).toBe("试试能解析吗");
+		expect(parseChatLinks("第一行\nhttps://example.com/page\n第二行").displayContent).toBe(
+			"第一行\n第二行",
+		);
+		expect(parseChatLinks("看这个 https://example.com/page 很不错").displayContent).toBe(
+			"看这个 很不错",
+		);
+		expect(parseChatLinks("请看 [文档](https://example.com/doc)").displayContent).toBe(
+			"请看 [文档](https://example.com/doc)",
+		);
+		expect(parseChatLinks("示例 `https://example.com/code`").displayContent).toBe(
+			"示例 `https://example.com/code`",
+		);
+	});
+
 	it("不把伪造主机、作者页、错误推文路径当成真实推文", () => {
 		for (const url of [
 			"https://x.com.evil.com/jack/status/20",
 			"https://x.com/jack",
 			"https://x.com/jack/status/nope",
 			"https://github.com/VOD-Studio",
+			"https://music.163.com/playlist?id=347230",
+			"https://music.163.com.evil.com/song?id=347230",
 		]) {
 			expect(classifyChatLink(url)?.kind).toBe("web");
 		}
@@ -88,5 +112,33 @@ describe("parseChatLinks", () => {
 		]) {
 			expect(classifyChatLink(url)).toBeNull();
 		}
+	});
+
+	it("识别网易云单曲链接（常规路径、哈希路由与移动端路径）并按 trackID 去重", () => {
+		expect(extractNeteaseSongID("https://music.163.com/song?id=347230")).toBe("347230");
+		expect(extractNeteaseSongID("https://music.163.com/#/song?id=347230&userid=99")).toBe(
+			"347230",
+		);
+		expect(extractNeteaseSongID("https://y.music.163.com/m/song?id=347230")).toBe("347230");
+		expect(extractNeteaseSongID("https://y.music.163.com/m/song/347230")).toBe("347230");
+		expect(extractNeteaseSongID("https://music.163.com/#/playlist?id=347230")).toBeNull();
+
+		const { links, linkOnly, displayContent } = parseChatLinks(
+			[
+				"听听这首",
+				"https://music.163.com/#/song?id=347230&userid=1",
+				"https://y.music.163.com/m/song?id=347230",
+			].join("\n"),
+		);
+		expect(linkOnly).toBe(false);
+		expect(displayContent).toBe("听听这首");
+		expect(links).toEqual([
+			{
+				kind: "music",
+				href: "https://music.163.com/#/song?id=347230&userid=1",
+				trackID: "347230",
+				key: "https://music.163.com/song?id=347230",
+			},
+		]);
 	});
 });

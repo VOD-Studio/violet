@@ -22,12 +22,10 @@ import (
 	"violet-api/internal/interfaces/http/response"
 )
 
-const federationMediaLimit = 10 << 20
-
 func adapterMedia(repo appchat.FederationStore, uploadDir string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		image, err := repo.LocalMedia(r.Context(), chi.URLParam(r, "mediaID"))
-		if err == nil && serveLocalFederationImage(w, r, uploadDir, image) {
+		media, err := repo.LocalMedia(r.Context(), chi.URLParam(r, "mediaID"))
+		if err == nil && serveLocalFederationMedia(w, r, uploadDir, media) {
 			return
 		}
 		if err == nil {
@@ -38,24 +36,26 @@ func adapterMedia(repo appchat.FederationStore, uploadDir string) http.HandlerFu
 	}
 }
 
-func serveLocalFederationImage(w http.ResponseWriter, r *http.Request, uploadDir string, image appchat.FederationMediaFile) bool {
-	if !appchat.FederationImageMIME(image.MIMEType) {
+func serveLocalFederationMedia(w http.ResponseWriter, r *http.Request, uploadDir string, media appchat.FederationMediaFile) bool {
+	mimeType := appchat.NormalizeFederationMIME(media.MIMEType)
+	limit := appchat.FederationMediaMaxBytes(mimeType)
+	if limit <= 0 {
 		return false
 	}
 	rootPath, err := filepath.Abs(uploadDir)
 	if err != nil {
 		return false
 	}
-	imagePath := image.Path
-	if image.UploadRelative {
-		slashed := filepath.ToSlash(imagePath)
-		if !filepath.IsLocal(imagePath) || (!strings.HasPrefix(slashed, "emojis/") &&
+	mediaPath := media.Path
+	if media.UploadRelative {
+		slashed := filepath.ToSlash(mediaPath)
+		if !filepath.IsLocal(mediaPath) || (!strings.HasPrefix(slashed, "emojis/") &&
 			!strings.HasPrefix(slashed, "avatar/") && !strings.HasPrefix(slashed, "avatars/")) {
 			return false
 		}
-		imagePath = filepath.Join(rootPath, imagePath)
+		mediaPath = filepath.Join(rootPath, mediaPath)
 	}
-	path, err := filepath.Abs(imagePath)
+	path, err := filepath.Abs(mediaPath)
 	if err != nil {
 		return false
 	}
@@ -74,10 +74,10 @@ func serveLocalFederationImage(w http.ResponseWriter, r *http.Request, uploadDir
 	}
 	defer file.Close()
 	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() > federationMediaLimit {
+	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
 		return false
 	}
-	w.Header().Set("Content-Type", image.MIMEType)
+	w.Header().Set("Content-Type", mimeType)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	http.ServeContent(w, r, "", info.ModTime(), file)
 	return true
@@ -104,7 +104,7 @@ func (h *Handler) serveFederatedMedia(w http.ResponseWriter, r *http.Request) {
 		response.RespondError(w, r, err)
 		return
 	}
-	h.proxyFederatedImage(w, r, item.MediaID, "private, no-store")
+	h.proxyFederatedMedia(w, r, item.MediaID, "private, no-store", true)
 }
 
 func (h *Handler) serveFederatedAvatar(w http.ResponseWriter, r *http.Request) {
@@ -122,30 +122,69 @@ func (h *Handler) serveFederatedAvatar(w http.ResponseWriter, r *http.Request) {
 		respondFederationError(w, r, err)
 		return
 	}
-	h.proxyFederatedImage(w, r, mediaID, "private, max-age=300")
+	h.proxyFederatedMedia(w, r, mediaID, "private, max-age=300", false)
 }
 
-func (h *Handler) proxyFederatedImage(w http.ResponseWriter, r *http.Request, mediaID, cacheControl string) {
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, h.federation.mediaURL(mediaID, time.Now()), nil)
+func (h *Handler) proxyFederatedMedia(w http.ResponseWriter, r *http.Request, mediaID, cacheControl string, allowVideo bool) {
+	method := http.MethodGet
+	if r.Method == http.MethodHead {
+		method = http.MethodHead
+	}
+	req, err := http.NewRequestWithContext(r.Context(), method, h.federation.mediaURL(mediaID, time.Now()), nil)
 	if err != nil {
-		http.Error(w, "联邦图片暂不可用", http.StatusBadGateway)
+		http.Error(w, "联邦媒体暂不可用", http.StatusBadGateway)
 		return
 	}
-	res, err := h.federation.client.Do(req)
+	// Kizuna v0.1.1 支持 Bearer 鉴权访问 /local/v1/media/{mediaID}，同时保留签名查询串兼容 v0.1.0 边车。
+	if h.federation.secret != "" {
+		req.Header.Set("Authorization", "Bearer "+h.federation.secret)
+	}
+	if rangeHeader := strings.TrimSpace(r.Header.Get("Range")); rangeHeader != "" && allowVideo {
+		req.Header.Set("Range", rangeHeader)
+	}
+	client := h.federation.mediaClient
+	if client == nil {
+		client = h.federation.client
+	}
+	res, err := client.Do(req)
 	if err != nil {
-		http.Error(w, "联邦图片暂不可用", http.StatusBadGateway)
+		http.Error(w, "联邦媒体暂不可用", http.StatusBadGateway)
 		return
 	}
 	defer res.Body.Close()
+	if allowVideo && res.StatusCode == http.StatusRequestedRangeNotSatisfiable {
+		if contentRange := res.Header.Get("Content-Range"); contentRange != "" {
+			w.Header().Set("Content-Range", contentRange)
+		}
+		w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+		return
+	}
 	contentType, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
-	if res.StatusCode != http.StatusOK || !appchat.FederationImageMIME(contentType) || res.ContentLength > federationMediaLimit {
-		http.Error(w, "联邦图片暂不可用", http.StatusBadGateway)
+	contentType = appchat.NormalizeFederationMIME(contentType)
+	allowed := appchat.FederationImageMIME(contentType) || (allowVideo && appchat.FederationVideoMIME(contentType))
+	limit := appchat.FederationMediaMaxBytes(contentType)
+	statusOK := res.StatusCode == http.StatusOK || (allowVideo && res.StatusCode == http.StatusPartialContent)
+	if !statusOK || !allowed || limit <= 0 || res.ContentLength > limit {
+		http.Error(w, "联邦媒体暂不可用", http.StatusBadGateway)
 		return
 	}
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", cacheControl)
-	_, _ = io.Copy(w, io.LimitReader(res.Body, federationMediaLimit))
+	if acceptRanges := res.Header.Get("Accept-Ranges"); acceptRanges != "" {
+		w.Header().Set("Accept-Ranges", acceptRanges)
+	}
+	if contentRange := res.Header.Get("Content-Range"); contentRange != "" {
+		w.Header().Set("Content-Range", contentRange)
+	}
+	if res.ContentLength >= 0 {
+		w.Header().Set("Content-Length", strconv.FormatInt(res.ContentLength, 10))
+	}
+	w.WriteHeader(res.StatusCode)
+	if method == http.MethodHead {
+		return
+	}
+	_, _ = io.Copy(w, io.LimitReader(res.Body, limit))
 }
 
 // The v0.1.0 sidecar signs adapter URLs at delivery time. Refresh the private

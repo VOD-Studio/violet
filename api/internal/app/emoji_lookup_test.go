@@ -50,3 +50,34 @@ func TestResolveSystemEmojis_PriorityAndDefaultAliasCompat(t *testing.T) {
 	require.Equal(t, "/emoji-defaults/1f921.svg", got["[小丑]"].URL, "未冲突的默认表情历史短名应保持兼容")
 	require.Equal(t, "/uploads/emojis/bili-first.png", got["[重名测试]"].URL, "跨组意外重名应保留高优先级先出现项")
 }
+
+func TestResolveSystemEmojis_CombinablePropagation(t *testing.T) {
+	biliCombinableGroup := domainemoji.ReconstructEmojiGroup(
+		6, "2025年度表情", "bilibili", "", 6, true, domainemoji.GroupTypeImage,
+		[]domainemoji.Emoji{
+			domainemoji.ReconstructEmoji(
+				101, 6, "[25年度表情包_一]", "/uploads/emojis/cat-head.png", "", "", "", 1,
+				domainemoji.ReconstructEmojiMeta("一", domainemoji.SizeLarge, domainemoji.TypeCombinable),
+			),
+		},
+		domainemoji.ReconstructEmojiMeta("", domainemoji.SizeSmall, 0),
+	)
+	customCombinableGroup := domainemoji.ReconstructEmojiGroup(
+		30, "自制拼接包", "system", "", 30, true, domainemoji.GroupTypeImage,
+		[]domainemoji.Emoji{
+			domainemoji.ReconstructEmoji(
+				201, 30, "[拼图_左]", "/uploads/emojis/left.png", "", "", "", 1,
+				domainemoji.ReconstructEmojiMeta("", domainemoji.SizeLarge, 0),
+			),
+		},
+		domainemoji.ReconstructEmojiMeta("", domainemoji.SizeLarge, 0).WithCombinable(true),
+	)
+
+	got := resolveSystemEmojis(
+		[]*domainemoji.EmojiGroup{biliCombinableGroup, customCombinableGroup},
+		map[string]bool{"[25年度表情包_一]": true, "[拼图_左]": true},
+	)
+
+	require.True(t, got["[25年度表情包_一]"].Combinable)
+	require.True(t, got["[拼图_左]"].Combinable)
+}

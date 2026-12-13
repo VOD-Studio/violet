@@ -40,6 +40,8 @@ const (
 	MessageText MessageType = "text"
 	// MessageImage 图片消息。
 	MessageImage MessageType = "image"
+	// MessageVideo 视频消息。
+	MessageVideo MessageType = "video"
 	// MessageSystem 群聊系统事件消息。
 	MessageSystem MessageType = "system"
 	// MessageTweetShare 推文分享消息（分享到聊天，见 CONTEXT.md「分享到聊天」词条）。
@@ -372,6 +374,33 @@ func NewImageMessage(conversationID, senderID shared.ID, mediaIDs []shared.ID, c
 	return newMessage(conversationID, senderID, MessageImage, content, unique, nil, replyToID, idempotencyKey, now), nil
 }
 
+// NewVideoMessage 创建聊天视频消息。
+//
+// mediaIDs 须为单个视频文件 ID；content 为可选说明文字（caption），trim 后按文本消息同一长度上限校验，允许为空。
+func NewVideoMessage(conversationID, senderID shared.ID, mediaIDs []shared.ID, content, idempotencyKey string, now time.Time, replyToID *shared.ID) (*Message, error) {
+	content = strings.TrimSpace(content)
+	if conversationID.IsZero() || senderID.IsZero() {
+		return nil, shared.BadRequest("视频消息参数不完整")
+	}
+	unique, err := normalizeMediaIDs(mediaIDs)
+	if err != nil {
+		return nil, err
+	}
+	if len(unique) != 1 {
+		return nil, shared.BadRequest("视频消息需携带单个视频")
+	}
+	if len([]rune(content)) > MaxMessageContentLength {
+		return nil, shared.BadRequest("视频消息说明文字过长")
+	}
+	if err := validateIdempotencyKey(idempotencyKey); err != nil {
+		return nil, err
+	}
+	if err := validateReplyToID(replyToID); err != nil {
+		return nil, err
+	}
+	return newMessage(conversationID, senderID, MessageVideo, content, unique, nil, replyToID, idempotencyKey, now), nil
+}
+
 // NewTweetShareMessage 创建推文分享消息（分享到聊天）。
 //
 // tweetID 必填；caption 为可选文字说明，trim 后按文本消息同一长度上限校验，允许为空。
@@ -511,6 +540,22 @@ func (m *Message) Edit(content string, mediaIDs []shared.ID, now time.Time) erro
 			return err
 		}
 		mediaIDs = unique
+	case MessageVideo:
+		if len([]rune(content)) > MaxMessageContentLength {
+			return shared.BadRequest("视频消息说明文字过长")
+		}
+		if len(mediaIDs) == 0 {
+			mediaIDs = m.mediaIDs
+		} else {
+			unique, err := normalizeMediaIDs(mediaIDs)
+			if err != nil {
+				return err
+			}
+			if len(unique) != 1 {
+				return shared.BadRequest("视频消息需携带单个视频")
+			}
+			mediaIDs = unique
+		}
 	case MessageTweetShare, MessageMusicShare:
 		if len([]rune(content)) > MaxMessageContentLength {
 			return shared.BadRequest("分享消息配文过长")
@@ -561,7 +606,7 @@ func (m *Message) Content() string { return m.content }
 // HasTextContent 判断消息是否携带正文或可选配文；
 // system 消息始终有 content 但走独立展示路径，不计入此判定。
 func (m *Message) HasTextContent() bool {
-	return m.messageType == MessageText || m.messageType == MessageImage || m.messageType == MessageTweetShare || m.messageType == MessageMusicShare
+	return m.messageType == MessageText || m.messageType == MessageImage || m.messageType == MessageVideo || m.messageType == MessageTweetShare || m.messageType == MessageMusicShare
 }
 
 // MediaIDs 返回图片媒体 ID 列表（按输入流顺序）；非图片消息为空。

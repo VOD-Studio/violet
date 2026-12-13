@@ -12,7 +12,10 @@ export interface ChatSendRequest {
 	id: string;
 	input: SendMessageInput;
 	idempotencyKey: string;
-	draft: Pick<ChatMessage, "sender" | "reply_to" | "shared_tweet" | "custom_emote" | "mentions">;
+	draft: Pick<
+		ChatMessage,
+		"sender" | "reply_to" | "shared_tweet" | "music_share" | "custom_emote" | "mentions"
+	>;
 	images?: ImageUploadReference[];
 	/** 若存在，则等待前置消息发送流程落定后再提交消息，用于多图单独发送保序。 */
 	after?: Promise<unknown>;
@@ -161,7 +164,7 @@ async function deliver(qc: QueryClient, entry: OutgoingMessage) {
 			let content = input.content ?? "";
 			const mediaIDs = images.map(({ id, task }) => {
 				const result = task.result;
-				if (!result) throw new Error("图片尚未上传完成");
+				if (!result) throw new Error("媒体尚未上传完成");
 				content = content.replaceAll(`![img:${id}]`, `![img:${result.id}]`);
 				return result.id;
 			});

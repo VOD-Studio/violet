@@ -21,6 +21,7 @@ func registerTweetPaths(t *openapi3.T) {
 		"url":             reqStr("表情静态图 URL"),
 		"gif_url":         optStr("GIF 动图 URL（无动图时缺省）"),
 		"size":            optInt("尺寸：1=小 2=大"),
+		"combinable":      optBool("是否为可拼接行内表情"),
 		"custom_emoji_id": optStr("自定义表情 ID（自助上传的表情）"),
 		"relation":        optStr("附加关系标记"),
 	})

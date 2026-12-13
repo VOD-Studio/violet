@@ -16,8 +16,9 @@ func registerMusicPublicRoutes(r chi.Router, d *Deps) {
 		r.Get("/playback", h.PublicPlayback)
 		r.Get("/playlists", h.PublicPlaylists)
 		r.Group(func(r chi.Router) {
-			r.Use(d.limit("music_public", "GET /api/v1/music/playlists/{id}/tracks", "GET /api/v1/music/songs/{id}", "GET /api/v1/music/songs/{id}/lyric"))
+			r.Use(d.limit("music_public", "GET /api/v1/music/playlists/{id}/tracks", "GET /api/v1/music/songs/search", "GET /api/v1/music/songs/{id}", "GET /api/v1/music/songs/{id}/lyric"))
 			r.Get("/playlists/{id}/tracks", h.PublicTracks)
+			r.Get("/songs/search", h.SearchSongs)
 			r.Get("/songs/{id}", h.Song)
 			r.Get("/songs/{id}/lyric", h.Lyric)
 		})

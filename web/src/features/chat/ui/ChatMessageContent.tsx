@@ -86,6 +86,7 @@ function chatImg({
 }) {
 	const props = rest as Record<string, unknown>;
 	if (props["data-emoji"]) {
+		const combinable = props["data-emoji-combinable"] === "true";
 		const customEmojiID =
 			typeof props["data-custom-emoji-id"] === "string"
 				? props["data-custom-emoji-id"]
@@ -96,19 +97,39 @@ function chatImg({
 			<img
 				src={typeof src === "string" ? src : undefined}
 				alt={alt ?? ""}
+				data-emoji-combinable={combinable ? "true" : undefined}
 				data-custom-emoji-id={customEmojiID}
 				data-relation={customEmojiID ? (relation ?? "none") : undefined}
-				className={props.className as string | undefined}
+				className={
+					combinable
+						? "block h-10 w-auto object-contain"
+						: (props.className as string | undefined)
+				}
 				loading="lazy"
 			/>
 		);
-		if (!onImage || typeof src !== "string") return image;
+		if (!onImage || typeof src !== "string") {
+			return combinable ? (
+				<img
+					src={typeof src === "string" ? src : undefined}
+					alt={alt ?? ""}
+					data-emoji-combinable="true"
+					className="inline-block h-10 w-auto align-bottom object-contain"
+					loading="lazy"
+				/>
+			) : (
+				image
+			);
+		}
 		return (
 			<button
 				type="button"
 				aria-label={`查看表情 ${alt ?? ""}`}
+				data-emoji-combinable={combinable ? "true" : undefined}
 				className={cn(
-					props.className as string | undefined,
+					combinable
+						? "inline-block border-0 p-0 leading-none align-bottom"
+						: (props.className as string | undefined),
 					"focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2",
 				)}
 				onClick={(event) =>
@@ -254,7 +275,7 @@ export function ChatMessageContent({
 	variant = "chat",
 	separateLinkCards,
 }: ChatMessageContentProps) {
-	const { links, linkOnly } = useMemo(
+	const { links, linkOnly, displayContent } = useMemo(
 		() => separateLinkCards ?? parseChatLinks(content, variant),
 		[content, variant, separateLinkCards],
 	);
@@ -311,20 +332,24 @@ export function ChatMessageContent({
 			},
 		};
 	}, [inlineMedia, onImage, variant]);
+	const hasTextBody = !linkOnly && displayContent !== "";
+	if (separateLinkCards && !hasTextBody) {
+		return null;
+	}
 	// min-w-0：本体是气泡（flex 容器）的子项，代码块的 min-content 撑不小，
 	// 不解除自动最小尺寸就会把气泡顶宽，而不是让代码块自己横向滚动。
 	return (
 		<div className={cn("min-w-0", className)}>
-			{!linkOnly && (
+			{hasTextBody && (
 				<ReactMarkdown
 					remarkPlugins={variant === "bot" ? BOT_REMARK_PLUGINS : REMARK_PLUGINS}
 					rehypePlugins={rehypePlugins}
 					components={components}
 				>
-					{content}
+					{displayContent}
 				</ReactMarkdown>
 			)}
-			{!separateLinkCards && <ChatLinkCards links={links} />}
+			{!separateLinkCards && <ChatLinkCards links={links} inBubble={!linkOnly} />}
 		</div>
 	);
 }

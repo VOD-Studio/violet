@@ -27,8 +27,8 @@ const (
 const (
 	// DefaultTTL 成功快照的有效期；过期后下次被读取触发重抓。
 	DefaultTTL = 7 * 24 * time.Hour
-	// FailureBackoffBase 失败后的基础退避；随连续失败次数指数增长。
-	FailureBackoffBase = 24 * time.Hour
+	// FailureBackoffBase 失败后的基础退避；随连续失败次数指数增长（10m 起，避免偶发网络波动锁死一整天）。
+	FailureBackoffBase = 10 * time.Minute
 	// MaxLastError 持久化的错误摘要上限，防止异常响应撑爆字段。
 	MaxLastError = 200
 )

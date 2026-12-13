@@ -4,4 +4,5 @@ export interface InlineEmoji {
 	src?: string;
 	text?: string;
 	size?: number;
+	combinable?: boolean;
 }

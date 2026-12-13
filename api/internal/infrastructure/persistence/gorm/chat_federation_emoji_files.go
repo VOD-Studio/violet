@@ -124,7 +124,11 @@ func resolveFederationEmoji(tx *gorm.DB, sender uuid.UUID, token, name string) (
 	} else {
 		err = tx.Table("emojis e").Joins("JOIN emoji_groups g ON g.id = e.group_id AND g.is_enabled").
 			Select(`e.name, e.url, coalesce(e.gif_url, '') AS gif_url,
-				coalesce(e.meta->>'size', g.meta->>'size', '') = '2' AS large`).
+				(coalesce(e.meta->>'size', g.meta->>'size', '') = '2'
+					AND coalesce(e.meta->>'type', '') <> '8'
+					AND coalesce(g.meta->>'type', '') <> '8'
+					AND coalesce(e.meta->>'combinable', 'false') <> 'true'
+					AND coalesce(g.meta->>'combinable', 'false') <> 'true') AS large`).
 			Where("e.name IN ? AND g.type <> 1 AND coalesce(e.meta->>'type', '') <> '4'", []string{token, name}).
 			Order("g.sort_order, g.id, e.sort_order, e.id").Take(&candidate).Error
 	}

@@ -9,9 +9,10 @@ import {
 	Segmented,
 } from "@violet/ui";
 import { Images, Plus, Reply, Send, X } from "lucide-react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { type UseMessageComposerOptions, useMessageComposer } from "../hooks/use-message-composer";
 import { ChatRichInput } from "./ChatRichInput";
+import { ShareMusicDialog } from "./ShareMusicDialog";
 
 /** 回复预览与输入栏共用一张纸面。 */
 export interface MessageComposerProps extends UseMessageComposerOptions {
@@ -42,6 +43,8 @@ export function MessageComposer({
 	});
 	const { commands } = composer;
 	const inputAction = useRef<(() => void) | null>(null);
+	const videoInputRef = useRef<HTMLInputElement>(null);
+	const [musicDialogOpen, setMusicDialogOpen] = useState(false);
 	const placeholder = conversationTitle ? `发给 ${conversationTitle}…` : "发送消息…";
 
 	return (
@@ -72,7 +75,13 @@ export function MessageComposer({
 													).trim() ||
 														(replyTarget.type === "image"
 															? "图片消息"
-															: "文本消息")}
+															: replyTarget.type === "video"
+																? "视频消息"
+																: replyTarget.type === "music_share"
+																	? replyTarget.music_share?.title
+																		? `歌曲：${replyTarget.music_share.title}`
+																		: "音乐分享"
+																	: "文本消息")}
 												</span>
 											</div>
 											<Button
@@ -150,7 +159,7 @@ export function MessageComposer({
 											aria-label="添加内容"
 											iconOnly
 											size="sm"
-											title="添加图片、提及成员或召唤角色"
+											title="添加图片、视频、音乐、提及成员或召唤角色"
 											variant="ghost"
 										>
 											<Plus className="size-5" />
@@ -176,6 +185,20 @@ export function MessageComposer({
 												添加图片
 											</DropdownMenuItem>
 										)}
+										<DropdownMenuItem
+											onSelect={() => {
+												videoInputRef.current?.click();
+											}}
+										>
+											发送视频
+										</DropdownMenuItem>
+										<DropdownMenuItem
+											onSelect={() => {
+												setMusicDialogOpen(true);
+											}}
+										>
+											分享音乐
+										</DropdownMenuItem>
 										<DropdownMenuItem
 											disabled={!startMention}
 											onSelect={() => {
@@ -209,6 +232,28 @@ export function MessageComposer({
 								<Send className="size-4" />
 							</Button>
 						}
+					/>
+					<input
+						ref={videoInputRef}
+						type="file"
+						accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
+						aria-label="选择视频文件"
+						className="hidden"
+						onChange={(event) => {
+							const file = event.target.files?.[0];
+							event.target.value = "";
+							if (file) {
+								composer.sendVideo(file);
+							}
+						}}
+					/>
+					<ShareMusicDialog
+						open={musicDialogOpen}
+						onOpenChange={setMusicDialogOpen}
+						onSelect={(song, caption) => {
+							composer.sendMusicShare(song, caption);
+							setMusicDialogOpen(false);
+						}}
 					/>
 				</div>
 			</div>

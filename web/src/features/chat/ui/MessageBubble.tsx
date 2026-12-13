@@ -1,3 +1,4 @@
+import type { CommentEmoteRef } from "@entities/comment/model/types";
 import { iconProps, Tag } from "@violet/ui";
 import { cn } from "cn";
 import { TriangleAlert } from "lucide-react";
@@ -39,7 +40,7 @@ export interface MessageBubbleProps {
 	/** 房主在联邦房间的持有站点可结束成员发起的投票。 */
 	canClosePoll?: boolean;
 	highlighted: boolean;
-	emoteMap: Record<string, { url: string; gif_url?: string; size?: number }>;
+	emoteMap: Record<string, CommentEmoteRef>;
 	showSender: boolean;
 	showSenderName: boolean;
 	lastInGroup?: boolean;
@@ -52,6 +53,8 @@ export interface MessageBubbleProps {
 		index: number,
 		triggerElement: HTMLElement | null,
 	) => void;
+	/** 视频消息打开灯箱播放预览。 */
+	onVideo?: (media: ChatMedia, triggerElement: HTMLElement) => void;
 	/** 点击发送者或已读成员名字时追加提及。 */
 	onMention?: (user: ChatUser) => void;
 	onReply?: () => void;
@@ -82,6 +85,7 @@ export function MessageBubble({
 	onDelete,
 	onImage,
 	onImages,
+	onVideo,
 	onMention,
 	onReply,
 	onReplyTo,
@@ -275,7 +279,10 @@ export function MessageBubble({
 					>
 						{sending && sending.status !== "failed" && (
 							<div className="absolute right-full top-1/2 mr-2 -translate-y-1/2">
-								<MessageDeliveryStatus sending={sending} />
+								<MessageDeliveryStatus
+									sending={sending}
+									mediaKind={message.type === "video" ? "video" : "image"}
+								/>
 							</div>
 						)}
 						{editing && !message.is_deleted ? (
@@ -307,10 +314,55 @@ export function MessageBubble({
 								layout={standaloneMedia}
 								mine={mine}
 								reply={reply}
+								caption={
+									"caption" in standaloneMedia && standaloneMedia.caption ? (
+										<BubbleShell
+											mine={mine}
+											themeId={appearance.bubble_theme_id}
+											firstInGroup={showSender}
+											lastInGroup={lastInGroup}
+										>
+											<ChatMessageContent
+												content={standaloneMedia.caption}
+												emote={mergedEmote}
+												mentions={message.mentions}
+												viewerID={currentUserID}
+												inlineMedia={
+													"captionMedia" in standaloneMedia
+														? standaloneMedia.captionMedia
+														: undefined
+												}
+												onImage={onImage}
+												separateLinkCards={linkPreview}
+											/>
+											<ChatLinkCards links={linkPreview.links} inBubble />
+										</BubbleShell>
+									) : undefined
+								}
 								onImage={onImage}
 								onGalleryOpen={onImages}
+								onVideo={onVideo}
 							/>
-						) : message.type === "text" && linkPreview.linkOnly && !reply ? null : (
+						) : message.type === "text" && linkPreview.linkOnly ? (
+							<div
+								className={cn(
+									"flex min-w-0 max-w-full flex-col",
+									mine ? "items-end" : "items-start",
+								)}
+							>
+								{reply && (
+									<div
+										className={cn(
+											"mb-1.5 max-w-64 rounded-xl border border-border/60 bg-muted/65 px-2.5 py-1.5 text-sm sm:max-w-72",
+											mine ? "self-end" : "self-start",
+										)}
+									>
+										{reply}
+									</div>
+								)}
+								<ChatLinkCards links={linkPreview.links} mine={mine} />
+							</div>
+						) : (
 							<BubbleShell
 								mine={mine}
 								themeId={appearance.bubble_theme_id}
@@ -319,6 +371,7 @@ export function MessageBubble({
 							>
 								{reply}
 								{content}
+								<ChatLinkCards links={linkPreview.links} inBubble />
 								{message.type === "music_share" && message.music_share && (
 									<div className={cn(message.content && "mt-2")}>
 										<MusicShareCard song={message.music_share} />
@@ -337,9 +390,6 @@ export function MessageBubble({
 									</div>
 								)}
 							</BubbleShell>
-						)}
-						{!editing && !message.is_deleted && !isBotReply && !message.poll && (
-							<ChatLinkCards links={linkPreview.links} />
 						)}
 					</div>
 				</div>

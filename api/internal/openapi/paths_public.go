@@ -116,11 +116,12 @@ func registerPublicPaths(t *openapi3.T) {
 		"meta":         optRef("表情元数据（alias/size/type）", "EmojiMetaDTO"),
 	})
 
-	// EmojiMetaDTO 表情元数据（源自 B站 meta 子对象与顶层 type）
+	// EmojiMetaDTO 表情元数据（源自 B站 meta 子对象与顶层 type，及可拼接行内标记）
 	registerSchema(t, "EmojiMetaDTO", openapi3.Schemas{
-		"alias": optStr("别名，用于搜索/补全"),
-		"size":  optInt("尺寸：1=小 2=大"),
-		"type":  optInt("门槛类型：1=普通 2=会员专属 3=购买所得 4=颜文字"),
+		"alias":      optStr("别名，用于搜索/补全"),
+		"size":       optInt("尺寸：1=小 2=大"),
+		"type":       optInt("门槛/表现类型：1=普通 2=会员专属 3=购买所得 4=颜文字 8=可拼接组合表情"),
+		"combinable": optBool("是否作为可拼接行内表情（无缝连接而非单图贴纸发送）"),
 	})
 
 	// EmojiGroupDTO

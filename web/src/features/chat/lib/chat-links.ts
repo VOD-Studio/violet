@@ -1,5 +1,5 @@
 import { normalizeLinkUrl } from "@shared/lib/linkify";
-import type { Root } from "mdast";
+import type { Link, Paragraph, Root } from "mdast";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
@@ -10,6 +10,7 @@ import { remarkChatInline } from "./chat-markdown";
 export type ChatLink =
 	| { kind: "github"; href: string; key: string; repo: string }
 	| { kind: "tweet"; href: string; key: string; sourceID: string }
+	| { kind: "music"; href: string; key: string; trackID: string }
 	| { kind: "web"; href: string; key: string };
 
 const chatParser = unified().use(remarkParse).use(remarkChatInline);
@@ -25,8 +26,51 @@ const tweetHosts: Record<string, true> = {
 const tweetPath =
 	/^\/(?:[A-Za-z0-9_]{1,15}\/status|i\/status|i\/web\/status)\/([1-9][0-9]{0,19})(?:\/(?:photo|video)\/[1-9][0-9]*)?\/?$/;
 const repoPath = /^\/([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9_.-]{1,100})\/?$/;
+const musicHosts: Record<string, true> = {
+	"music.163.com": true,
+	"www.music.163.com": true,
+	"m.music.163.com": true,
+	"y.music.163.com": true,
+};
+const neteaseSongIDPattern = /^[1-9][0-9]{0,19}$/;
 
-/** 仅识别 HTTP(S) 链接；推文别名及仓库大小写共享卡片。 */
+function extractSongIDFromRoute(pathname: string, search: string): string | null {
+	const pathMatch = /^\/(?:m\/)?song\/([1-9][0-9]{0,19})\/?$/i.exec(pathname);
+	if (pathMatch) return pathMatch[1];
+	if (/^\/(?:m\/)?song\/?$/i.test(pathname)) {
+		const id = new URLSearchParams(search).get("id")?.trim() ?? "";
+		if (neteaseSongIDPattern.test(id)) return id;
+	}
+	return null;
+}
+
+/** 从网易云单曲链接提取歌曲 ID；支持常规路径与 `#/song?id=` 哈希路由。 */
+export function extractNeteaseSongID(raw: string): string | null {
+	const trimmed = raw.trim();
+	if (!/^https?:\/\//i.test(trimmed)) return null;
+	if (!normalizeLinkUrl(trimmed)) return null;
+	let parsed: URL;
+	try {
+		parsed = new URL(trimmed);
+	} catch {
+		return null;
+	}
+	if (parsed.port || !musicHosts[parsed.hostname.toLowerCase()]) return null;
+
+	const direct = extractSongIDFromRoute(parsed.pathname, parsed.search);
+	if (direct) return direct;
+
+	if (parsed.hash.startsWith("#/")) {
+		const hashRoute = parsed.hash.slice(1);
+		const queryIndex = hashRoute.indexOf("?");
+		const hashPath = queryIndex >= 0 ? hashRoute.slice(0, queryIndex) : hashRoute;
+		const hashSearch = queryIndex >= 0 ? hashRoute.slice(queryIndex) : "";
+		return extractSongIDFromRoute(hashPath, hashSearch);
+	}
+	return null;
+}
+
+/** 仅识别 HTTP(S) 链接；推文别名、网易云单曲链接及仓库大小写共享卡片。 */
 export function classifyChatLink(href: string): ChatLink | null {
 	if (!/^https?:\/\//i.test(href)) return null;
 	const normalized = normalizeLinkUrl(href);
@@ -49,18 +93,120 @@ export function classifyChatLink(href: string): ChatLink | null {
 			return { kind: "github", href, repo, key: `https://github.com/${repo.toLowerCase()}` };
 		}
 	}
+	const trackID = extractNeteaseSongID(href);
+	if (trackID) {
+		return {
+			kind: "music",
+			href,
+			trackID,
+			key: `https://music.163.com/song?id=${trackID}`,
+		};
+	}
 	return { kind: "web", href, key: normalized };
+}
+
+function isBareChatLink(node: Link): boolean {
+	return (
+		classifyChatLink(node.url) !== null &&
+		node.children.length === 1 &&
+		node.children[0].type === "text" &&
+		node.children[0].value === node.url
+	);
+}
+
+interface OffsetRange {
+	start: number;
+	end: number;
+}
+
+/**
+ * 从原始正文中剥离已转为卡片的顶层裸 URL，并清理由此产生的整行空白或连续空格；
+ * 保留用户原本的段落空行，不改动命名链接、代码块与引用结构。
+ */
+function stripBareLinkRanges(content: string, ranges: readonly OffsetRange[]): string {
+	if (ranges.length === 0) return content;
+	const sorted = [...ranges].sort((a, b) => a.start - b.start);
+	const lines = content.split("\n");
+	const lineStarts: number[] = [];
+	let pos = 0;
+	for (const line of lines) {
+		lineStarts.push(pos);
+		pos += line.length + 1;
+	}
+
+	const outputLines: string[] = [];
+	let rangeIndex = 0;
+	for (let i = 0; i < lines.length; i++) {
+		const rawLine = lines[i];
+		const lineStart = lineStarts[i];
+		const lineEnd = lineStart + rawLine.length;
+		const hadNonSpace = rawLine.trim() !== "";
+
+		let rebuilt = "";
+		let cursor = lineStart;
+		let touched = false;
+		while (rangeIndex < sorted.length && sorted[rangeIndex].end <= lineStart) {
+			rangeIndex++;
+		}
+		let idx = rangeIndex;
+		while (idx < sorted.length && sorted[idx].start < lineEnd) {
+			const overlapStart = Math.max(sorted[idx].start, lineStart);
+			const overlapEnd = Math.min(sorted[idx].end, lineEnd);
+			if (overlapStart > cursor) {
+				rebuilt += content.slice(cursor, overlapStart);
+			}
+			cursor = Math.max(cursor, overlapEnd);
+			touched = true;
+			idx++;
+		}
+		if (cursor < lineEnd) {
+			rebuilt += content.slice(cursor, lineEnd);
+		}
+		if (!touched) {
+			outputLines.push(rawLine);
+			continue;
+		}
+		const cleaned = rebuilt.replace(/[ \t]{2,}/g, " ").trim();
+		// 原本只有裸 URL 的整行在剥离后直接丢弃，不留下多余空行
+		if (hadNonSpace && cleaned === "") {
+			continue;
+		}
+		outputLines.push(cleaned);
+	}
+
+	// 去掉首尾因剥离整行 URL 暴露出的孤立空行，正文中间原有空行保持不变
+	let first = 0;
+	while (first < outputLines.length && outputLines[first].trim() === "") first++;
+	let last = outputLines.length - 1;
+	while (last >= first && outputLines[last].trim() === "") last--;
+	return outputLines.slice(first, last + 1).join("\n");
+}
+
+function collectTopLevelBareLinkRanges(root: Root): OffsetRange[] {
+	const ranges: OffsetRange[] = [];
+	for (const block of root.children) {
+		if (block.type !== "paragraph") continue;
+		for (const child of (block as Paragraph).children) {
+			if (child.type !== "link" || !isBareChatLink(child)) continue;
+			const start = child.position?.start.offset;
+			const end = child.position?.end.offset;
+			if (typeof start === "number" && typeof end === "number" && end > start) {
+				ranges.push({ start, end });
+			}
+		}
+	}
+	return ranges;
 }
 
 /**
  * 按 Markdown 语义提取预览，代码、图片和未引用的定义不参与解析。
  *
- * @returns 去重后的卡片，以及正文是否仅由裸 URL 构成；命名链接与上下文必须保留。
+ * @returns 去重后的卡片、正文是否仅由裸 URL 构成，以及剥离已转卡片裸 URL 后的展示正文。
  */
 export function parseChatLinks(
 	content: string,
 	variant: "chat" | "bot" = "chat",
-): { links: ChatLink[]; linkOnly: boolean } {
+): { links: ChatLink[]; linkOnly: boolean; displayContent: string } {
 	const root: Root = (variant === "bot" ? botParser : chatParser).parse(content);
 	const definitions = new Map<string, string>();
 	visit(root, "definition", (node) => {
@@ -86,13 +232,15 @@ export function parseChatLinks(
 				(node.type === "paragraph" &&
 					node.children.every(
 						(child) =>
+							child.type === "break" ||
 							(child.type === "text" && child.value.trim() === "") ||
-							(child.type === "link" &&
-								classifyChatLink(child.url) !== null &&
-								child.children.length === 1 &&
-								child.children[0].type === "text" &&
-								child.children[0].value === child.url),
+							(child.type === "link" && isBareChatLink(child)),
 					)),
 		);
-	return { links: [...links.values()], linkOnly };
+	const displayContent = linkOnly
+		? ""
+		: links.size > 0
+			? stripBareLinkRanges(content, collectTopLevelBareLinkRanges(root))
+			: content;
+	return { links: [...links.values()], linkOnly, displayContent };
 }

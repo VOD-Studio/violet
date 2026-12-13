@@ -141,3 +141,36 @@ it("已读事件同时失效计数与已读名单，重连重新核对消息", (
 	act(() => stream.onopen?.());
 	expect(qc.getQueryState(chatKeys.messages("c1"))?.isInvalidated).toBe(true);
 });
+
+it("标记已读成功时取消在途旧查询并同步清空会话列表与全局未读数", async () => {
+	const { qc, wrapper } = setup();
+	qc.setQueryData(chatKeys.conversation("c1"), {
+		id: "c1",
+		unread_count: 1,
+	});
+	qc.setQueryData(chatKeys.conversations(), {
+		data: [{ id: "c1", unread_count: 1 }],
+		pagination: { has_more: false },
+	});
+	qc.setQueryData(chatKeys.unreadCount(), { unread_count: 2 });
+	const cancelSpy = vi.spyOn(qc, "cancelQueries");
+	vi.mocked(markChatRead).mockResolvedValue({ conversation_id: "c1", unread_count: 0 });
+
+	const { result } = renderHook(useMarkChatRead, { wrapper });
+	await act(async () => {
+		await result.current.mutateAsync({ id: "c1", messageId: "m1" });
+	});
+
+	expect(cancelSpy).toHaveBeenCalledWith({ queryKey: chatKeys.conversations() });
+	expect(cancelSpy).toHaveBeenCalledWith({ queryKey: chatKeys.conversation("c1") });
+	expect(cancelSpy).toHaveBeenCalledWith({ queryKey: chatKeys.unreadCount() });
+	expect(
+		qc.getQueryData<{ data: { id: string; unread_count: number }[] }>(chatKeys.conversations())
+			?.data[0]?.unread_count,
+	).toBe(0);
+	expect(
+		qc.getQueryData<{ id: string; unread_count: number }>(chatKeys.conversation("c1"))
+			?.unread_count,
+	).toBe(0);
+	expect(qc.getQueryData<{ unread_count: number }>(chatKeys.unreadCount())?.unread_count).toBe(1);
+});

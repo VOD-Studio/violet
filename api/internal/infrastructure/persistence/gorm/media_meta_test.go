@@ -72,3 +72,15 @@ func TestEmojiMetaToBytes_Empty(t *testing.T) {
 	// 空 meta 不写入 DB（让列保持 NULL），对应 nil
 	assert.Nil(t, b)
 }
+
+func TestEmojiMetaRoundtrip_Combinable(t *testing.T) {
+	flagged := domainemoji.EmojiMeta{}.WithCombinable(true)
+	b, err := emojiMetaToBytes(flagged)
+	require.NoError(t, err)
+	require.NotEmpty(t, b)
+
+	got, err := bytesToEmojiMeta(b)
+	require.NoError(t, err)
+	assert.True(t, got.Combinable())
+	assert.True(t, got.IsCombinable())
+}

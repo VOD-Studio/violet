@@ -4,6 +4,7 @@
  * 回归：图片消息正文保留 ![img:id] 占位符，气泡渲染端把占位符还原为内联图片，
  * 实现与输入框一致的图文环绕；旧格式纯文字说明兼容前置渲染。
  */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -595,4 +596,212 @@ it("单个自定义表情、大表情(size=2)和联邦贴纸按微信/QQ 风格�
 		fedStickerView.container.querySelector('[data-chat-standalone-media="sticker"]'),
 	).not.toBeNull();
 	expect(fedStickerView.container.querySelector("[data-chat-bubble]")).toBeNull();
+});
+
+it("带配文的合并多图保留 PhotoStack 画廊并在下方展示配文，视频消息渲染播放器与放大入口", () => {
+	const onImage = vi.fn();
+	const onImages = vi.fn();
+	const onVideo = vi.fn();
+	const mediaB = { ...media, id: "media-2", url: "https://cdn.example.com/b.png" };
+	const { container, rerender } = render(
+		<MessageBubble
+			animateIn={false}
+			conversationKind="direct"
+			currentUserID="u_1"
+			emoteMap={{}}
+			highlighted={false}
+			message={{ ...imageMessage("今日份合集"), media: [media, mediaB] }}
+			messageRef={() => {}}
+			onImage={onImage}
+			onImages={onImages}
+			onVideo={onVideo}
+			showSender
+			showSenderName
+		/>,
+	);
+	expect(container.querySelector('[data-chat-standalone-media="gallery"]')).not.toBeNull();
+	expect(container.querySelector("[data-photo-stack]")).not.toBeNull();
+	expect(screen.getByText("今日份合集")).toBeTruthy();
+
+	const videoMedia = {
+		id: "video-1",
+		url: "https://cdn.example.com/clip.mp4",
+		mime_type: "video/mp4",
+		size: 2048,
+		alt: "演示片段",
+	};
+	rerender(
+		<MessageBubble
+			animateIn={false}
+			conversationKind="direct"
+			currentUserID="u_1"
+			emoteMap={{}}
+			highlighted={false}
+			message={{
+				...imageMessage("快看这段视频"),
+				type: "video",
+				media: [videoMedia],
+			}}
+			messageRef={() => {}}
+			onImage={onImage}
+			onImages={onImages}
+			onVideo={onVideo}
+			showSender
+			showSenderName
+		/>,
+	);
+	expect(container.querySelector('[data-chat-standalone-media="video"]')).not.toBeNull();
+	const videoEl = container.querySelector("video");
+	expect(videoEl?.getAttribute("src")).toBe(videoMedia.url);
+	expect(screen.getByText("快看这段视频")).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "放大查看视频" }));
+	expect(onVideo).toHaveBeenCalledWith(videoMedia, expect.any(HTMLElement));
+
+	const inlineEmojiMedia = {
+		id: "fed-emoji-1",
+		url: "https://cdn.example.com/emoji.png",
+		mime_type: "image/png",
+		size: 128,
+		emoji_size: "inline" as const,
+		alt: "开心",
+	};
+	rerender(
+		<MessageBubble
+			animateIn={false}
+			conversationKind="direct"
+			currentUserID="u_1"
+			emoteMap={{}}
+			highlighted={false}
+			message={{
+				...imageMessage("太酷了 ![img:fed-emoji-1]"),
+				type: "video",
+				media: [videoMedia, inlineEmojiMedia],
+			}}
+			messageRef={() => {}}
+			onImage={onImage}
+			onImages={onImages}
+			onVideo={onVideo}
+			showSender
+			showSenderName
+		/>,
+	);
+	expect(container.querySelector('[data-chat-standalone-media="video"]')).not.toBeNull();
+	expect(container.querySelector("video")?.getAttribute("src")).toBe(videoMedia.url);
+	const captionEmoji = container.querySelector('img[src="https://cdn.example.com/emoji.png"]');
+	expect(captionEmoji).not.toBeNull();
+	expect(container.textContent).toContain("太酷了");
+	expect(container.textContent).not.toContain("![img:fed-emoji-1]");
+});
+
+it("文字与链接混发时卡片置入气泡并隐藏裸 URL，纯多链接无气泡且推文卡具备定宽", () => {
+	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	client.setQueryData(["external-tweets", "2131630131819217303"], {
+		id: "ext-1",
+		source_id: "2131630131819217303",
+		canonical_url: "https://x.com/i/status/2131630131819217303",
+		availability: "unavailable",
+	});
+	client.setQueryData(["github-repo", "VOD-Studio/violet"], {
+		description: "Violet blog platform",
+		language: "TypeScript",
+		stars: 100,
+		forks: 10,
+	});
+	client.setQueryData(["link-previews", "https://example.com/"], {
+		url: "https://example.com/",
+		card: { title: "Example", description: "Demo site", site_name: "example.com" },
+		pending: false,
+	});
+
+	const tweetUrl = "https://x.com/StudioNoGimmick/status/2131630131819217303?s=20";
+	const mixed: ChatMessage = {
+		...imageMessage(`${tweetUrl}\n试试能解析吗`),
+		type: "text",
+		media: undefined,
+	};
+	const { container, rerender } = render(
+		<QueryClientProvider client={client}>
+			<MessageBubble
+				animateIn={false}
+				conversationKind="direct"
+				currentUserID="u_1"
+				emoteMap={{}}
+				highlighted={false}
+				message={mixed}
+				messageRef={() => {}}
+				onImage={() => {}}
+				showSender
+				showSenderName
+			/>
+		</QueryClientProvider>,
+	);
+	const bubble = container.querySelector("[data-chat-bubble]");
+	expect(bubble).not.toBeNull();
+	expect(bubble?.textContent).toContain("试试能解析吗");
+	expect(bubble?.textContent).not.toContain(tweetUrl);
+	const tweetCardWrap = bubble?.querySelector('[data-chat-link-kind="tweet"]');
+	expect(tweetCardWrap).not.toBeNull();
+	expect(tweetCardWrap?.className).toContain("w-112");
+
+	const multiLinksOnly: ChatMessage = {
+		...imageMessage(`${tweetUrl}\nhttps://github.com/VOD-Studio/violet\nhttps://example.com`),
+		type: "text",
+		media: undefined,
+	};
+	rerender(
+		<QueryClientProvider client={client}>
+			<MessageBubble
+				animateIn={false}
+				conversationKind="direct"
+				currentUserID="u_1"
+				emoteMap={{}}
+				highlighted={false}
+				message={multiLinksOnly}
+				messageRef={() => {}}
+				onImage={() => {}}
+				showSender
+				showSenderName
+			/>
+		</QueryClientProvider>,
+	);
+	expect(container.querySelector("[data-chat-bubble]")).toBeNull();
+	expect(container.querySelector('[data-chat-link-cards="standalone"]')).not.toBeNull();
+	expect(container.querySelector('[data-chat-link-kind="tweet"]')?.className).toContain("w-112");
+	expect(container.querySelector('[data-chat-link-kind="github"]')?.className).toContain("w-96");
+	expect(container.querySelector('[data-chat-link-kind="web"]')?.className).toContain("w-80");
+
+	client.setQueryData(["music", "song", "347230"], {
+		id: "347230",
+		name: "雨の日",
+		artists: [{ id: "1", name: "歌手 A" }],
+		album: { id: "2", name: "雨专辑", cover_url: "https://example.com/cover.jpg" },
+		duration_ms: 297000,
+	});
+	const federatedMusic: ChatMessage = {
+		...imageMessage("[分享歌曲] 雨の日 - 歌手 A\nhttps://music.163.com/song?id=347230"),
+		type: "text",
+		media: undefined,
+	};
+	rerender(
+		<QueryClientProvider client={client}>
+			<MessageBubble
+				animateIn={false}
+				conversationKind="direct"
+				currentUserID="u_1"
+				emoteMap={{}}
+				highlighted={false}
+				message={federatedMusic}
+				messageRef={() => {}}
+				onImage={() => {}}
+				showSender
+				showSenderName
+			/>
+		</QueryClientProvider>,
+	);
+	const musicBubble = container.querySelector("[data-chat-bubble]");
+	expect(musicBubble).not.toBeNull();
+	expect(musicBubble?.textContent).toContain("[分享歌曲] 雨の日 - 歌手 A");
+	expect(musicBubble?.textContent).not.toContain("https://music.163.com/song?id=347230");
+	expect(musicBubble?.querySelector('[data-chat-link-kind="music"]')).not.toBeNull();
+	expect(screen.getByRole("group", { name: "歌曲：雨の日 - 歌手 A" })).toBeTruthy();
 });

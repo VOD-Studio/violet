@@ -45,7 +45,7 @@ func TestPublicMusicQueriesSharePerIPLimit(t *testing.T) {
 			_, _ = w.Write([]byte(`{"url":{"id":"42","url":"","format":"","bitrate":"0","size":"0"}}`))
 		case strings.HasSuffix(r.URL.Path, "/lyric"):
 			_, _ = w.Write([]byte(`{"lyric":{"lrc":"line"}}`))
-		case strings.HasSuffix(r.URL.Path, "/tracks"):
+		case strings.HasSuffix(r.URL.Path, "/tracks"), strings.Contains(r.URL.Path, "/search"):
 			_, _ = w.Write([]byte(`{"songs":[],"total":0}`))
 		default:
 			_, _ = w.Write([]byte(`{"song":{"id":"42","name":"Song","artists":[]}}`))
@@ -71,6 +71,7 @@ func TestPublicMusicQueriesSharePerIPLimit(t *testing.T) {
 	}{
 		{"/songs/42", http.StatusOK},
 		{"/songs/42/lyric", http.StatusOK},
+		{"/songs/search?q=violet", http.StatusOK},
 		{"/playlists/7/tracks", http.StatusOK},
 	}
 	for i := range 60 {

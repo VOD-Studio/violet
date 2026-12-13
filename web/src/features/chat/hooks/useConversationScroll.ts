@@ -16,6 +16,7 @@ interface ConversationScrollOptions {
 	conversationID: string;
 	currentUserID: string;
 	messages: ChatMessage[];
+	unreadCount: number;
 	active: boolean;
 	showDetails: boolean;
 	hasNextPage: boolean;
@@ -41,6 +42,7 @@ export function useConversationScroll({
 	conversationID,
 	currentUserID,
 	messages,
+	unreadCount,
 	active,
 	showDetails,
 	hasNextPage,
@@ -112,6 +114,7 @@ export function useConversationScroll({
 	useChatReadWatermark({
 		conversationID,
 		messages,
+		unreadCount,
 		active,
 		showDetails,
 		scrollContainerRef,

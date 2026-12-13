@@ -23,12 +23,17 @@ type federationControls struct {
 	repo                appchat.FederationStore
 	url, secret, domain string
 	client              *http.Client
+	mediaClient         *http.Client
 }
 
 func (h *Handler) WithFederation(repo appchat.FederationStore, url, secret, domain string) {
+	noRedirect := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	mediaTransport := http.DefaultTransport.(*http.Transport).Clone()
+	mediaTransport.ResponseHeaderTimeout = 30 * time.Second
 	h.federation = &federationControls{
 		repo: repo, url: strings.TrimRight(url, "/"), secret: secret, domain: domain,
-		client: &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+		client:      &http.Client{Timeout: 15 * time.Second, CheckRedirect: noRedirect},
+		mediaClient: &http.Client{Transport: mediaTransport, CheckRedirect: noRedirect},
 	}
 	if h.svc != nil {
 		h.svc.WithFederationEphemeral(h.federation.sendEphemeral)
@@ -47,7 +52,9 @@ func (h *Handler) RegisterFederationControls(r chi.Router, auth func(http.Handle
 	r.With(auth).Delete("/conversations/{conversationId}/federation", h.changeRoomFederation)
 	r.With(auth).Post("/conversations/{conversationId}/federation/invitations", h.inviteFederatedMember)
 	r.With(auth).Get("/conversations/{conversationId}/messages/{messageId}/federated-media/{mediaID}", h.serveFederatedMedia)
+	r.With(auth).Head("/conversations/{conversationId}/messages/{messageId}/federated-media/{mediaID}", h.serveFederatedMedia)
 	r.With(auth).Get("/federation/avatars/{mediaID}", h.serveFederatedAvatar)
+	r.With(auth).Head("/federation/avatars/{mediaID}", h.serveFederatedAvatar)
 	r.With(auth).Post("/conversations/{conversationId}/federation/actions", h.federationRichAction)
 }
 

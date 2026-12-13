@@ -1,10 +1,14 @@
+import {
+	COMBINABLE_EMOJI_TYPE,
+	isCombinableEmoji,
+	TEXT_EMOJI_TYPE,
+	TEXT_GROUP_TYPE,
+} from "@entities/emoji/model/combinable";
 import { emojiKey } from "@entities/emoji/model/recent";
 import type { Emoji, EmojiGroup } from "@entities/emoji/model/types";
 import type { MineCustomEmojis } from "@features/customemoji/model/types";
 
-const TEXT_GROUP_TYPE = 1;
 const LARGE_EMOJI_SIZE = 2;
-const TEXT_EMOJI_TYPE = 4;
 
 /** 公开分组保持统一密度，最近使用可混合三种密度。 */
 export type EmojiDensity = "small" | "large" | "text";
@@ -33,6 +37,8 @@ export function createEmojiDirectory(
 			const meta = { ...group.meta, ...emoji.meta };
 			if (group.type === TEXT_GROUP_TYPE) {
 				meta.type = TEXT_EMOJI_TYPE;
+			} else if (isCombinableEmoji(emoji, group)) {
+				meta.combinable = true;
 			}
 			const normalized = { ...emoji, meta };
 			byKey.set(emojiKey(normalized), normalized);
@@ -51,10 +57,13 @@ export function createEmojiDirectory(
 	return { groups: normalizedGroups, personal, byKey };
 }
 
-/** 不同密度的最近记录分区显示，避免把大表情压进小格。 */
+/** 不同密度的最近记录分区显示，避免把大表情压进小格；可拼接表情归入小格便于连续点选。 */
 export function getEmojiDensity(emoji: Emoji): EmojiDensity {
 	if (emoji.meta?.type === TEXT_EMOJI_TYPE) {
 		return "text";
+	}
+	if (isCombinableEmoji(emoji)) {
+		return "small";
 	}
 	if (emoji.custom_emoji_id || emoji.meta?.size === LARGE_EMOJI_SIZE) {
 		return "large";
@@ -62,10 +71,13 @@ export function getEmojiDensity(emoji: Emoji): EmojiDensity {
 	return "small";
 }
 
-/** 公开分组沿用分组规格；混合最近列表按单条表情决定密度。 */
+/** 公开分组沿用分组规格；可拼接分组强制小格排列以便连续拼接选图。 */
 export function getEmojiGroupDensity(group: EmojiGroup): EmojiDensity {
 	if (group.type === TEXT_GROUP_TYPE) {
 		return "text";
+	}
+	if (group.meta?.combinable || group.meta?.type === COMBINABLE_EMOJI_TYPE) {
+		return "small";
 	}
 	if (group.meta?.size === LARGE_EMOJI_SIZE) {
 		return "large";
@@ -81,9 +93,12 @@ export function getEmojiUnavailableReason(_emoji: Emoji): string | undefined {
 	return undefined;
 }
 
-/** 自定义表情与 size=2 的大表情按贴纸语义处理（聊天中点击即发、无气泡大图展示）。 */
+/**
+ * 自定义表情与非可拼接的 size=2 大表情按贴纸语义处理（聊天中点击即发、无气泡大图展示）。
+ * 可拼接表情（type=8 或 combinable=true）需在输入框中连续插入拼接，不走贴纸即发。
+ */
 export function isStickerEmoji(emoji: Emoji): boolean {
-	if (emoji.meta?.type === TEXT_EMOJI_TYPE) {
+	if (emoji.meta?.type === TEXT_EMOJI_TYPE || isCombinableEmoji(emoji)) {
 		return false;
 	}
 	return Boolean(emoji.custom_emoji_id) || emoji.meta?.size === LARGE_EMOJI_SIZE;

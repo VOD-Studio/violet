@@ -134,6 +134,10 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 		respond(w, r, nil, shared.BadRequest("搜索类型必须为 song 或 playlist"))
 	}
 }
+func (h *Handler) SearchSongs(w http.ResponseWriter, r *http.Request) {
+	value, err := h.svc.SearchSongs(r.Context(), r.URL.Query().Get("q"), response.ParsePageQuery(r))
+	paged(w, r, value, err)
+}
 func (h *Handler) AdminTracks(w http.ResponseWriter, r *http.Request) {
 	value, err := h.svc.Tracks(r.Context(), r.PathValue("id"), response.ParsePageQuery(r), false)
 	paged(w, r, value, err)

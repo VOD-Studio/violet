@@ -2,7 +2,7 @@ import type { CommentEmoteRef } from "@entities/comment/model/types";
 import type { AggregatedReaction } from "@entities/reaction/model/types";
 
 export type ConversationKind = "direct" | "room";
-export type MessageType = "text" | "image" | "system" | "tweet_share" | "music_share";
+export type MessageType = "text" | "image" | "video" | "system" | "tweet_share" | "music_share";
 export type MemberRole = "owner" | "member";
 
 export interface ChatUser {
@@ -138,7 +138,7 @@ export interface ChatMessage {
 	custom_emote?: Record<string, CommentEmoteRef>;
 	/** 正文中 @(username:id) 用户提及占位符的解析结果（不含全体提及），key 为完整占位符；解析不到的占位符缺省，由前端按 username 兜底 */
 	mentions?: Record<string, ChatUser>;
-	/** 图片消息的媒体列表，按输入流中的占位符顺序；非图片消息缺省 */
+	/** 图片或视频消息的媒体列表，按输入流顺序；非媒体消息缺省 */
 	media?: ChatMedia[];
 	shared_tweet?: SharedTweet;
 	music_share?: MusicShare;

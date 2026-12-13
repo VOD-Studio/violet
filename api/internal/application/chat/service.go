@@ -56,7 +56,8 @@ type Service struct {
 	mediaRefs           domainupload.ReferenceSyncer
 	federationRoom      func(context.Context, uuid.UUID) (v1.Room, error)
 	federationEphemeral func(context.Context, FederationEphemeral)
-	federationMedia     func(context.Context, uuid.UUID, uuid.UUID) ([]v1.MediaItem, error)
+	federationMedia         func(context.Context, uuid.UUID, uuid.UUID) ([]v1.MediaItem, error)
+	federationReactionMedia func(context.Context, uuid.UUID, uuid.UUID, string) (v1.MediaItem, bool, error)
 	federationPoll      func(context.Context, uuid.UUID, uuid.UUID) (*FederationPoll, error)
 }
 
@@ -979,6 +980,11 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 		if err == nil {
 			message, err = domainchat.NewImageMessage(in.ConversationID, in.UserID, in.MediaIDs, in.Content, in.IdempotencyKey, now, replyToID)
 		}
+	case domainchat.MessageVideo:
+		files, err = s.chatVideos(ctx, in.MediaIDs, in.UserID)
+		if err == nil {
+			message, err = domainchat.NewVideoMessage(in.ConversationID, in.UserID, in.MediaIDs, in.Content, in.IdempotencyKey, now, replyToID)
+		}
 	case domainchat.MessageTweetShare:
 		if _, err = s.tweets.FindByID(ctx, in.SharedTweetID); err == nil {
 			message, err = domainchat.NewTweetShareMessage(in.ConversationID, in.UserID, in.SharedTweetID, in.Content, in.IdempotencyKey, now, replyToID)
@@ -1044,6 +1050,8 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 		} else {
 			preview = truncatePreview(humanizeMentionTokens(message.Content()), 120)
 		}
+	case domainchat.MessageVideo:
+		preview = "发送了一段视频"
 	case domainchat.MessageTweetShare:
 		preview = "分享了一条推文"
 	case domainchat.MessageMusicShare:
@@ -1439,6 +1447,10 @@ func (s *Service) EditMessage(ctx context.Context, in EditMessageInput) (Message
 		if _, err := s.chatImages(ctx, in.MediaIDs, in.UserID); err != nil {
 			return MessageDTO{}, err
 		}
+	} else if message.Type() == domainchat.MessageVideo && len(in.MediaIDs) > 0 {
+		if _, err := s.chatVideos(ctx, in.MediaIDs, in.UserID); err != nil {
+			return MessageDTO{}, err
+		}
 	}
 	previousMedia := message.MediaIDs()
 	if err := message.Edit(in.Content, in.MediaIDs, s.now()); err != nil {
@@ -1801,7 +1813,7 @@ func (s *Service) messageDTOWithReactions(ctx context.Context, message *domainch
 			return MessageDTO{}, err
 		}
 		if len(media) > 0 {
-			dto.Type, dto.Media = string(domainchat.MessageImage), media
+			dto.Type, dto.Media = string(federatedMediaMessageType(media)), media
 		}
 	}
 	dto.Poll, err = s.messageFederationPoll(ctx, message)
@@ -1966,7 +1978,7 @@ func (s *Service) messageReferenceDTO(ctx context.Context, message *domainchat.M
 			return nil, err
 		}
 		if len(media) > 0 {
-			dto.Type, dto.Media = string(domainchat.MessageImage), &media[0]
+			dto.Type, dto.Media = string(federatedMediaMessageType(media)), &media[0]
 		}
 	}
 	return dto, nil
@@ -2073,6 +2085,54 @@ func (s *Service) chatImage(ctx context.Context, mediaID, userID domainshared.ID
 		return nil, domainshared.Forbidden("图片媒体不可用于聊天")
 	}
 	return file, nil
+}
+
+const maxChatVideoSize = 50 << 20 // 50 MiB
+
+func (s *Service) chatVideos(ctx context.Context, mediaIDs []domainshared.ID, userID domainshared.ID) ([]*domainupload.File, error) {
+	if len(mediaIDs) != 1 {
+		return nil, domainshared.BadRequest("视频消息需携带单个视频")
+	}
+	file, err := s.chatVideo(ctx, mediaIDs[0], userID)
+	if err != nil {
+		return nil, err
+	}
+	return []*domainupload.File{file}, nil
+}
+
+func (s *Service) chatVideo(ctx context.Context, mediaID, userID domainshared.ID) (*domainupload.File, error) {
+	if mediaID.IsZero() {
+		return nil, domainshared.BadRequest("视频媒体不能为空")
+	}
+	file, err := s.files.FindByID(ctx, mediaID)
+	if err != nil {
+		return nil, err
+	}
+	if !file.OwnerID().Equal(userID) || file.Status() != domainupload.StatusReady || !isAllowedChatVideoMIME(file.MimeType()) || !isAllowedChatImagePurpose(file.Purpose()) {
+		return nil, domainshared.Forbidden("视频媒体不可用于聊天")
+	}
+	if file.Size() > maxChatVideoSize {
+		return nil, domainshared.BadRequest("视频文件过大（上限 50MB）")
+	}
+	return file, nil
+}
+
+func isAllowedChatVideoMIME(mimeType string) bool {
+	switch NormalizeFederationMIME(mimeType) {
+	case "video/mp4", "video/webm", "video/quicktime":
+		return true
+	default:
+		return false
+	}
+}
+
+func federatedMediaMessageType(media []MediaDTO) domainchat.MessageType {
+	for _, item := range media {
+		if FederationVideoMIME(item.MIMEType) {
+			return domainchat.MessageVideo
+		}
+	}
+	return domainchat.MessageImage
 }
 
 func isAllowedChatImagePurpose(purpose string) bool {

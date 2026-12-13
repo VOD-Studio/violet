@@ -41,6 +41,9 @@ func (r *ChatFederationRepository) LocalMedia(ctx context.Context, id string) (a
 		if userID, ok := appchat.ParseFederationAvatarMediaID(id); ok {
 			return r.localAvatarMedia(ctx, userID)
 		}
+		if emojiID, ok := appchat.ParseFederationReactionEmojiMediaID(id); ok {
+			return r.localReactionEmojiMedia(ctx, emojiID)
+		}
 	}
 	fileID, err := federationID(id)
 	if err != nil {
@@ -90,7 +93,8 @@ func (r *ChatFederationRepository) RemoteMedia(ctx context.Context, room, messag
 	}
 	items := make([]v1.MediaItem, 0, min(len(content.Items), maxFederationMediaItems))
 	for _, item := range content.Items[:min(len(content.Items), maxFederationMediaItems)] {
-		if validFederatedImage(item) && item.Size > 0 && item.Size <= maxFederationImageSize {
+		if validFederatedAttachment(item) {
+			item.MimeType = appchat.NormalizeFederationMIME(item.MimeType)
 			items = append(items, item)
 		}
 	}
@@ -101,13 +105,34 @@ func validFederatedImage(item v1.MediaItem) bool {
 	return userAddress.MatchString(item.MediaID) && appchat.FederationImageMIME(item.MimeType)
 }
 
+func validFederatedAttachment(item v1.MediaItem) bool {
+	if !userAddress.MatchString(item.MediaID) {
+		return false
+	}
+	limit := appchat.FederationMediaMaxBytes(item.MimeType)
+	if limit <= 0 {
+		return false
+	}
+	// 允许对端省略 size（0），实际字节数在代理流式读取时受 limit 硬限制。
+	return item.Size >= 0 && item.Size <= limit
+}
+
 func hasValidFederatedMedia(items []v1.MediaItem) bool {
 	for _, item := range items[:min(len(items), maxFederationMediaItems)] {
-		if validFederatedImage(item) && item.Size > 0 && item.Size <= maxFederationImageSize {
+		if validFederatedAttachment(item) {
 			return true
 		}
 	}
 	return false
+}
+
+func federatedMediaType(items []v1.MediaItem) string {
+	for _, item := range items[:min(len(items), maxFederationMediaItems)] {
+		if validFederatedAttachment(item) && appchat.FederationVideoMIME(item.MimeType) {
+			return "video"
+		}
+	}
+	return "image"
 }
 
 func federationStickerItem(content json.RawMessage) (v1.MediaItem, bool) {
@@ -131,7 +156,7 @@ func renderFederationEmojiTokens(body string, items []v1.MediaItem) string {
 	altToAddress := make(map[string]string, len(items))
 	for _, item := range items[:min(len(items), maxFederationMediaItems)] {
 		if id, _, ok := appchat.FederationEmojiMediaID(item.MediaID); ok && validFederatedImage(item) &&
-			item.Size > 0 && item.Size <= maxFederationImageSize {
+			item.Size >= 0 && item.Size <= maxFederationImageSize {
 			ids[id] = item.MediaID
 			alt := strings.TrimSpace(sanitizeFederationText(item.Alt))
 			if alt != "" && !strings.ContainsAny(alt, ":\r\n") {
@@ -294,4 +319,62 @@ func (r *ChatFederationRepository) ShadowAvatarMedia(ctx context.Context, viewer
 		}
 	}
 	return "", federationNotFound
+}
+
+// RemoteReactionMedia 校验指定消息下是否存在对应的活跃联邦反应图片媒体。
+func (r *ChatFederationRepository) RemoteReactionMedia(ctx context.Context, room, message uuid.UUID, mediaID string) (v1.MediaItem, bool, error) {
+	if !userAddress.MatchString(mediaID) {
+		return v1.MediaItem{}, false, nil
+	}
+	var row struct {
+		MediaID  string
+		MimeType string `gorm:"column:media_mime_type"`
+		Alt      string `gorm:"column:media_alt"`
+	}
+	err := r.db.WithContext(ctx).Table("chat_federation_reactions r").
+		Select("r.media_id, r.media_mime_type, r.media_alt").
+		Joins("JOIN chat_messages m ON m.id = r.message_id AND m.deleted_at IS NULL").
+		Where("m.conversation_id = ? AND r.message_id = ? AND r.active = true AND r.media_id = ?", room, message, mediaID).
+		Take(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return v1.MediaItem{}, false, nil
+	}
+	if err != nil {
+		return v1.MediaItem{}, false, err
+	}
+	mimeType := appchat.NormalizeFederationMIME(row.MimeType)
+	if !appchat.FederationImageMIME(mimeType) {
+		return v1.MediaItem{}, false, nil
+	}
+	return v1.MediaItem{MediaID: row.MediaID, MimeType: mimeType, Alt: row.Alt}, true, nil
+}
+
+func (r *ChatFederationRepository) localReactionEmojiMedia(ctx context.Context, emojiID int32) (appchat.FederationMediaFile, error) {
+	var row struct {
+		URL    string
+		GifURL string `gorm:"column:gif_url"`
+	}
+	err := r.db.WithContext(ctx).Table("emojis e").
+		Select("e.url, coalesce(e.gif_url, '') AS gif_url").
+		Joins("JOIN emoji_groups g ON g.id = e.group_id AND g.is_enabled").
+		Where("e.id = ? AND g.type <> 1 AND coalesce(e.meta->>'type', '') <> '4'", emojiID).
+		Take(&row).Error
+	if err != nil {
+		return appchat.FederationMediaFile{}, federationError(err)
+	}
+	if r.uploadDir == "" {
+		return appchat.FederationMediaFile{}, federationNotFound
+	}
+	inspector := &federationEmojiFiles{uploadDir: r.uploadDir, urlPrefix: r.uploadURLPrefix}
+	if inspector.urlPrefix == "" {
+		inspector.urlPrefix = "/uploads/"
+	}
+	relative, mimeType, size := inspector.inspect(row.GifURL)
+	if size == 0 {
+		relative, mimeType, size = inspector.inspect(row.URL)
+	}
+	if size == 0 || !appchat.FederationImageMIME(mimeType) {
+		return appchat.FederationMediaFile{}, federationNotFound
+	}
+	return appchat.FederationMediaFile{Path: relative, MIMEType: mimeType, UploadRelative: true}, nil
 }

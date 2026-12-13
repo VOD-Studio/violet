@@ -1122,3 +1122,26 @@ it("点击自定义表情与大表情(size=2)立即发送且保留输入框草�
 	fireEvent.click(screen.getByRole("button", { name: "点小表情" }));
 	expect(sendMocks.mutateAsync).toHaveBeenCalledTimes(2);
 });
+
+it("选择合法视频文件后以 video 类型入队发送并附带输入草稿作为配文", async () => {
+	render(
+		<MessageComposer
+			conversationID="c_1"
+			currentUserID={selfID}
+			onCancelReply={() => {}}
+			replyTarget={null}
+		/>,
+	);
+	const editor = screen.getByRole("textbox");
+	typeInto(editor, "一段测试视频");
+	const videoInput = screen.getByLabelText("选择视频文件");
+	const clip = new File(["video-bytes"], "demo.mp4", { type: "video/mp4" });
+	fireEvent.change(videoInput, { target: { files: [clip] } });
+
+	await vi.waitFor(() => expect(sendMocks.mutateAsync).toHaveBeenCalledOnce());
+	const req = sendMocks.mutateAsync.mock.calls[0][0];
+	expect(req.input.type).toBe("video");
+	expect(req.input.content).toBe("一段测试视频");
+	expect(req.images).toHaveLength(1);
+	expect(req.images[0].task.file).toBe(clip);
+});

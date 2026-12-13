@@ -131,3 +131,37 @@ it("评论不限种类且不折叠，十种本人回应仍能打开添加入口"
 	fireEvent.click(screen.getByRole("button", { name: "添加回应" }));
 	expect(await screen.findByRole("toolbar", { name: "常用回应" })).toBeTruthy();
 });
+
+it("渲染来自对端站点的图片表情反应（emoji_id=0），点击不触发无效添加请求", () => {
+	const onAdd = vi.fn();
+	const onRemove = vi.fn();
+	const { container } = render(
+		<QueryClientProvider client={qc}>
+			<EmojiReactions
+				reactions={[
+					{
+						emoji_id: 0,
+						emoji_name: "tv_委屈",
+						emoji_url:
+							"/api/v1/chat/conversations/c1/messages/m1/federated-media/r1%40lxq.info",
+						count: 1,
+						self: false,
+						recent_users: [{ id: "peer-1", name: "卧诗泥蝶" }],
+					},
+				]}
+				currentUserId="me"
+				isLoggedIn
+				onAdd={onAdd}
+				onRemove={onRemove}
+			/>
+		</QueryClientProvider>,
+	);
+	const img = container.querySelector("img");
+	expect(img?.getAttribute("src")).toBe(
+		"/api/v1/chat/conversations/c1/messages/m1/federated-media/r1%40lxq.info",
+	);
+	const btn = screen.getByRole("button", { name: /tv_委屈/ });
+	fireEvent.click(btn);
+	expect(onAdd).not.toHaveBeenCalled();
+	expect(onRemove).not.toHaveBeenCalled();
+});
