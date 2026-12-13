@@ -32,6 +32,12 @@ export interface EmojiReactionsProps {
 	className?: string;
 }
 
+function reactionKey(reaction: AggregatedReaction): string {
+	return reaction.emoji_id > 0
+		? `system:${reaction.emoji_id}`
+		: `remote:${reaction.emoji_name}:${reaction.emoji_url}`;
+}
+
 export function EmojiReactions({
 	reactions,
 	currentUserId,
@@ -80,8 +86,12 @@ export function EmojiReactions({
 	const items = useMemo(
 		() =>
 			reactions.map((reaction) => {
+				const catalogEmoji =
+					reaction.emoji_id > 0
+						? catalog.directory.byKey.get(`system:${reaction.emoji_id}`)
+						: undefined;
 				const emoji: Emoji = {
-					...catalog.directory.byKey.get(`system:${reaction.emoji_id}`),
+					...catalogEmoji,
 					id: reaction.emoji_id,
 					name: reaction.emoji_name,
 					url: reaction.emoji_url,
@@ -89,7 +99,7 @@ export function EmojiReactions({
 				};
 				const name = reaction.emoji_name.replace(/^\[|\]$/g, "");
 				return {
-					id: `system:${reaction.emoji_id}`,
+					id: reactionKey(reaction),
 					name,
 					content: <EmojiContent emoji={emoji} />,
 					count: reaction.count,
@@ -138,8 +148,12 @@ export function EmojiReactions({
 			toast.info("登录后可以回应");
 			return;
 		}
-		const reaction = reactions.find((entry) => `system:${entry.emoji_id}` === key);
+		const reaction = reactions.find((entry) => reactionKey(entry) === key);
 		if (!reaction || disabled) {
+			return;
+		}
+		if (reaction.emoji_id <= 0) {
+			toast.info("来自远端站点的表情暂不支持直接点选");
 			return;
 		}
 		if (reaction.self) {
