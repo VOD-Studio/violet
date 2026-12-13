@@ -7,6 +7,38 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.4](https://github.com/VOD-Studio/violet/compare/v2.34.3...v2.34.4) (2026-12-13)
+
+
+### 新增
+
+* **chat:** 升级聊天联邦媒体交互并完善富媒体体验 ([0051dc1](https://github.com/VOD-Studio/violet/commit/0051dc15aed86b00314bcb9687cce93f93682502))
+* **chat:** 升级适配 Kizuna v0.1.1 图片反应、头像与流式代理 ([44413f2](https://github.com/VOD-Studio/violet/commit/44413f29ae6585c35a8c58218467ae59bd86fed5))
+* **chat:** 支持前端聊天视频发送播放与多图配文画廊渲染 ([202d0c4](https://github.com/VOD-Studio/violet/commit/202d0c465e2f22c464e98bc00b658ec77cb7e18d))
+* **chat:** 支持可拼接表情包连续点选拼接与后台配置 ([92a53aa](https://github.com/VOD-Studio/violet/commit/92a53aaf82d7b5a91d86ebc38a5a958bfcac4947))
+* **chat:** 支持聊天分享音乐弹窗与网易云单曲链接自动卡片 ([e502505](https://github.com/VOD-Studio/violet/commit/e50250521441b924088964e6c27a0cf469f5f853))
+* **chat:** 支持聊天视频消息与联邦多图/视频同步 ([eb55436](https://github.com/VOD-Studio/violet/commit/eb55436caf20c4e31627bdcfef7fd776220a2e15))
+* **emoji:** 支持可拼接行内表情元数据与联邦解析 ([a69d390](https://github.com/VOD-Studio/violet/commit/a69d39083236dd8cbfbb83652423d41db9b8e323))
+* **emoji:** 支持渲染跨站独有图片表情反应 ([6051fd0](https://github.com/VOD-Studio/violet/commit/6051fd0dd755ed4695bb58f849811ebc2664ac9d))
+* **emoji:** 新增前端可拼接表情领域判定与行内渲染 ([c9d0109](https://github.com/VOD-Studio/violet/commit/c9d0109c89ea7c8a665eeea459a52722333e3cee))
+* **music:** 将公开歌单、单曲与搜索接口上提至实体层 ([5ca353c](https://github.com/VOD-Studio/violet/commit/5ca353c0864fe58d751976b6dcd8c02c197a64ef))
+* **music:** 开放公开歌曲搜索接口供聊天分享检索 ([5afd6da](https://github.com/VOD-Studio/violet/commit/5afd6da9096db919219bb0a3d30c9ce8903fd329))
+
+
+### 修复
+
+* **chat:** 保留联邦视频配文中的行内表情媒体 ([94320aa](https://github.com/VOD-Studio/violet/commit/94320aae53ddfcd79439e408936d91dfbff4e6ea))
+* **chat:** 修复当前会话最新消息可见时未读角标残留问题 ([2e0d19e](https://github.com/VOD-Studio/violet/commit/2e0d19e9bfb3cbb1eb4c2dd9e5745231716b5b83))
+* **chat:** 修复推文卡片宽度与图文链接气泡布局 ([1bce449](https://github.com/VOD-Studio/violet/commit/1bce449856ffc9cfede46fe72411841c1c3a58c1))
+* **chat:** 启动期缓存联邦反应表存在性避免热路径额外查询 ([a5f30bb](https://github.com/VOD-Studio/violet/commit/a5f30bb2c62fc78bb4ecc11941da94bc6d8aeba2))
+* **linkpreview:** 补齐环境代理支持并缩短失败退避周期 ([0a1c5fd](https://github.com/VOD-Studio/violet/commit/0a1c5fd43ae9c56c0634002c52f8dbf89ab5b626))
+* **openapi:** 补齐联邦媒体与头像 HEAD 路由契约 ([72e11d5](https://github.com/VOD-Studio/violet/commit/72e11d574118fb170a9fac9b0ef483214821b530))
+
+
+### 重构
+
+* **music-player:** 复用音乐实体层公开查询客户端 ([68c42ad](https://github.com/VOD-Studio/violet/commit/68c42ad3b3cfb6d757f3465df2acca03b25af627))
+
 ## [2.34.3](https://github.com/VOD-Studio/violet/compare/v2.34.2...v2.34.3) (2026-12-12)
 
 
