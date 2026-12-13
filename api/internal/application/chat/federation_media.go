@@ -7,6 +7,7 @@ import (
 	"mime"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	v1 "github.com/VOD-Studio/kizuna/adapter/v1"
@@ -27,7 +28,11 @@ func (s *Service) WithFederationMedia(lookup func(context.Context, uuid.UUID, uu
 	s.federationMedia = lookup
 }
 
-// FederationMediaForMember authorizes an image on the same terms as the chat message it belongs to.
+func (s *Service) WithFederationReactionMedia(lookup func(context.Context, uuid.UUID, uuid.UUID, string) (v1.MediaItem, bool, error)) {
+	s.federationReactionMedia = lookup
+}
+
+// FederationMediaForMember authorizes a message attachment or reaction media on the same terms as the chat message it belongs to.
 func (s *Service) FederationMediaForMember(ctx context.Context, viewer, room, message shared.ID, mediaID string) (v1.MediaItem, error) {
 	if _, err := s.repo.FindByIDForMember(ctx, room, viewer); err != nil {
 		return v1.MediaItem{}, err
@@ -41,6 +46,15 @@ func (s *Service) FederationMediaForMember(ctx context.Context, viewer, room, me
 			if item.MediaID == mediaID {
 				return item, nil
 			}
+		}
+	}
+	if s.federationReactionMedia != nil {
+		item, ok, err := s.federationReactionMedia(ctx, room.UUID(), message.UUID(), mediaID)
+		if err != nil {
+			return v1.MediaItem{}, err
+		}
+		if ok {
+			return item, nil
 		}
 	}
 	return v1.MediaItem{}, shared.NotFound("联邦媒体")
@@ -156,6 +170,20 @@ func ParseFederationAvatarMediaID(address string) (uuid.UUID, bool) {
 		}
 	}
 	return parsed, true
+}
+
+// ParseFederationReactionEmojiMediaID 解析 react-emoji-<positive int32> 形式的反应图片媒体 ID（可带 @domain）。
+func ParseFederationReactionEmojiMediaID(address string) (int32, bool) {
+	id, _, _ := strings.Cut(address, "@")
+	raw, ok := strings.CutPrefix(id, "react-emoji-")
+	if !ok || raw == "" {
+		return 0, false
+	}
+	parsed, err := strconv.ParseInt(raw, 10, 32)
+	if err != nil || parsed <= 0 || strconv.FormatInt(parsed, 10) != raw {
+		return 0, false
+	}
+	return int32(parsed), true
 }
 
 const (

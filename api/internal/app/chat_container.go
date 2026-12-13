@@ -80,6 +80,7 @@ func NewChatContainer(db *gorm.DB, cfg *config.Config, customEmojiSvc *appcustom
 		chatHandler.WithFederation(federation, cfg.Kizuna.LocalURL, cfg.Kizuna.Secret, cfg.Kizuna.Domain)
 		svc.WithFederationRoom(federation.Room)
 		svc.WithFederationMedia(federation.RemoteMedia)
+		svc.WithFederationReactionMedia(federation.RemoteReactionMedia)
 		svc.WithFederationPoll(federation.Poll)
 	}
 	return &ChatContainer{

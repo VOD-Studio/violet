@@ -56,7 +56,8 @@ type Service struct {
 	mediaRefs           domainupload.ReferenceSyncer
 	federationRoom      func(context.Context, uuid.UUID) (v1.Room, error)
 	federationEphemeral func(context.Context, FederationEphemeral)
-	federationMedia     func(context.Context, uuid.UUID, uuid.UUID) ([]v1.MediaItem, error)
+	federationMedia         func(context.Context, uuid.UUID, uuid.UUID) ([]v1.MediaItem, error)
+	federationReactionMedia func(context.Context, uuid.UUID, uuid.UUID, string) (v1.MediaItem, bool, error)
 	federationPoll      func(context.Context, uuid.UUID, uuid.UUID) (*FederationPoll, error)
 }
 

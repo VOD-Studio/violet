@@ -3,6 +3,8 @@ package gorm
 import (
 	"context"
 	"errors"
+	"net/url"
+	"strings"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -112,7 +114,112 @@ func (s *ChatMessageReactionStore) ListByMessages(ctx context.Context, messageID
 			RecentUsers: users,
 		})
 	}
+	if err := s.appendUnmatchedFederatedReactions(ctx, ids, result); err != nil {
+		return nil, err
+	}
 	return result, nil
+}
+
+// appendUnmatchedFederatedReactions 合并对端独有（未命中本站 emojis 表）的活跃联邦表情反应，
+// 若携带 Kizuna v0.1.1 媒体元数据则通过本站同源联邦媒体代理展示图片。
+func (s *ChatMessageReactionStore) appendUnmatchedFederatedReactions(
+	ctx context.Context,
+	ids []uuid.UUID,
+	result map[string][]domainchatreaction.AggregatedReaction,
+) error {
+	if !s.db.Migrator().HasTable("chat_federation_reactions") {
+		return nil
+	}
+	var remoteRows []struct {
+		MessageID      uuid.UUID `gorm:"column:message_id"`
+		ConversationID uuid.UUID `gorm:"column:conversation_id"`
+		Emoji          string    `gorm:"column:emoji"`
+		MediaID        string    `gorm:"column:media_id"`
+		MediaAlt       string    `gorm:"column:media_alt"`
+		UserID         uuid.UUID `gorm:"column:user_id"`
+		UserName       string    `gorm:"column:user_name"`
+	}
+	if err := s.db.WithContext(ctx).
+		Table("chat_federation_reactions fr").
+		Select(`fr.message_id, m.conversation_id, fr.emoji, fr.media_id, fr.media_alt, fr.user_id,
+			COALESCE(NULLIF(u.display_name, ''), u.username) AS user_name`).
+		Joins("JOIN chat_messages m ON m.id = fr.message_id AND m.deleted_at IS NULL").
+		Joins("JOIN users u ON u.id = fr.user_id AND u.deleted_at IS NULL").
+		Where("fr.message_id IN ? AND fr.active = true", ids).
+		Where(`NOT EXISTS (
+			SELECT 1 FROM chat_message_reactions cmr
+			JOIN emojis e ON e.id = cmr.emoji_id
+			WHERE cmr.message_id = fr.message_id AND cmr.user_id = fr.user_id
+			  AND (e.text_content = fr.emoji OR e.name = trim(both ':' from fr.emoji) OR e.name = '[' || trim(both ':' from fr.emoji) || ']')
+		)`).
+		Order("fr.message_id, fr.seq DESC").
+		Scan(&remoteRows).Error; err != nil {
+		return domainshared.Internal("查询联邦消息反应失败", err)
+	}
+	if len(remoteRows) == 0 {
+		return nil
+	}
+	type groupKey struct {
+		messageID uuid.UUID
+		emoji     string
+	}
+	type remoteGroup struct {
+		conversationID uuid.UUID
+		emoji          string
+		mediaID        string
+		mediaAlt       string
+		count          int64
+		recent         []domainchatreaction.RecentUser
+	}
+	groups := make(map[groupKey]*remoteGroup, len(remoteRows))
+	order := make([]groupKey, 0, len(remoteRows))
+	for _, row := range remoteRows {
+		gk := groupKey{messageID: row.MessageID, emoji: row.Emoji}
+		g, ok := groups[gk]
+		if !ok {
+			g = &remoteGroup{
+				conversationID: row.ConversationID,
+				emoji:          row.Emoji,
+				mediaID:        row.MediaID,
+				mediaAlt:       row.MediaAlt,
+			}
+			groups[gk] = g
+			order = append(order, gk)
+		}
+		if g.mediaID == "" && row.MediaID != "" {
+			g.mediaID = row.MediaID
+			g.mediaAlt = row.MediaAlt
+		}
+		g.count++
+		if len(g.recent) < 3 {
+			g.recent = append(g.recent, domainchatreaction.RecentUser{
+				ID:   row.UserID.String(),
+				Name: row.UserName,
+			})
+		}
+	}
+	for _, gk := range order {
+		g := groups[gk]
+		name := strings.TrimSpace(g.mediaAlt)
+		if name == "" {
+			name = g.emoji
+		}
+		emojiURL := ""
+		if g.mediaID != "" {
+			emojiURL = "/api/v1/chat/conversations/" + g.conversationID.String() +
+				"/messages/" + gk.messageID.String() + "/federated-media/" + url.PathEscape(g.mediaID)
+		}
+		key := gk.messageID.String()
+		result[key] = append(result[key], domainchatreaction.AggregatedReaction{
+			EmojiID:     0,
+			EmojiName:   name,
+			EmojiURL:    emojiURL,
+			Count:       g.count,
+			Self:        false,
+			RecentUsers: g.recent,
+		})
+	}
+	return nil
 }
 
 // Add 在消息行锁内幂等添加反应，个人满额时替换最早选择，并校验最终消息表情种类数。

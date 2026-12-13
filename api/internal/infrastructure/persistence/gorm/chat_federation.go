@@ -86,9 +86,14 @@ type federationShadow struct {
 }
 
 func (u federationShadow) record() v1.ShadowUser {
+	avatarMediaID, _ := appchat.ExtractFederationProxyMediaID(u.AvatarURL)
+	if u.FederationAnonymizedAt != nil {
+		avatarMediaID = ""
+	}
 	return v1.ShadowUser{
 		LocalUserID: u.ID.String(), FederationID: u.FederationID, DisplayName: u.DisplayName,
-		AvatarURL: u.AvatarURL, Bio: u.Bio, Anonymized: u.FederationAnonymizedAt != nil, UpdatedAt: u.UpdatedAt.UTC(),
+		AvatarURL: u.AvatarURL, AvatarMediaID: avatarMediaID, Bio: u.Bio,
+		Anonymized: u.FederationAnonymizedAt != nil, UpdatedAt: u.UpdatedAt.UTC(),
 	}
 }
 
@@ -103,9 +108,11 @@ func (r *ChatFederationRepository) UpsertShadow(ctx context.Context, in v1.Upser
 		return v1.ShadowUser{}, invalidFederationInput
 	}
 	avatar := ""
-	// 保留边车传入的原始头像引用（满足 Kizuna Adapter v1 契约）；对外展示时由用户仓储映射为同源代理路径。
+	// 优先保留边车传入的合法 AvatarURL（满足 Kizuna Adapter v1 契约）；若仅提供 AvatarMediaID 则落库为同源代理路径。
 	if _, ok := appchat.ExtractFederationProxyMediaID(in.AvatarURL); ok {
 		avatar = strings.TrimSpace(in.AvatarURL)
+	} else if mediaID := strings.TrimSpace(in.AvatarMediaID); userAddress.MatchString(mediaID) {
+		avatar = appchat.FederatedAvatarProxyURL(mediaID)
 	}
 	id := uuid.New()
 	err := r.db.WithContext(ctx).Exec(`INSERT INTO users (id, username, email, password_hash, federation_id, display_name, avatar_url, bio)

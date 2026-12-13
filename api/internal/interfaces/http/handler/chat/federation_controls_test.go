@@ -256,11 +256,18 @@ func TestProxyFederatedMedia_ForwardsVideoRange(t *testing.T) {
 	const mediaID = "video-1@lxq.info"
 	videoPayload := []byte("0123456789abcdefghij")
 
-	var gotRange string
+	var gotRange, gotAuth, gotMethod string
 	sidecar := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotRange = r.Header.Get("Range")
+		gotAuth = r.Header.Get("Authorization")
+		gotMethod = r.Method
 		w.Header().Set("Content-Type", "video/mp4")
 		w.Header().Set("Accept-Ranges", "bytes")
+		if r.Method == http.MethodHead {
+			w.Header().Set("Content-Length", "20")
+			w.WriteHeader(http.StatusOK)
+			return
+		}
 		w.Header().Set("Content-Range", "bytes 0-9/20")
 		w.WriteHeader(http.StatusPartialContent)
 		_, _ = w.Write(videoPayload[:10])
@@ -275,10 +282,19 @@ func TestProxyFederatedMedia_ForwardsVideoRange(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.proxyFederatedMedia(rec, req, mediaID, "private, no-store", true)
 
+	require.Equal(t, "Bearer "+secret, gotAuth)
+	require.Equal(t, http.MethodGet, gotMethod)
 	require.Equal(t, "bytes=0-9", gotRange)
 	require.Equal(t, http.StatusPartialContent, rec.Code)
 	require.Equal(t, "video/mp4", rec.Header().Get("Content-Type"))
 	require.Equal(t, "bytes", rec.Header().Get("Accept-Ranges"))
 	require.Equal(t, "bytes 0-9/20", rec.Header().Get("Content-Range"))
 	require.Equal(t, videoPayload[:10], rec.Body.Bytes())
+
+	headReq := httptest.NewRequest(http.MethodHead, "/federated-media", nil)
+	headRec := httptest.NewRecorder()
+	handler.proxyFederatedMedia(headRec, headReq, mediaID, "private, no-store", true)
+	require.Equal(t, http.MethodHead, gotMethod)
+	require.Equal(t, http.StatusOK, headRec.Code)
+	require.Empty(t, headRec.Body.Bytes())
 }

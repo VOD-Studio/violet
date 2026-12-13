@@ -110,4 +110,12 @@ func TestFederationMediaMIMEAndLimits(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, dtos, 1)
 	require.Equal(t, domainchat.MessageVideo, federatedMediaMessageType(dtos))
+
+	emojiID, ok := ParseFederationReactionEmojiMediaID("react-emoji-42@xunrua.top")
+	require.True(t, ok)
+	require.Equal(t, int32(42), emojiID)
+	_, ok = ParseFederationReactionEmojiMediaID("react-emoji-0")
+	require.False(t, ok)
+	_, ok = ParseFederationReactionEmojiMediaID("react-emoji-abc")
+	require.False(t, ok)
 }

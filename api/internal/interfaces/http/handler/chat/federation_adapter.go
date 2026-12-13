@@ -50,6 +50,7 @@ func FederationAdapter(repo appchat.FederationStore, secret, uploadDir string, p
 			return repo.Outbox(req.Context(), after, limit, time.Duration(max(0, min(wait, 30)))*time.Second)
 		}))
 		r.Get("/media/{mediaID}", adapterMedia(repo, uploadDir))
+		r.Head("/media/{mediaID}", adapterMedia(repo, uploadDir))
 		r.Put("/shadow-users", adapterInput(func(req *http.Request, in v1.UpsertShadowUserRequest) (v1.ShadowUser, error) {
 			return repo.UpsertShadow(req.Context(), in)
 		}))

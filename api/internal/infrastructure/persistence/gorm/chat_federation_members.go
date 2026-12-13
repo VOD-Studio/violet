@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	appchat "violet-api/internal/application/chat"
 	chat "violet-api/internal/domain/chat"
 	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
@@ -149,6 +150,12 @@ func (r *ChatFederationRepository) Reaction(ctx context.Context, room uuid.UUID,
 	if in.Emoji == "" || len(in.Emoji) > 200 || in.Seq <= 0 || (in.Action != v1.ReactionActionAdd && in.Action != v1.ReactionActionRemove) {
 		return result, nil, invalidFederationInput
 	}
+	var mediaID, mediaMIME, mediaAlt string
+	if in.Media != nil && userAddress.MatchString(in.Media.MediaID) && appchat.FederationImageMIME(in.Media.MimeType) {
+		mediaID = in.Media.MediaID
+		mediaMIME = appchat.NormalizeFederationMIME(in.Media.MimeType)
+		mediaAlt = shortText(strings.TrimSpace(in.Media.Alt), 100)
+	}
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if _, err := withFederationRoom(tx, room, true); err != nil {
 			return err
@@ -173,15 +180,25 @@ func (r *ChatFederationRepository) Reaction(ctx context.Context, room uuid.UUID,
 				return err
 			}
 			active := in.Action == v1.ReactionActionAdd
-			saved := tx.Exec(`INSERT INTO chat_federation_reactions (message_id, user_id, emoji, active, seq) VALUES (?, ?, ?, ?, ?)
-				ON CONFLICT (message_id, user_id, emoji) DO UPDATE SET active = EXCLUDED.active, seq = EXCLUDED.seq
-				WHERE chat_federation_reactions.seq < EXCLUDED.seq`, record.LocalMessageID, user, in.Emoji, active, in.Seq)
+			saved := tx.Exec(`INSERT INTO chat_federation_reactions (message_id, user_id, emoji, active, seq, media_id, media_mime_type, media_alt)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+				ON CONFLICT (message_id, user_id, emoji) DO UPDATE SET
+					active = EXCLUDED.active,
+					seq = EXCLUDED.seq,
+					media_id = CASE WHEN EXCLUDED.media_id <> '' THEN EXCLUDED.media_id ELSE chat_federation_reactions.media_id END,
+					media_mime_type = CASE WHEN EXCLUDED.media_id <> '' THEN EXCLUDED.media_mime_type ELSE chat_federation_reactions.media_mime_type END,
+					media_alt = CASE WHEN EXCLUDED.media_id <> '' THEN EXCLUDED.media_alt ELSE chat_federation_reactions.media_alt END
+				WHERE chat_federation_reactions.seq < EXCLUDED.seq`,
+				record.LocalMessageID, user, in.Emoji, active, in.Seq, mediaID, mediaMIME, mediaAlt)
 			if saved.Error != nil {
 				return saved.Error
 			}
 			if saved.RowsAffected > 0 {
 				var emoji struct{ ID int32 }
-				err := tx.Table("emojis").Select("id").Where("text_content = ? OR name = ?", in.Emoji, strings.Trim(in.Emoji, ":")).Order("id").Take(&emoji).Error
+				trimmed := strings.Trim(in.Emoji, ":")
+				err := tx.Table("emojis").Select("id").
+					Where("text_content = ? OR name IN ?", in.Emoji, []string{trimmed, "[" + trimmed + "]"}).
+					Order("id").Take(&emoji).Error
 				if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 					return err
 				}
@@ -201,7 +218,30 @@ func (r *ChatFederationRepository) Reaction(ctx context.Context, room uuid.UUID,
 				}
 			}
 		}
-		return tx.Table("chat_federation_reactions").Where("message_id = ? AND user_id = ? AND emoji = ?", record.LocalMessageID, user, in.Emoji).Pluck("active", &result.Active).Error
+		var stored struct {
+			Active        bool
+			MediaID       string
+			MediaMimeType string
+			MediaAlt      string
+		}
+		if err := tx.Table("chat_federation_reactions").
+			Select("active, media_id, media_mime_type, media_alt").
+			Where("message_id = ? AND user_id = ? AND emoji = ?", record.LocalMessageID, user, in.Emoji).
+			Take(&stored).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil
+			}
+			return err
+		}
+		result.Active = stored.Active
+		if stored.MediaID != "" && stored.MediaMimeType != "" {
+			result.Media = &v1.ReactionMedia{
+				MediaID:  stored.MediaID,
+				MimeType: stored.MediaMimeType,
+				Alt:      stored.MediaAlt,
+			}
+		}
+		return nil
 	})
 	return result, events, err
 }

@@ -126,20 +126,39 @@ func (h *Handler) serveFederatedAvatar(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) proxyFederatedMedia(w http.ResponseWriter, r *http.Request, mediaID, cacheControl string, allowVideo bool) {
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, h.federation.mediaURL(mediaID, time.Now()), nil)
+	method := http.MethodGet
+	if r.Method == http.MethodHead {
+		method = http.MethodHead
+	}
+	req, err := http.NewRequestWithContext(r.Context(), method, h.federation.mediaURL(mediaID, time.Now()), nil)
 	if err != nil {
 		http.Error(w, "联邦媒体暂不可用", http.StatusBadGateway)
 		return
 	}
+	// Kizuna v0.1.1 支持 Bearer 鉴权访问 /local/v1/media/{mediaID}，同时保留签名查询串兼容 v0.1.0 边车。
+	if h.federation.secret != "" {
+		req.Header.Set("Authorization", "Bearer "+h.federation.secret)
+	}
 	if rangeHeader := strings.TrimSpace(r.Header.Get("Range")); rangeHeader != "" && allowVideo {
 		req.Header.Set("Range", rangeHeader)
 	}
-	res, err := h.federation.client.Do(req)
+	client := h.federation.mediaClient
+	if client == nil {
+		client = h.federation.client
+	}
+	res, err := client.Do(req)
 	if err != nil {
 		http.Error(w, "联邦媒体暂不可用", http.StatusBadGateway)
 		return
 	}
 	defer res.Body.Close()
+	if allowVideo && res.StatusCode == http.StatusRequestedRangeNotSatisfiable {
+		if contentRange := res.Header.Get("Content-Range"); contentRange != "" {
+			w.Header().Set("Content-Range", contentRange)
+		}
+		w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+		return
+	}
 	contentType, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
 	contentType = appchat.NormalizeFederationMIME(contentType)
 	allowed := appchat.FederationImageMIME(contentType) || (allowVideo && appchat.FederationVideoMIME(contentType))
@@ -162,6 +181,9 @@ func (h *Handler) proxyFederatedMedia(w http.ResponseWriter, r *http.Request, me
 		w.Header().Set("Content-Length", strconv.FormatInt(res.ContentLength, 10))
 	}
 	w.WriteHeader(res.StatusCode)
+	if method == http.MethodHead {
+		return
+	}
 	_, _ = io.Copy(w, io.LimitReader(res.Body, limit))
 }
 

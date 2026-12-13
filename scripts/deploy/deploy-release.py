@@ -192,6 +192,9 @@ class Deployment:
     ]
     KIZUNA_MEDIA_MAX_FILE_BYTES = 52428800
     KIZUNA_MEDIA_MAX_CACHE_BYTES = 268435456
+    KIZUNA_MEDIA_CACHE_DIR = "/var/lib/kizuna/media-cache"
+    KIZUNA_MEDIA_FETCH_TIMEOUT = "5m"
+    KIZUNA_PROFILE_REFRESH_TTL = "6h"
 
     def prepare_kizuna_config(self, domain):
         if len(domain) > 253 or not all(DOMAIN_LABEL.fullmatch(label) for label in domain.split(".")):
@@ -212,10 +215,13 @@ class Deployment:
                 "storage": {"path": "/var/lib/kizuna/kizuna.db",
                             "snapshot": {"dir": "/var/lib/kizuna/snapshots", "interval": "6h", "keep": 8}},
                 "keys": {"file": "/var/lib/kizuna/keys.json"},
+                "tuning": {"profile_refresh_ttl": self.KIZUNA_PROFILE_REFRESH_TTL},
                 "media": {
                     "allowed_mime": list(self.KIZUNA_MEDIA_ALLOWED_MIME),
                     "max_file_bytes": self.KIZUNA_MEDIA_MAX_FILE_BYTES,
                     "max_cache_bytes": self.KIZUNA_MEDIA_MAX_CACHE_BYTES,
+                    "cache_dir": self.KIZUNA_MEDIA_CACHE_DIR,
+                    "fetch_timeout": self.KIZUNA_MEDIA_FETCH_TIMEOUT,
                 },
             })
         else:
@@ -235,8 +241,19 @@ class Deployment:
             if int(media.get("max_cache_bytes") or 0) < self.KIZUNA_MEDIA_MAX_CACHE_BYTES:
                 media["max_cache_bytes"] = self.KIZUNA_MEDIA_MAX_CACHE_BYTES
                 changed = True
+            if not media.get("cache_dir"):
+                media["cache_dir"] = self.KIZUNA_MEDIA_CACHE_DIR
+                changed = True
+            if not media.get("fetch_timeout"):
+                media["fetch_timeout"] = self.KIZUNA_MEDIA_FETCH_TIMEOUT
+                changed = True
+            tuning = dict(existing.get("tuning") or {})
+            if not tuning.get("profile_refresh_ttl"):
+                tuning["profile_refresh_ttl"] = self.KIZUNA_PROFILE_REFRESH_TTL
+                changed = True
             if changed:
                 existing["media"] = media
+                existing["tuning"] = tuning
                 write_json(config, existing)
         config.chmod(0o644)
 
