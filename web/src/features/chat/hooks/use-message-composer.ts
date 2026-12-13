@@ -1,6 +1,7 @@
 import { toEmojiToken } from "@entities/emoji/model/token";
 import type { Emoji } from "@entities/emoji/model/types";
 import { useChunkedUpload } from "@entities/media/hooks/use-chunked-upload";
+import type { MusicSong } from "@entities/music/model/types";
 import { useMyCustomEmojis } from "@features/customemoji/api/queries";
 import { createImageUploadTask, type ImageUploadReference } from "@shared/lib/image-upload-task";
 import { mentionTokenPattern } from "@shared/lib/mention-token";
@@ -22,7 +23,13 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { useChatMembers, useSendChatMessage } from "../api/queries";
-import type { ChatMessage, ChatUser, ConversationKind, SendMessageInput } from "../model/types";
+import type {
+	ChatMessage,
+	ChatUser,
+	ConversationKind,
+	MusicShare,
+	SendMessageInput,
+} from "../model/types";
 import { useChatDraftField } from "./use-chat-draft";
 import { type UseComposerCommandsReturn, useComposerCommands } from "./use-composer-commands";
 import { useMentionCandidates } from "./use-mention-candidates";
@@ -70,6 +77,7 @@ export interface UseMessageComposerReturn {
 	onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
 	sendMessage: () => void;
 	sendVideo: (file: File) => void;
+	sendMusicShare: (song: MusicSong, caption?: string) => void;
 	sendInstantEmoji: (emoji: Emoji) => void;
 }
 
@@ -320,6 +328,52 @@ export function useMessageComposer({
 		onMessageSent?.();
 		richInputRef.current?.focus();
 	};
+	const sendMusicShare = (song: MusicSong, caption?: string) => {
+		const senderDraft: ChatUser = currentUser ?? {
+			id: currentUserID,
+			username: "",
+			display_name: "我",
+			avatar_url: "",
+		};
+		const replyDraft =
+			replyTarget && replyTarget.type !== "system"
+				? {
+						id: replyTarget.id,
+						sender: replyTarget.sender,
+						type: replyTarget.type,
+						content: replyTarget.content,
+						media: replyTarget.media?.[0],
+						is_deleted: replyTarget.is_deleted,
+					}
+				: undefined;
+		const trimmedCaption = caption?.trim() ?? "";
+		const musicShare: MusicShare = {
+			track_id: song.id,
+			title: song.name,
+			artists: (song.artists ?? []).map((artist) => artist.name).filter(Boolean),
+			duration_ms: song.duration_ms ?? 0,
+			cover_url: song.album?.cover_url ?? "",
+		};
+		void send.mutateAsync({
+			id: conversationID,
+			input: {
+				type: "music_share",
+				music_track_id: song.id,
+				...(trimmedCaption ? { content: trimmedCaption } : {}),
+				...(replyTarget ? { reply_to_id: replyTarget.id } : {}),
+			},
+			idempotencyKey: crypto.randomUUID(),
+			images: [],
+			draft: {
+				sender: senderDraft,
+				reply_to: replyDraft,
+				music_share: musicShare,
+			},
+		});
+		onCancelReply();
+		onMessageSent?.();
+		richInputRef.current?.focus();
+	};
 	const sendInstantEmoji = (emoji: Emoji) => {
 		const token = toEmojiToken(emoji);
 		if (!token) {
@@ -405,6 +459,7 @@ export function useMessageComposer({
 		onKeyDown,
 		sendMessage,
 		sendVideo,
+		sendMusicShare,
 		sendInstantEmoji,
 	};
 }

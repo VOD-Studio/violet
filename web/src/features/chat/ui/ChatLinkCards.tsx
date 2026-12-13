@@ -1,17 +1,23 @@
 import { useGitHubRepo } from "@entities/github/api/queries";
 import { LinkPreviews } from "@entities/link-preview/ui/LinkPreviews";
+import { getPublicSong } from "@entities/music/api/client";
+import { musicKeys } from "@entities/music/api/keys";
 import { useExternalTweet } from "@entities/tweet/api/external";
 import { ExternalTweetCard } from "@entities/tweet/ui/ExternalTweetCard";
 import { GitHubProjectReference } from "@shared/ui/article-embeds/GitHubProjectReference";
+import { useQuery } from "@tanstack/react-query";
 import { LinkCard } from "@violet/ui";
 import { cn } from "cn";
 import type { ReactNode } from "react";
 import type { ChatLink } from "../lib/chat-links";
+import type { MusicShare } from "../model/types";
 import { ChatLinkContextMenu } from "./ChatLinkContextMenu";
+import { MusicShareCard } from "./MusicShareCard";
 
 const CARD_WIDTH_CLASS: Record<ChatLink["kind"], string> = {
 	tweet: "w-112",
 	github: "w-96",
+	music: "w-70",
 	web: "w-80",
 };
 
@@ -52,6 +58,24 @@ function TweetLinkCard({ link }: { link: Extract<ChatLink, { kind: "tweet" }> })
 	return <ExternalTweetCard tweet={query.data} />;
 }
 
+function MusicLinkCard({ link }: { link: Extract<ChatLink, { kind: "music" }> }) {
+	const query = useQuery({
+		queryKey: musicKeys.song(link.trackID),
+		queryFn: ({ signal }) => getPublicSong(link.trackID, signal),
+		retry: false,
+		staleTime: 10 * 60_000,
+	});
+	if (!query.data) return <PreviewState link={link} pending={query.isPending} />;
+	const song: MusicShare = {
+		track_id: query.data.id,
+		title: query.data.name,
+		artists: (query.data.artists ?? []).map((artist) => artist.name).filter(Boolean),
+		duration_ms: query.data.duration_ms ?? 0,
+		cover_url: query.data.album?.cover_url ?? "",
+	};
+	return <MusicShareCard song={song} />;
+}
+
 export interface ChatLinkCardsProps {
 	links: ChatLink[];
 	/** 独立（无气泡）展示时决定靠左还是靠右对齐。 */
@@ -77,6 +101,8 @@ export function ChatLinkCards({ links, mine = false, inBubble = false }: ChatLin
 					card = <GitHubLinkCard link={link} />;
 				} else if (link.kind === "tweet") {
 					card = <TweetLinkCard link={link} />;
+				} else if (link.kind === "music") {
+					card = <MusicLinkCard link={link} />;
 				} else {
 					card = <LinkPreviews urls={[link.href]} compact />;
 				}

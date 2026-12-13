@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyChatLink, parseChatLinks } from "../chat-links";
+import { classifyChatLink, extractNeteaseSongID, parseChatLinks } from "../chat-links";
 
 describe("parseChatLinks", () => {
 	it.each([
@@ -99,6 +99,8 @@ describe("parseChatLinks", () => {
 			"https://x.com/jack",
 			"https://x.com/jack/status/nope",
 			"https://github.com/VOD-Studio",
+			"https://music.163.com/playlist?id=347230",
+			"https://music.163.com.evil.com/song?id=347230",
 		]) {
 			expect(classifyChatLink(url)?.kind).toBe("web");
 		}
@@ -110,5 +112,33 @@ describe("parseChatLinks", () => {
 		]) {
 			expect(classifyChatLink(url)).toBeNull();
 		}
+	});
+
+	it("识别网易云单曲链接（常规路径、哈希路由与移动端路径）并按 trackID 去重", () => {
+		expect(extractNeteaseSongID("https://music.163.com/song?id=347230")).toBe("347230");
+		expect(extractNeteaseSongID("https://music.163.com/#/song?id=347230&userid=99")).toBe(
+			"347230",
+		);
+		expect(extractNeteaseSongID("https://y.music.163.com/m/song?id=347230")).toBe("347230");
+		expect(extractNeteaseSongID("https://y.music.163.com/m/song/347230")).toBe("347230");
+		expect(extractNeteaseSongID("https://music.163.com/#/playlist?id=347230")).toBeNull();
+
+		const { links, linkOnly, displayContent } = parseChatLinks(
+			[
+				"听听这首",
+				"https://music.163.com/#/song?id=347230&userid=1",
+				"https://y.music.163.com/m/song?id=347230",
+			].join("\n"),
+		);
+		expect(linkOnly).toBe(false);
+		expect(displayContent).toBe("听听这首");
+		expect(links).toEqual([
+			{
+				kind: "music",
+				href: "https://music.163.com/#/song?id=347230&userid=1",
+				trackID: "347230",
+				key: "https://music.163.com/song?id=347230",
+			},
+		]);
 	});
 });

@@ -734,4 +734,39 @@ it("文字与链接混发时卡片置入气泡并隐藏裸 URL，纯多链接无
 	expect(container.querySelector('[data-chat-link-kind="tweet"]')?.className).toContain("w-112");
 	expect(container.querySelector('[data-chat-link-kind="github"]')?.className).toContain("w-96");
 	expect(container.querySelector('[data-chat-link-kind="web"]')?.className).toContain("w-80");
+
+	client.setQueryData(["music", "song", "347230"], {
+		id: "347230",
+		name: "雨の日",
+		artists: [{ id: "1", name: "歌手 A" }],
+		album: { id: "2", name: "雨专辑", cover_url: "https://example.com/cover.jpg" },
+		duration_ms: 297000,
+	});
+	const federatedMusic: ChatMessage = {
+		...imageMessage("[分享歌曲] 雨の日 - 歌手 A\nhttps://music.163.com/song?id=347230"),
+		type: "text",
+		media: undefined,
+	};
+	rerender(
+		<QueryClientProvider client={client}>
+			<MessageBubble
+				animateIn={false}
+				conversationKind="direct"
+				currentUserID="u_1"
+				emoteMap={{}}
+				highlighted={false}
+				message={federatedMusic}
+				messageRef={() => {}}
+				onImage={() => {}}
+				showSender
+				showSenderName
+			/>
+		</QueryClientProvider>,
+	);
+	const musicBubble = container.querySelector("[data-chat-bubble]");
+	expect(musicBubble).not.toBeNull();
+	expect(musicBubble?.textContent).toContain("[分享歌曲] 雨の日 - 歌手 A");
+	expect(musicBubble?.textContent).not.toContain("https://music.163.com/song?id=347230");
+	expect(musicBubble?.querySelector('[data-chat-link-kind="music"]')).not.toBeNull();
+	expect(screen.getByRole("group", { name: "歌曲：雨の日 - 歌手 A" })).toBeTruthy();
 });

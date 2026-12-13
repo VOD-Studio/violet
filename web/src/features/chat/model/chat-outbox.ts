@@ -12,7 +12,10 @@ export interface ChatSendRequest {
 	id: string;
 	input: SendMessageInput;
 	idempotencyKey: string;
-	draft: Pick<ChatMessage, "sender" | "reply_to" | "shared_tweet" | "custom_emote" | "mentions">;
+	draft: Pick<
+		ChatMessage,
+		"sender" | "reply_to" | "shared_tweet" | "music_share" | "custom_emote" | "mentions"
+	>;
 	images?: ImageUploadReference[];
 	/** 若存在，则等待前置消息发送流程落定后再提交消息，用于多图单独发送保序。 */
 	after?: Promise<unknown>;

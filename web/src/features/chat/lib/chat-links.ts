@@ -10,6 +10,7 @@ import { remarkChatInline } from "./chat-markdown";
 export type ChatLink =
 	| { kind: "github"; href: string; key: string; repo: string }
 	| { kind: "tweet"; href: string; key: string; sourceID: string }
+	| { kind: "music"; href: string; key: string; trackID: string }
 	| { kind: "web"; href: string; key: string };
 
 const chatParser = unified().use(remarkParse).use(remarkChatInline);
@@ -25,8 +26,51 @@ const tweetHosts: Record<string, true> = {
 const tweetPath =
 	/^\/(?:[A-Za-z0-9_]{1,15}\/status|i\/status|i\/web\/status)\/([1-9][0-9]{0,19})(?:\/(?:photo|video)\/[1-9][0-9]*)?\/?$/;
 const repoPath = /^\/([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9_.-]{1,100})\/?$/;
+const musicHosts: Record<string, true> = {
+	"music.163.com": true,
+	"www.music.163.com": true,
+	"m.music.163.com": true,
+	"y.music.163.com": true,
+};
+const neteaseSongIDPattern = /^[1-9][0-9]{0,19}$/;
 
-/** 仅识别 HTTP(S) 链接；推文别名及仓库大小写共享卡片。 */
+function extractSongIDFromRoute(pathname: string, search: string): string | null {
+	const pathMatch = /^\/(?:m\/)?song\/([1-9][0-9]{0,19})\/?$/i.exec(pathname);
+	if (pathMatch) return pathMatch[1];
+	if (/^\/(?:m\/)?song\/?$/i.test(pathname)) {
+		const id = new URLSearchParams(search).get("id")?.trim() ?? "";
+		if (neteaseSongIDPattern.test(id)) return id;
+	}
+	return null;
+}
+
+/** 从网易云单曲链接提取歌曲 ID；支持常规路径与 `#/song?id=` 哈希路由。 */
+export function extractNeteaseSongID(raw: string): string | null {
+	const trimmed = raw.trim();
+	if (!/^https?:\/\//i.test(trimmed)) return null;
+	if (!normalizeLinkUrl(trimmed)) return null;
+	let parsed: URL;
+	try {
+		parsed = new URL(trimmed);
+	} catch {
+		return null;
+	}
+	if (parsed.port || !musicHosts[parsed.hostname.toLowerCase()]) return null;
+
+	const direct = extractSongIDFromRoute(parsed.pathname, parsed.search);
+	if (direct) return direct;
+
+	if (parsed.hash.startsWith("#/")) {
+		const hashRoute = parsed.hash.slice(1);
+		const queryIndex = hashRoute.indexOf("?");
+		const hashPath = queryIndex >= 0 ? hashRoute.slice(0, queryIndex) : hashRoute;
+		const hashSearch = queryIndex >= 0 ? hashRoute.slice(queryIndex) : "";
+		return extractSongIDFromRoute(hashPath, hashSearch);
+	}
+	return null;
+}
+
+/** 仅识别 HTTP(S) 链接；推文别名、网易云单曲链接及仓库大小写共享卡片。 */
 export function classifyChatLink(href: string): ChatLink | null {
 	if (!/^https?:\/\//i.test(href)) return null;
 	const normalized = normalizeLinkUrl(href);
@@ -48,6 +92,15 @@ export function classifyChatLink(href: string): ChatLink | null {
 			const repo = `${match[1]}/${match[2]}`;
 			return { kind: "github", href, repo, key: `https://github.com/${repo.toLowerCase()}` };
 		}
+	}
+	const trackID = extractNeteaseSongID(href);
+	if (trackID) {
+		return {
+			kind: "music",
+			href,
+			trackID,
+			key: `https://music.163.com/song?id=${trackID}`,
+		};
 	}
 	return { kind: "web", href, key: normalized };
 }
