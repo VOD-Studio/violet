@@ -4,6 +4,7 @@
  * 回归：图片消息正文保留 ![img:id] 占位符，气泡渲染端把占位符还原为内联图片，
  * 实现与输入框一致的图文环绕；旧格式纯文字说明兼容前置渲染。
  */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -655,4 +656,82 @@ it("带配文的合并多图保留 PhotoStack 画廊并在下方展示配文，�
 	expect(screen.getByText("快看这段视频")).toBeTruthy();
 	fireEvent.click(screen.getByRole("button", { name: "放大查看视频" }));
 	expect(onVideo).toHaveBeenCalledWith(videoMedia, expect.any(HTMLElement));
+});
+
+it("文字与链接混发时卡片置入气泡并隐藏裸 URL，纯多链接无气泡且推文卡具备定宽", () => {
+	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	client.setQueryData(["external-tweets", "2131630131819217303"], {
+		id: "ext-1",
+		source_id: "2131630131819217303",
+		canonical_url: "https://x.com/i/status/2131630131819217303",
+		availability: "unavailable",
+	});
+	client.setQueryData(["github-repo", "VOD-Studio/violet"], {
+		description: "Violet blog platform",
+		language: "TypeScript",
+		stars: 100,
+		forks: 10,
+	});
+	client.setQueryData(["link-previews", "https://example.com/"], {
+		url: "https://example.com/",
+		card: { title: "Example", description: "Demo site", site_name: "example.com" },
+		pending: false,
+	});
+
+	const tweetUrl = "https://x.com/StudioNoGimmick/status/2131630131819217303?s=20";
+	const mixed: ChatMessage = {
+		...imageMessage(`${tweetUrl}\n试试能解析吗`),
+		type: "text",
+		media: undefined,
+	};
+	const { container, rerender } = render(
+		<QueryClientProvider client={client}>
+			<MessageBubble
+				animateIn={false}
+				conversationKind="direct"
+				currentUserID="u_1"
+				emoteMap={{}}
+				highlighted={false}
+				message={mixed}
+				messageRef={() => {}}
+				onImage={() => {}}
+				showSender
+				showSenderName
+			/>
+		</QueryClientProvider>,
+	);
+	const bubble = container.querySelector("[data-chat-bubble]");
+	expect(bubble).not.toBeNull();
+	expect(bubble?.textContent).toContain("试试能解析吗");
+	expect(bubble?.textContent).not.toContain(tweetUrl);
+	const tweetCardWrap = bubble?.querySelector('[data-chat-link-kind="tweet"]');
+	expect(tweetCardWrap).not.toBeNull();
+	expect(tweetCardWrap?.className).toContain("w-112");
+
+	const multiLinksOnly: ChatMessage = {
+		...imageMessage(`${tweetUrl}\nhttps://github.com/VOD-Studio/violet\nhttps://example.com`),
+		type: "text",
+		media: undefined,
+	};
+	rerender(
+		<QueryClientProvider client={client}>
+			<MessageBubble
+				animateIn={false}
+				conversationKind="direct"
+				currentUserID="u_1"
+				emoteMap={{}}
+				highlighted={false}
+				message={multiLinksOnly}
+				messageRef={() => {}}
+				onImage={() => {}}
+				showSender
+				showSenderName
+			/>
+		</QueryClientProvider>,
+	);
+	expect(container.querySelector("[data-chat-bubble]")).toBeNull();
+	expect(container.querySelector('[data-chat-link-cards="standalone"]')).not.toBeNull();
+	expect(container.querySelector('[data-chat-link-kind="tweet"]')?.className).toContain("w-112");
+	expect(container.querySelector('[data-chat-link-kind="github"]')?.className).toContain("w-96");
+	expect(container.querySelector('[data-chat-link-kind="web"]')?.className).toContain("w-80");
 });

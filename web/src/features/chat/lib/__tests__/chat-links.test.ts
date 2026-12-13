@@ -58,6 +58,8 @@ describe("parseChatLinks", () => {
 	it.each([
 		["https://github.com/VOD-Studio/violet", true],
 		["https://x.com/jack/status/20\n\nhttps://example.com/page", true],
+		["https://x.com/jack/status/20\nhttps://example.com/page", true],
+		["https://x.com/jack/status/20  \nhttps://example.com/page", true],
 		["<https://example.com/page>", true],
 		["https://example.com/page\n<ftp://example.com/file>", false],
 		["请看 https://example.com/page", false],
@@ -69,6 +71,26 @@ describe("parseChatLinks", () => {
 		[" \n ", false],
 	])("只隐藏没有正文含义的 URL：%s", (content, linkOnly) => {
 		expect(parseChatLinks(content).linkOnly).toBe(linkOnly);
+	});
+
+	it("文字与裸链接混发时从 displayContent 剥离裸 URL，保留正文、命名链接与代码", () => {
+		expect(
+			parseChatLinks(
+				"https://x.com/StudioNoGimmick/status/2131630131819217303?s=20\n试试能解析吗",
+			).displayContent,
+		).toBe("试试能解析吗");
+		expect(parseChatLinks("第一行\nhttps://example.com/page\n第二行").displayContent).toBe(
+			"第一行\n第二行",
+		);
+		expect(parseChatLinks("看这个 https://example.com/page 很不错").displayContent).toBe(
+			"看这个 很不错",
+		);
+		expect(parseChatLinks("请看 [文档](https://example.com/doc)").displayContent).toBe(
+			"请看 [文档](https://example.com/doc)",
+		);
+		expect(parseChatLinks("示例 `https://example.com/code`").displayContent).toBe(
+			"示例 `https://example.com/code`",
+		);
 	});
 
 	it("不把伪造主机、作者页、错误推文路径当成真实推文", () => {

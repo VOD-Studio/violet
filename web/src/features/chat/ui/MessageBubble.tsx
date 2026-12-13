@@ -330,6 +330,7 @@ export function MessageBubble({
 												onImage={onImage}
 												separateLinkCards={linkPreview}
 											/>
+											<ChatLinkCards links={linkPreview.links} inBubble />
 										</BubbleShell>
 									) : undefined
 								}
@@ -337,7 +338,26 @@ export function MessageBubble({
 								onGalleryOpen={onImages}
 								onVideo={onVideo}
 							/>
-						) : message.type === "text" && linkPreview.linkOnly && !reply ? null : (
+						) : message.type === "text" && linkPreview.linkOnly ? (
+							<div
+								className={cn(
+									"flex min-w-0 max-w-full flex-col",
+									mine ? "items-end" : "items-start",
+								)}
+							>
+								{reply && (
+									<div
+										className={cn(
+											"mb-1.5 max-w-64 rounded-xl border border-border/60 bg-muted/65 px-2.5 py-1.5 text-sm sm:max-w-72",
+											mine ? "self-end" : "self-start",
+										)}
+									>
+										{reply}
+									</div>
+								)}
+								<ChatLinkCards links={linkPreview.links} mine={mine} />
+							</div>
+						) : (
 							<BubbleShell
 								mine={mine}
 								themeId={appearance.bubble_theme_id}
@@ -346,6 +366,7 @@ export function MessageBubble({
 							>
 								{reply}
 								{content}
+								<ChatLinkCards links={linkPreview.links} inBubble />
 								{message.type === "music_share" && message.music_share && (
 									<div className={cn(message.content && "mt-2")}>
 										<MusicShareCard song={message.music_share} />
@@ -364,9 +385,6 @@ export function MessageBubble({
 									</div>
 								)}
 							</BubbleShell>
-						)}
-						{!editing && !message.is_deleted && !isBotReply && !message.poll && (
-							<ChatLinkCards links={linkPreview.links} />
 						)}
 					</div>
 				</div>

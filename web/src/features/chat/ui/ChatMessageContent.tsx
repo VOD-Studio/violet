@@ -275,7 +275,7 @@ export function ChatMessageContent({
 	variant = "chat",
 	separateLinkCards,
 }: ChatMessageContentProps) {
-	const { links, linkOnly } = useMemo(
+	const { links, linkOnly, displayContent } = useMemo(
 		() => separateLinkCards ?? parseChatLinks(content, variant),
 		[content, variant, separateLinkCards],
 	);
@@ -332,20 +332,24 @@ export function ChatMessageContent({
 			},
 		};
 	}, [inlineMedia, onImage, variant]);
+	const hasTextBody = !linkOnly && displayContent !== "";
+	if (separateLinkCards && !hasTextBody) {
+		return null;
+	}
 	// min-w-0：本体是气泡（flex 容器）的子项，代码块的 min-content 撑不小，
 	// 不解除自动最小尺寸就会把气泡顶宽，而不是让代码块自己横向滚动。
 	return (
 		<div className={cn("min-w-0", className)}>
-			{!linkOnly && (
+			{hasTextBody && (
 				<ReactMarkdown
 					remarkPlugins={variant === "bot" ? BOT_REMARK_PLUGINS : REMARK_PLUGINS}
 					rehypePlugins={rehypePlugins}
 					components={components}
 				>
-					{content}
+					{displayContent}
 				</ReactMarkdown>
 			)}
-			{!separateLinkCards && <ChatLinkCards links={links} />}
+			{!separateLinkCards && <ChatLinkCards links={links} inBubble={!linkOnly} />}
 		</div>
 	);
 }

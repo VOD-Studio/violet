@@ -4,9 +4,16 @@ import { useExternalTweet } from "@entities/tweet/api/external";
 import { ExternalTweetCard } from "@entities/tweet/ui/ExternalTweetCard";
 import { GitHubProjectReference } from "@shared/ui/article-embeds/GitHubProjectReference";
 import { LinkCard } from "@violet/ui";
+import { cn } from "cn";
 import type { ReactNode } from "react";
 import type { ChatLink } from "../lib/chat-links";
 import { ChatLinkContextMenu } from "./ChatLinkContextMenu";
+
+const CARD_WIDTH_CLASS: Record<ChatLink["kind"], string> = {
+	tweet: "w-112",
+	github: "w-96",
+	web: "w-80",
+};
 
 function PreviewState({ link, pending }: { link: ChatLink; pending: boolean }) {
 	return (
@@ -45,11 +52,25 @@ function TweetLinkCard({ link }: { link: Extract<ChatLink, { kind: "tweet" }> })
 	return <ExternalTweetCard tweet={query.data} />;
 }
 
-/** 三类链接共用加载与不可用形态，成功后保留各自已有卡片。 */
-export function ChatLinkCards({ links }: { links: ChatLink[] }) {
+export interface ChatLinkCardsProps {
+	links: ChatLink[];
+	/** 独立（无气泡）展示时决定靠左还是靠右对齐。 */
+	mine?: boolean;
+	/** 嵌在气泡内（文字与链接混发）时占满可用气泡宽度并与上方正文留距。 */
+	inBubble?: boolean;
+}
+
+/** 三类链接共用加载与不可用形态，成功后保留各自已有卡片；每类卡片有明确基准宽度避免在 flex/fit 容器下被压窄。 */
+export function ChatLinkCards({ links, mine = false, inBubble = false }: ChatLinkCardsProps) {
 	if (!links.length) return null;
 	return (
-		<div className="grid w-fit min-w-0 max-w-full justify-items-start gap-2 not-first:mt-2">
+		<div
+			data-chat-link-cards={inBubble ? "bubble" : "standalone"}
+			className={cn(
+				"flex min-w-0 max-w-full flex-col gap-2 text-card-foreground",
+				inBubble ? "items-start not-first:mt-2" : mine ? "items-end" : "items-start",
+			)}
+		>
 			{links.map((link) => {
 				let card: ReactNode;
 				if (link.kind === "github") {
@@ -62,7 +83,11 @@ export function ChatLinkCards({ links }: { links: ChatLink[] }) {
 				return (
 					<ChatLinkContextMenu key={link.key} href={link.href}>
 						<div
-							className="w-fit min-w-0 max-w-full *:my-0! has-[.v-link-card]:w-80"
+							className={cn(
+								"min-w-0 max-w-full *:my-0!",
+								CARD_WIDTH_CLASS[link.kind],
+							)}
+							data-chat-link-kind={link.kind}
 							data-chat-link-url={link.href}
 						>
 							{card}

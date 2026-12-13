@@ -1,5 +1,5 @@
 import { normalizeLinkUrl } from "@shared/lib/linkify";
-import type { Root } from "mdast";
+import type { Link, Paragraph, Root } from "mdast";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
@@ -52,15 +52,108 @@ export function classifyChatLink(href: string): ChatLink | null {
 	return { kind: "web", href, key: normalized };
 }
 
+function isBareChatLink(node: Link): boolean {
+	return (
+		classifyChatLink(node.url) !== null &&
+		node.children.length === 1 &&
+		node.children[0].type === "text" &&
+		node.children[0].value === node.url
+	);
+}
+
+interface OffsetRange {
+	start: number;
+	end: number;
+}
+
+/**
+ * 从原始正文中剥离已转为卡片的顶层裸 URL，并清理由此产生的整行空白或连续空格；
+ * 保留用户原本的段落空行，不改动命名链接、代码块与引用结构。
+ */
+function stripBareLinkRanges(content: string, ranges: readonly OffsetRange[]): string {
+	if (ranges.length === 0) return content;
+	const sorted = [...ranges].sort((a, b) => a.start - b.start);
+	const lines = content.split("\n");
+	const lineStarts: number[] = [];
+	let pos = 0;
+	for (const line of lines) {
+		lineStarts.push(pos);
+		pos += line.length + 1;
+	}
+
+	const outputLines: string[] = [];
+	let rangeIndex = 0;
+	for (let i = 0; i < lines.length; i++) {
+		const rawLine = lines[i];
+		const lineStart = lineStarts[i];
+		const lineEnd = lineStart + rawLine.length;
+		const hadNonSpace = rawLine.trim() !== "";
+
+		let rebuilt = "";
+		let cursor = lineStart;
+		let touched = false;
+		while (rangeIndex < sorted.length && sorted[rangeIndex].end <= lineStart) {
+			rangeIndex++;
+		}
+		let idx = rangeIndex;
+		while (idx < sorted.length && sorted[idx].start < lineEnd) {
+			const overlapStart = Math.max(sorted[idx].start, lineStart);
+			const overlapEnd = Math.min(sorted[idx].end, lineEnd);
+			if (overlapStart > cursor) {
+				rebuilt += content.slice(cursor, overlapStart);
+			}
+			cursor = Math.max(cursor, overlapEnd);
+			touched = true;
+			idx++;
+		}
+		if (cursor < lineEnd) {
+			rebuilt += content.slice(cursor, lineEnd);
+		}
+		if (!touched) {
+			outputLines.push(rawLine);
+			continue;
+		}
+		const cleaned = rebuilt.replace(/[ \t]{2,}/g, " ").trim();
+		// 原本只有裸 URL 的整行在剥离后直接丢弃，不留下多余空行
+		if (hadNonSpace && cleaned === "") {
+			continue;
+		}
+		outputLines.push(cleaned);
+	}
+
+	// 去掉首尾因剥离整行 URL 暴露出的孤立空行，正文中间原有空行保持不变
+	let first = 0;
+	while (first < outputLines.length && outputLines[first].trim() === "") first++;
+	let last = outputLines.length - 1;
+	while (last >= first && outputLines[last].trim() === "") last--;
+	return outputLines.slice(first, last + 1).join("\n");
+}
+
+function collectTopLevelBareLinkRanges(root: Root): OffsetRange[] {
+	const ranges: OffsetRange[] = [];
+	for (const block of root.children) {
+		if (block.type !== "paragraph") continue;
+		for (const child of (block as Paragraph).children) {
+			if (child.type !== "link" || !isBareChatLink(child)) continue;
+			const start = child.position?.start.offset;
+			const end = child.position?.end.offset;
+			if (typeof start === "number" && typeof end === "number" && end > start) {
+				ranges.push({ start, end });
+			}
+		}
+	}
+	return ranges;
+}
+
 /**
  * 按 Markdown 语义提取预览，代码、图片和未引用的定义不参与解析。
  *
- * @returns 去重后的卡片，以及正文是否仅由裸 URL 构成；命名链接与上下文必须保留。
+ * @returns 去重后的卡片、正文是否仅由裸 URL 构成，以及剥离已转卡片裸 URL 后的展示正文。
  */
 export function parseChatLinks(
 	content: string,
 	variant: "chat" | "bot" = "chat",
-): { links: ChatLink[]; linkOnly: boolean } {
+): { links: ChatLink[]; linkOnly: boolean; displayContent: string } {
 	const root: Root = (variant === "bot" ? botParser : chatParser).parse(content);
 	const definitions = new Map<string, string>();
 	visit(root, "definition", (node) => {
@@ -86,13 +179,15 @@ export function parseChatLinks(
 				(node.type === "paragraph" &&
 					node.children.every(
 						(child) =>
+							child.type === "break" ||
 							(child.type === "text" && child.value.trim() === "") ||
-							(child.type === "link" &&
-								classifyChatLink(child.url) !== null &&
-								child.children.length === 1 &&
-								child.children[0].type === "text" &&
-								child.children[0].value === child.url),
+							(child.type === "link" && isBareChatLink(child)),
 					)),
 		);
-	return { links: [...links.values()], linkOnly };
+	const displayContent = linkOnly
+		? ""
+		: links.size > 0
+			? stripBareLinkRanges(content, collectTopLevelBareLinkRanges(root))
+			: content;
+	return { links: [...links.values()], linkOnly, displayContent };
 }
