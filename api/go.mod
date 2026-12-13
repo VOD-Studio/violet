@@ -7,7 +7,7 @@ require (
 	github.com/JohannesKaufmann/html-to-markdown v1.6.0
 	github.com/PuerkitoBio/goquery v1.9.2
 	github.com/SherClockHolmes/webpush-go v1.4.0
-	github.com/VOD-Studio/kizuna v0.1.1-0.20261213152402-bd66cd328d48
+	github.com/VOD-Studio/kizuna v0.1.1
 	github.com/alicebob/miniredis/v2 v2.38.0
 	github.com/chromedp/cdproto v0.160.12
 	github.com/chromedp/chromedp v0.24.3
