@@ -26,9 +26,9 @@ import (
 const (
 	// maxHTMLBytes 单页 HTML 响应上限（OG meta 远小于此，防巨型响应）。
 	maxHTMLBytes int64 = 2 << 20
-	// fetchTimeout 单次页面抓取超时（含重定向）。
-	fetchTimeout = 6 * time.Second
-	// maxRedirects 重定向上限，每次仍经 SafeTransport 的连接级校验。
+	// fetchTimeout 单次页面抓取超时（含代理握手与重定向）。
+	fetchTimeout = 10 * time.Second
+	// maxRedirects 重定向上限，每次仍经安全传输层校验。
 	maxRedirects = 5
 )
 
@@ -64,7 +64,7 @@ func NewFetcher(client *http.Client) *Fetcher {
 		c = *client
 	}
 	if c.Transport == nil {
-		c.Transport = ssrf.NewSafeTransport()
+		c.Transport = newSafeTransport()
 	}
 	c.Timeout = fetchTimeout
 	c.CheckRedirect = redirectPolicy
@@ -111,7 +111,7 @@ func (f *Fetcher) Fetch(ctx context.Context, rawURL string) (PageMeta, error) {
 	}
 	// 明示抓取身份，不伪装浏览器。
 	req.Header.Set("User-Agent", "Violet-LinkPreview/1.0 (+https://xunrua.top)")
-	req.Header.Set("Accept", "text/html")
+	req.Header.Set("Accept", "text/html,application/xhtml+xml;q=0.9")
 
 	res, err := f.client.Do(req)
 	if err != nil {
@@ -121,7 +121,7 @@ func (f *Fetcher) Fetch(ctx context.Context, rawURL string) (PageMeta, error) {
 	if res.StatusCode != http.StatusOK {
 		return PageMeta{}, &FetchError{Reason: fmt.Sprintf("status %d", res.StatusCode)}
 	}
-	if media, _, perr := mime.ParseMediaType(res.Header.Get("Content-Type")); perr != nil || media != "text/html" {
+	if media, _, perr := mime.ParseMediaType(res.Header.Get("Content-Type")); perr != nil || (media != "text/html" && media != "application/xhtml+xml") {
 		return PageMeta{}, &FetchError{Reason: "not html"}
 	}
 
