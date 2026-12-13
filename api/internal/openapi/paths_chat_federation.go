@@ -82,23 +82,36 @@ func registerChatFederationPaths(t *openapi3.T) {
 		RequestBody: jsonBody("ChatFederationActionRequest", true, "拍一拍、发起投票、投票或结束投票"),
 		Responses:   responses(200, dataResponse("ChatFederationActionResult", "动作已提交", 200), 409, errorResponse("尚未联邦确认或投票已结束")),
 	})
+	mediaParams := openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), pathStrParam("messageId", "消息 ID"), pathStrParam("mediaID", "媒体联邦地址")}
 	get(t, "/chat/conversations/{conversationId}/messages/{messageId}/federated-media/{mediaID}", &openapi3.Operation{
-		Tags: []string{"聊天"}, Summary: "读取联邦消息图片", Security: secure,
-		Parameters: openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), pathStrParam("messageId", "消息 ID"), pathStrParam("mediaID", "媒体联邦地址")},
+		Tags: []string{"聊天"}, Summary: "读取联邦消息图片或视频", Security: secure,
+		Parameters: mediaParams,
 		Responses: responses(200, &openapi3.ResponseRef{Value: &openapi3.Response{
-			Description: strPtr("图片字节流"), Content: openapi3.Content{
+			Description: strPtr("媒体字节流（支持视频 Range 206）"), Content: openapi3.Content{
 				"image/*": {Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeString}, Format: "binary"}}},
+				"video/*": {Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeString}, Format: "binary"}}},
 			},
-		}}, 404, errorResponse("该消息不存在可读的图片")),
+		}}, 404, errorResponse("该消息不存在可读的媒体")),
 	})
+	head(t, "/chat/conversations/{conversationId}/messages/{messageId}/federated-media/{mediaID}", &openapi3.Operation{
+		Tags: []string{"聊天"}, Summary: "探测联邦消息媒体元信息", Security: secure,
+		Parameters: mediaParams,
+		Responses:  responses(200, &openapi3.ResponseRef{Value: &openapi3.Response{Description: strPtr("媒体响应头")}}, 404, errorResponse("该消息不存在可读的媒体")),
+	})
+	avatarParams := openapi3.Parameters{pathStrParam("mediaID", "远端头像媒体联邦地址")}
 	get(t, "/chat/federation/avatars/{mediaID}", &openapi3.Operation{
 		Tags: []string{"聊天"}, Summary: "读取联邦影子用户头像", Security: secure,
-		Parameters: openapi3.Parameters{pathStrParam("mediaID", "远端头像媒体联邦地址")},
+		Parameters: avatarParams,
 		Responses: responses(200, &openapi3.ResponseRef{Value: &openapi3.Response{
 			Description: strPtr("头像图片字节流"), Content: openapi3.Content{
 				"image/*": {Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeString}, Format: "binary"}}},
 			},
 		}}, 404, errorResponse("头像不存在或无权查看")),
+	})
+	head(t, "/chat/federation/avatars/{mediaID}", &openapi3.Operation{
+		Tags: []string{"聊天"}, Summary: "探测联邦影子用户头像元信息", Security: secure,
+		Parameters: avatarParams,
+		Responses:  responses(200, &openapi3.ResponseRef{Value: &openapi3.Response{Description: strPtr("头像响应头")}}, 404, errorResponse("头像不存在或无权查看")),
 	})
 }
 
