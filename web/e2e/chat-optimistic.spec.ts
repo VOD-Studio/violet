@@ -225,7 +225,7 @@ for (const viewport of [
 		expect(retryKeys).toHaveLength(2);
 		expect(retryKeys[0]).toBe(retryKeys[1]);
 		await page
-			.locator('input[type="file"]')
+			.locator('input[type="file"][accept="image/*"]')
 			.setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: png });
 		await expect.poll(() => Boolean(heldUpload)).toBe(true);
 		await send.click();
