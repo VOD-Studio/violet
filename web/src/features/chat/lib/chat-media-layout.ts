@@ -11,7 +11,7 @@ import type { ChatMedia, ChatMessage } from "../model/types";
 export type ChatStandaloneMediaLayout =
 	| { kind: "image"; media: ChatMedia; caption?: string }
 	| { kind: "gallery"; media: ChatMedia[]; caption?: string }
-	| { kind: "video"; media: ChatMedia; caption?: string }
+	| { kind: "video"; media: ChatMedia; caption?: string; captionMedia?: ChatMedia[] }
 	| {
 			kind: "sticker";
 			src: string;
@@ -42,11 +42,15 @@ export function resolveStandaloneChatMedia(
 		if (media.length === 0) {
 			return null;
 		}
+		const videoMedia =
+			media.find((item) => item.mime_type.toLowerCase().startsWith("video/")) ?? media[0];
+		const captionMedia = media.filter((item) => item !== videoMedia);
 		const caption = (message.content ?? "").trim();
 		return {
 			kind: "video",
-			media: media[0],
+			media: videoMedia,
 			...(caption ? { caption } : {}),
+			...(caption && captionMedia.length > 0 ? { captionMedia } : {}),
 		};
 	}
 	if (message.type === "image") {

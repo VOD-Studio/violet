@@ -656,6 +656,41 @@ it("带配文的合并多图保留 PhotoStack 画廊并在下方展示配文，�
 	expect(screen.getByText("快看这段视频")).toBeTruthy();
 	fireEvent.click(screen.getByRole("button", { name: "放大查看视频" }));
 	expect(onVideo).toHaveBeenCalledWith(videoMedia, expect.any(HTMLElement));
+
+	const inlineEmojiMedia = {
+		id: "fed-emoji-1",
+		url: "https://cdn.example.com/emoji.png",
+		mime_type: "image/png",
+		size: 128,
+		emoji_size: "inline" as const,
+		alt: "开心",
+	};
+	rerender(
+		<MessageBubble
+			animateIn={false}
+			conversationKind="direct"
+			currentUserID="u_1"
+			emoteMap={{}}
+			highlighted={false}
+			message={{
+				...imageMessage("太酷了 ![img:fed-emoji-1]"),
+				type: "video",
+				media: [videoMedia, inlineEmojiMedia],
+			}}
+			messageRef={() => {}}
+			onImage={onImage}
+			onImages={onImages}
+			onVideo={onVideo}
+			showSender
+			showSenderName
+		/>,
+	);
+	expect(container.querySelector('[data-chat-standalone-media="video"]')).not.toBeNull();
+	expect(container.querySelector("video")?.getAttribute("src")).toBe(videoMedia.url);
+	const captionEmoji = container.querySelector('img[src="https://cdn.example.com/emoji.png"]');
+	expect(captionEmoji).not.toBeNull();
+	expect(container.textContent).toContain("太酷了");
+	expect(container.textContent).not.toContain("![img:fed-emoji-1]");
 });
 
 it("文字与链接混发时卡片置入气泡并隐藏裸 URL，纯多链接无气泡且推文卡具备定宽", () => {

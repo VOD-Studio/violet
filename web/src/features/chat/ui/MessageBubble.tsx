@@ -327,6 +327,11 @@ export function MessageBubble({
 												emote={mergedEmote}
 												mentions={message.mentions}
 												viewerID={currentUserID}
+												inlineMedia={
+													"captionMedia" in standaloneMedia
+														? standaloneMedia.captionMedia
+														: undefined
+												}
 												onImage={onImage}
 												separateLinkCards={linkPreview}
 											/>
