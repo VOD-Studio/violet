@@ -17,12 +17,16 @@ import (
 
 // ChatMessageReactionStore 实现聊天消息反应存储端口。
 type ChatMessageReactionStore struct {
-	db *gorm.DB
+	db                          *gorm.DB
+	hasFederationReactionsTable bool
 }
 
 // NewChatMessageReactionStore 创建聊天消息反应存储。
 func NewChatMessageReactionStore(db *gorm.DB) *ChatMessageReactionStore {
-	return &ChatMessageReactionStore{db: db}
+	return &ChatMessageReactionStore{
+		db:                          db,
+		hasFederationReactionsTable: db != nil && db.Migrator().HasTable("chat_federation_reactions"),
+	}
 }
 
 // ListByMessages 批量查询消息反应，并标记当前用户已添加的表情。
@@ -127,7 +131,7 @@ func (s *ChatMessageReactionStore) appendUnmatchedFederatedReactions(
 	ids []uuid.UUID,
 	result map[string][]domainchatreaction.AggregatedReaction,
 ) error {
-	if !s.db.Migrator().HasTable("chat_federation_reactions") {
+	if !s.hasFederationReactionsTable {
 		return nil
 	}
 	var remoteRows []struct {
