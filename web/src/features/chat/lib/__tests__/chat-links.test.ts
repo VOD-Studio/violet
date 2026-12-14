@@ -93,8 +93,53 @@ describe("parseChatLinks", () => {
 		);
 	});
 
+	it("合并 B 站追踪参数和移动端别名，保留不同分 P、时间点和原始跳转", () => {
+		const href = "https://www.bilibili.com/video/BV1B7411m7LV/?p=3&t=60&share_source=copy";
+		const { links, linkOnly } = parseChatLinks(
+			[
+				href,
+				"https://m.bilibili.com/video/BV1B7411m7LV?t=60&p=3",
+				"https://www.bilibili.com/video/BV1B7411m7LV?p=4&t=60",
+				"https://www.bilibili.com/video/BV1B7411m7LV?p=4&t=70",
+				"https://bilibili.com/video/av42?p=-1&t=12s",
+				"https://b23.tv/Video42?share_source=copy",
+			].join("\n"),
+		);
+		expect(linkOnly).toBe(true);
+		expect(links).toMatchObject([
+			{ kind: "bilibili", ref: "BV1B7411m7LV", href, page: 3, start: 60 },
+			{ ref: "BV1B7411m7LV", page: 4, start: 60 },
+			{ ref: "BV1B7411m7LV", page: 4, start: 70 },
+			{ ref: "av42", page: undefined, start: undefined },
+			{ ref: "b23.tv/Video42" },
+		]);
+	});
+
+	it("知乎问题、回答和专栏分别按公开路径去重", () => {
+		const { links } = parseChatLinks(
+			[
+				"https://www.zhihu.com/question/123",
+				"https://zhihu.com/question/123?utm=copy",
+				"https://www.zhihu.com/question/123/answer/456",
+				"https://zhuanlan.zhihu.com/p/456",
+			].join("\n"),
+		);
+		expect(links).toMatchObject([
+			{ kind: "zhihu", label: "知乎问题", id: "123" },
+			{ kind: "zhihu", label: "知乎回答", id: "456" },
+			{ kind: "zhihu", label: "知乎专栏", id: "456" },
+		]);
+	});
+
 	it("不把伪造主机、作者页、错误推文路径当成真实推文", () => {
 		for (const url of [
+			"https://b23.tv.example.org/abc",
+			"https://b23.tv/abc/def",
+			"https://www.bilibili.com/video/BV1short",
+			"https://www.bilibili.com/video/av0",
+			"https://www.bilibili.com.example.org/video/av42",
+			"https://www.zhihu.com.example.org/question/123",
+			"https://www.zhihu.com/question/123/answer/456/comments",
 			"https://x.com.evil.com/jack/status/20",
 			"https://x.com/jack",
 			"https://x.com/jack/status/nope",

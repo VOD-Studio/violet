@@ -295,6 +295,8 @@ Shiki 初始化、语言准备与分词由 `@violet/ui` 的代码块在按需创
 | --- | --- |
 | GitHubProjectReference | 自动识别 GitHub 仓库 URL，读取公开仓库数据 |
 | ExternalTweetCard | 自动识别 X／Twitter 推文 URL，复用服务端只读原文解析 |
+| BilibiliVideoCard | 识别 BV、av 和 b23.tv 视频分享；点击后才加载官方播放器和当前视频的相关推荐。可切换视频或返回分享的视频，保留原分 P 和起播时间。需要登录、会员权限或站外无法播放时，请在 B 站观看 |
+| 知乎链接卡片 | 按问题、回答、专栏文章读取公开页面信息；无法读取时保留内容类型、编号和原链接 |
 | LinkPreviews / LinkCard | 其他网页 URL 自动预览；失败保留原链接 |
 | TweetShareCard / MusicShareCard | 保留既有站内推文、歌曲的结构化分享，不额外猜测裸 URL |
 | ProfileMention | 适合已有明确站内人物档案上下文的引用 |
