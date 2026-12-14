@@ -62,6 +62,7 @@ func TestService_SearchPosts(t *testing.T) {
 	// 编排参数透传：filter 承载检索维度，page 1 / limit 20 原样传递
 	assert.Equal(t, "量子", repo.gotFilter.Keyword)
 	assert.Equal(t, "all", repo.gotFilter.Status)
+	assert.True(t, repo.gotFilter.IncludeContent)
 	assert.Equal(t, 1, repo.gotPage)
 	assert.Equal(t, 20, repo.gotLimit)
 
@@ -103,6 +104,7 @@ func TestService_SearchPublished(t *testing.T) {
 	// 编排参数透传：检索维度收敛进 filter，status 由 service 固定 published
 	assert.Equal(t, "量子", repo.gotFilter.Keyword)
 	assert.Equal(t, domain.StatusPublished, repo.gotFilter.Status)
+	assert.True(t, repo.gotFilter.IncludeContent)
 	assert.Equal(t, 1, repo.gotPage)
 	assert.Equal(t, 20, repo.gotLimit)
 
