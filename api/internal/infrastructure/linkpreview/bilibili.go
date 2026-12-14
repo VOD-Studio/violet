@@ -42,7 +42,7 @@ func (s *BilibiliSource) Expand(ctx context.Context, code string) (string, error
 	}
 	defer res.Body.Close()
 	if res.StatusCode < 300 || res.StatusCode >= 400 {
-		return "", errors.New("B 站短链接没有跳转")
+		return "", errors.New("哔哩哔哩短链接没有跳转")
 	}
 	location, err := res.Location()
 	if err != nil {
@@ -84,7 +84,7 @@ func (s *BilibiliSource) query(ctx context.Context, path, id string, data any) e
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("B 站接口状态 %d", res.StatusCode)
+		return fmt.Errorf("哔哩哔哩接口状态 %d", res.StatusCode)
 	}
 	var response struct {
 		Code *int            `json:"code"`
@@ -102,7 +102,7 @@ func (s *BilibiliSource) query(ctx context.Context, path, id string, data any) e
 	case -403, -404, 62002, 62004, 62012:
 		return errRestricted
 	default:
-		return fmt.Errorf("B 站接口错误 %d", *response.Code)
+		return fmt.Errorf("哔哩哔哩接口错误 %d", *response.Code)
 	}
 }
 

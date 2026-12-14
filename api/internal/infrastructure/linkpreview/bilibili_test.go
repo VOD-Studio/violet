@@ -99,8 +99,10 @@ func TestBilibiliRelatedOnlyDistinctPublicVideos(t *testing.T) {
 	source := NewBilibiliSource()
 	source.client.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		require.Equal(t, "https://api.bilibili.com/x/web-interface/archive/related?bvid=BV1B7411m7LV", req.URL.String())
-		items := []string{`{"bvid":"BV1B7411m7LV","title":"当前"}`, `{"bvid":"BV1B7411m7LX","state":-4,"title":"未公开"}`, `{"bvid":"bad","title":"无效"}`}
-		for _, i := range []int{1, 1, 2, 3, 4, 5, 6} {
+		ids := []int{1, 1, 2, 3, 4, 5, 6}
+		items := make([]string, 0, 3+len(ids))
+		items = append(items, `{"bvid":"BV1B7411m7LV","title":"当前"}`, `{"bvid":"BV1B7411m7LX","state":-4,"title":"未公开"}`, `{"bvid":"bad","title":"无效"}`)
+		for _, i := range ids {
 			items = append(items, fmt.Sprintf(`{"bvid":"BV1B7411m7L%d","title":"推荐%d","pic":"https://example.org/img"}`, i, i))
 		}
 		res := okHTMLResponse(req)
