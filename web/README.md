@@ -200,7 +200,7 @@ SSR 通过 `/auth/session` 只读探活，不续期、不写 Cookie。客户端�
 
 链接预览先显示 SSR 快照；客户端按规范 URL 共用缓存，只轮询服务端明确标记为 pending 的链接，完成、失败或离开页面后停止。首个消费方是推文；其他 feature 复用 `entities/link-preview`，不要在 `shared` 里导入推文 DTO。
 
-网页预览加载与失败使用同一 `LinkCard`：读取中显示骨架与来源，失败仍可直接打开原链接，不重复发起抓取。`LinkPreviews` 与 `GitHubProjectReference` 支持 `compact` 嵌入模式，由消息等宿主控制外部间距；文章流默认布局不变。
+网页预览加载与失败使用同一 `LinkCard`：读取中显示骨架与来源，无法读取时显示可点击的网址，长地址只缩短显示文字。相邻轮询合并查询；本站限流且指定恢复时间时，等到该时间再查一次。外站明确不可用时停止查询。`LinkPreviews` 与 `GitHubProjectReference` 支持 `compact` 嵌入模式，由消息等宿主控制外部间距；文章流默认布局不变。
 
 ### 音乐播放器接入
 

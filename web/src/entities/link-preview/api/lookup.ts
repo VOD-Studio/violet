@@ -9,11 +9,11 @@ interface WaitingLookup {
 
 const waiting: WaitingLookup[] = [];
 
-/** 同一轮挂载的各张卡片合并查询，避免一条推文、一次轮询各发一个 HTTP 请求。 */
+/** 各卡片的轮询定时器是独立任务，跨任务短暂合并，避免每个 URL 单独消耗查询额度。 */
 export function lookupLinkPreview(url: string): Promise<LinkPreviewState> {
 	const { promise, resolve, reject } = Promise.withResolvers<LinkPreviewState>();
 	waiting.push({ url, resolve, reject });
-	if (waiting.length === 1) queueMicrotask(() => void flush());
+	if (waiting.length === 1) setTimeout(flush, 25);
 	return promise;
 }
 
