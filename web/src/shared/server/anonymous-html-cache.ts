@@ -133,7 +133,6 @@ export function createAnonymousHtmlCache({
 	const entries = new Map<string, Entry>();
 	const inflight = new Map<string, Promise<CoalesceOutcome>>();
 	let totalBytes = 0;
-	const ttlSeconds = Math.max(1, Math.floor(ttlMs / 1000));
 
 	function resolveKey(request: Request): { key: string; isDefaultVariant: boolean } | null {
 		if (request.method !== "GET" || request.headers.has("authorization")) return null;
@@ -288,7 +287,8 @@ export function createAnonymousHtmlCache({
 		const outgoing = new Headers(response.headers);
 		outgoing.set("cache-control", "private, no-store");
 		outgoing.set(HTML_CACHE_HEADER, "miss");
-		outgoing.set("x-accel-expires", isDefaultVariant ? String(ttlSeconds) : "0");
+		// 冷流透传未压缩 HTML，不让前置 Nginx 缓存未压缩版本；下一次命中会返回预压缩 br/gzip 并带正值 X-Accel-Expires。
+		outgoing.set("x-accel-expires", "0");
 		appendVary(outgoing, "Accept-Encoding");
 		const storedAt = now();
 		const headers = [...response.headers];

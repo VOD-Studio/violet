@@ -345,11 +345,11 @@ describe("预压缩协商与前置微缓存头", () => {
 			now: () => clock.now,
 		});
 
-		// 首次 miss 落缓存并完成预压缩
+		// 首次 miss 流式透传原文，不让前置缓存未压缩流，随后命中即输出预压缩 br/gzip 并附正值 X-Accel-Expires
 		const first = await serve(new Request("https://violet.test/blog/long"), render);
 		expect(await first.text()).toBe(html);
 		expect(first.headers.get("x-ssr-cache")).toBe("miss");
-		expect(first.headers.get("x-accel-expires")).toBe("60");
+		expect(first.headers.get("x-accel-expires")).toBe("0");
 
 		// 优先返回 br
 		const brRes = await serve(
@@ -396,7 +396,7 @@ describe("预压缩协商与前置微缓存头", () => {
 
 		const anonMiss = await serve(new Request("https://violet.test/"), render);
 		await anonMiss.text();
-		expect(anonMiss.headers.get("x-accel-expires")).toBe("20");
+		expect(anonMiss.headers.get("x-accel-expires")).toBe("0");
 		expect(anonMiss.headers.get("cache-control")).toBe("private, no-store");
 
 		clock.now = 5_000;
