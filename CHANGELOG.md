@@ -7,6 +7,23 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.7](https://github.com/VOD-Studio/violet/compare/v2.34.6...v2.34.7) (2026-12-14)
+
+
+### 修复
+
+* **server:** 避免前置微缓存写入未压缩的冷流响应 ([68f4ff7](https://github.com/VOD-Studio/violet/commit/68f4ff7cb5994a7a05978a32ffbb113a31fb5d97))
+
+
+### 性能优化
+
+* **api:** 为公开只读接口增加内存单飞缓存与预压缩 ([3d008d4](https://github.com/VOD-Studio/violet/commit/3d008d44d5f07b1f0a18ff2ae73d233928665dc0))
+* **deploy:** 启用静态预压缩、上游长连接与匿名微缓存 ([1edd1b7](https://github.com/VOD-Studio/violet/commit/1edd1b7dafc263791d0e2c5392570db539a05a48))
+* **server:** 预压缩匿名 HTML 缓存并输出前置微缓存头 ([62b1ac8](https://github.com/VOD-Studio/violet/commit/62b1ac8dfea5ab305a754f2d64bf1fa5f1e93bb9))
+* **web:** 自托管站点字体并消除外部阻塞加载 ([2ea7d46](https://github.com/VOD-Studio/violet/commit/2ea7d4633d8a89a34831883c054d43b20d5194e6))
+* **web:** 预压缩静态产物、懒加载全局弹窗并精简文章脱水载荷 ([0573732](https://github.com/VOD-Studio/violet/commit/05737327a7eeac72038c31a73ce25746d986ce9c))
+* 全链路提速（API/SSR 预压缩缓存、自托管字体与 Nginx 微缓存） ([faa672f](https://github.com/VOD-Studio/violet/commit/faa672f0267da3b354c39a9ea0304f3636341084))
+
 ## [2.34.6](https://github.com/VOD-Studio/violet/compare/v2.34.5...v2.34.6) (2026-12-14)
 
 
