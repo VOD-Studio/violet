@@ -187,3 +187,146 @@ describe("缓存副本的安全与新鲜度", () => {
 		expect(await large.open("/blog/a")).toMatchObject({ cache: "miss" });
 	});
 });
+
+describe("并发回源合并（singleflight）", () => {
+	function deferred<T>() {
+		let resolve!: (value: T) => void;
+		let reject!: (reason?: unknown) => void;
+		const promise = new Promise<T>((res, rej) => {
+			resolve = res;
+			reject = rej;
+		});
+		return { promise, resolve, reject };
+	}
+
+	it("冷缓存同键并发请求只触发一次渲染，等待者复用完整副本", async () => {
+		const gate = deferred<void>();
+		const { open, render } = setup();
+		render.mockImplementationOnce(async () => {
+			await gate.promise;
+			return page("冷启动首页");
+		});
+
+		const pending = [open("/blog/a"), open("/blog/a"), open("/blog/a")];
+		gate.resolve();
+		const [first, second, third] = await Promise.all(pending);
+
+		expect(render).toHaveBeenCalledTimes(1);
+		expect(first).toMatchObject({ body: "冷启动首页", cache: "miss" });
+		expect(second).toMatchObject({ body: "冷启动首页", cache: "hit" });
+		expect(third).toMatchObject({ body: "冷启动首页", cache: "hit" });
+	});
+
+	it("过期刷新期间同键并发请求合并为一次渲染，避免击穿", async () => {
+		const { clock, open, render } = setup();
+		await open("/blog/a");
+		clock.now = TTL;
+
+		const gate = deferred<void>();
+		render.mockImplementationOnce(async () => {
+			await gate.promise;
+			return page("刷新后的新版");
+		});
+
+		const pending = [open("/blog/a"), open("/blog/a"), open("/blog/a")];
+		gate.resolve();
+		const [first, second, third] = await Promise.all(pending);
+
+		expect(render).toHaveBeenCalledTimes(2);
+		expect(first).toMatchObject({ body: "刷新后的新版", cache: "miss" });
+		expect(second).toMatchObject({ body: "刷新后的新版", cache: "hit" });
+		expect(third).toMatchObject({ body: "刷新后的新版", cache: "hit" });
+	});
+
+	it("偏好指纹不同的并发请求各自渲染，互不串用", async () => {
+		const lightGate = deferred<void>();
+		const darkGate = deferred<void>();
+		const { open, render } = setup();
+		render
+			.mockImplementationOnce(async () => {
+				await lightGate.promise;
+				return page("浅色版");
+			})
+			.mockImplementationOnce(async () => {
+				await darkGate.promise;
+				return page("深色版");
+			});
+
+		const lightReq = open("/blog/a", withCookie("appearance=light"));
+		const darkReq = open("/blog/a", withCookie("appearance=dark"));
+		darkGate.resolve();
+		lightGate.resolve();
+		const [light, dark] = await Promise.all([lightReq, darkReq]);
+
+		expect(render).toHaveBeenCalledTimes(2);
+		expect(light).toMatchObject({ body: "浅色版", cache: "miss" });
+		expect(dark).toMatchObject({ body: "深色版", cache: "miss" });
+	});
+
+	it("过期刷新失败时，同批并发请求全部回退到旧副本而不重复打后端", async () => {
+		const { clock, open, render } = setup();
+		await open("/blog/a");
+		clock.now = TTL;
+
+		const gate = deferred<void>();
+		render.mockImplementationOnce(async () => {
+			await gate.promise;
+			throw new Error("upstream 502");
+		});
+
+		const pending = [open("/blog/a"), open("/blog/a"), open("/blog/a")];
+		gate.resolve();
+		const results = await Promise.all(pending);
+
+		expect(render).toHaveBeenCalledTimes(2);
+		for (const res of results) {
+			expect(res).toMatchObject({ body: "渲染 1", cache: "stale" });
+		}
+	});
+
+	it("领跑请求返回不可共享响应（如 Set-Cookie）时，等待者独立渲染不共享响应头", async () => {
+		const gate = deferred<void>();
+		const { open, render } = setup();
+		render
+			.mockImplementationOnce(async () => {
+				await gate.promise;
+				return page("写入 cookie", {
+					headers: { "set-cookie": "appearance=dark; Path=/" },
+				});
+			})
+			.mockImplementationOnce(async () => page("等待者独立渲染"));
+
+		const pending = [open("/blog/a"), open("/blog/a")];
+		gate.resolve();
+		const [first, second] = await Promise.all(pending);
+
+		expect(render).toHaveBeenCalledTimes(2);
+		expect(first).toMatchObject({ body: "写入 cookie", cache: null });
+		expect(second).toMatchObject({ body: "等待者独立渲染", cache: null });
+	});
+
+	it("领跑流中途中断后释放合并锁，等待者自动重试且不留残缺缓存", async () => {
+		const gate = deferred<void>();
+		const { open, render } = setup();
+		render
+			.mockImplementationOnce(async () => {
+				await gate.promise;
+				const body = new ReadableStream({
+					start(controller) {
+						controller.enqueue(new TextEncoder().encode("残缺前半截"));
+						controller.error(new Error("stream broken"));
+					},
+				});
+				return page(body);
+			})
+			.mockImplementationOnce(async () => page("恢复后的完整页"));
+
+		const firstReq = open("/blog/a");
+		const secondReq = open("/blog/a");
+		gate.resolve();
+
+		await expect(firstReq).rejects.toThrow("stream broken");
+		expect(await secondReq).toMatchObject({ body: "恢复后的完整页", cache: null });
+		expect(render).toHaveBeenCalledTimes(2);
+	});
+});

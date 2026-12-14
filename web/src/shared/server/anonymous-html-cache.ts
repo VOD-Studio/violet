@@ -22,12 +22,28 @@ interface Entry {
 	storedAt: number;
 }
 
+type CoalesceOutcome = { kind: "stored"; entry: Entry } | { kind: "failed" } | { kind: "bypass" };
+
+function withPrivateNoStore(response: Response): Response {
+	if (!(response.headers.get("content-type") ?? "").startsWith("text/html")) {
+		return response;
+	}
+	const headers = new Headers(response.headers);
+	headers.set("cache-control", "private, no-store");
+	return new Response(response.body, {
+		status: response.status,
+		statusText: response.statusText,
+		headers,
+	});
+}
+
 /**
  * 只在游客之间共享的 SSR 页面缓存，常驻当前进程。
  *
- * 带着名单外 cookie 的请求既不读也不写；副本按路径与访客偏好指纹区分。
+ * 带着名单外 cookie 的请求既不读也不写；副本按路径与访客偏好指纹区分，
+ * 同键未命中或过期刷新期间合并并发渲染（singleflight），避免缓存击穿。
  *
- * @returns 处理单个请求的函数：命中时不调用 `render`
+ * @returns 处理单个请求的函数：命中或复用在途渲染时不重复调用 `render`
  */
 export function createAnonymousHtmlCache({
 	cacheable,
@@ -38,6 +54,7 @@ export function createAnonymousHtmlCache({
 }: AnonymousHtmlCacheOptions) {
 	// Map 保持插入顺序：读到的副本重新插到末尾，开头就是最久没被读到的
 	const entries = new Map<string, Entry>();
+	const inflight = new Map<string, Promise<CoalesceOutcome>>();
 	let totalBytes = 0;
 
 	function keyOf(request: Request): string | null {
@@ -56,9 +73,9 @@ export function createAnonymousHtmlCache({
 		entries.delete(key);
 	}
 
-	function store(key: string, entry: Entry) {
+	function store(key: string, entry: Entry): boolean {
 		drop(key);
-		if (entry.body.byteLength > maxBytes) return;
+		if (entry.body.byteLength > maxBytes) return false;
 		entries.set(key, entry);
 		totalBytes += entry.body.byteLength;
 		for (const oldest of entries.keys()) {
@@ -66,6 +83,7 @@ export function createAnonymousHtmlCache({
 			if (totalBytes <= maxBytes && entries.size <= 128) break;
 			drop(oldest);
 		}
+		return true;
 	}
 
 	function replay(entry: Entry, state: "hit" | "stale"): Response {
@@ -83,17 +101,7 @@ export function createAnonymousHtmlCache({
 		const key = keyOf(request);
 		if (key === null) {
 			if (!cacheable(new URL(request.url).pathname)) return render();
-			const response = await render();
-			if (!(response.headers.get("content-type") ?? "").startsWith("text/html")) {
-				return response;
-			}
-			const headers = new Headers(response.headers);
-			headers.set("cache-control", "private, no-store");
-			return new Response(response.body, {
-				status: response.status,
-				statusText: response.statusText,
-				headers,
-			});
+			return withPrivateNoStore(await render());
 		}
 
 		const cached = entries.get(key);
@@ -105,19 +113,50 @@ export function createAnonymousHtmlCache({
 		}
 		const fallback = cached && age < ttlMs + staleIfErrorMs ? cached : undefined;
 
+		const pending = inflight.get(key);
+		if (pending) {
+			const outcome = await pending;
+			if (outcome.kind === "stored") {
+				if (entries.has(key)) {
+					entries.delete(key);
+					entries.set(key, outcome.entry);
+				}
+				return replay(outcome.entry, "hit");
+			}
+			if (outcome.kind === "failed" && fallback) {
+				return replay(fallback, "stale");
+			}
+			return withPrivateNoStore(await render());
+		}
+
+		let resolveInflight!: (outcome: CoalesceOutcome) => void;
+		const inflightPromise = new Promise<CoalesceOutcome>((resolve) => {
+			resolveInflight = resolve;
+		});
+		let settled = false;
+		const finish = (outcome: CoalesceOutcome) => {
+			if (settled) return;
+			settled = true;
+			if (inflight.get(key) === inflightPromise) {
+				inflight.delete(key);
+			}
+			resolveInflight(outcome);
+		};
+		inflight.set(key, inflightPromise);
+
 		let response: Response;
 		try {
 			response = await render();
 		} catch (error) {
+			finish({ kind: "failed" });
 			if (fallback) return replay(fallback, "stale");
 			throw error;
 		}
 		if (response.status >= 500 && fallback) {
 			void response.body?.cancel().catch(() => {});
+			finish({ kind: "failed" });
 			return replay(fallback, "stale");
 		}
-		// 走到这里旧副本要么已过顶替期，要么页面已变成别的结果（404、跳转、要写 cookie）
-		drop(key);
 
 		const cacheControl = response.headers.get("cache-control") ?? "";
 		const isHtml = (response.headers.get("content-type") ?? "").startsWith("text/html");
@@ -128,58 +167,81 @@ export function createAnonymousHtmlCache({
 			!/(?:^|,)\s*(private|no-store|no-cache)(?:\s|=|,|$)/i.test(cacheControl) &&
 			!response.headers.has("vary") &&
 			isHtml;
-		const outgoing = new Headers(response.headers);
-		if (isHtml) outgoing.set("cache-control", "private, no-store");
 		if (!shareable || !response.body) {
-			if (!isHtml) return response;
-			return new Response(response.body, {
-				status: response.status,
-				statusText: response.statusText,
-				headers: outgoing,
-			});
+			// 页面已变为不可共享结果（404、跳转、写 cookie 或禁止缓存），立即失效旧副本并放行等待者独立渲染
+			drop(key);
+			finish({ kind: "bypass" });
+			return withPrivateNoStore(response);
 		}
+
+		const outgoing = new Headers(response.headers);
+		outgoing.set("cache-control", "private, no-store");
+		outgoing.set(HTML_CACHE_HEADER, "miss");
 		const storedAt = now();
 		const headers = [...response.headers];
-		outgoing.set(HTML_CACHE_HEADER, "miss");
 		if (fallback) {
-			// 有旧版时必须先读完新流：一旦向客户端发送首字节，断流后就不能再换回旧页。
+			// 有旧版时必须先读完新流：一旦向客户端发送首字节，断流后就不能再换回旧页；
+			// 读流失败前保留 entries 中的旧副本，便于同批等待者一并走 stale 兜底。
 			let body: Uint8Array<ArrayBuffer>;
 			try {
 				body = new Uint8Array(await response.arrayBuffer());
 			} catch {
+				finish({ kind: "failed" });
 				return replay(fallback, "stale");
 			}
-			store(key, { body, headers, storedAt });
+			const entry: Entry = { body, headers, storedAt };
+			const stored = store(key, entry);
+			finish(stored ? { kind: "stored", entry } : { kind: "bypass" });
 			return new Response(body, {
 				status: response.status,
 				statusText: response.statusText,
 				headers: outgoing,
 			});
 		}
+
+		// 冷缓存首次回源边发边存：流完整走完才落库并唤醒等待者，断流或客户端取消都不留下残缺页且释放 inflight
+		const reader = response.body.getReader();
 		let chunks: Uint8Array[] | null = [];
 		let size = 0;
-		// 边发边存：流完整走完才落库，中途出错或读者断开都不留下半截页面
-		const recorder = new TransformStream<Uint8Array, Uint8Array>({
-			transform(chunk, controller) {
-				if (chunks) {
-					size += chunk.byteLength;
-					if (size > maxBytes) chunks = null;
-					else chunks.push(chunk);
+		const stream = new ReadableStream<Uint8Array>({
+			async pull(controller) {
+				try {
+					const { done, value } = await reader.read();
+					if (done) {
+						if (chunks) {
+							const body = new Uint8Array(size);
+							let offset = 0;
+							for (const chunk of chunks) {
+								body.set(chunk, offset);
+								offset += chunk.byteLength;
+							}
+							const entry: Entry = { body, headers, storedAt };
+							const stored = store(key, entry);
+							finish(stored ? { kind: "stored", entry } : { kind: "bypass" });
+						} else {
+							drop(key);
+							finish({ kind: "bypass" });
+						}
+						controller.close();
+						return;
+					}
+					if (chunks) {
+						size += value.byteLength;
+						if (size > maxBytes) chunks = null;
+						else chunks.push(value);
+					}
+					controller.enqueue(value);
+				} catch (error) {
+					finish({ kind: "failed" });
+					controller.error(error);
 				}
-				controller.enqueue(chunk);
 			},
-			flush() {
-				if (!chunks) return;
-				const body = new Uint8Array(size);
-				let offset = 0;
-				for (const chunk of chunks) {
-					body.set(chunk, offset);
-					offset += chunk.byteLength;
-				}
-				store(key, { body, headers, storedAt });
+			cancel(reason) {
+				finish({ kind: "failed" });
+				return reader.cancel(reason);
 			},
 		});
-		return new Response(response.body.pipeThrough(recorder), {
+		return new Response(stream, {
 			status: response.status,
 			statusText: response.statusText,
 			headers: outgoing,
