@@ -141,6 +141,7 @@ func buildRoutingDeps(cfg *config.Config, redisClient *redis.Client, c *Containe
 		Settings:               c.Settings.SettingsHandler,
 		RuntimeSettings:        c.Settings.RuntimeHandler,
 		RateLimits:             middleware.NewRateLimiter(redisClient, c.Settings.RuntimePolicies),
+		PublicCache:            middleware.NewPublicResponseCache(middleware.PublicResponseCacheConfig{}),
 		SiteIdentity:           c.SiteIdentity.Handler,
 		SiteImpression:         c.SiteImpression.Handler,
 		SiteImpressionIdentity: c.SiteImpression.Identity,

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import { createAnonymousHtmlCache } from "../anonymous-html-cache";
 
@@ -328,5 +329,105 @@ describe("并发回源合并（singleflight）", () => {
 		await expect(firstReq).rejects.toThrow("stream broken");
 		expect(await secondReq).toMatchObject({ body: "恢复后的完整页", cache: null });
 		expect(render).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe("预压缩协商与前置微缓存头", () => {
+	it("大于 1KB 的页面命中时按 Accept-Encoding 直出预压缩 br / gzip 字节流", async () => {
+		const clock = { now: 0 };
+		const html = `<!doctype html><html><body>${"<p>Violet 预压缩页面内容</p>".repeat(80)}</body></html>`;
+		const render = vi.fn(async () => page(html));
+		const serve = createAnonymousHtmlCache({
+			cacheable: (pathname) => pathname.startsWith("/blog/"),
+			ttlMs: TTL,
+			staleIfErrorMs: STALE_IF_ERROR,
+			maxBytes: 1024 * 1024,
+			now: () => clock.now,
+		});
+
+		// 首次 miss 流式透传原文，不让前置缓存未压缩流，随后命中即输出预压缩 br/gzip 并附正值 X-Accel-Expires
+		const first = await serve(new Request("https://violet.test/blog/long"), render);
+		expect(await first.text()).toBe(html);
+		expect(first.headers.get("x-ssr-cache")).toBe("miss");
+		expect(first.headers.get("x-accel-expires")).toBe("0");
+
+		// 优先返回 br
+		const brRes = await serve(
+			new Request("https://violet.test/blog/long", {
+				headers: { "accept-encoding": "gzip, deflate, br" },
+			}),
+			render,
+		);
+		expect(brRes.headers.get("x-ssr-cache")).toBe("hit");
+		expect(brRes.headers.get("content-encoding")).toBe("br");
+		expect(brRes.headers.get("vary")).toContain("Accept-Encoding");
+		const brBytes = Buffer.from(await brRes.arrayBuffer());
+		expect(brBytes.byteLength).toBeLessThan(Buffer.byteLength(html));
+		expect(brotliDecompressSync(brBytes).toString("utf-8")).toBe(html);
+
+		// br 被禁用（q=0）时回退到预压缩 gzip
+		const gzRes = await serve(
+			new Request("https://violet.test/blog/long", {
+				headers: { "accept-encoding": "br;q=0, gzip" },
+			}),
+			render,
+		);
+		expect(gzRes.headers.get("content-encoding")).toBe("gzip");
+		const gzBytes = Buffer.from(await gzRes.arrayBuffer());
+		expect(gunzipSync(gzBytes).toString("utf-8")).toBe(html);
+
+		// 不声明压缩编码时返回原文
+		const rawRes = await serve(new Request("https://violet.test/blog/long"), render);
+		expect(rawRes.headers.get("content-encoding")).toBeNull();
+		expect(await rawRes.text()).toBe(html);
+		expect(render).toHaveBeenCalledTimes(1);
+	});
+
+	it("仅默认匿名游客输出正值 X-Accel-Expires，偏好变体、登录态与 stale 一律置 0", async () => {
+		const clock = { now: 0 };
+		const render = vi.fn(async () => page(`渲染 ${render.mock.calls.length}`));
+		const serve = createAnonymousHtmlCache({
+			cacheable: (pathname) => pathname === "/" || pathname.startsWith("/blog/"),
+			ttlMs: 20_000,
+			staleIfErrorMs: 120_000,
+			maxBytes: 1024 * 1024,
+			now: () => clock.now,
+		});
+
+		const anonMiss = await serve(new Request("https://violet.test/"), render);
+		await anonMiss.text();
+		expect(anonMiss.headers.get("x-accel-expires")).toBe("0");
+		expect(anonMiss.headers.get("cache-control")).toBe("private, no-store");
+
+		clock.now = 5_000;
+		const anonHit = await serve(
+			new Request("https://violet.test/", { headers: { cookie: "violet_csrf=abc" } }),
+			render,
+		);
+		expect(anonHit.headers.get("x-ssr-cache")).toBe("hit");
+		expect(anonHit.headers.get("x-accel-expires")).toBe("15");
+
+		// 带外观偏好 cookie：不进入前置默认微缓存
+		const darkRes = await serve(
+			new Request("https://violet.test/", { headers: { cookie: "appearance=dark" } }),
+			render,
+		);
+		await darkRes.text();
+		expect(darkRes.headers.get("x-accel-expires")).toBe("0");
+
+		// 登录态：必须置 0
+		const authedRes = await serve(
+			new Request("https://violet.test/", { headers: { cookie: "violet_session=secret" } }),
+			render,
+		);
+		await authedRes.text();
+		expect(authedRes.headers.get("x-accel-expires")).toBe("0");
+
+		// 过期失败回退 stale：必须置 0
+		clock.now = 20_000;
+		render.mockRejectedValueOnce(new Error("boom"));
+		const staleRes = await serve(new Request("https://violet.test/"), render);
+		expect(staleRes.headers.get("x-ssr-cache")).toBe("stale");
+		expect(staleRes.headers.get("x-accel-expires")).toBe("0");
 	});
 });

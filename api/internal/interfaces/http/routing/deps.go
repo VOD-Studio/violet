@@ -81,6 +81,7 @@ type Deps struct {
 	Cfg               *config.Config
 	Redis             *redis.Client
 	RateLimits        *middleware.RateLimiter
+	PublicCache       *middleware.PublicResponseCache
 	PermissionChecker middleware.PermissionChecker
 
 	// 预构造的 session 中间件（在 main.go 一次性构造，省去各注册函数重复传

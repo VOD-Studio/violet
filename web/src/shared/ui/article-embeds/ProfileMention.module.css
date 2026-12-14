@@ -99,7 +99,7 @@
 	margin-top: 0.85rem;
 	overflow: hidden;
 	color: color-mix(in oklab, var(--foreground) 72%, var(--background));
-	font-family: Georgia, "Noto Serif SC", "Songti SC", serif;
+	font-family: Georgia, "Noto Serif SC Variable", "Noto Serif SC", "Songti SC", serif;
 	font-size: 0.78rem;
 	line-height: 1.7;
 	-webkit-box-orient: vertical;

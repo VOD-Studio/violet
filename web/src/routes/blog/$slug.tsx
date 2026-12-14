@@ -63,7 +63,13 @@ export const Route = createFileRoute("/blog/$slug")({
 		const post = await queryClient
 			.ensureQueryData({
 				queryKey: postKeys.detail(params.slug),
-				queryFn: () => fetchPostBySlug(params.slug),
+				queryFn: async () => {
+					const detail = await fetchPostBySlug(params.slug);
+					// 前台阅读器在 content_html 非空时仅渲染 HTML，剔除冗余 content_md 缩减 SSR 脱水载荷。
+					return detail.content_html?.trim() && detail.content_md
+						? { ...detail, content_md: "" }
+						: detail;
+				},
 			})
 			.catch((error: unknown) => {
 				if (error instanceof ApiError && error.status === 404) throw notFound();

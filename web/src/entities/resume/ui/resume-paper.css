@@ -385,7 +385,8 @@
 .rp-t-c .rp-nm {
 	margin: 0;
 	font:
-		700 calc(30px * var(--rp-fs, 1)) / 1.15 "Noto Serif SC",
+		700 calc(30px * var(--rp-fs, 1)) / 1.15 "Noto Serif SC Variable",
+		"Noto Serif SC",
 		"Songti SC",
 		serif;
 	letter-spacing: 0.04em;
@@ -463,7 +464,8 @@
 .rp-t-c .rp-sm {
 	padding-top: 10px;
 	font:
-		400 calc(11.75px * var(--rp-fs, 1)) / 1.85 "Noto Serif SC",
+		400 calc(11.75px * var(--rp-fs, 1)) / 1.85 "Noto Serif SC Variable",
+		"Noto Serif SC",
 		"Songti SC",
 		serif;
 	color: var(--rp-ink-body);
@@ -509,7 +511,7 @@
 }
 
 .rp-t-c .rp-org b {
-	font-family: "Noto Serif SC", "Songti SC", serif;
+	font-family: "Noto Serif SC Variable", "Noto Serif SC", "Songti SC", serif;
 }
 
 .rp-t-c .rp-rh,
@@ -577,7 +579,8 @@
 .rp-t-e .rp-nm {
 	margin: 0;
 	font:
-		700 calc(27px * var(--rp-fs, 1)) / 1.15 "Noto Serif SC",
+		700 calc(27px * var(--rp-fs, 1)) / 1.15 "Noto Serif SC Variable",
+		"Noto Serif SC",
 		"Songti SC",
 		serif;
 	letter-spacing: 0.06em;
@@ -684,7 +687,8 @@
 .rp-t-e .rp-srun b {
 	display: block;
 	font:
-		700 calc(15px * var(--rp-fs, 1)) "Noto Serif SC",
+		700 calc(15px * var(--rp-fs, 1)) "Noto Serif SC Variable",
+		"Noto Serif SC",
 		serif;
 	letter-spacing: 0.06em;
 	color: var(--rp-ink-strong);
@@ -704,7 +708,8 @@
 .rp-t-e .rp-sm {
 	margin: 0;
 	font:
-		400 calc(12.5px * var(--rp-fs, 1)) / 1.9 "Noto Serif SC",
+		400 calc(12.5px * var(--rp-fs, 1)) / 1.9 "Noto Serif SC Variable",
+		"Noto Serif SC",
 		"Songti SC",
 		serif;
 	color: var(--rp-ink-body);
@@ -716,7 +721,8 @@
 	gap: 12px;
 	padding-bottom: 9px;
 	font:
-		700 calc(14px * var(--rp-fs, 1)) "Noto Serif SC",
+		700 calc(14px * var(--rp-fs, 1)) "Noto Serif SC Variable",
+		"Noto Serif SC",
 		"Songti SC",
 		serif;
 	letter-spacing: 0.08em;
@@ -1530,7 +1536,7 @@
 
 /* 7. serif-center 素笺 */
 .rp-t-m {
-	font-family: "Noto Serif SC", "Songti SC", serif;
+	font-family: "Noto Serif SC Variable", "Noto Serif SC", "Songti SC", serif;
 	font-size: calc(11px * var(--rp-fs, 1));
 	line-height: 1.85;
 	color: var(--rp-ink-body);
@@ -1545,7 +1551,8 @@
 	margin: 0;
 	padding-left: 0.5em;
 	font:
-		600 calc(28px * var(--rp-fs, 1)) / 1.2 "Noto Serif SC",
+		600 calc(28px * var(--rp-fs, 1)) / 1.2 "Noto Serif SC Variable",
+		"Noto Serif SC",
 		"Songti SC",
 		serif;
 	letter-spacing: 0.5em;
@@ -1648,7 +1655,8 @@
 	margin-bottom: 10px;
 	padding-left: 0.4em;
 	font:
-		600 calc(12px * var(--rp-fs, 1)) "Noto Serif SC",
+		600 calc(12px * var(--rp-fs, 1)) "Noto Serif SC Variable",
+		"Noto Serif SC",
 		"Songti SC",
 		serif;
 	letter-spacing: 0.4em;

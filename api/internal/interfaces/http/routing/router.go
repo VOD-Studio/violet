@@ -3,6 +3,7 @@ package routing
 import (
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -29,12 +30,15 @@ func RegisterRoutes(r chi.Router, d *Deps) {
 		// 与 cookie 鉴权方案配套：浏览器自动携带 cookie，必须额外校验 X-CSRF-Token。
 		// opaque session 模型下无 refresh 端点，CSRF 保护所有写操作，无显式豁免。
 		v1.Use(middleware.CSRF(cfg.Cookie, nil))
+		if d.PublicCache != nil {
+			v1.Use(d.PublicCache.InvalidateOnMutation(isPublicCacheInvalidatingRequest))
+		}
 
 		// OpenAPI 文档端点（无需 CSRF/鉴权，仅返回结构描述，供 Apifox 导入）
 		v1.Get("/openapi.json", openapi.Handler())
 
 		// 公开站点设置、站点身份与只读统计
-		v1.Get("/settings", d.Settings.GetPublicSettings)
+		v1.With(d.cachePublic()).Get("/settings", d.Settings.GetPublicSettings)
 		registerSiteIdentityRoutes(v1, d)
 		registerSiteImpressionRoutes(v1, d)
 		registerMusicPublicRoutes(v1, d)
@@ -81,14 +85,14 @@ func RegisterRoutes(r chi.Router, d *Deps) {
 
 		// 项目 / 公告（公开）
 		v1.Route("/projects", func(r chi.Router) {
-			r.Get("/", d.Content.ListProjects)
+			r.With(d.cachePublic()).Get("/", d.Content.ListProjects)
 			registerRoadmapPublicRoutes(r, d.Roadmap)
-			r.Get("/by-slug/{slug}", d.Content.GetProjectBySlug)
-			r.Get("/{id}", d.Content.GetProject)
+			r.With(d.cachePublic()).Get("/by-slug/{slug}", d.Content.GetProjectBySlug)
+			r.With(d.cachePublic()).Get("/{id}", d.Content.GetProject)
 		})
 		v1.Route("/announcements", func(r chi.Router) {
-			r.Get("/", d.Content.ListActiveAnnouncements)
-			r.Get("/{id}", d.Content.GetActiveAnnouncement)
+			r.With(d.cachePublic()).Get("/", d.Content.ListActiveAnnouncements)
+			r.With(d.cachePublic()).Get("/{id}", d.Content.GetActiveAnnouncement)
 		})
 
 		// 友链（前台公开：列表 + 申请 + 发码）
@@ -105,8 +109,8 @@ func RegisterRoutes(r chi.Router, d *Deps) {
 
 		// 笔记（前台公开：知识笔记流 + 详情）
 		registerNotePublicRoutes(v1, d)
-		v1.Get("/journal", d.Journal.Browse)
-		v1.Get("/journal/growth", d.Journal.Growth)
+		v1.With(d.cachePublic()).Get("/journal", d.Journal.Browse)
+		v1.With(d.cachePublic()).Get("/journal/growth", d.Journal.Growth)
 		v1.Get("/journal/progress/{projectId}/{day}", d.Journal.GetDay)
 		// 人设档案（前台公开：唯一当前人设）
 		registerPersonaPublicRoute(v1, d)
@@ -185,12 +189,12 @@ func registerAuthRoutes(v1 chi.Router, d *Deps) {
 func registerPostPublicRoutes(v1 chi.Router, d *Deps) {
 	postH := d.Post
 	v1.Route("/posts", func(r chi.Router) {
-		r.Get("/", postH.ListPublished)
-		r.Get("/filters/tags", postH.FilterTags)
-		r.Get("/archive", postH.ArchiveYears)
-		r.Get("/archive/{year}", postH.ArchiveByYear)
+		r.With(d.cachePublic()).Get("/", postH.ListPublished)
+		r.With(d.cachePublic()).Get("/filters/tags", postH.FilterTags)
+		r.With(d.cachePublic()).Get("/archive", postH.ArchiveYears)
+		r.With(d.cachePublic()).Get("/archive/{year}", postH.ArchiveByYear)
 		r.Get("/search", postH.SearchPublished)
-		r.Get("/{slug}", postH.GetBySlug)
+		r.With(d.cachePublic()).Get("/{slug}", postH.GetBySlug)
 		r.Post("/{id}/view", postH.IncrementView)
 	})
 }
@@ -200,29 +204,29 @@ func registerPostPublicRoutes(v1 chi.Router, d *Deps) {
 func registerSeriesRoutes(v1 chi.Router, d *Deps) {
 	seriesH := d.Series
 	v1.Route("/series", func(r chi.Router) {
-		r.Get("/", seriesH.ListPublished)
-		r.Get("/context/{postSlug}", seriesH.GetChapterContext)
-		r.Get("/{slug}", seriesH.GetBySlug)
+		r.With(d.cachePublic()).Get("/", seriesH.ListPublished)
+		r.With(d.cachePublic()).Get("/context/{postSlug}", seriesH.GetChapterContext)
+		r.With(d.cachePublic()).Get("/{slug}", seriesH.GetBySlug)
 	})
 }
 
 func registerNotePublicRoutes(v1 chi.Router, d *Deps) {
 	noteH := d.Note
 	v1.Route("/notes", func(r chi.Router) {
-		r.Get("/", noteH.BrowsePublished)
-		r.Get("/{id}", noteH.GetPublished)
+		r.With(d.cachePublic()).Get("/", noteH.BrowsePublished)
+		r.With(d.cachePublic()).Get("/{id}", noteH.GetPublished)
 	})
 }
 func registerPersonaPublicRoute(v1 chi.Router, d *Deps) {
-	v1.Get("/persona", d.Persona.GetActive)
+	v1.With(d.cachePublic()).Get("/persona", d.Persona.GetActive)
 }
 
 func registerGalleryPublicRoutes(v1 chi.Router, d *Deps) {
 	galleryH := d.Gallery
-	v1.Get("/gallery-summary", galleryH.PublishedSummary)
+	v1.With(d.cachePublic()).Get("/gallery-summary", galleryH.PublishedSummary)
 	v1.Route("/galleries", func(r chi.Router) {
-		r.Get("/", galleryH.BrowsePublished)
-		r.Get("/{slug}", galleryH.GetPublished)
+		r.With(d.cachePublic()).Get("/", galleryH.BrowsePublished)
+		r.With(d.cachePublic()).Get("/{slug}", galleryH.GetPublished)
 	})
 }
 
@@ -230,14 +234,14 @@ func registerPublicationRoutes(v1 chi.Router, d *Deps) {
 	if d.Publication == nil {
 		return
 	}
-	v1.Get("/publications", d.Publication.List)
+	v1.With(d.cachePublic()).Get("/publications", d.Publication.List)
 }
 
 func registerSiteIdentityRoutes(v1 chi.Router, d *Deps) {
 	if d.SiteIdentity == nil {
 		return
 	}
-	v1.Get("/site-identity", d.SiteIdentity.Get)
+	v1.With(d.cachePublic()).Get("/site-identity", d.SiteIdentity.Get)
 }
 
 func registerSiteImpressionRoutes(v1 chi.Router, d *Deps) {
@@ -254,7 +258,7 @@ func registerTagRoutes(v1 chi.Router, d *Deps) {
 	tagH := d.Tag
 
 	v1.Route("/tags", func(r chi.Router) {
-		r.Get("/", tagH.List) // 公开
+		r.With(d.cachePublic()).Get("/", tagH.List) // 公开
 
 		r.Group(func(r chi.Router) {
 			r.Use(d.SessionAuth)
@@ -288,7 +292,7 @@ func registerCommentRoutes(v1 chi.Router, d *Deps) {
 		Get("/comments/{commentId}/replies", commentH.ListReplies)
 
 	// 全站最新已审核评论（公开橱窗，首页「尺素」区块；静态段 latest 优先于 {id} 匹配）
-	v1.Get("/comments/latest", commentH.ListLatest)
+	v1.With(d.cachePublic()).Get("/comments/latest", commentH.ListLatest)
 
 	// 批注按块聚合统计
 	v1.With(d.OptionalAuth).
@@ -428,21 +432,22 @@ func registerCodeRunnerRoutes(v1 chi.Router, d *Deps) {
 // PAT 鉴权在 handler 内（auth.RequireBearerToken），此处仅叠加独立限流。
 func registerMCPRoutes(r chi.Router, d *Deps) {
 	mcp := d.MCP
+	invalidateMCP := d.invalidatePublicCache()
 
-	r.With(d.limit("mcp", "* /api/v1/mcp")).
+	r.With(d.limit("mcp", "* /api/v1/mcp"), invalidateMCP).
 		Handle("/api/v1/mcp", mcp.Post)
-	r.With(d.limit("mcp-scraper", "* /api/v1/mcp/scraper")).
+	r.With(d.limit("mcp-scraper", "* /api/v1/mcp/scraper"), invalidateMCP).
 		Handle("/api/v1/mcp/scraper", mcp.Scraper)
-	r.With(d.limit("mcp-notes", "* /api/v1/mcp/notes")).
+	r.With(d.limit("mcp-notes", "* /api/v1/mcp/notes"), invalidateMCP).
 		Handle("/api/v1/mcp/notes", mcp.Notes)
-	r.With(d.limit("mcp-roadmap", "* /api/v1/mcp/roadmap")).
+	r.With(d.limit("mcp-roadmap", "* /api/v1/mcp/roadmap"), invalidateMCP).
 		Handle("/api/v1/mcp/roadmap", mcp.Roadmap)
 	r.With(d.limit("mcp-reader", "* /api/v1/mcp/reader")).
 		Handle("/api/v1/mcp/reader", mcp.Public)
-	r.With(d.limit("mcp-comments", "* /api/v1/mcp/comments")).
+	r.With(d.limit("mcp-comments", "* /api/v1/mcp/comments"), invalidateMCP).
 		Handle("/api/v1/mcp/comments", mcp.Comments)
 	if mcp.Resumes != nil {
-		r.With(d.limit("mcp-resumes", "* /api/v1/mcp/resumes")).
+		r.With(d.limit("mcp-resumes", "* /api/v1/mcp/resumes"), invalidateMCP).
 			Handle("/api/v1/mcp/resumes", mcp.Resumes)
 	}
 }
@@ -460,7 +465,7 @@ func registerFriendLinkRoutes(v1 chi.Router, d *Deps) {
 	friendLinkH := d.FriendLink
 
 	v1.Route("/friend-links", func(r chi.Router) {
-		r.Get("/", friendLinkH.ListPublic)
+		r.With(d.cachePublic()).Get("/", friendLinkH.ListPublic)
 		r.With(
 			d.OptionalAuth,
 			d.limit("friendlink", "POST /api/v1/friend-links"),
@@ -559,4 +564,41 @@ func registerCustomEmojiRoutes(v1 chi.Router, d *Deps) {
 		r.With(d.SessionAuth).Post("/{id}/favorite", h.Favorite)
 		r.With(d.SessionAuth).Delete("/{id}/favorite", h.Unfavorite)
 	})
+}
+
+func (d *Deps) cachePublic() func(http.Handler) http.Handler {
+	if d.PublicCache == nil {
+		return func(next http.Handler) http.Handler { return next }
+	}
+	return d.PublicCache.Middleware
+}
+
+func (d *Deps) invalidatePublicCache() func(http.Handler) http.Handler {
+	if d.PublicCache == nil {
+		return func(next http.Handler) http.Handler { return next }
+	}
+	return d.PublicCache.InvalidateOnMutation(nil)
+}
+
+// isPublicCacheInvalidatingRequest 过滤高频访客遥测、鉴权与私聊写请求，仅在可能影响公开读视图的写操作成功后失效缓存。
+func isPublicCacheInvalidatingRequest(r *http.Request) bool {
+	p := r.URL.Path
+	switch {
+	case strings.HasPrefix(p, "/api/v1/posts/") && strings.HasSuffix(p, "/view"):
+		return false
+	case strings.HasPrefix(p, "/api/v1/tweets/") && strings.HasSuffix(p, "/views"):
+		return false
+	case strings.HasPrefix(p, "/api/v1/auth/"),
+		strings.HasPrefix(p, "/api/v1/chat/"),
+		strings.HasPrefix(p, "/api/v1/notifications/"),
+		strings.HasPrefix(p, "/api/v1/presence/"),
+		strings.HasPrefix(p, "/api/v1/code-runner/"),
+		strings.HasPrefix(p, "/api/v1/link-cards/"),
+		strings.HasPrefix(p, "/api/v1/omp-usage/"),
+		strings.HasPrefix(p, "/api/v1/custom-emojis/"),
+		p == "/api/v1/site-impressions":
+		return false
+	default:
+		return true
+	}
 }
