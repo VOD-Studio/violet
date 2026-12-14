@@ -1,5 +1,7 @@
 import { useShareTweetStore } from "@entities/tweet/model/share-dialog-store";
+import { useLinkConfirmStore } from "@features/auth/model/link-confirm-store";
 import { SiteMusicPlayer } from "@features/music-player/ui/SiteMusicPlayer";
+import { useLoginDialogStore } from "@shared/api/login-dialog-store";
 import { useVisualViewport } from "@shared/hooks/use-visual-viewport";
 import { getClientAppearance } from "@shared/lib/appearance-cookie";
 import {
@@ -23,7 +25,7 @@ import {
 } from "@tanstack/react-router";
 import { DocumentScrollbar, iconProps } from "@violet/ui";
 import AnnouncementBar from "@widgets/AnnouncementBar";
-import CommandPalette from "@widgets/CommandPalette";
+import { useCommandUIStore } from "@widgets/CommandPalette/command-ui-store";
 import Footer from "@widgets/Footer";
 import Header from "@widgets/Header";
 import SiteBackdrop from "@widgets/SiteBackdrop";
@@ -31,8 +33,6 @@ import { cn } from "cn";
 import { LucideProvider } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ApiDocsDialog } from "@/features/api-docs";
-import { LinkConfirmDialog } from "@/features/auth/ui/LinkConfirmDialog";
-import { LoginDialog } from "@/features/auth/ui/LoginDialog";
 import AppProvider from "../providers";
 import type { RouterContext } from "../router";
 import { isSessionActive, markSessionActive } from "../shared/api/session";
@@ -217,20 +217,97 @@ function RootComponent() {
 				</div>
 			)}
 			<DocumentScrollbar />
-			{!isAdminRoute && !isInternalPrintRoute && !isSharedResumeRoute && <CommandPalette />}
-			<LoginDialog />
-			<LinkConfirmDialog />
+			{!isAdminRoute && !isInternalPrintRoute && !isSharedResumeRoute && (
+				<CommandPaletteSlot />
+			)}
+			<LoginDialogSlot />
+			<LinkConfirmDialogSlot />
 			<ApiDocsDialog />
 			<ShareTweetDialogSlot />
 		</AppProvider>
 	);
 }
 
+const loadCommandPalette = () => import("@widgets/CommandPalette");
+const loadLoginDialog = () =>
+	import("@/features/auth/ui/LoginDialog").then((module) => ({
+		default: module.LoginDialog,
+	}));
+const loadLinkConfirmDialog = () =>
+	import("@/features/auth/ui/LinkConfirmDialog").then((module) => ({
+		default: module.LinkConfirmDialog,
+	}));
 const loadShareTweetDialog = () =>
 	import("@/features/chat/ui/ShareTweetDialog").then((module) => ({
 		default: module.ShareTweetDialog,
 	}));
 const NO_PROPS = {};
+
+/** ⌘K/Ctrl+K 面板首次触发时才下载搜索与切换器代码；加载后由 CommandPalette 接管快捷键。 */
+function CommandPaletteSlot() {
+	const isOpen = useCommandUIStore((state) => state.isOpen);
+	const toggle = useCommandUIStore((state) => state.toggle);
+	const [hasOpened, setHasOpened] = useState(isOpen);
+	useEffect(() => {
+		if (isOpen) setHasOpened(true);
+	}, [isOpen]);
+	useEffect(() => {
+		if (hasOpened) return;
+		const onKey = (event: KeyboardEvent) => {
+			if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+				event.preventDefault();
+				toggle();
+			}
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [hasOpened, toggle]);
+	if (!isOpen && !hasOpened) return null;
+	return (
+		<AsyncContent
+			load={loadCommandPalette}
+			componentProps={NO_PROPS}
+			fallback={null}
+			label="命令面板"
+		/>
+	);
+}
+
+/** 登录弹窗连同 OAuth 流程仅在首次打开登录框时下载。 */
+function LoginDialogSlot() {
+	const isOpen = useLoginDialogStore((state) => state.isOpen);
+	const [hasOpened, setHasOpened] = useState(isOpen);
+	useEffect(() => {
+		if (isOpen) setHasOpened(true);
+	}, [isOpen]);
+	if (!isOpen && !hasOpened) return null;
+	return (
+		<AsyncContent
+			load={loadLoginDialog}
+			componentProps={NO_PROPS}
+			fallback={null}
+			label="登录窗口"
+		/>
+	);
+}
+
+/** OAuth 账号绑定确认弹窗仅在收到 409 绑定载荷时下载。 */
+function LinkConfirmDialogSlot() {
+	const hasPayload = useLinkConfirmStore((state) => state.payload !== null);
+	const [hasOpened, setHasOpened] = useState(hasPayload);
+	useEffect(() => {
+		if (hasPayload) setHasOpened(true);
+	}, [hasPayload]);
+	if (!hasPayload && !hasOpened) return null;
+	return (
+		<AsyncContent
+			load={loadLinkConfirmDialog}
+			componentProps={NO_PROPS}
+			fallback={null}
+			label="账号绑定"
+		/>
+	);
+}
 
 /** 分享推文的会话选择器连同聊天查询层，首次发起分享才下载。 */
 function ShareTweetDialogSlot() {

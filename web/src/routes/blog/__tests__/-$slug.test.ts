@@ -115,6 +115,24 @@ describe("文章页 loader 的阅读页公共数据", () => {
 		expect(queries.fetchSeriesBySlug).toHaveBeenCalledWith("shu");
 	});
 
+	it("已有 content_html 时剔除冗余 content_md 以缩减脱水载荷，缺 HTML 时保留 markdown", async () => {
+		queries.fetchPostBySlug.mockResolvedValueOnce({
+			...POST,
+			content_html: "<p>正文</p>",
+			content_md: "# 冗余源码",
+		});
+		const withHtml = await runLoader();
+		expect(withHtml.post).toMatchObject({ content_html: "<p>正文</p>", content_md: "" });
+
+		queries.fetchPostBySlug.mockResolvedValueOnce({
+			...POST,
+			content_html: "",
+			content_md: "# 仅 Markdown",
+		});
+		const mdOnly = await runLoader();
+		expect(mdOnly.post).toMatchObject({ content_html: "", content_md: "# 仅 Markdown" });
+	});
+
 	it("公共数据取不到时正文照常交付，缺的部分留给浏览器重取", async () => {
 		vi.stubGlobal("window", undefined);
 		queries.fetchSettings.mockRejectedValue(new Error("settings down"));
