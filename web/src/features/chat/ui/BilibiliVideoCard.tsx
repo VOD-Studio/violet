@@ -173,7 +173,7 @@ export function BilibiliVideoCard({ link }: { link: VideoLink }) {
 							/>
 						)}
 						<span className="flex items-center gap-3 p-3">
-							<span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground group-hover/video:bg-primary/85">
+							<span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground group-hover/video:bg-primary-hover">
 								<Play {...iconProps(16)} />
 							</span>
 							<span className="min-w-0">
