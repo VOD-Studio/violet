@@ -7,6 +7,16 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.6](https://github.com/VOD-Studio/violet/compare/v2.34.5...v2.34.6) (2026-12-14)
+
+
+### 性能优化
+
+* **post:** 裁剪文章非详情查询的正文大字段 ([ee1b3ff](https://github.com/VOD-Studio/violet/commit/ee1b3ff8552a50ea830b9c582ea185fdec69b7ef))
+* **server:** 合并匿名 HTML 缓存的并发回源渲染 ([8a89fec](https://github.com/VOD-Studio/violet/commit/8a89fec6c68feef14fcfcac7915b87be264172cf))
+* **server:** 扩展匿名 HTML 缓存覆盖公开页面 ([7881bd6](https://github.com/VOD-Studio/violet/commit/7881bd6b295f21f2f7dc832ead78969a7ef11d26))
+* 优化公开文章列表查询并扩展首页 SSR 匿名缓存 ([7580a83](https://github.com/VOD-Studio/violet/commit/7580a830e9c997e82c7ba54658d299517e8cca2e))
+
 ## [2.34.5](https://github.com/VOD-Studio/violet/compare/v2.34.4...v2.34.5) (2026-12-14)
 
 
