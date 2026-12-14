@@ -17,7 +17,7 @@ import (
 //
 // 独立于 tweet：卡片缓存按 URL 跨内容共享，tweet 只是消费方之一。
 type LinkPreviewContainer struct {
-	// LinkCardHandler 通用取卡片端点（POST /link-cards/lookup）
+	// LinkCardHandler 处理网页预览和登录用户的 B 站视频查询。
 	LinkCardHandler *linkpreviewhttp.Handler
 	// Service 批量查询与惰性刷新用例（推文 DTO 组装复用同一实例）
 	Service *applp.Service
@@ -31,15 +31,11 @@ func NewLinkPreviewContainer(
 	policies domainimage.PolicyProvider,
 	encoder *infraimage.Encoder,
 ) *LinkPreviewContainer {
-	svc := applp.NewService(
-		ctx,
-		gormrepo.NewLinkCardRepository(db),
-		infralp.NewFetcher(nil),
-		infralp.NewCoverStore(cfg.UploadDir, cfg.UploadPathPrefix, infraimage.NewProcessor(cfg.UploadDir, cfg.UploadPathPrefix, policies, encoder), nil),
-		4,
-	)
+	covers := infralp.NewCoverStore(cfg.UploadDir, cfg.UploadPathPrefix, infraimage.NewProcessor(cfg.UploadDir, cfg.UploadPathPrefix, policies, encoder), nil)
+	svc := applp.NewService(ctx, gormrepo.NewLinkCardRepository(db), infralp.NewFetcher(nil), covers, 4)
+	bili := applp.NewBilibiliService(infralp.NewBilibiliSource(), covers)
 	return &LinkPreviewContainer{
-		LinkCardHandler: linkpreviewhttp.NewHandler(svc),
+		LinkCardHandler: linkpreviewhttp.NewHandler(svc, bili),
 		Service:         svc,
 	}
 }

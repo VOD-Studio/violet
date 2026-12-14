@@ -18,11 +18,30 @@ type lookupService interface {
 
 type Handler struct {
 	svc      lookupService
+	bili     *applp.BilibiliService
 	validate *validator.Validate
 }
 
-func NewHandler(svc *applp.Service) *Handler {
-	return &Handler{svc: svc, validate: validator.New()}
+func NewHandler(svc *applp.Service, bili *applp.BilibiliService) *Handler {
+	return &Handler{svc: svc, bili: bili, validate: validator.New()}
+}
+
+func (h *Handler) Bilibili(w http.ResponseWriter, r *http.Request) {
+	video, err := h.bili.Resolve(r.Context(), r.URL.Query().Get("ref"))
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, video)
+}
+
+func (h *Handler) BilibiliRelated(w http.ResponseWriter, r *http.Request) {
+	videos, err := h.bili.Related(r.Context(), r.URL.Query().Get("id"))
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, videos)
 }
 
 type lookupRequest struct {

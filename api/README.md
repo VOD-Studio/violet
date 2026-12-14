@@ -121,6 +121,8 @@ REST 端点可用 `middleware.PATAuth` 复用 MCP 的 `PATVerifier`，再用 `Re
 
 聊天链接的专用只读解析要求 Session 登录：`GET /github/repos/{owner}/{repo}` 返回公开仓库信息，服务端缓存 5 分钟并复用链接预览限流；`GET /tweets/external/resolve?url=` 复用 X 原文快照与媒体代理，不签发发布凭证、不创建时间线推文，也不要求 `tweet:create`。X 只读解析使用独立的 `x-resolve` 额度，默认每用户每分钟 60 次，支持运行策略调整；缓存读取同样受此额度保护，但不消耗发布预览的分钟或滚动日额度。
 
+登录后，`GET /link-cards/bilibili?ref=` 接受 BV 号、av 编号或 `b23.tv/短码`，返回视频编号和可用的公开资料。`GET /link-cards/bilibili/related?id=` 按编号返回最多五条相关推荐。两者共用链接预览限流，不使用表情同步账号，不代理视频流。播放和登录由 B 站官方播放器或原站处理。
+
 ### 推文公开时间线
 
 `GET /api/v1/tweets` 接受 `sort=latest|hot|images`，省略为 `latest`。最新和有图按 `created_at DESC, id DESC` 继续游标；有图只收本站推文自身的图片，不把引用、X 原文或链接封面算作配图。三个视图均先过滤公开数据再分页，游标不能混用。

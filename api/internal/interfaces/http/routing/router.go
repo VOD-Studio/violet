@@ -470,7 +470,7 @@ func registerFriendLinkRoutes(v1 chi.Router, d *Deps) {
 	})
 }
 
-// registerLinkCardRoutes 注册链接卡片通用公开路由。
+// registerLinkCardRoutes 公开批量预览，平台专用查询仅限已登录用户。
 //
 // POST /link-cards/lookup：批量取 OG 卡片（IP 限流防滥用——该端点可驱动
 // 服务端外站抓取）。卡片 miss/过期由服务端后台异步补抓，下次请求生效。
@@ -478,6 +478,10 @@ func registerLinkCardRoutes(v1 chi.Router, d *Deps) {
 	v1.Route("/link-cards", func(r chi.Router) {
 		r.With(d.limit("link_cards", "POST /api/v1/link-cards/lookup")).
 			Post("/lookup", d.LinkPreview.Lookup)
+		r.With(d.SessionAuth, d.limit("link_cards", "GET /api/v1/link-cards/bilibili")).
+			Get("/bilibili", d.LinkPreview.Bilibili)
+		r.With(d.SessionAuth, d.limit("link_cards", "GET /api/v1/link-cards/bilibili/related")).
+			Get("/bilibili/related", d.LinkPreview.BilibiliRelated)
 	})
 }
 

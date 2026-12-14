@@ -60,7 +60,7 @@ func TestLookupProgress_PendingThenReadyAndTerminalFailure(t *testing.T) {
 	var release sync.Once
 	t.Cleanup(func() { release.Do(func() { close(gate) }) })
 	repo := &progressRepository{rows: make(map[string]*domainlink.LinkCard), saved: make(chan struct{}, 2)}
-	h := NewHandler(applp.NewService(context.Background(), repo, progressFetcher{release: gate}, nil, 2))
+	h := NewHandler(applp.NewService(context.Background(), repo, progressFetcher{release: gate}, nil, 2), nil)
 	request := func() struct {
 		Cards       map[string]applp.LinkCardDTO `json:"cards"`
 		Pending     []string                     `json:"pending"`

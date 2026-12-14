@@ -38,6 +38,48 @@ func registerLinkCardPaths(t *openapi3.T) {
 		"unavailable": strArray("已经结束且没有可展示快照的规范化 URL；403 等失败仅保留正文链接"),
 	}, "cards", "pending", "unavailable")
 
+	registerSchema(t, "BilibiliVideo", openapi3.Schemas{
+		"id":         reqStr("视频 BV 号或 av 编号"),
+		"title":      optStr("视频标题"),
+		"owner":      optStr("UP 主"),
+		"duration":   optInt("视频总时长（秒）"),
+		"image_url":  optStr("本站缓存封面"),
+		"page":       optInt("短链接指向的分 P，从 1 起"),
+		"start":      optInt("短链接起播秒数"),
+		"restricted": optBool("原站明确限制访问，仅显示原链接"),
+	}, "id")
+	ref := queryStrParam("ref", "BV 号、av 编号或 b23.tv/短码，不传完整分享参数")
+	ref.Value.Required = true
+	get(t, "/link-cards/bilibili", &openapi3.Operation{
+		Tags:       []string{"链接卡片"},
+		Summary:    "解析 B 站视频分享",
+		Security:   securityCookie(),
+		Parameters: openapi3.Parameters{ref},
+		Responses: responses(
+			200, dataResponse("BilibiliVideo", "公开资料，资料不可用时仍返回已解析的视频编号", 200),
+			400, errorResponse("编号或短链接无效"),
+			401, errorResponse("未登录"),
+			404, errorResponse("短链接不是视频"),
+			429, errorResponse("请求过于频繁"),
+			500, errorResponse("短链接解析失败"),
+		),
+	})
+	id := queryStrParam("id", "BV 号或 av 编号")
+	id.Value.Required = true
+	get(t, "/link-cards/bilibili/related", &openapi3.Operation{
+		Tags:       []string{"链接卡片"},
+		Summary:    "查询 B 站当前视频的公开相关推荐",
+		Security:   securityCookie(),
+		Parameters: openapi3.Parameters{id},
+		Responses: responses(
+			200, dataArrayResponse("BilibiliVideo", "最多五条，不含当前视频", 200, false),
+			400, errorResponse("视频编号无效"),
+			401, errorResponse("未登录"),
+			429, errorResponse("请求过于频繁"),
+			500, errorResponse("推荐暂不可用"),
+		),
+	})
+
 	post(t, "/link-cards/lookup", &openapi3.Operation{
 		Tags:        []string{"链接卡片"},
 		Summary:     "批量取链接卡片",
