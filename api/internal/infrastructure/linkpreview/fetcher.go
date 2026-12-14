@@ -113,6 +113,22 @@ func (f *Fetcher) Fetch(ctx context.Context, rawURL string) (PageMeta, error) {
 	req.Header.Set("User-Agent", "Violet-LinkPreview/1.0 (+https://xunrua.top)")
 	req.Header.Set("Accept", "text/html,application/xhtml+xml;q=0.9")
 
+	meta, failure := f.fetchPage(req)
+	// 只补一次断流或单次请求超时，复用原任务预算；HTTP 拒绝和校验失败不重试。
+	if failure != nil && ctx.Err() == nil && interrupted(failure.Err) {
+		meta, failure = f.fetchPage(req.Clone(ctx))
+	}
+	if failure != nil {
+		return PageMeta{}, failure
+	}
+	return meta, nil
+}
+
+func interrupted(err error) bool {
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, context.DeadlineExceeded)
+}
+
+func (f *Fetcher) fetchPage(req *http.Request) (PageMeta, *FetchError) {
 	res, err := f.client.Do(req)
 	if err != nil {
 		return PageMeta{}, &FetchError{Reason: "request", Err: err}
@@ -148,7 +164,11 @@ func parseMeta(r io.Reader) (PageMeta, error) {
 		switch tt {
 		case html.ErrorToken:
 			if err := z.Err(); err != nil && !errors.Is(err, io.EOF) {
-				return PageMeta{}, err
+				// 大型 head 可能在后续脚本处断流。只保留完整标签，不采纳截断的标题。
+				if !interrupted(err) || firstNonEmpty(ogTitle, twitterTitle, htmlTitle, ogDesc, twitterDesc, nameDesc) == "" {
+					return PageMeta{}, err
+				}
+				inTitle = false
 			}
 			goto done
 		case html.StartTagToken, html.SelfClosingTagToken:
@@ -171,15 +191,18 @@ func parseMeta(r io.Reader) (PageMeta, error) {
 					k, v, more := z.TagAttr()
 					switch strings.ToLower(string(k)) {
 					case "name":
-						name = strings.ToLower(string(v))
+						name = strings.ToLower(strings.TrimSpace(string(v)))
 					case "property":
-						prop = strings.ToLower(string(v))
+						prop = strings.ToLower(strings.TrimSpace(string(v)))
 					case "content":
 						content = strings.TrimSpace(string(v))
 					}
 					if !more {
 						break
 					}
+				}
+				if prop == "" && strings.HasPrefix(name, "og:") {
+					prop = name
 				}
 				switch {
 				case prop == "og:title":

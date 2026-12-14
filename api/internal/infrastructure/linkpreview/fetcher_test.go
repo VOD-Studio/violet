@@ -2,10 +2,12 @@ package linkpreview
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 func TestFetcher_FetchFullOG(t *testing.T) {
@@ -64,6 +66,65 @@ func TestFetcher_Fallbacks(t *testing.T) {
 	}
 	if meta.ImageURL != "https://cdn.example/tw.png" {
 		t.Errorf("image 回退失败: %q", meta.ImageURL)
+	}
+}
+
+func TestFetcherInterruptedPage(t *testing.T) {
+	for _, failure := range []error{io.EOF, io.ErrUnexpectedEOF, context.DeadlineExceeded} {
+		t.Run(failure.Error(), func(t *testing.T) {
+			calls := 0
+			f := NewFetcher(&http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				calls++
+				if calls == 1 {
+					return nil, failure
+				}
+				return okHTMLResponse(req), nil
+			})})
+			meta, err := f.Fetch(t.Context(), "https://example.com/")
+			if err != nil || meta.Title != "ok" || calls != 2 {
+				t.Fatalf("断流后未恢复预览：%+v %v，调用 %d 次", meta, err, calls)
+			}
+		})
+	}
+}
+
+func TestFetcherKeepsCompleteMetadataBeforeDisconnect(t *testing.T) {
+	calls := 0
+	f := NewFetcher(&http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		calls++
+		res := okHTMLResponse(req)
+		res.Body = io.NopCloser(io.MultiReader(
+			strings.NewReader(`<head><meta name="OG:description" content="完整说明"><title>截断`),
+			iotest.ErrReader(io.ErrUnexpectedEOF),
+		))
+		return res, nil
+	})})
+	meta, err := f.Fetch(t.Context(), "https://example.com/")
+	if err != nil || meta.Description != "完整说明" || meta.Title != "" || calls != 1 {
+		t.Fatalf("应直接使用已读完的标签：%+v %v，调用 %d 次", meta, err, calls)
+	}
+}
+
+func TestFetcherStopsOnRefusalOrRepeatedDisconnect(t *testing.T) {
+	for _, status := range []int{0, http.StatusForbidden, http.StatusTooManyRequests} {
+		calls := 0
+		f := NewFetcher(&http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			calls++
+			if status == 0 {
+				return nil, io.EOF
+			}
+			res := okHTMLResponse(req)
+			res.StatusCode = status
+			return res, nil
+		})})
+		_, err := f.Fetch(t.Context(), "https://example.com/")
+		want := 1
+		if status == 0 {
+			want = 2
+		}
+		if err == nil || calls != want {
+			t.Fatalf("状态 %d 应失败并只请求 %d 次，实际 %d 次：%v", status, want, calls, err)
+		}
 	}
 }
 

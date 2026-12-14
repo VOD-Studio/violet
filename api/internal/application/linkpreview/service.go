@@ -3,6 +3,7 @@ package linkpreview
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"sync"
 	"time"
@@ -127,25 +128,33 @@ func (s *Service) refresh(ctx context.Context, u string) error {
 	}
 
 	meta, err := s.fetcher.Fetch(ctx, u)
+	imageURL := ""
+	if err == nil {
+		pageURL := meta.PageURL
+		if pageURL == "" {
+			pageURL = u
+		}
+		if src := absoluteImage(pageURL, meta.ImageURL); src != "" && s.covers != nil {
+			var coverErr error
+			imageURL, coverErr = s.covers.Save(ctx, pageURL, src)
+			if coverErr != nil {
+				log.Debug().Err(coverErr).Msg("链接预览封面未更新")
+				if meta.Title != "" || meta.Description != "" {
+					imageURL = card.ImageURL()
+				}
+			}
+		}
+		// HTTP 200 也可能是空壳页面，不应抹掉旧快照或缓存七天的空结果。
+		if meta.Title == "" && meta.Description == "" && imageURL == "" {
+			err = errors.New("网页没有可展示的预览元数据")
+		}
+	}
 	if err != nil {
 		card.RecordFailure("网页预览抓取失败", time.Now())
 		if saveErr := s.save(card); saveErr != nil {
 			return saveErr
 		}
 		return err
-	}
-	pageURL := meta.PageURL
-	if pageURL == "" {
-		pageURL = u
-	}
-	imageURL := ""
-	if src := absoluteImage(pageURL, meta.ImageURL); src != "" && s.covers != nil {
-		imageURL, err = s.covers.Save(ctx, pageURL, src)
-		if err != nil {
-			// 刷新图片失败时继续用旧封面，完整页面失败时保留整个旧快照。
-			imageURL = card.ImageURL()
-			log.Debug().Err(err).Msg("链接预览封面未更新")
-		}
 	}
 	card.RecordSuccess(meta.Title, meta.Description, meta.SiteName, imageURL, time.Now(), domainlink.DefaultTTL)
 	return s.save(card)
