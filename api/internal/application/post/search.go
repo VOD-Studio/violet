@@ -94,7 +94,7 @@ type SearchCodeBlocksResult struct {
 func (s *Service) SearchPosts(ctx context.Context, authorID shared.ID, query, status string, q shared.PageQuery) (*SearchPostsResult, error) {
 	q = q.Normalize()
 	result, err := s.repo.FindPage(ctx, domain.ListFilter{
-		AuthorID: &authorID, Keyword: query, Status: status, Sort: domain.SortUpdated,
+		AuthorID: &authorID, Keyword: query, Status: status, Sort: domain.SortUpdated, IncludeContent: true,
 	}, q)
 	if err != nil {
 		return nil, err
@@ -123,7 +123,7 @@ func (s *Service) SearchPosts(ctx context.Context, authorID shared.ID, query, st
 func (s *Service) SearchPublished(ctx context.Context, query string, q shared.PageQuery) (*SearchPostsResult, error) {
 	q = q.Normalize()
 	result, err := s.repo.FindPage(ctx, domain.ListFilter{
-		Status: domain.StatusPublished, Keyword: query, Sort: domain.SortUpdated,
+		Status: domain.StatusPublished, Keyword: query, Sort: domain.SortUpdated, IncludeContent: true,
 	}, q)
 	if err != nil {
 		return nil, err
@@ -224,7 +224,7 @@ func (s *Service) SearchCodeBlocks(ctx context.Context, authorID shared.ID, quer
 // 按页聚合到候选上限——个人博客量级通常一页取满。query 为空时退化为全量
 // 候选（仍按作者隔离）。
 func (s *Service) fetchCandidates(ctx context.Context, authorID shared.ID, query string) ([]*domain.Post, error) {
-	filter := domain.ListFilter{AuthorID: &authorID, Keyword: query, Status: "all", Sort: domain.SortUpdated}
+	filter := domain.ListFilter{AuthorID: &authorID, Keyword: query, Status: "all", Sort: domain.SortUpdated, IncludeContent: true}
 	var all []*domain.Post
 	for page := 1; len(all) < searchCandidateLimit; page++ {
 		result, err := s.repo.FindPage(ctx, filter, shared.PageQuery{Page: page, Limit: shared.MaxPageLimit})

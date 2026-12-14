@@ -153,7 +153,13 @@ func (r *PostRepository) FindPage(ctx context.Context, filter post.ListFilter, q
 	query = filterPostSource(query, filter.Source)
 	query = filterPostTags(query, filter.Tags)
 	var pos []model.Post
-	total, err := countAndFind(query.Order(order).Preload("Tags"), q, &pos, "文章")
+	findQuery := query.Order(order).Preload("Tags")
+	if filter.IncludeContent {
+		findQuery = findQuery.Omit("content_html")
+	} else {
+		findQuery = findQuery.Omit("content_md", "content_html")
+	}
+	total, err := countAndFind(findQuery, q, &pos, "文章")
 	if err != nil {
 		return domainshared.PageResult[*post.Post]{}, err
 	}
@@ -421,6 +427,7 @@ func (r *PostRepository) FindArchiveYears(ctx context.Context, filter post.Brows
 func (r *PostRepository) FindPublishedByYear(ctx context.Context, year int, filter post.BrowseFilter) ([]*post.Post, error) {
 	var pos []model.Post
 	err := publishedPostsQuery(r.db.WithContext(ctx), filter).
+		Omit("content_md", "content_html").
 		Preload("Tags").
 		Where("published_at IS NOT NULL AND EXTRACT(YEAR FROM published_at) = ?", year).
 		Order("published_at DESC, id DESC").
@@ -473,7 +480,7 @@ func (r *PostRepository) SaveVersion(ctx context.Context, version *post.PostVers
 
 func (r *PostRepository) FindVersionsByPostID(ctx context.Context, postID domainshared.ID) ([]*post.PostVersion, error) {
 	var pos []model.PostVersion
-	if err := r.db.WithContext(ctx).Where("post_id = ?", postID.UUID()).Order("created_at DESC").Find(&pos).Error; err != nil {
+	if err := r.db.WithContext(ctx).Omit("content_md", "content_html").Where("post_id = ?", postID.UUID()).Order("created_at DESC").Find(&pos).Error; err != nil {
 		return nil, domainshared.Internal("查询版本列表失败", err)
 	}
 	result := make([]*post.PostVersion, 0, len(pos))
@@ -491,6 +498,7 @@ func (r *PostRepository) FindVersionsAfter(
 ) ([]*post.PostVersion, error) {
 	var pos []model.PostVersion
 	err := r.db.WithContext(ctx).
+		Omit("content_md", "content_html").
 		Where("post_id = ? AND created_at > ?", postID.UUID(), after).
 		Order("created_at DESC").
 		Find(&pos).Error

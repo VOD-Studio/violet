@@ -16,6 +16,7 @@ type PostRepository interface {
 	FindBySlug(ctx context.Context, slug string) (*Post, error)
 	// FindPage 分页列出文章（统一入口，筛选与排序语义见 ListFilter 字段注释）。
 	// 定时队列按计划时间升序；其他场景通过 Sort 选择列表顺序。
+	// 默认不加载 content_md 与 content_html，仅 ListFilter.IncludeContent 为 true 时加载 content_md。
 	FindPage(ctx context.Context, filter ListFilter, q shared.PageQuery) (shared.PageResult[*Post], error)
 	ExistsBySlug(ctx context.Context, slug string) (bool, error)
 	// Save 创建新文章，或保存从仓储读取的活跃版本；陈旧版本不能覆盖后续编辑。
@@ -30,7 +31,7 @@ type PostRepository interface {
 	// FindArchiveYears 返回所有含已发布文章的年份（倒序、去重）。
 	// 供公开归档页生成年份索引。
 	FindArchiveYears(ctx context.Context, filter BrowseFilter) ([]int, error)
-	// FindPublishedByYear 返回指定年份的全部已发布文章（按 published_at 倒序）。
+	// FindPublishedByYear 返回指定年份的全部已发布文章（按 published_at 倒序，不含 content_md/content_html）。
 	// 供公开归档页按年懒加载，结果在应用层/前端再按月分组。
 	FindPublishedByYear(ctx context.Context, year int, filter BrowseFilter) ([]*Post, error)
 	// FindPublishedTagCounts 按来源统计公开文章标签；同一文章对同一标签只计一次。
@@ -38,8 +39,9 @@ type PostRepository interface {
 
 	// --- 历史版本控制 ---
 	SaveVersion(ctx context.Context, version *PostVersion) error
+	// FindVersionsByPostID 返回文章全部历史版本元数据（created_at 倒序，不含 content_md/content_html）。
 	FindVersionsByPostID(ctx context.Context, postID shared.ID) ([]*PostVersion, error)
-	// FindVersionsAfter 返回 postID 在 after 之后创建的全部版本快照（created_at 倒序）。
+	// FindVersionsAfter 返回 postID 在 after 之后创建的全部版本元数据（created_at 倒序，不含 content_md/content_html）。
 	// 供详情页判定「发布后是否编辑过」与编辑次数（edited_at / edited_version_count）。
 	FindVersionsAfter(ctx context.Context, postID shared.ID, after time.Time) ([]*PostVersion, error)
 	GetVersionByID(ctx context.Context, versionID shared.ID) (*PostVersion, error)
@@ -128,6 +130,9 @@ type ListFilter struct {
 	Sort string
 	// Order 排序方向："asc" / "desc"；仅对 SortUpdated/SortViews/SortComments 生效，空串按降序。
 	Order string
+	// IncludeContent 为 true 时在分页结果中加载 content_md（用于检索生成摘要与提取元素）；
+	// 默认 false，列表页跳过 content_md 与 content_html 两个大字段。content_html 在分页查询中始终不加载。
+	IncludeContent bool
 }
 
 // 列表排序键（ListFilter.Sort；各场景排序语义不同，显式指定而非按筛选推导）。
