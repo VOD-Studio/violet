@@ -139,10 +139,43 @@ describe("MessageBubble", () => {
 		renderBubble(message, () => {}, "direct", "u_2");
 
 		expect(screen.getByText("下雨天的话，听这首吧。")).toBeTruthy();
-		expect(screen.getByText("雨の日")).toBeTruthy();
+		expect(screen.getByText("雨の日").closest("[data-chat-bubble]")?.textContent).toContain(
+			"下雨天的话，听这首吧。",
+		);
 		expect(screen.getByText("歌手 A / 歌手 B · 4:57")).toBeTruthy();
 		expect(screen.getByRole("group", { name: "歌曲：雨の日 - 歌手 A / 歌手 B" })).toBeTruthy();
 		expect(screen.getByText("角色")).toBeTruthy();
+	});
+
+	it("歌曲只有空白配文时独立展示，引用不算配文", () => {
+		const { container } = renderBubble({
+			...imageMessage(" \n "),
+			type: "music_share",
+			media: undefined,
+			music_share: {
+				track_id: "347230",
+				title: "雨の日",
+				artists: [],
+				duration_ms: 297000,
+				cover_url: "",
+			},
+			reply_to: { id: "ref", sender, type: "text", content: "听什么", is_deleted: false },
+		});
+		expect(screen.getByText("听什么")).toBeTruthy();
+		expect(screen.getByText("雨の日")).toBeTruthy();
+		expect(container.querySelector("[data-chat-bubble]")).toBeNull();
+	});
+
+	it.each([undefined, "请看"])("站内推文只按发送者配文决定气泡：%s", (content) => {
+		renderBubble({
+			...imageMessage(content),
+			type: "tweet_share",
+			media: undefined,
+			shared_tweet: { id: "t1", author: sender, content: "推文正文", is_deleted: false },
+		});
+		const bubble = screen.getByText("推文正文").closest("[data-chat-bubble]");
+		if (content) expect(bubble?.textContent).toContain(content);
+		else expect(bubble).toBeNull();
 	});
 
 	it("Bot 历史文本使用独立卡片，凭据状态不影响身份标识", () => {
@@ -742,6 +775,28 @@ it("文字与链接混发时卡片置入气泡并隐藏裸 URL，纯多链接无
 	const tweetCardWrap = bubble?.querySelector('[data-chat-link-kind="tweet"]');
 	expect(tweetCardWrap).not.toBeNull();
 	expect(tweetCardWrap?.className).toContain("w-112");
+
+	for (const caption of ["https://example.com", "![img:media-1]\nhttps://example.com"]) {
+		rerender(
+			<QueryClientProvider client={client}>
+				<MessageBubble
+					animateIn={false}
+					conversationKind="direct"
+					currentUserID="u_1"
+					emoteMap={{}}
+					highlighted={false}
+					message={imageMessage(caption)}
+					messageRef={() => {}}
+					onImage={() => {}}
+					showSender
+					showSenderName
+				/>
+			</QueryClientProvider>,
+		);
+		expect(screen.getAllByAltText("聊天图片")).toHaveLength(1);
+		expect(screen.getByText("Example")).toBeTruthy();
+		expect(container.querySelector("[data-chat-bubble]")).toBeNull();
+	}
 
 	const multiLinksOnly: ChatMessage = {
 		...imageMessage(`${tweetUrl}\nhttps://github.com/VOD-Studio/violet\nhttps://example.com`),

@@ -6,6 +6,7 @@ import {
 	stripImagePlaceholders,
 } from "@shared/ui/rich-text-input/use-rich-text-input";
 import type { ChatMedia, ChatMessage } from "../model/types";
+import { parseChatLinks } from "./chat-links";
 
 /** 无需气泡外壳包裹的聊天媒体展示形态。 */
 export type ChatStandaloneMediaLayout =
@@ -61,7 +62,11 @@ export function resolveStandaloneChatMedia(
 		const rawContent = message.content ?? "";
 		const caption = stripImagePlaceholders(rawContent).trim();
 		const hasInlinePlaceholders = extractImageIds(rawContent).length > 0;
-		if (caption !== "" && hasInlinePlaceholders) {
+		if (
+			caption !== "" &&
+			hasInlinePlaceholders &&
+			(!caption.includes("://") || !parseChatLinks(caption).linkOnly)
+		) {
 			return null;
 		}
 		if (media.some((item) => item.emoji_size !== undefined)) {
