@@ -118,6 +118,44 @@ func TestLookupPreservesStaleSnapshotAndRetriesOnlyAfterBackoff(t *testing.T) {
 	})
 }
 
+func TestEmptyPageKeepsSnapshotAndUsesFailureBackoff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const old, fresh = "https://example.com/old", "https://example.com/new"
+		card, err := domainlink.NewLinkCard(shared.NewID(), old, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		card.RecordSuccess("原有标题", "", "", "", time.Now().Add(-domainlink.DefaultTTL), domainlink.DefaultTTL)
+		repo := &memoryCards{rows: map[string]*domainlink.LinkCard{old: card}}
+		fetcher := &gatedFetcher{calls: map[string]int{}, result: FetchResult{SiteName: "Example"}}
+		svc := NewService(t.Context(), repo, fetcher, nil, 2)
+		urls := []string{old, fresh}
+		lookup := func() LookupResultDTO {
+			t.Helper()
+			result, err := svc.Lookup(t.Context(), urls)
+			if err != nil {
+				t.Fatal(err)
+			}
+			synctest.Wait()
+			return result
+		}
+		lookup()
+		result := lookup()
+		if result.Cards[old] == nil || result.Cards[old].Title != "原有标题" || len(result.Unavailable) != 1 || result.Unavailable[0] != fresh || len(result.Pending) != 0 {
+			t.Fatalf("空页面不能覆盖旧预览或持续轮询：%+v", result)
+		}
+		time.Sleep(domainlink.FailureBackoffBase)
+		fetcher.result = FetchResult{Title: "恢复后的标题"}
+		lookup()
+		result = lookup()
+		for _, u := range urls {
+			if result.Cards[u] == nil || result.Cards[u].Title != "恢复后的标题" {
+				t.Fatalf("退避结束后没有重新读取：%+v", result)
+			}
+		}
+	})
+}
+
 func TestLookupBoundsOutstandingWorkAndDeduplicatesConcurrentReaders(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		gate := make(chan struct{})

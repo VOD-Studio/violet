@@ -1,3 +1,4 @@
+import { ApiError } from "@shared/api/error";
 import { normalizeLinkUrl } from "@shared/lib/linkify";
 import { queryOptions, useQueries } from "@tanstack/react-query";
 import type { LinkPreviewCard, LinkPreviewState } from "../model/types";
@@ -18,7 +19,16 @@ export function useLinkPreviews(urls: string[], snapshots: LinkPreviewCard[] = [
 					: undefined,
 				initialDataUpdatedAt: 0,
 				staleTime: 60_000,
-				retry: false,
+				// 本站查询限流不代表上游不可读；仅按服务端指定时间恢复一次。
+				retry: (count, error) =>
+					count === 0 &&
+					error instanceof ApiError &&
+					error.status === 429 &&
+					error.retryAt !== undefined,
+				retryDelay: (_, error) =>
+					error instanceof ApiError && error.retryAt !== undefined
+						? Math.max(0, error.retryAt - Date.now())
+						: 0,
 				refetchInterval: (query) =>
 					query.state.status !== "error" && query.state.data?.pending ? 2_000 : false,
 			}),

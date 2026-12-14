@@ -1,9 +1,11 @@
 import { useGitHubRepo } from "@entities/github/api/queries";
+import { useLinkPreviews } from "@entities/link-preview/api/queries";
 import { LinkPreviews } from "@entities/link-preview/ui/LinkPreviews";
 import { getPublicSong } from "@entities/music/api/client";
 import { musicKeys } from "@entities/music/api/keys";
 import { useExternalTweet } from "@entities/tweet/api/external";
 import { ExternalTweetCard } from "@entities/tweet/ui/ExternalTweetCard";
+import { contentImageUrl } from "@shared/lib/image-url";
 import { GitHubProjectReference } from "@shared/ui/article-embeds/GitHubProjectReference";
 import { useQuery } from "@tanstack/react-query";
 import { LinkCard } from "@violet/ui";
@@ -11,6 +13,7 @@ import { cn } from "cn";
 import type { ReactNode } from "react";
 import type { ChatLink } from "../lib/chat-links";
 import type { MusicShare } from "../model/types";
+import { BilibiliVideoCard } from "./BilibiliVideoCard";
 import { ChatLinkContextMenu } from "./ChatLinkContextMenu";
 import { MusicShareCard } from "./MusicShareCard";
 
@@ -18,16 +21,43 @@ const CARD_WIDTH_CLASS: Record<ChatLink["kind"], string> = {
 	tweet: "w-112",
 	github: "w-96",
 	music: "w-70",
+	bilibili: "w-96",
+	zhihu: "w-80",
 	web: "w-80",
 };
 
 function PreviewState({ link, pending }: { link: ChatLink; pending: boolean }) {
+	if (pending) return <LinkCard href={link.href} title={new URL(link.href).hostname} loading />;
+	// X 的可见性以原文接口为准；哈希路由去掉锚点后指向音乐首页，不能用来预览单曲。
+	if (link.kind === "tweet") {
+		return <LinkCard href={link.href} title={`X 推文 · ${link.sourceID}`} />;
+	}
+	if (link.kind === "music" && new URL(link.href).hash.startsWith("#/")) {
+		return <LinkCard href={link.href} title={`网易云音乐单曲 · ${link.trackID}`} />;
+	}
+	return <LinkPreviews urls={[link.href]} compact />;
+}
+
+function ZhihuLinkCard({ link }: { link: Extract<ChatLink, { kind: "zhihu" }> }) {
+	const [preview] = useLinkPreviews([link.key]);
+	const card = preview?.card;
+	const title = card?.title.trim().replace(/\s*[-–—]\s*知乎$/, "");
+	const publicTitle =
+		title && !/^(知乎|安全验证|登录|访问受限|Just a moment(?:…|\.{3})?)$/i.test(title)
+			? title
+			: undefined;
 	return (
 		<LinkCard
 			href={link.href}
-			title={pending ? new URL(link.href).hostname : "打开原链接"}
-			description="暂时无法读取预览"
-			loading={pending}
+			siteName={publicTitle ? link.label : undefined}
+			title={publicTitle ?? `${link.label} · ${link.id}`}
+			description={publicTitle ? card?.description : undefined}
+			imageSrc={
+				publicTitle && card?.image_url
+					? contentImageUrl(card.image_url, { width: 240 })
+					: undefined
+			}
+			loading={!card && preview?.pending}
 		/>
 	);
 }
@@ -84,7 +114,7 @@ export interface ChatLinkCardsProps {
 	inBubble?: boolean;
 }
 
-/** 三类链接共用加载与不可用形态，成功后保留各自已有卡片；每类卡片有明确基准宽度避免在 flex/fit 容器下被压窄。 */
+/** 优先展示专用卡片；每种卡片保留基准宽度，避免被短正文挤窄。 */
 export function ChatLinkCards({ links, mine = false, inBubble = false }: ChatLinkCardsProps) {
 	if (!links.length) return null;
 	return (
@@ -103,6 +133,10 @@ export function ChatLinkCards({ links, mine = false, inBubble = false }: ChatLin
 					card = <TweetLinkCard link={link} />;
 				} else if (link.kind === "music") {
 					card = <MusicLinkCard link={link} />;
+				} else if (link.kind === "bilibili") {
+					card = <BilibiliVideoCard link={link} />;
+				} else if (link.kind === "zhihu") {
+					card = <ZhihuLinkCard link={link} />;
 				} else {
 					card = <LinkPreviews urls={[link.href]} compact />;
 				}

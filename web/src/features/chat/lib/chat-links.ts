@@ -11,6 +11,8 @@ export type ChatLink =
 	| { kind: "github"; href: string; key: string; repo: string }
 	| { kind: "tweet"; href: string; key: string; sourceID: string }
 	| { kind: "music"; href: string; key: string; trackID: string }
+	| { kind: "bilibili"; href: string; key: string; ref: string; page?: number; start?: number }
+	| { kind: "zhihu"; href: string; key: string; label: string; id: string }
 	| { kind: "web"; href: string; key: string };
 
 const chatParser = unified().use(remarkParse).use(remarkChatInline);
@@ -70,12 +72,63 @@ export function extractNeteaseSongID(raw: string): string | null {
 	return null;
 }
 
-/** 仅识别 HTTP(S) 链接；推文别名、网易云单曲链接及仓库大小写共享卡片。 */
+function playbackPosition(value: string | null) {
+	if (!value || !/^\d+$/.test(value)) return undefined;
+	const n = Number(value);
+	return n > 0 && n <= 2_147_483_647 ? n : undefined;
+}
+
+function bilibiliLink(url: URL, href: string): ChatLink | null {
+	let ref: string | undefined;
+	if (url.hostname === "b23.tv") {
+		const code = /^\/([a-zA-Z0-9_-]{1,64})\/?$/.exec(url.pathname)?.[1];
+		if (code) ref = `b23.tv/${code}`;
+	} else if (/^(?:www\.|m\.)?bilibili\.com$/.test(url.hostname)) {
+		ref = /^\/video\/(BV[a-zA-Z0-9]{10}|av[1-9]\d{0,18})\/?$/.exec(url.pathname)?.[1];
+	}
+	if (!ref) return null;
+	const page = playbackPosition(url.searchParams.get("p"));
+	const start = playbackPosition(url.searchParams.get("t"));
+	// 同一视频的分 P 和定位分享不能合并；短链接本身也可能携带默认分 P。
+	const key = `bilibili:${ref}:${page ?? ""}:${start ?? ""}`;
+	return { kind: "bilibili", href, key, ref, page, start };
+}
+
+function zhihuLink(url: URL, href: string): ChatLink | null {
+	if (url.hostname === "zhuanlan.zhihu.com") {
+		const id = /^\/p\/([1-9]\d*)\/?$/.exec(url.pathname)?.[1];
+		if (!id) return null;
+		return {
+			kind: "zhihu",
+			href,
+			key: `https://zhuanlan.zhihu.com/p/${id}`,
+			label: "知乎专栏",
+			id,
+		};
+	}
+	if (url.hostname !== "www.zhihu.com" && url.hostname !== "zhihu.com") return null;
+	const match = /^\/question\/([1-9]\d*)(?:\/answer\/([1-9]\d*))?\/?$/.exec(url.pathname);
+	if (!match) return null;
+	const [, question, answer] = match;
+	return {
+		kind: "zhihu",
+		href,
+		key: `https://www.zhihu.com/question/${question}${answer ? `/answer/${answer}` : ""}`,
+		label: answer ? "知乎回答" : "知乎问题",
+		id: answer ?? question,
+	};
+}
+
+/** 仅识别 HTTP(S) 链接，保留原始跳转目标，按平台内容和播放位置去重。 */
 export function classifyChatLink(href: string): ChatLink | null {
 	if (!/^https?:\/\//i.test(href)) return null;
 	const normalized = normalizeLinkUrl(href);
 	if (!normalized) return null;
 	const url = new URL(normalized);
+	if (!url.port) {
+		const platform = bilibiliLink(url, href) ?? zhihuLink(url, href);
+		if (platform) return platform;
+	}
 	if (!url.port && tweetHosts[url.hostname]) {
 		const match = tweetPath.exec(url.pathname);
 		if (match)

@@ -117,9 +117,11 @@ REST 端点可用 `middleware.PATAuth` 复用 MCP 的 `PATVerifier`，再用 `Re
 
 新增 Handler 复用 [response](internal/interfaces/http/response/) 的响应与错误辅助函数，分页规则复用 [domain/shared](internal/domain/shared/)。
 
-`POST /api/v1/link-cards/lookup` 公开批量读取最多 10 个 URL 的网页预览，仍需 CSRF cookie。返回 `cards`、`pending`、`unavailable`：仅 pending 继续查询；上游 403 不绕过防护，失败退避期间不重复抓取。成功快照默认缓存 7 天，过期惰性刷新；封面校验后缓存到本站。
+`POST /api/v1/link-cards/lookup` 公开批量读取最多 10 个 URL 的网页预览，仍需 CSRF cookie。返回 `cards`、`pending`、`unavailable`：仅 pending 继续查询。网页断流时保留已读完的标题或摘要；尚无可用内容时，断流或单次超时最多补抓一次。上游 403、429 不重试。空页面和抓取失败都保留旧预览，退避期间不重复抓取。成功快照默认缓存 7 天，过期惰性刷新；封面校验后缓存到本站。
 
 聊天链接的专用只读解析要求 Session 登录：`GET /github/repos/{owner}/{repo}` 返回公开仓库信息，服务端缓存 5 分钟并复用链接预览限流；`GET /tweets/external/resolve?url=` 复用 X 原文快照与媒体代理，不签发发布凭证、不创建时间线推文，也不要求 `tweet:create`。X 只读解析使用独立的 `x-resolve` 额度，默认每用户每分钟 60 次，支持运行策略调整；缓存读取同样受此额度保护，但不消耗发布预览的分钟或滚动日额度。
+
+登录后，`GET /link-cards/bilibili?ref=` 接受 BV 号、av 编号或 `b23.tv/短码`，返回视频编号和可用的公开资料。`GET /link-cards/bilibili/related?id=` 按编号返回最多五条相关推荐。两者共用链接预览限流，不使用表情同步账号，不代理视频流。播放和登录由 B 站官方播放器或原站处理。
 
 ### 推文公开时间线
 

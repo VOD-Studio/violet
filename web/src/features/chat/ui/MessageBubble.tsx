@@ -93,8 +93,6 @@ export function MessageBubble({
 	const appearance = useChatAppearance(message.sender.id);
 	const mine = message.sender.id === currentUserID;
 	const isBotReply = message.sender.is_bot && message.type === "text";
-	const body = message.type === "image" ? imageBubbleContent(message) : (message.content ?? "");
-	const linkPreview = useMemo(() => parseChatLinks(body), [body]);
 	const [editing, setEditing] = useState(false);
 	const mergedEmote = useMemo(
 		() => (message.custom_emote ? { ...emoteMap, ...message.custom_emote } : emoteMap),
@@ -104,6 +102,14 @@ export function MessageBubble({
 		() => resolveStandaloneChatMedia(message, mergedEmote),
 		[message, mergedEmote],
 	);
+	const body = standaloneMedia
+		? "caption" in standaloneMedia
+			? (standaloneMedia.caption ?? "")
+			: ""
+		: message.type === "image"
+			? imageBubbleContent(message)
+			: (message.content ?? "");
+	const linkPreview = useMemo(() => parseChatLinks(body), [body]);
 	const [actionsOpen, setActionsOpen] = useState(false);
 	const [readersOpen, setReadersOpen] = useState(false);
 	const actionTrigger = useRef<HTMLButtonElement>(null);
@@ -175,16 +181,53 @@ export function MessageBubble({
 	const reply = message.reply_to ? (
 		<MessageReplyPreview reference={message.reply_to} onClick={onReplyTo} />
 	) : undefined;
-	const content = (
-		<ChatMessageContent
-			content={body}
-			emote={mergedEmote}
-			mentions={message.mentions}
-			viewerID={currentUserID}
-			inlineMedia={message.type === "image" ? message.media : undefined}
-			onImage={onImage}
-			separateLinkCards={linkPreview}
-		/>
+	const share =
+		message.type === "music_share" && message.music_share ? (
+			<MusicShareCard song={message.music_share} />
+		) : message.type === "tweet_share" ? (
+			<TweetShareCard tweet={message.shared_tweet ?? { id: message.id, is_deleted: true }} />
+		) : null;
+	const hasBody = linkPreview.displayContent.trim() !== "";
+	const cards = (
+		<>
+			<ChatLinkCards links={linkPreview.links} mine={mine} inBubble={hasBody} />
+			{share && <div className="max-w-full text-card-foreground not-first:mt-2">{share}</div>}
+		</>
+	);
+	const content = hasBody ? (
+		<BubbleShell
+			mine={mine}
+			themeId={appearance.bubble_theme_id}
+			firstInGroup={showSender}
+			lastInGroup={lastInGroup}
+		>
+			{!standaloneMedia && reply}
+			<ChatMessageContent
+				content={body}
+				emote={mergedEmote}
+				mentions={message.mentions}
+				viewerID={currentUserID}
+				inlineMedia={
+					standaloneMedia && "captionMedia" in standaloneMedia
+						? standaloneMedia.captionMedia
+						: message.type === "image"
+							? message.media
+							: undefined
+				}
+				onImage={onImage}
+				separateLinkCards={linkPreview}
+			/>
+			{cards}
+		</BubbleShell>
+	) : (
+		<div className={cn("flex min-w-0 max-w-full flex-col", mine ? "items-end" : "items-start")}>
+			{!standaloneMedia && reply && (
+				<div className="mb-1.5 max-w-64 rounded-xl border border-border/60 bg-muted/65 px-2.5 py-1.5 text-sm sm:max-w-72">
+					{reply}
+				</div>
+			)}
+			{cards}
+		</div>
 	);
 	const hasReactions = Boolean(message.reactions?.length);
 	const reactions = (
@@ -314,82 +357,13 @@ export function MessageBubble({
 								layout={standaloneMedia}
 								mine={mine}
 								reply={reply}
-								caption={
-									"caption" in standaloneMedia && standaloneMedia.caption ? (
-										<BubbleShell
-											mine={mine}
-											themeId={appearance.bubble_theme_id}
-											firstInGroup={showSender}
-											lastInGroup={lastInGroup}
-										>
-											<ChatMessageContent
-												content={standaloneMedia.caption}
-												emote={mergedEmote}
-												mentions={message.mentions}
-												viewerID={currentUserID}
-												inlineMedia={
-													"captionMedia" in standaloneMedia
-														? standaloneMedia.captionMedia
-														: undefined
-												}
-												onImage={onImage}
-												separateLinkCards={linkPreview}
-											/>
-											<ChatLinkCards links={linkPreview.links} inBubble />
-										</BubbleShell>
-									) : undefined
-								}
+								caption={body ? content : undefined}
 								onImage={onImage}
 								onGalleryOpen={onImages}
 								onVideo={onVideo}
 							/>
-						) : message.type === "text" && linkPreview.linkOnly ? (
-							<div
-								className={cn(
-									"flex min-w-0 max-w-full flex-col",
-									mine ? "items-end" : "items-start",
-								)}
-							>
-								{reply && (
-									<div
-										className={cn(
-											"mb-1.5 max-w-64 rounded-xl border border-border/60 bg-muted/65 px-2.5 py-1.5 text-sm sm:max-w-72",
-											mine ? "self-end" : "self-start",
-										)}
-									>
-										{reply}
-									</div>
-								)}
-								<ChatLinkCards links={linkPreview.links} mine={mine} />
-							</div>
 						) : (
-							<BubbleShell
-								mine={mine}
-								themeId={appearance.bubble_theme_id}
-								firstInGroup={showSender}
-								lastInGroup={lastInGroup}
-							>
-								{reply}
-								{content}
-								<ChatLinkCards links={linkPreview.links} inBubble />
-								{message.type === "music_share" && message.music_share && (
-									<div className={cn(message.content && "mt-2")}>
-										<MusicShareCard song={message.music_share} />
-									</div>
-								)}
-								{message.type === "tweet_share" && (
-									<div className={cn(message.content && "mt-2")}>
-										<TweetShareCard
-											tweet={
-												message.shared_tweet ?? {
-													id: message.id,
-													is_deleted: true,
-												}
-											}
-										/>
-									</div>
-								)}
-							</BubbleShell>
+							content
 						)}
 					</div>
 				</div>

@@ -1,5 +1,5 @@
 import { contentImageUrl } from "@shared/lib/image-url";
-import { normalizeLinkUrl } from "@shared/lib/linkify";
+import { displayUrl, normalizeLinkUrl } from "@shared/lib/linkify";
 import { LinkCard } from "@violet/ui";
 import { cn } from "cn";
 import { useLinkPreviews } from "../api/queries";
@@ -21,28 +21,29 @@ export function LinkPreviews({ urls, snapshots = [], compact = false }: LinkPrev
 	if (!previews.length) return null;
 	return (
 		<div className={cn("min-w-0 space-y-2", !compact && "my-3")} aria-busy={pending}>
-			{previews.map(({ url, card, pending }) => (
-				<LinkCard
-					key={url}
-					href={hrefs.get(url) ?? url}
-					title={
-						card
-							? card.title.trim() || new URL(url).hostname
-							: pending
-								? new URL(url).hostname
-								: "打开原链接"
-					}
-					description={card?.description ?? "暂时无法读取预览"}
-					siteName={card?.site_name}
-					imageSrc={
-						card?.image_url
-							? contentImageUrl(card.image_url, { width: 240 })
-							: undefined
-					}
-					loading={!card && pending}
-					onClick={(event) => event.stopPropagation()}
-				/>
-			))}
+			{previews.map(({ url, card, pending }) => {
+				const href = hrefs.get(url) ?? url;
+				return (
+					<LinkCard
+						key={url}
+						href={href}
+						title={
+							card || pending
+								? card?.title.trim() || new URL(url).hostname
+								: displayUrl(href)
+						}
+						description={card?.description}
+						siteName={card?.site_name}
+						imageSrc={
+							card?.image_url
+								? contentImageUrl(card.image_url, { width: 240 })
+								: undefined
+						}
+						loading={!card && pending}
+						onClick={(event) => event.stopPropagation()}
+					/>
+				);
+			})}
 		</div>
 	);
 }

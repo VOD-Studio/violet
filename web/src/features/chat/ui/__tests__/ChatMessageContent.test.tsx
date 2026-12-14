@@ -5,6 +5,7 @@
  * 列表/标题；单换行保留为 <br>；Markdown 图片降级为链接；表情占位符替换与
  * 嵌套格式兼容。
  */
+import * as request from "@shared/api/request";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +14,38 @@ import { ChatMessageContent } from "../ChatMessageContent";
 describe("ChatMessageContent", () => {
 	afterEach(() => {
 		cleanup();
+		vi.restoreAllMocks();
+	});
+
+	it("仓库接口不可用时仍显示已有的网页预览，跳转保留锚点", async () => {
+		const client = new QueryClient();
+		const url = "https://github.com/VOD-Studio/violet";
+		vi.spyOn(request, "apiGet").mockRejectedValueOnce(new Error("仓库资料不可用"));
+		client.setQueryData(["link-previews", url], {
+			url,
+			card: { title: "Violet 项目主页", description: "", site_name: "GitHub", image_url: "" },
+			pending: false,
+		});
+		render(
+			<QueryClientProvider client={client}>
+				<ChatMessageContent content={`${url}#readme`} />
+			</QueryClientProvider>,
+		);
+		const link = await screen.findByRole("link", { name: /Violet 项目主页/ });
+		expect(link.getAttribute("href")).toBe(`${url}#readme`);
+	});
+
+	it("哈希单曲无法解析时保留歌曲编号与原地址，不展示音乐首页", async () => {
+		const client = new QueryClient();
+		const url = "https://music.163.com/#/song?id=347230";
+		vi.spyOn(request, "apiGet").mockRejectedValueOnce(new Error("歌曲资料不可用"));
+		render(
+			<QueryClientProvider client={client}>
+				<ChatMessageContent content={url} />
+			</QueryClientProvider>,
+		);
+		const link = await screen.findByRole("link", { name: /网易云音乐单曲 · 347230/ });
+		expect(link.getAttribute("href")).toBe(url);
 	});
 
 	it("渲染行内格式：粗体/斜体/删除线/行内代码/链接", () => {

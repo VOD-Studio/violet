@@ -1,4 +1,5 @@
 import { LinkPreviews } from "@entities/link-preview/ui/LinkPreviews";
+import { ApiError } from "@shared/api/error";
 import { apiPost } from "@shared/api/request";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, screen } from "@testing-library/react";
@@ -54,9 +55,11 @@ describe("链接预览异步回填", () => {
 				unavailable: [blockedURL],
 			});
 		const { client } = mountPreviews([readyURL, blockedURL]);
-		await act(() => vi.advanceTimersByTimeAsync(1));
+		await act(() => vi.advanceTimersByTimeAsync(50));
 		expect(apiPost).toHaveBeenCalledTimes(1);
-		await act(() => vi.advanceTimersByTimeAsync(2_001));
+		await act(() => vi.advanceTimersByTimeAsync(2_050));
+		expect(apiPost).toHaveBeenCalledTimes(2);
+		expect(screen.getByText(blockedURL).closest("a")?.getAttribute("href")).toBe(blockedURL);
 		expect(
 			screen
 				.getAllByRole("link", { name: new RegExp(card.title) })
@@ -68,10 +71,46 @@ describe("链接预览异步回填", () => {
 		client.clear();
 	});
 
+	it("相邻任务发起的链接预览合并查询，限流后按 Retry-After 恢复", async () => {
+		vi.mocked(apiPost)
+			.mockRejectedValueOnce(
+				new ApiError({
+					error: "RATE_LIMITED",
+					message: "稍后再试",
+					status: 429,
+					retryAt: Date.now() + 3_000,
+				}),
+			)
+			.mockResolvedValue({
+				cards: { [readyURL]: card },
+				pending: [],
+				unavailable: [blockedURL],
+			});
+		const { client } = mountPreviews([readyURL]);
+		await act(() => vi.advanceTimersByTimeAsync(5));
+		render(
+			<QueryClientProvider client={client}>
+				<LinkPreviews urls={[`${blockedURL}#details`]} />
+			</QueryClientProvider>,
+		);
+		await act(() => vi.advanceTimersByTimeAsync(2_990));
+		expect(apiPost).toHaveBeenCalledTimes(1);
+		expect(apiPost).toHaveBeenCalledWith("/link-cards/lookup", {
+			urls: [readyURL, blockedURL],
+		});
+		expect(screen.queryByText(`${blockedURL}#details`)).toBeNull();
+		await act(() => vi.advanceTimersByTimeAsync(100));
+		expect(apiPost).toHaveBeenCalledTimes(2);
+		expect(screen.getAllByText(card.title)).toHaveLength(2);
+		const original = `${blockedURL}#details`;
+		expect(screen.getByText(original).closest("a")?.getAttribute("href")).toBe(original);
+		client.clear();
+	});
+
 	it("离开页面后停止等待链接的查询", async () => {
 		vi.mocked(apiPost).mockResolvedValue({ cards: {}, pending: [readyURL], unavailable: [] });
 		const { unmount, client } = mountPreviews([readyURL]);
-		await act(() => vi.advanceTimersByTimeAsync(1));
+		await act(() => vi.advanceTimersByTimeAsync(50));
 		unmount();
 		await act(() => vi.advanceTimersByTimeAsync(10_000));
 		expect(apiPost).toHaveBeenCalledTimes(1);
