@@ -71,11 +71,11 @@ PR 检查拒绝小于或等于目标分支 manifest 的版本意图；release-pl
 
 ## 生产事务与归档
 
-公开入口由 `nginx-proxy` 提供 TLS，`/api/` 和 `/uploads/` 转发至 API，其余页面由 Web SSR 服务。带 hash 的静态资源由 nginx 的共享目录提供，其中包括流程图用的 Excalifont 与中文 Xiaolai SC 字体分片（约 16 MB、三百余个 woff2，只在图表需要对应字符时按需下载）。PostgreSQL、Redis、上传和备份使用独立卷。
+公开入口由 `nginx-proxy` 提供 TLS，`/api/` 和 `/uploads/` 经 `upstream violet_api`（`keepalive 64`）转发至 API，其余页面经 `upstream violet_web`（`keepalive 64`）由 Web SSR 服务。带 hash 的静态资源构建期同步生成 `.gz` 旁路文件，由 nginx 开启 `gzip_static on;` 从共享目录零 CPU 直出，其中包括本地自托管的 Noto Serif SC Variable、Maple Mono、Alex Brush 与流程图字体分片（按 `unicode-range` 按需下载并保持一年 `immutable` 缓存）。PostgreSQL、Redis、上传和备份使用独立卷。
 
-首页 `/`、博客列表 `/blog` 及文章页 `/blog/{slug}` 的匿名 GET（无查询参数、无会话及鉴权头）在 Web SSR 进程内缓存完整 HTML，按路径与外观/主题/装饰 cookie 区分：20 秒内命中，缓存未命中或过期刷新期间合并同键并发渲染请求，过期重渲染失败时旧版最多再兜底 120 秒。运行时内容更新最多等待 20 秒可见，后端故障时最多 140 秒；发布与回滚会重启 Web 进程并清空副本。
+首页 `/`、博客列表 `/blog`、文章页 `/blog/{slug}` 及关于/友链/更新日志/项目/笔记/图集/系列等公开页的匿名 GET（无查询参数、无会话及鉴权头）在 Web SSR 进程内缓存完整 HTML 并一次性预压缩 `br` 与 `gzip`（容量上限 32 MiB），按路径与外观/主题/装饰 cookie 区分：20 秒内命中，未命中或过期刷新期间合并同键并发渲染请求，过期重渲染失败时旧版最多再兜底 120 秒。对于默认无偏好匿名游客，`violet-web` 附加 `X-Accel-Expires` 供 `nginx-proxy`（`deploy/nginx/01-violet-cache.conf` + `deploy/nginx/xunrua.top`）直接以预压缩字节流做短时微缓存并开启 `proxy_cache_background_update`；浏览器侧仍保持 `Cache-Control: private, no-store`。
 
-带未知 cookie（可能是会话）、`Authorization`、`Set-Cookie`、禁止缓存响应、非 200 或非 HTML 都不会共享。缓存页面 HTML 对浏览器/代理返回 `Cache-Control: private, no-store`，静态资源仍由 nginx 保持一年 `immutable`。验收可连续运行 `curl -sS -D - -o /dev/null https://<域名>/` 或 `https://<域名>/blog/<slug>`，对照 `x-ssr-cache: miss` / `hit`；再带登录 cookie 请求，应没有该响应头。
+公开无鉴权只读 API（`/api/v1/posts`、`/api/v1/posts/{slug}`、`/api/v1/publications`、`/api/v1/settings`、`/api/v1/site-identity`、`/api/v1/tags` 等）由 API 进程内 `PublicResponseCache` 提供 singleflight 预压缩 `gzip` 与 `ETag/304` 缓存（内容变更写操作成功后即时失效），并对匿名只读 GET 叠加 `nginx-proxy` 短时微缓存；携带登录会话或 `Authorization` 的请求一律绕过前置微缓存。验收可连续请求 `https://<域名>/` 或 `https://<域名>/api/v1/posts`，对照 `x-edge-cache: HIT`、`x-ssr-cache: hit`、`x-api-cache: hit` 与 `content-encoding: br/gzip`；再带登录 cookie 请求，应返回 `x-edge-cache: BYPASS` 且无 `x-ssr-cache`。
 
 音乐是可选后端模块。默认 Compose 自建空 `violet_music` 网络；同机接入 Kite 时由 `.env` 显式指定 `KITE_NETWORK_NAME=kite_network`、`KITE_NETWORK_EXTERNAL=true`，发布前确认该外部网络已存在。只有 API 加入 Kite 专网，服务令牌与 Cookie 加密密钥仅留在后端部署环境。前置配置及验收见 [Kite 音乐服务](manual-deploy.md#kite-音乐服务可选)。
 

@@ -1,9 +1,10 @@
 client_max_body_size 64m;
 
 gzip on;
+gzip_static on;
 gzip_vary on;
 gzip_proxied any;
-gzip_comp_level 6;
+gzip_comp_level 4;
 gzip_min_length 1024;
 gzip_types
     application/javascript
@@ -33,16 +34,26 @@ location ^~ /v2raya/ {
 }
 
 location = /feed.xml {
-    proxy_pass http://violet-web:3000;
+    proxy_pass http://violet_web;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_cache violet_html;
+    proxy_cache_key "$scheme$host$uri";
+    proxy_cache_valid 200 5m;
+    proxy_cache_lock on;
+    proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
+    proxy_cache_background_update on;
+    add_header Strict-Transport-Security $sts_header always;
+    add_header X-Edge-Cache $upstream_cache_status always;
 }
 
 # Nowbeam 设备上报：WebSocket 长连接，空闲超时须大于 45 秒租约；不记录 Authorization
 location = /api/v1/presence/ingest {
-    proxy_pass http://violet-api:9090;
+    proxy_pass http://violet_api;
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection $proxy_connection;
@@ -56,24 +67,73 @@ location = /api/v1/presence/ingest {
 }
 
 location ^~ /api/ {
-    proxy_pass http://violet-api:9090;
+    proxy_pass http://violet_api;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Accept-Encoding $violet_ae_gz;
+    # 仅缓存上游显式声明 Cache-Control: public 的无鉴权公开读接口；登录态、写请求与私域接口一律绕过。
+    proxy_cache violet_api;
+    proxy_cache_key "$scheme$host$request_uri|$violet_ae_gz|$http_origin";
+    proxy_cache_bypass $violet_api_bypass;
+    proxy_no_cache $violet_api_bypass;
+    proxy_cache_lock on;
+    proxy_cache_lock_timeout 5s;
+    proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
+    proxy_cache_background_update on;
+    add_header Strict-Transport-Security $sts_header always;
+    add_header X-Edge-Cache $upstream_cache_status always;
 }
 
 location ^~ /uploads/ {
-    proxy_pass http://violet-api:9090;
+    proxy_pass http://violet_api;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_cache violet_uploads;
+    proxy_cache_key "$scheme$host$request_uri";
+    proxy_cache_valid 200 1h;
+    proxy_cache_lock on;
+    proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
+    add_header Strict-Transport-Security $sts_header always;
+    add_header X-Edge-Cache $upstream_cache_status always;
 }
 
+# 静态产物正则优先于公开 HTML 正则，避免带扩展名静态文件落入 SSR 代理。
 location ~* \.(css|js|mjs|svg|png|jpg|jpeg|gif|webp|ico|woff|woff2|ttf|wasm|map|json|txt|xml|webmanifest)$ {
     root /var/www/violet-client;
     expires 1y;
+    add_header Strict-Transport-Security $sts_header always;
     add_header Cache-Control "public, max-age=31536000, immutable";
     try_files $uri =404;
+}
+
+# 公开匿名页面微缓存：仅默认匿名访客（$violet_ssr_bypass=0）且上游输出正值 X-Accel-Expires 时缓存预压缩 br/gzip；
+# 带外观/主题偏好或登录态 Cookie 一律绕过，由 violet-web 进程内按变体缓存或实时鉴权渲染。
+location ~ ^/(?:(?:blog|about|friends|changelog|projects|notes|galleries|series)(?:/[^/.]+)?)?/?$ {
+    proxy_pass http://violet_web;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Accept-Encoding $violet_ae_br;
+    proxy_cache violet_html;
+    proxy_cache_key "$scheme$host$uri|$violet_ae_br";
+    proxy_cache_bypass $violet_ssr_bypass;
+    proxy_no_cache $violet_ssr_bypass;
+    proxy_ignore_headers Cache-Control;
+    proxy_cache_lock on;
+    proxy_cache_lock_timeout 5s;
+    proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
+    proxy_cache_background_update on;
+    add_header Strict-Transport-Security $sts_header always;
+    add_header X-Edge-Cache $upstream_cache_status always;
 }
