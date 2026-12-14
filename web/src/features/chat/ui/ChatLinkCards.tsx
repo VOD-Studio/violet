@@ -22,14 +22,15 @@ const CARD_WIDTH_CLASS: Record<ChatLink["kind"], string> = {
 };
 
 function PreviewState({ link, pending }: { link: ChatLink; pending: boolean }) {
-	return (
-		<LinkCard
-			href={link.href}
-			title={pending ? new URL(link.href).hostname : "打开原链接"}
-			description="暂时无法读取预览"
-			loading={pending}
-		/>
-	);
+	if (pending) return <LinkCard href={link.href} title={new URL(link.href).hostname} loading />;
+	// X 的可见性以原文接口为准；哈希路由去掉锚点后指向音乐首页，不能用来预览单曲。
+	if (link.kind === "tweet") {
+		return <LinkCard href={link.href} title={`X 推文 · ${link.sourceID}`} />;
+	}
+	if (link.kind === "music" && new URL(link.href).hash.startsWith("#/")) {
+		return <LinkCard href={link.href} title={`网易云音乐单曲 · ${link.trackID}`} />;
+	}
+	return <LinkPreviews urls={[link.href]} compact />;
 }
 
 function GitHubLinkCard({ link }: { link: Extract<ChatLink, { kind: "github" }> }) {
@@ -84,7 +85,7 @@ export interface ChatLinkCardsProps {
 	inBubble?: boolean;
 }
 
-/** 三类链接共用加载与不可用形态，成功后保留各自已有卡片；每类卡片有明确基准宽度避免在 flex/fit 容器下被压窄。 */
+/** 优先展示专用卡片；每种卡片保留基准宽度，避免被短正文挤窄。 */
 export function ChatLinkCards({ links, mine = false, inBubble = false }: ChatLinkCardsProps) {
 	if (!links.length) return null;
 	return (

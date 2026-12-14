@@ -734,7 +734,7 @@ it("文字与链接混发时卡片置入气泡并隐藏裸 URL，纯多链接无
 		canonical_url: "https://x.com/i/status/2131630131819217303",
 		availability: "unavailable",
 	});
-	client.setQueryData(["github-repo", "VOD-Studio/violet"], {
+	client.setQueryData(["github", "repo", "vod-studio/violet"], {
 		description: "Violet blog platform",
 		language: "TypeScript",
 		stars: 100,
@@ -775,6 +775,9 @@ it("文字与链接混发时卡片置入气泡并隐藏裸 URL，纯多链接无
 	const tweetCardWrap = bubble?.querySelector('[data-chat-link-kind="tweet"]');
 	expect(tweetCardWrap).not.toBeNull();
 	expect(tweetCardWrap?.className).toContain("w-112");
+	expect(
+		screen.getByText("X 推文 · 2131630131819217303").closest("a")?.getAttribute("href"),
+	).toBe(tweetUrl);
 
 	for (const caption of ["https://example.com", "![img:media-1]\nhttps://example.com"]) {
 		rerender(
@@ -823,6 +826,7 @@ it("文字与链接混发时卡片置入气泡并隐藏裸 URL，纯多链接无
 	expect(container.querySelector('[data-chat-link-cards="standalone"]')).not.toBeNull();
 	expect(container.querySelector('[data-chat-link-kind="tweet"]')?.className).toContain("w-112");
 	expect(container.querySelector('[data-chat-link-kind="github"]')?.className).toContain("w-96");
+	expect(screen.getByText("Violet blog platform")).toBeTruthy();
 	expect(container.querySelector('[data-chat-link-kind="web"]')?.className).toContain("w-80");
 
 	client.setQueryData(["music", "song", "347230"], {
