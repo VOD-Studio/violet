@@ -57,6 +57,15 @@ importers:
       '@floating-ui/dom':
         specifier: ^1.8.0
         version: 1.8.0
+      '@fontsource-variable/noto-serif-sc':
+        specifier: ^5.3.2
+        version: 5.3.2
+      '@fontsource/alex-brush':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/maple-mono':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@hookform/resolvers':
         specifier: ^5.4.0
         version: 5.4.0(react-hook-form@7.80.0(react@19.2.7))
@@ -1225,6 +1234,15 @@ packages:
 
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
+
+  '@fontsource-variable/noto-serif-sc@5.3.2':
+    resolution: {integrity: sha512-lyLl4QZBve6DaVWpw6kyynjzpZibuStPnBZ8ZTS7DzayI0gTChcFk9LTI3X+ptfELSfHaSd5LMeGUsLZ+kZGIA==}
+
+  '@fontsource/alex-brush@5.3.1':
+    resolution: {integrity: sha512-B1TEtmEO8taAiL4OqQcjMYuM4+H1Fqb0Rz46ShVvCLzcF1FYnFLzRldIUzsD1vj2qNnZtToXgP8PN3SlrybEaw==}
+
+  '@fontsource/maple-mono@5.3.1':
+    resolution: {integrity: sha512-gbUpD7d6uPjwp/yoMRNsKZKTK9MLmt1kNvJGdKmlgT3fdzBZ01oDzCaps4suvgXj2HhIChdocD3ZXgXTDeePHQ==}
 
   '@hono/node-server@1.19.14':
     resolution: {integrity: sha512-GwtvgtXxnWsucXvbQXkRgqksiH2Qed37H9xHZocE5sA3N8O8O8/8FA3uclQXxXVzc9XBZuEOMK7+r02FmSpHtw==}
@@ -6969,6 +6987,12 @@ snapshots:
       react-dom: 19.2.7(react@19.2.7)
 
   '@floating-ui/utils@0.2.12': {}
+
+  '@fontsource-variable/noto-serif-sc@5.3.2': {}
+
+  '@fontsource/alex-brush@5.3.1': {}
+
+  '@fontsource/maple-mono@5.3.1': {}
 
   '@hono/node-server@1.19.14(hono@4.12.27)':
     dependencies:
