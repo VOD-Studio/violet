@@ -7,6 +7,25 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.5](https://github.com/VOD-Studio/violet/compare/v2.34.4...v2.34.5) (2026-12-14)
+
+
+### 新增
+
+* **chat:** 完善聊天链接卡片预览与视频点播 ([678c390](https://github.com/VOD-Studio/violet/commit/678c390dd26be050206ff0aa4cfcf81fe30d11fe))
+* **chat:** 支持 B 站视频点播与知乎链接预览 ([34c8e93](https://github.com/VOD-Studio/violet/commit/34c8e936a463185471c0976371b0b6961f5fa35b))
+* **linkpreview:** 解析 B 站视频分享与相关推荐 ([17a89b8](https://github.com/VOD-Studio/violet/commit/17a89b88d91f35c9a691f261a7d1d0a9c2e92079))
+
+
+### 修复
+
+* **chat:** 专用卡片缺少数据时保留可辨识的链接 ([1817394](https://github.com/VOD-Studio/violet/commit/1817394d95d784ac0b7f3465a49f540175624773))
+* **chat:** 按发送者正文统一卡片气泡展示 ([aeb327b](https://github.com/VOD-Studio/violet/commit/aeb327ba639bc1b4e1dbc749d29756cc30bd432a))
+* **chat:** 改用 primary-hover 修复 B 站卡片颜色检查 ([d7c20ad](https://github.com/VOD-Studio/violet/commit/d7c20ad971742308c3271362c056656500c6169a))
+* **link-preview:** 合并分散轮询并按限流时间恢复查询 ([d3639f7](https://github.com/VOD-Studio/violet/commit/d3639f7e4474eb26d54c1bba577aa1f58bcc9268))
+* **linkpreview:** 保留断流前读到的网页预览 ([0739a4a](https://github.com/VOD-Studio/violet/commit/0739a4adf48389702138f16eb051ec093f924853))
+* **linkpreview:** 修复 B 站数据源静态检查告警 ([045d9cb](https://github.com/VOD-Studio/violet/commit/045d9cb365ed3ce6076960e68e03e127024d5d55))
+
 ## [2.34.4](https://github.com/VOD-Studio/violet/compare/v2.34.3...v2.34.4) (2026-12-13)
 
 
