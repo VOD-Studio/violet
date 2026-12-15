@@ -7,6 +7,21 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.8](https://github.com/VOD-Studio/violet/compare/v2.34.7...v2.34.8) (2026-12-15)
+
+
+### 新增
+
+* **resume-editor:** 支持技能自由语句编辑与雇佣形式不显示选项 ([d15f113](https://github.com/VOD-Studio/violet/commit/d15f113e22b9bf4b4e4efeda7775183693231ef0))
+* **resume:** 优化简历跨页排版、专业技能陈述与编辑体验 ([c0551aa](https://github.com/VOD-Studio/violet/commit/c0551aaab0ab053a40fa3fafbd4fbdf2b8c409ed))
+* **resume:** 支持专业技能要点陈述、项目链接移至标题行并取消雇佣形式默认全职 ([2802522](https://github.com/VOD-Studio/violet/commit/2802522de14b0e4f784066b40e98ed7faa7126f0))
+* **resume:** 支持长项目与经历按要点跨页拆分 ([7cf5321](https://github.com/VOD-Studio/violet/commit/7cf5321dd757c774c40a533d9a935a30a2d5fa24))
+
+
+### 修复
+
+* **resume-editor:** 修复技能与语言分组名在左侧页边被截断 ([36f1992](https://github.com/VOD-Studio/violet/commit/36f199235b36dd61de309f5063575901bde4cdcb))
+
 ## [2.34.7](https://github.com/VOD-Studio/violet/compare/v2.34.6...v2.34.7) (2026-12-14)
 
 
