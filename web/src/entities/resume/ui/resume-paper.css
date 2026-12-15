@@ -308,8 +308,9 @@
 .rp-rh,
 .rp-ih {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: baseline;
-	gap: 8px;
+	gap: 2px 8px;
 }
 
 .rp-rh h4,
@@ -374,8 +375,34 @@
 .rp-lk {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 0 10px;
-	color: color-mix(in oklab, var(--rp-ac) 85%, var(--rp-ink-strong));
+	align-items: center;
+	gap: 4px 10px;
+	margin: 2px 0 3px;
+}
+
+.rp-link-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	font-family: "JetBrains Mono", "Maple Mono", ui-monospace, monospace;
+	font-size: calc(9px * var(--rp-fs, 1));
+	font-weight: 400;
+	line-height: 1.4;
+	color: color-mix(in oklab, var(--rp-ac) 72%, var(--rp-ink-muted));
+}
+
+.rp-link-chip svg {
+	flex: none;
+	opacity: 0.72;
+}
+
+.rp-link-chip.is-priv {
+	font-family: inherit;
+	color: var(--rp-ink-muted);
+}
+
+.rp-sk-ul {
+	margin-top: 0;
 }
 
 .rp-kv {

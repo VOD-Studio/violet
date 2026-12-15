@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
 	applyResumePrivacyMask,
 	createDefaultThemeConfig,
+	createEmptyRole,
 	evaluateResumePublishChecks,
 	parseGitHubRepoSlug,
 	RESUME_TEMPLATES,
@@ -503,5 +504,78 @@ describe("entities/resume", () => {
 				Object.defineProperty(HTMLElement.prototype, "offsetHeight", origOffsetHeight);
 			}
 		}
+	});
+
+	it("renders descriptive skills as prose bullets, places single project link inline in header, and defaults role employment_type to empty", () => {
+		expect(createEmptyRole().employment_type).toBe("");
+
+		const doc: ResumeDocument = {
+			...SAMPLE_DOC,
+			sections: [
+				{
+					id: "sec-skills",
+					type: "skills",
+					title: "专业技能",
+					visible: true,
+					items: [
+						{
+							id: "sk-1",
+							visible: true,
+							title: "前端基础",
+							subtitle: "",
+							description_md: "熟练掌握 **TypeScript** 与 `React 18`。",
+							tags: ["TypeScript", "React 18"],
+						},
+					],
+				},
+				{
+					id: "sec-proj",
+					type: "projects",
+					title: "项目经历",
+					visible: true,
+					items: [
+						{
+							id: "p-1",
+							visible: true,
+							title: "云汇展平台",
+							subtitle: "",
+							start_date: "2024.05",
+							end_date: "2026.04",
+							description_md: "",
+							url: "https://www.aiyunhuizhan.com/",
+							links: [
+								{
+									id: "l-live",
+									kind: "live",
+									label: "线上访问",
+									url: "https://www.aiyunhuizhan.com/",
+								},
+							],
+							bullets: [{ id: "pb-1", kind: "do", text: "负责核心模块开发" }],
+							tags: ["React", "Three.js"],
+						},
+					],
+				},
+			],
+		};
+
+		const { container } = render(
+			<ResumePaper
+				document={doc}
+				templateId="timeline"
+				themeConfig={createDefaultThemeConfig()}
+			/>,
+		);
+		// 描述型技能走要点列表，展示完整描述而非仅 tags
+		const skillList = container.querySelector(".rp-sk-ul");
+		expect(skillList).toBeTruthy();
+		expect(skillList?.textContent).toContain("前端基础：");
+		expect(skillList?.textContent).toContain("熟练掌握 TypeScript 与 React 18。");
+
+		// 单项目链接内联在标题行 .rp-ih 内，精简显示域名且无冗余「线上访问」前缀
+		const header = container.querySelector('[data-part="ih"]');
+		const link = header?.querySelector("a.rp-link-chip");
+		expect(link?.textContent).toBe("aiyunhuizhan.com");
+		expect(container.querySelector(".rp-lk")).toBeNull();
 	});
 });

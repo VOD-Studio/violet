@@ -217,7 +217,7 @@ export function createEmptyRole(): ResumeExperienceRole {
 		id: createLocalResumeId("role"),
 		title: "",
 		department: "",
-		employment_type: "全职",
+		employment_type: "",
 		location: "",
 		team_info: "",
 		start_date: "",

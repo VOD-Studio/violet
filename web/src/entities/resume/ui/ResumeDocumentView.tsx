@@ -152,6 +152,8 @@ interface PaperBlock {
 	title?: string;
 	kv?: { k: string; v: string }[];
 	skills?: { g: string; v: string }[];
+	/** 专业技能是否包含完整语句描述（true 时用要点列表呈现，false 走紧凑两列标签表） */
+	skillsProse?: boolean;
 	listRows?: { t: string; s: string; d: string }[];
 	role?: {
 		title: string;
@@ -342,13 +344,17 @@ function formatItemSpan(item: ResumeSectionItem, locale: string): string {
 	return formatResumeDateRange(earliest, latest?.end_date, latest?.is_current, locale);
 }
 
+function hasSkillProse(sec: ResumeSection): boolean {
+	return sec.items.some((it) => Boolean(it.description_md?.trim()));
+}
+
 function buildSkillRows(sec: ResumeSection): { g: string; v: string }[] {
+	const prose = hasSkillProse(sec);
 	return sec.items.map((it) => ({
-		g: it.title || "技能",
+		g: prose ? it.title.trim() : it.title || "技能",
 		v:
-			it.tags?.length > 0
-				? it.tags.join(" · ")
-				: it.subtitle || it.description_md?.trim() || "",
+			it.description_md?.trim() ||
+			(it.tags?.length > 0 ? it.tags.join(" · ") : it.subtitle?.trim() || ""),
 	}));
 }
 
@@ -569,6 +575,7 @@ function buildPaperBlocks(
 					id: sectionKey,
 					kind: "row-skills",
 					skills: buildSkillRows(sec),
+					skillsProse: hasSkillProse(sec),
 				},
 				"rp-g2",
 			);
@@ -701,35 +708,90 @@ function BulletList({ bullets }: { bullets: ResumeBullet[] }) {
 	);
 }
 
-function TypedLinksRow({ links, fallbackUrl }: { links: ResumeTypedLink[]; fallbackUrl?: string }) {
-	if (links.length === 0 && !fallbackUrl) return null;
-	if (links.length === 0 && fallbackUrl && isSafeResumeHref(fallbackUrl)) {
+const GENERIC_LINK_LABELS = new Set(["线上访问", "在线访问", "线上地址", "链接", "项目链接"]);
+
+function formatDisplayUrl(raw: string): string {
+	return raw
+		.trim()
+		.replace(/^https?:\/\//i, "")
+		.replace(/^www\./i, "")
+		.replace(/\/$/, "");
+}
+
+function resolveItemLinks(links: ResumeTypedLink[], fallbackUrl?: string): ResumeTypedLink[] {
+	if (links.length > 0) return links;
+	if (fallbackUrl && isSafeResumeHref(fallbackUrl)) {
+		return [{ id: "fallback-url", kind: "live", label: "", url: fallbackUrl }];
+	}
+	return [];
+}
+
+function LinkChip({ link }: { link: ResumeTypedLink }) {
+	const kindLabel = RESUME_LINK_KIND_LABELS[link.kind] ?? "链接";
+	const rawLabel = link.label.trim();
+	if (link.is_private) {
 		return (
-			<div className="rp-lk">
-				<a href={fallbackUrl} target="_blank" rel="noopener noreferrer">
-					{fallbackUrl.replace(/^https?:\/\//, "").replace(/\/$/, "")}
-				</a>
-			</div>
+			<span className="rp-link-chip is-priv">
+				<svg
+					width="9"
+					height="9"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					strokeWidth="2.2"
+					strokeLinecap="round"
+					strokeLinejoin="round"
+					aria-hidden="true"
+				>
+					<rect x="3" y="11" width="18" height="11" rx="2" />
+					<path d="M7 11V7a5 5 0 0 1 10 0v4" />
+				</svg>
+				<span>{`${rawLabel || kindLabel}（私有）`}</span>
+			</span>
 		);
 	}
+	const shortUrl = link.url ? formatDisplayUrl(link.url) : "";
+	const showLabel =
+		Boolean(rawLabel) &&
+		(!shortUrl ||
+			(!GENERIC_LINK_LABELS.has(rawLabel) &&
+				!shortUrl.toLowerCase().startsWith(rawLabel.toLowerCase())));
+	const displayText = shortUrl
+		? showLabel
+			? `${rawLabel} · ${shortUrl}`
+			: shortUrl
+		: rawLabel || kindLabel;
+
+	if (link.url && isSafeResumeHref(link.url)) {
+		return (
+			<a className="rp-link-chip" href={link.url} target="_blank" rel="noopener noreferrer">
+				<svg
+					width="9"
+					height="9"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					strokeWidth="2.2"
+					strokeLinecap="round"
+					strokeLinejoin="round"
+					aria-hidden="true"
+				>
+					<path d="M7 17L17 7M9 7h8v8" />
+				</svg>
+				<span>{displayText}</span>
+			</a>
+		);
+	}
+	return <span className="rp-link-chip">{displayText}</span>;
+}
+
+function TypedLinksRow({ links }: { links: ResumeTypedLink[] }) {
+	if (links.length === 0) return null;
 	return (
 		<div className="rp-lk">
-			{links.map((lk) => {
-				const kindLabel = RESUME_LINK_KIND_LABELS[lk.kind] ?? "链接";
-				const text = lk.is_private
-					? `${lk.label || kindLabel}（私有）`
-					: lk.url
-						? `${lk.label || kindLabel} ${lk.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}`
-						: lk.label || kindLabel;
-				if (!lk.is_private && lk.url && isSafeResumeHref(lk.url)) {
-					return (
-						<a key={lk.id} href={lk.url} target="_blank" rel="noopener noreferrer">
-							{text}
-						</a>
-					);
-				}
-				return <span key={lk.id}>{text}</span>;
-			})}
+			{links.map((lk) => (
+				<LinkChip key={lk.id} link={lk} />
+			))}
 		</div>
 	);
 }
@@ -1347,69 +1409,89 @@ export function ResumePaper({
 								</>
 							)}
 
-							{b.kind === "row-item" && b.item && (
-								<div>
-									<div className="rp-ih" data-part="ih">
-										<h4>
-											{isFirst &&
-											b.item.url &&
-											isSafeResumeHref(b.item.url) ? (
-												<a
-													href={b.item.url}
-													target="_blank"
-													rel="noopener noreferrer"
-												>
-													{b.item.title}
-												</a>
-											) : (
-												b.item.title
-											)}
-											{isFirst ? (
-												b.item.sub && <small>{b.item.sub}</small>
-											) : (
-												<span className="rp-ct">（续）</span>
-											)}
-										</h4>
-										{isFirst && b.item.date && (
-											<span className="rp-dt">{b.item.date}</span>
-										)}
-									</div>
-									{isFirst && b.item.meta && (
-										<div className="rp-meta">{b.item.meta}</div>
-									)}
-									{isFirst && b.item.metrics && (
-										<div className="rp-mt">{b.item.metrics}</div>
-									)}
-									{isFirst && <TagList tags={b.item.tags} />}
-									<BulletList bullets={b.item.bullets} />
-									{isFirst &&
-										b.item.bullets.length === 0 &&
-										b.item.descriptionMd?.trim() && (
-											<div className="rp-md">
-												<ResumeMarkdown content={b.item.descriptionMd} />
+							{b.kind === "row-item" &&
+								b.item &&
+								(() => {
+									const itemLinks = isFirst
+										? resolveItemLinks(b.item.links, b.item.url)
+										: [];
+									const inlineLink = itemLinks.length === 1 ? itemLinks[0] : null;
+									return (
+										<div>
+											<div className="rp-ih" data-part="ih">
+												<h4>
+													{isFirst &&
+													b.item.url &&
+													isSafeResumeHref(b.item.url) ? (
+														<a
+															href={b.item.url}
+															target="_blank"
+															rel="noopener noreferrer"
+														>
+															{b.item.title}
+														</a>
+													) : (
+														b.item.title
+													)}
+													{isFirst ? (
+														b.item.sub && <small>{b.item.sub}</small>
+													) : (
+														<span className="rp-ct">（续）</span>
+													)}
+												</h4>
+												{inlineLink && <LinkChip link={inlineLink} />}
+												{isFirst && b.item.date && (
+													<span className="rp-dt">{b.item.date}</span>
+												)}
 											</div>
-										)}
-									{isLast && (b.item.links.length > 0 || Boolean(b.item.url)) && (
-										<div data-part="tail">
-											<TypedLinksRow
-												links={b.item.links}
-												fallbackUrl={b.item.url}
-											/>
+											{isFirst && b.item.meta && (
+												<div className="rp-meta">{b.item.meta}</div>
+											)}
+											{isFirst && b.item.metrics && (
+												<div className="rp-mt">{b.item.metrics}</div>
+											)}
+											{itemLinks.length > 1 && (
+												<TypedLinksRow links={itemLinks} />
+											)}
+											{isFirst && <TagList tags={b.item.tags} />}
+											<BulletList bullets={b.item.bullets} />
+											{isFirst &&
+												b.item.bullets.length === 0 &&
+												b.item.descriptionMd?.trim() && (
+													<div className="rp-md">
+														<ResumeMarkdown
+															content={b.item.descriptionMd}
+														/>
+													</div>
+												)}
 										</div>
-									)}
-								</div>
-							)}
+									);
+								})()}
 
-							{b.kind === "row-skills" && b.skills && (
-								<dl className="rp-sk" style={{ margin: 0 }}>
-									{b.skills.map((sk, i) => (
-										<div key={`${sk.g}-${i}`} style={{ display: "contents" }}>
-											<dt>{sk.g}</dt>
-											<dd>{sk.v}</dd>
-										</div>
-									))}
-								</dl>
-							)}
+							{b.kind === "row-skills" &&
+								b.skills &&
+								(b.skillsProse ? (
+									<ul className="rp-ul rp-sk-ul">
+										{b.skills.map((sk, i) => (
+											<li key={`${sk.g}-${i}`}>
+												{sk.g && <span className="rp-bb">{sk.g}：</span>}
+												<span>{renderInlineSafeText(sk.v)}</span>
+											</li>
+										))}
+									</ul>
+								) : (
+									<dl className="rp-sk" style={{ margin: 0 }}>
+										{b.skills.map((sk, i) => (
+											<div
+												key={`${sk.g}-${i}`}
+												style={{ display: "contents" }}
+											>
+												<dt>{sk.g}</dt>
+												<dd>{sk.v}</dd>
+											</div>
+										))}
+									</dl>
+								))}
 
 							{b.kind === "row-list" && b.listRows && (
 								<div className="rp-lst">
