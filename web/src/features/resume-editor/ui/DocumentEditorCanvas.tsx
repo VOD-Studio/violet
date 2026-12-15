@@ -208,7 +208,7 @@ function ensureExperienceRoles(item: ResumeSectionItem): ResumeExperienceRole[] 
 			id: `${item.id}-r0`,
 			title: item.subtitle || "",
 			department: "",
-			employment_type: item.employment_type || "全职",
+			employment_type: item.employment_type ?? "",
 			location: item.location || "",
 			team_info: item.team_info || "",
 			start_date: item.start_date || "",
@@ -836,10 +836,14 @@ function SortableSectionBlock({
 																			onClick={(e) =>
 																				e.stopPropagation()
 																			}
-																			className="inline-flex h-6 items-center rounded-full px-2.5 text-xs text-muted-foreground ring-1 ring-border transition-colors hover:text-foreground"
+																			className={`inline-flex h-6 items-center rounded-full px-2.5 text-xs ring-1 transition-colors hover:text-foreground ${
+																				role.employment_type
+																					? "text-muted-foreground ring-border"
+																					: "text-muted-foreground/70 ring-border/70"
+																			}`}
 																		>
 																			{role.employment_type ||
-																				"全职"}
+																				"性质"}
 																		</button>
 																	</PopoverTrigger>
 																	<PopoverContent
@@ -849,6 +853,23 @@ function SortableSectionBlock({
 																			e.stopPropagation()
 																		}
 																	>
+																		<button
+																			type="button"
+																			onClick={() =>
+																				patchRole((r) => ({
+																					...r,
+																					employment_type:
+																						"",
+																				}))
+																			}
+																			className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs hover:bg-muted ${
+																				!role.employment_type
+																					? "font-semibold text-foreground"
+																					: "text-muted-foreground"
+																			}`}
+																		>
+																			<span>不显示</span>
+																		</button>
 																		{EMPLOYMENT_TYPES.map(
 																			(ty) => (
 																				<button
@@ -861,7 +882,10 @@ function SortableSectionBlock({
 																							) => ({
 																								...r,
 																								employment_type:
-																									ty,
+																									r.employment_type ===
+																									ty
+																										? ""
+																										: ty,
 																							}),
 																						)
 																					}
@@ -1210,7 +1234,11 @@ function SortableSectionBlock({
 								{section.items.map((item) => (
 									<div
 										key={item.id}
-										className="group/row relative flex items-center gap-2.5"
+										className={`group/row relative flex gap-2.5 ${
+											section.type === "skills"
+												? "items-start"
+												: "items-center"
+										}`}
 									>
 										{/* 技能分组 / 语种：行内固定宽列，避免长中文分组名在左侧页边被截断 */}
 										{section.type === "skills" ||
@@ -1220,7 +1248,9 @@ function SortableSectionBlock({
 													section.type === "skills" ? "技能分组" : "语种"
 												}
 												placeholder={
-													section.type === "skills" ? "前端基础" : "英语"
+													section.type === "skills"
+														? "分类（可选）"
+														: "英语"
 												}
 												value={item.title}
 												onChange={(e) =>
@@ -1229,7 +1259,9 @@ function SortableSectionBlock({
 														title: e.target.value,
 													}))
 												}
-												className="w-32 shrink-0 border-r border-border/60 bg-transparent pr-2.5 text-xs font-medium text-muted-foreground outline-none focus:rounded focus:bg-primary/5 focus:text-foreground"
+												className={`w-32 shrink-0 border-r border-border/60 bg-transparent pr-2.5 text-xs font-medium text-muted-foreground outline-none focus:rounded focus:bg-primary/5 focus:text-foreground ${
+													section.type === "skills" ? "mt-1" : ""
+												}`}
 											/>
 										) : (
 											<input
@@ -1247,25 +1279,25 @@ function SortableSectionBlock({
 										)}
 
 										{section.type === "skills" ? (
-											<input
-												aria-label="技能列表"
-												placeholder="Go · PostgreSQL · Redis"
+											<textarea
+												rows={1}
+												aria-label="技能描述"
+												placeholder="熟练掌握 React 18、TypeScript，具备微前端与工程化实践经验"
 												value={
-													item.tags.length > 0
+													item.description_md ||
+													(item.tags.length > 0
 														? item.tags.join(" · ")
-														: item.subtitle
+														: item.subtitle)
 												}
 												onChange={(e) =>
 													updateItem(item.id, (it) => ({
 														...it,
-														tags: e.target.value
-															.split(/[·,，]/)
-															.map((s) => s.trim())
-															.filter(Boolean),
+														description_md: e.target.value,
+														tags: [],
 														subtitle: "",
 													}))
 												}
-												className="min-w-0 flex-1 bg-transparent text-sm outline-none focus:rounded focus:bg-primary/5"
+												className="block min-w-0 flex-1 resize-none border-0 bg-transparent py-0.5 text-sm leading-6 outline-none [field-sizing:content] placeholder:text-muted-foreground/55 focus:rounded focus:bg-primary/5"
 											/>
 										) : (
 											<input
