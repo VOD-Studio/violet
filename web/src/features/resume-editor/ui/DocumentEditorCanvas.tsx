@@ -1212,7 +1212,7 @@ function SortableSectionBlock({
 										key={item.id}
 										className="group/row relative flex items-center gap-2.5"
 									>
-										{/* 左侧页边放分组名（技能：精通/熟悉；语言：英语/日语） */}
+										{/* 技能分组 / 语种：行内固定宽列，避免长中文分组名在左侧页边被截断 */}
 										{section.type === "skills" ||
 										section.type === "languages" ? (
 											<input
@@ -1220,7 +1220,7 @@ function SortableSectionBlock({
 													section.type === "skills" ? "技能分组" : "语种"
 												}
 												placeholder={
-													section.type === "skills" ? "精通" : "英语"
+													section.type === "skills" ? "前端基础" : "英语"
 												}
 												value={item.title}
 												onChange={(e) =>
@@ -1229,7 +1229,7 @@ function SortableSectionBlock({
 														title: e.target.value,
 													}))
 												}
-												className="absolute -left-[78px] w-14 bg-transparent text-right text-xs font-medium text-muted-foreground outline-none focus:text-foreground"
+												className="w-32 shrink-0 border-r border-border/60 bg-transparent pr-2.5 text-xs font-medium text-muted-foreground outline-none focus:rounded focus:bg-primary/5 focus:text-foreground"
 											/>
 										) : (
 											<input
