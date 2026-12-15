@@ -163,7 +163,7 @@
 }
 
 .rp-g2 {
-	padding-top: calc(12px * var(--rp-fs, 1));
+	padding-top: calc(16px * var(--rp-fs, 1));
 }
 
 .rp-g3 {
@@ -172,7 +172,7 @@
 
 /* 通用条目 */
 .rp-ul {
-	margin: 4px 0 0;
+	margin: 5px 0 0;
 	padding: 0;
 	list-style: none;
 }
@@ -180,6 +180,15 @@
 .rp-ul li {
 	position: relative;
 	padding-left: 13px;
+	padding-bottom: 3.5px;
+}
+
+.rp-ul li:last-child {
+	padding-bottom: 0;
+}
+
+.rp-ul li.rp-grp-end {
+	padding-bottom: 8px;
 }
 
 .rp-ul li::before {
@@ -187,10 +196,27 @@
 	position: absolute;
 	left: 2px;
 	top: 0.8em;
-	width: 6px;
+	width: 5px;
 	height: 1px;
 	background: currentColor;
-	opacity: 0.5;
+	opacity: 0.45;
+}
+
+/* 项目背景段落：脱离破折号列表形态，以左侧淡竖线承接项目概述 */
+.rp-ul li.rp-bg {
+	padding-left: 9px;
+	padding-bottom: 3px;
+	border-left: 2px solid color-mix(in oklab, var(--rp-ac) 28%, var(--rp-line-soft));
+	color: var(--rp-ink-sub);
+}
+
+.rp-ul li.rp-bg.rp-grp-end {
+	padding-bottom: 0;
+	margin-bottom: 8px;
+}
+
+.rp-ul li.rp-bg::before {
+	display: none;
 }
 
 .rp-ul li.rp-sol {
@@ -203,6 +229,7 @@
 
 .rp-ul .rp-bb {
 	font-weight: 600;
+	color: var(--rp-ink-deep);
 }
 
 .rp-ul code,
@@ -216,17 +243,30 @@
 
 .rp-lb {
 	display: inline-block;
-	width: 2.5em;
-	margin: 0;
-	padding: 0;
+	margin: 0 5px 0 0;
+	padding: 1px 5px;
+	border-radius: 3px;
+	background: color-mix(in oklab, var(--rp-ac) 9%, var(--rp-paper));
 	font:
-		600 0.84em / 1 Inter,
+		600 0.8em / 1.35 Inter,
 		"Noto Sans SC",
 		system-ui,
 		sans-serif;
 	letter-spacing: 0.04em;
-	color: color-mix(in oklab, var(--rp-ac) 82%, var(--rp-ink-strong));
+	color: color-mix(in oklab, var(--rp-ac) 85%, var(--rp-ink-deep));
 	vertical-align: 0.04em;
+}
+
+.rp-lb.rp-lb-bg {
+	padding: 0;
+	background: none;
+	font-size: 0.84em;
+	color: color-mix(in oklab, var(--rp-ac) 78%, var(--rp-ink-strong));
+}
+
+.rp-lb.rp-lb-sol {
+	background: var(--rp-ink-tint-5);
+	color: var(--rp-ink-strong);
 }
 
 .rp-org {
@@ -249,6 +289,14 @@
 	font-size: 0.86em;
 }
 
+.rp-rh h4 .rp-ct,
+.rp-ih h4 .rp-ct {
+	margin-left: 4px;
+	font-weight: 400;
+	font-size: 0.86em;
+	color: var(--rp-ink-faint);
+}
+
 .rp-org .rp-dt,
 .rp-rh .rp-dt,
 .rp-ih .rp-dt {
@@ -260,14 +308,16 @@
 .rp-rh,
 .rp-ih {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: baseline;
-	gap: 8px;
+	gap: 2px 8px;
 }
 
 .rp-rh h4,
 .rp-ih h4 {
 	margin: 0;
-	font-weight: 600;
+	font-weight: 700;
+	color: var(--rp-ink-deep);
 }
 
 .rp-rh h4 small,
@@ -298,8 +348,21 @@
 }
 
 .rp-tg {
-	margin-top: 3px;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 3px 5px;
+	margin: 4px 0 5px;
 	color: var(--rp-ink-muted);
+}
+
+.rp-tag {
+	display: inline-block;
+	padding: 0 5px;
+	border-radius: 3px;
+	background: color-mix(in oklab, var(--rp-ac) 7%, var(--rp-paper));
+	color: color-mix(in oklab, var(--rp-ac) 76%, var(--rp-ink-strong));
+	line-height: 1.65;
 }
 
 .rp-mt {
@@ -312,8 +375,34 @@
 .rp-lk {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 0 10px;
-	color: color-mix(in oklab, var(--rp-ac) 85%, var(--rp-ink-strong));
+	align-items: center;
+	gap: 4px 10px;
+	margin: 2px 0 3px;
+}
+
+.rp-link-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	font-family: "JetBrains Mono", "Maple Mono", ui-monospace, monospace;
+	font-size: calc(9px * var(--rp-fs, 1));
+	font-weight: 400;
+	line-height: 1.4;
+	color: color-mix(in oklab, var(--rp-ac) 72%, var(--rp-ink-muted));
+}
+
+.rp-link-chip svg {
+	flex: none;
+	opacity: 0.72;
+}
+
+.rp-link-chip.is-priv {
+	font-family: inherit;
+	color: var(--rp-ink-muted);
+}
+
+.rp-sk-ul {
+	margin-top: 0;
 }
 
 .rp-kv {
@@ -869,7 +958,7 @@
 }
 
 .rp-t-a .rp-g2 {
-	padding-top: calc(6px * var(--rp-fs, 1));
+	padding-top: calc(8px * var(--rp-fs, 1));
 }
 
 .rp-t-a .rp-org,
@@ -901,12 +990,31 @@
 .rp .rp-t-a .rp-lb {
 	width: auto;
 	margin-right: 2px;
+	padding: 0;
+	background: none;
 	color: var(--rp-ink-deep);
 	font-weight: 600;
 }
 
 .rp-t-a .rp-lb::after {
 	content: "：";
+}
+
+.rp-t-a .rp-tg {
+	gap: 0;
+	margin: 2px 0 3px;
+}
+
+.rp-t-a .rp-tag {
+	padding: 0;
+	background: none;
+	color: var(--rp-ink-body);
+}
+
+.rp-t-a .rp-tag + .rp-tag::before {
+	content: "·";
+	margin: 0 5px;
+	color: var(--rp-ink-faint);
 }
 
 .rp-t-a .rp-ul li::before {
@@ -919,6 +1027,7 @@
 	opacity: 1;
 }
 
+.rp-t-a .rp-ul li.rp-bg::before,
 .rp-t-a .rp-ul li.rp-sol::before {
 	display: none;
 }
@@ -1235,6 +1344,10 @@
 
 .rp-t-l .rp-sec.rp-g1:has(> .rp-row)::before {
 	top: calc(20px * var(--rp-fs, 1) + 10px);
+}
+
+.rp-t-l .rp-sec:not(.rp-g1):has(> .rp-row > .rp-lab:not(:empty))::before {
+	top: 10px;
 }
 
 .rp-t-l .rp-row {

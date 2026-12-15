@@ -1,14 +1,17 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import {
 	applyResumePrivacyMask,
 	createDefaultThemeConfig,
+	createEmptyRole,
 	evaluateResumePublishChecks,
 	parseGitHubRepoSlug,
 	RESUME_TEMPLATES,
+	resumeBlockKey,
 } from "../model/helpers";
 import type { ResumeDocument } from "../model/types";
 import { ResumeDocumentView, ResumePaper } from "../ui/ResumeDocumentView";
+import { type BlockMetrics, packMainSlices, placeSlices } from "../ui/resumePagination";
 
 const SAMPLE_DOC: ResumeDocument = {
 	schema_version: 1,
@@ -217,5 +220,362 @@ describe("entities/resume", () => {
 		expect(container.querySelector(".rp-t-e")).toBeTruthy();
 		expect(container.querySelector(".rp-side")).toBeTruthy();
 		expect(container.querySelector(".rp-main")).toBeTruthy();
+	});
+
+	it("splits a long project across pages instead of leaving half a page blank", () => {
+		const metrics: Record<string, BlockMetrics> = {
+			head: {
+				totalHeight: 500,
+				headHeight: 500,
+				contHeadHeight: 500,
+				tailHeight: 0,
+				bulletHeights: [],
+			},
+			"proj-long": {
+				totalHeight: 670,
+				headHeight: 70,
+				contHeadHeight: 50,
+				tailHeight: 30,
+				bulletHeights: [60, 60, 60, 60, 60, 60, 60, 60, 90], // sum = 570
+			},
+		};
+		const { pages } = packMainSlices(["head", "proj-long"], metrics, 1000, 960);
+		expect(pages).toHaveLength(2);
+		expect(pages[0]).toEqual([
+			{ id: "head" },
+			{
+				id: "proj-long",
+				bulletStart: 0,
+				bulletEnd: 7,
+				isFirstSlice: true,
+				isLastSlice: false,
+			},
+		]);
+		expect(pages[1]).toEqual([
+			{
+				id: "proj-long",
+				bulletStart: 7,
+				bulletEnd: 9,
+				isFirstSlice: false,
+				isLastSlice: true,
+			},
+		]);
+	});
+
+	it("avoids orphan header and orphan tail, keeps hard+sol paired, and spans 3+ pages when needed", () => {
+		// 1. 剩余空间放不下 head + 第一条要点 -> 整块顺延到第 2 页且不拆分
+		const orphanHeader = packMainSlices(
+			["prev", "proj-a"],
+			{
+				prev: {
+					totalHeight: 900,
+					headHeight: 900,
+					contHeadHeight: 900,
+					tailHeight: 0,
+					bulletHeights: [],
+				},
+				"proj-a": {
+					totalHeight: 260,
+					headHeight: 70,
+					contHeadHeight: 50,
+					tailHeight: 20,
+					bulletHeights: [60, 60, 50],
+				},
+			},
+			1000,
+			960,
+		);
+		expect(orphanHeader.pages).toEqual([[{ id: "prev" }], [{ id: "proj-a" }]]);
+
+		// 2. 所有要点恰好放得下，但尾部 tags 放不下 -> 将最后一条要点带入下一页陪尾部
+		const orphanTail = packMainSlices(
+			["prev", "proj-b"],
+			{
+				prev: {
+					totalHeight: 700,
+					headHeight: 700,
+					contHeadHeight: 700,
+					tailHeight: 0,
+					bulletHeights: [],
+				},
+				"proj-b": {
+					totalHeight: 330,
+					headHeight: 60,
+					contHeadHeight: 40,
+					tailHeight: 30,
+					bulletHeights: [80, 80, 80], // 700 + 60 + 240 = 1000 <= 1000, 但 +30 超页
+				},
+			},
+			1000,
+			960,
+		);
+		expect(orphanTail.pages).toEqual([
+			[
+				{ id: "prev" },
+				{
+					id: "proj-b",
+					bulletStart: 0,
+					bulletEnd: 2,
+					isFirstSlice: true,
+					isLastSlice: false,
+				},
+			],
+			[
+				{
+					id: "proj-b",
+					bulletStart: 2,
+					bulletEnd: 3,
+					isFirstSlice: false,
+					isLastSlice: true,
+				},
+			],
+		]);
+
+		// 3. hard + sol 成对保持同页
+		const paired = packMainSlices(
+			["prev", "proj-c"],
+			{
+				prev: {
+					totalHeight: 760,
+					headHeight: 760,
+					contHeadHeight: 760,
+					tailHeight: 0,
+					bulletHeights: [],
+				},
+				"proj-c": {
+					totalHeight: 340,
+					headHeight: 60,
+					contHeadHeight: 40,
+					tailHeight: 20,
+					bulletHeights: [80, 70, 60, 50], // 0(80) 放得下; 1(hard,70)+2(sol,60)=130 放不下，应整对去下一页
+					pairedHardIndices: new Set([1]),
+				},
+			},
+			1000,
+			960,
+		);
+		expect(paired.pages[0]?.[1]).toMatchObject({ bulletStart: 0, bulletEnd: 1 });
+		expect(paired.pages[1]?.[0]).toMatchObject({ bulletStart: 1, bulletEnd: 4 });
+
+		// 4. 超出两页的超长项目可自然跨越 3 页
+		const threePages = packMainSlices(
+			["mega"],
+			{
+				mega: {
+					totalHeight: 2300,
+					headHeight: 100,
+					contHeadHeight: 60,
+					tailHeight: 40,
+					bulletHeights: Array.from({ length: 10 }, () => 216),
+				},
+			},
+			1000,
+			960,
+		);
+		expect(threePages.pages).toHaveLength(3);
+		expect(threePages.pages[0]?.[0]).toMatchObject({
+			bulletStart: 0,
+			bulletEnd: 4,
+			isFirstSlice: true,
+			isLastSlice: false,
+		});
+		expect(threePages.pages[1]?.[0]).toMatchObject({
+			bulletStart: 4,
+			bulletEnd: 8,
+			isFirstSlice: false,
+			isLastSlice: false,
+		});
+		expect(threePages.pages[2]?.[0]).toMatchObject({
+			bulletStart: 8,
+			bulletEnd: 10,
+			isFirstSlice: false,
+			isLastSlice: true,
+		});
+	});
+
+	it("reconciles stale sliced plans cleanly when bullets change before re-measurement", () => {
+		const stale = [
+			[
+				{ id: "head" },
+				{ id: "p1", bulletStart: 0, bulletEnd: 3, isFirstSlice: true, isLastSlice: false },
+			],
+			[{ id: "p1", bulletStart: 3, bulletEnd: 6, isFirstSlice: false, isLastSlice: true }],
+		];
+		// 原 6 条要点删成 5 条后，placeSlices 应将 p1 收拢为完整块而非越界切片
+		const reconciled = placeSlices(["head", "p1", "p2"], stale, { head: 0, p1: 5, p2: 2 });
+		expect(reconciled).toEqual([[{ id: "head" }, { id: "p1" }], [{ id: "p2" }]]);
+	});
+
+	it("renders continuation headers and preserves onPickBlock when a project splits in ResumePaper", () => {
+		const longProjDoc: ResumeDocument = {
+			...SAMPLE_DOC,
+			sections: [
+				{
+					id: "sec-proj",
+					type: "projects",
+					title: "项目经历",
+					visible: true,
+					items: [
+						{
+							id: "p-big",
+							visible: true,
+							title: "大型投放平台",
+							subtitle: "",
+							start_date: "2026.05",
+							end_date: "2026.12",
+							description_md: "",
+							bullets: Array.from({ length: 8 }, (_, i) => ({
+								id: `b-${i}`,
+								kind: i === 0 ? ("bg" as const) : ("do" as const),
+								text: `要点内容 ${i + 1}`,
+							})),
+							tags: ["React 18", "TypeScript"],
+						},
+					],
+				},
+			],
+		};
+
+		const origOffsetHeight = Object.getOwnPropertyDescriptor(
+			HTMLElement.prototype,
+			"offsetHeight",
+		);
+		Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+			configurable: true,
+			get() {
+				const el = this as HTMLElement;
+				if (el.hasAttribute("data-ref")) return 1000;
+				const part = el.getAttribute("data-part");
+				if (part === "tail") return 28;
+				if (part === "ih") return 24;
+				if (part === "lab") return el.textContent ? 26 : 0;
+				if (part === "bullets") {
+					return el.querySelectorAll("[data-bid]").length * 95;
+				}
+				if (el.hasAttribute("data-bid")) return 95;
+				const bid = el.getAttribute("data-b");
+				if (bid === "head") return 340;
+				if (bid === "intent") return 70;
+				if (bid === "sum") return 180;
+				if (bid === resumeBlockKey("sec-proj", "p-big")) {
+					const ul = el.querySelector<HTMLElement>('[data-part="bullets"]');
+					const tail = el.querySelector<HTMLElement>('[data-part="tail"]');
+					const isCont = el.getAttribute("data-slice-cont") === "1";
+					return (isCont ? 54 : 74) + (ul?.offsetHeight ?? 0) + (tail?.offsetHeight ?? 0);
+				}
+				return 0;
+			},
+		});
+
+		try {
+			const onPick = vi.fn();
+			const { container } = render(
+				<ResumePaper
+					document={longProjDoc}
+					templateId="timeline"
+					themeConfig={createDefaultThemeConfig()}
+					onPickBlock={onPick}
+				/>,
+			);
+			const pages = container.querySelectorAll(".rp-pg");
+			expect(pages).toHaveLength(2);
+			// 第 1 页和第 2 页均包含该项目的切片
+			const blockId = resumeBlockKey("sec-proj", "p-big");
+			const projSlices = Array.from(
+				container.querySelectorAll<HTMLElement>("[data-b]"),
+			).filter((el) => el.getAttribute("data-b") === blockId);
+			expect(projSlices).toHaveLength(2);
+			expect(pages[0]?.textContent).toContain("要点内容 1");
+			expect(pages[0]?.textContent).toContain("React 18");
+			expect(pages[0]?.textContent).toContain("TypeScript");
+			expect(pages[1]?.textContent).toContain("项目经历（续）");
+			expect(pages[1]?.textContent).toContain("大型投放平台（续）");
+			expect(pages[1]?.textContent).toContain("要点内容 8");
+			expect(pages[1]?.textContent).not.toContain("React 18");
+			// 背景段落具备独立 rp-bg 样式及分组间隔 rp-grp-end
+			const bgLi = pages[0]?.querySelector<HTMLElement>('[data-bid="b-0"]');
+			expect(bgLi?.classList.contains("rp-bg")).toBe(true);
+			expect(bgLi?.classList.contains("rp-grp-end")).toBe(true);
+			// 点击续片依然精确选中原项目
+			if (projSlices[1]) fireEvent.click(projSlices[1]);
+			expect(onPick).toHaveBeenCalledWith("sec-proj", blockId);
+		} finally {
+			if (origOffsetHeight) {
+				Object.defineProperty(HTMLElement.prototype, "offsetHeight", origOffsetHeight);
+			}
+		}
+	});
+
+	it("renders descriptive skills as prose bullets, places single project link inline in header, and defaults role employment_type to empty", () => {
+		expect(createEmptyRole().employment_type).toBe("");
+
+		const doc: ResumeDocument = {
+			...SAMPLE_DOC,
+			sections: [
+				{
+					id: "sec-skills",
+					type: "skills",
+					title: "专业技能",
+					visible: true,
+					items: [
+						{
+							id: "sk-1",
+							visible: true,
+							title: "前端基础",
+							subtitle: "",
+							description_md: "熟练掌握 **TypeScript** 与 `React 18`。",
+							tags: ["TypeScript", "React 18"],
+						},
+					],
+				},
+				{
+					id: "sec-proj",
+					type: "projects",
+					title: "项目经历",
+					visible: true,
+					items: [
+						{
+							id: "p-1",
+							visible: true,
+							title: "云汇展平台",
+							subtitle: "",
+							start_date: "2024.05",
+							end_date: "2026.04",
+							description_md: "",
+							url: "https://www.aiyunhuizhan.com/",
+							links: [
+								{
+									id: "l-live",
+									kind: "live",
+									label: "线上访问",
+									url: "https://www.aiyunhuizhan.com/",
+								},
+							],
+							bullets: [{ id: "pb-1", kind: "do", text: "负责核心模块开发" }],
+							tags: ["React", "Three.js"],
+						},
+					],
+				},
+			],
+		};
+
+		const { container } = render(
+			<ResumePaper
+				document={doc}
+				templateId="timeline"
+				themeConfig={createDefaultThemeConfig()}
+			/>,
+		);
+		// 描述型技能走要点列表，展示完整描述而非仅 tags
+		const skillList = container.querySelector(".rp-sk-ul");
+		expect(skillList).toBeTruthy();
+		expect(skillList?.textContent).toContain("前端基础：");
+		expect(skillList?.textContent).toContain("熟练掌握 TypeScript 与 React 18。");
+
+		// 单项目链接内联在标题行 .rp-ih 内，精简显示域名且无冗余「线上访问」前缀
+		const header = container.querySelector('[data-part="ih"]');
+		const link = header?.querySelector("a.rp-link-chip");
+		expect(link?.textContent).toBe("aiyunhuizhan.com");
+		expect(container.querySelector(".rp-lk")).toBeNull();
 	});
 });
