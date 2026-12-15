@@ -249,6 +249,14 @@
 	font-size: 0.86em;
 }
 
+.rp-rh h4 .rp-ct,
+.rp-ih h4 .rp-ct {
+	margin-left: 4px;
+	font-weight: 400;
+	font-size: 0.86em;
+	color: var(--rp-ink-faint);
+}
+
 .rp-org .rp-dt,
 .rp-rh .rp-dt,
 .rp-ih .rp-dt {
@@ -1235,6 +1243,10 @@
 
 .rp-t-l .rp-sec.rp-g1:has(> .rp-row)::before {
 	top: calc(20px * var(--rp-fs, 1) + 10px);
+}
+
+.rp-t-l .rp-sec:not(.rp-g1):has(> .rp-row > .rp-lab:not(:empty))::before {
+	top: 10px;
 }
 
 .rp-t-l .rp-row {

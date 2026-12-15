@@ -27,6 +27,12 @@ import type {
 	ResumeTypedLink,
 } from "../model/types";
 import { ResumeMarkdown } from "./ResumeMarkdown";
+import {
+	type BlockMetrics,
+	type PlacedPaperSlice,
+	packMainSlices,
+	placeSlices,
+} from "./resumePagination";
 import "./resume-paper.css";
 
 export interface ResumePaginationInfo {
@@ -116,6 +122,9 @@ interface OrgHeader {
 
 interface PaperBlock {
 	id: string;
+	sliceKey?: string;
+	isFirstSlice?: boolean;
+	isLastSlice?: boolean;
 	sectionKey?: string;
 	secId: string;
 	secTitle?: string;
@@ -176,10 +185,24 @@ interface PaperBlock {
 }
 
 interface PagePlan {
-	main: string[][];
+	main: PlacedPaperSlice[][];
 	side: string[][];
 	count: number;
 	fill: number;
+}
+
+function getBlockBullets(b: PaperBlock): ResumeBullet[] {
+	return b.item?.bullets ?? b.role?.bullets ?? b.subp?.bullets ?? [];
+}
+
+function getPairedHardIndices(bullets: ResumeBullet[]): Set<number> {
+	const paired = new Set<number>();
+	for (let i = 0; i < bullets.length - 1; i++) {
+		if (bullets[i]?.kind === "hard" && bullets[i + 1]?.kind === "sol") {
+			paired.add(i);
+		}
+	}
+	return paired;
 }
 
 const INLINE_TOKEN_RE = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g;
@@ -636,7 +659,7 @@ function placeBlocks(
 function BulletList({ bullets }: { bullets: ResumeBullet[] }) {
 	if (!bullets.length) return null;
 	return (
-		<ul className="rp-ul">
+		<ul className="rp-ul" data-part="bullets">
 			{bullets.map((b) => {
 				const prefix = BULLET_PREFIX_LABEL[b.kind] ?? "";
 				return (
@@ -712,6 +735,9 @@ export function ResumePaper({
 	const rootRef = useRef<HTMLDivElement>(null);
 	const planKeyRef = useRef("");
 	const lastReportRef = useRef("");
+	const cacheSigRef = useRef("");
+	const bulletHeightCacheRef = useRef<Map<string, number>>(new Map());
+	const tailHeightCacheRef = useRef<Map<string, number>>(new Map());
 	const [plan, setPlan] = useState<PagePlan | null>(null);
 
 	const resolvedTpl: ResumeTemplateId =
@@ -734,31 +760,184 @@ export function ResumePaper({
 
 	const layout = useMemo(() => buildPaperBlocks(doc, split, locale), [doc, split, locale]);
 
+	const bulletCounts = useMemo(() => {
+		const counts: Record<string, number> = {};
+		for (const id of layout.main) {
+			const b = layout.blocks[id];
+			counts[id] = b ? getBlockBullets(b).length : 0;
+		}
+		return counts;
+	}, [layout]);
+
+	// 字体、模板、字号、纸张与缩放变化均可能改变块实测高度
+	const layoutSignature = `${resolvedTpl}:${fs}:${mg}:${pw}:${ph}:${zoom}`;
+
 	const onPaginationChangeRef = useRef(onPaginationChange);
 	onPaginationChangeRef.current = onPaginationChange;
 
 	const measure = useCallback(() => {
 		const root = rootRef.current;
 		if (!root) return;
+		if (cacheSigRef.current !== layoutSignature) {
+			cacheSigRef.current = layoutSignature;
+			bulletHeightCacheRef.current.clear();
+			tailHeightCacheRef.current.clear();
+		}
+
 		const refEl = root.querySelector<HTMLElement>("[data-ref]");
 		const k = refEl?.offsetHeight ? 1000 / refEl.offsetHeight : 1;
-		const hs: Record<string, number> = {};
+		const elsById = new Map<string, HTMLElement[]>();
 		let anyMeasured = false;
 		root.querySelectorAll<HTMLElement>("[data-b]").forEach((el) => {
 			const id = el.getAttribute("data-b");
 			if (!id) return;
 			const h = el.offsetHeight * k;
 			if (h > 0) anyMeasured = true;
-			hs[id] = h;
+			const list = elsById.get(id);
+			if (list) list.push(el);
+			else elsById.set(id, [el]);
 		});
 		if (!anyMeasured) return;
 
-		const pack = (ids: string[], capFirst: number, capRest: number) => {
+		// 探测当前模板的区块标题是否纵向堆叠在内容上方（classic-mono 在左侧列，不占纵向高度）
+		let stackedLabH = 0;
+		root.querySelectorAll<HTMLElement>(".rp-row").forEach((row) => {
+			if (stackedLabH > 0) return;
+			const labEl = row.querySelector<HTMLElement>(':scope > [data-part="lab"]');
+			const bodyEl = row.querySelector<HTMLElement>(':scope > [data-part="body"]');
+			if (
+				labEl &&
+				bodyEl &&
+				labEl.offsetHeight > 0 &&
+				labEl.offsetTop + labEl.offsetHeight <= bodyEl.offsetTop + 2
+			) {
+				stackedLabH = (bodyEl.offsetTop - labEl.offsetTop) * k;
+			}
+		});
+
+		const nominalGapPx = (gapCls?: string) => {
+			if (gapCls === "rp-g1") return (resolvedTpl === "compact-ats" ? 12 : 20) * fs;
+			if (gapCls === "rp-g2") return (resolvedTpl === "compact-ats" ? 6 : 12) * fs;
+			if (gapCls === "rp-g3") return 7 * fs;
+			return 0;
+		};
+
+		const metricsMap: Record<string, BlockMetrics> = {};
+		for (const id of layout.main) {
+			const block = layout.blocks[id];
+			const els = elsById.get(id) ?? [];
+			const bullets = block ? getBlockBullets(block) : [];
+			if (!block || bullets.length === 0) {
+				const h = els[0] ? els[0].offsetHeight * k : 0;
+				metricsMap[id] = {
+					totalHeight: h,
+					headHeight: h,
+					contHeadHeight: h,
+					tailHeight: 0,
+					bulletHeights: [],
+				};
+				continue;
+			}
+
+			const measuredBullets = new Map<string, number>();
+			for (const el of els) {
+				el.querySelectorAll<HTMLElement>("[data-bid]").forEach((li) => {
+					const bid = li.getAttribute("data-bid");
+					if (!bid) return;
+					const bh = li.offsetHeight * k;
+					if (bh > 0) {
+						measuredBullets.set(bid, bh);
+						bulletHeightCacheRef.current.set(`${id}::${bid}`, bh);
+					}
+				});
+			}
+
+			let sumKnown = 0;
+			let countKnown = 0;
+			for (const bh of measuredBullets.values()) {
+				sumKnown += bh;
+				countKnown += 1;
+			}
+			const fallbackBulletH = countKnown > 0 ? sumKnown / countKnown : Math.round(19 * fs);
+			const bulletHeights = bullets.map(
+				(b) =>
+					measuredBullets.get(b.id) ??
+					bulletHeightCacheRef.current.get(`${id}::${b.id}`) ??
+					fallbackBulletH,
+			);
+
+			const firstEl = els.find((el) => el.getAttribute("data-slice-first") === "1") ?? els[0];
+			const lastEl = els.find((el) => el.getAttribute("data-slice-last") === "1");
+			const contEl = els.find((el) => el.getAttribute("data-slice-cont") === "1");
+
+			let tailHeight = tailHeightCacheRef.current.get(id) ?? 0;
+			if (lastEl) {
+				const tailEl = lastEl.querySelector<HTMLElement>('[data-part="tail"]');
+				tailHeight = tailEl ? tailEl.offsetHeight * k : 0;
+				tailHeightCacheRef.current.set(id, tailHeight);
+			}
+
+			let headHeight = 0;
+			if (firstEl) {
+				const ulEl = firstEl.querySelector<HTMLElement>('[data-part="bullets"]');
+				const firstTailEl = firstEl.querySelector<HTMLElement>('[data-part="tail"]');
+				headHeight = Math.max(
+					0,
+					firstEl.offsetHeight * k -
+						(ulEl ? ulEl.offsetHeight * k : 0) -
+						(firstTailEl ? firstTailEl.offsetHeight * k : 0),
+				);
+				// classic-mono 续页顶清除 gap 后比页中少一段顶距，补齐避免在页边界抖动
+				if (stackedLabH === 0 && block.gap && !firstEl.classList.contains(block.gap)) {
+					headHeight += nominalGapPx(block.gap);
+				}
+			}
+
+			let contHeadHeight: number;
+			if (contEl) {
+				const contUlEl = contEl.querySelector<HTMLElement>('[data-part="bullets"]');
+				const contTailEl = contEl.querySelector<HTMLElement>('[data-part="tail"]');
+				contHeadHeight = Math.max(
+					0,
+					contEl.offsetHeight * k -
+						(contUlEl ? contUlEl.offsetHeight * k : 0) -
+						(contTailEl ? contTailEl.offsetHeight * k : 0),
+				);
+			} else {
+				const titleEl = firstEl?.querySelector<HTMLElement>(
+					'[data-part="ih"], [data-part="rh"]',
+				);
+				const orgEl = firstEl?.querySelector<HTMLElement>('[data-part="org"]');
+				const titleH = titleEl ? titleEl.offsetHeight * k : Math.round(20 * fs);
+				const orgH = block.orgObj
+					? orgEl
+						? orgEl.offsetHeight * k
+						: Math.round(22 * fs)
+					: 0;
+				const subpPad = block.kind === "row-subp" ? 16 : 0;
+				contHeadHeight = stackedLabH + orgH + titleH + 4 + subpPad;
+			}
+
+			let bulletsSum = 0;
+			for (const bh of bulletHeights) bulletsSum += bh;
+
+			metricsMap[id] = {
+				totalHeight: headHeight + bulletsSum + tailHeight,
+				headHeight,
+				contHeadHeight,
+				tailHeight,
+				bulletHeights,
+				pairedHardIndices: getPairedHardIndices(bullets),
+			};
+		}
+
+		const packSide = (ids: string[], capFirst: number, capRest: number) => {
 			const pages: string[][] = [[]];
 			let used = 0;
 			let cap = capFirst;
 			for (const id of ids) {
-				const h = hs[id] ?? 0;
+				const el = elsById.get(id)?.[0];
+				const h = el ? el.offsetHeight * k : 0;
 				const current = pages[pages.length - 1];
 				if (current && current.length > 0 && used + h > cap) {
 					pages.push([]);
@@ -774,8 +953,8 @@ export function ResumePaper({
 		const contentH = ph - 2 * mg;
 		let nextPlan: PagePlan;
 		if (split) {
-			const m = pack(layout.main, contentH - 4, contentH - 8);
-			const s = pack(layout.side, contentH - 4, contentH - 56 - 4);
+			const m = packMainSlices(layout.main, metricsMap, contentH - 4, contentH - 8);
+			const s = packSide(layout.side, contentH - 4, contentH - 56 - 4);
 			nextPlan = {
 				main: m.pages,
 				side: s.pages,
@@ -783,7 +962,7 @@ export function ResumePaper({
 				fill: m.pages.length >= s.pages.length ? m.fill : s.fill,
 			};
 		} else {
-			const m = pack(layout.main, contentH - 4, contentH - 28 - 4);
+			const m = packMainSlices(layout.main, metricsMap, contentH - 4, contentH - 28 - 4);
 			nextPlan = {
 				main: m.pages,
 				side: [],
@@ -802,15 +981,11 @@ export function ResumePaper({
 			lastReportRef.current = repKey;
 			onPaginationChangeRef.current({ count: nextPlan.count, fill: nextPlan.fill });
 		}
-	}, [layout, split, ph, mg]);
-
-	// 字体、模板、字号、纸张与缩放变化均可能改变块实测高度
-	const layoutSignature = `${resolvedTpl}:${fs}:${mg}:${pw}:${ph}:${zoom}`;
+	}, [layout, split, ph, mg, fs, resolvedTpl, layoutSignature]);
 
 	useLayoutEffect(() => {
-		void layoutSignature;
 		measure();
-	}, [measure, layoutSignature]);
+	}, [measure]);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -830,8 +1005,8 @@ export function ResumePaper({
 	}, [measure]);
 
 	const mainPages = useMemo(
-		() => placeBlocks(layout.main, plan?.main, layout.blocks),
-		[layout, plan],
+		() => placeSlices(layout.main, plan?.main, bulletCounts),
+		[layout.main, plan, bulletCounts],
 	);
 	const sidePages = useMemo(
 		() => (split ? placeBlocks(layout.side, plan?.side, layout.blocks) : []),
@@ -977,8 +1152,18 @@ export function ResumePaper({
 
 	const renderMainBlock = (b: PaperBlock) => {
 		const isRow = b.kind.startsWith("row-");
+		const isFirst = b.isFirstSlice !== false;
+		const isLast = b.isLastSlice !== false;
 		return (
-			<div key={b.id} className={renderBlockClass(b)} data-b={b.id} {...makePickProps(b)}>
+			<div
+				key={b.sliceKey ?? b.id}
+				className={renderBlockClass(b)}
+				data-b={b.id}
+				data-slice-first={isFirst ? "1" : undefined}
+				data-slice-last={isLast ? "1" : undefined}
+				data-slice-cont={!isFirst ? "1" : undefined}
+				{...makePickProps(b)}
+			>
 				{b.kind === "head" && (
 					<div>
 						<div className="rp-hd">
@@ -1054,7 +1239,7 @@ export function ResumePaper({
 
 				{isRow && (
 					<div className="rp-row">
-						<div className="rp-lab">
+						<div className="rp-lab" data-part="lab">
 							{b.lab ? (
 								<>
 									{b.no && <em>{b.no}</em>}
@@ -1063,9 +1248,9 @@ export function ResumePaper({
 								</>
 							) : null}
 						</div>
-						<div>
+						<div data-part="body">
 							{b.org && (
-								<div className="rp-org">
+								<div className="rp-org" data-part="org">
 									<b>{b.org.name}</b>
 									{b.org.cont && <span className="rp-ct">（续）</span>}
 									{b.org.note && <span className="rp-on">{b.org.note}</span>}
@@ -1075,55 +1260,76 @@ export function ResumePaper({
 
 							{b.kind === "row-role" && b.role && (
 								<div>
-									<div className="rp-rh">
+									<div className="rp-rh" data-part="rh">
 										<h4>
 											{b.role.title}
-											{b.role.dept && <small>{b.role.dept}</small>}
+											{isFirst ? (
+												b.role.dept && <small>{b.role.dept}</small>
+											) : (
+												<span className="rp-ct">（续）</span>
+											)}
 										</h4>
-										{b.role.date && (
+										{isFirst && b.role.date && (
 											<span className="rp-dt">{b.role.date}</span>
 										)}
 									</div>
-									{b.role.meta && <div className="rp-meta">{b.role.meta}</div>}
-									{b.role.sum && (
+									{isFirst && b.role.meta && (
+										<div className="rp-meta">{b.role.meta}</div>
+									)}
+									{isFirst && b.role.sum && (
 										<div className="rp-sum1">
 											{renderInlineSafeText(b.role.sum)}
 										</div>
 									)}
 									<BulletList bullets={b.role.bullets} />
-									{b.role.bullets.length === 0 &&
+									{isFirst &&
+										b.role.bullets.length === 0 &&
 										b.role.descriptionMd?.trim() && (
 											<div className="rp-md">
 												<ResumeMarkdown content={b.role.descriptionMd} />
 											</div>
 										)}
-									{b.role.tags && <div className="rp-tg">{b.role.tags}</div>}
+									{isLast && b.role.tags && (
+										<div data-part="tail">
+											<div className="rp-tg">{b.role.tags}</div>
+										</div>
+									)}
 								</div>
 							)}
 
 							{b.kind === "row-subp" && b.subp && (
 								<>
 									<div className="rp-subp">
-										<div className="rp-ih">
+										<div className="rp-ih" data-part="ih">
 											<h4>
 												{b.subp.title}
-												{b.subp.sub && <small>{b.subp.sub}</small>}
+												{isFirst ? (
+													b.subp.sub && <small>{b.subp.sub}</small>
+												) : (
+													<span className="rp-ct">（续）</span>
+												)}
 											</h4>
-											{b.subp.date && (
+											{isFirst && b.subp.date && (
 												<span className="rp-dt">{b.subp.date}</span>
 											)}
 										</div>
 										<BulletList bullets={b.subp.bullets} />
 									</div>
-									{b.tagsAfter && <div className="rp-tg">{b.tagsAfter}</div>}
+									{isLast && b.tagsAfter && (
+										<div data-part="tail">
+											<div className="rp-tg">{b.tagsAfter}</div>
+										</div>
+									)}
 								</>
 							)}
 
 							{b.kind === "row-item" && b.item && (
 								<div>
-									<div className="rp-ih">
+									<div className="rp-ih" data-part="ih">
 										<h4>
-											{b.item.url && isSafeResumeHref(b.item.url) ? (
+											{isFirst &&
+											b.item.url &&
+											isSafeResumeHref(b.item.url) ? (
 												<a
 													href={b.item.url}
 													target="_blank"
@@ -1134,25 +1340,44 @@ export function ResumePaper({
 											) : (
 												b.item.title
 											)}
-											{b.item.sub && <small>{b.item.sub}</small>}
+											{isFirst ? (
+												b.item.sub && <small>{b.item.sub}</small>
+											) : (
+												<span className="rp-ct">（续）</span>
+											)}
 										</h4>
-										{b.item.date && (
+										{isFirst && b.item.date && (
 											<span className="rp-dt">{b.item.date}</span>
 										)}
 									</div>
-									{b.item.meta && <div className="rp-meta">{b.item.meta}</div>}
-									{b.item.metrics && (
+									{isFirst && b.item.meta && (
+										<div className="rp-meta">{b.item.meta}</div>
+									)}
+									{isFirst && b.item.metrics && (
 										<div className="rp-mt">{b.item.metrics}</div>
 									)}
 									<BulletList bullets={b.item.bullets} />
-									{b.item.bullets.length === 0 &&
+									{isFirst &&
+										b.item.bullets.length === 0 &&
 										b.item.descriptionMd?.trim() && (
 											<div className="rp-md">
 												<ResumeMarkdown content={b.item.descriptionMd} />
 											</div>
 										)}
-									{b.item.tags && <div className="rp-tg">{b.item.tags}</div>}
-									<TypedLinksRow links={b.item.links} fallbackUrl={b.item.url} />
+									{isLast &&
+										(b.item.tags ||
+											b.item.links.length > 0 ||
+											Boolean(b.item.url)) && (
+											<div data-part="tail">
+												{b.item.tags && (
+													<div className="rp-tg">{b.item.tags}</div>
+												)}
+												<TypedLinksRow
+													links={b.item.links}
+													fallbackUrl={b.item.url}
+												/>
+											</div>
+										)}
 								</div>
 							)}
 
@@ -1209,11 +1434,51 @@ export function ResumePaper({
 
 			{Array.from({ length: renderPageCount }, (_, pageIdx) => {
 				const rawMain = mainPages[pageIdx] ?? [];
-				const pageMainBlocks = rawMain.map((id, j) => {
-					const orig = layout.blocks[id];
+				const pageMainBlocks = rawMain.map((slice, j) => {
+					const orig = layout.blocks[slice.id];
 					if (!orig) return null;
-					if (pageIdx > 0 && j === 0 && orig.kind.startsWith("row-")) {
-						const cloned: PaperBlock = { ...orig };
+					const isFirstSlice = slice.isFirstSlice !== false;
+					const isLastSlice = slice.isLastSlice !== false;
+					const isSliced =
+						slice.bulletStart !== undefined && slice.bulletEnd !== undefined;
+					const needsPageTopCont = pageIdx > 0 && j === 0 && orig.kind.startsWith("row-");
+					if (!isSliced && !needsPageTopCont) {
+						return orig;
+					}
+					const cloned: PaperBlock = {
+						...orig,
+						sliceKey: isSliced ? `${orig.id}@${slice.bulletStart}` : orig.id,
+						isFirstSlice,
+						isLastSlice,
+					};
+					if (isSliced) {
+						const start = slice.bulletStart ?? 0;
+						const end = slice.bulletEnd ?? 0;
+						if (orig.item) {
+							cloned.item = {
+								...orig.item,
+								bullets: orig.item.bullets.slice(start, end),
+							};
+						} else if (orig.role) {
+							cloned.role = {
+								...orig.role,
+								bullets: orig.role.bullets.slice(start, end),
+							};
+						} else if (orig.subp) {
+							cloned.subp = {
+								...orig.subp,
+								bullets: orig.subp.bullets.slice(start, end),
+							};
+						}
+					}
+					if (!isFirstSlice) {
+						cloned.lab = needsPageTopCont ? orig.secTitle : "";
+						cloned.cont = needsPageTopCont;
+						cloned.gap = "";
+						if (orig.gid && orig.orgObj) {
+							cloned.org = { ...orig.orgObj, cont: true };
+						}
+					} else if (needsPageTopCont) {
 						if (!orig.sfirst) {
 							cloned.lab = orig.secTitle;
 							cloned.cont = true;
@@ -1222,9 +1487,8 @@ export function ResumePaper({
 						if (orig.gid && !orig.org && orig.orgObj) {
 							cloned.org = { ...orig.orgObj, cont: true };
 						}
-						return cloned;
 					}
-					return orig;
+					return cloned;
 				});
 
 				const pageSideBlocks = (sidePages[pageIdx] ?? [])
