@@ -159,7 +159,7 @@ interface PaperBlock {
 		meta: string;
 		date: string;
 		sum: string;
-		tags: string;
+		tags: string[];
 		bullets: ResumeBullet[];
 		descriptionMd?: string;
 	};
@@ -169,14 +169,14 @@ interface PaperBlock {
 		date: string;
 		bullets: ResumeBullet[];
 	};
-	tagsAfter?: string;
+	tagsAfter?: string[];
 	item?: {
 		title: string;
 		sub: string;
 		date: string;
 		meta: string;
 		metrics: string;
-		tags: string;
+		tags: string[];
 		links: ResumeTypedLink[];
 		url?: string;
 		bullets: ResumeBullet[];
@@ -477,7 +477,7 @@ function buildPaperBlocks(
 						const roleMeta = [role.employment_type, role.location, role.team_info]
 							.filter(Boolean)
 							.join(" · ");
-						const roleTags = (role.tags ?? []).join(" · ");
+						const roleTags = (role.tags ?? []).filter(Boolean);
 						pushRow(
 							{
 								id: resumeBlockKey(sec.id, item.id, role.id),
@@ -496,7 +496,7 @@ function buildPaperBlocks(
 										locale,
 									),
 									sum: role.summary_md ?? "",
-									tags: visibleSubs.length > 0 ? "" : roleTags,
+									tags: visibleSubs.length > 0 ? [] : roleTags,
 									bullets: (role.bullets ?? []).filter((b) => !b.hidden),
 								},
 							},
@@ -521,7 +521,7 @@ function buildPaperBlocks(
 										),
 										bullets: (sp.bullets ?? []).filter((b) => !b.hidden),
 									},
-									tagsAfter: si === visibleSubs.length - 1 ? roleTags : "",
+									tagsAfter: si === visibleSubs.length - 1 ? roleTags : [],
 								},
 								"rp-g3",
 							);
@@ -554,7 +554,7 @@ function buildPaperBlocks(
 									locale,
 								),
 								sum: "",
-								tags: (item.tags ?? []).join(" · "),
+								tags: (item.tags ?? []).filter(Boolean),
 								bullets: (item.bullets ?? []).filter((b) => !b.hidden),
 								descriptionMd: item.description_md ?? "",
 							},
@@ -603,7 +603,7 @@ function buildPaperBlocks(
 							),
 							meta,
 							metrics: item.metrics ?? "",
-							tags: (item.tags ?? []).join(" · "),
+							tags: (item.tags ?? []).filter(Boolean),
 							links: item.links ?? [],
 							url: item.url,
 							bullets: (item.bullets ?? []).filter((b) => !b.hidden),
@@ -656,19 +656,43 @@ function placeBlocks(
 	return out.filter((pg, idx) => pg.length > 0 || idx === 0);
 }
 
+function TagList({ tags }: { tags: string[] }) {
+	if (!tags.length) return null;
+	return (
+		<div className="rp-tg">
+			{tags.map((t, i) => (
+				<span key={`${t}-${i}`} className="rp-tag">
+					{t}
+				</span>
+			))}
+		</div>
+	);
+}
+
 function BulletList({ bullets }: { bullets: ResumeBullet[] }) {
 	if (!bullets.length) return null;
 	return (
 		<ul className="rp-ul" data-part="bullets">
-			{bullets.map((b) => {
-				const prefix = BULLET_PREFIX_LABEL[b.kind] ?? "";
+			{bullets.map((b, i) => {
+				const isBg = b.kind === "bg";
+				const isConsecutiveBg = isBg && i > 0 && bullets[i - 1]?.kind === "bg";
+				const next = bullets[i + 1];
+				const isGroupEnd =
+					Boolean(next) &&
+					((isBg && next?.kind !== "bg") ||
+						(!isBg && b.kind !== "hard" && b.kind !== "sol" && next?.kind === "hard"));
+				const prefix = isConsecutiveBg ? "" : (BULLET_PREFIX_LABEL[b.kind] ?? "");
+				const liClasses = [
+					isBg ? "rp-bg" : "",
+					b.kind === "hard" ? "rp-hard" : "",
+					b.kind === "sol" ? "rp-sol" : "",
+					isGroupEnd ? "rp-grp-end" : "",
+				]
+					.filter(Boolean)
+					.join(" ");
 				return (
-					<li
-						key={b.id}
-						className={b.kind === "sol" ? "rp-sol" : undefined}
-						data-bid={b.id}
-					>
-						{prefix && <span className="rp-lb">{prefix}</span>}
+					<li key={b.id} className={liClasses || undefined} data-bid={b.id}>
+						{prefix && <span className={`rp-lb rp-lb-${b.kind}`}>{prefix}</span>}
 						<span>{renderInlineSafeText(b.text)}</span>
 					</li>
 				);
@@ -817,7 +841,7 @@ export function ResumePaper({
 
 		const nominalGapPx = (gapCls?: string) => {
 			if (gapCls === "rp-g1") return (resolvedTpl === "compact-ats" ? 12 : 20) * fs;
-			if (gapCls === "rp-g2") return (resolvedTpl === "compact-ats" ? 6 : 12) * fs;
+			if (gapCls === "rp-g2") return (resolvedTpl === "compact-ats" ? 8 : 16) * fs;
 			if (gapCls === "rp-g3") return 7 * fs;
 			return 0;
 		};
@@ -844,7 +868,11 @@ export function ResumePaper({
 				el.querySelectorAll<HTMLElement>("[data-bid]").forEach((li) => {
 					const bid = li.getAttribute("data-bid");
 					if (!bid) return;
-					const bh = li.offsetHeight * k;
+					const cs = typeof window !== "undefined" ? window.getComputedStyle(li) : null;
+					const marginY =
+						(parseFloat(cs?.marginTop ?? "0") || 0) +
+						(parseFloat(cs?.marginBottom ?? "0") || 0);
+					const bh = (li.offsetHeight + marginY) * k;
 					if (bh > 0) {
 						measuredBullets.set(bid, bh);
 						bulletHeightCacheRef.current.set(`${id}::${bid}`, bh);
@@ -1276,6 +1304,7 @@ export function ResumePaper({
 									{isFirst && b.role.meta && (
 										<div className="rp-meta">{b.role.meta}</div>
 									)}
+									{isFirst && <TagList tags={b.role.tags} />}
 									{isFirst && b.role.sum && (
 										<div className="rp-sum1">
 											{renderInlineSafeText(b.role.sum)}
@@ -1289,11 +1318,6 @@ export function ResumePaper({
 												<ResumeMarkdown content={b.role.descriptionMd} />
 											</div>
 										)}
-									{isLast && b.role.tags && (
-										<div data-part="tail">
-											<div className="rp-tg">{b.role.tags}</div>
-										</div>
-									)}
 								</div>
 							)}
 
@@ -1315,9 +1339,9 @@ export function ResumePaper({
 										</div>
 										<BulletList bullets={b.subp.bullets} />
 									</div>
-									{isLast && b.tagsAfter && (
+									{isLast && b.tagsAfter && b.tagsAfter.length > 0 && (
 										<div data-part="tail">
-											<div className="rp-tg">{b.tagsAfter}</div>
+											<TagList tags={b.tagsAfter} />
 										</div>
 									)}
 								</>
@@ -1356,6 +1380,7 @@ export function ResumePaper({
 									{isFirst && b.item.metrics && (
 										<div className="rp-mt">{b.item.metrics}</div>
 									)}
+									{isFirst && <TagList tags={b.item.tags} />}
 									<BulletList bullets={b.item.bullets} />
 									{isFirst &&
 										b.item.bullets.length === 0 &&
@@ -1364,20 +1389,14 @@ export function ResumePaper({
 												<ResumeMarkdown content={b.item.descriptionMd} />
 											</div>
 										)}
-									{isLast &&
-										(b.item.tags ||
-											b.item.links.length > 0 ||
-											Boolean(b.item.url)) && (
-											<div data-part="tail">
-												{b.item.tags && (
-													<div className="rp-tg">{b.item.tags}</div>
-												)}
-												<TypedLinksRow
-													links={b.item.links}
-													fallbackUrl={b.item.url}
-												/>
-											</div>
-										)}
+									{isLast && (b.item.links.length > 0 || Boolean(b.item.url)) && (
+										<div data-part="tail">
+											<TypedLinksRow
+												links={b.item.links}
+												fallbackUrl={b.item.url}
+											/>
+										</div>
+									)}
 								</div>
 							)}
 

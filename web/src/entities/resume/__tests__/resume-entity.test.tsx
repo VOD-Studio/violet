@@ -485,10 +485,16 @@ describe("entities/resume", () => {
 			).filter((el) => el.getAttribute("data-b") === blockId);
 			expect(projSlices).toHaveLength(2);
 			expect(pages[0]?.textContent).toContain("要点内容 1");
+			expect(pages[0]?.textContent).toContain("React 18");
+			expect(pages[0]?.textContent).toContain("TypeScript");
 			expect(pages[1]?.textContent).toContain("项目经历（续）");
 			expect(pages[1]?.textContent).toContain("大型投放平台（续）");
 			expect(pages[1]?.textContent).toContain("要点内容 8");
-			expect(pages[1]?.textContent).toContain("React 18 · TypeScript");
+			expect(pages[1]?.textContent).not.toContain("React 18");
+			// 背景段落具备独立 rp-bg 样式及分组间隔 rp-grp-end
+			const bgLi = pages[0]?.querySelector<HTMLElement>('[data-bid="b-0"]');
+			expect(bgLi?.classList.contains("rp-bg")).toBe(true);
+			expect(bgLi?.classList.contains("rp-grp-end")).toBe(true);
 			// 点击续片依然精确选中原项目
 			if (projSlices[1]) fireEvent.click(projSlices[1]);
 			expect(onPick).toHaveBeenCalledWith("sec-proj", blockId);
