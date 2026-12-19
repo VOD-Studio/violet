@@ -38,6 +38,7 @@ vi.mock("@violet/ui", async (importOriginal) => ({
 vi.mock("@features/admin-notes/api/queries", () => ({
 	useAdminNotes: vi.fn(),
 	useAdminNote: mockAdminNote,
+	useNotePostDraft: () => ({ data: null, isLoading: false }),
 }));
 
 vi.mock("@features/admin-notes/api/mutations", () => ({
@@ -45,6 +46,7 @@ vi.mock("@features/admin-notes/api/mutations", () => ({
 	useSaveNote: () => ({ mutateAsync: mockSave, isPending: false }),
 	usePublishNote: () => ({ mutateAsync: mockPublish, isPending: false }),
 	useDeleteNote: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useConvertNoteToPostDraft: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 vi.mock("@features/tags/api/queries", () => ({

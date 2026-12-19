@@ -256,6 +256,7 @@ function NoteEditorForm({ id }: NoteEditorProps) {
 				<div className="-m-1 hidden overflow-y-auto p-1 lg:block">
 					<NoteEditorSidebar
 						note={note}
+						dirty={isDirty}
 						contentLength={contentMD.length}
 						tags={currentTags}
 						onTagsChange={handleTagsChange}
@@ -272,6 +273,7 @@ function NoteEditorForm({ id }: NoteEditorProps) {
 						<SheetBody>
 							<NoteEditorSidebar
 								note={note}
+								dirty={isDirty}
 								contentLength={contentMD.length}
 								tags={currentTags}
 								onTagsChange={handleTagsChange}
