@@ -140,6 +140,13 @@ describe("/admin/announcements 公告排期", () => {
 		expect(within(table).getByText("元旦维护")).toBeTruthy();
 		expect(within(table).getByText(/ → 不限$/)).toBeTruthy();
 		expect(lastTableQuery()?.state).toBe("scheduled");
+		const tableIndex = listCalls.lastIndexOf(
+			lastTableQuery() as AnnouncementListQuery & PageQuery,
+		);
+		expect(
+			listOptions[tableIndex]?.refetchInterval,
+			"表格与计数同一间隔刷新，跨过排期边界后跟上",
+		).toBe(60_000);
 		expect(listCalls.some((q) => q.state === "live" && q.limit === 100)).toBe(true);
 		const previewIndex = listCalls.findIndex((q) => q.state === "live" && q.limit === 100);
 		expect(

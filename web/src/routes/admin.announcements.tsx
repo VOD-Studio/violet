@@ -1,4 +1,5 @@
 import {
+	SCHEDULE_REFRESH_MS,
 	useAdminAnnouncementCounts,
 	useAdminAnnouncements,
 	useDeleteAnnouncement,
@@ -81,6 +82,10 @@ const EMPTY_DESCRIPTION: Record<AnnouncementState, string> = {
 	inactive: "没有关闭启用开关的公告",
 };
 
+/** 排期列表与计数、预览同一间隔刷新，页面开着跨过开始或结束时间后表格也能跟上。 */
+const useScheduledAnnouncements = (query: Parameters<typeof useAdminAnnouncements>[0]) =>
+	useAdminAnnouncements(query, { refetchInterval: SCHEDULE_REFRESH_MS });
+
 /** 未填开始即立即生效，未填结束即不限期。 */
 function formatRange(row: AnnouncementDTO): string {
 	const start = row.start_time ? formatDateTime(row.start_time, "short-minute") : "立即";
@@ -99,7 +104,7 @@ function AdminAnnouncementsPage() {
 		refetch,
 		pagination,
 		setPage,
-	} = usePagedQuery(useAdminAnnouncements, baseQuery);
+	} = usePagedQuery(useScheduledAnnouncements, baseQuery);
 	const { data: counts } = useAdminAnnouncementCounts(keyword);
 	const announcements = paged?.data ?? [];
 	const canManage = useHasPermission("announcement:manage");
