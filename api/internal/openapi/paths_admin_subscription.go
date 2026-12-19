@@ -10,8 +10,8 @@ func registerAdminSubscriptionPaths(t *openapi3.T) {
 	registerSchema(t, "SubscriptionImportStats", openapi3.Schemas{
 		"drafts":             optInt("本源导入、仍是草稿的文章数"),
 		"published":          optInt("本源导入、已发布的文章数"),
-		"latest_draft_id":    optStr("最近导入、仍是草稿的文章 ID；没有则为空串"),
-		"latest_draft_title": optStr("上面那篇草稿的标题"),
+		"latest_draft_id":    optStr("最近导入、仍是草稿的文章 ID；没有草稿或调用者无 post:view 时为空串"),
+		"latest_draft_title": optStr("上面那篇草稿的标题；调用者无 post:view 时为空串"),
 	}, "drafts", "published", "latest_draft_id", "latest_draft_title")
 
 	registerSchema(t, "SubscriptionDTO", openapi3.Schemas{

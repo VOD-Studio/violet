@@ -130,7 +130,7 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 	userAdmin := NewUserAdminContainer(db, authcmd.NewBcryptHasher(), bus, auth.SessionStore)
 	apiToken := NewAPITokenContainer(db, cfg, bus)
 	ompUsage := NewOMPUsageContainer(db, apiToken.TokenLookup)
-	subscription := NewSubscriptionContainer(db, post.PostService, bus, cfg.FeedProxyURL)
+	subscription := NewSubscriptionContainer(db, post.PostService, bus, cfg.FeedProxyURL, permissionChecker)
 	commentReaction := NewCommentReactionContainer(db)
 	friendLink := NewFriendLinkContainer(db, rdb, emailSender, bus)
 	notification := NewNotificationContainer(db, cfg, bus)

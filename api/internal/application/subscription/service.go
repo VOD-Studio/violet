@@ -156,6 +156,8 @@ type AdminListFilter struct {
 	Status      string
 	FailingOnly bool
 	HealthyOnly bool
+	// IncludeLatestDraft 为 true 时回填最近草稿的 ID 与标题；调用方没有 post:view 时应保持 false。
+	IncludeLatestDraft bool
 }
 
 // ListAll 分页列出全站订阅（admin 后台用，跨用户），并附上本源导入文章的草稿与发布数量。
@@ -181,6 +183,9 @@ func (s *Service) ListAll(ctx context.Context, filter AdminListFilter, q shared.
 	for i := range result.Items {
 		id, _ := shared.ParseID(result.Items[i].ID)
 		stat := stats[id]
+		if !filter.IncludeLatestDraft {
+			stat.LatestDraftID, stat.LatestDraftTitle = "", ""
+		}
 		result.Items[i].Imports = &stat
 	}
 	return result, nil

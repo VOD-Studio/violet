@@ -328,9 +328,16 @@ func TestService_ListAll_AttachesImportStats(t *testing.T) {
 
 	id, _ := shared.ParseID(dto.ID)
 	svc.SetImportStats(fakeImportStats{stats: map[shared.ID]ImportStats{id: {Drafts: 2, Published: 1, LatestDraftID: "p1"}}})
-	result, err = svc.ListAll(context.Background(), AdminListFilter{}, shared.PageQuery{Page: 1, Limit: 10})
+	result, err = svc.ListAll(context.Background(), AdminListFilter{IncludeLatestDraft: true}, shared.PageQuery{Page: 1, Limit: 10})
 	require.NoError(t, err)
 	require.NotNil(t, result.Items[0].Imports)
 	assert.Equal(t, 2, result.Items[0].Imports.Drafts)
 	assert.Equal(t, "p1", result.Items[0].Imports.LatestDraftID)
+
+	result, err = svc.ListAll(context.Background(), AdminListFilter{}, shared.PageQuery{Page: 1, Limit: 10})
+	require.NoError(t, err)
+	require.NotNil(t, result.Items[0].Imports)
+	assert.Equal(t, 2, result.Items[0].Imports.Drafts, "计数照常返回")
+	assert.Empty(t, result.Items[0].Imports.LatestDraftID, "无权查看文章时不回最近草稿")
+	assert.Empty(t, result.Items[0].Imports.LatestDraftTitle)
 }
