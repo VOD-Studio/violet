@@ -110,17 +110,24 @@ function TweetDetailPage() {
 						/>
 					</div>
 					<div className="min-w-0 lg:sticky lg:top-24">
-						<ScrollArea
-							key={`${id}:rail`}
-							aria-label="作者与引用"
-							className="-m-1 lg:max-h-[calc(100dvh-7rem)]"
-							viewportClassName="overscroll-auto! max-lg:overflow-visible!"
-						>
-							<TweetDetailRail
-								tweetId={current.id}
-								quoteCount={current.quote_count}
-							/>
-						</ScrollArea>
+						{/* 隐藏的推文只有作者与管理员能打开，作者卡片与引用按公开口径读取，这里不再请求 */}
+						{current.hidden ? (
+							<p className="text-muted-foreground rounded-lg border p-4 text-sm">
+								这条推文已隐藏，作者卡片和引用不公开显示。
+							</p>
+						) : (
+							<ScrollArea
+								key={`${id}:rail`}
+								aria-label="作者与引用"
+								className="-m-1 lg:max-h-[calc(100dvh-7rem)]"
+								viewportClassName="overscroll-auto! max-lg:overflow-visible!"
+							>
+								<TweetDetailRail
+									tweetId={current.id}
+									quoteCount={current.quote_count}
+								/>
+							</ScrollArea>
+						)}
 					</div>
 				</div>
 			</div>
