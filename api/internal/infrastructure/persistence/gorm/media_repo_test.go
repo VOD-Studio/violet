@@ -115,10 +115,18 @@ func TestUpsertByName_UpdateExisting(t *testing.T) {
 	g1.SetCoverURL("https://old.com/c.png")
 	id, _ := repo.UpsertByName(context.Background(), g1)
 
+	// 站长在后台停用了这个包，并把尺寸改成贴纸
+	require.NoError(t, repo.UpdateEnabled(context.Background(), id, false))
+	stored, _ := repo.FindByID(context.Background(), id)
+	stored.SetMeta(emoji.ReconstructEmojiMeta("", emoji.SizeLarge, emoji.TypeNormal))
+	_, err := repo.Save(context.Background(), stored)
+	require.NoError(t, err)
+
 	g2, _ := emoji.NewEmojiGroup(0, "pkg", emoji.SourceBilibili)
 	g2.SetCoverURL("/uploads/emojis/new.png")
 	g2.SetSortOrder(9)
-	g2.SetEnabled(false)
+	g2.SetEnabled(true)
+	g2.SetMeta(emoji.ReconstructEmojiMeta("", emoji.SizeSmall, emoji.TypePurchased))
 	id2, err := repo.UpsertByName(context.Background(), g2)
 	require.NoError(t, err)
 	assert.Equal(t, id, id2, "同 name 应返回同一 ID")
@@ -126,7 +134,9 @@ func TestUpsertByName_UpdateExisting(t *testing.T) {
 	loaded, _ := repo.FindByID(context.Background(), id)
 	assert.Equal(t, "/uploads/emojis/new.png", loaded.CoverURL())
 	assert.Equal(t, 9, loaded.SortOrder())
-	assert.False(t, loaded.IsEnabled())
+	assert.False(t, loaded.IsEnabled(), "同步不应重新启用站长停用的包")
+	assert.Equal(t, emoji.SizeLarge, loaded.Meta().Size(), "同步不应覆盖站长改过的尺寸")
+	assert.Equal(t, emoji.TypePurchased, loaded.Meta().Type(), "类型仍以来源为准")
 
 	n, _ := repo.Count(context.Background())
 	assert.Equal(t, int64(1), n)
@@ -153,4 +163,16 @@ func TestUpsertEmojiByName_Upsert(t *testing.T) {
 	loaded, _ := repo.FindEmojiByID(context.Background(), id1)
 	assert.Equal(t, "/uploads/e2.png", loaded.URL())
 	assert.Equal(t, "/uploads/e2.gif", loaded.GifURL())
+
+	// 后台改过的尺寸在下一次同步后保留
+	loaded.SetMeta(emoji.ReconstructEmojiMeta("e", emoji.SizeLarge, emoji.TypeNormal))
+	_, err = repo.SaveEmoji(context.Background(), loaded)
+	require.NoError(t, err)
+	e3 := emoji.NewEmoji(0, groupID, "[e]", "/uploads/e3.png")
+	e3.SetMeta(emoji.ReconstructEmojiMeta("e", emoji.SizeSmall, emoji.TypeNormal))
+	_, err = repo.UpsertEmojiByName(context.Background(), e3)
+	require.NoError(t, err)
+	resynced, _ := repo.FindEmojiByID(context.Background(), id1)
+	assert.Equal(t, "/uploads/e3.png", resynced.URL())
+	assert.Equal(t, emoji.SizeLarge, resynced.Meta().Size())
 }

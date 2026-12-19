@@ -201,6 +201,7 @@ func (r *EmojiGroupRepository) UpdateCoverURL(ctx context.Context, id int32, cov
 }
 
 // UpsertByName 按名称合并分组：存在则更新，不存在则新建。
+// 更新时保留已有的启用状态与尺寸，B站重新拉取不会把站长停用的包重新启用。
 // emoji_groups.name 有全局唯一约束，故按 name 单字段匹配（与 ExistsByName 语义一致）。
 func (r *EmojiGroupRepository) UpsertByName(ctx context.Context, g *emoji.EmojiGroup) (int32, error) {
 	var existing model.EmojiGroup
@@ -208,14 +209,13 @@ func (r *EmojiGroupRepository) UpsertByName(ctx context.Context, g *emoji.EmojiG
 		Where("name = ?", g.Name()).
 		First(&existing).Error
 	if err == nil {
-		// 存在则更新 cover/sort/enabled/type/meta
-		groupMetaBytes, _ := emojiMetaToBytes(g.Meta())
+		// 存在则更新 cover/sort/type/meta；启用状态与已有尺寸属于站长的设置，同步不覆盖
+		groupMetaBytes, _ := emojiMetaToBytes(keepExistingSize(existing.Meta, g.Meta()))
 		updates := r.db.WithContext(ctx).Model(&model.EmojiGroup{}).
 			Where("id = ?", existing.ID).
 			Updates(map[string]any{
 				"cover_url":  g.CoverURL(),
 				"sort_order": g.SortOrder(),
-				"is_enabled": g.IsEnabled(),
 				"type":       int(g.GroupType()),
 				"meta":       groupMetaBytes,
 			})
@@ -242,7 +242,8 @@ func (r *EmojiGroupRepository) UpsertEmojiByName(ctx context.Context, e emoji.Em
 		Where("group_id = ? AND name = ?", e.GroupID(), e.Name()).
 		First(&existing).Error
 	if err == nil {
-		metaBytes, _ := emojiMetaToBytes(e.Meta())
+		// 已有尺寸可能是站长在后台改的，同步只更新图片等由来源维护的字段
+		metaBytes, _ := emojiMetaToBytes(keepExistingSize(existing.Meta, e.Meta()))
 		updates := r.db.WithContext(ctx).Model(&model.Emoji{}).
 			Where("id = ?", existing.ID).
 			Updates(map[string]any{

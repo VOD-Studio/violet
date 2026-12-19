@@ -41,7 +41,7 @@ func registerAdminEmojiPaths(t *openapi3.T) {
 	}, "name")
 
 	registerSchema(t, "UpdateEmojiRequest", openapi3.Schemas{
-		"name":         optStr("表情名称"),
+		"name":         optStr("表情名称（短码）。创建后不能修改，只能传原值或省略"),
 		"url":          optStr("表情图片 URL"),
 		"text_content": optStr("文字内容"),
 		"gif_url":      optStr("GIF 动图 URL"),
@@ -135,6 +135,25 @@ func registerAdminEmojiPaths(t *openapi3.T) {
 		),
 	})
 
+	registerSchema(t, "SetEmojiGroupSizeRequest", openapi3.Schemas{
+		"size": optInt("尺寸档位：1=小表情（行内 20px），2=贴纸（单发 120px）"),
+	}, "size")
+	put(t, "/admin/emojis/groups/{id}/size", &openapi3.Operation{
+		Tags:        []string{"表情管理"},
+		Summary:     "切换分组尺寸",
+		Description: "把分组切换为小表情或贴纸，并同步到组内每个图片表情；颜文字不受影响。需 emoji:manage-group 权限。",
+		Security:    securityAdmin(),
+		Parameters: openapi3.Parameters{
+			pathIntParam("id", "分组 ID"), csrfHeaderParam(),
+		},
+		RequestBody: jsonBody("SetEmojiGroupSizeRequest", true, "目标尺寸"),
+		Responses: responses(
+			200, messageResponse("尺寸已更新"),
+			400, errorResponse("尺寸取值无效"),
+			404, errorResponse("分组不存在"),
+		),
+	})
+
 	del(t, "/admin/emojis/groups/{id}", &openapi3.Operation{
 		Tags:        []string{"表情管理"},
 		Summary:     "删除分组",
@@ -197,7 +216,7 @@ func registerAdminEmojiPaths(t *openapi3.T) {
 	patch(t, "/admin/emojis/{id}", &openapi3.Operation{
 		Tags:        []string{"表情管理"},
 		Summary:     "更新表情",
-		Description: "更新单个表情。需管理员权限。",
+		Description: "更新单个表情。名称即正文里的 [name] 短码，已写进历史内容，创建后不能修改（传入不同名称返回 400）。需管理员权限。",
 		Security:    securityAdmin(),
 		Parameters: openapi3.Parameters{
 			pathIntParam("id", "表情 ID"), csrfHeaderParam(),
@@ -205,6 +224,7 @@ func registerAdminEmojiPaths(t *openapi3.T) {
 		RequestBody: jsonBody("UpdateEmojiRequest", true, "待更新字段"),
 		Responses: responses(
 			200, messageResponse("表情已更新"),
+			400, errorResponse("尝试修改表情短码"),
 			404, errorResponse("表情不存在"),
 		),
 	})
