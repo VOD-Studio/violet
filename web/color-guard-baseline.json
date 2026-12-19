@@ -998,18 +998,6 @@
 			"count": 1
 		},
 		{
-			"file": "src/routes/admin.subscriptions.tsx",
-			"rule": "tailwind-palette",
-			"value": "text-red-400",
-			"count": 1
-		},
-		{
-			"file": "src/routes/admin.subscriptions.tsx",
-			"rule": "tailwind-palette",
-			"value": "text-red-600",
-			"count": 1
-		},
-		{
 			"file": "src/shared/ui/archive-preview/components/ArchivePreview.tsx",
 			"rule": "tailwind-palette",
 			"value": "text-red-500",
