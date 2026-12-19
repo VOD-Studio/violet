@@ -18,16 +18,24 @@ import {
 	Empty,
 	ListHighlight,
 	ListHighlightItem,
+	Pagination,
 	SearchInput,
 	Skeleton,
 } from "@violet/ui";
 import { useState } from "react";
 import { toast } from "sonner";
 
+const PERSONA_PAGE_SIZE = 50;
+
 export function PersonaPane() {
 	const [search, setSearch] = useState("");
-	const personas = useAdminPersonas({ q: search || undefined, page: 1, limit: 50 });
+	const [page, setPage] = useState(1);
+	const personas = useAdminPersonas({ q: search || undefined, page, limit: PERSONA_PAGE_SIZE });
 	const items = personas.data?.data ?? [];
+	const totalPages = Math.max(
+		1,
+		Math.ceil((personas.data?.pagination?.total ?? 0) / PERSONA_PAGE_SIZE),
+	);
 	const [selectedID, setSelectedID] = useState<string | null>(null);
 	const selected = items.find((p) => p.id === selectedID) ?? items[0] ?? null;
 
@@ -39,7 +47,10 @@ export function PersonaPane() {
 					controlSize="sm"
 					defaultValue=""
 					placeholder="按角色名称搜索…"
-					onSearch={(value) => setSearch(value.trim())}
+					onSearch={(value) => {
+						setSearch(value.trim());
+						setPage(1);
+					}}
 				/>
 				{personas.isLoading ? (
 					<Skeleton className="h-40 rounded-xl" />
@@ -84,6 +95,9 @@ export function PersonaPane() {
 							))}
 						</ul>
 					</ListHighlight>
+				)}
+				{totalPages > 1 && (
+					<Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
 				)}
 			</div>
 			{selected && <PersonaDetail key={selected.id} persona={selected} />}

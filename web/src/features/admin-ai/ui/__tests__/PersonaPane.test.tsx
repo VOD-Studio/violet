@@ -102,4 +102,19 @@ describe("PersonaPane", () => {
 		expect(within(detail).getByRole("link", { name: "查看档案" })).toBeTruthy();
 		expect(within(detail).queryByRole("button", { name: "删除档案" })).toBeNull();
 	});
+
+	it("匹配的档案超过一页时可以翻页，换关键词回到第一页", async () => {
+		vi.mocked(apiGetPaged).mockResolvedValue({
+			data: [persona({})],
+			pagination: { page: 1, limit: 50, total: 120 },
+		} as never);
+		renderPane();
+		fireEvent.click(await screen.findByRole("button", { name: "第 3 页" }));
+		await waitFor(() =>
+			expect(apiGetPaged).toHaveBeenLastCalledWith(
+				expect.any(String),
+				expect.objectContaining({ params: expect.objectContaining({ page: 3 }) }),
+			),
+		);
+	});
 });

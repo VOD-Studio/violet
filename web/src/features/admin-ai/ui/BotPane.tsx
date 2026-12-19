@@ -22,6 +22,7 @@ import {
 	Empty,
 	ListHighlight,
 	ListHighlightItem,
+	Pagination,
 	Skeleton,
 	Switch,
 } from "@violet/ui";
@@ -29,21 +30,28 @@ import { cn } from "cn";
 import { useEffect, useState } from "react";
 import { useAdminBotCommands } from "../api/bot-commands";
 
-/** 列表一次取够；Bot 是外部程序凭据，站点通常只有几个。 */
-const BOT_LIST_QUERY = { page: 1, limit: 100 };
+/** Bot 是外部程序凭据，站点通常只有几个；超过一页时用分页翻到更早的 Bot。 */
+const BOT_PAGE_SIZE = 100;
 
-export function BotPane({ revealed }: { revealed: { name: string; token: string } | null }) {
-	const bots = useBots(BOT_LIST_QUERY);
+/** 刚注册的 Bot 及其明文凭据；按返回的 ID 认人，显示名可以重复。 */
+export interface RevealedBot {
+	id: string;
+	token: string;
+}
+
+export function BotPane({ revealed }: { revealed: RevealedBot | null }) {
+	const [page, setPage] = useState(1);
+	const bots = useBots({ page, limit: BOT_PAGE_SIZE });
 	const items = bots.data?.data ?? [];
+	const totalPages = Math.max(1, Math.ceil((bots.data?.pagination?.total ?? 0) / BOT_PAGE_SIZE));
 	const [selectedID, setSelectedID] = useState<string | null>(null);
 	const selected = items.find((bot) => bot.id === selectedID) ?? items[0] ?? null;
 
 	useEffect(() => {
-		if (revealed) {
-			const created = items.find((bot) => bot.name === revealed.name);
-			if (created) setSelectedID(created.id);
-		}
-	}, [revealed, items]);
+		if (!revealed) return;
+		setSelectedID(revealed.id);
+		setPage(1);
+	}, [revealed]);
 
 	if (bots.isLoading) return <Skeleton className="h-48 rounded-xl" />;
 	if (bots.isError) return <Empty title="Bot 列表加载失败" description="稍后再试。" />;
@@ -58,56 +66,55 @@ export function BotPane({ revealed }: { revealed: { name: string; token: string 
 
 	return (
 		<div className="grid gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
-			<ListHighlight>
-				<ul aria-label="聊天 Bot" className="space-y-0.5">
-					{items.map((bot) => (
-						<li key={bot.id}>
-							<ListHighlightItem active={bot.id === selected?.id}>
-								<button
-									type="button"
-									aria-current={bot.id === selected?.id ? "true" : undefined}
-									className="flex w-full min-w-0 flex-col items-start gap-0.5 rounded-xl px-3 py-2.5 text-left"
-									onClick={() => setSelectedID(bot.id)}
-								>
-									<span className="flex w-full items-center justify-between gap-2">
-										<span className="truncate font-medium">{bot.name}</span>
-										<Badge tone={bot.enabled ? "ok" : "off"}>
-											{bot.enabled ? "已启用" : "已停用"}
-										</Badge>
-									</span>
-									<span className="truncate font-mono text-xs text-muted-foreground">
-										@{bot.username}
-									</span>
-									{bot.description && (
-										<span className="w-full truncate text-xs text-muted-foreground">
-											{bot.description}
+			<div className="space-y-2">
+				<ListHighlight>
+					<ul aria-label="聊天 Bot" className="space-y-0.5">
+						{items.map((bot) => (
+							<li key={bot.id}>
+								<ListHighlightItem active={bot.id === selected?.id}>
+									<button
+										type="button"
+										aria-current={bot.id === selected?.id ? "true" : undefined}
+										className="flex w-full min-w-0 flex-col items-start gap-0.5 rounded-xl px-3 py-2.5 text-left"
+										onClick={() => setSelectedID(bot.id)}
+									>
+										<span className="flex w-full items-center justify-between gap-2">
+											<span className="truncate font-medium">{bot.name}</span>
+											<Badge tone={bot.enabled ? "ok" : "off"}>
+												{bot.enabled ? "已启用" : "已停用"}
+											</Badge>
 										</span>
-									)}
-								</button>
-							</ListHighlightItem>
-						</li>
-					))}
-				</ul>
-			</ListHighlight>
+										<span className="truncate font-mono text-xs text-muted-foreground">
+											@{bot.username}
+										</span>
+										{bot.description && (
+											<span className="w-full truncate text-xs text-muted-foreground">
+												{bot.description}
+											</span>
+										)}
+									</button>
+								</ListHighlightItem>
+							</li>
+						))}
+					</ul>
+				</ListHighlight>
+				{totalPages > 1 && (
+					<Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
+				)}
+			</div>
 			{selected && <BotDetail key={selected.id} bot={selected} revealed={revealed} />}
 		</div>
 	);
 }
 
-function BotDetail({
-	bot,
-	revealed,
-}: {
-	bot: BotDTO;
-	revealed: { name: string; token: string } | null;
-}) {
+function BotDetail({ bot, revealed }: { bot: BotDTO; revealed: RevealedBot | null }) {
 	const update = useUpdateBot();
 	const reveal = useRevealBotToken();
 	const rotate = useRegenerateBotToken();
 	const del = useDeleteBot();
 	const commands = useAdminBotCommands(bot.id);
 	const [token, setToken] = useState<string | null>(
-		revealed && revealed.name === bot.name ? revealed.token : null,
+		revealed && revealed.id === bot.id ? revealed.token : null,
 	);
 	const [confirm, setConfirm] = useState<"rotate" | "delete" | null>(null);
 	const patch = (body: Parameters<typeof update.mutate>[0]["body"]) =>

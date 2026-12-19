@@ -17,7 +17,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import type { BotDTO } from "@features/admin-bots/model/types";
 import { apiDelete, apiGet, apiGetPaged, apiPatch, apiPost } from "@shared/api/request";
-import { BotPane } from "../BotPane";
+import { BotPane, type RevealedBot } from "../BotPane";
 
 function bot(overrides: Partial<BotDTO> = {}): BotDTO {
 	return {
@@ -36,11 +36,11 @@ function bot(overrides: Partial<BotDTO> = {}): BotDTO {
 	};
 }
 
-function renderPane() {
+function renderPane(revealed: RevealedBot | null = null) {
 	const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 	render(
 		<QueryClientProvider client={qc}>
-			<BotPane revealed={null} />
+			<BotPane revealed={revealed} />
 		</QueryClientProvider>,
 	);
 }
@@ -121,5 +121,42 @@ describe("BotPane", () => {
 		const dialog = await screen.findByRole("alertdialog");
 		fireEvent.click(within(dialog).getByRole("button", { name: "吊销 Bot" }));
 		await waitFor(() => expect(apiDelete).toHaveBeenCalledWith("/admin/chat-bots/b1"));
+	});
+
+	it("刚注册的 Bot 按返回的 ID 选中，同名旧 Bot 不会拿到新凭据", async () => {
+		vi.mocked(apiGetPaged).mockResolvedValue({
+			data: [
+				bot({
+					id: "b3",
+					user_id: "u3",
+					username: "saber2",
+					created_at: "2026-12-01T00:00:00Z",
+				}),
+				bot(),
+			],
+			pagination: { page: 1, limit: 100, total: 2 },
+		} as never);
+		renderPane({ id: "b3", token: "violet_bot_new" });
+		const list = await screen.findByRole("list", { name: "聊天 Bot" });
+		const current = within(list)
+			.getAllByRole("button")
+			.find((b) => b.getAttribute("aria-current") === "true");
+		expect(current?.textContent).toContain("@saber2");
+		expect(await screen.findByText("violet_bot_new")).toBeTruthy();
+	});
+
+	it("超过一页时可翻到更早的 Bot", async () => {
+		vi.mocked(apiGetPaged).mockResolvedValue({
+			data: [bot()],
+			pagination: { page: 1, limit: 100, total: 150 },
+		} as never);
+		renderPane();
+		fireEvent.click(await screen.findByRole("button", { name: "第 2 页" }));
+		await waitFor(() =>
+			expect(apiGetPaged).toHaveBeenLastCalledWith(
+				expect.any(String),
+				expect.objectContaining({ params: expect.objectContaining({ page: 2 }) }),
+			),
+		);
 	});
 });

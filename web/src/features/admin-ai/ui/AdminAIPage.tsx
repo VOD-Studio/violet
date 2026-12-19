@@ -14,7 +14,7 @@ import { Button, iconProps, Segmented } from "@violet/ui";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { BotPane } from "./BotPane";
+import { BotPane, type RevealedBot } from "./BotPane";
 import { PersonaPane } from "./PersonaPane";
 
 export type AdminAITab = "personas" | "bots";
@@ -33,7 +33,7 @@ export function AdminAIPage({ tab }: { tab: AdminAITab }) {
 	const botCount = useBotTotal(canManageBots);
 	const createPersona = useCreatePersona();
 	const [createBotOpen, setCreateBotOpen] = useState(false);
-	const [revealed, setRevealed] = useState<{ name: string; token: string } | null>(null);
+	const [revealed, setRevealed] = useState<RevealedBot | null>(null);
 
 	// 只开放有权限的页签；没有人设权限时直接落在 Bot。
 	const tabs = [
@@ -94,7 +94,7 @@ export function AdminAIPage({ tab }: { tab: AdminAITab }) {
 				onOpenChange={setCreateBotOpen}
 				onCreated={(bot) => {
 					setCreateBotOpen(false);
-					setRevealed({ name: bot.name, token: bot.token ?? "" });
+					setRevealed({ id: bot.id, token: bot.token ?? "" });
 				}}
 			/>
 		</PageShell>
