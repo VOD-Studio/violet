@@ -447,3 +447,60 @@ func TestGalleryPublishedCursorUsesTimestampAndIDWithoutDuplicates(t *testing.T)
 		seen[gallery.ID] = struct{}{}
 	}
 }
+
+func TestGalleryEditorListFiltersVisibilityAndReturnsCover(t *testing.T) {
+	db := setupIntegrationDB(t)
+	ownerID := preseedAuthor(t, db)
+	firstID := preseedGalleryFile(t, db, ownerID, "cover-first.jpg")
+	secondID := preseedGalleryFile(t, db, ownerID, "cover-second.jpg")
+	t.Cleanup(func() {
+		_ = db.Exec("DELETE FROM galleries WHERE author_id = ?", ownerID.UUID()).Error
+		_ = db.Exec("DELETE FROM files WHERE id IN ?", []any{firstID.UUID(), secondID.UUID()}).Error
+		_ = db.Exec("DELETE FROM users WHERE id = ?", ownerID.UUID()).Error
+	})
+
+	repo := NewGalleryRepository(db)
+	service := appgallery.NewService(repo, NewGalleryAssetStore(db), NewGalleryUnitOfWork(db),
+		appshared.NoopEventBus{}, nil, NewGalleryUserDirectory(db))
+	ctx := context.Background()
+
+	draft, err := service.CreateDraft(ctx, ownerID.String())
+	require.NoError(t, err)
+	_, err = service.Save(ctx, appgallery.SaveInput{
+		UserID: ownerID.String(), GalleryID: draft.ID, ExpectedVersion: draft.Version, Title: "工作稿",
+		Items: []appgallery.SaveItemInput{{FileID: secondID.String()}, {FileID: firstID.String()}},
+	})
+	require.NoError(t, err)
+
+	public, err := service.CreateDraft(ctx, ownerID.String())
+	require.NoError(t, err)
+	saved, err := service.Save(ctx, appgallery.SaveInput{
+		UserID: ownerID.String(), GalleryID: public.ID, ExpectedVersion: public.Version, Title: "已发布",
+		Items: []appgallery.SaveItemInput{{FileID: firstID.String()}, {FileID: secondID.String()}},
+	})
+	require.NoError(t, err)
+	_, err = service.Publish(ctx, appgallery.PublishInput{UserID: ownerID.String(), GalleryID: public.ID, ExpectedVersion: saved.Version})
+	require.NoError(t, err)
+
+	empty, err := service.CreateDraft(ctx, ownerID.String())
+	require.NoError(t, err)
+
+	var username string
+	require.NoError(t, db.Raw("SELECT username FROM users WHERE id = ?", ownerID.UUID()).Scan(&username).Error)
+
+	publicRows, total, err := service.ListForEditor(ctx, appgallery.ListQuery{Author: username, Visibility: "public", Page: 1, Limit: 20})
+	require.NoError(t, err)
+	require.Equal(t, int64(1), total)
+	assert.Equal(t, public.ID, publicRows[0].ID)
+	assert.Equal(t, "/uploads/thumb-cover-first.jpg", publicRows[0].CoverThumbnail)
+
+	privateRows, total, err := service.ListForEditor(ctx, appgallery.ListQuery{Author: username, Visibility: "private", Page: 1, Limit: 20})
+	require.NoError(t, err)
+	require.Equal(t, int64(2), total)
+	covers := map[string]string{}
+	for _, row := range privateRows {
+		covers[row.ID] = row.CoverThumbnail
+	}
+	assert.Equal(t, "/uploads/thumb-cover-second.jpg", covers[draft.ID], "封面是工作稿当前的第一张")
+	assert.Equal(t, "", covers[empty.ID], "空册没有封面")
+}
