@@ -69,6 +69,19 @@ func (s *Service) hiddenQuotes(ctx context.Context, quoteIDs []shared.ID, found 
 	return hidden
 }
 
+// ensureTweetVisible 隐藏的推文只对作者本人与有隐藏权限的管理员开放评论区；
+// 其余情况（含推文不存在）沿用评论接口原有行为，不在这里改变。
+func (s *Service) ensureTweetVisible(ctx context.Context, id shared.ID) error {
+	tw, err := s.repo.FindByID(ctx, id)
+	if err != nil {
+		return nil //nolint:nilerr // 推文不存在时评论列表原本返回空页。
+	}
+	if !tw.VisibleTo(middleware.GetUserID(ctx), s.can(ctx, PermHide)) {
+		return domaintweet.ErrNotFound
+	}
+	return nil
+}
+
 // Pinned 当前置顶推文；没有时返回 nil。
 func (s *Service) Pinned(ctx context.Context) (*TweetDTO, error) {
 	repo, err := s.moderation()

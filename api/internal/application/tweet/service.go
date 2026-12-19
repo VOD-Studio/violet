@@ -960,10 +960,13 @@ func (s *Service) CreateComment(ctx context.Context, in CreateCommentInput) (Com
 		}
 		commentID = &id
 	}
-	// 推文必须存在（评论挂推文下，推文删了不可评论）
+	// 推文必须存在（评论挂推文下，推文删了不可评论）；隐藏的推文对他人等同不存在。
 	tw, err := s.repo.FindByID(ctx, tweetID)
 	if err != nil {
 		return CommentDTO{}, err
+	}
+	if !tw.VisibleTo(middleware.GetUserID(ctx), s.can(ctx, PermHide)) {
+		return CommentDTO{}, domaintweet.ErrNotFound
 	}
 
 	c, err := newComment(commentID, tweetID, authorID, in.Body)
@@ -1105,6 +1108,9 @@ func (s *Service) ListReplies(ctx context.Context, tweetIDStr, parentIDStr strin
 	parentID, err := shared.ParseID(parentIDStr)
 	if err != nil {
 		return nil, 0, shared.BadRequest("非法的评论 ID")
+	}
+	if err := s.ensureTweetVisible(ctx, tweetID); err != nil {
+		return nil, 0, err
 	}
 	result, err := s.commentRepo.FindPage(ctx, domaintweet.ListFilter{TweetID: &tweetID, ParentID: &parentID},
 		shared.PageQuery{Page: page, Limit: limit}.Normalize())

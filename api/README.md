@@ -129,7 +129,7 @@ REST 端点可用 `middleware.PATAuth` 复用 MCP 的 `PATVerifier`，再用 `Re
 
 热门取近 30 天的公开推文，按点赞数、公开评论数及公开引用数之和降序，分数相同按发布时间和 ID 降序。Redis 每分钟共享一份只含推文 ID 的顺序快照，保留 15 分钟；翻页仍读取当前可见数据。游标失效返回 `409 TWEET_HOT_CURSOR_EXPIRED`，客户端不带游标重新加载。推文响应不进入 HTTP 缓存。
 
-`GET /api/v1/tweets/pinned` 返回当前置顶推文，没有时 `data` 为 null。已隐藏的推文不进入任何公开读取路径（时间线、话题、侧栏、引用展开、公开主页）；作者本人读详情和自己的主页时仍能看到，`hidden` 为 true。被引用推文已隐藏时，引用方带 `quoted_hidden: true`。
+`GET /api/v1/tweets/pinned` 返回当前置顶推文，没有时 `data` 为 null。已隐藏的推文不进入任何公开读取路径（时间线、话题、侧栏、引用展开、公开主页）；作者本人读详情和自己的主页时仍能看到，`hidden` 为 true；评论区（列表、回复、发评论）对他人同样返回 404。被引用推文已隐藏时，引用方带 `quoted_hidden: true`。
 
 后台推文管理：`GET /admin/tweets`（`tab=all|mine|others|hidden|external`、`keyword`、分页，需 `tweet:view`）与 `/admin/tweets/counts`；`PUT|DELETE /admin/tweets/{id}/pin` 需 `tweet:pin`，全站只保留一条置顶；`POST /admin/tweets/hide|restore` 需 `tweet:hide`，`POST /admin/tweets/delete` 需 `tweet:delete-any`，请求体 `{ids}` 一次最多 100 条。置顶、取消置顶、隐藏与恢复都写入操作日志。
 

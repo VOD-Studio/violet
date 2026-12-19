@@ -157,3 +157,27 @@ func (h *hiddenOnlyRepo) FindByID(_ context.Context, id shared.ID) (*domaintweet
 type adminOnlyPerm struct{}
 
 func (adminOnlyPerm) HasPermission(role string, _ bool, _ ...string) bool { return role == "admin" }
+
+func TestHiddenTweetCommentsClosedToOthers(t *testing.T) {
+	author := shared.NewID()
+	tw := moderatedTweet(t, author, true)
+	repo := &hiddenOnlyRepo{
+		moderationRepo: &moderationRepo{fakeTweetRepo: &fakeTweetRepo{findByIDData: map[string]*domaintweet.Tweet{}}},
+		tweet:          tw,
+	}
+	comments := &fakeCommentRepo{}
+	svc := NewService(repo, comments, &fakeUserRepo{}, nil, nil, nil, adminOnlyPerm{}, nil, &captureBus{})
+	stranger := ctxWithUser(shared.NewID().String(), "user", false)
+
+	_, _, err := svc.ListComments(stranger, tw.ID().String(), "", 1, 20)
+	assert.ErrorIs(t, err, domaintweet.ErrNotFound)
+	_, _, err = svc.ListReplies(stranger, tw.ID().String(), shared.NewID().String(), 1, 20)
+	assert.ErrorIs(t, err, domaintweet.ErrNotFound)
+	_, err = svc.CreateComment(stranger, CreateCommentInput{TweetID: tw.ID().String(), AuthorID: shared.NewID().String(), Body: "看得到吗"})
+	assert.ErrorIs(t, err, domaintweet.ErrNotFound)
+
+	_, _, err = svc.ListComments(ctxWithUser(author.String(), "user", false), tw.ID().String(), "", 1, 20)
+	assert.NoError(t, err)
+	_, _, err = svc.ListComments(ctxWithUser(shared.NewID().String(), "admin", false), tw.ID().String(), "", 1, 20)
+	assert.NoError(t, err)
+}
