@@ -31,6 +31,7 @@ import {
 } from "react";
 import { resolveCardBundle, resolvePackCoverUrl } from "../lib/card-scenes";
 import { playCardSwipeSound, playPackRipSound, playSlabRevealSound } from "../lib/pack-sound";
+import type { PackBeat } from "../lib/pack-webgl";
 import { resolveSingleDrawWinner, shuffle } from "../model/engine";
 import type {
 	ArtworkPackId,
@@ -584,7 +585,8 @@ export function PackDrawStage({
 }: PackDrawStageProps) {
 	const [packInstanceKey, setPackInstanceKey] = useState(0);
 	const [autoRipSignal, setAutoRipSignal] = useState(0);
-	const [isRipping, setIsRipping] = useState(false);
+	const [packBeat, setPackBeat] = useState<PackBeat>("sealed");
+	const isRipping = packBeat === "tearing" || packBeat === "extracting";
 
 	// 正在翻切的 3D 扇形卡堆（最后一张为最终中签卡）
 	const [deckCards, setDeckCards] = useState<PackCardItem[] | null>(null);
@@ -657,7 +659,7 @@ export function PackDrawStage({
 	);
 
 	const resetStageLocal = useCallback(() => {
-		setIsRipping(false);
+		setPackBeat("sealed");
 		setDeckCards(null);
 		setDeckRemaining(0);
 		setFlickSignal(0);
@@ -677,7 +679,7 @@ export function PackDrawStage({
 	useEffect(() => {
 		if (mode === "single" && singleHistory.length === 0 && !deckCards) {
 			setRevealedCard(null);
-			setIsRipping(false);
+			setPackBeat("sealed");
 			setAutoRipSignal(0);
 			setPackInstanceKey((k) => k + 1);
 		}
@@ -687,7 +689,7 @@ export function PackDrawStage({
 		if (mode === "pairing" && pairingRevealed.length === 0 && !deckCards) {
 			setRevealedCard(null);
 			setShowPairingSummary(false);
-			setIsRipping(false);
+			setPackBeat("sealed");
 			setAutoRipSignal(0);
 			setPackInstanceKey((k) => k + 1);
 		}
@@ -696,7 +698,7 @@ export function PackDrawStage({
 	useEffect(() => {
 		if (mode === "flip" && flipDoneIds.size === 0 && !deckCards) {
 			setRevealedCard(null);
-			setIsRipping(false);
+			setPackBeat("sealed");
 			setAutoRipSignal(0);
 			setPackInstanceKey((k) => k + 1);
 		}
@@ -802,9 +804,9 @@ export function PackDrawStage({
 		return [...decoyCards, winnerCard];
 	};
 
-	/** 铝箔盲包完全撕开后触发：进入 3D 扇形卡堆（自动翻切或手动划卡，由后台配置）。 */
+	/** 铝箔盲包完全撕开且卡堆抽出后触发：进入 3D 扇形卡堆（自动翻切或手动划卡，由后台配置）。 */
 	const handlePackRipped = () => {
-		setIsRipping(false);
+		setPackBeat("sealed");
 
 		if (mode === "single") {
 			if (singleEligible.length === 0) return;
@@ -963,13 +965,12 @@ export function PackDrawStage({
 	const handleTriggerAutoDraw = () => {
 		if (isRipping || deckCards || revealedCard) return;
 		onUserAudioGesture?.();
-		setIsRipping(true);
 		setAutoRipSignal((s) => s + 1);
 	};
 
 	const handleNextPack = () => {
 		setRevealedCard(null);
-		setIsRipping(false);
+		setPackBeat("sealed");
 		setAutoRipSignal(0);
 		setPackInstanceKey((k) => k + 1);
 		if (mode === "pairing") {
@@ -1009,7 +1010,8 @@ export function PackDrawStage({
 			: "ALL OPENED";
 	}, [currentDrawer, mode, selectedSlotIndex, singleEligible.length, singleHistory.length]);
 
-	const selectorLocked = revealedCard !== null || deckCards !== null || isRipping;
+	const selectorLocked =
+		revealedCard !== null || deckCards !== null || isRipping || packBeat === "mouth";
 
 	return (
 		<div className="flex flex-col gap-5">
@@ -1184,17 +1186,22 @@ export function PackDrawStage({
 							initial={{ opacity: 0, y: 10, scale: 0.96 }}
 							animate={{ opacity: 1, y: 0, scale: 1 }}
 							transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+							className="flex w-full items-center justify-center"
 						>
 							<BoosterPack
 								sublabel={packSublabel}
 								coverImageUrl={coverImageUrl}
 								peekImageUrl={peekImageUrl}
+								autoExtractAfterTear={drawFlow === "auto"}
 								autoRipSignal={autoRipSignal}
 								disabled={packDisabled}
+								onBeatChange={setPackBeat}
 								onRipStart={() => {
 									onUserAudioGesture?.();
-									setIsRipping(true);
 									if (soundEnabled) playPackRipSound();
+								}}
+								onCardSlide={() => {
+									if (soundEnabled) playCardSwipeSound();
 								}}
 								onRipped={handlePackRipped}
 							/>
@@ -1270,22 +1277,28 @@ export function PackDrawStage({
 								className="w-52 rounded-full"
 								disabled={packDisabled || isRipping}
 								loading={isRipping}
-								loadingText="拆封中..."
+								loadingText={
+									packBeat === "extracting" ? "抽出卡堆中..." : "撕开中..."
+								}
 								leftIcon={<Sparkles {...iconProps(16)} />}
 								onClick={handleTriggerAutoDraw}
 							>
-								{mode === "single"
-									? singleHistory.length === 0
-										? "开始抽签"
-										: "再抽一包"
-									: mode === "pairing"
-										? "拆包抽取"
-										: "拆开此盲包"}
+								{packBeat === "mouth"
+									? "抽出卡堆"
+									: mode === "single"
+										? singleHistory.length === 0
+											? "开始抽签"
+											: "再抽一包"
+										: mode === "pairing"
+											? "拆包抽取"
+											: "拆开此盲包"}
 							</Button>
 							<span className="text-muted-foreground text-[11px]">
-								{drawFlow === "manual"
-									? "向右划开顶部封条或点击按钮拆包，再亲手划动 3D 翻卡"
-									: "点击按钮或划开封条自动撕包翻卡揭晓"}
+								{packBeat === "mouth"
+									? "按住银色开口探出的彩虹卡堆向上拖出，或轻点抽出"
+									: drawFlow === "manual"
+										? "左右划撕顶部粉红封条（可按压袋肚），撕开后亲手向上抽出卡堆"
+										: "点击按钮或划撕顶部粉红封条，自动演绎撕包抽卡"}
 							</span>
 						</>
 					)}
