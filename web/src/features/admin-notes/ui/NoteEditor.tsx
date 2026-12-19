@@ -185,6 +185,7 @@ function NoteEditorForm({ id }: NoteEditorProps) {
 		<NoteJournalFields
 			value={journal}
 			onChange={(value) => setValue("journal", value, { shouldDirty: true })}
+			publishedAt={note?.status === "published" ? note.published_at : null}
 		/>
 	);
 

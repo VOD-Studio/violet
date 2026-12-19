@@ -51,6 +51,11 @@ vi.mock("@features/tags/api/queries", () => ({
 	useTags: () => ({ data: [] }),
 }));
 
+vi.mock("@entities/note/api/queries", () => ({
+	noteCommitDay: () => "2026-12-19",
+	useNoteDayCommits: () => ({ data: undefined }),
+}));
+
 vi.mock("@entities/project/api/queries", () => ({
 	useProjects: () => ({
 		data: [{ id: "675a602f-f596-4f71-b8c5-80627c78d202", title: "Violet" }],

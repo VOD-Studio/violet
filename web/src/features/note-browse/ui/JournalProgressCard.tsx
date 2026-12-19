@@ -98,7 +98,8 @@ export function JournalProgressCard({ progress }: { progress: JournalProgressDay
 	);
 }
 
-function CommitRow({ commit }: { commit: JournalCommit }) {
+/** 一条提交：左列 feat/fix 等类型，右侧链接到提交页。 */
+export function CommitRow({ commit }: { commit: JournalCommit }) {
 	const { kind, subject } = splitCommitTitle(commit.title);
 	return (
 		<li className="flex items-baseline gap-2.5 py-1 text-[0.84375rem] leading-relaxed">

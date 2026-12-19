@@ -1,3 +1,4 @@
+import { noteCommitDay, useNoteDayCommits } from "@entities/note/api/queries";
 import { NOTE_TYPE_LABELS, NOTE_TYPES } from "@entities/note/model/types";
 import { useProjects } from "@entities/project/api/queries";
 import { NOTE_FORM_DEFAULTS, type NoteJournalForm } from "@features/admin-notes/model/schema";
@@ -26,11 +27,15 @@ const PITFALL_TEXT_FIELDS = [
 export interface NoteJournalFieldsProps {
 	value: NoteJournalForm;
 	onChange: (value: NoteJournalForm) => void;
+	/** 已发布手记的发布时刻；草稿与新手记为空，按今天关联提交。 */
+	publishedAt?: string | null;
 }
 
 /** 快速笔记与全屏工作台共用的手记属性字段。 */
-export function NoteJournalFields({ value, onChange }: NoteJournalFieldsProps) {
+export function NoteJournalFields({ value, onChange, publishedAt }: NoteJournalFieldsProps) {
 	const projects = useProjects();
+	const commitDay = noteCommitDay(publishedAt ?? new Date());
+	const linked = useNoteDayCommits(value.project_id, commitDay);
 	const resolvedId = useId();
 	const unavailableProject =
 		value.project_id !== null &&
@@ -66,7 +71,11 @@ export function NoteJournalFields({ value, onChange }: NoteJournalFieldsProps) {
 				optional
 				orientation="horizontal"
 				checking={projects.isLoading ? "正在加载公开项目…" : undefined}
-				hint={projects.isError ? "公开项目列表加载失败" : undefined}
+				hint={
+					projects.isError
+						? "公开项目列表加载失败"
+						: linkedCommitsHint(value.project_id, linked.data, Boolean(publishedAt))
+				}
 			>
 				<Select
 					value={value.project_id ?? NO_PROJECT}
@@ -129,4 +138,16 @@ export function NoteJournalFields({ value, onChange }: NoteJournalFieldsProps) {
 			) : null}
 		</div>
 	);
+}
+
+/** 关联项目下方的说明：手记会自动关联该项目发布当天的提交。 */
+function linkedCommitsHint(
+	projectId: string | null,
+	day: { commit_count: number } | null | undefined,
+	published: boolean,
+): string | undefined {
+	if (!projectId || day === undefined) return undefined;
+	const when = published ? "发布当天" : "今天";
+	if (!day || day.commit_count === 0) return `${when}还没有提交，之后的提交也会关联进来`;
+	return `${published ? "已关联" : "会自动关联"}${when}的 ${day.commit_count} 次提交`;
 }

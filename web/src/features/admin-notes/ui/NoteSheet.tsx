@@ -264,6 +264,7 @@ export function NoteSheet({ open, onOpenChange, noteId }: NoteSheetProps) {
 						<NoteJournalFields
 							value={journal}
 							onChange={(value) => setValue("journal", value, { shouldDirty: true })}
+							publishedAt={note?.status === "published" ? note.published_at : null}
 						/>
 
 						{/* 标签选择与输入区 */}

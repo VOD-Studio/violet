@@ -6,8 +6,10 @@ import {
 	journalEntryKey,
 } from "@entities/note/model/journal";
 import type { PublicNote, PublicNoteListQuery } from "@entities/note/model/types";
+import { ApiError } from "@shared/api/error";
 import { apiGet, apiGetPaged } from "@shared/api/request";
 import type { PagedResponse } from "@shared/api/types";
+import { formatDate } from "@shared/lib/date";
 import { hashKey, queryOptions, useQueries, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { publishedNoteKeys } from "./keys";
@@ -100,6 +102,35 @@ export function journalDayQueryOptions(projectId: string, day: string) {
 				{ signal },
 			),
 		staleTime: 60_000,
+	});
+}
+
+/** 手记按上海日历日归档；关联提交也按这一天取。 */
+export function noteCommitDay(value: string | Date = new Date()): string {
+	return formatDate(value, "iso-date", "", "Asia/Shanghai");
+}
+
+/**
+ * 手记自动关联的提交：手记所属项目在发布当天（上海日）的全部提交，不单独存储。
+ * 草稿按今天预估。项目没绑仓库或当天没有提交时为 null。
+ */
+export function useNoteDayCommits(projectId: string | null | undefined, day: string | undefined) {
+	return useQuery({
+		queryKey: publishedNoteKeys.noteDayCommits(projectId ?? "", day ?? ""),
+		queryFn: async ({ signal }) => {
+			try {
+				return await apiGet<JournalProgressDay>(
+					`/journal/progress/${encodeURIComponent(projectId ?? "")}/${encodeURIComponent(day ?? "")}`,
+					{ signal },
+				);
+			} catch (error) {
+				if (error instanceof ApiError && error.status === 404) return null;
+				throw error;
+			}
+		},
+		enabled: Boolean(projectId && day),
+		staleTime: 60_000,
+		retry: false,
 	});
 }
 

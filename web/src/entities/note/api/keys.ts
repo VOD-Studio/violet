@@ -10,6 +10,9 @@ export const publishedNoteKeys = {
 	journal: (query: JournalQuery) => [...publishedNoteKeys.all, "journal", query] as const,
 	journalDay: (projectId: string, day: string) =>
 		[...publishedNoteKeys.all, "journal-day", projectId, day] as const,
+	/** 手记关联的当天提交；当天没有提交时缓存 null，所以和 journalDay 分开。 */
+	noteDayCommits: (projectId: string, day: string) =>
+		[...publishedNoteKeys.all, "note-day-commits", projectId, day] as const,
 	details: () => [...publishedNoteKeys.all, "detail"] as const,
 	detail: (id: string) => [...publishedNoteKeys.details(), id] as const,
 };
