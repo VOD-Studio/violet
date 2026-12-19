@@ -9,7 +9,7 @@ vi.mock("@shared/api/request", () => ({
 describe("fetchMediaCatalog", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
-		vi.mocked(apiGetPaged).mockResolvedValue({ data: [], pagination: { total: 0 } });
+		vi.mocked(apiGetPaged).mockResolvedValue({ data: [], pagination: { limit: 50, total: 0 } });
 	});
 
 	it("全站目录把只看未引用带到请求参数", async () => {
