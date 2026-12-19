@@ -67,6 +67,12 @@ const rows: GallerySummary[] = [
 	},
 ];
 
+const paged = vi.hoisted(() => ({
+	page: 1,
+	total: undefined as number | undefined,
+	setPage: vi.fn(),
+}));
+
 vi.mock("@features/admin-shared/ui/data-table", () => ({
 	usePagedQuery: (
 		useList: (query: Record<string, unknown>) => unknown,
@@ -75,13 +81,13 @@ vi.mock("@features/admin-shared/ui/data-table", () => ({
 		// 复刻真实行为:把筛选合并进查询并交给列表 hook,供断言
 		useList({ ...baseQuery, page: 1, limit: 24 });
 		return {
-			data: { data: rows, pagination: { total: rows.length, limit: 24 } },
+			data: { data: rows, pagination: { total: paged.total ?? rows.length, limit: 24 } },
 			isLoading: false,
 			error: null,
 			refetch: vi.fn(),
-			page: 1,
+			page: paged.page,
 			pageSize: 24,
-			setPage: vi.fn(),
+			setPage: paged.setPage,
 		};
 	},
 }));
@@ -128,6 +134,23 @@ import { GalleryDraftListPage } from "../GalleryDraftListPage";
 describe("GalleryDraftListPage", () => {
 	beforeEach(() => {
 		useAdminGalleries.mockClear();
+		paged.page = 1;
+		paged.total = undefined;
+		paged.setPage.mockClear();
+	});
+
+	it("删掉末页最后一项后总页数变少时，页码收回到最后一页", () => {
+		paged.page = 2;
+		paged.total = 24;
+		render(<GalleryDraftListPage />);
+		expect(paged.setPage).toHaveBeenCalledWith(1);
+	});
+
+	it("页码在范围内时不改动", () => {
+		paged.page = 2;
+		paged.total = 30;
+		render(<GalleryDraftListPage />);
+		expect(paged.setPage).not.toHaveBeenCalled();
 	});
 
 	it("按服务端状态显示四种维护状态与作者名", () => {

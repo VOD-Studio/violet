@@ -25,7 +25,7 @@ import {
 	Skeleton,
 } from "@violet/ui";
 import { ImageIcon, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 /** 图集状态对应的徽章色调：有未发布修改需要关注，已撤回视为停用。 */
@@ -90,6 +90,11 @@ export function GalleryDraftListPage() {
 	const rows = data?.data ?? [];
 	const total = data?.pagination?.total ?? 0;
 	const totalPages = Math.max(1, Math.ceil(total / pageSize));
+	const totalKnown = data?.pagination?.total !== undefined;
+	// 删掉最后一页的最后一项后总页数会变少，页码跟着收回，否则停在空页且分页器消失。
+	useEffect(() => {
+		if (totalKnown && page > totalPages) setPage(totalPages);
+	}, [totalKnown, page, totalPages, setPage]);
 
 	const openDraft = (id: string) => {
 		void navigate({ to: "/admin/galleries/$id", params: { id } });
