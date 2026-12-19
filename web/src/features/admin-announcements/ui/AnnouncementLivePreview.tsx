@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Skeleton } from "@violet/ui";
-import { useAdminAnnouncements } from "../api/queries";
+import { SCHEDULE_REFRESH_MS, useAdminAnnouncements } from "../api/queries";
 import type { AnnouncementDTO, AnnouncementType } from "../model/types";
 
 /** 预览只取前台此刻生效的公告；超过一页的情况在实际站点里也不会全部同时露出。 */
@@ -20,11 +20,11 @@ const SEVERITY_DOT: Record<AnnouncementType, string> = {
  * 因此只说明出现的位置，不声称每位访客此刻看到同一条。
  */
 export function AnnouncementLivePreview() {
-	const { data, isLoading } = useAdminAnnouncements({
-		state: "live",
-		page: 1,
-		limit: PREVIEW_LIMIT,
-	});
+	const { data, isLoading } = useAdminAnnouncements(
+		{ state: "live", page: 1, limit: PREVIEW_LIMIT },
+		// 开着页面跨过某条公告的开始或结束时间后，预览按间隔刷新，不停在旧状态。
+		{ refetchInterval: SCHEDULE_REFRESH_MS },
+	);
 	const live = data?.data ?? [];
 	const banners = live.filter((a) => a.display === "banner");
 	const home = live.filter((a) => a.display !== "banner");

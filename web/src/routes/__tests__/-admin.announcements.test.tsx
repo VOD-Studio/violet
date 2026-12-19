@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Route } from "../admin.announcements";
 
 const listCalls: (AnnouncementListQuery & PageQuery)[] = [];
+const listOptions: ({ refetchInterval?: number } | undefined)[] = [];
 /** 预览固定查 100 条进行中，排除后剩下的是表格的查询。 */
 const lastTableQuery = () => listCalls.filter((q) => q.limit !== 100).at(-1);
 let capturedCountKeyword: string | undefined;
@@ -63,8 +64,13 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 vi.mock("@features/admin-announcements/api/queries", () => ({
-	useAdminAnnouncements: (query: AnnouncementListQuery & PageQuery) => {
+	SCHEDULE_REFRESH_MS: 60_000,
+	useAdminAnnouncements: (
+		query: AnnouncementListQuery & PageQuery,
+		options?: { refetchInterval?: number },
+	) => {
 		listCalls.push(query);
+		listOptions.push(options);
 		const data = fixtures.filter((a) => !query.state || a.state === query.state);
 		return {
 			data: { data, pagination: { page: 1, limit: 50, total: data.length, total_pages: 1 } },
@@ -93,6 +99,7 @@ const PageComponent = Route.options.component as React.ComponentType;
 describe("/admin/announcements 公告排期", () => {
 	beforeEach(() => {
 		listCalls.length = 0;
+		listOptions.length = 0;
 		capturedCountKeyword = undefined;
 		mockDelete.mockReset();
 	});
@@ -134,6 +141,11 @@ describe("/admin/announcements 公告排期", () => {
 		expect(within(table).getByText(/ → 不限$/)).toBeTruthy();
 		expect(lastTableQuery()?.state).toBe("scheduled");
 		expect(listCalls.some((q) => q.state === "live" && q.limit === 100)).toBe(true);
+		const previewIndex = listCalls.findIndex((q) => q.state === "live" && q.limit === 100);
+		expect(
+			listOptions[previewIndex]?.refetchInterval,
+			"预览按间隔刷新，跨过排期边界后跟上",
+		).toBe(60_000);
 
 		const preview = screen.getByRole("region", { name: "前台现在显示" });
 		expect(within(preview).queryByText("元旦维护")).toBeNull();
