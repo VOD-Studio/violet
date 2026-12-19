@@ -69,6 +69,14 @@ func TestAnnouncementRepositoryIntegration_ScheduleState(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, announcement.StateCounts{All: 1, Live: 1}, counts)
 
+	// 编辑器只存 HTML 的文章型公告，content_md 为空也要能搜到。
+	htmlOnly := model.Announcement{Title: "停机通知", Content: "", ContentHTML: "<p>数据库迁移安排</p>", IsActive: true, Type: "info", Display: "article"}
+	require.NoError(t, db.Create(&htmlOnly).Error)
+	assert.Equal(t, []string{"停机通知"}, titles(announcement.StateLive, "迁移安排"))
+	counts, err = repo.CountByState(ctx, "迁移安排", now)
+	require.NoError(t, err)
+	assert.Equal(t, announcement.StateCounts{All: 1, Live: 1}, counts)
+
 	active, err := repo.FindActive(ctx)
 	require.NoError(t, err)
 	assert.NotEmpty(t, active, "前台生效规则未受影响")
