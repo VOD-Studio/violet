@@ -167,6 +167,10 @@ REST 端点可用 `middleware.PATAuth` 复用 MCP 的 `PATVerifier`，再用 `Re
 
 `series` 是博客系列目录的保留 slug。创建文章时，自动生成或显式传入该 slug 均按现有冲突规则分配 `series-2` 等可用后缀，不覆盖或改写存量文章；部署新页面路由前须确认目标数据库没有占用 `series` 的旧文章。
 
+### 后台标签用量
+
+`GET /admin/tags` 与 `GET /admin/tags/counts` 需 `tag:view`，接受 `keyword`（名称或 slug 子串，大小写不敏感，通配符按字面匹配）；列表另接受 `usage=all|in_use|idle` 与 `page/limit`，按 `id ASC`。`post_count` 只计已发布且未软删除的文章，`note_count` 只计已发布手记，口径与 `/blog?tag=`、`/journal?tag=` 一致；`last_published_at` 取两者中最晚的发布时间，无关联为 `null`。`topic_tweet_count` 是话题文本等于标签名小写的公开推文数，同名话题不是关联：不参与 `in_use` 判定，改名也不改写推文。闲置即文章与手记关联数都为零。
+
 ### 后台导航统计
 
 `GET /admin/stats/navigation?section=overview|content|interaction|resources|management` 沿用后台会话与 `admin:access`。`data.counts` 只含所选面板有权查看的实际栏目，以站点路由 `/admin/...` 为键；无权的键缺省，有权但暂无记录才返回 `0`。任一统计读取失败时整次请求失败。排期仍从后台文章列表的定时窗口读取，不在统计端点重复计算。
