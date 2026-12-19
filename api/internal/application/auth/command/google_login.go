@@ -20,6 +20,8 @@ import (
 // GoogleLoginInput 谷歌登录入参
 type GoogleLoginInput struct {
 	Credential string
+	// InviteToken 首次登录建号时使用的邀请链接令牌；站点仅限邀请注册时必填。
+	InviteToken string
 }
 
 // GoogleLoginHandler 谷歌登录用例
@@ -28,6 +30,7 @@ type GoogleLoginHandler struct {
 	clientID string
 	tokens   LinkTokenStore
 	bus      appshared.EventBus
+	invites  InviteGate
 }
 
 // NewGoogleLoginHandler 构造谷歌登录用例。
@@ -77,6 +80,10 @@ func (h *GoogleLoginHandler) Handle(ctx context.Context, in GoogleLoginInput) (L
 
 
 	if u == nil {
+		inviteID, err := admitInvite(ctx, h.invites, in.InviteToken)
+		if err != nil {
+			return LoginOutput{}, err
+		}
 		// 用户不存在，创建新用户。
 		// 密码存空哈希：OAuth 建号用户没有密码（bcrypt 对空哈希必然校验失败，
 		// 不构成可登录凭证），has_password=false 供前端展示「设置密码」入口；
@@ -96,6 +103,9 @@ func (h *GoogleLoginHandler) Handle(ctx context.Context, in GoogleLoginInput) (L
 
 		u.Activate()          // 激活账号
 		if err := h.userRepo.Save(ctx, u); err != nil {
+			return LoginOutput{}, err
+		}
+		if err := redeemForOAuthUser(ctx, h.invites, h.userRepo, u, inviteID); err != nil {
 			return LoginOutput{}, err
 		}
 	} else {

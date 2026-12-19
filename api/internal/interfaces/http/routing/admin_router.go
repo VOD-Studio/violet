@@ -7,6 +7,7 @@ import (
 
 	"violet-api/internal/domain/permission"
 	galleryhttp "violet-api/internal/interfaces/http/handler/gallery"
+	invitehttp "violet-api/internal/interfaces/http/handler/invite"
 	notehttp "violet-api/internal/interfaces/http/handler/note"
 	personahttp "violet-api/internal/interfaces/http/handler/persona"
 	"violet-api/internal/middleware"
@@ -350,6 +351,7 @@ func NewAdminRouter(d *Deps) chi.Router {
 
 	// 笔记：读 note:view；创建、保存、发布与删除维护 note:manage。
 	registerAdminNoteRoutes(r, d.Note, perm)
+	registerAdminInviteRoutes(r, d.Invite, perm)
 
 	// 人设档案：读 persona:view；创建、保存、激活与删除 persona:manage。
 	registerAdminPersonaRoutes(r, d.Persona, perm)
@@ -440,5 +442,15 @@ func registerAdminGalleryRoutes(r chi.Router, galleryH *galleryhttp.Handler, per
 		// 因此路由只保留 SessionAuth+AdminRequired 模块入口,own-or-moderator 判定在应用层完成。
 		r.Post("/{id}/unpublish", galleryH.Unpublish)
 		r.Delete("/{id}", galleryH.Delete)
+	})
+}
+
+// registerAdminInviteRoutes 注册邀请链接管理（需 user:invite）。
+func registerAdminInviteRoutes(r chi.Router, inviteH *invitehttp.Handler, perm middleware.PermissionChecker) {
+	r.Route("/invites", func(r chi.Router) {
+		r.Use(middleware.RequirePermission(perm, "user:invite"))
+		r.Get("/", inviteH.List)
+		r.Post("/", inviteH.Create)
+		r.Post("/{id}/revoke", inviteH.Revoke)
 	})
 }

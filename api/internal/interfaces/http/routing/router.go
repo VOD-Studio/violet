@@ -162,6 +162,7 @@ func registerAuthRoutes(v1 chi.Router, d *Deps) {
 		// 认证类接口限流（防暴力破解与邮件轰炸）
 		r.With(d.limit("auth", "POST /api/v1/auth/register")).Post("/register", authH.Register)
 		r.With(d.limit("auth", "POST /api/v1/auth/verify-email")).Post("/verify-email", authH.VerifyEmail)
+		r.With(d.limit("auth", "POST /api/v1/auth/invites/preview")).Post("/invites/preview", d.Invite.Preview)
 		r.With(d.limit("auth", "POST /api/v1/auth/login")).Post("/login", authH.Login)
 		r.With(d.limit("auth", "POST /api/v1/auth/google")).Post("/google", authH.GoogleLogin)
 		r.With(d.limit("auth", "POST /api/v1/auth/github")).Post("/github", authH.GithubLogin)

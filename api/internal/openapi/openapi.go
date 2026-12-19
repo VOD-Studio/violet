@@ -97,6 +97,7 @@ func build() (*openapi3.T, error) {
 	registerPresencePaths(t)
 	registerModerationPaths(t)
 	registerAuthPaths(t)
+	registerInvitePaths(t)
 	registerPostPaths(t)
 	registerTagPaths(t)
 	registerCommentPaths(t)

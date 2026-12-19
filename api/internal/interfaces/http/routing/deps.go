@@ -30,6 +30,7 @@ import (
 	galleryhttp "violet-api/internal/interfaces/http/handler/gallery"
 	githubhttp "violet-api/internal/interfaces/http/handler/github"
 	imagehttp "violet-api/internal/interfaces/http/handler/image"
+	invitehttp "violet-api/internal/interfaces/http/handler/invite"
 	journalhttp "violet-api/internal/interfaces/http/handler/journal"
 	linkpreviewhttp "violet-api/internal/interfaces/http/handler/linkpreview"
 	mediahttp "violet-api/internal/interfaces/http/handler/media"
@@ -101,6 +102,7 @@ type Deps struct {
 	GitHub                 *githubhttp.Handler
 	Releases               *releaseshttp.Handler
 	Auth                   *authhttp.Handler
+	Invite                 *invitehttp.Handler
 	Content                *contenthttp.Handler
 	Roadmap                *roadmaphttp.Handler
 	Music                  *musichttp.Handler

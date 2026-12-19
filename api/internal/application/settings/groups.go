@@ -26,9 +26,9 @@ import (
 
 // GeneralView 基础信息组：站点名称/URL/页脚文案/备案信息/分页/评论开关/技术栈
 type GeneralView struct {
-	SiteName             string `json:"site_name"`
-	SiteURL              string `json:"site_url"`
-	FooterText           string `json:"footer_text"`
+	SiteName   string `json:"site_name"`
+	SiteURL    string `json:"site_url"`
+	FooterText string `json:"footer_text"`
 	// ICPNumber 工信部 ICP 备案号，空串表示页脚不展示。
 	ICPNumber string `json:"icp_number"`
 	// PoliceBeian 公安联网备案号，空串表示页脚不展示。
@@ -46,10 +46,11 @@ type GeneralView struct {
 	OverviewViewGoal *int64 `json:"overview_view_goal"`
 }
 
-// AuthView 认证组：第三方登录开关
+// AuthView 认证组：第三方登录开关与注册方式
 type AuthView struct {
-	GoogleLoginEnabled bool `json:"google_login_enabled"`
-	GithubLoginEnabled bool `json:"github_login_enabled"`
+	GoogleLoginEnabled     bool `json:"google_login_enabled"`
+	GithubLoginEnabled     bool `json:"github_login_enabled"`
+	RegistrationInviteOnly bool `json:"registration_invite_only"`
 }
 
 // GithubView GitHub 组：用户名/Token/更新日志仓库名
@@ -112,8 +113,9 @@ func generalView(s domainsettings.SiteSettings) GeneralView {
 
 func authView(s domainsettings.SiteSettings) AuthView {
 	return AuthView{
-		GoogleLoginEnabled: s.GoogleLoginEnabled,
-		GithubLoginEnabled: s.GithubLoginEnabled,
+		GoogleLoginEnabled:     s.GoogleLoginEnabled,
+		GithubLoginEnabled:     s.GithubLoginEnabled,
+		RegistrationInviteOnly: s.RegistrationInviteOnly,
 	}
 }
 
@@ -181,8 +183,9 @@ type GeneralUpdate struct {
 
 // AuthUpdate 认证组更新入参
 type AuthUpdate struct {
-	GoogleLoginEnabled *bool
-	GithubLoginEnabled *bool
+	GoogleLoginEnabled     *bool
+	GithubLoginEnabled     *bool
+	RegistrationInviteOnly *bool
 }
 
 // GithubUpdate GitHub 组更新入参
