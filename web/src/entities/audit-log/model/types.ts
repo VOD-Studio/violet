@@ -1,4 +1,4 @@
-/** admin-audit-logs 模块类型定义 */
+/** 操作日志实体类型定义（后台操作日志页、系统页与简历审计共用） */
 
 import type { PageQuery } from "@shared/api/types";
 

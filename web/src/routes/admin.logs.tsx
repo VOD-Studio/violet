@@ -1,9 +1,6 @@
-import { useAdminAuditLogs } from "@features/admin-audit-logs/api/queries";
-import {
-	AUDIT_ACTION_OPTIONS,
-	AUDIT_RESOURCE_OPTIONS,
-} from "@features/admin-audit-logs/model/labels";
-import type { AuditEventDTO, FieldChangeDTO } from "@features/admin-audit-logs/model/types";
+import { useAdminAuditLogs } from "@entities/audit-log/api/queries";
+import { AUDIT_ACTION_OPTIONS, AUDIT_RESOURCE_OPTIONS } from "@entities/audit-log/model/labels";
+import type { AuditEventDTO, FieldChangeDTO } from "@entities/audit-log/model/types";
 import { PageShell } from "@features/admin-layout/ui/PageShell";
 import { usePagedQuery } from "@features/admin-shared/ui/data-table";
 import { formatDateTime } from "@shared/lib/date";

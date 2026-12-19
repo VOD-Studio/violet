@@ -45,7 +45,7 @@ vi.mock("../../api/queries", () => ({
 vi.mock("@features/admin-stats/api/queries", () => ({
 	useOverviewHttpStatus: () => ({ data: state.release, isLoading: false, error: null }),
 }));
-vi.mock("@features/admin-audit-logs/api/queries", () => ({
+vi.mock("@entities/audit-log/api/queries", () => ({
 	useAdminAuditLogs: () => ({
 		data: { data: state.logs },
 		isLoading: false,

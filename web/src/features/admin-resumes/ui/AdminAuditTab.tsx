@@ -1,5 +1,5 @@
-import { useAdminAuditLogs } from "@features/admin-audit-logs/api/queries";
-import type { AuditEventDTO } from "@features/admin-audit-logs/model/types";
+import { useAdminAuditLogs } from "@entities/audit-log/api/queries";
+import type { AuditEventDTO } from "@entities/audit-log/model/types";
 import { usePagedQuery } from "@features/admin-shared/ui/data-table";
 import { useHasPermission } from "@features/auth/hooks/usePermissions";
 import { Badge, DataTable, type DataTableColumn, Empty } from "@violet/ui";

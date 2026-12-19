@@ -1,6 +1,6 @@
-import { useAdminAuditLogs } from "@features/admin-audit-logs/api/queries";
-import { auditActionLabel, auditResourceLabel } from "@features/admin-audit-logs/model/labels";
-import type { AuditEventDTO } from "@features/admin-audit-logs/model/types";
+import { useAdminAuditLogs } from "@entities/audit-log/api/queries";
+import { auditActionLabel, auditResourceLabel } from "@entities/audit-log/model/labels";
+import type { AuditEventDTO } from "@entities/audit-log/model/types";
 import { formatDateTime } from "@shared/lib/date";
 import { Link } from "@tanstack/react-router";
 import { Button, Skeleton, Tag } from "@violet/ui";
