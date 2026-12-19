@@ -16,6 +16,7 @@ vi.mock("@tanstack/react-router", async () => ({
 }));
 vi.mock("@features/auth/api/queries", () => ({
 	useCsrfToken: () => "csrf",
+	useInvitePreview: () => ({ data: undefined, isPending: false }),
 	clearAuthCache: vi.fn(),
 }));
 vi.mock("@features/auth/ui/AuthPageLayout", () => ({

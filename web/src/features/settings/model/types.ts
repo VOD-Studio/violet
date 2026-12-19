@@ -49,6 +49,8 @@ export interface SiteSettings {
 	google_login_enabled: boolean;
 	/** 是否启用 GitHub 登录 */
 	github_login_enabled: boolean;
+	/** 是否仅限邀请注册；开启时注册页需要邀请链接（旧后端不下发，按 false 处理） */
+	registration_invite_only?: boolean;
 	/** Google OAuth client_id（公开值，后台写入后实时下发，无需重新构建） */
 	google_client_id: string;
 	/** GitHub OAuth client_id（公开值，同上） */

@@ -1,13 +1,16 @@
 import { useRegister, useVerifyEmail } from "@features/auth/api/mutations";
-import { useCsrfToken } from "@features/auth/api/queries";
+import { useCsrfToken, useInvitePreview } from "@features/auth/api/queries";
 import { parseAuthEntrySearch } from "@features/auth/lib/auth-entry-search";
+import { inviteRoleLabel } from "@features/auth/lib/invite-role";
+import { forgetInvite, pendingInvite, rememberInvite } from "@features/auth/lib/pending-invite";
 import { type RegisterFormData, registerSchema } from "@features/auth/model/schemas";
 import { AuthPageLayout } from "@features/auth/ui/AuthPageLayout";
+import { useSettings } from "@features/settings/api/queries";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ApiError } from "@shared/api/error";
 import { createFileRoute, Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Button, Field, Input, InputOTP, ResendButton } from "@violet/ui";
-import { useRef, useState } from "react";
+import { Alert, Button, Field, Input, InputOTP, ResendButton } from "@violet/ui";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 
@@ -20,8 +23,31 @@ export const Route = createFileRoute("/register")({
 
 function RegisterPage() {
 	const navigate = useNavigate();
-	const { redirect, email } = useSearch({ from: "/register" });
+	const { redirect, email, invite: inviteFromLink } = useSearch({ from: "/register" });
 	const csrfToken = useCsrfToken();
+	const { data: settings } = useSettings();
+	// 地址栏里的邀请优先；从登录页绕回来时沿用本标签页暂存的那一个。
+	const [inviteToken, setInviteToken] = useState(() => inviteFromLink ?? pendingInvite());
+	const invitePreview = useInvitePreview(inviteToken);
+	const inviteValid = invitePreview.data?.valid === true;
+	const inviteReason =
+		invitePreview.data?.valid === false ? invitePreview.data.reason : undefined;
+	const inviteOnly = settings?.registration_invite_only === true;
+	// 仅限邀请且没有可用邀请时不给表单，免得填完才被拒。
+	const checkingInvite = !!inviteToken && invitePreview.isPending;
+	const registrationClosed = inviteOnly && !inviteValid && !checkingInvite;
+
+	useEffect(() => {
+		if (inviteFromLink) setInviteToken(inviteFromLink);
+	}, [inviteFromLink]);
+
+	useEffect(() => {
+		if (inviteValid && inviteToken) rememberInvite(inviteToken);
+		if (inviteReason) forgetInvite();
+	}, [inviteValid, inviteReason, inviteToken]);
+
+	// 只有校验通过的邀请才随注册提交；失效的已在上方提示原因。
+	const submittedInvite = inviteValid ? inviteToken : undefined;
 	const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
 	const [registrationToken, setRegistrationToken] = useState<string>();
 	const [code, setCode] = useState("");
@@ -52,6 +78,7 @@ function RegisterPage() {
 				username: data.username,
 				password: data.password,
 				registration_token: registrationToken,
+				invite_token: submittedInvite,
 			},
 			{
 				onSuccess: ({ registration_token }) => {
@@ -80,6 +107,7 @@ function RegisterPage() {
 			{ email: registeredEmail, code: codeValue },
 			{
 				onSuccess: () => {
+					forgetInvite();
 					toast.success("邮箱验证成功，请登录");
 					navigate({
 						to: "/login",
@@ -118,6 +146,7 @@ function RegisterPage() {
 				username: values.username,
 				password: values.password,
 				registration_token: registrationToken,
+				invite_token: submittedInvite,
 			});
 			if (registration_token) setRegistrationToken(registration_token);
 			setCode("");
@@ -204,44 +233,59 @@ function RegisterPage() {
 					</div>
 				</div>
 			) : (
-				<form onSubmit={onSubmitRegister} className="space-y-2">
-					<Field label="邮箱" error={errors.email?.message}>
-						<Input type="email" autoComplete="email" {...registerField("email")} />
-					</Field>
-					<Field label="用户名" error={errors.username?.message}>
-						<Input autoComplete="username" {...registerField("username")} />
-					</Field>
-					<Field label="密码" error={errors.password?.message}>
-						<Input
-							type="password"
-							passwordToggle
-							autoComplete="new-password"
-							{...registerField("password")}
-						/>
-					</Field>
-					<Field label="确认密码" error={errors.confirmPassword?.message}>
-						<Input
-							type="password"
-							passwordToggle
-							autoComplete="new-password"
-							{...registerField("confirmPassword")}
-						/>
-					</Field>
-					{submitError ? (
-						<p role="alert" className="text-sm text-destructive">
-							{submitError}
-						</p>
-					) : null}
-					<Button
-						variant="primary"
-						size="lg"
-						type="submit"
-						className="w-full"
-						disabled={registerMutation.isPending || !csrfToken}
-					>
-						{registerMutation.isPending ? "正在发送验证码…" : "注册"}
-					</Button>
-				</form>
+				<div className="space-y-4">
+					<InviteNotice
+						valid={inviteValid}
+						role={invitePreview.data?.role}
+						reason={inviteReason}
+						inviteOnly={inviteOnly}
+						hasInvite={!!inviteToken}
+					/>
+					{registrationClosed ? null : (
+						<form onSubmit={onSubmitRegister} className="space-y-2">
+							<Field label="邮箱" error={errors.email?.message}>
+								<Input
+									type="email"
+									autoComplete="email"
+									{...registerField("email")}
+								/>
+							</Field>
+							<Field label="用户名" error={errors.username?.message}>
+								<Input autoComplete="username" {...registerField("username")} />
+							</Field>
+							<Field label="密码" error={errors.password?.message}>
+								<Input
+									type="password"
+									passwordToggle
+									autoComplete="new-password"
+									{...registerField("password")}
+								/>
+							</Field>
+							<Field label="确认密码" error={errors.confirmPassword?.message}>
+								<Input
+									type="password"
+									passwordToggle
+									autoComplete="new-password"
+									{...registerField("confirmPassword")}
+								/>
+							</Field>
+							{submitError ? (
+								<p role="alert" className="text-sm text-destructive">
+									{submitError}
+								</p>
+							) : null}
+							<Button
+								variant="primary"
+								size="lg"
+								type="submit"
+								className="w-full"
+								disabled={registerMutation.isPending || !csrfToken}
+							>
+								{registerMutation.isPending ? "正在发送验证码…" : "注册"}
+							</Button>
+						</form>
+					)}
+				</div>
 			)}
 			<p className="text-center text-sm text-muted-foreground">
 				已有账号？{" "}
@@ -255,4 +299,53 @@ function RegisterPage() {
 			</p>
 		</AuthPageLayout>
 	);
+}
+
+/**
+ * 注册表单上方的邀请提示：有效邀请说明注册后的角色；失效邀请写明原因；
+ * 仅限邀请且没有邀请时说明怎么注册。普通开放注册不显示。
+ */
+function InviteNotice({
+	valid,
+	role,
+	reason,
+	inviteOnly,
+	hasInvite,
+}: {
+	valid: boolean;
+	role?: string;
+	reason?: string;
+	inviteOnly: boolean;
+	hasInvite: boolean;
+}) {
+	if (valid) {
+		return (
+			<Alert
+				tone="success"
+				compact
+				title={`你正在通过邀请链接注册，验证邮箱后身份是${inviteRoleLabel(role)}`}
+			/>
+		);
+	}
+	if (reason) {
+		return (
+			<Alert
+				tone={inviteOnly ? "danger" : "warning"}
+				title={`${reason}，不能用它注册`}
+				description={
+					inviteOnly ? "请向站长要一个新的邀请链接。" : "你仍可以直接注册，注册后是读者。"
+				}
+			/>
+		);
+	}
+	if (inviteOnly && !hasInvite) {
+		return (
+			<Alert
+				tone="info"
+				title="本站目前仅限邀请注册"
+				description="请使用站长发给你的邀请链接打开注册页。"
+			/>
+		);
+	}
+	return null;
 }

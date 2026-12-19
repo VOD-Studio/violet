@@ -30,6 +30,8 @@ export interface RegisterRequest {
 	password: string;
 	/** 继续同一次待验证注册时传入，可在该流程内更正邮箱。 */
 	registration_token?: string;
+	/** 邀请链接里的令牌；仅限邀请注册时必填，邮箱验证通过才算用掉一次。 */
+	invite_token?: string;
 }
 
 export interface RegisterResponse {
@@ -166,3 +168,13 @@ export interface BindingsDTO {
 export type MessageResponse = null;
 
 export type { UserRole };
+
+/** POST /auth/invites/preview：注册页打开邀请链接时的校验结果 */
+export interface InvitePreview {
+	valid: boolean;
+	/** 无效原因，如「邀请链接已过期」 */
+	reason?: string;
+	/** 注册后的默认角色 */
+	role?: string;
+	expires_at?: string;
+}

@@ -4,6 +4,7 @@ import { CSRF_HEADER, getCSRFToken } from "@shared/api/csrf";
 import { apiDelete, apiPatch, apiPost } from "@shared/api/request";
 import { clearSessionActive } from "@shared/api/session";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { forgetInvite, pendingInvite } from "../lib/pending-invite";
 import type {
 	BindingsDTO,
 	ChangePasswordRequest,
@@ -69,19 +70,21 @@ export const useLogin = (csrfToken?: string) => {
 	});
 };
 
+/** 首次第三方登录即注册：带上注册页暂存的邀请令牌，老用户登录时后端忽略它。 */
+const withPendingInvite = (body: { credential: string }) => {
+	const invite_token = pendingInvite();
+	return invite_token ? { ...body, invite_token } : body;
+};
+
 /**
  * googleLogin - POST /auth/google
  */
 export const googleLogin = (credential: string, csrfToken?: string) => {
 	const token = csrfToken || getCSRFToken();
-	return apiPost<LoginResponse>(
-		"/auth/google",
-		{ credential },
-		{
-			headers: token ? { [CSRF_HEADER]: token } : undefined,
-			__skipAuthDialog: true,
-		},
-	);
+	return apiPost<LoginResponse>("/auth/google", withPendingInvite({ credential }), {
+		headers: token ? { [CSRF_HEADER]: token } : undefined,
+		__skipAuthDialog: true,
+	});
 };
 
 /**
@@ -91,7 +94,10 @@ export const useGoogleLoginMutation = (csrfToken?: string) => {
 	const qc = useQueryClient();
 	return useMutation({
 		mutationFn: (credential: string) => googleLogin(credential, csrfToken),
-		onSuccess: () => refreshAuthCache(qc),
+		onSuccess: () => {
+			forgetInvite();
+			return refreshAuthCache(qc);
+		},
 	});
 };
 
@@ -100,14 +106,10 @@ export const useGoogleLoginMutation = (csrfToken?: string) => {
  */
 export const githubLogin = (credential: string, csrfToken?: string) => {
 	const token = csrfToken || getCSRFToken();
-	return apiPost<LoginResponse>(
-		"/auth/github",
-		{ credential },
-		{
-			headers: token ? { [CSRF_HEADER]: token } : undefined,
-			__skipAuthDialog: true,
-		},
-	);
+	return apiPost<LoginResponse>("/auth/github", withPendingInvite({ credential }), {
+		headers: token ? { [CSRF_HEADER]: token } : undefined,
+		__skipAuthDialog: true,
+	});
 };
 
 /**
@@ -117,7 +119,10 @@ export const useGithubLoginMutation = (csrfToken?: string) => {
 	const qc = useQueryClient();
 	return useMutation({
 		mutationFn: (credential: string) => githubLogin(credential, csrfToken),
-		onSuccess: () => refreshAuthCache(qc),
+		onSuccess: () => {
+			forgetInvite();
+			return refreshAuthCache(qc);
+		},
 	});
 };
 

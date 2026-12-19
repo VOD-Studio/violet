@@ -1,6 +1,6 @@
 import type { UserDTO } from "@entities/user/model/types";
 import { clientQueryClient } from "@shared/api/query-client";
-import { apiGet } from "@shared/api/request";
+import { apiGet, apiPost } from "@shared/api/request";
 import { markSessionActive, useSessionStore } from "@shared/api/session";
 import { registerSessionExpiredHandler } from "@shared/api/session-expired";
 import {
@@ -9,7 +9,7 @@ import {
 	type UseQueryResult,
 	useQuery,
 } from "@tanstack/react-query";
-import type { CsrfTokenResponse } from "../model/types";
+import type { CsrfTokenResponse, InvitePreview } from "../model/types";
 import { authKeys } from "./keys";
 
 const viewerQueries: QueryFilters = {
@@ -117,3 +117,18 @@ export const useMe = (options: { enabled?: boolean } = {}): UseQueryResult<UserD
 		staleTime: Infinity,
 	});
 };
+
+/**
+ * useInvitePreview - 注册页校验邀请链接（POST，令牌不进访问日志）
+ *
+ * 只读校验，不占用次数；过期、撤销、用完时 reason 给出原因。
+ */
+export const useInvitePreview = (token: string | undefined) =>
+	useQuery({
+		queryKey: authKeys.invitePreview(token ?? ""),
+		queryFn: () =>
+			apiPost<InvitePreview>("/auth/invites/preview", { token }, { __skipAuthDialog: true }),
+		enabled: !!token,
+		staleTime: 60 * 1000,
+		retry: false,
+	});

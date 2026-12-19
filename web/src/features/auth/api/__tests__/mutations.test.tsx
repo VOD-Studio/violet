@@ -36,7 +36,13 @@ import { useTimeline, useTopicTimeline, useUserTimeline } from "@features/tweets
 import { apiGet, apiGetPaged, apiPatch, apiPost } from "@shared/api/request";
 import { useSessionStore } from "@shared/api/session";
 import { authKeys } from "../keys";
-import { useChangePassword, useLogin, useLogout, useUpdateProfile } from "../mutations";
+import {
+	useChangePassword,
+	useGithubLoginMutation,
+	useLogin,
+	useLogout,
+	useUpdateProfile,
+} from "../mutations";
 
 function createWrapper(qc: QueryClient) {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -264,5 +270,39 @@ describe("auth mutations — 缓存副作用", () => {
 		});
 
 		expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: authKeys.me() });
+	});
+});
+
+describe("第三方登录带上暂存的邀请", () => {
+	afterEach(() => window.sessionStorage.clear());
+
+	it("有暂存邀请时一并提交，登录成功后清掉", async () => {
+		window.sessionStorage.setItem("violet:pending-invite", "TOKEN123");
+		vi.mocked(apiPost).mockResolvedValue({ user: makeUser() });
+		const qc = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+		const { result } = renderHook(() => useGithubLoginMutation("csrf"), {
+			wrapper: createWrapper(qc),
+		});
+		await result.current.mutateAsync("code-1");
+		expect(apiPost).toHaveBeenCalledWith(
+			"/auth/github",
+			{ credential: "code-1", invite_token: "TOKEN123" },
+			expect.anything(),
+		);
+		expect(window.sessionStorage.getItem("violet:pending-invite")).toBeNull();
+	});
+
+	it("没有暂存邀请时只提交凭据", async () => {
+		vi.mocked(apiPost).mockResolvedValue({ user: makeUser() });
+		const qc = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+		const { result } = renderHook(() => useGithubLoginMutation("csrf"), {
+			wrapper: createWrapper(qc),
+		});
+		await result.current.mutateAsync("code-2");
+		expect(apiPost).toHaveBeenCalledWith(
+			"/auth/github",
+			{ credential: "code-2" },
+			expect.anything(),
+		);
 	});
 });
