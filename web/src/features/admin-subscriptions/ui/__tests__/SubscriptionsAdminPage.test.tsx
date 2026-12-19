@@ -40,6 +40,10 @@ vi.mock("@features/admin-layout/ui/PageShell", () => ({
 		</div>
 	),
 }));
+const perms = vi.hoisted(() => ({ codes: new Set<string>(["post:view", "subscription:manage"]) }));
+vi.mock("@features/auth/hooks/usePermissions", () => ({
+	useHasPermission: (code: string) => perms.codes.has(code),
+}));
 vi.mock("@features/auth/ui/PermissionGuard", () => ({
 	PermissionGuard: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
@@ -150,6 +154,15 @@ describe("SubscriptionsAdminPage", () => {
 		);
 		expect(screen.getByText("导入为草稿"), "有最新草稿时仍显示导入方式").toBeTruthy();
 		expect(screen.getByRole("radio", { name: "出错 1" })).toBeTruthy();
+	});
+
+	it("没有文章查看权限时不放最新草稿链接，只留计数与导入方式", () => {
+		perms.codes = new Set(["subscription:manage"]);
+		render(<SubscriptionsAdminPage onFilterChange={vi.fn()} />);
+		expect(screen.getByText("草稿 2 · 已发布 1")).toBeTruthy();
+		expect(screen.queryByRole("link", { name: "打开最新草稿" })).toBeNull();
+		expect(screen.getByText("导入为草稿")).toBeTruthy();
+		perms.codes = new Set(["post:view", "subscription:manage"]);
 	});
 
 	it("出错行直接给出原因、次数与重试", () => {

@@ -1,5 +1,6 @@
 import { PageShell } from "@features/admin-layout/ui/PageShell";
 import { usePagedQuery } from "@features/admin-shared/ui/data-table";
+import { useHasPermission } from "@features/auth/hooks/usePermissions";
 import { PermissionGuard } from "@features/auth/ui/PermissionGuard";
 import { formatDateTime } from "@shared/lib/date";
 import { Link } from "@tanstack/react-router";
@@ -82,6 +83,8 @@ export function SubscriptionsAdminPage({ filter, onFilterChange }: Subscriptions
 	const label = (text: string, count: number | undefined) =>
 		count === undefined ? text : `${text} ${count}`;
 
+	// 文章编辑页要 post:view，没有就只给计数，不放一个点开 403 的链接。
+	const canViewPosts = useHasPermission("post:view");
 	const columns: DataTableColumn<SubscriptionDTO>[] = [
 		{
 			key: "title",
@@ -178,7 +181,7 @@ export function SubscriptionsAdminPage({ filter, onFilterChange }: Subscriptions
 						<div>
 							草稿 {stats.drafts} · 已发布 {stats.published}
 						</div>
-						{stats.latest_draft_id ? (
+						{stats.latest_draft_id && canViewPosts ? (
 							<Link
 								to="/admin/posts/$id"
 								params={{ id: stats.latest_draft_id }}
