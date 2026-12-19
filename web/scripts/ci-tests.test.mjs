@@ -107,7 +107,8 @@ test("business mappings narrow known routes and fail safe for shared, deleted, o
 	]) {
 		assert.equal(affectedScope([change], fixtureMap, contract).full, true, change.file);
 	}
-	assert.deepEqual(affectedScope([{ status: "M", file: "docs/guide.md" }, { status: "M", file: "api/internal/handler.go" }], fixtureMap, contract).contract, []);
+	assert.deepEqual(affectedScope([{ status: "M", file: "docs/guide.md" }, { status: "M", file: ".agents/skills/demo/SKILL.md" }, { status: "M", file: "api/internal/handler.go" }], fixtureMap, contract).contract, []);
+	assert.equal(affectedScope([{ status: "M", file: ".agents/skills/demo/SKILL.md" }, { status: "M", file: "web/src/routes/chat.ts" }], fixtureMap, contract).full, false);
 	assert.equal(affectedScope([{ status: "M", file: "web/src/routes/chat.ts" }], fixtureMap, [...contract, "e2e/unmapped.spec.ts"]).full, true);
 	const packageDocs = affectedScope([{ status: "M", file: "web/packages/ui/README.md" }], fixtureMap, contract);
 	assert.deepEqual(packageDocs.changedPackages, ["ui"]);
@@ -234,7 +235,7 @@ test("CLI resolves the same inventories from root and web and exports consumer-v
 		await execute(process.execPath, [entry, "plan", "--full", "--output", webPlan], { cwd: webRoot, env: { ...process.env, GITHUB_OUTPUT: outputs, GITHUB_STEP_SUMMARY: summary } });
 		assert.deepEqual(JSON.parse(await readFile(rootPlan, "utf8")), JSON.parse(await readFile(webPlan, "utf8")));
 		const values = await readFile(outputs, "utf8");
-		assert.match(values, /unit_matrix=\[1,2,3\]/);
+		assert.match(values, /unit_matrix=\[1,2\]/);
 		assert.match(values, /contract_matrix=\[1,2\]/);
 		assert.match(values, /has_unit=true/);
 		assert.match(await readFile(summary, "utf8"), /Unit files: 4\/4/);

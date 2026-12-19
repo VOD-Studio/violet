@@ -36,7 +36,7 @@ async function loadHistory(path) {
 }
 
 /** Uses real runner inventories at a single checkout; paths in the result are web-relative. */
-export async function planTests({ root = ROOT, webRoot = WEB_ROOT, base, full = false, history = emptyHistory(), unitShards = 3, contractShards = 2, contractReporter = CONTRACT_REPORTER }) {
+export async function planTests({ root = ROOT, webRoot = WEB_ROOT, base, full = false, history = emptyHistory(), unitShards = 2, contractShards = 2, contractReporter = CONTRACT_REPORTER }) {
 	invariant(!(base && full), "Use either --base or --full");
 	validateHistory(history);
 	const head = await revision(root);
@@ -213,7 +213,7 @@ export async function main(args = process.argv.slice(2)) {
 	};
 	if (action === "plan") {
 		const output = path("output");
-		const plan = await planTests({ base: opts.base, full: opts.full, history: await loadHistory(opts.history && resolve(opts.history)), unitShards: Number(opts["unit-shards"] ?? 3), contractShards: Number(opts["contract-shards"] ?? 2) });
+		const plan = await planTests({ base: opts.base, full: opts.full, history: await loadHistory(opts.history && resolve(opts.history)), unitShards: Number(opts["unit-shards"] ?? 2), contractShards: Number(opts["contract-shards"] ?? 2) });
 		await writeJson(output, plan);
 		await publishPlan(plan);
 	} else if (action === "run") {

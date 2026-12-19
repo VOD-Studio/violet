@@ -74,6 +74,11 @@ class GitHubAPI:
         }]
         self.permission = {"permission": "write", "user": {"login": "maintainer"}}
         self.version = "2.26.1"
+        self.commit = {
+            "sha": SHA,
+            "parents": [{"sha": OTHER}],
+            "files": [{"filename": "web/src/app.tsx"}],
+        }
         self.responses = {}
         self.failures = {}
 
@@ -105,6 +110,8 @@ class GitHubAPI:
                      "content": base64.b64encode(json.dumps({".": self.version}).encode()).decode()}
         elif path == f"{ROOT}/collaborators/maintainer/permission":
             value = self.permission
+        elif path == f"{ROOT}/commits/{SHA}":
+            value = self.commit
         elif path == f"{ROOT}/actions/workflows/ci.yml/runs?branch=release/2.0&head_sha={SHA}&status=success&per_page=100&page=1":
             value = {"workflow_runs": [self.current]}
         else:
@@ -112,7 +119,7 @@ class GitHubAPI:
         return subprocess.CompletedProcess(command, 0, json.dumps(value), "")
 
     def github(self):
-        return release.GitHub(REPO, self)
+        return release.GitHub(REPO, self, sleep=lambda _s: None)
 
     def install_payload(self, payload):
         self.payload = payload
@@ -181,9 +188,63 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(len(self.api.calls), 1)
 
     def test_local_full_flag_is_not_release_authority(self):
-        self.api.jobs = [job for job in self.api.jobs if job["name"] != "Web contract (2/2)"]
+        self.api.jobs = [job for job in self.api.jobs if job["name"] != "Web unit (2/2)"]
         with self.assertRaises(release.ReleaseError):
             self.verify()
+
+    def test_release_bump_fast_path_accepts_metadata_only_commit_with_green_parent_full_ci(self):
+        parent_run_id = RUN - 1
+        api = GitHubAPI()
+        api.jobs = [
+            {"id": idx, "run_id": RUN, "run_attempt": ATTEMPT, "head_sha": SHA,
+             "name": name, "status": "completed", "conclusion": "success"}
+            for idx, name in enumerate((*release.CI_RELEASE_BUMP_JOBS, release.CI_EVIDENCE_JOB), start=1)
+        ]
+        api.commit = {
+            "sha": SHA,
+            "parents": [{"sha": OTHER}],
+            "files": [{"filename": "CHANGELOG.md"}, {"filename": ".release-please-manifest.json"}],
+        }
+        parent_run = {
+            **api.current, "id": parent_run_id, "run_attempt": 1, "head_sha": OTHER,
+            "status": "completed", "conclusion": "success",
+        }
+        parent_jobs = [
+            {"id": idx, "run_id": parent_run_id, "run_attempt": 1, "head_sha": OTHER,
+             "name": name, "status": "completed", "conclusion": "success"}
+            for idx, name in enumerate((*release.CI_REQUIRED_JOBS, release.CI_EVIDENCE_JOB), start=1)
+        ]
+        api.responses[f"{ROOT}/contents/.release-please-manifest.json?ref={OTHER}"] = {
+            "type": "file", "encoding": "base64",
+            "content": base64.b64encode(json.dumps({".": "2.26.0"}).encode()).decode(),
+        }
+        api.responses[f"{ROOT}/actions/workflows/ci.yml/runs?branch=release/2.0&head_sha={OTHER}&per_page=100&page=1"] = {
+            "workflow_runs": [parent_run],
+        }
+        api.responses[f"{ROOT}/actions/runs/{parent_run_id}"] = parent_run
+        api.responses[f"{ROOT}/actions/runs/{parent_run_id}/attempts/1"] = parent_run
+        api.responses[f"{ROOT}/actions/runs/{parent_run_id}/attempts/1/jobs?per_page=100&page=1"] = {
+            "total_count": len(parent_jobs), "jobs": parent_jobs,
+        }
+        self.assertEqual(api.github().verify_ci_evidence(manifest()), manifest())
+
+        # 夹带任意业务源码文件时，立即拒绝走发版快速路径
+        api.commit["files"].append({"filename": "web/src/app.tsx"})
+        with self.assertRaises(release.ReleaseError):
+            api.github().verify_ci_evidence(manifest())
+
+        # 父提交自身不是全量 CI（链式跳过）时，必须拒绝
+        api.commit["files"].pop()
+        api.responses[f"{ROOT}/actions/runs/{parent_run_id}/attempts/1/jobs?per_page=100&page=1"] = {
+            "total_count": len(release.CI_RELEASE_BUMP_JOBS) + 1,
+            "jobs": [
+                {"id": idx, "run_id": parent_run_id, "run_attempt": 1, "head_sha": OTHER,
+                 "name": name, "status": "completed", "conclusion": "success"}
+                for idx, name in enumerate((*release.CI_RELEASE_BUMP_JOBS, release.CI_EVIDENCE_JOB), start=1)
+            ],
+        }
+        with self.assertRaises(release.ReleaseError):
+            api.github().verify_ci_evidence(manifest())
 
     def test_dispatch_requires_actual_write_permission_and_actor(self):
         for granted in ("write", "maintain", "admin", "read", "none", None):
