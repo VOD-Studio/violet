@@ -40,6 +40,17 @@ func (r *stubRepo) FindByCode(_ context.Context, code string) (*domain.Preset, e
 	return &cp, nil
 }
 
+func (r *stubRepo) DeleteExpired(_ context.Context, before time.Time) (int64, error) {
+	var count int64
+	for code, item := range r.items {
+		if !before.Before(item.ExpiresAt) {
+			delete(r.items, code)
+			count++
+		}
+	}
+	return count, nil
+}
+
 func TestServiceCreateRetriesOnCodeCollisionAndReadsBack(t *testing.T) {
 	repo := newStubRepo()
 	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)

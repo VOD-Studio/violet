@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
@@ -57,6 +58,17 @@ func (r *DrawPresetRepository) FindByCode(ctx context.Context, code string) (*do
 		CreatedAt: row.CreatedAt,
 		ExpiresAt: row.ExpiresAt,
 	}, nil
+}
+
+// DeleteExpired 批量清理已过期预设行，利用 idx_draw_presets_expires_at 索引回收存储空间。
+func (r *DrawPresetRepository) DeleteExpired(ctx context.Context, before time.Time) (int64, error) {
+	res := r.db.WithContext(ctx).
+		Where("expires_at <= ?", before.UTC()).
+		Delete(&model.DrawPreset{})
+	if res.Error != nil {
+		return 0, shared.Internal("清理过期抽签预设失败", res.Error)
+	}
+	return res.RowsAffected, nil
 }
 
 func isDrawPresetDuplicateErr(err error) bool {

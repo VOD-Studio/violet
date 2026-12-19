@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
@@ -37,6 +38,17 @@ func (m *memRepo) FindByCode(_ context.Context, code string) (*domain.Preset, er
 	}
 	cp := *item
 	return &cp, nil
+}
+
+func (m *memRepo) DeleteExpired(_ context.Context, before time.Time) (int64, error) {
+	var count int64
+	for code, item := range m.items {
+		if !before.Before(item.ExpiresAt) {
+			delete(m.items, code)
+			count++
+		}
+	}
+	return count, nil
 }
 
 func TestHandlerCreateAndGet(t *testing.T) {

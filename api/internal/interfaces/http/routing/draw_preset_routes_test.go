@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
@@ -42,6 +43,17 @@ func (r *routeDrawPresetRepo) FindByCode(_ context.Context, code string) (*domai
 	}
 	cp := *item
 	return &cp, nil
+}
+
+func (r *routeDrawPresetRepo) DeleteExpired(_ context.Context, before time.Time) (int64, error) {
+	var count int64
+	for code, item := range r.items {
+		if !before.Before(item.ExpiresAt) {
+			delete(r.items, code)
+			count++
+		}
+	}
+	return count, nil
 }
 
 func TestDrawPresetRoutesSupportCSRFCreateAndPublicRead(t *testing.T) {

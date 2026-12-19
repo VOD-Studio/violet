@@ -54,4 +54,19 @@ func TestDrawPresetRepositoryCRUDAndConflict(t *testing.T) {
 
 	_, err = repo.FindByCode(ctx, "nope99")
 	assert.True(t, shared.IsDomainError(err, shared.CodeNotFound))
+
+	// 验证过期行被精准清理，未过期行保留
+	expired, err := domaindrawpreset.NewPreset("old888", []byte(`{"mode":"single"}`), now.Add(-2*time.Hour), time.Hour)
+	require.NoError(t, err)
+	require.NoError(t, repo.Create(ctx, expired))
+
+	deleted, err := repo.DeleteExpired(ctx, now)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), deleted)
+
+	_, err = repo.FindByCode(ctx, "old888")
+	assert.True(t, shared.IsDomainError(err, shared.CodeNotFound))
+	stillAlive, err := repo.FindByCode(ctx, "k8m2x9")
+	require.NoError(t, err)
+	assert.Equal(t, "k8m2x9", stillAlive.Code)
 }
