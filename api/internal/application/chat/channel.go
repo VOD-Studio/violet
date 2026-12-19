@@ -158,13 +158,16 @@ func (s *Service) JoinChannel(ctx context.Context, userID, channelID domainshare
 	if err := s.repo.SaveMember(ctx, mustMember(channelID, userID, domainchat.MemberMember, s.now())); err != nil {
 		return ConversationDTO{}, err
 	}
+	if err := s.saveSystemMessage(ctx, channelID, userID, userToDTO(user).DisplayName+"加入了频道"); err != nil {
+		return ConversationDTO{}, err
+	}
 	if err := s.notifyChannelMembership(ctx, channelID, userID); err != nil {
 		return ConversationDTO{}, err
 	}
 	return s.conversationDTO(ctx, channel, userID, true)
 }
 
-// notifyChannelMembership 加入者刷新会话列表，其余成员刷新成员列表；频道不发系统消息，免得刷屏。
+// notifyChannelMembership 加入者刷新会话列表，其余成员刷新成员列表。
 func (s *Service) notifyChannelMembership(ctx context.Context, channelID, userID domainshared.ID) error {
 	created, err := s.repo.SaveEvent(ctx, []domainshared.ID{userID}, domainchat.EventConversationCreated, map[string]any{"conversation_id": channelID.String()})
 	if err != nil {

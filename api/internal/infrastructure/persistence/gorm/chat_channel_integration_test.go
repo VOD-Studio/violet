@@ -53,8 +53,9 @@ func TestChatChannelIntegration_BrowsePreviewJoinArchive(t *testing.T) {
 
 	preview, err := svc.PreviewChannelMessages(ctx, reader, lobbyID)
 	require.NoError(t, err)
-	require.Len(t, preview.Items, 1)
+	require.Len(t, preview.Items, 2, "加入的系统消息与发言")
 	assert.Equal(t, "大家好", preview.Items[0].Content)
+	assert.Contains(t, preview.Items[1].Content, "加入了频道")
 
 	// 没加入不能发消息，也读不到会话。
 	_, err = svc.SendMessage(ctx, appchat.SendMessageInput{
