@@ -69,6 +69,27 @@ describe("ChannelDirectory", () => {
 		expect(onPreview).toHaveBeenCalledWith("lobby");
 	});
 
+	it("目录标为已加入、但不在会话第一页的频道归到已加入，点开直接进会话", () => {
+		state.channels = [channel("lobby"), channel("notice", { joined: true })];
+		const onPreview = vi.fn();
+		const onSelect = vi.fn();
+		render(
+			<ChannelDirectory
+				joined={[]}
+				currentUserID="me"
+				selectedID={null}
+				previewID={null}
+				onSelect={onSelect}
+				onPreview={onPreview}
+			/>,
+		);
+		const discover = screen.getByRole("region", { name: "发现频道" });
+		expect(discover.textContent).not.toContain("# 公告");
+		fireEvent.click(screen.getByRole("button", { name: /# 公告/ }));
+		expect(onSelect).toHaveBeenCalledWith("notice");
+		expect(onPreview).not.toHaveBeenCalled();
+	});
+
 	it("没有公开频道时给出空状态", () => {
 		state.channels = [];
 		render(

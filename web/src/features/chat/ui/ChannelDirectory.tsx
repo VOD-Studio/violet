@@ -29,11 +29,18 @@ export function ChannelDirectory({
 }: ChannelDirectoryProps) {
 	const channels = useChatChannels();
 	const joinedIDs = new Set(joined.map((conversation) => conversation.id));
-	const discover = (channels.data ?? []).filter((channel) => !joinedIDs.has(channel.id));
+	// 会话列表只拉第一页，目录自己标了是否已加入；已加入但不在第一页的频道照样归到已加入，点开直接进会话。
+	const joinedElsewhere = (channels.data ?? []).filter(
+		(channel) => channel.joined && !joinedIDs.has(channel.id),
+	);
+	const discover = (channels.data ?? []).filter(
+		(channel) => !channel.joined && !joinedIDs.has(channel.id),
+	);
+	const hasJoined = joined.length + joinedElsewhere.length > 0;
 
 	return (
 		<div className="space-y-4">
-			{joined.length > 0 && (
+			{hasJoined && (
 				<ListHighlight>
 					<div className="space-y-0.5">
 						{joined.map((conversation) => (
@@ -43,6 +50,14 @@ export function ChannelDirectory({
 								currentUserID={currentUserID}
 								key={conversation.id}
 								onClick={() => onSelect(conversation.id)}
+							/>
+						))}
+						{joinedElsewhere.map((channel) => (
+							<ChannelRow
+								key={channel.id}
+								channel={channel}
+								active={channel.id === selectedID}
+								onClick={() => onSelect(channel.id)}
 							/>
 						))}
 					</div>
@@ -57,7 +72,7 @@ export function ChannelDirectory({
 				) : discover.length === 0 ? (
 					<Empty
 						variant="compact"
-						title={joined.length > 0 ? "公开频道都已加入" : "还没有公开频道"}
+						title={hasJoined ? "公开频道都已加入" : "还没有公开频道"}
 					/>
 				) : (
 					<ListHighlight>

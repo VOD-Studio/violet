@@ -6,7 +6,7 @@ import { useMe } from "@features/auth/api/queries";
 import { Button, Empty, Spinner } from "@violet/ui";
 import { cn } from "cn";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useChatConversations } from "../api/queries";
+import { useChatConversation, useChatConversations } from "../api/queries";
 import { ChatDraftProvider } from "../hooks/use-chat-draft";
 import { useChatSelection } from "../hooks/useChatSelection";
 import { conversationAppearanceUserIDs } from "../lib/appearance-users";
@@ -52,7 +52,12 @@ export function ChatWorkspace() {
 		});
 	}, [selectedID]);
 
-	const selected = conversations.find((conversation) => conversation.id === selectedID) ?? null;
+	const pageHit = conversations.find((conversation) => conversation.id === selectedID) ?? null;
+	// 会话列表只有第一页；不在这一页的会话（例如较早加入的频道）单独按 ID 读取。
+	const fallback = useChatConversation(
+		selectedID && conversationsPage && !pageHit ? selectedID : null,
+	);
+	const selected = pageHit ?? fallback.data ?? null;
 	const filtered = useMemo(() => {
 		const query = search.trim().toLowerCase();
 		if (!query) {
@@ -64,10 +69,10 @@ export function ChatWorkspace() {
 	}, [conversations, me?.id, search]);
 
 	useEffect(() => {
-		if (selectedID && !selected && conversationsPage) {
+		if (selectedID && !selected && conversationsPage && fallback.isError) {
 			clearSelection(true);
 		}
-	}, [clearSelection, conversationsPage, selected, selectedID]);
+	}, [clearSelection, conversationsPage, fallback.isError, selected, selectedID]);
 
 	if (!me) {
 		return identityFailed ? (
