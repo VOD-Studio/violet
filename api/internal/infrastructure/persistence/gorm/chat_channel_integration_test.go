@@ -98,9 +98,12 @@ func TestChatChannelIntegration_BrowsePreviewJoinArchive(t *testing.T) {
 	require.Len(t, list, 1)
 
 	// 归档后不能加入或发言，目录里也看不到；后台仍列出。
+	before := len(notifier.pushed[other])
 	updated, err := svc.UpdateChannel(ctx, lobbyID, appchat.ChannelInput{Title: "公告大厅", Description: ""})
 	require.NoError(t, err)
 	assert.Equal(t, "公告大厅", updated.Title)
+	require.Greater(t, len(notifier.pushed[other]), before, "改名后在场成员收到刷新通知")
+	assert.Equal(t, string(chat.EventMemberChanged), notifier.pushed[other][len(notifier.pushed[other])-1])
 	archived, err := svc.SetChannelArchived(ctx, lobbyID, true)
 	require.NoError(t, err)
 	require.NotNil(t, archived.ArchivedAt)

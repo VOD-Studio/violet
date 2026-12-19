@@ -245,6 +245,9 @@ func (s *Service) UpdateChannel(ctx context.Context, channelID domainshared.ID, 
 			return ChannelDTO{}, err
 		}
 	}
+	if err := s.notifyChannelChanged(ctx, channelID); err != nil {
+		return ChannelDTO{}, err
+	}
 	return s.adminChannel(ctx, channelID)
 }
 
@@ -264,7 +267,30 @@ func (s *Service) SetChannelArchived(ctx context.Context, channelID domainshared
 	if err := repo.UpdateChannel(ctx, channel); err != nil {
 		return ChannelDTO{}, err
 	}
+	if err := s.notifyChannelChanged(ctx, channelID); err != nil {
+		return ChannelDTO{}, err
+	}
 	return s.adminChannel(ctx, channelID)
+}
+
+// notifyChannelChanged 站长改了频道名称、简介、在场 Bot 或归档状态后，通知在场成员刷新会话、成员与命令目录，
+// 正开着频道的人不必等下一次重新拉取才看到新配置。
+func (s *Service) notifyChannelChanged(ctx context.Context, channelID domainshared.ID) error {
+	members, err := s.repo.ListMembers(ctx, channelID, false)
+	if err != nil {
+		return err
+	}
+	if len(members) == 0 {
+		return nil
+	}
+	events, err := s.repo.SaveEvent(ctx, memberIDs(members), domainchat.EventMemberChanged, map[string]any{
+		"conversation_id": channelID.String(),
+	})
+	if err != nil {
+		return err
+	}
+	s.notifyEvents(ctx, events)
+	return nil
 }
 
 func (s *Service) adminChannel(ctx context.Context, channelID domainshared.ID) (ChannelDTO, error) {
