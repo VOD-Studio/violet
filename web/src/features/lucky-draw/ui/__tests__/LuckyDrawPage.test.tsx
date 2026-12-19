@@ -23,6 +23,17 @@ describe("LuckyDrawPage", () => {
 		expect(screen.queryByText("启用必中规则")).toBeNull();
 	});
 
+	it("支持通过「人数与名单」弹窗动态调整参与人数", () => {
+		render(<LuckyDrawPage />);
+
+		fireEvent.click(screen.getByRole("button", { name: "人数与名单" }));
+		fireEvent.click(screen.getByRole("button", { name: "10人" }));
+		fireEvent.click(screen.getByRole("button", { name: "保存名单" }));
+
+		expect(screen.getByText("10 人随机抽选")).toBeTruthy();
+		expect(screen.getByText("10 号成员")).toBeTruthy();
+	});
+
 	it("连续点击主标题 5 次静默打开规则控制台", () => {
 		render(<LuckyDrawPage />);
 		const heading = screen.getByRole("heading", { name: "幸运抽签" });
@@ -37,25 +48,22 @@ describe("LuckyDrawPage", () => {
 		expect(screen.getByLabelText("启用必中规则")).toBeTruthy();
 	});
 
-	it("消费 URL 预设后立即洗白地址栏，并在翻牌模式下确保目标成员必中目标签", () => {
+	it("消费 URL 预设（含自定义人数）后立即洗白地址栏并执行必中规则", () => {
 		window.history.replaceState(
 			null,
 			"",
-			"/draw?mode=flip&names=甲,乙,丙,丁,戊,己,庚,辛&person=乙&lot=1",
+			"/draw?mode=flip&names=甲,乙,丙,丁,戊,己&person=乙&lot=1",
 		);
 
 		render(<LuckyDrawPage />);
 
-		// URL 查询参数已被静默清除
 		expect(window.location.search).toBe("");
 		expect(window.location.pathname).toBe("/draw");
-		expect(screen.getByText("8 张签轮流翻牌")).toBeTruthy();
+		expect(screen.getByText("6 张签轮流翻牌")).toBeTruthy();
 
-		// 切换到目标成员「乙」并点击任意一张扣盖牌（第 5 张）
 		fireEvent.click(screen.getByRole("button", { name: "乙" }));
 		fireEvent.click(screen.getByRole("button", { name: /SIGN 05/i }));
 
-		// 必中第 1 条签文「天选之签」
 		expect(screen.getByText("天选之签")).toBeTruthy();
 	});
 });

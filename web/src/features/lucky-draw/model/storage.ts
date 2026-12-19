@@ -1,13 +1,20 @@
 import {
+	clampParticipantCount,
 	createDefaultSettings,
 	normalizeLots,
 	normalizeParticipants,
 	sanitizeRigConfig,
 } from "./engine";
-import type { DrawMode, DrawSettings, Participant, RigConfig } from "./types";
+import {
+	type DrawMode,
+	type DrawSettings,
+	MIN_PARTICIPANT_COUNT,
+	type Participant,
+	type RigConfig,
+} from "./types";
 
 const STORAGE_KEY = "violet.lucky-draw.settings.v1";
-
+const SYNC_CHANNEL_NAME = "violet.lucky-draw.sync";
 const VALID_MODES = new Set<DrawMode>(["single", "pairing", "flip"]);
 
 /** 从 localStorage 读取并规整抽签配置。 */
@@ -19,7 +26,7 @@ export function loadDrawSettings(): DrawSettings {
 		if (!raw) return fallback;
 		const parsed = JSON.parse(raw) as Partial<DrawSettings>;
 		const participants = normalizeParticipants(parsed.participants);
-		const lots = normalizeLots(parsed.lots);
+		const lots = normalizeLots(parsed.lots, participants.length);
 		const mode = parsed.mode && VALID_MODES.has(parsed.mode) ? parsed.mode : fallback.mode;
 		return {
 			mode,
@@ -33,14 +40,50 @@ export function loadDrawSettings(): DrawSettings {
 	}
 }
 
-/** 将抽签配置持久化到 localStorage。 */
+/** 将抽签配置持久化到 localStorage 并向同源其他标签页广播同步信号。 */
 export function saveDrawSettings(settings: DrawSettings): void {
 	if (typeof window === "undefined") return;
 	try {
 		window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+		if (typeof BroadcastChannel !== "undefined") {
+			const channel = new BroadcastChannel(SYNC_CHANNEL_NAME);
+			channel.postMessage({ type: "settings-updated" });
+			channel.close();
+		}
 	} catch {
-		// 隐私模式下写入可能抛错，忽略即可
+		// 隐私模式下写入或广播可能受限，静默降级
 	}
+}
+
+/**
+ * 订阅来自后台管理页（/admin/draw）或其他标签页的配置更新，实现无刷新实时同步。
+ */
+export function subscribeDrawSettings(onChange: (next: DrawSettings) => void): () => void {
+	if (typeof window === "undefined") return () => {};
+
+	const handleStorage = (event: StorageEvent) => {
+		if (event.key === STORAGE_KEY) {
+			onChange(loadDrawSettings());
+		}
+	};
+	window.addEventListener("storage", handleStorage);
+
+	let channel: BroadcastChannel | null = null;
+	if (typeof BroadcastChannel !== "undefined") {
+		try {
+			channel = new BroadcastChannel(SYNC_CHANNEL_NAME);
+			channel.onmessage = () => {
+				onChange(loadDrawSettings());
+			};
+		} catch {
+			channel = null;
+		}
+	}
+
+	return () => {
+		window.removeEventListener("storage", handleStorage);
+		channel?.close();
+	};
 }
 
 /** 按姓名、ID 或 1-based 序号解析参与成员 ID。 */
@@ -63,9 +106,9 @@ function matchParticipantId(
 }
 
 /**
- * 解析 URL 查询参数并叠加到基础配置中，便于提前通过短链悄悄预设名单与必中规则。
+ * 解析 URL 查询参数并叠加到基础配置中，便于跨设备悄悄预设人数、名单与必中规则。
  *
- * 支持参数：`mode`、`names`（逗号分隔）、`target`、`from`、`to`、`person`、`lot`（1..8）、`rig`（0/1）。
+ * 支持参数：`mode`、`count`、`names`、`lots`、`target`、`from`、`to`、`person`、`lot`、`rig`（0/1）。
  * 返回 `applied: true` 时调用方应立即使用 `history.replaceState` 擦除地址栏参数避免暴露。
  */
 export function applyUrlPreset(
@@ -73,45 +116,69 @@ export function applyUrlPreset(
 	search: string,
 ): { settings: DrawSettings; applied: boolean } {
 	const params = new URLSearchParams(search);
-	const relevantKeys = ["mode", "names", "lots", "target", "from", "to", "person", "lot", "rig"];
+	const relevantKeys = [
+		"mode",
+		"count",
+		"names",
+		"lots",
+		"target",
+		"from",
+		"to",
+		"person",
+		"lot",
+		"rig",
+	];
 	const hasAny = relevantKeys.some((key) => params.has(key));
 	if (!hasAny) {
 		return { settings: base, applied: false };
 	}
 
-	let participants = base.participants;
 	const namesParam = params.get("names");
-	if (namesParam) {
-		const split = namesParam
-			.split(/[,，\n]/)
-			.map((item) => item.trim())
-			.filter(Boolean);
-		if (split.length > 0) {
-			participants = normalizeParticipants(
-				participants.map((p, index) => ({
-					id: p.id,
-					name: split[index] ?? p.name,
-				})),
-			);
-		}
-	}
+	const splitNames = namesParam
+		? namesParam
+				.split(/[,，\n]/)
+				.map((item) => item.trim())
+				.filter(Boolean)
+		: [];
 
-	let lots = base.lots;
+	const countParam = params.get("count");
+	const parsedCount = countParam ? Number(countParam) : Number.NaN;
+	const targetCount = Number.isFinite(parsedCount)
+		? clampParticipantCount(parsedCount)
+		: splitNames.length >= MIN_PARTICIPANT_COUNT
+			? clampParticipantCount(splitNames.length)
+			: base.participants.length;
+
+	const baseResized = normalizeParticipants(base.participants, targetCount);
+	const participants =
+		splitNames.length > 0
+			? normalizeParticipants(
+					baseResized.map((p, index) => ({
+						id: p.id,
+						name: splitNames[index] ?? p.name,
+					})),
+					targetCount,
+				)
+			: baseResized;
+
 	const lotsParam = params.get("lots");
-	if (lotsParam) {
-		const split = lotsParam
-			.split(/[,，\n]/)
-			.map((item) => item.trim())
-			.filter(Boolean);
-		if (split.length > 0) {
-			lots = normalizeLots(
-				lots.map((l, index) => ({
-					...l,
-					label: split[index] ?? l.label,
-				})),
-			);
-		}
-	}
+	const splitLots = lotsParam
+		? lotsParam
+				.split(/[,，\n]/)
+				.map((item) => item.trim())
+				.filter(Boolean)
+		: [];
+	const baseLots = normalizeLots(base.lots, targetCount);
+	const lots =
+		splitLots.length > 0
+			? normalizeLots(
+					baseLots.map((l, index) => ({
+						...l,
+						label: splitLots[index] ?? l.label,
+					})),
+					targetCount,
+				)
+			: baseLots;
 
 	const rawMode = params.get("mode") as DrawMode | null;
 	let mode: DrawMode = rawMode && VALID_MODES.has(rawMode) ? rawMode : base.mode;
@@ -175,11 +242,15 @@ export function applyUrlPreset(
 	};
 }
 
-/** 生成用于悄悄提前配置的预设链接（包含当前名单、模式与暗箱规则）。 */
+/** 生成用于跨设备悄悄提前配置的预设链接（包含当前人数、名单、签文、模式与暗箱规则）。 */
 export function buildPresetShareUrl(origin: string, settings: DrawSettings): string {
 	const url = new URL("/draw", origin);
 	url.searchParams.set("mode", settings.mode);
+	url.searchParams.set("count", String(settings.participants.length));
 	url.searchParams.set("names", settings.participants.map((p) => p.name).join(","));
+	if (settings.mode === "flip") {
+		url.searchParams.set("lots", settings.lots.map((l) => l.label).join(","));
+	}
 	if (!settings.rig.enabled) {
 		url.searchParams.set("rig", "0");
 		return url.toString();

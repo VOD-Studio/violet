@@ -1,7 +1,13 @@
-/** 抽签固定人数。 */
-export const PARTICIPANT_COUNT = 8;
+/** 抽签最少参与人数。 */
+export const MIN_PARTICIPANT_COUNT = 2;
 
-/** 抽签模式：单人抽选、8 人互抽配对、8 张签轮流翻牌。 */
+/** 抽签最多参与人数。 */
+export const MAX_PARTICIPANT_COUNT = 24;
+
+/** 默认参与人数。 */
+export const DEFAULT_PARTICIPANT_COUNT = 8;
+
+/** 抽签模式：单人抽选、互抽配对、轮流翻牌。 */
 export type DrawMode = "single" | "pairing" | "flip";
 
 /** 单人抽选模式下暗箱的触发策略。 */
@@ -17,11 +23,11 @@ export interface Participant {
 export interface DrawLot {
 	id: string;
 	label: string;
-	/** 高亮展示（如特等奖 / 核心任务），仅作视觉区分。 */
+	/** 高亮展示（如焦点签 / 特别任务），仅作视觉区分。 */
 	accent: boolean;
 }
 
-/** 隐蔽规则配置（仅在后台面板或 URL 参数中可见）。 */
+/** 隐蔽规则配置（在后台菜单 /admin/draw、隐蔽面板或 URL 参数中配置）。 */
 export interface RigConfig {
 	enabled: boolean;
 	/** 抽选模式：指定必被抽中的成员 ID。 */
@@ -69,12 +75,12 @@ export interface PairingRevealRecord {
 
 /** 翻牌模式下的卡槽状态。 */
 export interface FlipSlot {
-	/** 卡槽序号（0..7）。 */
+	/** 卡槽序号（0..N-1）。 */
 	slotIndex: number;
 	/** 当前藏在该卡槽里的签文 ID（未翻开前可被隐蔽交换）。 */
 	lotId: string;
 	/** 翻开该卡槽的成员 ID，未翻开时为 null。 */
 	revealedById: string | null;
-	/** 翻开顺序（1..8），未翻开时为 null。 */
+	/** 翻开顺序（1..N），未翻开时为 null。 */
 	revealOrder: number | null;
 }

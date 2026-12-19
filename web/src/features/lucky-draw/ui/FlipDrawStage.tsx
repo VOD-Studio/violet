@@ -1,16 +1,15 @@
 import { Badge, Button, iconProps, Tag } from "@violet/ui";
 import { cn } from "cn";
 import { Check, ChevronDown, ChevronUp, RotateCcw, Sparkles } from "lucide-react";
-import { motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 import type { DrawLot, FlipSlot, Participant } from "../model/types";
 
 export interface FlipDrawStageProps {
-	/** 固定 8 位参与成员。 */
+	/** 参与成员列表（2..24 人）。 */
 	participants: readonly Participant[];
-	/** 全部 8 条签文定义。 */
+	/** 与人数对应的全部签文定义。 */
 	lots: readonly DrawLot[];
-	/** 8 个卡槽的当前状态。 */
+	/** 卡槽当前状态。 */
 	deck: readonly FlipSlot[];
 	/** 当前成员点击指定卡槽执行翻牌。 */
 	onFlip: (slotIndex: number, personId: string) => void;
@@ -18,8 +17,15 @@ export interface FlipDrawStageProps {
 	onReset: () => void;
 }
 
+function getCardGridClass(count: number): string {
+	if (count <= 2) return "grid-cols-2";
+	if (count <= 3 || count === 5 || count === 6) return "grid-cols-2 sm:grid-cols-3";
+	if (count <= 12) return "grid-cols-2 sm:grid-cols-4";
+	return "grid-cols-2 sm:grid-cols-4 md:grid-cols-6";
+}
+
 /**
- * 模式三（8 张签轮流翻牌）主舞台：8 张扣盖卡牌任意点选翻开，下方可查看透明签文池。
+ * 模式三（轮流翻牌）主舞台：固定单卡尺寸与底部工具栏占位，消除翻牌引发的布局抖动。
  */
 export function FlipDrawStage({ participants, lots, deck, onFlip, onReset }: FlipDrawStageProps) {
 	const lotMap = useMemo(() => new Map(lots.map((l) => [l.id, l])), [lots]);
@@ -64,10 +70,12 @@ export function FlipDrawStage({ participants, lots, deck, onFlip, onReset }: Fli
 		<div className="flex flex-col gap-6">
 			{/* 当前翻牌者与成员进度 */}
 			<div className="rounded-2xl border border-border/80 bg-card/70 p-4">
-				<div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+				<div className="mb-3 flex min-h-7 flex-wrap items-center justify-between gap-2">
 					<div className="flex items-center gap-2 text-sm">
 						{allRevealed ? (
-							<span className="font-medium text-foreground">全部 8 张签已翻开</span>
+							<span className="font-medium text-foreground">
+								全部 {participants.length} 张签已翻开
+							</span>
 						) : (
 							<>
 								<span className="text-muted-foreground">请</span>
@@ -93,7 +101,7 @@ export function FlipDrawStage({ participants, lots, deck, onFlip, onReset }: Fli
 								disabled={done}
 								onClick={() => setCurrentPersonId(person.id)}
 								className={cn(
-									"flex items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+									"flex h-9 items-center justify-between gap-2 rounded-xl border px-3 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
 									isCurrent
 										? "border-primary bg-primary/10 font-medium text-primary"
 										: done
@@ -102,19 +110,21 @@ export function FlipDrawStage({ participants, lots, deck, onFlip, onReset }: Fli
 								)}
 							>
 								<span className="truncate">{person.name}</span>
-								{done ? (
-									<Check {...iconProps(14, "shrink-0 text-success")} />
-								) : isCurrent ? (
-									<span className="size-1.5 shrink-0 rounded-full bg-primary" />
-								) : null}
+								<span className="flex size-4 shrink-0 items-center justify-center">
+									{done ? (
+										<Check {...iconProps(14, "text-success")} />
+									) : isCurrent ? (
+										<span className="size-1.5 rounded-full bg-primary" />
+									) : null}
+								</span>
 							</button>
 						);
 					})}
 				</div>
 			</div>
 
-			{/* 8 张翻牌网格 */}
-			<div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+			{/* 翻牌网格：每张卡牌严格固定高度 h-36，翻开前后尺寸不变 */}
+			<div className={cn("grid gap-3 sm:gap-4", getCardGridClass(deck.length))}>
 				{deck.map((slot) => {
 					const isRevealed = slot.revealedById !== null;
 					const lot = lotMap.get(slot.lotId);
@@ -124,15 +134,13 @@ export function FlipDrawStage({ participants, lots, deck, onFlip, onReset }: Fli
 					const isAccent = isRevealed && Boolean(lot?.accent);
 
 					return (
-						<motion.button
+						<button
 							key={slot.slotIndex}
 							type="button"
 							disabled={isRevealed || allRevealed}
-							whileHover={!isRevealed && !allRevealed ? { y: -3 } : undefined}
-							whileTap={!isRevealed && !allRevealed ? { scale: 0.98 } : undefined}
 							onClick={() => handleCardClick(slot.slotIndex)}
 							className={cn(
-								"group relative flex min-h-36 flex-col justify-between rounded-2xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+								"group relative flex h-36 flex-col justify-between rounded-2xl border p-4 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
 								isRevealed
 									? isAccent
 										? "border-primary bg-primary/10 shadow-soft ring-1 ring-primary/30"
@@ -141,48 +149,44 @@ export function FlipDrawStage({ participants, lots, deck, onFlip, onReset }: Fli
 							)}
 						>
 							{isRevealed ? (
-								<motion.div
-									initial={{ opacity: 0, rotateY: -70 }}
-									animate={{ opacity: 1, rotateY: 0 }}
-									transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-									className="flex h-full flex-col justify-between gap-3"
-								>
-									<div className="flex items-center justify-between gap-1">
-										<span className="font-mono text-muted-foreground text-xs">
+								<div className="flex h-full w-full flex-col justify-between gap-2">
+									<div className="flex h-5 items-center justify-between gap-1">
+										<span className="font-mono text-muted-foreground text-xs tabular-nums">
 											#{String(slot.slotIndex + 1).padStart(2, "0")}
 										</span>
 										{isAccent ? <Badge tone="accent">焦点签</Badge> : null}
 									</div>
 									<p
 										className={cn(
-											"font-semibold text-base leading-snug tracking-tight sm:text-lg",
+											"line-clamp-2 font-semibold text-base leading-snug tracking-tight",
 											isAccent ? "text-primary" : "text-foreground",
 										)}
+										title={lot?.label}
 									>
 										{lot?.label ?? "—"}
 									</p>
 									<p className="truncate text-muted-foreground text-xs">
 										{owner?.name ?? "—"}
 									</p>
-								</motion.div>
+								</div>
 							) : (
-								<div className="flex h-full flex-col items-center justify-center gap-2 text-center">
+								<div className="flex h-full w-full flex-col items-center justify-center gap-2 text-center">
 									<div className="flex size-10 items-center justify-center rounded-full border border-border/80 bg-background text-muted-foreground transition-colors group-hover:border-primary-hover group-hover:text-primary">
 										<Sparkles {...iconProps(16)} />
 									</div>
-									<span className="font-mono font-medium text-muted-foreground text-xs tracking-wider">
+									<span className="font-mono font-medium text-muted-foreground text-xs tracking-wider tabular-nums">
 										SIGN {String(slot.slotIndex + 1).padStart(2, "0")}
 									</span>
 								</div>
 							)}
-						</motion.button>
+						</button>
 					);
 				})}
 			</div>
 
-			{/* 底部操作与签池透明预览 */}
+			{/* 底部操作与签池透明预览：操作按钮常驻占位不漂移 */}
 			<div className="flex flex-col gap-3">
-				<div className="flex flex-wrap items-center justify-between gap-3">
+				<div className="flex h-9 items-center justify-between gap-3">
 					<button
 						type="button"
 						onClick={() => setShowPoolPreview((prev) => !prev)}
@@ -193,19 +197,20 @@ export function FlipDrawStage({ participants, lots, deck, onFlip, onReset }: Fli
 						) : (
 							<ChevronDown {...iconProps(14)} />
 						)}
-						{showPoolPreview ? "收起本轮 8 条签文" : "查看本轮 8 条签文池"}
+						{showPoolPreview
+							? `收起本轮 ${lots.length} 条签文`
+							: `查看本轮 ${lots.length} 条签文池`}
 					</button>
-					{revealedCount > 0 ? (
-						<Button
-							variant="outline"
-							size="sm"
-							className="rounded-full"
-							leftIcon={<RotateCcw {...iconProps(14)} />}
-							onClick={onReset}
-						>
-							重新洗牌
-						</Button>
-					) : null}
+					<Button
+						variant="outline"
+						size="sm"
+						className="rounded-full"
+						disabled={revealedCount === 0}
+						leftIcon={<RotateCcw {...iconProps(14)} />}
+						onClick={onReset}
+					>
+						重新洗牌
+					</Button>
 				</div>
 
 				{showPoolPreview ? (

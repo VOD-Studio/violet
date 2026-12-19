@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
 	buildRollSequence,
+	clampParticipantCount,
 	createDefaultSettings,
 	createFlipDeck,
 	generatePairingPlan,
+	resizeDrawSettings,
 	resolveSingleDrawWinner,
 	revealFlipSlot,
 	sanitizeRigConfig,
@@ -20,19 +22,46 @@ function createSeededRng(seed: number) {
 }
 
 describe("lucky-draw engine", () => {
+	it("resizeDrawSettings 支持 2..24 人动态扩缩容并保留既有名字与有效暗箱引用", () => {
+		const initial = createDefaultSettings(8);
+		initial.participants[0].name = "张三";
+		initial.participants[1].name = "李四";
+		initial.rig.enabled = true;
+		initial.rig.singleTargetId = "p-8";
+
+		// 扩容至 12 人：前两位姓名保留，签文同步扩展至 12 条
+		const grown = resizeDrawSettings(initial, 12);
+		expect(grown.participants).toHaveLength(12);
+		expect(grown.lots).toHaveLength(12);
+		expect(grown.participants[0].name).toBe("张三");
+		expect(grown.participants[1].name).toBe("李四");
+		expect(grown.rig.singleTargetId).toBe("p-8");
+
+		// 缩容至 4 人：越界的 p-8 自动安全回落至合法成员 ID
+		const shrunk = resizeDrawSettings(grown, 4);
+		expect(shrunk.participants).toHaveLength(4);
+		expect(shrunk.lots).toHaveLength(4);
+		expect(shrunk.participants[0].name).toBe("张三");
+		expect(shrunk.rig.singleTargetId).toBe("p-1");
+
+		// 上下限钳制
+		expect(clampParticipantCount(1)).toBe(2);
+		expect(clampParticipantCount(100)).toBe(24);
+	});
+
 	it("single mode: 暗箱开启且触发条件满足时必中目标成员", () => {
-		const settings = createDefaultSettings();
+		const settings = createDefaultSettings(10);
 		const ids = settings.participants.map((p) => p.id);
 		const rng = createSeededRng(42);
 
 		const rigAlways = {
 			...settings.rig,
 			enabled: true,
-			singleTargetId: "p-5",
+			singleTargetId: "p-9",
 			singleTrigger: "always" as const,
 		};
 		for (let round = 1; round <= 20; round++) {
-			expect(resolveSingleDrawWinner(ids, round, rigAlways, rng)).toBe("p-5");
+			expect(resolveSingleDrawWinner(ids, round, rigAlways, rng)).toBe("p-9");
 		}
 
 		// 指定仅在第 2 轮触发
@@ -41,55 +70,58 @@ describe("lucky-draw engine", () => {
 			singleTrigger: "round" as const,
 			singleTriggerRound: 2,
 		};
-		expect(resolveSingleDrawWinner(ids, 2, rigRound2, rng)).toBe("p-5");
+		expect(resolveSingleDrawWinner(ids, 2, rigRound2, rng)).toBe("p-9");
 
 		// 目标已不在候选池时安全回退到剩余候选人
-		const withoutTarget = ids.filter((id) => id !== "p-5");
+		const withoutTarget = ids.filter((id) => id !== "p-9");
 		const fallbackWinner = resolveSingleDrawWinner(withoutTarget, 1, rigAlways, rng);
 		expect(withoutTarget).toContain(fallbackWinner);
 	});
 
-	it("single mode: buildRollSequence 最后一步精确落点在目标成员", () => {
-		const ids = ["p-1", "p-2", "p-3", "p-4", "p-5", "p-6", "p-7", "p-8"];
-		for (let start = 0; start < ids.length; start++) {
-			for (let targetIdx = 0; targetIdx < ids.length; targetIdx++) {
-				const seq = buildRollSequence(ids, ids[targetIdx], start, 24);
-				expect(seq.length).toBeGreaterThanOrEqual(24);
+	it("single mode: buildRollSequence 对不同人数均精确落点且无跳格", () => {
+		for (const count of [2, 5, 8, 16]) {
+			const ids = Array.from({ length: count }, (_, i) => `p-${i + 1}`);
+			for (let start = 0; start < count; start++) {
+				const targetIdx = (start + 1) % count;
+				const seq = buildRollSequence(ids, ids[targetIdx], start, 20);
+				expect(seq.length).toBeGreaterThanOrEqual(Math.max(20, count * 2));
 				expect(seq[seq.length - 1]).toBe(targetIdx);
-				// 相邻每步都严格按顺时针递进 1 格，避免跳格穿帮
 				for (let i = 1; i < seq.length; i++) {
-					expect(seq[i]).toBe((seq[i - 1] + 1) % ids.length);
+					expect(seq[i]).toBe((seq[i - 1] + 1) % count);
 				}
 			}
 		}
 	});
 
-	it("pairing mode: 指定 A 必抽到 B 且其余 7 人始终构成合法无自环双射", () => {
-		const settings = createDefaultSettings();
-		const ids = settings.participants.map((p) => p.id);
-		const rig = {
-			...settings.rig,
-			enabled: true,
-			pairFromId: "p-3",
-			pairToId: "p-7",
-		};
+	it("pairing mode: 在 2..24 任意人数下指定 A 必抽到 B 且全员无自环双射", () => {
 		const rng = createSeededRng(2026);
 
-		for (let trial = 0; trial < 200; trial++) {
-			const plan = generatePairingPlan(ids, rig, {}, rng);
-			expect(Object.keys(plan)).toHaveLength(8);
-			expect(plan["p-3"]).toBe("p-7");
+		for (const count of [2, 3, 5, 8, 12, 20, 24]) {
+			const settings = createDefaultSettings(count);
+			const ids = settings.participants.map((p) => p.id);
+			const fromId = ids[0];
+			const toId = ids[count - 1];
+			const rig = {
+				...settings.rig,
+				enabled: true,
+				pairFromId: fromId,
+				pairToId: toId,
+			};
 
-			const values = Object.values(plan);
-			expect(new Set(values).size).toBe(8);
-			for (const id of ids) {
-				expect(plan[id]).not.toBe(id);
+			for (let trial = 0; trial < 30; trial++) {
+				const plan = generatePairingPlan(ids, rig, {}, rng);
+				expect(Object.keys(plan)).toHaveLength(count);
+				expect(plan[fromId]).toBe(toId);
+				expect(new Set(Object.values(plan)).size).toBe(count);
+				for (const id of ids) {
+					expect(plan[id]).not.toBe(id);
+				}
 			}
 		}
 	});
 
 	it("pairing mode: 保留中途已揭晓记录后仍能合法完成剩余配对", () => {
-		const settings = createDefaultSettings();
+		const settings = createDefaultSettings(8);
 		const ids = settings.participants.map((p) => p.id);
 		const rig = {
 			...settings.rig,
@@ -109,40 +141,41 @@ describe("lucky-draw engine", () => {
 		}
 	});
 
-	it("flip mode: 无论翻牌顺序和点击位置如何，指定人必中目标签且签池严格 1:1 守恒", () => {
-		const settings = createDefaultSettings();
-		const ids = settings.participants.map((p) => p.id);
-		const lotIds = settings.lots.map((l) => l.id).sort();
-		const rig = {
-			...settings.rig,
-			enabled: true,
-			flipPersonId: "p-4",
-			flipLotId: "lot-1",
-		};
+	it("flip mode: 任意人数下指定人必中目标签且签池严格 1:1 守恒", () => {
 		const rng = createSeededRng(777);
 
-		for (let trial = 0; trial < 100; trial++) {
-			let deck = createFlipDeck(settings.lots, rng);
-			// 每次用不同的人员顺序与任意点击卡槽
-			const order = [...ids].sort(() => rng() - 0.5);
-			for (const personId of order) {
-				const unrevealed = deck
-					.filter((slot) => slot.revealedById === null)
-					.map((slot) => slot.slotIndex);
-				const pick = unrevealed[Math.floor(rng() * unrevealed.length)];
-				deck = revealFlipSlot(deck, pick, personId, rig, rng);
-			}
+		for (const count of [4, 8, 12]) {
+			const settings = createDefaultSettings(count);
+			const ids = settings.participants.map((p) => p.id);
+			const lotIds = settings.lots.map((l) => l.id).sort();
+			const rig = {
+				...settings.rig,
+				enabled: true,
+				flipPersonId: ids[Math.floor(count / 2)],
+				flipLotId: "lot-1",
+			};
 
-			const targetSlot = deck.find((slot) => slot.revealedById === "p-4");
-			expect(targetSlot?.lotId).toBe("lot-1");
-			// 8 张签文全量守恒，无重复无丢失
-			expect(deck.map((slot) => slot.lotId).sort()).toEqual(lotIds);
-			expect(new Set(deck.map((slot) => slot.revealedById)).size).toBe(8);
+			for (let trial = 0; trial < 30; trial++) {
+				let deck = createFlipDeck(settings.lots, rng);
+				const order = [...ids].sort(() => rng() - 0.5);
+				for (const personId of order) {
+					const unrevealed = deck
+						.filter((slot) => slot.revealedById === null)
+						.map((slot) => slot.slotIndex);
+					const pick = unrevealed[Math.floor(rng() * unrevealed.length)];
+					deck = revealFlipSlot(deck, pick, personId, rig, rng);
+				}
+
+				const targetSlot = deck.find((slot) => slot.revealedById === rig.flipPersonId);
+				expect(targetSlot?.lotId).toBe("lot-1");
+				expect(deck.map((slot) => slot.lotId).sort()).toEqual(lotIds);
+				expect(new Set(deck.map((slot) => slot.revealedById)).size).toBe(count);
+			}
 		}
 	});
 
 	it("sanitizeRigConfig 自动修正互抽同人或越界 ID", () => {
-		const settings = createDefaultSettings();
+		const settings = createDefaultSettings(6);
 		const sanitized = sanitizeRigConfig(
 			{
 				enabled: true,
@@ -157,26 +190,28 @@ describe("lucky-draw engine", () => {
 		expect(sanitized.singleTargetId).toBe("p-1");
 		expect(sanitized.pairFromId).toBe("p-2");
 		expect(sanitized.pairToId).not.toBe("p-2");
-		expect(sanitized.singleTriggerRound).toBe(8);
+		expect(sanitized.singleTriggerRound).toBe(6);
 	});
 
-	it("applyUrlPreset 与 buildPresetShareUrl 互逆并支持按名字/序号解析", () => {
-		const base = createDefaultSettings();
+	it("applyUrlPreset 与 buildPresetShareUrl 支持动态人数并互逆还原", () => {
+		const base = createDefaultSettings(8);
 		const { settings, applied } = applyUrlPreset(
 			base,
-			"?mode=pairing&names=小明,小红,小刚,小美,阿强,阿珍,大伟,小芳&from=阿强&to=小红",
+			"?mode=pairing&names=小明,小红,小刚,小美,阿强,阿珍&from=阿强&to=小红",
 		);
 		expect(applied).toBe(true);
 		expect(settings.mode).toBe("pairing");
+		expect(settings.participants).toHaveLength(6);
+		expect(settings.lots).toHaveLength(6);
 		expect(settings.participants[4].name).toBe("阿强");
-		expect(settings.participants[1].name).toBe("小红");
 		expect(settings.rig.enabled).toBe(true);
 		expect(settings.rig.pairFromId).toBe("p-5");
 		expect(settings.rig.pairToId).toBe("p-2");
 
 		const shareUrl = buildPresetShareUrl("https://blog.example.com", settings);
 		const parsedUrl = new URL(shareUrl);
-		const roundTrip = applyUrlPreset(createDefaultSettings(), parsedUrl.search);
+		const roundTrip = applyUrlPreset(createDefaultSettings(8), parsedUrl.search);
+		expect(roundTrip.settings.participants).toHaveLength(6);
 		expect(roundTrip.settings.mode).toBe("pairing");
 		expect(roundTrip.settings.rig.enabled).toBe(true);
 		expect(roundTrip.settings.rig.pairFromId).toBe("p-5");

@@ -1,13 +1,12 @@
 import { Badge, Button, iconProps } from "@violet/ui";
 import { cn } from "cn";
 import { RotateCcw, Sparkles, Trophy } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buildRollSequence, resolveSingleDrawWinner } from "../model/engine";
 import type { Participant, RigConfig, SingleDrawRecord } from "../model/types";
 
 export interface SingleDrawStageProps {
-	/** 固定 8 位参与成员。 */
+	/** 参与成员列表（2..24 人）。 */
 	participants: readonly Participant[];
 	/** 是否允许同一成员在多轮中被重复抽中。 */
 	allowRepeat: boolean;
@@ -21,8 +20,15 @@ export interface SingleDrawStageProps {
 	onReset: () => void;
 }
 
+function getParticipantGridClass(count: number): string {
+	if (count <= 2) return "grid-cols-2";
+	if (count <= 3 || count === 5 || count === 6) return "grid-cols-2 sm:grid-cols-3";
+	if (count <= 12) return "grid-cols-2 sm:grid-cols-4";
+	return "grid-cols-2 sm:grid-cols-4 md:grid-cols-6";
+}
+
 /**
- * 模式一（8 人抽选 1 人）主舞台：跑马灯平滑减速停在最终胜出者卡片上。
+ * 模式一（抽选 1 人）主舞台：固定高度容器消除布局抖动，跑马灯平滑减速停在胜出者卡片。
  */
 export function SingleDrawStage({
 	participants,
@@ -52,7 +58,7 @@ export function SingleDrawStage({
 		};
 	}, []);
 
-	// 外部触发重置时同步清理舞台高亮与当前揭晓态
+	// 外部重置或名单人数变更时同步清理舞台高亮与当前揭晓态
 	useEffect(() => {
 		if (history.length === 0 && !isRolling) {
 			setActiveIndex(null);
@@ -71,7 +77,7 @@ export function SingleDrawStage({
 		);
 		const orderedIds = participants.map((p) => p.id);
 		const startIndex = activeIndex ?? Math.floor(Math.random() * orderedIds.length);
-		const sequence = buildRollSequence(orderedIds, winnerId, startIndex, 24);
+		const sequence = buildRollSequence(orderedIds, winnerId, startIndex, 20);
 		if (sequence.length === 0) return;
 
 		setIsRolling(true);
@@ -99,10 +105,13 @@ export function SingleDrawStage({
 				return;
 			}
 
-			// 前段明快滚动，后 45% 按三次方缓减速营造临近停牌的悬念感
+			// 前段明快滚动，后 45% 缓减速停牌；人数较多时适度提速控制总时长
+			const baseDelay = participants.length > 12 ? 42 : 56;
 			const progress = step / sequence.length;
 			const delay =
-				progress < 0.55 ? 58 : Math.round(58 + ((progress - 0.55) / 0.45) ** 2.6 * 290);
+				progress < 0.55
+					? baseDelay
+					: Math.round(baseDelay + ((progress - 0.55) / 0.45) ** 2.6 * 270);
 			timerRef.current = window.setTimeout(tick, delay);
 		};
 
@@ -122,48 +131,44 @@ export function SingleDrawStage({
 
 	return (
 		<div className="flex flex-col gap-6">
-			{/* 揭晓结果横幅 */}
-			<AnimatePresence mode="wait">
+			{/* 固定高度结果横幅：空闲 / 抽签中 / 揭晓态容器尺寸完全一致，零高度抖动 */}
+			<div
+				className={cn(
+					"flex h-28 flex-col items-center justify-center gap-1.5 rounded-2xl border px-6 text-center transition-colors duration-200",
+					latestWinner
+						? "border-primary/35 bg-primary/5 shadow-soft"
+						: "border-border/80 bg-card/60",
+				)}
+			>
 				{latestWinner ? (
-					<motion.div
-						key={`winner-${latestWinner.round}-${latestWinner.winnerId}`}
-						initial={{ opacity: 0, y: 10, scale: 0.98 }}
-						animate={{ opacity: 1, y: 0, scale: 1 }}
-						exit={{ opacity: 0, y: -6 }}
-						transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-						className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-primary/30 bg-primary/5 px-6 py-5 text-center shadow-soft"
-					>
-						<div className="inline-flex items-center gap-1.5 rounded-full bg-primary/12 px-3 py-1 font-medium text-primary text-xs">
+					<>
+						<div className="inline-flex h-6 items-center gap-1.5 rounded-full bg-primary/12 px-3 font-medium text-primary text-xs">
 							<Trophy {...iconProps(14)} />第 {latestWinner.round} 轮抽签结果
 						</div>
-						<p className="font-semibold text-3xl text-foreground tracking-tight sm:text-4xl">
+						<p className="max-w-full truncate font-semibold text-3xl text-foreground tracking-tight sm:text-4xl">
 							{latestWinner.winnerName}
 						</p>
-					</motion.div>
+					</>
 				) : (
-					<motion.div
-						key="idle-banner"
-						initial={{ opacity: 0 }}
-						animate={{ opacity: 1 }}
-						exit={{ opacity: 0 }}
-						className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-border/80 bg-card/60 px-6 py-5 text-center"
-					>
+					<>
 						<p className="font-medium text-foreground text-sm">
 							{isRolling
 								? "正在随机抽取中..."
 								: isPoolExhausted
-									? "8 位成员均已抽完，可点击重新开始"
-									: "点击下方按钮，从 8 位成员中随机抽选 1 位"}
+									? `全部 ${participants.length} 位成员均已抽完，可点击清空记录重新开始`
+									: `点击下方按钮，从 ${participants.length} 位成员中随机抽选 1 位`}
 						</p>
-						<p className="text-muted-foreground text-xs">
+						<p className="font-mono text-muted-foreground text-xs tabular-nums">
 							当前候选池 {eligibleParticipants.length} / {participants.length} 人
 						</p>
-					</motion.div>
+					</>
 				)}
-			</AnimatePresence>
+			</div>
 
-			{/* 8 人成员网格 */}
-			<div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+			{/* 成员网格：固定单卡高度与顶部状态槽位，杜绝行高跳动 */}
+			<div
+				className={cn("grid gap-3 sm:gap-4", getParticipantGridClass(participants.length))}
+			>
 				{participants.map((person, index) => {
 					const isHighlighted = activeIndex === index;
 					const isCurrentWinner =
@@ -171,24 +176,20 @@ export function SingleDrawStage({
 					const isConsumed = !allowRepeat && drawnIds.has(person.id) && !isCurrentWinner;
 
 					return (
-						<motion.div
+						<div
 							key={person.id}
-							animate={{
-								scale: isCurrentWinner ? 1.03 : isHighlighted ? 1.015 : 1,
-							}}
-							transition={{ duration: 0.14 }}
 							className={cn(
-								"relative flex min-h-26 flex-col justify-between rounded-2xl border p-4 transition-colors duration-150",
+								"relative flex h-24 flex-col justify-between rounded-2xl border p-4 transition-colors duration-150",
 								isCurrentWinner
 									? "border-primary bg-primary/10 shadow-soft ring-2 ring-primary/35"
 									: isHighlighted
-										? "border-primary/70 bg-selected shadow-soft"
+										? "border-primary bg-selected shadow-soft"
 										: isConsumed
 											? "border-border/50 bg-muted/40 opacity-55"
 											: "border-border/80 bg-card",
 							)}
 						>
-							<div className="flex items-center justify-between gap-2">
+							<div className="flex h-5 items-center justify-between gap-2">
 								<span
 									className={cn(
 										"font-mono text-xs tabular-nums",
@@ -205,24 +206,24 @@ export function SingleDrawStage({
 							</div>
 							<p
 								className={cn(
-									"truncate font-semibold text-base tracking-tight sm:text-lg",
+									"truncate font-semibold text-base tracking-tight",
 									isCurrentWinner ? "text-primary" : "text-foreground",
 								)}
 								title={person.name}
 							>
 								{person.name}
 							</p>
-						</motion.div>
+						</div>
 					);
 				})}
 			</div>
 
-			{/* 主操作按钮 */}
-			<div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+			{/* 固定宽度主按钮：不动态增减相邻按钮，避免居中横移 */}
+			<div className="flex items-center justify-center pt-1">
 				<Button
 					variant="primary"
 					size="lg"
-					className="min-w-48 rounded-full"
+					className="w-52 rounded-full"
 					disabled={isRolling || isPoolExhausted}
 					loading={isRolling}
 					loadingText="抽签中..."
@@ -231,29 +232,30 @@ export function SingleDrawStage({
 				>
 					{history.length === 0 ? "开始抽签" : "再抽一次"}
 				</Button>
-				{history.length > 0 ? (
-					<Button
-						variant="ghost"
-						size="lg"
-						className="rounded-full"
-						disabled={isRolling}
-						leftIcon={<RotateCcw {...iconProps(16)} />}
-						onClick={handleReset}
-					>
-						清空记录
-					</Button>
-				) : null}
 			</div>
 
-			{/* 简洁历史记录 */}
-			{history.length > 0 ? (
-				<div className="rounded-2xl border border-border/70 bg-card/60 p-4">
-					<div className="mb-3 flex items-center justify-between">
+			{/* 常驻抽签记录卡片：从 0 轮到 N 轮始终占位，避免突然撑开布局 */}
+			<div className="min-h-24 rounded-2xl border border-border/70 bg-card/60 p-4">
+				<div className="mb-3 flex h-7 items-center justify-between gap-2">
+					<div className="flex items-center gap-2">
 						<span className="font-medium text-muted-foreground text-xs">抽签记录</span>
 						<span className="font-mono text-muted-foreground text-xs tabular-nums">
 							共 {history.length} 轮
 						</span>
 					</div>
+					<Button
+						variant="ghost"
+						size="sm"
+						disabled={isRolling || history.length === 0}
+						leftIcon={<RotateCcw {...iconProps(14)} />}
+						onClick={handleReset}
+					>
+						清空记录
+					</Button>
+				</div>
+				{history.length === 0 ? (
+					<p className="text-muted-foreground text-xs">暂无抽签记录</p>
+				) : (
 					<div className="flex flex-wrap gap-2">
 						{history.map((item) => (
 							<span
@@ -267,8 +269,8 @@ export function SingleDrawStage({
 							</span>
 						))}
 					</div>
-				</div>
-			) : null}
+				)}
+			</div>
 		</div>
 	);
 }

@@ -19,15 +19,16 @@ import {
 	SheetTitle,
 	Switch,
 } from "@violet/ui";
-import { ArrowRight, Check, Copy, ShieldCheck, ShieldOff } from "lucide-react";
+import { ArrowRight, Check, Copy, Minus, Plus, ShieldCheck, ShieldOff } from "lucide-react";
 import { useMemo, useState } from "react";
-import { sanitizeRigConfig } from "../model/engine";
+import { resizeDrawSettings, sanitizeRigConfig } from "../model/engine";
 import { buildPresetShareUrl } from "../model/storage";
 import {
 	type DrawLot,
 	type DrawMode,
 	type DrawSettings,
-	PARTICIPANT_COUNT,
+	MAX_PARTICIPANT_COUNT,
+	MIN_PARTICIPANT_COUNT,
 	type RigConfig,
 	type SingleRigTrigger,
 } from "../model/types";
@@ -53,7 +54,7 @@ const TRIGGER_SEGMENTS: { value: SingleRigTrigger; label: string }[] = [
 ];
 
 /**
- * 隐蔽后台规则面板：由连点标题 5 次或快捷键 Shift+Alt+D 唤起，前端常规界面无任何入口。
+ * 现场隐蔽规则面板：由连点标题 5 次或快捷键 Shift+Alt+D 唤起，与 /admin/draw 后台配置互通。
  */
 export function SecretConsoleSheet({
 	open,
@@ -81,6 +82,11 @@ export function SecretConsoleSheet({
 	const handleModeChange = (nextMode: DrawMode) => {
 		if (nextMode === settings.mode) return;
 		onUpdateSettings({ ...settings, mode: nextMode }, true);
+	};
+
+	const handleResizeCount = (nextCount: number) => {
+		const resized = resizeDrawSettings(settings, nextCount);
+		onUpdateSettings(resized, true);
 	};
 
 	const handleUpdateLot = (index: number, patch: Partial<DrawLot>) => {
@@ -127,27 +133,55 @@ export function SecretConsoleSheet({
 						</Badge>
 					</div>
 					<SheetDescription>
-						仅通过连点标题 5 次或 Shift + Alt + D 打开，页面不会展示任何入口。
+						与博客后台「互动 → 抽签」实时同步；现场可通过连点标题 5 次或 Shift + Alt + D
+						快捷微调。
 					</SheetDescription>
 				</SheetHeader>
 
 				<SheetBody className="flex flex-col gap-5 px-1 py-1">
-					{/* 抽签模式选择 */}
-					<section className="flex flex-col gap-2">
-						<span className="font-medium text-foreground text-sm">当前抽签模式</span>
+					{/* 抽签模式与人数 */}
+					<section className="flex flex-col gap-3">
+						<span className="font-medium text-foreground text-sm">抽签模式与人数</span>
 						<Segmented
 							value={settings.mode}
 							onValueChange={handleModeChange}
 							segments={MODE_SEGMENTS}
 							block
 						/>
-						<p className="text-muted-foreground text-xs">
-							{settings.mode === "single"
-								? "从 8 位成员中随机抽取 1 人，跑马灯减速精准停在目标位。"
-								: settings.mode === "pairing"
-									? "8 人轮流抽取另一人且保证不抽自己，后台自动维持无自环错排。"
-									: "8 张扣盖牌任意翻开，目标人点击任意卡槽都会静默换出目标签。"}
-						</p>
+						<div className="flex items-center justify-between gap-3 rounded-xl border border-border/70 px-3.5 py-2">
+							<span className="font-medium text-foreground text-xs">
+								参与人数（{MIN_PARTICIPANT_COUNT} ~ {MAX_PARTICIPANT_COUNT}）
+							</span>
+							<div className="inline-flex items-center gap-1.5">
+								<Button
+									variant="outline"
+									size="sm"
+									iconOnly
+									aria-label="减少参与人数"
+									disabled={settings.participants.length <= MIN_PARTICIPANT_COUNT}
+									onClick={() =>
+										handleResizeCount(settings.participants.length - 1)
+									}
+								>
+									<Minus {...iconProps(14)} />
+								</Button>
+								<span className="w-8 text-center font-mono font-semibold text-foreground text-sm tabular-nums">
+									{settings.participants.length}
+								</span>
+								<Button
+									variant="outline"
+									size="sm"
+									iconOnly
+									aria-label="增加参与人数"
+									disabled={settings.participants.length >= MAX_PARTICIPANT_COUNT}
+									onClick={() =>
+										handleResizeCount(settings.participants.length + 1)
+									}
+								>
+									<Plus {...iconProps(14)} />
+								</Button>
+							</div>
+						</div>
 					</section>
 
 					<Separator />
@@ -225,17 +259,14 @@ export function SecretConsoleSheet({
 											<SelectValue />
 										</SelectTrigger>
 										<SelectContent>
-											{Array.from(
-												{ length: PARTICIPANT_COUNT },
-												(_, index) => (
-													<SelectItem
-														key={index + 1}
-														value={String(index + 1)}
-													>
-														第 {index + 1} 轮必中
-													</SelectItem>
-												),
-											)}
+											{settings.participants.map((person, index) => (
+												<SelectItem
+													key={person.id}
+													value={String(index + 1)}
+												>
+													第 {index + 1} 轮必中
+												</SelectItem>
+											))}
 										</SelectContent>
 									</Select>
 								</div>
@@ -309,7 +340,6 @@ export function SecretConsoleSheet({
 								</div>
 							</div>
 
-							{/* 本轮后台完整配对预览 */}
 							<div className="rounded-xl border border-border/70 bg-muted/30 p-3">
 								<p className="mb-2 font-medium text-muted-foreground text-xs">
 									当前本轮完整错排速览（仅后台可见）
@@ -401,12 +431,12 @@ export function SecretConsoleSheet({
 
 							<div className="flex flex-col gap-2">
 								<span className="font-medium text-foreground text-xs">
-									快捷调整 8 条签文
+									快捷调整 {settings.lots.length} 条签文
 								</span>
 								<div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
 									{settings.lots.map((lot, index) => (
 										<div key={lot.id} className="flex items-center gap-2">
-											<span className="w-5 shrink-0 font-mono text-muted-foreground text-xs">
+											<span className="w-6 shrink-0 font-mono text-muted-foreground text-xs tabular-nums">
 												#{index + 1}
 											</span>
 											<Input
@@ -431,10 +461,10 @@ export function SecretConsoleSheet({
 					{/* 预设短链生成 */}
 					<section className="flex flex-col gap-2">
 						<span className="font-medium text-foreground text-sm">
-							预设短链（打开自动抹除参数）
+							跨设备预设链接（打开自动洗白地址栏）
 						</span>
 						<p className="text-muted-foreground text-xs">
-							可提前在自己设备上配好并复制链接，现场打开后地址栏会立即还原为纯净的
+							发到手机或其他电脑打开后自动同步人数、名单与必中规则，地址栏随即还原为
 							/draw。
 						</p>
 						<Button

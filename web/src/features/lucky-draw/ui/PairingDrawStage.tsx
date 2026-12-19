@@ -1,12 +1,11 @@
 import { Badge, Button, iconProps } from "@violet/ui";
 import { cn } from "cn";
 import { ArrowRight, Check, Eye, EyeOff, RotateCcw, Shuffle } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PairingRevealRecord, Participant } from "../model/types";
 
 export interface PairingDrawStageProps {
-	/** 固定 8 位参与成员。 */
+	/** 参与成员列表（2..24 人）。 */
 	participants: readonly Participant[];
 	/** 本轮完整的无自环配对映射（drawerId -> targetId）。 */
 	pairingPlan: Readonly<Record<string, string>>;
@@ -19,7 +18,7 @@ export interface PairingDrawStageProps {
 }
 
 /**
- * 模式二（8 人互抽配对）主舞台：每人依次抽签且不抽到自己，支持即时遮盖防偷看与终局总览。
+ * 模式二（多人互抽配对）主舞台：固定高度中央舞台消除状态切换抖动，支持防偷看遮盖与独立总览区。
  */
 export function PairingDrawStage({
 	participants,
@@ -133,9 +132,9 @@ export function PairingDrawStage({
 
 	return (
 		<div className="flex flex-col gap-6">
-			{/* 成员抽签进度栏：可点选任意未抽成员作为当前抽签者 */}
+			{/* 成员抽签进度栏：固定每格高度，可点选任意未抽成员 */}
 			<div className="rounded-2xl border border-border/80 bg-card/70 p-4">
-				<div className="mb-3 flex items-center justify-between">
+				<div className="mb-3 flex h-5 items-center justify-between gap-2">
 					<span className="font-medium text-muted-foreground text-xs">
 						点击未抽签成员可切换当前抽签者
 					</span>
@@ -158,7 +157,7 @@ export function PairingDrawStage({
 								disabled={done || isRolling || activeReveal !== null}
 								onClick={() => setSelectedDrawerId(person.id)}
 								className={cn(
-									"flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+									"flex h-10 items-center justify-between gap-2 rounded-xl border px-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
 									isCurrent
 										? "border-primary bg-primary/10 font-medium text-primary"
 										: done
@@ -169,162 +168,143 @@ export function PairingDrawStage({
 								)}
 							>
 								<span className="truncate">{person.name}</span>
-								{done ? (
-									<Check {...iconProps(14, "shrink-0 text-success")} />
-								) : isCurrent ? (
-									<span className="size-2 shrink-0 rounded-full bg-primary" />
-								) : null}
+								<span className="flex size-4 shrink-0 items-center justify-center">
+									{done ? (
+										<Check {...iconProps(14, "text-success")} />
+									) : isCurrent ? (
+										<span className="size-2 rounded-full bg-primary" />
+									) : null}
+								</span>
 							</button>
 						);
 					})}
 				</div>
 			</div>
 
-			{/* 中央抽签/揭晓卡 */}
-			<div className="flex min-h-68 flex-col items-center justify-center rounded-2xl border border-border/80 bg-card px-6 py-8 text-center shadow-soft">
-				<AnimatePresence mode="wait">
-					{activeReveal ? (
-						<motion.div
-							key={`reveal-${activeReveal.fromId}`}
-							initial={{ opacity: 0, scale: 0.96, y: 8 }}
-							animate={{ opacity: 1, scale: 1, y: 0 }}
-							exit={{ opacity: 0, scale: 0.96 }}
-							transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-							className="flex w-full max-w-md flex-col items-center gap-5"
+			{/* 固定高度中央抽签舞台：各阶段平滑原位切换，零上下跳动 */}
+			<div className="flex h-76 flex-col items-center justify-center rounded-2xl border border-border/80 bg-card px-6 py-8 text-center shadow-soft">
+				{activeReveal ? (
+					<div className="flex w-full max-w-md flex-col items-center gap-5">
+						<Badge tone="accent">第 {activeReveal.order} 位抽签结果 · 请注意保密</Badge>
+						<div className="flex h-14 max-w-full items-center justify-center gap-3 text-lg">
+							<span className="truncate font-medium text-muted-foreground">
+								{activeReveal.fromName}
+							</span>
+							<ArrowRight {...iconProps(16, "shrink-0 text-muted-foreground")} />
+							<span className="truncate rounded-xl bg-primary/10 px-4 py-1.5 font-semibold text-2xl text-primary tracking-tight sm:text-3xl">
+								{activeReveal.toName}
+							</span>
+						</div>
+						<p className="text-muted-foreground text-xs">
+							记住你的配对对象后，点击下方按钮收起结果再把屏幕交给下一位
+						</p>
+						<Button
+							variant="primary"
+							size="lg"
+							className="w-56 rounded-full"
+							leftIcon={<EyeOff {...iconProps(16)} />}
+							onClick={handleHideAndNext}
 						>
-							<Badge tone="accent">
-								第 {activeReveal.order} 位抽签结果 · 请注意保密
-							</Badge>
-							<div className="flex flex-wrap items-center justify-center gap-3 text-lg">
-								<span className="font-medium text-muted-foreground">
-									{activeReveal.fromName}
-								</span>
-								<ArrowRight {...iconProps(16, "text-muted-foreground")} />
-								<span className="rounded-xl bg-primary/10 px-4 py-1.5 font-semibold text-3xl text-primary tracking-tight">
-									{activeReveal.toName}
-								</span>
-							</div>
-							<p className="text-muted-foreground text-xs">
-								记住你的配对对象后，点击下方按钮收起结果再把屏幕交给下一位
+							{revealed.length >= participants.length
+								? "收起并完成本轮"
+								: "我记住了，换下一位"}
+						</Button>
+					</div>
+				) : allDone ? (
+					<div className="flex w-full max-w-lg flex-col items-center gap-5">
+						<div className="flex flex-col gap-1.5">
+							<p className="font-semibold text-foreground text-xl">
+								全部 {participants.length} 人互抽已完成
 							</p>
+							<p className="text-muted-foreground text-sm">
+								每位成员均已抽到唯一对象且无人抽中自己
+							</p>
+						</div>
+						<div className="flex flex-wrap items-center justify-center gap-3">
 							<Button
 								variant="primary"
-								size="lg"
-								className="min-w-52 rounded-full"
-								leftIcon={<EyeOff {...iconProps(16)} />}
-								onClick={handleHideAndNext}
+								size="md"
+								className="w-44 rounded-full"
+								leftIcon={
+									showSummary ? (
+										<EyeOff {...iconProps(16)} />
+									) : (
+										<Eye {...iconProps(16)} />
+									)
+								}
+								onClick={() => setShowSummary((prev) => !prev)}
 							>
-								{revealed.length >= participants.length
-									? "收起并完成本轮"
-									: "我记住了，换下一位"}
+								{showSummary ? "隐藏配对总览" : "展开全部配对"}
 							</Button>
-						</motion.div>
-					) : allDone ? (
-						<motion.div
-							key="all-done"
-							initial={{ opacity: 0, y: 6 }}
-							animate={{ opacity: 1, y: 0 }}
-							exit={{ opacity: 0 }}
-							className="flex w-full max-w-lg flex-col items-center gap-5"
-						>
-							<div className="flex flex-col gap-1.5">
-								<p className="font-semibold text-foreground text-xl">
-									8 人互抽已全部完成
-								</p>
-								<p className="text-muted-foreground text-sm">
-									每位成员均已抽到唯一对象且无人抽中自己
-								</p>
-							</div>
-							<div className="flex flex-wrap items-center justify-center gap-3">
-								<Button
-									variant="primary"
-									size="md"
-									className="rounded-full"
-									leftIcon={
-										showSummary ? (
-											<EyeOff {...iconProps(16)} />
-										) : (
-											<Eye {...iconProps(16)} />
-										)
-									}
-									onClick={() => setShowSummary((prev) => !prev)}
-								>
-									{showSummary ? "隐藏配对总览" : "展开全部配对结果"}
-								</Button>
-								<Button
-									variant="outline"
-									size="md"
-									className="rounded-full"
-									leftIcon={<RotateCcw {...iconProps(16)} />}
-									onClick={handleReset}
-								>
-									重新洗牌
-								</Button>
-							</div>
+							<Button
+								variant="outline"
+								size="md"
+								className="rounded-full"
+								leftIcon={<RotateCcw {...iconProps(16)} />}
+								onClick={handleReset}
+							>
+								重新洗牌
+							</Button>
+						</div>
+					</div>
+				) : (
+					<div className="flex w-full max-w-md flex-col items-center gap-5">
+						<div className="flex flex-col gap-1">
+							<span className="text-muted-foreground text-xs">当前抽签者</span>
+							<p className="h-9 truncate font-semibold text-3xl text-foreground tracking-tight">
+								{currentDrawer?.name ?? "—"}
+							</p>
+						</div>
 
-							{showSummary ? (
-								<div className="mt-2 grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
-									{revealed.map((item) => (
-										<div
-											key={item.fromId}
-											className="flex items-center justify-between rounded-xl border border-border/80 bg-background px-4 py-2.5 text-sm"
-										>
-											<span className="font-medium text-foreground">
-												{item.fromName}
-											</span>
-											<ArrowRight
-												{...iconProps(14, "text-muted-foreground")}
-											/>
-											<span className="font-semibold text-primary">
-												{item.toName}
-											</span>
-										</div>
-									))}
-								</div>
-							) : null}
-						</motion.div>
-					) : (
-						<motion.div
-							key={`turn-${currentDrawer?.id ?? "none"}`}
-							initial={{ opacity: 0, y: 6 }}
-							animate={{ opacity: 1, y: 0 }}
-							exit={{ opacity: 0, y: -6 }}
-							className="flex w-full max-w-md flex-col items-center gap-5"
-						>
-							<div className="flex flex-col gap-1.5">
-								<span className="text-muted-foreground text-xs">当前抽签者</span>
-								<p className="font-semibold text-3xl text-foreground tracking-tight">
-									{currentDrawer?.name ?? "—"}
-								</p>
-							</div>
+						<div className="flex h-14 w-full max-w-xs items-center justify-center rounded-2xl border border-dashed border-border bg-muted/40 px-4">
+							<span
+								className={cn(
+									"truncate font-semibold text-xl tracking-tight",
+									isRolling ? "text-primary" : "text-muted-foreground",
+								)}
+							>
+								{isRolling ? rollingLabel : "待揭晓"}
+							</span>
+						</div>
 
-							<div className="flex h-16 w-full max-w-xs items-center justify-center rounded-2xl border border-dashed border-border bg-muted/40 px-4">
-								<span
-									className={cn(
-										"font-semibold text-xl tracking-tight",
-										isRolling ? "text-primary" : "text-muted-foreground",
-									)}
-								>
-									{isRolling ? rollingLabel : "待揭晓"}
+						<Button
+							variant="primary"
+							size="lg"
+							className="w-52 rounded-full"
+							disabled={!currentDrawer || isRolling}
+							loading={isRolling}
+							loadingText="抽取中..."
+							leftIcon={<Shuffle {...iconProps(16)} />}
+							onClick={handleDrawForCurrent}
+						>
+							抽取我的配对
+						</Button>
+					</div>
+				)}
+			</div>
+
+			{/* 独立配对总览区：放在舞台下方，展开时仅向下延伸，不推挤上方舞台 */}
+			{allDone && showSummary ? (
+				<div className="rounded-2xl border border-border/70 bg-card/70 p-4">
+					<p className="mb-3 font-medium text-muted-foreground text-xs">本轮配对总览</p>
+					<div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+						{revealed.map((item) => (
+							<div
+								key={item.fromId}
+								className="flex items-center justify-between gap-2 rounded-xl border border-border/80 bg-background px-4 py-2.5 text-sm"
+							>
+								<span className="truncate font-medium text-foreground">
+									{item.fromName}
+								</span>
+								<ArrowRight {...iconProps(14, "shrink-0 text-muted-foreground")} />
+								<span className="truncate font-semibold text-primary">
+									{item.toName}
 								</span>
 							</div>
-
-							<Button
-								variant="primary"
-								size="lg"
-								className="min-w-48 rounded-full"
-								disabled={!currentDrawer || isRolling}
-								loading={isRolling}
-								loadingText="抽取中..."
-								leftIcon={<Shuffle {...iconProps(16)} />}
-								onClick={handleDrawForCurrent}
-							>
-								抽取我的配对
-							</Button>
-						</motion.div>
-					)}
-				</AnimatePresence>
-			</div>
+						))}
+					</div>
+				</div>
+			) : null}
 		</div>
 	);
 }

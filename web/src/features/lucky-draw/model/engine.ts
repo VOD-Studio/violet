@@ -1,8 +1,10 @@
 import {
+	DEFAULT_PARTICIPANT_COUNT,
 	type DrawLot,
 	type DrawSettings,
 	type FlipSlot,
-	PARTICIPANT_COUNT,
+	MAX_PARTICIPANT_COUNT,
+	MIN_PARTICIPANT_COUNT,
 	type Participant,
 	type RigConfig,
 } from "./types";
@@ -10,37 +12,62 @@ import {
 /** 随机数生成器签名，返回 [0, 1) 浮点数，便于测试注入确定性随机源。 */
 export type RandomFn = () => number;
 
-/** 构造默认 8 人名单。 */
-export function createDefaultParticipants(): Participant[] {
-	return Array.from({ length: PARTICIPANT_COUNT }, (_, index) => ({
+const DEFAULT_LOT_LABELS = [
+	"天选之签",
+	"平安喜乐",
+	"顺风顺水",
+	"好运常伴",
+	"心想事成",
+	"笑口常开",
+	"吉星高照",
+	"万事胜意",
+	"福星高照",
+	"鸿运当头",
+	"步步高升",
+	"紫气东来",
+	"喜气洋洋",
+	"一帆风顺",
+	"和气致祥",
+	"锦上添花",
+	"春风得意",
+	"金榜题名",
+	"财源广进",
+	"大吉大利",
+	"如愿以偿",
+	"得心应手",
+	"美梦成真",
+	"岁岁欢愉",
+] as const;
+
+/** 将人数限制在合法范围 [2, 24] 内。 */
+export function clampParticipantCount(count: number): number {
+	if (!Number.isFinite(count)) return DEFAULT_PARTICIPANT_COUNT;
+	return Math.max(MIN_PARTICIPANT_COUNT, Math.min(MAX_PARTICIPANT_COUNT, Math.floor(count)));
+}
+
+/** 构造指定人数的默认名单。 */
+export function createDefaultParticipants(count = DEFAULT_PARTICIPANT_COUNT): Participant[] {
+	const safeCount = clampParticipantCount(count);
+	return Array.from({ length: safeCount }, (_, index) => ({
 		id: `p-${index + 1}`,
 		name: `${index + 1} 号成员`,
 	}));
 }
 
-/** 构造默认 8 条翻牌签文（1 条焦点签 + 7 条常规签）。 */
-export function createDefaultLots(): DrawLot[] {
-	const labels = [
-		"天选之签",
-		"平安喜乐",
-		"顺风顺水",
-		"好运常伴",
-		"心想事成",
-		"笑口常开",
-		"吉星高照",
-		"万事胜意",
-	];
-	return labels.map((label, index) => ({
+/** 构造指定数量的默认翻牌签文（第 1 条为焦点签）。 */
+export function createDefaultLots(count = DEFAULT_PARTICIPANT_COUNT): DrawLot[] {
+	const safeCount = clampParticipantCount(count);
+	return Array.from({ length: safeCount }, (_, index) => ({
 		id: `lot-${index + 1}`,
-		label,
+		label: DEFAULT_LOT_LABELS[index] ?? `幸运签 ${index + 1}`,
 		accent: index === 0,
 	}));
 }
 
-/** 构造默认抽签配置（默认关闭暗箱，开箱即用）。 */
-export function createDefaultSettings(): DrawSettings {
-	const participants = createDefaultParticipants();
-	const lots = createDefaultLots();
+/** 构造默认抽签配置（默认 8 人，默认关闭必中规则）。 */
+export function createDefaultSettings(count = DEFAULT_PARTICIPANT_COUNT): DrawSettings {
+	const participants = createDefaultParticipants(count);
+	const lots = createDefaultLots(count);
 	return {
 		mode: "single",
 		allowRepeatSingle: true,
@@ -72,10 +99,17 @@ export function shuffle<T>(items: readonly T[], rng: RandomFn = Math.random): T[
 }
 
 /**
- * 规整参与名单为固定 8 人，补齐缺失槽位并去空白。
+ * 规整参与名单为合法长度（2..24 人），支持指定目标人数扩缩容并保留既有名字。
  */
-export function normalizeParticipants(raw: readonly Participant[] | undefined): Participant[] {
-	const defaults = createDefaultParticipants();
+export function normalizeParticipants(
+	raw: readonly Participant[] | undefined,
+	targetCount?: number,
+): Participant[] {
+	const resolvedCount = clampParticipantCount(
+		targetCount ??
+			(raw && raw.length >= MIN_PARTICIPANT_COUNT ? raw.length : DEFAULT_PARTICIPANT_COUNT),
+	);
+	const defaults = createDefaultParticipants(resolvedCount);
 	return defaults.map((fallback, index) => {
 		const item = raw?.[index];
 		const trimmed = item?.name?.trim() ?? "";
@@ -87,10 +121,11 @@ export function normalizeParticipants(raw: readonly Participant[] | undefined): 
 }
 
 /**
- * 规整翻牌签文为固定 8 条。
+ * 规整翻牌签文，长度与参与人数保持 1:1 对齐。
  */
-export function normalizeLots(raw: readonly DrawLot[] | undefined): DrawLot[] {
-	const defaults = createDefaultLots();
+export function normalizeLots(raw: readonly DrawLot[] | undefined, targetCount: number): DrawLot[] {
+	const resolvedCount = clampParticipantCount(targetCount);
+	const defaults = createDefaultLots(resolvedCount);
 	return defaults.map((fallback, index) => {
 		const item = raw?.[index];
 		const trimmed = item?.label?.trim() ?? "";
@@ -100,6 +135,21 @@ export function normalizeLots(raw: readonly DrawLot[] | undefined): DrawLot[] {
 			accent: item?.accent ?? fallback.accent,
 		};
 	});
+}
+
+/**
+ * 调整整套配置的参与人数，同步扩缩成员名单、签文池并修正暗箱引用。
+ */
+export function resizeDrawSettings(settings: DrawSettings, targetCount: number): DrawSettings {
+	const count = clampParticipantCount(targetCount);
+	const participants = normalizeParticipants(settings.participants, count);
+	const lots = normalizeLots(settings.lots, count);
+	return {
+		...settings,
+		participants,
+		lots,
+		rig: sanitizeRigConfig(settings.rig, participants, lots),
+	};
 }
 
 /**
@@ -133,12 +183,13 @@ export function sanitizeRigConfig(
 	const rawRound = Number.isFinite(rig?.singleTriggerRound)
 		? Math.floor(rig?.singleTriggerRound ?? 1)
 		: 1;
+	const maxRound = Math.max(1, participants.length);
 
 	return {
 		enabled: rig?.enabled ?? false,
 		singleTargetId,
 		singleTrigger: rig?.singleTrigger === "round" ? "round" : "always",
-		singleTriggerRound: Math.max(1, Math.min(PARTICIPANT_COUNT, rawRound)),
+		singleTriggerRound: Math.max(1, Math.min(maxRound, rawRound)),
 		pairFromId,
 		pairToId,
 		flipPersonId,
@@ -178,22 +229,22 @@ export function resolveSingleDrawWinner(
  * @param orderedIds - 网格展示顺序的成员 ID 列表
  * @param winnerId - 最终中奖者 ID
  * @param startIndex - 起始高亮下标
- * @param minSteps - 至少滚过的步数（默认 24 步约 2.6 秒）
+ * @param minSteps - 至少滚过的步数（人数较多时自动至少完整绕两圈）
  */
 export function buildRollSequence(
 	orderedIds: readonly string[],
 	winnerId: string,
 	startIndex: number,
-	minSteps = 24,
+	minSteps = 20,
 ): number[] {
 	const count = orderedIds.length;
 	const targetIndex = orderedIds.indexOf(winnerId);
 	if (count === 0 || targetIndex < 0) return [];
 
+	const effectiveMinSteps = Math.max(minSteps, count * 2);
 	const safeStart = ((startIndex % count) + count) % count;
-	// 补足到精确落在 targetIndex 的总步数，使跑马灯按顺时针自然减速停住
-	const offset = (targetIndex - ((safeStart + minSteps) % count) + count) % count;
-	const totalSteps = minSteps + offset;
+	const offset = (targetIndex - ((safeStart + effectiveMinSteps) % count) + count) % count;
+	const totalSteps = effectiveMinSteps + offset;
 	const sequence: number[] = [];
 	for (let step = 1; step <= totalSteps; step++) {
 		sequence.push((safeStart + step) % count);
@@ -204,7 +255,7 @@ export function buildRollSequence(
 /**
  * 内部回溯：在 `fromIds -> toIds` 间寻找满足 `map[u] !== u` 的随机双射。
  *
- * 将「自身在候选目标中」的节点优先安排（最受约束优先），8 人规模下几乎零回溯即可出解。
+ * 将「自身在候选目标中」的节点优先安排（最受约束优先），2..24 人规模下几乎零回溯即可出解。
  */
 function findRandomNoSelfBijection(
 	fromIds: readonly string[],
@@ -244,7 +295,7 @@ function findRandomNoSelfBijection(
 }
 
 /**
- * 模式二（8 人互抽配对）：生成完整无自环错排方案（支持保留中途已揭晓配对）。
+ * 模式二（多人互抽配对）：生成完整无自环错排方案（支持保留中途已揭晓配对）。
  *
  * 若启用了暗箱规则且 `pairFromId` 尚未抽签、`pairToId` 尚未被抽走，先锁定 `pairFromId -> pairToId`，
  * 再对剩余所有人生成合法无自环双射，确保最后一位抽签者绝不会被迫抽到自己而穿帮。
@@ -284,7 +335,6 @@ export function generatePairingPlan(
 		return { ...plan, ...fallback };
 	}
 
-	// 极端异常：若外部传入的 lockedReveals 本身已无无自环解，退回任意双射以防崩溃
 	const shuffledTargets = shuffle(remainingTargets, rng);
 	const degraded: Record<string, string> = { ...plan };
 	remainingDrawers.forEach((drawer, index) => {
@@ -294,7 +344,7 @@ export function generatePairingPlan(
 }
 
 /**
- * 模式三（8 张签轮流翻牌）：洗牌初始化 8 个未翻开卡槽。
+ * 模式三（轮流翻牌）：洗牌初始化 N 个未翻开卡槽。
  */
 export function createFlipDeck(lots: readonly DrawLot[], rng: RandomFn = Math.random): FlipSlot[] {
 	const shuffledLots = shuffle(lots, rng);
@@ -307,11 +357,11 @@ export function createFlipDeck(lots: readonly DrawLot[], rng: RandomFn = Math.ra
 }
 
 /**
- * 模式三（8 张签轮流翻牌）：执行一次翻牌，并在暗箱开启时静默保护或调换目标签。
+ * 模式三（轮流翻牌）：执行一次翻牌，并在暗箱开启时静默保护或调换目标签。
  *
  * - 当目标成员翻牌且目标签尚未被翻开：无论点哪张未翻开的牌，都将目标签暗中换入该卡槽；
  * - 当其他成员翻牌且目标成员尚未抽签：若其刚好点中藏有目标签的卡槽，暗中与另一张未翻开的普通签互换；
- * - 整轮 8 张牌翻完后，所有签文与初始签池严格 1:1 对应，不重复不缺失。
+ * - 整轮全部翻完后，所有签文与初始签池严格 1:1 对应，不重复不缺失。
  */
 export function revealFlipSlot(
 	slots: readonly FlipSlot[],
@@ -333,14 +383,12 @@ export function revealFlipSlot(
 
 	if (rig.enabled && targetSlotIdx !== -1 && !targetPersonHasDrawn) {
 		if (personId === rig.flipPersonId) {
-			// 目标人翻牌：将目标签悄悄换到他点击的位置
 			if (targetSlotIdx !== slotIndex) {
 				const swappedLotId = next[slotIndex].lotId;
 				next[slotIndex].lotId = next[targetSlotIdx].lotId;
 				next[targetSlotIdx].lotId = swappedLotId;
 			}
 		} else if (next[slotIndex].lotId === rig.flipLotId) {
-			// 其他人碰巧点到了藏有目标签的卡槽：与另一张未翻开的普通签静默互换
 			const decoyIndices = next
 				.map((slot, idx) =>
 					slot.revealedById === null && idx !== slotIndex && slot.lotId !== rig.flipLotId
