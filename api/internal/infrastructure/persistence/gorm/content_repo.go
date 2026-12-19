@@ -92,22 +92,6 @@ func (r *AnnouncementRepository) FindAll(ctx context.Context) ([]*announcement.A
 	return result, nil
 }
 
-func (r *AnnouncementRepository) FindPage(ctx context.Context, q domainshared.PageQuery) (domainshared.PageResult[*announcement.Announcement], error) {
-	q = q.Normalize()
-	query := r.db.WithContext(ctx).Model(&model.Announcement{}).
-		Order("sort_order ASC, created_at DESC, id ASC")
-	var pos []model.Announcement
-	total, err := countAndFind(query, q, &pos, "公告")
-	if err != nil {
-		return domainshared.PageResult[*announcement.Announcement]{}, err
-	}
-	result := make([]*announcement.Announcement, 0, len(pos))
-	for _, po := range pos {
-		result = append(result, announcementPOToDomain(po))
-	}
-	return domainshared.NewPageResult(q, result, total), nil
-}
-
 func (r *AnnouncementRepository) FindActive(ctx context.Context) ([]*announcement.Announcement, error) {
 	var pos []model.Announcement
 	now := time.Now()

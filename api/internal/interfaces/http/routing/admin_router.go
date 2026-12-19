@@ -155,6 +155,7 @@ func NewAdminRouter(d *Deps) chi.Router {
 		r.Group(func(r chi.Router) {
 			r.Use(middleware.RequirePermission(perm, "announcement:view"))
 			r.Get("/", contentH.ListAnnouncements)
+			r.Get("/counts", contentH.CountAnnouncements)
 			r.Get("/{id}", contentH.GetAnnouncement)
 		})
 		r.Group(func(r chi.Router) {

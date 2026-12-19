@@ -167,6 +167,10 @@ REST 端点可用 `middleware.PATAuth` 复用 MCP 的 `PATVerifier`，再用 `Re
 
 `series` 是博客系列目录的保留 slug。创建文章时，自动生成或显式传入该 slug 均按现有冲突规则分配 `series-2` 等可用后缀，不覆盖或改写存量文章；部署新页面路由前须确认目标数据库没有占用 `series` 的旧文章。
 
+### 后台公告排期
+
+`GET /admin/announcements` 接受 `state=live|scheduled|ended|inactive`、`keyword`（标题或正文子串）与 `page/limit`，每条带按请求时刻计算的 `state`；`GET /admin/announcements/counts` 按同一关键字返回各状态数量。进行中与前台 `/announcements` 的生效规则一致：启用、未填开始视为立即、未填结束视为不限，起止含边界。未启用只表示开关关闭，不区分从未发布与已撤下。
+
 ### 后台导航统计
 
 `GET /admin/stats/navigation?section=overview|content|interaction|resources|management` 沿用后台会话与 `admin:access`。`data.counts` 只含所选面板有权查看的实际栏目，以站点路由 `/admin/...` 为键；无权的键缺省，有权但暂无记录才返回 `0`。任一统计读取失败时整次请求失败。排期仍从后台文章列表的定时窗口读取，不在统计端点重复计算。

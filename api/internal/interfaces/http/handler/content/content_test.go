@@ -35,8 +35,10 @@ import (
 // ---------------------------------------------------------------------
 
 type stubAnnRepo struct {
-	active []*domainann.Announcement
-	all    []*domainann.Announcement
+	active           []*domainann.Announcement
+	all              []*domainann.Announcement
+	lastFilter       domainann.ListFilter
+	lastCountKeyword string
 }
 
 func (s *stubAnnRepo) FindByID(context.Context, int32) (*domainann.Announcement, error) {
@@ -45,17 +47,43 @@ func (s *stubAnnRepo) FindByID(context.Context, int32) (*domainann.Announcement,
 func (s *stubAnnRepo) FindAll(context.Context) ([]*domainann.Announcement, error) {
 	return s.all, nil
 }
-func (s *stubAnnRepo) FindPage(ctx context.Context, q domainshared.PageQuery) (domainshared.PageResult[*domainann.Announcement], error) {
+func (s *stubAnnRepo) FindFilteredPage(ctx context.Context, f domainann.ListFilter, q domainshared.PageQuery) (domainshared.PageResult[*domainann.Announcement], error) {
+	s.lastFilter = f
 	q = q.Normalize()
+	items := make([]*domainann.Announcement, 0, len(s.all))
+	for _, a := range s.all {
+		if f.State == "" || a.ScheduleState(f.Now) == f.State {
+			items = append(items, a)
+		}
+	}
 	start := q.Offset()
-	if start > len(s.all) {
-		start = len(s.all)
+	if start > len(items) {
+		start = len(items)
 	}
 	end := start + q.Limit
-	if end > len(s.all) {
-		end = len(s.all)
+	if end > len(items) {
+		end = len(items)
 	}
-	return domainshared.NewPageResult(q, s.all[start:end], int64(len(s.all))), nil
+	return domainshared.NewPageResult(q, items[start:end], int64(len(items))), nil
+}
+
+func (s *stubAnnRepo) CountByState(_ context.Context, keyword string, now time.Time) (domainann.StateCounts, error) {
+	s.lastCountKeyword = keyword
+	var c domainann.StateCounts
+	for _, a := range s.all {
+		c.All++
+		switch a.ScheduleState(now) {
+		case domainann.StateLive:
+			c.Live++
+		case domainann.StateScheduled:
+			c.Scheduled++
+		case domainann.StateEnded:
+			c.Ended++
+		case domainann.StateInactive:
+			c.Inactive++
+		}
+	}
+	return c, nil
 }
 
 func (s *stubAnnRepo) FindActive(context.Context) ([]*domainann.Announcement, error) {
