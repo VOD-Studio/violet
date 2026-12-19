@@ -1069,11 +1069,39 @@ type ListFilesInput struct {
 	MimeCategory string
 	Category     string // 自定义分类筛选
 	Keyword      string // 关键词搜索（文件名）
+	// Unreferenced 只看确认未引用的文件；需要最近一次引用核对已完整完成
+	Unreferenced bool
 }
 
 // ListAllFiles 全局分页查询文件列表（后台素材管理，不限 owner）
 func (s *UploadService) ListAllFiles(ctx context.Context, in ListFilesInput, q shared.PageQuery) (shared.PageResult[FileDTO], error) {
-	return s.listPage(ctx, in.toFilter(), q)
+	filter := in.toFilter()
+	if in.Unreferenced {
+		auditID, err := s.completeAuditID(ctx)
+		if err != nil {
+			return shared.PageResult[FileDTO]{}, err
+		}
+		filter.UnreferencedAudit = &auditID
+	}
+	return s.listPage(ctx, filter, q)
+}
+
+// ErrReferenceAuditIncomplete 没有完整完成的引用核对时，不能断定哪些素材未被引用。
+var ErrReferenceAuditIncomplete = shared.Conflict("还没有完整的引用核对，先在「引用与清理」里核对一次")
+
+// completeAuditID 最近一次引用核对必须已完成且没有失败来源，否则引用不明，不按零处理。
+func (s *UploadService) completeAuditID(ctx context.Context) (shared.ID, error) {
+	if s.refRepo == nil {
+		return shared.ID{}, ErrReferenceAuditIncomplete
+	}
+	audit, err := s.refRepo.LatestAudit(ctx)
+	if err != nil {
+		return shared.ID{}, err
+	}
+	if audit == nil || audit.Status != domainupload.AuditStatusCompleted || len(audit.FailedSources) > 0 {
+		return shared.ID{}, ErrReferenceAuditIncomplete
+	}
+	return audit.ID, nil
 }
 
 func (in ListFilesInput) toFilter() domainupload.FileListFilter {

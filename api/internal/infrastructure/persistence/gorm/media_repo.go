@@ -471,6 +471,13 @@ func (r *FileRepository) FindPage(ctx context.Context, filter upload.FileListFil
 	if !filter.IncludeDeleted {
 		query = query.Where("deleted_at IS NULL")
 	}
+	if filter.UnreferencedAudit != nil {
+		// 与孤儿预览同一口径：以 media_references 登记表为准，ref_count 缓存不一致或有未归一提示的不算
+		query = query.Where("status = ? AND ref_count = 0 AND ref_verified_at IS NOT NULL", upload.StatusReady).
+			Where("NOT EXISTS (SELECT 1 FROM media_references mr WHERE mr.file_id = files.id)").
+			Where("NOT EXISTS (SELECT 1 FROM media_unresolved_references u WHERE u.candidate_file_id = files.id AND u.audit_id = ?)",
+				filter.UnreferencedAudit.UUID())
+	}
 	var pos []model.File
 	total, err := countAndFind(query.Order("created_at DESC, id DESC"), q, &pos, "文件")
 	if err != nil {
