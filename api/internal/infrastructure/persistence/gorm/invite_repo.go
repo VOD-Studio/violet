@@ -162,6 +162,17 @@ func (r *InviteRepository) Redeem(ctx context.Context, id, userID shared.ID, now
 			return shared.Internal("读取邀请链接失败", err)
 		}
 		inv := row.toDomain()
+		// 同一账号重试核销（如验证邮箱时激活失败后重来）直接视为成功，不重复计数；
+		// 此时邀请即使已过期或用完，也是这个账号自己用掉的。
+		var already int64
+		if err := tx.Model(&inviteRedemptionRow{}).
+			Where("invite_id = ? AND user_id = ?", row.ID, userID.UUID()).Count(&already).Error; err != nil {
+			return shared.Internal("读取邀请注册记录失败", err)
+		}
+		if already > 0 {
+			redeemed = inv
+			return nil
+		}
 		if err := inv.RedeemError(now); err != nil {
 			return err
 		}

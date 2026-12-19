@@ -24,6 +24,12 @@ func (inviteOnlySettings) GetAll(context.Context) (domainsettings.SiteSettings, 
 	return domainsettings.SiteSettings{RegistrationInviteOnly: true}, nil
 }
 
+type openRegistrationSettings struct{}
+
+func (openRegistrationSettings) GetAll(context.Context) (domainsettings.SiteSettings, error) {
+	return domainsettings.SiteSettings{}, nil
+}
+
 // 记下最近一次验证码，供测试完成邮箱验证。
 type lastCodeMailer struct{ code string }
 
@@ -110,4 +116,46 @@ func TestInviteIntegration_RegisterVerifyAndExhaust(t *testing.T) {
 
 	_, err = NewInviteRepository(db).Redeem(ctx, shared.MustParseID(created.ID), owner, time.Now())
 	assert.ErrorIs(t, err, domaininvite.ErrExhausted, "仓储层同样按次数上限拒绝")
+
+	// 同一账号重试核销视为成功，不重复计数，即使邀请已用完。
+	again, err := NewInviteRepository(db).Redeem(ctx, shared.MustParseID(created.ID), u.GetID(), time.Now())
+	require.NoError(t, err)
+	assert.Equal(t, user.RoleAuthor, again.Role)
+	inv, err = NewInviteRepository(db).FindByID(ctx, shared.MustParseID(created.ID))
+	require.NoError(t, err)
+	assert.Equal(t, 1, inv.UsedCount)
+}
+
+func TestInviteIntegration_OpenRetryWithoutInviteClearsStaleInvite(t *testing.T) {
+	db := setupIntegrationDB(t)
+	ctx := context.Background()
+	owner := preseedAuthor(t, db)
+	invites := appinvite.NewService(NewInviteRepository(db), openRegistrationSettings{}, nil)
+	created, err := invites.Create(context.WithValue(ctx, middleware.UserIDKey, owner.String()),
+		appinvite.CreateInput{Role: "author"})
+	require.NoError(t, err)
+
+	users := NewUserRepository(db)
+	codes, mailer := &memCodes{m: map[string]string{}}, &lastCodeMailer{}
+	register := authcmd.NewRegisterUserHandler(users, codes, mailer, plainHasher{}, nopBus{}).WithInvites(invites)
+	verify := authcmd.NewVerifyEmailHandler(users, codes, nopBus{}).WithInvites(invites)
+
+	first, err := register.Handle(ctx, authcmd.RegisterUserInput{
+		Email: "c@example.com", Username: "retry_c", Password: "password123", InviteToken: created.Token,
+	})
+	require.NoError(t, err)
+	require.NoError(t, invites.Revoke(ctx, created.ID))
+
+	// 邀请失效后，开放注册下不带邀请重填，验证时不应再去核销旧邀请。
+	_, err = register.Handle(ctx, authcmd.RegisterUserInput{
+		Email: "c@example.com", Username: "retry_c", Password: "password123", RegistrationToken: first.RegistrationToken,
+	})
+	require.NoError(t, err)
+	require.NoError(t, verify.Handle(ctx, authcmd.VerifyEmailInput{Email: "c@example.com", Code: mailer.code}))
+	email, err := user.ParseEmail("c@example.com")
+	require.NoError(t, err)
+	u, err := users.FindByEmail(ctx, email)
+	require.NoError(t, err)
+	assert.True(t, u.EmailVerified())
+	assert.Equal(t, user.RoleUser, u.Role(), "没有邀请就是读者")
 }

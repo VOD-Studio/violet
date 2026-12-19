@@ -105,8 +105,9 @@ func (h *RegisterUserHandler) Handle(ctx context.Context, in RegisterUserInput) 
 	if err != nil {
 		return RegisterUserOutput{}, err
 	}
-	// 邀请在验证邮箱时才核销；这里只记下，换一个有效邀请重填会覆盖。
-	if store, ok := h.userRepo.(pendingInviteStore); ok && inviteID != nil {
+	// 邀请在验证邮箱时才核销；这里只记下。每次重填都覆盖：换一个有效邀请就换掉，
+	// 开放注册下不带邀请重填就清掉旧的，免得验证时还去核销一个已失效的邀请。
+	if store, ok := h.userRepo.(pendingInviteStore); ok {
 		if err := store.SetPendingInvite(ctx, u.GetID(), inviteID); err != nil {
 			return RegisterUserOutput{}, err
 		}
