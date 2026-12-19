@@ -5,7 +5,6 @@ import {
 	type PointerEvent as ReactPointerEvent,
 	useCallback,
 	useEffect,
-	useMemo,
 	useRef,
 	useState,
 } from "react";
@@ -50,12 +49,19 @@ export function BoosterPack({
 	const [phase, setPhase] = useState<PackPhase>("sealed");
 	const [ripProgress, setRipProgress] = useState(0);
 	const [isDragging, setIsDragging] = useState(false);
-
-	const foilUrl = useMemo(() => getCrumpledFoilDataUrl(), []);
+	const [foilUrl, setFoilUrl] = useState("");
 	const packElRef = useRef<HTMLDivElement>(null);
+
+	// 仅在客户端挂载后生成褶皱铝箔 Canvas Data URL，避免 SSR/CSR Hydration 不一致
+	useEffect(() => {
+		setFoilUrl(getCrumpledFoilDataUrl());
+	}, []);
 	const stripRef = useRef<HTMLDivElement>(null);
 	const startXRef = useRef(0);
 	const movedRef = useRef(false);
+	const activePointerIdRef = useRef(-1);
+	const isDraggingRef = useRef(false);
+	const cleanupWindowDragRef = useRef<(() => void) | null>(null);
 	const rafRef = useRef<number | null>(null);
 	const timersRef = useRef<number[]>([]);
 	const phaseRef = useRef<PackPhase>("sealed");
@@ -72,6 +78,8 @@ export function BoosterPack({
 
 	useEffect(() => {
 		return () => {
+			cleanupWindowDragRef.current?.();
+			cleanupWindowDragRef.current = null;
 			if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
 			for (const id of timersRef.current) window.clearTimeout(id);
 		};
@@ -156,23 +164,71 @@ export function BoosterPack({
 		}
 	}, [animateRipToEnd, autoRipSignal, disabled]);
 
+	const finishStripDrag = useCallback(
+		(cancelled: boolean) => {
+			if (!isDraggingRef.current) return;
+			isDraggingRef.current = false;
+			activePointerIdRef.current = -1;
+			cleanupWindowDragRef.current?.();
+			cleanupWindowDragRef.current = null;
+			setIsDragging(false);
+			if (phaseRef.current !== "sealed") return;
+			if (!cancelled && !movedRef.current) {
+				animateRipToEnd(0);
+				return;
+			}
+			setRipProgress(0);
+		},
+		[animateRipToEnd],
+	);
+
 	const handleStripPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
 		if (disabled || phase !== "sealed") return;
+		if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
 		event.stopPropagation();
-		event.currentTarget.setPointerCapture(event.pointerId);
+		try {
+			event.currentTarget.setPointerCapture(event.pointerId);
+		} catch {
+			// 由 window 全局监听器兜底
+		}
 		startXRef.current = event.clientX;
 		movedRef.current = false;
+		activePointerIdRef.current = event.pointerId;
+		isDraggingRef.current = true;
 		setIsDragging(true);
+
+		cleanupWindowDragRef.current?.();
+		const onWinUp = (ev: PointerEvent) => {
+			if (ev.pointerId === activePointerIdRef.current) finishStripDrag(false);
+		};
+		const onWinCancel = () => finishStripDrag(true);
+		window.addEventListener("pointerup", onWinUp);
+		window.addEventListener("pointercancel", onWinCancel);
+		window.addEventListener("blur", onWinCancel);
+		cleanupWindowDragRef.current = () => {
+			window.removeEventListener("pointerup", onWinUp);
+			window.removeEventListener("pointercancel", onWinCancel);
+			window.removeEventListener("blur", onWinCancel);
+		};
 	};
 
 	const handleStripPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-		if (!isDragging || disabled || phase !== "sealed") return;
+		if (!isDraggingRef.current || disabled || phase !== "sealed") return;
+		if (event.pointerType === "mouse" && event.buttons === 0) {
+			finishStripDrag(true);
+			return;
+		}
+		if (event.pointerId !== activePointerIdRef.current) return;
 		const width = stripRef.current?.getBoundingClientRect().width ?? 300;
 		const delta = event.clientX - startXRef.current;
 		if (Math.abs(delta) > 5) movedRef.current = true;
 		const progress = Math.max(0, Math.min(1, Math.abs(delta) / (width * 0.82)));
 		setRipProgress(progress);
 		if (progress >= TEAR_COMMIT_THRESHOLD) {
+			isDraggingRef.current = false;
+			activePointerIdRef.current = -1;
+			cleanupWindowDragRef.current?.();
+			cleanupWindowDragRef.current = null;
 			if (event.currentTarget.hasPointerCapture(event.pointerId)) {
 				event.currentTarget.releasePointerCapture(event.pointerId);
 			}
@@ -181,17 +237,17 @@ export function BoosterPack({
 	};
 
 	const handleStripPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
-		if (!isDragging) return;
+		if (!isDraggingRef.current) return;
 		if (event.currentTarget.hasPointerCapture(event.pointerId)) {
 			event.currentTarget.releasePointerCapture(event.pointerId);
 		}
-		setIsDragging(false);
-		if (phase !== "sealed") return;
-		if (!movedRef.current) {
-			animateRipToEnd(0);
-			return;
+		finishStripDrag(event.type === "pointercancel");
+	};
+
+	const handleStripLostCapture = () => {
+		if (isDraggingRef.current) {
+			finishStripDrag(true);
 		}
-		setRipProgress(0);
 	};
 
 	const handlePackPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -269,6 +325,7 @@ export function BoosterPack({
 					onPointerMove={handleStripPointerMove}
 					onPointerUp={handleStripPointerUp}
 					onPointerCancel={handleStripPointerUp}
+					onLostPointerCapture={handleStripLostCapture}
 					onKeyDown={(event) => {
 						if (event.key === "Enter" || event.key === " ") {
 							event.preventDefault();

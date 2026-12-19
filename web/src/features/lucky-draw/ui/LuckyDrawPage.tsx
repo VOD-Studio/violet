@@ -71,6 +71,8 @@ export function LuckyDrawPage() {
 	const [rosterOpen, setRosterOpen] = useState(false);
 	const [consoleOpen, setConsoleOpen] = useState(false);
 	const [soundEnabled, setSoundEnabled] = useState(true);
+	const bgmAudioRef = useRef<HTMLAudioElement>(null);
+	const bgmUnlockedRef = useRef(false);
 	const tapTimestampsRef = useRef<number[]>([]);
 	const pairingRevealedRef = useRef<PairingRevealRecord[]>([]);
 	pairingRevealedRef.current = pairingRevealed;
@@ -221,6 +223,29 @@ export function LuckyDrawPage() {
 		setFlipDeck((prev) => revealFlipSlot(prev, slotIndex, personId, settings.rig));
 	};
 
+	// 根据静音开关与后台 BGM 配置联动背景音乐启停（严格在用户首次交互后播放）
+	useEffect(() => {
+		const audio = bgmAudioRef.current;
+		if (!audio) return;
+		audio.volume = 0.36;
+		if (!soundEnabled || !settings.bgmUrl || settings.style !== "pack") {
+			audio.pause();
+			return;
+		}
+		if (bgmUnlockedRef.current) {
+			audio.play().catch(() => {});
+		}
+	}, [settings.bgmUrl, settings.style, soundEnabled]);
+
+	const handleUserAudioGesture = useCallback(() => {
+		bgmUnlockedRef.current = true;
+		const audio = bgmAudioRef.current;
+		if (audio && soundEnabled && settings.bgmUrl && settings.style === "pack") {
+			audio.volume = 0.36;
+			audio.play().catch(() => {});
+		}
+	}, [settings.bgmUrl, settings.style, soundEnabled]);
+
 	const handleResetCurrentStage = () => {
 		if (settings.mode === "single") {
 			setSingleHistory([]);
@@ -302,9 +327,11 @@ export function LuckyDrawPage() {
 				{settings.style === "pack" ? (
 					<PackDrawStage
 						mode={settings.mode}
+						drawFlow={settings.drawFlow}
 						artworkPack={settings.artworkPack}
 						packCoverUrl={settings.packCoverUrl}
 						customArtworks={settings.customArtworks}
+						defaultBackMediaUrl={settings.defaultBackMediaUrl}
 						soundEnabled={soundEnabled}
 						participants={settings.participants}
 						lots={settings.lots}
@@ -314,6 +341,7 @@ export function LuckyDrawPage() {
 						pairingPlan={pairingPlan}
 						pairingRevealed={pairingRevealed}
 						flipDeck={flipDeck}
+						onUserAudioGesture={handleUserAudioGesture}
 						onRecordSingleWinner={handleRecordSingleWinner}
 						onRevealPairing={handleRevealPairing}
 						onFlipCard={handleFlipCard}
@@ -350,6 +378,11 @@ export function LuckyDrawPage() {
 					</div>
 				)}
 			</main>
+
+			{settings.bgmUrl ? (
+				// biome-ignore lint/a11y/useMediaCaption: 纯背景氛围配乐（BGM），不含人声对白
+				<audio ref={bgmAudioRef} src={settings.bgmUrl} loop preload="none" />
+			) : null}
 
 			<RosterDialog
 				open={rosterOpen}

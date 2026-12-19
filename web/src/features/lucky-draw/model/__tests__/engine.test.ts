@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
 	BUILTIN_ARTWORK_PACKS,
 	DEFAULT_PACK_COVER_IMAGE,
+	isVideoUrl,
+	resolveCardBundle,
 	resolveCardImageUrl,
 	resolvePackCoverUrl,
 } from "../../lib/card-scenes";
@@ -268,5 +270,22 @@ describe("lucky-draw engine", () => {
 				"/uploads/member-special.png",
 			),
 		).toBe("/uploads/member-special.png");
+
+		// 内置大模型 AI 娘应包含真分层贴图与角色收藏档案，且正确识别视频素材
+		const bundle = resolveCardBundle(0, defaults);
+		expect(bundle.zonesUrl).toContain(".zones.png");
+		expect(bundle.distantUrl).toContain(".distant.webp");
+		expect(bundle.personaLabel).toBe("DeepSeek 娘");
+		expect(bundle.lore).toBeTruthy();
+		expect(isVideoUrl("/uploads/live-card.mp4")).toBe(true);
+		expect(isVideoUrl("/uploads/live-card.webm?v=1")).toBe(true);
+		expect(isVideoUrl("/assets/lucky-draw/ai-deepseek.webp")).toBe(false);
+
+		// URL 预设支持 flow=manual 并在分享链接中往返保留
+		const manualPreset = applyUrlPreset(defaults, "?style=pack&flow=manual");
+		expect(manualPreset.applied).toBe(true);
+		expect(manualPreset.settings.drawFlow).toBe("manual");
+		const shareManual = buildPresetShareUrl("https://blog.example.com", manualPreset.settings);
+		expect(new URL(shareManual).searchParams.get("flow")).toBe("manual");
 	});
 });

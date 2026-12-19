@@ -23,8 +23,10 @@ import {
 	Check,
 	Copy,
 	ExternalLink,
+	Film,
 	Images,
 	Minus,
+	Music,
 	Plus,
 	RotateCcw,
 	ShieldCheck,
@@ -35,7 +37,7 @@ import {
 	X,
 } from "lucide-react";
 import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
-import { BUILTIN_ARTWORK_PACKS, resolvePackCoverUrl } from "../lib/card-scenes";
+import { BUILTIN_ARTWORK_PACKS, isVideoUrl, resolvePackCoverUrl } from "../lib/card-scenes";
 import {
 	clampParticipantCount,
 	createDefaultSettings,
@@ -53,6 +55,7 @@ import {
 } from "../model/storage";
 import {
 	type ArtworkPackId,
+	type DrawFlow,
 	type DrawLot,
 	type DrawMode,
 	type DrawSettings,
@@ -72,6 +75,11 @@ const MODE_SEGMENTS: { value: DrawMode; label: string }[] = [
 const STYLE_SEGMENTS: { value: DrawStyle; label: string }[] = [
 	{ value: "minimal", label: "极简风格" },
 	{ value: "pack", label: "拆卡包（3D 视差）" },
+];
+
+const FLOW_SEGMENTS: { value: DrawFlow; label: string }[] = [
+	{ value: "auto", label: "自动抽卡演绎" },
+	{ value: "manual", label: "手动划卡抽取" },
 ];
 
 const ARTWORK_PACK_SEGMENTS: { value: ArtworkPackId; label: string }[] = [
@@ -97,11 +105,15 @@ export function AdminDrawPage() {
 	const [showBulkEditor, setShowBulkEditor] = useState(false);
 	const [copied, setCopied] = useState(false);
 	const [cardPickerOpen, setCardPickerOpen] = useState(false);
-	const [uploadingTarget, setUploadingTarget] = useState<"cover" | "cards" | null>(null);
+	const [uploadingTarget, setUploadingTarget] = useState<
+		"cover" | "cards" | "back" | "bgm" | null
+	>(null);
 	const [uploadError, setUploadError] = useState<string | null>(null);
 
 	const coverFileInputRef = useRef<HTMLInputElement>(null);
 	const cardsFileInputRef = useRef<HTMLInputElement>(null);
+	const backMediaInputRef = useRef<HTMLInputElement>(null);
+	const bgmFileInputRef = useRef<HTMLInputElement>(null);
 	const { uploadFile } = useChunkedUpload({ purpose: "material" });
 
 	useEffect(() => {
@@ -219,10 +231,10 @@ export function AdminDrawPage() {
 		}
 	};
 
-	/** 本地批量上传多张图片并追加到自定义公共卡面图池。 */
+	/** 本地批量上传图片或 MP4/WebM 动态视频并追加到自定义公共卡面素材池。 */
 	const handleUploadCardFiles = async (event: ChangeEvent<HTMLInputElement>) => {
-		const files = Array.from(event.target.files ?? []).filter((f) =>
-			f.type.startsWith("image/"),
+		const files = Array.from(event.target.files ?? []).filter(
+			(f) => f.type.startsWith("image/") || f.type.startsWith("video/"),
 		);
 		event.target.value = "";
 		if (files.length === 0) return;
@@ -240,7 +252,45 @@ export function AdminDrawPage() {
 			}
 		} catch (error) {
 			setUploadError(
-				error instanceof Error ? error.message : "上传卡面图片失败，请检查登录状态或重试",
+				error instanceof Error ? error.message : "上传卡面素材失败，请检查登录状态或重试",
+			);
+		} finally {
+			setUploadingTarget(null);
+		}
+	};
+
+	/** 本地上传卡片背面翻转素材（图片或 MP4/WebM 循环视频）。 */
+	const handleUploadBackMedia = async (event: ChangeEvent<HTMLInputElement>) => {
+		const file = event.target.files?.[0];
+		event.target.value = "";
+		if (!file) return;
+		setUploadError(null);
+		setUploadingTarget("back");
+		try {
+			const uploaded = await uploadFile(file);
+			commitSettings({ ...settings, defaultBackMediaUrl: uploaded.url });
+		} catch (error) {
+			setUploadError(
+				error instanceof Error ? error.message : "上传卡背素材失败，请检查登录状态或重试",
+			);
+		} finally {
+			setUploadingTarget(null);
+		}
+	};
+
+	/** 本地上传抽卡剧场背景音乐（MP3 / OGG / WAV）。 */
+	const handleUploadBgmFile = async (event: ChangeEvent<HTMLInputElement>) => {
+		const file = event.target.files?.[0];
+		event.target.value = "";
+		if (!file) return;
+		setUploadError(null);
+		setUploadingTarget("bgm");
+		try {
+			const uploaded = await uploadFile(file);
+			commitSettings({ ...settings, bgmUrl: uploaded.url });
+		} catch (error) {
+			setUploadError(
+				error instanceof Error ? error.message : "上传背景音乐失败，请检查登录状态或重试",
 			);
 		} finally {
 			setUploadingTarget(null);
@@ -369,10 +419,31 @@ export function AdminDrawPage() {
 						/>
 						<p className="text-muted-foreground text-xs">
 							{settings.style === "pack"
-								? "潮玩铝箔撕卡包 + 3D 视差全息卡堆 + 收藏级立体亚克力评级壳，支持自定义封面与卡面插画。"
+								? "潮玩铝箔撕卡包 + WebGL2 真分层 3D 视差卡 + 双面立体亚克力评级壳，支持自定义图片/视频与 BGM。"
 								: "清爽极简的网格与卡片抽签体验，信息直观一目了然。"}
 						</p>
 					</div>
+
+					{settings.style === "pack" ? (
+						<div className="flex flex-col gap-2">
+							<span className="font-medium text-foreground text-sm">
+								拆卡包交互方式
+							</span>
+							<Segmented
+								value={settings.drawFlow}
+								onValueChange={(nextFlow) =>
+									commitSettings({ ...settings, drawFlow: nextFlow })
+								}
+								segments={FLOW_SEGMENTS}
+								block
+							/>
+							<p className="text-muted-foreground text-xs">
+								{settings.drawFlow === "auto"
+									? "自动抽卡：点击「开始抽签」或撕包后，自动以 3D 弧线依次翻过卡堆并定格最终评级卡。"
+									: "手动抽卡：撕开盲包后停留在 3D 扇形卡堆，由参与者亲手左右划动或轻点翻切每一张卡。"}
+							</p>
+						</div>
+					) : null}
 
 					<Separator />
 
@@ -529,17 +600,17 @@ export function AdminDrawPage() {
 						<div className="flex flex-wrap items-center justify-between gap-2">
 							<div className="flex flex-col gap-0.5">
 								<span className="font-medium text-foreground text-sm">
-									自定义卡面图池（优先使用）
+									自定义卡面素材池（支持图片与 MP4/WebM 动态活卡）
 								</span>
 								<span className="text-muted-foreground text-xs">
-									上传自己的图片后，抽卡将优先从此处轮播；为空时自动回落下方内置插画图包。
+									上传自己的图片或短视频后，抽卡将优先从此处轮播；为空时自动使用下方内置真分层图包。
 								</span>
 							</div>
 							<div className="flex flex-wrap items-center gap-2">
 								<input
 									ref={cardsFileInputRef}
 									type="file"
-									accept="image/*"
+									accept="image/*,video/mp4,video/webm"
 									multiple
 									className="hidden"
 									onChange={handleUploadCardFiles}
@@ -584,11 +655,22 @@ export function AdminDrawPage() {
 										key={url}
 										className="group relative aspect-2/3 overflow-hidden rounded-xl border border-border/80 bg-muted/40"
 									>
-										<img
-											src={url}
-											alt={`自定义卡面 ${index + 1}`}
-											className="size-full object-cover"
-										/>
+										{isVideoUrl(url) ? (
+											<video
+												src={url}
+												muted
+												loop
+												autoPlay
+												playsInline
+												className="size-full object-cover"
+											/>
+										) : (
+											<img
+												src={url}
+												alt={`自定义卡面 ${index + 1}`}
+												className="size-full object-cover"
+											/>
+										)}
 										<button
 											type="button"
 											aria-label={`移除自定义卡面 ${index + 1}`}
@@ -605,6 +687,119 @@ export function AdminDrawPage() {
 								暂未上传自定义卡面，当前使用下方内置图包（也可在底部「参与名单」中给单人绑定专属立绘）。
 							</p>
 						)}
+					</div>
+
+					<Separator />
+
+					{/* 卡片翻转背面媒体与抽卡背景音乐（BGM） */}
+					<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+						<div className="flex flex-col gap-2.5 rounded-xl border border-border/70 bg-muted/20 p-4">
+							<div className="flex items-center justify-between gap-2">
+								<span className="flex items-center gap-1.5 font-medium text-foreground text-sm">
+									<Film {...iconProps(14, "text-primary")} />
+									背面翻转素材（视频 / 图片）
+								</span>
+								{settings.defaultBackMediaUrl ? (
+									<Button
+										variant="ghost"
+										size="sm"
+										onClick={() =>
+											commitSettings({
+												...settings,
+												defaultBackMediaUrl: "",
+											})
+										}
+									>
+										恢复角色档案
+									</Button>
+								) : null}
+							</div>
+							<p className="text-muted-foreground text-xs">
+								卡片翻转 180°
+								后自动播放循环视频或显示自定义卡背；留空默认展示精致角色档案卡背。
+							</p>
+							<div className="flex items-center gap-2">
+								<input
+									ref={backMediaInputRef}
+									type="file"
+									accept="image/*,video/mp4,video/webm"
+									className="hidden"
+									onChange={handleUploadBackMedia}
+								/>
+								<Button
+									variant="outline"
+									size="sm"
+									loading={uploadingTarget === "back"}
+									loadingText="上传中..."
+									leftIcon={<Upload {...iconProps(14)} />}
+									onClick={() => backMediaInputRef.current?.click()}
+								>
+									上传背面图/视频
+								</Button>
+							</div>
+							<Input
+								value={settings.defaultBackMediaUrl}
+								placeholder="或粘贴背面图片 / MP4 / WebM 地址"
+								aria-label="背面翻转素材 URL"
+								onChange={(event) =>
+									commitSettings({
+										...settings,
+										defaultBackMediaUrl: event.target.value,
+									})
+								}
+							/>
+						</div>
+
+						<div className="flex flex-col gap-2.5 rounded-xl border border-border/70 bg-muted/20 p-4">
+							<div className="flex items-center justify-between gap-2">
+								<span className="flex items-center gap-1.5 font-medium text-foreground text-sm">
+									<Music {...iconProps(14, "text-primary")} />
+									抽卡背景音乐（BGM）
+								</span>
+								{settings.bgmUrl ? (
+									<Button
+										variant="ghost"
+										size="sm"
+										onClick={() => commitSettings({ ...settings, bgmUrl: "" })}
+									>
+										清除 BGM
+									</Button>
+								) : null}
+							</div>
+							<p className="text-muted-foreground text-xs">
+								首次拆包时自动循环播放，并与抽签页顶栏「音效/静音」按钮联动控制。
+							</p>
+							<div className="flex items-center gap-2">
+								<input
+									ref={bgmFileInputRef}
+									type="file"
+									accept="audio/*"
+									className="hidden"
+									onChange={handleUploadBgmFile}
+								/>
+								<Button
+									variant="outline"
+									size="sm"
+									loading={uploadingTarget === "bgm"}
+									loadingText="上传中..."
+									leftIcon={<Upload {...iconProps(14)} />}
+									onClick={() => bgmFileInputRef.current?.click()}
+								>
+									本地上传音频
+								</Button>
+							</div>
+							<Input
+								value={settings.bgmUrl}
+								placeholder="或粘贴 MP3 / OGG 背景音乐 URL（留空仅播音效）"
+								aria-label="抽卡背景音乐 URL"
+								onChange={(event) =>
+									commitSettings({
+										...settings,
+										bgmUrl: event.target.value,
+									})
+								}
+							/>
+						</div>
 					</div>
 
 					<Separator />

@@ -25,6 +25,7 @@ import { resizeDrawSettings, sanitizeRigConfig } from "../model/engine";
 import { buildPresetShareUrl } from "../model/storage";
 import {
 	type ArtworkPackId,
+	type DrawFlow,
 	type DrawLot,
 	type DrawMode,
 	type DrawSettings,
@@ -53,6 +54,11 @@ const MODE_SEGMENTS: { value: DrawMode; label: string }[] = [
 const STYLE_SEGMENTS: { value: DrawStyle; label: string }[] = [
 	{ value: "minimal", label: "极简风格" },
 	{ value: "pack", label: "拆卡包" },
+];
+
+const FLOW_SEGMENTS: { value: DrawFlow; label: string }[] = [
+	{ value: "auto", label: "自动抽卡" },
+	{ value: "manual", label: "手动划卡" },
 ];
 
 const ARTWORK_PACK_SEGMENTS: { value: ArtworkPackId; label: string }[] = [
@@ -169,14 +175,27 @@ export function SecretConsoleSheet({
 							block
 						/>
 						{settings.style === "pack" ? (
-							<Segmented
-								value={settings.artworkPack}
-								onValueChange={(nextPack) =>
-									onUpdateSettings({ ...settings, artworkPack: nextPack }, false)
-								}
-								segments={ARTWORK_PACK_SEGMENTS}
-								block
-							/>
+							<>
+								<Segmented
+									value={settings.drawFlow}
+									onValueChange={(nextFlow) =>
+										onUpdateSettings({ ...settings, drawFlow: nextFlow }, false)
+									}
+									segments={FLOW_SEGMENTS}
+									block
+								/>
+								<Segmented
+									value={settings.artworkPack}
+									onValueChange={(nextPack) =>
+										onUpdateSettings(
+											{ ...settings, artworkPack: nextPack },
+											false,
+										)
+									}
+									segments={ARTWORK_PACK_SEGMENTS}
+									block
+								/>
+							</>
 						) : null}
 						<div className="flex items-center justify-between gap-3 rounded-xl border border-border/70 px-3.5 py-2">
 							<span className="font-medium text-foreground text-xs">

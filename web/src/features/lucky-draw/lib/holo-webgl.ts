@@ -1,10 +1,11 @@
 /**
- * 高性能 WebGL2 全息深度视差渲染引擎（零 React 重渲染，恒定高帧率）。
+ * 高性能 WebGL2 真分层全息视差与动态视频纹理渲染引擎（零 React 重渲染，恒定高帧率）。
  *
- * 对任意卡面插画（内置 AI 娘或用户后台自定义上传图片）在 GPU 中实时执行：
- * 1) 6 步光线步进伪深度视差（Parallax Occlusion Mapping），主体浮前、背景深陷；
- * 2) 微米级全息珐琅星尘亮片与蛋白石虹彩偏移（随倾角闪烁迸发星芒）；
- * 3) 持续动态飘升的霓虹微粒与柔和能量扫光，静态悬停时卡面依然灵动鲜活。
+ * 支持三种渲染管线自动切换：
+ * 1) 真分层遮挡视差（uTex + uZones RGB 分区掩码 + uDistant 补洞背景层）：
+ *    前景主角与远景背景产生真实的相对遮挡位移，倾斜时从角色身后露出补全后的远景，零拉伸畸变；
+ * 2) 实时视频活卡纹理（MP4 / WebM）：每帧直传 <video> 帧到 GPU 纹理并叠加全息珐琅与深度视差；
+ * 3) 单图智能 6 步 POM 伪深度视差：后台任意上传单张图片即可开箱即用。
  */
 
 const VERT_SRC = `#version 300 es
@@ -22,6 +23,9 @@ in vec2 vUv;
 out vec4 fragColor;
 
 uniform sampler2D uTex;
+uniform sampler2D uZones;
+uniform sampler2D uDistant;
+uniform float uHasLayers;
 uniform vec2 uAngle;
 uniform float uTime;
 uniform float uFoilStrength;
@@ -48,7 +52,7 @@ float starBurst(vec2 v) {
        + 0.30 * exp(-dot(v, v));
 }
 
-// 结合人物前景黄金区域、色彩饱和度与高光对比度估算平滑连续的深度场 [0=远景, 1=前景主体]
+// 单图降级态：结合人物前景黄金区域、色彩饱和度与高光估算平滑深度场 [0=远景, 1=前景]
 float estimateDepth(vec2 uv) {
   vec3 c = texture(uTex, uv).rgb;
   float maxC = max(c.r, max(c.g, c.b));
@@ -56,21 +60,17 @@ float estimateDepth(vec2 uv) {
   float luma = dot(c, vec3(0.299, 0.587, 0.114));
   float sat = (maxC - minC) / (maxC + 0.08);
 
-  // 人物肖像与前景主体通常集中在水平中央与中下部，四周顶部偏远景天空/背景
   vec2 dCenter = (uv - vec2(0.5, 0.56)) * vec2(1.45, 1.15);
   float centerWeight = smoothstep(0.95, 0.12, length(dCenter));
   float bottomPush = smoothstep(0.10, 0.88, uv.y) * 0.28;
-
-  // 高亮能量与高饱和前景笔触略微向前突出
   float detailLift = luma * 0.24 + sat * 0.22;
   return clamp(centerWeight * 0.62 + bottomPush + detailLift, 0.0, 1.0);
 }
 
-// 6 步 Parallax Occlusion Mapping：沿视线方向真实透视偏移采样
+// 单图降级态：6 步 Parallax Occlusion Mapping
 vec2 parallaxUv(vec2 uv, vec2 viewDir) {
-  // 留出 8% 内部安全视窗，大角度倾斜也不露出贴图边缘
   vec2 baseUv = (uv - 0.5) * 0.89 + 0.5;
-  vec2 maxShift = viewDir * vec2(0.052, 0.044);
+  vec2 maxShift = viewDir * vec2(0.050, 0.040);
 
   const int STEPS = 6;
   float layerStep = 1.0 / float(STEPS);
@@ -91,20 +91,19 @@ vec2 parallaxUv(vec2 uv, vec2 viewDir) {
     curDepth = estimateDepth(clamp(curUv, 0.002, 0.998));
   }
 
-  // 在交点前后两层线性插值消除阶梯感
   float afterDiff = curDepth - curLayer;
   float beforeDiff = (curLayer + layerStep) - prevDepth;
   float weight = clamp(afterDiff / (afterDiff + beforeDiff + 0.0001), 0.0, 1.0);
   return clamp(mix(curUv, prevUv, weight), 0.002, 0.998);
 }
 
-// 实时动态飘升的柔和全息微尘与霓虹光点（让静态卡片活起来）
+// 实时动态飘升的柔和全息微尘与霓虹星屑
 vec3 liveParticles(vec2 uv, vec2 viewDir, float t) {
   vec3 acc = vec3(0.0);
   for (int layer = 0; layer < 2; layer++) {
     float scale = layer == 0 ? 7.5 : 13.0;
     float speed = layer == 0 ? 0.16 : 0.26;
-    float parallax = layer == 0 ? 0.055 : 0.085;
+    float parallax = layer == 0 ? 0.055 : 0.09;
     vec2 p = uv + viewDir * parallax;
     p.y += t * speed;
     p.x += sin(t * 0.7 + uv.y * 4.0 + float(layer) * 2.0) * 0.025;
@@ -129,7 +128,7 @@ vec3 liveParticles(vec2 uv, vec2 viewDir, float t) {
 }
 
 // 微米级全息珐琅星尘 + 蛋白石彩虹移色高光
-vec3 holoEnamel(vec3 ink, vec2 uv, vec2 angle, float t, float strength) {
+vec3 holoEnamel(vec3 ink, vec2 uv, vec2 angle, float t, float strength, float rimBoost) {
   vec2 p = uv * vec2(1.0, 1.45);
   float v = 0.76 * uv.x + 0.54 * uv.y - 0.66
           + 0.95 * angle.x - 0.48 * angle.y
@@ -137,12 +136,10 @@ vec3 holoEnamel(vec3 ink, vec2 uv, vec2 angle, float t, float strength) {
 
   vec3 opal = 0.54 + 0.46 * cos(vec3(0.0, 4.19, 2.09) + v * 9.2 + uv.y * 2.4);
 
-  // 主斜向镜面高光带 + 细锐折射线
   float band = gauss(v * 3.6);
   float razor = gauss((v - 0.11) * 26.0);
   float prism = gauss((v + 0.46) * 5.8);
 
-  // 微米级旋转闪粉网格
   vec2 grid = rot2(0.48) * p * 36.0;
   vec2 tile = floor(grid);
   float seed = hash21(tile);
@@ -151,9 +148,8 @@ vec3 holoEnamel(vec3 ink, vec2 uv, vec2 angle, float t, float strength) {
   float shine = gauss((v + 0.42 * (seed - 0.5)) * 7.5);
   float glint = (seed > 0.84 ? starBurst(loc * 3.8) : 0.0) * shine;
 
-  // 静止时也有柔和的周期扫光，倾斜时大幅增强
   float tiltBoost = 0.42 + 0.78 * clamp(length(angle), 0.0, 1.0);
-  float light = 0.018 + 0.12 * band + 0.045 * razor + 0.14 * prism;
+  float light = 0.018 + 0.12 * band + 0.045 * razor + 0.14 * prism + rimBoost * 0.16;
   float fx = light + 0.55 * fleck * (0.14 + shine) + glint * 0.85;
 
   return ink
@@ -162,26 +158,47 @@ vec3 holoEnamel(vec3 ink, vec2 uv, vec2 angle, float t, float strength) {
 }
 
 void main() {
-  // 轻微自动呼吸微摆 + 指针真实倾斜角叠加
   vec2 idleBreath = vec2(sin(uTime * 0.85), cos(uTime * 0.65)) * 0.06;
   vec2 viewDir = uAngle + idleBreath;
+  vec3 color;
+  float rimBoost = 0.0;
 
-  vec2 uv = parallaxUv(vUv, viewDir);
+  if (uHasLayers > 0.5) {
+    // 真双层遮挡视差：远景向视线反方向深退，前景主角随视角浮前并露出补洞背景
+    vec2 baseUv = (vUv - 0.5) * 0.90 + 0.5;
+    vec2 uvFar = clamp(baseUv - viewDir * vec2(0.032, 0.024), 0.003, 0.997);
+    vec2 uvFg = clamp(baseUv + viewDir * vec2(0.024, 0.018), 0.003, 0.997);
 
-  // 极轻微色散边缘强化全息立体感（随倾斜角增强）
-  float ca = 0.0022 * length(uAngle);
-  float r = texture(uTex, clamp(uv + vec2(ca, 0.0), 0.002, 0.998)).r;
-  float g = texture(uTex, uv).g;
-  float b = texture(uTex, clamp(uv - vec2(ca, 0.0), 0.002, 0.998)).b;
-  vec3 color = vec3(r, g, b);
+    vec3 farColor = texture(uDistant, uvFar).rgb;
+    vec3 zonesFg = texture(uZones, uvFg).rgb;
+    float fgMask = smoothstep(0.14, 0.84, zonesFg.r);
 
-  // 叠加动态飘升星尘微粒
-  color += liveParticles(vUv, viewDir, uTime) * (0.55 + 0.45 * uFoilStrength);
+    // 极轻微色散仅作用于倾斜边缘，增添玻璃全息层次
+    float ca = 0.0018 * length(uAngle);
+    vec3 fgColor = vec3(
+      texture(uTex, clamp(uvFg + vec2(ca, 0.0), 0.003, 0.997)).r,
+      texture(uTex, uvFg).g,
+      texture(uTex, clamp(uvFg - vec2(ca, 0.0), 0.003, 0.997)).b
+    );
 
-  // 叠加微米级全息珐琅光泽
-  color = holoEnamel(color, vUv, viewDir, uTime, uFoilStrength);
+    // 在角色与远景交界处叠加微弱景深接触阴影，大幅增强立体悬浮感
+    float shadowMask = smoothstep(0.18, 0.80, texture(uZones, clamp(uvFg - viewDir * vec2(0.016, 0.012), 0.003, 0.997)).r);
+    farColor *= mix(1.0, 0.82, shadowMask * (1.0 - fgMask));
 
-  // 柔和暗角增强画框纵深
+    color = mix(farColor, fgColor, fgMask);
+    rimBoost = zonesFg.g * clamp(length(viewDir), 0.0, 1.0);
+  } else {
+    vec2 uv = parallaxUv(vUv, viewDir);
+    float ca = 0.0022 * length(uAngle);
+    float r = texture(uTex, clamp(uv + vec2(ca, 0.0), 0.002, 0.998)).r;
+    float g = texture(uTex, uv).g;
+    float b = texture(uTex, clamp(uv - vec2(ca, 0.0), 0.002, 0.998)).b;
+    color = vec3(r, g, b);
+  }
+
+  color += liveParticles(vUv, viewDir, uTime) * (0.52 + 0.48 * uFoilStrength);
+  color = holoEnamel(color, vUv, viewDir, uTime, uFoilStrength, rimBoost);
+
   float vig = smoothstep(0.95, 0.35, length((vUv - 0.5) * vec2(1.15, 1.05)));
   color *= mix(0.86, 1.02, vig);
 
@@ -200,9 +217,44 @@ function compileShader(gl: WebGL2RenderingContext, type: number, src: string): W
 	return shader;
 }
 
+function createPlaceholderTexture(
+	gl: WebGL2RenderingContext,
+	rgba: [number, number, number, number],
+) {
+	const tex = gl.createTexture();
+	if (!tex) return null;
+	gl.bindTexture(gl.TEXTURE_2D, tex);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+	gl.texImage2D(
+		gl.TEXTURE_2D,
+		0,
+		gl.RGBA,
+		1,
+		1,
+		0,
+		gl.RGBA,
+		gl.UNSIGNED_BYTE,
+		new Uint8Array(rgba),
+	);
+	return tex;
+}
+
+export interface HoloLayerSources {
+	imageUrl: string;
+	zonesUrl?: string;
+	distantUrl?: string;
+}
+
 export interface HoloRendererHandle {
-	/** 更新纹理图片地址；加载完成后立即替换 GPU 纹理。 */
+	/** 更新单图纹理（无分层数据时使用 6 步 POM 伪深度）。 */
 	setImage: (url: string) => void;
+	/** 更新完整分层纹理（art + 可选 zones + distant）；分层图就绪后自动切入真遮挡视差。 */
+	setLayers: (sources: HoloLayerSources) => void;
+	/** 绑定实时 `<video>` 活卡源（传入 null 切回静态/分层图片模式）。 */
+	setVideo: (video: HTMLVideoElement | null) => void;
 	/** 渲染单帧（由外层弹簧物理 rAF 循环驱动，零 React 状态开销）。 */
 	render: (angleX: number, angleY: number, timeSec: number, foilStrength: number) => void;
 	/** 调整画布渲染分辨率。 */
@@ -212,8 +264,8 @@ export interface HoloRendererHandle {
 }
 
 /**
- * 为指定 `<canvas>` 创建 WebGL2 全息深度视差渲染器；
- * 若运行环境不支持 WebGL2（如 jsdom 单测或老旧环境），返回 null 以便调用方无缝回退到 `<img>`。
+ * 为指定 `<canvas>` 创建 WebGL2 真分层全息视差渲染器；
+ * 若运行环境不支持 WebGL2（如 jsdom 单测），返回 null 以便调用方无缝回退到 `<img>`/`<video>`。
  */
 export function createHoloWebGLRenderer(canvas: HTMLCanvasElement): HoloRendererHandle | null {
 	let gl: WebGL2RenderingContext | null = null;
@@ -259,63 +311,106 @@ export function createHoloWebGLRenderer(canvas: HTMLCanvasElement): HoloRenderer
 	// biome-ignore lint/correctness/useHookAtTopLevel: WebGLRenderingContext.useProgram 不是 React Hook
 	gl.useProgram(program);
 
-	const texture = gl.createTexture();
-	if (!texture) {
-		gl.deleteProgram(program);
-		return null;
-	}
-
 	const vao = gl.createVertexArray();
 	gl.bindVertexArray(vao);
 
 	gl.activeTexture(gl.TEXTURE0);
-	gl.bindTexture(gl.TEXTURE_2D, texture);
-	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-	// 1x1 占位像素避免图片未解码前产生 WebGL 警告
-	gl.texImage2D(
-		gl.TEXTURE_2D,
-		0,
-		gl.RGBA,
-		1,
-		1,
-		0,
-		gl.RGBA,
-		gl.UNSIGNED_BYTE,
-		new Uint8Array([18, 26, 34, 255]),
-	);
+	const texArt = createPlaceholderTexture(gl, [18, 26, 34, 255]);
+	gl.activeTexture(gl.TEXTURE1);
+	const texZones = createPlaceholderTexture(gl, [0, 0, 0, 255]);
+	gl.activeTexture(gl.TEXTURE2);
+	const texDistant = createPlaceholderTexture(gl, [18, 26, 34, 255]);
+	if (!texArt || !texZones || !texDistant) {
+		if (texArt) gl.deleteTexture(texArt);
+		if (texZones) gl.deleteTexture(texZones);
+		if (texDistant) gl.deleteTexture(texDistant);
+		gl.deleteVertexArray(vao);
+		gl.deleteProgram(program);
+		return null;
+	}
 
 	const uTexLoc = gl.getUniformLocation(program, "uTex");
+	const uZonesLoc = gl.getUniformLocation(program, "uZones");
+	const uDistantLoc = gl.getUniformLocation(program, "uDistant");
+	const uHasLayersLoc = gl.getUniformLocation(program, "uHasLayers");
 	const uAngleLoc = gl.getUniformLocation(program, "uAngle");
 	const uTimeLoc = gl.getUniformLocation(program, "uTime");
 	const uFoilLoc = gl.getUniformLocation(program, "uFoilStrength");
 
 	let disposed = false;
-	let hasImage = false;
-	let currentUrl = "";
+	let loadEpoch = 0;
+	let hasArt = false;
+	let hasZones = false;
+	let hasDistant = false;
+	let activeVideo: HTMLVideoElement | null = null;
+	let currentKey = "";
 
-	const setImage = (url: string) => {
-		if (!url || url === currentUrl || disposed) return;
-		currentUrl = url;
+	const loadTextureImage = (
+		url: string,
+		unit: number,
+		targetTex: WebGLTexture,
+		epoch: number,
+		onReady: (ok: boolean) => void,
+	) => {
 		const img = new Image();
 		if (/^https?:\/\//i.test(url) && !url.startsWith(window.location.origin)) {
 			img.crossOrigin = "anonymous";
 		}
 		img.onload = () => {
-			if (disposed || currentUrl !== url || !gl) return;
+			if (disposed || epoch !== loadEpoch || !gl) return;
 			try {
-				gl.activeTexture(gl.TEXTURE0);
-				gl.bindTexture(gl.TEXTURE_2D, texture);
+				gl.activeTexture(unit);
+				gl.bindTexture(gl.TEXTURE_2D, targetTex);
 				gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-				hasImage = true;
+				onReady(true);
 			} catch {
-				// 跨域无 CORS 头的外部图无法上传到 WebGL 纹理，保持安全降级
-				hasImage = false;
+				onReady(false);
 			}
 		};
+		img.onerror = () => {
+			if (disposed || epoch !== loadEpoch) return;
+			onReady(false);
+		};
 		img.src = url;
+	};
+
+	const setLayers = ({ imageUrl, zonesUrl, distantUrl }: HoloLayerSources) => {
+		if (!imageUrl || disposed) return;
+		const key = `${imageUrl}|${zonesUrl ?? ""}|${distantUrl ?? ""}`;
+		if (key === currentKey && !activeVideo) return;
+		currentKey = key;
+		activeVideo = null;
+		loadEpoch += 1;
+		const epoch = loadEpoch;
+		hasArt = false;
+		hasZones = false;
+		hasDistant = false;
+
+		if (!gl) return;
+		loadTextureImage(imageUrl, gl.TEXTURE0, texArt, epoch, (ok) => {
+			hasArt = ok;
+		});
+		if (zonesUrl && distantUrl) {
+			loadTextureImage(zonesUrl, gl.TEXTURE1, texZones, epoch, (ok) => {
+				hasZones = ok;
+			});
+			loadTextureImage(distantUrl, gl.TEXTURE2, texDistant, epoch, (ok) => {
+				hasDistant = ok;
+			});
+		}
+	};
+
+	const setImage = (url: string) => {
+		setLayers({ imageUrl: url });
+	};
+
+	const setVideo = (video: HTMLVideoElement | null) => {
+		if (disposed) return;
+		activeVideo = video;
+		if (video) {
+			hasZones = false;
+			hasDistant = false;
+		}
 	};
 
 	const resize = (width: number, height: number) => {
@@ -331,11 +426,48 @@ export function createHoloWebGLRenderer(canvas: HTMLCanvasElement): HoloRenderer
 	};
 
 	const render = (angleX: number, angleY: number, timeSec: number, foilStrength: number) => {
-		if (disposed || !gl || !hasImage) return;
+		if (disposed || !gl) return;
+
+		let readyToDraw = hasArt;
+		if (activeVideo) {
+			if (activeVideo.readyState >= 2 && activeVideo.videoWidth > 0) {
+				try {
+					gl.activeTexture(gl.TEXTURE0);
+					gl.bindTexture(gl.TEXTURE_2D, texArt);
+					gl.texImage2D(
+						gl.TEXTURE_2D,
+						0,
+						gl.RGBA,
+						gl.RGBA,
+						gl.UNSIGNED_BYTE,
+						activeVideo,
+					);
+					readyToDraw = true;
+				} catch {
+					readyToDraw = false;
+				}
+			} else {
+				readyToDraw = false;
+			}
+		}
+		if (!readyToDraw) return;
+
+		const useLayered = !activeVideo && hasArt && hasZones && hasDistant;
+
 		gl.bindVertexArray(vao);
 		gl.activeTexture(gl.TEXTURE0);
-		gl.bindTexture(gl.TEXTURE_2D, texture);
+		gl.bindTexture(gl.TEXTURE_2D, texArt);
 		gl.uniform1i(uTexLoc, 0);
+
+		gl.activeTexture(gl.TEXTURE1);
+		gl.bindTexture(gl.TEXTURE_2D, texZones);
+		gl.uniform1i(uZonesLoc, 1);
+
+		gl.activeTexture(gl.TEXTURE2);
+		gl.bindTexture(gl.TEXTURE_2D, texDistant);
+		gl.uniform1i(uDistantLoc, 2);
+
+		gl.uniform1f(uHasLayersLoc, useLayered ? 1.0 : 0.0);
 		gl.uniform2f(uAngleLoc, angleX, angleY);
 		gl.uniform1f(uTimeLoc, timeSec);
 		gl.uniform1f(uFoilLoc, foilStrength);
@@ -344,12 +476,15 @@ export function createHoloWebGLRenderer(canvas: HTMLCanvasElement): HoloRenderer
 
 	const dispose = () => {
 		disposed = true;
+		activeVideo = null;
 		if (!gl) return;
-		gl.deleteTexture(texture);
+		gl.deleteTexture(texArt);
+		gl.deleteTexture(texZones);
+		gl.deleteTexture(texDistant);
 		gl.deleteVertexArray(vao);
 		gl.deleteProgram(program);
 		gl = null;
 	};
 
-	return { setImage, render, resize, dispose };
+	return { setImage, setLayers, setVideo, render, resize, dispose };
 }

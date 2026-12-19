@@ -1,4 +1,13 @@
-import { Button, iconProps, Tag } from "@violet/ui";
+import {
+	Button,
+	iconProps,
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+	Tag,
+} from "@violet/ui";
 import { cn } from "cn";
 import {
 	ArrowRight,
@@ -7,16 +16,25 @@ import {
 	ChevronUp,
 	Eye,
 	EyeOff,
+	Layers,
 	RotateCcw,
 	Sparkles,
 } from "lucide-react";
 import { motion } from "motion/react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { resolveCardImageUrl, resolvePackCoverUrl } from "../lib/card-scenes";
+import {
+	type PointerEvent as ReactPointerEvent,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import { resolveCardBundle, resolvePackCoverUrl } from "../lib/card-scenes";
 import { playCardSwipeSound, playPackRipSound, playSlabRevealSound } from "../lib/pack-sound";
 import { resolveSingleDrawWinner, shuffle } from "../model/engine";
 import type {
 	ArtworkPackId,
+	DrawFlow,
 	DrawLot,
 	DrawMode,
 	FlipSlot,
@@ -31,9 +49,11 @@ import "./pack-draw.css";
 
 export interface PackDrawStageProps {
 	mode: DrawMode;
+	drawFlow: DrawFlow;
 	artworkPack: ArtworkPackId;
 	packCoverUrl: string;
 	customArtworks: readonly string[];
+	defaultBackMediaUrl: string;
 	soundEnabled: boolean;
 	participants: readonly Participant[];
 	lots: readonly DrawLot[];
@@ -43,6 +63,7 @@ export interface PackDrawStageProps {
 	pairingPlan: Readonly<Record<string, string>>;
 	pairingRevealed: readonly PairingRevealRecord[];
 	flipDeck: readonly FlipSlot[];
+	onUserAudioGesture?: () => void;
 	onRecordSingleWinner: (record: SingleDrawRecord) => void;
 	onRevealPairing: (fromId: string, toId: string) => void;
 	onFlipCard: (slotIndex: number, personId: string) => void;
@@ -56,125 +77,476 @@ interface PackCardItem {
 	subtitle: string;
 	serial: string;
 	imageUrl: string;
+	zonesUrl?: string;
+	distantUrl?: string;
+	backMediaUrl?: string;
+	personaLabel?: string;
+	archetype?: string;
+	lore?: string;
 	highlight: boolean;
 	gradeCaption: string;
 }
 
-interface AutoShuffleRingProps {
-	/** 轨道上的卡面列表，下标 0 永远是本轮最终中签卡（轮播总步数为长度整数倍，精准停在 0 号位）。 */
+// 真实手握卡堆的有机纸牌错落偏移（杜绝机械平移感）
+const STACK_OFFSET_X = [0, 10, -11, 13, -12, 8] as const;
+const STACK_OFFSET_Y = [0, 6, 12, 17, 22, 26] as const;
+const STACK_ROT_Z = [0, -2.2, 2.3, -2.9, 3.1, -2.1] as const;
+
+interface FlyingCardState {
+	cardIndex: number;
+	dir: number;
+	startX: number;
+	startY: number;
+	startZ: number;
+	startRotX: number;
+	startRotY: number;
+	startRotZ: number;
+	progress: number;
+}
+
+interface FoilCardDeckProps {
+	/** 顺序为 [陪跑卡 1, ..., 陪跑卡 k, 压轴中签卡]，最后一张永远是本轮最终中签卡。 */
 	cards: readonly PackCardItem[];
+	/** auto 自动节奏依次 3D 弧线翻过卡堆；manual 由用户亲手拖拽/轻点/滚轮划切每张卡。 */
+	autoPlay: boolean;
 	soundEnabled: boolean;
+	/** 外部按钮触发一次手动翻切（递增信号）。 */
+	flickTriggerSignal: number;
+	onRemainingChange: (remaining: number) => void;
 	onComplete: () => void;
 }
 
 /**
- * 120fps 物理 3D 椭圆轨道自动洗牌引擎（零 React 重渲染、零边界裁剪）：
- * 卡牌沿真实 3D 椭圆环面由快到慢丝滑穿梭，绕向后方自然融入纵深淡出，最后精准定格在 0 号中签卡。
+ * 120fps 真实物理 3D 扇形卡堆与弧线翻切引擎（零 React 拖拽重渲染、零冲击屏幕回弹、零指针粘滞）：
+ * - 拖拽首张卡时按真实手腕支点自然偏移 + Z 轴微抬 + 3D 偏航角旋转，底层下一张同步回正；
+ * - 松手切卡时从当前坐标与姿态连续滑出弧线，越过卡堆宽度后绕向后方沉入淡出（绝不向前冲击镜头）；
+ * - 完整指针取消闭环（lostpointercapture + window pointerup/cancel/blur + buttons===0），
+ *   按住拖到窗口外松开再移回绝不粘滞。
  */
-function AutoShuffleRing({ cards, soundEnabled, onComplete }: AutoShuffleRingProps) {
-	const itemRefs = useRef<(HTMLDivElement | null)[]>([]);
+function FoilCardDeck({
+	cards,
+	autoPlay,
+	soundEnabled,
+	flickTriggerSignal,
+	onRemainingChange,
+	onComplete,
+}: FoilCardDeckProps) {
+	const stageRef = useRef<HTMLDivElement>(null);
+	const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
 	const onCompleteRef = useRef(onComplete);
 	onCompleteRef.current = onComplete;
+	const onRemainingRef = useRef(onRemainingChange);
+	onRemainingRef.current = onRemainingChange;
 	const soundRef = useRef(soundEnabled);
 	soundRef.current = soundEnabled;
+	const lastSignalRef = useRef(flickTriggerSignal);
 
+	const simRef = useRef({
+		topIndex: 0,
+		completed: false,
+		// 悬停轻倾角
+		hoverRx: 0,
+		hoverRy: 0,
+		targetHoverRx: 0,
+		targetHoverRy: 0,
+		// 当前顶卡拖拽弹簧位置
+		dragX: 0,
+		dragY: 0,
+		targetDragX: 0,
+		targetDragY: 0,
+		dragging: false,
+		activePointerId: -1,
+		dragStartX: 0,
+		dragStartY: 0,
+		dragLastX: 0,
+		dragLastTime: 0,
+		dragVelX: 0,
+		movedPx: 0,
+		// 飞行中的已翻过卡牌（绕向卡堆后方淡出）
+		flying: [] as FlyingCardState[],
+		// 自动翻切节奏计时器（秒）
+		autoElapsed: 0,
+		nextAutoFlickAt: 0.36,
+		autoFlickCount: 0,
+		settleAfterLastAt: -1,
+	});
+
+	const cleanupWindowDragRef = useRef<(() => void) | null>(null);
+
+	const commitTopCardFlick = useCallback(
+		(dir: number) => {
+			const s = simRef.current;
+			const lastIndex = cards.length - 1;
+			if (s.completed || s.topIndex >= lastIndex) return;
+
+			const curX = s.dragX;
+			const curY = s.dragY;
+			const absX = Math.abs(curX);
+			s.flying.push({
+				cardIndex: s.topIndex,
+				dir: dir >= 0 ? 1 : -1,
+				startX: curX,
+				startY: curY - absX * 0.045,
+				startZ: Math.min(18, absX * 0.08),
+				startRotX: -curY * 0.035,
+				startRotY: curX * 0.13,
+				startRotZ: curX * 0.055,
+				progress: 0,
+			});
+
+			s.topIndex += 1;
+			s.dragX = 0;
+			s.dragY = 0;
+			s.targetDragX = 0;
+			s.targetDragY = 0;
+			if (soundRef.current) playCardSwipeSound();
+			onRemainingRef.current(Math.max(0, lastIndex - s.topIndex));
+
+			if (s.topIndex >= lastIndex && s.settleAfterLastAt < 0) {
+				// 最后一张压轴卡露出后稍作悬停（360ms），再丝滑装入 3D 亚克力评级壳
+				s.settleAfterLastAt = s.autoElapsed + 0.36;
+			}
+		},
+		[cards.length],
+	);
+
+	const finishDrag = useCallback(
+		(cancelled: boolean) => {
+			const s = simRef.current;
+			if (!s.dragging) return;
+			s.dragging = false;
+			s.activePointerId = -1;
+			cleanupWindowDragRef.current?.();
+			cleanupWindowDragRef.current = null;
+
+			if (cancelled) {
+				s.targetDragX = 0;
+				s.targetDragY = 0;
+				return;
+			}
+
+			const absX = Math.abs(s.targetDragX);
+			const fastFlick = Math.abs(s.dragVelX) > 420 && absX > 24;
+			const quickTap = s.movedPx < 10;
+
+			if (absX > 72 || fastFlick) {
+				const dir = (s.targetDragX !== 0 ? s.targetDragX : s.dragVelX) >= 0 ? 1 : -1;
+				commitTopCardFlick(dir);
+			} else if (quickTap) {
+				const dir = s.topIndex % 2 === 0 ? -1 : 1;
+				commitTopCardFlick(dir);
+			} else {
+				s.targetDragX = 0;
+				s.targetDragY = 0;
+			}
+		},
+		[commitTopCardFlick],
+	);
+
+	// 响应外部「翻开下一张」按钮
+	useEffect(() => {
+		if (flickTriggerSignal !== lastSignalRef.current) {
+			lastSignalRef.current = flickTriggerSignal;
+			if (flickTriggerSignal > 0) {
+				const s = simRef.current;
+				commitTopCardFlick(s.topIndex % 2 === 0 ? -1 : 1);
+			}
+		}
+	}, [commitTopCardFlick, flickTriggerSignal]);
+
+	// 120fps 统一驱动自动翻切、手动阻尼弹簧与 3D 弧线绕后动画
 	useEffect(() => {
 		const count = cards.length;
+		const lastIndex = count - 1;
+		onRemainingRef.current(Math.max(0, lastIndex));
+
 		if (count <= 1) {
 			onCompleteRef.current();
 			return;
 		}
 
-		// 总旋转圈数：至少经过 10~14 张卡片节奏，确保悬念充足又不拖沓；终点精确落在整数倍 count（即 0 号中签卡）
-		const laps = count <= 3 ? 4 : count <= 5 ? 3 : 2;
-		const totalAdvance = laps * count;
-		const shuffleDuration = 2250;
-		const settleDuration = 280;
-		const totalDuration = shuffleDuration + settleDuration;
-		let startTime: number | null = null;
-		let lastTickSlot = -1;
 		let rafId = 0;
+		let prevTime: number | null = null;
 
 		const tick = (now: number) => {
-			if (startTime === null) startTime = now;
-			const elapsed = Math.max(0, now - startTime);
-			const p = Math.min(1, elapsed / shuffleDuration);
-			// 五次缓出：起速干脆、中段酣畅、末段极其优雅缓慢刹停
-			const eased = 1 - (1 - p) ** 5;
-			const phase = eased * totalAdvance;
+			if (prevTime === null) prevTime = now;
+			const dt = Math.min(0.05, Math.max(0.001, (now - prevTime) / 1000));
+			prevTime = now;
 
-			const tickSlot = Math.floor(phase + 0.5);
-			if (tickSlot !== lastTickSlot && tickSlot > 0 && p < 0.995) {
-				lastTickSlot = tickSlot;
-				if (soundRef.current) playCardSwipeSound();
+			const s = simRef.current;
+			s.autoElapsed += dt;
+
+			// 自动抽卡模式：按自然加速→戏剧停顿的节奏依次 3D 弧线翻过陪跑卡
+			if (autoPlay && !s.dragging && s.topIndex < lastIndex) {
+				if (s.autoElapsed >= s.nextAutoFlickAt) {
+					const dir = s.autoFlickCount % 2 === 0 ? -1 : 1;
+					s.autoFlickCount += 1;
+					commitTopCardFlick(dir);
+					const remaining = lastIndex - s.topIndex;
+					// 越靠近最后一张中签卡节奏越有悬念感
+					const gap = remaining <= 1 ? 0.56 : remaining === 2 ? 0.44 : 0.34;
+					s.nextAutoFlickAt = s.autoElapsed + gap;
+				}
 			}
 
-			// 停稳后的收拢进度（将两侧陪跑卡平滑收回后方淡出，只留正中中签卡）
-			const settleP =
-				elapsed > shuffleDuration
-					? Math.min(1, (elapsed - shuffleDuration) / settleDuration)
-					: 0;
-			const settleEase = 1 - (1 - settleP) ** 3;
+			// 最后一张压轴卡定格片刻后触发装壳
+			if (s.settleAfterLastAt >= 0 && s.autoElapsed >= s.settleAfterLastAt && !s.completed) {
+				s.completed = true;
+				onCompleteRef.current();
+				return;
+			}
 
-			// 响应式大画幅水平半径：桌面端舒展至 310px，移动端 155px，绝不越界裁切
+			// 指数平滑悬停倾角与拖拽回正（无过冲冲击）
+			const hoverEase = 1 - Math.exp(-12 * dt);
+			s.hoverRx += (s.targetHoverRx - s.hoverRx) * hoverEase;
+			s.hoverRy += (s.targetHoverRy - s.hoverRy) * hoverEase;
+
+			const dragEase = s.dragging ? 1 - Math.exp(-32 * dt) : 1 - Math.exp(-15 * dt);
+			s.dragX += (s.targetDragX - s.dragX) * dragEase;
+			s.dragY += (s.targetDragY - s.dragY) * dragEase;
+
+			// 推进所有正在飞绕至卡堆后方的卡牌进度
+			for (let i = s.flying.length - 1; i >= 0; i--) {
+				s.flying[i].progress += dt / 0.58;
+				if (s.flying[i].progress >= 1) {
+					s.flying.splice(i, 1);
+				}
+			}
+
+			const dragRatio = Math.min(1, Math.abs(s.dragX) / 190);
 			const viewportW = typeof window !== "undefined" ? window.innerWidth : 1200;
-			const spreadX =
-				Math.min(320, Math.max(150, viewportW * 0.25)) * (1 - settleEase * 0.65);
-			const depthZ = 210;
+			const swingX = Math.min(285, Math.max(175, viewportW * 0.24));
 
 			for (let i = 0; i < count; i++) {
-				const el = itemRefs.current[i];
+				const el = cardRefs.current[i];
 				if (!el) continue;
 
-				const rawDelta = (i - phase) % count;
-				const normalizedDelta =
-					rawDelta > count / 2
-						? rawDelta - count
-						: rawDelta < -count / 2
-							? rawDelta + count
-							: rawDelta;
-				const theta = (normalizedDelta / count) * Math.PI * 2;
-				const cosT = Math.cos(theta);
-				const sinT = Math.sin(theta);
+				const fly = s.flying.find((f) => f.cardIndex === i);
+				if (fly) {
+					const t = Math.min(1, fly.progress);
+					const apexX = fly.dir * swingX;
+					const apexY = -20;
+					const apexZ = 10; // 克制的 Z 抬升：绝不冲击屏幕！
+					const apexRotY = fly.dir * 38;
+					const apexRotZ = fly.dir * 13;
 
-				const x = sinT * spreadX;
-				const z = (cosT - 1) * depthZ;
-				const rotY = -sinT * 28;
-				const scale = 0.74 + 0.26 * ((cosT + 1) * 0.5);
+					let x: number;
+					let y: number;
+					let z: number;
+					let rotX: number;
+					let rotY: number;
+					let rotZ: number;
+					let scale: number;
+					let opacity: number;
+					let zIndex: number;
 
-				// 前半圆清晰可见，绕到后半圆平滑淡入暗处；收拢阶段仅保留 0 号中签卡
-				const frontFactor = Math.max(0, Math.min(1, (cosT + 0.35) / 0.72));
-				const opacity =
-					i === 0 ? Math.max(frontFactor, settleEase) : frontFactor * (1 - settleEase);
-				const zIndex = Math.round(100 + cosT * 50) + (i === 0 && settleP > 0 ? 60 : 0);
+					if (t < 0.44) {
+						// 阶段 1：从松手瞬间的真实位置与角度平滑荡出侧方弧线
+						const k = 1 - (1 - t / 0.44) ** 2.2;
+						x = fly.startX + (apexX - fly.startX) * k;
+						y = fly.startY + (apexY - fly.startY) * k;
+						z = fly.startZ + (apexZ - fly.startZ) * k;
+						rotX = fly.startRotX * (1 - k);
+						rotY = fly.startRotY + (apexRotY - fly.startRotY) * k;
+						rotZ = fly.startRotZ + (apexRotZ - fly.startRotZ) * k;
+						scale = 1 - 0.04 * k;
+						opacity = 1;
+						zIndex = 90;
+					} else {
+						// 阶段 2：越过卡堆外缘后平滑绕入卡堆后方沉降淡出
+						const p = (t - 0.44) / 0.56;
+						const k = p * p * (3 - 2 * p);
+						x = apexX + (fly.dir * 86 - apexX) * k;
+						y = apexY + (24 - apexY) * k;
+						z = apexZ + (-130 - apexZ) * k;
+						rotX = 0;
+						rotY = apexRotY * (1 - k * 0.85);
+						rotZ = apexRotZ * (1 - k * 0.7);
+						scale = 0.96 - 0.14 * k;
+						opacity = Math.max(0, 1 - p * 1.12);
+						zIndex = 10;
+					}
 
-				el.style.transform = `translate3d(${x.toFixed(2)}px, 0px, ${z.toFixed(2)}px) rotateY(${rotY.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
-				el.style.opacity = opacity.toFixed(3);
-				el.style.zIndex = String(zIndex);
+					el.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, ${z.toFixed(2)}px) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) rotateZ(${rotZ.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
+					el.style.opacity = opacity.toFixed(3);
+					el.style.zIndex = String(zIndex);
+					el.style.visibility = opacity > 0.01 ? "visible" : "hidden";
+					continue;
+				}
+
+				const slot = i - s.topIndex;
+				if (slot < 0) {
+					// 已完成飞出动画的卡牌隐藏
+					el.style.opacity = "0";
+					el.style.visibility = "hidden";
+					continue;
+				}
+
+				if (slot > 4) {
+					el.style.opacity = "0";
+					el.style.visibility = "hidden";
+					continue;
+				}
+
+				const baseIdx = Math.min(slot, STACK_OFFSET_X.length - 1);
+				let x: number = STACK_OFFSET_X[baseIdx];
+				let y: number = STACK_OFFSET_Y[baseIdx];
+				let z = -slot * 20;
+				let rotX = s.hoverRx * (slot === 0 ? 1 : 0.45);
+				let rotY = s.hoverRy * (slot === 0 ? 1 : 0.45);
+				let rotZ: number = STACK_ROT_Z[baseIdx];
+				let scale = 1 - slot * 0.018;
+
+				if (slot === 0) {
+					const absX = Math.abs(s.dragX);
+					x += s.dragX;
+					y += s.dragY - absX * 0.045;
+					z += Math.min(18, absX * 0.08);
+					rotX += -s.dragY * 0.035;
+					rotY += s.dragX * 0.13;
+					rotZ += s.dragX * 0.055;
+				} else if (slot === 1 && dragRatio > 0.005) {
+					// 拖动首张卡时，下一张卡同步从错落姿态回正迎上
+					x *= 1 - dragRatio * 0.85;
+					y *= 1 - dragRatio * 0.85;
+					z += dragRatio * 18;
+					rotZ *= 1 - dragRatio * 0.85;
+					scale = scale + (1 - scale) * dragRatio * 0.85;
+				}
+
+				el.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, ${z.toFixed(2)}px) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) rotateZ(${rotZ.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
+				el.style.opacity = "1";
+				el.style.zIndex = String(60 - slot * 6);
+				el.style.visibility = "visible";
 			}
 
-			if (elapsed < totalDuration) {
-				rafId = window.requestAnimationFrame(tick);
-			} else {
-				onCompleteRef.current();
-			}
+			rafId = window.requestAnimationFrame(tick);
 		};
 
 		rafId = window.requestAnimationFrame(tick);
-		return () => window.cancelAnimationFrame(rafId);
-	}, [cards]);
+		return () => {
+			window.cancelAnimationFrame(rafId);
+			cleanupWindowDragRef.current?.();
+			cleanupWindowDragRef.current = null;
+		};
+	}, [autoPlay, cards, commitTopCardFlick]);
+
+	const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+		if (autoPlay) return;
+		if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
+		const s = simRef.current;
+		if (s.completed || s.topIndex >= cards.length - 1) return;
+
+		try {
+			event.currentTarget.setPointerCapture(event.pointerId);
+		} catch {
+			// 由 window 全局监听兜底
+		}
+		s.dragging = true;
+		s.activePointerId = event.pointerId;
+		s.dragStartX = event.clientX;
+		s.dragStartY = event.clientY;
+		s.dragLastX = event.clientX;
+		s.dragLastTime = performance.now();
+		s.dragVelX = 0;
+		s.movedPx = 0;
+
+		cleanupWindowDragRef.current?.();
+		const onWinUp = (ev: PointerEvent) => {
+			if (ev.pointerId === s.activePointerId) finishDrag(false);
+		};
+		const onWinCancel = () => finishDrag(true);
+		window.addEventListener("pointerup", onWinUp);
+		window.addEventListener("pointercancel", onWinCancel);
+		window.addEventListener("blur", onWinCancel);
+		cleanupWindowDragRef.current = () => {
+			window.removeEventListener("pointerup", onWinUp);
+			window.removeEventListener("pointercancel", onWinCancel);
+			window.removeEventListener("blur", onWinCancel);
+		};
+	};
+
+	const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+		const s = simRef.current;
+		if (s.dragging && event.pointerType === "mouse" && event.buttons === 0) {
+			finishDrag(true);
+			return;
+		}
+
+		if (s.dragging) {
+			if (event.pointerId !== s.activePointerId) return;
+			const now = performance.now();
+			const stepDt = Math.max(8, now - s.dragLastTime) / 1000;
+			const instVel = (event.clientX - s.dragLastX) / stepDt;
+			s.dragVelX = s.dragVelX * 0.55 + instVel * 0.45;
+			s.dragLastX = event.clientX;
+			s.dragLastTime = now;
+
+			const rawDx = event.clientX - s.dragStartX;
+			const rawDy = event.clientY - s.dragStartY;
+			s.movedPx = Math.max(s.movedPx, Math.hypot(rawDx, rawDy));
+			// 超出 230px 后软性阻尼限制，手感自然不脱靶
+			const clampedDx =
+				Math.abs(rawDx) <= 230
+					? rawDx
+					: Math.sign(rawDx) * (230 + (Math.abs(rawDx) - 230) * 0.25);
+			s.targetDragX = Math.max(-310, Math.min(310, clampedDx));
+			s.targetDragY = Math.max(-68, Math.min(68, rawDy * 0.28));
+			return;
+		}
+
+		const rect = stageRef.current?.getBoundingClientRect();
+		if (!rect || rect.width === 0 || rect.height === 0) return;
+		const px = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+		const py = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+		s.targetHoverRx = (0.5 - py) * 12;
+		s.targetHoverRy = (px - 0.5) * 14;
+	};
+
+	const handlePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+		if (!simRef.current.dragging) return;
+		if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+			event.currentTarget.releasePointerCapture(event.pointerId);
+		}
+		finishDrag(event.type === "pointercancel");
+	};
+
+	const handleLostPointerCapture = () => {
+		if (simRef.current.dragging) {
+			finishDrag(true);
+		}
+	};
+
+	const handlePointerLeave = () => {
+		const s = simRef.current;
+		if (s.dragging) return;
+		s.targetHoverRx = 0;
+		s.targetHoverRy = 0;
+	};
 
 	return (
-		<div className="relative flex h-112 w-full items-center justify-center">
+		<div
+			ref={stageRef}
+			onPointerDown={handlePointerDown}
+			onPointerMove={handlePointerMove}
+			onPointerUp={handlePointerUp}
+			onPointerCancel={handlePointerUp}
+			onLostPointerCapture={handleLostPointerCapture}
+			onPointerLeave={handlePointerLeave}
+			className={cn(
+				"relative flex h-116 w-full touch-none items-center justify-center overflow-visible select-none",
+				!autoPlay && "cursor-grab active:cursor-grabbing",
+			)}
+		>
 			{cards.map((card, index) => (
 				<div
 					key={card.id}
 					ref={(node) => {
-						itemRefs.current[index] = node;
+						cardRefs.current[index] = node;
 					}}
 					className="pointer-events-none absolute will-change-transform"
 				>
-					<ParallaxFoilCard {...card} interactive={false} />
+					<ParallaxFoilCard {...card} interactive={false} enableFlip={false} />
 				</div>
 			))}
 			<div className="v-stage-floor-shadow pointer-events-none absolute -bottom-2 h-4 w-72 rounded-full" />
@@ -184,15 +556,17 @@ function AutoShuffleRing({ cards, soundEnabled, onComplete }: AutoShuffleRingPro
 
 /**
  * 画廊级大空间 3D 拆卡包主舞台：
- * - 无左右裁剪墙，充分释放桌面与移动端空间；
- * - 一键点击「开始抽签」或手撕盲包均可自动演绎：物理撕开铝箔包 → 120fps 3D 椭圆轨道自动洗牌减速 → 立体亚克力评级壳定格；
- * - 揭晓后的卡牌支持 WebGL2 实时深度视差、动态星尘粒子与 360° 拖拽/点击双面翻转。
+ * - 后台可配置「自动抽卡 / 手动划卡」两种流畅交互，共用同一套 120fps 真实 3D 扇形卡堆与弧线翻切引擎；
+ * - 无左右边界裁剪、无冲击屏幕回弹、无拖出窗外粘滞指针；
+ * - 揭晓后的卡牌装入双面 3D 亚克力评级壳，支持真分层 WebGL2 深度视差与翻转查看角色档案/背面视频。
  */
 export function PackDrawStage({
 	mode,
+	drawFlow,
 	artworkPack,
 	packCoverUrl,
 	customArtworks,
+	defaultBackMediaUrl,
 	soundEnabled,
 	participants,
 	lots,
@@ -202,6 +576,7 @@ export function PackDrawStage({
 	pairingPlan,
 	pairingRevealed,
 	flipDeck,
+	onUserAudioGesture,
 	onRecordSingleWinner,
 	onRevealPairing,
 	onFlipCard,
@@ -211,8 +586,10 @@ export function PackDrawStage({
 	const [autoRipSignal, setAutoRipSignal] = useState(0);
 	const [isRipping, setIsRipping] = useState(false);
 
-	// 自动洗牌轮播队列（为空表示未在洗牌）
-	const [shuffleCards, setShuffleCards] = useState<PackCardItem[] | null>(null);
+	// 正在翻切的 3D 扇形卡堆（最后一张为最终中签卡）
+	const [deckCards, setDeckCards] = useState<PackCardItem[] | null>(null);
+	const [deckRemaining, setDeckRemaining] = useState(0);
+	const [flickSignal, setFlickSignal] = useState(0);
 	const [pendingReveal, setPendingReveal] = useState<{
 		mode: DrawMode;
 		card: PackCardItem;
@@ -223,7 +600,7 @@ export function PackDrawStage({
 	// 最终揭晓展示卡（单人 / 互抽 / 翻牌共用统一舞台，绝不抖动）
 	const [revealedCard, setRevealedCard] = useState<PackCardItem | null>(null);
 
-	// 互抽配对与翻牌的当前抽签者与编号选择
+	// 互抽配对与翻牌的当前抽签者与盲包编号选择
 	const [selectedDrawerId, setSelectedDrawerId] = useState<string | null>(
 		participants[0]?.id ?? null,
 	);
@@ -245,8 +622,9 @@ export function PackDrawStage({
 			artworkPack,
 			packCoverUrl,
 			customArtworks: [...customArtworks],
+			defaultBackMediaUrl,
 		}),
-		[artworkPack, customArtworks, packCoverUrl],
+		[artworkPack, customArtworks, defaultBackMediaUrl, packCoverUrl],
 	);
 	const coverImageUrl = useMemo(() => resolvePackCoverUrl(artConfig), [artConfig]);
 
@@ -280,7 +658,9 @@ export function PackDrawStage({
 
 	const resetStageLocal = useCallback(() => {
 		setIsRipping(false);
-		setShuffleCards(null);
+		setDeckCards(null);
+		setDeckRemaining(0);
+		setFlickSignal(0);
 		setPendingReveal(null);
 		setRevealedCard(null);
 		setShowPairingSummary(false);
@@ -288,7 +668,6 @@ export function PackDrawStage({
 		setPackInstanceKey((k) => k + 1);
 	}, []);
 
-	// 切换模式或人数时重置舞台
 	const structureKey = `${mode}:${participants.length}`;
 	useEffect(() => {
 		if (!structureKey) return;
@@ -296,52 +675,53 @@ export function PackDrawStage({
 	}, [resetStageLocal, structureKey]);
 
 	useEffect(() => {
-		if (mode === "single" && singleHistory.length === 0 && !shuffleCards) {
+		if (mode === "single" && singleHistory.length === 0 && !deckCards) {
 			setRevealedCard(null);
 			setIsRipping(false);
 			setAutoRipSignal(0);
 			setPackInstanceKey((k) => k + 1);
 		}
-	}, [mode, shuffleCards, singleHistory.length]);
+	}, [deckCards, mode, singleHistory.length]);
 
 	useEffect(() => {
-		if (mode === "pairing" && pairingRevealed.length === 0 && !shuffleCards) {
+		if (mode === "pairing" && pairingRevealed.length === 0 && !deckCards) {
 			setRevealedCard(null);
 			setShowPairingSummary(false);
 			setIsRipping(false);
 			setAutoRipSignal(0);
 			setPackInstanceKey((k) => k + 1);
 		}
-	}, [mode, pairingRevealed.length, shuffleCards]);
+	}, [deckCards, mode, pairingRevealed.length]);
 
 	useEffect(() => {
-		if (mode === "flip" && flipDoneIds.size === 0 && !shuffleCards) {
+		if (mode === "flip" && flipDoneIds.size === 0 && !deckCards) {
 			setRevealedCard(null);
 			setIsRipping(false);
 			setAutoRipSignal(0);
 			setPackInstanceKey((k) => k + 1);
 		}
-	}, [flipDoneIds.size, mode, shuffleCards]);
+	}, [deckCards, flipDoneIds.size, mode]);
 
 	const doneIdsForTurnMode = mode === "pairing" ? pairingDoneIds : flipDoneIds;
-	const firstPendingMember = useMemo(
-		() => participants.find((p) => !doneIdsForTurnMode.has(p.id)) ?? null,
+	const pendingTurnMembers = useMemo(
+		() => participants.filter((p) => !doneIdsForTurnMode.has(p.id)),
 		[doneIdsForTurnMode, participants],
 	);
+	const firstPendingMember = pendingTurnMembers[0] ?? null;
 
 	useEffect(() => {
-		if (mode === "single" || revealedCard || shuffleCards || isRipping) return;
+		if (mode === "single" || revealedCard || deckCards || isRipping) return;
 		if (!selectedDrawerId || doneIdsForTurnMode.has(selectedDrawerId)) {
 			setSelectedDrawerId(firstPendingMember?.id ?? null);
 		}
 	}, [
+		deckCards,
 		doneIdsForTurnMode,
 		firstPendingMember,
 		isRipping,
 		mode,
 		revealedCard,
 		selectedDrawerId,
-		shuffleCards,
 	]);
 
 	useEffect(() => {
@@ -360,17 +740,17 @@ export function PackDrawStage({
 
 	const peekImageUrl = useMemo(() => {
 		if (mode === "flip" && selectedSlotIndex !== null) {
-			return resolveCardImageUrl(selectedSlotIndex, artConfig);
+			return resolveCardBundle(selectedSlotIndex, artConfig).imageUrl;
 		}
 		if (mode === "pairing" && currentDrawer) {
 			const idx = participantMap.get(currentDrawer.id)?.index ?? 0;
-			return resolveCardImageUrl(idx + 1, artConfig);
+			return resolveCardBundle(idx + 1, artConfig).imageUrl;
 		}
-		return resolveCardImageUrl(singleHistory.length, artConfig);
+		return resolveCardBundle(singleHistory.length, artConfig).imageUrl;
 	}, [artConfig, currentDrawer, mode, participantMap, selectedSlotIndex, singleHistory.length]);
 
-	/** 构造单人或互抽模式的 3D 椭圆洗牌卡池（0 号位严格为中签卡）。 */
-	const buildRingDeck = (
+	/** 构造单人或互抽模式的 3D 扇形卡堆（最后一张为最终中签卡）。 */
+	const buildStackDeck = (
 		winner: Participant,
 		pool: readonly Participant[],
 		subtitleForWinner: string,
@@ -379,37 +759,50 @@ export function PackDrawStage({
 	): PackCardItem[] => {
 		const winnerMeta = participantMap.get(winner.id);
 		const winnerNum = (winnerMeta?.index ?? 0) + 1;
+		const winnerBundle = resolveCardBundle(
+			winnerNum - 1,
+			artConfig,
+			winner.cardImageUrl,
+			winner.backMediaUrl,
+		);
 		const winnerCard: PackCardItem = {
 			id: `win-${winner.id}-${Date.now()}`,
 			title: winner.name,
 			badge: badgeForWinner,
 			subtitle: subtitleForWinner,
 			serial: String(winnerNum).padStart(2, "0"),
-			imageUrl: resolveCardImageUrl(winnerNum - 1, artConfig, winner.cardImageUrl),
+			...winnerBundle,
 			highlight: true,
 			gradeCaption,
 		};
 
-		const others = shuffle(pool.filter((p) => p.id !== winner.id)).slice(0, 5);
+		const decoyLimit = drawFlow === "manual" ? 4 : 5;
+		const others = shuffle(pool.filter((p) => p.id !== winner.id)).slice(0, decoyLimit);
 		const decoyCards: PackCardItem[] = others.map((member, idx) => {
 			const meta = participantMap.get(member.id);
 			const memberNum = (meta?.index ?? idx) + 1;
+			const bundle = resolveCardBundle(
+				memberNum - 1,
+				artConfig,
+				member.cardImageUrl,
+				member.backMediaUrl,
+			);
 			return {
-				id: `ring-${member.id}-${idx}`,
+				id: `deck-${member.id}-${idx}`,
 				title: member.name,
-				badge: "CANDIDATE",
-				subtitle: "正在抽取中",
+				badge: `CARD ${idx + 1}/${others.length + 1}`,
+				subtitle: drawFlow === "manual" ? "划动或轻点翻下一张" : "正在翻牌揭晓",
 				serial: String(memberNum).padStart(2, "0"),
-				imageUrl: resolveCardImageUrl(memberNum - 1, artConfig, member.cardImageUrl),
+				...bundle,
 				highlight: false,
 				gradeCaption,
 			};
 		});
 
-		return [winnerCard, ...decoyCards];
+		return [...decoyCards, winnerCard];
 	};
 
-	/** 铝箔盲包完全撕开后触发：自动启动 120fps 3D 椭圆轨道洗牌演出（或翻牌即时揭晓）。 */
+	/** 铝箔盲包完全撕开后触发：进入 3D 扇形卡堆（自动翻切或手动划卡，由后台配置）。 */
 	const handlePackRipped = () => {
 		setIsRipping(false);
 
@@ -431,21 +824,23 @@ export function PackDrawStage({
 				timestamp: Date.now(),
 			};
 
-			const deck = buildRingDeck(
+			const deck = buildStackDeck(
 				winner,
 				singleEligible.length >= 2 ? singleEligible : participants,
 				`第 ${nextRound} 轮抽中`,
 				"SELECTED · SSR",
 				`#${String(nextRound).padStart(2, "0")}`,
 			);
+			const finalCard = deck[deck.length - 1];
 
 			if (deck.length <= 1) {
-				setRevealedCard(deck[0]);
+				setRevealedCard(finalCard);
 				onRecordSingleWinner(record);
 				if (soundEnabled) playSlabRevealSound();
 			} else {
-				setPendingReveal({ mode: "single", card: deck[0], singleRecord: record });
-				setShuffleCards(deck);
+				setPendingReveal({ mode: "single", card: finalCard, singleRecord: record });
+				setDeckRemaining(deck.length - 1);
+				setDeckCards(deck);
 			}
 			return;
 		}
@@ -458,25 +853,27 @@ export function PackDrawStage({
 
 			const order = pairingRevealed.length + 1;
 			const poolExcludingSelf = participants.filter((p) => p.id !== currentDrawer.id);
-			const deck = buildRingDeck(
+			const deck = buildStackDeck(
 				target,
 				poolExcludingSelf,
 				`${currentDrawer.name} 抽到了`,
 				"PAIRING · SSR",
 				`#${String(order).padStart(2, "0")}`,
 			);
+			const finalCard = deck[deck.length - 1];
 
 			if (deck.length <= 1) {
-				setRevealedCard(deck[0]);
+				setRevealedCard(finalCard);
 				onRevealPairing(currentDrawer.id, target.id);
 				if (soundEnabled) playSlabRevealSound();
 			} else {
 				setPendingReveal({
 					mode: "pairing",
-					card: deck[0],
+					card: finalCard,
 					pairing: { fromId: currentDrawer.id, toId: target.id },
 				});
-				setShuffleCards(deck);
+				setDeckRemaining(deck.length - 1);
+				setDeckCards(deck);
 			}
 			return;
 		}
@@ -498,6 +895,12 @@ export function PackDrawStage({
 				lotMap.get(expectedLotId) ??
 				lotMap.get(lots.find((l) => l.id !== rig.flipLotId)?.id ?? lots[0].id);
 			const isFocus = Boolean(fallbackLot?.lot.accent);
+			const bundle = resolveCardBundle(
+				isFocus ? 0 : selectedSlotIndex + 1,
+				artConfig,
+				currentDrawer.cardImageUrl,
+				currentDrawer.backMediaUrl,
+			);
 
 			setRevealedCard({
 				id: `flip-${selectedSlotIndex}-${currentDrawer.id}`,
@@ -505,11 +908,7 @@ export function PackDrawStage({
 				badge: isFocus ? "FOCUS · SSR" : "SIGN · FOIL",
 				subtitle: `${currentDrawer.name} 拆开 #${String(selectedSlotIndex + 1).padStart(2, "0")} 号盲包`,
 				serial: String(selectedSlotIndex + 1).padStart(2, "0"),
-				imageUrl: resolveCardImageUrl(
-					isFocus ? 0 : selectedSlotIndex + 1,
-					artConfig,
-					currentDrawer.cardImageUrl,
-				),
+				...bundle,
 				highlight: isFocus,
 				gradeCaption: `#${String(selectedSlotIndex + 1).padStart(2, "0")}`,
 			});
@@ -517,9 +916,10 @@ export function PackDrawStage({
 		}
 	};
 
-	/** 3D 椭圆洗牌减速定格完成：锁定结果卡并装入立体亚克力评级壳。 */
-	const handleShuffleComplete = useCallback(() => {
-		setShuffleCards(null);
+	/** 卡堆全部翻完：压轴结果卡丝滑装入 3D 立体亚克力评级壳。 */
+	const handleDeckComplete = useCallback(() => {
+		setDeckCards(null);
+		setDeckRemaining(0);
 		if (!pendingReveal) return;
 		setRevealedCard(pendingReveal.card);
 		if (pendingReveal.singleRecord) {
@@ -540,17 +940,19 @@ export function PackDrawStage({
 		const actualLot = lotMap.get(actualSlot.lotId);
 		if (!actualLot) return;
 		if (revealedCard.title !== actualLot.lot.label) {
+			const bundle = resolveCardBundle(
+				actualLot.lot.accent ? 0 : actualSlot.slotIndex + 1,
+				artConfig,
+				currentDrawer.cardImageUrl,
+				currentDrawer.backMediaUrl,
+			);
 			setRevealedCard((prev) =>
 				prev
 					? {
 							...prev,
 							title: actualLot.lot.label,
 							badge: actualLot.lot.accent ? "FOCUS · SSR" : "SIGN · FOIL",
-							imageUrl: resolveCardImageUrl(
-								actualLot.lot.accent ? 0 : actualSlot.slotIndex + 1,
-								artConfig,
-								currentDrawer.cardImageUrl,
-							),
+							...bundle,
 							highlight: actualLot.lot.accent,
 						}
 					: null,
@@ -559,7 +961,8 @@ export function PackDrawStage({
 	}, [artConfig, currentDrawer, flipDeck, lotMap, mode, revealedCard]);
 
 	const handleTriggerAutoDraw = () => {
-		if (isRipping || shuffleCards || revealedCard) return;
+		if (isRipping || deckCards || revealedCard) return;
+		onUserAudioGesture?.();
 		setIsRipping(true);
 		setAutoRipSignal((s) => s + 1);
 	};
@@ -582,11 +985,11 @@ export function PackDrawStage({
 		mode === "pairing" &&
 		pairingRevealed.length >= participants.length &&
 		!revealedCard &&
-		!shuffleCards;
+		!deckCards;
 	const isFlipAllDone =
 		mode === "flip" && flipDoneIds.size >= participants.length && !revealedCard;
 	const isSingleExhausted =
-		mode === "single" && singleEligible.length === 0 && !revealedCard && !shuffleCards;
+		mode === "single" && singleEligible.length === 0 && !revealedCard && !deckCards;
 	const isAllDone = isPairingAllDone || isFlipAllDone || isSingleExhausted;
 
 	const packDisabled =
@@ -606,70 +1009,81 @@ export function PackDrawStage({
 			: "ALL OPENED";
 	}, [currentDrawer, mode, selectedSlotIndex, singleEligible.length, singleHistory.length]);
 
+	const selectorLocked = revealedCard !== null || deckCards !== null || isRipping;
+
 	return (
-		<div className="flex flex-col gap-6">
-			{/* 互抽 / 翻牌模式顶部的成员进度栏 */}
+		<div className="flex flex-col gap-5">
+			{/* 互抽 / 翻牌模式顶部的精简控制条（取消重复的整页成员大网格，单行下拉切换 + 盲包编号） */}
 			{mode !== "single" ? (
-				<div className="mx-auto w-full max-w-4xl rounded-2xl border border-border/70 bg-card/65 p-4">
-					<div className="mb-3 flex h-5 items-center justify-between gap-2">
-						<span className="font-medium text-muted-foreground text-xs">
-							{mode === "pairing"
-								? "点击未抽签成员可切换当前抽签者"
-								: "点击未翻牌成员可切换当前翻牌者"}
-						</span>
+				<div className="mx-auto flex w-full max-w-4xl flex-col gap-3 rounded-2xl border border-border/70 bg-card/65 px-4 py-3">
+					<div className="flex flex-wrap items-center justify-between gap-3">
+						<div className="flex flex-wrap items-center gap-2.5">
+							<span className="font-medium text-muted-foreground text-xs">
+								{mode === "pairing" ? "当前抽签者" : "当前翻牌者"}
+							</span>
+							{!isAllDone && currentDrawer ? (
+								<Select
+									value={selectedDrawerId ?? ""}
+									disabled={selectorLocked}
+									onValueChange={(value) => setSelectedDrawerId(value)}
+								>
+									<SelectTrigger
+										className="h-8 w-44 text-xs"
+										aria-label={
+											mode === "pairing" ? "选择当前抽签者" : "选择当前翻牌者"
+										}
+									>
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										{participants.map((person, index) => {
+											const done = doneIdsForTurnMode.has(person.id);
+											return (
+												<SelectItem
+													key={person.id}
+													value={person.id}
+													disabled={done}
+												>
+													{String(index + 1).padStart(2, "0")} ·{" "}
+													{person.name}
+													{done ? "（已拆）" : ""}
+												</SelectItem>
+											);
+										})}
+									</SelectContent>
+								</Select>
+							) : (
+								<span className="font-medium text-foreground text-sm">
+									全员已完成
+								</span>
+							)}
+						</div>
 						<span className="font-mono text-muted-foreground text-xs tabular-nums">
 							已拆 {doneIdsForTurnMode.size} / {participants.length}
 						</span>
 					</div>
-					<div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-						{participants.map((person) => {
-							const done = doneIdsForTurnMode.has(person.id);
-							const locked =
-								done || revealedCard !== null || shuffleCards !== null || isRipping;
-							const isCurrent = !isAllDone && selectedDrawerId === person.id;
-
-							return (
-								<button
-									key={person.id}
-									type="button"
-									disabled={locked}
-									onClick={() => setSelectedDrawerId(person.id)}
-									className={cn(
-										"flex h-10 items-center justify-between gap-2 rounded-xl border px-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-										isCurrent
-											? "border-primary bg-primary/10 font-medium text-primary"
-											: done
-												? "border-border/50 bg-muted/50 text-muted-foreground"
-												: "border-border/80 bg-background text-foreground hover:border-primary-hover hover:bg-accent/50",
-										locked && "cursor-default",
-									)}
-								>
-									<span className="truncate">{person.name}</span>
-									<span className="flex size-4 shrink-0 items-center justify-center">
-										{done ? (
-											<Check {...iconProps(14, "text-success")} />
-										) : isCurrent ? (
-											<span className="size-2 rounded-full bg-primary" />
-										) : null}
-									</span>
-								</button>
-							);
-						})}
-					</div>
 
 					{mode === "flip" && !isFlipAllDone ? (
-						<div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-3">
+						<div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-2.5">
 							<span className="mr-1 text-muted-foreground text-xs">
 								选择盲包编号:
 							</span>
 							{flipDeck.map((slot) => {
 								const isUsed = slot.revealedById !== null;
 								const isPicked = !isUsed && selectedSlotIndex === slot.slotIndex;
+								const owner = slot.revealedById
+									? participantMap.get(slot.revealedById)?.person
+									: undefined;
 								return (
 									<button
 										key={slot.slotIndex}
 										type="button"
-										disabled={isUsed || revealedCard !== null || isRipping}
+										disabled={isUsed || selectorLocked}
+										title={
+											owner
+												? `#${slot.slotIndex + 1} 已由 ${owner.name} 拆开`
+												: `选择 #${slot.slotIndex + 1} 号盲包`
+										}
 										onClick={() => setSelectedSlotIndex(slot.slotIndex)}
 										className={cn(
 											"h-7 min-w-9 rounded-lg border px-2 font-mono text-xs tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -691,13 +1105,15 @@ export function PackDrawStage({
 
 			{/* 全幅无裁剪 3D 拆卡剧场：释放完整宽度空间，锁定固定高度实现零布局抖动 */}
 			<div className="v-pack-stage relative flex h-148 flex-col items-center justify-between overflow-visible sm:h-160">
-				{/* 中央大画幅 3D 展示区 */}
 				<div className="relative flex w-full flex-1 items-center justify-center overflow-visible">
-					{shuffleCards ? (
-						<AutoShuffleRing
-							cards={shuffleCards}
+					{deckCards ? (
+						<FoilCardDeck
+							cards={deckCards}
+							autoPlay={drawFlow === "auto"}
 							soundEnabled={soundEnabled}
-							onComplete={handleShuffleComplete}
+							flickTriggerSignal={flickSignal}
+							onRemainingChange={setDeckRemaining}
+							onComplete={handleDeckComplete}
 						/>
 					) : revealedCard ? (
 						<motion.div
@@ -776,6 +1192,7 @@ export function PackDrawStage({
 								autoRipSignal={autoRipSignal}
 								disabled={packDisabled}
 								onRipStart={() => {
+									onUserAudioGesture?.();
 									setIsRipping(true);
 									if (soundEnabled) playPackRipSound();
 								}}
@@ -787,10 +1204,30 @@ export function PackDrawStage({
 
 				{/* 固定高度底部交互与主按钮区（h-16，全程零位移） */}
 				<div className="z-20 flex h-16 w-full flex-col items-center justify-center gap-1.5">
-					{shuffleCards ? (
-						<p className="font-medium text-muted-foreground text-xs tracking-wide">
-							正在高速洗牌抽取中...
-						</p>
+					{deckCards ? (
+						drawFlow === "manual" ? (
+							<>
+								<Button
+									variant="primary"
+									size="md"
+									className="rounded-full px-6"
+									disabled={deckRemaining === 0}
+									leftIcon={<Layers {...iconProps(16)} />}
+									onClick={() => setFlickSignal((s) => s + 1)}
+								>
+									{deckRemaining > 0
+										? `翻开下一张（剩 ${deckRemaining} 张）`
+										: "压轴卡揭晓中..."}
+								</Button>
+								<span className="text-muted-foreground text-[11px]">
+									左右拖划或轻点卡面即可 3D 翻切，最后一张为本轮中签卡
+								</span>
+							</>
+						) : (
+							<p className="font-medium text-muted-foreground text-xs tracking-wide">
+								正在自动翻牌揭晓中...
+							</p>
+						)
 					) : revealedCard ? (
 						<>
 							<Button
@@ -820,7 +1257,7 @@ export function PackDrawStage({
 											: "收入卡册，换下一位"}
 							</Button>
 							<span className="text-muted-foreground text-[11px]">
-								悬停看 3D 视差 · 点击或左右拖动可翻面查看卡背
+								悬停看 3D 分层视差 · 点击或左右拖动翻面查看角色档案
 							</span>
 						</>
 					) : isAllDone ? (
@@ -842,18 +1279,20 @@ export function PackDrawStage({
 										? "开始抽签"
 										: "再抽一包"
 									: mode === "pairing"
-										? "自动拆包抽取"
+										? "拆包抽取"
 										: "拆开此盲包"}
 							</Button>
 							<span className="text-muted-foreground text-[11px]">
-								点击按钮自动抽卡，也可亲手向右滑动顶部封条撕开
+								{drawFlow === "manual"
+									? "向右划开顶部封条或点击按钮拆包，再亲手划动 3D 翻卡"
+									: "点击按钮或划开封条自动撕包翻卡揭晓"}
 							</span>
 						</>
 					)}
 				</div>
 			</div>
 
-			{/* 底部独立记录区 / 卡册区（居中适度宽度，展开时不推挤舞台） */}
+			{/* 底部独立记录区 / 卡册区 */}
 			{mode === "single" ? (
 				<div className="mx-auto min-h-24 w-full max-w-4xl rounded-2xl border border-border/70 bg-card/65 p-4">
 					<div className="mb-3 flex h-7 items-center justify-between gap-2">
@@ -868,7 +1307,7 @@ export function PackDrawStage({
 						<Button
 							variant="ghost"
 							size="sm"
-							disabled={singleHistory.length === 0 || Boolean(shuffleCards)}
+							disabled={singleHistory.length === 0 || Boolean(deckCards)}
 							leftIcon={<RotateCcw {...iconProps(14)} />}
 							onClick={onReset}
 						>

@@ -55,7 +55,7 @@ describe("LuckyDrawPage", () => {
 		window.history.replaceState(
 			null,
 			"",
-			"/draw?mode=flip&style=minimal&names=甲,乙,丙,丁,戊,己&person=乙&lot=1",
+			"/draw?mode=flip&style=minimal&names=甲,乙,丙,丁,戊,己&person=甲&lot=1",
 		);
 
 		render(<LuckyDrawPage />);
@@ -63,19 +63,20 @@ describe("LuckyDrawPage", () => {
 		expect(window.location.search).toBe("");
 		expect(window.location.pathname).toBe("/draw");
 		expect(screen.getByText("6 张签轮流翻牌")).toBeTruthy();
+		// 精简单行下拉选择当前翻牌者，不再与签牌网格重复平铺大块成员按钮
+		expect(screen.getByLabelText("选择当前翻牌者")).toBeTruthy();
 
-		fireEvent.click(screen.getByRole("button", { name: "乙" }));
 		fireEvent.click(screen.getByRole("button", { name: /SIGN 05/i }));
 
 		expect(screen.getByText("天选之签")).toBeTruthy();
 	});
 
-	it("拆卡包默认一键自动抽卡：点击「开始抽签」自动撕包、洗牌并定格在必中评级卡", async () => {
+	it("拆卡包自动抽卡模式（flow=auto）：点击「开始抽签」自动撕包、3D 翻卡并定格必中评级卡", async () => {
 		vi.useFakeTimers();
 		window.history.replaceState(
 			null,
 			"",
-			"/draw?mode=single&style=pack&names=甲,乙,丙,丁&target=丙",
+			"/draw?mode=single&style=pack&flow=auto&names=甲,乙,丙,丁&target=丙",
 		);
 
 		render(<LuckyDrawPage />);
@@ -85,13 +86,45 @@ describe("LuckyDrawPage", () => {
 		await act(async () => {
 			await vi.advanceTimersByTimeAsync(1100);
 		});
-		// 阶段 2：120fps 3D 椭圆轨道自动洗牌减速定格（约 2.55s）
+		// 阶段 2：120fps 3D 扇形卡堆自动弧线翻切直至压轴中签卡装入评级壳（约 2.5s）
 		await act(async () => {
-			await vi.advanceTimersByTimeAsync(2900);
+			await vi.advanceTimersByTimeAsync(3200);
 		});
 
 		expect(screen.getByRole("button", { name: "再抽一包" })).toBeTruthy();
 		expect(screen.getAllByText("SELECTED · SSR").length).toBeGreaterThanOrEqual(1);
+		expect(screen.getAllByText("丙").length).toBeGreaterThanOrEqual(1);
+		vi.useRealTimers();
+	});
+
+	it("拆卡包手动抽卡模式（flow=manual）：撕包后停留在 3D 扇形卡堆供逐张翻切", async () => {
+		vi.useFakeTimers();
+		window.history.replaceState(
+			null,
+			"",
+			"/draw?mode=single&style=pack&flow=manual&names=甲,乙,丙&target=丙",
+		);
+
+		render(<LuckyDrawPage />);
+
+		fireEvent.click(screen.getByRole("button", { name: "开始抽签" }));
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(1100);
+		});
+
+		// 3 人池含 2 张陪跑卡 + 1 张压轴中签卡，手动模式下不会自动跳到评级壳
+		const nextBtn = screen.getByRole("button", { name: /翻开下一张（剩 2 张）/ });
+		expect(nextBtn).toBeTruthy();
+
+		fireEvent.click(nextBtn);
+		fireEvent.click(screen.getByRole("button", { name: /翻开下一张（剩 1 张）/ }));
+
+		// 翻出压轴卡后短暂停顿装入 3D 评级壳
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(600);
+		});
+
+		expect(screen.getByRole("button", { name: "再抽一包" })).toBeTruthy();
 		expect(screen.getAllByText("丙").length).toBeGreaterThanOrEqual(1);
 		vi.useRealTimers();
 	});

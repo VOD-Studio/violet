@@ -1,6 +1,16 @@
-import { Badge, Button, iconProps, Tag } from "@violet/ui";
+import {
+	Badge,
+	Button,
+	iconProps,
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+	Tag,
+} from "@violet/ui";
 import { cn } from "cn";
-import { Check, ChevronDown, ChevronUp, RotateCcw, Sparkles } from "lucide-react";
+import { ChevronDown, ChevronUp, RotateCcw, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { DrawLot, FlipSlot, Participant } from "../model/types";
 
@@ -57,7 +67,6 @@ export function FlipDrawStage({ participants, lots, deck, onFlip, onReset }: Fli
 
 	const revealedCount = drawnPersonIds.size;
 	const allRevealed = revealedCount >= participants.length;
-	const currentPerson = currentPersonId ? (participantMap.get(currentPersonId) ?? null) : null;
 
 	const handleCardClick = (slotIndex: number) => {
 		if (!currentPersonId || allRevealed) return;
@@ -68,59 +77,51 @@ export function FlipDrawStage({ participants, lots, deck, onFlip, onReset }: Fli
 
 	return (
 		<div className="flex flex-col gap-6">
-			{/* 当前翻牌者与成员进度 */}
-			<div className="rounded-2xl border border-border/80 bg-card/70 p-4">
-				<div className="mb-3 flex min-h-7 flex-wrap items-center justify-between gap-2">
-					<div className="flex items-center gap-2 text-sm">
-						{allRevealed ? (
-							<span className="font-medium text-foreground">
-								全部 {participants.length} 张签已翻开
-							</span>
-						) : (
-							<>
-								<span className="text-muted-foreground">请</span>
-								<span className="rounded-lg bg-primary/10 px-2.5 py-0.5 font-semibold text-primary">
-									{currentPerson?.name ?? "—"}
-								</span>
-								<span className="text-muted-foreground">任选一张牌翻开</span>
-							</>
-						)}
-					</div>
-					<span className="font-mono text-muted-foreground text-xs tabular-nums">
-						已翻 {revealedCount} / {participants.length}
-					</span>
-				</div>
-				<div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-					{participants.map((person) => {
-						const done = drawnPersonIds.has(person.id);
-						const isCurrent = !allRevealed && currentPersonId === person.id;
-						return (
-							<button
-								key={person.id}
-								type="button"
-								disabled={done}
-								onClick={() => setCurrentPersonId(person.id)}
-								className={cn(
-									"flex h-9 items-center justify-between gap-2 rounded-xl border px-3 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-									isCurrent
-										? "border-primary bg-primary/10 font-medium text-primary"
-										: done
-											? "border-border/50 bg-muted/50 text-muted-foreground"
-											: "border-border/80 bg-background text-foreground hover:border-primary-hover hover:bg-accent/50",
-								)}
+			{/* 当前翻牌者精简控制栏（单行下拉切换，不与下方签牌网格重复堆叠） */}
+			<div className="flex min-h-14 flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/80 bg-card/70 px-4 py-3">
+				<div className="flex flex-wrap items-center gap-2.5 text-sm">
+					{allRevealed ? (
+						<span className="font-medium text-foreground">
+							全部 {participants.length} 张签已翻开
+						</span>
+					) : (
+						<>
+							<span className="text-muted-foreground">当前翻牌者</span>
+							<Select
+								value={currentPersonId ?? ""}
+								onValueChange={(value) => setCurrentPersonId(value)}
 							>
-								<span className="truncate">{person.name}</span>
-								<span className="flex size-4 shrink-0 items-center justify-center">
-									{done ? (
-										<Check {...iconProps(14, "text-success")} />
-									) : isCurrent ? (
-										<span className="size-1.5 rounded-full bg-primary" />
-									) : null}
-								</span>
-							</button>
-						);
-					})}
+								<SelectTrigger
+									className="h-8 w-44 text-xs"
+									aria-label="选择当前翻牌者"
+								>
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									{participants.map((person, index) => {
+										const done = drawnPersonIds.has(person.id);
+										return (
+											<SelectItem
+												key={person.id}
+												value={person.id}
+												disabled={done}
+											>
+												{String(index + 1).padStart(2, "0")} · {person.name}
+												{done ? "（已翻）" : ""}
+											</SelectItem>
+										);
+									})}
+								</SelectContent>
+							</Select>
+							<span className="text-muted-foreground text-xs">
+								任选下方一张牌翻开
+							</span>
+						</>
+					)}
 				</div>
+				<span className="font-mono text-muted-foreground text-xs tabular-nums">
+					已翻 {revealedCount} / {participants.length}
+				</span>
 			</div>
 
 			{/* 翻牌网格：每张卡牌严格固定高度 h-36，翻开前后尺寸不变 */}

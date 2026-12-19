@@ -7,6 +7,7 @@ import {
 } from "./engine";
 import {
 	type ArtworkPackId,
+	type DrawFlow,
 	type DrawMode,
 	type DrawSettings,
 	type DrawStyle,
@@ -19,6 +20,7 @@ const STORAGE_KEY = "violet.lucky-draw.settings.v1";
 const SYNC_CHANNEL_NAME = "violet.lucky-draw.sync";
 const VALID_MODES = new Set<DrawMode>(["single", "pairing", "flip"]);
 const VALID_STYLES = new Set<DrawStyle>(["minimal", "pack"]);
+const VALID_FLOWS = new Set<DrawFlow>(["auto", "manual"]);
 const VALID_ARTWORK_PACKS = new Set<ArtworkPackId>(["ai-girls", "cyber-world"]);
 
 /** 从 localStorage 读取并规整抽签配置。 */
@@ -34,6 +36,10 @@ export function loadDrawSettings(): DrawSettings {
 		const mode = parsed.mode && VALID_MODES.has(parsed.mode) ? parsed.mode : fallback.mode;
 		const style =
 			parsed.style && VALID_STYLES.has(parsed.style) ? parsed.style : fallback.style;
+		const drawFlow =
+			parsed.drawFlow && VALID_FLOWS.has(parsed.drawFlow)
+				? parsed.drawFlow
+				: fallback.drawFlow;
 		const artworkPack =
 			parsed.artworkPack && VALID_ARTWORK_PACKS.has(parsed.artworkPack)
 				? parsed.artworkPack
@@ -46,12 +52,18 @@ export function loadDrawSettings(): DrawSettings {
 					.map((item) => item.trim())
 					.filter(Boolean)
 			: [];
+		const defaultBackMediaUrl =
+			typeof parsed.defaultBackMediaUrl === "string" ? parsed.defaultBackMediaUrl.trim() : "";
+		const bgmUrl = typeof parsed.bgmUrl === "string" ? parsed.bgmUrl.trim() : "";
 		return {
 			mode,
 			style,
+			drawFlow,
 			artworkPack,
 			packCoverUrl,
 			customArtworks,
+			defaultBackMediaUrl,
+			bgmUrl,
 			allowRepeatSingle: parsed.allowRepeatSingle ?? fallback.allowRepeatSingle,
 			participants,
 			lots,
@@ -141,6 +153,7 @@ export function applyUrlPreset(
 	const relevantKeys = [
 		"mode",
 		"style",
+		"flow",
 		"pack",
 		"cover",
 		"count",
@@ -209,6 +222,8 @@ export function applyUrlPreset(
 	let mode: DrawMode = rawMode && VALID_MODES.has(rawMode) ? rawMode : base.mode;
 	const rawStyle = params.get("style") as DrawStyle | null;
 	const style: DrawStyle = rawStyle && VALID_STYLES.has(rawStyle) ? rawStyle : base.style;
+	const rawFlow = params.get("flow") as DrawFlow | null;
+	const drawFlow: DrawFlow = rawFlow && VALID_FLOWS.has(rawFlow) ? rawFlow : base.drawFlow;
 	const rawPack = params.get("pack") as ArtworkPackId | null;
 	const artworkPack: ArtworkPackId =
 		rawPack && VALID_ARTWORK_PACKS.has(rawPack) ? rawPack : base.artworkPack;
@@ -268,6 +283,7 @@ export function applyUrlPreset(
 			...base,
 			mode,
 			style,
+			drawFlow,
 			artworkPack,
 			packCoverUrl,
 			participants,
@@ -282,6 +298,7 @@ export function buildPresetShareUrl(origin: string, settings: DrawSettings): str
 	const url = new URL("/draw", origin);
 	url.searchParams.set("mode", settings.mode);
 	url.searchParams.set("style", settings.style);
+	url.searchParams.set("flow", settings.drawFlow);
 	url.searchParams.set("pack", settings.artworkPack);
 	if (settings.packCoverUrl) {
 		url.searchParams.set("cover", settings.packCoverUrl);
