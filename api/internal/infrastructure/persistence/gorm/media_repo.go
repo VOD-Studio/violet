@@ -261,7 +261,13 @@ func (r *EmojiGroupRepository) UpsertEmojiByName(ctx context.Context, e emoji.Em
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return 0, domainshared.Internal("upsert 查询表情失败", err)
 	}
-	metaBytes, _ := emojiMetaToBytes(e.Meta())
+	// 新同步进来的表情跟随表情包当前的尺寸：站长改过包的大小后，新表情不能还是来源给的旧档位。
+	var group model.EmojiGroup
+	if err := r.db.WithContext(ctx).Select("meta").Where("id = ?", e.GroupID()).Take(&group).Error; err != nil &&
+		!errors.Is(err, gorm.ErrRecordNotFound) {
+		return 0, domainshared.Internal("upsert 读取表情分组失败", err)
+	}
+	metaBytes, _ := emojiMetaToBytes(keepExistingSize(group.Meta, e.Meta()))
 	po := model.Emoji{
 		GroupID: e.GroupID(), Name: e.Name(), URL: e.URL(),
 		SourceURL: e.SourceURL(), GifURL: e.GifURL(),

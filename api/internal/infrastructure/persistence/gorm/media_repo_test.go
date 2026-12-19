@@ -176,3 +176,21 @@ func TestUpsertEmojiByName_Upsert(t *testing.T) {
 	assert.Equal(t, "/uploads/e3.png", resynced.URL())
 	assert.Equal(t, emoji.SizeLarge, resynced.Meta().Size())
 }
+
+func TestUpsertEmojiByName_NewEmojiFollowsPackSize(t *testing.T) {
+	repo := setupEmojiTestDB(t)
+	ctx := context.Background()
+	g, _ := emoji.NewEmojiGroup(0, "pkg-sized", emoji.SourceBilibili)
+	g.SetMeta(emoji.ReconstructEmojiMeta("", emoji.SizeLarge, emoji.TypeNormal))
+	groupID, _ := repo.Save(ctx, g)
+
+	fresh := emoji.NewEmoji(0, groupID, "[new]", "/uploads/new.png")
+	fresh.SetMeta(emoji.ReconstructEmojiMeta("new", emoji.SizeSmall, emoji.TypeNormal))
+	id, err := repo.UpsertEmojiByName(ctx, fresh)
+	require.NoError(t, err)
+
+	loaded, err := repo.FindEmojiByID(ctx, id)
+	require.NoError(t, err)
+	assert.Equal(t, emoji.SizeLarge, loaded.Meta().Size(), "站长改过包的大小后，新同步的表情跟随包的档位")
+	assert.Equal(t, "new", loaded.Meta().Alias())
+}
