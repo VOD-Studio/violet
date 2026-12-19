@@ -10,6 +10,9 @@ export const DEFAULT_PARTICIPANT_COUNT = 8;
 /** 抽签模式：单人抽选、互抽配对、轮流翻牌。 */
 export type DrawMode = "single" | "pairing" | "flip";
 
+/** 抽签界面视觉风格：极简网格 / 潮玩撕卡包（3D 视差全息卡牌）。 */
+export type DrawStyle = "minimal" | "pack";
+
 /** 单人抽选模式下暗箱的触发策略。 */
 export type SingleRigTrigger = "always" | "round";
 
@@ -49,6 +52,7 @@ export interface RigConfig {
 /** 持久化到 localStorage 的抽签配置。 */
 export interface DrawSettings {
 	mode: DrawMode;
+	style: DrawStyle;
 	/** 抽选模式下是否允许同一个人被重复抽中。 */
 	allowRepeatSingle: boolean;
 	participants: Participant[];

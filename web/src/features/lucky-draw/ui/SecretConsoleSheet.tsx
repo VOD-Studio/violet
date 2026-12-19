@@ -27,6 +27,7 @@ import {
 	type DrawLot,
 	type DrawMode,
 	type DrawSettings,
+	type DrawStyle,
 	MAX_PARTICIPANT_COUNT,
 	MIN_PARTICIPANT_COUNT,
 	type RigConfig,
@@ -46,6 +47,11 @@ const MODE_SEGMENTS: { value: DrawMode; label: string }[] = [
 	{ value: "single", label: "抽选 1 人" },
 	{ value: "pairing", label: "互抽配对" },
 	{ value: "flip", label: "翻牌抽签" },
+];
+
+const STYLE_SEGMENTS: { value: DrawStyle; label: string }[] = [
+	{ value: "minimal", label: "极简风格" },
+	{ value: "pack", label: "拆卡包" },
 ];
 
 const TRIGGER_SEGMENTS: { value: SingleRigTrigger; label: string }[] = [
@@ -146,6 +152,14 @@ export function SecretConsoleSheet({
 							value={settings.mode}
 							onValueChange={handleModeChange}
 							segments={MODE_SEGMENTS}
+							block
+						/>
+						<Segmented
+							value={settings.style}
+							onValueChange={(nextStyle) =>
+								onUpdateSettings({ ...settings, style: nextStyle }, false)
+							}
+							segments={STYLE_SEGMENTS}
 							block
 						/>
 						<div className="flex items-center justify-between gap-3 rounded-xl border border-border/70 px-3.5 py-2">

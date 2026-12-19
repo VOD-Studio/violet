@@ -46,6 +46,7 @@ import {
 	type DrawLot,
 	type DrawMode,
 	type DrawSettings,
+	type DrawStyle,
 	MAX_PARTICIPANT_COUNT,
 	MIN_PARTICIPANT_COUNT,
 	type RigConfig,
@@ -56,6 +57,11 @@ const MODE_SEGMENTS: { value: DrawMode; label: string }[] = [
 	{ value: "single", label: "抽选 1 人" },
 	{ value: "pairing", label: "互抽配对" },
 	{ value: "flip", label: "翻牌抽签" },
+];
+
+const STYLE_SEGMENTS: { value: DrawStyle; label: string }[] = [
+	{ value: "minimal", label: "极简风格" },
+	{ value: "pack", label: "拆卡包（3D 视差）" },
 ];
 
 const TRIGGER_SEGMENTS: { value: SingleRigTrigger; label: string }[] = [
@@ -247,6 +253,23 @@ export function AdminDrawPage() {
 								: settings.mode === "pairing"
 									? "所有人轮流抽取另一位成员且不抽到自己，支持指定某人必抽到另一人并自动补全无自环错排。"
 									: "所有人轮流翻开扣盖签牌，支持指定某人无论点哪张牌都必翻出特定签文。"}
+						</p>
+					</div>
+
+					<div className="flex flex-col gap-2">
+						<span className="font-medium text-foreground text-sm">界面视觉风格</span>
+						<Segmented
+							value={settings.style}
+							onValueChange={(nextStyle) =>
+								commitSettings({ ...settings, style: nextStyle })
+							}
+							segments={STYLE_SEGMENTS}
+							block
+						/>
+						<p className="text-muted-foreground text-xs">
+							{settings.style === "pack"
+								? "潮玩铝箔撕卡包 + 3D 视差全息卡堆 + 收藏级评级壳展示，支持鼠标/手势倾斜反光。"
+								: "清爽极简的网格与卡片抽签体验，信息直观一目了然。"}
 						</p>
 					</div>
 

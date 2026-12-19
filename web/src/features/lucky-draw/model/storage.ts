@@ -8,6 +8,7 @@ import {
 import {
 	type DrawMode,
 	type DrawSettings,
+	type DrawStyle,
 	MIN_PARTICIPANT_COUNT,
 	type Participant,
 	type RigConfig,
@@ -16,6 +17,7 @@ import {
 const STORAGE_KEY = "violet.lucky-draw.settings.v1";
 const SYNC_CHANNEL_NAME = "violet.lucky-draw.sync";
 const VALID_MODES = new Set<DrawMode>(["single", "pairing", "flip"]);
+const VALID_STYLES = new Set<DrawStyle>(["minimal", "pack"]);
 
 /** 从 localStorage 读取并规整抽签配置。 */
 export function loadDrawSettings(): DrawSettings {
@@ -28,8 +30,11 @@ export function loadDrawSettings(): DrawSettings {
 		const participants = normalizeParticipants(parsed.participants);
 		const lots = normalizeLots(parsed.lots, participants.length);
 		const mode = parsed.mode && VALID_MODES.has(parsed.mode) ? parsed.mode : fallback.mode;
+		const style =
+			parsed.style && VALID_STYLES.has(parsed.style) ? parsed.style : fallback.style;
 		return {
 			mode,
+			style,
 			allowRepeatSingle: parsed.allowRepeatSingle ?? fallback.allowRepeatSingle,
 			participants,
 			lots,
@@ -118,6 +123,7 @@ export function applyUrlPreset(
 	const params = new URLSearchParams(search);
 	const relevantKeys = [
 		"mode",
+		"style",
 		"count",
 		"names",
 		"lots",
@@ -182,6 +188,8 @@ export function applyUrlPreset(
 
 	const rawMode = params.get("mode") as DrawMode | null;
 	let mode: DrawMode = rawMode && VALID_MODES.has(rawMode) ? rawMode : base.mode;
+	const rawStyle = params.get("style") as DrawStyle | null;
+	const style: DrawStyle = rawStyle && VALID_STYLES.has(rawStyle) ? rawStyle : base.style;
 
 	const nextRig: Partial<RigConfig> = { ...base.rig };
 	let impliedRigEnable = false;
@@ -235,6 +243,7 @@ export function applyUrlPreset(
 		settings: {
 			...base,
 			mode,
+			style,
 			participants,
 			lots,
 			rig: sanitizeRigConfig(nextRig, participants, lots),
@@ -246,6 +255,7 @@ export function applyUrlPreset(
 export function buildPresetShareUrl(origin: string, settings: DrawSettings): string {
 	const url = new URL("/draw", origin);
 	url.searchParams.set("mode", settings.mode);
+	url.searchParams.set("style", settings.style);
 	url.searchParams.set("count", String(settings.participants.length));
 	url.searchParams.set("names", settings.participants.map((p) => p.name).join(","));
 	if (settings.mode === "flip") {

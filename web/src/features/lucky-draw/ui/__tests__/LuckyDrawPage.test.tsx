@@ -66,4 +66,28 @@ describe("LuckyDrawPage", () => {
 
 		expect(screen.getByText("天选之签")).toBeTruthy();
 	});
+
+	it("拆卡包风格：支持切换、点击撕开卡包并最终揭晓必中评级卡", async () => {
+		vi.useFakeTimers();
+		window.history.replaceState(
+			null,
+			"",
+			"/draw?mode=single&style=pack&names=甲,乙,丙,丁&target=丙",
+		);
+
+		render(<LuckyDrawPage />);
+
+		const strip = screen.getByRole("button", { name: "向右滑动或点击撕开卡包" });
+		fireEvent.keyDown(strip, { key: "Enter" });
+		await vi.advanceTimersByTimeAsync(400);
+
+		// 4 人池会抽出 3 张悬念卡 + 1 张压轴中签卡，逐张翻开至最后压轴卡
+		for (let i = 0; i < 3; i++) {
+			fireEvent.click(screen.getByRole("button", { name: /划走或点此翻下一张/ }));
+		}
+
+		expect(screen.getByText("SELECTED · SSR")).toBeTruthy();
+		expect(screen.getAllByText("丙").length).toBeGreaterThanOrEqual(1);
+		vi.useRealTimers();
+	});
 });

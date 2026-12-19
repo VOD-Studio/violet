@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	buildRollSequence,
+	buildSinglePackCards,
 	clampParticipantCount,
 	createDefaultSettings,
 	createFlipDeck,
@@ -216,5 +217,17 @@ describe("lucky-draw engine", () => {
 		expect(roundTrip.settings.rig.enabled).toBe(true);
 		expect(roundTrip.settings.rig.pairFromId).toBe("p-5");
 		expect(roundTrip.settings.rig.pairToId).toBe("p-2");
+	});
+
+	it("buildSinglePackCards 生成不含胜出者的陪跑卡并将胜出者压轴放于最后", () => {
+		const settings = createDefaultSettings(8);
+		const rng = createSeededRng(123);
+		const cards = buildSinglePackCards(settings.participants, "p-6", 4, rng);
+
+		expect(cards).toHaveLength(4);
+		expect(cards[cards.length - 1].id).toBe("p-6");
+		const decoys = cards.slice(0, -1).map((c) => c.id);
+		expect(decoys).not.toContain("p-6");
+		expect(new Set(decoys).size).toBe(3);
 	});
 });

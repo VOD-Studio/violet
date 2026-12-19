@@ -1,4 +1,4 @@
-import { Button, iconProps } from "@violet/ui";
+import { Button, iconProps, Segmented } from "@violet/ui";
 import { RotateCcw, Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -18,12 +18,14 @@ import type {
 	DrawLot,
 	DrawMode,
 	DrawSettings,
+	DrawStyle,
 	FlipSlot,
 	PairingRevealRecord,
 	Participant,
 	SingleDrawRecord,
 } from "../model/types";
 import { FlipDrawStage } from "./FlipDrawStage";
+import { PackDrawStage } from "./PackDrawStage";
 import { PairingDrawStage } from "./PairingDrawStage";
 import { RosterDialog } from "./RosterDialog";
 import { SecretConsoleSheet } from "./SecretConsoleSheet";
@@ -32,6 +34,11 @@ import { SingleDrawStage } from "./SingleDrawStage";
 /** 连点主标题触发隐蔽后台的次数与时间窗口。 */
 const SECRET_TAP_COUNT = 5;
 const SECRET_TAP_WINDOW_MS = 2200;
+
+const STYLE_SEGMENTS: { value: DrawStyle; label: string }[] = [
+	{ value: "minimal", label: "极简" },
+	{ value: "pack", label: "拆卡包" },
+];
 
 function getModeSubtitle(mode: DrawMode, count: number): string {
 	if (mode === "single") return `${count} 人随机抽选`;
@@ -247,7 +254,15 @@ export function LuckyDrawPage() {
 						</p>
 					</div>
 
-					<div className="flex items-center gap-2">
+					<div className="flex flex-wrap items-center gap-2">
+						<Segmented
+							value={settings.style}
+							onValueChange={(nextStyle) =>
+								handleUpdateSettings({ ...settings, style: nextStyle }, false)
+							}
+							segments={STYLE_SEGMENTS}
+							size="sm"
+						/>
 						<Button
 							variant="outline"
 							size="sm"
@@ -267,7 +282,23 @@ export function LuckyDrawPage() {
 					</div>
 				</header>
 
-				{settings.mode === "single" ? (
+				{settings.style === "pack" ? (
+					<PackDrawStage
+						mode={settings.mode}
+						participants={settings.participants}
+						lots={settings.lots}
+						allowRepeatSingle={settings.allowRepeatSingle}
+						rig={settings.rig}
+						singleHistory={singleHistory}
+						pairingPlan={pairingPlan}
+						pairingRevealed={pairingRevealed}
+						flipDeck={flipDeck}
+						onRecordSingleWinner={handleRecordSingleWinner}
+						onRevealPairing={handleRevealPairing}
+						onFlipCard={handleFlipCard}
+						onReset={handleResetCurrentStage}
+					/>
+				) : settings.mode === "single" ? (
 					<SingleDrawStage
 						participants={settings.participants}
 						allowRepeat={settings.allowRepeatSingle}

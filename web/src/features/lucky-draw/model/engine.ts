@@ -70,6 +70,7 @@ export function createDefaultSettings(count = DEFAULT_PARTICIPANT_COUNT): DrawSe
 	const lots = createDefaultLots(count);
 	return {
 		mode: "single",
+		style: "minimal",
 		allowRepeatSingle: true,
 		participants,
 		lots,
@@ -250,6 +251,27 @@ export function buildRollSequence(
 		sequence.push((safeStart + step) % count);
 	}
 	return sequence;
+}
+
+/**
+ * 拆卡包单人抽选：构造一包「悬念陪跑卡 + 压轴中签卡」的卡堆序列。
+ *
+ * 陪跑卡严格排除胜出者以防提前剧透，最后一张始终为本轮最终中签者。
+ */
+export function buildSinglePackCards(
+	eligibleParticipants: readonly Participant[],
+	winnerId: string,
+	packSize = 4,
+	rng: RandomFn = Math.random,
+): Participant[] {
+	const winner = eligibleParticipants.find((p) => p.id === winnerId);
+	if (!winner) return [];
+	const decoys = shuffle(
+		eligibleParticipants.filter((p) => p.id !== winnerId),
+		rng,
+	);
+	const decoyCount = Math.max(0, Math.min(packSize - 1, decoys.length));
+	return [...decoys.slice(0, decoyCount), winner];
 }
 
 /**

@@ -1,0 +1,217 @@
+/*
+ * 潮玩撕卡包与 3D 视差全息卡牌样式。
+ * 全部色值均来自 Violet 语义 token（--primary / --category-1..6 / --card / --foreground 等），
+ * 零硬编码色值，自动适配深浅色与四季主题。
+ */
+
+.v-pack-stage {
+	perspective: 1200px;
+}
+
+/* 铝箔卡包主体 */
+.v-booster-pack {
+	position: relative;
+	width: 17.5rem;
+	height: 25.5rem;
+	transform-style: preserve-3d;
+	transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+	will-change: transform;
+}
+
+.v-booster-pack--dragging {
+	transition: none;
+}
+
+/* 顶部与底部铝箔锯齿封边 */
+.v-pack-crimp {
+	position: relative;
+	height: 0.75rem;
+	width: 100%;
+	background:
+		repeating-linear-gradient(
+			90deg,
+			color-mix(in oklch, var(--foreground) 14%, transparent) 0 2px,
+			transparent 2px 5px
+		),
+		linear-gradient(
+			90deg,
+			color-mix(in oklch, var(--card) 72%, var(--foreground) 28%),
+			color-mix(in oklch, var(--card) 92%, var(--foreground) 8%) 28%,
+			color-mix(in oklch, var(--card) 68%, var(--foreground) 32%) 52%,
+			color-mix(in oklch, var(--card) 90%, var(--foreground) 10%) 78%,
+			color-mix(in oklch, var(--card) 70%, var(--foreground) 30%)
+		);
+}
+
+.v-pack-crimp--top {
+	clip-path: polygon(
+		0% 100%,
+		3.5% 0%,
+		7% 100%,
+		10.5% 0%,
+		14% 100%,
+		17.5% 0%,
+		21% 100%,
+		24.5% 0%,
+		28% 100%,
+		31.5% 0%,
+		35% 100%,
+		38.5% 0%,
+		42% 100%,
+		45.5% 0%,
+		49% 100%,
+		52.5% 0%,
+		56% 100%,
+		59.5% 0%,
+		63% 100%,
+		66.5% 0%,
+		70% 100%,
+		73.5% 0%,
+		77% 100%,
+		80.5% 0%,
+		84% 100%,
+		87.5% 0%,
+		91% 100%,
+		94.5% 0%,
+		98% 100%,
+		100% 45%,
+		100% 100%
+	);
+}
+
+.v-pack-crimp--bottom {
+	clip-path: polygon(
+		0% 0%,
+		100% 0%,
+		100% 55%,
+		98% 0%,
+		94.5% 100%,
+		91% 0%,
+		87.5% 100%,
+		84% 0%,
+		80.5% 100%,
+		77% 0%,
+		73.5% 100%,
+		70% 0%,
+		66.5% 100%,
+		63% 0%,
+		59.5% 100%,
+		56% 0%,
+		52.5% 100%,
+		49% 0%,
+		45.5% 100%,
+		42% 0%,
+		38.5% 100%,
+		35% 0%,
+		31.5% 100%,
+		28% 0%,
+		24.5% 100%,
+		21% 0%,
+		17.5% 100%,
+		14% 0%,
+		10.5% 100%,
+		7% 0%,
+		3.5% 100%,
+		0% 0%
+	);
+}
+
+/* 铝箔表面斜向高光 */
+.v-pack-foil-sheen {
+	pointer-events: none;
+	background:
+		radial-gradient(
+			circle at var(--foil-x, 50%) var(--foil-y, 35%),
+			color-mix(in oklch, var(--background) 55%, transparent) 0%,
+			color-mix(in oklch, var(--primary) 18%, transparent) 32%,
+			transparent 68%
+		),
+		linear-gradient(
+			115deg,
+			transparent 18%,
+			color-mix(in oklch, var(--background) 28%, transparent) 36%,
+			transparent 46%,
+			color-mix(in oklch, var(--category-3) 20%, transparent) 62%,
+			transparent 78%
+		);
+	mix-blend-mode: soft-light;
+}
+
+/* 全息彩虹边框：全部基于语义分类色组合，零硬编码色值 */
+.v-holo-border {
+	background: linear-gradient(
+		130deg,
+		var(--category-1),
+		var(--category-2) 22%,
+		var(--category-3) 44%,
+		var(--category-4) 64%,
+		var(--category-5) 82%,
+		var(--category-6)
+	);
+}
+
+/* 3D 视差卡片容器 */
+.v-parallax-card {
+	position: relative;
+	transform-style: preserve-3d;
+	will-change: transform;
+}
+
+.v-parallax-layer-bg {
+	transform: translateZ(0px);
+}
+
+.v-parallax-layer-mid {
+	transform: translateZ(22px);
+}
+
+.v-parallax-layer-fg {
+	transform: translateZ(38px);
+}
+
+.v-parallax-layer-foil {
+	transform: translateZ(44px);
+	pointer-events: none;
+	background:
+		radial-gradient(
+			circle at var(--foil-x, 50%) var(--foil-y, 40%),
+			color-mix(in oklch, var(--background) 62%, transparent) 0%,
+			color-mix(in oklch, var(--category-2) 28%, transparent) 26%,
+			color-mix(in oklch, var(--category-5) 22%, transparent) 48%,
+			transparent 72%
+		),
+		repeating-linear-gradient(
+			-38deg,
+			transparent 0 10px,
+			color-mix(in oklch, var(--category-1) 14%, transparent) 10px 14px,
+			color-mix(in oklch, var(--category-3) 14%, transparent) 14px 18px,
+			color-mix(in oklch, var(--category-5) 14%, transparent) 18px 22px,
+			transparent 22px 34px
+		);
+	mix-blend-mode: overlay;
+}
+
+/* 收藏级透明评级保护壳（Graded Slab） */
+.v-graded-slab {
+	position: relative;
+	background: linear-gradient(
+		155deg,
+		color-mix(in oklch, var(--card) 94%, var(--foreground) 6%),
+		color-mix(in oklch, var(--card) 82%, var(--muted) 18%) 52%,
+		color-mix(in oklch, var(--card) 96%, var(--primary) 4%)
+	);
+	box-shadow:
+		0 20px 44px -18px color-mix(in oklch, var(--foreground) 24%, transparent),
+		inset 0 1px 0 color-mix(in oklch, var(--background) 85%, transparent),
+		inset 0 0 0 1px color-mix(in oklch, var(--border) 90%, transparent);
+}
+
+/* 地面悬浮软影 */
+.v-stage-floor-shadow {
+	background: radial-gradient(
+		ellipse at center,
+		color-mix(in oklch, var(--foreground) 22%, transparent) 0%,
+		color-mix(in oklch, var(--foreground) 8%, transparent) 42%,
+		transparent 72%
+	);
+}
