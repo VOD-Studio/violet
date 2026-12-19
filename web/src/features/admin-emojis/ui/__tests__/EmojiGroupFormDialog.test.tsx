@@ -30,7 +30,7 @@ describe("EmojiGroupFormDialog", () => {
 		create.mockReset();
 	});
 
-	it("编辑时不再提供大小选择，提交原样保留大小", async () => {
+	it("编辑时不再提供大小选择，提交不带尺寸、由服务端沿用当前档位", async () => {
 		render(
 			<EmojiGroupFormDialog
 				open
@@ -45,7 +45,7 @@ describe("EmojiGroupFormDialog", () => {
 		fireEvent.click(screen.getByRole("button", { name: "更新" }));
 		await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
 		const [{ body }] = update.mock.calls[0];
-		expect(body.meta.size).toBe(2);
+		expect(body.meta.size, "不写回可能过期的尺寸").toBeUndefined();
 	});
 
 	it("创建时仍可选择大小", () => {

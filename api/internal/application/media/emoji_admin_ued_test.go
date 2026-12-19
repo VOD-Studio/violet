@@ -108,3 +108,25 @@ func TestGetRenderCatalog_IncludesDisabledAfterEnabled(t *testing.T) {
 	assert.Equal(t, "启用", got[0].Name)
 	assert.Equal(t, "停用", got[1].Name)
 }
+
+func TestUpdateGroup_KeepsCurrentSize(t *testing.T) {
+	repo := new(mocks.MockEmojiGroupRepository)
+	svc := NewEmojiService(repo, "", "", nil, nil)
+	g := domainemoji.ReconstructEmojiGroup(7, "小猫", domainemoji.SourceCustom, "", 1, true,
+		domainemoji.GroupTypeImage, nil, domainemoji.ReconstructEmojiMeta("", domainemoji.SizeLarge, 0))
+	repo.On("FindByID", mock.Anything, int32(7)).Return(g, nil)
+	var saved *domainemoji.EmojiGroup
+	repo.On("Save", mock.Anything, mock.Anything).Return(7, nil).Run(func(args mock.Arguments) {
+		saved = args.Get(1).(*domainemoji.EmojiGroup)
+	})
+
+	// 表单还拿着改尺寸前的旧值（小表情），保存其他字段时不能把档位写回去
+	err := svc.UpdateGroup(context.Background(), UpdateGroupInput{
+		ID:   7,
+		Meta: &EmojiMetaDTO{Size: int(domainemoji.SizeSmall), Combinable: true},
+	})
+	require.NoError(t, err)
+	require.NotNil(t, saved)
+	assert.Equal(t, domainemoji.SizeLarge, saved.Meta().Size(), "尺寸沿用分组当前档位")
+	assert.True(t, saved.Meta().Combinable(), "其他 meta 字段照常更新")
+}

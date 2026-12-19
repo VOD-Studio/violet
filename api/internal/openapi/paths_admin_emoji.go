@@ -22,7 +22,7 @@ func registerAdminEmojiPaths(t *openapi3.T) {
 		"sort_order": optInt("排序权重"),
 		"is_enabled": optBool("是否启用"),
 		"type":       optInt("分组类型：1=文字（颜文字组）2=图片"),
-		"meta":       optRef("分组元数据（size 默认尺寸，1=小 2=大）", "EmojiMetaDTO"),
+		"meta":       optRef("分组元数据；其中 size 不在这里修改（沿用分组当前档位），改尺寸用 PUT /admin/emojis/groups/{id}/size", "EmojiMetaDTO"),
 	})
 
 	registerSchema(t, "BatchEmojiGroupStatusRequest", openapi3.Schemas{

@@ -281,7 +281,10 @@ func (s *EmojiService) UpdateGroup(ctx context.Context, in UpdateGroupInput) err
 		g.SetGroupType(domainemoji.GroupType(*in.Type))
 	}
 	if in.Meta != nil {
-		g.SetMeta(metaDTOToDomain(in.Meta))
+		m := metaDTOToDomain(in.Meta)
+		// 尺寸只由 SetGroupSize 修改（它会同步组内每个表情）；这里沿用分组当前档位，
+		// 避免编辑表单拿着过期的尺寸写回，造成分组档位与表情尺寸不一致。
+		g.SetMeta(domainemoji.ReconstructEmojiMeta(m.Alias(), g.Meta().Size(), m.Type()).WithCombinable(m.Combinable()))
 	}
 	if _, err = s.repo.Save(ctx, g); err != nil {
 		return err

@@ -104,8 +104,9 @@ export function EmojiGroupFormDialog({
 			is_enabled: data.is_enabled,
 			type: data.type,
 			meta: {
-				// 编辑时大小只在表情包详情里改，那里会把新大小同步到组内每个表情；这里原样保留。
-				size: editingGroup ? editingGroup.meta?.size : data.metaSize,
+				// 编辑时大小只在表情包详情里改（会同步到组内每个表情）；这里不带尺寸，
+				// 免得表单拿着改尺寸前的旧值写回，服务端也沿用分组当前档位。
+				size: editingGroup ? undefined : data.metaSize,
 				type: editingGroup?.meta?.type || undefined,
 				combinable: data.type === 2 && data.metaCombinable ? true : undefined,
 			},
