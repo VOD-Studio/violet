@@ -15,12 +15,19 @@ export const fetchChannelPreview = (id: string) =>
 export const joinChatChannel = (id: string) =>
 	apiPost<ChatConversation>(`/chat/channels/${id}/join`);
 
+/**
+ * 目录开着时按这个间隔重新读取：站长改名、归档频道只推送给在场成员，
+ * 还没加入的人靠定时刷新看到最新目录。
+ */
+export const CHANNEL_DIRECTORY_REFRESH_MS = 60_000;
+
 export const useChatChannels = (enabled = true) =>
 	useQuery({
 		queryKey: chatKeys.channels(),
 		queryFn: fetchChatChannels,
 		enabled,
 		staleTime: 30_000,
+		refetchInterval: CHANNEL_DIRECTORY_REFRESH_MS,
 	});
 
 export const useChannelPreview = (id: string | null) =>
@@ -38,6 +45,10 @@ export const useJoinChatChannel = () => {
 		onSuccess: async () => {
 			void qc.invalidateQueries({ queryKey: chatKeys.channels() });
 			await qc.invalidateQueries({ queryKey: chatKeys.conversations() });
+		},
+		// 加入失败多半是目录过期（频道刚被归档或删除），重新读取目录与预览
+		onError: () => {
+			void qc.invalidateQueries({ queryKey: chatKeys.channels() });
 		},
 	});
 };
