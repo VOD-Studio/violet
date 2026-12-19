@@ -149,7 +149,7 @@ REST 端点可用 `middleware.PATAuth` 复用 MCP 的 `PATVerifier`，再用 `Re
 
 ### 用户公开档案
 
-`GET /api/v1/users/{username}` 返回公开资料、最近半年的 UTC 日活跃统计及当前公开内容分项数量。`GET /api/v1/users/{username}/activity` 接受 `tab=all|posts|tweets|comments|annotations` 与游标，按时间和稳定键倒序合并公开活动。未公开或已移除的内容、未审核通过的评论不纳入。本人可编辑公开所在地、网站与主动填写的常读主题，不公开邮箱或浏览历史。
+`GET /api/v1/users/{username}` 返回公开资料、最近半年的 UTC 日活跃统计及当前公开内容分项数量。`GET /api/v1/users/{username}/activity` 接受 `tab=all|posts|tweets|comments|annotations` 与游标，按时间和稳定键倒序合并公开活动。未公开或已移除的内容、未审核通过的评论不纳入。本人可编辑公开所在地、网站与主动填写的常读主题，不公开邮箱或浏览历史。本人也可以分别关闭评论（含推文评论）与批注在主页上的展示（`PATCH /auth/profile` 的 `show_comments`、`show_annotations`），关闭后动态、分项数量与收到的回应同时排除，档案返回同名字段供前台隐藏对应页签。
 
 ### 博客公开浏览筛选
 
