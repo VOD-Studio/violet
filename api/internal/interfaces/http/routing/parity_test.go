@@ -11,6 +11,7 @@ import (
 
 	"violet-api/config"
 	chathttp "violet-api/internal/interfaces/http/handler/chat"
+	drawpresethttp "violet-api/internal/interfaces/http/handler/drawpreset"
 	moderationhttp "violet-api/internal/interfaces/http/handler/moderation"
 	musichttp "violet-api/internal/interfaces/http/handler/music"
 	ompusagehttp "violet-api/internal/interfaces/http/handler/omp_usage"
@@ -67,6 +68,7 @@ func fullRouterDeps() *Deps {
 		PresenceIngest:         &presencehttp.IngestHandler{},
 		Moderation:             &moderationhttp.Handler{},
 		Window:                 &windowhttp.Handler{},
+		DrawPreset:             &drawpresethttp.Handler{},
 	}
 }
 

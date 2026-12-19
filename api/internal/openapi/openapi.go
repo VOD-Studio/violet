@@ -130,5 +130,6 @@ func build() (*openapi3.T, error) {
 	registerAdminSubscriptionPaths(t)
 	registerAdminSystemPaths(t)
 	registerWindowPaths(t)
+	registerDrawPresetPaths(t)
 	return t, nil
 }
