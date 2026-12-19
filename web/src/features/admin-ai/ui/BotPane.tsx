@@ -39,7 +39,14 @@ export interface RevealedBot {
 	token: string;
 }
 
-export function BotPane({ revealed }: { revealed: RevealedBot | null }) {
+export function BotPane({
+	revealed,
+	onRevealedDismiss,
+}: {
+	revealed: RevealedBot | null;
+	/** 关掉新凭据卡时清掉上层保存的明文，切走再回来不会重新露出。 */
+	onRevealedDismiss?: () => void;
+}) {
 	const [page, setPage] = useState(1);
 	const bots = useBots({ page, limit: BOT_PAGE_SIZE });
 	const items = bots.data?.data ?? [];
@@ -102,12 +109,27 @@ export function BotPane({ revealed }: { revealed: RevealedBot | null }) {
 					<Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
 				)}
 			</div>
-			{selected && <BotDetail key={selected.id} bot={selected} revealed={revealed} />}
+			{selected && (
+				<BotDetail
+					key={selected.id}
+					bot={selected}
+					revealed={revealed}
+					onRevealedDismiss={onRevealedDismiss}
+				/>
+			)}
 		</div>
 	);
 }
 
-function BotDetail({ bot, revealed }: { bot: BotDTO; revealed: RevealedBot | null }) {
+function BotDetail({
+	bot,
+	revealed,
+	onRevealedDismiss,
+}: {
+	bot: BotDTO;
+	revealed: RevealedBot | null;
+	onRevealedDismiss?: () => void;
+}) {
 	const update = useUpdateBot();
 	const reveal = useRevealBotToken();
 	const rotate = useRegenerateBotToken();
@@ -183,6 +205,8 @@ function BotDetail({ bot, revealed }: { bot: BotDTO; revealed: RevealedBot | nul
 			>
 				{commands.isLoading ? (
 					<Skeleton className="h-10 rounded-lg" />
+				) : commands.isError ? (
+					<p className="text-sm text-destructive">命令目录读取失败，稍后再试。</p>
 				) : (commands.data?.commands ?? []).length === 0 ? (
 					<p className="text-sm text-muted-foreground">这个 Bot 还没有发布命令目录。</p>
 				) : (
@@ -258,7 +282,10 @@ function BotDetail({ bot, revealed }: { bot: BotDTO; revealed: RevealedBot | nul
 					<BotTokenCard
 						token={token}
 						botName={bot.name}
-						onDismiss={() => setToken(null)}
+						onDismiss={() => {
+							setToken(null);
+							if (revealed?.id === bot.id) onRevealedDismiss?.();
+						}}
 					/>
 					<p className="text-xs text-muted-foreground">
 						外部程序带 <code>Authorization: Bearer &lt;token&gt;</code> 调用

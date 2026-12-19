@@ -88,7 +88,11 @@ export function AdminAIPage({ tab }: { tab: AdminAITab }) {
 				) : undefined
 			}
 		>
-			{current === "personas" ? <PersonaPane /> : <BotPane revealed={revealed} />}
+			{current === "personas" ? (
+				<PersonaPane />
+			) : (
+				<BotPane revealed={revealed} onRevealedDismiss={() => setRevealed(null)} />
+			)}
 			<CreateBotDialog
 				open={createBotOpen}
 				onOpenChange={setCreateBotOpen}

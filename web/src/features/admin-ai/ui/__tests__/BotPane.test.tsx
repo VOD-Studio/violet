@@ -159,4 +159,28 @@ describe("BotPane", () => {
 			),
 		);
 	});
+
+	it("命令目录读取失败时如实说明，不当成没有发布", async () => {
+		vi.mocked(apiGet).mockRejectedValue(new Error("boom"));
+		renderPane();
+		const detail = await screen.findByRole("region", { name: "Saber 详情" });
+		expect(await within(detail).findByText("命令目录读取失败，稍后再试。")).toBeTruthy();
+		expect(within(detail).queryByText("这个 Bot 还没有发布命令目录。")).toBeNull();
+	});
+
+	it("关掉新凭据卡时通知上层清掉明文", async () => {
+		const onRevealedDismiss = vi.fn();
+		const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		render(
+			<QueryClientProvider client={qc}>
+				<BotPane
+					revealed={{ id: "b1", token: "violet_bot_new" }}
+					onRevealedDismiss={onRevealedDismiss}
+				/>
+			</QueryClientProvider>,
+		);
+		expect(await screen.findByText("violet_bot_new")).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "完成" }));
+		expect(onRevealedDismiss).toHaveBeenCalledTimes(1);
+	});
 });
