@@ -1,0 +1,334 @@
+/*
+ * 潮玩铝箔撕卡包、WebGL2 3D 双面视差全息卡与立体亚克力评级壳样式。
+ * 所有色值均通过 Violet 语义变量与 color-mix() 派生，零硬编码色值。
+ */
+
+.v-pack-stage {
+	perspective: 1400px;
+}
+
+/* —— 铝箔盲包主体（大画幅响应式） —— */
+.v-booster-pack {
+	position: relative;
+	width: 17.5rem;
+	height: 26rem;
+	transform-style: preserve-3d;
+	will-change: transform;
+}
+
+@media (min-width: 640px) {
+	.v-booster-pack {
+		width: 19rem;
+		height: 28.5rem;
+	}
+}
+
+/* 精细锯齿封边 */
+.v-pack-crimp {
+	position: relative;
+	height: 0.625rem;
+	width: 100%;
+	background:
+		repeating-linear-gradient(
+			90deg,
+			color-mix(in oklch, var(--foreground) 22%, transparent) 0 1.5px,
+			transparent 1.5px 4px
+		),
+		linear-gradient(
+			90deg,
+			color-mix(in oklch, var(--foreground) 32%, var(--background) 68%),
+			color-mix(in oklch, var(--background) 92%, var(--foreground) 8%) 24%,
+			color-mix(in oklch, var(--foreground) 38%, var(--background) 62%) 50%,
+			color-mix(in oklch, var(--background) 92%, var(--foreground) 8%) 78%,
+			color-mix(in oklch, var(--foreground) 32%, var(--background) 68%)
+		);
+}
+
+.v-pack-crimp--top {
+	clip-path: polygon(
+		0% 100%,
+		2.5% 0%,
+		5% 100%,
+		7.5% 0%,
+		10% 100%,
+		12.5% 0%,
+		15% 100%,
+		17.5% 0%,
+		20% 100%,
+		22.5% 0%,
+		25% 100%,
+		27.5% 0%,
+		30% 100%,
+		32.5% 0%,
+		35% 100%,
+		37.5% 0%,
+		40% 100%,
+		42.5% 0%,
+		45% 100%,
+		47.5% 0%,
+		50% 100%,
+		52.5% 0%,
+		55% 100%,
+		57.5% 0%,
+		60% 100%,
+		62.5% 0%,
+		65% 100%,
+		67.5% 0%,
+		70% 100%,
+		72.5% 0%,
+		75% 100%,
+		77.5% 0%,
+		80% 100%,
+		82.5% 0%,
+		85% 100%,
+		87.5% 0%,
+		90% 100%,
+		92.5% 0%,
+		95% 100%,
+		97.5% 0%,
+		100% 100%
+	);
+}
+
+.v-pack-crimp--bottom {
+	clip-path: polygon(
+		0% 0%,
+		100% 0%,
+		97.5% 100%,
+		95% 0%,
+		92.5% 100%,
+		90% 0%,
+		87.5% 100%,
+		85% 0%,
+		82.5% 100%,
+		80% 0%,
+		77.5% 100%,
+		75% 0%,
+		72.5% 100%,
+		70% 0%,
+		67.5% 100%,
+		65% 0%,
+		62.5% 100%,
+		60% 0%,
+		57.5% 100%,
+		55% 0%,
+		52.5% 100%,
+		50% 0%,
+		47.5% 100%,
+		45% 0%,
+		42.5% 100%,
+		40% 0%,
+		37.5% 100%,
+		35% 0%,
+		32.5% 100%,
+		30% 0%,
+		27.5% 100%,
+		25% 0%,
+		22.5% 100%,
+		20% 0%,
+		17.5% 100%,
+		15% 0%,
+		12.5% 100%,
+		10% 0%,
+		7.5% 100%,
+		5% 0%,
+		2.5% 100%,
+		0% 0%
+	);
+}
+
+.v-pack-tear-band {
+	background: linear-gradient(
+		180deg,
+		color-mix(in oklch, var(--affection) 86%, var(--background) 14%) 0%,
+		var(--affection) 48%,
+		color-mix(in oklch, var(--affection) 76%, var(--foreground) 24%) 100%
+	);
+	box-shadow: inset 0 1px 0 color-mix(in oklch, var(--background) 42%, transparent);
+}
+
+.v-pack-plastic-gloss {
+	pointer-events: none;
+	background:
+		linear-gradient(
+			90deg,
+			color-mix(in oklch, var(--foreground) 66%, transparent) 0%,
+			color-mix(in oklch, var(--background) 50%, transparent) 4.5%,
+			color-mix(in oklch, var(--foreground) 26%, transparent) 8.5%,
+			transparent 16%,
+			transparent 84%,
+			color-mix(in oklch, var(--foreground) 26%, transparent) 91.5%,
+			color-mix(in oklch, var(--background) 50%, transparent) 95.5%,
+			color-mix(in oklch, var(--foreground) 66%, transparent) 100%
+		),
+		radial-gradient(
+			circle at var(--foil-x, 50%) var(--foil-y, 35%),
+			color-mix(in oklch, var(--background) 44%, transparent) 0%,
+			transparent 55%
+		),
+		linear-gradient(
+			118deg,
+			transparent 24%,
+			color-mix(in oklch, var(--background) 24%, transparent) 38%,
+			color-mix(in oklch, var(--background) 38%, transparent) 41%,
+			transparent 45%
+		);
+}
+
+/* 全息彩虹边框（轻量 linear-gradient 替代昂贵 conic-gradient 提升帧率） */
+.v-holo-foil-edge {
+	background: linear-gradient(
+		var(--holo-angle, 130deg),
+		var(--category-1),
+		var(--category-2) 22%,
+		var(--category-3) 44%,
+		var(--category-4) 64%,
+		var(--category-5) 82%,
+		var(--affection)
+	);
+}
+
+/* —— 双面 3D 视差卡片容器 —— */
+.v-card-3d-root {
+	position: relative;
+	transform-style: preserve-3d;
+	will-change: transform;
+}
+
+.v-card-face {
+	position: absolute;
+	inset: 0;
+	backface-visibility: hidden;
+	-webkit-backface-visibility: hidden;
+	transform-style: preserve-3d;
+}
+
+.v-card-face--back {
+	transform: rotateY(180deg) translateZ(1px);
+}
+
+/* 3D 侧边厚度中芯（正反面之间夹一层金属全息中层，翻面过 90° 时呈现真实实体厚度） */
+.v-card-core-edge {
+	position: absolute;
+	inset: 0;
+	border-radius: 1rem;
+	pointer-events: none;
+	transform: translateZ(-2px);
+}
+
+/* 精致全息卡背底纹 */
+.v-card-back-surface {
+	background:
+		radial-gradient(
+			circle at 50% 42%,
+			color-mix(in oklch, var(--primary) 28%, transparent) 0%,
+			transparent 62%
+		),
+		radial-gradient(
+			circle at 50% 50%,
+			color-mix(in oklch, var(--affection) 18%, transparent) 0%,
+			transparent 74%
+		),
+		repeating-linear-gradient(
+			45deg,
+			color-mix(in oklch, var(--background) 5%, transparent) 0 1px,
+			transparent 1px 14px
+		),
+		color-mix(in oklch, var(--foreground) 94%, var(--primary) 6%);
+}
+
+/* 背面特写全息银箔镀膜（对标 parallax-cards-jade 银箔流光逆面） */
+.v-card-reverse-foil {
+	background:
+		linear-gradient(
+			var(--holo-angle, 130deg),
+			transparent 18%,
+			color-mix(in oklch, var(--category-2) 24%, transparent) 38%,
+			color-mix(in oklch, var(--background) 42%, transparent) 46%,
+			color-mix(in oklch, var(--affection) 22%, transparent) 55%,
+			transparent 76%
+		),
+		repeating-linear-gradient(
+			115deg,
+			color-mix(in oklch, var(--background) 8%, transparent) 0 1px,
+			transparent 1px 10px
+		);
+	mix-blend-mode: screen;
+	opacity: 0.65;
+}
+
+/* 卡背与非 WebGL 降级态轻盈扫光 */
+.v-card-sheen-lite {
+	pointer-events: none;
+	background: radial-gradient(
+		ellipse 68% 58% at var(--foil-x, 50%) var(--foil-y, 38%),
+		color-mix(in oklch, var(--background) 42%, transparent) 0%,
+		color-mix(in oklch, var(--category-2) 18%, transparent) 34%,
+		transparent 70%
+	);
+	mix-blend-mode: soft-light;
+}
+
+/* —— 3D 立体透明亚克力评级保护壳（Graded Slab，支持整壳双面翻转） —— */
+.v-slab-body {
+	border-radius: 1.125rem;
+	background: linear-gradient(
+		155deg,
+		color-mix(in oklch, var(--background) 97%, var(--muted) 3%),
+		color-mix(in oklch, var(--card) 92%, var(--muted) 8%) 55%,
+		color-mix(in oklch, var(--background) 98%, var(--primary) 2%)
+	);
+	box-shadow:
+		0 24px 48px -20px color-mix(in oklch, var(--foreground) 24%, transparent),
+		inset 0 2px 3px color-mix(in oklch, var(--background) 96%, transparent),
+		inset 0 -2px 5px color-mix(in oklch, var(--foreground) 12%, transparent),
+		inset 0 0 0 1.5px color-mix(in oklch, var(--border) 95%, transparent);
+}
+
+.v-slab-thickness {
+	position: absolute;
+	inset: 0;
+	border-radius: 1.125rem;
+	pointer-events: none;
+	background: linear-gradient(
+		145deg,
+		color-mix(in oklch, var(--background) 84%, var(--foreground) 16%),
+		color-mix(in oklch, var(--muted) 78%, var(--foreground) 22%)
+	);
+	border: 1px solid color-mix(in oklch, var(--foreground) 14%, transparent);
+}
+
+.v-slab-recess {
+	box-shadow:
+		inset 0 2px 6px color-mix(in oklch, var(--foreground) 22%, transparent),
+		inset 0 0 0 1px color-mix(in oklch, var(--foreground) 10%, transparent),
+		0 1px 0 color-mix(in oklch, var(--background) 92%, transparent);
+}
+
+.v-slab-acrylic-glare {
+	pointer-events: none;
+	background:
+		linear-gradient(
+			116deg,
+			transparent 22%,
+			color-mix(in oklch, var(--background) 38%, transparent) 36%,
+			color-mix(in oklch, var(--background) 62%, transparent) 38.5%,
+			transparent 42%
+		),
+		radial-gradient(
+			circle at var(--foil-x, 50%) var(--foil-y, 35%),
+			color-mix(in oklch, var(--background) 32%, transparent) 0%,
+			transparent 55%
+		);
+	mix-blend-mode: screen;
+	opacity: 0.72;
+}
+
+.v-stage-floor-shadow {
+	background: radial-gradient(
+		ellipse at center,
+		color-mix(in oklch, var(--foreground) 24%, transparent) 0%,
+		color-mix(in oklch, var(--foreground) 8%, transparent) 46%,
+		transparent 76%
+	);
+}

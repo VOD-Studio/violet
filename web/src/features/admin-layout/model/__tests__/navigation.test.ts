@@ -82,6 +82,7 @@ describe("后台书签解析", () => {
 		["/admin/personas/123", "management", "人设档案详情", "persona:view", false],
 		["/admin/roles", "management", "角色管理", "role:view", false],
 		["/admin/logs", "management", "操作日志", "log:view", false],
+		["/admin/draw", "interaction", "抽签管理", "settings:view", false],
 	] as const)("%s 对应自己的标题、权限与编辑器布局", (path, section, title, permission, editor) => {
 		expect(resolveAdminPage(path)).toEqual({
 			section,

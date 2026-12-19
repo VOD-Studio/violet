@@ -1,0 +1,131 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LuckyDrawPage } from "../LuckyDrawPage";
+
+describe("LuckyDrawPage", () => {
+	beforeEach(() => {
+		window.localStorage.clear();
+		window.history.replaceState(null, "", "/draw");
+	});
+
+	afterEach(() => {
+		cleanup();
+		vi.restoreAllMocks();
+	});
+
+	it("默认渲染拆卡包风格且界面不暴露任何后台规则入口", () => {
+		render(<LuckyDrawPage />);
+
+		expect(screen.getByRole("heading", { name: "幸运抽签" })).toBeTruthy();
+		expect(screen.getByRole("button", { name: "开始抽签" })).toBeTruthy();
+		expect(screen.getByRole("button", { name: "向右滑动或点击撕开卡包" })).toBeTruthy();
+		expect(screen.queryByText("规则控制台")).toBeNull();
+		expect(screen.queryByText("启用必中规则")).toBeNull();
+	});
+
+	it("支持通过「人数与名单」弹窗动态调整参与人数并在极简模式展示全部成员", () => {
+		render(<LuckyDrawPage />);
+
+		fireEvent.click(screen.getByRole("button", { name: "人数与名单" }));
+		fireEvent.click(screen.getByRole("button", { name: "10人" }));
+		fireEvent.click(screen.getByRole("button", { name: "保存名单" }));
+
+		expect(screen.getByText("10 人随机抽选")).toBeTruthy();
+
+		// 切到极简风格验证 10 位成员完整展示
+		fireEvent.click(screen.getByRole("radio", { name: "极简" }));
+		expect(screen.getByText("10 号成员")).toBeTruthy();
+	});
+
+	it("连续点击主标题 5 次静默打开规则控制台", () => {
+		render(<LuckyDrawPage />);
+		const heading = screen.getByRole("heading", { name: "幸运抽签" });
+
+		for (let i = 0; i < 4; i++) {
+			fireEvent.click(heading);
+		}
+		expect(screen.queryByText("规则控制台")).toBeNull();
+
+		fireEvent.click(heading);
+		expect(screen.getByText("规则控制台")).toBeTruthy();
+		expect(screen.getByLabelText("启用必中规则")).toBeTruthy();
+	});
+
+	it("消费 URL 预设（极简翻牌模式与自定义人数）后立即洗白地址栏并执行必中规则", () => {
+		window.history.replaceState(
+			null,
+			"",
+			"/draw?mode=flip&style=minimal&names=甲,乙,丙,丁,戊,己&person=甲&lot=1",
+		);
+
+		render(<LuckyDrawPage />);
+
+		expect(window.location.search).toBe("");
+		expect(window.location.pathname).toBe("/draw");
+		expect(screen.getByText("6 张签轮流翻牌")).toBeTruthy();
+		// 精简单行下拉选择当前翻牌者，不再与签牌网格重复平铺大块成员按钮
+		expect(screen.getByLabelText("选择当前翻牌者")).toBeTruthy();
+
+		fireEvent.click(screen.getByRole("button", { name: /SIGN 05/i }));
+
+		expect(screen.getByText("天选之签")).toBeTruthy();
+	});
+
+	it("拆卡包自动抽卡模式（flow=auto）：点击「开始抽签」自动撕包、3D 翻卡并定格必中评级卡", async () => {
+		vi.useFakeTimers();
+		window.history.replaceState(
+			null,
+			"",
+			"/draw?mode=single&style=pack&flow=auto&names=甲,乙,丙,丁&target=丙",
+		);
+
+		render(<LuckyDrawPage />);
+
+		fireEvent.click(screen.getByRole("button", { name: "开始抽签" }));
+		// 阶段 1：自动物理撕包并滑落袋身（约 0.9s）
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(1100);
+		});
+		// 阶段 2：120fps 3D 扇形卡堆自动弧线翻切直至压轴中签卡装入评级壳（约 2.5s）
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(3200);
+		});
+
+		expect(screen.getByRole("button", { name: "再抽一包" })).toBeTruthy();
+		expect(screen.getAllByText("SELECTED · SSR").length).toBeGreaterThanOrEqual(1);
+		expect(screen.getAllByText("丙").length).toBeGreaterThanOrEqual(1);
+		vi.useRealTimers();
+	});
+
+	it("拆卡包手动抽卡模式（flow=manual）：撕包后停留在 3D 扇形卡堆供逐张翻切", async () => {
+		vi.useFakeTimers();
+		window.history.replaceState(
+			null,
+			"",
+			"/draw?mode=single&style=pack&flow=manual&names=甲,乙,丙&target=丙",
+		);
+
+		render(<LuckyDrawPage />);
+
+		fireEvent.click(screen.getByRole("button", { name: "开始抽签" }));
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(1100);
+		});
+
+		// 3 人池含 2 张陪跑卡 + 1 张压轴中签卡，手动模式下不会自动跳到评级壳
+		const nextBtn = screen.getByRole("button", { name: /翻开下一张（剩 2 张）/ });
+		expect(nextBtn).toBeTruthy();
+
+		fireEvent.click(nextBtn);
+		fireEvent.click(screen.getByRole("button", { name: /翻开下一张（剩 1 张）/ }));
+
+		// 翻出压轴卡后短暂停顿装入 3D 评级壳
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(600);
+		});
+
+		expect(screen.getByRole("button", { name: "再抽一包" })).toBeTruthy();
+		expect(screen.getAllByText("丙").length).toBeGreaterThanOrEqual(1);
+		vi.useRealTimers();
+	});
+});
