@@ -190,6 +190,24 @@ func (r *InviteRepository) Redeem(ctx context.Context, id, userID shared.ID, now
 	return redeemed, err
 }
 
+// Release 撤回核销：删掉该账号的登记并把使用次数退回一次，供建号后续步骤失败时回滚。
+func (r *InviteRepository) Release(ctx context.Context, id, userID shared.ID) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		res := tx.Where("invite_id = ? AND user_id = ?", id.UUID(), userID.UUID()).Delete(&inviteRedemptionRow{})
+		if res.Error != nil {
+			return shared.Internal("撤回邀请注册记录失败", res.Error)
+		}
+		if res.RowsAffected == 0 {
+			return nil
+		}
+		if err := tx.Model(&inviteRow{}).Where("id = ? AND used_count > 0", id.UUID()).
+			Update("used_count", gorm.Expr("used_count - 1")).Error; err != nil {
+			return shared.Internal("退回邀请使用次数失败", err)
+		}
+		return nil
+	})
+}
+
 // SetPendingInvite 记下待验证账号所持的邀请；nil 表示清除。
 func (r *UserRepository) SetPendingInvite(ctx context.Context, userID shared.ID, inviteID *shared.ID) error {
 	var value any

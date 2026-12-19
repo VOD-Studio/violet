@@ -63,6 +63,12 @@ func (m *memRepo) Redeem(_ context.Context, id, _ shared.ID, now time.Time) (*do
 	inv.UsedCount++
 	return inv, nil
 }
+func (m *memRepo) Release(_ context.Context, id, _ shared.ID) error {
+	if inv := m.byID[id.String()]; inv != nil && inv.UsedCount > 0 {
+		inv.UsedCount--
+	}
+	return nil
+}
 
 type fixedSettings struct{ inviteOnly bool }
 

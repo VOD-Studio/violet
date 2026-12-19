@@ -221,6 +221,11 @@ func (s *Service) Redeem(ctx context.Context, inviteID, userID shared.ID) (user.
 	return inv.Role, nil
 }
 
+// Release 撤回某账号的核销（第三方首次登录建号后续步骤失败时回滚），让同一邀请可以重试。
+func (s *Service) Release(ctx context.Context, inviteID, userID shared.ID) error {
+	return s.repo.Release(ctx, inviteID, userID)
+}
+
 func (s *Service) publish(ctx context.Context, ev shared.DomainEvent) {
 	if s.bus != nil {
 		_ = s.bus.Publish(ctx, []shared.DomainEvent{ev})

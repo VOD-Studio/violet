@@ -51,7 +51,9 @@ func (c *memCodes) Verify(_ context.Context, prefix, id, hash string) (bool, err
 
 type plainHasher struct{}
 
-func (plainHasher) Hash(p string) (user.PasswordHash, error) { return user.NewPasswordHash("h:" + p), nil }
+func (plainHasher) Hash(p string) (user.PasswordHash, error) {
+	return user.NewPasswordHash("h:" + p), nil
+}
 func (plainHasher) Compare(h user.PasswordHash, p string) error {
 	if h.String() != "h:"+p {
 		return user.ErrInvalidCredentials
@@ -62,7 +64,7 @@ func (plainHasher) Compare(h user.PasswordHash, p string) error {
 type nopBus struct{}
 
 func (nopBus) Publish(context.Context, []shared.DomainEvent) error { return nil }
-func (nopBus) Subscribe(string, appshared.EventHandler) {}
+func (nopBus) Subscribe(string, appshared.EventHandler)            {}
 
 // 仅限邀请注册时：没带邀请被拒；带邀请注册后验证邮箱才核销，并按邀请授予角色；次数用完后再注册被拒并说明原因。
 func TestInviteIntegration_RegisterVerifyAndExhaust(t *testing.T) {
@@ -158,4 +160,34 @@ func TestInviteIntegration_OpenRetryWithoutInviteClearsStaleInvite(t *testing.T)
 	require.NoError(t, err)
 	assert.True(t, u.EmailVerified())
 	assert.Equal(t, user.RoleUser, u.Role(), "没有邀请就是读者")
+}
+
+// 撤回核销后计数退回，单次邀请可以被重新用掉；没有登记时撤回什么也不做。
+func TestInviteIntegration_ReleaseReturnsUse(t *testing.T) {
+	db := setupIntegrationDB(t)
+	ctx := context.Background()
+	owner := preseedAuthor(t, db)
+	other := preseedAuthor(t, db)
+	invites := appinvite.NewService(NewInviteRepository(db), inviteOnlySettings{}, nil)
+	one := 1
+	created, err := invites.Create(context.WithValue(ctx, middleware.UserIDKey, owner.String()),
+		appinvite.CreateInput{Role: "author", MaxUses: &one})
+	require.NoError(t, err)
+	repo := NewInviteRepository(db)
+	id := shared.MustParseID(created.ID)
+
+	_, err = repo.Redeem(ctx, id, owner, time.Now())
+	require.NoError(t, err)
+	require.NoError(t, repo.Release(ctx, id, owner))
+	inv, err := repo.FindByID(ctx, id)
+	require.NoError(t, err)
+	assert.Equal(t, 0, inv.UsedCount)
+
+	require.NoError(t, repo.Release(ctx, id, owner), "重复撤回不报错")
+	inv, err = repo.FindByID(ctx, id)
+	require.NoError(t, err)
+	assert.Equal(t, 0, inv.UsedCount, "没有登记时不再扣减")
+
+	_, err = repo.Redeem(ctx, id, other, time.Now())
+	require.NoError(t, err, "退回的次数可以给下一个账号用")
 }
