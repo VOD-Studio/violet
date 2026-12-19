@@ -25,6 +25,7 @@ const mockEmojiGroups: unknown[] = [];
 const mockCustomEmojis: { owned: unknown[]; favorited: unknown[] } = { owned: [], favorited: [] };
 vi.mock("@features/emojis/api/queries", () => ({
 	useAllEmojis: () => ({ data: mockEmojiGroups, isLoading: false }),
+	useEmojiCatalog: () => ({ data: mockEmojiGroups, isLoading: false }),
 }));
 vi.mock("@features/customemoji/api/queries", () => ({
 	useMyCustomEmojis: () => ({ data: mockCustomEmojis, isLoading: false }),

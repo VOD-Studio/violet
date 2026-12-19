@@ -1,7 +1,7 @@
 import type { Emoji } from "@entities/emoji/model/types";
 import { Button, iconProps } from "@violet/ui";
 
-import { Check, Link, SquarePen, Trash2, Type } from "lucide-react";
+import { Check, SquarePen, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 
 interface EmojiCardProps {
@@ -9,15 +9,20 @@ interface EmojiCardProps {
 	isSelectMode: boolean;
 	isSelected: boolean;
 	onToggleSelect: () => void;
-	onEdit: () => void;
-	onDelete: () => void;
+	/** 无权限时不传，卡片只展示 */
+	onEdit?: () => void;
+	onDelete?: () => void;
 }
+
+/** B站门槛类型：会员专属 / 购买所得，读者能看到但未满足条件时不能发送 */
+const LOCK_LABELS: Record<number, string> = { 2: "会员专属", 3: "购买所得" };
 
 /**
  * EmojiCard - 单个表情卡片
  *
  * 图片表情用 img 渲染，纯文字用文字块兜底。
  * 批量模式用 button 容器，点击或键盘激活切换选中；普通模式为静态展示，hover 显示编辑与删除。
+ * 图像下方常驻短码，B站会员专属/购买所得的表情另标门槛。
  */
 export function EmojiCard({
 	emoji,
@@ -33,6 +38,7 @@ export function EmojiCard({
 			: "border-transparent hover:border-selected-foreground hover:shadow-sm"
 	} ${isSelectMode ? "cursor-pointer" : ""}`;
 
+	const lock = LOCK_LABELS[emoji.meta?.type ?? 0];
 	const body: ReactNode = (
 		<>
 			{isSelectMode && (
@@ -64,9 +70,21 @@ export function EmojiCard({
 				</div>
 			)}
 
-			{!isSelectMode && (
-				<>
-					<div className="absolute right-1 top-1 hidden gap-1 transition-opacity group-hover:flex">
+			<span className="mt-1 block truncate text-center font-mono text-[11px] text-muted-foreground">
+				{emoji.name}
+			</span>
+			{lock ? (
+				<span
+					className="absolute left-1 top-1 rounded bg-background/90 px-1 text-[10px] text-muted-foreground"
+					title={`${lock}：未满足条件的读者能看到但不能发送`}
+				>
+					{lock}
+				</span>
+			) : null}
+
+			{!isSelectMode && (onEdit || onDelete) && (
+				<div className="absolute right-1 top-1 hidden gap-1 transition-opacity group-hover:flex">
+					{onEdit ? (
 						<Button
 							iconOnly
 							variant="ghost"
@@ -76,10 +94,12 @@ export function EmojiCard({
 								e.stopPropagation();
 								onEdit();
 							}}
-							aria-label="编辑表情"
+							aria-label={`编辑表情 ${emoji.name}`}
 						>
 							<SquarePen {...iconProps(12)} />
 						</Button>
+					) : null}
+					{onDelete ? (
 						<Button
 							iconOnly
 							variant="ghost"
@@ -89,23 +109,12 @@ export function EmojiCard({
 								e.stopPropagation();
 								onDelete();
 							}}
-							aria-label="删除表情"
+							aria-label={`删除表情 ${emoji.name}`}
 						>
 							<Trash2 {...iconProps(12)} />
 						</Button>
-					</div>
-
-					<div className="absolute bottom-1 left-1 right-1 hidden transition-opacity group-hover:block">
-						<div className="flex items-center gap-0.5 rounded bg-background/90 px-1.5 py-0.5 text-xs backdrop-blur-sm">
-							{emoji.url ? (
-								<Link {...iconProps(12, "shrink-0")} />
-							) : (
-								<Type {...iconProps(12, "shrink-0")} />
-							)}
-							<span className="truncate">{emoji.name}</span>
-						</div>
-					</div>
-				</>
+					) : null}
+				</div>
 			)}
 		</>
 	);

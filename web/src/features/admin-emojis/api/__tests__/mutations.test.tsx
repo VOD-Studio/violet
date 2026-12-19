@@ -9,7 +9,7 @@ import {
 	useUpdateEmoji,
 	useUpdateEmojiGroup,
 } from "@features/admin-emojis/api/mutations";
-import { RefetchBilibiliButton } from "@features/admin-emojis/ui/RefetchBilibiliButton";
+import { BilibiliSyncCard } from "@features/admin-emojis/ui/BilibiliSyncCard";
 import { useAllEmojis, useEmojiGroupByName } from "@features/emojis/api/queries";
 import { createQueryClient } from "@shared/api/query-client";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@shared/api/request";
@@ -154,7 +154,7 @@ it("B站同步完成时已打开的公开目录立即读到新动图", async () 
 	});
 	const picker = renderHook(useAllEmojis, { wrapper });
 	await waitFor(() => expect(picker.result.current.data).toEqual([original]));
-	render(<RefetchBilibiliButton />, { wrapper });
+	render(<BilibiliSyncCard groupCount={1} />, { wrapper });
 	await waitFor(() =>
 		expect(client.getQueryState(adminEmojiKeys.refetchStatus())?.status).toBe("success"),
 	);

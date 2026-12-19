@@ -49,6 +49,7 @@ vi.mock("@entities/media/hooks/use-chunked-upload", () => ({
 
 vi.mock("@features/emojis/api/queries", () => ({
 	useAllEmojis: () => ({ data: [], isLoading: false }),
+	useEmojiCatalog: () => ({ data: [], isLoading: false }),
 }));
 
 vi.mock("@features/customemoji/api/queries", () => ({

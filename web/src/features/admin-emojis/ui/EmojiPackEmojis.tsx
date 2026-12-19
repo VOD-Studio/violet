@@ -6,9 +6,9 @@ import {
 } from "@features/admin-emojis/api/mutations";
 import { useGroupEmojisAdmin } from "@features/admin-emojis/api/queries";
 import type { CreateEmojiRequest, UpdateEmojiRequest } from "@features/admin-emojis/model/types";
-import { ConfirmDialog, Modal, Tabs, TabsContent, TabsList, TabsTrigger } from "@violet/ui";
+import { Button, ConfirmDialog, iconProps } from "@violet/ui";
 
-import { Images, Upload } from "lucide-react";
+import { Upload } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EmojiEditDialog } from "./EmojiEditDialog";
@@ -19,31 +19,42 @@ import { EmojiUploader } from "./EmojiUploader";
 /** 内层弹窗类型：edit/delete 同一时刻仅一个 open */
 type InnerDialog = "edit" | "delete" | null;
 
-interface EmojiManageDialogProps {
-	open: boolean;
-	onOpenChange: (open: boolean) => void;
-	group: EmojiGroup | null;
+interface EmojiPackEmojisProps {
+	group: EmojiGroup;
+	/** 顶部「按名字找表情」带入的关键字，切换分组或修改时重置分页 */
+	searchQuery: string;
+	/** 能否增改表情（emoji:create）；B站同步的包由同步维护，父层传 false 隐藏上传 */
+	canUpload: boolean;
+	canEdit: boolean;
+	canDelete: boolean;
 }
 
 /**
- * EmojiManageDialog - 管理分组内表情
+ * EmojiPackEmojis - 选中表情包的表情网格
  *
- * Tabs 切换管理与上传。管理侧含搜索、批量选择删除、添加文本表情、
- * 单条编辑删除；上传侧批量上传图片并立即落库。
+ * 直接铺在右栏，不再藏进弹窗：网格（短码、图像）、批量选择删除、添加颜文字、
+ * 单条编辑删除，以及上传入口（批量上传图片并立即落库）。
  */
-export function EmojiManageDialog({ open, onOpenChange, group }: EmojiManageDialogProps) {
-	const groupId = group?.id ?? 0;
+export function EmojiPackEmojis({
+	group,
+	searchQuery,
+	canUpload,
+	canEdit,
+	canDelete,
+}: EmojiPackEmojisProps) {
+	const groupId = group.id;
 	// 组内新建表情默认继承分组的 size（1=小 2=大）
-	const groupSize = group?.meta?.size;
+	const groupSize = group.meta?.size;
 	const { data: emojis = [] } = useGroupEmojisAdmin(groupId);
 	const createEmoji = useCreateEmoji();
 	const updateEmoji = useUpdateEmoji();
 	const deleteEmoji = useDeleteEmoji();
 
-	const [activeTab, setActiveTab] = useState("manage");
+	const [showUploader, setShowUploader] = useState(false);
 	const [uploadBusy, setUploadBusy] = useState(false);
-	const [searchQuery, setSearchQuery] = useState("");
+	const [localQuery, setLocalQuery] = useState("");
 	const [currentPage, setCurrentPage] = useState(1);
+	const query = localQuery || searchQuery;
 	const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
 	const [isSelectMode, setIsSelectMode] = useState(false);
 	const [showAddText, setShowAddText] = useState(false);
@@ -51,26 +62,23 @@ export function EmojiManageDialog({ open, onOpenChange, group }: EmojiManageDial
 
 	const [deleteConfirm, setDeleteConfirm] = useState<number[]>([]);
 	const [editEmoji, setEditEmoji] = useState<Emoji | null>(null);
-	// 内层弹窗互斥：edit/delete 同一时刻仅一个 open，且 open 期间拦截外层
-	// ManageDialog 的关闭（取消编辑不关管理弹窗）
+	// edit/delete 同一时刻仅一个 open
 	const [innerDialog, setInnerDialog] = useState<InnerDialog>(null);
 	const closeInner = () => setInnerDialog(null);
 
-	// 内层弹窗（编辑/删除确认）打开时，阻止外层被 Radix 嵌套关闭事件连关。
-	const handleOpenChange = (o: boolean) => {
-		if (!o && innerDialog !== null) return;
-		if (
-			!o &&
-			uploadBusy &&
-			!window.confirm("仍有表情排队或上传，关闭将取消未完成项。是否关闭？")
-		)
-			return;
-		onOpenChange(o);
+	const handleSearchChange = (value: string) => {
+		setLocalQuery(value);
+		setCurrentPage(1);
 	};
 
-	const handleSearchChange = (value: string) => {
-		setSearchQuery(value);
-		setCurrentPage(1);
+	const toggleUploader = () => {
+		if (
+			showUploader &&
+			uploadBusy &&
+			!window.confirm("仍有表情排队或上传，收起将取消未完成项。是否收起？")
+		)
+			return;
+		setShowUploader(!showUploader);
 	};
 
 	const handleUpload = (result: EmojiUploadResult) => {
@@ -190,104 +198,70 @@ export function EmojiManageDialog({ open, onOpenChange, group }: EmojiManageDial
 		});
 	};
 
-	const imageCount = emojis.filter((e) => e.url).length;
-	const textCount = emojis.length - imageCount;
+	const isTextGroup = group.type === 1;
+	const gridNote = isTextGroup
+		? "复制时取文字"
+		: groupSize === 2
+			? "按贴纸档位排列，悬停播放动图"
+			: "按小表情档位排列";
 
 	return (
-		<>
-			<Modal
-				open={open}
-				onOpenChange={handleOpenChange}
-				size="xl"
-				footer={null}
-				scrollable={false}
-				title={
-					<span className="flex items-center gap-2">
-						<Images className="size-5" />
-						管理表情
-						{emojis.length > 0 && (
-							<span className="text-sm font-normal text-muted-foreground">
-								共 {emojis.length} 个{(imageCount > 0 || textCount > 0) && " ("}
-								{imageCount > 0 && `图片 ${imageCount}`}
-								{imageCount > 0 && textCount > 0 && "，"}
-								{textCount > 0 && `文本 ${textCount}`}
-								{(imageCount > 0 || textCount > 0) && ")"}
-							</span>
-						)}
-					</span>
-				}
-			>
-				<div className="flex h-full flex-col">
-					<Tabs
-						value={activeTab}
-						onValueChange={(tab) => {
-							if (
-								uploadBusy &&
-								tab !== activeTab &&
-								!window.confirm("切换标签将取消未完成上传，是否继续？")
-							)
-								return;
-							setActiveTab(tab);
-						}}
-						className="flex h-full flex-col overflow-hidden"
+		<section aria-label={`${group.name} 的表情`} className="space-y-3">
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<p className="text-sm">
+					<span className="font-medium">{emojis.length} 个表情</span>
+					<span className="ml-2 text-xs text-muted-foreground">{gridNote}</span>
+				</p>
+				{canUpload && !isTextGroup ? (
+					<Button
+						type="button"
+						size="sm"
+						variant={showUploader ? "secondary" : "outline"}
+						aria-expanded={showUploader}
+						leftIcon={<Upload {...iconProps(14)} />}
+						onClick={toggleUploader}
 					>
-						<TabsList className="shrink-0">
-							<TabsTrigger value="manage">
-								<Images className="size-4" />
-								管理
-							</TabsTrigger>
-							<TabsTrigger value="upload">
-								<Upload className="size-4" />
-								上传
-							</TabsTrigger>
-						</TabsList>
+						上传
+					</Button>
+				) : null}
+			</div>
 
-						<TabsContent
-							value="manage"
-							className="flex flex-1 flex-col overflow-hidden"
-						>
-							<EmojiToolbar
-								searchQuery={searchQuery}
-								onSearchChange={handleSearchChange}
-								isSelectMode={isSelectMode}
-								onToggleSelectMode={() => {
-									setIsSelectMode(!isSelectMode);
-									if (isSelectMode) setSelectedIds(new Set());
-								}}
-								selectedCount={selectedIds.size}
-								onBatchDelete={handleBatchDelete}
-								showAddText={showAddText}
-								onToggleAddText={() => setShowAddText(!showAddText)}
-								onAddTextEmoji={handleAddTextEmoji}
-								isAddingText={createEmoji.isPending}
-							/>
+			{showUploader && canUpload ? (
+				<EmojiUploader onUpload={handleUpload} maxFiles={20} onBusyChange={setUploadBusy} />
+			) : null}
 
-							<div className="-mr-1 flex-1 overflow-y-auto pr-1">
-								<EmojiList
-									emojis={emojis}
-									searchQuery={searchQuery}
-									currentPage={currentPage}
-									onPageChange={setCurrentPage}
-									isSelectMode={isSelectMode}
-									selectedIds={selectedIds}
-									onToggleSelect={toggleSelect}
-									onToggleSelectAll={toggleSelectAll}
-									onEdit={startEdit}
-									onDelete={handleDelete}
-								/>
-							</div>
-						</TabsContent>
+			{canEdit || canDelete ? (
+				<EmojiToolbar
+					searchQuery={localQuery}
+					onSearchChange={handleSearchChange}
+					isSelectMode={isSelectMode}
+					onToggleSelectMode={() => {
+						setIsSelectMode(!isSelectMode);
+						if (isSelectMode) setSelectedIds(new Set());
+					}}
+					selectedCount={selectedIds.size}
+					onBatchDelete={handleBatchDelete}
+					showAddText={showAddText}
+					onToggleAddText={() => setShowAddText(!showAddText)}
+					onAddTextEmoji={handleAddTextEmoji}
+					isAddingText={createEmoji.isPending}
+				/>
+			) : null}
 
-						<TabsContent value="upload" className="mt-4 flex-1 overflow-y-auto">
-							<EmojiUploader
-								onUpload={handleUpload}
-								maxFiles={20}
-								onBusyChange={setUploadBusy}
-							/>
-						</TabsContent>
-					</Tabs>
-				</div>
-			</Modal>
+			<EmojiList
+				emojis={emojis}
+				searchQuery={query}
+				currentPage={currentPage}
+				onPageChange={setCurrentPage}
+				isSelectMode={isSelectMode}
+				selectedIds={selectedIds}
+				onToggleSelect={toggleSelect}
+				onToggleSelectAll={toggleSelectAll}
+				onEdit={canEdit ? startEdit : undefined}
+				onDelete={canDelete ? handleDelete : undefined}
+				density={isTextGroup ? "text" : groupSize === 2 ? "large" : "small"}
+				emptyHint={canUpload && !isTextGroup ? "点上方「上传」添加表情" : undefined}
+			/>
 
 			<EmojiEditDialog
 				open={innerDialog === "edit"}
@@ -314,6 +288,6 @@ export function EmojiManageDialog({ open, onOpenChange, group }: EmojiManageDial
 				loading={deleting}
 				onConfirm={confirmDelete}
 			/>
-		</>
+		</section>
 	);
 }
