@@ -138,7 +138,7 @@ function BotDetail({
 						@{bot.username} · 虚拟用户 · 注册于 {formatDateTime(bot.created_at)}
 					</p>
 				</div>
-				<label className="flex items-center gap-2 text-sm">
+				<div className="flex items-center gap-2 text-sm">
 					<Switch
 						checked={bot.enabled}
 						disabled={update.isPending}
@@ -146,7 +146,7 @@ function BotDetail({
 						onCheckedChange={(enabled) => patch({ enabled })}
 					/>
 					{bot.enabled ? "已启用" : "已停用"}
-				</label>
+				</div>
 			</header>
 
 			<DetailSection title="简介" hint="显示在会话的「在场的角色」里">
@@ -208,7 +208,7 @@ function BotDetail({
 
 			<DetailSection title="思考过程">
 				<div className="space-y-2 text-sm">
-					<label className="flex items-center justify-between gap-4">
+					<div className="flex items-center justify-between gap-4">
 						<span>
 							展示思考
 							<span className="block text-xs text-muted-foreground">
@@ -221,8 +221,8 @@ function BotDetail({
 							aria-label="展示思考"
 							onCheckedChange={(show_thinking) => patch({ show_thinking })}
 						/>
-					</label>
-					<label
+					</div>
+					<div
 						className={cn(
 							"flex items-center justify-between gap-4",
 							!bot.show_thinking && "opacity-60",
@@ -242,7 +242,7 @@ function BotDetail({
 								patch({ thinking_default_expanded })
 							}
 						/>
-					</label>
+					</div>
 				</div>
 			</DetailSection>
 
