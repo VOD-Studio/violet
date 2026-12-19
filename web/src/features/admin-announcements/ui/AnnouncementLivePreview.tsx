@@ -26,6 +26,8 @@ export function AnnouncementLivePreview() {
 		{ refetchInterval: SCHEDULE_REFRESH_MS },
 	);
 	const live = data?.data ?? [];
+	// 进行中的公告超过一页时，前台照样全部显示；这里如实说出没列出的条数，不假装只有这些。
+	const hidden = Math.max(0, (data?.pagination?.total ?? live.length) - live.length);
 	const banners = live.filter((a) => a.display === "banner");
 	const home = live.filter((a) => a.display !== "banner");
 
@@ -53,6 +55,11 @@ export function AnnouncementLivePreview() {
 						/>
 					) : null}
 					{home.length > 0 ? <PreviewGroup label="首页公告区" items={home} /> : null}
+					{hidden > 0 ? (
+						<p className="text-xs text-muted-foreground">
+							另有 {hidden} 条进行中的公告未在此列出，可在「进行中」页签查看全部
+						</p>
+					) : null}
 				</div>
 			)}
 		</section>
