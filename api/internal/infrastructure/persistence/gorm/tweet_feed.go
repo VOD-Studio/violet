@@ -103,7 +103,8 @@ func (r *TweetRepository) IncrementViewCount(ctx context.Context, id shared.ID) 
 	db := r.db.WithContext(ctx)
 	var row model.Tweet
 	result := db.Model(&row).Clauses(clause.Returning{Columns: []clause.Column{{Name: "view_count"}}}).
-		Where("id = ?", id.UUID()).
+		// 隐藏的推文与公开读取一致：不计浏览，也不回传浏览数。
+		Where("id = ? AND hidden_at IS NULL", id.UUID()).
 		Where("EXISTS (?)", db.Model(&model.User{}).Select("1").Where("users.id = tweets.author_id AND users.deleted_at IS NULL")).
 		UpdateColumn("view_count", gorm.Expr("view_count + 1"))
 	if result.Error != nil {
