@@ -7,6 +7,21 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.9](https://github.com/VOD-Studio/violet/compare/v2.34.8...v2.34.9) (2026-12-19)
+
+
+### 新增
+
+* **lucky-draw:** 升级 WebGL2 视差翻面全息卡与全自动 3D 洗牌动画 ([3cf071a](https://github.com/VOD-Studio/violet/commit/3cf071a309ce8b4616b2ed80fcd6fee55e841516))
+* **lucky-draw:** 升级真分层视差卡牌、3D 弧线抽卡与后台媒体配置 ([b3a9557](https://github.com/VOD-Studio/violet/commit/b3a9557a19982ea9347cfa187ebc899cba55e5e9))
+* **lucky-draw:** 新增后台管理菜单并支持可控人数与防抖动布局 ([1f38b04](https://github.com/VOD-Studio/violet/commit/1f38b043e62bce62cb8438c75cedd160f0e51af5))
+* **lucky-draw:** 新增撕卡包与 3D 视差全息抽卡风格 ([cc4fdac](https://github.com/VOD-Studio/violet/commit/cc4fdac28ad6735dc03e990e7f67293dfbc3c1fc))
+* **lucky-draw:** 新增独立 8 人抽签页面 ([185278d](https://github.com/VOD-Studio/violet/commit/185278d5b1fb94036f476f0bec5f1317f05395e4))
+* **lucky-draw:** 新增独立幸运抽签页面 ([596bdc6](https://github.com/VOD-Studio/violet/commit/596bdc62cf90db90586d21d11e7cadbf8c3c2fb3))
+* **lucky-draw:** 统一 WebGL2 拆包翻卡舞台、重做 3D 回廊自动抽卡并优化底栏布局 ([b8dc4b1](https://github.com/VOD-Studio/violet/commit/b8dc4b1c72ea3b6ec2ed7a14ad33b6d67a77cf99))
+* **lucky-draw:** 重构 WebGL2 真 3D 鼓胀铝箔盲包与撕口彩虹卡堆抽出物理 ([5819631](https://github.com/VOD-Studio/violet/commit/581963164af1e784ee23da7f411bc6dc9a735fcf))
+* **lucky-draw:** 重构物理撕卡包与大模型 AI 娘图库并支持后台上传素材 ([d98ea55](https://github.com/VOD-Studio/violet/commit/d98ea557d19452f3f9256c509190a72f97244294))
+
 ## [2.34.8](https://github.com/VOD-Studio/violet/compare/v2.34.7...v2.34.8) (2026-12-15)
 
 
