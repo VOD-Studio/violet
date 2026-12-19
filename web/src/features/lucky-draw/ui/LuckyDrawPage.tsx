@@ -1,5 +1,5 @@
 import { Button, iconProps, Segmented } from "@violet/ui";
-import { RotateCcw, Users } from "lucide-react";
+import { RotateCcw, Users, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	createDefaultSettings,
@@ -70,6 +70,7 @@ export function LuckyDrawPage() {
 
 	const [rosterOpen, setRosterOpen] = useState(false);
 	const [consoleOpen, setConsoleOpen] = useState(false);
+	const [soundEnabled, setSoundEnabled] = useState(true);
 	const tapTimestampsRef = useRef<number[]>([]);
 	const pairingRevealedRef = useRef<PairingRevealRecord[]>([]);
 	pairingRevealedRef.current = pairingRevealed;
@@ -237,10 +238,10 @@ export function LuckyDrawPage() {
 	};
 
 	return (
-		<div className="flex min-h-dvh flex-col bg-background text-foreground">
-			{/* 固定顶部对齐布局：下方内容增减仅向下延展，绝不推挤标题与主舞台 */}
-			<main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 pt-8 pb-12 sm:px-6 sm:pt-12 sm:pb-16">
-				<header className="flex flex-wrap items-end justify-between gap-4">
+		<div className="flex min-h-dvh flex-col overflow-x-clip bg-background text-foreground">
+			{/* 宽幅顶部对齐布局：拆卡包充分利用屏幕空间且无左右隐形裁切墙，零布局抖动 */}
+			<main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 pt-6 pb-12 sm:px-8 sm:pt-10 sm:pb-16">
+				<header className="mx-auto flex w-full max-w-4xl flex-wrap items-end justify-between gap-4">
 					<div className="flex flex-col gap-1">
 						{/* biome-ignore lint/a11y/useKeyWithClickEvents: 隐蔽快捷入口刻意不纳入 Tab 序，键盘入口由全局 Shift+Alt+D 提供 */}
 						<h1
@@ -255,6 +256,22 @@ export function LuckyDrawPage() {
 					</div>
 
 					<div className="flex flex-wrap items-center gap-2">
+						{settings.style === "pack" ? (
+							<Button
+								variant="ghost"
+								size="sm"
+								leftIcon={
+									soundEnabled ? (
+										<Volume2 {...iconProps(14)} />
+									) : (
+										<VolumeX {...iconProps(14)} />
+									)
+								}
+								onClick={() => setSoundEnabled((prev) => !prev)}
+							>
+								{soundEnabled ? "音效" : "静音"}
+							</Button>
+						) : null}
 						<Segmented
 							value={settings.style}
 							onValueChange={(nextStyle) =>
@@ -288,6 +305,7 @@ export function LuckyDrawPage() {
 						artworkPack={settings.artworkPack}
 						packCoverUrl={settings.packCoverUrl}
 						customArtworks={settings.customArtworks}
+						soundEnabled={soundEnabled}
 						participants={settings.participants}
 						lots={settings.lots}
 						allowRepeatSingle={settings.allowRepeatSingle}
@@ -301,31 +319,35 @@ export function LuckyDrawPage() {
 						onFlipCard={handleFlipCard}
 						onReset={handleResetCurrentStage}
 					/>
-				) : settings.mode === "single" ? (
-					<SingleDrawStage
-						participants={settings.participants}
-						allowRepeat={settings.allowRepeatSingle}
-						rig={settings.rig}
-						history={singleHistory}
-						onRecordWinner={handleRecordSingleWinner}
-						onReset={handleResetCurrentStage}
-					/>
-				) : settings.mode === "pairing" ? (
-					<PairingDrawStage
-						participants={settings.participants}
-						pairingPlan={pairingPlan}
-						revealed={pairingRevealed}
-						onReveal={handleRevealPairing}
-						onReset={handleResetCurrentStage}
-					/>
 				) : (
-					<FlipDrawStage
-						participants={settings.participants}
-						lots={settings.lots}
-						deck={flipDeck}
-						onFlip={handleFlipCard}
-						onReset={handleResetCurrentStage}
-					/>
+					<div className="mx-auto w-full max-w-4xl">
+						{settings.mode === "single" ? (
+							<SingleDrawStage
+								participants={settings.participants}
+								allowRepeat={settings.allowRepeatSingle}
+								rig={settings.rig}
+								history={singleHistory}
+								onRecordWinner={handleRecordSingleWinner}
+								onReset={handleResetCurrentStage}
+							/>
+						) : settings.mode === "pairing" ? (
+							<PairingDrawStage
+								participants={settings.participants}
+								pairingPlan={pairingPlan}
+								revealed={pairingRevealed}
+								onReveal={handleRevealPairing}
+								onReset={handleResetCurrentStage}
+							/>
+						) : (
+							<FlipDrawStage
+								participants={settings.participants}
+								lots={settings.lots}
+								deck={flipDeck}
+								onFlip={handleFlipCard}
+								onReset={handleResetCurrentStage}
+							/>
+						)}
+					</div>
 				)}
 			</main>
 

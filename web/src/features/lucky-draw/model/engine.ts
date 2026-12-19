@@ -64,13 +64,13 @@ export function createDefaultLots(count = DEFAULT_PARTICIPANT_COUNT): DrawLot[] 
 	}));
 }
 
-/** 构造默认抽签配置（默认 8 人，默认关闭必中规则，内置大模型 AI 娘图包）。 */
+/** 构造默认抽签配置（默认 8 人、默认拆卡包风格、内置大模型 AI 娘图包，默认关闭必中规则）。 */
 export function createDefaultSettings(count = DEFAULT_PARTICIPANT_COUNT): DrawSettings {
 	const participants = createDefaultParticipants(count);
 	const lots = createDefaultLots(count);
 	return {
 		mode: "single",
-		style: "minimal",
+		style: "pack",
 		artworkPack: "ai-girls",
 		packCoverUrl: "",
 		customArtworks: [],
