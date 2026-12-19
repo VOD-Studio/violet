@@ -33,9 +33,11 @@ function RegisterPage() {
 	const inviteReason =
 		invitePreview.data?.valid === false ? invitePreview.data.reason : undefined;
 	const inviteOnly = settings?.registration_invite_only === true;
+	// 核对请求本身失败（网络、限流、服务异常）不等于邀请无效：提示可重试，表单照常给出。
+	const inviteCheckFailed = !!inviteToken && invitePreview.isError;
 	// 仅限邀请且没有可用邀请时不给表单，免得填完才被拒。
 	const checkingInvite = !!inviteToken && invitePreview.isPending;
-	const registrationClosed = inviteOnly && !inviteValid && !checkingInvite;
+	const registrationClosed = inviteOnly && !inviteValid && !checkingInvite && !inviteCheckFailed;
 
 	useEffect(() => {
 		if (inviteFromLink) setInviteToken(inviteFromLink);
@@ -46,8 +48,9 @@ function RegisterPage() {
 		if (inviteReason) forgetInvite();
 	}, [inviteValid, inviteReason, inviteToken]);
 
-	// 只有校验通过的邀请才随注册提交；失效的已在上方提示原因。
-	const submittedInvite = inviteValid ? inviteToken : undefined;
+	// 已确认失效的邀请不再提交（上方已提示原因）；其余情况带上令牌交给服务端再核对一次，
+	// 免得核对未完成或失败时注册成没有邀请角色的读者。
+	const submittedInvite = inviteToken && !inviteReason ? inviteToken : undefined;
 	const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
 	const [registrationToken, setRegistrationToken] = useState<string>();
 	const [code, setCode] = useState("");
@@ -240,6 +243,8 @@ function RegisterPage() {
 						reason={inviteReason}
 						inviteOnly={inviteOnly}
 						hasInvite={!!inviteToken}
+						checkFailed={inviteCheckFailed}
+						onRetry={() => void invitePreview.refetch()}
 					/>
 					{registrationClosed ? null : (
 						<form onSubmit={onSubmitRegister} className="space-y-2">
@@ -279,9 +284,15 @@ function RegisterPage() {
 								size="lg"
 								type="submit"
 								className="w-full"
-								disabled={registerMutation.isPending || !csrfToken}
+								disabled={
+									registerMutation.isPending || !csrfToken || checkingInvite
+								}
 							>
-								{registerMutation.isPending ? "正在发送验证码…" : "注册"}
+								{registerMutation.isPending
+									? "正在发送验证码…"
+									: checkingInvite
+										? "正在核对邀请链接…"
+										: "注册"}
 							</Button>
 						</form>
 					)}
@@ -311,12 +322,16 @@ function InviteNotice({
 	reason,
 	inviteOnly,
 	hasInvite,
+	checkFailed,
+	onRetry,
 }: {
 	valid: boolean;
 	role?: string;
 	reason?: string;
 	inviteOnly: boolean;
 	hasInvite: boolean;
+	checkFailed: boolean;
+	onRetry: () => void;
 }) {
 	if (valid) {
 		return (
@@ -335,6 +350,16 @@ function InviteNotice({
 				description={
 					inviteOnly ? "请向站长要一个新的邀请链接。" : "你仍可以直接注册，注册后是读者。"
 				}
+			/>
+		);
+	}
+	if (checkFailed) {
+		return (
+			<Alert
+				tone="warning"
+				title="暂时没能核对这个邀请链接"
+				description="可以重试；直接注册时也会带上邀请，由服务器再核对一次。"
+				action={{ label: "重试", onClick: onRetry }}
 			/>
 		);
 	}

@@ -9,6 +9,8 @@ const state = vi.hoisted(() => ({
 	search: {} as Record<string, string>,
 	settings: { registration_invite_only: false } as Record<string, unknown>,
 	preview: undefined as unknown,
+	previewError: false,
+	refetch: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", async () => ({
@@ -21,8 +23,13 @@ vi.mock("@features/auth/api/queries", () => ({
 	useCsrfToken: () => "csrf",
 	useInvitePreview: (token?: string) =>
 		token
-			? { data: state.preview, isPending: state.preview === undefined }
-			: { isPending: true },
+			? {
+					data: state.preview,
+					isPending: !state.previewError && state.preview === undefined,
+					isError: state.previewError,
+					refetch: state.refetch,
+				}
+			: { isPending: true, isError: false, refetch: state.refetch },
 	clearAuthCache: vi.fn(),
 }));
 vi.mock("@features/settings/api/queries", () => ({
@@ -46,6 +53,7 @@ beforeEach(() => {
 	state.search = {};
 	state.settings = { registration_invite_only: false };
 	state.preview = undefined;
+	state.previewError = false;
 	queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
 });
 afterEach(() => {
@@ -126,5 +134,35 @@ describe("注册页邀请链接", () => {
 		renderPage();
 		expect(screen.getByRole("button", { name: "注册" })).toBeTruthy();
 		expect(screen.queryByRole("alert")).toBeNull();
+	});
+
+	it("邀请还在核对时不能提交，免得注册成没有邀请角色的读者", () => {
+		state.search = { invite: "TOKEN123" };
+		renderPage();
+		const button = screen.getByRole("button", {
+			name: "正在核对邀请链接…",
+		}) as HTMLButtonElement;
+		expect(button.disabled).toBe(true);
+	});
+
+	it("核对请求失败时提示可重试，仍可注册并带上邀请交给服务端核对", async () => {
+		state.search = { invite: "TOKEN123" };
+		state.settings = { registration_invite_only: true };
+		state.previewError = true;
+		vi.mocked(apiPost).mockResolvedValue({ registration_token: "r1" });
+		renderPage();
+
+		expect(screen.getByText("暂时没能核对这个邀请链接")).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "重试" }));
+		expect(state.refetch).toHaveBeenCalled();
+
+		fillAndSubmit();
+		await waitFor(() =>
+			expect(apiPost).toHaveBeenCalledWith(
+				"/auth/register",
+				expect.objectContaining({ invite_token: "TOKEN123" }),
+				expect.anything(),
+			),
+		);
 	});
 });
