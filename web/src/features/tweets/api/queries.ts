@@ -171,5 +171,7 @@ export function usePinnedTweet(enabled = true) {
 		queryFn: ({ signal }) => apiGet<Tweet | null>("/tweets/pinned", { signal }),
 		enabled,
 		staleTime: 60_000,
+		// is_liked 因访客而异，换登录身份时与时间线一起丢弃。
+		meta: { viewerDependent: true },
 	});
 }
