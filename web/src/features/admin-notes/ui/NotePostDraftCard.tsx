@@ -32,6 +32,8 @@ export interface NotePostDraftCardProps {
 export function NotePostDraftCard({ noteId, dirty }: NotePostDraftCardProps) {
 	const navigate = useNavigate();
 	const canCreatePost = useHasPermission("post:create");
+	// 文章编辑页要 post:view 才读得到；没有时不跳转、不给链接，只说明草稿已建好。
+	const canViewPost = useHasPermission("post:view");
 	const { data: existing, isLoading } = useNotePostDraft(noteId);
 	const convert = useConvertNoteToPostDraft(noteId);
 
@@ -39,8 +41,12 @@ export function NotePostDraftCard({ noteId, dirty }: NotePostDraftCardProps) {
 		convert.mutate(undefined, {
 			onSuccess: ({ post, created }) => {
 				if (created) {
-					toast.success("已转为文章草稿");
-					void navigate({ to: "/admin/posts/$id", params: { id: post.post_id } });
+					if (canViewPost) {
+						toast.success("已转为文章草稿");
+						void navigate({ to: "/admin/posts/$id", params: { id: post.post_id } });
+					} else {
+						toast.success("已转为文章草稿，可以请有文章查看权限的人继续编辑");
+					}
 					return;
 				}
 				toast.info(`这条手记已转出过「${post.title}」（${describe(post)}），没有重复创建`);
@@ -60,13 +66,17 @@ export function NotePostDraftCard({ noteId, dirty }: NotePostDraftCardProps) {
 			{existing ? (
 				<p className="text-xs text-muted-foreground">
 					已转出{" "}
-					<Link
-						to="/admin/posts/$id"
-						params={{ id: existing.post_id }}
-						className="font-medium text-link underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-					>
-						{existing.title}
-					</Link>
+					{canViewPost ? (
+						<Link
+							to="/admin/posts/$id"
+							params={{ id: existing.post_id }}
+							className="font-medium text-link underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+						>
+							{existing.title}
+						</Link>
+					) : (
+						<span className="font-medium text-foreground">{existing.title}</span>
+					)}
 					，当前{describe(existing)}。原手记保持不变。
 				</p>
 			) : (

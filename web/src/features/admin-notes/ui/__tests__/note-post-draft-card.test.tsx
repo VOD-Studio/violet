@@ -7,7 +7,7 @@ const { mockNavigate, mockMutate, mockToast, state } = vi.hoisted(() => ({
 	mockNavigate: vi.fn(),
 	mockMutate: vi.fn(),
 	mockToast: { success: vi.fn(), info: vi.fn(), error: vi.fn() },
-	state: { existing: null as NotePostDraft | null, canCreate: true },
+	state: { existing: null as NotePostDraft | null, canCreate: true, canView: true },
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -28,7 +28,7 @@ vi.mock("@features/admin-notes/api/mutations", () => ({
 }));
 
 vi.mock("@features/auth/hooks/usePermissions", () => ({
-	useHasPermission: () => state.canCreate,
+	useHasPermission: (code: string) => (code === "post:view" ? state.canView : state.canCreate),
 }));
 
 const draft: NotePostDraft = { post_id: "p1", title: "脚本排障", status: "draft", trashed: false };
@@ -44,6 +44,7 @@ describe("NotePostDraftCard", () => {
 	beforeEach(() => {
 		state.existing = null;
 		state.canCreate = true;
+		state.canView = true;
 		mockNavigate.mockReset();
 		mockMutate.mockReset();
 		for (const fn of Object.values(mockToast)) fn.mockReset();
@@ -84,5 +85,20 @@ describe("NotePostDraftCard", () => {
 		state.canCreate = false;
 		const { container } = render(<NotePostDraftCard noteId="n1" dirty={false} />);
 		expect(container.textContent).toBe("");
+	});
+
+	it("没有文章查看权限时转换后不跳转，已转出的标题也不给链接", () => {
+		state.canView = false;
+		resolveWith({ post: draft, created: true });
+		const { unmount } = render(<NotePostDraftCard noteId="n1" dirty={false} />);
+		fireEvent.click(screen.getByRole("button", { name: "转为文章草稿" }));
+		expect(mockNavigate).not.toHaveBeenCalled();
+		expect(mockToast.success).toHaveBeenCalledWith(expect.stringContaining("已转为文章草稿"));
+		unmount();
+
+		state.existing = draft;
+		render(<NotePostDraftCard noteId="n1" dirty={false} />);
+		expect(screen.queryByRole("link", { name: "脚本排障" })).toBeNull();
+		expect(screen.getByText("脚本排障")).toBeTruthy();
 	});
 });
