@@ -121,10 +121,18 @@ describe("SystemPanelPage", () => {
 		expect(tabNames()).toEqual(["运行状态", "数据库"]);
 		cleanup();
 
+		state.perms = new Set(["system:view", "log:view"]);
+		render(<SystemPanelPage />);
+		expect(tabNames()).toEqual(["运行状态", "数据库", "操作日志"]);
+		fireEvent.click(screen.getByRole("radio", { name: "操作日志" }));
+		expect(screen.getByText("暂无操作日志")).toBeTruthy();
+		cleanup();
+
+		// 本页路由要求系统权限；只有 log:view 的账号走独立的操作日志页，这里不单独开页签
 		state.perms = new Set(["log:view"]);
 		render(<SystemPanelPage />);
-		expect(tabNames()).toEqual(["操作日志"]);
-		expect(screen.getByText("暂无操作日志")).toBeTruthy();
+		expect(screen.queryAllByRole("radio")).toHaveLength(0);
+		expect(screen.getByText("当前账号没有系统页权限")).toBeTruthy();
 	});
 
 	it("运行状态给出四张读数卡，部署时间缺失时明说未记录", () => {

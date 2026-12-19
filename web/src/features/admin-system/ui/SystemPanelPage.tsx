@@ -101,10 +101,12 @@ export function SystemPanelPage() {
 		setSelectedTab("sql");
 	}, []);
 	// 系统只读、运维、审计三种权限各自决定页签，只读账号看不到任何维护入口。
+	// 本页路由要求 system:view 或 system:manage；只有 log:view 的账号走独立的操作日志页。
+	const canOpenPage = canView || canManage;
 	const tabs = [
 		...(canView ? viewTabs : []),
 		...(canManage ? manageTabs : []),
-		...(canAudit ? auditTabs : []),
+		...(canAudit && canOpenPage ? auditTabs : []),
 	];
 	const activeTab = tabs.some((tab) => tab.value === selectedTab)
 		? selectedTab
