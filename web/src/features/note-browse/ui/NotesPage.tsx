@@ -172,15 +172,22 @@ export function NotesPage({ search, onSearchChange }: NotesPageProps) {
 								className="py-20"
 							/>
 						) : (
-							<Empty
-								title={hasFilters ? "没有符合筛选条件的手记" : "暂无手记"}
-								description={
-									hasFilters
-										? "试试清除或更换筛选条件。"
-										: "新的手记会在这里发布。"
-								}
-								className="py-20"
-							/>
+							<>
+								{/* 进展读取失败或同步落后时，空白可能只是快照不全，先说明。 */}
+								<ProgressHealthNote
+									health={feed.progress}
+									showUnconfigured={false}
+								/>
+								<Empty
+									title={hasFilters ? "没有符合筛选条件的手记" : "暂无手记"}
+									description={
+										hasFilters
+											? "试试清除或更换筛选条件。"
+											: "新的手记会在这里发布。"
+									}
+									className="py-20"
+								/>
+							</>
 						)
 					) : (
 						<>

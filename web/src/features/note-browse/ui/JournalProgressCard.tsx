@@ -14,7 +14,8 @@ export function JournalProgressCard({ progress }: { progress: JournalProgressDay
 		...journalDayQueryOptions(progress.project.id, progress.day),
 		enabled: expanded,
 	});
-	const commits = expanded && full.data ? full.data.commits : progress.commits;
+	// 展开过的日子回到页面时仍在缓存里，直接给全部提交，否则展开按钮已隐藏、剩余提交就看不到了。
+	const commits = full.data ? full.data.commits : progress.commits;
 	const hidden = progress.commit_count - progress.commits.length;
 	const first = journalClock(progress.first_at);
 	const last = journalClock(progress.last_at);

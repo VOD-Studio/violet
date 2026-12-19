@@ -235,6 +235,33 @@ describe("NotesPage", () => {
 		expect(screen.queryByRole("button", { name: /另 \d+ 个提交/ })).toBeNull();
 	});
 
+	it("当天提交已在缓存时重新进入页面直接显示全部", () => {
+		const day = progressDay({ release_count: 0, releases: [] });
+		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		client.setQueryData(["journal-day", "p1", "2026-09-02"], {
+			...day,
+			commits: [
+				...day.commits,
+				{ sha: "a3", title: "fix: 修复插画裁切", url: "https://x/a3", occurred_at: "" },
+			],
+		});
+		setFeed({ entries: [{ kind: "progress", progress: day }] });
+		baseRender(
+			<QueryClientProvider client={client}>
+				<NotesPage search={{}} onSearchChange={vi.fn()} />
+			</QueryClientProvider>,
+		);
+		expect(screen.getByRole("link", { name: "修复插画裁切" })).toBeTruthy();
+		expect(screen.queryByRole("button", { name: /另 \d+ 个提交/ })).toBeNull();
+	});
+
+	it("全部视图为空但进展读取失败时仍说明同步状态", () => {
+		setFeed({ progress: { state: "failed", reason: null, last_synced_at: null } });
+		render(<NotesPage search={{}} onSearchChange={vi.fn()} />);
+		expect(screen.getByText("暂无手记")).toBeTruthy();
+		expect(screen.getByText("仓库进展暂时没有同步到最新，最近几天可能不全。")).toBeTruthy();
+	});
+
 	it("切到进展时去掉标签筛选；进展为空时说明同步状态", () => {
 		const onSearchChange = vi.fn();
 		setFeed({ notes: [note({})] });
