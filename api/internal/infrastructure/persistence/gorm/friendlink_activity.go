@@ -72,4 +72,16 @@ func (r *FriendLinkRepository) SaveActivity(ctx context.Context, link *domain.Fr
 	return nil
 }
 
+// ScheduleAllApproved 把全部已收录站点的下次检测时间提前到 now，交给刷新任务按批次探测。
+// 不在请求里直接发起网络请求：刷新任务每分钟最多领取 24 条、并发 4 个。
+func (r *FriendLinkRepository) ScheduleAllApproved(ctx context.Context, now time.Time) (int64, error) {
+	result := r.db.WithContext(ctx).Model(&model.FriendLink{}).
+		Where("status = ?", domain.StatusApproved).
+		UpdateColumn("next_refresh_at", now)
+	if result.Error != nil {
+		return 0, shared.Internal("安排友链检测失败", result.Error)
+	}
+	return result.RowsAffected, nil
+}
+
 var _ domain.ActivityRepository = (*FriendLinkRepository)(nil)
