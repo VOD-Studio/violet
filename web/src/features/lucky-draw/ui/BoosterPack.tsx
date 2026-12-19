@@ -9,6 +9,7 @@ import {
 import {
 	createPackWebGLController,
 	type PackBeat,
+	type PackCardTextureSpec,
 	type PackWebGLController,
 } from "../lib/pack-webgl";
 
@@ -17,43 +18,53 @@ export interface BoosterPackProps {
 	sublabel: string;
 	/** 盲包封面图片地址（支持后台自定义上传或默认封面）。 */
 	coverImageUrl: string;
-	/** 即将弹出卡堆的首张卡插画预览，撕开后从银色袋口真实探出。 */
-	peekImageUrl: string;
-	/** 撕掉铝箔封条后是否自动抽出卡堆（自动抽卡=true；手动抽卡=false，停在银色开口供用户手拉抽出）。 */
-	autoExtractAfterTear?: boolean;
-	/** 递增此信号可由外部主按钮一键触发撕包或抽出卡堆。 */
-	autoRipSignal?: number;
+	/** 袋内预封装的完整卡组（与银色袋口探出、3D 卡堆翻切、自动回廊 100% 同一套卡片）。 */
+	cards: readonly PackCardTextureSpec[];
+	/** 本包中签卡在 cards 中的下标。 */
+	winnerIndex: number;
+	/** 抽卡流程模式：auto=3D CoverFlow 自动回廊巡检；manual=手撕银口抽出并 3D 弧线手滑翻切。 */
+	drawFlow: "auto" | "manual";
+	/** 递增此信号可由外部主按钮触发撕包或抽出卡堆。 */
+	actionSignal?: number;
+	/** 递增此信号可由外部按钮在手动卡堆态翻开下一张卡。 */
+	deckNextSignal?: number;
 	/** 是否禁用交互。 */
 	disabled?: boolean;
-	/** 阶段变化回调（sealed → tearing → mouth → extracting → done）。 */
+	/** 阶段变化回调（sealed → tearing → mouth → extracting → deck/carousel → done）。 */
 	onBeatChange?: (beat: PackBeat) => void;
+	/** 手动卡堆剩余待翻张数变化回调。 */
+	onRemainingChange?: (remaining: number) => void;
 	/** 撕裂瞬间触发（用于播放撕铝箔脆响）。 */
 	onRipStart?: () => void;
-	/** 卡堆从银色袋口滑出瞬间触发（用于播放抽卡摩擦声）。 */
+	/** 卡堆从银色袋口滑出或回廊切卡时触发。 */
 	onCardSlide?: () => void;
-	/** 卡堆完全抽出、袋身滑落出画时触发。 */
-	onRipped: () => void;
+	/** 手动翻切或自动回廊经过单张卡时触发。 */
+	onCardFlick?: () => void;
+	/** 整个 3D 拆包与翻切/回廊演出完成，准备衔接 3D 立体评级壳时触发。 */
+	onComplete: () => void;
 }
 
 /**
- * 真 3D WebGL2 鼓胀铝箔盲包（120fps 物理形变 + 褶皱银色开口 + 7 层彩虹厚边卡堆探出）：
- * - 完整还原：按压袋肚回弹 → 拉扯顶部粉红撕拉带产生张力波纹并螺旋卷曲撕离抛飞 → 锯齿银色袋口张开 →
- *   7 层彩虹金属边卡堆半探出 → 向上拖出（或自动滑出）同时空铝箔袋向下滑落；
- * - 完整指针取消闭环（lostpointercapture + window pointerup/cancel/blur + buttons===0），
- *   按住拖到窗口外松开再移回绝不粘滞；
- * - 在不支持 WebGL2 的单测环境中自动退回轻量无障碍降级卡片，保证交互与测试稳定。
+ * 统一 WebGL2 3D 拆卡剧场（单画布无缝串联 密封盲包 → 银口探卡 → 手动 3D 弧线翻切 / 自动 3D CoverFlow 回廊）：
+ * - 零组件卸载跳变、零抽后变卡、零冲屏 bug；
+ * - 完整指针取消闭环（lostpointercapture + window pointerup/cancel/blur + buttons===0）；
+ * - 在不支持 WebGL2 的 jsdom 单测环境中自动退回轻量无障碍降级状态机。
  */
 export function BoosterPack({
 	sublabel,
 	coverImageUrl,
-	peekImageUrl,
-	autoExtractAfterTear = true,
-	autoRipSignal = 0,
+	cards,
+	winnerIndex,
+	drawFlow,
+	actionSignal = 0,
+	deckNextSignal = 0,
 	disabled = false,
 	onBeatChange,
+	onRemainingChange,
 	onRipStart,
 	onCardSlide,
-	onRipped,
+	onCardFlick,
+	onComplete,
 }: BoosterPackProps) {
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 	const controllerRef = useRef<PackWebGLController | null>(null);
@@ -63,30 +74,78 @@ export function BoosterPack({
 	const activePointerIdRef = useRef(-1);
 	const draggingRef = useRef(false);
 	const cleanupWindowDragRef = useRef<(() => void) | null>(null);
-	const lastSignalRef = useRef(autoRipSignal);
-	const fallbackTimersRef = useRef<number[]>([]);
-	const fallbackTriggeredRef = useRef(false);
+	const lastActionSignalRef = useRef(actionSignal);
+	const lastDeckNextSignalRef = useRef(deckNextSignal);
 
-	const callbacksRef = useRef({ onBeatChange, onRipStart, onCardSlide, onRipped });
-	callbacksRef.current = { onBeatChange, onRipStart, onCardSlide, onRipped };
+	// jsdom 无 WebGL2 环境的轻量降级状态机
+	const fallbackTimersRef = useRef<number[]>([]);
+	const fallbackPhaseRef = useRef<"sealed" | "running" | "deck" | "done">("sealed");
+	const fallbackRemainingRef = useRef(0);
+
+	const callbacksRef = useRef({
+		onBeatChange,
+		onRemainingChange,
+		onRipStart,
+		onCardSlide,
+		onCardFlick,
+		onComplete,
+	});
+	callbacksRef.current = {
+		onBeatChange,
+		onRemainingChange,
+		onRipStart,
+		onCardSlide,
+		onCardFlick,
+		onComplete,
+	};
 
 	const runFallbackRip = useCallback(() => {
-		if (disabled || fallbackTriggeredRef.current) return;
-		fallbackTriggeredRef.current = true;
+		if (disabled || fallbackPhaseRef.current !== "sealed") return;
+		fallbackPhaseRef.current = "running";
 		callbacksRef.current.onBeatChange?.("tearing");
 		callbacksRef.current.onRipStart?.();
+
 		const t1 = window.setTimeout(() => {
 			callbacksRef.current.onBeatChange?.("extracting");
 			callbacksRef.current.onCardSlide?.();
 		}, 320);
-		const t2 = window.setTimeout(() => {
-			callbacksRef.current.onBeatChange?.("done");
-			callbacksRef.current.onRipped();
-		}, 680);
-		fallbackTimersRef.current.push(t1, t2);
-	}, [disabled]);
 
-	// 初始化 WebGL2 3D 鼓胀卡包引擎
+		const t2 = window.setTimeout(() => {
+			if (drawFlow === "manual" && cards.length > 1) {
+				fallbackPhaseRef.current = "deck";
+				fallbackRemainingRef.current = cards.length - 1;
+				callbacksRef.current.onBeatChange?.("deck");
+				callbacksRef.current.onRemainingChange?.(fallbackRemainingRef.current);
+				return;
+			}
+			callbacksRef.current.onBeatChange?.("carousel");
+			const t3 = window.setTimeout(() => {
+				fallbackPhaseRef.current = "done";
+				callbacksRef.current.onBeatChange?.("done");
+				callbacksRef.current.onComplete();
+			}, 900);
+			fallbackTimersRef.current.push(t3);
+		}, 680);
+
+		fallbackTimersRef.current.push(t1, t2);
+	}, [cards.length, disabled, drawFlow]);
+
+	const runFallbackDeckNext = useCallback(() => {
+		if (fallbackPhaseRef.current !== "deck" || fallbackRemainingRef.current <= 0) return;
+		fallbackRemainingRef.current -= 1;
+		callbacksRef.current.onCardFlick?.();
+		callbacksRef.current.onRemainingChange?.(fallbackRemainingRef.current);
+		if (fallbackRemainingRef.current <= 0) {
+			fallbackPhaseRef.current = "done";
+			const t = window.setTimeout(() => {
+				callbacksRef.current.onBeatChange?.("done");
+				callbacksRef.current.onComplete();
+			}, 340);
+			fallbackTimersRef.current.push(t);
+		}
+	}, []);
+
+	// 初始化统一 WebGL2 3D 拆包与卡堆引擎
 	useEffect(() => {
 		const canvas = canvasRef.current;
 		if (!canvas) return;
@@ -95,7 +154,12 @@ export function BoosterPack({
 			onRipYield: () => callbacksRef.current.onRipStart?.(),
 			onStripDetach: () => callbacksRef.current.onCardSlide?.(),
 			onCardSlide: () => callbacksRef.current.onCardSlide?.(),
-			onExtracted: () => callbacksRef.current.onRipped(),
+			onCardFlick: (remaining) => {
+				callbacksRef.current.onRemainingChange?.(remaining);
+				callbacksRef.current.onCardFlick?.();
+			},
+			onCarouselTick: () => callbacksRef.current.onCardFlick?.(),
+			onComplete: () => callbacksRef.current.onComplete(),
 		});
 		if (!ctrl) {
 			setWebglReady(false);
@@ -106,7 +170,7 @@ export function BoosterPack({
 
 		const syncSize = () => {
 			const rect = canvas.getBoundingClientRect();
-			ctrl.resize(rect.width || 620, rect.height || 520);
+			ctrl.resize(rect.width || 720, rect.height || 540);
 		};
 		syncSize();
 		const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncSize) : null;
@@ -122,33 +186,48 @@ export function BoosterPack({
 		};
 	}, []);
 
-	// 同步封面、卡堆首图、身份标签与自动抽出策略
+	// 同步卡包封面、身份标签与预封装卡组
 	useEffect(() => {
 		const ctrl = controllerRef.current;
 		if (!ctrl) return;
-		ctrl.setAssets(coverImageUrl, peekImageUrl, sublabel);
-		ctrl.setAutoExtractAfterTear(autoExtractAfterTear);
-	}, [autoExtractAfterTear, coverImageUrl, peekImageUrl, sublabel]);
+		ctrl.setAssets(coverImageUrl, sublabel);
+		ctrl.setDeck(cards, winnerIndex, drawFlow);
+	}, [cards, coverImageUrl, drawFlow, sublabel, winnerIndex]);
 
-	// 响应外部「开始抽签 / 抽出卡堆」按钮信号
+	// 响应外部主按钮（开始抽签 / 抽出卡堆）
 	useEffect(() => {
-		if (autoRipSignal !== lastSignalRef.current) {
-			lastSignalRef.current = autoRipSignal;
-			if (autoRipSignal > 0 && !disabled) {
+		if (actionSignal !== lastActionSignalRef.current) {
+			lastActionSignalRef.current = actionSignal;
+			if (actionSignal > 0 && !disabled) {
 				const ctrl = controllerRef.current;
 				if (ctrl) {
 					const snap = ctrl.getSnapshot();
 					if (snap.beat === "mouth") {
 						ctrl.triggerExtract();
-					} else {
-						ctrl.triggerAutoRip(autoExtractAfterTear);
+					} else if (snap.beat === "sealed") {
+						ctrl.triggerAutoRip(drawFlow === "auto");
 					}
 				} else {
 					runFallbackRip();
 				}
 			}
 		}
-	}, [autoExtractAfterTear, autoRipSignal, disabled, runFallbackRip]);
+	}, [actionSignal, disabled, drawFlow, runFallbackRip]);
+
+	// 响应外部「翻开下一张」按钮（手动卡堆态）
+	useEffect(() => {
+		if (deckNextSignal !== lastDeckNextSignalRef.current) {
+			lastDeckNextSignalRef.current = deckNextSignal;
+			if (deckNextSignal > 0 && !disabled) {
+				const ctrl = controllerRef.current;
+				if (ctrl) {
+					ctrl.triggerDeckNext();
+				} else {
+					runFallbackDeckNext();
+				}
+			}
+		}
+	}, [deckNextSignal, disabled, runFallbackDeckNext]);
 
 	const getNdc = (event: ReactPointerEvent<HTMLCanvasElement>): [number, number] => {
 		const rect = event.currentTarget.getBoundingClientRect();
@@ -222,10 +301,11 @@ export function BoosterPack({
 
 	const handlePointerUp = (event: ReactPointerEvent<HTMLCanvasElement>) => {
 		if (!draggingRef.current) return;
+		// 先结算手势再释放捕获，避免同步触发 lostpointercapture 误取消点击/甩牌
+		finishPointer(event.type === "pointercancel");
 		if (event.currentTarget.hasPointerCapture(event.pointerId)) {
 			event.currentTarget.releasePointerCapture(event.pointerId);
 		}
-		finishPointer(event.type === "pointercancel");
 	};
 
 	const handleLostPointerCapture = () => {
@@ -245,17 +325,21 @@ export function BoosterPack({
 			const snap = ctrl.getSnapshot();
 			if (snap.beat === "mouth") {
 				ctrl.triggerExtract();
-			} else {
-				ctrl.triggerAutoRip(autoExtractAfterTear);
+			} else if (snap.beat === "deck") {
+				ctrl.triggerDeckNext();
+			} else if (snap.beat === "sealed") {
+				ctrl.triggerAutoRip(drawFlow === "auto");
 			}
+		} else if (fallbackPhaseRef.current === "deck") {
+			runFallbackDeckNext();
 		} else {
 			runFallbackRip();
 		}
 	};
 
 	return (
-		<div className="relative flex w-full items-center justify-center">
-			{/* 宽幅透明 WebGL2 舞台画布：充足的左右留白让撕下的铝箔条完整旋转飞离不被裁切 */}
+		<div className="relative flex h-full w-full items-center justify-center">
+			{/* 宽幅无裁剪 WebGL2 3D 舞台画布：充足的横向空间完整容纳撕拉条抛飞、3D 弧线翻切与自动 CoverFlow 立体回廊 */}
 			<canvas
 				ref={canvasRef}
 				onPointerDown={handlePointerDown}
@@ -265,7 +349,7 @@ export function BoosterPack({
 				onLostPointerCapture={handleLostPointerCapture}
 				onPointerLeave={handlePointerLeave}
 				className={cn(
-					"h-124 w-full max-w-2xl touch-none select-none sm:h-136",
+					"h-124 w-full max-w-5xl touch-none select-none sm:h-136 lg:h-148",
 					!webglReady && "hidden",
 					disabled && "opacity-60",
 					!disabled && (isGrabbing ? "cursor-grabbing" : "cursor-grab"),

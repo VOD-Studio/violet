@@ -1,20 +1,38 @@
 /**
- * 零外部依赖 WebGL2 3D 鼓胀铝箔卡包物理渲染引擎（120fps，原生深度缓冲 + 影棚五点柔光箱 PBR）。
+ * 零外部依赖 WebGL2 3D 铝箔卡包 + 立体卡堆翻切 + 自动 3D CoverFlow 演出统一渲染引擎（120fps）。
  *
- * 真实还原潮玩铝箔盲包的全部物理层次：
- * 1) 鼓胀枕形铝箔袋身（42×44 双面网格）：顶底锯齿热压封边、两侧收紧立体折痕、按压袋肚回弹、撕口泄气；
- * 2) 物理撕拉条（42×8 网格）：拉扯张力波纹 → 断裂回弹 → 3D 螺旋卷曲露出褶皱银色内壁 → 脱离旋转抛飞；
- * 3) 撕裂后的银色铝箔开口（mouthGape）：不规则锯齿撕口自然外翻张开，内壁闪耀褶皱金属银箔光泽；
- * 4) 袋内 7 层彩虹金属厚边圆角卡堆：撕开后从银色开口半探出，支持向上手拉抽出卡堆同时袋身滑落出画。
+ * 完整串联整套收藏拆包体验于同一 3D 场景中（绝无跨组件切换闪烁、跳变或抽后变卡）：
+ * 1) Beat 1（sealed / tearing）：挺拔鼓胀枕形铝箔袋身（42×44 双面网格），支持袋肚按压回弹、
+ *    顶部粉红撕拉带张力波纹、断裂回弹、3D 螺旋卷曲露出褶皱银色内壁并旋转抛飞；
+ * 2) Beat 2（mouth）：锯齿银色铝箔开口自然外翻张开，露出袋内真实预封装的 N 张圆角厚边彩虹卡堆；
+ * 3) Beat 3 Manual（deck）：抽出卡堆时铝箔袋顺滑下落，同一套 3D 卡片无缝平滑舒展为手握错落卡堆，
+ *    每张卡带真分层遮挡视差（art + zones + distant）、全息炫彩厚边与细腻铭牌，支持 3D 弧线绕后翻切（零冲屏）；
+ * 4) Beat 3 Auto（carousel）：极速撕包后卡片无缝滑入 C² 连续 3D CoverFlow 立体回廊，
+ *    丝滑加减速扫频并精准定格在中签卡，侧翼优雅退隐、主卡微倾炫光后无缝衔接 3D 评级保护壳。
  */
 
-export type PackBeat = "sealed" | "tearing" | "mouth" | "extracting" | "done";
+import { isVideoUrl } from "./card-scenes";
+
+export type PackBeat = "sealed" | "tearing" | "mouth" | "extracting" | "deck" | "carousel" | "done";
+
+export interface PackCardTextureSpec {
+	id: string;
+	title: string;
+	badge: string;
+	subtitle?: string;
+	serial: string;
+	imageUrl: string;
+	zonesUrl?: string;
+	distantUrl?: string;
+	highlight?: boolean;
+}
 
 export interface PackSimSnapshot {
 	beat: PackBeat;
 	tearProgress: number;
 	cardExtract: number;
 	stripDetached: boolean;
+	remaining: number;
 }
 
 export interface PackWebGLCallbacks {
@@ -22,10 +40,12 @@ export interface PackWebGLCallbacks {
 	onRipYield?: () => void;
 	onStripDetach?: () => void;
 	onCardSlide?: () => void;
-	onExtracted?: () => void;
+	onCardFlick?: (remaining: number) => void;
+	onCarouselTick?: () => void;
+	onComplete?: () => void;
 }
 
-// 卡包世界坐标比例（与实拍标准潮玩铝箔包一致）
+// 卡包与卡片世界坐标比例（与实拍潮玩铝箔盲包 & 收藏卡一致）
 const PACK_W = 2.14;
 const PACK_H = 3.46;
 const TEAR_V = 0.885;
@@ -37,10 +57,14 @@ const BODY_ROWS = 44;
 const STRIP_ROWS = 8;
 const COL_DX = PACK_W / COLS;
 
-const CARD_W = 1.84;
-const CARD_H = 2.58;
+const CARD_W = 1.86;
+const CARD_H = 2.62;
 const CARD_CORNER = 0.105;
-const CARD_STACK_COUNT = 9;
+
+// 手握 3D 错落卡堆有机偏移（源自实拍手感，自然微偏不呆板）
+const DECK_OFF_X = [0, 0.068, -0.074, 0.084, -0.086, 0.062, -0.058] as const;
+const DECK_OFF_Y = [0, -0.032, -0.06, -0.078, -0.096, -0.114, -0.132] as const;
+const DECK_ROT_Z = [0, -0.028, 0.028, -0.04, 0.042, -0.036, 0.032] as const;
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -68,7 +92,7 @@ function pillowZ(u: number, v: number, airPressure: number): number {
 	return (0.145 * dome * vPinch + uInner * vInner * 0.072) * airPressure + 0.008;
 }
 
-// 4x4 列主序矩阵运算工具
+// —— 4x4 列主序矩阵运算工具 ——
 function mat4Perspective(fovRad: number, aspect: number, near: number, far: number): Float32Array {
 	const f = 1 / Math.tan(fovRad * 0.5);
 	const nf = 1 / (near - far);
@@ -123,7 +147,6 @@ function mat4TRS(
 	const cz = Math.cos(rz);
 	const sz = Math.sin(rz);
 
-	// XYZ Euler rotation * uniform scale + translation
 	const m00 = cy * cz;
 	const m01 = -cy * sz;
 	const m02 = sy;
@@ -206,7 +229,7 @@ function mat4LookAt(
 	]);
 }
 
-// —— 铝箔袋身 PBR 着色器（含影棚 5 盏柔光箱高光 + 外壁光泽塑膜 + 内壁褶皱金属银箔） ——
+// —— 铝箔袋身 PBR 着色器（影棚五点柔光箱 + 外壁光泽塑膜 + 内壁褶皱金属银箔） ——
 const FOIL_VERT = `#version 300 es
 precision highp float;
 layout(location = 0) in vec3 aPos;
@@ -242,25 +265,16 @@ uniform sampler2D uOuterNorm;
 uniform sampler2D uCrinkleNorm;
 uniform vec3 uCamPos;
 uniform float uOpacity;
-uniform int uMode; // 0 = 铝箔正面/外表面（背面为褶皱银箔），1 = 袋身背面外侧，2 = 袋身背面内侧（褶皱银箔）
+uniform int uMode; // 0 = 正面双面（背面为褶皱银箔），1 = 袋背外侧，2 = 袋背内侧银箔
 
-// 影棚 5 盏柔光箱解析环境贴图：产生极其真实的铝箔边缘锐利长条高光与肩部鼓包反光
 vec3 studioEnv(vec3 R, float rough) {
   vec3 dir = normalize(R);
   float sharpness = mix(52.0, 5.5, rough);
-
-  // 基础影棚柔和漫反射环境
   vec3 base = mix(vec3(0.30, 0.32, 0.36), vec3(0.62, 0.65, 0.70), dir.y * 0.5 + 0.5);
-
-  // 1) 顶部宽阔暖白主柔光箱
   float topBox = pow(max(0.0, dot(dir, normalize(vec3(-0.22, 0.72, 0.64)))), sharpness * 0.55);
-  // 2) 左侧竖长高反差冷白轮廓灯（形成铝箔左肩标志性塑料亮带）
   float leftStrip = pow(max(0.0, dot(dir, normalize(vec3(-0.78, 0.22, 0.58)))), sharpness * 1.15);
-  // 3) 右侧竖长白光轮廓灯（形成铝箔右肩标志性反光带）
   float rightStrip = pow(max(0.0, dot(dir, normalize(vec3(0.76, 0.16, 0.62)))), sharpness * 1.25);
-  // 4) 正面柔和补光柔光箱
   float frontSoft = pow(max(0.0, dot(dir, normalize(vec3(-0.12, 0.18, 0.97)))), sharpness * 0.42);
-  // 5) 底部轻微反射光
   float bottomBounce = pow(max(0.0, dot(dir, normalize(vec3(0.10, -0.58, 0.80)))), sharpness * 0.35);
 
   return base
@@ -288,7 +302,6 @@ void main() {
   bool isSilverInner = (uMode == 0 && !front) || (uMode == 2);
 
   if (isSilverInner) {
-    // 丝缎金属质感褶皱铝箔内壁（明亮清透的银灰铝箔，与实拍银口一致）
     vec3 crinkle = texture(uCrinkleNorm, vUv * vec2(1.4, 2.0)).rgb;
     vec3 N = perturbNormal(geoN, crinkle, 0.52);
     vec3 R = reflect(-V, N);
@@ -304,7 +317,6 @@ void main() {
     return;
   }
 
-  // 外层印刷铝箔塑膜（封面图案 + 顶底热压纹路 + 高光清漆层）
   vec3 outerMap = texture(uOuterNorm, vec2(vUv.x, 1.0 - vUv.y)).rgb;
   vec3 N = perturbNormal(geoN, outerMap, 0.72);
   vec3 R = reflect(-V, N);
@@ -335,21 +347,18 @@ void main() {
   vec3 F = F0 + (1.0 - F0) * pow(1.0 - NoV, 5.0);
   vec3 spec = studioEnv(R, roughness) * F * mix(0.62, 1.05, metalness);
 
-  // 透明塑膜清漆层（赋予鼓包表面极其真实的塑料反光折痕与肩部亮带）
   float ccFresnel = 0.08 + 0.92 * pow(1.0 - NoV, 3.6);
   vec3 clearcoat = studioEnv(R, 0.09) * ccFresnel * 0.72;
 
-  // 轻微主灯高光点
   vec3 H1 = normalize(L1 + V);
   float blinn = pow(max(0.0, dot(N, H1)), 52.0) * 0.28;
 
   vec3 color = diffuse + spec + clearcoat + vec3(blinn);
-  // 轻柔和 ACES 近似色调映射，保留色彩鲜活不发灰
   color = (color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14);
   fragColor = vec4(clamp(color, 0.0, 1.0), uOpacity);
 }`;
 
-// —— 袋内立体圆角卡堆着色器（正面插画 + 彩虹全息厚边，完美复刻撕开袋口探出的彩虹叠层卡边） ——
+// —— 立体圆角收藏卡着色器（支持真分层遮挡视差 uArtTex+uZonesTex+uDistantTex + 全息彩虹厚边 + 渐显铭牌层） ——
 const CARD_VERT = `#version 300 es
 precision highp float;
 layout(location = 0) in vec3 aPos;
@@ -377,42 +386,87 @@ in vec3 vWorldNorm;
 in vec2 vUv;
 out vec4 fragColor;
 
-uniform sampler2D uCardTex;
+uniform sampler2D uArtTex;
+uniform sampler2D uZonesTex;
+uniform sampler2D uDistantTex;
+uniform sampler2D uHudTex;
+uniform float uHasLayers;
 uniform vec2 uAngle;
+uniform float uTime;
 uniform float uCardIdx;
 uniform float uIsEdge;
 uniform float uOpacity;
+uniform float uHudAlpha;
+uniform float uSpecial;
+uniform float uFlash;
+uniform float uDim;
+
+float gauss(float t) {
+  return exp(-t * t);
+}
 
 void main() {
-  float v = vUv.x * 1.15 + vUv.y * 0.45 + uAngle.x * 0.85 - uAngle.y * 0.25 + uCardIdx * 0.14;
-  vec3 iridescence = 0.56 + 0.44 * cos(vec3(0.4, 2.9, 5.1) + v * 7.8);
+  vec2 p = vec2(vUv.x, 1.0 - vUv.y);
+  float v = dot(p, vec2(1.0, 0.51)) - 0.74 + uAngle.x * 0.95 - uAngle.y * 0.22 + uCardIdx * 0.08;
+  vec3 iridescence = 0.56 + 0.44 * cos(vec3(0.4, 2.9, 5.1) + v * 10.5 + uAngle.y * 3.2);
 
   if (uIsEdge > 0.5) {
-    // 卡片外圈及叠层彩虹金属厚边（高饱和七彩虹光 + 层间细暗分隔线，精准呈现叠卡厚度层次）
-    float rainbowPos = vUv.x * 1.65 + uAngle.x * 0.55 + uCardIdx * 0.045;
-    vec3 rainbow = 0.54 + 0.46 * cos(vec3(0.15, 2.25, 4.35) + rainbowPos * 5.2);
-    vec2 s = abs((vUv - 0.5) * vec2(1.0, 1.402)) - vec2(0.443, 0.644);
-    float d = 0.057 - (length(max(vec2(0.0), s)) + min(0.0, max(s.x, s.y)));
-    // 外沿极细深色描边分隔相邻每一张卡
-    float hairline = smoothstep(0.002, 0.009, d);
-    float shade = mix(0.62, 1.04, smoothstep(0.0, 0.028, d)) * (1.0 - uCardIdx * 0.022);
-    vec3 metal = mix(vec3(0.84, 0.88, 0.93), rainbow, 0.78) * shade;
-    vec3 col = mix(vec3(0.12, 0.16, 0.22), metal, uIsEdge > 1.5 ? hairline : 1.0);
-    fragColor = vec4(clamp(col, 0.0, 1.0), uOpacity);
+    // 卡片外圈彩虹全息金属厚边（清透细腻的金属折射，层间柔和分界）
+    float rainbowPos = vUv.x * 1.65 + uAngle.x * 0.55 + uCardIdx * 0.05;
+    vec3 rainbow = 0.55 + 0.45 * cos(vec3(0.2, 2.3, 4.4) + rainbowPos * 5.0);
+    vec3 metal = mix(vec3(0.84, 0.88, 0.93), rainbow, 0.72) * (1.0 - uCardIdx * 0.025);
+    fragColor = vec4(clamp(metal * (1.0 - uDim * 0.45), 0.0, 1.0), uOpacity);
     return;
   }
 
-  vec3 art = texture(uCardTex, vec2(vUv.x, 1.0 - vUv.y)).rgb;
-  // 圆角卡片内圈细彩虹全息金属镶边
-  vec2 p = vUv;
-  vec2 s = abs((p - 0.5) * vec2(1.0, 1.421)) - vec2(0.445, 0.6555);
-  float d = 0.055 - (length(max(vec2(0.0), s)) + min(0.0, max(s.x, s.y)));
-  float sheen = exp(-pow((v - 0.55) * 4.5, 2.0));
-  vec3 rim = mix(0.42 + 0.58 * iridescence, vec3(0.04, 0.07, 0.10), smoothstep(0.009, 0.012, d));
-  rim = mix(rim, 0.48 + 0.52 * iridescence, smoothstep(0.015, 0.017, d) * (1.0 - smoothstep(0.022, 0.024, d)));
-  vec3 face = art + iridescence * sheen * 0.14 * (1.0 - art * 0.7);
-  vec3 col = mix(rim, face, smoothstep(0.024, 0.026, d));
-  fragColor = vec4(col, uOpacity);
+  // 真分层遮挡视差采样（与 ParallaxFoilCard 的 holo-webgl 同源，保证抽包与鉴赏体验高度一致）
+  vec2 idleBreath = vec2(sin(uTime * 0.9 + uCardIdx), cos(uTime * 0.7 + uCardIdx)) * 0.035;
+  vec2 viewDir = clamp(uAngle + idleBreath, vec2(-1.0), vec2(1.0));
+  vec3 art;
+  float rimBoost = 0.0;
+
+  if (uHasLayers > 0.5) {
+    vec2 baseUv = (p - 0.5) * 0.91 + 0.5;
+    vec2 uvFar = clamp(baseUv - viewDir * vec2(0.028, 0.020), 0.004, 0.996);
+    vec2 uvFg = clamp(baseUv + viewDir * vec2(0.020, 0.015), 0.004, 0.996);
+    vec3 farCol = texture(uDistantTex, uvFar).rgb;
+    vec3 zFg = texture(uZonesTex, uvFg).rgb;
+    float fgMask = smoothstep(0.14, 0.84, zFg.r);
+    vec3 fgCol = texture(uArtTex, uvFg).rgb;
+    float shMask = smoothstep(0.18, 0.80, texture(uZonesTex, clamp(uvFg - viewDir * vec2(0.014, 0.010), 0.004, 0.996)).r);
+    farCol *= mix(1.0, 0.84, shMask * (1.0 - fgMask));
+    art = mix(farCol, fgCol, fgMask);
+    rimBoost = zFg.g * clamp(length(viewDir), 0.0, 1.0);
+  } else {
+    vec2 baseUv = (p - 0.5) * 0.94 + 0.5;
+    vec2 shiftUv = clamp(baseUv + viewDir * vec2(0.016, 0.012), 0.003, 0.997);
+    art = texture(uArtTex, shiftUv).rgb;
+  }
+
+  // 全息炫彩扫光 + 压轴卡径向微雕反光 + 中签瞬闪
+  float line = gauss((v + 0.08) * 12.0);
+  vec2 radialUv = (p - vec2(0.52, 0.42)) * vec2(1.0, 1.41);
+  float ridges = 0.5 + 0.5 * cos(length(radialUv) * 420.0 + radialUv.x * 12.0);
+  float bloom = gauss(7.5 * (v - 0.22));
+  float holoTerm = 0.075 * line + rimBoost * 0.14 + uSpecial * (ridges * 0.13 + 0.05) * bloom + 0.24 * uFlash * gauss(v * 2.8);
+  vec3 face = art + iridescence * holoTerm * (1.0 - 0.78 * art) + vec3(0.28) * uFlash * gauss((v - 0.1) * 3.5);
+
+  // 叠加清晰的成员铭牌与角标（在袋口探出态静默隐藏，抽出成型后平滑渐显）
+  if (uHudAlpha > 0.01) {
+    vec4 hud = texture(uHudTex, p);
+    face = mix(face, hud.rgb, hud.a * uHudAlpha);
+  }
+
+  // 卡片圆角金属全息内框镶边
+  vec2 s = abs((p - 0.5) * vec2(1.0, 1.409)) - vec2(0.443, 0.648);
+  float d = 0.057 - (length(max(vec2(0.0), s)) + min(0.0, max(s.x, s.y)));
+  vec3 metal = 0.52 + 0.38 * iridescence + 0.18 * cos(20.0 * v) + 0.28 * line;
+  vec3 rim = mix(metal, vec3(0.04, 0.07, 0.11), smoothstep(0.008, 0.011, d));
+  rim = mix(rim, metal, smoothstep(0.014, 0.016, d) * (1.0 - smoothstep(0.020, 0.022, d)));
+
+  vec3 col = mix(rim, face, smoothstep(0.021, 0.023, d));
+  col *= (1.0 - uDim * 0.42);
+  fragColor = vec4(clamp(col, 0.0, 1.0), uOpacity);
 }`;
 
 // —— 底部柔和椭圆投影着色器 ——
@@ -436,7 +490,7 @@ out vec4 fragColor;
 uniform float uOpacity;
 void main() {
   vec2 q = vUv - 0.5;
-  float d = exp(-dot(q * q, vec2(22.0, 40.0))) * 0.12 + exp(-dot(q * q, vec2(38.0, 185.0))) * 0.26;
+  float d = exp(-dot(q * q, vec2(22.0, 40.0))) * 0.11 + exp(-dot(q * q, vec2(38.0, 185.0))) * 0.24;
   fragColor = vec4(0.06, 0.08, 0.11, d * uOpacity);
 }`;
 
@@ -578,9 +632,102 @@ function createOuterFoilNormalCanvas(): HTMLCanvasElement {
 	return canvas;
 }
 
+/** 绘制圆角胶囊路径（兼容所有浏览器）。 */
+function drawRoundedPill(
+	ctx: CanvasRenderingContext2D,
+	x: number,
+	y: number,
+	w: number,
+	h: number,
+	r: number,
+) {
+	const rr = Math.min(r, w * 0.5, h * 0.5);
+	ctx.beginPath();
+	ctx.moveTo(x + rr, y);
+	ctx.lineTo(x + w - rr, y);
+	ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+	ctx.lineTo(x + w, y + h - rr);
+	ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+	ctx.lineTo(x + rr, y + h);
+	ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+	ctx.lineTo(x, y + rr);
+	ctx.quadraticCurveTo(x, y, x + rr, y);
+	ctx.closePath();
+}
+
 /**
- * 将任意卡包封面图合成为带有「金属拉丝锯齿封边 + 粉红条纹撕拉带 + 双向箭头刻度 + 撕口三角缺口 + 底部星徽铭牌」
- * 的高清潮玩卡包整面贴图（支持后台上传任意自定义封面自动套版）。
+ * 为每张 3D 收藏卡生成透明高清铭牌 HUD 纹理（对齐 ParallaxFoilCard 的角标与底部铭牌排版）。
+ * 与底层真分层视差分离渲染，角色移动时铭牌始终稳固锐利。
+ */
+function composeCardHudCanvas(card: PackCardTextureSpec): HTMLCanvasElement {
+	const W = 512;
+	const H = 720;
+	const canvas = document.createElement("canvas");
+	canvas.width = W;
+	canvas.height = H;
+	const ctx = canvas.getContext("2d");
+	if (!ctx) return canvas;
+
+	ctx.clearRect(0, 0, W, H);
+
+	// 1) 顶部左右极简角标胶囊（#05 与 CARD 1/5 或 SSR）
+	const padX = 28;
+	const topY = 28;
+	const pillH = 34;
+
+	ctx.font = "600 18px ui-monospace, SFMono-Regular, Menlo, monospace";
+	const serialText = `#${card.serial}`;
+	const serialW = Math.max(62, ctx.measureText(serialText).width + 26);
+	drawRoundedPill(ctx, padX, topY, serialW, pillH, 17);
+	ctx.fillStyle = "rgba(18, 22, 30, 0.72)";
+	ctx.fill();
+	ctx.fillStyle = "#f8fafc";
+	ctx.textAlign = "center";
+	ctx.textBaseline = "middle";
+	ctx.fillText(serialText, padX + serialW * 0.5, topY + pillH * 0.5 + 1);
+
+	if (card.badge) {
+		ctx.font = "600 16px ui-monospace, SFMono-Regular, Menlo, monospace";
+		const badgeText = card.badge.slice(0, 18);
+		const badgeW = Math.max(84, ctx.measureText(badgeText).width + 28);
+		const bx = W - padX - badgeW;
+		drawRoundedPill(ctx, bx, topY, badgeW, pillH, 17);
+		ctx.fillStyle = card.highlight ? "rgba(244, 63, 126, 0.92)" : "rgba(18, 22, 30, 0.72)";
+		ctx.fill();
+		ctx.fillStyle = "#ffffff";
+		ctx.fillText(badgeText, bx + badgeW * 0.5, topY + pillH * 0.5 + 1);
+	}
+
+	// 2) 底部柔和通透暗角渐变 + 成员姓名与副标题
+	const gradTop = H - 205;
+	const botGrad = ctx.createLinearGradient(0, gradTop, 0, H);
+	botGrad.addColorStop(0, "rgba(14, 18, 24, 0)");
+	botGrad.addColorStop(0.55, "rgba(14, 18, 24, 0.62)");
+	botGrad.addColorStop(1, "rgba(12, 15, 22, 0.94)");
+	ctx.fillStyle = botGrad;
+	ctx.fillRect(0, gradTop, W, H - gradTop);
+
+	ctx.textAlign = "left";
+	ctx.textBaseline = "alphabetic";
+	if (card.subtitle) {
+		ctx.font = "500 18px ui-monospace, SFMono-Regular, Menlo, sans-serif";
+		ctx.fillStyle = "rgba(241, 245, 249, 0.80)";
+		ctx.fillText(card.subtitle.slice(0, 22), 30, H - 76);
+	}
+
+	ctx.font =
+		"700 42px -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif";
+	ctx.fillStyle = "#ffffff";
+	ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
+	ctx.shadowBlur = 8;
+	ctx.fillText(card.title.slice(0, 14), 30, H - 30);
+	ctx.shadowBlur = 0;
+
+	return canvas;
+}
+
+/**
+ * 合成带有金属锯齿封边 + 粉红条纹撕拉带 + 撕口三角缺口 + 底部星徽铭牌的高清铝箔盲包整面贴图。
  */
 function composePackCoverCanvas(img: HTMLImageElement | null, sublabel: string): HTMLCanvasElement {
 	const W = 768;
@@ -591,14 +738,12 @@ function composePackCoverCanvas(img: HTMLImageElement | null, sublabel: string):
 	const ctx = canvas.getContext("2d");
 	if (!ctx) return canvas;
 
-	const tearY = Math.round(H * (1 - TEAR_V)); // ~143px from top
-	const botSeamY = Math.round(H * 0.938); // ~1165px
+	const tearY = Math.round(H * (1 - TEAR_V));
+	const botSeamY = Math.round(H * 0.938);
 
-	// 深色底
 	ctx.fillStyle = "#161a24";
 	ctx.fillRect(0, 0, W, H);
 
-	// 1) 主封面画幅（cover-fit 居中铺满）
 	if (img && img.naturalWidth > 0) {
 		const bodyTop = tearY - 8;
 		const bodyH = botSeamY - bodyTop + 8;
@@ -613,7 +758,6 @@ function composePackCoverCanvas(img: HTMLImageElement | null, sublabel: string):
 		ctx.restore();
 	}
 
-	// 2) 左右两侧热压暗色金属收边 + 精致技术刻度线
 	const leftGrad = ctx.createLinearGradient(0, 0, W * 0.08, 0);
 	leftGrad.addColorStop(0, "rgba(12, 16, 24, 0.88)");
 	leftGrad.addColorStop(0.5, "rgba(18, 24, 34, 0.35)");
@@ -628,7 +772,6 @@ function composePackCoverCanvas(img: HTMLImageElement | null, sublabel: string):
 	ctx.fillStyle = rightGrad;
 	ctx.fillRect(W * 0.92, tearY, W * 0.08, botSeamY - tearY);
 
-	// 两侧细白技术边线与短刻度
 	ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
 	ctx.lineWidth = 2;
 	ctx.beginPath();
@@ -638,7 +781,6 @@ function composePackCoverCanvas(img: HTMLImageElement | null, sublabel: string):
 	ctx.lineTo(W - 22, botSeamY - 28);
 	ctx.stroke();
 
-	// 3) 底部通透渐变 + 潮流圆徽与身份标签
 	const botOverlay = ctx.createLinearGradient(0, botSeamY - 220, 0, botSeamY);
 	botOverlay.addColorStop(0, "rgba(14, 18, 26, 0)");
 	botOverlay.addColorStop(0.6, "rgba(14, 18, 26, 0.62)");
@@ -646,7 +788,6 @@ function composePackCoverCanvas(img: HTMLImageElement | null, sublabel: string):
 	ctx.fillStyle = botOverlay;
 	ctx.fillRect(0, botSeamY - 220, W, 220);
 
-	// 底部水平细线与中央菱星圆徽
 	const badgeY = botSeamY - 76;
 	ctx.strokeStyle = "rgba(255, 255, 255, 0.65)";
 	ctx.lineWidth = 2.5;
@@ -696,7 +837,6 @@ function composePackCoverCanvas(img: HTMLImageElement | null, sublabel: string):
 		ctx.fillText(sublabel.slice(0, 28), W * 0.5, badgeY - 68);
 	}
 
-	// 4) 顶部铝箔压纹 + 标志性粉红条纹撕拉带（>>> ||||||| <<<）
 	const drawMetalCrimp = (y0: number, h: number) => {
 		const mg = ctx.createLinearGradient(0, y0, W, y0);
 		mg.addColorStop(0, "#5c6472");
@@ -714,7 +854,6 @@ function composePackCoverCanvas(img: HTMLImageElement | null, sublabel: string):
 
 	drawMetalCrimp(0, 44);
 
-	// 粉红高饱和撕拉条纹带
 	const bandTop = 44;
 	const bandH = 74;
 	const pg = ctx.createLinearGradient(0, bandTop, 0, bandTop + bandH);
@@ -724,13 +863,11 @@ function composePackCoverCanvas(img: HTMLImageElement | null, sublabel: string):
 	ctx.fillStyle = pg;
 	ctx.fillRect(0, bandTop, W, bandH);
 
-	// 精致水平细白条纹
 	ctx.fillStyle = "rgba(255, 255, 255, 0.42)";
 	for (let y = bandTop + 7; y < bandTop + bandH - 4; y += 9) {
 		ctx.fillRect(0, y, W, 2.5);
 	}
 
-	// 左侧 >>> 与右侧 <<< 粗黑撕拉导向箭头
 	ctx.strokeStyle = "#141821";
 	ctx.lineWidth = 8;
 	ctx.lineCap = "round";
@@ -751,7 +888,6 @@ function composePackCoverCanvas(img: HTMLImageElement | null, sublabel: string):
 		ctx.stroke();
 	}
 
-	// 中央黑白分段条形码刻度
 	ctx.fillStyle = "#141821";
 	const tickCount = 13;
 	const tickSpan = 320;
@@ -764,12 +900,10 @@ function composePackCoverCanvas(img: HTMLImageElement | null, sublabel: string):
 		ctx.fillStyle = "#141821";
 	}
 
-	// 撕裂线金属过渡条
 	drawMetalCrimp(bandTop + bandH, tearY - (bandTop + bandH) + 8);
 	ctx.fillStyle = "#121620";
 	ctx.fillRect(0, tearY - 2, W, 6);
 
-	// 撕口左右粉红三角定位缺口（视觉引导手指撕开起点）
 	ctx.fillStyle = "#ff4d8b";
 	ctx.beginPath();
 	ctx.moveTo(92, tearY + 2);
@@ -785,7 +919,6 @@ function composePackCoverCanvas(img: HTMLImageElement | null, sublabel: string):
 	ctx.closePath();
 	ctx.fill();
 
-	// 5) 底部热压黑粉条纹 + 金属锯齿压纹
 	ctx.fillStyle = "#151923";
 	ctx.fillRect(0, botSeamY, W, 18);
 	ctx.fillStyle = "#ff4d8b";
@@ -931,7 +1064,6 @@ interface RoundedCardGeo {
 	edgeCount: number;
 }
 
-/** 构造带圆角厚边（extruded rounded rectangle）的 3D 卡片网格：正面贴插画，外圈厚边贴彩虹全息金属。 */
 function createRoundedCardGeo(gl: WebGL2RenderingContext): RoundedCardGeo | null {
 	const hw = CARD_W * 0.5;
 	const hh = CARD_H * 0.5;
@@ -955,7 +1087,6 @@ function createRoundedCardGeo(gl: WebGL2RenderingContext): RoundedCardGeo | null
 	const n = ring.length;
 	const hz = 0.008;
 
-	// 正面扇形三角网
 	const fPos: number[] = [0, 0, hz];
 	const fNorm: number[] = [0, 0, 1];
 	const fUv: number[] = [0.5, 0.5];
@@ -971,7 +1102,6 @@ function createRoundedCardGeo(gl: WebGL2RenderingContext): RoundedCardGeo | null
 		fIdx.push(0, i + 1, next + 1);
 	}
 
-	// 外圈厚边环带（呈现清晰可见的彩虹叠层卡边）
 	const ePos: number[] = [];
 	const eNorm: number[] = [];
 	const eUv: number[] = [];
@@ -1034,10 +1164,35 @@ function createRoundedCardGeo(gl: WebGL2RenderingContext): RoundedCardGeo | null
 	return { faceVao, faceCount: fIdx.length, edgeVao, edgeCount: eIdx.length };
 }
 
-function uploadCanvasTex(
+function createSolidTex(
+	gl: WebGL2RenderingContext,
+	rgba: [number, number, number, number],
+): WebGLTexture | null {
+	const tex = gl.createTexture();
+	if (!tex) return null;
+	gl.bindTexture(gl.TEXTURE_2D, tex);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+	gl.texImage2D(
+		gl.TEXTURE_2D,
+		0,
+		gl.RGBA,
+		1,
+		1,
+		0,
+		gl.RGBA,
+		gl.UNSIGNED_BYTE,
+		new Uint8Array(rgba),
+	);
+	return tex;
+}
+
+function uploadSourceTex(
 	gl: WebGL2RenderingContext,
 	tex: WebGLTexture,
-	src: HTMLCanvasElement | HTMLImageElement,
+	src: HTMLCanvasElement | HTMLImageElement | HTMLVideoElement,
 	repeat = false,
 ) {
 	gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -1048,32 +1203,52 @@ function uploadCanvasTex(
 	gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
 }
 
+interface DeckCardGpuSlot {
+	spec: PackCardTextureSpec;
+	artTex: WebGLTexture;
+	zonesTex: WebGLTexture;
+	distantTex: WebGLTexture;
+	hudTex: WebGLTexture;
+	videoEl: HTMLVideoElement | null;
+	zonesReady: boolean;
+	distantReady: boolean;
+}
+
+interface FlyingDeckCard {
+	idx: number;
+	dir: 1 | -1;
+	startX: number;
+	startY: number;
+	startZ: number;
+	startRy: number;
+	startRz: number;
+	t: number;
+}
+
 export interface PackWebGLController {
-	setAssets: (coverUrl: string, peekUrl: string, sublabel: string) => void;
-	setAutoExtractAfterTear: (autoExtract: boolean) => void;
+	setAssets: (coverUrl: string, sublabel: string) => void;
+	setDeck: (
+		cards: readonly PackCardTextureSpec[],
+		winnerIndex: number,
+		drawFlow: "auto" | "manual",
+	) => void;
 	resize: (width: number, height: number) => void;
-	/** 鼠标悬停归一化坐标 [-1, 1]（用于 3D 视差倾斜）。 */
 	setPointerNDC: (nx: number, ny: number) => void;
-	/** 按下卡包画布：自动判断落点（顶部撕拉带 / 探出卡堆 / 袋肚按压）。 */
 	pointerDown: (
 		nx: number,
 		ny: number,
 		clientX: number,
 		clientY: number,
-	) => "tear" | "draw" | "belly" | null;
+	) => "tear" | "draw" | "belly" | "deck" | null;
 	pointerMove: (nx: number, ny: number, clientX: number, clientY: number) => void;
 	pointerUp: (cancelled: boolean) => void;
-	/** 一键自动撕开铝箔条（autoExtract=true 时撕开停顿后自动抽出卡堆，false 时停在银色开口等手拉抽出）。 */
-	triggerAutoRip: (autoExtract: boolean) => void;
-	/** 撕开停留在银色开口态时，一键或点击抽出卡堆。 */
+	triggerAutoRip: (autoFlow: boolean) => void;
 	triggerExtract: () => void;
+	triggerDeckNext: () => void;
 	getSnapshot: () => PackSimSnapshot;
 	dispose: () => void;
 }
 
-/**
- * 创建 WebGL2 3D 鼓胀铝箔卡包控制器；若运行环境不支持 WebGL2（如 jsdom 单测），返回 null。
- */
 export function createPackWebGLController(
 	canvas: HTMLCanvasElement,
 	callbacks: PackWebGLCallbacks,
@@ -1103,7 +1278,6 @@ export function createPackWebGLController(
 	const cardGeo = createRoundedCardGeo(gl);
 	if (!frontMesh || !backMesh || !stripMesh || !cardGeo) return null;
 
-	// 底部椭圆阴影平面
 	const shadowVao = gl.createVertexArray();
 	const sPosBuf = gl.createBuffer();
 	const sUvBuf = gl.createBuffer();
@@ -1113,7 +1287,7 @@ export function createPackWebGLController(
 	gl.bindBuffer(gl.ARRAY_BUFFER, sPosBuf);
 	gl.bufferData(
 		gl.ARRAY_BUFFER,
-		new Float32Array([-2.1, -0.36, 0, 2.1, -0.36, 0, 2.1, 0.36, 0, -2.1, 0.36, 0]),
+		new Float32Array([-2.15, -0.36, 0, 2.15, -0.36, 0, 2.15, 0.36, 0, -2.15, 0.36, 0]),
 		gl.STATIC_DRAW,
 	);
 	gl.enableVertexAttribArray(0);
@@ -1129,32 +1303,12 @@ export function createPackWebGLController(
 	const coverTex = gl.createTexture();
 	const outerNormTex = gl.createTexture();
 	const crinkleNormTex = gl.createTexture();
-	const cardTex = gl.createTexture();
-	if (!coverTex || !outerNormTex || !crinkleNormTex || !cardTex) return null;
+	if (!coverTex || !outerNormTex || !crinkleNormTex) return null;
 
-	uploadCanvasTex(gl, coverTex, composePackCoverCanvas(null, ""));
-	uploadCanvasTex(gl, outerNormTex, createOuterFoilNormalCanvas(), false);
-	uploadCanvasTex(gl, crinkleNormTex, createCrinkleNormalCanvas(), true);
+	uploadSourceTex(gl, coverTex, composePackCoverCanvas(null, ""));
+	uploadSourceTex(gl, outerNormTex, createOuterFoilNormalCanvas(), false);
+	uploadSourceTex(gl, crinkleNormTex, createCrinkleNormalCanvas(), true);
 
-	// 初始卡片占位纹理
-	gl.bindTexture(gl.TEXTURE_2D, cardTex);
-	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-	gl.texImage2D(
-		gl.TEXTURE_2D,
-		0,
-		gl.RGBA,
-		1,
-		1,
-		0,
-		gl.RGBA,
-		gl.UNSIGNED_BYTE,
-		new Uint8Array([32, 38, 52, 255]),
-	);
-
-	// 缓存 uniform 句柄
 	const fLoc = {
 		proj: gl.getUniformLocation(foilProg, "uProj"),
 		view: gl.getUniformLocation(foilProg, "uView"),
@@ -1170,11 +1324,20 @@ export function createPackWebGLController(
 		proj: gl.getUniformLocation(cardProg, "uProj"),
 		view: gl.getUniformLocation(cardProg, "uView"),
 		model: gl.getUniformLocation(cardProg, "uModel"),
-		tex: gl.getUniformLocation(cardProg, "uCardTex"),
+		art: gl.getUniformLocation(cardProg, "uArtTex"),
+		zones: gl.getUniformLocation(cardProg, "uZonesTex"),
+		distant: gl.getUniformLocation(cardProg, "uDistantTex"),
+		hud: gl.getUniformLocation(cardProg, "uHudTex"),
+		hasLayers: gl.getUniformLocation(cardProg, "uHasLayers"),
 		angle: gl.getUniformLocation(cardProg, "uAngle"),
+		time: gl.getUniformLocation(cardProg, "uTime"),
 		idx: gl.getUniformLocation(cardProg, "uCardIdx"),
 		isEdge: gl.getUniformLocation(cardProg, "uIsEdge"),
 		opacity: gl.getUniformLocation(cardProg, "uOpacity"),
+		hudAlpha: gl.getUniformLocation(cardProg, "uHudAlpha"),
+		special: gl.getUniformLocation(cardProg, "uSpecial"),
+		flash: gl.getUniformLocation(cardProg, "uFlash"),
+		dim: gl.getUniformLocation(cardProg, "uDim"),
 	};
 	const sLoc = {
 		proj: gl.getUniformLocation(shadowProg, "uProj"),
@@ -1183,7 +1346,6 @@ export function createPackWebGLController(
 		opacity: gl.getUniformLocation(shadowProg, "uOpacity"),
 	};
 
-	// 撕拉条 1D 链条节点（驱动真实 3D 卷曲与抛飞翻滚）
 	const stripNodes = Array.from({ length: COLS + 1 }, (_, c) => ({
 		x: (c / COLS - 0.5) * PACK_W,
 		y: STRIP_CY,
@@ -1191,20 +1353,25 @@ export function createPackWebGLController(
 		twist: 0,
 	}));
 
+	let deckSlots: DeckCardGpuSlot[] = [];
+	let deckSignature = "";
+	let deckLoadToken = 0;
+
 	const sim = {
 		time: 0,
 		beat: "sealed" as PackBeat,
-		autoExtractAfterTear: true,
+		drawFlow: "auto" as "auto" | "manual",
+		winnerIndex: 0,
 		pointerX: 0,
 		pointerY: 0,
 		tiltX: 0,
 		tiltY: 0,
-		// 袋肚按压态
+		// 袋肚按压
 		pressingBelly: false,
 		bellyPress: 0,
 		bellyU: 0.5,
 		bellyV: 0.45,
-		// 撕开物理态
+		// 撕包物理
 		tearDir: 1 as 1 | -1,
 		pinchTension: 0,
 		yielded: false,
@@ -1214,7 +1381,6 @@ export function createPackWebGLController(
 		airPressure: 1,
 		mouthGape: 0,
 		pullAngleY: 0,
-		// 撕拉条卷曲与脱离抛飞
 		stripDetached: false,
 		stripVelX: 0,
 		stripVelY: 0,
@@ -1226,12 +1392,29 @@ export function createPackWebGLController(
 		stripYawVel: 0,
 		stripCurl: 0.34,
 		stripCurlVel: 0,
-		// 卡堆探出与抽出进度（0=袋内, 0.34=撕开银口半探出, 1.0=完全抽出且袋身滑落）
+		// 卡堆抽出进度
 		cardExtract: 0,
 		cardExtractTarget: 0,
-		extractDoneNotified: false,
-		// 拖拽状态
-		dragMode: null as "tear" | "draw" | "belly" | null,
+		// Beat 3 Manual：手握 3D 卡堆翻切态
+		topCardIdx: 0,
+		swipeX: 0,
+		swipeY: 0,
+		swipeTargetX: 0,
+		swipeTargetY: 0,
+		swipeVelX: 0,
+		lastMoveClientX: 0,
+		lastMoveTime: 0,
+		flyingCards: [] as FlyingDeckCard[],
+		deckWinnerAt: -1,
+		// Beat 3 Auto：C² 连续 3D CoverFlow 立体回廊演出态
+		carouselStartedAt: -1,
+		carouselLastTick: 0,
+		carouselScrollEnd: 0,
+		// 压轴高亮炫光与完成锁
+		chaseFlash: 0,
+		completeNotified: false,
+		// 拖拽交互状态
+		dragMode: null as "tear" | "draw" | "belly" | "deck" | null,
 		dragStartClientX: 0,
 		dragStartClientY: 0,
 		dragMovedPx: 0,
@@ -1239,13 +1422,18 @@ export function createPackWebGLController(
 		dragWorldY: 0,
 		lastSlideSoundAt: 0,
 		// 自动剧本驱动器
-		autoRip: null as { startedAt: number; span: number; autoExtract: boolean } | null,
+		autoRip: null as { startedAt: number; span: number; autoFlow: boolean } | null,
 		autoExtractAt: -1,
 		autoExtractAnim: null as { startedAt: number; span: number; from: number } | null,
-		// 视口与相机
-		width: 480,
+		width: 560,
 		height: 540,
-		camZ: 8.4,
+		camZ: 7.4,
+	};
+
+	const getRemainingCount = () => {
+		const total = deckSlots.length;
+		if (total <= 1) return 0;
+		return Math.max(0, total - 1 - sim.topCardIdx);
 	};
 
 	const setBeat = (next: PackBeat) => {
@@ -1254,37 +1442,108 @@ export function createPackWebGLController(
 		callbacks.onBeatChange?.(next);
 	};
 
-	const detachStrip = (speedBoost = 1.0) => {
-		if (sim.stripDetached) return;
-		sim.stripDetached = true;
-		sim.tearProgress = 1;
-		sim.pinchTension = 0;
-		sim.recoilKick = 0.72;
-		sim.stripVelX = sim.tearDir * (3.5 + clamp(speedBoost, 0.3, 1.6) * 1.4);
-		sim.stripVelY = 1.45 + sim.pullAngleY * 0.7;
-		sim.stripVelZ = 0.55;
-		sim.stripSpin = -sim.tearDir * 4.2;
-		sim.cardExtractTarget = 0.34;
-		setBeat("mouth");
-		callbacks.onStripDetach?.();
-
-		if (sim.autoExtractAfterTear) {
-			// 自动模式：在银色开口 + 彩虹厚边卡堆探出态稍作停顿（440ms）供观赏，随后丝滑抽出
-			sim.autoExtractAt = sim.time + 0.44;
-		}
+	const notifyCompleteOnce = () => {
+		if (sim.completeNotified) return;
+		sim.completeNotified = true;
+		setBeat("done");
+		callbacks.onComplete?.();
 	};
 
-	const startExtractToEnd = () => {
-		if (sim.beat === "extracting" || sim.beat === "done") return;
+	const enterDeckOrCarousel = () => {
+		if (sim.beat === "deck" || sim.beat === "carousel" || sim.beat === "done") return;
+		const total = deckSlots.length;
+		if (total <= 1) {
+			// 单张卡（如翻牌模式）：抽出后短暂炫光展示并衔接评级壳
+			setBeat("deck");
+			sim.chaseFlash = 1.0;
+			sim.deckWinnerAt = sim.time + 0.36;
+			return;
+		}
+		if (sim.drawFlow === "auto") {
+			setBeat("carousel");
+			sim.carouselStartedAt = sim.time;
+			sim.carouselLastTick = 0;
+			const loops = total <= 4 ? 3 : 2;
+			sim.carouselScrollEnd = total * loops + clamp(sim.winnerIndex, 0, total - 1);
+			return;
+		}
+		setBeat("deck");
+		sim.topCardIdx = 0;
+		callbacks.onCardFlick?.(getRemainingCount());
+	};
+
+	const startExtractToEnd = (fast = false) => {
+		if (
+			sim.beat === "extracting" ||
+			sim.beat === "deck" ||
+			sim.beat === "carousel" ||
+			sim.beat === "done"
+		) {
+			return;
+		}
 		sim.autoExtractAt = -1;
 		sim.dragMode = null;
 		setBeat("extracting");
 		callbacks.onCardSlide?.();
 		sim.autoExtractAnim = {
 			startedAt: sim.time,
-			span: 0.62,
+			span: fast ? 0.44 : 0.56,
 			from: sim.cardExtract,
 		};
+	};
+
+	const detachStrip = (speedBoost = 1.0, fastAuto = false) => {
+		if (sim.stripDetached) return;
+		sim.stripDetached = true;
+		sim.tearProgress = 1;
+		sim.pinchTension = 0;
+		sim.recoilKick = 0.72;
+		sim.stripVelX = sim.tearDir * (4.1 + clamp(speedBoost, 0.3, 1.6) * 1.4);
+		sim.stripVelY = 0.55 + clamp(sim.pullAngleY, -0.4, 0.35) * 0.5;
+		sim.stripVelZ = 0.55;
+		sim.stripSpin = -sim.tearDir * 4.2;
+		sim.cardExtractTarget = 0.32;
+		setBeat("mouth");
+		callbacks.onStripDetach?.();
+
+		if (sim.drawFlow === "auto") {
+			sim.autoExtractAt = sim.time + (fastAuto ? 0.14 : 0.24);
+		}
+	};
+
+	const flickTopDeckCard = (dir: 1 | -1) => {
+		if (sim.beat !== "deck" || sim.completeNotified) return;
+		const lastIdx = deckSlots.length - 1;
+		if (sim.topCardIdx >= lastIdx) return;
+
+		const curIdx = sim.topCardIdx;
+		const absX = Math.abs(sim.swipeX);
+		sim.flyingCards = sim.flyingCards.filter((f) => f.idx !== curIdx);
+		sim.flyingCards.push({
+			idx: curIdx,
+			dir,
+			startX: sim.swipeX,
+			startY: sim.swipeY - absX * 0.03,
+			startZ: 0.44 + Math.min(0.08, absX * 0.04),
+			startRy: sim.swipeX * 0.16,
+			startRz: -sim.swipeX * 0.065,
+			t: 0,
+		});
+
+		sim.topCardIdx += 1;
+		sim.swipeX = 0;
+		sim.swipeY = 0;
+		sim.swipeTargetX = 0;
+		sim.swipeTargetY = 0;
+		sim.swipeVelX = 0;
+
+		const rem = getRemainingCount();
+		callbacks.onCardFlick?.(rem);
+
+		if (sim.topCardIdx >= lastIdx) {
+			sim.chaseFlash = 1.0;
+			sim.deckWinnerAt = sim.time + 0.44;
+		}
 	};
 
 	const ndcToWorldXY = (nx: number, ny: number): [number, number] => {
@@ -1321,18 +1580,22 @@ export function createPackWebGLController(
 				if (r === 0 && c % 2 === 1) y += 0.046;
 				y += JAGGED_TEAR[c] * smoothstep(0.75, 1.0, a);
 
+				const topSeamTaper = sim.stripDetached
+					? 1.0
+					: smoothstep(TEAR_V + 0.002, TEAR_V - 0.055, v);
 				const sideFin =
-					0.079 * smoothstep(0, 0.049, Math.min(u, 1 - u)) * smoothstep(0.048, 0.078, v);
-				// 为袋内卡堆预留充足前后容腔厚度，彻底杜绝卡片底角穿模露出前铝箔
-				const cardPocket =
-					0.112 *
-					smoothstep(0.02, 0.06, Math.min(u, 1 - u)) *
-					smoothstep(0.052, 0.095, v) *
-					smoothstep(TEAR_V + 0.02, TEAR_V - 0.02, v);
-				let zFront = Math.max(pillowZ(u, v, sim.airPressure) + sideFin, cardPocket);
-				let zBack = Math.min(-pillowZ(u, v, sim.airPressure) - sideFin, -cardPocket);
+					0.072 *
+					smoothstep(0, 0.049, Math.min(u, 1 - u)) *
+					smoothstep(0.048, 0.082, v) *
+					topSeamTaper;
+				const openPocket = sim.stripDetached
+					? 0.098 *
+						smoothstep(0.025, 0.065, Math.min(u, 1 - u)) *
+						smoothstep(0.06, 0.11, v)
+					: 0;
+				let zFront = Math.max(pillowZ(u, v, sim.airPressure) + sideFin, openPocket);
+				let zBack = Math.min(-pillowZ(u, v, sim.airPressure) - sideFin, -openPocket);
 
-				// 按压袋肚产生真实的凹陷与周围微鼓
 				if (sim.bellyPress > 0.005) {
 					const dx = (u - sim.bellyU) * PACK_W;
 					const dy = (v - sim.bellyV) * PACK_H;
@@ -1345,7 +1608,6 @@ export function createPackWebGLController(
 					);
 				}
 
-				// 撕口断裂前的拉扯张力波纹
 				if (sim.pinchTension > 0.01 && !sim.yielded) {
 					const du = u - startU;
 					const dv = v - TEAR_V;
@@ -1358,7 +1620,6 @@ export function createPackWebGLController(
 					y += sim.pullAngleY * 0.05 * sim.pinchTension * pull;
 				}
 
-				// 撕开后袋口自然外翻张开（前唇向前微卷、后壁向后上张开露出银色内腔）
 				const along = sim.tearDir === 1 ? u : 1 - u;
 				const tornMask = sim.stripDetached
 					? 1
@@ -1380,7 +1641,6 @@ export function createPackWebGLController(
 					(tornMask * 0.07 + sim.mouthGape * 0.11) * rimFade * spanBell;
 				const yFront = y - (tornMask * 0.045 + sim.mouthGape * 0.125) * rimFade * spanBell;
 				zBack -= sim.mouthGape * 0.24 * spanBell * upperFade;
-				// 后壁袋口微抬但低于探出的彩虹卡堆顶边，让 9 层彩虹金属卡边高出银色开口清晰可见
 				const yBack = y + (sim.mouthGape * 0.07 + tornMask * 0.025) * rimFade * spanBell;
 
 				fPos[idx] = x;
@@ -1411,7 +1671,6 @@ export function createPackWebGLController(
 		const pivotX = (pivotCol / COLS - 0.5) * PACK_W;
 
 		if (sim.stripDetached) {
-			// 脱离后的 3D 抛物线旋转飞离
 			sim.stripVelY -= 4.2 * stepDt;
 			const damp = 0.96 ** (stepDt * 60);
 			sim.stripVelX *= damp;
@@ -1496,7 +1755,6 @@ export function createPackWebGLController(
 				}
 			}
 
-			// 已撕开部分沿 3D 螺旋卷曲向前翘起，露出褶皱银色铝箔底面
 			if (sim.yielded) {
 				let gx = pivotX;
 				let gy = STRIP_CY;
@@ -1523,7 +1781,6 @@ export function createPackWebGLController(
 			}
 		}
 
-		// 将 1D 螺旋骨架展开为 42×8 3D 铝箔丝带网格
 		const sPos = stripMesh.positions;
 		for (let c = 0; c <= COLS; c++) {
 			const cur = stripNodes[c];
@@ -1579,16 +1836,32 @@ export function createPackWebGLController(
 	let rafId = 0;
 	let lastTime = performance.now();
 	let currentCoverUrl = "";
-	let currentPeekUrl = "";
 	let currentSublabel = "";
 	let loadedCoverImg: HTMLImageElement | null = null;
 
-	const refreshCoverTexture = () => {
-		if (!gl || disposed) return;
-		uploadCanvasTex(gl, coverTex, composePackCoverCanvas(loadedCoverImg, currentSublabel));
+	const disposeDeckSlots = () => {
+		for (const slot of deckSlots) {
+			if (slot.videoEl) {
+				slot.videoEl.pause();
+				slot.videoEl.removeAttribute("src");
+				slot.videoEl.load();
+			}
+			if (gl) {
+				gl.deleteTexture(slot.artTex);
+				gl.deleteTexture(slot.zonesTex);
+				gl.deleteTexture(slot.distantTex);
+				gl.deleteTexture(slot.hudTex);
+			}
+		}
+		deckSlots = [];
 	};
 
-	const setAssets = (coverUrl: string, peekUrl: string, sublabel: string) => {
+	const refreshCoverTexture = () => {
+		if (!gl || disposed) return;
+		uploadSourceTex(gl, coverTex, composePackCoverCanvas(loadedCoverImg, currentSublabel));
+	};
+
+	const setAssets = (coverUrl: string, sublabel: string) => {
 		if (disposed) return;
 		const subChanged = sublabel !== currentSublabel;
 		currentSublabel = sublabel;
@@ -1608,22 +1881,91 @@ export function createPackWebGLController(
 		} else if (subChanged) {
 			refreshCoverTexture();
 		}
+	};
 
-		if (peekUrl && peekUrl !== currentPeekUrl) {
-			currentPeekUrl = peekUrl;
-			const img = new Image();
-			if (/^https?:\/\//i.test(peekUrl) && !peekUrl.startsWith(window.location.origin)) {
-				img.crossOrigin = "anonymous";
+	const loadImageIntoTex = (
+		url: string,
+		tex: WebGLTexture,
+		token: number,
+		onDone?: () => void,
+	) => {
+		const img = new Image();
+		if (/^https?:\/\//i.test(url) && !url.startsWith(window.location.origin)) {
+			img.crossOrigin = "anonymous";
+		}
+		img.onload = () => {
+			if (disposed || token !== deckLoadToken || !gl) return;
+			try {
+				uploadSourceTex(gl, tex, img, false);
+				onDone?.();
+			} catch {
+				// 跨域无 CORS 贴图安全跳过
 			}
-			img.onload = () => {
-				if (disposed || peekUrl !== currentPeekUrl || !gl) return;
-				try {
-					uploadCanvasTex(gl, cardTex, img, false);
-				} catch {
-					// 跨域无 CORS 图静默保留占位色
-				}
+		};
+		img.src = url;
+	};
+
+	const setDeck = (
+		cards: readonly PackCardTextureSpec[],
+		winnerIndex: number,
+		drawFlow: "auto" | "manual",
+	) => {
+		if (disposed || !gl) return;
+		sim.drawFlow = drawFlow;
+		sim.winnerIndex = clamp(winnerIndex, 0, Math.max(0, cards.length - 1));
+
+		const sig = cards
+			.map((c) => `${c.id}|${c.imageUrl}|${c.zonesUrl ?? ""}|${c.title}|${c.badge}`)
+			.join(";;");
+		if (sig === deckSignature && deckSlots.length > 0) return;
+		deckSignature = sig;
+
+		const token = ++deckLoadToken;
+		disposeDeckSlots();
+
+		for (const card of cards) {
+			const artTex = createSolidTex(gl, [28, 34, 48, 255]);
+			const zonesTex = createSolidTex(gl, [255, 0, 0, 255]);
+			const distantTex = createSolidTex(gl, [28, 34, 48, 255]);
+			const hudTex = createSolidTex(gl, [0, 0, 0, 0]);
+			if (!artTex || !zonesTex || !distantTex || !hudTex) continue;
+
+			uploadSourceTex(gl, hudTex, composeCardHudCanvas(card), false);
+
+			let videoEl: HTMLVideoElement | null = null;
+			const slot: DeckCardGpuSlot = {
+				spec: card,
+				artTex,
+				zonesTex,
+				distantTex,
+				hudTex,
+				videoEl: null,
+				zonesReady: false,
+				distantReady: false,
 			};
-			img.src = peekUrl;
+
+			if (isVideoUrl(card.imageUrl)) {
+				videoEl = document.createElement("video");
+				videoEl.src = card.imageUrl;
+				videoEl.loop = true;
+				videoEl.muted = true;
+				videoEl.playsInline = true;
+				videoEl.crossOrigin = "anonymous";
+				videoEl.play().catch(() => {});
+				slot.videoEl = videoEl;
+			} else if (card.imageUrl) {
+				loadImageIntoTex(card.imageUrl, artTex, token);
+				if (card.zonesUrl && card.distantUrl) {
+					loadImageIntoTex(card.zonesUrl, zonesTex, token, () => {
+						slot.zonesReady = true;
+					});
+					loadImageIntoTex(card.distantUrl, distantTex, token, () => {
+						slot.distantReady = true;
+					});
+				}
+			}
+
+			deckSlots.push(slot);
 		}
 	};
 
@@ -1640,16 +1982,36 @@ export function createPackWebGLController(
 		}
 		gl.viewport(0, 0, canvas.width, canvas.height);
 		const aspect = sim.width / sim.height;
-		sim.camZ = Math.max(8.2, 5.4 / Math.max(0.55, aspect));
+		sim.camZ = Math.max(7.2, 5.1 / Math.max(0.55, aspect));
 	};
+
+	interface CardDrawCommand {
+		slot: DeckCardGpuSlot;
+		cardIdx: number;
+		x: number;
+		y: number;
+		z: number;
+		rx: number;
+		ry: number;
+		rz: number;
+		scale: number;
+		opacity: number;
+		dim: number;
+		hudAlpha: number;
+		angleX: number;
+		angleY: number;
+		special: number;
+		flash: number;
+	}
 
 	const renderFrame = (now: number) => {
 		if (disposed || !gl) return;
 		const dt = clamp((now - lastTime) / 1000, 0.001, 0.045);
 		lastTime = now;
 		sim.time += dt;
+		sim.chaseFlash = Math.max(0, sim.chaseFlash - dt * 1.9);
 
-		// 1) 自动撕包脚本推进
+		// 1) 自动撕包推进
 		if (sim.autoRip) {
 			const t = clamp((sim.time - sim.autoRip.startedAt) / sim.autoRip.span, 0, 1);
 			if (!sim.yielded) {
@@ -1671,15 +2033,15 @@ export function createPackWebGLController(
 				if (!sim.exhaled && sim.tearProgress > 0.16) sim.exhaled = true;
 			}
 			if (t >= 1) {
-				sim.autoExtractAfterTear = sim.autoRip.autoExtract;
+				const isAutoFlow = sim.autoRip.autoFlow;
 				sim.autoRip = null;
-				detachStrip(1.3);
+				detachStrip(1.35, isAutoFlow);
 			}
 		}
 
-		// 2) 自动停顿后自动抽出卡堆
+		// 2) 银口停顿后自动抽出（自动抽卡模式）
 		if (sim.autoExtractAt >= 0 && sim.time >= sim.autoExtractAt && sim.beat === "mouth") {
-			startExtractToEnd();
+			startExtractToEnd(true);
 		}
 		if (sim.autoExtractAnim) {
 			const t = clamp(
@@ -1693,47 +2055,68 @@ export function createPackWebGLController(
 			}
 		}
 
-		sim.cardExtract = lerp(sim.cardExtract, sim.cardExtractTarget, Math.min(1, dt * 8.5));
-		if (sim.beat === "extracting" && sim.cardExtract >= 0.96 && !sim.extractDoneNotified) {
-			sim.extractDoneNotified = true;
-			setBeat("done");
-			callbacks.onExtracted?.();
+		sim.cardExtract = lerp(sim.cardExtract, sim.cardExtractTarget, Math.min(1, dt * 9.0));
+		if (sim.beat === "extracting" && sim.cardExtract >= 0.76) {
+			enterDeckOrCarousel();
 		}
 
-		// 3) 呼吸微动 + 鼠标 3D 倾斜弹簧
-		const idle = sim.dragMode ? 0 : Math.sin(sim.time * 1.45) * 0.12;
-		const targetTx = clamp(sim.pointerX * 1.15 + idle, -1, 1);
-		const targetTy = clamp(sim.pointerY + idle * 0.35, -1, 1);
-		const tiltK = 1 - Math.exp(-8.5 * dt);
+		// 3) Beat 3 手动卡堆拖拽弹簧与飞行卡推进
+		const swipeEase = sim.dragMode === "deck" ? 1 - Math.exp(-26 * dt) : 1 - Math.exp(-13 * dt);
+		sim.swipeX += (sim.swipeTargetX - sim.swipeX) * swipeEase;
+		sim.swipeY += (sim.swipeTargetY - sim.swipeY) * swipeEase;
+
+		for (let i = sim.flyingCards.length - 1; i >= 0; i--) {
+			sim.flyingCards[i].t += dt / 0.54;
+			if (sim.flyingCards[i].t >= 1) {
+				sim.flyingCards.splice(i, 1);
+			}
+		}
+
+		if (sim.beat === "deck" && sim.deckWinnerAt >= 0 && sim.time >= sim.deckWinnerAt) {
+			notifyCompleteOnce();
+		}
+
+		// 4) 柔和水平呼吸微摆 + 悬停 3D 视差倾斜（默认挺拔端正零下压）
+		const inPack = sim.beat === "sealed" || sim.beat === "tearing" || sim.beat === "mouth";
+		const idleX =
+			sim.dragMode || sim.beat === "carousel" ? 0 : Math.sin(sim.time * 1.4) * 0.085;
+		const targetTx = clamp(sim.pointerX * (inPack ? 1.0 : 0.95) + idleX, -1, 1);
+		const targetTy = clamp(sim.pointerY * 0.85, -1, 1);
+		const tiltK = 1 - Math.exp(-9.0 * dt);
 		sim.tiltX += (targetTx - sim.tiltX) * tiltK;
 		sim.tiltY += (targetTy - sim.tiltY) * tiltK;
 
-		updateBodyGeometry(dt);
-		updateStripGeometry(dt);
+		const dropA = smoothstep(0.36, 0.92, sim.cardExtract);
+		const fadeOut = smoothstep(0.72, 1.0, sim.cardExtract);
+		const sleeveOpacity = clamp(1 - fadeOut * 1.25, 0, 1);
 
-		// 4) 矩阵计算
+		if (sleeveOpacity > 0.01) {
+			updateBodyGeometry(dt);
+			updateStripGeometry(dt);
+		}
+
+		// 5) 相机与根矩阵
 		const aspect = sim.width / Math.max(1, sim.height);
 		const proj = mat4Perspective((31 * Math.PI) / 180, aspect, 0.1, 45);
-		const view = mat4LookAt(0, 0.08, sim.camZ, 0, -0.02, 0);
+		const view = mat4LookAt(0, 0.01, sim.camZ, 0, -0.01, 0);
 
 		const recoilX = sim.tearDir * Math.sin(sim.recoilKick * Math.PI) * 0.08;
 		const strainRz = sim.yielded ? 0 : -sim.tearDir * sim.pinchTension * 0.05;
-		const dropA = smoothstep(0.42, 0.96, sim.cardExtract);
-		const fadeOut = smoothstep(0.76, 1.0, sim.cardExtract);
+		const deckActiveFactor = smoothstep(0.5, 1.0, sim.cardExtract);
+		const rootTiltScale = 1 - deckActiveFactor * 0.72;
 
 		const rootM = mat4TRS(
 			recoilX,
 			0,
 			0,
-			-sim.tiltY * 0.18 * (1 - fadeOut * 0.6),
-			sim.tiltX * 0.28 * (1 - fadeOut * 0.6),
-			strainRz + sim.tiltX * 0.025,
+			-sim.tiltY * 0.14 * rootTiltScale,
+			sim.tiltX * 0.24 * rootTiltScale,
+			strainRz + sim.tiltX * 0.02 * rootTiltScale,
 			1,
 		);
 
-		// 袋身抽出后向下滑出画面并渐隐
-		const sleeveDropY = -dropA * 4.8;
-		const sleevePitch = sim.mouthGape * (1 - fadeOut) * 0.11;
+		const sleeveDropY = -dropA * 5.2;
+		const sleevePitch = sim.mouthGape * (1 - fadeOut) * 0.085;
 		const sleeveM = mat4Mul(
 			rootM,
 			mat4TRS(
@@ -1743,12 +2126,10 @@ export function createPackWebGLController(
 				sleevePitch,
 				0,
 				0,
-				lerp(1, 0.72, fadeOut),
+				lerp(1, 0.74, fadeOut),
 			),
 		);
-		const sleeveOpacity = clamp(1 - fadeOut * 1.25, 0, 1);
 
-		// 5) 开始绘制透明背景 3D 场景
 		gl.enable(gl.DEPTH_TEST);
 		gl.depthFunc(gl.LEQUAL);
 		gl.enable(gl.BLEND);
@@ -1760,58 +2141,332 @@ export function createPackWebGLController(
 		// biome-ignore lint/correctness/useHookAtTopLevel: WebGL2RenderingContext.useProgram 不是 React Hook
 		gl.useProgram(shadowProg);
 		gl.depthMask(false);
-		const shadowM = mat4Translate(0, -2.06 + dropA * 0.18, -0.4);
+		const shadowY = lerp(-2.06, -1.68, deckActiveFactor);
+		const shadowM = mat4Translate(0, shadowY, -0.4);
 		gl.uniformMatrix4fv(sLoc.proj, false, proj);
 		gl.uniformMatrix4fv(sLoc.view, false, view);
 		gl.uniformMatrix4fv(sLoc.model, false, shadowM);
-		gl.uniform1f(sLoc.opacity, 1.0 - fadeOut * 0.35);
+		gl.uniform1f(sLoc.opacity, 0.92);
 		gl.bindVertexArray(shadowVao);
 		gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
 		gl.depthMask(true);
 
-		// B) 袋内 7 层彩虹金属厚边圆角卡堆（仅在撕裂露出或抽出阶段可见）
-		const showCards = sim.tearProgress > 0.1 || sim.stripDetached || sim.cardExtract > 0.02;
-		if (showCards) {
-			// biome-ignore lint/correctness/useHookAtTopLevel: WebGL2RenderingContext.useProgram 不是 React Hook
-			gl.useProgram(cardProg);
-			gl.activeTexture(gl.TEXTURE0);
-			gl.bindTexture(gl.TEXTURE_2D, cardTex);
-			gl.uniformMatrix4fv(cLoc.proj, false, proj);
-			gl.uniformMatrix4fv(cLoc.view, false, view);
-			gl.uniform1i(cLoc.tex, 0);
-			gl.uniform2f(cLoc.angle, sim.tiltX, sim.tiltY);
-			gl.uniform1f(cLoc.opacity, 1.0);
+		// B) 计算并排序当前所有 3D 卡片的姿态
+		const cardCount = deckSlots.length;
+		const drawCmds: CardDrawCommand[] = [];
 
-			// 撕开停在银口时 cardExtract=0.34 → 清晰高出锯齿撕口探出 9 层彩虹金属圆角厚边 + 首张卡顶部插画！
-			const extractLift =
-				lerp(0.04, 0.74, clamp(sim.cardExtract / 0.72, 0, 1)) - dropA * 0.64;
-			const extractScale = lerp(0.98, 1.06, dropA);
+		if (sim.stripDetached && cardCount > 0) {
+			const morphO = smoothstep(0.5, 1.0, sim.cardExtract);
+			const hudAlpha = smoothstep(0.56, 0.9, sim.cardExtract);
+			const cardRx = sleevePitch * (1 - morphO);
+			const pouchLift = lerp(0.14, 0.62, clamp(sim.cardExtract / 0.7, 0, 1)) - dropA * 0.56;
+			const stepY = 0.017;
 
-			for (let i = CARD_STACK_COUNT - 1; i >= 0; i--) {
-				const stepY = sim.stripDetached ? 0.032 : 0.01;
-				const cy = extractLift + i * stepY;
-				const cz = 0.024 - i * 0.01 + dropA * 0.32;
-				const fanX =
-					dropA * (i === 0 ? 0 : i % 2 === 1 ? 0.055 : -0.055) * Math.min(1, i * 0.42);
-				const fanRz = dropA * (i === 0 ? 0 : i % 2 === 1 ? -0.026 : 0.026);
-				const cardM = mat4Mul(rootM, mat4TRS(fanX, cy, cz, 0, 0, fanRz, extractScale));
-				gl.uniformMatrix4fv(cLoc.model, false, cardM);
-				gl.uniform1f(cLoc.idx, i);
+			if (sim.beat === "carousel" && sim.carouselStartedAt >= 0) {
+				// —— 自动抽卡专属：C² 连续 3D CoverFlow 立体回廊演出 ——
+				const elapsed = sim.time - sim.carouselStartedAt;
+				const SWEEP_SEC = 2.05;
+				const LOCK_SEC = 0.64;
+				const blendIn = smoothstep(0, 0.4, elapsed);
+				const sweepP = clamp(elapsed / SWEEP_SEC, 0, 1);
+				// C² 平滑非对称速度曲线：零加速度丝滑起步 → p=0.33 畅快巡航 → 末段 2~3 张卡细腻减速定格中签卡
+				const inv = 1 - sweepP;
+				const sweepEase = 1 - inv * inv * inv * (1 + 3 * sweepP);
+				const scrollPos = sim.carouselScrollEnd * sweepEase;
 
-				// 外圈厚边环带
-				gl.uniform1f(cLoc.isEdge, 1.0);
-				gl.bindVertexArray(cardGeo.edgeVao);
-				gl.drawElements(gl.TRIANGLES, cardGeo.edgeCount, gl.UNSIGNED_SHORT, 0);
+				const curTick = Math.round(scrollPos);
+				if (sweepP < 1 && curTick !== sim.carouselLastTick) {
+					sim.carouselLastTick = curTick;
+					callbacks.onCarouselTick?.();
+				}
 
-				// 第 0 张绘制真实卡面插画，后方 8 张绘制带细分隔线的金属彩虹顶缘，叠层质感一目了然
-				gl.uniform1f(cLoc.isEdge, i === 0 ? 0.0 : 2.0);
-				gl.bindVertexArray(cardGeo.faceVao);
-				gl.drawElements(gl.TRIANGLES, cardGeo.faceCount, gl.UNSIGNED_SHORT, 0);
+				const lockP =
+					elapsed <= SWEEP_SEC
+						? 0
+						: smoothstep(0, 1, clamp((elapsed - SWEEP_SEC) / LOCK_SEC, 0, 1));
+				if (elapsed >= SWEEP_SEC && sim.chaseFlash <= 0.01 && lockP < 0.15) {
+					sim.chaseFlash = 1.0;
+				}
+
+				for (let i = 0; i < cardCount; i++) {
+					const slot = deckSlots[i];
+					let delta = (((i - scrollPos) % cardCount) + cardCount) % cardCount;
+					if (delta > cardCount * 0.5) delta -= cardCount;
+					const absD = Math.abs(delta);
+
+					// 袋口初始位置（用于 0 -> 0.4s 无缝平滑滑入回廊）
+					const px = 0;
+					const py = pouchLift + i * stepY;
+					const pz = 0.02 - i * 0.011 + morphO * 0.34;
+
+					// 连续 3D CoverFlow 拱形轨迹
+					const signD = delta >= 0 ? 1 : -1;
+					const cAmp = Math.min(absD, 2.5);
+					let cx = signD * (absD * 1.52 - cAmp * cAmp * 0.075);
+					let cy = -Math.min(0.24, absD * absD * 0.042);
+					let cz = 0.52 - Math.min(2.3, absD * absD * 0.48);
+					let cry = clamp(-delta * 0.34, -0.68, 0.68);
+					let crx = 0;
+					let crz = clamp(-delta * 0.032, -0.08, 0.08);
+					let cScale = 1.05 - Math.min(0.24, absD * 0.105);
+					let cOpacity = smoothstep(2.65, 1.72, absD);
+					let cDim = smoothstep(0.18, 1.35, absD) * 0.38;
+
+					const isWinner = i === sim.winnerIndex;
+					if (lockP > 0) {
+						if (isWinner) {
+							// 中签卡稳居中轴微微倾转展示真分层视差与彩虹光泽，随即无缝装入评级壳
+							cx = lerp(cx, 0, lockP);
+							cy = lerp(cy, 0, lockP);
+							cz = lerp(cz, 0.6, lockP);
+							cry = Math.sin(lockP * Math.PI) * 0.24;
+							crx = -Math.sin(lockP * Math.PI) * 0.075;
+							crz = 0;
+							cScale = lerp(cScale, 1.08, lockP);
+							cOpacity = 1;
+							cDim = 0;
+						} else {
+							cx *= 1 + lockP * 0.52;
+							cz -= lockP * 1.35;
+							cOpacity *= clamp(1 - lockP * 1.45, 0, 1);
+							cDim = Math.min(0.7, cDim + lockP * 0.35);
+						}
+					}
+
+					const x = lerp(px, cx, blendIn);
+					const y = lerp(py, cy, blendIn);
+					const z = lerp(pz, cz, blendIn);
+					const rx = lerp(cardRx, crx, blendIn);
+					const ry = lerp(0, cry, blendIn);
+					const rz = lerp(0, crz, blendIn);
+					const sc = lerp(1.0, cScale, blendIn);
+					const op = lerp(1.0, cOpacity, blendIn);
+
+					if (op > 0.015) {
+						drawCmds.push({
+							slot,
+							cardIdx: i,
+							x,
+							y,
+							z,
+							rx,
+							ry,
+							rz,
+							scale: sc,
+							opacity: op,
+							dim: cDim * blendIn,
+							hudAlpha: Math.max(hudAlpha, blendIn),
+							angleX: isWinner && lockP > 0 ? cry * 2.1 : clamp(-delta * 0.55, -1, 1),
+							angleY: isWinner && lockP > 0 ? -crx * 2.2 : 0.12,
+							special: slot.spec.highlight ? 1.0 : 0.0,
+							flash: isWinner ? sim.chaseFlash : 0.0,
+						});
+					}
+				}
+
+				if (elapsed >= SWEEP_SEC + LOCK_SEC) {
+					notifyCompleteOnce();
+				}
+			} else {
+				// —— Beat 2（银口半探）→ Beat 3 Manual（手握 3D 错落卡堆与弧线绕后翻切） ——
+				const dragRatio = clamp(Math.abs(sim.swipeX) / 1.85, 0, 1);
+				const deckTiltX = -sim.tiltY * 0.14;
+				const deckTiltY = sim.tiltX * 0.18;
+				const lastIdx = cardCount - 1;
+				const winLockP =
+					sim.deckWinnerAt >= 0
+						? smoothstep(0, 1, clamp(1 - (sim.deckWinnerAt - sim.time) / 0.44, 0, 1))
+						: 0;
+
+				for (let i = 0; i < cardCount; i++) {
+					const slot = deckSlots[i];
+					const Z = (i - sim.topCardIdx + cardCount) % cardCount;
+					const offIdx = Math.min(Z, DECK_OFF_X.length - 1);
+
+					// 1) 袋口整齐叠放位（Beat 2）
+					const px = 0;
+					const py = pouchLift + i * stepY;
+					const pz = 0.02 - i * 0.011;
+
+					// 2) 手握错落卡堆位（Beat 3）
+					let mx: number = DECK_OFF_X[offIdx];
+					let my: number = 0.01 + DECK_OFF_Y[offIdx];
+					let mz = 0.44 - Z * 0.052;
+					let mrx = deckTiltX * (Z === 0 ? 1 : 0.55);
+					let mry = deckTiltY * (Z === 0 ? 1 : 0.55);
+					let mrz: number = DECK_ROT_Z[offIdx];
+					let mScale = 1.04 - Z * 0.01;
+					let mOpacity = 1.0;
+
+					if (Z === 0 && sim.beat === "deck") {
+						const absX = Math.abs(sim.swipeX);
+						mx += sim.swipeX;
+						my += sim.swipeY - absX * 0.03;
+						// 克制微小抬升，彻底消除冲屏 bug
+						mz += Math.min(0.08, absX * 0.04);
+						mry += sim.swipeX * 0.16;
+						mrz += -sim.swipeX * 0.065;
+					} else if (Z === 1 && dragRatio > 0.005) {
+						mx = lerp(mx, 0, dragRatio * 0.78);
+						my = lerp(my, 0.01, dragRatio * 0.78);
+						mz += dragRatio * 0.045;
+						mrz = lerp(mrz, 0, dragRatio * 0.78);
+						mScale = lerp(mScale, 1.04, dragRatio * 0.78);
+					}
+
+					// 翻切中飞向卡堆背面的 3D 优雅弧线（平顺侧绕、绝不冲向镜头）
+					const fly = sim.flyingCards.find((f) => f.idx === i);
+					if (fly && morphO > 0.45) {
+						const t = clamp(fly.t, 0, 1);
+						const apexX = fly.dir * 2.15;
+						const apexY = 0.08;
+						const apexZ = 0.5;
+						const backZ = -0.28;
+						const apexRy = deckTiltY + fly.dir * 0.46;
+						const apexRz = -fly.dir * 0.16;
+
+						const targetSlot = Z === 0 ? lastIdx : Z;
+						const tIdx = Math.min(targetSlot, DECK_OFF_X.length - 1);
+						const endX = DECK_OFF_X[tIdx];
+						const endY = 0.01 + DECK_OFF_Y[tIdx];
+						const endZ = 0.44 - targetSlot * 0.052;
+						const endRz = DECK_ROT_Z[tIdx];
+						const endScale = 1.04 - targetSlot * 0.01;
+
+						if (t < 0.4) {
+							const k = 1 - (1 - t / 0.4) ** 2.2;
+							mx = lerp(fly.startX, apexX, k);
+							my = lerp(fly.startY, apexY, k);
+							mz = lerp(fly.startZ, apexZ, k);
+							mry = lerp(deckTiltY + fly.startRy, apexRy, k);
+							mrz = lerp(fly.startRz, apexRz, k);
+							mScale = lerp(1.04, 0.99, k);
+						} else if (t < 0.62) {
+							const k = smoothstep(0.4, 0.62, t);
+							mx = lerp(apexX, fly.dir * 1.9, k);
+							my = lerp(apexY, 0.02, k);
+							mz = lerp(apexZ, backZ, k);
+							mry = lerp(apexRy, deckTiltY, k);
+							mrz = lerp(apexRz, -fly.dir * 0.11, k);
+							mScale = lerp(0.99, 0.96, k);
+						} else {
+							const k = smoothstep(0.62, 1.0, t);
+							mx = lerp(fly.dir * 1.9, endX, k);
+							my = lerp(0.02, endY, k);
+							mz = lerp(backZ, endZ, k * k);
+							mry = deckTiltY;
+							mrz = lerp(-fly.dir * 0.11, endRz, k);
+							mScale = lerp(0.96, endScale, k);
+						}
+					}
+
+					// 压轴卡揭晓定格：其余陪跑卡柔和退散，压轴卡端正居中迎向 3D 评级壳
+					if (winLockP > 0) {
+						if (i === lastIdx) {
+							mx = lerp(mx, 0, winLockP);
+							my = lerp(my, 0, winLockP);
+							mz = lerp(mz, 0.56, winLockP);
+							mrx = lerp(mrx, 0, winLockP);
+							mry = lerp(mry, 0, winLockP);
+							mrz = lerp(mrz, 0, winLockP);
+							mScale = lerp(mScale, 1.07, winLockP);
+						} else {
+							mOpacity *= clamp(1 - winLockP * 1.45, 0, 1);
+							mz -= winLockP * 0.5;
+						}
+					}
+
+					if (mOpacity > 0.015) {
+						drawCmds.push({
+							slot,
+							cardIdx: i,
+							x: lerp(px, mx, morphO),
+							y: lerp(py, my, morphO),
+							z: lerp(pz, mz, morphO),
+							rx: lerp(cardRx, mrx, morphO),
+							ry: lerp(0, mry, morphO),
+							rz: lerp(0, mrz, morphO),
+							scale: lerp(0.99, mScale, morphO),
+							opacity: mOpacity,
+							dim: Z > 0 ? Math.min(0.28, Z * 0.07) * morphO : 0,
+							hudAlpha,
+							angleX: clamp(sim.tiltX + (Z === 0 ? sim.swipeX * 0.25 : 0), -1, 1),
+							angleY: clamp(sim.tiltY, -1, 1),
+							special: slot.spec.highlight ? 1.0 : 0.0,
+							flash: i === lastIdx ? sim.chaseFlash : 0.0,
+						});
+					}
+				}
 			}
 		}
 
-		// C) 鼓胀铝箔袋身（后壁内侧银箔 + 后壁外侧 + 前壁双面印刷/银箔）与 3D 卷曲撕拉条
+		// C) 先绘制仍在袋内的铝箔袋身背壁 + 排序后的 3D 卡片 + 铝箔前壁与撕拉条
+		const drawCards = (ctxGl: WebGL2RenderingContext) => {
+			if (drawCmds.length === 0) return;
+			// 从远到近按 Z 排序，保证透明边与多层叠卡无任何混合伪影
+			drawCmds.sort((a, b) => a.z - b.z);
+
+			// biome-ignore lint/correctness/useHookAtTopLevel: WebGL2RenderingContext.useProgram 不是 React Hook
+			ctxGl.useProgram(cardProg);
+			ctxGl.uniformMatrix4fv(cLoc.proj, false, proj);
+			ctxGl.uniformMatrix4fv(cLoc.view, false, view);
+			ctxGl.uniform1i(cLoc.art, 0);
+			ctxGl.uniform1i(cLoc.zones, 1);
+			ctxGl.uniform1i(cLoc.distant, 2);
+			ctxGl.uniform1i(cLoc.hud, 3);
+			ctxGl.uniform1f(cLoc.time, sim.time);
+
+			for (const cmd of drawCmds) {
+				const { slot } = cmd;
+				// 若正面为动态视频卡，每帧直传视频帧到 GPU 纹理
+				if (slot.videoEl && slot.videoEl.readyState >= 2) {
+					try {
+						uploadSourceTex(ctxGl, slot.artTex, slot.videoEl, false);
+					} catch {
+						// 忽略视频首帧未就绪
+					}
+				}
+
+				const cardM = mat4Mul(
+					rootM,
+					mat4TRS(cmd.x, cmd.y, cmd.z, cmd.rx, cmd.ry, cmd.rz, cmd.scale),
+				);
+				ctxGl.uniformMatrix4fv(cLoc.model, false, cardM);
+				ctxGl.uniform1f(cLoc.idx, cmd.cardIdx);
+				ctxGl.uniform2f(cLoc.angle, cmd.angleX, cmd.angleY);
+				ctxGl.uniform1f(cLoc.opacity, cmd.opacity);
+				ctxGl.uniform1f(cLoc.hudAlpha, cmd.hudAlpha);
+				ctxGl.uniform1f(cLoc.special, cmd.special);
+				ctxGl.uniform1f(cLoc.flash, cmd.flash);
+				ctxGl.uniform1f(cLoc.dim, cmd.dim);
+				ctxGl.uniform1f(
+					cLoc.hasLayers,
+					slot.zonesReady && slot.distantReady && !slot.videoEl ? 1.0 : 0.0,
+				);
+
+				ctxGl.activeTexture(ctxGl.TEXTURE0);
+				ctxGl.bindTexture(ctxGl.TEXTURE_2D, slot.artTex);
+				ctxGl.activeTexture(ctxGl.TEXTURE1);
+				ctxGl.bindTexture(ctxGl.TEXTURE_2D, slot.zonesTex);
+				ctxGl.activeTexture(ctxGl.TEXTURE2);
+				ctxGl.bindTexture(ctxGl.TEXTURE_2D, slot.distantTex);
+				ctxGl.activeTexture(ctxGl.TEXTURE3);
+				ctxGl.bindTexture(ctxGl.TEXTURE_2D, slot.hudTex);
+
+				ctxGl.uniform1f(cLoc.isEdge, 1.0);
+				ctxGl.bindVertexArray(cardGeo.edgeVao);
+				ctxGl.drawElements(ctxGl.TRIANGLES, cardGeo.edgeCount, ctxGl.UNSIGNED_SHORT, 0);
+
+				ctxGl.uniform1f(cLoc.isEdge, 0.0);
+				ctxGl.bindVertexArray(cardGeo.faceVao);
+				ctxGl.drawElements(ctxGl.TRIANGLES, cardGeo.faceCount, ctxGl.UNSIGNED_SHORT, 0);
+			}
+		};
+
 		if (sleeveOpacity > 0.01) {
+			// 先画卡堆（依赖深度缓冲让铝箔前壁精准遮挡袋内卡片下半身，零穿模）
+			drawCards(gl);
+
 			// biome-ignore lint/correctness/useHookAtTopLevel: WebGL2RenderingContext.useProgram 不是 React Hook
 			gl.useProgram(foilProg);
 			gl.activeTexture(gl.TEXTURE0);
@@ -1827,34 +2482,32 @@ export function createPackWebGLController(
 			gl.uniform1i(fLoc.cover, 0);
 			gl.uniform1i(fLoc.outerN, 1);
 			gl.uniform1i(fLoc.crinkleN, 2);
-			gl.uniform3f(fLoc.camPos, 0, 0.08, sim.camZ);
+			gl.uniform3f(fLoc.camPos, 0, 0.06, sim.camZ);
 			gl.uniform1f(fLoc.opacity, sleeveOpacity);
 
-			// 背面内侧（褶皱金属银箔，朝向镜头形成银色开口内壁）
 			gl.enable(gl.CULL_FACE);
 			gl.cullFace(gl.BACK);
 			gl.uniform1i(fLoc.mode, 2);
 			gl.bindVertexArray(backMesh.vao);
 			gl.drawElements(gl.TRIANGLES, backMesh.indices.length, gl.UNSIGNED_SHORT, 0);
 
-			// 背面外侧
 			gl.cullFace(gl.FRONT);
 			gl.uniform1i(fLoc.mode, 1);
 			gl.drawElements(gl.TRIANGLES, backMesh.indices.length, gl.UNSIGNED_SHORT, 0);
 
-			// 前壁双面渲染（正面为高光封面，背面外翻露出褶皱银色铝箔）
 			gl.disable(gl.CULL_FACE);
 			gl.uniform1i(fLoc.mode, 0);
 			gl.bindVertexArray(frontMesh.vao);
 			gl.drawElements(gl.TRIANGLES, frontMesh.indices.length, gl.UNSIGNED_SHORT, 0);
 
-			// 顶部 3D 卷曲/抛飞铝箔撕拉条（脱离后仍继续旋转翻滚直到飞出画外）
 			const stripVisible = !sim.stripDetached || Math.abs(stripNodes[0].x) < 6.5;
 			if (stripVisible && fadeOut < 0.7) {
 				gl.uniform1i(fLoc.mode, 0);
 				gl.bindVertexArray(stripMesh.vao);
 				gl.drawElements(gl.TRIANGLES, stripMesh.indices.length, gl.UNSIGNED_SHORT, 0);
 			}
+		} else {
+			drawCards(gl);
 		}
 
 		gl.bindVertexArray(null);
@@ -1869,12 +2522,24 @@ export function createPackWebGLController(
 		sim.pointerY = ny;
 		sim.dragStartClientX = clientX;
 		sim.dragStartClientY = clientY;
+		sim.lastMoveClientX = clientX;
+		sim.lastMoveTime = performance.now();
 		sim.dragMovedPx = 0;
 		sim.dragWorldX = wx;
 		sim.dragWorldY = wy;
 
-		// Beat 2（银色开口半探出卡堆）：点击或向上拉出卡堆
-		if (sim.stripDetached && sim.cardExtract < 0.76) {
+		// Beat 3 Manual：直接在同一 3D 舞台左右划切卡片
+		if (sim.beat === "deck" && sim.deckWinnerAt < 0 && !sim.completeNotified) {
+			if (Math.abs(wx) < 1.85 && Math.abs(wy) < 1.95) {
+				sim.dragMode = "deck";
+				sim.swipeVelX = 0;
+				return "deck";
+			}
+			return null;
+		}
+
+		// Beat 2（银口半探出）：向上拉出或轻点抽出
+		if (sim.stripDetached && sim.beat === "mouth" && sim.cardExtract < 0.76) {
 			if (Math.abs(wx) < 1.45 && wy > TEAR_Y - 1.2 && wy < TEAR_Y + 1.9) {
 				sim.autoExtractAt = -1;
 				sim.dragMode = "draw";
@@ -1883,7 +2548,7 @@ export function createPackWebGLController(
 			return null;
 		}
 
-		// Beat 1（未撕开）：点顶部撕拉带进入撕包，点袋肚产生按压鼓胀手感
+		// Beat 1（密封态）：撕拉带 / 袋肚按压
 		if (!sim.stripDetached && !sim.autoRip) {
 			if (wy > TEAR_Y - 0.55 && wy < TEAR_Y + 1.05 && Math.abs(wx) < PACK_W * 0.75) {
 				sim.dragMode = "tear";
@@ -1915,6 +2580,19 @@ export function createPackWebGLController(
 		const dx = clientX - sim.dragStartClientX;
 		const dy = clientY - sim.dragStartClientY;
 		sim.dragMovedPx = Math.max(sim.dragMovedPx, Math.hypot(dx, dy));
+
+		if (sim.dragMode === "deck") {
+			const now = performance.now();
+			const stepDt = Math.max(8, now - sim.lastMoveTime) / 1000;
+			const instVel = (clientX - sim.lastMoveClientX) / stepDt;
+			sim.swipeVelX = sim.swipeVelX * 0.55 + instVel * 0.45;
+			sim.lastMoveClientX = clientX;
+			sim.lastMoveTime = now;
+			if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+			sim.swipeTargetX = clamp(dx / 118, -2.6, 2.6);
+			sim.swipeTargetY = clamp(-dy / 260, -0.55, 0.55);
+			return;
+		}
 
 		if (sim.dragMode === "belly") {
 			sim.bellyU = clamp(wx / PACK_W + 0.5, 0.08, 0.92);
@@ -1949,7 +2627,7 @@ export function createPackWebGLController(
 
 		if (sim.dragMode === "draw") {
 			const pullUp = -dy;
-			const nextExtract = clamp(0.34 + pullUp / 185, 0.28, 1.0);
+			const nextExtract = clamp(0.32 + pullUp / 185, 0.26, 1.0);
 			if (
 				Math.abs(nextExtract - sim.cardExtractTarget) > 0.04 &&
 				sim.time - sim.lastSlideSoundAt > 0.22
@@ -1958,8 +2636,8 @@ export function createPackWebGLController(
 				callbacks.onCardSlide?.();
 			}
 			sim.cardExtractTarget = nextExtract;
-			if (nextExtract >= 0.78) {
-				startExtractToEnd();
+			if (nextExtract >= 0.72) {
+				startExtractToEnd(false);
 			}
 		}
 	};
@@ -1972,15 +2650,35 @@ export function createPackWebGLController(
 
 		const isClick = !cancelled && sim.dragMovedPx < 12;
 
+		if (mode === "deck") {
+			if (cancelled) {
+				sim.swipeTargetX = 0;
+				sim.swipeTargetY = 0;
+				return;
+			}
+			const absPx = Math.abs(sim.swipeTargetX * 118);
+			const fastFlick = Math.abs(sim.swipeVelX) > 390 && absPx > 22;
+			if (absPx > 66 || fastFlick) {
+				const dir =
+					(sim.swipeTargetX !== 0 ? sim.swipeTargetX : sim.swipeVelX) >= 0 ? 1 : -1;
+				flickTopDeckCard(dir);
+			} else if (isClick) {
+				flickTopDeckCard(sim.topCardIdx % 2 === 0 ? -1 : 1);
+			} else {
+				sim.swipeTargetX = 0;
+				sim.swipeTargetY = 0;
+			}
+			return;
+		}
+
 		if (mode === "tear") {
 			if (isClick && !sim.stripDetached) {
-				triggerAutoRip(sim.autoExtractAfterTear);
+				triggerAutoRip(sim.drawFlow === "auto");
 				return;
 			}
 			if (!sim.yielded) {
 				sim.pinchTension = 0;
 			} else if (!sim.stripDetached && sim.tearProgress > 0.52 && !cancelled) {
-				// 撕过半程松手顺势自动扯断
 				detachStrip(0.9);
 			}
 			return;
@@ -1988,45 +2686,46 @@ export function createPackWebGLController(
 
 		if (mode === "belly") {
 			if (isClick && !sim.stripDetached) {
-				triggerAutoRip(sim.autoExtractAfterTear);
+				triggerAutoRip(sim.drawFlow === "auto");
 			}
 			return;
 		}
 
 		if (mode === "draw") {
-			if (isClick || (!cancelled && sim.cardExtractTarget >= 0.55)) {
-				startExtractToEnd();
+			if (isClick || (!cancelled && sim.cardExtractTarget >= 0.52)) {
+				startExtractToEnd(false);
 			} else {
-				// 拉出不足半程或取消：柔和弹回银口半探出态
-				sim.cardExtractTarget = 0.34;
+				sim.cardExtractTarget = 0.32;
 			}
 		}
 	};
 
-	const triggerAutoRip = (autoExtract: boolean) => {
+	const triggerAutoRip = (autoFlow: boolean) => {
 		if (sim.stripDetached || sim.autoRip) {
-			if (sim.beat === "mouth") startExtractToEnd();
+			if (sim.beat === "mouth") startExtractToEnd(autoFlow);
 			return;
 		}
-		sim.autoExtractAfterTear = autoExtract;
+		sim.drawFlow = autoFlow ? "auto" : "manual";
 		sim.tearDir = 1;
 		sim.autoRip = {
 			startedAt: sim.time,
-			span: 0.76,
-			autoExtract,
+			span: autoFlow ? 0.46 : 0.72,
+			autoFlow,
 		};
 	};
 
 	const triggerExtract = () => {
 		if (sim.beat === "mouth") {
-			startExtractToEnd();
+			startExtractToEnd(sim.drawFlow === "auto");
 		} else if (!sim.stripDetached) {
-			triggerAutoRip(true);
+			triggerAutoRip(sim.drawFlow === "auto");
 		}
 	};
 
-	const setAutoExtractAfterTear = (autoExtract: boolean) => {
-		sim.autoExtractAfterTear = autoExtract;
+	const triggerDeckNext = () => {
+		if (sim.beat === "deck") {
+			flickTopDeckCard(sim.topCardIdx % 2 === 0 ? -1 : 1);
+		}
 	};
 
 	const setPointerNDC = (nx: number, ny: number) => {
@@ -2039,16 +2738,17 @@ export function createPackWebGLController(
 		tearProgress: sim.tearProgress,
 		cardExtract: sim.cardExtract,
 		stripDetached: sim.stripDetached,
+		remaining: getRemainingCount(),
 	});
 
 	const dispose = () => {
 		disposed = true;
 		window.cancelAnimationFrame(rafId);
+		disposeDeckSlots();
 		if (!gl) return;
 		gl.deleteTexture(coverTex);
 		gl.deleteTexture(outerNormTex);
 		gl.deleteTexture(crinkleNormTex);
-		gl.deleteTexture(cardTex);
 		gl.deleteProgram(foilProg);
 		gl.deleteProgram(cardProg);
 		gl.deleteProgram(shadowProg);
@@ -2057,7 +2757,7 @@ export function createPackWebGLController(
 
 	return {
 		setAssets,
-		setAutoExtractAfterTear,
+		setDeck,
 		resize,
 		setPointerNDC,
 		pointerDown,
@@ -2065,6 +2765,7 @@ export function createPackWebGLController(
 		pointerUp,
 		triggerAutoRip,
 		triggerExtract,
+		triggerDeckNext,
 		getSnapshot,
 		dispose,
 	};

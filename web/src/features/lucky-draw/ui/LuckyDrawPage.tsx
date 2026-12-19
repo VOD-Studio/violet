@@ -264,9 +264,9 @@ export function LuckyDrawPage() {
 
 	return (
 		<div className="flex min-h-dvh flex-col overflow-x-clip bg-background text-foreground">
-			{/* 宽幅顶部对齐布局：拆卡包充分利用屏幕空间且无左右隐形裁切墙，零布局抖动 */}
-			<main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 pt-6 pb-12 sm:px-8 sm:pt-10 sm:pb-16">
-				<header className="mx-auto flex w-full max-w-4xl flex-wrap items-end justify-between gap-4">
+			{/* 全视口画廊布局：顶栏精炼、中央 3D 拆卡剧场自适应居中呼吸、底部记录区稳固贴底 */}
+			<main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 pt-5 pb-6 sm:px-8 sm:pt-7 sm:pb-8">
+				<header className="mx-auto flex w-full max-w-5xl shrink-0 flex-wrap items-end justify-between gap-4">
 					<div className="flex flex-col gap-1">
 						{/* biome-ignore lint/a11y/useKeyWithClickEvents: 隐蔽快捷入口刻意不纳入 Tab 序，键盘入口由全局 Shift+Alt+D 提供 */}
 						<h1

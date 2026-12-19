@@ -237,6 +237,26 @@
 		color-mix(in oklch, var(--foreground) 94%, var(--primary) 6%);
 }
 
+/* 背面特写全息银箔镀膜（对标 parallax-cards-jade 银箔流光逆面） */
+.v-card-reverse-foil {
+	background:
+		linear-gradient(
+			var(--holo-angle, 130deg),
+			transparent 18%,
+			color-mix(in oklch, var(--category-2) 24%, transparent) 38%,
+			color-mix(in oklch, var(--background) 42%, transparent) 46%,
+			color-mix(in oklch, var(--affection) 22%, transparent) 55%,
+			transparent 76%
+		),
+		repeating-linear-gradient(
+			115deg,
+			color-mix(in oklch, var(--background) 8%, transparent) 0 1px,
+			transparent 1px 10px
+		);
+	mix-blend-mode: screen;
+	opacity: 0.65;
+}
+
 /* 卡背与非 WebGL 降级态轻盈扫光 */
 .v-card-sheen-lite {
 	pointer-events: none;

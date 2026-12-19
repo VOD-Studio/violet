@@ -201,11 +201,17 @@ export function ParallaxFoilCard({
 			p.ry += (p.targetRy - p.ry) * tiltEase;
 
 			if (!p.dragging) {
-				const stiffness = 150;
-				const damping = 20;
-				const force = (p.targetFlipAngle - p.flipAngle) * stiffness;
-				p.flipVelocity = (p.flipVelocity + force * dt) * Math.exp(-damping * dt);
-				p.flipAngle += p.flipVelocity * dt;
+				// 固定 120Hz 子步进临界阻尼弹簧，确保 60Hz/120Hz/低帧率下 180° 翻面均在 ~0.42s 内干脆利落到位
+				const subSteps = Math.max(1, Math.ceil(dt / 0.008));
+				const subDt = dt / subSteps;
+				const stiffness = 240;
+				const damping = 24;
+				for (let s = 0; s < subSteps; s++) {
+					const accel =
+						(p.targetFlipAngle - p.flipAngle) * stiffness - p.flipVelocity * damping;
+					p.flipVelocity += accel * subDt;
+					p.flipAngle += p.flipVelocity * subDt;
+				}
 			}
 
 			const totalRy = p.flipAngle + p.ry;
@@ -329,10 +335,10 @@ export function ParallaxFoilCard({
 
 	const handlePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
 		if (!interactive || !enableFlip) return;
+		finalizeDrag(event.type === "pointercancel");
 		if (event.currentTarget.hasPointerCapture(event.pointerId)) {
 			event.currentTarget.releasePointerCapture(event.pointerId);
 		}
-		finalizeDrag(event.type === "pointercancel");
 	};
 
 	const handleLostPointerCapture = () => {
@@ -420,16 +426,16 @@ export function ParallaxFoilCard({
 	);
 
 	/**
-	 * 精致全息收藏卡背（翻转 180° 后可见）：
-	 * 1) 配置了背面视频 → 自动播放高清循环动态视频；
-	 * 2) 配置了自定义卡背图 → 全幅展示自定义背面插画；
-	 * 3) 默认态 → 展示角色头像徽章、社区人设标签、角色语录与抽签认证钢印。
+	 * 精致全息收藏卡背（对标 parallax-cards-jade 翻转背面美学）：
+	 * 1) 配置了背面视频 → 全出血自动播放高清循环动态视频 + 全息银箔光泽；
+	 * 2) 配置了自定义卡背图 → 全出血展示自定义背面插画 + 全息扫光；
+	 * 3) 默认态 → 全出血角色面部特写银箔逆面（closeupArt + 流动星尘扫光），底部轻盈通透铭牌展示人设与语录。
 	 */
 	const backArtwork = (
 		<div className="v-holo-foil-edge relative h-full w-full rounded-[15px] p-[3px] shadow-soft">
-			{backMediaUrl ? (
-				<div className="relative h-full w-full overflow-hidden rounded-[12px] bg-foreground select-none">
-					{backIsVideo ? (
+			<div className="relative h-full w-full overflow-hidden rounded-[12px] bg-foreground select-none">
+				{backMediaUrl ? (
+					backIsVideo ? (
 						<video
 							ref={backVideoRef}
 							src={backMediaUrl}
@@ -446,92 +452,66 @@ export function ParallaxFoilCard({
 							className="pointer-events-none h-full w-full object-cover"
 							draggable={false}
 						/>
-					)}
-					<div className="pointer-events-none absolute inset-x-3.5 top-3.5 z-20 flex items-center justify-between gap-2">
-						<span className="rounded-full bg-foreground/65 px-2.5 py-0.5 font-mono text-[10px] text-background/90 tracking-widest">
-							{backIsVideo ? "LIVE BACK" : "REVERSE FOIL"}
-						</span>
-						<span className="rounded-full bg-foreground/65 px-2.5 py-0.5 font-mono text-[10px] text-background/90 tracking-widest tabular-nums">
-							#{serial}
-						</span>
-					</div>
-					<div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-linear-to-t from-foreground/95 via-foreground/55 to-transparent px-4 pt-12 pb-4 text-left">
-						<span className="block truncate font-mono text-[10px] text-background/75 tracking-widest">
-							{personaLabel ?? badge}
-						</span>
-						<p className="truncate font-semibold text-background text-lg tracking-tight">
-							{title}
-						</p>
-					</div>
-					<div className="v-card-sheen-lite absolute inset-0 z-10" />
+					)
+				) : frontIsVideo ? (
+					<video
+						src={imageUrl}
+						autoPlay
+						loop
+						muted
+						playsInline
+						className="pointer-events-none h-full w-full origin-[50%_18%] scale-145 object-cover object-top"
+					/>
+				) : (
+					<img
+						src={imageUrl}
+						alt={`${personaLabel ?? title} 特写卡背`}
+						className="pointer-events-none h-full w-full origin-[50%_18%] scale-145 object-cover object-top brightness-105 contrast-105"
+						draggable={false}
+					/>
+				)}
+
+				{/* 银箔全息炫彩镀膜扫光（随指针倾角流动） */}
+				<div className="v-card-sheen-lite absolute inset-0 z-10" />
+				<div className="v-card-reverse-foil pointer-events-none absolute inset-0 z-10" />
+
+				{/* 顶角极简认证标识 */}
+				<div className="pointer-events-none absolute inset-x-3.5 top-3.5 z-20 flex items-center justify-between gap-2">
+					<span className="rounded-full bg-foreground/65 px-2.5 py-0.5 font-mono text-[10px] text-background/90 tracking-widest">
+						{backIsVideo
+							? "LIVE REVERSE"
+							: backMediaUrl
+								? "REVERSE FOIL"
+								: "CLOSE-UP FOIL"}
+					</span>
+					<span className="rounded-full bg-foreground/65 px-2.5 py-0.5 font-mono text-[10px] text-background/90 tracking-widest tabular-nums">
+						GEM MT 10 · #{serial}
+					</span>
 				</div>
-			) : (
-				<div className="v-card-back-surface relative flex h-full w-full flex-col justify-between overflow-hidden rounded-[12px] p-4 text-left text-background select-none">
-					{/* 顶部档案编号栏 */}
-					<div className="flex w-full items-center justify-between border-b border-background/15 pb-2 font-mono text-[10px] text-background/75 tracking-[0.18em]">
-						<span>CHARACTER ARCHIVE</span>
-						<span className="tabular-nums">NO.{serial}</span>
-					</div>
 
-					{/* 中部角色立绘圆徽 + 人设简介 */}
-					<div className="flex flex-1 flex-col items-center justify-center gap-3 py-2 text-center">
-						<div className="v-holo-foil-edge rounded-full p-[2.5px] shadow-soft">
-							<div className="size-24 overflow-hidden rounded-full bg-foreground">
-								{frontIsVideo ? (
-									<video
-										src={imageUrl}
-										muted
-										playsInline
-										className="h-full w-full object-cover object-top"
-									/>
-								) : (
-									<img
-										src={imageUrl}
-										alt={personaLabel ?? title}
-										className="h-full w-full object-cover object-top"
-										draggable={false}
-									/>
-								)}
-							</div>
-						</div>
-
-						<div className="flex flex-col items-center gap-1">
-							<span className="font-semibold text-background text-lg tracking-tight">
-								{personaLabel ?? title}
+				{/* 底部轻盈通透角色人设与中签铭牌（不遮挡 75%+ 全出血角色特写画面） */}
+				<div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-linear-to-t from-foreground/95 via-foreground/72 to-transparent px-4 pt-16 pb-4 text-left text-background">
+					<div className="mb-1 flex items-center justify-between gap-2">
+						<span className="truncate font-semibold text-background text-base tracking-tight">
+							{personaLabel ?? title}
+						</span>
+						{archetype ? (
+							<span className="shrink-0 rounded-full border border-background/25 bg-background/12 px-2 py-0.5 font-mono text-[10px] text-background/90">
+								{archetype.split("·")[0]?.trim()}
 							</span>
-							{archetype ? (
-								<span className="rounded-full border border-background/25 bg-background/10 px-2.5 py-0.5 font-mono text-[10px] text-background/85 tracking-wide">
-									{archetype}
-								</span>
-							) : null}
-						</div>
-
-						{lore ? (
-							<p className="line-clamp-3 rounded-xl border border-background/15 bg-background/8 px-3 py-2 text-background/85 text-xs leading-relaxed">
-								{lore}
-							</p>
 						) : null}
 					</div>
-
-					{/* 底部中签归属与评级认证钢印 */}
-					<div className="flex flex-col gap-1.5 border-t border-background/15 pt-2.5">
-						<div className="flex items-center justify-between gap-2">
-							<span className="truncate font-semibold text-background text-sm">
-								{title}
-							</span>
-							<span className="shrink-0 font-mono text-[10px] text-background/70 tracking-wider">
-								{subtitle ?? badge}
-							</span>
-						</div>
-						<div className="flex items-center justify-between font-mono text-[10px] text-background/60 tracking-widest">
-							<span>{badge}</span>
-							<span>GEM MT 10</span>
-						</div>
+					{lore ? (
+						<p className="line-clamp-2 text-background/85 text-xs leading-relaxed">
+							{lore}
+						</p>
+					) : null}
+					<div className="mt-2 flex items-center justify-between border-t border-background/20 pt-1.5 font-mono text-[10px] text-background/75 tracking-wider">
+						<span className="truncate">{title}</span>
+						<span className="shrink-0">{subtitle ?? badge}</span>
 					</div>
-
-					<div className="v-card-sheen-lite absolute inset-0" />
 				</div>
-			)}
+			</div>
 		</div>
 	);
 
