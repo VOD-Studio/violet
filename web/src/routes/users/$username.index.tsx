@@ -45,11 +45,12 @@ function UserPublicProfilePage() {
 	const profileQuery = useQuery(publicProfileOptions(username));
 	const profile = profileQuery.data ?? initial.profile;
 	const tabs = visibleProfileTabs(profile);
-	// 本人关闭了某类展示后，旧链接上的页签回到全部动态
+	// 本人关闭了某类展示后，旧链接上的页签回到全部动态；游标绑定页签，回退时一并丢掉。
 	const tab = search.tab && tabs.includes(search.tab) ? search.tab : "all";
+	const cursor = tab === (search.tab ?? "all") ? search.cursor : undefined;
 	const navigate = Route.useNavigate();
 	const { data: currentUser } = useMe();
-	const activityQuery = useQuery(publicActivityOptions(username, tab, search.cursor));
+	const activityQuery = useQuery(publicActivityOptions(username, tab, cursor));
 	const page = activityQuery.data ?? initial.page;
 	if (profileQuery.isError) {
 		return (
@@ -170,12 +171,12 @@ function UserPublicProfilePage() {
 							))}
 						</Tabs>
 						<nav aria-label="动态翻页" className="mt-6 flex flex-wrap gap-3">
-							{search.cursor && (
+							{cursor && (
 								<Button variant="outline" asChild>
 									<Link
 										to="/users/$username"
 										params={{ username }}
-										search={{ tab: search.tab }}
+										search={{ tab: tab === "all" ? undefined : tab }}
 										resetScroll={false}
 									>
 										返回最新
@@ -187,7 +188,10 @@ function UserPublicProfilePage() {
 									<Link
 										to="/users/$username"
 										params={{ username }}
-										search={{ tab: search.tab, cursor: next }}
+										search={{
+											tab: tab === "all" ? undefined : tab,
+											cursor: next,
+										}}
 										resetScroll={false}
 									>
 										下一页
@@ -213,6 +217,13 @@ export const Route = createFileRoute("/users/$username/")({
 					publicActivityOptions(params.username, deps.tab, deps.cursor),
 				),
 			]);
+			// 请求的页签已被本人隐藏时，首屏与组件一样回到全部动态的第一页。
+			if (!visibleProfileTabs(profile).includes(deps.tab)) {
+				const fallback = await context.queryClient.ensureQueryData(
+					publicActivityOptions(params.username, "all", undefined),
+				);
+				return { profile, page: fallback };
+			}
 			return { profile, page };
 		} catch (error) {
 			if (error instanceof ApiError && error.status === 404) throw notFound();

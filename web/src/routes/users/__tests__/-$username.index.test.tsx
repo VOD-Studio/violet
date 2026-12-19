@@ -230,4 +230,39 @@ describe("公开主页", () => {
 			"true",
 		);
 	});
+
+	it("隐藏页签的旧分页链接回到全部动态第一页，不带旧游标", async () => {
+		const hidden = { ...profile, show_annotations: false };
+		prepare({ tab: "annotations", cursor: "annotation-cursor" }, hidden);
+		await waitFor(() =>
+			expect(apiGetPaged).toHaveBeenCalledWith(
+				"/users/alice/activity",
+				expect.objectContaining({ params: { tab: "all", limit: 20 } }),
+			),
+		);
+		expect(apiGetPaged).not.toHaveBeenCalledWith(
+			"/users/alice/activity",
+			expect.objectContaining({
+				params: expect.objectContaining({ cursor: "annotation-cursor" }),
+			}),
+		);
+		expect(screen.queryByRole("link", { name: "返回最新" })).toBeNull();
+		cleanup();
+
+		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		vi.mocked(apiGet).mockResolvedValue(hidden);
+		const loader = Route.options.loader as (args: {
+			context: { queryClient: QueryClient };
+			params: { username: string };
+			deps: { tab: "annotations"; cursor: string };
+		}) => Promise<unknown>;
+		await loader({
+			context: { queryClient: client },
+			params: { username: "alice" },
+			deps: { tab: "annotations", cursor: "annotation-cursor" },
+		});
+		expect(
+			client.getQueryData(publicActivityOptions("alice", "all", undefined).queryKey),
+		).toEqual(page);
+	});
 });
