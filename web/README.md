@@ -79,6 +79,7 @@ pnpm dev
 | `/chat/personas`、`/about`、`/friends`、`/changelog` | 公开人设、关于、友链与更新日志 |
 | `/login`、`/register`、`/forgot-password` | 认证流程 |
 | `/admin/*` | 内容与站点管理 |
+| `/draw`、`/admin/draw` | 独立幸运抽签页与后台抽签配置 |
 | `/projects/violet/docs/editor`、`/projects/kanban/docs`、`/projects/inkline/docs` | 项目文档、编辑器手册与独立工具工作台 |
 
 旧人设与工具文档地址会永久重定向到新址。`/lab`、`/pet`、`/ui` 不再是公开入口。宠物 SDK 与内部演示保留，仅内部调试需要 [kodama](https://github.com/VOD-Studio/kodama) 和 `pnpm pet:sync`；脚本默认读取并排检出的仓库，可通过 `PET_REPO` 指定。
@@ -169,6 +170,7 @@ SSR 通过 `/auth/session` 只读探活，不续期、不写 Cookie。客户端�
 | 项目与路线图 | `features/projects`、`admin-projects` |
 | 上传、媒体与表情 | `features/upload`、`media`、`emojis`、`customemoji` |
 | 站点音乐 | `features/admin-music`、`music-player`，共享模型在 `entities/music` |
+| 幸运抽签 | `features/lucky-draw`（公开 `/draw` 与后台 `/admin/draw`） |
 | 实时状态（Nowbeam） | `features/presence` 管数据、暂停超时与到药丸/卡片的映射，`admin-presence` 管后台；药丸与站长卡片的展示层在 `shared/ui/site-navbar`、`site-profile`，由 `widgets/Header/HeaderLogo` 接线，移动端底部岛同样读 `useLivePresence` |
 | 窗（全站背景） | `features/window-backdrop`，由 `widgets/SiteBackdrop` 与季节装饰叠放；后台配置在 `/admin/settings/window` |
 | 网页链接预览 | `entities/link-preview` 管请求与回填，`shared/lib/linkify` 识别正文 URL，`@violet/ui` 提供展示组件 |
