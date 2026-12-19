@@ -1,0 +1,80 @@
+/** 抽签固定人数。 */
+export const PARTICIPANT_COUNT = 8;
+
+/** 抽签模式：单人抽选、8 人互抽配对、8 张签轮流翻牌。 */
+export type DrawMode = "single" | "pairing" | "flip";
+
+/** 单人抽选模式下暗箱的触发策略。 */
+export type SingleRigTrigger = "always" | "round";
+
+/** 参与抽签的成员。 */
+export interface Participant {
+	id: string;
+	name: string;
+}
+
+/** 翻牌模式下的单条签文。 */
+export interface DrawLot {
+	id: string;
+	label: string;
+	/** 高亮展示（如特等奖 / 核心任务），仅作视觉区分。 */
+	accent: boolean;
+}
+
+/** 隐蔽规则配置（仅在后台面板或 URL 参数中可见）。 */
+export interface RigConfig {
+	enabled: boolean;
+	/** 抽选模式：指定必被抽中的成员 ID。 */
+	singleTargetId: string;
+	/** 抽选模式：每次命中或仅在指定轮次命中。 */
+	singleTrigger: SingleRigTrigger;
+	/** 抽选模式：当 singleTrigger 为 round 时生效的 1-based 轮次。 */
+	singleTriggerRound: number;
+	/** 互抽模式：指定谁必抽到谁（抽签者 ID）。 */
+	pairFromId: string;
+	/** 互抽模式：指定谁必抽到谁（被抽中者 ID）。 */
+	pairToId: string;
+	/** 翻牌模式：指定必中特定签文的成员 ID。 */
+	flipPersonId: string;
+	/** 翻牌模式：指定该成员必翻出的签文 ID。 */
+	flipLotId: string;
+}
+
+/** 持久化到 localStorage 的抽签配置。 */
+export interface DrawSettings {
+	mode: DrawMode;
+	/** 抽选模式下是否允许同一个人被重复抽中。 */
+	allowRepeatSingle: boolean;
+	participants: Participant[];
+	lots: DrawLot[];
+	rig: RigConfig;
+}
+
+/** 单人抽选记录。 */
+export interface SingleDrawRecord {
+	round: number;
+	winnerId: string;
+	winnerName: string;
+	timestamp: number;
+}
+
+/** 互抽配对已揭晓记录。 */
+export interface PairingRevealRecord {
+	order: number;
+	fromId: string;
+	fromName: string;
+	toId: string;
+	toName: string;
+}
+
+/** 翻牌模式下的卡槽状态。 */
+export interface FlipSlot {
+	/** 卡槽序号（0..7）。 */
+	slotIndex: number;
+	/** 当前藏在该卡槽里的签文 ID（未翻开前可被隐蔽交换）。 */
+	lotId: string;
+	/** 翻开该卡槽的成员 ID，未翻开时为 null。 */
+	revealedById: string | null;
+	/** 翻开顺序（1..8），未翻开时为 null。 */
+	revealOrder: number | null;
+}
