@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const calls = vi.hoisted(() => ({ list: vi.fn(), repo: vi.fn() }));
+const calls = vi.hoisted(() => ({ list: vi.fn() }));
 const data = vi.hoisted(() => ({ rows: [] as Project[] }));
 
 const base: Project = {
@@ -13,6 +13,7 @@ const base: Project = {
 	description: "博客与工作台",
 	url: "",
 	github_url: "https://github.com/VOD-Studio/violet",
+	github_stars: 0,
 	image_url: "",
 	docs_url: "",
 	status: "active",
@@ -85,14 +86,6 @@ vi.mock("@features/projects/api/queries", () => {
 		},
 	};
 });
-vi.mock("@entities/github/api/queries", () => ({
-	useGitHubRepo: (slug: string) => {
-		calls.repo(slug);
-		return slug === "VOD-Studio/violet"
-			? { isLoading: false, isError: false, data: { stars: 0 } }
-			: { isLoading: false, isError: true, data: undefined };
-	},
-}));
 vi.mock("@violet/ui", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@violet/ui")>()),
 	DataTable: ({
@@ -128,7 +121,6 @@ import { AdminProjectsPage } from "../admin.projects";
 beforeEach(() => {
 	data.rows = [base];
 	calls.list.mockReset();
-	calls.repo.mockReset();
 });
 afterEach(cleanup);
 
@@ -150,7 +142,7 @@ describe("AdminProjectsPage", () => {
 		expect(screen.getByText("v2.0.0")).toBeTruthy();
 		expect(screen.getByText("3/5")).toBeTruthy();
 		expect(calls.list).toHaveBeenCalledWith(
-			expect.objectContaining({ include: "release", limit: 50 }),
+			expect.objectContaining({ include: "release,stars", limit: 50 }),
 		);
 	});
 
@@ -169,12 +161,14 @@ describe("AdminProjectsPage", () => {
 				id: "b",
 				title: "失效",
 				github_url: "https://github.com/someone/gone",
+				github_stars: undefined,
 				release: undefined,
 			},
+			{ ...base, id: "c", title: "零星", release: undefined },
 		];
 		render(<AdminProjectsPage />);
-		expect(calls.repo).toHaveBeenCalledTimes(1);
 		expect(screen.getByText("查不到")).toBeTruthy();
+		expect(screen.getByText("0")).toBeTruthy();
 		expect(screen.queryByText("v2.0.0")).toBeNull();
 	});
 
@@ -183,7 +177,7 @@ describe("AdminProjectsPage", () => {
 		expect(screen.getByRole("radio", { name: "全部 4" })).toBeTruthy();
 		fireEvent.click(screen.getByRole("radio", { name: "维护中 1" }));
 		expect(calls.list).toHaveBeenCalledWith(
-			expect.objectContaining({ status: "stable", include: "release" }),
+			expect.objectContaining({ status: "stable", include: "release,stars" }),
 		);
 	});
 });

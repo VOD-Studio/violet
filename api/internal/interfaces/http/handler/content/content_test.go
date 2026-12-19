@@ -70,11 +70,11 @@ var _ domainann.AnnouncementRepository = (*stubAnnRepo)(nil)
 
 type stubProjRepo struct {
 	lastFilter domainproj.ListFilter
-	items   []*domainproj.Project
-	canned  *domainproj.Project
-	saved   *domainproj.Project
-	saveErr error
-	findErr error // 非 nil 时 FindByID 返回此错误
+	items      []*domainproj.Project
+	canned     *domainproj.Project
+	saved      *domainproj.Project
+	saveErr    error
+	findErr    error // 非 nil 时 FindByID 返回此错误
 }
 
 func (s *stubProjRepo) FindBySlug(_ context.Context, slug string) (*domainproj.Project, error) {
@@ -206,6 +206,37 @@ func TestListProjects_PagedPassesStatusFilter(t *testing.T) {
 	w = httptest.NewRecorder()
 	h.ListProjects(w, httptest.NewRequest(http.MethodGet, "/projects?page=1&status=done", nil))
 	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+type handlerStarsStub struct{ calls int }
+
+func (s *handlerStarsStub) ReadStars(_ context.Context, urls []string) map[string]int {
+	s.calls++
+	out := make(map[string]int, len(urls))
+	for _, u := range urls {
+		out[u] = 7
+	}
+	return out
+}
+
+func TestListProjects_PagedIncludeStarsCombinesWithRelease(t *testing.T) {
+	proj := domainproj.ReconstructProject(
+		domainshared.NewID(), "带仓库", "repo-project", "", "", "https://github.com/acme/repo", "", "", domainproj.StatusActive, nil, 0, time.Now(), time.Now(),
+	)
+	stars := &handlerStarsStub{}
+	h := NewHandler(nil, appproj.NewService(&stubProjRepo{items: []*domainproj.Project{proj}}).WithRepoStars(stars))
+
+	w := httptest.NewRecorder()
+	h.ListProjects(w, httptest.NewRequest(http.MethodGet, "/projects?page=1&include=release,stars", nil))
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, 1, stars.calls)
+	assert.Contains(t, w.Body.String(), `"github_stars":7`)
+
+	w = httptest.NewRecorder()
+	h.ListProjects(w, httptest.NewRequest(http.MethodGet, "/projects?page=1&include=release", nil))
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, 1, stars.calls, "未要求星标时不读取")
+	assert.NotContains(t, w.Body.String(), "github_stars")
 }
 
 // =====================================================================

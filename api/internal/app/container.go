@@ -112,7 +112,8 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 		return nil, nil, err
 	}
 
-	content := NewContentContainer(db, bus, rdb)
+	github := NewGitHubContainer(settings.Store)
+	content := NewContentContainer(db, bus, rdb, github.Service)
 	roadmap := NewRoadmapContainer(db, permissionChecker, bus)
 	music := NewMusicContainer(db, cfg.Music)
 	presence := NewPresenceContainer(db, bus)
@@ -121,7 +122,6 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 	comment.CommentService.WithModeration(moderation.Service, moderation.Service)
 	post := NewPostContainer(db, permissionChecker, settings.Store, bus, cfg.UploadPathPrefix)
 	tag := NewTagContainer(db)
-	github := NewGitHubContainer(settings.Store)
 	releases := NewReleasesContainer(settings.Store, rdb)
 	window := NewWindowContainer(settings.Store, rdb, bus)
 	drawPreset := NewDrawPresetContainer(db)

@@ -46,4 +46,6 @@ export interface Project {
 	roadmap?: ProjectRoadmapSummary;
 	/** 仅在总览查到公开正式发布时附带，不使用路线图的交付版本代替。 */
 	release?: ProjectReleaseSummary;
+	/** 仅管理分页带 include=stars 时附带；仓库查不到时没有这个字段，零颗星为 0。 */
+	github_stars?: number;
 }

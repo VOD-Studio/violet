@@ -187,3 +187,41 @@ func TestListAdminPageFiltersStatusAndAttachesReleasesOnRequest(t *testing.T) {
 	_, err = svc.ListAdminPage(context.Background(), AdminPageQuery{Status: "shipped"}, shared.PageQuery{Page: 1, Limit: 20})
 	require.Error(t, err)
 }
+
+type repoStarsStub struct {
+	calls  int
+	urls   []string
+	result map[string]int
+}
+
+func (s *repoStarsStub) ReadStars(_ context.Context, urls []string) map[string]int {
+	s.calls++
+	s.urls = urls
+	return s.result
+}
+
+func TestListAdminPageAttachesStarsOnRequest(t *testing.T) {
+	bound, zero, missing, unbound := summaryProject(t, "Violet"), summaryProject(t, "Zero"), summaryProject(t, "Gone"), summaryProject(t, "Notes")
+	require.NoError(t, bound.Update("Violet", "", "", "https://github.com/VOD-Studio/violet", ""))
+	require.NoError(t, zero.Update("Zero", "", "", "https://github.com/acme/zero", ""))
+	require.NoError(t, missing.Update("Gone", "", "", "https://github.com/acme/gone", ""))
+	repo := &listProjectRepository{page: shared.NewPageResult(shared.PageQuery{Page: 1, Limit: 20}, []*domain.Project{bound, zero, missing, unbound}, 4)}
+	stars := &repoStarsStub{result: map[string]int{"https://github.com/VOD-Studio/violet": 42, "https://github.com/acme/zero": 0}}
+	svc := NewService(repo).WithRepoStars(stars)
+
+	page, err := svc.ListAdminPage(context.Background(), AdminPageQuery{}, shared.PageQuery{Page: 1, Limit: 20})
+	require.NoError(t, err)
+	assert.Nil(t, page.Items[0].GithubStars, "默认不读星标")
+	assert.Zero(t, stars.calls)
+
+	page, err = svc.ListAdminPage(context.Background(), AdminPageQuery{IncludeStars: true}, shared.PageQuery{Page: 1, Limit: 20})
+	require.NoError(t, err)
+	assert.Equal(t, 1, stars.calls, "整页只读一次")
+	assert.Len(t, stars.urls, 3, "未绑仓库的项目不参与读取")
+	require.NotNil(t, page.Items[0].GithubStars)
+	assert.Equal(t, 42, *page.Items[0].GithubStars)
+	require.NotNil(t, page.Items[1].GithubStars, "零颗星照常返回")
+	assert.Zero(t, *page.Items[1].GithubStars)
+	assert.Nil(t, page.Items[2].GithubStars, "查不到留空")
+	assert.Nil(t, page.Items[3].GithubStars, "未绑仓库留空")
+}

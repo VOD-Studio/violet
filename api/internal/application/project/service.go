@@ -32,10 +32,17 @@ type ProjectDTO struct {
 	Roadmap *RoadmapSummaryDTO `json:"roadmap,omitempty"`
 	// Release 仅公开总览查到正式 GitHub 发布时附带。
 	Release *domainreleases.PublicSummary `json:"release,omitempty"`
+	// GithubStars 仅管理分页按需附带；仓库查不到时为空，零颗星照常返回 0。
+	GithubStars *int `json:"github_stars,omitempty"`
 }
 
 type ReleaseSummaryReader interface {
 	ReadSummaries(ctx context.Context, githubURLs []string) map[string]domainreleases.PublicSummary
+}
+
+// RepoStarsReader 按项目 GitHub 地址批量读取星标；查不到的地址不出现在结果里。
+type RepoStarsReader interface {
+	ReadStars(ctx context.Context, githubURLs []string) map[string]int
 }
 
 // Transaction 提供同一数据库事务内的项目仓储与事务上下文。
@@ -55,6 +62,7 @@ type Service struct {
 	uow       UnitOfWork
 	summaries RoadmapSummaryReader
 	releases  ReleaseSummaryReader
+	stars     RepoStarsReader
 	mediaRefs domainupload.ReferenceSyncer
 }
 
@@ -112,6 +120,12 @@ func (s *Service) WithReleaseSummaries(reader ReleaseSummaryReader) *Service {
 	return s
 }
 
+// WithRepoStars 配置星标读取，只供管理分页按需附带。
+func (s *Service) WithRepoStars(reader RepoStarsReader) *Service {
+	s.stars = reader
+	return s
+}
+
 // List 获取所有项目
 func (s *Service) List(ctx context.Context) ([]ProjectDTO, error) {
 	items, err := s.repo.FindAll(ctx)
@@ -153,6 +167,29 @@ func (s *Service) attachReleases(ctx context.Context, items []ProjectDTO) []Proj
 	return items
 }
 
+// attachStars 按仓库地址补星标；未绑仓库、读取失败或超时的项目留空。
+func (s *Service) attachStars(ctx context.Context, items []ProjectDTO) []ProjectDTO {
+	if s.stars == nil || len(items) == 0 {
+		return items
+	}
+	urls := make([]string, 0, len(items))
+	for i := range items {
+		if items[i].GithubURL != "" {
+			urls = append(urls, items[i].GithubURL)
+		}
+	}
+	if len(urls) == 0 {
+		return items
+	}
+	stars := s.stars.ReadStars(ctx, urls)
+	for i := range items {
+		if count, ok := stars[items[i].GithubURL]; ok {
+			items[i].GithubStars = &count
+		}
+	}
+	return items
+}
+
 // ListPage 分页获取项目
 func (s *Service) ListPage(ctx context.Context, q domainshared.PageQuery) (domainshared.PageResult[ProjectDTO], error) {
 	return s.ListAdminPage(ctx, AdminPageQuery{}, q)
@@ -164,6 +201,8 @@ type AdminPageQuery struct {
 	Status string
 	// IncludeReleases 附带正式发布摘要（与公开总览同一来源，只读缓存）。
 	IncludeReleases bool
+	// IncludeStars 在服务端一次性附带本页仓库星标，避免前端逐行请求撞到单 IP 限流。
+	IncludeStars bool
 }
 
 // ListAdminPage 管理分页：可按维护状态过滤，并可附带正式发布摘要。
@@ -184,6 +223,9 @@ func (s *Service) ListAdminPage(ctx context.Context, query AdminPageQuery, q dom
 	}
 	if query.IncludeReleases {
 		dtos = s.attachReleases(ctx, dtos)
+	}
+	if query.IncludeStars {
+		dtos = s.attachStars(ctx, dtos)
 	}
 	return domainshared.NewPageResult(domainshared.PageQuery{Page: result.Page, Limit: result.Limit}, dtos, result.Total), nil
 }

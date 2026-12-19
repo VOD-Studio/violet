@@ -1,4 +1,3 @@
-import { useGitHubRepo } from "@entities/github/api/queries";
 import {
 	PROJECT_STATUS_LABELS,
 	type Project,
@@ -95,30 +94,23 @@ function useStatusCount(status?: ProjectStatus) {
 	return data?.pagination?.total;
 }
 
-/** 星标只来自对应 GitHub 仓库；未绑仓库留空，查不到与零颗星区分 */
-function ProjectStars({ githubUrl }: { githubUrl: string }) {
-	const slug = githubUrl ? parseGitHubRepoSlug(githubUrl) : null;
-	if (!slug) return null;
-	return <RepoStars slug={slug} />;
-}
-
-function RepoStars({ slug }: { slug: string }) {
-	const repo = useGitHubRepo(slug);
-	if (repo.isLoading) return <span className="text-xs text-muted-foreground">…</span>;
-	if (repo.isError || !repo.data) {
+/** 星标由服务端随本页一次性附带；未绑仓库留空，查不到与零颗星区分 */
+function ProjectStars({ githubUrl, stars }: { githubUrl: string; stars?: number }) {
+	if (!githubUrl || !parseGitHubRepoSlug(githubUrl)) return null;
+	if (stars === undefined) {
 		return (
 			<span className="text-xs text-muted-foreground" title="GitHub 仓库暂时查不到">
 				查不到
 			</span>
 		);
 	}
-	return <span className="font-mono text-sm tabular-nums">{repo.data.stars}</span>;
+	return <span className="font-mono text-sm tabular-nums">{stars}</span>;
 }
 
 export function AdminProjectsPage() {
 	const [filter, setFilter] = useState<StatusFilter>("all");
 	const pageQuery = useMemo<ProjectPageQuery>(
-		() => ({ include: "release", ...(filter === "all" ? {} : { status: filter }) }),
+		() => ({ include: "release,stars", ...(filter === "all" ? {} : { status: filter }) }),
 		[filter],
 	);
 	const {
@@ -229,7 +221,7 @@ export function AdminProjectsPage() {
 			key: "stars",
 			header: "星标",
 			width: "80px",
-			cell: (row) => <ProjectStars githubUrl={row.github_url} />,
+			cell: (row) => <ProjectStars githubUrl={row.github_url} stars={row.github_stars} />,
 		},
 		{
 			key: "release",

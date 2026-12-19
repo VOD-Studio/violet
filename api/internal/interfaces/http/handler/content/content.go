@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-playground/validator/v10"
@@ -204,9 +205,14 @@ func (h *Handler) ListProjects(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := r.URL.Query()
+	include := map[string]bool{}
+	for _, part := range strings.Split(query.Get("include"), ",") {
+		include[strings.TrimSpace(part)] = true
+	}
 	result, err := h.projSvc.ListAdminPage(r.Context(), appproj.AdminPageQuery{
 		Status:          query.Get("status"),
-		IncludeReleases: query.Get("include") == "release",
+		IncludeReleases: include["release"],
+		IncludeStars:    include["stars"],
 	}, response.ParsePageQuery(r))
 	if err != nil {
 		response.RespondError(w, r, err)
