@@ -37,13 +37,16 @@ import {
 	type DataTableColumn,
 	type DataTablePagination,
 	iconProps,
+	Label,
 	Modal,
 	SearchInput,
+	Segmented,
 	Select,
 	SelectContent,
 	SelectItem,
 	SelectTrigger,
 	SelectValue,
+	Switch,
 	Tabs,
 	TabsContent,
 	TabsList,
@@ -65,6 +68,15 @@ export const Route = createFileRoute("/admin/media")({
 
 type AdminMediaTab = "library" | "references";
 
+/** 类型页签：与后端 type 筛选同一组取值 */
+const MEDIA_TYPE_TABS = MEDIA_TYPE_OPTIONS.map((opt) =>
+	opt.value === "all"
+		? { value: "all", label: "全部" }
+		: opt.value === "file"
+			? { value: "file", label: "文件" }
+			: opt,
+);
+
 function AdminMediaPage() {
 	const [activeTab, setActiveTab] = useState<AdminMediaTab>("library");
 	const [inspectedFileId, setInspectedFileId] = useState<string | null>(null);
@@ -74,6 +86,7 @@ function AdminMediaPage() {
 	const [fileType, setFileType] = useState<string>("");
 	const isImageOnly = isImageOnlyPurpose(purpose);
 	const [keyword, setKeyword] = useState<string>("");
+	const [unreferenced, setUnreferenced] = useState(false);
 	const [view, setView] = useState<MediaViewMode>("grid");
 	const pageSize = DEFAULT_PAGE_SIZE;
 
@@ -104,13 +117,30 @@ function AdminMediaPage() {
 			purpose: purpose || undefined,
 			type: fileType || undefined,
 			keyword: keyword || undefined,
+			unreferenced: unreferenced || undefined,
 		}),
-		[purpose, fileType, keyword],
+		[purpose, fileType, keyword, unreferenced],
 	);
+	// 类型页签的数量随用途、搜索与「只看未引用」一起变化，只取总数
+	const countBase = {
+		purpose: purpose || undefined,
+		keyword: keyword || undefined,
+		unreferenced: unreferenced || undefined,
+		page: 1,
+		limit: 1,
+	};
+	const typeCounts: Record<string, number | undefined> = {
+		all: useMediaCatalog(countBase).data?.pagination?.total,
+		image: useMediaCatalog({ ...countBase, type: "image" }).data?.pagination?.total,
+		video: useMediaCatalog({ ...countBase, type: "video" }).data?.pagination?.total,
+		audio: useMediaCatalog({ ...countBase, type: "audio" }).data?.pagination?.total,
+		file: useMediaCatalog({ ...countBase, type: "file" }).data?.pagination?.total,
+	};
 
 	const {
 		data: tableData,
 		isLoading: isTableLoading,
+		error: tableError,
 		pagination,
 		setPage,
 	} = usePagedQuery(useMediaCatalog, filterParams);
@@ -118,6 +148,7 @@ function AdminMediaPage() {
 
 	const {
 		data: infiniteData,
+		error: gridError,
 		isLoading: isGridLoading,
 		fetchNextPage,
 		hasNextPage,
@@ -152,6 +183,15 @@ function AdminMediaPage() {
 	}, [view, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
 	const currentFiles = view === "grid" ? gridFiles : tableFiles;
+	const currentError = view === "grid" ? gridError : tableError;
+	const toggleSelect = (file: MediaFile) => {
+		setSelectedIds((prev) => {
+			const next = new Set(prev);
+			if (next.has(file.id)) next.delete(file.id);
+			else next.add(file.id);
+			return next;
+		});
+	};
 	const currentLoading = view === "grid" ? isGridLoading : isTableLoading;
 	const deleteMutation = useAdminDeleteFile();
 	const batchDeleteMutation = useBatchDeleteMedia();
@@ -286,8 +326,8 @@ function AdminMediaPage() {
 			className="h-full min-w-0"
 		>
 			<PageShell
-				title="素材管理"
-				description="管理系统媒体文件与全站引用关系"
+				title="素材"
+				description="图片、视频、音频与文件；用途来自实际使用场景，引用以全站核对为准。"
 				action={
 					canUpload ? (
 						<Uploader
@@ -314,6 +354,23 @@ function AdminMediaPage() {
 						</TabsList>
 
 						{activeTab === "library" ? (
+							<Segmented
+								value={isImageOnly ? "image" : fileType || "all"}
+								disabled={isImageOnly}
+								onValueChange={(v) => {
+									setFileType(v === "all" ? "" : v);
+									setPage(1);
+								}}
+								segments={MEDIA_TYPE_TABS.map((tab) => ({
+									value: tab.value,
+									label:
+										typeCounts[tab.value] === undefined
+											? tab.label
+											: `${tab.label} ${typeCounts[tab.value]}`,
+								}))}
+							/>
+						) : null}
+						{activeTab === "library" ? (
 							<div className="flex flex-wrap items-center gap-3 pt-1">
 								<Select
 									value={purpose || "all"}
@@ -338,29 +395,6 @@ function AdminMediaPage() {
 									</SelectContent>
 								</Select>
 
-								<Select
-									disabled={isImageOnly}
-									value={isImageOnly ? "image" : fileType || "all"}
-									onValueChange={(v) => {
-										setFileType(v === "all" ? "" : v);
-										setPage(1);
-									}}
-								>
-									<SelectTrigger
-										className="h-9 w-32 text-xs"
-										title={isImageOnly ? "当前用途仅支持图片格式" : undefined}
-									>
-										<SelectValue placeholder="类型" />
-									</SelectTrigger>
-									<SelectContent>
-										{MEDIA_TYPE_OPTIONS.map((opt) => (
-											<SelectItem key={opt.value} value={opt.value}>
-												{opt.label}
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
-
 								<div className="min-w-40 max-w-72 flex-1">
 									<SearchInput
 										controlSize="sm"
@@ -374,6 +408,19 @@ function AdminMediaPage() {
 									/>
 								</div>
 
+								<div className="flex items-center gap-2 text-sm">
+									<Switch
+										id="media-unreferenced-only"
+										checked={unreferenced}
+										onCheckedChange={(checked) => {
+											setUnreferenced(checked);
+											setSelectedIds(new Set());
+											setPage(1);
+										}}
+									/>
+									<Label htmlFor="media-unreferenced-only">只看未引用</Label>
+								</div>
+
 								<MediaViewSwitch value={view} onValueChange={setView} />
 							</div>
 						) : null}
@@ -382,7 +429,14 @@ function AdminMediaPage() {
 			>
 				<TabsContent value="library" className="min-w-0">
 					{/* 素材库内容区 */}
-					{currentLoading && currentFiles.length === 0 ? (
+					{unreferenced && currentError ? (
+						<div className="flex h-40 flex-col items-center justify-center gap-2 text-center text-muted-foreground">
+							<Link2 className="size-6 opacity-40" />
+							<p className="text-sm">
+								{getMediaErrorMessage(currentError, "暂时判断不了哪些素材未被引用")}
+							</p>
+						</div>
+					) : currentLoading && currentFiles.length === 0 ? (
 						view === "grid" ? (
 							<MediaGridSkeleton count={10} />
 						) : (
@@ -400,8 +454,32 @@ function AdminMediaPage() {
 						</div>
 					) : view === "grid" ? (
 						<div className="space-y-6">
+							{selectedIds.size > 0 ? (
+								<div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
+									<span>已选 {selectedIds.size} 个</span>
+									{canDeleteMedia ? (
+										<Button
+											size="sm"
+											variant="destructive"
+											loading={batchDeleteMutation.isPending}
+											onClick={() => setBatchDeleteOpen(true)}
+										>
+											批量删除
+										</Button>
+									) : null}
+									<Button
+										size="sm"
+										variant="ghost"
+										onClick={() => setSelectedIds(new Set())}
+									>
+										取消选择
+									</Button>
+								</div>
+							) : null}
 							<MediaGrid
 								files={gridFiles}
+								selectedIds={selectedIds}
+								onToggleSelect={canDeleteMedia ? toggleSelect : undefined}
 								onPreview={handlePreview}
 								onEdit={canUpload ? handleEdit : undefined}
 								onDelete={canDeleteMedia ? handleDelete : undefined}
