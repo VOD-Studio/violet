@@ -13,7 +13,8 @@ export function RuntimeOverviewTab({ userId }: { userId: string }) {
 	// 轮询交给下方监控明细的开关控制；这里只读同一份快照缓存，避免暂停后仍被拉起轮询。
 	const snapshotQ = useSystemSnapshot({ polling: false });
 	const httpQ = useOverviewHttpStatus(userId);
-	const snapshot = snapshotQ.data;
+	// 刷新失败时 TanStack Query 仍保留上一份 data；此时不把旧读数当作当前状态展示。
+	const snapshot = snapshotQ.error ? undefined : snapshotQ.data;
 
 	return (
 		<div className="space-y-6 pt-5">

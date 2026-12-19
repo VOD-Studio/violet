@@ -163,6 +163,17 @@ describe("SystemPanelPage", () => {
 		expect(within(deps).getAllByText("未采集")).toHaveLength(3);
 	});
 
+	it("刷新失败但缓存仍有旧快照时，不把旧的依赖状态当成当前读数", () => {
+		state.snapshotError = new Error("boom");
+		render(<SystemPanelPage />);
+		expect(screen.getByText("服务器读数获取失败，下面的数值不可用。")).toBeTruthy();
+		const deps = screen.getByRole("region", { name: "依赖服务" });
+		expect(within(deps).queryByText("正常")).toBeNull();
+		expect(within(deps).queryByText("不可达")).toBeNull();
+		expect(within(deps).queryByText(/单次探活/)).toBeNull();
+		expect(within(deps).getAllByText("未采集")).toHaveLength(3);
+	});
+
 	it("操作日志按时间、操作者、动作、对象列出并链到完整日志", () => {
 		state.logs = [
 			{
