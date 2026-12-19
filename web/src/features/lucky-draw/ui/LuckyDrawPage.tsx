@@ -329,8 +329,8 @@ export function LuckyDrawPage({ presetCode }: LuckyDrawPageProps = {}) {
 						</p>
 					</div>
 
-					<div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-end">
-						<div className="flex items-center gap-2">
+					<div className="flex w-full items-center justify-between gap-1.5 sm:w-auto sm:justify-end sm:gap-2">
+						<div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
 							<Segmented
 								value={settings.style}
 								onValueChange={(nextStyle) =>
@@ -342,17 +342,19 @@ export function LuckyDrawPage({ presetCode }: LuckyDrawPageProps = {}) {
 							<Button
 								variant="outline"
 								size="sm"
+								className="px-2.5 sm:px-3"
 								leftIcon={<Users {...iconProps(14)} />}
 								onClick={() => setRosterOpen(true)}
 							>
 								名单
 							</Button>
 						</div>
-						<div className="flex shrink-0 items-center gap-1">
+						<div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
 							{settings.style === "pack" ? (
 								<Button
 									variant="ghost"
 									size="sm"
+									className="px-2 sm:px-2.5"
 									leftIcon={
 										soundEnabled ? (
 											<Volume2 {...iconProps(14)} />
@@ -368,6 +370,7 @@ export function LuckyDrawPage({ presetCode }: LuckyDrawPageProps = {}) {
 							<Button
 								variant="ghost"
 								size="sm"
+								className="px-2 sm:px-2.5"
 								leftIcon={<RotateCcw {...iconProps(14)} />}
 								onClick={handleResetCurrentStage}
 							>
