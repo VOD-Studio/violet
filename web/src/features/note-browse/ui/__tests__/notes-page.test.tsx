@@ -1,6 +1,9 @@
-import { usePublishedNotesFeed } from "@entities/note/api/queries";
+import { useJournalFeed } from "@entities/note/api/queries";
+import type { JournalEntry, JournalProgressDay } from "@entities/note/model/journal";
 import type { PublicNote } from "@entities/note/model/types";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render as baseRender, fireEvent, screen, waitFor } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { NotesPage } from "../NotesPage";
 
@@ -31,7 +34,15 @@ vi.mock("@tanstack/react-router", () => ({
 	},
 }));
 
-vi.mock("@entities/note/api/queries", () => ({ usePublishedNotesFeed: vi.fn() }));
+vi.mock("@entities/note/api/queries", () => ({
+	useJournalFeed: vi.fn(),
+	journalDayQueryOptions: (projectId: string, day: string) => ({
+		queryKey: ["journal-day", projectId, day],
+		queryFn: () => mockDay(projectId, day),
+	}),
+}));
+
+const mockDay = vi.fn();
 
 vi.mock("@entities/project/api/queries", () => ({
 	useProjects: () => ({ data: [], isLoading: false }),
@@ -41,7 +52,12 @@ vi.mock("@features/tags/api/queries", () => ({
 	useTags: () => ({ data: [{ id: 1, name: "Redis 缓存", slug: "redis" }] }),
 }));
 
-const mockFeed = vi.mocked(usePublishedNotesFeed);
+const mockFeed = vi.mocked(useJournalFeed);
+
+function render(ui: ReactElement) {
+	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	return baseRender(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+}
 
 function note(overrides: Partial<PublicNote>): PublicNote {
 	return {
@@ -57,9 +73,51 @@ function note(overrides: Partial<PublicNote>): PublicNote {
 	};
 }
 
-function setFeed(overrides: { notes?: PublicNote[]; isLoading?: boolean }) {
+function progressDay(overrides: Partial<JournalProgressDay> = {}): JournalProgressDay {
+	return {
+		day: "2026-09-02",
+		project: { id: "p1", title: "violet", slug: "violet" },
+		first_at: "2026-09-01T16:24:00Z",
+		last_at: "2026-09-02T10:24:00Z",
+		commit_count: 8,
+		release_count: 1,
+		summary: "实时状态接入，发布 2.20.0",
+		commits: [
+			{
+				sha: "a1",
+				title: "feat(nowbeam): 实现实时状态接收端",
+				url: "https://github.com/x/violet/commit/a1",
+				occurred_at: "2026-09-02T01:00:00Z",
+			},
+			{
+				sha: "a2",
+				title: "Merge branch main",
+				url: "https://github.com/x/violet/commit/a2",
+				occurred_at: "2026-09-02T02:00:00Z",
+			},
+		],
+		releases: [
+			{
+				tag: "v2.20.0",
+				title: "2.20.0",
+				url: "https://github.com/x/violet/releases/tag/v2.20.0",
+				occurred_at: "2026-09-02T10:24:00Z",
+			},
+		],
+		...overrides,
+	};
+}
+
+function setFeed(overrides: {
+	notes?: PublicNote[];
+	entries?: JournalEntry[];
+	isLoading?: boolean;
+	progress?: ReturnType<typeof useJournalFeed>["progress"];
+}) {
+	const { notes = [], entries, ...rest } = overrides;
 	mockFeed.mockReturnValue({
-		notes: [],
+		entries: entries ?? notes.map((n) => ({ kind: "note", note: n })),
+		progress: null,
 		isLoading: false,
 		isError: false,
 		refetch: vi.fn(),
@@ -67,7 +125,7 @@ function setFeed(overrides: { notes?: PublicNote[]; isLoading?: boolean }) {
 		loadingMore: false,
 		loadMoreFailed: false,
 		loadMore: vi.fn(),
-		...overrides,
+		...rest,
 	});
 }
 
@@ -130,5 +188,66 @@ describe("NotesPage", () => {
 			type: "pitfall",
 			project_id: projectId,
 		});
+	});
+
+	it("进展日卡在同日手写手记之前，显示摘要、提交、版本与上海时间", () => {
+		setFeed({
+			entries: [
+				{ kind: "progress", progress: progressDay() },
+				{ kind: "note", note: note({ id: "a", title: "同日手记" }) },
+			],
+		});
+		render(<NotesPage search={{}} onSearchChange={vi.fn()} />);
+		expect(screen.getAllByRole("heading", { name: "2026年9月2日" })).toHaveLength(1);
+		const titles = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+		expect(titles).toEqual(["实时状态接入，发布 2.20.0", "同日手记"]);
+		expect(screen.getByText("00:24 – 18:24")).toBeTruthy();
+		expect(screen.getByText("8 个提交 · 1 次发布")).toBeTruthy();
+		expect(screen.getByText("feat")).toBeTruthy();
+		expect(screen.getByRole("link", { name: "实现实时状态接收端" }).getAttribute("href")).toBe(
+			"https://github.com/x/violet/commit/a1",
+		);
+		expect(screen.getByRole("link", { name: "Merge branch main" })).toBeTruthy();
+		expect(screen.getByRole("link", { name: "v2.20.0" }).getAttribute("href")).toBe(
+			"https://github.com/x/violet/releases/tag/v2.20.0",
+		);
+		expect(screen.getByRole("link", { name: "violet" }).getAttribute("href")).toBe(
+			"/projects/violet",
+		);
+	});
+
+	it("展开日卡时读取当天全部提交", async () => {
+		const day = progressDay({ release_count: 0, releases: [] });
+		mockDay.mockResolvedValue({
+			...day,
+			commits: [
+				...day.commits,
+				{ sha: "a3", title: "fix: 修复插画裁切", url: "https://x/a3", occurred_at: "" },
+			],
+		});
+		setFeed({ entries: [{ kind: "progress", progress: day }] });
+		render(<NotesPage search={{}} onSearchChange={vi.fn()} />);
+		fireEvent.click(screen.getByRole("button", { name: "另 6 个提交" }));
+		await waitFor(() =>
+			expect(screen.getByRole("link", { name: "修复插画裁切" })).toBeTruthy(),
+		);
+		expect(mockDay).toHaveBeenCalledWith("p1", "2026-09-02");
+		expect(screen.queryByRole("button", { name: /另 \d+ 个提交/ })).toBeNull();
+	});
+
+	it("切到进展时去掉标签筛选；进展为空时说明同步状态", () => {
+		const onSearchChange = vi.fn();
+		setFeed({ notes: [note({})] });
+		const { unmount } = render(
+			<NotesPage search={{ tag: "redis" }} onSearchChange={onSearchChange} />,
+		);
+		fireEvent.click(screen.getByRole("radio", { name: "进展" }));
+		expect(onSearchChange).toHaveBeenCalledWith({ type: "progress", tag: undefined });
+		unmount();
+
+		setFeed({ progress: { state: "syncing", reason: null, last_synced_at: null } });
+		render(<NotesPage search={{ type: "progress" }} onSearchChange={vi.fn()} />);
+		expect(screen.getByText("暂无仓库进展")).toBeTruthy();
+		expect(screen.getByText("仓库进展正在首次同步，稍后会补全。")).toBeTruthy();
 	});
 });
