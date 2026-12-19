@@ -37,6 +37,7 @@ import {
 	X,
 } from "lucide-react";
 import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
+import { buildShortPresetUrl, createDrawPreset } from "../api/client";
 import { BUILTIN_ARTWORK_PACKS, isVideoUrl, resolvePackCoverUrl } from "../lib/card-scenes";
 import {
 	clampParticipantCount,
@@ -48,7 +49,7 @@ import {
 	sanitizeRigConfig,
 } from "../model/engine";
 import {
-	buildPresetShareUrl,
+	copyTextToClipboard,
 	loadDrawSettings,
 	saveDrawSettings,
 	subscribeDrawSettings,
@@ -104,6 +105,10 @@ export function AdminDrawPage() {
 	const [bulkText, setBulkText] = useState("");
 	const [showBulkEditor, setShowBulkEditor] = useState(false);
 	const [copied, setCopied] = useState(false);
+	const [generatingShortUrl, setGeneratingShortUrl] = useState(false);
+	const [lastShortUrl, setLastShortUrl] = useState<string | null>(null);
+	const [shortUrlError, setShortUrlError] = useState<string | null>(null);
+	const cachedShortRef = useRef<{ signature: string; code: string } | null>(null);
 	const [cardPickerOpen, setCardPickerOpen] = useState(false);
 	const [uploadingTarget, setUploadingTarget] = useState<
 		"cover" | "cards" | "back" | "bgm" | null
@@ -317,14 +322,34 @@ export function AdminDrawPage() {
 	};
 
 	const handleCopyPresetUrl = async () => {
-		if (typeof window === "undefined") return;
-		const url = buildPresetShareUrl(window.location.origin, settings);
+		if (typeof window === "undefined" || generatingShortUrl) return;
+		setGeneratingShortUrl(true);
+		setShortUrlError(null);
 		try {
-			await navigator.clipboard.writeText(url);
-			setCopied(true);
-			window.setTimeout(() => setCopied(false), 1800);
-		} catch {
-			// 剪贴板受限时静默忽略
+			const signature = JSON.stringify(settings);
+			let code: string;
+			if (cachedShortRef.current?.signature === signature) {
+				code = cachedShortRef.current.code;
+			} else {
+				const created = await createDrawPreset(settings);
+				cachedShortRef.current = { signature, code: created.code };
+				code = created.code;
+			}
+			const shareUrl = buildShortPresetUrl(window.location.origin, code);
+			setLastShortUrl(shareUrl);
+			const ok = await copyTextToClipboard(shareUrl);
+			if (ok) {
+				setCopied(true);
+				window.setTimeout(() => setCopied(false), 1800);
+			}
+		} catch (error) {
+			setShortUrlError(
+				error instanceof Error
+					? `生成短链失败：${error.message}`
+					: "生成短链失败，请确认已登录管理员且后端服务已启动",
+			);
+		} finally {
+			setGeneratingShortUrl(false);
 		}
 	};
 
@@ -359,12 +384,14 @@ export function AdminDrawPage() {
 					<Button
 						variant="outline"
 						size="sm"
+						loading={generatingShortUrl}
+						loadingText="生成短链中..."
 						leftIcon={
 							copied ? <Check {...iconProps(14)} /> : <Copy {...iconProps(14)} />
 						}
 						onClick={handleCopyPresetUrl}
 					>
-						{copied ? "已复制预设链接" : "复制预设链接"}
+						{copied ? "已复制短链" : "复制分享短链"}
 					</Button>
 					<Button variant="primary" size="sm" asChild>
 						<a href="/draw" target="_blank" rel="noreferrer">
@@ -376,6 +403,26 @@ export function AdminDrawPage() {
 			}
 		>
 			<div className="mx-auto flex w-full max-w-4xl flex-col gap-6 pb-8">
+				{shortUrlError ? (
+					<p className="rounded-xl border border-destructive/30 bg-destructive/8 px-4 py-2.5 text-destructive text-xs">
+						{shortUrlError}
+					</p>
+				) : null}
+				{lastShortUrl ? (
+					<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/80 bg-muted/35 px-4 py-2.5 text-xs">
+						<span className="truncate font-mono text-foreground">{lastShortUrl}</span>
+						<Button
+							variant="ghost"
+							size="sm"
+							leftIcon={
+								copied ? <Check {...iconProps(14)} /> : <Copy {...iconProps(14)} />
+							}
+							onClick={handleCopyPresetUrl}
+						>
+							{copied ? "已复制" : "再次复制"}
+						</Button>
+					</div>
+				) : null}
 				{/* 卡片一：玩法、视觉风格与人数 */}
 				<section className="flex flex-col gap-5 rounded-2xl border border-border/80 bg-card p-5">
 					<div className="flex flex-wrap items-center justify-between gap-2">

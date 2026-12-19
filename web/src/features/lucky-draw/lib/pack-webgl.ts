@@ -1249,6 +1249,8 @@ export interface PackWebGLController {
 	dispose: () => void;
 }
 
+const coverImageCache = new Map<string, HTMLImageElement>();
+
 export function createPackWebGLController(
 	canvas: HTMLCanvasElement,
 	callbacks: PackWebGLCallbacks,
@@ -1834,10 +1836,12 @@ export function createPackWebGLController(
 
 	let disposed = false;
 	let rafId = 0;
-	let lastTime = performance.now();
+	const createdAt = performance.now();
+	let lastTime = createdAt;
 	let currentCoverUrl = "";
 	let currentSublabel = "";
 	let loadedCoverImg: HTMLImageElement | null = null;
+	let coverReady = false;
 
 	const disposeDeckSlots = () => {
 		for (const slot of deckSlots) {
@@ -1866,18 +1870,42 @@ export function createPackWebGLController(
 		const subChanged = sublabel !== currentSublabel;
 		currentSublabel = sublabel;
 
-		if (coverUrl && coverUrl !== currentCoverUrl) {
+		if (!coverUrl) {
+			coverReady = true;
+			if (subChanged) refreshCoverTexture();
+			return;
+		}
+
+		if (coverUrl !== currentCoverUrl) {
 			currentCoverUrl = coverUrl;
+			const cached = coverImageCache.get(coverUrl);
+			if (cached?.complete && cached.naturalWidth > 0) {
+				loadedCoverImg = cached;
+				coverReady = true;
+				refreshCoverTexture();
+				return;
+			}
 			const img = new Image();
 			if (/^https?:\/\//i.test(coverUrl) && !coverUrl.startsWith(window.location.origin)) {
 				img.crossOrigin = "anonymous";
 			}
-			img.onload = () => {
+			const applyLoaded = () => {
 				if (disposed || coverUrl !== currentCoverUrl) return;
+				coverImageCache.set(coverUrl, img);
 				loadedCoverImg = img;
+				coverReady = true;
+				refreshCoverTexture();
+			};
+			img.onload = applyLoaded;
+			img.onerror = () => {
+				if (disposed || coverUrl !== currentCoverUrl) return;
+				coverReady = true;
 				refreshCoverTexture();
 			};
 			img.src = coverUrl;
+			if (img.complete && img.naturalWidth > 0) {
+				applyLoaded();
+			}
 		} else if (subChanged) {
 			refreshCoverTexture();
 		}
@@ -2136,6 +2164,12 @@ export function createPackWebGLController(
 		gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 		gl.clearColor(0, 0, 0, 0);
 		gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+		// 封面图首次冷加载期间短暂跳过绘制（上限 350ms），避免先闪出一帧无图空袋再突变为封面图
+		if (!coverReady && now - createdAt < 350) {
+			rafId = window.requestAnimationFrame(renderFrame);
+			return;
+		}
 
 		// A) 地面柔和椭圆投影
 		// biome-ignore lint/correctness/useHookAtTopLevel: WebGL2RenderingContext.useProgram 不是 React Hook

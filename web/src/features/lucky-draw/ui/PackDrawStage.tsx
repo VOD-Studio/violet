@@ -189,13 +189,18 @@ export function PackDrawStage({
 	}, []);
 
 	const structureKey = `${mode}:${participants.length}`;
+	const prevStructureKeyRef = useRef(structureKey);
 	useEffect(() => {
-		if (!structureKey) return;
+		if (prevStructureKeyRef.current === structureKey) return;
+		prevStructureKeyRef.current = structureKey;
 		resetStageLocal();
 	}, [resetStageLocal, structureKey]);
 
+	const prevSingleHistoryLenRef = useRef(singleHistory.length);
 	useEffect(() => {
-		if (mode === "single" && singleHistory.length === 0 && packBeat === "sealed") {
+		const prev = prevSingleHistoryLenRef.current;
+		prevSingleHistoryLenRef.current = singleHistory.length;
+		if (prev > 0 && mode === "single" && singleHistory.length === 0 && packBeat === "sealed") {
 			setRevealedCard(null);
 			setActionSignal(0);
 			setDeckNextSignal(0);
@@ -203,8 +208,16 @@ export function PackDrawStage({
 		}
 	}, [mode, packBeat, singleHistory.length]);
 
+	const prevPairingRevealedLenRef = useRef(pairingRevealed.length);
 	useEffect(() => {
-		if (mode === "pairing" && pairingRevealed.length === 0 && packBeat === "sealed") {
+		const prev = prevPairingRevealedLenRef.current;
+		prevPairingRevealedLenRef.current = pairingRevealed.length;
+		if (
+			prev > 0 &&
+			mode === "pairing" &&
+			pairingRevealed.length === 0 &&
+			packBeat === "sealed"
+		) {
 			setRevealedCard(null);
 			setShowPairingSummary(false);
 			setActionSignal(0);
@@ -213,8 +226,11 @@ export function PackDrawStage({
 		}
 	}, [mode, packBeat, pairingRevealed.length]);
 
+	const prevFlipDoneSizeRef = useRef(flipDoneIds.size);
 	useEffect(() => {
-		if (mode === "flip" && flipDoneIds.size === 0 && packBeat === "sealed") {
+		const prev = prevFlipDoneSizeRef.current;
+		prevFlipDoneSizeRef.current = flipDoneIds.size;
+		if (prev > 0 && mode === "flip" && flipDoneIds.size === 0 && packBeat === "sealed") {
 			setRevealedCard(null);
 			setActionSignal(0);
 			setDeckNextSignal(0);
@@ -338,6 +354,7 @@ export function PackDrawStage({
 		selectedSlotIndex ?? "",
 		rig.enabled ? "1" : "0",
 		rig.singleTargetId,
+		rig.singleTrigger,
 		rig.singleTriggerRound,
 		rig.flipPersonId,
 		rig.flipLotId,
@@ -714,7 +731,9 @@ export function PackDrawStage({
 					) : (
 						<motion.div
 							key={`${mode}-${packInstanceKey}-${selectedDrawerId ?? ""}-${selectedSlotIndex ?? ""}`}
-							initial={{ opacity: 0, y: 8, scale: 0.97 }}
+							initial={
+								packInstanceKey === 0 ? false : { opacity: 0, y: 8, scale: 0.97 }
+							}
 							animate={{ opacity: 1, y: 0, scale: 1 }}
 							transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
 							className="flex h-full w-full items-center justify-center"

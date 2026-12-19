@@ -22,6 +22,51 @@ const VALID_MODES = new Set<DrawMode>(["single", "pairing", "flip"]);
 const VALID_STYLES = new Set<DrawStyle>(["minimal", "pack"]);
 const VALID_FLOWS = new Set<DrawFlow>(["auto", "manual"]);
 const VALID_ARTWORK_PACKS = new Set<ArtworkPackId>(["ai-girls", "cyber-world"]);
+const SHORT_CODE_PATTERN = /^[a-zA-Z0-9]{4,16}$/;
+
+/** 将任意不完整/外部加载的抽签配置快照规整为合法的 DrawSettings。 */
+export function normalizeDrawSettings(
+	parsed: Partial<DrawSettings> | null | undefined,
+	fallback: DrawSettings = createDefaultSettings(),
+): DrawSettings {
+	if (!parsed || typeof parsed !== "object") {
+		return fallback;
+	}
+	const participants = normalizeParticipants(parsed.participants);
+	const lots = normalizeLots(parsed.lots, participants.length);
+	const mode = parsed.mode && VALID_MODES.has(parsed.mode) ? parsed.mode : fallback.mode;
+	const style = parsed.style && VALID_STYLES.has(parsed.style) ? parsed.style : fallback.style;
+	const drawFlow =
+		parsed.drawFlow && VALID_FLOWS.has(parsed.drawFlow) ? parsed.drawFlow : fallback.drawFlow;
+	const artworkPack =
+		parsed.artworkPack && VALID_ARTWORK_PACKS.has(parsed.artworkPack)
+			? parsed.artworkPack
+			: fallback.artworkPack;
+	const packCoverUrl = typeof parsed.packCoverUrl === "string" ? parsed.packCoverUrl.trim() : "";
+	const customArtworks = Array.isArray(parsed.customArtworks)
+		? parsed.customArtworks
+				.filter((item): item is string => typeof item === "string")
+				.map((item) => item.trim())
+				.filter(Boolean)
+		: [];
+	const defaultBackMediaUrl =
+		typeof parsed.defaultBackMediaUrl === "string" ? parsed.defaultBackMediaUrl.trim() : "";
+	const bgmUrl = typeof parsed.bgmUrl === "string" ? parsed.bgmUrl.trim() : "";
+	return {
+		mode,
+		style,
+		drawFlow,
+		artworkPack,
+		packCoverUrl,
+		customArtworks,
+		defaultBackMediaUrl,
+		bgmUrl,
+		allowRepeatSingle: parsed.allowRepeatSingle ?? fallback.allowRepeatSingle,
+		participants,
+		lots,
+		rig: sanitizeRigConfig(parsed.rig, participants, lots),
+	};
+}
 
 /** 从 localStorage 读取并规整抽签配置。 */
 export function loadDrawSettings(): DrawSettings {
@@ -31,44 +76,7 @@ export function loadDrawSettings(): DrawSettings {
 		const raw = window.localStorage.getItem(STORAGE_KEY);
 		if (!raw) return fallback;
 		const parsed = JSON.parse(raw) as Partial<DrawSettings>;
-		const participants = normalizeParticipants(parsed.participants);
-		const lots = normalizeLots(parsed.lots, participants.length);
-		const mode = parsed.mode && VALID_MODES.has(parsed.mode) ? parsed.mode : fallback.mode;
-		const style =
-			parsed.style && VALID_STYLES.has(parsed.style) ? parsed.style : fallback.style;
-		const drawFlow =
-			parsed.drawFlow && VALID_FLOWS.has(parsed.drawFlow)
-				? parsed.drawFlow
-				: fallback.drawFlow;
-		const artworkPack =
-			parsed.artworkPack && VALID_ARTWORK_PACKS.has(parsed.artworkPack)
-				? parsed.artworkPack
-				: fallback.artworkPack;
-		const packCoverUrl =
-			typeof parsed.packCoverUrl === "string" ? parsed.packCoverUrl.trim() : "";
-		const customArtworks = Array.isArray(parsed.customArtworks)
-			? parsed.customArtworks
-					.filter((item): item is string => typeof item === "string")
-					.map((item) => item.trim())
-					.filter(Boolean)
-			: [];
-		const defaultBackMediaUrl =
-			typeof parsed.defaultBackMediaUrl === "string" ? parsed.defaultBackMediaUrl.trim() : "";
-		const bgmUrl = typeof parsed.bgmUrl === "string" ? parsed.bgmUrl.trim() : "";
-		return {
-			mode,
-			style,
-			drawFlow,
-			artworkPack,
-			packCoverUrl,
-			customArtworks,
-			defaultBackMediaUrl,
-			bgmUrl,
-			allowRepeatSingle: parsed.allowRepeatSingle ?? fallback.allowRepeatSingle,
-			participants,
-			lots,
-			rig: sanitizeRigConfig(parsed.rig, participants, lots),
-		};
+		return normalizeDrawSettings(parsed, fallback);
 	} catch {
 		return fallback;
 	}
@@ -120,6 +128,28 @@ export function subscribeDrawSettings(onChange: (next: DrawSettings) => void): (
 	};
 }
 
+/** 从当前路由路径或查询参数提取服务端短链码（支持 `/draw/{code}` 与 `/draw?s={code}`）。 */
+export function resolveShortCodeFromLocation(
+	pathname: string,
+	search: string,
+	routeCode?: string,
+): string | null {
+	const fromProp = routeCode?.trim();
+	if (fromProp && SHORT_CODE_PATTERN.test(fromProp)) {
+		return fromProp.toLowerCase();
+	}
+	const pathMatch = pathname.match(/^\/draw\/([a-zA-Z0-9]{4,16})\/?$/);
+	if (pathMatch?.[1]) {
+		return pathMatch[1].toLowerCase();
+	}
+	const params = new URLSearchParams(search);
+	const fromQuery = params.get("s")?.trim();
+	if (fromQuery && SHORT_CODE_PATTERN.test(fromQuery)) {
+		return fromQuery.toLowerCase();
+	}
+	return null;
+}
+
 /** 按姓名、ID 或 1-based 序号解析参与成员 ID。 */
 function matchParticipantId(
 	token: string | null,
@@ -139,10 +169,40 @@ function matchParticipantId(
 	return null;
 }
 
+/** UTF-8 安全 Base64URL 编码，用于离线降级时隐藏明文规则参数。 */
+function encodeOpaquePayload(settings: DrawSettings): string {
+	const bytes = new TextEncoder().encode(JSON.stringify(settings));
+	let binary = "";
+	for (const byte of bytes) {
+		binary += String.fromCharCode(byte);
+	}
+	return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+/** 解码离线降级短码（`?d=<base64url>`），非法输入返回 null。 */
+function decodeOpaquePayload(token: string): Partial<DrawSettings> | null {
+	try {
+		const padded = token.replace(/-/g, "+").replace(/_/g, "/");
+		const mod = padded.length % 4;
+		const normalized = mod === 0 ? padded : `${padded}${"=".repeat(4 - mod)}`;
+		const binary = atob(normalized);
+		const bytes = new Uint8Array(binary.length);
+		for (let i = 0; i < binary.length; i++) {
+			bytes[i] = binary.charCodeAt(i);
+		}
+		const parsed = JSON.parse(new TextDecoder().decode(bytes)) as unknown;
+		if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+			return null;
+		}
+		return parsed as Partial<DrawSettings>;
+	} catch {
+		return null;
+	}
+}
+
 /**
- * 解析 URL 查询参数并叠加到基础配置中，便于跨设备悄悄预设人数、名单与必中规则。
+ * 解析 URL 查询参数并叠加到基础配置中，兼容离线不透明令牌 `?d=` 与传统明文查询参数。
  *
- * 支持参数：`mode`、`count`、`names`、`lots`、`target`、`from`、`to`、`person`、`lot`、`rig`（0/1）。
  * 返回 `applied: true` 时调用方应立即使用 `history.replaceState` 擦除地址栏参数避免暴露。
  */
 export function applyUrlPreset(
@@ -150,6 +210,17 @@ export function applyUrlPreset(
 	search: string,
 ): { settings: DrawSettings; applied: boolean } {
 	const params = new URLSearchParams(search);
+	const opaqueToken = params.get("d")?.trim();
+	if (opaqueToken) {
+		const decoded = decodeOpaquePayload(opaqueToken);
+		if (decoded) {
+			return {
+				applied: true,
+				settings: normalizeDrawSettings(decoded, base),
+			};
+		}
+	}
+
 	const relevantKeys = [
 		"mode",
 		"style",
@@ -160,6 +231,9 @@ export function applyUrlPreset(
 		"names",
 		"lots",
 		"target",
+		"trigger",
+		"round",
+		"repeat",
 		"from",
 		"to",
 		"person",
@@ -229,6 +303,13 @@ export function applyUrlPreset(
 		rawPack && VALID_ARTWORK_PACKS.has(rawPack) ? rawPack : base.artworkPack;
 	const coverParam = params.get("cover");
 	const packCoverUrl = coverParam !== null ? coverParam.trim() : base.packCoverUrl;
+	const repeatParam = params.get("repeat");
+	const allowRepeatSingle =
+		repeatParam === "0" || repeatParam === "false"
+			? false
+			: repeatParam === "1" || repeatParam === "true"
+				? true
+				: base.allowRepeatSingle;
 
 	const nextRig: Partial<RigConfig> = { ...base.rig };
 	let impliedRigEnable = false;
@@ -238,6 +319,21 @@ export function applyUrlPreset(
 		nextRig.singleTargetId = targetId;
 		impliedRigEnable = true;
 		if (!rawMode) mode = "single";
+	}
+
+	const triggerParam = params.get("trigger");
+	if (triggerParam === "round" || triggerParam === "always") {
+		nextRig.singleTrigger = triggerParam;
+	}
+	const roundParam = params.get("round");
+	if (roundParam) {
+		const parsedRound = Number(roundParam);
+		if (Number.isInteger(parsedRound) && parsedRound >= 1) {
+			nextRig.singleTriggerRound = parsedRound;
+			if (!triggerParam) {
+				nextRig.singleTrigger = "round";
+			}
+		}
 	}
 
 	const fromId = matchParticipantId(params.get("from"), participants);
@@ -286,6 +382,7 @@ export function applyUrlPreset(
 			drawFlow,
 			artworkPack,
 			packCoverUrl,
+			allowRepeatSingle,
 			participants,
 			lots,
 			rig: sanitizeRigConfig(nextRig, participants, lots),
@@ -293,43 +390,41 @@ export function applyUrlPreset(
 	};
 }
 
-/** 生成用于跨设备悄悄提前配置的预设链接（包含当前人数、名单、签文、模式与暗箱规则）。 */
+/**
+ * 离线兜底分享链接：使用不透明 Base64URL 载荷 `?d=...` 完整保留触发轮次与全部素材配置，
+ * 避免在地址中暴露任何明文规则字段（在线环境优先使用服务端短链 `/draw/{code}`）。
+ */
 export function buildPresetShareUrl(origin: string, settings: DrawSettings): string {
 	const url = new URL("/draw", origin);
-	url.searchParams.set("mode", settings.mode);
-	url.searchParams.set("style", settings.style);
-	url.searchParams.set("flow", settings.drawFlow);
-	url.searchParams.set("pack", settings.artworkPack);
-	if (settings.packCoverUrl) {
-		url.searchParams.set("cover", settings.packCoverUrl);
-	}
-	url.searchParams.set("count", String(settings.participants.length));
-	url.searchParams.set("names", settings.participants.map((p) => p.name).join(","));
-	if (settings.mode === "flip") {
-		url.searchParams.set("lots", settings.lots.map((l) => l.label).join(","));
-	}
-	if (!settings.rig.enabled) {
-		url.searchParams.set("rig", "0");
-		return url.toString();
-	}
-	url.searchParams.set("rig", "1");
-	if (settings.mode === "single") {
-		const idx = settings.participants.findIndex((p) => p.id === settings.rig.singleTargetId);
-		if (idx >= 0) url.searchParams.set("target", String(idx + 1));
-	} else if (settings.mode === "pairing") {
-		const fromIdx = settings.participants.findIndex((p) => p.id === settings.rig.pairFromId);
-		const toIdx = settings.participants.findIndex((p) => p.id === settings.rig.pairToId);
-		if (fromIdx >= 0 && toIdx >= 0) {
-			url.searchParams.set("from", String(fromIdx + 1));
-			url.searchParams.set("to", String(toIdx + 1));
-		}
-	} else if (settings.mode === "flip") {
-		const personIdx = settings.participants.findIndex(
-			(p) => p.id === settings.rig.flipPersonId,
-		);
-		const lotIdx = settings.lots.findIndex((l) => l.id === settings.rig.flipLotId);
-		if (personIdx >= 0) url.searchParams.set("person", String(personIdx + 1));
-		if (lotIdx >= 0) url.searchParams.set("lot", String(lotIdx + 1));
-	}
+	url.searchParams.set("d", encodeOpaquePayload(settings));
 	return url.toString();
+}
+
+/** 兼容移动端/微信 WebView 的剪贴板复制辅助。 */
+export async function copyTextToClipboard(text: string): Promise<boolean> {
+	if (typeof window === "undefined") return false;
+	if (navigator.clipboard?.writeText) {
+		try {
+			await navigator.clipboard.writeText(text);
+			return true;
+		} catch {
+			// 异步请求后部分移动端浏览器可能拦截 Clipboard API，回退到 textarea 选中复制
+		}
+	}
+	try {
+		const textarea = document.createElement("textarea");
+		textarea.value = text;
+		textarea.setAttribute("readonly", "");
+		textarea.style.position = "fixed";
+		textarea.style.opacity = "0";
+		textarea.style.pointerEvents = "none";
+		document.body.appendChild(textarea);
+		textarea.focus();
+		textarea.select();
+		const copied = document.execCommand("copy");
+		document.body.removeChild(textarea);
+		return copied;
+	} catch {
+		return false;
+	}
 }
