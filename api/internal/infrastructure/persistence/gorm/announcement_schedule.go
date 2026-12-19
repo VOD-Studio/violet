@@ -40,7 +40,8 @@ func (r *AnnouncementRepository) keywordScope(ctx context.Context, keyword strin
 	query := r.db.WithContext(ctx).Model(&model.Announcement{})
 	if keyword != "" {
 		like := "%" + likeEscaper.Replace(keyword) + "%"
-		query = query.Where("(LOWER(title) LIKE LOWER(?) ESCAPE '\\' OR LOWER(content) LIKE LOWER(?) ESCAPE '\\')", like, like)
+		// 文章型公告的正文在 content_md，content 为空；两种格式都要能按正文搜到。
+		query = query.Where("(LOWER(title) LIKE LOWER(?) ESCAPE '\\' OR LOWER(content) LIKE LOWER(?) ESCAPE '\\' OR LOWER(COALESCE(content_md, '')) LIKE LOWER(?) ESCAPE '\\')", like, like, like)
 	}
 	return query
 }

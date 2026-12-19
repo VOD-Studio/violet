@@ -61,6 +61,14 @@ func TestAnnouncementRepositoryIntegration_ScheduleState(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, announcement.StateCounts{All: 2, Live: 1, Inactive: 1}, counts)
 
+	// 文章型公告正文只在 content_md，关键字同样要能搜到并计数。
+	article := model.Announcement{Title: "长公告", Content: "", ContentMD: "维护窗口说明", ContentHTML: "<p>维护窗口说明</p>", IsActive: true, Type: "info", Display: "article"}
+	require.NoError(t, db.Create(&article).Error)
+	assert.Equal(t, []string{"长公告"}, titles(announcement.StateLive, "维护窗口"))
+	counts, err = repo.CountByState(ctx, "维护窗口", now)
+	require.NoError(t, err)
+	assert.Equal(t, announcement.StateCounts{All: 1, Live: 1}, counts)
+
 	active, err := repo.FindActive(ctx)
 	require.NoError(t, err)
 	assert.NotEmpty(t, active, "前台生效规则未受影响")
