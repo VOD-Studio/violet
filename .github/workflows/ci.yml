@@ -677,7 +677,15 @@ jobs:
   release-evidence:
     name: Release evidence
     needs: [changes, runner, gate, backend-image, web-image]
-    if: needs.changes.outputs.publish_images == 'true'
+    # gate 通过 always() 汇总可能被 release-bump 跳过的上游 job；此处显式用 !cancelled() + 逐项核对直系结果，
+    # 避免 GitHub Actions 隐式 success() 因传递祖先 skipped 而误跳过 Release evidence。
+    if: >-
+      ${{ !cancelled() &&
+      needs.changes.outputs.publish_images == 'true' &&
+      needs.runner.result == 'success' &&
+      needs.gate.result == 'success' &&
+      needs.backend-image.result == 'success' &&
+      needs.web-image.result == 'success' }}
     runs-on: ${{ fromJSON(needs.runner.outputs.labels) }}
     timeout-minutes: 10
     permissions:
