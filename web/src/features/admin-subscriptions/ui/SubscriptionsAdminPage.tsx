@@ -187,9 +187,8 @@ export function SubscriptionsAdminPage({ filter, onFilterChange }: Subscriptions
 							>
 								打开最新草稿
 							</Link>
-						) : (
-							<div className="text-muted-foreground">{mode}</div>
-						)}
+						) : null}
+						<div className="text-muted-foreground">{mode}</div>
 					</div>
 				);
 			},

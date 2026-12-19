@@ -56,13 +56,14 @@ func (r *SubscriptionImportStats) ImportStats(ctx context.Context, ids []domains
 		GROUP BY e.subscription_id`, keys).Scan(&counts).Error; err != nil {
 		return nil, domainshared.Internal("统计订阅导入文章失败", err)
 	}
+	// 最新草稿按文章创建时间排序：条目可能先登记、重试后才导入成功，登记时间不代表导入时间。
 	var latest []latestDraftRow
 	if err := r.db.WithContext(ctx).Raw(`
-		SELECT DISTINCT ON (e.subscription_id) e.subscription_id, p.id AS post_id, p.title, e.created_at
+		SELECT DISTINCT ON (e.subscription_id) e.subscription_id, p.id AS post_id, p.title, p.created_at
 		FROM subscription_entries e
 		JOIN posts p ON p.id = e.post_id AND p.deleted_at IS NULL AND p.status = 'draft'
 		WHERE e.subscription_id IN ?
-		ORDER BY e.subscription_id, e.created_at DESC, e.id DESC`, keys).Scan(&latest).Error; err != nil {
+		ORDER BY e.subscription_id, p.created_at DESC, p.id DESC`, keys).Scan(&latest).Error; err != nil {
 		return nil, domainshared.Internal("查询订阅最新草稿失败", err)
 	}
 	for _, row := range counts {

@@ -148,6 +148,7 @@ describe("SubscriptionsAdminPage", () => {
 		expect(screen.getByRole("link", { name: "打开最新草稿" }).getAttribute("href")).toBe(
 			"/admin/posts/post-9",
 		);
+		expect(screen.getByText("导入为草稿"), "有最新草稿时仍显示导入方式").toBeTruthy();
 		expect(screen.getByRole("radio", { name: "出错 1" })).toBeTruthy();
 	});
 
