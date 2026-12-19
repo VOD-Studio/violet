@@ -104,7 +104,8 @@ export function EmojiGroupFormDialog({
 			is_enabled: data.is_enabled,
 			type: data.type,
 			meta: {
-				size: data.metaSize,
+				// 编辑时大小只在表情包详情里改，那里会把新大小同步到组内每个表情；这里原样保留。
+				size: editingGroup ? editingGroup.meta?.size : data.metaSize,
 				type: editingGroup?.meta?.type || undefined,
 				combinable: data.type === 2 && data.metaCombinable ? true : undefined,
 			},
@@ -230,31 +231,40 @@ export function EmojiGroupFormDialog({
 						/>
 					</div>
 
-					<div className="space-y-2">
-						<Label htmlFor="group-size">表情大小</Label>
-						<Controller
-							control={control}
-							name="metaSize"
-							render={({ field }) => (
-								<Select
-									value={String(field.value)}
-									onValueChange={(v) => field.onChange(Number(v))}
-								>
-									<SelectTrigger
-										id="group-size"
-										className="w-full"
-										onPointerDown={(e) => e.stopPropagation()}
+					{editingGroup ? (
+						<div className="space-y-2">
+							<p className="text-sm font-medium">表情大小</p>
+							<p className="text-muted-foreground text-xs">
+								在表情包详情里调整，会同时改到组内每个表情。
+							</p>
+						</div>
+					) : (
+						<div className="space-y-2">
+							<Label htmlFor="group-size">表情大小</Label>
+							<Controller
+								control={control}
+								name="metaSize"
+								render={({ field }) => (
+									<Select
+										value={String(field.value)}
+										onValueChange={(v) => field.onChange(Number(v))}
 									>
-										<SelectValue placeholder="选择大小" />
-									</SelectTrigger>
-									<SelectContent>
-										<SelectItem value="1">小（1）</SelectItem>
-										<SelectItem value="2">大（2）</SelectItem>
-									</SelectContent>
-								</Select>
-							)}
-						/>
-					</div>
+										<SelectTrigger
+											id="group-size"
+											className="w-full"
+											onPointerDown={(e) => e.stopPropagation()}
+										>
+											<SelectValue placeholder="选择大小" />
+										</SelectTrigger>
+										<SelectContent>
+											<SelectItem value="1">小（1）</SelectItem>
+											<SelectItem value="2">大（2）</SelectItem>
+										</SelectContent>
+									</Select>
+								)}
+							/>
+						</div>
+					)}
 				</div>
 
 				<div className="space-y-2">
