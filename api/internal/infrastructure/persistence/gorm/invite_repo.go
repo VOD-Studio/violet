@@ -164,14 +164,24 @@ func (r *InviteRepository) Redeem(ctx context.Context, id, userID shared.ID, now
 		inv := row.toDomain()
 		// 同一账号重试核销（如验证邮箱时激活失败后重来）直接视为成功，不重复计数；
 		// 此时邀请即使已过期或用完，也是这个账号自己用掉的。
-		var already int64
-		if err := tx.Model(&inviteRedemptionRow{}).
-			Where("invite_id = ? AND user_id = ?", row.ID, userID.UUID()).Count(&already).Error; err != nil {
-			return shared.Internal("读取邀请注册记录失败", err)
-		}
-		if already > 0 {
-			redeemed = inv
+		// 账号已经核销过另一条邀请（核销后、激活前重新注册换了邀请）时，以真正用掉的那条为准，
+		// 否则 user_id 唯一约束会让重试永远失败、账号卡在待验证。
+		var prior inviteRedemptionRow
+		err = tx.Where("user_id = ?", userID.UUID()).Take(&prior).Error
+		if err == nil {
+			if prior.InviteID == row.ID {
+				redeemed = inv
+				return nil
+			}
+			var used inviteRow
+			if err := tx.Take(&used, "id = ?", prior.InviteID).Error; err != nil {
+				return shared.Internal("读取已核销的邀请失败", err)
+			}
+			redeemed = used.toDomain()
 			return nil
+		}
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return shared.Internal("读取邀请注册记录失败", err)
 		}
 		if err := inv.RedeemError(now); err != nil {
 			return err

@@ -191,3 +191,30 @@ func TestInviteIntegration_ReleaseReturnsUse(t *testing.T) {
 	_, err = repo.Redeem(ctx, id, other, time.Now())
 	require.NoError(t, err, "退回的次数可以给下一个账号用")
 }
+
+// 账号已核销过一条邀请后再拿另一条重试（核销后、激活前换了邀请），以真正用掉的那条为准，不会卡住也不多扣次数。
+func TestInviteIntegration_RedeemKeepsPriorRedemption(t *testing.T) {
+	db := setupIntegrationDB(t)
+	ctx := context.Background()
+	owner := preseedAuthor(t, db)
+	account := preseedAuthor(t, db)
+	invites := appinvite.NewService(NewInviteRepository(db), inviteOnlySettings{}, nil)
+	one := 1
+	adminCtx := context.WithValue(ctx, middleware.UserIDKey, owner.String())
+	first, err := invites.Create(adminCtx, appinvite.CreateInput{Role: "author", MaxUses: &one})
+	require.NoError(t, err)
+	second, err := invites.Create(adminCtx, appinvite.CreateInput{Role: "user", MaxUses: &one})
+	require.NoError(t, err)
+	repo := NewInviteRepository(db)
+	firstID, secondID := shared.MustParseID(first.ID), shared.MustParseID(second.ID)
+
+	_, err = repo.Redeem(ctx, firstID, account, time.Now())
+	require.NoError(t, err)
+	got, err := repo.Redeem(ctx, secondID, account, time.Now())
+	require.NoError(t, err)
+	assert.Equal(t, firstID, got.ID, "以已经用掉的邀请为准")
+	assert.Equal(t, user.Role("author"), got.Role)
+	untouched, err := repo.FindByID(ctx, secondID)
+	require.NoError(t, err)
+	assert.Equal(t, 0, untouched.UsedCount, "换来的邀请不被扣减")
+}
