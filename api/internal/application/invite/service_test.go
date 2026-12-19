@@ -19,6 +19,8 @@ import (
 type memRepo struct {
 	byHash map[string]*domaininvite.Invite
 	byID   map[string]*domaininvite.Invite
+	// redeemedBy 已核销过的账号，模拟仓储对同一账号重试的幂等处理
+	redeemedBy map[string]bool
 }
 
 func newMemRepo() *memRepo {
@@ -55,13 +57,20 @@ func (m *memRepo) Revoke(_ context.Context, id shared.ID, at time.Time) (bool, e
 	inv.RevokedAt = &at
 	return true, nil
 }
-func (m *memRepo) Redeem(_ context.Context, id, _ shared.ID, now time.Time) (*domaininvite.Invite, error) {
+func (m *memRepo) Redeem(_ context.Context, id, userID shared.ID, now time.Time) (*domaininvite.Invite, bool, error) {
 	inv := m.byID[id.String()]
+	if m.redeemedBy == nil {
+		m.redeemedBy = map[string]bool{}
+	}
+	if m.redeemedBy[userID.String()] {
+		return inv, false, nil
+	}
 	if err := inv.RedeemError(now); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	inv.UsedCount++
-	return inv, nil
+	m.redeemedBy[userID.String()] = true
+	return inv, true, nil
 }
 func (m *memRepo) Release(_ context.Context, id, _ shared.ID) error {
 	if inv := m.byID[id.String()]; inv != nil && inv.UsedCount > 0 {
@@ -140,4 +149,26 @@ func TestCreateAdmitRedeemAndRevoke(t *testing.T) {
 		kinds = append(kinds, ev.EventName())
 	}
 	assert.Equal(t, []string{"invite.created", "invite.redeemed", "invite.revoked"}, kinds)
+}
+
+func TestRedeemRetryPublishesOnce(t *testing.T) {
+	repo, bus := newMemRepo(), &captureBus{}
+	svc := NewService(repo, fixedSettings{inviteOnly: true}, bus)
+	created, err := svc.Create(operatorCtx(), CreateInput{Role: "author"})
+	require.NoError(t, err)
+	id := shared.MustParseID(created.ID)
+	account := shared.NewID()
+
+	_, err = svc.Redeem(context.Background(), id, account)
+	require.NoError(t, err)
+	_, err = svc.Redeem(context.Background(), id, account)
+	require.NoError(t, err, "同一账号重试核销照常成功")
+
+	redeemed := 0
+	for _, ev := range bus.events {
+		if ev.EventName() == "invite.redeemed" {
+			redeemed++
+		}
+	}
+	assert.Equal(t, 1, redeemed, "重试不重复写核销审计")
 }

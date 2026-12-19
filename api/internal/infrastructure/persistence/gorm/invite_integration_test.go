@@ -116,12 +116,13 @@ func TestInviteIntegration_RegisterVerifyAndExhaust(t *testing.T) {
 	})
 	assert.ErrorIs(t, err, domaininvite.ErrExhausted)
 
-	_, err = NewInviteRepository(db).Redeem(ctx, shared.MustParseID(created.ID), owner, time.Now())
+	_, _, err = NewInviteRepository(db).Redeem(ctx, shared.MustParseID(created.ID), owner, time.Now())
 	assert.ErrorIs(t, err, domaininvite.ErrExhausted, "仓储层同样按次数上限拒绝")
 
 	// 同一账号重试核销视为成功，不重复计数，即使邀请已用完。
-	again, err := NewInviteRepository(db).Redeem(ctx, shared.MustParseID(created.ID), u.GetID(), time.Now())
+	again, createdNow, err := NewInviteRepository(db).Redeem(ctx, shared.MustParseID(created.ID), u.GetID(), time.Now())
 	require.NoError(t, err)
+	assert.False(t, createdNow, "重试不算新的一次核销")
 	assert.Equal(t, user.RoleAuthor, again.Role)
 	inv, err = NewInviteRepository(db).FindByID(ctx, shared.MustParseID(created.ID))
 	require.NoError(t, err)
@@ -176,8 +177,9 @@ func TestInviteIntegration_ReleaseReturnsUse(t *testing.T) {
 	repo := NewInviteRepository(db)
 	id := shared.MustParseID(created.ID)
 
-	_, err = repo.Redeem(ctx, id, owner, time.Now())
+	_, createdNow, err := repo.Redeem(ctx, id, owner, time.Now())
 	require.NoError(t, err)
+	assert.True(t, createdNow, "首次核销")
 	require.NoError(t, repo.Release(ctx, id, owner))
 	inv, err := repo.FindByID(ctx, id)
 	require.NoError(t, err)
@@ -188,7 +190,7 @@ func TestInviteIntegration_ReleaseReturnsUse(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 0, inv.UsedCount, "没有登记时不再扣减")
 
-	_, err = repo.Redeem(ctx, id, other, time.Now())
+	_, _, err = repo.Redeem(ctx, id, other, time.Now())
 	require.NoError(t, err, "退回的次数可以给下一个账号用")
 }
 
@@ -208,10 +210,11 @@ func TestInviteIntegration_RedeemKeepsPriorRedemption(t *testing.T) {
 	repo := NewInviteRepository(db)
 	firstID, secondID := shared.MustParseID(first.ID), shared.MustParseID(second.ID)
 
-	_, err = repo.Redeem(ctx, firstID, account, time.Now())
+	_, _, err = repo.Redeem(ctx, firstID, account, time.Now())
 	require.NoError(t, err)
-	got, err := repo.Redeem(ctx, secondID, account, time.Now())
+	got, createdNow, err := repo.Redeem(ctx, secondID, account, time.Now())
 	require.NoError(t, err)
+	assert.False(t, createdNow, "沿用已有核销，不新增使用")
 	assert.Equal(t, firstID, got.ID, "以已经用掉的邀请为准")
 	assert.Equal(t, user.Role("author"), got.Role)
 	untouched, err := repo.FindByID(ctx, secondID)

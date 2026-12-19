@@ -150,8 +150,9 @@ func (r *InviteRepository) Revoke(ctx context.Context, id shared.ID, at time.Tim
 }
 
 // Redeem 锁住邀请行再判定，避免并发注册超出次数上限。
-func (r *InviteRepository) Redeem(ctx context.Context, id, userID shared.ID, now time.Time) (*domaininvite.Invite, error) {
+func (r *InviteRepository) Redeem(ctx context.Context, id, userID shared.ID, now time.Time) (*domaininvite.Invite, bool, error) {
 	var redeemed *domaininvite.Invite
+	created := false
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var row inviteRow
 		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Take(&row, "id = ?", id.UUID()).Error
@@ -195,9 +196,13 @@ func (r *InviteRepository) Redeem(ctx context.Context, id, userID shared.ID, now
 		}
 		inv.UsedCount++
 		redeemed = inv
+		created = true
 		return nil
 	})
-	return redeemed, err
+	if err != nil {
+		return nil, false, err
+	}
+	return redeemed, created, nil
 }
 
 // Release 撤回核销：删掉该账号的登记并把使用次数退回一次，供建号后续步骤失败时回滚。

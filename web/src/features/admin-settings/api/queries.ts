@@ -52,6 +52,8 @@ export const useUpdateAuth = () => {
 		mutationFn: (body: Partial<AuthSettingsDTO>) => api.updateAuth(body),
 		onSuccess: (data) => {
 			qc.setQueryData(settingsKeys.auth(), data);
+			// 公开设置里带着邀请注册开关，注册页据此决定是否显示表单
+			void qc.invalidateQueries({ queryKey: publicSettingsKeys.public() });
 			toast.success("站点设置已保存");
 		},
 		onError: (e: Error) => toast.error(`保存失败：${e.message}`),

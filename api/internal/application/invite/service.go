@@ -213,11 +213,14 @@ func (s *Service) Admit(ctx context.Context, token string) (*shared.ID, error) {
 
 // Redeem 新账号建成后核销邀请，返回应授予的角色。
 func (s *Service) Redeem(ctx context.Context, inviteID, userID shared.ID) (user.Role, error) {
-	inv, err := s.repo.Redeem(ctx, inviteID, userID, s.now())
+	inv, created, err := s.repo.Redeem(ctx, inviteID, userID, s.now())
 	if err != nil {
 		return "", err
 	}
-	s.publish(ctx, domaininvite.NewInviteRedeemed(inv, userID))
+	// 同一账号重试核销不算新的一次使用，不重复写审计。
+	if created {
+		s.publish(ctx, domaininvite.NewInviteRedeemed(inv, userID))
+	}
 	return inv.Role, nil
 }
 

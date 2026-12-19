@@ -151,7 +151,8 @@ type Repository interface {
 	// Revoke 撤销；已撤销时返回 false。
 	Revoke(ctx context.Context, id shared.ID, at time.Time) (bool, error)
 	// Redeem 在同一事务里确认仍可用、计数加一并登记注册的账号；不可用时返回说明原因的错误。
-	Redeem(ctx context.Context, id, userID shared.ID, now time.Time) (*Invite, error)
+	// created 为 false 表示该账号此前已核销过（重试），没有新增使用。
+	Redeem(ctx context.Context, id, userID shared.ID, now time.Time) (inv *Invite, created bool, err error)
 	// Release 撤回某账号的核销：删掉登记并把计数减一；没有这条登记时什么也不做。
 	Release(ctx context.Context, id, userID shared.ID) error
 }
