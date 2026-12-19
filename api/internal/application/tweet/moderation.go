@@ -2,6 +2,7 @@ package tweet
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -69,17 +70,33 @@ func (s *Service) hiddenQuotes(ctx context.Context, quoteIDs []shared.ID, found 
 	return hidden
 }
 
-// ensureTweetVisible 隐藏的推文只对作者本人与有隐藏权限的管理员开放评论区；
-// 其余情况（含推文不存在）沿用评论接口原有行为，不在这里改变。
+// ensureTweetVisible 隐藏的推文只对作者本人与有隐藏权限的管理员开放评论区与互动；
+// 推文不存在时沿用各接口原有行为，其它查询错误直接返回，不在查不到时放行。
 func (s *Service) ensureTweetVisible(ctx context.Context, id shared.ID) error {
 	tw, err := s.repo.FindByID(ctx, id)
+	if errors.Is(err, domaintweet.ErrNotFound) {
+		return nil
+	}
 	if err != nil {
-		return nil //nolint:nilerr // 推文不存在时评论列表原本返回空页。
+		return err
 	}
 	if !tw.VisibleTo(middleware.GetUserID(ctx), s.can(ctx, PermHide)) {
 		return domaintweet.ErrNotFound
 	}
 	return nil
+}
+
+// FindVisibleByID 按当前查看者读取推文：隐藏的推文只有作者本人与有隐藏权限的管理员能读到，
+// 其他人得到 ErrNotFound。供评论回应等相邻用例复用同一可见性规则。
+func (s *Service) FindVisibleByID(ctx context.Context, id shared.ID) (*domaintweet.Tweet, error) {
+	tw, err := s.repo.FindByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !tw.VisibleTo(middleware.GetUserID(ctx), s.can(ctx, PermHide)) {
+		return nil, domaintweet.ErrNotFound
+	}
+	return tw, nil
 }
 
 // Pinned 当前置顶推文；没有时返回 nil。

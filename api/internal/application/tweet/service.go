@@ -420,6 +420,9 @@ func (s *Service) Like(ctx context.Context, userIDStr, tweetIDStr string) error 
 	if err != nil {
 		return shared.BadRequest("非法的推文 ID")
 	}
+	if err := s.ensureTweetVisible(ctx, tweetID); err != nil {
+		return err
+	}
 	liked, err := s.repo.IsLiked(ctx, tweetID, userID)
 	if err != nil {
 		return err
@@ -449,6 +452,9 @@ func (s *Service) Unlike(ctx context.Context, userIDStr, tweetIDStr string) erro
 	tweetID, err := shared.ParseID(tweetIDStr)
 	if err != nil {
 		return shared.BadRequest("非法的推文 ID")
+	}
+	if err := s.ensureTweetVisible(ctx, tweetID); err != nil {
+		return err
 	}
 	return s.repo.Unlike(ctx, tweetID, userID)
 }

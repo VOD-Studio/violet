@@ -2,6 +2,7 @@ package tweet
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -180,4 +181,38 @@ func TestHiddenTweetCommentsClosedToOthers(t *testing.T) {
 	assert.NoError(t, err)
 	_, _, err = svc.ListComments(ctxWithUser(shared.NewID().String(), "admin", false), tw.ID().String(), "", 1, 20)
 	assert.NoError(t, err)
+
+	// 点赞与取消点赞同样对他人关闭，作者本人照常。
+	strangerID := shared.NewID().String()
+	strangerCtx := ctxWithUser(strangerID, "user", false)
+	assert.ErrorIs(t, svc.Like(strangerCtx, strangerID, tw.ID().String()), domaintweet.ErrNotFound)
+	assert.ErrorIs(t, svc.Unlike(strangerCtx, strangerID, tw.ID().String()), domaintweet.ErrNotFound)
+	authorCtx := ctxWithUser(author.String(), "user", false)
+	assert.NoError(t, svc.Like(authorCtx, author.String(), tw.ID().String()))
+
+	// 评论回应等相邻用例经 FindVisibleByID 读取，规则一致。
+	_, err = svc.FindVisibleByID(strangerCtx, tw.ID())
+	assert.ErrorIs(t, err, domaintweet.ErrNotFound)
+	got, err := svc.FindVisibleByID(ctxWithUser(shared.NewID().String(), "admin", false), tw.ID())
+	require.NoError(t, err)
+	assert.Equal(t, tw.ID(), got.ID())
+}
+
+// failingLookupRepo 推文查询本身出错（非不存在）。
+type failingLookupRepo struct{ *moderationRepo }
+
+func (failingLookupRepo) FindByID(context.Context, shared.ID) (*domaintweet.Tweet, error) {
+	return nil, shared.Internal("查询推文失败", errors.New("connection reset"))
+}
+
+func TestHiddenTweetGateFailsClosedOnLookupError(t *testing.T) {
+	repo := failingLookupRepo{&moderationRepo{fakeTweetRepo: &fakeTweetRepo{findByIDData: map[string]*domaintweet.Tweet{}}}}
+	svc := NewService(repo, &fakeCommentRepo{}, &fakeUserRepo{}, nil, nil, nil, adminOnlyPerm{}, nil, &captureBus{})
+	ctx := ctxWithUser(shared.NewID().String(), "user", false)
+
+	_, _, err := svc.ListComments(ctx, shared.NewID().String(), "", 1, 20)
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, domaintweet.ErrNotFound)
+	_, _, err = svc.ListReplies(ctx, shared.NewID().String(), shared.NewID().String(), 1, 20)
+	require.Error(t, err)
 }
