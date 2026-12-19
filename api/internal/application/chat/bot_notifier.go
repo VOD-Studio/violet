@@ -92,7 +92,7 @@ func NewBotEventDispatcher(repo domainchat.ConversationRepository, bots domainch
 
 // Dispatch 见 BotNotifier。
 func (d *BotEventDispatcher) Dispatch(ctx context.Context, conversation *domainchat.Conversation, senderID domainshared.ID, mentionedIDs []domainshared.ID, event EventDTO) {
-	if conversation.Kind() == domainchat.ConversationRoom && event.Type == string(domainchat.EventMessageCreated) {
+	if conversation.Kind().IsGroup() && event.Type == string(domainchat.EventMessageCreated) {
 		if message, ok := event.Data["message"].(MessageDTO); ok {
 			if target, command := leadingCommandTarget(message.Content); command {
 				mentionedIDs = []domainshared.ID{target}

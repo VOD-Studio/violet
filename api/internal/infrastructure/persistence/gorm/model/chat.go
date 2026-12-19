@@ -14,6 +14,8 @@ type ChatConversation struct {
 	OwnerID       uuid.UUID  `gorm:"type:uuid;column:owner_id;not null" json:"owner_id"`
 	Title         string     `gorm:"type:varchar(80);not null;default:''" json:"title"`
 	LastMessageAt *time.Time `gorm:"column:last_message_at" json:"last_message_at,omitempty"`
+	Description   string     `gorm:"type:varchar(200);not null;default:''" json:"description"`
+	ArchivedAt    *time.Time `gorm:"column:archived_at" json:"archived_at,omitempty"`
 	CreatedAt     time.Time  `gorm:"not null;default:CURRENT_TIMESTAMP" json:"created_at"`
 	UpdatedAt     time.Time  `gorm:"not null;default:CURRENT_TIMESTAMP" json:"updated_at"`
 }

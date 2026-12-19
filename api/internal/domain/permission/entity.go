@@ -125,8 +125,9 @@ var (
 	// mcp
 	MCPManageTokens = MustParse("mcp:manage-tokens") // 管理 MCP 访问令牌（PAT）
 	// chat
-	ChatManage           = MustParse("chat:manage")     // 管理违规聊天消息
-	ChatBotManage        = MustParse("chat:bot-manage") // 管理聊天 bot 凭证（注册/启停/重置 token/吊销）
+	ChatManage           = MustParse("chat:manage")         // 管理违规聊天消息
+	ChatBotManage        = MustParse("chat:bot-manage")     // 管理聊天 bot 凭证（注册/启停/重置 token/吊销）
+	ChatChannelManage    = MustParse("chat:channel-manage") // 创建、归档公开频道，设置简介与在场 Bot
 	ChatFederationView   = MustParse("chat:federation-view")
 	ChatFederationManage = MustParse("chat:federation-manage")
 	AdminAccess          = MustParse("admin:access")

@@ -161,7 +161,7 @@ type federationRoomRow struct {
 func roomQuery(db *gorm.DB) *gorm.DB {
 	return db.Table("chat_conversations c").Joins("LEFT JOIN chat_federation_rooms f ON f.room_id = c.id").Select(`
 		c.id::text AS local_room_id, coalesce(nullif(c.title, ''), '聊天房间') AS name,
-		CASE WHEN c.kind = 'room' THEN 'group' ELSE 'direct' END AS kind,
+		CASE c.kind WHEN 'room' THEN 'group' WHEN 'direct' THEN 'direct' ELSE c.kind END AS kind,
 		coalesce(NOT f.read_only, false) AS federated, coalesce(f.federation_id, '') AS federation_room_id,
 		coalesce(f.role, 'none') AS role, coalesce(f.owner_domain, '') AS owner_domain,
 		coalesce(f.read_only, false) AS read_only, c.updated_at`)

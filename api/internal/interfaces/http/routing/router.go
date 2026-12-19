@@ -526,6 +526,11 @@ func registerChatRoutes(v1 chi.Router, d *Deps) {
 		r.With(d.SessionAuth).Post("/push/subscription", h.SavePushSubscription)
 		r.With(d.SessionAuth).Delete("/push/subscription", h.DeletePushSubscription)
 
+		r.With(d.SessionAuth).Get("/channels", h.ListChannels)
+		r.With(d.SessionAuth).Get("/channels/{channelId}", h.GetChannel)
+		r.With(d.SessionAuth).Get("/channels/{channelId}/messages", h.PreviewChannelMessages)
+		r.With(d.SessionAuth).Post("/channels/{channelId}/join", h.JoinChannel)
+
 		r.With(d.SessionAuth).Get("/conversations", h.ListConversations)
 		r.With(d.SessionAuth).Post("/conversations", h.CreateConversation)
 		r.With(d.SessionAuth).Get("/conversations/{conversationId}", h.GetConversation)

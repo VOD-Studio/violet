@@ -680,12 +680,15 @@ func orderedUUID(a, b uuid.UUID) (uuid.UUID, uuid.UUID) {
 func conversationToPO(c *domainchat.Conversation) *model.ChatConversation {
 	return &model.ChatConversation{
 		ID: c.ID().UUID(), Kind: string(c.Kind()), OwnerID: c.OwnerID().UUID(), Title: c.Title(),
-		LastMessageAt: c.LastMessageAt(), CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
+		LastMessageAt: c.LastMessageAt(), Description: c.Description(), ArchivedAt: c.ArchivedAt(),
+		CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
 	}
 }
 
 func conversationToDomain(po model.ChatConversation) *domainchat.Conversation {
-	return domainchat.ReconstructConversation(domainshared.IDFromUUID(po.ID), domainshared.IDFromUUID(po.OwnerID), domainchat.ConversationKind(po.Kind), po.Title, po.LastMessageAt, po.CreatedAt, po.UpdatedAt)
+	c := domainchat.ReconstructConversation(domainshared.IDFromUUID(po.ID), domainshared.IDFromUUID(po.OwnerID), domainchat.ConversationKind(po.Kind), po.Title, po.LastMessageAt, po.CreatedAt, po.UpdatedAt)
+	c.RestoreChannelProfile(po.Description, po.ArchivedAt)
+	return c
 }
 
 func memberToPO(m *domainchat.Member) *model.ChatConversationMember {

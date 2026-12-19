@@ -93,8 +93,10 @@ func registerChatPaths(t *openapi3.T) {
 	})
 	registerSchema(t, "ChatConversationDTO", openapi3.Schemas{
 		"id":           reqStr("会话 ID"),
-		"kind":         reqStr("direct 或 room"),
-		"title":        reqStr("房间名称"),
+		"kind":         strEnum("会话形态：私聊、私有房间或公开频道", "direct", "room", "channel"),
+		"title":        reqStr("房间或频道名称；私聊为空"),
+		"description":  optStr("频道简介；其它形态省略"),
+		"archived_at":  optStr("频道归档时间；未归档省略"),
 		"owner":        &openapi3.SchemaRef{Ref: "#/components/schemas/ChatUserDTO"},
 		"members":      &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeArray}, Items: &openapi3.SchemaRef{Ref: "#/components/schemas/ChatMemberDTO"}}},
 		"last_message": &openapi3.SchemaRef{Ref: "#/components/schemas/ChatMessageDTO"},

@@ -49,6 +49,7 @@ type Service struct {
 	customEmojis        CustomEmojiResolver
 	bots                BotNotifier
 	botRepo             domainchat.BotRepository
+	channels            domainchat.ChannelRepository
 	presence            PresenceReader
 	settings            domainchat.UserSettingsRepository
 	presenceMu          sync.Mutex
@@ -400,6 +401,10 @@ type ConversationDTO struct {
 	Kind string `json:"kind"`
 	// Title 房间名称；私聊为空。
 	Title string `json:"title"`
+	// Description 频道简介；其它形态为空。
+	Description string `json:"description,omitempty"`
+	// ArchivedAt 频道归档时间；归档后只读。
+	ArchivedAt *string `json:"archived_at,omitempty"`
 	// Owner 房主资料。
 	Owner UserDTO `json:"owner"`
 	// Members 当前有效成员。
@@ -578,6 +583,9 @@ func (s *Service) RenameConversation(ctx context.Context, in RenameConversationI
 	if err != nil {
 		return ConversationDTO{}, err
 	}
+	if conversation.Kind() == domainchat.ConversationChannel {
+		return ConversationDTO{}, domainchat.ErrChannelManaged
+	}
 	member, err := s.repo.FindMember(ctx, in.ConversationID, in.UserID)
 	if err != nil || member.Role() != domainchat.MemberOwner {
 		return ConversationDTO{}, domainshared.Forbidden("只有房主可以修改房间")
@@ -599,6 +607,9 @@ func (s *Service) InviteMember(ctx context.Context, userID, conversationID, invi
 	conversation, err := s.repo.FindByIDForMember(ctx, conversationID, userID)
 	if err != nil {
 		return err
+	}
+	if conversation.Kind() == domainchat.ConversationChannel {
+		return domainchat.ErrChannelManaged
 	}
 	if conversation.Kind() != domainchat.ConversationRoom {
 		return domainshared.BadRequest("私聊不能邀请成员")
@@ -661,6 +672,9 @@ func (s *Service) RemoveMember(ctx context.Context, userID, conversationID, targ
 	conversation, err := s.repo.FindByIDForMember(ctx, conversationID, userID)
 	if err != nil {
 		return err
+	}
+	if conversation.Kind() == domainchat.ConversationChannel {
+		return domainchat.ErrChannelManaged
 	}
 	if conversation.Kind() != domainchat.ConversationRoom {
 		return domainshared.BadRequest("私聊没有成员管理")
@@ -877,6 +891,11 @@ func (s *Service) ListMessages(ctx context.Context, userID, conversationID domai
 	if err != nil {
 		return ListResult[MessageDTO]{}, err
 	}
+	return s.listMessagePage(ctx, userID, conversationID, cursor, limit)
+}
+
+// listMessagePage 读取一页消息；调用方负责判定查看者能否读这个会话。
+func (s *Service) listMessagePage(ctx context.Context, userID, conversationID domainshared.ID, cursor *domainchat.MessageCursor, limit int) (ListResult[MessageDTO], error) {
 	limit = clampLimit(limit)
 	rows, err := s.repo.ListMessages(ctx, conversationID, cursor, limit+1)
 	if err != nil {
@@ -933,6 +952,9 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 	conversation, err := s.repo.FindByIDForMember(ctx, in.ConversationID, in.UserID)
 	if err != nil {
 		return MessageDTO{}, err
+	}
+	if conversation.IsArchived() {
+		return MessageDTO{}, domainchat.ErrChannelArchived
 	}
 	if existing, err := s.repo.FindMessageByIdempotency(ctx, in.ConversationID, in.UserID, in.IdempotencyKey); err == nil {
 		return s.messageDTO(ctx, existing, in.UserID)
@@ -1422,6 +1444,9 @@ func (s *Service) EditMessage(ctx context.Context, in EditMessageInput) (Message
 	if err != nil {
 		return MessageDTO{}, err
 	}
+	if conversation.IsArchived() {
+		return MessageDTO{}, domainchat.ErrChannelArchived
+	}
 	message, err := s.repo.FindMessage(ctx, in.ConversationID, in.MessageID)
 	if err != nil {
 		return MessageDTO{}, err
@@ -1645,7 +1670,7 @@ func (s *Service) conversationDTO(ctx context.Context, conversation *domainchat.
 	if err != nil {
 		return ConversationDTO{}, err
 	}
-	dto := ConversationDTO{ID: conversation.ID().String(), Kind: string(conversation.Kind()), Title: conversation.Title(), Owner: userToDTO(owner), CreatedAt: conversation.CreatedAt.Format(time.RFC3339Nano), UpdatedAt: conversation.UpdatedAt.Format(time.RFC3339Nano)}
+	dto := ConversationDTO{ID: conversation.ID().String(), Kind: string(conversation.Kind()), Title: conversation.Title(), Description: conversation.Description(), ArchivedAt: formatOptionalTime(conversation.ArchivedAt()), Owner: userToDTO(owner), CreatedAt: conversation.CreatedAt.Format(time.RFC3339Nano), UpdatedAt: conversation.UpdatedAt.Format(time.RFC3339Nano)}
 	if s.federationRoom != nil {
 		room, err := s.federationRoom(ctx, conversation.ID().UUID())
 		if err != nil {
