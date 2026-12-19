@@ -13,6 +13,7 @@ import { conversationAppearanceUserIDs } from "../lib/appearance-users";
 import { conversationLabel } from "../lib/conversation";
 import { ChatAppearanceProvider } from "./appearance/ChatAppearanceProvider";
 import { ChatAppearanceWorkspace } from "./appearance/ChatAppearanceWorkspace";
+import { ChannelPreviewPanel } from "./ChannelPreviewPanel";
 import { ConversationIndex } from "./ConversationIndex";
 import { ConversationPanel } from "./ConversationPanel";
 import { EmptyConversation } from "./chat-states";
@@ -31,6 +32,8 @@ export function ChatWorkspace() {
 	const [showDetails, setShowDetails] = useState(false);
 	const [showNew, setShowNew] = useState(false);
 	const [appearanceOpen, setAppearanceOpen] = useState(false);
+	// 未加入的频道不在会话列表里，单独记住正在预览的那个。
+	const [previewChannelID, setPreviewChannelID] = useState<string | null>(null);
 	const indexRef = useRef<HTMLElement>(null);
 	const previousSelection = useRef(selectedID);
 
@@ -93,6 +96,7 @@ export function ChatWorkspace() {
 						aria-label="会话列表"
 						className={cn(
 							"relative z-10 flex min-h-0 w-full shrink-0 flex-col bg-card md:flex md:w-80 xl:w-88",
+							previewChannelID && !selectedID && "hidden md:flex",
 							selectedID &&
 								(!conversationsFailed || conversationsPage) &&
 								"hidden md:flex",
@@ -129,7 +133,15 @@ export function ChatWorkspace() {
 								}}
 								onSelect={(id) => {
 									selectConversation(id);
+									setPreviewChannelID(null);
 									setAppearanceOpen(false);
+								}}
+								previewChannelID={previewChannelID}
+								onPreviewChannel={(id) => {
+									clearSelection();
+									setPreviewChannelID(id);
+									setAppearanceOpen(false);
+									setShowNew(false);
 								}}
 								onCreated={(id) => {
 									selectConversation(id);
@@ -144,7 +156,9 @@ export function ChatWorkspace() {
 						aria-label="聊天区"
 						className={cn(
 							"relative flex min-h-0 min-w-0 flex-1 flex-col",
-							(!selectedID || (conversationsFailed && !selected)) && "hidden md:flex",
+							((!selectedID && !previewChannelID) ||
+								(conversationsFailed && !selected)) &&
+								"hidden md:flex",
 						)}
 					>
 						<div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
@@ -158,6 +172,16 @@ export function ChatWorkspace() {
 									onOpenConversation={selectConversation}
 									showDetails={showDetails}
 									onToggleDetails={() => setShowDetails((value) => !value)}
+								/>
+							) : previewChannelID ? (
+								<ChannelPreviewPanel
+									key={previewChannelID}
+									channelID={previewChannelID}
+									onBack={() => setPreviewChannelID(null)}
+									onJoined={(id) => {
+										setPreviewChannelID(null);
+										selectConversation(id);
+									}}
 								/>
 							) : (
 								<EmptyConversation onCreate={() => setShowNew(true)} />

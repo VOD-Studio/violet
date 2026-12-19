@@ -15,7 +15,7 @@ import {
 } from "@violet/ui";
 
 import { cn } from "cn";
-import { MessageCircle, Plus, Search, UsersRound } from "lucide-react";
+import { Hash, MessageCircle, Plus, Search, UsersRound } from "lucide-react";
 import { type ReactNode, useDeferredValue, useState } from "react";
 import { toast } from "sonner";
 import { useChatContacts, useCreateChatConversation } from "../api/queries";
@@ -23,11 +23,13 @@ import {
 	conversationLabel,
 	conversationTargetUser,
 	formatRelativeTime,
+	isGroupKind,
 	messagePreview,
 } from "../lib/conversation";
 import type { ChatConversation, ChatUser } from "../model/types";
 import { ChatAppearanceButton } from "./appearance/ChatAppearanceButton";
 import { ChatAppearanceProvider } from "./appearance/ChatAppearanceProvider";
+import { ChannelDirectory } from "./ChannelDirectory";
 import { ChatAvatar } from "./ChatAvatar";
 import { ChatContactSkeleton } from "./ChatContactSkeleton";
 import { FederationAddressButton } from "./FederationAddress";
@@ -47,6 +49,10 @@ interface ConversationIndexProps {
 	onToggleNew: () => void;
 	onSelect: (id: string) => void;
 	onCreated: (id: string) => void;
+	/** 正在预览的未加入频道。 */
+	previewChannelID?: string | null;
+	/** 打开未加入频道的预览。 */
+	onPreviewChannel?: (id: string) => void;
 }
 
 export function ConversationIndex({
@@ -62,8 +68,10 @@ export function ConversationIndex({
 	onToggleNew,
 	onSelect,
 	onCreated,
+	previewChannelID = null,
+	onPreviewChannel,
 }: ConversationIndexProps) {
-	const [filter, setFilter] = useState<"all" | "room" | "direct">("all");
+	const [filter, setFilter] = useState<"all" | "channel" | "room" | "direct">("all");
 	const filteredConversations = conversations.filter(
 		(conversation) => filter === "all" || conversation.kind === filter,
 	);
@@ -106,6 +114,7 @@ export function ConversationIndex({
 						onValueChange={setFilter}
 						segments={[
 							{ value: "all", label: "全部" },
+							{ value: "channel", label: "频道" },
 							{ value: "room", label: "群聊" },
 							{ value: "direct", label: "私信" },
 						]}
@@ -127,6 +136,15 @@ export function ConversationIndex({
 						onCreated={onCreated}
 						onSelect={onSelect}
 						selectedID={selectedID}
+					/>
+				) : filter === "channel" ? (
+					<ChannelDirectory
+						joined={filteredConversations}
+						currentUserID={currentUserID}
+						selectedID={selectedID}
+						previewID={previewChannelID}
+						onSelect={onSelect}
+						onPreview={(id) => onPreviewChannel?.(id)}
 					/>
 				) : loading ? (
 					<ConversationSkeleton />
@@ -336,7 +354,9 @@ export function ConversationRow({
 				type="button"
 			>
 				<div className="shrink-0">
-					{conversation.kind === "room" ? (
+					{conversation.kind === "channel" ? (
+						<Avatar size={48} icon={<Hash className="size-5" />} alt="" />
+					) : conversation.kind === "room" ? (
 						<Avatar size={48} icon={<UsersRound className="size-5" />} alt="" />
 					) : (
 						<ChatAvatar user={avatarUser} className="size-12 text-lg" linked={false} />
@@ -362,7 +382,7 @@ export function ConversationRow({
 						<span className="truncate text-sm leading-5 text-muted-foreground">
 							{conversation.last_message ? (
 								<>
-									{conversation.kind === "room" &&
+									{isGroupKind(conversation.kind) &&
 										conversation.last_message.type !== "system" &&
 										`${conversation.last_message.sender.id === currentUserID ? "你" : conversation.last_message.sender.display_name}：`}
 									{messagePreview(conversation.last_message)}

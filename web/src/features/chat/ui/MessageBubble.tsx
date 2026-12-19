@@ -7,7 +7,7 @@ import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useChatAppearance } from "../hooks/useChatAppearance";
 import { parseChatLinks } from "../lib/chat-links";
 import { resolveStandaloneChatMedia } from "../lib/chat-media-layout";
-import { imageBubbleContent } from "../lib/conversation";
+import { imageBubbleContent, isGroupKind } from "../lib/conversation";
 import type { OutgoingMessage } from "../model/chat-outbox";
 import type { ChatMedia, ChatMessage, ChatUser, ConversationKind } from "../model/types";
 import { AppearanceBadgeStrip } from "./appearance/AppearanceBadgeStrip";
@@ -245,7 +245,7 @@ export function MessageBubble({
 	const readCount = message.read_state?.read_count;
 	const readLabel =
 		mine && readCount !== undefined
-			? conversationKind === "room"
+			? isGroupKind(conversationKind)
 				? `${readCount} 人已读`
 				: readCount > 0
 					? "已读"
@@ -386,7 +386,7 @@ export function MessageBubble({
 								readLabel={readLabel}
 								onShowReaders={
 									mine &&
-									conversationKind === "room" &&
+									isGroupKind(conversationKind) &&
 									message.read_state &&
 									!sending
 										? () => setReadersOpen(true)

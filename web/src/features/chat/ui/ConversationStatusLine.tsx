@@ -1,3 +1,4 @@
+import { isGroupKind } from "../lib/conversation";
 import { resolveOnline, useChatPresenceStore } from "../model/chat-presence-store";
 import type { ChatConversation, ChatMember } from "../model/types";
 
@@ -23,7 +24,7 @@ export function ConversationStatusLine({
 	const muted = members.find((member) => member.user.id === currentUserID)?.is_muted === true;
 	const parts: string[] = [];
 
-	if (conversation.kind === "room") {
+	if (isGroupKind(conversation.kind)) {
 		const roles = members.filter((member) => member.user.is_bot).length;
 		parts.push(`${members.filter(isOnline).length} 人在线`);
 		if (roles > 0) {

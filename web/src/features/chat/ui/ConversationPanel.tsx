@@ -14,7 +14,7 @@ import { useChatDraftField } from "../hooks/use-chat-draft";
 import { useEmojiEmoteMap } from "../hooks/use-emoji-emote-map";
 import { useConversationScroll } from "../hooks/useConversationScroll";
 import { panelAppearanceUserIDs } from "../lib/appearance-users";
-import { conversationLabel } from "../lib/conversation";
+import { conversationLabel, isGroupKind } from "../lib/conversation";
 import { retryChatMessage, useChatOutbox } from "../model/chat-outbox";
 import type { ChatConversation, ChatMedia, ChatMessage, ChatUser } from "../model/types";
 import { ChatAppearanceProvider } from "./appearance/ChatAppearanceProvider";
@@ -193,7 +193,7 @@ export function ConversationPanel({
 		},
 		showSender: isHead,
 		lastInGroup,
-		showSenderName: conversation.kind === "room",
+		showSenderName: isGroupKind(conversation.kind),
 		onDelete:
 			canManage && !pendingByID.has(message.id)
 				? () =>
@@ -278,6 +278,10 @@ export function ConversationPanel({
 						{conversation.federation?.read_only ? (
 							<p role="status" className="px-4 py-3 text-sm text-muted-foreground">
 								此联邦会话已归档，可以查看历史。
+							</p>
+						) : conversation.archived_at ? (
+							<p role="status" className="px-4 py-3 text-sm text-muted-foreground">
+								这个频道已归档，可以查看历史，不能再发言。
 							</p>
 						) : (
 							<MessageComposer
