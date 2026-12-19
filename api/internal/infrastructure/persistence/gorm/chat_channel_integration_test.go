@@ -129,3 +129,30 @@ func TestChatChannelIntegration_BrowsePreviewJoinArchive(t *testing.T) {
 	_, err = svc.JoinChannel(ctx, reader, lobbyID)
 	require.NoError(t, err)
 }
+
+// 选了不存在的 Bot 时整次创建失败，不留下频道，重试也不会建出重复的。
+func TestChatChannelIntegration_CreateWithStaleBotLeavesNoChannel(t *testing.T) {
+	db := setupIntegrationDB(t)
+	ctx := context.Background()
+	admin := preseedAuthor(t, db)
+	repo := NewChatRepository(db)
+	svc := appchat.NewService(repo, NewUserRepository(db), nil, &recordingChatNotifier{}, appchat.NoopPushSender{}, "", time.Now, nil, nil, nil, nil).
+		WithChannels(repo).
+		WithBotRepository(NewBotRepository(db, nil))
+
+	_, err := svc.CreateChannel(ctx, admin, appchat.ChannelInput{Title: "大厅", BotIDs: []shared.ID{shared.NewID()}})
+	require.Error(t, err)
+	channels, err := svc.AdminListChannels(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, channels, "Bot 校验失败时频道不落库")
+
+	lobby, err := svc.CreateChannel(ctx, admin, appchat.ChannelInput{Title: "大厅"})
+	require.NoError(t, err)
+	lobbyID, _ := shared.ParseID(lobby.ID)
+	_, err = svc.UpdateChannel(ctx, lobbyID, appchat.ChannelInput{Title: "新名字", BotIDs: []shared.ID{shared.NewID()}})
+	require.Error(t, err)
+	channels, err = svc.AdminListChannels(ctx)
+	require.NoError(t, err)
+	require.Len(t, channels, 1)
+	assert.Equal(t, "大厅", channels[0].Title, "Bot 校验失败时名称也不改")
+}

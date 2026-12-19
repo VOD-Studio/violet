@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -187,5 +188,44 @@ func TestMessageReactionDTOsUsesEmptyRecentUsersArray(t *testing.T) {
 	}
 	if len(decoded) != 1 || decoded[0].RecentUsers == nil || len(decoded[0].RecentUsers) != 0 {
 		t.Fatalf("recent_users must be an empty JSON array: %s", data)
+	}
+}
+
+func TestMessageReactionsOnArchivedChannelAreReadOnly(t *testing.T) {
+	conversationID := domainshared.NewID()
+	userID := domainshared.NewID()
+	now := time.Date(2026, 8, 21, 10, 0, 0, 0, time.UTC)
+	message, err := domainchat.NewTextMessage(conversationID, userID, "hello", "message", now, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &reactionStoreStub{}
+	svc, repo := newReactionService(t, message, userID, conversationID, store)
+	channel, err := domainchat.NewChannel(userID, "大厅", "", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := channel.SetArchived(true, now); err != nil {
+		t.Fatal(err)
+	}
+	repo.conversation = channel
+
+	err = svc.AddMessageReaction(context.Background(), AddMessageReactionInput{
+		UserID: userID, ConversationID: conversationID, MessageID: message.ID(), EmojiID: 42,
+	})
+	if !errors.Is(err, domainchat.ErrChannelArchived) {
+		t.Fatalf("AddMessageReaction() error = %v, want ErrChannelArchived", err)
+	}
+	err = svc.RemoveMessageReaction(context.Background(), RemoveMessageReactionInput{
+		UserID: userID, ConversationID: conversationID, MessageID: message.ID(), EmojiID: 42,
+	})
+	if !errors.Is(err, domainchat.ErrChannelArchived) {
+		t.Fatalf("RemoveMessageReaction() error = %v, want ErrChannelArchived", err)
+	}
+	if len(store.added) != 0 {
+		t.Fatalf("added reactions = %+v, want none", store.added)
+	}
+	if _, err := svc.ListMessageReactions(context.Background(), userID, conversationID, message.ID()); err != nil {
+		t.Fatalf("ListMessageReactions() error = %v, archived history stays readable", err)
 	}
 }

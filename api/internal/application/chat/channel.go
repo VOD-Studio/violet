@@ -215,10 +215,15 @@ func (s *Service) CreateChannel(ctx context.Context, adminID domainshared.ID, in
 	if err != nil {
 		return ChannelDTO{}, err
 	}
+	// 先确认选定的 Bot 都存在，再落库频道：Bot 失效时整次创建失败且不留下频道，重试不会建出重复的。
+	wantBots, err := s.resolveChannelBots(ctx, in.BotIDs)
+	if err != nil {
+		return ChannelDTO{}, err
+	}
 	if err := s.repo.SaveConversation(ctx, channel, nil); err != nil {
 		return ChannelDTO{}, err
 	}
-	if err := s.syncChannelBots(ctx, channel.ID(), in.BotIDs); err != nil {
+	if err := s.applyChannelBots(ctx, channel.ID(), wantBots); err != nil {
 		return ChannelDTO{}, err
 	}
 	return s.adminChannel(ctx, channel.ID())
@@ -237,11 +242,18 @@ func (s *Service) UpdateChannel(ctx context.Context, channelID domainshared.ID, 
 	if err := channel.UpdateChannelProfile(in.Title, in.Description, s.now()); err != nil {
 		return ChannelDTO{}, err
 	}
+	// 同样先校验 Bot，免得名称已保存、在场 Bot 却因失效 ID 没更新。
+	var wantBots map[domainshared.ID]bool
+	if in.BotIDs != nil {
+		if wantBots, err = s.resolveChannelBots(ctx, in.BotIDs); err != nil {
+			return ChannelDTO{}, err
+		}
+	}
 	if err := repo.UpdateChannel(ctx, channel); err != nil {
 		return ChannelDTO{}, err
 	}
 	if in.BotIDs != nil {
-		if err := s.syncChannelBots(ctx, channelID, in.BotIDs); err != nil {
+		if err := s.applyChannelBots(ctx, channelID, wantBots); err != nil {
 			return ChannelDTO{}, err
 		}
 	}
@@ -326,21 +338,30 @@ func (s *Service) channelBots(ctx context.Context, channelID domainshared.ID) ([
 	return out, nil
 }
 
-// syncChannelBots 让在场 Bot 恰好是 botIDs：缺的加入，多的离开。真人成员不受影响。
-func (s *Service) syncChannelBots(ctx context.Context, channelID domainshared.ID, botIDs []domainshared.ID) error {
+// resolveChannelBots 把选定的 Bot ID 解析成它们的账号 ID；任一 Bot 不存在即报错，不做任何写入。
+// 返回 nil 表示 Bot 未启用且没有选 Bot，此时不必同步。
+func (s *Service) resolveChannelBots(ctx context.Context, botIDs []domainshared.ID) (map[domainshared.ID]bool, error) {
 	if len(botIDs) == 0 && s.botRepo == nil {
-		return nil
+		return nil, nil
 	}
 	if s.botRepo == nil {
-		return domainshared.Internal("Bot 未启用", nil)
+		return nil, domainshared.Internal("Bot 未启用", nil)
 	}
 	want := make(map[domainshared.ID]bool, len(botIDs))
 	for _, id := range uniqueIDs(botIDs) {
 		bot, err := s.botRepo.FindByID(ctx, id)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		want[bot.UserID()] = true
+	}
+	return want, nil
+}
+
+// applyChannelBots 让在场 Bot 与 want 一致：缺的加入，多的离开，真人成员不受影响。want 为 nil 时不做任何事。
+func (s *Service) applyChannelBots(ctx context.Context, channelID domainshared.ID, want map[domainshared.ID]bool) error {
+	if want == nil {
+		return nil
 	}
 	current, err := s.channelBots(ctx, channelID)
 	if err != nil {

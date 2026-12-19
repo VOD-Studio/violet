@@ -808,7 +808,7 @@ func (s *Service) SetConversationMuted(ctx context.Context, userID, conversation
 
 // ListMessageReactions 查询当前会话成员可见的消息反应。
 func (s *Service) ListMessageReactions(ctx context.Context, userID, conversationID, messageID domainshared.ID) ([]MessageReactionDTO, error) {
-	message, err := s.validateMessageReactionTarget(ctx, userID, conversationID, messageID)
+	message, err := s.validateMessageReactionTarget(ctx, userID, conversationID, messageID, false)
 	if err != nil {
 		return nil, err
 	}
@@ -821,7 +821,7 @@ func (s *Service) ListMessageReactions(ctx context.Context, userID, conversation
 
 // AddMessageReaction 添加聊天消息反应，并向会话成员广播变化事件。
 func (s *Service) AddMessageReaction(ctx context.Context, in AddMessageReactionInput) error {
-	message, err := s.validateMessageReactionTarget(ctx, in.UserID, in.ConversationID, in.MessageID)
+	message, err := s.validateMessageReactionTarget(ctx, in.UserID, in.ConversationID, in.MessageID, true)
 	if err != nil {
 		return err
 	}
@@ -836,7 +836,7 @@ func (s *Service) AddMessageReaction(ctx context.Context, in AddMessageReactionI
 
 // RemoveMessageReaction 移除当前用户对聊天消息的指定反应。
 func (s *Service) RemoveMessageReaction(ctx context.Context, in RemoveMessageReactionInput) error {
-	message, err := s.validateMessageReactionTarget(ctx, in.UserID, in.ConversationID, in.MessageID)
+	message, err := s.validateMessageReactionTarget(ctx, in.UserID, in.ConversationID, in.MessageID, true)
 	if err != nil {
 		return err
 	}
@@ -849,12 +849,17 @@ func (s *Service) RemoveMessageReaction(ctx context.Context, in RemoveMessageRea
 	return s.publishMessageReactionUpdated(ctx, in.ConversationID, message.ID())
 }
 
-func (s *Service) validateMessageReactionTarget(ctx context.Context, userID, conversationID, messageID domainshared.ID) (*domainchat.Message, error) {
+// write 为 true 时是增删反应：归档频道只读，和发消息、编辑一样拒绝。
+func (s *Service) validateMessageReactionTarget(ctx context.Context, userID, conversationID, messageID domainshared.ID, write bool) (*domainchat.Message, error) {
 	if s.reactions == nil {
 		return nil, domainshared.Internal("聊天消息反应未配置", nil)
 	}
-	if _, err := s.repo.FindByIDForMember(ctx, conversationID, userID); err != nil {
+	conversation, err := s.repo.FindByIDForMember(ctx, conversationID, userID)
+	if err != nil {
 		return nil, err
+	}
+	if write && conversation.IsArchived() {
+		return nil, domainchat.ErrChannelArchived
 	}
 	message, err := s.repo.FindMessage(ctx, conversationID, messageID)
 	if err != nil {

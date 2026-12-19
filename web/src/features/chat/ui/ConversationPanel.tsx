@@ -178,6 +178,7 @@ export function ConversationPanel({
 	});
 	const { messageRefs, highlightedID, setPendingFocusID, scrollToBottom, animateInIds } = scroll;
 
+	const readOnly = Boolean(conversation.archived_at || conversation.federation?.read_only);
 	const bubbleProps = (message: ChatMessage, isHead: boolean, lastInGroup = true) => ({
 		animateIn: animateInIds.has(message.id),
 		conversationKind: conversation.kind,
@@ -206,8 +207,13 @@ export function ConversationPanel({
 		onImages: handleImages,
 		onVideo: handleVideo,
 		onMention: handleMention,
+		// 归档频道与归档的联邦会话只读：不能回复，回应也不能增删。
+		readOnly,
 		onReply:
-			message.type !== "system" && !message.is_deleted && !pendingByID.has(message.id)
+			!readOnly &&
+			message.type !== "system" &&
+			!message.is_deleted &&
+			!pendingByID.has(message.id)
 				? () => setReplyTarget(message)
 				: undefined,
 		onReplyTo:

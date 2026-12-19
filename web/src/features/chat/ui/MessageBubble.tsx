@@ -59,6 +59,8 @@ export interface MessageBubbleProps {
 	onMention?: (user: ChatUser) => void;
 	onReply?: () => void;
 	onReplyTo?: () => void;
+	/** 只读会话：已有回应照常显示，不能再增删。 */
+	readOnly?: boolean;
 	animateIn: boolean;
 }
 
@@ -89,6 +91,7 @@ export function MessageBubble({
 	onMention,
 	onReply,
 	onReplyTo,
+	readOnly = false,
 }: MessageBubbleProps) {
 	const appearance = useChatAppearance(message.sender.id);
 	const mine = message.sender.id === currentUserID;
@@ -237,6 +240,7 @@ export function MessageBubble({
 			currentUserId={currentUserID}
 			disabled={Boolean(sending) || message.is_deleted}
 			deleted={message.is_deleted}
+			readOnly={readOnly}
 			reactions={message.reactions ?? []}
 			mine={mine}
 		/>
