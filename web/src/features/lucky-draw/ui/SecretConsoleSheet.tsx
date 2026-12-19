@@ -20,9 +20,10 @@ import {
 	Switch,
 } from "@violet/ui";
 import { ArrowRight, Check, Copy, Minus, Plus, ShieldCheck, ShieldOff } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { buildShortPresetUrl, createDrawPreset } from "../api/client";
 import { resizeDrawSettings, sanitizeRigConfig } from "../model/engine";
-import { buildPresetShareUrl } from "../model/storage";
+import { copyTextToClipboard } from "../model/storage";
 import {
 	type ArtworkPackId,
 	type DrawFlow,
@@ -82,6 +83,10 @@ export function SecretConsoleSheet({
 	onUpdateSettings,
 }: SecretConsoleSheetProps) {
 	const [copied, setCopied] = useState(false);
+	const [generatingShortUrl, setGeneratingShortUrl] = useState(false);
+	const [lastShortUrl, setLastShortUrl] = useState<string | null>(null);
+	const [shortUrlError, setShortUrlError] = useState<string | null>(null);
+	const cachedShortRef = useRef<{ signature: string; code: string } | null>(null);
 
 	const participantMap = useMemo(
 		() => new Map(settings.participants.map((p) => [p.id, p])),
@@ -122,14 +127,34 @@ export function SecretConsoleSheet({
 	};
 
 	const handleCopyPresetUrl = async () => {
-		if (typeof window === "undefined") return;
-		const url = buildPresetShareUrl(window.location.origin, settings);
+		if (typeof window === "undefined" || generatingShortUrl) return;
+		setGeneratingShortUrl(true);
+		setShortUrlError(null);
 		try {
-			await navigator.clipboard.writeText(url);
-			setCopied(true);
-			window.setTimeout(() => setCopied(false), 1800);
-		} catch {
-			// 剪贴板不可用时静默忽略
+			const signature = JSON.stringify(settings);
+			let code: string;
+			if (cachedShortRef.current?.signature === signature) {
+				code = cachedShortRef.current.code;
+			} else {
+				const created = await createDrawPreset(settings);
+				cachedShortRef.current = { signature, code: created.code };
+				code = created.code;
+			}
+			const shareUrl = buildShortPresetUrl(window.location.origin, code);
+			setLastShortUrl(shareUrl);
+			const ok = await copyTextToClipboard(shareUrl);
+			if (ok) {
+				setCopied(true);
+				window.setTimeout(() => setCopied(false), 1800);
+			}
+		} catch (error) {
+			setShortUrlError(
+				error instanceof Error
+					? `生成短链失败：${error.message}`
+					: "生成短链失败，请确认已登录管理员权限",
+			);
+		} finally {
+			setGeneratingShortUrl(false);
 		}
 	};
 
@@ -151,8 +176,8 @@ export function SecretConsoleSheet({
 						</Badge>
 					</div>
 					<SheetDescription>
-						与博客后台「互动 → 抽签」实时同步；现场可通过连点标题 5 次或 Shift + Alt + D
-						快捷微调。
+						与博客后台「互动 → 抽签」实时同步；现场可连点标题 5 次、手机长按「名单」或按
+						Shift + Alt + D 快捷微调。
 					</SheetDescription>
 				</SheetHeader>
 
@@ -510,23 +535,35 @@ export function SecretConsoleSheet({
 					{/* 预设短链生成 */}
 					<section className="flex flex-col gap-2">
 						<span className="font-medium text-foreground text-sm">
-							跨设备预设链接（打开自动洗白地址栏）
+							跨设备分享短链（不暴露任何参数）
 						</span>
 						<p className="text-muted-foreground text-xs">
-							发到手机或其他电脑打开后自动同步人数、名单与必中规则，地址栏随即还原为
-							/draw。
+							生成形如 /draw/k8m2x9
+							的纯净短链，发到微信或其他设备打开自动同步完整名单、触发轮次与自定义素材。
 						</p>
 						<Button
 							variant="outline"
 							size="sm"
 							className="self-start"
+							loading={generatingShortUrl}
+							loadingText="生成短链中..."
 							leftIcon={
 								copied ? <Check {...iconProps(14)} /> : <Copy {...iconProps(14)} />
 							}
 							onClick={handleCopyPresetUrl}
 						>
-							{copied ? "已复制预设链接" : "复制当前配置链接"}
+							{copied ? "已复制分享短链" : "生成并复制短链"}
 						</Button>
+						{shortUrlError ? (
+							<p className="rounded-lg border border-destructive/30 bg-destructive/8 px-3 py-1.5 text-destructive text-xs">
+								{shortUrlError}
+							</p>
+						) : null}
+						{lastShortUrl ? (
+							<p className="break-all rounded-lg border border-border/70 bg-muted/35 px-3 py-1.5 font-mono text-foreground text-xs">
+								{lastShortUrl}
+							</p>
+						) : null}
 					</section>
 				</SheetBody>
 

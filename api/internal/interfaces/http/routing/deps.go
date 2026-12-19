@@ -25,6 +25,7 @@ import (
 	crhttp "violet-api/internal/interfaces/http/handler/commentreaction"
 	contenthttp "violet-api/internal/interfaces/http/handler/content"
 	customemojihttp "violet-api/internal/interfaces/http/handler/customemoji"
+	drawpresethttp "violet-api/internal/interfaces/http/handler/drawpreset"
 	friendlinkhttp "violet-api/internal/interfaces/http/handler/friendlink"
 	galleryhttp "violet-api/internal/interfaces/http/handler/gallery"
 	githubhttp "violet-api/internal/interfaces/http/handler/github"
@@ -107,6 +108,7 @@ type Deps struct {
 	PresenceIngest         *presencehttp.IngestHandler
 	Moderation             *moderationhttp.Handler
 	Window                 *windowhttp.Handler
+	DrawPreset             *drawpresethttp.Handler
 	RoadmapRelations       *roadmaphttp.RelationHandler
 	Comment                *commenthttp.Handler
 	CommentReaction        *crhttp.Handler

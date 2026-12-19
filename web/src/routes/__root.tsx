@@ -144,7 +144,7 @@ function RootComponent() {
 	const isInternalPrintRoute =
 		pathname === "/internal/resume-print" || pathname === "/internal/resume-print/";
 	const isSharedResumeRoute = pathname.startsWith("/r/");
-	const isStandaloneDrawRoute = pathname === "/draw" || pathname === "/draw/";
+	const isStandaloneDrawRoute = pathname === "/draw" || pathname.startsWith("/draw/");
 	const isChatRoute = pathname === "/chat" || pathname === "/chat/";
 	const isWorkbenchRoute =
 		pathname === "/projects/inkline/docs" || pathname.startsWith("/projects/inkline/docs/");

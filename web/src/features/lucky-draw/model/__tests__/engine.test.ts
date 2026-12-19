@@ -19,7 +19,7 @@ import {
 	revealFlipSlot,
 	sanitizeRigConfig,
 } from "../engine";
-import { applyUrlPreset, buildPresetShareUrl } from "../storage";
+import { applyUrlPreset, buildPresetShareUrl, resolveShortCodeFromLocation } from "../storage";
 
 /** 线性同余伪随机源，用于可重复测试。 */
 function createSeededRng(seed: number) {
@@ -281,11 +281,31 @@ describe("lucky-draw engine", () => {
 		expect(isVideoUrl("/uploads/live-card.webm?v=1")).toBe(true);
 		expect(isVideoUrl("/assets/lucky-draw/ai-deepseek.webp")).toBe(false);
 
-		// URL 预设支持 flow=manual 并在分享链接中往返保留
-		const manualPreset = applyUrlPreset(defaults, "?style=pack&flow=manual");
+		// 离线不透明 URL 预设支持 flow=manual 与 singleTrigger=round，不在链接中暴露 rig/target 明文
+		const manualPreset = applyUrlPreset(
+			defaults,
+			"?style=pack&flow=manual&names=董俊智,沈小龙,施欣,王金霞,唐家兴,谢丽薇,赵家豪&target=1&trigger=round&round=1&repeat=0",
+		);
 		expect(manualPreset.applied).toBe(true);
 		expect(manualPreset.settings.drawFlow).toBe("manual");
+		expect(manualPreset.settings.allowRepeatSingle).toBe(false);
+		expect(manualPreset.settings.rig.singleTrigger).toBe("round");
+		expect(manualPreset.settings.rig.singleTriggerRound).toBe(1);
 		const shareManual = buildPresetShareUrl("https://blog.example.com", manualPreset.settings);
-		expect(new URL(shareManual).searchParams.get("flow")).toBe("manual");
+		expect(shareManual).not.toContain("rig=");
+		expect(shareManual).not.toContain("target=");
+		const restoredManual = applyUrlPreset(defaults, new URL(shareManual).search);
+		expect(restoredManual.applied).toBe(true);
+		expect(restoredManual.settings.drawFlow).toBe("manual");
+		expect(restoredManual.settings.allowRepeatSingle).toBe(false);
+		expect(restoredManual.settings.rig.singleTrigger).toBe("round");
+		expect(restoredManual.settings.rig.singleTriggerRound).toBe(1);
+		expect(restoredManual.settings.participants[0].name).toBe("董俊智");
+
+		// 短链码解析支持 /draw/{code} 与 ?s={code}
+		expect(resolveShortCodeFromLocation("/draw/K8m2x9", "")).toBe("k8m2x9");
+		expect(resolveShortCodeFromLocation("/draw", "?s=aB92kQ")).toBe("ab92kq");
+		expect(resolveShortCodeFromLocation("/draw", "", "z7x4m2")).toBe("z7x4m2");
+		expect(resolveShortCodeFromLocation("/draw", "?mode=single")).toBeNull();
 	});
 });

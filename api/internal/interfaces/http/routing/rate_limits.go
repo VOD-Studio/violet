@@ -63,6 +63,8 @@ var rateBindings = map[string]rateBinding{
 	"image_processing":    {"图片处理与读取", "ip", 60, 60},
 	"resume-pdf-download": {"简历 PDF 下载", "ip", 60, 60},
 	"resume-share-verify": {"简历分享访问码校验", "ip", 60, 5},
+	"draw-preset-create":  {"抽签短链创建", "ip", 60, 20},
+	"draw-preset-read":    {"抽签短链读取", "ip", 60, 120},
 }
 
 func (d *Deps) limit(id string, endpoints ...string) func(http.Handler) http.Handler {

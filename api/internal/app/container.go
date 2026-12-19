@@ -63,6 +63,7 @@ type Container struct {
 	Presence        *PresenceContainer
 	Moderation      *ModerationContainer
 	Window          *WindowContainer
+	DrawPreset      *DrawPresetContainer
 }
 
 // 跨模块依赖（装配顺序即依赖序）：
@@ -123,6 +124,7 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 	github := NewGitHubContainer(settings.Store)
 	releases := NewReleasesContainer(settings.Store, rdb)
 	window := NewWindowContainer(settings.Store, rdb, bus)
+	drawPreset := NewDrawPresetContainer(db)
 	audit := NewAuditContainer(db)
 	stats := NewStatsContainer(db, permissionChecker)
 	userAdmin := NewUserAdminContainer(db, authcmd.NewBcryptHasher(), bus, auth.SessionStore)
@@ -189,7 +191,7 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 		Media:    media, CodeRunner: codeRunner, Image: image, Tweet: tweet, FriendLink: friendLink,
 		PublicProfile: publicProfile,
 		Series:        series, Gallery: gallery, Note: note, Journal: journal, Publication: publication, Persona: persona, Resume: resume, Notification: notification, Chat: chat, CustomEmoji: customEmoji,
-		LinkPreview: linkPreview, Presence: presence, Window: window,
+		LinkPreview: linkPreview, Presence: presence, Window: window, DrawPreset: drawPreset,
 	}
 	return c, roleCleanup, nil
 }

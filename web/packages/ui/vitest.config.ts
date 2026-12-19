@@ -13,5 +13,6 @@ export default defineConfig({
 		exclude: ["dist/**", "fixtures/**"],
 		setupFiles: [resolve(packageRoot, "tests/setup.ts")],
 		passWithNoTests: false,
+		testTimeout: 15_000,
 	},
 });

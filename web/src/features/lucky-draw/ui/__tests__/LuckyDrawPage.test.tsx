@@ -1,5 +1,8 @@
+import * as requestModule from "@shared/api/request";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as drawApi from "../../api/client";
+import { createDefaultSettings } from "../../model/engine";
 import { LuckyDrawPage } from "../LuckyDrawPage";
 
 describe("LuckyDrawPage", () => {
@@ -23,10 +26,10 @@ describe("LuckyDrawPage", () => {
 		expect(screen.queryByText("启用必中规则")).toBeNull();
 	});
 
-	it("支持通过「人数与名单」弹窗动态调整参与人数并在极简模式展示全部成员", () => {
+	it("支持通过「名单」弹窗动态调整参与人数并在极简模式展示全部成员", () => {
 		render(<LuckyDrawPage />);
 
-		fireEvent.click(screen.getByRole("button", { name: "人数与名单" }));
+		fireEvent.click(screen.getByRole("button", { name: "名单" }));
 		fireEvent.click(screen.getByRole("button", { name: "10人" }));
 		fireEvent.click(screen.getByRole("button", { name: "保存名单" }));
 
@@ -35,6 +38,134 @@ describe("LuckyDrawPage", () => {
 		// 切到极简风格验证 10 位成员完整展示
 		fireEvent.click(screen.getByRole("radio", { name: "极简" }));
 		expect(screen.getByText("10 号成员")).toBeTruthy();
+	});
+
+	it("顶栏将「音效」与「重置」成组置于最右侧且「名单」按钮命名简洁", () => {
+		render(<LuckyDrawPage />);
+		const rosterBtn = screen.getByRole("button", { name: "名单" });
+		const soundBtn = screen.getByRole("button", { name: "音效" });
+		const resetBtn = screen.getByRole("button", { name: "重置" });
+
+		// 音效与重置在同一右对齐分组内，紧邻且位于名单之后
+		expect(soundBtn.parentElement).toBe(resetBtn.parentElement);
+		expect(
+			rosterBtn.compareDocumentPosition(soundBtn) & Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy();
+		expect(
+			soundBtn.compareDocumentPosition(resetBtn) & Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy();
+	});
+
+	it("通过服务端短链加载「第 1 轮指定必中」配置：首轮必中目标，第 2 轮恢复随机不重复锁定同一人", async () => {
+		vi.useFakeTimers();
+		const presetSettings = createDefaultSettings(7);
+		const names = ["董俊智", "沈小龙", "施欣", "王金霞", "唐家兴", "谢丽薇", "赵家豪"];
+		presetSettings.participants = presetSettings.participants.map((p, idx) => ({
+			...p,
+			name: names[idx],
+		}));
+		presetSettings.style = "pack";
+		presetSettings.drawFlow = "auto";
+		presetSettings.allowRepeatSingle = true;
+		presetSettings.rig.enabled = true;
+		presetSettings.rig.singleTargetId = "p-1";
+		presetSettings.rig.singleTrigger = "round";
+		presetSettings.rig.singleTriggerRound = 1;
+
+		const fetchSpy = vi.spyOn(drawApi, "fetchDrawPreset").mockResolvedValue({
+			code: "k8m2x9",
+			payload: presetSettings,
+			expires_at: "2027-01-18T00:00:00Z",
+		});
+		// 让第 2 轮随机结果稳定指向第 3 位（施欣），确保与目标（董俊智）区分
+		vi.spyOn(Math, "random").mockReturnValue(0.35);
+
+		render(<LuckyDrawPage presetCode="k8m2x9" />);
+		await act(async () => {
+			await Promise.resolve();
+		});
+
+		expect(fetchSpy).toHaveBeenCalledWith("k8m2x9", expect.any(AbortSignal));
+		expect(screen.getByText("7 人随机抽选")).toBeTruthy();
+
+		// 第 1 轮：必中董俊智
+		fireEvent.click(screen.getByRole("button", { name: "开始抽签" }));
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(1100);
+		});
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(3200);
+		});
+		expect(screen.getAllByText("董俊智").length).toBeGreaterThanOrEqual(1);
+
+		// 点击「再抽一包」进入第 2 轮：应恢复随机抽中施欣，不再一直显示董俊智
+		fireEvent.click(screen.getByRole("button", { name: "再抽一包" }));
+		fireEvent.click(screen.getByRole("button", { name: "再抽一包" }));
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(1100);
+		});
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(3200);
+		});
+		expect(screen.getAllByText("施欣").length).toBeGreaterThanOrEqual(1);
+		vi.useRealTimers();
+	});
+
+	it("移动端长按「名单」按钮静默打开规则控制台且不误开名单弹窗", async () => {
+		vi.useFakeTimers();
+		render(<LuckyDrawPage />);
+		const rosterBtn = screen.getByRole("button", { name: "名单" });
+
+		fireEvent.pointerDown(rosterBtn);
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(800);
+		});
+		fireEvent.pointerUp(rosterBtn);
+		fireEvent.click(rosterBtn);
+
+		expect(screen.getByText("规则控制台")).toBeTruthy();
+		expect(screen.queryByText("保存名单")).toBeNull();
+		vi.useRealTimers();
+	});
+
+	it("短链预设加载失败时明确提示错误，不静默回退到本机旧名单开抽", async () => {
+		window.history.replaceState(null, "", "/draw/dead99");
+		vi.spyOn(drawApi, "fetchDrawPreset").mockRejectedValue({ status: 404 });
+
+		render(<LuckyDrawPage presetCode="dead99" />);
+		await act(async () => {
+			await Promise.resolve();
+		});
+
+		expect(screen.getByText("该抽签短链不存在或已过期，未能加载分享配置。")).toBeTruthy();
+		expect(screen.queryByRole("button", { name: "开始抽签" })).toBeNull();
+
+		fireEvent.click(screen.getByRole("button", { name: "进入本地抽签页" }));
+		expect(window.location.pathname).toBe("/draw");
+		expect(screen.getByRole("button", { name: "开始抽签" })).toBeTruthy();
+	});
+
+	it("createDrawPreset 在匿名页面先引导获取 CSRF Token 再提交短链创建请求", async () => {
+		const callOrder: string[] = [];
+		const csrfSpy = vi.spyOn(requestModule, "ensureCSRFToken").mockImplementation(async () => {
+			callOrder.push("csrf");
+		});
+		const postSpy = vi.spyOn(requestModule, "apiPost").mockImplementation(async () => {
+			callOrder.push("post");
+			return { code: "k8m2x9", expires_at: "2027-01-18T00:00:00Z" };
+		});
+
+		const settings = createDefaultSettings(4);
+		const result = await drawApi.createDrawPreset(settings);
+
+		expect(result.code).toBe("k8m2x9");
+		expect(csrfSpy).toHaveBeenCalledTimes(1);
+		expect(postSpy).toHaveBeenCalledWith(
+			"/draw-presets",
+			{ payload: settings },
+			{ __skipAuthDialog: true },
+		);
+		expect(callOrder).toEqual(["csrf", "post"]);
 	});
 
 	it("连续点击主标题 5 次静默打开规则控制台", () => {

@@ -1,6 +1,7 @@
 import { Button, iconProps, Segmented } from "@violet/ui";
 import { RotateCcw, Users, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { fetchDrawPreset } from "../api/client";
 import {
 	createDefaultSettings,
 	createFlipDeck,
@@ -11,6 +12,8 @@ import {
 import {
 	applyUrlPreset,
 	loadDrawSettings,
+	normalizeDrawSettings,
+	resolveShortCodeFromLocation,
 	saveDrawSettings,
 	subscribeDrawSettings,
 } from "../model/storage";
@@ -31,9 +34,10 @@ import { RosterDialog } from "./RosterDialog";
 import { SecretConsoleSheet } from "./SecretConsoleSheet";
 import { SingleDrawStage } from "./SingleDrawStage";
 
-/** 连点主标题触发隐蔽后台的次数与时间窗口。 */
+/** 连点主标题触发隐蔽后台的次数与时间窗口，以及移动端长按「名单」触发阈值。 */
 const SECRET_TAP_COUNT = 5;
 const SECRET_TAP_WINDOW_MS = 2200;
+const SECRET_LONG_PRESS_MS = 750;
 
 const STYLE_SEGMENTS: { value: DrawStyle; label: string }[] = [
 	{ value: "minimal", label: "极简" },
@@ -46,14 +50,20 @@ function getModeSubtitle(mode: DrawMode, count: number): string {
 	return `${count} 张签轮流翻牌`;
 }
 
+export interface LuckyDrawPageProps {
+	/** 通过 `/draw/{code}` 路由传入的服务端短链预设码。 */
+	presetCode?: string;
+}
+
 /**
  * 独立纯净的抽签页面（无博客导航栏、页脚与站点装饰）。
  *
  * 规则可在博客后台「互动 -> 抽签」（/admin/draw）配置并实时同步，也可连点标题 5 次或按 Shift+Alt+D 现场微调。
  */
-export function LuckyDrawPage() {
+export function LuckyDrawPage({ presetCode }: LuckyDrawPageProps = {}) {
 	const [settings, setSettings] = useState<DrawSettings>(() => createDefaultSettings());
 	const [hydrated, setHydrated] = useState(false);
+	const [presetLoadError, setPresetLoadError] = useState<string | null>(null);
 
 	const [singleHistory, setSingleHistory] = useState<SingleDrawRecord[]>([]);
 	const [pairingRevealed, setPairingRevealed] = useState<PairingRevealRecord[]>([]);
@@ -74,6 +84,8 @@ export function LuckyDrawPage() {
 	const bgmAudioRef = useRef<HTMLAudioElement>(null);
 	const bgmUnlockedRef = useRef(false);
 	const tapTimestampsRef = useRef<number[]>([]);
+	const longPressTimerRef = useRef<number | null>(null);
+	const suppressRosterClickRef = useRef(false);
 	const pairingRevealedRef = useRef<PairingRevealRecord[]>([]);
 	pairingRevealedRef.current = pairingRevealed;
 
@@ -89,24 +101,74 @@ export function LuckyDrawPage() {
 		setFlipDeck(createFlipDeck(nextSettings.lots));
 	}, []);
 
-	// 客户端挂载后读取 localStorage 并静默消费 URL 预设，随即洗白地址栏
+	// 客户端挂载后一次性完成 localStorage / 服务端短链 / URL 预设水合，再挂载 3D 舞台以避免刷新多次闪烁
 	useEffect(() => {
+		let cancelled = false;
+		const controller = new AbortController();
+
+		const applyHydrated = (merged: DrawSettings) => {
+			if (cancelled) return;
+			setSettings(merged);
+			setPairingPlan(
+				generatePairingPlan(
+					merged.participants.map((p) => p.id),
+					merged.rig,
+				),
+			);
+			setFlipDeck(createFlipDeck(merged.lots));
+			setHydrated(true);
+		};
+
 		const stored = loadDrawSettings();
+		const shortCode = resolveShortCodeFromLocation(
+			window.location.pathname,
+			window.location.search,
+			presetCode,
+		);
+
+		if (shortCode) {
+			setPresetLoadError(null);
+			const hasQueryCode = new URLSearchParams(window.location.search).has("s");
+			if (hasQueryCode) {
+				window.history.replaceState(null, "", window.location.pathname);
+			}
+			fetchDrawPreset(shortCode, controller.signal)
+				.then((preset) => {
+					const merged = normalizeDrawSettings(preset.payload, stored);
+					saveDrawSettings(merged);
+					applyHydrated(merged);
+				})
+				.catch((error: unknown) => {
+					if (cancelled) return;
+					const status =
+						typeof error === "object" && error !== null && "status" in error
+							? Number((error as { status?: unknown }).status)
+							: 0;
+					setPresetLoadError(
+						status === 404
+							? "该抽签短链不存在或已过期，未能加载分享配置。"
+							: "加载分享抽签配置失败，请检查网络后刷新重试。",
+					);
+					setHydrated(true);
+				});
+			return () => {
+				cancelled = true;
+				controller.abort();
+			};
+		}
+
 		const { settings: merged, applied } = applyUrlPreset(stored, window.location.search);
 		if (applied) {
 			saveDrawSettings(merged);
 			window.history.replaceState(null, "", window.location.pathname);
 		}
-		setSettings(merged);
-		setPairingPlan(
-			generatePairingPlan(
-				merged.participants.map((p) => p.id),
-				merged.rig,
-			),
-		);
-		setFlipDeck(createFlipDeck(merged.lots));
-		setHydrated(true);
-	}, []);
+		applyHydrated(merged);
+
+		return () => {
+			cancelled = true;
+			controller.abort();
+		};
+	}, [presetCode]);
 
 	// 实时监听来自 /admin/draw 后台的配置变更，无需刷新页面即可静默生效
 	useEffect(() => {
@@ -181,6 +243,43 @@ export function LuckyDrawPage() {
 			rig: sanitizeRigConfig(settings.rig, participants, lots),
 		};
 		handleUpdateSettings(next, true);
+	};
+
+	const clearRosterLongPress = useCallback(() => {
+		if (longPressTimerRef.current !== null) {
+			window.clearTimeout(longPressTimerRef.current);
+			longPressTimerRef.current = null;
+		}
+	}, []);
+
+	useEffect(() => clearRosterLongPress, [clearRosterLongPress]);
+
+	const handleRosterPointerDown = () => {
+		clearRosterLongPress();
+		suppressRosterClickRef.current = false;
+		longPressTimerRef.current = window.setTimeout(() => {
+			longPressTimerRef.current = null;
+			suppressRosterClickRef.current = true;
+			setConsoleOpen(true);
+		}, SECRET_LONG_PRESS_MS);
+	};
+
+	const handleRosterClick = () => {
+		if (suppressRosterClickRef.current) {
+			suppressRosterClickRef.current = false;
+			return;
+		}
+		setRosterOpen(true);
+	};
+
+	const handleContinueWithLocalSettings = () => {
+		const stored = loadDrawSettings();
+		if (typeof window !== "undefined" && window.location.pathname !== "/draw") {
+			window.history.replaceState(null, "", "/draw");
+		}
+		setPresetLoadError(null);
+		setSettings(stored);
+		resetAllStages(stored);
 	};
 
 	const handleSecretTitleTap = () => {
@@ -266,8 +365,8 @@ export function LuckyDrawPage() {
 		<div className="flex min-h-dvh flex-col overflow-x-clip bg-background text-foreground">
 			{/* 全视口画廊布局：顶栏精炼、中央 3D 拆卡剧场自适应居中呼吸、底部记录区稳固贴底 */}
 			<main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 pt-5 pb-6 sm:px-8 sm:pt-7 sm:pb-8">
-				<header className="mx-auto flex w-full max-w-5xl shrink-0 flex-wrap items-end justify-between gap-4">
-					<div className="flex flex-col gap-1">
+				<header className="mx-auto flex w-full max-w-5xl shrink-0 flex-wrap items-end justify-between gap-3 sm:gap-4">
+					<div className="hidden flex-col gap-1 sm:flex">
 						{/* biome-ignore lint/a11y/useKeyWithClickEvents: 隐蔽快捷入口刻意不纳入 Tab 序，键盘入口由全局 Shift+Alt+D 提供 */}
 						<h1
 							onClick={handleSecretTitleTap}
@@ -276,55 +375,93 @@ export function LuckyDrawPage() {
 							幸运抽签
 						</h1>
 						<p className="text-muted-foreground text-sm">
-							{getModeSubtitle(settings.mode, settings.participants.length)}
+							{hydrated
+								? getModeSubtitle(settings.mode, settings.participants.length)
+								: "\u00A0"}
 						</p>
 					</div>
 
-					<div className="flex flex-wrap items-center gap-2">
-						{settings.style === "pack" ? (
+					<div className="flex w-full items-center justify-between gap-1.5 sm:w-auto sm:justify-end sm:gap-2">
+						<div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+							<Segmented
+								value={settings.style}
+								onValueChange={(nextStyle) =>
+									handleUpdateSettings({ ...settings, style: nextStyle }, false)
+								}
+								segments={STYLE_SEGMENTS}
+								size="sm"
+							/>
+							<Button
+								variant="outline"
+								size="sm"
+								className="px-2.5 sm:px-3"
+								leftIcon={<Users {...iconProps(14)} />}
+								onPointerDown={handleRosterPointerDown}
+								onPointerUp={clearRosterLongPress}
+								onPointerLeave={clearRosterLongPress}
+								onPointerCancel={clearRosterLongPress}
+								onClick={handleRosterClick}
+							>
+								名单
+							</Button>
+						</div>
+						<div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+							{settings.style === "pack" ? (
+								<Button
+									variant="ghost"
+									size="sm"
+									className="px-2 sm:px-2.5"
+									leftIcon={
+										soundEnabled ? (
+											<Volume2 {...iconProps(14)} />
+										) : (
+											<VolumeX {...iconProps(14)} />
+										)
+									}
+									onClick={() => setSoundEnabled((prev) => !prev)}
+								>
+									{soundEnabled ? "音效" : "静音"}
+								</Button>
+							) : null}
 							<Button
 								variant="ghost"
 								size="sm"
-								leftIcon={
-									soundEnabled ? (
-										<Volume2 {...iconProps(14)} />
-									) : (
-										<VolumeX {...iconProps(14)} />
-									)
-								}
-								onClick={() => setSoundEnabled((prev) => !prev)}
+								className="px-2 sm:px-2.5"
+								leftIcon={<RotateCcw {...iconProps(14)} />}
+								onClick={handleResetCurrentStage}
 							>
-								{soundEnabled ? "音效" : "静音"}
+								重置
 							</Button>
-						) : null}
-						<Segmented
-							value={settings.style}
-							onValueChange={(nextStyle) =>
-								handleUpdateSettings({ ...settings, style: nextStyle }, false)
-							}
-							segments={STYLE_SEGMENTS}
-							size="sm"
-						/>
-						<Button
-							variant="outline"
-							size="sm"
-							leftIcon={<Users {...iconProps(14)} />}
-							onClick={() => setRosterOpen(true)}
-						>
-							人数与名单
-						</Button>
-						<Button
-							variant="ghost"
-							size="sm"
-							leftIcon={<RotateCcw {...iconProps(14)} />}
-							onClick={handleResetCurrentStage}
-						>
-							重置
-						</Button>
+						</div>
 					</div>
 				</header>
 
-				{settings.style === "pack" ? (
+				{!hydrated ? (
+					<div className="flex min-h-132 flex-1" aria-hidden="true" />
+				) : presetLoadError ? (
+					<div className="mx-auto flex min-h-132 w-full max-w-md flex-1 flex-col items-center justify-center gap-4 text-center">
+						<p className="font-medium text-base text-foreground">{presetLoadError}</p>
+						<p className="text-muted-foreground text-xs">
+							为避免误用本机旧名单抽签，已暂停载入抽签舞台。你可以刷新重试，或切换到本地抽签页重新配置。
+						</p>
+						<div className="flex items-center gap-2">
+							<Button
+								variant="outline"
+								size="sm"
+								onClick={() => window.location.reload()}
+							>
+								刷新重试
+							</Button>
+							<Button
+								variant="primary"
+								size="sm"
+								onClick={handleContinueWithLocalSettings}
+							>
+								进入本地抽签页
+							</Button>
+						</div>
+					</div>
+				) : settings.style === "pack" ? (
 					<PackDrawStage
 						mode={settings.mode}
 						drawFlow={settings.drawFlow}

@@ -193,6 +193,17 @@ func (j *CleanupJob) PhysicalDeleteFiles(ctx context.Context, retentionDays int)
 	return cleaned, nil
 }
 
+// CleanExpiredDrawPresets 清理已过期的抽签短链预设快照，防止长期累积占用数据库空间。
+func (j *CleanupJob) CleanExpiredDrawPresets(ctx context.Context) (int64, error) {
+	res := j.db.WithContext(ctx).
+		Where("expires_at <= ?", time.Now().UTC()).
+		Delete(&model.DrawPreset{})
+	if res.Error != nil {
+		return 0, fmt.Errorf("清理过期抽签预设失败: %w", res.Error)
+	}
+	return res.RowsAffected, nil
+}
+
 // Start 启动后台定时清理任务
 // 每 1 小时清理过期会话和孤立临时文件
 // 每 24 小时物理删除已软删超过 7 天的文件
@@ -235,6 +246,13 @@ func (j *CleanupJob) runHourly(ctx context.Context) {
 		log.Printf("清理任务: 清理孤立临时文件出错: %v", err)
 	} else {
 		log.Printf("清理任务: 清理了 %d 个孤立临时目录", orphans)
+	}
+
+	presets, err := j.CleanExpiredDrawPresets(ctx)
+	if err != nil {
+		log.Printf("清理任务: 清理过期抽签预设出错: %v", err)
+	} else if presets > 0 {
+		log.Printf("清理任务: 清理了 %d 条过期抽签预设", presets)
 	}
 }
 

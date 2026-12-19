@@ -156,6 +156,7 @@ func buildRoutingDeps(cfg *config.Config, redisClient *redis.Client, c *Containe
 		PresenceIngest:         c.Presence.IngestHandler,
 		Moderation:             c.Moderation.Handler,
 		Window:                 c.Window.Handler,
+		DrawPreset:             c.DrawPreset.Handler,
 		RoadmapRelations:       c.Roadmap.Relations,
 		Comment:                c.Comment.CommentHandler,
 		CommentReaction:        c.CommentReaction.CommentReactionHandler,
