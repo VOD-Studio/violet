@@ -7,6 +7,25 @@ export type AnnouncementType = "info" | "warning" | "success" | "error";
 export type AnnouncementDisplay = "banner" | "card" | "article";
 
 /**
+ * 排期状态：启用开关与起止时间共同决定。未启用只表示开关关闭，
+ * 不区分从未发布与已撤下。
+ */
+export type AnnouncementState = "live" | "scheduled" | "ended" | "inactive";
+
+export interface AnnouncementStateCounts {
+	all: number;
+	live: number;
+	scheduled: number;
+	ended: number;
+	inactive: number;
+}
+
+export interface AnnouncementListQuery {
+	state?: AnnouncementState;
+	keyword?: string;
+}
+
+/**
  * AnnouncementDTO - 公告数据传输对象
  */
 export interface AnnouncementDTO {
@@ -45,6 +64,8 @@ export interface AnnouncementDTO {
 	excerpt?: string;
 	/** 创建时间（RFC3339 字符串） */
 	created_at: string;
+	/** 后台列表按请求时刻计算的排期状态 */
+	state?: AnnouncementState;
 }
 
 /**

@@ -5,17 +5,32 @@
 import type { PageQuery } from "@shared/api/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import type { CreateAnnouncementRequest, UpdateAnnouncementRequest } from "../model/types";
+import type {
+	AnnouncementListQuery,
+	CreateAnnouncementRequest,
+	UpdateAnnouncementRequest,
+} from "../model/types";
 import * as api from "./client";
 import { announcementKeys } from "./keys";
 
 /**
  * useAdminAnnouncements - 查询公告列表（分页）
  */
-export const useAdminAnnouncements = (query: PageQuery) =>
+export const useAdminAnnouncements = (query: AnnouncementListQuery & PageQuery) =>
 	useQuery({
 		queryKey: announcementKeys.list(query),
 		queryFn: () => api.listAnnouncements(query),
+		meta: { sessionScoped: true },
+	});
+
+/**
+ * 排期状态计数，供页签展示。
+ */
+export const useAdminAnnouncementCounts = (keyword = "") =>
+	useQuery({
+		queryKey: announcementKeys.counts(keyword),
+		queryFn: () => api.countAnnouncements(keyword),
+		meta: { sessionScoped: true },
 	});
 
 /**

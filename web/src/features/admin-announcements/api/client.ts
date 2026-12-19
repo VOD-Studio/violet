@@ -5,6 +5,8 @@ import { apiDelete, apiGet, apiGetPaged, apiPatch, apiPost } from "@/shared/api/
 import type { PagedResponse, PageQuery } from "@/shared/api/types";
 import type {
 	AnnouncementDTO,
+	AnnouncementListQuery,
+	AnnouncementStateCounts,
 	CreateAnnouncementRequest,
 	UpdateAnnouncementRequest,
 } from "../model/types";
@@ -14,11 +16,24 @@ const BASE = "/admin/announcements";
 /**
  * 获取公告列表（分页）
  *
- * GET /admin/announcements?page=&limit=
+ * GET /admin/announcements?state=&keyword=&page=&limit=
  */
 export const listAnnouncements = async (
-	query: PageQuery,
-): Promise<PagedResponse<AnnouncementDTO>> => apiGetPaged<AnnouncementDTO>(BASE, { params: query });
+	query: AnnouncementListQuery & PageQuery,
+): Promise<PagedResponse<AnnouncementDTO>> =>
+	apiGetPaged<AnnouncementDTO>(BASE, {
+		params: { ...query, keyword: query.keyword || undefined },
+	});
+
+/**
+ * 各排期状态的公告数，范围随关键字收窄
+ *
+ * GET /admin/announcements/counts?keyword=
+ */
+export const countAnnouncements = async (keyword: string): Promise<AnnouncementStateCounts> =>
+	apiGet<AnnouncementStateCounts>(`${BASE}/counts`, {
+		params: { keyword: keyword || undefined },
+	});
 
 /**
  * 获取单个公告详情
