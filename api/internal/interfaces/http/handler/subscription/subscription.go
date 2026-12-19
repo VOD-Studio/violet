@@ -28,7 +28,11 @@ func NewHandler(svc *appsub.Service) *Handler {
 // List 列出全站订阅（分页 + 可选 status 过滤）。
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
-	result, err := h.svc.ListAll(r.Context(), query.Get("status"), query.Get("failing") == "true", response.ParsePageQuery(r))
+	result, err := h.svc.ListAll(r.Context(), appsub.AdminListFilter{
+		Status:      query.Get("status"),
+		FailingOnly: query.Get("failing") == "true",
+		HealthyOnly: query.Get("healthy") == "true",
+	}, response.ParsePageQuery(r))
 	if err != nil {
 		response.RespondError(w, r, err)
 		return

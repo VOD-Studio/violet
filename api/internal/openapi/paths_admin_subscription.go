@@ -7,6 +7,13 @@ import "github.com/getkin/kin-openapi/openapi3"
 func registerAdminSubscriptionPaths(t *openapi3.T) {
 	secure := securityAdmin()
 
+	registerSchema(t, "SubscriptionImportStats", openapi3.Schemas{
+		"drafts":             optInt("本源导入、仍是草稿的文章数"),
+		"published":          optInt("本源导入、已发布的文章数"),
+		"latest_draft_id":    optStr("最近导入、仍是草稿的文章 ID；没有则为空串"),
+		"latest_draft_title": optStr("上面那篇草稿的标题"),
+	}, "drafts", "published", "latest_draft_id", "latest_draft_title")
+
 	registerSchema(t, "SubscriptionDTO", openapi3.Schemas{
 		"id":                  reqStr("订阅 ID"),
 		"user_id":             optStr("创建者用户 ID"),
@@ -23,6 +30,7 @@ func registerAdminSubscriptionPaths(t *openapi3.T) {
 		"last_fetched_at":     optStr("最近抓取时间（RFC3339，缺省=从未）"),
 		"next_fetch_at":       optStr("下次抓取时间（RFC3339）"),
 		"retry_after_until":   optStr("退避重试截止（RFC3339）"),
+		"imports":             optRef("本源导入文章按当前状态的计数（来自导入记录与文章表，不是 Feed 条目数）；仅后台列表返回", "SubscriptionImportStats"),
 		"created_at":          reqStr("创建时间（RFC3339）"),
 		"updated_at":          reqStr("更新时间（RFC3339）"),
 	})
@@ -53,6 +61,7 @@ func registerAdminSubscriptionPaths(t *openapi3.T) {
 			openapi3.Parameters{
 				queryStrParam("status", "过滤状态（active/paused，空=全部）"),
 				{Value: openapi3.NewQueryParameter("failing").WithDescription("true 时只列出连续失败的订阅，包括自动暂停的订阅").WithSchema(openapi3.NewBoolSchema())},
+				{Value: openapi3.NewQueryParameter("healthy").WithDescription("true 时只列出参与调度且没有连续失败的订阅（含尚未抓取的）").WithSchema(openapi3.NewBoolSchema())},
 			},
 			pageParam(), limitParam(100),
 		),

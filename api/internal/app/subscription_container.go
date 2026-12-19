@@ -29,6 +29,7 @@ func NewSubscriptionContainer(db *gorm.DB, postSvc *apppost.Service, bus appshar
 	subRepo := gormrepo.NewSubscriptionRepository(db)
 	entryRepo := gormrepo.NewSubscriptionEntryRepository(db)
 	svc := appsub.NewService(subRepo, nil, bus)
+	svc.SetImportStats(gormrepo.NewSubscriptionImportStats(db))
 	// 注入 FetchOne 依赖：post.Service 满足 PostImporter 端口（结构化类型）
 	if postSvc != nil {
 		svc.SetFetchDeps(entryRepo, postSvc, infrafeed.NewGoFeedParser(feedProxyURL))
