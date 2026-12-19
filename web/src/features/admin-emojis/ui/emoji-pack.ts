@@ -1,4 +1,4 @@
-import type { EmojiGroup } from "@entities/emoji/model/types";
+import type { Emoji, EmojiGroup } from "@entities/emoji/model/types";
 
 /** 来源分组，顺序即左栏顺序 */
 export const PACK_SOURCES = [
@@ -48,15 +48,22 @@ export function packNameMatches(group: Pick<EmojiGroup, "name">, query: string):
 	return q !== "" && group.name.toLowerCase().includes(q);
 }
 
+/** 单个表情是否命中搜索词：短码、文字、别名任一包含即算（query 已转小写、去空白） */
+export function emojiMatches(
+	emoji: Pick<Emoji, "name" | "text_content" | "meta">,
+	query: string,
+): boolean {
+	return (
+		emoji.name.toLowerCase().includes(query) ||
+		Boolean(emoji.text_content?.toLowerCase().includes(query)) ||
+		Boolean(emoji.meta?.alias?.toLowerCase().includes(query))
+	);
+}
+
 /** 按名字找表情：包名或包内任一表情的短码、文字命中都算 */
 export function packMatches(group: EmojiGroup, query: string): boolean {
 	const q = query.trim().toLowerCase();
 	if (!q) return true;
 	if (packNameMatches(group, q)) return true;
-	return (group.emojis ?? []).some(
-		(e) =>
-			e.name.toLowerCase().includes(q) ||
-			e.text_content?.toLowerCase().includes(q) ||
-			e.meta?.alias?.toLowerCase().includes(q),
-	);
+	return (group.emojis ?? []).some((e) => emojiMatches(e, q));
 }

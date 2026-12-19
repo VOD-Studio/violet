@@ -188,6 +188,29 @@ describe("AdminEmojiPage", () => {
 		expect(within(detail).getByText("[tv_vip]")).toBeTruthy();
 	});
 
+	it("按别名找到的表情在右栏也能看到", () => {
+		perms.codes = new Set(ALL);
+		data.groups = [
+			{
+				...groups[0],
+				emojis: [
+					{
+						id: 11,
+						name: "[tv_doge]",
+						url: "/e/tv_doge.png",
+						meta: { size: 1, alias: "狗头" },
+					},
+					{ id: 12, name: "[tv_vip]", url: "/e/tv_vip.png", meta: { size: 1 } },
+				],
+			},
+		];
+		render(<AdminEmojiPage />);
+		fireEvent.change(screen.getByLabelText("按名字找表情"), { target: { value: "狗头" } });
+		const detail = screen.getByRole("region", { name: "小电视 详情" });
+		expect(within(detail).getByText("[tv_doge]")).toBeTruthy();
+		expect(within(detail).queryByText("[tv_vip]")).toBeNull();
+	});
+
 	it("顶部搜索词变化时，包内表情回到第一页", () => {
 		perms.codes = new Set(ALL);
 		data.groups = [

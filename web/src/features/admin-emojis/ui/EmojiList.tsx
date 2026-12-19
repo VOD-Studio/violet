@@ -4,6 +4,7 @@ import { Button, Pagination } from "@violet/ui";
 import { CheckSquare, Images, Search, Square } from "lucide-react";
 import { useMemo } from "react";
 import { EmojiCard } from "./EmojiCard";
+import { emojiMatches } from "./emoji-pack";
 
 const PAGE_SIZE = 40;
 
@@ -51,13 +52,10 @@ export function EmojiList({
 	emptyHint,
 }: EmojiListProps) {
 	const filteredEmojis = useMemo(() => {
-		if (!searchQuery.trim()) return emojis;
-		const query = searchQuery.toLowerCase();
-		return emojis.filter(
-			(emoji) =>
-				emoji.name.toLowerCase().includes(query) ||
-				emoji.text_content?.toLowerCase().includes(query),
-		);
+		const query = searchQuery.trim().toLowerCase();
+		if (!query) return emojis;
+		// 与左栏 packMatches 同一套规则，别名命中的表情在右栏也能看到
+		return emojis.filter((emoji) => emojiMatches(emoji, query));
 	}, [emojis, searchQuery]);
 
 	const totalPages = Math.ceil(filteredEmojis.length / PAGE_SIZE);
