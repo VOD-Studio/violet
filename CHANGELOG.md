@@ -7,6 +7,22 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.10](https://github.com/VOD-Studio/violet/compare/v2.34.9...v2.34.10) (2026-12-19)
+
+
+### 新增
+
+* **draw-preset:** 新增抽签短链配置存取接口 ([56f128e](https://github.com/VOD-Studio/violet/commit/56f128e590e8c437120dee92076735322839fb73))
+* **lucky-draw:** 接入服务端短链分享功能 ([e7b4651](https://github.com/VOD-Studio/violet/commit/e7b465142b3aef2a52f0317e884e8fc97338e46f))
+* **lucky-draw:** 支持服务端短链分享 ([513e395](https://github.com/VOD-Studio/violet/commit/513e395db075a4d763963c5b7a48757032e1c2aa))
+
+
+### 修复
+
+* **draw-preset:** 定时清理已过期的抽签短链预设 ([9626513](https://github.com/VOD-Studio/violet/commit/96265133870f9b66eca2f74dcb6d704c77751b5a))
+* **lucky-draw:** 补齐 /draw 路由壳并收紧窄屏顶栏单行布局 ([73fbb1f](https://github.com/VOD-Studio/violet/commit/73fbb1f7029ba93425a6f68ffef10543e9771998))
+* **lucky-draw:** 补齐匿名短链 CSRF 引导与失效兜底 ([cb936d2](https://github.com/VOD-Studio/violet/commit/cb936d2a4f5d4c278cf40f4a8fc9ba53d58b91e3))
+
 ## [2.34.9](https://github.com/VOD-Studio/violet/compare/v2.34.8...v2.34.9) (2026-12-19)
 
 
