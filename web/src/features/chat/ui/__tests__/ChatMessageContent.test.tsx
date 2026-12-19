@@ -148,8 +148,8 @@ describe("ChatMessageContent", () => {
 		expect(custom?.dataset.customEmojiId).toBe("emoji-1");
 		expect(custom?.dataset.relation).toBe("none");
 		expect(system?.dataset.customEmojiId).toBeUndefined();
-		// 自定义表情是贴纸语义，按大表情档渲染；系统表情无 size 元数据时保持小档
-		expect(custom?.className).toContain("size-10");
+		// 气泡里夹着文字：自定义表情按贴纸行内 28px，系统表情无 size 元数据时为小表情 20px
+		expect(custom?.className).toContain("size-7");
 		expect(system?.className).toContain("size-5");
 		const previews = screen.getAllByRole("button", { name: /^查看表情/ });
 		expect(previews).toHaveLength(3);
@@ -170,6 +170,27 @@ describe("ChatMessageContent", () => {
 			{ url: "/uploads/emojis/mycat.png", thumbnail: "/uploads/emojis/mycat.png" },
 			previews[2],
 		);
+	});
+
+	it("行内贴纸先显示静态图，悬停或键盘聚焦时播放动图", () => {
+		const emote = {
+			"[cat:emoji-2]": {
+				url: "/uploads/emojis/cat.webp",
+				gif_url: "/uploads/emojis/cat.gif",
+				custom_emoji_id: "emoji-2",
+			},
+		};
+		render(<ChatMessageContent content="看 [cat:emoji-2]" emote={emote} onImage={vi.fn()} />);
+		const image = screen.getByAltText("[cat:emoji-2]");
+		const trigger = screen.getByRole("button", { name: "查看表情 [cat:emoji-2]" });
+		expect(image.getAttribute("src")).toBe("/uploads/emojis/cat.webp");
+		fireEvent.pointerEnter(trigger);
+		expect(image.getAttribute("src")).toBe("/uploads/emojis/cat.gif");
+		fireEvent.pointerLeave(trigger);
+		fireEvent.focus(trigger);
+		expect(image.getAttribute("src")).toBe("/uploads/emojis/cat.gif");
+		fireEvent.blur(trigger);
+		expect(image.getAttribute("src")).toBe("/uploads/emojis/cat.webp");
 	});
 
 	it("未命中 emote 表的占位符保持字面文本", () => {

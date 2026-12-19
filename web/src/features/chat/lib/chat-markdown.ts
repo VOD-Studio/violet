@@ -18,6 +18,7 @@
 import type { CommentEmoteRef } from "@entities/comment/model/types";
 import { MENTION_ALL, mentionTokenPattern } from "@shared/lib/mention-token";
 import { isImageURL } from "@shared/lib/url";
+import { emojiMotionSrc, emojiSizeClass, emojiStillSrc } from "@shared/ui/emoji-text";
 import type { Element, ElementContent, Root as HastRoot, Text as HastText } from "hast";
 import type { Root as MdastRoot, PhrasingContent } from "mdast";
 import type { Extension as FromMarkdownExtension } from "mdast-util-from-markdown";
@@ -198,7 +199,7 @@ function splitEmojiText(
 		if (!ref) continue;
 		matched = true;
 		if (match.index > lastIndex) nodes.push(textNode(text.slice(lastIndex, match.index)));
-		const src = ref.gif_url || ref.url;
+		const src = emojiStillSrc(ref);
 		nodes.push(
 			src && isImageURL(src)
 				? emojiImageNode(fullMatch, src, ref)
@@ -216,14 +217,13 @@ function textNode(value: string): HastText {
 }
 
 function emojiImageNode(alt: string, src: string, ref: CommentEmoteRef): Element {
-	const className = ref.combinable
-		? ["inline-block", "h-10", "w-auto", "align-bottom"]
-		: [
-				"inline-block",
-				"align-text-bottom",
-				// 自定义表情没有 size 元数据，按贴纸语义渲染为大表情档
-				ref.custom_emoji_id || ref.size === 2 ? "size-10" : "size-5",
-			];
+	// 气泡里的表情一律是行内尺寸；只发表情的消息不走这里，见 resolveStandaloneChatMedia
+	const className = [
+		"inline-block",
+		ref.combinable ? "align-bottom" : "align-text-bottom",
+		...emojiSizeClass(ref, "inline").split(" "),
+	];
+	const motion = emojiMotionSrc(ref);
 	return {
 		type: "element",
 		tagName: "img",
@@ -232,6 +232,7 @@ function emojiImageNode(alt: string, src: string, ref: CommentEmoteRef): Element
 			alt,
 			// 与 Markdown 图片语法 ![]() 的 img 区分：那类降级为链接不加载，见 img 组件覆盖
 			"data-emoji": "true",
+			...(motion ? { "data-emoji-motion": motion } : {}),
 			...(ref.combinable ? { "data-emoji-combinable": "true" } : {}),
 			...(ref.custom_emoji_id
 				? {

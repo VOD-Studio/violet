@@ -17,8 +17,8 @@
  */
 
 import type { CommentEmoteRef } from "@entities/comment/model/types";
-import { originalImageUrl } from "@shared/lib/image-url";
 import { MENTION_ALL } from "@shared/lib/mention-token";
+import { tierSizeClass } from "@shared/ui/emoji-text";
 import { Link } from "@tanstack/react-router";
 import { CodeBlock, InlineCode } from "@violet/ui";
 import { cn } from "cn";
@@ -35,6 +35,7 @@ import {
 	remarkChatInline,
 } from "../lib/chat-markdown";
 import type { ChatMedia, ChatUser } from "../model/types";
+import { ChatEmojiImage } from "./ChatEmojiImage";
 import { ChatLinkCards } from "./ChatLinkCards";
 import { ChatLinkContextMenu } from "./ChatLinkContextMenu";
 
@@ -87,57 +88,29 @@ function chatImg({
 	const props = rest as Record<string, unknown>;
 	if (props["data-emoji"]) {
 		const combinable = props["data-emoji-combinable"] === "true";
-		const customEmojiID =
-			typeof props["data-custom-emoji-id"] === "string"
-				? props["data-custom-emoji-id"]
-				: undefined;
-		const relation =
-			typeof props["data-relation"] === "string" ? props["data-relation"] : undefined;
-		const image = (
-			<img
-				src={typeof src === "string" ? src : undefined}
+		const attr = (name: string) =>
+			typeof props[name] === "string" ? (props[name] as string) : undefined;
+		const className = props.className as string | undefined;
+		return (
+			<ChatEmojiImage
+				src={typeof src === "string" ? src : ""}
+				motionSrc={attr("data-emoji-motion")}
 				alt={alt ?? ""}
-				data-emoji-combinable={combinable ? "true" : undefined}
-				data-custom-emoji-id={customEmojiID}
-				data-relation={customEmojiID ? (relation ?? "none") : undefined}
+				combinable={combinable}
+				customEmojiID={attr("data-custom-emoji-id")}
+				relation={attr("data-relation")}
 				className={
 					combinable
-						? "block h-10 w-auto object-contain"
-						: (props.className as string | undefined)
+						? onImage
+							? "block h-10 w-auto"
+							: "inline-block h-10 w-auto align-bottom"
+						: className
 				}
-				loading="lazy"
+				buttonClassName={
+					combinable ? "inline-block border-0 p-0 leading-none align-bottom" : className
+				}
+				onOpen={typeof src === "string" && src !== "" ? onImage : undefined}
 			/>
-		);
-		if (!onImage || typeof src !== "string") {
-			return combinable ? (
-				<img
-					src={typeof src === "string" ? src : undefined}
-					alt={alt ?? ""}
-					data-emoji-combinable="true"
-					className="inline-block h-10 w-auto align-bottom object-contain"
-					loading="lazy"
-				/>
-			) : (
-				image
-			);
-		}
-		return (
-			<button
-				type="button"
-				aria-label={`查看表情 ${alt ?? ""}`}
-				data-emoji-combinable={combinable ? "true" : undefined}
-				className={cn(
-					combinable
-						? "inline-block border-0 p-0 leading-none align-bottom"
-						: (props.className as string | undefined),
-					"focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2",
-				)}
-				onClick={(event) =>
-					onImage({ url: originalImageUrl(src), thumbnail: src }, event.currentTarget)
-				}
-			>
-				{image}
-			</button>
 		);
 	}
 	// 内联图片占位符 ![img:id] 未命中 inlineMedia（如文本消息）时不渲染，避免占位符泄漏
@@ -310,7 +283,10 @@ export function ChatMessageContent({
 							emoji
 								? cn(
 										"inline-block object-contain align-text-bottom",
-										media.emoji_size === "sticker" ? "size-10" : "size-5",
+										tierSizeClass(
+											media.emoji_size === "sticker" ? "sticker" : "small",
+											"inline",
+										),
 									)
 								: (props.className as string | undefined)
 						}
