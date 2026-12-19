@@ -88,6 +88,7 @@ export const useDeleteTweet = (id: string) => {
 			void qc.invalidateQueries({ queryKey: tweetDetailContexts });
 			for (const queryKey of timelinePrefixes) void qc.invalidateQueries({ queryKey });
 			void qc.invalidateQueries({ queryKey: tweetKeys.sidebar });
+			void qc.invalidateQueries({ queryKey: tweetKeys.pinned });
 		},
 	});
 };
