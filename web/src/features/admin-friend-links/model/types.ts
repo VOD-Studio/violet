@@ -36,14 +36,25 @@ export interface FriendLinkAdminDTO {
 	linkback_url: string;
 	/** 登录申请者 id；匿名申请与手动添加为空串 */
 	user_id: string;
+	/** 首页可达性快照：unchecked 尚未检查 / up 可达 / down 不可达 */
+	site_status: FriendLinkSiteStatus;
+	/** RSS 结果，独立于首页可达：no_feed / pending / ok / empty / error */
+	feed_status: string;
+	/** 最近一次检测时间；尚未检查为 null */
+	checked_at: string | null;
 	created_at: string;
 	updated_at: string;
 }
+
+/** FriendLinkSiteStatus - 首页可达性（RSS 出错不影响这一项） */
+export type FriendLinkSiteStatus = "unchecked" | "up" | "down";
 
 /** FriendLinkListQuery - 后台友链列表查询参数 */
 export interface FriendLinkListQuery extends PageQuery {
 	/** 状态筛选；省略 = 全部 */
 	status?: FriendLinkStatus;
+	/** 首页可达性筛选；approved + down 即「失联」视图 */
+	site?: FriendLinkSiteStatus;
 }
 
 /**
