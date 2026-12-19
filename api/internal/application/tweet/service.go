@@ -241,6 +241,11 @@ type TweetDTO struct {
 	ExternalTweet *ExternalTweetDTO   `json:"external_tweet,omitempty"`
 	// LinkCards 正文 URL 逐个对应的链接卡片，可为空数组
 	LinkCards []*applp.LinkCardDTO `json:"link_cards"`
+	// Pinned 全站置顶；Hidden 已隐藏，只有作者本人与管理员会读到。
+	Pinned bool `json:"pinned"`
+	Hidden bool `json:"hidden"`
+	// QuotedHidden 被引用的推文已隐藏，引用处显示「内容不可见」。
+	QuotedHidden bool `json:"quoted_hidden,omitempty"`
 }
 
 // --- 写用例 ---
@@ -461,7 +466,12 @@ func (s *Service) GetByID(ctx context.Context, id string) (TweetDTO, error) {
 		return TweetDTO{}, err
 	}
 	if len(tweets) == 0 {
-		return TweetDTO{}, domaintweet.ErrNotFound
+		// 隐藏的推文对作者本人与有隐藏权限的管理员仍可见。
+		tw, err := s.repo.FindByID(ctx, tid)
+		if err != nil || !tw.IsHidden() || !tw.VisibleTo(middleware.GetUserID(ctx), s.can(ctx, PermHide)) {
+			return TweetDTO{}, domaintweet.ErrNotFound
+		}
+		tweets = []*domaintweet.Tweet{tw}
 	}
 	return s.toDTOs(ctx, tweets)[0], nil
 }
@@ -508,7 +518,11 @@ func (s *Service) ListByUser(ctx context.Context, username, cursorStr string, li
 	if err != nil {
 		return nil, "", err
 	}
-	tweets, err := s.repo.FindByAuthor(ctx, u.GetID(), cursor, limit+1)
+	find := s.repo.FindByAuthor
+	if mod, ok := s.repo.(domaintweet.ModerationRepository); ok && middleware.GetUserID(ctx) == u.GetID().String() {
+		find = mod.FindByAuthorIncludingHidden
+	}
+	tweets, err := find(ctx, u.GetID(), cursor, limit+1)
 	if err != nil {
 		return nil, "", err
 	}
@@ -597,6 +611,7 @@ func (s *Service) toDTOs(ctx context.Context, tweets []*domaintweet.Tweet) []Twe
 			}
 		}
 	}
+	quotedHidden := s.hiddenQuotes(ctx, quoteIDs, quotedTweetsMap)
 
 	authorIDs := make([]shared.ID, 0, len(tweets))
 	externalViews := s.externalViews(ctx, tweets, quotedTweetsMap)
@@ -740,6 +755,9 @@ func (s *Service) toDTOs(ctx context.Context, tweets []*domaintweet.Tweet) []Twe
 			CreatedAt:     tw.CreatedAt().UTC().Format(time.RFC3339),
 			ExternalTweet: sourceView(tw, externalViews),
 			LinkCards:     linkCardsForBody(tw.Content(), linkCardsMap),
+			Pinned:        tw.IsPinned(),
+			Hidden:        tw.IsHidden(),
+			QuotedHidden:  quotedTweetDTO == nil && quoteOfStr != nil && quotedHidden[*quoteOfStr],
 		})
 	}
 	return dtos

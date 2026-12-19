@@ -167,6 +167,10 @@ type Tweet struct {
 	viewCount int64
 	// timestamps 创建/更新时间（无 Update 路径，updated_at 实际恒等于 created_at）
 	timestamps shared.Timestamps
+	// hiddenAt 隐藏时刻；非空时只有作者本人与管理员能看到。
+	hiddenAt *time.Time
+	// pinnedAt 置顶时刻；全站同时最多一条。
+	pinnedAt *time.Time
 }
 
 // NewTweet 创建新推文。

@@ -43,7 +43,8 @@ func saveTweet(tx *gorm.DB, t *domaintweet.Tweet, create bool) error {
 	if create {
 		err = tx.Create(&po).Error
 	} else {
-		err = tx.Omit("view_count").Save(&po).Error
+		// 运营状态只由置顶/隐藏专用方法写入，点赞回写不能覆盖它们。
+		err = tx.Omit("view_count", "hidden_at", "pinned_at").Save(&po).Error
 	}
 	if err != nil {
 		return domainshared.Internal("保存推文失败", err)
@@ -431,7 +432,7 @@ func tweetToDomain(po model.Tweet) (*domaintweet.Tweet, error) {
 		po.CreatedAt,
 		po.UpdatedAt,
 		pub,
-	), nil
+	).WithModeration(po.HiddenAt, po.PinnedAt), nil
 }
 
 // imageRefsToPO 领域图片引用 → 持久化 JSON 元素。

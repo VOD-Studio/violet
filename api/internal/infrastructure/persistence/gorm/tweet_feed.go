@@ -17,9 +17,11 @@ import (
 const ownTweetImages = "tweets.images <> '[]'"
 const publicTweetAuthorJoin = "JOIN users AS tweet_author ON tweet_author.id = tweets.author_id AND tweet_author.deleted_at IS NULL"
 
+// publicTweets 匿名可见的推文：作者未注销且推文未隐藏。
 func publicTweets(db *gorm.DB) *gorm.DB {
 	return db.Model(&model.Tweet{}).
-		Joins(publicTweetAuthorJoin)
+		Joins(publicTweetAuthorJoin).
+		Where("tweets.hidden_at IS NULL")
 }
 
 func tweetWindow(query *gorm.DB, since, until time.Time) *gorm.DB {
@@ -37,7 +39,7 @@ func (r *TweetRepository) RankHotTimeline(ctx context.Context, since, until time
 		Where("tweet_comments.tweet_id = tweets.id")
 	quotes := db.Table("tweets AS quote").Select("COUNT(*)").
 		Joins("JOIN users AS quote_author ON quote_author.id = quote.author_id AND quote_author.deleted_at IS NULL").
-		Where("quote.quote_of = tweets.id")
+		Where("quote.quote_of = tweets.id AND quote.hidden_at IS NULL")
 	var rows []struct{ ID uuid.UUID }
 	if err := tweetWindow(publicTweets(db), since, until).
 		Select("tweets.id, tweets.like_count + (?) + (?) AS score", comments, quotes).

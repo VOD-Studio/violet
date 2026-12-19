@@ -58,6 +58,9 @@ func registerTweetPaths(t *openapi3.T) {
 		"quoted_tweet":   optRef("被引用推文详情（引用推文才有）", "QuotedTweetDTO"),
 		"created_at":     reqStr("发布时间（RFC3339 UTC）"),
 		"external_tweet": optRef("当前共享 X 原文，失效时仅有来源占位", "ExternalTweetDTO"),
+		"pinned":         optBool("是否为全站置顶推文"),
+		"hidden":         optBool("是否已隐藏；只有作者本人与有 tweet:hide 权限的管理员会读到已隐藏的推文"),
+		"quoted_hidden":  optBool("被引用的推文已隐藏，引用处显示「内容不可见」；未隐藏时缺省"),
 	}, "view_count")
 
 	registerSchema(t, "TweetSidebarAuthorDTO", openapi3.Schemas{
@@ -188,6 +191,13 @@ func registerTweetPaths(t *openapi3.T) {
 		Description: "仅聚合匿名可见推文，含公开机器人发帖，不含已注销作者。作者和话题统计近 30 天推文；" +
 			"图片在不限时间的公开推文中按推文时间和 ID 降序、图内原顺序取最近的本站附图。响应 no-store。",
 		Responses: responses(200, dataResponse("TweetSidebarDTO", "活跃作者、话题与最近图片", 200)),
+	})
+
+	get(t, "/tweets/pinned", &openapi3.Operation{
+		Tags:        []string{"推文"},
+		Summary:     "当前置顶推文",
+		Description: "全站同时最多一条；已隐藏或作者已注销时不返回。没有置顶时 data 为 null。",
+		Responses:   responses(200, dataResponse("TweetDTO", "置顶推文或 null", 200)),
 	})
 
 	post(t, "/tweets/{id}/views", &openapi3.Operation{
@@ -363,4 +373,97 @@ func registerTweetPaths(t *openapi3.T) {
 			404, errorResponse("用户不存在"),
 		),
 	})
+}
+
+// registerAdminTweetPaths 注册后台推文管理接口（置顶与隐藏）。
+func registerAdminTweetPaths(t *openapi3.T) {
+	registerSchema(t, "AdminTweetCountsDTO", openapi3.Schemas{
+		"all":      optInt64("未隐藏的全部推文数"),
+		"mine":     optInt64("操作者本人发的未隐藏推文数"),
+		"others":   optInt64("读者发的本站推文数（未隐藏，不含 X 原文共享）"),
+		"hidden":   optInt64("已隐藏推文数"),
+		"external": optInt64("共享 X 原文的未隐藏推文数"),
+	}, "all", "mine", "others", "hidden", "external")
+	registerSchema(t, "TweetBulkRequest", openapi3.Schemas{
+		"ids": {Value: &openapi3.Schema{
+			Type: &openapi3.Types{openapi3.TypeArray}, Description: "推文 ID，一次最多 100 条",
+			Items: reqStr("推文 ID（UUID）"),
+		}},
+	}, "ids")
+	registerSchema(t, "TweetBulkResult", openapi3.Schemas{
+		"affected": optInt("状态确实改变或被删除的条数"),
+	}, "affected")
+
+	get(t, "/admin/tweets", &openapi3.Operation{
+		Tags:        []string{"推文"},
+		Summary:     "后台推文列表",
+		Description: "需 tweet:view。包含已隐藏推文；按发布时间倒序，置顶的那条排在最前。",
+		Security:    securityAdmin(),
+		Parameters: openapi3.Parameters{
+			queryStrParam("tab", "分组：all（默认，未隐藏）、mine、others、hidden、external"),
+			queryStrParam("keyword", "匹配正文、作者用户名或昵称（大小写不敏感）"),
+			pageParam(), limitParam(100),
+		},
+		Responses: responses(
+			200, dataArrayResponse("TweetDTO", "推文", 200, true),
+			400, errorResponse("分组非法"),
+			401, errorResponse("未登录"),
+			403, errorResponse("无权查看推文管理"),
+		),
+	})
+	get(t, "/admin/tweets/counts", &openapi3.Operation{
+		Tags:        []string{"推文"},
+		Summary:     "后台推文分组数量",
+		Description: "需 tweet:view。遵循关键词，忽略分组。",
+		Security:    securityAdmin(),
+		Parameters:  openapi3.Parameters{queryStrParam("keyword", "同列表的关键词")},
+		Responses: responses(
+			200, dataResponse("AdminTweetCountsDTO", "各分组数量", 200),
+			401, errorResponse("未登录"),
+			403, errorResponse("无权查看推文管理"),
+		),
+	})
+	put(t, "/admin/tweets/{id}/pin", &openapi3.Operation{
+		Tags:        []string{"推文"},
+		Summary:     "置顶推文",
+		Description: "需 tweet:pin。全站同时最多一条，新置顶替换旧的；已置顶时幂等。写入操作日志。",
+		Security:    securityAdmin(),
+		Parameters:  openapi3.Parameters{pathStrParam("id", "推文 ID")},
+		Responses: responses(
+			200, messageResponse("已置顶"),
+			403, errorResponse("无权置顶推文"),
+			404, errorResponse("推文不存在"),
+			409, errorResponse("已隐藏的推文不能置顶"),
+		),
+	})
+	del(t, "/admin/tweets/{id}/pin", &openapi3.Operation{
+		Tags:        []string{"推文"},
+		Summary:     "取消置顶",
+		Description: "需 tweet:pin。未置顶时幂等。写入操作日志。",
+		Security:    securityAdmin(),
+		Parameters:  openapi3.Parameters{pathStrParam("id", "推文 ID")},
+		Responses: responses(
+			200, messageResponse("已取消置顶"),
+			403, errorResponse("无权置顶推文"),
+			404, errorResponse("推文不存在"),
+		),
+	})
+	for _, op := range []struct{ path, summary, desc, perm string }{
+		{"/admin/tweets/hide", "批量隐藏推文", "隐藏后只有作者本人可见，同时取消置顶；已隐藏的跳过。", "tweet:hide"},
+		{"/admin/tweets/restore", "批量恢复显示", "恢复后重新出现在时间线与话题页；未隐藏的跳过。", "tweet:hide"},
+		{"/admin/tweets/delete", "批量删除推文", "物理删除，不可恢复；不存在的跳过，遇到第一条无权删除的即停止。", "tweet:delete-any"},
+	} {
+		post(t, op.path, &openapi3.Operation{
+			Tags:        []string{"推文"},
+			Summary:     op.summary,
+			Description: "需 " + op.perm + "。" + op.desc + "一次最多 100 条，写入操作日志。",
+			Security:    securityAdmin(),
+			RequestBody: jsonBody("TweetBulkRequest", true, "推文 ID 列表"),
+			Responses: responses(
+				200, dataResponse("TweetBulkResult", "实际生效条数", 200),
+				400, errorResponse("ID 为空、非法或超过 100 条"),
+				403, errorResponse("无权操作"),
+			),
+		})
+	}
 }
