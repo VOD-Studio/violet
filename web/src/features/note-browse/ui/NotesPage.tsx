@@ -184,9 +184,11 @@ export function NotesPage({ search, onSearchChange }: NotesPageProps) {
 						)
 					) : (
 						<>
-							{search.type === "progress" && (
-								<ProgressHealthNote health={feed.progress} />
-							)}
+							<ProgressHealthNote
+								health={feed.progress}
+								// 全部视图里没绑仓库是常态，不提示；同步落后或失败时两种视图都提示。
+								showUnconfigured={search.type === "progress"}
+							/>
 							<JournalTimeline
 								entries={feed.entries}
 								catalog={tags ?? []}
@@ -380,9 +382,15 @@ function progressHealthText(health: JournalProgressHealth | null): string | null
 	return "仓库进展暂时没有同步到最新，最近几天可能不全。";
 }
 
-function ProgressHealthNote({ health }: { health: JournalProgressHealth | null }) {
+function ProgressHealthNote({
+	health,
+	showUnconfigured,
+}: {
+	health: JournalProgressHealth | null;
+	showUnconfigured: boolean;
+}) {
 	const text = progressHealthText(health);
-	if (!text) return null;
+	if (!text || (health?.state === "unconfigured" && !showUnconfigured)) return null;
 	return (
 		<p role="status" className="mb-6 text-sm text-muted-foreground">
 			{text}

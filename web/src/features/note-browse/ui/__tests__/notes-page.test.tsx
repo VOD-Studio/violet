@@ -250,4 +250,21 @@ describe("NotesPage", () => {
 		expect(screen.getByText("暂无仓库进展")).toBeTruthy();
 		expect(screen.getByText("仓库进展正在首次同步，稍后会补全。")).toBeTruthy();
 	});
+
+	it("全部视图在同步落后时提示，没绑仓库时不提示", () => {
+		setFeed({
+			notes: [note({})],
+			progress: { state: "stale", reason: null, last_synced_at: null },
+		});
+		const { unmount } = render(<NotesPage search={{}} onSearchChange={vi.fn()} />);
+		expect(screen.getByText("仓库进展暂时没有同步到最新，最近几天可能不全。")).toBeTruthy();
+		unmount();
+
+		setFeed({
+			notes: [note({})],
+			progress: { state: "unconfigured", reason: null, last_synced_at: null },
+		});
+		render(<NotesPage search={{}} onSearchChange={vi.fn()} />);
+		expect(screen.queryByText("还没有公开项目绑定仓库。")).toBeNull();
+	});
 });
