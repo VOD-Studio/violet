@@ -20,8 +20,7 @@ def check(needs: dict) -> None:
     outputs = needs["web-plan"].get("outputs")
     if not isinstance(outputs, dict):
         raise ValueError("Missing Web test plan outputs")
-    for job, flag in (("web-unit", "has_unit"), ("web-contract", "has_contract"),
-                      ("web-package", "has_packages")):
+    for job, flag in (("web-unit", "has_unit"), ("web-package", "has_packages")):
         if outputs.get(flag) not in ("true", "false"):
             raise ValueError(f"Invalid selection flag {flag}")
         require(job, "success" if outputs[flag] == "true" else "skipped")

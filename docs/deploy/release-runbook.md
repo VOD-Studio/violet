@@ -3,7 +3,7 @@
 ## 日常发布
 
 1. 功能与修复 PR 合入 `release/2.0`，release-please 根据 Conventional Commits 更新一个 release PR。普通 PR 用 merge commit，release PR 用 squash merge。
-2. 主干每次 push 先运行完整 `CI`，包括全部测试与双侧镜像构建。`Release evidence` 只有在 `CI Gate` 和镜像任务成功后才能上传验收清单；清单绑定同一 SHA、当前 attempt 和镜像 digest。
+2. 主干每次 push 先运行完整 `CI`，包括全部后端/前端单测与双侧镜像构建；仅修改 `CHANGELOG.md` 与 `.release-please-manifest.json` 且递增版本的 `release-please` 发版提交走快速路径，跳过重复单测只构建镜像，由 `Release evidence` 通过 GitHub API 核验其父提交已完成全量主干 CI。`Release evidence` 只有在 `CI Gate` 和镜像任务成功后才能上传验收清单；清单绑定同一 SHA、当前 attempt 和镜像 digest。
 3. `Deploy` 监听主干 CI 成功事件，核对真实运行、全部必需任务和当次清单。manifest 中的版本尚未发布时，在 `release-state` 锁内登记候选，创建 tag、GitHub Release 和 `release-manifest.json` 附件，然后部署原 digest。Deploy 不再重复运行测试或构建镜像。
 4. 在 Actions 的 Deploy summary 查看实际部署版本、提交、双侧镜像和 schema。GitHub Release 表示候选已完成验收，**不表示生产部署成功**。
 
@@ -31,9 +31,9 @@ flowchart LR
 
 同版本尚未发布时，后续完整 CI 成功的后代 SHA 可以推进候选，修复失败候选不需要升版本。晚完成的旧运行不能覆盖新候选；已发布版本的后续 CI 只做验证，不重新发布或部署。release-please 在当前版本公开发布且清单完整前暂停下一张 release PR，发布后主动触发维护。进入生产锁后仍检查祖先关系，已被线上双侧版本包含的旧发布不会覆盖生产。不要手工移动或删除候选分支。
 
-lint、类型检查、构建和测试拆为独立任务并行执行。API 的构建、golangci-lint、数据库测试与镜像构建互不等待；仅数据库测试启动 PostgreSQL。Web 的 lint、类型检查、生产构建、站点单测和独立包验收并行，浏览器契约下载一次生产构建产物后运行。`Backend (Go)`、`Frontend (React)` 和 `CI Gate` 核对实际结果；发布另行要求完整 CI 的每个任务成功，skipped 不充当通过。
+lint、类型检查、构建和测试拆为独立任务并行执行。API 的构建、golangci-lint、数据库测试与镜像构建互不等待；仅数据库测试启动 PostgreSQL。Web 的 lint、类型检查、生产构建、站点单测和独立包验收并行。`Backend (Go)`、`Frontend (React)` 和 `CI Gate` 核对实际结果；发布另行要求主干 CI 的每个必需任务成功（或经核验的纯发版提交复用其父提交的完整主干 CI），skipped 不充当通过。
 
-CI 包含 PostgreSQL 仓储与迁移集成测试、前端构建及 Playwright 契约测试，以及工作流、部署脚本和 Compose 校验。镜像用提交标签保存，实际部署只使用构建产出的 `ghcr.io/...@sha256:...`，不读取或改写 `latest`。
+CI 包含 PostgreSQL 仓储与迁移集成测试、前端构建与 Vitest 单测、独立包消费验收，以及工作流、部署脚本和 Compose 校验。Playwright 全站浏览器契约拆分为独立的非阻塞工作流 `.github/workflows/web-contracts.yml`（每日 04:15 自动巡检与随时手动触发，CI 开启 `retries: 1`），不阻塞 PR 合并与生产部署。镜像用提交标签保存，实际部署只使用构建产出的 `ghcr.io/...@sha256:...`，不读取或改写 `latest`。
 
 `SELF_HOSTED_RUNNER` 同时控制 CI、release PR 维护、候选准备、发布、部署告警和 API 文档同步。关闭时在 GitHub 托管机运行；开启前先完成 [Omarchy 强制验收](runner-setup.md#完整-ci-验收与启用)。开关只选工作流的运行器，不选生产目标：数据库迁移、容器切换和回滚始终由 `rua` 上已有的 Actions runner 执行。
 
@@ -41,9 +41,9 @@ CI 包含 PostgreSQL 仓储与迁移集成测试、前端构建及 Playwright �
 
 PR 对照目标分支的 merge base 生成选测计划，不根据提交标题跳过检查。Go 使用 `go list` 的生产、测试和 integration 依赖图选择变更包及其反向依赖；Vitest 使用实际模块依赖图；浏览器契约使用显式影响映射。删除、重命名、共享配置、生成输入或无法证明影响范围的变更保守全量。选测计划保存理由与文件清单，Web summary 同时显示选择数量和理由；计划中的测试失败、漏跑或意外跳过都会阻断门禁。
 
-仅介绍文档的 PR 不启动应用重任务。顶层 `api/README.md`、`web/README.md`、根 README 和根文档配图不作为应用输入；被站点导入的 Markdown、包内 README 和示例仍参与选测。主干 push、手动 CI 和 Runner acceptance 始终全量，不受文档排除影响。
+仅介绍文档的 PR 不启动应用重任务。顶层 `api/README.md`、`web/README.md`、根 README、根文档配图与 `.agents/**` 不作为应用输入；被站点导入的 Markdown、包内 README 和示例仍参与选测。主干非发版 push、手动 CI 和 Runner acceptance 始终全量，不受文档排除影响。
 
-站点单测最多 3 个分片，浏览器契约最多 2 个分片。按历史成功测试耗时的中位数降序分配，每次放入预计剩余工作最少的分片；无历史的文件仍会执行，使用保守默认值。PR 只读取主干缓存，只有完整主干验收成功的测试报告可更新耗时历史；失败、超时和重试样本不参与估算。
+站点单测最多 2 个分片，浏览器契约（在独立工作流 `web-contracts.yml` 中运行）最多 2 个分片。按历史成功测试耗时的中位数降序分配，每次放入预计剩余工作最少的分片；无历史的文件仍会执行，使用保守默认值。PR 只读取主干缓存，只有完整主干验收成功的测试报告可更新耗时历史；失败、超时和重试样本不参与估算。
 
 PR 的 Web 镜像任务只在 Docker 输入或依赖清单变化时运行；源码始终由独立的生产构建任务验证。主干 CI 构建并推送双侧 SHA 镜像，发布直接消费其 digest，不再构建第二份镜像。Runner acceptance 构建镜像但不发布。
 

@@ -80,6 +80,7 @@ export function documentation(file) {
 	return /^(README|CHANGELOG|CONTEXT|CONTRIBUTING|SECURITY|PRODUCT|DESIGN)\.md$/.test(file)
 		|| /^(api|web)\/README\.md$/.test(file)
 		|| /^docs\/.*\.(md|txt|png|jpe?g|gif|svg|webp)$/i.test(file)
+		|| /^\.agents\//.test(file)
 		|| /^(LICENSE|NOTICE)(\.[^/]*)?$/.test(file);
 }
 

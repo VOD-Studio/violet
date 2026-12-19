@@ -17,9 +17,8 @@ def results(selected=True):
         "changes", "web-plan", "web-lint", "web-typecheck", "web-build", "web-image")}
     needs["changes"]["outputs"] = {"web_image": "true"}
     needs["web-plan"]["outputs"] = {
-        name: "true" if selected else "false" for name in (
-            "has_unit", "has_contract", "has_packages")}
-    for name in ("web-unit", "web-contract", "web-package"):
+        name: "true" if selected else "false" for name in ("has_unit", "has_packages")}
+    for name in ("web-unit", "web-package"):
         needs[name] = {"result": "success" if selected else "skipped"}
     return needs
 
@@ -27,7 +26,7 @@ def results(selected=True):
 class WebResultsTests(unittest.TestCase):
     def test_selected_failure_or_skip_blocks_frontend(self):
         for name in ("web-plan", "web-lint", "web-typecheck", "web-build",
-                     "web-unit", "web-contract", "web-package", "web-image"):
+                     "web-unit", "web-package", "web-image"):
             for result in ("failure", "cancelled", "skipped"):
                 with self.subTest(job=name, result=result):
                     needs = results()
@@ -38,7 +37,7 @@ class WebResultsTests(unittest.TestCase):
     def test_only_explicitly_unselected_matrices_can_skip(self):
         needs = results(False)
         web_results.check(needs)
-        needs["web-plan"]["outputs"]["has_contract"] = "true"
+        needs["web-plan"]["outputs"]["has_unit"] = "true"
         with self.assertRaises(ValueError):
             web_results.check(needs)
 
@@ -61,12 +60,12 @@ class WebResultsTests(unittest.TestCase):
 
     def test_cli_propagates_failed_required_work(self):
         needs = results()
-        needs["web-contract"]["result"] = "failure"
+        needs["web-unit"]["result"] = "failure"
         failed = subprocess.run([sys.executable, str(SCRIPT)], input=json.dumps(needs),
                                 text=True, capture_output=True)
         self.assertEqual(failed.returncode, 1)
-        self.assertIn("web-contract", failed.stderr)
-        needs["web-contract"]["result"] = "success"
+        self.assertIn("web-unit", failed.stderr)
+        needs["web-unit"]["result"] = "success"
         passed = subprocess.run([sys.executable, str(SCRIPT)], input=json.dumps(needs),
                                 text=True, capture_output=True)
         self.assertEqual(passed.returncode, 0, passed.stderr)

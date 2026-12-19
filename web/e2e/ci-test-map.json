@@ -104,10 +104,39 @@
 			"name": "post-editor",
 			"prefixes": ["src/features/admin-posts/", "src/routes/admin.posts"],
 			"specs": [
+				"e2e/admin-markdown-import.spec.ts",
 				"e2e/admin-posts.spec.ts",
 				"e2e/editor-roadmap-embed.spec.ts",
 				"e2e/roadmap-embed.spec.ts"
 			]
+		},
+		{
+			"name": "about",
+			"prefixes": ["src/features/about/", "src/routes/about.tsx"],
+			"specs": ["e2e/about-growth.spec.ts"]
+		},
+		{
+			"name": "admin-comments",
+			"prefixes": [
+				"src/features/admin-moderation/",
+				"src/routes/admin.comments.tsx",
+				"src/routes/admin.moderation.tsx"
+			],
+			"specs": ["e2e/admin-comments.spec.ts"]
+		},
+		{
+			"name": "journal",
+			"prefixes": ["src/features/note-browse/", "src/routes/journal"],
+			"specs": ["e2e/journal.spec.ts"]
+		},
+		{
+			"name": "lucky-draw",
+			"prefixes": [
+				"src/features/lucky-draw/",
+				"src/routes/draw.tsx",
+				"src/routes/admin.draw.tsx"
+			],
+			"specs": []
 		},
 		{
 			"name": "projects",

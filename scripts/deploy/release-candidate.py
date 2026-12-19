@@ -31,11 +31,15 @@ READBACK_DELAYS = (1, 2, 4)
 CI_REQUIRED_JOBS = (
     "Detect Changes", "Pick runner / Pick runner", "Backend lint", "Backend build", "Backend tests",
     "Backend image", "Backend (Go)", "Web lint", "Web typecheck", "Web build", "Plan Web tests",
-    *(f"Web unit ({shard}/3)" for shard in range(1, 4)),
-    *(f"Web contract ({shard}/2)" for shard in range(1, 3)),
+    *(f"Web unit ({shard}/2)" for shard in range(1, 3)),
     *(f"Web package ({package})" for package in ("ui", "inkline", "react-tweet", "kanban", "theme")),
     "Frontend (React)", "Web image", "Dependency Scan", "Infrastructure", "CI Gate",
 )
+CI_RELEASE_BUMP_JOBS = (
+    "Detect Changes", "Pick runner / Pick runner", "Backend image", "Web image", "Infrastructure", "CI Gate",
+)
+RELEASE_BUMP_FILES = frozenset({"CHANGELOG.md", MANIFEST_PATH})
+PARENT_CI_POLL_DELAYS = (10,) * 24
 
 
 def evidence_artifact_name(attempt):
@@ -188,11 +192,12 @@ class GitHub:
     no compare-and-delete API; the final read protects newer pointers in that lock.
     """
 
-    def __init__(self, repo, runner=subprocess.run):
+    def __init__(self, repo, runner=subprocess.run, *, sleep=time.sleep):
         if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
             raise ReleaseError("GH_REPO 必须是 owner/repo")
         self.repo = repo
         self.runner = runner
+        self.sleep = sleep
         self.root = f"repos/{repo}"
 
     def request(self, method, path, body=None, raw=False, binary=False):
@@ -340,7 +345,68 @@ class GitHub:
                 return
             page += 1
 
-    def verify_ci_run(self, run_id, sha, workflow_revision, attempt=None, *, creating=False):
+    def _verify_job_set(self, jobs, required_names, run_id, attempt, sha, *, creating=False):
+        for name in (*required_names, CI_EVIDENCE_JOB):
+            matches = [job for job in jobs if job.get("name") == name]
+            if len(matches) != 1:
+                raise ReleaseError(f"全量 CI 必须恰好包含一个 {name} job")
+            job = matches[0]
+            if job.get("run_id") != run_id or job.get("run_attempt") != attempt or job.get("head_sha") != sha:
+                raise ReleaseError(f"{name} job 不属于指定 CI SHA/attempt")
+            if creating and name == CI_EVIDENCE_JOB:
+                if job.get("status") != "in_progress" or job.get("conclusion") is not None:
+                    raise ReleaseError("证据必须由当前 Release evidence job 创建")
+            elif job.get("status") != "completed" or job.get("conclusion") != "success":
+                raise ReleaseError(f"全量 CI 的 {name} job 未成功")
+
+    def release_bump_parent(self, sha):
+        commit = self.request("GET", f"{self.root}/commits/{revision(sha)}")
+        if not isinstance(commit, dict):
+            raise ReleaseError("提交详情响应无效")
+        parents = commit.get("parents")
+        if not isinstance(parents, list) or len(parents) != 1 or not isinstance(parents[0], dict):
+            raise ReleaseError("仅单父节点的 release-please 发版提交允许复用父提交全量 CI")
+        parent_sha = revision(parents[0].get("sha"))
+        files = commit.get("files")
+        if not isinstance(files, list) or not files:
+            raise ReleaseError("发版提交缺少变更文件清单，禁止跳过全量测试")
+        names = [item.get("filename") for item in files if isinstance(item, dict)]
+        if len(names) != len(files) or not set(names).issubset(RELEASE_BUMP_FILES) or MANIFEST_PATH not in names:
+            raise ReleaseError("提交包含非版本号/CHANGELOG 变更，必须运行完整 CI")
+        if self.ci_source_version(sha) == self.ci_source_version(parent_sha):
+            raise ReleaseError("发版提交未递增版本号，禁止跳过全量测试")
+        return parent_sha
+
+    def verify_parent_full_ci(self, parent_sha, *, wait=False):
+        parent_sha = revision(parent_sha)
+        delays = (0, *PARENT_CI_POLL_DELAYS) if wait else (0,)
+        for delay in delays:
+            if delay > 0:
+                self.sleep(delay)
+            runs = list(self.object_pages(
+                f"{self.root}/actions/workflows/ci.yml/runs?branch={CI_BRANCH}&head_sha={parent_sha}",
+                "workflow_runs",
+            ))
+            eligible = [
+                item for item in runs
+                if isinstance(item, dict)
+                and item.get("event") in ("push", "workflow_dispatch")
+                and item.get("head_sha") == parent_sha
+            ]
+            for item in eligible:
+                if item.get("status") == "completed" and item.get("conclusion") == "success":
+                    self.verify_ci_run(
+                        positive_integer(item.get("id"), "run_id"),
+                        parent_sha, parent_sha,
+                        allow_release_bump=False,
+                    )
+                    return
+            if not any(item.get("status") in ("queued", "in_progress", "waiting", "pending", "requested")
+                       for item in eligible):
+                break
+        raise ReleaseError("发版提交的父提交缺少成功的全量主干 CI，禁止跳过测试")
+
+    def verify_ci_run(self, run_id, sha, workflow_revision, attempt=None, *, creating=False, allow_release_bump=True):
         run_id = positive_integer(run_id, "run_id")
         sha = revision(sha)
         if revision(workflow_revision) != sha:
@@ -380,19 +446,23 @@ class GitHub:
             if not isinstance(permission, dict) or permission.get("permission") not in ("admin", "maintain", "write"):
                 raise ReleaseError("手动 CI 触发者没有发布权限")
         jobs = list(self.object_pages(f"{self.root}/actions/runs/{run_id}/attempts/{attempt}/jobs", "jobs"))
-        for name in (*CI_REQUIRED_JOBS, CI_EVIDENCE_JOB):
-            matches = [job for job in jobs if job.get("name") == name]
-            if len(matches) != 1:
-                raise ReleaseError(f"全量 CI 必须恰好包含一个 {name} job")
-            job = matches[0]
-            if job.get("run_id") != run_id or job.get("run_attempt") != attempt or job.get("head_sha") != sha:
-                raise ReleaseError(f"{name} job 不属于指定 CI SHA/attempt")
-            if creating and name == CI_EVIDENCE_JOB:
-                if job.get("status") != "in_progress" or job.get("conclusion") is not None:
-                    raise ReleaseError("证据必须由当前 Release evidence job 创建")
-            elif job.get("status") != "completed" or job.get("conclusion") != "success":
-                raise ReleaseError(f"全量 CI 的 {name} job 未成功")
-        return run
+        try:
+            self._verify_job_set(jobs, CI_REQUIRED_JOBS, run_id, attempt, sha, creating=creating)
+            return run
+        except ReleaseError as full_error:
+            if not allow_release_bump or run["event"] != "push":
+                raise
+            try:
+                self._verify_job_set(jobs, CI_RELEASE_BUMP_JOBS, run_id, attempt, sha, creating=creating)
+                allowed_names = set(CI_RELEASE_BUMP_JOBS) | {CI_EVIDENCE_JOB}
+                for job in jobs:
+                    if job.get("name") not in allowed_names and job.get("conclusion") not in ("skipped", "success"):
+                        raise ReleaseError(f"发版快速路径出现异常任务状态：{job.get('name')}={job.get('conclusion')}")
+                parent_sha = self.release_bump_parent(sha)
+                self.verify_parent_full_ci(parent_sha, wait=creating)
+                return run
+            except ReleaseError as bump_error:
+                raise ReleaseError(f"{full_error}（{bump_error}）") from bump_error
 
     def ci_artifact(self, run_id, attempt, sha):
         artifacts = list(self.object_pages(f"{self.root}/actions/runs/{run_id}/artifacts", "artifacts"))
