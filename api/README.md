@@ -215,6 +215,8 @@ SQLite 集成夹具在 `AutoMigrate` 后显式补建 `sort_order` 列；模型�
 
 网页手记只读取 `/notes`。`GET /notes` 支持组合筛选 `tag`、`type`、`project_id` 和游标 `cursor`。公开列表和详情只返回已发布记录，关联项目删除后保留手记、清除项目关联。创建与修改仍走 `/admin/notes`；修改时省略 `journal` 会保留已保存的分类和踩坑信息。字段定义见 OpenAPI。
 
+`POST /admin/notes/{id}/post-draft`（需 `note:view` 与 `post:create`）以当前用户为作者把手记转为文章草稿：带上正文与标签，踩坑手记按现象、根因、修法、代码追加固定小节，原手记不变。来源记在 `note_post_drafts`，一条手记只转出一篇文章；已转出过时返回 200 与那篇文章（含回收站里的），新建返回 201。文章彻底删除后可以再次转换。`GET` 同一路径返回已转出的文章，没有时 `data` 为 `null`。
+
 ### 仓库进展
 
 `GET /journal` 合并已发布手记与公开仓库日卡，按上海日倒序，同日先显示进展。支持 `type=progress`、`project_id` 与游标；`tag` 只查手写记录。列表最多预览六个提交，`GET /journal/progress/{projectId}/{day}` 返回当天完整提交。
