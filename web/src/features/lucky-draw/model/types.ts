@@ -13,6 +13,9 @@ export type DrawMode = "single" | "pairing" | "flip";
 /** 抽签界面视觉风格：极简网格 / 潮玩撕卡包（3D 视差全息卡牌）。 */
 export type DrawStyle = "minimal" | "pack";
 
+/** 内置卡面插画主题包：大模型 AI 娘 / 赛博异世界。 */
+export type ArtworkPackId = "ai-girls" | "cyber-world";
+
 /** 单人抽选模式下暗箱的触发策略。 */
 export type SingleRigTrigger = "always" | "round";
 
@@ -20,6 +23,8 @@ export type SingleRigTrigger = "always" | "round";
 export interface Participant {
 	id: string;
 	name: string;
+	/** 可选的成员专属卡面图片地址（后台上传/指定，留空则从图池轮播）。 */
+	cardImageUrl?: string;
 }
 
 /** 翻牌模式下的单条签文。 */
@@ -53,6 +58,12 @@ export interface RigConfig {
 export interface DrawSettings {
 	mode: DrawMode;
 	style: DrawStyle;
+	/** 内置默认插画主题包（当未上传自定义卡面图池时生效）。 */
+	artworkPack: ArtworkPackId;
+	/** 自定义卡包封面地址；空串表示使用内置默认封面。 */
+	packCoverUrl: string;
+	/** 后台上传的自定义公共卡面图池；非空时优先于内置图包轮播展示。 */
+	customArtworks: string[];
 	/** 抽选模式下是否允许同一个人被重复抽中。 */
 	allowRepeatSingle: boolean;
 	participants: Participant[];

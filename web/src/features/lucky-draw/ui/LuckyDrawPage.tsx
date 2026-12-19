@@ -285,6 +285,9 @@ export function LuckyDrawPage() {
 				{settings.style === "pack" ? (
 					<PackDrawStage
 						mode={settings.mode}
+						artworkPack={settings.artworkPack}
+						packCoverUrl={settings.packCoverUrl}
+						customArtworks={settings.customArtworks}
 						participants={settings.participants}
 						lots={settings.lots}
 						allowRepeatSingle={settings.allowRepeatSingle}

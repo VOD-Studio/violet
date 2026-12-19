@@ -79,12 +79,13 @@ describe("LuckyDrawPage", () => {
 
 		const strip = screen.getByRole("button", { name: "向右滑动或点击撕开卡包" });
 		fireEvent.keyDown(strip, { key: "Enter" });
-		await vi.advanceTimersByTimeAsync(400);
+		await vi.advanceTimersByTimeAsync(1400);
 
 		// 4 人池会抽出 3 张悬念卡 + 1 张压轴中签卡，逐张翻开至最后压轴卡
 		for (let i = 0; i < 3; i++) {
 			fireEvent.click(screen.getByRole("button", { name: /划走或点此翻下一张/ }));
 		}
+		await vi.advanceTimersByTimeAsync(700);
 
 		expect(screen.getByText("SELECTED · SSR")).toBeTruthy();
 		expect(screen.getAllByText("丙").length).toBeGreaterThanOrEqual(1);

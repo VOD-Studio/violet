@@ -24,6 +24,7 @@ import { useMemo, useState } from "react";
 import { resizeDrawSettings, sanitizeRigConfig } from "../model/engine";
 import { buildPresetShareUrl } from "../model/storage";
 import {
+	type ArtworkPackId,
 	type DrawLot,
 	type DrawMode,
 	type DrawSettings,
@@ -52,6 +53,11 @@ const MODE_SEGMENTS: { value: DrawMode; label: string }[] = [
 const STYLE_SEGMENTS: { value: DrawStyle; label: string }[] = [
 	{ value: "minimal", label: "极简风格" },
 	{ value: "pack", label: "拆卡包" },
+];
+
+const ARTWORK_PACK_SEGMENTS: { value: ArtworkPackId; label: string }[] = [
+	{ value: "ai-girls", label: "大模型 AI 娘" },
+	{ value: "cyber-world", label: "赛博异世界" },
 ];
 
 const TRIGGER_SEGMENTS: { value: SingleRigTrigger; label: string }[] = [
@@ -162,6 +168,16 @@ export function SecretConsoleSheet({
 							segments={STYLE_SEGMENTS}
 							block
 						/>
+						{settings.style === "pack" ? (
+							<Segmented
+								value={settings.artworkPack}
+								onValueChange={(nextPack) =>
+									onUpdateSettings({ ...settings, artworkPack: nextPack }, false)
+								}
+								segments={ARTWORK_PACK_SEGMENTS}
+								block
+							/>
+						) : null}
 						<div className="flex items-center justify-between gap-3 rounded-xl border border-border/70 px-3.5 py-2">
 							<span className="font-medium text-foreground text-xs">
 								参与人数（{MIN_PARTICIPANT_COUNT} ~ {MAX_PARTICIPANT_COUNT}）

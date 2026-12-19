@@ -6,6 +6,7 @@ import {
 	sanitizeRigConfig,
 } from "./engine";
 import {
+	type ArtworkPackId,
 	type DrawMode,
 	type DrawSettings,
 	type DrawStyle,
@@ -18,6 +19,7 @@ const STORAGE_KEY = "violet.lucky-draw.settings.v1";
 const SYNC_CHANNEL_NAME = "violet.lucky-draw.sync";
 const VALID_MODES = new Set<DrawMode>(["single", "pairing", "flip"]);
 const VALID_STYLES = new Set<DrawStyle>(["minimal", "pack"]);
+const VALID_ARTWORK_PACKS = new Set<ArtworkPackId>(["ai-girls", "cyber-world"]);
 
 /** 从 localStorage 读取并规整抽签配置。 */
 export function loadDrawSettings(): DrawSettings {
@@ -32,9 +34,24 @@ export function loadDrawSettings(): DrawSettings {
 		const mode = parsed.mode && VALID_MODES.has(parsed.mode) ? parsed.mode : fallback.mode;
 		const style =
 			parsed.style && VALID_STYLES.has(parsed.style) ? parsed.style : fallback.style;
+		const artworkPack =
+			parsed.artworkPack && VALID_ARTWORK_PACKS.has(parsed.artworkPack)
+				? parsed.artworkPack
+				: fallback.artworkPack;
+		const packCoverUrl =
+			typeof parsed.packCoverUrl === "string" ? parsed.packCoverUrl.trim() : "";
+		const customArtworks = Array.isArray(parsed.customArtworks)
+			? parsed.customArtworks
+					.filter((item): item is string => typeof item === "string")
+					.map((item) => item.trim())
+					.filter(Boolean)
+			: [];
 		return {
 			mode,
 			style,
+			artworkPack,
+			packCoverUrl,
+			customArtworks,
 			allowRepeatSingle: parsed.allowRepeatSingle ?? fallback.allowRepeatSingle,
 			participants,
 			lots,
@@ -124,6 +141,8 @@ export function applyUrlPreset(
 	const relevantKeys = [
 		"mode",
 		"style",
+		"pack",
+		"cover",
 		"count",
 		"names",
 		"lots",
@@ -190,6 +209,11 @@ export function applyUrlPreset(
 	let mode: DrawMode = rawMode && VALID_MODES.has(rawMode) ? rawMode : base.mode;
 	const rawStyle = params.get("style") as DrawStyle | null;
 	const style: DrawStyle = rawStyle && VALID_STYLES.has(rawStyle) ? rawStyle : base.style;
+	const rawPack = params.get("pack") as ArtworkPackId | null;
+	const artworkPack: ArtworkPackId =
+		rawPack && VALID_ARTWORK_PACKS.has(rawPack) ? rawPack : base.artworkPack;
+	const coverParam = params.get("cover");
+	const packCoverUrl = coverParam !== null ? coverParam.trim() : base.packCoverUrl;
 
 	const nextRig: Partial<RigConfig> = { ...base.rig };
 	let impliedRigEnable = false;
@@ -244,6 +268,8 @@ export function applyUrlPreset(
 			...base,
 			mode,
 			style,
+			artworkPack,
+			packCoverUrl,
 			participants,
 			lots,
 			rig: sanitizeRigConfig(nextRig, participants, lots),
@@ -256,6 +282,10 @@ export function buildPresetShareUrl(origin: string, settings: DrawSettings): str
 	const url = new URL("/draw", origin);
 	url.searchParams.set("mode", settings.mode);
 	url.searchParams.set("style", settings.style);
+	url.searchParams.set("pack", settings.artworkPack);
+	if (settings.packCoverUrl) {
+		url.searchParams.set("cover", settings.packCoverUrl);
+	}
 	url.searchParams.set("count", String(settings.participants.length));
 	url.searchParams.set("names", settings.participants.map((p) => p.name).join(","));
 	if (settings.mode === "flip") {

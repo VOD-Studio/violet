@@ -1,3 +1,7 @@
+import { useChunkedUpload } from "@entities/media/hooks/use-chunked-upload";
+import type { MediaFile } from "@entities/media/model/types";
+import { AvatarPicker } from "@entities/media/ui/AvatarPicker";
+import { MediaPicker } from "@entities/media/ui/MediaPicker";
 import { PageShell } from "@features/admin-layout/ui/PageShell";
 import {
 	Badge,
@@ -19,14 +23,19 @@ import {
 	Check,
 	Copy,
 	ExternalLink,
+	Images,
 	Minus,
 	Plus,
 	RotateCcw,
 	ShieldCheck,
 	ShieldOff,
 	Sparkles,
+	Trash2,
+	Upload,
+	X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
+import { BUILTIN_ARTWORK_PACKS, resolvePackCoverUrl } from "../lib/card-scenes";
 import {
 	clampParticipantCount,
 	createDefaultSettings,
@@ -43,6 +52,7 @@ import {
 	subscribeDrawSettings,
 } from "../model/storage";
 import {
+	type ArtworkPackId,
 	type DrawLot,
 	type DrawMode,
 	type DrawSettings,
@@ -64,6 +74,11 @@ const STYLE_SEGMENTS: { value: DrawStyle; label: string }[] = [
 	{ value: "pack", label: "拆卡包（3D 视差）" },
 ];
 
+const ARTWORK_PACK_SEGMENTS: { value: ArtworkPackId; label: string }[] = [
+	{ value: "ai-girls", label: "大模型 AI 娘" },
+	{ value: "cyber-world", label: "赛博异世界" },
+];
+
 const TRIGGER_SEGMENTS: { value: SingleRigTrigger; label: string }[] = [
 	{ value: "always", label: "每次必中" },
 	{ value: "round", label: "指定轮次" },
@@ -72,14 +87,22 @@ const TRIGGER_SEGMENTS: { value: SingleRigTrigger; label: string }[] = [
 const PRESET_COUNTS = [4, 6, 8, 10, 12, 16] as const;
 
 /**
- * 博客后台抽签管理页（/admin/draw）：集中配置抽签玩法、人数、名单、签文与必中规则，
- * 变更自动保存并实时同步到同浏览器的 /draw 页面，也支持一键复制跨设备预设短链。
+ * 博客后台抽签管理页（/admin/draw）：集中配置抽签玩法、参与人数、必中规则、
+ * 卡包封面与自定义卡面图库（支持本地直接上传到博客媒体库或从素材库多选），
+ * 变更自动保存并实时同步到 /draw 页面。
  */
 export function AdminDrawPage() {
 	const [settings, setSettings] = useState<DrawSettings>(() => loadDrawSettings());
 	const [bulkText, setBulkText] = useState("");
 	const [showBulkEditor, setShowBulkEditor] = useState(false);
 	const [copied, setCopied] = useState(false);
+	const [cardPickerOpen, setCardPickerOpen] = useState(false);
+	const [uploadingTarget, setUploadingTarget] = useState<"cover" | "cards" | null>(null);
+	const [uploadError, setUploadError] = useState<string | null>(null);
+
+	const coverFileInputRef = useRef<HTMLInputElement>(null);
+	const cardsFileInputRef = useRef<HTMLInputElement>(null);
+	const { uploadFile } = useChunkedUpload({ purpose: "material" });
 
 	useEffect(() => {
 		return subscribeDrawSettings((incoming) => {
@@ -113,6 +136,16 @@ export function AdminDrawPage() {
 			...settings,
 			participants: nextParticipants,
 			rig: sanitizeRigConfig(settings.rig, nextParticipants, settings.lots),
+		});
+	};
+
+	const handleUpdateParticipantCard = (index: number, cardImageUrl: string | undefined) => {
+		const nextParticipants = settings.participants.map((p, idx) =>
+			idx === index ? { ...p, cardImageUrl } : p,
+		);
+		commitSettings({
+			...settings,
+			participants: nextParticipants,
 		});
 	};
 
@@ -153,6 +186,7 @@ export function AdminDrawPage() {
 			Array.from({ length: nextCount }, (_, index) => ({
 				id: `p-${index + 1}`,
 				name: lines[index] ?? settings.participants[index]?.name ?? `${index + 1} 号成员`,
+				cardImageUrl: settings.participants[index]?.cardImageUrl,
 			})),
 			nextCount,
 		);
@@ -164,6 +198,72 @@ export function AdminDrawPage() {
 			rig: sanitizeRigConfig(settings.rig, nextParticipants, nextLots),
 		});
 		setShowBulkEditor(false);
+	};
+
+	/** 本地上传单张图片并设为卡包封面。 */
+	const handleUploadCoverFile = async (event: ChangeEvent<HTMLInputElement>) => {
+		const file = event.target.files?.[0];
+		event.target.value = "";
+		if (!file) return;
+		setUploadError(null);
+		setUploadingTarget("cover");
+		try {
+			const uploaded = await uploadFile(file);
+			commitSettings({ ...settings, packCoverUrl: uploaded.url });
+		} catch (error) {
+			setUploadError(
+				error instanceof Error ? error.message : "上传封面失败，请检查登录状态或重试",
+			);
+		} finally {
+			setUploadingTarget(null);
+		}
+	};
+
+	/** 本地批量上传多张图片并追加到自定义公共卡面图池。 */
+	const handleUploadCardFiles = async (event: ChangeEvent<HTMLInputElement>) => {
+		const files = Array.from(event.target.files ?? []).filter((f) =>
+			f.type.startsWith("image/"),
+		);
+		event.target.value = "";
+		if (files.length === 0) return;
+		setUploadError(null);
+		setUploadingTarget("cards");
+		try {
+			const urls: string[] = [];
+			for (const file of files) {
+				const uploaded = await uploadFile(file);
+				if (uploaded.url) urls.push(uploaded.url);
+			}
+			if (urls.length > 0) {
+				const merged = Array.from(new Set([...settings.customArtworks, ...urls]));
+				commitSettings({ ...settings, customArtworks: merged });
+			}
+		} catch (error) {
+			setUploadError(
+				error instanceof Error ? error.message : "上传卡面图片失败，请检查登录状态或重试",
+			);
+		} finally {
+			setUploadingTarget(null);
+		}
+	};
+
+	/** 从博客素材库多选图片追加到自定义公共卡面图池。 */
+	const handlePickMediaCards = (files: MediaFile[]) => {
+		const urls = files
+			.filter((f) => f.mime_type.startsWith("image/") && f.url)
+			.map((f) => f.url);
+		if (urls.length > 0) {
+			const merged = Array.from(new Set([...settings.customArtworks, ...urls]));
+			commitSettings({ ...settings, customArtworks: merged });
+		}
+		setCardPickerOpen(false);
+	};
+
+	const handleRemoveCustomCard = (urlToRemove: string) => {
+		commitSettings({
+			...settings,
+			customArtworks: settings.customArtworks.filter((url) => url !== urlToRemove),
+		});
 	};
 
 	const handleCopyPresetUrl = async () => {
@@ -187,7 +287,6 @@ export function AdminDrawPage() {
 		[settings.participants],
 	);
 
-	// 互抽模式下的实时无自环错排示例，方便主持人核对规则有效性
 	const pairingPreview = useMemo(
 		() =>
 			generatePairingPlan(
@@ -198,11 +297,13 @@ export function AdminDrawPage() {
 	);
 
 	const pairTargetOptions = settings.participants.filter((p) => p.id !== settings.rig.pairFromId);
+	const effectiveCoverPreview = resolvePackCoverUrl(settings);
+	const builtinItems = BUILTIN_ARTWORK_PACKS[settings.artworkPack];
 
 	return (
 		<PageShell
 			title="抽签管理"
-			description="配置抽签玩法、参与人数与必中规则；修改后自动同步到独立抽签页 /draw。"
+			description="配置抽签玩法、参与人数、必中规则与抽卡素材；修改后自动同步到独立抽签页 /draw。"
 			action={
 				<div className="flex flex-wrap items-center gap-2">
 					<Button
@@ -225,7 +326,7 @@ export function AdminDrawPage() {
 			}
 		>
 			<div className="mx-auto flex w-full max-w-4xl flex-col gap-6 pb-8">
-				{/* 卡片一：玩法与人数 */}
+				{/* 卡片一：玩法、视觉风格与人数 */}
 				<section className="flex flex-col gap-5 rounded-2xl border border-border/80 bg-card p-5">
 					<div className="flex flex-wrap items-center justify-between gap-2">
 						<div className="flex items-center gap-2">
@@ -268,7 +369,7 @@ export function AdminDrawPage() {
 						/>
 						<p className="text-muted-foreground text-xs">
 							{settings.style === "pack"
-								? "潮玩铝箔撕卡包 + 3D 视差全息卡堆 + 收藏级评级壳展示，支持鼠标/手势倾斜反光。"
+								? "潮玩铝箔撕卡包 + 3D 视差全息卡堆 + 收藏级立体亚克力评级壳，支持自定义封面与卡面插画。"
 								: "清爽极简的网格与卡片抽签体验，信息直观一目了然。"}
 						</p>
 					</div>
@@ -280,7 +381,7 @@ export function AdminDrawPage() {
 							<span className="font-medium text-foreground text-sm">参与人数</span>
 							<span className="text-muted-foreground text-xs">
 								支持 {MIN_PARTICIPANT_COUNT} ~ {MAX_PARTICIPANT_COUNT}{" "}
-								人，增减时保留已有姓名与签文
+								人，增减时保留已有姓名、专属卡面与签文
 							</span>
 						</div>
 						<div className="flex flex-wrap items-center gap-3">
@@ -333,7 +434,216 @@ export function AdminDrawPage() {
 					</div>
 				</section>
 
-				{/* 卡片二：必中规则 */}
+				{/* 卡片二：卡包封面与卡面素材管理（支持本地上传与博客素材库选择，不写死） */}
+				<section className="flex flex-col gap-5 rounded-2xl border border-border/80 bg-card p-5">
+					<div className="flex flex-wrap items-center justify-between gap-2">
+						<div className="flex items-center gap-2">
+							<Images {...iconProps(16, "text-primary")} />
+							<h2 className="font-semibold text-base text-foreground">
+								卡包封面与卡面素材
+							</h2>
+						</div>
+						<Badge tone={settings.customArtworks.length > 0 ? "accent" : "neutral"}>
+							{settings.customArtworks.length > 0
+								? `已启用 ${settings.customArtworks.length} 张自定义卡面`
+								: `内置 · ${settings.artworkPack === "ai-girls" ? "大模型 AI 娘" : "赛博异世界"}`}
+						</Badge>
+					</div>
+
+					{uploadError ? (
+						<p className="rounded-xl border border-destructive/30 bg-destructive/8 px-3.5 py-2 text-destructive text-xs">
+							{uploadError}
+						</p>
+					) : null}
+
+					{/* 卡包封面上传与选择 */}
+					<div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+						<AvatarPicker
+							shape="square"
+							sizeClassName="h-36 w-24"
+							alt="卡包封面预览"
+							pickerTitle="从素材库选择卡包封面"
+							value={effectiveCoverPreview}
+							onChange={(file) =>
+								commitSettings({ ...settings, packCoverUrl: file?.url ?? "" })
+							}
+						/>
+						<div className="flex flex-1 flex-col gap-2.5">
+							<div className="flex flex-col gap-0.5">
+								<span className="font-medium text-foreground text-sm">
+									铝箔盲包封面图（推荐 2:3 竖图）
+								</span>
+								<span className="text-muted-foreground text-xs">
+									点击左侧预览可从博客素材库挑选，也可直接本地上传新图或填入图片地址。
+								</span>
+							</div>
+							<div className="flex flex-wrap items-center gap-2">
+								<input
+									ref={coverFileInputRef}
+									type="file"
+									accept="image/*"
+									className="hidden"
+									onChange={handleUploadCoverFile}
+								/>
+								<Button
+									variant="outline"
+									size="sm"
+									loading={uploadingTarget === "cover"}
+									loadingText="上传中..."
+									leftIcon={<Upload {...iconProps(14)} />}
+									onClick={() => coverFileInputRef.current?.click()}
+								>
+									本地上传封面
+								</Button>
+								{settings.packCoverUrl ? (
+									<Button
+										variant="ghost"
+										size="sm"
+										leftIcon={<RotateCcw {...iconProps(14)} />}
+										onClick={() =>
+											commitSettings({ ...settings, packCoverUrl: "" })
+										}
+									>
+										恢复默认封面
+									</Button>
+								) : null}
+							</div>
+							<Input
+								value={settings.packCoverUrl}
+								placeholder="或粘贴封面图片 URL（留空则使用默认封面）"
+								aria-label="自定义卡包封面 URL"
+								onChange={(event) =>
+									commitSettings({
+										...settings,
+										packCoverUrl: event.target.value,
+									})
+								}
+							/>
+						</div>
+					</div>
+
+					<Separator />
+
+					{/* 自定义公共卡面图池（自由上传） */}
+					<div className="flex flex-col gap-3">
+						<div className="flex flex-wrap items-center justify-between gap-2">
+							<div className="flex flex-col gap-0.5">
+								<span className="font-medium text-foreground text-sm">
+									自定义卡面图池（优先使用）
+								</span>
+								<span className="text-muted-foreground text-xs">
+									上传自己的图片后，抽卡将优先从此处轮播；为空时自动回落下方内置插画图包。
+								</span>
+							</div>
+							<div className="flex flex-wrap items-center gap-2">
+								<input
+									ref={cardsFileInputRef}
+									type="file"
+									accept="image/*"
+									multiple
+									className="hidden"
+									onChange={handleUploadCardFiles}
+								/>
+								<Button
+									variant="outline"
+									size="sm"
+									loading={uploadingTarget === "cards"}
+									loadingText="上传中..."
+									leftIcon={<Upload {...iconProps(14)} />}
+									onClick={() => cardsFileInputRef.current?.click()}
+								>
+									本地批量上传
+								</Button>
+								<Button
+									variant="secondary"
+									size="sm"
+									leftIcon={<Images {...iconProps(14)} />}
+									onClick={() => setCardPickerOpen(true)}
+								>
+									从素材库多选
+								</Button>
+								{settings.customArtworks.length > 0 ? (
+									<Button
+										variant="ghost"
+										size="sm"
+										leftIcon={<Trash2 {...iconProps(14)} />}
+										onClick={() =>
+											commitSettings({ ...settings, customArtworks: [] })
+										}
+									>
+										清空自定义
+									</Button>
+								) : null}
+							</div>
+						</div>
+
+						{settings.customArtworks.length > 0 ? (
+							<div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6">
+								{settings.customArtworks.map((url, index) => (
+									<div
+										key={url}
+										className="group relative aspect-2/3 overflow-hidden rounded-xl border border-border/80 bg-muted/40"
+									>
+										<img
+											src={url}
+											alt={`自定义卡面 ${index + 1}`}
+											className="size-full object-cover"
+										/>
+										<button
+											type="button"
+											aria-label={`移除自定义卡面 ${index + 1}`}
+											onClick={() => handleRemoveCustomCard(url)}
+											className="absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-full bg-foreground/80 text-background opacity-90 transition-opacity hover:bg-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+										>
+											<X {...iconProps(12)} />
+										</button>
+									</div>
+								))}
+							</div>
+						) : (
+							<p className="rounded-xl border border-dashed border-border/80 bg-muted/20 px-4 py-3 text-muted-foreground text-xs">
+								暂未上传自定义卡面，当前使用下方内置图包（也可在底部「参与名单」中给单人绑定专属立绘）。
+							</p>
+						)}
+					</div>
+
+					<Separator />
+
+					{/* 内置精选图包切换与缩略图预览 */}
+					<div className="flex flex-col gap-3">
+						<div className="flex flex-wrap items-center justify-between gap-2">
+							<span className="font-medium text-foreground text-sm">
+								内置精选卡面图包
+							</span>
+							<Segmented
+								value={settings.artworkPack}
+								onValueChange={(nextPack) =>
+									commitSettings({ ...settings, artworkPack: nextPack })
+								}
+								segments={ARTWORK_PACK_SEGMENTS}
+								size="sm"
+							/>
+						</div>
+						<div className="grid grid-cols-4 gap-2.5 sm:grid-cols-8">
+							{builtinItems.map((item) => (
+								<div key={item.url} className="flex flex-col gap-1">
+									<div className="aspect-2/3 overflow-hidden rounded-xl border border-border/70 bg-muted/40">
+										<img
+											src={item.url}
+											alt={item.label}
+											className="size-full object-cover"
+										/>
+									</div>
+									<span className="truncate text-center text-[11px] text-muted-foreground">
+										{item.label}
+									</span>
+								</div>
+							))}
+						</div>
+					</div>
+				</section>
+
+				{/* 卡片三：必中规则控制 */}
 				<section className="flex flex-col gap-5 rounded-2xl border border-border/80 bg-card p-5">
 					<div className="flex items-center justify-between gap-4">
 						<div className="flex flex-col gap-0.5">
@@ -576,15 +886,15 @@ export function AdminDrawPage() {
 					)}
 				</section>
 
-				{/* 卡片三：参与名单与签文 */}
+				{/* 卡片四：参与名单（支持给单人绑定专属卡面）与签文 */}
 				<section className="flex flex-col gap-5 rounded-2xl border border-border/80 bg-card p-5">
 					<div className="flex flex-wrap items-center justify-between gap-2">
 						<div>
 							<h2 className="font-semibold text-base text-foreground">
-								参与名单（{settings.participants.length} 人）
+								参与名单与专属卡面（{settings.participants.length} 人）
 							</h2>
 							<p className="text-muted-foreground text-xs">
-								可直接逐项修改，或批量粘贴名字自动同步人数。
+								点击每位成员左侧缩略框可为其绑定专属抽卡立绘；留空则按图池自动分配。
 							</p>
 						</div>
 						<div className="flex items-center gap-2">
@@ -638,9 +948,17 @@ export function AdminDrawPage() {
 					<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 						{settings.participants.map((person, index) => (
 							<div key={person.id} className="flex items-center gap-2">
-								<span className="w-6 shrink-0 font-mono text-muted-foreground text-xs tabular-nums">
-									{String(index + 1).padStart(2, "0")}
-								</span>
+								<AvatarPicker
+									shape="square"
+									compact
+									sizeClassName="h-10 w-7"
+									alt={`${person.name} 的专属卡面`}
+									pickerTitle={`为「${person.name}」选择专属卡面`}
+									value={person.cardImageUrl ?? ""}
+									onChange={(file) =>
+										handleUpdateParticipantCard(index, file?.url || undefined)
+									}
+								/>
 								<Input
 									value={person.name}
 									maxLength={24}
@@ -692,6 +1010,15 @@ export function AdminDrawPage() {
 					) : null}
 				</section>
 			</div>
+
+			<MediaPicker
+				open={cardPickerOpen}
+				onOpenChange={setCardPickerOpen}
+				onConfirm={handlePickMediaCards}
+				multiple
+				mediaType="image"
+				title="从素材库多选卡面图片"
+			/>
 		</PageShell>
 	);
 }

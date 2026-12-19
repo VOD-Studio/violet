@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+	BUILTIN_ARTWORK_PACKS,
+	DEFAULT_PACK_COVER_IMAGE,
+	resolveCardImageUrl,
+	resolvePackCoverUrl,
+} from "../../lib/card-scenes";
+import {
 	buildRollSequence,
 	buildSinglePackCards,
 	clampParticipantCount,
@@ -229,5 +235,38 @@ describe("lucky-draw engine", () => {
 		const decoys = cards.slice(0, -1).map((c) => c.id);
 		expect(decoys).not.toContain("p-6");
 		expect(new Set(decoys).size).toBe(3);
+	});
+
+	it("卡面图片解析严格遵循：成员专属图 > 后台自定义图池 > 内置图包", () => {
+		const defaults = createDefaultSettings(8);
+		expect(resolvePackCoverUrl(defaults)).toBe(DEFAULT_PACK_COVER_IMAGE);
+		expect(resolvePackCoverUrl({ packCoverUrl: "https://cdn.example.com/cover.webp" })).toBe(
+			"https://cdn.example.com/cover.webp",
+		);
+
+		// 默认内置大模型 AI 娘
+		expect(resolveCardImageUrl(0, defaults)).toBe(BUILTIN_ARTWORK_PACKS["ai-girls"][0].url);
+		// 切换内置图包
+		expect(resolveCardImageUrl(0, { artworkPack: "cyber-world", customArtworks: [] })).toBe(
+			BUILTIN_ARTWORK_PACKS["cyber-world"][0].url,
+		);
+		// 上传自定义图池后优先轮播自定义图池
+		expect(
+			resolveCardImageUrl(1, {
+				artworkPack: "ai-girls",
+				customArtworks: ["/uploads/a.png", "/uploads/b.png"],
+			}),
+		).toBe("/uploads/b.png");
+		// 单人专属卡面优先级最高
+		expect(
+			resolveCardImageUrl(
+				1,
+				{
+					artworkPack: "ai-girls",
+					customArtworks: ["/uploads/a.png"],
+				},
+				"/uploads/member-special.png",
+			),
+		).toBe("/uploads/member-special.png");
 	});
 });

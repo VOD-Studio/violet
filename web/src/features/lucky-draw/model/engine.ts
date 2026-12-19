@@ -64,13 +64,16 @@ export function createDefaultLots(count = DEFAULT_PARTICIPANT_COUNT): DrawLot[] 
 	}));
 }
 
-/** 构造默认抽签配置（默认 8 人，默认关闭必中规则）。 */
+/** 构造默认抽签配置（默认 8 人，默认关闭必中规则，内置大模型 AI 娘图包）。 */
 export function createDefaultSettings(count = DEFAULT_PARTICIPANT_COUNT): DrawSettings {
 	const participants = createDefaultParticipants(count);
 	const lots = createDefaultLots(count);
 	return {
 		mode: "single",
 		style: "minimal",
+		artworkPack: "ai-girls",
+		packCoverUrl: "",
+		customArtworks: [],
 		allowRepeatSingle: true,
 		participants,
 		lots,
@@ -114,9 +117,11 @@ export function normalizeParticipants(
 	return defaults.map((fallback, index) => {
 		const item = raw?.[index];
 		const trimmed = item?.name?.trim() ?? "";
+		const cardImageUrl = item?.cardImageUrl?.trim() || undefined;
 		return {
 			id: fallback.id,
 			name: trimmed.length > 0 ? trimmed : fallback.name,
+			...(cardImageUrl ? { cardImageUrl } : {}),
 		};
 	});
 }
