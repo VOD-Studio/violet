@@ -314,6 +314,23 @@ func (r *EmojiGroupRepository) FindEmojiByID(ctx context.Context, id int32) (emo
 	), nil
 }
 
+// SaveGroupWithEmojis 在同一事务里保存分组和给定的组内表情，任一步失败整体回滚，
+// 避免整包改尺寸时分组与部分表情已提交、其余表情仍是旧档位。
+func (r *EmojiGroupRepository) SaveGroupWithEmojis(ctx context.Context, g *emoji.EmojiGroup, emojis []emoji.Emoji) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		txRepo := &EmojiGroupRepository{db: tx}
+		if _, err := txRepo.Save(ctx, g); err != nil {
+			return err
+		}
+		for _, e := range emojis {
+			if _, err := txRepo.SaveEmoji(ctx, e); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // SaveEmoji 保存表情（新增或更新），返回 ID
 func (r *EmojiGroupRepository) SaveEmoji(ctx context.Context, e emoji.Emoji) (int32, error) {
 	metaBytes, _ := emojiMetaToBytes(e.Meta())

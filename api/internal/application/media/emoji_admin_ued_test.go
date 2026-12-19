@@ -22,14 +22,12 @@ func TestSetGroupSize_CascadesToImageEmojis(t *testing.T) {
 	already := domainemoji.ReconstructEmoji(2, 7, "[cat_lol]", "/b.png", "", "", "", 2,
 		domainemoji.ReconstructEmojiMeta("", domainemoji.SizeLarge, domainemoji.TypeNormal))
 	repo.On("FindByID", mock.Anything, int32(7)).Return(g, nil)
-	var savedGroup *domainemoji.EmojiGroup
-	repo.On("Save", mock.Anything, mock.Anything).Return(7, nil).Run(func(args mock.Arguments) {
-		savedGroup = args.Get(1).(*domainemoji.EmojiGroup)
-	})
 	repo.On("FindEmojisByGroup", mock.Anything, int32(7)).Return([]domainemoji.Emoji{small, already}, nil)
+	var savedGroup *domainemoji.EmojiGroup
 	var saved []domainemoji.Emoji
-	repo.On("SaveEmoji", mock.Anything, mock.Anything).Return(1, nil).Run(func(args mock.Arguments) {
-		saved = append(saved, args.Get(1).(domainemoji.Emoji))
+	repo.On("SaveGroupWithEmojis", mock.Anything, mock.Anything, mock.Anything).Return(nil).Run(func(args mock.Arguments) {
+		savedGroup = args.Get(1).(*domainemoji.EmojiGroup)
+		saved = args.Get(2).([]domainemoji.Emoji)
 	})
 
 	require.NoError(t, svc.SetGroupSize(context.Background(), 7, 2))
@@ -39,6 +37,22 @@ func TestSetGroupSize_CascadesToImageEmojis(t *testing.T) {
 	assert.Equal(t, domainemoji.SizeLarge, saved[0].Meta().Size())
 	assert.Equal(t, "hi", saved[0].Meta().Alias(), "别名与类型保持不变")
 	assert.Equal(t, domainemoji.TypeNormal, saved[0].Meta().Type())
+	repo.AssertNotCalled(t, "Save", mock.Anything, mock.Anything)
+	repo.AssertNotCalled(t, "SaveEmoji", mock.Anything, mock.Anything)
+}
+
+func TestSetGroupSize_SaveFailureReturnsError(t *testing.T) {
+	repo := new(mocks.MockEmojiGroupRepository)
+	svc := NewEmojiService(repo, "", "", nil, nil)
+	g := domainemoji.ReconstructEmojiGroup(7, "小猫", domainemoji.SourceCustom, "", 1, true,
+		domainemoji.GroupTypeImage, nil, domainemoji.ReconstructEmojiMeta("", domainemoji.SizeSmall, 0))
+	small := domainemoji.ReconstructEmoji(1, 7, "[cat_hi]", "/a.png", "", "", "", 1,
+		domainemoji.ReconstructEmojiMeta("", domainemoji.SizeSmall, domainemoji.TypeNormal))
+	repo.On("FindByID", mock.Anything, int32(7)).Return(g, nil)
+	repo.On("FindEmojisByGroup", mock.Anything, int32(7)).Return([]domainemoji.Emoji{small}, nil)
+	repo.On("SaveGroupWithEmojis", mock.Anything, mock.Anything, mock.Anything).Return(assert.AnError)
+
+	assert.ErrorIs(t, svc.SetGroupSize(context.Background(), 7, 2), assert.AnError)
 }
 
 func TestSetGroupSize_RejectsUnknownSize(t *testing.T) {
@@ -54,7 +68,7 @@ func TestSetGroupSize_TextGroupLeavesEmojis(t *testing.T) {
 	g := domainemoji.ReconstructEmojiGroup(9, "颜文字", domainemoji.SourceCustom, "", 1, true,
 		domainemoji.GroupTypeText, nil, domainemoji.EmojiMeta{})
 	repo.On("FindByID", mock.Anything, int32(9)).Return(g, nil)
-	repo.On("Save", mock.Anything, mock.Anything).Return(9, nil)
+	repo.On("SaveGroupWithEmojis", mock.Anything, mock.Anything, []domainemoji.Emoji(nil)).Return(nil)
 
 	require.NoError(t, svc.SetGroupSize(context.Background(), 9, 1))
 	repo.AssertNotCalled(t, "FindEmojisByGroup", mock.Anything, mock.Anything)

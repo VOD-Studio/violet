@@ -42,11 +42,17 @@ export function packMeta(group: EmojiGroup): string {
 		.join(" · ");
 }
 
+/** 包名本身命中搜索词：命中时右栏应展示整包，而不是再按表情名过滤 */
+export function packNameMatches(group: Pick<EmojiGroup, "name">, query: string): boolean {
+	const q = query.trim().toLowerCase();
+	return q !== "" && group.name.toLowerCase().includes(q);
+}
+
 /** 按名字找表情：包名或包内任一表情的短码、文字命中都算 */
 export function packMatches(group: EmojiGroup, query: string): boolean {
 	const q = query.trim().toLowerCase();
 	if (!q) return true;
-	if (group.name.toLowerCase().includes(q)) return true;
+	if (packNameMatches(group, q)) return true;
 	return (group.emojis ?? []).some(
 		(e) =>
 			e.name.toLowerCase().includes(q) ||

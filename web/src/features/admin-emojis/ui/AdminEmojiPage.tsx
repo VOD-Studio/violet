@@ -23,7 +23,7 @@ import { BilibiliSyncCard } from "./BilibiliSyncCard";
 import { EmojiGroupFormDialog } from "./EmojiGroupFormDialog";
 import { EmojiPackDetail } from "./EmojiPackDetail";
 import { EmojiPackList } from "./EmojiPackList";
-import { packMatches } from "./emoji-pack";
+import { packMatches, packNameMatches } from "./emoji-pack";
 
 /**
  * AdminEmojiPage - /admin/emojis
@@ -134,7 +134,8 @@ export function AdminEmojiPage() {
 					{selected ? (
 						<EmojiPackDetail
 							group={selected}
-							searchQuery={query}
+							// 包名命中时整包展示；否则用搜索词筛出包内命中的表情
+							searchQuery={packNameMatches(selected, query) ? "" : query}
 							canManageGroup={canManageGroup}
 							canCreateEmoji={canCreateEmoji}
 							canDeleteEmoji={canDeleteEmoji}

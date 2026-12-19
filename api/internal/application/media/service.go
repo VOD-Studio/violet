@@ -303,27 +303,23 @@ func (s *EmojiService) SetGroupSize(ctx context.Context, id int32, size int) err
 	}
 	gm := g.Meta()
 	g.SetMeta(domainemoji.ReconstructEmojiMeta(gm.Alias(), target, gm.Type()).WithCombinable(gm.Combinable()))
-	if _, err := s.repo.Save(ctx, g); err != nil {
-		return err
-	}
-	if g.GroupType() == domainemoji.GroupTypeText {
-		return nil
-	}
-	emojis, err := s.repo.FindEmojisByGroup(ctx, id)
-	if err != nil {
-		return err
-	}
-	for _, e := range emojis {
-		m := e.Meta()
-		if m.Type() == domainemoji.TypeText || m.Size() == target {
-			continue
-		}
-		e.SetMeta(domainemoji.ReconstructEmojiMeta(m.Alias(), target, m.Type()).WithCombinable(m.Combinable()))
-		if _, err := s.repo.SaveEmoji(ctx, e); err != nil {
+	var changed []domainemoji.Emoji
+	if g.GroupType() != domainemoji.GroupTypeText {
+		emojis, err := s.repo.FindEmojisByGroup(ctx, id)
+		if err != nil {
 			return err
 		}
+		for _, e := range emojis {
+			m := e.Meta()
+			if m.Type() == domainemoji.TypeText || m.Size() == target {
+				continue
+			}
+			e.SetMeta(domainemoji.ReconstructEmojiMeta(m.Alias(), target, m.Type()).WithCombinable(m.Combinable()))
+			changed = append(changed, e)
+		}
 	}
-	return nil
+	// 分组与表情同一事务提交：任一步失败都回滚，不会留下档位混杂的包。
+	return s.repo.SaveGroupWithEmojis(ctx, g, changed)
 }
 
 // SetEnabled 启用/禁用分组

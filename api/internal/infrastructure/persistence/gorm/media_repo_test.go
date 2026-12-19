@@ -194,3 +194,43 @@ func TestUpsertEmojiByName_NewEmojiFollowsPackSize(t *testing.T) {
 	assert.Equal(t, emoji.SizeLarge, loaded.Meta().Size(), "站长改过包的大小后，新同步的表情跟随包的档位")
 	assert.Equal(t, "new", loaded.Meta().Alias())
 }
+
+func TestSaveGroupWithEmojis_RollsBackOnEmojiFailure(t *testing.T) {
+	repo := setupEmojiTestDB(t)
+	ctx := context.Background()
+	g, _ := emoji.NewEmojiGroup(0, "pkg-atomic", emoji.SourceCustom)
+	g.SetMeta(emoji.ReconstructEmojiMeta("", emoji.SizeSmall, emoji.TypeNormal))
+	groupID, err := repo.Save(ctx, g)
+	require.NoError(t, err)
+	e := emoji.NewEmoji(0, groupID, "[hi]", "/uploads/hi.png")
+	e.SetMeta(emoji.ReconstructEmojiMeta("", emoji.SizeSmall, emoji.TypeNormal))
+	emojiID, err := repo.SaveEmoji(ctx, e)
+	require.NoError(t, err)
+
+	stored, err := repo.FindByID(ctx, groupID)
+	require.NoError(t, err)
+	stored.SetMeta(emoji.ReconstructEmojiMeta("", emoji.SizeLarge, emoji.TypeNormal))
+	ok, err := repo.FindEmojiByID(ctx, emojiID)
+	require.NoError(t, err)
+	ok.SetMeta(emoji.ReconstructEmojiMeta("", emoji.SizeLarge, emoji.TypeNormal))
+	missing := emoji.ReconstructEmoji(999999, groupID, "[gone]", "/uploads/gone.png", "", "", "", 2,
+		emoji.ReconstructEmojiMeta("", emoji.SizeLarge, emoji.TypeNormal))
+
+	err = repo.SaveGroupWithEmojis(ctx, stored, []emoji.Emoji{ok, missing})
+	require.ErrorIs(t, err, emoji.ErrEmojiNotFound)
+
+	reloaded, err := repo.FindByID(ctx, groupID)
+	require.NoError(t, err)
+	assert.Equal(t, emoji.SizeSmall, reloaded.Meta().Size(), "失败时分组档位回滚")
+	first, err := repo.FindEmojiByID(ctx, emojiID)
+	require.NoError(t, err)
+	assert.Equal(t, emoji.SizeSmall, first.Meta().Size(), "失败时已写的表情也回滚")
+
+	require.NoError(t, repo.SaveGroupWithEmojis(ctx, stored, []emoji.Emoji{ok}))
+	reloaded, err = repo.FindByID(ctx, groupID)
+	require.NoError(t, err)
+	assert.Equal(t, emoji.SizeLarge, reloaded.Meta().Size())
+	first, err = repo.FindEmojiByID(ctx, emojiID)
+	require.NoError(t, err)
+	assert.Equal(t, emoji.SizeLarge, first.Meta().Size())
+}

@@ -55,6 +55,12 @@ export function EmojiPackEmojis({
 	const [localQuery, setLocalQuery] = useState("");
 	const [currentPage, setCurrentPage] = useState(1);
 	const query = localQuery || searchQuery;
+	// 顶部搜索词变化时回到第一页，免得按旧页码切片出空列表
+	const [lastSearchQuery, setLastSearchQuery] = useState(searchQuery);
+	if (lastSearchQuery !== searchQuery) {
+		setLastSearchQuery(searchQuery);
+		setCurrentPage(1);
+	}
 	const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
 	const [isSelectMode, setIsSelectMode] = useState(false);
 	const [showAddText, setShowAddText] = useState(false);

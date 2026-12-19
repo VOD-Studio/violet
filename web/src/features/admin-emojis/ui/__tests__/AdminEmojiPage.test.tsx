@@ -179,6 +179,39 @@ describe("AdminEmojiPage", () => {
 		expect(screen.getByText("没有找到「不存在」")).toBeTruthy();
 	});
 
+	it("包名命中时右栏展示整包，不再按表情名过滤", () => {
+		perms.codes = new Set(ALL);
+		render(<AdminEmojiPage />);
+		fireEvent.change(screen.getByLabelText("按名字找表情"), { target: { value: "小电视" } });
+		const detail = screen.getByRole("region", { name: "小电视 详情" });
+		expect(within(detail).getByText("[tv_doge]")).toBeTruthy();
+		expect(within(detail).getByText("[tv_vip]")).toBeTruthy();
+	});
+
+	it("顶部搜索词变化时，包内表情回到第一页", () => {
+		perms.codes = new Set(ALL);
+		data.groups = [
+			{
+				...groups[0],
+				emojis: Array.from({ length: 45 }, (_, i) => ({
+					id: 100 + i,
+					name: `[e_${String(i).padStart(2, "0")}]`,
+					url: `/e/${i}.png`,
+					meta: { size: 1 },
+				})),
+			},
+		];
+		render(<AdminEmojiPage />);
+		const detail = screen.getByRole("region", { name: "小电视 详情" });
+		fireEvent.click(within(detail).getByRole("button", { name: "第 2 页" }));
+		expect(within(detail).getByText("[e_44]")).toBeTruthy();
+
+		fireEvent.change(screen.getByLabelText("按名字找表情"), { target: { value: "e_03" } });
+		expect(
+			within(screen.getByRole("region", { name: "小电视 详情" })).getByText("[e_03]"),
+		).toBeTruthy();
+	});
+
 	it("只读权限看不到管理入口、同步卡和用户上传页签", () => {
 		perms.codes = new Set(["emoji:view"]);
 		render(<AdminEmojiPage />);
