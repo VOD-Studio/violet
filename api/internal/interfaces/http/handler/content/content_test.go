@@ -69,6 +69,7 @@ func (s *stubAnnRepo) Delete(context.Context, int32) error { return nil }
 var _ domainann.AnnouncementRepository = (*stubAnnRepo)(nil)
 
 type stubProjRepo struct {
+	lastFilter domainproj.ListFilter
 	items   []*domainproj.Project
 	canned  *domainproj.Project
 	saved   *domainproj.Project
@@ -100,7 +101,8 @@ func (s *stubProjRepo) FindByID(context.Context, domainshared.ID) (*domainproj.P
 func (s *stubProjRepo) FindAll(context.Context) ([]*domainproj.Project, error) {
 	return s.items, nil
 }
-func (s *stubProjRepo) FindPage(ctx context.Context, q domainshared.PageQuery) (domainshared.PageResult[*domainproj.Project], error) {
+func (s *stubProjRepo) FindPage(ctx context.Context, filter domainproj.ListFilter, q domainshared.PageQuery) (domainshared.PageResult[*domainproj.Project], error) {
+	s.lastFilter = filter
 	q = q.Normalize()
 	start := q.Offset()
 	if start > len(s.items) {
@@ -190,6 +192,20 @@ func TestListProjects_Returns200(t *testing.T) {
 	assert.Equal(t, "我的项目", project["title"])
 	assert.Equal(t, "stable", project["status"])
 	assert.Equal(t, "/guide", project["docs_url"])
+}
+
+func TestListProjects_PagedPassesStatusFilter(t *testing.T) {
+	repo := &stubProjRepo{}
+	h := NewHandler(nil, appproj.NewService(repo))
+
+	w := httptest.NewRecorder()
+	h.ListProjects(w, httptest.NewRequest(http.MethodGet, "/projects?page=1&limit=20&status=archived&include=release", nil))
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, domainproj.StatusArchived, repo.lastFilter.Status)
+
+	w = httptest.NewRecorder()
+	h.ListProjects(w, httptest.NewRequest(http.MethodGet, "/projects?page=1&status=done", nil))
+	assert.Equal(t, http.StatusBadRequest, w.Code)
 }
 
 // =====================================================================

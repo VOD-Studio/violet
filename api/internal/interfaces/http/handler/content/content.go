@@ -203,7 +203,11 @@ func (h *Handler) ListProjects(w http.ResponseWriter, r *http.Request) {
 		response.RespondOK(w, items)
 		return
 	}
-	result, err := h.projSvc.ListPage(r.Context(), response.ParsePageQuery(r))
+	query := r.URL.Query()
+	result, err := h.projSvc.ListAdminPage(r.Context(), appproj.AdminPageQuery{
+		Status:          query.Get("status"),
+		IncludeReleases: query.Get("include") == "release",
+	}, response.ParsePageQuery(r))
 	if err != nil {
 		response.RespondError(w, r, err)
 		return

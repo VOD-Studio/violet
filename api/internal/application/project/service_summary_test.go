@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	domain "violet-api/internal/domain/project"
+	domainreleases "violet-api/internal/domain/releases"
 	"violet-api/internal/domain/shared"
 
 	"github.com/stretchr/testify/assert"
@@ -15,18 +16,19 @@ import (
 
 type listProjectRepository struct {
 	domain.ProjectRepository
-	all   []*domain.Project
-	page  shared.PageResult[*domain.Project]
-	query shared.PageQuery
-	err   error
+	all    []*domain.Project
+	page   shared.PageResult[*domain.Project]
+	query  shared.PageQuery
+	filter domain.ListFilter
+	err    error
 }
 
 func (r *listProjectRepository) FindAll(context.Context) ([]*domain.Project, error) {
 	return r.all, r.err
 }
 
-func (r *listProjectRepository) FindPage(_ context.Context, q shared.PageQuery) (shared.PageResult[*domain.Project], error) {
-	r.query = q
+func (r *listProjectRepository) FindPage(_ context.Context, filter domain.ListFilter, q shared.PageQuery) (shared.PageResult[*domain.Project], error) {
+	r.query, r.filter = q, filter
 	return r.page, r.err
 }
 
@@ -149,4 +151,39 @@ func TestProjectListsPropagateQueryErrors(t *testing.T) {
 			assert.Zero(t, summaries.calls)
 		}
 	}
+}
+
+type releaseSummaryStub struct {
+	result map[string]domainreleases.PublicSummary
+	calls  int
+}
+
+func (s *releaseSummaryStub) ReadSummaries(_ context.Context, _ []string) map[string]domainreleases.PublicSummary {
+	s.calls++
+	return s.result
+}
+
+func TestListAdminPageFiltersStatusAndAttachesReleasesOnRequest(t *testing.T) {
+	bound, unbound := summaryProject(t, "Violet"), summaryProject(t, "Notes")
+	require.NoError(t, bound.Update("Violet", "", "", "https://github.com/VOD-Studio/violet", ""))
+	repo := &listProjectRepository{page: shared.NewPageResult(shared.PageQuery{Page: 1, Limit: 20}, []*domain.Project{bound, unbound}, 2)}
+	releases := &releaseSummaryStub{result: map[string]domainreleases.PublicSummary{
+		"https://github.com/VOD-Studio/violet": {TagName: "v2.0.0", PublishedAt: "2026-12-01T00:00:00Z", Count: 9},
+	}}
+	svc := NewService(repo).WithReleaseSummaries(releases)
+
+	page, err := svc.ListPage(context.Background(), shared.PageQuery{Page: 1, Limit: 20})
+	require.NoError(t, err)
+	assert.Nil(t, page.Items[0].Release, "默认不读发布摘要")
+	assert.Zero(t, releases.calls)
+
+	page, err = svc.ListAdminPage(context.Background(), AdminPageQuery{Status: "stable", IncludeReleases: true}, shared.PageQuery{Page: 1, Limit: 20})
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusStable, repo.filter.Status)
+	require.NotNil(t, page.Items[0].Release)
+	assert.Equal(t, "v2.0.0", page.Items[0].Release.TagName)
+	assert.Nil(t, page.Items[1].Release, "未绑仓库留空")
+
+	_, err = svc.ListAdminPage(context.Background(), AdminPageQuery{Status: "shipped"}, shared.PageQuery{Page: 1, Limit: 20})
+	require.Error(t, err)
 }

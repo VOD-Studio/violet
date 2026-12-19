@@ -106,7 +106,7 @@ func (s *Service) WithRoadmapSummaries(reader RoadmapSummaryReader) *Service {
 	return s
 }
 
-// WithReleaseSummaries 配置公开总览的发布摘要，不影响详情、MCP 或管理分页读取。
+// WithReleaseSummaries 配置正式发布摘要：公开总览总是附带，管理分页按需附带；不影响详情与 MCP。
 func (s *Service) WithReleaseSummaries(reader ReleaseSummaryReader) *Service {
 	s.releases = reader
 	return s
@@ -124,8 +124,16 @@ func (s *Service) List(ctx context.Context) ([]ProjectDTO, error) {
 // ListOverview 合并路线图和公开版本摘要；版本不可用不阻断已有项目内容。
 func (s *Service) ListOverview(ctx context.Context) ([]ProjectDTO, error) {
 	items, err := s.List(ctx)
-	if err != nil || s.releases == nil || len(items) == 0 {
-		return items, err
+	if err != nil {
+		return nil, err
+	}
+	return s.attachReleases(ctx, items), nil
+}
+
+// attachReleases 按仓库地址补正式发布摘要（与公开总览同一来源）；未绑仓库或读取失败的项目留空。
+func (s *Service) attachReleases(ctx context.Context, items []ProjectDTO) []ProjectDTO {
+	if s.releases == nil || len(items) == 0 {
+		return items
 	}
 	urls := make([]string, 0, len(items))
 	for i := range items {
@@ -134,7 +142,7 @@ func (s *Service) ListOverview(ctx context.Context) ([]ProjectDTO, error) {
 		}
 	}
 	if len(urls) == 0 {
-		return items, nil
+		return items
 	}
 	summaries := s.releases.ReadSummaries(ctx, urls)
 	for i := range items {
@@ -142,18 +150,40 @@ func (s *Service) ListOverview(ctx context.Context) ([]ProjectDTO, error) {
 			items[i].Release = &summary
 		}
 	}
-	return items, nil
+	return items
 }
 
 // ListPage 分页获取项目
 func (s *Service) ListPage(ctx context.Context, q domainshared.PageQuery) (domainshared.PageResult[ProjectDTO], error) {
-	result, err := s.repo.FindPage(ctx, q)
+	return s.ListAdminPage(ctx, AdminPageQuery{}, q)
+}
+
+// AdminPageQuery 管理分页的附加条件。
+type AdminPageQuery struct {
+	// Status 按维护状态过滤；空串表示全部。
+	Status string
+	// IncludeReleases 附带正式发布摘要（与公开总览同一来源，只读缓存）。
+	IncludeReleases bool
+}
+
+// ListAdminPage 管理分页：可按维护状态过滤，并可附带正式发布摘要。
+func (s *Service) ListAdminPage(ctx context.Context, query AdminPageQuery, q domainshared.PageQuery) (domainshared.PageResult[ProjectDTO], error) {
+	filter := domain.ListFilter{Status: domain.Status(query.Status)}
+	switch filter.Status {
+	case "", domain.StatusActive, domain.StatusStable, domain.StatusArchived:
+	default:
+		return domainshared.PageResult[ProjectDTO]{}, domainshared.BadRequest("非法的项目状态筛选")
+	}
+	result, err := s.repo.FindPage(ctx, filter, q)
 	if err != nil {
 		return domainshared.PageResult[ProjectDTO]{}, err
 	}
 	dtos, err := s.listDTOs(ctx, result.Items)
 	if err != nil {
 		return domainshared.PageResult[ProjectDTO]{}, err
+	}
+	if query.IncludeReleases {
+		dtos = s.attachReleases(ctx, dtos)
 	}
 	return domainshared.NewPageResult(domainshared.PageQuery{Page: result.Page, Limit: result.Limit}, dtos, result.Total), nil
 }

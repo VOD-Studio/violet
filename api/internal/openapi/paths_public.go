@@ -204,8 +204,12 @@ func registerPublicPaths(t *openapi3.T) {
 		Get: &openapi3.Operation{
 			Tags:        []string{"项目"},
 			Summary:     "项目列表",
-			Description: "每个项目附带路线图进度及条目摘要；不传 page/limit 时返回全部，并附带可用的公开 GitHub 正式发布摘要。传入任一参数时返回 offset 分页结果。",
-			Parameters:  openapi3.Parameters{pageParam(), limitParam(100)},
+			Description: "每个项目附带路线图进度及条目摘要；不传 page/limit 时返回全部，并附带可用的公开 GitHub 正式发布摘要。传入任一参数时返回 offset 分页结果，可用 status 过滤维护状态，include=release 时同样附带正式发布摘要。",
+			Parameters: openapi3.Parameters{
+				pageParam(), limitParam(100),
+				queryStrParam("status", "分页时按维护状态过滤：active（开发中）、stable（维护中）、archived（已归档），空=全部"),
+				queryStrParam("include", "分页时传 release 附带正式发布摘要（与不分页总览同一来源）"),
+			},
 			Responses: responses(
 				200, dataArrayResponse("ProjectDTO", "项目列表（分页请求附带 meta.pagination）", 200, true),
 			),
