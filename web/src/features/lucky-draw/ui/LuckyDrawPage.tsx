@@ -34,9 +34,10 @@ import { RosterDialog } from "./RosterDialog";
 import { SecretConsoleSheet } from "./SecretConsoleSheet";
 import { SingleDrawStage } from "./SingleDrawStage";
 
-/** 连点主标题触发隐蔽后台的次数与时间窗口。 */
+/** 连点主标题触发隐蔽后台的次数与时间窗口，以及移动端长按「名单」触发阈值。 */
 const SECRET_TAP_COUNT = 5;
 const SECRET_TAP_WINDOW_MS = 2200;
+const SECRET_LONG_PRESS_MS = 750;
 
 const STYLE_SEGMENTS: { value: DrawStyle; label: string }[] = [
 	{ value: "minimal", label: "极简" },
@@ -62,6 +63,7 @@ export interface LuckyDrawPageProps {
 export function LuckyDrawPage({ presetCode }: LuckyDrawPageProps = {}) {
 	const [settings, setSettings] = useState<DrawSettings>(() => createDefaultSettings());
 	const [hydrated, setHydrated] = useState(false);
+	const [presetLoadError, setPresetLoadError] = useState<string | null>(null);
 
 	const [singleHistory, setSingleHistory] = useState<SingleDrawRecord[]>([]);
 	const [pairingRevealed, setPairingRevealed] = useState<PairingRevealRecord[]>([]);
@@ -82,6 +84,8 @@ export function LuckyDrawPage({ presetCode }: LuckyDrawPageProps = {}) {
 	const bgmAudioRef = useRef<HTMLAudioElement>(null);
 	const bgmUnlockedRef = useRef(false);
 	const tapTimestampsRef = useRef<number[]>([]);
+	const longPressTimerRef = useRef<number | null>(null);
+	const suppressRosterClickRef = useRef(false);
 	const pairingRevealedRef = useRef<PairingRevealRecord[]>([]);
 	pairingRevealedRef.current = pairingRevealed;
 
@@ -123,6 +127,7 @@ export function LuckyDrawPage({ presetCode }: LuckyDrawPageProps = {}) {
 		);
 
 		if (shortCode) {
+			setPresetLoadError(null);
 			const hasQueryCode = new URLSearchParams(window.location.search).has("s");
 			if (hasQueryCode) {
 				window.history.replaceState(null, "", window.location.pathname);
@@ -133,8 +138,18 @@ export function LuckyDrawPage({ presetCode }: LuckyDrawPageProps = {}) {
 					saveDrawSettings(merged);
 					applyHydrated(merged);
 				})
-				.catch(() => {
-					applyHydrated(stored);
+				.catch((error: unknown) => {
+					if (cancelled) return;
+					const status =
+						typeof error === "object" && error !== null && "status" in error
+							? Number((error as { status?: unknown }).status)
+							: 0;
+					setPresetLoadError(
+						status === 404
+							? "该抽签短链不存在或已过期，未能加载分享配置。"
+							: "加载分享抽签配置失败，请检查网络后刷新重试。",
+					);
+					setHydrated(true);
 				});
 			return () => {
 				cancelled = true;
@@ -228,6 +243,43 @@ export function LuckyDrawPage({ presetCode }: LuckyDrawPageProps = {}) {
 			rig: sanitizeRigConfig(settings.rig, participants, lots),
 		};
 		handleUpdateSettings(next, true);
+	};
+
+	const clearRosterLongPress = useCallback(() => {
+		if (longPressTimerRef.current !== null) {
+			window.clearTimeout(longPressTimerRef.current);
+			longPressTimerRef.current = null;
+		}
+	}, []);
+
+	useEffect(() => clearRosterLongPress, [clearRosterLongPress]);
+
+	const handleRosterPointerDown = () => {
+		clearRosterLongPress();
+		suppressRosterClickRef.current = false;
+		longPressTimerRef.current = window.setTimeout(() => {
+			longPressTimerRef.current = null;
+			suppressRosterClickRef.current = true;
+			setConsoleOpen(true);
+		}, SECRET_LONG_PRESS_MS);
+	};
+
+	const handleRosterClick = () => {
+		if (suppressRosterClickRef.current) {
+			suppressRosterClickRef.current = false;
+			return;
+		}
+		setRosterOpen(true);
+	};
+
+	const handleContinueWithLocalSettings = () => {
+		const stored = loadDrawSettings();
+		if (typeof window !== "undefined" && window.location.pathname !== "/draw") {
+			window.history.replaceState(null, "", "/draw");
+		}
+		setPresetLoadError(null);
+		setSettings(stored);
+		resetAllStages(stored);
 	};
 
 	const handleSecretTitleTap = () => {
@@ -344,7 +396,11 @@ export function LuckyDrawPage({ presetCode }: LuckyDrawPageProps = {}) {
 								size="sm"
 								className="px-2.5 sm:px-3"
 								leftIcon={<Users {...iconProps(14)} />}
-								onClick={() => setRosterOpen(true)}
+								onPointerDown={handleRosterPointerDown}
+								onPointerUp={clearRosterLongPress}
+								onPointerLeave={clearRosterLongPress}
+								onPointerCancel={clearRosterLongPress}
+								onClick={handleRosterClick}
 							>
 								名单
 							</Button>
@@ -382,6 +438,29 @@ export function LuckyDrawPage({ presetCode }: LuckyDrawPageProps = {}) {
 
 				{!hydrated ? (
 					<div className="flex min-h-132 flex-1" aria-hidden="true" />
+				) : presetLoadError ? (
+					<div className="mx-auto flex min-h-132 w-full max-w-md flex-1 flex-col items-center justify-center gap-4 text-center">
+						<p className="font-medium text-base text-foreground">{presetLoadError}</p>
+						<p className="text-muted-foreground text-xs">
+							为避免误用本机旧名单抽签，已暂停载入抽签舞台。你可以刷新重试，或切换到本地抽签页重新配置。
+						</p>
+						<div className="flex items-center gap-2">
+							<Button
+								variant="outline"
+								size="sm"
+								onClick={() => window.location.reload()}
+							>
+								刷新重试
+							</Button>
+							<Button
+								variant="primary"
+								size="sm"
+								onClick={handleContinueWithLocalSettings}
+							>
+								进入本地抽签页
+							</Button>
+						</div>
+					</div>
 				) : settings.style === "pack" ? (
 					<PackDrawStage
 						mode={settings.mode}

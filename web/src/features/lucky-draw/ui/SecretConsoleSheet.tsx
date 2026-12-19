@@ -176,8 +176,8 @@ export function SecretConsoleSheet({
 						</Badge>
 					</div>
 					<SheetDescription>
-						与博客后台「互动 → 抽签」实时同步；现场可通过连点标题 5 次或 Shift + Alt + D
-						快捷微调。
+						与博客后台「互动 → 抽签」实时同步；现场可连点标题 5 次、手机长按「名单」或按
+						Shift + Alt + D 快捷微调。
 					</SheetDescription>
 				</SheetHeader>
 

@@ -1,4 +1,4 @@
-import { apiGet, apiPost } from "@shared/api/request";
+import { apiGet, apiPost, ensureCSRFToken } from "@shared/api/request";
 import type { DrawSettings } from "../model/types";
 
 export interface DrawPresetCreatedDTO {
@@ -14,13 +14,17 @@ export interface DrawPresetDTO {
 
 /**
  * 将当前抽签配置保存为服务端短链预设（默认 30 天有效）。
+ *
+ * @remarks 首次访问公开抽签页可能尚未持有 CSRF Cookie，先引导取一次令牌再提交，避免匿名访客触发 403。
  */
-export const createDrawPreset = (settings: DrawSettings): Promise<DrawPresetCreatedDTO> =>
-	apiPost<DrawPresetCreatedDTO>(
+export const createDrawPreset = async (settings: DrawSettings): Promise<DrawPresetCreatedDTO> => {
+	await ensureCSRFToken();
+	return apiPost<DrawPresetCreatedDTO>(
 		"/draw-presets",
 		{ payload: settings },
 		{ __skipAuthDialog: true },
 	);
+};
 
 /**
  * 按短码公开读取跨设备抽签配置快照。

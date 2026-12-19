@@ -1,3 +1,4 @@
+import * as requestModule from "@shared/api/request";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as drawApi from "../../api/client";
@@ -108,6 +109,63 @@ describe("LuckyDrawPage", () => {
 		});
 		expect(screen.getAllByText("施欣").length).toBeGreaterThanOrEqual(1);
 		vi.useRealTimers();
+	});
+
+	it("移动端长按「名单」按钮静默打开规则控制台且不误开名单弹窗", async () => {
+		vi.useFakeTimers();
+		render(<LuckyDrawPage />);
+		const rosterBtn = screen.getByRole("button", { name: "名单" });
+
+		fireEvent.pointerDown(rosterBtn);
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(800);
+		});
+		fireEvent.pointerUp(rosterBtn);
+		fireEvent.click(rosterBtn);
+
+		expect(screen.getByText("规则控制台")).toBeTruthy();
+		expect(screen.queryByText("保存名单")).toBeNull();
+		vi.useRealTimers();
+	});
+
+	it("短链预设加载失败时明确提示错误，不静默回退到本机旧名单开抽", async () => {
+		window.history.replaceState(null, "", "/draw/dead99");
+		vi.spyOn(drawApi, "fetchDrawPreset").mockRejectedValue({ status: 404 });
+
+		render(<LuckyDrawPage presetCode="dead99" />);
+		await act(async () => {
+			await Promise.resolve();
+		});
+
+		expect(screen.getByText("该抽签短链不存在或已过期，未能加载分享配置。")).toBeTruthy();
+		expect(screen.queryByRole("button", { name: "开始抽签" })).toBeNull();
+
+		fireEvent.click(screen.getByRole("button", { name: "进入本地抽签页" }));
+		expect(window.location.pathname).toBe("/draw");
+		expect(screen.getByRole("button", { name: "开始抽签" })).toBeTruthy();
+	});
+
+	it("createDrawPreset 在匿名页面先引导获取 CSRF Token 再提交短链创建请求", async () => {
+		const callOrder: string[] = [];
+		const csrfSpy = vi.spyOn(requestModule, "ensureCSRFToken").mockImplementation(async () => {
+			callOrder.push("csrf");
+		});
+		const postSpy = vi.spyOn(requestModule, "apiPost").mockImplementation(async () => {
+			callOrder.push("post");
+			return { code: "k8m2x9", expires_at: "2027-01-18T00:00:00Z" };
+		});
+
+		const settings = createDefaultSettings(4);
+		const result = await drawApi.createDrawPreset(settings);
+
+		expect(result.code).toBe("k8m2x9");
+		expect(csrfSpy).toHaveBeenCalledTimes(1);
+		expect(postSpy).toHaveBeenCalledWith(
+			"/draw-presets",
+			{ payload: settings },
+			{ __skipAuthDialog: true },
+		);
+		expect(callOrder).toEqual(["csrf", "post"]);
 	});
 
 	it("连续点击主标题 5 次静默打开规则控制台", () => {
