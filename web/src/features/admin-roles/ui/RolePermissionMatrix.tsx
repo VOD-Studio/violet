@@ -3,7 +3,7 @@ import type { PermissionDTO } from "@features/admin-permissions/model/types";
 import { Badge, Button, Spinner } from "@violet/ui";
 import { Check, Minus } from "lucide-react";
 import { Fragment } from "react";
-import { useAllRoles } from "../api/queries";
+import { useEveryRole } from "../api/queries";
 import type { RoleDTO } from "../model/types";
 
 /** 通配码表示该角色固有全部权限（超级管理员）。 */
@@ -27,7 +27,7 @@ export function RolePermissionMatrix({
 	onConfigure: (role: RoleDTO) => void;
 	canManage: boolean;
 }) {
-	const roles = useAllRoles();
+	const roles = useEveryRole();
 	const permissions = useAdminPermissions();
 
 	if (roles.isLoading || permissions.isLoading) {

@@ -38,6 +38,27 @@ export const useAllRoles = () => {
 };
 
 /**
+ * useEveryRole - 逐页读完全部角色（授权对照用，不能漏掉第 100 个之后的角色）
+ */
+export const useEveryRole = () => {
+	return useQuery({
+		queryKey: [...adminRolesKeys.lists(), "every"] as const,
+		queryFn: async () => {
+			const limit = 100;
+			const first = await api.listRoles({ page: 1, limit });
+			const roles = [...first.data];
+			const pages = first.pagination?.total_pages ?? 1;
+			for (let page = 2; page <= pages; page++) {
+				const next = await api.listRoles({ page, limit });
+				roles.push(...next.data);
+			}
+			return roles;
+		},
+		staleTime: 30 * 60 * 1000,
+	});
+};
+
+/**
  * useRoleDetail - 查询角色详情（含权限列表）
  */
 export const useRoleDetail = (id: number) => {
@@ -111,6 +132,8 @@ export const useUpdateRolePermissions = () => {
 			api.updateRolePermissions(id, data),
 		onSuccess: (_, variables) => {
 			queryClient.invalidateQueries({ queryKey: adminRolesKeys.detail(variables.id) });
+			// 角色列表带每个角色的权限码，授权对照和权限数都读它
+			queryClient.invalidateQueries({ queryKey: adminRolesKeys.lists() });
 			toast.success("角色权限更新成功");
 		},
 		onError: (error: Error) => {

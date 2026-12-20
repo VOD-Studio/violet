@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { RolePermissionMatrix } from "../RolePermissionMatrix";
 
 vi.mock("../../api/queries", () => ({
-	useAllRoles: () => ({
+	useEveryRole: () => ({
 		data: [
 			{ id: 1, name: "superadmin", description: "超级管理员", permission_codes: ["*"] },
 			{ id: 2, name: "editor", description: "编辑", permission_codes: ["post:view"] },
