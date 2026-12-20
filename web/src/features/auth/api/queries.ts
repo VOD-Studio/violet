@@ -1,6 +1,7 @@
 import type { UserDTO } from "@entities/user/model/types";
+import { getCSRFToken } from "@shared/api/csrf";
 import { clientQueryClient } from "@shared/api/query-client";
-import { apiGet } from "@shared/api/request";
+import { apiGet, apiPost } from "@shared/api/request";
 import { markSessionActive, useSessionStore } from "@shared/api/session";
 import { registerSessionExpiredHandler } from "@shared/api/session-expired";
 import {
@@ -8,8 +9,9 @@ import {
 	type QueryFilters,
 	type UseQueryResult,
 	useQuery,
+	useQueryClient,
 } from "@tanstack/react-query";
-import type { CsrfTokenResponse } from "../model/types";
+import type { CsrfTokenResponse, InvitePreview } from "../model/types";
 import { authKeys } from "./keys";
 
 const viewerQueries: QueryFilters = {
@@ -115,5 +117,35 @@ export const useMe = (options: { enabled?: boolean } = {}): UseQueryResult<UserD
 		queryFn: fetchMe,
 		enabled: sessionActive && (options.enabled ?? true),
 		staleTime: Infinity,
+	});
+};
+
+/**
+ * useInvitePreview - 注册页校验邀请链接（POST，令牌不进访问日志）
+ *
+ * 只读校验，不占用次数；过期、撤销、用完时 reason 给出原因。
+ */
+export const useInvitePreview = (token: string | undefined) => {
+	const qc = useQueryClient();
+	return useQuery({
+		queryKey: authKeys.invitePreview(token ?? ""),
+		queryFn: async () => {
+			// 直接打开邀请链接时可能还没有 CSRF cookie，POST 会被中间件拒掉；先取到 token 再校验。
+			if (!getCSRFToken()) {
+				await qc.fetchQuery({
+					queryKey: authKeys.csrfToken(),
+					queryFn: fetchCsrfToken,
+					staleTime: 0,
+				});
+			}
+			return apiPost<InvitePreview>(
+				"/auth/invites/preview",
+				{ token },
+				{ __skipAuthDialog: true },
+			);
+		},
+		enabled: !!token,
+		staleTime: 60 * 1000,
+		retry: false,
 	});
 };

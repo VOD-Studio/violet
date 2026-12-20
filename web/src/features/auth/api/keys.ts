@@ -11,4 +11,6 @@ export const authKeys = {
 	me: () => [...authKeys.all, "me"] as const,
 	/** CSRF token 维度，useCsrfToken 使用，登出时清除避免陈旧 token */
 	csrfToken: () => [...authKeys.all, "csrf-token"] as const,
+	/** 注册页邀请链接校验 */
+	invitePreview: (token: string) => [...authKeys.all, "invite-preview", token] as const,
 };

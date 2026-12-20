@@ -6,7 +6,7 @@ import {
 } from "@features/admin-settings/api/queries";
 import { OAuthProviderCard } from "@features/admin-settings/ui/OAuthProviderCard";
 import { SettingsSubPage } from "@features/admin-settings/ui/SettingsSubPage";
-import { Field } from "@features/admin-settings/ui/settings-fields";
+import { Field, SwitchField } from "@features/admin-settings/ui/settings-fields";
 import { createFileRoute } from "@tanstack/react-router";
 import { Input } from "@violet/ui";
 import { useEffect, useState } from "react";
@@ -16,6 +16,7 @@ import { Controller, useForm } from "react-hook-form";
 interface AuthForm {
 	google_login_enabled: boolean;
 	github_login_enabled: boolean;
+	registration_invite_only: boolean;
 }
 
 /**
@@ -38,6 +39,7 @@ function AuthSettingsPage() {
 			reset({
 				google_login_enabled: authData.google_login_enabled,
 				github_login_enabled: authData.github_login_enabled,
+				registration_invite_only: authData.registration_invite_only ?? false,
 			});
 		}
 	}, [authData, reset]);
@@ -70,11 +72,28 @@ function AuthSettingsPage() {
 	return (
 		<SettingsSubPage
 			title="认证"
-			description="第三方登录开关与 OAuth 凭据"
+			description="注册方式、第三方登录开关与 OAuth 凭据"
 			isLoading={isLoading}
 			isPending={updateAuth.isPending || updateCreds.isPending}
 			onSubmit={onSubmit}
 		>
+			<section className="space-y-2">
+				<h3 className="text-sm font-semibold">注册</h3>
+				<Controller
+					control={control}
+					name="registration_invite_only"
+					render={({ field }) => (
+						<SwitchField
+							label="仅限邀请注册"
+							checked={field.value ?? false}
+							onCheckedChange={field.onChange}
+						/>
+					)}
+				/>
+				<p className="text-xs text-muted-foreground">
+					开启后，新用户需要通过「用户管理」里生成的邀请链接注册，第三方账号首次登录也一样；已有账号照常登录。
+				</p>
+			</section>
 			<section className="space-y-4">
 				<h3 className="text-sm font-semibold">第三方登录</h3>
 				{oauthStatus && !oauthStatus.persisted && (

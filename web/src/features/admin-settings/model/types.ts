@@ -23,10 +23,12 @@ export interface GeneralSettingsDTO {
 	custom_emoji_max_per_user: number;
 }
 
-/** 认证组（第三方登录开关） */
+/** 认证组（第三方登录开关与注册方式） */
 export interface AuthSettingsDTO {
 	google_login_enabled: boolean;
 	github_login_enabled: boolean;
+	/** 仅限邀请注册：开启后邮箱注册与第三方首次登录都需要有效邀请链接 */
+	registration_invite_only: boolean;
 }
 
 /** 单个 OAuth provider 的凭据状态（/admin/oauth/status） */

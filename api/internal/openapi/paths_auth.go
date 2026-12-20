@@ -10,6 +10,7 @@ func registerAuthPaths(t *openapi3.T) {
 		"username":           reqStr("用户名（3-32 字符）"),
 		"password":           reqStr("密码（至少 8 位）"),
 		"registration_token": optStr("原始注册凭据；继续该待验证注册或更正邮箱时传入"),
+		"invite_token":       optStr("邀请链接令牌；站点仅限邀请注册时必填。邀请在验证邮箱时才核销，届时已撤销、过期或用完会拒绝激活"),
 	}, "email", "username", "password")
 	registerSchema(t, "RegisterResponse", openapi3.Schemas{
 		"registration_token": optStr("仅创建待验证注册时签发，邮箱验证成功后失效"),
@@ -265,7 +266,8 @@ func registerAuthPaths(t *openapi3.T) {
 
 	// ---- POST /auth/google、/auth/github（OAuth 登录，公开 + 限流）----
 	registerSchema(t, "OAuthLoginRequest", openapi3.Schemas{
-		"credential": reqStr("OAuth ID Token（前端 SDK 拿到的 credential）"),
+		"credential":   reqStr("OAuth ID Token（前端 SDK 拿到的 credential）"),
+		"invite_token": optStr("首次登录建号时的邀请链接令牌；站点仅限邀请注册且该身份尚无账号时必填"),
 	}, "credential")
 
 	oauthLogin := func(provider string) *openapi3.Operation {
@@ -406,5 +408,78 @@ func registerAuthPaths(t *openapi3.T) {
 			200, dataResponse("OAuthStatusResponse", "更新后的凭据状态", 200),
 			400, errorResponse("三个字段全为空"),
 		),
+	})
+}
+
+// registerInvitePaths 注册邀请链接接口（issue #855）。
+func registerInvitePaths(t *openapi3.T) {
+	registerSchema(t, "InviteRedemptionDTO", openapi3.Schemas{
+		"user_id": reqStr("注册账号 ID"), "username": reqStr("注册账号用户名"), "created_at": reqStr("注册时间（RFC3339）"),
+	}, "user_id", "username", "created_at")
+	maxUses := optInt("使用次数上限；null 表示不限")
+	maxUses.Value.Nullable = true
+	registerSchema(t, "InviteDTO", openapi3.Schemas{
+		"id":          reqStr("邀请 ID"),
+		"role":        strEnum("注册后的默认角色", "user", "author"),
+		"max_uses":    maxUses,
+		"used_count":  optInt("已注册人数"),
+		"expires_at":  reqStr("过期时间（RFC3339）"),
+		"revoked_at":  nullableStr("撤销时间；未撤销为 null"),
+		"status":      strEnum("当前状态", "active", "expired", "revoked", "exhausted"),
+		"note":        reqStr("备注"),
+		"created_at":  reqStr("生成时间（RFC3339）"),
+		"redemptions": refArray("通过该链接注册的账号，按注册时间升序", "InviteRedemptionDTO"),
+	}, "id", "role", "max_uses", "used_count", "expires_at", "revoked_at", "status", "note", "created_at", "redemptions")
+	registerSchema(t, "InviteCreatedDTO", openapi3.Schemas{
+		"id": reqStr("邀请 ID"), "role": reqStr("注册后的默认角色"), "max_uses": maxUses,
+		"used_count": optInt("已注册人数"), "expires_at": reqStr("过期时间"), "revoked_at": nullableStr("撤销时间"),
+		"status": reqStr("当前状态"), "note": reqStr("备注"), "created_at": reqStr("生成时间"),
+		"redemptions": refArray("恒为空数组", "InviteRedemptionDTO"),
+		"token":       reqStr("邀请令牌，只在生成时返回一次；注册链接为 /register?invite=令牌"),
+	}, "id", "token")
+	createMax := optInt("使用次数上限（1–1000）；省略表示不限")
+	createMax.Value.Nullable = true
+	registerSchema(t, "InviteCreateRequest", openapi3.Schemas{
+		"role":            strEnum("注册后的默认角色，默认 user", "user", "author"),
+		"max_uses":        createMax,
+		"expires_in_days": optInt("有效天数（1–90），省略或 0 为 7 天"),
+		"note":            optStr("备注，最多 100 字"),
+	})
+	registerSchema(t, "InvitePreviewRequest", openapi3.Schemas{"token": reqStr("邀请令牌")}, "token")
+	registerSchema(t, "InvitePreviewDTO", openapi3.Schemas{
+		"valid":      optBool("是否还能用来注册"),
+		"reason":     optStr("不能用时的原因：无效、已过期、已被撤销或次数已用完"),
+		"role":       optStr("注册后的默认角色（valid 时返回）"),
+		"expires_at": optStr("过期时间（valid 时返回）"),
+	}, "valid")
+
+	post(t, "/auth/invites/preview", &openapi3.Operation{
+		Tags: []string{"认证"}, Summary: "校验邀请链接",
+		Description: "注册页打开邀请链接时调用。令牌放在请求体，不进访问日志；不返回次数与备注。",
+		RequestBody: jsonBody("InvitePreviewRequest", true, "邀请令牌"),
+		Responses:   responses(200, dataResponse("InvitePreviewDTO", "校验结果", 200), 400, errorResponse("请求体格式错误")),
+	})
+	get(t, "/admin/invites", &openapi3.Operation{
+		Tags: []string{"用户"}, Summary: "邀请链接列表", Description: "需 user:invite。按生成时间倒序，附每个链接注册的账号。",
+		Security:   securityAdmin(),
+		Parameters: openapi3.Parameters{pageParam(), limitParam(100)},
+		Responses: responses(200, dataArrayResponse("InviteDTO", "邀请链接", 200, true),
+			401, errorResponse("未登录"), 403, errorResponse("无权管理邀请链接")),
+	})
+	post(t, "/admin/invites", &openapi3.Operation{
+		Tags: []string{"用户"}, Summary: "生成邀请链接",
+		Description: "需 user:invite。默认 7 天有效、不限次数、注册后为读者；令牌只返回这一次。写入操作日志。",
+		Security:    securityAdmin(),
+		RequestBody: jsonBody("InviteCreateRequest", false, "邀请参数"),
+		Responses: responses(201, dataResponse("InviteCreatedDTO", "新邀请与一次性令牌", 201),
+			400, errorResponse("参数超出范围或角色不允许"), 403, errorResponse("无权管理邀请链接")),
+	})
+	post(t, "/admin/invites/{id}/revoke", &openapi3.Operation{
+		Tags: []string{"用户"}, Summary: "撤销邀请链接",
+		Description: "需 user:invite。撤销后不能再注册；已撤销时幂等。写入操作日志。",
+		Security:    securityAdmin(),
+		Parameters:  openapi3.Parameters{pathStrParam("id", "邀请 ID")},
+		Responses: responses(200, messageResponse("邀请链接已撤销"),
+			403, errorResponse("无权管理邀请链接"), 404, errorResponse("邀请不存在")),
 	})
 }

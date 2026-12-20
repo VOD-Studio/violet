@@ -79,13 +79,13 @@ func (h *Handler) UpdateGeneral(w http.ResponseWriter, r *http.Request) {
 		FooterText                   *string           `json:"footer_text"`
 		ICPNumber                    *string           `json:"icp_number"`
 		PoliceBeian                  *string           `json:"police_beian"`
-		PostsPerPage                 *int    `json:"posts_per_page"`
-		HomeFootprintEnabled         *bool   `json:"home_footprint_enabled"`
-		HomeFootprintAggregationDays *int    `json:"home_footprint_aggregation_days"`
-		CommentsEnabled              *bool   `json:"comments_enabled"`
-		CommentsModeration           *bool   `json:"comments_moderation"`
-		TechStack                    *string `json:"tech_stack"`
-		CustomEmojiMaxPerUser        *int    `json:"custom_emoji_max_per_user"`
+		PostsPerPage                 *int              `json:"posts_per_page"`
+		HomeFootprintEnabled         *bool             `json:"home_footprint_enabled"`
+		HomeFootprintAggregationDays *int              `json:"home_footprint_aggregation_days"`
+		CommentsEnabled              *bool             `json:"comments_enabled"`
+		CommentsModeration           *bool             `json:"comments_moderation"`
+		TechStack                    *string           `json:"tech_stack"`
+		CustomEmojiMaxPerUser        *int              `json:"custom_emoji_max_per_user"`
 		OverviewViewGoal             overviewGoalPatch `json:"overview_view_goal"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -123,8 +123,9 @@ func (h *Handler) GetAuth(w http.ResponseWriter, r *http.Request) {
 // UpdateAuth 更新认证组
 func (h *Handler) UpdateAuth(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		GoogleLoginEnabled *bool `json:"google_login_enabled"`
-		GithubLoginEnabled *bool `json:"github_login_enabled"`
+		GoogleLoginEnabled     *bool `json:"google_login_enabled"`
+		GithubLoginEnabled     *bool `json:"github_login_enabled"`
+		RegistrationInviteOnly *bool `json:"registration_invite_only"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		response.RespondError(w, r, err)
@@ -132,6 +133,7 @@ func (h *Handler) UpdateAuth(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := h.svc.UpdateAuth(r.Context(), appsettings.AuthUpdate{
 		GoogleLoginEnabled: req.GoogleLoginEnabled, GithubLoginEnabled: req.GithubLoginEnabled,
+		RegistrationInviteOnly: req.RegistrationInviteOnly,
 	})
 	if err != nil {
 		response.RespondError(w, r, err)

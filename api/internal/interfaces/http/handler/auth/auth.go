@@ -203,6 +203,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		Username          string `json:"username" validate:"required,min=3,max=32"`
 		Password          string `json:"password" validate:"required,min=8"`
 		RegistrationToken string `json:"registration_token" validate:"omitempty,max=128"`
+		InviteToken       string `json:"invite_token" validate:"omitempty,max=128"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		response.RespondError(w, r, err)
@@ -215,6 +216,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 
 	out, err := h.register.Handle(ctxWithAuditInfo(r), authcmd.RegisterUserInput{
 		Email: req.Email, Username: req.Username, Password: req.Password, RegistrationToken: req.RegistrationToken,
+		InviteToken: req.InviteToken,
 	})
 	if err != nil {
 		response.RespondError(w, r, err)
@@ -283,7 +285,8 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 // GoogleLogin POST /auth/google
 func (h *Handler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Credential string `json:"credential" validate:"required"`
+		Credential  string `json:"credential" validate:"required"`
+		InviteToken string `json:"invite_token" validate:"omitempty,max=128"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		response.RespondError(w, r, err)
@@ -298,7 +301,7 @@ func (h *Handler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	out, err := h.google.Handle(ctxWithAuditInfo(r), authcmd.GoogleLoginInput{Credential: req.Credential})
+	out, err := h.google.Handle(ctxWithAuditInfo(r), authcmd.GoogleLoginInput{Credential: req.Credential, InviteToken: req.InviteToken})
 	if err != nil {
 		h.respondLoginError(w, r, err)
 		return
@@ -319,7 +322,8 @@ func (h *Handler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
 // GithubLogin POST /auth/github
 func (h *Handler) GithubLogin(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Credential string `json:"credential" validate:"required"`
+		Credential  string `json:"credential" validate:"required"`
+		InviteToken string `json:"invite_token" validate:"omitempty,max=128"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		response.RespondError(w, r, err)
@@ -334,7 +338,7 @@ func (h *Handler) GithubLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	out, err := h.github.Handle(ctxWithAuditInfo(r), authcmd.GithubLoginInput{Credential: req.Credential})
+	out, err := h.github.Handle(ctxWithAuditInfo(r), authcmd.GithubLoginInput{Credential: req.Credential, InviteToken: req.InviteToken})
 	if err != nil {
 		h.respondLoginError(w, r, err)
 		return

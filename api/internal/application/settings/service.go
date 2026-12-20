@@ -95,6 +95,7 @@ func (s *Service) GetPublic(ctx context.Context) (map[string]any, error) {
 		"comments_moderation":             settings.CommentsModeration,
 		"google_login_enabled":            settings.GoogleLoginEnabled,
 		"github_login_enabled":            settings.GithubLoginEnabled,
+		"registration_invite_only":        settings.RegistrationInviteOnly,
 		"github_username":                 settings.GitHubUsername,
 		"tech_stack":                      settings.TechStack,
 		"bio":                             settings.Bio,
@@ -166,6 +167,9 @@ func (s *Service) Update(ctx context.Context, in UpdateInput) (domainsettings.Si
 	}
 	if in.GithubLoginEnabled != nil {
 		updates["github_login_enabled"] = boolStr(*in.GithubLoginEnabled)
+	}
+	if in.RegistrationInviteOnly != nil {
+		updates["registration_invite_only"] = boolStr(*in.RegistrationInviteOnly)
 	}
 	if in.GitHubUsername != nil {
 		updates["github_username"] = *in.GitHubUsername
@@ -314,6 +318,7 @@ func (s *Service) GetAuth(ctx context.Context) (AuthView, error) {
 func (s *Service) UpdateAuth(ctx context.Context, in AuthUpdate) (AuthView, error) {
 	all, err := s.Update(ctx, domainsettings.UpdateInput{
 		GoogleLoginEnabled: in.GoogleLoginEnabled, GithubLoginEnabled: in.GithubLoginEnabled,
+		RegistrationInviteOnly: in.RegistrationInviteOnly,
 	})
 	if err != nil {
 		return AuthView{}, err

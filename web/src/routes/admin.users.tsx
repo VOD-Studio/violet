@@ -12,6 +12,7 @@ import {
 import type { AdminUserDTO } from "@features/admin-users/model/types";
 import { CreateUserDialog } from "@features/admin-users/ui/CreateUserDialog";
 import { EditUserDialog } from "@features/admin-users/ui/EditUserDialog";
+import { InviteDialog } from "@features/admin-users/ui/InviteDialog";
 import { MergeUsersDialog } from "@features/admin-users/ui/MergeUsersDialog";
 import { UserBadgesDialog } from "@features/admin-users/ui/UserBadgesDialog";
 import { useHasPermission } from "@features/auth/hooks/usePermissions";
@@ -49,6 +50,7 @@ import {
 	RefreshCw,
 	Trash2,
 	UserCog,
+	UserPlus,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -74,6 +76,7 @@ function AdminUsers() {
 
 	// 对话框状态
 	const [createDialogOpen, setCreateDialogOpen] = useState(false);
+	const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
 	const [editDialogOpen, setEditDialogOpen] = useState(false);
 	const [editingUser, setEditingUser] = useState<AdminUserDTO | null>(null);
 	const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -408,12 +411,24 @@ function AdminUsers() {
 				title="用户管理"
 				description="管理系统用户、角色和权限"
 				action={
-					<PermissionGuard permission="user:list">
-						<Button size="sm" onClick={() => setCreateDialogOpen(true)}>
-							<Plus {...iconProps(14)} />
-							创建用户
-						</Button>
-					</PermissionGuard>
+					<div className="flex items-center gap-2">
+						<PermissionGuard permission="user:invite">
+							<Button
+								size="sm"
+								variant="outline"
+								onClick={() => setInviteDialogOpen(true)}
+							>
+								<UserPlus {...iconProps(14)} />
+								邀请
+							</Button>
+						</PermissionGuard>
+						<PermissionGuard permission="user:list">
+							<Button size="sm" onClick={() => setCreateDialogOpen(true)}>
+								<Plus {...iconProps(14)} />
+								创建用户
+							</Button>
+						</PermissionGuard>
+					</div>
 				}
 				sticky={
 					<div className="flex flex-wrap items-center gap-3 pt-1">
@@ -599,6 +614,9 @@ function AdminUsers() {
 					emptyDescription="还没有任何用户，点击上方按钮创建第一个用户"
 				/>
 			</PageShell>
+
+			{/* 邀请注册对话框 */}
+			<InviteDialog open={inviteDialogOpen} onOpenChange={setInviteDialogOpen} />
 
 			{/* 创建用户对话框 */}
 			<CreateUserDialog

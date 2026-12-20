@@ -62,6 +62,8 @@ type SiteSettings struct {
 	GoogleLoginEnabled bool `json:"google_login_enabled"`
 	// GithubLoginEnabled 是否启用 GitHub OAuth 登录（parseBoolDefaultTrue，未配置默认启用）
 	GithubLoginEnabled bool `json:"github_login_enabled"`
+	// RegistrationInviteOnly 仅限邀请注册（未配置默认关闭）；开启后新账号必须持有有效邀请链接。
+	RegistrationInviteOnly bool `json:"registration_invite_only"`
 	// GitHubUsername 站长 GitHub 用户名（releases 区块默认 owner、社交展示）
 	GitHubUsername string `json:"github_username"`
 	// GitHubToken GitHub 访问令牌（拉取 releases / OAuth 用，属敏感配置）
@@ -147,6 +149,8 @@ type UpdateInput struct {
 	GoogleLoginEnabled *bool
 	// GithubLoginEnabled 是否启用 GitHub 登录（nil 不更新）
 	GithubLoginEnabled *bool
+	// RegistrationInviteOnly 是否仅限邀请注册（nil 不更新）
+	RegistrationInviteOnly *bool
 	// GitHubUsername 站长 GitHub 用户名（nil 不更新）
 	GitHubUsername *string
 	// GitHubToken GitHub 访问令牌（nil 不更新）
@@ -248,6 +252,7 @@ func fromMap(m map[string]string) SiteSettings {
 	s.CommentsModeration = m["comments_moderation"] == "true"
 	s.GoogleLoginEnabled = parseBoolDefaultTrue(m["google_login_enabled"])
 	s.GithubLoginEnabled = parseBoolDefaultTrue(m["github_login_enabled"])
+	s.RegistrationInviteOnly = m["registration_invite_only"] == "true"
 	s.GitHubUsername = m["github_username"]
 	s.GitHubToken = m["github_token"]
 	s.TechStack = m["tech_stack"]

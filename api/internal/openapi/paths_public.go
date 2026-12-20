@@ -13,21 +13,22 @@ func registerPublicPaths(t *openapi3.T) {
 	// ---- 公共 schema ----
 	// PublicSettings：公开站点配置（不含敏感字段）
 	registerSchema(t, "PublicSettings", openapi3.Schemas{
-		"site_name":             optStr("站点名称"),
-		"site_url":              optStr("站点 URL"),
-		"posts_per_page":        optInt("每页文章数"),
-		"comments_enabled":      optBool("是否开启评论"),
-		"comments_moderation":   optBool("评论是否需要审核"),
-		"google_login_enabled":  optBool("是否启用 Google 登录"),
-		"github_login_enabled":  optBool("是否启用 GitHub 登录"),
-		"github_username":       optStr("GitHub 用户名"),
-		"tech_stack":            optStr("技术栈"),
-		"bio":                   optStr("个人简介"),
-		"footer_text":           optStr("页脚文案"),
-		"icp_number":            optStr("工信部 ICP 备案号（留空不展示）"),
-		"police_beian":          optStr("公安联网备案号（留空不展示）"),
-		"code_runner_enabled":   optBool("当前实例实际生效的运行器启停状态"),
-		"code_runner_languages": strArray("当前实例实际生效的语言白名单，空数组禁用全部"),
+		"site_name":                optStr("站点名称"),
+		"site_url":                 optStr("站点 URL"),
+		"posts_per_page":           optInt("每页文章数"),
+		"comments_enabled":         optBool("是否开启评论"),
+		"comments_moderation":      optBool("评论是否需要审核"),
+		"google_login_enabled":     optBool("是否启用 Google 登录"),
+		"github_login_enabled":     optBool("是否启用 GitHub 登录"),
+		"registration_invite_only": optBool("是否仅限邀请注册；开启时注册页需要邀请链接"),
+		"github_username":          optStr("GitHub 用户名"),
+		"tech_stack":               optStr("技术栈"),
+		"bio":                      optStr("个人简介"),
+		"footer_text":              optStr("页脚文案"),
+		"icp_number":               optStr("工信部 ICP 备案号（留空不展示）"),
+		"police_beian":             optStr("公安联网备案号（留空不展示）"),
+		"code_runner_enabled":      optBool("当前实例实际生效的运行器启停状态"),
+		"code_runner_languages":    strArray("当前实例实际生效的语言白名单，空数组禁用全部"),
 	})
 
 	// ProjectDTO
@@ -197,8 +198,8 @@ func registerPublicPaths(t *openapi3.T) {
 	get(t, "/github/repos/{owner}/{repo}", &openapi3.Operation{
 		Tags: []string{"GitHub"}, Summary: "读取公开 GitHub 仓库", Security: securityCookie(),
 		Description: "只接受仓库标识，固定 GitHub API 主机、禁止重定向、拒绝私有仓库。服务端缓存 5 分钟，每 IP 每分钟 30 次。",
-		Parameters: openapi3.Parameters{pathStrParam("owner", "所有者"), pathStrParam("repo", "仓库名")},
-		Responses: responses(200, dataResponse("GitHubRepoDTO", "公开仓库元数据", 200), 400, errorResponse("无效的仓库标识"), 401, errorResponse("请先登录"), 429, errorResponse("请求过于频繁"), 500, errorResponse("GitHub 暂不可用")),
+		Parameters:  openapi3.Parameters{pathStrParam("owner", "所有者"), pathStrParam("repo", "仓库名")},
+		Responses:   responses(200, dataResponse("GitHubRepoDTO", "公开仓库元数据", 200), 400, errorResponse("无效的仓库标识"), 401, errorResponse("请先登录"), 429, errorResponse("请求过于频繁"), 500, errorResponse("GitHub 暂不可用")),
 	})
 
 	// ---- GET /projects ----

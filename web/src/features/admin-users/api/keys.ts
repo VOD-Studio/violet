@@ -20,4 +20,7 @@ export const adminUsersKeys = {
 
 	/** 特定用户详情 */
 	detail: (id: string) => [...adminUsersKeys.details(), id] as const,
+
+	/** 邀请链接列表 */
+	invites: () => [...adminUsersKeys.all, "invites"] as const,
 };

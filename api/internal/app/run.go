@@ -149,6 +149,7 @@ func buildRoutingDeps(cfg *config.Config, redisClient *redis.Client, c *Containe
 		GitHub:                 c.GitHub.GitHubHandler,
 		Releases:               c.Releases.ReleasesHandler,
 		Auth:                   c.Auth.AuthHandler,
+		Invite:                 c.Auth.InviteHandler,
 		Content:                c.Content.ContentHandler,
 		Roadmap:                c.Roadmap.Handler,
 		Music:                  c.Music.Handler,

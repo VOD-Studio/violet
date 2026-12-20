@@ -8,12 +8,12 @@ func registerAdminSettingsPaths(t *openapi3.T) {
 	// 通用设置仍按组部分更新；运行策略使用独立版本化契约。
 
 	registerSchema(t, "GeneralSettings", openapi3.Schemas{
-		"site_name":           optStr("站点名称"),
-		"site_url":            optStr("站点 URL"),
-		"footer_text":         optStr("页脚文案"),
-		"icp_number":          optStr("工信部 ICP 备案号（留空隐藏）"),
-		"police_beian":        optStr("公安联网备案号（留空隐藏）"),
-		"posts_per_page":      optInt("每页文章数"),
+		"site_name":      optStr("站点名称"),
+		"site_url":       optStr("站点 URL"),
+		"footer_text":    optStr("页脚文案"),
+		"icp_number":     optStr("工信部 ICP 备案号（留空隐藏）"),
+		"police_beian":   optStr("公安联网备案号（留空隐藏）"),
+		"posts_per_page": optInt("每页文章数"),
 		"overview_view_goal": {Value: &openapi3.Schema{
 			Type: &openapi3.Types{openapi3.TypeInteger}, Format: "int64", Nullable: true,
 			Min: openapi3.Ptr(0.0), Max: openapi3.Ptr(9007199254740991.0),
@@ -25,8 +25,9 @@ func registerAdminSettingsPaths(t *openapi3.T) {
 	})
 
 	registerSchema(t, "AuthSettings", openapi3.Schemas{
-		"google_login_enabled": optBool("是否启用 Google 登录"),
-		"github_login_enabled": optBool("是否启用 GitHub 登录"),
+		"google_login_enabled":     optBool("是否启用 Google 登录"),
+		"github_login_enabled":     optBool("是否启用 GitHub 登录"),
+		"registration_invite_only": optBool("是否仅限邀请注册；开启后邮箱注册与第三方首次登录都需要有效邀请链接"),
 	})
 
 	registerSchema(t, "GithubSettings", openapi3.Schemas{

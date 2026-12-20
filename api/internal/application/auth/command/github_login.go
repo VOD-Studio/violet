@@ -23,6 +23,8 @@ import (
 
 type GithubLoginInput struct {
 	Credential string
+	// InviteToken 首次登录建号时使用的邀请链接令牌；站点仅限邀请注册时必填。
+	InviteToken string
 }
 
 type GithubLoginHandler struct {
@@ -30,6 +32,7 @@ type GithubLoginHandler struct {
 	creds    *OAuthCredentials
 	tokens   LinkTokenStore
 	bus      appshared.EventBus
+	invites  InviteGate
 }
 
 // NewGithubLoginHandler 构造 GitHub 登录用例。
@@ -80,6 +83,10 @@ func (h *GithubLoginHandler) Handle(ctx context.Context, in GithubLoginInput) (L
 	}
 
 	if u == nil {
+		inviteID, err := admitInvite(ctx, h.invites, in.InviteToken)
+		if err != nil {
+			return LoginOutput{}, err
+		}
 		// 密码存空哈希（同 Google 登录：OAuth 建号无密码，忘记密码流程补设）
 		username, err := generateGithubUsername(ctx, profile.Login, profile.Email, h.userRepo)
 		if err != nil {
@@ -100,6 +107,9 @@ func (h *GithubLoginHandler) Handle(ctx context.Context, in GithubLoginInput) (L
 
 		u.Activate()
 		if err := h.userRepo.Save(ctx, u); err != nil {
+			return LoginOutput{}, err
+		}
+		if err := redeemForOAuthUser(ctx, h.invites, h.userRepo, u, inviteID); err != nil {
 			return LoginOutput{}, err
 		}
 	} else {

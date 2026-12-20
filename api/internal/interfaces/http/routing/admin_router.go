@@ -7,6 +7,7 @@ import (
 
 	"violet-api/internal/domain/permission"
 	galleryhttp "violet-api/internal/interfaces/http/handler/gallery"
+	invitehttp "violet-api/internal/interfaces/http/handler/invite"
 	notehttp "violet-api/internal/interfaces/http/handler/note"
 	personahttp "violet-api/internal/interfaces/http/handler/persona"
 	tweethttp "violet-api/internal/interfaces/http/handler/tweet"
@@ -359,6 +360,7 @@ func NewAdminRouter(d *Deps) chi.Router {
 	// 笔记：读 note:view；创建、保存、发布与删除维护 note:manage。
 	registerAdminNoteRoutes(r, d.Note, perm)
 	registerAdminTweetRoutes(r, d.Tweet, perm)
+	registerAdminInviteRoutes(r, d.Invite, perm)
 
 	// 人设档案：读 persona:view；创建、保存、激活与删除 persona:manage。
 	registerAdminPersonaRoutes(r, d.Persona, perm)
@@ -475,5 +477,15 @@ func registerAdminTweetRoutes(r chi.Router, tweetH *tweethttp.Handler, perm midd
 			r.Post("/restore", tweetH.Restore)
 		})
 		r.With(middleware.RequirePermission(perm, "tweet:delete-any")).Post("/delete", tweetH.BulkDelete)
+	})
+}
+
+// registerAdminInviteRoutes 注册邀请链接管理（需 user:invite）。
+func registerAdminInviteRoutes(r chi.Router, inviteH *invitehttp.Handler, perm middleware.PermissionChecker) {
+	r.Route("/invites", func(r chi.Router) {
+		r.Use(middleware.RequirePermission(perm, "user:invite"))
+		r.Get("/", inviteH.List)
+		r.Post("/", inviteH.Create)
+		r.Post("/{id}/revoke", inviteH.Revoke)
 	})
 }

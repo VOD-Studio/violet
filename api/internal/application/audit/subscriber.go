@@ -23,6 +23,7 @@ import (
 	domaincomment "violet-api/internal/domain/comment"
 	domainfriendlink "violet-api/internal/domain/friendlink"
 	domaingallery "violet-api/internal/domain/gallery"
+	domaininvite "violet-api/internal/domain/invite"
 	domainpost "violet-api/internal/domain/post"
 	domainpresence "violet-api/internal/domain/presence"
 	domainresume "violet-api/internal/domain/resume"
@@ -403,6 +404,33 @@ func (s *Subscriber) mapEvent(ctx context.Context, event shared.DomainEvent) (do
 			Actor:      actor,
 			Resource:   domainaudit.ResourceRef{Type: "announcement", ID: idToString(e.ID)},
 			Summary:    "删除公告",
+			OccurredAt: e.OccurredAt(),
+		}, true
+
+	case domaininvite.InviteCreated:
+		meta := map[string]any{"role": string(e.Role), "expires_at": e.Expires.UTC().Format(time.RFC3339)}
+		if e.MaxUses != nil {
+			meta["max_uses"] = *e.MaxUses
+		}
+		return domainaudit.AuditEvent{
+			EventID: e.EventID(), Action: domainaudit.ActionCreate, Actor: actor,
+			Resource: domainaudit.ResourceRef{Type: "invite", ID: e.AggregateID().String()},
+			Summary:  "生成邀请链接", Metadata: meta, OccurredAt: e.OccurredAt(),
+		}, true
+
+	case domaininvite.InviteRevoked:
+		return domainaudit.AuditEvent{
+			EventID: e.EventID(), Action: domainaudit.ActionUpdate, Actor: actor,
+			Resource: domainaudit.ResourceRef{Type: "invite", ID: e.AggregateID().String()},
+			Summary:  "撤销邀请链接", OccurredAt: e.OccurredAt(),
+		}, true
+
+	case domaininvite.InviteRedeemed:
+		return domainaudit.AuditEvent{
+			EventID: e.EventID(), Action: domainaudit.ActionCreate, Actor: actor,
+			Resource:   domainaudit.ResourceRef{Type: "invite", ID: e.AggregateID().String()},
+			Summary:    "通过邀请链接注册",
+			Metadata:   map[string]any{"user_id": e.UserID.String(), "role": string(e.Role)},
 			OccurredAt: e.OccurredAt(),
 		}, true
 

@@ -26,6 +26,8 @@ type RegisterUserInput struct {
 	Password string
 	// RegistrationToken 非空时只能修改该凭据关联的待验证记录。
 	RegistrationToken string
+	// InviteToken 邀请链接令牌；站点仅限邀请注册时必填。
+	InviteToken string
 }
 
 type RegisterUserOutput struct {
@@ -39,6 +41,7 @@ type RegisterUserHandler struct {
 	emailSender EmailSender
 	hasher      PasswordHasher
 	bus         appshared.EventBus
+	invites     InviteGate
 }
 
 func NewRegisterUserHandler(
@@ -62,6 +65,10 @@ func (h *RegisterUserHandler) Handle(ctx context.Context, in RegisterUserInput) 
 		return RegisterUserOutput{}, err
 	}
 
+	inviteID, err := admitInvite(ctx, h.invites, in.InviteToken)
+	if err != nil {
+		return RegisterUserOutput{}, err
+	}
 	u, err := h.pendingUser(ctx, in.RegistrationToken, email)
 	if err != nil {
 		return RegisterUserOutput{}, err
@@ -97,6 +104,13 @@ func (h *RegisterUserHandler) Handle(ctx context.Context, in RegisterUserInput) 
 	}
 	if err != nil {
 		return RegisterUserOutput{}, err
+	}
+	// 邀请在验证邮箱时才核销；这里只记下。每次重填都覆盖：换一个有效邀请就换掉，
+	// 开放注册下不带邀请重填就清掉旧的，免得验证时还去核销一个已失效的邀请。
+	if store, ok := h.userRepo.(pendingInviteStore); ok {
+		if err := store.SetPendingInvite(ctx, u.GetID(), inviteID); err != nil {
+			return RegisterUserOutput{}, err
+		}
 	}
 
 	if err := h.codeStore.Store(ctx, "verify", registrationCodeKey(u), sha256Hash(code)); err != nil {
@@ -143,6 +157,7 @@ type VerifyEmailHandler struct {
 	userRepo  registrationRepository
 	codeStore appshared.CodeStore
 	bus       appshared.EventBus
+	invites   InviteGate
 }
 
 func NewVerifyEmailHandler(repo registrationRepository, codeStore appshared.CodeStore, bus appshared.EventBus) *VerifyEmailHandler {
@@ -173,6 +188,9 @@ func (h *VerifyEmailHandler) Handle(ctx context.Context, in VerifyEmailInput) er
 		return user.ErrInvalidCredentials
 	}
 
+	if err := h.redeemPendingInvite(ctx, u); err != nil {
+		return err
+	}
 	u.VerifyEmail()
 	u.Activate()
 	if err := h.userRepo.SavePendingRegistration(ctx, u, email, u.PasswordHash()); err != nil {
@@ -184,4 +202,22 @@ func (h *VerifyEmailHandler) Handle(ctx context.Context, in VerifyEmailInput) er
 		}
 	}
 	return nil
+}
+
+// redeemPendingInvite 邮箱验证通过时核销注册时记下的邀请，并按邀请授予角色。
+// 邀请在此期间被撤销、过期或用完时拒绝激活，并说明原因。
+func (h *VerifyEmailHandler) redeemPendingInvite(ctx context.Context, u *user.User) error {
+	store, ok := h.userRepo.(pendingInviteStore)
+	if !ok || h.invites == nil {
+		return nil
+	}
+	inviteID, err := store.PendingInvite(ctx, u.GetID())
+	if err != nil || inviteID == nil {
+		return err
+	}
+	role, err := h.invites.Redeem(ctx, *inviteID, u.GetID())
+	if err != nil {
+		return err
+	}
+	return u.ChangeRole(role)
 }

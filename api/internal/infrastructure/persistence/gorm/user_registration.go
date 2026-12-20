@@ -40,7 +40,11 @@ func (r *UserRepository) FindPendingRegistration(ctx context.Context, tokenHash 
 func (r *UserRepository) SavePendingRegistration(ctx context.Context, u *user.User, previousEmail user.Email, previousHash user.PasswordHash) error {
 	var fields map[string]any
 	if u.EmailVerified() {
-		fields = map[string]any{"email_verified": true, "is_active": true, "registration_token_hash": nil}
+		// 激活时一并落下邀请授予的角色，并清掉已核销的待用邀请。
+		fields = map[string]any{
+			"email_verified": true, "is_active": true, "registration_token_hash": nil,
+			"role": string(u.Role()), "pending_invite_id": nil,
+		}
 	} else {
 		fields = map[string]any{"email": u.Email().String(), "username": u.Username().String(), "password_hash": u.PasswordHash().String()}
 	}

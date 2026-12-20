@@ -97,6 +97,8 @@ make api
 
 真实请求会滑动续期，不轮换 Session ID；绝对寿命由 `session.max_ttl` 控制。修改或重置密码会撤销该用户的全部会话。
 
+注册邀请链接：`POST /admin/invites` 生成（需 `user:invite`；默认 7 天、不限次数、注册后为 `user`，可设 `author`），令牌只在响应里出现一次；`GET /admin/invites` 列出并附注册的账号，`POST /admin/invites/{id}/revoke` 撤销。注册页用 `POST /auth/invites/preview` 预检并给出不能用的原因。站点设置 `registration_invite_only` 开启后，`POST /auth/register` 与第三方首次登录建号都必须带 `invite_token`；邮箱注册在 `verify-email` 时核销并授予角色，第三方首次登录建号后立即核销。生成、撤销与核销写入操作日志。
+
 SSR 使用 `GET /auth/session` 只读探活，**不续期、不写 Cookie**。不要用会续期的客户端探活接口替换它。MCP 和 Bot 使用独立的令牌认证，不与浏览器 Cookie / CSRF 混用。
 
 公开站点设置下发可供登录使用的 OAuth `client_id`，不下发密钥。GitHub 缺少 ID 或 secret、Google ID 为空或格式不匹配时，对应值为空；前端还需遵守各提供方的登录开关。这不是上游可用性探测。
