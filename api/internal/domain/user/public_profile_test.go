@@ -26,3 +26,15 @@ func TestPublicDetailsPartialUpdatesAndIsolation(t *testing.T) {
 	assert.Error(t, u.UpdatePublicDetails(nil, nil, new([]string{""})))
 	assert.Error(t, u.UpdatePublicDetails(nil, nil, new(make([]string, 9))))
 }
+
+func TestUpdateActivityVisibility(t *testing.T) {
+	u := &User{}
+	assert.False(t, u.PublicDetails().HideComments, "默认展示评论")
+	off, on := false, true
+	u.UpdateActivityVisibility(&off, nil)
+	assert.True(t, u.PublicDetails().HideComments)
+	assert.False(t, u.PublicDetails().HideAnnotations, "nil 保留原值")
+	u.UpdateActivityVisibility(&on, &off)
+	assert.False(t, u.PublicDetails().HideComments)
+	assert.True(t, u.PublicDetails().HideAnnotations)
+}

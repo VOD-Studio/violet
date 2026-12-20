@@ -109,6 +109,10 @@ export interface UpdateProfileRequest {
 	website?: string;
 	/** 本人主动公开的主题，至多 8 项；空数组清除。 */
 	public_reading_preferences?: string[];
+	/** 公开主页是否展示评论（含推文评论）；省略保留 */
+	show_comments?: boolean;
+	/** 公开主页是否展示批注；省略保留 */
+	show_annotations?: boolean;
 }
 
 /**

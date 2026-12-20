@@ -76,6 +76,9 @@ func (r *GalleryRepository) FindPage(ctx context.Context, filter domaingallery.L
 	if filter.Status != "" {
 		query = query.Where("? = ?", gorm.Expr(statusExpr), filter.Status)
 	}
+	if statuses := domaingallery.VisibilityStatuses(filter.Visibility); statuses != nil {
+		query = query.Where("? IN ?", gorm.Expr(statusExpr), statuses)
+	}
 	var roots []model.Gallery
 	total, err := countAndFind(query.Order("created_at DESC, id DESC"), q, &roots, "图集")
 	if err != nil {

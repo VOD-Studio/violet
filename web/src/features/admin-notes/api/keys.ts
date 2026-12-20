@@ -7,4 +7,5 @@ export const adminNoteKeys = {
 	list: (query: AdminNoteListQuery) => [...adminNoteKeys.lists(), query] as const,
 	details: () => [...adminNoteKeys.all, "detail"] as const,
 	detail: (id: string) => [...adminNoteKeys.details(), id] as const,
+	postDraft: (id: string) => [...adminNoteKeys.all, "post-draft", id] as const,
 };

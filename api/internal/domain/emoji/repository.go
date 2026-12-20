@@ -24,6 +24,8 @@ type EmojiGroupRepository interface {
 	FindEmojiByID(ctx context.Context, id int32) (Emoji, error)
 	SaveEmoji(ctx context.Context, e Emoji) (int32, error)
 	DeleteEmoji(ctx context.Context, id int32) error
+	// SaveGroupWithEmojis 在同一事务里保存分组和给定的组内表情；任一步失败整体回滚。
+	SaveGroupWithEmojis(ctx context.Context, g *EmojiGroup, emojis []Emoji) error
 
 	// Count 分组总数（seed 判断是否首次启动用）
 	Count(ctx context.Context) (int64, error)

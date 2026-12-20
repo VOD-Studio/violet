@@ -1,9 +1,9 @@
 import { useMe } from "@features/auth/api/queries";
 import { publicActivityOptions, publicProfileOptions } from "@features/profile/api/public-profile";
 import {
-	PROFILE_TABS,
 	type ProfileTab,
 	parseProfileSearch,
+	visibleProfileTabs,
 } from "@features/profile/model/public-profile";
 import { ProfileCoverSection } from "@features/profile/ui/ProfileCoverSection";
 import { PublicActivityFeed } from "@features/profile/ui/PublicActivityFeed";
@@ -41,13 +41,16 @@ const labels: Record<ProfileTab, string> = {
 function UserPublicProfilePage() {
 	const { username } = Route.useParams();
 	const search = Route.useSearch();
-	const tab = search.tab ?? "all";
 	const initial = Route.useLoaderData();
+	const profileQuery = useQuery(publicProfileOptions(username));
+	const profile = profileQuery.data ?? initial.profile;
+	const tabs = visibleProfileTabs(profile);
+	// 本人关闭了某类展示后，旧链接上的页签回到全部动态；游标绑定页签，回退时一并丢掉。
+	const tab = search.tab && tabs.includes(search.tab) ? search.tab : "all";
+	const cursor = tab === (search.tab ?? "all") ? search.cursor : undefined;
 	const navigate = Route.useNavigate();
 	const { data: currentUser } = useMe();
-	const profileQuery = useQuery(publicProfileOptions(username));
-	const activityQuery = useQuery(publicActivityOptions(username, tab, search.cursor));
-	const profile = profileQuery.data ?? initial.profile;
+	const activityQuery = useQuery(publicActivityOptions(username, tab, cursor));
 	const page = activityQuery.data ?? initial.page;
 	if (profileQuery.isError) {
 		return (
@@ -97,8 +100,9 @@ function UserPublicProfilePage() {
 					<PublicProfileSidebar profile={profile} currentUser={currentUser} />
 					<section className="min-w-0 lg:pt-5" aria-label="公开内容">
 						<dl className="grid grid-cols-5 gap-2 lg:flex lg:flex-wrap lg:gap-9">
-							{(["posts", "tweets", "comments", "annotations"] as const).map(
-								(tab) => (
+							{tabs
+								.filter((item) => item !== "all")
+								.map((tab) => (
 									<div key={tab} className="flex flex-col-reverse gap-1">
 										<dt className="text-xs text-muted-foreground sm:text-sm">
 											{labels[tab]}
@@ -115,8 +119,7 @@ function UserPublicProfilePage() {
 											</Link>
 										</dd>
 									</div>
-								),
-							)}
+								))}
 							<div className="flex flex-col-reverse gap-1">
 								<dt className="text-xs text-muted-foreground sm:text-sm">获赞</dt>
 								<dd className="font-mono text-xl font-medium sm:text-2xl">
@@ -125,8 +128,9 @@ function UserPublicProfilePage() {
 							</div>
 						</dl>
 						<p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-							评论含文章和推文评论。获赞仅计推文点赞，另有{" "}
-							{profile.stats.received_reactions} 次评论与批注表情回应。
+							{tabs.includes("comments") ? "评论含文章和推文评论。" : null}
+							获赞仅计推文点赞，另有 {profile.stats.received_reactions}{" "}
+							次评论与批注表情回应。
 						</p>
 						<Tabs
 							value={tab}
@@ -139,7 +143,7 @@ function UserPublicProfilePage() {
 							}
 						>
 							<TabsList aria-label="内容分类">
-								{PROFILE_TABS.map((tab) => (
+								{tabs.map((tab) => (
 									<TabsTrigger key={tab} value={tab}>
 										{labels[tab]}
 										{tab !== "all" && (
@@ -148,7 +152,7 @@ function UserPublicProfilePage() {
 									</TabsTrigger>
 								))}
 							</TabsList>
-							{PROFILE_TABS.map((tab) => (
+							{tabs.map((tab) => (
 								<TabsContent key={tab} value={tab}>
 									{activityQuery.isError ? (
 										<div role="alert" className="py-8">
@@ -167,12 +171,12 @@ function UserPublicProfilePage() {
 							))}
 						</Tabs>
 						<nav aria-label="动态翻页" className="mt-6 flex flex-wrap gap-3">
-							{search.cursor && (
+							{cursor && (
 								<Button variant="outline" asChild>
 									<Link
 										to="/users/$username"
 										params={{ username }}
-										search={{ tab: search.tab }}
+										search={{ tab: tab === "all" ? undefined : tab }}
 										resetScroll={false}
 									>
 										返回最新
@@ -184,7 +188,10 @@ function UserPublicProfilePage() {
 									<Link
 										to="/users/$username"
 										params={{ username }}
-										search={{ tab: search.tab, cursor: next }}
+										search={{
+											tab: tab === "all" ? undefined : tab,
+											cursor: next,
+										}}
 										resetScroll={false}
 									>
 										下一页
@@ -210,6 +217,13 @@ export const Route = createFileRoute("/users/$username/")({
 					publicActivityOptions(params.username, deps.tab, deps.cursor),
 				),
 			]);
+			// 请求的页签已被本人隐藏时，首屏与组件一样回到全部动态的第一页。
+			if (!visibleProfileTabs(profile).includes(deps.tab)) {
+				const fallback = await context.queryClient.ensureQueryData(
+					publicActivityOptions(params.username, "all", undefined),
+				);
+				return { profile, page: fallback };
+			}
 			return { profile, page };
 		} catch (error) {
 			if (error instanceof ApiError && error.status === 404) throw notFound();

@@ -33,6 +33,9 @@ type FriendLinkRepository interface {
 type ListFilter struct {
 	// Status 状态过滤，空串 = 不过滤（全部）
 	Status string
+	// SiteStatus 首页可达性过滤（SiteUp/SiteDown/SiteUnchecked），空串 = 不过滤。
+	// 「失联」视图是已收录站点里首页不可达的那部分，RSS 出错不算。
+	SiteStatus string
 }
 
 // 领域错误

@@ -49,3 +49,18 @@ export interface NoteSaveRequest {
 	/** 省略时保留原手记属性；传入时全量替换。 */
 	journal?: AdminNoteJournal;
 }
+
+/** 手记转出的文章及其当前状态。 */
+export interface NotePostDraft {
+	post_id: string;
+	title: string;
+	status: "draft" | "scheduled" | "published" | "archived";
+	/** 文章在回收站 */
+	trashed: boolean;
+}
+
+/** 转换结果；created 为 false 表示这条手记早已转出过。 */
+export interface NotePostDraftResult {
+	post: NotePostDraft;
+	created: boolean;
+}

@@ -44,6 +44,8 @@ func registerAuthPaths(t *openapi3.T) {
 		"location":                   optStr("主动公开的所在地，最多 100 字"),
 		"website":                    optStr("主动公开的完整 HTTP(S) 主页，空串清除"),
 		"public_reading_preferences": strArray("本人主动公开的常读主题，至多 8 项，每项至多 30 字；空数组清除，省略保留"),
+		"show_comments":              optBool("公开主页是否展示本人的文章评论与推文评论；省略保留"),
+		"show_annotations":           optBool("公开主页是否展示本人的批注；省略保留"),
 	})
 
 	registerSchema(t, "ChangePasswordRequest", openapi3.Schemas{
@@ -93,6 +95,8 @@ func registerAuthPaths(t *openapi3.T) {
 		"location":                   reqStr("主动公开的所在地"),
 		"website":                    reqStr("主动公开的网站"),
 		"public_reading_preferences": strArray("主动公开的常读主题"),
+		"show_comments":              optBool("公开主页是否展示评论"),
+		"show_annotations":           optBool("公开主页是否展示批注"),
 	})
 
 	// CSRFToken：auth/csrf-token 响应的 data

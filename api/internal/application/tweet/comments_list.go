@@ -20,6 +20,9 @@ func (s *Service) ListComments(ctx context.Context, tweetIDStr, sort string, pag
 	if err != nil {
 		return nil, 0, shared.BadRequest("非法的推文 ID")
 	}
+	if err := s.ensureTweetVisible(ctx, tweetID); err != nil {
+		return nil, 0, err
+	}
 	result, err := s.commentRepo.FindPage(ctx, domaintweet.ListFilter{TweetID: &tweetID, TopLevelSort: sort},
 		shared.PageQuery{Page: page, Limit: limit}.Normalize())
 	if err != nil {

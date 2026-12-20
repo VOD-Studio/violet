@@ -68,6 +68,37 @@ func (h *Handler) GetAllEmojis(w http.ResponseWriter, r *http.Request) {
 	response.RespondOK(w, groups)
 }
 
+// GetEmojiRenderCatalog 获取渲染已有内容用的表情目录（公开，含停用分组，启用在前）
+func (h *Handler) GetEmojiRenderCatalog(w http.ResponseWriter, r *http.Request) {
+	groups, err := h.emojiSvc.GetRenderCatalog(r.Context())
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, groups)
+}
+
+// SetEmojiGroupSize 切换分组尺寸档位，并同步到组内图片表情
+func (h *Handler) SetEmojiGroupSize(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 32)
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	var req struct {
+		Size int `json:"size"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	if err := h.emojiSvc.SetGroupSize(r.Context(), int32(id), req.Size); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondMessage(w, http.StatusOK, "尺寸已更新")
+}
+
 // ListAllEmojiGroups 获取所有表情分组（后台）
 func (h *Handler) ListAllEmojiGroups(w http.ResponseWriter, r *http.Request) {
 	groups, err := h.emojiSvc.GetAllAdmin(r.Context())
@@ -428,6 +459,7 @@ func listFilesInput(r *http.Request) appmedia.ListFilesInput {
 		MimeCategory: q.Get("type"),
 		Category:     q.Get("category"),
 		Keyword:      q.Get("keyword"),
+		Unreferenced: q.Get("unreferenced") == "true",
 	}
 }
 

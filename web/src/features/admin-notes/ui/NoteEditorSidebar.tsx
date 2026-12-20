@@ -5,9 +5,12 @@ import { Input, iconProps, Kbd, Label, Tag } from "@violet/ui";
 
 import { Clock, FileText, Hash, Info, Plus, Tag as TagIcon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
+import { NotePostDraftCard } from "./NotePostDraftCard";
 
 interface NoteEditorSidebarProps {
 	note?: AdminNote;
+	/** 编辑器里有未保存的改动 */
+	dirty?: boolean;
 	contentLength: number;
 	tags: string[];
 	onTagsChange: (tags: string[]) => void;
@@ -16,6 +19,7 @@ interface NoteEditorSidebarProps {
 
 export function NoteEditorSidebar({
 	note,
+	dirty = false,
 	contentLength,
 	tags,
 	onTagsChange,
@@ -131,6 +135,8 @@ export function NoteEditorSidebar({
 					</div>
 				) : null}
 			</div>
+
+			{note ? <NotePostDraftCard noteId={note.id} dirty={dirty} /> : null}
 
 			{/* 元信息卡片 */}
 			<div className="border-edge-hairline bg-background rounded-lg border p-4 shadow-2xs">

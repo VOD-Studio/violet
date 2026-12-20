@@ -44,6 +44,8 @@ type User struct {
 	Location                 string  `gorm:"type:varchar(100);not null;default:''" json:"location"`
 	Website                  string  `gorm:"type:text;not null;default:''" json:"website"`
 	PublicReadingPreferences []byte  `gorm:"type:jsonb;not null;default:'[]'" json:"public_reading_preferences"`
+	ProfileHideComments      bool    `gorm:"not null;default:false" json:"profile_hide_comments"`
+	ProfileHideAnnotations   bool    `gorm:"not null;default:false" json:"profile_hide_annotations"`
 	Role                     string  `gorm:"type:varchar(32);not null;default:'user'" json:"role"`
 	// IsRoot root 用户标志位，区分 root 与被委派超管
 	IsRoot        bool `gorm:"column:is_root;not null;default:false" json:"is_root"`

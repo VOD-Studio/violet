@@ -47,7 +47,7 @@ describe("后台栏目权限", () => {
 		expect(system.children?.map((child) => child.to)).toEqual(["/admin/logs"]);
 	});
 
-	it("通配符保留五个分区及有权页面，不在根菜单悬挂未实现的推文", () => {
+	it("通配符保留五个分区及有权页面，推文管理在内容分区", () => {
 		const sections = getAdminSections(["*"]);
 		expect(sections.map(({ label }) => label)).toEqual([
 			"概览",
@@ -62,9 +62,8 @@ describe("后台栏目权限", () => {
 				expect(resolveAdminPage(to)?.section).toBe(section.id);
 			}
 		}
-		expect(sections.flatMap(({ entries }) => destinations(entries))).not.toContain(
-			"/admin/tweets",
-		);
+		const content = sections.find(({ id }) => id === "content");
+		expect(destinations(content?.entries ?? [])).toContain("/admin/tweets");
 	});
 });
 
@@ -78,6 +77,7 @@ describe("后台书签解析", () => {
 		["/admin/notes/new", "content", "新建笔记", "note:manage", false],
 		["/admin/notes/123", "content", "编辑笔记", "note:view", false],
 		["/admin/galleries/123", "content", "图集工作稿", "gallery:view", false],
+		["/admin/tweets", "content", "推文", "tweet:view", false],
 		["/admin/media", "resources", "素材管理", "media:view", false],
 		["/admin/personas/123", "management", "人设档案详情", "persona:view", false],
 		["/admin/roles", "management", "角色管理", "role:view", false],
@@ -120,7 +120,7 @@ describe("后台书签解析", () => {
 		"/admin/media/123",
 		"/admin/settings/image-cache",
 		"/admin/settings/auth/future",
-		"/admin/tweets",
+		"/admin/tweets/123",
 		"/administrator",
 	])("不把未知书签 %s 误判为已上线页面", (path) => {
 		expect(resolveAdminPage(path)).toBeUndefined();

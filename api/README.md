@@ -131,6 +131,10 @@ REST 端点可用 `middleware.PATAuth` 复用 MCP 的 `PATVerifier`，再用 `Re
 
 热门取近 30 天的公开推文，按点赞数、公开评论数及公开引用数之和降序，分数相同按发布时间和 ID 降序。Redis 每分钟共享一份只含推文 ID 的顺序快照，保留 15 分钟；翻页仍读取当前可见数据。游标失效返回 `409 TWEET_HOT_CURSOR_EXPIRED`，客户端不带游标重新加载。推文响应不进入 HTTP 缓存。
 
+`GET /api/v1/tweets/pinned` 返回当前置顶推文，没有时 `data` 为 null。已隐藏的推文不进入任何公开读取路径（时间线、话题、侧栏、引用展开、公开主页）；作者本人读详情和自己的主页时仍能看到，`hidden` 为 true；评论区（列表、回复、发评论）对他人同样返回 404。被引用推文已隐藏时，引用方带 `quoted_hidden: true`。
+
+后台推文管理：`GET /admin/tweets`（`tab=all|mine|others|hidden|external`、`keyword`、分页，需 `tweet:view`）与 `/admin/tweets/counts`；`PUT|DELETE /admin/tweets/{id}/pin` 需 `tweet:pin`，全站只保留一条置顶；`POST /admin/tweets/hide|restore` 需 `tweet:hide`，`POST /admin/tweets/delete` 需 `tweet:delete-any`，请求体 `{ids}` 一次最多 100 条。置顶、取消置顶、隐藏与恢复都写入操作日志。
+
 `GET /api/v1/tweets/sidebar` 返回 `authors`、`topics`、`images`。作者和话题统计近 30 天的公开推文，最多各四项；图片取公开推文最近六张自身配图，不受当前时间线筛选或分页影响。
 
 `GET /api/v1/tweets/{id}/context` 公开返回 `data.author`（`username`、`display_name`、`avatar_url`、`bio`、`tweet_count`、`received_like_count`）与 `data.quotes`。作者统计覆盖其当前全部公开推文，不限时间或分页；获赞是各条公开推文的现有点赞数之和，同一用户对不同推文的赞分别计入，不计评论或回应。
@@ -151,7 +155,7 @@ REST 端点可用 `middleware.PATAuth` 复用 MCP 的 `PATVerifier`，再用 `Re
 
 ### 用户公开档案
 
-`GET /api/v1/users/{username}` 返回公开资料、最近半年的 UTC 日活跃统计及当前公开内容分项数量。`GET /api/v1/users/{username}/activity` 接受 `tab=all|posts|tweets|comments|annotations` 与游标，按时间和稳定键倒序合并公开活动。未公开或已移除的内容、未审核通过的评论不纳入。本人可编辑公开所在地、网站与主动填写的常读主题，不公开邮箱或浏览历史。
+`GET /api/v1/users/{username}` 返回公开资料、最近半年的 UTC 日活跃统计及当前公开内容分项数量。`GET /api/v1/users/{username}/activity` 接受 `tab=all|posts|tweets|comments|annotations` 与游标，按时间和稳定键倒序合并公开活动。未公开或已移除的内容、未审核通过的评论不纳入。本人可编辑公开所在地、网站与主动填写的常读主题，不公开邮箱或浏览历史。本人也可以分别关闭评论（含推文评论）与批注在主页上的展示（`PATCH /auth/profile` 的 `show_comments`、`show_annotations`），关闭后动态、分项数量与收到的回应同时排除，档案返回同名字段供前台隐藏对应页签。
 
 ### 博客公开浏览筛选
 
@@ -168,6 +172,14 @@ REST 端点可用 `middleware.PATAuth` 复用 MCP 的 `PATVerifier`，再用 `Re
 `source` 可为 `all/original/repost`，省略或空串等同 `all`；其他非空值返回 400。原创对应 `canonical_url IS NULL` 或空串，转载对应非空值。标签聚合以去重后的文章计数，不泄露草稿、归档或软删除文章的标签；筛选和计数均在数据库完整集合上执行，再分页。资源 API `/series` 与 `/posts/{slug}` 不随页面路径迁移。
 
 `series` 是博客系列目录的保留 slug。创建文章时，自动生成或显式传入该 slug 均按现有冲突规则分配 `series-2` 等可用后缀，不覆盖或改写存量文章；部署新页面路由前须确认目标数据库没有占用 `series` 的旧文章。
+
+### 后台标签用量
+
+`GET /admin/tags` 与 `GET /admin/tags/counts` 需 `tag:view`，接受 `keyword`（名称或 slug 子串，大小写不敏感，通配符按字面匹配）；列表另接受 `usage=all|in_use|idle` 与 `page/limit`，按 `id ASC`。`post_count` 只计已发布且未软删除的文章，`note_count` 只计已发布手记，口径与 `/blog?tag=`、`/journal?tag=` 一致；`last_published_at` 取两者中最晚的发布时间，无关联为 `null`。`topic_tweet_count` 是话题文本等于标签名小写的公开推文数，同名话题不是关联：不参与 `in_use` 判定，改名也不改写推文。闲置即文章与手记关联数都为零。
+
+### 后台公告排期
+
+`GET /admin/announcements` 接受 `state=live|scheduled|ended|inactive`、`keyword`（标题或正文子串）与 `page/limit`，每条带按请求时刻计算的 `state`；`GET /admin/announcements/counts` 按同一关键字返回各状态数量。进行中与前台 `/announcements` 的生效规则一致：启用、未填开始视为立即、未填结束视为不限，起止含边界。未启用只表示开关关闭，不区分从未发布与已撤下。
 
 ### 后台导航统计
 
@@ -216,6 +228,8 @@ SQLite 集成夹具在 `AutoMigrate` 后显式补建 `sort_order` 列；模型�
 ### 手记
 
 网页手记只读取 `/notes`。`GET /notes` 支持组合筛选 `tag`、`type`、`project_id` 和游标 `cursor`。公开列表和详情只返回已发布记录，关联项目删除后保留手记、清除项目关联。创建与修改仍走 `/admin/notes`；修改时省略 `journal` 会保留已保存的分类和踩坑信息。字段定义见 OpenAPI。
+
+`POST /admin/notes/{id}/post-draft`（需 `note:view` 与 `post:create`）以当前用户为作者把手记转为文章草稿：带上正文与标签，踩坑手记按现象、根因、修法、代码追加固定小节，原手记不变。来源记在 `note_post_drafts`，一条手记只转出一篇文章；已转出过时返回 200 与那篇文章（含回收站里的），新建返回 201。文章彻底删除后可以再次转换。`GET` 同一路径返回已转出的文章，没有时 `data` 为 `null`。
 
 ### 仓库进展
 

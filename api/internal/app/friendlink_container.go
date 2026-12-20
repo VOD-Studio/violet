@@ -29,7 +29,7 @@ func NewFriendLinkContainer(db *gorm.DB, redisClient *redis.Client, emailSender 
 	friendLinkRepo := gormrepo.NewFriendLinkRepository(db)
 	userRepo := gormrepo.NewUserRepository(db)
 	codeStore := infraauth.NewRedisCodeStore(redisClient)
-	svc := appfriendlink.NewService(friendLinkRepo, codeStore, emailSender, bus)
+	svc := appfriendlink.NewService(friendLinkRepo, codeStore, emailSender, bus).WithProbeScheduler(friendLinkRepo)
 	return &FriendLinkContainer{
 		FriendLinkHandler: friendlinkhttp.NewHandler(svc, userRepo),
 		FriendLinkService: svc,

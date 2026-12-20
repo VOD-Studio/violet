@@ -18,6 +18,8 @@ type PublicProfileReader struct{ db *gorm.DB }
 func NewPublicProfileReader(db *gorm.DB) *PublicProfileReader { return &PublicProfileReader{db: db} }
 
 // Every consumer uses this visibility boundary. Emoji reactions are intentionally separate from tweet likes.
+// Comments, tweet comments and annotations also honor the owner's profile visibility switches, so
+// activity, counts and received reactions drop them together.
 const publicProfileEvents = `
 SELECT p.id, 1 AS kind, p.published_at AS created_at, p.title, p.excerpt AS body,
  '' AS selected_text, '/blog/' || p.slug AS url, p.cover_image, '[]'::jsonb AS images
@@ -26,17 +28,20 @@ UNION ALL
 SELECT t.id, 2, t.created_at, '',
  CASE WHEN t.content <> '' THEN t.content WHEN e.availability = 'available' AND NOT e.taken_down THEN COALESCE(e.snapshot->>'text', '') ELSE '' END,
  '', '/tweets/' || t.id::text, '', t.images
-FROM tweets t LEFT JOIN external_tweets e ON e.id = t.external_tweet_id WHERE t.author_id = @owner AND t.created_at <= @now
+FROM tweets t LEFT JOIN external_tweets e ON e.id = t.external_tweet_id WHERE t.author_id = @owner AND t.hidden_at IS NULL AND t.created_at <= @now
 UNION ALL
 SELECT c.id, CASE WHEN c.anchor_block_id IS NULL THEN 3 ELSE 4 END, c.created_at,
  p.title, c.body, COALESCE(c.anchor_selected_text, ''), '/blog/' || p.slug, '', c.pictures
 FROM comments c JOIN posts p ON p.id = c.post_id
+JOIN users vis ON vis.id = @owner
 WHERE c.created_by = @owner AND c.status = 'approved' AND p.status = 'published' AND p.deleted_at IS NULL AND p.published_at <= @now AND c.created_at <= @now
+ AND CASE WHEN c.anchor_block_id IS NULL THEN NOT vis.profile_hide_comments ELSE NOT vis.profile_hide_annotations END
 UNION ALL
 SELECT c.id, 5, c.created_at, LEFT(tweets.content, 120), c.body, '', '/tweets/' || tweets.id::text, '', c.pictures
 FROM tweet_comments c JOIN tweets ON tweets.id = c.tweet_id
 ` + publicTweetAuthorJoin + `
-WHERE c.author_id = @owner AND c.created_at <= @now`
+JOIN users vis ON vis.id = @owner AND NOT vis.profile_hide_comments
+WHERE c.author_id = @owner AND tweets.hidden_at IS NULL AND c.created_at <= @now`
 
 func (r *PublicProfileReader) Summary(ctx context.Context, owner shared.ID, start, end time.Time) (publicprofile.Stats, []publicprofile.Day, error) {
 	args := []any{sql.Named("owner", owner.UUID()), sql.Named("now", time.Now().UTC()), sql.Named("start", start), sql.Named("end", end)}

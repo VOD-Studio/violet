@@ -80,6 +80,19 @@ export function FeaturedPlaylistsTable({
 		}
 	};
 
+	const handleMoveToTop = async (index: number) => {
+		if (index <= 0) return;
+		const item = playlists[index];
+		if (!item) return;
+		const ids = [item.id, ...playlists.filter((p) => p.id !== item.id).map((p) => p.id)];
+		try {
+			await orderMutation.mutateAsync(ids);
+			toast.success(`已把「${item.name}」移到最前`);
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : "调整歌单顺序失败");
+		}
+	};
+
 	const handleMove = async (index: number, direction: "up" | "down") => {
 		const targetIndex = direction === "up" ? index - 1 : index + 1;
 		if (targetIndex < 0 || targetIndex >= playlists.length) return;
@@ -136,6 +149,11 @@ export function FeaturedPlaylistsTable({
 				)}
 			</div>
 
+			{playlists.length > 0 && (
+				<p className="border-b border-border/40 px-5 py-2.5 text-xs text-muted-foreground">
+					前台左下角的播放器按这个顺序读取已启用的歌单。用左边的箭头调整顺序，改完立即生效。
+				</p>
+			)}
 			{!isLoading && playlists.length === 0 ? (
 				<div className="flex min-h-48 flex-col items-center justify-center gap-3 p-6 text-center">
 					<Disc3 className="size-6 text-muted-foreground" />
@@ -152,10 +170,10 @@ export function FeaturedPlaylistsTable({
 						<TableHeader>
 							<TableRow>
 								<TableHead className="w-16 text-center">顺序</TableHead>
-								<TableHead className="min-w-64">歌单信息</TableHead>
+								<TableHead className="min-w-64">歌单</TableHead>
 								<TableHead className="w-32">创建者</TableHead>
-								<TableHead className="w-24 text-center">曲目数</TableHead>
-								<TableHead className="w-28 text-center">公开展示</TableHead>
+								<TableHead className="w-24 text-center">曲目</TableHead>
+								<TableHead className="w-28 text-center">公开</TableHead>
 								<TableHead className="w-36 text-right">操作</TableHead>
 							</TableRow>
 						</TableHeader>
@@ -305,6 +323,19 @@ export function FeaturedPlaylistsTable({
 														/>
 														曲目
 													</Button>
+													{canManage && index > 0 && (
+														<Button
+															variant="ghost"
+															size="sm"
+															onClick={() =>
+																void handleMoveToTop(index)
+															}
+															disabled={orderMutation.isPending}
+															className="h-8 text-xs"
+														>
+															移到最前
+														</Button>
+													)}
 													{canManage && (
 														<Button
 															variant="ghost"

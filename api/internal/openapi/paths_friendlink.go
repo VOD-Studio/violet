@@ -126,12 +126,30 @@ func registerFriendLinkPaths(t *openapi3.T) {
 		Description: "需 friendlink:view 权限。status 过滤（空=全部），offset 分页。",
 		Security:    securityAdmin(),
 		Parameters: append(
-			openapi3.Parameters{queryStrParam("status", "过滤状态（pending/approved/rejected/disabled，空=全部）")},
+			openapi3.Parameters{
+				queryStrParam("status", "过滤状态（pending/approved/rejected/disabled，空=全部）"),
+				queryStrParam("site", "首页可达性过滤（up/down/unchecked，空=全部）。status=approved&site=down 即「失联」视图；RSS 出错不算失联"),
+			},
 			pageParam(), limitParam(100),
 		),
 		Responses: responses(
 			200, dataArrayResponse("FriendLinkAdminDTO", "友链管理列表", 200, true),
 			400, errorResponse("status 枚举非法"),
+		),
+	})
+
+	registerSchema(t, "FriendLinkProbeResult", openapi3.Schemas{
+		"scheduled": optInt64("排进下一轮检测的已收录站点数"),
+	}, "scheduled")
+	post(t, "/admin/friend-links/probe", &openapi3.Operation{
+		Tags:    []string{"友链管理"},
+		Summary: "全部检测",
+		Description: "需 friendlink:manage 权限。把全部已收录站点排进下一轮检测，不在请求里发起网络请求；" +
+			"刷新任务每分钟最多检测 24 个站点，分别探测首页与 RSS，结果写入各站快照（checked_at、site_status、feed_status）。RSS 出错不算首页失联，也不会自动下柜。",
+		Security:   securityAdmin(),
+		Parameters: openapi3.Parameters{csrfHeaderParam()},
+		Responses: responses(
+			200, dataResponse("FriendLinkProbeResult", "安排结果", 200),
 		),
 	})
 

@@ -5,13 +5,16 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-playground/validator/v10"
 
 	appann "violet-api/internal/application/announcement"
 	appproj "violet-api/internal/application/project"
+	domainann "violet-api/internal/domain/announcement"
 	domainproj "violet-api/internal/domain/project"
+	domainshared "violet-api/internal/domain/shared"
 	"violet-api/internal/interfaces/http/response"
 )
 
@@ -31,13 +34,31 @@ func NewHandler(annSvc *appann.Service, projSvc *appproj.Service) *Handler {
 // Announcement
 // ============================================================
 
+// ListAnnouncements 后台公告列表，支持 state（live/scheduled/ended/inactive）与 keyword。
 func (h *Handler) ListAnnouncements(w http.ResponseWriter, r *http.Request) {
-	result, err := h.annSvc.ListPage(r.Context(), response.ParsePageQuery(r))
+	query := r.URL.Query()
+	state := query.Get("state")
+	if state != "" && !domainann.IsValidState(state) {
+		response.RespondError(w, r, domainshared.BadRequest("state 只能是 live、scheduled、ended 或 inactive"))
+		return
+	}
+	filter := domainann.ListFilter{State: state, Keyword: query.Get("keyword")}
+	result, err := h.annSvc.ListPage(r.Context(), filter, response.ParsePageQuery(r))
 	if err != nil {
 		response.RespondError(w, r, err)
 		return
 	}
 	response.RespondPaged(w, result.Items, result.Page, result.Limit, result.Total)
+}
+
+// CountAnnouncements 按关键字统计各排期状态的公告数（后台）。
+func (h *Handler) CountAnnouncements(w http.ResponseWriter, r *http.Request) {
+	counts, err := h.annSvc.CountByState(r.Context(), r.URL.Query().Get("keyword"))
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, counts)
 }
 
 func (h *Handler) ListActiveAnnouncements(w http.ResponseWriter, r *http.Request) {
@@ -203,7 +224,16 @@ func (h *Handler) ListProjects(w http.ResponseWriter, r *http.Request) {
 		response.RespondOK(w, items)
 		return
 	}
-	result, err := h.projSvc.ListPage(r.Context(), response.ParsePageQuery(r))
+	query := r.URL.Query()
+	include := map[string]bool{}
+	for _, part := range strings.Split(query.Get("include"), ",") {
+		include[strings.TrimSpace(part)] = true
+	}
+	result, err := h.projSvc.ListAdminPage(r.Context(), appproj.AdminPageQuery{
+		Status:          query.Get("status"),
+		IncludeReleases: include["release"],
+		IncludeStars:    include["stars"],
+	}, response.ParsePageQuery(r))
 	if err != nil {
 		response.RespondError(w, r, err)
 		return

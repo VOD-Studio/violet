@@ -17,6 +17,10 @@ type PublicProfileDetails struct {
 	Website string
 	// ReadingPreferences 为本人选择公开的主题。
 	ReadingPreferences []string
+	// HideComments 为 true 时公开主页不展示本人的文章评论与推文评论，零值表示展示。
+	HideComments bool
+	// HideAnnotations 为 true 时公开主页不展示本人的批注，零值表示展示。
+	HideAnnotations bool
 }
 
 func (u *User) PublicDetails() PublicProfileDetails {
@@ -60,4 +64,14 @@ func (u *User) UpdatePublicDetails(location, website *string, preferences *[]str
 	}
 	u.publicDetails = details
 	return nil
+}
+
+// UpdateActivityVisibility 分别设置公开主页是否展示评论与批注；nil 保留原值。
+func (u *User) UpdateActivityVisibility(showComments, showAnnotations *bool) {
+	if showComments != nil {
+		u.publicDetails.HideComments = !*showComments
+	}
+	if showAnnotations != nil {
+		u.publicDetails.HideAnnotations = !*showAnnotations
+	}
 }

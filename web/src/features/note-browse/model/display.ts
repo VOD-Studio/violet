@@ -1,3 +1,4 @@
+import type { JournalEntry } from "@entities/note/model/journal";
 import type { PublicNote } from "@entities/note/model/types";
 import { formatDate } from "@shared/lib/date";
 import type { Nodes } from "hast";
@@ -73,17 +74,47 @@ export function notePreview(note: Pick<PublicNote, "title" | "content_html">, ma
 	return { title: note.title || fallbackTitle(text), excerpt: truncate(text, max) };
 }
 
+/** 条目所属的上海日历日：手记按发布时刻，进展按服务端归档的日期。 */
+export function journalEntryDay(entry: JournalEntry): string {
+	return entry.kind === "progress"
+		? entry.progress.day
+		: formatDate(entry.note.published_at, "iso-date", "", JOURNAL_TIME_ZONE);
+}
+
 /** 按已加载游标页的顺序归档，同一天的条目共用一个日期标题。 */
-export function groupJournalDays(notes: PublicNote[]) {
-	const days = new Map<string, PublicNote[]>();
-	for (const note of notes) {
-		const day = formatDate(note.published_at, "iso-date", "", JOURNAL_TIME_ZONE);
+export function groupJournalDays(entries: JournalEntry[]) {
+	const days = new Map<string, JournalEntry[]>();
+	for (const entry of entries) {
+		const day = journalEntryDay(entry);
 		const group = days.get(day);
 		if (group) {
-			group.push(note);
+			group.push(entry);
 		} else {
-			days.set(day, [note]);
+			days.set(day, [entry]);
 		}
 	}
 	return [...days];
+}
+
+const CLOCK = new Intl.DateTimeFormat("zh-CN", {
+	timeZone: JOURNAL_TIME_ZONE,
+	hour: "2-digit",
+	minute: "2-digit",
+	hourCycle: "h23",
+});
+
+/** 上海时区的 HH:mm；无效时刻返回空串。 */
+export function journalClock(value: string): string {
+	const date = new Date(value);
+	return Number.isNaN(date.getTime()) ? "" : CLOCK.format(date);
+}
+
+const CONVENTIONAL = /^([a-z]+)(?:\([^)]*\))?!?:\s*(.+)$/i;
+
+/** 把 Conventional Commits 标题拆成类型与主题；不符合约定时类型为空。 */
+export function splitCommitTitle(title: string): { kind: string; subject: string } {
+	const match = CONVENTIONAL.exec(title.trim());
+	return match
+		? { kind: match[1].toLowerCase(), subject: match[2] }
+		: { kind: "", subject: title.trim() };
 }

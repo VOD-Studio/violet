@@ -456,6 +456,17 @@ func (s *Subscriber) mapEvent(ctx context.Context, event shared.DomainEvent) (do
 			OccurredAt: e.OccurredAt(),
 		}, true
 
+	case domaintweet.TweetModerated:
+		return domainaudit.AuditEvent{
+			EventID:    e.EventID(),
+			Action:     domainaudit.ActionUpdate,
+			Actor:      actor,
+			Resource:   domainaudit.ResourceRef{Type: "tweet", ID: e.AggregateID().String(), Name: e.Excerpt},
+			Summary:    tweetModerationSummary[e.Action],
+			Metadata:   map[string]any{"author_id": e.AuthorID.String(), "action": string(e.Action)},
+			OccurredAt: e.OccurredAt(),
+		}, true
+
 	case domainfriendlink.FriendLinkCreated:
 		return domainaudit.AuditEvent{
 			EventID:    e.EventID(),
@@ -1031,4 +1042,12 @@ func humanizeFeedError(e domainsubscription.SubscriptionFetched) string {
 // idToString 把 int32 资源 ID 转为字符串（role 聚合用 int32 ID）
 func idToString(id int32) string {
 	return strconv.FormatInt(int64(id), 10)
+}
+
+// tweetModerationSummary 推文运营操作的审计摘要。
+var tweetModerationSummary = map[domaintweet.ModerationAction]string{
+	domaintweet.ActionPin:     "置顶推文",
+	domaintweet.ActionUnpin:   "取消置顶推文",
+	domaintweet.ActionHide:    "隐藏推文",
+	domaintweet.ActionRestore: "恢复显示推文",
 }

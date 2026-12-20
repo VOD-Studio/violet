@@ -596,6 +596,8 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 		Location                 *string   `json:"location" validate:"omitempty,max=100"`
 		Website                  *string   `json:"website" validate:"omitempty,max=2048"`
 		PublicReadingPreferences *[]string `json:"public_reading_preferences"`
+		ShowComments             *bool     `json:"show_comments"`
+		ShowAnnotations          *bool     `json:"show_annotations"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		response.RespondError(w, r, err)
@@ -609,6 +611,7 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 	u, err := h.updatePf.Handle(r.Context(), authcmd.UpdateProfileInput{
 		UserID: userID, Username: req.Username, DisplayName: req.DisplayName, Bio: req.Bio, AvatarURL: req.AvatarURL, CoverURL: req.CoverURL,
 		Location: req.Location, Website: req.Website, PublicReadingPreferences: req.PublicReadingPreferences,
+		ShowComments: req.ShowComments, ShowAnnotations: req.ShowAnnotations,
 	})
 	if err != nil {
 		response.RespondError(w, r, err)
@@ -627,6 +630,8 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 		"location":                   details.Location,
 		"website":                    details.Website,
 		"public_reading_preferences": details.ReadingPreferences,
+		"show_comments":              !details.HideComments,
+		"show_annotations":           !details.HideAnnotations,
 	})
 }
 

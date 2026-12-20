@@ -14,6 +14,10 @@ export const listFriendLinks = async (
 ): Promise<PagedResponse<FriendLinkAdminDTO>> =>
 	apiGetPaged<FriendLinkAdminDTO>(BASE, { params: query });
 
+/** 把全部已收录站点排进下一轮检测，返回安排的站点数 */
+export const probeAllFriendLinks = async (): Promise<{ scheduled: number }> =>
+	apiPost<{ scheduled: number }>(`${BASE}/probe`);
+
 /** 手动添加,直接 approved */
 export const createFriendLink = async (
 	body: FriendLinkManualRequest,

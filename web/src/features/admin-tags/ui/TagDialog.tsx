@@ -50,8 +50,12 @@ export function TagDialog({ open, onOpenChange, editing }: TagDialogProps) {
 		<Modal
 			open={open}
 			onOpenChange={onOpenChange}
-			title={isEdit ? "编辑标签" : "创建标签"}
-			description={isEdit ? "修改标签名称（slug 将自动重算）" : "新建一个标签"}
+			title={isEdit ? "标签改名" : "新建标签"}
+			description={
+				isEdit
+					? "slug 按新名称重算，已关联的文章与手记保持不变，同名话题推文不会改写"
+					: "新建一个标签"
+			}
 			size="sm"
 			footer={
 				<>

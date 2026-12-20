@@ -58,6 +58,8 @@ export const useCreateTweet = () => {
 				void qc.invalidateQueries({ queryKey: tweetKeys.timelineSorted("images") });
 			}
 			void qc.invalidateQueries({ queryKey: tweetDetailContexts });
+			// 后台推文列表与页签计数（从后台发推时也要立刻出现在表格里）
+			void qc.invalidateQueries({ queryKey: tweetKeys.admin });
 		},
 	});
 };
@@ -88,6 +90,8 @@ export const useDeleteTweet = (id: string) => {
 			void qc.invalidateQueries({ queryKey: tweetDetailContexts });
 			for (const queryKey of timelinePrefixes) void qc.invalidateQueries({ queryKey });
 			void qc.invalidateQueries({ queryKey: tweetKeys.sidebar });
+			void qc.invalidateQueries({ queryKey: tweetKeys.pinned });
+			void qc.invalidateQueries({ queryKey: tweetKeys.admin });
 		},
 	});
 };

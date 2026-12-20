@@ -3,12 +3,12 @@
  *
  * 验证 [name] 占位符解析与渲染：
  * - 纯文本原样输出
- * - 匹配的 emoji 渲染为 img（优先 gif_url）
+ * - 匹配的 emoji 渲染为 img（小表情优先 gif_url，贴纸悬停才播放动图）
  * - 未匹配的 [name] 保持原文
  * - 颜文字（非图片 URL）渲染为文本
  * - 无 emote 映射时全文原样输出
  */
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { EmojiText } from "../EmojiText";
 
@@ -54,7 +54,7 @@ describe("EmojiText", () => {
 		expect(system?.dataset.relation).toBeUndefined();
 	});
 
-	it("优先使用 gif_url", () => {
+	it("小表情优先使用 gif_url", () => {
 		const emote = {
 			"[doge]": { url: "/uploads/emojis/doge.png", gif_url: "/uploads/emojis/doge.gif" },
 		};
@@ -99,35 +99,58 @@ describe("EmojiText", () => {
 
 	describe("表情尺寸", () => {
 		const custom = { url: "/c.png", custom_emoji_id: "c1" };
+		const sticker = { url: "/big.png", size: 2 };
 		const system = { url: "/s.png" };
 
-		it("自定义表情内联时比系统表情大", () => {
+		it("夹在文字里时小表情 20px、贴纸与自定义表情 28px", () => {
 			const { container } = render(
 				<EmojiText
-					text="看[cat]和[smile]"
-					emote={{ "[cat]": custom, "[smile]": system }}
+					text="看[cat]、[big]和[smile]"
+					emote={{ "[cat]": custom, "[big]": sticker, "[smile]": system }}
 				/>,
 			);
-			const [cat, smile] = container.querySelectorAll("img");
-			expect(cat.className).toContain("size-9");
+			const [cat, big, smile] = container.querySelectorAll("img");
+			expect(cat.className).toContain("size-7");
+			expect(big.className).toContain("size-7");
 			expect(smile.className).toContain("size-5");
 		});
 
-		it("整条只由表情组成时放大成表情包，大表情再放大一档", () => {
-			const { container } = render(
-				<EmojiText text="[cat]" emote={{ "[cat]": { ...custom, size: 2 } }} />,
-			);
-			expect(container.querySelector("img")?.className).toContain("size-24");
-			const small = render(<EmojiText text="[cat]" emote={{ "[cat]": custom }} />);
-			expect(small.container.querySelector("img")?.className).toContain("size-16");
+		it("只发 1 个表情时贴纸 120px、小表情 40px", () => {
+			const one = render(<EmojiText text=" [cat] " emote={{ "[cat]": custom }} />);
+			expect(one.container.querySelector("img")?.className).toContain("size-30");
+			const small = render(<EmojiText text="[smile]" emote={{ "[smile]": system }} />);
+			expect(small.container.querySelector("img")?.className).toContain("size-10");
 		});
 
-		it("表情夹在文字里或超过 4 个时不按表情包放大", () => {
-			const emote = { "[cat]": custom };
-			const mixed = render(<EmojiText text="好[cat]" emote={emote} />);
-			expect(mixed.container.querySelector("img")?.className).toContain("size-9");
-			const many = render(<EmojiText text="[cat][cat][cat][cat][cat]" emote={emote} />);
-			expect(many.container.querySelector("img")?.className).toContain("size-9");
+		it("只发 2–4 个表情时贴纸 80px、小表情仍为 40px", () => {
+			const { container } = render(
+				<EmojiText
+					text="[cat][smile][big]"
+					emote={{ "[cat]": custom, "[big]": sticker, "[smile]": system }}
+				/>,
+			);
+			const [cat, smile, big] = container.querySelectorAll("img");
+			expect(cat.className).toContain("size-20");
+			expect(big.className).toContain("size-20");
+			expect(smile.className).toContain("size-10");
+		});
+
+		it("表情超过 4 个时回到行内尺寸", () => {
+			const many = render(
+				<EmojiText text="[cat][cat][cat][cat][cat]" emote={{ "[cat]": custom }} />,
+			);
+			expect(many.container.querySelector("img")?.className).toContain("size-7");
+		});
+
+		it("贴纸先显示静态图，悬停时播放动图", () => {
+			const animated = { url: "/still.png", gif_url: "/motion.gif", custom_emoji_id: "c2" };
+			const { container } = render(<EmojiText text="[cat]" emote={{ "[cat]": animated }} />);
+			const img = container.querySelector("img") as HTMLImageElement;
+			expect(img.getAttribute("src")).toBe("/still.png");
+			fireEvent.pointerEnter(img);
+			expect(img.getAttribute("src")).toBe("/motion.gif");
+			fireEvent.pointerLeave(img);
+			expect(img.getAttribute("src")).toBe("/still.png");
 		});
 
 		it("纯可拼接表情超过 4 节仍保持等高无缝拼接尺寸", () => {

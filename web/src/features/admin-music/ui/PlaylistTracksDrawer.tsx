@@ -1,5 +1,6 @@
 import type { MusicPlaylist, MusicSong } from "@entities/music/model/types";
 import {
+	Badge,
 	Button,
 	Dialog,
 	DialogBody,
@@ -32,6 +33,13 @@ export interface PlaylistTracksDrawerProps {
 	onOpenChange: (open: boolean) => void;
 }
 
+/** 网易云付费类型：1 为 VIP 曲目，4 为付费专辑，其余按免费处理。 */
+export function songAccess(fee?: number): "free" | "vip" | "paid" {
+	return fee === 1 ? "vip" : fee === 4 ? "paid" : "free";
+}
+
+const ACCESS_LABEL = { free: "免费", vip: "VIP", paid: "付费" } as const;
+
 /** 格式化毫秒为 mm:ss */
 function formatDuration(ms?: number): string {
 	if (!ms || ms <= 0) return "—";
@@ -56,6 +64,14 @@ export function PlaylistTracksDrawer({ playlist, open, onOpenChange }: PlaylistT
 
 	const total = data?.pagination?.total ?? 0;
 	const totalPages = Math.ceil(total / limit) || 1;
+	// 只统计已读到的这一页：没有整单统计就不写整单受限数。
+	const tally = (data?.data ?? []).reduce(
+		(acc, song) => {
+			acc[songAccess(song.fee)] += 1;
+			return acc;
+		},
+		{ free: 0, vip: 0, paid: 0 },
+	);
 
 	return (
 		<Dialog
@@ -99,6 +115,12 @@ export function PlaylistTracksDrawer({ playlist, open, onOpenChange }: PlaylistT
 					</div>
 				</DialogHeader>
 				<DialogBody className="flex flex-col overflow-hidden">
+					{(data?.data?.length ?? 0) > 0 && (
+						<p className="text-xs text-muted-foreground">
+							本页 免费 {tally.free} · VIP {tally.vip} · 付费 {tally.paid}。VIP
+							与付费曲目访客能否完整播放，取决于站点网易云账号的实际权益。
+						</p>
+					)}
 					<div className="mt-2 min-h-0 flex-1 overflow-auto rounded-xl border border-border/50">
 						<Table>
 							<TableHeader>
@@ -155,6 +177,11 @@ export function PlaylistTracksDrawer({ playlist, open, onOpenChange }: PlaylistT
 												<TableCell className="font-medium">
 													<div className="flex items-center gap-1.5">
 														<span>{song.name}</span>
+														{songAccess(song.fee) !== "free" && (
+															<Badge tone="warning">
+																{ACCESS_LABEL[songAccess(song.fee)]}
+															</Badge>
+														)}
 														<a
 															href={`https://music.163.com/#/song?id=${song.id}`}
 															target="_blank"

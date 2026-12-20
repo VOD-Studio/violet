@@ -147,5 +147,20 @@ describe("推文详情", () => {
 
 		expect(screen.getByText("测试推文内容")).toBeTruthy();
 		expect(screen.queryByText("推文不存在")).toBeNull();
+		expect(screen.getByLabelText("作者与引用")).toBeTruthy();
+	});
+
+	it("隐藏的推文不请求作者卡片与引用，改为说明", () => {
+		const Component = Route.options.component;
+		if (!Component) throw new Error("推文详情路由缺少页面");
+		const hidden = { ...mockTweet, hidden: true };
+		mockTweetDetailResult.data = hidden;
+		vi.spyOn(Route, "useParams").mockReturnValue({ id: mockTweet.id });
+		vi.spyOn(Route, "useLoaderData").mockReturnValue(hidden);
+
+		render(<Component />, { wrapper: createWrapper() });
+
+		expect(screen.getByText("这条推文已隐藏，作者卡片和引用不公开显示。")).toBeTruthy();
+		expect(screen.queryByLabelText("作者与引用")).toBeNull();
 	});
 });

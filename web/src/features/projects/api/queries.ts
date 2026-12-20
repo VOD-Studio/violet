@@ -1,5 +1,5 @@
 import { projectKeys } from "@entities/project/api/keys";
-import type { Project } from "@entities/project/model/types";
+import type { Project, ProjectStatus } from "@entities/project/model/types";
 import { ApiError } from "@shared/api/error";
 import { apiGet, apiGetPaged } from "@shared/api/request";
 import type { PagedResponse, PageQuery } from "@shared/api/types";
@@ -7,14 +7,22 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 import type { RoadmapDetail } from "../model/roadmap";
 import { roadmapKeys } from "./keys";
 
+/** 后台分页的附加参数：按维护状态过滤，include=release 附带正式发布摘要 */
+export interface ProjectPageQuery extends PageQuery {
+	status?: ProjectStatus;
+	/** 逗号组合：release 附带发布摘要，stars 由服务端一次性附带本页星标。 */
+	include?: "release" | "stars" | "release,stars";
+}
+
 /** fetchProjectsPaged - 分页拉取项目列表（后台管理页用） */
-export const fetchProjectsPaged = async (query: PageQuery): Promise<PagedResponse<Project>> =>
-	apiGetPaged<Project>("/projects", { params: query });
+export const fetchProjectsPaged = async (
+	query: ProjectPageQuery,
+): Promise<PagedResponse<Project>> => apiGetPaged<Project>("/projects", { params: query });
 
 /**
  * useProjectsPaged - 分页项目列表 hook（后台管理页用）
  */
-export const useProjectsPaged = (query: PageQuery = {}) =>
+export const useProjectsPaged = (query: ProjectPageQuery = {}) =>
 	useQuery({
 		queryKey: projectKeys.list(query),
 		queryFn: () => fetchProjectsPaged(query),

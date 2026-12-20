@@ -19,7 +19,7 @@ func (r *TweetRepository) ReadDetailContext(ctx context.Context, id shared.ID) (
 	var result domaintweet.DetailContext
 	// 同一作者的全部推文沿用主推文的公开可见性判定。
 	author := publicTweets(db).
-		Joins("JOIN tweets AS author_tweet ON author_tweet.author_id = tweets.author_id").
+		Joins("JOIN tweets AS author_tweet ON author_tweet.author_id = tweets.author_id AND author_tweet.hidden_at IS NULL").
 		Where("tweets.id = ?", id.UUID()).
 		Select(detailContextProfileColumns + ", COALESCE(tweet_author.bio, '') AS bio, " +
 			"COUNT(*) AS tweet_count, SUM(author_tweet.like_count) AS received_like_count").

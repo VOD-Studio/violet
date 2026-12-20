@@ -24,11 +24,47 @@ type noteService interface {
 	GetPublished(ctx context.Context, noteID string) (appnote.PublicNoteDTO, error)
 }
 
+type postDraftService interface {
+	Find(ctx context.Context, noteID string) (*appnote.PostDraftDTO, error)
+	Convert(ctx context.Context, actorID, noteID string) (appnote.ConvertResultDTO, error)
+}
+
 type Handler struct {
 	service noteService
+	drafts  postDraftService
 }
 
 func NewHandler(service *appnote.Service) *Handler { return &Handler{service: service} }
+
+// WithPostDrafts 注入手记转文章草稿用例。
+func (h *Handler) WithPostDrafts(drafts *appnote.PostDraftService) *Handler {
+	h.drafts = drafts
+	return h
+}
+
+// GetPostDraft 返回手记转出的文章；从未转出时 data 为 null。
+func (h *Handler) GetPostDraft(w http.ResponseWriter, r *http.Request) {
+	dto, err := h.drafts.Find(r.Context(), r.PathValue("id"))
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, dto)
+}
+
+// ConvertToPostDraft 把手记转为文章草稿；已转出过时返回 200 与那篇文章，新建时返回 201。
+func (h *Handler) ConvertToPostDraft(w http.ResponseWriter, r *http.Request) {
+	result, err := h.drafts.Convert(r.Context(), ifmw.GetUserIDFromContext(r), r.PathValue("id"))
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	if result.Created {
+		response.RespondCreated(w, result)
+		return
+	}
+	response.RespondOK(w, result)
+}
 
 // saveRequest 替换正文和标签；缺省的 journal 不改变已有时间线元数据。
 type saveRequest struct {

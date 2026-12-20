@@ -104,6 +104,12 @@ export interface Tweet {
 	external_tweet?: ExternalTweet | null;
 	/** 正文 URL 逐个对应的链接卡片；后端保证为数组，边界处 ?? [] */
 	link_cards: LinkPreviewCard[];
+	/** 全站置顶（同时最多一条）。 */
+	pinned?: boolean;
+	/** 已隐藏：只有作者本人和管理员会读到。 */
+	hidden?: boolean;
+	/** 被引用的推文已隐藏，引用处显示「内容不可见」。 */
+	quoted_hidden?: boolean;
 }
 
 export type TweetTimelineSort = "latest" | "hot" | "images";

@@ -25,6 +25,9 @@ type Tweet struct {
 	ViewCount                int64                             `gorm:"column:view_count;not null;default:0" json:"view_count"`
 	CreatedAt                time.Time                         `gorm:"not null;default:CURRENT_TIMESTAMP" json:"created_at"`
 	UpdatedAt                time.Time                         `gorm:"not null;default:CURRENT_TIMESTAMP" json:"updated_at"`
+	// HiddenAt / PinnedAt 运营状态（migration 196），只由专用方法写入。
+	HiddenAt *time.Time `gorm:"column:hidden_at" json:"hidden_at,omitempty"`
+	PinnedAt *time.Time `gorm:"column:pinned_at" json:"pinned_at,omitempty"`
 }
 
 // TableName 显式指定表名

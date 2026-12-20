@@ -42,6 +42,9 @@ type FileListFilter struct {
 	Keyword string
 	// 是否包含已软删除的文件，默认 false
 	IncludeDeleted bool
+	// UnreferencedAudit 非 nil 时只列「确认未引用」的文件：可用、引用登记为零、已核对过，
+	// 且不是这次完整核对里未归一引用的候选。引用不明的文件不算零。
+	UnreferencedAudit *shared.ID
 }
 
 // UploadSessionRepository 上传会话仓储接口

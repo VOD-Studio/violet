@@ -22,14 +22,14 @@ type ContentContainer struct {
 }
 
 // NewContentContainer 装配 announcement + project DDD 模块
-func NewContentContainer(db *gorm.DB, bus appshared.EventBus, rdb *redis.Client) *ContentContainer {
+func NewContentContainer(db *gorm.DB, bus appshared.EventBus, rdb *redis.Client, stars appproj.RepoStarsReader) *ContentContainer {
 	annRepo := gormrepo.NewAnnouncementRepository(db)
 	projRepo := gormrepo.NewProjectRepository(db)
 
 	annSvc := appann.NewService(annRepo, bus).WithUnitOfWork(gormrepo.NewAnnouncementUnitOfWork(db))
 	projSvc := appproj.NewService(projRepo).WithUnitOfWork(gormrepo.NewProjectUnitOfWork(db)).WithRoadmapSummaries(
 		approadmap.NewProjectSummaryReader(gormrepo.NewRoadmapSummaryReader(db)),
-	).WithReleaseSummaries(appreleases.NewPublicSummaryReader(infragithub.NewAdapter(), rdb))
+	).WithReleaseSummaries(appreleases.NewPublicSummaryReader(infragithub.NewAdapter(), rdb)).WithRepoStars(stars)
 
 	return &ContentContainer{
 		ContentHandler:      contenthttp.NewHandler(annSvc, projSvc),

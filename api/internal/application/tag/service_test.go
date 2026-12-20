@@ -57,6 +57,16 @@ func (m *mockTagRepo) ExistsBySlug(ctx context.Context, slug string) (bool, erro
 	return args.Bool(0), args.Error(1)
 }
 
+func (m *mockTagRepo) FindUsagePage(ctx context.Context, f domaintag.UsageFilter, q shared.PageQuery) (shared.PageResult[domaintag.Usage], error) {
+	args := m.Called(ctx, f, q)
+	return args.Get(0).(shared.PageResult[domaintag.Usage]), args.Error(1)
+}
+
+func (m *mockTagRepo) CountUsage(ctx context.Context, keyword string) (domaintag.UsageCounts, error) {
+	args := m.Called(ctx, keyword)
+	return args.Get(0).(domaintag.UsageCounts), args.Error(1)
+}
+
 func newSvc() (*Service, *mockTagRepo) {
 	repo := new(mockTagRepo)
 	return NewService(repo), repo

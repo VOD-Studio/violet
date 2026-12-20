@@ -768,6 +768,49 @@ func TestListForEditorRejectsUnknownStatus(t *testing.T) {
 	assert.True(t, shared.IsDomainError(err, shared.CodeBadRequest))
 }
 
+func TestListForEditorFillsCoverAndPassesVisibility(t *testing.T) {
+	owner, first, second := shared.NewID(), shared.NewID(), shared.NewID()
+	service, repo, assets, _, _ := newServiceFixture(t, owner, []shared.ID{first, second})
+	cover := readyImage(first, owner)
+	cover.Thumbnail = "/thumb/first.jpg"
+	assets.assets[first] = cover
+
+	dtos, _, err := service.ListForEditor(context.Background(), ListQuery{
+		Visibility: domaingallery.VisibilityPrivate, Page: 1, Limit: 20,
+	})
+	require.NoError(t, err)
+	require.Len(t, dtos, 1)
+	assert.Equal(t, "/thumb/first.jpg", dtos[0].CoverThumbnail, "封面取工作稿首图的缩略图")
+	assert.Equal(t, 2, dtos[0].ItemCount)
+	require.NotNil(t, repo.lastFilter)
+	assert.Equal(t, domaingallery.VisibilityPrivate, repo.lastFilter.Visibility)
+
+	assets.assets[first] = readyImage(first, owner)
+	dtos, _, err = service.ListForEditor(context.Background(), ListQuery{Page: 1, Limit: 20})
+	require.NoError(t, err)
+	assert.Equal(t, "/image", dtos[0].CoverThumbnail, "没有缩略图时退回原图")
+}
+
+func TestListForEditorEmptyGalleryHasNoCover(t *testing.T) {
+	owner := shared.NewID()
+	service, _, assets, _, _ := newServiceFixture(t, owner, nil)
+
+	dtos, _, err := service.ListForEditor(context.Background(), ListQuery{Page: 1, Limit: 20})
+	require.NoError(t, err)
+	require.Len(t, dtos, 1)
+	assert.Empty(t, dtos[0].CoverThumbnail)
+	assert.Zero(t, assets.findCalls, "空册不查素材")
+}
+
+func TestListForEditorRejectsUnknownVisibility(t *testing.T) {
+	owner := shared.NewID()
+	service, _, _, _, _ := newServiceFixture(t, owner, nil)
+
+	_, _, err := service.ListForEditor(context.Background(), ListQuery{Visibility: "secret", Page: 1, Limit: 20})
+	require.Error(t, err)
+	assert.True(t, shared.IsDomainError(err, shared.CodeBadRequest))
+}
+
 func TestGetForEditorReadableWithoutOwnership(t *testing.T) {
 	owner, first := shared.NewID(), shared.NewID()
 	service, _, assets, gallery, _ := newServiceFixture(t, owner, []shared.ID{first})

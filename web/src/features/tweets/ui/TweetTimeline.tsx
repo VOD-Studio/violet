@@ -2,10 +2,16 @@
 
 import type { TweetTimelineSort } from "@entities/tweet/model/types";
 import { useMe } from "@features/auth/api/queries";
-import { timelineOptions, useTimeline, useTopicTimeline } from "@features/tweets/api/queries";
+import {
+	timelineOptions,
+	usePinnedTweet,
+	useTimeline,
+	useTopicTimeline,
+} from "@features/tweets/api/queries";
 import { ApiError } from "@shared/api/error";
 import { useQueryClient } from "@tanstack/react-query";
-import { Button, Empty, Skeleton } from "@violet/ui";
+import { Button, Empty, iconProps, Skeleton } from "@violet/ui";
+import { Pin } from "lucide-react";
 import { type ReactNode, useMemo, useRef } from "react";
 import TweetCard from "./TweetCard";
 import { TweetComposer } from "./TweetComposer";
@@ -39,7 +45,17 @@ export function TweetTimeline({ limit, tag, sort = "latest", header }: TweetTime
 		hasNextPage,
 		refetch,
 	} = activeQuery;
-	const tweets = useMemo(() => data?.pages.flatMap((page) => page.data) ?? [], [data]);
+	// 置顶只在全站「最新」视图顶部单独展示一次，时间顺序里的那条不再重复。
+	const showPinned = !tag && sort === "latest";
+	const pinned = usePinnedTweet(showPinned).data ?? null;
+	const pinnedTweet = showPinned ? pinned : null;
+	const tweets = useMemo(
+		() =>
+			(data?.pages.flatMap((page) => page.data) ?? []).filter(
+				(tweet) => tweet.id !== pinnedTweet?.id,
+			),
+		[data, pinnedTweet?.id],
+	);
 	const expired =
 		!tag &&
 		sort === "hot" &&
@@ -104,7 +120,16 @@ export function TweetTimeline({ limit, tag, sort = "latest", header }: TweetTime
 							))}
 						</div>
 					)}
-					{data && !isError && tweets.length === 0 && (
+					{pinnedTweet && (
+						<section aria-label="置顶推文" className="flex flex-col gap-1.5">
+							<p className="flex items-center gap-1.5 ps-1 text-xs text-muted-foreground">
+								<Pin {...iconProps(12)} aria-hidden="true" />
+								置顶
+							</p>
+							<TweetCard tweet={pinnedTweet} />
+						</section>
+					)}
+					{data && !isError && tweets.length === 0 && !pinnedTweet && (
 						<Empty
 							title={sort === "images" && !tag ? "还没有带图片的推文" : "还没有推文"}
 							description={emptyHint}

@@ -20,6 +20,8 @@ import { useCreateTweet, useDeleteTweet, useToggleLikeTweet } from "../mutations
 import type { TweetTimelineCache } from "../timeline-cache";
 import { useRecordTweetView } from "../useRecordTweetView";
 
+const adminListKey = [...tweetKeys.admin, "list", { tab: "all", page: 1, limit: 20 }];
+
 function createWrapper(qc: QueryClient) {
 	return ({ children }: { children: ReactNode }) => (
 		<QueryClientProvider client={qc}>{children}</QueryClientProvider>
@@ -83,6 +85,7 @@ describe("推文写入后的时间线缓存", () => {
 			qc.setQueryData(key, { pages: [paged([target, other])], pageParams: [undefined] });
 		}
 		qc.setQueryData(tweetKeys.sidebar, { authors: [], topics: [], images: [] });
+		qc.setQueryData(adminListKey, paged([other]));
 
 		vi.mocked(apiDelete).mockResolvedValue(null);
 
@@ -105,6 +108,7 @@ describe("推文写入后的时间线缓存", () => {
 			expect(qc.getQueryData<TweetTimelineCache>(key)?.pages[0].data).toEqual([other]);
 		}
 		expect(qc.getQueryState(tweetKeys.sidebar)?.isInvalidated).toBe(true);
+		expect(qc.getQueryState(adminListKey)?.isInvalidated, "后台列表也重新读取").toBe(true);
 	});
 
 	it("不影响其他 limit 维度的时间线缓存结构（仅过滤目标）", async () => {
@@ -160,6 +164,7 @@ describe("推文写入后的时间线缓存", () => {
 			qc.setQueryData(key, { pages: [paged([other])], pageParams: [undefined] });
 		}
 		qc.setQueryData(tweetKeys.sidebar, { authors: [], topics: [], images: [] });
+		qc.setQueryData(adminListKey, paged([other]));
 		vi.mocked(apiPost)
 			.mockResolvedValueOnce(text)
 			.mockResolvedValueOnce(photo)
@@ -180,6 +185,7 @@ describe("推文写入后的时间线缓存", () => {
 		expect(firstPage(hotKey)).toEqual([other]);
 		expect(qc.getQueryState(hotKey)?.isInvalidated).toBe(true);
 		expect(qc.getQueryState(tweetKeys.sidebar)?.isInvalidated).toBe(true);
+		expect(qc.getQueryState(adminListKey)?.isInvalidated, "后台列表也重新读取").toBe(true);
 	});
 
 	it("只有启用的详情记录浏览，StrictMode 不双写；点赞失败不回滚浏览量", async () => {

@@ -32,10 +32,17 @@ type ProjectDTO struct {
 	Roadmap *RoadmapSummaryDTO `json:"roadmap,omitempty"`
 	// Release 仅公开总览查到正式 GitHub 发布时附带。
 	Release *domainreleases.PublicSummary `json:"release,omitempty"`
+	// GithubStars 仅管理分页按需附带；仓库查不到时为空，零颗星照常返回 0。
+	GithubStars *int `json:"github_stars,omitempty"`
 }
 
 type ReleaseSummaryReader interface {
 	ReadSummaries(ctx context.Context, githubURLs []string) map[string]domainreleases.PublicSummary
+}
+
+// RepoStarsReader 按项目 GitHub 地址批量读取星标；查不到的地址不出现在结果里。
+type RepoStarsReader interface {
+	ReadStars(ctx context.Context, githubURLs []string) map[string]int
 }
 
 // Transaction 提供同一数据库事务内的项目仓储与事务上下文。
@@ -55,6 +62,7 @@ type Service struct {
 	uow       UnitOfWork
 	summaries RoadmapSummaryReader
 	releases  ReleaseSummaryReader
+	stars     RepoStarsReader
 	mediaRefs domainupload.ReferenceSyncer
 }
 
@@ -106,9 +114,15 @@ func (s *Service) WithRoadmapSummaries(reader RoadmapSummaryReader) *Service {
 	return s
 }
 
-// WithReleaseSummaries 配置公开总览的发布摘要，不影响详情、MCP 或管理分页读取。
+// WithReleaseSummaries 配置正式发布摘要：公开总览总是附带，管理分页按需附带；不影响详情与 MCP。
 func (s *Service) WithReleaseSummaries(reader ReleaseSummaryReader) *Service {
 	s.releases = reader
+	return s
+}
+
+// WithRepoStars 配置星标读取，只供管理分页按需附带。
+func (s *Service) WithRepoStars(reader RepoStarsReader) *Service {
+	s.stars = reader
 	return s
 }
 
@@ -124,8 +138,16 @@ func (s *Service) List(ctx context.Context) ([]ProjectDTO, error) {
 // ListOverview 合并路线图和公开版本摘要；版本不可用不阻断已有项目内容。
 func (s *Service) ListOverview(ctx context.Context) ([]ProjectDTO, error) {
 	items, err := s.List(ctx)
-	if err != nil || s.releases == nil || len(items) == 0 {
-		return items, err
+	if err != nil {
+		return nil, err
+	}
+	return s.attachReleases(ctx, items), nil
+}
+
+// attachReleases 按仓库地址补正式发布摘要（与公开总览同一来源）；未绑仓库或读取失败的项目留空。
+func (s *Service) attachReleases(ctx context.Context, items []ProjectDTO) []ProjectDTO {
+	if s.releases == nil || len(items) == 0 {
+		return items
 	}
 	urls := make([]string, 0, len(items))
 	for i := range items {
@@ -134,7 +156,7 @@ func (s *Service) ListOverview(ctx context.Context) ([]ProjectDTO, error) {
 		}
 	}
 	if len(urls) == 0 {
-		return items, nil
+		return items
 	}
 	summaries := s.releases.ReadSummaries(ctx, urls)
 	for i := range items {
@@ -142,18 +164,68 @@ func (s *Service) ListOverview(ctx context.Context) ([]ProjectDTO, error) {
 			items[i].Release = &summary
 		}
 	}
-	return items, nil
+	return items
+}
+
+// attachStars 按仓库地址补星标；未绑仓库、读取失败或超时的项目留空。
+func (s *Service) attachStars(ctx context.Context, items []ProjectDTO) []ProjectDTO {
+	if s.stars == nil || len(items) == 0 {
+		return items
+	}
+	urls := make([]string, 0, len(items))
+	for i := range items {
+		if items[i].GithubURL != "" {
+			urls = append(urls, items[i].GithubURL)
+		}
+	}
+	if len(urls) == 0 {
+		return items
+	}
+	stars := s.stars.ReadStars(ctx, urls)
+	for i := range items {
+		if count, ok := stars[items[i].GithubURL]; ok {
+			items[i].GithubStars = &count
+		}
+	}
+	return items
 }
 
 // ListPage 分页获取项目
 func (s *Service) ListPage(ctx context.Context, q domainshared.PageQuery) (domainshared.PageResult[ProjectDTO], error) {
-	result, err := s.repo.FindPage(ctx, q)
+	return s.ListAdminPage(ctx, AdminPageQuery{}, q)
+}
+
+// AdminPageQuery 管理分页的附加条件。
+type AdminPageQuery struct {
+	// Status 按维护状态过滤；空串表示全部。
+	Status string
+	// IncludeReleases 附带正式发布摘要（与公开总览同一来源，只读缓存）。
+	IncludeReleases bool
+	// IncludeStars 在服务端一次性附带本页仓库星标，避免前端逐行请求撞到单 IP 限流。
+	IncludeStars bool
+}
+
+// ListAdminPage 管理分页：可按维护状态过滤，并可附带正式发布摘要。
+func (s *Service) ListAdminPage(ctx context.Context, query AdminPageQuery, q domainshared.PageQuery) (domainshared.PageResult[ProjectDTO], error) {
+	filter := domain.ListFilter{Status: domain.Status(query.Status)}
+	switch filter.Status {
+	case "", domain.StatusActive, domain.StatusStable, domain.StatusArchived:
+	default:
+		return domainshared.PageResult[ProjectDTO]{}, domainshared.BadRequest("非法的项目状态筛选")
+	}
+	result, err := s.repo.FindPage(ctx, filter, q)
 	if err != nil {
 		return domainshared.PageResult[ProjectDTO]{}, err
 	}
 	dtos, err := s.listDTOs(ctx, result.Items)
 	if err != nil {
 		return domainshared.PageResult[ProjectDTO]{}, err
+	}
+	if query.IncludeReleases {
+		dtos = s.attachReleases(ctx, dtos)
+	}
+	if query.IncludeStars {
+		dtos = s.attachStars(ctx, dtos)
 	}
 	return domainshared.NewPageResult(domainshared.PageQuery{Page: result.Page, Limit: result.Limit}, dtos, result.Total), nil
 }

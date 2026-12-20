@@ -35,8 +35,10 @@ import (
 // ---------------------------------------------------------------------
 
 type stubAnnRepo struct {
-	active []*domainann.Announcement
-	all    []*domainann.Announcement
+	active           []*domainann.Announcement
+	all              []*domainann.Announcement
+	lastFilter       domainann.ListFilter
+	lastCountKeyword string
 }
 
 func (s *stubAnnRepo) FindByID(context.Context, int32) (*domainann.Announcement, error) {
@@ -45,17 +47,43 @@ func (s *stubAnnRepo) FindByID(context.Context, int32) (*domainann.Announcement,
 func (s *stubAnnRepo) FindAll(context.Context) ([]*domainann.Announcement, error) {
 	return s.all, nil
 }
-func (s *stubAnnRepo) FindPage(ctx context.Context, q domainshared.PageQuery) (domainshared.PageResult[*domainann.Announcement], error) {
+func (s *stubAnnRepo) FindFilteredPage(ctx context.Context, f domainann.ListFilter, q domainshared.PageQuery) (domainshared.PageResult[*domainann.Announcement], error) {
+	s.lastFilter = f
 	q = q.Normalize()
+	items := make([]*domainann.Announcement, 0, len(s.all))
+	for _, a := range s.all {
+		if f.State == "" || a.ScheduleState(f.Now) == f.State {
+			items = append(items, a)
+		}
+	}
 	start := q.Offset()
-	if start > len(s.all) {
-		start = len(s.all)
+	if start > len(items) {
+		start = len(items)
 	}
 	end := start + q.Limit
-	if end > len(s.all) {
-		end = len(s.all)
+	if end > len(items) {
+		end = len(items)
 	}
-	return domainshared.NewPageResult(q, s.all[start:end], int64(len(s.all))), nil
+	return domainshared.NewPageResult(q, items[start:end], int64(len(items))), nil
+}
+
+func (s *stubAnnRepo) CountByState(_ context.Context, keyword string, now time.Time) (domainann.StateCounts, error) {
+	s.lastCountKeyword = keyword
+	var c domainann.StateCounts
+	for _, a := range s.all {
+		c.All++
+		switch a.ScheduleState(now) {
+		case domainann.StateLive:
+			c.Live++
+		case domainann.StateScheduled:
+			c.Scheduled++
+		case domainann.StateEnded:
+			c.Ended++
+		case domainann.StateInactive:
+			c.Inactive++
+		}
+	}
+	return c, nil
 }
 
 func (s *stubAnnRepo) FindActive(context.Context) ([]*domainann.Announcement, error) {
@@ -69,11 +97,12 @@ func (s *stubAnnRepo) Delete(context.Context, int32) error { return nil }
 var _ domainann.AnnouncementRepository = (*stubAnnRepo)(nil)
 
 type stubProjRepo struct {
-	items   []*domainproj.Project
-	canned  *domainproj.Project
-	saved   *domainproj.Project
-	saveErr error
-	findErr error // 非 nil 时 FindByID 返回此错误
+	lastFilter domainproj.ListFilter
+	items      []*domainproj.Project
+	canned     *domainproj.Project
+	saved      *domainproj.Project
+	saveErr    error
+	findErr    error // 非 nil 时 FindByID 返回此错误
 }
 
 func (s *stubProjRepo) FindBySlug(_ context.Context, slug string) (*domainproj.Project, error) {
@@ -100,7 +129,8 @@ func (s *stubProjRepo) FindByID(context.Context, domainshared.ID) (*domainproj.P
 func (s *stubProjRepo) FindAll(context.Context) ([]*domainproj.Project, error) {
 	return s.items, nil
 }
-func (s *stubProjRepo) FindPage(ctx context.Context, q domainshared.PageQuery) (domainshared.PageResult[*domainproj.Project], error) {
+func (s *stubProjRepo) FindPage(ctx context.Context, filter domainproj.ListFilter, q domainshared.PageQuery) (domainshared.PageResult[*domainproj.Project], error) {
+	s.lastFilter = filter
 	q = q.Normalize()
 	start := q.Offset()
 	if start > len(s.items) {
@@ -190,6 +220,51 @@ func TestListProjects_Returns200(t *testing.T) {
 	assert.Equal(t, "我的项目", project["title"])
 	assert.Equal(t, "stable", project["status"])
 	assert.Equal(t, "/guide", project["docs_url"])
+}
+
+func TestListProjects_PagedPassesStatusFilter(t *testing.T) {
+	repo := &stubProjRepo{}
+	h := NewHandler(nil, appproj.NewService(repo))
+
+	w := httptest.NewRecorder()
+	h.ListProjects(w, httptest.NewRequest(http.MethodGet, "/projects?page=1&limit=20&status=archived&include=release", nil))
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, domainproj.StatusArchived, repo.lastFilter.Status)
+
+	w = httptest.NewRecorder()
+	h.ListProjects(w, httptest.NewRequest(http.MethodGet, "/projects?page=1&status=done", nil))
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+type handlerStarsStub struct{ calls int }
+
+func (s *handlerStarsStub) ReadStars(_ context.Context, urls []string) map[string]int {
+	s.calls++
+	out := make(map[string]int, len(urls))
+	for _, u := range urls {
+		out[u] = 7
+	}
+	return out
+}
+
+func TestListProjects_PagedIncludeStarsCombinesWithRelease(t *testing.T) {
+	proj := domainproj.ReconstructProject(
+		domainshared.NewID(), "带仓库", "repo-project", "", "", "https://github.com/acme/repo", "", "", domainproj.StatusActive, nil, 0, time.Now(), time.Now(),
+	)
+	stars := &handlerStarsStub{}
+	h := NewHandler(nil, appproj.NewService(&stubProjRepo{items: []*domainproj.Project{proj}}).WithRepoStars(stars))
+
+	w := httptest.NewRecorder()
+	h.ListProjects(w, httptest.NewRequest(http.MethodGet, "/projects?page=1&include=release,stars", nil))
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, 1, stars.calls)
+	assert.Contains(t, w.Body.String(), `"github_stars":7`)
+
+	w = httptest.NewRecorder()
+	h.ListProjects(w, httptest.NewRequest(http.MethodGet, "/projects?page=1&include=release", nil))
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, 1, stars.calls, "未要求星标时不读取")
+	assert.NotContains(t, w.Body.String(), "github_stars")
 }
 
 // =====================================================================
