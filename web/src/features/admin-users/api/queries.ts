@@ -212,3 +212,18 @@ export const useBatchUpdateRole = () => {
 		},
 	});
 };
+
+/**
+ * useRevokeUserSessions - 让用户退出所有设备
+ */
+export const useRevokeUserSessions = () => {
+	return useMutation({
+		mutationFn: (id: string) => api.revokeUserSessions(id),
+		onSuccess: () => {
+			toast.success("已让对方退出所有设备");
+		},
+		onError: (error: Error) => {
+			toast.error(`退出登录失败: ${error.message}`);
+		},
+	});
+};
