@@ -1,5 +1,11 @@
-import { usePublishedNotesFeed } from "@entities/note/api/queries";
-import { NOTE_TYPE_LABELS, type NoteType, type PublicNote } from "@entities/note/model/types";
+import { useJournalFeed } from "@entities/note/api/queries";
+import {
+	type JournalEntry,
+	type JournalProgressHealth,
+	type JournalType,
+	journalEntryKey,
+} from "@entities/note/model/journal";
+import { NOTE_TYPE_LABELS, type PublicNote } from "@entities/note/model/types";
 import { useProjects } from "@entities/project/api/queries";
 import type { Tag } from "@entities/tag/model/types";
 import { useTags } from "@features/tags/api/queries";
@@ -26,15 +32,17 @@ import {
 	notePreview,
 } from "../model/display";
 import type { JournalSearch } from "../model/navigation";
+import { JournalProgressCard } from "./JournalProgressCard";
 import { NoteBadges, NotePitfallContent, NoteTags } from "./NoteJournalMeta";
 
 const ALL = "all";
 const TYPE_SEGMENTS = [
 	{ value: ALL, label: "全部" },
+	{ value: "progress", label: "进展" },
 	{ value: "pitfall", label: NOTE_TYPE_LABELS.pitfall },
 	{ value: "idea", label: NOTE_TYPE_LABELS.idea },
 	{ value: "excerpt", label: NOTE_TYPE_LABELS.excerpt },
-] satisfies { value: NoteType | typeof ALL; label: string }[];
+] satisfies { value: JournalType | typeof ALL; label: string }[];
 const WEEKDAY = new Intl.DateTimeFormat("zh-CN", {
 	timeZone: JOURNAL_TIME_ZONE,
 	weekday: "short",
@@ -46,9 +54,9 @@ export interface NotesPageProps {
 	onSearchChange: (next: JournalSearch) => void;
 }
 
-/** 按日期浏览已发布的手写手记。 */
+/** 按日期浏览已发布的手写手记与公开项目的仓库进展。 */
 export function NotesPage({ search, onSearchChange }: NotesPageProps) {
-	const feed = usePublishedNotesFeed({ ...search, limit: NOTES_PAGE_LIMIT });
+	const feed = useJournalFeed({ ...search, limit: NOTES_PAGE_LIMIT });
 	const { data: projects, isLoading: projectsLoading, isError: projectsError } = useProjects();
 	const { data: tags } = useTags();
 	const tagName = tags?.find((tag) => tag.slug === search.tag)?.name ?? search.tag;
@@ -65,7 +73,7 @@ export function NotesPage({ search, onSearchChange }: NotesPageProps) {
 						手记
 					</h1>
 					<div className="flex max-w-full flex-wrap items-center gap-2.5">
-						<Segmented<NoteType | typeof ALL>
+						<Segmented<JournalType | typeof ALL>
 							aria-label="按手记类型筛选"
 							rounded="full"
 							size="default"
@@ -75,6 +83,8 @@ export function NotesPage({ search, onSearchChange }: NotesPageProps) {
 								onSearchChange({
 									...search,
 									type: type === ALL ? undefined : type,
+									// 标签只筛手写手记，进展视图不带标签。
+									tag: type === "progress" ? undefined : search.tag,
 								})
 							}
 						/>
@@ -151,18 +161,43 @@ export function NotesPage({ search, onSearchChange }: NotesPageProps) {
 							action={<Button onClick={() => void feed.refetch()}>重试</Button>}
 							className="py-20"
 						/>
-					) : feed.notes.length === 0 && !feed.hasMore ? (
-						<Empty
-							title={hasFilters ? "没有符合筛选条件的手记" : "暂无手记"}
-							description={
-								hasFilters ? "试试清除或更换筛选条件。" : "新的手记会在这里发布。"
-							}
-							className="py-20"
-						/>
+					) : feed.entries.length === 0 && !feed.hasMore ? (
+						search.type === "progress" ? (
+							<Empty
+								title="暂无仓库进展"
+								description={
+									progressHealthText(feed.progress) ??
+									"公开项目的提交和发布会按天汇总在这里。"
+								}
+								className="py-20"
+							/>
+						) : (
+							<>
+								{/* 进展读取失败或同步落后时，空白可能只是快照不全，先说明。 */}
+								<ProgressHealthNote
+									health={feed.progress}
+									showUnconfigured={false}
+								/>
+								<Empty
+									title={hasFilters ? "没有符合筛选条件的手记" : "暂无手记"}
+									description={
+										hasFilters
+											? "试试清除或更换筛选条件。"
+											: "新的手记会在这里发布。"
+									}
+									className="py-20"
+								/>
+							</>
+						)
 					) : (
 						<>
+							<ProgressHealthNote
+								health={feed.progress}
+								// 全部视图里没绑仓库是常态，不提示；同步落后或失败时两种视图都提示。
+								showUnconfigured={search.type === "progress"}
+							/>
 							<JournalTimeline
-								notes={feed.notes}
+								entries={feed.entries}
 								catalog={tags ?? []}
 								search={search}
 							/>
@@ -194,30 +229,30 @@ export function NotesPage({ search, onSearchChange }: NotesPageProps) {
 }
 
 function JournalTimeline({
-	notes,
+	entries,
 	catalog,
 	search,
 }: {
-	notes: PublicNote[];
+	entries: JournalEntry[];
 	catalog: Tag[];
 	search: JournalSearch;
 }) {
-	const days = groupJournalDays(notes);
-	return days.map(([day, dayNotes], dayIndex) => (
+	const days = groupJournalDays(entries);
+	return days.map(([day, dayEntries], dayIndex) => (
 		<section
 			key={day}
 			className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-2 md:grid-cols-[5.75rem_1.5rem_minmax(0,1fr)] md:gap-x-4"
 		>
 			<DateHeading day={day} first={dayIndex === 0} />
 			<div className="col-span-2 min-w-0 md:col-start-2 md:row-start-1">
-				{dayNotes.map((note, index) => {
+				{dayEntries.map((entry, index) => {
 					const first = dayIndex === 0 && index === 0;
-					const dayEnd = index === dayNotes.length - 1;
+					const dayEnd = index === dayEntries.length - 1;
 					const last = dayEnd && dayIndex === days.length - 1;
 					return (
 						<div
 							className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-2 md:gap-x-4"
-							key={note.id}
+							key={journalEntryKey(entry)}
 						>
 							<div
 								aria-hidden="true"
@@ -231,7 +266,7 @@ function JournalTimeline({
 								<span
 									className={cn(
 										"absolute inset-s-1/2 top-5.5 size-3.5 -translate-x-1/2 rounded-full border-3 border-background",
-										note.type === "pitfall"
+										entry.kind === "note" && entry.note.type === "pitfall"
 											? "bg-destructive"
 											: "bg-decoration",
 									)}
@@ -243,7 +278,15 @@ function JournalTimeline({
 									!last && (dayEnd ? "pb-5 md:pb-11" : "pb-3.5"),
 								)}
 							>
-								<JournalCard note={note} catalog={catalog} search={search} />
+								{entry.kind === "progress" ? (
+									<JournalProgressCard progress={entry.progress} />
+								) : (
+									<JournalCard
+										note={entry.note}
+										catalog={catalog}
+										search={search}
+									/>
+								)}
 							</div>
 						</div>
 					);
@@ -335,5 +378,29 @@ function JournalCard({
 				) : null}
 			</Card>
 		</article>
+	);
+}
+
+/** 进展来自后台同步的快照；同步未就绪时说明时间线可能不全。 */
+function progressHealthText(health: JournalProgressHealth | null): string | null {
+	if (!health || health.state === "ready") return null;
+	if (health.state === "unconfigured") return "还没有公开项目绑定仓库。";
+	if (health.state === "syncing") return "仓库进展正在首次同步，稍后会补全。";
+	return "仓库进展暂时没有同步到最新，最近几天可能不全。";
+}
+
+function ProgressHealthNote({
+	health,
+	showUnconfigured,
+}: {
+	health: JournalProgressHealth | null;
+	showUnconfigured: boolean;
+}) {
+	const text = progressHealthText(health);
+	if (!text || (health?.state === "unconfigured" && !showUnconfigured)) return null;
+	return (
+		<p role="status" className="mb-6 text-sm text-muted-foreground">
+			{text}
+		</p>
 	);
 }
