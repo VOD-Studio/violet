@@ -25,7 +25,7 @@ interface EmojiListProps {
 	emptyHint?: string;
 }
 
-const GRID_CLASS = {
+export const GRID_CLASS = {
 	small: "grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10",
 	large: "grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6",
 	text: "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5",

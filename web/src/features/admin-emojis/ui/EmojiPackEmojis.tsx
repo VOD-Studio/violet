@@ -6,13 +6,14 @@ import {
 } from "@features/admin-emojis/api/mutations";
 import { useGroupEmojisAdmin } from "@features/admin-emojis/api/queries";
 import type { CreateEmojiRequest, UpdateEmojiRequest } from "@features/admin-emojis/model/types";
-import { Button, ConfirmDialog, iconProps } from "@violet/ui";
+import { Button, ConfirmDialog, iconProps, Skeleton } from "@violet/ui";
+import { cn } from "cn";
 
 import { Upload } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EmojiEditDialog } from "./EmojiEditDialog";
-import { EmojiList } from "./EmojiList";
+import { EmojiList, GRID_CLASS } from "./EmojiList";
 import { EmojiToolbar } from "./EmojiToolbar";
 import { EmojiUploader } from "./EmojiUploader";
 
@@ -45,7 +46,7 @@ export function EmojiPackEmojis({
 	const groupId = group.id;
 	// 组内新建表情默认继承分组的 size（1=小 2=大）
 	const groupSize = group.meta?.size;
-	const { data: emojis = [] } = useGroupEmojisAdmin(groupId);
+	const { data: emojis = [], isPending: loadingEmojis } = useGroupEmojisAdmin(groupId);
 	const createEmoji = useCreateEmoji();
 	const updateEmoji = useUpdateEmoji();
 	const deleteEmoji = useDeleteEmoji();
@@ -215,7 +216,9 @@ export function EmojiPackEmojis({
 		<section aria-label={`${group.name} 的表情`} className="space-y-3">
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<p className="text-sm">
-					<span className="font-medium">{emojis.length} 个表情</span>
+					<span className="font-medium">
+						{loadingEmojis ? (group.emojis?.length ?? 0) : emojis.length} 个表情
+					</span>
 					<span className="ml-2 text-xs text-muted-foreground">{gridNote}</span>
 				</p>
 				{canUpload && !isTextGroup ? (
@@ -254,20 +257,39 @@ export function EmojiPackEmojis({
 				/>
 			) : null}
 
-			<EmojiList
-				emojis={emojis}
-				searchQuery={query}
-				currentPage={currentPage}
-				onPageChange={setCurrentPage}
-				isSelectMode={isSelectMode}
-				selectedIds={selectedIds}
-				onToggleSelect={toggleSelect}
-				onToggleSelectAll={toggleSelectAll}
-				onEdit={canEdit ? startEdit : undefined}
-				onDelete={canDelete ? handleDelete : undefined}
-				density={isTextGroup ? "text" : groupSize === 2 ? "large" : "small"}
-				emptyHint={canUpload && !isTextGroup ? "点上方「上传」添加表情" : undefined}
-			/>
+			{loadingEmojis ? (
+				// 切换表情包时先占住网格的高度，避免内容先塌成空态再撑开导致整页跳动
+				<div
+					role="status"
+					aria-label="正在读取表情"
+					className={cn(
+						"grid gap-3",
+						GRID_CLASS[isTextGroup ? "text" : groupSize === 2 ? "large" : "small"],
+					)}
+				>
+					{Array.from({ length: Math.min(group.emojis?.length || 20, 40) }, (_, i) => (
+						<Skeleton
+							key={i}
+							className={isTextGroup ? "h-10 rounded-lg" : "aspect-square rounded-lg"}
+						/>
+					))}
+				</div>
+			) : (
+				<EmojiList
+					emojis={emojis}
+					searchQuery={query}
+					currentPage={currentPage}
+					onPageChange={setCurrentPage}
+					isSelectMode={isSelectMode}
+					selectedIds={selectedIds}
+					onToggleSelect={toggleSelect}
+					onToggleSelectAll={toggleSelectAll}
+					onEdit={canEdit ? startEdit : undefined}
+					onDelete={canDelete ? handleDelete : undefined}
+					density={isTextGroup ? "text" : groupSize === 2 ? "large" : "small"}
+					emptyHint={canUpload && !isTextGroup ? "点上方「上传」添加表情" : undefined}
+				/>
+			)}
 
 			<EmojiEditDialog
 				open={innerDialog === "edit"}
