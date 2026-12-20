@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	domainapitoken "violet-api/internal/domain/api_token"
+	domainchat "violet-api/internal/domain/chat"
 	domaincomment "violet-api/internal/domain/comment"
 	domainfriendlink "violet-api/internal/domain/friendlink"
 	domainnotification "violet-api/internal/domain/notification"
@@ -764,6 +765,22 @@ func TestPushingSubscriber_TweetLiked_PushesSSEAndBrowser(t *testing.T) {
 	assert.Equal(t, "Alice 赞了你的推文", browser.pushed[0].Title)
 	assert.Equal(t, "/tweets/"+tw.ID().String(), browser.pushed[0].URL)
 	assert.Equal(t, domainnotification.SourceTweetLiked, browser.pushed[0].SourceType)
+}
+
+// 频道点名提及：铃铛与 SSE 照常，浏览器系统通知交给聊天推送，避免一条提及弹两次。
+func TestPushingSubscriber_ChannelMentioned_SkipsBrowserPush(t *testing.T) {
+	store := &fakeStoreCorrect{}
+	notif := &fakeNotifier{}
+	browser := &fakeBrowserPusher{}
+	mentionedID := newID()
+	sub := NewPushingSubscriber(store, stubLookups(), notif, browser, zerolog.Nop())
+
+	event := domainchat.NewChannelMentioned(newID(), newID(), newID(), mentionedID, "大厅", "@站长 来看看")
+	require.NoError(t, sub.Handle(context.Background(), event))
+
+	require.Len(t, store.saved, 1)
+	assert.Equal(t, []domainshared.ID{mentionedID}, notif.pushed)
+	assert.Empty(t, browser.pushed)
 }
 
 // Save 失败时两个推送通道都不触发（fail-safe 一致性）。

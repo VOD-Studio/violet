@@ -163,7 +163,6 @@ func TestNotificationURL(t *testing.T) {
 		{"推文被转发", domainnotification.SourceTweetQuoted, map[string]any{"tweet_id": tweetID}, "/tweets/" + tweetID},
 		{"推文 id 缺失回落时间线", domainnotification.SourceTweetLiked, map[string]any{}, "/tweets"},
 		{"聊天邀请", domainnotification.SourceChatRoomInvited, map[string]any{"conversation_id": "c1"}, "/chat?c=c1"},
-		{"频道提及", domainnotification.SourceChatChannelMentioned, map[string]any{"conversation_id": "c2"}, "/chat?c=c2"},
 		{"其他来源回落首页", domainnotification.SourceUserRegistered, map[string]any{}, "/"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
