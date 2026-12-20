@@ -3,6 +3,7 @@ package friendlink
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -29,6 +30,7 @@ type fakeRepo struct {
 	deleted      []shared.ID
 
 	gotStatus    string
+	gotSite      string
 	gotPage      int
 	gotLimit     int
 	gotQuotaIP   string
@@ -63,7 +65,7 @@ func (f *fakeRepo) FindApprovedPage(_ context.Context, _ string, q shared.PageQu
 }
 
 func (f *fakeRepo) FindPage(_ context.Context, filter domain.ListFilter, q shared.PageQuery) (shared.PageResult[*domain.FriendLink], error) {
-	f.gotStatus, f.gotPage, f.gotLimit = filter.Status, q.Page, q.Limit
+	f.gotStatus, f.gotSite, f.gotPage, f.gotLimit = filter.Status, filter.SiteStatus, q.Page, q.Limit
 	return shared.NewPageResult(q, f.byStatus, f.statusTotal), nil
 }
 
@@ -508,7 +510,7 @@ func TestListByStatus(t *testing.T) {
 		repo := &fakeRepo{byStatus: []*domain.FriendLink{entity}, statusTotal: 7}
 		svc := newService(repo, &fakeCodeStore{}, &fakeEmailSender{}, appshared.NoopEventBus{})
 
-		dtos, total, err := svc.ListByStatus(context.Background(), "pending", 2, 20)
+		dtos, total, err := svc.ListByStatus(context.Background(), "pending", "", 2, 20)
 		require.NoError(t, err)
 		assert.Equal(t, int64(7), total)
 		require.Len(t, dtos, 1)
@@ -524,16 +526,52 @@ func TestListByStatus(t *testing.T) {
 	t.Run("空串状态 = 全部", func(t *testing.T) {
 		repo := &fakeRepo{}
 		svc := newService(repo, &fakeCodeStore{}, &fakeEmailSender{}, appshared.NoopEventBus{})
-		_, _, err := svc.ListByStatus(context.Background(), "", 1, 20)
+		_, _, err := svc.ListByStatus(context.Background(), "", "", 1, 20)
 		require.NoError(t, err)
 		assert.Equal(t, "", repo.gotStatus)
 	})
 
 	t.Run("非法状态筛选拒绝", func(t *testing.T) {
 		svc := newService(&fakeRepo{}, &fakeCodeStore{}, &fakeEmailSender{}, appshared.NoopEventBus{})
-		_, _, err := svc.ListByStatus(context.Background(), "deleted", 1, 20)
+		_, _, err := svc.ListByStatus(context.Background(), "deleted", "", 1, 20)
 		require.Error(t, err)
 	})
+
+	t.Run("失联视图透传首页可达性", func(t *testing.T) {
+		repo := &fakeRepo{}
+		svc := newService(repo, &fakeCodeStore{}, &fakeEmailSender{}, appshared.NoopEventBus{})
+		_, _, err := svc.ListByStatus(context.Background(), domain.StatusApproved, domain.SiteDown, 1, 20)
+		require.NoError(t, err)
+		assert.Equal(t, domain.StatusApproved, repo.gotStatus)
+		assert.Equal(t, domain.SiteDown, repo.gotSite)
+
+		_, _, err = svc.ListByStatus(context.Background(), "", "rss_error", 1, 20)
+		require.Error(t, err, "只接受首页可达性取值")
+	})
+}
+
+type fakeProbeScheduler struct {
+	calledAt time.Time
+	count    int64
+}
+
+func (f *fakeProbeScheduler) ScheduleAllApproved(_ context.Context, now time.Time) (int64, error) {
+	f.calledAt = now
+	return f.count, nil
+}
+
+// TestScheduleProbeAll 全部检测只安排刷新任务，未配置时明确报错。
+func TestScheduleProbeAll(t *testing.T) {
+	svc := newService(&fakeRepo{}, &fakeCodeStore{}, &fakeEmailSender{}, appshared.NoopEventBus{})
+	_, err := svc.ScheduleProbeAll(context.Background())
+	require.Error(t, err)
+
+	probes := &fakeProbeScheduler{count: 5}
+	svc.WithProbeScheduler(probes)
+	n, err := svc.ScheduleProbeAll(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, int64(5), n)
+	assert.WithinDuration(t, time.Now().UTC(), probes.calledAt, time.Minute)
 }
 
 // TestCountPending 待审核计数透传（后台菜单角标）。

@@ -104,3 +104,37 @@ func TestFriendLinkRSSApplicationApprovalAndControlledRefresh(t *testing.T) {
 	require.Equal(t, "https://applicant.example/article", items[0].LatestURL)
 	require.Equal(t, domain.FeedOK, items[0].FeedStatus)
 }
+
+func TestFriendLinkDownViewAndScheduleAllApproved(t *testing.T) {
+	db := setupTestDB(t)
+	require.NoError(t, db.AutoMigrate(&model.FriendLink{}))
+	ctx := t.Context()
+	repo := NewFriendLinkRepository(db)
+	now := time.Date(2026, 12, 19, 8, 0, 0, 0, time.UTC)
+	later := now.Add(time.Hour)
+	rows := []model.FriendLink{
+		{ID: uuid.New(), Name: "up", URL: "https://up.example", Status: domain.StatusApproved, SiteStatus: domain.SiteUp, FeedStatus: domain.FeedError, NextRefreshAt: later},
+		{ID: uuid.New(), Name: "down", URL: "https://down.example", Status: domain.StatusApproved, SiteStatus: domain.SiteDown, NextRefreshAt: later},
+		{ID: uuid.New(), Name: "unchecked", URL: "https://new.example", Status: domain.StatusApproved, SiteStatus: domain.SiteUnchecked, NextRefreshAt: later},
+		{ID: uuid.New(), Name: "disabled-down", URL: "https://off.example", Status: domain.StatusDisabled, SiteStatus: domain.SiteDown, NextRefreshAt: later},
+	}
+	for i := range rows {
+		require.NoError(t, db.Create(&rows[i]).Error)
+	}
+
+	down, err := repo.FindPage(ctx, domain.ListFilter{Status: domain.StatusApproved, SiteStatus: domain.SiteDown}, shared.PageQuery{Page: 1, Limit: 20})
+	require.NoError(t, err)
+	require.EqualValues(t, 1, down.Total, "失联只看已收录且首页不可达；RSS 出错不算")
+	require.Equal(t, "down", down.Items[0].Name())
+
+	claimed, err := repo.ClaimRefreshBatch(ctx, now, 24)
+	require.NoError(t, err)
+	require.Empty(t, claimed, "未到期的站点不被领取")
+
+	n, err := repo.ScheduleAllApproved(ctx, now)
+	require.NoError(t, err)
+	require.EqualValues(t, 3, n)
+	claimed, err = repo.ClaimRefreshBatch(ctx, now, 24)
+	require.NoError(t, err)
+	require.Len(t, claimed, 3, "安排后下一轮会领取全部已收录站点，下柜的不检测")
+}

@@ -309,6 +309,7 @@ func NewAdminRouter(d *Deps) chi.Router {
 		r.Group(func(r chi.Router) {
 			r.Use(middleware.RequirePermission(perm, "friendlink:manage"))
 			r.Post("/", friendLinkH.CreateManual)
+			r.Post("/probe", friendLinkH.ProbeAll)
 			r.Patch("/{id}", friendLinkH.Update)
 			r.Post("/{id}/approve", friendLinkH.Approve)
 			r.Post("/{id}/reject", friendLinkH.Reject)
