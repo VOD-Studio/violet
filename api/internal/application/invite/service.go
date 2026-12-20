@@ -225,13 +225,28 @@ func (s *Service) Redeem(ctx context.Context, inviteID, userID shared.ID) (user.
 }
 
 // Release 撤回某账号的核销（第三方首次登录建号后续步骤失败时回滚），让同一邀请可以重试。
+// 真正撤回了一次时记一条审计，与此前的「通过邀请链接注册」对应，审计里不会只剩一次成功核销。
 func (s *Service) Release(ctx context.Context, inviteID, userID shared.ID) error {
-	return s.repo.Release(ctx, inviteID, userID)
+	released, err := s.repo.Release(ctx, inviteID, userID)
+	if err != nil {
+		return err
+	}
+	if released {
+		s.publish(ctx, domaininvite.NewInviteRedemptionReleased(inviteID, userID))
+	}
+	return nil
 }
 
 // ReleaseByUser 撤回某账号名下的核销，用于待验证注册改为不带邀请后清掉此前已用掉的那次。
 func (s *Service) ReleaseByUser(ctx context.Context, userID shared.ID) error {
-	return s.repo.ReleaseByUser(ctx, userID)
+	inv, err := s.repo.ReleaseByUser(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if inv != nil {
+		s.publish(ctx, domaininvite.NewInviteRedemptionReleased(inv.ID, userID))
+	}
+	return nil
 }
 
 func (s *Service) publish(ctx context.Context, ev shared.DomainEvent) {

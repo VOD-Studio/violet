@@ -72,13 +72,19 @@ func (m *memRepo) Redeem(_ context.Context, id, userID shared.ID, now time.Time)
 	m.redeemedBy[userID.String()] = true
 	return inv, true, nil
 }
-func (m *memRepo) ReleaseByUser(context.Context, shared.ID) error { return nil }
+func (m *memRepo) ReleaseByUser(context.Context, shared.ID) (*domaininvite.Invite, error) {
+	return nil, nil
+}
 
-func (m *memRepo) Release(_ context.Context, id, _ shared.ID) error {
+func (m *memRepo) Release(_ context.Context, id, userID shared.ID) (bool, error) {
+	if !m.redeemedBy[userID.String()] {
+		return false, nil
+	}
+	delete(m.redeemedBy, userID.String())
 	if inv := m.byID[id.String()]; inv != nil && inv.UsedCount > 0 {
 		inv.UsedCount--
 	}
-	return nil
+	return true, nil
 }
 
 type fixedSettings struct{ inviteOnly bool }
@@ -173,4 +179,25 @@ func TestRedeemRetryPublishesOnce(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 1, redeemed, "重试不重复写核销审计")
+}
+
+func TestReleasePublishesRollbackAudit(t *testing.T) {
+	repo, bus := newMemRepo(), &captureBus{}
+	svc := NewService(repo, fixedSettings{inviteOnly: true}, bus)
+	created, err := svc.Create(operatorCtx(), CreateInput{Role: "author"})
+	require.NoError(t, err)
+	id := shared.MustParseID(created.ID)
+	account := shared.NewID()
+
+	_, err = svc.Redeem(context.Background(), id, account)
+	require.NoError(t, err)
+	require.NoError(t, svc.Release(context.Background(), id, account))
+	require.NoError(t, svc.Release(context.Background(), id, account), "重复撤回不报错")
+
+	kinds := make([]string, 0, len(bus.events))
+	for _, ev := range bus.events {
+		kinds = append(kinds, ev.EventName())
+	}
+	assert.Equal(t, []string{"invite.created", "invite.redeemed", "invite.redemption_released"}, kinds,
+		"撤回时补一条审计，重复撤回不再记")
 }
