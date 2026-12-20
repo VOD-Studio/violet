@@ -49,7 +49,7 @@ func notificationURL(sourceType domainnotification.SourceType, payload map[strin
 			return "/tweets/" + id
 		}
 		return "/tweets"
-	case domainnotification.SourceChatRoomInvited:
+	case domainnotification.SourceChatRoomInvited, domainnotification.SourceChatChannelMentioned:
 		if id, ok := payload["conversation_id"].(string); ok && id != "" {
 			return "/chat?c=" + id
 		}

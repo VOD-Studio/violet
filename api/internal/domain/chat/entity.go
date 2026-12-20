@@ -102,6 +102,33 @@ func NewRoomInvited(conversationID, inviterID, inviteeID shared.ID, title string
 	return RoomInvited{BaseEvent: shared.NewBaseEvent("chat.room.invited", conversationID), InviterID: inviterID, InviteeID: inviteeID, Title: title}
 }
 
+// ChannelMentioned 频道消息里点名提及某人的事实（频道消息只有被提及才进全站通知铃铛）。
+type ChannelMentioned struct {
+	shared.BaseEvent
+	// MessageID 提及所在的消息 ID。
+	MessageID shared.ID
+	// SenderID 发消息的用户 ID。
+	SenderID shared.ID
+	// MentionedID 被提及的用户 ID。
+	MentionedID shared.ID
+	// Title 频道名称快照。
+	Title string
+	// Preview 消息预览（提及已还原为可读名字）。
+	Preview string
+}
+
+// NewChannelMentioned 创建频道提及事件。
+func NewChannelMentioned(conversationID, messageID, senderID, mentionedID shared.ID, title, preview string) ChannelMentioned {
+	return ChannelMentioned{
+		BaseEvent:   shared.NewBaseEvent("chat.channel.mentioned", conversationID),
+		MessageID:   messageID,
+		SenderID:    senderID,
+		MentionedID: mentionedID,
+		Title:       title,
+		Preview:     preview,
+	}
+}
+
 const (
 	// MaxRoomTitleLength 房间名称最大字符数。
 	MaxRoomTitleLength = 80
