@@ -22,6 +22,18 @@ type ListFilter struct {
 	AuthorID *shared.ID
 	// Status 取 StatusDraft 或 StatusPublished；空串表示全部状态。
 	Status string
+	// Type 只读该类型的手记；空串表示全部类型。
+	Type Type
+}
+
+// TypeCounts 管理列表按手写类型计数；遵循作者与状态筛选，不受类型筛选影响。
+// 仓库进展不是手写类型，不在此计数。
+type TypeCounts struct {
+	All          int64 `json:"all"`
+	Unclassified int64 `json:"unclassified"`
+	Pitfall      int64 `json:"pitfall"`
+	Idea         int64 `json:"idea"`
+	Excerpt      int64 `json:"excerpt"`
 }
 
 // Repository 笔记聚合持久化接口。
@@ -36,6 +48,8 @@ type Repository interface {
 	Delete(ctx context.Context, id shared.ID) error
 	// FindPage 按筛选条件分页读取管理列表，created_at、id 倒序。
 	FindPage(ctx context.Context, filter ListFilter, q shared.PageQuery) (shared.PageResult[*Note], error)
+	// CountByType 按手写类型计数，忽略 filter.Type。
+	CountByType(ctx context.Context, filter ListFilter) (TypeCounts, error)
 	// FindPublishedPage 按 published_at、id 倒序读取公开笔记。
 	FindPublishedPage(ctx context.Context, cursor *PublishedCursor, filter BrowseFilter, limit int) ([]PublishedNote, error)
 	// FindPublishedByID 只返回该 ID 的已发布笔记；草稿按不存在处理。

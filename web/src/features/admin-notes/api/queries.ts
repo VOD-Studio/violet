@@ -2,7 +2,9 @@ import type {
 	AdminNote,
 	AdminNoteListQuery,
 	AdminNoteSummary,
+	AdminNoteTypeCounts,
 	NotePostDraft,
+	NoteStatus,
 } from "@features/admin-notes/model/types";
 import { apiGet, apiGetPaged } from "@shared/api/request";
 import type { PagedResponse } from "@shared/api/types";
@@ -21,6 +23,15 @@ export function useAdminNotes(query: AdminNoteListQuery = {}) {
 	return useQuery({
 		queryKey: adminNoteKeys.list(query),
 		queryFn: () => fetchAdminNotes(query),
+	});
+}
+
+/** 各手写类型数量；status 与列表的状态筛选一致。 */
+export function useAdminNoteCounts(status?: NoteStatus) {
+	return useQuery({
+		queryKey: adminNoteKeys.counts(status ?? ""),
+		queryFn: ({ signal }) =>
+			apiGet<AdminNoteTypeCounts>("/admin/notes/counts", { params: { status }, signal }),
 	});
 }
 

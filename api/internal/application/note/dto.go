@@ -27,7 +27,7 @@ type NoteDTO struct {
 	Journal     JournalDTO `json:"journal"`
 }
 
-// NoteSummaryDTO 后台笔记列表项，不含正文。
+// NoteSummaryDTO 后台笔记列表项，不含完整正文。
 type NoteSummaryDTO struct {
 	ID          string   `json:"id"`
 	AuthorID    string   `json:"author_id"`
@@ -37,6 +37,10 @@ type NoteSummaryDTO struct {
 	CreatedAt   string   `json:"created_at"`
 	UpdatedAt   string   `json:"updated_at"`
 	PublishedAt *string  `json:"published_at"`
+	// Excerpt 正文去掉 Markdown 标记后的开头，最多 80 字；用于清单第二行摘要。
+	Excerpt string `json:"excerpt"`
+	// Journal 类型、关联项目与踩坑记录（含是否已解决）。
+	Journal JournalDTO `json:"journal"`
 }
 
 // PublicNoteDTO 公开笔记投影（阅读端）。
@@ -108,8 +112,10 @@ type ListQuery struct {
 	Author string
 	// Status 取 draft 或 published；空串表示全部状态。
 	Status string
-	Page   int
-	Limit  int
+	// Type 手写类型；空串表示全部类型。
+	Type  string
+	Page  int
+	Limit int
 }
 
 // BrowseQuery 公开手记的复合游标与可组合筛选。
@@ -147,6 +153,8 @@ func toSummaryDTO(n *domainnote.Note) NoteSummaryDTO {
 		CreatedAt:   formatTime(n.CreatedAt()),
 		UpdatedAt:   formatTime(n.UpdatedAt()),
 		PublishedAt: formatTimePtr(n.PublishedAt()),
+		Excerpt:     summaryExcerpt(n.ContentMD(), summaryExcerptRunes),
+		Journal:     toJournalDTO(n.Journal()),
 	}
 }
 

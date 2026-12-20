@@ -50,6 +50,41 @@ export function usePublishNote(id: string) {
 	});
 }
 
+/** 快记结果；发布失败时草稿已经保存，publishError 说明原因。 */
+export interface QuickNoteResult {
+	note: AdminNote;
+	publishError?: string;
+}
+
+/**
+ * 快记：在清单上方直接创建，publish 为 true 时随后发布。
+ * 发布失败不回滚草稿，调用方据 publishError 提示而不重复创建。
+ */
+export function useQuickNote() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: async ({
+			request,
+			publish,
+		}: {
+			request: NoteSaveRequest;
+			publish: boolean;
+		}): Promise<QuickNoteResult> => {
+			const draft = await apiPost<AdminNote>("/admin/notes", request);
+			if (!publish) return { note: draft };
+			try {
+				return { note: await apiPost<AdminNote>(`/admin/notes/${draft.id}/publish`) };
+			} catch (err) {
+				return {
+					note: draft,
+					publishError: err instanceof Error ? err.message : "发布失败",
+				};
+			}
+		},
+		onSuccess: (result) => invalidateNoteCaches(queryClient, result.note),
+	});
+}
+
 /** 物理删除笔记（note_tags 级联）。 */
 export function useDeleteNote(id: string) {
 	const queryClient = useQueryClient();

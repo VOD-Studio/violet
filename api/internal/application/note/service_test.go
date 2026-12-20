@@ -69,10 +69,34 @@ func (u fakePublicationUnitOfWork) Do(ctx context.Context, fn func(PublicationTr
 	return fn(fakePublicationTransaction(u))
 }
 
+func (f *fakeNoteRepo) CountByType(_ context.Context, filter domainnote.ListFilter) (domainnote.TypeCounts, error) {
+	var counts domainnote.TypeCounts
+	for _, n := range f.notes {
+		if filter.Status != "" && n.Status() != filter.Status {
+			continue
+		}
+		counts.All++
+		switch n.Journal().Type {
+		case domainnote.TypeUnclassified:
+			counts.Unclassified++
+		case domainnote.TypePitfall:
+			counts.Pitfall++
+		case domainnote.TypeIdea:
+			counts.Idea++
+		case domainnote.TypeExcerpt:
+			counts.Excerpt++
+		}
+	}
+	return counts, nil
+}
+
 func (f *fakeNoteRepo) FindPage(_ context.Context, filter domainnote.ListFilter, q shared.PageQuery) (shared.PageResult[*domainnote.Note], error) {
 	items := make([]*domainnote.Note, 0)
 	for _, n := range f.notes {
 		if filter.Status != "" && n.Status() != filter.Status {
+			continue
+		}
+		if filter.Type != "" && n.Journal().Type != filter.Type {
 			continue
 		}
 		items = append(items, n)
@@ -294,6 +318,42 @@ func TestList_StatusFilter(t *testing.T) {
 	require.NoError(t, err)
 	assert.EqualValues(t, 2, totalAll)
 	assert.Len(t, all, 2)
+}
+
+func TestList_TypeFilterExcerptAndCounts(t *testing.T) {
+	svc, _ := newService(t)
+	author := seedAuthor(t)
+	pitfall, err := svc.Create(context.Background(), CreateInput{
+		UserID:    author,
+		ContentMD: "## 现象\n\n```go\nfmt.Println()\n```\n\n**连接池** 在 [高峰](https://x.test) 被打满",
+		Journal:   &JournalDTO{Type: domainnote.TypePitfall, Pitfall: &PitfallDTO{Resolved: true}},
+	})
+	require.NoError(t, err)
+	_, err = svc.Create(context.Background(), CreateInput{UserID: author, ContentMD: "随手一记"})
+	require.NoError(t, err)
+
+	items, total, err := svc.List(context.Background(), ListQuery{Type: "pitfall"})
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, total)
+	require.Len(t, items, 1)
+	assert.Equal(t, pitfall.ID, items[0].ID)
+	assert.Equal(t, "现象 连接池 在 高峰 被打满", items[0].Excerpt, "去掉标题、代码块、加粗与链接标记")
+	assert.Equal(t, domainnote.TypePitfall, items[0].Journal.Type)
+	require.NotNil(t, items[0].Journal.Pitfall)
+	assert.True(t, items[0].Journal.Pitfall.Resolved)
+
+	_, _, err = svc.List(context.Background(), ListQuery{Type: "progress"})
+	require.Error(t, err, "仓库进展不是手写类型")
+
+	counts, err := svc.CountByType(context.Background(), ListQuery{Type: "pitfall"})
+	require.NoError(t, err)
+	assert.Equal(t, domainnote.TypeCounts{All: 2, Unclassified: 1, Pitfall: 1}, counts, "计数不受类型筛选影响")
+}
+
+func TestSummaryExcerpt_TruncatesByRune(t *testing.T) {
+	assert.Equal(t, "一二三…", summaryExcerpt("一二三四五", 3))
+	assert.Equal(t, "一二三", summaryExcerpt("> 一二三", 3))
+	assert.Empty(t, summaryExcerpt("![图](a.png)", 10))
 }
 
 func mustID(t *testing.T, s string) shared.ID {

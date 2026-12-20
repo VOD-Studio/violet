@@ -140,14 +140,17 @@ export function NoteJournalFields({ value, onChange, publishedAt }: NoteJournalF
 	);
 }
 
-/** 关联项目下方的说明：手记会自动关联该项目发布当天的提交。 */
-function linkedCommitsHint(
+/**
+ * 关联项目下方的说明：公开页会附上该项目当天的提交，只按项目与日期并排展示，
+ * 不表示这些提交属于这条手记。
+ */
+export function linkedCommitsHint(
 	projectId: string | null,
 	day: { commit_count: number } | null | undefined,
 	published: boolean,
 ): string | undefined {
 	if (!projectId || day === undefined) return undefined;
 	const when = published ? "发布当天" : "今天";
-	if (!day || day.commit_count === 0) return `${when}还没有提交，之后的提交也会关联进来`;
-	return `${published ? "已关联" : "会自动关联"}${when}的 ${day.commit_count} 次提交`;
+	if (!day || day.commit_count === 0) return `${when}还没有提交，之后的提交也会附在公开页上`;
+	return `公开页${published ? "附上了" : "会附上"}项目${when}的 ${day.commit_count} 次提交`;
 }

@@ -439,7 +439,7 @@ func TestNotePaths(t *testing.T) {
 	spec, _ := Spec()
 	for _, p := range []string{
 		"/notes", "/notes/{id}",
-		"/admin/notes", "/admin/notes/{id}", "/admin/notes/{id}/publish",
+		"/admin/notes", "/admin/notes/counts", "/admin/notes/{id}", "/admin/notes/{id}/publish",
 	} {
 		require.NotNil(t, spec.Paths.Find(p), "missing note path %s", p)
 	}
