@@ -10,6 +10,7 @@ import (
 
 	"violet-api/internal/domain/shared"
 	"violet-api/internal/domain/user"
+	"violet-api/internal/middleware"
 )
 
 type profileUsers struct {
@@ -26,15 +27,18 @@ func (r profileUsers) FindByUsername(_ context.Context, name user.Username) (*us
 }
 
 type profileReader struct {
-	rows     []Activity
-	position Position
-	limit    int
+	rows          []Activity
+	position      Position
+	limit         int
+	includeHidden []bool
 }
 
-func (r *profileReader) Summary(context.Context, shared.ID, time.Time, time.Time) (Stats, []Day, error) {
+func (r *profileReader) Summary(_ context.Context, _ shared.ID, _, _ time.Time, includeHidden bool) (Stats, []Day, error) {
+	r.includeHidden = append(r.includeHidden, includeHidden)
 	return Stats{Tweets: 27, ReceivedLikes: 31}, []Day{{Date: "2026-05-18", Count: 2}, {Date: "2026-11-18", Count: 1}}, nil
 }
-func (r *profileReader) Activities(_ context.Context, _ shared.ID, _ string, position Position, limit int) ([]Activity, error) {
+func (r *profileReader) Activities(_ context.Context, _ shared.ID, _ string, position Position, limit int, includeHidden bool) ([]Activity, error) {
+	r.includeHidden = append(r.includeHidden, includeHidden)
 	r.position, r.limit = position, limit
 	return r.rows, nil
 }
@@ -103,4 +107,22 @@ func TestProfileCalendarClampsEndOfMonth(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "2026-02-28", profile.Activity.StartDate)
 	assert.Equal(t, "2026-08-31", profile.Activity.EndDate)
+}
+
+func TestProfileIncludesHiddenTweetsOnlyForOwner(t *testing.T) {
+	u := testProfileUser(t, "alice")
+	reader := &profileReader{}
+	svc := NewService(profileUsers{users: map[string]*user.User{"alice": u}}, reader)
+
+	_, err := svc.Get(context.Background(), "alice")
+	require.NoError(t, err)
+	_, _, err = svc.List(context.WithValue(context.Background(), middleware.UserIDKey, shared.NewID().String()), "alice", "", "", 20)
+	require.NoError(t, err)
+	ownerCtx := context.WithValue(context.Background(), middleware.UserIDKey, u.GetID().String())
+	_, err = svc.Get(ownerCtx, "alice")
+	require.NoError(t, err)
+	_, _, err = svc.List(ownerCtx, "alice", "", "", 20)
+	require.NoError(t, err)
+
+	assert.Equal(t, []bool{false, false, true, true}, reader.includeHidden, "只有作者本人看自己的主页时带上隐藏的推文")
 }
