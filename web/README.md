@@ -180,6 +180,7 @@ SSR 通过 `/auth/session` 只读探活，不续期、不写 Cookie。客户端�
 | 人设与聊天 Bot 后台 | `features/admin-ai`（`/admin/personas` 与 `/admin/chat-bots` 共用的人设档案、Bot 两个页签），接口复用 `persona-editor` 与 `admin-bots` |
 | 管理后台 | `features/admin-*`（含内容风控 `admin-moderation`），公共后台布局与表格在 `admin-layout` / `admin-shared` |
 | 成员与权限 | `/admin/users` 与 `/admin/roles` 共用 `features/admin-users/ui/PeopleTabs` 页签；用户格列出登录方式（来自 `login_methods`），不展示没有数据来源的最近活跃；角色页有「授权对照」只读矩阵（`features/admin-roles/ui/RolePermissionMatrix`），权限定义在 `/admin/permissions` |
+| 后台推文 | `features/admin-tweets`（`/admin/tweets`）按全部、我的、读者的（含 Bot）、已隐藏、含外站转发分组；外站转发分列本站转发者与 X 原作者，互动只算本站。作者可删自己的推文，删他人推文与下架共享原文需 `tweet:delete-any` |
 | 运行策略与代码执行 | `entities/runtime-policy`、`entities/code-runner`、`features/admin-settings` |
 | 公开站点身份模型与查询 | `entities/site-identity` |
 | 首页与阅读页组合 | `widgets/` |

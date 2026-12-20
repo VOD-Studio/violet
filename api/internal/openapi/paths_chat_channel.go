@@ -29,7 +29,7 @@ func registerChatChannelPaths(t *openapi3.T) {
 	secure := securityCookie()
 	channelID := pathStrParam("channelId", "频道 ID")
 	get(t, "/chat/channels", &openapi3.Operation{
-		Tags: []string{"聊天"}, Summary: "频道目录", Description: "列出全部未归档的公开频道及查看者的加入状态。", Security: secure,
+		Tags: []string{"聊天"}, Summary: "频道目录", Description: "列出全部未归档的公开频道及查看者的加入状态；查看者已加入的归档频道也会列出（archived_at 非空），供成员回看历史。", Security: secure,
 		Responses: responses(200, dataArrayResponse("ChatChannelDTO", "频道列表", 200, false)),
 	})
 	get(t, "/chat/channels/{channelId}", &openapi3.Operation{

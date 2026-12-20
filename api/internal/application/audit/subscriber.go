@@ -434,6 +434,15 @@ func (s *Subscriber) mapEvent(ctx context.Context, event shared.DomainEvent) (do
 			OccurredAt: e.OccurredAt(),
 		}, true
 
+	case domaininvite.InviteRedemptionReleased:
+		return domainaudit.AuditEvent{
+			EventID: e.EventID(), Action: domainaudit.ActionUpdate, Actor: actor,
+			Resource:   domainaudit.ResourceRef{Type: "invite", ID: e.AggregateID().String()},
+			Summary:    "撤回邀请注册",
+			Metadata:   map[string]any{"user_id": e.UserID.String()},
+			OccurredAt: e.OccurredAt(),
+		}, true
+
 	case domaintweet.TweetCreated:
 		return domainaudit.AuditEvent{
 			EventID:    e.EventID(),

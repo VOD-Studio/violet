@@ -18,6 +18,7 @@ type InviteGate interface {
 	Admit(ctx context.Context, token string) (*shared.ID, error)
 	Redeem(ctx context.Context, inviteID, userID shared.ID) (user.Role, error)
 	Release(ctx context.Context, inviteID, userID shared.ID) error
+	ReleaseByUser(ctx context.Context, userID shared.ID) error
 }
 
 // pendingInviteStore 邮箱注册在验证前记下所持邀请（UserRepository 实现）。

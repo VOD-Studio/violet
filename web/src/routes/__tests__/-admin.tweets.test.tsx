@@ -10,6 +10,9 @@ let mockTweets: Tweet[] = [];
 const pinMutate = vi.fn();
 const hideMutate = vi.fn();
 const deleteMutate = vi.fn();
+const deleteOwnMutate = vi.fn();
+const withdrawMutate = vi.fn();
+let denied = new Set<string>();
 
 vi.mock("@tanstack/react-router", () => ({
 	createFileRoute: () => (options: Record<string, unknown>) => ({ options }),
@@ -37,10 +40,14 @@ vi.mock("@features/admin-tweets/api/queries", () => ({
 	usePinTweet: () => ({ mutate: pinMutate, isPending: false }),
 	useSetTweetsHidden: () => ({ mutate: hideMutate, isPending: false }),
 	useDeleteTweets: () => ({ mutate: deleteMutate, isPending: false }),
+	useDeleteOwnTweet: () => ({ mutate: deleteOwnMutate, isPending: false }),
+	useWithdrawExternalTweet: () => ({ mutate: withdrawMutate, isPending: false }),
 }));
 
 vi.mock("@features/auth/api/queries", () => ({ useMe: () => ({ data: { id: "me" } }) }));
-vi.mock("@features/auth/hooks/usePermissions", () => ({ useHasPermission: () => true }));
+vi.mock("@features/auth/hooks/usePermissions", () => ({
+	useHasPermission: (code: string) => !denied.has(code),
+}));
 vi.mock("@features/tweets/ui/TweetComposer", () => ({
 	TweetComposer: () => <form aria-label="发布推文" />,
 }));
@@ -72,6 +79,9 @@ describe("/admin/tweets 推文管理", () => {
 		pinMutate.mockReset();
 		hideMutate.mockReset();
 		deleteMutate.mockReset();
+		deleteOwnMutate.mockReset();
+		withdrawMutate.mockReset();
+		denied = new Set();
 		mockTweets = [
 			tweet({ id: "mine", pinned: true }),
 			tweet({
@@ -123,5 +133,67 @@ describe("/admin/tweets 推文管理", () => {
 			{ ids: ["gone"], hidden: false },
 			expect.anything(),
 		);
+	});
+
+	it("外站转发分清本站转发者与 X 原作者，可下架共享原文", async () => {
+		const user = userEvent.setup();
+		mockTweets = [
+			tweet({
+				id: "share",
+				author: { id: "reader", username: "lin", avatar_url: "" },
+				content: "这条说得好",
+				like_count: 3,
+				comment_count: 1,
+				external_tweet: {
+					id: "ext-1",
+					source_id: "1800000000000000000",
+					canonical_url: "https://x.com/jack/status/1800000000000000000",
+					snapshot_version: "v1",
+					availability: "available",
+					snapshot: {
+						author: { id: "x1", name: "Jack", handle: "jack", url: "", avatar_url: "" },
+						text: "原文",
+						segments: null,
+						published_at: "2026-12-01T00:00:00Z",
+						completeness: "complete",
+						media: null,
+						warnings: null,
+					},
+				},
+			}),
+		];
+		render(<PageComponent />);
+		expect(screen.getByRole("tab", { name: /含外站转发/ })).toBeTruthy();
+		expect(screen.getByText("lin")).toBeTruthy();
+		expect(screen.getByText("X 原文作者：Jack @jack")).toBeTruthy();
+		expect(screen.getByTitle("本站 3 个赞 · 1 条评论")).toBeTruthy();
+		await user.click(screen.getByRole("button", { name: /更多操作：这条说得好/ }));
+		await user.click(await screen.findByRole("menuitem", { name: "下架共享原文" }));
+		await user.click(await screen.findByRole("button", { name: "下架原文" }));
+		expect(withdrawMutate).toHaveBeenCalledWith({ externalId: "ext-1" }, expect.anything());
+	});
+
+	it("读者的分组注明含 Bot", async () => {
+		const user = userEvent.setup();
+		render(<PageComponent />);
+		await user.click(screen.getByRole("tab", { name: /读者的/ }));
+		expect(
+			screen.getByText("其他账号发的本站推文，含 Bot 发布的，不含外站转发。"),
+		).toBeTruthy();
+	});
+
+	it("没有删除他人推文的权限时，只能删除自己的推文", async () => {
+		const user = userEvent.setup();
+		denied = new Set(["tweet:delete-any"]);
+		render(<PageComponent />);
+		await user.click(screen.getByRole("button", { name: /更多操作：优质外链代发/ }));
+		expect(screen.queryByRole("menuitem", { name: "删除" })).toBeNull();
+		await user.keyboard("{Escape}");
+
+		await user.click(screen.getByRole("button", { name: /更多操作：桂花开了/ }));
+		await user.click(await screen.findByRole("menuitem", { name: "删除" }));
+		await user.click(await screen.findByRole("button", { name: "删除" }));
+		expect(deleteOwnMutate).toHaveBeenCalledWith({ id: "mine" }, expect.anything());
+		expect(deleteMutate).not.toHaveBeenCalled();
 	});
 });

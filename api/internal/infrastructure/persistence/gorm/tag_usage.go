@@ -12,7 +12,7 @@ import (
 
 // tagUsageSelect 把每个标签与三类公开内容的聚合结果左连接。
 // 文章与手记只计已发布内容（文章另排除回收站），与前台按标签筛选的结果一致；
-// 推文按话题文本与标签名小写相等匹配，作者已注销的推文不公开，因此不计。
+// 推文按话题文本与标签名小写相等匹配，作者已注销或被隐藏的推文不公开，因此不计。
 const tagUsageSelect = `
 SELECT tags.id, tags.name, tags.slug,
 	COALESCE(pu.cnt, 0) AS post_count, pu.last_at AS post_last_at,
@@ -38,6 +38,7 @@ LEFT JOIN (
 	FROM tweet_hashtags
 	JOIN tweets ON tweets.id = tweet_hashtags.tweet_id
 	` + publicTweetAuthorJoin + `
+	WHERE tweets.hidden_at IS NULL
 	GROUP BY tweet_hashtags.tag
 ) tu ON tu.tag = LOWER(tags.name)`
 

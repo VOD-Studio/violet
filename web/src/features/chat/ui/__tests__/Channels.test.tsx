@@ -90,6 +90,25 @@ describe("ChannelDirectory", () => {
 		expect(onPreview).not.toHaveBeenCalled();
 	});
 
+	it("已加入的归档频道仍列在已加入里，标明已归档，点开进会话看历史", () => {
+		state.channels = [channel("notice", { joined: true, archived_at: "2026-12-01T00:00:00Z" })];
+		const onSelect = vi.fn();
+		render(
+			<ChannelDirectory
+				joined={[]}
+				currentUserID="me"
+				selectedID={null}
+				previewID={null}
+				onSelect={onSelect}
+				onPreview={vi.fn()}
+			/>,
+		);
+		const row = screen.getByRole("button", { name: /# 公告/ });
+		expect(row.textContent).toContain("已归档");
+		fireEvent.click(row);
+		expect(onSelect).toHaveBeenCalledWith("notice");
+	});
+
 	it("没有公开频道时给出空状态", () => {
 		state.channels = [];
 		render(

@@ -10,7 +10,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"violet-api/internal/application/publicprofile"
+	"violet-api/internal/domain/shared"
 	"violet-api/internal/infrastructure/persistence/gorm/model"
+	"violet-api/internal/middleware"
 )
 
 func TestPublicProfileIntegration_StableMixedCursorAndPrivacy(t *testing.T) {
@@ -134,6 +136,36 @@ func TestPublicProfileIntegration_HidesCommentsOnUnavailableTweets(t *testing.T)
 	assert.Zero(t, profile.Stats.Comments)
 	assert.Equal(t, int64(1), profile.Activity.Total)
 	assert.Contains(t, profile.Activity.Days, publicprofile.Day{Date: at.Format(time.DateOnly), Count: 1})
+}
+
+// 隐藏的推文从访客看到的主页消失，作者本人看自己的主页时仍在动态与计数里。
+func TestPublicProfileIntegration_HiddenTweetVisibleOnlyToOwner(t *testing.T) {
+	db := setupIntegrationDB(t)
+	owner := preseedAuthor(t, db)
+	const username = "hidden_owner"
+	require.NoError(t, db.Model(&model.User{}).Where("id = ?", owner.UUID()).Update("username", username).Error)
+	at := time.Now().UTC().Add(-time.Hour).Truncate(time.Microsecond)
+	hiddenAt := at.Add(time.Minute)
+	tw := model.Tweet{ID: uuid.New(), AuthorID: owner.UUID(), Content: "被隐藏", CreatedAt: at, UpdatedAt: at, HiddenAt: &hiddenAt}
+	require.NoError(t, db.Create(&tw).Error)
+
+	svc := publicprofile.NewService(NewUserRepository(db), NewPublicProfileReader(db))
+	visitor := context.WithValue(context.Background(), middleware.UserIDKey, shared.NewID().String())
+	items, _, err := svc.List(visitor, username, "tweets", "", 10)
+	require.NoError(t, err)
+	assert.Empty(t, items)
+	profile, err := svc.Get(visitor, username)
+	require.NoError(t, err)
+	assert.Zero(t, profile.Stats.Tweets)
+
+	self := context.WithValue(context.Background(), middleware.UserIDKey, owner.String())
+	items, _, err = svc.List(self, username, "tweets", "", 10)
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	assert.Equal(t, tw.ID.String(), items[0].ID)
+	profile, err = svc.Get(self, username)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), profile.Stats.Tweets)
 }
 
 func TestPublicProfileIntegration_PreferenceRoundTrip(t *testing.T) {
