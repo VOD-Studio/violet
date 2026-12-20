@@ -147,7 +147,7 @@ function AdminLayout() {
 						className={
 							overview
 								? "min-w-0 shrink-0 px-4 pt-4 pb-6 md:px-6"
-								: "min-h-0 min-w-0 flex-1 overflow-hidden bg-card"
+								: "min-h-0 min-w-0 flex-1 overflow-y-auto bg-card md:overflow-hidden"
 						}
 					>
 						<Outlet />
