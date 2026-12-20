@@ -370,6 +370,9 @@ func NewAdminRouter(d *Deps) chi.Router {
 		r.Post("/{botId}/regenerate-token", d.ChatBotAdmin.RegenerateToken)
 		// 回显明文凭据：只走 POST，URL 不落日志；每次查看都进操作日志。
 		r.Post("/{botId}/token", d.ChatBotAdmin.RevealToken)
+		if d.Chat != nil {
+			r.Get("/{botId}/commands", d.Chat.AdminBotCommands)
+		}
 	})
 
 	if d.Chat != nil {
