@@ -122,6 +122,25 @@ func (r *NotificationRepository) MarkAllAsRead(ctx context.Context, userID domai
 	return nil
 }
 
+// RedactTweetExcerpts 推文隐藏后，抹掉发给别人的通知里这条推文的正文快照：
+// 以它为对象的通知去掉 object_title，以它为引用推文的通知去掉 quote。作者本人的通知保留。
+func (r *NotificationRepository) RedactTweetExcerpts(ctx context.Context, tweetID, authorID domainshared.ID) error {
+	id := tweetID.String()
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&model.Notification{}).
+			Where("payload->>'tweet_id' = ? AND user_id <> ? AND payload->'object_title' IS NOT NULL", id, authorID.UUID()).
+			Update("payload", gorm.Expr("payload - 'object_title'")).Error; err != nil {
+			return domainshared.Internal("抹掉通知里的推文摘录失败", err)
+		}
+		if err := tx.Model(&model.Notification{}).
+			Where("payload->>'quote_tweet_id' = ? AND user_id <> ? AND payload->'quote' IS NOT NULL", id, authorID.UUID()).
+			Update("payload", gorm.Expr("payload - 'quote'")).Error; err != nil {
+			return domainshared.Internal("抹掉通知里的引用摘录失败", err)
+		}
+		return nil
+	})
+}
+
 // FindAfterID 查某用户在指定 ID 之后的通知（SSE 断连补发用）。
 func (r *NotificationRepository) FindAfterID(ctx context.Context, userID domainshared.ID, afterID domainshared.ID, limit int) ([]*domainnotification.Notification, error) {
 	var pos []model.Notification

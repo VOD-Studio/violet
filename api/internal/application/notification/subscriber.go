@@ -134,6 +134,7 @@ func (s *Subscriber) Handle(ctx context.Context, event domainshared.DomainEvent)
 //
 // 单行构造或写入失败只记日志并跳过该行，不影响同一事件的其他接收者。
 func (s *Subscriber) persist(ctx context.Context, event domainshared.DomainEvent) []*domainnotification.Notification {
+	s.redactHiddenTweet(ctx, event)
 	actions, ok := s.mapEvent(ctx, event)
 	if !ok || len(actions) == 0 {
 		return nil
@@ -158,6 +159,27 @@ func (s *Subscriber) persist(ctx context.Context, event domainshared.DomainEvent
 		saved = append(saved, n)
 	}
 	return saved
+}
+
+// TweetExcerptRedactor 隐藏推文后抹掉已发通知里这条推文的正文快照（仓储可选实现）。
+type TweetExcerptRedactor interface {
+	RedactTweetExcerpts(ctx context.Context, tweetID, authorID domainshared.ID) error
+}
+
+// redactHiddenTweet 推文被隐藏时，已写入别人通知里的推文摘录（对象标题、引用摘要）一并抹掉，
+// 免得隐藏后仍能从通知里读到原文；作者自己的通知不动。恢复显示不回填，快照已不再保留。
+func (s *Subscriber) redactHiddenTweet(ctx context.Context, event domainshared.DomainEvent) {
+	e, ok := event.(domaintweet.TweetModerated)
+	if !ok || e.Action != domaintweet.ActionHide {
+		return
+	}
+	redactor, ok := s.store.(TweetExcerptRedactor)
+	if !ok {
+		return
+	}
+	if err := redactor.RedactTweetExcerpts(ctx, e.AggregateID(), e.AuthorID); err != nil {
+		s.log.Error().Err(err).Str("tweet_id", e.AggregateID().String()).Msg("隐藏推文后抹掉通知摘录失败")
+	}
 }
 
 // notifyAction 一次通知创建动作的中间数据。
