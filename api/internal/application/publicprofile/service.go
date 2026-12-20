@@ -8,6 +8,7 @@ import (
 
 	"violet-api/internal/domain/shared"
 	"violet-api/internal/domain/user"
+	"violet-api/internal/middleware"
 )
 
 // Stats counts currently public content; received likes count tweet likes, not emoji reactions.
@@ -83,8 +84,9 @@ type Position struct {
 }
 
 type Reader interface {
-	Summary(context.Context, shared.ID, time.Time, time.Time) (Stats, []Day, error)
-	Activities(context.Context, shared.ID, string, Position, int) ([]Activity, error)
+	// includeHidden 为 true 时把主人自己被隐藏的推文也算进来（只在主人本人查看时传）。
+	Summary(ctx context.Context, owner shared.ID, start, end time.Time, includeHidden bool) (Stats, []Day, error)
+	Activities(ctx context.Context, owner shared.ID, tab string, position Position, limit int, includeHidden bool) ([]Activity, error)
 }
 
 type Service struct {
@@ -95,6 +97,12 @@ type Service struct {
 
 func NewService(users user.UserRepository, reader Reader) *Service {
 	return &Service{users: users, reader: reader, now: time.Now}
+}
+
+// viewingOwn 登录者在看自己的主页：被隐藏的推文只对作者本人仍然可见，主页动态与计数也照此处理。
+func viewingOwn(ctx context.Context, u *user.User) bool {
+	viewer := middleware.GetUserID(ctx)
+	return viewer != "" && viewer == u.GetID().String()
 }
 
 func (s *Service) find(ctx context.Context, username string) (*user.User, error) {
@@ -114,7 +122,7 @@ func (s *Service) Get(ctx context.Context, username string) (Profile, error) {
 	end := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	startMonth := time.Date(end.Year(), end.Month()-6, 1, 0, 0, 0, 0, time.UTC)
 	start := startMonth.AddDate(0, 0, min(end.Day(), startMonth.AddDate(0, 1, -1).Day())-1)
-	stats, counts, err := s.reader.Summary(ctx, u.GetID(), start, end.AddDate(0, 0, 1))
+	stats, counts, err := s.reader.Summary(ctx, u.GetID(), start, end.AddDate(0, 0, 1), viewingOwn(ctx, u))
 	if err != nil {
 		return Profile{}, err
 	}
@@ -174,7 +182,7 @@ func (s *Service) List(ctx context.Context, username, tab, cursor string, limit 
 			return nil, "", shared.BadRequest("无效的动态游标")
 		}
 	}
-	items, err := s.reader.Activities(ctx, u.GetID(), tab, position, limit+1)
+	items, err := s.reader.Activities(ctx, u.GetID(), tab, position, limit+1, viewingOwn(ctx, u))
 	if err != nil {
 		return nil, "", err
 	}

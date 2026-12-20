@@ -30,10 +30,10 @@ func (r publicUsers) FindByUsername(_ context.Context, name user.Username) (*use
 
 type emptyPublicReader struct{}
 
-func (emptyPublicReader) Summary(context.Context, shared.ID, time.Time, time.Time) (appprofile.Stats, []appprofile.Day, error) {
+func (emptyPublicReader) Summary(context.Context, shared.ID, time.Time, time.Time, bool) (appprofile.Stats, []appprofile.Day, error) {
 	return appprofile.Stats{}, nil, nil
 }
-func (emptyPublicReader) Activities(context.Context, shared.ID, string, appprofile.Position, int) ([]appprofile.Activity, error) {
+func (emptyPublicReader) Activities(context.Context, shared.ID, string, appprofile.Position, int, bool) ([]appprofile.Activity, error) {
 	return []appprofile.Activity{}, nil
 }
 
