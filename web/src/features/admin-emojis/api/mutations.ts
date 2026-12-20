@@ -1,5 +1,5 @@
 import { emojiKeys } from "@features/emojis/api/keys";
-import { apiDelete, apiPatch, apiPost } from "@shared/api/request";
+import { apiDelete, apiPatch, apiPost, apiPut } from "@shared/api/request";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
 	BatchUpdateGroupStatusRequest,
@@ -53,6 +53,19 @@ export const useBatchUpdateGroupStatus = () => {
 	});
 };
 
+/** useSetEmojiGroupSize - 切换分组尺寸并同步到组内图片表情，PUT /admin/emojis/groups/{id}/size */
+export const useSetEmojiGroupSize = () => {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: ({ id, size }: { id: number; size: 1 | 2 }) =>
+			apiPut<null>(`/admin/emojis/groups/${id}/size`, { size }),
+		onSuccess: () => {
+			qc.invalidateQueries({ queryKey: adminEmojiKeys.adminGroups() });
+			qc.invalidateQueries({ queryKey: emojiKeys.publicGroups() });
+		},
+	});
+};
+
 /** useDeleteEmojiGroup - 删除表情分组，DELETE /admin/emojis/groups/{id} */
 export const useDeleteEmojiGroup = () => {
 	const qc = useQueryClient();
@@ -71,8 +84,9 @@ export const useCreateEmoji = () => {
 	return useMutation({
 		mutationFn: ({ groupId, body }: { groupId: number; body: CreateEmojiRequest }) =>
 			apiPost<CreateResourceResult>(`/admin/emojis/groups/${groupId}/emojis`, body),
-		onSuccess: (_data, { groupId }) => {
-			qc.invalidateQueries({ queryKey: adminEmojiKeys.adminGroupEmojis(groupId) });
+		onSuccess: () => {
+			// 分组列表里的数量与封面也要跟着变
+			qc.invalidateQueries({ queryKey: adminEmojiKeys.adminGroups() });
 			qc.invalidateQueries({ queryKey: emojiKeys.publicGroups() });
 		},
 	});
@@ -86,6 +100,7 @@ export const useUpdateEmoji = () => {
 			apiPatch<null>(`/admin/emojis/${id}`, body),
 		onSuccess: (_data, { groupId }) => {
 			qc.invalidateQueries({ queryKey: emojiKeys.publicGroups() });
+			qc.invalidateQueries({ queryKey: adminEmojiKeys.adminGroupList() });
 			if (groupId) {
 				qc.invalidateQueries({ queryKey: adminEmojiKeys.adminGroupEmojis(groupId) });
 			}

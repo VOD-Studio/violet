@@ -168,6 +168,16 @@ func (s *EmojiService) GetAll(ctx context.Context) ([]EmojiGroupDTO, error) {
 	return emojiGroupsToDTOs(groups), nil
 }
 
+// GetRenderCatalog 获取渲染已有内容用的表情目录：含停用分组，启用分组排在前面。
+// 停用只影响以后能不能选，历史消息里的 [name] 仍要能显示成表情；同名时启用分组优先。
+func (s *EmojiService) GetRenderCatalog(ctx context.Context) ([]EmojiGroupDTO, error) {
+	groups, err := s.repo.FindAll(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	return emojiGroupsToDTOs(domainemoji.EnabledFirst(groups)), nil
+}
+
 // GetAllAdmin 获取所有表情分组（后台，含禁用）
 func (s *EmojiService) GetAllAdmin(ctx context.Context) ([]EmojiGroupDTO, error) {
 	groups, err := s.repo.FindAll(ctx, false)
@@ -271,13 +281,48 @@ func (s *EmojiService) UpdateGroup(ctx context.Context, in UpdateGroupInput) err
 		g.SetGroupType(domainemoji.GroupType(*in.Type))
 	}
 	if in.Meta != nil {
-		g.SetMeta(metaDTOToDomain(in.Meta))
+		m := metaDTOToDomain(in.Meta)
+		// 尺寸只由 SetGroupSize 修改（它会同步组内每个表情）；这里沿用分组当前档位，
+		// 避免编辑表单拿着过期的尺寸写回，造成分组档位与表情尺寸不一致。
+		g.SetMeta(domainemoji.ReconstructEmojiMeta(m.Alias(), g.Meta().Size(), m.Type()).WithCombinable(m.Combinable()))
 	}
 	if _, err = s.repo.Save(ctx, g); err != nil {
 		return err
 	}
 	s.syncEmojiGroupRef(ctx, g.ID(), g.Name(), g.CoverURL(), "更新表情分组")
 	return nil
+}
+
+// SetGroupSize 切换整个分组的尺寸档位（小表情 / 贴纸），并同步到组内每个图片表情。
+// 渲染按单个表情的尺寸取值，所以只改分组 meta 不会生效；颜文字没有尺寸，保持不动。
+func (s *EmojiService) SetGroupSize(ctx context.Context, id int32, size int) error {
+	target := domainemoji.EmojiSize(size)
+	if target != domainemoji.SizeSmall && target != domainemoji.SizeLarge {
+		return shared.BadRequest("尺寸只能是小表情（1）或贴纸（2）")
+	}
+	g, err := s.repo.FindByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	gm := g.Meta()
+	g.SetMeta(domainemoji.ReconstructEmojiMeta(gm.Alias(), target, gm.Type()).WithCombinable(gm.Combinable()))
+	var changed []domainemoji.Emoji
+	if g.GroupType() != domainemoji.GroupTypeText {
+		emojis, err := s.repo.FindEmojisByGroup(ctx, id)
+		if err != nil {
+			return err
+		}
+		for _, e := range emojis {
+			m := e.Meta()
+			if m.Type() == domainemoji.TypeText || m.Size() == target {
+				continue
+			}
+			e.SetMeta(domainemoji.ReconstructEmojiMeta(m.Alias(), target, m.Type()).WithCombinable(m.Combinable()))
+			changed = append(changed, e)
+		}
+	}
+	// 分组与表情同一事务提交：任一步失败都回滚，不会留下档位混杂的包。
+	return s.repo.SaveGroupWithEmojis(ctx, g, changed)
 }
 
 // SetEnabled 启用/禁用分组
@@ -365,13 +410,21 @@ type UpdateEmojiInput struct {
 	Meta        *EmojiMetaDTO
 }
 
+// ErrEmojiNameLocked 表情短码创建后不可修改。
+var ErrEmojiNameLocked = shared.BadRequest("表情短码已经写进历史内容，不能改名；需要新短码请新建表情")
+
 // UpdateEmoji 更新表情
 func (s *EmojiService) UpdateEmoji(ctx context.Context, in UpdateEmojiInput) error {
 	e, err := s.repo.FindEmojiByID(ctx, in.ID)
 	if err != nil {
 		return err
 	}
-	e.Update(in.Name, in.URL, in.TextContent, in.GifURL, in.SourceURL, in.SortOrder)
+	// 短码 [name] 已经写进文章、评论和聊天的正文，改名会让旧内容里的表情变回文字，
+	// 所以名称创建后不能改；需要新短码就新建一个表情。
+	if in.Name != "" && in.Name != e.Name() {
+		return ErrEmojiNameLocked
+	}
+	e.Update(e.Name(), in.URL, in.TextContent, in.GifURL, in.SourceURL, in.SortOrder)
 	// meta 区分省略与清空：nil（请求体省略 meta 键）保持原值，非 nil（含空对象）按值设置
 	if in.Meta != nil {
 		e.SetMeta(metaDTOToDomain(in.Meta))

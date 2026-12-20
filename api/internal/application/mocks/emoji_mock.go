@@ -109,3 +109,8 @@ func (m *MockEmojiGroupRepository) UpsertEmojiByName(ctx context.Context, e doma
 	args := m.Called(ctx, e)
 	return int32(args.Int(0)), args.Error(1)
 }
+
+func (m *MockEmojiGroupRepository) SaveGroupWithEmojis(ctx context.Context, g *domainemoji.EmojiGroup, emojis []domainemoji.Emoji) error {
+	args := m.Called(ctx, g, emojis)
+	return args.Error(0)
+}

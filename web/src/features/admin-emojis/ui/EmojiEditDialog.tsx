@@ -30,7 +30,7 @@ interface EmojiEditDialogProps {
  * EmojiEditDialog - 编辑表情弹窗
  *
  * 使用 React Hook Form + Zod 进行表单验证。
- * 图片表情编辑名称与图片链接，文本表情编辑名称与文本内容。
+ * 图片表情编辑图片链接，文本表情编辑文本内容；短码只读，已写进历史内容不能改名。
  */
 export function EmojiEditDialog({
 	open,
@@ -93,7 +93,8 @@ export function EmojiEditDialog({
 		// meta 全空时下发空对象清空后端 meta；任一有值则整体下发
 		const hasMeta = alias || data.metaSize || data.metaType || combinable;
 		const body: UpdateEmojiRequest = {
-			name: data.name.trim(),
+			// 短码不可改：始终回传原值，后端拒绝任何改名
+			name: emoji?.name ?? data.name.trim(),
 			url: emoji?.url ? data.url?.trim() || undefined : undefined,
 			text_content: !emoji?.url ? data.textContent?.trim() || undefined : undefined,
 			meta: hasMeta
@@ -115,7 +116,7 @@ export function EmojiEditDialog({
 			open={open}
 			onOpenChange={onOpenChange}
 			title="编辑表情"
-			description="修改表情的名称和内容"
+			description="修改表情的图片、文本和元数据"
 			size="md"
 			footer={
 				<>
@@ -151,18 +152,17 @@ export function EmojiEditDialog({
 				)}
 
 				<div className="space-y-2">
-					<Label htmlFor="emoji-edit-name">
-						名称 <span className="text-destructive">*</span>
-					</Label>
+					<Label htmlFor="emoji-edit-name">短码</Label>
 					<Input
 						id="emoji-edit-name"
-						disabled={isSaving}
+						readOnly
+						aria-describedby="emoji-edit-name-hint"
 						aria-invalid={!!errors.name}
 						{...register("name")}
 					/>
-					{errors.name && (
-						<p className="text-sm text-destructive">{errors.name.message}</p>
-					)}
+					<p id="emoji-edit-name-hint" className="text-xs text-muted-foreground">
+						短码已经写进历史内容，改名会让旧消息里的表情变回文字，所以不能改；需要新短码请新建表情。
+					</p>
 				</div>
 
 				{isImage ? (

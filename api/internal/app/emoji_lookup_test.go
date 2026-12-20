@@ -1,10 +1,13 @@
 package app
 
 import (
+	"context"
 	"testing"
 
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"violet-api/internal/application/mocks"
 	domainemoji "violet-api/internal/domain/emoji"
 )
 
@@ -80,4 +83,36 @@ func TestResolveSystemEmojis_CombinablePropagation(t *testing.T) {
 
 	require.True(t, got["[25年度表情包_一]"].Combinable)
 	require.True(t, got["[拼图_左]"].Combinable)
+}
+
+func TestEmojiLookupAdapter_DisabledGroupStillRendersHistory(t *testing.T) {
+	repo := new(mocks.MockEmojiGroupRepository)
+	disabled := domainemoji.ReconstructEmojiGroup(
+		3, "季节", "custom", "", 1, false, domainemoji.GroupTypeImage,
+		[]domainemoji.Emoji{
+			domainemoji.ReconstructEmoji(31, 3, "[peach]", "/uploads/emojis/peach.png", "", "", "", 1, domainemoji.ReconstructEmojiMeta("", 2, 0)),
+			domainemoji.ReconstructEmoji(32, 3, "[shared]", "/uploads/emojis/off.png", "", "", "", 2, domainemoji.ReconstructEmojiMeta("", 1, 0)),
+		},
+		domainemoji.ReconstructEmojiMeta("", 2, 0),
+	)
+	enabled := domainemoji.ReconstructEmojiGroup(
+		4, "小猫", "custom", "", 2, true, domainemoji.GroupTypeImage,
+		[]domainemoji.Emoji{
+			domainemoji.ReconstructEmoji(41, 4, "[shared]", "/uploads/emojis/on.png", "", "", "", 1, domainemoji.ReconstructEmojiMeta("", 1, 0)),
+		},
+		domainemoji.ReconstructEmojiMeta("", 1, 0),
+	)
+	repo.On("FindAll", mock.Anything, false).Return([]*domainemoji.EmojiGroup{disabled, enabled}, nil)
+
+	comments := &emojiLookupAdapter{repo: repo}
+	got, err := comments.FindByNames(context.Background(), []string{"[peach]", "[shared]"})
+	require.NoError(t, err)
+	require.Equal(t, "/uploads/emojis/peach.png", got["[peach]"].URL, "停用包的表情仍要显示在历史评论里")
+	require.Equal(t, 2, got["[peach]"].Size)
+	require.Equal(t, "/uploads/emojis/on.png", got["[shared]"].URL, "同名时启用分组优先")
+
+	tweets := &tweetEmojiLookupAdapter{repo: repo}
+	tgot, err := tweets.FindByNames(context.Background(), []string{"[peach]"})
+	require.NoError(t, err)
+	require.Equal(t, "/uploads/emojis/peach.png", tgot["[peach]"].URL)
 }

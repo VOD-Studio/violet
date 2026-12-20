@@ -272,6 +272,18 @@ func registerPublicPaths(t *openapi3.T) {
 		},
 	})
 
+	// ---- GET /emojis/catalog ----
+	t.Paths.Set("/emojis/catalog", &openapi3.PathItem{
+		Get: &openapi3.Operation{
+			Tags:        []string{"表情"},
+			Summary:     "获取渲染用表情目录",
+			Description: "返回全部表情分组，含已停用的分组，启用分组排在前面。用于把已有内容里的 [name] 显示成表情：停用只影响以后能否选用，不影响历史内容显示。",
+			Responses: responses(
+				200, dataArrayResponse("EmojiGroupDTO", "全部表情分组（启用在前）", 200, false),
+			),
+		},
+	})
+
 	// ---- GET /emojis/groups/{name} ----
 	t.Paths.Set("/emojis/groups/{name}", &openapi3.PathItem{
 		Get: &openapi3.Operation{

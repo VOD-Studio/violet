@@ -178,3 +178,20 @@ func (e Emoji) GifURL() string      { return e.gifURL }
 func (e Emoji) TextContent() string { return e.textContent }
 func (e Emoji) SortOrder() int      { return e.sortOrder }
 func (e Emoji) Meta() EmojiMeta     { return e.meta }
+
+// EnabledFirst 返回启用分组在前、停用分组在后的新切片，各自保持原有顺序。
+// 渲染已有内容时停用分组的表情仍要能显示，但同名短码应优先取启用分组。
+func EnabledFirst(groups []*EmojiGroup) []*EmojiGroup {
+	out := make([]*EmojiGroup, 0, len(groups))
+	for _, g := range groups {
+		if g.IsEnabled() {
+			out = append(out, g)
+		}
+	}
+	for _, g := range groups {
+		if !g.IsEnabled() {
+			out = append(out, g)
+		}
+	}
+	return out
+}

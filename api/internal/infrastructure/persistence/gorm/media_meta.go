@@ -43,3 +43,14 @@ func bytesToEmojiMeta(b []byte) (domainemoji.EmojiMeta, error) {
 		raw.Alias, domainemoji.EmojiSize(raw.Size), domainemoji.EmojiType(raw.Type),
 	).WithCombinable(raw.Combinable), nil
 }
+
+// keepExistingSize 合并来源同步带来的 meta 与库里已有的 meta：已有尺寸优先，
+// 其余字段（别名、类型、可拼接）仍以来源为准。库里没有尺寸时取来源的尺寸。
+func keepExistingSize(existing []byte, incoming domainemoji.EmojiMeta) domainemoji.EmojiMeta {
+	current, _ := bytesToEmojiMeta(existing)
+	if current.Size() == 0 {
+		return incoming
+	}
+	return domainemoji.ReconstructEmojiMeta(incoming.Alias(), current.Size(), incoming.Type()).
+		WithCombinable(incoming.Combinable())
+}

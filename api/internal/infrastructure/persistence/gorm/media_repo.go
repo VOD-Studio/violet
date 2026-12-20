@@ -201,6 +201,7 @@ func (r *EmojiGroupRepository) UpdateCoverURL(ctx context.Context, id int32, cov
 }
 
 // UpsertByName 按名称合并分组：存在则更新，不存在则新建。
+// 更新时保留已有的启用状态与尺寸，B站重新拉取不会把站长停用的包重新启用。
 // emoji_groups.name 有全局唯一约束，故按 name 单字段匹配（与 ExistsByName 语义一致）。
 func (r *EmojiGroupRepository) UpsertByName(ctx context.Context, g *emoji.EmojiGroup) (int32, error) {
 	var existing model.EmojiGroup
@@ -208,14 +209,13 @@ func (r *EmojiGroupRepository) UpsertByName(ctx context.Context, g *emoji.EmojiG
 		Where("name = ?", g.Name()).
 		First(&existing).Error
 	if err == nil {
-		// 存在则更新 cover/sort/enabled/type/meta
-		groupMetaBytes, _ := emojiMetaToBytes(g.Meta())
+		// 存在则更新 cover/sort/type/meta；启用状态与已有尺寸属于站长的设置，同步不覆盖
+		groupMetaBytes, _ := emojiMetaToBytes(keepExistingSize(existing.Meta, g.Meta()))
 		updates := r.db.WithContext(ctx).Model(&model.EmojiGroup{}).
 			Where("id = ?", existing.ID).
 			Updates(map[string]any{
 				"cover_url":  g.CoverURL(),
 				"sort_order": g.SortOrder(),
-				"is_enabled": g.IsEnabled(),
 				"type":       int(g.GroupType()),
 				"meta":       groupMetaBytes,
 			})
@@ -242,7 +242,8 @@ func (r *EmojiGroupRepository) UpsertEmojiByName(ctx context.Context, e emoji.Em
 		Where("group_id = ? AND name = ?", e.GroupID(), e.Name()).
 		First(&existing).Error
 	if err == nil {
-		metaBytes, _ := emojiMetaToBytes(e.Meta())
+		// 已有尺寸可能是站长在后台改的，同步只更新图片等由来源维护的字段
+		metaBytes, _ := emojiMetaToBytes(keepExistingSize(existing.Meta, e.Meta()))
 		updates := r.db.WithContext(ctx).Model(&model.Emoji{}).
 			Where("id = ?", existing.ID).
 			Updates(map[string]any{
@@ -260,7 +261,13 @@ func (r *EmojiGroupRepository) UpsertEmojiByName(ctx context.Context, e emoji.Em
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return 0, domainshared.Internal("upsert 查询表情失败", err)
 	}
-	metaBytes, _ := emojiMetaToBytes(e.Meta())
+	// 新同步进来的表情跟随表情包当前的尺寸：站长改过包的大小后，新表情不能还是来源给的旧档位。
+	var group model.EmojiGroup
+	if err := r.db.WithContext(ctx).Select("meta").Where("id = ?", e.GroupID()).Take(&group).Error; err != nil &&
+		!errors.Is(err, gorm.ErrRecordNotFound) {
+		return 0, domainshared.Internal("upsert 读取表情分组失败", err)
+	}
+	metaBytes, _ := emojiMetaToBytes(keepExistingSize(group.Meta, e.Meta()))
 	po := model.Emoji{
 		GroupID: e.GroupID(), Name: e.Name(), URL: e.URL(),
 		SourceURL: e.SourceURL(), GifURL: e.GifURL(),
@@ -305,6 +312,23 @@ func (r *EmojiGroupRepository) FindEmojiByID(ctx context.Context, id int32) (emo
 		po.ID, po.GroupID, po.Name, po.URL,
 		po.SourceURL, po.GifURL, po.TextContent, po.SortOrder, meta,
 	), nil
+}
+
+// SaveGroupWithEmojis 在同一事务里保存分组和给定的组内表情，任一步失败整体回滚，
+// 避免整包改尺寸时分组与部分表情已提交、其余表情仍是旧档位。
+func (r *EmojiGroupRepository) SaveGroupWithEmojis(ctx context.Context, g *emoji.EmojiGroup, emojis []emoji.Emoji) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		txRepo := &EmojiGroupRepository{db: tx}
+		if _, err := txRepo.Save(ctx, g); err != nil {
+			return err
+		}
+		for _, e := range emojis {
+			if _, err := txRepo.SaveEmoji(ctx, e); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // SaveEmoji 保存表情（新增或更新），返回 ID

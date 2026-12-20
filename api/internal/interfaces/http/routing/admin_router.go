@@ -241,6 +241,7 @@ func NewAdminRouter(d *Deps) chi.Router {
 		r.With(middleware.RequirePermission(perm, "emoji:manage-group")).Post("/groups", mediaH.CreateEmojiGroup)
 		r.With(middleware.RequirePermission(perm, "emoji:manage-group")).Patch("/groups/batch-status", mediaH.BatchUpdateEmojiGroupStatus)
 		r.With(middleware.RequirePermission(perm, "emoji:manage-group")).Patch("/groups/{id}", mediaH.UpdateEmojiGroup)
+		r.With(middleware.RequirePermission(perm, "emoji:manage-group")).Put("/groups/{id}/size", mediaH.SetEmojiGroupSize)
 		r.With(middleware.RequirePermission(perm, "emoji:manage-group")).Delete("/groups/{id}", mediaH.DeleteEmojiGroup)
 		r.With(middleware.RequirePermission(perm, "emoji:view")).Get("/groups/{id}/emojis", mediaH.ListGroupEmojis)
 		r.With(middleware.RequirePermission(perm, "emoji:create")).Post("/groups/{id}/emojis", mediaH.CreateEmoji)
