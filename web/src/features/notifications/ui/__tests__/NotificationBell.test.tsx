@@ -116,4 +116,19 @@ describe("NotificationBell", () => {
 		expect(pushState).toHaveBeenCalledWith({}, "", "/chat?c=c9");
 		pushState.mockRestore();
 	});
+
+	it("频道里被提及打开那个频道", async () => {
+		const pushState = vi.spyOn(window.history, "pushState");
+		renderBell([
+			item({
+				source_type: "chat_channel_mentioned",
+				title: "有人提到了你",
+				payload: { conversation_id: "c7" },
+			}),
+		]);
+		fireEvent.click(await screen.findByRole("button", { name: /^消息/ }));
+		fireEvent.click(await screen.findByRole("button", { name: /有人提到了你/ }));
+		expect(pushState).toHaveBeenCalledWith({}, "", "/chat?c=c7");
+		pushState.mockRestore();
+	});
 });

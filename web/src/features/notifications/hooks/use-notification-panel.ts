@@ -59,7 +59,10 @@ export function useNotificationPanel({
 		const item = items?.find((candidate) => candidate.id === id);
 		if (!item) return;
 		if (!item.is_read) markRead.mutate(item.id);
-		if (item.source_type === "chat_room_invited") {
+		if (
+			item.source_type === "chat_room_invited" ||
+			item.source_type === "chat_channel_mentioned"
+		) {
 			const conversationID = item.payload?.conversation_id;
 			if (typeof conversationID === "string" && conversationID) {
 				onNavigate();
