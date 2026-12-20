@@ -32,6 +32,26 @@ describe("授权表的列", () => {
 		expect(rows[0].codes).toEqual(["post:view", "post:publish"]);
 	});
 
+	it("没有上级的动作也有行：按对象合并，单个动作用自己的名字", () => {
+		const rows = buildGrantRows([
+			{
+				id: 1,
+				code: "post",
+				name: "文章",
+				type: "menu",
+				children: [{ id: 2, code: "post:view" }],
+			},
+			{ id: 3, code: "custom:do", name: "自定义动作", type: "action" },
+			{ id: 4, code: "log:view", name: "查看日志", type: "action" },
+			{ id: 5, code: "log:delete", name: "清理日志", type: "action" },
+			{ id: 6, code: "empty", name: "空菜单", type: "menu", children: [] },
+		]);
+		expect(rows.map((r) => r.name)).toEqual(["文章", "自定义动作", "log"]);
+		expect(rows[1].cells.other.map((a) => a.code)).toEqual(["custom:do"]);
+		expect(rows[2].cells.view.map((a) => a.code)).toEqual(["log:view"]);
+		expect(rows[2].cells.delete.map((a) => a.code)).toEqual(["log:delete"]);
+	});
+
 	it("改动数同时数加上和去掉的", () => {
 		expect(countGrantChanges(["a", "b"], ["b", "c"])).toBe(2);
 		expect(countGrantChanges(["a"], ["a"])).toBe(0);

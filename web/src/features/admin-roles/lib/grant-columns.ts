@@ -36,24 +36,44 @@ export interface GrantRow {
 	codes: string[];
 }
 
-/** 权限树（菜单 → 动作）转成授权表的行：一行一个对象，按列放它的动作。 */
+function grantRow(key: string, name: string, actions: PermissionDTO[]): GrantRow {
+	const cells = Object.fromEntries(GRANT_COLUMNS.map((c) => [c.key, []])) as unknown as Record<
+		GrantColumn,
+		PermissionDTO[]
+	>;
+	for (const action of actions) cells[columnOf(action.code as string)].push(action);
+	return { key, name, cells, codes: actions.map((a) => a.code as string) };
+}
+
+/** 根上的节点是不是动作本身：接口会把没有上级（或上级已不存在）的动作放在根上。 */
+function isRootAction(node: PermissionDTO): boolean {
+	if (!node.code) return false;
+	if (node.type) return node.type === "action";
+	return (node.children ?? []).length === 0 && node.code.includes(":");
+}
+
+/**
+ * 权限树（菜单 → 动作）转成授权表的行：一行一个对象，按列放它的动作。
+ * 没有上级的动作按权限码的对象部分（冒号前）合成行，一个动作时用它自己的名字。
+ */
 export function buildGrantRows(menus: PermissionDTO[]): GrantRow[] {
-	return menus.flatMap((menu) => {
-		const actions = (menu.children ?? []).filter((a) => a.code);
-		if (actions.length === 0) return [];
-		const cells = Object.fromEntries(
-			GRANT_COLUMNS.map((c) => [c.key, []]),
-		) as unknown as Record<GrantColumn, PermissionDTO[]>;
-		for (const action of actions) cells[columnOf(action.code as string)].push(action);
-		return [
-			{
-				key: String(menu.id ?? menu.code),
-				name: menu.name || menu.code || "",
-				cells,
-				codes: actions.map((a) => a.code as string),
-			},
-		];
-	});
+	const rows: GrantRow[] = [];
+	const orphans = new Map<string, PermissionDTO[]>();
+	for (const node of menus) {
+		if (isRootAction(node)) {
+			const object = (node.code as string).split(":")[0];
+			orphans.set(object, [...(orphans.get(object) ?? []), node]);
+			continue;
+		}
+		const actions = (node.children ?? []).filter((a) => a.code);
+		if (actions.length === 0) continue;
+		rows.push(grantRow(String(node.id ?? node.code), node.name || node.code || "", actions));
+	}
+	for (const [object, actions] of orphans) {
+		const name = actions.length === 1 ? actions[0].name || object : object;
+		rows.push(grantRow(`root:${object}`, name, actions));
+	}
+	return rows;
 }
 
 /** 两组权限码相差几项（加上的与去掉的都算）。 */
