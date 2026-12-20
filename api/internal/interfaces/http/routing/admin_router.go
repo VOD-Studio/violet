@@ -383,6 +383,15 @@ func NewAdminRouter(d *Deps) chi.Router {
 	})
 
 	if d.Chat != nil {
+		// 公开频道：创建、改名、简介、在场 Bot 与归档。
+		r.Route("/chat-channels", func(r chi.Router) {
+			r.Use(middleware.RequirePermission(perm, permission.ChatChannelManage.String()))
+			r.Get("/", d.Chat.AdminListChannels)
+			r.Post("/", d.Chat.AdminCreateChannel)
+			r.Patch("/{channelId}", d.Chat.AdminUpdateChannel)
+			r.Post("/{channelId}/archive", d.Chat.AdminArchiveChannel(true))
+			r.Post("/{channelId}/unarchive", d.Chat.AdminArchiveChannel(false))
+		})
 		r.Route("/chat-federation/peers", func(r chi.Router) {
 			r.Use(middleware.RequirePermission(perm, permission.ChatFederationView.String()))
 			r.Get("/", d.Chat.FederationPeers)

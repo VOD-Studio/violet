@@ -7,7 +7,7 @@ import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useChatAppearance } from "../hooks/useChatAppearance";
 import { parseChatLinks } from "../lib/chat-links";
 import { resolveStandaloneChatMedia } from "../lib/chat-media-layout";
-import { imageBubbleContent } from "../lib/conversation";
+import { imageBubbleContent, isGroupKind } from "../lib/conversation";
 import type { OutgoingMessage } from "../model/chat-outbox";
 import type { ChatMedia, ChatMessage, ChatUser, ConversationKind } from "../model/types";
 import { AppearanceBadgeStrip } from "./appearance/AppearanceBadgeStrip";
@@ -59,6 +59,8 @@ export interface MessageBubbleProps {
 	onMention?: (user: ChatUser) => void;
 	onReply?: () => void;
 	onReplyTo?: () => void;
+	/** 只读会话：已有回应照常显示，不能再增删。 */
+	readOnly?: boolean;
 	animateIn: boolean;
 }
 
@@ -89,6 +91,7 @@ export function MessageBubble({
 	onMention,
 	onReply,
 	onReplyTo,
+	readOnly = false,
 }: MessageBubbleProps) {
 	const appearance = useChatAppearance(message.sender.id);
 	const mine = message.sender.id === currentUserID;
@@ -237,6 +240,7 @@ export function MessageBubble({
 			currentUserId={currentUserID}
 			disabled={Boolean(sending) || message.is_deleted}
 			deleted={message.is_deleted}
+			readOnly={readOnly}
 			reactions={message.reactions ?? []}
 			mine={mine}
 		/>
@@ -245,7 +249,7 @@ export function MessageBubble({
 	const readCount = message.read_state?.read_count;
 	const readLabel =
 		mine && readCount !== undefined
-			? conversationKind === "room"
+			? isGroupKind(conversationKind)
 				? `${readCount} 人已读`
 				: readCount > 0
 					? "已读"
@@ -386,7 +390,7 @@ export function MessageBubble({
 								readLabel={readLabel}
 								onShowReaders={
 									mine &&
-									conversationKind === "room" &&
+									isGroupKind(conversationKind) &&
 									message.read_state &&
 									!sending
 										? () => setReadersOpen(true)

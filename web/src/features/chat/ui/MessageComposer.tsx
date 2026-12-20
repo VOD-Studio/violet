@@ -45,7 +45,12 @@ export function MessageComposer({
 	const inputAction = useRef<(() => void) | null>(null);
 	const videoInputRef = useRef<HTMLInputElement>(null);
 	const [musicDialogOpen, setMusicDialogOpen] = useState(false);
-	const placeholder = conversationTitle ? `发给 ${conversationTitle}…` : "发送消息…";
+	const placeholder =
+		conversationKind === "channel"
+			? `在 ${conversationTitle} 说点什么，输入 / 召唤角色`
+			: conversationTitle
+				? `发给 ${conversationTitle}…`
+				: "发送消息…";
 
 	return (
 		<div

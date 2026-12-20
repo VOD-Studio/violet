@@ -12,6 +12,7 @@ import {
 	FolderOpen,
 	GalleryHorizontalEnd,
 	GitBranch,
+	Hash,
 	Images,
 	KeyRound,
 	LayoutDashboard,
@@ -185,6 +186,11 @@ const catalog: readonly CatalogSection[] = [
 					page("/admin/personas/$id", "人设档案详情", "persona:view"),
 				),
 				link("简历治理", FileText, page("/admin/resumes", "简历治理", "resume:view")),
+				link(
+					"聊天频道",
+					Hash,
+					page("/admin/chat-channels", "聊天频道", "chat:channel-manage"),
+				),
 				link(
 					"聊天联邦",
 					RadioTower,

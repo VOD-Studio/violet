@@ -5,6 +5,7 @@ import { cn } from "cn";
 import { Check, CheckCheck } from "lucide-react";
 import { type RefObject, useRef } from "react";
 import { useChatMessageReaders } from "../api/queries";
+import { isGroupKind } from "../lib/conversation";
 import type { ChatMessage, ChatUser, ConversationKind } from "../model/types";
 import { ChatAvatar } from "./ChatAvatar";
 
@@ -44,7 +45,7 @@ export function MessageReadReceipt({
 	} = useChatMessageReaders(
 		message.conversation_id,
 		message.id,
-		!pending && open && conversationKind === "room",
+		!pending && open && isGroupKind(conversationKind),
 	);
 	const state = message.read_state;
 	if (!state && !pending) return null;

@@ -6,7 +6,13 @@ import { formatTime as formatClockTime } from "@shared/lib/date";
 import { stripPlaceholdersForPreview } from "@shared/ui/rich-text-input/use-rich-text-input";
 import type { ChatConversation, ChatMessage } from "../model/types";
 
+/** 房间与频道都是多人会话：显示发送者、在线人数、已读人数，支持 Bot 斜杠命令。 */
+export function isGroupKind(kind: ChatConversation["kind"]): boolean {
+	return kind === "room" || kind === "channel";
+}
+
 export function conversationLabel(conversation: ChatConversation, currentUserID?: string) {
+	if (conversation.kind === "channel") return `# ${conversation.title}`;
 	if (conversation.title) return conversation.title;
 	const participants =
 		conversation.members?.filter((member) => member.user.id !== currentUserID) ?? [];

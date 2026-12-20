@@ -15,4 +15,6 @@ export const chatKeys = {
 	contacts: (query: string) => [...root, "contacts", query] as const,
 	pushConfig: () => [...root, "push-config"] as const,
 	settings: () => [...root, "settings"] as const,
+	channels: () => [...root, "channels"] as const,
+	channelPreview: (id: string) => [...root, "channels", id, "preview"] as const,
 };

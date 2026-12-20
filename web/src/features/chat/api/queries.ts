@@ -179,7 +179,10 @@ export const useLeaveChatConversation = () => {
 	const qc = useQueryClient();
 	return useMutation({
 		mutationFn: (id: string) => leaveChatConversation(id),
-		onSuccess: () => qc.invalidateQueries({ queryKey: chatKeys.conversations() }),
+		onSuccess: () => {
+			void qc.invalidateQueries({ queryKey: chatKeys.channels() });
+			return qc.invalidateQueries({ queryKey: chatKeys.conversations() });
+		},
 	});
 };
 

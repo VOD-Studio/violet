@@ -412,3 +412,24 @@ it("待发送的消息保留禁用的添加入口，确认后不产生版面位�
 	fireEvent.click(add);
 	expect(screen.queryByRole("toolbar", { name: "常用回应" })).toBeNull();
 });
+
+it("只读会话照常显示已有回应，但没有添加入口也不能切换", () => {
+	render(
+		<QueryClientProvider client={qc}>
+			<MessageReactions
+				conversationId="c"
+				messageId="m1"
+				currentUserId="me"
+				reactions={[reaction]}
+				mine={false}
+				readOnly
+			/>
+		</QueryClientProvider>,
+	);
+	const chip = screen.getByRole("button", { name: "赞，2 人，你已回应" });
+	expect(chip.getAttribute("aria-disabled")).toBe("true");
+	expect(screen.queryByRole("button", { name: "添加回应" })).toBeNull();
+	fireEvent.click(chip);
+	expect(apiDelete).not.toHaveBeenCalled();
+	expect(apiPost).not.toHaveBeenCalled();
+});

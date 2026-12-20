@@ -17,10 +17,17 @@ const (
 	ConversationDirect ConversationKind = "direct"
 	// ConversationRoom 私有多人房间。
 	ConversationRoom ConversationKind = "room"
+	// ConversationChannel 公开频道：登录用户无需邀请即可加入，由站长创建与归档。
+	ConversationChannel ConversationKind = "channel"
 )
 
 // IsValid 判断会话形态是否合法。
-func (k ConversationKind) IsValid() bool { return k == ConversationDirect || k == ConversationRoom }
+func (k ConversationKind) IsValid() bool {
+	return k == ConversationDirect || k == ConversationRoom || k == ConversationChannel
+}
+
+// IsGroup 房间与频道都是多人会话，沿用房间的消息、回应、已读与 Bot 斜杠命令能力。
+func (k ConversationKind) IsGroup() bool { return k == ConversationRoom || k == ConversationChannel }
 
 // MemberRole 会话成员角色。
 type MemberRole string
@@ -117,6 +124,10 @@ type Conversation struct {
 	title string
 	// lastMessageAt 最近一条消息时间；空值表示尚未发送消息。
 	lastMessageAt *time.Time
+	// description 频道简介；其它形态为空。
+	description string
+	// archivedAt 频道归档时间；归档后只读，不能加入或发消息。
+	archivedAt *time.Time
 	// timestamps 会话创建与更新时间。
 	shared.Timestamps
 }

@@ -5,7 +5,12 @@
 import { formatMessageTime } from "@shared/lib/date";
 import type { ChatAlertEntry, ChatEntry } from "@shared/ui/message-panel";
 import type { ChatConversation, ChatMessage } from "../model/types";
-import { conversationLabel, conversationTargetUser, messagePreview } from "./conversation";
+import {
+	conversationLabel,
+	conversationTargetUser,
+	isGroupKind,
+	messagePreview,
+} from "./conversation";
 
 export function toChatEntry(conversation: ChatConversation, currentUserID?: string): ChatEntry {
 	const last = conversation.last_message;
@@ -28,7 +33,7 @@ export function toChatAlert(
 	let action = "发来一条消息";
 	if (message.reply_to?.sender.id === currentUserID) {
 		action = "回复了你";
-	} else if (conversation.kind === "room") {
+	} else if (isGroupKind(conversation.kind)) {
 		action = `在「${conversationLabel(conversation, currentUserID)}」发言`;
 	}
 	return {

@@ -8,6 +8,7 @@ import {
 	useState,
 } from "react";
 import { useBotCommands, useChatMembers } from "../api/queries";
+import { isGroupKind } from "../lib/conversation";
 import type { ChatUser, ConversationKind } from "../model/types";
 import {
 	type BotCommandChoice,
@@ -97,14 +98,13 @@ export function useComposerCommands({
 		setNeedsTarget(false);
 	};
 	const selectCommand = (choice: BotCommandChoice) => {
-		const mention =
-			conversationKind === "room"
-				? {
-						id: choice.bot.bot_user_id,
-						username: choice.bot.username,
-						displayName: choice.bot.name,
-					}
-				: undefined;
+		const mention = isGroupKind(conversationKind)
+			? {
+					id: choice.bot.bot_user_id,
+					username: choice.bot.username,
+					displayName: choice.bot.name,
+				}
+			: undefined;
 		inputRef.current?.insertSlashCommand(`/${choice.command.path.join(" ")}\u00a0`, mention);
 		clear();
 	};
@@ -173,7 +173,7 @@ export function useComposerCommands({
 		setQuery("");
 	};
 	const resolveTarget = (text: string): string | null => {
-		if (conversationKind !== "room" || !text.startsWith("/") || text.startsWith("//")) {
+		if (!isGroupKind(conversationKind) || !text.startsWith("/") || text.startsWith("//")) {
 			return text;
 		}
 		if (roomBots.length === 1) {

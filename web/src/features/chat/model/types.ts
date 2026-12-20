@@ -1,7 +1,8 @@
 import type { CommentEmoteRef } from "@entities/comment/model/types";
 import type { AggregatedReaction } from "@entities/reaction/model/types";
 
-export type ConversationKind = "direct" | "room";
+/** 私聊、私有房间与公开频道；频道无需邀请即可加入。 */
+export type ConversationKind = "direct" | "room" | "channel";
 export type MessageType = "text" | "image" | "video" | "system" | "tweet_share" | "music_share";
 export type MemberRole = "owner" | "member";
 
@@ -175,6 +176,10 @@ export interface ChatConversation {
 	members?: ChatMember[];
 	last_message?: ChatMessage;
 	unread_count: number;
+	/** 频道简介；其它形态省略。 */
+	description?: string;
+	/** 频道归档时间；归档后只读。 */
+	archived_at?: string;
 	created_at: string;
 	updated_at: string;
 	federation?: {
@@ -268,3 +273,18 @@ export interface ChatUnreadCount {
 }
 
 import type { ExternalTweet, QuotedTweet, TweetImageRef } from "@entities/tweet/model/types";
+
+/** 频道目录项（GET /chat/channels）。 */
+export interface ChatChannel {
+	id: string;
+	title: string;
+	description: string;
+	/** 当前在场人数，含 Bot。 */
+	member_count: number;
+	joined: boolean;
+	muted: boolean;
+	archived_at: string | null;
+	created_at: string;
+	/** 在场的 Bot，仅后台列表返回。 */
+	bots?: { id: string; name: string }[];
+}
