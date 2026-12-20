@@ -3,8 +3,11 @@ import { useAdminRoles, useDeleteRole } from "@features/admin-roles/api/queries"
 import type { RoleDTO } from "@features/admin-roles/model/types";
 import { CreateRoleDialog } from "@features/admin-roles/ui/CreateRoleDialog";
 import { EditRoleDialog } from "@features/admin-roles/ui/EditRoleDialog";
+import { RolePermissionMatrix } from "@features/admin-roles/ui/RolePermissionMatrix";
 import { RolePermissionsDialog } from "@features/admin-roles/ui/RolePermissionsDialog";
 import { usePagedQuery } from "@features/admin-shared/ui/data-table";
+import { PeopleTabs } from "@features/admin-users/ui/PeopleTabs";
+import { useHasPermission } from "@features/auth/hooks/usePermissions";
 import { PermissionGuard } from "@features/auth/ui/PermissionGuard";
 import { formatDate } from "@shared/lib/date";
 import { createFileRoute } from "@tanstack/react-router";
@@ -14,6 +17,7 @@ import {
 	ConfirmDialog,
 	DataTable,
 	iconProps,
+	Segmented,
 	Tag,
 	Tooltip,
 	TooltipContent,
@@ -27,7 +31,11 @@ export const Route = createFileRoute("/admin/roles")({
 	component: AdminRolesPage,
 });
 
+type RolesView = "list" | "matrix";
+
 function AdminRolesPage() {
+	const [view, setView] = useState<RolesView>("list");
+	const canManage = useHasPermission("role:manage");
 	const [createDialogOpen, setCreateDialogOpen] = useState(false);
 	const [editDialogOpen, setEditDialogOpen] = useState(false);
 	const [editingRole, setEditingRole] = useState<RoleDTO | null>(null);
@@ -214,8 +222,8 @@ function AdminRolesPage() {
 	return (
 		<TooltipProvider>
 			<PageShell
-				title="角色管理"
-				description="管理系统角色和权限配置"
+				title="成员与权限"
+				description="为角色授权；权限本身的定义在「权限定义」里维护。受保护账号与只读权限的边界不随角色改变。"
 				action={
 					<PermissionGuard permission="role:manage">
 						<Button size="sm" onClick={() => setCreateDialogOpen(true)}>
@@ -224,23 +232,44 @@ function AdminRolesPage() {
 						</Button>
 					</PermissionGuard>
 				}
+				sticky={
+					<div className="flex flex-wrap items-center gap-3 pt-1">
+						<PeopleTabs current="roles" />
+						<Segmented
+							aria-label="角色视图"
+							value={view}
+							onValueChange={(next: RolesView) => setView(next)}
+							segments={[
+								{ value: "list", label: "角色" },
+								{ value: "matrix", label: "授权对照" },
+							]}
+						/>
+					</div>
+				}
 			>
-				<DataTable<RoleDTO>
-					data={sortedRoles}
-					columns={columns}
-					pagination={pagination}
-					keyExtractor={(row) => String(row.id)}
-					selectable={false}
-					loading={isLoading}
-					error={error ? new Error(error.message) : null}
-					onRetry={() => refetch()}
-					sort={sort}
-					onSortChange={setSort}
-					storageKey="admin-roles-columns"
-					caption="角色列表"
-					emptyTitle="暂无角色"
-					emptyDescription="还没有创建任何角色"
-				/>
+				{view === "matrix" ? (
+					<RolePermissionMatrix
+						canManage={canManage}
+						onConfigure={handleConfigurePermissions}
+					/>
+				) : (
+					<DataTable<RoleDTO>
+						data={sortedRoles}
+						columns={columns}
+						pagination={pagination}
+						keyExtractor={(row) => String(row.id)}
+						selectable={false}
+						loading={isLoading}
+						error={error ? new Error(error.message) : null}
+						onRetry={() => refetch()}
+						sort={sort}
+						onSortChange={setSort}
+						storageKey="admin-roles-columns"
+						caption="角色列表"
+						emptyTitle="暂无角色"
+						emptyDescription="还没有创建任何角色"
+					/>
+				)}
 
 				{/* 创建角色对话框 */}
 				<CreateRoleDialog open={createDialogOpen} onOpenChange={setCreateDialogOpen} />

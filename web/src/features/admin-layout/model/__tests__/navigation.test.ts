@@ -80,7 +80,9 @@ describe("后台书签解析", () => {
 		["/admin/tweets", "content", "推文", "tweet:view", false],
 		["/admin/media", "resources", "素材管理", "media:view", false],
 		["/admin/personas/123", "management", "人设档案详情", "persona:view", false],
-		["/admin/roles", "management", "角色管理", "role:view", false],
+		["/admin/roles", "management", "成员与权限", "role:view", false],
+		["/admin/users", "management", "成员与权限", "user:view", false],
+		["/admin/permissions", "management", "权限定义", "role:view", false],
 		["/admin/logs", "management", "操作日志", "log:view", false],
 		["/admin/draw", "interaction", "抽签管理", "settings:view", false],
 	] as const)("%s 对应自己的标题、权限与编辑器布局", (path, section, title, permission, editor) => {

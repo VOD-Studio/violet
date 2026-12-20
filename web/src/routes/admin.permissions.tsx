@@ -223,8 +223,8 @@ function AdminPermissionsPage() {
 	return (
 		<TooltipProvider>
 			<PageShell
-				title="权限管理"
-				description="管理系统权限定义"
+				title="权限定义"
+				description="维护可授权的权限点；给角色分配权限在「成员与权限」的角色页签。"
 				action={
 					isSuperAdmin ? (
 						<Button size="sm" onClick={handleCreate}>

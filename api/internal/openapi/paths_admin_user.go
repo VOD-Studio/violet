@@ -15,6 +15,7 @@ func registerAdminUserPaths(t *openapi3.T) {
 		"bio":            optStr("个人简介"),
 		"avatar":         optStr("头像 URL"),
 		"created_at":     optStr("创建时间（RFC3339）"),
+		"login_methods":  strArray("可用的登录方式：password（设置了密码）、github、google（已绑定），按此顺序"),
 	})
 
 	registerSchema(t, "CreateUserRequest", openapi3.Schemas{

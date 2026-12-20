@@ -127,6 +127,24 @@ type UserDTO struct {
 	Bio                 string `json:"bio"`
 	AvatarURL           string `json:"avatar_url"`
 	CreatedAt           string `json:"created_at"`
+	// LoginMethods 账号当前能用来登录的方式：password（设置了密码）、github、google（已绑定），按此顺序；
+	// 只在后台用户接口返回，不含第三方账号 ID。
+	LoginMethods []string `json:"login_methods"`
+}
+
+// loginMethods 由密码哈希与第三方绑定推出可用的登录方式；OAuth 建号时密码哈希为空。
+func loginMethods(u *domainuser.User) []string {
+	methods := make([]string, 0, 3)
+	if u.PasswordHash().String() != "" {
+		methods = append(methods, "password")
+	}
+	if u.GithubID() != nil {
+		methods = append(methods, "github")
+	}
+	if u.GoogleID() != nil {
+		methods = append(methods, "google")
+	}
+	return methods
 }
 
 // List 用户列表（分页 + 筛选）
@@ -647,7 +665,8 @@ func toDTO(u *domainuser.User) UserDTO {
 		EmailVerified: u.EmailVerified(), IsActive: u.IsActive(),
 		IsDeleted:     u.IsDeleted(),
 		AvatarURL:     u.AvatarURL(), Bio: u.Bio(),
-		CreatedAt: u.CreatedAt().Format("2006-01-02T15:04:05Z07:00"),
+		CreatedAt:    u.CreatedAt().Format("2006-01-02T15:04:05Z07:00"),
+		LoginMethods: loginMethods(u),
 	}
 	return dto
 }

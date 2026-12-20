@@ -501,3 +501,16 @@ func TestService_BatchUpdateStatus_RejectsInvalidID(t *testing.T) {
 		t.Errorf("非法 ID 不应触发 store, 实际 %d 次", len(store.batchStatus))
 	}
 }
+
+// 登录方式由密码与第三方绑定推出：OAuth 建号的空密码哈希不算密码登录。
+func TestLoginMethods(t *testing.T) {
+	withPassword := mustUser(t, "alice", "alice@example.com", domainuser.RoleUser, true)
+	withPassword.SetGithubID("1001")
+	assert.Equal(t, []string{"password", "github"}, toDTO(&withPassword).LoginMethods)
+
+	em, _ := domainuser.ParseEmail("bob@example.com")
+	un, _ := domainuser.ParseUsername("bob")
+	oauthOnly := domainuser.NewUser(shared.NewID(), em, un, domainuser.NewPasswordHash(""))
+	oauthOnly.SetGoogleID("g-1")
+	assert.Equal(t, []string{"google"}, toDTO(oauthOnly).LoginMethods)
+}

@@ -9,11 +9,12 @@ import {
 	useDeleteUser,
 	useRestoreUser,
 } from "@features/admin-users/api/queries";
-import type { AdminUserDTO } from "@features/admin-users/model/types";
+import { type AdminUserDTO, LOGIN_METHOD_LABELS } from "@features/admin-users/model/types";
 import { CreateUserDialog } from "@features/admin-users/ui/CreateUserDialog";
 import { EditUserDialog } from "@features/admin-users/ui/EditUserDialog";
 import { InviteDialog } from "@features/admin-users/ui/InviteDialog";
 import { MergeUsersDialog } from "@features/admin-users/ui/MergeUsersDialog";
+import { PeopleTabs } from "@features/admin-users/ui/PeopleTabs";
 import { UserBadgesDialog } from "@features/admin-users/ui/UserBadgesDialog";
 import { useHasPermission } from "@features/auth/hooks/usePermissions";
 import { PermissionGuard } from "@features/auth/ui/PermissionGuard";
@@ -60,6 +61,12 @@ import { toAvatarItem } from "@/shared/lib/avatar-user";
 export const Route = createFileRoute("/admin/users")({
 	component: AdminUsers,
 });
+
+/** 列表没有最近活跃数据，登录方式按账号实际可用的方式列出。 */
+function loginMethodsLabel(user: AdminUserDTO): string {
+	const methods = user.login_methods ?? [];
+	return methods.length > 0 ? methods.map((m) => LOGIN_METHOD_LABELS[m]).join(" · ") : "—";
+}
 
 function AdminUsers() {
 	const [sort, setSort] = useState<DataTableSort | null>(null);
@@ -203,29 +210,35 @@ function AdminUsers() {
 
 	const columns: DataTableColumn<AdminUserDTO>[] = [
 		{
-			key: "avatar",
-			header: "头像",
-			width: "72px",
-			align: "center",
-			cell: (row) => (
-				<Avatar {...toAvatarItem(row)} size={32} imgProps={{ loading: "lazy" }} />
-			),
-		},
-		{
 			key: "username",
-			header: "用户名",
+			header: "用户",
 			hideable: false,
 			accessorKey: "username",
 			sortable: true,
-			ellipsis: true,
-		},
-		{
-			key: "email",
-			header: "邮箱",
-			accessorKey: "email",
-			sortable: true,
-			ellipsis: true,
-			tooltip: (row) => `邮箱: ${row.email}`,
+			cell: (row) => (
+				<div className="flex min-w-0 items-center gap-3">
+					<Avatar {...toAvatarItem(row)} size={32} imgProps={{ loading: "lazy" }} />
+					<div className="min-w-0">
+						<div className="flex min-w-0 items-center gap-1.5">
+							<span className="truncate font-medium">
+								{row.display_name || row.username}
+							</span>
+							{row.display_name && row.display_name !== row.username ? (
+								<span className="truncate text-xs text-muted-foreground">
+									@{row.username}
+								</span>
+							) : null}
+						</div>
+						<div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+							<span className="truncate" title={row.email}>
+								{row.email}
+							</span>
+							{!row.email_verified ? <Badge tone="off">未验证</Badge> : null}
+						</div>
+					</div>
+				</div>
+			),
+			exportValue: (row) => `${row.display_name || row.username} <${row.email}>`,
 		},
 		{
 			key: "role",
@@ -238,20 +251,19 @@ function AdminUsers() {
 			},
 		},
 		{
+			key: "login_methods",
+			header: "登录方式",
+			cell: (row) => (
+				<span className="text-sm text-muted-foreground">{loginMethodsLabel(row)}</span>
+			),
+			exportValue: loginMethodsLabel,
+		},
+		{
 			key: "is_active",
 			header: "状态",
 			cell: (row) => (
 				<Badge tone={row.is_active ? "ok" : "danger"}>
 					{row.is_active ? "正常" : "已禁用"}
-				</Badge>
-			),
-		},
-		{
-			key: "email_verified",
-			header: "邮箱验证",
-			cell: (row) => (
-				<Badge tone={row.email_verified ? "ok" : "off"}>
-					{row.email_verified ? "已验证" : "未验证"}
 				</Badge>
 			),
 		},
@@ -408,8 +420,8 @@ function AdminUsers() {
 	return (
 		<TooltipProvider>
 			<PageShell
-				title="用户管理"
-				description="管理系统用户、角色和权限"
+				title="成员与权限"
+				description="创建账号由管理员直接设定登录信息；邀请链接让对方自己注册。"
 				action={
 					<div className="flex items-center gap-2">
 						<PermissionGuard permission="user:invite">
@@ -419,19 +431,20 @@ function AdminUsers() {
 								onClick={() => setInviteDialogOpen(true)}
 							>
 								<UserPlus {...iconProps(14)} />
-								邀请
+								邀请链接
 							</Button>
 						</PermissionGuard>
 						<PermissionGuard permission="user:list">
 							<Button size="sm" onClick={() => setCreateDialogOpen(true)}>
 								<Plus {...iconProps(14)} />
-								创建用户
+								创建账号
 							</Button>
 						</PermissionGuard>
 					</div>
 				}
 				sticky={
 					<div className="flex flex-wrap items-center gap-3 pt-1">
+						<PeopleTabs current="users" />
 						<div className="min-w-50 max-w-80 flex-1">
 							<SearchInput
 								controlSize="sm"
@@ -611,7 +624,7 @@ function AdminUsers() {
 					}}
 					caption="用户列表"
 					emptyTitle="暂无用户"
-					emptyDescription="还没有任何用户，点击上方按钮创建第一个用户"
+					emptyDescription="还没有任何用户，点击上方按钮创建第一个账号"
 				/>
 			</PageShell>
 
