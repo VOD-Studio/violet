@@ -20,6 +20,24 @@ export const useAllEmojis = () =>
 	});
 
 /**
+ * fetchEmojiCatalog - 调后端 GET /emojis/catalog 获取渲染用表情目录
+ *
+ * 含停用分组、启用分组在前。停用只影响以后能否选用，已发出的内容仍按目录显示表情；
+ * 选择器继续用 useAllEmojis。
+ */
+export const fetchEmojiCatalog = async (): Promise<EmojiGroup[]> =>
+	apiGet<EmojiGroup[]>("/emojis/catalog");
+
+/** useEmojiCatalog - 渲染已有内容用的表情目录 hook */
+export const useEmojiCatalog = () =>
+	useQuery({
+		queryKey: emojiKeys.renderCatalog(),
+		queryFn: fetchEmojiCatalog,
+		staleTime: 5 * 60_000,
+		gcTime: 30 * 60_000,
+	});
+
+/**
  * fetchEmojiGroupByName - 调后端 GET /emojis/groups/{name} 获取指定分组
  *
  * @param name 分组名称，不存在时后端返回 404

@@ -402,11 +402,13 @@ func registerMediaPaths(t *openapi3.T) {
 				queryStrParam("type", "MIME 大类过滤"),
 				queryStrParam("category", "分类过滤"),
 				queryStrParam("keyword", "关键词过滤"),
+				{Value: openapi3.NewQueryParameter("unreferenced").WithDescription("true 时只列确认未引用的素材：可用、引用登记为零、已核对，且不是最近一次完整核对里未归一引用的候选。没有完整完成的核对时返回 409，引用不明不算零").WithSchema(openapi3.NewBoolSchema())},
 			},
 			pageParam(), limitParam(100),
 		),
 		Responses: responses(
 			200, dataArrayResponse("FileDTO", "全站媒体列表", 200, true),
+			409, errorResponse("还没有完整的引用核对"),
 		),
 	})
 

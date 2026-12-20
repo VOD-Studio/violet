@@ -18,6 +18,8 @@ type PublicProfileReader struct{ db *gorm.DB }
 func NewPublicProfileReader(db *gorm.DB) *PublicProfileReader { return &PublicProfileReader{db: db} }
 
 // Every consumer uses this visibility boundary. Emoji reactions are intentionally separate from tweet likes.
+// Comments, tweet comments and annotations also honor the owner's profile visibility switches, so
+// activity, counts and received reactions drop them together.
 const publicProfileEvents = `
 SELECT p.id, 1 AS kind, p.published_at AS created_at, p.title, p.excerpt AS body,
  '' AS selected_text, '/blog/' || p.slug AS url, p.cover_image, '[]'::jsonb AS images
@@ -31,11 +33,14 @@ UNION ALL
 SELECT c.id, CASE WHEN c.anchor_block_id IS NULL THEN 3 ELSE 4 END, c.created_at,
  p.title, c.body, COALESCE(c.anchor_selected_text, ''), '/blog/' || p.slug, '', c.pictures
 FROM comments c JOIN posts p ON p.id = c.post_id
+JOIN users vis ON vis.id = @owner
 WHERE c.created_by = @owner AND c.status = 'approved' AND p.status = 'published' AND p.deleted_at IS NULL AND p.published_at <= @now AND c.created_at <= @now
+ AND CASE WHEN c.anchor_block_id IS NULL THEN NOT vis.profile_hide_comments ELSE NOT vis.profile_hide_annotations END
 UNION ALL
 SELECT c.id, 5, c.created_at, LEFT(tweets.content, 120), c.body, '', '/tweets/' || tweets.id::text, '', c.pictures
 FROM tweet_comments c JOIN tweets ON tweets.id = c.tweet_id
 ` + publicTweetAuthorJoin + `
+JOIN users vis ON vis.id = @owner AND NOT vis.profile_hide_comments
 WHERE c.author_id = @owner AND tweets.hidden_at IS NULL AND c.created_at <= @now`
 
 func (r *PublicProfileReader) Summary(ctx context.Context, owner shared.ID, start, end time.Time) (publicprofile.Stats, []publicprofile.Day, error) {

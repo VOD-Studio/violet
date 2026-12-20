@@ -112,7 +112,8 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 		return nil, nil, err
 	}
 
-	content := NewContentContainer(db, bus, rdb)
+	github := NewGitHubContainer(settings.Store)
+	content := NewContentContainer(db, bus, rdb, github.Service)
 	roadmap := NewRoadmapContainer(db, permissionChecker, bus)
 	music := NewMusicContainer(db, cfg.Music)
 	presence := NewPresenceContainer(db, bus)
@@ -121,7 +122,6 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 	comment.CommentService.WithModeration(moderation.Service, moderation.Service)
 	post := NewPostContainer(db, permissionChecker, settings.Store, bus, cfg.UploadPathPrefix)
 	tag := NewTagContainer(db)
-	github := NewGitHubContainer(settings.Store)
 	releases := NewReleasesContainer(settings.Store, rdb)
 	window := NewWindowContainer(settings.Store, rdb, bus)
 	drawPreset := NewDrawPresetContainer(db)
@@ -130,7 +130,7 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 	userAdmin := NewUserAdminContainer(db, authcmd.NewBcryptHasher(), bus, auth.SessionStore)
 	apiToken := NewAPITokenContainer(db, cfg, bus)
 	ompUsage := NewOMPUsageContainer(db, apiToken.TokenLookup)
-	subscription := NewSubscriptionContainer(db, post.PostService, bus, cfg.FeedProxyURL)
+	subscription := NewSubscriptionContainer(db, post.PostService, bus, cfg.FeedProxyURL, permissionChecker)
 	commentReaction := NewCommentReactionContainer(db)
 	friendLink := NewFriendLinkContainer(db, rdb, emailSender, bus)
 	notification := NewNotificationContainer(db, cfg, bus)
@@ -142,7 +142,7 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 	media := NewMediaContainer(db, rdb, cfg, policies, encoder)
 	series := NewSeriesContainer(db, bus, settings.Store, media.UploadService)
 	gallery := NewGalleryContainer(db, bus, permissionChecker)
-	note := NewNoteContainer(db)
+	note := NewNoteContainer(db, post.PostService)
 	journal := NewJournalContainer(db, note.Service, settings.Store)
 	publication := NewPublicationContainer(db, []byte(cfg.ResourceSigningKey))
 	persona := NewPersonaContainer(db)

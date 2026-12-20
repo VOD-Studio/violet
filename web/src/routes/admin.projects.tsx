@@ -1,4 +1,9 @@
-import { PROJECT_STATUS_LABELS, type Project } from "@entities/project/model/types";
+import {
+	PROJECT_STATUS_LABELS,
+	type Project,
+	type ProjectStatus,
+} from "@entities/project/model/types";
+import { parseGitHubRepoSlug } from "@entities/resume/model/helpers";
 import { PageShell } from "@features/admin-layout/ui/PageShell";
 import { Cover } from "@features/admin-media/ui/Cover";
 import {
@@ -9,9 +14,12 @@ import {
 import type { CreateProject } from "@features/admin-projects/model/types";
 import { usePagedQuery } from "@features/admin-shared/ui/data-table";
 import { useHasPermission } from "@features/auth/hooks/usePermissions";
-import { useProjectsPaged } from "@features/projects/api/queries";
+import { type ProjectPageQuery, useProjectsPaged } from "@features/projects/api/queries";
+import { formatDate } from "@shared/lib/date";
 import { createFileRoute } from "@tanstack/react-router";
 import {
+	Badge,
+	type BadgeProps,
 	Button,
 	ConfirmDialog,
 	DataTable,
@@ -22,6 +30,7 @@ import {
 	iconProps,
 	Modal,
 	NumberInput,
+	Segmented,
 	Select,
 	SelectContent,
 	SelectItem,
@@ -34,7 +43,7 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@violet/ui";
-import { Code, ExternalLink, Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 
@@ -67,8 +76,59 @@ function projectFormValues(project: Project): CreateProject {
 	};
 }
 
-function AdminProjectsPage() {
-	const { data: paged, isLoading, error, refetch, pagination } = usePagedQuery(useProjectsPaged);
+type StatusFilter = "all" | ProjectStatus;
+
+/** 后台文案：开发中对应 active，维护中对应 stable；前台仍用各自的说法 */
+const ADMIN_STATUS: Record<
+	ProjectStatus,
+	{ label: string; tone: NonNullable<BadgeProps["tone"]> }
+> = {
+	active: { label: "开发中", tone: "ok" },
+	stable: { label: "维护中", tone: "neutral" },
+	archived: { label: "已归档", tone: "off" },
+};
+
+/** 只取总数：limit 1 不拉整页 */
+function useStatusCount(status?: ProjectStatus) {
+	const { data } = useProjectsPaged({ page: 1, limit: 1, ...(status ? { status } : {}) });
+	return data?.pagination?.total;
+}
+
+/** 星标由服务端随本页一次性附带；未绑仓库留空，查不到与零颗星区分 */
+function ProjectStars({ githubUrl, stars }: { githubUrl: string; stars?: number }) {
+	if (!githubUrl || !parseGitHubRepoSlug(githubUrl)) return null;
+	if (stars === undefined) {
+		return (
+			<span className="text-xs text-muted-foreground" title="GitHub 仓库暂时查不到">
+				查不到
+			</span>
+		);
+	}
+	return <span className="font-mono text-sm tabular-nums">{stars}</span>;
+}
+
+export function AdminProjectsPage() {
+	const [filter, setFilter] = useState<StatusFilter>("all");
+	const pageQuery = useMemo<ProjectPageQuery>(
+		() => ({ include: "release,stars", ...(filter === "all" ? {} : { status: filter }) }),
+		[filter],
+	);
+	const {
+		data: paged,
+		isLoading,
+		error,
+		refetch,
+		pagination,
+		setPage,
+	} = usePagedQuery(useProjectsPaged, pageQuery);
+	const counts = {
+		all: useStatusCount(),
+		active: useStatusCount("active"),
+		stable: useStatusCount("stable"),
+		archived: useStatusCount("archived"),
+	};
+	const label = (text: string, count: number | undefined) =>
+		count === undefined ? text : `${text} ${count}`;
 	const projects = paged?.data ?? [];
 	const [dialogOpen, setDialogOpen] = useState(false);
 	const [editing, setEditing] = useState<Project | null>(null);
@@ -107,72 +167,99 @@ function AdminProjectsPage() {
 	const columns: DataTableColumn<Project>[] = [
 		{
 			key: "title",
-			header: "标题",
+			header: "项目",
 			hideable: false,
 			sortable: true,
-			ellipsis: true,
-			cell: (row) => <span className="font-medium">{row.title}</span>,
+			cell: (row) => (
+				<div className="flex min-w-0 items-center gap-3">
+					{row.image_url ? (
+						<img
+							src={row.image_url}
+							alt=""
+							className="size-9 shrink-0 rounded-lg bg-muted object-cover"
+						/>
+					) : (
+						<span
+							aria-hidden
+							className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-sm font-semibold text-muted-foreground"
+						>
+							{row.title.trim().charAt(0) || "?"}
+						</span>
+					)}
+					<div className="min-w-0">
+						<div className="truncate font-medium">{row.title}</div>
+						{row.description ? (
+							<div className="line-clamp-1 text-xs text-muted-foreground">
+								{row.description}
+							</div>
+						) : null}
+					</div>
+				</div>
+			),
 		},
 		{
-			key: "description",
-			header: "描述",
-			ellipsis: true,
+			key: "status",
+			header: "状态",
+			width: "90px",
 			cell: (row) => (
-				<span className="line-clamp-1 text-sm text-muted-foreground">
-					{row.description}
-				</span>
+				<Badge tone={ADMIN_STATUS[row.status].tone}>{ADMIN_STATUS[row.status].label}</Badge>
 			),
 		},
 		{
 			key: "tech_stack",
 			header: "技术栈",
 			cell: (row) =>
-				row.tech_stack?.map((t) => (
-					<Tag key={t} className="mr-1">
-						{t}
-					</Tag>
-				)),
+				row.tech_stack?.length ? (
+					<div className="flex flex-wrap gap-1">
+						{row.tech_stack.map((t) => (
+							<Tag key={t}>{t}</Tag>
+						))}
+					</div>
+				) : null,
 		},
 		{
-			key: "sort_order",
-			header: "排序",
-			sortable: true,
-			cell: (row) => row.sort_order,
+			key: "stars",
+			header: "星标",
+			width: "80px",
+			cell: (row) => <ProjectStars githubUrl={row.github_url} stars={row.github_stars} />,
 		},
 		{
-			key: "url",
-			header: "链接",
-			cell: (row) => (
-				<div className="flex items-center gap-2">
-					{row.url && (
-						<a
-							href={row.url}
-							target="_blank"
-							rel="noreferrer"
-							className="text-muted-foreground hover:text-primary"
-						>
-							<ExternalLink className="size-4" />
-						</a>
-					)}
-					{row.github_url && (
-						<a
-							href={row.github_url}
-							target="_blank"
-							rel="noreferrer"
-							className="text-muted-foreground hover:text-primary"
-						>
-							<Code className="size-4" />
-						</a>
-					)}
-				</div>
-			),
+			key: "release",
+			header: "最新版本",
+			width: "120px",
+			cell: (row) =>
+				row.release ? (
+					<a
+						href={row.release.html_url}
+						target="_blank"
+						rel="noreferrer"
+						className="block min-w-0 hover:text-primary"
+					>
+						<span className="block truncate font-mono text-sm">{row.release.tag}</span>
+						<span className="block text-xs text-muted-foreground">
+							{formatDate(row.release.published_at)}
+						</span>
+					</a>
+				) : null,
+		},
+		{
+			key: "roadmap",
+			header: "路线图",
+			width: "90px",
+			cell: (row) =>
+				row.roadmap && row.roadmap.progress.total > 0 ? (
+					<span className="font-mono text-sm tabular-nums">
+						{row.roadmap.progress.completed}/{row.roadmap.progress.total}
+					</span>
+				) : null,
 		},
 		{
 			key: "_actions",
 			header: "操作",
 			width: "96px",
+			sticky: "right",
 			cell: (row) => (
-				<div className="flex items-center gap-2">
+				<div className="flex items-center gap-1">
 					{canUpdate ? (
 						<Tooltip>
 							<TooltipTrigger asChild>
@@ -218,14 +305,31 @@ function AdminProjectsPage() {
 	return (
 		<TooltipProvider>
 			<PageShell
-				title="项目管理"
-				description="管理展示在「项目」页的项目"
+				title="项目"
+				description="维护状态由你设定，不按发版或路线图进度推断；已归档的项目仍可公开查看。"
 				action={
 					canCreate ? (
 						<Button size="sm" onClick={openCreate}>
-							<Plus {...iconProps(14)} /> 创建项目
+							<Plus {...iconProps(14)} /> 新建项目
 						</Button>
 					) : null
+				}
+				sticky={
+					<div className="flex flex-wrap items-center gap-3 pt-1">
+						<Segmented
+							value={filter}
+							onValueChange={(value) => {
+								setFilter(value as StatusFilter);
+								setPage(1);
+							}}
+							segments={[
+								{ value: "all", label: label("全部", counts.all) },
+								{ value: "active", label: label("开发中", counts.active) },
+								{ value: "stable", label: label("维护中", counts.stable) },
+								{ value: "archived", label: label("已归档", counts.archived) },
+							]}
+						/>
+					</div>
 				}
 			>
 				<DataTable<Project>
@@ -373,17 +477,17 @@ function ProjectDialog({
 								>
 									<SelectTrigger id="project-status" className="w-full">
 										<SelectValue>
-											{PROJECT_STATUS_LABELS[field.value ?? "active"]}
+											{ADMIN_STATUS[field.value ?? "active"].label}
 										</SelectValue>
 									</SelectTrigger>
 									<SelectContent>
-										{Object.entries(PROJECT_STATUS_LABELS).map(
-											([value, label]) => (
-												<SelectItem key={value} value={value}>
-													{label}
-												</SelectItem>
-											),
-										)}
+										{(
+											Object.keys(PROJECT_STATUS_LABELS) as ProjectStatus[]
+										).map((value) => (
+											<SelectItem key={value} value={value}>
+												{ADMIN_STATUS[value].label}
+											</SelectItem>
+										))}
 									</SelectContent>
 								</Select>
 							)}

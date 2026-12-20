@@ -67,7 +67,7 @@ describe("FeaturedPlaylistsTable", () => {
 		const onViewTracks = vi.fn();
 		render(<FeaturedPlaylistsTable playlists={samplePlaylists} onViewTracks={onViewTracks} />);
 
-		const trackBtn = screen.getAllByText("曲目")[0];
+		const trackBtn = screen.getAllByRole("button", { name: "曲目" })[0];
 		if (!trackBtn) throw new Error("Track button not found");
 		fireEvent.click(trackBtn);
 		expect(onViewTracks).toHaveBeenCalledWith(samplePlaylists[0]);
@@ -100,5 +100,15 @@ describe("FeaturedPlaylistsTable", () => {
 		fireEvent.click(firstDownBtn);
 
 		expect(mockOrderMutateAsync).toHaveBeenCalledWith(["1002", "1001"]);
+	});
+
+	it("移到最前只出现在非首位，并把该歌单排到第一", async () => {
+		render(<FeaturedPlaylistsTable playlists={samplePlaylists} onViewTracks={vi.fn()} />);
+
+		const buttons = screen.getAllByRole("button", { name: "移到最前" });
+		expect(buttons).toHaveLength(samplePlaylists.length - 1);
+		fireEvent.click(buttons[0] as HTMLElement);
+		expect(mockOrderMutateAsync).toHaveBeenCalledWith(["1002", "1001"]);
+		expect(screen.getByText(/前台左下角的播放器按这个顺序读取已启用的歌单/)).toBeTruthy();
 	});
 });

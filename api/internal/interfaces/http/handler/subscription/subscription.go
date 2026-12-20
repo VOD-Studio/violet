@@ -11,13 +11,20 @@ import (
 	"net/http"
 
 	appsub "violet-api/internal/application/subscription"
+	"violet-api/internal/domain/permission"
 	interfacesmw "violet-api/internal/interfaces/http/middleware"
 	"violet-api/internal/interfaces/http/response"
 )
 
 // Handler 订阅管理 HTTP handler（后台 admin）。
 type Handler struct {
-	svc *appsub.Service
+	svc  *appsub.Service
+	perm PermissionChecker
+}
+
+// PermissionChecker 判断当前角色是否持有某权限点；用于裁剪需要其他权限才能看的字段。
+type PermissionChecker interface {
+	HasPermission(role string, isRoot bool, codes ...string) bool
 }
 
 // NewHandler 构造订阅管理 handler。
@@ -25,10 +32,30 @@ func NewHandler(svc *appsub.Service) *Handler {
 	return &Handler{svc: svc}
 }
 
+// WithPermissions 注入权限检查；未注入时列表不回最近草稿的 ID 与标题。
+func (h *Handler) WithPermissions(perm PermissionChecker) *Handler {
+	h.perm = perm
+	return h
+}
+
+// canViewPosts 最近草稿链到文章编辑页（需 post:view），无权时不暴露草稿 ID 与标题。
+func (h *Handler) canViewPosts(r *http.Request) bool {
+	if h.perm == nil {
+		return false
+	}
+	return h.perm.HasPermission(interfacesmw.GetUserRoleFromContext(r), interfacesmw.GetUserIsRootFromContext(r), permission.PostView.String())
+}
+
 // List 列出全站订阅（分页 + 可选 status 过滤）。
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
-	result, err := h.svc.ListAll(r.Context(), query.Get("status"), query.Get("failing") == "true", response.ParsePageQuery(r))
+	result, err := h.svc.ListAll(r.Context(), appsub.AdminListFilter{
+		Status:      query.Get("status"),
+		FailingOnly: query.Get("failing") == "true",
+		HealthyOnly: query.Get("healthy") == "true",
+		// 最近草稿链到文章编辑页，没有 post:view 的角色看不到草稿 ID 与标题。
+		IncludeLatestDraft: h.canViewPosts(r),
+	}, response.ParsePageQuery(r))
 	if err != nil {
 		response.RespondError(w, r, err)
 		return

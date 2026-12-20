@@ -153,7 +153,7 @@ REST 端点可用 `middleware.PATAuth` 复用 MCP 的 `PATVerifier`，再用 `Re
 
 ### 用户公开档案
 
-`GET /api/v1/users/{username}` 返回公开资料、最近半年的 UTC 日活跃统计及当前公开内容分项数量。`GET /api/v1/users/{username}/activity` 接受 `tab=all|posts|tweets|comments|annotations` 与游标，按时间和稳定键倒序合并公开活动。未公开或已移除的内容、未审核通过的评论不纳入。本人可编辑公开所在地、网站与主动填写的常读主题，不公开邮箱或浏览历史。
+`GET /api/v1/users/{username}` 返回公开资料、最近半年的 UTC 日活跃统计及当前公开内容分项数量。`GET /api/v1/users/{username}/activity` 接受 `tab=all|posts|tweets|comments|annotations` 与游标，按时间和稳定键倒序合并公开活动。未公开或已移除的内容、未审核通过的评论不纳入。本人可编辑公开所在地、网站与主动填写的常读主题，不公开邮箱或浏览历史。本人也可以分别关闭评论（含推文评论）与批注在主页上的展示（`PATCH /auth/profile` 的 `show_comments`、`show_annotations`），关闭后动态、分项数量与收到的回应同时排除，档案返回同名字段供前台隐藏对应页签。
 
 ### 博客公开浏览筛选
 
@@ -170,6 +170,10 @@ REST 端点可用 `middleware.PATAuth` 复用 MCP 的 `PATVerifier`，再用 `Re
 `source` 可为 `all/original/repost`，省略或空串等同 `all`；其他非空值返回 400。原创对应 `canonical_url IS NULL` 或空串，转载对应非空值。标签聚合以去重后的文章计数，不泄露草稿、归档或软删除文章的标签；筛选和计数均在数据库完整集合上执行，再分页。资源 API `/series` 与 `/posts/{slug}` 不随页面路径迁移。
 
 `series` 是博客系列目录的保留 slug。创建文章时，自动生成或显式传入该 slug 均按现有冲突规则分配 `series-2` 等可用后缀，不覆盖或改写存量文章；部署新页面路由前须确认目标数据库没有占用 `series` 的旧文章。
+
+### 后台标签用量
+
+`GET /admin/tags` 与 `GET /admin/tags/counts` 需 `tag:view`，接受 `keyword`（名称或 slug 子串，大小写不敏感，通配符按字面匹配）；列表另接受 `usage=all|in_use|idle` 与 `page/limit`，按 `id ASC`。`post_count` 只计已发布且未软删除的文章，`note_count` 只计已发布手记，口径与 `/blog?tag=`、`/journal?tag=` 一致；`last_published_at` 取两者中最晚的发布时间，无关联为 `null`。`topic_tweet_count` 是话题文本等于标签名小写的公开推文数，同名话题不是关联：不参与 `in_use` 判定，改名也不改写推文。闲置即文章与手记关联数都为零。
 
 ### 后台导航统计
 
@@ -218,6 +222,8 @@ SQLite 集成夹具在 `AutoMigrate` 后显式补建 `sort_order` 列；模型�
 ### 手记
 
 网页手记只读取 `/notes`。`GET /notes` 支持组合筛选 `tag`、`type`、`project_id` 和游标 `cursor`。公开列表和详情只返回已发布记录，关联项目删除后保留手记、清除项目关联。创建与修改仍走 `/admin/notes`；修改时省略 `journal` 会保留已保存的分类和踩坑信息。字段定义见 OpenAPI。
+
+`POST /admin/notes/{id}/post-draft`（需 `note:view` 与 `post:create`）以当前用户为作者把手记转为文章草稿：带上正文与标签，踩坑手记按现象、根因、修法、代码追加固定小节，原手记不变。来源记在 `note_post_drafts`，一条手记只转出一篇文章；已转出过时返回 200 与那篇文章（含回收站里的），新建返回 201。文章彻底删除后可以再次转换。`GET` 同一路径返回已转出的文章，没有时 `data` 为 `null`。
 
 ### 仓库进展
 

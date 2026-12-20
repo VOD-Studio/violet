@@ -1,0 +1,261 @@
+import type { EmojiGroup } from "@entities/emoji/model/types";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render as rtlRender, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const perms = vi.hoisted(() => ({ codes: new Set<string>() }));
+const calls = vi.hoisted(() => ({ update: vi.fn(), size: vi.fn() }));
+const data = vi.hoisted(() => ({ groups: [] as EmojiGroup[] }));
+
+vi.mock("@features/auth/hooks/usePermissions", () => ({
+	useHasPermission: (code: string) => perms.codes.has(code),
+}));
+vi.mock("@features/admin-layout/ui/PageShell", () => ({
+	PageShell: ({
+		title,
+		action,
+		children,
+	}: {
+		title: string;
+		action?: ReactNode;
+		children: ReactNode;
+	}) => (
+		<div>
+			<h1>{title}</h1>
+			{action}
+			{children}
+		</div>
+	),
+}));
+vi.mock("@features/admin-customemojis/ui/CustomEmojiAdminSection", () => ({
+	CustomEmojiAdminSection: () => <p>用户表情审核</p>,
+}));
+vi.mock("../../api/queries", () => ({
+	useAllEmojiGroupsAdmin: () => ({
+		data: data.groups,
+		isLoading: false,
+		error: null,
+		refetch: vi.fn(),
+	}),
+	useGroupEmojisAdmin: (id: number) => ({
+		data: data.groups.find((g) => g.id === id)?.emojis ?? [],
+	}),
+	useRefetchStatus: () => ({
+		data: {
+			state: "done",
+			groups_done: 2,
+			groups_total: 2,
+			finished_at: "2026-11-28T03:12:00Z",
+		},
+	}),
+	useBilibiliCookieDefault: () => ({ data: { cookie: "" } }),
+}));
+vi.mock("../../api/mutations", () => {
+	const idle = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false });
+	return {
+		useUpdateEmojiGroup: () => ({ mutate: calls.update, isPending: false }),
+		useSetEmojiGroupSize: () => ({ mutate: calls.size, isPending: false }),
+		useDeleteEmojiGroup: idle,
+		useCreateEmojiGroup: idle,
+		useCreateEmoji: idle,
+		useUpdateEmoji: idle,
+		useDeleteEmoji: idle,
+		useRefetchBilibiliEmojis: idle,
+	};
+});
+
+import { AdminEmojiPage } from "../AdminEmojiPage";
+
+const render = (ui: ReactNode) =>
+	rtlRender(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>);
+
+const groups: EmojiGroup[] = [
+	{
+		id: 1,
+		name: "小电视",
+		source: "bilibili",
+		sort_order: 1,
+		is_enabled: true,
+		type: 2,
+		meta: { size: 1 },
+		emojis: [
+			{ id: 11, name: "[tv_doge]", url: "/e/tv_doge.png", meta: { size: 1 } },
+			{ id: 12, name: "[tv_vip]", url: "/e/tv_vip.png", meta: { size: 1, type: 2 } },
+		],
+	},
+	{
+		id: 2,
+		name: "小猫",
+		source: "custom",
+		sort_order: 2,
+		is_enabled: false,
+		type: 2,
+		meta: { size: 2 },
+		emojis: [{ id: 21, name: "[cat_hi]", url: "/e/cat_hi.png", meta: { size: 2 } }],
+	},
+	{
+		id: 3,
+		name: "颜文字",
+		source: "custom",
+		sort_order: 3,
+		is_enabled: true,
+		type: 1,
+		emojis: [{ id: 31, name: "开心", url: "", text_content: "(・∀・)" }],
+	},
+];
+
+const ALL = [
+	"emoji:view",
+	"emoji:manage-group",
+	"emoji:create",
+	"emoji:delete",
+	"emoji:refetch",
+	"customemoji:manage",
+];
+
+beforeEach(() => {
+	data.groups = groups;
+	calls.update.mockReset();
+	calls.size.mockReset();
+});
+afterEach(cleanup);
+
+describe("AdminEmojiPage", () => {
+	it("左栏按来源分组列包，右栏直接铺开当前包的表情", () => {
+		perms.codes = new Set(ALL);
+		render(<AdminEmojiPage />);
+
+		const bili = screen.getByRole("region", { name: "B站同步" });
+		expect(within(bili).getByText("2 个 · 小表情")).toBeTruthy();
+		const custom = screen.getByRole("region", { name: "本站上传" });
+		expect(within(custom).getByText("1 个 · 贴纸 · 已停用")).toBeTruthy();
+		expect(within(custom).getByText("1 个 · 颜文字")).toBeTruthy();
+		expect(screen.getByText("上次拉取成功")).toBeTruthy();
+
+		const detail = screen.getByRole("region", { name: "小电视 详情" });
+		expect(within(detail).getByText("[tv_doge]")).toBeTruthy();
+		expect(within(detail).getByText("会员专属")).toBeTruthy();
+		// B站同步的包由同步维护，不提供上传
+		expect(within(detail).queryByRole("button", { name: "上传" })).toBeNull();
+		expect(screen.getByRole("tab", { name: "表情包 3" })).toBeTruthy();
+	});
+
+	it("切换到停用的包可以启用，切换尺寸走整包接口", () => {
+		perms.codes = new Set(ALL);
+		render(<AdminEmojiPage />);
+		fireEvent.click(screen.getByRole("button", { name: /小猫/ }));
+
+		const detail = screen.getByRole("region", { name: "小猫 详情" });
+		expect(within(detail).getByText(/停用后选择器里不再出现这个包/)).toBeTruthy();
+		expect(within(detail).getByRole("button", { name: "上传" })).toBeTruthy();
+		fireEvent.click(within(detail).getByRole("switch"));
+		expect(calls.update).toHaveBeenCalledWith(
+			{ id: 2, name: "小猫", body: { is_enabled: true } },
+			expect.anything(),
+		);
+
+		fireEvent.click(within(detail).getByRole("radio", { name: "小表情" }));
+		expect(calls.size).toHaveBeenCalledWith({ id: 2, size: 1 }, expect.anything());
+	});
+
+	it("颜文字没有尺寸档位", () => {
+		perms.codes = new Set(ALL);
+		render(<AdminEmojiPage />);
+		fireEvent.click(screen.getByRole("button", { name: /颜文字/ }));
+		const detail = screen.getByRole("region", { name: "颜文字 详情" });
+		expect(within(detail).queryByRole("radio", { name: "贴纸" })).toBeNull();
+		expect(within(detail).getByText("复制时取文字")).toBeTruthy();
+	});
+
+	it("按名字找表情会筛到含该短码的包", () => {
+		perms.codes = new Set(ALL);
+		render(<AdminEmojiPage />);
+		fireEvent.change(screen.getByLabelText("按名字找表情"), { target: { value: "cat_hi" } });
+		expect(screen.queryByRole("button", { name: /小电视/ })).toBeNull();
+		expect(screen.getByRole("region", { name: "小猫 详情" })).toBeTruthy();
+
+		fireEvent.change(screen.getByLabelText("按名字找表情"), { target: { value: "不存在" } });
+		expect(screen.getByText("没有找到「不存在」")).toBeTruthy();
+	});
+
+	it("包名命中时右栏展示整包，不再按表情名过滤", () => {
+		perms.codes = new Set(ALL);
+		render(<AdminEmojiPage />);
+		fireEvent.change(screen.getByLabelText("按名字找表情"), { target: { value: "小电视" } });
+		const detail = screen.getByRole("region", { name: "小电视 详情" });
+		expect(within(detail).getByText("[tv_doge]")).toBeTruthy();
+		expect(within(detail).getByText("[tv_vip]")).toBeTruthy();
+	});
+
+	it("按别名找到的表情在右栏也能看到", () => {
+		perms.codes = new Set(ALL);
+		data.groups = [
+			{
+				...groups[0],
+				emojis: [
+					{
+						id: 11,
+						name: "[tv_doge]",
+						url: "/e/tv_doge.png",
+						meta: { size: 1, alias: "狗头" },
+					},
+					{ id: 12, name: "[tv_vip]", url: "/e/tv_vip.png", meta: { size: 1 } },
+				],
+			},
+		];
+		render(<AdminEmojiPage />);
+		fireEvent.change(screen.getByLabelText("按名字找表情"), { target: { value: "狗头" } });
+		const detail = screen.getByRole("region", { name: "小电视 详情" });
+		expect(within(detail).getByText("[tv_doge]")).toBeTruthy();
+		expect(within(detail).queryByText("[tv_vip]")).toBeNull();
+	});
+
+	it("顶部搜索词变化时，包内表情回到第一页", () => {
+		perms.codes = new Set(ALL);
+		data.groups = [
+			{
+				...groups[0],
+				emojis: Array.from({ length: 45 }, (_, i) => ({
+					id: 100 + i,
+					name: `[e_${String(i).padStart(2, "0")}]`,
+					url: `/e/${i}.png`,
+					meta: { size: 1 },
+				})),
+			},
+		];
+		render(<AdminEmojiPage />);
+		const detail = screen.getByRole("region", { name: "小电视 详情" });
+		fireEvent.click(within(detail).getByRole("button", { name: "第 2 页" }));
+		expect(within(detail).getByText("[e_44]")).toBeTruthy();
+
+		fireEvent.change(screen.getByLabelText("按名字找表情"), { target: { value: "e_03" } });
+		expect(
+			within(screen.getByRole("region", { name: "小电视 详情" })).getByText("[e_03]"),
+		).toBeTruthy();
+	});
+
+	it("只读权限看不到管理入口、同步卡和用户上传页签", () => {
+		perms.codes = new Set(["emoji:view"]);
+		render(<AdminEmojiPage />);
+		expect(screen.queryByRole("tab")).toBeNull();
+		expect(screen.queryByText("B站表情同步")).toBeNull();
+		expect(screen.queryByRole("button", { name: "新建表情包" })).toBeNull();
+		const detail = screen.getByRole("region", { name: "小电视 详情" });
+		expect(within(detail).getByRole("switch").hasAttribute("disabled")).toBe(true);
+		expect(within(detail).queryByRole("button", { name: /编辑表情/ })).toBeNull();
+	});
+
+	it("窄屏从包进入内容后可以返回列表", () => {
+		perms.codes = new Set(ALL);
+		render(<AdminEmojiPage />);
+		fireEvent.click(screen.getByRole("button", { name: /小猫/ }));
+		const list = screen.getByRole("region", { name: "本站上传" }).closest(".space-y-4")
+			?.parentElement as HTMLElement;
+		expect(list.className).toContain("max-lg:hidden");
+		fireEvent.click(screen.getByRole("button", { name: "返回表情包" }));
+		expect(list.className).not.toContain("max-lg:hidden");
+		// 返回后仍选中刚才的包
+		expect(screen.getByRole("region", { name: "小猫 详情" })).toBeTruthy();
+	});
+});

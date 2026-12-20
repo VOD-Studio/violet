@@ -117,3 +117,20 @@ export const useDeleteFriendLink = () => {
 		onError: (e: Error) => toast.error(`删除失败：${e.message}`),
 	});
 };
+
+/** 全部检测：只安排刷新任务，结果写回各站快照后刷新列表可见 */
+export const useProbeAllFriendLinks = () => {
+	const invalidate = useInvalidateFriendLinks();
+	return useMutation({
+		mutationFn: () => api.probeAllFriendLinks(),
+		onSuccess: ({ scheduled }) => {
+			invalidate();
+			toast.success(
+				scheduled > 0
+					? `已安排检测 ${scheduled} 个站点，每分钟检测 24 个，稍后刷新可以看到结果`
+					: "还没有已收录的站点",
+			);
+		},
+		onError: (e: Error) => toast.error(`安排检测失败：${e.message}`),
+	});
+};

@@ -129,6 +129,17 @@ func TestSubscriptionRepository_FindPage_StatusFilterAndPaging(t *testing.T) {
 	require.Len(t, failing.Items, 1)
 	assert.Equal(t, int64(2), failing.Total)
 	assert.Positive(t, failing.Items[0].ConsecutiveFailures())
+
+	// 正常 = 参与调度且没有连续失败；这里三个都不是
+	healthy, err := repo.FindPage(ctx, domainsub.ListFilter{HealthyOnly: true}, shared.PageQuery{Page: 1, Limit: 10})
+	require.NoError(t, err)
+	assert.Zero(t, healthy.Total)
+	fresh := mustNewSub(t, uid, "https://d/feed")
+	require.NoError(t, repo.Save(ctx, fresh))
+	healthy, err = repo.FindPage(ctx, domainsub.ListFilter{HealthyOnly: true}, shared.PageQuery{Page: 1, Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, healthy.Items, 1)
+	assert.Equal(t, fresh.ID(), healthy.Items[0].ID())
 }
 
 func TestSubscriptionRepository_FindPage_OtherUserEmpty(t *testing.T) {

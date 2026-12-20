@@ -44,10 +44,11 @@ func (h *Handler) CreateDraft(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) ListForEditor(w http.ResponseWriter, r *http.Request) {
 	page, limit := response.ParsePaging(r)
 	items, total, err := h.service.ListForEditor(r.Context(), appgallery.ListQuery{
-		Author: r.URL.Query().Get("author"),
-		Status: r.URL.Query().Get("status"),
-		Page:   page,
-		Limit:  limit,
+		Author:     r.URL.Query().Get("author"),
+		Status:     r.URL.Query().Get("status"),
+		Visibility: r.URL.Query().Get("visibility"),
+		Page:       page,
+		Limit:      limit,
 	})
 	if err != nil {
 		response.RespondError(w, r, err)

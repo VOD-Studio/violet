@@ -117,11 +117,12 @@ func (a *tweetEmojiLookupAdapter) FindByNames(ctx context.Context, names []strin
 			}
 		}
 	}
-	groups, err := a.repo.FindAll(ctx, true) // enabledOnly=true
+	// 渲染已有内容：停用分组的表情照样显示，同名时启用分组优先
+	groups, err := a.repo.FindAll(ctx, false)
 	if err != nil {
 		return nil, err
 	}
-	for name, ref := range resolveSystemEmojis(groups, tokens.SystemNames) {
+	for name, ref := range resolveSystemEmojis(domainemoji.EnabledFirst(groups), tokens.SystemNames) {
 		result[name] = apptweet.EmojiRef{
 			URL:        ref.URL,
 			GifURL:     ref.GifURL,

@@ -1,3 +1,9 @@
+import {
+	emojiMotionSrc,
+	emojiSizeClass,
+	emojiStillSrc,
+	tierSizeClass,
+} from "@shared/ui/emoji-text";
 import { PhotoStack } from "@shared/ui/photo-stack";
 import { iconProps } from "@violet/ui";
 import { cn } from "cn";
@@ -5,6 +11,7 @@ import { Maximize2 } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import type { ChatStandaloneMediaLayout } from "../lib/chat-media-layout";
 import type { ChatMedia } from "../model/types";
+import { ChatEmojiImage } from "./ChatEmojiImage";
 
 export interface ChatStandaloneMediaProps {
 	layout: ChatStandaloneMediaLayout;
@@ -49,8 +56,9 @@ function galleryAspectClass(first: ChatMedia | undefined): string {
 }
 
 /**
- * 图片、合并多图、视频与贴纸/大表情消息的无气泡展示：
- * 单图按自然比例呈现，多图以可切换堆叠卡呈现，视频内嵌原生播放器并支持灯箱放大，贴纸按无气泡大图呈现。
+ * 图片、合并多图、视频、联邦贴纸与只发表情消息的无气泡展示：
+ * 单图按自然比例呈现，多图以可切换堆叠卡呈现，视频内嵌原生播放器并支持灯箱放大；
+ * 只发 1–4 个表情时按 emoji-size 的两档放大，下方只留时间与已读。
  */
 export function ChatStandaloneMedia({
 	layout,
@@ -73,6 +81,32 @@ export function ChatStandaloneMedia({
 	) : null;
 
 	const captionSlot = caption ? <div className="mt-1.5 max-w-full">{caption}</div> : null;
+
+	if (layout.kind === "emoji") {
+		return (
+			<div
+				data-chat-standalone-media="emoji"
+				className={cn("flex flex-col", mine ? "items-end" : "items-start")}
+			>
+				{replyCapsule}
+				<div className="flex flex-wrap items-end gap-1">
+					{layout.items.map(({ token, ref }, index) => (
+						<ChatEmojiImage
+							key={`${token}-${index}`}
+							src={emojiStillSrc(ref)}
+							motionSrc={emojiMotionSrc(ref)}
+							alt={token}
+							customEmojiID={ref.custom_emoji_id}
+							relation={ref.custom_emoji_id ? (ref.relation ?? "none") : undefined}
+							className={cn("block", emojiSizeClass(ref, layout.layout))}
+							buttonClassName="block"
+							onOpen={onImage}
+						/>
+					))}
+				</div>
+			</div>
+		);
+	}
 
 	if (layout.kind === "sticker") {
 		return (
@@ -98,7 +132,7 @@ export function ChatStandaloneMedia({
 						data-emoji="true"
 						data-custom-emoji-id={layout.customEmojiID}
 						data-relation={layout.relation}
-						className="block max-h-32 max-w-32 object-contain"
+						className={cn("block object-contain", tierSizeClass("sticker", "single"))}
 						loading="lazy"
 						draggable={false}
 					/>

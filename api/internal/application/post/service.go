@@ -792,6 +792,15 @@ func (s *Service) HardDelete(ctx context.Context, id string) error {
 	return s.hardDeletePost(ctx, pid, false)
 }
 
+// DiscardDraft 由作者本人物理删除刚建的草稿，供其他模块在后续步骤失败时回滚。
+func (s *Service) DiscardDraft(ctx context.Context, id string) error {
+	pid, err := shared.ParseID(id)
+	if err != nil {
+		return err
+	}
+	return s.hardDeletePost(ctx, pid, true)
+}
+
 func (s *Service) hardDeletePost(ctx context.Context, id shared.ID, allowOwner bool) error {
 	var versionIDs []string
 	if s.mediaRefs != nil {

@@ -1,5 +1,6 @@
-import { useAdminAuditLogs } from "@features/admin-audit-logs/api/queries";
-import type { AuditEventDTO, FieldChangeDTO } from "@features/admin-audit-logs/model/types";
+import { useAdminAuditLogs } from "@entities/audit-log/api/queries";
+import { AUDIT_ACTION_OPTIONS, AUDIT_RESOURCE_OPTIONS } from "@entities/audit-log/model/labels";
+import type { AuditEventDTO, FieldChangeDTO } from "@entities/audit-log/model/types";
 import { PageShell } from "@features/admin-layout/ui/PageShell";
 import { usePagedQuery } from "@features/admin-shared/ui/data-table";
 import { formatDateTime } from "@shared/lib/date";
@@ -20,49 +21,6 @@ import {
 } from "@violet/ui";
 import { Eye } from "lucide-react";
 import { useState } from "react";
-
-/** 操作类型选项（与后端受控枚举对齐） */
-const ACTION_OPTIONS = [
-	{ value: "", label: "全部动作" },
-	{ value: "create", label: "创建" },
-	{ value: "update", label: "更新" },
-	{ value: "delete", label: "删除" },
-	{ value: "publish", label: "发布" },
-	{ value: "unpublish", label: "取消发布" },
-	{ value: "archive", label: "归档" },
-	{ value: "change_password", label: "改密码" },
-	{ value: "verify_email", label: "邮箱验证" },
-	{ value: "change_username", label: "改用户名" },
-	{ value: "update_role", label: "改角色" },
-	{ value: "update_status", label: "改状态" },
-	{ value: "batch_update", label: "批量更新" },
-	{ value: "update_perms", label: "改权限" },
-	{ value: "update_config", label: "改配置" },
-	{ value: "approve", label: "审核通过" },
-	{ value: "reject", label: "标记垃圾" },
-	{ value: "login", label: "登录" },
-	{ value: "logout", label: "登出" },
-	{ value: "login_failed", label: "登录失败" },
-	{ value: "fetch_feed", label: "拉取订阅" },
-	{ value: "pause_feed", label: "暂停订阅" },
-	{ value: "resume_feed", label: "恢复订阅" },
-];
-
-/** 资源类型选项（与后端订阅者映射对齐） */
-const RESOURCE_OPTIONS = [
-	{ value: "", label: "全部资源" },
-	{ value: "user", label: "用户" },
-	{ value: "post", label: "文章" },
-	{ value: "role", label: "角色" },
-	{ value: "announcement", label: "公告" },
-	{ value: "comment", label: "评论" },
-	{ value: "settings", label: "站点设置" },
-	{ value: "api_token", label: "访问令牌" },
-	{ value: "auth", label: "认证" },
-	{ value: "subscription", label: "订阅" },
-	{ value: "friendlink", label: "友链" },
-	{ value: "tweet", label: "推文" },
-];
 
 function AdminLogsPage() {
 	const [action, setAction] = useState("");
@@ -168,7 +126,7 @@ function AdminLogsPage() {
 							<SelectValue placeholder="全部动作" />
 						</SelectTrigger>
 						<SelectContent>
-							{ACTION_OPTIONS.map((o) => (
+							{AUDIT_ACTION_OPTIONS.map((o) => (
 								<SelectItem key={o.value} value={o.value}>
 									{o.label}
 								</SelectItem>
@@ -186,7 +144,7 @@ function AdminLogsPage() {
 							<SelectValue placeholder="全部资源" />
 						</SelectTrigger>
 						<SelectContent>
-							{RESOURCE_OPTIONS.map((o) => (
+							{AUDIT_RESOURCE_OPTIONS.map((o) => (
 								<SelectItem key={o.value} value={o.value}>
 									{o.label}
 								</SelectItem>

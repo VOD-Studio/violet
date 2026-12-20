@@ -208,6 +208,10 @@ func NewAdminRouter(d *Deps) chi.Router {
 			Post("/{id}/blacklist", commentH.BlacklistAuthor)
 	})
 
+	// 标签用量（写操作仍在 /tags，沿用 tag:create/update/delete）
+	r.With(middleware.RequirePermission(perm, permission.TagView.String())).Get("/tags", d.Tag.ListUsage)
+	r.With(middleware.RequirePermission(perm, permission.TagView.String())).Get("/tags/counts", d.Tag.CountUsage)
+
 	// 文章管理（读：post:view；写：权限下放应用层，所有权 + 权限码判定）
 	r.With(middleware.RequirePermission(perm, "post:view")).Get("/posts", postH.ListAll)
 	r.With(middleware.RequirePermission(perm, "post:view")).Get("/posts/counts", postH.CountByStatus)
@@ -238,6 +242,7 @@ func NewAdminRouter(d *Deps) chi.Router {
 		r.With(middleware.RequirePermission(perm, "emoji:manage-group")).Post("/groups", mediaH.CreateEmojiGroup)
 		r.With(middleware.RequirePermission(perm, "emoji:manage-group")).Patch("/groups/batch-status", mediaH.BatchUpdateEmojiGroupStatus)
 		r.With(middleware.RequirePermission(perm, "emoji:manage-group")).Patch("/groups/{id}", mediaH.UpdateEmojiGroup)
+		r.With(middleware.RequirePermission(perm, "emoji:manage-group")).Put("/groups/{id}/size", mediaH.SetEmojiGroupSize)
 		r.With(middleware.RequirePermission(perm, "emoji:manage-group")).Delete("/groups/{id}", mediaH.DeleteEmojiGroup)
 		r.With(middleware.RequirePermission(perm, "emoji:view")).Get("/groups/{id}/emojis", mediaH.ListGroupEmojis)
 		r.With(middleware.RequirePermission(perm, "emoji:create")).Post("/groups/{id}/emojis", mediaH.CreateEmoji)
@@ -305,6 +310,7 @@ func NewAdminRouter(d *Deps) chi.Router {
 		r.Group(func(r chi.Router) {
 			r.Use(middleware.RequirePermission(perm, "friendlink:manage"))
 			r.Post("/", friendLinkH.CreateManual)
+			r.Post("/probe", friendLinkH.ProbeAll)
 			r.Patch("/{id}", friendLinkH.Update)
 			r.Post("/{id}/approve", friendLinkH.Approve)
 			r.Post("/{id}/reject", friendLinkH.Reject)
@@ -368,6 +374,9 @@ func NewAdminRouter(d *Deps) chi.Router {
 		r.Post("/{botId}/regenerate-token", d.ChatBotAdmin.RegenerateToken)
 		// 回显明文凭据：只走 POST，URL 不落日志；每次查看都进操作日志。
 		r.Post("/{botId}/token", d.ChatBotAdmin.RevealToken)
+		if d.Chat != nil {
+			r.Get("/{botId}/commands", d.Chat.AdminBotCommands)
+		}
 	})
 
 	if d.Chat != nil {
@@ -422,6 +431,10 @@ func registerAdminNoteRoutes(r chi.Router, noteH *notehttp.Handler, perm middlew
 			r.Post("/{id}/publish", noteH.Publish)
 			r.Delete("/{id}", noteH.Delete)
 		})
+		// 转文章草稿：读手记即可查看关系，新建草稿另需建文章权限
+		r.With(middleware.RequirePermission(perm, permission.NoteView.String())).Get("/{id}/post-draft", noteH.GetPostDraft)
+		r.With(middleware.RequirePermission(perm, permission.NoteView.String(), permission.PostCreate.String())).
+			Post("/{id}/post-draft", noteH.ConvertToPostDraft)
 	})
 }
 

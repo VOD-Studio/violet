@@ -49,6 +49,7 @@ vi.mock("@entities/media/hooks/use-chunked-upload", () => ({
 
 vi.mock("@features/emojis/api/queries", () => ({
 	useAllEmojis: () => ({ data: [], isLoading: false }),
+	useEmojiCatalog: () => ({ data: [], isLoading: false }),
 }));
 
 vi.mock("@features/customemoji/api/queries", () => ({
@@ -241,6 +242,9 @@ describe("MessageBubble", () => {
 		renderBubble(message, onImage);
 		const trigger = screen.getByRole("button", { name: "查看表情 [猫:emoji-1]" });
 		const image = screen.getByAltText("[猫:emoji-1]");
+		// 贴纸先显示静态图，悬停时才播放动图
+		expect(image.getAttribute("src")).toBe("/uploads/cat.png");
+		fireEvent.pointerEnter(trigger);
 		expect(image.getAttribute("src")).toBe("/uploads/cat.gif");
 		expect(image.getAttribute("data-relation")).toBe("favorited");
 		fireEvent.contextMenu(image);
@@ -557,7 +561,7 @@ it("纯单图与纯多图消息不包裹气泡外壳，多图以堆叠切换呈�
 	expect(onImages).toHaveBeenCalledWith([media, mediaB], 0, expect.any(HTMLElement));
 });
 
-it("单个自定义表情、大表情(size=2)和联邦贴纸按微信/QQ 风格无气泡大图展示，小表情保持气泡", () => {
+it("只发 1–4 个表情时脱去气泡并按两档放大，超过 4 个或混有文字时留在气泡里", () => {
 	const onImage = vi.fn();
 	const emoteMap = {
 		"[猫猫头]": {
@@ -572,6 +576,11 @@ it("单个自定义表情、大表情(size=2)和联邦贴纸按微信/QQ 风格�
 		"[tv_可爱]": {
 			url: "https://cdn.example.com/tv.png",
 			size: 1,
+		},
+		"[拼]": {
+			url: "https://cdn.example.com/piece.png",
+			size: 2,
+			combinable: true,
 		},
 	};
 
@@ -595,39 +604,63 @@ it("单个自定义表情、大表情(size=2)和联邦贴纸按微信/QQ 风格�
 		type: "text",
 		media: undefined,
 	});
+	const standalone = (view: ReturnType<typeof renderCase>) =>
+		view.container.querySelector('[data-chat-standalone-media="emoji"]');
 
-	// 1. 自定义表情：无气泡大图 + 保留右键收藏所需的 data-custom-emoji-id
+	// 1. 单发自定义表情：无气泡 120px，保留收藏菜单所需的 data-custom-emoji-id，键盘可聚焦
 	const customView = renderCase(textMsg("[猫猫头]"));
-	expect(
-		customView.container.querySelector('[data-chat-standalone-media="sticker"]'),
-	).not.toBeNull();
+	expect(standalone(customView)).not.toBeNull();
 	expect(customView.container.querySelector("[data-chat-bubble]")).toBeNull();
 	const customImg = customView.container.querySelector('img[data-custom-emoji-id="ce_1"]');
 	expect(customImg?.getAttribute("data-relation")).toBe("favorited");
+	expect(customImg?.className).toContain("size-30");
+	const customButton = screen.getByRole("button", { name: "查看表情 [猫猫头]" });
+	customButton.focus();
+	expect(document.activeElement).toBe(customButton);
 	customView.unmount();
 
-	// 2. 系统大表情 (size=2)：无气泡大图
+	// 2. 单发系统大表情 (size=2)：同为贴纸 120px
 	const largeView = renderCase(textMsg("[2233娘_喝茶]"));
-	expect(
-		largeView.container.querySelector('[data-chat-standalone-media="sticker"]'),
-	).not.toBeNull();
-	expect(largeView.container.querySelector("[data-chat-bubble]")).toBeNull();
+	expect(standalone(largeView)?.querySelector("img")?.className).toContain("size-30");
 	largeView.unmount();
 
-	// 3. 系统小表情 (size=1)：保持原有气泡
-	const smallView = renderCase(textMsg("[tv_可爱]"));
-	expect(smallView.container.querySelector('[data-chat-standalone-media="sticker"]')).toBeNull();
-	expect(smallView.container.querySelector("[data-chat-bubble]")).not.toBeNull();
+	// 3. 单发 3 个小表情：无气泡 40px
+	const smallView = renderCase(textMsg("[tv_可爱] [tv_可爱][tv_可爱]"));
+	const smallImgs = standalone(smallView)?.querySelectorAll("img") ?? [];
+	expect(smallImgs).toHaveLength(3);
+	for (const img of smallImgs) expect(img.className).toContain("size-10");
+	expect(smallView.container.querySelector("[data-chat-bubble]")).toBeNull();
 	smallView.unmount();
 
-	// 4. 联邦贴纸消息：无气泡大图
+	// 4. 两个贴纸：80px
+	const pairView = renderCase(textMsg("[猫猫头][2233娘_喝茶]"));
+	for (const img of standalone(pairView)?.querySelectorAll("img") ?? []) {
+		expect(img.className).toContain("size-20");
+	}
+	pairView.unmount();
+
+	// 5. 超过 4 个、混有文字或可拼接表情：留在气泡里按行内尺寸
+	for (const content of [
+		"[tv_可爱][tv_可爱][tv_可爱][tv_可爱][tv_可爱]",
+		"好 [猫猫头]",
+		"[拼][拼]",
+	]) {
+		const view = renderCase(textMsg(content));
+		expect(standalone(view)).toBeNull();
+		expect(view.container.querySelector("[data-chat-bubble]")).not.toBeNull();
+		view.unmount();
+	}
+
+	// 6. 联邦贴纸消息：无气泡 120px
 	const fedStickerView = renderCase({
 		...imageMessage(""),
 		media: [{ ...media, emoji_size: "sticker", alt: "挥手" }],
 	});
-	expect(
-		fedStickerView.container.querySelector('[data-chat-standalone-media="sticker"]'),
-	).not.toBeNull();
+	const fedSticker = fedStickerView.container.querySelector(
+		'[data-chat-standalone-media="sticker"]',
+	);
+	expect(fedSticker).not.toBeNull();
+	expect(fedSticker?.querySelector("img")?.className).toContain("size-30");
 	expect(fedStickerView.container.querySelector("[data-chat-bubble]")).toBeNull();
 });
 

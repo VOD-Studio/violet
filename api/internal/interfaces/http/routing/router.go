@@ -360,6 +360,7 @@ func registerMediaRoutes(v1 chi.Router, d *Deps) {
 	// 表情（公开）
 	v1.Route("/emojis", func(r chi.Router) {
 		r.Get("/", mediaH.GetAllEmojis)
+		r.Get("/catalog", mediaH.GetEmojiRenderCatalog)
 		r.Get("/groups/{name}", mediaH.GetEmojiGroupByName)
 	})
 }

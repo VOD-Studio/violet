@@ -162,6 +162,15 @@ func TestProjectRepository_Lifecycle(t *testing.T) {
 	assert.Equal(t, "iris", all[0].Title(), "sort_order 更小者应排在前面")
 	assert.Equal(t, "violet", all[1].Title())
 
+	// FindPage 按维护状态过滤
+	archived, err := repo.FindPage(ctx, domainproject.ListFilter{Status: domainproject.StatusArchived}, domainshared.PageQuery{Page: 1, Limit: 10})
+	require.NoError(t, err)
+	require.EqualValues(t, 1, archived.Total)
+	assert.Equal(t, "violet", archived.Items[0].Title())
+	everything, err := repo.FindPage(ctx, domainproject.ListFilter{}, domainshared.PageQuery{Page: 1, Limit: 10})
+	require.NoError(t, err)
+	assert.EqualValues(t, 2, everything.Total)
+
 	// Delete
 	require.NoError(t, repo.Delete(ctx, p.ID()))
 	_, err = repo.FindByID(ctx, p.ID())

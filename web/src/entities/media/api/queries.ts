@@ -11,9 +11,11 @@ export const fetchMediaCatalog = async (
 	query: MediaCatalogQuery = {},
 	source: MediaCatalogSource = "all",
 ): Promise<PagedResponse<MediaFile>> => {
-	const { page, limit, purpose, type, category, keyword } = query;
+	const { page, limit, purpose, type, category, keyword, unreferenced } = query;
+	// 未引用筛选只对全站目录生效；为假时不带参数，避免后端误判为显式筛选。
+	const unreferencedParam = source === "all" && unreferenced ? true : undefined;
 	return apiGetPaged<MediaFile>(source === "owned" ? "/media" : "/admin/media", {
-		params: { page, limit, purpose, type, category, keyword },
+		params: { page, limit, purpose, type, category, keyword, unreferenced: unreferencedParam },
 	});
 };
 

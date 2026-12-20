@@ -111,3 +111,29 @@ func (s *BotCommandService) ListBotCommands(ctx context.Context, userID, convers
 	})
 	return result, nil
 }
+
+// BotCatalogDTO 后台查看单个 bot 发布的命令目录。
+type BotCatalogDTO struct {
+	// Revision 目录修订；未发布为空串。
+	Revision string `json:"revision"`
+	// UpdatedAt 目录内容最近变化时间；未发布为 null。
+	UpdatedAt *string                 `json:"updated_at"`
+	Commands  []domainchat.BotCommand `json:"commands"`
+}
+
+// AdminBotCatalog 后台只读查看 bot 发布的命令目录，不论 bot 是否启用或在哪些会话里。
+func (s *BotCommandService) AdminBotCatalog(ctx context.Context, botID domainshared.ID) (BotCatalogDTO, error) {
+	if _, err := s.bots.FindByID(ctx, botID); err != nil {
+		return BotCatalogDTO{}, err
+	}
+	catalogs, err := s.catalogs.ListByBotIDs(ctx, []domainshared.ID{botID})
+	if err != nil {
+		return BotCatalogDTO{}, err
+	}
+	out := BotCatalogDTO{Commands: []domainchat.BotCommand{}}
+	if catalog, ok := catalogs[botID]; ok {
+		at := catalog.UpdatedAt.UTC().Format(time.RFC3339)
+		out.Revision, out.UpdatedAt, out.Commands = catalog.Revision, &at, catalog.Commands
+	}
+	return out, nil
+}

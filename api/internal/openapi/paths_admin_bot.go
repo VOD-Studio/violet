@@ -81,6 +81,19 @@ func registerAdminBotPaths(t *openapi3.T) {
 		Responses:   responses(200, dataResponse("BotDTO", "新 token", 200), 404, errorResponse("bot 不存在")),
 	})
 
+	registerSchema(t, "AdminBotCommandCatalog", openapi3.Schemas{
+		"revision":   reqStr("目录修订；未发布为空串"),
+		"updated_at": nullableStr("目录内容最近变化时间；未发布为 null"),
+		"commands":   refArray("当前完整目录", "BotCommand"),
+	}, "revision", "updated_at", "commands")
+	get(t, "/admin/chat-bots/{botId}/commands", &openapi3.Operation{
+		Tags: []string{"聊天 Bot"}, Summary: "查看命令目录",
+		Description: "需 chat:bot-manage 权限。只读查看 bot 通过 Bot API 发布的斜杠命令目录，不论是否启用。",
+		Security:    secure,
+		Parameters:  openapi3.Parameters{pathStrParam("botId", "bot ID")},
+		Responses:   responses(200, dataResponse("AdminBotCommandCatalog", "命令目录", 200), 404, errorResponse("bot 不存在")),
+	})
+
 	del(t, "/admin/chat-bots/{botId}", &openapi3.Operation{
 		Tags: []string{"聊天 Bot"}, Summary: "吊销 Bot",
 		Description: "需 chat:bot-manage 权限。删凭证并停用虚拟用户；历史消息保留（删用户会级联删掉它发过的消息）。",
