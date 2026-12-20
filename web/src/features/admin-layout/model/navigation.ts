@@ -3,20 +3,16 @@ import {
 	Activity,
 	BookOpenText,
 	Bot,
-	CloudSun,
 	ContactRound,
-	Cpu,
 	Feather,
 	FileText,
 	FolderKanban,
 	FolderOpen,
 	GalleryHorizontalEnd,
-	GitBranch,
 	Hash,
 	Images,
 	KeyRound,
 	LayoutDashboard,
-	LayoutPanelLeft,
 	Link2,
 	type LucideIcon,
 	Megaphone,
@@ -34,7 +30,6 @@ import {
 	Smile,
 	Sparkles,
 	Tag,
-	User,
 	UserCog,
 	Users,
 } from "lucide-react";
@@ -93,10 +88,6 @@ function link(label: string, icon: LucideIcon, ...pages: [PageSpec, ...PageSpec[
 
 function group(label: string, icon: LucideIcon, ...children: CatalogEntry[]): CatalogEntry {
 	return { label, icon, children };
-}
-
-function setting(slug: string, label: string, icon: LucideIcon, ...aliases: PageSpec[]) {
-	return link(label, icon, page(`/admin/settings/${slug}`, label, "settings:view"), ...aliases);
 }
 
 const catalog: readonly CatalogSection[] = [
@@ -204,25 +195,22 @@ const catalog: readonly CatalogSection[] = [
 				link("角色管理", UserCog, page("/admin/roles", "角色管理", "role:view")),
 				link("权限管理", Shield, page("/admin/permissions", "权限管理", "role:view")),
 			),
-			group(
+			// 设置只占一个入口，页内左侧是分类列；各子路由仍各自登记标题，旧书签进入对应分组。
+			link(
 				"设置",
 				Settings2,
-				setting(
-					"general",
-					"基础信息",
-					Settings2,
-					page("/admin/settings", "基础信息", "settings:view"),
-				),
-				setting("auth", "认证", Shield),
-				setting("github", "GitHub", GitBranch),
-				setting("profile", "关于", User),
-				setting("about", "关于页配置", LayoutPanelLeft),
-				setting("window", "窗", CloudSun),
-				setting("llm", "LLM 配置", Bot),
-				setting("rate-limit", "请求限流", Shield),
-				setting("image", "图片与缓存", Images),
-				setting("upload-queue", "上传队列", FolderKanban),
-				setting("code-runner", "代码运行器", Cpu),
+				page("/admin/settings", "设置", "settings:view"),
+				page("/admin/settings/general", "基础 · 站点", "settings:view"),
+				page("/admin/settings/window", "基础 · 季节与装饰", "settings:view"),
+				page("/admin/settings/profile", "关于页 · 博主资料", "settings:view"),
+				page("/admin/settings/about", "关于页 · 页面区块", "settings:view"),
+				page("/admin/settings/auth", "登录与 GitHub · 登录与注册", "settings:view"),
+				page("/admin/settings/github", "登录与 GitHub · GitHub", "settings:view"),
+				page("/admin/settings/llm", "AI 模型", "settings:view"),
+				page("/admin/settings/image", "图片与上传 · 图片与缓存", "settings:view"),
+				page("/admin/settings/upload-queue", "图片与上传 · 上传队列", "settings:view"),
+				page("/admin/settings/code-runner", "代码运行与限流 · 代码运行器", "settings:view"),
+				page("/admin/settings/rate-limit", "代码运行与限流 · 请求限流", "settings:view"),
 			),
 			group(
 				"系统",

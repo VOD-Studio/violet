@@ -85,7 +85,7 @@ function WindowSettingsPage() {
 	return (
 		<SettingsSubPage
 			title="窗"
-			description="全站背景：访客隔着起雾的玻璃，看你那边此刻的天气"
+			description="全站背景：访客隔着起雾的玻璃，看你那边此刻的天气。季节装饰由读者在自己设备上选择，不在这里设成全站策略。"
 			isLoading={isLoading}
 			isPending={isPending}
 			onSubmit={onSubmit}

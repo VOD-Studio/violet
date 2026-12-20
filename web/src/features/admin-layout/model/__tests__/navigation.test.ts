@@ -93,25 +93,34 @@ describe("后台书签解析", () => {
 		});
 	});
 
-	it("设置书签区分同一父路径下的分类", () => {
+	it("设置书签进入各自分类，标题带分类名", () => {
 		for (const [slug, title] of Object.entries({
-			general: "基础信息",
-			auth: "认证",
-			github: "GitHub",
-			profile: "关于",
-			about: "关于页配置",
-			window: "窗",
-			llm: "LLM 配置",
-			"rate-limit": "请求限流",
-			image: "图片与缓存",
-			"upload-queue": "上传队列",
-			"code-runner": "代码运行器",
+			general: "基础 · 站点",
+			window: "基础 · 季节与装饰",
+			profile: "关于页 · 博主资料",
+			about: "关于页 · 页面区块",
+			auth: "登录与 GitHub · 登录与注册",
+			github: "登录与 GitHub · GitHub",
+			llm: "AI 模型",
+			image: "图片与上传 · 图片与缓存",
+			"upload-queue": "图片与上传 · 上传队列",
+			"code-runner": "代码运行与限流 · 代码运行器",
+			"rate-limit": "代码运行与限流 · 请求限流",
 		})) {
 			expect(resolveAdminPage(`/admin/settings/${slug}`)).toMatchObject({
 				section: "management",
 				title,
 			});
 		}
+	});
+
+	it("设置在侧栏只占一个入口", () => {
+		const management = getAdminSections(["admin:access", "settings:view"]).find(
+			({ id }) => id === "management",
+		);
+		expect(management?.entries.map((entry) => [entry.label, entry.to])).toEqual([
+			["设置", "/admin/settings"],
+		]);
 	});
 
 	it.each([

@@ -182,6 +182,7 @@ SSR 通过 `/auth/session` 只读探活，不续期、不写 Cookie。客户端�
 | 后台手记 | `features/admin-notes`（`/admin/notes`）：上方快记卡存草稿或记下（发布），清单按手写类型计数筛选并展示摘要、踩坑是否解决与关联项目；仓库进展复用公开时间线接口，只读展示 |
 | 后台推文 | `features/admin-tweets`（`/admin/tweets`）按全部、我的、读者的（含 Bot）、已隐藏、含外站转发分组；外站转发分列本站转发者与 X 原作者，互动只算本站。作者可删自己的推文，删他人推文与下架共享原文需 `tweet:delete-any` |
 | 运行策略与代码执行 | `entities/runtime-policy`、`entities/code-runner`、`features/admin-settings` |
+| 设置分类 | `features/admin-settings/model/categories.ts` 把现有子路由与实时状态、MCP 接入映射到八个分类，`ui/SettingsFrame` 渲染左侧分类与分类内页签；凭据字段用 `CredentialField`，只显示是否已配置，留空保留、开关清除 |
 | 公开站点身份模型与查询 | `entities/site-identity` |
 | 首页与阅读页组合 | `widgets/` |
 | 顶栏、移动端底部岛与页脚 | 展示层在 `shared/ui/site-navbar`、`site-island`、`site-footer`（props 驱动），接线层在 `widgets/Header`、`widgets/Footer`；一级入口与登录态可见性在 `shared/config/nav.ts` 的 `getNavItems` |

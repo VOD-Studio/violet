@@ -10,12 +10,14 @@ import { type FieldValues, useForm } from "react-hook-form";
  * @param query - 本组配置查询(useGeneralSettings 等)
  * @param updateMut - 本组更新 mutation(useUpdateGeneral 等)
  * @param mapDataToForm - DTO → 表单值映射,仅 pick 本子页负责的字段并补默认值
+ * @param toRequest - 表单值 → 请求体;缺省原样提交。凭据字段用它省略未改动的值
  * @returns useForm 解构 + isLoading/onSubmit/isPending,供子页直接绑定
  */
 export function useSettingsForm<TField extends FieldValues, TData>(
 	query: UseQueryResult<TData>,
 	updateMut: UseMutationResult<TData, Error, Partial<TData>>,
 	mapDataToForm: (data: TData) => TField,
+	toRequest: (values: TField) => Partial<TData> = (values) => values as unknown as Partial<TData>,
 ) {
 	const { data, isLoading } = query;
 	// 不传 defaultValues：首次 data 到达时由下方 reset 回填，避免 undefined 强转 TField。
@@ -33,10 +35,9 @@ export function useSettingsForm<TField extends FieldValues, TData>(
 		}
 	}, [data, reset]);
 
-	// 表单值字段名与分组 DTO 字段名对齐（mapDataToForm 保证），直接透传给 mutation。
-	const onSubmit = form.handleSubmit((values) =>
-		updateMut.mutate(values as unknown as Partial<TData>),
-	);
+	// 表单值字段名与分组 DTO 字段名对齐（mapDataToForm 保证），默认直接透传给 mutation。
+	// 保存失败时不回填，输入框保留用户刚改的内容。
+	const onSubmit = form.handleSubmit((values) => updateMut.mutate(toRequest(values)));
 
 	return {
 		...form,
