@@ -56,13 +56,14 @@ export function PageShell({ description, action, sticky, children }: PageShellPr
 	const portaled = portalAction && headerSlot ? createPortal(action, headerSlot) : null;
 	const inlineAction = !portalAction ? action : null;
 
-	// 既无描述也无行内操作且无 sticky 内容时,直接渲染内容(无标题区,不占额外空间)
+	// 既无描述也无行内操作且无 sticky 内容时,直接渲染内容(无标题区,不占额外空间)。
+	// 窄屏随外层一起滚，宽屏自己滚。
 	if (!description && !inlineAction && !sticky) {
 		return (
 			<>
 				{portaled}
-				<div className="h-full overflow-y-auto [scrollbar-gutter:stable]">
-					<div className="flex min-h-full flex-col px-4 pt-3 pb-6 md:px-9">
+				<div className="md:h-full md:overflow-y-auto md:[scrollbar-gutter:stable]">
+					<div className="flex flex-col px-4 pt-3 pb-6 md:min-h-full md:px-9">
 						{children}
 					</div>
 				</div>

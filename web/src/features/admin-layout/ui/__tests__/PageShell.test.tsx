@@ -59,4 +59,15 @@ describe("PageShell 布局", () => {
 		expect(body?.className).toContain("md:overflow-y-auto");
 		expect(body?.className).toContain("md:[scrollbar-gutter:stable]");
 	});
+
+	it("没有标题区时窄屏也随外层一起滚，不另起一层全高滚动", () => {
+		const { container } = render(
+			<PageShell title="运行策略">
+				<p>内容</p>
+			</PageShell>,
+		);
+		const scroller = container.firstElementChild;
+		expect(scroller?.className).toContain("md:overflow-y-auto");
+		expect(scroller?.className).not.toMatch(/(^|\s)(h-full|overflow-y-auto)/);
+	});
 });
