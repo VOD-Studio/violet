@@ -501,3 +501,39 @@ func TestService_BatchUpdateStatus_RejectsInvalidID(t *testing.T) {
 		t.Errorf("非法 ID 不应触发 store, 实际 %d 次", len(store.batchStatus))
 	}
 }
+
+// 登录方式由密码与第三方绑定推出：OAuth 建号的空密码哈希不算密码登录。
+func TestLoginMethods(t *testing.T) {
+	withPassword := mustUser(t, "alice", "alice@example.com", domainuser.RoleUser, true)
+	withPassword.SetGithubID("1001")
+	assert.Equal(t, []string{"password", "github"}, toDTO(&withPassword).LoginMethods)
+
+	em, _ := domainuser.ParseEmail("bob@example.com")
+	un, _ := domainuser.ParseUsername("bob")
+	oauthOnly := domainuser.NewUser(shared.NewID(), em, un, domainuser.NewPasswordHash(""))
+	oauthOnly.SetGoogleID("g-1")
+	assert.Equal(t, []string{"google"}, toDTO(oauthOnly).LoginMethods)
+}
+
+func TestService_RevokeAllSessions(t *testing.T) {
+	target := mustUser(t, "u2", "u2@example.com", domainuser.RoleUser, true)
+	store := &fakeStore{findByIDUser: &target}
+	sessions := &fakeSessionStore{}
+	svc := NewService(store, noopHasher{}, infraeventbus.NewInMemory(), sessions, nil)
+
+	if err := svc.RevokeAllSessions(context.Background(), target.GetID().String(), "op-1", false); err != nil {
+		t.Fatalf("RevokeAllSessions 返回错误: %v", err)
+	}
+	if len(sessions.revoked) != 1 || sessions.revoked[0] != target.GetID().String() {
+		t.Errorf("应吊销目标用户全部 session, 实际 revoked=%v", sessions.revoked)
+	}
+	if err := svc.RevokeAllSessions(context.Background(), target.GetID().String(), target.GetID().String(), false); err == nil {
+		t.Error("对自己操作应被拒绝")
+	}
+
+	admin := mustUser(t, "boss", "boss@example.com", domainuser.RoleSuperAdmin, true)
+	store.findByIDUser = &admin
+	if err := svc.RevokeAllSessions(context.Background(), admin.GetID().String(), "op-1", false); err == nil {
+		t.Error("非内置超管不能让其他超管退出")
+	}
+}

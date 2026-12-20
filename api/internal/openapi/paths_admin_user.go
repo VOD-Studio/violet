@@ -15,6 +15,7 @@ func registerAdminUserPaths(t *openapi3.T) {
 		"bio":            optStr("个人简介"),
 		"avatar":         optStr("头像 URL"),
 		"created_at":     optStr("创建时间（RFC3339）"),
+		"login_methods":  strArray("可用的登录方式：password（设置了密码）、github、google（已绑定），按此顺序"),
 	})
 
 	registerSchema(t, "CreateUserRequest", openapi3.Schemas{
@@ -204,6 +205,20 @@ func registerAdminUserPaths(t *openapi3.T) {
 		RequestBody: jsonBody("UpdateUserStatusRequest", true, "目标状态"),
 		Responses: responses(
 			200, messageResponse("用户状态已更新"),
+			404, errorResponse("用户不存在"),
+		),
+	})
+	post(t, "/admin/users/{id}/revoke-sessions", &openapi3.Operation{
+		Tags:        []string{"用户管理"},
+		Summary:     "退出所有设备",
+		Description: "吊销该用户的全部登录会话，账号状态不变。需 user:ban；不可对内置超管、自己操作，被委派超管仅内置超管可操作。",
+		Security:    securityAdmin(),
+		Parameters: openapi3.Parameters{
+			pathStrParam("id", "用户 ID（UUID）"), csrfHeaderParam(),
+		},
+		Responses: responses(
+			200, messageResponse("已退出所有设备"),
+			403, errorResponse("目标受保护"),
 			404, errorResponse("用户不存在"),
 		),
 	})

@@ -108,3 +108,10 @@ export const batchUpdateRole = async (
 ): Promise<BatchUpdateResponse> => {
 	return apiPost<BatchUpdateResponse>("/admin/users/batch-role", data);
 };
+
+/**
+ * 让用户在所有设备上退出登录（删除其全部会话，账号不变）
+ */
+export const revokeUserSessions = async (id: string): Promise<void> => {
+	return apiPost<void>(`/admin/users/${id}/revoke-sessions`);
+};

@@ -91,7 +91,7 @@ function AuthSettingsPage() {
 					)}
 				/>
 				<p className="text-xs text-muted-foreground">
-					开启后，新用户需要通过「用户管理」里生成的邀请链接注册，第三方账号首次登录也一样；已有账号照常登录。
+					开启后，新用户需要通过「成员与权限」里生成的邀请链接注册，第三方账号首次登录也一样；已有账号照常登录。
 				</p>
 			</section>
 			<section className="space-y-4">

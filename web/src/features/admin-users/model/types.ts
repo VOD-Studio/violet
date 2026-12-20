@@ -36,7 +36,17 @@ export interface AdminUserDTO {
 	avatar_url: string;
 	/** 创建时间（RFC3339） */
 	created_at: string;
+	/** 可用的登录方式：设置了密码、已绑定 GitHub / Google；后端按此顺序返回 */
+	login_methods?: LoginMethod[];
 }
+
+export type LoginMethod = "password" | "github" | "google";
+
+export const LOGIN_METHOD_LABELS: Record<LoginMethod, string> = {
+	password: "密码",
+	github: "GitHub",
+	google: "Google",
+};
 
 /**
  * ListUsersRequest - 用户列表请求参数

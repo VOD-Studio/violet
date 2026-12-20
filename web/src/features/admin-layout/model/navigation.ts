@@ -30,7 +30,6 @@ import {
 	Smile,
 	Sparkles,
 	Tag,
-	UserCog,
 	Users,
 } from "lucide-react";
 
@@ -191,9 +190,14 @@ const catalog: readonly CatalogSection[] = [
 			group(
 				"成员与权限",
 				Users,
-				link("用户管理", Users, page("/admin/users", "用户管理", "user:view")),
-				link("角色管理", UserCog, page("/admin/roles", "角色管理", "role:view")),
-				link("权限管理", Shield, page("/admin/permissions", "权限管理", "role:view")),
+				// 用户清单与角色授权在同一页用页签切换；权限定义（新增、改名权限点）单独入口。
+				link(
+					"用户与角色",
+					Users,
+					page("/admin/users", "成员与权限", "user:view"),
+					page("/admin/roles", "成员与权限", "role:view"),
+				),
+				link("权限定义", Shield, page("/admin/permissions", "权限定义", "role:view")),
 			),
 			// 设置只占一个入口，页内左侧是分类列；各子路由仍各自登记标题，旧书签进入对应分组。
 			link(

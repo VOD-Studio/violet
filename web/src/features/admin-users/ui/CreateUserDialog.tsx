@@ -84,8 +84,8 @@ export function CreateUserDialog({
 		<Modal
 			open={open}
 			onOpenChange={onOpenChange}
-			title="创建用户"
-			description="创建一个新的用户账户"
+			title="创建账号"
+			description="直接设定用户名、邮箱和初始密码，账号立即可用；想让对方自己注册请用邀请链接。"
 			size="md"
 			footer={
 				<>

@@ -1,6 +1,5 @@
 import { PageShell } from "@features/admin-layout/ui/PageShell";
 import { useAllRoles } from "@features/admin-roles/api/queries";
-import { getRoleDisplayName, getRoleTagTone } from "@features/admin-roles/lib/utils";
 import { usePagedQuery } from "@features/admin-shared/ui/data-table";
 import {
 	useAdminUsers,
@@ -8,13 +7,19 @@ import {
 	useBatchUpdateStatus,
 	useDeleteUser,
 	useRestoreUser,
+	useRevokeUserSessions,
+	useUpdateUserRole,
+	useUpdateUserStatus,
 } from "@features/admin-users/api/queries";
-import type { AdminUserDTO } from "@features/admin-users/model/types";
+import { type AdminUserDTO, LOGIN_METHOD_LABELS } from "@features/admin-users/model/types";
 import { CreateUserDialog } from "@features/admin-users/ui/CreateUserDialog";
 import { EditUserDialog } from "@features/admin-users/ui/EditUserDialog";
 import { InviteDialog } from "@features/admin-users/ui/InviteDialog";
 import { MergeUsersDialog } from "@features/admin-users/ui/MergeUsersDialog";
+import { PeopleTabPanel, PeopleTabs, PeopleTabsList } from "@features/admin-users/ui/PeopleTabs";
 import { UserBadgesDialog } from "@features/admin-users/ui/UserBadgesDialog";
+import { UserRoleCell } from "@features/admin-users/ui/UserRoleCell";
+import { UserRowMenu } from "@features/admin-users/ui/UserRowMenu";
 import { useHasPermission } from "@features/auth/hooks/usePermissions";
 import { PermissionGuard } from "@features/auth/ui/PermissionGuard";
 import { formatDateTime } from "@shared/lib/date";
@@ -26,7 +31,6 @@ import {
 	Button,
 	ConfirmDialog,
 	DataTable,
-	exportToCsv,
 	iconProps,
 	SearchInput,
 	Select,
@@ -34,24 +38,9 @@ import {
 	SelectItem,
 	SelectTrigger,
 	SelectValue,
-	Tag,
-	Tooltip,
-	TooltipContent,
 	TooltipProvider,
-	TooltipTrigger,
 } from "@violet/ui";
-import {
-	ArchiveRestore,
-	BadgeCheck,
-	Download,
-	Merge,
-	Pencil,
-	Plus,
-	RefreshCw,
-	Trash2,
-	UserCog,
-	UserPlus,
-} from "lucide-react";
+import { Plus, Trash2, UserCog, UserPlus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth/api/queries";
@@ -61,6 +50,12 @@ export const Route = createFileRoute("/admin/users")({
 	component: AdminUsers,
 });
 
+/** 列表没有最近活跃数据，登录方式按账号实际可用的方式列出。 */
+function loginMethodsLabel(user: AdminUserDTO): string {
+	const methods = user.login_methods ?? [];
+	return methods.length > 0 ? methods.map((m) => LOGIN_METHOD_LABELS[m]).join(" · ") : "—";
+}
+
 function AdminUsers() {
 	const [sort, setSort] = useState<DataTableSort | null>(null);
 	const [keyword, setKeyword] = useState("");
@@ -69,7 +64,6 @@ function AdminUsers() {
 	// 注销视图：active（缺省，仅活跃）/ deleted（仅已注销，行内提供恢复）
 	const [deletedView, setDeletedView] = useState<"active" | "deleted">("active");
 	const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-	const [density, setDensity] = useState<"comfortable" | "compact">("comfortable");
 
 	// TODO: 用户列表当前为客户端排序，分页场景下排序结果不准确。
 	// 需后端 /admin/users 支持 sort_by + order 查询参数后改为服务端排序。
@@ -88,6 +82,7 @@ function AdminUsers() {
 
 	// 权限检查
 	const canUpdateUser = useHasPermission("user:list"); // 编辑用户权限
+	const canUpdateRole = useHasPermission("user:update-role");
 
 	// 当前登录用户（用于「是不是自己」的判断，禁止删/改自己）
 	const { data: me } = useMe();
@@ -118,6 +113,9 @@ function AdminUsers() {
 	const batchUpdateRole = useBatchUpdateRole();
 	const deleteUser = useDeleteUser();
 	const restoreUser = useRestoreUser();
+	const updateUserRole = useUpdateUserRole();
+	const updateUserStatus = useUpdateUserStatus();
+	const revokeSessions = useRevokeUserSessions();
 
 	// 批量选中是否含受保护用户（root 或自己）——含则禁用批量改/禁用
 	// 注：被委派超管可被 root 批量处置，故此处只保护 root。
@@ -203,203 +201,122 @@ function AdminUsers() {
 
 	const columns: DataTableColumn<AdminUserDTO>[] = [
 		{
-			key: "avatar",
-			header: "头像",
-			width: "72px",
-			align: "center",
-			cell: (row) => (
-				<Avatar {...toAvatarItem(row)} size={32} imgProps={{ loading: "lazy" }} />
-			),
-		},
-		{
 			key: "username",
-			header: "用户名",
+			header: "用户",
 			hideable: false,
 			accessorKey: "username",
 			sortable: true,
-			ellipsis: true,
-		},
-		{
-			key: "email",
-			header: "邮箱",
-			accessorKey: "email",
-			sortable: true,
-			ellipsis: true,
-			tooltip: (row) => `邮箱: ${row.email}`,
+			cell: (row) => (
+				<div className="flex min-w-0 items-center gap-3">
+					<Avatar {...toAvatarItem(row)} size={32} imgProps={{ loading: "lazy" }} />
+					<div className="min-w-0">
+						<div className="flex min-w-0 items-center gap-1.5">
+							<span className="truncate font-medium">
+								{row.display_name || row.username}
+							</span>
+							{row.id === currentUserId ? <Badge tone="accent">你</Badge> : null}
+							{row.display_name && row.display_name !== row.username ? (
+								<span className="truncate text-xs text-muted-foreground">
+									@{row.username}
+								</span>
+							) : null}
+						</div>
+						<div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+							<span className="truncate font-mono" title={row.email}>
+								{row.email}
+							</span>
+							{!row.email_verified ? <Badge tone="off">未验证</Badge> : null}
+						</div>
+					</div>
+				</div>
+			),
+			exportValue: (row) => `${row.display_name || row.username} <${row.email}>`,
 		},
 		{
 			key: "role",
 			header: "角色",
 			sortable: true,
-			cell: (row) => {
-				const tone = getRoleTagTone(row.role, row.is_root);
-				const label = getRoleDisplayName(roles, row.role, row.role, row.is_root);
-				return <Tag tone={tone}>{label}</Tag>;
-			},
+			stopClickPropagation: true,
+			cell: (row) => (
+				<UserRoleCell
+					user={row}
+					roles={roles}
+					locked={
+						!canUpdateRole ||
+						deletedView === "deleted" ||
+						row.is_root ||
+						row.id === currentUserId ||
+						(!isOperatorRoot && row.role === "superadmin")
+					}
+					canGrantSuperadmin={isOperatorRoot}
+					pending={updateUserRole.isPending && updateUserRole.variables?.id === row.id}
+					onChange={(role) => updateUserRole.mutate({ id: row.id, data: { role } })}
+				/>
+			),
+		},
+		{
+			key: "login_methods",
+			header: "登录方式",
+			cell: (row) => (
+				<span className="text-sm text-muted-foreground">{loginMethodsLabel(row)}</span>
+			),
+			exportValue: loginMethodsLabel,
 		},
 		{
 			key: "is_active",
 			header: "状态",
 			cell: (row) => (
-				<Badge tone={row.is_active ? "ok" : "danger"}>
+				<span className="inline-flex items-center gap-1.5 text-sm">
+					<i
+						aria-hidden="true"
+						className={`size-1.5 rounded-full ${row.is_active ? "bg-success" : "bg-destructive"}`}
+					/>
 					{row.is_active ? "正常" : "已禁用"}
-				</Badge>
+				</span>
 			),
-		},
-		{
-			key: "email_verified",
-			header: "邮箱验证",
-			cell: (row) => (
-				<Badge tone={row.email_verified ? "ok" : "off"}>
-					{row.email_verified ? "已验证" : "未验证"}
-				</Badge>
-			),
-		},
-		{
-			key: "created_at",
-			header: "创建时间",
-			accessorKey: "created_at",
-			sortable: true,
-			width: "170px",
-			fitContent: true,
-			cell: (row) => formatDateTime(row.created_at, "second"),
 		},
 		{
 			key: "actions",
-			header: "操作",
+			header: <span className="sr-only">更多操作</span>,
 			hideable: false,
 			sticky: "right",
+			width: "56px",
 			align: "center",
 			stopClickPropagation: true,
 			cell: (row) => {
-				// 安全防护分两层：
-				// 编辑基础信息（用户名/邮箱/密码等）对 root/自己放开——后端 useradmin.Update
-				// 只守卫角色/状态变更，基础信息本就可改，前端此前一刀切禁用是过度限制；
-				// 破坏性操作（删除）维持全保护：root 不可被删；被委派超管仅 root 可操作；不可删自己。
+				// 破坏性操作（禁用、退出所有设备、注销、合并）对受保护账号关闭：
+				// root 不可处置；被委派超管仅 root 可处置；不可处置自己。编辑基础信息不受限。
 				const isProtected =
 					row.is_root ||
 					(!isOperatorRoot && row.role === "superadmin") ||
 					row.id === currentUserId;
 				return (
-					// 操作列点击不触发行点击：拦截在 DataTable 的 td 层（列声明 stopClickPropagation）
-					<div className="v-table__row-actions gap-2">
-						<PermissionGuard permission="user:list">
-							<Tooltip>
-								<TooltipTrigger asChild>
-									<span>
-										<Button
-											iconOnly
-											variant="ghost"
-											size="sm"
-											onClick={(e) => {
-												e.stopPropagation();
-												setEditingUser(row);
-												setEditDialogOpen(true);
-											}}
-											aria-label={`编辑用户 ${row.username}`}
-										>
-											<Pencil {...iconProps(14)} />
-										</Button>
-									</span>
-								</TooltipTrigger>
-								<TooltipContent>编辑</TooltipContent>
-							</Tooltip>
-						</PermissionGuard>
-						<PermissionGuard permission="chat:manage">
-							<Tooltip>
-								<TooltipTrigger asChild>
-									<span>
-										<Button
-											iconOnly
-											variant="ghost"
-											size="sm"
-											onClick={(e) => {
-												e.stopPropagation();
-												setBadgesUser(row);
-												setBadgesDialogOpen(true);
-											}}
-											aria-label={`管理徽章 ${row.username}`}
-										>
-											<BadgeCheck {...iconProps(14)} />
-										</Button>
-									</span>
-								</TooltipTrigger>
-								<TooltipContent>聊天徽章</TooltipContent>
-							</Tooltip>
-						</PermissionGuard>
-						{deletedView === "deleted" ? (
-							<PermissionGuard permission="user:ban">
-								<Tooltip>
-									<TooltipTrigger asChild>
-										<span>
-											<Button
-												iconOnly
-												variant="ghost"
-												size="sm"
-												onClick={(e) => {
-													e.stopPropagation();
-													restoreUser.mutate(row.id);
-												}}
-												aria-label={`恢复用户 ${row.username}`}
-											>
-												<ArchiveRestore {...iconProps(14)} />
-											</Button>
-										</span>
-									</TooltipTrigger>
-									<TooltipContent>恢复</TooltipContent>
-								</Tooltip>
-							</PermissionGuard>
-						) : (
-							<PermissionGuard permission="user:ban">
-								<Tooltip>
-									<TooltipTrigger asChild>
-										<span>
-											<Button
-												iconOnly
-												variant="ghost"
-												size="sm"
-												className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-												disabled={isProtected}
-												onClick={(e) => {
-													e.stopPropagation();
-													handleDelete(row);
-												}}
-												aria-label={`注销用户 ${row.username}`}
-											>
-												<Trash2 {...iconProps(14)} />
-											</Button>
-										</span>
-									</TooltipTrigger>
-									<TooltipContent>
-										{isProtected ? "不可注销此用户" : "注销"}
-									</TooltipContent>
-								</Tooltip>
-							</PermissionGuard>
-						)}
-						<PermissionGuard permission="user:ban">
-							<Tooltip>
-								<TooltipTrigger asChild>
-									<span>
-										<Button
-											iconOnly
-											variant="ghost"
-											size="sm"
-											disabled={deletedView === "deleted" || isProtected}
-											onClick={(e) => {
-												e.stopPropagation();
-												setMergeTarget(row);
-												setMergeDialogOpen(true);
-											}}
-											aria-label={`合并用户 ${row.username}`}
-										>
-											<Merge {...iconProps(14)} />
-										</Button>
-									</span>
-								</TooltipTrigger>
-								<TooltipContent>合并到其他账号</TooltipContent>
-							</Tooltip>
-						</PermissionGuard>
-					</div>
+					<UserRowMenu
+						user={row}
+						deleted={deletedView === "deleted"}
+						protectedAccount={isProtected}
+						onEdit={() => {
+							setEditingUser(row);
+							setEditDialogOpen(true);
+						}}
+						onBadges={() => {
+							setBadgesUser(row);
+							setBadgesDialogOpen(true);
+						}}
+						onMerge={() => {
+							setMergeTarget(row);
+							setMergeDialogOpen(true);
+						}}
+						onRevokeSessions={() => revokeSessions.mutate(row.id)}
+						onToggleActive={() =>
+							updateUserStatus.mutate({
+								id: row.id,
+								data: { is_active: !row.is_active },
+							})
+						}
+						onDelete={() => handleDelete(row)}
+						onRestore={() => restoreUser.mutate(row.id)}
+					/>
 				);
 			},
 		},
@@ -407,213 +324,188 @@ function AdminUsers() {
 
 	return (
 		<TooltipProvider>
-			<PageShell
-				title="用户管理"
-				description="管理系统用户、角色和权限"
-				action={
-					<div className="flex items-center gap-2">
-						<PermissionGuard permission="user:invite">
-							<Button
-								size="sm"
-								variant="outline"
-								onClick={() => setInviteDialogOpen(true)}
-							>
-								<UserPlus {...iconProps(14)} />
-								邀请
-							</Button>
-						</PermissionGuard>
-						<PermissionGuard permission="user:list">
-							<Button size="sm" onClick={() => setCreateDialogOpen(true)}>
-								<Plus {...iconProps(14)} />
-								创建用户
-							</Button>
-						</PermissionGuard>
-					</div>
-				}
-				sticky={
-					<div className="flex flex-wrap items-center gap-3 pt-1">
-						<div className="min-w-50 max-w-80 flex-1">
-							<SearchInput
-								controlSize="sm"
-								aria-label="搜索用户名或邮箱"
-								defaultValue=""
-								placeholder="搜索用户名 / 邮箱..."
-								onSearch={(v) => {
-									setKeyword(v);
-									setPage(1);
-								}}
-							/>
-						</div>
-						<Select value={roleFilter} onValueChange={setRoleFilter}>
-							<SelectTrigger className="h-9 w-30" aria-label="角色筛选">
-								<SelectValue placeholder="选择角色" />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="all">全部角色</SelectItem>
-								{roles.map((role) => (
-									<SelectItem key={role.name} value={role.name || ""}>
-										{role.description || role.name}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-						<Select value={statusFilter} onValueChange={setStatusFilter}>
-							<SelectTrigger className="h-9 w-30" aria-label="状态筛选">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="all">全部状态</SelectItem>
-								<SelectItem value="active">正常</SelectItem>
-								<SelectItem value="inactive">已禁用</SelectItem>
-							</SelectContent>
-						</Select>
-						<Select
-							value={deletedView}
-							onValueChange={(v) => setDeletedView(v as "active" | "deleted")}
-						>
-							<SelectTrigger className="h-9 w-30" aria-label="注销视图">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="active">活跃用户</SelectItem>
-								<SelectItem value="deleted">已注销</SelectItem>
-							</SelectContent>
-						</Select>
-						<Select
-							value={density}
-							onValueChange={(v) => setDensity(v as "comfortable" | "compact")}
-						>
-							<SelectTrigger className="h-9 w-30" aria-label="行密度">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="comfortable">标准密度</SelectItem>
-								<SelectItem value="compact">紧凑密度</SelectItem>
-							</SelectContent>
-						</Select>
-						<Button
-							variant="outline"
-							size="sm"
-							onClick={() => refetch()}
-							disabled={isLoading}
-						>
-							<RefreshCw {...iconProps(14)} />
-							刷新
-						</Button>
-						<Button
-							variant="outline"
-							size="sm"
-							onClick={() => {
-								exportToCsv("用户列表", columns, sortedData);
-								toast.success("已导出当前页 CSV");
-							}}
-						>
-							<Download {...iconProps(14)} />
-							导出 CSV
-						</Button>
-					</div>
-				}
-			>
-				<DataTable
-					columns={columns}
-					data={sortedData}
-					keyExtractor={(row) => row.id}
-					pagination={pagination}
-					sort={sort}
-					onSortChange={setSort}
-					selectable
-					selectedIds={selectedIds}
-					onSelectionChange={setSelectedIds}
-					bulkActions={
+			<PeopleTabs current="users">
+				<PageShell
+					title="成员与权限"
+					sticky={
 						<>
-							<PermissionGuard permission="user:ban">
-								<Button
-									variant="outline"
-									size="sm"
-									onClick={handleBatchEnable}
-									disabled={
-										selectedIds.size === 0 ||
-										batchUpdateStatus.isPending ||
-										selectedHasProtected
-									}
-								>
-									启用
-								</Button>
-							</PermissionGuard>
-							<PermissionGuard permission="user:ban">
-								<Button
-									variant="destructive"
-									size="sm"
-									onClick={handleBatchDisable}
-									disabled={
-										selectedIds.size === 0 ||
-										batchUpdateStatus.isPending ||
-										selectedHasProtected
-									}
-								>
-									<Trash2 {...iconProps(14)} />
-									禁用
-								</Button>
-							</PermissionGuard>
-							<PermissionGuard permission="user:update-role">
-								<Select
-									value="batch-role"
-									onValueChange={(role) => handleBatchChangeRole(role)}
-									disabled={
-										selectedIds.size === 0 ||
-										batchUpdateRole.isPending ||
-										selectedHasProtected
-									}
-								>
-									<SelectTrigger controlSize="sm" className="w-40">
-										<UserCog {...iconProps(14, "mr-1")} />
-										修改角色
+							<PeopleTabsList />
+							<div className="flex flex-wrap items-center gap-3 pt-3">
+								<div className="min-w-50 max-w-80 flex-1">
+									<SearchInput
+										controlSize="sm"
+										aria-label="搜索用户"
+										defaultValue=""
+										placeholder="搜索名字或邮箱"
+										onSearch={(v) => {
+											setKeyword(v);
+											setPage(1);
+										}}
+									/>
+								</div>
+								<Select value={roleFilter} onValueChange={setRoleFilter}>
+									<SelectTrigger className="h-9 w-30" aria-label="角色筛选">
+										<SelectValue placeholder="选择角色" />
 									</SelectTrigger>
 									<SelectContent>
+										<SelectItem value="all">全部角色</SelectItem>
 										{roles.map((role) => (
 											<SelectItem key={role.name} value={role.name || ""}>
-												设为{role.description || role.name}
+												{role.description || role.name}
 											</SelectItem>
 										))}
 									</SelectContent>
 								</Select>
-							</PermissionGuard>
+								<Select value={statusFilter} onValueChange={setStatusFilter}>
+									<SelectTrigger className="h-9 w-30" aria-label="状态筛选">
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value="all">全部状态</SelectItem>
+										<SelectItem value="active">正常</SelectItem>
+										<SelectItem value="inactive">已禁用</SelectItem>
+									</SelectContent>
+								</Select>
+								<Select
+									value={deletedView}
+									onValueChange={(v) => setDeletedView(v as "active" | "deleted")}
+								>
+									<SelectTrigger className="h-9 w-30" aria-label="注销视图">
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value="active">活跃用户</SelectItem>
+										<SelectItem value="deleted">已注销</SelectItem>
+									</SelectContent>
+								</Select>
+								<span className="flex-1" />
+								<PermissionGuard permission="user:list">
+									<Button
+										size="sm"
+										variant="outline"
+										onClick={() => setCreateDialogOpen(true)}
+									>
+										<UserPlus {...iconProps(14)} />
+										创建账号
+									</Button>
+								</PermissionGuard>
+								<PermissionGuard permission="user:invite">
+									<Button size="sm" onClick={() => setInviteDialogOpen(true)}>
+										<Plus {...iconProps(14)} />
+										邀请
+									</Button>
+								</PermissionGuard>
+							</div>
 						</>
 					}
-					loading={isLoading}
-					error={error ? new Error(error.message) : null}
-					onRetry={() => refetch()}
-					storageKey="admin-users-columns"
-					filtered={keyword.length > 0 || roleFilter !== "all" || statusFilter !== "all"}
-					density={density}
-					resizable
-					expandable
-					renderExpandedRow={(row) => (
-						<div className="text-muted-foreground space-y-1 text-sm">
-							<p>ID：{row.id}</p>
-							<p>显示名：{row.display_name || row.username}</p>
-							<p>邮箱：{row.email}</p>
-							<p>角色：{row.role}</p>
-							<p>状态：{row.is_active ? "正常" : "已禁用"}</p>
-							<p>邮箱验证：{row.email_verified ? "已验证" : "未验证"}</p>
-							<p>个人简介：{row.bio || "无"}</p>
-							<p>创建时间：{formatDateTime(row.created_at, "second")}</p>
-						</div>
-					)}
-					onRowClick={(row) => {
-						// 行点击即编辑：基础信息对 root/自己放开（危险字段在 EditUserDialog 内禁用）
-						if (canUpdateUser) {
-							setEditingUser(row);
-							setEditDialogOpen(true);
-						} else {
-							toast.error("您没有编辑用户的权限");
-						}
-					}}
-					caption="用户列表"
-					emptyTitle="暂无用户"
-					emptyDescription="还没有任何用户，点击上方按钮创建第一个用户"
-				/>
-			</PageShell>
+				>
+					<PeopleTabPanel current="users" className="flex min-h-0 flex-1 flex-col">
+						<DataTable
+							columns={columns}
+							data={sortedData}
+							keyExtractor={(row) => row.id}
+							pagination={pagination}
+							sort={sort}
+							onSortChange={setSort}
+							selectable
+							selectedIds={selectedIds}
+							onSelectionChange={setSelectedIds}
+							bulkActions={
+								<>
+									<PermissionGuard permission="user:ban">
+										<Button
+											variant="outline"
+											size="sm"
+											onClick={handleBatchEnable}
+											disabled={
+												selectedIds.size === 0 ||
+												batchUpdateStatus.isPending ||
+												selectedHasProtected
+											}
+										>
+											启用
+										</Button>
+									</PermissionGuard>
+									<PermissionGuard permission="user:ban">
+										<Button
+											variant="destructive"
+											size="sm"
+											onClick={handleBatchDisable}
+											disabled={
+												selectedIds.size === 0 ||
+												batchUpdateStatus.isPending ||
+												selectedHasProtected
+											}
+										>
+											<Trash2 {...iconProps(14)} />
+											禁用
+										</Button>
+									</PermissionGuard>
+									<PermissionGuard permission="user:update-role">
+										<Select
+											value="batch-role"
+											onValueChange={(role) => handleBatchChangeRole(role)}
+											disabled={
+												selectedIds.size === 0 ||
+												batchUpdateRole.isPending ||
+												selectedHasProtected
+											}
+										>
+											<SelectTrigger controlSize="sm" className="w-40">
+												<UserCog {...iconProps(14, "mr-1")} />
+												修改角色
+											</SelectTrigger>
+											<SelectContent>
+												{roles.map((role) => (
+													<SelectItem
+														key={role.name}
+														value={role.name || ""}
+													>
+														设为{role.description || role.name}
+													</SelectItem>
+												))}
+											</SelectContent>
+										</Select>
+									</PermissionGuard>
+								</>
+							}
+							loading={isLoading}
+							error={error ? new Error(error.message) : null}
+							onRetry={() => refetch()}
+							storageKey="admin-users-columns"
+							filtered={
+								keyword.length > 0 || roleFilter !== "all" || statusFilter !== "all"
+							}
+							resizable
+							expandable
+							renderExpandedRow={(row) => (
+								<div className="text-muted-foreground space-y-1 text-sm">
+									<p>ID：{row.id}</p>
+									<p>显示名：{row.display_name || row.username}</p>
+									<p>邮箱：{row.email}</p>
+									<p>角色：{row.role}</p>
+									<p>状态：{row.is_active ? "正常" : "已禁用"}</p>
+									<p>邮箱验证：{row.email_verified ? "已验证" : "未验证"}</p>
+									<p>个人简介：{row.bio || "无"}</p>
+									<p>创建时间：{formatDateTime(row.created_at, "second")}</p>
+								</div>
+							)}
+							onRowClick={(row) => {
+								// 行点击即编辑：基础信息对 root/自己放开（危险字段在 EditUserDialog 内禁用）
+								if (canUpdateUser) {
+									setEditingUser(row);
+									setEditDialogOpen(true);
+								} else {
+									toast.error("您没有编辑用户的权限");
+								}
+							}}
+							caption="用户列表"
+							emptyTitle="暂无用户"
+							emptyDescription="还没有任何用户，点击上方按钮邀请或创建第一个账号"
+						/>
+					</PeopleTabPanel>
+				</PageShell>
+			</PeopleTabs>
 
 			{/* 邀请注册对话框 */}
 			<InviteDialog open={inviteDialogOpen} onOpenChange={setInviteDialogOpen} />

@@ -271,7 +271,7 @@ func TestAdminUserPaths(t *testing.T) {
 	spec, _ := Spec()
 	for _, p := range []string{
 		"/admin/users", "/admin/users/{id}", "/admin/users/{id}/role",
-		"/admin/users/{id}/status", "/admin/users/batch-status", "/admin/users/batch-role",
+		"/admin/users/{id}/status", "/admin/users/{id}/revoke-sessions", "/admin/users/batch-status", "/admin/users/batch-role",
 	} {
 		require.NotNil(t, spec.Paths.Find(p), "missing admin user path %s", p)
 	}

@@ -127,6 +127,24 @@ type UserDTO struct {
 	Bio                 string `json:"bio"`
 	AvatarURL           string `json:"avatar_url"`
 	CreatedAt           string `json:"created_at"`
+	// LoginMethods 账号当前能用来登录的方式：password（设置了密码）、github、google（已绑定），按此顺序；
+	// 只在后台用户接口返回，不含第三方账号 ID。
+	LoginMethods []string `json:"login_methods"`
+}
+
+// loginMethods 由密码哈希与第三方绑定推出可用的登录方式；OAuth 建号时密码哈希为空。
+func loginMethods(u *domainuser.User) []string {
+	methods := make([]string, 0, 3)
+	if u.PasswordHash().String() != "" {
+		methods = append(methods, "password")
+	}
+	if u.GithubID() != nil {
+		methods = append(methods, "github")
+	}
+	if u.GoogleID() != nil {
+		methods = append(methods, "google")
+	}
+	return methods
 }
 
 // List 用户列表（分页 + 筛选）
@@ -485,6 +503,36 @@ func (s *Service) UpdateUserRole(ctx context.Context, id, role, operatorID, oper
 	return nil
 }
 
+// RevokeAllSessions 让用户在所有设备上退出登录，账号本身不变。
+//
+// 安全守卫与禁用一致：不可对内置超管操作；被委派超管仅内置超管可操作；不能对自己操作（自己退出走登出）。
+func (s *Service) RevokeAllSessions(ctx context.Context, id, operatorID string, operatorIsRoot bool) error {
+	uid, err := shared.ParseID(id)
+	if err != nil {
+		return err
+	}
+	u, err := s.store.FindByID(ctx, uid)
+	if err != nil {
+		return err
+	}
+	if u.IsRoot() {
+		return shared.Forbidden("不可让内置超级管理员退出登录")
+	}
+	if u.IsSuperAdmin() && !operatorIsRoot {
+		return shared.Forbidden("仅内置超级管理员可让其他超管退出登录")
+	}
+	if u.GetID().String() == operatorID {
+		return shared.Forbidden("请在自己的账号里退出登录")
+	}
+	if s.sessions == nil {
+		return shared.Internal("会话存储未配置", nil)
+	}
+	if err := s.sessions.DeleteByUser(ctx, uid.String()); err != nil {
+		return shared.Internal("退出登录失败", err)
+	}
+	return nil
+}
+
 // UpdateUserStatus 修改单个用户状态
 //
 // 安全守卫：不可禁用内置超管；被委派超管仅内置超管可禁用；不可禁用自己（启用不受限）。
@@ -647,7 +695,8 @@ func toDTO(u *domainuser.User) UserDTO {
 		EmailVerified: u.EmailVerified(), IsActive: u.IsActive(),
 		IsDeleted:     u.IsDeleted(),
 		AvatarURL:     u.AvatarURL(), Bio: u.Bio(),
-		CreatedAt: u.CreatedAt().Format("2006-01-02T15:04:05Z07:00"),
+		CreatedAt:    u.CreatedAt().Format("2006-01-02T15:04:05Z07:00"),
+		LoginMethods: loginMethods(u),
 	}
 	return dto
 }
