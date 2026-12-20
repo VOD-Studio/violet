@@ -173,12 +173,28 @@ func (s *Service) Get(ctx context.Context, noteID string) (NoteDTO, error) {
 	return toDTO(n), nil
 }
 
-// List 按作者与状态筛选分页读取管理列表，created_at 倒序。
-func (s *Service) List(ctx context.Context, query ListQuery) ([]NoteSummaryDTO, int64, error) {
-	q := shared.PageQuery{Page: query.Page, Limit: query.Limit}.Normalize()
+// listFilter 解析管理列表条件；未知类型按参数错误处理。
+func listFilter(query ListQuery) (domainnote.ListFilter, error) {
 	filter := domainnote.ListFilter{Status: query.Status}
 	if id, err := shared.ParseID(strings.TrimSpace(query.Author)); err == nil {
 		filter.AuthorID = &id
+	}
+	if raw := strings.TrimSpace(query.Type); raw != "" {
+		t := domainnote.Type(raw)
+		if !t.IsValid() {
+			return domainnote.ListFilter{}, shared.BadRequest("手记类型无效")
+		}
+		filter.Type = t
+	}
+	return filter, nil
+}
+
+// List 按作者、状态与类型筛选分页读取管理列表，created_at 倒序。
+func (s *Service) List(ctx context.Context, query ListQuery) ([]NoteSummaryDTO, int64, error) {
+	q := shared.PageQuery{Page: query.Page, Limit: query.Limit}.Normalize()
+	filter, err := listFilter(query)
+	if err != nil {
+		return nil, 0, err
 	}
 	page, err := s.repo.FindPage(ctx, filter, q)
 	if err != nil {
@@ -189,6 +205,16 @@ func (s *Service) List(ctx context.Context, query ListQuery) ([]NoteSummaryDTO, 
 		items = append(items, toSummaryDTO(n))
 	}
 	return items, page.Total, nil
+}
+
+// CountByType 管理列表各手写类型数量，遵循作者与状态筛选。
+func (s *Service) CountByType(ctx context.Context, query ListQuery) (domainnote.TypeCounts, error) {
+	query.Type = ""
+	filter, err := listFilter(query)
+	if err != nil {
+		return domainnote.TypeCounts{}, err
+	}
+	return s.repo.CountByType(ctx, filter)
 }
 
 // Publish 发布笔记；已发布时幂等 no-op。

@@ -1,0 +1,142 @@
+import { noteCommitDay, useNoteDayCommits } from "@entities/note/api/queries";
+import { NOTE_TYPE_LABELS, NOTE_TYPES, type NoteType } from "@entities/note/model/types";
+import { useProjects } from "@entities/project/api/queries";
+import { useQuickNote } from "@features/admin-notes/api/mutations";
+import { NOTE_FORM_DEFAULTS } from "@features/admin-notes/model/schema";
+import type { NoteSaveRequest } from "@features/admin-notes/model/types";
+import {
+	Button,
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+	Textarea,
+	ToggleGroup,
+	ToggleGroupItem,
+} from "@violet/ui";
+import { useState } from "react";
+import { toast } from "sonner";
+import { linkedCommitsHint } from "./NoteJournalFields";
+
+const NO_PROJECT = "none";
+
+/**
+ * 清单上方的快记卡：选类型、写正文、可关联公开项目，存草稿或直接记下（发布）。
+ * 标题、标签与踩坑的现象、根因、修法留给完整编辑补。
+ */
+export function NoteQuickCapture() {
+	const [type, setType] = useState<NoteType>("unclassified");
+	const [body, setBody] = useState("");
+	const [projectId, setProjectId] = useState<string | null>(null);
+	const projects = useProjects();
+	const linked = useNoteDayCommits(projectId, noteCommitDay());
+	const quick = useQuickNote();
+	const empty = body.trim().length === 0;
+
+	const submit = (publish: boolean) => {
+		if (empty || quick.isPending) return;
+		const request: NoteSaveRequest = {
+			title: "",
+			content_md: body,
+			tags: [],
+			journal: {
+				type,
+				project_id: projectId,
+				pitfall: type === "pitfall" ? NOTE_FORM_DEFAULTS.journal.pitfall : null,
+			},
+		};
+		quick.mutate(
+			{ request, publish },
+			{
+				onSuccess: ({ publishError }) => {
+					setBody("");
+					if (publishError) toast.error(`已存为草稿，但发布失败：${publishError}`);
+					else toast.success(publish ? "已记下并发布" : "已存为草稿，只有后台能看到");
+				},
+				onError: (err) => toast.error(err.message || "保存失败，内容还在输入框里"),
+			},
+		);
+	};
+
+	const hint =
+		type === "pitfall"
+			? "现象、根因、修法和是否解决，可以稍后在完整编辑里补。"
+			: (linkedCommitsHint(projectId, linked.data, false) ??
+				"仓库进展按项目和日期单独汇总，不算进手写记录。");
+
+	return (
+		<section
+			aria-label="快记"
+			className="mb-4 rounded-xl border border-edge-hairline bg-card p-3 sm:p-4"
+		>
+			<ToggleGroup
+				type="single"
+				aria-label="快记类型"
+				value={type}
+				onValueChange={(next) => {
+					const picked = NOTE_TYPES.find((candidate) => candidate === next);
+					if (picked) setType(picked);
+				}}
+			>
+				{NOTE_TYPES.map((value) => (
+					<ToggleGroupItem key={value} value={value}>
+						{NOTE_TYPE_LABELS[value]}
+					</ToggleGroupItem>
+				))}
+			</ToggleGroup>
+			<Textarea
+				aria-label="快记正文"
+				className="mt-3"
+				rows={3}
+				placeholder="记下今天的进展、踩到的坑或一个想法，支持 Markdown"
+				value={body}
+				onChange={(event) => setBody(event.target.value)}
+				onKeyDown={(event) => {
+					if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+						event.preventDefault();
+						submit(true);
+					}
+				}}
+			/>
+			<div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+				<Select
+					value={projectId ?? NO_PROJECT}
+					onValueChange={(next) => setProjectId(next === NO_PROJECT ? null : next)}
+				>
+					<SelectTrigger className="h-8 w-44" aria-label="关联项目">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						<SelectItem value={NO_PROJECT}>不关联项目</SelectItem>
+						{projects.data?.map((project) => (
+							<SelectItem key={project.id} value={project.id}>
+								{project.title}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+				<p className="min-w-0 flex-1 basis-48 text-xs text-muted-foreground">{hint}</p>
+				<div className="ml-auto flex gap-2">
+					<Button
+						size="sm"
+						variant="outline"
+						disabled={empty || quick.isPending}
+						onClick={() => submit(false)}
+					>
+						存草稿
+					</Button>
+					<Button
+						size="sm"
+						variant="primary"
+						disabled={empty || quick.isPending}
+						onClick={() => submit(true)}
+						title="记下并发布到公开手记（Ctrl/⌘ + Enter）"
+					>
+						记下
+					</Button>
+				</div>
+			</div>
+		</section>
+	);
+}

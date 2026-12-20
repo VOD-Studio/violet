@@ -29,24 +29,24 @@ function renderFields(projectId: string | null, publishedAt?: string | null) {
 }
 
 describe("NoteJournalFields 关联提交", () => {
-	it("草稿按今天说明会自动关联的提交数", () => {
+	it("草稿按今天说明公开页会附上的提交数", () => {
 		linked.data = { commit_count: 4 };
 		renderFields("p1");
 		expect(linked.args).toEqual(["p1", "2026-12-19"]);
-		expect(screen.getByText("会自动关联今天的 4 次提交")).toBeTruthy();
+		expect(screen.getByText("公开页会附上项目今天的 4 次提交")).toBeTruthy();
 	});
 
 	it("已发布手记按发布当天", () => {
 		linked.data = { commit_count: 2 };
 		renderFields("p1", "2026-10-29T08:00:00Z");
 		expect(linked.args).toEqual(["p1", "2026-10-29"]);
-		expect(screen.getByText("已关联发布当天的 2 次提交")).toBeTruthy();
+		expect(screen.getByText("公开页附上了项目发布当天的 2 次提交")).toBeTruthy();
 	});
 
-	it("当天还没有提交时说明之后的提交也会关联", () => {
+	it("当天还没有提交时说明之后的提交也会附上", () => {
 		linked.data = null;
 		renderFields("p1");
-		expect(screen.getByText("今天还没有提交，之后的提交也会关联进来")).toBeTruthy();
+		expect(screen.getByText("今天还没有提交，之后的提交也会附在公开页上")).toBeTruthy();
 	});
 
 	it("没有关联项目时不提示", () => {

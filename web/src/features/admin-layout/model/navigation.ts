@@ -114,7 +114,7 @@ const catalog: readonly CatalogSection[] = [
 			link(
 				"手记",
 				NotebookPen,
-				page("/admin/notes", "笔记管理", "note:view"),
+				page("/admin/notes", "手记", "note:view"),
 				page("/admin/notes/$id", "编辑笔记", "note:view"),
 				page("/admin/notes/new", "新建笔记", "note:manage"),
 			),

@@ -18,6 +18,9 @@ import (
 
 // stubNoteService 记录入参并返回预设，覆盖 handler 适配逻辑。
 type stubNoteService struct {
+	listQuery  appnote.ListQuery
+	countQuery appnote.ListQuery
+
 	createInput  appnote.CreateInput
 	createCalled bool
 	createErr    error
@@ -64,8 +67,14 @@ func (s *stubNoteService) Get(_ context.Context, id string) (appnote.NoteDTO, er
 	return appnote.NoteDTO{ID: id, Tags: []string{}}, nil
 }
 
-func (s *stubNoteService) List(_ context.Context, _ appnote.ListQuery) ([]appnote.NoteSummaryDTO, int64, error) {
+func (s *stubNoteService) List(_ context.Context, query appnote.ListQuery) ([]appnote.NoteSummaryDTO, int64, error) {
+	s.listQuery = query
 	return []appnote.NoteSummaryDTO{{ID: "n1", Tags: []string{}}}, 1, nil
+}
+
+func (s *stubNoteService) CountByType(_ context.Context, query appnote.ListQuery) (domainnote.TypeCounts, error) {
+	s.countQuery = query
+	return domainnote.TypeCounts{All: 3, Pitfall: 1, Unclassified: 2}, nil
 }
 
 func (s *stubNoteService) Publish(_ context.Context, id string) (appnote.NoteDTO, error) {
@@ -207,6 +216,26 @@ func TestList_Paging(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &envelope))
 	assert.Equal(t, 2, envelope.Meta.Pagination.Page)
+}
+
+func TestList_PassesStatusAndType(t *testing.T) {
+	stub := &stubNoteService{}
+	rec := perform(newHandlerFor(stub).List, http.MethodGet, "/api/v1/admin/notes?status=draft&type=pitfall", nil)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, "draft", stub.listQuery.Status)
+	assert.Equal(t, "pitfall", stub.listQuery.Type)
+}
+
+func TestCounts_ReturnsTypeCounts(t *testing.T) {
+	stub := &stubNoteService{}
+	rec := perform(newHandlerFor(stub).Counts, http.MethodGet, "/api/v1/admin/notes/counts?status=published", nil)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, "published", stub.countQuery.Status)
+	var envelope struct {
+		Data domainnote.TypeCounts `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &envelope))
+	assert.Equal(t, domainnote.TypeCounts{All: 3, Pitfall: 1, Unclassified: 2}, envelope.Data)
 }
 
 func mustJSON(t *testing.T, v any) []byte {

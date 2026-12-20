@@ -75,13 +75,22 @@ func (r *NoteRepository) Delete(ctx context.Context, id shared.ID) error {
 	return nil
 }
 
-func (r *NoteRepository) FindPage(ctx context.Context, filter domainnote.ListFilter, q shared.PageQuery) (shared.PageResult[*domainnote.Note], error) {
+// adminNotes 管理列表的作者与状态筛选；类型筛选由调用方决定是否叠加。
+func (r *NoteRepository) adminNotes(ctx context.Context, filter domainnote.ListFilter) *gorm.DB {
 	query := r.db.WithContext(ctx).Model(&model.Note{})
 	if filter.AuthorID != nil {
 		query = query.Where("author_id = ?", filter.AuthorID.UUID())
 	}
 	if filter.Status != "" {
 		query = query.Where("status = ?", filter.Status)
+	}
+	return query
+}
+
+func (r *NoteRepository) FindPage(ctx context.Context, filter domainnote.ListFilter, q shared.PageQuery) (shared.PageResult[*domainnote.Note], error) {
+	query := r.adminNotes(ctx, filter)
+	if filter.Type != "" {
+		query = query.Where("note_type = ?", filter.Type)
 	}
 	var rows []model.Note
 	total, err := countAndFind(query.Order("created_at DESC, id DESC").Preload("Tags"), q, &rows, "笔记")
@@ -93,6 +102,22 @@ func (r *NoteRepository) FindPage(ctx context.Context, filter domainnote.ListFil
 		items = append(items, noteFromPO(&rows[i]))
 	}
 	return shared.NewPageResult(q, items, total), nil
+}
+
+// CountByType 一次聚合各手写类型数量。
+func (r *NoteRepository) CountByType(ctx context.Context, filter domainnote.ListFilter) (domainnote.TypeCounts, error) {
+	var counts domainnote.TypeCounts
+	err := r.adminNotes(ctx, filter).Select(
+		"COUNT(*) AS \"all\", " +
+			"COUNT(*) FILTER (WHERE note_type = 'unclassified') AS unclassified, " +
+			"COUNT(*) FILTER (WHERE note_type = 'pitfall') AS pitfall, " +
+			"COUNT(*) FILTER (WHERE note_type = 'idea') AS idea, " +
+			"COUNT(*) FILTER (WHERE note_type = 'excerpt') AS excerpt",
+	).Scan(&counts).Error
+	if err != nil {
+		return domainnote.TypeCounts{}, shared.Internal("统计笔记类型失败", err)
+	}
+	return counts, nil
 }
 
 func (r *NoteRepository) FindPublishedPage(ctx context.Context, cursor *domainnote.PublishedCursor, filter domainnote.BrowseFilter, limit int) ([]domainnote.PublishedNote, error) {
