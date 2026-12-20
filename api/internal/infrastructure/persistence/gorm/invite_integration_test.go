@@ -163,6 +163,53 @@ func TestInviteIntegration_OpenRetryWithoutInviteClearsStaleInvite(t *testing.T)
 	assert.Equal(t, user.RoleUser, u.Role(), "没有邀请就是读者")
 }
 
+// 并发的验证已核销旧邀请、却在激活时输给了不带邀请的重填；下一次验证撤回那次核销，按读者激活。
+func TestInviteIntegration_VerifyAfterClearedInviteReleasesPriorRedemption(t *testing.T) {
+	db := setupIntegrationDB(t)
+	ctx := context.Background()
+	owner := preseedAuthor(t, db)
+	invites := appinvite.NewService(NewInviteRepository(db), openRegistrationSettings{}, nil)
+	one := 1
+	created, err := invites.Create(context.WithValue(ctx, middleware.UserIDKey, owner.String()),
+		appinvite.CreateInput{Role: "author", MaxUses: &one})
+	require.NoError(t, err)
+	inviteID := shared.MustParseID(created.ID)
+
+	users := NewUserRepository(db)
+	codes, mailer := &memCodes{m: map[string]string{}}, &lastCodeMailer{}
+	register := authcmd.NewRegisterUserHandler(users, codes, mailer, plainHasher{}, nopBus{}).WithInvites(invites)
+	verify := authcmd.NewVerifyEmailHandler(users, codes, nopBus{}).WithInvites(invites)
+
+	first, err := register.Handle(ctx, authcmd.RegisterUserInput{
+		Email: "d@example.com", Username: "race_d", Password: "password123", InviteToken: created.Token,
+	})
+	require.NoError(t, err)
+	email, err := user.ParseEmail("d@example.com")
+	require.NoError(t, err)
+	pending, err := users.FindByEmail(ctx, email)
+	require.NoError(t, err)
+	// 模拟并发验证已核销邀请但没激活成功
+	_, err = invites.Redeem(ctx, inviteID, pending.GetID())
+	require.NoError(t, err)
+
+	_, err = register.Handle(ctx, authcmd.RegisterUserInput{
+		Email: "d@example.com", Username: "race_d", Password: "password123", RegistrationToken: first.RegistrationToken,
+	})
+	require.NoError(t, err)
+	require.NoError(t, verify.Handle(ctx, authcmd.VerifyEmailInput{Email: "d@example.com", Code: mailer.code}))
+
+	u, err := users.FindByEmail(ctx, email)
+	require.NoError(t, err)
+	assert.Equal(t, user.RoleUser, u.Role(), "最近一次注册没带邀请，按读者激活")
+	inv, err := NewInviteRepository(db).FindByID(ctx, inviteID)
+	require.NoError(t, err)
+	assert.Equal(t, 0, inv.UsedCount, "此前用掉的次数退回")
+	page, err := invites.List(context.WithValue(ctx, middleware.UserIDKey, owner.String()), shared.PageQuery{Page: 1, Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, page.Items, 1)
+	assert.Empty(t, page.Items[0].Redemptions, "核销登记一并撤回")
+}
+
 // 撤回核销后计数退回，单次邀请可以被重新用掉；没有登记时撤回什么也不做。
 func TestInviteIntegration_ReleaseReturnsUse(t *testing.T) {
 	db := setupIntegrationDB(t)

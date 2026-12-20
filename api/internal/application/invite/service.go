@@ -229,6 +229,11 @@ func (s *Service) Release(ctx context.Context, inviteID, userID shared.ID) error
 	return s.repo.Release(ctx, inviteID, userID)
 }
 
+// ReleaseByUser 撤回某账号名下的核销，用于待验证注册改为不带邀请后清掉此前已用掉的那次。
+func (s *Service) ReleaseByUser(ctx context.Context, userID shared.ID) error {
+	return s.repo.ReleaseByUser(ctx, userID)
+}
+
 func (s *Service) publish(ctx context.Context, ev shared.DomainEvent) {
 	if s.bus != nil {
 		_ = s.bus.Publish(ctx, []shared.DomainEvent{ev})

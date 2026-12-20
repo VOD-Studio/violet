@@ -139,6 +139,10 @@ describe("注册页邀请链接", () => {
 	it("邀请还在核对时不能提交，免得注册成没有邀请角色的读者", () => {
 		state.search = { invite: "TOKEN123" };
 		renderPage();
+		expect(
+			window.sessionStorage.getItem("violet:pending-invite"),
+			"核对完成前就暂存，去登录页改用第三方登录也带着邀请",
+		).toBe("TOKEN123");
 		const button = screen.getByRole("button", {
 			name: "正在核对邀请链接…",
 		}) as HTMLButtonElement;

@@ -43,10 +43,12 @@ function RegisterPage() {
 		if (inviteFromLink) setInviteToken(inviteFromLink);
 	}, [inviteFromLink]);
 
+	// 一拿到邀请就暂存，不等核对结果：访客可能在核对完成前就点去登录页改用第三方登录，
+	// 那条路径读的是暂存的邀请，服务端建号时会再核对。确认失效后再清掉。
 	useEffect(() => {
-		if (inviteValid && inviteToken) rememberInvite(inviteToken);
 		if (inviteReason) forgetInvite();
-	}, [inviteValid, inviteReason, inviteToken]);
+		else if (inviteToken) rememberInvite(inviteToken);
+	}, [inviteReason, inviteToken]);
 
 	// 已确认失效的邀请不再提交（上方已提示原因）；其余情况带上令牌交给服务端再核对一次，
 	// 免得核对未完成或失败时注册成没有邀请角色的读者。

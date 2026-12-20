@@ -72,6 +72,8 @@ func (m *memRepo) Redeem(_ context.Context, id, userID shared.ID, now time.Time)
 	m.redeemedBy[userID.String()] = true
 	return inv, true, nil
 }
+func (m *memRepo) ReleaseByUser(context.Context, shared.ID) error { return nil }
+
 func (m *memRepo) Release(_ context.Context, id, _ shared.ID) error {
 	if inv := m.byID[id.String()]; inv != nil && inv.UsedCount > 0 {
 		inv.UsedCount--
