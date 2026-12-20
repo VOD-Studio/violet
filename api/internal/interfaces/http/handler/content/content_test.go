@@ -69,11 +69,12 @@ func (s *stubAnnRepo) Delete(context.Context, int32) error { return nil }
 var _ domainann.AnnouncementRepository = (*stubAnnRepo)(nil)
 
 type stubProjRepo struct {
-	items   []*domainproj.Project
-	canned  *domainproj.Project
-	saved   *domainproj.Project
-	saveErr error
-	findErr error // 非 nil 时 FindByID 返回此错误
+	lastFilter domainproj.ListFilter
+	items      []*domainproj.Project
+	canned     *domainproj.Project
+	saved      *domainproj.Project
+	saveErr    error
+	findErr    error // 非 nil 时 FindByID 返回此错误
 }
 
 func (s *stubProjRepo) FindBySlug(_ context.Context, slug string) (*domainproj.Project, error) {
@@ -100,7 +101,8 @@ func (s *stubProjRepo) FindByID(context.Context, domainshared.ID) (*domainproj.P
 func (s *stubProjRepo) FindAll(context.Context) ([]*domainproj.Project, error) {
 	return s.items, nil
 }
-func (s *stubProjRepo) FindPage(ctx context.Context, q domainshared.PageQuery) (domainshared.PageResult[*domainproj.Project], error) {
+func (s *stubProjRepo) FindPage(ctx context.Context, filter domainproj.ListFilter, q domainshared.PageQuery) (domainshared.PageResult[*domainproj.Project], error) {
+	s.lastFilter = filter
 	q = q.Normalize()
 	start := q.Offset()
 	if start > len(s.items) {
@@ -190,6 +192,51 @@ func TestListProjects_Returns200(t *testing.T) {
 	assert.Equal(t, "我的项目", project["title"])
 	assert.Equal(t, "stable", project["status"])
 	assert.Equal(t, "/guide", project["docs_url"])
+}
+
+func TestListProjects_PagedPassesStatusFilter(t *testing.T) {
+	repo := &stubProjRepo{}
+	h := NewHandler(nil, appproj.NewService(repo))
+
+	w := httptest.NewRecorder()
+	h.ListProjects(w, httptest.NewRequest(http.MethodGet, "/projects?page=1&limit=20&status=archived&include=release", nil))
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, domainproj.StatusArchived, repo.lastFilter.Status)
+
+	w = httptest.NewRecorder()
+	h.ListProjects(w, httptest.NewRequest(http.MethodGet, "/projects?page=1&status=done", nil))
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+type handlerStarsStub struct{ calls int }
+
+func (s *handlerStarsStub) ReadStars(_ context.Context, urls []string) map[string]int {
+	s.calls++
+	out := make(map[string]int, len(urls))
+	for _, u := range urls {
+		out[u] = 7
+	}
+	return out
+}
+
+func TestListProjects_PagedIncludeStarsCombinesWithRelease(t *testing.T) {
+	proj := domainproj.ReconstructProject(
+		domainshared.NewID(), "带仓库", "repo-project", "", "", "https://github.com/acme/repo", "", "", domainproj.StatusActive, nil, 0, time.Now(), time.Now(),
+	)
+	stars := &handlerStarsStub{}
+	h := NewHandler(nil, appproj.NewService(&stubProjRepo{items: []*domainproj.Project{proj}}).WithRepoStars(stars))
+
+	w := httptest.NewRecorder()
+	h.ListProjects(w, httptest.NewRequest(http.MethodGet, "/projects?page=1&include=release,stars", nil))
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, 1, stars.calls)
+	assert.Contains(t, w.Body.String(), `"github_stars":7`)
+
+	w = httptest.NewRecorder()
+	h.ListProjects(w, httptest.NewRequest(http.MethodGet, "/projects?page=1&include=release", nil))
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, 1, stars.calls, "未要求星标时不读取")
+	assert.NotContains(t, w.Body.String(), "github_stars")
 }
 
 // =====================================================================

@@ -41,7 +41,7 @@ func (m *mockProjectRepo) FindAll(ctx context.Context) ([]*domain.Project, error
 	return nil, args.Error(1)
 }
 
-func (m *mockProjectRepo) FindPage(ctx context.Context, q shared.PageQuery) (shared.PageResult[*domain.Project], error) {
+func (m *mockProjectRepo) FindPage(ctx context.Context, _ domain.ListFilter, q shared.PageQuery) (shared.PageResult[*domain.Project], error) {
 	return shared.PageResult[*domain.Project]{}, nil
 }
 
