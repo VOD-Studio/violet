@@ -71,19 +71,23 @@ func channelToDTO(summary domainchat.ChannelSummary) ChannelDTO {
 	}
 }
 
-// ListChannels 频道目录：登录用户看到全部未归档频道及自己的加入状态。
+// ListChannels 频道目录：登录用户看到全部未归档频道及自己的加入状态；
+// 自己已加入的归档频道也列出（带归档时间），会话列表只拉第一页时成员仍能从目录点回去看历史。
 func (s *Service) ListChannels(ctx context.Context, viewerID domainshared.ID) ([]ChannelDTO, error) {
 	repo, err := s.channelRepo()
 	if err != nil {
 		return nil, err
 	}
-	rows, err := repo.ListChannels(ctx, viewerID, false)
+	rows, err := repo.ListChannels(ctx, viewerID, true)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]ChannelDTO, len(rows))
-	for i, row := range rows {
-		out[i] = channelToDTO(row)
+	out := make([]ChannelDTO, 0, len(rows))
+	for _, row := range rows {
+		if row.Channel.IsArchived() && !row.Joined {
+			continue
+		}
+		out = append(out, channelToDTO(row))
 	}
 	return out, nil
 }
