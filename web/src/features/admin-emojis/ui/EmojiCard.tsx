@@ -1,5 +1,5 @@
 import type { Emoji } from "@entities/emoji/model/types";
-import { Button, iconProps } from "@violet/ui";
+import { Button, iconProps, Skeleton } from "@violet/ui";
 
 import { Check, SquarePen, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -132,4 +132,20 @@ export function EmojiCard({
 	}
 
 	return <div className={baseClass}>{body}</div>;
+}
+
+/**
+ * EmojiCardSkeleton - 读取中的占位卡
+ *
+ * 与 EmojiCard 同一套边框、内边距、方块与短码行，读完替换时每格高度不变。
+ */
+export function EmojiCardSkeleton() {
+	return (
+		<div className="rounded-lg border-2 border-transparent p-1" aria-hidden="true">
+			<Skeleton className="aspect-square w-full rounded" />
+			<span className="mt-1 block text-center font-mono text-[11px]">
+				<Skeleton className="mx-auto inline-block h-[1em] w-2/3 align-middle" />
+			</span>
+		</div>
+	);
 }

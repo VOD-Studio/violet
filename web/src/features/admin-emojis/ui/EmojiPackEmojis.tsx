@@ -6,12 +6,13 @@ import {
 } from "@features/admin-emojis/api/mutations";
 import { useGroupEmojisAdmin } from "@features/admin-emojis/api/queries";
 import type { CreateEmojiRequest, UpdateEmojiRequest } from "@features/admin-emojis/model/types";
-import { Button, ConfirmDialog, iconProps, Skeleton } from "@violet/ui";
+import { Button, ConfirmDialog, iconProps, Pagination } from "@violet/ui";
 import { cn } from "cn";
 
 import { Upload } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { EmojiCardSkeleton } from "./EmojiCard";
 import { EmojiEditDialog } from "./EmojiEditDialog";
 import { EmojiList, GRID_CLASS, PAGE_SIZE } from "./EmojiList";
 import { EmojiToolbar } from "./EmojiToolbar";
@@ -57,14 +58,17 @@ export function EmojiPackEmojis({
 	const [localQuery, setLocalQuery] = useState("");
 	const [currentPage, setCurrentPage] = useState(1);
 	const query = localQuery || searchQuery;
-	// 读取中先按分组里已知的表情数、套上搜索词与分页上限占位，读完时网格高度不变；
+	// 读取中先按分组里已知的表情数、套上搜索词占位（含分页条），读完时网格高度不变；
 	// 已知是空包时不占位，直接显示空态。
-	const placeholderCount = useMemo(() => {
+	const matchedCount = useMemo(() => {
 		if (!group.emojis) return 20;
 		const q = query.trim().toLowerCase();
-		const matched = q ? group.emojis.filter((emoji) => emojiMatches(emoji, q)) : group.emojis;
-		return Math.min(matched.length, PAGE_SIZE);
+		return q
+			? group.emojis.filter((emoji) => emojiMatches(emoji, q)).length
+			: group.emojis.length;
 	}, [group.emojis, query]);
+	const placeholderCount = Math.min(matchedCount, PAGE_SIZE);
+	const placeholderPages = Math.ceil(matchedCount / PAGE_SIZE);
 	// 顶部搜索词变化时回到第一页，免得按旧页码切片出空列表
 	const [lastSearchQuery, setLastSearchQuery] = useState(searchQuery);
 	if (lastSearchQuery !== searchQuery) {
@@ -277,11 +281,17 @@ export function EmojiPackEmojis({
 					)}
 				>
 					{Array.from({ length: placeholderCount }, (_, i) => (
-						<Skeleton
-							key={i}
-							className={isTextGroup ? "h-10 rounded-lg" : "aspect-square rounded-lg"}
-						/>
+						<EmojiCardSkeleton key={i} />
 					))}
+					{placeholderPages > 1 ? (
+						<div className="invisible col-span-full mt-1" aria-hidden="true">
+							<Pagination
+								page={1}
+								totalPages={placeholderPages}
+								onPageChange={() => {}}
+							/>
+						</div>
+					) : null}
 				</div>
 			) : (
 				<EmojiList
