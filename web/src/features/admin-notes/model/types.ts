@@ -33,13 +33,21 @@ export interface AdminNote {
 	journal: AdminNoteJournal;
 }
 
-/** 后台笔记列表项。 */
-export type AdminNoteSummary = Omit<AdminNote, "content_md" | "content_html" | "journal">;
+/** 后台笔记列表项：不含完整正文，附正文摘要。 */
+export type AdminNoteSummary = Omit<AdminNote, "content_md" | "content_html"> & {
+	/** 正文去掉 Markdown 标记后的开头，最多 80 字。 */
+	excerpt: string;
+};
 
-/** 后台笔记列表查询；status 缺省返回全部状态。 */
+/** 后台笔记列表查询；status、type 缺省不过滤。 */
 export interface AdminNoteListQuery extends PageQuery {
 	status?: NoteStatus;
+	/** 手写类型；仓库进展不是手写类型，走公开时间线接口。 */
+	type?: NoteType;
 }
+
+/** 各手写类型数量，遵循状态筛选。 */
+export type AdminNoteTypeCounts = Record<"all" | NoteType, number>;
 
 /** 笔记保存请求体；content_html 由服务端渲染。 */
 export interface NoteSaveRequest {

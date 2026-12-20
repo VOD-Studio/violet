@@ -18,6 +18,7 @@ type noteService interface {
 	Update(ctx context.Context, in appnote.UpdateInput) (appnote.NoteDTO, error)
 	Get(ctx context.Context, noteID string) (appnote.NoteDTO, error)
 	List(ctx context.Context, query appnote.ListQuery) ([]appnote.NoteSummaryDTO, int64, error)
+	CountByType(ctx context.Context, query appnote.ListQuery) (domainnote.TypeCounts, error)
 	Publish(ctx context.Context, noteID string) (appnote.NoteDTO, error)
 	Delete(ctx context.Context, noteID string) error
 	BrowsePublished(ctx context.Context, query appnote.BrowseQuery) ([]appnote.PublicNoteDTO, string, error)
@@ -152,6 +153,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	page, limit := response.ParsePaging(r)
 	items, total, err := h.service.List(r.Context(), appnote.ListQuery{
 		Status: r.URL.Query().Get("status"),
+		Type:   r.URL.Query().Get("type"),
 		Page:   page,
 		Limit:  limit,
 	})
@@ -160,6 +162,16 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.RespondPaged(w, items, page, limit, total)
+}
+
+// Counts 管理列表各手写类型数量：GET /admin/notes/counts?status=
+func (h *Handler) Counts(w http.ResponseWriter, r *http.Request) {
+	counts, err := h.service.CountByType(r.Context(), appnote.ListQuery{Status: r.URL.Query().Get("status")})
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, counts)
 }
 
 func (h *Handler) Publish(w http.ResponseWriter, r *http.Request) {

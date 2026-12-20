@@ -115,3 +115,44 @@ func TestJournalIntegrationFiltersAndCursorShareTimestamp(t *testing.T) {
 	assert.Equal(t, max(first, second), page[0].ID)
 	assert.Equal(t, min(first, second), remaining[0].ID)
 }
+
+// 管理列表按手写类型筛选；计数遵循状态筛选、不受类型影响，历史记录算未分类。
+func TestJournalIntegrationAdminTypeFilterAndCounts(t *testing.T) {
+	db := setupIntegrationDB(t)
+	ctx := context.Background()
+	svc := appnote.NewService(NewNoteRepository(db), NewNotePublicationUnitOfWork(db))
+	author := preseedAuthor(t, db).String()
+
+	legacyID := shared.NewID().String()
+	require.NoError(t, db.Exec(`INSERT INTO notes (id, author_id, title, content_md, content_html, status, published_at)
+		VALUES (?, ?, '', '历史记录', '<p>历史记录</p>', 'published', CURRENT_TIMESTAMP)`, legacyID, author).Error)
+	pitfall, err := svc.Create(ctx, appnote.CreateInput{
+		UserID: author, ContentMD: "连接池被打满",
+		Journal: &appnote.JournalDTO{Type: domainnote.TypePitfall, Pitfall: &appnote.PitfallDTO{}},
+	})
+	require.NoError(t, err)
+	_, err = svc.Create(ctx, appnote.CreateInput{
+		UserID: author, ContentMD: "想到一个点子", Journal: &appnote.JournalDTO{Type: domainnote.TypeIdea},
+	})
+	require.NoError(t, err)
+
+	items, total, err := svc.List(ctx, appnote.ListQuery{Type: "pitfall"})
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, total)
+	require.Len(t, items, 1)
+	assert.Equal(t, pitfall.ID, items[0].ID)
+	assert.Equal(t, "连接池被打满", items[0].Excerpt)
+
+	legacy, _, err := svc.List(ctx, appnote.ListQuery{Type: "unclassified"})
+	require.NoError(t, err)
+	require.Len(t, legacy, 1)
+	assert.Equal(t, legacyID, legacy[0].ID, "历史记录按未分类找到")
+
+	counts, err := svc.CountByType(ctx, appnote.ListQuery{})
+	require.NoError(t, err)
+	assert.Equal(t, domainnote.TypeCounts{All: 3, Unclassified: 1, Pitfall: 1, Idea: 1}, counts)
+
+	drafts, err := svc.CountByType(ctx, appnote.ListQuery{Status: domainnote.StatusDraft})
+	require.NoError(t, err)
+	assert.Equal(t, domainnote.TypeCounts{All: 2, Pitfall: 1, Idea: 1}, drafts)
+}

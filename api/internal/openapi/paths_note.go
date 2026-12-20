@@ -42,7 +42,20 @@ func registerNotePaths(t *openapi3.T) {
 	}
 	summaryRequired := make([]string, 0, len(summaryFields)+3)
 	summaryRequired = append(summaryRequired, "id", "author_id", "title", "status", "tags", "created_at", "updated_at", "published_at")
-	registerSchema(t, "NoteSummaryDTO", summaryFields, summaryRequired...)
+	listFields := make(openapi3.Schemas, len(summaryFields)+2)
+	for key, value := range summaryFields {
+		listFields[key] = value
+	}
+	listFields["excerpt"] = reqStr("正文去掉 Markdown 标记后的开头，最多 80 字，超长以省略号结尾")
+	listFields["journal"] = optRef("类型、关联项目与踩坑记录", "NoteJournalDTO")
+	registerSchema(t, "NoteSummaryDTO", listFields, append(summaryRequired, "excerpt", "journal")...)
+	registerSchema(t, "NoteTypeCountsDTO", openapi3.Schemas{
+		"all":          optInt64("全部手写记录数"),
+		"unclassified": optInt64("未分类（含历史记录）"),
+		"pitfall":      optInt64("踩坑"),
+		"idea":         optInt64("想法"),
+		"excerpt":      optInt64("摘录"),
+	}, "all", "unclassified", "pitfall", "idea", "excerpt")
 	detailFields := make(openapi3.Schemas, len(summaryFields)+3)
 	for key, value := range summaryFields {
 		detailFields[key] = value
@@ -65,12 +78,21 @@ func registerNotePaths(t *openapi3.T) {
 	secure := securityAdmin()
 	get(t, "/admin/notes", &openapi3.Operation{
 		Tags: []string{"笔记管理"}, Summary: "笔记管理列表",
-		Description: "分页读取笔记管理列表（含草稿），支持按状态筛选。需 note:view 权限。",
+		Description: "分页读取笔记管理列表（含草稿），支持按状态与手写类型筛选。需 note:view 权限。",
 		Security:    secure, Parameters: openapi3.Parameters{
 			pageParam(), limitParam(100),
 			queryStrParam("status", "状态筛选：draft 或 published，缺省返回全部状态"),
+			queryStrParam("type", "手写类型：unclassified、pitfall、idea、excerpt，缺省返回全部；仓库进展不是手写类型"),
 		},
-		Responses: responses(200, dataArrayResponse("NoteSummaryDTO", "笔记列表", 200, true), 401, errorResponse("未认证"), 403, errorResponse("缺少 note:view 权限")),
+		Responses: responses(200, dataArrayResponse("NoteSummaryDTO", "笔记列表", 200, true), 400, errorResponse("类型无效"), 401, errorResponse("未认证"), 403, errorResponse("缺少 note:view 权限")),
+	})
+	get(t, "/admin/notes/counts", &openapi3.Operation{
+		Tags: []string{"笔记管理"}, Summary: "笔记管理各类型数量",
+		Description: "按手写类型计数，遵循状态筛选；仓库进展不计入。需 note:view 权限。",
+		Security:    secure, Parameters: openapi3.Parameters{
+			queryStrParam("status", "同列表的状态筛选"),
+		},
+		Responses: responses(200, dataResponse("NoteTypeCountsDTO", "各类型数量", 200), 401, errorResponse("未认证"), 403, errorResponse("缺少 note:view 权限")),
 	})
 	post(t, "/admin/notes", &openapi3.Operation{
 		Tags: []string{"笔记管理"}, Summary: "创建笔记",

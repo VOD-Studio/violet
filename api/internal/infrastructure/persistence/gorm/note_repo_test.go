@@ -174,3 +174,23 @@ func TestNoteRepositoryFindPublishedByID(t *testing.T) {
 	_, err = repo.FindPublishedByID(context.Background(), draft.ID())
 	require.ErrorIs(t, err, domainnote.ErrNotFound, "草稿在公开侧按不存在处理")
 }
+
+func TestNoteRepositoryFindPageTypeFilterAndCounts(t *testing.T) {
+	db := newNoteTestDB(t)
+	repo := NewNoteRepository(db)
+	author := shared.NewID()
+	now := time.Now().UTC()
+	idea := domainnote.Reconstruct(shared.NewID(), author, "", "想法", "想法", domainnote.StatusDraft, nil, now, now, nil, domainnote.Journal{Type: domainnote.TypeIdea})
+	plain := domainnote.Reconstruct(shared.NewID(), author, "", "随记", "随记", domainnote.StatusDraft, nil, now, now, nil, domainnote.Journal{Type: domainnote.TypeUnclassified})
+	require.NoError(t, repo.Create(context.Background(), idea))
+	require.NoError(t, repo.Create(context.Background(), plain))
+
+	page, err := repo.FindPage(context.Background(), domainnote.ListFilter{Type: domainnote.TypeIdea}, shared.PageQuery{Page: 1, Limit: 10}.Normalize())
+	require.NoError(t, err)
+	require.Len(t, page.Items, 1)
+	assert.Equal(t, idea.ID(), page.Items[0].ID())
+
+	counts, err := repo.CountByType(context.Background(), domainnote.ListFilter{Type: domainnote.TypeIdea})
+	require.NoError(t, err)
+	assert.Equal(t, domainnote.TypeCounts{All: 2, Unclassified: 1, Idea: 1}, counts)
+}
