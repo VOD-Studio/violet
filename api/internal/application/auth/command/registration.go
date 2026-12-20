@@ -212,8 +212,13 @@ func (h *VerifyEmailHandler) redeemPendingInvite(ctx context.Context, u *user.Us
 		return nil
 	}
 	inviteID, err := store.PendingInvite(ctx, u.GetID())
-	if err != nil || inviteID == nil {
+	if err != nil {
 		return err
+	}
+	if inviteID == nil {
+		// 最近一次注册没带邀请（开放注册时改为直接注册）。若并发的另一次验证此前已核销过旧邀请、
+		// 却在激活时输给了这次重试，把那次核销撤回，账号按读者激活，邀请次数也退回。
+		return h.invites.ReleaseByUser(ctx, u.GetID())
 	}
 	role, err := h.invites.Redeem(ctx, *inviteID, u.GetID())
 	if err != nil {
