@@ -1,5 +1,10 @@
 import { publishedNoteKeys } from "@entities/note/api/keys";
-import type { AdminNote, NoteSaveRequest } from "@features/admin-notes/model/types";
+import { adminPostsRootKey } from "@entities/post/api/admin-list";
+import type {
+	AdminNote,
+	NotePostDraftResult,
+	NoteSaveRequest,
+} from "@features/admin-notes/model/types";
 import { apiDelete, apiPost, apiPut } from "@shared/api/request";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { adminNoteKeys } from "./keys";
@@ -54,6 +59,22 @@ export function useDeleteNote(id: string) {
 			queryClient.removeQueries({ queryKey: adminNoteKeys.detail(id) });
 			queryClient.invalidateQueries({ queryKey: adminNoteKeys.lists() });
 			queryClient.invalidateQueries({ queryKey: publishedNoteKeys.all });
+		},
+	});
+}
+
+/**
+ * 按已保存的内容把手记转为文章草稿；已转出过时服务端返回那篇文章，不重复创建。
+ */
+export function useConvertNoteToPostDraft(id: string) {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: () => apiPost<NotePostDraftResult>(`/admin/notes/${id}/post-draft`),
+		onSuccess: (result) => {
+			queryClient.setQueryData(adminNoteKeys.postDraft(id), result.post);
+			if (result.created) {
+				queryClient.invalidateQueries({ queryKey: adminPostsRootKey });
+			}
 		},
 	});
 }

@@ -210,10 +210,13 @@ func (r *ProjectRepository) FindAll(ctx context.Context) ([]*project.Project, er
 	return result, nil
 }
 
-func (r *ProjectRepository) FindPage(ctx context.Context, q domainshared.PageQuery) (domainshared.PageResult[*project.Project], error) {
+func (r *ProjectRepository) FindPage(ctx context.Context, filter project.ListFilter, q domainshared.PageQuery) (domainshared.PageResult[*project.Project], error) {
 	q = q.Normalize()
 	query := r.db.WithContext(ctx).Model(&model.Project{}).
 		Order("sort_order ASC, created_at DESC, id ASC")
+	if filter.Status != "" {
+		query = query.Where("status = ?", string(filter.Status))
+	}
 	var pos []model.Project
 	total, err := countAndFind(query, q, &pos, "项目")
 	if err != nil {

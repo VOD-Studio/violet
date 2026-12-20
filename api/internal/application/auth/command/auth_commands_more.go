@@ -172,6 +172,9 @@ type UpdateProfileInput struct {
 	Location                 *string
 	Website                  *string
 	PublicReadingPreferences *[]string
+	// ShowComments / ShowAnnotations 公开主页是否展示本人的评论与批注；nil 保留原值
+	ShowComments    *bool
+	ShowAnnotations *bool
 }
 
 // UpdateProfileHandler 更新个人资料用例
@@ -242,6 +245,7 @@ func (h *UpdateProfileHandler) Handle(ctx context.Context, in UpdateProfileInput
 	if err := u.UpdatePublicDetails(in.Location, in.Website, in.PublicReadingPreferences); err != nil {
 		return nil, err
 	}
+	u.UpdateActivityVisibility(in.ShowComments, in.ShowAnnotations)
 
 	if err := h.userRepo.Save(ctx, u); err != nil {
 		return nil, err

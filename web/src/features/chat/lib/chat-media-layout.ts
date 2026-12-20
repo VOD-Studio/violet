@@ -1,6 +1,12 @@
 import type { CommentEmoteRef } from "@entities/comment/model/types";
-import { originalImageUrl } from "@shared/lib/image-url";
 import { isImageURL } from "@shared/lib/url";
+import {
+	type EmojiLayout,
+	type EmojiOnlyToken,
+	emojiOnlyLayout,
+	emojiOnlyTokens,
+	emojiStillSrc,
+} from "@shared/ui/emoji-text";
 import {
 	extractImageIds,
 	stripImagePlaceholders,
@@ -21,15 +27,15 @@ export type ChatStandaloneMediaLayout =
 			label: string;
 			customEmojiID?: string;
 			relation?: "owned" | "favorited" | "none";
-	  };
-
-const SINGLE_EMOJI_TOKEN = /^\[[^[\]]+\]$/;
+	  }
+	| { kind: "emoji"; items: EmojiOnlyToken[]; layout: Exclude<EmojiLayout, "inline"> };
 
 /**
  * 判定消息是否为可脱去气泡壳直接呈现的图片、合并多图、视频或贴纸/大表情消息。
  *
  * - 纯图片、合并多图（含联邦带配文多图）、视频消息均以独立媒体卡片呈现（有配文时附在媒体下方）；
- * - 带 `![img:id]` 占位符与文字穿插的图文混排、小表情、可拼接表情、含行内联邦表情、分享卡、Bot 回复与投票保留原气泡或卡片形态。
+ * - 只发 1–4 个表情（小表情或贴纸）时脱去气泡，尺寸取 emoji-size 的共用规则；
+ * - 带 `![img:id]` 占位符与文字穿插的图文混排、超过 4 个表情、可拼接表情、含行内联邦表情、分享卡、Bot 回复与投票保留原气泡或卡片形态。
  */
 export function resolveStandaloneChatMedia(
 	message: ChatMessage,
@@ -96,27 +102,17 @@ export function resolveStandaloneChatMedia(
 		};
 	}
 	if (message.type === "text" && emoteMap) {
-		const trimmed = (message.content ?? "").trim();
-		if (!SINGLE_EMOJI_TOKEN.test(trimmed)) {
+		// 只发 1–4 个表情时脱去气泡；可拼接表情是拼图，留在气泡里无缝横排
+		const items = emojiOnlyTokens(message.content ?? "", emoteMap);
+		const layout = emojiOnlyLayout(items);
+		if (
+			!items ||
+			layout === "inline" ||
+			items.some(({ ref }) => ref.combinable || !isImageURL(emojiStillSrc(ref)))
+		) {
 			return null;
 		}
-		const ref = emoteMap[trimmed];
-		if (!ref || ref.combinable || (!ref.custom_emoji_id && ref.size !== 2)) {
-			return null;
-		}
-		const src = ref.gif_url || ref.url;
-		if (!src || !isImageURL(src)) {
-			return null;
-		}
-		return {
-			kind: "sticker",
-			src,
-			originalUrl: originalImageUrl(src),
-			alt: trimmed,
-			label: `查看表情 ${trimmed}`,
-			customEmojiID: ref.custom_emoji_id,
-			relation: ref.custom_emoji_id ? (ref.relation ?? "none") : undefined,
-		};
+		return { kind: "emoji", items, layout };
 	}
 	return null;
 }

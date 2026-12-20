@@ -35,6 +35,8 @@ export interface MediaCatalogQuery extends PageQuery {
 	type?: MediaType | string;
 	category?: string;
 	keyword?: string;
+	/** 只看确认未引用的素材；需要完整完成的引用核对，否则后端返回 409 */
+	unreferenced?: boolean;
 }
 
 /**

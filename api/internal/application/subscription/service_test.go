@@ -302,3 +302,42 @@ func TestService_ListByUser_PaginationAndStatusFilter(t *testing.T) {
 		assert.Equal(t, domainsubscription.StatusActive, dto.Status)
 	}
 }
+
+type fakeImportStats struct{ stats map[shared.ID]ImportStats }
+
+func (f fakeImportStats) ImportStats(_ context.Context, ids []shared.ID) (map[shared.ID]ImportStats, error) {
+	out := make(map[shared.ID]ImportStats, len(ids))
+	for _, id := range ids {
+		if s, ok := f.stats[id]; ok {
+			out[id] = s
+		}
+	}
+	return out, nil
+}
+
+func TestService_ListAll_AttachesImportStats(t *testing.T) {
+	repo := newFakeRepo()
+	svc := NewService(repo, nil, nil)
+	dto, err := svc.Create(context.Background(), CreateInput{UserID: shared.NewID().String(), FeedURL: "https://example.com/feed.xml"})
+	require.NoError(t, err)
+
+	result, err := svc.ListAll(context.Background(), AdminListFilter{}, shared.PageQuery{Page: 1, Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, result.Items, 1)
+	assert.Nil(t, result.Items[0].Imports, "未注入统计时不填")
+
+	id, _ := shared.ParseID(dto.ID)
+	svc.SetImportStats(fakeImportStats{stats: map[shared.ID]ImportStats{id: {Drafts: 2, Published: 1, LatestDraftID: "p1"}}})
+	result, err = svc.ListAll(context.Background(), AdminListFilter{IncludeLatestDraft: true}, shared.PageQuery{Page: 1, Limit: 10})
+	require.NoError(t, err)
+	require.NotNil(t, result.Items[0].Imports)
+	assert.Equal(t, 2, result.Items[0].Imports.Drafts)
+	assert.Equal(t, "p1", result.Items[0].Imports.LatestDraftID)
+
+	result, err = svc.ListAll(context.Background(), AdminListFilter{}, shared.PageQuery{Page: 1, Limit: 10})
+	require.NoError(t, err)
+	require.NotNil(t, result.Items[0].Imports)
+	assert.Equal(t, 2, result.Items[0].Imports.Drafts, "计数照常返回")
+	assert.Empty(t, result.Items[0].Imports.LatestDraftID, "无权查看文章时不回最近草稿")
+	assert.Empty(t, result.Items[0].Imports.LatestDraftTitle)
+}

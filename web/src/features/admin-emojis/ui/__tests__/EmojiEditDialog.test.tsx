@@ -87,4 +87,25 @@ describe("EmojiEditDialog meta 映射", () => {
 		// 三字段全空 → hasMeta 为 false → 下发空对象清空 meta
 		expect(body.meta).toEqual({});
 	});
+
+	it("短码只读，提交时回传原短码", async () => {
+		const onSave = vi.fn();
+		render(
+			<EmojiEditDialog
+				open
+				onOpenChange={() => {}}
+				emoji={imageEmoji}
+				onSave={onSave}
+				isSaving={false}
+			/>,
+		);
+
+		const nameInput = screen.getByLabelText("短码") as HTMLInputElement;
+		expect(nameInput.readOnly).toBe(true);
+		expect(screen.getByText(/短码已经写进历史内容/)).toBeTruthy();
+		fireEvent.submit(document.getElementById("emoji-edit-form") as HTMLFormElement);
+
+		await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+		expect((onSave.mock.calls[0][0] as UpdateEmojiRequest).name).toBe("[保佑]");
+	});
 });

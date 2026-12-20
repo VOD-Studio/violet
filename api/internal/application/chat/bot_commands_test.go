@@ -114,3 +114,28 @@ func TestBotCommandServiceMemberVisibilityAndRevocation(t *testing.T) {
 		t.Fatalf("空目录必须撤销命令: %+v, %v", result, err)
 	}
 }
+
+func TestBotCommandServiceAdminCatalog(t *testing.T) {
+	disabled := newTestBotForUser(t, domainshared.NewID(), "Offline", false)
+	silent := newTestBotForUser(t, domainshared.NewID(), "Silent", true)
+	bots := newFakeBotRepo()
+	bots.bots[disabled.ID()], bots.bots[silent.ID()] = disabled, silent
+	catalogs := &memoryCatalogRepo{catalogs: map[domainshared.ID]domainchat.BotCommandCatalog{}}
+	svc := NewBotCommandService(&catalogConversationRepo{}, bots, catalogs, newFakeUserStore())
+	command := domainchat.BotCommand{ID: "song", Path: []string{"song"}, Description: "点歌", Scope: "conversation"}
+	if _, err := svc.PublishBotCommands(context.Background(), disabled, 1, []domainchat.BotCommand{command}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := svc.AdminBotCatalog(context.Background(), disabled.ID())
+	if err != nil || got.Revision == "" || got.UpdatedAt == nil || len(got.Commands) != 1 {
+		t.Fatalf("停用的 bot 也能在后台查看目录: %+v, %v", got, err)
+	}
+	got, err = svc.AdminBotCatalog(context.Background(), silent.ID())
+	if err != nil || got.Revision != "" || got.UpdatedAt != nil || len(got.Commands) != 0 {
+		t.Fatalf("未发布目录时返回空目录: %+v, %v", got, err)
+	}
+	if _, err := svc.AdminBotCatalog(context.Background(), domainshared.NewID()); err == nil {
+		t.Fatal("不存在的 bot 应报错")
+	}
+}

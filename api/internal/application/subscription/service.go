@@ -36,6 +36,8 @@ type Service struct {
 	entryRepo domainentry.EntryRepository
 	importer  PostImporter
 	parser    FeedParser
+	// importStats 后台列表附带的导入统计；为 nil 时不填充。
+	importStats ImportStatsReader
 }
 
 // NewService 构造服务。now 为 nil 时用 time.Now；bus 为 nil 时不发布事件（CRUD-only 测试场景）。
@@ -96,6 +98,8 @@ type SubscriptionDTO struct {
 	LastFetchedAt      string   `json:"last_fetched_at,omitempty"` // RFC3339
 	NextFetchAt        string   `json:"next_fetch_at,omitempty"` // 下次抓取时间（RFC3339）；空串=未排程（paused 态或重建兜底）
 	RetryAfterUntil    string   `json:"retry_after_until,omitempty"` // 429 Retry-After 延迟截止时间（RFC3339）；空串=无延迟限制
+	// Imports 本源导入文章的当前状态计数；仅后台列表填充。
+	Imports *ImportStats `json:"imports,omitempty"`
 	CreatedAt          string   `json:"created_at"`
 	UpdatedAt          string   `json:"updated_at"`
 }
@@ -147,9 +151,66 @@ func (s *Service) ListByUser(ctx context.Context, userID, status string, q share
 	return s.listPage(ctx, domainsubscription.ListFilter{Status: status, UserID: &uid}, q)
 }
 
-// ListAll 分页列出全站订阅（admin 后台用，跨用户）。
-func (s *Service) ListAll(ctx context.Context, status string, failingOnly bool, q shared.PageQuery) (shared.PageResult[SubscriptionDTO], error) {
-	return s.listPage(ctx, domainsubscription.ListFilter{Status: status, FailingOnly: failingOnly}, q)
+// AdminListFilter 后台列表筛选：正常（参与调度且无连续失败）、出错（有连续失败，含自动暂停）、已暂停。
+type AdminListFilter struct {
+	Status      string
+	FailingOnly bool
+	HealthyOnly bool
+	// IncludeLatestDraft 为 true 时回填最近草稿的 ID 与标题；调用方没有 post:view 时应保持 false。
+	IncludeLatestDraft bool
+}
+
+// ListAll 分页列出全站订阅（admin 后台用，跨用户），并附上本源导入文章的草稿与发布数量。
+func (s *Service) ListAll(ctx context.Context, filter AdminListFilter, q shared.PageQuery) (shared.PageResult[SubscriptionDTO], error) {
+	result, err := s.listPage(ctx, domainsubscription.ListFilter{
+		Status: filter.Status, FailingOnly: filter.FailingOnly, HealthyOnly: filter.HealthyOnly,
+	}, q)
+	if err != nil || s.importStats == nil || len(result.Items) == 0 {
+		return result, err
+	}
+	ids := make([]shared.ID, 0, len(result.Items))
+	for _, item := range result.Items {
+		id, parseErr := shared.ParseID(item.ID)
+		if parseErr != nil {
+			return shared.PageResult[SubscriptionDTO]{}, parseErr
+		}
+		ids = append(ids, id)
+	}
+	stats, err := s.importStats.ImportStats(ctx, ids)
+	if err != nil {
+		return shared.PageResult[SubscriptionDTO]{}, err
+	}
+	for i := range result.Items {
+		id, _ := shared.ParseID(result.Items[i].ID)
+		stat := stats[id]
+		if !filter.IncludeLatestDraft {
+			stat.LatestDraftID, stat.LatestDraftTitle = "", ""
+		}
+		result.Items[i].Imports = &stat
+	}
+	return result, nil
+}
+
+// ImportStats 本源导入的文章按当前状态计数（来自导入记录与文章表，不是 Feed 条目数）。
+type ImportStats struct {
+	// Drafts 仍是草稿的转载文章数。
+	Drafts int `json:"drafts"`
+	// Published 已发布的转载文章数。
+	Published int `json:"published"`
+	// LatestDraftID 最近导入、仍是草稿的文章 ID；没有则为空串。
+	LatestDraftID string `json:"latest_draft_id"`
+	// LatestDraftTitle 上面那篇草稿的标题。
+	LatestDraftTitle string `json:"latest_draft_title"`
+}
+
+// ImportStatsReader 批量读取订阅的导入统计；已删除的文章不计。
+type ImportStatsReader interface {
+	ImportStats(ctx context.Context, subscriptionIDs []shared.ID) (map[shared.ID]ImportStats, error)
+}
+
+// SetImportStats 注入后台列表的导入统计读取端口；为 nil 时列表不带统计。
+func (s *Service) SetImportStats(reader ImportStatsReader) {
+	s.importStats = reader
 }
 
 // listPage 两者的共享实现：仓储 FindPage → DTO 映射，页码/条数取钳制后的回显值。

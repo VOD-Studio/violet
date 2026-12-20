@@ -4,6 +4,7 @@ package friendlink
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/rs/zerolog/log"
 
@@ -42,6 +43,7 @@ type EmailSender interface {
 
 // Service 友链用例服务
 type Service struct {
+	probes      ProbeScheduler
 	repo        domain.FriendLinkRepository
 	codeStore   appshared.CodeStore
 	emailSender EmailSender
@@ -55,6 +57,26 @@ type Service struct {
 // bus 发布领域事件（审计订阅者消费）。
 func NewService(repo domain.FriendLinkRepository, codeStore appshared.CodeStore, emailSender EmailSender, bus appshared.EventBus) *Service {
 	return &Service{repo: repo, codeStore: codeStore, emailSender: emailSender, bus: bus}
+}
+
+// ProbeScheduler 安排已收录站点的首页与 RSS 探测；实际网络请求由刷新任务执行。
+type ProbeScheduler interface {
+	ScheduleAllApproved(ctx context.Context, now time.Time) (int64, error)
+}
+
+// WithProbeScheduler 注入「全部检测」的调度端口。
+func (s *Service) WithProbeScheduler(p ProbeScheduler) *Service {
+	s.probes = p
+	return s
+}
+
+// ScheduleProbeAll 把全部已收录站点排进下一轮检测，返回安排的站点数。
+// 结果写回各站快照（检查时间、首页可达、RSS 状态），不因 RSS 失败改动审核状态。
+func (s *Service) ScheduleProbeAll(ctx context.Context) (int64, error) {
+	if s.probes == nil {
+		return 0, shared.BadRequest("友链检测未配置")
+	}
+	return s.probes.ScheduleAllApproved(ctx, time.Now().UTC())
 }
 
 // WithMediaRefs 注入权威素材引用同步器，维护友链头像中的本地素材引用。
@@ -251,11 +273,16 @@ func (s *Service) SendCode(ctx context.Context, in SendCodeInput) error {
 // ============================================================
 
 // ListByStatus 后台友链列表（状态筛选，空串 = 全部；分页）。
-func (s *Service) ListByStatus(ctx context.Context, status string, page, limit int) ([]FriendLinkAdminDTO, int64, error) {
+func (s *Service) ListByStatus(ctx context.Context, status, site string, page, limit int) ([]FriendLinkAdminDTO, int64, error) {
 	if status != "" && !domain.IsValidStatus(status) {
 		return nil, 0, shared.BadRequest("非法的状态筛选值")
 	}
-	result, err := s.repo.FindPage(ctx, domain.ListFilter{Status: status}, shared.PageQuery{Page: page, Limit: limit}.Normalize())
+	switch site {
+	case "", domain.SiteUp, domain.SiteDown, domain.SiteUnchecked:
+	default:
+		return nil, 0, shared.BadRequest("非法的可达性筛选值")
+	}
+	result, err := s.repo.FindPage(ctx, domain.ListFilter{Status: status, SiteStatus: site}, shared.PageQuery{Page: page, Limit: limit}.Normalize())
 	if err != nil {
 		return nil, 0, err
 	}

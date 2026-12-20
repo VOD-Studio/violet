@@ -126,9 +126,15 @@ func (s *Service) CreateDraft(ctx context.Context, userID string) (GalleryDetail
 
 // ListForEditor 按作者与状态筛选分页读取管理列表；入口权限由路由层 gallery:view 把守。
 func (s *Service) ListForEditor(ctx context.Context, query ListQuery) ([]GallerySummaryDTO, int64, error) {
-	filter := domaingallery.ListFilter{Status: strings.TrimSpace(query.Status)}
+	filter := domaingallery.ListFilter{
+		Status:     strings.TrimSpace(query.Status),
+		Visibility: strings.TrimSpace(query.Visibility),
+	}
 	if filter.Status != "" && !validStatus(filter.Status) {
 		return nil, 0, shared.BadRequest("非法的图集状态筛选")
+	}
+	if filter.Visibility != "" && domaingallery.VisibilityStatuses(filter.Visibility) == nil {
+		return nil, 0, shared.BadRequest("非法的图集可见性筛选")
 	}
 	if username := strings.TrimSpace(query.Author); username != "" {
 		authorID, found, err := s.users.FindIDByUsername(ctx, username)
@@ -149,13 +155,46 @@ func (s *Service) ListForEditor(ctx context.Context, query ListQuery) ([]Gallery
 	if err != nil {
 		return nil, 0, err
 	}
+	covers, err := s.coverThumbnails(ctx, result.Items)
+	if err != nil {
+		return nil, 0, err
+	}
 	dtos := make([]GallerySummaryDTO, 0, len(result.Items))
 	for _, gallery := range result.Items {
 		dto := toSummaryDTO(gallery)
 		dto.AuthorName = names[gallery.AuthorID()]
+		if items := gallery.WorkingRevision().Items(); len(items) > 0 {
+			dto.CoverThumbnail = covers[items[0].FileID()]
+		}
 		dtos = append(dtos, dto)
 	}
 	return dtos, result.Total, nil
+}
+
+// coverThumbnails 一次查出本页每个工作稿首图的缩略图（缺缩略图时退回原图）。
+func (s *Service) coverThumbnails(ctx context.Context, galleries []*domaingallery.Gallery) (map[shared.ID]string, error) {
+	ids := make([]shared.ID, 0, len(galleries))
+	for _, gallery := range galleries {
+		if items := gallery.WorkingRevision().Items(); len(items) > 0 {
+			ids = append(ids, items[0].FileID())
+		}
+	}
+	covers := make(map[shared.ID]string, len(ids))
+	if len(ids) == 0 {
+		return covers, nil
+	}
+	assets, err := s.assets.FindByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, asset := range assets {
+		if asset.Thumbnail != "" {
+			covers[asset.ID] = asset.Thumbnail
+		} else {
+			covers[asset.ID] = asset.URL
+		}
+	}
+	return covers, nil
 }
 
 // GetForEditor 读取工作稿详情；入口权限由路由层 gallery:view 把守，作者信息随详情返回。

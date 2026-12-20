@@ -2,6 +2,7 @@ import type {
 	AdminNote,
 	AdminNoteListQuery,
 	AdminNoteSummary,
+	NotePostDraft,
 } from "@features/admin-notes/model/types";
 import { apiGet, apiGetPaged } from "@shared/api/request";
 import type { PagedResponse } from "@shared/api/types";
@@ -34,5 +35,15 @@ export function useAdminNote(id: string, enabled = true) {
 		queryKey: adminNoteKeys.detail(id),
 		queryFn: () => fetchAdminNote(id),
 		enabled: enabled && id.length > 0,
+	});
+}
+
+/** 手记转出的文章；从未转出时为 null。 */
+export function useNotePostDraft(id: string, enabled = true) {
+	return useQuery({
+		queryKey: adminNoteKeys.postDraft(id),
+		queryFn: () => apiGet<NotePostDraft | null>(`/admin/notes/${id}/post-draft`),
+		enabled: enabled && id.length > 0,
+		meta: { sessionScoped: true },
 	});
 }

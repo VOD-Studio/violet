@@ -22,9 +22,11 @@ func registerPublicProfilePaths(t *openapi3.T) {
 		"avatar_url": reqStr("头像 URL"), "cover_url": reqStr("主页封面 URL"), "bio": reqStr("简介"),
 		"location": reqStr("本人主动公开的所在地"), "website": reqStr("本人主动公开的 HTTP(S) 主页"),
 		"public_reading_preferences": strArray("本人主动公开的主题，绝不从阅读历史推导"),
+		"show_comments":              optBool("本人是否在主页展示评论；关闭后动态、评论计数与评论收到的回应都不含评论"),
+		"show_annotations":           optBool("本人是否在主页展示批注；关闭后动态、批注计数与批注收到的回应都不含批注"),
 		"created_at":                 reqStr("加入日期 RFC3339"), "is_bot": optBool("是否为机器人"),
 		"stats": optRef("当前可见内容统计", "PublicProfileStats"), "activity": optRef("近半年 UTC 逐日活动", "PublicProfileCalendar"),
-	}, "id", "username", "display_name", "avatar_url", "cover_url", "bio", "location", "website", "public_reading_preferences", "created_at", "is_bot", "stats", "activity")
+	}, "id", "username", "display_name", "avatar_url", "cover_url", "bio", "location", "website", "public_reading_preferences", "show_comments", "show_annotations", "created_at", "is_bot", "stats", "activity")
 	registerSchema(t, "PublicProfileActivity", openapi3.Schemas{
 		"id": reqStr("内容 ID"), "type": strEnum("内容类型", "post", "tweet", "comment", "annotation", "tweet_comment"),
 		"title": reqStr("来源标题"), "body": reqStr("公开正文摘要"), "selected_text": reqStr("批注选区，其他为空串"),

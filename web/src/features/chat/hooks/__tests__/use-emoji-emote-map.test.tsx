@@ -52,9 +52,18 @@ const groups = [
 		type: 2,
 		emojis: [{ id: 99, name: "[doge]", url: "/uploads/emojis/later-doge.png" }],
 	},
+	{
+		id: 9,
+		name: "季节",
+		source: "custom",
+		sort_order: 9,
+		is_enabled: false,
+		type: 2,
+		emojis: [{ id: 120, name: "peach", url: "/uploads/emojis/peach.png", meta: { size: 2 } }],
+	},
 ];
 vi.mock("@features/emojis/api/queries", () => ({
-	useAllEmojis: () => ({ data: groups, isLoading: false }),
+	useEmojiCatalog: () => ({ data: groups, isLoading: false }),
 }));
 
 import { useEmojiEmoteMap } from "../use-emoji-emote-map";
@@ -84,5 +93,13 @@ describe("useEmojiEmoteMap", () => {
 		expect(result.current["[默认_小丑]"]?.url).toBe("/emoji-defaults/1f921.svg");
 		expect(result.current["[小丑]"]?.url).toBe("/emoji-defaults/1f921.svg");
 		expect(result.current["[doge]"]?.url).toBe("/uploads/emojis/doge.png");
+	});
+
+	it("停用分组的表情仍能在旧消息里显示", () => {
+		const { result } = renderHook(() => useEmojiEmoteMap());
+		expect(result.current["[peach]"]).toMatchObject({
+			url: "/uploads/emojis/peach.png",
+			size: 2,
+		});
 	});
 });

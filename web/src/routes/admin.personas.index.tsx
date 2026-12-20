@@ -1,6 +1,6 @@
-import { PersonaListPage } from "@features/persona-editor/ui/PersonaListPage";
+import { AdminAIPage } from "@features/admin-ai/ui/AdminAIPage";
 import { createFileRoute } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/admin/personas/")({
-	component: PersonaListPage,
+	component: () => <AdminAIPage tab="personas" />,
 });

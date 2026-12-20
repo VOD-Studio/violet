@@ -39,6 +39,8 @@ type stubFriendlinkService struct {
 	sendCodeCalled bool
 
 	listByStatusCalled bool
+	listBySite         string
+	probeCalled        bool
 	listByStatusResult []appfriendlink.FriendLinkAdminDTO
 	listByStatusTotal  int64
 	listByStatusStatus string
@@ -88,10 +90,16 @@ func (s *stubFriendlinkService) SendCode(_ context.Context, in appfriendlink.Sen
 	return s.sendCodeErr
 }
 
-func (s *stubFriendlinkService) ListByStatus(_ context.Context, status string, _, _ int) ([]appfriendlink.FriendLinkAdminDTO, int64, error) {
+func (s *stubFriendlinkService) ListByStatus(_ context.Context, status, site string, _, _ int) ([]appfriendlink.FriendLinkAdminDTO, int64, error) {
 	s.listByStatusCalled = true
 	s.listByStatusStatus = status
+	s.listBySite = site
 	return s.listByStatusResult, s.listByStatusTotal, nil
+}
+
+func (s *stubFriendlinkService) ScheduleProbeAll(context.Context) (int64, error) {
+	s.probeCalled = true
+	return 3, nil
 }
 
 func (s *stubFriendlinkService) CountPending(context.Context) (int64, error) {
@@ -373,3 +381,21 @@ func TestAdmin_WithPermission_OK(t *testing.T) {
 // =====================================================================
 var _ domainuser.UserRepository
 var _ = ifmw.GetUserIDFromContext
+
+// TestAdminListPassesSiteFilterAndProbeAll 失联视图透传 site，全部检测返回安排数量。
+func TestAdminListPassesSiteFilterAndProbeAll(t *testing.T) {
+	svc := &stubFriendlinkService{}
+	h := newHandlerWithStub(svc)
+
+	rr := httptest.NewRecorder()
+	h.ListByStatus(rr, httptest.NewRequest("GET", "/admin/friend-links?status=approved&site=down", nil))
+	assert.Equal(t, http.StatusOK, rr.Code)
+	assert.Equal(t, "approved", svc.listByStatusStatus)
+	assert.Equal(t, "down", svc.listBySite)
+
+	rr = httptest.NewRecorder()
+	h.ProbeAll(rr, httptest.NewRequest("POST", "/admin/friend-links/probe", nil))
+	assert.Equal(t, http.StatusOK, rr.Code)
+	assert.True(t, svc.probeCalled)
+	assert.JSONEq(t, `{"data":{"scheduled":3}}`, rr.Body.String())
+}

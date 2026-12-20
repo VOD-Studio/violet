@@ -1,4 +1,5 @@
-import { usePublishedNote } from "@entities/note/api/queries";
+import { noteCommitDay, useNoteDayCommits, usePublishedNote } from "@entities/note/api/queries";
+import type { PublicNote } from "@entities/note/model/types";
 import { useTags } from "@features/tags/api/queries";
 import { useArticleImagePreview } from "@shared/hooks/use-article-image-preview";
 import { copyText } from "@shared/lib/clipboard";
@@ -10,6 +11,7 @@ import { Copy } from "lucide-react";
 import { toast } from "sonner";
 import { JOURNAL_TIME_ZONE, noteTitle } from "../model/display";
 import { journalNoteUrl } from "../model/navigation";
+import { CommitRow } from "./JournalProgressCard";
 import { NoteBadges, NotePitfallContent, NoteTags } from "./NoteJournalMeta";
 
 /** 展示手记正文、公开元数据以及作者填写的踩坑记录。 */
@@ -73,6 +75,7 @@ export function NoteDetailPage({ noteId }: { noteId: string }) {
 						>
 							<ArticleContent content={note.content_html} contentType="html" />
 						</section>
+						<NoteLinkedCommits note={note} />
 					</Card>
 				</article>
 			) : (
@@ -84,5 +87,24 @@ export function NoteDetailPage({ noteId }: { noteId: string }) {
 			)}
 			{articleImages.preview}
 		</PageShell>
+	);
+}
+
+/** 手记自动关联的提交：所属项目在发布当天的提交；没有项目或当天没提交时不显示。 */
+function NoteLinkedCommits({ note }: { note: PublicNote }) {
+	const day = noteCommitDay(note.published_at);
+	const { data } = useNoteDayCommits(note.project?.id, day);
+	if (!note.project || !data || data.commits.length === 0) return null;
+	return (
+		<section aria-label="当天的提交" className="space-y-2 border-t border-edge-hairline pt-5">
+			<h2 className="text-sm font-medium">
+				{note.project.title} 当天的 {data.commit_count} 次提交
+			</h2>
+			<ul>
+				{data.commits.map((commit) => (
+					<CommitRow commit={commit} key={commit.sha} />
+				))}
+			</ul>
+		</section>
 	);
 }

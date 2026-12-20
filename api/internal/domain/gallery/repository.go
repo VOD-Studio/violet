@@ -56,6 +56,28 @@ type ListFilter struct {
 	AuthorID *shared.ID
 	// Status 取 StatusDraft、StatusPublished、StatusModified 或 StatusUnpublished；空串表示全部状态。
 	Status string
+	// Visibility 取 VisibilityPublic（有公开版本：published、modified）或
+	// VisibilityPrivate（没有公开版本：draft、unpublished）；空串表示不过滤。
+	Visibility string
+}
+
+const (
+	// VisibilityPublic 当前有公开版本，匿名访客能打开公开地址。
+	VisibilityPublic = "public"
+	// VisibilityPrivate 当前没有公开版本：从未发布或已撤回。不等于「私密相册」。
+	VisibilityPrivate = "private"
+)
+
+// VisibilityStatuses 返回可见性对应的状态集合；未知取值返回 nil。
+func VisibilityStatuses(visibility string) []string {
+	switch visibility {
+	case VisibilityPublic:
+		return []string{StatusPublished, StatusModified}
+	case VisibilityPrivate:
+		return []string{StatusDraft, StatusUnpublished}
+	default:
+		return nil
+	}
 }
 
 // Repository 图集聚合持久化接口。

@@ -99,6 +99,7 @@ func build() (*openapi3.T, error) {
 	registerAuthPaths(t)
 	registerPostPaths(t)
 	registerTagPaths(t)
+	registerAdminTagPaths(t)
 	registerCommentPaths(t)
 	registerMediaPaths(t)
 	registerAdminUserPaths(t)

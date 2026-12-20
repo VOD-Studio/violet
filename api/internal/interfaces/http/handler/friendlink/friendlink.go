@@ -27,7 +27,8 @@ type friendlinkService interface {
 	Apply(ctx context.Context, in appfriendlink.ApplyInput) (appfriendlink.FriendLinkDTO, error)
 	SendCode(ctx context.Context, in appfriendlink.SendCodeInput) error
 
-	ListByStatus(ctx context.Context, status string, page, limit int) ([]appfriendlink.FriendLinkAdminDTO, int64, error)
+	ListByStatus(ctx context.Context, status, site string, page, limit int) ([]appfriendlink.FriendLinkAdminDTO, int64, error)
+	ScheduleProbeAll(ctx context.Context) (int64, error)
 	CountPending(ctx context.Context) (int64, error)
 	CreateManual(ctx context.Context, in appfriendlink.ManualInput) (appfriendlink.FriendLinkAdminDTO, error)
 	Update(ctx context.Context, id string, in appfriendlink.ManualInput) (appfriendlink.FriendLinkAdminDTO, error)
@@ -189,12 +190,23 @@ func (h *Handler) SendCode(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) ListByStatus(w http.ResponseWriter, r *http.Request) {
 	page, limit := response.ParsePaging(r)
 	status := r.URL.Query().Get("status")
-	items, total, err := h.svc.ListByStatus(r.Context(), status, page, limit)
+	site := r.URL.Query().Get("site")
+	items, total, err := h.svc.ListByStatus(r.Context(), status, site, page, limit)
 	if err != nil {
 		response.RespondError(w, r, err)
 		return
 	}
 	response.RespondPaged(w, items, page, limit, total)
+}
+
+// ProbeAll 把全部已收录站点排进下一轮首页与 RSS 检测（friendlink:manage）。
+func (h *Handler) ProbeAll(w http.ResponseWriter, r *http.Request) {
+	scheduled, err := h.svc.ScheduleProbeAll(r.Context())
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, map[string]any{"scheduled": scheduled})
 }
 
 // CountPending 统计待审核友链数量（后台角标，friendlink:view 权限）。

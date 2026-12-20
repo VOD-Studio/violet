@@ -12,6 +12,8 @@ export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 export interface SubscriptionListQuery extends PageQuery {
 	status?: string;
 	failing?: boolean;
+	/** 参与调度且没有连续失败（含尚未抓取的） */
+	healthy?: boolean;
 }
 
 /** 订阅读模型 */
@@ -31,8 +33,19 @@ export interface SubscriptionDTO {
 	last_fetched_at?: string;
 	next_fetch_at?: string;
 	retry_after_until?: string;
+	/** 本源导入文章按当前状态计数，来自导入记录与文章表；仅后台列表返回 */
+	imports?: SubscriptionImportStats;
 	created_at: string;
 	updated_at: string;
+}
+
+/** 本源导入文章的统计：不是 Feed 条目数 */
+export interface SubscriptionImportStats {
+	drafts: number;
+	published: number;
+	/** 最近导入、仍是草稿的文章；没有则为空串 */
+	latest_draft_id: string;
+	latest_draft_title: string;
 }
 
 /** 创建订阅请求 */

@@ -98,6 +98,32 @@ func registerNotePaths(t *openapi3.T) {
 		Security:    secure, Parameters: openapi3.Parameters{pathStrParam("id", "笔记 UUID"), csrfHeaderParam()},
 		Responses: responses(200, dataResponse("NoteDTO", "发布后的笔记", 200), 401, errorResponse("未认证"), 403, errorResponse("缺少 note:manage 权限"), 404, errorResponse("笔记不存在")),
 	})
+	registerSchema(t, "NotePostDraftDTO", openapi3.Schemas{
+		"post_id": reqStr("转出文章的 UUID"),
+		"title":   reqStr("文章当前标题"),
+		"status":  strEnum("文章当前状态", "draft", "scheduled", "published", "archived"),
+		"trashed": optBool("文章是否在回收站"),
+	}, "post_id", "title", "status", "trashed")
+	registerSchema(t, "NotePostDraftResultDTO", openapi3.Schemas{
+		"post":    optRef("新建或已有的文章", "NotePostDraftDTO"),
+		"created": optBool("true 为本次新建；false 表示这条手记早已转出过"),
+	}, "post", "created")
+	get(t, "/admin/notes/{id}/post-draft", &openapi3.Operation{
+		Tags: []string{"笔记管理"}, Summary: "手记转出的文章",
+		Description: "返回这条手记转出的文章及其当前状态，回收站里的也返回；从未转出时 data 为 null。需 note:view 权限。",
+		Security:    secure, Parameters: openapi3.Parameters{pathStrParam("id", "笔记 UUID")},
+		Responses: responses(200, dataResponse("NotePostDraftDTO", "转出的文章，可为 null", 200), 401, errorResponse("未认证"), 403, errorResponse("缺少 note:view 权限"), 404, errorResponse("笔记不存在")),
+	})
+	post(t, "/admin/notes/{id}/post-draft", &openapi3.Operation{
+		Tags: []string{"笔记管理"}, Summary: "手记转文章草稿",
+		Description: "以当前用户为作者新建文章草稿：带上正文与标签，踩坑手记按现象、根因、修法、代码追加固定小节；无标题时取正文首行，再退回「手记 日期」（Asia/Shanghai）。原手记不变。一条手记只转出一篇文章：已转出过时不新建，返回 200 与那篇文章（含回收站），新建返回 201。需 note:view 与 post:create 权限。",
+		Security:    secure, Parameters: openapi3.Parameters{pathStrParam("id", "笔记 UUID"), csrfHeaderParam()},
+		Responses: responses(
+			200, dataResponse("NotePostDraftResultDTO", "已转出过的文章", 200),
+			201, dataResponse("NotePostDraftResultDTO", "新建的文章草稿", 201),
+			401, errorResponse("未认证"), 403, errorResponse("缺少 note:view 或 post:create 权限"), 404, errorResponse("笔记不存在"),
+		),
+	})
 	del(t, "/admin/notes/{id}", &openapi3.Operation{
 		Tags: []string{"笔记管理"}, Summary: "删除笔记",
 		Description: "物理删除笔记（note_tags 级联清理）；状态机无撤回路径，误发走编辑或删除。需 note:manage 权限。",

@@ -136,6 +136,7 @@ vi.mock("@features/auth/hooks/usePermissions", () => ({
 
 vi.mock("@features/emojis/api/queries", () => ({
 	useAllEmojis: () => ({ data: [], isLoading: false }),
+	useEmojiCatalog: () => ({ data: [], isLoading: false }),
 }));
 
 const { mockUploadFile } = vi.hoisted(() => ({ mockUploadFile: vi.fn() }));

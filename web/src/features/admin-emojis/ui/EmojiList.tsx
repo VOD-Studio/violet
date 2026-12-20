@@ -4,6 +4,7 @@ import { Button, Pagination } from "@violet/ui";
 import { CheckSquare, Images, Search, Square } from "lucide-react";
 import { useMemo } from "react";
 import { EmojiCard } from "./EmojiCard";
+import { emojiMatches } from "./emoji-pack";
 
 const PAGE_SIZE = 40;
 
@@ -16,9 +17,19 @@ interface EmojiListProps {
 	selectedIds: Set<number>;
 	onToggleSelect: (id: number) => void;
 	onToggleSelectAll: () => void;
-	onEdit: (emoji: Emoji) => void;
-	onDelete: (id: number) => void;
+	onEdit?: (emoji: Emoji) => void;
+	onDelete?: (id: number) => void;
+	/** 网格档位：小表情密排、贴纸放大、颜文字按文字宽度 */
+	density?: "small" | "large" | "text";
+	/** 空态提示，随能否上传而不同 */
+	emptyHint?: string;
 }
+
+const GRID_CLASS = {
+	small: "grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10",
+	large: "grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6",
+	text: "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5",
+} as const;
 
 /**
  * EmojiList - 表情列表
@@ -37,15 +48,14 @@ export function EmojiList({
 	onToggleSelectAll,
 	onEdit,
 	onDelete,
+	density = "small",
+	emptyHint,
 }: EmojiListProps) {
 	const filteredEmojis = useMemo(() => {
-		if (!searchQuery.trim()) return emojis;
-		const query = searchQuery.toLowerCase();
-		return emojis.filter(
-			(emoji) =>
-				emoji.name.toLowerCase().includes(query) ||
-				emoji.text_content?.toLowerCase().includes(query),
-		);
+		const query = searchQuery.trim().toLowerCase();
+		if (!query) return emojis;
+		// 与左栏 packMatches 同一套规则，别名命中的表情在右栏也能看到
+		return emojis.filter((emoji) => emojiMatches(emoji, query));
 	}, [emojis, searchQuery]);
 
 	const totalPages = Math.ceil(filteredEmojis.length / PAGE_SIZE);
@@ -67,7 +77,7 @@ export function EmojiList({
 			<div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
 				<Images className="mb-2 size-6" />
 				<p>暂无表情</p>
-				<p className="mt-1 text-sm">切换到上传标签页添加表情</p>
+				{emptyHint ? <p className="mt-1 text-sm">{emptyHint}</p> : null}
 			</div>
 		);
 	}
@@ -97,7 +107,7 @@ export function EmojiList({
 				</div>
 			)}
 
-			<div className="grid grid-cols-4 gap-3 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-7">
+			<div className={`grid gap-3 ${GRID_CLASS[density]}`}>
 				{paginatedEmojis.map((emoji) => (
 					<EmojiCard
 						key={emoji.id}
@@ -105,8 +115,8 @@ export function EmojiList({
 						isSelectMode={isSelectMode}
 						isSelected={selectedIds.has(emoji.id)}
 						onToggleSelect={() => onToggleSelect(emoji.id)}
-						onEdit={() => onEdit(emoji)}
-						onDelete={() => onDelete(emoji.id)}
+						onEdit={onEdit ? () => onEdit(emoji) : undefined}
+						onDelete={onDelete ? () => onDelete(emoji.id) : undefined}
 					/>
 				))}
 			</div>

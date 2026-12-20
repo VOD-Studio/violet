@@ -74,6 +74,9 @@ func (r *FriendLinkRepository) FindPage(ctx context.Context, filter domainfriend
 	if filter.Status != "" {
 		query = query.Where("status = ?", filter.Status)
 	}
+	if filter.SiteStatus != "" {
+		query = query.Where("site_status = ?", filter.SiteStatus)
+	}
 	var pos []model.FriendLink
 	total, err := countAndFind(query.Order("created_at DESC, id DESC"), q, &pos, "友链")
 	if err != nil {

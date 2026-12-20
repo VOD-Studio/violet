@@ -46,6 +46,21 @@ func (h *Handler) ListBotCommands(w http.ResponseWriter, r *http.Request) {
 	response.RespondOK(w, dto)
 }
 
+// AdminBotCommands GET /admin/chat-bots/{botId}/commands：后台只读查看 bot 发布的命令目录。
+func (h *Handler) AdminBotCommands(w http.ResponseWriter, r *http.Request) {
+	botID, err := parsePathID(chi.URLParam(r, "botId"))
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	dto, err := h.commands.AdminBotCatalog(r.Context(), botID)
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, dto)
+}
+
 // PutCommands 整体替换当前 Bot Token 所属 bot 的目录。
 func (h *BotHandler) PutCommands(w http.ResponseWriter, r *http.Request) {
 	bot, err := h.requireBot(r)
