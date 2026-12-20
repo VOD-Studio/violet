@@ -6,6 +6,7 @@ import {
 	CloudSun,
 	ContactRound,
 	Cpu,
+	Feather,
 	FileText,
 	FolderKanban,
 	FolderOpen,
@@ -126,6 +127,7 @@ const catalog: readonly CatalogSection[] = [
 				page("/admin/notes/$id", "编辑笔记", "note:view"),
 				page("/admin/notes/new", "新建笔记", "note:manage"),
 			),
+			link("推文", Feather, page("/admin/tweets", "推文", "tweet:view")),
 			link(
 				"图集",
 				GalleryHorizontalEnd,

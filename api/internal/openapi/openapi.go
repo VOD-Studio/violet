@@ -123,6 +123,7 @@ func build() (*openapi3.T, error) {
 	registerAdminBotPaths(t)
 	registerCustomEmojiPaths(t)
 	registerTweetPaths(t)
+	registerAdminTweetPaths(t)
 	registerSeriesPaths(t)
 	registerFriendLinkPaths(t)
 	registerNotificationPaths(t)

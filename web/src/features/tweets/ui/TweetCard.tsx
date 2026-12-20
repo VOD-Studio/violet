@@ -161,13 +161,20 @@ const TweetCard = ({
 					/>
 				}
 				contentSlot={
-					<TweetContent
-						content={tweet.content}
-						emote={tweet.emote}
-						className={
-							isDetail ? "text-base sm:text-lg leading-relaxed my-1" : undefined
-						}
-					/>
+					<>
+						{tweet.hidden && (
+							<p className="mb-1 text-xs text-muted-foreground">
+								已隐藏，只有作者本人和管理员能看到
+							</p>
+						)}
+						<TweetContent
+							content={tweet.content}
+							emote={tweet.emote}
+							className={
+								isDetail ? "text-base sm:text-lg leading-relaxed my-1" : undefined
+							}
+						/>
+					</>
 				}
 				mediaSlot={
 					<>

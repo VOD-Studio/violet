@@ -17,6 +17,7 @@ import (
 	domainemoji "violet-api/internal/domain/emoji"
 	domainimage "violet-api/internal/domain/image"
 	"violet-api/internal/domain/shared"
+	domaintweet "violet-api/internal/domain/tweet"
 	domainupload "violet-api/internal/domain/upload"
 	infraimage "violet-api/internal/infrastructure/image"
 	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
@@ -74,12 +75,19 @@ func NewTweetContainer(
 	return &TweetContainer{
 		TweetHandler: tweethttp.NewHandler(svc).WithViewIdentity(middleware.HashedIPIdentity(viewKey.Sum(nil))),
 		CommentReactions: tweetreactionhttp.NewHandler(apptweetreaction.NewService(
-			tweetRepo, commentRepo, emojiRepo, gormrepo.NewTweetCommentReactionStore(db),
+			visibleTweetLookup{svc: svc}, commentRepo, emojiRepo, gormrepo.NewTweetCommentReactionStore(db),
 		)),
 		TweetService:    svc,
 		ExternalService: external,
 		TweetBotHandler: tweethttp.NewBotHandler(svc, uploadSvc, cfg.BotMediaMaxBytes),
 	}
+}
+
+// visibleTweetLookup 让评论回应沿用推文的可见性规则：隐藏推文只对作者与管理员开放。
+type visibleTweetLookup struct{ svc *apptweet.Service }
+
+func (l visibleTweetLookup) FindByID(ctx context.Context, id shared.ID) (*domaintweet.Tweet, error) {
+	return l.svc.FindVisibleByID(ctx, id)
 }
 
 // tweetEmojiLookupAdapter 将系统表情目录与自定义表情 resolver 适配为 tweet.EmojiLookup。

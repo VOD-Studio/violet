@@ -18,6 +18,10 @@ export const tweetKeys = {
 	timelineOf: (limit: number = TIMELINE_PAGE_SIZE, sort: TweetTimelineSort = "latest") =>
 		[...tweetKeys.timelineSorted(sort), { limit }] as const,
 	sidebar: [...tweetsRoot, "sidebar"] as const,
+	/** 当前全站置顶推文。 */
+	pinned: [...tweetsRoot, "pinned"] as const,
+	/** 后台推文管理（列表与分组计数）。 */
+	admin: [...tweetsRoot, "admin"] as const,
 	userTimeline: [...tweetsRoot, "userTimeline"] as const,
 	topicTimeline: [...tweetsRoot, "topicTimeline"] as const,
 	details: [...tweetsRoot, "detail"] as const,

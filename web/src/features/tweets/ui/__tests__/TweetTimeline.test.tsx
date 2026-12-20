@@ -100,7 +100,9 @@ describe("公开推文时间线", () => {
 			defaultOptions: { queries: { retry: false, staleTime: Infinity } },
 		});
 		vi.resetAllMocks();
-		vi.mocked(apiGet).mockResolvedValue(sidebar);
+		vi.mocked(apiGet).mockImplementation(async (path) =>
+			path === "/tweets/pinned" ? null : sidebar,
+		);
 		vi.mocked(apiGetPaged).mockImplementation(async (path, config) => {
 			const { cursor, sort } = config?.params ?? {};
 			if (path === "/tweets/topics/%E5%BC%80%E5%8F%91") {
@@ -204,7 +206,15 @@ describe("公开推文时间线", () => {
 	});
 
 	it("发现侧栏独立于时间线，有可导航的作者、话题和图片，失败也能单独重试", async () => {
-		vi.mocked(apiGet).mockRejectedValueOnce(new Error("网络错误"));
+		let failed = false;
+		vi.mocked(apiGet).mockImplementation(async (path) => {
+			if (path === "/tweets/pinned") return null;
+			if (!failed) {
+				failed = true;
+				throw new Error("网络错误");
+			}
+			return sidebar;
+		});
 		render(<TweetTimeline />, { wrapper: Wrapper });
 		await screen.findByRole("article", { name: "推文 global-one" });
 		fireEvent.click(await screen.findByRole("button", { name: "重试发现内容" }));
@@ -239,5 +249,15 @@ describe("公开推文时间线", () => {
 		await screen.findByRole("article", { name: "推文 topic-two" });
 		expect(apiGetPaged).toHaveBeenCalledTimes(2);
 		expect(apiGet).not.toHaveBeenCalled();
+	});
+
+	it("最新视图顶部单独展示置顶推文，时间顺序里不再重复", async () => {
+		vi.mocked(apiGet).mockImplementation(async (path) =>
+			path === "/tweets/pinned" ? { id: "global-one", pinned: true } : sidebar,
+		);
+		render(<TweetTimeline />, { wrapper: Wrapper });
+		const pinned = await screen.findByRole("region", { name: "置顶推文" });
+		expect(within(pinned).getByRole("article", { name: "推文 global-one" })).toBeTruthy();
+		expect(screen.getAllByRole("article", { name: "推文 global-one" })).toHaveLength(1);
 	});
 });

@@ -9,6 +9,7 @@ import (
 	galleryhttp "violet-api/internal/interfaces/http/handler/gallery"
 	notehttp "violet-api/internal/interfaces/http/handler/note"
 	personahttp "violet-api/internal/interfaces/http/handler/persona"
+	tweethttp "violet-api/internal/interfaces/http/handler/tweet"
 	"violet-api/internal/middleware"
 )
 
@@ -357,6 +358,7 @@ func NewAdminRouter(d *Deps) chi.Router {
 
 	// 笔记：读 note:view；创建、保存、发布与删除维护 note:manage。
 	registerAdminNoteRoutes(r, d.Note, perm)
+	registerAdminTweetRoutes(r, d.Tweet, perm)
 
 	// 人设档案：读 persona:view；创建、保存、激活与删除 persona:manage。
 	registerAdminPersonaRoutes(r, d.Persona, perm)
@@ -454,5 +456,24 @@ func registerAdminGalleryRoutes(r chi.Router, galleryH *galleryhttp.Handler, per
 		// 因此路由只保留 SessionAuth+AdminRequired 模块入口,own-or-moderator 判定在应用层完成。
 		r.Post("/{id}/unpublish", galleryH.Unpublish)
 		r.Delete("/{id}", galleryH.Delete)
+	})
+}
+
+// registerAdminTweetRoutes 后台推文管理：列表看 tweet:view，置顶与隐藏各需对应权限，批量删除沿用 tweet:delete-any。
+func registerAdminTweetRoutes(r chi.Router, tweetH *tweethttp.Handler, perm middleware.PermissionChecker) {
+	r.Route("/tweets", func(r chi.Router) {
+		r.With(middleware.RequirePermission(perm, "tweet:view")).Get("/", tweetH.AdminList)
+		r.With(middleware.RequirePermission(perm, "tweet:view")).Get("/counts", tweetH.AdminCounts)
+		r.Group(func(r chi.Router) {
+			r.Use(middleware.RequirePermission(perm, "tweet:pin"))
+			r.Put("/{id}/pin", tweetH.Pin)
+			r.Delete("/{id}/pin", tweetH.Unpin)
+		})
+		r.Group(func(r chi.Router) {
+			r.Use(middleware.RequirePermission(perm, "tweet:hide"))
+			r.Post("/hide", tweetH.Hide)
+			r.Post("/restore", tweetH.Restore)
+		})
+		r.With(middleware.RequirePermission(perm, "tweet:delete-any")).Post("/delete", tweetH.BulkDelete)
 	})
 }

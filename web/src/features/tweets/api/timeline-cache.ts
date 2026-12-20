@@ -23,6 +23,12 @@ export function updateCachedTweet(
 		const next = update(old);
 		return next && next !== old ? next : undefined;
 	});
+	// 置顶卡片单独缓存，点赞等互动要同步过去，否则按钮一直停在旧状态。
+	qc.setQueryData<Tweet | null>(tweetKeys.pinned, (old) => {
+		if (!old || old.id !== id) return old;
+		const next = update(old);
+		return next && next !== old ? next : old;
+	});
 	for (const queryKey of timelinePrefixes) {
 		qc.setQueriesData<TweetTimelineCache>({ queryKey }, (old) => {
 			if (!old) return;

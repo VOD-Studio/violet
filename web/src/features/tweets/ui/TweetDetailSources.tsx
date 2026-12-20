@@ -10,7 +10,13 @@ export function TweetDetailSources({ tweet }: { tweet: Tweet }) {
 		<div className="space-y-2">
 			{tweet.external_tweet && <ExternalTweetCard tweet={tweet.external_tweet} />}
 			{tweet.quoted_tweet && <QuotedTweetCard tweet={tweet.quoted_tweet} />}
-			{tweet.quote_of && !tweet.quoted_tweet && <QuoteCard deleted />}
+			{tweet.quote_of &&
+				!tweet.quoted_tweet &&
+				(tweet.quoted_hidden ? (
+					<QuoteCard deleted deletedLabel="内容不可见" />
+				) : (
+					<QuoteCard deleted />
+				))}
 		</div>
 	);
 }
