@@ -16,6 +16,10 @@ type TagRepository interface {
 	Save(ctx context.Context, t Tag) (int32, error)
 	Delete(ctx context.Context, id int32) error
 	ExistsBySlug(ctx context.Context, slug string) (bool, error)
+	// FindUsagePage 分页查找标签及其公开内容用量（按 id ASC）
+	FindUsagePage(ctx context.Context, filter UsageFilter, q shared.PageQuery) (shared.PageResult[Usage], error)
+	// CountUsage 按关键字统计全部、使用中与闲置标签数
+	CountUsage(ctx context.Context, keyword string) (UsageCounts, error)
 }
 
 var (

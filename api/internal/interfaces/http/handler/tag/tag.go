@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 
 	apptag "violet-api/internal/application/tag"
 	domainshared "violet-api/internal/domain/shared"
+	domaintag "violet-api/internal/domain/tag"
 	"violet-api/internal/interfaces/http/response"
 )
 
@@ -98,4 +100,27 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.RespondMessage(w, http.StatusOK, "标签已删除")
+}
+
+// ListUsage 分页列出标签及公开内容用量（后台）。
+// 支持 keyword（名称或 slug 子串）与 usage（all / in_use / idle）。
+func (h *Handler) ListUsage(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	filter := domaintag.UsageFilter{Keyword: query.Get("keyword"), Usage: query.Get("usage")}
+	result, err := h.svc.ListUsage(r.Context(), filter, response.ParsePageQuery(r))
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondPaged(w, result.Items, result.Page, result.Limit, result.Total)
+}
+
+// CountUsage 按关键字统计全部、使用中与闲置标签数（后台）。
+func (h *Handler) CountUsage(w http.ResponseWriter, r *http.Request) {
+	counts, err := h.svc.CountUsage(r.Context(), strings.TrimSpace(r.URL.Query().Get("keyword")))
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, counts)
 }

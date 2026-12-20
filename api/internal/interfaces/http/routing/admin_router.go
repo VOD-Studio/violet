@@ -207,6 +207,10 @@ func NewAdminRouter(d *Deps) chi.Router {
 			Post("/{id}/blacklist", commentH.BlacklistAuthor)
 	})
 
+	// 标签用量（写操作仍在 /tags，沿用 tag:create/update/delete）
+	r.With(middleware.RequirePermission(perm, permission.TagView.String())).Get("/tags", d.Tag.ListUsage)
+	r.With(middleware.RequirePermission(perm, permission.TagView.String())).Get("/tags/counts", d.Tag.CountUsage)
+
 	// 文章管理（读：post:view；写：权限下放应用层，所有权 + 权限码判定）
 	r.With(middleware.RequirePermission(perm, "post:view")).Get("/posts", postH.ListAll)
 	r.With(middleware.RequirePermission(perm, "post:view")).Get("/posts/counts", postH.CountByStatus)
