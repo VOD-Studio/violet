@@ -424,6 +424,10 @@ func registerAdminNoteRoutes(r chi.Router, noteH *notehttp.Handler, perm middlew
 			r.Post("/{id}/publish", noteH.Publish)
 			r.Delete("/{id}", noteH.Delete)
 		})
+		// 转文章草稿：读手记即可查看关系，新建草稿另需建文章权限
+		r.With(middleware.RequirePermission(perm, permission.NoteView.String())).Get("/{id}/post-draft", noteH.GetPostDraft)
+		r.With(middleware.RequirePermission(perm, permission.NoteView.String(), permission.PostCreate.String())).
+			Post("/{id}/post-draft", noteH.ConvertToPostDraft)
 	})
 }
 
