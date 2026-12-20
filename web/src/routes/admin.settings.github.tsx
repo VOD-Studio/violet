@@ -18,27 +18,25 @@ interface GithubForm {
 
 function GithubSettingsPage() {
 	const query = useGithubSettings();
-	const { register, control, isLoading, isPending, onSubmit } = useSettingsForm<
-		GithubForm,
-		GithubSettingsDTO
-	>(
-		query,
-		useUpdateGithub(),
-		(data) => ({
-			github_username: data.github_username,
-			github_token: "",
-			clear_github_token: false,
-			releases_repo: data.releases_repo,
-		}),
-		({ github_token, clear_github_token, ...rest }) => ({
-			...rest,
-			...(clear_github_token
-				? { github_token: "" }
-				: github_token.trim()
-					? { github_token: github_token.trim() }
-					: {}),
-		}),
-	);
+	const { register, control, isLoading, isPending, onSubmit, dirtyCount, discard } =
+		useSettingsForm<GithubForm, GithubSettingsDTO>(
+			query,
+			useUpdateGithub(),
+			(data) => ({
+				github_username: data.github_username,
+				github_token: "",
+				clear_github_token: false,
+				releases_repo: data.releases_repo,
+			}),
+			({ github_token, clear_github_token, ...rest }) => ({
+				...rest,
+				...(clear_github_token
+					? { github_token: "" }
+					: github_token.trim()
+						? { github_token: github_token.trim() }
+						: {}),
+			}),
+		);
 
 	return (
 		<SettingsSubPage
@@ -47,6 +45,8 @@ function GithubSettingsPage() {
 			isLoading={isLoading}
 			isPending={isPending}
 			onSubmit={onSubmit}
+			dirtyCount={dirtyCount}
+			onDiscard={discard}
 		>
 			<section className="space-y-4">
 				<h3 className="text-sm font-semibold">GitHub 资料</h3>

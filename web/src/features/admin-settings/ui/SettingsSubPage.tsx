@@ -3,7 +3,8 @@ import { useHasPermission } from "@features/auth/hooks/usePermissions";
 import { PermissionGuard } from "@features/auth/ui/PermissionGuard";
 import { Button } from "@violet/ui";
 
-import { type FormEventHandler, type ReactNode, useId } from "react";
+import { type FormEventHandler, type ReactNode, useId, useRef } from "react";
+import { SettingsSaveBar } from "./SettingsSaveBar";
 
 /**
  * SettingsSubPage - 设置子页外壳
@@ -17,6 +18,8 @@ import { type FormEventHandler, type ReactNode, useId } from "react";
  * @param isLoading          加载中态（显示占位）
  * @param isPending          保存进行中（禁用按钮 + 切文案）
  * @param onSubmit           form 提交 handler
+ * @param dirtyCount         改动项数；传入时改用底部保存条（有改动才出现、可放弃、⌘S 保存），不再在标题区放按钮
+ * @param onDiscard          放弃改动，回到已保存的值
  * @param children           表单 section 内容（不含外层 <form>，由本组件提供）
  */
 export function SettingsSubPage({
@@ -25,6 +28,8 @@ export function SettingsSubPage({
 	isLoading,
 	isPending,
 	onSubmit,
+	dirtyCount,
+	onDiscard,
 	children,
 }: {
 	title: string;
@@ -32,9 +37,13 @@ export function SettingsSubPage({
 	isLoading: boolean;
 	isPending: boolean;
 	onSubmit: FormEventHandler<HTMLFormElement>;
+	dirtyCount?: number;
+	onDiscard?: () => void;
 	children: ReactNode;
 }) {
 	const formId = useId();
+	const formRef = useRef<HTMLFormElement>(null);
+	const useBar = dirtyCount !== undefined;
 	const canUpdate = useHasPermission("settings:update");
 
 	if (isLoading) {
@@ -50,11 +59,13 @@ export function SettingsSubPage({
 			title={title}
 			description={description}
 			action={
-				<PermissionGuard permission="settings:update">
-					<Button type="submit" form={formId} size="sm" disabled={isPending}>
-						{isPending ? "保存中…" : "保存设置"}
-					</Button>
-				</PermissionGuard>
+				useBar ? undefined : (
+					<PermissionGuard permission="settings:update">
+						<Button type="submit" form={formId} size="sm" disabled={isPending}>
+							{isPending ? "保存中…" : "保存设置"}
+						</Button>
+					</PermissionGuard>
+				)
 			}
 		>
 			{!canUpdate ? (
@@ -62,11 +73,19 @@ export function SettingsSubPage({
 					你可以查看这些设置，但没有修改权限。
 				</p>
 			) : null}
-			<form id={formId} onSubmit={onSubmit}>
+			<form id={formId} ref={formRef} onSubmit={onSubmit}>
 				<fieldset disabled={!canUpdate} className="min-w-0 space-y-6">
 					{children}
 				</fieldset>
 			</form>
+			{useBar && canUpdate ? (
+				<SettingsSaveBar
+					count={dirtyCount}
+					pending={isPending}
+					onSave={() => formRef.current?.requestSubmit()}
+					onDiscard={onDiscard}
+				/>
+			) : null}
 		</PageShell>
 	);
 }

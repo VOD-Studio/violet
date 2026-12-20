@@ -73,13 +73,15 @@ function CitySearch({ onPick }: { onPick: (city: WindowCityDTO) => void }) {
 }
 
 function WindowSettingsPage() {
-	const { watch, setValue, isLoading, isPending, onSubmit } = useSettingsForm<
-		WindowSettingsDTO,
-		WindowSettingsDTO
-	>(useWindowSettings(), useUpdateWindowSettings(), (data) => ({
-		city: data.city,
-		photos: { ...data.photos },
-	}));
+	const { watch, setValue, isLoading, isPending, onSubmit, dirtyCount, discard } =
+		useSettingsForm<WindowSettingsDTO, WindowSettingsDTO>(
+			useWindowSettings(),
+			useUpdateWindowSettings(),
+			(data) => ({
+				city: data.city,
+				photos: { ...data.photos },
+			}),
+		);
 	const city = watch("city");
 
 	return (
@@ -89,6 +91,8 @@ function WindowSettingsPage() {
 			isLoading={isLoading}
 			isPending={isPending}
 			onSubmit={onSubmit}
+			dirtyCount={dirtyCount}
+			onDiscard={discard}
 		>
 			<section className="space-y-4">
 				<h3 className="text-sm font-semibold">你在哪座城市</h3>

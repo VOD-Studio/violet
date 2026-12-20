@@ -21,12 +21,14 @@ interface AboutSettingsForm {
 }
 
 function AboutConfigPage() {
-	const { watch, setValue, isLoading, isPending, onSubmit } = useSettingsForm<
-		AboutSettingsForm,
-		AboutSettingsDTO
-	>(useAboutSettings(), useUpdateAbout(), (data) => ({
-		about_config: data.about_config ?? null,
-	}));
+	const { watch, setValue, isLoading, isPending, onSubmit, dirtyCount, discard } =
+		useSettingsForm<AboutSettingsForm, AboutSettingsDTO>(
+			useAboutSettings(),
+			useUpdateAbout(),
+			(data) => ({
+				about_config: data.about_config ?? null,
+			}),
+		);
 	// 读 github 组配置判断 releases_repo 是否已配置（更新日志区块依赖它，属跨组只读）
 	const { data: githubSettings } = useGithubSettings();
 	const releasesRepoConfigured = !!githubSettings?.releases_repo;
@@ -74,6 +76,8 @@ function AboutConfigPage() {
 			isLoading={isLoading}
 			isPending={isPending}
 			onSubmit={onSubmit}
+			dirtyCount={dirtyCount}
+			onDiscard={discard}
 		>
 			<section className="space-y-3">
 				<h3 className="text-sm font-semibold">区块列表</h3>

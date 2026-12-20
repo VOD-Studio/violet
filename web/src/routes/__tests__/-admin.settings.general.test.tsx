@@ -53,20 +53,20 @@ it("基础设置拒绝超精度输入；保存和清空目标后下次打开概�
 		expect(screen.getByLabelText("站点名称")).toHaveProperty("value", "Violet"),
 	);
 	expect(input).toHaveProperty("value", "");
-	const save = screen.getByRole("button", { name: "保存设置" });
+	const save = () => screen.getByRole("button", { name: "保存" });
 	for (const value of ["-1", "1.5"]) {
 		fireEvent.change(input, { target: { value } });
 		expect(input.matches(":invalid")).toBe(true);
-		fireEvent.click(save);
+		fireEvent.click(save());
 		expect(apiPut).not.toHaveBeenCalled();
 	}
 	fireEvent.change(input, { target: { value: "9007199254740992" } });
-	fireEvent.click(save);
+	fireEvent.click(save());
 	await screen.findByText("请输入 0 至 9007199254740991 之间的整数");
 	expect(apiPut).not.toHaveBeenCalled();
 
 	fireEvent.change(input, { target: { value: "20000" } });
-	fireEvent.click(save);
+	fireEvent.click(save());
 	await waitFor(() =>
 		expect(apiPut).toHaveBeenCalledWith(
 			"/admin/settings/general",
@@ -76,7 +76,7 @@ it("基础设置拒绝超精度输入；保存和清空目标后下次打开概�
 	await waitFor(() => expect(client.getQueryState(overview.queryKey)?.isInvalidated).toBe(true));
 	await client.fetchQuery(overview);
 	fireEvent.change(input, { target: { value: "" } });
-	fireEvent.click(save);
+	fireEvent.click(save());
 	await waitFor(() =>
 		expect(apiPut).toHaveBeenLastCalledWith(
 			"/admin/settings/general",
@@ -133,7 +133,7 @@ it("基础设置支持回填、编辑、清空备案号并使公开站点配置�
 
 	fireEvent.change(icpInput, { target: { value: "" } });
 	fireEvent.change(policeInput, { target: { value: "京公网安备 11000002000001号" } });
-	fireEvent.click(screen.getByRole("button", { name: "保存设置" }));
+	fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
 	await waitFor(() =>
 		expect(apiPut).toHaveBeenLastCalledWith(

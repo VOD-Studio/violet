@@ -45,10 +45,13 @@ describe("/admin/settings/github 凭据不回显", () => {
 		);
 		expect(screen.getByLabelText("GitHub Token")).toHaveProperty("value", "");
 		expect(screen.getByText(/已配置，出于安全不显示原值/)).toBeTruthy();
-		fireEvent.click(screen.getByRole("button", { name: "保存设置" }));
+		expect(screen.queryByRole("button", { name: "保存" })).toBeNull();
+		fireEvent.change(screen.getByLabelText("GitHub 用户名"), { target: { value: "violet2" } });
+		expect(screen.getByText("有 1 项改动还没保存")).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "保存" }));
 		await waitFor(() => expect(apiPut).toHaveBeenCalled());
 		expect(vi.mocked(apiPut).mock.calls[0][1]).toEqual({
-			github_username: "violet",
+			github_username: "violet2",
 			releases_repo: "violet",
 		});
 	});
@@ -60,13 +63,13 @@ describe("/admin/settings/github 凭据不回显", () => {
 			expect(screen.getByLabelText("GitHub 用户名")).toHaveProperty("value", "violet"),
 		);
 		fireEvent.change(token, { target: { value: " ghp_new " } });
-		fireEvent.click(screen.getByRole("button", { name: "保存设置" }));
+		fireEvent.click(screen.getByRole("button", { name: "保存" }));
 		await waitFor(() =>
 			expect(vi.mocked(apiPut).mock.calls[0][1]).toMatchObject({ github_token: "ghp_new" }),
 		);
 
 		fireEvent.click(screen.getByRole("switch", { name: "保存时清除已配置的GitHub Token" }));
-		fireEvent.click(screen.getByRole("button", { name: "保存设置" }));
+		fireEvent.click(screen.getByRole("button", { name: "保存" }));
 		await waitFor(() =>
 			expect(vi.mocked(apiPut).mock.calls[1][1]).toMatchObject({ github_token: "" }),
 		);
@@ -78,9 +81,20 @@ describe("/admin/settings/github 凭据不回显", () => {
 		const username = await screen.findByLabelText("GitHub 用户名");
 		await waitFor(() => expect(username).toHaveProperty("value", "violet"));
 		fireEvent.change(username, { target: { value: "violet-next" } });
-		fireEvent.click(screen.getByRole("button", { name: "保存设置" }));
+		fireEvent.click(screen.getByRole("button", { name: "保存" }));
 		await waitFor(() => expect(apiPut).toHaveBeenCalled());
 		expect(username).toHaveProperty("value", "violet-next");
+	});
+
+	it("放弃改动回到已保存的值，保存条随之消失", async () => {
+		renderPage();
+		const username = await screen.findByLabelText("GitHub 用户名");
+		await waitFor(() => expect(username).toHaveProperty("value", "violet"));
+		fireEvent.change(username, { target: { value: "other" } });
+		fireEvent.click(screen.getByRole("button", { name: "放弃" }));
+		await waitFor(() => expect(username).toHaveProperty("value", "violet"));
+		expect(screen.queryByRole("region", { name: "未保存的改动" })).toBeNull();
+		expect(apiPut).not.toHaveBeenCalled();
 	});
 
 	it("只有读取权限时说明原因，表单不可编辑", async () => {
@@ -88,6 +102,6 @@ describe("/admin/settings/github 凭据不回显", () => {
 		renderPage();
 		await screen.findByText("你可以查看这些设置，但没有修改权限。");
 		expect(screen.getByLabelText("GitHub 用户名").matches(":disabled")).toBe(true);
-		expect(screen.queryByRole("button", { name: "保存设置" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "保存" })).toBeNull();
 	});
 });

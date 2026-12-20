@@ -26,25 +26,27 @@ interface ProfileForm {
 }
 
 function ProfileSettingsPage() {
-	const { register, watch, setValue, isLoading, isPending, onSubmit } = useSettingsForm<
-		ProfileForm,
-		ProfileSettingsDTO
-	>(useProfileSettings(), useUpdateProfile(), (data) => ({
-		bio: data.bio,
-		avatar_url: data.avatar_url,
-		tagline: data.tagline,
-		profile_role: data.profile_role,
-		profile_location: data.profile_location,
-		available_for: data.available_for,
-		skills_strong: data.skills_strong,
-		skills_learning: data.skills_learning,
-		skills_interests: data.skills_interests,
-		social_twitter: data.social_twitter,
-		social_mastodon: data.social_mastodon,
-		social_email: data.social_email,
-		social_rss: data.social_rss,
-		social_bilibili: data.social_bilibili,
-	}));
+	const { register, watch, setValue, isLoading, isPending, onSubmit, dirtyCount, discard } =
+		useSettingsForm<ProfileForm, ProfileSettingsDTO>(
+			useProfileSettings(),
+			useUpdateProfile(),
+			(data) => ({
+				bio: data.bio,
+				avatar_url: data.avatar_url,
+				tagline: data.tagline,
+				profile_role: data.profile_role,
+				profile_location: data.profile_location,
+				available_for: data.available_for,
+				skills_strong: data.skills_strong,
+				skills_learning: data.skills_learning,
+				skills_interests: data.skills_interests,
+				social_twitter: data.social_twitter,
+				social_mastodon: data.social_mastodon,
+				social_email: data.social_email,
+				social_rss: data.social_rss,
+				social_bilibili: data.social_bilibili,
+			}),
+		);
 
 	return (
 		<SettingsSubPage
@@ -53,6 +55,8 @@ function ProfileSettingsPage() {
 			isLoading={isLoading}
 			isPending={isPending}
 			onSubmit={onSubmit}
+			dirtyCount={dirtyCount}
+			onDiscard={discard}
 		>
 			{/* 博主身份：左栏头像 + 右栏字段 */}
 			<section className="rounded-lg border border-edge-hairline p-5">
