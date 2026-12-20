@@ -206,6 +206,16 @@ func (h *Handler) UpdateUserStatus(w http.ResponseWriter, r *http.Request) {
 	response.RespondMessage(w, http.StatusOK, "用户状态已更新")
 }
 
+// RevokeSessions 让用户在所有设备上退出：POST /admin/users/{id}/revoke-sessions
+func (h *Handler) RevokeSessions(w http.ResponseWriter, r *http.Request) {
+	opID, _, opIsBuiltin, _, _ := h.operatorInfo(r)
+	if err := h.svc.RevokeAllSessions(r.Context(), r.PathValue("id"), opID, opIsBuiltin); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondMessage(w, http.StatusOK, "已退出所有设备")
+}
+
 // BatchUpdateStatus 批量启用/禁用
 func (h *Handler) BatchUpdateStatus(w http.ResponseWriter, r *http.Request) {
 	var req struct {

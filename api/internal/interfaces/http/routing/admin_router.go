@@ -115,6 +115,7 @@ func NewAdminRouter(d *Deps) chi.Router {
 			r.Post("/{id}/restore", userAdminH.RestoreUser)
 			r.Post("/merge", userAdminH.MergeUsers)
 			r.Patch("/{id}/status", userAdminH.UpdateUserStatus)
+			r.Post("/{id}/revoke-sessions", userAdminH.RevokeSessions)
 			r.Post("/batch-status", userAdminH.BatchUpdateStatus)
 		})
 	})

@@ -503,6 +503,36 @@ func (s *Service) UpdateUserRole(ctx context.Context, id, role, operatorID, oper
 	return nil
 }
 
+// RevokeAllSessions 让用户在所有设备上退出登录，账号本身不变。
+//
+// 安全守卫与禁用一致：不可对内置超管操作；被委派超管仅内置超管可操作；不能对自己操作（自己退出走登出）。
+func (s *Service) RevokeAllSessions(ctx context.Context, id, operatorID string, operatorIsRoot bool) error {
+	uid, err := shared.ParseID(id)
+	if err != nil {
+		return err
+	}
+	u, err := s.store.FindByID(ctx, uid)
+	if err != nil {
+		return err
+	}
+	if u.IsRoot() {
+		return shared.Forbidden("不可让内置超级管理员退出登录")
+	}
+	if u.IsSuperAdmin() && !operatorIsRoot {
+		return shared.Forbidden("仅内置超级管理员可让其他超管退出登录")
+	}
+	if u.GetID().String() == operatorID {
+		return shared.Forbidden("请在自己的账号里退出登录")
+	}
+	if s.sessions == nil {
+		return shared.Internal("会话存储未配置", nil)
+	}
+	if err := s.sessions.DeleteByUser(ctx, uid.String()); err != nil {
+		return shared.Internal("退出登录失败", err)
+	}
+	return nil
+}
+
 // UpdateUserStatus 修改单个用户状态
 //
 // 安全守卫：不可禁用内置超管；被委派超管仅内置超管可禁用；不可禁用自己（启用不受限）。
