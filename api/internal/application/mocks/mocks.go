@@ -303,12 +303,17 @@ func (m *MockAnnouncementRepository) FindAll(ctx context.Context) ([]*announceme
 	return args.Get(0).([]*announcement.Announcement), args.Error(1)
 }
 
-func (m *MockAnnouncementRepository) FindPage(ctx context.Context, q shared.PageQuery) (shared.PageResult[*announcement.Announcement], error) {
-	args := m.Called(ctx, q)
+func (m *MockAnnouncementRepository) FindFilteredPage(ctx context.Context, f announcement.ListFilter, q shared.PageQuery) (shared.PageResult[*announcement.Announcement], error) {
+	args := m.Called(ctx, f, q)
 	if args.Get(0) == nil {
 		return shared.PageResult[*announcement.Announcement]{}, args.Error(1)
 	}
 	return args.Get(0).(shared.PageResult[*announcement.Announcement]), args.Error(1)
+}
+
+func (m *MockAnnouncementRepository) CountByState(ctx context.Context, keyword string, now time.Time) (announcement.StateCounts, error) {
+	args := m.Called(ctx, keyword, now)
+	return args.Get(0).(announcement.StateCounts), args.Error(1)
 }
 
 func (m *MockAnnouncementRepository) FindActive(ctx context.Context) ([]*announcement.Announcement, error) {

@@ -101,6 +101,7 @@ func registerPublicPaths(t *openapi3.T) {
 		"link_url":     optStr("可选行动链接；无链接时省略"),
 		"link_text":    optStr("可选链接文字；为空时省略"),
 		"created_at":   optStr("创建时间（RFC3339）"),
+		"state":        strEnum("排期状态：仅后台列表返回；live 进行中、scheduled 计划中、ended 已结束、inactive 未启用", "live", "scheduled", "ended", "inactive"),
 	})
 
 	// EmojiDTO

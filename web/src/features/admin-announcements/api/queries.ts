@@ -5,17 +5,40 @@
 import type { PageQuery } from "@shared/api/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import type { CreateAnnouncementRequest, UpdateAnnouncementRequest } from "../model/types";
+import type {
+	AnnouncementListQuery,
+	CreateAnnouncementRequest,
+	UpdateAnnouncementRequest,
+} from "../model/types";
 import * as api from "./client";
 import { announcementKeys } from "./keys";
 
 /**
  * useAdminAnnouncements - 查询公告列表（分页）
  */
-export const useAdminAnnouncements = (query: PageQuery) =>
+/** 排期按时间自动开始、结束；页面一直开着时按这个间隔重新读取，状态跨过边界后能跟上。 */
+export const SCHEDULE_REFRESH_MS = 60_000;
+
+export const useAdminAnnouncements = (
+	query: AnnouncementListQuery & PageQuery,
+	options: { refetchInterval?: number } = {},
+) =>
 	useQuery({
 		queryKey: announcementKeys.list(query),
 		queryFn: () => api.listAnnouncements(query),
+		refetchInterval: options.refetchInterval,
+		meta: { sessionScoped: true },
+	});
+
+/**
+ * 排期状态计数，供页签展示。
+ */
+export const useAdminAnnouncementCounts = (keyword = "") =>
+	useQuery({
+		queryKey: announcementKeys.counts(keyword),
+		queryFn: () => api.countAnnouncements(keyword),
+		refetchInterval: SCHEDULE_REFRESH_MS,
+		meta: { sessionScoped: true },
 	});
 
 /**

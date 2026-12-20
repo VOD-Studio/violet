@@ -171,6 +171,10 @@ REST 端点可用 `middleware.PATAuth` 复用 MCP 的 `PATVerifier`，再用 `Re
 
 `GET /admin/tags` 与 `GET /admin/tags/counts` 需 `tag:view`，接受 `keyword`（名称或 slug 子串，大小写不敏感，通配符按字面匹配）；列表另接受 `usage=all|in_use|idle` 与 `page/limit`，按 `id ASC`。`post_count` 只计已发布且未软删除的文章，`note_count` 只计已发布手记，口径与 `/blog?tag=`、`/journal?tag=` 一致；`last_published_at` 取两者中最晚的发布时间，无关联为 `null`。`topic_tweet_count` 是话题文本等于标签名小写的公开推文数，同名话题不是关联：不参与 `in_use` 判定，改名也不改写推文。闲置即文章与手记关联数都为零。
 
+### 后台公告排期
+
+`GET /admin/announcements` 接受 `state=live|scheduled|ended|inactive`、`keyword`（标题或正文子串）与 `page/limit`，每条带按请求时刻计算的 `state`；`GET /admin/announcements/counts` 按同一关键字返回各状态数量。进行中与前台 `/announcements` 的生效规则一致：启用、未填开始视为立即、未填结束视为不限，起止含边界。未启用只表示开关关闭，不区分从未发布与已撤下。
+
 ### 后台导航统计
 
 `GET /admin/stats/navigation?section=overview|content|interaction|resources|management` 沿用后台会话与 `admin:access`。`data.counts` 只含所选面板有权查看的实际栏目，以站点路由 `/admin/...` 为键；无权的键缺省，有权但暂无记录才返回 `0`。任一统计读取失败时整次请求失败。排期仍从后台文章列表的定时窗口读取，不在统计端点重复计算。

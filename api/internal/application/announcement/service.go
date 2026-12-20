@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -35,6 +36,17 @@ type AnnouncementDTO struct {
 	LinkURL     string   `json:"link_url,omitempty"`
 	LinkText    string   `json:"link_text,omitempty"`
 	CreatedAt   string   `json:"created_at"`
+	// State 后台列表的排期状态（live/scheduled/ended/inactive），前台接口不返回
+	State string `json:"state,omitempty"`
+}
+
+// StateCountsDTO 各排期状态的公告数
+type StateCountsDTO struct {
+	All       int64 `json:"all"`
+	Live      int64 `json:"live"`
+	Scheduled int64 `json:"scheduled"`
+	Ended     int64 `json:"ended"`
+	Inactive  int64 `json:"inactive"`
 }
 
 // Transaction 提供同一数据库事务内的公告仓储与事务上下文。
@@ -111,17 +123,34 @@ func (s *Service) List(ctx context.Context) ([]AnnouncementDTO, error) {
 	return dtos, nil
 }
 
-// ListPage 分页获取公告（后台）
-func (s *Service) ListPage(ctx context.Context, q shared.PageQuery) (shared.PageResult[AnnouncementDTO], error) {
-	result, err := s.repo.FindPage(ctx, q)
+// ListPage 按排期状态与关键字分页获取公告（后台），每条带上按同一时刻计算的排期状态。
+func (s *Service) ListPage(ctx context.Context, filter domain.ListFilter, q shared.PageQuery) (shared.PageResult[AnnouncementDTO], error) {
+	if filter.Now.IsZero() {
+		filter.Now = time.Now()
+	}
+	result, err := s.repo.FindFilteredPage(ctx, filter, q)
 	if err != nil {
 		return shared.PageResult[AnnouncementDTO]{}, err
 	}
 	dtos := make([]AnnouncementDTO, 0, len(result.Items))
 	for _, a := range result.Items {
-		dtos = append(dtos, toDTO(a))
+		dto := toDTO(a)
+		dto.State = a.ScheduleState(filter.Now)
+		dtos = append(dtos, dto)
 	}
 	return shared.NewPageResult(shared.PageQuery{Page: result.Page, Limit: result.Limit}, dtos, result.Total), nil
+}
+
+// CountByState 按关键字统计各排期状态的公告数（后台）。
+func (s *Service) CountByState(ctx context.Context, keyword string) (StateCountsDTO, error) {
+	counts, err := s.repo.CountByState(ctx, strings.TrimSpace(keyword), time.Now())
+	if err != nil {
+		return StateCountsDTO{}, err
+	}
+	return StateCountsDTO{
+		All: counts.All, Live: counts.Live, Scheduled: counts.Scheduled,
+		Ended: counts.Ended, Inactive: counts.Inactive,
+	}, nil
 }
 
 // ListActive 获取当前生效的公告（前台展示）
