@@ -152,10 +152,11 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	page, limit := response.ParsePaging(r)
 	items, total, err := h.service.List(r.Context(), appnote.ListQuery{
-		Status: r.URL.Query().Get("status"),
-		Type:   r.URL.Query().Get("type"),
-		Page:   page,
-		Limit:  limit,
+		Status:  r.URL.Query().Get("status"),
+		Type:    r.URL.Query().Get("type"),
+		Keyword: r.URL.Query().Get("keyword"),
+		Page:    page,
+		Limit:   limit,
 	})
 	if err != nil {
 		response.RespondError(w, r, err)

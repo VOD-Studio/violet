@@ -55,7 +55,8 @@ func registerNotePaths(t *openapi3.T) {
 		"pitfall":      optInt64("踩坑"),
 		"idea":         optInt64("想法"),
 		"excerpt":      optInt64("摘录"),
-	}, "all", "unclassified", "pitfall", "idea", "excerpt")
+		"today":        optInt64("今天（站点时区）新记的条数，不分类型"),
+	}, "all", "unclassified", "pitfall", "idea", "excerpt", "today")
 	detailFields := make(openapi3.Schemas, len(summaryFields)+3)
 	for key, value := range summaryFields {
 		detailFields[key] = value
@@ -83,12 +84,13 @@ func registerNotePaths(t *openapi3.T) {
 			pageParam(), limitParam(100),
 			queryStrParam("status", "状态筛选：draft 或 published，缺省返回全部状态"),
 			queryStrParam("type", "手写类型：unclassified、pitfall、idea、excerpt，缺省返回全部；仓库进展不是手写类型"),
+			queryStrParam("keyword", "按标题或正文包含该词筛选，不区分大小写"),
 		},
 		Responses: responses(200, dataArrayResponse("NoteSummaryDTO", "笔记列表", 200, true), 400, errorResponse("类型无效"), 401, errorResponse("未认证"), 403, errorResponse("缺少 note:view 权限")),
 	})
 	get(t, "/admin/notes/counts", &openapi3.Operation{
 		Tags: []string{"笔记管理"}, Summary: "笔记管理各类型数量",
-		Description: "按手写类型计数，遵循状态筛选；仓库进展不计入。需 note:view 权限。",
+		Description: "按手写类型计数，遵循状态筛选，不受关键词影响；另给出今天新记的条数。仓库进展不计入。需 note:view 权限。",
 		Security:    secure, Parameters: openapi3.Parameters{
 			queryStrParam("status", "同列表的状态筛选"),
 		},

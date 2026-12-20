@@ -113,9 +113,11 @@ type ListQuery struct {
 	// Status 取 draft 或 published；空串表示全部状态。
 	Status string
 	// Type 手写类型；空串表示全部类型。
-	Type  string
-	Page  int
-	Limit int
+	Type string
+	// Keyword 按标题或正文包含该词筛选；计数不受它影响。
+	Keyword string
+	Page    int
+	Limit   int
 }
 
 // BrowseQuery 公开手记的复合游标与可组合筛选。

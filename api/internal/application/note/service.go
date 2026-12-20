@@ -25,7 +25,11 @@ type PublicationUnitOfWork interface {
 }
 
 // Service 编排笔记的创建、编辑、发布与公开浏览。
+// siteLocation 站点时区，「今天」按它划分（与仓库进展的日期一致）。
+var siteLocation = time.FixedZone("Asia/Shanghai", 8*60*60)
+
 type Service struct {
+	clock          func() time.Time
 	repo           domainnote.Repository
 	publicationUOW PublicationUnitOfWork
 	mediaRefs      domainupload.ReferenceSyncer
@@ -33,7 +37,7 @@ type Service struct {
 
 // NewService 创建笔记用例服务；publicationUOW 负责公开状态与投影的原子写入。
 func NewService(repo domainnote.Repository, publicationUOW PublicationUnitOfWork) *Service {
-	return &Service{repo: repo, publicationUOW: publicationUOW}
+	return &Service{clock: time.Now, repo: repo, publicationUOW: publicationUOW}
 }
 
 // WithMediaRefs 注入权威素材引用同步器，维护手记正文与踩坑字段中的本地素材引用。
@@ -175,7 +179,7 @@ func (s *Service) Get(ctx context.Context, noteID string) (NoteDTO, error) {
 
 // listFilter 解析管理列表条件；未知类型按参数错误处理。
 func listFilter(query ListQuery) (domainnote.ListFilter, error) {
-	filter := domainnote.ListFilter{Status: query.Status}
+	filter := domainnote.ListFilter{Status: query.Status, Keyword: strings.TrimSpace(query.Keyword)}
 	if id, err := shared.ParseID(strings.TrimSpace(query.Author)); err == nil {
 		filter.AuthorID = &id
 	}
@@ -210,10 +214,13 @@ func (s *Service) List(ctx context.Context, query ListQuery) ([]NoteSummaryDTO, 
 // CountByType 管理列表各手写类型数量，遵循作者与状态筛选。
 func (s *Service) CountByType(ctx context.Context, query ListQuery) (domainnote.TypeCounts, error) {
 	query.Type = ""
+	query.Keyword = ""
 	filter, err := listFilter(query)
 	if err != nil {
 		return domainnote.TypeCounts{}, err
 	}
+	now := s.clock().In(siteLocation)
+	filter.TodayStart = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, siteLocation)
 	return s.repo.CountByType(ctx, filter)
 }
 

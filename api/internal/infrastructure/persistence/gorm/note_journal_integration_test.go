@@ -124,8 +124,8 @@ func TestJournalIntegrationAdminTypeFilterAndCounts(t *testing.T) {
 	author := preseedAuthor(t, db).String()
 
 	legacyID := shared.NewID().String()
-	require.NoError(t, db.Exec(`INSERT INTO notes (id, author_id, title, content_md, content_html, status, published_at)
-		VALUES (?, ?, '', '历史记录', '<p>历史记录</p>', 'published', CURRENT_TIMESTAMP)`, legacyID, author).Error)
+	require.NoError(t, db.Exec(`INSERT INTO notes (id, author_id, title, content_md, content_html, status, published_at, created_at)
+		VALUES (?, ?, '', '历史记录', '<p>历史记录</p>', 'published', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP - INTERVAL '3 days')`, legacyID, author).Error)
 	pitfall, err := svc.Create(ctx, appnote.CreateInput{
 		UserID: author, ContentMD: "连接池被打满",
 		Journal: &appnote.JournalDTO{Type: domainnote.TypePitfall, Pitfall: &appnote.PitfallDTO{}},
@@ -150,9 +150,22 @@ func TestJournalIntegrationAdminTypeFilterAndCounts(t *testing.T) {
 
 	counts, err := svc.CountByType(ctx, appnote.ListQuery{})
 	require.NoError(t, err)
-	assert.Equal(t, domainnote.TypeCounts{All: 3, Unclassified: 1, Pitfall: 1, Idea: 1}, counts)
+	assert.Equal(t, domainnote.TypeCounts{All: 3, Unclassified: 1, Pitfall: 1, Idea: 1, Today: 2}, counts, "三天前的历史记录不算今天")
 
 	drafts, err := svc.CountByType(ctx, appnote.ListQuery{Status: domainnote.StatusDraft})
 	require.NoError(t, err)
-	assert.Equal(t, domainnote.TypeCounts{All: 2, Pitfall: 1, Idea: 1}, drafts)
+	assert.Equal(t, domainnote.TypeCounts{All: 2, Pitfall: 1, Idea: 1, Today: 2}, drafts)
+
+	// 关键词按标题或正文筛，不区分大小写，% 按字面匹配；计数不受关键词影响。
+	hits, total, err := svc.List(ctx, appnote.ListQuery{Keyword: "连接池"})
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, total)
+	require.Len(t, hits, 1)
+	assert.Equal(t, pitfall.ID, hits[0].ID)
+	none, _, err := svc.List(ctx, appnote.ListQuery{Keyword: "%"})
+	require.NoError(t, err)
+	assert.Empty(t, none)
+	withKeyword, err := svc.CountByType(ctx, appnote.ListQuery{Keyword: "连接池"})
+	require.NoError(t, err)
+	assert.EqualValues(t, 3, withKeyword.All)
 }
