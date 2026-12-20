@@ -52,6 +52,22 @@ describe("授权表的列", () => {
 		expect(rows[2].cells.delete.map((a) => a.code)).toEqual(["log:delete"]);
 	});
 
+	it("没有上级的动作先并进同对象的菜单行", () => {
+		const rows = buildGrantRows([
+			{
+				id: 1,
+				code: "post",
+				name: "文章",
+				children: [{ id: 2, code: "post:view", name: "查看" }],
+			},
+			{ id: 3, code: "post:export", name: "导出文章", type: "action" },
+		]);
+		expect(rows).toHaveLength(1);
+		expect(rows[0].name).toBe("文章");
+		expect(rows[0].codes).toEqual(["post:view", "post:export"]);
+		expect(rows[0].cells.other.map((p) => p.code)).toEqual(["post:export"]);
+	});
+
 	it("改动数同时数加上和去掉的", () => {
 		expect(countGrantChanges(["a", "b"], ["b", "c"])).toBe(2);
 		expect(countGrantChanges(["a"], ["a"])).toBe(0);

@@ -52,24 +52,50 @@ function isRootAction(node: PermissionDTO): boolean {
 	return (node.children ?? []).length === 0 && node.code.includes(":");
 }
 
+/** 权限码的对象部分（冒号前）。 */
+function objectOf(code: string): string {
+	return code.split(":")[0];
+}
+
+/** 菜单对应的对象：取它下面动作的权限码前缀，没有动作时用菜单自己的码。 */
+function menuObject(node: PermissionDTO, actions: PermissionDTO[]): string {
+	return actions.length > 0 ? objectOf(actions[0].code as string) : (node.code ?? "");
+}
+
 /**
  * 权限树（菜单 → 动作）转成授权表的行：一行一个对象，按列放它的动作。
- * 没有上级的动作按权限码的对象部分（冒号前）合成行，一个动作时用它自己的名字。
+ * 没有上级的动作先并进同对象的菜单行；找不到菜单时按对象合成行，一个动作时用它自己的名字。
  */
 export function buildGrantRows(menus: PermissionDTO[]): GrantRow[] {
-	const rows: GrantRow[] = [];
-	const orphans = new Map<string, PermissionDTO[]>();
+	const groups: { key: string; name: string; object: string; actions: PermissionDTO[] }[] = [];
+	const byObject = new Map<string, (typeof groups)[number]>();
+	const orphans: PermissionDTO[] = [];
 	for (const node of menus) {
 		if (isRootAction(node)) {
-			const object = (node.code as string).split(":")[0];
-			orphans.set(object, [...(orphans.get(object) ?? []), node]);
+			orphans.push(node);
 			continue;
 		}
 		const actions = (node.children ?? []).filter((a) => a.code);
-		if (actions.length === 0) continue;
-		rows.push(grantRow(String(node.id ?? node.code), node.name || node.code || "", actions));
+		const group = {
+			key: String(node.id ?? node.code),
+			name: node.name || node.code || "",
+			object: menuObject(node, actions),
+			actions,
+		};
+		groups.push(group);
+		if (group.object && !byObject.has(group.object)) byObject.set(group.object, group);
 	}
-	for (const [object, actions] of orphans) {
+	const synthesized = new Map<string, PermissionDTO[]>();
+	for (const action of orphans) {
+		const object = objectOf(action.code as string);
+		const menu = byObject.get(object);
+		if (menu) menu.actions.push(action);
+		else synthesized.set(object, [...(synthesized.get(object) ?? []), action]);
+	}
+	const rows = groups
+		.filter((g) => g.actions.length > 0)
+		.map((g) => grantRow(g.key, g.name, g.actions));
+	for (const [object, actions] of synthesized) {
 		const name = actions.length === 1 ? actions[0].name || object : object;
 		rows.push(grantRow(`root:${object}`, name, actions));
 	}
