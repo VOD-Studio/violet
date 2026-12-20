@@ -1,10 +1,11 @@
+import { SettingsFrame } from "@features/admin-settings/ui/SettingsFrame";
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 
 /**
  * /admin/settings 布局路由（layout route）
  *
- * 站点设置已按职责拆为多个子页（基础信息 / 认证 / GitHub / 关于 / LLM / 代码运行器），
- * 本路由仅作父布局，自身不渲染内容，透传 <Outlet/>。
+ * 站点设置按分类组织：左侧分类列，右侧只放所选分类的表单（见 SettingsFrame）。
+ * 各子路由保持原地址，旧书签直接进入对应分组。
  *
  * 直接访问 /admin/settings 时重定向到首个子页「基础信息」，避免空白 Outlet。
  * 对齐 admin.posts.tsx 的父布局先例。
@@ -21,5 +22,9 @@ export const Route = createFileRoute("/admin/settings")({
 });
 
 function SettingsLayout() {
-	return <Outlet />;
+	return (
+		<SettingsFrame>
+			<Outlet />
+		</SettingsFrame>
+	);
 }
