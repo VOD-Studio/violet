@@ -1,6 +1,7 @@
 import type { MediaFile } from "@entities/media/model/types";
 import { imageUrl } from "@shared/lib/image-url";
 import { Button, iconProps } from "@violet/ui";
+import { cn } from "cn";
 import type { LucideIcon } from "lucide-react";
 import { Crop, FileText, Film, Link2, Music, Pencil, Trash2 } from "lucide-react";
 
@@ -19,12 +20,16 @@ interface MediaGridProps {
 	onPickCover?: (file: MediaFile) => void;
 	/** 裁剪（仅图片卡片显示此按钮） */
 	onCrop?: (file: MediaFile) => void;
+	/** 已选中的素材；与 onToggleSelect 同时传入时卡片可选，用于批量处理 */
+	selectedIds?: Set<string>;
+	onToggleSelect?: (file: MediaFile) => void;
 }
 
 /**
  * MediaGrid - 素材网格视图
  *
- * 响应式网格，每个卡片展示缩略图 + 文件名 + 类型 badge + 大小 + 悬停操作。
+ * 响应式网格，每个卡片展示缩略图 + 文件名 + 大小与可取到的尺寸 + 悬停操作；可选时左上角勾选，
+ * 有选中项后所有卡片都露出勾选框，便于继续批量处理（触屏常显）。
  * 图片用缩略图（imageUrl 带 thumb 参数），非图片显示对应图标。
  * 视频卡片有缩略图时显示缩略图，并额外提供「选帧设封面」按钮。
  */
@@ -36,7 +41,10 @@ export function MediaGrid({
 	onInspectReferences,
 	onPickCover,
 	onCrop,
+	selectedIds,
+	onToggleSelect,
 }: MediaGridProps) {
+	const selecting = (selectedIds?.size ?? 0) > 0;
 	return (
 		<div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
 			{files.map((file) => (
@@ -49,6 +57,9 @@ export function MediaGrid({
 					onInspectReferences={onInspectReferences}
 					onPickCover={onPickCover}
 					onCrop={onCrop}
+					selected={selectedIds?.has(file.id) ?? false}
+					selecting={selecting}
+					onToggleSelect={onToggleSelect}
 				/>
 			))}
 		</div>
@@ -63,8 +74,14 @@ function MediaCard({
 	onInspectReferences,
 	onPickCover,
 	onCrop,
+	selected = false,
+	selecting = false,
+	onToggleSelect,
 }: {
 	file: MediaFile;
+	selected?: boolean;
+	selecting?: boolean;
+	onToggleSelect?: (file: MediaFile) => void;
 	onPreview?: (file: MediaFile, trigger?: HTMLElement | null) => void;
 	onEdit?: (file: MediaFile) => void;
 	onDelete?: (file: MediaFile) => void;
@@ -79,7 +96,30 @@ function MediaCard({
 	const hasThumbnail = !!file.thumbnail;
 
 	return (
-		<div className="group relative overflow-hidden rounded-lg border bg-card transition-shadow hover:shadow-md">
+		<div
+			className={cn(
+				"group relative overflow-hidden rounded-lg border bg-card transition-shadow hover:shadow-md",
+				selected && "border-selected-foreground",
+			)}
+		>
+			{onToggleSelect ? (
+				<label
+					className={cn(
+						"absolute top-1 left-1 z-10 flex size-7 cursor-pointer items-center justify-center rounded-md bg-background/90 shadow-sm transition-opacity",
+						selected || selecting
+							? "opacity-100"
+							: "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100",
+					)}
+				>
+					<input
+						type="checkbox"
+						className="size-4"
+						checked={selected}
+						onChange={() => onToggleSelect(file)}
+						aria-label={`选择 ${file.original_name}`}
+					/>
+				</label>
+			) : null}
 			{/* 缩略图区 */}
 			<button
 				type="button"
@@ -112,8 +152,13 @@ function MediaCard({
 				<p className="truncate text-xs font-medium" title={file.original_name}>
 					{file.original_name}
 				</p>
-				<div className="flex items-center justify-between text-[10px] text-muted-foreground">
-					<span>{formatSize(file.size)}</span>
+				<div className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
+					<span className="truncate">
+						{formatSize(file.size)}
+						{(isImage || isVideo) && file.width && file.height
+							? ` · ${file.width}×${file.height}`
+							: ""}
+					</span>
 					<span>
 						{(file.ref_count ?? 0) > 0
 							? `${file.ref_count} 处引用`

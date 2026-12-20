@@ -459,6 +459,7 @@ func listFilesInput(r *http.Request) appmedia.ListFilesInput {
 		MimeCategory: q.Get("type"),
 		Category:     q.Get("category"),
 		Keyword:      q.Get("keyword"),
+		Unreferenced: q.Get("unreferenced") == "true",
 	}
 }
 
