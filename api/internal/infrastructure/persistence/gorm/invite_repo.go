@@ -206,8 +206,9 @@ func (r *InviteRepository) Redeem(ctx context.Context, id, userID shared.ID, now
 }
 
 // Release 撤回核销：删掉该账号的登记并把使用次数退回一次，供建号后续步骤失败时回滚。
-func (r *InviteRepository) Release(ctx context.Context, id, userID shared.ID) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+func (r *InviteRepository) Release(ctx context.Context, id, userID shared.ID) (bool, error) {
+	released := false
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		res := tx.Where("invite_id = ? AND user_id = ?", id.UUID(), userID.UUID()).Delete(&inviteRedemptionRow{})
 		if res.Error != nil {
 			return shared.Internal("撤回邀请注册记录失败", res.Error)
@@ -219,8 +220,31 @@ func (r *InviteRepository) Release(ctx context.Context, id, userID shared.ID) er
 			Update("used_count", gorm.Expr("used_count - 1")).Error; err != nil {
 			return shared.Internal("退回邀请使用次数失败", err)
 		}
+		released = true
 		return nil
 	})
+	if err != nil {
+		return false, err
+	}
+	return released, nil
+}
+
+// ReleaseByUser 撤回某账号名下的核销（每个账号至多一条）并退回那条邀请的一次使用。
+func (r *InviteRepository) ReleaseByUser(ctx context.Context, userID shared.ID) (*domaininvite.Invite, error) {
+	var prior inviteRedemptionRow
+	err := r.db.WithContext(ctx).Where("user_id = ?", userID.UUID()).Take(&prior).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, shared.Internal("读取邀请注册记录失败", err)
+	}
+	inviteID := shared.IDFromUUID(prior.InviteID)
+	released, err := r.Release(ctx, inviteID, userID)
+	if err != nil || !released {
+		return nil, err
+	}
+	return r.FindByID(ctx, inviteID)
 }
 
 // SetPendingInvite 记下待验证账号所持的邀请；nil 表示清除。

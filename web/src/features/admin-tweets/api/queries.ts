@@ -84,3 +84,27 @@ export function useDeleteTweets() {
 		(_vars, data) => `已删除 ${(data as TweetBulkResult).affected} 条`,
 	);
 }
+
+/** 作者删除自己的推文：没有 tweet:delete-any 也能走前台同一个删除接口。 */
+export function useDeleteOwnTweet() {
+	return useTweetModeration(
+		({ id }: { id: string }) => apiDelete<null>(`/tweets/${id}`),
+		() => "已删除",
+	);
+}
+
+/**
+ * 下架共享的 X 原文：所有本站转发与聊天分享不再展示原文，本站正文与讨论保留。
+ * 原文被多处引用，聊天缓存也要重新读取，所以刷新全部查询。
+ */
+export function useWithdrawExternalTweet() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: ({ externalId }: { externalId: string }) =>
+			apiDelete<null>(`/tweets/external/${externalId}`),
+		onSuccess: () => {
+			toast.success("共享原文已下架，本站正文与讨论保留");
+		},
+		onSettled: () => qc.invalidateQueries(),
+	});
+}

@@ -120,7 +120,7 @@ function ChannelRow({
 							# {channel.title}
 						</strong>
 						<span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-							{channel.member_count} 人
+							{channel.archived_at ? "已归档" : `${channel.member_count} 人`}
 						</span>
 					</span>
 					{channel.description && (

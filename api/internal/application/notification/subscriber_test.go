@@ -776,3 +776,26 @@ func TestPushingSubscriber_StoreError_NoBrowserPush(t *testing.T) {
 	require.NoError(t, sub.Handle(context.Background(), domaintweet.NewTweetLiked(tw, newID())))
 	assert.Empty(t, browser.pushed)
 }
+
+type redactingStore struct {
+	fakeStoreCorrect
+	redacted []domainshared.ID
+}
+
+func (s *redactingStore) RedactTweetExcerpts(_ context.Context, tweetID, _ domainshared.ID) error {
+	s.redacted = append(s.redacted, tweetID)
+	return nil
+}
+
+func TestSubscriber_HideTweetRedactsNotificationExcerpts(t *testing.T) {
+	store := &redactingStore{}
+	sub := NewSubscriber(store, Lookups{}, zerolog.Nop())
+	tw, err := domaintweet.NewTweet(domainshared.NewID(), "要隐藏的推文", nil, nil)
+	require.NoError(t, err)
+
+	require.NoError(t, sub.Handle(context.Background(), domaintweet.NewTweetModerated(tw, domaintweet.ActionHide)))
+	require.NoError(t, sub.Handle(context.Background(), domaintweet.NewTweetModerated(tw, domaintweet.ActionRestore)))
+
+	assert.Equal(t, []domainshared.ID{tw.ID()}, store.redacted, "只在隐藏时抹掉，恢复不动")
+	assert.Empty(t, store.saved, "运营事件本身不产生通知")
+}

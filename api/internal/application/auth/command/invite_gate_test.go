@@ -13,9 +13,10 @@ import (
 )
 
 type gateStub struct {
-	role     domainuser.Role
-	redeemed int
-	released int
+	role           domainuser.Role
+	redeemed       int
+	released       int
+	releasedByUser int
 }
 
 func (g *gateStub) Admit(context.Context, string) (*domainshared.ID, error) { return nil, nil }
@@ -25,6 +26,10 @@ func (g *gateStub) Redeem(context.Context, domainshared.ID, domainshared.ID) (do
 }
 func (g *gateStub) Release(context.Context, domainshared.ID, domainshared.ID) error {
 	g.released++
+	return nil
+}
+func (g *gateStub) ReleaseByUser(context.Context, domainshared.ID) error {
+	g.releasedByUser++
 	return nil
 }
 
