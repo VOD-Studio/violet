@@ -1,4 +1,5 @@
 import { PageShell } from "@features/admin-layout/ui/PageShell";
+import { useHasPermission } from "@features/auth/hooks/usePermissions";
 import { PermissionGuard } from "@features/auth/ui/PermissionGuard";
 import { Button } from "@violet/ui";
 
@@ -34,6 +35,7 @@ export function SettingsSubPage({
 	children: ReactNode;
 }) {
 	const formId = useId();
+	const canUpdate = useHasPermission("settings:update");
 
 	if (isLoading) {
 		return (
@@ -55,8 +57,15 @@ export function SettingsSubPage({
 				</PermissionGuard>
 			}
 		>
-			<form id={formId} onSubmit={onSubmit} className="space-y-6">
-				{children}
+			{!canUpdate ? (
+				<p role="status" className="mb-4 text-sm text-muted-foreground">
+					你可以查看这些设置，但没有修改权限。
+				</p>
+			) : null}
+			<form id={formId} onSubmit={onSubmit}>
+				<fieldset disabled={!canUpdate} className="min-w-0 space-y-6">
+					{children}
+				</fieldset>
 			</form>
 		</PageShell>
 	);

@@ -4,6 +4,7 @@ import type { PATDTO, PATScope } from "@features/admin-mcp/model/types";
 import { ClientConnectPanel } from "@features/admin-mcp/ui/ClientConnectPanel";
 import { PATDialog } from "@features/admin-mcp/ui/PATDialog";
 import { PATTable } from "@features/admin-mcp/ui/PATTable";
+import { SettingsFrame } from "@features/admin-settings/ui/SettingsFrame";
 import { usePagedQuery } from "@features/admin-shared/ui/data-table";
 import { PermissionGuard } from "@features/auth/ui/PermissionGuard";
 import { createFileRoute } from "@tanstack/react-router";
@@ -50,75 +51,77 @@ function AdminMCPPage() {
 	};
 
 	return (
-		<PageShell
-			title="MCP 接入"
-			description="为 AI agent 签发令牌并复制客户端配置"
-			action={
-				<Button
-					size="sm"
-					onClick={() => {
-						setRevealed(null);
-						setEditingToken(null);
-						setDialogOpen(true);
-					}}
-				>
-					<Plus {...iconProps(14)} />
-					创建令牌
-				</Button>
-			}
-		>
-			<PermissionGuard permission="mcp:manage-tokens">
-				<div className="space-y-6">
-					<PATTable
-						tokens={tokens}
-						pagination={pagination}
-						loading={isLoading}
-						onConnect={(token) => {
+		<SettingsFrame>
+			<PageShell
+				title="MCP 接入"
+				description="为 AI agent 签发令牌并复制客户端配置"
+				action={
+					<Button
+						size="sm"
+						onClick={() => {
 							setRevealed(null);
-							setActiveTokenId(token.id);
-							setActiveScopes(token.scopes);
-							scrollToConnect();
-						}}
-						onReveal={showToken}
-						onEdit={(token) => {
-							setRevealed(null);
-							setEditingToken(token);
+							setEditingToken(null);
 							setDialogOpen(true);
 						}}
-						onDeleted={(id) => {
-							setRevealed((prev) => (prev?.id === id ? null : prev));
-							if (activeTokenId === id) {
-								setActiveTokenId(null);
-								setActiveScopes(null);
-							}
-						}}
-					/>
-					<div ref={connectRef} className="scroll-mt-6">
-						<ClientConnectPanel
-							token={revealed?.token ?? null}
-							tokenName={revealed?.name ?? null}
-							tokenViewable={revealed?.viewable ?? false}
-							onDismissToken={() => setRevealed(null)}
-							scopes={activeScopes}
+					>
+						<Plus {...iconProps(14)} />
+						创建令牌
+					</Button>
+				}
+			>
+				<PermissionGuard permission="mcp:manage-tokens">
+					<div className="space-y-6">
+						<PATTable
+							tokens={tokens}
+							pagination={pagination}
+							loading={isLoading}
+							onConnect={(token) => {
+								setRevealed(null);
+								setActiveTokenId(token.id);
+								setActiveScopes(token.scopes);
+								scrollToConnect();
+							}}
+							onReveal={showToken}
+							onEdit={(token) => {
+								setRevealed(null);
+								setEditingToken(token);
+								setDialogOpen(true);
+							}}
+							onDeleted={(id) => {
+								setRevealed((prev) => (prev?.id === id ? null : prev));
+								if (activeTokenId === id) {
+									setActiveTokenId(null);
+									setActiveScopes(null);
+								}
+							}}
 						/>
+						<div ref={connectRef} className="scroll-mt-6">
+							<ClientConnectPanel
+								token={revealed?.token ?? null}
+								tokenName={revealed?.name ?? null}
+								tokenViewable={revealed?.viewable ?? false}
+								onDismissToken={() => setRevealed(null)}
+								scopes={activeScopes}
+							/>
+						</div>
 					</div>
-				</div>
-			</PermissionGuard>
+				</PermissionGuard>
 
-			<PATDialog
-				open={dialogOpen}
-				onOpenChange={setDialogOpen}
-				token={editingToken}
-				onCreated={(token) => {
-					setDialogOpen(false);
-					showToken(token);
-				}}
-				onUpdated={(token) => {
-					setDialogOpen(false);
-					setRevealed(null);
-					if (activeTokenId === token.id) setActiveScopes(token.scopes);
-				}}
-			/>
-		</PageShell>
+				<PATDialog
+					open={dialogOpen}
+					onOpenChange={setDialogOpen}
+					token={editingToken}
+					onCreated={(token) => {
+						setDialogOpen(false);
+						showToken(token);
+					}}
+					onUpdated={(token) => {
+						setDialogOpen(false);
+						setRevealed(null);
+						if (activeTokenId === token.id) setActiveScopes(token.scopes);
+					}}
+				/>
+			</PageShell>
+		</SettingsFrame>
 	);
 }

@@ -50,21 +50,27 @@ function GeneralSettingsPage() {
 
 	return (
 		<SettingsSubPage
-			title="基础信息"
-			description="站点名称、描述与访问控制"
+			title="站点"
+			description="对所有访客生效的站点信息；每项注明在哪里显示和何时生效。"
 			isLoading={isLoading}
 			isPending={isPending}
 			onSubmit={onSubmit}
 		>
 			<section className="space-y-4">
 				<h3 className="text-sm font-semibold">站点信息</h3>
-				<Field label="站点名称">
+				<Field
+					label="站点名称"
+					hint="页面标题、登录页、关于页与友链交换卡片使用；保存后刷新页面生效。"
+				>
 					<Input {...register("site_name")} />
 				</Field>
-				<Field label="站点 URL">
+				<Field
+					label="站点 URL"
+					hint="站点身份与友链交换卡片里的地址；修改不会为旧域名设置跳转。"
+				>
 					<Input {...register("site_url")} />
 				</Field>
-				<Field label="页脚文案">
+				<Field label="页脚文案" hint="显示在全站页脚；保存后刷新页面生效。">
 					<Input {...register("footer_text")} />
 				</Field>
 				<Field label="ICP 备案号" hint="留空则隐藏，展示于站点页脚并链接至工信部备案平台。">
@@ -83,7 +89,7 @@ function GeneralSettingsPage() {
 
 			<section className="space-y-4">
 				<h3 className="text-sm font-semibold">内容</h3>
-				<Field label="每页文章数">
+				<Field label="每页文章数" hint="博客列表每页的篇数；保存后刷新列表生效。">
 					<NumberInput
 						{...register("posts_per_page", {
 							valueAsNumber: true,

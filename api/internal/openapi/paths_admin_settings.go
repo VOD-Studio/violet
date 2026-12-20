@@ -31,9 +31,10 @@ func registerAdminSettingsPaths(t *openapi3.T) {
 	})
 
 	registerSchema(t, "GithubSettings", openapi3.Schemas{
-		"github_username": optStr("GitHub 用户名"),
-		"github_token":    optStr("GitHub Token（敏感）"),
-		"releases_repo":   optStr("更新日志仓库名（owner/repo 或 repo）"),
+		"github_username":  optStr("GitHub 用户名"),
+		"github_token":     optStr("GitHub Token，只写：更新时省略表示保留、空串表示清除；读取时不返回"),
+		"github_token_set": optBool("只读：是否已配置 GitHub Token，不回显值"),
+		"releases_repo":    optStr("更新日志仓库名（owner/repo 或 repo）"),
 	})
 
 	registerSchema(t, "ProfileSettings", openapi3.Schemas{
@@ -61,10 +62,11 @@ func registerAdminSettingsPaths(t *openapi3.T) {
 	})
 
 	registerSchema(t, "LlmSettings", openapi3.Schemas{
-		"llm_api_key":  optStr("LLM API Key（敏感，OpenAI 协议兼容端点）"),
-		"llm_api_url":  optStr("LLM API Base URL（如 https://api.openai.com/v1）"),
-		"llm_model":    optStr("LLM 模型名（如 gpt-4o-mini）"),
-		"llm_protocol": optStr("LLM 协议（目前仅支持 openai）"),
+		"llm_api_key":     optStr("LLM API Key，只写：更新时省略表示保留、空串表示清除；读取时不返回"),
+		"llm_api_key_set": optBool("只读：是否已配置 LLM API Key，不回显值"),
+		"llm_api_url":     optStr("LLM API Base URL（如 https://api.openai.com/v1）"),
+		"llm_model":       optStr("LLM 模型名（如 gpt-4o-mini）"),
+		"llm_protocol":    optStr("LLM 协议（目前仅支持 openai）"),
 	})
 
 	// ---- 分组 GET/PUT 路径 ----

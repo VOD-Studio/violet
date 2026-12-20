@@ -180,6 +180,7 @@ SSR 通过 `/auth/session` 只读探活，不续期、不写 Cookie。客户端�
 | 人设与聊天 Bot 后台 | `features/admin-ai`（`/admin/personas` 与 `/admin/chat-bots` 共用的人设档案、Bot 两个页签），接口复用 `persona-editor` 与 `admin-bots` |
 | 管理后台 | `features/admin-*`（含内容风控 `admin-moderation`），公共后台布局与表格在 `admin-layout` / `admin-shared` |
 | 运行策略与代码执行 | `entities/runtime-policy`、`entities/code-runner`、`features/admin-settings` |
+| 设置分类 | `features/admin-settings/model/categories.ts` 把现有子路由与实时状态、MCP 接入映射到八个分类，`ui/SettingsFrame` 渲染左侧分类与分类内页签；凭据字段用 `CredentialField`，只显示是否已配置，留空保留、开关清除 |
 | 公开站点身份模型与查询 | `entities/site-identity` |
 | 首页与阅读页组合 | `widgets/` |
 | 顶栏、移动端底部岛与页脚 | 展示层在 `shared/ui/site-navbar`、`site-island`、`site-footer`（props 驱动），接线层在 `widgets/Header`、`widgets/Footer`；一级入口与登录态可见性在 `shared/config/nav.ts` 的 `getNavItems` |
