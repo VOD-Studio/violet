@@ -155,6 +155,8 @@ type Repository interface {
 	Redeem(ctx context.Context, id, userID shared.ID, now time.Time) (inv *Invite, created bool, err error)
 	// Release 撤回某账号的核销：删掉登记并把计数减一；没有这条登记时什么也不做。
 	Release(ctx context.Context, id, userID shared.ID) error
+	// ReleaseByUser 撤回某账号名下的核销（不论哪条邀请）；没有时什么也不做。
+	ReleaseByUser(ctx context.Context, userID shared.ID) error
 }
 
 // InviteCreated 生成邀请链接。订阅者：审计。

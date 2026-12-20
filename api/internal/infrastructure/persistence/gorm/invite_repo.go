@@ -223,6 +223,19 @@ func (r *InviteRepository) Release(ctx context.Context, id, userID shared.ID) er
 	})
 }
 
+// ReleaseByUser 撤回某账号名下的核销（每个账号至多一条）并退回那条邀请的一次使用。
+func (r *InviteRepository) ReleaseByUser(ctx context.Context, userID shared.ID) error {
+	var prior inviteRedemptionRow
+	err := r.db.WithContext(ctx).Where("user_id = ?", userID.UUID()).Take(&prior).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil
+	}
+	if err != nil {
+		return shared.Internal("读取邀请注册记录失败", err)
+	}
+	return r.Release(ctx, shared.IDFromUUID(prior.InviteID), userID)
+}
+
 // SetPendingInvite 记下待验证账号所持的邀请；nil 表示清除。
 func (r *UserRepository) SetPendingInvite(ctx context.Context, userID shared.ID, inviteID *shared.ID) error {
 	var value any
