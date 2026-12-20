@@ -6,7 +6,7 @@ import { useMemo } from "react";
 import { EmojiCard } from "./EmojiCard";
 import { emojiMatches } from "./emoji-pack";
 
-const PAGE_SIZE = 40;
+export const PAGE_SIZE = 40;
 
 interface EmojiListProps {
 	emojis: Emoji[];

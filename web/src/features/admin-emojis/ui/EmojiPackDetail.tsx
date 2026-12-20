@@ -2,6 +2,7 @@ import type { EmojiGroup } from "@entities/emoji/model/types";
 import { Button, iconProps, Label, Switch, Tag } from "@violet/ui";
 import { cn } from "cn";
 import { ChevronLeft, Lock, Pencil, Trash2 } from "lucide-react";
+import { type KeyboardEvent, useRef } from "react";
 import { toast } from "sonner";
 import { useSetEmojiGroupSize, useUpdateEmojiGroup } from "../api/mutations";
 import { EmojiPackEmojis } from "./EmojiPackEmojis";
@@ -62,7 +63,37 @@ export function EmojiPackDetail({
 		);
 	};
 
+	const sizeRefs = useRef<(HTMLButtonElement | null)[]>([]);
+	// 单选组的键盘约定：整组只占一个 Tab 位，方向键与 Home/End 在两档间移动并选中。
+	const handleSizeKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+		const current = SIZE_OPTIONS.findIndex((option) => option.value === size);
+		const last = SIZE_OPTIONS.length - 1;
+		let next: number;
+		switch (event.key) {
+			case "ArrowRight":
+			case "ArrowDown":
+				next = current >= last ? 0 : current + 1;
+				break;
+			case "ArrowLeft":
+			case "ArrowUp":
+				next = current <= 0 ? last : current - 1;
+				break;
+			case "Home":
+				next = 0;
+				break;
+			case "End":
+				next = last;
+				break;
+			default:
+				return;
+		}
+		event.preventDefault();
+		sizeRefs.current[next]?.focus();
+		changeSize(String(SIZE_OPTIONS[next].value));
+	};
+
 	const changeSize = (next: string) => {
+		if (!canManageGroup || setSize.isPending) return;
 		const value = next === "2" ? 2 : 1;
 		if (value === packSize(group)) return;
 		setSize.mutate(
@@ -140,8 +171,13 @@ export function EmojiPackDetail({
 				) : null}
 
 				{!isText ? (
-					<div role="radiogroup" aria-label="尺寸" className="grid gap-2 sm:grid-cols-2">
-						{SIZE_OPTIONS.map((option) => {
+					<div
+						role="radiogroup"
+						aria-label="尺寸"
+						className="grid gap-2 sm:grid-cols-2"
+						onKeyDown={handleSizeKeyDown}
+					>
+						{SIZE_OPTIONS.map((option, index) => {
 							const checked = size === option.value;
 							const hintId = `emoji-pack-size-${group.id}-${option.value}`;
 							return (
@@ -152,7 +188,12 @@ export function EmojiPackDetail({
 									aria-checked={checked}
 									aria-label={option.label}
 									aria-describedby={hintId}
-									disabled={!canManageGroup || setSize.isPending}
+									ref={(el) => {
+										sizeRefs.current[index] = el;
+									}}
+									tabIndex={checked ? 0 : -1}
+									disabled={!canManageGroup}
+									aria-busy={setSize.isPending || undefined}
 									onClick={() => changeSize(String(option.value))}
 									className={cn(
 										"flex items-center gap-3 rounded-xl border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60",

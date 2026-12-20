@@ -10,12 +10,13 @@ import { Button, ConfirmDialog, iconProps, Skeleton } from "@violet/ui";
 import { cn } from "cn";
 
 import { Upload } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { EmojiEditDialog } from "./EmojiEditDialog";
-import { EmojiList, GRID_CLASS } from "./EmojiList";
+import { EmojiList, GRID_CLASS, PAGE_SIZE } from "./EmojiList";
 import { EmojiToolbar } from "./EmojiToolbar";
 import { EmojiUploader } from "./EmojiUploader";
+import { emojiMatches } from "./emoji-pack";
 
 /** 内层弹窗类型：edit/delete 同一时刻仅一个 open */
 type InnerDialog = "edit" | "delete" | null;
@@ -56,6 +57,14 @@ export function EmojiPackEmojis({
 	const [localQuery, setLocalQuery] = useState("");
 	const [currentPage, setCurrentPage] = useState(1);
 	const query = localQuery || searchQuery;
+	// 读取中先按分组里已知的表情数、套上搜索词与分页上限占位，读完时网格高度不变；
+	// 已知是空包时不占位，直接显示空态。
+	const placeholderCount = useMemo(() => {
+		if (!group.emojis) return 20;
+		const q = query.trim().toLowerCase();
+		const matched = q ? group.emojis.filter((emoji) => emojiMatches(emoji, q)) : group.emojis;
+		return Math.min(matched.length, PAGE_SIZE);
+	}, [group.emojis, query]);
 	// 顶部搜索词变化时回到第一页，免得按旧页码切片出空列表
 	const [lastSearchQuery, setLastSearchQuery] = useState(searchQuery);
 	if (lastSearchQuery !== searchQuery) {
@@ -257,7 +266,7 @@ export function EmojiPackEmojis({
 				/>
 			) : null}
 
-			{loadingEmojis ? (
+			{loadingEmojis && placeholderCount > 0 ? (
 				// 切换表情包时先占住网格的高度，避免内容先塌成空态再撑开导致整页跳动
 				<div
 					role="status"
@@ -267,7 +276,7 @@ export function EmojiPackEmojis({
 						GRID_CLASS[isTextGroup ? "text" : groupSize === 2 ? "large" : "small"],
 					)}
 				>
-					{Array.from({ length: Math.min(group.emojis?.length || 20, 40) }, (_, i) => (
+					{Array.from({ length: placeholderCount }, (_, i) => (
 						<Skeleton
 							key={i}
 							className={isTextGroup ? "h-10 rounded-lg" : "aspect-square rounded-lg"}

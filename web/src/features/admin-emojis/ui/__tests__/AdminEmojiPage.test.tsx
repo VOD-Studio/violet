@@ -183,6 +183,42 @@ describe("AdminEmojiPage", () => {
 		expect(within(detail).queryByText(/点上方「上传」添加表情/)).toBeNull();
 	});
 
+	it("占位格按搜索后的结果数铺，已知是空包时直接显示空态", () => {
+		perms.codes = new Set(ALL);
+		data.pendingGroupId = 1;
+		render(<AdminEmojiPage />);
+		const detail = screen.getByRole("region", { name: "小电视 详情" });
+		expect(within(detail).getByRole("status", { name: "正在读取表情" }).children).toHaveLength(
+			2,
+		);
+		fireEvent.change(screen.getByLabelText("按名字找表情"), { target: { value: "tv_vip" } });
+		const narrowed = screen.getByRole("region", { name: "小电视 详情" });
+		expect(
+			within(narrowed).getByRole("status", { name: "正在读取表情" }).children,
+		).toHaveLength(1);
+
+		cleanup();
+		data.groups = [{ ...groups[1], emojis: [] }];
+		data.pendingGroupId = 2;
+		render(<AdminEmojiPage />);
+		const empty = screen.getByRole("region", { name: "小猫 详情" });
+		expect(within(empty).queryByRole("status", { name: "正在读取表情" })).toBeNull();
+		expect(within(empty).getByText("暂无表情")).toBeTruthy();
+	});
+
+	it("尺寸单选组只占一个 Tab 位，方向键切到下一档", () => {
+		perms.codes = new Set(ALL);
+		render(<AdminEmojiPage />);
+		const detail = screen.getByRole("region", { name: "小电视 详情" });
+		const small = within(detail).getByRole("radio", { name: "小表情" });
+		const sticker = within(detail).getByRole("radio", { name: "贴纸" });
+		expect(small.tabIndex).toBe(0);
+		expect(sticker.tabIndex).toBe(-1);
+		fireEvent.keyDown(small, { key: "ArrowRight" });
+		expect(document.activeElement).toBe(sticker);
+		expect(calls.size).toHaveBeenCalledWith({ id: 1, size: 2 }, expect.anything());
+	});
+
 	it("颜文字没有尺寸档位", () => {
 		perms.codes = new Set(ALL);
 		render(<AdminEmojiPage />);
