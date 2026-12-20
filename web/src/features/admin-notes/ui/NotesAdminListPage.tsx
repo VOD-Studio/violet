@@ -1,6 +1,11 @@
+import { NOTE_TYPE_LABELS, NOTE_TYPES, type NoteType } from "@entities/note/model/types";
+import { useProjects } from "@entities/project/api/queries";
 import { PageShell } from "@features/admin-layout/ui/PageShell";
 import { useDeleteNote } from "@features/admin-notes/api/mutations";
-import { useAdminNotes as useAdminNotesQuery } from "@features/admin-notes/api/queries";
+import {
+	useAdminNoteCounts,
+	useAdminNotes as useAdminNotesQuery,
+} from "@features/admin-notes/api/queries";
 import type { AdminNoteSummary, NoteStatus } from "@features/admin-notes/model/types";
 import { NOTE_STATUS_LABELS } from "@features/admin-notes/model/types";
 import { usePagedQuery } from "@features/admin-shared/ui/data-table";
@@ -18,6 +23,10 @@ import {
 	SelectItem,
 	SelectTrigger,
 	SelectValue,
+	Tabs,
+	TabsCount,
+	TabsList,
+	TabsTrigger,
 	Tooltip,
 	TooltipContent,
 	TooltipProvider,
@@ -27,7 +36,12 @@ import {
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { NoteProgressList } from "./NoteProgressList";
+import { NoteQuickCapture } from "./NoteQuickCapture";
 import { NoteSheet } from "./NoteSheet";
+
+/** 类型筛选：四种手写类型之外，「仓库进展」是只读的自动汇总视图。 */
+type TypeFilter = "all" | NoteType | "progress";
 
 const STATUS_FILTER_OPTIONS: Array<{ value: string; label: string }> = [
 	{ value: "all", label: "全部状态" },
@@ -37,10 +51,24 @@ const STATUS_FILTER_OPTIONS: Array<{ value: string; label: string }> = [
 	})),
 ];
 
-/** 笔记管理列表：状态筛选 + 新建/编辑侧滑抽屉 + 权限管理对齐规范的操作列。 */
+/** 无标题时用摘要开头兜底，摘要也为空时退回 ID 前缀。 */
+function noteHeading(row: AdminNoteSummary): string {
+	return row.title || (row.excerpt ? "" : `（无标题）${row.id.slice(0, 8)}`);
+}
+
+/**
+ * 手记管理：上方快记，下方按类型计数的筛选与清单。
+ * 状态回答谁能读，踩坑的已解决／未解决回答问题是否处理，两者分列展示。
+ */
 export function NotesAdminListPage() {
 	const canManage = useHasPermission("note:manage");
 	const [status, setStatus] = useState("all");
+	const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
+	const statusFilter = status === "all" ? undefined : (status as NoteStatus);
+	const { data: counts } = useAdminNoteCounts(statusFilter);
+	const projects = useProjects();
+	const projectTitle = (id: string | null) =>
+		id ? (projects.data?.find((project) => project.id === id)?.title ?? "已关联项目") : null;
 	const [sheetOpen, setSheetOpen] = useState(false);
 	const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
 	// 当前行级待删除笔记对象
@@ -49,7 +77,10 @@ export function NotesAdminListPage() {
 
 	const { data, isLoading, error, refetch, pagination, setPage } = usePagedQuery(
 		useAdminNotesQuery,
-		{ status: status === "all" ? undefined : (status as NoteStatus) },
+		{
+			status: statusFilter,
+			type: typeFilter === "all" || typeFilter === "progress" ? undefined : typeFilter,
+		},
 		{ initialPageSize: 20 },
 	);
 
@@ -78,17 +109,31 @@ export function NotesAdminListPage() {
 	const columns: DataTableColumn<AdminNoteSummary>[] = [
 		{
 			key: "title",
-			header: "标题",
+			header: "内容",
 			hideable: false,
 			ellipsis: true,
 			cell: (row) => (
 				<div className="min-w-0">
 					<button
 						type="button"
-						className="text-left font-medium hover:text-primary hover:underline"
+						className="block max-w-full text-left hover:text-primary hover:underline"
 						onClick={() => openEdit(row.id)}
+						aria-label={row.title || undefined}
 					>
-						{row.title || `（无标题）${row.id.slice(0, 8)}`}
+						{noteHeading(row) ? (
+							<span className="block truncate font-medium">{noteHeading(row)}</span>
+						) : null}
+						{row.excerpt ? (
+							<span
+								className={
+									row.title
+										? "mt-0.5 line-clamp-1 text-xs text-muted-foreground"
+										: "line-clamp-2 text-sm"
+								}
+							>
+								{row.excerpt}
+							</span>
+						) : null}
 					</button>
 					{row.tags.length > 0 ? (
 						<p className="text-muted-foreground/70 mt-0.5 truncate font-mono text-[11px]">
@@ -97,6 +142,24 @@ export function NotesAdminListPage() {
 					) : null}
 				</div>
 			),
+		},
+		{
+			key: "type",
+			header: "类型",
+			width: "128px",
+			cell: (row) => (
+				<div className="flex flex-wrap items-center gap-1">
+					<Badge tone={row.journal.type === "pitfall" ? "warning" : "neutral"}>
+						{NOTE_TYPE_LABELS[row.journal.type]}
+					</Badge>
+					{row.journal.type === "pitfall" && row.journal.pitfall ? (
+						<Badge tone={row.journal.pitfall.resolved ? "ok" : "off"}>
+							{row.journal.pitfall.resolved ? "已解决" : "未解决"}
+						</Badge>
+					) : null}
+				</div>
+			),
+			exportValue: (row) => NOTE_TYPE_LABELS[row.journal.type],
 		},
 		{
 			key: "status",
@@ -109,8 +172,22 @@ export function NotesAdminListPage() {
 			),
 		},
 		{
+			key: "project",
+			header: "关联",
+			width: "140px",
+			cell: (row) => {
+				const title = projectTitle(row.journal.project_id);
+				return title ? (
+					<span className="block truncate text-sm">{title}</span>
+				) : (
+					<span className="text-sm text-muted-foreground">—</span>
+				);
+			},
+			exportValue: (row) => projectTitle(row.journal.project_id) ?? "",
+		},
+		{
 			key: "time",
-			header: "时间",
+			header: "日期",
 			width: "170px",
 			cell: (row) => (
 				<div>
@@ -138,7 +215,7 @@ export function NotesAdminListPage() {
 									variant="ghost"
 									onClick={() => openEdit(row.id)}
 									disabled={!canManage}
-									aria-label={`编辑笔记 ${row.title || row.id.slice(0, 8)}`}
+									aria-label={`编辑笔记 ${row.title || row.excerpt.slice(0, 20) || row.id.slice(0, 8)}`}
 								>
 									<Pencil {...iconProps(14)} />
 								</Button>
@@ -159,7 +236,7 @@ export function NotesAdminListPage() {
 										setDeleteOpen(true);
 									}}
 									disabled={!canManage}
-									aria-label={`删除笔记 ${row.title || row.id.slice(0, 8)}`}
+									aria-label={`删除笔记 ${row.title || row.excerpt.slice(0, 20) || row.id.slice(0, 8)}`}
 								>
 									<Trash2 {...iconProps(14)} />
 								</Button>
@@ -175,11 +252,11 @@ export function NotesAdminListPage() {
 	return (
 		<TooltipProvider>
 			<PageShell
-				title="笔记管理"
-				description="创建、编辑与发布知识笔记"
+				title="手记"
+				description="快记一条，或打开完整编辑补标题、标签与踩坑细节"
 				action={
 					canManage ? (
-						<Button size="sm" onClick={openCreate}>
+						<Button size="sm" variant="outline" onClick={openCreate}>
 							<Plus className="size-4" />
 							新建笔记
 						</Button>
@@ -187,40 +264,71 @@ export function NotesAdminListPage() {
 				}
 				sticky={
 					<div className="flex flex-wrap items-center gap-3 pt-1">
-						<Select
-							value={status}
+						<Tabs
+							value={typeFilter}
 							onValueChange={(value) => {
-								setStatus(value);
+								setTypeFilter(value as TypeFilter);
 								setPage(1);
 							}}
+							className="min-w-0"
 						>
-							<SelectTrigger className="h-9 w-36" aria-label="状态筛选">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								{STATUS_FILTER_OPTIONS.map((option) => (
-									<SelectItem key={option.value} value={option.value}>
-										{option.label}
-									</SelectItem>
+							<TabsList aria-label="类型筛选" className="border-b-0">
+								<TabsTrigger value="all">
+									全部
+									{counts ? <TabsCount>{counts.all}</TabsCount> : null}
+								</TabsTrigger>
+								{NOTE_TYPES.map((type) => (
+									<TabsTrigger key={type} value={type}>
+										{NOTE_TYPE_LABELS[type]}
+										{counts ? <TabsCount>{counts[type]}</TabsCount> : null}
+									</TabsTrigger>
 								))}
-							</SelectContent>
-						</Select>
+								<TabsTrigger value="progress" title="仓库活动的自动汇总，只读">
+									仓库进展
+								</TabsTrigger>
+							</TabsList>
+						</Tabs>
+						{typeFilter !== "progress" && (
+							<Select
+								value={status}
+								onValueChange={(value) => {
+									setStatus(value);
+									setPage(1);
+								}}
+							>
+								<SelectTrigger className="h-9 w-36" aria-label="状态筛选">
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									{STATUS_FILTER_OPTIONS.map((option) => (
+										<SelectItem key={option.value} value={option.value}>
+											{option.label}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						)}
 					</div>
 				}
 			>
-				<DataTable<AdminNoteSummary>
-					data={data?.data ?? []}
-					columns={columns}
-					keyExtractor={(row) => row.id}
-					pagination={pagination}
-					loading={isLoading}
-					error={error}
-					onRetry={() => void refetch()}
-					storageKey="admin-notes"
-					caption="笔记管理列表"
-					emptyTitle="还没有笔记"
-					emptyDescription="新建一条笔记，或等 AI 会话沉淀进来"
-				/>
+				{canManage ? <NoteQuickCapture /> : null}
+				{typeFilter === "progress" ? (
+					<NoteProgressList />
+				) : (
+					<DataTable<AdminNoteSummary>
+						data={data?.data ?? []}
+						columns={columns}
+						keyExtractor={(row) => row.id}
+						pagination={pagination}
+						loading={isLoading}
+						error={error}
+						onRetry={() => void refetch()}
+						storageKey="admin-notes"
+						caption="笔记管理列表"
+						emptyTitle="还没有笔记"
+						emptyDescription="在上方快记一条，或等 AI 会话沉淀进来"
+					/>
+				)}
 
 				{/* 新建与快速编辑侧滑抽屉 */}
 				<NoteSheet open={sheetOpen} onOpenChange={setSheetOpen} noteId={activeNoteId} />

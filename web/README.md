@@ -179,6 +179,7 @@ SSR 通过 `/auth/session` 只读探活，不续期、不写 Cookie。客户端�
 | 四季装饰与图层控制 | `features/seasonal-decor`，入口在 `theme-switcher` 与命令面板 |
 | 人设与聊天 Bot 后台 | `features/admin-ai`（`/admin/personas` 与 `/admin/chat-bots` 共用的人设档案、Bot 两个页签），接口复用 `persona-editor` 与 `admin-bots` |
 | 管理后台 | `features/admin-*`（含内容风控 `admin-moderation`），公共后台布局与表格在 `admin-layout` / `admin-shared` |
+| 后台手记 | `features/admin-notes`（`/admin/notes`）：上方快记卡存草稿或记下（发布），清单按手写类型计数筛选并展示摘要、踩坑是否解决与关联项目；仓库进展复用公开时间线接口，只读展示 |
 | 运行策略与代码执行 | `entities/runtime-policy`、`entities/code-runner`、`features/admin-settings` |
 | 公开站点身份模型与查询 | `entities/site-identity` |
 | 首页与阅读页组合 | `widgets/` |

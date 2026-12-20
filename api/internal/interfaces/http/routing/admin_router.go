@@ -434,6 +434,7 @@ func registerAdminNoteRoutes(r chi.Router, noteH *notehttp.Handler, perm middlew
 		r.Group(func(r chi.Router) {
 			r.Use(middleware.RequirePermission(perm, permission.NoteView.String()))
 			r.Get("/", noteH.List)
+			r.Get("/counts", noteH.Counts)
 			r.Get("/{id}", noteH.Get)
 		})
 		r.Group(func(r chi.Router) {

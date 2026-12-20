@@ -9,12 +9,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NoteEditor } from "../NoteEditor";
 import { NotesAdminListPage } from "../NotesAdminListPage";
 
-const { mockAdminNote, mockCreate, mockSave, mockPublish } = vi.hoisted(() => ({
-	mockAdminNote: vi.fn<() => { data?: AdminNote; isLoading: boolean }>(),
-	mockCreate: vi.fn<(request: NoteSaveRequest) => Promise<AdminNote>>(),
-	mockSave: vi.fn<(request: NoteSaveRequest) => Promise<AdminNote>>(),
-	mockPublish: vi.fn<() => Promise<AdminNote>>(),
-}));
+const { mockAdminNote, mockCreate, mockSave, mockPublish, mockQuick, mockJournalFeed } = vi.hoisted(
+	() => ({
+		mockQuick: vi.fn(),
+		mockJournalFeed: vi.fn(),
+		mockAdminNote: vi.fn<() => { data?: AdminNote; isLoading: boolean }>(),
+		mockCreate: vi.fn<(request: NoteSaveRequest) => Promise<AdminNote>>(),
+		mockSave: vi.fn<(request: NoteSaveRequest) => Promise<AdminNote>>(),
+		mockPublish: vi.fn<() => Promise<AdminNote>>(),
+	}),
+);
 
 vi.mock("@features/admin-shared/ui/data-table", () => ({
 	usePagedQuery: vi.fn(),
@@ -25,18 +29,24 @@ vi.mock("@violet/ui", async (importOriginal) => ({
 	DataTable: (props: { data: unknown[]; columns: unknown[] }) => (
 		<div>
 			<div data-testid="row-count">{props.data.length}</div>
-			{props.data.map((row, i) => {
-				const col = props.columns[0] as {
-					cell: (row: unknown) => ReactNode;
-				};
-				return <div key={i}>{col.cell(row as AdminNoteSummary)}</div>;
-			})}
+			{props.data.map((row, i) => (
+				<div key={i}>
+					{(props.columns as { key: string; cell: (row: unknown) => ReactNode }[]).map(
+						(col) => (
+							<div key={col.key}>{col.cell(row as AdminNoteSummary)}</div>
+						),
+					)}
+				</div>
+			))}
 		</div>
 	),
 }));
 
 vi.mock("@features/admin-notes/api/queries", () => ({
 	useAdminNotes: vi.fn(),
+	useAdminNoteCounts: () => ({
+		data: { all: 5, unclassified: 2, pitfall: 1, idea: 1, excerpt: 1 },
+	}),
 	useAdminNote: mockAdminNote,
 	useNotePostDraft: () => ({ data: null, isLoading: false }),
 }));
@@ -47,6 +57,7 @@ vi.mock("@features/admin-notes/api/mutations", () => ({
 	usePublishNote: () => ({ mutateAsync: mockPublish, isPending: false }),
 	useDeleteNote: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useConvertNoteToPostDraft: () => ({ mutate: vi.fn(), isPending: false }),
+	useQuickNote: () => ({ mutate: mockQuick, isPending: false }),
 }));
 
 vi.mock("@features/tags/api/queries", () => ({
@@ -56,6 +67,7 @@ vi.mock("@features/tags/api/queries", () => ({
 vi.mock("@entities/note/api/queries", () => ({
 	noteCommitDay: () => "2026-12-19",
 	useNoteDayCommits: () => ({ data: undefined }),
+	useJournalFeed: mockJournalFeed,
 }));
 
 vi.mock("@entities/project/api/queries", () => ({
@@ -101,6 +113,7 @@ vi.mock("@features/auth/hooks/usePermissions", () => ({
 
 vi.mock("@tanstack/react-router", () => ({
 	useNavigate: () => vi.fn(),
+	Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
 }));
 
 import { usePagedQuery } from "@features/admin-shared/ui/data-table";
@@ -117,6 +130,8 @@ function summary(overrides: Partial<AdminNoteSummary>): AdminNoteSummary {
 		created_at: "2026-09-02T00:00:00Z",
 		updated_at: "2026-09-02T00:00:00Z",
 		published_at: "2026-09-02T00:00:00Z",
+		excerpt: "",
+		journal: { type: "unclassified", project_id: null, pitfall: null },
 		...overrides,
 	};
 }
@@ -142,14 +157,124 @@ beforeEach(() => {
 	mockCreate.mockReset();
 	mockSave.mockReset();
 	mockPublish.mockReset();
+	mockQuick.mockReset();
+	mockJournalFeed.mockReset().mockReturnValue({
+		entries: [],
+		progress: null,
+		isLoading: false,
+		isError: false,
+		refetch: vi.fn(),
+		hasMore: false,
+		loadingMore: false,
+		loadMoreFailed: false,
+		loadMore: vi.fn(),
+	});
 });
 
 describe("NotesAdminListPage", () => {
-	it("渲染页头与状态筛选", () => {
+	it("渲染页头、快记卡与按类型计数的筛选", () => {
 		setPaged([]);
 		render(<NotesAdminListPage />);
-		expect(screen.getByText("笔记管理")).toBeTruthy();
-		expect(screen.getByRole("combobox")).toBeTruthy();
+		expect(screen.getByRole("heading", { name: "手记" })).toBeTruthy();
+		expect(screen.getByRole("region", { name: "快记" })).toBeTruthy();
+		expect(screen.getByRole("combobox", { name: "状态筛选" })).toBeTruthy();
+		expect(screen.getByRole("tab", { name: /全部\s*5/ })).toBeTruthy();
+		expect(screen.getByRole("tab", { name: /踩坑\s*1/ })).toBeTruthy();
+	});
+
+	it("快记一条关联项目的踩坑：存草稿只创建不发布，记下会发布", () => {
+		setPaged([]);
+		render(<NotesAdminListPage />);
+		const save = screen.getByRole("button", { name: "存草稿" });
+		expect(save.hasAttribute("disabled")).toBe(true);
+		fireEvent.click(screen.getByRole("button", { name: "踩坑" }));
+		selectOption("关联项目", "Violet");
+		fireEvent.change(screen.getByRole("textbox", { name: "快记正文" }), {
+			target: { value: "连接池在高峰被打满" },
+		});
+		expect(screen.getByText(/现象、根因、修法/)).toBeTruthy();
+		fireEvent.click(save);
+		expect(mockQuick).toHaveBeenLastCalledWith(
+			{
+				request: {
+					title: "",
+					content_md: "连接池在高峰被打满",
+					tags: [],
+					journal: {
+						type: "pitfall",
+						project_id: "675a602f-f596-4f71-b8c5-80627c78d202",
+						pitfall: { symptom: "", cause: "", remedy: "", resolved: false, code: "" },
+					},
+				},
+				publish: false,
+			},
+			expect.anything(),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "记下" }));
+		expect(mockQuick).toHaveBeenLastCalledWith(
+			expect.objectContaining({ publish: true }),
+			expect.anything(),
+		);
+	});
+
+	it("清单展示摘要、类型与解决状态、关联项目", () => {
+		setPaged([
+			summary({
+				id: "p1",
+				title: "",
+				excerpt: "连接池在高峰被打满",
+				status: "draft",
+				journal: {
+					type: "pitfall",
+					project_id: "675a602f-f596-4f71-b8c5-80627c78d202",
+					pitfall: { symptom: "", cause: "", remedy: "", resolved: false, code: "" },
+				},
+			}),
+		]);
+		render(<NotesAdminListPage />);
+		expect(screen.getByText("连接池在高峰被打满")).toBeTruthy();
+		expect(screen.getByText("未解决")).toBeTruthy();
+		expect(screen.getAllByText("踩坑").length).toBeGreaterThan(1);
+		expect(screen.getByText("草稿")).toBeTruthy();
+		expect(screen.getAllByText("Violet").length).toBeGreaterThan(0);
+	});
+
+	it("仓库进展是只读视图，注明来源且不显示状态筛选", () => {
+		setPaged([]);
+		mockJournalFeed.mockReturnValue({
+			entries: [
+				{
+					kind: "progress",
+					progress: {
+						day: "2026-12-19",
+						project: { id: "p", title: "Violet", slug: "violet" },
+						first_at: "2026-12-19T01:00:00Z",
+						last_at: "2026-12-19T03:00:00Z",
+						commit_count: 3,
+						release_count: 0,
+						summary: "补齐手记快记",
+						commits: [],
+						releases: [],
+					},
+				},
+			],
+			progress: { state: "ready", reason: null, last_synced_at: null },
+			isLoading: false,
+			isError: false,
+			refetch: vi.fn(),
+			hasMore: false,
+			loadingMore: false,
+			loadMoreFailed: false,
+			loadMore: vi.fn(),
+		});
+		render(<NotesAdminListPage />);
+		fireEvent.mouseDown(screen.getByRole("tab", { name: "仓库进展" }));
+		fireEvent.click(screen.getByRole("tab", { name: "仓库进展" }));
+		expect(screen.getByText(/按项目和日期自动汇总。只读/)).toBeTruthy();
+		expect(screen.getByText("补齐手记快记")).toBeTruthy();
+		expect(screen.getByText(/3 个提交/)).toBeTruthy();
+		expect(screen.queryByRole("combobox", { name: "状态筛选" })).toBeNull();
+		expect(mockJournalFeed).toHaveBeenCalledWith({ type: "progress" });
 	});
 
 	it("无标题笔记行以 ID 前缀兜底显示", () => {
@@ -224,7 +349,7 @@ describe("NotesAdminListPage", () => {
 			journal,
 		});
 
-		setPaged([saved]);
+		setPaged([{ ...saved, excerpt: "正文" }]);
 		mockAdminNote.mockReturnValue({ data: saved, isLoading: false });
 		page.rerender(<NotesAdminListPage />);
 		fireEvent.click(screen.getByRole("button", { name: "连接池" }));
