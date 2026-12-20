@@ -182,3 +182,24 @@ func TestService_Update_RejectsInvalidHomeFootprintAggregationDays(t *testing.T)
 		store.AssertNotCalled(t, "UpsertMany", mock.Anything, mock.Anything)
 	}
 }
+
+// GitHub Token 与 LLM API Key 不回显，只告知是否已配置。
+func TestService_GroupViewsMaskCredentials(t *testing.T) {
+	svc, store := newSvc()
+	store.On("GetAll", mock.Anything).Return(map[string]string{
+		"github_username": "violet",
+		"github_token":    "ghp_secret",
+		"llm_api_key":     "",
+		"llm_model":       "gpt-4o-mini",
+	}, nil)
+
+	github, err := svc.GetGithub(context.Background())
+	assert.NoError(t, err)
+	assert.True(t, github.GitHubTokenSet)
+	assert.Equal(t, "violet", github.GitHubUsername)
+
+	llm, err := svc.GetLlm(context.Background())
+	assert.NoError(t, err)
+	assert.False(t, llm.LLMAPIKeySet)
+	assert.Equal(t, "gpt-4o-mini", llm.LLMModel)
+}

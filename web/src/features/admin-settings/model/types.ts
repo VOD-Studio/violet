@@ -58,10 +58,13 @@ export interface OAuthCredentialsInput {
 	github_client_secret?: string;
 }
 
-/** GitHub 组（用户名/Token/更新日志仓库名） */
+/** GitHub 组（用户名/Token 是否已配置/更新日志仓库名）；Token 不回显。 */
 export interface GithubSettingsDTO {
 	github_username: string;
-	github_token: string;
+	/** 只读：是否已配置 Token。 */
+	github_token_set: boolean;
+	/** 只写：省略保留，空串清除。 */
+	github_token?: string;
 	releases_repo: string;
 }
 
@@ -88,9 +91,12 @@ export interface AboutSettingsDTO {
 	about_config: AboutConfig | null;
 }
 
-/** LLM 组（OpenAI 协议兼容端点） */
+/** LLM 组（OpenAI 协议兼容端点）；API Key 不回显。 */
 export interface LlmSettingsDTO {
-	llm_api_key: string;
+	/** 只读：是否已配置 API Key。 */
+	llm_api_key_set: boolean;
+	/** 只写：省略保留，空串清除。 */
+	llm_api_key?: string;
 	llm_api_url: string;
 	llm_model: string;
 	llm_protocol: string;

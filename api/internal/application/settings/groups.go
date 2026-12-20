@@ -53,10 +53,11 @@ type AuthView struct {
 	RegistrationInviteOnly bool `json:"registration_invite_only"`
 }
 
-// GithubView GitHub 组：用户名/Token/更新日志仓库名
+// GithubView GitHub 组：用户名/Token 是否已配置/更新日志仓库名。
+// Token 不回显，只告知是否已配置；更新时省略表示保留，空串表示清除。
 type GithubView struct {
 	GitHubUsername string `json:"github_username"`
-	GitHubToken    string `json:"github_token"`
+	GitHubTokenSet bool   `json:"github_token_set"`
 	ReleasesRepo   string `json:"releases_repo"`
 }
 
@@ -83,12 +84,13 @@ type AboutView struct {
 	AboutConfig json.RawMessage `json:"about_config"`
 }
 
-// LlmView LLM 组：API Key/URL/模型/协议
+// LlmView LLM 组：API Key 是否已配置/URL/模型/协议。
+// API Key 不回显，只告知是否已配置；更新时省略表示保留，空串表示清除。
 type LlmView struct {
-	LLMAPIKey   string `json:"llm_api_key"`
-	LLMAPIURL   string `json:"llm_api_url"`
-	LLMModel    string `json:"llm_model"`
-	LLMProtocol string `json:"llm_protocol"`
+	LLMAPIKeySet bool   `json:"llm_api_key_set"`
+	LLMAPIURL    string `json:"llm_api_url"`
+	LLMModel     string `json:"llm_model"`
+	LLMProtocol  string `json:"llm_protocol"`
 }
 
 // ---- 从聚合读模型构造分组视图 ----
@@ -122,7 +124,7 @@ func authView(s domainsettings.SiteSettings) AuthView {
 func githubView(s domainsettings.SiteSettings) GithubView {
 	return GithubView{
 		GitHubUsername: s.GitHubUsername,
-		GitHubToken:    s.GitHubToken,
+		GitHubTokenSet: s.GitHubToken != "",
 		ReleasesRepo:   s.ReleasesRepo,
 	}
 }
@@ -152,10 +154,10 @@ func aboutView(s domainsettings.SiteSettings) AboutView {
 
 func llmView(s domainsettings.SiteSettings) LlmView {
 	return LlmView{
-		LLMAPIKey:   s.LLMAPIKey,
-		LLMAPIURL:   s.LLMAPIURL,
-		LLMModel:    s.LLMModel,
-		LLMProtocol: s.LLMProtocol,
+		LLMAPIKeySet: s.LLMAPIKey != "",
+		LLMAPIURL:    s.LLMAPIURL,
+		LLMModel:     s.LLMModel,
+		LLMProtocol:  s.LLMProtocol,
 	}
 }
 
