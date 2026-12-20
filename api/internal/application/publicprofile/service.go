@@ -43,10 +43,13 @@ type Profile struct {
 	Location                 string   `json:"location"`
 	Website                  string   `json:"website"`
 	PublicReadingPreferences []string `json:"public_reading_preferences"`
-	CreatedAt                string   `json:"created_at"`
-	IsBot                    bool     `json:"is_bot"`
-	Stats                    Stats    `json:"stats"`
-	Activity                 Calendar `json:"activity"`
+	// ShowComments / ShowAnnotations 本人是否在主页展示评论与批注；关闭后动态与计数都不含对应内容
+	ShowComments    bool     `json:"show_comments"`
+	ShowAnnotations bool     `json:"show_annotations"`
+	CreatedAt       string   `json:"created_at"`
+	IsBot           bool     `json:"is_bot"`
+	Stats           Stats    `json:"stats"`
+	Activity        Calendar `json:"activity"`
 }
 
 type Image struct {
@@ -134,6 +137,7 @@ func (s *Service) Get(ctx context.Context, username string) (Profile, error) {
 		ID: u.GetID().String(), Username: u.Username().String(), DisplayName: u.DisplayName().String(),
 		AvatarURL: u.AvatarURL(), CoverURL: u.CoverURL(), Bio: u.Bio(), CreatedAt: u.CreatedAt().Format(time.RFC3339), IsBot: u.IsBot(),
 		Location: details.Location, Website: details.Website, PublicReadingPreferences: details.ReadingPreferences,
+		ShowComments: !details.HideComments, ShowAnnotations: !details.HideAnnotations,
 		Stats: stats, Activity: calendar,
 	}, nil
 }

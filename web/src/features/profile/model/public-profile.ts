@@ -8,6 +8,10 @@ export interface PublicProfile extends UserProfile {
 	location: string;
 	website: string;
 	public_reading_preferences: string[];
+	/** 本人是否在主页展示评论（含推文评论）；关闭后动态与计数都不含评论 */
+	show_comments: boolean;
+	/** 本人是否在主页展示批注 */
+	show_annotations: boolean;
 	stats: {
 		posts: number;
 		tweets: number;
@@ -53,4 +57,15 @@ export function parseProfileSearch(search: Record<string, unknown>): {
 				? search.cursor
 				: undefined,
 	};
+}
+
+/** 按本人的展示开关过滤页签；旧缓存缺字段时视为展示。 */
+export function visibleProfileTabs(
+	profile: Pick<PublicProfile, "show_comments" | "show_annotations">,
+): ProfileTab[] {
+	return PROFILE_TABS.filter(
+		(tab) =>
+			(tab !== "comments" || profile.show_comments !== false) &&
+			(tab !== "annotations" || profile.show_annotations !== false),
+	);
 }

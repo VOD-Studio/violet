@@ -57,6 +57,8 @@ func toPO(u *user.User) model.User {
 		Location:                 details.Location,
 		Website:                  details.Website,
 		PublicReadingPreferences: preferences,
+		ProfileHideComments:      details.HideComments,
+		ProfileHideAnnotations:   details.HideAnnotations,
 		Role:                     string(u.Role()),
 		GoogleID:                 u.GoogleID(),
 		GithubID:                 u.GithubID(),
@@ -132,6 +134,8 @@ func toDomain(po model.User) (*user.User, error) {
 	if err := u.UpdatePublicDetails(&po.Location, &po.Website, &preferences); err != nil {
 		return nil, err
 	}
+	showComments, showAnnotations := !po.ProfileHideComments, !po.ProfileHideAnnotations
+	u.UpdateActivityVisibility(&showComments, &showAnnotations)
 	return u, nil
 }
 

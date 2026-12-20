@@ -5,7 +5,7 @@ import { ApiError } from "@shared/api/error";
 import { apiGet, apiGetPaged, apiPatch } from "@shared/api/request";
 import type { PagedResponse } from "@shared/api/types";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Route } from "../$username.index";
@@ -59,6 +59,8 @@ const profile: PublicProfile = {
 	location: "杭州",
 	website: "https://example.com",
 	public_reading_preferences: ["Go"],
+	show_comments: true,
+	show_annotations: true,
 	stats: {
 		posts: 23,
 		tweets: 31,
@@ -99,13 +101,16 @@ function wrapper(client: QueryClient) {
 		<QueryClientProvider client={client}>{children}</QueryClientProvider>
 	);
 }
-function prepare(search: { tab?: "annotations" | "posts"; cursor?: string } = {}) {
+function prepare(
+	search: { tab?: "annotations" | "posts"; cursor?: string } = {},
+	data: PublicProfile = profile,
+) {
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-	vi.mocked(apiGet).mockResolvedValue(profile);
+	vi.mocked(apiGet).mockResolvedValue(data);
 	vi.mocked(apiGetPaged).mockResolvedValue(page);
 	vi.spyOn(Route, "useParams").mockReturnValue({ username: "alice" });
 	vi.spyOn(Route, "useSearch").mockReturnValue(search);
-	vi.spyOn(Route, "useLoaderData").mockReturnValue({ profile, page });
+	vi.spyOn(Route, "useLoaderData").mockReturnValue({ profile: data, page });
 	vi.spyOn(Route, "useNavigate").mockReturnValue(navigate);
 	const Component = Route.options.component as React.ComponentType;
 	render(<Component />, { wrapper: wrapper(client) });
@@ -194,8 +199,70 @@ describe("公开主页", () => {
 				location: "杭州",
 				website: "https://example.com",
 				public_reading_preferences: [],
+				show_comments: true,
+				show_annotations: true,
 			}),
 		);
 		expect(screen.queryByText("private@example.com")).toBeNull();
+	});
+
+	it("本人关闭批注展示后提交开关，访客看不到批注页签与计数", async () => {
+		viewer = { id: profile.id, username: profile.username, email: "private@example.com" };
+		vi.mocked(apiPatch).mockResolvedValue({ ...viewer });
+		prepare();
+		fireEvent.click(screen.getByRole("button", { name: "编辑公开偏好" }));
+		fireEvent.click(screen.getByRole("switch", { name: "批注" }));
+		fireEvent.click(screen.getByRole("button", { name: "保存公开资料" }));
+		await waitFor(() =>
+			expect(apiPatch).toHaveBeenCalledWith(
+				"/auth/profile",
+				expect.objectContaining({ show_comments: true, show_annotations: false }),
+			),
+		);
+		cleanup();
+
+		viewer = null;
+		prepare({ tab: "annotations" }, { ...profile, show_annotations: false });
+		expect(screen.queryByRole("tab", { name: /批注/ })).toBeNull();
+		expect(screen.queryByRole("link", { name: /^批注 / })).toBeNull();
+		expect(screen.getByRole("tab", { name: /评论/ })).toBeTruthy();
+		expect(screen.getByRole("tab", { name: /动态/ }).getAttribute("aria-selected")).toBe(
+			"true",
+		);
+	});
+
+	it("隐藏页签的旧分页链接回到全部动态第一页，不带旧游标", async () => {
+		const hidden = { ...profile, show_annotations: false };
+		prepare({ tab: "annotations", cursor: "annotation-cursor" }, hidden);
+		await waitFor(() =>
+			expect(apiGetPaged).toHaveBeenCalledWith(
+				"/users/alice/activity",
+				expect.objectContaining({ params: { tab: "all", limit: 20 } }),
+			),
+		);
+		expect(apiGetPaged).not.toHaveBeenCalledWith(
+			"/users/alice/activity",
+			expect.objectContaining({
+				params: expect.objectContaining({ cursor: "annotation-cursor" }),
+			}),
+		);
+		expect(screen.queryByRole("link", { name: "返回最新" })).toBeNull();
+		cleanup();
+
+		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		vi.mocked(apiGet).mockResolvedValue(hidden);
+		const loader = Route.options.loader as (args: {
+			context: { queryClient: QueryClient };
+			params: { username: string };
+			deps: { tab: "annotations"; cursor: string };
+		}) => Promise<unknown>;
+		await loader({
+			context: { queryClient: client },
+			params: { username: "alice" },
+			deps: { tab: "annotations", cursor: "annotation-cursor" },
+		});
+		expect(
+			client.getQueryData(publicActivityOptions("alice", "all", undefined).queryKey),
+		).toEqual(page);
 	});
 });
