@@ -1,12 +1,14 @@
-import type { Tweet } from "@entities/tweet/model/types";
+import type { ExternalTweet, Tweet } from "@entities/tweet/model/types";
 import { PageShell } from "@features/admin-layout/ui/PageShell";
 import { usePagedQuery } from "@features/admin-shared/ui/data-table";
 import {
 	useAdminTweetCounts,
 	useAdminTweets,
+	useDeleteOwnTweet,
 	useDeleteTweets,
 	usePinTweet,
 	useSetTweetsHidden,
+	useWithdrawExternalTweet,
 } from "@features/admin-tweets/api/queries";
 import type { AdminTweetCounts, AdminTweetTab } from "@features/admin-tweets/model/types";
 import { useMe } from "@features/auth/api/queries";
@@ -35,14 +37,25 @@ import {
 	TabsList,
 	TabsTrigger,
 } from "@violet/ui";
-import { Ellipsis, ExternalLink, Eye, EyeOff, Pin, PinOff, Plus, Trash2 } from "lucide-react";
+import {
+	Ellipsis,
+	ExternalLink,
+	Eye,
+	EyeOff,
+	Pin,
+	PinOff,
+	Plus,
+	ShieldOff,
+	Trash2,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 
 /**
  * /admin/tweets - 推文管理
  *
  * 全站推文按分组浏览，置顶全站只留一条，隐藏后只有作者本人还能看到；
- * 发推文与前台规则相同。
+ * 发推文与前台规则相同。外站转发分清本站转发者与 X 原作者，互动数只算本站。
+ * 作者可以删除自己的推文；删除他人推文与下架共享原文需要 tweet:delete-any。
  */
 export const Route = createFileRoute("/admin/tweets")({
 	component: AdminTweetsPage,
@@ -53,8 +66,22 @@ const TABS: readonly { value: AdminTweetTab; label: string }[] = [
 	{ value: "mine", label: "我的" },
 	{ value: "others", label: "读者的" },
 	{ value: "hidden", label: "已隐藏" },
-	{ value: "external", label: "外站收藏" },
+	{ value: "external", label: "含外站转发" },
 ];
+
+/** 分组口径说明，窄屏也能看到，不依赖悬停。 */
+const TAB_HINTS: Partial<Record<AdminTweetTab, string>> = {
+	mine: "当前账号发的推文，含你转发的 X 推文。",
+	others: "其他账号发的本站推文，含 Bot 发布的，不含外站转发。",
+	hidden: "隐藏后只有作者本人还能看到，可以恢复显示。",
+	external: "本站用户转发的 X 推文。互动数只算本站，不归原作者。",
+};
+
+/** 待确认的删除：自己的推文走作者删除，其余走后台批量删除。 */
+interface PendingDelete {
+	ids: string[];
+	own: boolean;
+}
 
 const PAGE_SIZE = 30;
 
@@ -65,6 +92,13 @@ function tweetSummary(tweet: Tweet): string {
 	if (tweet.images.length > 0) return `${tweet.images.length} 张图片`;
 	if (tweet.quote_of) return "引用了一条推文";
 	return "（无正文）";
+}
+
+/** 外站转发的原作者：本站转发者在作者列，X 原作者单独一行。 */
+function externalSourceLabel(external: ExternalTweet): string {
+	const author = external.snapshot?.author;
+	if (!author) return "转发的 X 原文暂不可用";
+	return `X 原文作者：${author.name} @${author.handle}`;
 }
 
 export function AdminTweetsPage() {
@@ -89,10 +123,18 @@ export function AdminTweetsPage() {
 	const pinTweet = usePinTweet();
 	const setHidden = useSetTweetsHidden();
 	const deleteTweets = useDeleteTweets();
+	const deleteOwn = useDeleteOwnTweet();
+	const withdraw = useWithdrawExternalTweet();
 	const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-	const [deleting, setDeleting] = useState<string[] | null>(null);
+	const [deleting, setDeleting] = useState<PendingDelete | null>(null);
+	const [withdrawing, setWithdrawing] = useState<string | null>(null);
 	const [composerOpen, setComposerOpen] = useState(false);
-	const busy = pinTweet.isPending || setHidden.isPending || deleteTweets.isPending;
+	const busy =
+		pinTweet.isPending ||
+		setHidden.isPending ||
+		deleteTweets.isPending ||
+		deleteOwn.isPending ||
+		withdraw.isPending;
 
 	const handleTabChange = (next: string) => {
 		setTab(next as AdminTweetTab);
@@ -108,15 +150,19 @@ export function AdminTweetsPage() {
 		setHidden.mutate({ ids, hidden }, { onSuccess: () => setSelectedIds(new Set()) });
 	const confirmDelete = () => {
 		if (!deleting) return;
-		deleteTweets.mutate(
-			{ ids: deleting },
-			{
-				onSuccess: () => {
-					setDeleting(null);
-					setSelectedIds(new Set());
-				},
+		const done = {
+			onSuccess: () => {
+				setDeleting(null);
+				setSelectedIds(new Set());
 			},
-		);
+		};
+		const [only] = deleting.ids;
+		if (deleting.own && only) deleteOwn.mutate({ id: only }, done);
+		else deleteTweets.mutate({ ids: deleting.ids }, done);
+	};
+	const confirmWithdraw = () => {
+		if (!withdrawing) return;
+		withdraw.mutate({ externalId: withdrawing }, { onSuccess: () => setWithdrawing(null) });
 	};
 
 	const columns: DataTableColumn<Tweet>[] = [
@@ -130,16 +176,22 @@ export function AdminTweetsPage() {
 					<div className="min-w-0 flex-1">
 						<div className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm">
 							<span className="truncate font-medium">{row.author.username}</span>
+							{row.author.is_bot && <Badge>Bot</Badge>}
 							{row.pinned && (
 								<Badge tone="accent" icon={<Pin aria-hidden="true" />}>
 									置顶
 								</Badge>
 							)}
-							{row.external_tweet && <Badge>外站</Badge>}
+							{row.external_tweet && <Badge>外站转发</Badge>}
 						</div>
 						<p className="mt-0.5 line-clamp-2 text-sm wrap-anywhere text-muted-foreground">
 							{tweetSummary(row)}
 						</p>
+						{row.external_tweet && (
+							<p className="mt-0.5 truncate text-xs text-muted-foreground">
+								{externalSourceLabel(row.external_tweet)}
+							</p>
+						)}
 					</div>
 				</div>
 			),
@@ -152,7 +204,7 @@ export function AdminTweetsPage() {
 			cell: (row) => (
 				<span
 					className="text-sm text-muted-foreground tabular-nums"
-					title={`${row.like_count} 个赞 · ${row.comment_count} 条评论`}
+					title={`本站 ${row.like_count} 个赞 · ${row.comment_count} 条评论`}
 				>
 					{row.like_count} 赞 · {row.comment_count} 评
 				</span>
@@ -190,7 +242,10 @@ export function AdminTweetsPage() {
 			stopClickPropagation: true,
 			cell: (row) => {
 				// 画板只给自己的推文留置顶入口；隐藏的推文要先恢复才能置顶。
-				const showPin = canPin && !row.hidden && (row.pinned || row.author.id === me?.id);
+				const own = row.author.id === me?.id;
+				const showPin = canPin && !row.hidden && (row.pinned || own);
+				const external = row.external_tweet;
+				const showWithdraw = canDelete && !!external?.snapshot;
 				return (
 					<DropdownMenu>
 						<DropdownMenuTrigger asChild>
@@ -239,10 +294,22 @@ export function AdminTweetsPage() {
 									{row.hidden ? "恢复显示" : "隐藏"}
 								</DropdownMenuItem>
 							)}
-							{canDelete && (
+							{showWithdraw && external && (
 								<DropdownMenuItem
 									variant="destructive"
-									onClick={() => setDeleting([row.id])}
+									disabled={busy}
+									onClick={() => setWithdrawing(external.id)}
+								>
+									<ShieldOff />
+									下架共享原文
+								</DropdownMenuItem>
+							)}
+							{(canDelete || own) && (
+								<DropdownMenuItem
+									variant="destructive"
+									onClick={() =>
+										setDeleting({ ids: [row.id], own: own && !canDelete })
+									}
 								>
 									<Trash2 />
 									删除
@@ -283,6 +350,9 @@ export function AdminTweetsPage() {
 								))}
 							</TabsList>
 						</div>
+						{TAB_HINTS[tab] && (
+							<p className="pt-2 text-xs text-muted-foreground">{TAB_HINTS[tab]}</p>
+						)}
 						<div className="flex flex-wrap items-center gap-2 pt-3">
 							<div className="min-w-50 max-w-70 flex-1">
 								<SearchInput
@@ -328,7 +398,7 @@ export function AdminTweetsPage() {
 										variant="destructive"
 										size="sm"
 										disabled={busy}
-										onClick={() => setDeleting(selected)}
+										onClick={() => setDeleting({ ids: selected, own: false })}
 									>
 										<Trash2 {...iconProps(14)} />
 										删除
@@ -355,12 +425,23 @@ export function AdminTweetsPage() {
 					onConfirm={confirmDelete}
 					title="删除推文"
 					description={
-						deleting && deleting.length > 1
-							? `删除选中的 ${deleting.length} 条推文？删除后点赞和评论一起清除，不能恢复。只想让别人看不到可以改用隐藏。`
+						deleting && deleting.ids.length > 1
+							? `删除选中的 ${deleting.ids.length} 条推文？删除后点赞和评论一起清除，不能恢复。只想让别人看不到可以改用隐藏。`
 							: "删除这条推文？删除后点赞和评论一起清除，不能恢复。只想让别人看不到可以改用隐藏。"
 					}
 					confirmLabel="删除"
-					loading={deleteTweets.isPending}
+					loading={deleteTweets.isPending || deleteOwn.isPending}
+				/>
+				<ConfirmDialog
+					open={withdrawing !== null}
+					onOpenChange={(open) => {
+						if (!open) setWithdrawing(null);
+					}}
+					onConfirm={confirmWithdraw}
+					title="下架共享原文"
+					description="所有本站转发和聊天分享将隐藏这条 X 原文，原文媒体会一并清理。本站感想与讨论保留。"
+					confirmLabel="下架原文"
+					loading={withdraw.isPending}
 				/>
 			</PageShell>
 		</Tabs>
