@@ -17,6 +17,8 @@ export interface GallerySummary {
 	published_at: string | null;
 	version: number;
 	item_count: number;
+	/** 工作稿首图缩略图；空册为空串。仅管理列表填充，详情接口可能省略。 */
+	cover_thumbnail?: string;
 	created_at: string;
 	updated_at: string;
 }
@@ -41,10 +43,14 @@ export interface GalleryDetail extends GallerySummary {
 	items: GalleryItem[];
 }
 
-/** 管理端列表分页参数。author 精确匹配用户名，status 取图集状态。 */
+/** 公开与否：public 当前有公开版本（已发布、有未发布修改），private 没有（工作稿、已撤回）。 */
+export type GalleryVisibility = "public" | "private";
+
+/** 管理端列表分页参数。author 精确匹配用户名，status 取图集状态，visibility 按公开与否。 */
 export interface GalleryListQuery extends PageQuery {
 	author?: string;
 	status?: GalleryStatus;
+	visibility?: GalleryVisibility;
 }
 
 /** 公开图集中的单张图片。 */

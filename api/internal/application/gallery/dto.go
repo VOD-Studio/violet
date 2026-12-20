@@ -25,6 +25,8 @@ type GallerySummaryDTO struct {
 	Version int64 `json:"version"`
 	// ItemCount 工作稿当前图片数量。
 	ItemCount int `json:"item_count"`
+	// CoverThumbnail 工作稿首图缩略图；空册为空串。仅管理列表填充。
+	CoverThumbnail string `json:"cover_thumbnail"`
 	// PublishedAt nil 表示从未发布；非 nil 值为 RFC3339，撤回后仍保留。
 	PublishedAt *string `json:"published_at"`
 	// CreatedAt RFC3339 格式的创建时间。
@@ -39,6 +41,8 @@ type ListQuery struct {
 	Author string
 	// Status 取 draft、published、modified 或 unpublished；空串表示全部状态。
 	Status string
+	// Visibility 取 public（有公开版本）或 private（没有公开版本）；空串表示不过滤。
+	Visibility string
 	// Page 从 1 开始。
 	Page int
 	// Limit 每页数量。

@@ -32,19 +32,20 @@ func registerGalleryPaths(t *openapi3.T) {
 	}, "file_id", "position", "url", "thumbnail", "mime_type", "width", "height", "asset_alt_text", "caption", "alt_text_override")
 
 	summaryFields := openapi3.Schemas{
-		"id":           reqStr("图集 UUID"),
-		"author_id":    reqStr("作者 UUID"),
-		"author_name":  reqStr("作者可读名（display_name 优先，缺省 username）"),
-		"slug":         nullableStr("首次发布后生成的稳定公开 slug；从未发布为 null，撤回后保留"),
-		"title":        reqStr("工作稿标题"),
-		"summary":      reqStr("工作稿摘要"),
-		"location":     reqStr("工作稿可选拍摄地点，未填写为空串"),
-		"status":       strEnum("图集发布状态", "draft", "published", "modified", "unpublished"),
-		"version":      optInt64("工作稿乐观锁版本"),
-		"item_count":   optInt("图片数量"),
-		"published_at": nullableStr("首次发布时间，RFC3339；从未发布为 null，撤回后保留"),
-		"created_at":   reqStr("创建时间，RFC3339"),
-		"updated_at":   reqStr("最近保存时间，RFC3339"),
+		"id":              reqStr("图集 UUID"),
+		"author_id":       reqStr("作者 UUID"),
+		"author_name":     reqStr("作者可读名（display_name 优先，缺省 username）"),
+		"slug":            nullableStr("首次发布后生成的稳定公开 slug；从未发布为 null，撤回后保留"),
+		"title":           reqStr("工作稿标题"),
+		"summary":         reqStr("工作稿摘要"),
+		"location":        reqStr("工作稿可选拍摄地点，未填写为空串"),
+		"status":          strEnum("图集发布状态", "draft", "published", "modified", "unpublished"),
+		"version":         optInt64("工作稿乐观锁版本"),
+		"item_count":      optInt("图片数量"),
+		"cover_thumbnail": optStr("工作稿首图缩略图；空册为空串，仅管理列表填充"),
+		"published_at":    nullableStr("首次发布时间，RFC3339；从未发布为 null，撤回后保留"),
+		"created_at":      reqStr("创建时间，RFC3339"),
+		"updated_at":      reqStr("最近保存时间，RFC3339"),
 	}
 	requiredSummary := []string{"id", "author_id", "author_name", "slug", "title", "summary", "location", "status", "version", "item_count", "published_at", "created_at", "updated_at"}
 	registerSchema(t, "GallerySummaryDTO", summaryFields, requiredSummary...)
@@ -83,6 +84,7 @@ func registerGalleryPaths(t *openapi3.T) {
 			pageParam(), limitParam(100),
 			queryStrParam("author", "精确匹配作者用户名，缺省返回全部作者"),
 			queryStrParam("status", "发布状态筛选：draft、published、modified 或 unpublished，缺省返回全部状态"),
+			queryStrParam("visibility", "可见性筛选：public（有公开版本：published、modified）或 private（没有公开版本：draft、unpublished），缺省不过滤"),
 		},
 		Responses: responses(200, dataArrayResponse("GallerySummaryDTO", "图集工作稿列表", 200, true), 401, errorResponse("未认证"), 403, errorResponse("缺少 gallery:view 权限")),
 	})
