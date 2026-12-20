@@ -119,8 +119,9 @@ vi.mock("@features/admin-layout/ui/PageShell", () => ({
 	),
 }));
 
+const denied = vi.hoisted(() => new Set<string>());
 vi.mock("@features/auth/hooks/usePermissions", () => ({
-	useHasPermission: () => true,
+	useHasPermission: (code: string) => !denied.has(code),
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -328,6 +329,54 @@ describe("NotesAdminListPage", () => {
 		expect(screen.queryByRole("menuitem", { name: /标为已解决/ })).toBeNull();
 		await user.click(screen.getByRole("menuitem", { name: /转成文章/ }));
 		expect(mockConvert).toHaveBeenCalledWith("i1", expect.anything());
+	});
+
+	it("转成文章只看接口要的查看手记与新建文章两项权限", async () => {
+		denied.add("note:manage");
+		setPaged([
+			summary({
+				id: "i1",
+				title: "点子",
+				journal: { type: "idea", project_id: null, pitfall: null },
+			}),
+		]);
+		const user = userEvent.setup();
+		render(<NotesAdminListPage />);
+		await user.click(screen.getByRole("button", { name: "更多操作：点子" }));
+		expect(
+			screen.getByRole("menuitem", { name: /转成文章/ }).getAttribute("aria-disabled"),
+		).not.toBe("true");
+		expect(screen.getByRole("menuitem", { name: /编辑/ }).getAttribute("aria-disabled")).toBe(
+			"true",
+		);
+		denied.clear();
+	});
+
+	it("切到仓库进展再切回来，搜索框里还是原来的词", () => {
+		setPaged([]);
+		mockJournalFeed.mockReturnValue({
+			entries: [],
+			progress: { state: "ready", reason: null, last_synced_at: null },
+			isLoading: false,
+			isError: false,
+			refetch: vi.fn(),
+			hasMore: false,
+			loadingMore: false,
+			loadMoreFailed: false,
+			loadMore: vi.fn(),
+		});
+		render(<NotesAdminListPage />);
+		const search = screen.getByRole("searchbox", { name: "搜索手记" });
+		fireEvent.change(search, { target: { value: "连接池" } });
+		fireEvent.keyDown(search, { key: "Enter" });
+		for (const name of ["仓库进展", /全部/]) {
+			const tab = screen.getByRole("tab", { name });
+			fireEvent.mouseDown(tab);
+			fireEvent.click(tab);
+		}
+		expect(
+			(screen.getByRole("searchbox", { name: "搜索手记" }) as HTMLInputElement).value,
+		).toBe("连接池");
 	});
 
 	it("无标题笔记行以 ID 前缀兜底显示", () => {

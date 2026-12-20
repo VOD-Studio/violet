@@ -254,7 +254,7 @@ export function NotesAdminListPage() {
 							) : null}
 							<DropdownMenuItem
 								onClick={() => handleConvert(row)}
-								disabled={!canManage || !canCreatePost || convert.isPending}
+								disabled={!canCreatePost || convert.isPending}
 							>
 								<FileText />
 								转成文章
@@ -311,7 +311,7 @@ export function NotesAdminListPage() {
 								<SearchInput
 									controlSize="sm"
 									aria-label="搜索手记"
-									defaultValue=""
+									defaultValue={keyword}
 									placeholder="搜索手记"
 									onSearch={(value) => {
 										setKeyword(value.trim());
