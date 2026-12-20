@@ -14,7 +14,7 @@ import (
 	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
-// 用量只统计公开内容：草稿、归档、回收站文章与草稿手记不计，同名话题推文单列且不影响闲置判定。
+// 用量只统计公开内容：草稿、归档、回收站文章与草稿手记不计，同名话题推文单列（被隐藏的不计）且不影响闲置判定。
 func TestTagRepositoryIntegration_Usage(t *testing.T) {
 	db := setupIntegrationDB(t)
 	ctx := context.Background()
@@ -40,10 +40,12 @@ func TestTagRepositoryIntegration_Usage(t *testing.T) {
 		{ID: uuid.New(), AuthorID: author.UUID(), Content: "#go 1", CreatedAt: at, UpdatedAt: at},
 		{ID: uuid.New(), AuthorID: author.UUID(), Content: "#go 2", CreatedAt: at, UpdatedAt: at},
 		{ID: uuid.New(), AuthorID: author.UUID(), Content: "#unused", CreatedAt: at, UpdatedAt: at},
+		{ID: uuid.New(), AuthorID: author.UUID(), Content: "#go 已隐藏", CreatedAt: at, UpdatedAt: at},
 	}
 	require.NoError(t, db.Create(&tweets).Error)
-	require.NoError(t, db.Exec(`INSERT INTO tweet_hashtags (tweet_id, tag) VALUES (?, 'go'), (?, 'go'), (?, 'unused')`,
-		tweets[0].ID, tweets[1].ID, tweets[2].ID).Error)
+	require.NoError(t, db.Exec(`UPDATE tweets SET hidden_at = ? WHERE id = ?`, at, tweets[3].ID).Error)
+	require.NoError(t, db.Exec(`INSERT INTO tweet_hashtags (tweet_id, tag) VALUES (?, 'go'), (?, 'go'), (?, 'unused'), (?, 'go')`,
+		tweets[0].ID, tweets[1].ID, tweets[2].ID, tweets[3].ID).Error)
 
 	repo := NewTagRepository(db)
 	page, err := repo.FindUsagePage(ctx, domaintag.UsageFilter{}, domainshared.PageQuery{Page: 1, Limit: 20})
@@ -57,7 +59,7 @@ func TestTagRepositoryIntegration_Usage(t *testing.T) {
 	goUsage := bySlug["go"]
 	assert.Equal(t, int64(3), goUsage.PostCount, "回收站文章不计")
 	assert.Zero(t, goUsage.NoteCount)
-	assert.Equal(t, int64(2), goUsage.TopicTweetCount)
+	assert.Equal(t, int64(2), goUsage.TopicTweetCount, "被隐藏的推文不计")
 	require.NotNil(t, goUsage.LastPublishedAt)
 	assert.True(t, goUsage.LastPublishedAt.Equal(time.Date(2025, 4, 5, 12, 0, 0, 0, time.UTC)))
 
@@ -103,5 +105,5 @@ func TestTagRepositoryIntegration_Usage(t *testing.T) {
 	assert.Zero(t, renamed.Items[0].TopicTweetCount)
 	var hashtagCount int64
 	require.NoError(t, db.Raw(`SELECT COUNT(*) FROM tweet_hashtags WHERE tag = 'go'`).Scan(&hashtagCount).Error)
-	assert.Equal(t, int64(2), hashtagCount, "改名不改写历史推文话题")
+	assert.Equal(t, int64(3), hashtagCount, "改名不改写历史推文话题")
 }
