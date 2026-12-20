@@ -20,6 +20,7 @@ import (
 	appsub "violet-api/internal/application/subscription"
 	domainshared "violet-api/internal/domain/shared"
 	domainsubscription "violet-api/internal/domain/subscription"
+	"violet-api/internal/middleware"
 )
 
 // stubSubRepo 手写 stub，实现 domainsubscription.SubscriptionRepository。
@@ -114,6 +115,59 @@ func TestList_OK_ReturnsItemsAndEchoesPaging(t *testing.T) {
 	assert.Nil(t, repo.findPageFilter.UserID, "admin List 不按用户过滤")
 	assert.Equal(t, 2, repo.findPageQuery.Page)
 	assert.Equal(t, 5, repo.findPageQuery.Limit)
+}
+
+type stubImportStats struct{}
+
+func (stubImportStats) ImportStats(_ context.Context, ids []domainshared.ID) (map[domainshared.ID]appsub.ImportStats, error) {
+	out := make(map[domainshared.ID]appsub.ImportStats, len(ids))
+	for _, id := range ids {
+		out[id] = appsub.ImportStats{Drafts: 1, LatestDraftID: "post-1", LatestDraftTitle: "草稿标题"}
+	}
+	return out, nil
+}
+
+type stubPerm struct{ granted map[string]bool }
+
+func (p stubPerm) HasPermission(role string, _ bool, codes ...string) bool {
+	for _, c := range codes {
+		if !p.granted[role+"|"+c] {
+			return false
+		}
+	}
+	return true
+}
+
+func TestList_LatestDraftNeedsPostView(t *testing.T) {
+	perm := stubPerm{granted: map[string]bool{"editor|post:view": true}}
+	list := func(role string) map[string]any {
+		repo := &stubSubRepo{subs: []*domainsubscription.Subscription{sampleSub("HN")}, total: 1}
+		svc := appsub.NewService(repo, nil, nil)
+		svc.SetImportStats(stubImportStats{})
+		h := NewHandler(svc).WithPermissions(perm)
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req = req.WithContext(context.WithValue(req.Context(), middleware.UserRoleKey, role))
+		w := httptest.NewRecorder()
+		h.List(w, req)
+		require.Equal(t, http.StatusOK, w.Code)
+		var body struct {
+			Data []struct {
+				Imports map[string]any `json:"imports"`
+			} `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+		require.Len(t, body.Data, 1)
+		return body.Data[0].Imports
+	}
+
+	withView := list("editor")
+	assert.Equal(t, "post-1", withView["latest_draft_id"])
+	assert.Equal(t, "草稿标题", withView["latest_draft_title"])
+
+	without := list("subscriber-admin")
+	assert.EqualValues(t, 1, without["drafts"], "计数照常返回")
+	assert.Equal(t, "", without["latest_draft_id"])
+	assert.Equal(t, "", without["latest_draft_title"])
 }
 
 func TestList_ClampsMissingPagingToDefaults(t *testing.T) {

@@ -25,10 +25,11 @@ type SubscriptionContainer struct {
 
 // NewSubscriptionContainer 装配订阅模块（领域 + 应用 + 抓取依赖 + admin handler）。
 // postSvc 供 FetchOne 抓正文建草稿（实现 PostImporter 端口）。可为 nil（仅 CRUD 场景）。
-func NewSubscriptionContainer(db *gorm.DB, postSvc *apppost.Service, bus appshared.EventBus, feedProxyURL string) *SubscriptionContainer {
+func NewSubscriptionContainer(db *gorm.DB, postSvc *apppost.Service, bus appshared.EventBus, feedProxyURL string, perm subscriptionhttp.PermissionChecker) *SubscriptionContainer {
 	subRepo := gormrepo.NewSubscriptionRepository(db)
 	entryRepo := gormrepo.NewSubscriptionEntryRepository(db)
 	svc := appsub.NewService(subRepo, nil, bus)
+	svc.SetImportStats(gormrepo.NewSubscriptionImportStats(db))
 	// 注入 FetchOne 依赖：post.Service 满足 PostImporter 端口（结构化类型）
 	if postSvc != nil {
 		svc.SetFetchDeps(entryRepo, postSvc, infrafeed.NewGoFeedParser(feedProxyURL))
@@ -36,6 +37,6 @@ func NewSubscriptionContainer(db *gorm.DB, postSvc *apppost.Service, bus appshar
 	return &SubscriptionContainer{
 		SubscriptionService:    svc,
 		SubscriptionRepository: subRepo,
-		SubscriptionHandler:    subscriptionhttp.NewHandler(svc),
+		SubscriptionHandler:    subscriptionhttp.NewHandler(svc).WithPermissions(perm),
 	}
 }

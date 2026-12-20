@@ -37,6 +37,8 @@ type ListFilter struct {
 	Status string
 	// FailingOnly 限制为连续失败次数大于零的订阅，包括因失败自动暂停的订阅。
 	FailingOnly bool
+	// HealthyOnly 限制为参与调度且没有连续失败的订阅（含尚未抓取过的）。
+	HealthyOnly bool
 	// UserID 只列该用户的订阅；nil = 全站（admin 视角）
 	UserID *shared.ID
 }
