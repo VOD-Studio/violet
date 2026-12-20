@@ -275,6 +275,10 @@ describe("NotesAdminListPage", () => {
 		expect(screen.getByText(/3 个提交/)).toBeTruthy();
 		expect(screen.queryByRole("combobox", { name: "状态筛选" })).toBeNull();
 		expect(mockJournalFeed).toHaveBeenCalledWith({ type: "progress" });
+		const tab = screen.getByRole("tab", { name: "仓库进展" });
+		const panel = screen.getByRole("tabpanel");
+		expect(tab.getAttribute("aria-controls")).toBe(panel.id);
+		expect(panel.textContent).toContain("补齐手记快记");
 	});
 
 	it("无标题笔记行以 ID 前缀兜底显示", () => {

@@ -24,6 +24,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 	Tabs,
+	TabsContent,
 	TabsCount,
 	TabsList,
 	TabsTrigger,
@@ -251,28 +252,28 @@ export function NotesAdminListPage() {
 
 	return (
 		<TooltipProvider>
-			<PageShell
-				title="手记"
-				description="快记一条，或打开完整编辑补标题、标签与踩坑细节"
-				action={
-					canManage ? (
-						<Button size="sm" variant="outline" onClick={openCreate}>
-							<Plus className="size-4" />
-							新建笔记
-						</Button>
-					) : null
-				}
-				sticky={
-					<div className="flex flex-wrap items-center gap-3 pt-1">
-						<Tabs
-							value={typeFilter}
-							onValueChange={(value) => {
-								setTypeFilter(value as TypeFilter);
-								setPage(1);
-							}}
-							className="min-w-0"
-						>
-							<TabsList aria-label="类型筛选" className="border-b-0">
+			<Tabs
+				value={typeFilter}
+				onValueChange={(value) => {
+					setTypeFilter(value as TypeFilter);
+					setPage(1);
+				}}
+				className="h-full min-w-0"
+			>
+				<PageShell
+					title="手记"
+					description="快记一条，或打开完整编辑补标题、标签与踩坑细节"
+					action={
+						canManage ? (
+							<Button size="sm" variant="outline" onClick={openCreate}>
+								<Plus className="size-4" />
+								新建笔记
+							</Button>
+						) : null
+					}
+					sticky={
+						<div className="flex flex-wrap items-center gap-3 pt-1">
+							<TabsList aria-label="类型筛选" className="min-w-0 border-b-0">
 								<TabsTrigger value="all">
 									全部
 									{counts ? <TabsCount>{counts.all}</TabsCount> : null}
@@ -287,63 +288,65 @@ export function NotesAdminListPage() {
 									仓库进展
 								</TabsTrigger>
 							</TabsList>
-						</Tabs>
-						{typeFilter !== "progress" && (
-							<Select
-								value={status}
-								onValueChange={(value) => {
-									setStatus(value);
-									setPage(1);
-								}}
-							>
-								<SelectTrigger className="h-9 w-36" aria-label="状态筛选">
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									{STATUS_FILTER_OPTIONS.map((option) => (
-										<SelectItem key={option.value} value={option.value}>
-											{option.label}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
+							{typeFilter !== "progress" && (
+								<Select
+									value={status}
+									onValueChange={(value) => {
+										setStatus(value);
+										setPage(1);
+									}}
+								>
+									<SelectTrigger className="h-9 w-36" aria-label="状态筛选">
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										{STATUS_FILTER_OPTIONS.map((option) => (
+											<SelectItem key={option.value} value={option.value}>
+												{option.label}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							)}
+						</div>
+					}
+				>
+					{canManage ? <NoteQuickCapture /> : null}
+					<TabsContent value={typeFilter} className="flex min-h-0 flex-1 flex-col">
+						{typeFilter === "progress" ? (
+							<NoteProgressList />
+						) : (
+							<DataTable<AdminNoteSummary>
+								data={data?.data ?? []}
+								columns={columns}
+								keyExtractor={(row) => row.id}
+								pagination={pagination}
+								loading={isLoading}
+								error={error}
+								onRetry={() => void refetch()}
+								storageKey="admin-notes"
+								caption="笔记管理列表"
+								emptyTitle="还没有笔记"
+								emptyDescription="在上方快记一条，或等 AI 会话沉淀进来"
+							/>
 						)}
-					</div>
-				}
-			>
-				{canManage ? <NoteQuickCapture /> : null}
-				{typeFilter === "progress" ? (
-					<NoteProgressList />
-				) : (
-					<DataTable<AdminNoteSummary>
-						data={data?.data ?? []}
-						columns={columns}
-						keyExtractor={(row) => row.id}
-						pagination={pagination}
-						loading={isLoading}
-						error={error}
-						onRetry={() => void refetch()}
-						storageKey="admin-notes"
-						caption="笔记管理列表"
-						emptyTitle="还没有笔记"
-						emptyDescription="在上方快记一条，或等 AI 会话沉淀进来"
+					</TabsContent>
+
+					{/* 新建与快速编辑侧滑抽屉 */}
+					<NoteSheet open={sheetOpen} onOpenChange={setSheetOpen} noteId={activeNoteId} />
+
+					{/* 列表行级直接删除二次确认 */}
+					<ConfirmDialog
+						open={deleteOpen}
+						onOpenChange={setDeleteOpen}
+						onConfirm={() => void handleConfirmDelete()}
+						title="删除笔记"
+						description={`确定要删除笔记「${deleting?.title || deleting?.id.slice(0, 8) || ""}」吗？此操作物理删除且不可恢复。`}
+						confirmLabel="删除"
+						loading={deleteNote.isPending}
 					/>
-				)}
-
-				{/* 新建与快速编辑侧滑抽屉 */}
-				<NoteSheet open={sheetOpen} onOpenChange={setSheetOpen} noteId={activeNoteId} />
-
-				{/* 列表行级直接删除二次确认 */}
-				<ConfirmDialog
-					open={deleteOpen}
-					onOpenChange={setDeleteOpen}
-					onConfirm={() => void handleConfirmDelete()}
-					title="删除笔记"
-					description={`确定要删除笔记「${deleting?.title || deleting?.id.slice(0, 8) || ""}」吗？此操作物理删除且不可恢复。`}
-					confirmLabel="删除"
-					loading={deleteNote.isPending}
-				/>
-			</PageShell>
+				</PageShell>
+			</Tabs>
 		</TooltipProvider>
 	);
 }
