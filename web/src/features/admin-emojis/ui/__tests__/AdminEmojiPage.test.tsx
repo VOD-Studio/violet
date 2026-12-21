@@ -124,7 +124,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("AdminEmojiPage", () => {
-	it("左栏按来源分组列包，右栏直接铺开当前包的表情", () => {
+	it("左栏按来源分组列包，右栏紧凑展示控制条与表情网格，顶部收口单搜索与同步入口", () => {
 		perms.codes = new Set(ALL);
 		render(<AdminEmojiPage />);
 
@@ -133,12 +133,12 @@ describe("AdminEmojiPage", () => {
 		const custom = screen.getByRole("region", { name: "本站上传" });
 		expect(within(custom).getByText("1 个 · 贴纸 · 已停用")).toBeTruthy();
 		expect(within(custom).getByText("1 个 · 颜文字")).toBeTruthy();
-		expect(screen.getByText("上次拉取成功")).toBeTruthy();
+		expect(screen.getByRole("button", { name: /B站表情同步/ })).toBeTruthy();
+		expect(screen.getAllByRole("searchbox")).toHaveLength(1);
 
 		const detail = screen.getByRole("region", { name: "小电视 详情" });
 		expect(within(detail).getByText("[tv_doge]")).toBeTruthy();
 		expect(within(detail).getByText("会员专属")).toBeTruthy();
-		// B站同步的包由同步维护，不提供上传
 		expect(within(detail).queryByRole("button", { name: "上传" })).toBeNull();
 		expect(screen.getByRole("tab", { name: /表情包\s*3/ })).toBeTruthy();
 	});
@@ -161,16 +161,16 @@ describe("AdminEmojiPage", () => {
 		expect(calls.size).toHaveBeenCalledWith({ id: 2, size: 1 }, expect.anything());
 	});
 
-	it("尺寸是两张带说明的选项卡，写明行内与单发的像素", () => {
+	it("尺寸采用紧凑分段单选并附像素提示，支持按需弹出效果预览", () => {
 		perms.codes = new Set(ALL);
 		render(<AdminEmojiPage />);
 		const detail = screen.getByRole("region", { name: "小电视 详情" });
 		const small = within(detail).getByRole("radio", { name: "小表情" });
+		const sticker = within(detail).getByRole("radio", { name: "贴纸" });
 		expect(small.getAttribute("aria-checked")).toBe("true");
-		expect(within(detail).getByText("行内 20px，跟着文字排；单独发送 40px")).toBeTruthy();
-		expect(
-			within(detail).getByText("单独发送 120px、不套气泡；夹在文字里缩到 28px"),
-		).toBeTruthy();
+		expect(small.getAttribute("title")).toContain("20px");
+		expect(sticker.getAttribute("title")).toContain("120px");
+		expect(within(detail).getByRole("button", { name: "预览" })).toBeTruthy();
 	});
 
 	it("切到还没读完的包时先用占位格撑住网格，不先显示空态", () => {
@@ -295,11 +295,11 @@ describe("AdminEmojiPage", () => {
 		).toBeTruthy();
 	});
 
-	it("只读权限看不到管理入口、同步卡和用户上传页签", () => {
+	it("只读权限看不到管理入口、同步按钮和用户上传页签", () => {
 		perms.codes = new Set(["emoji:view"]);
 		render(<AdminEmojiPage />);
 		expect(screen.queryByRole("tab")).toBeNull();
-		expect(screen.queryByText("B站表情同步")).toBeNull();
+		expect(screen.queryByRole("button", { name: /B站表情同步/ })).toBeNull();
 		expect(screen.queryByRole("button", { name: "新建表情包" })).toBeNull();
 		const detail = screen.getByRole("region", { name: "小电视 详情" });
 		expect(within(detail).getByRole("switch").hasAttribute("disabled")).toBe(true);
@@ -310,12 +310,10 @@ describe("AdminEmojiPage", () => {
 		perms.codes = new Set(ALL);
 		render(<AdminEmojiPage />);
 		fireEvent.click(screen.getByRole("button", { name: /小猫/ }));
-		const list = screen.getByRole("region", { name: "本站上传" }).closest(".space-y-4")
-			?.parentElement as HTMLElement;
-		expect(list.className).toContain("max-lg:hidden");
+		const aside = screen.getByRole("complementary", { name: "表情包分组" });
+		expect(aside.className).toContain("max-lg:hidden");
 		fireEvent.click(screen.getByRole("button", { name: "返回表情包" }));
-		expect(list.className).not.toContain("max-lg:hidden");
-		// 返回后仍选中刚才的包
+		expect(aside.className).not.toContain("max-lg:hidden");
 		expect(screen.getByRole("region", { name: "小猫 详情" })).toBeTruthy();
 	});
 });
