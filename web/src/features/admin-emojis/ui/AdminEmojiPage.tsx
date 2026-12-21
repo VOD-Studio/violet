@@ -10,6 +10,7 @@ import {
 	Skeleton,
 	Tabs,
 	TabsContent,
+	TabsCount,
 	TabsList,
 	TabsTrigger,
 } from "@violet/ui";
@@ -180,7 +181,10 @@ export function AdminEmojiPage() {
 					className="min-h-0 flex-1"
 				>
 					<TabsList>
-						<TabsTrigger value="packs">表情包 {groups.length}</TabsTrigger>
+						<TabsTrigger value="packs">
+							表情包
+							<TabsCount>{groups.length}</TabsCount>
+						</TabsTrigger>
 						<TabsTrigger value="custom">用户上传</TabsTrigger>
 					</TabsList>
 					<TabsContent value="packs" className="flex min-h-0 flex-1 flex-col gap-4">

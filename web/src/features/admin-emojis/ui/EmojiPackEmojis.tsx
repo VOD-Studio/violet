@@ -6,15 +6,18 @@ import {
 } from "@features/admin-emojis/api/mutations";
 import { useGroupEmojisAdmin } from "@features/admin-emojis/api/queries";
 import type { CreateEmojiRequest, UpdateEmojiRequest } from "@features/admin-emojis/model/types";
-import { Button, ConfirmDialog, iconProps } from "@violet/ui";
+import { Button, ConfirmDialog, iconProps, Pagination } from "@violet/ui";
+import { cn } from "cn";
 
 import { Upload } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { EmojiCardSkeleton } from "./EmojiCard";
 import { EmojiEditDialog } from "./EmojiEditDialog";
-import { EmojiList } from "./EmojiList";
+import { EmojiList, GRID_CLASS, PAGE_SIZE } from "./EmojiList";
 import { EmojiToolbar } from "./EmojiToolbar";
 import { EmojiUploader } from "./EmojiUploader";
+import { emojiMatches } from "./emoji-pack";
 
 /** 内层弹窗类型：edit/delete 同一时刻仅一个 open */
 type InnerDialog = "edit" | "delete" | null;
@@ -45,7 +48,7 @@ export function EmojiPackEmojis({
 	const groupId = group.id;
 	// 组内新建表情默认继承分组的 size（1=小 2=大）
 	const groupSize = group.meta?.size;
-	const { data: emojis = [] } = useGroupEmojisAdmin(groupId);
+	const { data: emojis = [], isPending: loadingEmojis } = useGroupEmojisAdmin(groupId);
 	const createEmoji = useCreateEmoji();
 	const updateEmoji = useUpdateEmoji();
 	const deleteEmoji = useDeleteEmoji();
@@ -55,6 +58,17 @@ export function EmojiPackEmojis({
 	const [localQuery, setLocalQuery] = useState("");
 	const [currentPage, setCurrentPage] = useState(1);
 	const query = localQuery || searchQuery;
+	// 读取中先按分组里已知的表情数、套上搜索词占位（含分页条），读完时网格高度不变；
+	// 已知是空包时不占位，直接显示空态。
+	const matchedCount = useMemo(() => {
+		if (!group.emojis) return 20;
+		const q = query.trim().toLowerCase();
+		return q
+			? group.emojis.filter((emoji) => emojiMatches(emoji, q)).length
+			: group.emojis.length;
+	}, [group.emojis, query]);
+	const placeholderCount = Math.min(matchedCount, PAGE_SIZE);
+	const placeholderPages = Math.ceil(matchedCount / PAGE_SIZE);
 	// 顶部搜索词变化时回到第一页，免得按旧页码切片出空列表
 	const [lastSearchQuery, setLastSearchQuery] = useState(searchQuery);
 	if (lastSearchQuery !== searchQuery) {
@@ -215,7 +229,9 @@ export function EmojiPackEmojis({
 		<section aria-label={`${group.name} 的表情`} className="space-y-3">
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<p className="text-sm">
-					<span className="font-medium">{emojis.length} 个表情</span>
+					<span className="font-medium">
+						{loadingEmojis ? (group.emojis?.length ?? 0) : emojis.length} 个表情
+					</span>
 					<span className="ml-2 text-xs text-muted-foreground">{gridNote}</span>
 				</p>
 				{canUpload && !isTextGroup ? (
@@ -254,20 +270,45 @@ export function EmojiPackEmojis({
 				/>
 			) : null}
 
-			<EmojiList
-				emojis={emojis}
-				searchQuery={query}
-				currentPage={currentPage}
-				onPageChange={setCurrentPage}
-				isSelectMode={isSelectMode}
-				selectedIds={selectedIds}
-				onToggleSelect={toggleSelect}
-				onToggleSelectAll={toggleSelectAll}
-				onEdit={canEdit ? startEdit : undefined}
-				onDelete={canDelete ? handleDelete : undefined}
-				density={isTextGroup ? "text" : groupSize === 2 ? "large" : "small"}
-				emptyHint={canUpload && !isTextGroup ? "点上方「上传」添加表情" : undefined}
-			/>
+			{loadingEmojis && placeholderCount > 0 ? (
+				// 切换表情包时先占住网格的高度，避免内容先塌成空态再撑开导致整页跳动
+				<div
+					role="status"
+					aria-label="正在读取表情"
+					className={cn(
+						"grid gap-3",
+						GRID_CLASS[isTextGroup ? "text" : groupSize === 2 ? "large" : "small"],
+					)}
+				>
+					{Array.from({ length: placeholderCount }, (_, i) => (
+						<EmojiCardSkeleton key={i} />
+					))}
+					{placeholderPages > 1 ? (
+						<div className="invisible col-span-full mt-1" aria-hidden="true">
+							<Pagination
+								page={1}
+								totalPages={placeholderPages}
+								onPageChange={() => {}}
+							/>
+						</div>
+					) : null}
+				</div>
+			) : (
+				<EmojiList
+					emojis={emojis}
+					searchQuery={query}
+					currentPage={currentPage}
+					onPageChange={setCurrentPage}
+					isSelectMode={isSelectMode}
+					selectedIds={selectedIds}
+					onToggleSelect={toggleSelect}
+					onToggleSelectAll={toggleSelectAll}
+					onEdit={canEdit ? startEdit : undefined}
+					onDelete={canDelete ? handleDelete : undefined}
+					density={isTextGroup ? "text" : groupSize === 2 ? "large" : "small"}
+					emptyHint={canUpload && !isTextGroup ? "点上方「上传」添加表情" : undefined}
+				/>
+			)}
 
 			<EmojiEditDialog
 				open={innerDialog === "edit"}

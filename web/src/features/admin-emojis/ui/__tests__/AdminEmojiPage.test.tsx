@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const perms = vi.hoisted(() => ({ codes: new Set<string>() }));
 const calls = vi.hoisted(() => ({ update: vi.fn(), size: vi.fn() }));
-const data = vi.hoisted(() => ({ groups: [] as EmojiGroup[] }));
+const data = vi.hoisted(() => ({ groups: [] as EmojiGroup[], pendingGroupId: 0 }));
 
 vi.mock("@features/auth/hooks/usePermissions", () => ({
 	useHasPermission: (code: string) => perms.codes.has(code),
@@ -38,9 +38,10 @@ vi.mock("../../api/queries", () => ({
 		error: null,
 		refetch: vi.fn(),
 	}),
-	useGroupEmojisAdmin: (id: number) => ({
-		data: data.groups.find((g) => g.id === id)?.emojis ?? [],
-	}),
+	useGroupEmojisAdmin: (id: number) =>
+		id === data.pendingGroupId
+			? { data: undefined, isPending: true }
+			: { data: data.groups.find((g) => g.id === id)?.emojis ?? [], isPending: false },
 	useRefetchStatus: () => ({
 		data: {
 			state: "done",
@@ -117,6 +118,7 @@ const ALL = [
 beforeEach(() => {
 	data.groups = groups;
 	calls.update.mockReset();
+	data.pendingGroupId = 0;
 	calls.size.mockReset();
 });
 afterEach(cleanup);
@@ -138,7 +140,7 @@ describe("AdminEmojiPage", () => {
 		expect(within(detail).getByText("会员专属")).toBeTruthy();
 		// B站同步的包由同步维护，不提供上传
 		expect(within(detail).queryByRole("button", { name: "上传" })).toBeNull();
-		expect(screen.getByRole("tab", { name: "表情包 3" })).toBeTruthy();
+		expect(screen.getByRole("tab", { name: /表情包\s*3/ })).toBeTruthy();
 	});
 
 	it("切换到停用的包可以启用，切换尺寸走整包接口", () => {
@@ -157,6 +159,64 @@ describe("AdminEmojiPage", () => {
 
 		fireEvent.click(within(detail).getByRole("radio", { name: "小表情" }));
 		expect(calls.size).toHaveBeenCalledWith({ id: 2, size: 1 }, expect.anything());
+	});
+
+	it("尺寸是两张带说明的选项卡，写明行内与单发的像素", () => {
+		perms.codes = new Set(ALL);
+		render(<AdminEmojiPage />);
+		const detail = screen.getByRole("region", { name: "小电视 详情" });
+		const small = within(detail).getByRole("radio", { name: "小表情" });
+		expect(small.getAttribute("aria-checked")).toBe("true");
+		expect(within(detail).getByText("行内 20px，跟着文字排；单独发送 40px")).toBeTruthy();
+		expect(
+			within(detail).getByText("单独发送 120px、不套气泡；夹在文字里缩到 28px"),
+		).toBeTruthy();
+	});
+
+	it("切到还没读完的包时先用占位格撑住网格，不先显示空态", () => {
+		perms.codes = new Set(ALL);
+		data.pendingGroupId = 2;
+		render(<AdminEmojiPage />);
+		fireEvent.click(screen.getByRole("button", { name: /小猫/ }));
+		const detail = screen.getByRole("region", { name: "小猫 详情" });
+		expect(within(detail).getByRole("status", { name: "正在读取表情" })).toBeTruthy();
+		expect(within(detail).queryByText(/点上方「上传」添加表情/)).toBeNull();
+	});
+
+	it("占位格按搜索后的结果数铺，已知是空包时直接显示空态", () => {
+		perms.codes = new Set(ALL);
+		data.pendingGroupId = 1;
+		render(<AdminEmojiPage />);
+		const detail = screen.getByRole("region", { name: "小电视 详情" });
+		expect(within(detail).getByRole("status", { name: "正在读取表情" }).children).toHaveLength(
+			2,
+		);
+		fireEvent.change(screen.getByLabelText("按名字找表情"), { target: { value: "tv_vip" } });
+		const narrowed = screen.getByRole("region", { name: "小电视 详情" });
+		expect(
+			within(narrowed).getByRole("status", { name: "正在读取表情" }).children,
+		).toHaveLength(1);
+
+		cleanup();
+		data.groups = [{ ...groups[1], emojis: [] }];
+		data.pendingGroupId = 2;
+		render(<AdminEmojiPage />);
+		const empty = screen.getByRole("region", { name: "小猫 详情" });
+		expect(within(empty).queryByRole("status", { name: "正在读取表情" })).toBeNull();
+		expect(within(empty).getByText("暂无表情")).toBeTruthy();
+	});
+
+	it("尺寸单选组只占一个 Tab 位，方向键切到下一档", () => {
+		perms.codes = new Set(ALL);
+		render(<AdminEmojiPage />);
+		const detail = screen.getByRole("region", { name: "小电视 详情" });
+		const small = within(detail).getByRole("radio", { name: "小表情" });
+		const sticker = within(detail).getByRole("radio", { name: "贴纸" });
+		expect(small.tabIndex).toBe(0);
+		expect(sticker.tabIndex).toBe(-1);
+		fireEvent.keyDown(small, { key: "ArrowRight" });
+		expect(document.activeElement).toBe(sticker);
+		expect(calls.size).toHaveBeenCalledWith({ id: 1, size: 2 }, expect.anything());
 	});
 
 	it("颜文字没有尺寸档位", () => {
