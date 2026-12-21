@@ -112,7 +112,7 @@ function SectionItem({
 						{section.id}
 					</span>
 					{section.id === "changelog" && !releasesRepoConfigured && (
-						<p className="mt-0.5 text-xs text-amber-600 dark:text-amber-400">
+						<p className="mt-0.5 text-xs text-warning">
 							需先在「GitHub 同步」里填更新日志仓库
 						</p>
 					)}
