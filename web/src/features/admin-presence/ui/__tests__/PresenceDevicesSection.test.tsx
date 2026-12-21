@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AdminPresenceDevice } from "../../model/types";
-import { PresenceDevicesCard } from "../PresenceDevicesCard";
+import { PresenceDevicesSection } from "../PresenceDevicesSection";
 
 let devices: AdminPresenceDevice[] = [];
 let canManage = true;
@@ -36,7 +36,7 @@ const online: AdminPresenceDevice = {
 	},
 };
 
-describe("PresenceDevicesCard", () => {
+describe("PresenceDevicesSection", () => {
 	afterEach(cleanup);
 
 	it("在线设备列出各来源摘要，离线设备显示签发日期", () => {
@@ -53,7 +53,7 @@ describe("PresenceDevicesCard", () => {
 				sources: null,
 			},
 		];
-		render(<PresenceDevicesCard onIssue={vi.fn()} />);
+		render(<PresenceDevicesSection onIssue={vi.fn()} />);
 		expect(screen.getByText("已暂停：晴天 — 周杰伦")).toBeTruthy();
 		expect(screen.getByText("正在使用 Code")).toBeTruthy();
 		expect(screen.getByText("在线")).toBeTruthy();
@@ -65,7 +65,7 @@ describe("PresenceDevicesCard", () => {
 	it("只读权限不显示签发与撤销", () => {
 		canManage = false;
 		devices = [online];
-		render(<PresenceDevicesCard onIssue={vi.fn()} />);
+		render(<PresenceDevicesSection onIssue={vi.fn()} />);
 		expect(screen.queryByRole("button", { name: "签发凭证" })).toBeNull();
 		expect(screen.queryByRole("button", { name: "撤销" })).toBeNull();
 	});
@@ -73,7 +73,7 @@ describe("PresenceDevicesCard", () => {
 	it("没有设备时给出下一步提示", () => {
 		canManage = true;
 		devices = [];
-		render(<PresenceDevicesCard onIssue={vi.fn()} />);
+		render(<PresenceDevicesSection onIssue={vi.fn()} />);
 		expect(screen.getByText(/还没有设备/)).toBeTruthy();
 	});
 });

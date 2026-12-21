@@ -55,7 +55,7 @@ describe("AdminDrawPage", () => {
 	it("选玩法卡片会保存，翻牌模式在名单下显示签文并带焦点签", () => {
 		render(<AdminDrawPage />);
 
-		const modes = screen.getByRole("radiogroup", { name: "抽签模式" });
+		const modes = screen.getByRole("group", { name: "抽签模式" });
 		fireEvent.click(within(modes).getByRole("radio", { name: /翻牌抽签/ }));
 
 		expect(loadDrawSettings().mode).toBe("flip");
@@ -84,7 +84,7 @@ describe("AdminDrawPage", () => {
 
 		expect(loadDrawSettings().participants).toHaveLength(4);
 		expect(screen.getAllByRole("textbox", { name: /^成员 / })).toHaveLength(4);
-		expect(screen.getByRole("status", { name: "参与人数" }).textContent).toContain("4");
+		expect(screen.getByRole("spinbutton", { name: "参与人数" })).toHaveProperty("value", "4");
 	});
 
 	it("开启必中规则后按玩法显示字段，指定轮次时出现轮次步进器", () => {
@@ -96,11 +96,13 @@ describe("AdminDrawPage", () => {
 		expect(screen.getByText("必中的人")).toBeTruthy();
 
 		fireEvent.click(screen.getByRole("radio", { name: "指定轮次" }));
-		fireEvent.click(screen.getByRole("button", { name: "增加第几轮" }));
+		const round = screen.getByRole("spinbutton", { name: "第几轮" });
+		fireEvent.change(round, { target: { value: "2" } });
+		fireEvent.blur(round);
 		expect(loadDrawSettings().rig.singleTriggerRound).toBe(2);
 
 		fireEvent.click(
-			within(screen.getByRole("radiogroup", { name: "抽签模式" })).getByRole("radio", {
+			within(screen.getByRole("group", { name: "抽签模式" })).getByRole("radio", {
 				name: /互抽配对/,
 			}),
 		);
@@ -115,5 +117,17 @@ describe("AdminDrawPage", () => {
 		fireEvent.click(screen.getByRole("button", { name: /确认选择/ }));
 
 		expect(loadDrawSettings().customArtworks).toEqual(["/m/b.mp4", "/m/c.webp"]);
+	});
+
+	it("清空人数再失焦时恢复原来的人数", () => {
+		render(<AdminDrawPage />);
+		const count = screen.getByRole("spinbutton", { name: "参与人数" });
+		const before = (count as HTMLInputElement).value;
+		fireEvent.change(count, { target: { value: "" } });
+		fireEvent.blur(count);
+		expect(
+			(screen.getByRole("spinbutton", { name: "参与人数" }) as HTMLInputElement).value,
+		).toBe(before);
+		expect(String(loadDrawSettings().participants.length)).toBe(before);
 	});
 });

@@ -85,6 +85,15 @@
 		line-height: 1.6;
 	}
 
+	/* 标签下的固定说明：在 .v-field__label 里，不继承标签的字重与横排行高 */
+	.v-field__label-description {
+		margin: 0.125rem 0 0;
+		color: var(--muted-foreground);
+		font-size: 0.8125rem;
+		font-weight: 400;
+		line-height: 1.6;
+	}
+
 	.v-field__control {
 		min-inline-size: 0;
 	}
@@ -143,7 +152,7 @@
 	@container (min-width: 36rem) {
 		.v-field--horizontal > .v-field__layout {
 			display: grid;
-			grid-template-columns: 160px minmax(0, 420px);
+			grid-template-columns: var(--v-field-label-width, 160px) minmax(0, 420px);
 			gap: 20px 24px;
 			align-items: start;
 		}

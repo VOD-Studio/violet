@@ -1,12 +1,8 @@
 import { useGithubSettings, useUpdateGithub } from "@features/admin-settings/api/queries";
 import type { GithubSettingsDTO } from "@features/admin-settings/model/types";
 import { SettingsSubPage } from "@features/admin-settings/ui/SettingsSubPage";
-import {
-	CredentialField,
-	Field,
-	SettingsSection,
-} from "@features/admin-settings/ui/settings-fields";
 import { useSettingsForm } from "@features/admin-settings/ui/use-settings-form";
+import { CredentialField, Field, SettingsSection } from "@shared/ui/settings-form";
 import { createFileRoute } from "@tanstack/react-router";
 import { Input } from "@violet/ui";
 import { Controller } from "react-hook-form";
@@ -52,23 +48,27 @@ function GithubSettingsPage() {
 			dirtyCount={dirtyCount}
 			onDiscard={discard}
 		>
-			<SettingsSection title="账号与仓库">
-				<Field label="GitHub 用户名">
-					<Input {...register("github_username")} />
+			<SettingsSection title="账号">
+				<Field label="GitHub 用户名" description="读取公开活动用">
+					<Input
+						{...register("github_username")}
+						leading="github.com/"
+						className="font-mono"
+					/>
 				</Field>
 				<Controller
 					control={control}
 					name="clear_github_token"
 					render={({ field }) => (
 						<CredentialField
-							label="GitHub Token"
+							label="Token"
 							configured={query.data?.github_token_set ?? false}
-							hint="用于拉取公开仓库进展与更新日志，保存后下一次同步生效。"
+							description="只读权限即可；保存后下一次同步生效"
 							input={
 								<Input
 									type="password"
+									passwordToggle
 									autoComplete="new-password"
-									placeholder="输入新的 Token 以替换"
 									{...register("github_token")}
 								/>
 							}
@@ -76,13 +76,16 @@ function GithubSettingsPage() {
 						/>
 					)}
 				/>
+			</SettingsSection>
+			<SettingsSection title="更新日志">
 				<Field
 					label="更新日志仓库"
-					hint="仓库名（如 violet，owner 取上方用户名）或完整 owner/repo（如 VOD-Studio/violet）"
+					description="前台「更新日志」读这个仓库的 Release；只写仓库名时 owner 取上面的用户名"
 				>
 					<Input
 						{...register("releases_repo")}
-						placeholder="如 violet 或 VOD-Studio/violet"
+						placeholder="violet 或 VOD-Studio/violet"
+						className="font-mono"
 					/>
 				</Field>
 			</SettingsSection>

@@ -2,13 +2,22 @@ import { updateCodeRunnerPolicy } from "@entities/runtime-policy/api/client";
 import { useCodeRunnerPolicy } from "@entities/runtime-policy/api/queries";
 import { useRuntimePolicyForm } from "@features/admin-settings/hooks/use-runtime-policy-form";
 import { changedPolicyFields } from "@features/admin-settings/lib/runtime-policy-changes";
-import { RuntimePolicyPage } from "@features/admin-settings/ui/RuntimePolicyPage";
+import { PolicyAdvanced, RuntimePolicyPage } from "@features/admin-settings/ui/RuntimePolicyPage";
 import {
 	PolicyField,
 	PolicyNumber,
 	PolicySwitch,
 } from "@features/admin-settings/ui/runtime-policy-fields";
-import { Checkbox } from "@violet/ui";
+import { SettingsSection } from "@shared/ui/settings-form";
+import { ToggleGroup, ToggleGroupItem } from "@violet/ui";
+
+const LANGUAGES: readonly (readonly [string, string])[] = [
+	["python", "Python"],
+	["node", "JavaScript"],
+	["go", "Go"],
+	["rust", "Rust"],
+	["bun", "Bun"],
+];
 
 export function CodeRunnerPolicyPage() {
 	const form = useRuntimePolicyForm(
@@ -21,21 +30,46 @@ export function CodeRunnerPolicyPage() {
 		<RuntimePolicyPage title="代码运行" form={form}>
 			{draft && (
 				<>
-					<PolicySwitch
-						name="enabled"
-						label="启用运行器"
-						help="关闭后拒绝两条执行入口的新任务，不取消已有任务。保存成功不代表 Docker 或 Redis 可用。"
-						value={draft.enabled}
-						onChange={(enabled) => form.change({ ...draft, enabled })}
-					/>
-					<PolicySwitch
-						name="allow_network"
-						label="允许联网"
-						help="仍须作者声明、语言许可和全局开关同时允许，才会开放网络。"
-						value={draft.allow_network}
-						onChange={(allow_network) => form.change({ ...draft, allow_network })}
-					/>
-					<div className="grid gap-6 md:grid-cols-2">
+					<SettingsSection title="开关">
+						<PolicySwitch
+							name="enabled"
+							label="允许运行代码"
+							help="关闭后拒绝两条执行入口的新任务，不取消已有任务。保存成功不代表 Docker 或 Redis 可用。"
+							value={draft.enabled}
+							onChange={(enabled) => form.change({ ...draft, enabled })}
+						/>
+						<PolicySwitch
+							name="allow_network"
+							label="允许联网"
+							help="仍须作者声明、语言许可和全局开关同时允许，才会开放网络。"
+							value={draft.allow_network}
+							onChange={(allow_network) => form.change({ ...draft, allow_network })}
+						/>
+						<PolicyField
+							name="languages"
+							label="可运行的语言"
+							help="一个都不选就是全部禁止；编辑器、阅读器和后端执行入口都按这份名单"
+						>
+							{(_id, state) => (
+								<ToggleGroup
+									type="multiple"
+									aria-label="可运行的语言"
+									disabled={state.disabled}
+									value={draft.languages ?? []}
+									onValueChange={(languages) =>
+										form.change({ ...draft, languages })
+									}
+								>
+									{LANGUAGES.map(([value, label]) => (
+										<ToggleGroupItem key={value} value={value}>
+											{label}
+										</ToggleGroupItem>
+									))}
+								</ToggleGroup>
+							)}
+						</PolicyField>
+					</SettingsSection>
+					<SettingsSection title="资源上限" note="每个任务">
 						<PolicyNumber
 							name="max_cpu_cores"
 							label="CPU 上限（核）"
@@ -66,26 +100,6 @@ export function CodeRunnerPolicyPage() {
 							}
 						/>
 						<PolicyNumber
-							name="max_output_bytes"
-							label="输出上限（字节）"
-							help="任务输出大小上限，最多 16 MiB。"
-							max={16777216}
-							value={draft.max_output_bytes}
-							onChange={(max_output_bytes) =>
-								form.change({ ...draft, max_output_bytes })
-							}
-						/>
-						<PolicyNumber
-							name="max_source_bytes"
-							label="源码上限（字节）"
-							help="执行提交允许的源码大小，最多 4 MiB。"
-							max={4194304}
-							value={draft.max_source_bytes}
-							onChange={(max_source_bytes) =>
-								form.change({ ...draft, max_source_bytes })
-							}
-						/>
-						<PolicyNumber
 							name="max_concurrent"
 							label="执行并发数（个）"
 							help="范围 1–32。降低并发不会终止已有任务，后续名额按新上限分配；管理员同样受请求限流。"
@@ -103,6 +117,30 @@ export function CodeRunnerPolicyPage() {
 								form.change({ ...draft, queue_timeout_secs })
 							}
 						/>
+					</SettingsSection>
+					<PolicyAdvanced note="输出、源码上限与运行记录保留期">
+						<PolicyNumber
+							name="max_output_bytes"
+							byteUnit="KB"
+							label="输出上限（字节）"
+							help="任务输出大小上限，最多 16 MiB。"
+							max={16777216}
+							value={draft.max_output_bytes}
+							onChange={(max_output_bytes) =>
+								form.change({ ...draft, max_output_bytes })
+							}
+						/>
+						<PolicyNumber
+							name="max_source_bytes"
+							byteUnit="KB"
+							label="源码上限（字节）"
+							help="执行提交允许的源码大小，最多 4 MiB。"
+							max={4194304}
+							value={draft.max_source_bytes}
+							onChange={(max_source_bytes) =>
+								form.change({ ...draft, max_source_bytes })
+							}
+						/>
 						<PolicyNumber
 							name="task_ttl_secs"
 							label="任务保留期（秒）"
@@ -111,47 +149,7 @@ export function CodeRunnerPolicyPage() {
 							value={draft.task_ttl_secs}
 							onChange={(task_ttl_secs) => form.change({ ...draft, task_ttl_secs })}
 						/>
-					</div>
-					<PolicyField
-						name="languages"
-						label="允许执行的语言"
-						help="未选中任何语言表示禁止所有语言执行。编辑器、阅读器和后端执行入口共同遵守此白名单。"
-					>
-						{(id, state) => (
-							<div
-								id={id}
-								role="group"
-								aria-label="允许执行的语言"
-								className="flex flex-wrap gap-4"
-							>
-								{["python", "node", "go", "rust", "bun"].map((language) => (
-									<label
-										key={language}
-										htmlFor={`${id}-${language}`}
-										className="flex items-center gap-2 text-sm"
-									>
-										<Checkbox
-											id={`${id}-${language}`}
-											aria-label={language}
-											disabled={state.disabled}
-											checked={(draft.languages ?? []).includes(language)}
-											onCheckedChange={(checked) =>
-												form.change({
-													...draft,
-													languages: checked
-														? [...(draft.languages ?? []), language]
-														: (draft.languages ?? []).filter(
-																(item) => item !== language,
-															),
-												})
-											}
-										/>
-										{language}
-									</label>
-								))}
-							</div>
-						)}
-					</PolicyField>
+					</PolicyAdvanced>
 				</>
 			)}
 		</RuntimePolicyPage>

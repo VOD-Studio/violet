@@ -1,5 +1,6 @@
 import { formatDate, formatRelativeTime } from "@shared/lib/date";
-import { Badge, Button, Card, ConfirmDialog, iconProps } from "@violet/ui";
+import { SettingsSection } from "@shared/ui/settings-form";
+import { Badge, Button, ConfirmDialog, iconProps } from "@violet/ui";
 import { Laptop, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,7 +12,7 @@ import type { AdminPresenceDevice } from "../model/types";
 /**
  * 设备列表：连接状态、当前上报的来源摘要与撤销操作。
  */
-export function PresenceDevicesCard({ onIssue }: { onIssue: () => void }) {
+export function PresenceDevicesSection({ onIssue }: { onIssue: () => void }) {
 	const canManage = useHasPermission("presence:manage");
 	const { data: devices, isLoading, isError } = usePresenceDevices();
 	const revoke = useRevokePresenceDevice();
@@ -30,17 +31,7 @@ export function PresenceDevicesCard({ onIssue }: { onIssue: () => void }) {
 	};
 
 	return (
-		<Card className="gap-0 rounded-2xl p-5 shadow-[0_4px_24px_rgba(0,0,0,0.05)]">
-			<div className="flex items-center justify-between gap-4 border-b border-border/60 pb-3">
-				<h3 className="text-base font-medium">设备</h3>
-				{canManage ? (
-					<Button size="sm" onClick={onIssue}>
-						<Plus {...iconProps(14)} />
-						签发凭证
-					</Button>
-				) : null}
-			</div>
-
+		<SettingsSection title="设备" note="每台设备一份凭证，可单独撤销">
 			{isLoading ? (
 				<p className="py-8 text-center text-sm text-muted-foreground">正在加载设备…</p>
 			) : isError ? (
@@ -52,7 +43,7 @@ export function PresenceDevicesCard({ onIssue }: { onIssue: () => void }) {
 					还没有设备。签发一个凭证，再在 Nowbeam 里添加接收端。
 				</p>
 			) : (
-				<ul className="divide-y divide-border/60">
+				<ul className="divide-y divide-edge-hairline">
 					{devices.map((device) => {
 						const lines = device.sources ? summarizeSources(device.sources) : [];
 						return (
@@ -110,6 +101,15 @@ export function PresenceDevicesCard({ onIssue }: { onIssue: () => void }) {
 				</ul>
 			)}
 
+			{canManage ? (
+				<div className="pt-3">
+					<Button size="sm" onClick={onIssue}>
+						<Plus {...iconProps(14)} />
+						签发设备凭证
+					</Button>
+				</div>
+			) : null}
+
 			<ConfirmDialog
 				open={revokeOpen}
 				onOpenChange={setRevokeOpen}
@@ -119,6 +119,6 @@ export function PresenceDevicesCard({ onIssue }: { onIssue: () => void }) {
 				loading={revoke.isPending}
 				onConfirm={confirmRevoke}
 			/>
-		</Card>
+		</SettingsSection>
 	);
 }

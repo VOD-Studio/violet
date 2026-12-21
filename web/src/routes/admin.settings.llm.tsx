@@ -1,14 +1,10 @@
 import { useLlmSettings, useUpdateLlm } from "@features/admin-settings/api/queries";
 import type { LlmSettingsDTO } from "@features/admin-settings/model/types";
 import { SettingsSubPage } from "@features/admin-settings/ui/SettingsSubPage";
-import {
-	CredentialField,
-	Field,
-	SettingsSection,
-} from "@features/admin-settings/ui/settings-fields";
 import { useSettingsForm } from "@features/admin-settings/ui/use-settings-form";
+import { CredentialField, Field, SettingsSection } from "@shared/ui/settings-form";
 import { createFileRoute } from "@tanstack/react-router";
-import { Input } from "@violet/ui";
+import { Alert, Input, Segmented } from "@violet/ui";
 import { Controller } from "react-hook-form";
 
 /** LLM 配置子页表单值（仅本页字段） */
@@ -48,35 +44,74 @@ function LlmSettingsPage() {
 	return (
 		<SettingsSubPage
 			title="AI 模型"
-			description="文章摘要、图片替代文字与聊天 Bot 共用这一套模型。"
+			description="文章摘要、图片替代文字、导入链接时的公式还原与聊天 Bot 共用这一套模型。"
 			isLoading={isLoading}
 			isPending={isPending}
 			onSubmit={onSubmit}
 			dirtyCount={dirtyCount}
 			onDiscard={discard}
 		>
+			{!configured ? (
+				<Alert
+					tone="info"
+					compact
+					title="还没有配置 API Key，摘要、替代文字与聊天 Bot 目前用不了。"
+				/>
+			) : null}
 			<SettingsSection title="模型">
-				<p className="text-xs text-muted-foreground">
-					配置 OpenAI 协议兼容端点（OpenAI / DeepSeek / Moonshot / 通义 / 智谱 / Ollama /
-					vLLM），用于「导入链接」时的 AI 公式还原等功能。保存后下一次调用生效。
-				</p>
-				{!configured ? (
-					<p role="status" className="text-xs text-muted-foreground">
-						还没有配置 API Key，AI 能力目前不可用。
-					</p>
-				) : null}
+				<Field label="协议" description="目前只支持 OpenAI 兼容的接口">
+					<Controller
+						control={control}
+						name="llm_protocol"
+						render={({ field }) => (
+							<Segmented
+								aria-label="协议"
+								value={field.value || "openai"}
+								onValueChange={field.onChange}
+								segments={[
+									{ value: "openai", label: "OpenAI 兼容" },
+									{
+										value: "anthropic",
+										label: "Anthropic",
+										disabled: true,
+										title: "暂不支持",
+									},
+								]}
+							/>
+						)}
+					/>
+				</Field>
+				<Field
+					label="API Base URL"
+					description="OpenAI、DeepSeek、通义、智谱、Ollama 等兼容端点；用官方接口时留空"
+				>
+					<Input
+						{...register("llm_api_url")}
+						placeholder="https://api.openai.com/v1"
+						className="font-mono"
+					/>
+				</Field>
+				<Field label="模型名">
+					<Input
+						{...register("llm_model")}
+						placeholder="gpt-4o-mini"
+						className="font-mono"
+					/>
+				</Field>
 				<Controller
 					control={control}
 					name="clear_llm_api_key"
 					render={({ field }) => (
 						<CredentialField
 							label="API Key"
+							description="保存后下一次调用生效"
 							configured={configured}
 							input={
 								<Input
 									type="password"
+									passwordToggle
 									autoComplete="new-password"
-									placeholder="输入新的 Key 以替换，如 sk-..."
+									placeholder="sk-..."
 									{...register("llm_api_key")}
 								/>
 							}
@@ -84,15 +119,6 @@ function LlmSettingsPage() {
 						/>
 					)}
 				/>
-				<Field label="API Base URL">
-					<Input {...register("llm_api_url")} placeholder="https://api.openai.com/v1" />
-				</Field>
-				<Field label="模型名">
-					<Input {...register("llm_model")} placeholder="gpt-4o-mini" />
-				</Field>
-				<Field label="协议">
-					<Input {...register("llm_protocol")} placeholder="openai" />
-				</Field>
 			</SettingsSection>
 		</SettingsSubPage>
 	);

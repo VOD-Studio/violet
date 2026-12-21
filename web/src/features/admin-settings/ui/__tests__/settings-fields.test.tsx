@@ -3,11 +3,11 @@ import {
 	HOME_FOOTPRINT_AGGREGATION_MAX_DAYS,
 	HOME_FOOTPRINT_AGGREGATION_MIN_DAYS,
 } from "@features/settings/model/types";
+import { Field, SwitchField } from "@shared/ui/settings-form";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NumberInput } from "@violet/ui";
 import { useForm } from "react-hook-form";
 import { describe, expect, it, vi } from "vitest";
-import { Field, SwitchField } from "../settings-fields";
 
 interface NumericSettings {
 	custom_emoji_max_per_user: number;

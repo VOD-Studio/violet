@@ -1,6 +1,6 @@
 import { useHasPermission } from "@features/auth/hooks/usePermissions";
 import { Link, useLocation } from "@tanstack/react-router";
-import { iconProps } from "@violet/ui";
+import { Input, iconProps } from "@violet/ui";
 import { cn } from "cn";
 import {
 	Bot,
@@ -12,13 +12,15 @@ import {
 	type LucideIcon,
 	MessageSquareText,
 	RadioTower,
+	Search,
 	ShieldCheck,
 	SquareTerminal,
 	SquareUserRound,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import {
 	findSettingsCategory,
+	matchesSettingsQuery,
 	SETTINGS_CATEGORIES,
 	SETTINGS_GROUPS,
 	type SettingsCategory,
@@ -58,15 +60,37 @@ function useVisibleCategories(): SettingsCategory[] {
  */
 export function SettingsFrame({ children }: { children: ReactNode }) {
 	const { pathname } = useLocation();
-	const categories = useVisibleCategories();
+	const visible = useVisibleCategories();
 	const current = findSettingsCategory(pathname);
+	const [query, setQuery] = useState("");
+	const categories = visible.filter((category) => matchesSettingsQuery(category, query));
 
 	return (
 		<div className="flex flex-col md:h-full md:min-h-0 md:flex-row">
 			<nav
 				aria-label="设置分类"
-				className="shrink-0 border-b border-edge-hairline md:w-52 md:overflow-y-auto md:border-r md:border-b-0"
+				className="shrink-0 border-b border-edge-hairline md:w-56 md:overflow-y-auto md:border-r md:border-b-0"
 			>
+				<div className="hidden px-3 pt-4 md:block">
+					<Input
+						type="search"
+						controlSize="sm"
+						value={query}
+						onChange={(event) => setQuery(event.target.value)}
+						placeholder="搜索设置项"
+						aria-label="搜索设置项"
+						leading={<Search {...iconProps(16)} />}
+						clearable
+					/>
+				</div>
+				{categories.length === 0 ? (
+					<p
+						role="status"
+						className="hidden px-6 py-4 text-sm text-muted-foreground md:block"
+					>
+						没有匹配的设置项
+					</p>
+				) : null}
 				<div className="flex gap-1 overflow-x-auto px-4 py-2 md:flex-col md:gap-4 md:overflow-visible md:px-3 md:py-4">
 					{SETTINGS_GROUPS.map((group) => {
 						const items = categories.filter((category) => category.group === group.id);
@@ -115,7 +139,9 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
 					})}
 				</div>
 			</nav>
-			<div className="flex min-w-0 flex-1 flex-col md:min-h-0">{children}</div>
+			<div className="flex min-w-0 flex-1 flex-col [--v-field-label-width:13.75rem] md:min-h-0">
+				{children}
+			</div>
 		</div>
 	);
 }
