@@ -34,6 +34,20 @@ func TestRewriteFederationMentions(t *testing.T) {
 		require.Empty(t, mentioned)
 	})
 
+	t.Run("裸联邦地址后紧跟句末标点时不吞掉标点", func(t *testing.T) {
+		body, mentioned := rewriteFederationMentions("看下 @1@lxq.info. 还有 @1@lxq.info...", "xunrua.top", members)
+		require.Equal(
+			t,
+			"看下 @(remote_333333333333433383333333:"+shadowID.String()+"). 还有 @(remote_333333333333433383333333:"+shadowID.String()+")...",
+			body,
+		)
+		require.Empty(t, mentioned)
+
+		raw := "@1@lxq.info.evil 和 @1@lxq.info_extra"
+		unchanged, _ := rewriteFederationMentions(raw, "xunrua.top", members)
+		require.Equal(t, raw, unchanged)
+	})
+
 	t.Run("支持尖括号联邦地址兼容本地 UUID 与远端短 ID", func(t *testing.T) {
 		raw := "<@" + localID.String() + "@xunrua.top> 看下 <@1@lxq.info>"
 		body, mentioned := rewriteFederationMentions(raw, "xunrua.top", members)

@@ -14,7 +14,7 @@ var (
 	// 与 application/chat/mention.go 的 mentionTokenPattern 用户名段保持一致。
 	mentionUsernamePattern       = regexp.MustCompile(`^[a-zA-Z0-9_-]{3,32}$`)
 	federationAngleMention       = regexp.MustCompile(`^<@([A-Za-z0-9._-]{1,64}@[a-z0-9][a-z0-9.-]{0,252})>`)
-	federationBareAddressMention = regexp.MustCompile(`^@([A-Za-z0-9._-]{1,64}@[a-z0-9][a-z0-9.-]{0,252})`)
+	federationBareAddressMention = regexp.MustCompile(`^@([A-Za-z0-9._-]{1,64}@[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?)`)
 )
 
 type federationMentionMember struct {
@@ -210,7 +210,11 @@ func followedByDomainChar(rest string) bool {
 		return false
 	}
 	first := rest[0]
-	return isASCIIWord(first) || first == '.' || first == '-'
+	if isASCIIWord(first) {
+		return true
+	}
+	// 句末标点（如 "@1@lxq.info." 或 "@1@lxq.info..."）不视为域名延续，仅当后接标签字符才阻止匹配。
+	return (first == '.' || first == '-') && len(rest) > 1 && isASCIIWord(rest[1])
 }
 
 func hasMentionBoundaryAfter(name, rest string) bool {
