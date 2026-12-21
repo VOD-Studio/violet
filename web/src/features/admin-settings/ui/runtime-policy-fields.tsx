@@ -1,5 +1,5 @@
 import { NumberInput } from "@violet/ui";
-import { createContext, type ReactNode, useContext, useId } from "react";
+import { createContext, type ReactNode, useContext, useId, useState } from "react";
 import { Field, SwitchWithState } from "./settings-fields";
 
 /** 字段展示上下文不决定表单结构或字段类型。 */
@@ -70,16 +70,28 @@ interface PolicyNumberProps {
 	min?: number;
 	max?: number;
 	step?: number;
+	/** 标签单位是「字节」时按哪个单位填写；保存值不是整数倍时退回按字节 */
+	byteUnit?: "KB" | "MB";
 }
-/** 字节类的值按 MB 填写：页面上看到和填的是 MB，提交前换回字节。 */
-const MB = 1024 * 1024;
+const BYTE_UNITS = { KB: 1024, MB: 1024 * 1024 } as const;
 
-/** 把「内存上限（MiB）」拆成标签「内存上限」与单位「MiB」；字节换成 MB。 */
-function splitUnit(label: string): { text: string; unit?: string; scale: number } {
+/**
+ * 把「内存上限（MiB）」拆成标签「内存上限」与单位「MiB」。
+ * 字节类按 `byteUnit` 换算；保存值在该单位下不是整数时退回按字节填，避免失焦取整改掉原值。
+ */
+function splitUnit(
+	label: string,
+	value: number,
+	byteUnit: keyof typeof BYTE_UNITS,
+): { text: string; unit?: string; scale: number } {
 	const match = /^(.*)（(.+)）$/.exec(label);
 	if (!match) return { text: label, scale: 1 };
 	const [, text, unit] = match;
-	return unit === "字节" ? { text, unit: "MB", scale: MB } : { text, unit, scale: 1 };
+	if (unit !== "字节") return { text, unit, scale: 1 };
+	const scale = BYTE_UNITS[byteUnit];
+	return Number.isFinite(value) && Number.isInteger(value / scale)
+		? { text, unit: byteUnit, scale }
+		: { text, unit: "字节", scale: 1 };
 }
 
 export function PolicyNumber({
@@ -91,8 +103,10 @@ export function PolicyNumber({
 	min = 1,
 	max,
 	step = 1,
+	byteUnit = "MB",
 }: PolicyNumberProps) {
-	const { text, unit, scale } = splitUnit(label);
+	// 单位在首次渲染时定下，编辑中不随值来回切换
+	const [{ text, unit, scale }] = useState(() => splitUnit(label, value, byteUnit));
 	const shown = Number.isFinite(value) ? value / scale : "";
 	return (
 		<PolicyField name={name} label={text} help={help}>
@@ -100,14 +114,9 @@ export function PolicyNumber({
 				<NumberInput
 					id={id}
 					name={name}
-					min={min / scale}
-					max={max === undefined ? undefined : max / scale}
+					min={Math.ceil(min / scale)}
+					max={max === undefined ? undefined : Math.floor(max / scale)}
 					step={step}
-					precision={
-						scale > 1 && typeof shown === "number" && !Number.isInteger(shown)
-							? 2
-							: undefined
-					}
 					trailing={unit}
 					required
 					value={shown}

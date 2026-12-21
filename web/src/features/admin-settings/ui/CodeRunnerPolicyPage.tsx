@@ -121,6 +121,7 @@ export function CodeRunnerPolicyPage() {
 					<PolicyAdvanced note="输出、源码上限与运行记录保留期">
 						<PolicyNumber
 							name="max_output_bytes"
+							byteUnit="KB"
 							label="输出上限（字节）"
 							help="任务输出大小上限，最多 16 MiB。"
 							max={16777216}
@@ -131,6 +132,7 @@ export function CodeRunnerPolicyPage() {
 						/>
 						<PolicyNumber
 							name="max_source_bytes"
+							byteUnit="KB"
 							label="源码上限（字节）"
 							help="执行提交允许的源码大小，最多 4 MiB。"
 							max={4194304}
