@@ -337,9 +337,11 @@ export const MessageBubble = memo(function MessageBubble({
 		</div>
 	);
 
+	const isStandaloneBlock =
+		!hasBody || Boolean(message.poll) || Boolean(standaloneMedia) || isBotReply;
 	const articleClassName = cn(
 		"group/message relative col-start-1 row-span-2 grid min-w-0 grid-rows-subgrid transition-shadow duration-300",
-		!showSender && "mt-0.5",
+		!showSender && (isStandaloneBlock ? "mt-2" : "mt-0.5 [[data-chat-standalone]+&]:mt-2"),
 		highlighted && "rounded-lg ring-2 ring-ring ring-offset-2 ring-offset-background",
 	);
 	const articleBody = (
@@ -467,6 +469,7 @@ export const MessageBubble = memo(function MessageBubble({
 			<motion.article
 				ref={handleNodeRef}
 				data-testid={`chat-message-${message.id}`}
+				data-chat-standalone={isStandaloneBlock || undefined}
 				initial={{ opacity: 0 }}
 				animate={{ opacity: 1 }}
 				transition={{ duration: 0.15 }}
@@ -486,6 +489,7 @@ export const MessageBubble = memo(function MessageBubble({
 		<article
 			ref={handleNodeRef}
 			data-testid={`chat-message-${message.id}`}
+			data-chat-standalone={isStandaloneBlock || undefined}
 			onPointerDown={startLongPress}
 			onPointerMove={clearLongPress}
 			onPointerLeave={clearLongPress}

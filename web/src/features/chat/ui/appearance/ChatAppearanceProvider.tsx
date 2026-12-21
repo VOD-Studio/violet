@@ -3,8 +3,8 @@ import { type ReactNode, useContext, useMemo, useRef } from "react";
 import { fetchAppearances } from "../../api/appearance";
 import { appearanceKeys, useOwnChatAppearance } from "../../api/appearance-queries";
 import { appearanceBatches, normalizeAppearanceUserIDs } from "../../lib/appearance";
+import type { ChatAppearance } from "../../model/appearance";
 import { ChatAppearanceContext, type ChatAppearanceScope } from "../../model/appearance-context";
-import type { ChatAppearance } from "../../model/appearance-types";
 
 export interface ChatAppearanceProviderProps {
 	/** 登录用户,用于按账号隔离的查询。 */

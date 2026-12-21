@@ -162,7 +162,7 @@ export function MusicShareCard({ song }: { song: MusicShare }) {
 					/>
 				) : (
 					<div className="flex size-13 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-						<Music2 {...iconProps(22)} />
+						<Music2 {...iconProps(20)} />
 					</div>
 				)}
 				<div className="min-w-0 flex-1">
@@ -236,7 +236,7 @@ export function MusicShareCard({ song }: { song: MusicShare }) {
 					loading={loading}
 					onClick={() => void toggle()}
 				>
-					{playing ? <Pause {...iconProps(15)} /> : <Play {...iconProps(15)} />}
+					{playing ? <Pause {...iconProps(16)} /> : <Play {...iconProps(16)} />}
 				</Button>
 			</div>
 		</div>

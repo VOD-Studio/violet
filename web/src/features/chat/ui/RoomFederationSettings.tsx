@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Badge, Button, Card, Input, Modal } from "@violet/ui";
+import { Badge, Button, Input, Modal } from "@violet/ui";
 import { useState } from "react";
 import { toast } from "sonner";
 import { changeFederation, inviteRemoteMember, openFederatedDM } from "../api/federation";
@@ -73,39 +73,41 @@ export function RoomFederationSettings({
 		conversation.kind === "room" && room.federated && !room.read_only && room.role === "owner";
 
 	return (
-		<section aria-label="聊天联邦">
-			<Card className="flex flex-col gap-3">
+		<section aria-label="聊天联邦" className="border-t border-border pt-4">
+			<div className="flex flex-col gap-3 rounded-xl border border-border/70 bg-muted/35 p-3.5">
 				<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-					<h3 className="mr-auto text-sm font-semibold">聊天联邦</h3>
+					<h3 className="mr-auto text-sm font-medium text-foreground">聊天联邦</h3>
 					<Badge tone={room.read_only || !room.federated ? "off" : "ok"}>
 						{room.read_only ? "已归档" : room.federated ? "已开启" : "未开启"}
 					</Badge>
 					<FederationAddressButton />
 				</div>
-				{canPoll && (
-					<Button
-						size="sm"
-						variant="secondary"
-						className="self-start"
-						onClick={() => setCreatingPoll(true)}
-					>
-						发起投票
-					</Button>
-				)}
-				{canChange && !room.read_only && (
-					<Button
-						size="sm"
-						className="self-start"
-						variant={room.federated ? "ghost" : "secondary"}
-						disabled={change.isPending}
-						onClick={() => setConfirming(true)}
-					>
-						{room.federated ? "退出联邦" : "开启联邦"}
-					</Button>
+				{(canPoll || (canChange && !room.read_only)) && (
+					<div className="flex flex-wrap items-center gap-2">
+						{canPoll && (
+							<Button
+								size="sm"
+								variant="secondary"
+								onClick={() => setCreatingPoll(true)}
+							>
+								发起投票
+							</Button>
+						)}
+						{canChange && !room.read_only && (
+							<Button
+								size="sm"
+								variant={room.federated ? "outline" : "secondary"}
+								disabled={change.isPending}
+								onClick={() => setConfirming(true)}
+							>
+								{room.federated ? "退出联邦" : "开启联邦"}
+							</Button>
+						)}
+					</div>
 				)}
 				{canInvite && (
 					<form
-						className="grid gap-2 border-t border-border pt-3"
+						className="grid gap-2 border-t border-border/70 pt-3"
 						onSubmit={(event) => {
 							event.preventDefault();
 							if (invite.address.trim()) inviteMember.mutate(invite);
@@ -122,7 +124,11 @@ export function RoomFederationSettings({
 								})
 							}
 						/>
-						{inviteMember.error && <p role="alert">{inviteMember.error.message}</p>}
+						{inviteMember.error && (
+							<p role="alert" className="text-xs text-destructive">
+								{inviteMember.error.message}
+							</p>
+						)}
 						<Button
 							size="sm"
 							type="submit"
@@ -133,7 +139,7 @@ export function RoomFederationSettings({
 						</Button>
 					</form>
 				)}
-			</Card>
+			</div>
 			{creatingPoll && (
 				<FederationPollDialog
 					roomID={conversation.id}
@@ -162,7 +168,11 @@ export function RoomFederationSettings({
 						</Button>
 					}
 				>
-					{change.error && <p role="alert">{change.error.message}</p>}
+					{change.error && (
+						<p role="alert" className="text-xs text-destructive">
+							{change.error.message}
+						</p>
+					)}
 				</Modal>
 			)}
 		</section>

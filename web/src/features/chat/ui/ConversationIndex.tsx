@@ -185,7 +185,7 @@ export function ConversationIndex({
 			<div
 				role="group"
 				aria-label="聊天设置"
-				className="flex shrink-0 items-center gap-2 border-t border-border px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3"
+				className="flex shrink-0 items-center gap-2 border-t border-border px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 md:py-5"
 			>
 				<span className="mr-auto text-xs text-muted-foreground">隐私与外观</span>
 				<FederationAddressButton />

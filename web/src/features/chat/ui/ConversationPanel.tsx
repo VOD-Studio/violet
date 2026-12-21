@@ -311,11 +311,17 @@ export function ConversationPanel({
 						</ConversationMessageViewport>
 						<TypingIndicator conversationID={conversation.id} members={members} />
 						{conversation.federation?.read_only ? (
-							<p role="status" className="px-4 py-3 text-sm text-muted-foreground">
+							<p
+								role="status"
+								className="flex min-h-15 shrink-0 items-center border-t border-border bg-card px-(--chat-gutter) py-3 text-sm text-muted-foreground md:min-h-19"
+							>
 								此联邦会话已归档，可以查看历史。
 							</p>
 						) : conversation.archived_at ? (
-							<p role="status" className="px-4 py-3 text-sm text-muted-foreground">
+							<p
+								role="status"
+								className="flex min-h-15 shrink-0 items-center border-t border-border bg-card px-(--chat-gutter) py-3 text-sm text-muted-foreground md:min-h-19"
+							>
 								这个频道已归档，可以查看历史，不能再发言。
 							</p>
 						) : (

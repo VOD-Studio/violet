@@ -1,14 +1,14 @@
-import { Avatar } from "@violet/ui";
+import { Avatar, type AvatarSize } from "@violet/ui";
 import { cn } from "cn";
 import { UsersRound } from "lucide-react";
 import { memo, useState } from "react";
 import type { ChatMember, ChatUser } from "../model/types";
 
 export interface RoomAvatarProps {
-	/** 群成员列表，最多取前 9 位拼成 2×2 或 3×3 网格。 */
-	members: readonly ChatMember[];
+	/** 群成员列表，最多取前 9 位拼成等大圆形网格。 */
+	members?: readonly ChatMember[];
 	/** 头像容器边长（px），默认 48。 */
-	size?: number;
+	size?: Extract<AvatarSize, number>;
 	className?: string;
 }
 
@@ -27,7 +27,7 @@ function MemberTile({ user, compact }: { user: ChatUser; compact: boolean }) {
 				loading="lazy"
 				draggable={false}
 				onError={() => setBroken(true)}
-				className="size-full rounded-[3px] object-cover"
+				className="block size-full object-cover"
 			/>
 		);
 	}
@@ -35,7 +35,7 @@ function MemberTile({ user, compact }: { user: ChatUser; compact: boolean }) {
 		<span
 			aria-hidden="true"
 			className={cn(
-				"flex size-full items-center justify-center rounded-[3px] bg-card font-medium text-muted-foreground select-none",
+				"flex size-full items-center justify-center bg-card font-medium text-muted-foreground select-none",
 				compact ? "text-[9px] leading-none" : "text-[11px] leading-none",
 			)}
 		>
@@ -45,11 +45,11 @@ function MemberTile({ user, compact }: { user: ChatUser; compact: boolean }) {
 }
 
 /**
- * 群聊默认成员拼接头像：按成员数量自动排布为 1 格、2×2（2–4 人）或 3×3（5–9 人），
- * 无成员信息时回退为群组图标占位。
+ * 群聊默认成员拼接头像：外框与私聊/频道头像统一为圆形，内部每个成员格子严格等大等形，
+ * 按成员数量自动排布为单人、2×2（2–4 人）或 3×3（5–9 人），无成员时回退群组图标。
  */
 export const RoomAvatar = memo(function RoomAvatar({
-	members,
+	members = [],
 	size = 48,
 	className,
 }: RoomAvatarProps) {
@@ -72,8 +72,8 @@ export const RoomAvatar = memo(function RoomAvatar({
 		cursor += cols;
 	}
 
-	const pad = compact ? 2 : 3;
-	const gap = 2;
+	const pad = items.length === 1 ? 0 : compact ? 4 : 5;
+	const gap = items.length === 1 ? 0 : 2;
 	const inner = size - pad * 2;
 	const tileSize = Math.floor((inner - gap * (cols - 1)) / cols);
 
@@ -83,7 +83,7 @@ export const RoomAvatar = memo(function RoomAvatar({
 			data-room-avatar=""
 			style={{ width: size, height: size, padding: pad, gap }}
 			className={cn(
-				"inline-flex shrink-0 flex-col items-center justify-center overflow-hidden rounded-xl border border-border/60 bg-muted",
+				"inline-flex shrink-0 flex-col items-center justify-center overflow-hidden rounded-full bg-muted",
 				className,
 			)}
 		>
@@ -97,7 +97,7 @@ export const RoomAvatar = memo(function RoomAvatar({
 						<span
 							key={member.user.id}
 							style={{ width: tileSize, height: tileSize }}
-							className="block shrink-0 overflow-hidden"
+							className="block shrink-0 overflow-hidden rounded-full"
 						>
 							<MemberTile user={member.user} compact={compact} />
 						</span>
