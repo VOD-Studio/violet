@@ -56,7 +56,7 @@ export function MessageComposer({
 		<div
 			ref={composer.composerRef}
 			onKeyDown={composer.onKeyDown}
-			className="flex max-h-[50%] min-h-0 shrink-0 flex-col border-t border-border bg-card px-(--chat-gutter) pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 md:pb-5"
+			className="flex max-h-[50%] min-h-0 shrink-0 flex-col border-t border-border bg-card px-(--chat-gutter) pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 md:pb-3"
 		>
 			<div className="relative flex min-h-0 w-full flex-col">
 				<div className="-m-1 min-h-0 overflow-y-auto p-1">

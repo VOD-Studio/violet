@@ -5,7 +5,7 @@ import { THEME_PRESETS } from "./theme-presets";
 /**
  * 生成四季预设主题的静态 CSS，供构建期写入样式表。
  *
- * @returns 每季一个 `[data-theme="季节"]` 规则，含明暗与提高对比度两档的品牌、中性色阶
+ * @returns 每季一个 `[data-theme="季节"]` 规则，含明暗与提高对比度两档的品牌与强调色阶
  */
 export function generateThemePresetsCss(): string {
 	const blocks = SEASONS.map((season) => {

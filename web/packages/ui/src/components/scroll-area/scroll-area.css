@@ -46,6 +46,12 @@
 	overflow-y: hidden;
 }
 
+/* 横向与双向区域保留横向防手势穿透，纵向交还外层滚动链，避免嵌入长页或窄屏时把整页滚轮锁死。 */
+.v-scroll-area:is([data-orientation="horizontal"], [data-orientation="both"])
+> .v-scroll-area__viewport {
+	overscroll-behavior-y: auto;
+}
+
 /* 宽度与“宽 100% 的块”一致，放不下时才变宽；ResizeObserver 因此能发现横向溢出的变化。 */
 .v-scroll-area__content {
 	display: flow-root;

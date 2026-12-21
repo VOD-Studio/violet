@@ -41,8 +41,31 @@ export interface RoomDetailsProps {
 
 /** 详情会话随 Sheet 内容挂载，关闭动画结束后释放。 */
 export function RoomDetails(props: RoomDetailsProps) {
+	const leave = useLeaveChatConversation();
 	return (
-		<ConversationDetailsFrame open={props.open} onClose={props.onClose}>
+		<ConversationDetailsFrame
+			open={props.open}
+			onClose={props.onClose}
+			footer={
+				<Button
+					className="w-full"
+					disabled={leave.isPending}
+					onClick={async () => {
+						try {
+							await leave.mutateAsync(props.conversation.id);
+							props.onClose();
+						} catch {
+							toast.error("无法离开会话", { description: "请稍后重试" });
+						}
+					}}
+					variant="destructive"
+					size="sm"
+				>
+					<LogOut {...iconProps(14)} />
+					离开会话
+				</Button>
+			}
+		>
 			<RoomDetailsContent {...props} />
 		</ConversationDetailsFrame>
 	);
@@ -53,7 +76,6 @@ function RoomDetailsContent({
 	conversation,
 	currentUserID,
 	members,
-	onClose,
 	onOpenConversation,
 }: RoomDetailsProps) {
 	const [title, setTitle] = useState(conversation.title);
@@ -63,7 +85,6 @@ function RoomDetailsContent({
 	const remove = useRemoveChatMember();
 	const mute = useSetChatMuted();
 	const speaking = useSetBotSpeaking();
-	const leave = useLeaveChatConversation();
 	const botCommands = useBotCommands(conversation.id);
 	const currentMember = members.find((member) => member.user.id === currentUserID);
 	const people = members.filter((member) => !member.user.is_bot);
@@ -108,22 +129,26 @@ function RoomDetailsContent({
 	return (
 		<>
 			{conversation.kind === "room" && isOwner && (
-				<Input
-					aria-label="房间名称"
-					value={title}
-					onBlur={() => void saveTitle()}
-					onChange={(event) => setTitle(event.target.value)}
-					variant="underline"
-				/>
+				<section aria-label="房间名称" className="space-y-2">
+					<p className="text-xs font-medium text-muted-foreground">房间名称</p>
+					<Input
+						aria-label="房间名称"
+						value={title}
+						onBlur={() => void saveTitle()}
+						onChange={(event) => setTitle(event.target.value)}
+					/>
+				</section>
 			)}
 			{roles.length > 0 && (
 				<section aria-label="在场的角色">
-					<div className="mb-2.5 flex items-center justify-between px-1">
-						<p className="text-xs text-muted-foreground">在场的角色 · {roles.length}</p>
+					<div className="mb-2 flex items-center justify-between">
+						<p className="text-xs font-medium text-muted-foreground">
+							在场的角色 · {roles.length}
+						</p>
 						<Bot {...iconProps(14, "text-muted-foreground")} />
 					</div>
 					{botCommands.isError && (
-						<p className="mb-2 px-1 text-[11px] text-muted-foreground">
+						<p className="mb-2 text-[11px] text-muted-foreground">
 							角色简介暂时无法加载
 						</p>
 					)}
@@ -177,9 +202,11 @@ function RoomDetailsContent({
 				</section>
 			)}
 
-			<div>
-				<div className="mb-2.5 flex items-center justify-between px-1">
-					<p className="text-xs text-muted-foreground">成员 · {people.length}</p>
+			<section aria-label="成员列表">
+				<div className="mb-2 flex items-center justify-between">
+					<p className="text-xs font-medium text-muted-foreground">
+						成员 · {people.length}
+					</p>
 					<Users {...iconProps(14, "text-muted-foreground")} />
 				</div>
 				<List>
@@ -208,7 +235,7 @@ function RoomDetailsContent({
 											/>
 										)}
 									{member.role === "owner" ? (
-										<ShieldCheck className="size-4 text-muted-foreground" />
+										<ShieldCheck className="size-4 shrink-0 text-muted-foreground" />
 									) : (
 										isOwner && (
 											<RemoveMemberButton
@@ -228,12 +255,12 @@ function RoomDetailsContent({
 						/>
 					))}
 				</List>
-			</div>
+			</section>
 
 			{conversation.kind === "room" && currentMember && !readOnly && (
-				<div>
-					<p className="mb-2 text-xs text-muted-foreground">邀请成员</p>
-					<div className="flex gap-2">
+				<section aria-label="邀请成员" className="border-t border-border pt-4">
+					<p className="mb-2 text-xs font-medium text-muted-foreground">邀请成员</p>
+					<div className="flex items-center gap-2">
 						<Input
 							aria-label="邀请用户名"
 							classNames={{ control: "min-w-0 flex-1" }}
@@ -246,14 +273,14 @@ function RoomDetailsContent({
 							disabled={invite.isPending}
 							onClick={() => void inviteUser()}
 							iconOnly
-							size="sm"
+							size="md"
 							aria-label="邀请成员"
 						>
 							<Plus className="size-4" />
 						</Button>
 					</div>
 					<p className="mt-2 text-xs text-muted-foreground">所有成员都可以邀请新成员</p>
-				</div>
+				</section>
 			)}
 
 			{conversation.federation && (
@@ -264,26 +291,6 @@ function RoomDetailsContent({
 				muted={currentMember?.is_muted ?? false}
 				onMute={(muted) => mute.mutate({ id: conversation.id, muted })}
 			/>
-
-			<div className="border-t border-border pt-3">
-				<Button
-					className="w-full"
-					disabled={leave.isPending}
-					onClick={async () => {
-						try {
-							await leave.mutateAsync(conversation.id);
-							onClose();
-						} catch {
-							toast.error("无法离开会话", { description: "请稍后重试" });
-						}
-					}}
-					variant="destructive"
-					size="sm"
-				>
-					<LogOut {...iconProps(14)} />
-					离开会话
-				</Button>
-			</div>
 		</>
 	);
 }

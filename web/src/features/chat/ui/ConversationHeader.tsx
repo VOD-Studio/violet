@@ -1,11 +1,12 @@
 import { Avatar, Button } from "@violet/ui";
 import { cn } from "cn";
-import { ArrowLeft, EllipsisVertical, Hash, Search, UsersRound, X } from "lucide-react";
+import { ArrowLeft, EllipsisVertical, Hash, Search, X } from "lucide-react";
 import { type ReactNode, type Ref, useEffect, useRef } from "react";
 import { conversationLabel, conversationTargetUser } from "../lib/conversation";
 import type { ChatConversation, ChatMember } from "../model/types";
 import { ChatAvatar } from "./ChatAvatar";
 import { ConversationStatusLine } from "./ConversationStatusLine";
+import { RoomAvatar } from "./RoomAvatar";
 
 interface ConversationHeaderProps {
 	conversation: ChatConversation;
@@ -74,7 +75,10 @@ export function ConversationHeader({
 						{conversation.kind === "channel" ? (
 							<Avatar size={40} icon={<Hash className="size-5" />} alt="" />
 						) : conversation.kind === "room" ? (
-							<Avatar size={40} icon={<UsersRound className="size-5" />} alt="" />
+							<RoomAvatar
+								members={members.length > 0 ? members : conversation.members}
+								size={40}
+							/>
 						) : (
 							<ChatAvatar
 								user={conversationTargetUser(conversation, currentUserID)}

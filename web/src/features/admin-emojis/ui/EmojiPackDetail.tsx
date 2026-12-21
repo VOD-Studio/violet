@@ -1,11 +1,22 @@
 import type { EmojiGroup } from "@entities/emoji/model/types";
-import { Button, iconProps, Label, Switch, Tag } from "@violet/ui";
+import {
+	Button,
+	iconProps,
+	Label,
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+	ScrollArea,
+	Switch,
+	Tag,
+} from "@violet/ui";
 import { cn } from "cn";
-import { ChevronLeft, Lock, Pencil, Trash2 } from "lucide-react";
+import { ChevronLeft, Eye, Lock, Pencil, Trash2 } from "lucide-react";
 import { type KeyboardEvent, useRef } from "react";
 import { toast } from "sonner";
 import { useSetEmojiGroupSize, useUpdateEmojiGroup } from "../api/mutations";
 import { EmojiPackEmojis } from "./EmojiPackEmojis";
+import { PackCover } from "./EmojiPackList";
 import { EmojiPackPreview } from "./EmojiPackPreview";
 import { packSize, packSource, TEXT_GROUP_TYPE } from "./emoji-pack";
 
@@ -21,19 +32,16 @@ interface EmojiPackDetailProps {
 	onBack: () => void;
 }
 
-/** 两档的说明与示意尺寸，与前台 emoji-size 的取值一致（小表情 20 / 40，贴纸 28 / 120）。 */
 const SIZE_OPTIONS = [
-	{ value: 1, label: "小表情", hint: "行内 20px，跟着文字排；单独发送 40px", sample: "size-5" },
-	{
-		value: 2,
-		label: "贴纸",
-		hint: "单独发送 120px、不套气泡；夹在文字里缩到 28px",
-		sample: "size-10",
-	},
+	{ value: 1, label: "小表情", hint: "行内 20px，跟着文字排；单独发送 40px" },
+	{ value: 2, label: "贴纸", hint: "单独发送 120px、不套气泡；夹在文字里缩到 28px" },
 ] as const;
 
 /**
- * EmojiPackDetail - 右栏：当前包的名称、来源、启停，尺寸档位，效果预览与表情网格
+ * EmojiPackDetail - 右栏主舞台
+ *
+ * 顶部单行控制条收口包名、档位切换、按需效果预览、启用开关与编辑/删除；
+ * 主体直接让给表情网格，告别臃肿的常驻大卡片与占位预览框。
  */
 export function EmojiPackDetail({
 	group,
@@ -64,7 +72,6 @@ export function EmojiPackDetail({
 	};
 
 	const sizeRefs = useRef<(HTMLButtonElement | null)[]>([]);
-	// 单选组的键盘约定：整组只占一个 Tab 位，方向键与 Home/End 在两档间移动并选中。
 	const handleSizeKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
 		const current = SIZE_OPTIONS.findIndex((option) => option.value === size);
 		const last = SIZE_OPTIONS.length - 1;
@@ -105,136 +112,162 @@ export function EmojiPackDetail({
 		);
 	};
 
-	const sample = group.emojis?.[0];
-
 	return (
-		<section aria-label={`${group.name} 详情`} className="min-w-0 space-y-4">
-			<Button
-				type="button"
-				variant="ghost"
-				size="sm"
-				className="-ml-2 lg:hidden"
-				leftIcon={<ChevronLeft {...iconProps(14)} />}
-				onClick={onBack}
-			>
-				返回表情包
-			</Button>
+		<section
+			aria-label={`${group.name} 详情`}
+			className="flex h-full min-h-0 min-w-0 flex-col bg-card"
+		>
+			<header className="shrink-0 space-y-2.5 border-b border-border px-5 py-3.5">
+				<div className="flex flex-wrap items-center gap-3">
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						iconOnly
+						className="-ml-1.5 lg:hidden"
+						aria-label="返回表情包"
+						onClick={onBack}
+					>
+						<ChevronLeft {...iconProps(16)} />
+					</Button>
 
-			<div className="space-y-4 rounded-xl border p-5">
-				<header className="flex flex-wrap items-start gap-4">
-					<div className="min-w-0 flex-1 space-y-1">
-						<h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold">
-							{group.name}
-							<Tag>{source.label}</Tag>
-						</h2>
-						<p className="text-xs text-muted-foreground">{source.description}</p>
-					</div>
-					<div className="flex items-center gap-2 text-sm">
-						<Switch
-							id={`emoji-pack-enabled-${group.id}`}
-							checked={group.is_enabled}
-							disabled={!canManageGroup || update.isPending}
-							onCheckedChange={toggleEnabled}
-						/>
-						<Label htmlFor={`emoji-pack-enabled-${group.id}`}>在评论与聊天里可用</Label>
-					</div>
-					{canManageGroup ? (
-						<div className="flex gap-1">
-							<Button
-								type="button"
-								variant="ghost"
-								size="sm"
-								iconOnly
-								aria-label={`编辑「${group.name}」`}
-								onClick={() => onEdit(group)}
-							>
-								<Pencil {...iconProps(14)} />
-							</Button>
-							<Button
-								type="button"
-								variant="ghost"
-								size="sm"
-								iconOnly
-								className="text-destructive hover:text-destructive"
-								aria-label={`删除「${group.name}」`}
-								onClick={() => onDelete(group)}
-							>
-								<Trash2 {...iconProps(14)} />
-							</Button>
+					<PackCover group={group} className="hidden sm:flex" />
+
+					<div className="min-w-0 flex-1">
+						<div className="flex flex-wrap items-center gap-2">
+							<h2 className="truncate text-base font-semibold text-foreground">
+								{group.name}
+							</h2>
+							<Tag size="sm">{source.label}</Tag>
+							{!group.is_enabled ? (
+								<Tag size="sm" tone="neutral">
+									已停用
+								</Tag>
+							) : null}
 						</div>
-					) : null}
-				</header>
+						<p className="mt-0.5 truncate text-xs text-muted-foreground">
+							{isBili ? (
+								<span className="inline-flex items-center gap-1">
+									<Lock {...iconProps(12)} aria-hidden="true" />
+									名称与图片由 B站同步维护，此处修改的尺寸不受同步覆盖
+								</span>
+							) : (
+								source.description
+							)}
+						</p>
+					</div>
+
+					<div className="flex flex-wrap items-center gap-2">
+						{!isText ? (
+							<div
+								role="radiogroup"
+								aria-label="尺寸"
+								className="inline-flex items-center rounded-lg bg-muted p-0.5"
+								onKeyDown={handleSizeKeyDown}
+							>
+								{SIZE_OPTIONS.map((option, index) => {
+									const checked = size === option.value;
+									return (
+										<button
+											key={option.value}
+											type="button"
+											role="radio"
+											aria-checked={checked}
+											aria-label={option.label}
+											title={option.hint}
+											ref={(el) => {
+												sizeRefs.current[index] = el;
+											}}
+											tabIndex={checked ? 0 : -1}
+											disabled={!canManageGroup}
+											aria-busy={setSize.isPending || undefined}
+											onClick={() => changeSize(String(option.value))}
+											className={cn(
+												"rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60",
+												checked
+													? "bg-card text-foreground shadow-soft"
+													: "text-muted-foreground hover:text-foreground",
+											)}
+										>
+											{option.label}
+										</button>
+									);
+								})}
+							</div>
+						) : null}
+
+						<Popover>
+							<PopoverTrigger asChild>
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									leftIcon={<Eye {...iconProps(14)} />}
+								>
+									预览
+								</Button>
+							</PopoverTrigger>
+							<PopoverContent align="end" className="w-96 max-w-[calc(100vw-2rem)]">
+								<EmojiPackPreview group={group} size={size} />
+							</PopoverContent>
+						</Popover>
+
+						<span aria-hidden="true" className="hidden h-4 w-px bg-border sm:block" />
+
+						<div className="flex items-center gap-1.5">
+							<Switch
+								id={`emoji-pack-enabled-${group.id}`}
+								checked={group.is_enabled}
+								disabled={!canManageGroup || update.isPending}
+								onCheckedChange={toggleEnabled}
+							/>
+							<Label
+								htmlFor={`emoji-pack-enabled-${group.id}`}
+								className="text-xs text-muted-foreground"
+							>
+								可用
+							</Label>
+						</div>
+
+						{canManageGroup ? (
+							<div className="flex items-center gap-0.5">
+								<Button
+									type="button"
+									variant="ghost"
+									size="sm"
+									iconOnly
+									aria-label={`编辑「${group.name}」`}
+									onClick={() => onEdit(group)}
+								>
+									<Pencil {...iconProps(14)} />
+								</Button>
+								<Button
+									type="button"
+									variant="ghost"
+									size="sm"
+									iconOnly
+									className="text-destructive hover:text-destructive"
+									aria-label={`删除「${group.name}」`}
+									onClick={() => onDelete(group)}
+								>
+									<Trash2 {...iconProps(14)} />
+								</Button>
+							</div>
+						) : null}
+					</div>
+				</div>
+
 				{!group.is_enabled ? (
-					<p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
+					<p className="rounded-lg bg-muted/60 px-3 py-1.5 text-xs text-muted-foreground">
 						停用后选择器里不再出现这个包，已经发出的评论和消息里的表情照常显示。
 					</p>
 				) : null}
+			</header>
 
-				{!isText ? (
-					<div
-						role="radiogroup"
-						aria-label="尺寸"
-						className="grid gap-2 sm:grid-cols-2"
-						onKeyDown={handleSizeKeyDown}
-					>
-						{SIZE_OPTIONS.map((option, index) => {
-							const checked = size === option.value;
-							const hintId = `emoji-pack-size-${group.id}-${option.value}`;
-							return (
-								<button
-									key={option.value}
-									type="button"
-									role="radio"
-									aria-checked={checked}
-									aria-label={option.label}
-									aria-describedby={hintId}
-									ref={(el) => {
-										sizeRefs.current[index] = el;
-									}}
-									tabIndex={checked ? 0 : -1}
-									disabled={!canManageGroup}
-									aria-busy={setSize.isPending || undefined}
-									onClick={() => changeSize(String(option.value))}
-									className={cn(
-										"flex items-center gap-3 rounded-xl border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60",
-										checked ? "border-primary bg-primary/5" : "hover:bg-muted",
-									)}
-								>
-									<span className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-muted">
-										{sample?.url ? (
-											<img
-												src={sample.url}
-												alt=""
-												className={cn("object-contain", option.sample)}
-											/>
-										) : null}
-									</span>
-									<span className="min-w-0">
-										<b className="block text-sm font-medium">{option.label}</b>
-										<small
-											id={hintId}
-											className="block text-xs text-muted-foreground"
-										>
-											{option.hint}
-										</small>
-									</span>
-								</button>
-							);
-						})}
-					</div>
-				) : null}
-				{isBili ? (
-					<p className="flex items-start gap-1.5 text-xs text-muted-foreground">
-						<Lock {...iconProps(14)} aria-hidden="true" className="mt-px shrink-0" />
-						名称与图片由同步维护；尺寸默认取
-						B站的设置，可以在这里改，同步不会覆盖你的修改。
-					</p>
-				) : null}
-			</div>
-
-			<EmojiPackPreview group={group} size={size} />
-
-			<div className="rounded-xl border p-5">
+			<ScrollArea
+				aria-label={`${group.name} 表情网格`}
+				className="min-h-0 flex-1 [--v-scroll-area-padding:1rem_1.25rem_1.5rem] [--v-scroll-area-surface:var(--card)]"
+			>
 				<EmojiPackEmojis
 					key={group.id}
 					group={group}
@@ -243,7 +276,7 @@ export function EmojiPackDetail({
 					canEdit={canCreateEmoji}
 					canDelete={canDeleteEmoji}
 				/>
-			</div>
+			</ScrollArea>
 		</section>
 	);
 }

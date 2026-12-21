@@ -5,7 +5,7 @@
 import { useMe } from "@features/auth/api/queries";
 import { Button, Empty, Spinner } from "@violet/ui";
 import { cn } from "cn";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useChatConversation, useChatConversations } from "../api/queries";
 import { ChatDraftProvider } from "../hooks/use-chat-draft";
 import { useChatSelection } from "../hooks/useChatSelection";
@@ -68,6 +68,36 @@ export function ChatWorkspace() {
 		);
 	}, [conversations, me?.id, search]);
 
+	const appearanceUserIDs = useMemo(
+		() => conversationAppearanceUserIDs(conversations),
+		[conversations],
+	);
+	const handleSelectConversation = useCallback(
+		(id: string) => {
+			selectConversation(id);
+			setPreviewChannelID(null);
+			setAppearanceOpen(false);
+		},
+		[selectConversation],
+	);
+	const handlePreviewChannel = useCallback(
+		(id: string) => {
+			clearSelection();
+			setPreviewChannelID(id);
+			setAppearanceOpen(false);
+			setShowNew(false);
+		},
+		[clearSelection],
+	);
+	const handleCreatedConversation = useCallback(
+		(id: string) => {
+			selectConversation(id);
+			setShowNew(false);
+			setAppearanceOpen(false);
+		},
+		[selectConversation],
+	);
+
 	useEffect(() => {
 		if (selectedID && !selected && conversationsPage && fallback.isError) {
 			clearSelection(true);
@@ -91,16 +121,13 @@ export function ChatWorkspace() {
 
 	return (
 		<ChatDraftProvider key={me.id}>
-			<ChatAppearanceProvider
-				currentUserID={me.id}
-				userIDs={conversationAppearanceUserIDs(conversations)}
-			>
+			<ChatAppearanceProvider currentUserID={me.id} userIDs={appearanceUserIDs}>
 				<div className="isolate mx-auto flex min-h-0 w-full max-w-360 flex-1 overflow-hidden bg-card md:my-4 md:w-[calc(100%-3rem)] md:rounded-2xl md:border md:border-border md:shadow-soft">
 					<aside
 						ref={indexRef}
 						aria-label="会话列表"
 						className={cn(
-							"relative z-10 flex min-h-0 w-full shrink-0 flex-col bg-card md:flex md:w-80 xl:w-88",
+							"relative z-10 flex min-h-0 w-full shrink-0 flex-col bg-card md:flex md:w-80 md:border-r md:border-border xl:w-88",
 							previewChannelID && !selectedID && "hidden md:flex",
 							selectedID &&
 								(!conversationsFailed || conversationsPage) &&
@@ -136,23 +163,10 @@ export function ChatWorkspace() {
 									setShowNew((value) => !value);
 									setAppearanceOpen(false);
 								}}
-								onSelect={(id) => {
-									selectConversation(id);
-									setPreviewChannelID(null);
-									setAppearanceOpen(false);
-								}}
+								onSelect={handleSelectConversation}
 								previewChannelID={previewChannelID}
-								onPreviewChannel={(id) => {
-									clearSelection();
-									setPreviewChannelID(id);
-									setAppearanceOpen(false);
-									setShowNew(false);
-								}}
-								onCreated={(id) => {
-									selectConversation(id);
-									setShowNew(false);
-									setAppearanceOpen(false);
-								}}
+								onPreviewChannel={handlePreviewChannel}
+								onCreated={handleCreatedConversation}
 							/>
 						)}
 					</aside>

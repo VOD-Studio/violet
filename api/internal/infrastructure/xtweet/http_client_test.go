@@ -85,3 +85,23 @@ func TestSafeClientRejectsUnsafeRedirectsWithProxy(t *testing.T) {
 		})
 	}
 }
+
+func TestSafeClientFallsBackToDirectWhenProxyFails(t *testing.T) {
+	client := safeClient(nil, "api.fxtwitter.com")
+	transport := client.Transport.(*allowedTransport)
+	transport.proxy = func(*http.Request) (*url.URL, error) { return url.Parse("http://127.0.0.1:20172") }
+	var proxyCalls, directCalls int
+	transport.proxied = roundTripFunc(func(*http.Request) (*http.Response, error) {
+		proxyCalls++
+		return nil, http.ErrHandlerTimeout
+	})
+	transport.direct = roundTripFunc(func(*http.Request) (*http.Response, error) {
+		directCalls++
+		return jsonResponse(200, `{}`), nil
+	})
+	res, err := client.Get("https://api.fxtwitter.com/2/status/20")
+	require.NoError(t, err)
+	require.NoError(t, res.Body.Close())
+	require.Equal(t, 1, proxyCalls)
+	require.Equal(t, 1, directCalls)
+}

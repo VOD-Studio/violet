@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DocumentScrollbar, ScrollArea } from "../index";
@@ -117,6 +119,13 @@ describe("ScrollArea", () => {
 		expect(viewport.getAttribute("tabindex")).toBe("0");
 		expect(container.firstElementChild?.classList.contains("h-64")).toBe(true);
 		expect(viewport.classList.contains("h-64")).toBe(false);
+	});
+
+	it("横向与双向视口仅限制横向防穿透，纵轴保留外层滚动链", () => {
+		const css = readFileSync(resolve(import.meta.dirname, "../scroll-area.css"), "utf8");
+		expect(css).toMatch(
+			/\.v-scroll-area:is\(\[data-orientation="horizontal"\],\s*\[data-orientation="both"\]\)\s*>\s*\.v-scroll-area__viewport\s*\{[^}]*overscroll-behavior-y:\s*auto;/,
+		);
 	});
 });
 

@@ -15,8 +15,8 @@ import {
 } from "@violet/ui";
 
 import { cn } from "cn";
-import { Hash, MessageCircle, Plus, Search, UsersRound } from "lucide-react";
-import { type ReactNode, useDeferredValue, useState } from "react";
+import { Hash, MessageCircle, Plus, Search } from "lucide-react";
+import { memo, type ReactNode, useDeferredValue, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useChatContacts, useCreateChatConversation } from "../api/queries";
 import {
@@ -35,6 +35,7 @@ import { ChatContactSkeleton } from "./ChatContactSkeleton";
 import { FederationAddressButton } from "./FederationAddress";
 import { NewConversationForm } from "./NewConversationForm";
 import { PresenceVisibilityButton } from "./PresenceVisibilityButton";
+import { RoomAvatar } from "./RoomAvatar";
 
 interface ConversationIndexProps {
 	conversations: ChatConversation[];
@@ -72,8 +73,12 @@ export function ConversationIndex({
 	onPreviewChannel,
 }: ConversationIndexProps) {
 	const [filter, setFilter] = useState<"all" | "channel" | "room" | "direct">("all");
-	const filteredConversations = conversations.filter(
-		(conversation) => filter === "all" || conversation.kind === filter,
+	const filteredConversations = useMemo(
+		() =>
+			conversations.filter(
+				(conversation) => filter === "all" || conversation.kind === filter,
+			),
+		[conversations, filter],
 	);
 	const deferredSearch = useDeferredValue(search.trim());
 	const contactsEnabled = Boolean(deferredSearch);
@@ -170,7 +175,7 @@ export function ConversationIndex({
 									conversation={conversation}
 									currentUserID={currentUserID}
 									key={conversation.id}
-									onClick={() => onSelect(conversation.id)}
+									onSelect={onSelect}
 								/>
 							))}
 						</div>
@@ -180,7 +185,7 @@ export function ConversationIndex({
 			<div
 				role="group"
 				aria-label="聊天设置"
-				className="flex shrink-0 items-center gap-2 border-t border-border px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3"
+				className="flex shrink-0 items-center gap-2 border-t border-border px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 md:py-5"
 			>
 				<span className="mr-auto text-xs text-muted-foreground">隐私与外观</span>
 				<FederationAddressButton />
@@ -246,7 +251,7 @@ function SearchResults({
 										conversation={conversation}
 										currentUserID={currentUserID}
 										key={conversation.id}
-										onClick={() => onSelect(conversation.id)}
+										onSelect={onSelect}
 									/>
 								))}
 							</div>
@@ -324,15 +329,18 @@ export interface ConversationRowProps {
 	currentUserID: string;
 	/** 是否为当前选中项。 */
 	active: boolean;
-	/** 选择会话。 */
-	onClick: () => void;
+	/** 选择会话（直接点击回调）。 */
+	onClick?: () => void;
+	/** 按会话 ID 选择（引用稳定，便于 React.memo 命中）。 */
+	onSelect?: (id: string) => void;
 }
 
-export function ConversationRow({
+export const ConversationRow = memo(function ConversationRow({
 	conversation,
 	currentUserID,
 	active,
 	onClick,
+	onSelect,
 }: ConversationRowProps) {
 	const avatarUser = conversationTargetUser(conversation, currentUserID);
 	const lastTime = conversation.last_message?.created_at ?? conversation.updated_at;
@@ -350,14 +358,17 @@ export function ConversationRow({
 						? "font-medium text-foreground"
 						: "text-foreground/90 hover:text-foreground",
 				)}
-				onClick={onClick}
+				onClick={() => {
+					onClick?.();
+					onSelect?.(conversation.id);
+				}}
 				type="button"
 			>
 				<div className="shrink-0">
 					{conversation.kind === "channel" ? (
 						<Avatar size={48} icon={<Hash className="size-5" />} alt="" />
 					) : conversation.kind === "room" ? (
-						<Avatar size={48} icon={<UsersRound className="size-5" />} alt="" />
+						<RoomAvatar members={conversation.members} size={48} />
 					) : (
 						<ChatAvatar user={avatarUser} className="size-12 text-lg" linked={false} />
 					)}
@@ -404,7 +415,7 @@ export function ConversationRow({
 			</button>
 		</ListHighlightItem>
 	);
-}
+});
 
 export function ConversationSkeleton() {
 	return (

@@ -46,7 +46,7 @@ export function ExternalTweetCard({
 			/>
 			<ImagePreview
 				open={preview.open}
-				wheelAction="close"
+				wheelAction="zoom"
 				images={preview.images}
 				thumbnails={preview.thumbnails}
 				currentIndex={preview.currentIndex}

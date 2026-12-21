@@ -1,5 +1,5 @@
 /*
- * 文章内嵌链接卡：纸片底色 + 12 圆角 + 软影，悬停只改描边颜色，不位移、不缩放。
+ * 文章内嵌链接卡：纸片底色 + 12 圆角 + 软影，悬停不改描边颜色、不位移、不缩放。
  */
 .card {
 	display: grid;
@@ -16,11 +16,6 @@
 	color: var(--card-foreground);
 	font-family: var(--font-reading, ui-sans-serif, system-ui, sans-serif);
 	text-decoration: none;
-	transition: border-color var(--duration-hover, 120ms) var(--ease-hover, ease-out);
-}
-
-.card:is(:hover, :focus-visible) {
-	border-color: var(--rule2);
 }
 
 .card:focus-visible {

@@ -22,7 +22,6 @@ import (
 	settingshttp "violet-api/internal/interfaces/http/handler/settings"
 	siteidentityhttp "violet-api/internal/interfaces/http/handler/siteidentity"
 	siteimpressionhttp "violet-api/internal/interfaces/http/handler/siteimpression"
-	windowhttp "violet-api/internal/interfaces/http/handler/window"
 	"violet-api/internal/openapi"
 )
 
@@ -67,7 +66,6 @@ func fullRouterDeps() *Deps {
 		Presence:               &presencehttp.Handler{},
 		PresenceIngest:         &presencehttp.IngestHandler{},
 		Moderation:             &moderationhttp.Handler{},
-		Window:                 &windowhttp.Handler{},
 		DrawPreset:             &drawpresethttp.Handler{},
 	}
 }

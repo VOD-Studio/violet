@@ -114,7 +114,6 @@ describe("后台书签解析", () => {
 		for (const [slug, title] of Object.entries({
 			general: "设置 · 站点信息",
 			content: "设置 · 内容与评论",
-			window: "设置 · 窗",
 			profile: "设置 · 关于页",
 			about: "设置 · 关于页",
 			auth: "设置 · 登录与注册",

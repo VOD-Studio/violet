@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
@@ -429,6 +430,42 @@ func (r *FileRepository) FindByID(ctx context.Context, id domainshared.ID) (*upl
 		return nil, domainshared.Internal("查询文件失败", err)
 	}
 	return fileToDomain(po)
+}
+
+// FindByIDs 按 ID 批量加载文件记录，消除聊天消息列表逐图查询的 N+1 瓶颈。
+func (r *FileRepository) FindByIDs(ctx context.Context, ids []domainshared.ID) ([]*upload.File, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rawIDs := make([]uuid.UUID, 0, len(ids))
+	seen := make(map[uuid.UUID]struct{}, len(ids))
+	for _, id := range ids {
+		if id.IsZero() {
+			continue
+		}
+		raw := id.UUID()
+		if _, ok := seen[raw]; ok {
+			continue
+		}
+		seen[raw] = struct{}{}
+		rawIDs = append(rawIDs, raw)
+	}
+	if len(rawIDs) == 0 {
+		return nil, nil
+	}
+	var rows []model.File
+	if err := r.db.WithContext(ctx).Where("id IN ?", rawIDs).Find(&rows).Error; err != nil {
+		return nil, domainshared.Internal("批量查询文件失败", err)
+	}
+	out := make([]*upload.File, 0, len(rows))
+	for _, row := range rows {
+		f, err := fileToDomain(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, nil
 }
 
 func (r *FileRepository) FindByHash(ctx context.Context, hash string, ownerID domainshared.ID) (*upload.File, error) {

@@ -24,7 +24,6 @@ export const SETTINGS_GROUPS: readonly { id: SettingsGroupId; label: string }[] 
 export type SettingsPath =
 	| "/admin/settings/general"
 	| "/admin/settings/content"
-	| "/admin/settings/window"
 	| "/admin/settings/profile"
 	| "/admin/settings/about"
 	| "/admin/settings/auth"
@@ -40,9 +39,8 @@ export type SettingsPath =
 const SETTINGS = ["settings:view"] as const;
 
 /**
- * 设置的三组十二类，按「Violet · 后台设置与系统 重设计」画板：一类一页，分类里不再分页签。
+ * 设置的三组分类：一类一页，分类里不再分页签。
  * 站长此刻（原「实时状态」）与 MCP 接入沿用各自页面和权限，只在这里多一个入口。
- * 「窗」只管全站背景那扇窗；季节装饰是读者本机偏好，不在这里设成全站策略。
  */
 export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
 	{
@@ -60,14 +58,6 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
 		permissions: SETTINGS,
 		to: "/admin/settings/content",
 		keywords: ["文章列表", "每页", "足迹", "评论", "审核", "表情", "浏览量", "概览"],
-	},
-	{
-		id: "window",
-		label: "窗",
-		group: "site",
-		permissions: SETTINGS,
-		to: "/admin/settings/window",
-		keywords: ["城市", "天气", "窗外", "照片", "背景"],
 	},
 	{
 		id: "about",

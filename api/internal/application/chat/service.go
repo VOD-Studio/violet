@@ -463,13 +463,11 @@ func (s *Service) ListConversations(ctx context.Context, userID domainshared.ID,
 		result.HasMore = true
 		rows = rows[:limit]
 	}
-	for _, conversation := range rows {
-		dto, err := s.conversationDTO(ctx, conversation, userID, true)
-		if err != nil {
-			return ListResult[ConversationDTO]{}, err
-		}
-		result.Items = append(result.Items, dto)
+	items, err := s.hydrateConversationList(ctx, rows, userID)
+	if err != nil {
+		return ListResult[ConversationDTO]{}, err
 	}
+	result.Items = items
 	if result.HasMore && len(rows) > 0 {
 		last := rows[len(rows)-1]
 		result.NextCursor = encodeConversationCursor(domainchat.ConversationCursor{UpdatedAt: last.UpdatedAt, ID: last.ID()})
@@ -937,26 +935,12 @@ func (s *Service) listMessagePage(ctx context.Context, userID, conversationID do
 	if err != nil {
 		return ListResult[MessageDTO]{}, err
 	}
-	views := make(map[string]apptweet.TweetDTO)
-	if s.tweetReader != nil {
-		ids := make([]domainshared.ID, 0, len(rows))
-		seen := make(map[string]bool)
-		for _, row := range rows {
-			if id := row.SharedTweetID(); id != nil && !seen[id.String()] {
-				seen[id.String()] = true
-				ids = append(ids, *id)
-			}
-		}
-		items, err := s.tweetReader.GetByIDs(ctx, ids)
-		if err != nil {
-			return ListResult[MessageDTO]{}, err
-		}
-		for _, item := range items {
-			views[item.ID] = item
-		}
+	cache, err := s.preloadMessageBatch(ctx, rows, userID, &conversationID, nil)
+	if err != nil {
+		return ListResult[MessageDTO]{}, err
 	}
 	for _, row := range rows {
-		dto, err := s.messageDTOWithReactions(ctx, row, reactions[row.ID().String()], userID, views)
+		dto, err := s.hydrateMessageDTO(ctx, cache, row, reactions[row.ID().String()], userID)
 		if err != nil {
 			return ListResult[MessageDTO]{}, err
 		}
@@ -2201,8 +2185,9 @@ func isAllowedChatImagePurpose(purpose string) bool {
 }
 
 func (s *Service) notifyEvents(ctx context.Context, events []domainchat.Event) {
+	msgCache := make(map[string]*domainchat.Message)
 	for _, event := range events {
-		dto, err := s.eventToDTO(ctx, event)
+		dto, err := s.eventToDTOCached(ctx, event, msgCache)
 		if err != nil {
 			log.Warn().Err(err).Str("event_type", string(event.Type)).Msg("聊天事件自定义表情解析失败")
 			dto = eventEnvelope(event)
@@ -2320,6 +2305,10 @@ func payloadHasID(value any, id domainshared.ID) bool {
 }
 
 func (s *Service) eventToDTO(ctx context.Context, event domainchat.Event) (EventDTO, error) {
+	return s.eventToDTOCached(ctx, event, nil)
+}
+
+func (s *Service) eventToDTOCached(ctx context.Context, event domainchat.Event, msgCache map[string]*domainchat.Message) (EventDTO, error) {
 	dto := eventEnvelope(event)
 	if event.Type != domainchat.EventMessageCreated || s.customEmojis == nil {
 		return dto, nil
@@ -2336,17 +2325,29 @@ func (s *Service) eventToDTO(ctx context.Context, event domainchat.Event) (Event
 	if err != nil {
 		return dto, nil
 	}
-	message, err := s.repo.FindMessage(ctx, conversationID, messageID)
-	if err != nil {
-		if errors.Is(err, domainchat.ErrMessageNotFound) {
-			return dto, nil
+	var message *domainchat.Message
+	cacheKey := conversationID.String() + ":" + messageID.String()
+	if msgCache != nil {
+		if cached, found := msgCache[cacheKey]; found {
+			message = cached
 		}
-		return EventDTO{}, err
+	}
+	if message == nil {
+		message, err = s.repo.FindMessage(ctx, conversationID, messageID)
+		if err != nil {
+			if errors.Is(err, domainchat.ErrMessageNotFound) {
+				return dto, nil
+			}
+			return EventDTO{}, err
+		}
+		if msgCache != nil {
+			msgCache[cacheKey] = message
+		}
 	}
 	if message == nil {
 		return dto, nil
 	}
-	if !message.HasTextContent() {
+	if !message.HasTextContent() || !strings.Contains(message.Content(), "[") {
 		return dto, nil
 	}
 	dto.CustomEmote, err = s.resolveCustomEmote(ctx, message.Content(), event.UserID)

@@ -70,12 +70,13 @@ export function useAppearanceScrollFollow({
 				offset: element.getBoundingClientRect()[edge] - bounds.top,
 			};
 		};
-		let anchor = captureAnchor();
-		const rememberPosition = () => {
+		let anchor = followLatestRef.current ? null : captureAnchor();
+		let scrollFrame = 0;
+		const rememberPosition = (capture = !followLatestRef.current) => {
 			previousHeight = viewport.scrollHeight;
 			previousClientHeight = viewport.clientHeight;
 			previousTop = viewport.scrollTop;
-			anchor = prependAnchorRef.current === null ? captureAnchor() : null;
+			anchor = capture && prependAnchorRef.current === null ? captureAnchor() : null;
 		};
 		const handleScroll = () => {
 			if (
@@ -84,7 +85,22 @@ export function useAppearanceScrollFollow({
 				(viewport.scrollHeight === previousHeight &&
 					viewport.clientHeight === previousClientHeight)
 			) {
-				rememberPosition();
+				if (followLatestRef.current) {
+					rememberPosition(false);
+					return;
+				}
+				previousHeight = viewport.scrollHeight;
+				previousClientHeight = viewport.clientHeight;
+				previousTop = viewport.scrollTop;
+				if (scrollFrame === 0) {
+					scrollFrame = requestAnimationFrame(() => {
+						scrollFrame = 0;
+						anchor =
+							!followLatestRef.current && prependAnchorRef.current === null
+								? captureAnchor()
+								: null;
+					});
+				}
 			}
 		};
 		const restore = () => {
@@ -121,6 +137,7 @@ export function useAppearanceScrollFollow({
 		observer.observe(content);
 		observer.observe(viewport);
 		return () => {
+			cancelAnimationFrame(scrollFrame);
 			viewport.removeEventListener("scroll", handleScroll);
 			observer.disconnect();
 			restoreRef.current = null;

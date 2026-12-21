@@ -91,7 +91,11 @@ function AdminLayout() {
 	const editor = page.editor;
 	return (
 		<div
-			className="flex h-dvh min-w-0 flex-col bg-muted/40 md:flex-row"
+			className={
+				overview
+					? "flex h-dvh min-w-0 flex-col bg-muted/40 md:flex-row"
+					: "flex h-dvh min-w-0 flex-col bg-card md:flex-row md:bg-muted/40"
+			}
 			data-admin-shell=""
 			data-admin-overview={overview || undefined}
 		>

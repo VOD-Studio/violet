@@ -1,7 +1,11 @@
 import { generateScales, type Theme, toCssVariables } from "@violetjs/theme";
 
-/** 状态色与分类色不随主题变化，组件包的默认色板已在 :root 定义，主题样式里省掉以减小体积。 */
-const FIXED_SCALE = /^\s*--(?:danger|warning|success|category-\d)-/;
+/**
+ * 中性色、背景与面板材质、状态色和分类色不随主题配色变化，
+ * 统一沿用 :root 的亮色 / 暗黑中性板；主题配色只覆盖品牌与强调色（brand、material-deco、material-accent）。
+ */
+const FIXED_SCALE =
+	/^\s*--(?:neutral|danger|warning|success|category-\d|material-(?:page|sheet|sunk|rule2?|danger|ok))(?:-|:)/;
 
 /** 自定义主题按种子在 SSR 与客户端反复生成，按写入顺序缓存结果。 */
 const cache = new Map<string, string>();
@@ -9,7 +13,7 @@ const cache = new Map<string, string>();
 const CACHE_LIMIT = 32;
 
 /**
- * 生成主题的品牌与中性色阶 CSS，覆盖明暗与提高对比度两档。
+ * 生成主题的品牌与强调色阶 CSS，覆盖明暗与提高对比度两档；背景与面板中性色保持不变。
  *
  * @param selector - 承载变量的选择器，如 `[data-theme="custom"]`
  * @returns 相同输入总得到相同字符串，SSR 内联的样式在水合时不会不一致

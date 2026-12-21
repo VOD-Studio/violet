@@ -102,7 +102,7 @@ func (s *Service) schedule(u string) {
 		ctx, cancel := context.WithTimeout(s.ctx, FetchBudget)
 		defer cancel()
 		if err := s.refresh(ctx, u); err != nil {
-			log.Debug().Err(err).Msg("链接预览抓取未完成")
+			log.Warn().Err(err).Msg("链接预览抓取未完成")
 		}
 	}()
 }

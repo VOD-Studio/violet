@@ -59,7 +59,6 @@ import (
 	tweethttp "violet-api/internal/interfaces/http/handler/tweet"
 	tweetreactionhttp "violet-api/internal/interfaces/http/handler/tweetcommentreaction"
 	useradminhttp "violet-api/internal/interfaces/http/handler/useradmin"
-	windowhttp "violet-api/internal/interfaces/http/handler/window"
 
 	"violet-api/internal/middleware"
 )
@@ -109,7 +108,6 @@ type Deps struct {
 	Presence               *presencehttp.Handler
 	PresenceIngest         *presencehttp.IngestHandler
 	Moderation             *moderationhttp.Handler
-	Window                 *windowhttp.Handler
 	DrawPreset             *drawpresethttp.Handler
 	RoadmapRelations       *roadmaphttp.RelationHandler
 	Comment                *commenthttp.Handler

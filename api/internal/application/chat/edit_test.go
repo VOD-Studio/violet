@@ -224,3 +224,44 @@ func TestEditMessageMentionAllRoomOnlyWithoutPush(t *testing.T) {
 		})
 	}
 }
+
+func TestEditMessageRejectsShareCards(t *testing.T) {
+	now := time.Date(2026, 8, 27, 10, 0, 0, 0, time.UTC)
+	conversationID, userID := domainshared.NewID(), domainshared.NewID()
+	tweetID := domainshared.NewID()
+	tweetShare, err := domainchat.NewTweetShareMessage(conversationID, userID, tweetID, "原附言", "edit-tweet-share", now, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	musicShare, err := domainchat.NewMusicShareMessage(
+		conversationID,
+		userID,
+		domainchat.MusicShare{TrackID: "123", Title: "Song", Artists: []string{"Artist"}},
+		"原附言",
+		"edit-music-share",
+		now,
+		nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		msg  *domainchat.Message
+	}{
+		{name: "tweet_share", msg: tweetShare},
+		{name: "music_share", msg: musicShare},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, repo := newEditService(t, tc.msg, userID, conversationID, now.Add(time.Minute))
+			if _, err := svc.EditMessage(context.Background(), EditMessageInput{
+				UserID: userID, ConversationID: conversationID, MessageID: tc.msg.ID(), Content: "尝试修改",
+			}); err == nil {
+				t.Fatalf("%s 应拒绝编辑", tc.name)
+			}
+			if repo.updated != nil || repo.eventType != "" {
+				t.Fatalf("%s 被拒编辑不应落库或广播", tc.name)
+			}
+		})
+	}
+}

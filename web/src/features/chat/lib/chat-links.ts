@@ -251,6 +251,9 @@ function collectTopLevelBareLinkRanges(root: Root): OffsetRange[] {
 	return ranges;
 }
 
+const EMPTY_CHAT_LINKS: ChatLink[] = [];
+const HAS_HTTP_URL = /https?:\/\//i;
+
 /**
  * 按 Markdown 语义提取预览，代码、图片和未引用的定义不参与解析。
  *
@@ -260,6 +263,10 @@ export function parseChatLinks(
 	content: string,
 	variant: "chat" | "bot" = "chat",
 ): { links: ChatLink[]; linkOnly: boolean; displayContent: string } {
+	// classifyChatLink 仅识别 http(s):// 链接，无协议前缀的纯文本直接跳过 Markdown AST 解析。
+	if (!content || !HAS_HTTP_URL.test(content)) {
+		return { links: EMPTY_CHAT_LINKS, linkOnly: false, displayContent: content };
+	}
 	const root: Root = (variant === "bot" ? botParser : chatParser).parse(content);
 	const definitions = new Map<string, string>();
 	visit(root, "definition", (node) => {

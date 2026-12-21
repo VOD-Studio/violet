@@ -1,7 +1,7 @@
 import { Button, Empty, ScrollArea, Spinner } from "@violet/ui";
 import { cn } from "cn";
 import { ArrowDown } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import type { ConversationScrollState } from "../hooks/useConversationScroll";
 import { MessageEmpty, MessageSkeleton } from "./chat-states";
 
@@ -27,6 +27,7 @@ export function ConversationMessageViewport({
 	loading,
 	children,
 }: ConversationMessageViewportProps) {
+	const touchStartYRef = useRef<number | null>(null);
 	return (
 		<>
 			<ScrollArea
@@ -36,11 +37,25 @@ export function ConversationMessageViewport({
 				role="region"
 				aria-label="消息记录"
 				onScroll={scroll.handleScroll}
+				onTouchStartCapture={(event) => {
+					touchStartYRef.current = event.touches[0]?.clientY ?? null;
+				}}
+				onTouchEndCapture={() => {
+					touchStartYRef.current = null;
+				}}
 				onTouchMoveCapture={(event) => {
 					if (
-						event.target instanceof Node &&
-						event.currentTarget.contains(event.target)
+						!(
+							event.target instanceof Node &&
+							event.currentTarget.contains(event.target)
+						)
 					) {
+						return;
+					}
+					const currentY = event.touches[0]?.clientY;
+					const startY = touchStartYRef.current;
+					// 仅当手指明显向下拖动（查看更早历史）时暂停贴底追随，轻点抖动或向下滑不打断。
+					if (startY === null || currentY === undefined || currentY > startY + 8) {
 						scroll.pauseFollow();
 					}
 				}}

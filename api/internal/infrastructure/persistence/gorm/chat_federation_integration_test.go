@@ -294,11 +294,12 @@ func TestChatFederationMediaBodyMentionsAndReactions(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	shadow, err := federation.UpsertShadow(ctx, v1.UpsertShadowUserRequest{
+	shadow, shadowEvents, err := federation.UpsertShadow(ctx, v1.UpsertShadowUserRequest{
 		FederationID: "1@lxq.info",
 		DisplayName:  "我为超管",
 	})
 	require.NoError(t, err)
+	require.Empty(t, shadowEvents)
 	_, _, err = federation.ChangeMember(ctx, room.ID().UUID(), "1@lxq.info", v1.MemberChangeRequest{
 		EventFederationID: "01J9Z8JOINLXQ@site-a.example",
 		Action:            v1.MemberActionJoin,
@@ -446,7 +447,7 @@ func TestChatFederationBidirectionalAvatars(t *testing.T) {
 	// 2. 入站：UpsertShadow 保留边车原始 URL（满足 Kizuna v1 契约），UserRepository 读取时映射为同源代理路径，仅同室成员通过 ShadowAvatarMedia 鉴权。
 	const remoteMediaID = "avatar-137-f07ba8b6dbc03c6480263d895a25b0a6@lxq.info"
 	const rawSidecarAvatarURL = "http://kizuna-local:8449/local/v1/media/" + remoteMediaID + "?exp=1797066397&sig=deadbeef"
-	shadow, err := federation.UpsertShadow(ctx, v1.UpsertShadowUserRequest{
+	shadow, _, err := federation.UpsertShadow(ctx, v1.UpsertShadowUserRequest{
 		FederationID: "137@lxq.info",
 		DisplayName:  "万煊佳",
 		AvatarURL:    rawSidecarAvatarURL,

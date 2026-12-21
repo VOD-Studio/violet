@@ -3,7 +3,7 @@
 @layer components {
 	/*
 	 * 链接卡：纸片底色 + 软影 + 12 圆角，缩略图随卡角裁切。
-	 * 悬停只改描边，不位移、不缩放；窄容器收窄缩略图并压紧内边距。
+	 * 常态描边保持不变，悬停不高亮边框、不位移、不缩放；窄容器收窄缩略图并压紧内边距。
 	 */
 	.v-link-card {
 		box-sizing: border-box;
@@ -22,11 +22,9 @@
 		font: inherit;
 		text-align: start;
 		text-decoration: none;
-		transition: border-color var(--v-duration-fast, 120ms) var(--ease-hover, ease-out);
 	}
 
 	.v-link-card:hover {
-		border-color: var(--rule2);
 		text-decoration: none;
 	}
 
@@ -128,12 +126,6 @@
 		}
 		.v-link-card__body {
 			padding: 0.625rem;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.v-link-card {
-			transition: none;
 		}
 	}
 }
