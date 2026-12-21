@@ -62,7 +62,6 @@ type Container struct {
 	LinkPreview     *LinkPreviewContainer
 	Presence        *PresenceContainer
 	Moderation      *ModerationContainer
-	Window          *WindowContainer
 	DrawPreset      *DrawPresetContainer
 }
 
@@ -123,7 +122,6 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 	post := NewPostContainer(db, permissionChecker, settings.Store, bus, cfg.UploadPathPrefix)
 	tag := NewTagContainer(db)
 	releases := NewReleasesContainer(settings.Store, rdb)
-	window := NewWindowContainer(settings.Store, rdb, bus)
 	drawPreset := NewDrawPresetContainer(db)
 	audit := NewAuditContainer(db)
 	stats := NewStatsContainer(db, permissionChecker)
@@ -191,7 +189,7 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 		Media:    media, CodeRunner: codeRunner, Image: image, Tweet: tweet, FriendLink: friendLink,
 		PublicProfile: publicProfile,
 		Series:        series, Gallery: gallery, Note: note, Journal: journal, Publication: publication, Persona: persona, Resume: resume, Notification: notification, Chat: chat, CustomEmoji: customEmoji,
-		LinkPreview: linkPreview, Presence: presence, Window: window, DrawPreset: drawPreset,
+		LinkPreview: linkPreview, Presence: presence, DrawPreset: drawPreset,
 	}
 	return c, roleCleanup, nil
 }

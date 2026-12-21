@@ -43,7 +43,6 @@ func RegisterRoutes(r chi.Router, d *Deps) {
 		registerSiteImpressionRoutes(v1, d)
 		registerMusicPublicRoutes(v1, d)
 		registerPresencePublicRoutes(v1, d)
-		registerWindowPublicRoutes(v1, d)
 		registerDrawPresetPublicRoutes(v1, d)
 		v1.Get("/stats", d.Stats.GetPublicStats)
 

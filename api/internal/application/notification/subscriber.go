@@ -18,7 +18,6 @@ import (
 	domainsubscription "violet-api/internal/domain/subscription"
 	domaintweet "violet-api/internal/domain/tweet"
 	domainuser "violet-api/internal/domain/user"
-	domainwindow "violet-api/internal/domain/window"
 )
 
 // --- 接收者解析端口（由 wiring 层适配现有仓储实现）---
@@ -247,9 +246,6 @@ func (s *Subscriber) mapEvent(ctx context.Context, event domainshared.DomainEven
 
 	case domaintweet.TweetCommented:
 		return s.handleTweetCommented(ctx, e)
-
-	case domainwindow.Knocked:
-		return s.handleWindowKnocked(ctx, e)
 
 	case domainchat.RoomInvited:
 		return s.handleRoomInvited(ctx, e), true
@@ -544,32 +540,6 @@ func (s *Subscriber) handleUserRegistered(ctx context.Context, e domainuser.User
 			body:       e.Email.String(),
 			payload:    map[string]any{"user_id": e.AggregateID().String(), "email": e.Email.String()},
 			fields:     fields,
-		})
-	}
-	return actions, true
-}
-
-// handleWindowKnocked 访客敲窗 → 通知全部管理员（站长）；频率已在路由层按访客限制。
-// 敲窗是匿名行为，事件不带访客身份，故没有结构化字段。
-func (s *Subscriber) handleWindowKnocked(ctx context.Context, e domainwindow.Knocked) ([]notifyAction, bool) {
-	adminIDs, err := s.lookups.AdminUsers.FindAdminIDs(ctx)
-	if err != nil {
-		s.log.Warn().Err(err).Msg("解析管理员用户失败")
-		return nil, false
-	}
-	where := "首页"
-	if e.Page != "/" {
-		where = " " + e.Page
-	}
-	actions := make([]notifyAction, 0, len(adminIDs))
-	for _, adminID := range adminIDs {
-		actions = append(actions, notifyAction{
-			userID:     adminID,
-			sourceType: domainnotification.SourceWindowKnocked,
-			sourceID:   e.AggregateID(),
-			title:      "有人敲了敲窗",
-			body:       "在" + where,
-			payload:    map[string]any{"page": e.Page},
 		})
 	}
 	return actions, true
