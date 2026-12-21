@@ -77,6 +77,14 @@ export function PATTable({
 		});
 	};
 
+	const totalPages = Math.ceil(pagination.total / pagination.pageSize);
+	// 吊销了后面一页的最后一枚：这一页空了但前面还有，回到最后一页，免得剩下的令牌翻不到
+	const { page, pageSize, onChange } = pagination;
+	const emptyPage = !loading && tokens.length === 0 && page > 1 && totalPages > 0;
+	React.useEffect(() => {
+		if (emptyPage) onChange(Math.min(page - 1, totalPages), pageSize);
+	}, [emptyPage, onChange, page, pageSize, totalPages]);
+
 	if (loading && tokens.length === 0) {
 		return (
 			<div className="space-y-2" aria-busy="true">
@@ -86,10 +94,10 @@ export function PATTable({
 		);
 	}
 	if (tokens.length === 0) {
+		if (emptyPage) return null;
 		return <Empty title="还没有令牌" description="创建一个令牌来接入 MCP" />;
 	}
 
-	const totalPages = Math.ceil(pagination.total / pagination.pageSize);
 	return (
 		<TooltipProvider>
 			<List aria-label="访问令牌">
