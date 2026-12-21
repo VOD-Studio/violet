@@ -43,7 +43,12 @@ describe("Field 标签", () => {
 
 	it("description 写在标签下，控件的描述先读它再读消息行", () => {
 		render(
-			<Field label="站点名称" description="标签页标题里用它" hint="已保存" orientation="horizontal">
+			<Field
+				label="站点名称"
+				description="标签页标题里用它"
+				hint="已保存"
+				orientation="horizontal"
+			>
 				<Input />
 			</Field>,
 		);
