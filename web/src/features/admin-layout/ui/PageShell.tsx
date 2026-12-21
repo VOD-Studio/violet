@@ -56,13 +56,14 @@ export function PageShell({ description, action, sticky, children }: PageShellPr
 	const portaled = portalAction && headerSlot ? createPortal(action, headerSlot) : null;
 	const inlineAction = !portalAction ? action : null;
 
-	// 既无描述也无行内操作且无 sticky 内容时,直接渲染内容(无标题区,不占额外空间)
+	// 既无描述也无行内操作且无 sticky 内容时,直接渲染内容(无标题区,不占额外空间)。
+	// 窄屏随外层一起滚，宽屏自己滚。
 	if (!description && !inlineAction && !sticky) {
 		return (
 			<>
 				{portaled}
-				<div className="h-full overflow-y-auto">
-					<div className="flex min-h-full flex-col px-4 pt-3 pb-6 md:px-9">
+				<div className="md:h-full md:overflow-y-auto md:[scrollbar-gutter:stable]">
+					<div className="flex flex-col px-4 pt-3 pb-6 md:min-h-full md:px-9">
 						{children}
 					</div>
 				</div>
@@ -70,11 +71,14 @@ export function PageShell({ description, action, sticky, children }: PageShellPr
 		);
 	}
 
+	// 窄屏：整页一起滚，标题区不吸顶，内容区至少留出大半屏，筛选再多也不会把表格挤没。
+	// 宽屏：标题区固定，只有内容区滚动。
+	// 标题区的底线常驻（未滚动时透明），滚动区预留滚动条位置，避免高度或宽度来回跳。
 	return (
-		<div className="flex h-full flex-col">
+		<div className="flex flex-col md:h-full">
 			{portaled}
 			<div
-				className={`relative z-10 shrink-0 bg-card px-4 pt-2 pb-3 md:px-9 ${scrolled ? "border-b border-edge-hairline shadow-xs" : ""}`}
+				className={`relative z-10 shrink-0 border-b bg-card px-4 pt-2 pb-3 md:px-9 ${scrolled ? "border-edge-hairline shadow-xs" : "border-transparent"}`}
 			>
 				{(description || inlineAction) && (
 					<div className="flex min-h-9 flex-col gap-3 pb-2 sm:flex-row sm:items-center sm:justify-between">
@@ -90,9 +94,9 @@ export function PageShell({ description, action, sticky, children }: PageShellPr
 			</div>
 			<div
 				ref={scrollRef}
-				className="relative isolate flex min-h-0 flex-1 flex-col overflow-y-auto"
+				className="relative isolate flex min-h-[75dvh] flex-col md:min-h-0 md:flex-1 md:overflow-y-auto md:[scrollbar-gutter:stable]"
 			>
-				<div className="flex min-h-0 flex-1 flex-col gap-6 px-4 pb-6 md:px-9">
+				<div className="flex flex-1 flex-col gap-6 px-4 pb-6 md:min-h-0 md:px-9">
 					{children}
 				</div>
 			</div>
