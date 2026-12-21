@@ -15,7 +15,7 @@ import {
 } from "@violet/ui";
 
 import { cn } from "cn";
-import { Hash, MessageCircle, Plus, Search, UsersRound } from "lucide-react";
+import { Hash, MessageCircle, Plus, Search } from "lucide-react";
 import { memo, type ReactNode, useDeferredValue, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useChatContacts, useCreateChatConversation } from "../api/queries";
@@ -35,6 +35,7 @@ import { ChatContactSkeleton } from "./ChatContactSkeleton";
 import { FederationAddressButton } from "./FederationAddress";
 import { NewConversationForm } from "./NewConversationForm";
 import { PresenceVisibilityButton } from "./PresenceVisibilityButton";
+import { RoomAvatar } from "./RoomAvatar";
 
 interface ConversationIndexProps {
 	conversations: ChatConversation[];
@@ -367,7 +368,7 @@ export const ConversationRow = memo(function ConversationRow({
 					{conversation.kind === "channel" ? (
 						<Avatar size={48} icon={<Hash className="size-5" />} alt="" />
 					) : conversation.kind === "room" ? (
-						<Avatar size={48} icon={<UsersRound className="size-5" />} alt="" />
+						<RoomAvatar members={conversation.members} size={48} />
 					) : (
 						<ChatAvatar user={avatarUser} className="size-12 text-lg" linked={false} />
 					)}
