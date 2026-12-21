@@ -44,6 +44,18 @@ describe("toNoticeEntry", () => {
 		expect(entry.quote).toBe("11 月 2 日 · 给博客加了季节");
 	});
 
+	it("频道里被提及：谁在哪个频道提到了你，引用消息预览", () => {
+		const entry = toNoticeEntry({
+			...BASE,
+			source_type: "chat_channel_mentioned",
+			actor: { name: "林间" },
+			object_title: "大厅",
+			quote: "@站长 来看看",
+		});
+		expect(entry.text).toBe("在频道「大厅」里提到了你");
+		expect(entry.quote).toBe("@站长 来看看");
+	});
+
 	it("旧通知没有结构化字段：整句取标题，引用行取旧正文", () => {
 		const entry = toNoticeEntry(BASE);
 		expect(entry.actor).toBeUndefined();

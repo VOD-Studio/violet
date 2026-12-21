@@ -147,15 +147,25 @@ func (s *PushingSubscriber) Handle(ctx context.Context, event domainshared.Domai
 	for _, n := range s.persist(ctx, event) {
 		// 推送给在线用户
 		s.notifier.Push(n.UserID(), NewSSEEvent(n))
-		// 浏览器系统通知：页面在后台或已关闭时的唯一送达通道，与 SSE 并行
-		s.browserPush.PushBrowser(ctx, n.UserID(), BrowserNotification{
-			SourceType: n.SourceType(),
-			Title:      n.Title(),
-			Body:       n.Body(),
-			URL:        notificationURL(n.SourceType(), n.Payload()),
-		})
+		if !browserPushOwnedElsewhere(n.SourceType()) {
+			// 浏览器系统通知：页面在后台或已关闭时的唯一送达通道，与 SSE 并行
+			s.browserPush.PushBrowser(ctx, n.UserID(), BrowserNotification{
+				SourceType: n.SourceType(),
+				Title:      n.Title(),
+				Body:       n.Body(),
+				URL:        notificationURL(n.SourceType(), n.Payload()),
+			})
+		}
 	}
 	return nil
+}
+
+// browserPushOwnedElsewhere 报告该来源的浏览器系统通知是否已由别的上下文负责。
+//
+// 频道点名提及：聊天上下文发消息时已按聊天推送订阅推过「有人提到了你」（且绕过静音），
+// 两套订阅常落在同一个浏览器端点上，这里再推就会一条提及弹两次。铃铛与 SSE 照常。
+func browserPushOwnedElsewhere(sourceType domainnotification.SourceType) bool {
+	return sourceType == domainnotification.SourceChatChannelMentioned
 }
 
 // EventToJSON 序列化 SSEEvent 为 JSON 字符串（handler 层写 SSE data 行用）。

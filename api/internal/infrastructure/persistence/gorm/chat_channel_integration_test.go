@@ -9,7 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	appchat "violet-api/internal/application/chat"
+	appshared "violet-api/internal/application/shared"
 	"violet-api/internal/domain/chat"
+	domainnotification "violet-api/internal/domain/notification"
 	"violet-api/internal/domain/shared"
 )
 
@@ -160,4 +162,61 @@ func TestChatChannelIntegration_CreateWithStaleBotLeavesNoChannel(t *testing.T) 
 	require.NoError(t, err)
 	require.Len(t, channels, 1)
 	assert.Equal(t, "大厅", channels[0].Title, "Bot 校验失败时名称也不改")
+}
+
+type channelMentionBus struct {
+	appshared.NoopEventBus
+	mentions []chat.ChannelMentioned
+}
+
+func (b *channelMentionBus) Publish(_ context.Context, events []shared.DomainEvent) error {
+	for _, e := range events {
+		if m, ok := e.(chat.ChannelMentioned); ok {
+			b.mentions = append(b.mentions, m)
+		}
+	}
+	return nil
+}
+
+// 频道里点名提及的人各收一条铃铛通知（不提及自己）；普通发言不进铃铛。
+func TestChatChannelIntegration_MentionGoesToBell(t *testing.T) {
+	db := setupIntegrationDB(t)
+	ctx := context.Background()
+	admin, speaker, target := preseedAuthor(t, db), preseedAuthor(t, db), preseedAuthor(t, db)
+	repo := NewChatRepository(db)
+	bus := &channelMentionBus{}
+	svc := appchat.NewService(repo, NewUserRepository(db), nil, &recordingChatNotifier{}, appchat.NoopPushSender{}, "", time.Now, bus, nil, nil, nil).
+		WithChannels(repo)
+
+	lobby, err := svc.CreateChannel(ctx, admin, appchat.ChannelInput{Title: "大厅"})
+	require.NoError(t, err)
+	lobbyID, _ := shared.ParseID(lobby.ID)
+	for _, id := range []shared.ID{speaker, target} {
+		_, err = svc.JoinChannel(ctx, id, lobbyID)
+		require.NoError(t, err)
+	}
+
+	_, err = svc.SendMessage(ctx, appchat.SendMessageInput{
+		UserID: speaker, ConversationID: lobbyID, Type: chat.MessageText, Content: "大家好", IdempotencyKey: "plain-1",
+	})
+	require.NoError(t, err)
+	assert.Empty(t, bus.mentions, "普通发言不进铃铛")
+
+	content := "@(target:" + target.String() + ") 来看看 @(me:" + speaker.String() + ")"
+	_, err = svc.SendMessage(ctx, appchat.SendMessageInput{
+		UserID: speaker, ConversationID: lobbyID, Type: chat.MessageText, Content: content, IdempotencyKey: "mention-1",
+	})
+	require.NoError(t, err)
+	require.Len(t, bus.mentions, 1, "只通知被提及的别人")
+	m := bus.mentions[0]
+	assert.Equal(t, target, m.MentionedID)
+	assert.Equal(t, speaker, m.SenderID)
+	assert.Equal(t, "大厅", m.Title)
+	assert.Contains(t, m.Preview, "来看看")
+
+	// 新来源类型能落库（迁移放宽了 CHECK 约束）。
+	n, err := domainnotification.NewNotification(target, shared.IDFromUUID(m.EventID()), domainnotification.SourceChatChannelMentioned, m.MessageID, "有人提到了你", m.Preview,
+		map[string]any{"conversation_id": lobbyID.String()})
+	require.NoError(t, err)
+	require.NoError(t, NewNotificationRepository(db).Save(ctx, n))
 }

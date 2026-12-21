@@ -219,6 +219,13 @@ func TestSubscriber_StructuredFields_EverySourceType(t *testing.T) {
 			want:       Structured{Actor: alice, ObjectTitle: "周末开黑"},
 		},
 		{
+			name:       "chat_channel_mentioned",
+			event:      domainchat.NewChannelMentioned(newID(), newID(), actorID, ownerID, "大厅", "@站长 来看看"),
+			wantType:   domainnotification.SourceChatChannelMentioned,
+			wantUserID: ownerID,
+			want:       Structured{Actor: alice, ObjectTitle: "大厅", Quote: "@站长 来看看"},
+		},
+		{
 			name:       "tweet_liked",
 			event:      domaintweet.NewTweetLiked(tweet, actorID),
 			wantType:   domainnotification.SourceTweetLiked,

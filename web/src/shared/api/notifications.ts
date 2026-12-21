@@ -13,6 +13,7 @@ export type NotificationSourceType =
 	| "user_registered"
 	| "account_security"
 	| "chat_room_invited"
+	| "chat_channel_mentioned"
 	| "tweet_liked"
 	| "tweet_quoted"
 	| "tweet_commented"

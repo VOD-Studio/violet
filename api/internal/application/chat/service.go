@@ -667,6 +667,24 @@ func (s *Service) publishRoomInvites(ctx context.Context, conversation *domainch
 	}
 }
 
+// publishChannelMentions 频道消息点名提及的人各收一条铃铛通知；不提及自己。
+// 频道不支持「@所有人」，这里只有逐个点名的提及。
+func (s *Service) publishChannelMentions(ctx context.Context, conversation *domainchat.Conversation, message *domainchat.Message, mentioned []domainshared.ID, preview string) {
+	if s.bus == nil || len(mentioned) == 0 {
+		return
+	}
+	events := make([]domainshared.DomainEvent, 0, len(mentioned))
+	for _, id := range mentioned {
+		if id.Equal(message.SenderID()) {
+			continue
+		}
+		events = append(events, domainchat.NewChannelMentioned(conversation.ID(), message.ID(), message.SenderID(), id, conversation.Title(), preview))
+	}
+	if len(events) > 0 {
+		_ = s.bus.Publish(ctx, events)
+	}
+}
+
 // RemoveMember 房主移除成员。
 func (s *Service) RemoveMember(ctx context.Context, userID, conversationID, targetID domainshared.ID) error {
 	conversation, err := s.repo.FindByIDForMember(ctx, conversationID, userID)
@@ -1105,6 +1123,9 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 		return MessageDTO{}, err
 	}
 	s.notifyEvents(ctx, events)
+	if conversation.Kind() == domainchat.ConversationChannel && !in.BotPending {
+		s.publishChannelMentions(ctx, conversation, message, mentioned, preview)
+	}
 	s.dispatchBotMessage(ctx, conversation, message, mentioned)
 	return s.messageDTOWithReadState(ctx, message, in.UserID)
 }

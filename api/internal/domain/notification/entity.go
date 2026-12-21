@@ -41,6 +41,8 @@ const (
 	SourceAccountSecurity SourceType = "account_security"
 	// SourceChatRoomInvited 私有房间邀请。
 	SourceChatRoomInvited SourceType = "chat_room_invited"
+	// SourceChatChannelMentioned 在公开频道里被点名提及（频道消息只有这一种进铃铛）。
+	SourceChatChannelMentioned SourceType = "chat_channel_mentioned"
 	// SourceTweetLiked 推文被点赞（通知推文作者）
 	SourceTweetLiked SourceType = "tweet_liked"
 	// SourceTweetQuoted 推文被引用转发（通知被引用推文作者）
@@ -68,6 +70,7 @@ var validSourceTypes = map[SourceType]bool{
 	SourceUserRegistered:        true,
 	SourceAccountSecurity:       true,
 	SourceChatRoomInvited:       true,
+	SourceChatChannelMentioned:  true,
 	SourceTweetLiked:            true,
 	SourceTweetQuoted:           true,
 	SourceTweetCommented:        true,

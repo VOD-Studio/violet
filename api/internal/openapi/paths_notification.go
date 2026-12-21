@@ -15,7 +15,7 @@ func registerNotificationPaths(t *openapi3.T) {
 			"comment_pending", "comment_rejected", "user_registered",
 			"account_security", "chat_room_invited",
 			"tweet_liked", "tweet_quoted", "tweet_commented", "tweet_comment_replied",
-			"window_knocked", "announcement"),
+			"window_knocked", "announcement", "chat_channel_mentioned"),
 		"source_id": reqStr("来源对象 ID；announcement 类型取触发事件的 ID（公告主键是整数，见 payload.announcement_id）"),
 		"title":     reqStr("标题"),
 		"body":      reqStr("正文"),

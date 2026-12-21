@@ -3,6 +3,7 @@ import { formatMessageTime } from "@shared/lib/date";
 import type { NoticeEntry } from "@shared/ui/message-panel";
 import { isSameDay } from "date-fns";
 import {
+	AtSign,
 	Bell,
 	Hand,
 	Heart,
@@ -33,6 +34,7 @@ const SOURCE_ICON: Record<NotificationSourceType, LucideIcon> = {
 	user_registered: UserPlus,
 	account_security: ShieldCheck,
 	chat_room_invited: MessagesSquare,
+	chat_channel_mentioned: AtSign,
 	tweet_liked: Heart,
 	tweet_quoted: Repeat2,
 	tweet_commented: MessageCircle,
@@ -52,6 +54,8 @@ const ACTION: Partial<Record<NotificationSourceType, (object?: string) => string
 	tweet_comment_replied: () => "回复了你的评论",
 	user_registered: () => "注册了账号",
 	chat_room_invited: (object) => (object ? `邀请你加入房间「${object}」` : "邀请你加入聊天室"),
+	chat_channel_mentioned: (object) =>
+		object ? `在频道「${object}」里提到了你` : "在频道里提到了你",
 };
 
 /** 没有原文的互动，被互动的内容本身就是引用行。 */

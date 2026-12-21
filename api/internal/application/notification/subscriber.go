@@ -254,6 +254,9 @@ func (s *Subscriber) mapEvent(ctx context.Context, event domainshared.DomainEven
 	case domainchat.RoomInvited:
 		return s.handleRoomInvited(ctx, e), true
 
+	case domainchat.ChannelMentioned:
+		return s.handleChannelMentioned(ctx, e), true
+
 	case domainannouncement.AnnouncementCreated:
 		return s.handleAnnouncementCreated(ctx, e)
 
@@ -584,6 +587,22 @@ func (s *Subscriber) handleRoomInvited(ctx context.Context, e domainchat.RoomInv
 			"conversation_id": e.AggregateID().String(),
 		},
 		fields: structuredFields{actor: s.actorOf(ctx, e.InviterID), objectTitle: e.Title},
+	}}
+}
+
+// handleChannelMentioned 频道消息点名提及 → 通知被提及的人；行为人是发消息的人，引用行是消息预览。
+func (s *Subscriber) handleChannelMentioned(ctx context.Context, e domainchat.ChannelMentioned) []notifyAction {
+	return []notifyAction{{
+		userID:     e.MentionedID,
+		sourceType: domainnotification.SourceChatChannelMentioned,
+		sourceID:   e.MessageID,
+		title:      "有人提到了你",
+		body:       e.Preview,
+		payload: map[string]any{
+			"conversation_id": e.AggregateID().String(),
+			"message_id":      e.MessageID.String(),
+		},
+		fields: structuredFields{actor: s.actorOf(ctx, e.SenderID), objectTitle: e.Title, quote: e.Preview},
 	}}
 }
 
