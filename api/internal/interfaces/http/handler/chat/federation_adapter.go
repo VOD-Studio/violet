@@ -51,7 +51,7 @@ func FederationAdapter(repo appchat.FederationStore, secret, uploadDir string, p
 		}))
 		r.Get("/media/{mediaID}", adapterMedia(repo, uploadDir))
 		r.Head("/media/{mediaID}", adapterMedia(repo, uploadDir))
-		r.Put("/shadow-users", adapterInput(func(req *http.Request, in v1.UpsertShadowUserRequest) (v1.ShadowUser, error) {
+		r.Put("/shadow-users", adapterGlobalWrite(publish, func(req *http.Request, in v1.UpsertShadowUserRequest) (v1.ShadowUser, []domainchat.Event, error) {
 			return repo.UpsertShadow(req.Context(), in)
 		}))
 		r.Get("/shadow-users", adapterQuery(func(req *http.Request) (v1.ShadowUserListResponse, error) {
@@ -61,7 +61,7 @@ func FederationAdapter(repo appchat.FederationStore, secret, uploadDir string, p
 		r.Get("/shadow-users/{address}", adapterQuery(func(req *http.Request) (v1.ShadowUser, error) {
 			return repo.Shadow(req.Context(), chi.URLParam(req, "address"))
 		}))
-		r.Post("/shadow-users/{address}/anonymize", adapterInput(func(req *http.Request, in v1.AnonymizeShadowUserRequest) (v1.ShadowUser, error) {
+		r.Post("/shadow-users/{address}/anonymize", adapterGlobalWrite(publish, func(req *http.Request, in v1.AnonymizeShadowUserRequest) (v1.ShadowUser, []domainchat.Event, error) {
 			return repo.AnonymizeShadow(req.Context(), chi.URLParam(req, "address"), in)
 		}))
 		r.Put("/mirror-rooms", adapterInput(func(req *http.Request, in v1.UpsertMirrorRoomRequest) (v1.MirrorRoom, error) {
@@ -232,6 +232,16 @@ func adapterRoomInput[In, Out any](fn func(*http.Request, uuid.UUID, In) (Out, e
 			return out, err
 		}
 		return fn(req, id, in)
+	})
+}
+
+func adapterGlobalWrite[In, Out any](publish func(context.Context, []domainchat.Event), fn func(*http.Request, In) (Out, []domainchat.Event, error)) http.HandlerFunc {
+	return adapterInput(func(req *http.Request, in In) (Out, error) {
+		out, events, err := fn(req, in)
+		if err == nil && len(events) > 0 && publish != nil {
+			publish(req.Context(), events)
+		}
+		return out, err
 	})
 }
 
