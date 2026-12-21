@@ -283,6 +283,8 @@ function Stepper({
 			defaultValue={value}
 			min={min}
 			max={max}
+			// 清空后提交时恢复上次的值，不让父状态和输入框各说各的
+			allowEmpty={false}
 			trailing={unit}
 			className="w-36"
 			onValueCommit={(next) => {

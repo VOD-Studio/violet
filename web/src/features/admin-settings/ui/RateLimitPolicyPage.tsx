@@ -9,7 +9,7 @@ import {
 	PolicyNumber,
 	PolicySwitch,
 } from "@features/admin-settings/ui/runtime-policy-fields";
-import { SettingsSection } from "@features/admin-settings/ui/settings-fields";
+import { SettingsSection } from "@shared/ui/settings-form";
 import { Segmented } from "@violet/ui";
 
 function rateFields(values: RateLimitPolicy) {

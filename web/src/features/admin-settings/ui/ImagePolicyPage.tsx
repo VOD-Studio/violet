@@ -4,7 +4,7 @@ import { useRuntimePolicyForm } from "@features/admin-settings/hooks/use-runtime
 import { changedPolicyFields } from "@features/admin-settings/lib/runtime-policy-changes";
 import { PolicyAdvanced, RuntimePolicyPage } from "@features/admin-settings/ui/RuntimePolicyPage";
 import { PolicyField, PolicyNumber } from "@features/admin-settings/ui/runtime-policy-fields";
-import { Field, SettingsSection } from "@features/admin-settings/ui/settings-fields";
+import { Field, SettingsSection } from "@shared/ui/settings-form";
 import { Alert, Badge, Segmented } from "@violet/ui";
 import { useId } from "react";
 

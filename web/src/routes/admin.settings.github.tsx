@@ -1,12 +1,8 @@
 import { useGithubSettings, useUpdateGithub } from "@features/admin-settings/api/queries";
 import type { GithubSettingsDTO } from "@features/admin-settings/model/types";
 import { SettingsSubPage } from "@features/admin-settings/ui/SettingsSubPage";
-import {
-	CredentialField,
-	Field,
-	SettingsSection,
-} from "@features/admin-settings/ui/settings-fields";
 import { useSettingsForm } from "@features/admin-settings/ui/use-settings-form";
+import { CredentialField, Field, SettingsSection } from "@shared/ui/settings-form";
 import { createFileRoute } from "@tanstack/react-router";
 import { Input } from "@violet/ui";
 import { Controller } from "react-hook-form";

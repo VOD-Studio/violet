@@ -1,5 +1,5 @@
-import { SettingsSection } from "@features/admin-settings/ui/settings-fields";
 import { formatDate, formatRelativeTime } from "@shared/lib/date";
+import { SettingsSection } from "@shared/ui/settings-form";
 import { Badge, Button, ConfirmDialog, iconProps } from "@violet/ui";
 import { Laptop, Plus } from "lucide-react";
 import { useState } from "react";

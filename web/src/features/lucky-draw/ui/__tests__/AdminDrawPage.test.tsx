@@ -118,4 +118,16 @@ describe("AdminDrawPage", () => {
 
 		expect(loadDrawSettings().customArtworks).toEqual(["/m/b.mp4", "/m/c.webp"]);
 	});
+
+	it("清空人数再失焦时恢复原来的人数", () => {
+		render(<AdminDrawPage />);
+		const count = screen.getByRole("spinbutton", { name: "参与人数" });
+		const before = (count as HTMLInputElement).value;
+		fireEvent.change(count, { target: { value: "" } });
+		fireEvent.blur(count);
+		expect(
+			(screen.getByRole("spinbutton", { name: "参与人数" }) as HTMLInputElement).value,
+		).toBe(before);
+		expect(String(loadDrawSettings().participants.length)).toBe(before);
+	});
 });

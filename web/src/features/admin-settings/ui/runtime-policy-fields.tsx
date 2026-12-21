@@ -1,6 +1,6 @@
+import { Field, SwitchWithState } from "@shared/ui/settings-form";
 import { NumberInput } from "@violet/ui";
 import { createContext, type ReactNode, useContext, useId, useState } from "react";
-import { Field, SwitchWithState } from "./settings-fields";
 
 /** 字段展示上下文不决定表单结构或字段类型。 */
 export interface RuntimeFieldState {

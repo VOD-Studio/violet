@@ -4,7 +4,7 @@ import { useRuntimePolicyForm } from "@features/admin-settings/hooks/use-runtime
 import { changedPolicyFields } from "@features/admin-settings/lib/runtime-policy-changes";
 import { RuntimePolicyPage } from "@features/admin-settings/ui/RuntimePolicyPage";
 import { PolicyNumber } from "@features/admin-settings/ui/runtime-policy-fields";
-import { SettingsSection } from "@features/admin-settings/ui/settings-fields";
+import { SettingsSection } from "@shared/ui/settings-form";
 
 export function UploadQueuePolicyPage({ embedded }: { embedded?: boolean } = {}) {
 	const form = useRuntimePolicyForm(

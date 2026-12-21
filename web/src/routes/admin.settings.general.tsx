@@ -1,8 +1,8 @@
 import { useGeneralSettings, useUpdateGeneral } from "@features/admin-settings/api/queries";
 import type { GeneralSettingsDTO } from "@features/admin-settings/model/types";
 import { SettingsSubPage } from "@features/admin-settings/ui/SettingsSubPage";
-import { Field, SettingsSection } from "@features/admin-settings/ui/settings-fields";
 import { useSettingsForm } from "@features/admin-settings/ui/use-settings-form";
+import { Field, SettingsSection } from "@shared/ui/settings-form";
 import { createFileRoute } from "@tanstack/react-router";
 import { Input } from "@violet/ui";
 

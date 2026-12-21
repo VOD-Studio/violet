@@ -1,12 +1,8 @@
 import { useLlmSettings, useUpdateLlm } from "@features/admin-settings/api/queries";
 import type { LlmSettingsDTO } from "@features/admin-settings/model/types";
 import { SettingsSubPage } from "@features/admin-settings/ui/SettingsSubPage";
-import {
-	CredentialField,
-	Field,
-	SettingsSection,
-} from "@features/admin-settings/ui/settings-fields";
 import { useSettingsForm } from "@features/admin-settings/ui/use-settings-form";
+import { CredentialField, Field, SettingsSection } from "@shared/ui/settings-form";
 import { createFileRoute } from "@tanstack/react-router";
 import { Alert, Input, Segmented } from "@violet/ui";
 import { Controller } from "react-hook-form";

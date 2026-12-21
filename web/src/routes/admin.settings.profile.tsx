@@ -3,8 +3,8 @@ import { useProfileSettings, useUpdateProfile } from "@features/admin-settings/a
 import type { ProfileSettingsDTO } from "@features/admin-settings/model/types";
 import { useAboutSectionsForm } from "@features/admin-settings/ui/about-sections";
 import { SettingsSubPage } from "@features/admin-settings/ui/SettingsSubPage";
-import { Field, SettingsSection } from "@features/admin-settings/ui/settings-fields";
 import { useSettingsForm } from "@features/admin-settings/ui/use-settings-form";
+import { Field, SettingsSection } from "@shared/ui/settings-form";
 import { createFileRoute } from "@tanstack/react-router";
 import { Input, Textarea } from "@violet/ui";
 

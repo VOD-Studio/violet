@@ -7,7 +7,7 @@ import {
 import { OAuthProviderSection } from "@features/admin-settings/ui/OAuthProviderSection";
 import { countDirtyFields } from "@features/admin-settings/ui/SettingsSaveBar";
 import { SettingsSubPage } from "@features/admin-settings/ui/SettingsSubPage";
-import { SettingsSection, SwitchField } from "@features/admin-settings/ui/settings-fields";
+import { SettingsSection, SwitchField } from "@shared/ui/settings-form";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Alert } from "@violet/ui";
 import { useCallback, useEffect, useState } from "react";

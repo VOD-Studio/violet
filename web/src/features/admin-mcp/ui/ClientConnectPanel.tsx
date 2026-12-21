@@ -1,8 +1,8 @@
 import { type ConfigContext, MCP_CLIENTS } from "@features/admin-mcp/model/clients";
 import { MCP_SERVERS, serversForScopes } from "@features/admin-mcp/model/types";
 import { ClientInstallView } from "@features/admin-mcp/ui/ClientInstallView";
-import { CopyableValue, Field, SettingsSection } from "@features/admin-settings/ui/settings-fields";
 import { Disclosure } from "@shared/ui/disclosure";
+import { CopyableValue, Field, SettingsSection } from "@shared/ui/settings-form";
 import { Alert, iconProps, Segmented, ToggleGroup, ToggleGroupItem } from "@violet/ui";
 import { Globe } from "lucide-react";
 import * as React from "react";

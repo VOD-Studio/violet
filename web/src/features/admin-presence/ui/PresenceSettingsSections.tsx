@@ -1,9 +1,4 @@
-import {
-	CopyableValue,
-	Field,
-	SettingsSection,
-	SwitchWithState,
-} from "@features/admin-settings/ui/settings-fields";
+import { CopyableValue, Field, SettingsSection, SwitchWithState } from "@shared/ui/settings-form";
 import { toast } from "sonner";
 import { useHasPermission } from "@/features/auth/hooks/usePermissions";
 import { usePresenceSettings, useUpdatePresenceSettings } from "../api/queries";

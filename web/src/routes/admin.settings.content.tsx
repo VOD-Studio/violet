@@ -1,13 +1,13 @@
 import { useGeneralSettings, useUpdateGeneral } from "@features/admin-settings/api/queries";
 import type { GeneralSettingsDTO } from "@features/admin-settings/model/types";
 import { SettingsSubPage } from "@features/admin-settings/ui/SettingsSubPage";
-import { Field, SettingsSection, SwitchField } from "@features/admin-settings/ui/settings-fields";
 import { useSettingsForm } from "@features/admin-settings/ui/use-settings-form";
 import {
 	HOME_FOOTPRINT_AGGREGATION_DEFAULT_DAYS,
 	HOME_FOOTPRINT_AGGREGATION_MAX_DAYS,
 	HOME_FOOTPRINT_AGGREGATION_MIN_DAYS,
 } from "@features/settings/model/types";
+import { Field, SettingsSection, SwitchField } from "@shared/ui/settings-form";
 import { createFileRoute } from "@tanstack/react-router";
 import { Input, NumberInput } from "@violet/ui";
 import { Controller } from "react-hook-form";

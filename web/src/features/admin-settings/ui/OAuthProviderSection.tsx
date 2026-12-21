@@ -1,8 +1,8 @@
 import { useVerifyOAuth } from "@features/admin-settings/api/queries";
 import type { OAuthProviderStatus } from "@features/admin-settings/model/types";
+import { CopyableValue, Field, SettingsSection, SwitchField } from "@shared/ui/settings-form";
 import { Button, Input, useFieldControl } from "@violet/ui";
 import { useState } from "react";
-import { CopyableValue, Field, SettingsSection, SwitchField } from "./settings-fields";
 
 /** 第三方登录一节的属性。 */
 export interface OAuthProviderSectionProps {

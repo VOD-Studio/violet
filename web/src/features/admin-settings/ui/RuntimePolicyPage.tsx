@@ -4,8 +4,8 @@ import type { RuntimePolicyForm } from "@features/admin-settings/hooks/use-runti
 import { changedPolicyFields } from "@features/admin-settings/lib/runtime-policy-changes";
 import { RuntimeFieldContext } from "@features/admin-settings/ui/runtime-policy-fields";
 import { SettingsSaveBar } from "@features/admin-settings/ui/SettingsSaveBar";
-import { Field, SettingsSection } from "@features/admin-settings/ui/settings-fields";
 import { Disclosure } from "@shared/ui/disclosure";
+import { Field, SettingsSection } from "@shared/ui/settings-form";
 import {
 	Alert,
 	type AlertTone,
