@@ -30,19 +30,27 @@ function countText(to: string | undefined, counts: NavigationMetrics["counts"] |
 	return value === undefined ? "—" : `${number.format(value)}${suffixes[to] ?? ""}`;
 }
 
-function matchEntry(entries: readonly AdminNavEntry[], pathname: string): string | undefined {
-	let best: string | undefined;
-	for (const { to, children } of entries) {
-		const match = children ? matchEntry(children, pathname) : to;
-		const hit =
-			match &&
-			(pathname === match ||
-				pathname.startsWith(`${match}/`) ||
-				(match === "/admin/posts" &&
-					(pathname === "/admin/series" || pathname.startsWith("/admin/series/"))));
-		if (hit && (!best || match.length > best.length)) best = match;
+/** 当前地址落在哪个栏目，返回该栏目的目的地址；侧栏据此高亮。 */
+export function matchEntry(
+	entries: readonly AdminNavEntry[],
+	pathname: string,
+): string | undefined {
+	let best: { to: string; length: number } | undefined;
+	for (const entry of entries) {
+		if (entry.children) {
+			const to = matchEntry(entry.children, pathname);
+			if (to && (!best || to.length > best.length)) best = { to, length: to.length };
+			continue;
+		}
+		if (!entry.to) continue;
+		// 栏目下任一页面命中都算当前栏目，取最长的那条，避免短前缀抢走更具体的栏目。
+		for (const path of [entry.to, ...(entry.paths ?? [])]) {
+			const hit = pathname === path || pathname.startsWith(`${path}/`);
+			if (hit && (!best || path.length > best.length))
+				best = { to: entry.to, length: path.length };
+		}
 	}
-	return best;
+	return best?.to;
 }
 
 interface PanelEntryProps {

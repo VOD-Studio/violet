@@ -31,9 +31,6 @@ vi.mock("@features/admin-layout/ui/PageShell", () => ({
 		</div>
 	),
 }));
-vi.mock("@tanstack/react-router", () => ({
-	Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
-}));
 vi.mock("../../api/queries", () => ({
 	useSystemSnapshot: () => ({
 		data: state.snapshot,
@@ -91,7 +88,7 @@ function snapshot(overrides: Record<string, unknown> = {}) {
 	};
 }
 
-const tabNames = () => screen.getAllByRole("radio").map((r) => r.textContent);
+const tabNames = () => screen.queryAllByRole("tab").map((r) => r.textContent);
 
 beforeEach(() => {
 	state.perms = new Set(["system:view", "system:manage", "log:view"]);
@@ -103,17 +100,10 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("SystemPanelPage", () => {
-	it("标题为系统，页签按只读、运维、审计权限分别出现", () => {
+	it("标题为系统，四个页签按只读、运维、审计权限分别出现", () => {
 		render(<SystemPanelPage />);
 		expect(screen.getByRole("heading", { name: "系统" })).toBeTruthy();
-		expect(tabNames()).toEqual([
-			"运行状态",
-			"数据库",
-			"SQL 控制台",
-			"数据导出",
-			"备份与恢复",
-			"操作日志",
-		]);
+		expect(tabNames()).toEqual(["运行状态", "数据库", "维护", "操作日志"]);
 		cleanup();
 
 		state.perms = new Set(["system:view"]);
@@ -124,15 +114,36 @@ describe("SystemPanelPage", () => {
 		state.perms = new Set(["system:view", "log:view"]);
 		render(<SystemPanelPage />);
 		expect(tabNames()).toEqual(["运行状态", "数据库", "操作日志"]);
-		fireEvent.click(screen.getByRole("radio", { name: "操作日志" }));
-		expect(screen.getByText("暂无操作日志")).toBeTruthy();
 		cleanup();
 
-		// 本页路由要求系统权限；只有 log:view 的账号走独立的操作日志页，这里不单独开页签
+		// 只有日志权限的账号也能进系统页，直接落在操作日志，不显示页签
 		state.perms = new Set(["log:view"]);
 		render(<SystemPanelPage />);
-		expect(screen.queryAllByRole("radio")).toHaveLength(0);
+		expect(tabNames()).toEqual([]);
+		expect(screen.getByRole("table", { name: "操作日志列表" })).toBeTruthy();
+		cleanup();
+
+		state.perms = new Set();
+		render(<SystemPanelPage />);
 		expect(screen.getByText("当前账号没有系统页权限")).toBeTruthy();
+	});
+
+	it("维护页签里用分段按钮切换 SQL 控制台、数据导出与备份", () => {
+		render(<SystemPanelPage tab="maintain" />);
+		expect(screen.getByText("SQL 控制台内容")).toBeTruthy();
+		fireEvent.click(screen.getByRole("radio", { name: "数据导出" }));
+		expect(screen.getByText("数据导出内容")).toBeTruthy();
+		fireEvent.click(screen.getByRole("radio", { name: "备份与恢复" }));
+		expect(screen.getByText("备份内容")).toBeTruthy();
+	});
+
+	it("页签由地址决定，切换时通知路由", () => {
+		const onTabChange = vi.fn();
+		render(<SystemPanelPage tab="database" onTabChange={onTabChange} />);
+		expect(screen.getByText("数据库诊断")).toBeTruthy();
+		fireEvent.mouseDown(screen.getByRole("tab", { name: "操作日志" }));
+		fireEvent.click(screen.getByRole("tab", { name: "操作日志" }));
+		expect(onTabChange).toHaveBeenCalledWith("logs");
 	});
 
 	it("运行状态给出四张读数卡，部署时间缺失时明说未记录", () => {
@@ -182,7 +193,7 @@ describe("SystemPanelPage", () => {
 		expect(within(deps).getAllByText("未采集")).toHaveLength(3);
 	});
 
-	it("操作日志按时间、操作者、动作、对象列出并链到完整日志", () => {
+	it("操作日志页签就是完整日志：可筛选、看详情", () => {
 		state.logs = [
 			{
 				event_id: "e1",
@@ -197,35 +208,10 @@ describe("SystemPanelPage", () => {
 				resource: { type: "post", id: "p1", name: "新年计划" },
 				occurred_at: "2026-12-19T09:00:00Z",
 			},
-			{
-				event_id: "e2",
-				action: "fetch_feed",
-				actor: {
-					actor_type: "system",
-					user_id: "",
-					user_name: "feed-cron",
-					ip_address: "",
-					user_agent: "",
-				},
-				resource: { type: "subscription", id: "s1" },
-				summary: "拉取了 3 条新内容",
-				occurred_at: "2026-12-19T08:00:00Z",
-			},
 		];
-		render(<SystemPanelPage />);
-		fireEvent.click(screen.getByRole("radio", { name: "操作日志" }));
-		const table = screen.getByRole("table", { name: "最近操作日志" });
-		expect(
-			within(table)
-				.getAllByRole("columnheader")
-				.map((h) => h.textContent),
-		).toEqual(["时间", "操作者", "动作", "对象"]);
-		expect(within(table).getByText("发布")).toBeTruthy();
-		expect(within(table).getByText("文章 · 新年计划")).toBeTruthy();
-		expect(within(table).getByText("拉取了 3 条新内容")).toBeTruthy();
-		expect(within(table).getByText("系统")).toBeTruthy();
-		expect(screen.getByRole("link", { name: "查看全部日志" }).getAttribute("href")).toBe(
-			"/admin/logs",
-		);
+		render(<SystemPanelPage tab="logs" />);
+		const table = screen.getByRole("table", { name: "操作日志列表" });
+		expect(within(table).getByText("promise")).toBeTruthy();
+		expect(screen.getByRole("textbox", { name: "按操作人 UUID 筛选日志" })).toBeTruthy();
 	});
 });

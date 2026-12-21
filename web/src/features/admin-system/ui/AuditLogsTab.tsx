@@ -1,0 +1,278 @@
+import { useAdminAuditLogs } from "@entities/audit-log/api/queries";
+import { AUDIT_ACTION_OPTIONS, AUDIT_RESOURCE_OPTIONS } from "@entities/audit-log/model/labels";
+import type { AuditEventDTO, FieldChangeDTO } from "@entities/audit-log/model/types";
+import { usePagedQuery } from "@features/admin-shared/ui/data-table";
+import { formatDateTime } from "@shared/lib/date";
+import {
+	Button,
+	DataTable,
+	type DataTableColumn,
+	Input,
+	iconProps,
+	Modal,
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+	Tag,
+} from "@violet/ui";
+import { Eye } from "lucide-react";
+import { useState } from "react";
+
+/** 操作日志页签：按动作、资源、操作人筛选全部后台操作，可看单条详情与字段变更。 */
+export function AuditLogsTab() {
+	const [action, setAction] = useState("");
+	const [resourceType, setResourceType] = useState("");
+	const [actor, setActor] = useState("");
+	const { data, isLoading, error, refetch, pagination, setPage } = usePagedQuery(
+		useAdminAuditLogs,
+		{
+			action: action || undefined,
+			resource_type: resourceType || undefined,
+			actor: actor || undefined,
+		},
+	);
+	const [detailLog, setDetailLog] = useState<AuditEventDTO | null>(null);
+	const [detailOpen, setDetailOpen] = useState(false);
+
+	const columns: DataTableColumn<AuditEventDTO>[] = [
+		{
+			key: "occurred_at",
+			header: "时间",
+			hideable: false,
+			sortable: true,
+			cell: (row) => formatDateTime(row.occurred_at, "short-second"),
+		},
+		{
+			key: "actor",
+			header: "操作人",
+			ellipsis: true,
+			cell: (row) => {
+				const name = row.actor.user_name || row.actor.user_id || "匿名";
+				return row.actor.actor_type === "system" ? (
+					<span className="text-muted-foreground">
+						{name} <Tag size="sm">系统</Tag>
+					</span>
+				) : (
+					name
+				);
+			},
+		},
+		{
+			key: "action",
+			header: "动作",
+			cell: (row) => <Tag>{row.action}</Tag>,
+		},
+		{
+			key: "summary",
+			header: "摘要",
+			ellipsis: true,
+			cell: (row) => {
+				if (row.summary) {
+					return row.summary;
+				}
+				// 存量旧记录无 summary，降级到 action + resource 拼接
+				return (
+					<span className="text-muted-foreground">
+						{`${row.resource.type}${row.resource.name ? ` · ${row.resource.name}` : ""}`}
+					</span>
+				);
+			},
+		},
+		{
+			key: "actor_ip",
+			header: "IP",
+			cell: (row) => row.actor.ip_address || "-",
+		},
+		{
+			key: "_detail",
+			header: "操作",
+			sticky: "right",
+			width: "64px",
+			cell: (row) => (
+				<Button
+					iconOnly
+					variant="ghost"
+					size="sm"
+					aria-label="查看详情"
+					title="查看详情"
+					onClick={() => {
+						setDetailLog(row);
+						setDetailOpen(true);
+					}}
+				>
+					<Eye {...iconProps(14)} />
+				</Button>
+			),
+		},
+	];
+
+	return (
+		<div className="space-y-4 pt-5">
+			<div className="flex flex-wrap items-center gap-3">
+				<Select
+					value={action}
+					onValueChange={(v) => {
+						setAction(v);
+						setPage(1);
+					}}
+				>
+					<SelectTrigger className="h-9 w-36">
+						<SelectValue placeholder="全部动作" />
+					</SelectTrigger>
+					<SelectContent>
+						{AUDIT_ACTION_OPTIONS.map((o) => (
+							<SelectItem key={o.value} value={o.value}>
+								{o.label}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+				<Select
+					value={resourceType}
+					onValueChange={(v) => {
+						setResourceType(v);
+						setPage(1);
+					}}
+				>
+					<SelectTrigger className="h-9 w-36">
+						<SelectValue placeholder="全部资源" />
+					</SelectTrigger>
+					<SelectContent>
+						{AUDIT_RESOURCE_OPTIONS.map((o) => (
+							<SelectItem key={o.value} value={o.value}>
+								{o.label}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+				<Input
+					controlSize="sm"
+					classNames={{ control: "w-48" }}
+					aria-label="按操作人 UUID 筛选日志"
+					placeholder="操作人 UUID"
+					value={actor}
+					onChange={(e) => {
+						setActor(e.target.value);
+						setPage(1);
+					}}
+				/>
+			</div>
+			<DataTable<AuditEventDTO>
+				data={data?.data ?? []}
+				columns={columns}
+				keyExtractor={(row) => row.event_id}
+				pagination={pagination}
+				selectable={false}
+				loading={isLoading}
+				error={error ? new Error(error.message) : null}
+				onRetry={() => refetch()}
+				storageKey="admin-audit-logs-columns"
+				caption="操作日志列表"
+				emptyTitle="暂无操作日志"
+				emptyDescription="还没有任何用户操作记录"
+			/>
+
+			<Modal open={detailOpen} onOpenChange={setDetailOpen} title="操作详情" size="lg">
+				{detailLog && <AuditEventDetail event={detailLog} />}
+			</Modal>
+		</div>
+	);
+}
+
+/** AuditEventDetail - 事件详情（Actor + 资源 + Changes before/after） */
+function AuditEventDetail({ event }: { event: AuditEventDTO }) {
+	return (
+		<div className="space-y-5 text-sm">
+			{/* 基础信息：两列网格，短字段 */}
+			<div className="grid grid-cols-2 gap-x-6 gap-y-4">
+				<DetailItem label="动作" value={event.action} />
+				<DetailItem label="时间" value={formatDateTime(event.occurred_at, "second")} />
+				<DetailItem
+					label="操作人"
+					value={event.actor.user_name || event.actor.user_id || "匿名"}
+				/>
+				<DetailItem label="IP" value={event.actor.ip_address || "-"} />
+			</div>
+
+			{/* 摘要：后端生成的人话描述（存量旧记录为空，不渲染） */}
+			{event.summary && (
+				<div className="rounded-md border border-primary/20 bg-primary/5 p-3">
+					<div className="mb-1 text-xs text-muted-foreground">摘要</div>
+					<div className="text-sm">{event.summary}</div>
+				</div>
+			)}
+
+			{/* 资源：拆行展示（type/id/name 各自一行，长 ID 可换行） */}
+			<div className="rounded-md border p-3">
+				<div className="mb-1 text-xs text-muted-foreground">资源</div>
+				<div className="flex flex-wrap items-center gap-2">
+					<Tag>{event.resource.type}</Tag>
+					{event.resource.name && <span className="text-sm">{event.resource.name}</span>}
+				</div>
+				{event.resource.id && (
+					<div className="mt-1 break-all font-mono text-xs text-muted-foreground">
+						#{event.resource.id}
+					</div>
+				)}
+			</div>
+
+			{/* UA：单独一行（长字符串不挤两列） */}
+			<DetailItem label="UA" value={event.actor.user_agent || "-"} />
+
+			{event.changes && event.changes.length > 0 && (
+				<div>
+					<h4 className="mb-2 font-medium">变更内容</h4>
+					<div className="space-y-2">
+						{event.changes.map((c) => (
+							<ChangeRow key={c.field} change={c} />
+						))}
+					</div>
+				</div>
+			)}
+
+			{event.metadata && Object.keys(event.metadata).length > 0 && (
+				<div>
+					<h4 className="mb-2 font-medium">元数据</h4>
+					<pre className="max-h-48 overflow-auto rounded bg-muted p-3 font-mono text-xs">
+						{JSON.stringify(event.metadata, null, 2)}
+					</pre>
+				</div>
+			)}
+		</div>
+	);
+}
+
+/** DetailItem - 键值展示行 */
+function DetailItem({ label, value }: { label: string; value: string }) {
+	return (
+		<div>
+			<div className="text-xs text-muted-foreground">{label}</div>
+			<div className="break-all">{value}</div>
+		</div>
+	);
+}
+
+/** ChangeRow - 单字段 before/after 变更 */
+function ChangeRow({ change }: { change: FieldChangeDTO }) {
+	return (
+		<div className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-xs">
+			<Tag>{change.field}</Tag>
+			<span className="text-muted-foreground line-through">{formatValue(change.from)}</span>
+			<span aria-hidden>→</span>
+			<span className="font-medium">{formatValue(change.to)}</span>
+		</div>
+	);
+}
+
+/** formatValue - 任意值展示（对象 JSON 化，其余 String） */
+function formatValue(v: unknown): string {
+	if (v === null || v === undefined) {
+		return "null";
+	}
+	if (typeof v === "object") {
+		return JSON.stringify(v);
+	}
+	return String(v);
+}
