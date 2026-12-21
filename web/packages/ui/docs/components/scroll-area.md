@@ -11,7 +11,7 @@ import { ScrollArea } from "@violet/ui";
 ```
 
 - `className` 控制外层尺寸；`ref`、`id`、`style`、原生事件和语义属性属于真正的滚动视口，`viewportClassName` 可调整视口布局。
-- `orientation` 默认为 `vertical`；`horizontal` 与 `both` 在还能向左或向右滚动时出现翻页按钮，每次移动视口宽度的 80%。翻到头后按钮消失，焦点交给视口，键盘可以继续用方向键滚动。
+- `orientation` 默认为 `vertical`；`horizontal` 与 `both` 在还能向左或向右滚动时出现翻页按钮，每次移动视口宽度的 80%。翻到头后按钮消失，焦点交给视口，键盘可以继续用方向键滚动。`horizontal` 与 `both` 仅在横向阻止滚动穿透（防止误触浏览器前进/后退手势），纵向保留原生滚动链以便嵌入页面时继续滚外层。
 - 6px 滑块在指针进入或滚动时用 150ms 出现；离开且停止滚动 800ms 后用 300ms 淡出。减弱动态下常显。滑块对读屏隐藏，可直接拖动。
 - 四边 24px 渐隐只在对应方向仍有内容时显示，以 180ms 透明度淡入淡出；减弱动态下直接切换。默认取页面纸色；放在纸片里时在外层设置 `--v-scroll-area-surface: var(--card)`。
 - 视口保留 4px 内边距保护子控件焦点环。已有足够单元格内边距的表格可设置 `--v-scroll-area-padding: 0px`；不得因此裁掉可聚焦子项的外环。
