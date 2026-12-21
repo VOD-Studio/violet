@@ -94,6 +94,16 @@ func (r *replyUserRepo) FindByID(_ context.Context, id domainshared.ID) (*domain
 	return r.users[id], nil
 }
 
+func (r *replyUserRepo) FindByIDs(_ context.Context, ids []domainshared.ID) ([]*domainuser.User, error) {
+	out := make([]*domainuser.User, 0, len(ids))
+	for _, id := range ids {
+		if user, ok := r.users[id]; ok && user != nil {
+			out = append(out, user)
+		}
+	}
+	return out, nil
+}
+
 func newReplyUser(id domainshared.ID, username string) *domainuser.User {
 	email, _ := domainuser.ParseEmail(username + "@example.com")
 	name, _ := domainuser.ParseUsername(username)

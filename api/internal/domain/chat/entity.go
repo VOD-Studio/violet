@@ -552,7 +552,7 @@ func (m *Message) Delete(adminID shared.ID, now time.Time) error {
 }
 
 // Edit 修订消息内容：文本消息改正文，图片消息改说明文字并增删媒体（至少保留一张），
-// 分享消息只改配文；系统消息与已删除消息不可编辑。内容与媒体均无变化时不产生编辑标记。
+// 视频消息可改说明文字或替换视频；分享卡片、系统消息与已删除消息不可编辑。内容与媒体均无变化时不产生编辑标记。
 func (m *Message) Edit(content string, mediaIDs []shared.ID, now time.Time) error {
 	if m.botReply != nil {
 		return shared.BadRequest("生成中的 Bot 回复须使用生成更新接口")
@@ -595,12 +595,7 @@ func (m *Message) Edit(content string, mediaIDs []shared.ID, now time.Time) erro
 			mediaIDs = unique
 		}
 	case MessageTweetShare, MessageMusicShare:
-		if len([]rune(content)) > MaxMessageContentLength {
-			return shared.BadRequest("分享消息配文过长")
-		}
-		if len(mediaIDs) > 0 {
-			return shared.BadRequest("分享消息不能携带图片")
-		}
+		return shared.BadRequest("分享卡片不可编辑")
 	default:
 		return shared.BadRequest("系统消息不可编辑")
 	}

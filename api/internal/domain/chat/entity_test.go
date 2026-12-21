@@ -210,20 +210,19 @@ func TestMessageEditImageKeepsAtLeastOneMedia(t *testing.T) {
 	require.Error(t, image.Edit("新说明", nil, now.Add(2*time.Hour)))
 }
 
-func TestMessageEditTweetShareCaptionOnly(t *testing.T) {
+func TestMessageEditRejectsShareCards(t *testing.T) {
 	now := time.Now()
-	share, err := chat.NewTweetShareMessage(shared.NewID(), shared.NewID(), shared.NewID(), "旧配文", "edit-ts-1", now, nil)
+	tweetShare, err := chat.NewTweetShareMessage(shared.NewID(), shared.NewID(), shared.NewID(), "旧配文", "edit-ts-1", now, nil)
 	require.NoError(t, err)
+	require.Error(t, tweetShare.Edit("新配文", nil, now.Add(time.Hour)))
+	require.Nil(t, tweetShare.EditedAt())
 
-	require.NoError(t, share.Edit("新配文", nil, now.Add(time.Hour)))
-	require.Equal(t, "新配文", share.Content())
-	require.NotNil(t, share.EditedAt())
-
-	// 配文可清空，与发送时 caption 可选一致。
-	require.NoError(t, share.Edit("", nil, now.Add(2*time.Hour)))
-	require.Equal(t, "", share.Content())
-
-	require.Error(t, share.Edit("x", []shared.ID{shared.NewID()}, now.Add(3*time.Hour)))
+	musicShare, err := chat.NewMusicShareMessage(shared.NewID(), shared.NewID(), chat.MusicShare{
+		TrackID: "123", Title: "No.9", Artists: []string{"T-ara"}, DurationMS: 228000,
+	}, "好听", "edit-ms-1", now, nil)
+	require.NoError(t, err)
+	require.Error(t, musicShare.Edit("新配文", nil, now.Add(time.Hour)))
+	require.Nil(t, musicShare.EditedAt())
 }
 
 func TestMessageEditRejectsSystemAndDeleted(t *testing.T) {
