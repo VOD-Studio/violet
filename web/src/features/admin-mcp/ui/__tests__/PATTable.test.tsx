@@ -124,4 +124,23 @@ describe("PATTable", () => {
 		await waitFor(() => expect(apiDelete).toHaveBeenCalledWith("/admin/api-tokens/pat-1"));
 		await waitFor(() => expect(onDeleted).toHaveBeenCalledWith("pat-1"));
 	});
+
+	it("后面一页的令牌吊销光了、前面还有时回到上一页", async () => {
+		const onChange = vi.fn();
+		const qc = new QueryClient();
+		render(
+			<QueryClientProvider client={qc}>
+				<PATTable
+					tokens={[]}
+					pagination={{ page: 3, pageSize: 20, total: 40, onChange }}
+					loading={false}
+					onConnect={vi.fn()}
+					onReveal={vi.fn()}
+					onEdit={vi.fn()}
+				/>
+			</QueryClientProvider>,
+		);
+		await waitFor(() => expect(onChange).toHaveBeenCalledWith(2, 20));
+		expect(screen.queryByText("还没有令牌")).toBeNull();
+	});
 });
