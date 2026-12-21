@@ -10,7 +10,7 @@ import type {
 	WindowSettingsDTO,
 } from "@features/admin-settings/model/types";
 import { SettingsSubPage } from "@features/admin-settings/ui/SettingsSubPage";
-import { Field } from "@features/admin-settings/ui/settings-fields";
+import { Field, SettingsSection } from "@features/admin-settings/ui/settings-fields";
 import { useSettingsForm } from "@features/admin-settings/ui/use-settings-form";
 import { useDebouncedValue } from "@shared/hooks/use-debounced-value";
 import { createFileRoute } from "@tanstack/react-router";
@@ -94,8 +94,7 @@ function WindowSettingsPage() {
 			dirtyCount={dirtyCount}
 			onDiscard={discard}
 		>
-			<section className="space-y-4">
-				<h3 className="text-sm font-semibold">你在哪座城市</h3>
+			<SettingsSection title="城市">
 				<p className="text-xs text-muted-foreground">
 					天气每 15 分钟从 Open-Meteo
 					更新一次；不填城市时，窗只画默认的景，不显示天气与时间。
@@ -122,10 +121,9 @@ function WindowSettingsPage() {
 				<Field label={city ? "换一座城市" : "搜索城市"}>
 					<CitySearch onPick={(c) => setValue("city", c, { shouldDirty: true })} />
 				</Field>
-			</section>
+			</SettingsSection>
 
-			<section className="space-y-4">
-				<h3 className="text-sm font-semibold">窗外的照片</h3>
+			<SettingsSection title="窗外的照片">
 				<p className="text-xs text-muted-foreground">
 					每种天气一张，夜里不分天气用同一张。照片会被虚化成背景；没上传的用内置的默认景。
 				</p>
@@ -148,7 +146,7 @@ function WindowSettingsPage() {
 						</div>
 					))}
 				</div>
-			</section>
+			</SettingsSection>
 		</SettingsSubPage>
 	);
 }

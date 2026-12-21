@@ -5,7 +5,7 @@ import { changedPolicyFields } from "@features/admin-settings/lib/runtime-policy
 import { RuntimePolicyPage } from "@features/admin-settings/ui/RuntimePolicyPage";
 import { PolicyNumber } from "@features/admin-settings/ui/runtime-policy-fields";
 
-export function UploadQueuePolicyPage() {
+export function UploadQueuePolicyPage({ embedded }: { embedded?: boolean } = {}) {
 	const form = useRuntimePolicyForm(
 		useUploadQueueSettings(),
 		updateUploadQueueSettings,
@@ -13,7 +13,7 @@ export function UploadQueuePolicyPage() {
 	);
 	const draft = form.draft;
 	return (
-		<RuntimePolicyPage title="上传队列" form={form}>
+		<RuntimePolicyPage title="上传队列" form={form} embedded={embedded}>
 			{draft && (
 				<PolicyNumber
 					name="max_concurrent_files"

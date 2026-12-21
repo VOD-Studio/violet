@@ -6,7 +6,7 @@ import { RuntimePolicyPage } from "@features/admin-settings/ui/RuntimePolicyPage
 import { PolicyField, PolicyNumber } from "@features/admin-settings/ui/runtime-policy-fields";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@violet/ui";
 
-export function ImagePolicyPage() {
+export function ImagePolicyPage({ embedded }: { embedded?: boolean } = {}) {
 	const form = useRuntimePolicyForm(useImagePolicy(), updateImagePolicy, changedPolicyFields);
 	const draft = form.draft;
 	const cleanup = form.query.data?.cleanup ?? form.baseline?.cleanup;
@@ -14,6 +14,7 @@ export function ImagePolicyPage() {
 		<RuntimePolicyPage
 			title="图片与缓存"
 			form={form}
+			embedded={embedded}
 			status={
 				<section
 					aria-label="缓存清理状态"

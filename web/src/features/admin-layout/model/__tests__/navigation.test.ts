@@ -112,23 +112,25 @@ describe("后台书签解析", () => {
 
 	it("设置书签进入各自分类，标题带分类名", () => {
 		for (const [slug, title] of Object.entries({
-			general: "基础 · 站点",
-			window: "基础 · 季节与装饰",
-			profile: "关于页 · 博主资料",
-			about: "关于页 · 页面区块",
-			auth: "登录与 GitHub · 登录与注册",
-			github: "登录与 GitHub · GitHub",
-			llm: "AI 模型",
-			image: "图片与上传 · 图片与缓存",
-			"upload-queue": "图片与上传 · 上传队列",
-			"code-runner": "代码运行与限流 · 代码运行器",
-			"rate-limit": "代码运行与限流 · 请求限流",
+			general: "设置 · 站点信息",
+			content: "设置 · 内容与评论",
+			window: "设置 · 窗",
+			profile: "设置 · 关于页",
+			about: "设置 · 关于页",
+			auth: "设置 · 登录与注册",
+			github: "设置 · GitHub 同步",
+			llm: "设置 · AI 模型",
+			image: "设置 · 图片与上传",
+			"upload-queue": "设置 · 图片与上传",
+			"code-runner": "设置 · 代码运行",
+			"rate-limit": "设置 · 请求限流",
 		})) {
 			expect(resolveAdminPage(`/admin/settings/${slug}`)).toMatchObject({
 				section: "management",
 				title,
 			});
 		}
+		expect(resolveAdminPage("/admin/presence")?.title).toBe("设置 · 站长此刻");
 	});
 
 	it("设置在侧栏只占一个入口", () => {

@@ -1,14 +1,44 @@
 import { useHasPermission } from "@features/auth/hooks/usePermissions";
-import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import { Segmented } from "@violet/ui";
+import { Link, useLocation } from "@tanstack/react-router";
+import { iconProps } from "@violet/ui";
 import { cn } from "cn";
+import {
+	AppWindow,
+	Bot,
+	Gauge,
+	GitBranch,
+	ImageUp,
+	KeyRound,
+	LayoutGrid,
+	type LucideIcon,
+	MessageSquareText,
+	RadioTower,
+	ShieldCheck,
+	SquareTerminal,
+	SquareUserRound,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import {
 	findSettingsCategory,
 	SETTINGS_CATEGORIES,
+	SETTINGS_GROUPS,
 	type SettingsCategory,
-	type SettingsPath,
 } from "../model/categories";
+
+const CATEGORY_ICONS: Record<string, LucideIcon> = {
+	site: LayoutGrid,
+	content: MessageSquareText,
+	window: AppWindow,
+	about: SquareUserRound,
+	auth: ShieldCheck,
+	github: GitBranch,
+	ai: Bot,
+	presence: RadioTower,
+	mcp: KeyRound,
+	media: ImageUp,
+	runner: SquareTerminal,
+	rate: Gauge,
+};
 
 function useVisibleCategories(): SettingsCategory[] {
 	const settings = useHasPermission("settings:view");
@@ -25,61 +55,69 @@ function useVisibleCategories(): SettingsCategory[] {
 }
 
 /**
- * 设置的分类外框：左侧分类列，右侧只放所选分类；分类有多页时在上方用页签切换。
- * 窄屏分类列改为表单上方可横向滚动的一行，先选分类再编辑。分类与页签都是链接，
- * 不在表单内，切换不会触发保存。
+ * 设置的分类外框：左侧按「站点 / 账号与接入 / 运行参数」三组列出分类，右侧只放所选分类的一页。
+ * 窄屏分类列改为表单上方可横向滚动的一行，先选分类再编辑。分类都是链接，不在表单内，切换不会触发保存。
  */
 export function SettingsFrame({ children }: { children: ReactNode }) {
 	const { pathname } = useLocation();
-	const navigate = useNavigate();
 	const categories = useVisibleCategories();
 	const current = findSettingsCategory(pathname);
-	const currentPath = pathname.replace(/\/+$/, "") as SettingsPath;
 
 	return (
-		<div className="flex h-full min-h-0 flex-col md:flex-row">
+		<div className="flex flex-col md:h-full md:min-h-0 md:flex-row">
 			<nav
 				aria-label="设置分类"
-				className="shrink-0 border-b border-edge-hairline md:w-44 md:border-r md:border-b-0"
+				className="shrink-0 border-b border-edge-hairline md:w-52 md:overflow-y-auto md:border-r md:border-b-0"
 			>
-				<ul className="flex gap-1 overflow-x-auto px-4 py-2 md:flex-col md:overflow-visible md:px-3 md:py-4">
-					{categories.map((category) => {
-						const active = category.id === current?.id;
+				<div className="flex gap-1 overflow-x-auto px-4 py-2 md:flex-col md:gap-4 md:overflow-visible md:px-3 md:py-4">
+					{SETTINGS_GROUPS.map((group) => {
+						const items = categories.filter((category) => category.group === group.id);
+						if (items.length === 0) return null;
 						return (
-							<li key={category.id} className="shrink-0">
-								<Link
-									to={category.pages[0].to}
-									aria-current={active ? "page" : undefined}
-									className={cn(
-										"block rounded-md px-3 py-1.5 text-sm whitespace-nowrap transition-colors",
-										active
-											? "bg-accent font-medium text-foreground"
-											: "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
-									)}
+							<div
+								key={group.id}
+								className="flex shrink-0 gap-1 md:flex-col md:gap-0.5"
+							>
+								<h2 className="hidden px-3 pb-1 text-xs font-normal text-muted-foreground md:block">
+									{group.label}
+								</h2>
+								<ul
+									aria-label={group.label}
+									className="flex gap-1 md:flex-col md:gap-0.5"
 								>
-									{category.label}
-								</Link>
-							</li>
+									{items.map((category) => {
+										const active = category.id === current?.id;
+										const Icon = CATEGORY_ICONS[category.id];
+										return (
+											<li key={category.id} className="shrink-0">
+												<Link
+													to={category.to}
+													aria-current={active ? "page" : undefined}
+													className={cn(
+														"flex items-center gap-2.5 rounded-md px-3 py-1.5 text-sm whitespace-nowrap transition-colors",
+														active
+															? "bg-accent font-medium text-foreground"
+															: "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+													)}
+												>
+													{Icon ? (
+														<Icon
+															{...iconProps(16)}
+															aria-hidden="true"
+														/>
+													) : null}
+													{category.label}
+												</Link>
+											</li>
+										);
+									})}
+								</ul>
+							</div>
 						);
 					})}
-				</ul>
+				</div>
 			</nav>
-			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-				{current && current.pages.length > 1 ? (
-					<div className="shrink-0 px-4 pt-3 md:px-9">
-						<Segmented
-							aria-label={`${current.label}分组`}
-							value={currentPath}
-							onValueChange={(to: SettingsPath) => void navigate({ to })}
-							segments={current.pages.map((page) => ({
-								value: page.to,
-								label: page.label,
-							}))}
-						/>
-					</div>
-				) : null}
-				<div className="min-h-0 flex-1">{children}</div>
-			</div>
+			<div className="flex min-w-0 flex-1 flex-col md:min-h-0">{children}</div>
 		</div>
 	);
 }

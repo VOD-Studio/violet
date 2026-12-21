@@ -13,6 +13,29 @@ interface RuntimePolicyPageProps<T extends object> {
 	children: ReactNode;
 	status?: ReactNode;
 	fields?: (values: T) => Record<string, unknown>;
+	/** 与别的策略同放一页时传 true：不再套页面外壳，改成带小标题的一节。 */
+	embedded?: boolean;
+}
+
+/** 独占一页时用页面外壳；同页并排时是一节，小标题与设置页其它节一致。 */
+function PolicyShell({
+	title,
+	embedded,
+	children,
+}: {
+	title: string;
+	embedded?: boolean;
+	children: ReactNode;
+}) {
+	if (!embedded) return <PageShell title={title}>{children}</PageShell>;
+	return (
+		<section aria-label={title} className="space-y-4">
+			<h2 className="border-b border-edge-hairline pb-2.5 text-base font-semibold">
+				{title}
+			</h2>
+			{children}
+		</section>
+	);
 }
 
 /** 四组策略共用保存、冲突与实例状态展示，不负责渲染业务字段。 */
@@ -22,12 +45,13 @@ export function RuntimePolicyPage<T extends object>({
 	children,
 	fields,
 	status,
+	embedded,
 }: RuntimePolicyPageProps<T>) {
 	const id = useId();
 	const { query, baseline, draft, mutation } = form;
 	if (!baseline || !draft)
 		return (
-			<PageShell title={title}>
+			<PolicyShell title={title} embedded={embedded}>
 				{query.isError ? (
 					<div role="alert" className="space-y-3">
 						<p>策略加载失败：{query.error.message}</p>
@@ -38,7 +62,7 @@ export function RuntimePolicyPage<T extends object>({
 				) : (
 					<p role="status">加载中…</p>
 				)}
-			</PageShell>
+			</PolicyShell>
 		);
 	const latest: RuntimePolicyView<T> =
 		query.data && query.data.version >= baseline.version ? query.data : baseline;
@@ -54,7 +78,7 @@ export function RuntimePolicyPage<T extends object>({
 		? fields(runtime.values)
 		: Object.fromEntries(Object.entries(runtime.values));
 	return (
-		<PageShell title={title}>
+		<PolicyShell title={title} embedded={embedded}>
 			<form
 				id={id}
 				className="space-y-6"
@@ -70,9 +94,6 @@ export function RuntimePolicyPage<T extends object>({
 					<div className="flex flex-wrap items-center gap-3 text-sm">
 						<span>{form.canUpdate ? "可编辑" : "只读"}</span>
 						<span>{form.dirty ? "有未保存修改" : "无未保存修改"}</span>
-						<span>保存版本：{latest.version}</span>
-						<span>草稿基准：{baseline.version}</span>
-						<span>实例应用版本：{runtime.version}</span>
 						<span>
 							状态：
 							{query.isError
@@ -87,19 +108,25 @@ export function RuntimePolicyPage<T extends object>({
 							状态仅代表本次请求所在实例，不代表所有实例已同步；跨实例每两秒刷新。保存成功不保证运行器依赖可用。
 						</PolicyHelp>
 					</div>
-					<div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground">
-						<span>实例：{runtime.instance_id}</span>
-						<span>应用时间：{runtime.applied_at || "—"}</span>
-						<span>检查时间：{runtime.last_checked_at || "—"}</span>
-						<span>
-							生效时机：
-							{runtime.activation === "new_requests"
-								? "后续请求"
-								: runtime.activation === "new_tasks"
-									? "后续任务"
-									: "浏览器刷新策略后的后续调度"}
-						</span>
-					</div>
+					<details className="text-xs text-muted-foreground">
+						<summary className="cursor-pointer">版本与实例</summary>
+						<div className="flex flex-wrap gap-x-4 gap-y-2 pt-2">
+							<span>保存版本：{latest.version}</span>
+							<span>草稿基准：{baseline.version}</span>
+							<span>实例应用版本：{runtime.version}</span>
+							<span>实例：{runtime.instance_id}</span>
+							<span>应用时间：{runtime.applied_at || "—"}</span>
+							<span>检查时间：{runtime.last_checked_at || "—"}</span>
+							<span>
+								生效时机：
+								{runtime.activation === "new_requests"
+									? "后续请求"
+									: runtime.activation === "new_tasks"
+										? "后续任务"
+										: "浏览器刷新策略后的后续调度"}
+							</span>
+						</div>
+					</details>
 					{runtime.error && (
 						<p role="alert" className="text-sm text-destructive">
 							{runtime.error}
@@ -209,6 +236,6 @@ export function RuntimePolicyPage<T extends object>({
 					onDiscard={form.discard}
 				/>
 			) : null}
-		</PageShell>
+		</PolicyShell>
 	);
 }
