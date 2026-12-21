@@ -113,6 +113,11 @@ export interface FieldProps extends Omit<ComponentProps<"div">, "children">, Fie
 	optional?: boolean;
 	/** 标签行里紧跟在标签后的附件，如说明入口按钮；在 `<label>` 之外，不进可访问名称。 */
 	labelEnd?: ReactNode;
+	/**
+	 * 标签下的一句固定说明，写这一项管什么；横排时与标签同在左列。
+	 * 随输入变化的提示仍写在 `hint`，它在控件下的消息行。
+	 */
+	description?: ReactNode;
 	/** 字数，在消息行右端。 */
 	count?: FieldCount;
 	/** `horizontal` 为设置页的排法：标签在左，容器窄于 36rem 时回到纵向。默认纵向。 */
@@ -138,6 +143,7 @@ export function Field({
 	label,
 	optional = false,
 	labelEnd,
+	description,
 	error,
 	checking,
 	success,
@@ -153,7 +159,10 @@ export function Field({
 	const generated = useId();
 	const messageId = `${generated}-message`;
 	const labelId = `${generated}-label`;
+	const descriptionId = `${generated}-description`;
 	const hasError = present(error);
+	const hasDescription = present(description);
+	const describedIds = hasDescription ? `${descriptionId} ${messageId}` : messageId;
 
 	const control =
 		isValidElement<ControlOwnProps>(children) && children.type !== Fragment ? children : null;
@@ -163,13 +172,15 @@ export function Field({
 		() => ({
 			id: controlId,
 			"aria-labelledby": labelId,
-			"aria-describedby": messageId,
+			"aria-describedby": describedIds,
 			"aria-invalid": hasError ? true : undefined,
 		}),
-		[controlId, labelId, messageId, hasError],
+		[controlId, labelId, describedIds, hasError],
 	);
 
-	const describedBy = [control?.props["aria-describedby"], messageId].filter(Boolean).join(" ");
+	const describedBy = [control?.props["aria-describedby"], describedIds]
+		.filter(Boolean)
+		.join(" ");
 	const wired = control
 		? cloneElement(control, {
 				id: controlId,
@@ -197,6 +208,11 @@ export function Field({
 						</Label>
 						{optional ? <OptionalMark /> : null}
 						{labelEnd ? <span className="v-field__label-end">{labelEnd}</span> : null}
+						{hasDescription ? (
+							<p id={descriptionId} className="v-field__label-description">
+								{description}
+							</p>
+						) : null}
 					</div>
 					<div className="v-field__body">
 						<div className="v-field__control">{wired}</div>

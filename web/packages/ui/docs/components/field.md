@@ -13,6 +13,7 @@ import { Field, Input } from "@violet/ui";
 ## 结构与消息
 
 - `labelEnd` 把说明入口之类的附件放在标签行里紧跟标签（在 `<label>` 之外）。
+- `description` 是标签下的一句固定说明，写这一项管什么，在 `<label>` 之外；控件的 `aria-describedby` 先指向它再指向消息行。随输入变化的提示仍写 `hint`。
 - `label` 必填；可访问名称只取这段文案。「（选填）」（`optional`）是 `<label>` 的兄弟节点，不在 `<label>` 里。必填不加红星。
 - 消息行恒占一行高（`min-height: 20px`）。提示与错误是同一个元素、同一个位置，永远只显示一条，优先级 `error` > `checking` > `success` > `hint`；该元素带 `aria-live="polite"`，错误前有 14px 警示图标。切换没有过渡动画。
 - `count` 在消息行右端显示 `值 / 上限`，值达到上限 90% 变危险色；字数只是展示，不截断输入。
@@ -26,7 +27,7 @@ import { Field, Input } from "@violet/ui";
 
 ## 横排
 
-`orientation="horizontal"` 是设置页的排法：标签 160px 在左，控件至多 420px 在右，提示在控件下面，标签行高与控件高对齐（`controlSize` 对应 32 / 36 / 40，触屏各加 4）。**窄于 36rem 回到纵向，按 Field 自身的宽度（容器查询），不是视口**，所以对话框、抽屉里同样成立。横排的 Field 自成 `inline-size` 容器，不要放进按内容收缩宽度的 flex 行里。
+`orientation="horizontal"` 是设置页的排法：标签 160px 在左（`description` 跟在标签下，同在左列；宽度可用 `--v-field-label-width` 调），控件至多 420px 在右，提示在控件下面，标签行高与控件高对齐（`controlSize` 对应 32 / 36 / 40，触屏各加 4）。**窄于 36rem 回到纵向，按 Field 自身的宽度（容器查询），不是视口**，所以对话框、抽屉里同样成立。横排的 Field 自成 `inline-size` 容器，不要放进按内容收缩宽度的 flex 行里。
 
 ## FieldSet
 

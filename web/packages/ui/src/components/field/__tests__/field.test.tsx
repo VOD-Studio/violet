@@ -41,6 +41,21 @@ describe("Field 标签", () => {
 		expect(screen.getByRole("button", { name: "说明" }).closest("label")).toBeNull();
 	});
 
+	it("description 写在标签下，控件的描述先读它再读消息行", () => {
+		render(
+			<Field label="站点名称" description="标签页标题里用它" hint="已保存" orientation="horizontal">
+				<Input />
+			</Field>,
+		);
+		const input = screen.getByRole("textbox", { name: "站点名称" });
+		const description = screen.getByText("标签页标题里用它");
+		expect(description.closest("label")).toBeNull();
+		expect(description.parentElement).toBe(screen.getByText("站点名称").parentElement);
+		const [first, second] = (input.getAttribute("aria-describedby") ?? "").split(" ");
+		expect(first).toBe(description.id);
+		expect(second).toBe(messageOf("已保存").id);
+	});
+
 	it("必填不加红星，也没有选填标记", () => {
 		render(
 			<Field label="标题">
