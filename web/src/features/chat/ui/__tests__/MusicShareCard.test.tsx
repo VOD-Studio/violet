@@ -2,10 +2,18 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MusicShareCard } from "../MusicShareCard";
 
+const toastError = vi.hoisted(() => vi.fn());
+vi.mock("sonner", () => ({
+	toast: {
+		error: toastError,
+	},
+}));
+
 const playback = vi.hoisted(() => ({
 	state: {
 		current: null as { id: string } | null,
 		playing: false,
+		duration: 0,
 		error: null as { message: string } | null,
 	},
 	hasSource: vi.fn(() => true),
@@ -32,7 +40,7 @@ const song = {
 };
 beforeEach(() => {
 	vi.clearAllMocks();
-	playback.state = { current: null, playing: false, error: null };
+	playback.state = { current: null, playing: false, duration: 0, error: null };
 	playback.playTrack.mockResolvedValue(undefined);
 	playback.hasSource.mockReturnValue(true);
 });
@@ -58,21 +66,40 @@ it("按歌曲 ID 交给站点播放器，其他入口的播放状态也同步到
 	);
 });
 
-it("播放失败保留歌曲资料并允许再次发起播放", async () => {
+it("播放失败通过轻提示报错，不在卡片内渲染错误文案并允许重试", async () => {
 	playback.playTrack.mockRejectedValueOnce(new Error("该歌曲暂无播放权限"));
 	render(<MusicShareCard song={song} />);
 	fireEvent.click(screen.getByRole("button", { name: "播放 雨の日" }));
-	expect((await screen.findByRole("alert")).textContent).toContain("该歌曲暂无播放权限");
+	await waitFor(() => expect(toastError).toHaveBeenCalledWith("该歌曲暂无播放权限"));
+	expect(screen.queryByRole("alert")).toBeNull();
 	expect(screen.getByText("歌手 · 4:57")).toBeTruthy();
 	fireEvent.click(screen.getByRole("button", { name: "播放 雨の日" }));
 	await waitFor(() => expect(playback.playTrack).toHaveBeenCalledTimes(2));
-	await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
 });
 
-it("播放器未装配时不留下永远等待的加载状态", () => {
+it("播放器未装配时不留下永远等待的加载状态且通过轻提示告知", () => {
 	playback.hasSource.mockReturnValue(false);
 	render(<MusicShareCard song={song} />);
 	fireEvent.click(screen.getByRole("button", { name: "播放 雨の日" }));
-	expect(screen.getByRole("alert").textContent).toContain("播放器尚未就绪");
+	expect(toastError).toHaveBeenCalledWith("播放器尚未就绪，请稍后重试");
+	expect(screen.queryByRole("alert")).toBeNull();
 	expect(playback.playTrack).not.toHaveBeenCalled();
+});
+
+it("点击卡片主体播放并派发全屏播放器展开事件", async () => {
+	const kiteHost = document.createElement("kite-player");
+	document.body.appendChild(kiteHost);
+	const onOpen = vi.fn();
+	window.addEventListener("kite-player:open", onOpen);
+	try {
+		render(<MusicShareCard song={song} />);
+		fireEvent.click(screen.getByRole("button", { name: "全屏播放 雨の日" }));
+		await waitFor(() => expect(playback.playTrack).toHaveBeenCalledWith("347230"));
+		await waitFor(() => expect(onOpen).toHaveBeenCalledOnce());
+		const detail = (onOpen.mock.calls[0][0] as CustomEvent).detail;
+		expect(detail).toEqual({ view: "lyrics", immersive: true });
+	} finally {
+		window.removeEventListener("kite-player:open", onOpen);
+		kiteHost.remove();
+	}
 });

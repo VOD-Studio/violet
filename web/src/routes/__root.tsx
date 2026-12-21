@@ -216,7 +216,7 @@ function RootComponent() {
 						<Outlet />
 					</main>
 					{!isFullscreenRoute && !isResumeEditorRoute && <Footer />}
-					{showBackdrop && <SiteMusicPlayer />}
+					{(showBackdrop || isChatRoute) && <SiteMusicPlayer />}
 				</div>
 			)}
 			<DocumentScrollbar />

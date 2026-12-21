@@ -374,6 +374,35 @@ describe("MessageBubble 消息编辑", () => {
 		expect(screen.queryByRole("menuitem", { name: "编辑消息" })).toBeNull();
 	});
 
+	it("音乐与推文分享卡片不提供编辑入口", async () => {
+		renderBubble(
+			textMessage({
+				type: "music_share",
+				content: "",
+				music_share: {
+					track_id: "347230",
+					title: "雨の日",
+					artists: ["歌手"],
+					duration_ms: 297000,
+					cover_url: "",
+				},
+			}),
+		);
+		await openMessageActions();
+		expect(screen.queryByRole("menuitem", { name: "编辑消息" })).toBeNull();
+		cleanup();
+
+		renderBubble(
+			textMessage({
+				type: "tweet_share",
+				content: "",
+				shared_tweet: { id: "t1", author: sender, content: "推文正文", is_deleted: false },
+			}),
+		);
+		await openMessageActions();
+		expect(screen.queryByRole("menuitem", { name: "编辑消息" })).toBeNull();
+	});
+
 	it("点击编辑进入内联编辑模式，Esc 退出还原气泡", async () => {
 		const { container } = renderBubble(textMessage());
 

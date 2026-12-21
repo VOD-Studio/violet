@@ -355,7 +355,7 @@ export function ConversationPanel({
 					thumbnails={imagePreview.thumbnails}
 					triggerElement={imagePreview.triggerElement}
 					initialNaturalSize={previewNaturalSize}
-					wheelAction="close"
+					wheelAction="zoom"
 					onClose={imagePreview.closePreview}
 					onIndexChange={imagePreview.setCurrentIndex}
 				/>

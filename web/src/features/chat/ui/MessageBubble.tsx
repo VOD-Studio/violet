@@ -269,6 +269,18 @@ export const MessageBubble = memo(function MessageBubble({
 			{cards}
 		</div>
 	);
+	const isStickerOnly =
+		message.type === "image" &&
+		Boolean(message.media?.length) &&
+		Boolean(message.media?.every((item) => item.emoji_size === "sticker")) &&
+		!message.content?.trim();
+	const canEdit =
+		mine &&
+		!readOnly &&
+		!message.poll &&
+		message.type !== "music_share" &&
+		message.type !== "tweet_share" &&
+		!isStickerOnly;
 	const hasReactions = Boolean(message.reactions?.length);
 	const reactions = (
 		<MessageReactions
@@ -425,7 +437,7 @@ export const MessageBubble = memo(function MessageBubble({
 								open={actionsOpen}
 								onOpenChange={setActionsOpen}
 								disabled={Boolean(sending)}
-								onEdit={mine && !message.poll ? () => setEditing(true) : undefined}
+								onEdit={canEdit ? () => setEditing(true) : undefined}
 								onReply={handleReply}
 								onDelete={handleDelete}
 							/>
