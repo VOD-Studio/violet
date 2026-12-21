@@ -11,7 +11,6 @@ import {
 	GalleryHorizontalEnd,
 	Hash,
 	Images,
-	KeyRound,
 	LayoutDashboard,
 	Link2,
 	type LucideIcon,
@@ -22,7 +21,6 @@ import {
 	NotebookPen,
 	RadioTower,
 	Rss,
-	ScrollText,
 	Settings2,
 	Shield,
 	ShieldAlert,
@@ -38,6 +36,8 @@ export interface AdminNavEntry {
 	label: string;
 	icon: LucideIcon;
 	to?: string;
+	/** 属于这个栏目的全部页面地址（不含详情），侧栏据此判断当前栏目。 */
+	paths?: readonly string[];
 	children?: readonly AdminNavEntry[];
 }
 
@@ -215,18 +215,16 @@ const catalog: readonly CatalogSection[] = [
 				page("/admin/settings/upload-queue", "图片与上传 · 上传队列", "settings:view"),
 				page("/admin/settings/code-runner", "代码运行与限流 · 代码运行器", "settings:view"),
 				page("/admin/settings/rate-limit", "代码运行与限流 · 请求限流", "settings:view"),
+				// 实时状态与 MCP 接入是设置里的分类，各自沿用原权限；只有这些权限的账号也能从「设置」进去。
+				page("/admin/presence", "设置 · 实时状态", "presence:view"),
+				page("/admin/mcp", "设置 · MCP 接入", "mcp:manage-tokens"),
 			),
-			group(
+			// 系统只占一个入口：运行状态、数据库、维护、操作日志都是系统页里的页签。
+			link(
 				"系统",
 				Activity,
-				link(
-					"系统面板",
-					Activity,
-					page("/admin/system", "系统面板", ["system:view", "system:manage"]),
-				),
-				link("实时状态", RadioTower, page("/admin/presence", "实时状态", "presence:view")),
-				link("MCP 接入", KeyRound, page("/admin/mcp", "MCP 接入", "mcp:manage-tokens")),
-				link("操作日志", ScrollText, page("/admin/logs", "操作日志", "log:view")),
+				page("/admin/system", "系统", ["system:view", "system:manage", "log:view"]),
+				page("/admin/logs", "系统 · 操作日志", "log:view"),
 			),
 		],
 	},
@@ -249,7 +247,10 @@ function visibleEntries(
 					(grants.has("*") || spec.permissions.some((code) => grants.has(code))),
 			);
 			if (destination) {
-				visible.push({ label, icon, to: destination.path });
+				const paths = entry.pages
+					.map((spec) => spec.path.replace(/\/\$id$/, ""))
+					.filter((path) => !path.includes("$"));
+				visible.push({ label, icon, to: destination.path, paths });
 			}
 		}
 	}

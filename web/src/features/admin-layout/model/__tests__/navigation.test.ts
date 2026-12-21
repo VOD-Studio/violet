@@ -25,7 +25,7 @@ describe("后台栏目权限", () => {
 		["user:update-role", []],
 		["persona:view", ["/admin/personas"]],
 		["chat:bot-manage", ["/admin/chat-bots"]],
-		["log:view", ["/admin/logs"]],
+		["log:view", ["/admin/system"]],
 		["presence:view", ["/admin/presence"]],
 		["mcp:manage-tokens", ["/admin/mcp"]],
 		["system:view", ["/admin/system"]],
@@ -38,13 +38,28 @@ describe("后台栏目权限", () => {
 		expect(sections.flatMap(({ entries }) => destinations(entries))).toEqual(paths);
 	});
 
-	it("独立子权限保留栏目层级，不给组合栏目分配无权的默认链接", () => {
+	it("系统只占一个入口，只有日志权限也落在系统页", () => {
 		const sections = getAdminSections(["admin:access", "log:view"]);
 		expect(sections.map(({ id }) => id)).toEqual(["overview", "management"]);
 		const [system] = sections[1].entries;
 		expect(system.label).toBe("系统");
-		expect(system.to).toBeUndefined();
-		expect(system.children?.map((child) => child.to)).toEqual(["/admin/logs"]);
+		expect(system.to).toBe("/admin/system");
+		expect(system.children).toBeUndefined();
+		expect(system.paths).toEqual(["/admin/system", "/admin/logs"]);
+	});
+
+	it("实时状态与 MCP 接入从「设置」进入，侧栏不再单列", () => {
+		const management = getAdminSections(["*"]).find(({ id }) => id === "management");
+		const labels = management?.entries.map((entry) => entry.label);
+		expect(labels).toEqual(["人设与 Bot", "成员与权限", "设置", "系统"]);
+		const settings = management?.entries.find((entry) => entry.label === "设置");
+		expect(settings?.paths).toEqual(expect.arrayContaining(["/admin/presence", "/admin/mcp"]));
+		const presenceOnly = getAdminSections(["admin:access", "presence:view"]).find(
+			({ id }) => id === "management",
+		);
+		expect(presenceOnly?.entries.map((entry) => [entry.label, entry.to])).toEqual([
+			["设置", "/admin/presence"],
+		]);
 	});
 
 	it("通配符保留五个分区及有权页面，推文管理在内容分区", () => {
@@ -84,7 +99,7 @@ describe("后台书签解析", () => {
 		["/admin/roles", "management", "成员与权限", "role:view", false],
 		["/admin/users", "management", "成员与权限", "user:view", false],
 		["/admin/permissions", "management", "权限定义", "role:view", false],
-		["/admin/logs", "management", "操作日志", "log:view", false],
+		["/admin/logs", "management", "系统 · 操作日志", "log:view", false],
 		["/admin/draw", "interaction", "抽签管理", "settings:view", false],
 	] as const)("%s 对应自己的标题、权限与编辑器布局", (path, section, title, permission, editor) => {
 		expect(resolveAdminPage(path)).toEqual({
