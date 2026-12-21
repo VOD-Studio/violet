@@ -203,7 +203,7 @@ function RootComponent() {
 						showBackdrop && "isolate",
 					)}
 				>
-					{showBackdrop && <SiteBackdrop dense={pathname !== "/"} />}
+					{showBackdrop && <SiteBackdrop />}
 					<AnnouncementBar />
 					<Header isAuthenticated={auth.isAuthenticated} />
 					<main
