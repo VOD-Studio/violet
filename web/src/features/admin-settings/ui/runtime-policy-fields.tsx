@@ -1,15 +1,6 @@
-import {
-	Button,
-	Field,
-	NumberInput,
-	Switch,
-	Tooltip,
-	TooltipContent,
-	TooltipProvider,
-	TooltipTrigger,
-} from "@violet/ui";
-import { CircleQuestionMark } from "lucide-react";
-import { createContext, type ReactNode, useContext, useId, useState } from "react";
+import { NumberInput } from "@violet/ui";
+import { createContext, type ReactNode, useContext, useId } from "react";
+import { Field, SwitchWithState } from "./settings-fields";
 
 /** 字段展示上下文不决定表单结构或字段类型。 */
 export interface RuntimeFieldState {
@@ -27,45 +18,6 @@ export const RuntimeFieldContext = createContext<RuntimeFieldState>({
 	error: () => undefined,
 });
 
-/** 说明入口支持触屏点击、键盘聚焦与 Escape。 */
-export function PolicyHelp({ label, children }: { label: string; children: ReactNode }) {
-	const [open, setOpen] = useState(false);
-	return (
-		<TooltipProvider>
-			<Tooltip open={open} onOpenChange={setOpen}>
-				<TooltipTrigger asChild>
-					<Button
-						iconOnly
-						type="button"
-						variant="ghost"
-						size="sm"
-						aria-label={`${label}说明`}
-						aria-expanded={open}
-						onPointerDown={(event) => event.preventDefault()}
-						onClick={(event) => {
-							event.preventDefault();
-							setOpen(true);
-						}}
-						onFocus={() => setOpen(true)}
-						onBlur={() => setOpen(false)}
-						onKeyDown={(event) => {
-							if (event.key === "Escape") {
-								setOpen(false);
-								event.preventDefault();
-							}
-						}}
-					>
-						<CircleQuestionMark className="size-4" />
-					</Button>
-				</TooltipTrigger>
-				<TooltipContent className="max-w-80" onEscapeKeyDown={() => setOpen(false)}>
-					{children}
-				</TooltipContent>
-			</Tooltip>
-		</TooltipProvider>
-	);
-}
-
 interface PolicyFieldProps {
 	name: string;
 	label: string;
@@ -79,35 +31,31 @@ function displayValue(value: unknown) {
 	return value === undefined ? "—" : String(value);
 }
 
-/** 提示行并列保存值、实例实际值和来源；校验出错时同一位置让位给错误文案。 */
+const SOURCE_LABELS: Record<string, string> = {
+	override: "站点覆盖",
+	deployment: "部署默认",
+	application: "应用默认",
+};
+
+/**
+ * 运行参数的一行：标签下写这一项管什么；控件下只在需要时说话——
+ * 实例实际在用的值和保存值不同，或这一项还在用部署 / 应用默认值。校验出错时同一位置让位给错误。
+ */
 export function PolicyField({ name, label, help, children }: PolicyFieldProps) {
 	const id = useId();
 	const state = useContext(RuntimeFieldContext);
 	const error = state.error(name);
 	const source = state.sources[name];
+	const saved = state.saved[name];
+	const effective = state.effective[name];
+	const differs = JSON.stringify(saved) !== JSON.stringify(effective);
+	const hint = differs
+		? `这台实例还在用 ${displayValue(effective)}，保存值是 ${displayValue(saved)}`
+		: source && source !== "override"
+			? `用的是${SOURCE_LABELS[source] ?? source}`
+			: undefined;
 	return (
-		<Field
-			label={label}
-			htmlFor={id}
-			labelEnd={<PolicyHelp label={label}>{help}</PolicyHelp>}
-			error={error}
-			hint={
-				<span className="flex flex-wrap gap-x-4 gap-y-1">
-					<span>保存值：{displayValue(state.saved[name])}</span>
-					<span>实例值：{displayValue(state.effective[name])}</span>
-					<span>
-						来源：
-						{source === "override"
-							? "站点覆盖"
-							: source === "deployment"
-								? "部署默认"
-								: source === "application"
-									? "应用默认"
-									: "—"}
-					</span>
-				</span>
-			}
-		>
+		<Field label={label} htmlFor={id} description={help} error={error} hint={hint}>
 			{children(id, state)}
 		</Field>
 	);
@@ -123,6 +71,17 @@ interface PolicyNumberProps {
 	max?: number;
 	step?: number;
 }
+/** 字节类的值按 MB 填写：页面上看到和填的是 MB，提交前换回字节。 */
+const MB = 1024 * 1024;
+
+/** 把「内存上限（MiB）」拆成标签「内存上限」与单位「MiB」；字节换成 MB。 */
+function splitUnit(label: string): { text: string; unit?: string; scale: number } {
+	const match = /^(.*)（(.+)）$/.exec(label);
+	if (!match) return { text: label, scale: 1 };
+	const [, text, unit] = match;
+	return unit === "字节" ? { text, unit: "MB", scale: MB } : { text, unit, scale: 1 };
+}
+
 export function PolicyNumber({
 	name,
 	label,
@@ -133,21 +92,31 @@ export function PolicyNumber({
 	max,
 	step = 1,
 }: PolicyNumberProps) {
+	const { text, unit, scale } = splitUnit(label);
+	const shown = Number.isFinite(value) ? value / scale : "";
 	return (
-		<PolicyField name={name} label={label} help={help}>
+		<PolicyField name={name} label={text} help={help}>
 			{(id, state) => (
 				<NumberInput
 					id={id}
 					name={name}
-					min={min}
-					max={max}
+					min={min / scale}
+					max={max === undefined ? undefined : max / scale}
 					step={step}
+					precision={
+						scale > 1 && typeof shown === "number" && !Number.isInteger(shown)
+							? 2
+							: undefined
+					}
+					trailing={unit}
 					required
-					value={Number.isFinite(value) ? value : ""}
+					value={shown}
 					disabled={state.disabled}
 					onChange={(event) =>
 						onChange(
-							event.target.value === "" ? Number.NaN : Number(event.target.value),
+							event.target.value === ""
+								? Number.NaN
+								: Math.round(Number(event.target.value) * scale),
 						)
 					}
 				/>
@@ -167,7 +136,7 @@ export function PolicySwitch({ name, label, help, value, onChange }: PolicySwitc
 	return (
 		<PolicyField name={name} label={label} help={help}>
 			{(id, state) => (
-				<Switch
+				<SwitchWithState
 					id={id}
 					checked={value}
 					disabled={state.disabled}

@@ -4,6 +4,7 @@ import { useRuntimePolicyForm } from "@features/admin-settings/hooks/use-runtime
 import { changedPolicyFields } from "@features/admin-settings/lib/runtime-policy-changes";
 import { RuntimePolicyPage } from "@features/admin-settings/ui/RuntimePolicyPage";
 import { PolicyNumber } from "@features/admin-settings/ui/runtime-policy-fields";
+import { SettingsSection } from "@features/admin-settings/ui/settings-fields";
 
 export function UploadQueuePolicyPage({ embedded }: { embedded?: boolean } = {}) {
 	const form = useRuntimePolicyForm(
@@ -13,18 +14,20 @@ export function UploadQueuePolicyPage({ embedded }: { embedded?: boolean } = {})
 	);
 	const draft = form.draft;
 	return (
-		<RuntimePolicyPage title="上传队列" form={form} embedded={embedded}>
+		<RuntimePolicyPage title="上传" form={form} embedded={embedded}>
 			{draft && (
-				<PolicyNumber
-					name="max_concurrent_files"
-					label="文件并发数（个）"
-					help="同一上传队列跨批次共用并发上限；单文件分片串行。修改只影响后续调度，不中断正在上传的文件。范围 1–10。"
-					value={draft.max_concurrent_files}
-					max={10}
-					onChange={(max_concurrent_files) =>
-						form.change({ ...draft, max_concurrent_files })
-					}
-				/>
+				<SettingsSection title="上传">
+					<PolicyNumber
+						name="max_concurrent_files"
+						label="同时上传文件数（个）"
+						help="后台批量上传时并行的文件数，范围 1–10；单个文件的分片仍逐片上传，改了只影响之后的调度"
+						value={draft.max_concurrent_files}
+						max={10}
+						onChange={(max_concurrent_files) =>
+							form.change({ ...draft, max_concurrent_files })
+						}
+					/>
+				</SettingsSection>
 			)}
 		</RuntimePolicyPage>
 	);

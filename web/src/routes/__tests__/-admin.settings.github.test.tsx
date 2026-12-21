@@ -43,7 +43,8 @@ describe("/admin/settings/github 凭据不回显", () => {
 		await waitFor(() =>
 			expect(screen.getByLabelText("GitHub 用户名")).toHaveProperty("value", "violet"),
 		);
-		expect(screen.getByLabelText("GitHub Token")).toHaveProperty("value", "");
+		expect(screen.getByLabelText("Token")).toHaveProperty("readOnly", true);
+		expect(screen.getByLabelText("Token")).toHaveProperty("value", "••••••••");
 		expect(screen.getByText(/已配置，出于安全不显示原值/)).toBeTruthy();
 		expect(screen.queryByRole("button", { name: "保存" })).toBeNull();
 		fireEvent.change(screen.getByLabelText("GitHub 用户名"), { target: { value: "violet2" } });
@@ -58,17 +59,17 @@ describe("/admin/settings/github 凭据不回显", () => {
 
 	it("填入新值时替换，打开清除时保存为空", async () => {
 		renderPage();
-		const token = await screen.findByLabelText("GitHub Token");
 		await waitFor(() =>
 			expect(screen.getByLabelText("GitHub 用户名")).toHaveProperty("value", "violet"),
 		);
-		fireEvent.change(token, { target: { value: " ghp_new " } });
+		fireEvent.click(screen.getByRole("button", { name: "更换" }));
+		fireEvent.change(screen.getByLabelText("Token"), { target: { value: " ghp_new " } });
 		fireEvent.click(screen.getByRole("button", { name: "保存" }));
 		await waitFor(() =>
 			expect(vi.mocked(apiPut).mock.calls[0][1]).toMatchObject({ github_token: "ghp_new" }),
 		);
 
-		fireEvent.click(screen.getByRole("switch", { name: "保存时清除已配置的GitHub Token" }));
+		fireEvent.click(await screen.findByRole("button", { name: "清除Token" }));
 		fireEvent.click(screen.getByRole("button", { name: "保存" }));
 		await waitFor(() =>
 			expect(vi.mocked(apiPut).mock.calls[1][1]).toMatchObject({ github_token: "" }),

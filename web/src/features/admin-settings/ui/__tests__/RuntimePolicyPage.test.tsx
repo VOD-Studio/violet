@@ -84,8 +84,8 @@ describe("运行策略设置", () => {
 		saved.runtime.error = "应用失败";
 		vi.mocked(apiPut).mockResolvedValue(saved);
 		const page = openPage();
-		fireEvent.click(await screen.findByText("高级参数"));
-		fireEvent.change(screen.getByLabelText("文件并发数（个）"), { target: { value: "5" } });
+		await screen.findByLabelText("同时上传文件数");
+		fireEvent.change(screen.getByLabelText("同时上传文件数"), { target: { value: "5" } });
 		expect(apiPut).not.toHaveBeenCalled();
 		expect(blocker).toHaveBeenLastCalledWith(
 			expect.objectContaining({ enableBeforeUnload: true }),
@@ -107,17 +107,17 @@ describe("运行策略设置", () => {
 			new ApiError({ error: "CONFLICT", status: 409, message: "版本冲突" }),
 		);
 		const page = openPage();
-		fireEvent.click(await screen.findByText("高级参数"));
-		fireEvent.change(screen.getByLabelText("文件并发数（个）"), { target: { value: "6" } });
+		await screen.findByLabelText("同时上传文件数");
+		fireEvent.change(screen.getByLabelText("同时上传文件数"), { target: { value: "6" } });
 		fireEvent.click(screen.getByRole("button", { name: "保存" }));
-		await screen.findByText("服务器配置已变化，草稿已保留。请重新加载后再编辑保存。");
-		expect(screen.getByLabelText("文件并发数（个）")).toHaveProperty("value", "6");
-		fireEvent.change(screen.getByLabelText("文件并发数（个）"), { target: { value: "4" } });
+		await screen.findByText("服务器上的配置已经变了，草稿还在。重新加载后再编辑保存。");
+		expect(screen.getByLabelText("同时上传文件数")).toHaveProperty("value", "6");
+		fireEvent.change(screen.getByLabelText("同时上传文件数"), { target: { value: "4" } });
 		expect(screen.getByRole("button", { name: "保存" })).toHaveProperty("disabled", true);
 		vi.mocked(apiGet).mockResolvedValue(view(2));
 		fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
 		await waitFor(() =>
-			expect(screen.getByLabelText("文件并发数（个）")).toHaveProperty("value", "3"),
+			expect(screen.getByLabelText("同时上传文件数")).toHaveProperty("value", "3"),
 		);
 		expect(window.confirm).toHaveBeenCalled();
 		page.client.clear();
@@ -125,12 +125,12 @@ describe("运行策略设置", () => {
 
 	it("有草稿时底部出现保存条，放弃回到保存版本", async () => {
 		const page = openPage();
-		fireEvent.click(await screen.findByText("高级参数"));
+		await screen.findByLabelText("同时上传文件数");
 		expect(screen.queryByRole("region", { name: "未保存的改动" })).toBeNull();
-		fireEvent.change(screen.getByLabelText("文件并发数（个）"), { target: { value: "5" } });
+		fireEvent.change(screen.getByLabelText("同时上传文件数"), { target: { value: "5" } });
 		expect(screen.getByText("有 1 项改动还没保存")).toBeTruthy();
 		fireEvent.click(screen.getByRole("button", { name: "放弃" }));
-		expect(screen.getByLabelText("文件并发数（个）")).toHaveProperty("value", "3");
+		expect(screen.getByLabelText("同时上传文件数")).toHaveProperty("value", "3");
 		expect(screen.queryByRole("region", { name: "未保存的改动" })).toBeNull();
 		expect(apiPut).not.toHaveBeenCalled();
 		page.client.clear();
@@ -140,10 +140,9 @@ describe("运行策略设置", () => {
 		access.update = false;
 		const page = openPage();
 		await screen.findByText("只读");
-		fireEvent.click(screen.getByText("高级参数"));
 		expect(screen.getByRole("combobox")).toHaveProperty("disabled", true);
 		expect(screen.getByRole("button", { name: "恢复默认" })).toHaveProperty("disabled", true);
-		expect(screen.getByLabelText("文件并发数（个）")).toHaveProperty("disabled", true);
+		expect(screen.getByLabelText("同时上传文件数")).toHaveProperty("disabled", true);
 		expect(screen.queryByRole("button", { name: "保存" })).toBeNull();
 		page.client.clear();
 	});
@@ -175,23 +174,19 @@ describe("运行策略设置", () => {
 		);
 		const page = openPage();
 		fireEvent.click(await screen.findByRole("button", { name: "重试" }));
-		fireEvent.click(await screen.findByText("高级参数"));
-		fireEvent.change(screen.getByLabelText("文件并发数（个）"), { target: { value: "5" } });
+		await screen.findByLabelText("同时上传文件数");
+		fireEvent.change(screen.getByLabelText("同时上传文件数"), { target: { value: "5" } });
 		fireEvent.click(screen.getByRole("button", { name: "保存" }));
 		expect(await screen.findByText("并发必须在 1–10 之间")).toBeTruthy();
 		page.client.clear();
 	});
 
-	it("说明入口可以点击和键盘打开并按Escape关闭", async () => {
+	it("每项的说明写在标签下，单位跟在输入框后面", async () => {
 		const page = openPage();
-		fireEvent.click(await screen.findByText("高级参数"));
-		const help = screen.getByRole("button", { name: "文件并发数（个）说明" });
-		fireEvent.click(help);
-		expect((await screen.findByRole("tooltip")).textContent).toContain("跨批次共用并发上限");
-		fireEvent.keyDown(help, { key: "Escape" });
-		await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
-		fireEvent.focus(help);
-		expect(await screen.findByRole("tooltip")).toBeTruthy();
+		const input = await screen.findByLabelText("同时上传文件数");
+		const description = screen.getByText(/后台批量上传时并行的文件数/);
+		expect(input.getAttribute("aria-describedby")).toContain(description.id);
+		expect(screen.getByText("个")).toBeTruthy();
 		page.client.clear();
 	});
 });

@@ -5,6 +5,7 @@ import { ClientConnectPanel } from "@features/admin-mcp/ui/ClientConnectPanel";
 import { PATDialog } from "@features/admin-mcp/ui/PATDialog";
 import { PATTable } from "@features/admin-mcp/ui/PATTable";
 import { SettingsFrame } from "@features/admin-settings/ui/SettingsFrame";
+import { SettingsSection } from "@features/admin-settings/ui/settings-fields";
 import { usePagedQuery } from "@features/admin-shared/ui/data-table";
 import { PermissionGuard } from "@features/auth/ui/PermissionGuard";
 import { createFileRoute } from "@tanstack/react-router";
@@ -52,49 +53,48 @@ function AdminMCPPage() {
 
 	return (
 		<SettingsFrame>
-			<PageShell
-				title="MCP 接入"
-				description="让 Claude Code 等客户端用令牌读写站点内容：签发令牌，复制客户端配置。"
-				action={
-					<Button
-						size="sm"
-						onClick={() => {
-							setRevealed(null);
-							setEditingToken(null);
-							setDialogOpen(true);
-						}}
-					>
-						<Plus {...iconProps(14)} />
-						创建令牌
-					</Button>
-				}
-			>
+			<PageShell title="MCP 接入" description="让 Claude Code 等客户端用令牌读写站点内容">
 				<PermissionGuard permission="mcp:manage-tokens">
-					<div className="space-y-6">
-						<PATTable
-							tokens={tokens}
-							pagination={pagination}
-							loading={isLoading}
-							onConnect={(token) => {
-								setRevealed(null);
-								setActiveTokenId(token.id);
-								setActiveScopes(token.scopes);
-								scrollToConnect();
-							}}
-							onReveal={showToken}
-							onEdit={(token) => {
-								setRevealed(null);
-								setEditingToken(token);
-								setDialogOpen(true);
-							}}
-							onDeleted={(id) => {
-								setRevealed((prev) => (prev?.id === id ? null : prev));
-								if (activeTokenId === id) {
-									setActiveTokenId(null);
-									setActiveScopes(null);
-								}
-							}}
-						/>
+					<div className="space-y-8">
+						<SettingsSection title="访问令牌" note="每个客户端一枚；吊销后立刻失效">
+							<PATTable
+								tokens={tokens}
+								pagination={pagination}
+								loading={isLoading}
+								onConnect={(token) => {
+									setRevealed(null);
+									setActiveTokenId(token.id);
+									setActiveScopes(token.scopes);
+									scrollToConnect();
+								}}
+								onReveal={showToken}
+								onEdit={(token) => {
+									setRevealed(null);
+									setEditingToken(token);
+									setDialogOpen(true);
+								}}
+								onDeleted={(id) => {
+									setRevealed((prev) => (prev?.id === id ? null : prev));
+									if (activeTokenId === id) {
+										setActiveTokenId(null);
+										setActiveScopes(null);
+									}
+								}}
+							/>
+							<div className="pt-3">
+								<Button
+									size="sm"
+									onClick={() => {
+										setRevealed(null);
+										setEditingToken(null);
+										setDialogOpen(true);
+									}}
+								>
+									<Plus {...iconProps(14)} />
+									新建令牌
+								</Button>
+							</div>
+						</SettingsSection>
 						<div ref={connectRef} className="scroll-mt-6">
 							<ClientConnectPanel
 								token={revealed?.token ?? null}

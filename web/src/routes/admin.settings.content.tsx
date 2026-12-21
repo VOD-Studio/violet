@@ -51,8 +51,15 @@ function ContentSettingsPage() {
 			onDiscard={discard}
 		>
 			<SettingsSection title="文章列表">
-				<Field label="每页文章数" hint="博客列表每页显示的篇数；保存后刷新列表生效。">
-					<NumberInput {...register("posts_per_page", { valueAsNumber: true })} />
+				<Field
+					label="每页文章数"
+					description="博客列表每页显示的篇数；保存后刷新列表生效。"
+				>
+					<NumberInput
+						min={1}
+						trailing="篇"
+						{...register("posts_per_page", { valueAsNumber: true })}
+					/>
 				</Field>
 			</SettingsSection>
 
@@ -63,7 +70,7 @@ function ContentSettingsPage() {
 					render={({ field }) => (
 						<SwitchField
 							label="显示发布足迹"
-							hint="首页时间轴上标出最近发布了哪些内容。"
+							description="首页时间轴上标出最近发布了哪些内容。"
 							checked={field.value}
 							onCheckedChange={field.onChange}
 						/>
@@ -71,10 +78,11 @@ function ContentSettingsPage() {
 				/>
 				<Field
 					label="节点聚合天数"
-					hint="这么多天内的发布合成一个节点。"
+					description="这么多天内的发布合成一个节点。"
 					error={formState.errors.home_footprint_aggregation_days?.message}
 				>
 					<NumberInput
+						trailing="天"
 						min={HOME_FOOTPRINT_AGGREGATION_MIN_DAYS}
 						max={HOME_FOOTPRINT_AGGREGATION_MAX_DAYS}
 						{...register("home_footprint_aggregation_days", {
@@ -99,7 +107,7 @@ function ContentSettingsPage() {
 					render={({ field }) => (
 						<SwitchField
 							label="允许评论"
-							hint="关掉后所有文章不再接受新评论，已有评论照常显示。"
+							description="关掉后所有文章不再接受新评论，已有评论照常显示。"
 							checked={field.value}
 							onCheckedChange={field.onChange}
 						/>
@@ -111,7 +119,7 @@ function ContentSettingsPage() {
 					render={({ field }) => (
 						<SwitchField
 							label="评论先审后发"
-							hint="新评论要在后台通过后才公开。"
+							description="新评论要在后台通过后才公开。"
 							checked={field.value}
 							onCheckedChange={field.onChange}
 						/>
@@ -122,11 +130,12 @@ function ContentSettingsPage() {
 			<SettingsSection title="表情">
 				<Field
 					label="每人自定义表情上限"
-					hint="上传和收藏合计；填 0 用部署时的默认值。"
+					description="上传和收藏合计；填 0 用部署时的默认值。"
 					error={formState.errors.custom_emoji_max_per_user?.message}
 				>
 					<NumberInput
 						min={0}
+						trailing="个"
 						{...register("custom_emoji_max_per_user", {
 							valueAsNumber: true,
 							min: { value: 0, message: "不能为负数" },
@@ -138,10 +147,11 @@ function ContentSettingsPage() {
 			<SettingsSection title="概览" note="只影响后台">
 				<Field
 					label="浏览量目标"
-					hint="后台概览按累计文章浏览量显示进度；留空或填 0 不显示。"
+					description="后台概览按累计文章浏览量显示进度；留空或填 0 不显示。"
 					error={formState.errors.overview_view_goal?.message}
 				>
 					<Input
+						trailing="次"
 						inputMode="numeric"
 						pattern="[0-9]+"
 						title="请输入非负整数"

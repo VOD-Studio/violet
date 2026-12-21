@@ -1,65 +1,82 @@
-import { Label, Switch, Field as UiField } from "@violet/ui";
-import { type ComponentProps, type ReactElement, type ReactNode, useId } from "react";
+import { Button, Input, Switch, Field as UiField, useFieldControl } from "@violet/ui";
+import {
+	type ComponentProps,
+	cloneElement,
+	type ReactElement,
+	type ReactNode,
+	useState,
+} from "react";
+
+/** 设置页表单项的属性：标签与说明在左列，控件在右列。 */
+export type SettingsFieldProps = Pick<
+	ComponentProps<typeof UiField>,
+	"children" | "label" | "description" | "hint" | "error" | "labelEnd" | "htmlFor"
+>;
 
 /**
- * Field - 设置页的「标签 + 控件」横排表单项
+ * 设置页的一行：左列是标签和一句说明，右列是控件，随输入变化的提示与错误在控件下面。
  *
- * 标签在左、控件在右；容器窄于 36rem（手机、分栏里的窄格）时由 @violet/ui 回到纵向。
- * `children` 必须是单个控件元素，由表单项自动接线 id 与 aria-*。
+ * 容器窄于 36rem（手机、分栏里的窄格）时由 @violet/ui 回到纵向。
+ * `children` 是单个控件元素时由表单项自动接线 id 与 aria-*。
  */
-export function Field(
-	props: Pick<ComponentProps<typeof UiField>, "children" | "label" | "hint" | "error">,
-) {
+export function Field(props: SettingsFieldProps) {
 	return <UiField {...props} orientation="horizontal" />;
 }
 
-/**
- * SwitchField - 设置表单的「标签 + 开关」行
- *
- * 和其它表单项同一套横排：标签在左列，开关在控件列开头，挨着标签而不是被推到行尾；
- * 开关后面跟一句当前状态，说明写在 hint 里。窄容器下与其它项一起回到纵向。
- */
-export function SwitchField({
-	label,
-	hint,
-	checked,
-	onCheckedChange,
-	onText = "开启",
-	offText = "关闭",
-}: {
+/** 开关行的属性。 */
+export interface SwitchFieldProps {
 	label: string;
-	hint?: string;
+	/** 标签下的一句说明 */
+	description?: string;
 	checked: boolean;
 	onCheckedChange: (v: boolean) => void;
 	/** 开着时开关后的文字 */
 	onText?: string;
 	/** 关着时开关后的文字 */
 	offText?: string;
-}) {
+	/** 开关后再跟的操作，比如一个链接 */
+	extra?: ReactNode;
+}
+
+/**
+ * 设置页的开关行：开关在控件列开头，挨着标签；开关后跟一句当前状态。
+ */
+export function SwitchField({
+	label,
+	description,
+	checked,
+	onCheckedChange,
+	onText = "开启",
+	offText = "关闭",
+	extra,
+}: SwitchFieldProps) {
 	return (
-		<Field label={label} hint={hint}>
+		<Field label={label} description={description}>
 			<SwitchWithState
 				checked={checked}
 				onCheckedChange={onCheckedChange}
 				onText={onText}
 				offText={offText}
+				extra={extra}
 			/>
 		</Field>
 	);
 }
 
 /** 开关加一句状态；id 与 aria-* 由外层 Field 注入到开关本身。 */
-function SwitchWithState({
+export function SwitchWithState({
 	checked,
 	onCheckedChange,
-	onText,
-	offText,
+	onText = "开启",
+	offText = "关闭",
+	extra,
 	...wired
 }: {
 	checked: boolean;
 	onCheckedChange: (v: boolean) => void;
-	onText: string;
-	offText: string;
+	onText?: string;
+	offText?: string;
+	extra?: ReactNode;
 } & ComponentProps<typeof Switch>) {
 	return (
 		<span className="inline-flex h-9 items-center gap-2.5">
@@ -67,6 +84,7 @@ function SwitchWithState({
 			<span aria-hidden="true" className="text-sm text-muted-foreground">
 				{checked ? onText : offText}
 			</span>
+			{extra}
 		</span>
 	);
 }
@@ -85,8 +103,8 @@ export function SettingsSection({
 	children: ReactNode;
 }) {
 	return (
-		<section className="space-y-4">
-			<h2 className="border-b border-edge-hairline pb-2.5 text-base font-semibold">
+		<section className="space-y-1">
+			<h2 className="mb-3 border-b border-edge-hairline pb-2.5 text-base font-semibold">
 				{title}
 				{note ? (
 					<span className="ml-2 text-sm font-normal text-muted-foreground">{note}</span>
@@ -97,44 +115,99 @@ export function SettingsSection({
 	);
 }
 
+/** 凭据行的属性。 */
+export interface CredentialFieldProps {
+	label: string;
+	configured: boolean;
+	/** 标签下的一句说明 */
+	description?: string;
+	/** 新值输入框（type="password"），由页面注册到表单 */
+	input: ReactElement<ComponentProps<"input">>;
+	/** 已配置时的「清除」：打开后保存为空 */
+	clear?: { checked: boolean; onCheckedChange: (v: boolean) => void };
+}
+
 /**
- * CredentialField - 凭据输入：只显示是否已配置，不回显已保存的值。
+ * CredentialField - 凭据行：已配置时只显示一串圆点和「更换」「清除」，不回显已保存的值。
  *
- * 输入框留空表示保留原值；勾选「清除」时保存为空。具体请求体由页面的 toRequest 组装。
+ * 点「更换」后换成输入框；输入框留空保存会保留原值。具体请求体由页面的 toRequest 组装。
  */
 export function CredentialField({
 	label,
 	configured,
-	hint,
+	description,
 	input,
+	clear,
+}: CredentialFieldProps) {
+	const [editing, setEditing] = useState(false);
+	const clearing = Boolean(configured && clear?.checked);
+	const hint = clearing
+		? "保存后会清除这项凭据。"
+		: configured && editing
+			? "留空保存会保留原来的值。"
+			: configured
+				? "已配置，出于安全不显示原值。"
+				: "未配置。";
+	return (
+		<Field label={label} description={description} hint={hint}>
+			<CredentialControl
+				label={label}
+				showInput={(!configured || editing) && !clearing}
+				input={input}
+				configured={configured}
+				onEdit={() => setEditing(true)}
+				clear={clear}
+			/>
+		</Field>
+	);
+}
+
+function CredentialControl({
+	label,
+	showInput,
+	input,
+	configured,
+	onEdit,
 	clear,
 }: {
 	label: string;
+	showInput: boolean;
+	input: CredentialFieldProps["input"];
 	configured: boolean;
-	hint?: string;
-	/** 新值输入框（type="password"） */
-	input: ReactElement;
-	/** 已配置时显示的「清除」开关 */
-	clear?: { checked: boolean; onCheckedChange: (v: boolean) => void };
+	onEdit: () => void;
+	clear?: CredentialFieldProps["clear"];
 }) {
-	const clearId = useId();
-	const status = configured ? "已配置，出于安全不显示原值；留空保存会保留它。" : "未配置。";
+	const wiring = useFieldControl();
 	return (
-		<div className="space-y-2">
-			<Field label={label} hint={hint ? `${status}${hint}` : status}>
-				{input}
-			</Field>
-			{configured && clear ? (
-				<div className="flex items-center justify-end gap-2">
-					<Label htmlFor={clearId} className="text-xs text-muted-foreground">
-						保存时清除已配置的{label}
-					</Label>
-					<Switch
-						id={clearId}
-						checked={clear.checked}
-						onCheckedChange={clear.onCheckedChange}
+		<div className="flex flex-wrap items-center gap-2">
+			<div className="min-w-0 flex-1">
+				{showInput ? (
+					cloneElement(input, wiring)
+				) : (
+					<Input
+						{...wiring}
+						readOnly
+						value={clear?.checked ? "保存时清除" : "••••••••"}
+						className="font-mono"
 					/>
-				</div>
+				)}
+			</div>
+			{configured && !showInput && !clear?.checked ? (
+				<Button type="button" variant="secondary" size="sm" onClick={onEdit}>
+					更换
+				</Button>
+			) : null}
+			{configured && clear ? (
+				<Button
+					type="button"
+					variant="ghost"
+					size="sm"
+					aria-pressed={clear.checked}
+					aria-label={clear.checked ? `撤销清除${label}` : `清除${label}`}
+					onClick={() => clear.onCheckedChange(!clear.checked)}
+				>
+					{clear.checked ? "撤销清除" : "清除"}
+				</Button>
 			) : null}
 		</div>
 	);

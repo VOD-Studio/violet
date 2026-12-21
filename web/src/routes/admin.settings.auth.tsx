@@ -4,12 +4,12 @@ import {
 	useUpdateAuth,
 	useUpdateOAuthCredentials,
 } from "@features/admin-settings/api/queries";
-import { OAuthProviderCard } from "@features/admin-settings/ui/OAuthProviderCard";
+import { OAuthProviderSection } from "@features/admin-settings/ui/OAuthProviderSection";
 import { countDirtyFields } from "@features/admin-settings/ui/SettingsSaveBar";
 import { SettingsSubPage } from "@features/admin-settings/ui/SettingsSubPage";
-import { Field, SettingsSection, SwitchField } from "@features/admin-settings/ui/settings-fields";
-import { createFileRoute } from "@tanstack/react-router";
-import { Input } from "@violet/ui";
+import { SettingsSection, SwitchField } from "@features/admin-settings/ui/settings-fields";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Alert } from "@violet/ui";
 import { useCallback, useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 
@@ -102,86 +102,78 @@ function AuthSettingsPage() {
 					render={({ field }) => (
 						<SwitchField
 							label="仅限邀请注册"
+							description="开启后只有拿到邀请链接的人能注册，第三方账号首次登录也一样；已有账号照常登录"
 							checked={field.value ?? false}
 							onCheckedChange={field.onChange}
+							extra={
+								<Link
+									to="/admin/users"
+									className="text-sm text-primary underline-offset-2 hover:underline"
+								>
+									管理邀请链接
+								</Link>
+							}
 						/>
 					)}
 				/>
-				<p className="text-xs text-muted-foreground">
-					开启后，新用户需要通过「成员与权限」里生成的邀请链接注册，第三方账号首次登录也一样；已有账号照常登录。
-				</p>
 			</SettingsSection>
-			<SettingsSection title="第三方登录">
-				{oauthStatus && !oauthStatus.persisted && (
-					<p className="text-xs text-amber-600">
-						上次保存的 OAuth 凭据未能写入 .env，API 重启后将失效
-					</p>
+			{oauthStatus && !oauthStatus.persisted ? (
+				<Alert
+					tone="warning"
+					compact
+					title="上次保存的 OAuth 凭据没能写入 .env，API 重启后会失效"
+				/>
+			) : null}
+			<Controller
+				control={control}
+				name="google_login_enabled"
+				render={({ field }) => (
+					<OAuthProviderSection
+						key={`google-${credRevision}`}
+						name="Google"
+						provider="google"
+						enabled={field.value ?? false}
+						onEnabledChange={field.onChange}
+						status={oauthStatus?.google}
+						docsUrl="https://console.cloud.google.com/apis/credentials"
+						clientId={googleId}
+						onClientIdChange={setGoogleId}
+						clientIdPlaceholder="xxxxxxxx.apps.googleusercontent.com"
+						clientIdDescription="Google Cloud 控制台里 OAuth 客户端的 ID"
+						callback={{
+							label: "JavaScript 来源",
+							description: "填到 Google 控制台的 Authorized JavaScript origins",
+							value: window.location.origin,
+						}}
+					/>
 				)}
-				<Controller
-					control={control}
-					name="google_login_enabled"
-					render={({ field }) => (
-						<OAuthProviderCard
-							name="Google"
-							provider="google"
-							enabled={field.value ?? false}
-							onEnabledChange={field.onChange}
-							status={oauthStatus?.google}
-							docsUrl="https://console.cloud.google.com/apis/credentials"
-							callbackHint={{
-								label: "Authorized JavaScript origins",
-								value: window.location.origin,
-							}}
-							key={`google-${credRevision}`}
-						>
-							<Field label="Google Client ID">
-								<Input
-									placeholder="xxxxxxxx.apps.googleusercontent.com"
-									value={googleId}
-									onChange={(e) => setGoogleId(e.target.value)}
-									autoComplete="off"
-								/>
-							</Field>
-						</OAuthProviderCard>
-					)}
-				/>
-				<Controller
-					control={control}
-					name="github_login_enabled"
-					render={({ field }) => (
-						<OAuthProviderCard
-							name="GitHub"
-							provider="github"
-							enabled={field.value ?? false}
-							onEnabledChange={field.onChange}
-							status={oauthStatus?.github}
-							docsUrl={`https://github.com/settings/applications/new?redirect_uri=${encodeURIComponent(`${window.location.origin}/auth/github/callback`)}`}
-							callbackHint={{
-								label: "Authorization callback URL",
-								value: `${window.location.origin}/auth/github/callback`,
-							}}
-							key={`github-${credRevision}`}
-						>
-							<Field label="GitHub Client ID">
-								<Input
-									placeholder="Ov23…"
-									value={githubId}
-									onChange={(e) => setGithubId(e.target.value)}
-									autoComplete="off"
-								/>
-							</Field>
-							<Field label="GitHub Client Secret">
-								<Input
-									type="password"
-									value={githubSecret}
-									onChange={(e) => setGithubSecret(e.target.value)}
-									autoComplete="new-password"
-								/>
-							</Field>
-						</OAuthProviderCard>
-					)}
-				/>
-			</SettingsSection>
+			/>
+			<Controller
+				control={control}
+				name="github_login_enabled"
+				render={({ field }) => (
+					<OAuthProviderSection
+						key={`github-${credRevision}`}
+						name="GitHub"
+						provider="github"
+						note="和 GitHub 同步用的 Token 不是一回事"
+						enabled={field.value ?? false}
+						onEnabledChange={field.onChange}
+						status={oauthStatus?.github}
+						docsUrl={`https://github.com/settings/applications/new?redirect_uri=${encodeURIComponent(`${window.location.origin}/auth/github/callback`)}`}
+						clientId={githubId}
+						onClientIdChange={setGithubId}
+						clientIdPlaceholder="Ov23…"
+						clientIdDescription="GitHub OAuth App 的 Client ID"
+						secret={{ value: githubSecret, onChange: setGithubSecret }}
+						callback={{
+							label: "回调地址",
+							description: "填到 GitHub OAuth App 的 Authorization callback URL",
+							value: `${window.location.origin}/auth/github/callback`,
+						}}
+					/>
+				)}
+			/>
 		</SettingsSubPage>
 	);
 }

@@ -1,4 +1,4 @@
-import { Button, iconProps, Spinner, Switch } from "@violet/ui";
+import { Accordion, AccordionItem, Badge, Button, iconProps, Spinner, Switch } from "@violet/ui";
 
 import { DatabaseZap, Info, Play, RotateCcw, TableProperties, TriangleAlert } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
@@ -217,26 +217,29 @@ function SchemaPanel({ loading, tables }: { loading: boolean; tables: DatabaseSc
 						读取结构
 					</p>
 				) : (
-					tables.map((table) => (
-						<details key={`${table.schema}.${table.name}`} className="group rounded-md">
-							<summary className="hover:bg-muted cursor-pointer rounded-md px-2 py-1.5 font-mono text-xs">
-								{table.name}
-							</summary>
-							<ul className="text-muted-foreground ml-3 border-l py-1 pl-3 text-xs">
-								{table.columns.map((column) => (
-									<li
-										key={column.name}
-										className="flex justify-between gap-2 py-1"
-									>
-										<code className="text-foreground truncate">
-											{column.name}
-										</code>
-										<span className="shrink-0">{column.data_type}</span>
-									</li>
-								))}
-							</ul>
-						</details>
-					))
+					<Accordion headingLevel={3}>
+						{tables.map((table) => (
+							<AccordionItem
+								key={`${table.schema}.${table.name}`}
+								value={`${table.schema}.${table.name}`}
+								title={<span className="font-mono text-xs">{table.name}</span>}
+							>
+								<ul className="text-muted-foreground border-l py-1 pl-3 text-xs">
+									{table.columns.map((column) => (
+										<li
+											key={column.name}
+											className="flex justify-between gap-2 py-1"
+										>
+											<code className="text-foreground truncate">
+												{column.name}
+											</code>
+											<span className="shrink-0">{column.data_type}</span>
+										</li>
+									))}
+								</ul>
+							</AccordionItem>
+						))}
+					</Accordion>
 				)}
 			</div>
 		</aside>
@@ -254,11 +257,7 @@ function SQLResult({ result }: { result: SQLResultDTO }) {
 						{result.affected_rows} 行
 					</p>
 				</div>
-				{result.truncated && (
-					<span className="bg-primary/10 text-primary rounded-md px-2 py-1 text-xs font-medium">
-						已截断至安全上限
-					</span>
-				)}
+				{result.truncated && <Badge tone="accent">已截断至安全上限</Badge>}
 			</div>
 			{result.columns.length > 0 ? (
 				<div className="max-h-112 overflow-auto">

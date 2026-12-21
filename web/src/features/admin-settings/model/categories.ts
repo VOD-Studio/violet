@@ -9,6 +9,8 @@ export interface SettingsCategory {
 	to: SettingsPath;
 	/** 并进这一类的旧地址，打开时会跳到 `to`；左侧高亮也认它们。 */
 	aliases?: readonly SettingsPath[];
+	/** 搜索设置项时也认的词：这一类里各项的名字 */
+	keywords: readonly string[];
 }
 
 export type SettingsGroupId = "site" | "access" | "runtime";
@@ -49,6 +51,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
 		group: "site",
 		permissions: SETTINGS,
 		to: "/admin/settings/general",
+		keywords: ["站点名称", "站点", "URL", "页脚", "备案", "ICP", "公安"],
 	},
 	{
 		id: "content",
@@ -56,6 +59,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
 		group: "site",
 		permissions: SETTINGS,
 		to: "/admin/settings/content",
+		keywords: ["文章列表", "每页", "足迹", "评论", "审核", "表情", "浏览量", "概览"],
 	},
 	{
 		id: "window",
@@ -63,6 +67,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
 		group: "site",
 		permissions: SETTINGS,
 		to: "/admin/settings/window",
+		keywords: ["城市", "天气", "窗外", "照片", "背景"],
 	},
 	{
 		id: "about",
@@ -70,6 +75,21 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
 		group: "site",
 		permissions: SETTINGS,
 		to: "/admin/settings/profile",
+		keywords: [
+			"博主",
+			"资料",
+			"头像",
+			"标语",
+			"简介",
+			"所在地",
+			"接活",
+			"擅长",
+			"在学",
+			"兴趣",
+			"联系方式",
+			"区块",
+			"顺序",
+		],
 		aliases: ["/admin/settings/about"],
 	},
 	{
@@ -78,6 +98,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
 		group: "access",
 		permissions: SETTINGS,
 		to: "/admin/settings/auth",
+		keywords: ["注册", "邀请", "第三方登录", "OAuth", "Google", "GitHub", "回调"],
 	},
 	{
 		id: "github",
@@ -85,6 +106,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
 		group: "access",
 		permissions: SETTINGS,
 		to: "/admin/settings/github",
+		keywords: ["用户名", "Token", "更新日志", "仓库", "进展"],
 	},
 	{
 		id: "ai",
@@ -92,6 +114,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
 		group: "access",
 		permissions: SETTINGS,
 		to: "/admin/settings/llm",
+		keywords: ["模型", "API", "Key", "Base", "URL", "协议", "OpenAI", "Anthropic"],
 	},
 	{
 		id: "presence",
@@ -99,6 +122,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
 		group: "access",
 		permissions: ["presence:view"],
 		to: "/admin/presence",
+		keywords: ["Nowbeam", "上报", "设备", "凭证", "在听", "在用"],
 	},
 	{
 		id: "mcp",
@@ -106,6 +130,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
 		group: "access",
 		permissions: ["mcp:manage-tokens"],
 		to: "/admin/mcp",
+		keywords: ["令牌", "token", "客户端", "Claude", "Code", "Cursor", "接入"],
 	},
 	{
 		id: "media",
@@ -113,6 +138,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
 		group: "runtime",
 		permissions: SETTINGS,
 		to: "/admin/settings/image",
+		keywords: ["缩略图", "WebP", "质量", "缓存", "编码", "上传队列", "并发"],
 		aliases: ["/admin/settings/upload-queue"],
 	},
 	{
@@ -121,6 +147,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
 		group: "runtime",
 		permissions: SETTINGS,
 		to: "/admin/settings/code-runner",
+		keywords: ["沙箱", "联网", "语言", "CPU", "内存", "超时", "并发"],
 	},
 	{
 		id: "rate",
@@ -128,6 +155,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
 		group: "runtime",
 		permissions: SETTINGS,
 		to: "/admin/settings/rate-limit",
+		keywords: ["限流", "窗口", "突发", "配额", "Redis"],
 	},
 ];
 
@@ -137,4 +165,11 @@ export function findSettingsCategory(pathname: string): SettingsCategory | undef
 	return SETTINGS_CATEGORIES.find(
 		(category) => category.to === path || category.aliases?.includes(path as SettingsPath),
 	);
+}
+
+/** 搜索设置项：分类名或其中各项的名字包含查询词（不分大小写）即算命中；空查询全部命中。 */
+export function matchesSettingsQuery(category: SettingsCategory, query: string): boolean {
+	const q = query.trim().toLowerCase();
+	if (!q) return true;
+	return [category.label, ...category.keywords].some((word) => word.toLowerCase().includes(q));
 }

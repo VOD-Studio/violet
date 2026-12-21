@@ -2,10 +2,24 @@ import { useChunkedUpload } from "@entities/media/hooks/use-chunked-upload";
 import type { MediaFile, MediaType } from "@entities/media/model/types";
 import { MediaPicker } from "@entities/media/ui/MediaPicker";
 import { PageShell } from "@features/admin-layout/ui/PageShell";
+import { Disclosure } from "@shared/ui/disclosure";
 import {
+	Alert,
 	Badge,
 	Button,
+	Card,
+	CardAction,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+	Field,
+	type FieldControlProps,
+	Input,
 	iconProps,
+	NumberInput,
+	Radio,
+	RadioGroup,
 	Segmented,
 	Select,
 	SelectContent,
@@ -25,7 +39,6 @@ import {
 	Images,
 	LayoutGrid,
 	type LucideIcon,
-	Minus,
 	Music,
 	Palette,
 	Plus,
@@ -169,20 +182,22 @@ function DrawCard({
 }) {
 	const headingId = useId();
 	return (
-		<section
-			aria-labelledby={headingId}
-			className="rounded-2xl border border-edge-hairline bg-card p-5 shadow-sm sm:px-6"
-		>
-			<div className="flex items-center gap-2.5">
-				<Icon {...iconProps(18, "shrink-0 text-muted-foreground")} />
-				<h2 id={headingId} className="font-semibold text-base text-foreground">
-					{title}
-				</h2>
-				{badge ? <span className="ml-auto">{badge}</span> : null}
-			</div>
-			<p className="mt-1 mb-4 text-muted-foreground text-sm sm:pl-7">{description}</p>
-			{children}
-		</section>
+		<Card aria-labelledby={headingId} role="region">
+			<CardHeader>
+				<CardTitle>
+					<h2
+						id={headingId}
+						className="flex items-center gap-2.5 text-base font-semibold"
+					>
+						<Icon {...iconProps(18, "shrink-0 text-muted-foreground")} />
+						{title}
+					</h2>
+				</CardTitle>
+				<CardDescription>{description}</CardDescription>
+				{badge ? <CardAction>{badge}</CardAction> : null}
+			</CardHeader>
+			<CardContent>{children}</CardContent>
+		</Card>
 	);
 }
 
@@ -211,51 +226,38 @@ function OptionCards<T extends string>({
 	onChange: (next: T) => void;
 }) {
 	return (
-		<div
-			role="radiogroup"
-			aria-label={label}
+		<RadioGroup
+			legend={label}
+			appearance="card"
+			orientation="horizontal"
+			value={value}
+			onValueChange={(next) => onChange(next as T)}
 			className={cn(
 				"grid grid-cols-1 gap-2.5",
 				options.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2",
 			)}
 		>
 			{options.map((option) => {
-				const selected = option.value === value;
 				const Icon = option.icon;
 				return (
-					<button
+					<Radio
 						key={option.value}
-						type="button"
-						role="radio"
-						aria-checked={selected}
-						onClick={() => onChange(option.value)}
-						className={cn(
-							"relative flex flex-col items-start gap-1.5 rounded-xl bg-card px-4 py-3.5 text-left ring-inset transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-							selected
-								? "ring-2 ring-foreground"
-								: "ring-1 ring-edge-hairline hover:ring-foreground/25",
-						)}
-					>
-						<Icon {...iconProps(20, "text-primary")} />
-						<span className="font-semibold text-foreground text-sm">
-							{option.label}
-						</span>
-						<span className="text-muted-foreground text-xs leading-relaxed">
-							{option.description}
-						</span>
-						{selected ? (
-							<span className="absolute top-3 right-3 flex size-5 items-center justify-center rounded-full bg-foreground text-background">
-								<Check {...iconProps(12)} />
+						value={option.value}
+						label={
+							<span className="inline-flex items-center gap-2">
+								<Icon {...iconProps(16, "text-primary")} />
+								{option.label}
 							</span>
-						) : null}
-					</button>
+						}
+						description={option.description}
+					/>
 				);
 			})}
-		</div>
+		</RadioGroup>
 	);
 }
 
-/** 加减步进器（人数、轮次）。 */
+/** 加减步进器（人数、轮次）：NumberInput 带单位，步进或回车、失焦时提交。 */
 function Stepper({
 	value,
 	min,
@@ -263,6 +265,7 @@ function Stepper({
 	unit,
 	label,
 	onChange,
+	...wired
 }: {
 	value: number;
 	min: number;
@@ -270,41 +273,26 @@ function Stepper({
 	unit: string;
 	label: string;
 	onChange: (next: number) => void;
-}) {
+} & Partial<FieldControlProps>) {
 	return (
-		<div className="inline-flex h-9 items-center gap-1 rounded-xl bg-muted px-1">
-			<Button
-				variant="ghost"
-				size="sm"
-				iconOnly
-				aria-label={`减少${label}`}
-				disabled={value <= min}
-				onClick={() => onChange(value - 1)}
-			>
-				<Minus {...iconProps(14)} />
-			</Button>
-			<output
-				aria-label={label}
-				className="min-w-12 text-center font-semibold text-foreground text-sm tabular-nums"
-			>
-				{value}
-				<span className="ml-1 font-normal text-muted-foreground text-xs">{unit}</span>
-			</output>
-			<Button
-				variant="ghost"
-				size="sm"
-				iconOnly
-				aria-label={`增加${label}`}
-				disabled={value >= max}
-				onClick={() => onChange(value + 1)}
-			>
-				<Plus {...iconProps(14)} />
-			</Button>
-		</div>
+		<NumberInput
+			aria-label={wired["aria-labelledby"] ? undefined : label}
+			{...wired}
+			// 外部值变化（快捷人数、恢复默认）时重挂载，草稿由组件自己持有，提交时才回写
+			key={value}
+			defaultValue={value}
+			min={min}
+			max={max}
+			trailing={unit}
+			className="w-36"
+			onValueCommit={(next) => {
+				if (next !== null && next !== value) onChange(next);
+			}}
+		/>
 	);
 }
 
-/** 必中规则与素材里的一行：左侧标签与说明，右侧控件。 */
+/** 必中规则与素材里的一行：左列标签与说明，右列控件；单个控件时自动接线。 */
 function FieldRow({
 	label,
 	hint,
@@ -315,17 +303,32 @@ function FieldRow({
 	children: ReactNode;
 }) {
 	return (
-		<div className="grid grid-cols-1 gap-2 border-edge-hairline border-b py-3.5 last:border-b-0 sm:grid-cols-[200px_minmax(0,1fr)] sm:items-center sm:gap-6">
-			<div>
-				<div className="font-semibold text-foreground text-sm">{label}</div>
-				{hint ? (
-					<div className="mt-0.5 text-muted-foreground text-xs leading-relaxed">
-						{hint}
-					</div>
-				) : null}
-			</div>
-			<div className="flex min-w-0 flex-wrap items-center gap-2.5">{children}</div>
-		</div>
+		<Field label={label} description={hint} orientation="horizontal">
+			{children}
+		</Field>
+	);
+}
+
+/** 开关加一句状态；id 与 aria-* 由外层 Field 注入到开关本身。 */
+function SwitchState({
+	checked,
+	onCheckedChange,
+	onText = "开启",
+	offText = "关闭",
+	...wired
+}: {
+	checked: boolean;
+	onCheckedChange: (v: boolean) => void;
+	onText?: string;
+	offText?: string;
+} & Partial<FieldControlProps>) {
+	return (
+		<span className="inline-flex h-9 items-center gap-2.5">
+			<Switch {...wired} checked={checked} onCheckedChange={onCheckedChange} />
+			<span aria-hidden="true" className="text-muted-foreground text-sm">
+				{checked ? onText : offText}
+			</span>
+		</span>
 	);
 }
 
@@ -361,21 +364,26 @@ function fileNameOf(url: string): string {
 	}
 }
 
-/** 人员下拉。 */
+/** 人员下拉；id 与 aria-* 由外层 Field 注入到触发按钮。 */
 function PersonSelect({
 	value,
 	label,
 	people,
 	onChange,
+	...wired
 }: {
 	value: string;
 	label: string;
 	people: { id: string; name: string }[];
 	onChange: (id: string) => void;
-}) {
+} & Partial<FieldControlProps>) {
 	return (
 		<Select value={value} onValueChange={onChange}>
-			<SelectTrigger className="w-full sm:w-60" aria-label={label}>
+			<SelectTrigger
+				className="w-full sm:w-60"
+				aria-label={wired.id ? undefined : label}
+				{...wired}
+			>
 				<SelectValue />
 			</SelectTrigger>
 			<SelectContent>
@@ -660,10 +668,11 @@ export function AdminDrawPage() {
 
 	return (
 		<PageShell title="抽签管理" description="配置独立抽签页 /draw 的玩法、名单与卡面">
-			<div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-start gap-6 pb-8 lg:grid-cols-[minmax(0,1fr)_320px]">
-				<aside
+			<div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-start gap-6 pb-8 [--v-field-label-width:12.5rem] lg:grid-cols-[minmax(0,1fr)_320px]">
+				<Card
+					role="complementary"
 					aria-label="抽签页预览与分享"
-					className="order-first flex flex-col gap-3.5 rounded-2xl border border-edge-hairline bg-card p-4 shadow-sm lg:sticky lg:top-5 lg:order-last lg:p-6"
+					className="order-first gap-3.5 lg:sticky lg:top-5 lg:order-last"
 				>
 					<div className="hidden items-center justify-between lg:flex">
 						<span className="font-semibold text-foreground text-sm">抽签页预览</span>
@@ -719,17 +728,13 @@ export function AdminDrawPage() {
 							{copied ? "已复制短链" : "复制分享短链"}
 						</Button>
 					</div>
-					{shortUrlError ? (
-						<p role="alert" className="text-destructive text-xs">
-							{shortUrlError}
-						</p>
-					) : null}
+					{shortUrlError ? <Alert tone="danger" compact title={shortUrlError} /> : null}
 					{lastShortUrl ? (
 						<p className="truncate font-mono text-muted-foreground text-xs">
 							{lastShortUrl}
 						</p>
 					) : null}
-				</aside>
+				</Card>
 
 				<div className="flex min-w-0 flex-col gap-5">
 					<DrawCard
@@ -744,23 +749,18 @@ export function AdminDrawPage() {
 							onChange={(mode) => patchSettings({ mode })}
 						/>
 						{settings.mode === "single" ? (
-							<>
-								<SubLabel>同一人能否多次中签</SubLabel>
-								<div className="flex items-center gap-2.5 text-muted-foreground text-sm">
-									<Switch
+							<div className="pt-4">
+								<FieldRow label="允许重复中奖" hint="同一人能否在后面几轮再被抽中">
+									<SwitchState
 										checked={settings.allowRepeatSingle}
-										aria-label="允许重复中奖"
 										onCheckedChange={(checked) =>
 											patchSettings({ allowRepeatSingle: checked })
 										}
+										onText="允许"
+										offText="不允许：抽中的人从后面几轮移出"
 									/>
-									<span aria-hidden="true">
-										{settings.allowRepeatSingle
-											? "允许：抽中的人后面几轮还能再中"
-											: "不允许：抽中的人从后面几轮移出"}
-									</span>
-								</div>
-							</>
+								</FieldRow>
+							</div>
 						) : null}
 					</DrawCard>
 
@@ -853,7 +853,7 @@ export function AdminDrawPage() {
 									<span className="w-5 shrink-0 text-muted-foreground text-xs tabular-nums">
 										{index + 1}
 									</span>
-									<input
+									<Input
 										value={person.name}
 										maxLength={24}
 										aria-label={`成员 ${index + 1}`}
@@ -862,7 +862,9 @@ export function AdminDrawPage() {
 											handleUpdateName(index, event.target.value)
 										}
 										onBlur={handleNormalizeNameBlur}
-										className="h-8 min-w-0 flex-1 bg-transparent text-foreground text-sm outline-none placeholder:text-muted-foreground"
+										variant="plain"
+										controlSize="sm"
+										classNames={{ control: "min-w-0 flex-1" }}
 									/>
 								</div>
 							))}
@@ -926,7 +928,7 @@ export function AdminDrawPage() {
 											<span className="w-5 shrink-0 text-muted-foreground text-xs tabular-nums">
 												{index + 1}
 											</span>
-											<input
+											<Input
 												value={lot.label}
 												maxLength={32}
 												aria-label={`签文 ${index + 1}`}
@@ -936,7 +938,9 @@ export function AdminDrawPage() {
 														label: event.target.value,
 													})
 												}
-												className="h-8 min-w-0 flex-1 bg-transparent text-foreground text-sm outline-none placeholder:text-muted-foreground"
+												variant="plain"
+												controlSize="sm"
+												classNames={{ control: "min-w-0 flex-1" }}
 											/>
 											{lot.accent ? (
 												<Badge tone="accent">焦点签</Badge>
@@ -991,9 +995,7 @@ export function AdminDrawPage() {
 							}
 						>
 							{uploadError ? (
-								<p role="alert" className="mb-2 text-destructive text-xs">
-									{uploadError}
-								</p>
+								<Alert tone="danger" compact title={uploadError} className="mb-2" />
 							) : null}
 							{uploadInput("cover", "image/*")}
 							{uploadInput("cards", "image/*,video/mp4,video/webm", true)}
@@ -1139,14 +1141,12 @@ export function AdminDrawPage() {
 						description="只有后台能看到；抽签页上不显示任何提示"
 						badge={<Badge>仅后台可见</Badge>}
 					>
-						<div className="flex items-center gap-2.5 text-muted-foreground text-sm">
-							<Switch
+						<FieldRow label="启用必中规则">
+							<SwitchState
 								checked={settings.rig.enabled}
-								aria-label="启用必中规则"
 								onCheckedChange={(checked) => patchRig({ enabled: checked })}
 							/>
-							<span aria-hidden="true">{settings.rig.enabled ? "开启" : "关闭"}</span>
-						</div>
+						</FieldRow>
 						{settings.rig.enabled ? (
 							<div className="mt-1.5">
 								{settings.mode === "single" ? (
@@ -1205,10 +1205,7 @@ export function AdminDrawPage() {
 												onChange={(pairToId) => patchRig({ pairToId })}
 											/>
 										</FieldRow>
-										<details className="mt-3 text-sm">
-											<summary className="cursor-pointer text-muted-foreground text-xs hover:text-foreground">
-												看一组示例配对
-											</summary>
+										<Disclosure summary="看一组示例配对" className="mt-3">
 											<ul className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
 												{settings.participants.map((person) => {
 													const targetId = pairingPreview[person.id];
@@ -1247,7 +1244,7 @@ export function AdminDrawPage() {
 													);
 												})}
 											</ul>
-										</details>
+										</Disclosure>
 									</>
 								) : (
 									<>

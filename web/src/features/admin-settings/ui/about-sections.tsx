@@ -68,26 +68,21 @@ export function useAboutSectionsForm() {
 	};
 
 	const editor = (
-		<>
-			<p className="text-xs text-muted-foreground">
-				打开开关显示该区块；拖拽手柄调整显示顺序。未配置过的区块默认关闭。
-			</p>
-			<Sortable
-				aria-label="关于页区块顺序"
-				items={fullSections}
-				getId={(section) => section.id}
-				getLabel={(section) => ABOUT_SECTION_LABELS[section.id] ?? section.id}
-				disabled={isPending}
-				onReorder={reorderSections}
-				renderItem={(section) => (
-					<SectionItem
-						section={section}
-						releasesRepoConfigured={releasesRepoConfigured}
-						onToggle={toggleEnabled}
-					/>
-				)}
-			/>
-		</>
+		<Sortable
+			aria-label="关于页区块顺序"
+			items={fullSections}
+			getId={(section) => section.id}
+			getLabel={(section) => ABOUT_SECTION_LABELS[section.id] ?? section.id}
+			disabled={isPending}
+			onReorder={reorderSections}
+			renderItem={(section) => (
+				<SectionItem
+					section={section}
+					releasesRepoConfigured={releasesRepoConfigured}
+					onToggle={toggleEnabled}
+				/>
+			)}
+		/>
 	);
 	return { isLoading, isPending, onSubmit, dirtyCount, discard, editor };
 }
