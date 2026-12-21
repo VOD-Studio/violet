@@ -17,13 +17,11 @@
 	color: var(--foreground);
 	text-decoration: none;
 	transition:
-		border-color 180ms ease-out,
 		background 180ms ease-out,
 		transform 180ms ease-out;
 }
 
 .item:is(:hover, :focus-visible) {
-	border-color: var(--selected-foreground);
 	background: var(--selected-hover);
 	color: var(--selected-foreground);
 	transform: translateY(-0.1rem);
