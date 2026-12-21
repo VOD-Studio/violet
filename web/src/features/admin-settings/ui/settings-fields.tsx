@@ -1,4 +1,14 @@
-import { Button, Input, Switch, Field as UiField, useFieldControl } from "@violet/ui";
+import { copyText } from "@shared/lib/clipboard";
+import {
+	Button,
+	type FieldControlProps,
+	Input,
+	iconProps,
+	Switch,
+	Field as UiField,
+	useFieldControl,
+} from "@violet/ui";
+import { Check, Copy } from "lucide-react";
 import {
 	type ComponentProps,
 	cloneElement,
@@ -6,6 +16,7 @@ import {
 	type ReactNode,
 	useState,
 } from "react";
+import { toast } from "sonner";
 
 /** 设置页表单项的属性：标签与说明在左列，控件在右列。 */
 export type SettingsFieldProps = Pick<
@@ -209,6 +220,55 @@ function CredentialControl({
 					{clear.checked ? "撤销清除" : "清除"}
 				</Button>
 			) : null}
+		</div>
+	);
+}
+
+/** 只读值加「复制」的属性。 */
+export interface CopyableValueProps extends Partial<FieldControlProps> {
+	value: string;
+	/** 复制按钮的可访问名称，如「复制回调地址」 */
+	copyLabel: string;
+	/** 复制成功后的提示；不传就只改按钮文字 */
+	copiedToast?: string;
+}
+
+/**
+ * 只读值加「复制」：剪贴板 API 不可用（如 HTTP 页面）时退回 execCommand，仍失败就提示手动选中。
+ * id 与 aria-* 由外层 Field 注入到只读框。
+ */
+export function CopyableValue({ value, copyLabel, copiedToast, ...wired }: CopyableValueProps) {
+	const [copied, setCopied] = useState(false);
+	const copy = async () => {
+		if (await copyText(value)) {
+			setCopied(true);
+			if (copiedToast) toast.success(copiedToast);
+			window.setTimeout(() => setCopied(false), 1500);
+		} else {
+			toast.error("复制失败，请手动选中后复制");
+		}
+	};
+	return (
+		<div className="flex items-center gap-2">
+			<div className="min-w-0 flex-1">
+				<Input
+					{...wired}
+					readOnly
+					value={value}
+					className="font-mono"
+					onFocus={(event) => event.currentTarget.select()}
+				/>
+			</div>
+			<Button
+				type="button"
+				variant="secondary"
+				size="sm"
+				aria-label={copyLabel}
+				leftIcon={copied ? <Check {...iconProps(14)} /> : <Copy {...iconProps(14)} />}
+				onClick={() => void copy()}
+			>
+				{copied ? "已复制" : "复制"}
+			</Button>
 		</div>
 	);
 }

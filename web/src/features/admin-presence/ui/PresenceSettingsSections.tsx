@@ -1,9 +1,9 @@
 import {
+	CopyableValue,
 	Field,
 	SettingsSection,
 	SwitchWithState,
 } from "@features/admin-settings/ui/settings-fields";
-import { Input } from "@violet/ui";
 import { toast } from "sonner";
 import { useHasPermission } from "@/features/auth/hooks/usePermissions";
 import { usePresenceSettings, useUpdatePresenceSettings } from "../api/queries";
@@ -44,7 +44,7 @@ export function PresenceSettingsSections() {
 					label="上报地址"
 					description="在 Nowbeam 的「接收端」里填这个地址和下面签发的设备凭证"
 				>
-					<Input readOnly copyable copyLabel="复制上报地址" value={url} />
+					<CopyableValue copyLabel="复制上报地址" value={url} />
 				</Field>
 			</SettingsSection>
 		</>

@@ -2,7 +2,7 @@ import { useVerifyOAuth } from "@features/admin-settings/api/queries";
 import type { OAuthProviderStatus } from "@features/admin-settings/model/types";
 import { Button, Input, useFieldControl } from "@violet/ui";
 import { useState } from "react";
-import { Field, SettingsSection, SwitchField } from "./settings-fields";
+import { CopyableValue, Field, SettingsSection, SwitchField } from "./settings-fields";
 
 /** 第三方登录一节的属性。 */
 export interface OAuthProviderSectionProps {
@@ -156,7 +156,7 @@ export function OAuthProviderSection({
 						</Field>
 					) : null}
 					<Field label={callback.label} description={callback.description}>
-						<Input readOnly copyable value={callback.value} />
+						<CopyableValue value={callback.value} copyLabel={`复制${callback.label}`} />
 					</Field>
 				</>
 			) : null}

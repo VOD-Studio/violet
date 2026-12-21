@@ -1,12 +1,11 @@
 import { type ConfigContext, MCP_CLIENTS } from "@features/admin-mcp/model/clients";
 import { MCP_SERVERS, serversForScopes } from "@features/admin-mcp/model/types";
 import { ClientInstallView } from "@features/admin-mcp/ui/ClientInstallView";
-import { Field, SettingsSection } from "@features/admin-settings/ui/settings-fields";
+import { CopyableValue, Field, SettingsSection } from "@features/admin-settings/ui/settings-fields";
 import { Disclosure } from "@shared/ui/disclosure";
-import { Alert, Input, iconProps, Segmented, ToggleGroup, ToggleGroupItem } from "@violet/ui";
+import { Alert, iconProps, Segmented, ToggleGroup, ToggleGroupItem } from "@violet/ui";
 import { Globe } from "lucide-react";
 import * as React from "react";
-import { toast } from "sonner";
 
 export interface ClientConnectPanelProps {
 	/** 刚创建或刚回显的明文令牌；null 时配置以 <TOKEN> 占位 */
@@ -174,13 +173,11 @@ function TokenBanner({ token, tokenName, viewable, onDismiss }: TokenBannerProps
 			}
 			description={
 				<div className="space-y-1.5">
-					<Input
-						readOnly
-						copyable
-						copyLabel="复制令牌"
+					<CopyableValue
 						value={token}
 						aria-label="令牌"
-						onCopied={() => toast.success("令牌已复制")}
+						copyLabel="复制令牌"
+						copiedToast="令牌已复制"
 					/>
 					<p>
 						{viewable

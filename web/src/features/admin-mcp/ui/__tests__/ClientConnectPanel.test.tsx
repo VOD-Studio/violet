@@ -1,6 +1,11 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ClientConnectPanel } from "../ClientConnectPanel";
+
+const clipboard = vi.hoisted(() => ({ ok: true }));
+const toastError = vi.hoisted(() => vi.fn());
+vi.mock("@shared/lib/clipboard", () => ({ copyText: async () => clipboard.ok }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: toastError } }));
 
 describe("ClientConnectPanel", () => {
 	afterEach(() => {
@@ -104,5 +109,13 @@ describe("ClientConnectPanel", () => {
 			await screen.findByText(/claude mcp add --transport http violet-notes/),
 		).toBeTruthy();
 		expect(screen.queryByText(/Bearer tok_created/)).toBeNull();
+	});
+
+	it("一次性令牌复制失败时提示手动复制，不悄悄吞掉", async () => {
+		clipboard.ok = false;
+		render(<ClientConnectPanel token="tok_once" scopes={null} />);
+		fireEvent.click(screen.getByRole("button", { name: "复制令牌" }));
+		await waitFor(() => expect(toastError).toHaveBeenCalledWith("复制失败，请手动选中后复制"));
+		clipboard.ok = true;
 	});
 });
