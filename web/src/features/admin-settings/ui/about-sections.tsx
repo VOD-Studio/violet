@@ -103,9 +103,6 @@ function SectionItem({
 					<span className="text-sm font-medium">
 						{ABOUT_SECTION_LABELS[section.id] ?? section.id}
 					</span>
-					<span className="ml-2 font-mono text-xs text-muted-foreground">
-						{section.id}
-					</span>
 					{section.id === "changelog" && !releasesRepoConfigured && (
 						<p className="mt-0.5 text-xs text-warning">
 							需先在「GitHub 同步」里填更新日志仓库

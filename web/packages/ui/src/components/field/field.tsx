@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { CircleAlert } from "lucide-react";
+import { CircleAlert, CircleQuestionMark } from "lucide-react";
 import {
 	type ComponentProps,
 	cloneElement,
@@ -12,8 +12,10 @@ import {
 	useContext,
 	useId,
 	useMemo,
+	useState,
 } from "react";
 import { iconProps } from "../icons";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../tooltip";
 import { Label } from "./label";
 
 /** 表单项传给控件的接线属性，经 `useFieldControl()` 取得。 */
@@ -91,6 +93,51 @@ function FieldMeta({ id, count, ...messages }: FieldMessages & { id: string; cou
 	);
 }
 
+/**
+ * 标签旁的说明图标：悬停、聚焦或点一下显示气泡（触屏只能点）。气泡挂到 body，
+ * 读屏读的是同一段文字的隐藏副本，经控件的 `aria-describedby` 读到。
+ */
+function FieldTip({ id, name, children }: { id: string; name?: string; children: ReactNode }) {
+	const [open, setOpen] = useState(false);
+	return (
+		<span className="v-field__tip">
+			<span id={id} className="v-field__tip-text">
+				{children}
+			</span>
+			<TooltipProvider>
+				<Tooltip open={open} onOpenChange={setOpen}>
+					<TooltipTrigger asChild>
+						<button
+							type="button"
+							className="v-field__tip-trigger"
+							aria-label={name ? `${name}的说明` : "说明"}
+							aria-describedby={id}
+							onClick={(event) => {
+								event.preventDefault();
+								setOpen((value) => !value);
+							}}
+							onKeyDown={(event) => {
+								if (event.key === "Escape" && open) {
+									event.preventDefault();
+									setOpen(false);
+								}
+							}}
+						>
+							<CircleQuestionMark {...iconProps(14)} aria-hidden="true" />
+						</button>
+					</TooltipTrigger>
+					<TooltipContent
+						className="v-field__tip-bubble"
+						onEscapeKeyDown={() => setOpen(false)}
+					>
+						{children}
+					</TooltipContent>
+				</Tooltip>
+			</TooltipProvider>
+		</span>
+	);
+}
+
 function OptionalMark() {
 	return <span className="v-field__optional">（选填）</span>;
 }
@@ -118,6 +165,11 @@ export interface FieldProps extends Omit<ComponentProps<"div">, "children">, Fie
 	 * 随输入变化的提示仍写在 `hint`，它在控件下的消息行。
 	 */
 	description?: ReactNode;
+	/**
+	 * 收进标签旁说明图标的固定说明：悬停、聚焦或点一下图标才显示，页面上只留名称和控件。
+	 * 字段多的设置页用它代替 `description`；读屏照样经 `aria-describedby` 读到。
+	 */
+	tip?: ReactNode;
 	/** 字数，在消息行右端。 */
 	count?: FieldCount;
 	/** `horizontal` 为设置页的排法：标签在左，容器窄于 36rem 时回到纵向。默认纵向。 */
@@ -144,6 +196,7 @@ export function Field({
 	optional = false,
 	labelEnd,
 	description,
+	tip,
 	error,
 	checking,
 	success,
@@ -160,9 +213,13 @@ export function Field({
 	const messageId = `${generated}-message`;
 	const labelId = `${generated}-label`;
 	const descriptionId = `${generated}-description`;
+	const tipId = `${generated}-tip`;
 	const hasError = present(error);
 	const hasDescription = present(description);
-	const describedIds = hasDescription ? `${descriptionId} ${messageId}` : messageId;
+	const hasTip = present(tip);
+	const describedIds = [hasDescription && descriptionId, hasTip && tipId, messageId]
+		.filter(Boolean)
+		.join(" ");
 
 	const control =
 		isValidElement<ControlOwnProps>(children) && children.type !== Fragment ? children : null;
@@ -207,6 +264,14 @@ export function Field({
 							{label}
 						</Label>
 						{optional ? <OptionalMark /> : null}
+						{hasTip ? (
+							<FieldTip
+								id={tipId}
+								name={typeof label === "string" ? label : undefined}
+							>
+								{tip}
+							</FieldTip>
+						) : null}
 						{labelEnd ? <span className="v-field__label-end">{labelEnd}</span> : null}
 						{hasDescription ? (
 							<p id={descriptionId} className="v-field__label-description">

@@ -305,7 +305,7 @@ function FieldRow({
 	children: ReactNode;
 }) {
 	return (
-		<Field label={label} description={hint} orientation="horizontal">
+		<Field label={label} tip={hint} orientation="horizontal">
 			{children}
 		</Field>
 	);

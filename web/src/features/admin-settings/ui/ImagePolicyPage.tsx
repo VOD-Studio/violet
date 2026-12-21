@@ -4,6 +4,7 @@ import { useRuntimePolicyForm } from "@features/admin-settings/hooks/use-runtime
 import { changedPolicyFields } from "@features/admin-settings/lib/runtime-policy-changes";
 import { PolicyAdvanced, RuntimePolicyPage } from "@features/admin-settings/ui/RuntimePolicyPage";
 import { PolicyField, PolicyNumber } from "@features/admin-settings/ui/runtime-policy-fields";
+import { formatRelativeTime } from "@shared/lib/date";
 import { Field, SettingsSection } from "@shared/ui/settings-form";
 import { Alert, Badge, Segmented } from "@violet/ui";
 import { useId } from "react";
@@ -105,7 +106,7 @@ export function ImagePolicyPage({ embedded }: { embedded?: boolean } = {}) {
 								{cleanup ? (
 									<span className="text-muted-foreground">
 										{cleanup.last_finished_at
-											? `上次清理 ${cleanup.last_finished_at}`
+											? `上次清理 ${formatRelativeTime(cleanup.last_finished_at)}`
 											: "还没清理过"}{" "}
 										· 移除 {cleanup.removed_entries} 条 · 释放{" "}
 										{formatBytes(cleanup.removed_bytes)} · 剩余{" "}
