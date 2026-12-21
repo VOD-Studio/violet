@@ -18,7 +18,7 @@ export function CodeRunnerPolicyPage() {
 	);
 	const draft = form.draft;
 	return (
-		<RuntimePolicyPage title="代码运行器" form={form}>
+		<RuntimePolicyPage title="代码运行" form={form}>
 			{draft && (
 				<>
 					<PolicySwitch

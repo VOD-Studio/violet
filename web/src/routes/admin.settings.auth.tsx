@@ -7,7 +7,7 @@ import {
 import { OAuthProviderCard } from "@features/admin-settings/ui/OAuthProviderCard";
 import { countDirtyFields } from "@features/admin-settings/ui/SettingsSaveBar";
 import { SettingsSubPage } from "@features/admin-settings/ui/SettingsSubPage";
-import { Field, SwitchField } from "@features/admin-settings/ui/settings-fields";
+import { Field, SettingsSection, SwitchField } from "@features/admin-settings/ui/settings-fields";
 import { createFileRoute } from "@tanstack/react-router";
 import { Input } from "@violet/ui";
 import { useCallback, useEffect, useState } from "react";
@@ -87,16 +87,15 @@ function AuthSettingsPage() {
 
 	return (
 		<SettingsSubPage
-			title="认证"
-			description="注册方式、第三方登录开关与 OAuth 凭据"
+			title="登录与注册"
+			description="谁能注册、能用哪些方式登录。"
 			isLoading={isLoading}
 			isPending={updateAuth.isPending || updateCreds.isPending}
 			onSubmit={onSubmit}
 			dirtyCount={dirtyCount}
 			onDiscard={discard}
 		>
-			<section className="space-y-2">
-				<h3 className="text-sm font-semibold">注册</h3>
+			<SettingsSection title="注册">
 				<Controller
 					control={control}
 					name="registration_invite_only"
@@ -111,9 +110,8 @@ function AuthSettingsPage() {
 				<p className="text-xs text-muted-foreground">
 					开启后，新用户需要通过「成员与权限」里生成的邀请链接注册，第三方账号首次登录也一样；已有账号照常登录。
 				</p>
-			</section>
-			<section className="space-y-4">
-				<h3 className="text-sm font-semibold">第三方登录</h3>
+			</SettingsSection>
+			<SettingsSection title="第三方登录">
 				{oauthStatus && !oauthStatus.persisted && (
 					<p className="text-xs text-amber-600">
 						上次保存的 OAuth 凭据未能写入 .env，API 重启后将失效
@@ -183,7 +181,7 @@ function AuthSettingsPage() {
 						</OAuthProviderCard>
 					)}
 				/>
-			</section>
+			</SettingsSection>
 		</SettingsSubPage>
 	);
 }

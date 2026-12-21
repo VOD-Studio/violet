@@ -54,7 +54,7 @@ function AdminMCPPage() {
 		<SettingsFrame>
 			<PageShell
 				title="MCP 接入"
-				description="为 AI agent 签发令牌并复制客户端配置"
+				description="让 Claude Code 等客户端用令牌读写站点内容：签发令牌，复制客户端配置。"
 				action={
 					<Button
 						size="sm"

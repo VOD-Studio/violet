@@ -1,7 +1,11 @@
 import { useGithubSettings, useUpdateGithub } from "@features/admin-settings/api/queries";
 import type { GithubSettingsDTO } from "@features/admin-settings/model/types";
 import { SettingsSubPage } from "@features/admin-settings/ui/SettingsSubPage";
-import { CredentialField, Field } from "@features/admin-settings/ui/settings-fields";
+import {
+	CredentialField,
+	Field,
+	SettingsSection,
+} from "@features/admin-settings/ui/settings-fields";
 import { useSettingsForm } from "@features/admin-settings/ui/use-settings-form";
 import { createFileRoute } from "@tanstack/react-router";
 import { Input } from "@violet/ui";
@@ -40,16 +44,15 @@ function GithubSettingsPage() {
 
 	return (
 		<SettingsSubPage
-			title="GitHub"
-			description="GitHub 集成凭证"
+			title="GitHub 同步"
+			description="手记「进展」与关于页的更新日志从这里读取 GitHub 数据；GitHub 登录在「登录与注册」。"
 			isLoading={isLoading}
 			isPending={isPending}
 			onSubmit={onSubmit}
 			dirtyCount={dirtyCount}
 			onDiscard={discard}
 		>
-			<section className="space-y-4">
-				<h3 className="text-sm font-semibold">GitHub 资料</h3>
+			<SettingsSection title="账号与仓库">
 				<Field label="GitHub 用户名">
 					<Input {...register("github_username")} />
 				</Field>
@@ -82,7 +85,7 @@ function GithubSettingsPage() {
 						placeholder="如 violet 或 VOD-Studio/violet"
 					/>
 				</Field>
-			</section>
+			</SettingsSection>
 		</SettingsSubPage>
 	);
 }
