@@ -1,7 +1,9 @@
 import type { RuntimePolicyView } from "@entities/runtime-policy/model/types";
 import { PageShell } from "@features/admin-layout/ui/PageShell";
 import type { RuntimePolicyForm } from "@features/admin-settings/hooks/use-runtime-policy-form";
+import { changedPolicyFields } from "@features/admin-settings/lib/runtime-policy-changes";
 import { PolicyHelp, RuntimeFieldContext } from "@features/admin-settings/ui/runtime-policy-fields";
+import { SettingsSaveBar } from "@features/admin-settings/ui/SettingsSaveBar";
 import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@violet/ui";
 import { type ReactNode, useId } from "react";
 
@@ -52,21 +54,7 @@ export function RuntimePolicyPage<T extends object>({
 		? fields(runtime.values)
 		: Object.fromEntries(Object.entries(runtime.values));
 	return (
-		<PageShell
-			title={title}
-			action={
-				form.canUpdate && (
-					<Button
-						size="sm"
-						type="submit"
-						form={id}
-						disabled={!form.dirty || mutation.isPending || conflict}
-					>
-						{mutation.isPending ? "保存中…" : "保存设置"}
-					</Button>
-				)
-			}
-		>
+		<PageShell title={title}>
 			<form
 				id={id}
 				className="space-y-6"
@@ -201,6 +189,26 @@ export function RuntimePolicyPage<T extends object>({
 					</details>
 				</RuntimeFieldContext>
 			</form>
+			{form.canUpdate ? (
+				<SettingsSaveBar
+					count={
+						form.dirty
+							? form.resetRequested
+								? true
+								: Object.keys(
+										changedPolicyFields<object>(
+											form.baseline?.values ?? {},
+											form.draft ?? {},
+										),
+									).length || true
+							: false
+					}
+					pending={mutation.isPending}
+					disabled={conflict}
+					onSave={() => void form.submit()}
+					onDiscard={form.discard}
+				/>
+			) : null}
 		</PageShell>
 	);
 }

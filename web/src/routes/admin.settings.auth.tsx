@@ -5,11 +5,12 @@ import {
 	useUpdateOAuthCredentials,
 } from "@features/admin-settings/api/queries";
 import { OAuthProviderCard } from "@features/admin-settings/ui/OAuthProviderCard";
+import { countDirtyFields } from "@features/admin-settings/ui/SettingsSaveBar";
 import { SettingsSubPage } from "@features/admin-settings/ui/SettingsSubPage";
 import { Field, SwitchField } from "@features/admin-settings/ui/settings-fields";
 import { createFileRoute } from "@tanstack/react-router";
 import { Input } from "@violet/ui";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 
 /** 认证子页表单值（仅本页字段） */
@@ -33,8 +34,8 @@ function AuthSettingsPage() {
 	const updateAuth = useUpdateAuth();
 	const updateCreds = useUpdateOAuthCredentials();
 
-	const { control, handleSubmit, reset } = useForm<AuthForm>();
-	useEffect(() => {
+	const { control, handleSubmit, reset, formState } = useForm<AuthForm>();
+	const resetToSaved = useCallback(() => {
 		if (authData) {
 			reset({
 				google_login_enabled: authData.google_login_enabled,
@@ -43,6 +44,9 @@ function AuthSettingsPage() {
 			});
 		}
 	}, [authData, reset]);
+	useEffect(() => {
+		resetToSaved();
+	}, [resetToSaved]);
 
 	const [googleId, setGoogleId] = useState("");
 	const [githubId, setGithubId] = useState("");
@@ -69,6 +73,18 @@ function AuthSettingsPage() {
 		setCredRevision((r) => r + 1);
 	});
 
+	// 开关按字段计数，凭据输入框填了就算一项改动
+	const dirtyCount =
+		countDirtyFields(formState.dirtyFields) +
+		[googleId, githubId, githubSecret].filter((value) => value.trim()).length;
+	const discard = () => {
+		resetToSaved();
+		setGoogleId("");
+		setGithubId("");
+		setGithubSecret("");
+		setCredRevision((r) => r + 1);
+	};
+
 	return (
 		<SettingsSubPage
 			title="认证"
@@ -76,6 +92,8 @@ function AuthSettingsPage() {
 			isLoading={isLoading}
 			isPending={updateAuth.isPending || updateCreds.isPending}
 			onSubmit={onSubmit}
+			dirtyCount={dirtyCount}
+			onDiscard={discard}
 		>
 			<section className="space-y-2">
 				<h3 className="text-sm font-semibold">注册</h3>

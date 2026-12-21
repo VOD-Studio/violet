@@ -25,6 +25,8 @@ export interface RuntimePolicyForm<T extends object> {
 	change: (next: T) => void;
 	preset: (id: string) => void;
 	resetDefaults: () => void;
+	/** 放弃草稿，回到当前保存版本的值 */
+	discard: () => void;
 	submit: () => Promise<void>;
 	reload: () => Promise<void>;
 	fieldError: (name: string) => string | undefined;
@@ -105,6 +107,14 @@ export function useRuntimePolicyForm<T extends object>(
 		setNotice("");
 		mutation.reset();
 	};
+	const discard = () => {
+		if (!baseline || inFlight.current) return;
+		setDraft(baseline.values);
+		setResetRequested(false);
+		setSelection(matchingPreset(baseline));
+		setNotice("");
+		mutation.reset();
+	};
 	const submit = async () => {
 		if (!baseline || !draft || !canUpdate || !dirty || inFlight.current || conflict) return;
 		inFlight.current = true;
@@ -171,6 +181,7 @@ export function useRuntimePolicyForm<T extends object>(
 		change,
 		preset,
 		resetDefaults,
+		discard,
 		submit,
 		reload,
 		fieldError,

@@ -90,7 +90,7 @@ describe("运行策略设置", () => {
 		expect(blocker).toHaveBeenLastCalledWith(
 			expect.objectContaining({ enableBeforeUnload: true }),
 		);
-		fireEvent.click(screen.getByRole("button", { name: "保存设置" }));
+		fireEvent.click(screen.getByRole("button", { name: "保存" }));
 		await waitFor(() =>
 			expect(apiPut).toHaveBeenCalledWith("/admin/settings/upload-queue", {
 				expected_version: 1,
@@ -109,17 +109,30 @@ describe("运行策略设置", () => {
 		const page = openPage();
 		fireEvent.click(await screen.findByText("高级参数"));
 		fireEvent.change(screen.getByLabelText("文件并发数（个）"), { target: { value: "6" } });
-		fireEvent.click(screen.getByRole("button", { name: "保存设置" }));
+		fireEvent.click(screen.getByRole("button", { name: "保存" }));
 		await screen.findByText("服务器配置已变化，草稿已保留。请重新加载后再编辑保存。");
 		expect(screen.getByLabelText("文件并发数（个）")).toHaveProperty("value", "6");
 		fireEvent.change(screen.getByLabelText("文件并发数（个）"), { target: { value: "4" } });
-		expect(screen.getByRole("button", { name: "保存设置" })).toHaveProperty("disabled", true);
+		expect(screen.getByRole("button", { name: "保存" })).toHaveProperty("disabled", true);
 		vi.mocked(apiGet).mockResolvedValue(view(2));
 		fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
 		await waitFor(() =>
 			expect(screen.getByLabelText("文件并发数（个）")).toHaveProperty("value", "3"),
 		);
 		expect(window.confirm).toHaveBeenCalled();
+		page.client.clear();
+	});
+
+	it("有草稿时底部出现保存条，放弃回到保存版本", async () => {
+		const page = openPage();
+		fireEvent.click(await screen.findByText("高级参数"));
+		expect(screen.queryByRole("region", { name: "未保存的改动" })).toBeNull();
+		fireEvent.change(screen.getByLabelText("文件并发数（个）"), { target: { value: "5" } });
+		expect(screen.getByText("有 1 项改动还没保存")).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "放弃" }));
+		expect(screen.getByLabelText("文件并发数（个）")).toHaveProperty("value", "3");
+		expect(screen.queryByRole("region", { name: "未保存的改动" })).toBeNull();
+		expect(apiPut).not.toHaveBeenCalled();
 		page.client.clear();
 	});
 
@@ -131,7 +144,7 @@ describe("运行策略设置", () => {
 		expect(screen.getByRole("combobox")).toHaveProperty("disabled", true);
 		expect(screen.getByRole("button", { name: "恢复默认" })).toHaveProperty("disabled", true);
 		expect(screen.getByLabelText("文件并发数（个）")).toHaveProperty("disabled", true);
-		expect(screen.queryByRole("button", { name: "保存设置" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "保存" })).toBeNull();
 		page.client.clear();
 	});
 
@@ -140,7 +153,7 @@ describe("运行策略设置", () => {
 		const page = openPage();
 		fireEvent.click(await screen.findByRole("button", { name: "恢复默认" }));
 		expect(apiPut).not.toHaveBeenCalled();
-		fireEvent.click(screen.getByRole("button", { name: "保存设置" }));
+		fireEvent.click(screen.getByRole("button", { name: "保存" }));
 		await waitFor(() =>
 			expect(apiPut).toHaveBeenCalledWith("/admin/settings/upload-queue", {
 				expected_version: 1,
@@ -164,7 +177,7 @@ describe("运行策略设置", () => {
 		fireEvent.click(await screen.findByRole("button", { name: "重试" }));
 		fireEvent.click(await screen.findByText("高级参数"));
 		fireEvent.change(screen.getByLabelText("文件并发数（个）"), { target: { value: "5" } });
-		fireEvent.click(screen.getByRole("button", { name: "保存设置" }));
+		fireEvent.click(screen.getByRole("button", { name: "保存" }));
 		expect(await screen.findByText("并发必须在 1–10 之间")).toBeTruthy();
 		page.client.clear();
 	});

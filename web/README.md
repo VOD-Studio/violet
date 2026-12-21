@@ -183,7 +183,7 @@ SSR 通过 `/auth/session` 只读探活，不续期、不写 Cookie。客户端�
 | 成员与权限 | `/admin/users` 与 `/admin/roles` 共用 `features/admin-users/ui/PeopleTabs` 下划线页签（带数量）；用户格列出登录方式（来自 `login_methods`），不展示没有数据来源的最近活跃，角色在行内改（`UserRoleCell`），行尾菜单含退出所有设备、禁用与注销（`UserRowMenu`）；角色页左边角色清单、右边按对象 × 动作勾选授权并分角色保存（`features/admin-roles/ui/RoleGrantEditor`），权限定义在 `/admin/permissions` |
 | 后台推文 | `features/admin-tweets`（`/admin/tweets`）按全部、我的、读者的（含 Bot）、已隐藏、含外站转发分组；外站转发分列本站转发者与 X 原作者，互动只算本站。作者可删自己的推文，删他人推文与下架共享原文需 `tweet:delete-any` |
 | 运行策略与代码执行 | `entities/runtime-policy`、`entities/code-runner`、`features/admin-settings` |
-| 设置分类 | `features/admin-settings/model/categories.ts` 把现有子路由与实时状态、MCP 接入映射到八个分类，`ui/SettingsFrame` 渲染左侧分类与分类内页签；凭据字段用 `CredentialField`，只显示是否已配置，留空保留、开关清除 |
+| 设置分类 | `features/admin-settings/model/categories.ts` 把现有子路由与实时状态、MCP 接入映射到八个分类，`ui/SettingsFrame` 渲染左侧分类与分类内页签；凭据字段用 `CredentialField`，只显示是否已配置，留空保留、开关清除；各页改动后底部出现 `ui/SettingsSaveBar`（几项没保存、放弃、保存，⌘S 保存），不再在标题区放保存按钮 |
 | 公开站点身份模型与查询 | `entities/site-identity` |
 | 首页与阅读页组合 | `widgets/` |
 | 顶栏、移动端底部岛与页脚 | 展示层在 `shared/ui/site-navbar`、`site-island`、`site-footer`（props 驱动），接线层在 `widgets/Header`、`widgets/Footer`；一级入口与登录态可见性在 `shared/config/nav.ts` 的 `getNavItems` |

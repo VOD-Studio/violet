@@ -29,24 +29,26 @@ interface GeneralForm {
 }
 
 function GeneralSettingsPage() {
-	const { register, control, formState, isLoading, isPending, onSubmit } = useSettingsForm<
-		GeneralForm,
-		GeneralSettingsDTO
-	>(useGeneralSettings(), useUpdateGeneral(), (data) => ({
-		site_name: data.site_name,
-		site_url: data.site_url,
-		footer_text: data.footer_text,
-		icp_number: data.icp_number ?? "",
-		police_beian: data.police_beian ?? "",
-		posts_per_page: data.posts_per_page,
-		overview_view_goal: data.overview_view_goal ?? null,
-		home_footprint_enabled: data.home_footprint_enabled ?? true,
-		home_footprint_aggregation_days:
-			data.home_footprint_aggregation_days ?? HOME_FOOTPRINT_AGGREGATION_DEFAULT_DAYS,
-		comments_enabled: data.comments_enabled,
-		comments_moderation: data.comments_moderation,
-		custom_emoji_max_per_user: data.custom_emoji_max_per_user,
-	}));
+	const { register, control, formState, isLoading, isPending, onSubmit, dirtyCount, discard } =
+		useSettingsForm<GeneralForm, GeneralSettingsDTO>(
+			useGeneralSettings(),
+			useUpdateGeneral(),
+			(data) => ({
+				site_name: data.site_name,
+				site_url: data.site_url,
+				footer_text: data.footer_text,
+				icp_number: data.icp_number ?? "",
+				police_beian: data.police_beian ?? "",
+				posts_per_page: data.posts_per_page,
+				overview_view_goal: data.overview_view_goal ?? null,
+				home_footprint_enabled: data.home_footprint_enabled ?? true,
+				home_footprint_aggregation_days:
+					data.home_footprint_aggregation_days ?? HOME_FOOTPRINT_AGGREGATION_DEFAULT_DAYS,
+				comments_enabled: data.comments_enabled,
+				comments_moderation: data.comments_moderation,
+				custom_emoji_max_per_user: data.custom_emoji_max_per_user,
+			}),
+		);
 
 	return (
 		<SettingsSubPage
@@ -55,6 +57,8 @@ function GeneralSettingsPage() {
 			isLoading={isLoading}
 			isPending={isPending}
 			onSubmit={onSubmit}
+			dirtyCount={dirtyCount}
+			onDiscard={discard}
 		>
 			<section className="space-y-4">
 				<h3 className="text-sm font-semibold">站点信息</h3>

@@ -19,28 +19,26 @@ interface LlmForm {
 
 function LlmSettingsPage() {
 	const query = useLlmSettings();
-	const { register, control, isLoading, isPending, onSubmit } = useSettingsForm<
-		LlmForm,
-		LlmSettingsDTO
-	>(
-		query,
-		useUpdateLlm(),
-		(data) => ({
-			llm_api_key: "",
-			clear_llm_api_key: false,
-			llm_api_url: data.llm_api_url ?? "",
-			llm_model: data.llm_model ?? "",
-			llm_protocol: data.llm_protocol ?? "openai",
-		}),
-		({ llm_api_key, clear_llm_api_key, ...rest }) => ({
-			...rest,
-			...(clear_llm_api_key
-				? { llm_api_key: "" }
-				: llm_api_key.trim()
-					? { llm_api_key: llm_api_key.trim() }
-					: {}),
-		}),
-	);
+	const { register, control, isLoading, isPending, onSubmit, dirtyCount, discard } =
+		useSettingsForm<LlmForm, LlmSettingsDTO>(
+			query,
+			useUpdateLlm(),
+			(data) => ({
+				llm_api_key: "",
+				clear_llm_api_key: false,
+				llm_api_url: data.llm_api_url ?? "",
+				llm_model: data.llm_model ?? "",
+				llm_protocol: data.llm_protocol ?? "openai",
+			}),
+			({ llm_api_key, clear_llm_api_key, ...rest }) => ({
+				...rest,
+				...(clear_llm_api_key
+					? { llm_api_key: "" }
+					: llm_api_key.trim()
+						? { llm_api_key: llm_api_key.trim() }
+						: {}),
+			}),
+		);
 	const configured = query.data?.llm_api_key_set ?? false;
 
 	return (
@@ -50,6 +48,8 @@ function LlmSettingsPage() {
 			isLoading={isLoading}
 			isPending={isPending}
 			onSubmit={onSubmit}
+			dirtyCount={dirtyCount}
+			onDiscard={discard}
 		>
 			<section className="space-y-4">
 				<h3 className="text-sm font-semibold">LLM 配置</h3>
