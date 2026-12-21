@@ -85,10 +85,7 @@ export function MusicShareCard({ song }: { song: MusicShare }) {
 			toast.error("播放器尚未就绪，请稍后重试");
 			return false;
 		}
-		if (player.state.current?.id === song.track_id) {
-			if (!player.state.playing) {
-				await player.playTrack(song.track_id);
-			}
+		if (player.state.current?.id === song.track_id && player.state.playing) {
 			return !player.state.error;
 		}
 		setLoading(true);

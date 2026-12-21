@@ -103,3 +103,11 @@ it("点击卡片主体播放并派发全屏播放器展开事件", async () => {
 		kiteHost.remove();
 	}
 });
+
+it("恢复已选中但暂停的曲目失败时同样捕获错误并轻提示", async () => {
+	playback.state = { current: { id: "347230" }, playing: false, duration: 297, error: null };
+	playback.playTrack.mockRejectedValueOnce(new Error("恢复播放失败"));
+	render(<MusicShareCard song={song} />);
+	fireEvent.click(screen.getByRole("button", { name: "播放 雨の日" }));
+	await waitFor(() => expect(toastError).toHaveBeenCalledWith("恢复播放失败"));
+});
