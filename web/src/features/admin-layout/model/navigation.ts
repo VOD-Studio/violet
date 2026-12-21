@@ -206,7 +206,6 @@ const catalog: readonly CatalogSection[] = [
 				page("/admin/settings", "设置", "settings:view"),
 				page("/admin/settings/general", "设置 · 站点信息", "settings:view"),
 				page("/admin/settings/content", "设置 · 内容与评论", "settings:view"),
-				page("/admin/settings/window", "设置 · 窗", "settings:view"),
 				page("/admin/settings/profile", "设置 · 关于页", "settings:view"),
 				page("/admin/settings/about", "设置 · 关于页", "settings:view"),
 				page("/admin/settings/auth", "设置 · 登录与注册", "settings:view"),
