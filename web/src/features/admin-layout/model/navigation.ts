@@ -11,7 +11,6 @@ import {
 	GalleryHorizontalEnd,
 	Hash,
 	Images,
-	KeyRound,
 	LayoutDashboard,
 	Link2,
 	type LucideIcon,
@@ -22,7 +21,6 @@ import {
 	NotebookPen,
 	RadioTower,
 	Rss,
-	ScrollText,
 	Settings2,
 	Shield,
 	ShieldAlert,
@@ -38,6 +36,8 @@ export interface AdminNavEntry {
 	label: string;
 	icon: LucideIcon;
 	to?: string;
+	/** 属于这个栏目的全部页面地址（不含详情），侧栏据此判断当前栏目。 */
+	paths?: readonly string[];
 	children?: readonly AdminNavEntry[];
 }
 
@@ -199,34 +199,33 @@ const catalog: readonly CatalogSection[] = [
 				),
 				link("权限定义", Shield, page("/admin/permissions", "权限定义", "role:view")),
 			),
-			// 设置只占一个入口，页内左侧是分类列；各子路由仍各自登记标题，旧书签进入对应分组。
+			// 设置只占一个入口，页内左侧按三组列出十二类；各子路由各自登记标题，并进来的旧地址也登记，打开时跳到新页。
 			link(
 				"设置",
 				Settings2,
 				page("/admin/settings", "设置", "settings:view"),
-				page("/admin/settings/general", "基础 · 站点", "settings:view"),
-				page("/admin/settings/window", "基础 · 季节与装饰", "settings:view"),
-				page("/admin/settings/profile", "关于页 · 博主资料", "settings:view"),
-				page("/admin/settings/about", "关于页 · 页面区块", "settings:view"),
-				page("/admin/settings/auth", "登录与 GitHub · 登录与注册", "settings:view"),
-				page("/admin/settings/github", "登录与 GitHub · GitHub", "settings:view"),
-				page("/admin/settings/llm", "AI 模型", "settings:view"),
-				page("/admin/settings/image", "图片与上传 · 图片与缓存", "settings:view"),
-				page("/admin/settings/upload-queue", "图片与上传 · 上传队列", "settings:view"),
-				page("/admin/settings/code-runner", "代码运行与限流 · 代码运行器", "settings:view"),
-				page("/admin/settings/rate-limit", "代码运行与限流 · 请求限流", "settings:view"),
+				page("/admin/settings/general", "设置 · 站点信息", "settings:view"),
+				page("/admin/settings/content", "设置 · 内容与评论", "settings:view"),
+				page("/admin/settings/window", "设置 · 窗", "settings:view"),
+				page("/admin/settings/profile", "设置 · 关于页", "settings:view"),
+				page("/admin/settings/about", "设置 · 关于页", "settings:view"),
+				page("/admin/settings/auth", "设置 · 登录与注册", "settings:view"),
+				page("/admin/settings/github", "设置 · GitHub 同步", "settings:view"),
+				page("/admin/settings/llm", "设置 · AI 模型", "settings:view"),
+				page("/admin/settings/image", "设置 · 图片与上传", "settings:view"),
+				page("/admin/settings/upload-queue", "设置 · 图片与上传", "settings:view"),
+				page("/admin/settings/code-runner", "设置 · 代码运行", "settings:view"),
+				page("/admin/settings/rate-limit", "设置 · 请求限流", "settings:view"),
+				// 站长此刻与 MCP 接入是设置里的分类，各自沿用原权限；只有这些权限的账号也能从「设置」进去。
+				page("/admin/presence", "设置 · 站长此刻", "presence:view"),
+				page("/admin/mcp", "设置 · MCP 接入", "mcp:manage-tokens"),
 			),
-			group(
+			// 系统只占一个入口：运行状态、数据库、维护、操作日志都是系统页里的页签。
+			link(
 				"系统",
 				Activity,
-				link(
-					"系统面板",
-					Activity,
-					page("/admin/system", "系统面板", ["system:view", "system:manage"]),
-				),
-				link("实时状态", RadioTower, page("/admin/presence", "实时状态", "presence:view")),
-				link("MCP 接入", KeyRound, page("/admin/mcp", "MCP 接入", "mcp:manage-tokens")),
-				link("操作日志", ScrollText, page("/admin/logs", "操作日志", "log:view")),
+				page("/admin/system", "系统", ["system:view", "system:manage", "log:view"]),
+				page("/admin/logs", "系统 · 操作日志", "log:view"),
 			),
 		],
 	},
@@ -249,7 +248,10 @@ function visibleEntries(
 					(grants.has("*") || spec.permissions.some((code) => grants.has(code))),
 			);
 			if (destination) {
-				visible.push({ label, icon, to: destination.path });
+				const paths = entry.pages
+					.map((spec) => spec.path.replace(/\/\$id$/, ""))
+					.filter((path) => !path.includes("$"));
+				visible.push({ label, icon, to: destination.path, paths });
 			}
 		}
 	}

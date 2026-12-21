@@ -1,7 +1,11 @@
 import { useLlmSettings, useUpdateLlm } from "@features/admin-settings/api/queries";
 import type { LlmSettingsDTO } from "@features/admin-settings/model/types";
 import { SettingsSubPage } from "@features/admin-settings/ui/SettingsSubPage";
-import { CredentialField, Field } from "@features/admin-settings/ui/settings-fields";
+import {
+	CredentialField,
+	Field,
+	SettingsSection,
+} from "@features/admin-settings/ui/settings-fields";
 import { useSettingsForm } from "@features/admin-settings/ui/use-settings-form";
 import { createFileRoute } from "@tanstack/react-router";
 import { Input } from "@violet/ui";
@@ -43,16 +47,15 @@ function LlmSettingsPage() {
 
 	return (
 		<SettingsSubPage
-			title="LLM 配置"
-			description="OpenAI 协议兼容端点"
+			title="AI 模型"
+			description="文章摘要、图片替代文字与聊天 Bot 共用这一套模型。"
 			isLoading={isLoading}
 			isPending={isPending}
 			onSubmit={onSubmit}
 			dirtyCount={dirtyCount}
 			onDiscard={discard}
 		>
-			<section className="space-y-4">
-				<h3 className="text-sm font-semibold">LLM 配置</h3>
+			<SettingsSection title="模型">
 				<p className="text-xs text-muted-foreground">
 					配置 OpenAI 协议兼容端点（OpenAI / DeepSeek / Moonshot / 通义 / 智谱 / Ollama /
 					vLLM），用于「导入链接」时的 AI 公式还原等功能。保存后下一次调用生效。
@@ -90,7 +93,7 @@ function LlmSettingsPage() {
 				<Field label="协议">
 					<Input {...register("llm_protocol")} placeholder="openai" />
 				</Field>
-			</section>
+			</SettingsSection>
 		</SettingsSubPage>
 	);
 }

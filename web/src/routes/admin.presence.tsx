@@ -14,8 +14,8 @@ function AdminPresencePage() {
 	return (
 		<SettingsFrame>
 			<PageShell
-				title="实时状态"
-				description="接收 Nowbeam 上报的设备状态，管理设备凭证与是否向访客公开。"
+				title="站长此刻"
+				description="首页显示你在听的歌、在用的应用；数据由设备上的 Nowbeam 上报，这里管理设备凭证与是否向访客公开。"
 			>
 				<div className="grid grid-cols-1 gap-4">
 					<PresenceSettingsCard />
