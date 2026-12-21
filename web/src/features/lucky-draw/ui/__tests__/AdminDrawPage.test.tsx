@@ -7,7 +7,30 @@ vi.mock("@entities/media/hooks/use-chunked-upload", () => ({
 	useChunkedUpload: () => ({ uploadFile: vi.fn() }),
 }));
 vi.mock("@entities/media/ui/MediaPicker", () => ({
-	MediaPicker: () => null,
+	MediaPicker: ({
+		open,
+		title,
+		onConfirm,
+	}: {
+		open: boolean;
+		title?: string;
+		onConfirm: (files: { url: string; mime_type: string }[]) => void;
+	}) =>
+		open ? (
+			<button
+				type="button"
+				onClick={() =>
+					onConfirm([
+						{ url: "/m/a.avi", mime_type: "video/x-msvideo" },
+						{ url: "/m/b.mp4", mime_type: "video/mp4" },
+						{ url: "/m/c.webp", mime_type: "image/webp" },
+						{ url: "/m/d.mp3", mime_type: "audio/mpeg" },
+					])
+				}
+			>
+				确认选择：{title}
+			</button>
+		) : null,
 }));
 
 describe("AdminDrawPage", () => {
@@ -83,5 +106,14 @@ describe("AdminDrawPage", () => {
 		);
 		expect(screen.getByText("谁来抽")).toBeTruthy();
 		expect(screen.getByText("必抽到谁")).toBeTruthy();
+	});
+
+	it("从素材库选卡面时只收图片和抽签页能播放的视频", () => {
+		render(<AdminDrawPage />);
+
+		fireEvent.click(screen.getByRole("button", { name: "从素材库多选" }));
+		fireEvent.click(screen.getByRole("button", { name: /确认选择/ }));
+
+		expect(loadDrawSettings().customArtworks).toEqual(["/m/b.mp4", "/m/c.webp"]);
 	});
 });

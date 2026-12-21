@@ -147,6 +147,12 @@ const UPLOAD_FAILURE: Record<UploadTarget, string> = {
 
 const isCardMedia = (mime: string) => mime.startsWith("image/") || mime.startsWith("video/");
 
+/** 素材库里的文件能否当卡面：图片，或抽签渲染能识别的视频（MP4、WebM、MOV、M4V）。 */
+const isRenderableCardFile = (file: MediaFile) =>
+	Boolean(file.url) &&
+	(file.mime_type.startsWith("image/") ||
+		(file.mime_type.startsWith("video/") && isVideoUrl(file.url)));
+
 /** 抽签管理页的一块内容卡片：图标、标题、一句说明与可选的右侧徽标。 */
 function DrawCard({
 	icon: Icon,
@@ -325,7 +331,7 @@ function FieldRow({
 
 /** 2:3 竖版缩略图，支持图片与视频；无地址时显示占位。 */
 function CardThumb({ url, alt, className }: { url?: string; alt: string; className?: string }) {
-	const base = cn("h-[62px] w-11 shrink-0 overflow-hidden rounded-lg bg-muted", className);
+	const base = cn("h-15.5 w-11 shrink-0 overflow-hidden rounded-lg bg-muted", className);
 	if (!url) return <span className={base} aria-hidden="true" />;
 	return (
 		<span className={base}>
@@ -559,7 +565,7 @@ export function AdminDrawPage() {
 					Boolean(f.url) &&
 					(target === "cover"
 						? f.mime_type.startsWith("image/")
-						: isCardMedia(f.mime_type)),
+						: isRenderableCardFile(f)),
 			)
 			.map((f) => f.url);
 		applyMediaUrls(target, urls);
@@ -568,7 +574,7 @@ export function AdminDrawPage() {
 	const handlePickParticipantCard = (files: MediaFile[]) => {
 		const index = cardPickerFor;
 		setCardPickerFor(null);
-		const url = files.find((f) => f.url && isCardMedia(f.mime_type))?.url;
+		const url = files.find(isRenderableCardFile)?.url;
 		if (index !== null && url) handleUpdateParticipantCard(index, url);
 	};
 
@@ -669,12 +675,8 @@ export function AdminDrawPage() {
 					>
 						{isPack ? (
 							<>
-								<CardThumb url={coverUrl} alt="" className="h-[104px] w-[70px]" />
-								<CardThumb
-									url={firstArtwork}
-									alt=""
-									className="h-[104px] w-[70px]"
-								/>
+								<CardThumb url={coverUrl} alt="" className="h-26 w-17.5" />
+								<CardThumb url={firstArtwork} alt="" className="h-26 w-17.5" />
 							</>
 						) : (
 							<div className="grid grid-cols-4 gap-1.5">
@@ -820,7 +822,7 @@ export function AdminDrawPage() {
 													<CardThumb
 														url={person.cardImageUrl}
 														alt={`${person.name} 的专属卡面`}
-														className="h-[38px] w-7 rounded-md"
+														className="h-9.5 w-7 rounded-md"
 													/>
 												</button>
 												<button
@@ -842,7 +844,7 @@ export function AdminDrawPage() {
 												type="button"
 												aria-label={`给${person.name}选专属卡面`}
 												onClick={() => setCardPickerFor(index)}
-												className="flex h-[38px] w-7 shrink-0 items-center justify-center rounded-md bg-background/70 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+												className="flex h-9.5 w-7 shrink-0 items-center justify-center rounded-md bg-background/70 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 											>
 												<Plus {...iconProps(12)} />
 											</button>
