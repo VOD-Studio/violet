@@ -7,6 +7,21 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.12](https://github.com/VOD-Studio/violet/compare/v2.34.11...v2.34.12) (2026-12-21)
+
+
+### 新增
+
+* **admin:** 请求限流改成一张表，点一行展开编辑 ([a907bd9](https://github.com/VOD-Studio/violet/commit/a907bd9205a852f8584964b008b0bfda81bb0607))
+* **admin:** 请求限流改成一张表，点一行展开编辑 ([6dff26e](https://github.com/VOD-Studio/violet/commit/6dff26e30ab4103303eb2be74eb275e48ff61832))
+
+
+### 修复
+
+* **admin:** 令牌后面一页吊销光了回到上一页 ([7769291](https://github.com/VOD-Studio/violet/commit/776929194e74f86274c2e122e4999f223144a7c7))
+* **admin:** 设置说明收进提示图标，令牌改列表，步进器收窄 ([0fc639f](https://github.com/VOD-Studio/violet/commit/0fc639f4a03fd125d4fc0801b6d8ec20d470f0e2))
+* **admin:** 设置说明收进提示图标，令牌改列表，步进器收窄 ([2cb94a2](https://github.com/VOD-Studio/violet/commit/2cb94a24ca821d655b4310aaa3d4e4ddda558221))
+
 ## [2.34.11](https://github.com/VOD-Studio/violet/compare/v2.34.10...v2.34.11) (2026-12-21)
 
 
