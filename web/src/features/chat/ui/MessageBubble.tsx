@@ -3,7 +3,7 @@ import { iconProps, Tag } from "@violet/ui";
 import { cn } from "cn";
 import { TriangleAlert } from "lucide-react";
 import { motion } from "motion/react";
-import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useChatAppearance } from "../hooks/useChatAppearance";
 import { parseChatLinks } from "../lib/chat-links";
 import { resolveStandaloneChatMedia } from "../lib/chat-media-layout";
@@ -34,6 +34,7 @@ export interface MessageBubbleProps {
 	message: ChatMessage;
 	sending?: Pick<OutgoingMessage, "status" | "progress" | "error">;
 	onRetry?: () => void;
+	onRetryMessage?: (clientMessageID: string) => void;
 	currentUserID: string;
 	/** 会话形态决定已读回执是否提供成员名单。 */
 	conversationKind: ConversationKind;
@@ -44,8 +45,10 @@ export interface MessageBubbleProps {
 	showSender: boolean;
 	showSenderName: boolean;
 	lastInGroup?: boolean;
-	messageRef: (node: HTMLElement | null) => void;
+	messageRef?: (node: HTMLElement | null) => void;
+	registerMessageNode?: (messageID: string, node: HTMLElement | null) => void;
 	onDelete?: () => void;
+	onDeleteMessage?: (messageID: string) => void;
 	onImage: NonNullable<ChatMessageContentProps["onImage"]>;
 	/** 合并多图堆叠打开整组灯箱预览。 */
 	onImages?: (
@@ -58,7 +61,9 @@ export interface MessageBubbleProps {
 	/** 点击发送者或已读成员名字时追加提及。 */
 	onMention?: (user: ChatUser) => void;
 	onReply?: () => void;
+	onReplyMessage?: (message: ChatMessage) => void;
 	onReplyTo?: () => void;
+	onReplyToMessage?: (messageID: string) => void;
 	/** 只读会话：已有回应照常显示，不能再增删。 */
 	readOnly?: boolean;
 	animateIn: boolean;
@@ -70,11 +75,12 @@ export interface MessageBubbleProps {
  * @remarks 代码块占用气泡可用宽度，普通文本保持内容宽度；
  * inline-size 容器不贡献内容固有宽度，必须同时约束消息列与正文。
  */
-export function MessageBubble({
+export const MessageBubble = memo(function MessageBubble({
 	animateIn,
 	message,
 	sending,
 	onRetry,
+	onRetryMessage,
 	currentUserID,
 	conversationKind,
 	canClosePoll = false,
@@ -84,15 +90,46 @@ export function MessageBubble({
 	showSenderName,
 	lastInGroup = true,
 	messageRef,
+	registerMessageNode,
 	onDelete,
+	onDeleteMessage,
 	onImage,
 	onImages,
 	onVideo,
 	onMention,
 	onReply,
+	onReplyMessage,
 	onReplyTo,
+	onReplyToMessage,
 	readOnly = false,
 }: MessageBubbleProps) {
+	const handleNodeRef = useCallback(
+		(node: HTMLElement | null) => {
+			messageRef?.(node);
+			registerMessageNode?.(message.id, node);
+		},
+		[messageRef, registerMessageNode, message.id],
+	);
+	const handleRetry = onRetry
+		? onRetry
+		: onRetryMessage
+			? () => onRetryMessage(message.client_message_id ?? "")
+			: undefined;
+	const handleDelete = onDelete
+		? onDelete
+		: onDeleteMessage
+			? () => onDeleteMessage(message.id)
+			: undefined;
+	const handleReply = onReply
+		? onReply
+		: onReplyMessage
+			? () => onReplyMessage(message)
+			: undefined;
+	const handleReplyTo = onReplyTo
+		? onReplyTo
+		: onReplyToMessage && message.reply_to && !message.reply_to.is_deleted
+			? () => onReplyToMessage(message.reply_to?.id ?? "")
+			: undefined;
 	const appearance = useChatAppearance(message.sender.id);
 	const mine = message.sender.id === currentUserID;
 	const isBotReply = message.sender.is_bot && message.type === "text";
@@ -145,7 +182,7 @@ export function MessageBubble({
 
 	if (message.type === "system") {
 		return (
-			<div ref={messageRef} className="my-2 flex justify-center">
+			<div ref={handleNodeRef} className="my-2 flex justify-center">
 				<p className="px-3 py-1 text-center text-xs text-muted-foreground">
 					{message.content}
 				</p>
@@ -182,7 +219,7 @@ export function MessageBubble({
 			</div>
 		) : undefined;
 	const reply = message.reply_to ? (
-		<MessageReplyPreview reference={message.reply_to} onClick={onReplyTo} />
+		<MessageReplyPreview reference={message.reply_to} onClick={handleReplyTo} />
 	) : undefined;
 	const share =
 		message.type === "music_share" && message.music_share ? (
@@ -232,6 +269,18 @@ export function MessageBubble({
 			{cards}
 		</div>
 	);
+	const isStickerOnly =
+		message.type === "image" &&
+		Boolean(message.media?.length) &&
+		Boolean(message.media?.every((item) => item.emoji_size === "sticker")) &&
+		!message.content?.trim();
+	const canEdit =
+		mine &&
+		!readOnly &&
+		!message.poll &&
+		message.type !== "music_share" &&
+		message.type !== "tweet_share" &&
+		!isStickerOnly;
 	const hasReactions = Boolean(message.reactions?.length);
 	const reactions = (
 		<MessageReactions
@@ -283,29 +332,20 @@ export function MessageBubble({
 				/>
 			)}
 			{sending?.status === "failed" && (
-				<MessageDeliveryStatus sending={sending} onRetry={onRetry} />
+				<MessageDeliveryStatus sending={sending} onRetry={handleRetry} />
 			)}
 		</div>
 	);
 
-	return (
-		<motion.article
-			ref={messageRef}
-			data-testid={`chat-message-${message.id}`}
-			initial={animateIn ? { opacity: 0 } : false}
-			animate={{ opacity: 1 }}
-			transition={{ duration: 0.15 }}
-			onPointerDown={startLongPress}
-			onPointerMove={clearLongPress}
-			onPointerLeave={clearLongPress}
-			onPointerCancel={clearLongPress}
-			onPointerUp={clearLongPress}
-			className={cn(
-				"group/message relative col-start-1 row-span-2 grid min-w-0 grid-rows-subgrid transition-shadow duration-300",
-				!showSender && "mt-0.5",
-				highlighted && "rounded-lg ring-2 ring-ring ring-offset-2 ring-offset-background",
-			)}
-		>
+	const isStandaloneBlock =
+		!hasBody || Boolean(message.poll) || Boolean(standaloneMedia) || isBotReply;
+	const articleClassName = cn(
+		"group/message relative col-start-1 row-span-2 grid min-w-0 grid-rows-subgrid transition-shadow duration-300",
+		!showSender && (isStandaloneBlock ? "mt-2" : "mt-0.5 [[data-chat-standalone]+&]:mt-2"),
+		highlighted && "rounded-lg ring-2 ring-ring ring-offset-2 ring-offset-background",
+	);
+	const articleBody = (
+		<>
 			<div className={cn("row-start-1 flex min-w-0 items-end gap-2", mine && "justify-end")}>
 				{!mine && <div className="size-9 shrink-0" />}
 				<div
@@ -399,9 +439,9 @@ export function MessageBubble({
 								open={actionsOpen}
 								onOpenChange={setActionsOpen}
 								disabled={Boolean(sending)}
-								onEdit={mine && !message.poll ? () => setEditing(true) : undefined}
-								onReply={onReply}
-								onDelete={onDelete}
+								onEdit={canEdit ? () => setEditing(true) : undefined}
+								onReply={handleReply}
+								onDelete={handleDelete}
 							/>
 						</div>
 						{!hasReactions && <div className={ACTION_VISIBILITY}>{reactions}</div>}
@@ -421,6 +461,43 @@ export function MessageBubble({
 				{!editing && hasReactions && <div className="min-w-0 max-w-full">{reactions}</div>}
 				{metadata}
 			</div>
-		</motion.article>
+		</>
 	);
-}
+
+	if (animateIn) {
+		return (
+			<motion.article
+				ref={handleNodeRef}
+				data-testid={`chat-message-${message.id}`}
+				data-chat-standalone={isStandaloneBlock || undefined}
+				initial={{ opacity: 0 }}
+				animate={{ opacity: 1 }}
+				transition={{ duration: 0.15 }}
+				onPointerDown={startLongPress}
+				onPointerMove={clearLongPress}
+				onPointerLeave={clearLongPress}
+				onPointerCancel={clearLongPress}
+				onPointerUp={clearLongPress}
+				className={articleClassName}
+			>
+				{articleBody}
+			</motion.article>
+		);
+	}
+
+	return (
+		<article
+			ref={handleNodeRef}
+			data-testid={`chat-message-${message.id}`}
+			data-chat-standalone={isStandaloneBlock || undefined}
+			onPointerDown={startLongPress}
+			onPointerMove={clearLongPress}
+			onPointerLeave={clearLongPress}
+			onPointerCancel={clearLongPress}
+			onPointerUp={clearLongPress}
+			className={articleClassName}
+		>
+			{articleBody}
+		</article>
+	);
+});

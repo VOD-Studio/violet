@@ -14,7 +14,7 @@ export function ChatNotificationSettings({ muted, onMute }: ChatNotificationSett
 	const previewID = useId();
 	return (
 		<section className="space-y-3 border-t border-border pt-4" aria-label="通知设置">
-			<div className="flex items-center justify-between gap-2 text-sm">
+			<div className="flex items-center justify-between gap-2 text-sm font-medium text-foreground">
 				<span>消息通知</span>
 				<Switch
 					aria-label="消息通知"
@@ -22,11 +22,16 @@ export function ChatNotificationSettings({ muted, onMute }: ChatNotificationSett
 					onCheckedChange={(enabled) => onMute(!enabled)}
 				/>
 			</div>
-			<Accordion type="single">
+			<Accordion type="single" className="rounded-xl border border-border/70 bg-muted/25">
 				<AccordionItem value="push" title="浏览器通知">
-					<p className="mt-2">关闭标签页仍可收到消息提醒。</p>
+					<p className="mt-1 text-xs leading-5 text-muted-foreground">
+						关闭标签页仍可收到消息提醒。
+					</p>
 					{push.enabled && (
-						<label htmlFor={previewID} className="mt-2 flex items-center gap-2">
+						<label
+							htmlFor={previewID}
+							className="mt-2.5 flex items-center gap-2 text-xs text-foreground"
+						>
 							<Checkbox
 								id={previewID}
 								checked={showPreview}

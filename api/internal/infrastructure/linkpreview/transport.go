@@ -61,7 +61,20 @@ func (t *proxyAwareSafeTransport) RoundTrip(req *http.Request) (*http.Response, 
 			if err := checkProxyTargetHost(req.Context(), req.URL.Hostname(), t.check); err != nil {
 				return nil, err
 			}
-			return t.proxied.RoundTrip(req)
+			res, err := t.proxied.RoundTrip(req)
+			if err == nil {
+				return res, nil
+			}
+			// 代理不可达（如宿主机代理短暂重启/宕机）且请求尚未取消时，回退至 SSRF 安全直连，
+			// 避免国内或可直达站点被全局代理故障一并打挂。
+			if req.Context().Err() != nil || (req.Body != nil && req.GetBody == nil) {
+				return nil, err
+			}
+			directRes, directErr := t.direct.RoundTrip(req)
+			if directErr == nil {
+				return directRes, nil
+			}
+			return nil, err
 		}
 	}
 	return t.direct.RoundTrip(req)

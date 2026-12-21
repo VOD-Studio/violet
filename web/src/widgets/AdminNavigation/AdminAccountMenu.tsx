@@ -16,7 +16,7 @@ import {
 	MorphingPopoverTrigger,
 	Separator,
 } from "@violet/ui";
-import { ExternalLink, LogOut, UserRound } from "lucide-react";
+import { ExternalLink, LogOut, SunMoon, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import "./admin-account-menu.css";
 
@@ -97,8 +97,18 @@ export function AdminAccountMenu() {
 							</Link>
 						</ListItem>
 					</List>
-					<div className="px-2 py-1.5">
-						<AppearanceToggle size="sm" showLabels />
+					<Separator className="my-1" />
+					<div className="flex min-h-10 items-center justify-between gap-3 px-2.5 py-1">
+						<div className="flex min-w-0 items-center gap-3">
+							<span
+								className="flex size-7 shrink-0 items-center justify-center text-muted-foreground"
+								aria-hidden="true"
+							>
+								<SunMoon {...iconProps(16)} />
+							</span>
+							<span className="text-sm font-medium text-foreground">外观</span>
+						</div>
+						<AppearanceToggle size="sm" />
 					</div>
 					<Separator className="my-1" />
 					<List aria-label="会话操作" density="compact">

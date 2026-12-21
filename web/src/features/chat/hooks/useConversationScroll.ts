@@ -169,7 +169,7 @@ export function useConversationScroll({
 		}
 		const { scrollTop, scrollHeight, clientHeight } = container;
 		const distance = scrollHeight - scrollTop - clientHeight;
-		if (distance <= 2) {
+		if (distance <= 24) {
 			followLatestRef.current = true;
 		} else if (
 			scrollHeight === lastScrollPositionRef.current.height &&
@@ -180,9 +180,9 @@ export function useConversationScroll({
 		lastScrollPositionRef.current = { top: scrollTop, height: scrollHeight };
 		setShowScrollBottom(distance > 150);
 	}, []);
-	const pauseFollow = () => {
+	const pauseFollow = useCallback(() => {
 		followLatestRef.current = false;
-	};
+	}, []);
 
 	useEffect(() => {
 		const container = scrollContainerRef.current;

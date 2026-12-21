@@ -1,4 +1,4 @@
-import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@violet/ui";
+import { Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@violet/ui";
 import { type ReactNode, useSyncExternalStore } from "react";
 
 const QUERY = "(min-width: 1024px)";
@@ -14,12 +14,14 @@ const serverSnapshot = () => false;
 export interface ConversationDetailsFrameProps {
 	open: boolean;
 	children: ReactNode;
+	footer?: ReactNode;
 	onClose: () => void;
 }
 
 export function ConversationDetailsFrame({
 	open,
 	children,
+	footer,
 	onClose,
 }: ConversationDetailsFrameProps) {
 	const wide = useSyncExternalStore(subscribe, snapshot, serverSnapshot);
@@ -38,6 +40,7 @@ export function ConversationDetailsFrame({
 					<SheetTitle>会话详情</SheetTitle>
 				</SheetHeader>
 				<SheetBody className="space-y-5">{children}</SheetBody>
+				{footer && <SheetFooter>{footer}</SheetFooter>}
 			</SheetContent>
 		</Sheet>
 	);

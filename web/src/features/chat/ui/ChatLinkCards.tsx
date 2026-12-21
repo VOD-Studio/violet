@@ -20,7 +20,7 @@ import { MusicShareCard } from "./MusicShareCard";
 const CARD_WIDTH_CLASS: Record<ChatLink["kind"], string> = {
 	tweet: "w-112",
 	github: "w-96",
-	music: "w-70",
+	music: "w-80",
 	bilibili: "w-96",
 	zhihu: "w-80",
 	web: "w-80",

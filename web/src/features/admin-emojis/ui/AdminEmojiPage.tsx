@@ -7,6 +7,7 @@ import {
 	ConfirmDialog,
 	Empty,
 	Input,
+	iconProps,
 	Skeleton,
 	Tabs,
 	TabsContent,
@@ -15,7 +16,7 @@ import {
 	TabsTrigger,
 } from "@violet/ui";
 import { cn } from "cn";
-import { Search } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useDeleteEmojiGroup } from "../api/mutations";
@@ -29,9 +30,9 @@ import { packMatches, packNameMatches } from "./emoji-pack";
 /**
  * AdminEmojiPage - /admin/emojis
  *
- * 「表情包」页签左栏 B站同步卡与按来源分组的包列表，右栏当前包的启停、尺寸、
- * 效果预览与表情网格；「用户上传」页签需 customemoji:manage。
- * 窄屏先看包列表，点进某个包看内容，再返回列表。
+ * 顶部单搜索框 + B站同步状态按钮 + 新建表情包；
+ * 下方收口为单卡左右分栏工作区（左栏分组目录、右栏紧凑控制条与表情网格），
+ * 窄屏在包列表与包详情之间切换。
  */
 export function AdminEmojiPage() {
 	const { data: groups = [], isLoading, error, refetch } = useAllEmojiGroupsAdmin();
@@ -82,9 +83,15 @@ export function AdminEmojiPage() {
 	let packs: React.ReactNode;
 	if (isLoading) {
 		packs = (
-			<div className="grid gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
-				<Skeleton className="h-80 rounded-xl" />
-				<Skeleton className="h-80 rounded-xl" />
+			<div className="grid min-h-0 flex-1 overflow-hidden rounded-2xl border border-border bg-card lg:grid-cols-[15.5rem_minmax(0,1fr)]">
+				<div className="space-y-2 border-border p-3 lg:border-r">
+					<Skeleton className="h-12 rounded-xl" />
+					<Skeleton className="h-12 rounded-xl" />
+					<Skeleton className="h-12 rounded-xl" />
+				</div>
+				<div className="p-5">
+					<Skeleton className="h-full min-h-80 rounded-xl" />
+				</div>
 			</div>
 		);
 	} else if (error) {
@@ -101,41 +108,57 @@ export function AdminEmojiPage() {
 		);
 	} else if (groups.length === 0) {
 		packs = (
-			<div className="space-y-4">
-				{canRefetch ? <BilibiliSyncCard groupCount={0} /> : null}
-				<Empty
-					title="还没有表情包"
-					description="新建一个表情包，或从 B站拉取。"
-					action={
-						canManageGroup ? <Button onClick={openCreate}>新建表情包</Button> : null
-					}
-				/>
-			</div>
+			<Empty
+				title="还没有表情包"
+				description="新建一个表情包，或点击右上角从 B站同步。"
+				action={
+					canManageGroup ? (
+						<Button
+							size="sm"
+							leftIcon={<Plus {...iconProps(14)} />}
+							onClick={openCreate}
+						>
+							新建表情包
+						</Button>
+					) : null
+				}
+			/>
+		);
+	} else if (visible.length === 0) {
+		packs = (
+			<Empty
+				title={`没有找到「${query}」`}
+				description="换个关键词试试，或清空搜索查看全部表情包。"
+				action={
+					<Button variant="outline" size="sm" onClick={() => setQuery("")}>
+						清空搜索
+					</Button>
+				}
+			/>
 		);
 	} else {
 		packs = (
-			<div className="grid gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
-				<div className={cn("space-y-4", showDetailOnNarrow && "max-lg:hidden")}>
-					{canRefetch ? <BilibiliSyncCard groupCount={biliCount} /> : null}
-					{visible.length === 0 ? (
-						<p className="px-3 text-sm text-muted-foreground">没有找到「{query}」</p>
-					) : (
-						<EmojiPackList
-							groups={visible}
-							selectedId={selected?.id ?? null}
-							onSelect={(id) => {
-								setSelectedId(id);
-								setShowDetailOnNarrow(true);
-							}}
-							onCreate={canManageGroup ? openCreate : undefined}
-						/>
+			<div className="grid min-h-0 flex-1 overflow-hidden rounded-2xl border border-border bg-card lg:grid-cols-[15.5rem_minmax(0,1fr)]">
+				<aside
+					aria-label="表情包分组"
+					className={cn(
+						"min-h-0 border-border bg-muted/20 lg:border-r",
+						showDetailOnNarrow && "max-lg:hidden",
 					)}
-				</div>
-				<div className={cn(!showDetailOnNarrow && "max-lg:hidden")}>
+				>
+					<EmojiPackList
+						groups={visible}
+						selectedId={selected?.id ?? null}
+						onSelect={(id) => {
+							setSelectedId(id);
+							setShowDetailOnNarrow(true);
+						}}
+					/>
+				</aside>
+				<div className={cn("min-h-0 min-w-0", !showDetailOnNarrow && "max-lg:hidden")}>
 					{selected ? (
 						<EmojiPackDetail
 							group={selected}
-							// 包名命中时整包展示；否则用搜索词筛出包内命中的表情
 							searchQuery={packNameMatches(selected, query) ? "" : query}
 							canManageGroup={canManageGroup}
 							canCreateEmoji={canCreateEmoji}
@@ -156,20 +179,33 @@ export function AdminEmojiPage() {
 	return (
 		<PageShell
 			title="表情"
-			description="表情包在评论与聊天里通用；小表情跟着文字走，贴纸单独发送时放大、不套气泡。"
+			description="管理评论与聊天共用的表情包，支持小表情与贴纸两档尺寸。"
 			action={
 				activeTab === "packs" ? (
-					<div className="w-56">
-						<Input
-							type="search"
-							controlSize="sm"
-							aria-label="按名字找表情"
-							leading={<Search className="size-4" />}
-							clearable
-							placeholder="按名字找表情"
-							value={query}
-							onChange={(event) => setQuery(event.target.value)}
-						/>
+					<div className="flex flex-wrap items-center gap-2">
+						<div className="w-52 sm:w-60">
+							<Input
+								type="search"
+								controlSize="sm"
+								aria-label="按名字找表情"
+								leading={<Search className="size-4" />}
+								clearable
+								placeholder="搜索表情包或短码…"
+								value={query}
+								onChange={(event) => setQuery(event.target.value)}
+							/>
+						</div>
+						{canRefetch ? <BilibiliSyncCard groupCount={biliCount} /> : null}
+						{canManageGroup ? (
+							<Button
+								type="button"
+								size="sm"
+								leftIcon={<Plus {...iconProps(14)} />}
+								onClick={openCreate}
+							>
+								新建表情包
+							</Button>
+						) : null}
 					</div>
 				) : undefined
 			}
@@ -178,7 +214,7 @@ export function AdminEmojiPage() {
 				<Tabs
 					value={activeTab}
 					onValueChange={(v) => setTab(v as "packs" | "custom")}
-					className="min-h-0 flex-1"
+					className="flex min-h-0 flex-1 flex-col"
 				>
 					<TabsList>
 						<TabsTrigger value="packs">
@@ -187,7 +223,7 @@ export function AdminEmojiPage() {
 						</TabsTrigger>
 						<TabsTrigger value="custom">用户上传</TabsTrigger>
 					</TabsList>
-					<TabsContent value="packs" className="flex min-h-0 flex-1 flex-col gap-4">
+					<TabsContent value="packs" className="flex min-h-0 flex-1 flex-col">
 						{packs}
 					</TabsContent>
 					<TabsContent value="custom" className="flex min-h-0 flex-1 flex-col">
@@ -195,7 +231,7 @@ export function AdminEmojiPage() {
 					</TabsContent>
 				</Tabs>
 			) : (
-				packs
+				<div className="flex min-h-0 flex-1 flex-col">{packs}</div>
 			)}
 
 			<EmojiGroupFormDialog

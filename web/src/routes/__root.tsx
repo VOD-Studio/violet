@@ -197,11 +197,13 @@ function RootComponent() {
 						isFullscreenRoute
 							? "fixed inset-x-0 min-h-0 overflow-hidden"
 							: "min-h-screen",
+						// 窄屏聊天工作区全宽铺满 bg-card，外层同步底色避免顶栏背后出现独立色带；宽屏回退透明衬托圆角卡片
+						isChatRoute && "bg-card md:bg-transparent",
 						// 独立层叠上下文让背景点缀的负 z-index 落在壳层画布之上
 						showBackdrop && "isolate",
 					)}
 				>
-					{showBackdrop && <SiteBackdrop dense={pathname !== "/"} />}
+					{showBackdrop && <SiteBackdrop />}
 					<AnnouncementBar />
 					<Header isAuthenticated={auth.isAuthenticated} />
 					<main
@@ -214,7 +216,7 @@ function RootComponent() {
 						<Outlet />
 					</main>
 					{!isFullscreenRoute && !isResumeEditorRoute && <Footer />}
-					{showBackdrop && <SiteMusicPlayer />}
+					{(showBackdrop || isChatRoute) && <SiteMusicPlayer />}
 				</div>
 			)}
 			<DocumentScrollbar />

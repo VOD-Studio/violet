@@ -50,7 +50,18 @@ func (t *allowedTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 			return nil, err
 		}
 		if proxy != nil {
-			return t.proxied.RoundTrip(req)
+			res, err := t.proxied.RoundTrip(req)
+			if err == nil {
+				return res, nil
+			}
+			if req.Context().Err() != nil || (req.Body != nil && req.GetBody == nil) {
+				return nil, err
+			}
+			directRes, directErr := t.direct.RoundTrip(req)
+			if directErr == nil {
+				return directRes, nil
+			}
+			return nil, err
 		}
 	}
 	return t.direct.RoundTrip(req)

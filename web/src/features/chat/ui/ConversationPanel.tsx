@@ -125,14 +125,17 @@ export function ConversationPanel({
 			headingRef.current?.focus({ preventScroll: true });
 		}
 	}, [conversation.id]);
-	const handleMention = (user: ChatUser) => {
-		if (user.id === currentUserID) {
-			return;
-		}
-		if (!inputRef.current?.appendMention(user.id)) {
-			toast.info("该用户不在当前会话的提及候选中");
-		}
-	};
+	const handleMention = useCallback(
+		(user: ChatUser) => {
+			if (user.id === currentUserID) {
+				return;
+			}
+			if (!inputRef.current?.appendMention(user.id)) {
+				toast.info("该用户不在当前会话的提及候选中");
+			}
+		},
+		[currentUserID],
+	);
 
 	const qc = useQueryClient();
 	const outbox = useChatOutbox((state) => state.entries);
@@ -160,10 +163,14 @@ export function ConversationPanel({
 				.map((entry) => entry.message),
 		].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
 	}, [serverMessages, outgoing]);
-	const pendingByID = new Map(
-		outgoing
-			.filter((entry) => entry.status !== "sent")
-			.map((entry) => [entry.message.id, entry]),
+	const pendingByID = useMemo(
+		() =>
+			new Map(
+				outgoing
+					.filter((entry) => entry.status !== "sent")
+					.map((entry) => [entry.message.id, entry]),
+			),
+		[outgoing],
 	);
 	const scroll = useConversationScroll({
 		conversationID: conversation.id,
@@ -179,58 +186,80 @@ export function ConversationPanel({
 	const { messageRefs, highlightedID, setPendingFocusID, scrollToBottom, animateInIds } = scroll;
 
 	const readOnly = Boolean(conversation.archived_at || conversation.federation?.read_only);
-	const bubbleProps = (message: ChatMessage, isHead: boolean, lastInGroup = true) => ({
-		animateIn: animateInIds.has(message.id),
-		conversationKind: conversation.kind,
-		currentUserID,
-		canClosePoll,
-		emoteMap,
-		highlighted: highlightedID === message.id,
-		message,
-		sending: pendingByID.get(message.id),
-		onRetry: () => void retryChatMessage(qc, message.client_message_id ?? ""),
-		messageRef: (node: HTMLElement | null) => {
-			messageRefs.current[message.id] = node;
+	const registerMessageNode = useCallback(
+		(messageID: string, node: HTMLElement | null) => {
+			messageRefs.current[messageID] = node;
 		},
-		showSender: isHead,
-		lastInGroup,
-		showSenderName: isGroupKind(conversation.kind),
-		onDelete:
-			canManage && !pendingByID.has(message.id)
-				? () =>
-						deleteMessage.mutate({
-							conversationID: conversation.id,
-							messageID: message.id,
-						})
-				: undefined,
-		onImage: handleImage,
-		onImages: handleImages,
-		onVideo: handleVideo,
-		onMention: handleMention,
-		// 归档频道与归档的联邦会话只读：不能回复，回应也不能增删。
-		readOnly,
-		onReply:
-			!readOnly &&
-			message.type !== "system" &&
-			!message.is_deleted &&
-			!pendingByID.has(message.id)
-				? () => setReplyTarget(message)
-				: undefined,
-		onReplyTo:
-			message.reply_to && !message.reply_to.is_deleted
-				? () => setPendingFocusID(message.reply_to?.id ?? null)
-				: undefined,
-	});
-
+		[messageRefs],
+	);
+	const handleRetryMessage = useCallback(
+		(clientMessageID: string) => {
+			void retryChatMessage(qc, clientMessageID);
+		},
+		[qc],
+	);
+	const deleteMutateRef = useRef(deleteMessage.mutate);
+	deleteMutateRef.current = deleteMessage.mutate;
+	const handleDeleteMessage = useCallback(
+		(messageID: string) => {
+			deleteMutateRef.current({ conversationID: conversation.id, messageID });
+		},
+		[conversation.id],
+	);
+	const handleReplyMessage = useCallback(
+		(target: ChatMessage) => {
+			setReplyTarget(target);
+		},
+		[setReplyTarget],
+	);
+	const handleReplyToMessage = useCallback(
+		(messageID: string) => {
+			setPendingFocusID(messageID || null);
+		},
+		[setPendingFocusID],
+	);
+	const appearanceUserIDs = useMemo(
+		() => panelAppearanceUserIDs(conversation, members, messages),
+		[conversation, members, messages],
+	);
 	const emoteMap = useEmojiEmoteMap();
 	const background = useChatBackground(currentUserID);
 	const [searchOpen, setSearchOpen] = useState(false);
 
+	const bubbleProps = (message: ChatMessage, isHead: boolean, lastInGroup = true) => {
+		const sending = pendingByID.get(message.id);
+		return {
+			animateIn: animateInIds.has(message.id),
+			conversationKind: conversation.kind,
+			currentUserID,
+			canClosePoll,
+			emoteMap,
+			highlighted: highlightedID === message.id,
+			message,
+			sending,
+			onRetryMessage: sending ? handleRetryMessage : undefined,
+			registerMessageNode,
+			showSender: isHead,
+			lastInGroup,
+			showSenderName: isGroupKind(conversation.kind),
+			onDeleteMessage: canManage && !sending ? handleDeleteMessage : undefined,
+			onImage: handleImage,
+			onImages: handleImages,
+			onVideo: handleVideo,
+			onMention: handleMention,
+			// 归档频道与归档的联邦会话只读：不能回复，回应也不能增删。
+			readOnly,
+			onReplyMessage:
+				!readOnly && message.type !== "system" && !message.is_deleted && !sending
+					? handleReplyMessage
+					: undefined,
+			onReplyToMessage:
+				message.reply_to && !message.reply_to.is_deleted ? handleReplyToMessage : undefined,
+		};
+	};
+
 	return (
-		<ChatAppearanceProvider
-			currentUserID={currentUserID}
-			userIDs={panelAppearanceUserIDs(conversation, members, messages)}
-		>
+		<ChatAppearanceProvider currentUserID={currentUserID} userIDs={appearanceUserIDs}>
 			<div className="relative flex h-full min-h-0 flex-1 flex-col [--chat-gutter:1rem] md:[--chat-gutter:1.5rem] xl:[--chat-gutter:2rem] 2xl:[--chat-gutter:3rem]">
 				<ConversationHeader
 					conversation={conversation}
@@ -282,11 +311,17 @@ export function ConversationPanel({
 						</ConversationMessageViewport>
 						<TypingIndicator conversationID={conversation.id} members={members} />
 						{conversation.federation?.read_only ? (
-							<p role="status" className="px-4 py-3 text-sm text-muted-foreground">
+							<p
+								role="status"
+								className="flex min-h-15 shrink-0 items-center border-t border-border bg-card px-(--chat-gutter) py-3 text-sm text-muted-foreground md:min-h-19"
+							>
 								此联邦会话已归档，可以查看历史。
 							</p>
 						) : conversation.archived_at ? (
-							<p role="status" className="px-4 py-3 text-sm text-muted-foreground">
+							<p
+								role="status"
+								className="flex min-h-15 shrink-0 items-center border-t border-border bg-card px-(--chat-gutter) py-3 text-sm text-muted-foreground md:min-h-19"
+							>
 								这个频道已归档，可以查看历史，不能再发言。
 							</p>
 						) : (
@@ -326,7 +361,7 @@ export function ConversationPanel({
 					thumbnails={imagePreview.thumbnails}
 					triggerElement={imagePreview.triggerElement}
 					initialNaturalSize={previewNaturalSize}
-					wheelAction="close"
+					wheelAction="zoom"
 					onClose={imagePreview.closePreview}
 					onIndexChange={imagePreview.setCurrentIndex}
 				/>

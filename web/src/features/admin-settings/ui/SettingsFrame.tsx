@@ -3,7 +3,6 @@ import { Link, useLocation } from "@tanstack/react-router";
 import { iconProps } from "@violet/ui";
 import { cn } from "cn";
 import {
-	AppWindow,
 	Bot,
 	Gauge,
 	GitBranch,
@@ -28,7 +27,6 @@ import {
 const CATEGORY_ICONS: Record<string, LucideIcon> = {
 	site: LayoutGrid,
 	content: MessageSquareText,
-	window: AppWindow,
 	about: SquareUserRound,
 	auth: ShieldCheck,
 	github: GitBranch,

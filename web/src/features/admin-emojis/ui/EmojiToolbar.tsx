@@ -1,42 +1,27 @@
 import { type EmojiTextForm, emojiTextSchema } from "@features/admin-emojis/model/schema";
 import type { CreateEmojiRequest } from "@features/admin-emojis/model/types";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Button, Input, SearchInput } from "@violet/ui";
-import { Check, CheckSquare, Plus, Square, Trash2, X } from "lucide-react";
+import { Button, Input, iconProps } from "@violet/ui";
+import { Check, X } from "lucide-react";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 
-interface EmojiToolbarProps {
-	searchQuery: string;
-	onSearchChange: (value: string) => void;
-	isSelectMode: boolean;
-	onToggleSelectMode: () => void;
-	selectedCount: number;
-	onBatchDelete: () => void;
-	showAddText: boolean;
-	onToggleAddText: () => void;
-	onAddTextEmoji: (body: CreateEmojiRequest) => void;
-	isAddingText?: boolean;
+interface EmojiTextCreateBarProps {
+	open: boolean;
+	onClose: () => void;
+	onSubmitEmoji: (body: CreateEmojiRequest) => void;
+	isPending?: boolean;
 }
 
 /**
- * EmojiToolbar - 表情管理工具栏
- *
- * 搜索框、批量选择切换、批量删除、添加文本表情表单。
- * 文本表情表单由本组件通过 react-hook-form 管理，提交后清空。
+ * EmojiToolbar - 内联添加文本表情表单条（仅展开时显示，与顶部搜索解耦避免双搜索框）。
  */
 export function EmojiToolbar({
-	searchQuery,
-	onSearchChange,
-	isSelectMode,
-	onToggleSelectMode,
-	selectedCount,
-	onBatchDelete,
-	showAddText,
-	onToggleAddText,
-	onAddTextEmoji,
-	isAddingText = false,
-}: EmojiToolbarProps) {
+	open,
+	onClose,
+	onSubmitEmoji,
+	isPending = false,
+}: EmojiTextCreateBarProps) {
 	const {
 		register,
 		handleSubmit,
@@ -48,100 +33,61 @@ export function EmojiToolbar({
 	});
 
 	useEffect(() => {
-		if (!showAddText) {
+		if (!open) {
 			reset({ name: "", textContent: "" });
 		}
-	}, [showAddText, reset]);
+	}, [open, reset]);
+
+	if (!open) return null;
 
 	const onSubmit = (data: EmojiTextForm) => {
-		onAddTextEmoji({
+		onSubmitEmoji({
 			name: data.name.trim(),
 			text_content: data.textContent.trim(),
 		});
 	};
 
 	return (
-		<>
-			<div className="mb-4 flex shrink-0 items-center gap-2 px-1 pt-1">
-				<div className="flex-1">
-					<SearchInput
-						controlSize="sm"
-						aria-label="搜索表情名称"
-						placeholder="搜索表情名称..."
-						defaultValue={searchQuery}
-						onSearch={onSearchChange}
-					/>
-				</div>
-
-				<Button
-					variant={isSelectMode ? "primary" : "outline"}
-					size="sm"
-					onClick={onToggleSelectMode}
-				>
-					{isSelectMode ? (
-						<>
-							<CheckSquare className="mr-1 size-4" />
-							取消选择
-						</>
-					) : (
-						<>
-							<Square className="mr-1 size-4" />
-							批量选择
-						</>
-					)}
-				</Button>
-
-				{isSelectMode && selectedCount > 0 && (
-					<Button variant="destructive" size="sm" onClick={onBatchDelete}>
-						<Trash2 className="mr-1 size-4" />
-						删除 ({selectedCount})
-					</Button>
-				)}
-
-				<Button variant="outline" size="sm" onClick={onToggleAddText}>
-					<Plus className="mr-1 size-4" />
-					文本表情
-				</Button>
-			</div>
-
-			{showAddText && (
-				<form
-					onSubmit={handleSubmit(onSubmit)}
-					className="mb-4 flex shrink-0 items-center gap-2 rounded-lg border bg-muted/50 p-3"
-				>
-					<Input
-						controlSize="sm"
-						aria-label="表情名称"
-						placeholder="名称"
-						disabled={isAddingText}
-						aria-invalid={!!errors.name}
-						classNames={{ control: "w-32" }}
-						{...register("name")}
-					/>
-					<Input
-						controlSize="sm"
-						aria-label="表情文本内容"
-						placeholder="文本内容，如 (・∀・)"
-						disabled={isAddingText}
-						aria-invalid={!!errors.textContent}
-						classNames={{ control: "min-w-0 flex-1" }}
-						{...register("textContent")}
-					/>
-					<Button className="h-9 shrink-0" type="submit" disabled={isAddingText}>
-						<Check className="mr-1 size-4" />
-						添加
-					</Button>
-					<Button
-						type="button"
-						variant="ghost"
-						className="h-9 shrink-0"
-						onClick={onToggleAddText}
-						aria-label="取消添加文本"
-					>
-						<X className="size-4" />
-					</Button>
-				</form>
-			)}
-		</>
+		<form
+			onSubmit={handleSubmit(onSubmit)}
+			className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted/35 p-3"
+		>
+			<Input
+				controlSize="sm"
+				aria-label="表情名称"
+				placeholder="名称"
+				disabled={isPending}
+				aria-invalid={!!errors.name}
+				classNames={{ control: "w-36" }}
+				{...register("name")}
+			/>
+			<Input
+				controlSize="sm"
+				aria-label="表情文本内容"
+				placeholder="文本内容，如 (・∀・)"
+				disabled={isPending}
+				aria-invalid={!!errors.textContent}
+				classNames={{ control: "min-w-44 flex-1" }}
+				{...register("textContent")}
+			/>
+			<Button
+				size="sm"
+				type="submit"
+				loading={isPending}
+				leftIcon={<Check {...iconProps(14)} />}
+			>
+				添加
+			</Button>
+			<Button
+				type="button"
+				variant="ghost"
+				size="sm"
+				iconOnly
+				onClick={onClose}
+				aria-label="取消添加文本"
+			>
+				<X {...iconProps(14)} />
+			</Button>
+		</form>
 	);
 }

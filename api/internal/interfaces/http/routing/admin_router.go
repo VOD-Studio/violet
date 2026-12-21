@@ -26,7 +26,6 @@ func NewAdminRouter(d *Deps) chi.Router {
 	registerMusicAdminRoutes(r, d)
 	registerPresenceAdminRoutes(r, d)
 	registerModerationAdminRoutes(r, d)
-	registerWindowAdminRoutes(r, d)
 
 	roleH := d.Role
 	settingsH := d.Settings

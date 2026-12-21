@@ -21,12 +21,12 @@ export interface ChatMemberRowProps {
 export function ChatMemberRow({ member, subtitle, trailing }: ChatMemberRowProps) {
 	return (
 		<ListItem>
-			<ChatAvatar user={member.user} className="size-9" />
+			<ChatAvatar user={member.user} className="size-9 shrink-0" />
 			<ListItemContent>
 				<ListItemTitle>{member.user.display_name}</ListItemTitle>
 				<ListItemDescription>{member.user.federation_id ?? subtitle}</ListItemDescription>
 			</ListItemContent>
-			{trailing}
+			{trailing && <div className="flex shrink-0 items-center gap-1">{trailing}</div>}
 		</ListItem>
 	);
 }

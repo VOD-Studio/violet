@@ -2,7 +2,7 @@ import { useNavigationSummary } from "@entities/admin-stats/api/navigation";
 import type { AdminSectionId } from "@entities/admin-stats/model/navigation";
 import { Link } from "@tanstack/react-router";
 import { iconProps, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@violet/ui";
-import { ChevronsRight } from "lucide-react";
+import { ChevronsRight, House } from "lucide-react";
 import {
 	type CSSProperties,
 	type FocusEventHandler,
@@ -202,29 +202,47 @@ export function AdminSidebar({
 							)}
 						</div>
 					)}
-					{desktop && !expanded && section && (
+					<div className="admin-rail__footer">
+						{desktop && !expanded && section && (
+							<Tooltip>
+								<TooltipTrigger asChild onFocus={onRailFocus}>
+									<button
+										type="button"
+										ref={expand}
+										aria-label="展开侧边栏"
+										aria-expanded={false}
+										className="admin-rail__button admin-rail__expand"
+										onClick={togglePanel}
+									>
+										<ChevronsRight {...iconProps(18)} />
+									</button>
+								</TooltipTrigger>
+								<TooltipContent
+									side="right"
+									sideOffset={12}
+									arrow={false}
+									className="admin-rail__nameplate"
+								>
+									展开侧边栏
+								</TooltipContent>
+							</Tooltip>
+						)}
 						<Tooltip>
 							<TooltipTrigger asChild onFocus={onRailFocus}>
-								<button
-									type="button"
-									ref={expand}
-									aria-label="展开侧边栏"
-									aria-expanded={false}
-									className="admin-rail__button admin-rail__expand"
-									onClick={togglePanel}
-								>
-									<ChevronsRight {...iconProps(18)} />
-								</button>
+								<Link to="/" aria-label="返回前台" className="admin-rail__button">
+									<House {...iconProps(18)} />
+								</Link>
 							</TooltipTrigger>
 							<TooltipContent
-								side="right"
+								side={desktop ? "right" : "bottom"}
+								sideOffset={12}
 								arrow={false}
 								className="admin-rail__nameplate"
 							>
-								展开侧边栏
+								返回前台
 							</TooltipContent>
 						</Tooltip>
-					)}
+					</div>
 				</nav>
 				{desktop && section && (
 					<section

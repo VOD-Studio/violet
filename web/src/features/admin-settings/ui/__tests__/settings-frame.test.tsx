@@ -47,7 +47,6 @@ describe("SettingsFrame 设置分类", () => {
 		).toEqual([
 			"站点信息",
 			"内容与评论",
-			"窗",
 			"关于页",
 			"登录与注册",
 			"GitHub 同步",

@@ -15,10 +15,10 @@ import (
 
 type FederationStore interface {
 	Outbox(context.Context, string, int, time.Duration) (v1.OutboxResponse, error)
-	UpsertShadow(context.Context, v1.UpsertShadowUserRequest) (v1.ShadowUser, error)
+	UpsertShadow(context.Context, v1.UpsertShadowUserRequest) (v1.ShadowUser, []domainchat.Event, error)
 	Shadow(context.Context, string) (v1.ShadowUser, error)
 	ListShadows(context.Context, string, int) (v1.ShadowUserListResponse, error)
-	AnonymizeShadow(context.Context, string, v1.AnonymizeShadowUserRequest) (v1.ShadowUser, error)
+	AnonymizeShadow(context.Context, string, v1.AnonymizeShadowUserRequest) (v1.ShadowUser, []domainchat.Event, error)
 	UpsertMirror(context.Context, v1.UpsertMirrorRoomRequest) (v1.MirrorRoom, error)
 	Mirror(context.Context, string) (v1.MirrorRoom, error)
 	Mirrors(context.Context, string, int) (v1.MirrorRoomListResponse, error)

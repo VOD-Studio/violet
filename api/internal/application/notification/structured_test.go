@@ -22,7 +22,6 @@ import (
 	domainsubscription "violet-api/internal/domain/subscription"
 	domaintweet "violet-api/internal/domain/tweet"
 	domainuser "violet-api/internal/domain/user"
-	domainwindow "violet-api/internal/domain/window"
 )
 
 // --- oneLine ---
@@ -252,13 +251,6 @@ func TestSubscriber_StructuredFields_EverySourceType(t *testing.T) {
 			wantType:   domainnotification.SourceTweetCommentReplied,
 			wantUserID: commentAuthorID,
 			want:       Structured{Actor: alice, ObjectTitle: "今天写了点代码", Quote: "说得好 同意"},
-		},
-		{
-			name:       "window_knocked",
-			event:      domainwindow.NewKnocked("/posts/a"),
-			wantType:   domainnotification.SourceWindowKnocked,
-			wantUserID: adminID,
-			want:       Structured{},
 		},
 	}
 

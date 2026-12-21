@@ -123,3 +123,37 @@ func TestProxyAwareSafeTransport_BlocksPrivateAndInternalTargetsEvenWithProxy(t 
 		t.Fatalf("blocked requests must never reach proxy, got proxyCalls=%d", proxyCalls)
 	}
 }
+
+func TestProxyAwareSafeTransport_FallsBackToDirectWhenProxyUnavailable(t *testing.T) {
+	proxyAddr, _ := url.Parse("http://proxy.internal:20172")
+	var proxyCalls, directCalls int
+	rt := newProxyAwareTransport(
+		roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			directCalls++
+			return okHTMLResponse(req), nil
+		}),
+		roundTripFunc(func(_ *http.Request) (*http.Response, error) {
+			proxyCalls++
+			return nil, errors.New("proxyconnect tcp: connection refused")
+		}),
+		func(_ *http.Request) (*url.URL, error) {
+			return proxyAddr, nil
+		},
+		func(_ context.Context, _ string) error {
+			return nil
+		},
+	)
+
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "https://lxq.info/chat?groupId=5", nil)
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+	res, err := rt.RoundTrip(req)
+	if err != nil {
+		t.Fatalf("expected direct fallback to succeed, got err=%v", err)
+	}
+	_ = res.Body.Close()
+	if proxyCalls != 1 || directCalls != 1 {
+		t.Fatalf("want proxyCalls=1 directCalls=1, got proxy=%d direct=%d", proxyCalls, directCalls)
+	}
+}

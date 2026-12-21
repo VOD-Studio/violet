@@ -67,7 +67,11 @@ export function AdminSectionPanel({
 				<>
 					<ScrollArea
 						aria-label={`${section.label}栏目`}
-						className="min-h-0 shrink px-1.5"
+						className={
+							onCollapse
+								? "min-h-0 flex-1 px-1.5 [--v-scroll-area-surface:var(--card)]"
+								: "min-h-0 shrink px-1.5 [--v-scroll-area-surface:var(--popover)]"
+						}
 						tabIndex={-1}
 					>
 						<AdminPanelLinks

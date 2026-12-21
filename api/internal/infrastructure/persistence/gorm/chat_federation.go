@@ -16,6 +16,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	appchat "violet-api/internal/application/chat"
+	chat "violet-api/internal/domain/chat"
 	"violet-api/internal/domain/upload"
 	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
@@ -103,9 +104,9 @@ func (r *ChatFederationRepository) Shadow(ctx context.Context, address string) (
 	return u.record(), federationError(err)
 }
 
-func (r *ChatFederationRepository) UpsertShadow(ctx context.Context, in v1.UpsertShadowUserRequest) (v1.ShadowUser, error) {
+func (r *ChatFederationRepository) UpsertShadow(ctx context.Context, in v1.UpsertShadowUserRequest) (v1.ShadowUser, []chat.Event, error) {
 	if !remoteAddress(in.FederationID, r.domain) || strings.TrimSpace(in.DisplayName) == "" {
-		return v1.ShadowUser{}, invalidFederationInput
+		return v1.ShadowUser{}, nil, invalidFederationInput
 	}
 	avatar := ""
 	// 优先保留边车传入的合法 AvatarURL（满足 Kizuna Adapter v1 契约）；若仅提供 AvatarMediaID 则落库为同源代理路径。
@@ -114,16 +115,39 @@ func (r *ChatFederationRepository) UpsertShadow(ctx context.Context, in v1.Upser
 	} else if mediaID := strings.TrimSpace(in.AvatarMediaID); userAddress.MatchString(mediaID) {
 		avatar = appchat.FederatedAvatarProxyURL(mediaID)
 	}
-	id := uuid.New()
-	err := r.db.WithContext(ctx).Exec(`INSERT INTO users (id, username, email, password_hash, federation_id, display_name, avatar_url, bio)
-		VALUES (?, ?, ?, '', ?, ?, ?, ?) ON CONFLICT (federation_id) DO UPDATE SET
-			display_name = EXCLUDED.display_name, avatar_url = EXCLUDED.avatar_url, bio = EXCLUDED.bio, updated_at = now()
-		WHERE users.federation_anonymized_at IS NULL`, id, "remote_"+strings.ReplaceAll(id.String(), "-", "")[:24],
-		"shadow+"+id.String()+"@kizuna.violet.invalid", in.FederationID, shortText(in.DisplayName, 32), avatar, shortText(in.Bio, 500)).Error
+	var current federationShadow
+	var events []chat.Event
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var previous federationShadow
+		prevErr := tx.Table("users").Where("federation_id = ?", in.FederationID).Take(&previous).Error
+		existed := prevErr == nil
+		if prevErr != nil && !errors.Is(prevErr, gorm.ErrRecordNotFound) {
+			return prevErr
+		}
+		id := uuid.New()
+		if err := tx.Exec(`INSERT INTO users (id, username, email, password_hash, federation_id, display_name, avatar_url, bio)
+			VALUES (?, ?, ?, '', ?, ?, ?, ?) ON CONFLICT (federation_id) DO UPDATE SET
+				display_name = EXCLUDED.display_name, avatar_url = EXCLUDED.avatar_url, bio = EXCLUDED.bio, updated_at = now()
+			WHERE users.federation_anonymized_at IS NULL`, id, "remote_"+strings.ReplaceAll(id.String(), "-", "")[:24],
+			"shadow+"+id.String()+"@kizuna.violet.invalid", in.FederationID, shortText(in.DisplayName, 32), avatar, shortText(in.Bio, 500)).Error; err != nil {
+			return err
+		}
+		if err := tx.Table("users").Where("federation_id = ?", in.FederationID).Take(&current).Error; err != nil {
+			return federationError(err)
+		}
+		// 仅在已有活跃影子用户的资料实际变化时广播刷新，避免定期 TTL 续签制造无谓推送。
+		if existed && current.FederationAnonymizedAt == nil &&
+			(previous.DisplayName != current.DisplayName || previous.AvatarURL != current.AvatarURL || previous.Bio != current.Bio) {
+			var err error
+			events, err = shadowProfileChangedEvents(tx, current.ID)
+			return err
+		}
+		return nil
+	})
 	if err != nil {
-		return v1.ShadowUser{}, err
+		return v1.ShadowUser{}, nil, err
 	}
-	return r.Shadow(ctx, in.FederationID)
+	return current.record(), events, nil
 }
 
 func (r *ChatFederationRepository) ListShadows(ctx context.Context, after string, limit int) (v1.ShadowUserListResponse, error) {
@@ -137,20 +161,54 @@ func (r *ChatFederationRepository) ListShadows(ctx context.Context, after string
 	return page, err
 }
 
-func (r *ChatFederationRepository) AnonymizeShadow(ctx context.Context, address string, in v1.AnonymizeShadowUserRequest) (v1.ShadowUser, error) {
+func (r *ChatFederationRepository) AnonymizeShadow(ctx context.Context, address string, in v1.AnonymizeShadowUserRequest) (v1.ShadowUser, []chat.Event, error) {
 	if in.EventFederationID == "" {
-		return v1.ShadowUser{}, invalidFederationInput
+		return v1.ShadowUser{}, nil, invalidFederationInput
 	}
 	name := shortText(in.PlaceholderName, 32)
 	if name == "" {
 		name = "已注销用户"
 	}
-	err := r.db.WithContext(ctx).Exec(`UPDATE users SET display_name = ?, avatar_url = '', bio = '', updated_at = now(), federation_anonymized_at = now()
-		WHERE federation_id = ? AND federation_anonymized_at IS NULL`, name, address).Error
+	var current federationShadow
+	var events []chat.Event
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		res := tx.Exec(`UPDATE users SET display_name = ?, avatar_url = '', bio = '', updated_at = now(), federation_anonymized_at = now()
+			WHERE federation_id = ? AND federation_anonymized_at IS NULL`, name, address)
+		if res.Error != nil {
+			return res.Error
+		}
+		if err := tx.Table("users").Where("federation_id = ?", address).Take(&current).Error; err != nil {
+			return federationError(err)
+		}
+		if res.RowsAffected > 0 {
+			var err error
+			events, err = shadowProfileChangedEvents(tx, current.ID)
+			return err
+		}
+		return nil
+	})
 	if err != nil {
-		return v1.ShadowUser{}, err
+		return v1.ShadowUser{}, nil, err
 	}
-	return r.Shadow(ctx, address)
+	return current.record(), events, nil
+}
+
+func shadowProfileChangedEvents(tx *gorm.DB, userID uuid.UUID) ([]chat.Event, error) {
+	var roomIDs []uuid.UUID
+	if err := tx.Table("chat_conversation_members").
+		Where("user_id = ? AND left_at IS NULL", userID).
+		Pluck("conversation_id", &roomIDs).Error; err != nil {
+		return nil, err
+	}
+	var all []chat.Event
+	for _, roomID := range roomIDs {
+		roomEvents, err := federationChatEvents(tx, roomID, chat.EventMemberChanged, map[string]any{"user_id": userID.String()})
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, roomEvents...)
+	}
+	return all, nil
 }
 
 type federationRoomRow struct {

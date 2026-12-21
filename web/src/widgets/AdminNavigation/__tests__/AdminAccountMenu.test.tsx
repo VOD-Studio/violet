@@ -84,12 +84,14 @@ it("无头像的只读账号使用本人资料，外观选择写回全站，Esc 
 	expect(profile.getAttribute("href")).toBe("/users/garden-reader");
 	expect(document.activeElement).toBe(profile);
 	expect(menu.getByRole("link", { name: "返回前台" }).getAttribute("href")).toBe("/");
+	expect(menu.getByText("外观")).toBeTruthy();
+	const appearance = menu.getByRole("radiogroup", { name: "外观切换" });
 	for (const [label, stored] of [
 		["暗黑", "dark"],
 		["亮色", "light"],
 		["跟随系统", "system"],
 	]) {
-		const option = menu.getByRole("radio", { name: label });
+		const option = within(appearance).getByRole("radio", { name: label });
 		fireEvent.click(option);
 		await waitFor(() => expect(option.getAttribute("aria-checked")).toBe("true"));
 		expect(localStorage.getItem(themeKey)).toBe(stored);

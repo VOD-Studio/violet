@@ -387,7 +387,7 @@ func saveEvents(db *gorm.DB, userIDs []domainshared.ID, eventType domainchat.Cha
 		return nil, err
 	}
 	seen := make(map[string]struct{}, len(userIDs))
-	out := make([]domainchat.Event, 0, len(userIDs))
+	pos := make([]model.ChatEvent, 0, len(userIDs))
 	for _, userID := range userIDs {
 		if userID.IsZero() {
 			continue
@@ -397,10 +397,16 @@ func saveEvents(db *gorm.DB, userIDs []domainshared.ID, eventType domainchat.Cha
 			continue
 		}
 		seen[key] = struct{}{}
-		po := model.ChatEvent{UserID: userID.UUID(), EventType: string(eventType), Payload: datatypes.JSON(encoded)}
-		if err := db.Create(&po).Error; err != nil {
-			return nil, err
-		}
+		pos = append(pos, model.ChatEvent{UserID: userID.UUID(), EventType: string(eventType), Payload: datatypes.JSON(encoded)})
+	}
+	if len(pos) == 0 {
+		return nil, nil
+	}
+	if err := db.Create(&pos).Error; err != nil {
+		return nil, err
+	}
+	out := make([]domainchat.Event, 0, len(pos))
+	for _, po := range pos {
 		out = append(out, eventToDomain(po))
 	}
 	return out, nil
@@ -558,6 +564,145 @@ WHERE m.conversation_id = ?
   AND (rp.last_message_id IS NULL OR m.created_at > lm.created_at OR (m.created_at = lm.created_at AND m.id > lm.id))
 `, userID.UUID(), conversationID.UUID(), userID.UUID()).Scan(&count).Error
 	return count, err
+}
+
+// CountUnreadByConversations 一次聚合多个会话的未读消息数，消除会话列表 N+1 查询。
+func (r *ChatRepository) CountUnreadByConversations(ctx context.Context, conversationIDs []domainshared.ID, userID domainshared.ID) (map[string]int64, error) {
+	out := make(map[string]int64, len(conversationIDs))
+	if len(conversationIDs) == 0 {
+		return out, nil
+	}
+	rawIDs := make([]uuid.UUID, 0, len(conversationIDs))
+	for _, id := range conversationIDs {
+		rawIDs = append(rawIDs, id.UUID())
+	}
+	var rows []struct {
+		ConversationID uuid.UUID
+		Count          int64
+	}
+	err := r.db.WithContext(ctx).Raw(`
+SELECT m.conversation_id, COUNT(*) AS count
+FROM chat_messages m
+JOIN chat_conversation_members cm
+  ON cm.conversation_id = m.conversation_id
+ AND cm.user_id = ?
+ AND cm.left_at IS NULL
+LEFT JOIN chat_read_positions rp
+  ON rp.conversation_id = m.conversation_id AND rp.user_id = cm.user_id
+LEFT JOIN chat_messages lm ON lm.id = rp.last_message_id
+WHERE m.conversation_id IN ?
+  AND m.sender_id <> ?
+  AND m.deleted_at IS NULL
+  AND (rp.last_message_id IS NULL OR m.created_at > lm.created_at OR (m.created_at = lm.created_at AND m.id > lm.id))
+GROUP BY m.conversation_id
+`, userID.UUID(), rawIDs, userID.UUID()).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.ConversationID.String()] = row.Count
+	}
+	return out, nil
+}
+
+// ListLatestMessages 一次取回多个会话各自最新的一条消息及其媒体列表。
+func (r *ChatRepository) ListLatestMessages(ctx context.Context, conversationIDs []domainshared.ID) (map[string]*domainchat.Message, error) {
+	out := make(map[string]*domainchat.Message, len(conversationIDs))
+	if len(conversationIDs) == 0 {
+		return out, nil
+	}
+	rawIDs := make([]uuid.UUID, 0, len(conversationIDs))
+	for _, id := range conversationIDs {
+		rawIDs = append(rawIDs, id.UUID())
+	}
+	var rows []model.ChatMessage
+	err := r.db.WithContext(ctx).Raw(`
+SELECT DISTINCT ON (conversation_id) *
+FROM chat_messages
+WHERE conversation_id IN ?
+ORDER BY conversation_id, created_at DESC, id DESC
+`, rawIDs).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	msgIDs := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		msgIDs = append(msgIDs, row.ID)
+	}
+	mediaByMessage, err := r.listMessageMedia(ctx, msgIDs)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.ConversationID.String()] = messageToDomain(row, mediaByMessage[row.ID])
+	}
+	return out, nil
+}
+
+// ListMembersByConversations 一次加载多个会话的活跃成员列表。
+func (r *ChatRepository) ListMembersByConversations(ctx context.Context, conversationIDs []domainshared.ID) (map[string][]*domainchat.Member, error) {
+	out := make(map[string][]*domainchat.Member, len(conversationIDs))
+	if len(conversationIDs) == 0 {
+		return out, nil
+	}
+	rawIDs := make([]uuid.UUID, 0, len(conversationIDs))
+	for _, id := range conversationIDs {
+		rawIDs = append(rawIDs, id.UUID())
+	}
+	var rows []model.ChatConversationMember
+	if err := r.db.WithContext(ctx).
+		Where("conversation_id IN ? AND left_at IS NULL", rawIDs).
+		Order("joined_at ASC, user_id ASC").
+		Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		key := row.ConversationID.String()
+		out[key] = append(out[key], memberToDomain(row))
+	}
+	return out, nil
+}
+
+// FindMessagesByIDs 一次按 ID 批量加载同会话内被引用的消息及媒体关联。
+func (r *ChatRepository) FindMessagesByIDs(ctx context.Context, conversationID domainshared.ID, messageIDs []domainshared.ID) (map[string]*domainchat.Message, error) {
+	out := make(map[string]*domainchat.Message, len(messageIDs))
+	if len(messageIDs) == 0 {
+		return out, nil
+	}
+	rawIDs := make([]uuid.UUID, 0, len(messageIDs))
+	seen := make(map[uuid.UUID]struct{}, len(messageIDs))
+	for _, id := range messageIDs {
+		if id.IsZero() {
+			continue
+		}
+		raw := id.UUID()
+		if _, ok := seen[raw]; ok {
+			continue
+		}
+		seen[raw] = struct{}{}
+		rawIDs = append(rawIDs, raw)
+	}
+	if len(rawIDs) == 0 {
+		return out, nil
+	}
+	var rows []model.ChatMessage
+	if err := r.db.WithContext(ctx).
+		Where("conversation_id = ? AND id IN ?", conversationID.UUID(), rawIDs).
+		Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	msgIDs := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		msgIDs = append(msgIDs, row.ID)
+	}
+	mediaByMessage, err := r.listMessageMedia(ctx, msgIDs)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.ID.String()] = messageToDomain(row, mediaByMessage[row.ID])
+	}
+	return out, nil
 }
 
 // CountAllUnread 统计用户全部会话未读消息。
