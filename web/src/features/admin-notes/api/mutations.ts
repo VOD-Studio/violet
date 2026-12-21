@@ -5,7 +5,7 @@ import type {
 	NotePostDraftResult,
 	NoteSaveRequest,
 } from "@features/admin-notes/model/types";
-import { apiDelete, apiPost, apiPut } from "@shared/api/request";
+import { apiDelete, apiGet, apiPost, apiPut } from "@shared/api/request";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { adminNoteKeys } from "./keys";
 
@@ -106,6 +106,43 @@ export function useConvertNoteToPostDraft(id: string) {
 	return useMutation({
 		mutationFn: () => apiPost<NotePostDraftResult>(`/admin/notes/${id}/post-draft`),
 		onSuccess: (result) => {
+			queryClient.setQueryData(adminNoteKeys.postDraft(id), result.post);
+			if (result.created) {
+				queryClient.invalidateQueries({ queryKey: adminPostsRootKey });
+			}
+		},
+	});
+}
+
+/**
+ * 清单行内切换踩坑「已解决」：读出完整笔记再整组保存手记属性，正文与标签原样带回。
+ */
+export function useTogglePitfallResolved() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: async (id: string) => {
+			const note = await apiGet<AdminNote>(`/admin/notes/${id}`);
+			const pitfall = note.journal.pitfall;
+			if (note.journal.type !== "pitfall" || !pitfall) {
+				throw new Error("这条手记不是踩坑");
+			}
+			return apiPut<AdminNote>(`/admin/notes/${id}`, {
+				title: note.title,
+				content_md: note.content_md,
+				tags: note.tags,
+				journal: { ...note.journal, pitfall: { ...pitfall, resolved: !pitfall.resolved } },
+			});
+		},
+		onSuccess: (note) => invalidateNoteCaches(queryClient, note),
+	});
+}
+
+/** 清单行内把手记转成文章草稿；已转出过时服务端返回那篇文章。 */
+export function useConvertListedNoteToPostDraft() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (id: string) => apiPost<NotePostDraftResult>(`/admin/notes/${id}/post-draft`),
+		onSuccess: (result, id) => {
 			queryClient.setQueryData(adminNoteKeys.postDraft(id), result.post);
 			if (result.created) {
 				queryClient.invalidateQueries({ queryKey: adminPostsRootKey });

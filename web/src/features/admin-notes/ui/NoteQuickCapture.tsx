@@ -21,11 +21,27 @@ import { linkedCommitsHint } from "./NoteJournalFields";
 
 const NO_PROJECT = "none";
 
+/** 按类型换输入提示，进展不是手写类型，未分类沿用「做成了什么」的问法。 */
+const PLACEHOLDERS: Record<NoteType, string> = {
+	unclassified: "今天做成了什么",
+	pitfall: "现象、原因、怎么修",
+	idea: "想到什么",
+	excerpt: "摘一句，写上出处",
+};
+
 /**
  * 清单上方的快记卡：选类型、写正文、可关联公开项目，存草稿或直接记下（发布）。
  * 标题、标签与踩坑的现象、根因、修法留给完整编辑补。
  */
-export function NoteQuickCapture() {
+export function NoteQuickCapture({
+	todayCount,
+	onOpenFull,
+}: {
+	/** 今天已经记了几条；未读到时不显示。 */
+	todayCount?: number;
+	/** 打开完整编辑（新建）。 */
+	onOpenFull?: () => void;
+}) {
 	const [type, setType] = useState<NoteType>("unclassified");
 	const [body, setBody] = useState("");
 	const [projectId, setProjectId] = useState<string | null>(null);
@@ -70,26 +86,33 @@ export function NoteQuickCapture() {
 			aria-label="快记"
 			className="mb-4 rounded-xl border border-edge-hairline bg-card p-3 sm:p-4"
 		>
-			<ToggleGroup
-				type="single"
-				aria-label="快记类型"
-				value={type}
-				onValueChange={(next) => {
-					const picked = NOTE_TYPES.find((candidate) => candidate === next);
-					if (picked) setType(picked);
-				}}
-			>
-				{NOTE_TYPES.map((value) => (
-					<ToggleGroupItem key={value} value={value}>
-						{NOTE_TYPE_LABELS[value]}
-					</ToggleGroupItem>
-				))}
-			</ToggleGroup>
+			<div className="flex flex-wrap items-center gap-3">
+				<ToggleGroup
+					type="single"
+					aria-label="快记类型"
+					value={type}
+					onValueChange={(next) => {
+						const picked = NOTE_TYPES.find((candidate) => candidate === next);
+						if (picked) setType(picked);
+					}}
+				>
+					{NOTE_TYPES.map((value) => (
+						<ToggleGroupItem key={value} value={value}>
+							{NOTE_TYPE_LABELS[value]}
+						</ToggleGroupItem>
+					))}
+				</ToggleGroup>
+				{todayCount !== undefined ? (
+					<span className="ml-auto text-xs text-muted-foreground tabular-nums">
+						今天已经记了 {todayCount} 条
+					</span>
+				) : null}
+			</div>
 			<Textarea
 				aria-label="快记正文"
 				className="mt-3"
 				rows={3}
-				placeholder="记下今天的进展、踩到的坑或一个想法，支持 Markdown"
+				placeholder={PLACEHOLDERS[type]}
 				value={body}
 				onChange={(event) => setBody(event.target.value)}
 				onKeyDown={(event) => {
@@ -118,6 +141,11 @@ export function NoteQuickCapture() {
 				</Select>
 				<p className="min-w-0 flex-1 basis-48 text-xs text-muted-foreground">{hint}</p>
 				<div className="ml-auto flex gap-2">
+					{onOpenFull ? (
+						<Button size="sm" variant="ghost" onClick={onOpenFull}>
+							完整编辑
+						</Button>
+					) : null}
 					<Button
 						size="sm"
 						variant="outline"

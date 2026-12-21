@@ -1,12 +1,16 @@
 import { NOTE_TYPE_LABELS, NOTE_TYPES, type NoteType } from "@entities/note/model/types";
 import { useProjects } from "@entities/project/api/queries";
 import { PageShell } from "@features/admin-layout/ui/PageShell";
-import { useDeleteNote } from "@features/admin-notes/api/mutations";
+import {
+	useConvertListedNoteToPostDraft,
+	useDeleteNote,
+	useTogglePitfallResolved,
+} from "@features/admin-notes/api/mutations";
 import {
 	useAdminNoteCounts,
 	useAdminNotes as useAdminNotesQuery,
 } from "@features/admin-notes/api/queries";
-import type { AdminNoteSummary, NoteStatus } from "@features/admin-notes/model/types";
+import type { AdminNoteSummary } from "@features/admin-notes/model/types";
 import { NOTE_STATUS_LABELS } from "@features/admin-notes/model/types";
 import { usePagedQuery } from "@features/admin-shared/ui/data-table";
 import { useHasPermission } from "@features/auth/hooks/usePermissions";
@@ -17,24 +21,20 @@ import {
 	ConfirmDialog,
 	DataTable,
 	type DataTableColumn,
-	iconProps,
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+	SearchInput,
 	Tabs,
 	TabsContent,
 	TabsCount,
 	TabsList,
 	TabsTrigger,
-	Tooltip,
-	TooltipContent,
-	TooltipProvider,
-	TooltipTrigger,
 } from "@violet/ui";
 
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { CircleCheck, CircleDot, Ellipsis, FileText, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { NoteProgressList } from "./NoteProgressList";
@@ -43,14 +43,6 @@ import { NoteSheet } from "./NoteSheet";
 
 /** 类型筛选：四种手写类型之外，「仓库进展」是只读的自动汇总视图。 */
 type TypeFilter = "all" | NoteType | "progress";
-
-const STATUS_FILTER_OPTIONS: Array<{ value: string; label: string }> = [
-	{ value: "all", label: "全部状态" },
-	...Object.entries(NOTE_STATUS_LABELS).map(([value, label]) => ({
-		value,
-		label,
-	})),
-];
 
 /** 无标题时用摘要开头兜底，摘要也为空时退回 ID 前缀。 */
 function noteHeading(row: AdminNoteSummary): string {
@@ -63,10 +55,10 @@ function noteHeading(row: AdminNoteSummary): string {
  */
 export function NotesAdminListPage() {
 	const canManage = useHasPermission("note:manage");
-	const [status, setStatus] = useState("all");
+	const canCreatePost = useHasPermission("post:create");
+	const [keyword, setKeyword] = useState("");
 	const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
-	const statusFilter = status === "all" ? undefined : (status as NoteStatus);
-	const { data: counts } = useAdminNoteCounts(statusFilter);
+	const { data: counts } = useAdminNoteCounts();
 	const projects = useProjects();
 	const projectTitle = (id: string | null) =>
 		id ? (projects.data?.find((project) => project.id === id)?.title ?? "已关联项目") : null;
@@ -79,13 +71,32 @@ export function NotesAdminListPage() {
 	const { data, isLoading, error, refetch, pagination, setPage } = usePagedQuery(
 		useAdminNotesQuery,
 		{
-			status: statusFilter,
+			keyword: keyword || undefined,
 			type: typeFilter === "all" || typeFilter === "progress" ? undefined : typeFilter,
 		},
 		{ initialPageSize: 20 },
 	);
 
 	const deleteNote = useDeleteNote(deleting?.id ?? "");
+	const toggleResolved = useTogglePitfallResolved();
+	const convert = useConvertListedNoteToPostDraft();
+
+	const handleToggleResolved = (row: AdminNoteSummary) => {
+		const resolving = !row.journal.pitfall?.resolved;
+		toggleResolved.mutate(row.id, {
+			onSuccess: () => toast.success(resolving ? "已标为解决" : "已标为未解决"),
+			onError: (err) => toast.error(err.message || "保存失败"),
+		});
+	};
+	const handleConvert = (row: AdminNoteSummary) => {
+		convert.mutate(row.id, {
+			onSuccess: (result) =>
+				toast.success(
+					result.created ? "已转成文章草稿，在「文章」里继续写" : "这条手记早已转成文章",
+				),
+			onError: (err) => toast.error(err.message || "转换失败"),
+		});
+	};
 
 	const openCreate = () => {
 		setActiveNoteId(null);
@@ -203,150 +214,152 @@ export function NotesAdminListPage() {
 		},
 		{
 			key: "actions",
-			header: "操作",
+			header: <span className="sr-only">更多操作</span>,
 			sticky: "right",
-			cell: (row) => (
-				<div className="v-table__row-actions items-center gap-2">
-					<Tooltip>
-						<TooltipTrigger asChild>
-							<span>
-								<Button
-									iconOnly
-									size="sm"
-									variant="ghost"
-									onClick={() => openEdit(row.id)}
-									disabled={!canManage}
-									aria-label={`编辑笔记 ${row.title || row.excerpt.slice(0, 20) || row.id.slice(0, 8)}`}
+			width: "56px",
+			hideable: false,
+			stopClickPropagation: true,
+			cell: (row) => {
+				const label = row.title || row.excerpt.slice(0, 20) || row.id.slice(0, 8);
+				const pitfall = row.journal.type === "pitfall" ? row.journal.pitfall : null;
+				return (
+					<DropdownMenu>
+						<DropdownMenuTrigger asChild>
+							<Button
+								iconOnly
+								size="sm"
+								variant="ghost"
+								aria-label={`更多操作：${label}`}
+								title="更多操作"
+							>
+								<Ellipsis />
+							</Button>
+						</DropdownMenuTrigger>
+						<DropdownMenuContent align="end">
+							<DropdownMenuItem
+								onClick={() => openEdit(row.id)}
+								disabled={!canManage}
+							>
+								<Pencil />
+								编辑
+							</DropdownMenuItem>
+							{pitfall ? (
+								<DropdownMenuItem
+									onClick={() => handleToggleResolved(row)}
+									disabled={!canManage || toggleResolved.isPending}
 								>
-									<Pencil {...iconProps(14)} />
-								</Button>
-							</span>
-						</TooltipTrigger>
-						<TooltipContent>编辑</TooltipContent>
-					</Tooltip>
-					<Tooltip>
-						<TooltipTrigger asChild>
-							<span>
-								<Button
-									iconOnly
-									size="sm"
-									variant="ghost"
-									className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-									onClick={() => {
-										setDeleting(row);
-										setDeleteOpen(true);
-									}}
-									disabled={!canManage}
-									aria-label={`删除笔记 ${row.title || row.excerpt.slice(0, 20) || row.id.slice(0, 8)}`}
-								>
-									<Trash2 {...iconProps(14)} />
-								</Button>
-							</span>
-						</TooltipTrigger>
-						<TooltipContent>删除</TooltipContent>
-					</Tooltip>
-				</div>
-			),
+									{pitfall.resolved ? <CircleDot /> : <CircleCheck />}
+									{pitfall.resolved ? "标为未解决" : "标为已解决"}
+								</DropdownMenuItem>
+							) : null}
+							<DropdownMenuItem
+								onClick={() => handleConvert(row)}
+								disabled={!canCreatePost || convert.isPending}
+							>
+								<FileText />
+								转成文章
+							</DropdownMenuItem>
+							<DropdownMenuSeparator />
+							<DropdownMenuItem
+								variant="destructive"
+								onClick={() => {
+									setDeleting(row);
+									setDeleteOpen(true);
+								}}
+								disabled={!canManage}
+							>
+								<Trash2 />
+								删除
+							</DropdownMenuItem>
+						</DropdownMenuContent>
+					</DropdownMenu>
+				);
+			},
 		},
 	];
 
 	return (
-		<TooltipProvider>
-			<Tabs
-				value={typeFilter}
-				onValueChange={(value) => {
-					setTypeFilter(value as TypeFilter);
-					setPage(1);
-				}}
-				className="h-full min-w-0"
-			>
-				<PageShell
-					title="手记"
-					description="快记一条，或打开完整编辑补标题、标签与踩坑细节"
-					action={
-						canManage ? (
-							<Button size="sm" variant="outline" onClick={openCreate}>
-								<Plus className="size-4" />
-								新建笔记
-							</Button>
-						) : null
-					}
-					sticky={
-						<div className="flex flex-wrap items-center gap-3 pt-1">
-							<TabsList aria-label="类型筛选" className="min-w-0 border-b-0">
-								<TabsTrigger value="all">
-									全部
-									{counts ? <TabsCount>{counts.all}</TabsCount> : null}
+		<Tabs
+			value={typeFilter}
+			onValueChange={(value) => {
+				setTypeFilter(value as TypeFilter);
+				setPage(1);
+			}}
+			className="h-full min-w-0"
+		>
+			<PageShell
+				title="手记"
+				sticky={
+					<div className="flex flex-wrap items-center gap-3 pt-1">
+						<TabsList aria-label="类型筛选" className="min-w-0 border-b-0">
+							<TabsTrigger value="all">
+								全部
+								{counts ? <TabsCount>{counts.all}</TabsCount> : null}
+							</TabsTrigger>
+							{NOTE_TYPES.map((type) => (
+								<TabsTrigger key={type} value={type}>
+									{NOTE_TYPE_LABELS[type]}
+									{counts ? <TabsCount>{counts[type]}</TabsCount> : null}
 								</TabsTrigger>
-								{NOTE_TYPES.map((type) => (
-									<TabsTrigger key={type} value={type}>
-										{NOTE_TYPE_LABELS[type]}
-										{counts ? <TabsCount>{counts[type]}</TabsCount> : null}
-									</TabsTrigger>
-								))}
-								<TabsTrigger value="progress" title="仓库活动的自动汇总，只读">
-									仓库进展
-								</TabsTrigger>
-							</TabsList>
-							{typeFilter !== "progress" && (
-								<Select
-									value={status}
-									onValueChange={(value) => {
-										setStatus(value);
+							))}
+							<TabsTrigger value="progress" title="仓库活动的自动汇总，只读">
+								仓库进展
+							</TabsTrigger>
+						</TabsList>
+						{typeFilter !== "progress" && (
+							<div className="min-w-48 max-w-72 flex-1">
+								<SearchInput
+									controlSize="sm"
+									aria-label="搜索手记"
+									defaultValue={keyword}
+									placeholder="搜索手记"
+									onSearch={(value) => {
+										setKeyword(value.trim());
 										setPage(1);
 									}}
-								>
-									<SelectTrigger className="h-9 w-36" aria-label="状态筛选">
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent>
-										{STATUS_FILTER_OPTIONS.map((option) => (
-											<SelectItem key={option.value} value={option.value}>
-												{option.label}
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
-							)}
-						</div>
-					}
-				>
-					{canManage ? <NoteQuickCapture /> : null}
-					<TabsContent value={typeFilter} className="flex min-h-0 flex-1 flex-col">
-						{typeFilter === "progress" ? (
-							<NoteProgressList />
-						) : (
-							<DataTable<AdminNoteSummary>
-								data={data?.data ?? []}
-								columns={columns}
-								keyExtractor={(row) => row.id}
-								pagination={pagination}
-								loading={isLoading}
-								error={error}
-								onRetry={() => void refetch()}
-								storageKey="admin-notes"
-								caption="笔记管理列表"
-								emptyTitle="还没有笔记"
-								emptyDescription="在上方快记一条，或等 AI 会话沉淀进来"
-							/>
+								/>
+							</div>
 						)}
-					</TabsContent>
+					</div>
+				}
+			>
+				{canManage ? (
+					<NoteQuickCapture todayCount={counts?.today} onOpenFull={openCreate} />
+				) : null}
+				<TabsContent value={typeFilter} className="flex min-h-0 flex-1 flex-col">
+					{typeFilter === "progress" ? (
+						<NoteProgressList />
+					) : (
+						<DataTable<AdminNoteSummary>
+							data={data?.data ?? []}
+							columns={columns}
+							keyExtractor={(row) => row.id}
+							pagination={pagination}
+							loading={isLoading}
+							error={error}
+							onRetry={() => void refetch()}
+							storageKey="admin-notes"
+							caption="笔记管理列表"
+							emptyTitle="还没有笔记"
+							emptyDescription="在上方快记一条，或等 AI 会话沉淀进来"
+						/>
+					)}
+				</TabsContent>
 
-					{/* 新建与快速编辑侧滑抽屉 */}
-					<NoteSheet open={sheetOpen} onOpenChange={setSheetOpen} noteId={activeNoteId} />
+				{/* 新建与快速编辑侧滑抽屉 */}
+				<NoteSheet open={sheetOpen} onOpenChange={setSheetOpen} noteId={activeNoteId} />
 
-					{/* 列表行级直接删除二次确认 */}
-					<ConfirmDialog
-						open={deleteOpen}
-						onOpenChange={setDeleteOpen}
-						onConfirm={() => void handleConfirmDelete()}
-						title="删除笔记"
-						description={`确定要删除笔记「${deleting?.title || deleting?.id.slice(0, 8) || ""}」吗？此操作物理删除且不可恢复。`}
-						confirmLabel="删除"
-						loading={deleteNote.isPending}
-					/>
-				</PageShell>
-			</Tabs>
-		</TooltipProvider>
+				{/* 列表行级直接删除二次确认 */}
+				<ConfirmDialog
+					open={deleteOpen}
+					onOpenChange={setDeleteOpen}
+					onConfirm={() => void handleConfirmDelete()}
+					title="删除笔记"
+					description={`确定要删除笔记「${deleting?.title || deleting?.id.slice(0, 8) || ""}」吗？此操作物理删除且不可恢复。`}
+					confirmLabel="删除"
+					loading={deleteNote.isPending}
+				/>
+			</PageShell>
+		</Tabs>
 	);
 }

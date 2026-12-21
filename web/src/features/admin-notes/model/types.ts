@@ -44,10 +44,12 @@ export interface AdminNoteListQuery extends PageQuery {
 	status?: NoteStatus;
 	/** 手写类型；仓库进展不是手写类型，走公开时间线接口。 */
 	type?: NoteType;
+	/** 按标题或正文包含筛选。 */
+	keyword?: string;
 }
 
-/** 各手写类型数量，遵循状态筛选。 */
-export type AdminNoteTypeCounts = Record<"all" | NoteType, number>;
+/** 各手写类型数量，遵循状态筛选；today 是今天（站点时区）新记的条数。 */
+export type AdminNoteTypeCounts = Record<"all" | NoteType | "today", number>;
 
 /** 笔记保存请求体；content_html 由服务端渲染。 */
 export interface NoteSaveRequest {

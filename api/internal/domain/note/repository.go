@@ -2,6 +2,7 @@ package note
 
 import (
 	"context"
+	"time"
 
 	"violet-api/internal/domain/shared"
 )
@@ -24,6 +25,10 @@ type ListFilter struct {
 	Status string
 	// Type 只读该类型的手记；空串表示全部类型。
 	Type Type
+	// Keyword 按标题或正文包含该词筛选（不区分大小写）；空串表示不筛。计数不受它影响。
+	Keyword string
+	// TodayStart 站点时区今天零点；计数时据此统计今天新记的条数，零值时不统计。
+	TodayStart time.Time
 }
 
 // TypeCounts 管理列表按手写类型计数；遵循作者与状态筛选，不受类型筛选影响。
@@ -34,6 +39,8 @@ type TypeCounts struct {
 	Pitfall      int64 `json:"pitfall"`
 	Idea         int64 `json:"idea"`
 	Excerpt      int64 `json:"excerpt"`
+	// Today 今天（站点时区）新记的手写手记条数，不分类型。
+	Today int64 `json:"today"`
 }
 
 // Repository 笔记聚合持久化接口。

@@ -179,7 +179,7 @@ SSR 通过 `/auth/session` 只读探活，不续期、不写 Cookie。客户端�
 | 四季装饰与图层控制 | `features/seasonal-decor`，入口在 `theme-switcher` 与命令面板 |
 | 人设与聊天 Bot 后台 | `features/admin-ai`（`/admin/personas` 与 `/admin/chat-bots` 共用的人设档案、Bot 两个页签），接口复用 `persona-editor` 与 `admin-bots` |
 | 管理后台 | `features/admin-*`（含内容风控 `admin-moderation`），公共后台布局与表格在 `admin-layout` / `admin-shared` |
-| 后台手记 | `features/admin-notes`（`/admin/notes`）：上方快记卡存草稿或记下（发布），清单按手写类型计数筛选并展示摘要、踩坑是否解决与关联项目；仓库进展复用公开时间线接口，只读展示 |
+| 后台手记 | `features/admin-notes`（`/admin/notes`）：上方快记卡按类型换提示、显示今天已记条数，存草稿或记下（发布），「完整编辑」打开抽屉；清单按手写类型计数筛选、按标题或正文搜索，展示摘要、踩坑是否解决与关联项目，行尾菜单可编辑、标为已解决、转成文章、删除；仓库进展复用公开时间线接口，只读展示 |
 | 成员与权限 | `/admin/users` 与 `/admin/roles` 共用 `features/admin-users/ui/PeopleTabs` 下划线页签（带数量）；用户格列出登录方式（来自 `login_methods`），不展示没有数据来源的最近活跃，角色在行内改（`UserRoleCell`），行尾菜单含退出所有设备、禁用与注销（`UserRowMenu`）；角色页左边角色清单、右边按对象 × 动作勾选授权并分角色保存（`features/admin-roles/ui/RoleGrantEditor`），权限定义在 `/admin/permissions` |
 | 后台推文 | `features/admin-tweets`（`/admin/tweets`）按全部、我的、读者的（含 Bot）、已隐藏、含外站转发分组；外站转发分列本站转发者与 X 原作者，互动只算本站。作者可删自己的推文，删他人推文与下架共享原文需 `tweet:delete-any` |
 | 运行策略与代码执行 | `entities/runtime-policy`、`entities/code-runner`、`features/admin-settings` |

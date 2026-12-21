@@ -92,6 +92,10 @@ func (r *NoteRepository) FindPage(ctx context.Context, filter domainnote.ListFil
 	if filter.Type != "" {
 		query = query.Where("note_type = ?", filter.Type)
 	}
+	if keyword := strings.TrimSpace(filter.Keyword); keyword != "" {
+		like := "%" + likeEscaper.Replace(keyword) + "%"
+		query = query.Where("(LOWER(COALESCE(title, '')) LIKE LOWER(?) ESCAPE '\\' OR LOWER(content_md) LIKE LOWER(?) ESCAPE '\\')", like, like)
+	}
 	var rows []model.Note
 	total, err := countAndFind(query.Order("created_at DESC, id DESC").Preload("Tags"), q, &rows, "笔记")
 	if err != nil {
@@ -107,12 +111,20 @@ func (r *NoteRepository) FindPage(ctx context.Context, filter domainnote.ListFil
 // CountByType 一次聚合各手写类型数量。
 func (r *NoteRepository) CountByType(ctx context.Context, filter domainnote.ListFilter) (domainnote.TypeCounts, error) {
 	var counts domainnote.TypeCounts
+	today := "0 AS today"
+	var args []any
+	if !filter.TodayStart.IsZero() {
+		today = "COUNT(*) FILTER (WHERE created_at >= ?) AS today"
+		args = append(args, filter.TodayStart)
+	}
 	err := r.adminNotes(ctx, filter).Select(
-		"COUNT(*) AS \"all\", " +
-			"COUNT(*) FILTER (WHERE note_type = 'unclassified') AS unclassified, " +
-			"COUNT(*) FILTER (WHERE note_type = 'pitfall') AS pitfall, " +
-			"COUNT(*) FILTER (WHERE note_type = 'idea') AS idea, " +
-			"COUNT(*) FILTER (WHERE note_type = 'excerpt') AS excerpt",
+		"COUNT(*) AS \"all\", "+
+			"COUNT(*) FILTER (WHERE note_type = 'unclassified') AS unclassified, "+
+			"COUNT(*) FILTER (WHERE note_type = 'pitfall') AS pitfall, "+
+			"COUNT(*) FILTER (WHERE note_type = 'idea') AS idea, "+
+			"COUNT(*) FILTER (WHERE note_type = 'excerpt') AS excerpt, "+
+			today,
+		args...,
 	).Scan(&counts).Error
 	if err != nil {
 		return domainnote.TypeCounts{}, shared.Internal("统计笔记类型失败", err)
