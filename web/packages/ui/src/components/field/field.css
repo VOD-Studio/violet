@@ -72,6 +72,68 @@
 		font-weight: 400;
 	}
 
+	/* 标签旁的说明图标：与标签同一行，不进可访问名称 */
+	.v-field__tip {
+		display: inline-flex;
+		margin-inline-start: 0.25rem;
+		vertical-align: middle;
+	}
+
+	.v-field__tip-trigger {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		inline-size: 1.25rem;
+		block-size: 1.25rem;
+		padding: 0;
+		border: 0;
+		border-radius: 999px;
+		background: transparent;
+		color: var(--muted-foreground);
+		cursor: help;
+	}
+
+	.v-field__tip-trigger:hover,
+	.v-field__tip-trigger[data-state$="open"] {
+		background: var(--muted);
+		color: var(--foreground);
+	}
+
+	.v-field__tip-trigger:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: 1px;
+	}
+
+	/* 触屏把点按区域放大到 32px，图标不变 */
+	@media (pointer: coarse) {
+		.v-field__tip-trigger {
+			position: relative;
+		}
+
+		.v-field__tip-trigger::after {
+			content: "";
+			position: absolute;
+			inset: -6px;
+		}
+	}
+
+	/* 读屏用的隐藏副本 */
+	.v-field__tip-text {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	.v-field__tip-bubble {
+		max-inline-size: 20rem;
+		font-weight: 400;
+		line-height: 1.6;
+		white-space: normal;
+	}
+
 	.v-field__label-end {
 		display: inline-flex;
 		margin-inline-start: 0.25rem;
@@ -152,7 +214,10 @@
 	@container (min-width: 36rem) {
 		.v-field--horizontal > .v-field__layout {
 			display: grid;
-			grid-template-columns: var(--v-field-label-width, 160px) minmax(0, 420px);
+			grid-template-columns: var(--v-field-label-width, 160px) minmax(
+					0,
+					var(--v-field-control-width, 420px)
+				);
 			gap: 20px 24px;
 			align-items: start;
 		}

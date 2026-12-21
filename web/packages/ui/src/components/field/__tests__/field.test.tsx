@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { createRef } from "react";
 import { describe, expect, it } from "vitest";
 import { Checkbox } from "../../checkbox";
@@ -39,6 +39,23 @@ describe("Field 标签", () => {
 		);
 		expect(screen.getByRole("textbox", { name: "并发数" })).toBeDefined();
 		expect(screen.getByRole("button", { name: "说明" }).closest("label")).toBeNull();
+	});
+
+	it("tip 收进标签旁的说明图标，点一下才显示，控件的描述仍读得到", async () => {
+		render(
+			<Field label="站点名称" tip="标签页标题里用它" orientation="horizontal">
+				<Input />
+			</Field>,
+		);
+		const input = screen.getByRole("textbox", { name: "站点名称" });
+		const trigger = screen.getByRole("button", { name: "站点名称的说明" });
+		expect(trigger.closest("label")).toBeNull();
+		const hidden = document.getElementById(trigger.getAttribute("aria-describedby") ?? "");
+		expect(hidden?.textContent).toBe("标签页标题里用它");
+		expect((input.getAttribute("aria-describedby") ?? "").split(" ")).toContain(hidden?.id);
+		expect(screen.queryByRole("tooltip")).toBeNull();
+		fireEvent.click(trigger);
+		expect((await screen.findByRole("tooltip")).textContent).toContain("标签页标题里用它");
 	});
 
 	it("description 写在标签下，控件的描述先读它再读消息行", () => {

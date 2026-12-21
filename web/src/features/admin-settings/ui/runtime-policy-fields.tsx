@@ -31,29 +31,20 @@ function displayValue(value: unknown) {
 	return value === undefined ? "—" : String(value);
 }
 
-const SOURCE_LABELS: Record<string, string> = {
-	override: "站点覆盖",
-	deployment: "部署默认",
-	application: "应用默认",
-};
-
 /**
- * 运行参数的一行：标签下写这一项管什么；控件下只在需要时说话——
- * 实例实际在用的值和保存值不同，或这一项还在用部署 / 应用默认值。校验出错时同一位置让位给错误。
+ * 运行参数的一行：这一项管什么收进标签旁的提示图标；控件下只在实例实际在用的值和保存值不同时说话。
+ * 校验出错时同一位置让位给错误。
  */
 export function PolicyField({ name, label, help, children }: PolicyFieldProps) {
 	const id = useId();
 	const state = useContext(RuntimeFieldContext);
 	const error = state.error(name);
-	const source = state.sources[name];
 	const saved = state.saved[name];
 	const effective = state.effective[name];
 	const differs = JSON.stringify(saved) !== JSON.stringify(effective);
 	const hint = differs
 		? `这台实例还在用 ${displayValue(effective)}，保存值是 ${displayValue(saved)}`
-		: source && source !== "override"
-			? `用的是${SOURCE_LABELS[source] ?? source}`
-			: undefined;
+		: undefined;
 	return (
 		<Field label={label} htmlFor={id} description={help} error={error} hint={hint}>
 			{children(id, state)}
@@ -118,6 +109,7 @@ export function PolicyNumber({
 					max={max === undefined ? undefined : Math.floor(max / scale)}
 					step={step}
 					trailing={unit}
+					classNames={{ control: "max-w-50" }}
 					required
 					value={shown}
 					disabled={state.disabled}

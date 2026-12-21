@@ -139,7 +139,7 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
 					})}
 				</div>
 			</nav>
-			<div className="flex min-w-0 flex-1 flex-col [--v-field-label-width:13.75rem] md:min-h-0">
+			<div className="flex min-w-0 flex-1 flex-col [--v-field-control-width:35rem] [--v-field-label-width:13.75rem] md:min-h-0">
 				{children}
 			</div>
 		</div>

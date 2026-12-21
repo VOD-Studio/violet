@@ -18,26 +18,27 @@ import {
 } from "react";
 import { toast } from "sonner";
 
-/** 设置页表单项的属性：标签与说明在左列，控件在右列。 */
+/** 设置页表单项的属性：标签在左列，说明收进标签旁的提示图标，控件在右列。 */
 export type SettingsFieldProps = Pick<
 	ComponentProps<typeof UiField>,
 	"children" | "label" | "description" | "hint" | "error" | "labelEnd" | "htmlFor"
 >;
 
 /**
- * 设置页的一行：左列是标签和一句说明，右列是控件，随输入变化的提示与错误在控件下面。
+ * 设置页的一行：左列是标签，`description` 收进标签旁的提示图标（悬停、聚焦或点一下显示），
+ * 右列是控件，随输入变化的提示与错误在控件下面。页面上只留名称和控件，字段多也不铺满说明文字。
  *
  * 容器窄于 36rem（手机、分栏里的窄格）时由 @violet/ui 回到纵向。
  * `children` 是单个控件元素时由表单项自动接线 id 与 aria-*。
  */
-export function Field(props: SettingsFieldProps) {
-	return <UiField {...props} orientation="horizontal" />;
+export function Field({ description, ...props }: SettingsFieldProps) {
+	return <UiField {...props} tip={description} orientation="horizontal" />;
 }
 
 /** 开关行的属性。 */
 export interface SwitchFieldProps {
 	label: string;
-	/** 标签下的一句说明 */
+	/** 这一项管什么，收进标签旁的提示图标 */
 	description?: string;
 	checked: boolean;
 	onCheckedChange: (v: boolean) => void;
@@ -130,7 +131,7 @@ export function SettingsSection({
 export interface CredentialFieldProps {
 	label: string;
 	configured: boolean;
-	/** 标签下的一句说明 */
+	/** 这一项管什么，收进标签旁的提示图标 */
 	description?: string;
 	/** 新值输入框（type="password"），由页面注册到表单 */
 	input: ReactElement<ComponentProps<"input">>;

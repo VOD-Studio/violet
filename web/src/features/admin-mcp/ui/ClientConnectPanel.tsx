@@ -92,6 +92,7 @@ export function ClientConnectPanel({
 					aria-label="包含的 server"
 					value={available.filter((s) => enabled.has(s.key)).map((s) => s.key)}
 					onValueChange={(keys) => setEnabled(new Set(keys))}
+					variant="bare"
 					className="flex-wrap"
 				>
 					{available.map((s) => (

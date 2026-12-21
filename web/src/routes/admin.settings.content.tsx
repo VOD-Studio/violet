@@ -58,6 +58,7 @@ function ContentSettingsPage() {
 					<NumberInput
 						min={1}
 						trailing="篇"
+						classNames={{ control: "max-w-50" }}
 						{...register("posts_per_page", { valueAsNumber: true })}
 					/>
 				</Field>
@@ -83,6 +84,7 @@ function ContentSettingsPage() {
 				>
 					<NumberInput
 						trailing="天"
+						classNames={{ control: "max-w-50" }}
 						min={HOME_FOOTPRINT_AGGREGATION_MIN_DAYS}
 						max={HOME_FOOTPRINT_AGGREGATION_MAX_DAYS}
 						{...register("home_footprint_aggregation_days", {
@@ -136,6 +138,7 @@ function ContentSettingsPage() {
 					<NumberInput
 						min={0}
 						trailing="个"
+						classNames={{ control: "max-w-50" }}
 						{...register("custom_emoji_max_per_user", {
 							valueAsNumber: true,
 							min: { value: 0, message: "不能为负数" },
