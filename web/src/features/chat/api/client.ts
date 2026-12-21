@@ -28,8 +28,8 @@ export const fetchChatContacts = (query = "", cursor?: string, limit = 50, signa
 		signal,
 	});
 
-export const fetchChatConversation = (id: string) =>
-	apiGet<ChatConversation>(`/chat/conversations/${id}`);
+export const fetchChatConversation = (id: string, signal?: AbortSignal) =>
+	apiGet<ChatConversation>(`/chat/conversations/${id}`, { signal });
 
 export const fetchChatMembers = (id: string) =>
 	apiGet<ChatMember[]>(`/chat/conversations/${id}/members`);
@@ -55,7 +55,8 @@ export const fetchChatMessageReaders = (conversationID: string, messageID: strin
 export const fetchChatUser = (username: string) =>
 	apiGet<ChatUser>(`/chat/users/${encodeURIComponent(username)}`);
 
-export const fetchChatUnreadCount = () => apiGet<ChatUnreadCount>("/chat/unread-count");
+export const fetchChatUnreadCount = (signal?: AbortSignal) =>
+	apiGet<ChatUnreadCount>("/chat/unread-count", { signal });
 
 export const createChatConversation = (input: CreateConversationInput) =>
 	apiPost<ChatConversation>("/chat/conversations", input);

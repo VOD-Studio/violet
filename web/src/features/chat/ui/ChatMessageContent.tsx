@@ -22,8 +22,7 @@ import { tierSizeClass } from "@shared/ui/emoji-text";
 import { Link } from "@tanstack/react-router";
 import { CodeBlock, InlineCode } from "@violet/ui";
 import { cn } from "cn";
-import type { ComponentProps, ReactElement, ReactNode } from "react";
-import { useMemo } from "react";
+import { type ComponentProps, memo, type ReactElement, type ReactNode, useMemo } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
@@ -237,7 +236,7 @@ export interface ChatMessageContentProps {
 	separateLinkCards?: ReturnType<typeof parseChatLinks>;
 }
 
-export function ChatMessageContent({
+export const ChatMessageContent = memo(function ChatMessageContent({
 	content,
 	emote,
 	mentions,
@@ -328,4 +327,4 @@ export function ChatMessageContent({
 			{!separateLinkCards && <ChatLinkCards links={links} inBubble={!linkOnly} />}
 		</div>
 	);
-}
+});

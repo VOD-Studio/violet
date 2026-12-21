@@ -63,7 +63,7 @@ import { chatKeys } from "./keys";
 export const useChatConversations = (enabled = true) =>
 	useQuery({
 		queryKey: chatKeys.conversations(),
-		queryFn: () => fetchChatConversations(),
+		queryFn: ({ signal }) => fetchChatConversations(undefined, 20, signal),
 		enabled,
 	});
 
@@ -80,7 +80,7 @@ export const useChatContacts = (query: string, enabled = true) =>
 export const useChatConversation = (id: string | null) =>
 	useQuery({
 		queryKey: id ? chatKeys.conversation(id) : chatKeys.root,
-		queryFn: () => fetchChatConversation(id as string),
+		queryFn: ({ signal }) => fetchChatConversation(id as string, signal),
 		enabled: Boolean(id),
 	});
 
@@ -129,7 +129,7 @@ export const useChatMessageReaders = (conversationID: string, messageID: string,
 export const useChatUnreadCount = (enabled = true) =>
 	useQuery({
 		queryKey: chatKeys.unreadCount(),
-		queryFn: fetchChatUnreadCount,
+		queryFn: ({ signal }) => fetchChatUnreadCount(signal),
 		refetchInterval: 60_000,
 		enabled,
 	});
@@ -332,18 +332,31 @@ export const useRemoveChatMessageReaction = (conversationID: string, messageID: 
 	});
 };
 
+const latestMarkReadSeq = new Map<string, number>();
+
 export const useMarkChatRead = () => {
 	const qc = useQueryClient();
 	return useMutation({
-		mutationFn: ({ id, messageId }: { id: string; messageId?: string }) =>
-			markChatRead(id, messageId),
-		onSuccess: async (data, variables) => {
+		mutationFn: async ({ id, messageId }: { id: string; messageId?: string }) => {
+			const seq = (latestMarkReadSeq.get(id) ?? 0) + 1;
+			latestMarkReadSeq.set(id, seq);
+			const result = await markChatRead(id, messageId);
+			return { result, seq };
+		},
+		onSuccess: async ({ result: data, seq }, variables) => {
+			// 忽略晚到的旧已读响应，防止把更晚提交的 unread_count=0 覆盖回大于 0。
+			if (latestMarkReadSeq.get(variables.id) !== seq) {
+				return;
+			}
 			// 先取消已读提交前在途的旧列表/未读查询，避免 SSE 触发的旧响应晚于 POST /read 回写未读数。
 			await Promise.all([
 				qc.cancelQueries({ queryKey: chatKeys.conversation(variables.id) }),
 				qc.cancelQueries({ queryKey: chatKeys.conversations() }),
 				qc.cancelQueries({ queryKey: chatKeys.unreadCount() }),
 			]);
+			if (latestMarkReadSeq.get(variables.id) !== seq) {
+				return;
+			}
 			if (typeof data?.unread_count === "number") {
 				const nextUnread = data.unread_count;
 				let previousUnread: number | undefined;

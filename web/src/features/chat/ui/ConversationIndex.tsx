@@ -16,7 +16,7 @@ import {
 
 import { cn } from "cn";
 import { Hash, MessageCircle, Plus, Search, UsersRound } from "lucide-react";
-import { type ReactNode, useDeferredValue, useState } from "react";
+import { memo, type ReactNode, useDeferredValue, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useChatContacts, useCreateChatConversation } from "../api/queries";
 import {
@@ -72,8 +72,12 @@ export function ConversationIndex({
 	onPreviewChannel,
 }: ConversationIndexProps) {
 	const [filter, setFilter] = useState<"all" | "channel" | "room" | "direct">("all");
-	const filteredConversations = conversations.filter(
-		(conversation) => filter === "all" || conversation.kind === filter,
+	const filteredConversations = useMemo(
+		() =>
+			conversations.filter(
+				(conversation) => filter === "all" || conversation.kind === filter,
+			),
+		[conversations, filter],
 	);
 	const deferredSearch = useDeferredValue(search.trim());
 	const contactsEnabled = Boolean(deferredSearch);
@@ -170,7 +174,7 @@ export function ConversationIndex({
 									conversation={conversation}
 									currentUserID={currentUserID}
 									key={conversation.id}
-									onClick={() => onSelect(conversation.id)}
+									onSelect={onSelect}
 								/>
 							))}
 						</div>
@@ -246,7 +250,7 @@ function SearchResults({
 										conversation={conversation}
 										currentUserID={currentUserID}
 										key={conversation.id}
-										onClick={() => onSelect(conversation.id)}
+										onSelect={onSelect}
 									/>
 								))}
 							</div>
@@ -324,15 +328,18 @@ export interface ConversationRowProps {
 	currentUserID: string;
 	/** 是否为当前选中项。 */
 	active: boolean;
-	/** 选择会话。 */
-	onClick: () => void;
+	/** 选择会话（直接点击回调）。 */
+	onClick?: () => void;
+	/** 按会话 ID 选择（引用稳定，便于 React.memo 命中）。 */
+	onSelect?: (id: string) => void;
 }
 
-export function ConversationRow({
+export const ConversationRow = memo(function ConversationRow({
 	conversation,
 	currentUserID,
 	active,
 	onClick,
+	onSelect,
 }: ConversationRowProps) {
 	const avatarUser = conversationTargetUser(conversation, currentUserID);
 	const lastTime = conversation.last_message?.created_at ?? conversation.updated_at;
@@ -350,7 +357,10 @@ export function ConversationRow({
 						? "font-medium text-foreground"
 						: "text-foreground/90 hover:text-foreground",
 				)}
-				onClick={onClick}
+				onClick={() => {
+					onClick?.();
+					onSelect?.(conversation.id);
+				}}
 				type="button"
 			>
 				<div className="shrink-0">
@@ -404,7 +414,7 @@ export function ConversationRow({
 			</button>
 		</ListHighlightItem>
 	);
-}
+});
 
 export function ConversationSkeleton() {
 	return (

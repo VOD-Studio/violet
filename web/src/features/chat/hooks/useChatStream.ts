@@ -59,7 +59,19 @@ export const useChatStream = () => {
 		const stream = new EventSource(chatEventStreamURL);
 		stream.onopen = () => {
 			useChatPresenceStore.getState().reset();
-			queryClient.invalidateQueries({ queryKey: chatKeys.root });
+			// 重连仅刷新会话、未读与消息等实时数据，避免把外观、设置、推送配置等长缓存一并清掉。
+			queryClient.invalidateQueries({ queryKey: chatKeys.conversations() });
+			queryClient.invalidateQueries({ queryKey: chatKeys.unreadCount() });
+			queryClient.invalidateQueries({
+				predicate: (query) => {
+					const key = query.queryKey;
+					return (
+						Array.isArray(key) &&
+						key[0] === "chat" &&
+						(key[1] === "conversation" || key[1] === "messages" || key[1] === "members")
+					);
+				},
+			});
 		};
 		stream.addEventListener("chat", (event) => {
 			try {
@@ -97,6 +109,16 @@ export const useChatStream = () => {
 						});
 						queryClient.invalidateQueries({
 							queryKey: chatKeys.readers(conversationID),
+						});
+					}
+					return;
+				}
+				if (payload.type === "message.reaction.updated") {
+					// 表情回应仅影响对应会话内的消息，不改变会话排序或未读角标。
+					const conversationID = payload.data.conversation_id;
+					if (typeof conversationID === "string") {
+						queryClient.invalidateQueries({
+							queryKey: chatKeys.messages(conversationID),
 						});
 					}
 					return;
