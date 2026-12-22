@@ -18,6 +18,7 @@ import {
 } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { toast } from "sonner";
+import { useChatAlertStore } from "../model/chat-alert-store";
 import {
 	type ChatSendRequest,
 	enqueueChatMessage,
@@ -60,12 +61,23 @@ import {
 } from "./client";
 import { chatKeys } from "./keys";
 
-export const useChatConversations = (enabled = true) =>
-	useQuery({
+/** 实时 SSE 直接把新消息写入缓存，30 秒内切换会话无需重复回查全页。 */
+const CHAT_LIVE_STALE_TIME = 30_000;
+
+export const useChatConversations = (enabled = true) => {
+	const query = useQuery({
 		queryKey: chatKeys.conversations(),
 		queryFn: ({ signal }) => fetchChatConversations(undefined, 20, signal),
+		staleTime: CHAT_LIVE_STALE_TIME,
 		enabled,
 	});
+	useEffect(() => {
+		if (!query.data) return;
+		const hasMention = query.data.data.some((item) => (item.unread_mention_count ?? 0) > 0);
+		useChatAlertStore.getState().setHasUnreadMention(hasMention);
+	}, [query.data]);
+	return query;
+};
 
 export const useChatContacts = (query: string, enabled = true) =>
 	useInfiniteQuery({
@@ -74,13 +86,14 @@ export const useChatContacts = (query: string, enabled = true) =>
 		initialPageParam: "",
 		getNextPageParam: (lastPage) => lastPage.pagination.next_cursor ?? undefined,
 		enabled,
-		staleTime: 30_000,
+		staleTime: CHAT_LIVE_STALE_TIME,
 	});
 
 export const useChatConversation = (id: string | null) =>
 	useQuery({
 		queryKey: id ? chatKeys.conversation(id) : chatKeys.root,
 		queryFn: ({ signal }) => fetchChatConversation(id as string, signal),
+		staleTime: CHAT_LIVE_STALE_TIME,
 		enabled: Boolean(id),
 	});
 
@@ -88,6 +101,7 @@ export const useChatMembers = (id: string | null) =>
 	useQuery({
 		queryKey: id ? chatKeys.members(id) : chatKeys.root,
 		queryFn: () => fetchChatMembers(id as string),
+		staleTime: CHAT_LIVE_STALE_TIME,
 		enabled: Boolean(id),
 	});
 
@@ -95,8 +109,8 @@ export const useBotCommands = (id: string, menuOpen = false) =>
 	useQuery({
 		queryKey: chatKeys.botCommands(id),
 		queryFn: () => fetchBotCommands(id),
-		staleTime: 30_000,
-		refetchInterval: menuOpen ? 30_000 : false,
+		staleTime: CHAT_LIVE_STALE_TIME,
+		refetchInterval: menuOpen ? CHAT_LIVE_STALE_TIME : false,
 		retry: false,
 	});
 
@@ -107,6 +121,7 @@ export const useChatMessages = (id: string | null) => {
 			fetchChatMessages(id as string, pageParam || undefined, 50, signal),
 		initialPageParam: "",
 		getNextPageParam: (lastPage) => lastPage.pagination.next_cursor ?? undefined,
+		staleTime: CHAT_LIVE_STALE_TIME,
 		enabled: Boolean(id),
 	});
 	useEffect(() => {
@@ -114,6 +129,22 @@ export const useChatMessages = (id: string | null) => {
 	}, [query.data]);
 	return query;
 };
+
+/** 悬停、聚焦或按下会话项时预取消息与成员，切换会话时零等待渲染。 */
+export function prefetchChatConversation(qc: QueryClient, id: string) {
+	void qc.prefetchInfiniteQuery({
+		queryKey: chatKeys.messages(id),
+		queryFn: ({ pageParam, signal }) =>
+			fetchChatMessages(id, pageParam || undefined, 50, signal),
+		initialPageParam: "",
+		staleTime: CHAT_LIVE_STALE_TIME,
+	});
+	void qc.prefetchQuery({
+		queryKey: chatKeys.members(id),
+		queryFn: () => fetchChatMembers(id),
+		staleTime: CHAT_LIVE_STALE_TIME,
+	});
+}
 /**
  * 消息已读成员名单（仅发送者可用）。
  *
@@ -365,9 +396,15 @@ export const useMarkChatRead = () => {
 					(current) => {
 						if (!current) return current;
 						previousUnread = current.unread_count;
-						return current.unread_count === nextUnread
+						const nextMention = nextUnread === 0 ? 0 : current.unread_mention_count;
+						return current.unread_count === nextUnread &&
+							current.unread_mention_count === nextMention
 							? current
-							: { ...current, unread_count: nextUnread };
+							: {
+									...current,
+									unread_count: nextUnread,
+									...(nextUnread === 0 ? { unread_mention_count: 0 } : {}),
+								};
 					},
 				);
 				qc.setQueryData<PagedResponse<ChatConversation>>(
@@ -378,9 +415,19 @@ export const useMarkChatRead = () => {
 						const nextData = current.data.map((item) => {
 							if (item.id !== variables.id) return item;
 							if (previousUnread === undefined) previousUnread = item.unread_count;
-							if (item.unread_count === nextUnread) return item;
+							const nextMention = nextUnread === 0 ? 0 : item.unread_mention_count;
+							if (
+								item.unread_count === nextUnread &&
+								item.unread_mention_count === nextMention
+							) {
+								return item;
+							}
 							changed = true;
-							return { ...item, unread_count: nextUnread };
+							return {
+								...item,
+								unread_count: nextUnread,
+								...(nextUnread === 0 ? { unread_mention_count: 0 } : {}),
+							};
 						});
 						return changed ? { ...current, data: nextData } : current;
 					},

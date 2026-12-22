@@ -176,6 +176,8 @@ export interface ChatConversation {
 	members?: ChatMember[];
 	last_message?: ChatMessage;
 	unread_count: number;
+	/** 未读消息中提及当前用户（含 @所有人）的条数。 */
+	unread_mention_count?: number;
 	/** 频道简介；其它形态省略。 */
 	description?: string;
 	/** 频道归档时间；归档后只读。 */
@@ -230,6 +232,8 @@ export interface ChatEvent {
 	data: Record<string, unknown>;
 	/** 新消息正文中自定义表情的解析结果；关系按当前事件接收者计算。 */
 	custom_emote?: Record<string, CommentEmoteRef>;
+	/** message.created 附带的完整消息快照，供前端直接合入缓存。 */
+	message?: ChatMessage;
 }
 
 /** 当前用户的聊天设置。 */

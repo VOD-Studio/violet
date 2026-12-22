@@ -1,3 +1,4 @@
+import { authKeys } from "@features/auth/api/keys";
 import { useSessionStore } from "@shared/api/session";
 import type { PagedResponse } from "@shared/api/types";
 import {
@@ -364,4 +365,84 @@ it("刚发生的新消息记入轻提示候选；重连补发的旧消息不记"
 		senderID: "bot",
 	});
 	useChatAlertStore.getState().clear();
+});
+
+it("message.created 附带消息快照时零延迟直插缓存、更新未读与提及数，不触发整页失效", () => {
+	const listeners = new Map<string, (event: MessageEvent) => void>();
+	vi.stubGlobal(
+		"EventSource",
+		class {
+			readyState = 1;
+			addEventListener(name: string, callback: (event: MessageEvent) => void) {
+				listeners.set(name, callback);
+			}
+			close() {}
+		},
+	);
+	useSessionStore.setState({ sessionActive: true });
+	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	client.setQueryData(authKeys.me(), { id: "u_me" });
+	const existingConv: ChatConversation = {
+		id: "c1",
+		kind: "room",
+		title: "永无止境",
+		owner: message.sender,
+		last_message: message,
+		unread_count: 1,
+		unread_mention_count: 0,
+		created_at: message.created_at,
+		updated_at: message.created_at,
+	};
+	client.setQueryData(chatKeys.messages("c1"), cacheWith("旧消息"));
+	client.setQueryData(chatKeys.conversations(), {
+		data: [existingConv],
+		pagination: { limit: 20 },
+	});
+	client.setQueryData(chatKeys.unreadCount(), { unread_count: 1 });
+
+	const invalidate = vi.spyOn(client, "invalidateQueries");
+	const wrapper = ({ children }: { children: ReactNode }) => (
+		<QueryClientProvider client={client}>{children}</QueryClientProvider>
+	);
+	renderHook(useChatStream, { wrapper });
+
+	const incoming: ChatMessage = {
+		...message,
+		id: "m_new",
+		content: "@(me:u_me) 实时直达",
+		created_at: "2026-12-22T12:30:00Z",
+	};
+	act(() => {
+		listeners.get("chat")?.(
+			new MessageEvent("chat", {
+				data: JSON.stringify({
+					id: "42",
+					type: "message.created",
+					occurred_at: new Date().toISOString(),
+					data: {
+						conversation_id: "c1",
+						message_id: "m_new",
+						sender_id: "bot",
+						mentions: ["u_me"],
+					},
+					message: incoming,
+				}),
+			}),
+		);
+	});
+
+	expect(invalidate).not.toHaveBeenCalled();
+	expect(client.getQueryData<MessagesCache>(chatKeys.messages("c1"))?.pages[0].data[0].id).toBe(
+		"m_new",
+	);
+	const list = client.getQueryData<PagedResponse<ChatConversation>>(chatKeys.conversations());
+	expect(list?.data[0].last_message?.id).toBe("m_new");
+	expect(list?.data[0].unread_count).toBe(2);
+	expect(list?.data[0].unread_mention_count).toBe(1);
+	expect(client.getQueryData<{ unread_count: number }>(chatKeys.unreadCount())).toEqual({
+		unread_count: 2,
+	});
+	expect(useChatAlertStore.getState().hasUnreadMention).toBe(true);
+	useChatAlertStore.getState().clear();
+	useChatAlertStore.getState().setHasUnreadMention(false);
 });

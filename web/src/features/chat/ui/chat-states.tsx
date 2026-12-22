@@ -2,7 +2,7 @@
  * 空态与骨架屏：无选中会话、会话列表空、消息空与加载占位。
  */
 
-import { Button, iconProps } from "@violet/ui";
+import { Button, iconProps, Spinner } from "@violet/ui";
 
 import { cn } from "cn";
 import { MessageCircle, Plus } from "lucide-react";
@@ -65,15 +65,29 @@ export function ConversationSkeleton() {
 }
 
 export function MessageSkeleton() {
+	const widths = ["w-44", "w-56", "w-36", "w-64", "w-48"];
 	return (
-		<div className="space-y-5">
-			{Array.from({ length: 4 }, (_, index) => (
+		<div role="status" aria-label="正在加载消息" className="space-y-4 py-2">
+			<div className="flex justify-center">
+				<span className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-card/90 px-3 py-1 text-xs text-muted-foreground shadow-xs">
+					<Spinner size={16} aria-hidden="true" />
+					正在加载消息…
+				</span>
+			</div>
+			{widths.map((width, index) => (
 				<div
-					className={cn("flex gap-3", index % 2 === 1 && "flex-row-reverse")}
-					key={index}
+					className={cn("flex items-end gap-2.5", index % 2 === 1 && "flex-row-reverse")}
+					key={width}
 				>
-					<div className="size-8 animate-pulse rounded-full bg-secondary/80" />
-					<div className="h-12 w-1/2 animate-pulse rounded-2xl bg-secondary/60" />
+					{index % 2 === 0 && (
+						<div className="size-9 shrink-0 animate-pulse rounded-full border border-border/40 bg-card/90" />
+					)}
+					<div
+						className={cn(
+							"h-11 animate-pulse rounded-2xl border border-border/50 bg-card/90 shadow-xs",
+							width,
+						)}
+					/>
 				</div>
 			))}
 		</div>

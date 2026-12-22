@@ -1,11 +1,16 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { useChatUnreadTitle } from "../use-chat-unread-title";
 
 afterEach(() => {
 	cleanup();
 	document.title = "";
+	vi.useRealTimers();
+	Object.defineProperty(document, "visibilityState", {
+		configurable: true,
+		value: "visible",
+	});
 });
 
 it("未读数变化时更新标题，清零后恢复，重复挂载不叠加前缀", () => {
@@ -43,4 +48,40 @@ it("路由替换标题节点或文本时保留未读提示，卸载恢复最新�
 	await waitFor(() => expect(document.title).toBe("(1 条未读) 关于"));
 	unmount();
 	expect(document.title).toBe("关于");
+});
+
+it("标签页切到后台且有未读时交替闪烁提示（被提及显示「有人@你」），切回前台停止闪烁", () => {
+	vi.useFakeTimers();
+	document.title = "Violet";
+	Object.defineProperty(document, "visibilityState", {
+		configurable: true,
+		value: "hidden",
+	});
+	const { rerender, unmount } = renderHook(
+		({ count, mention }) => useChatUnreadTitle(count, mention),
+		{ initialProps: { count: 2, mention: false } },
+	);
+	expect(document.title).toBe("(2 条未读) Violet");
+	act(() => vi.advanceTimersByTime(1000));
+	expect(document.title).toBe("【新消息】Violet");
+	act(() => vi.advanceTimersByTime(1000));
+	expect(document.title).toBe("(2 条未读) Violet");
+
+	rerender({ count: 2, mention: true });
+	act(() => vi.advanceTimersByTime(1000));
+	expect(document.title).toBe("【有人@你】Violet");
+
+	Object.defineProperty(document, "visibilityState", {
+		configurable: true,
+		value: "visible",
+	});
+	act(() => {
+		document.dispatchEvent(new Event("visibilitychange"));
+	});
+	expect(document.title).toBe("(2 条未读) Violet");
+	act(() => vi.advanceTimersByTime(3000));
+	expect(document.title).toBe("(2 条未读) Violet");
+
+	unmount();
+	expect(document.title).toBe("Violet");
 });

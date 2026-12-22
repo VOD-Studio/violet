@@ -5,25 +5,38 @@ import { ChatAvatar } from "./ChatAvatar";
 
 type TimelineUnit =
 	| { kind: "date"; date: string; id: string }
+	| { kind: "unread-divider"; id: string }
 	| { kind: "system"; message: ChatMessage }
 	| { kind: "group"; messages: ChatMessage[] };
+
 interface ConversationTimelineProps {
 	messages: ChatMessage[];
 	currentUserID: string;
+	/** 在该消息 ID 之后插入「以下为新消息」分隔线；"__start__" 表示插在首条消息之前。 */
+	unreadDividerAfterID?: string | null;
 	renderMessage: (message: ChatMessage, first: boolean, last: boolean) => ReactNode;
 }
 
-/** 日期和系统事件打断连续消息；只在接收侧保留一枚组头像。 */
+/** 日期、未读分隔线和系统事件打断连续消息；只在接收侧保留一枚组头像。 */
 export function ConversationTimeline({
 	messages,
 	currentUserID,
+	unreadDividerAfterID = null,
 	renderMessage,
 }: ConversationTimelineProps) {
 	const units = useMemo(() => {
 		const result: TimelineUnit[] = [];
 		let day = "";
 		let group: Extract<TimelineUnit, { kind: "group" }> | null = null;
-		for (const message of messages) {
+		let dividerPlaced = false;
+
+		if (unreadDividerAfterID === "__start__" && messages.length > 0) {
+			result.push({ kind: "unread-divider", id: "unread-divider-start" });
+			dividerPlaced = true;
+		}
+
+		for (let i = 0; i < messages.length; i++) {
+			const message = messages[i];
 			const currentDay = new Date(message.created_at).toDateString();
 			if (currentDay !== day) {
 				day = currentDay;
@@ -33,28 +46,56 @@ export function ConversationTimeline({
 			if (message.type === "system") {
 				group = null;
 				result.push({ kind: "system", message });
-				continue;
-			}
-			const previous = group?.messages.at(-1);
-			if (
-				previous &&
-				previous.sender.id === message.sender.id &&
-				Date.parse(message.created_at) - Date.parse(previous.created_at) < 5 * 60_000
-			) {
-				group?.messages.push(message);
 			} else {
-				group = { kind: "group", messages: [message] };
-				result.push(group);
+				const previous = group?.messages.at(-1);
+				if (
+					previous &&
+					previous.sender.id === message.sender.id &&
+					Date.parse(message.created_at) - Date.parse(previous.created_at) < 5 * 60_000
+				) {
+					group?.messages.push(message);
+				} else {
+					group = { kind: "group", messages: [message] };
+					result.push(group);
+				}
+			}
+
+			// 仅当分隔线之后确实还有消息时才插入，避免落到最底部变成空提示
+			if (
+				!dividerPlaced &&
+				unreadDividerAfterID &&
+				message.id === unreadDividerAfterID &&
+				i < messages.length - 1
+			) {
+				group = null;
+				result.push({ kind: "unread-divider", id: `unread-divider-${message.id}` });
+				dividerPlaced = true;
 			}
 		}
 		return result;
-	}, [messages]);
+	}, [messages, unreadDividerAfterID]);
+
 	const today = new Date().toDateString();
 	const yesterday = new Date();
 	yesterday.setDate(yesterday.getDate() - 1);
 	return (
 		<>
 			{units.map((unit) => {
+				if (unit.kind === "unread-divider") {
+					return (
+						<div
+							key={unit.id}
+							data-chat-unread-divider=""
+							className="flex items-center gap-3 py-2"
+						>
+							<span className="h-px flex-1 bg-primary/30" />
+							<span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+								以下为新消息
+							</span>
+							<span className="h-px flex-1 bg-primary/30" />
+						</div>
+					);
+				}
 				if (unit.kind === "date") {
 					const day = new Date(unit.date).toDateString();
 					return (

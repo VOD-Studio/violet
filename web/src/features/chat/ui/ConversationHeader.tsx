@@ -19,6 +19,8 @@ interface ConversationHeaderProps {
 	searchOpen: boolean;
 	searchContent: ReactNode;
 	onToggleSearch: () => void;
+	/** 消息正在拉取或后台切回同步时在顶栏副标题展示状态。 */
+	syncing?: boolean;
 }
 
 /** 会话标题与在场角色共享一个头部，详情只覆盖正文右侧。 */
@@ -33,6 +35,7 @@ export function ConversationHeader({
 	searchOpen,
 	searchContent,
 	onToggleSearch,
+	syncing = false,
 }: ConversationHeaderProps) {
 	const details = useRef<HTMLButtonElement>(null);
 	const wasOpen = useRef(showDetails);
@@ -98,6 +101,7 @@ export function ConversationHeader({
 							conversation={conversation}
 							currentUserID={currentUserID}
 							members={members}
+							syncing={syncing}
 						/>
 					</div>
 				</div>

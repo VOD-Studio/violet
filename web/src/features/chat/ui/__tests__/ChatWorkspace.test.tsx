@@ -162,6 +162,7 @@ vi.mock("@features/chat/hooks/useChatPushNotifications", () => ({
 }));
 
 vi.mock("@features/chat/api/queries", () => ({
+	prefetchChatConversation: vi.fn(),
 	useChatConversation: () => ({ data: undefined, isError: false }),
 	useChatConversations: () => ({
 		data: { data: mockConversations, next_cursor: null },
@@ -208,6 +209,7 @@ vi.mock("@features/chat/api/queries", () => ({
 	useChatMessageReaders: () => ({ data: mockReaders, isLoading: false, isError: false }),
 }));
 vi.mock("../api/queries", () => ({
+	prefetchChatConversation: vi.fn(),
 	useChatConversation: () => ({ data: undefined, isError: false }),
 	useChatConversations: () => ({
 		data: { data: mockConversations, next_cursor: null },
@@ -271,6 +273,7 @@ vi.mock("../hooks/useChatPushNotifications", () => ({
 }));
 
 vi.mock("../api/queries", () => ({
+	prefetchChatConversation: vi.fn(),
 	useChatConversation: () => ({ data: undefined, isError: false }),
 	useChatConversations: () => ({
 		data: { data: mockConversations, next_cursor: null },

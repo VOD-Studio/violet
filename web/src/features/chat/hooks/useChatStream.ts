@@ -1,11 +1,15 @@
+import { authKeys } from "@features/auth/api/keys";
 import { useSessionStore } from "@shared/api/session";
 import type { PagedResponse } from "@shared/api/types";
 import { type InfiniteData, type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { chatEventStreamURL } from "../api/client";
 import { chatKeys } from "../api/keys";
+import { playChatNotificationSound, unlockChatSound } from "../lib/chat-sound";
 import { useChatAlertStore } from "../model/chat-alert-store";
+import { reconcileChatOutbox } from "../model/chat-outbox";
 import { useChatPresenceStore } from "../model/chat-presence-store";
+import { useChatStreamStore } from "../model/chat-stream-store";
 import { useChatTypingStore } from "../model/chat-typing-store";
 import type {
 	BotReply,
@@ -19,7 +23,7 @@ import type {
 
 type ChatMessagesCache = InfiniteData<PagedResponse<ChatMessage>, unknown>;
 
-/** 事件发生超过这么久就不再当作「新消息」弹提示（重连补发的是旧消息）。 */
+/** 事件发生超过这么久就不再当作「新消息」弹提示或发声（重连补发的是旧消息）。 */
 const FRESH_MESSAGE_MS = 60_000;
 
 function mergeCustomEmote(
@@ -43,42 +47,171 @@ function mergeCustomEmote(
 	});
 }
 
+function upsertIncomingMessage(
+	queryClient: QueryClient,
+	conversationID: string,
+	incoming: ChatMessage,
+) {
+	queryClient.setQueryData<ChatMessagesCache>(chatKeys.messages(conversationID), (current) => {
+		if (!current || current.pages.length === 0) return current;
+		let replaced = false;
+		const pages = current.pages.map((page) => {
+			let pageChanged = false;
+			const data = page.data.map((item) => {
+				if (
+					item.id === incoming.id ||
+					(incoming.client_message_id &&
+						item.client_message_id === incoming.client_message_id)
+				) {
+					replaced = true;
+					pageChanged = true;
+					return {
+						...item,
+						...incoming,
+						// 保留本地已合入的自定义表情或回执字段，避免事件快照缺省覆盖。
+						custom_emote: incoming.custom_emote ?? item.custom_emote,
+						read_state: incoming.read_state ?? item.read_state,
+					};
+				}
+				return item;
+			});
+			return pageChanged ? { ...page, data } : page;
+		});
+		if (replaced) return { ...current, pages };
+		const [first, ...rest] = current.pages;
+		return {
+			...current,
+			pages: [{ ...first, data: [incoming, ...first.data] }, ...rest],
+		};
+	});
+	reconcileChatOutbox([incoming]);
+}
+
+function applyDeletedMessageInCache(
+	queryClient: QueryClient,
+	conversationID: string,
+	messageID: string,
+) {
+	queryClient.setQueryData<ChatMessagesCache>(chatKeys.messages(conversationID), (current) => {
+		if (!current) return current;
+		let changed = false;
+		const pages = current.pages.map((page) => {
+			let pageChanged = false;
+			const data = page.data.map((message) => {
+				if (message.id !== messageID) return message;
+				changed = true;
+				pageChanged = true;
+				return {
+					...message,
+					is_deleted: true,
+					content: "",
+					reactions: [],
+					media: undefined,
+					shared_tweet: undefined,
+					music_share: undefined,
+				};
+			});
+			return pageChanged ? { ...page, data } : page;
+		});
+		return changed ? { ...current, pages } : current;
+	});
+	const patchLast = (conversation: ChatConversation): ChatConversation =>
+		conversation.last_message?.id === messageID
+			? {
+					...conversation,
+					last_message: {
+						...conversation.last_message,
+						is_deleted: true,
+						content: "",
+						reactions: [],
+					},
+				}
+			: conversation;
+	queryClient.setQueryData<ChatConversation>(chatKeys.conversation(conversationID), (current) =>
+		current ? patchLast(current) : current,
+	);
+	queryClient.setQueryData<PagedResponse<ChatConversation>>(
+		chatKeys.conversations(),
+		(current) => {
+			if (!current) return current;
+			const data = current.data.map(patchLast);
+			return data.some((item, index) => item !== current.data[index])
+				? { ...current, data }
+				: current;
+		},
+	);
+}
+
+function eventMentionsUser(
+	payload: ChatEvent,
+	viewerID: string | undefined,
+	message?: ChatMessage,
+): boolean {
+	if (!viewerID) return false;
+	const rawMentions = payload.data.mentions;
+	if (Array.isArray(rawMentions) && rawMentions.some((id) => id === viewerID)) {
+		return true;
+	}
+	if (message?.content) {
+		if (message.content.includes(`:${viewerID})`) || message.content.includes("@(all:all)")) {
+			return true;
+		}
+	}
+	return false;
+}
+
+function invalidateLiveChatQueries(queryClient: QueryClient) {
+	return Promise.all([
+		queryClient.invalidateQueries({ queryKey: chatKeys.conversations() }),
+		queryClient.invalidateQueries({ queryKey: chatKeys.unreadCount() }),
+		queryClient.invalidateQueries({
+			predicate: (query) => {
+				const key = query.queryKey;
+				return (
+					Array.isArray(key) &&
+					key[0] === "chat" &&
+					(key[1] === "conversation" || key[1] === "messages" || key[1] === "members")
+				);
+			},
+		}),
+	]);
+}
+
 /**
- * 建立聊天 SSE 事件流，断线由浏览器自动重连并携带 Last-Event-ID。
- *
- * 挂载在站点 Header（登录即建连），聊天图标未读角标全站实时；
- * 房间邀请的 toast 由通知铃铛的 SSE 通道统一弹出，这里不再重复。
+ * 建立聊天 SSE 事件流，断线自动重连并携带 Last-Event-ID；
+ * 收到带完整消息快照的 `message.created` 时直接合入缓存，实现零延迟展示，并在切回标签页时主动对账。
  */
 export const useChatStream = () => {
 	const queryClient = useQueryClient();
 	const sessionActive = useSessionStore((state) => state.sessionActive);
 
 	useEffect(() => {
-		if (!sessionActive || typeof window === "undefined") return;
+		if (!sessionActive || typeof window === "undefined") {
+			useChatStreamStore.getState().setStatus("idle");
+			return;
+		}
+
+		let disposed = false;
+		let stream: EventSource | null = null;
+		let syncSeq = 0;
 		const latestUpdate = new Map<string, number>();
-		const stream = new EventSource(chatEventStreamURL);
-		stream.onopen = () => {
-			useChatPresenceStore.getState().reset();
-			// 重连仅刷新会话、未读与消息等实时数据，避免把外观、设置、推送配置等长缓存一并清掉。
-			queryClient.invalidateQueries({ queryKey: chatKeys.conversations() });
-			queryClient.invalidateQueries({ queryKey: chatKeys.unreadCount() });
-			queryClient.invalidateQueries({
-				predicate: (query) => {
-					const key = query.queryKey;
-					return (
-						Array.isArray(key) &&
-						key[0] === "chat" &&
-						(key[1] === "conversation" || key[1] === "messages" || key[1] === "members")
-					);
-				},
+
+		const triggerSync = () => {
+			const seq = ++syncSeq;
+			useChatStreamStore.getState().setStatus("syncing");
+			void invalidateLiveChatQueries(queryClient).finally(() => {
+				if (disposed || seq !== syncSeq) return;
+				const readyState = stream?.readyState;
+				if (readyState === undefined || readyState === 1) {
+					useChatStreamStore.getState().setStatus("open");
+				}
 			});
 		};
-		stream.addEventListener("chat", (event) => {
+
+		const handleChatEvent = (event: Event) => {
 			try {
 				const payload = JSON.parse((event as MessageEvent).data) as ChatEvent;
 				if (payload.type === "typing.updated") {
-					// 瞬态事件：不进事件表持久化，不参与断线补发（见 CONTEXT.md「输入状态」词条），
-					// 只驱动展示状态，不触发任何查询失效。
 					const data = payload.data as unknown as ChatTypingEventData;
 					if (data.is_typing) {
 						useChatTypingStore
@@ -92,7 +225,6 @@ export const useChatStream = () => {
 					return;
 				}
 				if (payload.type === "presence.updated") {
-					// 与输入状态相同的瞬态事件：只写覆盖层，不触发查询失效。
 					const data = payload.data as unknown as ChatPresenceEventData;
 					useChatPresenceStore
 						.getState()
@@ -100,8 +232,6 @@ export const useChatStream = () => {
 					return;
 				}
 				if (payload.type === "read.advanced") {
-					// 已读回执同时刷新消息计数与按需加载的名单；
-					// 别人的阅读进度不改变我的会话列表与未读角标，不做全量失效。
 					const conversationID = payload.data.conversation_id;
 					if (typeof conversationID === "string") {
 						queryClient.invalidateQueries({
@@ -114,7 +244,6 @@ export const useChatStream = () => {
 					return;
 				}
 				if (payload.type === "message.reaction.updated") {
-					// 表情回应仅影响对应会话内的消息，不改变会话排序或未读角标。
 					const conversationID = payload.data.conversation_id;
 					if (typeof conversationID === "string") {
 						queryClient.invalidateQueries({
@@ -126,7 +255,6 @@ export const useChatStream = () => {
 				const conversationID = payload.data.conversation_id;
 				const messageID = payload.data.message_id;
 				const botReply = parseBotReply(payload.data.bot_reply);
-				// 自定义表情的映射按查看者计算；仅有正文快照时须回查完整消息。
 				if (
 					payload.type === "message.updated" &&
 					typeof conversationID === "string" &&
@@ -220,28 +348,134 @@ export const useChatStream = () => {
 						return;
 					}
 				}
+
+				if (
+					payload.type === "message.deleted" &&
+					typeof conversationID === "string" &&
+					typeof messageID === "string"
+				) {
+					applyDeletedMessageInCache(queryClient, conversationID, messageID);
+					queryClient.invalidateQueries({ queryKey: chatKeys.unreadCount() });
+					return;
+				}
+
 				if (
 					payload.type === "message.created" &&
 					typeof conversationID === "string" &&
-					typeof messageID === "string" &&
-					payload.custom_emote
+					typeof messageID === "string"
 				) {
-					mergeCustomEmote(queryClient, conversationID, messageID, payload.custom_emote);
+					const meID = queryClient.getQueryData<{ id: string }>(authKeys.me())?.id;
+					const senderID =
+						typeof payload.data.sender_id === "string"
+							? payload.data.sender_id
+							: payload.message?.sender.id;
+					const fromOther = Boolean(senderID && (!meID || senderID !== meID));
+					const mentioned =
+						fromOther && eventMentionsUser(payload, meID, payload.message);
+					const fresh =
+						Date.now() - new Date(payload.occurred_at).getTime() < FRESH_MESSAGE_MS;
+
+					// 对方发送消息时立刻清掉其输入中状态，避免顶栏滞留几秒「正在输入…」。
+					if (senderID) {
+						useChatTypingStore.getState().clearTyping(conversationID, senderID);
+					}
+
+					if (payload.custom_emote) {
+						mergeCustomEmote(
+							queryClient,
+							conversationID,
+							messageID,
+							payload.custom_emote,
+						);
+					}
+
+					if (fresh && senderID) {
+						useChatAlertStore.getState().raise({
+							conversationID,
+							messageID,
+							senderID,
+							...(mentioned ? { mentioned: true } : {}),
+						});
+						if (fromOther) {
+							const cachedList = queryClient.getQueryData<
+								PagedResponse<ChatConversation>
+							>(chatKeys.conversations());
+							const conv = cachedList?.data.find((c) => c.id === conversationID);
+							const muted =
+								conv?.members?.find((m) => m.user.id === meID)?.is_muted === true;
+							const currentConvID =
+								window.location.pathname === "/chat"
+									? new URLSearchParams(window.location.search).get("c")
+									: null;
+							const shouldChime =
+								(!muted || mentioned) &&
+								(document.hidden || currentConvID !== conversationID);
+							if (shouldChime) {
+								playChatNotificationSound({ mentioned });
+							}
+						}
+					}
+
+					if (payload.message) {
+						const incoming: ChatMessage = payload.custom_emote
+							? { ...payload.message, custom_emote: payload.custom_emote }
+							: payload.message;
+						upsertIncomingMessage(queryClient, conversationID, incoming);
+
+						let foundInList = false;
+						let isNewForUnread = true;
+						const bumpConversation = (item: ChatConversation): ChatConversation => {
+							const alreadyLatest = item.last_message?.id === incoming.id;
+							if (alreadyLatest) isNewForUnread = false;
+							const delta = fromOther && !alreadyLatest ? 1 : 0;
+							const mentionDelta = mentioned && !alreadyLatest ? 1 : 0;
+							return {
+								...item,
+								last_message: incoming,
+								updated_at: incoming.created_at,
+								unread_count: item.unread_count + delta,
+								unread_mention_count:
+									(item.unread_mention_count ?? 0) + mentionDelta,
+							};
+						};
+						queryClient.setQueryData<ChatConversation>(
+							chatKeys.conversation(conversationID),
+							(current) => (current ? bumpConversation(current) : current),
+						);
+						queryClient.setQueryData<PagedResponse<ChatConversation>>(
+							chatKeys.conversations(),
+							(current) => {
+								if (!current) return current;
+								const index = current.data.findIndex(
+									(item) => item.id === conversationID,
+								);
+								if (index === -1) return current;
+								foundInList = true;
+								const updated = bumpConversation(current.data[index]);
+								const next = [
+									updated,
+									...current.data.slice(0, index),
+									...current.data.slice(index + 1),
+								];
+								return { ...current, data: next };
+							},
+						);
+						if (fromOther && isNewForUnread) {
+							queryClient.setQueryData<{ unread_count: number }>(
+								chatKeys.unreadCount(),
+								(current) =>
+									current ? { unread_count: current.unread_count + 1 } : current,
+							);
+						}
+						// 会话已在本地列表缓存时无需回源 4 条整页请求；仅未知新会话才回查列表。
+						if (!foundInList) {
+							queryClient.invalidateQueries({ queryKey: chatKeys.conversations() });
+							queryClient.invalidateQueries({ queryKey: chatKeys.unreadCount() });
+						}
+						return;
+					}
 				}
-				// 断线重连补发的旧消息不弹轻提示，只有刚发生的才算「新消息」
-				if (
-					payload.type === "message.created" &&
-					typeof conversationID === "string" &&
-					typeof messageID === "string" &&
-					typeof payload.data.sender_id === "string" &&
-					Date.now() - new Date(payload.occurred_at).getTime() < FRESH_MESSAGE_MS
-				) {
-					useChatAlertStore.getState().raise({
-						conversationID,
-						messageID,
-						senderID: payload.data.sender_id,
-					});
-				}
+
 				queryClient.invalidateQueries({ queryKey: chatKeys.conversations() });
 				queryClient.invalidateQueries({ queryKey: chatKeys.unreadCount() });
 				if (typeof conversationID === "string") {
@@ -250,7 +484,6 @@ export const useChatStream = () => {
 					});
 					queryClient.invalidateQueries({ queryKey: chatKeys.messages(conversationID) });
 					if (payload.type === "member.changed") {
-						// 成员变动后，旧的实时覆盖可能对应已不再共处的用户，以重新拉取的成员列表为准。
 						useChatPresenceStore.getState().reset();
 						queryClient.invalidateQueries({
 							queryKey: chatKeys.members(conversationID),
@@ -263,8 +496,53 @@ export const useChatStream = () => {
 			} catch {
 				// 畸形事件交给下一次对账请求恢复。
 			}
-		});
-		return () => stream.close();
+		};
+
+		const connect = () => {
+			if (disposed) return;
+			stream?.close();
+			useChatStreamStore.getState().setStatus("connecting");
+			const next = new EventSource(chatEventStreamURL);
+			stream = next;
+			next.onopen = () => {
+				if (disposed || stream !== next) return;
+				useChatPresenceStore.getState().reset();
+				triggerSync();
+			};
+			next.onerror = () => {
+				if (disposed || stream !== next) return;
+				useChatStreamStore.getState().setStatus("reconnecting");
+			};
+			next.addEventListener("chat", handleChatEvent);
+		};
+
+		const onVisibilityOrOnline = () => {
+			if (disposed || document.visibilityState !== "visible") return;
+			// EventSource.CLOSED === 2；若后台挂起导致连接彻底断开，切回前台时立刻重连而不等浏览器退避。
+			if (!stream || stream.readyState === 2) {
+				connect();
+				return;
+			}
+			triggerSync();
+		};
+
+		const onUserGesture = () => unlockChatSound();
+
+		connect();
+		document.addEventListener("visibilitychange", onVisibilityOrOnline);
+		window.addEventListener("online", onVisibilityOrOnline);
+		window.addEventListener("pointerdown", onUserGesture, { passive: true, once: true });
+		window.addEventListener("keydown", onUserGesture, { passive: true, once: true });
+
+		return () => {
+			disposed = true;
+			stream?.close();
+			document.removeEventListener("visibilitychange", onVisibilityOrOnline);
+			window.removeEventListener("online", onVisibilityOrOnline);
+			window.removeEventListener("pointerdown", onUserGesture);
+			window.removeEventListener("keydown", onUserGesture);
+			useChatStreamStore.getState().setStatus("idle");
+		};
 	}, [queryClient, sessionActive]);
 };
 
@@ -284,7 +562,6 @@ function parseBotToolCalls(value: unknown): BotToolCall[] | undefined {
 		if (!item || typeof item !== "object") continue;
 		const call = item as Record<string, unknown>;
 		if (typeof call.name !== "string" || call.name === "") continue;
-		// 缺省状态按 completed 收口；显式出现未知状态则丢弃该条，避免把未知语义画成成功。
 		const status = call.status ?? "completed";
 		if (typeof status !== "string" || !TOOL_CALL_STATUSES.includes(status)) continue;
 		const parsed: BotToolCall = {

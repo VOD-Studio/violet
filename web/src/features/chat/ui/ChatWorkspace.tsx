@@ -202,6 +202,14 @@ export function ChatWorkspace() {
 										selectConversation(id);
 									}}
 								/>
+							) : selectedID && (conversationsLoading || fallback.isLoading) ? (
+								<div
+									role="status"
+									className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground"
+								>
+									<Spinner size={20} />
+									<span>正在打开会话…</span>
+								</div>
 							) : (
 								<EmptyConversation onCreate={() => setShowNew(true)} />
 							)}

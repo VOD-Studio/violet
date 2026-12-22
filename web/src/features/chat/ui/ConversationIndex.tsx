@@ -2,6 +2,7 @@
  * 会话索引侧栏：标题、搜索、会话列表与搜索结果（含发起私聊）。
  */
 
+import { QueryClientContext } from "@tanstack/react-query";
 import {
 	Avatar,
 	Button,
@@ -13,12 +14,16 @@ import {
 	ScrollArea,
 	Segmented,
 } from "@violet/ui";
-
 import { cn } from "cn";
-import { Hash, MessageCircle, Plus, Search } from "lucide-react";
-import { memo, type ReactNode, useDeferredValue, useMemo, useState } from "react";
+import { Hash, MessageCircle, Plus, Search, Volume2, VolumeX } from "lucide-react";
+import { memo, type ReactNode, useContext, useDeferredValue, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { useChatContacts, useCreateChatConversation } from "../api/queries";
+import {
+	prefetchChatConversation,
+	useChatContacts,
+	useCreateChatConversation,
+} from "../api/queries";
+import { setChatSoundMuted, unlockChatSound, useChatSoundMuted } from "../lib/chat-sound";
 import {
 	conversationLabel,
 	conversationTargetUser,
@@ -82,6 +87,7 @@ export function ConversationIndex({
 	);
 	const deferredSearch = useDeferredValue(search.trim());
 	const contactsEnabled = Boolean(deferredSearch);
+	const soundMuted = useChatSoundMuted();
 
 	return (
 		<div className="flex h-full min-h-0 min-w-0 flex-col">
@@ -188,6 +194,25 @@ export function ConversationIndex({
 				className="flex shrink-0 items-center gap-2 border-t border-border px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 md:py-5"
 			>
 				<span className="mr-auto text-xs text-muted-foreground">隐私与外观</span>
+				<Button
+					iconOnly
+					size="sm"
+					variant="ghost"
+					aria-label={soundMuted ? "开启新消息提示音" : "关闭新消息提示音"}
+					aria-pressed={!soundMuted}
+					title={soundMuted ? "已静音提示音，点击开启" : "新消息提示音已开启，点击关闭"}
+					onClick={() => {
+						const nextMuted = !soundMuted;
+						setChatSoundMuted(nextMuted);
+						if (!nextMuted) unlockChatSound();
+					}}
+				>
+					{soundMuted ? (
+						<VolumeX {...iconProps(16, "text-muted-foreground")} />
+					) : (
+						<Volume2 {...iconProps(16)} />
+					)}
+				</Button>
 				<FederationAddressButton />
 				<PresenceVisibilityButton />
 				<ChatAppearanceButton active={appearanceOpen} onClick={onOpenAppearance} />
@@ -342,22 +367,32 @@ export const ConversationRow = memo(function ConversationRow({
 	onClick,
 	onSelect,
 }: ConversationRowProps) {
+	const qc = useContext(QueryClientContext);
 	const avatarUser = conversationTargetUser(conversation, currentUserID);
 	const lastTime = conversation.last_message?.created_at ?? conversation.updated_at;
 	const label = conversationLabel(conversation, currentUserID);
+	const hasUnreadMention = (conversation.unread_mention_count ?? 0) > 0;
+	const prefetch = () => {
+		if (!active && qc) {
+			prefetchChatConversation(qc, conversation.id);
+		}
+	};
 
 	return (
 		<ListHighlightItem active={active}>
 			<button
 				data-conversation-id={conversation.id}
 				aria-current={active ? "true" : undefined}
-				aria-label={`${label}${conversation.unread_count > 0 ? `，${conversation.unread_count} 条未读消息` : ""}`}
+				aria-label={`${label}${hasUnreadMention ? "，有人提及你" : ""}${conversation.unread_count > 0 ? `，${conversation.unread_count} 条未读消息` : ""}`}
 				className={cn(
 					"group relative flex min-h-19 w-full min-w-0 items-center gap-3 rounded-xl px-3 py-3 text-left",
 					active
 						? "font-medium text-foreground"
 						: "text-foreground/90 hover:text-foreground",
 				)}
+				onPointerEnter={prefetch}
+				onPointerDown={prefetch}
+				onFocus={prefetch}
 				onClick={() => {
 					onClick?.();
 					onSelect?.(conversation.id);
@@ -391,6 +426,9 @@ export const ConversationRow = memo(function ConversationRow({
 					</span>
 					<span className="mt-0.5 flex items-center justify-between gap-2">
 						<span className="truncate text-sm leading-5 text-muted-foreground">
+							{hasUnreadMention && (
+								<span className="mr-1 font-medium text-destructive">[有人@我]</span>
+							)}
 							{conversation.last_message ? (
 								<>
 									{isGroupKind(conversation.kind) &&
@@ -402,14 +440,26 @@ export const ConversationRow = memo(function ConversationRow({
 								"还没有消息，打个招呼吧"
 							)}
 						</span>
-						{conversation.unread_count > 0 && (
-							<span
-								aria-hidden="true"
-								className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium leading-none text-primary-foreground tabular-nums"
-							>
-								{conversation.unread_count > 99 ? "99+" : conversation.unread_count}
-							</span>
-						)}
+						<span className="flex shrink-0 items-center gap-1">
+							{hasUnreadMention && (
+								<span
+									aria-hidden="true"
+									className="flex size-5 items-center justify-center rounded-full bg-destructive/15 text-xs font-semibold leading-none text-destructive"
+								>
+									@
+								</span>
+							)}
+							{conversation.unread_count > 0 && (
+								<span
+									aria-hidden="true"
+									className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium leading-none text-primary-foreground tabular-nums"
+								>
+									{conversation.unread_count > 99
+										? "99+"
+										: conversation.unread_count}
+								</span>
+							)}
+						</span>
 					</span>
 				</span>
 			</button>

@@ -1,5 +1,9 @@
+import { Spinner } from "@violet/ui";
 import { isGroupKind } from "../lib/conversation";
+import { formatTypingLabel } from "../lib/format-typing-label";
 import { resolveOnline, useChatPresenceStore } from "../model/chat-presence-store";
+import { useChatStreamStore } from "../model/chat-stream-store";
+import { useChatTypingStore } from "../model/chat-typing-store";
 import type { ChatConversation, ChatMember } from "../model/types";
 
 export interface ConversationStatusLineProps {
@@ -7,15 +11,72 @@ export interface ConversationStatusLineProps {
 	currentUserID: string;
 	/** 当前有效成员，含机器人。 */
 	members: ChatMember[];
+	/** 当前会话消息正在拉取或后台切回同步时显示「更新中…」。 */
+	syncing?: boolean;
 }
 
-/** 会话头部副标题：群聊显示在线人数与在场角色，私信显示对方状态，静音时追加提示。 */
+/**
+ * 会话头部副标题（类 Telegram）：连接/同步状态与对方输入状态优先就地展示，
+ * 平常显示群在线人数、在场角色或私信在线状态，静音时追加提示。
+ */
 export function ConversationStatusLine({
 	conversation,
 	currentUserID,
 	members,
+	syncing = false,
 }: ConversationStatusLineProps) {
 	const overrides = useChatPresenceStore((state) => state.overrides);
+	const streamStatus = useChatStreamStore((state) => state.status);
+	const typingByUser = useChatTypingStore((state) => state.typing[conversation.id]);
+
+	if (streamStatus === "connecting" || streamStatus === "reconnecting") {
+		return (
+			<p
+				role="status"
+				aria-live="polite"
+				className="flex items-center gap-1.5 text-xs leading-4 text-muted-foreground"
+			>
+				<Spinner size={16} aria-hidden="true" className="size-3 shrink-0" />
+				<span>连接中…</span>
+			</p>
+		);
+	}
+
+	if (streamStatus === "syncing" || syncing) {
+		return (
+			<p
+				role="status"
+				aria-live="polite"
+				className="flex items-center gap-1.5 text-xs leading-4 text-muted-foreground"
+			>
+				<Spinner size={16} aria-hidden="true" className="size-3 shrink-0" />
+				<span>更新中…</span>
+			</p>
+		);
+	}
+
+	const typingNames = typingByUser
+		? Object.keys(typingByUser)
+				.map(
+					(userID) =>
+						members.find((member) => member.user.id === userID)?.user.display_name,
+				)
+				.filter((name): name is string => Boolean(name))
+		: [];
+	const typingLabel = formatTypingLabel(typingNames);
+	if (typingLabel) {
+		return (
+			<p
+				role="status"
+				aria-live="polite"
+				aria-atomic="true"
+				className="truncate text-xs font-medium leading-4 text-primary"
+			>
+				{typingLabel}
+			</p>
+		);
+	}
+
 	// 本页已建立聊天连接，自己必然在线；成员快照可能早于服务端登记连接。
 	const isOnline = (member: ChatMember) =>
 		!member.user.is_bot &&
@@ -41,5 +102,5 @@ export function ConversationStatusLine({
 	if (muted) {
 		parts.push("已静音");
 	}
-	return <p className="text-xs leading-4 text-muted-foreground">{parts.join(" · ")}</p>;
+	return <p className="truncate text-xs leading-4 text-muted-foreground">{parts.join(" · ")}</p>;
 }
