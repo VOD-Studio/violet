@@ -274,6 +274,7 @@ export interface PushSubscriptionInput {
 
 export interface ChatUnreadCount {
 	unread_count: number;
+	unread_mention_count?: number;
 }
 
 import type { ExternalTweet, QuotedTweet, TweetImageRef } from "@entities/tweet/model/types";

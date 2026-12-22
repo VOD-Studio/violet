@@ -64,12 +64,13 @@ const HeaderActions = ({ user }: HeaderActionsProps) => {
 	const { preset, custom } = useThemeSwitcher();
 	const { data: chatUnread } = useChatUnreadCount(Boolean(user));
 	const unreadChatCount = chatUnread?.unread_count ?? 0;
-	const hasUnreadMention = useChatAlertStore((state) => state.hasUnreadMention);
+	const storeUnreadMention = useChatAlertStore((state) => state.hasUnreadMention);
+	const hasUnreadMention = (chatUnread?.unread_mention_count ?? 0) > 0 || storeUnreadMention;
 	useEffect(() => {
-		if (!user || unreadChatCount <= 0) {
+		if (!user || unreadChatCount <= 0 || chatUnread?.unread_mention_count === 0) {
 			useChatAlertStore.getState().setHasUnreadMention(false);
 		}
-	}, [user, unreadChatCount]);
+	}, [user, unreadChatCount, chatUnread?.unread_mention_count]);
 	useChatUnreadTitle(user ? unreadChatCount : 0, user ? hasUnreadMention : false);
 	useChatStream();
 	useEffect(() => {

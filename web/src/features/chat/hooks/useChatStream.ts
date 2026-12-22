@@ -367,13 +367,16 @@ export const useChatStream = () => {
 								if (!found) {
 									if (hasMessage)
 										void queryClient.invalidateQueries({ queryKey });
-									// 已编辑消息不在当前已加载分页时无法在本地比对提及增删，回查会话摘要同步未读提及数。
+									// 已编辑消息不在当前已加载分页时无法在本地比对提及增删，回查会话摘要与全站未读同步未读提及数。
 									if (typeof editedAt === "string") {
 										void queryClient.invalidateQueries({
 											queryKey: chatKeys.conversations(),
 										});
 										void queryClient.invalidateQueries({
 											queryKey: chatKeys.conversation(conversationID),
+										});
+										void queryClient.invalidateQueries({
+											queryKey: chatKeys.unreadCount(),
 										});
 									}
 									return;
@@ -425,6 +428,9 @@ export const useChatStream = () => {
 									});
 									void queryClient.invalidateQueries({
 										queryKey: chatKeys.conversation(conversationID),
+									});
+									void queryClient.invalidateQueries({
+										queryKey: chatKeys.unreadCount(),
 									});
 								}
 							})
@@ -601,10 +607,22 @@ export const useChatStream = () => {
 							void queryClient.cancelQueries({ queryKey: unreadKey });
 						}
 						if (fromOther && isNewForUnread) {
-							queryClient.setQueryData<{ unread_count: number }>(
-								unreadKey,
-								(current) =>
-									current ? { unread_count: current.unread_count + 1 } : current,
+							queryClient.setQueryData<{
+								unread_count: number;
+								unread_mention_count?: number;
+							}>(unreadKey, (current) =>
+								current
+									? {
+											...current,
+											unread_count: current.unread_count + 1,
+											...(mentioned
+												? {
+														unread_mention_count:
+															(current.unread_mention_count ?? 0) + 1,
+													}
+												: {}),
+										}
+									: current,
 							);
 						}
 						// 会话已在本地且无在途回查时直接零请求落地；若有在途回查或未知新会话则失效重拉防止旧快照覆写。

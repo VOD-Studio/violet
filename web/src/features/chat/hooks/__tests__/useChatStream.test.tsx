@@ -439,8 +439,13 @@ it("message.created 附带消息快照时零延迟直插缓存、更新未读与
 	expect(list?.data[0].last_message?.id).toBe("m_new");
 	expect(list?.data[0].unread_count).toBe(2);
 	expect(list?.data[0].unread_mention_count).toBe(1);
-	expect(client.getQueryData<{ unread_count: number }>(chatKeys.unreadCount())).toEqual({
+	expect(
+		client.getQueryData<{ unread_count: number; unread_mention_count?: number }>(
+			chatKeys.unreadCount(),
+		),
+	).toEqual({
 		unread_count: 2,
+		unread_mention_count: 1,
 	});
 	expect(useChatAlertStore.getState().hasUnreadMention).toBe(true);
 
@@ -475,8 +480,13 @@ it("message.created 附带消息快照时零延迟直插缓存、更新未读与
 	expect(afterReplay?.data[0].last_message?.id).toBe("m_new");
 	expect(afterReplay?.data[0].unread_count).toBe(2);
 	expect(afterReplay?.data[0].unread_mention_count).toBe(1);
-	expect(client.getQueryData<{ unread_count: number }>(chatKeys.unreadCount())).toEqual({
+	expect(
+		client.getQueryData<{ unread_count: number; unread_mention_count?: number }>(
+			chatKeys.unreadCount(),
+		),
+	).toEqual({
 		unread_count: 2,
+		unread_mention_count: 1,
 	});
 	// 乱序重放应按时间顺序插在 m_new 与 m1 之间，绝不冒充最新消息排到索引 0
 	const orderedIds = client
@@ -526,8 +536,13 @@ it("message.created 附带消息快照时零延迟直插缓存、更新未读与
 	expect(afterPrefetched?.data[0].last_message?.id).toBe("m_prefetched");
 	expect(afterPrefetched?.data[0].unread_count).toBe(3);
 	expect(afterPrefetched?.data[0].unread_mention_count).toBe(2);
-	expect(client.getQueryData<{ unread_count: number }>(chatKeys.unreadCount())).toEqual({
+	expect(
+		client.getQueryData<{ unread_count: number; unread_mention_count?: number }>(
+			chatKeys.unreadCount(),
+		),
+	).toEqual({
 		unread_count: 3,
+		unread_mention_count: 2,
 	});
 
 	// 同毫秒内 ID 更小的重放消息应判为旧消息（与仓储 created_at DESC, id DESC 一致），不回滚摘要也不重复加未读

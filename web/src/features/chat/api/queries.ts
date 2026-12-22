@@ -64,25 +64,13 @@ import { chatKeys } from "./keys";
 /** 实时 SSE 直接把新消息写入缓存，30 秒内切换会话无需重复回查全页。 */
 const CHAT_LIVE_STALE_TIME = 30_000;
 
-export const useChatConversations = (enabled = true) => {
-	const query = useQuery({
+export const useChatConversations = (enabled = true) =>
+	useQuery({
 		queryKey: chatKeys.conversations(),
 		queryFn: ({ signal }) => fetchChatConversations(undefined, 20, signal),
 		staleTime: CHAT_LIVE_STALE_TIME,
 		enabled,
 	});
-	useEffect(() => {
-		if (!query.data) return;
-		const hasMention = query.data.data.some((item) => (item.unread_mention_count ?? 0) > 0);
-		if (hasMention) {
-			useChatAlertStore.getState().setHasUnreadMention(true);
-		} else if (!query.data.pagination.has_more) {
-			// 仅当会话列表完整未分页截断时才据本页清零全局提及标记；更早分页的提及由全站未读清零统一收敛。
-			useChatAlertStore.getState().setHasUnreadMention(false);
-		}
-	}, [query.data]);
-	return query;
-};
 
 export const useChatContacts = (query: string, enabled = true) =>
 	useInfiniteQuery({
@@ -162,13 +150,19 @@ export const useChatMessageReaders = (conversationID: string, messageID: string,
 		enabled,
 	});
 
-export const useChatUnreadCount = (enabled = true) =>
-	useQuery({
+export const useChatUnreadCount = (enabled = true) => {
+	const query = useQuery({
 		queryKey: chatKeys.unreadCount(),
 		queryFn: ({ signal }) => fetchChatUnreadCount(signal),
 		refetchInterval: 60_000,
 		enabled,
 	});
+	useEffect(() => {
+		if (!query.data || typeof query.data.unread_mention_count !== "number") return;
+		useChatAlertStore.getState().setHasUnreadMention(query.data.unread_mention_count > 0);
+	}, [query.data]);
+	return query;
+};
 
 export const useChatUser = (username: string) =>
 	useQuery({

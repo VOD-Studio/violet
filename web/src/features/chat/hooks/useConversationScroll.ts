@@ -33,7 +33,7 @@ export interface ConversationScrollState {
 	topSentinelRef: RefObject<HTMLDivElement | null>;
 	highlightedID: string | null;
 	setPendingFocusID: (id: string | null) => void;
-	scrollToBottom: (smooth?: boolean) => void;
+	scrollToBottom: (smooth?: boolean, releaseUnreadBoundary?: boolean) => void;
 	showScrollBottom: boolean;
 	handleScroll: () => void;
 	pauseFollow: () => void;
@@ -115,7 +115,7 @@ export function useConversationScroll({
 	const streamStatusRef = useRef(streamStatus);
 	streamStatusRef.current = streamStatus;
 
-	const scrollToBottom = useCallback((smooth = true) => {
+	const scrollToBottom = useCallback((smooth = true, releaseUnreadBoundary = false) => {
 		const container = scrollContainerRef.current;
 		if (!container) {
 			return;
@@ -124,8 +124,10 @@ export function useConversationScroll({
 		hiddenAnchorIDRef.current = null;
 		pendingOlderMentionRef.current = false;
 		setUnseenNewCount(0);
-		if (smooth) {
+		if (releaseUnreadBoundary) {
 			setAwaitingUnreadBoundary(false);
+		}
+		if (smooth) {
 			setUnreadDividerAfterID(null);
 		}
 		container.scrollTo({
@@ -613,7 +615,7 @@ export function useConversationScroll({
 				return;
 			}
 		}
-		scrollToBottom(true);
+		scrollToBottom(true, true);
 	}, [messages, scrollToBottom, unreadDividerAfterID, unseenNewCount]);
 
 	return {

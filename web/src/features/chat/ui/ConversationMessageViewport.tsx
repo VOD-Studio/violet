@@ -152,7 +152,7 @@ export function ConversationMessageViewport({
 						<Button
 							aria-label="回到底部"
 							className="pointer-events-auto border border-border bg-card shadow-soft"
-							onClick={() => scroll.scrollToBottom(true)}
+							onClick={() => scroll.scrollToBottom(true, true)}
 							iconOnly
 							size="sm"
 							variant="outline"
