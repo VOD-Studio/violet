@@ -48,66 +48,58 @@ describe("ClientConnectPanel", () => {
 		expect(onDismissToken).toHaveBeenCalledOnce();
 	});
 
-	it("无令牌时配置以 <TOKEN> 占位", async () => {
+	it("默认仅生成一条统一入口配置，开启公开阅读开关后追加匿名通道", async () => {
 		render(<ClientConnectPanel token={null} scopes={null} />);
-		expect((await screen.findAllByText(/<TOKEN>/)).length).toBeGreaterThan(0);
-	});
+		expect(await screen.findByText(/claude mcp add --transport http violet /)).toBeTruthy();
+		expect(screen.queryByText(/violet-reader/)).toBeNull();
 
-	it("关闭 server 开关后配置不再包含该 server", async () => {
-		render(<ClientConnectPanel token={null} scopes={null} />);
-		fireEvent.click(screen.getByRole("button", { name: /抓取/ }));
+		fireEvent.click(screen.getByRole("button", { name: /公开阅读/ }));
 		expect(
-			await screen.findByText(/claude mcp add --transport http violet-posts /),
+			await screen.findByText(/claude mcp add --transport http violet-reader /),
 		).toBeTruthy();
-		expect(screen.queryByText(/violet-scraper/)).toBeNull();
 	});
 
-	it("按令牌 scope 限定可见 server（无抓取权限则不出现）", async () => {
-		render(<ClientConnectPanel token={null} scopes={["posts:read"]} />);
-		expect(screen.queryByRole("button", { name: /抓取/ })).toBeNull();
-		expect((await screen.findAllByText(/violet-posts/)).length).toBeGreaterThan(0);
-		expect(screen.queryByText(/violet-scraper/)).toBeNull();
+	it("仅含非 MCP 权限（如 usage:write）时只展示并默认启用匿名公开阅读", async () => {
+		render(<ClientConnectPanel token={null} scopes={["usage:write"]} />);
+		expect(screen.queryByRole("button", { name: "Violet" })).toBeNull();
+		expect(
+			await screen.findByText(/claude mcp add --transport http violet-reader /),
+		).toBeTruthy();
+		expect(screen.queryByText(/<TOKEN>/)).toBeNull();
 	});
 
 	it("切换客户端展示对应安装方式（Codex 走环境变量）", async () => {
 		render(<ClientConnectPanel token={null} scopes={null} />);
 		fireEvent.click(screen.getByRole("radio", { name: "Codex" }));
-		expect(
-			(await screen.findAllByText(/codex mcp add violet-posts --url/)).length,
-		).toBeGreaterThan(0);
+		expect((await screen.findAllByText(/codex mcp add violet --url/)).length).toBeGreaterThan(
+			0,
+		);
 		expect((await screen.findAllByText(/bearer-token-env-var/)).length).toBeGreaterThan(0);
 	});
 
-	it("Cursor 无令牌时不出 deeplink", () => {
-		render(<ClientConnectPanel token={null} scopes={null} />);
+	it("Cursor 无令牌时不出 deeplink，有令牌时只出统一入口 deeplink", () => {
+		const { rerender } = render(<ClientConnectPanel token={null} scopes={null} />);
 		fireEvent.click(screen.getByRole("radio", { name: "Cursor" }));
-		expect(screen.queryByText(/安装「文章」到 Cursor/)).toBeNull();
-	});
+		expect(screen.queryByText(/安装「Violet」到 Cursor/)).toBeNull();
 
-	it("Cursor 有令牌时出 deeplink 按钮", () => {
-		render(<ClientConnectPanel token="tok_secret" scopes={null} />);
-		fireEvent.click(screen.getByRole("radio", { name: "Cursor" }));
-		const link = screen.getByRole("link", { name: /安装「文章」到 Cursor/ });
+		rerender(<ClientConnectPanel token="tok_secret" scopes={null} />);
+		const link = screen.getByRole("link", { name: /安装「Violet」到 Cursor/ });
 		expect(link.getAttribute("href")).toContain(
 			"cursor://anysphere.cursor-deeplink/mcp/install",
 		);
 	});
 
-	it("令牌编辑后的权限与明文上下文变化会同步到客户端配置", async () => {
+	it("令牌编辑后的权限与明文上下文变化会同步更新模块说明与占位符", async () => {
 		const { rerender } = render(
 			<ClientConnectPanel token="tok_created" scopes={["posts:read", "comments:write"]} />,
 		);
 		expect(screen.getByDisplayValue("tok_created")).toBeTruthy();
-		expect(screen.getByRole("button", { name: /评论/ })).toBeTruthy();
+		expect(screen.getByText(/当前令牌已启用：文章、评论/)).toBeTruthy();
 
 		rerender(<ClientConnectPanel token={null} scopes={["notes:read"]} />);
 		expect(screen.queryByDisplayValue("tok_created")).toBeNull();
-		expect(screen.queryByRole("button", { name: /评论/ })).toBeNull();
-		expect(screen.queryByRole("button", { name: /文章/ })).toBeNull();
-		expect(screen.getByRole("button", { name: /笔记/ })).toBeTruthy();
-		expect(
-			await screen.findByText(/claude mcp add --transport http violet-notes/),
-		).toBeTruthy();
+		expect(screen.getByText(/当前令牌已启用：笔记/)).toBeTruthy();
+		expect(await screen.findByText(/claude mcp add --transport http violet /)).toBeTruthy();
 		expect(screen.queryByText(/Bearer tok_created/)).toBeNull();
 	});
 

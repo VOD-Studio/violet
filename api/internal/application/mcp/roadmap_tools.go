@@ -609,9 +609,16 @@ func (t *RoadmapTools) DeleteRelation(ctx context.Context, req *mcp.CallToolRequ
 }
 
 // NewRoadmapServer 构造路线图 MCP 服务器（/api/v1/mcp/roadmap），注册 10 个 tool。
-// 路线图是独立 bounded context（项目的开发计划），不挂 violet-posts。
 func NewRoadmapServer(tools *RoadmapTools) *mcp.Server {
 	s := mcp.NewServer(RoadmapServerMeta, &mcp.ServerOptions{Instructions: roadmapInstructions})
+	registerRoadmapTools(s, tools)
+	return s
+}
+
+func registerRoadmapTools(s *mcp.Server, tools *RoadmapTools) {
+	if tools == nil {
+		return
+	}
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "list_projects",
@@ -627,35 +634,33 @@ func NewRoadmapServer(tools *RoadmapTools) *mcp.Server {
 	}, tools.CreateItem)
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "create_items",
-		Description: "一次创建一批条目与它们之间的关系（生成整份路线图时用，最多 50 个条目、100 条关系）。" +
+		Description: "一次创建一批路线图条目与它们之间的关系（生成整份路线图时用，最多 50 个条目、100 条关系）。" +
 			"给条目设 ref，关系的 source/target 用 ref 或已有条目的 #编号。先整体校验再创建；条目失败会停下并报告已建好的编号。需 roadmap:write。",
 	}, tools.CreateItems)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "update_item",
-		Description: "局部更新一个条目的标题、简介、标签、链接、交付版本或完成日期：只改给出的字段。阶段与位置用 move_item。需 roadmap:write。",
+		Description: "局部更新一个路线图条目的标题、简介、标签、链接、交付版本或完成日期：只改给出的字段。阶段与位置用 move_item。需 roadmap:write。",
 	}, tools.UpdateItem)
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "move_item",
-		Description: "把条目移到另一个阶段或调整位置。after_number / before_number 指定目标阶段内的锚点，都不给则放到阶段末尾。" +
+		Description: "把路线图条目移到另一个阶段或调整位置。after_number / before_number 指定目标阶段内的锚点，都不给则放到阶段末尾。" +
 			"进入 completed 会记录完成日期（默认今天）与交付版本，离开 completed 会清空它们；已完成阶段按完成日期排序，不接受手动位置。需 roadmap:write。",
 	}, tools.MoveItem)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "delete_item",
-		Description: "软删除一个条目（同时隐藏它的关系），返回的 item_id 可交给 restore_item 恢复。需 roadmap:write。",
+		Description: "软删除一个路线图条目（同时隐藏它的关系），返回的 item_id 可交给 restore_item 恢复。需 roadmap:write。",
 	}, tools.DeleteItem)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "restore_item",
-		Description: "恢复被删除的条目：同编号、同位置、同内容，关系一并恢复（被显式删除的关系除外）。需 roadmap:write。",
+		Description: "恢复被删除的路线图条目：同编号、同位置、同内容，关系一并恢复（被显式删除的关系除外）。需 roadmap:write。",
 	}, tools.RestoreItem)
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "create_relation",
-		Description: "建立两个条目之间带类型的关系，读作「来源 类型 目标」：extends（来源扩展目标）、fixes（来源修复目标）、blocks（来源阻塞目标）。" +
+		Description: "建立两个路线图条目之间带类型的关系，读作「来源 类型 目标」：extends（来源扩展目标）、fixes（来源修复目标）、blocks（来源阻塞目标）。" +
 			"同一项目内；不能指向自己、不能重复、同一类型内不能成环。需 roadmap:write。",
 	}, tools.CreateRelation)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "delete_relation",
-		Description: "移除一条关系。需 roadmap:write。",
+		Description: "移除一条路线图条目关系。需 roadmap:write。",
 	}, tools.DeleteRelation)
-
-	return s
 }

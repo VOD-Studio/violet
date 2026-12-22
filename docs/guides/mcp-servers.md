@@ -1,59 +1,54 @@
 # Violet MCP Server 使用指南
 
-violet 通过 MCP（Model Context Protocol）向外暴露博客内容读写能力。共 7 个面向 AI agent 的 server，按「读/写/抓取/评论/笔记/路线图/简历」切分权限边界，互不重叠。
+violet 通过 MCP（Model Context Protocol）向外暴露博客内容读写能力。现收敛为 **2 个核心入口**（ADR-0033 + ADR-0008）：一个按 PAT 权限自动裁剪工具集的统一鉴权入口，一个面向无令牌访客的匿名公开阅读入口。
 
 ## 总览
 
-| Server | 定位 | 鉴权 | 数据范围 |
-|--------|------|------|---------|
-| `violet-reader` | 公开只读通道 | 匿名 | 仅已发布文章 + 写作风格 prompt |
-| `violet-comments` | 读者反馈检索与发表 | PAT（`comments:read` / `comments:write`） | 已审核评论/批注；按 AI 自署名写入 |
-| `violet-posts` | 自己的文章读写 | PAT（`posts:read/write/publish`） | 当前用户名下文章（含草稿） |
-| `violet-scraper` | 外站抓取 + RSS 订阅 | PAT（`posts:scrape` / `subscriptions:*`） | 外站内容 + 订阅配置 |
-| `violet-notes` | 知识笔记写入（AI 会话沉淀） | PAT（`notes:read/write/publish`） | 当前用户名下笔记（含草稿） |
-| `violet-roadmap` | 项目开发路线图读写 | PAT（`roadmap:read` / `roadmap:write`），写入还需持有人账号有项目更新权限 | 公开项目的路线图条目与关系 |
-| `violet-resumes` | 个人简历工作稿读写与润色 | PAT（`resumes:read` / `resumes:write`） | 仅 PAT 持有人本人简历工作稿与历史快照（不直接发布） |
+| Server | 端点 | 鉴权 | 数据与工具范围 |
+|--------|------|------|---------------|
+| `violet`（推荐） | `/api/v1/mcp` | PAT | 按令牌 `scopes` 动态暴露文章、抓取、评论、笔记、路线图、简历工具，同时包含公开阅读 Resources 与 `writing_style` Prompt |
+| `violet-reader` | `/api/v1/mcp/reader` | 匿名 | 仅已发布文章/系列书 Resources + 写作风格 prompt（无需令牌） |
 
-此外 `.omp/mcp.json` 还保留了一个本地开发用的 `violet` server（指向 `localhost:5174`），是全量 server，用于本地联调；生产环境拆分为上述 7 个最小权限通道。
+- **按模块进一步裁剪**：如果同一枚全量 PAT 想在某个客户端只暴露部分模块，可在 URL 追加 `?domains=posts,notes`（可选模块：`posts`、`scraper`、`comments`、`notes`、`roadmap`、`resumes`、`reader`；传入未知模块名返回 `400`）。
+- **抓取限流不降级**：通过 `/api/v1/mcp` 调用 `scrape_url` 或订阅类工具时，服务端会自动叠加 `mcp-scraper` 限流策略（默认 30 次/分钟）。
+- **旧子路径兼容**：`/api/v1/mcp/{scraper,comments,notes,roadmap,resumes}` 仍继续保留，旧客户端配置不会中断；新接入统一使用 `/api/v1/mcp`。
 
 ## 配置
 
-MCP server 在 `.omp/mcp.json` 声明：
+只需添加一条 `violet` 配置即可使用令牌授权的全部模块：
 
 ```json
 {
   "mcpServers": {
-    "violet-posts": {
+    "violet": {
       "type": "http",
       "url": "https://xunrua.top/api/v1/mcp",
       "headers": { "Authorization": "Bearer ${VIOLET_MCP_PAT}" }
-    },
-    "violet-reader": {
-      "type": "http",
-      "url": "https://xunrua.top/api/v1/mcp/reader"
-    },
-    "violet-notes": {
-      "type": "http",
-      "url": "https://xunrua.top/api/v1/mcp/notes",
-      "headers": { "Authorization": "Bearer ${VIOLET_NOTES_PAT}" }
-    },
-    "violet-roadmap": {
-      "type": "http",
-      "url": "https://xunrua.top/api/v1/mcp/roadmap",
-      "headers": { "Authorization": "Bearer ${VIOLET_ROADMAP_PAT}" }
     }
-    // …scraper / comments 同理
   }
 }
 ```
 
-- **鉴权**：除 `reader` 匿名外，其余 server 通过 `VIOLET_MCP_PAT` 环境变量传 PAT（Personal Access Token）。PAT 在博客后台生成，scope 决定该 server 可用的工具集。
-- **调整授权**：在 `/admin/mcp` 点击现有令牌的编辑按钮，修改名称、权限、有效期或交互偏好后保存；原令牌与客户端配置不变，下一次 MCP 请求使用新授权，既有会话同样生效。
+如果只需要匿名只读（无 PAT），单独配 `violet-reader`：
+
+```json
+{
+  "mcpServers": {
+    "violet-reader": {
+      "type": "http",
+      "url": "https://xunrua.top/api/v1/mcp/reader"
+    }
+  }
+}
+```
+
+- **鉴权与可见工具**：PAT 在博客后台 `/admin/mcp` 生成。`/api/v1/mcp` 会根据令牌当前 `scopes` 自动过滤 `tools/list`、`prompts/list` 与 `initialize` 指令——只授 `resumes:*` 就只会看到 5 个简历工具。
+- **调整授权**：在 `/admin/mcp` 点击现有令牌的编辑按钮，修改名称、权限、有效期或交互偏好后保存；原令牌与客户端配置不变，下一次 MCP 请求与 `tools/list` 立即按新授权生效，既有会话同样生效。
 - **有效期与明文**：编辑时未改动有效期则保留原到期时间；选择“永不过期”才移除到期限制，编辑响应不包含明文。服务端配置独立的 `API_TOKEN_KEY`（生产至少 32 字节）后，新建令牌的明文会以 AES-256-GCM 密文落库，持有人可在 `/admin/mcp` 按需点击查看（`POST /api/v1/admin/api-tokens/{id}/token`，每次查看记入操作日志）；未配置该密钥或早于密文列创建的旧令牌无法回看，需重新创建。
 - **用量上报授权**：`usage:write` 允许通过 REST 上报当前 PAT 持有人的模型用量，不授予文章、笔记、MCP 工具或其他用户数据的权限；可单独创建仅含该 scope 的令牌，并在同一编辑界面调整或撤销。
-- **本地开发**：把对应 url 改为 `http://localhost:5174/api/v1/mcp…`，或直接用全量 `violet` server。
+- **本地开发**：把 `url` 改为 `http://localhost:5174/api/v1/mcp` 即可。
 
-## 各 Server 详解
+## 各模块详解
 
 ### violet-reader — 公开只读
 
@@ -90,7 +85,7 @@ MCP server 在 `.omp/mcp.json` 声明：
 
 ### violet-posts — 自己的文章读写
 
-管理**当前用户名下**的文章：建草稿、读全文（含草稿）、发布、检索、标签管理。文章本身的读写走这个 server，不走 comments。
+管理**当前用户名下**的文章：建草稿、读全文（含草稿）、发布、检索、标签管理。经统一入口 `/api/v1/mcp` 按 `posts:*` 权限暴露。
 
 | 工具 | 用途 |
 |------|------|
@@ -126,7 +121,7 @@ MCP server 在 `.omp/mcp.json` 声明：
 
 **关键限制**：`create_subscription` 的 `feed_url` 必填——目标站必须提供 RSS/Atom feed，否则无法订阅。
 
-- 默认标签必须已存在；可先通过 `violet-posts` 的 `create_tag` 创建，再配置订阅。
+- 默认标签必须已存在；可先通过文章模块的 `create_tag` 创建，再配置订阅。
 - `auto_publish=true` 需要 `posts:publish` scope，后台抓取以订阅所有者身份发布新建文章，不依赖触发者的登录会话。
 - `resume_subscription` 只清零订阅级抓取失败次数，不重置条目的重试次数。条目失败 3 次后进入 `dead`；修正原因后，需单独恢复这些条目，恢复订阅本身不会重新导入它们。
 
@@ -146,7 +141,7 @@ MCP server 在 `.omp/mcp.json` 声明：
 **会话捕获 skill 部署**：
 
 1. 在后台「MCP 接入」按用途签发 PAT：阅读需要 `notes:read` / `posts:read`，草稿保存需要对应 `write`；需要公开发布时另加对应 `publish`。不需要发布时不授发布 scope，凭据不进仓库。
-2. 在 agent 客户端注册 `violet-notes` 与 `violet-posts`，PAT 经环境变量注入。
+2. 在 agent 客户端接入统一入口 `violet`（`/api/v1/mcp`），PAT 经环境变量注入。
 3. 在仓库内用 `/blog-writing` 或自动收尾选题；先检查选题与稿件质量，再按明确目标验证草稿保存或发布。真实秘密必须从稿件删除，草稿也不例外。
 
 MCP 不可用时仍可完成本地稿件。保存或发布失败保留同一稿件、已知目标 ID 与最后确认阶段；恢复先核对远端状态，避免重复创建。不默认向仓库提交恢复稿；用户明确要求项目归档时才使用 `.agents/session-notes/pending/`。已有恢复稿按其中的真实目标状态续接，发布目标不能因草稿已保存就标记完成。
@@ -176,7 +171,7 @@ MCP 不可用时仍可完成本地稿件。保存或发布失败保留同一稿�
 
 ### violet-resumes — 个人简历工作稿读写与润色
 
-挂载于 `/api/v1/mcp/resumes`（独立限流维度 `mcp-resumes`），仅读写 PAT 持有人名下的简历工作稿与历史发布快照，不暴露跨用户访问、线上发布、公开主简历切换或私密短链管理。
+经统一入口 `/api/v1/mcp` 按 `resumes:*` 权限暴露（同时保留兼容子路径 `/api/v1/mcp/resumes` 与独立限流维度 `mcp-resumes`），仅读写 PAT 持有人名下的简历工作稿与历史发布快照，不暴露跨用户访问、线上发布、公开主简历切换或私密短链管理。
 
 | 工具 / Prompt | 类型 | 用途 | scope |
 |------|------|------|------|
@@ -191,15 +186,12 @@ MCP 不可用时仍可完成本地稿件。保存或发布失败保留同一稿�
 
 ## 使用决策
 
-- 读公开已发布内容 → **reader**（resources）或 posts 的 `search_posts`
-- 看读者反馈 → **comments**
-- 写/改/发布自己的文章 → **posts**
-- 搬运外站 / 订阅 RSS → **scraper**
-- 会话沉淀知识笔记 → **notes**（配合 `.agents/skills/blog-writing`）
-- 为项目生成、维护开发路线图 → **roadmap**
-- 审阅并按目标岗位 JD 润色个人简历工作稿 → **resumes**
+- 已有 PAT 的客户端 → 统一接入 **`violet`**（`/api/v1/mcp`），靠 PAT 权限决定启用的模块；需要进一步收窄工具集时追加 `?domains=posts,notes`
+- 无 PAT 的匿名只读客户端 → 接入 **`violet-reader`**（`/api/v1/mcp/reader`）
 
 ## 更新日志
+
+- 2026-12-22: 收口为统一 PAT 主入口 `/api/v1/mcp`（`violet`，按 PAT scope 与可选 `?domains=` 动态过滤工具、Prompt 与指令，抓取类工具调用叠加 `mcp-scraper` 限流）+ 独立匿名 `/api/v1/mcp/reader`（ADR-0033）；原有 5 个按域子路径保留兼容
 
 - 2026-07-30: 初始版本，记录 reader/comments/posts/scraper 四个 server 的定位与工具清单
 - 2026-08-07: 新增 `create_tag` / `list_tags`（violet-posts），补全标签创建能力——此前 `create_post` 带未创建的标签会失败

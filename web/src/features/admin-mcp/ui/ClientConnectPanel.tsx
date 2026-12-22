@@ -1,5 +1,10 @@
 import { type ConfigContext, MCP_CLIENTS } from "@features/admin-mcp/model/clients";
-import { MCP_SERVERS, serversForScopes } from "@features/admin-mcp/model/types";
+import {
+	defaultEnabledServerKeys,
+	MCP_SERVERS,
+	modulesForScopes,
+	serversForScopes,
+} from "@features/admin-mcp/model/types";
 import { ClientInstallView } from "@features/admin-mcp/ui/ClientInstallView";
 import { Disclosure } from "@shared/ui/disclosure";
 import { CopyableValue, Field, SettingsSection } from "@shared/ui/settings-form";
@@ -36,16 +41,20 @@ export function ClientConnectPanel({
 		() => (scopes ? serversForScopes(scopes) : MCP_SERVERS),
 		[scopes],
 	);
+	const unlockedModules = React.useMemo(
+		() => (scopes ? modulesForScopes(scopes) : null),
+		[scopes],
+	);
 	const availKey = available.map((s) => s.key).join(",");
 
-	// server 开关默认全开（= scope 推导结果），scopes 上下文变化时重置
-	const [enabled, setEnabled] = React.useState<ReadonlySet<string>>(
-		() => new Set(available.map((s) => s.key)),
+	// 统一入口已含公开阅读资源，有鉴权入口时默认只勾选一条统一配置；scopes 上下文变化时重置
+	const [enabled, setEnabled] = React.useState<ReadonlySet<string>>(() =>
+		defaultEnabledServerKeys(available),
 	);
 	const [prevAvailKey, setPrevAvailKey] = React.useState(availKey);
 	if (prevAvailKey !== availKey) {
 		setPrevAvailKey(availKey);
-		setEnabled(new Set(available.map((s) => s.key)));
+		setEnabled(defaultEnabledServerKeys(available));
 	}
 
 	const [clientKey, setClientKey] = React.useState(MCP_CLIENTS[0].key);
@@ -75,8 +84,18 @@ export function ClientConnectPanel({
 	const showFallback =
 		fallback !== undefined && JSON.stringify(fallback) !== JSON.stringify(primary);
 
+	const serverDescription =
+		unlockedModules === null
+			? "统一入口按令牌权限自动暴露对应模块与公开阅读，只需添加一条；标着「公开」的用于无令牌匿名只读"
+			: unlockedModules.length > 0
+				? `当前令牌已启用：${unlockedModules.map((m) => m.label).join("、")}（统一入口已含公开阅读，无需重复添加）`
+				: "当前令牌不含 MCP 模块权限；可使用下方匿名公开只读通道";
+
 	return (
-		<SettingsSection title="客户端接入" note="选客户端，按它的方式装上本站的 MCP server">
+		<SettingsSection
+			title="客户端接入"
+			note="只需配置一条统一入口，后端按令牌权限自动裁剪可用工具"
+		>
 			{showBanner ? (
 				<TokenBanner
 					token={token}
@@ -86,7 +105,7 @@ export function ClientConnectPanel({
 				/>
 			) : null}
 
-			<Field label="包含的 server" description="关掉的不写进配置；标着「公开」的不需要令牌">
+			<Field label="包含的 server" description={serverDescription}>
 				<ToggleGroup
 					type="multiple"
 					aria-label="包含的 server"

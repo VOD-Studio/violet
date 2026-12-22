@@ -25,4 +25,26 @@ func TestNewServers_RegisterAllToolsWithoutPanic(t *testing.T) {
 
 	roadmap := NewRoadmapServer(NewRoadmapTools(nil, nil, nil, nil))
 	require.NotNil(t, roadmap, "路线图 server 应构造成功（10 tool 注册无 panic）")
+
+	notes := NewNotesServer(NewNoteTools(nil, nil))
+	require.NotNil(t, notes, "笔记 server 应构造成功（5 tool 注册无 panic）")
+
+	resumes := NewResumesServer(NewResumeTools(nil, nil, nil))
+	require.NotNil(t, resumes, "简历 server 应构造成功（5 tool + 1 prompt 注册无 panic）")
+
+	unified := NewUnifiedServer(UnifiedDependencies{
+		Posts:    NewPostTools(nil),
+		Search:   NewSearchTools(nil),
+		Prompts:  NewPromptTools(nil),
+		Tags:     NewTagTools(nil),
+		Series:   NewSeriesTools(nil),
+		Images:   NewImageTools(nil),
+		Scraper:  NewScraperTools(nil, nil, nil),
+		Public:   NewPublicTools(nil, nil),
+		Comments: NewCommentTools(nil, nil, nil),
+		Notes:    NewNoteTools(nil, nil),
+		Roadmap:  NewRoadmapTools(nil, nil, nil, nil),
+		Resumes:  NewResumeTools(nil, nil, nil),
+	})
+	require.NotNil(t, unified, "统一 server 应构造成功（50 tool + 3 prompt + 4 resource 注册无 panic）")
 }

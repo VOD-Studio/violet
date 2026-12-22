@@ -63,15 +63,17 @@ import (
 	"violet-api/internal/middleware"
 )
 
-// MCPHandlers 聚合 7 个 MCP JSON-RPC 端点 handler（顶层挂载，PAT 鉴权在内层完成）。
+// MCPHandlers 聚合 MCP JSON-RPC 端点 handler（顶层挂载，PAT 鉴权在内层完成）。
+// Unified 为推荐的统一 PAT 入口（/api/v1/mcp）；未传入时回退到 Post 以兼容旧测试夹具。
 type MCPHandlers struct {
-	Post     http.Handler // /api/v1/mcp（文章 CRUD + 检索）
-	Scraper  http.Handler // /api/v1/mcp/scraper（抓取 + 订阅）
+	Unified  http.Handler // /api/v1/mcp（统一 PAT 入口，按 scope 与可选 ?domains= 动态裁剪）
+	Post     http.Handler // 兼容测试回退与单域文章 server
+	Scraper  http.Handler // /api/v1/mcp/scraper（兼容旧子入口：抓取 + 订阅）
 	Public   http.Handler // /api/v1/mcp/reader（匿名只读）
-	Comments http.Handler // /api/v1/mcp/comments（评论检索）
-	Notes    http.Handler // /api/v1/mcp/notes（笔记写入，AI 会话沉淀）
-	Roadmap  http.Handler // /api/v1/mcp/roadmap（项目路线图读写）
-	Resumes  http.Handler // /api/v1/mcp/resumes（个人简历工作稿读写与润色）
+	Comments http.Handler // /api/v1/mcp/comments（兼容旧子入口：评论检索与发表）
+	Notes    http.Handler // /api/v1/mcp/notes（兼容旧子入口：笔记写入）
+	Roadmap  http.Handler // /api/v1/mcp/roadmap（兼容旧子入口：项目路线图读写）
+	Resumes  http.Handler // /api/v1/mcp/resumes（兼容旧子入口：个人简历工作稿读写与润色）
 }
 
 // Deps 聚合路由注册所需的全部依赖：配置、基础设施中间件依赖与各模块 handler。

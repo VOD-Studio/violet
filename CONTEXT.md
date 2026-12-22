@@ -203,16 +203,19 @@ _Avoid_: 文章详情页、blog/$slug（混淆了简报与文章阅读）
 公告影响的**功能模块**字段，DB 列 `affects`（JSON 数组），Go `Affects`，前端 `affects`。**预定义枚举多选**（硬编码，不 DB 驱动），初值基于代码扫描的功能模块边界：`posts / comments / auth / media / search / projects / profile / site`。`site` 为全站兜底值。多选，可空（非必填）。管理员在后台用多选框选择，无法自由输入——保证术语统一、可筛选、可统计。加新功能模块时需同步更新枚举常量 + DB CHECK 约束 + 前端类型（三处同步）。主要消费场景：article 简报的 timeline 区展示、将来可按模块筛选历史公告或受影响模块页面自动弹出对应公告。
 _Avoid_: 自由字符串数组（伪结构化，术语会腐烂）、单字符串文本（无法消费）
 
+**react-bits 组件依赖**:
+公告 card/article 视觉依赖 react-bits（`https://reactbits.dev/`）的以下组件，项目已配置 `@react-bits` registry（shadcn），用 `pnpm dlx shadcn@latest add @react-bits/<Name>-TS-TW` 安装到 `web/src/shared/vendor/react-bits/`。**仍在使用**：`DecryptedText`（empty / 404 状态）、`SpotlightCard`（PostCard / 批注卡）。注意：`FluidGlass`（依赖 three.js）与 `SplitText`（依赖 GSAP 商用插件）曾试用后已移除；`ClickSpark`、`Aurora`、`GradientText`、`ParticleField`、`ShinyText`、`CountUp`、`Counter`、`AnimatedList`、`BlurText`、`BorderGlow`、`Magnet`（公告展示 2026-08-16 多轮重做后无消费方）等历史原型组件也已移除，不要再装。
+
 ## MCP 通道（MCP Channels）
 
-博客通过 MCP（Model Context Protocol）向 AI agent 暴露能力，经 PRD-0005/0006/0007 演进形成**三 server 两通道**格局（ADR-0007 + ADR-0008）。
+博客通过 MCP（Model Context Protocol）向 AI agent 暴露能力，现收口为**两入口格局**（ADR-0033 + ADR-0008）：统一 PAT 主入口 `/api/v1/mcp`（`violet`）与匿名公开通道 `/api/v1/mcp/reader`（`violet-reader`）。各业务域在内部仍按 bounded context 维护独立工具集，原有按域子路径保留兼容。
 
 **MCP 三原语（Three Primitives）**:
 MCP 暴露能力的三种语义通道，分工正交：**Tools = 动作**（model-controlled，模型自主调用，有副作用）；**Resources = 只读数据**（application-controlled，宿主/用户决定拉取）；**Prompts = 可复用指令**（user-controlled，用户显式选择，如斜杠命令）。本博客的私有/公开分工依据此：私有动作走 Tools，公开只读数据走 Resources，写作模板走 Prompts。
 _Avoid_: MCP API（混淆了 MCP 通道与 HTTP REST API 语境）
 
 **私有通道（Private Channel）**:
-MCP 体系中需 **PAT 鉴权**的 server，暴露 PAT 持有人的私有视角（含草稿）。含两个 server：`violet`（`/api/v1/mcp`，文章 CRUD + 检索 tool + `polish_draft` prompt，scope `posts:read/write/publish`）与 `violet-scraper`（`/api/v1/mcp/scraper`，抓取 + 订阅 tool，scope `posts:scrape + subscriptions:read/write`）。检索范围 = PAT 持有人的全部文章。
+MCP 体系中需 **PAT 鉴权**的统一入口 `violet`（`/api/v1/mcp`），聚合文章、抓取、评论、笔记、路线图、简历 6 个业务域及公开阅读资源，按 PAT `scopes` 与可选 `?domains=` 查询参数动态过滤 `tools/list`、`prompts/list` 与 `initialize` 指令，并对抓取类 `tools/call` 叠加 `mcp-scraper` 独立限流。原有 `/api/v1/mcp/{scraper,comments,notes,roadmap,resumes}` 保留为兼容子路径。
 
 **公开通道（Public Channel）**:
 MCP 体系中**匿名可读**的 server（`violet-reader`，`/api/v1/mcp/reader`），仅暴露已发布文章（Resources）与写作风格指南（Prompts），不暴露草稿/公告/评论。与私有通道互补。匿名端点不套 `RequireBearerToken`，独立限流维度 `mcp-reader`。
@@ -224,26 +227,17 @@ _Avoid_: 公开 server（未区分通道语义）、reader API（HTTP REST 语�
 **blog:// URI 路径段（状态编码）**:
 公开通道 Resources 用 `blog://` scheme（品牌解耦，非 `violet://`，因 scheme 是长期标识符）。路径段编码文章状态：`blog://posts/{slug}` = 已发布（reader 注册）；`blog://drafts/{slug}` = 草稿（仅 `polish_draft` prompt 内部 embed 用，reader 不注册，保持公开通道仅 published 边界）。区分原因是 `EmbeddedResource.URI` 是可寻址标识，agent 可能 `resources/read` 它，草稿必须用独立 URI 避免读到内容不符的已发布旧版。
 
-**react-bits 组件依赖**:
-公告 card/article 视觉依赖 react-bits（`https://reactbits.dev/`）的以下组件，项目已配置 `@react-bits` registry（shadcn），用 `pnpm dlx shadcn@latest add @react-bits/<Name>-TS-TW` 安装到 `web/src/shared/vendor/react-bits/`。**仍在使用**：`DecryptedText`（empty / 404 状态）、`SpotlightCard`（PostCard / 批注卡）。注意：`FluidGlass`（依赖 three.js）与 `SplitText`（依赖 GSAP 商用插件）曾试用后已移除；`ClickSpark`、`Aurora`、`GradientText`、`ParticleField`、`ShinyText`、`CountUp`、`Counter`、`AnimatedList`、`BlurText`、`BorderGlow`、`Magnet`（公告展示 2026-08-16 多轮重做后无消费方）等历史原型组件也已移除，不要再装。
-
-
-## MCP 通道（MCP Channels）
-
-博客通过 MCP（Model Context Protocol）向 AI agent 暴露能力，按**域（bounded context）**拆分独立 server（AWS DDD MCP 实践："Name your MCP servers after the domain they own" + "each server owns one domain"）。混域是 context boundary 设计失败。
-
 **PAT 授权编辑（PAT Authorization Editing）**:
-持有人可编辑自己的令牌名称、权限范围、有效期与交互偏好，不改变令牌 ID、归属、哈希或创建时间，不重新揭示明文。省略字段保持原值；未修改有效期时精确保留原时间，已过期令牌也可单独改名。权限变更从下一次 MCP 请求起生效，包括既有会话；客户端无需替换令牌。
+持有人可编辑自己的令牌名称、权限范围、有效期与交互偏好，不改变令牌 ID、归属、哈希或创建时间，不重新揭示明文。省略字段保持原值；未修改有效期时精确保留原时间，已过期令牌也可单独改名。权限变更从下一次 MCP 请求与 `tools/list` 起即时生效，包括既有会话；客户端无需替换令牌。
 
-**violet-posts（文章域 server）**:`/api/v1/mcp`，PAT `posts:read/write/publish`。文章 CRUD + 文章检索（S1：search_posts/formulas/code_blocks）。原用裸品牌名 `violet`，S3 正名为 `violet-posts`（按域命名）。
-_Avoid_: 把评论检索塞进文章 server（评论是独立 bounded context）
+**violet-posts（文章域模块）**:PAT `posts:read/write/publish`，文章 CRUD、检索、标签、配图与系列书工具；经 `/api/v1/mcp` 统一暴露。
 
-**violet-scraper（抓取域 server）**:`/api/v1/mcp/scraper`，PAT `posts:scrape`+`subscriptions:read/write`。scrape_url + 7 个订阅 tool。高风险 SSRF 域，独立限流。
+**violet-scraper（抓取域模块）**:PAT `posts:scrape`+`subscriptions:read/write`，`scrape_url` + 7 个订阅工具；经 `/api/v1/mcp` 调用时触发 `mcp-scraper` 独立限流，并保留兼容路径 `/api/v1/mcp/scraper`。
 
-**violet-comments（评论检索与发表通道）**:承载已审核读者反馈的检索，以及经授权的 AI 评论与批注发表。评论与文章属于独立领域；授予访问权限的站内用户不等同于发言的 AI 评论者。
-_Avoid_: 评论 server（未点明检索/反馈语义）；把写入写成「冒充 PAT 持有人」
+**violet-comments（评论检索与发表模块）**:承载已审核读者反馈的检索，以及经授权的 AI 评论与批注发表；经 `/api/v1/mcp` 统一暴露并保留兼容路径 `/api/v1/mcp/comments`。授予访问权限的站内用户不等同于发言的 AI 评论者。
+_Avoid_: 把写入写成「冒充 PAT 持有人」
 
-**violet-resumes（简历工作稿域 server）**:`/api/v1/mcp/resumes`，PAT `resumes:read/write`，独立限流 `mcp-resumes`。仅暴露 PAT 持有人本人的工作稿读取、历史快照查询、`tailor_resume_for_jd` Prompt、新建草稿 `create_resume` 与带乐观锁的 `update_resume_draft`；绝不直接发布、修改公开主简历或管理私密短链。
+**violet-resumes（简历工作稿域模块）**:PAT `resumes:read/write`，经 `/api/v1/mcp` 统一暴露并保留兼容路径 `/api/v1/mcp/resumes`。仅暴露 PAT 持有人本人的工作稿读取、历史快照查询、`tailor_resume_for_jd` Prompt、新建草稿 `create_resume` 与带乐观锁的 `update_resume_draft`；绝不直接发布、修改公开主简历或管理私密短链。
 _Avoid_: 在 MCP 中暴露简历发布或分享链接写操作（所有对外公开动作必须经用户站内确认）
 
 **写作改进闭环（S1+S2+S3 组合）**:读者批注/评论 → S3 检索反馈（含锚点选区原文 `anchor.selected_text`）→ agent 理解"读者对原文 X 的反馈是 Y"→ S1 get_post 读草稿 / S2 reader 读已发布全文 → agent 起草改进 → update_post 写回；亦可经 S3 写入工具以明确的 AI 评论者身份回复读者。S3 是闭环的"反馈数据接入 + AI 回复"环（人工审核仍归后台 UI）。

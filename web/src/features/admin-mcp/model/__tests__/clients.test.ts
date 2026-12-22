@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { type ConfigContext, MCP_CLIENTS, TOKEN_PLACEHOLDER } from "../clients";
-import { MCP_SERVERS, serversForScopes } from "../types";
+import {
+	defaultEnabledServerKeys,
+	MCP_MODULES,
+	MCP_SERVERS,
+	modulesForScopes,
+	serversForScopes,
+} from "../types";
 
 const ctx = (overrides?: Partial<ConfigContext>): ConfigContext => ({
 	origin: "https://blog.example.com",
@@ -17,58 +23,51 @@ const client = (key: string) => {
 	return c;
 };
 
-describe("serversForScopes", () => {
-	it("命中文章类 scope 含文章 server 与恒并入的匿名 reader", () => {
-		expect(serversForScopes(["posts:read"]).map((s) => s.key)).toEqual([
-			"violet-posts",
-			"violet-reader",
-		]);
+describe("serversForScopes 与 modulesForScopes", () => {
+	it("任意 MCP 业务 scope 都归入统一入口 violet，并保留匿名 reader 可选", () => {
+		for (const scope of [
+			"posts:read",
+			"posts:scrape",
+			"subscriptions:read",
+			"comments:read",
+			"comments:write",
+			"notes:write",
+			"roadmap:read",
+			"roadmap:write",
+			"resumes:read",
+			"resumes:write",
+		]) {
+			expect(serversForScopes([scope]).map((s) => s.key)).toEqual([
+				"violet",
+				"violet-reader",
+			]);
+		}
 	});
 
-	it("抓取与订阅 scope 归入抓取 server，reader 恒并入", () => {
-		expect(serversForScopes(["posts:scrape", "subscriptions:read"]).map((s) => s.key)).toEqual([
-			"violet-scraper",
-			"violet-reader",
-		]);
-	});
-
-	it("无 scope 命中也返回匿名 reader（恒并入）", () => {
+	it("无 MCP scope（空或仅 usage:write）只返回匿名 reader", () => {
 		expect(serversForScopes([]).map((s) => s.key)).toEqual(["violet-reader"]);
+		expect(serversForScopes(["usage:write"]).map((s) => s.key)).toEqual(["violet-reader"]);
 	});
 
-	it("comments:read 命中评论 server（reader 恒并入）", () => {
-		expect(serversForScopes(["comments:read"]).map((s) => s.key)).toEqual([
+	it("有统一入口时默认只启用一条 violet，无鉴权入口时默认启用 reader", () => {
+		expect([...defaultEnabledServerKeys(serversForScopes(["posts:read"]))]).toEqual(["violet"]);
+		expect([...defaultEnabledServerKeys(serversForScopes(["usage:write"]))]).toEqual([
 			"violet-reader",
-			"violet-comments",
-		]);
-	});
-
-	it("roadmap:read 与 roadmap:write 各自命中路线图 server（reader 恒并入）", () => {
-		expect(serversForScopes(["roadmap:read"]).map((s) => s.key)).toEqual([
-			"violet-reader",
-			"violet-roadmap",
-		]);
-		expect(serversForScopes(["roadmap:write"]).map((s) => s.key)).toEqual([
-			"violet-reader",
-			"violet-roadmap",
 		]);
 	});
 
-	it("resumes:read 与 resumes:write 各自命中简历 server（reader 恒并入）", () => {
-		expect(serversForScopes(["resumes:read"]).map((s) => s.key)).toEqual([
-			"violet-reader",
-			"violet-resumes",
+	it("modulesForScopes 按令牌权限列出对应业务模块，供表单与列表展示", () => {
+		expect(modulesForScopes(["posts:read", "resumes:write"]).map((m) => m.key)).toEqual([
+			"posts",
+			"resumes",
 		]);
-		expect(serversForScopes(["resumes:write"]).map((s) => s.key)).toEqual([
-			"violet-reader",
-			"violet-resumes",
-		]);
-	});
-
-	it("comments:write 命中评论 server（reader 恒并入）", () => {
-		expect(serversForScopes(["comments:write"]).map((s) => s.key)).toEqual([
-			"violet-reader",
-			"violet-comments",
+		expect(MCP_MODULES.map((m) => m.key)).toEqual([
+			"posts",
+			"scraper",
+			"comments",
+			"notes",
+			"roadmap",
+			"resumes",
 		]);
 	});
 });
@@ -79,12 +78,20 @@ describe("MCP_CLIENTS 配置生成", () => {
 		if (view.kind !== "commands") {
 			throw new Error("expect commands");
 		}
-		// 7 个 server（violet-posts / scraper / reader / comments / notes / roadmap / resumes）各一条命令
-		expect(view.commands).toHaveLength(7);
+		expect(view.commands).toHaveLength(2);
 		expect(view.commands[0]).toContain(
-			"claude mcp add --transport http violet-posts https://blog.example.com/api/v1/mcp",
+			"claude mcp add --transport http violet https://blog.example.com/api/v1/mcp",
 		);
 		expect(view.commands[0]).toContain("Authorization: Bearer tok_test_123");
+	});
+
+	it("仅选统一入口时标题为单条安装命令", () => {
+		const view = client("claude-code").primary(ctx({ servers: [MCP_SERVERS[0]] }));
+		if (view.kind !== "commands") {
+			throw new Error("expect commands");
+		}
+		expect(view.title).toBe("一键安装（在终端执行）");
+		expect(view.commands).toHaveLength(1);
 	});
 
 	it("token 为 null 时输出占位符而非真实令牌", () => {
@@ -95,27 +102,15 @@ describe("MCP_CLIENTS 配置生成", () => {
 		expect(view.commands[0]).toContain(TOKEN_PLACEHOLDER);
 	});
 
-	it("只生成选中 server 的配置（reader 恒并入）", () => {
-		const view = client("claude-code").primary(
-			ctx({ servers: serversForScopes(["posts:read"]) }),
-		);
-		if (view.kind !== "commands") {
-			throw new Error("expect commands");
-		}
-		// posts:read 命中 violet + reader 恒并入 = 2 条；不含 scraper
-		expect(view.commands).toHaveLength(2);
-		expect(view.commands.some((c) => c.includes("scraper"))).toBe(false);
-	});
-
 	it("OpenCode 片段使用 mcp 键、type remote 与 enabled", () => {
 		const view = client("opencode").primary(ctx());
 		if (view.kind !== "snippet") {
 			throw new Error("expect snippet");
 		}
 		const parsed = JSON.parse(view.code);
-		expect(parsed.mcp["violet-posts"].type).toBe("remote");
-		expect(parsed.mcp["violet-posts"].enabled).toBe(true);
-		expect(parsed.mcp["violet-posts"].headers.Authorization).toBe("Bearer tok_test_123");
+		expect(parsed.mcp.violet.type).toBe("remote");
+		expect(parsed.mcp.violet.enabled).toBe(true);
+		expect(parsed.mcp.violet.headers.Authorization).toBe("Bearer tok_test_123");
 	});
 
 	it("oh-my-pi 片段显式带 type http（省略会被当作 stdio）", () => {
@@ -123,7 +118,7 @@ describe("MCP_CLIENTS 配置生成", () => {
 		if (view.kind !== "snippet") {
 			throw new Error("expect snippet");
 		}
-		expect(JSON.parse(view.code).mcpServers["violet-posts"].type).toBe("http");
+		expect(JSON.parse(view.code).mcpServers.violet.type).toBe("http");
 	});
 
 	it("VS Code 片段顶层键为 servers", () => {
@@ -131,7 +126,7 @@ describe("MCP_CLIENTS 配置生成", () => {
 		if (view?.kind !== "snippet") {
 			throw new Error("expect snippet");
 		}
-		expect(JSON.parse(view.code).servers["violet-posts"].type).toBe("http");
+		expect(JSON.parse(view.code).servers.violet.type).toBe("http");
 	});
 
 	it("Gemini 片段使用 httpUrl 字段", () => {
@@ -139,7 +134,7 @@ describe("MCP_CLIENTS 配置生成", () => {
 		if (view?.kind !== "snippet") {
 			throw new Error("expect snippet");
 		}
-		expect(JSON.parse(view.code).mcpServers["violet-posts"].httpUrl).toBe(
+		expect(JSON.parse(view.code).mcpServers.violet.httpUrl).toBe(
 			"https://blog.example.com/api/v1/mcp",
 		);
 	});
@@ -159,7 +154,7 @@ describe("MCP_CLIENTS 配置生成", () => {
 			throw new Error("expect snippet");
 		}
 		expect(view.lang).toBe("toml");
-		expect(view.code).toContain("[mcp_servers.violet-posts]");
+		expect(view.code).toContain("[mcp_servers.violet]");
 		expect(view.code).toContain('Authorization = "Bearer tok_test_123"');
 	});
 
@@ -168,8 +163,7 @@ describe("MCP_CLIENTS 配置生成", () => {
 		if (view.kind !== "deeplinks") {
 			throw new Error("expect deeplinks");
 		}
-		// 7 个 server 各一个 deeplink
-		expect(view.links).toHaveLength(7);
+		expect(view.links).toHaveLength(2);
 		const url = new URL(view.links[0].href.replace("cursor://", "https://deeplink/"));
 		const config = JSON.parse(atob(url.searchParams.get("config") ?? ""));
 		expect(config.url).toBe("https://blog.example.com/api/v1/mcp");
@@ -182,7 +176,6 @@ describe("MCP_CLIENTS 配置生成", () => {
 });
 
 describe("匿名 server 配置不带 Authorization", () => {
-	// 混合启用：violet-posts(PAT) + violet-reader(匿名)
 	const mixedServers = serversForScopes(["posts:read"]);
 
 	it("JSON snippet 系：匿名 entry 无 headers 键，PAT entry 有", () => {
@@ -191,8 +184,7 @@ describe("匿名 server 配置不带 Authorization", () => {
 			throw new Error("expect snippet");
 		}
 		const parsed = JSON.parse(view.code);
-		expect(parsed.mcpServers["violet-posts"].headers.Authorization).toBe("Bearer tok_test_123");
-		// 匿名 entry 无 headers 键（undefined 被 JSON.stringify 省略）
+		expect(parsed.mcpServers.violet.headers.Authorization).toBe("Bearer tok_test_123");
 		expect(parsed.mcpServers["violet-reader"].headers).toBeUndefined();
 		expect(parsed.mcpServers["violet-reader"].url).toBe(
 			"https://blog.example.com/api/v1/mcp/reader",
@@ -204,7 +196,7 @@ describe("匿名 server 配置不带 Authorization", () => {
 		if (view.kind !== "commands") {
 			throw new Error("expect commands");
 		}
-		const violetCmd = view.commands.find((c) => c.includes("violet-posts")) ?? "";
+		const violetCmd = view.commands.find((c) => c.includes(" violet ")) ?? "";
 		const readerCmd = view.commands.find((c) => c.includes("violet-reader")) ?? "";
 		expect(violetCmd).toContain("Authorization: Bearer tok_test_123");
 		expect(readerCmd).not.toContain("Authorization");
@@ -212,7 +204,6 @@ describe("匿名 server 配置不带 Authorization", () => {
 	});
 
 	it("Codex CLI：匿名命令无 --bearer-token-env-var；全匿名时无 export", () => {
-		// 混合：有 PAT server，故有 export
 		const mixed = client("codex").primary(ctx({ servers: mixedServers }));
 		if (mixed.kind !== "commands") {
 			throw new Error("expect commands");
@@ -220,7 +211,6 @@ describe("匿名 server 配置不带 Authorization", () => {
 		const readerCmd = mixed.commands.find((c) => c.includes("violet-reader")) ?? "";
 		expect(readerCmd).not.toContain("--bearer-token-env-var");
 
-		// 全匿名：无 PAT server，无 export 行
 		const readerOnly = serversForScopes([]);
 		const anon = client("codex").primary(ctx({ servers: readerOnly }));
 		if (anon.kind !== "commands") {
@@ -235,7 +225,6 @@ describe("匿名 server 配置不带 Authorization", () => {
 			throw new Error("expect snippet");
 		}
 		expect(view.code).toContain("[mcp_servers.violet-reader]");
-		// reader 块紧跟下一行应是空或下一个 server，不含 http_headers
 		const readerBlock = view.code.split("[mcp_servers.violet-reader]")[1] ?? "";
 		expect(readerBlock).not.toContain("http_headers");
 		expect(view.code).toContain('Authorization = "Bearer tok_test_123"');
@@ -247,39 +236,11 @@ describe("匿名 server 配置不带 Authorization", () => {
 			throw new Error("expect snippet");
 		}
 		const parsed = JSON.parse(view.code);
-		expect(parsed.mcpServers["violet-posts"].args).toContain("--header");
+		expect(parsed.mcpServers.violet.args).toContain("--header");
 		expect(parsed.mcpServers["violet-reader"].args).not.toContain("--header");
 		expect(parsed.mcpServers["violet-reader"].args).toEqual([
 			"mcp-remote",
 			"https://blog.example.com/api/v1/mcp/reader",
-		]);
-	});
-});
-
-describe("violet-comments 评论 server 配置", () => {
-	it("PAT server 配置带 Authorization", () => {
-		const view = client("generic").primary(
-			ctx({ servers: serversForScopes(["comments:read"]) }),
-		);
-		if (view.kind !== "snippet") {
-			throw new Error("expect snippet");
-		}
-		const parsed = JSON.parse(view.code);
-		expect(parsed.mcpServers["violet-comments"].url).toBe(
-			"https://blog.example.com/api/v1/mcp/comments",
-		);
-		expect(parsed.mcpServers["violet-comments"].headers.Authorization).toBe(
-			"Bearer tok_test_123",
-		);
-	});
-
-	it("PATDialog 列出评论 server（非 anonymous，进 scope 勾选区）", () => {
-		// violet-comments 是 PAT server（非 anonymous），serversForScopes 推导得到
-		const servers = serversForScopes(["comments:read"]);
-		expect(servers.some((s) => s.key === "violet-comments")).toBe(true);
-		expect(servers.find((s) => s.key === "violet-comments")?.scopes).toEqual([
-			"comments:read",
-			"comments:write",
 		]);
 	});
 });

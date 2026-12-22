@@ -1,5 +1,5 @@
 import { useDeletePAT, useRevealPAT } from "@features/admin-mcp/api/queries";
-import { type PATDTO, serversForScopes } from "@features/admin-mcp/model/types";
+import { modulesForScopes, type PATDTO } from "@features/admin-mcp/model/types";
 import { formatDate, formatRelativeTime } from "@shared/lib/date";
 import {
 	type DataTablePagination,
@@ -102,7 +102,7 @@ export function PATTable({
 		<TooltipProvider>
 			<List aria-label="访问令牌">
 				{tokens.map((row) => {
-					const servers = serversForScopes(row.scopes).filter((s) => !s.anonymous);
+					const modules = modulesForScopes(row.scopes);
 					return (
 						<ListItem key={row.id}>
 							<ListItemIcon>
@@ -112,9 +112,9 @@ export function PATTable({
 								<ListItemTitle>{row.name}</ListItemTitle>
 								<ListItemDescription>
 									<span className="inline-flex flex-wrap items-center gap-1 align-middle">
-										{servers.map((s) => (
-											<Tag key={s.key} size="sm">
-												{s.label}
+										{modules.map((m) => (
+											<Tag key={m.key} size="sm">
+												{m.label}
 											</Tag>
 										))}
 										<span>

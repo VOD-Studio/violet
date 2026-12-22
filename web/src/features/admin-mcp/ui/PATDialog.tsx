@@ -1,7 +1,7 @@
 import { useCreatePAT, useUpdatePAT } from "@features/admin-mcp/api/queries";
 import {
 	type CreatePATRequest,
-	MCP_SERVERS,
+	MCP_MODULES,
 	PAT_SCOPES,
 	type PATDTO,
 	type PATScope,
@@ -167,17 +167,17 @@ export function PATDialog({ open, onOpenChange, token, onCreated, onUpdated }: P
 						权限范围 <span className="text-destructive">*</span>
 					</legend>
 					<div className="space-y-3">
-						{MCP_SERVERS.filter((s) => !s.anonymous).map((server) => (
-							<div key={server.key} className="space-y-1.5">
+						{MCP_MODULES.map((mod) => (
+							<div key={mod.key} className="space-y-1.5">
 								<p className="text-sm">
-									<span className="font-medium">{server.label}</span>
+									<span className="font-medium">{mod.label}</span>
 									<span className="text-muted-foreground">
 										{" "}
-										· {server.description}
+										· {mod.description}
 									</span>
 								</p>
 								<div className="space-y-1.5 pl-1">
-									{server.scopes
+									{mod.scopes
 										.filter((s): s is PATScope =>
 											(PAT_SCOPES as readonly string[]).includes(s),
 										)
