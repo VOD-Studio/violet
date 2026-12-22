@@ -7,6 +7,37 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.13](https://github.com/VOD-Studio/violet/compare/v2.34.12...v2.34.13) (2026-12-22)
+
+
+### 新增
+
+* **admin-mcp:** 接入配置收口为统一入口并按需开启公开阅读 ([fc5c55c](https://github.com/VOD-Studio/violet/commit/fc5c55cec83d997540eb7f1f5d4d96e5a5925b39))
+* **chat:** 全面升级前端聊天实时同步体验 ([ef683a0](https://github.com/VOD-Studio/violet/commit/ef683a0136d613880726770f201f0384fe1c017e))
+* **chat:** 全面升级实时聊天响应体验 ([68d7460](https://github.com/VOD-Studio/violet/commit/68d746079f0c93987b45fecbf6cc2cce2a109f0a))
+* **chat:** 在全站未读接口补充全局未读提及汇总计数 ([9f6cdb5](https://github.com/VOD-Studio/violet/commit/9f6cdb5ed3ef55caf9dfb279adc19b9222a46506))
+* **chat:** 实时事件直推消息体、异步 WebPush 与未读提及统计 ([4a7f919](https://github.com/VOD-Studio/violet/commit/4a7f9191f317d9ae7d0d2e7fb095438ea0af2721))
+* **chat:** 重绘群聊头像为圆角马赛克拼接样式 ([f8a4258](https://github.com/VOD-Studio/violet/commit/f8a4258f8682301916f5dca21bc3eb9bc242d4f2))
+* **mcp:** 收口 PAT MCP 端点为按权限动态裁剪的统一入口 ([3482685](https://github.com/VOD-Studio/violet/commit/3482685411d6314a01c6ad359dbd6b26afe68ba4))
+* **mcp:** 收口 PAT 端点为动态裁剪的统一入口 ([da8b6a6](https://github.com/VOD-Studio/violet/commit/da8b6a66dab23ee9f398192cca3c4efccc626b03))
+
+
+### 修复
+
+* **chat:** 为异步 Web Push 引入有界队列与受限工作池 ([3601257](https://github.com/VOD-Studio/violet/commit/36012570ba8b2bcb64438136fa53b41f4e48eec0))
+* **chat:** 保护在途回查并发覆写并避免分页会话误清全局提及 ([7d98c75](https://github.com/VOD-Studio/violet/commit/7d98c75401f50b70872daf64477e54d3313e2fec))
+* **chat:** 加固异步推送生命周期、提及匹配与联邦媒体缓存策略 ([c6f50b1](https://github.com/VOD-Studio/violet/commit/c6f50b1809a9a97f0f7ed0f900b710aad28adfb0))
+* **chat:** 实时事件发送者快照挂载已读回执并消除推送单测竞态 ([ec5afc1](https://github.com/VOD-Studio/violet/commit/ec5afc175850c53639c3c0366f5cb75ff980ba7f))
+* **chat:** 按时间序合入重放消息并按会话摘要去重未读计数 ([9125252](https://github.com/VOD-Studio/violet/commit/91252521e4e0e27b034be2cc66781c374ee345cb))
+* **chat:** 接入全站未读提及汇总并收紧自动滚底水位保护 ([65f2d4a](https://github.com/VOD-Studio/violet/commit/65f2d4ae48118c886aa31498e273dab4e856917d))
+* **chat:** 移动端隐藏常显消息操作栏并由长按菜单触达回应 ([085f781](https://github.com/VOD-Studio/violet/commit/085f7810f57d93f6d0be567fb4c8f98d7e062451))
+* **chat:** 编辑非缓存页消息时同步刷新会话未读提及摘要 ([5bdd471](https://github.com/VOD-Studio/violet/commit/5bdd4715d058310f22cc2cd6b64a366c469f6a79))
+* **chat:** 补全编辑提及计数同步与超首屏未读边界加载保护 ([eb8747c](https://github.com/VOD-Studio/violet/commit/eb8747c70152928f1b09cb7ff85b57fececaf5d5))
+* **chat:** 补全触屏长按兼容、断线重连防重与滚动锚定边界 ([4684b0d](https://github.com/VOD-Studio/violet/commit/4684b0db122e4a7bdbf4cf0eae5df4a31b46d076))
+* **chat:** 补齐同毫秒消息排序、无缓存失效与自动滚底水位保护 ([ff5b984](https://github.com/VOD-Studio/violet/commit/ff5b98473e1c8a904d77838febde463eafbde731))
+* **mcp:** 加固统一入口批量限流与参数边界校验 ([a2c9e0a](https://github.com/VOD-Studio/violet/commit/a2c9e0a5b1b06032c3b43397f143c56daae897c3))
+* **mcp:** 拒绝超过检查上限的超大批量请求体 ([1d44952](https://github.com/VOD-Studio/violet/commit/1d4495220522cf87cdf1fcbdbd3d1f6da3aa525d))
+
 ## [2.34.12](https://github.com/VOD-Studio/violet/compare/v2.34.11...v2.34.12) (2026-12-21)
 
 
