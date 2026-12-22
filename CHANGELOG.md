@@ -7,6 +7,25 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.13](https://github.com/VOD-Studio/violet/compare/v2.34.12...v2.34.13) (2026-12-22)
+
+
+### 新增
+
+* **MCP:** PAT 鉴权能力收口至统一入口 `/api/v1/mcp`，按令牌权限与可选 `?domains=` 自动裁剪可见工具并保留抓取限流与旧路径兼容 ([#978](https://github.com/VOD-Studio/violet/pull/978))
+* **MCP:** 后台 MCP 接入页默认提供单条统一配置，公开只读入口 `/api/v1/mcp/reader` 按需开启 ([#978](https://github.com/VOD-Studio/violet/pull/978))
+* **聊天:** 后台标签页收到新消息时支持标题闪烁提示（被提及优先显示「有人@你」）、Favicon 未读角标与可静音 Web Audio 提示音 ([#979](https://github.com/VOD-Studio/violet/pull/979))
+* **聊天:** 新增全站与会话级未读 `@` 提及提醒，会话列表展示 `[有人@我]` 与 `@` 角标，视口内支持一键逐条跳转提及消息 ([#979](https://github.com/VOD-Studio/violet/pull/979))
+* **聊天:** 离开标签页或积压大量未读时锚定当前阅读位置并插入「以下为新消息」分隔线，不再自动跳到底部 ([#979](https://github.com/VOD-Studio/violet/pull/979))
+* **聊天:** 重绘群聊头像为圆角方形 4 格马赛克样式 ([#979](https://github.com/VOD-Studio/violet/pull/979))
+* **聊天:** 实时事件直推完整消息快照并改用有界异步 Web Push，结合会话列表预取与加载骨架屏大幅提升收发与切会话响应速度 ([#979](https://github.com/VOD-Studio/violet/pull/979))
+
+
+### 修复
+
+* **聊天:** 移动端触屏默认隐藏消息旁常显操作栏，改为长按消息或独立图片/贴纸唤起菜单并在菜单内添加回应 ([#979](https://github.com/VOD-Studio/violet/pull/979))
+* **聊天:** 移除输入框上方常驻空白占位条，将连接中、更新中与对方正在输入状态并入顶栏副标题 ([#979](https://github.com/VOD-Studio/violet/pull/979))
+
 ## [2.34.12](https://github.com/VOD-Studio/violet/compare/v2.34.11...v2.34.12) (2026-12-21)
 
 
