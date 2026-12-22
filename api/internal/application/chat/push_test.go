@@ -180,10 +180,11 @@ func TestNotifyEventsAsyncPushDoesNotBlockSSEFanout(t *testing.T) {
 	require.Len(t, notifier.events[userB], 1)
 
 	close(push.release)
+	svc.Close()
 	select {
 	case <-push.done:
 	case <-time.After(time.Second):
-		t.Fatal("后台 Web Push 应在释放后完成")
+		t.Fatal("后台 Web Push 应在 Close 前完成")
 	}
 }
 

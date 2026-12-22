@@ -203,8 +203,8 @@ func (s *Service) preloadMessageBatch(
 		}
 	}
 
-	// 5. 批量查自定义表情。
-	if len(emojiIDs) > 0 && s.customEmojis != nil {
+	// 5. 批量查自定义表情（零值 viewerUserID 表示事件共享基础水合，自定义表情按收件人单独解析）。
+	if len(emojiIDs) > 0 && s.customEmojis != nil && !viewerUserID.IsZero() {
 		refs, err := s.customEmojis.ResolveByIDs(ctx, emojiIDs, viewerUserID)
 		if err != nil {
 			return nil, err

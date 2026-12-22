@@ -191,5 +191,9 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 		Series:        series, Gallery: gallery, Note: note, Journal: journal, Publication: publication, Persona: persona, Resume: resume, Notification: notification, Chat: chat, CustomEmoji: customEmoji,
 		LinkPreview: linkPreview, Presence: presence, DrawPreset: drawPreset,
 	}
-	return c, roleCleanup, nil
+	cleanup := func() {
+		chat.ChatService.Close()
+		roleCleanup()
+	}
+	return c, cleanup, nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -605,7 +606,7 @@ GROUP BY m.conversation_id
 	return out, nil
 }
 
-// CountUnreadMentionsByConversations 一次聚合多个会话中未读且提及当前用户（含 @所有人）的消息数。
+// CountUnreadMentionsByConversations 一次聚合多个会话中未读且提及当前用户（含 @所有人）的非系统消息数。
 func (r *ChatRepository) CountUnreadMentionsByConversations(ctx context.Context, conversationIDs []domainshared.ID, userID domainshared.ID) (map[string]int64, error) {
 	out := make(map[string]int64, len(conversationIDs))
 	if len(conversationIDs) == 0 {
@@ -615,7 +616,7 @@ func (r *ChatRepository) CountUnreadMentionsByConversations(ctx context.Context,
 	for _, id := range conversationIDs {
 		rawIDs = append(rawIDs, id.UUID())
 	}
-	mentionPattern := "%:" + userID.String() + ")%"
+	mentionPattern := "%@(%:" + strings.ToLower(userID.String()) + ")%"
 	var rows []struct {
 		ConversationID uuid.UUID
 		Count          int64
@@ -633,8 +634,9 @@ LEFT JOIN chat_messages lm ON lm.id = rp.last_message_id
 WHERE m.conversation_id IN ?
   AND m.sender_id <> ?
   AND m.deleted_at IS NULL
+  AND m.message_type <> 'system'
   AND (rp.last_message_id IS NULL OR m.created_at > lm.created_at OR (m.created_at = lm.created_at AND m.id > lm.id))
-  AND (m.content LIKE ? OR m.content LIKE '%@(all:all)%')
+  AND (LOWER(m.content) LIKE ? OR LOWER(m.content) LIKE '%@(%:all)%')
 GROUP BY m.conversation_id
 `, userID.UUID(), rawIDs, userID.UUID(), mentionPattern).Scan(&rows).Error
 	if err != nil {

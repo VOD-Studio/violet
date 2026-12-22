@@ -63,6 +63,28 @@ type Service struct {
 	federationReactionMedia func(context.Context, uuid.UUID, uuid.UUID, string) (v1.MediaItem, bool, error)
 	federationPoll          func(context.Context, uuid.UUID, uuid.UUID) (*FederationPoll, error)
 	asyncPush               bool
+	pushMu                  sync.Mutex
+	pushClosed              bool
+	pushCtx                 context.Context
+	pushCancel              context.CancelFunc
+	pushSem                 chan struct{}
+	pushWG                  sync.WaitGroup
+}
+
+// Close 取消并等待在途异步 Web Push 投递结束，避免进程优雅退出后继续访问已关闭的底层连接。
+func (s *Service) Close() {
+	s.pushMu.Lock()
+	if s.pushClosed {
+		s.pushMu.Unlock()
+		return
+	}
+	s.pushClosed = true
+	cancel := s.pushCancel
+	s.pushMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	s.pushWG.Wait()
 }
 
 // WithAsyncPush 开启后 Web Push 通知脱离请求与 SSE 扇出路径异步投递，避免外网推送端点阻塞实时消息送达。
@@ -112,7 +134,8 @@ func NewService(repo domainchat.ConversationRepository, users UserRepository, fi
 	if push == nil {
 		push = NoopPushSender{}
 	}
-	return &Service{repo: repo, users: users, files: files, tweets: tweets, reactions: reactions, notifier: notifier, push: push, bus: bus, publicKey: publicKey, now: now, customEmojis: customEmojis}
+	pushCtx, pushCancel := context.WithCancel(context.Background())
+	return &Service{repo: repo, users: users, files: files, tweets: tweets, reactions: reactions, notifier: notifier, push: push, bus: bus, publicKey: publicKey, now: now, customEmojis: customEmojis, pushCtx: pushCtx, pushCancel: pushCancel, pushSem: make(chan struct{}, 16)}
 }
 
 // CreateConversationInput 创建会话入参。
@@ -1653,10 +1676,12 @@ func (s *Service) EventsAfter(ctx context.Context, userID domainshared.ID, after
 		return nil, err
 	}
 	out := make([]EventDTO, 0, len(events))
+	msgCache := make(map[string]*domainchat.Message, len(events))
+	baseDTOCache := make(map[string]*MessageDTO, len(events))
 	for _, event := range events {
-		dto, err := s.eventToDTO(ctx, event)
+		dto, err := s.eventToDTOWithBaseCache(ctx, event, msgCache, baseDTOCache)
 		if err != nil {
-			log.Warn().Err(err).Str("event_type", string(event.Type)).Msg("聊天事件自定义表情解析失败")
+			log.Warn().Err(err).Str("event_type", string(event.Type)).Msg("聊天事件载荷组装失败")
 			dto = eventEnvelope(event)
 		}
 		out = append(out, dto)
@@ -1717,7 +1742,10 @@ func (s *Service) conversationDTO(ctx context.Context, conversation *domainchat.
 	}
 	dto.UnreadCount = unread
 	if mentionReader, ok := s.repo.(conversationUnreadMentionReader); ok && unread > 0 {
-		if counts, mentionErr := mentionReader.CountUnreadMentionsByConversations(ctx, []domainshared.ID{conversation.ID()}, userID); mentionErr == nil {
+		counts, mentionErr := mentionReader.CountUnreadMentionsByConversations(ctx, []domainshared.ID{conversation.ID()}, userID)
+		if mentionErr != nil {
+			log.Warn().Err(mentionErr).Str("conversation_id", conversation.ID().String()).Msg("统计会话未读提及数失败")
+		} else {
 			dto.UnreadMentionCount = counts[conversation.ID().String()]
 		}
 	}
@@ -2248,8 +2276,29 @@ func (s *Service) notifyEvents(ctx context.Context, events []domainchat.Event) {
 		return
 	}
 	if s.asyncPush {
+		s.pushMu.Lock()
+		if s.pushClosed {
+			s.pushMu.Unlock()
+			return
+		}
+		baseCtx := s.pushCtx
+		if baseCtx == nil {
+			baseCtx = context.Background()
+		}
+		sem := s.pushSem
+		s.pushWG.Add(1)
+		s.pushMu.Unlock()
 		go func(items []domainchat.Event) {
-			pushCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+			defer s.pushWG.Done()
+			if sem != nil {
+				select {
+				case sem <- struct{}{}:
+					defer func() { <-sem }()
+				case <-baseCtx.Done():
+					return
+				}
+			}
+			pushCtx, cancel := context.WithTimeout(baseCtx, 15*time.Second)
 			defer cancel()
 			s.deliverPushNotifications(pushCtx, items)
 		}(pushEvents)
@@ -2426,9 +2475,13 @@ func (s *Service) eventToDTOWithBaseCache(ctx context.Context, event domainchat.
 		}
 		if base == nil {
 			cache, preloadErr := s.preloadMessageBatch(ctx, []*domainchat.Message{message}, domainshared.ID{}, &conversationID, nil)
-			if preloadErr == nil {
+			if preloadErr != nil {
+				log.Warn().Err(preloadErr).Str("message_id", message.ID().String()).Msg("聊天实时事件消息预加载失败，降级为轻量信封")
+			} else {
 				hydrated, hydrateErr := s.hydrateMessageDTO(ctx, cache, message, nil, domainshared.ID{})
-				if hydrateErr == nil {
+				if hydrateErr != nil {
+					log.Warn().Err(hydrateErr).Str("message_id", message.ID().String()).Msg("聊天实时事件消息水合失败，降级为轻量信封")
+				} else {
 					base = &hydrated
 					if baseDTOCache != nil {
 						baseDTOCache[cacheKey] = base

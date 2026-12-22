@@ -3,6 +3,7 @@ package gorm
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -267,6 +268,14 @@ func TestChatRepositoryCountUnreadMentionsByConversations(t *testing.T) {
 		{ID: domainshared.NewID().UUID(), ConversationID: convID.UUID(), SenderID: viewer.UUID(), MessageType: "text", Content: "@(all:all) 自己发的", IdempotencyKey: "k5", CreatedAt: base.Add(5 * time.Minute), UpdatedAt: base.Add(5 * time.Minute)},
 		// 未读普通消息：不计入提及
 		{ID: domainshared.NewID().UUID(), ConversationID: convID.UUID(), SenderID: other.UUID(), MessageType: "text", Content: "普通聊天", IdempotencyKey: "k6", CreatedAt: base.Add(6 * time.Minute), UpdatedAt: base.Add(6 * time.Minute)},
+		// 大写 UUID 提及：计入（PG/SQLite 均忽略大小写）
+		{ID: domainshared.NewID().UUID(), ConversationID: convID.UUID(), SenderID: other.UUID(), MessageType: "text", Content: "大小写 @(me:" + strings.ToUpper(viewer.String()) + ")", IdempotencyKey: "k7", CreatedAt: base.Add(7 * time.Minute), UpdatedAt: base.Add(7 * time.Minute)},
+		// 其他前缀的全体提及 @(everyone:all)：计入（与 hasMentionAll 一致）
+		{ID: domainshared.NewID().UUID(), ConversationID: convID.UUID(), SenderID: other.UUID(), MessageType: "text", Content: "@(everyone:all) 开会", IdempotencyKey: "k8", CreatedAt: base.Add(8 * time.Minute), UpdatedAt: base.Add(8 * time.Minute)},
+		// 仅含 :uuid) 而无 @( 前缀的普通文本：不计入
+		{ID: domainshared.NewID().UUID(), ConversationID: convID.UUID(), SenderID: other.UUID(), MessageType: "text", Content: "日志 ref:" + viewer.String() + ")", IdempotencyKey: "k9", CreatedAt: base.Add(9 * time.Minute), UpdatedAt: base.Add(9 * time.Minute)},
+		// 系统消息含 @(all:all)：不计入
+		{ID: domainshared.NewID().UUID(), ConversationID: convID.UUID(), SenderID: other.UUID(), MessageType: "system", Content: "@(all:all) 系统通知", IdempotencyKey: "k10", CreatedAt: base.Add(10 * time.Minute), UpdatedAt: base.Add(10 * time.Minute)},
 	}
 	require.NoError(t, db.Create(&rows).Error)
 	readUUID := readID.UUID()
@@ -280,5 +289,5 @@ func TestChatRepositoryCountUnreadMentionsByConversations(t *testing.T) {
 
 	counts, err := repo.CountUnreadMentionsByConversations(ctx, []domainshared.ID{convID}, viewer)
 	require.NoError(t, err)
-	require.EqualValues(t, 2, counts[convID.String()])
+	require.EqualValues(t, 4, counts[convID.String()])
 }
