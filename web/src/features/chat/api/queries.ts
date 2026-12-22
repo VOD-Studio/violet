@@ -74,7 +74,12 @@ export const useChatConversations = (enabled = true) => {
 	useEffect(() => {
 		if (!query.data) return;
 		const hasMention = query.data.data.some((item) => (item.unread_mention_count ?? 0) > 0);
-		useChatAlertStore.getState().setHasUnreadMention(hasMention);
+		if (hasMention) {
+			useChatAlertStore.getState().setHasUnreadMention(true);
+		} else if (!query.data.pagination.has_more) {
+			// 仅当会话列表完整未分页截断时才据本页清零全局提及标记；更早分页的提及由全站未读清零统一收敛。
+			useChatAlertStore.getState().setHasUnreadMention(false);
+		}
 	}, [query.data]);
 	return query;
 };

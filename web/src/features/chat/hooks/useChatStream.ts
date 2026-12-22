@@ -499,15 +499,40 @@ export const useChatStream = () => {
 						const incoming: ChatMessage = payload.custom_emote
 							? { ...payload.message, custom_emote: payload.custom_emote }
 							: payload.message;
+						const reconcileInFlight = (
+							queryKey: readonly unknown[],
+							forceInvalidate = false,
+						) => {
+							const fetching =
+								queryClient.getQueryState(queryKey)?.fetchStatus === "fetching";
+							if (fetching && queryClient.getQueryData(queryKey) !== undefined) {
+								void queryClient.cancelQueries({ queryKey });
+							}
+							if (fetching || forceInvalidate) {
+								void queryClient.invalidateQueries({ queryKey });
+							}
+						};
+
+						const messagesKey = chatKeys.messages(conversationID);
+						const convKey = chatKeys.conversation(conversationID);
+						const listKey = chatKeys.conversations();
+						const unreadKey = chatKeys.unreadCount();
+						const messagesFetching =
+							queryClient.getQueryState(messagesKey)?.fetchStatus === "fetching";
+						if (
+							messagesFetching &&
+							queryClient.getQueryData(messagesKey) !== undefined
+						) {
+							void queryClient.cancelQueries({ queryKey: messagesKey });
+						}
+
 						const placedInCache = upsertIncomingMessage(
 							queryClient,
 							conversationID,
 							incoming,
 						);
-						if (!placedInCache) {
-							queryClient.invalidateQueries({
-								queryKey: chatKeys.messages(conversationID),
-							});
+						if (!placedInCache || messagesFetching) {
+							void queryClient.invalidateQueries({ queryKey: messagesKey });
 						}
 
 						let foundInList = false;
@@ -534,12 +559,17 @@ export const useChatStream = () => {
 									(item.unread_mention_count ?? 0) + mentionDelta,
 							};
 						};
-						queryClient.setQueryData<ChatConversation>(
-							chatKeys.conversation(conversationID),
-							(current) => (current ? bumpConversation(current) : current),
+						reconcileInFlight(convKey);
+						queryClient.setQueryData<ChatConversation>(convKey, (current) =>
+							current ? bumpConversation(current) : current,
 						);
+						const listFetching =
+							queryClient.getQueryState(listKey)?.fetchStatus === "fetching";
+						if (listFetching && queryClient.getQueryData(listKey) !== undefined) {
+							void queryClient.cancelQueries({ queryKey: listKey });
+						}
 						queryClient.setQueryData<PagedResponse<ChatConversation>>(
-							chatKeys.conversations(),
+							listKey,
 							(current) => {
 								if (!current) return current;
 								const index = current.data.findIndex(
@@ -556,17 +586,24 @@ export const useChatStream = () => {
 								return { ...current, data: next };
 							},
 						);
+						const unreadFetching =
+							queryClient.getQueryState(unreadKey)?.fetchStatus === "fetching";
+						if (unreadFetching && queryClient.getQueryData(unreadKey) !== undefined) {
+							void queryClient.cancelQueries({ queryKey: unreadKey });
+						}
 						if (fromOther && isNewForUnread) {
 							queryClient.setQueryData<{ unread_count: number }>(
-								chatKeys.unreadCount(),
+								unreadKey,
 								(current) =>
 									current ? { unread_count: current.unread_count + 1 } : current,
 							);
 						}
-						// 会话已在本地列表缓存时无需回源 4 条整页请求；仅未知新会话才回查列表。
-						if (!foundInList) {
-							queryClient.invalidateQueries({ queryKey: chatKeys.conversations() });
-							queryClient.invalidateQueries({ queryKey: chatKeys.unreadCount() });
+						// 会话已在本地且无在途回查时直接零请求落地；若有在途回查或未知新会话则失效重拉防止旧快照覆写。
+						if (!foundInList || listFetching) {
+							void queryClient.invalidateQueries({ queryKey: listKey });
+						}
+						if (!foundInList || unreadFetching) {
+							void queryClient.invalidateQueries({ queryKey: unreadKey });
 						}
 						return;
 					}

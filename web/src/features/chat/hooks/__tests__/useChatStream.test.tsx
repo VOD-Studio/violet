@@ -582,6 +582,65 @@ it("message.created 附带消息快照时零延迟直插缓存、更新未读与
 	useChatAlertStore.getState().setHasUnreadMention(false);
 });
 
+it("在途回查期间到达 message.created 时触发失效重拉，防止旧快照覆盖实时缓存", async () => {
+	const listeners = new Map<string, (event: MessageEvent) => void>();
+	vi.stubGlobal(
+		"EventSource",
+		class {
+			readyState = 1;
+			addEventListener(name: string, callback: (event: MessageEvent) => void) {
+				listeners.set(name, callback);
+			}
+			close() {}
+		},
+	);
+	useSessionStore.setState({ sessionActive: true });
+	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	const key = chatKeys.messages("c1");
+	client.setQueryData(key, cacheWith("旧消息"));
+
+	let aborted = false;
+	const pending = client.fetchQuery({
+		queryKey: key,
+		queryFn: ({ signal }) =>
+			new Promise<MessagesCache>((_resolve, reject) => {
+				signal.addEventListener("abort", () => {
+					aborted = true;
+					reject(new Error("aborted"));
+				});
+			}),
+	});
+	const invalidate = vi.spyOn(client, "invalidateQueries");
+	const wrapper = ({ children }: { children: ReactNode }) => (
+		<QueryClientProvider client={client}>{children}</QueryClientProvider>
+	);
+	renderHook(useChatStream, { wrapper });
+
+	const incoming: ChatMessage = {
+		...message,
+		id: "m_live_during_fetch",
+		content: "在途回查期间到达",
+		created_at: "2026-12-22T12:50:00Z",
+	};
+	act(() => {
+		listeners.get("chat")?.(
+			new MessageEvent("chat", {
+				data: JSON.stringify({
+					id: "50",
+					type: "message.created",
+					occurred_at: new Date().toISOString(),
+					data: { conversation_id: "c1", message_id: incoming.id, sender_id: "bot" },
+					message: incoming,
+				}),
+			}),
+		);
+	});
+
+	expect(invalidate).toHaveBeenCalledWith({ queryKey: key });
+	await waitFor(() => expect(aborted).toBe(true));
+	await pending.catch(() => {});
+});
+
 it("message.updated 新增或移除 @ 提及时刷新会话摘要以同步未读提及计数", async () => {
 	const { client, wrapper, emit } = setupStream();
 	client.setQueryData(authKeys.me(), { id: "u_me" });
