@@ -2524,8 +2524,12 @@ func (s *Service) eventToDTOWithBaseCache(ctx context.Context, event domainchat.
 			viewerCopy := *base
 			if message.SenderID().Equal(event.UserID) {
 				viewerCopy.ClientMessageID = message.IdempotencyKey()
+				if err := s.attachReadState(ctx, &viewerCopy, message, event.UserID); err != nil {
+					log.Warn().Err(err).Str("message_id", message.ID().String()).Msg("聊天实时事件挂载发送者已读回执失败")
+				}
 			} else {
 				viewerCopy.ClientMessageID = ""
+				viewerCopy.ReadState = nil
 			}
 			if dto.CustomEmote != nil {
 				viewerCopy.CustomEmote = dto.CustomEmote

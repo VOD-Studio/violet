@@ -179,13 +179,21 @@ func TestNotifyEventsAsyncPushDoesNotBlockSSEFanout(t *testing.T) {
 	require.Len(t, notifier.events[userA], 1)
 	require.Len(t, notifier.events[userB], 1)
 
-	close(push.release)
-	svc.Close()
 	select {
-	case <-push.done:
+	case <-push.started:
 	case <-time.After(time.Second):
-		t.Fatal("后台 Web Push 应在 Close 前完成")
+		t.Fatal("后台 Web Push worker 应启动并进入投递")
 	}
+
+	close(push.release)
+	for i := 0; i < 2; i++ {
+		select {
+		case <-push.done:
+		case <-time.After(time.Second):
+			t.Fatal("后台 Web Push 应在释放后完成全部收件人投递")
+		}
+	}
+	svc.Close()
 }
 
 func TestEnqueueAsyncPushBoundsWorkersAndQueue(t *testing.T) {
@@ -227,7 +235,8 @@ func TestEnqueueAsyncPushBoundsWorkersAndQueue(t *testing.T) {
 
 type messageLookupRepo struct {
 	mentionChatRepo
-	messages map[domainshared.ID]*domainchat.Message
+	messages   map[domainshared.ID]*domainchat.Message
+	readStates []domainchat.MemberReadState
 }
 
 func (r *messageLookupRepo) FindMessage(_ context.Context, _ domainshared.ID, messageID domainshared.ID) (*domainchat.Message, error) {
@@ -236,6 +245,10 @@ func (r *messageLookupRepo) FindMessage(_ context.Context, _ domainshared.ID, me
 		return nil, domainchat.ErrMessageNotFound
 	}
 	return msg, nil
+}
+
+func (r *messageLookupRepo) ListMemberReadStates(_ context.Context, _ domainshared.ID) ([]domainchat.MemberReadState, error) {
+	return r.readStates, nil
 }
 
 func TestNotifyEventsMessageCreatedEmbedsHydratedMessage(t *testing.T) {
@@ -248,6 +261,10 @@ func TestNotifyEventsMessageCreatedEmbedsHydratedMessage(t *testing.T) {
 
 	repo := &messageLookupRepo{
 		messages: map[domainshared.ID]*domainchat.Message{msg.ID(): msg},
+		readStates: []domainchat.MemberReadState{
+			{UserID: senderID},
+			{UserID: peerID},
+		},
 	}
 	users := &mentionUserRepo{users: map[domainshared.ID]*domainuser.User{
 		senderID: newReplyUser(senderID, "alice"),
@@ -271,9 +288,13 @@ func TestNotifyEventsMessageCreatedEmbedsHydratedMessage(t *testing.T) {
 	require.NotNil(t, notifier.events[senderID][0].Message)
 	require.Equal(t, "实时推送正文", notifier.events[senderID][0].Message.Content)
 	require.Equal(t, "client-idem-1", notifier.events[senderID][0].Message.ClientMessageID)
+	require.NotNil(t, notifier.events[senderID][0].Message.ReadState, "发送者快照必须保留已读回执避免覆盖 POST 结果")
+	require.Equal(t, 0, notifier.events[senderID][0].Message.ReadState.ReadCount)
+	require.Equal(t, 1, notifier.events[senderID][0].Message.ReadState.MemberCount)
 
 	require.Len(t, notifier.events[peerID], 1)
 	require.NotNil(t, notifier.events[peerID][0].Message)
 	require.Equal(t, "实时推送正文", notifier.events[peerID][0].Message.Content)
 	require.Empty(t, notifier.events[peerID][0].Message.ClientMessageID, "幂等键仅对发送者本人可见")
+	require.Nil(t, notifier.events[peerID][0].Message.ReadState, "非发送者不应看到已读回执")
 }
