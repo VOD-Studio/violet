@@ -85,7 +85,7 @@ violet 通过 MCP（Model Context Protocol）向外暴露博客内容读写能�
 
 ### violet-posts — 自己的文章读写
 
-管理**当前用户名下**的文章：建草稿、读全文（含草稿）、发布、检索、标签管理。文章本身的读写走这个 server，不走 comments。
+管理**当前用户名下**的文章：建草稿、读全文（含草稿）、发布、检索、标签管理。经统一入口 `/api/v1/mcp` 按 `posts:*` 权限暴露。
 
 | 工具 | 用途 |
 |------|------|
@@ -121,7 +121,7 @@ violet 通过 MCP（Model Context Protocol）向外暴露博客内容读写能�
 
 **关键限制**：`create_subscription` 的 `feed_url` 必填——目标站必须提供 RSS/Atom feed，否则无法订阅。
 
-- 默认标签必须已存在；可先通过 `violet-posts` 的 `create_tag` 创建，再配置订阅。
+- 默认标签必须已存在；可先通过文章模块的 `create_tag` 创建，再配置订阅。
 - `auto_publish=true` 需要 `posts:publish` scope，后台抓取以订阅所有者身份发布新建文章，不依赖触发者的登录会话。
 - `resume_subscription` 只清零订阅级抓取失败次数，不重置条目的重试次数。条目失败 3 次后进入 `dead`；修正原因后，需单独恢复这些条目，恢复订阅本身不会重新导入它们。
 
@@ -141,7 +141,7 @@ violet 通过 MCP（Model Context Protocol）向外暴露博客内容读写能�
 **会话捕获 skill 部署**：
 
 1. 在后台「MCP 接入」按用途签发 PAT：阅读需要 `notes:read` / `posts:read`，草稿保存需要对应 `write`；需要公开发布时另加对应 `publish`。不需要发布时不授发布 scope，凭据不进仓库。
-2. 在 agent 客户端注册 `violet-notes` 与 `violet-posts`，PAT 经环境变量注入。
+2. 在 agent 客户端接入统一入口 `violet`（`/api/v1/mcp`），PAT 经环境变量注入。
 3. 在仓库内用 `/blog-writing` 或自动收尾选题；先检查选题与稿件质量，再按明确目标验证草稿保存或发布。真实秘密必须从稿件删除，草稿也不例外。
 
 MCP 不可用时仍可完成本地稿件。保存或发布失败保留同一稿件、已知目标 ID 与最后确认阶段；恢复先核对远端状态，避免重复创建。不默认向仓库提交恢复稿；用户明确要求项目归档时才使用 `.agents/session-notes/pending/`。已有恢复稿按其中的真实目标状态续接，发布目标不能因草稿已保存就标记完成。
@@ -171,7 +171,7 @@ MCP 不可用时仍可完成本地稿件。保存或发布失败保留同一稿�
 
 ### violet-resumes — 个人简历工作稿读写与润色
 
-挂载于 `/api/v1/mcp/resumes`（独立限流维度 `mcp-resumes`），仅读写 PAT 持有人名下的简历工作稿与历史发布快照，不暴露跨用户访问、线上发布、公开主简历切换或私密短链管理。
+经统一入口 `/api/v1/mcp` 按 `resumes:*` 权限暴露（同时保留兼容子路径 `/api/v1/mcp/resumes` 与独立限流维度 `mcp-resumes`），仅读写 PAT 持有人名下的简历工作稿与历史发布快照，不暴露跨用户访问、线上发布、公开主简历切换或私密短链管理。
 
 | 工具 / Prompt | 类型 | 用途 | scope |
 |------|------|------|------|

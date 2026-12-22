@@ -163,9 +163,9 @@ type domainsContextKey struct{}
 func UnifiedStreamableHandler(s *mcp.Server) http.Handler {
 	base := StreamableHandler(s)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		raw := strings.TrimSpace(r.URL.Query().Get("domains"))
-		if raw != "" {
-			domains, err := parseDomainsParam(raw)
+		q := r.URL.Query()
+		if q.Has("domains") {
+			domains, err := parseDomainsParam(strings.TrimSpace(q.Get("domains")))
 			if err != nil {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusBadRequest)
@@ -334,10 +334,10 @@ func buildUnifiedInstructions(ti *auth.TokenInfo, domains map[string]struct{}) s
 		sections = append(sections, "【公开阅读】Resources（blog://posts、blog://series）与 writing_style Prompt 仅返回已发布公开内容；读写草稿请使用对应工具。")
 	}
 	if domainAllowed(domains, DomainComments) && hasAnyDomainScope(ti, domainapitoken.ScopeCommentsRead, domainapitoken.ScopeCommentsWrite) {
-		sections = append(sections, "【评论与批注】"+commentsInstructions)
+		sections = append(sections, "【评论与批注】"+strings.ReplaceAll(commentsInstructions, "violet-posts", "文章模块工具"))
 	}
 	if domainAllowed(domains, DomainNotes) && hasAnyDomainScope(ti, domainapitoken.ScopeNotesRead, domainapitoken.ScopeNotesWrite, domainapitoken.ScopeNotesPublish) {
-		sections = append(sections, "【知识笔记】"+notesInstructions)
+		sections = append(sections, "【知识笔记】"+strings.ReplaceAll(notesInstructions, "violet-posts 的 create_post", "文章模块的 create_post"))
 	}
 	if domainAllowed(domains, DomainRoadmap) && hasAnyDomainScope(ti, domainapitoken.ScopeRoadmapRead, domainapitoken.ScopeRoadmapWrite) {
 		sections = append(sections, "【项目路线图】"+roadmapInstructions)

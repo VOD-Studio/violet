@@ -173,6 +173,7 @@ func TestUnifiedServer_DomainsQueryFilter(t *testing.T) {
 
 		inst := session.InitializeResult().Instructions
 		assert.Contains(t, inst, "知识笔记")
+		assert.NotContains(t, inst, "violet-posts")
 		assert.NotContains(t, inst, "公开阅读")
 		assert.NotContains(t, inst, "项目路线图")
 
@@ -182,17 +183,19 @@ func TestUnifiedServer_DomainsQueryFilter(t *testing.T) {
 		assert.Contains(t, textOf(t, res), "未启用 posts 模块")
 	})
 
-	t.Run("传入未知模块名返回 400 Bad Request", func(t *testing.T) {
+	t.Run("传入未知或空 domains 参数返回 400 Bad Request", func(t *testing.T) {
 		verify := func(_ context.Context, _ string, _ *http.Request) (*auth.TokenInfo, error) {
 			return &auth.TokenInfo{UserID: "u-1", Scopes: domainapitoken.AllScopes(), Expiration: time.Now().Add(time.Hour)}, nil
 		}
 		handler := auth.RequireBearerToken(verify, nil)(UnifiedStreamableHandler(NewUnifiedServer(deps)))
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/mcp?domains=post", nil)
-		req.Header.Set("Authorization", "Bearer good")
-		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, req)
-		assert.Equal(t, http.StatusBadRequest, rec.Code)
-		assert.Contains(t, rec.Body.String(), "invalid_domains")
+		for _, path := range []string{"/api/v1/mcp?domains=post", "/api/v1/mcp?domains="} {
+			req := httptest.NewRequest(http.MethodPost, path, nil)
+			req.Header.Set("Authorization", "Bearer good")
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			assert.Equal(t, http.StatusBadRequest, rec.Code, path)
+			assert.Contains(t, rec.Body.String(), "invalid_domains", path)
+		}
 	})
 }
 

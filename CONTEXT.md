@@ -203,9 +203,12 @@ _Avoid_: 文章详情页、blog/$slug（混淆了简报与文章阅读）
 公告影响的**功能模块**字段，DB 列 `affects`（JSON 数组），Go `Affects`，前端 `affects`。**预定义枚举多选**（硬编码，不 DB 驱动），初值基于代码扫描的功能模块边界：`posts / comments / auth / media / search / projects / profile / site`。`site` 为全站兜底值。多选，可空（非必填）。管理员在后台用多选框选择，无法自由输入——保证术语统一、可筛选、可统计。加新功能模块时需同步更新枚举常量 + DB CHECK 约束 + 前端类型（三处同步）。主要消费场景：article 简报的 timeline 区展示、将来可按模块筛选历史公告或受影响模块页面自动弹出对应公告。
 _Avoid_: 自由字符串数组（伪结构化，术语会腐烂）、单字符串文本（无法消费）
 
+**react-bits 组件依赖**:
+公告 card/article 视觉依赖 react-bits（`https://reactbits.dev/`）的以下组件，项目已配置 `@react-bits` registry（shadcn），用 `pnpm dlx shadcn@latest add @react-bits/<Name>-TS-TW` 安装到 `web/src/shared/vendor/react-bits/`。**仍在使用**：`DecryptedText`（empty / 404 状态）、`SpotlightCard`（PostCard / 批注卡）。注意：`FluidGlass`（依赖 three.js）与 `SplitText`（依赖 GSAP 商用插件）曾试用后已移除；`ClickSpark`、`Aurora`、`GradientText`、`ParticleField`、`ShinyText`、`CountUp`、`Counter`、`AnimatedList`、`BlurText`、`BorderGlow`、`Magnet`（公告展示 2026-08-16 多轮重做后无消费方）等历史原型组件也已移除，不要再装。
+
 ## MCP 通道（MCP Channels）
 
-博客通过 MCP（Model Context Protocol）向 AI agent 暴露能力，现收口为**两入口格局**（ADR-0033 + ADR-0008）：统一 PAT 主入口 `/api/v1/mcp`（`violet`）与匿名公开通道 `/api/v1/mcp/reader`（`violet-reader`）。
+博客通过 MCP（Model Context Protocol）向 AI agent 暴露能力，现收口为**两入口格局**（ADR-0033 + ADR-0008）：统一 PAT 主入口 `/api/v1/mcp`（`violet`）与匿名公开通道 `/api/v1/mcp/reader`（`violet-reader`）。各业务域在内部仍按 bounded context 维护独立工具集，原有按域子路径保留兼容。
 
 **MCP 三原语（Three Primitives）**:
 MCP 暴露能力的三种语义通道，分工正交：**Tools = 动作**（model-controlled，模型自主调用，有副作用）；**Resources = 只读数据**（application-controlled，宿主/用户决定拉取）；**Prompts = 可复用指令**（user-controlled，用户显式选择，如斜杠命令）。本博客的私有/公开分工依据此：私有动作走 Tools，公开只读数据走 Resources，写作模板走 Prompts。
@@ -223,14 +226,6 @@ _Avoid_: 公开 server（未区分通道语义）、reader API（HTTP REST 语�
 
 **blog:// URI 路径段（状态编码）**:
 公开通道 Resources 用 `blog://` scheme（品牌解耦，非 `violet://`，因 scheme 是长期标识符）。路径段编码文章状态：`blog://posts/{slug}` = 已发布（reader 注册）；`blog://drafts/{slug}` = 草稿（仅 `polish_draft` prompt 内部 embed 用，reader 不注册，保持公开通道仅 published 边界）。区分原因是 `EmbeddedResource.URI` 是可寻址标识，agent 可能 `resources/read` 它，草稿必须用独立 URI 避免读到内容不符的已发布旧版。
-
-**react-bits 组件依赖**:
-公告 card/article 视觉依赖 react-bits（`https://reactbits.dev/`）的以下组件，项目已配置 `@react-bits` registry（shadcn），用 `pnpm dlx shadcn@latest add @react-bits/<Name>-TS-TW` 安装到 `web/src/shared/vendor/react-bits/`。**仍在使用**：`DecryptedText`（empty / 404 状态）、`SpotlightCard`（PostCard / 批注卡）。注意：`FluidGlass`（依赖 three.js）与 `SplitText`（依赖 GSAP 商用插件）曾试用后已移除；`ClickSpark`、`Aurora`、`GradientText`、`ParticleField`、`ShinyText`、`CountUp`、`Counter`、`AnimatedList`、`BlurText`、`BorderGlow`、`Magnet`（公告展示 2026-08-16 多轮重做后无消费方）等历史原型组件也已移除，不要再装。
-
-
-## MCP 通道（MCP Channels）
-
-博客通过 MCP（Model Context Protocol）向 AI agent 暴露能力。鉴权能力统一由 `/api/v1/mcp`（`violet`）按 PAT `scopes` 动态裁剪对外提供，各业务域在内部仍按 bounded context 维护独立工具集，兼容旧按域子路径（ADR-0033）。
 
 **PAT 授权编辑（PAT Authorization Editing）**:
 持有人可编辑自己的令牌名称、权限范围、有效期与交互偏好，不改变令牌 ID、归属、哈希或创建时间，不重新揭示明文。省略字段保持原值；未修改有效期时精确保留原时间，已过期令牌也可单独改名。权限变更从下一次 MCP 请求与 `tools/list` 起即时生效，包括既有会话；客户端无需替换令牌。

@@ -14,14 +14,17 @@ import (
 const mcpScraperInspectLimit = 8 << 20
 
 type mcpRPCCall struct {
-	Method string `json:"method"`
-	Params struct {
-		Name string `json:"name"`
-	} `json:"params"`
+	Method string          `json:"method"`
+	Params json.RawMessage `json:"params"`
+}
+
+type mcpToolCallParams struct {
+	Name string `json:"name"`
 }
 
 // limitMCPScraperCalls 在统一 /api/v1/mcp 入口上对抓取/订阅类 tools/call 叠加 mcp-scraper 限流。
-// 复用与 /api/v1/mcp/scraper 相同的运行策略绑定，避免抓取能力合入主入口后失去独立 SSRF 限流。
+// 复用与 /api/v1/mcp/scraper 相同的运行策略绑定，避免抓取能力合入主入口后失去独立 SSRF 限流；
+// JSON-RPC 批量请求中包含多条抓取调用时按实际调用次数扣减额度。
 func limitMCPScraperCalls(scraperLimit func(http.Handler) http.Handler) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		limited := scraperLimit(next)
@@ -32,7 +35,7 @@ func limitMCPScraperCalls(scraperLimit func(http.Handler) http.Handler) func(htt
 			}
 			body, err := io.ReadAll(io.LimitReader(r.Body, mcpScraperInspectLimit+1))
 			if err != nil {
-				next.ServeHTTP(w, r)
+				http.Error(w, "无法读取请求体", http.StatusBadRequest)
 				return
 			}
 			if len(body) > mcpScraperInspectLimit {
@@ -41,35 +44,57 @@ func limitMCPScraperCalls(scraperLimit func(http.Handler) http.Handler) func(htt
 				return
 			}
 			r.Body = io.NopCloser(bytes.NewReader(body))
-			if payloadCallsScraperTool(body) {
-				limited.ServeHTTP(w, r)
+			hits := countScraperToolCalls(body)
+			if hits <= 0 {
+				next.ServeHTTP(w, r)
 				return
 			}
-			next.ServeHTTP(w, r)
+			for i := 1; i < hits; i++ {
+				allowed := false
+				scraperLimit(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+					allowed = true
+				})).ServeHTTP(w, r)
+				if !allowed {
+					return
+				}
+			}
+			limited.ServeHTTP(w, r)
 		})
 	}
 }
 
-func payloadCallsScraperTool(body []byte) bool {
+func countScraperToolCalls(body []byte) int {
 	trimmed := bytes.TrimSpace(body)
 	if len(trimmed) == 0 {
-		return false
+		return 0
 	}
 	if trimmed[0] == '[' {
-		var batch []mcpRPCCall
-		if err := json.Unmarshal(trimmed, &batch); err != nil {
-			return false
+		var rawItems []json.RawMessage
+		if err := json.Unmarshal(trimmed, &rawItems); err != nil {
+			return 0
 		}
-		for _, item := range batch {
-			if item.Method == "tools/call" && appmcp.IsScraperTool(item.Params.Name) {
-				return true
+		hits := 0
+		for _, raw := range rawItems {
+			if isSingleScraperToolCall(raw) {
+				hits++
 			}
 		}
+		return hits
+	}
+	if isSingleScraperToolCall(trimmed) {
+		return 1
+	}
+	return 0
+}
+
+func isSingleScraperToolCall(raw []byte) bool {
+	var call mcpRPCCall
+	if err := json.Unmarshal(raw, &call); err != nil || call.Method != "tools/call" {
 		return false
 	}
-	var single mcpRPCCall
-	if err := json.Unmarshal(trimmed, &single); err != nil {
+	var params mcpToolCallParams
+	if err := json.Unmarshal(call.Params, &params); err != nil {
 		return false
 	}
-	return single.Method == "tools/call" && appmcp.IsScraperTool(single.Params.Name)
+	return appmcp.IsScraperTool(params.Name)
 }
