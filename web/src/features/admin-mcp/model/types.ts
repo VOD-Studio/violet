@@ -22,7 +22,54 @@ export type PATScope = (typeof PAT_SCOPES)[number];
 /** PAT 过期：YYYY-MM-DD 或 "never"；仅创建时空串表示默认 90 天。 */
 export type PATExpiry = string;
 
-/** MCP server 规格，新增 server 在此追加即可 */
+/** 统一 MCP 入口下的业务权限模块，用于令牌表单分组与令牌列表能力标签。 */
+export interface MCPModuleSpec {
+	key: string;
+	label: string;
+	description: string;
+	scopes: PATScope[];
+}
+
+export const MCP_MODULES: MCPModuleSpec[] = [
+	{
+		key: "posts",
+		label: "文章",
+		description: "文章读写、检索、标签、配图与系列书",
+		scopes: ["posts:read", "posts:write", "posts:publish"],
+	},
+	{
+		key: "scraper",
+		label: "抓取",
+		description: "外站抓取 scrape_url 与 RSS 订阅管理",
+		scopes: ["posts:scrape", "subscriptions:read", "subscriptions:write"],
+	},
+	{
+		key: "comments",
+		label: "评论",
+		description: "评论/批注检索与发表（自由评论、划线批注、段评）",
+		scopes: ["comments:read", "comments:write"],
+	},
+	{
+		key: "notes",
+		label: "笔记",
+		description: "AI 会话沉淀笔记读写（create/update/list/get/delete）",
+		scopes: ["notes:read", "notes:write", "notes:publish"],
+	},
+	{
+		key: "roadmap",
+		label: "路线图",
+		description: "项目路线图读写（条目、阶段、关系；写入还需项目更新权限）",
+		scopes: ["roadmap:read", "roadmap:write"],
+	},
+	{
+		key: "resumes",
+		label: "简历",
+		description: "个人简历工作稿读写、历史快照与 JD 润色（绝不直发）",
+		scopes: ["resumes:read", "resumes:write"],
+	},
+];
+
+/** MCP server 接入端点规格。 */
 export interface MCPServerSpec {
 	/** mcpServers 配置里的 key */
 	key: string;
@@ -34,24 +81,17 @@ export interface MCPServerSpec {
 	description: string;
 	/** 该 server 涉及的 scope；匿名 server 为 [] */
 	scopes: string[];
-	/** 匿名可读：不进 PAT 对话框、配置不带 Authorization、任何 scope 上下文均可见 */
+	/** 匿名可读：配置不带 Authorization，任何 scope 上下文均可见 */
 	anonymous?: boolean;
 }
 
 export const MCP_SERVERS: MCPServerSpec[] = [
 	{
-		key: "violet-posts",
-		label: "文章",
+		key: "violet",
+		label: "Violet",
 		endpoint: "/api/v1/mcp",
-		description: "文章读写 + 检索 tool",
-		scopes: ["posts:read", "posts:write", "posts:publish"],
-	},
-	{
-		key: "violet-scraper",
-		label: "抓取",
-		endpoint: "/api/v1/mcp/scraper",
-		description: "scrape_url + 7 个订阅 tool",
-		scopes: ["posts:scrape", "subscriptions:read", "subscriptions:write"],
+		description: "统一入口，按令牌权限自动开放对应模块工具与公开文章阅读",
+		scopes: MCP_MODULES.flatMap((m) => m.scopes),
 	},
 	{
 		key: "violet-reader",
@@ -61,44 +101,30 @@ export const MCP_SERVERS: MCPServerSpec[] = [
 		scopes: [],
 		anonymous: true,
 	},
-	{
-		key: "violet-comments",
-		label: "评论",
-		endpoint: "/api/v1/mcp/comments",
-		description: "评论/批注检索与发表（自由评论、划线批注、段评）",
-		scopes: ["comments:read", "comments:write"],
-	},
-	{
-		key: "violet-notes",
-		label: "笔记",
-		endpoint: "/api/v1/mcp/notes",
-		description: "AI 会话沉淀笔记写入 tool（create/update/list/get/delete）",
-		scopes: ["notes:read", "notes:write", "notes:publish"],
-	},
-	{
-		key: "violet-roadmap",
-		label: "路线图",
-		endpoint: "/api/v1/mcp/roadmap",
-		description:
-			"项目路线图读写 tool（条目、阶段、关系，可批量创建；写入还需账号有项目更新权限）",
-		scopes: ["roadmap:read", "roadmap:write"],
-	},
-	{
-		key: "violet-resumes",
-		label: "简历",
-		endpoint: "/api/v1/mcp/resumes",
-		description:
-			"个人简历工作稿读取、新建、历史快照查询、JD 润色 Prompt 与乐观锁写回（绝不直发）",
-		scopes: ["resumes:read", "resumes:write"],
-	},
 ];
 
-/** serversForScopes - 按 PAT scope 推导可见的 MCP server：匿名 server 恒可见，
- * scope 命中任一即包含。匿名 reader 恒并入是为了让用户主路径（创建 PAT → 复制配置）
- * 也能看到公开通道，否则 reader 只在初始占位态出现，推广落空。 */
+/**
+ * 按令牌权限推导该令牌解锁的业务模块，用于表格标签与接入说明。
+ */
+export function modulesForScopes(scopes: readonly string[]): MCPModuleSpec[] {
+	const set = new Set(scopes);
+	return MCP_MODULES.filter((m) => m.scopes.some((sc) => set.has(sc)));
+}
+
+/**
+ * 按 PAT scope 推导可选 MCP 端点：有任意 MCP scope 时提供统一入口，匿名公开通道始终可选。
+ */
 export function serversForScopes(scopes: readonly string[]): MCPServerSpec[] {
 	const set = new Set(scopes);
 	return MCP_SERVERS.filter((s) => s.anonymous || s.scopes.some((sc) => set.has(sc)));
+}
+
+/**
+ * 接入面板默认勾选的端点集合：统一入口已包含公开阅读资源，有鉴权入口时默认只选统一入口（一条配置）。
+ */
+export function defaultEnabledServerKeys(available: readonly MCPServerSpec[]): Set<string> {
+	const authed = available.filter((s) => !s.anonymous);
+	return new Set((authed.length > 0 ? authed : available).map((s) => s.key));
 }
 
 /** PAT 读模型 */

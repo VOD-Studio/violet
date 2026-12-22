@@ -82,6 +82,9 @@ const cursorDeeplink = (ctx: ConfigContext, s: MCPServerSpec) => {
 	return `cursor://anysphere.cursor-deeplink/mcp/install?name=${encodeURIComponent(s.key)}&config=${encodeURIComponent(config)}`;
 };
 
+const commandTitle = (count: number) =>
+	count > 1 ? "一键安装（逐条在终端执行）" : "一键安装（在终端执行）";
+
 /** 已核实的各客户端 MCP 配置方式 */
 export const MCP_CLIENTS: MCPClientSpec[] = [
 	{
@@ -90,7 +93,7 @@ export const MCP_CLIENTS: MCPClientSpec[] = [
 		icon: SquareTerminal,
 		primary: (ctx) => ({
 			kind: "commands",
-			title: "一键安装（逐条在终端执行）",
+			title: commandTitle(ctx.servers.length),
 			note: "默认写入当前项目配置；追加 --scope user 可全局生效。",
 			commands: ctx.servers.map((s) => {
 				const auth = s.anonymous ? "" : ` --header "Authorization: ${bearer(ctx)}"`;
@@ -135,7 +138,7 @@ export const MCP_CLIENTS: MCPClientSpec[] = [
 		icon: Code2,
 		primary: (ctx) => ({
 			kind: "commands",
-			title: "一键安装（逐条在终端执行）",
+			title: commandTitle(ctx.servers.length),
 			note: "写入用户级配置；项目级请用手动编辑方式。",
 			commands: ctx.servers.map(
 				(s) =>
@@ -162,7 +165,7 @@ export const MCP_CLIENTS: MCPClientSpec[] = [
 		icon: Bot,
 		primary: (ctx) => ({
 			kind: "commands",
-			title: "一键安装（逐条在终端执行）",
+			title: commandTitle(ctx.servers.length),
 			note: "令牌经环境变量传入，不写入配置文件明文。",
 			commands: [
 				// export 仅当启用集中含 PAT server 时输出；全匿名无需令牌环境变量
@@ -196,7 +199,7 @@ export const MCP_CLIENTS: MCPClientSpec[] = [
 		icon: Sparkles,
 		primary: (ctx) => ({
 			kind: "commands",
-			title: "一键安装（逐条在终端执行）",
+			title: commandTitle(ctx.servers.length),
 			commands: ctx.servers.map((s) => {
 				const auth = s.anonymous ? "" : ` --header "Authorization: ${bearer(ctx)}"`;
 				return `gemini mcp add --transport http ${s.key} ${urlOf(ctx, s)}${auth}`;
