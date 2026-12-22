@@ -188,6 +188,43 @@ func TestNotifyEventsAsyncPushDoesNotBlockSSEFanout(t *testing.T) {
 	}
 }
 
+func TestEnqueueAsyncPushBoundsWorkersAndQueue(t *testing.T) {
+	now := time.Now().UTC()
+	conversationID := domainshared.NewID()
+	userA := domainshared.NewID()
+	repo := &pushLifecycleRepo{mentionChatRepo: mentionChatRepo{
+		members: map[domainshared.ID]*domainchat.Member{
+			userA: domainchat.ReconstructMember(conversationID, userA, domainchat.MemberMember, now, nil, false),
+		},
+		subs: map[domainshared.ID][]*domainchat.PushSubscription{
+			userA: {{UserID: userA, Endpoint: "https://push.example/bounded"}},
+		},
+	}}
+	push := &blockingPushSender{
+		started: make(chan struct{}, maxAsyncPushQueue+maxAsyncPushWorkers),
+		release: make(chan struct{}),
+		done:    make(chan struct{}, maxAsyncPushQueue+maxAsyncPushWorkers),
+	}
+	svc := NewService(repo, nil, nil, nil, push, "", nil, nil, nil, nil, nil).WithAsyncPush(true)
+
+	// 连续提交远超队列与工作池上限的批次：既不能阻塞调用方，也不能突破 worker 上限。
+	for i := 0; i < maxAsyncPushQueue+maxAsyncPushWorkers+20; i++ {
+		svc.notifyEvents(context.Background(), []domainchat.Event{
+			{Sequence: int64(i + 1), UserID: userA, Type: domainchat.EventMessageCreated, Payload: map[string]any{"conversation_id": conversationID.String()}},
+		})
+	}
+
+	svc.pushMu.Lock()
+	active := svc.pushActiveWorkers
+	queued := len(svc.pushQueue)
+	svc.pushMu.Unlock()
+	require.LessOrEqual(t, active, maxAsyncPushWorkers)
+	require.LessOrEqual(t, queued, maxAsyncPushQueue)
+
+	close(push.release)
+	svc.Close()
+}
+
 type messageLookupRepo struct {
 	mentionChatRepo
 	messages map[domainshared.ID]*domainchat.Message

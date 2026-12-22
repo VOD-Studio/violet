@@ -28,9 +28,11 @@ import (
 )
 
 const (
-	defaultLimit = 20
-	maxLimit     = 50
-	cursorSep    = "|"
+	defaultLimit        = 20
+	maxLimit            = 50
+	cursorSep           = "|"
+	maxAsyncPushWorkers = 16
+	maxAsyncPushQueue   = 256
 )
 
 // Service 聊天用例服务。
@@ -67,7 +69,8 @@ type Service struct {
 	pushClosed              bool
 	pushCtx                 context.Context
 	pushCancel              context.CancelFunc
-	pushSem                 chan struct{}
+	pushQueue               chan []domainchat.Event
+	pushActiveWorkers       int
 	pushWG                  sync.WaitGroup
 }
 
@@ -135,7 +138,7 @@ func NewService(repo domainchat.ConversationRepository, users UserRepository, fi
 		push = NoopPushSender{}
 	}
 	pushCtx, pushCancel := context.WithCancel(context.Background())
-	return &Service{repo: repo, users: users, files: files, tweets: tweets, reactions: reactions, notifier: notifier, push: push, bus: bus, publicKey: publicKey, now: now, customEmojis: customEmojis, pushCtx: pushCtx, pushCancel: pushCancel, pushSem: make(chan struct{}, 16)}
+	return &Service{repo: repo, users: users, files: files, tweets: tweets, reactions: reactions, notifier: notifier, push: push, bus: bus, publicKey: publicKey, now: now, customEmojis: customEmojis, pushCtx: pushCtx, pushCancel: pushCancel, pushQueue: make(chan []domainchat.Event, maxAsyncPushQueue)}
 }
 
 // CreateConversationInput 创建会话入参。
@@ -2276,35 +2279,63 @@ func (s *Service) notifyEvents(ctx context.Context, events []domainchat.Event) {
 		return
 	}
 	if s.asyncPush {
-		s.pushMu.Lock()
-		if s.pushClosed {
-			s.pushMu.Unlock()
-			return
-		}
-		baseCtx := s.pushCtx
-		if baseCtx == nil {
-			baseCtx = context.Background()
-		}
-		sem := s.pushSem
-		s.pushWG.Add(1)
-		s.pushMu.Unlock()
-		go func(items []domainchat.Event) {
-			defer s.pushWG.Done()
-			if sem != nil {
-				select {
-				case sem <- struct{}{}:
-					defer func() { <-sem }()
-				case <-baseCtx.Done():
-					return
-				}
-			}
-			pushCtx, cancel := context.WithTimeout(baseCtx, 15*time.Second)
-			defer cancel()
-			s.deliverPushNotifications(pushCtx, items)
-		}(pushEvents)
+		s.enqueueAsyncPush(pushEvents)
 		return
 	}
 	s.deliverPushNotifications(ctx, pushEvents)
+}
+
+// enqueueAsyncPush 将 Web Push 批次投递到有界队列与受限工作池（最多 16 协程、256 批次）。
+// 外部推送端点持续阻塞时直接丢弃溢出批次，防止协程数与待推送事件切片无界膨胀。
+func (s *Service) enqueueAsyncPush(items []domainchat.Event) {
+	s.pushMu.Lock()
+	if s.pushClosed {
+		s.pushMu.Unlock()
+		return
+	}
+	if s.pushQueue == nil {
+		s.pushQueue = make(chan []domainchat.Event, maxAsyncPushQueue)
+	}
+	if s.pushCtx == nil {
+		s.pushCtx, s.pushCancel = context.WithCancel(context.Background())
+	}
+	select {
+	case s.pushQueue <- items:
+	default:
+		s.pushMu.Unlock()
+		log.Warn().Int("dropped_events", len(items)).Msg("异步 Web Push 队列已满，丢弃积压批次以保护实时链路")
+		return
+	}
+	if s.pushActiveWorkers < maxAsyncPushWorkers {
+		s.pushActiveWorkers++
+		s.pushWG.Add(1)
+		baseCtx := s.pushCtx
+		go s.runAsyncPushWorker(baseCtx)
+	}
+	s.pushMu.Unlock()
+}
+
+func (s *Service) runAsyncPushWorker(baseCtx context.Context) {
+	defer s.pushWG.Done()
+	for {
+		s.pushMu.Lock()
+		if s.pushClosed {
+			s.pushActiveWorkers--
+			s.pushMu.Unlock()
+			return
+		}
+		select {
+		case items := <-s.pushQueue:
+			s.pushMu.Unlock()
+			pushCtx, cancel := context.WithTimeout(baseCtx, 15*time.Second)
+			s.deliverPushNotifications(pushCtx, items)
+			cancel()
+		default:
+			s.pushActiveWorkers--
+			s.pushMu.Unlock()
+			return
+		}
+	}
 }
 
 func (s *Service) deliverPushNotifications(ctx context.Context, events []domainchat.Event) {
