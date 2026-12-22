@@ -183,11 +183,18 @@ func (t *NoteTools) GetNote(ctx context.Context, req *mcp.CallToolRequest, args 
 }
 
 // NewNotesServer 构造笔记 MCP 服务器（/api/v1/mcp/notes），注册 5 个 tool。
-// 笔记是独立 bounded context（AI 会话沉淀），不挂 violet-posts。
 func NewNotesServer(tools *NoteTools) *mcp.Server {
 	s := mcp.NewServer(NotesServerMeta, &mcp.ServerOptions{
 		Instructions: notesInstructions,
 	})
+	registerNotesTools(s, tools)
+	return s
+}
+
+func registerNotesTools(s *mcp.Server, tools *NoteTools) {
+	if tools == nil {
+		return
+	}
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "create_note",
@@ -215,6 +222,4 @@ func NewNotesServer(tools *NoteTools) *mcp.Server {
 		Name:        "get_note",
 		Description: "读取自己的单条笔记，含草稿与 Markdown 源。需 notes:read。",
 	}, tools.GetNote)
-
-	return s
 }

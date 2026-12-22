@@ -194,6 +194,7 @@ func buildRoutingDeps(cfg *config.Config, redisClient *redis.Client, c *Containe
 		ChatBotAdmin:           c.Chat.BotAdminHandler,
 		CustomEmoji:            c.CustomEmoji.Handler,
 		MCP: routing.MCPHandlers{
+			Unified:  c.MCP.UnifiedHandler,
 			Post:     c.MCP.PostHandler,
 			Scraper:  c.MCP.ScraperHandler,
 			Public:   c.MCP.PublicHandler,

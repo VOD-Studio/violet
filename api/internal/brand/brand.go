@@ -23,7 +23,9 @@ const (
 	// FeedFetcherUA 订阅 feed 拉取请求的完整 User-Agent。
 	FeedFetcherUA = "Mozilla/5.0 (compatible; " + FeedFetcherProduct + "/1.0)"
 
-	// MCPServerName 文章域 MCP server 标识（前端管理页 key 与之对应）。
+	// MCPUnifiedServerName 统一 PAT MCP server 标识（/api/v1/mcp，按 PAT scope 动态裁剪工具）。
+	MCPUnifiedServerName = "violet"
+	// MCPServerName 文章域 MCP server 标识（兼容旧单域装配）。
 	// 按域命名（AWS DDD MCP 实践：server 名描述所拥有的域，非品牌名）。
 	MCPServerName = "violet-posts"
 	// MCPScraperServerName 抓取 MCP server 标识。

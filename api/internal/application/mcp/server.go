@@ -84,109 +84,123 @@ const roadmapInstructions = `本 server 读写站点上项目的开发路线图�
 
 约定：写入前先 get_roadmap 查重，同一件事用 update_item 补充而不是再建一个；生成整份路线图用 create_items 一次提交；写入需要 roadmap:write，并且 PAT 持有人自己有项目更新权限，两者缺一都会被拒绝；读取需要 roadmap:read。`
 
-// NewPostServer 构造文章 MCP 服务器（/api/v1/mcp），注册 5 个文章 CRUD tool + 3 个检索 tool + 2 个标签 tool + 1 个配图 tool + 1 个编排 prompt。
+// NewPostServer 构造文章 MCP 服务器（单域视图），注册 15 个文章/检索/标签/书籍/配图 tool + 1 个编排 prompt。
 // 低风险域：只写自己的草稿/发布自己的文章，无 SSRF。检索为私有视角（PAT 持有人全部文章）。
 // tools 提供具体 handler；AddTool 从参数结构体推导 JSON Schema。
 // prompts 提供 polish_draft 编排 prompt（PAT posts:read）。
 func NewPostServer(tools *PostTools, search *SearchTools, prompts *PromptTools, tagTools *TagTools, seriesTools *SeriesTools, imageTools *ImageTools) *mcp.Server {
 	s := mcp.NewServer(ServerMeta, nil)
+	registerPostPrimitives(s, tools, search, prompts, tagTools, seriesTools, imageTools)
+	return s
+}
 
-	mcp.AddTool(s, &mcp.Tool{
-		Name:        "create_post",
-		Description: "为当前用户创建一篇草稿文章。需 posts:write 权限。",
-	}, tools.CreatePost)
+func registerPostPrimitives(s *mcp.Server, tools *PostTools, search *SearchTools, prompts *PromptTools, tagTools *TagTools, seriesTools *SeriesTools, imageTools *ImageTools) {
+	if tools != nil {
+		mcp.AddTool(s, &mcp.Tool{
+			Name:        "create_post",
+			Description: "为当前用户创建一篇草稿文章。需 posts:write 权限。",
+		}, tools.CreatePost)
 
-	mcp.AddTool(s, &mcp.Tool{
-		Name:        "update_post",
-		Description: "更新已有文章的内容。仅能改自己名下的文章。需 posts:write 权限。",
-	}, tools.UpdatePost)
+		mcp.AddTool(s, &mcp.Tool{
+			Name:        "update_post",
+			Description: "更新已有文章的内容。仅能改自己名下的文章。需 posts:write 权限。",
+		}, tools.UpdatePost)
 
-	mcp.AddTool(s, &mcp.Tool{
-		Name:        "publish_post",
-		Description: "将一篇草稿文章发布。需 posts:publish 权限（与 write 独立）。",
-	}, tools.PublishPost)
+		mcp.AddTool(s, &mcp.Tool{
+			Name:        "publish_post",
+			Description: "将一篇草稿文章发布。需 posts:publish 权限（与 write 独立）。",
+		}, tools.PublishPost)
 
-	mcp.AddTool(s, &mcp.Tool{
-		Name:        "get_post",
-		Description: "按 ID 读取一篇文章（含正文）。需 posts:read 权限。",
-	}, tools.GetPost)
+		mcp.AddTool(s, &mcp.Tool{
+			Name:        "get_post",
+			Description: "按 ID 读取一篇文章（含正文）。需 posts:read 权限。",
+		}, tools.GetPost)
 
-	mcp.AddTool(s, &mcp.Tool{
-		Name:        "list_drafts",
-		Description: "列出草稿状态的文章（分页）。需 posts:read 权限。",
-	}, tools.ListDrafts)
+		mcp.AddTool(s, &mcp.Tool{
+			Name:        "list_drafts",
+			Description: "列出草稿状态的文章（分页）。需 posts:read 权限。",
+		}, tools.ListDrafts)
+	}
 
-	mcp.AddTool(s, &mcp.Tool{
-		Name:        "create_tag",
-		Description: "为当前用户创建标签（幂等：同名已存在则返回已存在）。需 posts:write 权限。抓取带标签文章时先用此 tool 建标签，再 create_post 带 tags。",
-	}, tagTools.CreateTag)
+	if tagTools != nil {
+		mcp.AddTool(s, &mcp.Tool{
+			Name:        "create_tag",
+			Description: "为当前用户创建标签（幂等：同名已存在则返回已存在）。需 posts:write 权限。抓取带标签文章时先用此 tool 建标签，再 create_post 带 tags。",
+		}, tagTools.CreateTag)
 
-	mcp.AddTool(s, &mcp.Tool{
-		Name: "upload_image",
-		Description: "上传文章配图（png/jpeg/gif/webp，≤4MiB，base64 传入），返回站内 url/width/height。" +
-			"把 url 写进 content_md 的 ![alt](url) 或 cover_image。需 posts:write 权限。" +
-			"大图先本地压缩（如转 webp）再传，base64 会占用上下文。",
-	}, imageTools.UploadImage)
+		mcp.AddTool(s, &mcp.Tool{
+			Name:        "list_tags",
+			Description: "列出所有标签。需 posts:read 权限。create_post 前可先查现有标签。",
+		}, tagTools.ListTags)
+	}
 
-	mcp.AddTool(s, &mcp.Tool{
-		Name:        "list_tags",
-		Description: "列出所有标签。需 posts:read 权限。create_post 前可先查现有标签。",
-	}, tagTools.ListTags)
+	if imageTools != nil {
+		mcp.AddTool(s, &mcp.Tool{
+			Name: "upload_image",
+			Description: "上传文章配图（png/jpeg/gif/webp，≤4MiB，base64 传入），返回站内 url/width/height。" +
+				"把 url 写进 content_md 的 ![alt](url) 或 cover_image。需 posts:write 权限。" +
+				"大图先本地压缩（如转 webp）再传，base64 会占用上下文。",
+		}, imageTools.UploadImage)
+	}
 
-	mcp.AddTool(s, &mcp.Tool{
-		Name: "search_posts",
-		Description: "全文检索自己的文章（含草稿），返回标题与命中上下文片段而非全文。" +
-			"写作前查重、找可引用旧文时使用；需要全文时再用 get_post。需 posts:read 权限。",
-	}, search.SearchPosts)
+	if search != nil {
+		mcp.AddTool(s, &mcp.Tool{
+			Name: "search_posts",
+			Description: "全文检索自己的文章（含草稿），返回标题与命中上下文片段而非全文。" +
+				"写作前查重、找可引用旧文时使用；需要全文时再用 get_post。需 posts:read 权限。",
+		}, search.SearchPosts)
 
-	mcp.AddTool(s, &mcp.Tool{
-		Name: "search_formulas",
-		Description: "按 LaTeX 源码片段检索自己文章中的数学/化学公式，返回公式所在文章、源码与展示模式。" +
-			"找「哪篇文章用过某表达式」时使用。需 posts:read 权限。",
-	}, search.SearchFormulas)
+		mcp.AddTool(s, &mcp.Tool{
+			Name: "search_formulas",
+			Description: "按 LaTeX 源码片段检索自己文章中的数学/化学公式，返回公式所在文章、源码与展示模式。" +
+				"找「哪篇文章用过某表达式」时使用。需 posts:read 权限。",
+		}, search.SearchFormulas)
 
-	mcp.AddTool(s, &mcp.Tool{
-		Name: "search_code_blocks",
-		Description: "按语言/内容检索自己文章中的代码块，可只看可运行块（runnable）。" +
-			"写作时复用旧代码使用。需 posts:read 权限。",
-	}, search.SearchCodeBlocks)
+		mcp.AddTool(s, &mcp.Tool{
+			Name: "search_code_blocks",
+			Description: "按语言/内容检索自己文章中的代码块，可只看可运行块（runnable）。" +
+				"写作时复用旧代码使用。需 posts:read 权限。",
+		}, search.SearchCodeBlocks)
+	}
 
 	// 书籍管理（#272）：书是文章的组织形态，挂本 server；owner=PAT 持有人
-	mcp.AddTool(s, &mcp.Tool{
-		Name:        "list_series",
-		Description: "列出自己的系列书（含草稿）。需 posts:read 权限。",
-	}, seriesTools.ListSeries)
+	if seriesTools != nil {
+		mcp.AddTool(s, &mcp.Tool{
+			Name:        "list_series",
+			Description: "列出自己的系列书（含草稿）。需 posts:read 权限。",
+		}, seriesTools.ListSeries)
 
-	mcp.AddTool(s, &mcp.Tool{
-		Name: "get_series",
-		Description: "按 slug 读取自己的一本书：两层目录（卷/部/章），各章含文章 ID 与 slug——" +
-			"attach_chapters 的协作入口。需 posts:read 权限。",
-	}, seriesTools.GetSeries)
+		mcp.AddTool(s, &mcp.Tool{
+			Name: "get_series",
+			Description: "按 slug 读取自己的一本书：两层目录（卷/部/章），各章含文章 ID 与 slug——" +
+				"attach_chapters 的协作入口。需 posts:read 权限。",
+		}, seriesTools.GetSeries)
 
-	mcp.AddTool(s, &mcp.Tool{
-		Name:        "create_series",
-		Description: "创建一本书（draft 起步）。需 posts:write 权限。连载文章发完后把同主题系列挂成书。",
-	}, seriesTools.CreateSeries)
+		mcp.AddTool(s, &mcp.Tool{
+			Name:        "create_series",
+			Description: "创建一本书（draft 起步）。需 posts:write 权限。连载文章发完后把同主题系列挂成书。",
+		}, seriesTools.CreateSeries)
 
-	mcp.AddTool(s, &mcp.Tool{
-		Name: "attach_chapters",
-		Description: "把文章批量挂入自己的书。post_ids 来自 list_drafts / search_posts 的结果；" +
-			"已挂其他书的文章按 PAT 交互偏好处理（默认返回候选由你转述用户决策）。需 posts:write 权限。",
-	}, seriesTools.AttachChapters)
+		mcp.AddTool(s, &mcp.Tool{
+			Name: "attach_chapters",
+			Description: "把文章批量挂入自己的书。post_ids 来自 list_drafts / search_posts 的结果；" +
+				"已挂其他书的文章按 PAT 交互偏好处理（默认返回候选由你转述用户决策）。需 posts:write 权限。",
+		}, seriesTools.AttachChapters)
+	}
 
-	// polish_draft 编排 prompt：读草稿 + 注入风格 + 触发润色（PAT posts:read）
-	s.AddPrompt(&mcp.Prompt{
-		Name:        "polish_draft",
-		Title:       "润色草稿",
-		Description: "按本博客风格润色指定草稿。注入草稿全文+风格指南；仅可润色自己的草稿。需 posts:read 权限。",
-		Arguments: []*mcp.PromptArgument{{
-			Name:        "slug",
-			Description: "要润色的草稿 slug",
-			Required:    true,
-		}},
-	}, prompts.PolishDraft)
-
-	return s
+	if prompts != nil {
+		// polish_draft 编排 prompt：读草稿 + 注入风格 + 触发润色（PAT posts:read）
+		s.AddPrompt(&mcp.Prompt{
+			Name:        "polish_draft",
+			Title:       "润色草稿",
+			Description: "按本博客风格润色指定草稿。注入草稿全文+风格指南；仅可润色自己的草稿。需 posts:read 权限。",
+			Arguments: []*mcp.PromptArgument{{
+				Name:        "slug",
+				Description: "要润色的草稿 slug",
+				Required:    true,
+			}},
+		}, prompts.PolishDraft)
+	}
 }
 
 // NewScraperServer 构造抓取 MCP 服务器（/api/v1/mcp/scraper），注册 8 个抓取 tool。
@@ -194,7 +208,14 @@ func NewPostServer(tools *PostTools, search *SearchTools, prompts *PromptTools, 
 // 与文章 server 分离以便独立限流/监控/回收（ADR-0007）。
 func NewScraperServer(tools *ScraperTools) *mcp.Server {
 	s := mcp.NewServer(ScraperServerMeta, nil)
+	registerScraperTools(s, tools)
+	return s
+}
 
+func registerScraperTools(s *mcp.Server, tools *ScraperTools) {
+	if tools == nil {
+		return
+	}
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "scrape_url",
 		Description: "抓取外站文章并返回结构化数据（标题/正文 Markdown+HTML/excerpt/canonical_url/cover/SEO）。需 posts:scrape 权限。返回数据供审阅后再调 create_post 建草稿。",
@@ -228,13 +249,11 @@ func NewScraperServer(tools *ScraperTools) *mcp.Server {
 		Name:        "delete_subscription",
 		Description: "删除订阅（连带其抓取记录）。需 subscriptions:write 权限。",
 	}, tools.DeleteSubscription)
-
-	return s
 }
 
-// NewPublicServer 构造公开只读 MCP 服务器（/api/v1/mcp/reader），注册 2 个 Resource。
+// NewPublicServer 构造公开只读 MCP 服务器（/api/v1/mcp/reader），注册公开 Resource 与写作风格 Prompt。
 // 匿名访问：不套 auth.RequireBearerToken（由 mcp_container 装配保证），
-// 仅暴露已发布文章；草稿/公告/评论均不在此域。信任域与两个 PAT server 物理隔离
+// 仅暴露已发布文章；草稿/公告/评论均不在此域。信任域与 PAT server 物理隔离
 // （PRD-0007 / ADR-0008：匿名 vs 鉴权是新形态的信任域边界）。
 //
 // resources/list 不自动展开 ResourceTemplate 实例，故目录用独立静态 Resource。
@@ -242,25 +261,36 @@ func NewPublicServer(tools *PublicTools, prompts *PromptTools) *mcp.Server {
 	s := mcp.NewServer(ReaderServerMeta, &mcp.ServerOptions{
 		Instructions: readerInstructions,
 	})
+	registerPublicPrimitives(s, tools, prompts)
+	return s
+}
 
-	// writing_style 写作风格指南（匿名静态，无参数）
-	s.AddPrompt(&mcp.Prompt{
-		Name:        "writing_style",
-		Title:       "写作风格指南",
-		Description: "本博客品牌写作风格指南（匿名可读）。写作前注入以保持文风一致。",
-	}, prompts.WritingStyle)
+func registerPublicPrimitives(s *mcp.Server, tools *PublicTools, prompts *PromptTools) {
+	if prompts != nil {
+		// writing_style 写作风格指南（匿名静态，无参数）
+		s.AddPrompt(&mcp.Prompt{
+			Name:        "writing_style",
+			Title:       "写作风格指南",
+			Description: "本博客品牌写作风格指南（匿名可读）。写作前注入以保持文风一致。",
+		}, prompts.WritingStyle)
+	}
+
+	if tools == nil {
+		return
+	}
 
 	// 单篇已发布文章：blog://posts/{slug}
 	s.AddResourceTemplate(&mcp.ResourceTemplate{
 		Name:        "post",
 		Title:       "已发布文章",
-		Description: "按 slug 读取已发布文章的完整 Markdown 源码（含公式 LaTeX 与代码块）。仅已发布；读草稿用 violet server 的 get_post（需 PAT）。",
+		Description: "按 slug 读取已发布文章的完整 Markdown 源码（含公式 LaTeX 与代码块）。仅已发布；读草稿用 get_post（需 PAT）。",
 		MIMEType:    "text/markdown",
 		URITemplate: "blog://posts/{slug}",
 	}, tools.ReadPost)
 
 	// 已发布文章目录：blog://posts（slug + 标题列表，供发现）
 	s.AddResource(&mcp.Resource{
+		URI:         "blog://posts",
 		Name:        "posts-index",
 		Title:       "已发布文章目录",
 		Description: "已发布文章目录（slug + 标题列表），用于发现可读文章。无需令牌。",
@@ -278,22 +308,28 @@ func NewPublicServer(tools *PublicTools, prompts *PromptTools) *mcp.Server {
 
 	// 已发布书目录：blog://series（与 posts-index 同构，供发现）
 	s.AddResource(&mcp.Resource{
+		URI:         "blog://series",
 		Name:        "series-index",
 		Title:       "已发布系列书目录",
 		Description: "已发布系列书目录（slug + 书名 + 章数），用于发现可读的书。无需令牌。",
 		MIMEType:    "text/markdown",
 	}, tools.ListSeries)
-
-	return s
 }
 
 // NewCommentsServer 构造评论 MCP 服务器（/api/v1/mcp/comments）。
-// 评论与文章是独立 bounded context（AWS DDD MCP 实践：each server owns one domain）。
 // 评论检索需 comments:read；AI 自署名写入需 comments:write，PAT 持有人为审计 actor。
 func NewCommentsServer(tools *CommentTools) *mcp.Server {
 	s := mcp.NewServer(CommentsServerMeta, &mcp.ServerOptions{
 		Instructions: commentsInstructions,
 	})
+	registerCommentsTools(s, tools)
+	return s
+}
+
+func registerCommentsTools(s *mcp.Server, tools *CommentTools) {
+	if tools == nil {
+		return
+	}
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "search_comments",
@@ -340,8 +376,6 @@ func NewCommentsServer(tools *CommentTools) *mcp.Server {
 		Description: "发表段评（整块锚点：覆盖段落全文）。传入段落纯文本 block_text，" +
 			"服务端生成全块锚点，可用 ai_name 自署名。需 comments:write 权限。",
 	}, tools.CreateBlockComment)
-
-	return s
 }
 
 // NewResumesServer 构造简历域 MCP 服务器（/api/v1/mcp/resumes），注册 5 个工作稿工具与 1 个 JD 润色 Prompt。

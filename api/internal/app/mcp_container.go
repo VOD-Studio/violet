@@ -20,17 +20,13 @@ import (
 	inframcp "violet-api/internal/infrastructure/mcp"
 )
 
-// MCPContainer MCP 服务器容器（ADR-0007 + ADR-0008 + PRD-0008 + #879：七个独立 server）。
+// MCPContainer MCP 服务器容器（统一 PAT 主入口 + 匿名公开通道 + 兼容旧单域端点）。
 //
-// PostHandler 挂 /api/v1/mcp（文章 CRUD + 检索，PAT 鉴权，低风险），
-// ScraperHandler 挂 /api/v1/mcp/scraper（抓取 + 订阅，PAT 鉴权，高风险，可独立限流），
+// UnifiedHandler 挂 /api/v1/mcp（统一 PAT 主入口，按 PAT scope 与可选 ?domains= 动态裁剪全部业务域工具与公开资源），
 // PublicHandler 挂 /api/v1/mcp/reader（匿名只读已发布文章，不套 PAT 鉴权），
-// CommentsHandler 挂 /api/v1/mcp/comments（评论检索+写入，PAT comments:read/write，评论独立 bounded context）。
-// NotesHandler 挂 /api/v1/mcp/notes（笔记写入，PAT notes:read/write/publish，AI 会话沉淀运输层）。
-// RoadmapHandler 挂 /api/v1/mcp/roadmap（项目路线图读写，PAT roadmap:read/write，写还需持有人有 project:update）。
-// ResumesHandler 挂 /api/v1/mcp/resumes（个人简历工作稿读取与润色写回，PAT resumes:read/write，绝不直发）。
-// 六个 PAT handler 用 auth.RequireBearerToken 包裹；PublicHandler 裸 handler（匿名）。
+// ScraperHandler / CommentsHandler / NotesHandler / RoadmapHandler / ResumesHandler 保留为兼容旧配置的按域子入口。
 type MCPContainer struct {
+	UnifiedHandler  http.Handler
 	PostHandler     http.Handler
 	ScraperHandler  http.Handler
 	PublicHandler   http.Handler
@@ -49,32 +45,47 @@ func NewMCPContainer(tokenLookup domainapitoken.TokenLookup, postSvc *apppost.Se
 	verifier := inframcp.NewPATVerifier(tokenLookup)
 	robots := inframcp.NewRobotsChecker()
 
-	// 文章 server（5 个 post CRUD tool + 3 个检索 tool + 2 个标签 tool + 1 个编排 prompt）
 	postTools := appmcp.NewPostTools(postSvc)
 	searchTools := appmcp.NewSearchTools(postSvc)
 	promptTools := appmcp.NewPromptTools(postSvc)
 	tagTools := appmcp.NewTagTools(tagSvc)
 	seriesTools := appmcp.NewSeriesTools(seriesSvc)
-	postServer := appmcp.NewPostServer(postTools, searchTools, promptTools, tagTools, seriesTools, appmcp.NewImageTools(uploadSvc))
-	// 抓取 server（scrape_url + 7 个 subscription tool）
+	imageTools := appmcp.NewImageTools(uploadSvc)
 	scraperTools := appmcp.NewScraperTools(postSvc, robots, subSvc)
-	scraperServer := appmcp.NewScraperServer(scraperTools)
-	// 公开只读 server（2 个 Resource + 1 个匿名 prompt，仅已发布文章）
 	publicTools := appmcp.NewPublicTools(postSvc, seriesSvc)
-	publicServer := appmcp.NewPublicServer(publicTools, promptTools)
-	// 评论 server（3 读 + 3 写 tool；写操作用 postSvc 按 slug 解析已发布文章）
 	commentTools := appmcp.NewCommentTools(commentSvc, commentSvc, postSvc)
-	commentsServer := appmcp.NewCommentsServer(commentTools)
-	// 笔记 server（5 个 tool，AI 会话沉淀运输层，标签放行自动创建）
 	noteTools := appmcp.NewNoteTools(noteSvc, tagSvc)
+	roadmapTools := appmcp.NewRoadmapTools(roadmapSvc, relationSvc, projectSvc, operators)
+	resumeTools := appmcp.NewResumeTools(resumeSvc, operators, permChecker)
+
+	// 统一鉴权 server（/api/v1/mcp）：合并全部 PAT 业务域 + 公开资源，按 PAT scope 动态过滤
+	unifiedServer := appmcp.NewUnifiedServer(appmcp.UnifiedDependencies{
+		Posts:    postTools,
+		Search:   searchTools,
+		Prompts:  promptTools,
+		Tags:     tagTools,
+		Series:   seriesTools,
+		Images:   imageTools,
+		Scraper:  scraperTools,
+		Public:   publicTools,
+		Comments: commentTools,
+		Notes:    noteTools,
+		Roadmap:  roadmapTools,
+		Resumes:  resumeTools,
+	})
+	// 公开只读 server（/api/v1/mcp/reader，匿名，仅已发布文章与写作风格 prompt）
+	publicServer := appmcp.NewPublicServer(publicTools, promptTools)
+	// 兼容旧单域 server
+	postServer := appmcp.NewPostServer(postTools, searchTools, promptTools, tagTools, seriesTools, imageTools)
+	scraperServer := appmcp.NewScraperServer(scraperTools)
+	commentsServer := appmcp.NewCommentsServer(commentTools)
 	notesServer := appmcp.NewNotesServer(noteTools)
-	// 路线图 server（10 个 tool；写入以 PAT 持有人身份走路线图服务，由其校验 project:update）
-	roadmapServer := appmcp.NewRoadmapServer(appmcp.NewRoadmapTools(roadmapSvc, relationSvc, projectSvc, operators))
-	// 简历 server（5 个草稿读写 tool + 1 个 JD 润色 prompt；仅操作 PAT 持有人工作稿，实时校验 resume:self 且绝不直发）
-	resumesServer := appmcp.NewResumesServer(appmcp.NewResumeTools(resumeSvc, operators, permChecker))
+	roadmapServer := appmcp.NewRoadmapServer(roadmapTools)
+	resumesServer := appmcp.NewResumesServer(resumeTools)
 
 	auth := mcpauth.RequireBearerToken(verifier.Verify, nil)
 	return &MCPContainer{
+		UnifiedHandler: auth(appmcp.UnifiedStreamableHandler(unifiedServer)),
 		PostHandler:    auth(appmcp.StreamableHandler(postServer)),
 		ScraperHandler: auth(appmcp.StreamableHandler(scraperServer)),
 		// PublicHandler 不套 auth：匿名端点就是匿名，不伪装（PRD-0007 鉴权装配）。

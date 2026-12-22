@@ -34,7 +34,7 @@ var rateBindings = map[string]rateBinding{
 	"x-video":           {"外部推文视频", "ip", 60, 600},
 	"link_cards":        {"链接卡片查询", "ip", 60, 30},
 	"chat-appearance":   {"聊天外观更新", "ip", 60, 30},
-	"mcp":               {"文章 MCP", "ip", 60, 60},
+	"mcp":               {"统一 MCP", "ip", 60, 60},
 	"mcp-scraper":       {"抓取 MCP", "ip", 60, 30},
 	"mcp-notes":         {"笔记 MCP", "ip", 60, 60},
 	"mcp-roadmap":       {"路线图 MCP", "ip", 60, 60},

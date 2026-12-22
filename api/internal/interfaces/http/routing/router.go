@@ -431,16 +431,22 @@ func registerCodeRunnerRoutes(v1 chi.Router, d *Deps) {
 	})
 }
 
-// registerMCPRoutes 注册 7 个 MCP 端点（顶层 r，独立限流维度）。
+// registerMCPRoutes 注册 MCP 端点（顶层 r，独立限流维度）。
+// /api/v1/mcp 为统一 PAT 主入口（按 scope 与可选 ?domains= 动态过滤，对抓取类 tools/call 叠加 mcp-scraper 限流）；
+// /api/v1/mcp/reader 为匿名公开只读通道；其余子路径保留作兼容按域入口。
 // 绕过 v1 的 CSRF（MCP 是 JSON-RPC、无 X-CSRF-Token）与 SessionAuth（用 PAT）。
-// PAT 鉴权在 handler 内（auth.RequireBearerToken），此处仅叠加独立限流。
 func registerMCPRoutes(r chi.Router, d *Deps) {
 	mcp := d.MCP
 	invalidateMCP := d.invalidatePublicCache()
+	scraperLimit := d.limit("mcp-scraper", "* /api/v1/mcp (scraper tools)", "* /api/v1/mcp/scraper")
 
-	r.With(d.limit("mcp", "* /api/v1/mcp"), invalidateMCP).
-		Handle("/api/v1/mcp", mcp.Post)
-	r.With(d.limit("mcp-scraper", "* /api/v1/mcp/scraper"), invalidateMCP).
+	primary := mcp.Unified
+	if primary == nil {
+		primary = mcp.Post
+	}
+	r.With(d.limit("mcp", "* /api/v1/mcp"), limitMCPScraperCalls(scraperLimit), invalidateMCP).
+		Handle("/api/v1/mcp", primary)
+	r.With(scraperLimit, invalidateMCP).
 		Handle("/api/v1/mcp/scraper", mcp.Scraper)
 	r.With(d.limit("mcp-notes", "* /api/v1/mcp/notes"), invalidateMCP).
 		Handle("/api/v1/mcp/notes", mcp.Notes)
