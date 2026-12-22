@@ -48,11 +48,16 @@ function mergeCustomEmote(
 	});
 }
 
+/**
+ * 将实时消息按时间倒序合入第一页缓存；若重放消息早于当前首页全部消息，
+ * 返回 false 由调用方失效消息查询，避免插到末尾冒充最新消息。
+ */
 function upsertIncomingMessage(
 	queryClient: QueryClient,
 	conversationID: string,
 	incoming: ChatMessage,
-) {
+): boolean {
+	let needsInvalidate = false;
 	queryClient.setQueryData<ChatMessagesCache>(chatKeys.messages(conversationID), (current) => {
 		if (!current || current.pages.length === 0) return current;
 		let replaced = false;
@@ -80,29 +85,35 @@ function upsertIncomingMessage(
 		});
 		if (replaced) return { ...current, pages };
 		const [first, ...rest] = current.pages;
+		const incomingTime = Date.parse(incoming.created_at);
+		if (first.data.length > 0 && Number.isFinite(incomingTime)) {
+			const oldestFirstPage = Date.parse(first.data[first.data.length - 1].created_at);
+			if (Number.isFinite(oldestFirstPage) && incomingTime < oldestFirstPage) {
+				needsInvalidate = true;
+				return current;
+			}
+			const insertAt = first.data.findIndex((item) => {
+				const t = Date.parse(item.created_at);
+				return Number.isFinite(t) && incomingTime >= t;
+			});
+			const nextData = [...first.data];
+			if (insertAt === -1) {
+				nextData.push(incoming);
+			} else {
+				nextData.splice(insertAt, 0, incoming);
+			}
+			return {
+				...current,
+				pages: [{ ...first, data: nextData }, ...rest],
+			};
+		}
 		return {
 			...current,
 			pages: [{ ...first, data: [incoming, ...first.data] }, ...rest],
 		};
 	});
 	reconcileChatOutbox([incoming]);
-}
-
-function hasCachedMessage(
-	queryClient: QueryClient,
-	conversationID: string,
-	incoming: ChatMessage,
-): boolean {
-	const current = queryClient.getQueryData<ChatMessagesCache>(chatKeys.messages(conversationID));
-	if (!current) return false;
-	return current.pages.some((page) =>
-		page.data.some(
-			(item) =>
-				item.id === incoming.id ||
-				(Boolean(incoming.client_message_id) &&
-					item.client_message_id === incoming.client_message_id),
-		),
-	);
+	return !needsInvalidate;
 }
 
 function applyDeletedMessageInCache(
@@ -463,16 +474,20 @@ export const useChatStream = () => {
 						const incoming: ChatMessage = payload.custom_emote
 							? { ...payload.message, custom_emote: payload.custom_emote }
 							: payload.message;
-						const alreadyInMessages = hasCachedMessage(
+						const placedInCache = upsertIncomingMessage(
 							queryClient,
 							conversationID,
 							incoming,
 						);
-						upsertIncomingMessage(queryClient, conversationID, incoming);
+						if (!placedInCache) {
+							queryClient.invalidateQueries({
+								queryKey: chatKeys.messages(conversationID),
+							});
+						}
 
 						const incomingTime = Date.parse(incoming.created_at);
 						let foundInList = false;
-						let isNewForUnread = !alreadyInMessages;
+						let isNewForUnread = true;
 						const bumpConversation = (item: ChatConversation): ChatConversation => {
 							const alreadyLatest = item.last_message?.id === incoming.id;
 							const existingTime = item.last_message
@@ -486,8 +501,8 @@ export const useChatStream = () => {
 							if (alreadyLatest || isOlderReplay) {
 								isNewForUnread = false;
 							}
-							const shouldCount =
-								fromOther && !alreadyInMessages && !alreadyLatest && !isOlderReplay;
+							// 按会话摘要（last_message）而非消息页缓存去重，避免预取提前写入消息页时漏算未读与 @ 徽标。
+							const shouldCount = fromOther && !alreadyLatest && !isOlderReplay;
 							const delta = shouldCount ? 1 : 0;
 							const mentionDelta = shouldCount && mentioned ? 1 : 0;
 							return {

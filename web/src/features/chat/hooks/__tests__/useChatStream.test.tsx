@@ -478,6 +478,57 @@ it("message.created 附带消息快照时零延迟直插缓存、更新未读与
 	expect(client.getQueryData<{ unread_count: number }>(chatKeys.unreadCount())).toEqual({
 		unread_count: 2,
 	});
+	// 乱序重放应按时间顺序插在 m_new 与 m1 之间，绝不冒充最新消息排到索引 0
+	const orderedIds = client
+		.getQueryData<MessagesCache>(chatKeys.messages("c1"))
+		?.pages[0].data.map((m) => m.id);
+	expect(orderedIds).toEqual(["m_new", "m_older", "m1"]);
+
+	// 即使消息页已通过预取提前写入了 m_prefetched，只要会话摘要仍停在更旧消息，也必须照常累加未读与 @ 数
+	const prefetched: ChatMessage = {
+		...message,
+		id: "m_prefetched",
+		content: "@(me:u_me) 预取先到的消息",
+		created_at: "2026-12-22T12:40:00Z",
+	};
+	client.setQueryData<MessagesCache>(chatKeys.messages("c1"), (current) =>
+		current
+			? {
+					...current,
+					pages: [
+						{ ...current.pages[0], data: [prefetched, ...current.pages[0].data] },
+						...current.pages.slice(1),
+					],
+				}
+			: current,
+	);
+	act(() => {
+		listeners.get("chat")?.(
+			new MessageEvent("chat", {
+				data: JSON.stringify({
+					id: "44",
+					type: "message.created",
+					occurred_at: new Date().toISOString(),
+					data: {
+						conversation_id: "c1",
+						message_id: "m_prefetched",
+						sender_id: "bot",
+						mentions: ["u_me"],
+					},
+					message: prefetched,
+				}),
+			}),
+		);
+	});
+	const afterPrefetched = client.getQueryData<PagedResponse<ChatConversation>>(
+		chatKeys.conversations(),
+	);
+	expect(afterPrefetched?.data[0].last_message?.id).toBe("m_prefetched");
+	expect(afterPrefetched?.data[0].unread_count).toBe(3);
+	expect(afterPrefetched?.data[0].unread_mention_count).toBe(2);
+	expect(client.getQueryData<{ unread_count: number }>(chatKeys.unreadCount())).toEqual({
+		unread_count: 3,
+	});
 	useChatAlertStore.getState().clear();
 	useChatAlertStore.getState().setHasUnreadMention(false);
 });
