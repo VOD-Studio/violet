@@ -23,7 +23,8 @@ import {
 	useChatContacts,
 	useCreateChatConversation,
 } from "../api/queries";
-import { setChatSoundMuted, unlockChatSound, useChatSoundMuted } from "../lib/chat-sound";
+import { useChatSoundMuted } from "../hooks/use-chat-sound-muted";
+import { setChatSoundMuted, unlockChatSound } from "../lib/chat-sound";
 import {
 	conversationLabel,
 	conversationTargetUser,

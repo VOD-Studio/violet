@@ -65,6 +65,11 @@ const HeaderActions = ({ user }: HeaderActionsProps) => {
 	const { data: chatUnread } = useChatUnreadCount(Boolean(user));
 	const unreadChatCount = chatUnread?.unread_count ?? 0;
 	const hasUnreadMention = useChatAlertStore((state) => state.hasUnreadMention);
+	useEffect(() => {
+		if (!user || unreadChatCount <= 0) {
+			useChatAlertStore.getState().setHasUnreadMention(false);
+		}
+	}, [user, unreadChatCount]);
 	useChatUnreadTitle(user ? unreadChatCount : 0, user ? hasUnreadMention : false);
 	useChatStream();
 	useEffect(() => {

@@ -1010,4 +1010,26 @@ describe("MessageBubble 移动端消息操作", () => {
 		fireEvent.click(screen.getByRole("menuitem", { name: "添加回应" }));
 		expect(await screen.findByRole("toolbar", { name: "常用回应" })).toBeTruthy();
 	});
+
+	it("触屏长按独立图片也能打开操作菜单且不误触发图片灯箱", async () => {
+		const onImage = vi.fn();
+		vi.useFakeTimers();
+		try {
+			renderBubble(imageMessage(undefined), onImage);
+			const imgButton = screen.getByRole("button", { name: "查看图片" });
+			touchPointer(imgButton, "pointerDown", 60, 120);
+			act(() => {
+				vi.advanceTimersByTime(500);
+			});
+			// 长按松手后的合成点击应被吞掉，不打开图片灯箱
+			fireEvent.click(imgButton);
+			expect(onImage).not.toHaveBeenCalled();
+			expect(
+				screen.getByRole("button", { name: "消息操作" }).getAttribute("aria-expanded"),
+			).toBe("true");
+		} finally {
+			vi.useRealTimers();
+		}
+		expect(await screen.findByRole("menuitem", { name: "添加回应" })).toBeTruthy();
+	});
 });

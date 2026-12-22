@@ -101,6 +101,36 @@ describe("useConversationScroll 后台标签页锚定与提及跳转", () => {
 			result.current.jumpToNextMention();
 		});
 		expect(result.current.unseenMentionIDs).toEqual([]);
+		expect(result.current.unseenMentionCount).toBe(0);
 		expect(result.current.highlightedID).toBe("m4");
+	});
+
+	it("首屏全部消息均未读（未读数超过首屏条数）时锚定第一条未读而不跳到底部", () => {
+		const msgs = [
+			makeMessage("m1", bob, "第 1 条未读", 1),
+			makeMessage("m2", bob, "第 2 条未读", 2),
+			makeMessage("m3", bob, "第 3 条未读", 3),
+			makeMessage("m4", bob, "第 4 条未读", 4),
+		];
+		const { result } = renderHook(
+			() =>
+				useConversationScroll({
+					conversationID: "c_all_unread",
+					currentUserID: me.id,
+					messages: msgs,
+					unreadCount: 10,
+					unreadMentionCount: 1,
+					active: true,
+					showDetails: false,
+					hasNextPage: true,
+					isFetchingNextPage: false,
+					fetchNextPage: async () => {},
+				}),
+			{ wrapper },
+		);
+
+		expect(result.current.unreadDividerAfterID).toBe("__start__");
+		expect(result.current.unseenNewCount).toBe(10);
+		expect(result.current.unseenMentionCount).toBe(1);
 	});
 });

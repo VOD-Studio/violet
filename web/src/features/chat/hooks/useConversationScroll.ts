@@ -8,6 +8,7 @@ import {
 	useState,
 } from "react";
 import { toast } from "sonner";
+import { contentMentionsUser } from "../lib/conversation";
 import { useChatStreamStore } from "../model/chat-stream-store";
 import type { ChatMessage } from "../model/types";
 import { useAppearanceScrollFollow } from "./useAppearanceScrollFollow";
@@ -43,7 +44,9 @@ export interface ConversationScrollState {
 	unseenNewCount: number;
 	/** 未读区间内提及当前用户（含 @所有人）且尚未跳转查看的消息 ID 列表。 */
 	unseenMentionIDs: string[];
-	/** 跳转到下一条未读提及消息。 */
+	/** 展示在悬浮 @ 按钮上的未读提及总数（含更早历史页尚未加载的提及）。 */
+	unseenMentionCount: number;
+	/** 跳转到下一条未读提及消息（若在更早分页则自动翻页加载）。 */
 	jumpToNextMention: () => void;
 	/** 有未读新消息时优先跳到第一条未读，否则直接回到底部。 */
 	jumpToUnreadOrBottom: () => void;
@@ -61,8 +64,7 @@ export function messageMentionsUser(message: ChatMessage, currentUserID: string)
 			if (user.id === currentUserID) return true;
 		}
 	}
-	const content = message.content ?? "";
-	return content.includes(`:${currentUserID})`) || content.includes("@(all:all)");
+	return contentMentionsUser(message.content, currentUserID);
 }
 
 /** 保留历史加载锚点，切走标签页时不把新消息自动滚到底部，并支持未读分隔线与 @ 提及跳转。 */
@@ -101,10 +103,13 @@ export function useConversationScroll({
 	const hiddenAnchorIDRef = useRef<string | null>(null);
 	const resumeGraceTimerRef = useRef<number | null>(null);
 	const wasSyncingRef = useRef(false);
+	const pendingOlderMentionRef = useRef(false);
 	const latestUnreadRef = useRef(unreadCount);
 	latestUnreadRef.current = unreadCount;
 	const initialUnreadRef = useRef(unreadCount);
 	const streamStatus = useChatStreamStore((state) => state.status);
+	const streamStatusRef = useRef(streamStatus);
+	streamStatusRef.current = streamStatus;
 
 	const scrollToBottom = useCallback((smooth = true) => {
 		const container = scrollContainerRef.current;
@@ -113,7 +118,11 @@ export function useConversationScroll({
 		}
 		followLatestRef.current = true;
 		hiddenAnchorIDRef.current = null;
+		pendingOlderMentionRef.current = false;
 		setUnseenNewCount(0);
+		if (smooth) {
+			setUnreadDividerAfterID(null);
+		}
 		container.scrollTo({
 			top: Math.max(0, container.scrollHeight - container.clientHeight),
 			behavior:
@@ -151,6 +160,7 @@ export function useConversationScroll({
 		knownMessageIDsRef.current = new Set();
 		initializedConvRef.current = null;
 		hiddenAnchorIDRef.current = null;
+		pendingOlderMentionRef.current = false;
 		initialUnreadRef.current = latestUnreadRef.current;
 		if (resumeGraceTimerRef.current !== null) {
 			window.clearTimeout(resumeGraceTimerRef.current);
@@ -177,11 +187,16 @@ export function useConversationScroll({
 				}
 				return;
 			}
-			// 切回前台时保留短暂对账窗口，确保刚补拉回来的新消息仍然按离开前的位置锚定。
+			// 切回前台时保留短暂对账窗口，确保刚补拉回来的新消息仍然按离开前的位置锚定；
+			// 若同步/重连仍在进行，不提前清除锚点，交由同步完成后的沉降回调收尾。
 			clearGrace();
 			resumeGraceTimerRef.current = window.setTimeout(() => {
 				resumeGraceTimerRef.current = null;
-				if (followLatestRef.current) {
+				const activeSync =
+					streamStatusRef.current === "connecting" ||
+					streamStatusRef.current === "reconnecting" ||
+					streamStatusRef.current === "syncing";
+				if (!activeSync && followLatestRef.current) {
 					hiddenAnchorIDRef.current = null;
 				}
 			}, RESUME_ANCHOR_GRACE_MS);
@@ -195,7 +210,11 @@ export function useConversationScroll({
 
 	// 同步完成后稍作沉降，若期间未收到漏收新消息再结束后台锚定保护窗口
 	useEffect(() => {
-		if (streamStatus === "syncing" || streamStatus === "reconnecting") {
+		if (
+			streamStatus === "connecting" ||
+			streamStatus === "syncing" ||
+			streamStatus === "reconnecting"
+		) {
 			wasSyncingRef.current = true;
 			return;
 		}
@@ -240,8 +259,8 @@ export function useConversationScroll({
 					const dividerAfter =
 						firstUnreadIndex > 0 ? realMessages[firstUnreadIndex - 1].id : "__start__";
 					setUnreadDividerAfterID(dividerAfter);
-					// 进入时积压较多未读（>3 条）时定位到第一条未读，而不是跳过未读直接滚到底部
-					if (initialUnread > 3 && firstUnreadIndex > 0) {
+					// 进入时积压较多未读（>3 条，含整页全未读）定位到第一条未读，不跳过未读直接滚到底部
+					if (initialUnread > 3) {
 						followLatestRef.current = false;
 						setUnseenNewCount(initialUnread);
 						setPendingFocusID(realMessages[firstUnreadIndex].id);
@@ -355,9 +374,13 @@ export function useConversationScroll({
 		const { scrollTop, scrollHeight, clientHeight } = container;
 		const distance = scrollHeight - scrollTop - clientHeight;
 		if (distance <= 24 && document.visibilityState === "visible") {
+			const scrolledDownToBottom = scrollTop > lastScrollPositionRef.current.top + 2;
 			followLatestRef.current = true;
 			hiddenAnchorIDRef.current = null;
 			setUnseenNewCount(0);
+			if (scrolledDownToBottom) {
+				setUnreadDividerAfterID(null);
+			}
 		} else if (
 			scrollHeight === lastScrollPositionRef.current.height &&
 			scrollTop < lastScrollPositionRef.current.top - 2
@@ -455,9 +478,47 @@ export function useConversationScroll({
 		visitedMentions,
 	]);
 
+	const unseenMentionCount =
+		unseenMentionIDs.length > 0
+			? unseenMentionIDs.length
+			: unreadMentionCount > 0 && hasNextPage
+				? unreadMentionCount
+				: 0;
+
+	// 当用户点击 @ 按钮去加载更早分页中的未读提及时，新分页回来后自动聚焦。
+	useEffect(() => {
+		if (!pendingOlderMentionRef.current) return;
+		if (unseenMentionIDs.length > 0) {
+			const targetID = unseenMentionIDs[0];
+			pendingOlderMentionRef.current = false;
+			followLatestRef.current = false;
+			setPendingFocusID(targetID);
+			setVisitedMentions((prev) => {
+				const next = new Set(prev);
+				next.add(targetID);
+				return next;
+			});
+			return;
+		}
+		if (hasNextPage && !isFetchingNextPage) {
+			void fetchNextPage();
+			return;
+		}
+		if (!hasNextPage && !isFetchingNextPage) {
+			pendingOlderMentionRef.current = false;
+		}
+	}, [fetchNextPage, hasNextPage, isFetchingNextPage, unseenMentionIDs]);
+
 	const jumpToNextMention = useCallback(() => {
 		const targetID = unseenMentionIDs[0];
-		if (!targetID) return;
+		if (!targetID) {
+			if (unreadMentionCount > 0 && hasNextPage && !isFetchingNextPage) {
+				followLatestRef.current = false;
+				pendingOlderMentionRef.current = true;
+				void fetchNextPage();
+			}
+			return;
+		}
 		followLatestRef.current = false;
 		setPendingFocusID(targetID);
 		setVisitedMentions((prev) => {
@@ -465,14 +526,20 @@ export function useConversationScroll({
 			next.add(targetID);
 			return next;
 		});
-	}, [unseenMentionIDs]);
+	}, [fetchNextPage, hasNextPage, isFetchingNextPage, unreadMentionCount, unseenMentionIDs]);
 
 	const jumpToUnreadOrBottom = useCallback(() => {
 		if (unseenNewCount > 0 && unreadDividerAfterID) {
+			const dividerIdx =
+				unreadDividerAfterID === "__start__"
+					? -1
+					: messages.findIndex((item) => item.id === unreadDividerAfterID);
 			const firstUnread =
 				unreadDividerAfterID === "__start__"
 					? messages[0]
-					: messages[messages.findIndex((item) => item.id === unreadDividerAfterID) + 1];
+					: dividerIdx >= 0
+						? messages[dividerIdx + 1]
+						: undefined;
 			if (firstUnread && unseenNewCount > 3) {
 				setPendingFocusID(firstUnread.id);
 				setUnseenNewCount(0);
@@ -496,6 +563,7 @@ export function useConversationScroll({
 		unreadDividerAfterID,
 		unseenNewCount,
 		unseenMentionIDs,
+		unseenMentionCount,
 		jumpToNextMention,
 		jumpToUnreadOrBottom,
 	};

@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { chatEventStreamURL } from "../api/client";
 import { chatKeys } from "../api/keys";
 import { playChatNotificationSound, unlockChatSound } from "../lib/chat-sound";
+import { contentMentionsUser } from "../lib/conversation";
 import { useChatAlertStore } from "../model/chat-alert-store";
 import { reconcileChatOutbox } from "../model/chat-outbox";
 import { useChatPresenceStore } from "../model/chat-presence-store";
@@ -87,6 +88,23 @@ function upsertIncomingMessage(
 	reconcileChatOutbox([incoming]);
 }
 
+function hasCachedMessage(
+	queryClient: QueryClient,
+	conversationID: string,
+	incoming: ChatMessage,
+): boolean {
+	const current = queryClient.getQueryData<ChatMessagesCache>(chatKeys.messages(conversationID));
+	if (!current) return false;
+	return current.pages.some((page) =>
+		page.data.some(
+			(item) =>
+				item.id === incoming.id ||
+				(Boolean(incoming.client_message_id) &&
+					item.client_message_id === incoming.client_message_id),
+		),
+	);
+}
+
 function applyDeletedMessageInCache(
 	queryClient: QueryClient,
 	conversationID: string,
@@ -124,6 +142,9 @@ function applyDeletedMessageInCache(
 						is_deleted: true,
 						content: "",
 						reactions: [],
+						media: undefined,
+						shared_tweet: undefined,
+						music_share: undefined,
 					},
 				}
 			: conversation;
@@ -152,12 +173,7 @@ function eventMentionsUser(
 	if (Array.isArray(rawMentions) && rawMentions.some((id) => id === viewerID)) {
 		return true;
 	}
-	if (message?.content) {
-		if (message.content.includes(`:${viewerID})`) || message.content.includes("@(all:all)")) {
-			return true;
-		}
-	}
-	return false;
+	return contentMentionsUser(message?.content, viewerID);
 }
 
 function invalidateLiveChatQueries(queryClient: QueryClient) {
@@ -204,6 +220,8 @@ export const useChatStream = () => {
 				const readyState = stream?.readyState;
 				if (readyState === undefined || readyState === 1) {
 					useChatStreamStore.getState().setStatus("open");
+				} else {
+					useChatStreamStore.getState().setStatus("reconnecting");
 				}
 			});
 		};
@@ -355,6 +373,10 @@ export const useChatStream = () => {
 					typeof messageID === "string"
 				) {
 					applyDeletedMessageInCache(queryClient, conversationID, messageID);
+					queryClient.invalidateQueries({ queryKey: chatKeys.conversations() });
+					queryClient.invalidateQueries({
+						queryKey: chatKeys.conversation(conversationID),
+					});
 					queryClient.invalidateQueries({ queryKey: chatKeys.unreadCount() });
 					return;
 				}
@@ -420,19 +442,37 @@ export const useChatStream = () => {
 						const incoming: ChatMessage = payload.custom_emote
 							? { ...payload.message, custom_emote: payload.custom_emote }
 							: payload.message;
+						const alreadyInMessages = hasCachedMessage(
+							queryClient,
+							conversationID,
+							incoming,
+						);
 						upsertIncomingMessage(queryClient, conversationID, incoming);
 
+						const incomingTime = Date.parse(incoming.created_at);
 						let foundInList = false;
-						let isNewForUnread = true;
+						let isNewForUnread = !alreadyInMessages;
 						const bumpConversation = (item: ChatConversation): ChatConversation => {
 							const alreadyLatest = item.last_message?.id === incoming.id;
-							if (alreadyLatest) isNewForUnread = false;
-							const delta = fromOther && !alreadyLatest ? 1 : 0;
-							const mentionDelta = mentioned && !alreadyLatest ? 1 : 0;
+							const existingTime = item.last_message
+								? Date.parse(item.last_message.created_at)
+								: Number.NEGATIVE_INFINITY;
+							const isOlderReplay =
+								!alreadyLatest &&
+								Number.isFinite(incomingTime) &&
+								Number.isFinite(existingTime) &&
+								incomingTime < existingTime;
+							if (alreadyLatest || isOlderReplay) {
+								isNewForUnread = false;
+							}
+							const shouldCount =
+								fromOther && !alreadyInMessages && !alreadyLatest && !isOlderReplay;
+							const delta = shouldCount ? 1 : 0;
+							const mentionDelta = shouldCount && mentioned ? 1 : 0;
 							return {
 								...item,
-								last_message: incoming,
-								updated_at: incoming.created_at,
+								last_message: isOlderReplay ? item.last_message : incoming,
+								updated_at: isOlderReplay ? item.updated_at : incoming.created_at,
 								unread_count: item.unread_count + delta,
 								unread_mention_count:
 									(item.unread_mention_count ?? 0) + mentionDelta,
@@ -518,8 +558,8 @@ export const useChatStream = () => {
 
 		const onVisibilityOrOnline = () => {
 			if (disposed || document.visibilityState !== "visible") return;
-			// EventSource.CLOSED === 2；若后台挂起导致连接彻底断开，切回前台时立刻重连而不等浏览器退避。
-			if (!stream || stream.readyState === 2) {
+			// EventSource.OPEN === 1；后台挂起导致断连或卡在 CONNECTING 退避时，切回前台立刻重建连接。
+			if (stream?.readyState !== 1) {
 				connect();
 				return;
 			}

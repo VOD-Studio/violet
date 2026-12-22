@@ -443,6 +443,41 @@ it("message.created 附带消息快照时零延迟直插缓存、更新未读与
 		unread_count: 2,
 	});
 	expect(useChatAlertStore.getState().hasUnreadMention).toBe(true);
+
+	// 乱序重放更早的旧消息不应回滚 last_message 或重复累加未读/提及数
+	const olderReplay: ChatMessage = {
+		...message,
+		id: "m_older",
+		content: "@(me:u_me) 补发旧消息",
+		created_at: "2026-12-22T12:15:00Z",
+	};
+	act(() => {
+		listeners.get("chat")?.(
+			new MessageEvent("chat", {
+				data: JSON.stringify({
+					id: "43",
+					type: "message.created",
+					occurred_at: new Date().toISOString(),
+					data: {
+						conversation_id: "c1",
+						message_id: "m_older",
+						sender_id: "bot",
+						mentions: ["u_me"],
+					},
+					message: olderReplay,
+				}),
+			}),
+		);
+	});
+	const afterReplay = client.getQueryData<PagedResponse<ChatConversation>>(
+		chatKeys.conversations(),
+	);
+	expect(afterReplay?.data[0].last_message?.id).toBe("m_new");
+	expect(afterReplay?.data[0].unread_count).toBe(2);
+	expect(afterReplay?.data[0].unread_mention_count).toBe(1);
+	expect(client.getQueryData<{ unread_count: number }>(chatKeys.unreadCount())).toEqual({
+		unread_count: 2,
+	});
 	useChatAlertStore.getState().clear();
 	useChatAlertStore.getState().setHasUnreadMention(false);
 });

@@ -1,5 +1,3 @@
-import { useSyncExternalStore } from "react";
-
 const SOUND_MUTE_STORAGE_KEY = "violet:chat-sound-muted";
 /** 连续消息爆发时的提示音最小间隔（毫秒），防止刷屏吵人。 */
 const SOUND_THROTTLE_MS = 2000;
@@ -14,7 +12,8 @@ function notifyListeners() {
 	}
 }
 
-function subscribe(listener: () => void): () => void {
+/** 订阅静音状态变化（含跨标签页 storage 同步），供 hook 使用。 */
+export function subscribeChatSoundMuted(listener: () => void): () => void {
 	listeners.add(listener);
 	const onStorage = (event: StorageEvent) => {
 		if (event.key === SOUND_MUTE_STORAGE_KEY) {
@@ -60,11 +59,6 @@ export function setChatSoundMuted(muted: boolean): void {
 	notifyListeners();
 }
 
-/** 订阅提示音静音状态，供聊天设置栏与声音播放共享。 */
-export function useChatSoundMuted(): boolean {
-	return useSyncExternalStore(subscribe, isChatSoundMuted, () => false);
-}
-
 function getAudioContext(): AudioContext | null {
 	if (typeof window === "undefined") return null;
 	const Ctor =
@@ -89,25 +83,10 @@ export function unlockChatSound(): void {
 	}
 }
 
-/**
- * 使用 Web Audio 合成极短轻柔的提示音（零外部音频依赖）。
- * 提及消息使用略明亮的双音提示；普通消息使用柔和单音；自动节流防连响。
- */
-export function playChatNotificationSound(options?: { mentioned?: boolean }): boolean {
-	if (isChatSoundMuted()) return false;
-	const now = Date.now();
-	if (now - lastPlayedAt < SOUND_THROTTLE_MS) return false;
-	const ctx = getAudioContext();
-	if (!ctx) return false;
-	if (ctx.state === "suspended") {
-		void ctx.resume().catch(() => {});
-	}
-	if (ctx.state !== "running") return false;
-
-	lastPlayedAt = now;
+function scheduleNotificationTone(ctx: AudioContext, mentioned: boolean): boolean {
 	try {
 		const start = ctx.currentTime;
-		const notes = options?.mentioned ? [659.25, 880] : [587.33];
+		const notes = mentioned ? [659.25, 880] : [587.33];
 		notes.forEach((frequency, index) => {
 			const osc = ctx.createOscillator();
 			const gain = ctx.createGain();
@@ -125,6 +104,37 @@ export function playChatNotificationSound(options?: { mentioned?: boolean }): bo
 	} catch {
 		return false;
 	}
+}
+
+/**
+ * 使用 Web Audio 合成极短轻柔的提示音（零外部音频依赖）。
+ * 提及消息使用略明亮的双音提示；普通消息使用柔和单音；自动节流防连响。
+ */
+export function playChatNotificationSound(options?: { mentioned?: boolean }): boolean {
+	if (isChatSoundMuted()) return false;
+	const now = Date.now();
+	if (now - lastPlayedAt < SOUND_THROTTLE_MS) return false;
+	const ctx = getAudioContext();
+	if (!ctx) return false;
+	const mentioned = Boolean(options?.mentioned);
+
+	if (ctx.state === "running") {
+		lastPlayedAt = now;
+		return scheduleNotificationTone(ctx, mentioned);
+	}
+	if (ctx.state === "suspended") {
+		void ctx
+			.resume()
+			.then(() => {
+				if (ctx.state !== "running" || isChatSoundMuted()) return;
+				const resumedAt = Date.now();
+				if (resumedAt - lastPlayedAt < SOUND_THROTTLE_MS) return;
+				lastPlayedAt = resumedAt;
+				scheduleNotificationTone(ctx, mentioned);
+			})
+			.catch(() => {});
+	}
+	return false;
 }
 
 /** 仅供单测重置节流时间戳与音频上下文。 */

@@ -116,13 +116,13 @@ export function ConversationMessageViewport({
 					)}
 				</div>
 			</ScrollArea>
-			{(scroll.unseenMentionIDs.length > 0 ||
+			{(scroll.unseenMentionCount > 0 ||
 				scroll.showScrollBottom ||
 				scroll.unseenNewCount > 0) && (
 				<div className="pointer-events-none absolute bottom-24 right-4 z-10 flex flex-col items-end gap-2">
-					{scroll.unseenMentionIDs.length > 0 && (
+					{scroll.unseenMentionCount > 0 && (
 						<Button
-							aria-label={`跳转到提及我的消息（${scroll.unseenMentionIDs.length} 条）`}
+							aria-label={`跳转到提及我的消息（${scroll.unseenMentionCount} 条）`}
 							className="pointer-events-auto gap-1 rounded-full border border-primary/30 bg-card px-2.5 text-primary shadow-soft hover:bg-accent"
 							onClick={scroll.jumpToNextMention}
 							size="sm"
@@ -130,9 +130,7 @@ export function ConversationMessageViewport({
 						>
 							<AtSign className="size-3.5" />
 							<span className="text-xs font-semibold tabular-nums">
-								{scroll.unseenMentionIDs.length > 99
-									? "99+"
-									: scroll.unseenMentionIDs.length}
+								{scroll.unseenMentionCount > 99 ? "99+" : scroll.unseenMentionCount}
 							</span>
 						</Button>
 					)}
