@@ -529,6 +529,55 @@ it("message.created 附带消息快照时零延迟直插缓存、更新未读与
 	expect(client.getQueryData<{ unread_count: number }>(chatKeys.unreadCount())).toEqual({
 		unread_count: 3,
 	});
+
+	// 同毫秒内 ID 更小的重放消息应判为旧消息（与仓储 created_at DESC, id DESC 一致），不回滚摘要也不重复加未读
+	const sameMsLowerID: ChatMessage = {
+		...prefetched,
+		id: "m_000_earlier_same_ms",
+		content: "同毫秒更早 ID",
+	};
+	act(() => {
+		listeners.get("chat")?.(
+			new MessageEvent("chat", {
+				data: JSON.stringify({
+					id: "45",
+					type: "message.created",
+					occurred_at: new Date().toISOString(),
+					data: {
+						conversation_id: "c1",
+						message_id: sameMsLowerID.id,
+						sender_id: "bot",
+					},
+					message: sameMsLowerID,
+				}),
+			}),
+		);
+	});
+	const afterSameMs = client.getQueryData<PagedResponse<ChatConversation>>(
+		chatKeys.conversations(),
+	);
+	expect(afterSameMs?.data[0].last_message?.id).toBe("m_prefetched");
+	expect(afterSameMs?.data[0].unread_count).toBe(3);
+
+	// 尚无消息页缓存（首屏查询在途）时应标记该会话消息查询失效，防止漏显示新消息
+	act(() => {
+		listeners.get("chat")?.(
+			new MessageEvent("chat", {
+				data: JSON.stringify({
+					id: "46",
+					type: "message.created",
+					occurred_at: new Date().toISOString(),
+					data: {
+						conversation_id: "c_uncached",
+						message_id: "m_u1",
+						sender_id: "bot",
+					},
+					message: { ...message, id: "m_u1", conversation_id: "c_uncached" },
+				}),
+			}),
+		);
+	});
+	expect(invalidate).toHaveBeenCalledWith({ queryKey: chatKeys.messages("c_uncached") });
 	useChatAlertStore.getState().clear();
 	useChatAlertStore.getState().setHasUnreadMention(false);
 });

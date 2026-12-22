@@ -48,9 +48,33 @@ function mergeCustomEmote(
 	});
 }
 
+const SUB_MS_RE = /\.(\d+)/;
+
 /**
- * 将实时消息按时间倒序合入第一页缓存；若重放消息早于当前首页全部消息，
- * 返回 false 由调用方失效消息查询，避免插到末尾冒充最新消息。
+ * 与后端仓储排序 `created_at DESC, id DESC` 保持一致的消息先后比较：
+ * 先比较毫秒时间戳，再比较纳秒小数位，最后以消息 ID 字典序决胜。
+ */
+function compareMessageOrder(
+	a: Pick<ChatMessage, "created_at" | "id">,
+	b: Pick<ChatMessage, "created_at" | "id">,
+): number {
+	const msA = Date.parse(a.created_at);
+	const msB = Date.parse(b.created_at);
+	if (Number.isFinite(msA) && Number.isFinite(msB) && msA !== msB) {
+		return msA < msB ? -1 : 1;
+	}
+	const fracA = (SUB_MS_RE.exec(a.created_at)?.[1] ?? "").padEnd(9, "0").slice(0, 9);
+	const fracB = (SUB_MS_RE.exec(b.created_at)?.[1] ?? "").padEnd(9, "0").slice(0, 9);
+	if (fracA !== fracB) {
+		return fracA < fracB ? -1 : 1;
+	}
+	if (a.id === b.id) return 0;
+	return a.id < b.id ? -1 : 1;
+}
+
+/**
+ * 将实时消息按时间倒序合入第一页缓存；若本地尚无首页缓存（如首屏请求在途）
+ * 或重放消息早于当前首页全部消息，返回 false 由调用方失效消息查询，避免丢失或乱序。
  */
 function upsertIncomingMessage(
 	queryClient: QueryClient,
@@ -59,7 +83,10 @@ function upsertIncomingMessage(
 ): boolean {
 	let needsInvalidate = false;
 	queryClient.setQueryData<ChatMessagesCache>(chatKeys.messages(conversationID), (current) => {
-		if (!current || current.pages.length === 0) return current;
+		if (!current || current.pages.length === 0) {
+			needsInvalidate = true;
+			return current;
+		}
 		let replaced = false;
 		const pages = current.pages.map((page) => {
 			let pageChanged = false;
@@ -85,17 +112,15 @@ function upsertIncomingMessage(
 		});
 		if (replaced) return { ...current, pages };
 		const [first, ...rest] = current.pages;
-		const incomingTime = Date.parse(incoming.created_at);
-		if (first.data.length > 0 && Number.isFinite(incomingTime)) {
-			const oldestFirstPage = Date.parse(first.data[first.data.length - 1].created_at);
-			if (Number.isFinite(oldestFirstPage) && incomingTime < oldestFirstPage) {
+		if (first.data.length > 0) {
+			const oldestFirstPage = first.data[first.data.length - 1];
+			if (compareMessageOrder(incoming, oldestFirstPage) < 0) {
 				needsInvalidate = true;
 				return current;
 			}
-			const insertAt = first.data.findIndex((item) => {
-				const t = Date.parse(item.created_at);
-				return Number.isFinite(t) && incomingTime >= t;
-			});
+			const insertAt = first.data.findIndex(
+				(item) => compareMessageOrder(incoming, item) >= 0,
+			);
 			const nextData = [...first.data];
 			if (insertAt === -1) {
 				nextData.push(incoming);
@@ -485,19 +510,14 @@ export const useChatStream = () => {
 							});
 						}
 
-						const incomingTime = Date.parse(incoming.created_at);
 						let foundInList = false;
 						let isNewForUnread = true;
 						const bumpConversation = (item: ChatConversation): ChatConversation => {
 							const alreadyLatest = item.last_message?.id === incoming.id;
-							const existingTime = item.last_message
-								? Date.parse(item.last_message.created_at)
-								: Number.NEGATIVE_INFINITY;
 							const isOlderReplay =
 								!alreadyLatest &&
-								Number.isFinite(incomingTime) &&
-								Number.isFinite(existingTime) &&
-								incomingTime < existingTime;
+								item.last_message != null &&
+								compareMessageOrder(incoming, item.last_message) < 0;
 							if (alreadyLatest || isOlderReplay) {
 								isNewForUnread = false;
 							}

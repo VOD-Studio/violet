@@ -123,9 +123,9 @@ export function useConversationScroll({
 		followLatestRef.current = true;
 		hiddenAnchorIDRef.current = null;
 		pendingOlderMentionRef.current = false;
-		setAwaitingUnreadBoundary(false);
 		setUnseenNewCount(0);
 		if (smooth) {
+			setAwaitingUnreadBoundary(false);
 			setUnreadDividerAfterID(null);
 		}
 		container.scrollTo({
