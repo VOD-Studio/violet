@@ -27,7 +27,9 @@ import { MusicShareCard } from "./MusicShareCard";
 import { TweetShareCard } from "./TweetShareCard";
 
 const ACTION_VISIBILITY =
-	"pointer-events-none opacity-0 transition-opacity duration-150 group-hover/message:pointer-events-auto group-hover/message:opacity-100 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100 has-[[aria-expanded=true]]:pointer-events-auto has-[[aria-expanded=true]]:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100";
+	"pointer-events-none opacity-0 transition-opacity duration-150 group-hover/message:pointer-events-auto group-hover/message:opacity-100 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100 has-[[aria-expanded=true]]:pointer-events-auto has-[[aria-expanded=true]]:opacity-100";
+
+const LONG_PRESS_MOVE_TOLERANCE_PX = 8;
 
 /** 正文、引用与发送状态组成一条消息，回应保留在气泡下方。 */
 export interface MessageBubbleProps {
@@ -103,8 +105,10 @@ export const MessageBubble = memo(function MessageBubble({
 	onReplyToMessage,
 	readOnly = false,
 }: MessageBubbleProps) {
+	const articleRef = useRef<HTMLElement | null>(null);
 	const handleNodeRef = useCallback(
 		(node: HTMLElement | null) => {
+			articleRef.current = node;
 			messageRef?.(node);
 			registerMessageNode?.(message.id, node);
 		},
@@ -154,12 +158,26 @@ export const MessageBubble = memo(function MessageBubble({
 	const [readersOpen, setReadersOpen] = useState(false);
 	const actionTrigger = useRef<HTMLButtonElement>(null);
 	const longPressTimer = useRef<number | null>(null);
+	const longPressOrigin = useRef<{ x: number; y: number } | null>(null);
 	const clearLongPress = () => {
+		longPressOrigin.current = null;
 		if (longPressTimer.current === null) {
 			return;
 		}
 		window.clearTimeout(longPressTimer.current);
 		longPressTimer.current = null;
+	};
+	const cancelLongPressOnMove = (event: PointerEvent) => {
+		const origin = longPressOrigin.current;
+		if (!origin) {
+			return;
+		}
+		if (
+			Math.hypot(event.clientX - origin.x, event.clientY - origin.y) >
+			LONG_PRESS_MOVE_TOLERANCE_PX
+		) {
+			clearLongPress();
+		}
 	};
 	const startLongPress = (event: PointerEvent) => {
 		if (
@@ -173,10 +191,15 @@ export const MessageBubble = memo(function MessageBubble({
 			return;
 		}
 		clearLongPress();
+		longPressOrigin.current = { x: event.clientX, y: event.clientY };
 		longPressTimer.current = window.setTimeout(() => {
 			setActionsOpen(true);
 			longPressTimer.current = null;
+			longPressOrigin.current = null;
 		}, 500);
+	};
+	const openReactionPicker = () => {
+		articleRef.current?.querySelector<HTMLButtonElement>(".v-reaction__add")?.click();
 	};
 	useEffect(() => () => window.clearTimeout(longPressTimer.current ?? undefined), []);
 
@@ -413,9 +436,12 @@ export const MessageBubble = memo(function MessageBubble({
 				</div>
 				{!editing && !message.is_deleted && (
 					<div
+						data-chat-message-actions
 						className={cn(
-							"flex w-17 shrink-0 items-center gap-1",
-							mine && "order-first flex-row-reverse",
+							"flex w-17 shrink-0 items-center gap-1 pointer-coarse:w-0 pointer-coarse:gap-0 pointer-coarse:overflow-hidden pointer-coarse:has-[:focus-visible]:w-17 pointer-coarse:has-[:focus-visible]:gap-1 pointer-coarse:has-[:focus-visible]:overflow-visible",
+							mine
+								? "order-first flex-row-reverse pointer-coarse:-mr-2 pointer-coarse:has-[:focus-visible]:mr-0"
+								: "pointer-coarse:-ml-2 pointer-coarse:has-[:focus-visible]:ml-0",
 						)}
 					>
 						<div
@@ -441,6 +467,11 @@ export const MessageBubble = memo(function MessageBubble({
 								disabled={Boolean(sending)}
 								onEdit={canEdit ? () => setEditing(true) : undefined}
 								onReply={handleReply}
+								onAddReaction={
+									!readOnly && !sending && currentUserID
+										? openReactionPicker
+										: undefined
+								}
 								onDelete={handleDelete}
 							/>
 						</div>
@@ -474,7 +505,7 @@ export const MessageBubble = memo(function MessageBubble({
 				animate={{ opacity: 1 }}
 				transition={{ duration: 0.15 }}
 				onPointerDown={startLongPress}
-				onPointerMove={clearLongPress}
+				onPointerMove={cancelLongPressOnMove}
 				onPointerLeave={clearLongPress}
 				onPointerCancel={clearLongPress}
 				onPointerUp={clearLongPress}
@@ -491,7 +522,7 @@ export const MessageBubble = memo(function MessageBubble({
 			data-testid={`chat-message-${message.id}`}
 			data-chat-standalone={isStandaloneBlock || undefined}
 			onPointerDown={startLongPress}
-			onPointerMove={clearLongPress}
+			onPointerMove={cancelLongPressOnMove}
 			onPointerLeave={clearLongPress}
 			onPointerCancel={clearLongPress}
 			onPointerUp={clearLongPress}
