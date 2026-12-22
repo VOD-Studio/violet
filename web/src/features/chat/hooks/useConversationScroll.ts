@@ -54,6 +54,8 @@ export interface ConversationScrollState {
 
 /** 切回前台后等待同步对账完成前的保护窗口，避免刚切回来就把漏收消息自动滚到底部并标已读。 */
 const RESUME_ANCHOR_GRACE_MS = 1800;
+/** 进入大积压会话时自动向前回拉未读边界的最大分页数（5 页 ≈ 250 条），避免极端积压刷爆接口。 */
+const MAX_UNREAD_BOUNDARY_PAGES = 5;
 
 export function messageMentionsUser(message: ChatMessage, currentUserID: string): boolean {
 	if (!currentUserID || message.is_deleted || message.sender.id === currentUserID) {
@@ -84,6 +86,7 @@ export function useConversationScroll({
 	const [highlightedID, setHighlightedID] = useState<string | null>(null);
 	const [unreadDividerAfterID, setUnreadDividerAfterID] = useState<string | null>(null);
 	const [unseenNewCount, setUnseenNewCount] = useState(0);
+	const [awaitingUnreadBoundary, setAwaitingUnreadBoundary] = useState(false);
 	const [visitedMentions, setVisitedMentions] = useState<ReadonlySet<string>>(() => new Set());
 	const scrollContainerRef = useRef<HTMLDivElement>(null);
 	const messageRefs = useRef<Record<string, HTMLElement | null>>({});
@@ -104,6 +107,7 @@ export function useConversationScroll({
 	const resumeGraceTimerRef = useRef<number | null>(null);
 	const wasSyncingRef = useRef(false);
 	const pendingOlderMentionRef = useRef(false);
+	const unreadBoundaryPagesRef = useRef(0);
 	const latestUnreadRef = useRef(unreadCount);
 	latestUnreadRef.current = unreadCount;
 	const initialUnreadRef = useRef(unreadCount);
@@ -119,6 +123,7 @@ export function useConversationScroll({
 		followLatestRef.current = true;
 		hiddenAnchorIDRef.current = null;
 		pendingOlderMentionRef.current = false;
+		setAwaitingUnreadBoundary(false);
 		setUnseenNewCount(0);
 		if (smooth) {
 			setUnreadDividerAfterID(null);
@@ -154,6 +159,7 @@ export function useConversationScroll({
 		setHighlightedID(null);
 		setUnreadDividerAfterID(null);
 		setUnseenNewCount(0);
+		setAwaitingUnreadBoundary(false);
 		setVisitedMentions(new Set());
 		prependScrollAnchorRef.current = null;
 		latestKnownMessageTimeRef.current = null;
@@ -161,6 +167,7 @@ export function useConversationScroll({
 		initializedConvRef.current = null;
 		hiddenAnchorIDRef.current = null;
 		pendingOlderMentionRef.current = false;
+		unreadBoundaryPagesRef.current = 0;
 		initialUnreadRef.current = latestUnreadRef.current;
 		if (resumeGraceTimerRef.current !== null) {
 			window.clearTimeout(resumeGraceTimerRef.current);
@@ -241,9 +248,33 @@ export function useConversationScroll({
 		const realMessages = messages.filter((item) => !item.id.startsWith("local:"));
 		if (realMessages.length === 0) return;
 
-		if (initializedConvRef.current !== conversationID) {
+		if (initializedConvRef.current !== conversationID || awaitingUnreadBoundary) {
+			const firstInit = initializedConvRef.current !== conversationID;
 			initializedConvRef.current = conversationID;
-			knownMessageIDsRef.current = new Set(realMessages.map((item) => item.id));
+			if (firstInit) {
+				knownMessageIDsRef.current = new Set(realMessages.map((item) => item.id));
+			} else {
+				const known = knownMessageIDsRef.current;
+				const prevTailID = [...realMessages]
+					.reverse()
+					.find((item) => known.has(item.id))?.id;
+				const prevTailIndex = prevTailID
+					? realMessages.findIndex((item) => item.id === prevTailID)
+					: -1;
+				for (let i = prevTailIndex + 1; i < realMessages.length; i++) {
+					const item = realMessages[i];
+					if (
+						!known.has(item.id) &&
+						item.sender.id !== currentUserID &&
+						!item.is_deleted
+					) {
+						initialUnreadRef.current += 1;
+					}
+				}
+				for (const item of realMessages) {
+					known.add(item.id);
+				}
+			}
 			const initialUnread = initialUnreadRef.current;
 			if (initialUnread > 0) {
 				let remaining = initialUnread;
@@ -255,11 +286,21 @@ export function useConversationScroll({
 						firstUnreadIndex = i;
 					}
 				}
+				// 未读总数超出当前已加载分页且还有更早历史：挂起已读水位并自动翻页找到真实首条未读；
+				// 达到自动翻页上限时停止继续拉页，但保持已读水位挂起直到用户主动滚到底部。
+				if (remaining > 0 && hasNextPage) {
+					followLatestRef.current = false;
+					setUnseenNewCount(initialUnread);
+					setUnreadDividerAfterID("__start__");
+					setAwaitingUnreadBoundary(true);
+					return;
+				}
+				setAwaitingUnreadBoundary(false);
 				if (firstUnreadIndex < realMessages.length) {
 					const dividerAfter =
 						firstUnreadIndex > 0 ? realMessages[firstUnreadIndex - 1].id : "__start__";
 					setUnreadDividerAfterID(dividerAfter);
-					// 进入时积压较多未读（>3 条，含整页全未读）定位到第一条未读，不跳过未读直接滚到底部
+					// 进入时积压较多未读（>3 条）定位到第一条未读，不跳过未读直接滚到底部
 					if (initialUnread > 3) {
 						followLatestRef.current = false;
 						setUnseenNewCount(initialUnread);
@@ -267,8 +308,10 @@ export function useConversationScroll({
 						return;
 					}
 				}
+			} else {
+				setAwaitingUnreadBoundary(false);
 			}
-			if (followLatestRef.current) {
+			if (firstInit && followLatestRef.current) {
 				scrollToBottom(false);
 			}
 			return;
@@ -307,7 +350,30 @@ export function useConversationScroll({
 		if (lastMessage?.id && followLatestRef.current && document.visibilityState === "visible") {
 			scrollToBottom(false);
 		}
-	}, [conversationID, currentUserID, lastMessage?.id, messages, scrollToBottom]);
+	}, [
+		awaitingUnreadBoundary,
+		conversationID,
+		currentUserID,
+		hasNextPage,
+		lastMessage?.id,
+		messages,
+		scrollToBottom,
+	]);
+
+	// 当未读边界在更早分页时持续向前回拉，直至定位到首条未读、达到自动拉页上限或无更早历史。
+	useEffect(() => {
+		if (!awaitingUnreadBoundary) return;
+		if (hasNextPage && !isFetchingNextPage) {
+			if (unreadBoundaryPagesRef.current < MAX_UNREAD_BOUNDARY_PAGES) {
+				unreadBoundaryPagesRef.current += 1;
+				void fetchNextPage();
+			}
+			return;
+		}
+		if (!hasNextPage && !isFetchingNextPage) {
+			setAwaitingUnreadBoundary(false);
+		}
+	}, [awaitingUnreadBoundary, fetchNextPage, hasNextPage, isFetchingNextPage]);
 
 	useEffect(() => {
 		if (lastMessage?.id && lastMessage.sender.id === currentUserID) {
@@ -319,7 +385,7 @@ export function useConversationScroll({
 		conversationID,
 		messages,
 		unreadCount,
-		active,
+		active: active && !awaitingUnreadBoundary,
 		showDetails,
 		scrollContainerRef,
 		messageRefs,
@@ -379,6 +445,7 @@ export function useConversationScroll({
 			hiddenAnchorIDRef.current = null;
 			setUnseenNewCount(0);
 			if (scrolledDownToBottom) {
+				setAwaitingUnreadBoundary(false);
 				setUnreadDividerAfterID(null);
 			}
 		} else if (

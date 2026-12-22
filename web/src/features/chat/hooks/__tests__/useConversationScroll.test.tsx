@@ -105,32 +105,48 @@ describe("useConversationScroll 后台标签页锚定与提及跳转", () => {
 		expect(result.current.highlightedID).toBe("m4");
 	});
 
-	it("首屏全部消息均未读（未读数超过首屏条数）时锚定第一条未读而不跳到底部", () => {
-		const msgs = [
-			makeMessage("m1", bob, "第 1 条未读", 1),
-			makeMessage("m2", bob, "第 2 条未读", 2),
-			makeMessage("m3", bob, "第 3 条未读", 3),
+	it("首屏未读数超过已加载条数时自动向前回拉更早分页，找到真实边界前不提前标已读", () => {
+		const page1 = [
 			makeMessage("m4", bob, "第 4 条未读", 4),
+			makeMessage("m5", bob, "第 5 条未读", 5),
+			makeMessage("m6", bob, "第 6 条未读", 6),
+			makeMessage("m7", bob, "第 7 条未读", 7),
 		];
-		const { result } = renderHook(
-			() =>
+		const fetchNextPage = vi.fn().mockResolvedValue(undefined);
+		const { result, rerender } = renderHook(
+			({ messages, hasNextPage }) =>
 				useConversationScroll({
 					conversationID: "c_all_unread",
 					currentUserID: me.id,
-					messages: msgs,
-					unreadCount: 10,
+					messages,
+					unreadCount: 5,
 					unreadMentionCount: 1,
 					active: true,
 					showDetails: false,
-					hasNextPage: true,
+					hasNextPage,
 					isFetchingNextPage: false,
-					fetchNextPage: async () => {},
+					fetchNextPage,
 				}),
-			{ wrapper },
+			{ initialProps: { messages: page1, hasNextPage: true }, wrapper },
 		);
 
+		expect(fetchNextPage).toHaveBeenCalledTimes(1);
 		expect(result.current.unreadDividerAfterID).toBe("__start__");
-		expect(result.current.unseenNewCount).toBe(10);
+		expect(result.current.unseenNewCount).toBe(5);
 		expect(result.current.unseenMentionCount).toBe(1);
+
+		// 更早分页返回后定位到真正的首条未读（m3）并在 m2 后放置分隔线
+		const page2And1 = [
+			makeMessage("m1", bob, "已读 1", 1),
+			makeMessage("m2", bob, "已读 2", 2),
+			makeMessage("m3", bob, "第 3 条（首条未读）", 3),
+			...page1,
+		];
+		const m3Node = document.createElement("article");
+		result.current.messageRefs.current.m3 = m3Node;
+		rerender({ messages: page2And1, hasNextPage: false });
+
+		expect(result.current.unreadDividerAfterID).toBe("m2");
+		expect(result.current.highlightedID).toBe("m3");
 	});
 });

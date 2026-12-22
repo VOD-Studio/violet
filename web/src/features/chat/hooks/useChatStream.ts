@@ -302,6 +302,8 @@ export const useChatStream = () => {
 							.then(() => {
 								if (latestUpdate.get(updateKey) !== sequence) return;
 								let found = false;
+								let previousContent = "";
+								let editedSenderID = "";
 								queryClient.setQueryData<ChatMessagesCache>(queryKey, (current) => {
 									if (!current) return current;
 									const pages = current.pages.map((page) => {
@@ -311,6 +313,8 @@ export const useChatStream = () => {
 												return message;
 											found = true;
 											pageChanged = true;
+											previousContent = message.content ?? "";
+											editedSenderID = message.sender.id;
 											return {
 												...message,
 												content,
@@ -361,6 +365,23 @@ export const useChatStream = () => {
 											: current;
 									},
 								);
+								// 编辑消息新增或移除 @ 提及时，回查会话摘要以同步权威未读提及数与全局提示状态。
+								const meID = queryClient.getQueryData<{ id: string }>(
+									authKeys.me(),
+								)?.id;
+								if (
+									meID &&
+									editedSenderID !== meID &&
+									contentMentionsUser(previousContent, meID) !==
+										contentMentionsUser(content, meID)
+								) {
+									void queryClient.invalidateQueries({
+										queryKey: chatKeys.conversations(),
+									});
+									void queryClient.invalidateQueries({
+										queryKey: chatKeys.conversation(conversationID),
+									});
+								}
 							})
 							.catch(() => queryClient.invalidateQueries({ queryKey }));
 						return;

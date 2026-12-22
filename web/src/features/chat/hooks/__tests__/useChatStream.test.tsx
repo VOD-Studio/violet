@@ -481,3 +481,27 @@ it("message.created 附带消息快照时零延迟直插缓存、更新未读与
 	useChatAlertStore.getState().clear();
 	useChatAlertStore.getState().setHasUnreadMention(false);
 });
+
+it("message.updated 新增或移除 @ 提及时刷新会话摘要以同步未读提及计数", async () => {
+	const { client, wrapper, emit } = setupStream();
+	client.setQueryData(authKeys.me(), { id: "u_me" });
+	client.setQueryData(chatKeys.messages("c1"), cacheWith("普通消息"));
+	const invalidate = vi.spyOn(client, "invalidateQueries");
+	renderHook(useChatStream, { wrapper });
+
+	act(() =>
+		emit("10", {
+			conversation_id: "c1",
+			message_id: "m1",
+			content: "@(me:u_me) 改完加上提及",
+			edited_at: "2026-12-22T12:31:00Z",
+		}),
+	);
+	await waitFor(() =>
+		expect(
+			client.getQueryData<MessagesCache>(chatKeys.messages("c1"))?.pages[0].data[0].content,
+		).toBe("@(me:u_me) 改完加上提及"),
+	);
+	expect(invalidate).toHaveBeenCalledWith({ queryKey: chatKeys.conversations() });
+	expect(invalidate).toHaveBeenCalledWith({ queryKey: chatKeys.conversation("c1") });
+});
