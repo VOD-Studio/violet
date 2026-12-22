@@ -185,7 +185,10 @@ func registerChatPaths(t *openapi3.T) {
 	get(t, "/chat/unread-count", &openapi3.Operation{
 		Tags: []string{"聊天"}, Summary: "聊天未读数", Security: secure, Responses: responses(200, dataResponse("ChatUnreadCount", "未读数", 200)),
 	})
-	registerSchema(t, "ChatUnreadCount", openapi3.Schemas{"unread_count": optInt64("全部会话未读数")})
+	registerSchema(t, "ChatUnreadCount", openapi3.Schemas{
+		"unread_count":         optInt64("全部会话未读数"),
+		"unread_mention_count": optInt64("全部会话未读提及数"),
+	})
 	get(t, "/chat/push/config", &openapi3.Operation{Tags: []string{"聊天通知"}, Summary: "Web Push 配置", Security: secure, Parameters: openapi3.Parameters{queryStrParam("endpoint_hash", "当前浏览器 endpoint 的 SHA-256 十六进制指纹；省略时 subscribed 为 false")}, Responses: responses(200, dataResponse("ChatPushConfig", "推送配置", 200))})
 	registerSchema(t, "ChatPushConfig", openapi3.Schemas{"public_key": optStr("VAPID 公钥"), "enabled": optBool("是否启用"), "subscribed": optBool("当前用户在此浏览器是否已订阅聊天通知")})
 	post(t, "/chat/push/subscription", &openapi3.Operation{Tags: []string{"聊天通知"}, Summary: "启用浏览器通知", Security: secure, Parameters: openapi3.Parameters{csrfHeaderParam()}, RequestBody: jsonBody("ChatPushSubscriptionRequest", true, "推送订阅"), Responses: responses(201, messageResponse("浏览器通知已启用"))})

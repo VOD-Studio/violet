@@ -768,6 +768,29 @@ WHERE m.sender_id <> ?
 	return count, err
 }
 
+// CountAllUnreadMentions 汇总当前用户在全部有效会话中未读且提及自己（含 @所有人）的非系统消息数。
+func (r *ChatRepository) CountAllUnreadMentions(ctx context.Context, userID domainshared.ID) (int64, error) {
+	var count int64
+	mentionPattern := "%@(%:" + strings.ToLower(userID.String()) + ")%"
+	err := r.db.WithContext(ctx).Raw(`
+SELECT COUNT(*)
+FROM chat_messages m
+JOIN chat_conversation_members cm
+  ON cm.conversation_id = m.conversation_id
+ AND cm.user_id = ?
+ AND cm.left_at IS NULL
+LEFT JOIN chat_read_positions rp
+  ON rp.conversation_id = m.conversation_id AND rp.user_id = cm.user_id
+LEFT JOIN chat_messages lm ON lm.id = rp.last_message_id
+WHERE m.sender_id <> ?
+  AND m.deleted_at IS NULL
+  AND m.message_type <> 'system'
+  AND (rp.last_message_id IS NULL OR m.created_at > lm.created_at OR (m.created_at = lm.created_at AND m.id > lm.id))
+  AND (LOWER(m.content) LIKE ? OR LOWER(m.content) LIKE '%@(%:all)%')
+`, userID.UUID(), userID.UUID(), mentionPattern).Scan(&count).Error
+	return count, err
+}
+
 // FindReadPosition 查找用户阅读位置；从未标记过时返回 (nil, nil)。
 func (r *ChatRepository) FindReadPosition(ctx context.Context, conversationID, userID domainshared.ID) (*domainchat.ReadPosition, error) {
 	var po model.ChatReadPosition

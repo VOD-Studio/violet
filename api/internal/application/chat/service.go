@@ -1353,6 +1353,19 @@ func (s *Service) UnreadCount(ctx context.Context, userID domainshared.ID) (int6
 	return s.repo.CountAllUnread(ctx, userID)
 }
 
+type allUnreadMentionReader interface {
+	CountAllUnreadMentions(ctx context.Context, userID domainshared.ID) (int64, error)
+}
+
+// UnreadMentionCount 返回当前用户在全部会话中的未读提及总数（含 @所有人）。
+func (s *Service) UnreadMentionCount(ctx context.Context, userID domainshared.ID) (int64, error) {
+	reader, ok := s.repo.(allUnreadMentionReader)
+	if !ok {
+		return 0, nil
+	}
+	return reader.CountAllUnreadMentions(ctx, userID)
+}
+
 // ListMessageReaders 列出发送者本人消息的已读成员名单，按标记阅读时间倒序。
 func (s *Service) ListMessageReaders(ctx context.Context, userID, conversationID, messageID domainshared.ID) ([]MessageReaderDTO, error) {
 	if _, err := s.repo.FindByIDForMember(ctx, conversationID, userID); err != nil {

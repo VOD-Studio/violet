@@ -290,4 +290,8 @@ func TestChatRepositoryCountUnreadMentionsByConversations(t *testing.T) {
 	counts, err := repo.CountUnreadMentionsByConversations(ctx, []domainshared.ID{convID}, viewer)
 	require.NoError(t, err)
 	require.EqualValues(t, 4, counts[convID.String()])
+
+	totalMentions, err := repo.CountAllUnreadMentions(ctx, viewer)
+	require.NoError(t, err)
+	require.EqualValues(t, 4, totalMentions)
 }

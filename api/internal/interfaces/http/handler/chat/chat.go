@@ -667,7 +667,18 @@ func (h *Handler) UnreadCount(w http.ResponseWriter, r *http.Request) {
 		response.RespondError(w, r, err)
 		return
 	}
-	response.RespondOK(w, map[string]any{"unread_count": count})
+	var mentionCount int64
+	if count > 0 {
+		mentionCount, err = h.svc.UnreadMentionCount(r.Context(), userID)
+		if err != nil {
+			response.RespondError(w, r, err)
+			return
+		}
+	}
+	response.RespondOK(w, map[string]any{
+		"unread_count":         count,
+		"unread_mention_count": mentionCount,
+	})
 }
 
 // PushConfig 返回 Web Push 配置与当前用户的浏览器订阅状态。
