@@ -104,7 +104,8 @@ func (h *Handler) serveFederatedMedia(w http.ResponseWriter, r *http.Request) {
 		response.RespondError(w, r, err)
 		return
 	}
-	h.proxyFederatedMedia(w, r, item.MediaID, "private, no-store", true)
+	// 联邦媒体 ID 按内容寻址不可变，允许当前登录用户浏览器私有缓存，避免切换会话重复经边车回源。
+	h.proxyFederatedMedia(w, r, item.MediaID, "private, max-age=3600", true)
 }
 
 func (h *Handler) serveFederatedAvatar(w http.ResponseWriter, r *http.Request) {
@@ -122,7 +123,8 @@ func (h *Handler) serveFederatedAvatar(w http.ResponseWriter, r *http.Request) {
 		respondFederationError(w, r, err)
 		return
 	}
-	h.proxyFederatedMedia(w, r, mediaID, "private, max-age=300", false)
+	// 影子用户头像 ID 已携带内容摘要，可较长私有缓存减少会话列表反复拉取。
+	h.proxyFederatedMedia(w, r, mediaID, "private, max-age=86400", false)
 }
 
 func (h *Handler) proxyFederatedMedia(w http.ResponseWriter, r *http.Request, mediaID, cacheControl string, allowVideo bool) {

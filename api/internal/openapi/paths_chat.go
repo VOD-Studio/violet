@@ -100,7 +100,8 @@ func registerChatPaths(t *openapi3.T) {
 		"owner":        &openapi3.SchemaRef{Ref: "#/components/schemas/ChatUserDTO"},
 		"members":      &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeArray}, Items: &openapi3.SchemaRef{Ref: "#/components/schemas/ChatMemberDTO"}}},
 		"last_message": &openapi3.SchemaRef{Ref: "#/components/schemas/ChatMessageDTO"},
-		"unread_count": optInt64("当前用户未读数"),
+		"unread_count":         optInt64("当前用户未读数"),
+		"unread_mention_count": optInt64("当前用户未读消息中提及自己（含 @所有人）的条数"),
 		"created_at":   reqStr("RFC3339 时间"),
 		"updated_at":   reqStr("RFC3339 时间"),
 	})

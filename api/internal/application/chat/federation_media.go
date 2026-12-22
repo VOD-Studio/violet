@@ -60,10 +60,24 @@ func (s *Service) FederationMediaForMember(ctx context.Context, viewer, room, me
 	return v1.MediaItem{}, shared.NotFound("联邦媒体")
 }
 
+func (s *Service) federatedMediaDTOsFromCache(ctx context.Context, cache *messageHydrationCache, message *domainchat.Message) ([]MediaDTO, error) {
+	if cache != nil && cache.hasFedBatch {
+		return buildFederatedMediaDTOs(message, cache.federatedMedia[message.ID().UUID()]), nil
+	}
+	return s.federatedMediaDTOs(ctx, message)
+}
+
 func (s *Service) federatedMediaDTOs(ctx context.Context, message *domainchat.Message) ([]MediaDTO, error) {
 	items, err := s.federationMedia(ctx, message.ConversationID().UUID(), message.ID().UUID())
 	if err != nil {
 		return nil, err
+	}
+	return buildFederatedMediaDTOs(message, items), nil
+}
+
+func buildFederatedMediaDTOs(message *domainchat.Message, items []v1.MediaItem) []MediaDTO {
+	if len(items) == 0 {
+		return nil
 	}
 	base := "/api/v1/chat/conversations/" + message.ConversationID().String() + "/messages/" + message.ID().String() + "/federated-media/"
 	media := make([]MediaDTO, 0, len(items))
@@ -78,7 +92,7 @@ func (s *Service) federatedMediaDTOs(ctx context.Context, message *domainchat.Me
 		}
 		media = append(media, image)
 	}
-	return media, nil
+	return media
 }
 
 // FederationEmojiMediaID identifies a chat emoji asset, optionally qualified with its origin domain.

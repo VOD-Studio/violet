@@ -235,6 +235,24 @@ func (r *ChatFederationRepository) Room(ctx context.Context, id uuid.UUID) (v1.R
 	return findFederationRoom(r.db.WithContext(ctx), id)
 }
 
+// RoomsByIDs 批量读取会话的联邦元数据，消除会话列表 N+1。
+func (r *ChatFederationRepository) RoomsByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]v1.Room, error) {
+	out := make(map[uuid.UUID]v1.Room, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var rows []federationRoomRow
+	if err := roomQuery(r.db.WithContext(ctx)).Where("c.id IN ?", ids).Find(&rows).Error; err != nil {
+		return nil, federationError(err)
+	}
+	for _, row := range rows {
+		if parsed, err := uuid.Parse(row.LocalRoomID); err == nil {
+			out[parsed] = row.Room
+		}
+	}
+	return out, nil
+}
+
 func (r *ChatFederationRepository) Rooms(ctx context.Context, role string, after string, limit int) (v1.RoomListResponse, error) {
 	query := roomQuery(r.db.WithContext(ctx)).Where("f.room_id IS NOT NULL AND c.id::text > ?", after)
 	if role != "" {

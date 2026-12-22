@@ -55,11 +55,30 @@ type Service struct {
 	presenceMu          sync.Mutex
 	music               MusicResolver
 	mediaRefs           domainupload.ReferenceSyncer
-	federationRoom      func(context.Context, uuid.UUID) (v1.Room, error)
-	federationEphemeral func(context.Context, FederationEphemeral)
+	federationRoom          func(context.Context, uuid.UUID) (v1.Room, error)
+	federationRoomsBatch    func(context.Context, []uuid.UUID) (map[uuid.UUID]v1.Room, error)
+	federationEphemeral     func(context.Context, FederationEphemeral)
 	federationMedia         func(context.Context, uuid.UUID, uuid.UUID) ([]v1.MediaItem, error)
+	federationMediaBatch    func(context.Context, uuid.UUID, []uuid.UUID) (map[uuid.UUID][]v1.MediaItem, error)
 	federationReactionMedia func(context.Context, uuid.UUID, uuid.UUID, string) (v1.MediaItem, bool, error)
-	federationPoll      func(context.Context, uuid.UUID, uuid.UUID) (*FederationPoll, error)
+	federationPoll          func(context.Context, uuid.UUID, uuid.UUID) (*FederationPoll, error)
+	asyncPush               bool
+}
+
+// WithAsyncPush 开启后 Web Push 通知脱离请求与 SSE 扇出路径异步投递，避免外网推送端点阻塞实时消息送达。
+func (s *Service) WithAsyncPush(enabled bool) *Service {
+	s.asyncPush = enabled
+	return s
+}
+
+// WithFederationRoomsBatch 注入按会话 ID 批量查询联邦房间信息的读取器，消除会话列表 N+1。
+func (s *Service) WithFederationRoomsBatch(lookup func(context.Context, []uuid.UUID) (map[uuid.UUID]v1.Room, error)) {
+	s.federationRoomsBatch = lookup
+}
+
+// WithFederationMediaBatch 注入按消息 ID 批量查询联邦媒体的读取器，消除消息分页 N+1。
+func (s *Service) WithFederationMediaBatch(lookup func(context.Context, uuid.UUID, []uuid.UUID) (map[uuid.UUID][]v1.MediaItem, error)) {
+	s.federationMediaBatch = lookup
 }
 
 // WithMediaRefs 注入权威素材引用同步器，同步维护聊天图片消息的素材引用登记。
@@ -413,6 +432,8 @@ type ConversationDTO struct {
 	LastMessage *MessageDTO `json:"last_message,omitempty"`
 	// UnreadCount 当前用户未读数。
 	UnreadCount int64 `json:"unread_count"`
+	// UnreadMentionCount 当前用户未读消息中提及自己（含 @所有人）的条数。
+	UnreadMentionCount int64 `json:"unread_mention_count"`
 	// CreatedAt 创建时间。
 	CreatedAt string `json:"created_at"`
 	// UpdatedAt 最近更新时间。
@@ -435,6 +456,8 @@ type EventDTO struct {
 	// CustomEmote 新消息正文中自定义表情占位符的解析结果，key 为完整 token。
 	// 关系按事件接收者计算；系统表情继续由客户端全局表情目录解析。
 	CustomEmote map[string]CustomEmojiRefDTO `json:"custom_emote,omitempty"`
+	// Message message.created 事件附带的完整消息快照，前端可直接合入缓存无需回查整页。
+	Message *MessageDTO `json:"message,omitempty"`
 }
 
 // ListResult 聊天列表 cursor 结果。
@@ -1693,6 +1716,11 @@ func (s *Service) conversationDTO(ctx context.Context, conversation *domainchat.
 		return ConversationDTO{}, err
 	}
 	dto.UnreadCount = unread
+	if mentionReader, ok := s.repo.(conversationUnreadMentionReader); ok && unread > 0 {
+		if counts, mentionErr := mentionReader.CountUnreadMentionsByConversations(ctx, []domainshared.ID{conversation.ID()}, userID); mentionErr == nil {
+			dto.UnreadMentionCount = counts[conversation.ID().String()]
+		}
+	}
 	latest, err := s.repo.ListMessages(ctx, conversation.ID(), nil, 1)
 	if err != nil {
 		return ConversationDTO{}, err
@@ -2185,14 +2213,21 @@ func isAllowedChatImagePurpose(purpose string) bool {
 }
 
 func (s *Service) notifyEvents(ctx context.Context, events []domainchat.Event) {
+	if len(events) == 0 {
+		return
+	}
 	msgCache := make(map[string]*domainchat.Message)
+	baseDTOCache := make(map[string]*MessageDTO)
+	pushEvents := make([]domainchat.Event, 0, len(events))
+
+	// 第一阶段：优先完成全部在线用户的 SSE 实时推送，不被外网 Web Push 端点或逐成员查库阻塞。
 	for _, event := range events {
-		dto, err := s.eventToDTOCached(ctx, event, msgCache)
-		if err != nil {
-			log.Warn().Err(err).Str("event_type", string(event.Type)).Msg("聊天事件自定义表情解析失败")
-			dto = eventEnvelope(event)
-		}
 		if s.notifier != nil {
+			dto, err := s.eventToDTOWithBaseCache(ctx, event, msgCache, baseDTOCache)
+			if err != nil {
+				log.Warn().Err(err).Str("event_type", string(event.Type)).Msg("聊天事件载荷组装失败")
+				dto = eventEnvelope(event)
+			}
 			s.notifier.Push(event.UserID, dto)
 		}
 		if event.Type != domainchat.EventMessageCreated && event.Type != domainchat.EventRoomInvited {
@@ -2203,6 +2238,28 @@ func (s *Service) notifyEvents(ctx context.Context, events []domainchat.Event) {
 				continue
 			}
 		}
+		pushEvents = append(pushEvents, event)
+	}
+
+	if len(pushEvents) == 0 {
+		return
+	}
+	if _, noop := s.push.(NoopPushSender); noop || s.push == nil {
+		return
+	}
+	if s.asyncPush {
+		go func(items []domainchat.Event) {
+			pushCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+			defer cancel()
+			s.deliverPushNotifications(pushCtx, items)
+		}(pushEvents)
+		return
+	}
+	s.deliverPushNotifications(ctx, pushEvents)
+}
+
+func (s *Service) deliverPushNotifications(ctx context.Context, events []domainchat.Event) {
+	for _, event := range events {
 		conversationID, err := eventConversationID(event)
 		if err != nil {
 			continue
@@ -2309,8 +2366,12 @@ func (s *Service) eventToDTO(ctx context.Context, event domainchat.Event) (Event
 }
 
 func (s *Service) eventToDTOCached(ctx context.Context, event domainchat.Event, msgCache map[string]*domainchat.Message) (EventDTO, error) {
+	return s.eventToDTOWithBaseCache(ctx, event, msgCache, nil)
+}
+
+func (s *Service) eventToDTOWithBaseCache(ctx context.Context, event domainchat.Event, msgCache map[string]*domainchat.Message, baseDTOCache map[string]*MessageDTO) (EventDTO, error) {
 	dto := eventEnvelope(event)
-	if event.Type != domainchat.EventMessageCreated || s.customEmojis == nil {
+	if event.Type != domainchat.EventMessageCreated {
 		return dto, nil
 	}
 	conversationID, err := eventConversationID(event)
@@ -2347,13 +2408,48 @@ func (s *Service) eventToDTOCached(ctx context.Context, event domainchat.Event, 
 	if message == nil {
 		return dto, nil
 	}
-	if !message.HasTextContent() || !strings.Contains(message.Content(), "[") {
-		return dto, nil
+
+	// 按事件接收者解析自定义表情关系（owned/favorited/none）。
+	if s.customEmojis != nil && message.HasTextContent() && strings.Contains(message.Content(), "[") {
+		dto.CustomEmote, err = s.resolveCustomEmote(ctx, message.Content(), event.UserID)
+		if err != nil {
+			return EventDTO{}, err
+		}
 	}
-	dto.CustomEmote, err = s.resolveCustomEmote(ctx, message.Content(), event.UserID)
-	if err != nil {
-		return EventDTO{}, err
+
+	// 为 message.created 附带完整消息快照，让在线客户端零延迟直插缓存。
+	// 同条消息在群内多收件人之间复用基础水合结果，仅按查看者差异填充 client_message_id 与 custom_emote。
+	if s.users != nil {
+		var base *MessageDTO
+		if baseDTOCache != nil {
+			base = baseDTOCache[cacheKey]
+		}
+		if base == nil {
+			cache, preloadErr := s.preloadMessageBatch(ctx, []*domainchat.Message{message}, domainshared.ID{}, &conversationID, nil)
+			if preloadErr == nil {
+				hydrated, hydrateErr := s.hydrateMessageDTO(ctx, cache, message, nil, domainshared.ID{})
+				if hydrateErr == nil {
+					base = &hydrated
+					if baseDTOCache != nil {
+						baseDTOCache[cacheKey] = base
+					}
+				}
+			}
+		}
+		if base != nil {
+			viewerCopy := *base
+			if message.SenderID().Equal(event.UserID) {
+				viewerCopy.ClientMessageID = message.IdempotencyKey()
+			} else {
+				viewerCopy.ClientMessageID = ""
+			}
+			if dto.CustomEmote != nil {
+				viewerCopy.CustomEmote = dto.CustomEmote
+			}
+			dto.Message = &viewerCopy
+		}
 	}
+
 	return dto, nil
 }
 

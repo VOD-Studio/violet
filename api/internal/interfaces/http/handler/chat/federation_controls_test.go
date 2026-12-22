@@ -237,7 +237,7 @@ func TestServeFederatedAvatarAndLocalAvatarAdapter(t *testing.T) {
 	router.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.Equal(t, "image/png", rec.Header().Get("Content-Type"))
-	require.Equal(t, "private, max-age=300", rec.Header().Get("Cache-Control"))
+	require.Equal(t, "private, max-age=86400", rec.Header().Get("Cache-Control"))
 	require.Equal(t, pngBytes, rec.Body.Bytes())
 	require.Equal(t, "/local/v1/media/"+mediaID, gotPath)
 	require.NotEmpty(t, gotExp)
