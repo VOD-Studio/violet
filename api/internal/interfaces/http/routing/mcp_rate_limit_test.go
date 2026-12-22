@@ -142,4 +142,19 @@ func TestLimitMCPScraperCalls(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, rec.Code)
 		assert.False(t, downstreamCalled)
 	})
+
+	t.Run("超过检查上限的超大请求体返回 413 且不进入下游", func(t *testing.T) {
+		downstreamCalled := false
+		handler := limitMCPScraperCalls(func(next http.Handler) http.Handler { return next })(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			downstreamCalled = true
+			w.WriteHeader(http.StatusOK)
+		}))
+		oversized := bytes.Repeat([]byte(" "), mcpScraperInspectLimit+1)
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/mcp", bytes.NewReader(oversized))
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
+		assert.False(t, downstreamCalled)
+	})
 }

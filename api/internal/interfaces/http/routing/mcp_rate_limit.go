@@ -10,7 +10,7 @@ import (
 )
 
 // mcpScraperInspectLimit 允许完整读取并检查 JSON-RPC 请求体的上限（8 MiB，覆盖 4 MiB 配图 base64 上传）。
-// 超过上限时保守按抓取限流处理，避免用超大空白填充绕过工具级限流。
+// 超过上限直接拒绝（413），防止客户端用超大空白填充的批量请求绕过按条计费的抓取限流。
 const mcpScraperInspectLimit = 8 << 20
 
 type mcpRPCCall struct {
@@ -39,8 +39,7 @@ func limitMCPScraperCalls(scraperLimit func(http.Handler) http.Handler) func(htt
 				return
 			}
 			if len(body) > mcpScraperInspectLimit {
-				r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(body), r.Body))
-				limited.ServeHTTP(w, r)
+				http.Error(w, "请求体超出上限", http.StatusRequestEntityTooLarge)
 				return
 			}
 			r.Body = io.NopCloser(bytes.NewReader(body))
