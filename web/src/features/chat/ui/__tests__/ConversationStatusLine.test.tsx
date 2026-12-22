@@ -1,6 +1,8 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useChatPresenceStore } from "../../model/chat-presence-store";
+import { useChatStreamStore } from "../../model/chat-stream-store";
+import { useChatTypingStore } from "../../model/chat-typing-store";
 import type { ChatConversation, ChatMember, ChatUser } from "../../model/types";
 import { ConversationStatusLine } from "../ConversationStatusLine";
 
@@ -35,8 +37,17 @@ const conversation = (kind: "room" | "direct"): ChatConversation => ({
 	updated_at: "2026-11-14T00:00:00Z",
 });
 
-beforeEach(() => useChatPresenceStore.getState().reset());
-afterEach(() => cleanup());
+beforeEach(() => {
+	useChatPresenceStore.getState().reset();
+	useChatStreamStore.getState().setStatus("idle");
+});
+afterEach(() => {
+	cleanup();
+	useChatStreamStore.getState().setStatus("idle");
+	useChatTypingStore.getState().clearTyping("c1", "amy");
+	useChatTypingStore.getState().clearTyping("c1", "bob");
+	useChatTypingStore.getState().clearTyping("c1", "carol");
+});
 
 it("群聊显示在线人数与在场角色数，角色不计入在线", () => {
 	render(
@@ -124,4 +135,58 @@ it("当前用户自己总是在线：重连快照早于服务端登记连接时�
 		/>,
 	);
 	expect(screen.getByText("2 人在线")).toBeTruthy();
+});
+
+it("有人输入时在顶栏副标题展示输入中状态，过期后恢复在线人数", () => {
+	vi.useFakeTimers();
+	try {
+		render(
+			<ConversationStatusLine
+				conversation={conversation("room")}
+				currentUserID="me"
+				members={[
+					member("me", { online: true }),
+					member("amy"),
+					member("bob"),
+					member("carol"),
+				]}
+			/>,
+		);
+		expect(screen.getByText("1 人在线")).toBeTruthy();
+		act(() => useChatTypingStore.getState().setTyping("c1", "amy"));
+		expect(screen.getByRole("status").textContent).toBe("amy正在输入…");
+		act(() => {
+			useChatTypingStore.getState().setTyping("c1", "bob");
+			useChatTypingStore.getState().setTyping("c1", "carol");
+		});
+		expect(screen.getByRole("status").textContent).toBe("amy、bob等 3 人正在输入…");
+		act(() => vi.advanceTimersByTime(6000));
+		expect(screen.getByText("1 人在线")).toBeTruthy();
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+it("连接中与同步更新状态在顶栏副标题优先展示", () => {
+	const { rerender } = render(
+		<ConversationStatusLine
+			conversation={conversation("room")}
+			currentUserID="me"
+			members={[member("me", { online: true })]}
+		/>,
+	);
+	act(() => useChatStreamStore.getState().setStatus("reconnecting"));
+	expect(screen.getByText("连接中…")).toBeTruthy();
+	act(() => useChatStreamStore.getState().setStatus("syncing"));
+	expect(screen.getByText("更新中…")).toBeTruthy();
+	act(() => useChatStreamStore.getState().setStatus("open"));
+	rerender(
+		<ConversationStatusLine
+			conversation={conversation("room")}
+			currentUserID="me"
+			members={[member("me", { online: true })]}
+			syncing
+		/>,
+	);
+	expect(screen.getByText("更新中…")).toBeTruthy();
 });

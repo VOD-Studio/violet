@@ -82,13 +82,44 @@ func (r *ChatFederationRepository) RemoteMedia(ctx context.Context, room, messag
 	if err != nil {
 		return nil, err
 	}
-	var content v1.MediaMessageContent
-	if json.Unmarshal(row.Content, &content) != nil {
-		return nil, nil
+	return parseRemoteMediaRow(row.EventType, row.Content), nil
+}
+
+// RemoteMediaByMessages 批量读取同一联邦房间多条消息的附件元数据，消除分页消息 N+1。
+func (r *ChatFederationRepository) RemoteMediaByMessages(ctx context.Context, room uuid.UUID, messageIDs []uuid.UUID) (map[uuid.UUID][]v1.MediaItem, error) {
+	out := make(map[uuid.UUID][]v1.MediaItem, len(messageIDs))
+	if len(messageIDs) == 0 {
+		return out, nil
 	}
-	if row.EventType == v1.EventExtSticker && len(content.Items) == 0 {
-		if item, ok := federationStickerItem(row.Content); ok {
-			return []v1.MediaItem{item}, nil
+	var rows []struct {
+		MessageID uuid.UUID
+		Content   json.RawMessage
+		EventType string
+	}
+	err := r.db.WithContext(ctx).Table("chat_federation_messages f").Select("f.message_id, f.content, f.event_type").
+		Joins("JOIN chat_messages m ON m.id = f.message_id AND m.deleted_at IS NULL").
+		Joins("JOIN users u ON u.id = m.sender_id AND u.federation_id IS NOT NULL").
+		Where("f.room_id = ? AND f.message_id IN ? AND (f.event_type IN ? OR jsonb_typeof(f.content->'items') = 'array')",
+			room, messageIDs, []string{v1.EventMessageMedia, v1.EventExtSticker}).Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		if items := parseRemoteMediaRow(row.EventType, row.Content); len(items) > 0 {
+			out[row.MessageID] = items
+		}
+	}
+	return out, nil
+}
+
+func parseRemoteMediaRow(eventType string, raw json.RawMessage) []v1.MediaItem {
+	var content v1.MediaMessageContent
+	if json.Unmarshal(raw, &content) != nil {
+		return nil
+	}
+	if eventType == v1.EventExtSticker && len(content.Items) == 0 {
+		if item, ok := federationStickerItem(raw); ok {
+			return []v1.MediaItem{item}
 		}
 	}
 	items := make([]v1.MediaItem, 0, min(len(content.Items), maxFederationMediaItems))
@@ -98,7 +129,7 @@ func (r *ChatFederationRepository) RemoteMedia(ctx context.Context, room, messag
 			items = append(items, item)
 		}
 	}
-	return items, nil
+	return items
 }
 
 func validFederatedImage(item v1.MediaItem) bool {

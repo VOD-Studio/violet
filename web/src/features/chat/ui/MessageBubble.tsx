@@ -3,7 +3,16 @@ import { iconProps, Tag } from "@violet/ui";
 import { cn } from "cn";
 import { TriangleAlert } from "lucide-react";
 import { motion } from "motion/react";
-import { memo, type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type MouseEvent,
+	memo,
+	type PointerEvent,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { useChatAppearance } from "../hooks/useChatAppearance";
 import { parseChatLinks } from "../lib/chat-links";
 import { resolveStandaloneChatMedia } from "../lib/chat-media-layout";
@@ -27,7 +36,9 @@ import { MusicShareCard } from "./MusicShareCard";
 import { TweetShareCard } from "./TweetShareCard";
 
 const ACTION_VISIBILITY =
-	"pointer-events-none opacity-0 transition-opacity duration-150 group-hover/message:pointer-events-auto group-hover/message:opacity-100 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100 has-[[aria-expanded=true]]:pointer-events-auto has-[[aria-expanded=true]]:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100";
+	"pointer-events-none opacity-0 transition-opacity duration-150 group-hover/message:pointer-events-auto group-hover/message:opacity-100 has-focus-visible:pointer-events-auto has-focus-visible:opacity-100 has-aria-expanded:pointer-events-auto has-aria-expanded:opacity-100";
+
+const LONG_PRESS_MOVE_TOLERANCE_PX = 8;
 
 /** 正文、引用与发送状态组成一条消息，回应保留在气泡下方。 */
 export interface MessageBubbleProps {
@@ -103,8 +114,10 @@ export const MessageBubble = memo(function MessageBubble({
 	onReplyToMessage,
 	readOnly = false,
 }: MessageBubbleProps) {
+	const articleRef = useRef<HTMLElement | null>(null);
 	const handleNodeRef = useCallback(
 		(node: HTMLElement | null) => {
+			articleRef.current = node;
 			messageRef?.(node);
 			registerMessageNode?.(message.id, node);
 		},
@@ -154,31 +167,85 @@ export const MessageBubble = memo(function MessageBubble({
 	const [readersOpen, setReadersOpen] = useState(false);
 	const actionTrigger = useRef<HTMLButtonElement>(null);
 	const longPressTimer = useRef<number | null>(null);
+	const longPressOrigin = useRef<{ x: number; y: number } | null>(null);
+	const suppressNextClickRef = useRef(false);
+	const suppressClickTimer = useRef<number | null>(null);
 	const clearLongPress = () => {
+		longPressOrigin.current = null;
 		if (longPressTimer.current === null) {
 			return;
 		}
 		window.clearTimeout(longPressTimer.current);
 		longPressTimer.current = null;
 	};
-	const startLongPress = (event: PointerEvent) => {
-		if (
-			event.pointerType !== "touch" ||
-			editing ||
-			sending ||
-			message.is_deleted ||
-			(event.target instanceof Element &&
-				event.target.closest("button, a, input, textarea, [contenteditable]"))
-		) {
+	const cancelLongPressOnMove = (event: PointerEvent) => {
+		const origin = longPressOrigin.current;
+		if (!origin) {
 			return;
 		}
+		if (
+			Math.hypot(event.clientX - origin.x, event.clientY - origin.y) >
+			LONG_PRESS_MOVE_TOLERANCE_PX
+		) {
+			clearLongPress();
+		}
+	};
+	const startLongPress = (event: PointerEvent) => {
+		if (event.pointerType !== "touch" || editing || sending || message.is_deleted) {
+			return;
+		}
+		let startedOnStandaloneMedia = false;
+		if (event.target instanceof Element) {
+			const interactive = event.target.closest(
+				"button, a, input, textarea, [contenteditable]",
+			);
+			// 独立图片/贴纸本身用 button 包裹，放行其上的触屏长按以便唤起消息菜单与添加回应，其余按钮/链接保持原交互。
+			if (interactive) {
+				if (!interactive.closest("[data-chat-standalone-media]")) {
+					return;
+				}
+				startedOnStandaloneMedia = true;
+			}
+		}
 		clearLongPress();
+		longPressOrigin.current = { x: event.clientX, y: event.clientY };
 		longPressTimer.current = window.setTimeout(() => {
+			if (startedOnStandaloneMedia) {
+				suppressNextClickRef.current = true;
+				if (suppressClickTimer.current !== null) {
+					window.clearTimeout(suppressClickTimer.current);
+				}
+				suppressClickTimer.current = window.setTimeout(() => {
+					suppressNextClickRef.current = false;
+					suppressClickTimer.current = null;
+				}, 400);
+			}
 			setActionsOpen(true);
 			longPressTimer.current = null;
+			longPressOrigin.current = null;
 		}, 500);
 	};
-	useEffect(() => () => window.clearTimeout(longPressTimer.current ?? undefined), []);
+	const handleLongPressClickCapture = (event: MouseEvent) => {
+		if (!suppressNextClickRef.current) return;
+		suppressNextClickRef.current = false;
+		if (suppressClickTimer.current !== null) {
+			window.clearTimeout(suppressClickTimer.current);
+			suppressClickTimer.current = null;
+		}
+		event.preventDefault();
+		event.stopPropagation();
+	};
+	const openReactionPicker = () => {
+		suppressNextClickRef.current = false;
+		articleRef.current?.querySelector<HTMLButtonElement>(".v-reaction__add")?.click();
+	};
+	useEffect(
+		() => () => {
+			window.clearTimeout(longPressTimer.current ?? undefined);
+			window.clearTimeout(suppressClickTimer.current ?? undefined);
+		},
+		[],
+	);
 
 	if (message.type === "system") {
 		return (
@@ -413,9 +480,20 @@ export const MessageBubble = memo(function MessageBubble({
 				</div>
 				{!editing && !message.is_deleted && (
 					<div
+						data-chat-message-actions
 						className={cn(
-							"flex w-17 shrink-0 items-center gap-1",
-							mine && "order-first flex-row-reverse",
+							"flex w-17 shrink-0 items-center gap-1 pointer-coarse:w-0 pointer-coarse:gap-0 pointer-coarse:overflow-hidden pointer-coarse:has-focus-visible:w-17 pointer-coarse:has-focus-visible:gap-1 pointer-coarse:has-focus-visible:overflow-visible pointer-coarse:has-aria-expanded:w-17 pointer-coarse:has-aria-expanded:gap-1 pointer-coarse:has-aria-expanded:overflow-visible",
+							actionsOpen &&
+								"pointer-coarse:w-17 pointer-coarse:gap-1 pointer-coarse:overflow-visible",
+							mine
+								? cn(
+										"order-first flex-row-reverse pointer-coarse:-mr-2 pointer-coarse:has-focus-visible:mr-0 pointer-coarse:has-aria-expanded:mr-0",
+										actionsOpen && "pointer-coarse:mr-0",
+									)
+								: cn(
+										"pointer-coarse:-ml-2 pointer-coarse:has-focus-visible:ml-0 pointer-coarse:has-aria-expanded:ml-0",
+										actionsOpen && "pointer-coarse:ml-0",
+									),
 						)}
 					>
 						<div
@@ -441,6 +519,11 @@ export const MessageBubble = memo(function MessageBubble({
 								disabled={Boolean(sending)}
 								onEdit={canEdit ? () => setEditing(true) : undefined}
 								onReply={handleReply}
+								onAddReaction={
+									!readOnly && !sending && currentUserID
+										? openReactionPicker
+										: undefined
+								}
 								onDelete={handleDelete}
 							/>
 						</div>
@@ -473,8 +556,9 @@ export const MessageBubble = memo(function MessageBubble({
 				initial={{ opacity: 0 }}
 				animate={{ opacity: 1 }}
 				transition={{ duration: 0.15 }}
+				onClickCapture={handleLongPressClickCapture}
 				onPointerDown={startLongPress}
-				onPointerMove={clearLongPress}
+				onPointerMove={cancelLongPressOnMove}
 				onPointerLeave={clearLongPress}
 				onPointerCancel={clearLongPress}
 				onPointerUp={clearLongPress}
@@ -490,8 +574,9 @@ export const MessageBubble = memo(function MessageBubble({
 			ref={handleNodeRef}
 			data-testid={`chat-message-${message.id}`}
 			data-chat-standalone={isStandaloneBlock || undefined}
+			onClickCapture={handleLongPressClickCapture}
 			onPointerDown={startLongPress}
-			onPointerMove={clearLongPress}
+			onPointerMove={cancelLongPressOnMove}
 			onPointerLeave={clearLongPress}
 			onPointerCancel={clearLongPress}
 			onPointerUp={clearLongPress}

@@ -83,3 +83,19 @@ export function formatRelativeTime(value: string) {
 	}
 	return `${date.getMonth() + 1}/${date.getDate()}`;
 }
+
+const MENTION_TOKEN_RE = /@\([a-zA-Z0-9_-]{1,32}:([a-zA-Z0-9_-]+)\)/g;
+
+/** 判断消息正文是否包含指向当前用户或全体的合法提及占位符。 */
+export function contentMentionsUser(
+	content: string | undefined,
+	userID: string | undefined,
+): boolean {
+	if (!content || !userID) return false;
+	const target = userID.toLowerCase();
+	for (const match of content.matchAll(MENTION_TOKEN_RE)) {
+		const id = match[1]?.toLowerCase();
+		if (id === "all" || id === target) return true;
+	}
+	return false;
+}

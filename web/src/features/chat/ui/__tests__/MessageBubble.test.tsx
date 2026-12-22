@@ -5,7 +5,15 @@
  * 实现与输入框一致的图文环绕；旧格式纯文字说明兼容前置渲染。
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+	act,
+	cleanup,
+	createEvent,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OutgoingMessage } from "../../model/chat-outbox";
@@ -925,4 +933,103 @@ it("文字与链接混发时卡片置入气泡并隐藏裸 URL，纯多链接无
 	expect(musicBubble?.textContent).not.toContain("https://music.163.com/song?id=347230");
 	expect(musicBubble?.querySelector('[data-chat-link-kind="music"]')).not.toBeNull();
 	expect(screen.getByRole("group", { name: "歌曲：雨の日 - 歌手 A" })).toBeTruthy();
+});
+
+describe("MessageBubble 移动端消息操作", () => {
+	function plainMessage(overrides: Partial<ChatMessage> = {}): ChatMessage {
+		return {
+			id: "m_touch",
+			conversation_id: "c_1",
+			sender,
+			type: "text",
+			content: "手机端测试消息",
+			reactions: [],
+			is_deleted: false,
+			created_at: "2026-12-22T12:00:00Z",
+			...overrides,
+		};
+	}
+
+	it("触屏默认隐藏侧边操作栏并收起占位宽度，避免常显与误触", () => {
+		const { container } = renderBubble(plainMessage());
+		const rail = container.querySelector("[data-chat-message-actions]");
+		expect(rail?.className).toContain("pointer-coarse:w-0");
+		expect(rail?.className).toContain("pointer-coarse:overflow-hidden");
+		for (const wrapper of Array.from(rail?.children ?? [])) {
+			expect(wrapper.className).toContain("pointer-events-none");
+			expect(wrapper.className).toContain("opacity-0");
+			expect(wrapper.className).not.toContain("pointer-coarse:opacity-100");
+			expect(wrapper.className).not.toContain("pointer-coarse:pointer-events-auto");
+		}
+	});
+
+	function touchPointer(
+		target: Element,
+		type: "pointerDown" | "pointerMove",
+		clientX: number,
+		clientY: number,
+	) {
+		const event = createEvent[type](target, { clientX, clientY });
+		Object.defineProperty(event, "pointerType", { value: "touch" });
+		fireEvent(target, event);
+	}
+
+	it("触屏长按打开菜单并可通过「添加回应」唤起表情条；明显滑动则取消长按", async () => {
+		vi.useFakeTimers();
+		try {
+			renderBubble(plainMessage());
+			const article = screen.getByTestId("chat-message-m_touch");
+
+			// 滑动超过抖动阈值取消长按，不误弹菜单
+			touchPointer(article, "pointerDown", 50, 100);
+			expect(vi.getTimerCount()).toBe(1);
+			touchPointer(article, "pointerMove", 50, 120);
+			expect(vi.getTimerCount()).toBe(0);
+			act(() => {
+				vi.advanceTimersByTime(500);
+			});
+			expect(screen.queryByRole("menu")).toBeNull();
+
+			// 轻微抖动（≤8px）仍触发长按菜单
+			touchPointer(article, "pointerDown", 50, 100);
+			expect(vi.getTimerCount()).toBe(1);
+			touchPointer(article, "pointerMove", 53, 104);
+			expect(vi.getTimerCount()).toBe(1);
+			act(() => {
+				vi.advanceTimersByTime(500);
+			});
+			expect(
+				screen.getByRole("button", { name: "消息操作" }).getAttribute("aria-expanded"),
+			).toBe("true");
+		} finally {
+			vi.useRealTimers();
+		}
+
+		const menu = await screen.findByRole("menu");
+		expect(menu).toBeTruthy();
+		fireEvent.click(screen.getByRole("menuitem", { name: "添加回应" }));
+		expect(await screen.findByRole("toolbar", { name: "常用回应" })).toBeTruthy();
+	});
+
+	it("触屏长按独立图片也能打开操作菜单且不误触发图片灯箱", async () => {
+		const onImage = vi.fn();
+		vi.useFakeTimers();
+		try {
+			renderBubble(imageMessage(undefined), onImage);
+			const imgButton = screen.getByRole("button", { name: "查看图片" });
+			touchPointer(imgButton, "pointerDown", 60, 120);
+			act(() => {
+				vi.advanceTimersByTime(500);
+			});
+			// 长按松手后的合成点击应被吞掉，不打开图片灯箱
+			fireEvent.click(imgButton);
+			expect(onImage).not.toHaveBeenCalled();
+			expect(
+				screen.getByRole("button", { name: "消息操作" }).getAttribute("aria-expanded"),
+			).toBe("true");
+		} finally {
+			vi.useRealTimers();
+		}
+		expect(await screen.findByRole("menuitem", { name: "添加回应" })).toBeTruthy();
+	});
 });

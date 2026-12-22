@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -605,6 +606,48 @@ GROUP BY m.conversation_id
 	return out, nil
 }
 
+// CountUnreadMentionsByConversations 一次聚合多个会话中未读且提及当前用户（含 @所有人）的非系统消息数。
+func (r *ChatRepository) CountUnreadMentionsByConversations(ctx context.Context, conversationIDs []domainshared.ID, userID domainshared.ID) (map[string]int64, error) {
+	out := make(map[string]int64, len(conversationIDs))
+	if len(conversationIDs) == 0 {
+		return out, nil
+	}
+	rawIDs := make([]uuid.UUID, 0, len(conversationIDs))
+	for _, id := range conversationIDs {
+		rawIDs = append(rawIDs, id.UUID())
+	}
+	mentionPattern := "%@(%:" + strings.ToLower(userID.String()) + ")%"
+	var rows []struct {
+		ConversationID uuid.UUID
+		Count          int64
+	}
+	err := r.db.WithContext(ctx).Raw(`
+SELECT m.conversation_id, COUNT(*) AS count
+FROM chat_messages m
+JOIN chat_conversation_members cm
+  ON cm.conversation_id = m.conversation_id
+ AND cm.user_id = ?
+ AND cm.left_at IS NULL
+LEFT JOIN chat_read_positions rp
+  ON rp.conversation_id = m.conversation_id AND rp.user_id = cm.user_id
+LEFT JOIN chat_messages lm ON lm.id = rp.last_message_id
+WHERE m.conversation_id IN ?
+  AND m.sender_id <> ?
+  AND m.deleted_at IS NULL
+  AND m.message_type <> 'system'
+  AND (rp.last_message_id IS NULL OR m.created_at > lm.created_at OR (m.created_at = lm.created_at AND m.id > lm.id))
+  AND (LOWER(m.content) LIKE ? OR LOWER(m.content) LIKE '%@(%:all)%')
+GROUP BY m.conversation_id
+`, userID.UUID(), rawIDs, userID.UUID(), mentionPattern).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.ConversationID.String()] = row.Count
+	}
+	return out, nil
+}
+
 // ListLatestMessages 一次取回多个会话各自最新的一条消息及其媒体列表。
 func (r *ChatRepository) ListLatestMessages(ctx context.Context, conversationIDs []domainshared.ID) (map[string]*domainchat.Message, error) {
 	out := make(map[string]*domainchat.Message, len(conversationIDs))
@@ -722,6 +765,29 @@ WHERE m.sender_id <> ?
   AND m.deleted_at IS NULL
   AND (rp.last_message_id IS NULL OR m.created_at > lm.created_at OR (m.created_at = lm.created_at AND m.id > lm.id))
 `, userID.UUID(), userID.UUID()).Scan(&count).Error
+	return count, err
+}
+
+// CountAllUnreadMentions 汇总当前用户在全部有效会话中未读且提及自己（含 @所有人）的非系统消息数。
+func (r *ChatRepository) CountAllUnreadMentions(ctx context.Context, userID domainshared.ID) (int64, error) {
+	var count int64
+	mentionPattern := "%@(%:" + strings.ToLower(userID.String()) + ")%"
+	err := r.db.WithContext(ctx).Raw(`
+SELECT COUNT(*)
+FROM chat_messages m
+JOIN chat_conversation_members cm
+  ON cm.conversation_id = m.conversation_id
+ AND cm.user_id = ?
+ AND cm.left_at IS NULL
+LEFT JOIN chat_read_positions rp
+  ON rp.conversation_id = m.conversation_id AND rp.user_id = cm.user_id
+LEFT JOIN chat_messages lm ON lm.id = rp.last_message_id
+WHERE m.sender_id <> ?
+  AND m.deleted_at IS NULL
+  AND m.message_type <> 'system'
+  AND (rp.last_message_id IS NULL OR m.created_at > lm.created_at OR (m.created_at = lm.created_at AND m.id > lm.id))
+  AND (LOWER(m.content) LIKE ? OR LOWER(m.content) LIKE '%@(%:all)%')
+`, userID.UUID(), userID.UUID(), mentionPattern).Scan(&count).Error
 	return count, err
 }
 

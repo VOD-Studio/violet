@@ -3,6 +3,7 @@ package gorm
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -232,4 +233,65 @@ func TestChatRepositoryBotToolCallsRoundTrip(t *testing.T) {
 	degraded, err := repo.FindMessage(ctx, message.ConversationID(), message.ID())
 	require.NoError(t, err, "损坏的工具调用 JSON 不应让读取失败")
 	require.Empty(t, degraded.BotReply().ToolCalls())
+}
+
+func TestChatRepositoryCountUnreadMentionsByConversations(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "unread-mentions.db")), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Silent),
+	})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&model.ChatMessage{}, &model.ChatConversationMember{}, &model.ChatReadPosition{}))
+	repo := NewChatRepository(db)
+	ctx := context.Background()
+
+	convID := domainshared.NewID()
+	viewer := domainshared.NewID()
+	other := domainshared.NewID()
+	base := time.Now().UTC().Add(-time.Hour)
+	require.NoError(t, db.Create(&[]model.ChatConversationMember{
+		{ConversationID: convID.UUID(), UserID: viewer.UUID(), Role: "member", JoinedAt: base},
+		{ConversationID: convID.UUID(), UserID: other.UUID(), Role: "member", JoinedAt: base},
+	}).Error)
+
+	readID := domainshared.NewID()
+	deletedAt := base.Add(4 * time.Minute)
+	rows := []model.ChatMessage{
+		// 已读提及：不计入
+		{ID: readID.UUID(), ConversationID: convID.UUID(), SenderID: other.UUID(), MessageType: "text", Content: "@(me:" + viewer.String() + ") 旧消息", IdempotencyKey: "k1", CreatedAt: base.Add(time.Minute), UpdatedAt: base.Add(time.Minute)},
+		// 未读直接提及：计入
+		{ID: domainshared.NewID().UUID(), ConversationID: convID.UUID(), SenderID: other.UUID(), MessageType: "text", Content: "看看 @(me:" + viewer.String() + ")", IdempotencyKey: "k2", CreatedAt: base.Add(2 * time.Minute), UpdatedAt: base.Add(2 * time.Minute)},
+		// 未读全体提及：计入
+		{ID: domainshared.NewID().UUID(), ConversationID: convID.UUID(), SenderID: other.UUID(), MessageType: "text", Content: "@(all:all) 通知", IdempotencyKey: "k3", CreatedAt: base.Add(3 * time.Minute), UpdatedAt: base.Add(3 * time.Minute)},
+		// 未读但已删除：不计入
+		{ID: domainshared.NewID().UUID(), ConversationID: convID.UUID(), SenderID: other.UUID(), MessageType: "text", Content: "@(me:" + viewer.String() + ") 已删", IdempotencyKey: "k4", DeletedAt: &deletedAt, CreatedAt: base.Add(4 * time.Minute), UpdatedAt: base.Add(4 * time.Minute)},
+		// 自己发出的 @all：不计入
+		{ID: domainshared.NewID().UUID(), ConversationID: convID.UUID(), SenderID: viewer.UUID(), MessageType: "text", Content: "@(all:all) 自己发的", IdempotencyKey: "k5", CreatedAt: base.Add(5 * time.Minute), UpdatedAt: base.Add(5 * time.Minute)},
+		// 未读普通消息：不计入提及
+		{ID: domainshared.NewID().UUID(), ConversationID: convID.UUID(), SenderID: other.UUID(), MessageType: "text", Content: "普通聊天", IdempotencyKey: "k6", CreatedAt: base.Add(6 * time.Minute), UpdatedAt: base.Add(6 * time.Minute)},
+		// 大写 UUID 提及：计入（PG/SQLite 均忽略大小写）
+		{ID: domainshared.NewID().UUID(), ConversationID: convID.UUID(), SenderID: other.UUID(), MessageType: "text", Content: "大小写 @(me:" + strings.ToUpper(viewer.String()) + ")", IdempotencyKey: "k7", CreatedAt: base.Add(7 * time.Minute), UpdatedAt: base.Add(7 * time.Minute)},
+		// 其他前缀的全体提及 @(everyone:all)：计入（与 hasMentionAll 一致）
+		{ID: domainshared.NewID().UUID(), ConversationID: convID.UUID(), SenderID: other.UUID(), MessageType: "text", Content: "@(everyone:all) 开会", IdempotencyKey: "k8", CreatedAt: base.Add(8 * time.Minute), UpdatedAt: base.Add(8 * time.Minute)},
+		// 仅含 :uuid) 而无 @( 前缀的普通文本：不计入
+		{ID: domainshared.NewID().UUID(), ConversationID: convID.UUID(), SenderID: other.UUID(), MessageType: "text", Content: "日志 ref:" + viewer.String() + ")", IdempotencyKey: "k9", CreatedAt: base.Add(9 * time.Minute), UpdatedAt: base.Add(9 * time.Minute)},
+		// 系统消息含 @(all:all)：不计入
+		{ID: domainshared.NewID().UUID(), ConversationID: convID.UUID(), SenderID: other.UUID(), MessageType: "system", Content: "@(all:all) 系统通知", IdempotencyKey: "k10", CreatedAt: base.Add(10 * time.Minute), UpdatedAt: base.Add(10 * time.Minute)},
+	}
+	require.NoError(t, db.Create(&rows).Error)
+	readUUID := readID.UUID()
+	readAt := base.Add(time.Minute)
+	require.NoError(t, db.Create(&model.ChatReadPosition{
+		ConversationID: convID.UUID(),
+		UserID:         viewer.UUID(),
+		LastMessageID:  &readUUID,
+		ReadAt:         &readAt,
+	}).Error)
+
+	counts, err := repo.CountUnreadMentionsByConversations(ctx, []domainshared.ID{convID}, viewer)
+	require.NoError(t, err)
+	require.EqualValues(t, 4, counts[convID.String()])
+
+	totalMentions, err := repo.CountAllUnreadMentions(ctx, viewer)
+	require.NoError(t, err)
+	require.EqualValues(t, 4, totalMentions)
 }

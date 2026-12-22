@@ -6,6 +6,9 @@ import (
 	"strings"
 	"time"
 
+	v1 "github.com/VOD-Studio/kizuna/adapter/v1"
+	"github.com/google/uuid"
+
 	appshared "violet-api/internal/application/shared"
 	apptweet "violet-api/internal/application/tweet"
 	domainchat "violet-api/internal/domain/chat"
@@ -24,19 +27,25 @@ type conversationBatchReader interface {
 	FindMessagesByIDs(ctx context.Context, conversationID domainshared.ID, messageIDs []domainshared.ID) (map[string]*domainchat.Message, error)
 }
 
+type conversationUnreadMentionReader interface {
+	CountUnreadMentionsByConversations(ctx context.Context, conversationIDs []domainshared.ID, userID domainshared.ID) (map[string]int64, error)
+}
+
 type fileBatchReader interface {
 	FindByIDs(ctx context.Context, ids []domainshared.ID) ([]*domainupload.File, error)
 }
 
-// messageHydrationCache 一次请求内批量预取用户、文件、表情、Bot 与推文快照，避免每条消息重复打库。
+// messageHydrationCache 一次请求内批量预取用户、文件、表情、Bot、联邦媒体与推文快照，避免每条消息重复打库。
 type messageHydrationCache struct {
-	users        map[string]*domainuser.User
-	files        map[string]*domainupload.File
-	customEmojis map[domainshared.ID]CustomEmojiRefDTO
-	replies      map[string]*domainchat.Message
-	bots         map[string]*domainchat.Bot
-	botsMissing  map[string]bool
-	tweets       map[string]apptweet.TweetDTO
+	users          map[string]*domainuser.User
+	files          map[string]*domainupload.File
+	customEmojis   map[domainshared.ID]CustomEmojiRefDTO
+	replies        map[string]*domainchat.Message
+	bots           map[string]*domainchat.Bot
+	botsMissing    map[string]bool
+	tweets         map[string]apptweet.TweetDTO
+	federatedMedia map[uuid.UUID][]v1.MediaItem
+	hasFedBatch    bool
 }
 
 func (s *Service) preloadMessageBatch(
@@ -194,8 +203,8 @@ func (s *Service) preloadMessageBatch(
 		}
 	}
 
-	// 5. 批量查自定义表情。
-	if len(emojiIDs) > 0 && s.customEmojis != nil {
+	// 5. 批量查自定义表情（零值 viewerUserID 表示事件共享基础水合，自定义表情按收件人单独解析）。
+	if len(emojiIDs) > 0 && s.customEmojis != nil && !viewerUserID.IsZero() {
 		refs, err := s.customEmojis.ResolveByIDs(ctx, emojiIDs, viewerUserID)
 		if err != nil {
 			return nil, err
@@ -214,6 +223,41 @@ func (s *Service) preloadMessageBatch(
 		}
 	}
 
+	// 7. 批量预取同会话内远端联邦成员消息的附件元数据，消除分页消息 N+1。
+	if conversationID != nil && s.federationMediaBatch != nil {
+		fedMsgIDs := make([]uuid.UUID, 0)
+		seenFed := make(map[uuid.UUID]struct{})
+		collectFed := func(m *domainchat.Message) {
+			if m == nil || m.DeletedAt() != nil || !messageMayHaveFederatedMedia(m) {
+				return
+			}
+			u := cache.users[m.SenderID().String()]
+			if u == nil || u.FederationID() == "" {
+				return
+			}
+			id := m.ID().UUID()
+			if _, ok := seenFed[id]; ok {
+				return
+			}
+			seenFed[id] = struct{}{}
+			fedMsgIDs = append(fedMsgIDs, id)
+		}
+		for _, m := range messages {
+			collectFed(m)
+		}
+		for _, reply := range cache.replies {
+			collectFed(reply)
+		}
+		if len(fedMsgIDs) > 0 {
+			loaded, err := s.federationMediaBatch(ctx, conversationID.UUID(), fedMsgIDs)
+			if err != nil {
+				return nil, err
+			}
+			cache.federatedMedia = loaded
+			cache.hasFedBatch = true
+		}
+	}
+
 	return cache, nil
 }
 
@@ -226,6 +270,9 @@ func (s *Service) userFromCache(ctx context.Context, cache *messageHydrationCach
 	u, err := s.users.FindByID(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	if u == nil {
+		return nil, domainshared.NotFound("用户")
 	}
 	if cache != nil {
 		cache.users[id.String()] = u
@@ -416,8 +463,8 @@ func (s *Service) hydrateMessageDTO(
 		}
 		dto.Media = append(dto.Media, *media)
 	}
-	if sender.FederationID() != "" && s.federationMedia != nil && messageMayHaveFederatedMedia(message) {
-		media, err := s.federatedMediaDTOs(ctx, message)
+	if sender.FederationID() != "" && (s.federationMedia != nil || (cache != nil && cache.hasFedBatch)) && messageMayHaveFederatedMedia(message) {
+		media, err := s.federatedMediaDTOsFromCache(ctx, cache, message)
 		if err != nil {
 			return MessageDTO{}, err
 		}
@@ -478,8 +525,8 @@ func (s *Service) hydrateMessageReferenceDTO(ctx context.Context, cache *message
 		if err != nil {
 			return nil, err
 		}
-	} else if sender.FederationID() != "" && s.federationMedia != nil && messageMayHaveFederatedMedia(message) {
-		media, err := s.federatedMediaDTOs(ctx, message)
+	} else if sender.FederationID() != "" && (s.federationMedia != nil || (cache != nil && cache.hasFedBatch)) && messageMayHaveFederatedMedia(message) {
+		media, err := s.federatedMediaDTOsFromCache(ctx, cache, message)
 		if err != nil {
 			return nil, err
 		}
@@ -517,6 +564,13 @@ func (s *Service) hydrateConversationList(ctx context.Context, conversations []*
 	if err != nil {
 		return nil, err
 	}
+	var unreadMentionsByConv map[string]int64
+	if mentionReader, ok := s.repo.(conversationUnreadMentionReader); ok {
+		unreadMentionsByConv, err = mentionReader.CountUnreadMentionsByConversations(ctx, convIDs, userID)
+		if err != nil {
+			return nil, err
+		}
+	}
 	latestByConv, err := batch.ListLatestMessages(ctx, convIDs)
 	if err != nil {
 		return nil, err
@@ -524,6 +578,17 @@ func (s *Service) hydrateConversationList(ctx context.Context, conversations []*
 	membersByConv, err := batch.ListMembersByConversations(ctx, convIDs)
 	if err != nil {
 		return nil, err
+	}
+	var federationRooms map[uuid.UUID]v1.Room
+	if s.federationRoomsBatch != nil {
+		roomUUIDs := make([]uuid.UUID, 0, len(conversations))
+		for _, conv := range conversations {
+			roomUUIDs = append(roomUUIDs, conv.ID().UUID())
+		}
+		federationRooms, err = s.federationRoomsBatch(ctx, roomUUIDs)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	extraUserIDs := make([]domainshared.ID, 0, len(conversations)*3)
@@ -557,17 +622,23 @@ func (s *Service) hydrateConversationList(ctx context.Context, conversations []*
 		}
 		convKey := conv.ID().String()
 		dto := ConversationDTO{
-			ID:          convKey,
-			Kind:        string(conv.Kind()),
-			Title:       conv.Title(),
-			Description: conv.Description(),
-			ArchivedAt:  formatOptionalTime(conv.ArchivedAt()),
-			Owner:       userToDTO(owner),
-			UnreadCount: unreadByConv[convKey],
-			CreatedAt:   conv.CreatedAt.Format(time.RFC3339Nano),
-			UpdatedAt:   conv.UpdatedAt.Format(time.RFC3339Nano),
+			ID:                 convKey,
+			Kind:               string(conv.Kind()),
+			Title:              conv.Title(),
+			Description:        conv.Description(),
+			ArchivedAt:         formatOptionalTime(conv.ArchivedAt()),
+			Owner:              userToDTO(owner),
+			UnreadCount:        unreadByConv[convKey],
+			UnreadMentionCount: unreadMentionsByConv[convKey],
+			CreatedAt:          conv.CreatedAt.Format(time.RFC3339Nano),
+			UpdatedAt:          conv.UpdatedAt.Format(time.RFC3339Nano),
 		}
-		if s.federationRoom != nil {
+		if federationRooms != nil {
+			if room, exists := federationRooms[conv.ID().UUID()]; exists {
+				roomCopy := room
+				dto.Federation = &roomCopy
+			}
+		} else if s.federationRoom != nil {
 			room, err := s.federationRoom(ctx, conv.ID().UUID())
 			if err != nil {
 				return nil, err

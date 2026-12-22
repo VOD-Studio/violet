@@ -8,6 +8,8 @@ import {
 	useState,
 } from "react";
 import { toast } from "sonner";
+import { contentMentionsUser } from "../lib/conversation";
+import { useChatStreamStore } from "../model/chat-stream-store";
 import type { ChatMessage } from "../model/types";
 import { useAppearanceScrollFollow } from "./useAppearanceScrollFollow";
 import { useChatReadWatermark } from "./useChatReadWatermark";
@@ -17,6 +19,7 @@ interface ConversationScrollOptions {
 	currentUserID: string;
 	messages: ChatMessage[];
 	unreadCount: number;
+	unreadMentionCount?: number;
 	active: boolean;
 	showDetails: boolean;
 	hasNextPage: boolean;
@@ -30,19 +33,49 @@ export interface ConversationScrollState {
 	topSentinelRef: RefObject<HTMLDivElement | null>;
 	highlightedID: string | null;
 	setPendingFocusID: (id: string | null) => void;
-	scrollToBottom: (smooth?: boolean) => void;
+	scrollToBottom: (smooth?: boolean, releaseUnreadBoundary?: boolean) => void;
 	showScrollBottom: boolean;
 	handleScroll: () => void;
 	pauseFollow: () => void;
 	animateInIds: Set<string>;
+	/** 在该消息 ID 之后展示「以下为新消息」分隔线；"__start__" 表示在首条消息之前。 */
+	unreadDividerAfterID: string | null;
+	/** 离开标签页或上翻历史期间累计到达的未看新消息条数。 */
+	unseenNewCount: number;
+	/** 未读区间内提及当前用户（含 @所有人）且尚未跳转查看的消息 ID 列表。 */
+	unseenMentionIDs: string[];
+	/** 展示在悬浮 @ 按钮上的未读提及总数（含更早历史页尚未加载的提及）。 */
+	unseenMentionCount: number;
+	/** 跳转到下一条未读提及消息（若在更早分页则自动翻页加载）。 */
+	jumpToNextMention: () => void;
+	/** 有未读新消息时优先跳到第一条未读，否则直接回到底部。 */
+	jumpToUnreadOrBottom: () => void;
 }
 
-/** 保留历史加载锚点，只对可见消息推进水位；外观变化沿用同一滚动容器。 */
+/** 切回前台后等待同步对账完成前的保护窗口，避免刚切回来就把漏收消息自动滚到底部并标已读。 */
+const RESUME_ANCHOR_GRACE_MS = 1800;
+/** 进入大积压会话时自动向前回拉未读边界的最大分页数（5 页 ≈ 250 条），避免极端积压刷爆接口。 */
+const MAX_UNREAD_BOUNDARY_PAGES = 5;
+
+export function messageMentionsUser(message: ChatMessage, currentUserID: string): boolean {
+	if (!currentUserID || message.is_deleted || message.sender.id === currentUserID) {
+		return false;
+	}
+	if (message.mentions) {
+		for (const user of Object.values(message.mentions)) {
+			if (user.id === currentUserID) return true;
+		}
+	}
+	return contentMentionsUser(message.content, currentUserID);
+}
+
+/** 保留历史加载锚点，切走标签页时不把新消息自动滚到底部，并支持未读分隔线与 @ 提及跳转。 */
 export function useConversationScroll({
 	conversationID,
 	currentUserID,
 	messages,
 	unreadCount,
+	unreadMentionCount = 0,
 	active,
 	showDetails,
 	hasNextPage,
@@ -51,6 +84,10 @@ export function useConversationScroll({
 }: ConversationScrollOptions): ConversationScrollState {
 	const [pendingFocusID, setPendingFocusID] = useState<string | null>(null);
 	const [highlightedID, setHighlightedID] = useState<string | null>(null);
+	const [unreadDividerAfterID, setUnreadDividerAfterID] = useState<string | null>(null);
+	const [unseenNewCount, setUnseenNewCount] = useState(0);
+	const [awaitingUnreadBoundary, setAwaitingUnreadBoundary] = useState(false);
+	const [visitedMentions, setVisitedMentions] = useState<ReadonlySet<string>>(() => new Set());
 	const scrollContainerRef = useRef<HTMLDivElement>(null);
 	const messageRefs = useRef<Record<string, HTMLElement | null>>({});
 	const lastMessage = messages.at(-1);
@@ -60,13 +97,39 @@ export function useConversationScroll({
 	const latestKnownMessageTimeRef = useRef<number | null>(null);
 	const followLatestRef = useRef(true);
 	const lastScrollPositionRef = useRef({ top: 0, height: 0 });
+	const messagesRef = useRef(messages);
+	messagesRef.current = messages;
 
-	const scrollToBottom = useCallback((smooth = true) => {
+	// 记录上一次已观察到的服务端消息集合与切后台时的最后一条消息 ID
+	const knownMessageIDsRef = useRef<Set<string>>(new Set());
+	const initializedConvRef = useRef<string | null>(null);
+	const hiddenAnchorIDRef = useRef<string | null>(null);
+	const resumeGraceTimerRef = useRef<number | null>(null);
+	const wasSyncingRef = useRef(false);
+	const pendingOlderMentionRef = useRef(false);
+	const unreadBoundaryPagesRef = useRef(0);
+	const latestUnreadRef = useRef(unreadCount);
+	latestUnreadRef.current = unreadCount;
+	const initialUnreadRef = useRef(unreadCount);
+	const streamStatus = useChatStreamStore((state) => state.status);
+	const streamStatusRef = useRef(streamStatus);
+	streamStatusRef.current = streamStatus;
+
+	const scrollToBottom = useCallback((smooth = true, releaseUnreadBoundary = false) => {
 		const container = scrollContainerRef.current;
 		if (!container) {
 			return;
 		}
 		followLatestRef.current = true;
+		hiddenAnchorIDRef.current = null;
+		pendingOlderMentionRef.current = false;
+		setUnseenNewCount(0);
+		if (releaseUnreadBoundary) {
+			setAwaitingUnreadBoundary(false);
+		}
+		if (smooth) {
+			setUnreadDividerAfterID(null);
+		}
 		container.scrollTo({
 			top: Math.max(0, container.scrollHeight - container.clientHeight),
 			behavior:
@@ -87,6 +150,7 @@ export function useConversationScroll({
 		conversationID,
 	});
 
+	// 切换会话时重置所有锚点与未读分隔线状态
 	useLayoutEffect(() => {
 		if (!conversationID) {
 			return;
@@ -95,15 +159,223 @@ export function useConversationScroll({
 		lastScrollPositionRef.current = { top: 0, height: 0 };
 		setPendingFocusID(null);
 		setHighlightedID(null);
+		setUnreadDividerAfterID(null);
+		setUnseenNewCount(0);
+		setAwaitingUnreadBoundary(false);
+		setVisitedMentions(new Set());
 		prependScrollAnchorRef.current = null;
 		latestKnownMessageTimeRef.current = null;
+		knownMessageIDsRef.current = new Set();
+		initializedConvRef.current = null;
+		hiddenAnchorIDRef.current = null;
+		pendingOlderMentionRef.current = false;
+		unreadBoundaryPagesRef.current = 0;
+		initialUnreadRef.current = latestUnreadRef.current;
+		if (resumeGraceTimerRef.current !== null) {
+			window.clearTimeout(resumeGraceTimerRef.current);
+			resumeGraceTimerRef.current = null;
+		}
 	}, [conversationID]);
 
+	// 监听标签页切换：离开当前标签页时记住最后看到的消息 ID，切回前到达的新消息绝不自动滚到底部。
+	useEffect(() => {
+		const clearGrace = () => {
+			if (resumeGraceTimerRef.current !== null) {
+				window.clearTimeout(resumeGraceTimerRef.current);
+				resumeGraceTimerRef.current = null;
+			}
+		};
+		const onVisibilityChange = () => {
+			if (document.visibilityState !== "visible") {
+				clearGrace();
+				if (hiddenAnchorIDRef.current === null) {
+					const lastReal = [...messagesRef.current]
+						.reverse()
+						.find((item) => !item.id.startsWith("local:"));
+					hiddenAnchorIDRef.current = lastReal?.id ?? "__start__";
+				}
+				return;
+			}
+			// 切回前台时保留短暂对账窗口，确保刚补拉回来的新消息仍然按离开前的位置锚定；
+			// 若同步/重连仍在进行，不提前清除锚点，交由同步完成后的沉降回调收尾。
+			clearGrace();
+			resumeGraceTimerRef.current = window.setTimeout(() => {
+				resumeGraceTimerRef.current = null;
+				const activeSync =
+					streamStatusRef.current === "connecting" ||
+					streamStatusRef.current === "reconnecting" ||
+					streamStatusRef.current === "syncing";
+				if (!activeSync && followLatestRef.current) {
+					hiddenAnchorIDRef.current = null;
+				}
+			}, RESUME_ANCHOR_GRACE_MS);
+		};
+		document.addEventListener("visibilitychange", onVisibilityChange);
+		return () => {
+			clearGrace();
+			document.removeEventListener("visibilitychange", onVisibilityChange);
+		};
+	}, []);
+
+	// 同步完成后稍作沉降，若期间未收到漏收新消息再结束后台锚定保护窗口
+	useEffect(() => {
+		if (
+			streamStatus === "connecting" ||
+			streamStatus === "syncing" ||
+			streamStatus === "reconnecting"
+		) {
+			wasSyncingRef.current = true;
+			return;
+		}
+		if (
+			wasSyncingRef.current &&
+			streamStatus === "open" &&
+			document.visibilityState === "visible"
+		) {
+			wasSyncingRef.current = false;
+			const timer = window.setTimeout(() => {
+				if (followLatestRef.current && unseenNewCount === 0) {
+					hiddenAnchorIDRef.current = null;
+				}
+			}, 150);
+			return () => window.clearTimeout(timer);
+		}
+	}, [streamStatus, unseenNewCount]);
+
+	// 检测会话首次加载的未读边界，以及运行期间新到达消息（尤其是后台标签页期间）
 	useLayoutEffect(() => {
-		if (lastMessage?.id && followLatestRef.current) {
+		if (!conversationID || messages.length === 0) {
+			return;
+		}
+		const realMessages = messages.filter((item) => !item.id.startsWith("local:"));
+		if (realMessages.length === 0) return;
+
+		if (initializedConvRef.current !== conversationID || awaitingUnreadBoundary) {
+			const firstInit = initializedConvRef.current !== conversationID;
+			initializedConvRef.current = conversationID;
+			if (firstInit) {
+				knownMessageIDsRef.current = new Set(realMessages.map((item) => item.id));
+			} else {
+				const known = knownMessageIDsRef.current;
+				const prevTailID = [...realMessages]
+					.reverse()
+					.find((item) => known.has(item.id))?.id;
+				const prevTailIndex = prevTailID
+					? realMessages.findIndex((item) => item.id === prevTailID)
+					: -1;
+				for (let i = prevTailIndex + 1; i < realMessages.length; i++) {
+					const item = realMessages[i];
+					if (
+						!known.has(item.id) &&
+						item.sender.id !== currentUserID &&
+						!item.is_deleted
+					) {
+						initialUnreadRef.current += 1;
+					}
+				}
+				for (const item of realMessages) {
+					known.add(item.id);
+				}
+			}
+			const initialUnread = initialUnreadRef.current;
+			if (initialUnread > 0) {
+				let remaining = initialUnread;
+				let firstUnreadIndex = realMessages.length;
+				for (let i = realMessages.length - 1; i >= 0 && remaining > 0; i--) {
+					const msg = realMessages[i];
+					if (msg.sender.id !== currentUserID && !msg.is_deleted) {
+						remaining--;
+						firstUnreadIndex = i;
+					}
+				}
+				// 未读总数超出当前已加载分页且还有更早历史：挂起已读水位并自动翻页找到真实首条未读；
+				// 达到自动翻页上限时停止继续拉页，但保持已读水位挂起直到用户主动滚到底部。
+				if (remaining > 0 && hasNextPage) {
+					followLatestRef.current = false;
+					setUnseenNewCount(initialUnread);
+					setUnreadDividerAfterID("__start__");
+					setAwaitingUnreadBoundary(true);
+					return;
+				}
+				setAwaitingUnreadBoundary(false);
+				if (firstUnreadIndex < realMessages.length) {
+					const dividerAfter =
+						firstUnreadIndex > 0 ? realMessages[firstUnreadIndex - 1].id : "__start__";
+					setUnreadDividerAfterID(dividerAfter);
+					// 进入时积压较多未读（>3 条）定位到第一条未读，不跳过未读直接滚到底部
+					if (initialUnread > 3) {
+						followLatestRef.current = false;
+						setUnseenNewCount(initialUnread);
+						setPendingFocusID(realMessages[firstUnreadIndex].id);
+						return;
+					}
+				}
+			} else {
+				setAwaitingUnreadBoundary(false);
+			}
+			if (firstInit && followLatestRef.current) {
+				scrollToBottom(false);
+			}
+			return;
+		}
+
+		// 找出比上一帧新到达的底部消息（排除顶部翻页加载的历史消息）
+		const known = knownMessageIDsRef.current;
+		const previousTailID = [...realMessages].reverse().find((item) => known.has(item.id))?.id;
+		const prevTailIndex = previousTailID
+			? realMessages.findIndex((item) => item.id === previousTailID)
+			: -1;
+		const newlyArrivedFromOthers: ChatMessage[] = [];
+		for (let i = prevTailIndex + 1; i < realMessages.length; i++) {
+			const item = realMessages[i];
+			if (!known.has(item.id) && item.sender.id !== currentUserID && !item.is_deleted) {
+				newlyArrivedFromOthers.push(item);
+			}
+		}
+		for (const item of realMessages) {
+			known.add(item.id);
+		}
+
+		const isHiddenOrResuming =
+			document.visibilityState !== "visible" || hiddenAnchorIDRef.current !== null;
+
+		if (newlyArrivedFromOthers.length > 0 && (isHiddenOrResuming || !followLatestRef.current)) {
+			// 在后台标签页或向上浏览时收到他人新消息：禁止自动滚到底部，保留当前阅读位置并插入未读分隔线
+			followLatestRef.current = false;
+			setUnseenNewCount((count) => count + newlyArrivedFromOthers.length);
+			setUnreadDividerAfterID(
+				(prev) => prev ?? hiddenAnchorIDRef.current ?? previousTailID ?? "__start__",
+			);
+			return;
+		}
+
+		if (lastMessage?.id && followLatestRef.current && document.visibilityState === "visible") {
 			scrollToBottom(false);
 		}
-	}, [lastMessage, scrollToBottom]);
+	}, [
+		awaitingUnreadBoundary,
+		conversationID,
+		currentUserID,
+		hasNextPage,
+		lastMessage?.id,
+		messages,
+		scrollToBottom,
+	]);
+
+	// 当未读边界在更早分页时持续向前回拉，直至定位到首条未读、达到自动拉页上限或无更早历史。
+	useEffect(() => {
+		if (!awaitingUnreadBoundary) return;
+		if (hasNextPage && !isFetchingNextPage) {
+			if (unreadBoundaryPagesRef.current < MAX_UNREAD_BOUNDARY_PAGES) {
+				unreadBoundaryPagesRef.current += 1;
+				void fetchNextPage();
+			}
+			return;
+		}
+		if (!hasNextPage && !isFetchingNextPage) {
+			setAwaitingUnreadBoundary(false);
+		}
+	}, [awaitingUnreadBoundary, fetchNextPage, hasNextPage, isFetchingNextPage]);
 
 	useEffect(() => {
 		if (lastMessage?.id && lastMessage.sender.id === currentUserID) {
@@ -115,7 +387,7 @@ export function useConversationScroll({
 		conversationID,
 		messages,
 		unreadCount,
-		active,
+		active: active && !awaitingUnreadBoundary,
 		showDetails,
 		scrollContainerRef,
 		messageRefs,
@@ -132,7 +404,7 @@ export function useConversationScroll({
 				const offset =
 					target.getBoundingClientRect().top - container.getBoundingClientRect().top;
 				container.scrollTo({
-					top: container.scrollTop + offset - 24,
+					top: Math.max(0, container.scrollTop + offset - 24),
 					behavior:
 						container.closest('[data-motion="reduce"]') ||
 						window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -169,8 +441,15 @@ export function useConversationScroll({
 		}
 		const { scrollTop, scrollHeight, clientHeight } = container;
 		const distance = scrollHeight - scrollTop - clientHeight;
-		if (distance <= 24) {
+		if (distance <= 24 && document.visibilityState === "visible") {
+			const scrolledDownToBottom = scrollTop > lastScrollPositionRef.current.top + 2;
 			followLatestRef.current = true;
+			hiddenAnchorIDRef.current = null;
+			setUnseenNewCount(0);
+			if (scrolledDownToBottom) {
+				setAwaitingUnreadBoundary(false);
+				setUnreadDividerAfterID(null);
+			}
 		} else if (
 			scrollHeight === lastScrollPositionRef.current.height &&
 			scrollTop < lastScrollPositionRef.current.top - 2
@@ -180,6 +459,7 @@ export function useConversationScroll({
 		lastScrollPositionRef.current = { top: scrollTop, height: scrollHeight };
 		setShowScrollBottom(distance > 150);
 	}, []);
+
 	const pauseFollow = useCallback(() => {
 		followLatestRef.current = false;
 	}, []);
@@ -236,6 +516,108 @@ export function useConversationScroll({
 		}
 	}, [messages]);
 
+	// 计算未读区间内提及自己的消息 ID（按时间正序）
+	const unseenMentionIDs = useMemo(() => {
+		if (!unreadDividerAfterID && unreadMentionCount <= 0 && unseenNewCount <= 0) {
+			return [];
+		}
+		let startIndex = 0;
+		if (unreadDividerAfterID && unreadDividerAfterID !== "__start__") {
+			const idx = messages.findIndex((item) => item.id === unreadDividerAfterID);
+			startIndex = idx >= 0 ? idx + 1 : 0;
+		} else if (!unreadDividerAfterID && unreadMentionCount > 0) {
+			// 会话带有服务端未读提及但尚未生成本地分隔线时，从近期未读窗口中定位
+			startIndex = Math.max(0, messages.length - Math.max(unreadCount, unreadMentionCount));
+		}
+		const result: string[] = [];
+		for (let i = startIndex; i < messages.length; i++) {
+			const item = messages[i];
+			if (!visitedMentions.has(item.id) && messageMentionsUser(item, currentUserID)) {
+				result.push(item.id);
+			}
+		}
+		return result;
+	}, [
+		currentUserID,
+		messages,
+		unreadCount,
+		unreadDividerAfterID,
+		unreadMentionCount,
+		unseenNewCount,
+		visitedMentions,
+	]);
+
+	const unseenMentionCount =
+		unseenMentionIDs.length > 0
+			? unseenMentionIDs.length
+			: unreadMentionCount > 0 && hasNextPage
+				? unreadMentionCount
+				: 0;
+
+	// 当用户点击 @ 按钮去加载更早分页中的未读提及时，新分页回来后自动聚焦。
+	useEffect(() => {
+		if (!pendingOlderMentionRef.current) return;
+		if (unseenMentionIDs.length > 0) {
+			const targetID = unseenMentionIDs[0];
+			pendingOlderMentionRef.current = false;
+			followLatestRef.current = false;
+			setPendingFocusID(targetID);
+			setVisitedMentions((prev) => {
+				const next = new Set(prev);
+				next.add(targetID);
+				return next;
+			});
+			return;
+		}
+		if (hasNextPage && !isFetchingNextPage) {
+			void fetchNextPage();
+			return;
+		}
+		if (!hasNextPage && !isFetchingNextPage) {
+			pendingOlderMentionRef.current = false;
+		}
+	}, [fetchNextPage, hasNextPage, isFetchingNextPage, unseenMentionIDs]);
+
+	const jumpToNextMention = useCallback(() => {
+		const targetID = unseenMentionIDs[0];
+		if (!targetID) {
+			if (unreadMentionCount > 0 && hasNextPage && !isFetchingNextPage) {
+				followLatestRef.current = false;
+				pendingOlderMentionRef.current = true;
+				void fetchNextPage();
+			}
+			return;
+		}
+		followLatestRef.current = false;
+		setPendingFocusID(targetID);
+		setVisitedMentions((prev) => {
+			const next = new Set(prev);
+			next.add(targetID);
+			return next;
+		});
+	}, [fetchNextPage, hasNextPage, isFetchingNextPage, unreadMentionCount, unseenMentionIDs]);
+
+	const jumpToUnreadOrBottom = useCallback(() => {
+		if (unseenNewCount > 0 && unreadDividerAfterID) {
+			const dividerIdx =
+				unreadDividerAfterID === "__start__"
+					? -1
+					: messages.findIndex((item) => item.id === unreadDividerAfterID);
+			const firstUnread =
+				unreadDividerAfterID === "__start__"
+					? messages[0]
+					: dividerIdx >= 0
+						? messages[dividerIdx + 1]
+						: undefined;
+			if (firstUnread && unseenNewCount > 3) {
+				setPendingFocusID(firstUnread.id);
+				setUnseenNewCount(0);
+				return;
+			}
+		}
+		scrollToBottom(true, true);
+	}, [messages, scrollToBottom, unreadDividerAfterID, unseenNewCount]);
+
 	return {
 		scrollContainerRef,
 		messageRefs,
@@ -247,5 +629,11 @@ export function useConversationScroll({
 		handleScroll,
 		pauseFollow,
 		animateInIds,
+		unreadDividerAfterID,
+		unseenNewCount,
+		unseenMentionIDs,
+		unseenMentionCount,
+		jumpToNextMention,
+		jumpToUnreadOrBottom,
 	};
 }

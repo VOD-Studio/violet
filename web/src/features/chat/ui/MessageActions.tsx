@@ -9,7 +9,7 @@ import {
 	DropdownMenuTrigger,
 	iconProps,
 } from "@violet/ui";
-import { CheckCheck, Copy, Ellipsis, Pencil, Reply, Trash2 } from "lucide-react";
+import { CheckCheck, Copy, Ellipsis, Pencil, Reply, SmilePlus, Trash2 } from "lucide-react";
 import { type RefObject, useRef } from "react";
 import { toast } from "sonner";
 import type { ChatMessage } from "../model/types";
@@ -25,6 +25,8 @@ export interface MessageActionsProps {
 	disabled?: boolean;
 	onEdit?: () => void;
 	onReply?: () => void;
+	/** 打开该消息的表情回应选择器（供触屏长按菜单直达）。 */
+	onAddReaction?: () => void;
 	onDelete?: () => void;
 }
 
@@ -39,6 +41,7 @@ export function MessageActions({
 	disabled = false,
 	onEdit,
 	onReply,
+	onAddReaction,
 	onDelete,
 }: MessageActionsProps) {
 	const selectedAction = useRef<(() => void) | null>(null);
@@ -132,6 +135,16 @@ export function MessageActions({
 						回复消息
 					</DropdownMenuItem>
 				)}
+				{onAddReaction && (
+					<DropdownMenuItem
+						onSelect={() => {
+							selectedAction.current = onAddReaction;
+						}}
+					>
+						<SmilePlus {...iconProps(16)} />
+						添加回应
+					</DropdownMenuItem>
+				)}
 				{onEdit && (
 					<DropdownMenuItem
 						onSelect={() => {
@@ -150,7 +163,7 @@ export function MessageActions({
 				)}
 				{onDelete && (
 					<>
-						{(onReply || onEdit || message.type === "text") && (
+						{(onReply || onAddReaction || onEdit || message.type === "text") && (
 							<DropdownMenuSeparator />
 						)}
 						<DropdownMenuItem

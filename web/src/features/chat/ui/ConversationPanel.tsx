@@ -27,7 +27,6 @@ import { ConversationTimeline } from "./ConversationTimeline";
 import { MessageBubble } from "./MessageBubble";
 import { MessageComposer } from "./MessageComposer";
 import { RoomDetails } from "./RoomDetails";
-import { TypingIndicator } from "./TypingIndicator";
 
 export interface ConversationPanelProps {
 	/** 被外观编辑遮住时暂停已读推进。 */
@@ -58,6 +57,7 @@ export function ConversationPanel({
 		data: messagePages,
 		fetchNextPage,
 		hasNextPage,
+		isFetching: messagesFetching,
 		isFetchingNextPage,
 		isLoading: messagesLoading,
 		isError: messagesFailed,
@@ -177,6 +177,7 @@ export function ConversationPanel({
 		currentUserID,
 		messages,
 		unreadCount: conversation.unread_count,
+		unreadMentionCount: conversation.unread_mention_count,
 		active,
 		showDetails,
 		hasNextPage,
@@ -270,6 +271,7 @@ export function ConversationPanel({
 					showDetails={showDetails}
 					onToggleDetails={onToggleDetails}
 					searchOpen={searchOpen}
+					syncing={messagesFetching && !isFetchingNextPage}
 					onToggleSearch={() => setSearchOpen((open) => !open)}
 					searchContent={
 						<ConversationMessageSearch
@@ -304,12 +306,12 @@ export function ConversationPanel({
 							<ConversationTimeline
 								messages={messages}
 								currentUserID={currentUserID}
+								unreadDividerAfterID={scroll.unreadDividerAfterID}
 								renderMessage={(message, head, last) => (
 									<MessageBubble {...bubbleProps(message, head, last)} />
 								)}
 							/>
 						</ConversationMessageViewport>
-						<TypingIndicator conversationID={conversation.id} members={members} />
 						{conversation.federation?.read_only ? (
 							<p
 								role="status"

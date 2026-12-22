@@ -6,6 +6,7 @@ import { useHasPermission } from "@features/auth/hooks/usePermissions";
 import { useChatUnreadCount } from "@features/chat/api/queries";
 import { useChatUnreadTitle } from "@features/chat/hooks/use-chat-unread-title";
 import { useChatStream } from "@features/chat/hooks/useChatStream";
+import { useChatAlertStore } from "@features/chat/model/chat-alert-store";
 import type { NotificationPanelData } from "@features/notifications/hooks/use-notification-panel";
 import { ThemePanel, useThemeSwitcher } from "@features/theme-switcher";
 import { CustomThemeDialog } from "@features/theme-switcher/ui/CustomThemeDialog";
@@ -63,7 +64,14 @@ const HeaderActions = ({ user }: HeaderActionsProps) => {
 	const { preset, custom } = useThemeSwitcher();
 	const { data: chatUnread } = useChatUnreadCount(Boolean(user));
 	const unreadChatCount = chatUnread?.unread_count ?? 0;
-	useChatUnreadTitle(user ? unreadChatCount : 0);
+	const storeUnreadMention = useChatAlertStore((state) => state.hasUnreadMention);
+	const hasUnreadMention = (chatUnread?.unread_mention_count ?? 0) > 0 || storeUnreadMention;
+	useEffect(() => {
+		if (!user || unreadChatCount <= 0 || chatUnread?.unread_mention_count === 0) {
+			useChatAlertStore.getState().setHasUnreadMention(false);
+		}
+	}, [user, unreadChatCount, chatUnread?.unread_mention_count]);
+	useChatUnreadTitle(user ? unreadChatCount : 0, user ? hasUnreadMention : false);
 	useChatStream();
 	useEffect(() => {
 		if (user) return;

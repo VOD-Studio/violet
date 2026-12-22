@@ -104,6 +104,7 @@ func (h *Handler) serveFederatedMedia(w http.ResponseWriter, r *http.Request) {
 		response.RespondError(w, r, err)
 		return
 	}
+	// 每次读取均校验房间成员身份，保持 private, no-store 防止退群/删消息后浏览器继续展示私密媒体。
 	h.proxyFederatedMedia(w, r, item.MediaID, "private, no-store", true)
 }
 

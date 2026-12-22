@@ -1,6 +1,6 @@
 import { Button, Empty, ScrollArea, Spinner } from "@violet/ui";
 import { cn } from "cn";
-import { ArrowDown } from "lucide-react";
+import { ArrowDown, AtSign } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 import type { ConversationScrollState } from "../hooks/useConversationScroll";
 import { MessageEmpty, MessageSkeleton } from "./chat-states";
@@ -116,18 +116,50 @@ export function ConversationMessageViewport({
 					)}
 				</div>
 			</ScrollArea>
-			{scroll.showScrollBottom && (
-				<div className="pointer-events-none absolute bottom-24 right-4 z-10">
-					<Button
-						aria-label="回到底部"
-						className="pointer-events-auto border border-border bg-card shadow-soft"
-						onClick={() => scroll.scrollToBottom(true)}
-						iconOnly
-						size="sm"
-						variant="outline"
-					>
-						<ArrowDown className="size-4" />
-					</Button>
+			{(scroll.unseenMentionCount > 0 ||
+				scroll.showScrollBottom ||
+				scroll.unseenNewCount > 0) && (
+				<div className="pointer-events-none absolute bottom-24 right-4 z-10 flex flex-col items-end gap-2">
+					{scroll.unseenMentionCount > 0 && (
+						<Button
+							aria-label={`跳转到提及我的消息（${scroll.unseenMentionCount} 条）`}
+							className="pointer-events-auto gap-1 rounded-full border border-primary/30 bg-card px-2.5 text-primary shadow-soft hover:bg-accent"
+							onClick={scroll.jumpToNextMention}
+							size="sm"
+							variant="outline"
+						>
+							<AtSign className="size-3.5" />
+							<span className="text-xs font-semibold tabular-nums">
+								{scroll.unseenMentionCount > 99 ? "99+" : scroll.unseenMentionCount}
+							</span>
+						</Button>
+					)}
+					{scroll.unseenNewCount > 0 ? (
+						<Button
+							aria-label={`${scroll.unseenNewCount} 条新消息，点击查看`}
+							className="pointer-events-auto gap-1.5 rounded-full px-3 shadow-soft"
+							onClick={scroll.jumpToUnreadOrBottom}
+							size="sm"
+							variant="primary"
+						>
+							<span className="text-xs font-medium tabular-nums">
+								{scroll.unseenNewCount > 99 ? "99+" : scroll.unseenNewCount}{" "}
+								条新消息
+							</span>
+							<ArrowDown className="size-3.5" />
+						</Button>
+					) : scroll.showScrollBottom ? (
+						<Button
+							aria-label="回到底部"
+							className="pointer-events-auto border border-border bg-card shadow-soft"
+							onClick={() => scroll.scrollToBottom(true, true)}
+							iconOnly
+							size="sm"
+							variant="outline"
+						>
+							<ArrowDown className="size-4" />
+						</Button>
+					) : null}
 				</div>
 			)}
 		</>

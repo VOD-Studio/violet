@@ -28,7 +28,7 @@ const FALLBACK_COLORS = [
 	"bg-[#faa774]", // 橙
 ] as const;
 
-function fallbackColorClass(name: string): string {
+export function avatarFallbackColorClass(name: string): string {
 	let hash = 0;
 	for (let i = 0; i < name.length; i++) {
 		hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
@@ -52,7 +52,7 @@ export function ChatAvatar({ user, className, linked = true }: ChatAvatarProps) 
 			aria-hidden="true"
 			className={cn(
 				"flex items-center justify-center rounded-full font-semibold text-white select-none",
-				fallbackColorClass(user.username || user.id),
+				avatarFallbackColorClass(user.username || user.id),
 				className,
 			)}
 		>

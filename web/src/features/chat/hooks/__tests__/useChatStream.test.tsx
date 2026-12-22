@@ -1,3 +1,4 @@
+import { authKeys } from "@features/auth/api/keys";
 import { useSessionStore } from "@shared/api/session";
 import type { PagedResponse } from "@shared/api/types";
 import {
@@ -364,4 +365,332 @@ it("刚发生的新消息记入轻提示候选；重连补发的旧消息不记"
 		senderID: "bot",
 	});
 	useChatAlertStore.getState().clear();
+});
+
+it("message.created 附带消息快照时零延迟直插缓存、更新未读与提及数，不触发整页失效", () => {
+	const listeners = new Map<string, (event: MessageEvent) => void>();
+	vi.stubGlobal(
+		"EventSource",
+		class {
+			readyState = 1;
+			addEventListener(name: string, callback: (event: MessageEvent) => void) {
+				listeners.set(name, callback);
+			}
+			close() {}
+		},
+	);
+	useSessionStore.setState({ sessionActive: true });
+	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	client.setQueryData(authKeys.me(), { id: "u_me" });
+	const existingConv: ChatConversation = {
+		id: "c1",
+		kind: "room",
+		title: "永无止境",
+		owner: message.sender,
+		last_message: message,
+		unread_count: 1,
+		unread_mention_count: 0,
+		created_at: message.created_at,
+		updated_at: message.created_at,
+	};
+	client.setQueryData(chatKeys.messages("c1"), cacheWith("旧消息"));
+	client.setQueryData(chatKeys.conversations(), {
+		data: [existingConv],
+		pagination: { limit: 20 },
+	});
+	client.setQueryData(chatKeys.unreadCount(), { unread_count: 1 });
+
+	const invalidate = vi.spyOn(client, "invalidateQueries");
+	const wrapper = ({ children }: { children: ReactNode }) => (
+		<QueryClientProvider client={client}>{children}</QueryClientProvider>
+	);
+	renderHook(useChatStream, { wrapper });
+
+	const incoming: ChatMessage = {
+		...message,
+		id: "m_new",
+		content: "@(me:u_me) 实时直达",
+		created_at: "2026-12-22T12:30:00Z",
+	};
+	act(() => {
+		listeners.get("chat")?.(
+			new MessageEvent("chat", {
+				data: JSON.stringify({
+					id: "42",
+					type: "message.created",
+					occurred_at: new Date().toISOString(),
+					data: {
+						conversation_id: "c1",
+						message_id: "m_new",
+						sender_id: "bot",
+						mentions: ["u_me"],
+					},
+					message: incoming,
+				}),
+			}),
+		);
+	});
+
+	expect(invalidate).not.toHaveBeenCalled();
+	expect(client.getQueryData<MessagesCache>(chatKeys.messages("c1"))?.pages[0].data[0].id).toBe(
+		"m_new",
+	);
+	const list = client.getQueryData<PagedResponse<ChatConversation>>(chatKeys.conversations());
+	expect(list?.data[0].last_message?.id).toBe("m_new");
+	expect(list?.data[0].unread_count).toBe(2);
+	expect(list?.data[0].unread_mention_count).toBe(1);
+	expect(
+		client.getQueryData<{ unread_count: number; unread_mention_count?: number }>(
+			chatKeys.unreadCount(),
+		),
+	).toEqual({
+		unread_count: 2,
+		unread_mention_count: 1,
+	});
+	expect(useChatAlertStore.getState().hasUnreadMention).toBe(true);
+
+	// 乱序重放更早的旧消息不应回滚 last_message 或重复累加未读/提及数
+	const olderReplay: ChatMessage = {
+		...message,
+		id: "m_older",
+		content: "@(me:u_me) 补发旧消息",
+		created_at: "2026-12-22T12:15:00Z",
+	};
+	act(() => {
+		listeners.get("chat")?.(
+			new MessageEvent("chat", {
+				data: JSON.stringify({
+					id: "43",
+					type: "message.created",
+					occurred_at: new Date().toISOString(),
+					data: {
+						conversation_id: "c1",
+						message_id: "m_older",
+						sender_id: "bot",
+						mentions: ["u_me"],
+					},
+					message: olderReplay,
+				}),
+			}),
+		);
+	});
+	const afterReplay = client.getQueryData<PagedResponse<ChatConversation>>(
+		chatKeys.conversations(),
+	);
+	expect(afterReplay?.data[0].last_message?.id).toBe("m_new");
+	expect(afterReplay?.data[0].unread_count).toBe(2);
+	expect(afterReplay?.data[0].unread_mention_count).toBe(1);
+	expect(
+		client.getQueryData<{ unread_count: number; unread_mention_count?: number }>(
+			chatKeys.unreadCount(),
+		),
+	).toEqual({
+		unread_count: 2,
+		unread_mention_count: 1,
+	});
+	// 乱序重放应按时间顺序插在 m_new 与 m1 之间，绝不冒充最新消息排到索引 0
+	const orderedIds = client
+		.getQueryData<MessagesCache>(chatKeys.messages("c1"))
+		?.pages[0].data.map((m) => m.id);
+	expect(orderedIds).toEqual(["m_new", "m_older", "m1"]);
+
+	// 即使消息页已通过预取提前写入了 m_prefetched，只要会话摘要仍停在更旧消息，也必须照常累加未读与 @ 数
+	const prefetched: ChatMessage = {
+		...message,
+		id: "m_prefetched",
+		content: "@(me:u_me) 预取先到的消息",
+		created_at: "2026-12-22T12:40:00Z",
+	};
+	client.setQueryData<MessagesCache>(chatKeys.messages("c1"), (current) =>
+		current
+			? {
+					...current,
+					pages: [
+						{ ...current.pages[0], data: [prefetched, ...current.pages[0].data] },
+						...current.pages.slice(1),
+					],
+				}
+			: current,
+	);
+	act(() => {
+		listeners.get("chat")?.(
+			new MessageEvent("chat", {
+				data: JSON.stringify({
+					id: "44",
+					type: "message.created",
+					occurred_at: new Date().toISOString(),
+					data: {
+						conversation_id: "c1",
+						message_id: "m_prefetched",
+						sender_id: "bot",
+						mentions: ["u_me"],
+					},
+					message: prefetched,
+				}),
+			}),
+		);
+	});
+	const afterPrefetched = client.getQueryData<PagedResponse<ChatConversation>>(
+		chatKeys.conversations(),
+	);
+	expect(afterPrefetched?.data[0].last_message?.id).toBe("m_prefetched");
+	expect(afterPrefetched?.data[0].unread_count).toBe(3);
+	expect(afterPrefetched?.data[0].unread_mention_count).toBe(2);
+	expect(
+		client.getQueryData<{ unread_count: number; unread_mention_count?: number }>(
+			chatKeys.unreadCount(),
+		),
+	).toEqual({
+		unread_count: 3,
+		unread_mention_count: 2,
+	});
+
+	// 同毫秒内 ID 更小的重放消息应判为旧消息（与仓储 created_at DESC, id DESC 一致），不回滚摘要也不重复加未读
+	const sameMsLowerID: ChatMessage = {
+		...prefetched,
+		id: "m_000_earlier_same_ms",
+		content: "同毫秒更早 ID",
+	};
+	act(() => {
+		listeners.get("chat")?.(
+			new MessageEvent("chat", {
+				data: JSON.stringify({
+					id: "45",
+					type: "message.created",
+					occurred_at: new Date().toISOString(),
+					data: {
+						conversation_id: "c1",
+						message_id: sameMsLowerID.id,
+						sender_id: "bot",
+					},
+					message: sameMsLowerID,
+				}),
+			}),
+		);
+	});
+	const afterSameMs = client.getQueryData<PagedResponse<ChatConversation>>(
+		chatKeys.conversations(),
+	);
+	expect(afterSameMs?.data[0].last_message?.id).toBe("m_prefetched");
+	expect(afterSameMs?.data[0].unread_count).toBe(3);
+
+	// 尚无消息页缓存（首屏查询在途）时应标记该会话消息查询失效，防止漏显示新消息
+	act(() => {
+		listeners.get("chat")?.(
+			new MessageEvent("chat", {
+				data: JSON.stringify({
+					id: "46",
+					type: "message.created",
+					occurred_at: new Date().toISOString(),
+					data: {
+						conversation_id: "c_uncached",
+						message_id: "m_u1",
+						sender_id: "bot",
+					},
+					message: { ...message, id: "m_u1", conversation_id: "c_uncached" },
+				}),
+			}),
+		);
+	});
+	expect(invalidate).toHaveBeenCalledWith({ queryKey: chatKeys.messages("c_uncached") });
+	useChatAlertStore.getState().clear();
+	useChatAlertStore.getState().setHasUnreadMention(false);
+});
+
+it("在途回查期间到达 message.created 时触发失效重拉，防止旧快照覆盖实时缓存", async () => {
+	const listeners = new Map<string, (event: MessageEvent) => void>();
+	vi.stubGlobal(
+		"EventSource",
+		class {
+			readyState = 1;
+			addEventListener(name: string, callback: (event: MessageEvent) => void) {
+				listeners.set(name, callback);
+			}
+			close() {}
+		},
+	);
+	useSessionStore.setState({ sessionActive: true });
+	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	const key = chatKeys.messages("c1");
+	client.setQueryData(key, cacheWith("旧消息"));
+
+	let aborted = false;
+	const pending = client.fetchQuery({
+		queryKey: key,
+		queryFn: ({ signal }) =>
+			new Promise<MessagesCache>((_resolve, reject) => {
+				signal.addEventListener("abort", () => {
+					aborted = true;
+					reject(new Error("aborted"));
+				});
+			}),
+	});
+	const invalidate = vi.spyOn(client, "invalidateQueries");
+	const wrapper = ({ children }: { children: ReactNode }) => (
+		<QueryClientProvider client={client}>{children}</QueryClientProvider>
+	);
+	renderHook(useChatStream, { wrapper });
+
+	const incoming: ChatMessage = {
+		...message,
+		id: "m_live_during_fetch",
+		content: "在途回查期间到达",
+		created_at: "2026-12-22T12:50:00Z",
+	};
+	act(() => {
+		listeners.get("chat")?.(
+			new MessageEvent("chat", {
+				data: JSON.stringify({
+					id: "50",
+					type: "message.created",
+					occurred_at: new Date().toISOString(),
+					data: { conversation_id: "c1", message_id: incoming.id, sender_id: "bot" },
+					message: incoming,
+				}),
+			}),
+		);
+	});
+
+	expect(invalidate).toHaveBeenCalledWith({ queryKey: key });
+	await waitFor(() => expect(aborted).toBe(true));
+	await pending.catch(() => {});
+});
+
+it("message.updated 新增或移除 @ 提及时刷新会话摘要以同步未读提及计数", async () => {
+	const { client, wrapper, emit } = setupStream();
+	client.setQueryData(authKeys.me(), { id: "u_me" });
+	client.setQueryData(chatKeys.messages("c1"), cacheWith("普通消息"));
+	const invalidate = vi.spyOn(client, "invalidateQueries");
+	renderHook(useChatStream, { wrapper });
+
+	act(() =>
+		emit("10", {
+			conversation_id: "c1",
+			message_id: "m1",
+			content: "@(me:u_me) 改完加上提及",
+			edited_at: "2026-12-22T12:31:00Z",
+		}),
+	);
+	await waitFor(() =>
+		expect(
+			client.getQueryData<MessagesCache>(chatKeys.messages("c1"))?.pages[0].data[0].content,
+		).toBe("@(me:u_me) 改完加上提及"),
+	);
+	expect(invalidate).toHaveBeenCalledWith({ queryKey: chatKeys.conversations() });
+	expect(invalidate).toHaveBeenCalledWith({ queryKey: chatKeys.conversation("c1") });
+
+	// 被编辑消息不在当前缓存页时也应刷新会话摘要，避免更早未读页增删 @ 提及后角标陈旧
+	invalidate.mockClear();
+	act(() =>
+		emit("11", {
+			conversation_id: "c1",
+			message_id: "m_older_page",
+			content: "@(me:u_me) 更早分页里的编辑",
+			edited_at: "2026-12-22T12:32:00Z",
+		}),
+	);
+	await waitFor(() =>
+		expect(invalidate).toHaveBeenCalledWith({ queryKey: chatKeys.conversations() }),
+	);
+	expect(invalidate).toHaveBeenCalledWith({ queryKey: chatKeys.conversation("c1") });
 });

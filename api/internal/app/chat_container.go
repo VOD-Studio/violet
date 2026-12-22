@@ -52,7 +52,8 @@ func NewChatContainer(db *gorm.DB, cfg *config.Config, customEmojiSvc *appcustom
 		pushSender = infrapush.NewSender(cfg.WebPush.VAPIDPublicKey, cfg.WebPush.VAPIDPrivateKey, cfg.WebPush.VAPIDSubject)
 	}
 	svc := appchat.NewService(repo, userRepo, fileRepo, manager, pushSender, cfg.WebPush.VAPIDPublicKey, nil, bus, reactionStore, tweetRepo, &chatCustomEmojiResolver{svc: customEmojiSvc}).
-		WithMediaRefs(mediaRefs)
+		WithMediaRefs(mediaRefs).
+		WithAsyncPush(true)
 	svc.WithMusicResolver(music)
 	appearanceStore := appearancegorm.NewChatAppearanceStore(db)
 
@@ -80,7 +81,9 @@ func NewChatContainer(db *gorm.DB, cfg *config.Config, customEmojiSvc *appcustom
 		federationAdapter = chathttp.FederationAdapter(federation, cfg.Kizuna.Secret, cfg.UploadDir, svc.PublishFederatedEvents, svc.PublishFederatedEphemeral)
 		chatHandler.WithFederation(federation, cfg.Kizuna.LocalURL, cfg.Kizuna.Secret, cfg.Kizuna.Domain)
 		svc.WithFederationRoom(federation.Room)
+		svc.WithFederationRoomsBatch(federation.RoomsByIDs)
 		svc.WithFederationMedia(federation.RemoteMedia)
+		svc.WithFederationMediaBatch(federation.RemoteMediaByMessages)
 		svc.WithFederationReactionMedia(federation.RemoteReactionMedia)
 		svc.WithFederationPoll(federation.Poll)
 	}
