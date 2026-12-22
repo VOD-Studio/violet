@@ -367,6 +367,15 @@ export const useChatStream = () => {
 								if (!found) {
 									if (hasMessage)
 										void queryClient.invalidateQueries({ queryKey });
+									// 已编辑消息不在当前已加载分页时无法在本地比对提及增删，回查会话摘要同步未读提及数。
+									if (typeof editedAt === "string") {
+										void queryClient.invalidateQueries({
+											queryKey: chatKeys.conversations(),
+										});
+										void queryClient.invalidateQueries({
+											queryKey: chatKeys.conversation(conversationID),
+										});
+									}
 									return;
 								}
 								const updateLastMessage = (

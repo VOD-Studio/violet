@@ -663,4 +663,19 @@ it("message.updated 新增或移除 @ 提及时刷新会话摘要以同步未读
 	);
 	expect(invalidate).toHaveBeenCalledWith({ queryKey: chatKeys.conversations() });
 	expect(invalidate).toHaveBeenCalledWith({ queryKey: chatKeys.conversation("c1") });
+
+	// 被编辑消息不在当前缓存页时也应刷新会话摘要，避免更早未读页增删 @ 提及后角标陈旧
+	invalidate.mockClear();
+	act(() =>
+		emit("11", {
+			conversation_id: "c1",
+			message_id: "m_older_page",
+			content: "@(me:u_me) 更早分页里的编辑",
+			edited_at: "2026-12-22T12:32:00Z",
+		}),
+	);
+	await waitFor(() =>
+		expect(invalidate).toHaveBeenCalledWith({ queryKey: chatKeys.conversations() }),
+	);
+	expect(invalidate).toHaveBeenCalledWith({ queryKey: chatKeys.conversation("c1") });
 });
