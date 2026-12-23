@@ -23,13 +23,6 @@ none     POST   /admin/api-tokens/{id}/token  # 凭据
 read     GET    /admin/chat-badges/grants
 confirm  POST   /admin/chat-badges/grants
 danger   DELETE /admin/chat-badges/grants/{userId}/{badgeId}
-read     GET    /admin/chat-bots
-none     POST   /admin/chat-bots  # 凭据
-confirm  PATCH  /admin/chat-bots/{botId}
-danger   DELETE /admin/chat-bots/{botId}
-read     GET    /admin/chat-bots/{botId}/commands
-none     POST   /admin/chat-bots/{botId}/regenerate-token  # 凭据
-none     POST   /admin/chat-bots/{botId}/token  # 凭据
 read     GET    /admin/chat-channels
 read     GET    /admin/chat-channels/bots
 confirm  POST   /admin/chat-channels
@@ -300,20 +293,6 @@ read     GET    /chat/appearance
 write    PUT    /chat/appearance
 read     GET    /chat/appearances
 read     GET    /chat/badges
-none     POST   /chat/bot/avatar  # 其他凭据
-none     PUT    /chat/bot/commands  # 其他凭据
-none     GET    /chat/bot/conversations  # 其他凭据
-none     GET    /chat/bot/conversations/{conversationId}  # 其他凭据
-none     GET    /chat/bot/conversations/{conversationId}/messages  # 其他凭据
-none     POST   /chat/bot/conversations/{conversationId}/messages  # 其他凭据
-none     PATCH  /chat/bot/conversations/{conversationId}/messages/{messageId}  # 其他凭据
-none     POST   /chat/bot/conversations/{conversationId}/typing  # 其他凭据
-none     GET    /chat/bot/emojis  # 其他凭据
-none     POST   /chat/bot/emojis/{customEmojiId}/favorite  # 其他凭据
-none     DELETE /chat/bot/emojis/{customEmojiId}/favorite  # 其他凭据
-none     GET    /chat/bot/events  # 其他凭据
-none     POST   /chat/bot/media  # 其他凭据
-none     GET    /chat/bot/profile  # 其他凭据
 read     GET    /chat/channels
 read     GET    /chat/channels/{channelId}
 confirm  POST   /chat/channels/{channelId}/join
@@ -323,7 +302,6 @@ confirm  GET    /chat/conversations
 confirm  POST   /chat/conversations
 confirm  GET    /chat/conversations/{conversationId}
 confirm  PATCH  /chat/conversations/{conversationId}
-read     GET    /chat/conversations/{conversationId}/bot-commands
 confirm  POST   /chat/conversations/{conversationId}/federation
 danger   DELETE /chat/conversations/{conversationId}/federation
 confirm  POST   /chat/conversations/{conversationId}/federation/actions
@@ -484,13 +462,6 @@ confirm  PATCH  /tags/{id}
 danger   DELETE /tags/{id}
 public   GET    /tweets
 confirm  POST   /tweets
-none     POST   /tweets/bot  # 其他凭据
-none     POST   /tweets/bot/media  # 其他凭据
-none     DELETE /tweets/bot/{tweetId}  # 其他凭据
-none     POST   /tweets/bot/{tweetId}/comments  # 其他凭据
-none     DELETE /tweets/bot/{tweetId}/comments/{commentId}  # 其他凭据
-none     POST   /tweets/bot/{tweetId}/like  # 其他凭据
-none     DELETE /tweets/bot/{tweetId}/like  # 其他凭据
 read     POST   /tweets/external/preview
 read     GET    /tweets/external/resolve
 danger   DELETE /tweets/external/{externalId}

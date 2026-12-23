@@ -367,22 +367,6 @@ func NewAdminRouter(d *Deps) chi.Router {
 	registerAdminPersonaRoutes(r, d.Persona, perm)
 	registerAdminResumeRoutes(r, d.Resume, perm)
 
-	// 聊天 Bot 凭证管理：注册、改名换像、启停、重置 token 与吊销。
-	// 与 chat:manage（消息处置）分码：能删违规消息的人未必要能给外部程序发凭据。
-	r.Route("/chat-bots", func(r chi.Router) {
-		r.Use(middleware.RequirePermission(perm, permission.ChatBotManage.String()))
-		r.Get("/", d.ChatBotAdmin.List)
-		r.Post("/", d.ChatBotAdmin.Create)
-		r.Patch("/{botId}", d.ChatBotAdmin.Update)
-		r.Delete("/{botId}", d.ChatBotAdmin.Delete)
-		r.Post("/{botId}/regenerate-token", d.ChatBotAdmin.RegenerateToken)
-		// 回显明文凭据：只走 POST，URL 不落日志；每次查看都进操作日志。
-		r.Post("/{botId}/token", d.ChatBotAdmin.RevealToken)
-		if d.Chat != nil {
-			r.Get("/{botId}/commands", d.Chat.AdminBotCommands)
-		}
-	})
-
 	if d.Chat != nil {
 		// 公开频道：创建、改名、简介、在场 Bot 与归档。
 		r.Route("/chat-channels", func(r chi.Router) {

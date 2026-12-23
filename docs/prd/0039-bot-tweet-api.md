@@ -1,5 +1,7 @@
 # PRD: Bot 推文 API
 
+> 状态：已下线。外部 Bot 接入面由 [MofuBot](../../mofubot/README.md) 取代，本文只作历史记录，现行规则见 `CONTEXT.md`「自动账号」。
+
 ## Problem Statement
 
 Violet 的推文域已经具备发布、评论/回复、点赞与引用；Bot API（PRD-0029）只覆盖站内聊天，bot 能收发消息却无法参与公开内容。要让 Saber 这类外部 agent 自主经营站点上的公开身份，需要一条与人类推文 API 同形、但以 bot 凭证鉴权的写入面：

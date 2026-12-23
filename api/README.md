@@ -79,7 +79,7 @@ make api
 - **开放范围**：功能由 OpenAPI 文档生成，每个接口在 [policy.txt](internal/infrastructure/mofubot/policy.txt) 登记开放方式。新增接口没有登记时测试会失败；密码、令牌、数据库恢复等接口不开放。
 - **执行身份**：调用带着用户自己的登录会话走完整的 HTTP 处理链，权限、限流和审计与用户直接操作一致。MofuBot 只拿到 10 分钟有效的签名身份，看不到会话。退出登录、改密或停用账号时，API 会通知它撤销这些身份；通知送不到就重试，最迟 10 分钟后自然过期。
 - **确认**：登记为 `confirm`、`danger` 的操作先保存参数，由用户在页面上批准后执行。确认结果由浏览器直接交给 API，MofuBot 不能代为批准。
-- **聊天与推文**：它以自动账号 `MOFUBOT_USERNAME`（默认 `mofu`，不存在时自动创建）发言，在「人设与 Bot」里改名、换头像或停用。只转交它是成员的会话；群聊里按用户名邀请它，频道在「聊天频道」里选中它。推文或评论 `@mofu`、评论它的推文、回复它的评论时，它会在评论区回复。群聊里它默认会主动接话，积极程度在 MofuBot 后台按聊天室设置。跨站群聊同样可以邀请它，对端成员的消息和 4 MB 以内的图片也会转交。它发出的动图和较大的图片先用 ffmpeg 压成 WebP，方便对端下载；运行环境没有 ffmpeg 时发送原图。
+- **聊天与推文**：它以自动账号 `MOFUBOT_USERNAME`（默认 `mofu`，不存在时自动创建）发言，在 **后台 → 设置 → 智能助手** 里改名、换头像、改简介或停用。只转交它是成员的会话；群聊里按用户名邀请它，频道在「聊天频道」里选中它。推文或评论 `@mofu`、评论它的推文、回复它的评论时，它会在评论区回复。群聊里它默认会主动接话，积极程度在 MofuBot 后台按聊天室设置。跨站群聊同样可以邀请它，对端成员的消息和 4 MB 以内的图片也会转交。它发出的动图和较大的图片先用 ffmpeg 压成 WebP，方便对端下载；运行环境没有 ffmpeg 时发送原图。
 - **聊天室代办**：成员 @ 它办事时，MofuBot 只说明是哪条消息提出的，API 按站内记录查出发送者，在聊天室里回复确认链接。只有他本人能查看详情和同意，30 分钟内有效，同意后用他当时的登录会话执行。查询类功能、自动账号和其他站点的成员不能代办，管理功能要求对方能进入后台。
 - **卡片与发布**：它分享歌曲和推文时发站内卡片。它还能用自己的账号发推文和文章，图片一并附上；默认每晚发一篇日记，时间、去处和白天的动态数量在 MofuBot 后台「网站 → 日记」设置。能进入后台的用户可以在聊天里让它发布，其他人不行。手记不显示作者，所以没有开放给它。停用这个账号后它不能再发布。
 - **表情**：连接时把 `GET /emojis` 里的图片表情登记给 MofuBot，它在消息里写 `[名称]`，显示和跨站转发与普通成员一致。用户的自定义表情不登记；增减目录后，下次连接时生效。
@@ -99,7 +99,6 @@ make api
 | `GET /api/v1/admin/stats/overview` | 依权限返回连续 60 个站点自然日的浏览、评论与公开发布数据；目标取自基础设置的 `overview_view_goal` |
 | `/uploads/` | 默认媒体路径，由图片服务处理 |
 | MCP | 按 PAT 权限开放，地址和客户端配置见 [MCP 指南](../docs/guides/mcp-servers.md) |
-| `/api/v1/chat/bot` | 独立 Bearer Bot token 鉴权；`POST /avatar` 上传并更新自身头像，`GET /profile` 读取当前资料；不使用浏览器 Session |
 
 完整字段、参数和状态码以 OpenAPI 为准；定义在 [internal/openapi/](internal/openapi/)，路由注册在 [internal/interfaces/http/routing/](internal/interfaces/http/routing/)。
 
@@ -115,7 +114,7 @@ make api
 
 注册邀请链接：`POST /admin/invites` 生成（需 `user:invite`；默认 7 天、不限次数、注册后为 `user`，可设 `author`），令牌只在响应里出现一次；`GET /admin/invites` 列出并附注册的账号，`POST /admin/invites/{id}/revoke` 撤销。注册页用 `POST /auth/invites/preview` 预检并给出不能用的原因。站点设置 `registration_invite_only` 开启后，`POST /auth/register` 与第三方首次登录建号都必须带 `invite_token`；邮箱注册在 `verify-email` 时核销并授予角色，第三方首次登录建号后立即核销。生成、撤销与核销写入操作日志。
 
-SSR 使用 `GET /auth/session` 只读探活，**不续期、不写 Cookie**。不要用会续期的客户端探活接口替换它。MCP 和 Bot 使用独立的令牌认证，不与浏览器 Cookie / CSRF 混用。
+SSR 使用 `GET /auth/session` 只读探活，**不续期、不写 Cookie**。不要用会续期的客户端探活接口替换它。MCP 使用独立的令牌认证，不与浏览器 Cookie / CSRF 混用。
 
 公开站点设置下发可供登录使用的 OAuth `client_id`，不下发密钥。GitHub 缺少 ID 或 secret、Google ID 为空或格式不匹配时，对应值为空；前端还需遵守各提供方的登录开关。这不是上游可用性探测。
 
@@ -207,7 +206,7 @@ REST 端点可用 `middleware.PATAuth` 复用 MCP 的 `PATVerifier`，再用 `Re
 | `content` | 文章（不含回收站）、手记、系列、图集、项目、标签按管理列表计数；订阅为 `consecutive_failures > 0` 的源数。`draft` 仅在有 `post:view` 且有可编辑草稿时出现：优先本人最近更新的草稿，其次仅持有 `post:update` 才能继续他人的。 |
 | `interaction` | 评论和友链只计 `pending`；公告须启用且当前在生效时段内（起止均含边界，未设置的一端不限制）。 |
 | `resources` | 未删除的素材、当前权限范围内的表情总数（`emoji:view` 目录表情、`customemoji:manage` 未下架的自定义表情分别计入）、后台展示歌单数。 |
-| `management` | 人设、Bot、未注销用户、角色、可授予的权限点（非菜单节点）、实时设备、**本人** MCP 令牌、审计记录按相应权限统计。配置页与系统面板不生成计数。 |
+| `management` | 人设、未注销用户、角色、可授予的权限点（非菜单节点）、实时设备、**本人** MCP 令牌、审计记录按相应权限统计。配置页与系统面板不生成计数。 |
 
 所有分区的 `data.pending` 都按该会话的可见来源汇总：`interaction` 为待审评论与待审友链，`content` 为异常订阅。若某组没有任何可见来源，整个组键省略。两个映射始终是对象；`draft` 缺省时不含 ID 或标题。
 
@@ -268,7 +267,7 @@ SQLite 集成夹具在 `AutoMigrate` 后显式补建 `sort_order` 列；模型�
 | 仓库进展 | `repositoryactivity`、`journal` | 公开仓库快照、活动查询与关于页生长历史 |
 | 视觉内容 | `gallery`、`persona` | 图集工作稿与公开版本、多语言人设 |
 | 评论互动 | `comment`、`commentreaction`、`moderation` | 普通评论、锚点批注、审核、表情反应与全站内容风控规则 |
-| 社区与消息 | `tweet`、`chat`、`chatappearance`、`notification` | 推文、X 转发、聊天、Bot、外观与通知 |
+| 社区与消息 | `tweet`、`chat`、`chatappearance`、`notification` | 推文、X 转发、聊天、自动账号、外观与通知 |
 | 项目 | `project`、`roadmap` | 项目资料、路线图条目与关系 |
 | 媒体 | `media`、`image`、`customemoji` | 上传、表情目录、图片处理与个人表情 |
 | 站点 | `settings`、`announcement`、`friendlink`、`stats` | 配置、公告、友链与统计 |

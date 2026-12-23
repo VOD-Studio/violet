@@ -1,6 +1,6 @@
 # PRD：聊天框中的 Saber 斜杠命令
 
-状态：实施中。本 PRD 描述 Violet 的命令目录、群聊寻址与聊天框交互；Saber 命令定义和执行的对应方案见其仓库 `docs/unified-chat-commands-plan.md`。跨仓库请求字段、命令语法和部署顺序须同步维护。
+> 状态：已下线。外部 Bot 接入面由 [MofuBot](../../mofubot/README.md) 取代，本文只作历史记录，现行规则见 `CONTEXT.md`「自动账号」。
 
 ## 用户要完成什么
 

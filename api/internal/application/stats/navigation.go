@@ -48,7 +48,7 @@ var panelCounters = map[stats.NavigationSection][]navigationCounter{
 		{stats.CustomEmojis, permission.CustomEmojiManage}, {stats.Music, permission.MusicView},
 	},
 	stats.Management: {
-		{stats.Personas, permission.PersonaView}, {stats.Bots, permission.ChatBotManage}, {stats.Users, permission.UserView},
+		{stats.Personas, permission.PersonaView}, {stats.Users, permission.UserView},
 		{stats.Roles, permission.RoleView}, {stats.Permissions, permission.RoleView}, {stats.Presence, permission.PresenceView},
 		{stats.Tokens, permission.MCPManageTokens}, {stats.Logs, permission.LogView},
 	},

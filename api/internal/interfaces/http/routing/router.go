@@ -133,9 +133,6 @@ func RegisterRoutes(r chi.Router, d *Deps) {
 	// MCP 端点（顶层挂载，绕过 v1 CSRF/SessionAuth；PAT 鉴权在 handler 内）
 	registerMCPRoutes(r, d)
 
-	// Bot API（同样顶层挂载绕开 CSRF；鉴权走 Bearer bot token，见 registerBotRoutes）
-	registerBotRoutes(r, d)
-	registerTweetBotRoutes(r, d)
 	registerOMPUsageIngestRoute(r, d)
 
 	// 图片服务（动态 resize/转码 + 二级缓存 + ETag/304）
@@ -544,7 +541,6 @@ func registerChatRoutes(v1 chi.Router, d *Deps) {
 		r.With(d.SessionAuth).Get("/conversations", h.ListConversations)
 		r.With(d.SessionAuth).Post("/conversations", h.CreateConversation)
 		r.With(d.SessionAuth).Get("/conversations/{conversationId}", h.GetConversation)
-		r.With(d.SessionAuth).Get("/conversations/{conversationId}/bot-commands", h.ListBotCommands)
 		r.With(d.SessionAuth).Patch("/conversations/{conversationId}", h.RenameConversation)
 		r.With(d.SessionAuth).Get("/conversations/{conversationId}/members", h.ListMembers)
 		r.With(d.SessionAuth).Post("/conversations/{conversationId}/members", h.InviteMember)

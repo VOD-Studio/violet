@@ -76,7 +76,7 @@ func (s *roomSite) CreateBot(_ context.Context, in appchat.CreateBotInput) (appc
 	user := newRoomUser(username, name, true)
 	s.users = append(s.users, user)
 	var err error
-	s.bot, _, err = domainchat.NewBot(shared.NewID(), user.GetID(), in.Name, nil, time.Now())
+	s.bot, err = domainchat.NewBot(shared.NewID(), user.GetID(), in.Name, nil, time.Now())
 	if err != nil {
 		return appchat.BotDTO{}, err
 	}

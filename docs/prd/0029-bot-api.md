@@ -1,5 +1,7 @@
 # PRD: 聊天 Bot API
 
+> 状态：已下线。外部 Bot 接入面由 [MofuBot](../../mofubot/README.md) 取代，本文只作历史记录，现行规则见 `CONTEXT.md`「自动账号」。
+
 ## Problem Statement
 
 Violet 有完整的站内聊天系统（会话、消息、SSE 实时推送、已读回执、输入状态），但只服务于人与人之间的交流。要接入 AI agent（如 Saber）作为聊天 bot，需要让外部 bot 以虚拟用户身份参与聊天——收消息、发消息、编辑消息、设置输入状态。

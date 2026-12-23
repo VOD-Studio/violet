@@ -607,7 +607,7 @@ func TestChatFederationBotImageOutbound(t *testing.T) {
 	owner, bot := preseedAuthor(t, db), preseedAuthor(t, db)
 	const domain = "site-a.example"
 	require.NoError(t, db.Exec("UPDATE users SET email = username || '@bot.violet.invalid' WHERE id = ?", bot.UUID()).Error)
-	require.NoError(t, db.Exec("INSERT INTO chat_bots (id, user_id, name, token_hash) VALUES (gen_random_uuid(), ?, 'Mofu', 'hash')", bot.UUID()).Error)
+	require.NoError(t, db.Exec("INSERT INTO chat_bots (id, user_id, name) VALUES (gen_random_uuid(), ?, 'Mofu')", bot.UUID()).Error)
 
 	rooms := NewChatRepository(db)
 	federation := NewChatFederationRepository(db, domain)

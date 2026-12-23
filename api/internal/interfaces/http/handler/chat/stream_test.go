@@ -38,14 +38,14 @@ func (r *streamChatRepo) FindEventsAfter(_ context.Context, _ domainshared.ID, a
 func newStreamTestServer(t *testing.T, repo *streamChatRepo) *chi.Mux {
 	t.Helper()
 	userID := domainshared.NewID()
-	bot, _, err := domainchat.NewBot(domainshared.NewID(), userID, "A", nil, time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
 	svc := appchat.NewService(repo, nil, nil, nil, nil, "", nil, nil, nil, nil, nil)
 	handler := NewStreamHandler(appchat.NewConnectionManager(zerolog.Nop()), svc)
 	router := chi.NewRouter()
-	router.Use(middleware.BotAuth(commandBotLookup{"token-a": bot}))
+	router.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), middleware.UserIDKey, userID.String())))
+		})
+	})
 	router.Get("/events", handler.Stream)
 	return router
 }
@@ -55,7 +55,6 @@ func newCancelledStreamRequest(lastEventID string) *http.Request {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	req := httptest.NewRequest(http.MethodGet, "/events", nil).WithContext(ctx)
-	req.Header.Set("Authorization", "Bearer token-a")
 	if lastEventID != "" {
 		req.Header.Set("Last-Event-ID", lastEventID)
 	}

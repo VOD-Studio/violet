@@ -95,7 +95,8 @@ func TestRoomOwnerSilencesAndRestoresBot(t *testing.T) {
 
 func TestMembersShowBotDescription(t *testing.T) {
 	svc, owner, _, bot, room := newSpeakingFixture(t)
-	account := newTestBotForUser(t, bot, "Rua", true)
+	account, err := domainchat.NewBot(domainshared.NewID(), bot, "Rua", nil, time.Now())
+	require.NoError(t, err)
 	require.NoError(t, account.SetDescription("陪你聊天", time.Now()))
 	svc.WithBotRepository(&fakeBotRepo{bots: map[domainshared.ID]*domainchat.Bot{account.ID(): account}})
 	members, err := svc.ListMembers(context.Background(), owner, room)
@@ -127,15 +128,4 @@ func TestSilencedBotCannotSendMessagesInThatConversation(t *testing.T) {
 	})
 	require.Error(t, err)
 	assert.Nil(t, repo.saved, "被禁言时消息不得落库")
-}
-
-func TestDispatcherSkipsSilencedBotMembers(t *testing.T) {
-	botUser := domainshared.NewID()
-	bot := newTestBotForUser(t, botUser, "Rua", true)
-	dispatcher, conversation := newDispatcher(t, domainchat.ConversationDirect, []dispatchMember{{userID: botUser, active: true}}, map[domainshared.ID]*domainchat.Bot{bot.ID(): bot})
-	assert.Len(t, dispatchedBotIDs(t, dispatcher, conversation, domainshared.NewID(), nil), 1)
-
-	repo := dispatcher.repo.(*notifierChatRepo)
-	repo.members[0].SetSilenced(true)
-	assert.Empty(t, dispatchedBotIDs(t, dispatcher, conversation, domainshared.NewID(), nil), "被禁言的角色不再收到该会话的事件")
 }

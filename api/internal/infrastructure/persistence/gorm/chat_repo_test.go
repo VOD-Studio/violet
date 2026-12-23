@@ -2,6 +2,7 @@ package gorm
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -55,32 +56,6 @@ func TestChatRepositoryUpdateMessageReplacesContentAndMedia(t *testing.T) {
 	require.Equal(t, "新说明", reloaded.Content())
 	require.Equal(t, []domainshared.ID{domainshared.IDFromUUID(mediaA), domainshared.IDFromUUID(mediaC)}, reloaded.MediaIDs())
 	require.NotNil(t, reloaded.EditedAt())
-}
-
-func TestChatRepositoryBotReplyRejectsStaleSnapshot(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "bot-reply.db")), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&model.ChatMessage{}, &model.ChatMessageMedia{}, &model.ChatEvent{}))
-	repo := NewChatRepository(db)
-	now := time.Now().UTC()
-	message, err := domainchat.NewPendingBotMessage(domainshared.NewID(), domainshared.NewID(), "reply-cas", now, nil)
-	require.NoError(t, err)
-	require.NoError(t, db.Create(messageToPO(message)).Error)
-	stale, err := repo.FindMessage(context.Background(), message.ConversationID(), message.ID())
-	require.NoError(t, err)
-	require.NoError(t, message.AdvanceBotReply("新正文", "", nil, domainchat.BotReplyStreaming, 1, now.Add(time.Second)))
-	events, err := repo.UpdateBotReply(context.Background(), message, 0, []domainshared.ID{domainshared.NewID()})
-	require.NoError(t, err)
-	require.Len(t, events, 1)
-	require.NoError(t, stale.AdvanceBotReply("旧正文", "", nil, domainchat.BotReplyStreaming, 1, now.Add(time.Second)))
-	_, err = repo.UpdateBotReply(context.Background(), stale, 0, nil)
-	require.Error(t, err)
-	reloaded, err := repo.FindMessage(context.Background(), message.ConversationID(), message.ID())
-	require.NoError(t, err)
-	require.Equal(t, "新正文", reloaded.Content())
-	require.EqualValues(t, 1, reloaded.BotReply().Revision())
 }
 
 // 已读回执的数据基础：阅读位置查询与成员水位列表。
@@ -190,7 +165,7 @@ func TestChatRepositoryReadPositionDoesNotRegress(t *testing.T) {
 	}
 }
 
-func TestChatRepositoryBotToolCallsRoundTrip(t *testing.T) {
+func TestChatRepositoryReadsStoredBotToolCalls(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "bot-tool-calls.db")), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
 	})
@@ -200,21 +175,24 @@ func TestChatRepositoryBotToolCallsRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 
-	message, err := domainchat.NewPendingBotMessage(domainshared.NewID(), domainshared.NewID(), "tool-calls", now, nil)
+	fresh, err := domainchat.NewTextMessage(domainshared.NewID(), domainshared.NewID(), "普通消息", "plain", now, nil)
 	require.NoError(t, err)
-	po := messageToPO(message)
-	require.Equal(t, "[]", string(po.BotToolCalls), "空快照应落库为空数组")
-	require.NoError(t, db.Create(po).Error)
+	require.Equal(t, "[]", string(messageToPO(fresh).BotToolCalls), "普通消息落库为空数组")
 
 	calls := []domainchat.BotToolCall{
 		{ID: "call_1", Name: "web_search", Status: domainchat.BotToolCallRunning, Arguments: `{"q":"x"}`},
 		{Name: "fetch_url", Status: domainchat.BotToolCallFailed, Error: "boom", DurationMS: 3120},
 	}
-	require.NoError(t, message.AdvanceBotReply("", "", calls, domainchat.BotReplyStreaming, 1, now.Add(time.Second)))
-	_, err = repo.UpdateBotReply(ctx, message, 0, nil)
+	raw, err := json.Marshal(calls)
 	require.NoError(t, err)
-
-	reloaded, err := repo.FindMessage(ctx, message.ConversationID(), message.ID())
+	status := "completed"
+	stored := model.ChatMessage{
+		ID: uuid.New(), ConversationID: uuid.New(), SenderID: uuid.New(), MessageType: "text", Content: "旧回复", IdempotencyKey: "tool-calls",
+		BotStatus: &status, BotToolCalls: raw, BotRevision: 1, BotUpdatedAt: &now, CreatedAt: now, UpdatedAt: now,
+	}
+	require.NoError(t, db.Create(&stored).Error)
+	conversationID, messageID := domainshared.IDFromUUID(stored.ConversationID), domainshared.IDFromUUID(stored.ID)
+	reloaded, err := repo.FindMessage(ctx, conversationID, messageID)
 	require.NoError(t, err)
 	require.Equal(t, calls, reloaded.BotReply().ToolCalls())
 
@@ -229,8 +207,8 @@ func TestChatRepositoryBotToolCallsRoundTrip(t *testing.T) {
 	require.NotNil(t, legacy.BotReply())
 	require.Empty(t, legacy.BotReply().ToolCalls(), "历史行按列默认值读作空列表")
 
-	require.NoError(t, db.Exec("UPDATE chat_messages SET bot_tool_calls = ? WHERE id = ?", "{broken", message.ID().UUID()).Error)
-	degraded, err := repo.FindMessage(ctx, message.ConversationID(), message.ID())
+	require.NoError(t, db.Exec("UPDATE chat_messages SET bot_tool_calls = ? WHERE id = ?", "{broken", stored.ID).Error)
+	degraded, err := repo.FindMessage(ctx, conversationID, messageID)
 	require.NoError(t, err, "损坏的工具调用 JSON 不应让读取失败")
 	require.Empty(t, degraded.BotReply().ToolCalls())
 }
