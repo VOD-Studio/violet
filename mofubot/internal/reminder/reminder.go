@@ -1,4 +1,4 @@
-// Package reminder 让登录用户在对话中设置提醒，到时间后由 MofuBot 主动写入对话。
+// Package reminder 让登录用户在对话中设置提醒、记下待办。提醒到时间后由 MofuBot 主动写入对话。
 package reminder
 
 import (
@@ -123,9 +123,6 @@ func following(due time.Time, repeat string, now time.Time) time.Time {
 	return due
 }
 
-// Context 实现 assistant.Extension。
-func (s *Service) Context(context.Context, assistant.Scope) string { return "" }
-
 // After 实现 assistant.Extension。
 func (s *Service) After(context.Context, assistant.Scope, string) {}
 
@@ -136,12 +133,12 @@ type view struct {
 	Repeat  string `json:"repeat,omitempty"`
 }
 
-// Tools 实现 assistant.Extension。只有登录用户能设置提醒，访客换了浏览器就收不到了。
+// Tools 实现 assistant.Extension。只有登录用户能使用，访客换了浏览器就收不到了。
 func (s *Service) Tools(_ context.Context, scope assistant.Scope) []assistant.Tool {
 	if scope.Identity == nil || scope.ConversationID == "" {
 		return nil
 	}
-	return []assistant.Tool{
+	return append([]assistant.Tool{
 		{
 			Name: "mofu_set_reminder", Title: "设置提醒", Write: true,
 			Description: "到指定时间提醒用户。time 按当前情况里的时间推算，用户没有说清日期或时间时先问。content 写到时候要对他说的话。用户打开网站时才会看到提醒。",
@@ -191,7 +188,7 @@ func (s *Service) Tools(_ context.Context, scope assistant.Scope) []assistant.To
 				return "已取消", err
 			},
 		},
-	}
+	}, s.todoTools(scope)...)
 }
 
 func (s *Service) create(ctx context.Context, scope assistant.Scope, at, content, repeat string) (string, error) {
