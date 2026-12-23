@@ -246,9 +246,11 @@ func TestSyncReadsOnlyPublicContent(t *testing.T) {
 	require.Empty(t, bot.pushed)
 
 	have := bot.have
-	site.responses["GET /tweets"] = Response{Status: 500}
-	require.Error(t, s.Sync(t.Context()))
-	require.Equal(t, have, bot.have, "读取失败时不能提交不完整的清单")
+	for _, status := range []int{500, 404} {
+		site.responses["GET /tweets"] = Response{Status: status}
+		require.Error(t, s.Sync(t.Context()))
+		require.Equal(t, have, bot.have, "读取失败时不能提交不完整的清单")
+	}
 }
 
 func TestHTMLToText(t *testing.T) {

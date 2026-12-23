@@ -125,6 +125,15 @@ func (s *Service) get(ctx context.Context, path string, query url.Values, out an
 	return true, body.Meta, nil
 }
 
+// read 读取必定存在的接口。列表缺失若当成空列表，MofuBot 会删掉这一类的全部内容。
+func (s *Service) read(ctx context.Context, path string, query url.Values, out any) (listMeta, error) {
+	found, meta, err := s.get(ctx, path, query, out)
+	if err == nil && !found {
+		err = fmt.Errorf("读取 %s: HTTP %d", path, http.StatusNotFound)
+	}
+	return meta, err
+}
+
 // each 读完一个分页接口，兼容页码与游标两种分页。
 func each[T any](ctx context.Context, s *Service, path string, query url.Values, limit int, visit func(T)) error {
 	if query == nil {
@@ -133,7 +142,7 @@ func each[T any](ctx context.Context, s *Service, path string, query url.Values,
 	query.Set("limit", strconv.Itoa(limit))
 	for page := 1; page <= maxPages; page++ {
 		var items []T
-		_, meta, err := s.get(ctx, path, query, &items)
+		meta, err := s.read(ctx, path, query, &items)
 		if err != nil {
 			return err
 		}
@@ -161,7 +170,7 @@ type siteSettings struct {
 
 func (s *Service) settings(ctx context.Context) (*siteSettings, error) {
 	var settings siteSettings
-	if _, _, err := s.get(ctx, "/settings", nil, &settings); err != nil {
+	if _, err := s.read(ctx, "/settings", nil, &settings); err != nil {
 		return nil, err
 	}
 	if settings.Name == "" {
@@ -388,7 +397,7 @@ func (s *Service) collectAnnouncements(ctx context.Context, out map[string]entry
 		StartTime *time.Time  `json:"start_time"`
 		CreatedAt time.Time   `json:"created_at"`
 	}
-	if _, _, err := s.get(ctx, "/announcements", nil, &list); err != nil {
+	if _, err := s.read(ctx, "/announcements", nil, &list); err != nil {
 		return err
 	}
 	for _, a := range list {
