@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"strings"
 )
@@ -82,12 +83,6 @@ func (p *gemini) Generate(ctx context.Context, req Request, emit func(Delta)) (*
 	if req.MaxTokens > 0 {
 		generation["maxOutputTokens"] = req.MaxTokens
 	}
-	if thinking := geminiThinkingConfig(req.Thinking); thinking != nil {
-		generation["thinkingConfig"] = thinking
-	}
-	if len(generation) > 0 {
-		body["generationConfig"] = generation
-	}
 
 	resp := Response{Message: Message{Role: RoleAssistant}}
 	var (
@@ -100,7 +95,7 @@ func (p *gemini) Generate(ctx context.Context, req Request, emit func(Delta)) (*
 			text.Reset()
 		}
 	}
-	err := postSSE(ctx, p.endpoint(req.Model, "streamGenerateContent")+"?alt=sse", p.headers(), withExtra(body, req.Extra), func(data []byte) error {
+	read := func(data []byte) error {
 		var chunk struct {
 			Error          *struct{ Message string } `json:"error"`
 			PromptFeedback struct {
@@ -173,7 +168,29 @@ func (p *gemini) Generate(ctx context.Context, req Request, emit func(Delta)) (*
 			}
 		}
 		return nil
-	})
+	}
+	endpoint := p.endpoint(req.Model, "streamGenerateContent")
+	send := func(budget bool) error {
+		config := maps.Clone(generation)
+		if thinking := geminiThinkingConfig(req.Thinking, budget); thinking != nil {
+			config["thinkingConfig"] = thinking
+		}
+		if len(config) > 0 {
+			body["generationConfig"] = config
+		}
+		return postSSE(ctx, endpoint+"?alt=sse", p.headers(), withExtra(body, req.Extra), read)
+	}
+	_, budgeted := geminiBudgeted.Load(endpoint)
+	err := send(budgeted)
+	if req.Thinking != "" && req.Thinking != ThinkingOff && !budgeted && rejectsThinkingLevel(err) {
+		// 两种写法都被拒绝时，返回第一次的说明。
+		if retried := send(true); !rejectsThinkingLevel(retried) {
+			err = retried
+		}
+		if err == nil {
+			geminiBudgeted.Store(endpoint, true)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}

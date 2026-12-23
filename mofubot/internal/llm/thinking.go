@@ -1,5 +1,13 @@
 package llm
 
+import (
+	"cmp"
+	"errors"
+	"net/http"
+	"strings"
+	"sync"
+)
+
 // 思考设置。空字符串表示不传任何参数，由模型自己决定。
 const (
 	ThinkingOff    = "off"
@@ -68,14 +76,27 @@ func anthropicThinkingParams(level string) map[string]any {
 	return map[string]any{"thinking": map[string]any{"type": "adaptive"}, "output_config": map[string]any{"effort": level}}
 }
 
-func geminiThinkingConfig(level string) map[string]any {
-	switch level {
-	case "":
+// geminiBudgeted 记住只接受 thinkingBudget 的模型，键为接口地址加模型，避免每次先失败一次。
+var geminiBudgeted sync.Map
+
+// geminiThinkingConfig 换算思考设置。Gemini 3 之前的模型只接受 Token 数，budget 为 true 时使用这种写法；
+// 上限取各模型都接受的 24576。
+func geminiThinkingConfig(level string, budget bool) map[string]any {
+	switch {
+	case level == "":
 		return nil
-	case ThinkingOff:
+	case level == ThinkingOff:
 		return map[string]any{"thinkingBudget": 0}
-	case ThinkingMax:
+	case budget:
+		return map[string]any{"thinkingBudget": min(cmp.Or(thinkingBudgets[level], 24576), 24576)}
+	case level == ThinkingMax:
 		level = ThinkingHigh
 	}
-	return map[string]any{"thinkingLevel": level}
+	return map[string]any{"thinkingLevel": strings.ToUpper(level)}
+}
+
+// rejectsThinkingLevel 判断服务是否因为不接受 thinkingLevel 而拒绝了请求。
+func rejectsThinkingLevel(err error) bool {
+	var api *APIError
+	return errors.As(err, &api) && api.Status == http.StatusBadRequest && strings.Contains(strings.ToLower(api.Message), "thinking")
 }
