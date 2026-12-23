@@ -43,7 +43,7 @@ const (
 	StatusRejected = "rejected"
 )
 
-// SourceUpload 表示由管理员上传，其余来源记录为 chat:<站点>。
+// SourceUpload 表示由管理员上传，从聊天收集的记录为 chat:<站点>。
 const SourceUpload = "upload"
 
 // Sticker 是一张表情，图片内容另行读取。
@@ -262,9 +262,9 @@ func (s *Service) Collect(ctx context.Context, siteID string, data []byte) error
 	return s.evict(ctx, config)
 }
 
-// evict 淘汰超出上限的收集结果，管理员上传的不受影响。
+// evict 淘汰超出上限的收集结果，管理员上传和内置的不受影响。
 func (s *Service) evict(ctx context.Context, v Settings) error {
-	_, err := s.db.Write.ExecContext(ctx, `DELETE FROM stickers WHERE id IN (SELECT id FROM stickers WHERE source <> ? AND status <> ? ORDER BY uses DESC, created_at DESC LIMIT -1 OFFSET ?)`, SourceUpload, StatusRejected, v.MaxCollected)
+	_, err := s.db.Write.ExecContext(ctx, `DELETE FROM stickers WHERE id IN (SELECT id FROM stickers WHERE source NOT IN (?, ?) AND status <> ? ORDER BY uses DESC, created_at DESC LIMIT -1 OFFSET ?)`, SourceUpload, SourceBuiltin, StatusRejected, v.MaxCollected)
 	return err
 }
 

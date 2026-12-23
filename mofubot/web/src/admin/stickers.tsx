@@ -99,7 +99,7 @@ export function StickersPage() {
 					value={settings.collect}
 					onChange={(collect) => api("PUT", "sticker-settings", { ...settings, collect }).then(reload, report)}
 				/>
-				<Field label="收集数量上限" help="超出后淘汰最少使用的，你上传的不受影响。">
+				<Field label="收集数量上限" help="超出后淘汰最少使用的，你上传的和自带的不受影响。">
 					<NumberInput
 						value={settings.max_collected}
 						onChange={(max_collected) => api("PUT", "sticker-settings", { ...settings, max_collected }).then(reload, report)}

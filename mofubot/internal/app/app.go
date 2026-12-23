@@ -44,7 +44,8 @@ type App struct {
 	Chat        *chat.Service
 	Connections *connect.Service
 
-	db *store.DB
+	stickers *sticker.Service
+	db       *store.DB
 }
 
 // New 打开数据库、准备预设站点并装配服务。
@@ -94,13 +95,16 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	reminders.Assistant = bot
 	rooms := &chat.Service{DB: db, Assistant: bot, Broker: calls, Stickers: stickers}
 	return &App{
-		Sites: sites, Broker: calls, Assistant: bot, Plugins: plugins, Memory: memories, Chat: rooms, Connections: connections, Reminders: reminders, db: db,
+		Sites: sites, Broker: calls, Assistant: bot, Plugins: plugins, Memory: memories, Chat: rooms, Connections: connections, Reminders: reminders, stickers: stickers, db: db,
 		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Plugins: plugins, Memory: memories, Stickers: stickers, Chat: rooms, Connections: connections, Reminders: reminders, Logs: cfg.Logs, DataDir: cfg.DataDir, Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
 	}, nil
 }
 
 // Run 执行后台任务直到 ctx 取消。
 func (a *App) Run(ctx context.Context) {
+	if err := a.stickers.InstallBuiltin(ctx); err != nil && ctx.Err() == nil {
+		slog.Error("添加内置表情失败", "error", err)
+	}
 	go a.Assistant.Knowledge.Run(ctx)
 	go a.every(ctx, 10*time.Minute, "整理记忆", a.Memory.Sweep)
 	go a.every(ctx, 20*time.Second, "送达提醒", a.Reminders.Deliver)
