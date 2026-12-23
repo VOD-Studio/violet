@@ -59,6 +59,8 @@ type table struct {
 	binary string
 	// where 与 order 限定导出的行与顺序，from 在需要关联其他表时替换表名。
 	where, order, from string
+	// added 是后来增加的列和它的默认值，早先导出的文件里没有。
+	added map[string]any
 	// uncounted 的行不单独计数。
 	uncounted bool
 }
@@ -71,7 +73,7 @@ const ofConversation = "JOIN conversations c ON c.id = t.conversation_id"
 var tables = []table{
 	{kind: KindPersonas, name: "personas", columns: []string{"id", "data", "created_at", "updated_at"}, key: []string{"id"}, global: true},
 	{kind: KindSettings, name: "site_settings", columns: []string{"data"}},
-	{kind: KindRooms, name: "chat_rooms", columns: []string{"id", "name", "direct", "listen", "frequency", "active_at", "comments", "learn", "remember"}, key: []string{"id"}, where: onSite("t.id")},
+	{kind: KindRooms, name: "chat_rooms", columns: []string{"id", "name", "direct", "listen", "frequency", "active_at", "comments", "learn", "remember", "circle"}, added: map[string]any{"circle": ""}, key: []string{"id"}, where: onSite("t.id")},
 	{kind: KindRooms, name: "learned", columns: []string{"id", "room_id", "kind", "subject", "content", "status", "seen", "updated_at"}, key: []string{"room_id", "kind", "subject"}, where: onSite("t.room_id")},
 	{kind: KindMemories, name: "forgotten_people", columns: []string{"person", "name", "resumed_seq"}, key: []string{"person"}, uncounted: true},
 	{kind: KindMemories, name: "memory_owners", columns: []string{"owner", "enabled", "profile"}, key: []string{"owner"}, uncounted: true},
@@ -347,6 +349,9 @@ func (t table) values(v row) (map[string]any, error) {
 	out := map[string]any{}
 	for _, c := range t.columns {
 		raw, ok := v.Values[c]
+		if !ok {
+			raw, ok = t.added[c]
+		}
 		if !ok {
 			return nil, fmt.Errorf("%w：%s 缺少 %s", ErrInvalid, t.name, c)
 		}

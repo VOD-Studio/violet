@@ -188,8 +188,8 @@ func (s *Service) learned(ctx context.Context, siteID string, room Room, config 
 	if config.Learned == "off" {
 		return ""
 	}
-	list, err := store.Query(ctx, s.DB.Read, scanLearned, learnedQuery+`AND l.status <> 'rejected' AND (l.status = 'approved' OR ?) AND (l.room_id = ? OR ?) ORDER BY l.seen DESC, l.updated_at DESC LIMIT 300`,
-		siteID, config.Learned == "all", room.ID, config.ShareLearned)
+	list, err := store.Query(ctx, s.DB.Read, scanLearned, learnedQuery+`AND l.status <> 'rejected' AND (l.status = 'approved' OR ?) AND (? OR l.room_id IN `+inCircle+`) ORDER BY l.seen DESC, l.updated_at DESC LIMIT 300`,
+		siteID, config.Learned == "all", config.ShareLearned, siteID, room.ID, room.Circle)
 	if err != nil {
 		slog.Warn("读取学到的内容失败", "site", siteID, "error", err)
 		return ""

@@ -288,6 +288,8 @@ export interface ChatRoom {
 	listen: boolean;
 	learn: boolean;
 	remember: boolean;
+	/** 相同的群互通，空表示不互通 */
+	circle: string;
 	frequency: number | null;
 	paused_until: string;
 	active_at: string;

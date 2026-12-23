@@ -40,7 +40,7 @@ const (
 	maxAlike   = 3
 )
 
-// RoomMemory 是记住的一件事，只用在它所在的聊天室。
+// RoomMemory 是记住的一件事，只用在它所在的聊天室和与之互通的群。
 type RoomMemory struct {
 	ID       string `json:"id"`
 	RoomID   string `json:"room_id"`
@@ -357,6 +357,11 @@ func (s *Service) memories(ctx context.Context, siteID, roomID string) ([]RoomMe
 	return store.Query(ctx, s.DB.Read, scanMemory, memoryQuery+`AND m.room_id = ? ORDER BY m.updated_at DESC, m.id`, siteID, roomID)
 }
 
+// shared 返回一个聊天室能用的记忆，包括互通的群里记住的。
+func (s *Service) shared(ctx context.Context, siteID string, room Room) ([]RoomMemory, error) {
+	return store.Query(ctx, s.DB.Read, scanMemory, memoryQuery+`AND r.remember = 1 AND m.room_id IN `+inCircle+` ORDER BY m.updated_at DESC, m.id`, siteID, siteID, room.ID, room.Circle)
+}
+
 // SaveMemory 改正一条记忆，ID 为空时在群聊里新增一条。
 func (s *Service) SaveMemory(ctx context.Context, siteID string, v RoomMemory) (*RoomMemory, error) {
 	v.Content = strings.TrimSpace(v.Content)
@@ -569,7 +574,7 @@ func (s *Service) recall(ctx context.Context, siteID string, room Room, config s
 	if !config.Memory || !room.Remember {
 		return ""
 	}
-	list, err := s.memories(ctx, siteID, room.ID)
+	list, err := s.shared(ctx, siteID, room)
 	if err != nil {
 		slog.Warn("读取聊天室记忆失败", "site", siteID, "error", err)
 		return ""
@@ -582,7 +587,7 @@ func (s *Service) recall(ctx context.Context, siteID string, room Room, config s
 	}
 	to := messages[target-1]
 	present[to.Sender.ID] = to.Sender.Name
-	near := s.alike(ctx, siteID, room.ID, to.Text, list)
+	near := s.alike(ctx, siteID, room, to.Text, list)
 	score := func(v RoomMemory) float64 {
 		n := near[v.ID] + 2*overlap(v.Content, recent.String()) + 3*overlap(v.Content, to.Text)
 		switch _, here := present[v.Person]; {
@@ -633,7 +638,7 @@ func related(list []RoomMemory, score func(RoomMemory) float64) []RoomMemory {
 }
 
 // alike 返回意思最接近 text 的几条记忆和接近程度。
-func (s *Service) alike(ctx context.Context, siteID, roomID, text string, list []RoomMemory) map[string]float64 {
+func (s *Service) alike(ctx context.Context, siteID string, room Room, text string, list []RoomMemory) map[string]float64 {
 	model := s.Assistant.Models.EmbeddingModel(ctx)
 	if model == "" || len(list) == 0 || strings.TrimSpace(text) == "" {
 		return nil
@@ -643,12 +648,21 @@ func (s *Service) alike(ctx context.Context, siteID, roomID, text string, list [
 		vector []byte
 	}
 	saved, err := store.Query(ctx, s.DB.Read, func(r *sql.Rows) (v entry, err error) { return v, r.Scan(&v.id, &v.vector) },
-		`SELECT id, vector FROM room_memories WHERE site_id = ? AND room_id = ? AND vector_model = ?`, siteID, roomID, model)
+		`SELECT id, vector FROM room_memories WHERE site_id = ? AND vector_model = ? AND room_id IN `+inCircle, siteID, model, siteID, room.ID, room.Circle)
 	if err != nil {
 		return nil
 	}
 	if len(saved) < len(list) {
-		s.embedLater(siteID, roomID) // 导入的、换过模型的和上次没算成的
+		// 导入的、换过模型的和上次没算成的
+		pending := map[string]bool{}
+		for _, v := range list {
+			pending[v.RoomID] = !slices.ContainsFunc(saved, func(e entry) bool { return e.id == v.ID }) || pending[v.RoomID]
+		}
+		for id, missing := range pending {
+			if missing {
+				s.embedLater(siteID, id)
+			}
+		}
 	}
 	if len(saved) == 0 {
 		return nil

@@ -296,6 +296,62 @@ func TestChatLooksAgainWhenQuiet(t *testing.T) {
 	r.quiet()
 }
 
+// 决定先等等之后，对方不再说话也会接着看，不用重新碰运气。
+func TestChatWaitsAndLooksAgain(t *testing.T) {
+	r := newChatRoom(t)
+	r.app.Chat.Scale = 0.02 // 先等等约 0.4 秒，冷场约 4.8 秒
+	var rolls atomic.Int32
+	r.app.Chat.Roll = func() float64 { return float64(rolls.Add(1)-1) * 0.99 }
+	r.model.reply("没有人点名叫你", `{"action":"wait"}`)
+	r.say("小明", "跟你们说个事", nil)
+	r.eventually("看过一次", func() bool { return r.model.heard("没有人点名叫你") != "" })
+	r.model.reply("没有人点名叫你", `{"action":"reply","message":1}`)
+	r.model.script(reply{text: "什么事"})
+	start := time.Now()
+	if m := r.next(); m.Text != "什么事" || time.Since(start) > 3*time.Second {
+		t.Fatalf("等过之后没有接话：%+v，用了 %s", m, time.Since(start))
+	}
+	if !strings.Contains(r.model.heard("没有人点名叫你"), "先等对方说完") {
+		t.Error("没有说明刚才在等")
+	}
+}
+
+func TestChatCircle(t *testing.T) {
+	r := newChatRoom(t)
+	second := *r
+	second.room = protocol.ChatRoom{ID: "r2", Name: "花友群"}
+	outside := *r
+	outside.room = protocol.ChatRoom{ID: "r3", Name: "外人群"}
+	r.model.reply("没有人点名叫你", `{"action":"silent"}`)
+	r.say("小红", "周六一起去看花展", nil)
+	second.say("小明", "早", nil)
+	outside.say("小黑", "早", nil)
+	ask := func(room *chatRoom) string {
+		t.Helper()
+		r.model.script(reply{text: "嗯"})
+		room.say("小明", "@Mofu 花展是哪天", mention)
+		r.next()
+		return r.model.lastMessages()
+	}
+	if strings.Contains(ask(&second), "一起去看花展") {
+		t.Fatal("没有互通的群不能知道彼此的内容")
+	}
+	for _, id := range []string{"r1", "r2"} {
+		if _, err := r.app.Chat.SaveRoom(t.Context(), r.siteID, chat.Room{ID: id, Remember: true, Circle: "r1"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := r.app.Chat.SaveMemory(t.Context(), r.siteID, chat.RoomMemory{RoomID: "r1", Content: "花展在植物园", Importance: 3}); err != nil {
+		t.Fatal(err)
+	}
+	if seen := ask(&second); !strings.Contains(seen, "「闲聊」小红：周六一起去看花展") || !strings.Contains(seen, "花展在植物园") {
+		t.Errorf("互通之后应知道另一个群的内容：%s", seen)
+	}
+	if seen := ask(&outside); strings.Contains(seen, "一起去看花展") || strings.Contains(seen, "花展在植物园") {
+		t.Error("其他群不受影响")
+	}
+}
+
 // 不回应的消息也说明群里还没有安静下来。
 func TestChatIgnoredMessagesPostponeTheSecondLook(t *testing.T) {
 	r := newChatRoom(t)

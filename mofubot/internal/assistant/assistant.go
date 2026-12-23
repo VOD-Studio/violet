@@ -202,6 +202,36 @@ func (a *Assistant) Start(ctx context.Context, req Request) (*Turn, error) {
 	return turn, nil
 }
 
+// Answer 以未登录访客的身份回答一个问题，不留下对话，供检查回答质量。
+func (a *Assistant) Answer(ctx context.Context, current *site.Site, text string) (reply string, sources []Source, err error) {
+	owner := "guest:" + store.NewID("exam")
+	turn, err := a.Start(ctx, Request{Site: current, Owner: owner, Text: text})
+	if err != nil {
+		return "", nil, err
+	}
+	defer func() {
+		turn.Stop()
+		if e := a.DeleteConversation(context.WithoutCancel(ctx), current.ID, owner, turn.ConversationID); err == nil {
+			err = e
+		}
+	}()
+	err = turn.Follow(ctx, 0, func(_ int, e Event) error {
+		switch e.Type {
+		case EventDone:
+			reply = e.Text
+			if e.Data != nil {
+				sources = e.Data.Sources
+			}
+		case EventError:
+			return errors.New(e.Text)
+		case EventPageCall, EventConfirm:
+			return errors.New("它想在页面上操作或请人确认，不能用来检查")
+		}
+		return nil
+	})
+	return reply, sources, err
+}
+
 // run 是一轮对话的执行状态。
 type run struct {
 	*Assistant

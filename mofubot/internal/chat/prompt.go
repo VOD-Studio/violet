@@ -100,7 +100,7 @@ func rules(r Room, config settings.Settings, actions bool) string {
 }
 
 // situation 说明现在的情况。platform 是网站以外的平台名称，在网站上时为空。
-func (s *Service) situation(siteID, platform string, r Room, config settings.Settings, t transcript, target int, level attention, quiet bool) string {
+func (s *Service) situation(siteID, platform string, r Room, config settings.Settings, t transcript, target int, level attention, why occasion) string {
 	now := time.Now().In(config.Location())
 	var b strings.Builder
 	fmt.Fprintf(&b, "现在是 %s。", now.Format("2006-01-02 15:04"))
@@ -123,7 +123,7 @@ func (s *Service) situation(siteID, platform string, r Room, config settings.Set
 	switch {
 	case level == called:
 		fmt.Fprintf(&b, "第 %d 条在叫你，回应它。", target)
-	case quiet:
+	case why.quiet && !why.waited:
 		fmt.Fprintf(&b, "群里安静了一会儿，你想接着第 %d 条说点什么。", target)
 	default:
 		fmt.Fprintf(&b, "没有人叫你，你想接第 %d 条的话。", target)
@@ -155,11 +155,14 @@ const considerFormat = `
 </任务>
 `
 
-func (s *Service) consider(ctx context.Context, current *site.Site, r Room, p persona.Persona, config settings.Settings, t transcript, quiet bool) (decision, error) {
+func (s *Service) consider(ctx context.Context, current *site.Site, r Room, p persona.Persona, config settings.Settings, t transcript, why occasion) (decision, error) {
 	var d decision
 	system := "你的名字是" + p.Name + "。\n\n<身份>\n" + p.Identity + "\n</身份>\n\n<场景>\n" + config.Prompt(settings.PromptConsider, ConsiderRules) + considerFormat
 	prompt := fmt.Sprintf("聊天室：%s\n\n<聊天记录>\n%s</聊天记录>", r.Name, t.text)
-	if quiet {
+	switch {
+	case why.waited:
+		prompt += "\n\n你刚才决定先等对方说完，现在可以接话了。没什么可说就 silent。"
+	case why.quiet:
 		prompt += "\n\n群里已经安静了几分钟。可以接住没人理的话，或顺着前面的话题再说一句；没什么可说就 silent。"
 	}
 	err := s.Assistant.Models.GenerateJSON(ctx, models.Call{Task: models.TaskLight, SiteID: current.ID}, system, llm.UserText(prompt), &d)

@@ -163,6 +163,45 @@ func (s *Server) assistantAdminRoutes() {
 		}
 		respondModel(w, r, out, err)
 	})
+	// 下面两个接口供 mofubot exam 检查回答质量，会消耗模型额度，不留下记录。
+	s.admin("POST /v1/admin/sites/{id}/answers", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Text string `json:"text"`
+		}
+		if !decode(w, r, 64<<10, &in) {
+			return
+		}
+		current, err := s.Sites.Get(r.Context(), r.PathValue("id"))
+		if err != nil {
+			respond(w, r, nil, err)
+			return
+		}
+		text, sources, err := a.Answer(r.Context(), current, in.Text)
+		out := map[string]any{"text": text, "sources": []string{}}
+		for _, v := range sources {
+			out["sources"] = append(out["sources"].([]string), v.URL)
+		}
+		respondModel(w, r, out, err)
+	})
+	s.admin("POST /v1/admin/sites/{id}/judgements", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Lines []chat.NamedLine `json:"lines"`
+		}
+		if !decode(w, r, 256<<10, &in) {
+			return
+		}
+		current, err := s.Sites.Get(r.Context(), r.PathValue("id"))
+		if err != nil {
+			respond(w, r, nil, err)
+			return
+		}
+		out, err := s.Chat.Judge(r.Context(), current, in.Lines)
+		if errors.Is(err, chat.ErrInvalid) {
+			respond(w, r, nil, err)
+			return
+		}
+		respondModel(w, r, out, err)
+	})
 	s.admin("POST /v1/admin/persona-drafts", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Idea string           `json:"idea"`

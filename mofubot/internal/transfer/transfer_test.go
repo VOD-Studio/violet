@@ -142,6 +142,34 @@ func TestImportRespectsPrivacy(t *testing.T) {
 	}
 }
 
+// 后来增加的列不影响导入早先导出的文件。
+func TestImportOlderFile(t *testing.T) {
+	_, file := source(t)
+	r, err := gzip.NewReader(bytes.NewReader(file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	older := bytes.ReplaceAll(text, []byte(`"circle":"",`), nil)
+	if bytes.Equal(older, text) {
+		t.Fatal("文件里没有要去掉的列")
+	}
+	var b bytes.Buffer
+	w := gzip.NewWriter(&b)
+	_, _ = w.Write(older)
+	_ = w.Close()
+	s, id := open(t)
+	if _, err := s.Import(t.Context(), id, &b, []string{KindRooms}, true); err != nil {
+		t.Fatal(err)
+	}
+	if n := s.one(t, `SELECT count(*) FROM chat_rooms WHERE circle = ''`); n != "1" {
+		t.Fatalf("聊天室没有导入：%s", n)
+	}
+}
+
 func TestImportRejects(t *testing.T) {
 	_, file := source(t)
 	pack := func(text string) []byte {

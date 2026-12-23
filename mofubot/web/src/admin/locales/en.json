@@ -732,7 +732,9 @@
 		"小时": "h",
 		"分": "min",
 		"刚刚启动": "just started",
-		"语言": "Language"
+		"语言": "Language",
+		"和哪些群互通": "Linked rooms",
+		"它会在这些群里提起彼此聊过的事，选中的群之间也互通。": "It can bring up in one room what was said in another. All selected rooms are linked together."
 	},
 	"server": {
 		"text 需要 1 到 300 字": "text must be 1 to 300 characters",
@@ -1089,6 +1091,9 @@
 		"数据库版本 {0} 高于程序支持的 {1}，请升级 MofuBot": "Database version {0} is newer than the supported {1}, upgrade MofuBot",
 		"迁移 {0} 编号不连续": "Migration {0} is out of sequence",
 		"记录不存在": "Not found. It may have been deleted",
-		"迁移 {0}": "Migration {0}"
+		"迁移 {0}": "Migration {0}",
+		"需要 1-{0} 句话": "Needs 1-{0} lines",
+		"每句话需要名字和 1-2000 字的内容": "Each line needs a name and 1-2000 characters",
+		"它想在页面上操作或请人确认，不能用来检查": "It wants to act on the page or ask for approval, so this cannot be used as a check"
 	}
 }

@@ -35,6 +35,10 @@ const (
 	engagedDelay = 4 * time.Second
 	// idleDelay 之后仍没有新消息时，再看一次还没看过的内容。
 	idleDelay = 4 * time.Minute
+	// waitDelay 是决定先等等之后再看一次的时间，对方这时应该说完了。
+	waitDelay = 20 * time.Second
+	// maxDistraction 是在别的群聊得正热时，这里最多被忽略的比例。
+	maxDistraction = 0.6
 	// maxChain 是没有被 @ 时与同一个人连续对话的次数，之后休息 chainRest。
 	// 其他网站的自动账号可能没有标记，靠它避免两个机器人互相聊个不停。
 	maxChain  = 8
@@ -101,6 +105,21 @@ func lastRune(s string) (last rune) {
 func chance(frequency float64, unseen, silent int) float64 {
 	f := frequency / (1 + float64(min(silent, 4))/2)
 	return 1 - math.Pow(1-f, float64(unseen))
+}
+
+// focus 是开口之后留在这段聊天上的注意力，从 1 逐渐降到 0。它决定要不要接着看，
+// 也让正热闹的群分走其他群的注意力。
+func focus(since, span time.Duration, silent int) float64 {
+	if silent >= 2 || span <= 0 {
+		return 0
+	}
+	// 前三分之一的时间完全投入。
+	return min(max(1.5*(1-float64(since)/float64(span)), 0), 1)
+}
+
+// interest 是看一眼聊天的概率。here 是留在这里的注意力，elsewhere 是别的群分走的注意力。
+func interest(chance, here, elsewhere float64) float64 {
+	return max(chance*(1-maxDistraction*elsewhere), here)
 }
 
 var url = regexp.MustCompile(`https?://\S+`)
