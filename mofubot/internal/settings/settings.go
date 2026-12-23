@@ -100,6 +100,7 @@ func (c Chat) validate() error {
 
 // Widget 是聊天窗口的外观。
 type Widget struct {
+	// Enabled 默认关闭，只在聊天室里使用时不需要窗口。
 	Enabled  bool   `json:"enabled"`
 	Color    string `json:"color"`
 	Position string `json:"position"`
@@ -116,7 +117,7 @@ type Limits struct {
 func Default() Settings {
 	return Settings{
 		Timezone: "Asia/Shanghai", GuestsAllowed: true, RetentionDays: 90, Memory: true, DisabledFunctions: []string{},
-		Widget: Widget{Enabled: true, Color: "#c2703d", Position: "right"},
+		Widget: Widget{Color: "#c2703d", Position: "right"},
 		Chat:   Chat{Enabled: true, Frequency: 0.3, Periods: []Period{}, BlockedWords: []string{}, Split: true, Typing: true, Learned: "approved", LearnExclude: []string{}},
 		Limits: Limits{GuestMessages: 20, UserMessages: 200, Tokens: 5_000_000},
 	}

@@ -59,7 +59,7 @@ await bot.run(signal);
 
 ### 嵌入聊天窗口
 
-在页面末尾加上脚本，`data-site` 在后台的网站设置里可以找到：
+窗口默认关闭，在后台“网站 → 设置”里勾选“在网站上显示聊天窗口”后出现。在页面末尾加上脚本，`data-site` 在后台的网站设置里可以找到：
 
 ```html
 <script src="https://bot.example.com/widget.js" data-site="<站点 ID>" defer></script>

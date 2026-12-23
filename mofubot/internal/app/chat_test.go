@@ -63,7 +63,7 @@ func newChatRoom(t *testing.T) *chatRoom {
 	}
 	h.app.Chat.Scale = 0.01
 	config := settings.Default()
-	config.Chat.Typing, config.Chat.Frequency = false, 1
+	config.Widget.Enabled, config.Chat.Typing, config.Chat.Frequency = true, false, 1
 	if err := h.app.Assistant.Settings.Save(t.Context(), h.siteID, config); err != nil {
 		t.Fatal(err)
 	}

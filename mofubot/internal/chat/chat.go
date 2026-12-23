@@ -355,7 +355,7 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 		s.send(current.ID, protocol.ChatOutgoing{RoomID: roomID, Typing: true})
 	}
 	started := time.Now()
-	said, err := s.Assistant.Speak(ctx, assistant.Speech{Site: current, RoomID: roomID, Rules: rules(*room), Situation: s.situation(current.ID, *room, config, t, target, level) + s.learned(ctx, current.ID, *room, config.Chat, messages), Text: messages[target-1].Text})
+	said, err := s.Assistant.Speak(ctx, assistant.Speech{Site: current, RoomID: roomID, Rules: rules(*room, config.Widget.Enabled), Situation: s.situation(current.ID, *room, config, t, target, level) + s.learned(ctx, current.ID, *room, config.Chat, messages), Text: messages[target-1].Text})
 	if err != nil {
 		return false, true, err
 	}

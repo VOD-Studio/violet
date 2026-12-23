@@ -20,6 +20,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/assistant"
 	"github.com/VOD-Studio/mofubot/internal/config"
 	"github.com/VOD-Studio/mofubot/internal/models"
+	"github.com/VOD-Studio/mofubot/internal/settings"
 	"github.com/VOD-Studio/mofubot/protocol"
 	mofubot "github.com/VOD-Studio/mofubot/sdk/go"
 )
@@ -163,6 +164,11 @@ func newHarness(t *testing.T) *harness {
 		counts, _ := a.Sites.Counts(t.Context(), h.siteID)
 		return a.Broker.Online(h.siteID) && counts.Documents == 3
 	})
+	config := settings.Default()
+	config.Widget.Enabled = true
+	if err := a.Assistant.Settings.Save(t.Context(), h.siteID, config); err != nil {
+		t.Fatal(err)
+	}
 	h.modelID = h.addModel("主模型", h.model)
 	if err := a.Assistant.Models.SetRoute(t.Context(), models.TaskChat, []string{h.modelID}); err != nil {
 		t.Fatal(err)
