@@ -225,6 +225,10 @@ type run struct {
 	commit    func() bool
 	once      bool
 	published []Publication
+	// asker 指向聊天室里提出要求的消息，proposed 是这次已经请对方确认的次数。
+	asker      *protocol.ChatAsker
+	askerAdmin bool
+	proposed   int
 }
 
 func (r *run) setSticker(path string, credit *Source) {

@@ -15,6 +15,8 @@ export interface SiteInfo {
 	cards?: { type: string; title: string; description: string }[];
 	/** 聊天室能不能播放语音消息 */
 	voice?: boolean;
+	/** 聊天室里的人能不能让 MofuBot 代办事情，设置 `onAsk` 后自动为真 */
+	chat_actions?: boolean;
 }
 
 /** 对所有人公开的一份内容。只有部分用户可见的内容应登记为查询功能，不要推送。 */
@@ -69,9 +71,17 @@ export interface Call {
 	identity?: string;
 	/** 为真时以 MofuBot 自己的账号执行，此时没有 identity */
 	own?: boolean;
+	/** 不为空时是有人在聊天室里提出这件事，此时没有 identity，必须请发这条消息的人本人确认 */
+	asker?: ChatAsker;
 	/** MofuBot 为这次发布画的图，data URL */
 	images?: string[];
 	expires_at: string;
+}
+
+/** 聊天室里提出要求的那条消息 */
+export interface ChatAsker {
+	room_id: string;
+	message_id: string;
 }
 
 export interface Confirmation {

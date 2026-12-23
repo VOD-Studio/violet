@@ -45,6 +45,8 @@ type Hello struct {
 	Cards []CardKind `json:"cards,omitempty"`
 	// Voice 表示网站的聊天室可以播放语音消息。
 	Voice bool `json:"voice,omitempty"`
+	// ChatActions 表示聊天室里的人可以让 MofuBot 代办事情，由网站在聊天室里请本人确认。
+	ChatActions bool `json:"chat_actions,omitempty"`
 }
 
 // CardKind 是一类可以用卡片分享的内容。
@@ -273,9 +275,18 @@ type Call struct {
 	Identity string `json:"identity,omitempty"`
 	// Own 为真表示以 MofuBot 自己的账号执行，此时没有 Identity。
 	Own bool `json:"own,omitempty"`
+	// Asker 不为空表示有人在聊天室里提出这件事，此时没有 Identity。
+	// 网站必须自行查出这条消息是谁发的，请本人确认后才能执行，不论功能的风险等级。
+	Asker *ChatAsker `json:"asker,omitempty"`
 	// Images 是 MofuBot 为这次发布画的图，使用 data URL，仅在 Own 为真时出现。
 	Images    []string  `json:"images,omitempty"`
 	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// ChatAsker 指向聊天室里提出要求的那条消息。
+type ChatAsker struct {
+	RoomID    string `json:"room_id"`
+	MessageID string `json:"message_id"`
 }
 
 // ResultStatus 是一次调用的结果状态。
@@ -284,7 +295,8 @@ type ResultStatus string
 const (
 	ResultOK    ResultStatus = "ok"
 	ResultError ResultStatus = "error"
-	// ResultConfirmation 表示操作尚未执行，正在等待用户确认。之后还需回传最终结果。
+	// ResultConfirmation 表示操作尚未执行，正在等待用户确认。
+	// 之后还需回传最终结果，由 Asker 提出的调用除外：确认卡片已经在聊天室里，结果由网站直接显示。
 	ResultConfirmation ResultStatus = "confirmation_required"
 	// ResultRejected 表示用户拒绝了操作或确认已过期。
 	ResultRejected ResultStatus = "rejected"

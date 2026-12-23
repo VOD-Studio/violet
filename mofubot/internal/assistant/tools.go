@@ -79,7 +79,7 @@ func (r *run) runTool(ctx context.Context, t *Tool, c llm.ToolCall) (string, boo
 		}
 		_ = json.Unmarshal(c.Arguments, &in)
 		if f, err := r.Sites.Function(ctx, r.req.Site.ID, in.Name); err == nil {
-			title, write, asksItself = cmp.Or(f.Title, f.Name), f.Risk != protocol.RiskRead, f.Risk == protocol.RiskConfirm
+			title, write, asksItself = cmp.Or(f.Title, f.Name), f.Risk != protocol.RiskRead, f.Risk == protocol.RiskConfirm || r.asker != nil
 		}
 	}
 	event := ToolEvent{ID: c.ID, Title: title, Status: "running"}
@@ -155,6 +155,9 @@ func (r *run) functions(ctx context.Context) ([]protocol.Function, error) {
 			}
 			return !allowed || slices.Contains(r.settings.DisabledFunctions, f.Name)
 		}
+		if r.asker != nil && f.Risk != protocol.RiskRead && f.Target != protocol.TargetPage {
+			return slices.Contains(r.settings.DisabledFunctions, f.Name) || (f.Admin && !r.askerAdmin)
+		}
 		return slices.Contains(r.settings.DisabledFunctions, f.Name) || (id == nil && !f.Public) || (f.Admin && !id.Admin)
 	}), nil
 }
@@ -228,8 +231,8 @@ func (r *run) toolbox(ctx context.Context, functions []protocol.Function) (tools
 		tools = append(tools, Tool{
 			Name: f.Name, Title: cmp.Or(f.Title, f.Name), Description: f.Description, Parameters: parameters,
 			ReadOnly: f.Risk == protocol.RiskRead && f.Target != protocol.TargetPage, Write: f.Risk != protocol.RiskRead,
-			// 聊天室里没有确认按钮，能用这项功能的场景已经由 own 限定。
-			AsksItself: f.Risk == protocol.RiskConfirm || (f.Own && r.scope.Room),
+			// 聊天室里不能在这里询问：自己发布的场景已经由 own 限定，替别人办的事由网站请本人确认。
+			AsksItself: f.Risk == protocol.RiskConfirm || r.scope.Room,
 			Run:        func(ctx context.Context, args json.RawMessage) (string, error) { return r.call(ctx, f, args) },
 		})
 	}
@@ -363,9 +366,29 @@ func Texts(v any) string {
 	return strings.TrimSpace(strings.Join(slices.DeleteFunc(parts, func(s string) bool { return s == "" }), "\n"))
 }
 
+const maxProposals = 3
+
+// propose 把聊天室里的人要办的事交给网站，由网站请本人确认。
+func (r *run) propose(ctx context.Context, f protocol.Function, args json.RawMessage) (string, error) {
+	r.mu.Lock()
+	full := r.proposed >= maxProposals
+	r.proposed++
+	r.mu.Unlock()
+	if full {
+		return "", toolError("一次最多提出 %d 项操作，等对方确认后再继续", maxProposals)
+	}
+	if r.commit != nil && !r.commit() {
+		return "", toolError("这次发言已经被打断，没有提出操作")
+	}
+	return r.do(ctx, broker.Request{SiteID: r.req.Site.ID, Function: f, Arguments: args, UserID: r.req.Owner, Asker: r.asker})
+}
+
 func (r *run) call(ctx context.Context, f protocol.Function, args json.RawMessage) (string, error) {
 	if f.Own {
 		return r.publish(ctx, f, args)
+	}
+	if r.asker != nil && f.Risk != protocol.RiskRead {
+		return r.propose(ctx, f, args)
 	}
 	id, _ := ctx.Value(toolIDKey{}).(string)
 	req := broker.Request{SiteID: r.req.Site.ID, Function: f, Arguments: args, Identity: r.req.Token, UserID: r.req.Owner,
@@ -394,6 +417,8 @@ func (r *run) do(ctx context.Context, req broker.Request) (string, error) {
 			return "执行成功", nil
 		}
 		return string(result.Content), nil
+	case protocol.ResultConfirmation:
+		return "还没有执行。确认卡片已经发到聊天室，对方点同意后网站才会执行，结果显示在卡片上。告诉对方看一下卡片，不要说已经办好", nil
 	case protocol.ResultRejected:
 		return "", &ToolError{Status: "rejected", Message: "用户没有同意，操作没有执行"}
 	default:

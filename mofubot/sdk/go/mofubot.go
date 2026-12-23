@@ -70,6 +70,9 @@ type Options struct {
 	Logger      *slog.Logger
 	// OnChat 处理 MofuBot 要在站内聊天发出的消息。
 	OnChat func(context.Context, protocol.ChatOutgoing) error
+	// OnAsk 在有人让 MofuBot 代办事情时调用，留空表示聊天室不支持代办。
+	// 查出 Call.Asker 那条消息是谁发的，在聊天室里请他本人确认，再返回 *ConfirmationRequired。不能直接执行。
+	OnAsk func(context.Context, protocol.Call, protocol.Function) error
 }
 
 // Client 维护网站与 MofuBot 的连接。
@@ -102,7 +105,7 @@ func New(opts Options) (*Client, error) {
 		opts.Concurrency = 8
 	}
 	c := &Client{opts: opts, handlers: map[string]Handler{}, resync: make(chan struct{}, 1)}
-	c.opts.Site.ProtocolVersion = protocol.Version
+	c.opts.Site.ProtocolVersion, c.opts.Site.ChatActions = protocol.Version, opts.OnAsk != nil
 	if opts.IdentityKey != nil {
 		if len(opts.IdentityKey) != ed25519.PrivateKeySize {
 			return nil, errors.New("IdentityKey 不是有效的 Ed25519 私钥")
@@ -395,6 +398,17 @@ func (c *Client) execute(ctx context.Context, call protocol.Call) (result protoc
 			return failure("invalid_identity", err.Error())
 		}
 		caller.User = user
+	}
+	if call.Asker != nil {
+		if c.opts.OnAsk == nil {
+			return failure("unavailable", "网站不支持在聊天室里代办")
+		}
+		ctx, cancel := context.WithDeadline(ctx, call.ExpiresAt)
+		defer cancel()
+		if err := c.opts.OnAsk(ctx, call, function); err != nil {
+			return resultOf(nil, err)
+		}
+		return failure("internal", "网站没有请本人确认")
 	}
 	if caller.User == nil && !function.Public && !function.Own {
 		return failure("login_required", "该功能需要登录")

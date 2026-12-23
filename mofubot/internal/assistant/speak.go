@@ -37,7 +37,11 @@ type Speech struct {
 	Cards bool
 	// Own 决定能使用哪些以 MofuBot 账号执行的功能，为空时都不能使用。
 	Own func(protocol.Function) bool
-	// Commit 在用 MofuBot 的账号发布之前调用，返回 false 时不再发布。发布之后不应再打断这次发言。
+	// Asker 指向提出要求的消息，为空时不能代办任何事情。
+	Asker *protocol.ChatAsker
+	// Admin 表示提出要求的人是网站管理员。
+	Admin bool
+	// Commit 在发布或请人确认之前调用，返回 false 时不再继续。在那之后不应再打断这次发言。
 	Commit func() bool
 	// Once 表示最多成功发布一次，网站拒绝后可以修改再试。
 	Once bool
@@ -78,7 +82,7 @@ const maxCards = 3
 // Speak 以访客权限组织一次发言。
 //
 // 聊天室里的人不止一个，因此只使用公开内容，不读取任何人的记忆，
-// 也不提供需要某个人确认或要在页面上执行的操作。
+// 也不提供要在页面上执行的操作。提出要求的人要办的事由网站在聊天室里请本人确认。
 func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 	config, err := a.Settings.Get(ctx, s.Site.ID)
 	if err != nil {
@@ -93,7 +97,7 @@ func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 		return Spoken{}, err
 	}
 	owner := "room:" + s.RoomID
-	r := &run{Assistant: a, turn: newTurn("", func() {}), req: Request{Site: s.Site, Owner: owner, Text: s.Text}, settings: config, persona: p, own: s.Own, commit: s.Commit, once: s.Once}
+	r := &run{Assistant: a, turn: newTurn("", func() {}), req: Request{Site: s.Site, Owner: owner, Text: s.Text}, settings: config, persona: p, own: s.Own, asker: s.Asker, askerAdmin: s.Admin, commit: s.Commit, once: s.Once}
 	r.scope = Scope{SiteID: s.Site.ID, Owner: owner, Persona: p, Text: s.Text,
 		SetSticker: r.setSticker, Room: true}
 	if !s.NoPictures {
@@ -113,7 +117,7 @@ func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 		return Spoken{}, err
 	}
 	functions = slices.DeleteFunc(functions, func(f protocol.Function) bool {
-		return f.Target == protocol.TargetPage || (f.Risk != protocol.RiskRead && !f.Own)
+		return f.Target == protocol.TargetPage || (f.Risk != protocol.RiskRead && !f.Own && r.asker == nil)
 	})
 	toolbox, searchable := r.toolbox(ctx, functions)
 	toolbox = slices.DeleteFunc(toolbox, func(t Tool) bool { return t.Confirm })

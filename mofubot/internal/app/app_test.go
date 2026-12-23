@@ -135,7 +135,7 @@ type harness struct {
 	dataDir string
 }
 
-func newHarness(t *testing.T) *harness {
+func newHarness(t *testing.T, change ...func(*shop.Shop)) *harness {
 	t.Helper()
 	dataDir := t.TempDir()
 	a, err := New(t.Context(), &config.Config{DataDir: dataDir, AdminToken: adminToken, SecretKey: make([]byte, 32)})
@@ -155,6 +155,9 @@ func newHarness(t *testing.T) *harness {
 			h.chat <- m
 		}
 		return nil
+	}
+	for _, fn := range change {
+		fn(h.shop)
 	}
 	_, private, _ := ed25519.GenerateKey(nil)
 	if h.client, err = h.shop.Connect(server.URL, key, private); err != nil {

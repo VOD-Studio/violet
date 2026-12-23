@@ -34,7 +34,14 @@ import {
 
 const RISK = { read: "只读", write: "会修改", confirm: "需确认" };
 const RISK_TONE = { read: "mint", write: "lemon", confirm: "peach" } as const;
-const STATUS: Record<string, string> = { ok: "成功", error: "失败", rejected: "用户拒绝", unknown: "未知", pending: "进行中" };
+const STATUS: Record<string, string> = {
+	ok: "成功",
+	error: "失败",
+	rejected: "用户拒绝",
+	confirmation_required: "已请本人确认",
+	unknown: "未知",
+	pending: "进行中",
+};
 const STATUS_TONE: Record<string, "mint" | "danger" | "lemon"> = { ok: "mint", error: "danger", unknown: "lemon" };
 
 const TABS = {

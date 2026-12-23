@@ -478,7 +478,11 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 	if admin {
 		situation += "\n这条来自网站管理员。如果是要你发布内容，就用你自己的账号发布，成功后告诉对方地址。"
 	}
-	said, err := s.Assistant.Speak(ctx, assistant.Speech{Site: current, RoomID: roomID, Rules: rules(*room, config.Widget.Enabled), Situation: situation + s.learned(ctx, current.ID, *room, config.Chat, messages), Text: messages[target-1].Text,
+	var asker *protocol.ChatAsker
+	if level == called && current.Hello.ChatActions && !room.Comments {
+		asker = &protocol.ChatAsker{RoomID: roomID, MessageID: messages[target-1].ID}
+	}
+	said, err := s.Assistant.Speak(ctx, assistant.Speech{Site: current, RoomID: roomID, Rules: rules(*room, config.Widget.Enabled, current.Hello.ChatActions), Situation: situation + s.learned(ctx, current.ID, *room, config.Chat, messages), Text: messages[target-1].Text,
 		Note: func(p persona.Persona) string {
 			if room.Direct {
 				return p.Private
@@ -486,7 +490,7 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 			return p.Group
 		},
 		Images: images, NoPictures: room.Comments, Voice: current.Hello.Voice && !room.Comments, Cards: !room.Comments,
-		Own: func(protocol.Function) bool { return admin }, Commit: func() bool { return l.commit(ctx) }})
+		Own: func(protocol.Function) bool { return admin }, Asker: asker, Admin: admin, Commit: func() bool { return l.commit(ctx) }})
 	if err != nil {
 		return false, true, err
 	}
