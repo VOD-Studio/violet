@@ -150,7 +150,7 @@ type Limits struct {
 func Default() Settings {
 	return Settings{
 		Timezone: "Asia/Shanghai", GuestsAllowed: true, RetentionDays: 90, Memory: true, DisabledFunctions: []string{},
-		Widget:  Widget{Color: "#c2703d", Position: "right"},
+		Widget:  Widget{Color: "#ff9dbb", Position: "right"},
 		Chat:    Chat{Enabled: true, Frequency: 0.5, Periods: []Period{}, BlockedWords: []string{}, Split: true, Typing: true, Learned: "approved", LearnExclude: []string{}},
 		Journal: Journal{Diary: true, DiaryTime: "22:30"},
 		Limits:  Limits{GuestMessages: 20, UserMessages: 200, Tokens: 5_000_000, Pictures: 30, Voices: 100},
