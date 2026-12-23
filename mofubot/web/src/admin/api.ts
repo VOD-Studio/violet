@@ -268,8 +268,14 @@ export interface RoomMemory {
 	person: string;
 	person_name: string;
 	content: string;
+	/** 内容里提到的人、事、物，提到同一样东西的记忆互相关联 */
+	things: string[];
 	importance: number;
 	updated_at: string;
+}
+/** 一项记忆改动，id 为空是新增，content 为空是删除 */
+export interface Revision extends RoomMemory {
+	before: string;
 }
 export interface ChatRoom {
 	id: string;

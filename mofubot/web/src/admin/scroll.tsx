@@ -38,6 +38,7 @@ export function Scroll({
 	viewport,
 	onScroll,
 	children,
+	tabIndex,
 	...rest
 }: Omit<ComponentProps<"div">, "onScroll" | "ref"> & {
 	inner?: string;
@@ -48,6 +49,8 @@ export function Scroll({
 	const view = useRef<HTMLDivElement>(null);
 	const content = useRef<HTMLDivElement>(null);
 	const stop = useRef(0);
+	// 可以聚焦时名称和角色要在同一个元素上
+	const focusable = tabIndex !== undefined;
 	const drag = useRef<{ from: number; scroll: number; ratio: number } | null>(null);
 	useImperativeHandle(viewport, () => view.current as HTMLDivElement, []);
 	// 直接改样式，滚动时不重新渲染内容
@@ -85,6 +88,7 @@ export function Scroll({
 	return (
 		<div ref={frame} className={cn("scroll relative flex min-h-0 min-w-0 flex-col", className)}>
 			<div
+				{...(focusable && { ...rest, tabIndex })}
 				ref={view}
 				className="scroll-view min-h-0 grow overflow-x-hidden overflow-y-auto"
 				onScroll={(e) => {
@@ -97,7 +101,7 @@ export function Scroll({
 					stop.current = window.setTimeout(() => delete dataset.moving, SETTLE);
 				}}
 			>
-				<div {...rest} ref={content} className={inner}>
+				<div {...(!focusable && rest)} ref={content} className={inner}>
 					{children}
 				</div>
 			</div>

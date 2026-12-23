@@ -43,7 +43,7 @@ func (m *fakeModel) answerInBackground(body map[string]any) (string, bool) {
 	messages, _ := body["messages"].([]any)
 	first, _ := messages[0].(map[string]any)
 	system, _ := first["content"].(string)
-	for _, marker := range []string{"长期记忆", "概括成给助手", "识别一张图片", "没有人点名叫你", "学习这个聊天室的说话习惯", "编写人设卡", "整理你对这个聊天室的记忆"} {
+	for _, marker := range []string{"长期记忆", "概括成给助手", "识别一张图片", "没有人点名叫你", "学习这个聊天室的说话习惯", "编写人设卡", "整理你对这个聊天室的记忆", "帮管理员改正"} {
 		if first["role"] == "system" && strings.Contains(system, marker) {
 			raw, _ := json.Marshal(messages[1:])
 			if m.seen == nil {
@@ -72,6 +72,10 @@ func (m *fakeModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var body map[string]any
 	_ = json.NewDecoder(r.Body).Decode(&body)
+	if r.URL.Path == "/embeddings" {
+		embed(w, body)
+		return
+	}
 	m.mu.Lock()
 	next := reply{text: "没有更多编排"}
 	var during func()
@@ -107,6 +111,21 @@ func (m *fakeModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	send(`{"choices":[{"delta":{},"finish_reason":"` + finish + `"}],"usage":{"prompt_tokens":100,"completion_tokens":10}}`)
 	send("[DONE]")
+}
+
+// embed 把文字算成向量：提到猫狗的方向相同，其余与之垂直。
+func embed(w http.ResponseWriter, body map[string]any) {
+	inputs, _ := body["input"].([]any)
+	list := make([]string, len(inputs))
+	for i, v := range inputs {
+		text, _ := v.(string)
+		vector := "[0,1]"
+		if strings.ContainsAny(text, "猫狗喵汪") {
+			vector = "[1,0]"
+		}
+		list[i] = fmt.Sprintf(`{"index":%d,"embedding":%s}`, i, vector)
+	}
+	_, _ = fmt.Fprintf(w, `{"data":[%s]}`, strings.Join(list, ","))
 }
 
 func (m *fakeModel) script(replies ...reply) {
