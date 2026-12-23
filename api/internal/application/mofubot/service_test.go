@@ -76,6 +76,7 @@ type fakeBot struct {
 	finished chan Result
 	have     map[string]string
 	pushed   []Document
+	chat     []Incoming
 }
 
 func (f *fakeBot) Connect(context.Context, Site, []domain.Function) (string, error) {
@@ -94,7 +95,8 @@ func (f *fakeBot) Push(_ context.Context, docs []Document) error {
 	f.pushed = append(f.pushed, docs...)
 	return nil
 }
-func (f *fakeBot) Poll(context.Context) ([]Call, error) { return nil, nil }
+func (f *fakeBot) Poll(context.Context) ([]Event, error)     { return nil, nil }
+func (f *fakeBot) Chat(_ context.Context, in Incoming) error { f.chat = append(f.chat, in); return nil }
 func (f *fakeBot) Finish(_ context.Context, _ string, r Result) error {
 	f.finished <- r
 	return nil

@@ -4,12 +4,17 @@ import (
 	"context"
 
 	"github.com/redis/go-redis/v9"
+	"gorm.io/gorm"
 
 	"violet-api/config"
+	appchat "violet-api/internal/application/chat"
 	appmofubot "violet-api/internal/application/mofubot"
+	appshared "violet-api/internal/application/shared"
+	domainchat "violet-api/internal/domain/chat"
 	domainshared "violet-api/internal/domain/shared"
 	domainuser "violet-api/internal/domain/user"
 	inframofubot "violet-api/internal/infrastructure/mofubot"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
 	mofubothttp "violet-api/internal/interfaces/http/handler/mofubot"
 	"violet-api/internal/middleware"
 	"violet-api/internal/openapi"
@@ -40,6 +45,27 @@ func NewMofuBotContainer(cfg *config.Config, rdb *redis.Client, users domainuser
 		Secret: []byte(cfg.ResourceSigningKey), Origins: cfg.CORSAllowedOrigins, PublicURL: cfg.MofuBot.PublicURL,
 	}, inframofubot.NewClient(cfg.MofuBot.URL, cfg.MofuBot.SiteKey), inframofubot.NewStore(rdb), dispatcher, catalog)
 	return &MofuBotContainer{Handler: mofubothttp.NewHandler(service, reader, checker), Service: service, Dispatcher: dispatcher}, nil
+}
+
+// joinRooms 让 MofuBot 以自动账号参与聊天室与推文评论。
+func (c *MofuBotContainer) joinRooms(db *gorm.DB, cfg *config.Config, chat *ChatContainer, tweet *TweetContainer, media *MediaContainer, bus appshared.EventBus) {
+	rooms := appmofubot.NewRooms(inframofubot.NewClient(cfg.MofuBot.URL, cfg.MofuBot.SiteKey), cfg.MofuBot.Username, appmofubot.RoomPorts{
+		Accounts: mofuBotAccounts{chat.BotRepository, chat.BotService},
+		Users:    gormrepo.NewUserRepository(db),
+		Members:  gormrepo.NewChatRepository(db),
+		Chat:     chat.ChatService,
+		Tweets:   tweet.TweetService,
+		Media:    media.UploadService,
+		Images:   inframofubot.NewImages(cfg.UploadDir, cfg.UploadPathPrefix),
+	})
+	c.Service.WithRooms(rooms)
+	chat.ChatService.WithMessageObserver(rooms)
+	bus.Subscribe("", rooms.HandleEvent)
+}
+
+type mofuBotAccounts struct {
+	domainchat.BotRepository
+	*appchat.BotService
 }
 
 type mofuBotUsers struct{ repo domainuser.UserRepository }

@@ -1,0 +1,309 @@
+package mofubot
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	appchat "violet-api/internal/application/chat"
+	appmedia "violet-api/internal/application/media"
+	apptweet "violet-api/internal/application/tweet"
+	domainchat "violet-api/internal/domain/chat"
+	"violet-api/internal/domain/shared"
+	domaintweet "violet-api/internal/domain/tweet"
+	domainuser "violet-api/internal/domain/user"
+)
+
+// roomSite 站内一侧的替身：一个频道、两名用户和按需创建的自动账号。
+type roomSite struct {
+	users   []*domainuser.User
+	bot     *domainchat.Bot
+	member  bool
+	tweets  map[string]apptweet.TweetDTO
+	replies map[string]apptweet.CommentDTO
+
+	sent     []appchat.SendMessageInput
+	refuse   error
+	comments []apptweet.CreateCommentInput
+	typing   int
+	saved    []appmedia.SaveBotMediaInput
+}
+
+func roomUser(t *testing.T, name, display string, bot bool) *domainuser.User {
+	t.Helper()
+	username, err := domainuser.ParseUsername(name)
+	require.NoError(t, err)
+	shown, err := domainuser.ParseDisplayName(display)
+	require.NoError(t, err)
+	return newRoomUser(username, shown, bot)
+}
+
+func newRoomUser(username domainuser.Username, name domainuser.DisplayName, bot bool) *domainuser.User {
+	id := shared.NewID()
+	address := username.String() + "@example.com"
+	if bot {
+		address = "bot+" + id.String() + "@" + domainuser.BotUserEmailDomain
+	}
+	email, _ := domainuser.ParseEmail(address)
+	return domainuser.ReconstructUser(id, email, username, name, domainuser.PasswordHash{}, "", "", "", domainuser.RoleUser, nil, nil, nil, false, true, true, time.Time{}, time.Now(), time.Now())
+}
+
+func (s *roomSite) FindByUserID(_ context.Context, id shared.ID) (*domainchat.Bot, error) {
+	if s.bot == nil || !s.bot.UserID().Equal(id) {
+		return nil, domainchat.ErrBotNotFound
+	}
+	return s.bot, nil
+}
+
+func (s *roomSite) CreateBot(_ context.Context, in appchat.CreateBotInput) (appchat.BotDTO, error) {
+	username, _ := domainuser.ParseUsername(in.Username)
+	name, _ := domainuser.ParseDisplayName(in.Name)
+	user := newRoomUser(username, name, true)
+	s.users = append(s.users, user)
+	var err error
+	s.bot, _, err = domainchat.NewBot(shared.NewID(), user.GetID(), in.Name, nil, time.Now())
+	return appchat.BotDTO{}, err
+}
+
+func (s *roomSite) FindByUsername(_ context.Context, name domainuser.Username) (*domainuser.User, error) {
+	for _, u := range s.users {
+		if u.Username() == name {
+			return u, nil
+		}
+	}
+	return nil, domainuser.ErrNotFound
+}
+
+func (s *roomSite) FindByIDs(_ context.Context, ids []shared.ID) (found []*domainuser.User, _ error) {
+	for _, u := range s.users {
+		for _, id := range ids {
+			if u.GetID().Equal(id) {
+				found = append(found, u)
+			}
+		}
+	}
+	return found, nil
+}
+
+func (s *roomSite) FindMember(_ context.Context, conversation, user shared.ID) (*domainchat.Member, error) {
+	if !s.member {
+		return nil, domainchat.ErrMemberNotFound
+	}
+	return domainchat.NewMember(conversation, user, domainchat.MemberMember, time.Now())
+}
+
+func (s *roomSite) SendBotMessage(_ context.Context, in appchat.SendMessageInput) (appchat.MessageDTO, error) {
+	if s.refuse != nil {
+		err := s.refuse
+		s.refuse = nil
+		return appchat.MessageDTO{}, err
+	}
+	s.sent = append(s.sent, in)
+	return appchat.MessageDTO{}, nil
+}
+
+func (s *roomSite) SetTyping(context.Context, appchat.SetTypingInput) error { s.typing++; return nil }
+
+func (s *roomSite) GetByID(_ context.Context, id string) (apptweet.TweetDTO, error) {
+	if t, ok := s.tweets[id]; ok {
+		return t, nil
+	}
+	return apptweet.TweetDTO{}, domaintweet.ErrNotFound
+}
+
+func (s *roomSite) GetComment(_ context.Context, id string) (apptweet.CommentDTO, error) {
+	if c, ok := s.replies[id]; ok {
+		return c, nil
+	}
+	return apptweet.CommentDTO{}, shared.NotFound("评论")
+}
+
+func (s *roomSite) CreateComment(_ context.Context, in apptweet.CreateCommentInput) (apptweet.CommentDTO, error) {
+	s.comments = append(s.comments, in)
+	return apptweet.CommentDTO{}, nil
+}
+
+func (s *roomSite) SaveBotMedia(_ context.Context, in appmedia.SaveBotMediaInput) (appmedia.BotMediaDTO, error) {
+	s.saved = append(s.saved, in)
+	return appmedia.BotMediaDTO{ID: uuid.NewString()}, nil
+}
+
+func (s *roomSite) DataURL(address string) string {
+	if strings.HasPrefix(address, "/uploads/") {
+		return "data:image/png;base64,AA=="
+	}
+	return ""
+}
+
+func roomSetup(t *testing.T) (*Rooms, *roomSite, *fakeBot, func()) {
+	t.Helper()
+	site := &roomSite{member: true, tweets: map[string]apptweet.TweetDTO{}, replies: map[string]apptweet.CommentDTO{}}
+	bot := &fakeBot{}
+	rooms := NewRooms(bot, "mofu", RoomPorts{Accounts: site, Users: site, Members: site, Chat: site, Tweets: site, Media: site, Images: site})
+	site.users = append(site.users, roomUser(t, "alice", "小爱", false))
+	require.NoError(t, rooms.prepare(t.Context()))
+	return rooms, site, bot, func() {
+		for len(rooms.incoming) > 0 {
+			require.NoError(t, (<-rooms.incoming)(t.Context()))
+		}
+	}
+}
+
+func channel(t *testing.T) *domainchat.Conversation {
+	t.Helper()
+	return domainchat.ReconstructConversation(shared.NewID(), shared.NewID(), domainchat.ConversationChannel, "闲聊", nil, time.Now(), time.Now())
+}
+
+func TestRoomsForwardMessages(t *testing.T) {
+	rooms, site, bot, flush := roomSetup(t)
+	room, alice := channel(t), site.users[0]
+	token := "@(mofu:" + site.bot.UserID().String() + ")"
+	message := appchat.MessageDTO{
+		ID: uuid.NewString(), Sender: appchat.UserDTO{ID: alice.GetID().String(), DisplayName: "小爱"}, Type: "image",
+		Content: token + " 看这个 [猫:" + uuid.NewString() + "]", Mentions: map[string]appchat.UserDTO{token: {DisplayName: "Mofu"}},
+		Media:     []appchat.MediaDTO{{URL: "/uploads/a.png", MIMEType: "image/png"}, {URL: "https://other.example/b.png", MIMEType: "image/png"}},
+		CreatedAt: time.Now().Format(time.RFC3339Nano),
+	}
+	rooms.MessageSaved(room, message, []shared.ID{site.bot.UserID()}, false)
+	flush()
+	require.Len(t, bot.chat, 1)
+	got := bot.chat[0]
+	assert.Equal(t, Room{ID: room.ID().String(), Name: "闲聊"}, got.Room)
+	assert.Equal(t, "@Mofu 看这个 [猫]（发了图片）", got.Message.Text)
+	assert.True(t, got.Message.Mentioned)
+	assert.Len(t, got.Message.Images, 1, "只转交本站的图片")
+	assert.Equal(t, "小爱", got.Message.Sender.Name)
+
+	own := message
+	own.Sender = appchat.UserDTO{ID: site.bot.UserID().String(), DisplayName: "Mofu", IsBot: true}
+	other := message
+	other.Sender = appchat.UserDTO{ID: uuid.NewString(), DisplayName: "天气播报", IsBot: true}
+	rooms.MessageSaved(room, own, nil, false)
+	rooms.MessageSaved(room, other, nil, false)
+	rooms.MessageRemoved(room.ID(), shared.NewID())
+	flush()
+	require.Len(t, bot.chat, 4)
+	assert.True(t, bot.chat[1].Message.Sender.Self)
+	assert.True(t, bot.chat[2].Message.Sender.Automated)
+	assert.True(t, bot.chat[3].Message.Deleted)
+
+	site.member = false
+	rooms.MessageSaved(room, message, []shared.ID{site.bot.UserID()}, false)
+	rooms.MessageRemoved(room.ID(), shared.NewID())
+	flush()
+	assert.Len(t, bot.chat, 4, "不在会话中时不转交任何内容")
+}
+
+func TestRoomsIgnoreDisabledAccount(t *testing.T) {
+	rooms, site, bot, flush := roomSetup(t)
+	site.bot.Disable(time.Now())
+	rooms.MessageSaved(channel(t), appchat.MessageDTO{ID: "m", Type: "text", Content: "嗨", CreatedAt: time.Now().Format(time.RFC3339Nano)}, nil, false)
+	flush()
+	assert.Empty(t, bot.chat)
+	require.NoError(t, rooms.send(t.Context(), Outgoing{ID: "out", RoomID: uuid.NewString(), Text: "嗨"}))
+	assert.Empty(t, site.sent)
+	assert.Error(t, rooms.prepare(t.Context()))
+
+	site.bot = nil // 凭证被吊销后只留下账号，不能自动恢复
+	assert.Error(t, rooms.prepare(t.Context()))
+	assert.Nil(t, site.bot)
+}
+
+func TestRoomsNeverUseAHumanAccount(t *testing.T) {
+	site := &roomSite{member: true, users: []*domainuser.User{roomUser(t, "mofu", "真人", false)}}
+	rooms := NewRooms(&fakeBot{}, "mofu", RoomPorts{Accounts: site, Users: site, Members: site, Chat: site})
+	assert.Error(t, rooms.prepare(t.Context()))
+	require.NoError(t, rooms.send(t.Context(), Outgoing{ID: "out", RoomID: uuid.NewString(), Text: "嗨"}))
+	assert.Empty(t, site.sent)
+}
+
+func TestRoomsSend(t *testing.T) {
+	rooms, site, _, _ := roomSetup(t)
+	room, reply, alice := uuid.NewString(), uuid.NewString(), site.users[0]
+	mention := "<@" + alice.GetID().String() + ">"
+	out := Outgoing{ID: "out_1", RoomID: room, ReplyTo: reply, Text: mention + " 你好 <@" + uuid.NewString() + ">"}
+	require.NoError(t, rooms.send(t.Context(), out))
+	require.NoError(t, rooms.send(t.Context(), out))
+	require.Len(t, site.sent, 2)
+	assert.Equal(t, "@(alice:"+alice.GetID().String()+") 你好 ", site.sent[0].Content)
+	assert.Equal(t, reply, site.sent[0].ReplyToID.String())
+	assert.Equal(t, site.sent[0].IdempotencyKey, site.sent[1].IdempotencyKey, "重复投递使用相同的幂等键")
+
+	site.refuse = errors.New("被 @ 的人不在会话中")
+	require.NoError(t, rooms.send(t.Context(), out))
+	require.Len(t, site.sent, 3)
+	assert.Equal(t, "@小爱 你好 ", site.sent[2].Content)
+	assert.True(t, site.sent[2].ReplyToID.IsZero())
+
+	require.NoError(t, rooms.send(t.Context(), Outgoing{ID: "out_2", RoomID: room, Typing: true}))
+	assert.Equal(t, 1, site.typing)
+	require.NoError(t, rooms.send(t.Context(), Outgoing{ID: "out_3", RoomID: room, Sticker: "data:image/png;base64," + base64.StdEncoding.EncodeToString([]byte("图"))}))
+	require.Len(t, site.saved, 1)
+	assert.Equal(t, "image/png", site.saved[0].MIMEType)
+	assert.Equal(t, domainchat.MessageImage, site.sent[3].Type)
+
+	site.member = false
+	require.NoError(t, rooms.send(t.Context(), out))
+	assert.Len(t, site.sent, 4, "离开会话后不再发言")
+}
+
+func TestRoomsTweets(t *testing.T) {
+	rooms, site, bot, flush := roomSetup(t)
+	alice := site.users[0]
+	author := apptweet.AuthorDTO{ID: alice.GetID().String(), Username: "alice"}
+	post := func(content string) (*domaintweet.Tweet, string) {
+		tweet, err := domaintweet.NewTweet(alice.GetID(), content, nil, nil)
+		require.NoError(t, err)
+		id := tweet.ID().String()
+		site.tweets[id] = apptweet.TweetDTO{ID: id, Author: author, Content: content, CreatedAt: time.Now().Format(time.RFC3339)}
+		return tweet, id
+	}
+	comment := func(tweet *domaintweet.Tweet, body string, replied *shared.ID) string {
+		c, err := domaintweet.NewComment(tweet.ID(), alice.GetID(), body)
+		require.NoError(t, err)
+		id := c.ID().String()
+		site.replies[id] = apptweet.CommentDTO{ID: id, Author: author, Body: body, CreatedAt: time.Now().Format(time.RFC3339)}
+		require.NoError(t, rooms.HandleEvent(t.Context(), domaintweet.NewTweetCommented(c, tweet, replied)))
+		flush()
+		return id
+	}
+
+	plain, id := post("今天天气不错，@mofumofu 你说呢")
+	require.NoError(t, rooms.HandleEvent(t.Context(), domaintweet.NewTweetCreated(plain)))
+	flush()
+	comment(plain, "确实不错", nil)
+	assert.Empty(t, bot.chat, "没有 @ 它的推文和评论不转交")
+
+	first := comment(plain, "@Mofu 你觉得呢", nil)
+	require.Len(t, bot.chat, 2)
+	assert.Equal(t, Room{ID: "tweet:" + id, Name: "alice 的推文", Comments: true}, bot.chat[0].Room)
+	assert.False(t, bot.chat[0].Message.Mentioned)
+	assert.True(t, bot.chat[1].Message.Mentioned)
+	botUser := site.bot.UserID()
+	comment(plain, "还有呢", &botUser)
+	assert.Len(t, bot.chat, 4, "回复它的评论时不需要 @")
+
+	called, calledID := post("@mofu 推荐一篇文章")
+	require.NoError(t, rooms.HandleEvent(t.Context(), domaintweet.NewTweetCreated(called)))
+	flush()
+	assert.True(t, bot.chat[4].Message.Mentioned)
+	delete(site.tweets, calledID)
+	require.NoError(t, rooms.HandleEvent(t.Context(), domaintweet.NewTweetCreated(called)))
+	flush()
+	assert.Len(t, bot.chat, 5, "读不到的推文不转交")
+
+	require.NoError(t, rooms.send(t.Context(), Outgoing{ID: "a", RoomID: "tweet:" + id, ReplyTo: first, Text: "挺好的"}))
+	require.NoError(t, rooms.send(t.Context(), Outgoing{ID: "b", RoomID: "tweet:" + id, ReplyTo: id, Text: "嗯嗯"}))
+	require.NoError(t, rooms.send(t.Context(), Outgoing{ID: "c", RoomID: "tweet:" + id, Typing: true}))
+	require.Len(t, site.comments, 2)
+	assert.Equal(t, first, site.comments[0].ParentID)
+	assert.Empty(t, site.comments[1].ParentID, "回复推文本身时是顶层评论")
+	assert.Equal(t, botUser.String(), site.comments[1].AuthorID)
+}

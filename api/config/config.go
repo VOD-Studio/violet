@@ -335,6 +335,7 @@ func Load() *Config {
 	v.SetDefault("mofubot_url", "")
 	v.SetDefault("mofubot_site_key", "")
 	v.SetDefault("mofubot_public_url", "/mofubot")
+	v.SetDefault("mofubot_username", "mofu")
 	v.SetDefault("superadmin.enabled", false)
 	v.SetDefault("superadmin.username", "admin")
 	v.SetDefault("superadmin.email", "admin@example.com")
@@ -419,6 +420,7 @@ func Load() *Config {
 			URL:       strings.TrimRight(strings.TrimSpace(v.GetString("mofubot_url")), "/"),
 			SiteKey:   strings.TrimSpace(v.GetString("mofubot_site_key")),
 			PublicURL: strings.TrimRight(strings.TrimSpace(v.GetString("mofubot_public_url")), "/"),
+			Username:  strings.TrimSpace(v.GetString("mofubot_username")),
 		},
 		APITokenKey: strings.TrimSpace(v.GetString("api_token_key")),
 		Music: MusicConfig{

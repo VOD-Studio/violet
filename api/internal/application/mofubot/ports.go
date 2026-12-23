@@ -53,7 +53,10 @@ type Client interface {
 	// Reconcile 提交全部公开内容的清单，返回需要推送的编号。
 	Reconcile(ctx context.Context, revisions map[string]string) (missing []string, err error)
 	Push(ctx context.Context, docs []Document) error
-	Poll(ctx context.Context) ([]Call, error)
+	// Poll 领取需要执行的调用与要发出的消息。
+	Poll(ctx context.Context) ([]Event, error)
+	// Chat 转交一条站内消息。
+	Chat(ctx context.Context, in Incoming) error
 	Finish(ctx context.Context, callID string, result Result) error
 }
 
@@ -81,6 +84,55 @@ type Document struct {
 	Metadata  map[string]string `json:"metadata,omitempty"`
 	UpdatedAt time.Time         `json:"updated_at"`
 	Revision  string            `json:"revision"`
+}
+
+// Event MofuBot 投递的一项工作，两者恰有一个不为空。
+type Event struct {
+	Call *Call     `json:"call"`
+	Chat *Outgoing `json:"chat"`
+}
+
+// Incoming 转交给 MofuBot 的一条站内消息，字段与接入协议一致。
+type Incoming struct {
+	Room    Room    `json:"room"`
+	Message Message `json:"message"`
+}
+
+// Room 消息所在的聊天室或推文评论区。
+type Room struct {
+	ID       string `json:"id"`
+	Name     string `json:"name,omitempty"`
+	Direct   bool   `json:"direct,omitempty"`
+	Comments bool   `json:"comments,omitempty"`
+}
+
+type Message struct {
+	ID        string    `json:"id"`
+	Sender    Sender    `json:"sender"`
+	Text      string    `json:"text"`
+	Images    []string  `json:"images,omitempty"`
+	ReplyTo   string    `json:"reply_to,omitempty"`
+	Mentioned bool      `json:"mentioned,omitempty"`
+	Deleted   bool      `json:"deleted,omitempty"`
+	SentAt    time.Time `json:"sent_at"`
+}
+
+type Sender struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Automated bool   `json:"automated,omitempty"`
+	Self      bool   `json:"self,omitempty"`
+}
+
+// Outgoing MofuBot 要发出的一条消息。
+type Outgoing struct {
+	ID      string `json:"id"`
+	RoomID  string `json:"room_id"`
+	Text    string `json:"text"`
+	ReplyTo string `json:"reply_to"`
+	Typing  bool   `json:"typing"`
+	// Sticker data URL 形式的表情图片。
+	Sticker string `json:"sticker"`
 }
 
 // Call MofuBot 请求执行的一项功能。

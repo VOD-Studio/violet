@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -96,28 +97,35 @@ func (c *Client) Push(ctx context.Context, docs []app.Document) error {
 	return c.do(ctx, http.MethodPut, "/v1/site/documents", map[string]any{"documents": docs}, nil)
 }
 
-func (c *Client) Poll(ctx context.Context) ([]app.Call, error) {
+func (c *Client) Poll(ctx context.Context) ([]app.Event, error) {
 	var resp struct {
-		Events []struct {
-			Type string    `json:"type"`
-			Call *app.Call `json:"call"`
-		} `json:"events"`
+		Events []app.Event `json:"events"`
 	}
 	if err := c.do(ctx, http.MethodPost, "/v1/site/events", map[string]int{"wait_seconds": 25, "max": 4}, &resp); err != nil {
 		return nil, err
 	}
-	calls := make([]app.Call, 0, len(resp.Events))
-	for _, event := range resp.Events {
-		if event.Type == "call" && event.Call != nil {
-			calls = append(calls, *event.Call)
-		}
+	return resp.Events, nil
+}
+
+func (c *Client) Chat(ctx context.Context, in app.Incoming) error {
+	err := c.do(ctx, http.MethodPost, "/v1/site/chat", in, nil)
+	var failure *statusError
+	if errors.As(err, &failure) && failure.code == "chat_disabled" {
+		return app.ErrChatDisabled
 	}
-	return calls, nil
+	return err
 }
 
 func (c *Client) Finish(ctx context.Context, callID string, result app.Result) error {
 	return c.do(ctx, http.MethodPost, "/v1/site/calls/"+callID+"/result", result, nil)
 }
+
+type statusError struct {
+	status        int
+	code, message string
+}
+
+func (e *statusError) Error() string { return fmt.Sprintf("HTTP %d %s", e.status, e.message) }
 
 func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
 	body, err := json.Marshal(in)
@@ -140,7 +148,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 			Error app.ResultError `json:"error"`
 		}
 		_ = json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&failure)
-		return fmt.Errorf("MofuBot %s %s: HTTP %d %s", method, path, resp.StatusCode, failure.Error.Message)
+		return fmt.Errorf("MofuBot %s %s: %w", method, path, &statusError{resp.StatusCode, failure.Error.Code, failure.Error.Message})
 	}
 	if out == nil {
 		return nil

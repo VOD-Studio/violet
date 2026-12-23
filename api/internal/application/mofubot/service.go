@@ -43,6 +43,7 @@ type Service struct {
 	readers map[string]domain.Function
 	now     func() time.Time
 	changed chan struct{}
+	rooms   *Rooms
 
 	mu     sync.RWMutex
 	siteID string
@@ -59,6 +60,12 @@ func NewService(cfg Config, client Client, store Store, dispatcher Dispatcher, c
 			s.readers[f.Path] = f
 		}
 	}
+	return s
+}
+
+// WithRooms 接入聊天室与推文评论区。
+func (s *Service) WithRooms(rooms *Rooms) *Service {
+	s.rooms = rooms
 	return s
 }
 
@@ -99,6 +106,9 @@ func (s *Service) ContentChanged() {
 func (s *Service) Run(ctx context.Context) {
 	var workers sync.WaitGroup
 	defer workers.Wait()
+	if s.rooms != nil {
+		workers.Go(func() { s.rooms.run(ctx) })
+	}
 	backoff := time.Second
 	for ctx.Err() == nil {
 		err := s.session(ctx, &workers, func() { backoff = time.Second })
@@ -130,12 +140,20 @@ func (s *Service) session(ctx context.Context, workers *sync.WaitGroup, healthy 
 	workers.Go(func() { s.syncLoop(ctx) })
 	slots := make(chan struct{}, concurrency)
 	for {
-		calls, err := s.client.Poll(ctx)
+		events, err := s.client.Poll(ctx)
 		if err != nil {
 			return err
 		}
 		healthy()
-		for _, call := range calls {
+		for _, event := range events {
+			if event.Chat != nil && s.rooms != nil {
+				// 同一次回复会分成几条，必须按顺序发出。
+				s.rooms.Deliver(*event.Chat)
+			}
+			if event.Call == nil {
+				continue
+			}
+			call := *event.Call
 			slots <- struct{}{}
 			// 调用只投递一次，取走后必须执行完并回传，不随连接中断而取消。
 			detached := context.WithoutCancel(ctx)

@@ -14,6 +14,8 @@ type MofuBotConfig struct {
 	SiteKey string
 	// PublicURL 浏览器访问 MofuBot 的地址，可以是同源路径。
 	PublicURL string
+	// Username 在聊天室和推文中发言的自动账号，不存在时自动创建。
+	Username string
 }
 
 func (c MofuBotConfig) Enabled() bool { return c.URL != "" }
