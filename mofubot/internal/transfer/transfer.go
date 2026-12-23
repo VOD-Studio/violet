@@ -221,16 +221,15 @@ func (s *Service) Import(ctx context.Context, siteID string, file io.Reader, kin
 		if err := m.finish(ctx); err != nil {
 			return err
 		}
+		if err := s.documents(ctx, m); err != nil {
+			return err
+		}
 		if !apply {
 			return errPreview
 		}
 		return nil
 	})
 	if err != nil && !errors.Is(err, errPreview) {
-		return nil, err
-	}
-	// 补充资料要更新检索索引，由网站服务逐份保存。
-	if err := s.documents(ctx, siteID, m, apply); err != nil {
 		return nil, err
 	}
 	report := &Report{Site: head.Site, ExportedAt: head.ExportedAt, Counts: []Count{}}
@@ -242,23 +241,18 @@ func (s *Service) Import(ctx context.Context, siteID string, file io.Reader, kin
 	return report, nil
 }
 
-func (s *Service) documents(ctx context.Context, siteID string, m *merge, apply bool) error {
-	if len(m.documents) == 0 {
-		return nil
-	}
-	list, err := s.Sites.AddedList(ctx, siteID)
-	if err != nil {
-		return err
-	}
-	have := map[string]bool{}
-	for _, v := range list {
-		have[v.Title] = true
-	}
+// documents 保存补充资料。它们要同时更新检索索引，由网站服务写入。
+func (s *Service) documents(ctx context.Context, m *merge) error {
 	for _, d := range m.documents {
-		if m.count(KindDocuments, !have[d.Title]); have[d.Title] || !apply {
+		var have bool
+		if err := m.tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM documents WHERE site_id = ? AND added = 1 AND json_extract(data, '$.title') = ?)`, m.siteID, strings.TrimSpace(d.Title)).Scan(&have); err != nil {
+			return err
+		}
+		m.count(KindDocuments, !have)
+		if have {
 			continue
 		}
-		if _, err := s.Sites.SaveAdded(ctx, siteID, d); err != nil {
+		if _, err := s.Sites.SaveAddedIn(ctx, m.tx, m.siteID, d); err != nil {
 			return err
 		}
 	}
