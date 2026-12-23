@@ -35,6 +35,7 @@ const (
 	TaskLight     = "light"
 	TaskVision    = "vision"
 	TaskEmbedding = "embedding"
+	TaskImage     = "image"
 )
 
 // Tasks 列出全部任务。
@@ -43,6 +44,7 @@ var Tasks = []Task{
 	{TaskLight, "轻量任务", "判断是否发言、整理记忆与摘要，适合便宜的小模型。", TaskChat},
 	{TaskVision, "图片理解", "识别图片和表情包，需要支持图片输入。", TaskChat},
 	{TaskEmbedding, "文本向量", "提高内容检索的准确度，不配置时只用关键词检索。", ""},
+	{TaskImage, "生成图片", "用户想要图片时画一张，不配置时不能画图。", ""},
 }
 
 var (
@@ -88,11 +90,15 @@ type Service struct {
 
 	mu    sync.Mutex
 	cache map[string]llm.Provider
+
+	// auto 保证同一时间只有一次自动选择模型。
+	auto sync.Mutex
+	kick chan struct{}
 }
 
 // NewService 创建模型服务。
 func NewService(db *store.DB, box *secret.Box) *Service {
-	return &Service{db: db, box: box, cache: map[string]llm.Provider{}}
+	return &Service{db: db, box: box, cache: map[string]llm.Provider{}, kick: make(chan struct{}, 1)}
 }
 
 func newID() string {
@@ -149,6 +155,7 @@ func (s *Service) SaveProvider(ctx context.Context, p Provider) (*Provider, erro
 		return nil, err
 	}
 	s.Reset()
+	s.wake()
 	return s.provider(ctx, p.ID)
 }
 
@@ -224,6 +231,17 @@ func (s *Service) SaveModel(ctx context.Context, m Model) (*Model, error) {
 		_, err = s.db.Write.ExecContext(ctx, `INSERT INTO models (id, provider_id, name, model, max_tokens, vision, extra, price_input, price_output, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			m.ID, m.ProviderID, m.Name, m.Model, m.MaxTokens, m.Vision, jsonText(m.Extra), m.PriceInput, m.PriceOutput, time.Now().Unix())
 	} else {
+		if !m.Vision {
+			var seeing bool
+			if err := s.db.Read.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM models WHERE id = ? AND vision = 1)`, m.ID).Scan(&seeing); err != nil {
+				return nil, err
+			}
+			if seeing { // 管理员特意关掉的，不再自动打开
+				if err := s.markBlind(ctx, m); err != nil {
+					return nil, err
+				}
+			}
+		}
 		err = store.MustAffect(s.db.Write.ExecContext(ctx, `UPDATE models SET provider_id = ?, name = ?, model = ?, max_tokens = ?, vision = ?, extra = ?, price_input = ?, price_output = ? WHERE id = ?`,
 			m.ProviderID, m.Name, m.Model, m.MaxTokens, m.Vision, jsonText(m.Extra), m.PriceInput, m.PriceOutput, m.ID))
 	}
@@ -265,8 +283,19 @@ func (s *Service) Routes(ctx context.Context) (map[string][]string, error) {
 	return out, err
 }
 
-// SetRoute 设置任务依次使用的模型。
+// SetRoute 由管理员指定任务依次使用的模型，之后不再自动为这个任务选择。
 func (s *Service) SetRoute(ctx context.Context, task string, modelIDs []string) error {
+	if err := s.setRoute(ctx, task, modelIDs); err != nil {
+		return err
+	}
+	if err := s.db.Tx(ctx, func(tx *sql.Tx) error { return decide(ctx, tx, task) }); err != nil {
+		return err
+	}
+	s.wake()
+	return nil
+}
+
+func (s *Service) setRoute(ctx context.Context, task string, modelIDs []string) error {
 	if !slices.ContainsFunc(Tasks, func(t Task) bool { return t.ID == task }) {
 		return fmt.Errorf("%w: 任务 %q 不存在", ErrInvalid, task)
 	}
@@ -438,6 +467,43 @@ func (s *Service) Embed(ctx context.Context, siteID string, inputs []string) ([]
 	vectors, err := embedder.Embed(ctx, m.Model, inputs)
 	s.record(Call{Task: TaskEmbedding, SiteID: siteID}, m, llm.Usage{}, start, err)
 	return vectors, m.ID, err
+}
+
+// Paint 生成一张图片，前一个模型失败时换下一个。
+func (s *Service) Paint(ctx context.Context, call Call, prompt string) (*llm.Picture, error) {
+	list, err := s.routed(ctx, TaskImage)
+	if err != nil {
+		return nil, err
+	}
+	var errs []error
+	for _, m := range list {
+		start := time.Now()
+		client, err := s.client(ctx, m.ProviderID)
+		if err != nil {
+			return nil, err
+		}
+		painter, ok := client.(llm.Painter)
+		if !ok {
+			errs = append(errs, fmt.Errorf("%w: %s 不支持生成图片", ErrInvalid, m.Name))
+			continue
+		}
+		picture, usage, err := painter.Paint(ctx, m.Model, prompt)
+		s.record(call, m, usage, start, err)
+		if err == nil {
+			return picture, nil
+		}
+		errs = append(errs, fmt.Errorf("%s: %w", m.Name, err))
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	return nil, errors.Join(errs...)
+}
+
+// PicturesSince 返回站点自某时刻起生成的图片数，用于每日上限。
+func (s *Service) PicturesSince(ctx context.Context, siteID string, since time.Time) (n int, err error) {
+	err = s.db.Read.QueryRowContext(ctx, `SELECT count(*) FROM usage_log WHERE site_id = ? AND task = ? AND error = '' AND created_at >= ?`, siteID, TaskImage, since.Unix()).Scan(&n)
+	return n, err
 }
 
 // EmbeddingModel 返回当前向量模型的 ID，未配置时为空。

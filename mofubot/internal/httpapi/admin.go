@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -45,6 +46,15 @@ func (s *Server) remove(pattern string, h func(context.Context, string) error) {
 	s.admin(pattern, func(w http.ResponseWriter, r *http.Request) { respond(w, r, nil, h(r.Context(), r.PathValue("id"))) })
 }
 
+// respondModel 把模型服务的错误原样交给后台。
+func respondModel(w http.ResponseWriter, r *http.Request, v any, err error) {
+	if err == nil || errors.Is(err, store.ErrNotFound) || errors.Is(err, models.ErrInvalid) {
+		respond(w, r, v, err)
+		return
+	}
+	writeError(w, http.StatusBadGateway, "model_error", err.Error())
+}
+
 func (s *Server) assistantAdminRoutes() {
 	a := s.Assistant
 	s.admin("GET /v1/admin/models", func(w http.ResponseWriter, r *http.Request) {
@@ -65,6 +75,16 @@ func (s *Server) assistantAdminRoutes() {
 		return a.Models.SaveProvider(ctx, in)
 	})
 	s.remove("DELETE /v1/admin/providers/{id}", a.Models.DeleteProvider)
+	// 后台需要看到供应商的原始说明才能排查配置，因此下面两项不隐藏错误。
+	s.admin("GET /v1/admin/providers/{id}/catalog", func(w http.ResponseWriter, r *http.Request) {
+		list, err := a.Models.Catalog(r.Context(), r.PathValue("id"))
+		respondModel(w, r, map[string]any{"models": list}, err)
+	})
+	s.admin("POST /v1/admin/providers/{id}/detect", func(w http.ResponseWriter, r *http.Request) {
+		out, err := a.Models.Detect(context.WithoutCancel(r.Context()), r.PathValue("id"))
+		a.Knowledge.Wake()
+		respondModel(w, r, out, err)
+	})
 	save(s, "PUT /v1/admin/models", 64<<10, func(ctx context.Context, _ *http.Request, in models.Model) (*models.Model, error) {
 		return a.Models.SaveModel(ctx, in)
 	})

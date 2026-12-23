@@ -105,6 +105,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 func (a *App) Run(ctx context.Context) {
 	go a.stickers.Run(ctx)
 	go a.Assistant.Knowledge.Run(ctx)
+	go a.Assistant.Models.Run(ctx)
 	go a.every(ctx, 10*time.Minute, "整理记忆", a.Memory.Sweep)
 	go a.every(ctx, 20*time.Second, "送达提醒", a.Reminders.Deliver)
 	go a.every(ctx, 6*time.Hour, "清理聊天记录", a.Chat.Cleanup)

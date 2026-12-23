@@ -84,6 +84,19 @@ export interface ModelConfig {
 	models: Model[];
 	routes: Record<string, string[]>;
 }
+/** 来源提供的一个模型 */
+export interface CatalogModel {
+	id: string;
+	name?: string;
+	use: "chat" | "embedding" | "image" | "other";
+	vision: boolean;
+}
+/** 自动选择模型的结果 */
+export interface Detected {
+	models: number;
+	chosen: Record<string, string>;
+	missing: string[];
+}
 export interface Site {
 	id: string;
 	name: string;
@@ -108,7 +121,7 @@ export interface Settings {
 	persona_id: string;
 	timezone: string;
 	widget: { enabled: boolean; color: string; position: string };
-	limits: { guest_messages: number; user_messages: number; tokens: number };
+	limits: { guest_messages: number; user_messages: number; tokens: number; pictures: number };
 	disabled_functions: string[];
 	guests_allowed: boolean;
 	retention_days: number;
@@ -129,6 +142,11 @@ export interface Persona {
 	greeting: string;
 	suggestions?: string[];
 }
+export interface PersonaLibrary {
+	personas: Persona[];
+	default: Persona;
+	presets: Persona[];
+}
 export interface CallEntry {
 	id: string;
 	function: string;
@@ -142,11 +160,6 @@ export interface CallEntry {
 export interface ChatSettings {
 	enabled: boolean;
 	frequency: number;
-export interface PersonaLibrary {
-	personas: Persona[];
-	default: Persona;
-	presets: Persona[];
-}
 	periods: { from: string; to: string; factor: number }[];
 	blocked_words: string[];
 	split: boolean;
