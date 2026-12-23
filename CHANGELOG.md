@@ -7,6 +7,19 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.16](https://github.com/VOD-Studio/violet/compare/v2.34.15...v2.34.16) (2026-12-23)
+
+
+### 新增
+
+* **mofubot:** 聊天室收发图片适配跨站传输 ([93be99e](https://github.com/VOD-Studio/violet/commit/93be99e58c3cef189e2704c7290d71523b0884e9))
+* **mofubot:** 自动配置模型并支持看图画图 ([1dae54a](https://github.com/VOD-Studio/violet/commit/1dae54a097d76ec5bd2a08a518c0979054be921c))
+
+
+### 修复
+
+* **chat:** 跨站群聊显示机器人的头像 ([7a7b55e](https://github.com/VOD-Studio/violet/commit/7a7b55e42dc71b48fe4db55b5203cb9411f3aaf0))
+
 ## [2.34.15](https://github.com/VOD-Studio/violet/compare/v2.34.14...v2.34.15) (2026-12-23)
 
 
