@@ -1,4 +1,3 @@
-import { ArrowLeft, Copy, type LucideIcon } from "lucide-react";
 import {
 	type ChangeEvent,
 	type ComponentProps,
@@ -7,11 +6,12 @@ import {
 	useContext,
 	useEffect,
 	useId,
+	useLayoutEffect,
 	useRef,
 	useState,
+	useSyncExternalStore,
 } from "react";
 import { Toaster as Sonner, toast as sonner } from "sonner";
-import { FACE } from "../shared/face.ts";
 import { Unauthorized } from "./api.ts";
 import {
 	AlertDialog,
@@ -23,10 +23,8 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 } from "./components/ui/alert-dialog.tsx";
-import { Badge } from "./components/ui/badge.tsx";
 import { Button as BaseButton } from "./components/ui/button.tsx";
 import { Dialog as BaseDialog, DialogContent, DialogTitle } from "./components/ui/dialog.tsx";
-import { Input } from "./components/ui/input.tsx";
 import {
 	Select,
 	SelectContent,
@@ -36,10 +34,9 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "./components/ui/select.tsx";
-import { Slider } from "./components/ui/slider.tsx";
+import { Sheet, SheetContent, SheetTitle } from "./components/ui/sheet.tsx";
 import { Switch } from "./components/ui/switch.tsx";
-import { Tabs, TabsList, TabsTrigger } from "./components/ui/tabs.tsx";
-import { Textarea } from "./components/ui/textarea.tsx";
+import { Face, Icon, type IconName, Tape } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
 
 let expired: () => void = () => {};
@@ -51,7 +48,7 @@ export const expire = () => expired();
 
 export function toast(message: string, error = false) {
 	if (error) sonner.error(message, { duration: 8000 });
-	else sonner.success(message);
+	else sonner(message);
 }
 
 /** 统一处理失败：凭据失效时回到登录页，其余显示原因 */
@@ -69,20 +66,36 @@ let show: (question: Question) => void = () => {};
 /** 在页面里询问是否继续，danger 表示不能撤销 */
 export const ask = (text: string, danger = false) => new Promise<boolean>((answer) => show({ text, danger, answer }));
 
+let announce: (text: string) => void = () => {};
+
 /** 提示与确认框，整个后台只放一份 */
 export function Overlays() {
 	const [question, setQuestion] = useState<Question | null>(null);
+	const [spoken, setSpoken] = useState("");
 	show = setQuestion;
+	announce = setSpoken;
 	const answer = (yes: boolean) => {
 		question?.answer(yes);
 		setQuestion(null);
 	};
 	return (
 		<>
+			<p role="status" className="sr-only">
+				{spoken}
+			</p>
 			<Sonner
-				position="top-center"
-				theme="system"
-				toastOptions={{ classNames: { toast: "!rounded-2xl !border-border !bg-popover !text-popover-foreground" } }}
+				position="bottom-center"
+				offset={{ bottom: 28 }}
+				mobileOffset={{ bottom: 112 }}
+				toastOptions={{
+					unstyled: true,
+					classNames: {
+						toast:
+							"mx-auto flex w-fit max-w-[min(32rem,calc(100vw-2rem))] items-center gap-2 rounded-3xl bg-sun px-5 py-3 font-cute text-lg/snug text-plum shadow-[0_0_0_4px_#fff,0_12px_22px_var(--shade)]",
+						error: "!bg-[#ffc9da]",
+						icon: "hidden",
+					},
+				}}
 			/>
 			<AlertDialog open={question !== null} onOpenChange={(open) => !open && answer(false)}>
 				<AlertDialogContent>
@@ -92,7 +105,7 @@ export function Overlays() {
 					</AlertDialogHeader>
 					<AlertDialogFooter>
 						<AlertDialogCancel>取消</AlertDialogCancel>
-						<AlertDialogAction variant={question?.danger ? "destructive" : "default"} onClick={() => answer(true)}>
+						<AlertDialogAction variant={question?.danger ? "danger" : "default"} onClick={() => answer(true)}>
 							继续
 						</AlertDialogAction>
 					</AlertDialogFooter>
@@ -102,11 +115,22 @@ export function Overlays() {
 	);
 }
 
+const watch = (query: string) => (changed: () => void) => {
+	const media = matchMedia(query);
+	media.addEventListener("change", changed);
+	return () => media.removeEventListener("change", changed);
+};
+const WIDE = "(min-width: 64rem)";
+const watchWide = watch(WIDE);
+/** 屏幕是否够宽，列表和详情能并排放下 */
+export const useWide = () => useSyncExternalStore(watchWide, () => matchMedia(WIDE).matches);
+
+export type State = "" | "busy" | "done" | "failed";
 type ButtonProps = {
 	onClick?: () => unknown;
 	children?: ReactNode;
 	kind?: "" | "primary" | "danger" | "plain";
-	icon?: LucideIcon;
+	icon?: IconName;
 	/** 只显示图标时的名称 */
 	label?: string;
 	confirm?: string;
@@ -114,22 +138,76 @@ type ButtonProps = {
 	disabled?: boolean;
 	className?: string;
 	form?: string;
+	/** 由外面决定加载状态，例如提交表单时 */
+	state?: State;
 };
-const VARIANTS = { "": "outline", primary: "default", danger: "danger", plain: "ghost" } as const;
+const VARIANTS = { "": "cool", primary: "default", danger: "danger", plain: "ghost" } as const;
 
-/** 点击后等待操作结束，期间不能重复点击，失败时显示原因 */
+/** 执行一次操作并给出按钮的状态：转圈、打勾，失败时晃一下并显示原因 */
+export function useAction() {
+	const [state, setState] = useState<State>("");
+	const timer = useRef(0);
+	useEffect(() => () => clearTimeout(timer.current), []);
+	const settle = (next: State) => {
+		setState(next);
+		clearTimeout(timer.current);
+		timer.current = window.setTimeout(() => setState(""), 900);
+	};
+	const run = async (action: () => unknown) => {
+		if (state === "busy") return;
+		try {
+			const running = action();
+			// 只是打开对话框之类的操作立即结束，不显示进度
+			if (!(running instanceof Promise)) return;
+			clearTimeout(timer.current);
+			setState("busy");
+			await running;
+			settle("done");
+			announce("完成");
+		} catch (error) {
+			settle("failed");
+			report(error);
+		}
+	};
+	return [state, run] as const;
+}
+
+/** 停下来一会儿再保存，拖动时不会每动一下都提交 */
+export function useSettled<T>(save: (value: T) => Promise<unknown>) {
+	const [draft, setDraft] = useState<T | null>(null);
+	const latest = useRef(save);
+	latest.current = save;
+	useEffect(() => {
+		if (draft === null) return;
+		const timer = setTimeout(() => {
+			latest.current(draft).then(
+				() => setDraft((now) => (now === draft ? null : now)),
+				(error) => {
+					report(error);
+					setDraft(null);
+				},
+			);
+		}, 500);
+		return () => clearTimeout(timer);
+	}, [draft]);
+	return [draft, setDraft] as const;
+}
+
+/** 点击后等待操作结束，期间再点无效 */
 export function Button({
 	onClick,
 	children,
 	kind = "",
-	icon: Icon,
+	icon,
 	label,
 	confirm,
-	disabled,
 	type = "button",
+	state: given,
+	className,
 	...rest
 }: ButtonProps) {
-	const [busy, setBusy] = useState(false);
+	const [own, run] = useAction();
+	const state = given ?? own;
 	return (
 		<BaseButton
 			{...rest}
@@ -137,22 +215,23 @@ export function Button({
 			variant={VARIANTS[kind]}
 			size={children ? "default" : "icon"}
 			aria-label={label}
+			aria-busy={state === "busy"}
 			title={children ? undefined : label}
-			disabled={busy || disabled}
-			onClick={async () => {
-				if (!onClick || (confirm && !(await ask(confirm, kind === "danger")))) return;
-				setBusy(true);
-				try {
-					await onClick();
-				} catch (error) {
-					report(error);
-				} finally {
-					setBusy(false);
-				}
+			data-state={state}
+			className={cn("acting inline-grid", className)}
+			onClick={async (event) => {
+				if (state === "busy") event.preventDefault();
+				else if (onClick && (!confirm || (await ask(confirm, kind === "danger")))) await run(onClick);
 			}}
 		>
-			{Icon && <Icon aria-hidden />}
-			{children}
+			<span className="label flex items-center gap-2">
+				{icon && <Icon name={icon} size={children ? 24 : 26} className="wiggle" />}
+				{children}
+			</span>
+			<span className="spinner" aria-hidden="true" />
+			<span className="done" aria-hidden="true">
+				<Icon name="check" size={24} />
+			</span>
 		</BaseButton>
 	);
 }
@@ -163,11 +242,16 @@ export function FileButton({
 	multiple,
 	onFiles,
 	...rest
-}: Omit<ButtonProps, "onClick"> & { accept: string; multiple?: boolean; onFiles: (files: File[]) => Promise<unknown> }) {
+}: Omit<ButtonProps, "onClick" | "state"> & {
+	accept: string;
+	multiple?: boolean;
+	onFiles: (files: File[]) => Promise<unknown>;
+}) {
 	const input = useRef<HTMLInputElement>(null);
+	const [state, run] = useAction();
 	return (
 		<>
-			<Button {...rest} onClick={() => input.current?.click()} />
+			<Button {...rest} state={state} onClick={() => input.current?.click()} />
 			<input
 				ref={input}
 				type="file"
@@ -177,88 +261,207 @@ export function FileButton({
 				onChange={(e: ChangeEvent<HTMLInputElement>) => {
 					const files = [...(e.currentTarget.files ?? [])];
 					e.currentTarget.value = "";
-					if (files.length > 0) onFiles(files).catch(report);
+					if (files.length > 0) void run(() => onFiles(files));
 				}}
 			/>
 		</>
 	);
 }
 
-export type Tone = "peach" | "sky" | "mint" | "lemon" | "lilac" | "pink";
-const TONES: Record<Tone, string> = {
-	peach: "bg-peach",
-	sky: "bg-sky",
-	mint: "bg-mint",
-	lemon: "bg-lemon",
-	lilac: "bg-lilac",
-	pink: "bg-pink",
-};
+/** 白色的小图标按钮，用在有颜色的块里 */
+export const Mini = ({ className, ...props }: ButtonProps & { icon: IconName; label: string }) => (
+	<Button {...props} kind="plain" className={cn("hover:bg-paper", className)} />
+);
 
-export function IconSticker({ icon: Icon, tone, className }: { icon: LucideIcon; tone: Tone; className?: string }) {
+const ON = ':is([aria-pressed="true"], [aria-current="page"], [data-on="true"])';
+
+/**
+ * 垫在选中项下面的滑块，切换时滑过去。放在列表里的第一位，列表要有 relative，
+ * 选中项是列表的直接子元素（或 li 的子元素），用 aria-pressed、aria-current 或 data-on 标出
+ */
+export function Thumb({ className }: { className: string }) {
+	const ref = useRef<HTMLSpanElement>(null);
+	useLayoutEffect(() => {
+		const thumb = ref.current;
+		const list = thumb?.parentElement;
+		if (!thumb || !list) return;
+		const place = () => {
+			const on = list.querySelector<HTMLElement>(`:scope > ${ON}, :scope > li > ${ON}`);
+			thumb.style.opacity = on ? "1" : "0";
+			if (!on) return;
+			thumb.style.width = `${on.offsetWidth}px`;
+			thumb.style.height = `${on.offsetHeight}px`;
+			thumb.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop}px)`;
+			// 第一次直接放好，之后才有滑动
+			requestAnimationFrame(() => thumb.toggleAttribute("data-placed", true));
+		};
+		place();
+		const resized = new ResizeObserver(place);
+		resized.observe(list);
+		for (const child of list.children) resized.observe(child);
+		const changed = new MutationObserver(place);
+		changed.observe(list, {
+			subtree: true,
+			childList: true,
+			attributes: true,
+			attributeFilter: ["aria-pressed", "aria-current", "data-on"],
+		});
+		return () => {
+			resized.disconnect();
+			changed.disconnect();
+		};
+	}, []);
 	return (
-		<span className={cn("sticker-icon grid size-10 shrink-0 place-items-center rounded-xl", TONES[tone], className)}>
-			<Icon className="size-5" aria-hidden />
-		</span>
-	);
-}
-
-const FURS = ["#c9682f", "#3f7fb5", "#4b8a5f", "#8a66b8", "#c2567f", "#8a6b3f"];
-/** 按名字选一种毛色，没有头像的人设也能一眼分清 */
-const fur = (name: string) => FURS[[...name].reduce((sum, c) => sum + (c.codePointAt(0) ?? 0), 0) % FURS.length];
-
-/** 人设头像，没有图片时使用默认形象 */
-export function Face({ src, name, className }: { src?: string; name: string; className?: string }) {
-	const style = cn("sticker-icon size-12 shrink-0 rounded-full bg-white object-cover", className);
-	if (src) return <img className={style} src={src} alt={name} />;
-	return (
-		<svg
-			className={style}
-			style={{ color: fur(name) }}
-			viewBox="0 0 64 64"
-			role={name ? "img" : undefined}
-			aria-label={name || undefined}
-			aria-hidden={!name}
-			dangerouslySetInnerHTML={{ __html: FACE }}
+		<span
+			ref={ref}
+			aria-hidden="true"
+			className={cn(
+				"pointer-events-none absolute top-0 left-0 opacity-0 data-placed:transition-[transform,width,height,opacity] data-placed:duration-400 data-placed:ease-[var(--slide)]",
+				className,
+			)}
 		/>
 	);
 }
 
-export function PageHeader({ title, back, children }: { title: string; back?: () => void; children?: ReactNode }) {
+/** 几个选项里选一个，选中的滑块会滑过去 */
+export function Seg<T extends string>({
+	value,
+	items,
+	onChange,
+	label,
+	className,
+}: {
+	value: T;
+	items: [T, ReactNode][];
+	onChange: (value: T) => void;
+	label: string;
+	className?: string;
+}) {
 	return (
-		<header className="flex flex-wrap items-center gap-3">
-			{back && <Button icon={ArrowLeft} label="返回" onClick={back} />}
-			<h1 className="sticker -rotate-1 truncate rounded-2xl bg-card px-4 py-1.5 font-bold text-xl">{title}</h1>
-			<div className="ml-auto flex flex-wrap gap-2">{children}</div>
-		</header>
+		// biome-ignore lint/a11y/useSemanticElements: fieldset 不能当作网格容器使用
+		<div
+			role="group"
+			aria-label={label}
+			className={cn(
+				"relative grid max-w-full auto-cols-[minmax(max-content,1fr)] grid-flow-col gap-1 overflow-x-auto rounded-[20px] bg-field p-1 [scrollbar-width:none]",
+				className,
+			)}
+		>
+			<Thumb className="rounded-2xl bg-sun" />
+			{items.map(([id, text]) => (
+				<button
+					key={id}
+					type="button"
+					aria-pressed={id === value}
+					onClick={() => onChange(id)}
+					className="relative h-11 rounded-2xl px-3.5 font-cute text-base whitespace-nowrap transition-colors not-aria-pressed:hover:bg-lilac aria-pressed:text-plum"
+				>
+					{text}
+				</button>
+			))}
+		</div>
 	);
 }
 
-/** 一块内容。media 放在标题左侧，actions 放在右侧，手机上换到下一行 */
-export function Panel({
+/** 整个页面：标题行和内容。手机上标题直接写在格子布上，内容放在白卡片里 */
+export function Page({
+	title,
+	back,
+	badge,
+	children,
+	actions,
+}: {
+	title: string;
+	back?: ReactNode;
+	badge?: ReactNode;
+	actions?: ReactNode;
+	children: ReactNode;
+}) {
+	return (
+		<main className="flex min-w-0 flex-1 flex-col gap-5 max-md:px-2.5 max-md:pt-5 max-md:pb-32 md:my-4 md:mr-4 md:min-h-[calc(100dvh-2rem)] md:rounded-[38px] md:bg-card md:px-8 md:pt-6.5 md:pb-8 md:shadow-[0_14px_30px_-14px_var(--shade)]">
+			<header className="flex flex-wrap items-center gap-x-4 gap-y-2.5 max-md:px-2.5 md:min-h-11">
+				<div className="flex min-w-0 items-center gap-2">
+					{back}
+					<h1 className="min-w-0 truncate font-cute text-[32px]/11">
+						<span className="marked">{title}</span>
+					</h1>
+				</div>
+				{badge}
+				<div className="flex max-w-full flex-wrap items-center gap-2.5 ml-auto">{actions}</div>
+			</header>
+			<div className="flex min-w-0 grow flex-col gap-6 max-md:rounded-[34px] max-md:bg-card max-md:p-4 max-md:shadow-[0_14px_30px_-14px_var(--shade)]">
+				{children}
+			</div>
+		</main>
+	);
+}
+
+export type Tone = "sky" | "pink" | "lemon" | "mint" | "lilac" | "peach" | "off";
+export const TONES: Record<Tone, string> = {
+	sky: "bg-sky",
+	pink: "bg-pink",
+	lemon: "bg-lemon",
+	mint: "bg-mint",
+	lilac: "bg-lilac",
+	peach: "bg-peach",
+	off: "bg-off",
+};
+const DEEP: Record<Tone, string> = {
+	sky: "bg-sky-deep",
+	pink: "bg-pink-deep",
+	lemon: "bg-lemon-deep",
+	mint: "bg-mint-deep",
+	lilac: "bg-lilac-deep",
+	peach: "bg-peach-deep",
+	off: "bg-off-deep",
+};
+const CYCLE: Tone[] = ["mint", "pink", "lemon", "lilac", "peach", "sky"];
+/** 一排色块依次使用的颜色 */
+export const toneAt = (i: number) => CYCLE[i % CYCLE.length] as Tone;
+/** 可选色块的底色，选中时深一档 */
+export const pickTone = (tone: Tone, on: boolean) => cn("pickable", (on ? DEEP : TONES)[tone]);
+
+/** 一块内容。有 tone 时是色块，dotted 是带圆点的操作区，都没有时直接放在页面上 */
+export function Card({
 	title,
 	hint,
-	media,
+	icon,
 	actions,
+	tone,
+	dotted,
+	tape,
 	className,
 	children,
 }: {
 	title?: ReactNode;
 	hint?: ReactNode;
-	media?: ReactNode;
+	icon?: IconName;
 	actions?: ReactNode;
+	tone?: Tone;
+	dotted?: boolean;
+	tape?: boolean;
 	className?: string;
 	children?: ReactNode;
 }) {
 	return (
-		<section className={cn("sticker flex min-w-0 flex-col gap-4 rounded-3xl bg-card p-4 sm:p-5", className)}>
+		<section
+			className={cn(
+				"relative flex min-w-0 flex-col gap-4",
+				(tone || dotted) && "rounded-4xl p-5 [--field:var(--paper)] sm:p-6",
+				tone && TONES[tone],
+				dotted && "sheet-dots",
+				className,
+			)}
+		>
+			{tape && <Tape />}
 			{(title || actions) && (
-				<div className="flex flex-wrap items-center gap-3">
-					{media}
-					<div className="min-w-0 flex-1 basis-48">
-						{title && <h2 className="wrap-anywhere font-bold text-base">{title}</h2>}
-						{hint && <div className="wrap-anywhere text-muted-foreground">{hint}</div>}
+				<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+					{icon && <Icon name={icon} size={54} className="-my-1 -rotate-5" />}
+					<div className="min-w-0 flex-1 basis-40">
+						{title && <h2 className="wrap-anywhere font-cute text-[22px]/7.5">{title}</h2>}
+						{hint && <div className="wrap-anywhere text-mut text-sm">{hint}</div>}
 					</div>
-					{actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+					{actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
 				</div>
 			)}
 			{children}
@@ -266,96 +469,162 @@ export function Panel({
 	);
 }
 
-export const Hint = ({ children }: { children: ReactNode }) => <p className="wrap-anywhere text-muted-foreground">{children}</p>;
-export const Problem = ({ children }: { children: ReactNode }) => <p className="wrap-anywhere text-destructive">{children}</p>;
-
-export function Empty({ children }: { children: ReactNode }) {
+/** 详情。屏幕够宽时放在旁边，手机上从底部升起，open 只影响手机 */
+export function Detail({
+	title,
+	open,
+	onClose,
+	className,
+	children,
+}: {
+	title: string;
+	open: boolean;
+	onClose: () => void;
+	className?: string;
+	children: ReactNode;
+}) {
+	if (useWide())
+		return (
+			<aside aria-label={title} className={className}>
+				{children}
+			</aside>
+		);
 	return (
-		<div className="flex flex-col items-center gap-3 px-4 py-10 text-center text-muted-foreground">
-			<Face name="" className="size-16 rotate-6" />
-			<p className="max-w-md">{children}</p>
+		<Sheet open={open} onOpenChange={(next) => !next && onClose()}>
+			<SheetContent
+				side="bottom"
+				aria-describedby={undefined}
+				className="max-h-[94dvh] gap-0"
+				// 默认会聚焦第一个输入框，手机上会弹出键盘
+				onOpenAutoFocus={(event) => {
+					event.preventDefault();
+					(event.currentTarget as HTMLElement).focus();
+				}}
+			>
+				<SheetTitle className="truncate py-5 pr-18 pl-5">{title}</SheetTitle>
+				<div className="min-h-0 overflow-y-auto px-4 pt-4 pb-[max(--spacing(5),env(safe-area-inset-bottom))]">{children}</div>
+			</SheetContent>
+		</Sheet>
+	);
+}
+
+export const Hint = ({ children }: { children: ReactNode }) => <p className="wrap-anywhere text-mut text-sm">{children}</p>;
+export const Problem = ({ children }: { children: ReactNode }) => <p className="wrap-anywhere text-bad text-sm">{children}</p>;
+
+export function Empty({ title, children }: { title?: string; children: ReactNode }) {
+	return (
+		<div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
+			<Face name="" className="size-20 rotate-6" />
+			{title && <h2 className="font-cute text-[22px]/7.5">{title}</h2>}
+			<div className="max-w-md text-mut">{children}</div>
 		</div>
 	);
 }
 
-export const Loading = () => (
-	<div role="status" className="py-16 text-center text-muted-foreground">
-		正在读取…
+export const Skeleton = ({ className }: { className?: string }) => <span className={cn("skeleton block", className)} />;
+
+/** 内容出现之前的占位，形状和页面大致相同：左边几行，右边一块 */
+export const Loading = ({ rows = 3, tall }: { rows?: number; tall?: boolean }) => (
+	<div
+		role="status"
+		aria-label="正在读取"
+		className="grid grid-cols-1 items-start gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,1fr)_22rem]"
+	>
+		<div className="flex flex-col gap-4">
+			{Array.from({ length: rows }, (_, i) => (
+				<Skeleton key={i} className={cn("w-full rounded-[28px]", tall ? "h-37" : "h-18")} />
+			))}
+		</div>
+		<Skeleton className="h-96 rounded-4xl max-lg:hidden" />
 	</div>
 );
 
-export function Tag({ tone, children }: { tone?: Tone | "danger"; children: ReactNode }) {
-	return (
-		<Badge
-			variant={tone ? "default" : "secondary"}
-			className={cn(
-				tone === "danger" && "bg-destructive text-white dark:text-ink",
-				tone && tone !== "danger" && [TONES[tone], "text-ink"],
-			)}
-		>
-			{children}
-		</Badge>
-	);
-}
-
-/** 纵向列表，行与行之间有分隔线 */
-export const Rows = ({ children }: { children: ReactNode }) => (
-	<ul className="divide-y divide-dashed divide-border">{children}</ul>
+export const Tag = ({ tone, className, children }: { tone?: Tone | "paper"; className?: string; children: ReactNode }) => (
+	<span
+		className={cn(
+			"inline-flex h-6.5 shrink-0 items-center rounded-[10px] px-2.5 font-normal text-[13px] whitespace-nowrap",
+			tone === "paper" ? "bg-paper" : DEEP[tone ?? "off"],
+			className,
+		)}
+	>
+		{children}
+	</span>
 );
-export function Row({
+
+/** 可以选中的一列，选中的底色会滑过去 */
+export const List = ({ label, children, className }: { label: string; children: ReactNode; className?: string }) => (
+	<ul aria-label={label} className={cn("relative flex min-w-0 flex-col gap-1", className)}>
+		<Thumb className="rounded-3xl bg-lilac" />
+		{children}
+	</ul>
+);
+export function Item({
+	media,
 	title,
 	hint,
-	actions,
-	children,
+	end,
+	selected,
+	onClick,
 }: {
-	title?: ReactNode;
+	media?: ReactNode;
+	title: ReactNode;
 	hint?: ReactNode;
-	actions?: ReactNode;
-	children?: ReactNode;
+	end?: ReactNode;
+	selected: boolean;
+	onClick: () => void;
 }) {
 	return (
-		<li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
-			<div className="min-w-0 flex-1 basis-56">
-				{title && <div className="wrap-anywhere font-medium">{title}</div>}
-				{hint && <div className="wrap-anywhere text-muted-foreground">{hint}</div>}
-				{children}
-			</div>
-			{actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+		<li>
+			<button
+				type="button"
+				aria-pressed={selected}
+				onClick={onClick}
+				className="relative flex h-18 w-full items-center gap-3.5 rounded-3xl px-3.5 text-left transition-colors not-aria-pressed:hover:bg-off"
+			>
+				{media}
+				<span className="min-w-0 flex-1">
+					<span className="block truncate font-cute text-lg/6.5">{title}</span>
+					{hint && <span className="block truncate text-mut text-sm">{hint}</span>}
+				</span>
+				{end}
+			</button>
 		</li>
 	);
 }
 
-export function TabBar<T extends string>({
-	value,
-	items,
-	onChange,
-	label,
+/** 色块里的一行：图标、标题、说明和右侧的操作 */
+export const Strip = ({
+	media,
+	title,
+	hint,
+	actions,
+	tone,
+	children,
 }: {
-	value: T;
-	items: [T, string][];
-	onChange: (value: T) => void;
-	label: string;
-}) {
-	const list = useRef<HTMLDivElement>(null);
-	// 手机上标签排不下，让选中的一项露出来
-	useEffect(() => {
-		list.current?.querySelector("[data-state=active]")?.scrollIntoView({ block: "nearest", inline: "center" });
-	}, [value]);
-	return (
-		<Tabs value={value} onValueChange={(v) => onChange(v as T)}>
-			{/* 四周留白，聚焦环不会被滚动区裁掉 */}
-			<TabsList ref={list} aria-label={label}>
-				{items.map(([id, text]) => (
-					<TabsTrigger key={id} value={id}>
-						{text}
-					</TabsTrigger>
-				))}
-			</TabsList>
-		</Tabs>
-	);
-}
+	media?: ReactNode;
+	title: ReactNode;
+	hint?: ReactNode;
+	actions?: ReactNode;
+	tone: Tone | "paper";
+	children?: ReactNode;
+}) => (
+	<li
+		className={cn(
+			"flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-[26px] px-4 py-3",
+			tone === "paper" ? "bg-paper" : `${TONES[tone]} [--field:var(--paper)]`,
+		)}
+	>
+		{media}
+		<div className="min-w-0 flex-1 basis-32">
+			<div className="wrap-anywhere font-cute text-lg/6.5">{title}</div>
+			{hint && <div className="wrap-anywhere text-mut text-sm">{hint}</div>}
+			{children}
+		</div>
+		{actions && <div className="flex flex-wrap items-center gap-1">{actions}</div>}
+	</li>
+);
 
-const FieldContext = createContext<{ id?: string; label?: string; help?: string }>({});
+const FieldContext = createContext<{ id?: string; help?: string }>({});
 const useField = () => {
 	const { id, help } = useContext(FieldContext);
 	return { id, "aria-describedby": help };
@@ -364,13 +633,13 @@ const useField = () => {
 export function Field({ label, help, children }: { label: string; help?: ReactNode; children: ReactNode }) {
 	const id = useId();
 	return (
-		<div className="flex min-w-0 flex-1 flex-col gap-1.5">
-			<label htmlFor={id} className="w-fit font-medium">
+		<div className="flex min-w-0 flex-col gap-1.5">
+			<label htmlFor={id} className="w-fit font-cute text-lg/6.5">
 				{label}
 			</label>
-			<FieldContext value={{ id, label, help: help ? `${id}-help` : undefined }}>{children}</FieldContext>
+			<FieldContext value={{ id, help: help ? `${id}-help` : undefined }}>{children}</FieldContext>
 			{help && (
-				<p id={`${id}-help`} className="wrap-anywhere text-muted-foreground text-xs">
+				<p id={`${id}-help`} className="wrap-anywhere text-mut text-sm">
 					{help}
 				</p>
 			)}
@@ -378,82 +647,148 @@ export function Field({ label, help, children }: { label: string; help?: ReactNo
 	);
 }
 
-/** 表单内容：小屏一列，大屏两列。Wide 独占一行 */
-export const Fields = ({ children }: { children: ReactNode }) => (
-	<div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">{children}</div>
-);
-export const Wide = ({ children }: { children: ReactNode }) => (
-	<div className="flex min-w-0 flex-col sm:col-span-2">{children}</div>
-);
-
 type Value<T> = { value: T; onChange: (value: T) => void };
 type TextProps = Value<string> &
-	Pick<ComponentProps<"input">, "placeholder" | "list" | "type" | "required" | "aria-label" | "onKeyDown">;
+	Pick<
+		ComponentProps<"input">,
+		"placeholder" | "list" | "type" | "required" | "aria-label" | "onKeyDown" | "className" | "inputMode"
+	>;
 
-export const Text = ({ onChange, type = "text", ...rest }: TextProps) => (
-	<Input {...useField()} {...rest} type={type} autoComplete="off" onChange={(e) => onChange(e.currentTarget.value)} />
+export const Text = ({ onChange, type = "text", className, ...rest }: TextProps) => (
+	<input
+		{...useField()}
+		{...rest}
+		type={type}
+		autoComplete="off"
+		className={cn("field h-12 w-full min-w-0 px-4.5 text-base md:text-[15px]", className)}
+		onChange={(e) => onChange(e.currentTarget.value)}
+	/>
 );
 export const Area = ({
 	onChange,
 	rows = 3,
 	...rest
 }: Value<string> & Pick<ComponentProps<"textarea">, "rows" | "required" | "placeholder" | "aria-label">) => (
-	<Textarea {...useField()} {...rest} rows={rows} onChange={(e) => onChange(e.currentTarget.value)} />
-);
-export const NumberInput = ({ value, onChange, step = 1 }: Value<number> & { step?: number }) => (
-	<Input
+	<textarea
 		{...useField()}
-		type="number"
-		inputMode="decimal"
-		min={0}
-		step={step}
-		value={value}
-		onChange={(e) => onChange(e.currentTarget.valueAsNumber || 0)}
+		{...rest}
+		rows={rows}
+		className="field field-sizing-content block w-full resize-none px-4.5 py-3 text-base/relaxed md:text-[15px]/relaxed"
+		style={{ minHeight: `calc(${rows}lh + 24px)` }}
+		onChange={(e) => onChange(e.currentTarget.value)}
 	/>
 );
 
-/** 0 到 1 的概率，显示为百分比 */
-export function Percent({ value, onChange, step = 0.05 }: Value<number> & { step?: number }) {
-	const { label } = useContext(FieldContext);
+const compact = (value: number) => (value >= 10_000 && value % 1000 === 0 ? `${value / 10_000} 万` : String(value));
+
+/** 一行：左边名称，右边加减和直接填写。zero 是数值为 0 时显示的字 */
+export function Count({
+	label,
+	help,
+	value,
+	onChange,
+	step = 1,
+	zero,
+	unit = "",
+	max = Number.MAX_SAFE_INTEGER,
+}: Value<number> & { label: string; help?: string; step?: number; zero?: string; unit?: string; max?: number }) {
+	const id = useId();
+	const [typing, setTyping] = useState<string | null>(null);
+	const set = (next: number) => onChange(Math.min(max, Math.max(0, next)));
+	const shown = value === 0 && zero ? zero : `${compact(value)}${unit && ` ${unit}`}`;
+	const key = "size-11 shrink-0 rounded-[17px] text-[22px] transition-[scale,background-color] hover:bg-lilac active:scale-80";
 	return (
-		<div className="flex h-10 items-center gap-3">
-			<Slider
-				min={0}
-				max={1}
-				step={step}
-				value={[value]}
-				label={label}
-				text={`${Math.round(value * 100)}%`}
-				onValueChange={([v = 0]) => onChange(v)}
-			/>
-			<output className="w-11 text-right tabular-nums">{Math.round(value * 100)}%</output>
+		<div className="flex min-h-13 items-center justify-between gap-3">
+			<label htmlFor={id} className="min-w-0">
+				{label}
+				{help && <span className="wrap-anywhere block text-mut text-sm">{help}</span>}
+			</label>
+			<span className="field flex shrink-0 items-center">
+				<button type="button" className={key} aria-label={`减少${label}`} onClick={() => set(value - step)}>
+					−
+				</button>
+				<input
+					id={id}
+					inputMode="numeric"
+					autoComplete="off"
+					className="h-11 w-16 bg-transparent text-center font-cute text-lg"
+					value={typing ?? shown}
+					onFocus={() => setTyping(String(value))}
+					onChange={(e) => {
+						setTyping(e.currentTarget.value);
+						set(Number.parseInt(e.currentTarget.value, 10) || 0);
+					}}
+					onBlur={() => setTyping(null)}
+				/>
+				<button type="button" className={key} aria-label={`增加${label}`} onClick={() => set(value + step)}>
+					+
+				</button>
+			</span>
 		</div>
 	);
 }
+
+/** 小数输入，例如价格。留空表示 0 */
+export const Decimal = ({ value, onChange, label }: Value<number> & { label: string }) => {
+	const [text, setText] = useState<string | null>(null);
+	return (
+		<input
+			{...useField()}
+			aria-label={label}
+			inputMode="decimal"
+			autoComplete="off"
+			placeholder="未知"
+			className="field h-11 w-full min-w-0 px-2 text-center"
+			value={text ?? (value ? String(value) : "")}
+			onFocus={() => setText(value ? String(value) : "")}
+			onChange={(e) => {
+				setText(e.currentTarget.value);
+				onChange(Math.max(0, Number.parseFloat(e.currentTarget.value) || 0));
+			}}
+			onBlur={() => setText(null)}
+		/>
+	);
+};
+
+/** 0 到 1 的概率，拖动条纹调整 */
+export const Percent = ({ label, value, onChange, step = 0.05 }: Value<number> & { label: string; step?: number }) => (
+	<label className="relative block rounded-2xl py-1 has-focus-visible:outline-2 has-focus-visible:outline-accent has-focus-visible:outline-offset-4">
+		<span className="flex justify-between gap-2">
+			{label}
+			<span className="font-cute text-lg/6">{Math.round(value * 100)}%</span>
+		</span>
+		<span className="mt-2.5 block h-3.5 overflow-hidden rounded-full bg-pink">
+			<span
+				className="striped block h-full rounded-full transition-[width] duration-300 ease-out-soft"
+				style={{ width: `${value * 100}%` }}
+			/>
+		</span>
+		<input
+			type="range"
+			min={0}
+			max={1}
+			step={step}
+			value={value}
+			aria-valuetext={`${Math.round(value * 100)}%`}
+			onChange={(e) => onChange(e.currentTarget.valueAsNumber)}
+			className="absolute inset-0 m-0 size-full cursor-ew-resize opacity-0"
+		/>
+	</label>
+);
 
 /** 开关，整行都可以点 */
 export function Check({ value, onChange, label, help }: Value<boolean> & { label: string; help?: ReactNode }) {
 	const id = useId();
 	return (
-		<div className="flex items-center gap-3">
-			<label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
-				<span className="wrap-anywhere font-medium">{label}</span>
-				{help && <span className="wrap-anywhere block text-muted-foreground text-xs">{help}</span>}
+		<div className="flex min-h-12 items-center gap-4">
+			<label htmlFor={id} className="min-w-0 flex-1 cursor-pointer py-1.5">
+				<span className="wrap-anywhere">{label}</span>
+				{help && <span className="wrap-anywhere block text-mut text-sm">{help}</span>}
 			</label>
 			<Switch id={id} checked={value} onCheckedChange={onChange} />
 		</div>
 	);
 }
-
-export const ColorInput = ({ value, onChange }: Value<string>) => (
-	<input
-		{...useField()}
-		type="color"
-		value={value}
-		onChange={(e) => onChange(e.currentTarget.value)}
-		className="h-10 w-full cursor-pointer rounded-xl border-2 border-input bg-background p-1"
-	/>
-);
 
 const NONE = "__none";
 type Option = { value: string; label: string; group?: string };
@@ -489,10 +824,13 @@ export function Choice({
 }
 
 /** 平时用不到的设置，默认收起 */
-export const Advanced = ({ title = "高级设置", children }: { title?: string; children: ReactNode }) => (
-	<details className="group rounded-2xl bg-muted px-4 py-3">
-		<summary className="font-medium">{title}</summary>
-		<div className="flex flex-col gap-4 pt-4">{children}</div>
+export const Advanced = ({ title = "更多设置", children }: { title?: string; children: ReactNode }) => (
+	<details className="group rounded-3xl bg-off [--field:var(--paper)]">
+		<summary className="flex list-none items-center gap-2 rounded-3xl px-4.5 py-3 font-cute text-lg/6.5 [&::-webkit-details-marker]:hidden">
+			<Icon name="next" size={20} className="transition-transform duration-300 ease-spring group-open:rotate-90" />
+			{title}
+		</summary>
+		<div className="flex flex-col gap-4 px-4.5 pt-1 pb-5">{children}</div>
 	</details>
 );
 
@@ -514,12 +852,12 @@ export function JsonArea({
 	const [error, setError] = useState("");
 	return (
 		<>
-			<Textarea
+			<textarea
 				{...useField()}
 				rows={3}
 				value={text}
 				placeholder="{}"
-				className="font-mono"
+				className="field field-sizing-content block min-h-24 w-full resize-none px-4.5 py-3 font-mono text-sm"
 				aria-invalid={Boolean(error)}
 				onChange={(e) => {
 					const next = e.currentTarget.value;
@@ -543,25 +881,17 @@ export function JsonArea({
 export const Code = ({ children }: { children: ReactNode }) => (
 	<pre
 		tabIndex={0}
-		className="wrap-anywhere max-h-80 overflow-auto whitespace-pre-wrap rounded-2xl bg-muted p-3 font-mono text-xs"
+		className="wrap-anywhere max-h-80 overflow-auto whitespace-pre-wrap rounded-3xl bg-field p-4 font-mono text-[13px]/relaxed"
 	>
 		{children}
 	</pre>
 );
 
 /** 可以复制的内容，例如密钥和嵌入代码 */
-export const Copyable = ({ text }: { text: string }) => (
-	<div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
-		<code className="wrap-anywhere w-full min-w-0 flex-1 select-all rounded-xl bg-muted px-3 py-2 font-mono text-xs">{text}</code>
-		<Button
-			icon={Copy}
-			onClick={async () => {
-				await navigator.clipboard.writeText(text);
-				toast("已复制");
-			}}
-		>
-			复制
-		</Button>
+export const Copyable = ({ text, label = "复制" }: { text: string; label?: string }) => (
+	<div className="flex flex-col gap-2.5">
+		<code className="wrap-anywhere select-all rounded-2xl bg-field px-4 py-3 font-mono text-[13px]/relaxed">{text}</code>
+		<Button onClick={() => navigator.clipboard.writeText(text)}>{label}</Button>
 	</div>
 );
 
@@ -571,15 +901,18 @@ export function Dialog({
 	onClose,
 	onSave,
 	saveLabel = "保存",
+	actions,
 	children,
 }: {
 	title: string;
 	onClose: () => void;
 	onSave?: () => Promise<unknown>;
 	saveLabel?: string;
+	/** 放在底部左侧的操作，例如删除 */
+	actions?: ReactNode;
 	children: ReactNode;
 }) {
-	const [busy, setBusy] = useState(false);
+	const [state, run] = useAction();
 	return (
 		<BaseDialog open onOpenChange={(open) => !open && onClose()}>
 			{/* 填写时误点外面不会丢掉内容 */}
@@ -588,26 +921,23 @@ export function Dialog({
 					className="flex min-h-0 flex-col"
 					// 用 Tab 切换时浏览器不一定把整个控件滚到可见处，较高的输入框和绕回第一项时尤其如此
 					onKeyUp={(e) => e.key === "Tab" && e.target instanceof HTMLElement && e.target.scrollIntoView({ block: "nearest" })}
-					onSubmit={async (event) => {
+					onSubmit={(event) => {
 						event.preventDefault();
 						event.stopPropagation();
-						setBusy(true);
-						try {
+						void run(async () => {
 							await onSave?.();
 							onClose();
-						} catch (error) {
-							report(error);
-							setBusy(false);
-						}
+						});
 					}}
 				>
-					<DialogTitle className="px-5 pt-5 pr-14 pb-3">{title}</DialogTitle>
-					<div className="flex min-h-0 scroll-py-3 flex-col gap-4 overflow-y-auto px-5 pt-1.5 pb-5">{children}</div>
-					<footer className="flex justify-end gap-2 border-t border-dashed px-5 pt-3 pb-[max(--spacing(4),env(safe-area-inset-bottom))]">
+					<DialogTitle className="px-6 pt-6 pr-18 pb-3">{title}</DialogTitle>
+					<div className="flex min-h-0 scroll-py-3 flex-col gap-4.5 overflow-y-auto px-6 pt-1.5 pb-5">{children}</div>
+					<footer className="flex flex-wrap justify-end gap-2.5 px-6 pt-3 pb-[max(--spacing(6),env(safe-area-inset-bottom))]">
+						{actions && <div className="mr-auto flex gap-2">{actions}</div>}
 						{onSave && <Button onClick={onClose}>取消</Button>}
-						<BaseButton type="submit" disabled={busy}>
+						<Button type="submit" kind="primary" state={state}>
 							{onSave ? saveLabel : "好"}
-						</BaseButton>
+						</Button>
 					</footer>
 				</form>
 			</DialogContent>
@@ -615,17 +945,16 @@ export function Dialog({
 	);
 }
 
-/** 跟随滚动的保存按钮，手机上停在底部导航之上 */
-export const SaveBar = ({ onSave }: { onSave: () => Promise<unknown> }) => (
-	<div className="sticky bottom-24 z-10 flex justify-end md:bottom-5">
-		<Button
-			kind="primary"
-			className="px-8"
-			onClick={async () => {
-				await onSave();
-				toast("已保存");
-			}}
-		>
+/** 有改动时出现的保存按钮，跟随滚动，手机上停在底部导航之上 */
+export const SaveBar = ({ dirty, onSave }: { dirty: boolean; onSave: () => Promise<unknown> }) => (
+	<div
+		className={cn(
+			"pointer-events-none sticky bottom-28 z-10 flex justify-end transition-[opacity,translate,visibility] duration-300 md:bottom-8",
+			// 保存成功后先让按钮打完勾再收起
+			!dirty && "invisible translate-y-3 opacity-0 delay-700",
+		)}
+	>
+		<Button kind="primary" className="pointer-events-auto min-w-36" onClick={onSave}>
 			保存
 		</Button>
 	</div>

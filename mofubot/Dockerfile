@@ -6,6 +6,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY sdk/typescript/package.json sdk/typescript/
 COPY web/package.json web/
 RUN pnpm install --frozen-lockfile --filter @mofubot/web
+COPY logo logo
 COPY web web
 RUN pnpm --filter @mofubot/web build
 

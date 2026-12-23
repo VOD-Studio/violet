@@ -78,6 +78,10 @@ export interface Model {
 	extra?: Record<string, unknown>;
 	price_input: number;
 	price_output: number;
+	/** 命中缓存的输入价格 */
+	price_cached: number;
+	/** 价格来自公开价目表，每天更新 */
+	price_listed: boolean;
 }
 export interface Task {
 	id: string;
@@ -92,6 +96,16 @@ export interface ModelConfig {
 	providers: Provider[];
 	models: Model[];
 	routes: Record<string, string[]>;
+	/** 每个来源最近 30 天的估算费用，单位是元 */
+	spend: Record<string, number>;
+	/** 每项任务最近 30 天的平均耗时，单位是毫秒 */
+	speed: Record<string, number>;
+}
+export interface ServiceStatus {
+	version: string;
+	started_at: string;
+	bytes: number;
+	backup_at: string | null;
 }
 /** 来源提供的一个模型 */
 export interface CatalogModel {
@@ -115,6 +129,8 @@ export interface Site {
 	functions: number;
 	hello: { name: string; url: string; origins: string[] | null };
 }
+/** 网站自己登记的名称优先，还没连接过时用后台填的 */
+export const siteName = (site: Site) => site.hello.name || site.name;
 export interface SiteFunction {
 	name: string;
 	title: string;
@@ -223,6 +239,16 @@ export interface Rehearsal {
 	voice?: string;
 	/** 语音说的内容 */
 	voice_text?: string;
+	/** 在聊天室里试聊时，它决定不接话 */
+	silent?: boolean;
+	why?: string;
+}
+/** 聊天室里最近的对话，以及它每次看过之后的决定 */
+export interface Observation {
+	messages: { id: string; name: string; self: boolean; automated: boolean; text: string; images: string; at: string }[];
+	looks: { at: string; spoke: boolean; why: string }[];
+	thinking: boolean;
+	private: boolean;
 }
 /** 聊天室里记住的一件事，person 为空表示大家共同的事。 */
 export interface RoomMemory {
@@ -245,6 +271,8 @@ export interface ChatRoom {
 	frequency: number | null;
 	paused_until: string;
 	active_at: string;
+	/** 最近一句话，私聊里没有 */
+	last: string;
 }
 export interface Sticker {
 	id: string;
