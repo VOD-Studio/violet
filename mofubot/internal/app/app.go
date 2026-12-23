@@ -24,6 +24,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/memory"
 	"github.com/VOD-Studio/mofubot/internal/models"
 	"github.com/VOD-Studio/mofubot/internal/persona"
+	"github.com/VOD-Studio/mofubot/internal/platform"
 	"github.com/VOD-Studio/mofubot/internal/plugin"
 	"github.com/VOD-Studio/mofubot/internal/reminder"
 	"github.com/VOD-Studio/mofubot/internal/secret"
@@ -47,6 +48,7 @@ type App struct {
 	Chat        *chat.Service
 	Connections *connect.Service
 	Journal     *journal.Service
+	Platforms   *platform.Service
 
 	stickers *sticker.Service
 	db       *store.DB
@@ -102,16 +104,19 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	}
 	reminders.Assistant = bot
 	rooms := &chat.Service{DB: db, Assistant: bot, Broker: calls, Stickers: stickers}
+	platforms := &platform.Service{DB: db, Box: box, Sites: sites, Chat: rooms, Memory: memories, Broker: calls, Version: cfg.Version}
+	rooms.Outlet = platforms
 	diary := &journal.Service{DB: db, Assistant: bot, Broker: calls, Chat: rooms}
 	return &App{
-		Sites: sites, Broker: calls, Assistant: bot, Plugins: plugins, Memory: memories, Chat: rooms, Connections: connections, Reminders: reminders, Journal: diary, stickers: stickers, db: db,
-		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Plugins: plugins, Memory: memories, Stickers: stickers, Chat: rooms, Connections: connections, Reminders: reminders, Journal: diary, Logs: cfg.Logs, DataDir: cfg.DataDir, Version: cfg.Version, Started: time.Now(), Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
+		Sites: sites, Broker: calls, Assistant: bot, Plugins: plugins, Memory: memories, Chat: rooms, Connections: connections, Reminders: reminders, Journal: diary, Platforms: platforms, stickers: stickers, db: db,
+		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Plugins: plugins, Memory: memories, Stickers: stickers, Chat: rooms, Connections: connections, Reminders: reminders, Journal: diary, Platforms: platforms, Logs: cfg.Logs, DataDir: cfg.DataDir, Version: cfg.Version, Started: time.Now(), Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
 	}, nil
 }
 
 // Run 执行后台任务直到 ctx 取消。
 func (a *App) Run(ctx context.Context) {
 	go a.stickers.Run(ctx)
+	go a.Platforms.Run(ctx)
 	go a.Assistant.Models.Run(ctx)
 	go a.Assistant.Knowledge.Run(ctx)
 	go a.every(ctx, 10*time.Minute, "整理记忆", a.Memory.Sweep)

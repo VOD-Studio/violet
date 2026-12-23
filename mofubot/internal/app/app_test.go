@@ -154,6 +154,7 @@ type harness struct {
 	app     *App
 	url     string
 	siteID  string
+	key     string
 	shop    *shop.Shop
 	client  *mofubot.Client
 	model   *fakeModel
@@ -175,7 +176,7 @@ func newHarness(t *testing.T, change ...func(*shop.Shop)) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &harness{t: t, app: a, url: server.URL, siteID: created.ID, shop: shop.New("https://plants.example"), model: &fakeModel{}, dataDir: dataDir, chat: make(chan protocol.ChatOutgoing, 50)}
+	h := &harness{t: t, app: a, url: server.URL, siteID: created.ID, key: key, shop: shop.New("https://plants.example"), model: &fakeModel{}, dataDir: dataDir, chat: make(chan protocol.ChatOutgoing, 50)}
 	h.shop.OnChat = func(_ context.Context, m protocol.ChatOutgoing) error {
 		if !m.Typing {
 			h.chat <- m

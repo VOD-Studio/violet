@@ -12,7 +12,7 @@ import type { Anchor } from "@features/comments/lib/types";
 import { AnnotationCardFrame, AnnotationToolButton, AnnotationToolbar } from "@violet/ui";
 import { Copy, LogIn, MessageSquareQuote } from "lucide-react";
 import { Popover } from "radix-ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import "./annotations.css";
 import { AnnotationComposer } from "./AnnotationComposer";
@@ -283,9 +283,9 @@ export function FloatingToolbar({
 
 	useExclusivePanel("selection", composing, finish);
 
-	// 键盘监听只注册一次，通过 ref 取到最新一帧的处理函数。
+	// 键盘监听通过 ref 取到最新的处理函数。useEffect 可能晚于工具条上屏，此时按键会落到旧选区上。
 	const annotateRef = useRef(handleAnnotate);
-	useEffect(() => {
+	useLayoutEffect(() => {
 		annotateRef.current = handleAnnotate;
 	});
 	useEffect(() => {

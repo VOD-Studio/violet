@@ -58,7 +58,7 @@ func (s *Service) Rehearse(ctx context.Context, current *site.Site, p persona.Pe
 	said, err := s.Assistant.Speak(ctx, assistant.Speech{
 		Site: current, RoomID: room.ID, Persona: &p, Rules: rules(room, config, false),
 		Note:      func(p persona.Persona) string { return p.Private },
-		Situation: s.situation(current.ID, room, config, t, len(messages), called, false), Text: lines[len(lines)-1].Text, Voice: true,
+		Situation: s.situation(current.ID, "", room, config, t, len(messages), called, false), Text: lines[len(lines)-1].Text, Voice: true,
 	})
 	if err != nil {
 		return nil, err
@@ -78,7 +78,7 @@ func (s *Service) RehearseIn(ctx context.Context, current *site.Site, roomID str
 	if room.Direct || room.Comments {
 		return nil, fmt.Errorf("%w: 只能在群聊里试", ErrInvalid)
 	}
-	config, p, err := s.profile(ctx, current.ID)
+	config, p, err := s.profile(ctx, current.ID, roomID)
 	if err != nil {
 		return nil, err
 	}
@@ -99,11 +99,12 @@ func (s *Service) RehearseIn(ctx context.Context, current *site.Site, roomID str
 		}
 		target, level = d.Message, overheard
 	}
+	reach := s.reach(current, roomID)
 	said, err := s.Assistant.Speak(ctx, assistant.Speech{
 		Site: current, RoomID: room.ID, Rules: rules(*room, config, false),
 		Note:      func(p persona.Persona) string { return p.Group },
-		Situation: s.situation(current.ID, *room, config, t, target, level, false) + s.recall(ctx, current.ID, *room, config, messages, target) + s.learned(ctx, current.ID, *room, config.Chat, messages),
-		Text:      messages[target-1].Text, Voice: current.Hello.Voice,
+		Situation: s.situation(current.ID, reach.Platform, *room, config, t, target, level, false) + s.recall(ctx, current.ID, *room, config, messages, target) + s.learned(ctx, current.ID, *room, config.Chat, messages),
+		Text:      messages[target-1].Text, Voice: reach.Voice, NoPictures: !reach.Pictures,
 	})
 	if err != nil {
 		return nil, err

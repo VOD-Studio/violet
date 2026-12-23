@@ -99,10 +99,14 @@ func rules(r Room, config settings.Settings, actions bool) string {
 	return "\n<场景>\n" + scene + fixed + output
 }
 
-func (s *Service) situation(siteID string, r Room, config settings.Settings, t transcript, target int, level attention, quiet bool) string {
+// situation 说明现在的情况。platform 是网站以外的平台名称，在网站上时为空。
+func (s *Service) situation(siteID, platform string, r Room, config settings.Settings, t transcript, target int, level attention, quiet bool) string {
 	now := time.Now().In(config.Location())
 	var b strings.Builder
 	fmt.Fprintf(&b, "现在是 %s。", now.Format("2006-01-02 15:04"))
+	if platform != "" {
+		fmt.Fprintf(&b, "这里是%s，不是网站。", platform)
+	}
 	switch {
 	case r.Comments:
 		fmt.Fprintf(&b, "这里是「%s」的评论区。", r.Name)

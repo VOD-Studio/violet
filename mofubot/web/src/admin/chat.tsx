@@ -72,7 +72,10 @@ function Rooms({ base, site }: { base: string; site: Site }) {
 									<time className="shrink-0 font-normal font-sans text-[13px] text-mut">{when(r.active_at)}</time>
 								</span>
 							}
-							hint={r.direct ? "私聊" : Date.parse(r.paused_until) > Date.now() ? "安静一天" : r.last || "发了图片"}
+							hint={
+								(r.platform ? `${r.platform} · ` : "") +
+								(r.direct ? "私聊" : Date.parse(r.paused_until) > Date.now() ? "安静一天" : r.last || "发了图片")
+							}
 							selected={wide ? r === room : r.id === chosen}
 							onClick={() => setChosen(r.id)}
 						/>
@@ -254,13 +257,16 @@ function RoomSettings({
 					</>
 				)}
 				<Check label="记住聊过的事" value={room.remember} onChange={(remember) => flip({ remember })} />
-				<Check
-					label="在所有聊天室里发言"
-					value={settings.chat.enabled}
-					onChange={(enabled) => {
-						saveChat({ enabled }).catch(report);
-					}}
-				/>
+				{/* 其他平台的开关在平台账号上 */}
+				{!room.platform && (
+					<Check
+						label="在网站的聊天室里发言"
+						value={settings.chat.enabled}
+						onChange={(enabled) => {
+							saveChat({ enabled }).catch(report);
+						}}
+					/>
+				)}
 			</div>
 			<Button
 				className="mt-3"

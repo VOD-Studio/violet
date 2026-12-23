@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/store"
@@ -18,6 +19,8 @@ type Room struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
 	Direct bool   `json:"direct"`
+	// Platform 是网站以外的平台名称，在网站上时为空。只在列出聊天室时填写。
+	Platform string `json:"platform"`
 	// Comments 表示评论区，每次只回一条。
 	Comments bool `json:"comments"`
 	// Listen 开启旁听，允许在没有被 @ 时插话。新的群聊默认开启。
@@ -73,6 +76,9 @@ func (s *Service) Rooms(ctx context.Context, siteID string) ([]Room, error) {
 	}
 	for i := range list {
 		list[i].Last = last[list[i].ID]
+		if s.Outlet != nil && strings.HasPrefix(list[i].ID, ExternalPrefix) {
+			list[i].Platform = s.Outlet.Reach(list[i].ID).Platform
+		}
 	}
 	return list, nil
 }
