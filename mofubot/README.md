@@ -46,8 +46,6 @@ MOFUBOT_SITE_KEY=<站点密钥> make example
 
 ## 接入你的网站
 
-<img src="docs/images/chat.webp" alt="聊天窗口：下单前先请用户确认" width="280" align="right">
-
 网站主动连接 MofuBot。MofuBot 不抓取网站，也不为任何网站写专用代码：没有推送的内容它不知道，没有登记的功能它用不了。
 
 ```ts
@@ -61,7 +59,7 @@ await bot.run(signal);
 
 Go 有同样的 SDK，其他语言直接发 HTTP 请求。嵌入聊天窗口只需要在页面末尾加一行脚本，见[接入网站](docs/integration.md)。
 
-<br clear="both">
+<p align="center"><img src="docs/images/chat.webp" alt="聊天窗口：下单前先请用户确认" width="320"></p>
 
 ## 文档
 
