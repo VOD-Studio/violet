@@ -19,6 +19,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/connect"
 	"github.com/VOD-Studio/mofubot/internal/draw"
 	"github.com/VOD-Studio/mofubot/internal/httpapi"
+	"github.com/VOD-Studio/mofubot/internal/journal"
 	"github.com/VOD-Studio/mofubot/internal/knowledge"
 	"github.com/VOD-Studio/mofubot/internal/memory"
 	"github.com/VOD-Studio/mofubot/internal/models"
@@ -44,6 +45,7 @@ type App struct {
 	Memory      *memory.Service
 	Chat        *chat.Service
 	Connections *connect.Service
+	Journal     *journal.Service
 
 	stickers *sticker.Service
 	db       *store.DB
@@ -96,9 +98,10 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	}
 	reminders.Assistant = bot
 	rooms := &chat.Service{DB: db, Assistant: bot, Broker: calls, Stickers: stickers}
+	diary := &journal.Service{DB: db, Assistant: bot, Broker: calls, Chat: rooms}
 	return &App{
-		Sites: sites, Broker: calls, Assistant: bot, Plugins: plugins, Memory: memories, Chat: rooms, Connections: connections, Reminders: reminders, stickers: stickers, db: db,
-		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Plugins: plugins, Memory: memories, Stickers: stickers, Chat: rooms, Connections: connections, Reminders: reminders, Logs: cfg.Logs, DataDir: cfg.DataDir, Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
+		Sites: sites, Broker: calls, Assistant: bot, Plugins: plugins, Memory: memories, Chat: rooms, Connections: connections, Reminders: reminders, Journal: diary, stickers: stickers, db: db,
+		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Plugins: plugins, Memory: memories, Stickers: stickers, Chat: rooms, Connections: connections, Reminders: reminders, Journal: diary, Logs: cfg.Logs, DataDir: cfg.DataDir, Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
 	}, nil
 }
 
@@ -109,6 +112,7 @@ func (a *App) Run(ctx context.Context) {
 	go a.Assistant.Knowledge.Run(ctx)
 	go a.every(ctx, 10*time.Minute, "整理记忆", a.Memory.Sweep)
 	go a.every(ctx, 20*time.Second, "送达提醒", a.Reminders.Deliver)
+	go a.every(ctx, 5*time.Minute, "写日记", a.Journal.Tick)
 	go a.every(ctx, 6*time.Hour, "清理聊天记录", a.Chat.Cleanup)
 	a.every(ctx, 6*time.Hour, "清理过期对话", a.Assistant.Cleanup)
 }

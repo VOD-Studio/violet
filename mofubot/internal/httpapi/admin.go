@@ -10,6 +10,7 @@ import (
 
 	"github.com/VOD-Studio/mofubot/internal/chat"
 	"github.com/VOD-Studio/mofubot/internal/connect"
+	"github.com/VOD-Studio/mofubot/internal/journal"
 	"github.com/VOD-Studio/mofubot/internal/knowledge"
 	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/models"
@@ -168,6 +169,26 @@ func (s *Server) assistantAdminRoutes() {
 	})
 	s.admin("DELETE /v1/admin/sites/{id}/learned/{learned}", func(w http.ResponseWriter, r *http.Request) {
 		err := s.Chat.DeleteLearned(r.Context(), r.PathValue("id"), r.PathValue("learned"))
+		respond(w, r, map[string]any{}, err)
+	})
+	s.admin("GET /v1/admin/sites/{id}/journal", func(w http.ResponseWriter, r *http.Request) {
+		type function struct {
+			Name  string `json:"name"`
+			Title string `json:"title"`
+		}
+		list, err := s.Journal.Functions(r.Context(), r.PathValue("id"))
+		functions := make([]function, len(list))
+		for i, f := range list {
+			functions[i] = function{f.Name, f.Title}
+		}
+		entries := []journal.Entry{}
+		if err == nil {
+			entries, err = s.Journal.Entries(r.Context(), r.PathValue("id"), 30)
+		}
+		respond(w, r, map[string]any{"functions": functions, "entries": entries}, err)
+	})
+	s.admin("POST /v1/admin/sites/{id}/journal/{kind}", func(w http.ResponseWriter, r *http.Request) {
+		err := s.Journal.WriteNow(r.Context(), r.PathValue("id"), r.PathValue("kind"))
 		respond(w, r, map[string]any{}, err)
 	})
 	s.admin("GET /v1/admin/sites/{id}/search", func(w http.ResponseWriter, r *http.Request) {

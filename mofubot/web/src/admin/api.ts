@@ -127,6 +127,22 @@ export interface Settings {
 	retention_days: number;
 	memory: boolean;
 	chat: ChatSettings;
+	journal: JournalSettings;
+}
+export interface JournalSettings {
+	diary: boolean;
+	diary_time: string;
+	diary_function: string;
+	moments: number;
+	moment_function: string;
+}
+export interface JournalEntry {
+	slot: string;
+	kind: "diary" | "moment";
+	status: "running" | "done" | "skipped" | "failed" | "unknown";
+	content: string;
+	message: string;
+	updated_at: string;
 }
 export interface Persona {
 	id: string;

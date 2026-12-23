@@ -1,6 +1,7 @@
 import { useState } from "preact/hooks";
 import { api, type CallEntry, type PersonaLibrary, type Settings, type Site, type SiteFunction } from "./api.ts";
 import { ChatTab } from "./chat.tsx";
+import { JournalTab } from "./journal.tsx";
 import { TracesTab } from "./traces.tsx";
 import { Button, Check, Field, NumberInput, Text, toast, useLoad } from "./ui.tsx";
 
@@ -64,6 +65,7 @@ function SiteDetail({ site, back, reload }: { site: Site; back: () => void; relo
 	const tabs = {
 		settings: "设置",
 		chat: "聊天室",
+		journal: "日记",
 		functions: "功能",
 		content: "内容检索",
 		calls: "调用记录",
@@ -84,6 +86,7 @@ function SiteDetail({ site, back, reload }: { site: Site; back: () => void; relo
 			</nav>
 			{tab === "settings" && <SettingsTab base={base} site={site} back={back} reload={reload} />}
 			{tab === "chat" && <ChatTab base={base} />}
+			{tab === "journal" && <JournalTab base={base} />}
 			{tab === "functions" && <FunctionsTab base={base} />}
 			{tab === "content" && <ContentTab base={base} />}
 			{tab === "calls" && <CallsTab base={base} />}
