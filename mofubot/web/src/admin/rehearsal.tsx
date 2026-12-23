@@ -77,7 +77,14 @@ export function RehearsalDialog({ persona, onClose }: { persona: Persona; onClos
 									{v.pictures?.map((src) => (
 										<img key={src} src={src} alt="它画的图" className="max-h-56 rounded-2xl" />
 									))}
-									{v.sticker && <img src={`..${v.sticker}`} alt="表情" className="size-28 rounded-2xl object-contain" />}
+									{v.sticker && (
+										// 自己的表情是服务内的路径，插件给的是完整地址
+										<img
+											src={v.sticker.startsWith("/") ? `..${v.sticker}` : v.sticker}
+											alt="表情"
+											className="size-28 rounded-2xl object-contain"
+										/>
+									)}
 								</Bubble>
 							) : (
 								<p
