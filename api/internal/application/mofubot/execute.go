@@ -127,7 +127,10 @@ func (s *Service) Decide(ctx context.Context, id string, approve bool, userID, s
 		if err != nil {
 			return nil, false, err
 		}
-		result = s.run(ctx, actor{userID, sessionID, clientIP, userAgent}, req)
+		// 确认已经用掉，关闭页面不应让操作停在半途。
+		running, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+		defer cancel()
+		result = s.run(running, actor{userID, sessionID, clientIP, userAgent}, req)
 	}
 	// 操作已经完成，回传失败只影响 MofuBot 的后续回答。
 	background := context.WithoutCancel(ctx)

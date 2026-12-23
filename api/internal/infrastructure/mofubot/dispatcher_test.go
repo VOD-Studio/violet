@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -45,6 +46,17 @@ func TestDispatcherUsesTheSameMiddlewareAsBrowsers(t *testing.T) {
 	var got map[string]string
 	require.NoError(t, json.Unmarshal(resp.Body, &got))
 	require.Equal(t, map[string]string{"session": "s1", "ip": "2001:db8::1", "agent": "test", "body": `{"x":1}`, "id": "42", "q": "a&b"}, got)
+
+	// 从另一个请求的处理过程中发起时，不能受外层路由影响。
+	outer := chi.NewRouter()
+	outer.Post("/api/v1/confirm/{id}", func(_ http.ResponseWriter, r *http.Request) {
+		resp, err = d.Do(r.Context(), app.Request{Method: "POST", Path: "/items/7", SessionID: "s2"})
+	})
+	outer.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/api/v1/confirm/9", nil))
+	require.NoError(t, err)
+	require.Equal(t, 200, resp.Status)
+	require.NoError(t, json.Unmarshal(resp.Body, &got))
+	require.Equal(t, "7", got["id"])
 
 	_, err = d.Do(t.Context(), app.Request{Method: "GET", Path: "/away"})
 	require.Error(t, err)

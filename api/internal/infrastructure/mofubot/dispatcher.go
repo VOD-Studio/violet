@@ -45,7 +45,7 @@ func (d *Dispatcher) Do(ctx context.Context, in app.Request) (*app.Response, err
 	if len(in.Query) > 0 {
 		target += "?" + url.Values(in.Query).Encode()
 	}
-	req, err := http.NewRequestWithContext(ctx, in.Method, "http://internal"+target, bytes.NewReader(in.Body))
+	req, err := http.NewRequestWithContext(detached{ctx}, in.Method, "http://internal"+target, bytes.NewReader(in.Body))
 	if err != nil {
 		return nil, err
 	}
@@ -81,6 +81,12 @@ func (d *Dispatcher) Do(ctx context.Context, in app.Request) (*app.Response, err
 	}
 	return &app.Response{Status: recorder.status, Body: recorder.body.Bytes()}, nil
 }
+
+// detached 只保留取消与超时。用户确认时外层本身是一次 HTTP 请求，沿用它的值会让 chi 复用外层的
+// 路由匹配结果，也会把外层的登录信息带进新请求。
+type detached struct{ context.Context }
+
+func (detached) Value(any) any { return nil }
 
 type recorder struct {
 	header   http.Header
