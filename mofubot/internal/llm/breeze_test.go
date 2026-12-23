@@ -88,7 +88,7 @@ func TestMannerIsOptional(t *testing.T) {
 			http.Error(w, `{"message":"不认识的参数"}`, http.StatusBadRequest)
 			return
 		}
-		if r.URL.Path == "/audio/speech" {
+		if r.URL.Path == "/audio/speech" || r.URL.Path == "/text-to-speech/a" {
 			_, _ = w.Write(Silence(time.Second).Data)
 			return
 		}
@@ -96,7 +96,7 @@ func TestMannerIsOptional(t *testing.T) {
 	}))
 	defer server.Close()
 	cfg := ProviderConfig{BaseURL: server.URL}
-	for name, p := range map[string]Speaker{"openai": &openAI{cfg}, "gemini": &gemini{cfg}} {
+	for name, p := range map[string]Speaker{"openai": &openAI{cfg}, "gemini": &gemini{cfg}, "breeze": &breeze{cfg}} {
 		for _, strict = range []bool{false, true} {
 			bodies = nil
 			if _, _, err := p.Speak(t.Context(), "m", "你好", "小声一点", map[string]any{"voice": "a"}); err != nil {

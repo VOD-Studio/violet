@@ -5,7 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
-	"maps"
+	"net/http"
 	"net/url"
 	"strings"
 )
@@ -97,14 +97,16 @@ func (p *breeze) Speak(ctx context.Context, model, text, manner string, extra ma
 	if voice == "" {
 		return nil, Usage{}, errors.New("还没有选择音色")
 	}
-	body := map[string]any{"model_id": model, "text": text}
-	if manner != "" {
-		body["instructions"] = manner
-	}
-	// 对方拒绝不认识的字段，音色已经写在地址里。
-	maps.Copy(body, extra)
-	delete(body, "voice")
-	resp, err := post(ctx, p.cfg.BaseURL+"/text-to-speech/"+url.PathEscape(voice)+"?output_format=mp3", p.headers(), body)
+	resp, err := withManner(manner, func(manner string) (*http.Response, error) {
+		body := map[string]any{"model_id": model, "text": text}
+		if manner != "" {
+			body["instructions"] = manner
+		}
+		// 对方拒绝不认识的字段，音色已经写在地址里。
+		body = withExtra(body, extra)
+		delete(body, "voice")
+		return post(ctx, p.cfg.BaseURL+"/text-to-speech/"+url.PathEscape(voice)+"?output_format=mp3", p.headers(), body)
+	})
 	if err != nil {
 		return nil, Usage{}, err
 	}
