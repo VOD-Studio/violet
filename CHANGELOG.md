@@ -7,6 +7,19 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.20](https://github.com/VOD-Studio/violet/compare/v2.34.19...v2.34.20) (2026-12-23)
+
+
+### 新增
+
+* **mofubot:** 后台改成贴纸风格，并修复慢线路上传超时 ([9c17711](https://github.com/VOD-Studio/violet/commit/9c1771118cb8bf3da9facb0d87bf19d754bbe137))
+
+
+### 修复
+
+* **mention:** 取消提及候选默认条数截断以支持滚动浏览 ([#1016](https://github.com/VOD-Studio/violet/issues/1016)) ([f818d35](https://github.com/VOD-Studio/violet/commit/f818d35dcd24d2c0ab2084762312b4f543600ca0))
+* **upload:** 慢线路上传不再因 15 秒总时限失败 ([a18e915](https://github.com/VOD-Studio/violet/commit/a18e9155d922c621414f8e98f193c88c35f5617a))
+
 ## [2.34.19](https://github.com/VOD-Studio/violet/compare/v2.34.18...v2.34.19) (2026-12-23)
 
 
