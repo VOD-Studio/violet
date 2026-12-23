@@ -148,7 +148,7 @@ class Deployment:
                 )
                 if attempt + 1 == attempts:
                     raise
-                time.sleep(2 ** attempt)
+                time.sleep(20 * (attempt + 1))  # 出口节点断线通常持续数十秒
 
     def actual_image(self, component, require_running=True):
         details = json.loads(self.run(["docker", "inspect", "violet-" + component]).stdout)[0]
@@ -727,7 +727,7 @@ def arguments(argv=None):
     parser.add_argument("--site-url", default="https://xunrua.top")
     parser.add_argument("--health-attempts", type=int, default=15)
     parser.add_argument("--health-interval", type=float, default=6)
-    parser.add_argument("--pull-attempts", type=int, default=3)
+    parser.add_argument("--pull-attempts", type=int, default=5)
     parser.add_argument("--pull-timeout", type=int, default=300)
     result = parser.parse_args(argv)
     if result.resume and result.rollback is not None:

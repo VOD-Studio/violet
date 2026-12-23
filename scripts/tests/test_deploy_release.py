@@ -900,7 +900,7 @@ class Transactions(unittest.TestCase):
         with mock.patch.object(DEPLOY.time, "sleep") as sleep:
             self.deployment.pull_image(digest("web", "9"))
         self.assertEqual(timeouts, [123, 123])
-        sleep.assert_called_once_with(1)
+        sleep.assert_called_once_with(20)
         joined = "\n".join(self.deployment.logs)
         self.assertIn("attempt 1/2, timeout 123s", joined)
         self.assertIn("command timed out after 123s", joined)
@@ -916,7 +916,7 @@ class Transactions(unittest.TestCase):
         self.deployment.run = always_timeout
         with mock.patch.object(DEPLOY.time, "sleep") as sleep, self.assertRaises(subprocess.TimeoutExpired):
             self.deployment.pull_image(digest("web", "8"))
-        sleep.assert_called_once_with(1)
+        sleep.assert_called_once_with(20)
 
 
 if __name__ == "__main__":
