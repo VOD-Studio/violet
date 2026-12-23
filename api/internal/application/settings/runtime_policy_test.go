@@ -229,6 +229,37 @@ func TestRuntimePoliciesRateCatalogPartialRulesAndImmutableViews(t *testing.T) {
 	assert.Equal(t, before, store.loads)
 }
 
+func TestRuntimePoliciesIgnoreRetiredRateLimitRules(t *testing.T) {
+	ctx := context.Background()
+	policy := shared.RateLimitPolicy{Enabled: true, WindowSeconds: 60, MaxRequests: 20, FailureMode: "deny"}
+	metadata := domainsettings.RateLimitMetadata{Title: "上传", Identity: "user", Endpoints: []string{"POST /uploads"}}
+	start := func(store *memoryRuntimeStore, ids ...string) (*RuntimePolicies, error) {
+		p := NewRuntimePolicies(store, runtimeTestDefaults(), nil)
+		for _, id := range ids {
+			require.NoError(t, p.RegisterRateLimit(id, policy, metadata))
+		}
+		return p, p.Initialize(ctx)
+	}
+	store := newMemoryRuntimeStore()
+	older, err := start(store, "upload", "chat-bot-send")
+	require.NoError(t, err)
+	_, err = older.UpdateRateLimit(ctx, runtimeInput(0, `{"rules":{"upload":{"max_requests":9},"chat-bot-send":{"max_requests":5}}}`))
+	require.NoError(t, err)
+
+	p, err := start(store, "upload")
+	require.NoError(t, err, "入口下线后，保存过的规则不能让服务启动失败")
+	current, _, _ := p.RateLimit("upload")
+	assert.Equal(t, int64(9), current.MaxRequests, "其余规则照常生效")
+	_, _, ok := p.RateLimit("chat-bot-send")
+	assert.False(t, ok)
+	assert.Contains(t, string(store.records[domainsettings.RateLimitGroup].Overrides), "chat-bot-send", "读取不改写原值，回滚后仍然有效")
+
+	view, err := p.UpdateRateLimit(ctx, runtimeInput(1, `{"rules":{"upload":{"max_requests":7}}}`))
+	require.NoError(t, err)
+	assert.Equal(t, int64(7), view.Values.Rules["upload"].MaxRequests)
+	assert.NotContains(t, string(store.records[domainsettings.RateLimitGroup].Overrides), "chat-bot-send")
+}
+
 func TestRuntimePoliciesRejectUnknownNullAndIncompleteWrites(t *testing.T) {
 	ctx := context.Background()
 	p := testRuntimePolicies(t, newMemoryRuntimeStore())
