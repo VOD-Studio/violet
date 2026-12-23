@@ -51,6 +51,7 @@ type Service struct {
 	customEmojis        CustomEmojiResolver
 	bots                BotNotifier
 	botRepo             domainchat.BotRepository
+	channelBotOptions   func(context.Context) ([]BotRef, error)
 	observer            MessageObserver
 	channels            domainchat.ChannelRepository
 	presence            PresenceReader
@@ -361,6 +362,8 @@ type MemberDTO struct {
 	Online bool `json:"online"`
 	// CanSpeak 机器人成员是否被允许在本会话发言；被房主禁言为 false，真人恒为 true。
 	CanSpeak bool `json:"can_speak"`
+	// Description 机器人成员的一句话简介，会话列表不返回。
+	Description string `json:"description,omitempty"`
 }
 
 // MessageDTO 消息读模型。
@@ -1828,6 +1831,10 @@ func (s *Service) membersToDTO(ctx context.Context, members []*domainchat.Member
 	if err != nil {
 		return nil, err
 	}
+	descriptions, err := s.botDescriptions(ctx, users)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]MemberDTO, 0, len(members))
 	for _, member := range members {
 		user := byID[member.UserID().String()]
@@ -1835,7 +1842,29 @@ func (s *Service) membersToDTO(ctx context.Context, members []*domainchat.Member
 			continue
 		}
 		online := !user.IsBot() && s.isOnline(member.UserID()) && (member.UserID().Equal(viewerID) || !hidden[member.UserID()])
-		out = append(out, MemberDTO{User: userToDTO(user), Role: string(member.Role()), JoinedAt: member.JoinedAt().Format(time.RFC3339Nano), IsMuted: member.IsMuted(), Online: online, CanSpeak: !member.IsSilenced()})
+		out = append(out, MemberDTO{User: userToDTO(user), Role: string(member.Role()), JoinedAt: member.JoinedAt().Format(time.RFC3339Nano), IsMuted: member.IsMuted(), Online: online, CanSpeak: !member.IsSilenced(), Description: descriptions[user.GetID()]})
+	}
+	return out, nil
+}
+
+// botDescriptions 返回其中机器人的简介。
+func (s *Service) botDescriptions(ctx context.Context, users []*domainuser.User) (map[domainshared.ID]string, error) {
+	out := map[domainshared.ID]string{}
+	var ids []domainshared.ID
+	for _, user := range users {
+		if user.IsBot() {
+			ids = append(ids, user.GetID())
+		}
+	}
+	if s.botRepo == nil || len(ids) == 0 {
+		return out, nil
+	}
+	bots, err := s.botRepo.ListByUserIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, bot := range bots {
+		out[bot.UserID()] = bot.Description()
 	}
 	return out, nil
 }

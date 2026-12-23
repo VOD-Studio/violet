@@ -49,6 +49,10 @@ func registerChatChannelPaths(t *openapi3.T) {
 		Tags: []string{"聊天管理"}, Summary: "后台频道列表", Description: "需 chat:channel-manage 权限，含已归档频道与在场 Bot。", Security: secure,
 		Responses: responses(200, dataArrayResponse("ChatChannelDTO", "频道列表", 200, false)),
 	})
+	get(t, "/admin/chat-channels/bots", &openapi3.Operation{
+		Tags: []string{"聊天管理"}, Summary: "可以加进频道的机器人", Description: "需 chat:channel-manage 权限。没有启用 MofuBot 或它的账号已停用时为空。", Security: secure,
+		Responses: responses(200, dataArrayResponse("ChatBotRef", "机器人列表", 200, false)),
+	})
 	post(t, "/admin/chat-channels", &openapi3.Operation{
 		Tags: []string{"聊天管理"}, Summary: "创建频道", Description: "需 chat:channel-manage 权限。", Security: secure,
 		Parameters: openapi3.Parameters{csrfHeaderParam()}, RequestBody: jsonBody("AdminChatChannelRequest", true, "频道参数"),

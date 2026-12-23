@@ -114,6 +114,16 @@ func (h *Handler) AdminListChannels(w http.ResponseWriter, r *http.Request) {
 	response.RespondOK(w, items)
 }
 
+// AdminListChannelBots GET /admin/chat-channels/bots：可以加进频道的机器人。
+func (h *Handler) AdminListChannelBots(w http.ResponseWriter, r *http.Request) {
+	items, err := h.svc.ChannelBotOptions(r.Context())
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, items)
+}
+
 // AdminCreateChannel POST /admin/chat-channels。
 func (h *Handler) AdminCreateChannel(w http.ResponseWriter, r *http.Request) {
 	adminID, err := currentUserID(r)

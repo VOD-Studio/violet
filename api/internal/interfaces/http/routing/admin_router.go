@@ -388,6 +388,7 @@ func NewAdminRouter(d *Deps) chi.Router {
 		r.Route("/chat-channels", func(r chi.Router) {
 			r.Use(middleware.RequirePermission(perm, permission.ChatChannelManage.String()))
 			r.Get("/", d.Chat.AdminListChannels)
+			r.Get("/bots", d.Chat.AdminListChannelBots)
 			r.Post("/", d.Chat.AdminCreateChannel)
 			r.Patch("/{channelId}", d.Chat.AdminUpdateChannel)
 			r.Post("/{channelId}/archive", d.Chat.AdminArchiveChannel(true))

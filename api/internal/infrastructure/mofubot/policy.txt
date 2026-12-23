@@ -31,6 +31,7 @@ read     GET    /admin/chat-bots/{botId}/commands
 none     POST   /admin/chat-bots/{botId}/regenerate-token  # 凭据
 none     POST   /admin/chat-bots/{botId}/token  # 凭据
 read     GET    /admin/chat-channels
+read     GET    /admin/chat-channels/bots
 confirm  POST   /admin/chat-channels
 confirm  PATCH  /admin/chat-channels/{channelId}
 confirm  POST   /admin/chat-channels/{channelId}/archive
@@ -104,6 +105,8 @@ confirm  PATCH  /admin/moderation/terms/{id}
 danger   DELETE /admin/moderation/terms/{id}
 read     POST   /admin/moderation/test
 read     GET    /admin/mofubot
+read     GET    /admin/mofubot/account
+confirm  PATCH  /admin/mofubot/account
 none     POST   /admin/mofubot/login  # 凭据
 none     POST   /admin/mofubot/model  # 凭据
 read     GET    /admin/music/account

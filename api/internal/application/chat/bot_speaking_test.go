@@ -93,6 +93,22 @@ func TestRoomOwnerSilencesAndRestoresBot(t *testing.T) {
 	assert.True(t, canSpeak(t, svc, owner, room, bot))
 }
 
+func TestMembersShowBotDescription(t *testing.T) {
+	svc, owner, _, bot, room := newSpeakingFixture(t)
+	account := newTestBotForUser(t, bot, "Rua", true)
+	require.NoError(t, account.SetDescription("陪你聊天", time.Now()))
+	svc.WithBotRepository(&fakeBotRepo{bots: map[domainshared.ID]*domainchat.Bot{account.ID(): account}})
+	members, err := svc.ListMembers(context.Background(), owner, room)
+	require.NoError(t, err)
+	for _, member := range members {
+		want := ""
+		if member.User.ID == bot.String() {
+			want = "陪你聊天"
+		}
+		assert.Equal(t, want, member.Description)
+	}
+}
+
 func TestOnlyRoomOwnerCanSilenceAndOnlyBots(t *testing.T) {
 	svc, owner, guest, bot, room := newSpeakingFixture(t)
 	assert.Error(t, svc.SetBotSilenced(context.Background(), guest, room, bot, true), "非房主不能禁言角色")
