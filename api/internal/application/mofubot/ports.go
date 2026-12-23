@@ -138,6 +138,8 @@ type Outgoing struct {
 	Typing  bool   `json:"typing"`
 	// Sticker data URL 形式的表情图片。
 	Sticker string `json:"sticker"`
+	// Image data URL 形式的图片，由 MofuBot 生成。
+	Image string `json:"image"`
 }
 
 // Call MofuBot 请求执行的一项功能。

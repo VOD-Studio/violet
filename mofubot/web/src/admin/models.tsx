@@ -1,12 +1,41 @@
 import { useState } from "preact/hooks";
-import { api, type Model, type ModelConfig, type Provider } from "./api.ts";
+import { api, type CatalogModel, type Detected, type Model, type ModelConfig, type Provider } from "./api.ts";
 import { Button, Check, Dialog, Field, JsonArea, NumberInput, Text, toast, useLoad } from "./ui.tsx";
+
+const USES: Record<CatalogModel["use"], string> = { chat: "对话", embedding: "文本向量", image: "生成图片", other: "其他" };
 
 export function ModelsPage() {
 	const [data, reload] = useLoad(() => api<ModelConfig>("GET", "models"));
 	const [provider, setProvider] = useState<Partial<Provider> | null>(null);
 	const [model, setModel] = useState<Partial<Model> | null>(null);
+	const [detecting, setDetecting] = useState("");
+	const [found, setFound] = useState<{ id: string; text: string } | null>(null);
+	const [catalog, setCatalog] = useState<CatalogModel[]>([]);
 	if (!data) return null;
+	const detect = async (id: string) => {
+		setDetecting(id);
+		try {
+			const result = await api<Detected>("POST", `providers/${id}/detect`);
+			const chosen = data.tasks.filter((t) => result.chosen[t.id]).map((t) => `${t.label}用 ${result.chosen[t.id]}`);
+			const missing = result.missing.length > 0 ? `还缺少：${result.missing.join("、")}，可以再添加一个提供这些模型的来源。` : "";
+			const count = result.models > 0 ? `找到 ${result.models} 个模型。` : "";
+			setFound({ id, text: `${count}${chosen.length > 0 ? `已选用：${chosen.join("，")}。` : "分配没有变化。"}${missing}` });
+		} catch (error) {
+			toast((error as Error).message, true);
+		} finally {
+			setDetecting("");
+			await reload();
+		}
+	};
+	const addModel = (id: string) => {
+		setCatalog([]);
+		setModel({ provider_id: id });
+		// 不能列出模型的来源仍可手动填写。
+		api<{ models: CatalogModel[] | null }>("GET", `providers/${id}/catalog`).then(
+			({ models }) => setCatalog(models ?? []),
+			() => {},
+		);
+	};
 	const kind = data.kinds.find((k) => k.id === provider?.kind);
 	const named = (id: string) => {
 		const m = data.models.find((m) => m.id === id);
@@ -17,13 +46,18 @@ export function ModelsPage() {
 		<>
 			<header>
 				<h1>模型</h1>
-				<Button kind="primary" onClick={() => setProvider({ kind: data.kinds[0]?.id, enabled: true })}>
+				<Button
+					kind="primary"
+					onClick={() => setProvider({ kind: (data.kinds.find((k) => k.id === "openai") ?? data.kinds[0])?.id, enabled: true })}
+				>
 					添加来源
 				</Button>
 			</header>
 			<section>
 				<h2>任务分配</h2>
-				<p class="hint">按顺序使用，前一个失败时自动换下一个。</p>
+				<p class="hint">
+					添加来源后会自动检测并分配模型，一般不用手动调整。每项按顺序使用，前一个失败时换下一个；自己改过的分配不会再被自动修改。
+				</p>
 				<table>
 					<tbody>
 						{data.tasks.map((task) => {
@@ -86,14 +120,17 @@ export function ModelsPage() {
 					</tbody>
 				</table>
 			</section>
-			{data.providers.length === 0 && <p class="empty">还没有模型来源。添加来源和模型，再分配给“对话”，聊天窗口才会出现。</p>}
+			{data.providers.length === 0 && <p class="empty">还没有模型来源。添加一个来源并填好密钥，其余会自动配置。</p>}
 			{data.providers.map((p) => (
 				<section key={p.id}>
 					<div class="row">
 						<h2>
 							{p.name} {!p.enabled && <span class="tag">已停用</span>}
 						</h2>
-						<Button onClick={() => setModel({ provider_id: p.id })}>添加模型</Button>
+						<Button disabled={detecting !== "" || !p.enabled} onClick={() => detect(p.id)}>
+							{detecting === p.id ? "正在检测…" : "自动配置"}
+						</Button>
+						<Button onClick={() => addModel(p.id)}>添加模型</Button>
 						<Button onClick={() => setProvider(p)}>编辑</Button>
 						<Button
 							kind="danger"
@@ -110,6 +147,8 @@ export function ModelsPage() {
 						{data.kinds.find((k) => k.id === p.kind)?.label ?? `${p.kind}（不可用）`}，{p.base_url || "默认地址"}，
 						{p.has_key ? "已设置密钥" : "未设置密钥"}
 					</p>
+					{detecting === p.id && <p role="status">正在逐个试用模型，可能需要一两分钟，离开本页也会继续。</p>}
+					{detecting !== p.id && found?.id === p.id && <p role="status">{found.text}</p>}
 					<table>
 						<tbody>
 							{data.models
@@ -154,8 +193,9 @@ export function ModelsPage() {
 					title={provider.id ? "编辑来源" : "添加来源"}
 					onClose={() => setProvider(null)}
 					onSave={async () => {
-						await api("PUT", "providers", provider);
+						const saved = await api<Provider>("PUT", "providers", provider);
 						await reload();
+						if (!provider.id && saved.enabled) void detect(saved.id);
 					}}
 				>
 					<Field label="种类" help={kind?.help}>
@@ -197,8 +237,25 @@ export function ModelsPage() {
 						await reload();
 					}}
 				>
-					<Field label="模型标识" help="填写服务商文档中的模型名称。">
-						<Text required value={model.model ?? ""} onChange={(value) => setModel({ ...model, model: value })} />
+					<Field
+						label="模型标识"
+						help={catalog.length > 0 ? `可以从来源提供的 ${catalog.length} 个模型中选择。` : "填写服务商文档中的模型名称。"}
+					>
+						<Text
+							required
+							list="catalog"
+							value={model.model ?? ""}
+							onChange={(value) =>
+								setModel({ ...model, model: value, vision: catalog.find((m) => m.id === value)?.vision || model.vision })
+							}
+						/>
+						<datalist id="catalog">
+							{catalog.map((m) => (
+								<option key={m.id} value={m.id}>
+									{USES[m.use]}
+								</option>
+							))}
+						</datalist>
 					</Field>
 					<Field label="显示名称">
 						<Text value={model.name ?? ""} onChange={(name) => setModel({ ...model, name })} />

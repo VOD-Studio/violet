@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -302,10 +303,21 @@ func (r *ChatFederationRepository) canServeLocalAvatar(ctx context.Context, rawU
 	return err == nil && count > 0
 }
 
+// hasBotAvatar 判断机器人的头像能否提供给对端。它由管理员从媒体库选取，以文件记录为准，不限目录。
+func (r *ChatFederationRepository) hasBotAvatar(ctx context.Context, rawURL string) bool {
+	var mimes []string
+	err := r.db.WithContext(ctx).Table("files").Where("url = ? AND status = 'ready' AND deleted_at IS NULL", rawURL).Pluck("mime_type", &mimes).Error
+	return err == nil && slices.ContainsFunc(mimes, appchat.FederationImageMIME)
+}
+
 func (r *ChatFederationRepository) localAvatarMedia(ctx context.Context, userID uuid.UUID) (appchat.FederationMediaFile, error) {
-	var row struct{ AvatarURL string }
-	err := r.db.WithContext(ctx).Table("users").Select("avatar_url").
-		Where("id = ? AND federation_id IS NULL AND is_active AND deleted_at IS NULL AND email NOT LIKE '%@bot.violet.invalid'", userID).
+	var row struct {
+		AvatarURL string
+		IsBot     bool
+	}
+	err := r.db.WithContext(ctx).Table("users u").Select("u.avatar_url, u.email LIKE '%@bot.violet.invalid' AS is_bot").
+		Where(`u.id = ? AND u.federation_id IS NULL AND u.is_active AND u.deleted_at IS NULL AND (u.email NOT LIKE '%@bot.violet.invalid'
+			OR EXISTS (SELECT 1 FROM chat_bots b WHERE b.user_id = u.id AND b.enabled))`, userID).
 		Take(&row).Error
 	if err != nil {
 		return appchat.FederationMediaFile{}, federationError(err)
@@ -313,8 +325,10 @@ func (r *ChatFederationRepository) localAvatarMedia(ctx context.Context, userID 
 	if row.AvatarURL == "" {
 		return appchat.FederationMediaFile{}, federationNotFound
 	}
-	if file, ok := r.inspectLocalAvatar(row.AvatarURL); ok {
-		return file, nil
+	if !row.IsBot {
+		if file, ok := r.inspectLocalAvatar(row.AvatarURL); ok {
+			return file, nil
+		}
 	}
 	var file appchat.FederationMediaFile
 	err = r.db.WithContext(ctx).Table("files").Select("path, mime_type").

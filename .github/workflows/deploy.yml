@@ -191,7 +191,7 @@ jobs:
        (needs.publish.result == 'success' && needs.publish.outputs.status == 'published'))
     runs-on: [self-hosted, rua]
     environment: production
-    timeout-minutes: 35
+    timeout-minutes: 60
     # CI 已完成验收；这里只串行生产事务，不运行应用检查或构建。
     concurrency:
       group: deploy-production

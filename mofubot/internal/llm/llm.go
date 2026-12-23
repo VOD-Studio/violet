@@ -141,6 +141,40 @@ type Embedder interface {
 	Embed(ctx context.Context, model string, inputs []string) ([][]float32, error)
 }
 
+// Picture 是生成的图片。
+type Picture struct {
+	MIME string
+	Data []byte
+}
+
+// Painter 由支持生成图片的来源实现。
+type Painter interface {
+	Paint(ctx context.Context, model, prompt string) (*Picture, Usage, error)
+}
+
+// 模型的用途。
+const (
+	UseChat      = "chat"
+	UseEmbedding = "embedding"
+	UseImage     = "image"
+	// UseOther 是语音、重排等暂时用不上的模型。
+	UseOther = "other"
+)
+
+// ModelInfo 是来源提供的一个模型。
+type ModelInfo struct {
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
+	Use  string `json:"use"`
+	// Vision 表示来源声明它能看图。多数来源不声明，为假不代表不能。
+	Vision bool `json:"vision"`
+}
+
+// Lister 由能列出模型的来源实现。
+type Lister interface {
+	List(ctx context.Context) ([]ModelInfo, error)
+}
+
 // ProviderConfig 是创建来源所需的配置。
 type ProviderConfig struct {
 	BaseURL string

@@ -15,6 +15,10 @@ func init() {
 
 type anthropic struct{ cfg ProviderConfig }
 
+func (p *anthropic) headers() map[string]string {
+	return headersWith(p.cfg, map[string]string{"x-api-key": p.cfg.APIKey, "anthropic-version": "2023-06-01"})
+}
+
 const (
 	anthropicThinking  = "anthropic.thinking"
 	anthropicMaxTokens = 16000
@@ -75,7 +79,6 @@ func (p *anthropic) Generate(ctx context.Context, req Request, emit func(Delta))
 		}
 		body["tools"] = tools
 	}
-	headers := headersWith(p.cfg, map[string]string{"x-api-key": p.cfg.APIKey, "anthropic-version": "2023-06-01"})
 
 	type block struct {
 		kind, id, name, signature string
@@ -87,7 +90,7 @@ func (p *anthropic) Generate(ctx context.Context, req Request, emit func(Delta))
 		resp    Response
 		stopped bool
 	)
-	err := postSSE(ctx, p.cfg.BaseURL+"/v1/messages", headers, withExtra(body, req.Extra), func(data []byte) error {
+	err := postSSE(ctx, p.cfg.BaseURL+"/v1/messages", p.headers(), withExtra(body, req.Extra), func(data []byte) error {
 		var e struct {
 			Type    string `json:"type"`
 			Index   int    `json:"index"`

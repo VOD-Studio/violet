@@ -17,6 +17,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/chat"
 	"github.com/VOD-Studio/mofubot/internal/config"
 	"github.com/VOD-Studio/mofubot/internal/connect"
+	"github.com/VOD-Studio/mofubot/internal/draw"
 	"github.com/VOD-Studio/mofubot/internal/httpapi"
 	"github.com/VOD-Studio/mofubot/internal/knowledge"
 	"github.com/VOD-Studio/mofubot/internal/memory"
@@ -91,7 +92,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	bot := &assistant.Assistant{
 		DB: db, Sites: sites, Broker: calls, Models: modelService, Knowledge: index,
 		Personas: persona.NewService(db), Settings: siteSettings,
-		Extensions: []assistant.Extension{memories, stickers, reminders, connections, plugins},
+		Extensions: []assistant.Extension{memories, stickers, reminders, connections, &draw.Service{Models: modelService, Settings: siteSettings}, plugins},
 	}
 	reminders.Assistant = bot
 	rooms := &chat.Service{DB: db, Assistant: bot, Broker: calls, Stickers: stickers}
@@ -104,6 +105,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 // Run 执行后台任务直到 ctx 取消。
 func (a *App) Run(ctx context.Context) {
 	go a.stickers.Run(ctx)
+	go a.Assistant.Models.Run(ctx)
 	go a.Assistant.Knowledge.Run(ctx)
 	go a.every(ctx, 10*time.Minute, "整理记忆", a.Memory.Sweep)
 	go a.every(ctx, 20*time.Second, "送达提醒", a.Reminders.Deliver)

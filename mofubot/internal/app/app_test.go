@@ -64,6 +64,10 @@ type reply struct {
 type toolUse struct{ name, args string }
 
 func (m *fakeModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.NotFound(w, r)
+		return
+	}
 	var body map[string]any
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	m.mu.Lock()

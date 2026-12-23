@@ -57,19 +57,21 @@ export function Button({
 	kind = "",
 	confirm,
 	type = "button",
+	disabled = false,
 }: {
 	onClick?: () => unknown;
 	children: ComponentChildren;
 	kind?: "" | "primary" | "danger" | "plain";
 	confirm?: string;
 	type?: "button" | "submit";
+	disabled?: boolean;
 }) {
 	const [busy, setBusy] = useState(false);
 	return (
 		<button
 			type={type}
 			class={`button ${kind}`}
-			disabled={busy}
+			disabled={busy || disabled}
 			onClick={async () => {
 				if (!onClick || (confirm && !window.confirm(confirm))) return;
 				setBusy(true);
@@ -98,7 +100,14 @@ export function Field({ label, help, children }: { label: string; help?: string;
 	);
 }
 
-type TextProps = { value: string; onChange: (value: string) => void; placeholder?: string; type?: string; required?: boolean };
+type TextProps = {
+	value: string;
+	onChange: (value: string) => void;
+	placeholder?: string;
+	list?: string;
+	type?: string;
+	required?: boolean;
+};
 export const Text = ({ value, onChange, type = "text", ...rest }: TextProps) => (
 	<input {...rest} type={type} value={value} autocomplete="off" onInput={(e) => onChange(e.currentTarget.value)} />
 );

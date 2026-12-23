@@ -67,7 +67,8 @@ func (c *MofuBotContainer) joinRooms(db *gorm.DB, cfg *config.Config, chat *Chat
 		Chat:     chat.ChatService,
 		Tweets:   tweet.TweetService,
 		Media:    media.UploadService,
-		Images:   inframofubot.NewImages(cfg.UploadDir, cfg.UploadPathPrefix),
+		Images:   inframofubot.NewImages(cfg.UploadDir, cfg.UploadPathPrefix, cfg.Kizuna.LocalURL, cfg.Kizuna.Secret),
+		Pictures: inframofubot.Pictures{},
 	})
 	c.Service.WithRooms(rooms)
 	chat.ChatService.WithMessageObserver(rooms)

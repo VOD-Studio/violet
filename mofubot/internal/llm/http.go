@@ -35,6 +35,10 @@ func post(ctx context.Context, url string, headers map[string]string, body any) 
 			req.Header.Set(k, v)
 		}
 	}
+	return do(req)
+}
+
+func do(req *http.Request) (*http.Response, error) {
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil, err
@@ -72,6 +76,26 @@ func errorMessage(body []byte) string {
 		text = string(r[:300]) + "…"
 	}
 	return text
+}
+
+func getJSON(ctx context.Context, url string, headers map[string]string, out any) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	for k, v := range headers {
+		if v != "" {
+			req.Header.Set(k, v)
+		}
+	}
+	resp, err := do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	return json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(out)
 }
 
 func postJSON(ctx context.Context, url string, headers map[string]string, body, out any) error {

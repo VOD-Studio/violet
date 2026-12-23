@@ -111,6 +111,8 @@ type Limits struct {
 	GuestMessages int `json:"guest_messages"`
 	UserMessages  int `json:"user_messages"`
 	Tokens        int `json:"tokens"`
+	// Pictures 是整个网站每天生成的图片数。
+	Pictures int `json:"pictures"`
 }
 
 // Default 返回新站点的设置。
@@ -119,7 +121,7 @@ func Default() Settings {
 		Timezone: "Asia/Shanghai", GuestsAllowed: true, RetentionDays: 90, Memory: true, DisabledFunctions: []string{},
 		Widget: Widget{Color: "#c2703d", Position: "right"},
 		Chat:   Chat{Enabled: true, Frequency: 0.5, Periods: []Period{}, BlockedWords: []string{}, Split: true, Typing: true, Learned: "approved", LearnExclude: []string{}},
-		Limits: Limits{GuestMessages: 20, UserMessages: 200, Tokens: 5_000_000},
+		Limits: Limits{GuestMessages: 20, UserMessages: 200, Tokens: 5_000_000, Pictures: 30},
 	}
 }
 
@@ -135,7 +137,7 @@ func (s Settings) validate() error {
 	if !color.MatchString(s.Widget.Color) || !slices.Contains([]string{"left", "right"}, s.Widget.Position) {
 		return fmt.Errorf("%w: 窗口颜色需为 #rrggbb，位置需为 left 或 right", ErrInvalid)
 	}
-	if s.Limits.GuestMessages < 0 || s.Limits.UserMessages < 0 || s.Limits.Tokens < 0 || s.RetentionDays < 0 {
+	if s.Limits.GuestMessages < 0 || s.Limits.UserMessages < 0 || s.Limits.Tokens < 0 || s.Limits.Pictures < 0 || s.RetentionDays < 0 {
 		return fmt.Errorf("%w: 数值不能为负", ErrInvalid)
 	}
 	return s.Chat.validate()

@@ -172,7 +172,7 @@ MofuBot 发言时，网站收到 `type` 为 `chat` 的事件，以自动账号�
 { "type": "chat", "chat": { "id": "chat_1", "room_id": "r1", "text": "<@42> 可以，它耐阴", "reply_to": "m1" } }
 ```
 
-`text` 中的 `<@用户 ID>` 表示 @ 对方。`typing` 为真时只表示正在输入。`sticker` 是要发送的表情图片。发送前由网站检查 MofuBot 是否仍在该聊天室。
+`text` 中的 `<@用户 ID>` 表示 @ 对方。`typing` 为真时只表示正在输入。`sticker` 是要发送的表情图片，`image` 是 MofuBot 生成的图片，两者都是 data URL，单独成一条消息；生成的图片可能有数 MB，不能发图的场景会忽略它。发送前由网站检查 MofuBot 是否仍在该聊天室。
 
 ## 检查接入结果
 

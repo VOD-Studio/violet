@@ -71,7 +71,7 @@ function MessageView({
 	onLink: (e: MouseEvent, href: string) => void;
 }) {
 	if (message.role === "user") return <div class="message user">{message.text}</div>;
-	const { sources, sticker, sticker_credit: credit } = message.extra;
+	const { sources, pictures, sticker, sticker_credit: credit } = message.extra;
 	const running = message.steps.some((s) => s.status === "running");
 	return (
 		<div class="message assistant">
@@ -100,6 +100,11 @@ function MessageView({
 				.map((c) => (
 					<ConfirmCard key={c.id} value={c} chat={chat} />
 				))}
+			{pictures?.map((path) => (
+				<a key={path} class="picture" href={chat.image(path)} target="_blank" rel="noopener noreferrer">
+					<img src={chat.image(path)} alt="生成的图片" />
+				</a>
+			))}
 			{sticker && <img class="sticker" src={chat.image(sticker)} alt="表情" />}
 			{sticker && credit && (
 				<a class="credit" href={credit.url} target="_blank" rel="noopener noreferrer">

@@ -339,18 +339,20 @@ func (r *ChatFederationRepository) UpsertMirror(ctx context.Context, in v1.Upser
 func (r *ChatFederationRepository) LocalUser(ctx context.Context, id uuid.UUID) (v1.LocalUser, error) {
 	var row struct {
 		LocalUserID, DisplayName, AvatarURL, Bio, FederationID string
-		IsShadow, CanLogin                                     bool
+		IsShadow, CanLogin, IsBot                              bool
 		AllowDM, ShareRead, SharePresence                      bool
 	}
 	err := r.db.WithContext(ctx).Table("users u").Joins("LEFT JOIN chat_user_settings s ON s.user_id = u.id").
 		Select(`u.id::text AS local_user_id, coalesce(nullif(u.display_name, ''), u.username) AS display_name, u.avatar_url, u.bio,
 			coalesce(u.federation_id, '') AS federation_id, u.federation_id IS NOT NULL AS is_shadow,
 			u.is_active AND u.deleted_at IS NULL AND u.federation_id IS NULL AND u.email NOT LIKE '%@bot.violet.invalid' AS can_login,
+			EXISTS (SELECT 1 FROM chat_bots b WHERE b.user_id = u.id AND b.enabled) AS is_bot,
 			coalesce(s.allow_federated_dm, true) AS allow_dm, coalesce(s.share_federated_read_receipts, true) AS share_read,
 			coalesce(s.share_federated_presence AND NOT s.hide_online, false) AS share_presence`).
 		Where("u.id = ? AND (u.deleted_at IS NULL OR u.federation_id IS NOT NULL)", id).Take(&row).Error
 	avatarMediaID := ""
-	if err == nil && !row.IsShadow && row.CanLogin && row.AvatarURL != "" && r.canServeLocalAvatar(ctx, row.AvatarURL) {
+	if err == nil && !row.IsShadow && row.AvatarURL != "" &&
+		(row.CanLogin && r.canServeLocalAvatar(ctx, row.AvatarURL) || row.IsBot && r.hasBotAvatar(ctx, row.AvatarURL)) {
 		avatarMediaID = appchat.FormatFederationAvatarMediaID(id, row.AvatarURL)
 	}
 	return v1.LocalUser{
