@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { seconds, yuan } from "../shared/format.ts";
 import { tidyAddress } from "./address.ts";
 import {
 	api,
@@ -12,7 +13,6 @@ import {
 	type Provider,
 	type Task,
 } from "./api.ts";
-import { seconds, yuan } from "./format.ts";
 import { Die, Icon, type IconName } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
 import { change, refresh, useData } from "./query.ts";
@@ -32,6 +32,7 @@ import {
 	List,
 	Page,
 	report,
+	Seg,
 	Tag,
 	Text,
 	Thumb,
@@ -601,6 +602,26 @@ function ModelDialog({ value, data, onClose }: { value: Partial<Model>; data: Mo
 				</datalist>
 			</Field>
 			<Check label="看得懂图片" value={draft.vision ?? false} onChange={(vision) => patch({ vision })} />
+			{!["embedding", "image", "speech", "hearing"].some((task) => value.id && data.routes[task]?.includes(value.id)) && (
+				<div className="flex min-w-0 flex-col gap-1.5">
+					<h3 className="font-cute text-lg/6.5">思考</h3>
+					<Seg
+						label="思考"
+						className="max-sm:[&>button]:px-2"
+						value={draft.thinking ?? ""}
+						items={[
+							["", "默认"],
+							["off", "关闭"],
+							["low", "低"],
+							["medium", "中"],
+							["high", "高"],
+							["max", "最高"],
+						]}
+						onChange={(thinking) => patch({ thinking })}
+					/>
+					<Hint>想得越多，回答越慢，也越贵。保存时会问一次服务商，不支持会告诉你。</Hint>
+				</div>
+			)}
 			<Advanced>
 				<Field label="显示名称">
 					<Text value={draft.name ?? ""} onChange={(name) => patch({ name })} />

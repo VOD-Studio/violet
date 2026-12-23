@@ -75,6 +75,8 @@ export interface Model {
 	model: string;
 	max_tokens: number;
 	vision: boolean;
+	/** 空字符串由模型决定 */
+	thinking: "" | "off" | "low" | "medium" | "high" | "max";
 	extra?: Record<string, unknown>;
 	price_input: number;
 	price_output: number;

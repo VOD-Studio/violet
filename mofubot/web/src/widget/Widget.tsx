@@ -1,25 +1,37 @@
+import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Avatar } from "../shared/Avatar.tsx";
+import { when } from "../shared/format.ts";
 import { Markdown } from "../shared/Markdown.tsx";
-import type { Command, Config, Memories } from "./api.ts";
+import { ADD, BACK, CLOCK, CLOSE, DOC, HEART, MORE, outlined, SEND, TRASH } from "../shared/shapes.ts";
+import type { Command, Config, Conversation, Memories } from "./api.ts";
 import type { Chat, Message, PendingConfirmation } from "./chat.ts";
 
 const ICONS = {
-	new: "M12 5v14M5 12h14",
-	memory: "M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z",
-	history: "M3 12a9 9 0 1 0 3-6.7M3 4v4h4M12 7v5l3 2",
-	close: "M6 6l12 12M18 6L6 18",
-	back: "M15 5l-7 7 7 7",
-	send: "M12 19V5M6 11l6-6 6 6",
-	stop: "M7 7h10v10H7z",
-	trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
-	ok: "M5 12l5 5L20 7",
-	fail: "M12 7v6M12 17h.01",
+	add: outlined(ADD),
+	back: outlined(BACK),
+	clock: outlined(CLOCK),
+	close: outlined(CLOSE),
+	doc: outlined(DOC),
+	heart: outlined(HEART),
+	more: outlined(MORE),
+	send: outlined(SEND),
+	trash: outlined(TRASH),
 };
 const Icon = ({ name }: { name: keyof typeof ICONS }) => (
-	<svg viewBox="0 0 24 24" aria-hidden="true">
-		<path d={ICONS[name]} />
+	<svg class="ico" viewBox="-5 -5 74 74" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONS[name] }} />
+);
+const Line = ({ d }: { d: string }) => (
+	<svg class="line" viewBox="0 0 24 24" aria-hidden="true">
+		<path d={d} />
 	</svg>
+);
+const Dots = () => (
+	<span class="dots" aria-hidden="true">
+		<i />
+		<i />
+		<i />
+	</span>
 );
 
 export interface WidgetProps {
@@ -31,28 +43,37 @@ export interface WidgetProps {
 	navigate?: (url: string) => boolean | undefined;
 }
 
+type Guard = (action: Promise<unknown>) => void;
+
+const MARKS: Record<string, string> = { error: "M12 6v8M12 18.5v.01", unknown: "M12 6v8M12 18.5v.01", rejected: "M6 12h12" };
 const STATUS: Record<string, string> = { error: "失败", rejected: "已取消", unknown: "结果未知" };
 
 function ConfirmCard({ value, chat }: { value: PendingConfirmation; chat: Chat }) {
+	const [answer, setAnswer] = useState<boolean>();
+	const sending = value.state === "sending";
+	const decide = (approve: boolean) => {
+		setAnswer(approve);
+		void chat.decide(value.id, approve);
+	};
 	return (
-		<section class="confirm" aria-label={value.title}>
+		<section class={`confirm ${value.danger ? "danger" : ""}`} aria-label={value.title}>
+			<span class="tape" aria-hidden="true" />
 			<h3>{value.title}</h3>
 			{value.summary && <p>{value.summary}</p>}
 			{value.details && value.details.length > 0 && (
 				<dl>{value.details.map((d) => [<dt key={`${d.label}-t`}>{d.label}</dt>, <dd key={`${d.label}-d`}>{d.value}</dd>])}</dl>
 			)}
-			{value.error && <p class="error-text">{value.error}</p>}
+			{value.error && (
+				<p class="error-text" role="alert">
+					{value.error}
+				</p>
+			)}
 			<div class="buttons">
-				<button
-					type="button"
-					class={`button ${value.danger ? "danger" : "primary"}`}
-					disabled={value.state === "sending"}
-					onClick={() => chat.decide(value.id, true)}
-				>
-					确认
+				<button type="button" class="button main" disabled={sending} onClick={() => decide(true)}>
+					{sending && answer ? <span class="spinner" /> : "确认"}
 				</button>
-				<button type="button" class="button" disabled={value.state === "sending"} onClick={() => chat.decide(value.id, false)}>
-					取消
+				<button type="button" class="button" disabled={sending} onClick={() => decide(false)}>
+					{sending && answer === false ? <span class="spinner" /> : "取消"}
 				</button>
 			</div>
 		</section>
@@ -70,30 +91,35 @@ function MessageView({
 	chat: Chat;
 	onLink: (e: MouseEvent, href: string) => void;
 }) {
-	if (message.role === "user") return <div class="message user">{message.text}</div>;
+	if (message.role === "user") return <div class="bubble user">{message.text}</div>;
 	const { sources, pictures, sticker, sticker_credit: credit } = message.extra;
 	const running = message.steps.some((s) => s.status === "running");
 	return (
-		<div class="message assistant">
+		<div class="assistant">
 			{message.steps.length > 0 && (
 				<ul class="steps">
 					{message.steps.map((s) => (
-						<li key={s.id} class={s.status}>
-							{s.status === "running" && live ? <span class="spinner" /> : <Icon name={s.status === "ok" ? "ok" : "fail"} />}
+						<li key={s.id} class={s.status === "running" && !live ? "stopped" : s.status}>
+							<span class="mark" aria-hidden="true">
+								<span class="spinner" />
+								<Line d={MARKS[s.status] ?? "M5 13l5 5L19 7"} />
+							</span>
 							{s.title}
 							{STATUS[s.status] && `（${STATUS[s.status]}）`}
 						</li>
 					))}
 				</ul>
 			)}
-			{message.text && <Markdown text={message.text} onLink={onLink} />}
+			{message.text && (
+				<div class="bubble">
+					<Markdown text={message.text} onLink={onLink} />
+				</div>
+			)}
 			{live && !message.text && !running && (
-				<span class="typing" role="status">
-					<i />
-					<i />
-					<i />
+				<div class="bubble typing" role="status">
+					<Dots />
 					<span class="sr">正在回答</span>
-				</span>
+				</div>
 			)}
 			{message.confirmations
 				.filter((c) => c.state === "waiting" || c.state === "sending")
@@ -105,63 +131,131 @@ function MessageView({
 					<img src={chat.image(path)} alt="生成的图片" />
 				</a>
 			))}
+			{sources && sources.length > 0 && (
+				<nav class="sources" aria-label="引用内容">
+					{sources.map((s) => (
+						<a key={s.url} href={s.url} onClick={(event) => onLink(event, s.url)}>
+							<Icon name="doc" />
+							<span>{s.title}</span>
+						</a>
+					))}
+				</nav>
+			)}
 			{sticker && <img class="sticker" src={chat.image(sticker)} alt="表情" />}
 			{sticker && credit && (
 				<a class="credit" href={credit.url} target="_blank" rel="noopener noreferrer">
 					表情作者：{credit.title}
 				</a>
 			)}
-			{sources && sources.length > 0 && (
-				<nav class="sources" aria-label="引用内容">
-					{sources.map((s) => (
-						<a key={s.url} href={s.url} onClick={(event) => onLink(event, s.url)}>
-							{s.title}
-						</a>
-					))}
-				</nav>
-			)}
-			{message.error && <p class="note error-text">{message.error}</p>}
+			{message.error && <p class="bubble error-text">{message.error}</p>}
 		</div>
 	);
 }
 
-function MemoryPanel({ value, chat, guard }: { value: Memories; chat: Chat; guard: (action: Promise<unknown>) => void }) {
+/** 一页内容。收起时保留原来的内容，滑出去之后再清掉 */
+function Pane({ shown, children }: { shown: boolean; children: ComponentChildren }) {
+	const kept = useRef<ComponentChildren>(null);
+	const [, redraw] = useState(0);
+	if (shown) kept.current = children;
+	return (
+		<div
+			class="pane"
+			data-shown={shown}
+			inert={!shown}
+			onTransitionEnd={(event) => {
+				if (shown || event.target !== event.currentTarget) return;
+				kept.current = null;
+				redraw((n) => n + 1);
+			}}
+		>
+			{kept.current}
+		</div>
+	);
+}
+
+function HistoryList({ value, chat, guard }: { value: Conversation[]; chat: Chat; guard: Guard }) {
+	if (value.length === 0) return <p class="empty">还没有聊过</p>;
+	return (
+		<ul class="list">
+			{value.map((c) => (
+				<li key={c.id}>
+					<button type="button" class="open" onClick={() => guard(chat.open(c.id))}>
+						<span>{c.title || "未命名对话"}</span>
+						<small>{when(c.updated_at)}</small>
+					</button>
+					<button type="button" class="icon" aria-label={`删除“${c.title}”`} onClick={() => guard(chat.remove(c.id))}>
+						<Icon name="trash" />
+					</button>
+				</li>
+			))}
+		</ul>
+	);
+}
+
+function MemoryList({ value, chat, guard }: { value: Memories; chat: Chat; guard: Guard }) {
+	const [sure, setSure] = useState(false);
 	if (!value.available) return <p class="empty">登录后，我会记住你说过的重要的事。你可以在这里查看和删除。</p>;
 	return (
-		<div class="memories">
-			<label>
-				<input type="checkbox" checked={value.enabled} onChange={(e) => guard(chat.enableMemories(e.currentTarget.checked))} />
+		<>
+			<button
+				type="button"
+				class="switch"
+				role="switch"
+				aria-checked={value.enabled}
+				onClick={() => guard(chat.enableMemories(!value.enabled))}
+			>
 				记住我说过的重要的事
-			</label>
+				<i>
+					<b />
+				</i>
+			</button>
+			<ul class="list">
+				{value.memories.map((m) => (
+					<li key={m.id}>
+						<span class="text">{m.content}</span>
+						<button type="button" class="icon" aria-label={`忘记“${m.content}”`} onClick={() => guard(chat.forget(m.id))}>
+							<Icon name="trash" />
+						</button>
+					</li>
+				))}
+			</ul>
 			{value.memories.length === 0 ? (
-				<p class="empty">{value.enabled ? "还没有记住什么。" : "已关闭，不会记录也不会使用。"}</p>
-			) : (
-				<>
-					<ul class="history">
-						{value.memories.map((m) => (
-							<li key={m.id}>
-								<span class="open">{m.content}</span>
-								<button type="button" class="icon" aria-label={`忘记“${m.content}”`} onClick={() => guard(chat.forget(m.id))}>
-									<Icon name="trash" />
-								</button>
-							</li>
-						))}
-					</ul>
-					<button type="button" class="button" onClick={() => window.confirm("忘记全部内容？") && guard(chat.forget())}>
+				<p class="hint">{value.enabled ? "还没有记住什么。" : "关掉了，不会再记，也不会用到以前记住的。"}</p>
+			) : sure ? (
+				<div class="buttons">
+					<button
+						type="button"
+						class="button main bad"
+						onClick={() => {
+							setSure(false);
+							guard(chat.forget());
+						}}
+					>
 						全部忘记
 					</button>
-				</>
+					<button type="button" class="button" onClick={() => setSure(false)}>
+						先留着
+					</button>
+				</div>
+			) : (
+				<button type="button" class="button" onClick={() => setSure(true)}>
+					全部忘记…
+				</button>
 			)}
-		</div>
+		</>
 	);
 }
 
 export function Widget({ config, chat, open, launcher, setOpen, navigate }: WidgetProps) {
 	const { state } = chat;
-	const side = state.history ? "历史对话" : state.memories ? "记住的事" : "";
+	const side = state.history ? "聊过的" : state.memories ? "记住的事" : "";
 	const { persona, widget } = config;
+	const last = state.messages.at(-1);
+	const asking = last?.confirmations.some((c) => c.state === "waiting");
+	const doing = !state.busy ? config.site : asking ? "等你确认" : last?.text ? "正在说" : "在想怎么说";
 	const [draft, setDraft] = useState("");
 	const [notice, setNotice] = useState("");
+	const [menu, setMenu] = useState(false);
 	const [commands, setCommands] = useState<Command[]>([]);
 	const typingCommand = /^\/\S*$/.test(draft);
 	const matches = typingCommand ? commands.filter((c) => `/${c.name}`.startsWith(draft)) : [];
@@ -171,24 +265,28 @@ export function Widget({ config, chat, open, launcher, setOpen, navigate }: Widg
 		if (!typingCommand) return;
 		chat.loadCommands().then(setCommands, () => setCommands([]));
 	}, [typingCommand, chat]);
+	const panel = useRef<HTMLElement>(null);
 	const scroll = useRef<HTMLDivElement>(null);
 	const input = useRef<HTMLTextAreaElement>(null);
 	const button = useRef<HTMLButtonElement>(null);
+	const more = useRef<HTMLButtonElement>(null);
 	const pinned = useRef(true);
-	const wasOpen = useRef(open);
+	const wasOpen = useRef(false);
 
 	useEffect(() => {
-		if (open) input.current?.focus();
-		else if (wasOpen.current) button.current?.focus();
+		// 触屏上聚焦输入框会弹出键盘，挡住半个窗口
+		if (open && !wasOpen.current) (matchMedia("(pointer: coarse)").matches ? panel : input).current?.focus();
+		else if (!open && wasOpen.current) button.current?.focus();
 		wasOpen.current = open;
 	}, [open]);
 
 	// 只有用户停在底部时才跟随新内容，往上翻看时不打断。
-	useLayoutEffect(() => {
+	const follow = () => {
 		if (pinned.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
-	}, [state.messages, open]);
+	};
+	useLayoutEffect(follow, [state.messages, open]);
 
-	const guard = (action: Promise<unknown>) => {
+	const guard: Guard = (action) => {
 		setNotice("");
 		action.catch((error) => setNotice(error instanceof Error ? error.message : "操作失败"));
 	};
@@ -198,189 +296,215 @@ export function Widget({ config, chat, open, launcher, setOpen, navigate }: Widg
 		setDraft("");
 		guard(chat.send(text));
 	};
+	const pick = (action: () => void) => () => {
+		setMenu(false);
+		more.current?.focus();
+		action();
+	};
+	const close = () => {
+		setMenu(false);
+		setOpen(false);
+	};
 	const onLink = (event: MouseEvent, href: string) => {
 		if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 		if (navigate?.(new URL(href, location.href).href)) event.preventDefault();
 	};
 
-	if (!open) {
-		if (!launcher) return null;
-		return (
-			<button
-				ref={button}
-				type="button"
-				class={`launcher ${widget.position}`}
-				aria-label={state.unread ? `${persona.name}有新的提醒` : `和${persona.name}聊聊`}
-				onClick={() => setOpen(true)}
-			>
-				<Avatar src={persona.avatar} name="" />
-				{(state.busy || state.unread) && <span class="dot" />}
-			</button>
-		);
-	}
 	return (
-		<section
-			class={`panel ${widget.position}`}
-			role="dialog"
-			aria-label={persona.name}
-			onKeyDown={(event) => {
-				event.stopPropagation();
-				if (event.key === "Escape") setOpen(false);
-			}}
-		>
-			<header>
-				{side ? (
-					<button type="button" class="icon" aria-label="返回对话" onClick={() => chat.closeHistory()}>
-						<Icon name="back" />
-					</button>
-				) : (
-					<div class="face">
-						<Avatar src={persona.avatar} name="" />
-					</div>
-				)}
-				<h2>{side || persona.name}</h2>
-				{!side && (
-					<>
-						<button
-							type="button"
-							class="icon"
-							aria-label="新对话"
-							title="新对话"
-							disabled={state.messages.length === 0}
-							onClick={() => chat.reset()}
-						>
-							<Icon name="new" />
-						</button>
-						<button type="button" class="icon" aria-label="历史对话" title="历史对话" onClick={() => guard(chat.loadHistory())}>
-							<Icon name="history" />
-						</button>
-						<button type="button" class="icon" aria-label="记住的事" title="记住的事" onClick={() => guard(chat.loadMemories())}>
-							<Icon name="memory" />
-						</button>
-					</>
-				)}
-				<button type="button" class="icon" aria-label="关闭" title="关闭" onClick={() => setOpen(false)}>
-					<Icon name="close" />
-				</button>
-			</header>
-			{state.history ? (
-				state.history.length === 0 ? (
-					<p class="empty">还没有对话。</p>
-				) : (
-					<ul class="history">
-						{state.history.map((c) => (
-							<li key={c.id}>
-								<button type="button" class="open" onClick={() => guard(chat.open(c.id))}>
-									{c.title || "未命名对话"}
-								</button>
-								<button type="button" class="icon" aria-label={`删除“${c.title}”`} onClick={() => guard(chat.remove(c.id))}>
-									<Icon name="trash" />
-								</button>
-							</li>
-						))}
-					</ul>
-				)
-			) : state.memories ? (
-				<MemoryPanel value={state.memories} chat={chat} guard={guard} />
-			) : (
-				<div
-					class="scroll"
-					ref={scroll}
-					role="log"
-					aria-live="polite"
-					aria-busy={state.busy}
-					onScroll={(event) => {
-						const el = event.currentTarget;
-						pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
-					}}
+		<>
+			{launcher && (
+				<button
+					ref={button}
+					type="button"
+					class={`launcher ${widget.position}`}
+					data-shown={!open}
+					inert={open}
+					aria-label={state.unread ? `${persona.name}有新的提醒` : `和${persona.name}聊聊`}
+					onClick={() => setOpen(true)}
 				>
-					{state.messages.length === 0 && (
-						<div class="welcome">
-							<div class="face">
-								<Avatar src={persona.avatar} name="" />
-							</div>
-							<p>{persona.greeting}</p>
-							<div class="suggestions">
-								{(persona.suggestions ?? []).map((s) => (
-									<button key={s} type="button" onClick={() => send(s)}>
-										{s}
-									</button>
-								))}
-							</div>
-						</div>
+					<Avatar src={persona.avatar} name="" />
+					{state.busy ? (
+						<span class="speaking">
+							<Dots />
+						</span>
+					) : (
+						state.unread && (
+							<span class="unread">
+								<Icon name="heart" />
+							</span>
+						)
 					)}
-					{state.messages.map((m, i) => (
-						<MessageView
-							key={m.key}
-							message={m}
-							live={state.busy && i === state.messages.length - 1}
-							chat={chat}
-							onLink={onLink}
-						/>
-					))}
-				</div>
-			)}
-			{!side && state.unread && !state.busy && (
-				<button type="button" class="button unread" onClick={() => guard(chat.openUnread())}>
-					有新的提醒，点击查看
 				</button>
 			)}
-			{notice && (
-				<p class="note error-text" role="alert" style={{ margin: "0 16px 8px" }}>
-					{notice}
-				</p>
-			)}
-			{!side && matches.length > 0 && (
-				<ul class="commands" aria-label="可用的命令">
-					{matches.map((c) => (
-						<li key={c.name}>
-							<button
-								type="button"
-								onClick={() => {
-									setDraft(`/${c.name} `);
-									input.current?.focus();
-								}}
-							>
-								<b>/{c.name}</b> {c.description}
+			<section
+				ref={panel}
+				tabIndex={-1}
+				class={`panel ${widget.position}`}
+				role="dialog"
+				aria-label={persona.name}
+				data-shown={open}
+				inert={!open}
+				onKeyDown={(event) => {
+					event.stopPropagation();
+					if (event.key !== "Escape") return;
+					if (menu) pick(() => undefined)();
+					else close();
+				}}
+				onPointerDown={(event) => {
+					if (menu && !(event.target as Element).closest(".menu, .more")) setMenu(false);
+				}}
+			>
+				<div class="face" data-busy={state.busy && !asking} data-hidden={Boolean(side)}>
+					<Avatar src={persona.avatar} name="" />
+				</div>
+				<header class={side ? "side" : ""}>
+					{side && (
+						<button type="button" class="icon" aria-label="返回对话" onClick={() => chat.closeHistory()}>
+							<Icon name="back" />
+						</button>
+					)}
+					<div class="title">
+						<h2>{side || persona.name}</h2>
+						<p>{state.history ? "点开可以接着聊" : side ? "只有你能看到" : doing}</p>
+					</div>
+					{!side && (
+						<button
+							ref={more}
+							type="button"
+							class="icon more"
+							aria-label="更多"
+							aria-expanded={menu}
+							onClick={() => setMenu(!menu)}
+						>
+							<Icon name="more" />
+						</button>
+					)}
+					<button type="button" class="icon" aria-label="关闭" onClick={close}>
+						<Icon name="close" />
+					</button>
+				</header>
+				<div class="menu" data-shown={menu} inert={!menu}>
+					<button type="button" disabled={state.messages.length === 0} onClick={pick(() => chat.reset())}>
+						<Icon name="add" />
+						新对话
+					</button>
+					<button type="button" onClick={pick(() => guard(chat.loadHistory()))}>
+						<Icon name="clock" />
+						聊过的
+					</button>
+					<button type="button" onClick={pick(() => guard(chat.loadMemories()))}>
+						<Icon name="heart" />
+						记住的事
+					</button>
+				</div>
+				<div class="body">
+					<div class="pane first" data-shown={!side} inert={Boolean(side)}>
+						<div
+							class="scroll"
+							ref={scroll}
+							role="log"
+							aria-live="polite"
+							aria-busy={state.busy}
+							onLoadCapture={follow}
+							onScroll={(event) => {
+								const el = event.currentTarget;
+								pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+							}}
+						>
+							{persona.greeting && <p class="bubble">{persona.greeting}</p>}
+							{state.messages.length === 0 && (persona.suggestions ?? []).length > 0 && (
+								<div class="suggestions">
+									{(persona.suggestions ?? []).map((s, i) => (
+										<button key={s} type="button" style={{ animationDelay: `${120 + i * 70}ms` }} onClick={() => send(s)}>
+											{s}
+										</button>
+									))}
+								</div>
+							)}
+							{state.messages.map((m, i) => (
+								<MessageView
+									key={m.key}
+									message={m}
+									live={state.busy && i === state.messages.length - 1}
+									chat={chat}
+									onLink={onLink}
+								/>
+							))}
+						</div>
+						{state.unread && !state.busy && (
+							<button type="button" class="notice" onClick={() => guard(chat.openUnread())}>
+								<Icon name="heart" />
+								有新的提醒，点开看看
 							</button>
-						</li>
-					))}
-				</ul>
-			)}
-			{!side && (
-				<form
-					onSubmit={(event) => {
-						event.preventDefault();
-						send(draft);
-					}}
-				>
-					<textarea
-						ref={input}
-						rows={1}
-						value={draft}
-						maxLength={config.max_length}
-						placeholder="说点什么"
-						aria-label="消息"
-						onInput={(event) => setDraft(event.currentTarget.value)}
-						onKeyDown={(event) => {
-							// 输入法选词时的回车不发送。
-							if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+						)}
+						{matches.length > 0 && (
+							<ul class="commands" aria-label="可用的命令">
+								{matches.map((c) => (
+									<li key={c.name}>
+										<button
+											type="button"
+											onClick={() => {
+												setDraft(`/${c.name} `);
+												input.current?.focus();
+											}}
+										>
+											<b>/{c.name}</b> {c.description}
+										</button>
+									</li>
+								))}
+							</ul>
+						)}
+						{notice && !side && (
+							<p class="notice error-text" role="alert">
+								{notice}
+							</p>
+						)}
+						<form
+							onSubmit={(event) => {
 								event.preventDefault();
 								send(draft);
-							}
-						}}
-					/>
-					{state.busy ? (
-						<button type="button" class="send" aria-label="停止" onClick={() => guard(chat.stop())}>
-							<Icon name="stop" />
-						</button>
-					) : (
-						<button type="submit" class="send" aria-label="发送" disabled={!draft.trim()}>
-							<Icon name="send" />
-						</button>
-					)}
-				</form>
-			)}
-		</section>
+							}}
+						>
+							<textarea
+								ref={input}
+								rows={1}
+								value={draft}
+								maxLength={config.max_length}
+								placeholder="说点什么"
+								aria-label="消息"
+								onInput={(event) => setDraft(event.currentTarget.value)}
+								onKeyDown={(event) => {
+									// 输入法选词时的回车不发送。
+									if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+										event.preventDefault();
+										send(draft);
+									}
+								}}
+							/>
+							{state.busy ? (
+								<button type="button" class="button main send" aria-label="停止" onClick={() => guard(chat.stop())}>
+									<span class="stop" />
+								</button>
+							) : (
+								<button type="submit" class="button main send" aria-label="发送" disabled={!draft.trim()}>
+									<Icon name="send" />
+								</button>
+							)}
+						</form>
+					</div>
+					<Pane shown={Boolean(side)}>
+						<div class="sheet">
+							{notice && (
+								<p class="notice error-text" role="alert">
+									{notice}
+								</p>
+							)}
+							{state.history && <HistoryList value={state.history} chat={chat} guard={guard} />}
+							{state.memories && !state.history && <MemoryList value={state.memories} chat={chat} guard={guard} />}
+						</div>
+					</Pane>
+				</div>
+			</section>
+		</>
 	);
 }

@@ -26,7 +26,7 @@ func TestPricesFollowThePublicTableUntilAnAdministratorEditsThem(t *testing.T) {
 	reads := 0
 	table := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		reads++
-		_, _ = w.Write([]byte(`{"sample_spec":"说明","deepseek/Listed":{"litellm_provider":"deepseek","input_cost_per_token":` + input + `,"output_cost_per_token":2e-06,"cache_read_input_token_cost":1e-07},
+		_, _ = w.Write([]byte(`{"sample_spec":"说明","deepseek/Listed":{"litellm_provider":"deepseek","input_cost_per_token":` + input + `,"output_cost_per_token":2e-06,"cache_read_input_token_cost":1e-07,"cache_creation_input_token_cost":3e-06},
 			"other/listed":{"litellm_provider":"other","input_cost_per_token":9e-06,"output_cost_per_token":9e-06}}`))
 	}))
 	t.Cleanup(table.Close)
@@ -69,12 +69,15 @@ func TestPricesFollowThePublicTableUntilAnAdministratorEditsThem(t *testing.T) {
 	if got := m.cost(llm.Usage{Input: 1_000_000, Cached: 500_000, Output: 1_000_000}); got != 3.5+0.35+14 {
 		t.Fatalf("命中缓存的部分应按缓存价格计算，得到 %v", got)
 	}
+	if got := m.cost(llm.Usage{Input: 1_000_000, Cached: 250_000, Written: 250_000}); got != 3.5+0.175+5.25 {
+		t.Fatalf("写入缓存的部分应按写入价格计算，得到 %v", got)
+	}
 
 	input = "2e-06"
 	s.prices.at = time.Now().Add(-priceAge - time.Minute)
 	m = want(m.ID, 14, 14, 0.7, true, "随价目表更新")
 	m.Name = "改个名字"
-	if saved, err := s.SaveModel(t.Context(), *m); err != nil || !saved.PriceListed {
+	if saved, err := s.SaveModel(t.Context(), *m); err != nil || !saved.PriceListed || saved.PriceWritten != 21 {
 		t.Fatalf("没有动价格时仍跟随价目表：%+v %v", saved, err)
 	}
 	m.PriceInput = 5
@@ -82,6 +85,9 @@ func TestPricesFollowThePublicTableUntilAnAdministratorEditsThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	m = want(m.ID, 5, 14, 0.7, false, "管理员填写的价格不再改动")
+	if m.PriceWritten != 0 {
+		t.Fatalf("改过价格后不应再用价目表的写入价格：%v", m.PriceWritten)
+	}
 	m.PriceInput, m.PriceOutput = 0, 0
 	if _, err := s.SaveModel(t.Context(), *m); err != nil {
 		t.Fatal(err)

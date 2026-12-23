@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -92,6 +93,11 @@ func (p *openAI) Generate(ctx context.Context, req Request, emit func(Delta)) (*
 		}
 		body[field] = req.MaxTokens
 	}
+	vendor := ""
+	if v, _ := vendorOf("openai", p.cfg.BaseURL); v != nil {
+		vendor = v.ID
+	}
+	maps.Copy(body, thinkingParams(vendor, req.Thinking))
 
 	type call struct{ id, name, args string }
 	var (

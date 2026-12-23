@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { date } from "../shared/format.ts";
 import { type AddedDocument, api } from "./api.ts";
-import { date } from "./format.ts";
 import { Icon } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
 import { change, read, refresh, useData } from "./query.ts";

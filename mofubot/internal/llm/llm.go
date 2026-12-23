@@ -103,7 +103,9 @@ type Request struct {
 	Messages  []Message  `json:"messages"`
 	Tools     []ToolSpec `json:"tools,omitempty"`
 	MaxTokens int        `json:"max_tokens,omitempty"`
-	// Extra 会合并进请求体，用于厂商特有参数，例如温度或思考强度。
+	// Thinking 是 ThinkingLevels 之一。
+	Thinking string `json:"thinking,omitempty"`
+	// Extra 会合并进请求体，用于厂商特有参数，例如温度，同名时优先于其他设置。
 	Extra map[string]any `json:"extra,omitempty"`
 }
 
@@ -112,6 +114,8 @@ type Usage struct {
 	Input  int `json:"input"`
 	Output int `json:"output"`
 	Cached int `json:"cached,omitempty"`
+	// Written 是写入缓存的输入量，已计入 Input。
+	Written int `json:"written,omitempty"`
 }
 
 // Response 是一次调用的完整结果。

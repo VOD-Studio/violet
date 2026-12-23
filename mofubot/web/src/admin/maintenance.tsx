@@ -1,6 +1,6 @@
 import { useState } from "react";
+import { date, elapsed, size } from "../shared/format.ts";
 import { download, type ServiceStatus } from "./api.ts";
-import { date, elapsed, size } from "./format.ts";
 import { type Level, parseLogs } from "./logs.ts";
 import { refresh, useData } from "./query.ts";
 import { Button, Card, Mini, Page, Seg, Tag } from "./ui.tsx";

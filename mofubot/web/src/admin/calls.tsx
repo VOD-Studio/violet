@@ -1,6 +1,6 @@
 import { useState } from "react";
+import { moment, when } from "../shared/format.ts";
 import type { CallEntry } from "./api.ts";
-import { moment, when } from "./format.ts";
 import { Die } from "./icon.tsx";
 import { refresh, useData } from "./query.ts";
 import { Button, Card, Code, Detail, Empty, Item, List, Problem, Seg, Tag } from "./ui.tsx";

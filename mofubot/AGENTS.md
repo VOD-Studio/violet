@@ -21,6 +21,7 @@
 | `internal/` | 服务端实现，由 `internal/app` 装配 |
 | `internal/llm/` | 模型接口与各家协议。其他包只使用统一类型，不判断厂商 |
 | `internal/assistant/` | 一轮对话的流程。新能力通过 `Extension` 接入 |
+| `docs/` | 使用说明，README 只放简介和快速开始。功能变化时同步对应文档 |
 | `web/` | 聊天窗口与后台页面，构建产物内嵌进二进制。窗口用 Preact 以保持小体积，后台用 React 和 shadcn/ui |
 | `examples/plant-shop/` | 示例网站，每次协议变化都要用它验证 |
 | `examples/plugin-toolbox/` | 示例插件 |

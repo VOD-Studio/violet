@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 )
 
@@ -79,6 +80,7 @@ func (p *anthropic) Generate(ctx context.Context, req Request, emit func(Delta))
 		}
 		body["tools"] = tools
 	}
+	maps.Copy(body, anthropicThinkingParams(req.Thinking))
 
 	type block struct {
 		kind, id, name, signature string
@@ -118,7 +120,7 @@ func (p *anthropic) Generate(ctx context.Context, req Request, emit func(Delta))
 		switch e.Type {
 		case "message_start":
 			u := e.Message.Usage
-			resp.Usage = Usage{Input: u.Input + u.CacheRead + u.CacheWrite, Cached: u.CacheRead}
+			resp.Usage = Usage{Input: u.Input + u.CacheRead + u.CacheWrite, Cached: u.CacheRead, Written: u.CacheWrite}
 		case "content_block_start":
 			var head struct{ Type, ID, Name, Text, Thinking string }
 			if err := json.Unmarshal(e.ContentBlock, &head); err != nil {

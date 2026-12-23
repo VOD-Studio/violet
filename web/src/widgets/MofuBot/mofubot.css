@@ -1,12 +1,5 @@
-/* 聊天窗口在 Shadow DOM 内，只能通过变量沿用站点配色。 */
+/* 聊天窗口在 Shadow DOM 内，只能通过变量调整。主题色在 MofuBot 后台设置，站点的 --primary 是黑白的，不用在这里。 */
 mofubot-widget {
-	--mofubot-accent: var(--primary);
-	--mofubot-on-accent: var(--primary-foreground);
-	--mofubot-bg: var(--card);
-	--mofubot-surface: var(--muted);
-	--mofubot-text: var(--foreground);
-	--mofubot-muted: var(--muted-foreground);
-	--mofubot-line: var(--border);
 	--mofubot-font: var(--font-sans);
 	/* 低于弹窗与命令面板，并让出右下角的返回顶部按钮 */
 	--mofubot-z: 45;

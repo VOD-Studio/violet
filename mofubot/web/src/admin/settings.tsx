@@ -61,19 +61,20 @@ const Preview = ({ widget, name, avatar }: { widget: Settings["widget"]; name: s
 		<div className="mt-2 h-2.5 w-10/12 rounded-full bg-paper" />
 		<div
 			className={cn(
-				"absolute bottom-3.5 w-34 rounded-3xl bg-card p-3 shadow-[0_8px_18px_-8px_var(--shade)] transition-[left,opacity,scale] duration-500 ease-spring",
-				widget.position === "left" ? "left-3.5" : "left-[calc(100%-9.375rem)]",
+				"absolute bottom-4.5 w-34 rounded-[22px] p-3 pt-2 text-plum shadow-[0_0_0_4px_#fff,0_8px_18px_-4px_var(--shade)] transition-[left,opacity,scale] duration-500 ease-spring",
+				widget.position === "left" ? "left-4.5" : "left-[calc(100%-9.625rem)]",
 				!widget.enabled && "scale-75 opacity-0",
 			)}
+			style={{ background: `color-mix(in srgb, ${widget.color} 20%, #fff)` }}
 		>
-			<div className="flex items-center gap-2">
-				<Face name={name} src={avatar} className="size-7 border-2" />
-				<span className="truncate font-cute">{name}</span>
-			</div>
+			<Face name={name} src={avatar} className="absolute -top-4 left-2 size-10 border-3" />
+			<p className="truncate pl-10 font-cute leading-6">{name}</p>
+			<div className="mt-2 h-5 w-18 rounded-[3px_10px_10px_10px] bg-white" />
 			<div
-				className="mt-2 ml-auto h-5 w-24 rounded-[10px_10px_3px_10px] transition-colors"
-				style={{ background: widget.color }}
+				className="mt-1.5 ml-auto h-5 w-20 rounded-[10px_10px_3px_10px]"
+				style={{ background: `color-mix(in srgb, ${widget.color} 60%, #fff)` }}
 			/>
+			<div className="mt-2 h-6 rounded-[10px] bg-white" />
 		</div>
 	</div>
 );

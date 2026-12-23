@@ -1,6 +1,6 @@
 import { type ReactNode, Suspense, useState } from "react";
+import { moment, number, seconds, yuan } from "../shared/format.ts";
 import type { Settings, Trace, TraceStep } from "./api.ts";
-import { moment, number, seconds, yuan } from "./format.ts";
 import { Icon, type IconName } from "./icon.tsx";
 import { change, refresh, useData } from "./query.ts";
 import { Button, Card, Check, Code, Detail, Empty, Item, List, Problem, report, Skeleton } from "./ui.tsx";

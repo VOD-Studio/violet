@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -80,13 +81,17 @@ type Model struct {
 	Model      string `json:"model"`
 	MaxTokens  int    `json:"max_tokens"`
 	Vision     bool   `json:"vision"`
-	// Extra 合并进请求体，用于温度、思考强度等厂商参数。
+	// Thinking 是 llm.ThinkingLevels 之一，空字符串表示由模型决定。
+	Thinking string `json:"thinking"`
+	// Extra 合并进请求体，用于温度等厂商参数，同名时优先于其他设置。
 	Extra map[string]any `json:"extra,omitempty"`
 	// 价格按每百万 token 计，单位为元，仅用于估算费用。输入与输出都为 0 时从公开价目表查找。
 	PriceInput  float64 `json:"price_input"`
 	PriceOutput float64 `json:"price_output"`
 	// PriceCached 是命中缓存的输入价格，0 表示与 PriceInput 相同。
 	PriceCached float64 `json:"price_cached"`
+	// PriceWritten 是写入缓存的输入价格，只来自价目表，0 表示与 PriceInput 相同。
+	PriceWritten float64 `json:"-"`
 	// PriceListed 表示价格来自公开价目表，只用于读取。
 	PriceListed bool `json:"price_listed"`
 }
@@ -245,6 +250,9 @@ func (s *Service) SaveModel(ctx context.Context, m Model) (*Model, error) {
 	if m.MaxTokens < 0 || m.PriceInput < 0 || m.PriceOutput < 0 || m.PriceCached < 0 {
 		return nil, fmt.Errorf("%w: 数值不能为负", ErrInvalid)
 	}
+	if !slices.Contains(llm.ThinkingLevels, m.Thinking) {
+		return nil, fmt.Errorf("%w: 不认识的思考设置 %q", ErrInvalid, m.Thinking)
+	}
 	if m.Extra == nil {
 		m.Extra = map[string]any{}
 	}
@@ -253,13 +261,21 @@ func (s *Service) SaveModel(ctx context.Context, m Model) (*Model, error) {
 	}
 	var err error
 	if m.ID == "" {
+		if err := s.checkThinking(ctx, m); err != nil {
+			return nil, err
+		}
 		m.ID, m.PriceListed = newID(), false
-		_, err = s.db.Write.ExecContext(ctx, `INSERT INTO models (id, provider_id, name, model, max_tokens, vision, extra, price_input, price_output, price_cached, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			m.ID, m.ProviderID, m.Name, m.Model, m.MaxTokens, m.Vision, jsonText(m.Extra), m.PriceInput, m.PriceOutput, m.PriceCached, time.Now().Unix())
+		_, err = s.db.Write.ExecContext(ctx, `INSERT INTO models (id, provider_id, name, model, max_tokens, vision, thinking, extra, price_input, price_output, price_cached, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			m.ID, m.ProviderID, m.Name, m.Model, m.MaxTokens, m.Vision, m.Thinking, jsonText(m.Extra), m.PriceInput, m.PriceOutput, m.PriceCached, time.Now().Unix())
 	} else {
 		old, err := s.model(ctx, m.ID)
 		if err != nil {
 			return nil, err
+		}
+		if m.Thinking != old.Thinking || m.Model != old.Model || m.ProviderID != old.ProviderID {
+			if err := s.checkThinking(ctx, m); err != nil {
+				return nil, err
+			}
 		}
 		if old.Vision && !m.Vision { // 管理员特意关掉的，不再自动打开
 			if err := s.markBlind(ctx, m); err != nil {
@@ -271,8 +287,12 @@ func (s *Service) SaveModel(ctx context.Context, m Model) (*Model, error) {
 			// 换成别的模型后，原来查到的价格不再适用。
 			m.PriceListed, m.PriceInput, m.PriceOutput, m.PriceCached = false, 0, 0, 0
 		}
-		err = store.MustAffect(s.db.Write.ExecContext(ctx, `UPDATE models SET provider_id = ?, name = ?, model = ?, max_tokens = ?, vision = ?, extra = ?, price_input = ?, price_output = ?, price_cached = ?, price_listed = ? WHERE id = ?`,
-			m.ProviderID, m.Name, m.Model, m.MaxTokens, m.Vision, jsonText(m.Extra), m.PriceInput, m.PriceOutput, m.PriceCached, m.PriceListed, m.ID))
+		m.PriceWritten = 0
+		if m.PriceListed {
+			m.PriceWritten = old.PriceWritten
+		}
+		err = store.MustAffect(s.db.Write.ExecContext(ctx, `UPDATE models SET provider_id = ?, name = ?, model = ?, max_tokens = ?, vision = ?, thinking = ?, extra = ?, price_input = ?, price_output = ?, price_cached = ?, price_written = ?, price_listed = ? WHERE id = ?`,
+			m.ProviderID, m.Name, m.Model, m.MaxTokens, m.Vision, m.Thinking, jsonText(m.Extra), m.PriceInput, m.PriceOutput, m.PriceCached, m.PriceWritten, m.PriceListed, m.ID))
 		if err != nil {
 			return nil, err
 		}
@@ -283,19 +303,45 @@ func (s *Service) SaveModel(ctx context.Context, m Model) (*Model, error) {
 	return &m, err
 }
 
+// checkThinking 用一次很短的请求确认服务商接受这个思考设置，收到第一段输出就停止。
+// 只拦下明确不支持的情况，来源暂时连不上时照常保存。
+func (s *Service) checkThinking(ctx context.Context, m Model) error {
+	if m.Thinking == "" {
+		return nil
+	}
+	client, err := s.client(ctx, m.ProviderID)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
+	thought := false
+	_, err = client.Generate(ctx, llm.Request{Model: m.Model, Thinking: m.Thinking, Extra: m.Extra, Messages: []llm.Message{llm.UserText("只回复一个字：好。")}}, func(d llm.Delta) {
+		thought = thought || d.Thinking != ""
+		cancel()
+	})
+	if thought && m.Thinking == llm.ThinkingOff {
+		return fmt.Errorf("%w: %s 关不掉思考，可以改成“低”", ErrInvalid, m.Name)
+	}
+	if e, ok := errors.AsType[*llm.APIError](err); ok && (e.Status == http.StatusBadRequest || e.Status == http.StatusUnprocessableEntity) {
+		return fmt.Errorf("%w: %s 不支持这个思考设置，服务商说：%s", ErrInvalid, m.Name, e.Message)
+	}
+	return nil
+}
+
 // DeleteModel 删除模型，并从任务分配中移除。
 func (s *Service) DeleteModel(ctx context.Context, id string) error {
 	return store.MustAffect(s.db.Write.ExecContext(ctx, `DELETE FROM models WHERE id = ?`, id))
 }
 
-const modelColumns = `m.id, m.provider_id, m.name, m.model, m.max_tokens, m.vision, m.extra, m.price_input, m.price_output, m.price_cached, m.price_listed`
+const modelColumns = `m.id, m.provider_id, m.name, m.model, m.max_tokens, m.vision, m.thinking, m.extra, m.price_input, m.price_output, m.price_cached, m.price_written, m.price_listed`
 
 func scanModel(row *sql.Rows) (Model, error) {
 	var (
 		m     Model
 		extra string
 	)
-	if err := row.Scan(&m.ID, &m.ProviderID, &m.Name, &m.Model, &m.MaxTokens, &m.Vision, &extra, &m.PriceInput, &m.PriceOutput, &m.PriceCached, &m.PriceListed); err != nil {
+	if err := row.Scan(&m.ID, &m.ProviderID, &m.Name, &m.Model, &m.MaxTokens, &m.Vision, &m.Thinking, &extra, &m.PriceInput, &m.PriceOutput, &m.PriceCached, &m.PriceWritten, &m.PriceListed); err != nil {
 		return m, err
 	}
 	return m, json.Unmarshal([]byte(extra), &m.Extra)
@@ -466,7 +512,7 @@ func (s *Service) generate(ctx context.Context, call Call, m Model, req llm.Requ
 	if err != nil {
 		return nil, err
 	}
-	req.Model, req.Extra = m.Model, m.Extra
+	req.Model, req.Thinking, req.Extra = m.Model, m.Thinking, m.Extra
 	if m.MaxTokens > 0 {
 		req.MaxTokens = m.MaxTokens
 	}
