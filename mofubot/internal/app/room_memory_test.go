@@ -1,0 +1,161 @@
+package app
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/VOD-Studio/mofubot/internal/chat"
+	"github.com/VOD-Studio/mofubot/internal/settings"
+	"github.com/VOD-Studio/mofubot/protocol"
+)
+
+const rememberMarker = "整理你对这个聊天室的记忆"
+
+// remembers 让下一次整理得到 result，并说够触发整理的消息，返回模型看到的内容。
+func (r *chatRoom) remembers(result string, lines ...[2]string) string {
+	r.t.Helper()
+	r.app.Chat.Wait(r.t.Context())
+	r.model.mu.Lock()
+	r.model.background = map[string]string{rememberMarker: result}
+	delete(r.model.seen, rememberMarker)
+	r.model.mu.Unlock()
+	early := func(m *protocol.ChatMessage) { m.SentAt = time.Now().Add(-7 * time.Hour) }
+	for _, v := range lines {
+		r.say(v[0], v[1], early)
+		r.app.Chat.Wait(r.t.Context())
+	}
+	r.model.mu.Lock()
+	defer r.model.mu.Unlock()
+	return r.model.seen[rememberMarker]
+}
+
+func (r *chatRoom) memories() (out []string) {
+	r.t.Helper()
+	list, err := r.app.Chat.Memories(r.t.Context(), r.siteID)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	for _, v := range list {
+		out = append(out, v.PersonName+"："+v.Content)
+	}
+	return out
+}
+
+func (r *chatRoom) asks(name, text string) string {
+	r.t.Helper()
+	r.model.script(reply{text: "嗯"})
+	r.say(name, "@Mofu "+text, mention)
+	r.next()
+	return r.model.lastMessages()
+}
+
+// quietRoom 只在被叫到时说话，避免旁听占用脚本。
+func quietRoom(t *testing.T) *chatRoom {
+	r := newChatRoom(t)
+	config := settings.Default()
+	config.Chat.Typing, config.Chat.Frequency = false, 0
+	if err := r.app.Assistant.Settings.Save(t.Context(), r.siteID, config); err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func TestRoomMemory(t *testing.T) {
+	r := quietRoom(t)
+	first := fmt.Sprintf("m%d", r.n+1)
+	seen := r.remembers(`{"add":[
+		{"about":"P1","content":"养了一只叫团子的猫","importance":3,"from":[1]},
+		{"about":"P2","content":"欠了很多钱","importance":3,"from":[1]},
+		{"about":"P2","content":"电话是 13800138000","importance":3,"from":[2]},
+		{"about":"P9","content":"不存在的人","importance":3,"from":[]},
+		{"about":"","content":"约好 2026-12-30 一起看电影","importance":4,"from":[3,4]}]}`,
+		[2]string{"小明", "我家猫叫团子"}, [2]string{"小红", "我电话 13800138000"}, [2]string{"小明", "30 号看电影吧"}, [2]string{"小红", "好呀"})
+	if !strings.Contains(seen, "P1（小明）：我家猫叫团子") {
+		t.Fatalf("没有交给模型：%s", seen)
+	}
+	if got := r.memories(); len(got) != 2 {
+		t.Fatalf("只应留下有依据且合适的两条：%v", got)
+	}
+	if got := r.asks("小明", "团子在干嘛"); !strings.Contains(got, "小明：养了一只叫团子的猫") {
+		t.Error("应当想起说话的人")
+	}
+
+	// 只在同一个聊天室里使用。
+	here := r.room
+	r.room = protocol.ChatRoom{ID: "r2", Name: "别处"}
+	if strings.Contains(r.asks("小明", "团子在干嘛"), "养了一只") {
+		t.Error("记忆带到了别的聊天室")
+	}
+	r.room = here
+
+	// 撤回依据的消息后不再记得。
+	if err := r.app.Chat.Receive(t.Context(), r.site, protocol.ChatIncoming{Room: r.room, Message: protocol.ChatMessage{ID: first, Deleted: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.memories(); len(got) != 1 || strings.Contains(got[0], "团子") {
+		t.Fatalf("撤回后仍然记得：%v", got)
+	}
+}
+
+func TestRoomMemoryIsUpdated(t *testing.T) {
+	r := quietRoom(t)
+	r.remembers(`{"add":[{"about":"P1","content":"住校","importance":3,"from":[1]},{"about":"P1","content":"在学吉他","importance":3,"from":[2]}]}`,
+		[2]string{"小明", "我住校"}, [2]string{"小明", "在学吉他"}, [2]string{"小明", "手好疼"}, [2]string{"小明", "哈哈"})
+	list, _ := r.app.Chat.Memories(t.Context(), r.siteID)
+	index := map[string]int{}
+	for i, v := range list {
+		index[v.Content] = i + 1
+	}
+	// 小红不能改写小明的事。
+	result := fmt.Sprintf(`{"replace":[{"index":%d,"content":"搬出来住了","importance":3,"from":[2]},{"index":%d,"content":"放弃吉他了","importance":3,"from":[1]}]}`, index["住校"], index["在学吉他"])
+	r.remembers(result, [2]string{"小红", "他早放弃吉他了"}, [2]string{"小明", "我搬出来住了"}, [2]string{"小红", "恭喜"}, [2]string{"小红", "！"})
+	if got := strings.Join(r.memories(), "|"); !strings.Contains(got, "小明：搬出来住了") || !strings.Contains(got, "小明：在学吉他") || strings.Contains(got, "放弃") {
+		t.Fatalf("更新不符：%s", got)
+	}
+}
+
+func TestRoomForgetsPeople(t *testing.T) {
+	r := quietRoom(t)
+	add := `{"add":[{"about":"P1","content":"喜欢爬山","importance":3,"from":[1]},{"about":"","content":"小明请大家喝奶茶","importance":3,"from":[2]}]}`
+	chatting := [][2]string{{"小明", "周末去爬山"}, {"小红", "谢谢奶茶"}, {"小红", "好喝"}, {"小红", "下次我请"}}
+	r.remembers(add, chatting...)
+	if got := r.memories(); len(got) != 2 {
+		t.Fatalf("应记住两条：%v", got)
+	}
+	r.say("小明", "@Mofu /忘了我", mention)
+	if m := r.next(); !strings.Contains(m.Text, "忘") {
+		t.Fatalf("没有回应：%+v", m)
+	}
+	if got := r.memories(); len(got) != 0 {
+		t.Fatalf("提到他的也应删除：%v", got)
+	}
+	seen := r.remembers(`{"add":[{"about":"","content":"小明请大家喝奶茶","importance":3,"from":[1]}]}`, chatting[0], chatting[1], chatting[2], chatting[3], chatting[1])
+	if strings.Contains(seen, "爬山") || len(r.memories()) != 0 {
+		t.Fatalf("要求忘记后仍在记：%s %v", seen, r.memories())
+	}
+	r.say("小明", "@Mofu /记住我", mention)
+	r.next()
+	if r.remembers(add, chatting...); len(r.memories()) != 2 {
+		t.Fatalf("恢复后应重新记：%v", r.memories())
+	}
+}
+
+func TestRoomMemoryCanBeTurnedOff(t *testing.T) {
+	r := quietRoom(t)
+	r.say("小明", "大家好", nil)
+	if _, err := r.app.Chat.SaveRoom(t.Context(), r.siteID, chat.Room{ID: "r1", Listen: true}); err != nil {
+		t.Fatal(err)
+	}
+	chatting := [][2]string{{"小明", "关闭时说的"}, {"小红", "嗯"}, {"小红", "嗯嗯"}, {"小红", "嗯嗯嗯"}}
+	if seen := r.remembers(`{}`, chatting...); seen != "" {
+		t.Fatalf("关闭后仍在整理：%s", seen)
+	}
+	if _, err := r.app.Chat.SaveRoom(t.Context(), r.siteID, chat.Room{ID: "r1", Listen: true, Remember: true}); err != nil {
+		t.Fatal(err)
+	}
+	if seen := r.remembers(`{}`, [2]string{"小明", "打开后说的"}, chatting[1], chatting[2], chatting[3]); seen == "" || strings.Contains(seen, "关闭时说的") {
+		t.Fatalf("只应整理开启之后的消息：%s", seen)
+	}
+}

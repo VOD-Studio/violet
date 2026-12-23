@@ -179,7 +179,12 @@ function SettingsTab({ base, site, reload }: { base: string; site: Site; reload:
 						<NumberInput value={value.retention_days} onChange={(retention_days) => patch({ retention_days })} />
 					</Field>
 				</Fields>
-				<Check label="为登录用户保留长期记忆" value={value.memory} onChange={(memory) => patch({ memory })} />
+				<Check
+					label="保留长期记忆"
+					help="聊天窗口里按登录用户，聊天室里按聊天室，互不相通。关闭后不再记也不再用，已有的不删除。"
+					value={value.memory}
+					onChange={(memory) => patch({ memory })}
+				/>
 			</Panel>
 			<Panel title="聊天窗口" hint="在网站角落里单独和它对话的窗口。">
 				<Check

@@ -206,12 +206,24 @@ export interface Learned {
 	status: "pending" | "approved" | "rejected";
 	seen: number;
 }
+/** 聊天室里记住的一件事，person 为空表示大家共同的事。 */
+export interface RoomMemory {
+	id: string;
+	room_id: string;
+	room_name: string;
+	person: string;
+	person_name: string;
+	content: string;
+	importance: number;
+	updated_at: string;
+}
 export interface ChatRoom {
 	id: string;
 	name: string;
 	direct: boolean;
 	listen: boolean;
 	learn: boolean;
+	remember: boolean;
 	frequency: number | null;
 	paused_until: string;
 	active_at: string;

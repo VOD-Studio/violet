@@ -93,6 +93,8 @@ type live struct {
 	busy     bool
 	restarts int
 	learning atomic.Bool
+	// remembering 表示正在整理这个聊天室的记忆。
+	remembering atomic.Bool
 	// pictures 是最近几条带图的消息，旧的在前。
 	pictures []pictured
 	// voices 是还没有听的语音，旧的在前。
@@ -222,6 +224,14 @@ func (s *Service) Receive(ctx context.Context, current *site.Site, in protocol.C
 	if room.Learn && !m.Sender.Self && !m.Sender.Automated {
 		s.wg.Go(func() { s.learn(current, *room, l, config.Chat) })
 	}
+	if !config.Memory {
+		// 关闭期间说的话，重新开启后也不整理。
+		if _, err := s.DB.Write.ExecContext(ctx, `UPDATE chat_rooms SET remembered_seq = (SELECT MAX(seq) FROM chat_messages) WHERE site_id = ? AND id = ?`, current.ID, room.ID); err != nil {
+			return err
+		}
+	} else if room.Remember && !room.Comments && !m.Sender.Self && !m.Sender.Automated {
+		s.wg.Go(func() { s.remember(current, *room, l, config) })
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if m.Sender.Self {
@@ -334,26 +344,33 @@ func (s *Service) Wait(ctx context.Context) {
 	}
 }
 
-var commandPattern = regexp.MustCompile(`^(?:@\S+\s*)?/(安静|醒醒)(?:\s+(\d{1,4}))?\s*$`)
+var commandPattern = regexp.MustCompile(`^(?:@\S+\s*)?/(安静|醒醒|忘了我|记住我)(?:\s+(\d{1,4}))?\s*$`)
 
-// command 处理聊天室里的控制命令，任何成员都可以让 MofuBot 安静一会儿。
+// command 处理聊天室里的控制命令。任何成员都可以让 MofuBot 安静一会儿，或不再记住自己。
 func (s *Service) command(ctx context.Context, current *site.Site, room Room, m protocol.ChatMessage) bool {
 	match := commandPattern.FindStringSubmatch(strings.TrimSpace(m.Text))
 	if match == nil {
 		return false
 	}
-	var until time.Time
-	reply := "我回来了"
-	if match[1] == "安静" {
+	var reply string
+	var err error
+	switch match[1] {
+	case "安静":
 		d := quietFor
 		if n, _ := strconv.Atoi(match[2]); n > 0 {
 			d = time.Duration(min(n, 24*60)) * time.Minute
 		}
-		until, reply = time.Now().Add(d), fmt.Sprintf("好，我安静 %d 分钟", int(d.Minutes()))
+		reply, err = fmt.Sprintf("好，我安静 %d 分钟", int(d.Minutes())), s.pause(ctx, current.ID, room.ID, time.Now().Add(d))
+	case "醒醒":
+		reply, err = "我回来了", s.pause(ctx, current.ID, room.ID, time.Time{})
+	case "忘了我":
+		reply, err = "好，关于你的事我都忘了，以后聊天里也不会记", s.forgetPerson(ctx, current.ID, m.Sender.ID, m.Sender.Name)
+	case "记住我":
+		reply, err = "好，从现在开始记", s.rememberPerson(ctx, current.ID, m.Sender.ID)
 	}
-	if err := s.pause(ctx, current.ID, room.ID, until); err != nil {
-		slog.Warn("暂停聊天失败", "error", err)
-		return true
+	if err != nil {
+		slog.Warn("处理聊天命令失败", "command", match[1], "error", err)
+		reply = "没有成功，过一会儿再试"
 	}
 	s.send(current.ID, protocol.ChatOutgoing{RoomID: room.ID, Text: reply, ReplyTo: m.ID})
 	return true
@@ -482,7 +499,7 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 	if level == called && current.Hello.ChatActions && !room.Comments {
 		asker = &protocol.ChatAsker{RoomID: roomID, MessageID: messages[target-1].ID}
 	}
-	said, err := s.Assistant.Speak(ctx, assistant.Speech{Site: current, RoomID: roomID, Rules: rules(*room, config.Widget.Enabled, current.Hello.ChatActions), Situation: situation + s.learned(ctx, current.ID, *room, config.Chat, messages), Text: messages[target-1].Text,
+	said, err := s.Assistant.Speak(ctx, assistant.Speech{Site: current, RoomID: roomID, Rules: rules(*room, config.Widget.Enabled, current.Hello.ChatActions), Situation: situation + s.recall(ctx, current.ID, *room, config, messages, target) + s.learned(ctx, current.ID, *room, config.Chat, messages), Text: messages[target-1].Text,
 		Note: func(p persona.Persona) string {
 			if room.Direct {
 				return p.Private

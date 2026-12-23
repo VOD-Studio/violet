@@ -24,6 +24,8 @@ type Room struct {
 	Listen bool `json:"listen"`
 	// Learn 开启后从这个聊天室学习说法与词语，私聊和评论区不会学习。
 	Learn bool `json:"learn"`
+	// Remember 开启后记住这个聊天室里的事，只用在这里。默认开启，评论区没有记忆。
+	Remember bool `json:"remember"`
 	// Frequency 覆盖网站的积极程度，nil 表示沿用。
 	Frequency   *float64  `json:"frequency"`
 	PausedUntil time.Time `json:"paused_until"`
@@ -44,12 +46,12 @@ type Message struct {
 
 func scanRoom(r *sql.Rows) (v Room, err error) {
 	var paused, active int64
-	err = r.Scan(&v.ID, &v.Name, &v.Direct, &v.Comments, &v.Listen, &v.Learn, &v.Frequency, &paused, &active)
+	err = r.Scan(&v.ID, &v.Name, &v.Direct, &v.Comments, &v.Listen, &v.Learn, &v.Remember, &v.Frequency, &paused, &active)
 	v.PausedUntil, v.ActiveAt = time.Unix(paused, 0).UTC(), time.Unix(active, 0).UTC()
 	return v, err
 }
 
-const roomColumns = `id, name, direct, comments, listen, learn, frequency, paused_until, active_at`
+const roomColumns = `id, name, direct, comments, listen, learn, remember, frequency, paused_until, active_at`
 
 // Rooms 列出网站的聊天室，不含评论区，最近活跃的在前。
 func (s *Service) Rooms(ctx context.Context, siteID string) ([]Room, error) {
@@ -67,14 +69,15 @@ func (s *Service) room(ctx context.Context, siteID, id string) (*Room, error) {
 	return &list[0], nil
 }
 
-// SaveRoom 修改聊天室的旁听、学习、频率与暂停设置。开启学习之前的消息不会被学习。
+// SaveRoom 修改聊天室的旁听、学习、记忆、频率与暂停设置。开启之前的消息不会被学习或记住。
 func (s *Service) SaveRoom(ctx context.Context, siteID string, v Room) (*Room, error) {
 	if v.Frequency != nil && (*v.Frequency < 0 || *v.Frequency > 1) {
 		return nil, ErrInvalid
 	}
 	if err := store.MustAffect(s.DB.Write.ExecContext(ctx, `UPDATE chat_rooms SET listen = ?, frequency = ?,
 		learned_seq = CASE WHEN learn = 0 THEN (SELECT COALESCE(MAX(seq), 0) FROM chat_messages) ELSE learned_seq END,
-		learn = ? AND direct = 0 AND comments = 0, paused_until = ? WHERE site_id = ? AND id = ?`, v.Listen, v.Frequency, v.Learn, max(v.PausedUntil.Unix(), 0), siteID, v.ID)); err != nil {
+		remembered_seq = CASE WHEN remember = 0 THEN (SELECT COALESCE(MAX(seq), 0) FROM chat_messages) ELSE remembered_seq END,
+		learn = ? AND direct = 0 AND comments = 0, remember = ? AND comments = 0, paused_until = ? WHERE site_id = ? AND id = ?`, v.Listen, v.Frequency, v.Learn, v.Remember, max(v.PausedUntil.Unix(), 0), siteID, v.ID)); err != nil {
 		return nil, err
 	}
 	return s.room(ctx, siteID, v.ID)
@@ -95,6 +98,12 @@ func (s *Service) save(ctx context.Context, siteID string, room protocol.ChatRoo
 			ON CONFLICT (site_id, id) DO UPDATE SET name = COALESCE(NULLIF(excluded.name, ''), name), direct = excluded.direct, comments = excluded.comments, active_at = excluded.active_at`, siteID, room.ID, room.Name, room.Direct, room.Comments, !room.Direct && !room.Comments, time.Now().Unix()); err != nil {
 			return err
 		}
+		if !fresh {
+			// 内容改过之后，由它得出的记忆可能不再成立。
+			if _, err := tx.ExecContext(ctx, forgetSource+` AND EXISTS (SELECT 1 FROM chat_messages WHERE site_id = ?1 AND room_id = ?2 AND id = ?3 AND text <> ?4)`, siteID, room.ID, m.ID, m.Text); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO chat_messages (site_id, room_id, id, sender_id, sender_name, automated, self, admin, text, reply_to, sent_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (site_id, room_id, id) DO UPDATE SET text = excluded.text`,
 			siteID, room.ID, m.ID, m.Sender.ID, m.Sender.Name, m.Sender.Automated, m.Sender.Self, m.Sender.Admin, m.Text, m.ReplyTo, m.SentAt.Unix()); err != nil {
@@ -106,9 +115,18 @@ func (s *Service) save(ctx context.Context, siteID string, room protocol.ChatRoo
 	return fresh, toSelf, err
 }
 
+// forgetSource 删除依据某条消息得出的记忆。
+const forgetSource = `DELETE FROM room_memories WHERE site_id = ?1 AND room_id = ?2 AND EXISTS (SELECT 1 FROM json_each(sources) WHERE value = ?3)`
+
+// remove 删除撤回的消息，由它得出的记忆一并删除。
 func (s *Service) remove(ctx context.Context, siteID, roomID, id string) error {
-	_, err := s.DB.Write.ExecContext(ctx, `DELETE FROM chat_messages WHERE site_id = ? AND room_id = ? AND id = ?`, siteID, roomID, id)
-	return err
+	return s.DB.Tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, forgetSource, siteID, roomID, id); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `DELETE FROM chat_messages WHERE site_id = ? AND room_id = ? AND id = ?`, siteID, roomID, id)
+		return err
+	})
 }
 
 func (s *Service) describe(ctx context.Context, siteID, roomID, id, text string) error {

@@ -191,6 +191,17 @@ func (s *Server) assistantAdminRoutes() {
 		err := s.Chat.DeleteLearned(r.Context(), r.PathValue("id"), r.PathValue("learned"))
 		respond(w, r, map[string]any{}, err)
 	})
+	s.admin("GET /v1/admin/sites/{id}/memories", func(w http.ResponseWriter, r *http.Request) {
+		list, err := s.Chat.Memories(r.Context(), r.PathValue("id"))
+		respond(w, r, map[string]any{"memories": list}, err)
+	})
+	save(s, "PUT /v1/admin/sites/{id}/memories", 4<<10, func(ctx context.Context, r *http.Request, in chat.RoomMemory) (*chat.RoomMemory, error) {
+		return s.Chat.SaveMemory(ctx, r.PathValue("id"), in)
+	})
+	s.admin("DELETE /v1/admin/sites/{id}/memories/{memory}", func(w http.ResponseWriter, r *http.Request) {
+		err := s.Chat.DeleteMemory(r.Context(), r.PathValue("id"), r.PathValue("memory"))
+		respond(w, r, map[string]any{}, err)
+	})
 	s.admin("GET /v1/admin/sites/{id}/journal", func(w http.ResponseWriter, r *http.Request) {
 		type function struct {
 			Name  string `json:"name"`
