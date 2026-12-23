@@ -2,6 +2,7 @@ import { type ComponentType, render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { Avatar } from "../shared/Avatar.tsx";
 import { api, token } from "./api.ts";
+import { ConnectionsPage } from "./connections.tsx";
 import { ModelsPage } from "./models.tsx";
 import { PersonasPage } from "./personas.tsx";
 import { PluginsPage } from "./plugins.tsx";
@@ -16,6 +17,7 @@ const PAGES: [string, string, ComponentType][] = [
 	["models", "模型", ModelsPage],
 	["personas", "人设", PersonasPage],
 	["stickers", "表情包", StickersPage],
+	["connections", "连接", ConnectionsPage],
 	["plugins", "插件", PluginsPage],
 	["usage", "用量", UsagePage],
 ];

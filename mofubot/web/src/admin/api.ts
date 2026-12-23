@@ -212,3 +212,27 @@ export interface UsageRow {
 	cost: number;
 	avg_ms: number;
 }
+export interface Audience {
+	access: string;
+	sites: string[];
+}
+export interface WebAccess extends Audience {
+	read: boolean;
+	search: string;
+	base_url: string;
+	api_key: string;
+}
+export interface McpServer extends Audience {
+	id: string;
+	name: string;
+	enabled: boolean;
+	url: string;
+	headers: Record<string, string>;
+	command: string[];
+	env: Record<string, string>;
+}
+export interface Connections {
+	settings: { web: WebAccess; servers: McpServer[] };
+	status: { id: string; connected: boolean; error: string; tools: string[] }[];
+	search_kinds: { id: string; label: string; help: string; default_base_url: string; needs_key: boolean }[];
+}

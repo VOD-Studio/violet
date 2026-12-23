@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/VOD-Studio/mofubot/internal/assistant"
 	"github.com/VOD-Studio/mofubot/internal/knowledge"
 	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/models"
@@ -34,13 +35,6 @@ const MaxArchive = 128 << 20
 // ErrInvalid 表示插件包或设置不合法。
 var ErrInvalid = errors.New("插件无效")
 
-// 可以使用插件的人。
-const (
-	AccessAll    = "all"
-	AccessUsers  = "users"
-	AccessAdmins = "admins"
-)
-
 // 插件状态。
 const (
 	StateStopped  = "stopped"
@@ -54,10 +48,8 @@ const maxFailures = 5
 
 // Settings 是插件在后台的设置。
 type Settings struct {
-	Enabled bool   `json:"enabled"`
-	Access  string `json:"access"`
-	// Sites 是允许使用的网站，空表示全部。
-	Sites []string `json:"sites"`
+	Enabled bool `json:"enabled"`
+	assistant.Audience
 	// Config 是配置项的值。secret 读取时不返回；写入空字符串表示不修改，"-" 表示清除。
 	Config map[string]any `json:"config"`
 }
@@ -158,7 +150,7 @@ func (m *Manager) Close() {
 }
 
 func (m *Manager) load(ctx context.Context, id string) (Settings, error) {
-	s := Settings{Access: AccessAll, Sites: []string{}, Config: map[string]any{}}
+	s := Settings{Audience: assistant.Audience{Access: assistant.AccessAll, Sites: []string{}}, Config: map[string]any{}}
 	var sites, config string
 	err := m.db.Read.QueryRowContext(ctx, `SELECT enabled, access, sites, config FROM plugins WHERE id = ?`, id).Scan(&s.Enabled, &s.Access, &sites, &config)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -426,7 +418,7 @@ func (m *Manager) Save(ctx context.Context, id string, s Settings) (View, error)
 	if err != nil {
 		return View{}, err
 	}
-	if !slices.Contains([]string{AccessAll, AccessUsers, AccessAdmins}, s.Access) {
+	if !s.Valid() {
 		return View{}, fmt.Errorf("%w: 使用范围 %q 不支持", ErrInvalid, s.Access)
 	}
 	if s.Sites == nil {

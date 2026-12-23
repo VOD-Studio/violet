@@ -76,7 +76,7 @@ func (h *harness) admin(method, path string, body []byte, out any) int {
 func (h *harness) configurePlugin(s plugin.Settings) (int, plugin.View) {
 	h.t.Helper()
 	if s.Access == "" {
-		s.Access = plugin.AccessAll
+		s.Access = assistant.AccessAll
 	}
 	raw, _ := json.Marshal(s)
 	var v plugin.View
@@ -219,7 +219,7 @@ func TestPluginLifecycle(t *testing.T) {
 			s     plugin.Settings
 			guest bool
 			user  bool
-		}{{plugin.Settings{Access: plugin.AccessUsers}, false, true}, {plugin.Settings{Access: plugin.AccessAdmins}, false, false}, {plugin.Settings{Sites: []string{"other"}}, false, false}} {
+		}{{plugin.Settings{Audience: assistant.Audience{Access: assistant.AccessUsers}}, false, true}, {plugin.Settings{Audience: assistant.Audience{Access: assistant.AccessAdmins}}, false, false}, {plugin.Settings{Audience: assistant.Audience{Sites: []string{"other"}}}, false, false}} {
 			c.s.Enabled = true
 			h.configurePlugin(c.s)
 			h.pluginState(plugin.StateRunning)

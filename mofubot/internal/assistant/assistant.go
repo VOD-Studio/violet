@@ -208,6 +208,8 @@ type run struct {
 	extra Extra
 	// seen 是本轮检索到的内容，只有它们能成为引用来源。
 	seen map[string]Source
+	// external 表示本轮已经读过网站以外的内容。
+	external bool
 }
 
 func (r *run) execute(ctx context.Context, past []StoredMessage) {

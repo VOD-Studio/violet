@@ -17,6 +17,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/assistant"
 	"github.com/VOD-Studio/mofubot/internal/broker"
 	"github.com/VOD-Studio/mofubot/internal/chat"
+	"github.com/VOD-Studio/mofubot/internal/connect"
 	"github.com/VOD-Studio/mofubot/internal/memory"
 	"github.com/VOD-Studio/mofubot/internal/plugin"
 	"github.com/VOD-Studio/mofubot/internal/site"
@@ -27,14 +28,15 @@ import (
 
 // Deps 是接口层依赖。
 type Deps struct {
-	Sites      *site.Service
-	Broker     *broker.Broker
-	AdminToken string
-	Assistant  *assistant.Assistant
-	Plugins    *plugin.Manager
-	Memory     *memory.Service
-	Stickers   *sticker.Service
-	Chat       *chat.Service
+	Sites       *site.Service
+	Broker      *broker.Broker
+	AdminToken  string
+	Assistant   *assistant.Assistant
+	Plugins     *plugin.Manager
+	Memory      *memory.Service
+	Stickers    *sticker.Service
+	Chat        *chat.Service
+	Connections *connect.Service
 	// Assets 是构建好的窗口脚本与后台页面。
 	Assets fs.FS
 	// TrustProxy 表示请求来自可信的反向代理，可以采用它写入的客户端地址。

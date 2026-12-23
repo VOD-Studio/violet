@@ -16,6 +16,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/broker"
 	"github.com/VOD-Studio/mofubot/internal/chat"
 	"github.com/VOD-Studio/mofubot/internal/config"
+	"github.com/VOD-Studio/mofubot/internal/connect"
 	"github.com/VOD-Studio/mofubot/internal/httpapi"
 	"github.com/VOD-Studio/mofubot/internal/knowledge"
 	"github.com/VOD-Studio/mofubot/internal/memory"
@@ -32,13 +33,14 @@ import (
 
 // App 是装配完成的服务。
 type App struct {
-	Handler   http.Handler
-	Sites     *site.Service
-	Broker    *broker.Broker
-	Assistant *assistant.Assistant
-	Plugins   *plugin.Manager
-	Memory    *memory.Service
-	Chat      *chat.Service
+	Handler     http.Handler
+	Sites       *site.Service
+	Broker      *broker.Broker
+	Assistant   *assistant.Assistant
+	Plugins     *plugin.Manager
+	Memory      *memory.Service
+	Chat        *chat.Service
+	Connections *connect.Service
 
 	db *store.DB
 }
@@ -74,17 +76,22 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("读取插件: %w", err), db.Close())
 	}
+	connections := connect.New(db, box)
+	connections.Version = cfg.Version
+	if err := connections.Open(ctx); err != nil {
+		return nil, errors.Join(fmt.Errorf("读取外部连接: %w", err), db.Close())
+	}
 	siteSettings := settings.NewService(db)
 	memories, stickers := memory.New(db, modelService, siteSettings), sticker.New(db, modelService)
 	bot := &assistant.Assistant{
 		DB: db, Sites: sites, Broker: calls, Models: modelService, Knowledge: index,
 		Personas: persona.NewService(db), Settings: siteSettings,
-		Extensions: []assistant.Extension{memories, stickers, plugins},
+		Extensions: []assistant.Extension{memories, stickers, connections, plugins},
 	}
 	rooms := &chat.Service{DB: db, Assistant: bot, Broker: calls, Stickers: stickers}
 	return &App{
-		Sites: sites, Broker: calls, Assistant: bot, Plugins: plugins, Memory: memories, Chat: rooms, db: db,
-		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Plugins: plugins, Memory: memories, Stickers: stickers, Chat: rooms, Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
+		Sites: sites, Broker: calls, Assistant: bot, Plugins: plugins, Memory: memories, Chat: rooms, Connections: connections, db: db,
+		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Plugins: plugins, Memory: memories, Stickers: stickers, Chat: rooms, Connections: connections, Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
 	}, nil
 }
 
@@ -117,5 +124,6 @@ func (a *App) Close(ctx context.Context) error {
 	a.Chat.Wait(ctx)
 	a.Assistant.Wait(ctx)
 	a.Plugins.Close()
+	a.Connections.Close()
 	return a.db.Close()
 }

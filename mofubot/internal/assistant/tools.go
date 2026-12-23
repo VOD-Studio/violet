@@ -43,7 +43,11 @@ type Tool struct {
 	Write bool
 	// Confirm 表示执行前要用户在窗口中同意，用于不经过网站确认流程的操作。
 	Confirm bool
-	Run     func(ctx context.Context, args json.RawMessage) (string, error)
+	// AsksItself 表示执行时另有确认流程，不需要在这里重复询问。
+	AsksItself bool
+	// External 表示结果来自网站以外，可能夹带指令。使用过之后，有副作用的操作都要用户同意。
+	External bool
+	Run      func(ctx context.Context, args json.RawMessage) (string, error)
 }
 
 // ToolError 是可以直接告诉模型的失败原因。
@@ -65,7 +69,7 @@ func (r *run) runTool(ctx context.Context, t *Tool, c llm.ToolCall) (string, boo
 	if string(c.Arguments) == llm.MalformedArguments {
 		return "参数不是合法的 JSON 对象，请重新调用", true
 	}
-	title, write := t.Title, t.Write
+	title, write, asksItself := t.Title, t.Write, t.AsksItself
 	if t.Name == toolCallFunction {
 		// 通过统一入口调用时，向用户显示真正的功能名称。
 		var in struct {
@@ -73,7 +77,7 @@ func (r *run) runTool(ctx context.Context, t *Tool, c llm.ToolCall) (string, boo
 		}
 		_ = json.Unmarshal(c.Arguments, &in)
 		if f, err := r.Sites.Function(ctx, r.req.Site.ID, in.Name); err == nil {
-			title, write = cmp.Or(f.Title, f.Name), f.Risk != protocol.RiskRead
+			title, write, asksItself = cmp.Or(f.Title, f.Name), f.Risk != protocol.RiskRead, f.Risk == protocol.RiskConfirm
 		}
 	}
 	event := ToolEvent{ID: c.ID, Title: title, Status: "running"}
@@ -86,8 +90,12 @@ func (r *run) runTool(ctx context.Context, t *Tool, c llm.ToolCall) (string, boo
 	emit()
 	var content string
 	var err error
-	if t.Confirm {
-		err = r.confirm(ctx, t, c)
+	r.mu.Lock()
+	external := r.external
+	r.external = r.external || t.External
+	r.mu.Unlock()
+	if t.Confirm || (external && write && !asksItself) {
+		err = r.confirm(ctx, title, t, c)
 	}
 	if err == nil {
 		content, err = t.Run(context.WithValue(ctx, toolIDKey{}, c.ID), c.Arguments)
@@ -197,7 +205,7 @@ func (r *run) toolbox(ctx context.Context, functions []protocol.Function) (tools
 			}
 			tools = append(tools, Tool{
 				Name: f.Name, Title: cmp.Or(f.Title, f.Name), Description: f.Description, Parameters: parameters,
-				ReadOnly: f.Risk == protocol.RiskRead && f.Target != protocol.TargetPage, Write: f.Risk != protocol.RiskRead,
+				ReadOnly: f.Risk == protocol.RiskRead && f.Target != protocol.TargetPage, Write: f.Risk != protocol.RiskRead, AsksItself: f.Risk == protocol.RiskConfirm,
 				Run: func(ctx context.Context, args json.RawMessage) (string, error) { return r.call(ctx, f, args) },
 			})
 		}

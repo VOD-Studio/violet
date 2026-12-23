@@ -25,7 +25,7 @@ type pending struct {
 }
 
 // confirm 请求用户同意执行工具。网站功能不走这里，它们由页面直接向网站确认。
-func (r *run) confirm(ctx context.Context, t *Tool, c llm.ToolCall) error {
+func (r *run) confirm(ctx context.Context, title string, t *Tool, c llm.ToolCall) error {
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
 	id := hex.EncodeToString(b)
@@ -42,7 +42,7 @@ func (r *run) confirm(ctx context.Context, t *Tool, c llm.ToolCall) error {
 		r.Assistant.mu.Unlock()
 	}()
 	r.turn.emit(Event{Type: EventConfirm, CallID: c.ID, Local: true, Confirmation: &protocol.Confirmation{
-		ID: id, Title: t.Title, Details: argumentDetails(c.Arguments, t.Parameters), ExpiresAt: time.Now().Add(confirmTimeout),
+		ID: id, Title: title, Details: argumentDetails(c.Arguments, t.Parameters), ExpiresAt: time.Now().Add(confirmTimeout),
 	}})
 	timer := time.NewTimer(confirmTimeout)
 	defer timer.Stop()

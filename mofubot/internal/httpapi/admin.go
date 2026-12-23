@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/chat"
+	"github.com/VOD-Studio/mofubot/internal/connect"
 	"github.com/VOD-Studio/mofubot/internal/knowledge"
 	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/models"
@@ -101,6 +102,15 @@ func (s *Server) assistantAdminRoutes() {
 		return a.Personas.Save(ctx, in)
 	})
 	s.remove("DELETE /v1/admin/personas/{id}", a.Personas.Delete)
+
+	connections := func() map[string]any {
+		return map[string]any{"settings": s.Connections.Settings(), "status": s.Connections.Status(), "search_kinds": connect.SearchKinds()}
+	}
+	s.admin("GET /v1/admin/connections", func(w http.ResponseWriter, r *http.Request) { respond(w, r, connections(), nil) })
+	save(s, "PUT /v1/admin/connections", 256<<10, func(ctx context.Context, _ *http.Request, in connect.Settings) (map[string]any, error) {
+		_, err := s.Connections.Save(ctx, in)
+		return connections(), err
+	})
 
 	s.admin("GET /v1/admin/sites/{id}/settings", func(w http.ResponseWriter, r *http.Request) {
 		v, err := a.Settings.Get(r.Context(), r.PathValue("id"))

@@ -36,13 +36,9 @@ func (m *Manager) available(s assistant.Scope) []active {
 	defer m.mu.Unlock()
 	var out []active
 	for id, i := range m.items {
-		if i.process == nil || (len(i.settings.Sites) > 0 && !slices.Contains(i.settings.Sites, s.SiteID)) {
-			continue
+		if i.process != nil && i.settings.Allows(s) {
+			out = append(out, active{id, i.manifest.Name, i.process})
 		}
-		if (i.settings.Access == AccessUsers && s.Identity == nil) || (i.settings.Access == AccessAdmins && !isAdmin(s)) {
-			continue
-		}
-		out = append(out, active{id, i.manifest.Name, i.process})
 	}
 	slices.SortFunc(out, func(a, b active) int { return strings.Compare(a.id, b.id) })
 	return out
@@ -103,7 +99,7 @@ func (m *Manager) Tools(_ context.Context, s assistant.Scope) []assistant.Tool {
 			}
 			out = append(out, assistant.Tool{
 				Name: strings.ReplaceAll(a.id, "-", "_") + "__" + t.Name, Title: title, Description: t.Description, Parameters: t.Parameters,
-				ReadOnly: t.ReadOnly, Write: !t.ReadOnly, Confirm: !t.ReadOnly,
+				ReadOnly: t.ReadOnly, External: true, Write: !t.ReadOnly, Confirm: !t.ReadOnly,
 				Run: func(ctx context.Context, args json.RawMessage) (string, error) {
 					return a.run(ctx, s, plugin.MethodTool, plugin.ToolParams{Name: t.Name, Arguments: args, Scope: scope(s)})
 				},

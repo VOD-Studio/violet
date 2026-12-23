@@ -1,14 +1,9 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, type Plugin, type PluginField, type PluginSettings, type Site } from "./api.ts";
+import { AudienceFields } from "./audience.tsx";
 import { Button, Check, Dialog, Field, NumberInput, Text, toast, useLoad } from "./ui.tsx";
 
 const STATE: Record<Plugin["state"], string> = { stopped: "已停用", starting: "启动中", running: "运行中", failed: "启动失败" };
-const ACCESS: [string, string][] = [
-	["all", "所有人"],
-	["users", "登录用户"],
-	["admins", "网站管理员"],
-];
-
 function ConfigInput({
 	field,
 	value,
@@ -178,31 +173,7 @@ export function PluginsPage() {
 							onChange={(value) => patch({ config: { ...editing.settings.config, [f.key]: value } })}
 						/>
 					))}
-					<Field label="谁可以使用">
-						<select value={editing.settings.access} onChange={(e) => patch({ access: e.currentTarget.value })}>
-							{ACCESS.map(([id, label]) => (
-								<option key={id} value={id}>
-									{label}
-								</option>
-							))}
-						</select>
-					</Field>
-					{data.sites.length > 1 && (
-						<fieldset class="field">
-							<legend>用于哪些网站</legend>
-							<small>都不选表示全部。</small>
-							{data.sites.map((s) => (
-								<Check
-									key={s.id}
-									label={s.name}
-									value={editing.settings.sites.includes(s.id)}
-									onChange={(on) =>
-										patch({ sites: on ? [...editing.settings.sites, s.id] : editing.settings.sites.filter((id) => id !== s.id) })
-									}
-								/>
-							))}
-						</fieldset>
-					)}
+					<AudienceFields value={editing.settings} sites={data.sites} onChange={patch} />
 				</Dialog>
 			)}
 		</>
