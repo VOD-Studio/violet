@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -99,4 +100,13 @@ func TestDiary(t *testing.T) {
 		list, _ := h.app.Journal.Entries(t.Context(), h.siteID, 1)
 		return len(list) == 1 && list[0].Status == "done"
 	})
+
+	// 指定的功能停用后不发布，也不换成别的功能。
+	config.Journal.DiaryFunction, config.DisabledFunctions = "post_note", []string{"post_note"}
+	if err := h.app.Assistant.Settings.Save(t.Context(), h.siteID, config); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.app.Journal.WriteNow(t.Context(), h.siteID, journal.Diary); !errors.Is(err, journal.ErrUnavailable) {
+		t.Fatalf("应拒绝：%v", err)
+	}
 }

@@ -146,9 +146,14 @@ func (s *Service) ready(ctx context.Context, siteID string, config settings.Sett
 	if kind == Moment {
 		name, keyword = config.Journal.MomentFunction, "动态"
 	}
+	if name == "" {
+		i := slices.IndexFunc(functions, func(f protocol.Function) bool { return slices.Contains(f.Keywords, keyword) })
+		return &functions[max(i, 0)], nil
+	}
+	// 指定的功能停用后不能换成别的，否则内容会发到管理员没有选的地方。
 	i := slices.IndexFunc(functions, func(f protocol.Function) bool { return f.Name == name })
 	if i < 0 {
-		i = max(slices.IndexFunc(functions, func(f protocol.Function) bool { return slices.Contains(f.Keywords, keyword) }), 0)
+		return nil, ErrUnavailable
 	}
 	return &functions[i], nil
 }
