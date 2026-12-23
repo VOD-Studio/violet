@@ -214,6 +214,37 @@ func TestChatLooksAgainWhenQuiet(t *testing.T) {
 	r.quiet()
 }
 
+// 不回应的消息也说明群里还没有安静下来。
+func TestChatIgnoredMessagesPostponeTheSecondLook(t *testing.T) {
+	r := newChatRoom(t)
+	r.app.Chat.Scale = 0.005 // 冷场等待约 1.2 秒
+	var rolls atomic.Int32
+	r.app.Chat.Roll = func() float64 {
+		if rolls.Add(1) == 1 {
+			return 0.99
+		}
+		return 0
+	}
+	config := settings.Default()
+	config.Chat.Typing = false
+	if err := r.app.Assistant.Settings.Save(t.Context(), r.siteID, config); err != nil {
+		t.Fatal(err)
+	}
+	r.model.reply("没有人点名叫你", `{"action":"reply","message":1}`)
+	r.model.script(reply{text: "我在"})
+	r.say("小明", "有人吗", nil)
+	r.eventually("第一次没有抽中", func() bool { return rolls.Load() == 1 })
+	time.Sleep(800 * time.Millisecond)
+	r.say("别的助手", "整点报时", func(m *protocol.ChatMessage) { m.Sender.Automated = true })
+	time.Sleep(700 * time.Millisecond)
+	if rolls.Load() != 1 {
+		t.Fatal("刚有人说过话，不算安静")
+	}
+	if m := r.next(); m.Text != "我在" {
+		t.Fatalf("安静后没有接话：%+v", m)
+	}
+}
+
 func TestChatRepliesToQuotesAndIgnoresEdits(t *testing.T) {
 	r := newChatRoom(t)
 	r.model.reply("没有人点名叫你", `{"action":"silent"}`)

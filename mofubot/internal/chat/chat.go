@@ -182,6 +182,9 @@ func (s *Service) Receive(ctx context.Context, current *site.Site, in protocol.C
 	}
 	l.partner = m.Sender.ID
 	if level == ignore || l.chain >= maxChain {
+		if l.idle != nil && l.idle.Stop() {
+			s.lookLater(l, current, room.ID) // 群里还有人说话，重新计时
+		}
 		return nil
 	}
 	l.unseen++
