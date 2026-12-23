@@ -188,11 +188,22 @@ func (s *Service) active(ctx context.Context, t assistant.Scope) (State, bool) {
 
 // Context 实现 assistant.Extension，附上与当前话题有关的记忆。
 func (s *Service) Context(ctx context.Context, t assistant.Scope) string {
-	state, ok := s.active(ctx, t)
-	if !ok {
+	if t.Identity == nil {
 		return ""
 	}
-	list, err := s.Recall(ctx, owner(t), t.Text, recallLimit)
+	return s.About(ctx, owner(t), t.Text)
+}
+
+// About 写出与 text 有关的记忆，没有或已经关闭时为空。
+func (s *Service) About(ctx context.Context, o Owner, text string) string {
+	state, err := s.State(ctx, o)
+	if err != nil {
+		slog.Warn("读取记忆状态失败", "error", err)
+	}
+	if err != nil || !state.active() {
+		return ""
+	}
+	list, err := s.Recall(ctx, o, text, recallLimit)
 	if err != nil {
 		slog.Warn("回忆失败", "error", err)
 	}

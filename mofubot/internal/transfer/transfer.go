@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/VOD-Studio/mofubot/internal/chat"
 	"github.com/VOD-Studio/mofubot/internal/persona"
 	"github.com/VOD-Studio/mofubot/internal/settings"
 	"github.com/VOD-Studio/mofubot/internal/site"
@@ -62,17 +63,20 @@ type table struct {
 	uncounted bool
 }
 
+// onSite 排除其他平台上的聊天室。平台账号不随数据搬家，它们到了新的部署没有对应的聊天室。
+func onSite(column string) string { return column + " NOT LIKE '" + chat.ExternalPrefix + "%'" }
+
 const ofConversation = "JOIN conversations c ON c.id = t.conversation_id"
 
 var tables = []table{
 	{kind: KindPersonas, name: "personas", columns: []string{"id", "data", "created_at", "updated_at"}, key: []string{"id"}, global: true},
 	{kind: KindSettings, name: "site_settings", columns: []string{"data"}},
-	{kind: KindRooms, name: "chat_rooms", columns: []string{"id", "name", "direct", "listen", "frequency", "active_at", "comments", "learn", "remember"}, key: []string{"id"}},
-	{kind: KindRooms, name: "learned", columns: []string{"id", "room_id", "kind", "subject", "content", "status", "seen", "updated_at"}, key: []string{"room_id", "kind", "subject"}},
+	{kind: KindRooms, name: "chat_rooms", columns: []string{"id", "name", "direct", "listen", "frequency", "active_at", "comments", "learn", "remember"}, key: []string{"id"}, where: onSite("t.id")},
+	{kind: KindRooms, name: "learned", columns: []string{"id", "room_id", "kind", "subject", "content", "status", "seen", "updated_at"}, key: []string{"room_id", "kind", "subject"}, where: onSite("t.room_id")},
 	{kind: KindMemories, name: "forgotten_people", columns: []string{"person", "name", "resumed_seq"}, key: []string{"person"}, uncounted: true},
 	{kind: KindMemories, name: "memory_owners", columns: []string{"owner", "enabled", "profile"}, key: []string{"owner"}, uncounted: true},
 	{kind: KindMemories, name: "memories", columns: []string{"id", "owner", "kind", "content", "importance", "entities", "created_at", "updated_at"}, key: []string{"owner", "content"}},
-	{kind: KindMemories, name: "room_memories", columns: []string{"id", "room_id", "person", "person_name", "content", "importance", "sources", "authors", "things", "updated_at"}, key: []string{"room_id", "person", "content"}},
+	{kind: KindMemories, name: "room_memories", columns: []string{"id", "room_id", "person", "person_name", "content", "importance", "sources", "authors", "things", "updated_at"}, key: []string{"room_id", "person", "content"}, where: onSite("t.room_id")},
 	{kind: KindConversations, name: "conversations", columns: []string{"id", "owner", "title", "created_at", "updated_at", "summary", "summary_until", "unread"}, key: []string{"id"}},
 	{kind: KindConversations, name: "messages", columns: []string{"id", "conversation_id", "role", "text", "data", "created_at"}, order: "t.id", from: ofConversation, uncounted: true},
 	{kind: KindConversations, name: "pictures", columns: []string{"id", "conversation_id", "mime", "data", "created_at"}, key: []string{"id"}, binary: "data", from: ofConversation, uncounted: true},
