@@ -393,6 +393,8 @@ export interface WebAccess extends Audience {
 	search: string;
 	base_url: string;
 	api_key: string;
+	/** 远程浏览器的调试地址 */
+	browser: string;
 }
 export interface McpServer extends Audience {
 	id: string;

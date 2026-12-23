@@ -257,6 +257,9 @@ function WebDialog({
 					<Text type="password" value={web.api_key} onChange={(api_key) => setWeb({ ...web, api_key })} />
 				</Field>
 			)}
+			<Field label="浏览器地址" help="有了它就能给网页截图，也能读要运行脚本才有内容的网页。没有就不填。">
+				<Text value={web.browser} placeholder="http://browser:9222" onChange={(browser) => setWeb({ ...web, browser })} />
+			</Field>
 			<AudienceFields value={web} sites={sites} onChange={(v) => setWeb({ ...web, ...v })} />
 		</Dialog>
 	);

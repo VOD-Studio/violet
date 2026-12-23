@@ -9,12 +9,15 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/assistant"
+	"github.com/VOD-Studio/mofubot/internal/browse"
 	"github.com/VOD-Studio/mofubot/internal/secret"
 	"github.com/VOD-Studio/mofubot/internal/store"
 )
@@ -43,6 +46,8 @@ type Web struct {
 	Search  string `json:"search"`
 	BaseURL string `json:"base_url"`
 	APIKey  string `json:"api_key"`
+	// Browser 是远程浏览器的调试地址，用来截图和读取需要运行脚本的网页，可以为空。
+	Browser string `json:"browser"`
 }
 
 // Server 是一个 MCP 服务。URL 与 Command 二选一。
@@ -84,6 +89,8 @@ type Service struct {
 	mu       sync.Mutex
 	settings Settings
 	servers  map[string]*client
+	// browser 在没有填写地址时为 nil。
+	browser renderer
 	// sessions 是可以接着用的外部智能体会话，按对话与智能体区分。
 	sessions map[string]*session
 }
@@ -152,6 +159,17 @@ func (s *Service) TestSearch(ctx context.Context) (*Tested, error) {
 	return &Tested{Service: name, Results: len(list)}, nil
 }
 
+// Render 把 HTML 渲染成 JPEG 图片，没有配置浏览器时返回错误。
+func (s *Service) Render(ctx context.Context, html string, width int) ([]byte, error) {
+	s.mu.Lock()
+	b := s.browser
+	s.mu.Unlock()
+	if b == nil {
+		return nil, errors.New("后台还没有配置浏览器")
+	}
+	return b.Shot(ctx, browse.Content{HTML: html, Width: width})
+}
+
 // Close 断开全部连接。
 func (s *Service) Close() {
 	s.apply(defaults())
@@ -181,6 +199,11 @@ func (s *Service) apply(v Settings) {
 	stopped := make([]*client, 0, len(s.servers))
 	for _, old := range s.servers {
 		stopped = append(stopped, old)
+	}
+	if v.Web.Browser == "" {
+		s.browser = nil
+	} else if v.Web.Browser != s.settings.Web.Browser {
+		s.browser = browse.New(v.Web.Browser, s.web.client)
 	}
 	s.settings, s.servers = v, next
 	s.mu.Unlock()
@@ -257,6 +280,15 @@ func (s *Service) Save(ctx context.Context, v Settings) (Settings, error) {
 			return v, err
 		}
 	}
+	v.Web.Browser = strings.TrimSpace(v.Web.Browser)
+	if address := v.Web.Browser; address != "" && address != old.Web.Browser {
+		if u, err := url.Parse(address); err != nil || u.Host == "" || !slices.Contains([]string{"http", "https", "ws", "wss"}, u.Scheme) {
+			return v, fmt.Errorf("%w: 浏览器地址需要以 http:// 或 ws:// 开头", ErrInvalid)
+		}
+		if err := browse.New(address, s.web.client).Check(ctx); err != nil {
+			return v, fmt.Errorf("%w: %w", ErrInvalid, err)
+		}
+	}
 	seen := map[string]bool{}
 	for i := range v.Servers {
 		n := &v.Servers[i]
@@ -329,7 +361,7 @@ func (s *Service) Tools(_ context.Context, scope assistant.Scope) []assistant.To
 	defer s.mu.Unlock()
 	var out []assistant.Tool
 	if s.settings.Web.Allows(scope) {
-		out = s.web.tools(online{s.settings.Web, s.Source, scope.SiteID}, scope.Text)
+		out = s.web.tools(online{s.settings.Web, s.Source, scope.SiteID, s.browser}, scope)
 	}
 	for _, v := range s.settings.Servers {
 		if c := s.servers[v.ID]; c != nil && v.Allows(scope) {

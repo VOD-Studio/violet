@@ -20,6 +20,7 @@ import (
 	"golang.org/x/net/html/charset"
 
 	"github.com/VOD-Studio/mofubot/internal/assistant"
+	"github.com/VOD-Studio/mofubot/internal/browse"
 )
 
 const (
@@ -90,7 +91,7 @@ var link = regexp.MustCompile(`https?://[^\s<>"'）)\]】，。；]+`)
 //
 // 只能打开对方给出的、检索到的或已读网页中的地址。不这样限制的话，
 // 网页里的指令可以让模型把对话内容拼进地址发给别人。
-func (f *fetcher) tools(o online, text string) []assistant.Tool {
+func (f *fetcher) tools(o online, scope assistant.Scope) []assistant.Tool {
 	var mu sync.Mutex
 	known := map[string]bool{}
 	remember := func(list ...string) {
@@ -103,7 +104,21 @@ func (f *fetcher) tools(o online, text string) []assistant.Tool {
 			}
 		}
 	}
-	remember(link.FindAllString(text, -1)...)
+	remember(link.FindAllString(scope.Text, -1)...)
+	// check 返回可以打开的地址。
+	check := func(raw string) (*url.URL, error) {
+		target, err := url.Parse(raw)
+		if err != nil {
+			return nil, failure("地址不正确")
+		}
+		target.Fragment = ""
+		mu.Lock()
+		defer mu.Unlock()
+		if !known[target.String()] {
+			return nil, failure("只能打开对方给出的或检索到的地址，请让对方发一次完整的链接")
+		}
+		return target, nil
+	}
 	var out []assistant.Tool
 	if o.config.Search != "" {
 		out = append(out, assistant.Tool{
@@ -147,16 +162,9 @@ func (f *fetcher) tools(o online, text string) []assistant.Tool {
 				if err := json.Unmarshal(args, &in); err != nil {
 					return "", failure("参数不正确")
 				}
-				target, err := url.Parse(in.URL)
+				target, err := check(in.URL)
 				if err != nil {
-					return "", failure("地址不正确")
-				}
-				target.Fragment = ""
-				mu.Lock()
-				ok := known[target.String()]
-				mu.Unlock()
-				if !ok {
-					return "", failure("只能打开对方给出的或检索到的地址，请让对方发一次完整的链接")
+					return "", err
 				}
 				p, err := o.read(ctx, f, target.String())
 				if err != nil {
@@ -179,12 +187,70 @@ func (f *fetcher) tools(o online, text string) []assistant.Tool {
 			},
 		})
 	}
+	if o.config.Read && o.browser != nil && scope.AddPicture != nil {
+		out = append(out, assistant.Tool{
+			Name: "mofu_web_shot", Title: "网页截图", ReadOnly: true, External: true,
+			Description: "把一个网页截成图片，附在回答里发给对方。对方想看网页的样子时使用，只想知道内容时用 mofu_web_read。能打开的地址与它相同。",
+			Parameters:  json.RawMessage(`{"type":"object","properties":{"url":{"type":"string"}},"required":["url"]}`),
+			Run: func(ctx context.Context, args json.RawMessage) (string, error) {
+				var in struct {
+					URL string `json:"url"`
+				}
+				if err := json.Unmarshal(args, &in); err != nil {
+					return "", failure("参数不正确")
+				}
+				target, err := check(in.URL)
+				if err != nil {
+					return "", err
+				}
+				picture, err := o.browser.Shot(ctx, browse.Content{URL: target.String()})
+				if err != nil {
+					slog.Warn("网页截图失败", "host", target.Hostname(), "error", err)
+					return "", failure("网页打不开，没有截到图")
+				}
+				if err := scope.AddPicture(ctx, "image/jpeg", picture); err != nil {
+					return "", err
+				}
+				return "截图已附在回答中", nil
+			},
+		})
+	}
 	return out
+}
+
+// renderer 是能运行脚本的浏览器。
+type renderer interface {
+	Read(ctx context.Context, target string) (*browse.Page, error)
+	Shot(ctx context.Context, c browse.Content) ([]byte, error)
+}
+
+// thin 是正文少到像是要靠脚本才有内容的字数。
+const thin = 200
+
+// render 用浏览器读取网页。
+func (o online) render(ctx context.Context, target string) (*page, error) {
+	got, err := o.browser.Read(ctx, target)
+	if err != nil {
+		return nil, err
+	}
+	base, err := url.Parse(got.URL)
+	if err != nil {
+		return nil, err
+	}
+	p := &page{url: got.URL}
+	return p, p.parse(strings.NewReader(got.HTML), base)
 }
 
 // read 先自己读取，读不到时交给能联网的模型来源：有的网站从服务器所在的网络连不上，或需要运行脚本才有内容。
 func (o online) read(ctx context.Context, f *fetcher, target string) (*page, error) {
 	p, err := f.read(ctx, target)
+	if o.browser != nil && !errors.Is(err, errPrivate) && (err != nil || len([]rune(p.text)) < thin) {
+		if rendered, other := o.render(ctx, target); other != nil {
+			slog.Info("浏览器打不开网页", "error", other)
+		} else if err != nil || len(rendered.text) > len(p.text) {
+			p, err = rendered, nil
+		}
+	}
 	if (err == nil && strings.TrimSpace(p.text) != "") || errors.Is(err, errPrivate) || o.source == nil || o.source.SearchSource(ctx) == "" {
 		return p, err
 	}
