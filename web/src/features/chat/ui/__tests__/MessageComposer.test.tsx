@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { BotCommandsResponse, ChatMember, ChatMessage, ChatUser } from "../../model/types";
+import type { ChatMember, ChatMessage, ChatUser } from "../../model/types";
 import { MessageComposer } from "../MessageComposer";
 import { MessageEditComposer } from "../MessageEditComposer";
 
@@ -8,14 +8,12 @@ const sendMocks = vi.hoisted(() => ({
 	mutateAsync: vi.fn(),
 	edit: vi.fn(),
 	upload: vi.fn(),
-	refetch: vi.fn(),
 }));
 
 vi.mock("../../api/queries", () => ({
 	useSendChatMessage: () => ({ mutateAsync: sendMocks.mutateAsync, isPending: false }),
 	useChatMembers: () => ({ data: activeMembers }),
 	useChatMessages: () => ({ data: messagePages ? { pages: messagePages } : undefined }),
-	useBotCommands: () => ({ data: catalogData, refetch: sendMocks.refetch, ...commandQueryState }),
 	useEditChatMessage: () => ({ mutate: sendMocks.edit, isPending: false }),
 }));
 vi.mock("../../hooks/useChatTyping", () => ({
@@ -180,32 +178,8 @@ const extraMembers: ChatMember[] = [
 	},
 ];
 let activeMembers = members;
-let catalogData: BotCommandsResponse = { bots: [] };
-const commandQueryState = { isPending: false, isError: false };
 /** 会话面板已缓存的消息页，按分页首屏最新排列；缺省表示还没加载到消息。 */
 let messagePages: { data: ChatMessage[] }[] | undefined;
-const bot1 = {
-	id: "00000000-0000-0000-0000-000000000010",
-	username: "saber",
-	display_name: "Saber",
-	avatar_url: "",
-	is_bot: true,
-};
-const bot2 = {
-	id: "00000000-0000-0000-0000-000000000011",
-	username: "helper",
-	display_name: "Helper",
-	avatar_url: "",
-	is_bot: true,
-};
-const taskCommand = {
-	id: "task.list",
-	path: ["task", "list"],
-	description: "查看任务列表",
-	arguments: [],
-	scope: "conversation" as const,
-};
-
 function textMessage(content?: string): ChatMessage {
 	return {
 		id: "m_ref",
@@ -249,257 +223,11 @@ afterEach(() => {
 	sendMocks.mutateAsync.mockReset();
 	sendMocks.edit.mockReset();
 	sendMocks.upload.mockReset();
-	sendMocks.refetch.mockReset();
 	activeMembers = members;
-	catalogData = { bots: [] };
-	commandQueryState.isPending = false;
-	commandQueryState.isError = false;
 	messagePages = undefined;
 });
 
 describe("MessageComposer", () => {
-	it("私聊斜杠菜单只补全，下一次 Enter 才发送", async () => {
-		catalogData = {
-			bots: [
-				{
-					bot_user_id: bot1.id,
-					username: bot1.username,
-					name: bot1.display_name,
-					description: "",
-					revision: "v1",
-					commands: [taskCommand],
-				},
-			],
-		};
-		render(
-			<MessageComposer
-				conversationID="c_1"
-				currentUserID={selfID}
-				onCancelReply={() => {}}
-				replyTarget={null}
-			/>,
-		);
-		const box = screen.getByRole("textbox");
-		typeInto(box, "/ta");
-		expect(screen.getByRole("option", { name: /task list/ })).toBeTruthy();
-		fireEvent.keyDown(box, { key: "Enter", isComposing: true });
-		fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
-		expect(screen.getByRole("option", { name: /task list/ })).toBeTruthy();
-		expect(sendMocks.mutateAsync).not.toHaveBeenCalled();
-		fireEvent.keyDown(box, { key: "Tab" });
-		expect(sendMocks.mutateAsync).not.toHaveBeenCalled();
-		expect(box.textContent).toContain("/task list");
-		fireEvent.keyDown(box, { key: "Enter" });
-		await vi.waitFor(() => expect(sendMocks.mutateAsync).toHaveBeenCalledOnce());
-		expect(sendMocks.mutateAsync.mock.calls[0][0].input.content).toBe("/task list");
-	});
-
-	it("没有可用 Bot 目录时斜杠仍是普通草稿", async () => {
-		render(
-			<MessageComposer
-				conversationID="c_1"
-				conversationKind="room"
-				currentUserID={selfID}
-				onCancelReply={() => {}}
-				replyTarget={null}
-			/>,
-		);
-		const box = screen.getByRole("textbox");
-		typeInto(box, "/task list");
-		expect(screen.queryByRole("listbox", { name: "Bot 命令" })).toBeNull();
-		fireEvent.keyDown(box, { key: "Enter" });
-		await vi.waitFor(() => expect(sendMocks.mutateAsync).toHaveBeenCalledOnce());
-		expect(sendMocks.mutateAsync.mock.calls[0][0].input.content).toBe("/task list");
-	});
-
-	it("手输命令只自动寻址唯一启用的 Bot", async () => {
-		activeMembers = [
-			...members,
-			{
-				user: bot1,
-				role: "member",
-				joined_at: "",
-				is_muted: false,
-				online: false,
-				can_speak: true,
-			},
-			{
-				user: bot2,
-				role: "member",
-				joined_at: "",
-				is_muted: false,
-				online: false,
-				can_speak: true,
-			},
-		];
-		catalogData = {
-			bots: [
-				{
-					bot_user_id: bot1.id,
-					username: bot1.username,
-					name: "Saber",
-					description: "",
-					revision: "",
-					commands: [],
-				},
-			],
-		};
-		render(
-			<MessageComposer
-				conversationID="c_1"
-				conversationKind="room"
-				currentUserID={selfID}
-				onCancelReply={() => {}}
-				replyTarget={null}
-			/>,
-		);
-		const box = screen.getByRole("textbox");
-		typeInto(box, "/task list");
-		fireEvent.keyDown(box, { key: "Enter" });
-		await vi.waitFor(() => expect(sendMocks.mutateAsync).toHaveBeenCalledOnce());
-		expect(sendMocks.mutateAsync.mock.calls[0][0].input.content).toBe(
-			`@(saber:${bot1.id}) /task list`,
-		);
-	});
-
-	it("群聊补全用真实 bot ID 寻址，参数提示不进入草稿", async () => {
-		activeMembers = [
-			...members,
-			{
-				user: bot1,
-				role: "member",
-				joined_at: "",
-				is_muted: false,
-				online: false,
-				can_speak: true,
-			},
-			{
-				user: bot2,
-				role: "member",
-				joined_at: "",
-				is_muted: false,
-				online: false,
-				can_speak: true,
-			},
-		];
-		catalogData = {
-			bots: [
-				{
-					bot_user_id: bot1.id,
-					username: bot1.username,
-					name: bot1.display_name,
-					description: "",
-					revision: "v1",
-					commands: [
-						{
-							...taskCommand,
-							id: "task.status",
-							path: ["task", "status"],
-							arguments: [{ name: "id", type: "integer", required: true }],
-						},
-					],
-				},
-				{
-					bot_user_id: bot2.id,
-					username: bot2.username,
-					name: bot2.display_name,
-					description: "",
-					revision: "v1",
-					commands: [taskCommand],
-				},
-			],
-		};
-		render(
-			<MessageComposer
-				conversationID="c_1"
-				conversationKind="room"
-				currentUserID={selfID}
-				onCancelReply={() => {}}
-				replyTarget={null}
-			/>,
-		);
-		const box = screen.getByRole("textbox");
-		typeInto(box, "/task");
-		expect(screen.getByRole("option", { name: /Saber \/task status <id>/ })).toBeTruthy();
-		fireEvent.keyDown(box, { key: "ArrowDown" });
-		fireEvent.keyDown(box, { key: "Enter" });
-		expect(sendMocks.mutateAsync).not.toHaveBeenCalled();
-		expect(box.querySelector("[data-mention]")?.getAttribute("data-mention")).toBe(bot2.id);
-		fireEvent.keyDown(box, { key: "Enter" });
-		await vi.waitFor(() => expect(sendMocks.mutateAsync).toHaveBeenCalledOnce());
-		expect(sendMocks.mutateAsync.mock.calls[0][0].input.content).toBe(
-			`@(helper:${bot2.id}) /task list`,
-		);
-	});
-
-	it("多 bot 手输命令先选择目标；Esc 只关闭命令菜单", async () => {
-		activeMembers = [
-			...members,
-			{
-				user: bot1,
-				role: "member",
-				joined_at: "",
-				is_muted: false,
-				online: false,
-				can_speak: true,
-			},
-			{
-				user: bot2,
-				role: "member",
-				joined_at: "",
-				is_muted: false,
-				online: false,
-				can_speak: true,
-			},
-		];
-		catalogData = {
-			bots: [
-				{
-					bot_user_id: bot1.id,
-					username: bot1.username,
-					name: bot1.display_name,
-					description: "",
-					revision: "v1",
-					commands: [taskCommand],
-				},
-				{
-					bot_user_id: bot2.id,
-					username: bot2.username,
-					name: bot2.display_name,
-					description: "",
-					revision: "",
-					commands: [],
-				},
-			],
-		};
-		const cancelReply = vi.fn();
-		render(
-			<MessageComposer
-				conversationID="c_1"
-				conversationKind="room"
-				currentUserID={selfID}
-				onCancelReply={cancelReply}
-				replyTarget={textMessage("原消息")}
-			/>,
-		);
-		const box = screen.getByRole("textbox");
-		typeInto(box, "/");
-		fireEvent.keyDown(box, { key: "Escape" });
-		expect(screen.queryByRole("option")).toBeNull();
-		expect(cancelReply).not.toHaveBeenCalled();
-		typeInto(box, "/task list 9");
-		fireEvent.keyDown(box, { key: "Enter" });
-		expect(sendMocks.mutateAsync).not.toHaveBeenCalled();
-		expect(screen.getByRole("listbox", { name: "选择命令目标" })).toBeTruthy();
-		fireEvent.keyDown(box, { key: "ArrowDown" });
-		fireEvent.keyDown(box, { key: "Enter" });
-		expect(box.querySelector("[data-mention]")?.getAttribute("data-mention")).toBe(bot2.id);
-		fireEvent.keyDown(box, { key: "Enter" });
-		await vi.waitFor(() => expect(sendMocks.mutateAsync).toHaveBeenCalledOnce());
-		expect(sendMocks.mutateAsync.mock.calls[0][0].input.content).toBe(
-			`@(helper:${bot2.id}) /task list 9`,
-		);
-	});
 	it("剥离表情占位符，不泄漏裸 token 文本", () => {
 		render(
 			<MessageComposer
@@ -630,81 +358,6 @@ describe("MessageComposer 输入操作", () => {
 		fireEvent.keyDown(screen.getByRole("button", { name: "添加内容" }), { key: "ArrowDown" });
 		fireEvent.click(screen.getByRole("menuitem", { name: "添加图片" }));
 		expect(openFilePicker).toHaveBeenCalledOnce();
-	});
-
-	it("角色按钮不覆盖草稿，选择真实命令后将草稿保留为参数", async () => {
-		catalogData = {
-			bots: [
-				{
-					bot_user_id: bot1.id,
-					username: bot1.username,
-					name: bot1.display_name,
-					description: "",
-					revision: "v1",
-					commands: [taskCommand],
-				},
-			],
-		};
-		render(
-			<MessageComposer
-				conversationID="c_1"
-				currentUserID={selfID}
-				onCancelReply={() => {}}
-				replyTarget={null}
-			/>,
-		);
-		const editor = screen.getByRole("textbox");
-		typeInto(editor, "下雨天");
-		await selectInputAction("召唤角色");
-		expect(editor.textContent).toBe("下雨天");
-		expect(sendMocks.refetch).toHaveBeenCalled();
-		fireEvent.click(screen.getByRole("option", { name: /task list/ }));
-		expect(editor.textContent).toBe("/task list\u00a0下雨天");
-		expect(sendMocks.mutateAsync).not.toHaveBeenCalled();
-		fireEvent.keyDown(editor, { key: "Enter" });
-		expect(sendMocks.mutateAsync.mock.calls[0][0].input.content).toBe("/task list 下雨天");
-	});
-
-	it("无命令也显示真实空态，Escape 只关闭菜单且保留回复和草稿", async () => {
-		const cancelReply = vi.fn();
-		render(
-			<MessageComposer
-				conversationID="c_1"
-				currentUserID={selfID}
-				onCancelReply={cancelReply}
-				replyTarget={textMessage("原消息")}
-			/>,
-		);
-		const editor = screen.getByRole("textbox");
-		typeInto(editor, "我的草稿");
-		await selectInputAction("召唤角色");
-		expect(screen.getByRole("status").textContent).toBe("本会话暂无可用的角色命令");
-		expect(screen.queryByRole("option")).toBeNull();
-		expect(editor.getAttribute("aria-activedescendant")).toBeNull();
-		fireEvent.keyDown(editor, { key: "Escape" });
-		expect(screen.queryByRole("status")).toBeNull();
-		expect(editor.textContent).toBe("我的草稿");
-		expect(cancelReply).not.toHaveBeenCalled();
-	});
-
-	it("命令目录区分加载和失败，失败入口会重新查询", async () => {
-		commandQueryState.isPending = true;
-		const props = {
-			conversationID: "c_1",
-			currentUserID: selfID,
-			onCancelReply: vi.fn(),
-			replyTarget: null,
-		};
-		const { rerender } = render(<MessageComposer {...props} />);
-		await selectInputAction("召唤角色");
-		expect(screen.getByRole("status").textContent).toBe("正在加载角色命令…");
-		commandQueryState.isPending = false;
-		commandQueryState.isError = true;
-		rerender(<MessageComposer {...props} />);
-		expect(screen.getByRole("alert").textContent).toContain("角色命令加载失败");
-		const requests = sendMocks.refetch.mock.calls.length;
-		fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
-		expect(sendMocks.refetch).toHaveBeenCalledTimes(requests + 1);
 	});
 
 	it("提及按钮打开真实候选，选择后提交成员占位符并保留原草稿", async () => {
@@ -983,36 +636,7 @@ it("图片上传未完成也可发送并移交原始文件", async () => {
 	expect(screen.getByRole("textbox").textContent).toBe("");
 });
 
-it("角色命令草稿中的提及按钮优先打开成员候选", async () => {
-	render(
-		<MessageComposer
-			conversationID="c_1"
-			currentUserID={selfID}
-			onCancelReply={() => {}}
-			replyTarget={null}
-		/>,
-	);
-	const editor = screen.getByRole("textbox");
-	typeInto(editor, "/task");
-	expect(screen.getByRole("status").textContent).toBe("没有匹配的角色命令");
-	await selectInputAction("提及成员");
-	expect(screen.getByRole("option", { name: /Bob/ })).toBeTruthy();
-	expect(screen.queryByText("没有匹配的角色命令")).toBeNull();
-});
-
-it("提及与命令候选都在输入壳外呈现，并保留正文、焦点和原光标", () => {
-	catalogData = {
-		bots: [
-			{
-				bot_user_id: bot1.id,
-				username: bot1.username,
-				name: bot1.display_name,
-				description: "",
-				revision: "v1",
-				commands: [taskCommand],
-			},
-		],
-	};
+it("提及候选在输入壳外呈现，并保留正文、焦点和原光标", () => {
 	render(
 		<MessageComposer
 			conversationID="c_1"
@@ -1024,20 +648,14 @@ it("提及与命令候选都在输入壳外呈现，并保留正文、焦点和�
 	const editor = screen.getByRole("textbox");
 	const shell = editor.closest('[data-slot="rich-text-input"]');
 	expect(shell).not.toBeNull();
-	for (const text of ["/ta", "@bo"]) {
-		typeInto(editor, text);
-		const list = screen.getByRole("listbox");
-		expect(shell?.contains(list)).toBe(false);
-		expect(editor.textContent).toBe(text);
-		expect(document.activeElement).toBe(editor);
-		expect(window.getSelection()?.anchorNode).toBe(editor.firstChild);
-		expect(window.getSelection()?.anchorOffset).toBe(text.length);
-		if (text.startsWith("/")) {
-			expect(screen.getByRole("option").getAttribute("aria-current")).toBe("true");
-			expect(screen.getByText("Saber · 查看任务列表")).toBeTruthy();
-		}
-		fireEvent.keyDown(editor, { key: "Escape" });
-	}
+	typeInto(editor, "@bo");
+	const list = screen.getByRole("listbox");
+	expect(shell?.contains(list)).toBe(false);
+	expect(editor.textContent).toBe("@bo");
+	expect(document.activeElement).toBe(editor);
+	expect(window.getSelection()?.anchorNode).toBe(editor.firstChild);
+	expect(window.getSelection()?.anchorOffset).toBe(3);
+	fireEvent.keyDown(editor, { key: "Escape" });
 	expect(sendMocks.mutateAsync).not.toHaveBeenCalled();
 });
 
