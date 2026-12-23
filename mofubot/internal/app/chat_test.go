@@ -119,6 +119,27 @@ func TestChatReplies(t *testing.T) {
 	}
 }
 
+func TestChatUsesSiteEmojis(t *testing.T) {
+	r := newChatRoom(t)
+	r.site.Hello.Emojis = []string{"[doge]", "[笑哭]"}
+	r.model.script(reply{text: "好耶[doge][大笑]"})
+	r.say("小明", "@Mofu 周末去爬山", mention)
+	if m := r.next(); m.Text != "好耶[doge]" {
+		t.Errorf("应去掉网站没有的表情：%q", m.Text)
+	}
+	if seen := r.model.lastMessages(); !strings.Contains(seen, "[doge] [笑哭]") {
+		t.Error("没有告诉模型可用的表情")
+	}
+
+	hello := r.site.Hello
+	for _, bad := range []string{"", "[two words]", strings.Repeat("长", 40)} {
+		hello.Emojis = []string{bad}
+		if _, err := r.app.Sites.Hello(t.Context(), r.siteID, hello); err == nil {
+			t.Errorf("%q 不应通过", bad)
+		}
+	}
+}
+
 func TestChatProposesActionsForTheAsker(t *testing.T) {
 	asked := make(chan protocol.Call, 10)
 	r := newChatRoom(t, func(s *shop.Shop) {

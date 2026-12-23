@@ -499,7 +499,7 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 	if level == called && current.Hello.ChatActions && !room.Comments {
 		asker = &protocol.ChatAsker{RoomID: roomID, MessageID: messages[target-1].ID}
 	}
-	said, err := s.Assistant.Speak(ctx, assistant.Speech{Site: current, RoomID: roomID, Rules: rules(*room, config.Widget.Enabled, current.Hello.ChatActions), Situation: situation + s.recall(ctx, current.ID, *room, config, messages, target) + s.learned(ctx, current.ID, *room, config.Chat, messages), Text: messages[target-1].Text,
+	said, err := s.Assistant.Speak(ctx, assistant.Speech{Site: current, RoomID: roomID, Rules: rules(*room, config.Widget.Enabled, current.Hello.ChatActions) + emojiRules(current.Hello.Emojis), Situation: situation + s.recall(ctx, current.ID, *room, config, messages, target) + s.learned(ctx, current.ID, *room, config.Chat, messages), Text: messages[target-1].Text,
 		Note: func(p persona.Persona) string {
 			if room.Direct {
 				return p.Private
@@ -511,6 +511,7 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 	if err != nil {
 		return false, true, err
 	}
+	said.Text = dropUnknownEmojis(said.Text, current.Hello.Emojis)
 	return s.deliver(ctx, current.ID, *room, config.Chat, t, said, level, target, time.Since(started))
 }
 

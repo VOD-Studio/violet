@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/VOD-Studio/mofubot/internal/store"
 	"github.com/VOD-Studio/mofubot/protocol"
@@ -229,6 +230,11 @@ func (s *Service) Hello(ctx context.Context, siteID string, h protocol.Hello) (*
 		if c.Type == "" || strings.TrimSpace(c.Description) == "" || slices.ContainsFunc(h.Cards[:i], func(v protocol.CardKind) bool { return v.Type == c.Type }) {
 			return nil, fmt.Errorf("%w: 卡片种类需要不重复的 type 和 description", ErrInvalid)
 		}
+	}
+	if len(h.Emojis) > protocol.MaxEmojis || slices.ContainsFunc(h.Emojis, func(v string) bool {
+		return v == "" || len(v) > protocol.MaxEmojiBytes || strings.ContainsFunc(v, unicode.IsSpace)
+	}) {
+		return nil, fmt.Errorf("%w: emojis 最多 %d 个，每个 1-%d 字节且不含空白", ErrInvalid, protocol.MaxEmojis, protocol.MaxEmojiBytes)
 	}
 	data, err := json.Marshal(h)
 	if err != nil {

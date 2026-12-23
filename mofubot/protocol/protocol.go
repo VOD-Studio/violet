@@ -47,7 +47,16 @@ type Hello struct {
 	Voice bool `json:"voice,omitempty"`
 	// ChatActions 表示聊天室里的人可以让 MofuBot 代办事情，由网站在聊天室里请本人确认。
 	ChatActions bool `json:"chat_actions,omitempty"`
+	// Emojis 是能直接写进聊天文字、由网站显示成图片的表情，例如 [doge]。常用的排在前面。
+	// 只登记所有人都能使用的，不要包含用户私有的表情。
+	Emojis []string `json:"emojis,omitempty"`
 }
+
+// 表情登记的上限。
+const (
+	MaxEmojis     = 1000
+	MaxEmojiBytes = 100
+)
 
 // CardKind 是一类可以用卡片分享的内容。
 type CardKind struct {

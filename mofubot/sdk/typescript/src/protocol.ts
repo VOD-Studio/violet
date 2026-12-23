@@ -17,6 +17,8 @@ export interface SiteInfo {
 	voice?: boolean;
 	/** 聊天室里的人能不能让 MofuBot 代办事情，设置 `onAsk` 后自动为真 */
 	chat_actions?: boolean;
+	/** 能直接写进聊天文字的公开表情，例如 `[doge]`，常用的排在前面 */
+	emojis?: string[];
 }
 
 /** 对所有人公开的一份内容。只有部分用户可见的内容应登记为查询功能，不要推送。 */
