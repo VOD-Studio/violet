@@ -173,6 +173,29 @@ describe("写批注", () => {
 		expect(block().textContent).toBe(paragraph);
 	});
 
+	it("工具条刚出现就按快捷键也能打开批注卡", async () => {
+		renderHarness();
+		const appeared = new Promise<void>((resolve) => {
+			const observer = new MutationObserver(() => {
+				if (!screen.queryByRole("toolbar", { name: "批注工具" })) return;
+				observer.disconnect();
+				document.dispatchEvent(
+					new KeyboardEvent("keydown", {
+						key: "M",
+						metaKey: true,
+						shiftKey: true,
+						bubbles: true,
+					}),
+				);
+				resolve();
+			});
+			observer.observe(document.body, { childList: true, subtree: true });
+		});
+		select();
+		await appeared;
+		expect(await screen.findByRole("dialog", { name: "新批注" })).toBeTruthy();
+	});
+
 	it("Ctrl+Shift+M 同样可用；没有选区时不拦截按键", async () => {
 		renderHarness();
 		const idle = new KeyboardEvent("keydown", {
