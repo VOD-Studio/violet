@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"cmp"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -153,6 +154,10 @@ func (s *Server) widgetRoutes() {
 			fail(w, r, err)
 			return
 		}
+		pictures := 0
+		if s.Assistant.CanSee(r.Context()) {
+			pictures = assistant.MaxImages
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"ready":          v.settings.Widget.Enabled && s.Assistant.Models.Ready(r.Context(), models.TaskChat),
 			"guests_allowed": v.settings.GuestsAllowed,
@@ -160,6 +165,7 @@ func (s *Server) widgetRoutes() {
 			"persona":        personaView(p),
 			"site":           cmp.Or(v.site.Hello.Name, v.site.Name),
 			"max_length":     assistant.MaxMessageRunes,
+			"pictures":       pictures,
 		})
 	})
 	handle("GET /conversations", func(w http.ResponseWriter, r *http.Request, v *visitor) {
@@ -297,13 +303,11 @@ func (s *Server) widgetRoutes() {
 	})
 	handle("POST /messages", func(w http.ResponseWriter, r *http.Request, v *visitor) {
 		var in struct {
-			ConversationID string `json:"conversation_id"`
-			Text           string `json:"text"`
-			PageURL        string `json:"page_url"`
-			PageTitle      string `json:"page_title"`
-		}
-		if !decode(w, r, 128<<10, &in) {
-			return
+			ConversationID string   `json:"conversation_id"`
+			Text           string   `json:"text"`
+			Images         []string `json:"images"`
+			PageURL        string   `json:"page_url"`
+			PageTitle      string   `json:"page_title"`
 		}
 		if !v.settings.Widget.Enabled {
 			fail(w, r, errForbidden)
@@ -313,13 +317,20 @@ func (s *Server) widgetRoutes() {
 			writeError(w, http.StatusForbidden, "login_required", "登录后才能对话")
 			return
 		}
+		limit := int64(128 << 10)
+		if v.identity != nil {
+			limit += assistant.MaxImages * int64(base64.StdEncoding.EncodedLen(assistant.MaxImageSize)+64)
+		}
+		if !decode(w, r, limit, &in) {
+			return
+		}
 		if err := s.takeQuota(r, v); err != nil {
 			fail(w, r, err)
 			return
 		}
 		turn, err := s.Assistant.Start(r.Context(), assistant.Request{
 			Site: v.site, Owner: v.owner, Identity: v.identity, Token: v.token,
-			ConversationID: in.ConversationID, Text: in.Text, PageURL: in.PageURL, PageTitle: in.PageTitle,
+			ConversationID: in.ConversationID, Text: in.Text, Images: in.Images, PageURL: in.PageURL, PageTitle: in.PageTitle,
 		})
 		if err != nil {
 			fail(w, r, err)

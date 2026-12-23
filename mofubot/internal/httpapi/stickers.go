@@ -9,27 +9,27 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/sticker"
 )
 
-func writeImage(w http.ResponseWriter, r *http.Request, data []byte, mime string, err error) {
+func writeImage(w http.ResponseWriter, r *http.Request, data []byte, mime, cache string, err error) {
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
 	w.Header().Set("Content-Type", mime)
-	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Header().Set("Cache-Control", cache+", max-age=31536000, immutable")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
 	_, _ = w.Write(data)
 }
 
 func (s *Server) stickerRoutes() {
-	// 编号随机且内容不变，图片可以公开并长期缓存。
+	// 编号随机且内容不变，可以长期缓存。对话里的图片只让浏览器自己缓存，删除后不会留在代理上。
 	s.mux.HandleFunc("GET /v1/stickers/{id}", func(w http.ResponseWriter, r *http.Request) {
 		data, mime, err := s.Stickers.Image(r.Context(), r.PathValue("id"))
-		writeImage(w, r, data, mime, err)
+		writeImage(w, r, data, mime, "public", err)
 	})
 	s.mux.HandleFunc("GET /v1/pictures/{id}", func(w http.ResponseWriter, r *http.Request) {
 		data, mime, err := s.Assistant.Picture(r.Context(), r.PathValue("id"))
-		writeImage(w, r, data, mime, err)
+		writeImage(w, r, data, mime, "private", err)
 	})
 	s.admin("GET /v1/admin/stickers", func(w http.ResponseWriter, r *http.Request) {
 		list, err := s.Stickers.List(r.Context())

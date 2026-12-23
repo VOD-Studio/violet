@@ -2,6 +2,7 @@
 package assistant
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -108,8 +109,10 @@ type Request struct {
 	Token          string
 	ConversationID string
 	Text           string
-	PageURL        string
-	PageTitle      string
+	// Images 是随消息发来的图片，使用 data URL，只接受登录用户的。
+	Images    []string
+	PageURL   string
+	PageTitle string
 }
 
 // Active 返回对话正在进行的一轮，没有时为 nil。
@@ -132,11 +135,21 @@ func (a *Assistant) Wait(ctx context.Context) {
 // Start 保存用户消息并在后台开始回答。
 func (a *Assistant) Start(ctx context.Context, req Request) (*Turn, error) {
 	req.Text = strings.TrimSpace(req.Text)
-	if req.Text == "" || utf8.RuneCountInString(req.Text) > MaxMessageRunes {
+	if (req.Text == "" && len(req.Images) == 0) || utf8.RuneCountInString(req.Text) > MaxMessageRunes {
 		return nil, fmt.Errorf("%w: 消息必须为 1-%d 字", ErrInvalid, MaxMessageRunes)
+	}
+	sent, err := parsePictures(req.Images)
+	if err != nil {
+		return nil, err
+	}
+	if len(sent) > 0 && req.Identity == nil {
+		return nil, fmt.Errorf("%w: 登录后才能发图片", ErrInvalid)
 	}
 	if !a.Models.Ready(ctx, models.TaskChat) {
 		return nil, models.ErrNotConfigured
+	}
+	if len(sent) > 0 && !a.CanSee(ctx) {
+		return nil, fmt.Errorf("%w: 现在的模型看不了图片", ErrInvalid)
 	}
 	config, err := a.Settings.Get(ctx, req.Site.ID)
 	if err != nil {
@@ -150,7 +163,7 @@ func (a *Assistant) Start(ctx context.Context, req Request) (*Turn, error) {
 	if req.ConversationID != "" {
 		c, err = a.Conversation(ctx, req.Site.ID, req.Owner, req.ConversationID)
 	} else {
-		c, err = a.createConversation(ctx, req.Site.ID, req.Owner, req.Text)
+		c, err = a.createConversation(ctx, req.Site.ID, req.Owner, cmp.Or(req.Text, "图片"))
 	}
 	if err != nil {
 		return nil, err
@@ -178,14 +191,25 @@ func (a *Assistant) Start(ctx context.Context, req Request) (*Turn, error) {
 	}
 
 	past, err := a.recent(ctx, c)
+	var extra Extra
+	var images []string
+	for _, p := range sent {
+		if err != nil {
+			break
+		}
+		var path string
+		path, err = a.savePicture(ctx, c.ID, p.mime, p.data)
+		extra.Pictures, images = append(extra.Pictures, path), append(images, dataURL(p.mime, p.data))
+	}
+	var asked int64
 	if err == nil {
-		_, err = a.saveMessage(ctx, c.ID, "user", req.Text, Extra{})
+		asked, err = a.saveMessage(ctx, c.ID, "user", req.Text, extra)
 	}
 	if err != nil {
 		release()
 		return nil, err
 	}
-	r := &run{Assistant: a, turn: turn, req: req, conversation: c, settings: config, persona: p}
+	r := &run{Assistant: a, turn: turn, req: req, conversation: c, settings: config, persona: p, asked: asked, images: images}
 	r.scope = Scope{SiteID: req.Site.ID, ConversationID: c.ID, Owner: req.Owner, Identity: req.Identity, Persona: p, Text: req.Text,
 		SetSticker: r.setSticker, AddPicture: r.addPicture}
 	turn.emit(Event{Type: EventStart, ConversationID: c.ID})
@@ -242,6 +266,10 @@ type run struct {
 	persona      persona.Persona
 	scope        Scope
 	page         *protocol.Document
+	// asked 是对方这条消息的编号，images 是随它发来的图片，seenText 是图片的描述。
+	asked    int64
+	images   []string
+	seenText string
 
 	mu    sync.Mutex
 	extra Extra
@@ -316,6 +344,7 @@ func (r *run) execute(ctx context.Context, past []StoredMessage) {
 		r.wg.Go(func() {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Minute)
 			defer cancel()
+			r.describe(ctx)
 			if err := r.summarize(ctx, r.conversation); err != nil {
 				slog.Warn("概括对话失败", "conversation", r.conversation.ID, "error", err)
 			}
@@ -388,7 +417,12 @@ func (r *run) reply(ctx context.Context, past []StoredMessage) (string, error) {
 	if r.conversation.summary != "" {
 		notes = append(notes, "这段对话更早的内容概括："+r.conversation.summary)
 	}
-	messages := append(history(past), llm.UserText(r.contextBlock(r.persona.State(), notes)+r.req.Text))
+	images, note := r.look(ctx, past)
+	if note != "" {
+		notes = append(notes, note)
+	}
+	asking := llm.Message{Role: llm.RoleUser, Parts: append(pictures(images), llm.Part{Text: r.contextBlock(r.persona.State(), notes) + r.req.Text})}
+	messages := append(history(past), asking)
 	messages = mergeUsers(messages)
 	return r.converse(ctx, systemPrompt(r.persona, r.req.Site.Hello, overview, r.hidden, r.settings.Prompt(settings.PromptWindow, WindowRules)), messages, toolbox)
 }

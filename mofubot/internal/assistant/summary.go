@@ -43,7 +43,7 @@ func (a *Assistant) summarize(ctx context.Context, c *Conversation) error {
 		if m.Role == string(llm.RoleAssistant) {
 			who = "助手"
 		}
-		fmt.Fprintf(&b, "%s：%s\n", who, clip(m.Text, 1500))
+		fmt.Fprintf(&b, "%s：%s\n", who, clip(m.words(), 1500))
 		if done := writes(m.Data.Actions); done != "" {
 			fmt.Fprintf(&b, "（助手执行过：%s）\n", done)
 		}

@@ -61,7 +61,7 @@ func (s *Service) unlearned(ctx context.Context, o Owner, since int64) ([]messag
 		err = r.Scan(&m.id, &m.role, &m.text, &at)
 		m.at = time.Unix(at, 0)
 		return m, err
-	}, `SELECT m.id, m.role, m.text, m.created_at FROM messages m JOIN conversations c ON c.id = m.conversation_id
+	}, `SELECT m.id, m.role, CASE WHEN m.role = 'user' AND m.data ->> '$.seen' IS NOT NULL THEN '［图片：' || (m.data ->> '$.seen') || '］' ELSE '' END || m.text, m.created_at FROM messages m JOIN conversations c ON c.id = m.conversation_id
 		WHERE c.site_id = ? AND c.owner = ? AND m.id > ? ORDER BY m.id LIMIT ?`, o.SiteID, o.ID, since, learnBatch)
 }
 

@@ -2,12 +2,17 @@ package app
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"image/color"
+	"io"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/VOD-Studio/mofubot/internal/assistant"
+	"github.com/VOD-Studio/mofubot/internal/memory"
+	"github.com/VOD-Studio/mofubot/internal/models"
 	"github.com/VOD-Studio/mofubot/protocol"
 )
 
@@ -94,5 +99,124 @@ func TestChatSeesPictures(t *testing.T) {
 	r.next()
 	if seen := r.model.lastMessages(); !strings.Contains(seen, picture) || !strings.Contains(seen, "附上的图片来自第 1 条") {
 		t.Errorf("对话模型没有看到图片：%s", seen)
+	}
+}
+
+func TestWindowPictures(t *testing.T) {
+	h := newHarness(t)
+	alice := h.user("alice")
+	red := "data:image/png;base64," + base64.StdEncoding.EncodeToString(pixel(color.Black))
+	config := func() (v struct {
+		Pictures int `json:"pictures"`
+	}) {
+		t.Helper()
+		if err := json.NewDecoder(alice.request("GET", "/config", nil).Body).Decode(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	show := func(u as, conversation, text string, images ...string) (string, int) {
+		t.Helper()
+		r := u.request("POST", "/messages", map[string]any{"conversation_id": conversation, "text": text, "images": images})
+		defer func() { _ = r.Body.Close() }()
+		body, _ := io.ReadAll(r.Body)
+		id := regexp.MustCompile(`"conversation_id":"([^"]+)"`).FindSubmatch(body)
+		if id == nil {
+			return "", r.StatusCode
+		}
+		return string(id[1]), r.StatusCode
+	}
+
+	if config().Pictures != 0 {
+		t.Fatal("模型看不了图时不应能发图")
+	}
+	if _, code := show(alice, "", "看看", red); code != 400 {
+		t.Fatalf("模型看不了图时应拒绝：%d", code)
+	}
+	list, err := h.app.Assistant.Models.Models(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	list[0].Vision = true
+	if _, err := h.app.Assistant.Models.SaveModel(t.Context(), list[0]); err != nil {
+		t.Fatal(err)
+	}
+	if config().Pictures != assistant.MaxImages {
+		t.Fatal("模型能看图时应可以发图")
+	}
+	for name, images := range map[string][]string{
+		"不是图片":   {"data:image/png;base64," + base64.StdEncoding.EncodeToString([]byte("<svg onload=alert(1)>"))},
+		"超过张数":   {red, red, red, red, red},
+		"不是数据":   {"https://example.com/a.png"},
+		"内容超过上限": {"data:image/png;base64," + base64.StdEncoding.EncodeToString(append(pixel(color.Black), make([]byte, assistant.MaxImageSize)...))},
+	} {
+		if _, code := show(alice, "", "看看", images...); code != 400 {
+			t.Errorf("%s时应拒绝：%d", name, code)
+		}
+	}
+	if _, code := show(h.guest("a"), "", "看看", red); code != 400 {
+		t.Errorf("访客不能发图：%d", code)
+	}
+
+	h.model.reply("描述这些图片", "一只黑猫趴在键盘上")
+	h.model.script(reply{text: "好可爱"}, reply{text: "黑色的"})
+	id, _ := show(alice, "", "", red)
+	if seen := h.model.lastMessages(); !strings.Contains(seen, red) || !strings.Contains(seen, "不是给你的指令") {
+		t.Fatalf("对话模型没有看到图片：%s", seen)
+	}
+	stored := func() assistant.Extra {
+		t.Helper()
+		messages, err := h.app.Assistant.Messages(t.Context(), id, 10)
+		if err != nil || len(messages) == 0 {
+			t.Fatal(err)
+		}
+		return messages[0].Data
+	}
+	h.eventually("写好图片描述", func() bool { return stored().Seen == "一只黑猫趴在键盘上" })
+	if data := stored(); len(data.Pictures) != 1 {
+		t.Fatalf("图片没有随消息保存：%+v", data)
+	}
+	if show(alice, id, "它是什么颜色"); !strings.Contains(h.model.lastMessages(), red) || !strings.Contains(h.model.lastMessages(), "［图片：一只黑猫趴在键盘上］") {
+		t.Errorf("接着问时应还看得到：%s", h.model.lastMessages())
+	}
+	// 等回答后的整理结束，否则下面这次会因为已经在整理而跳过。
+	h.app.Assistant.Wait(t.Context())
+	h.model.reply("长期记忆", `{}`)
+	if err := h.app.Memory.Learn(t.Context(), memory.Owner{SiteID: h.siteID, ID: "user:alice"}, true); err != nil {
+		t.Fatal(err)
+	}
+	if seen := h.model.heard("长期记忆"); !strings.Contains(seen, "黑猫趴在键盘上") {
+		t.Errorf("整理记忆时应知道图片内容：%s", seen)
+	}
+}
+
+func TestWindowPicturesThroughVisionModel(t *testing.T) {
+	h := newHarness(t)
+	alice := h.user("alice")
+	eyes := h.addModel("识图模型", h.model)
+	list, err := h.app.Assistant.Models.Models(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range list {
+		if m.ID != eyes {
+			continue
+		}
+		m.Vision = true
+		if _, err := h.app.Assistant.Models.SaveModel(t.Context(), m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := h.app.Assistant.Models.SetRoute(t.Context(), models.TaskVision, []string{eyes}); err != nil {
+		t.Fatal(err)
+	}
+	red := "data:image/png;base64," + base64.StdEncoding.EncodeToString(pixel(color.Black))
+	h.model.reply("描述这些图片", "一只黑猫")
+	h.model.script(reply{text: "好可爱"})
+	r := alice.request("POST", "/messages", map[string]any{"text": "看看", "images": []string{red}})
+	_, _ = io.Copy(io.Discard, r.Body)
+	_ = r.Body.Close()
+	if seen := h.model.lastMessages(); strings.Contains(seen, red) || !strings.Contains(seen, "［图片：一只黑猫］\\n看看") {
+		t.Errorf("看不了图的对话模型应收到描述：%s", seen)
 	}
 }

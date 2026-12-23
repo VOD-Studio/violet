@@ -15,6 +15,8 @@ export interface Config {
 	/** 网站名称 */
 	site: string;
 	max_length: number;
+	/** 一条消息最多附带的图片数，为 0 时模型看不了图 */
+	pictures: number;
 }
 
 export interface Action {
@@ -25,7 +27,7 @@ export interface Action {
 export interface Extra {
 	sources?: { title: string; url: string }[];
 	actions?: Action[];
-	/** 生成的图片 */
+	/** 用户发来的图片，或回答里生成的图片 */
 	pictures?: string[];
 	sticker?: string;
 	/** 表情的作者与主页 */

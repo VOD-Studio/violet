@@ -32,6 +32,8 @@ export interface ChatState {
 	conversationId: string;
 	messages: Message[];
 	busy: boolean;
+	/** 访客不能发图片 */
+	signedIn: boolean;
 	history: Conversation[] | null;
 	/** 正在查看记忆时有值 */
 	memories: Memories | null;
@@ -59,7 +61,15 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 
 /** 管理一段对话的状态，界面只负责显示 */
 export class Chat {
-	state: ChatState = { conversationId: "", messages: [], busy: false, history: null, memories: null, unread: "" };
+	state: ChatState = {
+		conversationId: "",
+		messages: [],
+		busy: false,
+		signedIn: false,
+		history: null,
+		memories: null,
+		unread: "",
+	};
 	readonly #api: Api;
 	readonly #hooks: HostHooks;
 	readonly #site: string;
@@ -153,7 +163,9 @@ export class Chat {
 	async checkNotices() {
 		clearTimeout(this.#noticeTimer);
 		try {
-			if (!(await this.#api.signedIn())) {
+			const signedIn = await this.#api.signedIn();
+			if (signedIn !== this.state.signedIn) this.#set({ signedIn });
+			if (!signedIn) {
 				if (this.state.unread) this.#set({ unread: "" });
 				return;
 			}
@@ -216,12 +228,20 @@ export class Chat {
 		this.#set({ history: (this.state.history ?? []).filter((c) => c.id !== id) });
 	}
 
-	async send(text: string) {
+	/** images 使用 data URL */
+	async send(text: string, images: string[] = []) {
 		const value = text.trim();
-		if (!value || this.state.busy) return;
-		this.#set({ messages: [...this.state.messages, empty("user", value), empty("assistant")], busy: true, history: null });
+		if ((!value && images.length === 0) || this.state.busy) return;
+		const asked = { ...empty("user", value), extra: { pictures: images } };
+		this.#set({ messages: [...this.state.messages, asked, empty("assistant")], busy: true, history: null });
 		this.#received = -1;
-		const body = { conversation_id: this.state.conversationId, text: value, page_url: location.href, page_title: document.title };
+		const body = {
+			conversation_id: this.state.conversationId,
+			text: value,
+			images,
+			page_url: location.href,
+			page_title: document.title,
+		};
 		const { signal } = this.#abort;
 		try {
 			await this.#api.stream("POST", "/messages", body, signal, this.#on);

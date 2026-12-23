@@ -3,9 +3,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Avatar } from "../shared/Avatar.tsx";
 import { when } from "../shared/format.ts";
 import { Markdown } from "../shared/Markdown.tsx";
-import { ADD, BACK, CLOCK, CLOSE, DOC, HEART, MORE, outlined, SEND, TRASH } from "../shared/shapes.ts";
+import { ADD, BACK, CLOCK, CLOSE, DOC, HEART, MORE, outlined, PICTURE, SEND, TRASH } from "../shared/shapes.ts";
 import type { Command, Config, Conversation, Memories } from "./api.ts";
 import type { Chat, Message, PendingConfirmation } from "./chat.ts";
+import { shrink } from "./picture.ts";
 
 const ICONS = {
 	add: outlined(ADD),
@@ -15,6 +16,7 @@ const ICONS = {
 	doc: outlined(DOC),
 	heart: outlined(HEART),
 	more: outlined(MORE),
+	picture: outlined(PICTURE),
 	send: outlined(SEND),
 	trash: outlined(TRASH),
 };
@@ -80,6 +82,17 @@ function ConfirmCard({ value, chat }: { value: PendingConfirmation; chat: Chat }
 	);
 }
 
+/** 还没有上传到服务端的图片是 data URL，浏览器不允许直接打开，只显示 */
+function Picture({ src, alt }: { src: string; alt: string }) {
+	const image = <img src={src} alt={alt} />;
+	if (src.startsWith("data:")) return <span class="picture">{image}</span>;
+	return (
+		<a class="picture" href={src} target="_blank" rel="noopener noreferrer">
+			{image}
+		</a>
+	);
+}
+
 function MessageView({
 	message,
 	live,
@@ -91,8 +104,20 @@ function MessageView({
 	chat: Chat;
 	onLink: (e: MouseEvent, href: string) => void;
 }) {
-	if (message.role === "user") return <div class="bubble user">{message.text}</div>;
 	const { sources, pictures, sticker, sticker_credit: credit } = message.extra;
+	if (message.role === "user")
+		return (
+			<div class="mine">
+				{pictures && pictures.length > 0 && (
+					<div class="shots">
+						{pictures.map((path) => (
+							<Picture key={path} src={chat.image(path)} alt="我发的图片" />
+						))}
+					</div>
+				)}
+				{message.text && <div class="bubble user">{message.text}</div>}
+			</div>
+		);
 	const running = message.steps.some((s) => s.status === "running");
 	return (
 		<div class="assistant">
@@ -130,9 +155,7 @@ function MessageView({
 					<ConfirmCard key={c.id} value={c} chat={chat} />
 				))}
 			{pictures?.map((path) => (
-				<a key={path} class="picture" href={chat.image(path)} target="_blank" rel="noopener noreferrer">
-					<img src={chat.image(path)} alt="生成的图片" />
-				</a>
+				<Picture key={path} src={chat.image(path)} alt="生成的图片" />
 			))}
 			{sources && sources.length > 0 && (
 				<nav class="sources" aria-label="引用内容">
@@ -277,6 +300,9 @@ export function Widget({ config, chat, open, launcher, setOpen, navigate }: Widg
 	const asking = last?.confirmations.some((c) => c.state === "waiting");
 	const doing = !state.busy ? config.site : asking ? "等你确认" : last?.text ? "正在说" : "在想怎么说";
 	const [draft, setDraft] = useState("");
+	const [chosen, setImages] = useState<string[]>([]);
+	const limit = state.signedIn ? config.pictures : 0;
+	const images = chosen.slice(0, limit);
 	const [notice, setNotice] = useState("");
 	const [menu, setMenu] = useState(false);
 	const [commands, setCommands] = useState<Command[]>([]);
@@ -291,6 +317,8 @@ export function Widget({ config, chat, open, launcher, setOpen, navigate }: Widg
 	const panel = useRef<HTMLElement>(null);
 	const scroll = useRef<HTMLDivElement>(null);
 	const input = useRef<HTMLTextAreaElement>(null);
+	const files = useRef<HTMLInputElement>(null);
+	const attach = useRef<HTMLButtonElement>(null);
 	const button = useRef<HTMLButtonElement>(null);
 	const more = useRef<HTMLButtonElement>(null);
 	const pinned = useRef(true);
@@ -313,11 +341,28 @@ export function Widget({ config, chat, open, launcher, setOpen, navigate }: Widg
 		setNotice("");
 		action.catch((error) => setNotice(error instanceof Error ? error.message : "操作失败"));
 	};
-	const send = (text: string) => {
-		if (state.busy || !text.trim()) return;
+	const send = (text: string, pictures: string[] = []) => {
+		if (state.busy || (!text.trim() && pictures.length === 0)) return;
 		pinned.current = true;
 		setDraft("");
-		guard(chat.send(text));
+		if (pictures.length > 0) setImages([]);
+		guard(chat.send(text, pictures));
+	};
+	const addImages = (list: File[]) => {
+		const room = limit - images.length;
+		guard(
+			Promise.all(list.slice(0, room).map(shrink)).then((added) => {
+				setImages((old) => [...new Set([...old, ...added])].slice(0, limit));
+				if (list.length > room) throw new Error(`一次最多发 ${limit} 张图片`);
+			}),
+		);
+	};
+	/** 粘贴和拖入的内容里有图片时接下来，其余交给浏览器 */
+	const take = (event: Event, data: DataTransfer | null) => {
+		const list = [...(data?.files ?? [])].filter((f) => f.type.startsWith("image/"));
+		if (limit === 0 || side || list.length === 0) return;
+		event.preventDefault();
+		addImages(list);
 	};
 	const pick = (action: () => void) => () => {
 		setMenu(false);
@@ -373,6 +418,10 @@ export function Widget({ config, chat, open, launcher, setOpen, navigate }: Widg
 					if (menu) pick(() => undefined)();
 					else close();
 				}}
+				onDragOver={(event) => {
+					if (limit > 0 && event.dataTransfer?.types.includes("Files")) event.preventDefault();
+				}}
+				onDrop={(event) => take(event, event.dataTransfer)}
 				onPointerDown={(event) => {
 					if (menu && !(event.target as Element).closest(".menu, .more")) setMenu(false);
 				}}
@@ -485,9 +534,28 @@ export function Widget({ config, chat, open, launcher, setOpen, navigate }: Widg
 						<form
 							onSubmit={(event) => {
 								event.preventDefault();
-								send(draft);
+								send(draft, images);
 							}}
 						>
+							{images.length > 0 && (
+								<ul class="attached" aria-label="要发的图片">
+									{images.map((src, i) => (
+										<li key={src}>
+											<button
+												type="button"
+												aria-label={`去掉第 ${i + 1} 张图片`}
+												onClick={() => {
+													setImages(images.filter((_, n) => n !== i));
+													attach.current?.focus();
+												}}
+											>
+												<img src={src} alt="" />
+												<Icon name="close" />
+											</button>
+										</li>
+									))}
+								</ul>
+							)}
 							<textarea
 								ref={input}
 								rows={1}
@@ -500,16 +568,43 @@ export function Widget({ config, chat, open, launcher, setOpen, navigate }: Widg
 									// 输入法选词时的回车不发送。
 									if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
 										event.preventDefault();
-										send(draft);
+										send(draft, images);
 									}
 								}}
+								onPaste={(event) => take(event, event.clipboardData)}
 							/>
+							{limit > 0 && (
+								<>
+									<input
+										ref={files}
+										type="file"
+										accept="image/*"
+										multiple
+										hidden
+										onChange={(event) => {
+											addImages([...(event.currentTarget.files ?? [])]);
+											// 清空后再选同一张也会触发
+											event.currentTarget.value = "";
+										}}
+									/>
+									<button
+										ref={attach}
+										type="button"
+										class="icon"
+										aria-label="发图片"
+										aria-disabled={images.length >= limit}
+										onClick={() => images.length < limit && files.current?.click()}
+									>
+										<Icon name="picture" />
+									</button>
+								</>
+							)}
 							{state.busy ? (
 								<button type="button" class="button main send" aria-label="停止" onClick={() => guard(chat.stop())}>
 									<span class="stop" />
 								</button>
 							) : (
-								<button type="submit" class="button main send" aria-label="发送" disabled={!draft.trim()}>
+								<button type="submit" class="button main send" aria-label="发送" disabled={!draft.trim() && images.length === 0}>
 									<Icon name="send" />
 								</button>
 							)}

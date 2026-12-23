@@ -14,6 +14,8 @@ export const DOC =
 	'<path d="M16 6H38L52 20V52Q52 58 46 58H16Q10 58 10 52V12Q10 6 16 6Z" fill="#ffffff"/><path d="M38 6V14Q38 20 44 20H52Z" fill="#ffdf70"/><path d="M20 21h9" fill="none" stroke="#ff8fae" stroke-width="3"/><circle cx="23" cy="38" r="2.1" fill="#43355f" stroke="none"/><circle cx="39" cy="38" r="2.1" fill="#43355f" stroke="none"/><path d="M28 41.5q1.5 2 3 0q1.5 2 3 0" fill="none" stroke="#43355f" stroke-width="2"/><ellipse cx="18.5" cy="43" rx="2.6" ry="1.7" fill="#ff8fae" stroke="none"/><ellipse cx="43.5" cy="43" rx="2.6" ry="1.7" fill="#ff8fae" stroke="none"/>';
 export const HEART =
 	'<path d="M32 55C14 43 7 33 7 23A13 13 0 0 1 32 17A13 13 0 0 1 57 23C57 33 50 43 32 55Z" fill="#ff7fa2"/><path d="M14.5 23Q15 17 20 16" fill="none" stroke="#ffffff" stroke-width="3" opacity=".9"/>';
+export const PICTURE =
+	'<rect x="6" y="11" width="52" height="43" rx="9" fill="#ffffff"/><rect x="13" y="18" width="38" height="29" rx="4" fill="#cfe8ff" stroke="none"/><circle cx="41" cy="26.5" r="4.5" fill="#ffdf70" stroke-width="2.5"/><path d="M13.5 46.5L25 30Q27 27.5 29 30L36 39L38.5 36Q40.5 34 42.5 36L50.5 46.5Z" fill="#8fe3c6" stroke-width="2.5"/>';
 export const CLOCK =
 	'<path d="M16 53L11 59M48 53L53 59" fill="none" stroke="#43355f" stroke-width="5"/><circle cx="32" cy="33" r="24" fill="#ffdf70"/><circle cx="32" cy="33" r="17" fill="#ffffff"/><path d="M32 23V33L39 37" fill="none" stroke="#43355f" stroke-width="3"/><path d="M12 30Q14 20 21 16" fill="none" stroke="#ffffff" stroke-width="3" opacity=".9"/>';
 

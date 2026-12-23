@@ -42,8 +42,10 @@ type Extra struct {
 	Sticker string   `json:"sticker,omitempty"`
 	// StickerCredit 是表情的作者与主页。
 	StickerCredit *Source `json:"sticker_credit,omitempty"`
-	// Pictures 是生成的图片在本服务上的路径。
+	// Pictures 是图片在本服务上的路径，用户消息里是他发来的，回答里是生成的。
 	Pictures []string `json:"pictures,omitempty"`
+	// Seen 是用户发来的图片的文字描述。
+	Seen string `json:"seen,omitempty"`
 }
 
 // Source 是回答引用的站内内容。
@@ -145,7 +147,7 @@ func (a *Assistant) savePicture(ctx context.Context, conversationID, mime string
 	return picturePath + id, err
 }
 
-// Picture 读取生成的图片。编号随机，知道地址即可查看。
+// Picture 读取对话里的图片。编号随机，知道地址即可查看。
 func (a *Assistant) Picture(ctx context.Context, id string) (data []byte, mime string, err error) {
 	err = a.DB.Read.QueryRowContext(ctx, `SELECT data, mime FROM pictures WHERE id = ?`, id).Scan(&data, &mime)
 	if errors.Is(err, sql.ErrNoRows) {
