@@ -27,6 +27,7 @@
 - [组件库架构](../web/packages/ui/docs/architecture.md)：组件单元、同源 CSS、成熟度与验证边界。
 - [组件设计方法](../web/packages/ui/docs/component-design.md)：消费场景、清单登记与真实 tarball 验收。
 - [包内规范](../web/packages/ui/AGENTS.md)与[包 README](../web/packages/ui/README.md)：公开入口与当前可执行命令。
+- [MofuBot 独立服务](./adr/0034-mofubot-independent-service.md)：通用智能助手独立运行，网站通过接入协议连接它。
 - [页面与组件设计优先级](./adr/0030-frontend-pages-use-existing-components.md)：已有组件优先于旧页面稿，页面改版不复制同类控件。
 
 ## 独立 npm 包
