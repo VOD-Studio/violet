@@ -72,6 +72,20 @@ it("没有启用时不加载脚本", async () => {
 	expect(document.querySelector("script")).toBeNull();
 });
 
+it("尚未连接时，过一会儿回到页面会重新查询", async () => {
+	mocks.get.mockResolvedValueOnce(null);
+	const now = vi.spyOn(Date, "now");
+	mount();
+	await waitFor(() => expect(client.getQueryData(["mofubot", "embed"])).toBeNull());
+	now.mockReturnValue(Date.now() + 60_000);
+	act(() => void window.dispatchEvent(new Event("visibilitychange")));
+	await connect();
+	expect(mocks.get).toHaveBeenCalledTimes(2);
+	act(() => void window.dispatchEvent(new Event("visibilitychange")));
+	expect(mocks.get).toHaveBeenCalledTimes(2);
+	now.mockRestore();
+});
+
 it("重复挂载只加载一次脚本", async () => {
 	mount();
 	await connect();
