@@ -364,7 +364,7 @@ function Sources({ data, onAdded }: { data: ModelConfig; onAdded: (id: string) =
 							<span className="text-right">输出 ¥</span>
 						</div>
 					)}
-					<Scroll className="max-h-80">
+					<Scroll className="-mx-2.5 max-h-80">
 						<ul className="flex flex-col gap-1">
 							{models.map((m) => (
 								<ModelRow key={m.id} model={m} onOpen={() => setModel(m)} />
@@ -391,7 +391,7 @@ function ModelRow({ model, onOpen }: { model: Model; onOpen: () => void }) {
 				type="button"
 				onClick={onOpen}
 				title={model.name}
-				className="-mx-2.5 grid h-11 w-[calc(100%+1.25rem)] grid-cols-[minmax(0,1fr)_4rem_4rem] items-center gap-1.5 rounded-[14px] px-2.5 text-left text-sm transition-colors hover:bg-paper"
+				className="grid h-11 w-full grid-cols-[minmax(0,1fr)_4rem_4rem] items-center gap-1.5 rounded-[14px] px-2.5 text-left text-sm transition-colors hover:bg-paper"
 			>
 				<span className="truncate">
 					{model.name}
