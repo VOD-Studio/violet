@@ -25,6 +25,7 @@ import { BubbleShell, BubbleTimestamp } from "./bubble-shell";
 import { ChatLinkCards } from "./ChatLinkCards";
 import { ChatMessageContent, type ChatMessageContentProps } from "./ChatMessageContent";
 import { ChatStandaloneMedia } from "./ChatStandaloneMedia";
+import { ChatVoice } from "./ChatVoice";
 import { FederationPollCard } from "./FederationPoll";
 import { MessageActions } from "./MessageActions";
 import { MessageDeliveryStatus } from "./MessageDeliveryStatus";
@@ -115,6 +116,8 @@ export const MessageBubble = memo(function MessageBubble({
 	readOnly = false,
 }: MessageBubbleProps) {
 	const articleRef = useRef<HTMLElement | null>(null);
+	// 又来新消息时 animateIn 会变回 false；换掉元素会重新挂载，正在播放的语音就断了
+	const [entering] = useState(animateIn);
 	const handleNodeRef = useCallback(
 		(node: HTMLElement | null) => {
 			articleRef.current = node;
@@ -194,23 +197,27 @@ export const MessageBubble = memo(function MessageBubble({
 		if (event.pointerType !== "touch" || editing || sending || message.is_deleted) {
 			return;
 		}
-		let startedOnStandaloneMedia = false;
+		let startedOnMedia = false;
 		if (event.target instanceof Element) {
 			const interactive = event.target.closest(
 				"button, a, input, textarea, [contenteditable]",
 			);
-			// 独立图片/贴纸本身用 button 包裹，放行其上的触屏长按以便唤起消息菜单与添加回应，其余按钮/链接保持原交互。
+			// 独立图片/贴纸本身用 button 包裹，语音气泡几乎铺满按钮，放行其上的触屏长按以便唤起消息菜单与添加回应；
+			// 其余按钮/链接保持原交互，语音进度条要留给拖动。
 			if (interactive) {
-				if (!interactive.closest("[data-chat-standalone-media]")) {
+				if (
+					interactive.matches("input") ||
+					!interactive.closest("[data-chat-standalone-media], [data-chat-voice-bubble]")
+				) {
 					return;
 				}
-				startedOnStandaloneMedia = true;
+				startedOnMedia = true;
 			}
 		}
 		clearLongPress();
 		longPressOrigin.current = { x: event.clientX, y: event.clientY };
 		longPressTimer.current = window.setTimeout(() => {
-			if (startedOnStandaloneMedia) {
+			if (startedOnMedia) {
 				suppressNextClickRef.current = true;
 				if (suppressClickTimer.current !== null) {
 					window.clearTimeout(suppressClickTimer.current);
@@ -295,47 +302,71 @@ export const MessageBubble = memo(function MessageBubble({
 			<TweetShareCard tweet={message.shared_tweet ?? { id: message.id, is_deleted: true }} />
 		) : null;
 	const hasBody = linkPreview.displayContent.trim() !== "";
+	// 外站语音的文字带自定义表情时，表情图片和语音放在同一组媒体里
+	const voice =
+		message.type === "voice"
+			? message.media?.find((item) => item.mime_type.startsWith("audio/"))
+			: undefined;
 	const cards = (
 		<>
 			<ChatLinkCards links={linkPreview.links} mine={mine} inBubble={hasBody} />
 			{share && <div className="max-w-full text-card-foreground not-first:mt-2">{share}</div>}
 		</>
 	);
-	const content = hasBody ? (
-		<BubbleShell
-			mine={mine}
-			themeId={appearance.bubble_theme_id}
-			firstInGroup={showSender}
-			lastInGroup={lastInGroup}
-		>
-			{!standaloneMedia && reply}
-			<ChatMessageContent
-				content={body}
-				emote={mergedEmote}
-				mentions={message.mentions}
-				viewerID={currentUserID}
-				inlineMedia={
-					standaloneMedia && "captionMedia" in standaloneMedia
-						? standaloneMedia.captionMedia
-						: message.type === "image"
-							? message.media
-							: undefined
-				}
-				onImage={onImage}
-				separateLinkCards={linkPreview}
-			/>
-			{cards}
-		</BubbleShell>
-	) : (
-		<div className={cn("flex min-w-0 max-w-full flex-col", mine ? "items-end" : "items-start")}>
-			{!standaloneMedia && reply && (
-				<div className="mb-1.5 max-w-64 rounded-xl border border-border/60 bg-muted/65 px-2.5 py-1.5 text-sm sm:max-w-72">
-					{reply}
-				</div>
+	const text = (
+		<>
+			{hasBody && (
+				<ChatMessageContent
+					content={body}
+					emote={mergedEmote}
+					mentions={message.mentions}
+					viewerID={currentUserID}
+					inlineMedia={
+						standaloneMedia && "captionMedia" in standaloneMedia
+							? standaloneMedia.captionMedia
+							: message.type === "image" || voice
+								? message.media
+								: undefined
+					}
+					onImage={onImage}
+					separateLinkCards={linkPreview}
+				/>
 			)}
 			{cards}
-		</div>
+		</>
 	);
+	const content =
+		hasBody || voice ? (
+			<BubbleShell
+				mine={mine}
+				themeId={appearance.bubble_theme_id}
+				firstInGroup={showSender}
+				lastInGroup={lastInGroup}
+			>
+				{!standaloneMedia && reply}
+				{voice ? (
+					<ChatVoice media={voice} text={body.trim()}>
+						{body.trim() ? text : undefined}
+					</ChatVoice>
+				) : (
+					text
+				)}
+			</BubbleShell>
+		) : (
+			<div
+				className={cn(
+					"flex min-w-0 max-w-full flex-col",
+					mine ? "items-end" : "items-start",
+				)}
+			>
+				{!standaloneMedia && reply && (
+					<div className="mb-1.5 max-w-64 rounded-xl border border-border/60 bg-muted/65 px-2.5 py-1.5 text-sm sm:max-w-72">
+						{reply}
+					</div>
+				)}
+				{cards}
+			</div>
+		);
 	const isStickerOnly =
 		message.type === "image" &&
 		Boolean(message.media?.length) &&
@@ -406,7 +437,7 @@ export const MessageBubble = memo(function MessageBubble({
 	);
 
 	const isStandaloneBlock =
-		!hasBody || Boolean(message.poll) || Boolean(standaloneMedia) || isBotReply;
+		(!hasBody && !voice) || Boolean(message.poll) || Boolean(standaloneMedia) || isBotReply;
 	const articleClassName = cn(
 		"group/message relative col-start-1 row-span-2 grid min-w-0 grid-rows-subgrid transition-shadow duration-300",
 		!showSender && (isStandaloneBlock ? "mt-2" : "mt-0.5 [[data-chat-standalone]+&]:mt-2"),
@@ -552,7 +583,7 @@ export const MessageBubble = memo(function MessageBubble({
 		</>
 	);
 
-	if (animateIn) {
+	if (entering) {
 		return (
 			<motion.article
 				ref={handleNodeRef}

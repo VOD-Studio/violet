@@ -19,7 +19,6 @@ export type ChatStandaloneMediaLayout =
 	| { kind: "image"; media: ChatMedia; caption?: string }
 	| { kind: "gallery"; media: ChatMedia[]; caption?: string }
 	| { kind: "video"; media: ChatMedia; caption?: string; captionMedia?: ChatMedia[] }
-	| { kind: "voice"; media: ChatMedia; caption?: string }
 	| {
 			kind: "sticker";
 			src: string;
@@ -32,26 +31,17 @@ export type ChatStandaloneMediaLayout =
 	| { kind: "emoji"; items: EmojiOnlyToken[]; layout: Exclude<EmojiLayout, "inline"> };
 
 /**
- * 判定消息是否为可脱去气泡壳直接呈现的图片、合并多图、视频、语音或贴纸/大表情消息。
+ * 判定消息是否为可脱去气泡壳直接呈现的图片、合并多图、视频或贴纸/大表情消息。
  *
  * - 纯图片、合并多图（含联邦带配文多图）、视频消息均以独立媒体卡片呈现（有配文时附在媒体下方）；
- * - 语音消息以播放条呈现，语音内容的文字附在下方，Bot 发的也一样；
  * - 只发 1–4 个表情（小表情或贴纸）时脱去气泡，尺寸取 emoji-size 的共用规则；
- * - 带 `![img:id]` 占位符与文字穿插的图文混排、超过 4 个表情、可拼接表情、含行内联邦表情、分享卡、Bot 回复与投票保留原气泡或卡片形态。
+ * - 带 `![img:id]` 占位符与文字穿插的图文混排、超过 4 个表情、可拼接表情、含行内联邦表情、语音、分享卡、Bot 回复与投票保留原气泡或卡片形态。
  */
 export function resolveStandaloneChatMedia(
 	message: ChatMessage,
 	emoteMap?: Record<string, CommentEmoteRef>,
 ): ChatStandaloneMediaLayout | null {
-	if (message.is_deleted || message.poll) {
-		return null;
-	}
-	if (message.type === "voice") {
-		const media = message.media?.[0];
-		const caption = (message.content ?? "").trim();
-		return media ? { kind: "voice", media, ...(caption ? { caption } : {}) } : null;
-	}
-	if (message.sender.is_bot) {
+	if (message.is_deleted || message.poll || message.sender.is_bot) {
 		return null;
 	}
 	if (message.type === "video") {

@@ -1,10 +1,11 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { MAX_VOICE_SECONDS, useVoiceRecorder } from "../use-voice-recorder";
+import { recordingToWav } from "../../lib/voice-wav";
+import { MAX_VOICE_SECONDS, MIN_VOICE_MS, useVoiceRecorder } from "../use-voice-recorder";
 
 const wav = new File(["wav"], "voice.wav", { type: "audio/wav" });
 vi.mock("../../lib/voice-wav", () => ({ recordingToWav: vi.fn(async () => wav) }));
-vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
 
 const stopTrack = vi.fn();
 const getUserMedia = vi.fn();
@@ -24,15 +25,27 @@ class FakeRecorder {
 	}
 }
 
+let now = 0;
+const speak = (ms: number) => {
+	now += ms;
+};
+
 beforeEach(() => {
+	now = 1_000_000;
+	vi.spyOn(Date, "now").mockImplementation(() => now);
+	vi.mocked(recordingToWav).mockClear();
+	vi.stubGlobal("URL", { createObjectURL: () => "blob:take", revokeObjectURL: vi.fn() });
 	stopTrack.mockReset();
-	getUserMedia.mockReset().mockResolvedValue({ getTracks: () => [{ stop: stopTrack }] });
+	getUserMedia
+		.mockReset()
+		.mockResolvedValue({ getTracks: () => [{ stop: stopTrack, enabled: true }] });
 	vi.stubGlobal("MediaRecorder", FakeRecorder);
 	vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
 });
 afterEach(() => {
 	cleanup();
 	vi.useRealTimers();
+	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 });
 
@@ -48,10 +61,51 @@ it("录完交出文件并关闭麦克风", async () => {
 	const { result, onRecorded } = setup();
 	await act(async () => result.current.start());
 	expect(result.current.status).toBe("recording");
+	speak(MIN_VOICE_MS);
 	await act(async () => result.current.finish());
 	await waitFor(() => expect(result.current.status).toBe("idle"));
 	expect(onRecorded).toHaveBeenCalledExactlyOnceWith(wav);
 	expect(stopTrack).toHaveBeenCalledOnce();
+});
+
+it("太短的录音丢弃，不发送空语音", async () => {
+	const { result, onRecorded } = setup();
+	await act(async () => result.current.start());
+	speak(MIN_VOICE_MS - 1);
+	await act(async () => result.current.finish());
+	expect(result.current.status).toBe("idle");
+	expect(stopTrack).toHaveBeenCalledOnce();
+	expect(onRecorded).not.toHaveBeenCalled();
+});
+
+it("暂停后可以试听，接着录会作废试听并把各段一起交出", async () => {
+	const { result, onRecorded } = setup();
+	await act(async () => result.current.start());
+	speak(500);
+	await act(async () => result.current.pause());
+	expect(result.current.status).toBe("paused");
+	expect(result.current.previewURL).toBe("blob:take");
+	expect(stopTrack).not.toHaveBeenCalled();
+	// 暂停的时间不算进录音
+	speak(60_000);
+	await act(async () => result.current.resume());
+	expect(result.current.status).toBe("recording");
+	expect(result.current.previewURL).toBeNull();
+	speak(500);
+	await act(async () => result.current.finish());
+	expect(vi.mocked(recordingToWav).mock.lastCall?.[0]).toHaveLength(2);
+	expect(onRecorded).toHaveBeenCalledExactlyOnceWith(wav);
+});
+
+it("暂停时直接发送，沿用已经转好的文件", async () => {
+	const { result, onRecorded } = setup();
+	await act(async () => result.current.start());
+	speak(2000);
+	await act(async () => result.current.pause());
+	await act(async () => result.current.finish());
+	expect(recordingToWav).toHaveBeenCalledOnce();
+	expect(onRecorded).toHaveBeenCalledExactlyOnceWith(wav);
+	expect(result.current.status).toBe("idle");
 });
 
 it("取消或切换会话时丢弃录音", async () => {
@@ -71,7 +125,7 @@ it("授权期间取消不会留下打开的麦克风", async () => {
 	const { result } = setup();
 	act(() => void result.current.start());
 	act(() => result.current.cancel());
-	await act(async () => allow({ getTracks: () => [{ stop: stopTrack }] }));
+	await act(async () => allow({ getTracks: () => [{ stop: stopTrack, enabled: true }] }));
 	expect(stopTrack).toHaveBeenCalledOnce();
 	expect(result.current.status).toBe("idle");
 });

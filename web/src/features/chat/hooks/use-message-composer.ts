@@ -75,7 +75,8 @@ export interface UseMessageComposerReturn {
 	onImagesChange: (images: ImageUploadReference[]) => void;
 	onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
 	sendMessage: () => void;
-	sendVideo: (file: File) => void;
+	/** 选好的图片进入草稿，视频直接发送。 */
+	attachMedia: (files: File[]) => void;
 	voice: UseVoiceRecorderReturn;
 	sendMusicShare: (song: MusicSong, caption?: string) => void;
 	sendInstantEmoji: (emoji: Emoji) => void;
@@ -294,9 +295,10 @@ export function useMessageComposer({
 		});
 		onCancelReply();
 		onMessageSent?.();
-		richInputRef.current?.focus();
+		// 发完语音不聚焦输入框，否则手机会弹出键盘
+		if (type === "video") richInputRef.current?.focus();
 	};
-	const sendVideo = (file: File) => {
+	const sendVideo = (file: File, withCaption: boolean) => {
 		const normalizedType = file.type.toLowerCase();
 		const typeAllowed = normalizedType
 			? ALLOWED_CHAT_VIDEO_TYPES.has(normalizedType)
@@ -310,7 +312,7 @@ export function useMessageComposer({
 			return;
 		}
 		const caption =
-			images.length === 0
+			withCaption && images.length === 0
 				? stripImagePlaceholders(content).replaceAll("\u00a0", " ").trim()
 				: "";
 		sendFile("video", file, caption);
@@ -319,6 +321,13 @@ export function useMessageComposer({
 			setResetNonce((nonce) => nonce + 1);
 			notifyStopped();
 		}
+	};
+	const attachMedia = (files: File[]) => {
+		const pictures = files.filter((file) => file.type.startsWith("image/"));
+		const videos = files.filter((file) => !file.type.startsWith("image/"));
+		// 草稿文字只跟着唯一的附件走，一次选多个时留在输入框里
+		for (const video of videos) sendVideo(video, files.length === 1);
+		if (pictures.length > 0) richInputRef.current?.attachImages(pictures);
 	};
 	const voice = useVoiceRecorder(conversationID, (file) => sendFile("voice", file));
 	const sendMusicShare = (song: MusicSong, caption?: string) => {
@@ -444,7 +453,7 @@ export function useMessageComposer({
 		onImagesChange: setImages,
 		onKeyDown,
 		sendMessage,
-		sendVideo,
+		attachMedia,
 		voice,
 		sendMusicShare,
 		sendInstantEmoji,

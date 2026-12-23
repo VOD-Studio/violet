@@ -1033,3 +1033,48 @@ describe("MessageBubble 移动端消息操作", () => {
 		expect(await screen.findByRole("menuitem", { name: "添加回应" })).toBeTruthy();
 	});
 });
+
+it("外站发来的语音和本站一样显示，文字点开才出现，带的表情仍是图片", () => {
+	const base = "/api/v1/chat/conversations/c_1/messages/m_voice/federated-media/";
+	const { container } = renderBubble({
+		...imageMessage("晚安![img:emoji-1]"),
+		id: "m_voice",
+		type: "voice",
+		sender: { ...sender, federation_id: "alice@lxq.info" },
+		media: [
+			{ id: "emoji-1", url: `${base}emoji-1`, mime_type: "image/png", size: 9 },
+			{ id: "voice1", url: `${base}voice1`, mime_type: "audio/mpeg", size: 9000 },
+		],
+	});
+	expect(container.querySelector("audio")?.getAttribute("src")).toBe(`${base}voice1`);
+	const text = screen.getByText("晚安", { exact: false });
+	expect(text.closest("[hidden]")).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "显示语音文字" }));
+	expect(text.closest("[hidden]")).toBeNull();
+	expect(container.querySelector(`[src="${base}emoji-1"]`)).toBeTruthy();
+});
+
+it("又来新消息时气泡不重新挂载，正在播放的语音不会断", () => {
+	const props: MessageBubbleProps = {
+		animateIn: true,
+		conversationKind: "direct",
+		currentUserID: "u_1",
+		emoteMap: {},
+		highlighted: false,
+		message: {
+			...imageMessage(""),
+			id: "m_new",
+			type: "voice",
+			media: [{ id: "v", url: "/v.wav", mime_type: "audio/wav", size: 64044 }],
+		},
+		messageRef: () => {},
+		onImage: () => {},
+		showSender: true,
+		showSenderName: true,
+	};
+	const { container, rerender } = render(<MessageBubble {...props} />);
+	const audio = container.querySelector("audio");
+	expect(audio).not.toBeNull();
+	rerender(<MessageBubble {...props} animateIn={false} />);
+	expect(container.querySelector("audio")).toBe(audio);
+});
