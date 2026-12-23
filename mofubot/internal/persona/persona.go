@@ -2,6 +2,7 @@
 package persona
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -10,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	mathrand "math/rand/v2"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -32,6 +34,12 @@ type Persona struct {
 	Identity string `json:"identity"`
 	// Style 是说话方式。
 	Style string `json:"style"`
+	// Voice 描述声音和语气，发语音时交给支持的语音模型。
+	Voice string `json:"voice,omitempty"`
+	// VoiceHints 是没有选过音色时建议的音色，靠前的优先，随人设导入导出。
+	VoiceHints []VoiceHint `json:"voice_hints,omitempty"`
+	// VoiceIDs 是选定的音色，键为模型 ID，只在本机有意义，单独存放。保存人设时为 nil 表示不修改。
+	VoiceIDs map[string]string `json:"voice_ids,omitempty"`
 	// States 是随机出现的临时状态，让表达不总是一个样。
 	States []string `json:"states,omitempty"`
 	// StateChance 是每次回复采用某个状态的概率，0 到 1。
@@ -49,6 +57,14 @@ type Persona struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+// VoiceHint 是某种来源里适合这个人设的音色。
+type VoiceHint struct {
+	// Kind 是模型来源的种类。
+	Kind  string `json:"kind"`
+	Voice string `json:"voice"`
+	Name  string `json:"name,omitempty"`
+}
+
 // Default 是没有配置时使用的人设。
 func Default() Persona {
 	return Persona{
@@ -56,6 +72,7 @@ func Default() Persona {
 		Aliases:     []string{"mofu", "毛茸茸"},
 		Identity:    "你是住在这个网站里的小助手，一只好奇心很重的毛茸茸小动物。你熟悉站里的内容，乐意帮忙，不懂的时候会直接说不懂。",
 		Style:       "说话自然、简短，像熟悉的朋友。先回答问题，再补充必要的细节。可以偶尔俏皮一下，但不刷语气词，不用客服腔。",
+		Voice:       "软软的、有点奶气的声音，自然轻快，好奇时语调上扬。",
 		States:      []string{"刚睡醒，话比平时少一点", "心情很好，愿意多聊两句", "正在专心看站里的旧内容，容易联想到相关的文章"},
 		StateChance: 0.15, StickerChance: 0.3,
 		Greeting:    "你好呀，我是 Mofu。想找内容或者需要帮忙，直接说就好。",
@@ -81,14 +98,45 @@ func (p Persona) Tidy() *Persona {
 		}
 		return out
 	}
-	p.Name = strings.TrimSpace(p.Name)
+	p.Name, p.Voice = strings.TrimSpace(p.Name), strings.TrimSpace(p.Voice)
 	p.Aliases, p.States, p.Suggestions = keep(p.Aliases, 20), keep(p.States, 50), keep(p.Suggestions, 6)
 	p.StateChance, p.StickerChance = min(max(p.StateChance, 0), 1), min(max(p.StickerChance, 0), 1)
 	return &p
 }
 
+const (
+	maxVoice      = 500
+	maxVoiceID    = 200
+	maxVoiceHints = 20
+)
+
+func validateVoices(voices map[string]string) error {
+	for _, voice := range voices {
+		if len(voice) > maxVoiceID {
+			return fmt.Errorf("%w: 音色最多 %d 个字符", ErrInvalid, maxVoiceID)
+		}
+	}
+	return nil
+}
+
+// ValidateVoice 只检查声线，用于试听还没有写完的人设。
+func (p Persona) ValidateVoice() error {
+	switch {
+	case utf8.RuneCountInString(p.Voice) > maxVoice:
+		return fmt.Errorf("%w: 声线描述最多 %d 字", ErrInvalid, maxVoice)
+	case len(p.VoiceHints) > maxVoiceHints || slices.ContainsFunc(p.VoiceHints, func(h VoiceHint) bool {
+		return h.Kind == "" || h.Voice == "" || len(h.Kind) > maxVoiceID || len(h.Voice) > maxVoiceID || len(h.Name) > maxVoiceID
+	}):
+		return fmt.Errorf("%w: 建议的音色最多 %d 个，每个都要写明来源和音色", ErrInvalid, maxVoiceHints)
+	}
+	return validateVoices(p.VoiceIDs)
+}
+
 // Validate 检查必填内容与长度。
 func (p Persona) Validate() error {
+	if err := p.ValidateVoice(); err != nil {
+		return err
+	}
 	n := utf8.RuneCountInString
 	switch {
 	case strings.TrimSpace(p.Name) == "" || n(p.Name) > 40:
@@ -123,13 +171,61 @@ func scan(r *sql.Rows) (p Persona, err error) {
 	return p, err
 }
 
-// List 列出全部人设。
-func (s *Service) List(ctx context.Context) ([]Persona, error) {
-	return store.Query(ctx, s.db.Read, scan, `SELECT id, data, updated_at FROM personas ORDER BY created_at, id`)
+// Library 是可以选用的全部人设。
+type Library struct {
+	Personas []Persona `json:"personas"`
+	Default  Persona   `json:"default"`
+	Presets  []Persona `json:"presets"`
 }
 
-// Get 读取内置或自己添加的人设，不存在时返回默认人设。
+// Library 列出全部人设和选好的音色。
+func (s *Service) Library(ctx context.Context) (*Library, error) {
+	list, err := store.Query(ctx, s.db.Read, scan, `SELECT id, data, updated_at FROM personas ORDER BY created_at, id`)
+	if err != nil {
+		return nil, err
+	}
+	voices := map[string]map[string]string{}
+	if _, err := store.Query(ctx, s.db.Read, func(rows *sql.Rows) (struct{}, error) {
+		var id, model, voice string
+		err := rows.Scan(&id, &model, &voice)
+		if voices[id] == nil {
+			voices[id] = map[string]string{}
+		}
+		voices[id][model] = voice
+		return struct{}{}, err
+	}, `SELECT persona_id, model_id, voice FROM persona_voices`); err != nil {
+		return nil, err
+	}
+	out := &Library{Personas: list, Default: Default(), Presets: Presets()}
+	out.Default.VoiceIDs = voices[out.Default.ID]
+	for _, group := range [][]Persona{out.Personas, out.Presets} {
+		for i := range group {
+			group[i].VoiceIDs = voices[group[i].ID]
+		}
+	}
+	return out, nil
+}
+
+// Get 读取内置或自己添加的人设和选好的音色，不存在时返回默认人设。
 func (s *Service) Get(ctx context.Context, id string) (Persona, error) {
+	p, err := s.find(ctx, id)
+	if err != nil {
+		return p, err
+	}
+	voices := map[string]string{}
+	_, err = store.Query(ctx, s.db.Read, func(rows *sql.Rows) (struct{}, error) {
+		var model, voice string
+		err := rows.Scan(&model, &voice)
+		voices[model] = voice
+		return struct{}{}, err
+	}, `SELECT model_id, voice FROM persona_voices WHERE persona_id = ?`, p.ID)
+	if len(voices) > 0 {
+		p.VoiceIDs = voices
+	}
+	return p, err
+}
+
+func (s *Service) find(ctx context.Context, id string) (Persona, error) {
 	for _, p := range Presets() {
 		if p.ID == id {
 			return p, nil
@@ -148,7 +244,7 @@ func (s *Service) Save(ctx context.Context, p Persona) (*Persona, error) {
 		return nil, err
 	}
 	now := time.Now()
-	if strings.HasPrefix(p.ID, presetPrefix) || p.ID == Default().ID {
+	if builtin(p.ID) {
 		return nil, fmt.Errorf("%w: 内置人设不能修改，请复制一份", ErrInvalid)
 	}
 	if p.ID == "" {
@@ -157,15 +253,59 @@ func (s *Service) Save(ctx context.Context, p Persona) (*Persona, error) {
 		p.ID = hex.EncodeToString(b)
 	}
 	p.UpdatedAt = now.UTC().Truncate(time.Second)
-	raw, err := json.Marshal(p)
+	card := p
+	card.VoiceIDs = nil
+	raw, err := json.Marshal(card)
 	if err != nil {
 		return nil, err
 	}
-	_, err = s.db.Write.ExecContext(ctx, `INSERT INTO personas (id, data, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`, p.ID, string(raw), now.Unix(), now.Unix())
+	err = s.db.Tx(ctx, func(tx *sql.Tx) error {
+		if p.VoiceIDs != nil {
+			if err := setVoices(ctx, tx, p.ID, p.VoiceIDs); err != nil {
+				return err
+			}
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO personas (id, data, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`, p.ID, string(raw), now.Unix(), now.Unix())
+		return err
+	})
 	return &p, err
+}
+
+func builtin(id string) bool { return strings.HasPrefix(id, presetPrefix) || id == Default().ID }
+
+// SetVoices 指定人设在各个模型上的音色，取代原来的全部选择。内置人设也可以指定。
+func (s *Service) SetVoices(ctx context.Context, id string, voices map[string]string) error {
+	if err := validateVoices(voices); err != nil {
+		return err
+	}
+	if p, err := s.find(ctx, id); err != nil || p.ID != id {
+		return cmp.Or(err, store.ErrNotFound)
+	}
+	return s.db.Tx(ctx, func(tx *sql.Tx) error { return setVoices(ctx, tx, id, voices) })
+}
+
+func setVoices(ctx context.Context, tx *sql.Tx, id string, voices map[string]string) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM persona_voices WHERE persona_id = ?`, id); err != nil {
+		return err
+	}
+	for model, voice := range voices {
+		if voice = strings.TrimSpace(voice); voice == "" {
+			continue
+		}
+		// 模型可能刚被删除。
+		if _, err := tx.ExecContext(ctx, `INSERT INTO persona_voices (persona_id, model_id, voice) SELECT ?, id, ? FROM models WHERE id = ?`, id, voice, model); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Delete 删除人设，使用它的站点会回到默认人设。
 func (s *Service) Delete(ctx context.Context, id string) error {
-	return store.MustAffect(s.db.Write.ExecContext(ctx, `DELETE FROM personas WHERE id = ?`, id))
+	return s.db.Tx(ctx, func(tx *sql.Tx) error {
+		if err := store.MustAffect(tx.ExecContext(ctx, `DELETE FROM personas WHERE id = ?`, id)); err != nil {
+			return err
+		}
+		return setVoices(ctx, tx, id, nil)
+	})
 }

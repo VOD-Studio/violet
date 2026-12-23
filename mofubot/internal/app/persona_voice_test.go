@@ -1,0 +1,163 @@
+package app
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/VOD-Studio/mofubot/internal/chat"
+	"github.com/VOD-Studio/mofubot/internal/models"
+	"github.com/VOD-Studio/mofubot/internal/persona"
+)
+
+// speaker 是一家只提供语音合成的服务，said 是每次合成使用的音色、语气和文字。
+type speaker struct{ said []string }
+
+func (s *speaker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	switch path := r.URL.Path; {
+	case path == "/models":
+		_, _ = io.WriteString(w, `[{"model_id":"acme-tts","name":"Acme"}]`)
+	case path == "/voices" && r.URL.Query().Get("voice_type") == "personal":
+		_, _ = io.WriteString(w, `{"voices":[{"voice_id":"voc_mine","name":"我的"}]}`)
+	case path == "/voices":
+		_, _ = io.WriteString(w, `{"voices":[{"voice_id":"voc_popular","name":"常用"}]}`)
+	default:
+		var body struct{ Text, Instructions string }
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		s.said = append(s.said, strings.Join([]string{strings.TrimPrefix(path, "/text-to-speech/"), body.Instructions, body.Text}, "|"))
+		_, _ = io.WriteString(w, "ID3 mp3")
+	}
+}
+
+func (s *speaker) last() string { return s.said[len(s.said)-1] }
+
+func (h *harness) library() (out persona.Library) {
+	h.t.Helper()
+	if code := h.admin("GET", "personas", nil, &out); code != http.StatusOK {
+		h.t.Fatal(code)
+	}
+	return out
+}
+
+func TestPersonaVoices(t *testing.T) {
+	r := newChatRoom(t)
+	r.site.Hello.Voice = true
+	s := &speaker{}
+	server := httptest.NewServer(s)
+	defer server.Close()
+	service := r.app.Assistant.Models
+	provider, err := service.SaveProvider(t.Context(), models.Provider{Kind: "breeze", BaseURL: server.URL, APIKey: "key", Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := service.SaveModel(t.Context(), models.Model{ProviderID: provider.ID, Model: "acme-tts"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 手动分配时试出来的音色也要存下来。
+	if err := service.SetRoute(t.Context(), models.TaskSpeech, []string{m.ID}); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := service.Models(t.Context())
+	if !slices.ContainsFunc(list, func(v models.Model) bool { return v.ID == m.ID && v.Extra["voice"] == "voc_mine" }) {
+		t.Fatalf("应存下能用的音色：%+v", list)
+	}
+	var voices struct {
+		Voices []struct{ ID, Group string } `json:"voices"`
+	}
+	if code := r.admin("GET", "models/"+m.ID+"/voices", nil, &voices); code != http.StatusOK || len(voices.Voices) != 2 || voices.Voices[0].ID != "voc_mine" {
+		t.Fatalf("%d %+v", code, voices)
+	}
+
+	use := func(id string) {
+		t.Helper()
+		config, err := r.app.Assistant.Settings.Get(t.Context(), r.siteID)
+		if err == nil {
+			config.PersonaID = id
+			err = r.app.Assistant.Settings.Save(t.Context(), r.siteID, config)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	say := func(want string) {
+		t.Helper()
+		r.model.script(reply{tools: []toolUse{{"mofu_say", `{"text":"晚安呀"}`}}}, reply{text: "[语音]"})
+		r.say("小明", "说声晚安", mention)
+		if out := r.next(); out.Voice == "" || !strings.HasPrefix(s.last(), want+"|") || !strings.HasSuffix(s.last(), "|晚安呀") {
+			t.Fatalf("应使用 %s：%s %+v", want, s.last(), out)
+		}
+		r.quiet()
+	}
+	put := func(id, body string) int { return r.admin("PUT", "personas/"+id+"/voices", []byte(body), nil) }
+
+	use("preset:butler")
+	say("voc_mine")
+	if !strings.Contains(s.last(), "|年长的男声") {
+		t.Fatalf("应带上声线描述：%s", s.last())
+	}
+	use("preset:whale")
+	say("voc_u3nxkd5578wc")
+	if code := put("preset:whale", `{"voices":{"`+m.ID+`":"voc_8yud7hz7c9q2","gone":"x"}}`); code != http.StatusOK {
+		t.Fatal(code)
+	}
+	say("voc_8yud7hz7c9q2")
+	if code := put("default", `{"voices":{"`+m.ID+`":"voc_mofu"}}`); code != http.StatusOK {
+		t.Fatal(code)
+	}
+	use("")
+	say("voc_mofu")
+	if code := put("nobody", `{"voices":{}}`); code != http.StatusNotFound {
+		t.Fatalf("不存在的人设不能指定音色：%d", code)
+	}
+
+	// 复制出来的人设带着选好的音色，保存时不带这一项则不修改。
+	whale := r.library().Presets[1]
+	if len(whale.VoiceIDs) != 1 || whale.VoiceIDs[m.ID] != "voc_8yud7hz7c9q2" {
+		t.Fatalf("应列出选好的音色：%+v", whale.VoiceIDs)
+	}
+	whale.ID = ""
+	saved, err := r.app.Assistant.Personas.Save(t.Context(), whale)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved.VoiceIDs = nil
+	if saved, err = r.app.Assistant.Personas.Save(t.Context(), *saved); err != nil {
+		t.Fatal(err)
+	}
+	if mine := r.library().Personas; len(mine) != 1 || mine[0].VoiceIDs[m.ID] != "voc_8yud7hz7c9q2" {
+		t.Fatalf("应保留音色：%+v", mine)
+	}
+
+	// 试听和试聊用的都是还没有保存的内容。
+	draft, _ := json.Marshal(map[string]any{"name": "", "greeting": "在呢", "voice": "小声一点", "voice_ids": map[string]string{m.ID: "voc_draft"}})
+	var sound struct{ Voice string }
+	if code := r.admin("POST", "auditions", []byte(`{"model":"`+m.ID+`","persona":`+string(draft)+`}`), &sound); code != http.StatusOK || !strings.HasPrefix(sound.Voice, "data:audio/mpeg;base64,") || s.last() != "voc_draft|小声一点|在呢" {
+		t.Fatalf("%d %s %s", code, sound.Voice, s.last())
+	}
+	r.model.script(reply{tools: []toolUse{{"mofu_say", `{"text":"来啦"}`}}}, reply{text: "[语音]"})
+	var out chat.Rehearsal
+	body := `{"site":"` + r.siteID + `","persona":{"name":"阿喵","identity":"你是猫娘","style":"毒舌","voice_ids":{"` + m.ID + `":"voc_draft"}},"messages":[{"text":"说句话"}]}`
+	if code := r.admin("POST", "rehearsals", []byte(body), &out); code != http.StatusOK || out.Voice == "" || s.last() != "voc_draft||来啦" {
+		t.Fatalf("%d %s", code, s.last())
+	}
+	if code := r.admin("POST", "auditions", []byte(`{"model":"`+m.ID+`","persona":{"voice":"`+strings.Repeat("长", 501)+`"}}`), nil); code != http.StatusBadRequest {
+		t.Fatalf("过长的描述应拒绝：%d", code)
+	}
+
+	// 删除模型或人设后不留下音色。
+	if err := r.app.Assistant.Personas.Delete(t.Context(), saved.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.DeleteModel(t.Context(), m.ID); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	if err := r.app.Assistant.DB.Read.QueryRowContext(t.Context(), `SELECT count(*) FROM persona_voices`).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("%d %v", left, err)
+	}
+}
