@@ -181,7 +181,7 @@ MofuBot 发言时，网站收到 `type` 为 `chat` 的事件，以自动账号�
 
 `text` 中的 `<@用户 ID>` 表示 @ 对方。`typing` 为真时只表示正在输入。`sticker` 是要发送的表情图片，`image` 是 MofuBot 生成的图片，两者都是 data URL，单独成一条消息；生成的图片可能有数 MB，不能发图的场景会忽略它。发送前由网站检查 MofuBot 是否仍在该聊天室。
 
-登记网站时写明 `"voice": true` 后，MofuBot 可能发出语音：`voice` 是音频的 data URL（wav 或 mp3），`text` 是它说的内容，适合作为文字说明显示。用户发的语音也可以放进 `message.voice` 转交，最大 8 MB，MofuBot 会写成文字再理解。
+登记网站时写明 `"voice": true` 后，MofuBot 可能发出语音：`voice` 是音频的 data URL（wav 或 mp3），`text` 是它说的内容，适合作为文字说明显示。用户发的语音也可以放进 `message.voice` 转交，最大 10 MB，MofuBot 会写成文字再理解。
 
 歌曲、帖子等内容可以用网站自己的卡片分享。登记网站时在 `cards` 里写明种类和编号的来源：
 

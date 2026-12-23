@@ -164,7 +164,7 @@ func validate(in protocol.ChatIncoming) error {
 	}
 	if m.Voice != "" {
 		if _, ok := decodeVoice(m.Voice); !ok {
-			return fmt.Errorf("%w: 语音必须是 data URL，支持 wav、mp3、ogg、m4a 和 webm，最大 8 MB", ErrInvalid)
+			return fmt.Errorf("%w: 语音必须是 data URL，支持 wav、mp3、ogg、m4a 和 webm，最大 10 MB", ErrInvalid)
 		}
 	}
 	return nil

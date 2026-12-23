@@ -12,6 +12,7 @@ import (
 	"image/color"
 	"image/png"
 	"log/slog"
+	"maps"
 	mathrand "math/rand/v2"
 	"net/http"
 	"regexp"
@@ -253,7 +254,15 @@ func (d *detector) seeing() []Model {
 var errUnfit = errors.New("模型不能完成这项任务")
 
 func (d *detector) choose(ctx context.Context, task string, list []Model, probe func(context.Context, *Model) error) error {
+	existing, err := d.Models(ctx)
+	if err != nil {
+		return err
+	}
 	for _, m := range list[:min(len(list), maxProbes)] {
+		// 已经添加过的模型沿用它的附加参数，试出来的结果合并进去。
+		if i := slices.IndexFunc(existing, func(v Model) bool { return v.ProviderID == m.ProviderID && v.Model == m.Model }); i >= 0 {
+			m.Extra = maps.Clone(existing[i].Extra)
+		}
 		err := d.try(ctx, &m, probe)
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -284,8 +293,9 @@ func (d *detector) assign(ctx context.Context, task string, chosen []Model) erro
 		saved := &m
 		if i := slices.IndexFunc(existing, func(v Model) bool { return v.ProviderID == m.ProviderID && v.Model == m.Model }); i >= 0 {
 			saved = &existing[i]
-			if m.Vision && !saved.Vision {
-				saved.Vision = true
+			voice, found := m.Extra["voice"]
+			if (m.Vision && !saved.Vision) || (found && saved.Extra["voice"] != voice) {
+				saved.Vision, saved.Extra = saved.Vision || m.Vision, m.Extra
 				_, err = d.SaveModel(ctx, *saved)
 			}
 		} else {
@@ -429,8 +439,14 @@ func (s *Service) probeSpeech(ctx context.Context, m *Model) error {
 		return errUnfit
 	}
 	var errs []error
-	for _, voice := range speaker.Voices(m.Model) {
+	voices := speaker.Voices(m.Model)
+	if chosen, _ := m.Extra["voice"].(string); chosen != "" {
+		voices = append([]string{chosen}, voices...) // 先试管理员填写的
+	}
+	for _, voice := range voices {
 		extra := map[string]any{}
+		maps.Copy(extra, m.Extra)
+		delete(extra, "voice")
 		if voice != "" {
 			extra["voice"] = voice
 		}

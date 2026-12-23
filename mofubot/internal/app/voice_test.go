@@ -78,3 +78,29 @@ func TestChatVoice(t *testing.T) {
 		t.Fatal("不应发语音")
 	}
 }
+
+func TestDetectedVoiceIsSavedOnExistingModel(t *testing.T) {
+	h := newHarness(t)
+	v := &vendor{fakeModel: h.model, models: []string{"acme-tts"}}
+	provider := h.addVendor(v)
+	service := h.app.Assistant.Models
+	saved, err := service.SaveModel(t.Context(), models.Model{ProviderID: provider, Model: "acme-tts", Extra: map[string]any{"speed": 1.2, "voice": "gone"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Detect(t.Context(), provider); err != nil {
+		t.Fatal(err)
+	}
+	list, err := service.Models(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range list {
+		if m.ID == saved.ID && (m.Extra["voice"] != "acme-tts:anna" || m.Extra["speed"] != 1.2) {
+			t.Fatalf("应存下能用的音色并保留其他参数：%v", m.Extra)
+		}
+	}
+	if v.voices[0] != "gone" {
+		t.Fatalf("应先试管理员填写的音色：%v", v.voices)
+	}
+}

@@ -18,7 +18,7 @@ import (
 )
 
 // MaxSound 是一段语音的大小上限。
-const MaxSound = 8 << 20
+const MaxSound = 10 << 20
 
 const voiceTimeout = 2 * time.Minute
 
