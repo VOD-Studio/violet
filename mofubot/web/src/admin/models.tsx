@@ -497,7 +497,7 @@ function AddSource({ data, onAdded }: { data: ModelConfig; onAdded: (id: string)
 				</Button>
 			</div>
 			<p className="min-h-10 text-mut text-sm">
-				密钥只发给{vendor ? ` ${vendor.label}` : "这个地址"}，加密保存。模型会自动试用并配好。
+				{vendor?.note}密钥只发给{vendor ? ` ${vendor.label}` : "这个地址"}，加密保存。模型会自动试用并配好。
 				{vendor?.key_url && (
 					<a href={vendor.key_url} target="_blank" rel="noreferrer" className="rounded-md underline underline-offset-4">
 						去申请密钥

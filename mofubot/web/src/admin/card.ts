@@ -30,7 +30,7 @@ export function personaFromCard(json: string, base: Persona): Persona {
 	} catch {
 		throw new Error("文件里没有可以识别的角色卡");
 	}
-	if (typeof card.identity === "string") return { ...base, ...card, id: "" };
+	if (typeof card.identity === "string") return { ...base, ...card, id: "", voice_ids: undefined };
 	const name = typeof card.name === "string" ? card.name.trim() : "";
 	const text = (key: string) =>
 		(typeof card[key] === "string" ? (card[key] as string) : "")

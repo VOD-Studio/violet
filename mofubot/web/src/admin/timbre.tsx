@@ -1,0 +1,104 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { useEffect, useRef } from "react";
+import { api, type Model, type ModelConfig, type Persona, type Voice } from "./api.ts";
+import { useData } from "./query.ts";
+import { Area, Button, Card, Combo, Field, Hint } from "./ui.tsx";
+
+type Editing = { value: Persona; onChange: (patch: Partial<Persona>) => void };
+
+/** 人设的声线：一段描述，以及它在每个语音模型上的音色 */
+export function Timbre({ value, onChange }: Editing) {
+	const { models, providers, routes } = useData<ModelConfig>("models");
+	const speaking = (routes.speech ?? []).flatMap((id) => models.find((m) => m.id === id) ?? []);
+	return (
+		<Card tone="mint" title="声线" hint="试听会说见面第一句，按语音模型的价格收费。">
+			<Field label="声音和语气" help="听起来的年纪、音色、语速，高兴或难过时怎么变。语音模型支持时会照着说。">
+				<Area rows={2} value={value.voice ?? ""} onChange={(voice) => onChange({ voice })} />
+			</Field>
+			{speaking.map((m) => (
+				<ModelVoice
+					key={m.id}
+					model={m}
+					kind={providers.find((p) => p.id === m.provider_id)?.kind ?? ""}
+					value={value}
+					onChange={onChange}
+				/>
+			))}
+			{speaking.length === 0 && (
+				<Hint>
+					还没有能说话的模型。先到
+					<Link to="/models" className="rounded-md underline underline-offset-4">
+						模型
+					</Link>
+					页添加一个，再回来选音色和试听。
+				</Hint>
+			)}
+		</Card>
+	);
+}
+
+/** 在一个语音模型上的音色。来源不能列出音色时直接填写 */
+function ModelVoice({ model, kind, value, onChange }: Editing & { model: Model; kind: string }) {
+	const path = `models/${model.id}/voices`;
+	const { data: voices = [], error } = useQuery({
+		queryKey: [path],
+		queryFn: () => api<{ voices: Voice[] }>("GET", path).then((v) => v.voices),
+		meta: { quiet: true },
+	});
+	const hints = (value.voice_hints ?? []).filter((h) => h.kind === kind);
+	const chosen = value.voice_ids?.[model.id] ?? "";
+	const spare = hints[0]?.voice ?? String(model.extra?.voice ?? "");
+	const describe = (id: string) => {
+		const known = voices.find((v) => v.id === id);
+		return hints.find((h) => h.voice === id)?.name || (known && label(known)) || id;
+	};
+	const played = useRef<{ of: string; audio: HTMLAudioElement }>(null);
+	useEffect(() => () => played.current?.audio.pause(), []);
+	const audition = async () => {
+		// 内容没有变时重放刚才那段，不重复收费
+		const of = JSON.stringify([chosen || spare, value.voice, value.greeting]);
+		if (played.current?.of !== of) {
+			played.current?.audio.pause();
+			const { voice } = await api<{ voice: string }>("POST", "auditions", { model: model.id, persona: { ...value, avatar: "" } });
+			played.current = { of, audio: new Audio(voice) };
+		}
+		const { audio } = played.current;
+		audio.currentTime = 0;
+		await audio.play().catch((e: unknown) => {
+			throw e instanceof DOMException && e.name === "NotAllowedError" ? new Error("浏览器拦下了声音，再点一次就能听到") : e;
+		});
+	};
+	return (
+		<Field
+			label={`${model.name} 的音色`}
+			help={
+				<>
+					{chosen ? `现在用的是${describe(chosen)}。` : spare ? `没有选，默认用${describe(spare)}。` : "没有选，用模型默认的。"}
+					{error && `没有读到音色列表，可以直接填写：${error.message}`}
+				</>
+			}
+		>
+			<div className="flex items-center gap-2">
+				<div className="min-w-0 flex-1">
+					<Combo
+						value={chosen}
+						placeholder={spare ? describe(spare) : "音色名称或编号"}
+						onChange={(voice) => onChange({ voice_ids: { ...value.voice_ids, [model.id]: voice.trim() } })}
+						options={[
+							...hints.map((h) => ({ value: h.voice, label: h.name || h.voice, group: "适合它的", also: h.voice })),
+							...voices
+								.filter((v) => !hints.some((h) => h.voice === v.id))
+								.map((v) => ({ value: v.id, label: label(v), group: v.group ?? "可选的音色", also: v.id })),
+						]}
+					/>
+				</div>
+				<Button icon="mic" onClick={audition}>
+					试听
+				</Button>
+			</div>
+		</Field>
+	);
+}
+
+const label = ({ id, name, note }: Voice) => `${name || id}${note ? `（${note}）` : ""}`;

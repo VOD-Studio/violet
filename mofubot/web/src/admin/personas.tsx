@@ -5,6 +5,7 @@ import { Face } from "./icon.tsx";
 import { change, useData } from "./query.ts";
 import { PersonaTalk } from "./rehearsal.tsx";
 import { Column, Columns, useWide } from "./scroll.tsx";
+import { Timbre } from "./timbre.tsx";
 import {
 	Advanced,
 	Area,
@@ -46,13 +47,18 @@ async function readCard(file: File, base: Persona): Promise<Persona> {
 	return png ? { ...persona, avatar: await readImage(new Blob([bytes], { type: "image/png" })).catch(() => "") } : persona;
 }
 
-function exportPersona({ id: _, ...persona }: Persona) {
+/** 选好的音色只对这台服务有意义，不导出 */
+function exportPersona({ id: _, voice_ids: __, ...persona }: Persona) {
 	const link = document.createElement("a");
 	link.href = URL.createObjectURL(new Blob([JSON.stringify(persona, null, 2)], { type: "application/json" }));
 	link.download = `${persona.name}.json`;
 	link.click();
 	setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
+
+/** 除了音色都一样 */
+const sameCard = (a: Persona, b: Persona) =>
+	JSON.stringify({ ...a, voice_ids: undefined }) === JSON.stringify({ ...b, voice_ids: undefined });
 
 /** 正在编辑的人设。saved 为空表示还没有保存过，builtin 表示保存时另存一份 */
 interface Opened {
@@ -93,6 +99,11 @@ export function PersonasPage() {
 	const { draft, saved, builtin } = now;
 	const save = async () => {
 		if (!draft.name.trim()) throw new Error("先给它起个名字");
+		if (builtin && saved && sameCard(draft, saved)) {
+			await change("PUT", `personas/${encodeURIComponent(saved.id)}/voices`, { voices: draft.voice_ids ?? {} });
+			setNow({ ...now, saved: draft, dirty: false });
+			return;
+		}
 		const stored = await change<Persona>("PUT", "personas", builtin ? { ...draft, id: "" } : draft);
 		setNow({ key: now.key, saved: stored, builtin: false, draft: stored, dirty: false });
 	};
@@ -157,7 +168,7 @@ export function PersonasPage() {
 				</div>
 			</div>
 			<PersonaFields key={now.key} value={draft} onChange={patch} />
-			{builtin && <Hint>这是内置人设，改过之后会另存一份。</Hint>}
+			{builtin && <Hint>这是内置人设，改过之后会另存一份，只换音色不用另存。</Hint>}
 			<SaveBar dirty={now.dirty} onSave={save} />
 		</section>
 	);
@@ -288,6 +299,7 @@ function PersonaFields({ value, onChange }: { value: Persona; onChange: (patch: 
 			<Field label="见面第一句">
 				<Text value={value.greeting} onChange={(greeting) => onChange({ greeting })} />
 			</Field>
+			<Timbre value={value} onChange={onChange} />
 			<div className="grid grid-cols-1 gap-x-7 gap-y-3 sm:grid-cols-2">
 				<Percent label="发表情" value={value.sticker_chance ?? 0} onChange={(sticker_chance) => onChange({ sticker_chance })} />
 				<Percent label="换心情" value={value.state_chance ?? 0} onChange={(state_chance) => onChange({ state_chance })} />
