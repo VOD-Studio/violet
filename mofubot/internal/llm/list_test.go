@@ -77,6 +77,9 @@ func TestPaint(t *testing.T) {
 	mux.HandleFunc("/html/images/generations", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"data":[{"b64_json":"` + base64.StdEncoding.EncodeToString([]byte("<html>")) + `"}]}`))
 	})
+	mux.HandleFunc("/huge/images/generations", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"data":[{"b64_json":"` + base64.StdEncoding.EncodeToString(append(pngHeader, make([]byte, maxPicture)...)) + `"}]}`))
+	})
 	paint := func(kind, path string) (*Picture, error) {
 		p, err := NewProvider(kind, ProviderConfig{BaseURL: server.URL + path})
 		if err != nil {
@@ -92,5 +95,8 @@ func TestPaint(t *testing.T) {
 	}
 	if _, err := paint("openai", "/html"); err == nil {
 		t.Error("不是图片时应返回错误")
+	}
+	if _, err := paint("openai", "/huge"); err == nil {
+		t.Error("过大的图片应返回错误")
 	}
 }

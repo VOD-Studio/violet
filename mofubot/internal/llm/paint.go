@@ -17,9 +17,15 @@ const (
 	paintTimeout = 3 * time.Minute
 )
 
-var errNoPicture = errors.New("模型没有返回图片")
+var (
+	errNoPicture       = errors.New("模型没有返回图片")
+	errPictureTooLarge = errors.New("图片过大")
+)
 
 func newPicture(data []byte) (*Picture, error) {
+	if len(data) > maxPicture {
+		return nil, errPictureTooLarge
+	}
 	mime := http.DetectContentType(data)
 	if !strings.HasPrefix(mime, "image/") {
 		return nil, errNoPicture
@@ -28,6 +34,9 @@ func newPicture(data []byte) (*Picture, error) {
 }
 
 func decodePicture(encoded string) (*Picture, error) {
+	if base64.StdEncoding.DecodedLen(len(encoded)) > maxPicture+2 {
+		return nil, errPictureTooLarge
+	}
 	data, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
 		return nil, fmt.Errorf("图片内容损坏: %w", err)
@@ -55,9 +64,6 @@ func fetchPicture(ctx context.Context, address string) (*Picture, error) {
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxPicture+1))
 	if err != nil {
 		return nil, err
-	}
-	if len(data) > maxPicture {
-		return nil, errors.New("图片过大")
 	}
 	return newPicture(data)
 }
