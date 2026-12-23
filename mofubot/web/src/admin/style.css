@@ -381,6 +381,62 @@
 		background: repeating-linear-gradient(115deg, var(--stripe-a, #ff9dbb) 0 9px, var(--stripe-b, #ffb3ca) 9px 18px);
 	}
 
+	/* 思考程度的拖拉条。--at 是 0 到 1 的位置，滑块宽 3.5rem，两端各留出半个滑块 */
+	.slider-fill {
+		width: calc(1.75rem + var(--at) * (100% - 3.5rem));
+		transition:
+			width 420ms var(--slide),
+			opacity 300ms;
+	}
+	.slider-thumb {
+		left: calc(var(--at) * 100%);
+		translate: -50% 0;
+		transition:
+			left 420ms var(--slide),
+			opacity 300ms;
+	}
+	.slider-thumb path {
+		transition: fill 200ms;
+	}
+	.slider[data-drag="true"] :is(.slider-fill, .slider-thumb) {
+		transition-duration: 0s;
+	}
+	.slider[data-idle="true"] .slider-fill {
+		opacity: 0;
+	}
+	.slider[data-idle="true"] .slider-thumb {
+		opacity: 0.4;
+	}
+	/* 点击和拖动由透明的原生滑块接收，它的滑块要和画出来的一样宽，位置才对得上 */
+	.slider-input::-webkit-slider-thumb {
+		appearance: none;
+		width: 3.5rem;
+		height: 5.25rem;
+	}
+	.slider-input::-moz-range-thumb {
+		border: 0;
+		width: 3.5rem;
+		height: 5.25rem;
+	}
+	.slider-focus {
+		position: absolute;
+		inset: 0.875rem 0 auto;
+		height: 1.75rem;
+		border-radius: 999px;
+		pointer-events: none;
+	}
+	.slider-input:focus-visible + .slider-focus {
+		box-shadow: inset 0 0 0 2px var(--accent);
+	}
+	.boing {
+		animation: boing 380ms var(--spring);
+	}
+	.buzz {
+		animation: buzz 260ms linear infinite;
+	}
+	.snore {
+		animation: snore 2.6s ease-in-out infinite;
+	}
 	.skeleton {
 		position: relative;
 		overflow: hidden;
@@ -483,6 +539,30 @@
 	}
 	95% {
 		transform: rotate(8deg);
+	}
+}
+@keyframes boing {
+	from {
+		transform: scale(0.86) rotate(-7deg);
+	}
+}
+@keyframes buzz {
+	25% {
+		transform: translate(0.6px, -0.8px) rotate(-1.6deg);
+	}
+	75% {
+		transform: translate(-0.6px, 0.6px) rotate(1.6deg);
+	}
+}
+@keyframes snore {
+	0%,
+	100% {
+		opacity: 0.25;
+		transform: translateY(3px);
+	}
+	50% {
+		opacity: 1;
+		transform: translateY(-2px);
 	}
 }
 @keyframes grow {

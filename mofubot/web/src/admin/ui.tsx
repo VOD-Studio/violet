@@ -648,7 +648,7 @@ export function Field({ label, help, children }: { label: string; help?: ReactNo
 
 type Value<T> = { value: T; onChange: (value: T) => void };
 type TextProps = Value<string> &
-	Pick<ComponentProps<"input">, "placeholder" | "list" | "type" | "required" | "aria-label" | "onKeyDown" | "className" | "inputMode">;
+	Pick<ComponentProps<"input">, "placeholder" | "type" | "required" | "aria-label" | "onKeyDown" | "className" | "inputMode">;
 
 export const Text = ({ onChange, type = "text", className, ...rest }: TextProps) => (
 	<input
