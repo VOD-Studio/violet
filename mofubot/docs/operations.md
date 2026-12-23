@@ -18,6 +18,7 @@ docker run -d --name mofubot -p 8787:8787 -v mofubot:/data mofubot
 | `MOFUBOT_ADMIN_TOKEN` | 后台凭据，至少 16 个字符；留空时生成并写入数据目录的 `admin-token` |
 | `MOFUBOT_SECRET_KEY` | 加密第三方密钥用的 64 位十六进制字符；留空时生成并写入 `secret-key` |
 | `MOFUBOT_STICKER_KIT` | 默认使用的在线表情套组，留空时只用自带的和上传的 |
+| `MOFUBOT_PLUGIN_BUNDLE` | 自带插件所在的文件夹，镜像内已经设置，一般不用改 |
 | `MOFUBOT_PRICE_TABLE` | 模型价目表的地址，默认每天从 GitHub 下载一次公开价目表；访问不到时可以换成镜像，设为 `off` 时不查价格 |
 | `MOFUBOT_SITES` | 预先约定的站点密钥，格式 `名称=密钥`，多个用逗号分隔 |
 | `MOFUBOT_TRUST_PROXY` | 设为 `1` 时采用反向代理写入的客户端地址，只在服务不能被直接访问时开启 |

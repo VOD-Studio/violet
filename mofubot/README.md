@@ -70,7 +70,7 @@ Go 有同样的 SDK，其他语言直接发 HTTP 请求。嵌入聊天窗口只�
 | [人设、记忆与表情包](docs/personas.md) | 内置人设、角色卡、长期记忆、表情来源与许可 |
 | [聊天室、日记、提醒与待办](docs/rooms.md) | 什么时候开口、代办、群里的记忆、写日记 |
 | [其他聊天平台](docs/platforms.md) | 在 Telegram、QQ 和微信上用同一个人设、绑定账号、对外接口 |
-| [联网、文件、MCP 与插件](docs/extensions.md) | 搜索服务、读网页、权限、安装插件 |
+| [联网、文件、MCP、外部智能体与插件](docs/extensions.md) | 搜索服务、读网页、截图、权限、插件市场 |
 | [部署与维护](docs/operations.md) | 环境变量、单点登录、备份与排查 |
 | [接入协议](protocol/README.md) | 全部请求与事件 |
 

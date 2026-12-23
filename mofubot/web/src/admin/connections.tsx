@@ -247,7 +247,7 @@ function WebDialog({
 					options={[{ value: "", label: "不搜索" }, ...data.search_kinds.map((k) => ({ value: k.id, label: k.label }))]}
 				/>
 			</Field>
-			{kind && (
+			{kind && kind.id !== "auto" && (
 				<Field label="地址" help={kind.default_base_url && "留空使用默认地址。"}>
 					<Text value={web.base_url} placeholder={kind.default_base_url} onChange={(base_url) => setWeb({ ...web, base_url })} />
 				</Field>

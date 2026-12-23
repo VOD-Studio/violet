@@ -330,6 +330,23 @@ export interface PluginSettings extends Audience {
 	enabled: boolean;
 	config: Record<string, string | number | boolean>;
 }
+/** 市场里的一个插件 */
+export interface Offer {
+	/** 目录地址，自带的插件为 bundled */
+	source: string;
+	id: string;
+	name: string;
+	version: string;
+	description: string;
+	author: string;
+	homepage: string;
+	/** 已安装的版本，没有安装时为空 */
+	installed: string;
+}
+export interface Market {
+	sources: { url: string; error: string }[];
+	plugins: Offer[];
+}
 export interface Plugin {
 	manifest: {
 		id: string;

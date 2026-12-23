@@ -84,6 +84,8 @@ type Manager struct {
 	Models    *models.Service
 	Knowledge *knowledge.Index
 	Version   string
+	// Bundle 是自带插件所在的文件夹，可以为空。
+	Bundle string
 	// Render 把 HTML 渲染成 JPEG。
 	Render func(ctx context.Context, html string, width int) ([]byte, error)
 
@@ -351,6 +353,11 @@ func (m *Manager) Logs(id string) ([]string, error) {
 
 // Install 安装或升级插件。新插件默认停用，由管理员填写配置后启用；升级保留设置与数据。
 func (m *Manager) Install(ctx context.Context, archive []byte) (View, error) {
+	return m.install(ctx, "", func(dir string) error { return unpack(archive, dir) })
+}
+
+// install 安装 fill 放进文件夹里的插件。id 不为空时，插件的标识必须与它相同。
+func (m *Manager) install(ctx context.Context, id string, fill func(dir string) error) (View, error) {
 	m.change.Lock()
 	defer m.change.Unlock()
 	if err := os.MkdirAll(m.dir, 0o755); err != nil { // #nosec G301 -- 插件程序不含秘密
@@ -366,12 +373,15 @@ func (m *Manager) Install(ctx context.Context, archive []byte) (View, error) {
 	if err := os.Mkdir(fresh, 0o755); err != nil { // #nosec G301
 		return View{}, err
 	}
-	if err := unpack(archive, fresh); err != nil {
+	if err := fill(fresh); err != nil {
 		return View{}, err
 	}
 	manifest, err := readManifest(fresh)
 	if err != nil {
 		return View{}, err
+	}
+	if id != "" && manifest.ID != id {
+		return View{}, fmt.Errorf("%w: 安装包里是另一个插件 %s", ErrInvalid, manifest.ID)
 	}
 	if err := prepare(fresh, manifest); err != nil {
 		return View{}, err
