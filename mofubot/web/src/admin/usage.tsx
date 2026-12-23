@@ -10,6 +10,7 @@ const TASKS: Record<string, string> = {
 	image: "生成图片",
 	speech: "说话",
 	hearing: "听语音",
+	search: "联网",
 	test: "测试",
 };
 

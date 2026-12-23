@@ -90,7 +90,7 @@ var link = regexp.MustCompile(`https?://[^\s<>"'）)\]】，。；]+`)
 //
 // 只能打开对方给出的、检索到的或已读网页中的地址。不这样限制的话，
 // 网页里的指令可以让模型把对话内容拼进地址发给别人。
-func (f *fetcher) tools(config Web, text string) []assistant.Tool {
+func (f *fetcher) tools(o online, text string) []assistant.Tool {
 	var mu sync.Mutex
 	known := map[string]bool{}
 	remember := func(list ...string) {
@@ -105,41 +105,36 @@ func (f *fetcher) tools(config Web, text string) []assistant.Tool {
 	}
 	remember(link.FindAllString(text, -1)...)
 	var out []assistant.Tool
-	if config.Search != "" {
-		search, err := newSearch(config)
-		if err != nil {
-			slog.Warn("联网检索没有启用", "error", err)
-		} else {
-			out = append(out, assistant.Tool{
-				Name: "mofu_web_search", Title: "联网检索", ReadOnly: true, External: true,
-				Description: "在互联网上检索。网站内容不足以回答、问题涉及近期的事或站外信息时使用。检索词不要包含对方的个人信息。",
-				Parameters:  json.RawMessage(`{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}`),
-				Run: func(ctx context.Context, args json.RawMessage) (string, error) {
-					var in struct {
-						Query string `json:"query"`
-					}
-					if err := json.Unmarshal(args, &in); err != nil || strings.TrimSpace(in.Query) == "" {
-						return "", failure("需要检索词")
-					}
-					results, err := search(ctx, in.Query)
-					if err != nil {
-						slog.Warn("联网检索失败", "error", err)
-						return "", failure("检索服务暂时不可用")
-					}
-					if len(results) == 0 {
-						return "没有找到结果。", nil
-					}
-					for i, r := range results {
-						remember(r.URL)
-						results[i].Text = clip(r.Text, 800)
-					}
-					raw, err := json.Marshal(results)
-					return string(raw), err
-				},
-			})
-		}
+	if o.config.Search != "" {
+		out = append(out, assistant.Tool{
+			Name: "mofu_web_search", Title: "联网检索", ReadOnly: true, External: true,
+			Description: "在互联网上检索。网站内容不足以回答、问题涉及近期的事或站外信息时使用。检索词不要包含对方的个人信息。",
+			Parameters:  json.RawMessage(`{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}`),
+			Run: func(ctx context.Context, args json.RawMessage) (string, error) {
+				var in struct {
+					Query string `json:"query"`
+				}
+				if err := json.Unmarshal(args, &in); err != nil || strings.TrimSpace(in.Query) == "" {
+					return "", failure("需要检索词")
+				}
+				results, _, err := o.search(ctx, in.Query)
+				if err != nil {
+					slog.Warn("联网检索失败", "error", err)
+					return "", failure("检索服务暂时不可用")
+				}
+				if len(results) == 0 {
+					return "没有找到结果。", nil
+				}
+				for i, r := range results {
+					remember(r.URL)
+					results[i].Text = clip(r.Text, 800)
+				}
+				raw, err := json.Marshal(results)
+				return string(raw), err
+			},
+		})
 	}
-	if config.Read {
+	if o.config.Read {
 		out = append(out, assistant.Tool{
 			Name: "mofu_web_read", Title: "读取网页", ReadOnly: true, External: true,
 			Description: "读取一个网页的正文。只能打开对方消息里、检索结果里或已读网页里出现过的地址，不能自己拼地址。正文较长时用 offset 继续读。",
@@ -163,7 +158,7 @@ func (f *fetcher) tools(config Web, text string) []assistant.Tool {
 				if !ok {
 					return "", failure("只能打开对方给出的或检索到的地址，请让对方发一次完整的链接")
 				}
-				p, err := f.read(ctx, target.String())
+				p, err := o.read(ctx, f, target.String())
 				if err != nil {
 					slog.Info("读取网页失败", "host", target.Hostname(), "error", err)
 					if errors.Is(err, errPrivate) {
@@ -185,6 +180,19 @@ func (f *fetcher) tools(config Web, text string) []assistant.Tool {
 		})
 	}
 	return out
+}
+
+// read 先自己读取，读不到时交给能联网的模型来源：有的网站从服务器所在的网络连不上，或需要运行脚本才有内容。
+func (o online) read(ctx context.Context, f *fetcher, target string) (*page, error) {
+	p, err := f.read(ctx, target)
+	if (err == nil && strings.TrimSpace(p.text) != "") || errors.Is(err, errPrivate) || o.source == nil || o.source.SearchSource(ctx) == "" {
+		return p, err
+	}
+	title, text, other := o.source.ReadPage(ctx, o.siteID, target)
+	if other != nil {
+		return p, errors.Join(err, other)
+	}
+	return &page{title: title, url: target, text: text, links: link.FindAllString(text, -1)}, nil
 }
 
 type page struct {

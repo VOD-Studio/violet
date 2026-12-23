@@ -186,6 +186,15 @@ func (s *Server) assistantAdminRoutes() {
 		_, err := s.Connections.Save(ctx, in)
 		return connections(), err
 	})
+	s.admin("POST /v1/admin/connections/search", func(w http.ResponseWriter, r *http.Request) {
+		result, err := s.Connections.TestSearch(r.Context())
+		if err != nil {
+			// 后台需要看到各个服务的原始说明才能排查。
+			writeError(w, http.StatusBadGateway, "search_error", err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, result)
+	})
 
 	s.admin("GET /v1/admin/sites/{id}/settings", func(w http.ResponseWriter, r *http.Request) {
 		v, err := a.Settings.Get(r.Context(), r.PathValue("id"))

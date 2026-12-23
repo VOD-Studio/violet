@@ -1,4 +1,4 @@
-import { Cable, Globe, Plus, Trash2 } from "lucide-react";
+import { Cable, FlaskConical, Globe, Plus, Trash2 } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import { api, type Connections, type McpServer, type Site, type WebAccess } from "./api.ts";
 import { AudienceFields } from "./audience.tsx";
@@ -18,6 +18,7 @@ import {
 	Problem,
 	Tag,
 	Text,
+	toast,
 	useLoad,
 } from "./ui.tsx";
 
@@ -85,8 +86,25 @@ export function ConnectionsPage() {
 				media={<IconSticker icon={Globe} tone="sky" />}
 				title="联网"
 				hint={`检索：${kind?.label ?? "未启用"}，读取网页：${settings.web.read ? "已启用" : "未启用"}`}
-				actions={<Button onClick={() => setWeb(settings.web)}>设置</Button>}
-			/>
+				actions={
+					<>
+						{kind && (
+							<Button
+								icon={FlaskConical}
+								onClick={async () => {
+									const found = await api<{ service: string; results: number }>("POST", "connections/search");
+									toast(`正常：由 ${found.service} 找到 ${found.results} 条结果`);
+								}}
+							>
+								测试检索
+							</Button>
+						)}
+						<Button onClick={() => setWeb(settings.web)}>设置</Button>
+					</>
+				}
+			>
+				{settings.web.access !== "all" && <Hint>聊天室里不能联网：使用范围需要选“所有人”。</Hint>}
+			</Panel>
 			{settings.servers.map((s, i) => {
 				const status = data.status.find((v) => v.id === s.id);
 				const state = !s.enabled ? "已停用" : status?.connected ? "已连接" : status?.error ? "连接失败" : "连接中";

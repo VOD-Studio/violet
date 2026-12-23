@@ -69,6 +69,8 @@ type Status struct {
 type Service struct {
 	// Version 会告知对方，用于排查问题。
 	Version string
+	// Source 是能联网的模型来源，可以为空。
+	Source Source
 
 	db  *store.DB
 	box *secret.Box
@@ -87,9 +89,9 @@ func New(db *store.DB, box *secret.Box) *Service {
 	return &Service{db: db, box: box, web: newFetcher(), settings: defaults(), servers: map[string]*client{}}
 }
 
-// defaults 默认就能联网，选用不需要密钥的检索服务。
+// defaults 默认就能联网，不需要填写密钥。
 func defaults() Settings {
-	return Settings{Web: Web{Audience: assistant.Audience{Access: assistant.AccessAll, Sites: []string{}}, Read: true, Search: "exa"}, Servers: []Server{}}
+	return Settings{Web: Web{Audience: assistant.Audience{Access: assistant.AccessAll, Sites: []string{}}, Read: true, Search: searchAuto}, Servers: []Server{}}
 }
 
 // Open 读取设置并开始连接。
@@ -107,8 +109,38 @@ func (s *Service) Open(ctx context.Context) error {
 	if err := json.Unmarshal([]byte(raw), &v); err != nil {
 		return err
 	}
+	if v.Web.Search == "exa" && v.Web.APIKey == "" && v.Web.BaseURL == "" {
+		v.Web.Search = searchAuto // 旧版本把不需要密钥的检索记作 exa
+	}
 	s.apply(v)
 	return nil
+}
+
+// Tested 是一次试用检索的结果。
+type Tested struct {
+	// Service 是提供结果的检索服务。
+	Service string `json:"service"`
+	Results int    `json:"results"`
+}
+
+// TestSearch 用当前设置检索一次，失败时返回各个服务的原因。
+func (s *Service) TestSearch(ctx context.Context) (*Tested, error) {
+	s.mu.Lock()
+	config := s.settings.Web
+	s.mu.Unlock()
+	if config.Search == "" {
+		return nil, fmt.Errorf("%w: 没有启用联网检索", ErrInvalid)
+	}
+	list, name, err := online{config: config, source: s.Source}.search(ctx, "今天的新闻")
+	if err != nil {
+		return nil, err
+	}
+	for _, k := range searchKinds {
+		if k.ID == name {
+			name = k.Label
+		}
+	}
+	return &Tested{Service: name, Results: len(list)}, nil
 }
 
 // Close 断开全部连接。
@@ -196,7 +228,9 @@ func (s *Service) Save(ctx context.Context, v Settings) (Settings, error) {
 	if !v.Web.Valid() {
 		return v, fmt.Errorf("%w: 使用范围不正确", ErrInvalid)
 	}
-	if v.Web.Search != "" {
+	if v.Web.Search == searchAuto {
+		v.Web.BaseURL, v.Web.APIKey = "", ""
+	} else if v.Web.Search != "" {
 		if _, err := newSearch(v.Web); err != nil {
 			return v, err
 		}
@@ -256,7 +290,7 @@ func (s *Service) Tools(_ context.Context, scope assistant.Scope) []assistant.To
 	defer s.mu.Unlock()
 	var out []assistant.Tool
 	if s.settings.Web.Allows(scope) {
-		out = s.web.tools(s.settings.Web, scope.Text)
+		out = s.web.tools(online{s.settings.Web, s.Source, scope.SiteID}, scope.Text)
 	}
 	for _, v := range s.settings.Servers {
 		if c := s.servers[v.ID]; c != nil && v.Allows(scope) {
