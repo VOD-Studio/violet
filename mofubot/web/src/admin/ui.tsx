@@ -9,7 +9,6 @@ import {
 	useLayoutEffect,
 	useRef,
 	useState,
-	useSyncExternalStore,
 } from "react";
 import { Toaster as Sonner, toast as sonner } from "sonner";
 import { Unauthorized } from "./api.ts";
@@ -38,6 +37,7 @@ import { Sheet, SheetContent, SheetTitle } from "./components/ui/sheet.tsx";
 import { Switch } from "./components/ui/switch.tsx";
 import { Face, Icon, type IconName, Tape } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
+import { Column, Scroll, useWide } from "./scroll.tsx";
 
 let expired: () => void = () => {};
 export const onExpired = (handler: () => void) => {
@@ -114,16 +114,6 @@ export function Overlays() {
 		</>
 	);
 }
-
-const watch = (query: string) => (changed: () => void) => {
-	const media = matchMedia(query);
-	media.addEventListener("change", changed);
-	return () => media.removeEventListener("change", changed);
-};
-const WIDE = "(min-width: 64rem)";
-const watchWide = watch(WIDE);
-/** 屏幕是否够宽，列表和详情能并排放下 */
-export const useWide = () => useSyncExternalStore(watchWide, () => matchMedia(WIDE).matches);
 
 export type State = "" | "busy" | "done" | "failed";
 type ButtonProps = {
@@ -368,6 +358,7 @@ export function Page({
 	title,
 	back,
 	badge,
+	view,
 	children,
 	actions,
 }: {
@@ -375,11 +366,13 @@ export function Page({
 	back?: ReactNode;
 	badge?: ReactNode;
 	actions?: ReactNode;
+	/** 页面里当前的栏目，换栏目后从头显示 */
+	view?: string;
 	children: ReactNode;
 }) {
 	return (
-		<main className="flex min-w-0 flex-1 flex-col gap-5 max-md:px-2.5 max-md:pt-5 max-md:pb-32 md:my-4 md:mr-4 md:min-h-[calc(100dvh-2rem)] md:rounded-[38px] md:bg-card md:px-8 md:pt-6.5 md:pb-8 md:shadow-[0_14px_30px_-14px_var(--shade)]">
-			<header className="flex flex-wrap items-center gap-x-4 gap-y-2.5 max-md:px-2.5 md:min-h-11">
+		<main className="flex min-w-0 flex-1 flex-col max-md:gap-5 max-md:px-2.5 max-md:pt-5 max-md:pb-32 md:my-4 md:mr-4 md:overflow-hidden md:rounded-[38px] md:bg-card md:shadow-[0_14px_30px_-14px_var(--shade)]">
+			<header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2.5 max-md:px-2.5 md:min-h-17.5 md:px-8 md:pt-6.5">
 				<div className="flex min-w-0 items-center gap-2">
 					{back}
 					<h1 className="min-w-0 truncate font-cute text-[32px]/11">
@@ -387,11 +380,16 @@ export function Page({
 					</h1>
 				</div>
 				{badge}
-				<div className="flex max-w-full flex-wrap items-center gap-2.5 ml-auto">{actions}</div>
+				<div className="ml-auto flex max-w-full flex-wrap items-center gap-2.5">{actions}</div>
 			</header>
-			<div className="flex min-w-0 grow flex-col gap-6 max-md:rounded-[34px] max-md:bg-card max-md:p-4 max-md:shadow-[0_14px_30px_-14px_var(--shade)]">
+			{/* 手机上跟着整个网页滚动，浏览器的地址栏才会收起来 */}
+			<Scroll
+				key={view}
+				className="grow max-md:[&>.scroll-view]:overflow-visible"
+				inner="flex min-h-full min-w-0 flex-col gap-6 max-md:rounded-[34px] max-md:bg-card max-md:p-4 max-md:shadow-[0_14px_30px_-14px_var(--shade)] md:px-8 md:pt-5 md:pb-8"
+			>
 				{children}
-			</div>
+			</Scroll>
 		</main>
 	);
 }
@@ -469,7 +467,7 @@ export function Card({
 	);
 }
 
-/** 详情。屏幕够宽时放在旁边，手机上从底部升起，open 只影响手机 */
+/** 详情。屏幕够宽时是 Columns 里的一栏，手机上从底部升起，open 只影响手机 */
 export function Detail({
 	title,
 	open,
@@ -485,9 +483,9 @@ export function Detail({
 }) {
 	if (useWide())
 		return (
-			<aside aria-label={title} className={className}>
+			<Column label={title} className={className}>
 				{children}
-			</aside>
+			</Column>
 		);
 	return (
 		<Sheet open={open} onOpenChange={(next) => !next && onClose()}>
@@ -502,7 +500,7 @@ export function Detail({
 				}}
 			>
 				<SheetTitle className="truncate py-5 pr-18 pl-5">{title}</SheetTitle>
-				<div className="min-h-0 overflow-y-auto px-4 pt-4 pb-[max(--spacing(5),env(safe-area-inset-bottom))]">{children}</div>
+				<Scroll inner="px-4 pt-4 pb-[max(--spacing(5),env(safe-area-inset-bottom))]">{children}</Scroll>
 			</SheetContent>
 		</Sheet>
 	);
@@ -931,7 +929,7 @@ export function Dialog({
 					}}
 				>
 					<DialogTitle className="px-6 pt-6 pr-18 pb-3">{title}</DialogTitle>
-					<div className="flex min-h-0 scroll-py-3 flex-col gap-4.5 overflow-y-auto px-6 pt-1.5 pb-5">{children}</div>
+					<Scroll inner="flex flex-col gap-4.5 px-6 pt-1.5 pb-5">{children}</Scroll>
 					<footer className="flex flex-wrap justify-end gap-2.5 px-6 pt-3 pb-[max(--spacing(6),env(safe-area-inset-bottom))]">
 						{actions && <div className="mr-auto flex gap-2">{actions}</div>}
 						{onSave && <Button onClick={onClose}>取消</Button>}

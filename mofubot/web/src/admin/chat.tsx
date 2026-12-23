@@ -7,7 +7,8 @@ import { cn } from "./lib/utils.ts";
 import { MemoryView } from "./memory.tsx";
 import { change, useData } from "./query.ts";
 import { Feed, Said, Say, Typing, useRehearsal } from "./rehearsal.tsx";
-import { Button, Check, Detail, Empty, Hint, Item, List, report, Seg, useSettled, useWide } from "./ui.tsx";
+import { Column, Columns, useWide } from "./scroll.tsx";
+import { Button, Check, Detail, Empty, Hint, Item, List, report, Seg, useSettled } from "./ui.tsx";
 
 export function ChatTab({ base, site }: { base: string; site: Site }) {
 	const [view, setView] = useState<"rooms" | "memory">("rooms");
@@ -58,28 +59,30 @@ function Rooms({ base, site }: { base: string; site: Site }) {
 	const talk = <Talk key={room.id} base={base} site={site} room={room} />;
 	const controls = <RoomSettings key={room.id} base={base} room={room} settings={settings} saveChat={saveChat} />;
 	return (
-		<div className="grid grid-cols-1 items-start gap-x-8 gap-y-5 lg:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[16rem_minmax(0,1fr)_17.75rem]">
-			<List label="聊天室" className="lg:max-h-[calc(100dvh-14rem)] lg:overflow-y-auto">
-				{rooms.map((r) => (
-					<Item
-						key={r.id}
-						media={<Die name={r.name || r.id} size={42} />}
-						title={
-							<span className="flex items-baseline justify-between gap-2">
-								<span className="truncate">{r.name || r.id}</span>
-								<time className="shrink-0 font-normal font-sans text-[13px] text-mut">{when(r.active_at)}</time>
-							</span>
-						}
-						hint={r.direct ? "私聊" : Date.parse(r.paused_until) > Date.now() ? "安静一天" : r.last || "发了图片"}
-						selected={wide ? r === room : r.id === chosen}
-						onClick={() => setChosen(r.id)}
-					/>
-				))}
-			</List>
+		<Columns at="xl" className="lg:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[16rem_minmax(0,1fr)_17.75rem]">
+			<Column>
+				<List label="聊天室">
+					{rooms.map((r) => (
+						<Item
+							key={r.id}
+							media={<Die name={r.name || r.id} size={42} />}
+							title={
+								<span className="flex items-baseline justify-between gap-2">
+									<span className="truncate">{r.name || r.id}</span>
+									<time className="shrink-0 font-normal font-sans text-[13px] text-mut">{when(r.active_at)}</time>
+								</span>
+							}
+							hint={r.direct ? "私聊" : Date.parse(r.paused_until) > Date.now() ? "安静一天" : r.last || "发了图片"}
+							selected={wide ? r === room : r.id === chosen}
+							onClick={() => setChosen(r.id)}
+						/>
+					))}
+				</List>
+			</Column>
 			{wide ? (
 				<>
-					{talk}
-					<div className="lg:max-xl:col-start-2">{controls}</div>
+					<Column>{talk}</Column>
+					<Column className="lg:max-xl:col-start-2">{controls}</Column>
 				</>
 			) : (
 				<Detail title={name} open={room.id === chosen} onClose={() => setChosen("")}>
@@ -89,7 +92,7 @@ function Rooms({ base, site }: { base: string; site: Site }) {
 					</div>
 				</Detail>
 			)}
-		</div>
+		</Columns>
 	);
 }
 
@@ -119,7 +122,7 @@ function Talk({ base, site, room }: { base: string; site: Site; room: ChatRoom }
 	return (
 		<section
 			aria-label="最近的对话"
-			className="sheet-dots relative flex h-[min(46rem,calc(100dvh-14rem))] min-h-110 min-w-0 flex-col gap-2 rounded-[34px] p-3 max-lg:h-[60dvh]"
+			className="sheet-dots relative flex min-h-110 min-w-0 flex-col gap-2 rounded-[34px] p-3 max-lg:h-[60dvh] lg:max-xl:h-[calc(100dvh-19rem)] xl:grow xl:basis-0"
 		>
 			<Tape width={116} left="calc(50% - 58px)" />
 			{seen.private ? (

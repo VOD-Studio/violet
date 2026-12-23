@@ -3,6 +3,7 @@ import { api, type Sticker, type StickerLibrary } from "./api.ts";
 import { Icon } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
 import { change, refresh, useData } from "./query.ts";
+import { Column, Columns } from "./scroll.tsx";
 import {
 	Area,
 	Button,
@@ -76,8 +77,8 @@ export function StickersPage() {
 				</FileButton>
 			}
 		>
-			<div className="grid grid-cols-1 grow items-start gap-x-8 gap-y-8 lg:grid-cols-[minmax(0,1fr)_21rem]">
-				<div className="flex min-w-0 flex-col gap-5 lg:min-h-full">
+			<Columns className="lg:grid-cols-[minmax(0,1fr)_21rem] 2xl:grid-cols-[minmax(0,1fr)_26rem]">
+				<Column className="gap-5">
 					<Seg
 						label="状态"
 						className="self-start"
@@ -118,13 +119,13 @@ export function StickersPage() {
 						<Kit data={data} />
 						<Collect settings={data.settings} />
 					</div>
-				</div>
+				</Column>
 				{sticker && (
-					<Detail title={nameOf(sticker)} open={sticker.id === chosen} onClose={() => setChosen("")} className="sticky top-8">
+					<Detail title={nameOf(sticker)} open={sticker.id === chosen} onClose={() => setChosen("")}>
 						<Editor key={sticker.id} value={sticker} canAnalyze={data.can_analyze} onDone={() => setChosen("")} />
 					</Detail>
 				)}
-			</div>
+			</Columns>
 		</Page>
 	);
 }

@@ -2,6 +2,7 @@ import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { api, type Persona, type Rehearsal, type Site, siteName } from "./api.ts";
 import { Face } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
+import { Scroll } from "./scroll.tsx";
 import { Button, Choice, Empty, report } from "./ui.tsx";
 
 type Entry = { self: false; text: string } | ({ self: true } & Rehearsal);
@@ -84,18 +85,18 @@ export function Feed({ label, newest, children }: { label: string; newest: unkno
 		if (box.current && following.current) box.current.scrollTop = box.current.scrollHeight;
 	}, [newest]);
 	return (
-		<div
-			ref={box}
+		<Scroll
+			viewport={box}
 			role="log"
 			aria-label={label}
-			tabIndex={0}
-			onScroll={({ currentTarget: el }) => {
+			onScroll={(el) => {
 				following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
 			}}
-			className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto rounded-3xl px-2.5 py-3"
+			className="grow basis-0"
+			inner="flex flex-col gap-3.5 px-2.5 py-3"
 		>
 			{children}
-		</div>
+		</Scroll>
 	);
 }
 
@@ -148,7 +149,7 @@ export function PersonaTalk({ sites, persona }: { sites: Site[]; persona: Person
 	return (
 		<section
 			aria-label="试聊"
-			className="sheet-dots flex h-[min(46rem,calc(100dvh-10rem))] min-h-110 min-w-0 flex-col gap-2 rounded-[34px] p-3 max-lg:h-[60dvh]"
+			className="sheet-dots flex min-h-110 min-w-0 flex-col gap-2 rounded-[34px] p-3 max-lg:h-[60dvh] lg:max-xl:h-[calc(100dvh-10rem)] xl:grow xl:basis-0"
 		>
 			<div className="flex min-h-12 items-center justify-between gap-3 pl-2.5">
 				<h2 className="min-w-0 truncate font-cute text-xl">和{persona.name || "它"}试聊</h2>

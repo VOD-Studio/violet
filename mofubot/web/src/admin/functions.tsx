@@ -3,6 +3,7 @@ import type { Settings, SiteFunction } from "./api.ts";
 import { Die, Icon } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
 import { change, useData } from "./query.ts";
+import { Column, Columns, Scroll } from "./scroll.tsx";
 import { Button, Check, Empty, Hint, Item, List, report, Tag, Text, TONES } from "./ui.tsx";
 
 const RISK = {
@@ -32,23 +33,27 @@ export function FunctionsTab({ base }: { base: string }) {
 	};
 	if (functions.length === 0) return <Empty title="还没有功能">功能由网站登记，连接后会出现在这里。</Empty>;
 	return (
-		<div className="grid grid-cols-1 items-start gap-x-8 gap-y-5 lg:grid-cols-[15rem_minmax(0,1fr)]">
-			<List label="功能分组" className="max-lg:max-h-60 max-lg:overflow-y-auto">
-				{[...groups].map(([name, list]) => (
-					<Item
-						key={name}
-						media={<Die name={name} size={42} />}
-						title={name}
-						hint={`${list.filter((f) => !disabled.has(f.name)).length} 项在用`}
-						selected={!words && name === group}
-						onClick={() => {
-							setChosen(name);
-							setQuery("");
-						}}
-					/>
-				))}
-			</List>
-			<div className="flex min-w-0 flex-col gap-4">
+		<Columns className="lg:grid-cols-[15rem_minmax(0,1fr)]">
+			<Column>
+				<Scroll className="max-lg:max-h-60">
+					<List label="功能分组">
+						{[...groups].map(([name, list]) => (
+							<Item
+								key={name}
+								media={<Die name={name} size={42} />}
+								title={name}
+								hint={`${list.filter((f) => !disabled.has(f.name)).length} 项在用`}
+								selected={!words && name === group}
+								onClick={() => {
+									setChosen(name);
+									setQuery("");
+								}}
+							/>
+						))}
+					</List>
+				</Scroll>
+			</Column>
+			<Column className="gap-4">
 				<div className="flex flex-wrap items-center justify-between gap-3">
 					<div className="relative min-w-0 flex-1 sm:max-w-md">
 						<Icon name="search" size={30} className="pointer-events-none absolute top-2.25 left-3.5" />
@@ -57,7 +62,7 @@ export function FunctionsTab({ base }: { base: string }) {
 					{shown.length > 0 && <Button onClick={() => toggle(shown, off)}>{off ? "全部启用" : "全部停用"}</Button>}
 				</div>
 				{shown.length === 0 && <Empty>没有符合的功能。</Empty>}
-				<ul className="grid grid-cols-1 gap-3 md:max-lg:grid-cols-2 xl:grid-cols-2">
+				<ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-3">
 					{shown.map((f) => {
 						const on = !disabled.has(f.name);
 						const risk = RISK[f.risk];
@@ -88,7 +93,7 @@ export function FunctionsTab({ base }: { base: string }) {
 					})}
 				</ul>
 				<Hint>功能由网站登记，执行时仍按用户在网站里的权限校验。关掉后助手不再使用它。</Hint>
-			</div>
-		</div>
+			</Column>
+		</Columns>
 	);
 }

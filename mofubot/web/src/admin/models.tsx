@@ -16,6 +16,7 @@ import {
 import { Die, Icon, type IconName } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
 import { change, refresh, useData } from "./query.ts";
+import { Column, Columns, Scroll } from "./scroll.tsx";
 import {
 	Advanced,
 	Button,
@@ -114,8 +115,8 @@ export function ModelsPage() {
 	};
 	return (
 		<Page title="模型" actions={data.models.length > 0 && <Button onClick={testAll}>测一遍</Button>}>
-			<div className="grid grid-cols-1 items-start gap-x-9 gap-y-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
-				<section aria-label="任务分配" className="flex min-w-0 flex-col gap-4">
+			<Columns className="lg:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_26rem]">
+				<Column label="任务分配" className="gap-4">
 					<Card
 						tone="lemon"
 						tape
@@ -144,7 +145,7 @@ export function ModelsPage() {
 							)
 						}
 					/>
-					<ul className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+					<ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,21rem),1fr))] gap-3.5">
 						{data.tasks.map((t, i) => (
 							<li key={t.id} className="enter" style={{ "--i": i }}>
 								<TaskTile task={t} data={data} tests={tests} onOpen={() => setTask(t)} />
@@ -154,9 +155,11 @@ export function ModelsPage() {
 							<WebTile speed={data.speed.search} />
 						</li>
 					</ul>
-				</section>
-				<Sources data={data} onAdded={(id) => detect([id]).catch(report)} />
-			</div>
+				</Column>
+				<Column>
+					<Sources data={data} onAdded={(id) => detect([id]).catch(report)} />
+				</Column>
+			</Columns>
 			{task && <TaskDialog task={task} data={data} tests={tests} onClose={() => setTask(null)} />}
 		</Page>
 	);
@@ -339,11 +342,13 @@ function Sources({ data, onAdded }: { data: ModelConfig; onAdded: (id: string) =
 							<span className="text-center">输出 ¥</span>
 						</div>
 					)}
-					<ul className="flex max-h-80 flex-col gap-1 overflow-y-auto">
-						{models.map((m) => (
-							<ModelRow key={m.id} model={m} onOpen={() => setModel(m)} />
-						))}
-					</ul>
+					<Scroll className="max-h-80">
+						<ul className="flex flex-col gap-1">
+							{models.map((m) => (
+								<ModelRow key={m.id} model={m} onOpen={() => setModel(m)} />
+							))}
+						</ul>
+					</Scroll>
 					<Hint>
 						{models.length > 0
 							? "每百万 token 的价格，来自社区维护的公开价目表，按 1 美元 = 7 元折算，每天更新。改过的不再更新，查不到的留空。"

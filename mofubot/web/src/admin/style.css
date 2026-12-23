@@ -75,13 +75,17 @@
 }
 
 @layer base {
+	* {
+		scrollbar-width: thin;
+		scrollbar-color: color-mix(in oklab, var(--ink) 25%, transparent) transparent;
+	}
 	html {
 		/* 用键盘切换时，聚焦的控件不会停在手机底部导航的后面 */
-		@apply scroll-pt-4 scroll-pb-32 md:scroll-pb-8;
+		@apply scroll-pt-4 scroll-pb-32;
 		background-color: var(--page);
 	}
 	body {
-		@apply font-medium text-[15px] text-ink antialiased;
+		@apply min-h-dvh font-medium text-[15px] text-ink antialiased;
 		background-color: var(--page);
 		background-image:
 			linear-gradient(90deg, var(--check) 50%, transparent 50%), linear-gradient(var(--check) 50%, transparent 50%);
@@ -115,7 +119,78 @@
 	}
 }
 
+/* 渐隐的长度要能过渡，得先登记 */
+@property --fade-above {
+	syntax: "<length>";
+	inherits: false;
+	initial-value: 0px;
+}
+@property --fade-below {
+	syntax: "<length>";
+	inherits: false;
+	initial-value: 0px;
+}
+
 @layer components {
+	/* 滚动区：滑块平时看不见，指针移进来或正在滚动时出现 */
+	.scroll-view {
+		scrollbar-width: none;
+		scroll-padding-block: 1.25rem;
+		transition:
+			--fade-above 180ms ease-out,
+			--fade-below 180ms ease-out;
+	}
+	.scroll[data-above="true"] > .scroll-view {
+		--fade-above: 24px;
+	}
+	.scroll[data-below="true"] > .scroll-view {
+		--fade-below: 24px;
+	}
+	.scroll[data-over="true"] > .scroll-view {
+		mask-image: linear-gradient(transparent, #000 var(--fade-above), #000 calc(100% - var(--fade-below)), transparent);
+	}
+	.scroll-track {
+		position: absolute;
+		z-index: 11;
+		inset: 3px 3px 3px auto;
+		width: 6px;
+		pointer-events: none;
+	}
+	.scroll:not([data-over="true"]) > .scroll-track {
+		display: none;
+	}
+	.scroll-track > span {
+		--length: min(100%, max(24px, var(--ratio) * 100%));
+		position: absolute;
+		inset-inline: 0;
+		top: calc(var(--progress) * (100% - var(--length)));
+		height: var(--length);
+		border-radius: 3px;
+		background: color-mix(in oklab, var(--ink) 25%, transparent);
+		opacity: 0;
+		pointer-events: auto;
+		touch-action: none;
+		cursor: grab;
+		transition:
+			opacity 300ms ease-out 800ms,
+			background-color 150ms ease-out;
+	}
+	.scroll:hover > .scroll-track > span,
+	.scroll[data-moving] > .scroll-track > span,
+	.scroll-track > span:active {
+		opacity: 1;
+		transition:
+			opacity 150ms ease-out,
+			background-color 150ms ease-out;
+	}
+	.scroll-track > span:hover,
+	.scroll-track > span:active {
+		background: color-mix(in oklab, var(--ink) 40%, transparent);
+	}
+	.scroll-track > span:active {
+		cursor: grabbing;
+	}
+
 	/* 标题下面的荧光笔 */
 	.marked {
 		display: inline;

@@ -99,7 +99,7 @@ export function SettingsTab({ base, site }: { base: string; site: Site }) {
 		<>
 			<div className="grid grid-cols-1 gap-x-8 gap-y-9 md:max-xl:grid-cols-2 xl:grid-cols-3">
 				<Card title="谁来当值">
-					<ul aria-label="人设" className="grid grid-cols-2 gap-3 pt-2.5">
+					<ul aria-label="人设" className="grid grid-cols-2 gap-3 pt-2.5 2xl:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]">
 						{personas.map((p, i) => (
 							<li key={p.id}>
 								<button

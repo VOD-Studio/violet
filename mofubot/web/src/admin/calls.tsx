@@ -3,6 +3,7 @@ import { moment, when } from "../shared/format.ts";
 import type { CallEntry } from "./api.ts";
 import { Die } from "./icon.tsx";
 import { refresh, useData } from "./query.ts";
+import { Column, Columns } from "./scroll.tsx";
 import { Button, Card, Code, Detail, Empty, Item, List, Problem, Seg, Tag } from "./ui.tsx";
 
 const STATUS: Record<string, { label: string; tone: "mint" | "pink" | "lemon" | "off" }> = {
@@ -31,8 +32,8 @@ export function CallsTab({ base }: { base: string }) {
 	const call = shown.find((c) => c.id === chosen) ?? shown[0];
 	const status = (c: CallEntry) => STATUS[c.status] ?? { label: c.status, tone: "off" as const };
 	return (
-		<div className="grid grid-cols-1 items-start gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
-			<section aria-label="调用记录" className="flex min-w-0 flex-col gap-4">
+		<Columns className="lg:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_28rem]">
+			<Column label="调用记录" className="gap-4">
 				<div className="flex items-center justify-between gap-3">
 					<Seg
 						label="结果"
@@ -66,9 +67,9 @@ export function CallsTab({ base }: { base: string }) {
 						/>
 					))}
 				</List>
-			</section>
+			</Column>
 			{call && (
-				<Detail title={call.function} open={call.id === chosen} onClose={() => setChosen("")} className="sticky top-8">
+				<Detail title={call.function} open={call.id === chosen} onClose={() => setChosen("")}>
 					<Card dotted tape title={call.function} hint={`${call.user_id}，${moment(call.created_at)}`}>
 						<h3 className="font-cute text-lg/6.5">交给网站的</h3>
 						<Code>{pretty(call.arguments) || "没有参数"}</Code>
@@ -77,6 +78,6 @@ export function CallsTab({ base }: { base: string }) {
 					</Card>
 				</Detail>
 			)}
-		</div>
+		</Columns>
 	);
 }

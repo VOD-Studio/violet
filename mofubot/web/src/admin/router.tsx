@@ -97,10 +97,10 @@ function BottomBar() {
 
 function Layout() {
 	return (
-		<div className="mx-auto flex max-w-[1560px]">
+		<div className="flex md:h-dvh">
 			<nav
 				aria-label="后台"
-				className="sticky top-0 flex h-dvh w-49 shrink-0 flex-col overflow-y-auto px-3.5 py-4 [scrollbar-width:none] max-md:hidden"
+				className="flex w-49 shrink-0 flex-col overflow-y-auto px-3.5 py-4 [scrollbar-width:none] max-md:hidden"
 			>
 				<Thumb className="rounded-[18px] bg-[light-dark(#fff,#4d4266)] shadow-[0_6px_12px_-5px_var(--shade)]" />
 				<img src={logo} alt="MofuBot" width={174} height={68} className="-ml-0.5 mb-1 max-w-none shrink-0" />
@@ -128,7 +128,7 @@ function Layout() {
 }
 
 const Pending = () => (
-	<main className="flex min-w-0 flex-1 flex-col gap-6 max-md:m-2.5 max-md:mb-32 max-md:rounded-[34px] max-md:bg-card max-md:p-4 md:my-4 md:mr-4 md:min-h-[calc(100dvh-2rem)] md:rounded-[38px] md:bg-card md:px-8 md:pt-6.5">
+	<main className="flex min-w-0 flex-1 flex-col gap-6 max-md:m-2.5 max-md:mb-32 max-md:rounded-[34px] max-md:bg-card max-md:p-4 md:my-4 md:mr-4 md:overflow-hidden md:rounded-[38px] md:bg-card md:px-8 md:pt-6.5">
 		<div className="flex justify-between">
 			<Skeleton className="h-11 w-40 rounded-2xl" />
 			<Skeleton className="h-11 w-28 rounded-2xl" />

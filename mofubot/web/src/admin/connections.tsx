@@ -3,6 +3,7 @@ import { api, type Connections, type McpServer, type Site, type WebAccess } from
 import { AudienceFields } from "./audience.tsx";
 import { Die } from "./icon.tsx";
 import { change, useData } from "./query.ts";
+import { Column, Columns } from "./scroll.tsx";
 import {
 	Area,
 	Button,
@@ -97,8 +98,8 @@ export function ConnectionsPage() {
 		save({ servers: settings.servers.toSpliced(index, 1, ...(value ? [value] : [])) });
 	return (
 		<Page title="连接">
-			<div className="grid grid-cols-1 items-start gap-x-8 gap-y-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
-				<div className="flex min-w-0 flex-col gap-3.5">
+			<Columns className="lg:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_28rem]">
+				<Column className="gap-3.5">
 					<WebCard data={data} onSave={(web) => save({ web })} onEdit={() => setWeb(settings.web)} />
 					{settings.servers.length > 0 && (
 						<ul aria-label="MCP 服务" className="flex flex-col gap-3">
@@ -133,27 +134,29 @@ export function ConnectionsPage() {
 							})}
 						</ul>
 					)}
-				</div>
-				<AddServer
-					sites={sites}
-					onAdd={(form) =>
-						save({
-							servers: [
-								...settings.servers,
-								{
-									...serverOf(form),
-									id:
-										form.value.id ||
-										idFrom(
-											form.value.name,
-											settings.servers.map((s) => s.id),
-										),
-								},
-							],
-						})
-					}
-				/>
-			</div>
+				</Column>
+				<Column>
+					<AddServer
+						sites={sites}
+						onAdd={(form) =>
+							save({
+								servers: [
+									...settings.servers,
+									{
+										...serverOf(form),
+										id:
+											form.value.id ||
+											idFrom(
+												form.value.name,
+												settings.servers.map((s) => s.id),
+											),
+									},
+								],
+							})
+						}
+					/>
+				</Column>
+			</Columns>
 			{web && <WebDialog value={web} data={data} sites={sites} onClose={() => setWeb(null)} onSave={(web) => save({ web })} />}
 			{editing && (
 				<Dialog

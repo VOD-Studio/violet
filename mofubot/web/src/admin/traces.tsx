@@ -3,6 +3,7 @@ import { moment, number, seconds, yuan } from "../shared/format.ts";
 import type { Settings, Trace, TraceStep } from "./api.ts";
 import { Icon, type IconName } from "./icon.tsx";
 import { change, refresh, useData } from "./query.ts";
+import { Column, Columns } from "./scroll.tsx";
 import { Button, Card, Check, Code, Detail, Empty, Item, List, Problem, report, Skeleton } from "./ui.tsx";
 
 export function TracesTab({ base }: { base: string }) {
@@ -11,8 +12,8 @@ export function TracesTab({ base }: { base: string }) {
 	const [chosen, setChosen] = useState("");
 	const trace = traces.find((t) => t.id === chosen) ?? traces[0];
 	return (
-		<div className="grid grid-cols-1 items-start gap-x-8 gap-y-6 lg:grid-cols-[22rem_minmax(0,1fr)]">
-			<div className="flex min-w-0 flex-col gap-3.5">
+		<Columns className="lg:grid-cols-[22rem_minmax(0,1fr)]">
+			<Column label="最近的回答" className="gap-3.5">
 				<Card tone="lemon" className="gap-1!">
 					<Check
 						label="记录回答过程"
@@ -26,7 +27,7 @@ export function TracesTab({ base }: { base: string }) {
 						<Button kind="plain" icon="refresh" label="刷新" onClick={refresh} />
 					</div>
 				</Card>
-				<List label="最近的回答" className="lg:max-h-[calc(100dvh-20rem)] lg:overflow-y-auto">
+				<List label="最近的回答">
 					{traces.map((t) => (
 						<Item
 							key={t.id}
@@ -38,9 +39,9 @@ export function TracesTab({ base }: { base: string }) {
 						/>
 					))}
 				</List>
-			</div>
+			</Column>
 			{trace ? (
-				<Detail title={trace.question} open={trace.id === chosen} onClose={() => setChosen("")} className="min-w-0">
+				<Detail title={trace.question} open={trace.id === chosen} onClose={() => setChosen("")}>
 					<Suspense key={trace.id} fallback={<Waiting />}>
 						<Steps path={`${base}/traces/${trace.id}`} />
 					</Suspense>
@@ -48,7 +49,7 @@ export function TracesTab({ base }: { base: string }) {
 			) : (
 				<Empty>{settings.trace ? "还没有记录，等有人来聊。" : "打开“记录回答过程”之后，这里会显示它是怎么一步步回答的。"}</Empty>
 			)}
-		</div>
+		</Columns>
 	);
 }
 
@@ -76,7 +77,7 @@ function Steps({ path }: { path: string }) {
 	let passed = 0;
 	return (
 		<>
-			<h2 className="wrap-anywhere font-cute text-2xl/8.5 max-lg:hidden">{t.question}</h2>
+			<h2 className="wrap-anywhere line-clamp-3 shrink-0 font-cute text-2xl/8.5 max-lg:hidden">{t.question}</h2>
 			<p className="mb-6 text-mut text-sm">
 				{t.owner}，{moment(t.created_at)}，{number(t.tokens)} token
 				{t.cost > 0 && `，${yuan(t.cost)}`}
@@ -164,8 +165,11 @@ function Step({
 function Part({ title, text }: { title: string; text?: string }) {
 	if (!text) return null;
 	return (
-		<details className="mt-1">
-			<summary className="w-fit rounded-lg text-mut text-sm underline underline-offset-4">{title}</summary>
+		<details className="group mt-1.5">
+			<summary className="flex h-8 w-fit items-center gap-1 rounded-xl bg-off pr-3 pl-2 text-mut text-sm transition-colors hover:bg-lilac [&::-webkit-details-marker]:hidden">
+				<Icon name="next" size={14} className="transition-transform duration-300 ease-spring group-open:rotate-90" />
+				{title}
+			</summary>
 			<div className="mt-2">
 				<Code>{text}</Code>
 			</div>
