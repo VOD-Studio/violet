@@ -3,6 +3,7 @@ package connect
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/VOD-Studio/mofubot/internal/assistant"
+	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/secret"
 	"github.com/VOD-Studio/mofubot/internal/store"
 	"github.com/VOD-Studio/mofubot/protocol"
@@ -68,7 +70,7 @@ func TestReadPages(t *testing.T) {
 	defer server.Close()
 	f := newFetcher()
 	read := func(text, address string) (string, error) {
-		tool := find(t, f.tools(Web{Read: true}, text), "mofu_web_read")
+		tool := find(t, f.tools(online{config: Web{Read: true}}, text), "mofu_web_read")
 		return tool.Run(t.Context(), json.RawMessage(`{"url":"`+address+`"}`))
 	}
 	if _, err := read("看看 "+server.URL+"/a", server.URL+"/a"); err == nil || !strings.Contains(err.Error(), "不是公开网站") {
@@ -78,7 +80,7 @@ func TestReadPages(t *testing.T) {
 	if _, err := read("你好", server.URL+"/a?secret=1"); err == nil {
 		t.Fatal("应拒绝模型自己拼的地址")
 	}
-	tool := find(t, f.tools(Web{Read: true}, "看看"+server.URL+"/a，谢谢"), "mofu_web_read")
+	tool := find(t, f.tools(online{config: Web{Read: true}}, "看看"+server.URL+"/a，谢谢"), "mofu_web_read")
 	out, err := tool.Run(t.Context(), json.RawMessage(`{"url":"`+server.URL+`/a"}`))
 	if err != nil || !strings.Contains(out, "## 虎尾兰") || !strings.Contains(out, "耐阴，[少浇水]("+server.URL+"/b)。") || strings.Contains(out, "菜单") || strings.Contains(out, "x()") {
 		t.Fatalf("正文不符：%s %v", out, err)
@@ -115,39 +117,122 @@ func TestSearch(t *testing.T) {
 	}
 }
 
-func TestKeylessSearchIsTheDefault(t *testing.T) {
-	reply := `{"result":{"content":[{"type":"text","text":"Title: 晴\nURL: https://weather.example/a\nPublished: N/A\nHighlights:\n25 度\n\n---\n\nTitle: 雨\nURL: https://weather.example/b\nHighlights:\n带伞"}]},"jsonrpc":"2.0","id":1}`
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		if r.URL.Path != "/mcp" || !strings.Contains(string(body), `"query":"天气"`) || r.Header.Get("X-Api-Key") != "" {
-			t.Errorf("请求不符：%s %s", r.URL, body)
+// fakeSource 是能联网的模型来源。
+type fakeSource struct {
+	name string
+	err  error
+}
+
+func (f *fakeSource) SearchSource(context.Context) string { return f.name }
+func (f *fakeSource) Search(_ context.Context, siteID, query string, _ int) ([]llm.Found, error) {
+	return []llm.Found{{Title: siteID, URL: "https://source.example/", Summary: query}}, f.err
+}
+func (f *fakeSource) ReadPage(_ context.Context, _, address string) (string, string, error) {
+	return "代读", "正文，见 https://source.example/next 。" + address, f.err
+}
+
+func TestSearchWorksWithoutSettings(t *testing.T) {
+	reply, status := `{"result":{"content":[{"type":"text","text":"Title: 晴\nURL: https://weather.example/a\nPublished: N/A\nHighlights:\n25 度\n\n---\n\nTitle: 雨\nURL: https://weather.example/b\nHighlights:\n带伞"}]},"jsonrpc":"2.0","id":1}`, http.StatusOK
+	mux := http.NewServeMux()
+	mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
+		if body, _ := io.ReadAll(r.Body); !strings.Contains(string(body), `"query":"天气"`) || r.Header.Get("X-Api-Key") != "" {
+			t.Errorf("请求不符：%s", body)
 		}
 		_, _ = w.Write([]byte(reply))
-	}))
+	})
+	mux.HandleFunc("/search", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Tavily-Access-Mode") != "keyless" {
+			t.Error("应使用免密钥方式")
+		}
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(`{"results":[{"title":"阴","url":"https://weather.example/c","content":"20 度"}]}`))
+	})
+	server := httptest.NewServer(mux)
 	defer server.Close()
+	defer func(a, b string) { exaURL, tavilyURL = a, b }(exaURL, tavilyURL)
+	exaURL, tavilyURL = server.URL, server.URL
+
 	s, _, _ := open(t)
-	config := s.Settings()
-	if config.Web.Search != "exa" || !config.Web.Read {
-		t.Fatalf("默认应能联网：%+v", config.Web)
-	}
-	config.Web.BaseURL = server.URL
-	if _, err := s.Save(t.Context(), config); err != nil {
-		t.Fatal(err)
+	if web := s.Settings().Web; web.Search != searchAuto || !web.Read || web.Access != assistant.AccessAll {
+		t.Fatalf("默认应能联网：%+v", web)
 	}
 	search := func() (string, error) {
-		return find(t, s.Tools(t.Context(), assistant.Scope{}), "mofu_web_search").Run(t.Context(), json.RawMessage(`{"query":"天气"}`))
+		return find(t, s.Tools(t.Context(), assistant.Scope{SiteID: "site"}), "mofu_web_search").Run(t.Context(), json.RawMessage(`{"query":"天气"}`))
 	}
 	want := `[{"title":"晴","url":"https://weather.example/a","text":"25 度"},{"title":"雨","url":"https://weather.example/b","text":"带伞"}]`
 	if out, err := search(); err != nil || out != want {
 		t.Fatalf("检索结果不符：%s %v", out, err)
 	}
-	reply = "event: message\ndata: " + reply + "\n\n"
+	plain := reply
+	reply = "event: message\ndata: " + plain + "\n\n"
 	if out, err := search(); err != nil || out != want {
 		t.Fatalf("流式结果不符：%s %v", out, err)
 	}
+
+	// 模型来源自带检索时优先使用，失败后换下一个。
+	source := &fakeSource{name: "某来源"}
+	s.Source = source
+	if out, err := search(); err != nil || out != `[{"title":"site","url":"https://source.example/","text":"天气"}]` {
+		t.Fatalf("应使用模型来源的检索：%s %v", out, err)
+	}
+	source.err = errors.New("余额不足")
+	if out, err := search(); err != nil || out != want {
+		t.Fatalf("应换成下一个服务：%s %v", out, err)
+	}
 	reply = `{"result":{"content":[{"type":"text","text":"额度用完"}],"isError":true}}`
-	if _, err := search(); err == nil {
-		t.Fatal("服务报错时应返回错误")
+	if out, err := search(); err != nil || !strings.Contains(out, "20 度") {
+		t.Fatalf("应换成最后一个服务：%s %v", out, err)
+	}
+	status = http.StatusForbidden
+	if _, err := search(); err == nil || strings.Contains(err.Error(), "余额") {
+		t.Fatalf("都失败时应报错，且不把原因告诉用户：%v", err)
+	}
+}
+
+func TestSearchCanBeTested(t *testing.T) {
+	s, db, box := open(t)
+	source := &fakeSource{name: "某来源"}
+	s.Source = source
+	if got, err := s.TestSearch(t.Context()); err != nil || got.Service != "某来源" || got.Results != 1 {
+		t.Fatalf("试用结果不符：%+v %v", got, err)
+	}
+	config := s.Settings()
+	config.Web.Search = ""
+	if _, err := s.Save(t.Context(), config); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.TestSearch(t.Context()); err == nil {
+		t.Fatal("没有启用时应说明")
+	}
+
+	// 旧版本把不需要密钥的检索记作 exa。
+	if err := db.SetSetting(t.Context(), settingKey, box.Seal(`{"web":{"access":"all","sites":[],"read":true,"search":"exa"}}`)); err != nil {
+		t.Fatal(err)
+	}
+	again := New(db, box)
+	if err := again.Open(t.Context()); err != nil || again.Settings().Web.Search != searchAuto {
+		t.Fatalf("应改为自动：%+v %v", again.Settings().Web, err)
+	}
+}
+
+func TestPagesAreReadBySourceWhenUnreachable(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) }))
+	defer server.Close()
+	f, source := newFetcher(), &fakeSource{name: "某来源"}
+	read := func() (string, error) {
+		tool := find(t, f.tools(online{config: Web{Read: true}, source: source}, server.URL), "mofu_web_read")
+		return tool.Run(t.Context(), json.RawMessage(`{"url":"`+server.URL+`"}`))
+	}
+	if _, err := read(); err == nil {
+		t.Fatal("内网地址不能交给别人读取")
+	}
+	f.allow = func(netip.AddrPort) bool { return true }
+	if out, err := read(); err != nil || !strings.Contains(out, "代读") {
+		t.Fatalf("应由模型来源读取：%s %v", out, err)
+	}
+	source.err = errors.New("读不到")
+	if _, err := read(); err == nil {
+		t.Fatal("都读不到时应报错")
 	}
 }
 

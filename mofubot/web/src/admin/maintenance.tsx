@@ -1,9 +1,10 @@
 import { Archive, Download, RefreshCw, ScrollText } from "lucide-react";
-import { api, download } from "./api.ts";
-import { Button, Code, IconSticker, PageHeader, Panel, useLoad } from "./ui.tsx";
+import { download } from "./api.ts";
+import { refresh, useData } from "./query.ts";
+import { Button, Code, IconSticker, PageHeader, Panel } from "./ui.tsx";
 
 export function MaintenancePage() {
-	const [data, reload] = useLoad(() => api<{ lines: string[] }>("GET", "logs"));
+	const { lines } = useData<{ lines: string[] }>("logs");
 	return (
 		<>
 			<PageHeader title="维护" />
@@ -22,12 +23,12 @@ export function MaintenancePage() {
 				title="运行日志"
 				hint="最近 500 行，重启后清空。"
 				actions={
-					<Button icon={RefreshCw} onClick={reload}>
+					<Button icon={RefreshCw} onClick={refresh}>
 						刷新
 					</Button>
 				}
 			>
-				<Code>{data?.lines.join("\n") || "还没有日志。"}</Code>
+				<Code>{lines.join("\n") || "还没有日志。"}</Code>
 			</Panel>
 		</>
 	);

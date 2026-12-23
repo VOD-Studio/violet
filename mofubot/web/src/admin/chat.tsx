@@ -1,6 +1,7 @@
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { api, type ChatRoom, type ChatSettings, type Learned, type RoomMemory, type Settings } from "./api.ts";
+import { change, useData } from "./query.ts";
 import {
 	Area,
 	Button,
@@ -10,7 +11,6 @@ import {
 	Empty,
 	Field,
 	Fields,
-	Loading,
 	lines,
 	NumberInput,
 	Panel,
@@ -21,14 +21,12 @@ import {
 	SaveBar,
 	TabBar,
 	Text,
-	useLoad,
 	Wide,
 } from "./ui.tsx";
 
 export function ChatTab({ base }: { base: string }) {
-	const [settings] = useLoad(() => api<Settings>("GET", `${base}/settings`));
-	const [data, reloadRooms] = useLoad(() => api<{ rooms: ChatRoom[] }>("GET", `${base}/rooms`));
-	if (!settings || !data) return <Loading />;
+	const settings = useData<Settings>(`${base}/settings`);
+	const data = useData<{ rooms: ChatRoom[] }>(`${base}/rooms`);
 	return (
 		<>
 			{data.rooms.length === 0 ? (
@@ -42,7 +40,7 @@ export function ChatTab({ base }: { base: string }) {
 							<RoomRow
 								key={room.id}
 								room={room}
-								save={(change) => api("PUT", `${base}/rooms`, { ...room, ...change }).then(reloadRooms, report)}
+								save={(patch) => change("PUT", `${base}/rooms`, { ...room, ...patch }).catch(report)}
 							/>
 						))}
 					</Rows>
@@ -145,7 +143,7 @@ function ChatForm({ base, settings }: { base: string; settings: Settings }) {
 				onSave={async () => {
 					const chat = { ...value, blocked_words: lines.to(blocked), learn_exclude: lines.to(excluded) };
 					// 其他标签页可能改过别的设置，保存前重新读取。
-					await api("PUT", `${base}/settings`, { ...(await api<Settings>("GET", `${base}/settings`)), chat });
+					await change("PUT", `${base}/settings`, { ...(await api<Settings>("GET", `${base}/settings`)), chat });
 				}}
 			/>
 		</>
@@ -160,7 +158,7 @@ const LEVELS = [
 	{ value: "0.7", label: "很活跃" },
 ];
 
-function RoomRow({ room, save }: { room: ChatRoom; save: (change: Partial<ChatRoom>) => Promise<void> }) {
+function RoomRow({ room, save }: { room: ChatRoom; save: (change: Partial<ChatRoom>) => Promise<unknown> }) {
 	const paused = Date.parse(room.paused_until) > Date.now();
 	const level = String(room.frequency ?? "");
 	const levels = LEVELS.some((v) => v.value === level)
@@ -201,11 +199,11 @@ function RoomRow({ room, save }: { room: ChatRoom; save: (change: Partial<ChatRo
 }
 
 function MemorySection({ base }: { base: string }) {
-	const [data, reload] = useLoad(() => api<{ memories: RoomMemory[] }>("GET", `${base}/memories`));
+	const { memories } = useData<{ memories: RoomMemory[] }>(`${base}/memories`);
 	const [room, setRoom] = useState("");
 	const [editing, setEditing] = useState<RoomMemory | null>(null);
-	if (!data || data.memories.length === 0) return null;
-	const rooms = [...new Map(data.memories.map((v) => [v.room_id, v.room_name || v.room_id]))];
+	if (memories.length === 0) return null;
+	const rooms = [...new Map(memories.map((v) => [v.room_id, v.room_name || v.room_id]))];
 	// 选中的聊天室里最后一条删除后，回到第一个。
 	const current = rooms.some(([id]) => id === room) ? room : (rooms[0]?.[0] ?? "");
 	return (
@@ -216,7 +214,7 @@ function MemorySection({ base }: { base: string }) {
 				</div>
 			)}
 			<Rows>
-				{data.memories
+				{memories
 					.filter((v) => v.room_id === current)
 					.map((v) => (
 						<Row
@@ -226,15 +224,7 @@ function MemorySection({ base }: { base: string }) {
 							actions={
 								<>
 									<Button onClick={() => setEditing(v)}>编辑</Button>
-									<Button
-										kind="danger"
-										icon={Trash2}
-										label="删除"
-										onClick={async () => {
-											await api("DELETE", `${base}/memories/${v.id}`);
-											await reload();
-										}}
-									/>
+									<Button kind="danger" icon={Trash2} label="删除" onClick={() => change("DELETE", `${base}/memories/${v.id}`)} />
 								</>
 							}
 						>
@@ -243,14 +233,7 @@ function MemorySection({ base }: { base: string }) {
 					))}
 			</Rows>
 			{editing && (
-				<Dialog
-					title="编辑记忆"
-					onClose={() => setEditing(null)}
-					onSave={async () => {
-						await api("PUT", `${base}/memories`, editing);
-						await reload();
-					}}
-				>
+				<Dialog title="编辑记忆" onClose={() => setEditing(null)} onSave={() => change("PUT", `${base}/memories`, editing)}>
 					<Field label={`关于${editing.person_name || "大家"}`}>
 						<Area rows={3} value={editing.content} onChange={(content) => setEditing({ ...editing, content })} />
 					</Field>
@@ -263,15 +246,12 @@ function MemorySection({ base }: { base: string }) {
 const STATUS: Record<Learned["status"], string> = { pending: "待审核", approved: "使用中", rejected: "已拒绝" };
 
 function LearnedSection({ base }: { base: string }) {
-	const [data, reload] = useLoad(() => api<{ learned: Learned[] }>("GET", `${base}/learned`));
+	const { learned } = useData<{ learned: Learned[] }>(`${base}/learned`);
 	const [status, setStatus] = useState<Learned["status"]>("pending");
 	const [editing, setEditing] = useState<Learned | null>(null);
-	if (!data || data.learned.length === 0) return null;
-	const shown = data.learned.filter((v) => v.status === status);
-	const save = async (v: Learned) => {
-		await api("PUT", `${base}/learned`, v);
-		await reload();
-	};
+	if (learned.length === 0) return null;
+	const shown = learned.filter((v) => v.status === status);
+	const save = (v: Learned) => change("PUT", `${base}/learned`, v);
 	return (
 		<Panel title="学到的说法">
 			<TabBar
@@ -280,7 +260,7 @@ function LearnedSection({ base }: { base: string }) {
 				onChange={setStatus}
 				items={(Object.keys(STATUS) as Learned["status"][]).map((id) => [
 					id,
-					`${STATUS[id]} ${data.learned.filter((v) => v.status === id).length}`,
+					`${STATUS[id]} ${learned.filter((v) => v.status === id).length}`,
 				])}
 			/>
 			{shown.length === 0 ? (
@@ -297,15 +277,7 @@ function LearnedSection({ base }: { base: string }) {
 									{v.status !== "approved" && <Button onClick={() => save({ ...v, status: "approved" })}>使用</Button>}
 									{v.status !== "rejected" && <Button onClick={() => save({ ...v, status: "rejected" })}>拒绝</Button>}
 									<Button onClick={() => setEditing(v)}>编辑</Button>
-									<Button
-										kind="danger"
-										icon={Trash2}
-										label="删除"
-										onClick={async () => {
-											await api("DELETE", `${base}/learned/${v.id}`);
-											await reload();
-										}}
-									/>
+									<Button kind="danger" icon={Trash2} label="删除" onClick={() => change("DELETE", `${base}/learned/${v.id}`)} />
 								</>
 							}
 						>

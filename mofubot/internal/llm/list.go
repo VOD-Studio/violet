@@ -21,7 +21,8 @@ var usePatterns = []struct {
 	{UseImage, regexp.MustCompile(`image|diffusion|(^|[^a-z])(t2i|img|draw|paint)([^a-z]|$)`)},
 }
 
-func guessUse(id string) string {
+// UseOf 从模型标识判断用途。
+func UseOf(id string) string {
 	id = strings.ToLower(id)
 	for _, p := range usePatterns {
 		if p.pattern.MatchString(id) {
@@ -48,7 +49,7 @@ func (p *openAI) List(ctx context.Context) ([]ModelInfo, error) {
 	}
 	list := make([]ModelInfo, 0, len(out.Data))
 	for _, m := range out.Data {
-		info := ModelInfo{ID: m.ID, Name: m.Name, Use: guessUse(m.ID), Vision: slices.Contains(m.Architecture.Input, "image")}
+		info := ModelInfo{ID: m.ID, Name: m.Name, Use: UseOf(m.ID), Vision: slices.Contains(m.Architecture.Input, "image")}
 		if output := m.Architecture.Output; len(output) > 0 {
 			switch {
 			case slices.Contains(output, "image"):
@@ -58,6 +59,9 @@ func (p *openAI) List(ctx context.Context) ([]ModelInfo, error) {
 			}
 		}
 		list = append(list, info)
+	}
+	if p.toolkit() != "" {
+		list = append(list, toolModels...)
 	}
 	return list, nil
 }
@@ -77,7 +81,7 @@ func (p *anthropic) List(ctx context.Context) ([]ModelInfo, error) {
 			return nil, err
 		}
 		for _, m := range out.Data {
-			list = append(list, ModelInfo{ID: m.ID, Name: m.Name, Use: guessUse(m.ID)})
+			list = append(list, ModelInfo{ID: m.ID, Name: m.Name, Use: UseOf(m.ID)})
 		}
 		if !out.More || out.Last == "" {
 			break
@@ -103,7 +107,7 @@ func (p *gemini) List(ctx context.Context) ([]ModelInfo, error) {
 		}
 		for _, m := range out.Models {
 			id := strings.TrimPrefix(m.Name, "models/")
-			info := ModelInfo{ID: id, Name: m.Title, Use: guessUse(id)}
+			info := ModelInfo{ID: id, Name: m.Title, Use: UseOf(id)}
 			switch {
 			case slices.Contains(m.Methods, "embedContent"):
 				info.Use = UseEmbedding

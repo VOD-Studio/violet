@@ -12,6 +12,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/VOD-Studio/mofubot/internal/llm"
 )
 
 // Result 是一条检索结果。
@@ -36,29 +38,37 @@ type SearchKind struct {
 	run func(ctx context.Context, base, key, query string) ([]Result, error)
 }
 
+// Source 是能联网的模型来源，例如提供检索接口的服务商。
+type Source interface {
+	// SearchSource 返回来源名称，没有能联网的来源时为空。
+	SearchSource(ctx context.Context) string
+	Search(ctx context.Context, siteID, query string, count int) ([]llm.Found, error)
+	ReadPage(ctx context.Context, siteID, address string) (title, text string, err error)
+}
+
+// searchAuto 依次尝试模型来源自带的检索和不需要密钥的服务。
+const searchAuto = "auto"
+
 const (
 	searchLimit = 6
-	exaURL      = "https://mcp.exa.ai"
-	tavilyURL   = "https://api.tavily.com"
 	// maxExcerpt 限制每条结果的摘录，避免几条长文占满上下文。
 	maxExcerpt = 1200
 )
+
+var (
+	exaURL    = "https://mcp.exa.ai"
+	tavilyURL = "https://api.tavily.com"
+)
+
+// stepTimeout 限制自动模式里每个服务的时间，连不上时尽快换下一个。
+const stepTimeout = 12 * time.Second
 
 // searchClient 访问管理员填写的检索服务，它可以在内网。
 var searchClient = &http.Client{Timeout: 20 * time.Second}
 
 var searchKinds = []SearchKind{
-	{ID: "exa", Label: "Exa（不需要密钥）", Help: "可以直接使用，免费额度有限；填写 exa.ai 的密钥后使用自己的额度。没有密钥又检索失败时，改用 Tavily 的免密钥检索。", DefaultBaseURL: exaURL, run: func(ctx context.Context, base, key, query string) ([]Result, error) {
-		list, err := searchExa(ctx, base, key, query)
-		if err == nil || key != "" || base != exaURL || ctx.Err() != nil {
-			return list, err
-		}
-		var out plainResults
-		if fallback := request(ctx, http.MethodPost, tavilyURL+"/search", http.Header{"X-Tavily-Access-Mode": {"keyless"}}, map[string]any{"query": query, "max_results": searchLimit}, &out); fallback != nil {
-			return nil, errors.Join(err, fallback)
-		}
-		return out.list(), nil
-	}},
+	{ID: searchAuto, Label: "自动", Help: "模型来源自带检索时优先使用它，费用由那个来源收取；否则依次使用 Exa 和 Tavily 不需要密钥的检索，免费额度有限。"},
+	{ID: "exa", Label: "Exa", Help: "在 exa.ai 创建密钥。", DefaultBaseURL: exaURL, NeedsKey: true, run: searchExa},
 	{ID: "bocha", Label: "博查", Help: "在 open.bochaai.com 创建密钥。", DefaultBaseURL: "https://api.bochaai.com", NeedsKey: true, run: func(ctx context.Context, base, key, query string) ([]Result, error) {
 		var out struct {
 			Data struct {
@@ -166,9 +176,71 @@ func (p plainResults) list() (out []Result) {
 // SearchKinds 列出支持的检索服务。
 func SearchKinds() []SearchKind { return searchKinds }
 
+// freeSearches 是不需要密钥的检索服务，依次尝试。
+var freeSearches = []struct {
+	name string
+	run  SearchFunc
+}{
+	{"Exa", func(ctx context.Context, query string) ([]Result, error) { return searchExa(ctx, exaURL, "", query) }},
+	{"Tavily", func(ctx context.Context, query string) ([]Result, error) {
+		var out plainResults
+		err := request(ctx, http.MethodPost, tavilyURL+"/search", http.Header{"X-Tavily-Access-Mode": {"keyless"}}, map[string]any{"query": query, "max_results": searchLimit}, &out)
+		return out.list(), err
+	}},
+}
+
+// online 是一次对话能用的联网设置。
+type online struct {
+	config Web
+	source Source
+	siteID string
+}
+
+// search 返回结果和提供结果的服务。
+func (o online) search(ctx context.Context, query string) ([]Result, string, error) {
+	if o.config.Search != searchAuto {
+		run, err := newSearch(o.config)
+		if err != nil {
+			return nil, "", err
+		}
+		list, err := run(ctx, query)
+		return list, o.config.Search, err
+	}
+	steps := freeSearches
+	if o.source != nil {
+		if name := o.source.SearchSource(ctx); name != "" {
+			steps = append([]struct {
+				name string
+				run  SearchFunc
+			}{{name, func(ctx context.Context, query string) ([]Result, error) {
+				found, err := o.source.Search(ctx, o.siteID, query, searchLimit)
+				out := make([]Result, 0, len(found))
+				for _, f := range found {
+					out = append(out, Result{f.Title, f.URL, f.Summary})
+				}
+				return out, err
+			}}}, steps...)
+		}
+	}
+	var errs []error
+	for _, step := range steps {
+		attempt, cancel := context.WithTimeout(ctx, stepTimeout)
+		list, err := step.run(attempt, query)
+		cancel()
+		if err == nil {
+			return list[:min(len(list), searchLimit)], step.name, nil
+		}
+		errs = append(errs, fmt.Errorf("%s: %w", step.name, err))
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	return nil, "", errors.Join(errs...)
+}
+
 func newSearch(config Web) (SearchFunc, error) {
 	for _, k := range searchKinds {
-		if k.ID != config.Search {
+		if k.ID != config.Search || k.run == nil {
 			continue
 		}
 		base := strings.TrimRight(cmp.Or(config.BaseURL, k.DefaultBaseURL), "/")

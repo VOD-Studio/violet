@@ -9,6 +9,8 @@
 		"test": "node --test test/*.test.ts"
 	},
 	"dependencies": {
+		"@tanstack/react-query": "^5.108.9",
+		"@tanstack/react-router": "^1.171.0",
 		"class-variance-authority": "^0.7.1",
 		"clsx": "^2.1.1",
 		"lucide-react": "^1.96.0",

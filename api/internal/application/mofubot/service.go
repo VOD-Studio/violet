@@ -5,8 +5,10 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/rs/zerolog/log"
 
@@ -175,6 +177,10 @@ func (s *Service) session(ctx context.Context, workers *sync.WaitGroup, healthy 
 	if err != nil {
 		return err
 	}
+	if site.Emojis, err = s.emojis(ctx); err != nil {
+		// 少了表情不影响其他功能。
+		log.Warn().Err(err).Msg("读取站点表情失败，MofuBot 暂时不使用它们")
+	}
 	siteID, err := s.client.Connect(ctx, *site, s.catalog)
 	if err != nil {
 		return err
@@ -273,6 +279,35 @@ func (s *Service) describeSite(ctx context.Context) (*Site, error) {
 		site.URL = s.cfg.Origins[0]
 	}
 	return site, nil
+}
+
+// maxEmojis 是接入协议允许登记的表情数量。
+const maxEmojis = 1000
+
+// emojis 返回站点公开的图片表情，不含用户的自定义表情。
+func (s *Service) emojis(ctx context.Context) ([]string, error) {
+	var groups []struct {
+		Emojis []struct {
+			Token string `json:"token"`
+			URL   string `json:"url"`
+		} `json:"emojis"`
+	}
+	if _, _, err := s.get(ctx, "/emojis", nil, &groups); err != nil {
+		return nil, err
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, g := range groups {
+		for _, e := range g.Emojis {
+			if e.URL == "" || e.Token == "" || len(e.Token) > 100 || strings.ContainsFunc(e.Token, unicode.IsSpace) || seen[e.Token] {
+				continue
+			}
+			if seen[e.Token] = true; len(out) < maxEmojis {
+				out = append(out, e.Token)
+			}
+		}
+	}
+	return out, nil
 }
 
 func sleep(ctx context.Context, d time.Duration) {

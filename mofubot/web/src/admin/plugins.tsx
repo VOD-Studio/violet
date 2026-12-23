@@ -1,7 +1,8 @@
 import { Puzzle, RefreshCw, Trash2, Upload } from "lucide-react";
-import { useEffect, useState } from "react";
-import { api, type Plugin, type PluginField, type PluginSettings, type Site } from "./api.ts";
+import { Suspense, useState } from "react";
+import type { Plugin, PluginField, PluginSettings, Site } from "./api.ts";
 import { AudienceFields } from "./audience.tsx";
+import { change, refresh, useData } from "./query.ts";
 import {
 	ask,
 	Button,
@@ -22,7 +23,6 @@ import {
 	Tag,
 	Text,
 	toast,
-	useLoad,
 } from "./ui.tsx";
 
 const STATE: Record<Plugin["state"], string> = { stopped: "已停用", starting: "启动中", running: "运行中", failed: "启动失败" };
@@ -67,13 +67,13 @@ function ConfigInput({
 }
 
 function Logs({ id }: { id: string }) {
-	const [data, reload] = useLoad(() => api<{ lines: string[] }>("GET", `plugins/${id}/logs`), id);
+	const { lines } = useData<{ lines: string[] }>(`plugins/${id}/logs`);
 	return (
 		<>
-			<Button icon={RefreshCw} className="self-start" onClick={reload}>
+			<Button icon={RefreshCw} className="self-start" onClick={refresh}>
 				刷新日志
 			</Button>
-			<Code>{data?.lines.join("\n") || "还没有日志。"}</Code>
+			<Code>{lines.join("\n") || "还没有日志。"}</Code>
 		</>
 	);
 }
@@ -87,30 +87,17 @@ function capabilities({ capabilities: c }: Plugin) {
 }
 
 export function PluginsPage() {
-	const [data, reload] = useLoad(async () => {
-		const [{ plugins }, { sites }] = await Promise.all([
-			api<{ plugins: Plugin[] }>("GET", "plugins"),
-			api<{ sites: Site[] }>("GET", "sites"),
-		]);
-		return { plugins, sites };
-	});
+	const { plugins } = useData<{ plugins: Plugin[] }>("plugins", (v) => v.plugins.some((p) => p.state === "starting") && 1000);
+	const { sites } = useData<{ sites: Site[] }>("sites");
 	const [editing, setEditing] = useState<{ plugin: Plugin; settings: PluginSettings } | null>(null);
 	const [logs, setLogs] = useState("");
-	const starting = data?.plugins.some((p) => p.state === "starting");
-	useEffect(() => {
-		if (!starting) return;
-		const timer = setInterval(reload, 1000);
-		return () => clearInterval(timer);
-	}, [starting, reload]);
-	if (!data) return <Loading />;
 	const patch = (value: Partial<PluginSettings>) =>
 		editing && setEditing({ ...editing, settings: { ...editing.settings, ...value } });
-	const save = (p: Plugin, settings: PluginSettings) => api<Plugin>("PUT", `plugins/${p.manifest.id}`, settings);
+	const save = (p: Plugin, settings: PluginSettings) => change<Plugin>("PUT", `plugins/${p.manifest.id}`, settings);
 	const install = async ([archive]: File[]) => {
 		if (!archive || !(await ask("插件会作为程序在服务器上运行，能读取 MofuBot 的数据。只安装你信任的插件。继续？"))) return;
-		const p = await api<Plugin>("POST", "plugins", archive);
+		const p = await change<Plugin>("POST", "plugins", archive);
 		toast(`已安装 ${p.manifest.name} ${p.manifest.version}`);
-		await reload();
 		if (!p.settings.enabled) setEditing({ plugin: p, settings: { ...p.settings, enabled: true } });
 	};
 	const toggle = async (p: Plugin) => {
@@ -120,7 +107,6 @@ export function PluginsPage() {
 			return;
 		}
 		await save(p, { ...p.settings, enabled: !p.settings.enabled });
-		await reload();
 	};
 	return (
 		<>
@@ -130,8 +116,8 @@ export function PluginsPage() {
 				</FileButton>
 			</PageHeader>
 			<Hint>插件可以增加工具、命令和模型来源。</Hint>
-			{data.plugins.length === 0 && <Empty>还没有安装插件。</Empty>}
-			{data.plugins.map((p) => (
+			{plugins.length === 0 && <Empty>还没有安装插件。</Empty>}
+			{plugins.map((p) => (
 				<Panel
 					key={p.manifest.id}
 					media={<IconSticker icon={Puzzle} tone="peach" />}
@@ -152,17 +138,18 @@ export function PluginsPage() {
 								icon={Trash2}
 								label={`卸载 ${p.manifest.name}`}
 								confirm={`卸载“${p.manifest.name}”？它的设置和保存的数据会一起删除。`}
-								onClick={async () => {
-									await api("DELETE", `plugins/${p.manifest.id}`);
-									await reload();
-								}}
+								onClick={() => change("DELETE", `plugins/${p.manifest.id}`)}
 							/>
 						</>
 					}
 				>
 					{p.state === "running" && <Hint>{capabilities(p)}</Hint>}
 					{p.error && <Problem>{p.error}</Problem>}
-					{logs === p.manifest.id && <Logs id={p.manifest.id} />}
+					{logs === p.manifest.id && (
+						<Suspense fallback={<Loading />}>
+							<Logs id={p.manifest.id} />
+						</Suspense>
+					)}
 				</Panel>
 			))}
 			{editing && (
@@ -171,7 +158,6 @@ export function PluginsPage() {
 					onClose={() => setEditing(null)}
 					onSave={async () => {
 						await save(editing.plugin, editing.settings);
-						await reload();
 					}}
 				>
 					<Check label="启用" value={editing.settings.enabled} onChange={(enabled) => patch({ enabled })} />
@@ -184,7 +170,7 @@ export function PluginsPage() {
 							onChange={(value) => patch({ config: { ...editing.settings.config, [f.key]: value } })}
 						/>
 					))}
-					<AudienceFields value={editing.settings} sites={data.sites} onChange={patch} />
+					<AudienceFields value={editing.settings} sites={sites} onChange={patch} />
 				</Dialog>
 			)}
 		</>

@@ -1,8 +1,11 @@
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Link, Navigate, useNavigate, useParams } from "@tanstack/react-router";
 import { ChevronRight, Globe, KeyRound, Plus, Power, RefreshCw, Search, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { api, type CallEntry, type PersonaLibrary, type Settings, type Site, type SiteFunction } from "./api.ts";
 import { ChatTab } from "./chat.tsx";
 import { JournalTab } from "./journal.tsx";
+import { change, read, refresh, useData } from "./query.ts";
 import { TracesTab } from "./traces.tsx";
 import {
 	Button,
@@ -27,8 +30,6 @@ import {
 	TabBar,
 	Tag,
 	Text,
-	useLoad,
-	useRoute,
 	Wide,
 } from "./ui.tsx";
 
@@ -65,14 +66,9 @@ function KeyDialog({ name, value, onClose }: { name: string; value: string; onCl
 }
 
 export function SitesPage() {
-	const [data, reload] = useLoad(() => api<{ sites: Site[] }>("GET", "sites"));
-	const [, selected, tab] = useRoute();
+	const { sites } = useData<{ sites: Site[] }>("sites", () => 10_000);
 	const [name, setName] = useState<string | null>(null);
 	const [created, setCreated] = useState<{ name: string; key: string } | null>(null);
-	if (!data) return <Loading />;
-	const current = data.sites.find((s) => s.id === selected);
-	if (current)
-		return <SiteDetail key={current.id} site={current} tab={tab && tab in TABS ? (tab as Tab) : "settings"} reload={reload} />;
 	return (
 		<>
 			<PageHeader title="网站">
@@ -80,9 +76,14 @@ export function SitesPage() {
 					添加网站
 				</Button>
 			</PageHeader>
-			{data.sites.length === 0 && <Empty>还没有网站接入。添加后把站点密钥填到网站的配置里，它会自己连过来。</Empty>}
-			{data.sites.map((s) => (
-				<a key={s.id} href={`#sites/${s.id}`} className="rounded-3xl transition-transform hover:-translate-y-0.5">
+			{sites.length === 0 && <Empty>还没有网站接入。添加后把站点密钥填到网站的配置里，它会自己连过来。</Empty>}
+			{sites.map((s) => (
+				<Link
+					key={s.id}
+					to="/sites/$site/{-$tab}"
+					params={{ site: s.id }}
+					className="rounded-3xl transition-transform hover:-translate-y-0.5"
+				>
 					<Panel
 						media={<IconSticker icon={Globe} tone={s.online ? "mint" : "lemon"} className="-rotate-6" />}
 						title={
@@ -94,7 +95,7 @@ export function SitesPage() {
 						hint={`${s.hello.url || "等待网站连接"}，${s.documents} 份内容，${s.functions} 项功能`}
 						actions={<ChevronRight className="size-5 text-muted-foreground" aria-hidden />}
 					/>
-				</a>
+				</Link>
 			))}
 			{name !== null && (
 				<Dialog
@@ -102,9 +103,8 @@ export function SitesPage() {
 					saveLabel="添加"
 					onClose={() => setName(null)}
 					onSave={async () => {
-						const { key } = await api<{ key: string }>("POST", "sites", { name });
+						const { key } = await change<{ key: string }>("POST", "sites", { name });
 						setCreated({ name, key });
-						await reload();
 					}}
 				>
 					<Field label="名称">
@@ -117,35 +117,45 @@ export function SitesPage() {
 	);
 }
 
-function SiteDetail({ site, tab, reload }: { site: Site; tab: Tab; reload: () => Promise<void> }) {
+export function SitePage() {
+	const { site: id, tab: chosen = "" } = useParams({ from: "/sites/$site/{-$tab}" });
+	const { sites } = useData<{ sites: Site[] }>("sites");
+	const navigate = useNavigate();
+	const site = sites.find((s) => s.id === id);
+	if (!site) return <Navigate to="/sites" replace />;
+	const tab = chosen in TABS ? (chosen as Tab) : "settings";
 	const base = `sites/${site.id}`;
 	return (
 		<>
-			<PageHeader title={site.hello.name || site.name} back={() => location.assign("#sites")} />
+			<PageHeader title={site.hello.name || site.name} back={() => navigate({ to: "/sites" })} />
 			<TabBar
 				label="网站设置"
 				value={tab}
 				items={Object.entries(TABS) as [Tab, string][]}
-				onChange={(next) => location.replace(`#sites/${site.id}/${next}`)}
+				onChange={(next) =>
+					navigate({ to: "/sites/$site/{-$tab}", params: { site: site.id, tab: next }, replace: true, resetScroll: false })
+				}
 			/>
-			{tab === "settings" && <SettingsTab base={base} site={site} reload={reload} />}
-			{tab === "chat" && <ChatTab base={base} />}
-			{tab === "journal" && <JournalTab base={base} />}
-			{tab === "functions" && <FunctionsTab base={base} />}
-			{tab === "content" && <ContentTab base={base} />}
-			{tab === "calls" && <CallsTab base={base} />}
-			{tab === "traces" && <TracesTab base={base} />}
+			<Suspense key={base} fallback={<Loading />}>
+				{tab === "settings" && <SettingsTab base={base} site={site} />}
+				{tab === "chat" && <ChatTab base={base} />}
+				{tab === "journal" && <JournalTab base={base} />}
+				{tab === "functions" && <FunctionsTab base={base} />}
+				{tab === "content" && <ContentTab base={base} />}
+				{tab === "calls" && <CallsTab base={base} />}
+				{tab === "traces" && <TracesTab base={base} />}
+			</Suspense>
 		</>
 	);
 }
 
-function SettingsTab({ base, site, reload }: { base: string; site: Site; reload: () => Promise<void> }) {
-	const [saved] = useLoad(() => api<Settings>("GET", `${base}/settings`));
-	const [personas] = useLoad(() => api<PersonaLibrary>("GET", "personas"));
+function SettingsTab({ base, site }: { base: string; site: Site }) {
+	const navigate = useNavigate();
+	const saved = useData<Settings>(`${base}/settings`);
+	const personas = useData<PersonaLibrary>("personas");
 	const [draft, setDraft] = useState<Settings | null>(null);
 	const [key, setKey] = useState("");
 	const value = draft ?? saved;
-	if (!value || !personas) return <Loading />;
 	const patch = (v: Partial<Settings>) => setDraft({ ...value, ...v });
 	const { widget, limits } = value;
 	const limit = (name: keyof Settings["limits"]) => ({
@@ -246,16 +256,10 @@ function SettingsTab({ base, site, reload }: { base: string; site: Site; reload:
 					</Field>
 				</Fields>
 			</Panel>
-			<SaveBar onSave={async () => setDraft(await api<Settings>("PUT", `${base}/settings`, value))} />
+			<SaveBar onSave={async () => setDraft(await change<Settings>("PUT", `${base}/settings`, value))} />
 			<Panel title="管理网站">
 				<div className="flex flex-wrap gap-2">
-					<Button
-						icon={Power}
-						onClick={async () => {
-							await api("PATCH", base, { enabled: !site.enabled });
-							await reload();
-						}}
-					>
+					<Button icon={Power} onClick={() => change("PATCH", base, { enabled: !site.enabled })}>
 						{site.enabled ? "停用网站" : "启用网站"}
 					</Button>
 					<Button
@@ -271,8 +275,8 @@ function SettingsTab({ base, site, reload }: { base: string; site: Site; reload:
 						confirm={`删除“${site.name}”以及它的内容、对话和记录？此操作不能撤销。`}
 						onClick={async () => {
 							await api("DELETE", base);
-							location.replace("#sites");
-							await reload();
+							await navigate({ to: "/sites", replace: true });
+							await refresh();
 						}}
 					>
 						删除网站
@@ -285,19 +289,17 @@ function SettingsTab({ base, site, reload }: { base: string; site: Site; reload:
 }
 
 function FunctionsTab({ base }: { base: string }) {
-	const [data] = useLoad(() => api<{ functions: SiteFunction[] }>("GET", `${base}/functions`));
-	const [settings, reload] = useLoad(() => api<Settings>("GET", `${base}/settings`));
+	const { functions } = useData<{ functions: SiteFunction[] }>(`${base}/functions`);
+	const settings = useData<Settings>(`${base}/settings`);
 	const [query, setQuery] = useState("");
-	if (!data || !settings) return <Loading />;
 	const disabled = new Set(settings.disabled_functions);
 	const match = (f: SiteFunction) =>
 		`${f.title} ${f.name} ${f.group} ${f.description}`.toLowerCase().includes(query.toLowerCase());
-	const groups = Map.groupBy(data.functions.filter(match), (f) => f.group || "其他");
+	const groups = Map.groupBy(functions.filter(match), (f) => f.group || "其他");
 	const toggle = async (names: string[], enabled: boolean) => {
 		const next = new Set(disabled);
 		for (const name of names) enabled ? next.delete(name) : next.add(name);
-		await api("PUT", `${base}/settings`, { ...settings, disabled_functions: [...next] });
-		await reload();
+		await change("PUT", `${base}/settings`, { ...settings, disabled_functions: [...next] });
 	};
 	return (
 		<>
@@ -353,14 +355,12 @@ function FunctionsTab({ base }: { base: string }) {
 function ContentTab({ base }: { base: string }) {
 	const [query, setQuery] = useState("");
 	const [search, setSearch] = useState("");
-	const [data] = useLoad(
-		() =>
-			api<{ hits: { id: string; title: string; url: string; excerpt: string; updated_at: string }[] }>(
-				"GET",
-				`${base}/search?q=${encodeURIComponent(search)}`,
-			),
-		search,
-	);
+	const { data } = useQuery({
+		...read<{ hits: { id: string; title: string; url: string; excerpt: string; updated_at: string }[] }>(
+			`${base}/search?q=${encodeURIComponent(search)}`,
+		),
+		placeholderData: keepPreviousData,
+	});
 	return (
 		<>
 			<Hint>这里看到的就是助手能检索到的内容。留空显示最近更新。</Hint>
@@ -395,13 +395,12 @@ function ContentTab({ base }: { base: string }) {
 }
 
 function CallsTab({ base }: { base: string }) {
-	const [data, reload] = useLoad(() => api<{ calls: CallEntry[] }>("GET", `${base}/calls`));
-	if (!data) return <Loading />;
+	const { calls } = useData<{ calls: CallEntry[] }>(`${base}/calls`);
 	return (
-		<Panel title="最近 200 次功能调用" actions={<Button icon={RefreshCw} label="刷新" onClick={reload} />}>
-			{data.calls.length === 0 && <Empty>还没有调用。</Empty>}
+		<Panel title="最近 200 次功能调用" actions={<Button icon={RefreshCw} label="刷新" onClick={refresh} />}>
+			{calls.length === 0 && <Empty>还没有调用。</Empty>}
 			<Rows>
-				{data.calls.map((c) => (
+				{calls.map((c) => (
 					<Row
 						key={c.id}
 						title={

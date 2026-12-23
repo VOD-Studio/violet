@@ -1,15 +1,15 @@
 import { RefreshCw } from "lucide-react";
-import { useState } from "react";
-import { api, type Settings, type Trace } from "./api.ts";
-import { Button, Check, Code, Empty, Loading, Panel, Problem, report, useLoad } from "./ui.tsx";
+import { Suspense, useState } from "react";
+import type { Settings, Trace } from "./api.ts";
+import { change, refresh, useData } from "./query.ts";
+import { Button, Check, Code, Empty, Loading, Panel, Problem, report } from "./ui.tsx";
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} 秒`;
 
 export function TracesTab({ base }: { base: string }) {
-	const [settings, reloadSettings] = useLoad(() => api<Settings>("GET", `${base}/settings`));
-	const [data, reload] = useLoad(() => api<{ traces: Trace[] }>("GET", `${base}/traces`));
+	const settings = useData<Settings>(`${base}/settings`);
+	const { traces } = useData<{ traces: Trace[] }>(`${base}/traces`);
 	const [selected, setSelected] = useState("");
-	if (!settings || !data) return <Loading />;
 	return (
 		<>
 			<Panel>
@@ -18,17 +18,17 @@ export function TracesTab({ base }: { base: string }) {
 					help="会保存用户的问题和工具返回的内容，只在排查问题时开启。记录保留 7 天，用户删除对话时一起删除。"
 					value={settings.trace}
 					onChange={(trace) => {
-						api("PUT", `${base}/settings`, { ...settings, trace }).then(reloadSettings, report);
+						change("PUT", `${base}/settings`, { ...settings, trace }).catch(report);
 					}}
 				/>
 				<div>
-					<Button icon={RefreshCw} onClick={reload}>
+					<Button icon={RefreshCw} onClick={refresh}>
 						刷新
 					</Button>
 				</div>
 			</Panel>
-			{data.traces.length === 0 && <Empty>还没有记录。</Empty>}
-			{data.traces.map((t) => (
+			{traces.length === 0 && <Empty>还没有记录。</Empty>}
+			{traces.map((t) => (
 				<Panel
 					key={t.id}
 					title={t.question}
@@ -43,7 +43,11 @@ export function TracesTab({ base }: { base: string }) {
 					}
 				>
 					{t.error && <Problem>{t.error}</Problem>}
-					{selected === t.id && <Detail path={`${base}/traces/${t.id}`} />}
+					{selected === t.id && (
+						<Suspense fallback={<Loading />}>
+							<Detail path={`${base}/traces/${t.id}`} />
+						</Suspense>
+					)}
 				</Panel>
 			))}
 		</>
@@ -51,8 +55,7 @@ export function TracesTab({ base }: { base: string }) {
 }
 
 function Detail({ path }: { path: string }) {
-	const [t] = useLoad(() => api<Trace>("GET", path), path);
-	if (!t) return <Loading />;
+	const t = useData<Trace>(path);
 	return (
 		<ol className="flex flex-col gap-4">
 			<Part title="系统说明" text={t.system} />

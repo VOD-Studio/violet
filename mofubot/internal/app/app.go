@@ -84,7 +84,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, errors.Join(fmt.Errorf("读取插件: %w", err), db.Close())
 	}
 	connections := connect.New(db, box)
-	connections.Version = cfg.Version
+	connections.Version, connections.Source = cfg.Version, modelService
 	if err := connections.Open(ctx); err != nil {
 		return nil, errors.Join(fmt.Errorf("读取外部连接: %w", err), db.Close())
 	}

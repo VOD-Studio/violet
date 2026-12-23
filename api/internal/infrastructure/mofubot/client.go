@@ -74,6 +74,7 @@ func (c *Client) Connect(ctx context.Context, site app.Site, functions []domain.
 		"cards":         app.Cards,
 		"voice":         true,
 		"chat_actions":  true,
+		"emojis":        site.Emojis,
 	}
 	var resp struct {
 		SiteID string `json:"site_id"`

@@ -180,7 +180,18 @@ func typo(text string) (string, string) {
 		set []rune
 	}
 	var options []swap
+	bracket := false
 	for i, r := range runes {
+		// 改动表情的名字会让它显示不出来。
+		switch r {
+		case '[':
+			bracket = true
+		case ']':
+			bracket = false
+		}
+		if bracket {
+			continue
+		}
 		for _, set := range homophones {
 			if strings.ContainsRune(set, r) {
 				options = append(options, swap{i, []rune(strings.ReplaceAll(set, string(r), ""))})

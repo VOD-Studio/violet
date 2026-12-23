@@ -98,12 +98,21 @@ func Silence(d time.Duration) Sound {
 }
 
 // Voices 实现 Speaker。兼容服务有的沿用官方的音色名，有的要求加上模型标识。
-func (p *openAI) Voices(model string) []string { return []string{"alloy", model + ":anna", ""} }
+func (p *openAI) Voices(model string) []string {
+	if model == toolSpeech {
+		return []string{""}
+	}
+	return []string{"alloy", model + ":anna", ""}
+}
 
 // Speak 实现 Speaker。
 func (p *openAI) Speak(ctx context.Context, model, text string, extra map[string]any) (*Sound, Usage, error) {
 	ctx, cancel := context.WithTimeout(ctx, voiceTimeout)
 	defer cancel()
+	if model == toolSpeech {
+		sound, err := p.toolSpeak(ctx, text, extra)
+		return sound, Usage{}, err
+	}
 	resp, err := post(ctx, p.cfg.BaseURL+"/audio/speech", p.headers(), withExtra(map[string]any{"model": model, "input": text, "response_format": "mp3"}, extra))
 	if err != nil {
 		return nil, Usage{}, err
@@ -123,9 +132,14 @@ var soundNames = map[string]string{"audio/wav": "voice.wav", "audio/mpeg": "voic
 func (p *openAI) Listen(ctx context.Context, model string, sound Sound) (string, Usage, error) {
 	ctx, cancel := context.WithTimeout(ctx, voiceTimeout)
 	defer cancel()
+	address := p.cfg.BaseURL + "/audio/transcriptions"
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
-	_ = form.WriteField("model", model)
+	if model != toolHearing {
+		_ = form.WriteField("model", model)
+	} else if address = p.toolkit() + "/asr"; sound.MIME != "audio/wav" && sound.MIME != "audio/ogg" {
+		return "", Usage{}, errSoundKind
+	}
 	// 服务按文件名判断格式。
 	file, err := form.CreateFormFile("file", soundNames[sound.MIME])
 	if err != nil {
@@ -135,7 +149,7 @@ func (p *openAI) Listen(ctx context.Context, model string, sound Sound) (string,
 	if err := form.Close(); err != nil {
 		return "", Usage{}, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.cfg.BaseURL+"/audio/transcriptions", &body)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, address, &body)
 	if err != nil {
 		return "", Usage{}, err
 	}

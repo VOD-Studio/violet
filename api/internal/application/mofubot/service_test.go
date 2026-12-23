@@ -260,6 +260,19 @@ func TestConfirmation(t *testing.T) {
 	require.False(t, ok, "过期的确认不能使用")
 }
 
+func TestSiteOffersPublicEmojis(t *testing.T) {
+	s, site, _ := setup(t)
+	site.responses["GET /emojis"] = Response{Status: 200, Body: []byte(`{"data":[
+		{"emojis":[{"token":"[doge]","url":"/a.png"},{"token":"[颜文字]","url":"","text_content":"(>_<)"}]},
+		{"emojis":[{"token":"[doge]","url":"/b.png"},{"token":"[two words]","url":"/c.png"},{"token":"[笑哭]","url":"/d.png"}]}]}`)}
+	emojis, err := s.emojis(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, []string{"[doge]", "[笑哭]"}, emojis)
+	for _, req := range site.requests {
+		require.Empty(t, req.SessionID, "必须以访客身份读取")
+	}
+}
+
 func TestSyncReadsOnlyPublicContent(t *testing.T) {
 	s, site, bot := setup(t)
 	empty := Response{Status: 200, Body: []byte(`{"data":[],"meta":{}}`)}

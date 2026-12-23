@@ -4,7 +4,6 @@ import {
 	type ComponentProps,
 	createContext,
 	type ReactNode,
-	useCallback,
 	useContext,
 	useEffect,
 	useId,
@@ -47,6 +46,8 @@ let expired: () => void = () => {};
 export const onExpired = (handler: () => void) => {
 	expired = handler;
 };
+/** 回到登录页 */
+export const expire = () => expired();
 
 export function toast(message: string, error = false) {
 	if (error) sonner.error(message, { duration: 8000 });
@@ -57,24 +58,6 @@ export function toast(message: string, error = false) {
 export function report(error: unknown) {
 	if (error instanceof Unauthorized) expired();
 	toast(error instanceof Error ? error.message : String(error), true);
-}
-
-/** 读取数据，reload 用于保存后刷新 */
-export function useLoad<T>(load: () => Promise<T>, key = ""): [T | undefined, () => Promise<void>] {
-	const [data, setData] = useState<T>();
-	const latest = useRef(load);
-	latest.current = load;
-	const reload = useCallback(async () => {
-		try {
-			setData(await latest.current());
-		} catch (error) {
-			report(error);
-		}
-	}, []);
-	useEffect(() => {
-		void reload();
-	}, [key, reload]);
-	return [data, reload];
 }
 
 interface Question {
@@ -402,18 +385,6 @@ export const Fields = ({ children }: { children: ReactNode }) => (
 export const Wide = ({ children }: { children: ReactNode }) => (
 	<div className="flex min-w-0 flex-col sm:col-span-2">{children}</div>
 );
-
-/** 当前地址的 # 部分，按 / 分段 */
-export function useRoute() {
-	const read = () => location.hash.slice(1).split("/");
-	const [route, setRoute] = useState(read);
-	useEffect(() => {
-		const update = () => setRoute(read());
-		addEventListener("hashchange", update);
-		return () => removeEventListener("hashchange", update);
-	}, []);
-	return route;
-}
 
 type Value<T> = { value: T; onChange: (value: T) => void };
 type TextProps = Value<string> &

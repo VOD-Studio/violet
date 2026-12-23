@@ -1,7 +1,9 @@
+import { useQuery } from "@tanstack/react-query";
 import { ArrowUp, FlaskConical, Pencil, Plus, Trash2, WandSparkles, X } from "lucide-react";
 import { useState } from "react";
 import { tidyAddress } from "./address.ts";
 import { api, type CatalogModel, type Detected, type Model, type ModelConfig, type Provider, type Vendor } from "./api.ts";
+import { change, refresh, useData } from "./query.ts";
 import {
 	Advanced,
 	Button,
@@ -13,7 +15,6 @@ import {
 	Fields,
 	Hint,
 	JsonArea,
-	Loading,
 	NumberInput,
 	PageHeader,
 	Panel,
@@ -23,7 +24,6 @@ import {
 	Tag,
 	Text,
 	toast,
-	useLoad,
 } from "./ui.tsx";
 
 const USES: Record<CatalogModel["use"], string> = {
@@ -39,12 +39,11 @@ const USES: Record<CatalogModel["use"], string> = {
 const fromVendor = (v?: Vendor): Partial<Provider> => ({ kind: v?.kind, base_url: v?.base_url });
 
 export function ModelsPage() {
-	const [data, reload] = useLoad(() => api<ModelConfig>("GET", "models"));
+	const data = useData<ModelConfig>("models");
 	const [provider, setProvider] = useState<Partial<Provider> | null>(null);
 	const [model, setModel] = useState<Partial<Model> | null>(null);
 	const [detecting, setDetecting] = useState("");
 	const [found, setFound] = useState<{ id: string; text: string } | null>(null);
-	if (!data) return <Loading />;
 	const detect = async (id: string) => {
 		setDetecting(id);
 		try {
@@ -57,7 +56,7 @@ export function ModelsPage() {
 			report(error);
 		} finally {
 			setDetecting("");
-			await reload();
+			await refresh();
 		}
 	};
 	return (
@@ -88,10 +87,7 @@ export function ModelsPage() {
 								icon={Trash2}
 								label="删除来源"
 								confirm={`删除“${p.name}”及其全部模型？`}
-								onClick={async () => {
-									await api("DELETE", `providers/${p.id}`);
-									await reload();
-								}}
+								onClick={() => change("DELETE", `providers/${p.id}`)}
 							/>
 						</>
 					}
@@ -126,10 +122,7 @@ export function ModelsPage() {
 												icon={Trash2}
 												label={`删除 ${m.name}`}
 												confirm={`删除模型“${m.name}”？`}
-												onClick={async () => {
-													await api("DELETE", `models/${m.id}`);
-													await reload();
-												}}
+												onClick={() => change("DELETE", `models/${m.id}`)}
 											/>
 										</>
 									}
@@ -141,24 +134,23 @@ export function ModelsPage() {
 					</Button>
 				</Panel>
 			))}
-			{data.models.length > 0 && <Routes data={data} reload={reload} />}
+			{data.models.length > 0 && <Routes data={data} />}
 			{provider && (
 				<ProviderDialog
 					value={provider}
 					data={data}
 					onClose={() => setProvider(null)}
-					onSaved={async (saved) => {
-						await reload();
+					onSaved={(saved) => {
 						if (!provider.id && saved.enabled) void detect(saved.id);
 					}}
 				/>
 			)}
-			{model && <ModelDialog value={model} data={data} onClose={() => setModel(null)} onSaved={reload} />}
+			{model && <ModelDialog value={model} data={data} onClose={() => setModel(null)} />}
 		</>
 	);
 }
 
-function Routes({ data, reload }: { data: ModelConfig; reload: () => Promise<void> }) {
+function Routes({ data }: { data: ModelConfig }) {
 	const named = (id: string) => {
 		const m = data.models.find((m) => m.id === id);
 		const p = data.providers.find((p) => p.id === m?.provider_id);
@@ -170,10 +162,7 @@ function Routes({ data, reload }: { data: ModelConfig; reload: () => Promise<voi
 				{data.tasks.map((task) => {
 					const chosen = data.routes[task.id] ?? [];
 					const fallback = data.tasks.find((t) => t.id === task.fallback);
-					const set = async (models: string[]) => {
-						await api("PUT", `routes/${task.id}`, { models });
-						await reload();
-					};
+					const set = (models: string[]) => change("PUT", `routes/${task.id}`, { models });
 					return (
 						<li key={task.id} className="grid gap-3 py-4 first:pt-0 last:pb-0 md:grid-cols-[1fr_1.4fr]">
 							<div>
@@ -230,7 +219,7 @@ function ProviderDialog({
 	value: Partial<Provider>;
 	data: ModelConfig;
 	onClose: () => void;
-	onSaved: (saved: Provider) => Promise<void>;
+	onSaved: (saved: Provider) => void;
 }) {
 	const [draft, setDraft] = useState(value);
 	const patch = (v: Partial<Provider>) => setDraft({ ...draft, ...v });
@@ -243,7 +232,7 @@ function ProviderDialog({
 			onClose={onClose}
 			onSave={async () => {
 				const base_url = draft.id ? draft.base_url : tidyAddress(draft.base_url ?? "", draft.kind ?? "");
-				await onSaved(await api<Provider>("PUT", "providers", { ...draft, base_url }));
+				onSaved(await change<Provider>("PUT", "providers", { ...draft, base_url }));
 			}}
 		>
 			{!draft.id && (
@@ -302,37 +291,26 @@ function ProviderDialog({
 	);
 }
 
-function ModelDialog({
-	value,
-	data,
-	onClose,
-	onSaved,
-}: {
-	value: Partial<Model>;
-	data: ModelConfig;
-	onClose: () => void;
-	onSaved: () => Promise<void>;
-}) {
+function ModelDialog({ value, data, onClose }: { value: Partial<Model>; data: ModelConfig; onClose: () => void }) {
 	const [draft, setDraft] = useState(value);
 	// 不能列出模型的来源仍可手动填写。
-	const [catalog = []] = useLoad(() =>
-		api<{ models: CatalogModel[] | null }>("GET", `providers/${value.provider_id}/catalog`).then(
-			({ models }) => models ?? [],
-			(): CatalogModel[] => [],
-		),
-	);
+	const path = `providers/${value.provider_id}/catalog`;
+	const { data: catalog = [] } = useQuery({
+		queryKey: [path],
+		queryFn: () => api<{ models: CatalogModel[] | null }>("GET", path).then(({ models }) => models ?? []),
+		meta: { quiet: true },
+	});
 	const patch = (v: Partial<Model>) => setDraft({ ...draft, ...v });
 	return (
 		<Dialog
 			title={draft.id ? "编辑模型" : "添加模型"}
 			onClose={onClose}
 			onSave={async () => {
-				const saved = await api<Model>("PUT", "models", draft);
+				const saved = await change<Model>("PUT", "models", draft);
 				const use = catalog.find((m) => m.id === saved.model)?.use ?? "chat";
 				if (!draft.id && use === "chat" && !data.routes.chat?.length) {
-					await api("PUT", "routes/chat", { models: [saved.id] });
+					await change("PUT", "routes/chat", { models: [saved.id] });
 				}
-				await onSaved();
 			}}
 		>
 			<Field

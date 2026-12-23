@@ -1,14 +1,16 @@
+import { useQuery } from "@tanstack/react-query";
 import { SendHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, type Persona, type Rehearsal, type Site } from "./api.ts";
 import { cn } from "./lib/utils.ts";
-import { Button, Choice, Dialog, Empty, Face, Loading, report, Text, useLoad } from "./ui.tsx";
+import { read } from "./query.ts";
+import { Button, Choice, Dialog, Empty, Face, Loading, report, Text } from "./ui.tsx";
 
 type Entry = { self: false; text: string } | ({ self: true } & Rehearsal);
 
 /** 与一个人设试着聊几句，内容不保存，也不会发到网站上 */
 export function RehearsalDialog({ persona, onClose }: { persona: Persona; onClose: () => void }) {
-	const [data] = useLoad(() => api<{ sites: Site[] }>("GET", "sites"));
+	const { data } = useQuery(read<{ sites: Site[] }>("sites"));
 	const [chosen, setChosen] = useState("");
 	const [entries, setEntries] = useState<Entry[]>([]);
 	const [text, setText] = useState("");
@@ -75,7 +77,14 @@ export function RehearsalDialog({ persona, onClose }: { persona: Persona; onClos
 									{v.pictures?.map((src) => (
 										<img key={src} src={src} alt="它画的图" className="max-h-56 rounded-2xl" />
 									))}
-									{v.sticker && <img src={`..${v.sticker}`} alt="表情" className="size-28 rounded-2xl object-contain" />}
+									{v.sticker && (
+										// 自己的表情是服务内的路径，插件给的是完整地址
+										<img
+											src={v.sticker.startsWith("/") ? `..${v.sticker}` : v.sticker}
+											alt="表情"
+											className="size-28 rounded-2xl object-contain"
+										/>
+									)}
 								</Bubble>
 							) : (
 								<p
