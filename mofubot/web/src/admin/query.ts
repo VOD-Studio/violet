@@ -1,5 +1,6 @@
 import { QueryCache, QueryClient, queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { api } from "./api.ts";
+import { servedIn } from "./i18n.ts";
 import { report } from "./ui.tsx";
 
 export const queryClient = new QueryClient({
@@ -14,8 +15,12 @@ export const queryClient = new QueryClient({
 	},
 });
 
+/** 名称和说明由服务端写好的几份清单 */
+const CATALOGS = new Set(["kinds", "search_kinds", "tasks", "vendors"]);
+
 /** 读取一份后台数据，地址就是缓存的键 */
-export const read = <T>(path: string) => queryOptions({ queryKey: [path], queryFn: () => api<T>("GET", path) });
+export const read = <T>(path: string) =>
+	queryOptions({ queryKey: [path], queryFn: async () => servedIn(await api<T>("GET", path), CATALOGS) });
 
 /** 页面需要的数据。没有读到之前由上层显示“正在读取”，poll 返回多久后再读一次 */
 export const useData = <T>(path: string, poll?: (data: T) => number | false) =>

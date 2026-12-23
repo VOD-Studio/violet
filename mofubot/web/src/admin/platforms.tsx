@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { encode } from "uqr";
 import { when } from "../shared/format.ts";
 import { api, type Platform, type PlatformAccount, type PlatformKind, type Platforms, type Scan } from "./api.ts";
+import { served } from "./i18n.ts";
 import { Icon, type IconName } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
 import { change, refresh, useData } from "./query.ts";
@@ -211,7 +212,7 @@ function EditDialog({
 					</ol>
 				)
 			)}
-			{existing?.status.hint && existing.enabled && <Hint>{existing.status.hint}</Hint>}
+			{existing?.status.hint && existing.enabled && <Hint>{served(existing.status.hint)}</Hint>}
 			{kind.fields.map((f) => (
 				<Field key={f.id} label={f.optional ? `${f.label}（可以不填）` : f.label} help={f.help}>
 					<Text
