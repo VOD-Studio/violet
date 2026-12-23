@@ -35,10 +35,19 @@ type qq struct {
 	token   string
 	expires time.Time
 	windows map[string]*qqWindow
-	// session 与 seq 用于断线后接着收，不漏也不重复。
-	session string
-	seq     int64
+	last    qqState
+	// restored 表示已经读过上次保存的会话，之后以内存里的为准。
+	restored bool
 }
+
+// qqState 用于断线或重启后接着收，不漏也不重复。
+type qqState struct {
+	Session string `json:"session"`
+	Seq     int64  `json:"seq"`
+	Name    string `json:"name"`
+}
+
+const qqHint = "QQ 不允许机器人主动说话：群里要 @ 它才能收到消息，每条消息 5 分钟内最多回复 5 次。"
 
 // qqWindow 是一个聊天室里最近一条可以回复的消息。
 type qqWindow struct {
@@ -130,6 +139,12 @@ const (
 )
 
 func (q *qq) run(ctx context.Context, h host) error {
+	q.mu.Lock()
+	if !q.restored && len(h.state) > 0 {
+		_ = json.Unmarshal(h.state, &q.last)
+	}
+	q.restored = true
+	q.mu.Unlock()
 	var gateway struct {
 		URL string `json:"url"`
 	}
@@ -181,8 +196,10 @@ func (q *qq) run(ctx context.Context, h host) error {
 			}
 			// 处理完才算收到，失败时恢复会话会再发一次。
 			q.mu.Lock()
-			q.seq = max(q.seq, f.Seq)
+			q.last.Seq = max(q.last.Seq, f.Seq)
+			last := q.last
 			q.mu.Unlock()
+			h.save(last)
 		}
 	}
 }
@@ -190,7 +207,7 @@ func (q *qq) run(ctx context.Context, h host) error {
 func (q *qq) forget() {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.session, q.seq = "", 0
+	q.last = qqState{}
 }
 
 // enter 恢复上次的会话，没有时重新登录。
@@ -200,10 +217,10 @@ func (q *qq) enter(ctx context.Context, conn *websocket.Conn) error {
 		return err
 	}
 	q.mu.Lock()
-	session, seq := q.session, q.seq
+	last := q.last
 	q.mu.Unlock()
-	if session != "" {
-		return wsjson.Write(ctx, conn, map[string]any{"op": qqResume, "d": map[string]any{"token": "QQBot " + token, "session_id": session, "seq": seq}})
+	if last.Session != "" {
+		return wsjson.Write(ctx, conn, map[string]any{"op": qqResume, "d": map[string]any{"token": "QQBot " + token, "session_id": last.Session, "seq": last.Seq}})
 	}
 	return wsjson.Write(ctx, conn, map[string]any{"op": qqIdentify, "d": map[string]any{"token": "QQBot " + token, "intents": qqMessages, "shard": []int{0, 1}}})
 }
@@ -212,8 +229,8 @@ func (q *qq) beat(ctx context.Context, conn *websocket.Conn, interval time.Durat
 	for wait(ctx, interval) {
 		q.mu.Lock()
 		var seq any
-		if q.seq > 0 {
-			seq = q.seq
+		if q.last.Seq > 0 {
+			seq = q.last.Seq
 		}
 		q.mu.Unlock()
 		if err := wsjson.Write(ctx, conn, map[string]any{"op": qqHeartbeat, "d": seq}); err != nil {
@@ -286,12 +303,15 @@ func (q *qq) dispatch(ctx context.Context, h host, f qqFrame) error {
 			return err
 		}
 		q.mu.Lock()
-		q.session = ready.Session
+		q.last.Session, q.last.Name = ready.Session, ready.User.Username
 		q.mu.Unlock()
-		h.ready(ready.User.Username, "QQ 不允许机器人主动说话：群里要 @ 它才能收到消息，每条消息 5 分钟内最多回复 5 次。")
+		h.ready(ready.User.Username, qqHint)
 		return nil
 	case "RESUMED":
-		h.ready("", "")
+		q.mu.Lock()
+		name := q.last.Name
+		q.mu.Unlock()
+		h.ready(name, qqHint)
 		return nil
 	case "GROUP_AT_MESSAGE_CREATE", "GROUP_MESSAGE_CREATE", "C2C_MESSAGE_CREATE":
 	default:

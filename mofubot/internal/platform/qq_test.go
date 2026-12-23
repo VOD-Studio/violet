@@ -186,6 +186,21 @@ func TestQQ(t *testing.T) {
 	if f := next(t, frames); f.Op != qqResume || !strings.Contains(string(f.Data), `"seq":2`) || !strings.Contains(string(f.Data), "ses") {
 		t.Errorf("应恢复会话：%+v", f)
 	}
+	push(3, "RESUMED", "")
+	if name := next(t, box.ready); name != "毛毛" {
+		t.Errorf("恢复后应显示原来的账号：%q", name)
+	}
+	_ = conn.Close(4009, "")
+	_ = next(t, stopped)
+
+	// 重启后也能接着收。
+	q = newQQ(map[string]string{"app_id": "1", "app_secret": "2"})
+	q.tokens, q.api = server.URL, server.URL
+	go run()
+	conn = next(t, conns)
+	if f := next(t, frames); f.Op != qqResume || !strings.Contains(string(f.Data), "ses") {
+		t.Errorf("重启后应恢复会话：%+v", f)
+	}
 	_ = conn.Close(4914, "")
 	if _, ok := errors.AsType[permanentError](next(t, stopped)); !ok {
 		t.Error("被封禁时应提示管理员")
