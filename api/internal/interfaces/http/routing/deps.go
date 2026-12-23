@@ -112,6 +112,7 @@ type Deps struct {
 	PresenceIngest         *presencehttp.IngestHandler
 	Moderation             *moderationhttp.Handler
 	MofuBot                *mofubothttp.Handler
+	MofuBotAdmin           *mofubothttp.AdminHandler
 	DrawPreset             *drawpresethttp.Handler
 	RoadmapRelations       *roadmaphttp.RelationHandler
 	Comment                *commenthttp.Handler

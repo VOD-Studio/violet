@@ -334,6 +334,7 @@ func Load() *Config {
 	})
 	v.SetDefault("mofubot_url", "")
 	v.SetDefault("mofubot_site_key", "")
+	v.SetDefault("mofubot_admin_token", "")
 	v.SetDefault("mofubot_public_url", "/mofubot")
 	v.SetDefault("mofubot_username", "mofu")
 	v.SetDefault("superadmin.enabled", false)
@@ -417,10 +418,11 @@ func Load() *Config {
 			LocalURL: v.GetString("kizuna_local_url"), Secret: v.GetString("kizuna_adapter_secret"),
 		},
 		MofuBot: MofuBotConfig{
-			URL:       strings.TrimRight(strings.TrimSpace(v.GetString("mofubot_url")), "/"),
-			SiteKey:   strings.TrimSpace(v.GetString("mofubot_site_key")),
-			PublicURL: strings.TrimRight(strings.TrimSpace(v.GetString("mofubot_public_url")), "/"),
-			Username:  strings.TrimSpace(v.GetString("mofubot_username")),
+			URL:        strings.TrimRight(strings.TrimSpace(v.GetString("mofubot_url")), "/"),
+			SiteKey:    strings.TrimSpace(v.GetString("mofubot_site_key")),
+			AdminToken: strings.TrimSpace(v.GetString("mofubot_admin_token")),
+			PublicURL:  strings.TrimRight(strings.TrimSpace(v.GetString("mofubot_public_url")), "/"),
+			Username:   strings.TrimSpace(v.GetString("mofubot_username")),
 		},
 		APITokenKey: strings.TrimSpace(v.GetString("api_token_key")),
 		Music: MusicConfig{

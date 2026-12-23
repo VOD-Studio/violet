@@ -32,4 +32,29 @@ func registerMofuBotPaths(t *openapi3.T) {
 		RequestBody: jsonBody("MofuBotDecision", true, "用户的决定"),
 		Responses:   responses(200, dataResponse("MofuBotDecisionResult", "处理结果", 200), 404, errorResponse("确认不存在、已过期或已处理")),
 	})
+
+	registerSchema(t, "MofuBotAdminStatus", openapi3.Schemas{
+		"chat_configured": optBool("是否已为对话指定模型；未指定时聊天窗口不会出现"),
+		"site_model":      reqStr("可以沿用的站点模型名称，不能沿用时为空"),
+	}, "chat_configured", "site_model")
+	registerSchema(t, "MofuBotAdminLogin", openapi3.Schemas{"url": reqStr("MofuBot 后台地址，附带 1 分钟内有效的一次性登录码")}, "url")
+	registerSchema(t, "MofuBotModelResult", openapi3.Schemas{"chat_configured": optBool("已为对话指定模型")}, "chat_configured")
+	setOp(t, "/admin/mofubot", "GET", &openapi3.Operation{
+		Tags: []string{"MofuBot"}, Summary: "读取 MofuBot 配置进度", Security: securityAdmin(),
+		Description: "API 没有 MofuBot 后台凭据时 data 为 null。需 system:manage 权限。",
+		Responses:   responses(200, dataResponse("MofuBotAdminStatus", "配置进度", 200), 404, errorResponse("没有启用 MofuBot")),
+	})
+	setOp(t, "/admin/mofubot/login", "POST", &openapi3.Operation{
+		Tags: []string{"MofuBot"}, Summary: "免凭据打开 MofuBot 后台", Security: securityAdmin(),
+		Description: "返回的地址只能使用一次。需 system:manage 权限。",
+		Parameters:  openapi3.Parameters{csrfHeaderParam()},
+		Responses:   responses(201, dataResponse("MofuBotAdminLogin", "后台地址", 201), 404, errorResponse("没有启用 MofuBot")),
+	})
+	setOp(t, "/admin/mofubot/model", "POST", &openapi3.Operation{
+		Tags: []string{"MofuBot"}, Summary: "让 MofuBot 沿用站点的 LLM 设置", Security: securityAdmin(),
+		Description: "把站点 LLM 设置中的地址、密钥和模型交给 MofuBot 用于对话，不覆盖已有配置。需 system:manage 权限。",
+		Parameters:  openapi3.Parameters{csrfHeaderParam()},
+		Responses: responses(200, dataResponse("MofuBotModelResult", "处理结果", 200),
+			400, errorResponse("站点的 LLM 设置不完整"), 404, errorResponse("没有启用 MofuBot"), 409, errorResponse("已经指定了对话模型")),
+	})
 }

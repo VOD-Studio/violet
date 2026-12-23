@@ -12,6 +12,8 @@ type MofuBotConfig struct {
 	URL string
 	// SiteKey 本站在 MofuBot 登记的站点密钥，至少 32 字节。
 	SiteKey string
+	// AdminToken MofuBot 的后台凭据，留空时管理员需要自行登录它的后台。
+	AdminToken string
 	// PublicURL 浏览器访问 MofuBot 的地址，可以是同源路径。
 	PublicURL string
 	// Username 在聊天室和推文中发言的自动账号，不存在时自动创建。

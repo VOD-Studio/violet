@@ -69,6 +69,7 @@ func fullRouterDeps() *Deps {
 		Moderation:             &moderationhttp.Handler{},
 		DrawPreset:             &drawpresethttp.Handler{},
 		MofuBot:                &mofubothttp.Handler{},
+		MofuBotAdmin:           &mofubothttp.AdminHandler{},
 	}
 }
 

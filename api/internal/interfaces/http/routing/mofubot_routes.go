@@ -1,6 +1,11 @@
 package routing
 
-import "github.com/go-chi/chi/v5"
+import (
+	"github.com/go-chi/chi/v5"
+
+	"violet-api/internal/domain/permission"
+	"violet-api/internal/middleware"
+)
 
 // registerMofuBotRoutes 注册聊天窗口所在页面使用的接口。
 // MofuBot 服务端不调用这些接口：它的请求由网站主动领取。
@@ -15,5 +20,19 @@ func registerMofuBotRoutes(r chi.Router, d *Deps) {
 			r.Post("/identity", d.MofuBot.Identity)
 			r.Post("/confirmations/{id}", d.MofuBot.Decide)
 		})
+	})
+}
+
+// registerMofuBotAdminRoutes 注册网站后台管理 MofuBot 的接口。
+// 进入 MofuBot 后台能查看全部对话、安装插件和下载数据，因此与系统维护使用同一权限。
+func registerMofuBotAdminRoutes(r chi.Router, d *Deps) {
+	if d.MofuBotAdmin == nil {
+		return
+	}
+	r.Route("/mofubot", func(r chi.Router) {
+		r.Use(middleware.RequirePermission(d.PermissionChecker, permission.SystemManage.String()))
+		r.Get("/", d.MofuBotAdmin.Status)
+		r.Post("/login", d.MofuBotAdmin.Login)
+		r.Post("/model", d.MofuBotAdmin.UseSiteModel)
 	})
 }

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"strings"
 
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
@@ -11,6 +12,7 @@ import (
 	appmofubot "violet-api/internal/application/mofubot"
 	appshared "violet-api/internal/application/shared"
 	domainchat "violet-api/internal/domain/chat"
+	domainsettings "violet-api/internal/domain/settings"
 	domainshared "violet-api/internal/domain/shared"
 	domainuser "violet-api/internal/domain/user"
 	inframofubot "violet-api/internal/infrastructure/mofubot"
@@ -21,16 +23,17 @@ import (
 )
 
 type MofuBotContainer struct {
-	Handler *mofubothttp.Handler
+	Handler      *mofubothttp.Handler
+	AdminHandler *mofubothttp.AdminHandler
 	// Service 与 Dispatcher 在没有启用时为 nil。
 	Service    *appmofubot.Service
 	Dispatcher *inframofubot.Dispatcher
 }
 
-func NewMofuBotContainer(cfg *config.Config, rdb *redis.Client, users domainuser.UserRepository, checker middleware.PermissionChecker) (*MofuBotContainer, error) {
+func NewMofuBotContainer(cfg *config.Config, rdb *redis.Client, users domainuser.UserRepository, settings domainsettings.SettingsStore, checker middleware.PermissionChecker) (*MofuBotContainer, error) {
 	reader := mofuBotUsers{users}
 	if !cfg.MofuBot.Enabled() {
-		return &MofuBotContainer{Handler: mofubothttp.NewHandler(nil, reader, checker)}, nil
+		return &MofuBotContainer{Handler: mofubothttp.NewHandler(nil, reader, checker), AdminHandler: mofubothttp.NewAdminHandler(nil)}, nil
 	}
 	spec, err := openapi.JSON()
 	if err != nil {
@@ -44,7 +47,15 @@ func NewMofuBotContainer(cfg *config.Config, rdb *redis.Client, users domainuser
 	service := appmofubot.NewService(appmofubot.Config{
 		Secret: []byte(cfg.ResourceSigningKey), Origins: cfg.CORSAllowedOrigins, PublicURL: cfg.MofuBot.PublicURL,
 	}, inframofubot.NewClient(cfg.MofuBot.URL, cfg.MofuBot.SiteKey), inframofubot.NewStore(rdb), dispatcher, catalog)
-	return &MofuBotContainer{Handler: mofubothttp.NewHandler(service, reader, checker), Service: service, Dispatcher: dispatcher}, nil
+	var adminClient appmofubot.AdminClient
+	if cfg.MofuBot.AdminToken != "" {
+		adminClient = inframofubot.NewAdminClient(cfg.MofuBot.URL, cfg.MofuBot.AdminToken)
+	}
+	admin := appmofubot.NewAdmin(adminClient, mofuBotSiteModel{settings}, cfg.MofuBot.PublicURL)
+	return &MofuBotContainer{
+		Handler: mofubothttp.NewHandler(service, reader, checker), AdminHandler: mofubothttp.NewAdminHandler(admin),
+		Service: service, Dispatcher: dispatcher,
+	}, nil
 }
 
 // joinRooms 让 MofuBot 以自动账号参与聊天室与推文评论。
@@ -66,6 +77,24 @@ func (c *MofuBotContainer) joinRooms(db *gorm.DB, cfg *config.Config, chat *Chat
 type mofuBotAccounts struct {
 	domainchat.BotRepository
 	*appchat.BotService
+}
+
+// mofuBotSiteModel 每次读取最新的站点 LLM 设置。
+type mofuBotSiteModel struct{ settings domainsettings.SettingsStore }
+
+func (m mofuBotSiteModel) Model(ctx context.Context) (appmofubot.Model, error) {
+	all, err := m.settings.GetAll(ctx)
+	if err != nil {
+		return appmofubot.Model{}, err
+	}
+	// 站点目前只支持 OpenAI 协议，其他取值不能直接沿用。
+	if protocol := strings.ToLower(strings.TrimSpace(all["llm_protocol"])); protocol != "" && protocol != "openai" {
+		return appmofubot.Model{}, nil
+	}
+	return appmofubot.Model{
+		BaseURL: strings.TrimRight(strings.TrimSpace(all["llm_api_url"]), "/"),
+		APIKey:  strings.TrimSpace(all["llm_api_key"]), Name: strings.TrimSpace(all["llm_model"]),
+	}, nil
 }
 
 type mofuBotUsers struct{ repo domainuser.UserRepository }

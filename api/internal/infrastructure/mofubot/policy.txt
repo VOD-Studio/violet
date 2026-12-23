@@ -103,6 +103,9 @@ confirm  POST   /admin/moderation/terms/reset-builtin
 confirm  PATCH  /admin/moderation/terms/{id}
 danger   DELETE /admin/moderation/terms/{id}
 read     POST   /admin/moderation/test
+read     GET    /admin/mofubot
+none     POST   /admin/mofubot/login  # 凭据
+none     POST   /admin/mofubot/model  # 凭据
 read     GET    /admin/music/account
 danger   DELETE /admin/music/account
 none     POST   /admin/music/account/refresh  # 凭据

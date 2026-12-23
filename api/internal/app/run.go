@@ -167,6 +167,7 @@ func buildRoutingDeps(cfg *config.Config, redisClient *redis.Client, c *Containe
 		PresenceIngest:         c.Presence.IngestHandler,
 		Moderation:             c.Moderation.Handler,
 		MofuBot:                c.MofuBot.Handler,
+		MofuBotAdmin:           c.MofuBot.AdminHandler,
 		DrawPreset:             c.DrawPreset.Handler,
 		RoadmapRelations:       c.Roadmap.Relations,
 		Comment:                c.Comment.CommentHandler,

@@ -154,7 +154,7 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 	linkPreview := NewLinkPreviewContainer(ctx, db, cfg, policies, encoder)
 	tweet := NewTweetContainer(db, rdb, cfg, permissionChecker, customEmoji.Service, bus, policies, encoder, linkPreview, media.UploadService)
 	publicProfile := profilehttp.NewHandler(appprofile.NewService(gormrepo.NewUserRepository(db), gormrepo.NewPublicProfileReader(db)))
-	mofuBot, err := NewMofuBotContainer(cfg, rdb, gormrepo.NewUserRepository(db), permissionChecker)
+	mofuBot, err := NewMofuBotContainer(cfg, rdb, gormrepo.NewUserRepository(db), settings.Store, permissionChecker)
 	if err != nil {
 		roleCleanup()
 		return nil, nil, err
