@@ -7,6 +7,18 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.18](https://github.com/VOD-Studio/violet/compare/v2.34.17...v2.34.18) (2026-12-23)
+
+
+### 新增
+
+* **mofubot:** 在聊天室里替成员代办，由本人确认 ([4adcc99](https://github.com/VOD-Studio/violet/commit/4adcc9984e347a3b2638009dc3ea115d5519c89d))
+
+
+### 修复
+
+* **web/chat:** 换账号或到期后撤下代办确认内容 ([c4e19eb](https://github.com/VOD-Studio/violet/commit/c4e19eb493ebadf4c70ec8427427e7e50eb08b93))
+
 ## [2.34.17](https://github.com/VOD-Studio/violet/compare/v2.34.16...v2.34.17) (2026-12-23)
 
 
