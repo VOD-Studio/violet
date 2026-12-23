@@ -93,3 +93,14 @@ func TestImagesDataURL(t *testing.T) {
 	}
 	assert.Empty(t, NewImages(dir, "/uploads", "", "").DataURL(t.Context(), remote+"pic@site-b.example"))
 }
+
+func TestVoiceUsesItsOwnSizeLimit(t *testing.T) {
+	dir := t.TempDir()
+	images := NewImages(dir, "/uploads", "", "")
+	for size, readable := range map[int64]bool{maxImage + 1: true, maxVoice: true, maxVoice + 1: false} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "v.mp3"), make([]byte, size), 0o600))
+		require.Equal(t, readable, images.VoiceURL(t.Context(), "/uploads/v.mp3", "audio/mpeg") != "", size)
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "p.png"), append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, maxImage)...), 0o600))
+	require.Empty(t, images.DataURL(t.Context(), "/uploads/p.png"))
+}
