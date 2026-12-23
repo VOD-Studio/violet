@@ -225,6 +225,7 @@ func (s *Service) Save(ctx context.Context, v Settings) (Settings, error) {
 	if v.Web.APIKey == keep {
 		v.Web.APIKey = old.Web.APIKey
 	}
+	v.Web.Normalize()
 	if !v.Web.Valid() {
 		return v, fmt.Errorf("%w: 使用范围不正确", ErrInvalid)
 	}
@@ -242,6 +243,7 @@ func (s *Service) Save(ctx context.Context, v Settings) (Settings, error) {
 			return v, fmt.Errorf("%w: 标识 %q 需以小写字母开头，只含小写字母、数字和下划线，最多 20 位，且不能重复", ErrInvalid, n.ID)
 		}
 		seen[n.ID] = true
+		n.Normalize()
 		if !n.Valid() || n.Name == "" {
 			return v, fmt.Errorf("%w: %s 缺少名称或使用范围不正确", ErrInvalid, n.ID)
 		}

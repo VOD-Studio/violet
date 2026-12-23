@@ -151,9 +151,9 @@ func (m *Manager) Close() {
 }
 
 func (m *Manager) load(ctx context.Context, id string) (Settings, error) {
-	s := Settings{Audience: assistant.Audience{Access: assistant.AccessAll, Sites: []string{}}, Config: map[string]any{}}
-	var sites, config string
-	err := m.db.Read.QueryRowContext(ctx, `SELECT enabled, access, sites, config FROM plugins WHERE id = ?`, id).Scan(&s.Enabled, &s.Access, &sites, &config)
+	s := Settings{Audience: assistant.Audience{Access: assistant.AccessAll, Sites: []string{}, People: []string{}}, Config: map[string]any{}}
+	var sites, people, rooms, config string
+	err := m.db.Read.QueryRowContext(ctx, `SELECT enabled, access, sites, people, rooms, config FROM plugins WHERE id = ?`, id).Scan(&s.Enabled, &s.Access, &sites, &people, &rooms, &config)
 	if errors.Is(err, sql.ErrNoRows) {
 		return s, nil
 	}
@@ -163,7 +163,7 @@ func (m *Manager) load(ctx context.Context, id string) (Settings, error) {
 	if config, err = m.box.Open(config); err != nil {
 		return s, fmt.Errorf("读取插件 %s 的配置: %w", id, err)
 	}
-	if err := json.Unmarshal([]byte(sites), &s.Sites); err != nil {
+	if err := errors.Join(json.Unmarshal([]byte(sites), &s.Sites), json.Unmarshal([]byte(people), &s.People), json.Unmarshal([]byte(rooms), &s.Rooms)); err != nil {
 		return s, err
 	}
 	if config != "" {
@@ -173,17 +173,16 @@ func (m *Manager) load(ctx context.Context, id string) (Settings, error) {
 }
 
 func (m *Manager) store(ctx context.Context, id string, s Settings) error {
-	sites, err := json.Marshal(s.Sites)
-	if err != nil {
-		return err
-	}
+	sites, err1 := json.Marshal(s.Sites)
+	people, err2 := json.Marshal(s.People)
+	rooms, err3 := json.Marshal(s.Rooms)
 	config, err := json.Marshal(s.Config)
-	if err != nil {
+	if err = errors.Join(err, err1, err2, err3); err != nil {
 		return err
 	}
-	_, err = m.db.Write.ExecContext(ctx, `INSERT INTO plugins (id, enabled, access, sites, config, created_at) VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT (id) DO UPDATE SET enabled = excluded.enabled, access = excluded.access, sites = excluded.sites, config = excluded.config`,
-		id, s.Enabled, s.Access, string(sites), m.box.Seal(string(config)), time.Now().Unix())
+	_, err = m.db.Write.ExecContext(ctx, `INSERT INTO plugins (id, enabled, access, sites, people, rooms, config, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (id) DO UPDATE SET enabled = excluded.enabled, access = excluded.access, sites = excluded.sites, people = excluded.people, rooms = excluded.rooms, config = excluded.config`,
+		id, s.Enabled, s.Access, string(sites), string(people), string(rooms), m.box.Seal(string(config)), time.Now().Unix())
 	return err
 }
 
@@ -422,9 +421,7 @@ func (m *Manager) Save(ctx context.Context, id string, s Settings) (View, error)
 	if !s.Valid() {
 		return View{}, fmt.Errorf("%w: 使用范围 %q 不支持", ErrInvalid, s.Access)
 	}
-	if s.Sites == nil {
-		s.Sites = []string{}
-	}
+	s.Normalize()
 	if s.Config, err = mergeConfig(i.manifest, i.settings.Config, s.Config); err != nil {
 		return View{}, err
 	}

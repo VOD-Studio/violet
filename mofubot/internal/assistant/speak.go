@@ -103,7 +103,7 @@ func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 	owner := "room:" + s.RoomID
 	r := &run{Assistant: a, turn: newTurn("", func() {}), req: Request{Site: s.Site, Owner: owner, Text: s.Text}, settings: config, persona: p, own: s.Own, asker: s.Asker, askerAdmin: s.Admin, commit: s.Commit, once: s.Once}
 	r.scope = Scope{SiteID: s.Site.ID, Owner: owner, Persona: p, Text: s.Text,
-		SetSticker: r.setSticker, Room: true}
+		SetSticker: r.setSticker, Room: true, RoomID: s.RoomID}
 	if !s.NoPictures {
 		r.scope.AddPicture = func(_ context.Context, mime string, data []byte) error {
 			r.mu.Lock()

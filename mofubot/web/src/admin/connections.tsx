@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, type Connections, type McpServer, type Site, type WebAccess } from "./api.ts";
-import { AudienceFields } from "./audience.tsx";
+import { AudienceFields, roomsOf } from "./audience.tsx";
 import { Die } from "./icon.tsx";
 import { change, useData } from "./query.ts";
 import { Column, Columns } from "./scroll.tsx";
@@ -44,6 +44,8 @@ const EMPTY: McpServer = {
 	enabled: true,
 	access: "users",
 	sites: [],
+	people: [],
+	rooms: null,
 	url: "",
 	headers: {},
 	command: [],
@@ -234,7 +236,7 @@ function WebCard({
 					onChange={(on) => flip({ search: on ? (first?.id ?? "") : "", base_url: "", api_key: "" })}
 				/>
 				<Check label="读网页" value={web.read} onChange={(read) => flip({ read })} />
-				<Check label="群里也能联网" value={web.access === "all"} onChange={(on) => flip({ access: on ? "all" : "users" })} />
+				<Check label="聊天室里也能联网" value={roomsOf(web) !== "off"} onChange={(on) => flip({ rooms: on ? ["*"] : [] })} />
 			</div>
 			<Hint>读过外面的内容之后，要改数据的操作都会先问本人。</Hint>
 		</Card>

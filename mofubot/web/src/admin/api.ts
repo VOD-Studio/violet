@@ -326,10 +326,8 @@ export interface PluginField {
 	default?: string | number | boolean;
 	options?: string[];
 }
-export interface PluginSettings {
+export interface PluginSettings extends Audience {
 	enabled: boolean;
-	access: string;
-	sites: string[];
 	config: Record<string, string | number | boolean>;
 }
 export interface Plugin {
@@ -369,6 +367,10 @@ export interface UsageRow {
 export interface Audience {
 	access: string;
 	sites: string[];
+	/** 另行允许的用户 ID */
+	people: string[] | null;
+	/** 允许使用的聊天室，写作“网站 ID/聊天室 ID”，"*" 是全部，null 随 access 决定 */
+	rooms: string[] | null;
 }
 export interface WebAccess extends Audience {
 	read: boolean;

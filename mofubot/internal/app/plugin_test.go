@@ -219,7 +219,7 @@ func TestPluginLifecycle(t *testing.T) {
 			s     plugin.Settings
 			guest bool
 			user  bool
-		}{{plugin.Settings{Audience: assistant.Audience{Access: assistant.AccessUsers}}, false, true}, {plugin.Settings{Audience: assistant.Audience{Access: assistant.AccessAdmins}}, false, false}, {plugin.Settings{Audience: assistant.Audience{Sites: []string{"other"}}}, false, false}} {
+		}{{plugin.Settings{Audience: assistant.Audience{Access: assistant.AccessUsers}}, false, true}, {plugin.Settings{Audience: assistant.Audience{Access: assistant.AccessAdmins}}, false, false}, {plugin.Settings{Audience: assistant.Audience{Access: assistant.AccessAdmins, People: []string{"user:alice"}}}, false, true}, {plugin.Settings{Audience: assistant.Audience{Sites: []string{"other"}}}, false, false}} {
 			c.s.Enabled = true
 			h.configurePlugin(c.s)
 			h.pluginState(plugin.StateRunning)

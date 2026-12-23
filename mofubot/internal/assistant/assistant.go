@@ -74,6 +74,8 @@ type Scope struct {
 	SetSticker func(path string, credit *Source)
 	// Room 表示在聊天室或评论区里发言。
 	Room bool
+	// RoomID 是所在的聊天室，不在聊天室里或没有对应的聊天室时为空。
+	RoomID string
 	// AddPicture 让回答附带一张生成的图片，当前场景不能发图时为空。
 	AddPicture func(ctx context.Context, mime string, data []byte) error
 	// AddVoice 让回答附带一段语音，text 是说的内容，当前场景不能发语音时为空。
