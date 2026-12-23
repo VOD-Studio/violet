@@ -4,6 +4,7 @@ import { AudienceFields } from "./audience.tsx";
 import { Switch } from "./components/ui/switch.tsx";
 import { Die, Icon } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
+import { MarketDialog, TRUST } from "./market.tsx";
 import { change, refresh, useData } from "./query.ts";
 import { Column, Columns } from "./scroll.tsx";
 import {
@@ -54,9 +55,10 @@ export function PluginsPage() {
 	const { plugins } = useData<{ plugins: Plugin[] }>("plugins", (v) => v.plugins.some((p) => p.state === "starting") && 1000);
 	const { sites } = useData<{ sites: Site[] }>("sites");
 	const [chosen, setChosen] = useState("");
+	const [market, setMarket] = useState(false);
 	const plugin = plugins.find((p) => p.manifest.id === chosen) ?? plugins[0];
 	const install = async ([archive]: File[]) => {
-		if (!archive || !(await ask("插件会作为程序在服务器上运行，能读取 MofuBot 的数据。只安装你信任的插件。继续？"))) return;
+		if (!archive || !(await ask(TRUST))) return;
 		const p = await change<Plugin>("POST", "plugins", archive);
 		toast(`已安装 ${p.manifest.name} ${p.manifest.version}`);
 		setChosen(p.manifest.id);
@@ -73,11 +75,25 @@ export function PluginsPage() {
 		<Page
 			title="插件"
 			actions={
-				<FileButton kind="primary" icon="upload" accept=".zip" onFiles={install}>
-					安装插件
-				</FileButton>
+				<>
+					<FileButton icon="upload" accept=".zip" onFiles={install}>
+						上传
+					</FileButton>
+					<Button kind="primary" icon="plugin" onClick={() => setMarket(true)}>
+						插件市场
+					</Button>
+				</>
 			}
 		>
+			{market && (
+				<MarketDialog
+					onClose={() => setMarket(false)}
+					onInstalled={(id) => {
+						setChosen(id);
+						setMarket(false);
+					}}
+				/>
+			)}
 			<Columns className="lg:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_28rem]">
 				<Column>
 					<ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-3.5 pt-2">

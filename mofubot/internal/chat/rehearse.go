@@ -56,9 +56,9 @@ func (s *Service) Rehearse(ctx context.Context, current *site.Site, p persona.Pe
 	t := newTranscript(messages, config.Location())
 	room := Room{ID: "rehearsal", Direct: true}
 	said, err := s.Assistant.Speak(ctx, assistant.Speech{
-		Site: current, RoomID: room.ID, Persona: &p, Rules: rules(room, config.Widget.Enabled, false),
+		Site: current, RoomID: room.ID, Persona: &p, Rules: rules(room, config, false),
 		Note:      func(p persona.Persona) string { return p.Private },
-		Situation: s.situation(current.ID, room, config, t, len(messages), called, false), Text: lines[len(lines)-1].Text, Voice: true,
+		Situation: s.situation(current.ID, "", room, config, t, len(messages), called, occasion{}), Text: lines[len(lines)-1].Text, Voice: true,
 	})
 	if err != nil {
 		return nil, err
@@ -78,7 +78,7 @@ func (s *Service) RehearseIn(ctx context.Context, current *site.Site, roomID str
 	if room.Direct || room.Comments {
 		return nil, fmt.Errorf("%w: 只能在群聊里试", ErrInvalid)
 	}
-	config, p, err := s.profile(ctx, current.ID)
+	config, p, err := s.profile(ctx, current.ID, roomID)
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +90,7 @@ func (s *Service) RehearseIn(ctx context.Context, current *site.Site, roomID str
 	t := newTranscript(messages, config.Location())
 	target, level, why := len(messages), called, "有人叫它"
 	if text := lines[len(lines)-1].Text; !named(text, append([]string{p.Name}, p.Aliases...)) {
-		d, err := s.consider(ctx, current, *room, p, t, false)
+		d, err := s.consider(ctx, current, *room, p, config, t, occasion{})
 		if err != nil {
 			return nil, err
 		}
@@ -99,11 +99,12 @@ func (s *Service) RehearseIn(ctx context.Context, current *site.Site, roomID str
 		}
 		target, level = d.Message, overheard
 	}
+	reach := s.reach(current, roomID)
 	said, err := s.Assistant.Speak(ctx, assistant.Speech{
-		Site: current, RoomID: room.ID, Rules: rules(*room, config.Widget.Enabled, false),
+		Site: current, RoomID: room.ID, Rules: rules(*room, config, false),
 		Note:      func(p persona.Persona) string { return p.Group },
-		Situation: s.situation(current.ID, *room, config, t, target, level, false) + s.recall(ctx, current.ID, *room, config, messages, target) + s.learned(ctx, current.ID, *room, config.Chat, messages),
-		Text:      messages[target-1].Text, Voice: current.Hello.Voice,
+		Situation: s.situation(current.ID, reach.Platform, *room, config, t, target, level, occasion{}) + s.elsewhere(ctx, current.ID, *room, config) + s.recall(ctx, current.ID, *room, config, messages, target) + s.learned(ctx, current.ID, *room, config.Chat, messages),
+		Text:      messages[target-1].Text, Voice: reach.Voice, NoPictures: !reach.Pictures,
 	})
 	if err != nil {
 		return nil, err
@@ -111,6 +112,43 @@ func (s *Service) RehearseIn(ctx context.Context, current *site.Site, roomID str
 	out := rehearsed(said, t, config.Chat)
 	out.Why = why
 	return out, nil
+}
+
+// NamedLine 是一段假设的群聊里的一句话。
+type NamedLine struct {
+	Name string `json:"name"`
+	Text string `json:"text"`
+	// Self 表示是 MofuBot 说的。
+	Self bool `json:"self"`
+}
+
+// Judgement 是看完一段群聊后的判断。
+type Judgement struct {
+	Speak bool   `json:"speak"`
+	Why   string `json:"why"`
+}
+
+// Judge 判断看完一段群聊之后会不会接话，用网站现在的人设、提示词和模型。它不保存任何内容。
+func (s *Service) Judge(ctx context.Context, current *site.Site, lines []NamedLine) (*Judgement, error) {
+	if len(lines) == 0 || len(lines) > maxRehearsal {
+		return nil, fmt.Errorf("%w: 需要 1-%d 句话", ErrInvalid, maxRehearsal)
+	}
+	config, p, err := s.profile(ctx, current.ID, "")
+	if err != nil {
+		return nil, err
+	}
+	messages := make([]Message, len(lines))
+	for i, v := range lines {
+		if strings.TrimSpace(v.Name) == "" || strings.TrimSpace(v.Text) == "" || utf8.RuneCountInString(v.Text) > 2000 {
+			return nil, fmt.Errorf("%w: 每句话需要名字和 1-2000 字的内容", ErrInvalid)
+		}
+		messages[i] = Message{ID: fmt.Sprintf("judge-%d", i+1), Text: v.Text, SentAt: time.Now(), Sender: protocol.ChatSender{ID: v.Name, Name: v.Name, Self: v.Self}}
+	}
+	d, err := s.consider(ctx, current, Room{Name: "闲聊"}, p, config, newTranscript(messages, config.Location()), occasion{})
+	if err != nil {
+		return nil, err
+	}
+	return &Judgement{Speak: d.speaks(messages), Why: clip(d.Why, 40)}, nil
 }
 
 func validateLines(lines []Line) error {

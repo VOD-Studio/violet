@@ -788,7 +788,7 @@ func scanChatBots(ctx context.Context, db *gorm.DB, col *reconcileCollector) err
 			Field:      "avatar",
 			Protection: upload.RefProtectionActive,
 			OwnerTitle: row.Name,
-			OwnerHref:  "/admin/bots",
+			OwnerHref:  "/admin/mofubot",
 		})
 	}
 	return nil
@@ -960,7 +960,7 @@ func scanUsers(ctx context.Context, db *gorm.DB, col *reconcileCollector) error 
 	}
 	botSuffix := "@" + domainuser.BotUserEmailDomain
 	for _, u := range users {
-		// Bot 虚拟用户头像统一由 chat_bots.avatar_id 权威维护（吊销 bot 即释放引用）
+		// 自动账号的头像统一由 chat_bots.avatar_id 权威维护，只剩虚拟用户时释放引用
 		if strings.HasPrefix(u.Email, "bot+") && strings.HasSuffix(u.Email, botSuffix) {
 			continue
 		}

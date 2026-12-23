@@ -17,9 +17,11 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/broker"
 	"github.com/VOD-Studio/mofubot/internal/chat"
 	"github.com/VOD-Studio/mofubot/internal/connect"
+	"github.com/VOD-Studio/mofubot/internal/files"
 	"github.com/VOD-Studio/mofubot/internal/journal"
 	"github.com/VOD-Studio/mofubot/internal/logs"
 	"github.com/VOD-Studio/mofubot/internal/memory"
+	"github.com/VOD-Studio/mofubot/internal/platform"
 	"github.com/VOD-Studio/mofubot/internal/plugin"
 	"github.com/VOD-Studio/mofubot/internal/reminder"
 	"github.com/VOD-Studio/mofubot/internal/site"
@@ -41,6 +43,8 @@ type Deps struct {
 	Connections *connect.Service
 	Reminders   *reminder.Service
 	Journal     *journal.Service
+	Platforms   *platform.Service
+	Files       *files.Service
 	// Logs 是最近的运行日志。
 	Logs *logs.Buffer
 	// DataDir 是需要备份的数据目录。
@@ -75,6 +79,8 @@ func New(d Deps) *Server {
 	s.assistantAdminRoutes()
 	s.pluginRoutes()
 	s.stickerRoutes()
+	s.platformRoutes()
+	s.fileRoutes()
 	s.assetRoutes()
 	return s
 }
@@ -106,6 +112,10 @@ func writeError(w http.ResponseWriter, status int, code, message string) {
 
 // fail 把业务错误映射为响应，未知错误只写日志。
 func fail(w http.ResponseWriter, r *http.Request, err error) {
+	if v, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		writeError(w, http.StatusRequestEntityTooLarge, "too_large", fmt.Sprintf("内容超过 %d 字节", v.Limit))
+		return
+	}
 	if status, code, ok := widgetError(err); ok {
 		writeError(w, status, code, err.Error())
 		return
@@ -247,9 +257,14 @@ func (s *Server) siteRoutes() {
 	})
 	handle("POST /v1/site/chat", func(w http.ResponseWriter, r *http.Request, current *site.Site) {
 		var in protocol.ChatIncoming
-		if decode(w, r, 32<<20, &in) {
-			noContent(w, r, s.Chat.Receive(r.Context(), current, in))
+		if !decode(w, r, 32<<20, &in) {
+			return
 		}
+		if strings.HasPrefix(in.Room.ID, chat.ExternalPrefix) {
+			fail(w, r, fmt.Errorf("%w: 聊天室编号不能以 %s 开头", chat.ErrInvalid, chat.ExternalPrefix))
+			return
+		}
+		noContent(w, r, s.Chat.Receive(r.Context(), current, in))
 	})
 }
 
@@ -335,14 +350,14 @@ func (s *Server) adminRoutes() {
 		if !decode(w, r, 4<<10, &in) {
 			return
 		}
-		if err := s.Sites.SetEnabled(r.Context(), r.PathValue("id"), in.Enabled); err != nil {
+		if err := errors.Join(s.Sites.SetEnabled(r.Context(), r.PathValue("id"), in.Enabled), s.Platforms.Reload(r.Context())); err != nil {
 			fail(w, r, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
 	s.admin("DELETE /v1/admin/sites/{id}", func(w http.ResponseWriter, r *http.Request) {
-		if err := s.Sites.Delete(r.Context(), r.PathValue("id")); err != nil {
+		if err := errors.Join(s.Sites.Delete(r.Context(), r.PathValue("id")), s.Platforms.Reload(r.Context())); err != nil {
 			fail(w, r, err)
 			return
 		}

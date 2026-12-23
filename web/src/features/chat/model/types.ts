@@ -55,28 +55,8 @@ export interface ChatMember {
 	online: boolean;
 	/** 机器人成员是否被允许在本会话发言；被房主禁言为 false，真人恒为 true。 */
 	can_speak: boolean;
-}
-
-export interface BotCommand {
-	id: string;
-	path: string[];
-	description: string;
-	arguments: { name: string; type: "string" | "integer" | "boolean"; required: boolean }[];
-	scope: "conversation" | "global";
-}
-
-export interface BotCommandCatalog {
-	bot_user_id: string;
-	username: string;
-	name: string;
-	/** 角色简介，未填为空串。 */
-	description: string;
-	revision: string;
-	commands: BotCommand[];
-}
-
-export interface BotCommandsResponse {
-	bots: BotCommandCatalog[];
+	/** 机器人简介，未填或真人时没有。 */
+	description?: string;
 }
 
 export interface ChatMedia {

@@ -74,7 +74,7 @@ pnpm dev
 | `/galleries`、`/galleries/:slug` | 图集流与详情 |
 | `/tweets`、`/tweets/:id`、`/tweets/topics/:tag` | 时间线（最新／热门／有图）、推文讨论与话题 |
 | `/projects`、`/projects/:slug` | 项目与路线图；列表封面优先使用项目配置，缺图时可用该项目的画板插画 |
-| `/chat` | 私聊、房间与 Bot 会话 |
+| `/chat` | 私聊、房间与频道 |
 | `/users/:username`、`/users/:username/usage`、`/settings` | 公开主页、本人用量与个人中心（资料、安全） |
 | `/chat/personas`、`/about`、`/friends`、`/changelog` | 公开人设、关于、友链与更新日志 |
 | `/login`、`/register`、`/forgot-password` | 认证流程 |
@@ -98,7 +98,7 @@ pnpm dev
 
 博客下拉与页内切换统一使用「文章／系列／归档」；系列不再出现在「更多」。桌面导航、移动端展开菜单与命令面板共用同一配置，页脚的「长卷连载」直接进入 `/blog/series`。
 
-后台分为「概览／内容／互动／资源／管理」。从其他页点击「概览」直接进入 `/admin`；已在概览时，收起的分区轨或窄屏顶栏可再点同一图标打开「今天」摘要。「今日浏览」是读数，日程和待办可跳到对应列表。其他分区只切换导航面板，不改变当前页面；桌面收起后悬停可预览、点击可钉住，按 Esc 收回。窄屏从顶部打开同一份栏目，写文章时的展开状态不覆盖普通页偏好。系列、权限定义、Bot、实时状态、MCP 和审计沿用原书签与各自授权。
+后台分为「概览／内容／互动／资源／管理」。从其他页点击「概览」直接进入 `/admin`；已在概览时，收起的分区轨或窄屏顶栏可再点同一图标打开「今天」摘要。「今日浏览」是读数，日程和待办可跳到对应列表。其他分区只切换导航面板，不改变当前页面；桌面收起后悬停可预览、点击可钉住，按 Esc 收回。窄屏从顶部打开同一份栏目，写文章时的展开状态不覆盖普通页偏好。系列、权限定义、实时状态、MCP 和审计沿用原书签与各自授权。
 
 收起后连续悬停不同分区，同一张浮卡移到新按钮；在浮卡内换行，只有高亮底色移动。鼠标点收起不自动显示展开提示，键盘收起后焦点留在展开按钮。开启减弱动态时直接定位。
 
@@ -177,13 +177,13 @@ SSR 通过 `/auth/session` 只读探活，不续期、不写 Cookie。客户端�
 | 明暗外观切换 | `features/appearance`，SSR 与 cookie 桥接在 `shared/` |
 | 主题切换 | `features/theme-switcher`，预设、偏好解析与 SSR 在 `shared/` |
 | 四季装饰与图层控制 | `features/seasonal-decor`，入口在 `theme-switcher` 与命令面板 |
-| 人设与聊天 Bot 后台 | `features/admin-ai`（`/admin/personas` 与 `/admin/chat-bots` 共用的人设档案、Bot 两个页签），接口复用 `persona-editor` 与 `admin-bots` |
+| 人设后台 | `features/admin-ai`（`/admin/personas`），接口复用 `persona-editor` |
 | 管理后台 | `features/admin-*`（含内容风控 `admin-moderation`），公共后台布局与表格在 `admin-layout` / `admin-shared` |
 | 后台手记 | `features/admin-notes`（`/admin/notes`）：上方快记卡按类型换提示、显示今天已记条数，存草稿或记下（发布），「完整编辑」打开抽屉；清单按手写类型计数筛选、按标题或正文搜索，展示摘要、踩坑是否解决与关联项目，行尾菜单可编辑、标为已解决、转成文章、删除；仓库进展复用公开时间线接口，只读展示 |
 | 成员与权限 | `/admin/users` 与 `/admin/roles` 共用 `features/admin-users/ui/PeopleTabs` 下划线页签（带数量）；用户格列出登录方式（来自 `login_methods`），不展示没有数据来源的最近活跃，角色在行内改（`UserRoleCell`），行尾菜单含退出所有设备、禁用与注销（`UserRowMenu`）；角色页左边角色清单、右边按对象 × 动作勾选授权并分角色保存（`features/admin-roles/ui/RoleGrantEditor`），权限定义在 `/admin/permissions` |
-| 后台推文 | `features/admin-tweets`（`/admin/tweets`）按全部、我的、读者的（含 Bot）、已隐藏、含外站转发分组；外站转发分列本站转发者与 X 原作者，互动只算本站。作者可删自己的推文，删他人推文与下架共享原文需 `tweet:delete-any` |
+| 后台推文 | `features/admin-tweets`（`/admin/tweets`）按全部、我的、读者的（含机器人）、已隐藏、含外站转发分组；外站转发分列本站转发者与 X 原作者，互动只算本站。作者可删自己的推文，删他人推文与下架共享原文需 `tweet:delete-any` |
 | 运行策略与代码执行 | `entities/runtime-policy`、`entities/code-runner`、`features/admin-settings` |
-| 智能助手 | `widgets/MofuBot` 加载聊天窗口脚本，接入身份、操作确认、站内跳转与明暗外观，并把站点配色交给窗口；`entities/mofubot` 的确认卡片用于聊天室代办，聊天里的 `/chat/confirm/{id}` 链接会显示成它；`features/admin-mofubot` 是后台的连接状态页。窗口自身的源码在 [`mofubot/web`](../mofubot/web) |
+| 智能助手 | `widgets/MofuBot` 加载聊天窗口脚本，接入身份、操作确认、站内跳转与明暗外观，并把站点配色交给窗口；`entities/mofubot` 的确认卡片用于聊天室代办，聊天里的 `/chat/confirm/{id}` 链接会显示成它；`features/admin-mofubot` 是后台的连接状态与站内账号页。窗口自身的源码在 [`mofubot/web`](../mofubot/web) |
 | 设置分类 | `features/admin-settings/model/categories.ts` 把现有子路由与实时状态、MCP 接入映射到八个分类，`ui/SettingsFrame` 渲染左侧分类与分类内页签；凭据字段用 `CredentialField`，只显示是否已配置，留空保留、开关清除；各页改动后底部出现 `ui/SettingsSaveBar`（几项没保存、放弃、保存，⌘S 保存），不再在标题区放保存按钮 |
 | 公开站点身份模型与查询 | `entities/site-identity` |
 | 首页与阅读页组合 | `widgets/` |
@@ -279,13 +279,13 @@ Shiki 初始化、语言准备与分词由 `@violet/ui` 的代码块在按需创
 
 `RichTextInput.initialImageUploads` 恢复输入区重建前持有的上传任务，保留本地图片占位符并复用进行中的请求或已完成结果。缓存草稿的消费方须在输入区卸载期间持有任务，清空草稿时释放引用。
 
-同行输入复用 `@violet/ui` 的输入外壳与按钮：`renderInlineActions` 注入两侧操作，`inlineHeader` 承载引用或分享预览。提及与斜杠候选通过 Popover 挂到输入框上方，不进入输入布局；单行时按钮垂直居中，多行时操作留在末行区域，正文独立滚动。`insertSlashCommand` 保留已有参数与草稿，未匹配当前查询时从正文开头插入命令。
+同行输入复用 `@violet/ui` 的输入外壳与按钮：`renderInlineActions` 注入两侧操作，`inlineHeader` 承载引用或分享预览。提及候选通过 Popover 挂到输入框上方，不进入输入布局；单行时按钮垂直居中，多行时操作留在末行区域，正文独立滚动。
 
 全屏工作区由 `shared/hooks/use-visual-viewport` 将 Visual Viewport 的高度与偏移写入根容器；不支持该 API 时使用 `100dvh`。页面缩放不当作软键盘收缩处理，普通路由不锁定高度。
 
 弹窗和侧栏关闭时只切换 `open`，外壳和正文由组件的 Presence 保留至退场结束，不在同一次更新里条件卸载或清空展示对象。普通编辑与确认上下文在下次打开时替换；设备凭证明文随退出内容卸载释放，签发结果不保留在 mutation 缓存中。
 
-聊天工作区在桌面组合会话栏与消息栏，窄屏按选中会话切换列表和消息区。两栏复用 ScrollArea，消息与输入区共用响应式内边距；消息不足一屏时从底部排布，贴底时跟随内容和视口高度变化，主动上翻后不强制拉回。点击回应、消息菜单或操作浮层不取消追底，只有视口内的实际浏览手势暂停跟随。连续消息只在组尾常驻气泡外的时间和简短回执，逐条完整时间、阅读状态与成员名单由消息菜单提供；Bot 卡片沿用同一底栏。操作入口位于气泡侧边，仅在悬停、菜单打开或键盘聚焦时显露，触屏常显。回应留在气泡下方，未选中胶囊使用与聊天底面不同的纸色。消息搜索位于头部，结果通过浮层呈现，不挤占消息视口；结果明确区分已加载记录与全部历史，可继续加载更早消息。底部使用独立纸面和 filled 输入框，图片、提及与角色收进添加菜单，表情与发送常驻。详情复用 Sheet，成员和折叠设置沿用 List 与 Accordion，歌曲卡复用站点播放器。
+聊天工作区在桌面组合会话栏与消息栏，窄屏按选中会话切换列表和消息区。两栏复用 ScrollArea，消息与输入区共用响应式内边距；消息不足一屏时从底部排布，贴底时跟随内容和视口高度变化，主动上翻后不强制拉回。点击回应、消息菜单或操作浮层不取消追底，只有视口内的实际浏览手势暂停跟随。连续消息只在组尾常驻气泡外的时间和简短回执，逐条完整时间、阅读状态与成员名单由消息菜单提供；机器人卡片沿用同一底栏。操作入口位于气泡侧边，仅在悬停、菜单打开或键盘聚焦时显露，触屏常显。回应留在气泡下方，未选中胶囊使用与聊天底面不同的纸色。消息搜索位于头部，结果通过浮层呈现，不挤占消息视口；结果明确区分已加载记录与全部历史，可继续加载更早消息。底部使用独立纸面和 filled 输入框，图片与提及收进添加菜单，表情与发送常驻。详情复用 Sheet，成员和折叠设置沿用 List 与 Accordion，歌曲卡复用站点播放器。
 
 增删历史消息的回应时，下方消息保持原有屏幕位置，新增高度向上消化；取消回应按相反方向回补，不跳到最新消息。高度补偿在绘制前完成，贴底容差内的原有余量也保持不变，避免先下移再回弹。
 

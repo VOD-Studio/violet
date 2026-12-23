@@ -9,15 +9,18 @@ import { FunctionsTab } from "./functions.tsx";
 import { Die, Icon } from "./icon.tsx";
 import { JournalTab } from "./journal.tsx";
 import { cn } from "./lib/utils.ts";
+import { PlatformsTab } from "./platforms.tsx";
 import { change, useData } from "./query.ts";
 import { Column, Columns } from "./scroll.tsx";
 import { SettingsTab } from "./settings.tsx";
+import { Start } from "./start.tsx";
 import { TracesTab } from "./traces.tsx";
 import { Button, Card, Copyable, Empty, Field, Loading, Page, Text, Thumb, TONES, toneAt, useAction } from "./ui.tsx";
 
 const TABS = {
 	settings: { label: "设置", Tab: SettingsTab },
 	chat: { label: "聊天室", Tab: ChatTab },
+	platforms: { label: "平台", Tab: PlatformsTab },
 	journal: { label: "日记", Tab: JournalTab },
 	functions: { label: "功能", Tab: FunctionsTab },
 	content: { label: "内容检索", Tab: ContentTab },
@@ -58,7 +61,8 @@ export function SitesPage() {
 	return (
 		<Page title="网站">
 			<Columns className="lg:grid-cols-[minmax(0,1fr)_22rem]">
-				<Column>
+				<Column className="gap-8">
+					<Start sites={sites} />
 					{sites.length === 0 ? (
 						<Empty title="还没有网站">先生成一把密钥，填到网站的配置里，它会自己连过来。</Empty>
 					) : (

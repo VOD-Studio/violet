@@ -68,7 +68,7 @@ func newUsageHTTPFixture(t *testing.T) usageHTTPFixture {
 	identity := func(next http.Handler) http.Handler { return next }
 	deps := &routing.Deps{
 		Cfg: &config.Config{Cookie: cookieCfg, UploadPathPrefix: "/uploads/"}, Redis: redisClient,
-		SessionAuth: middleware.SessionAuth(store, cookieCfg, time.Hour), OptionalAuth: identity, SessionAuthReadOnlyMW: identity, BotAuth: identity,
+		SessionAuth: middleware.SessionAuth(store, cookieCfg, time.Hour), OptionalAuth: identity, SessionAuthReadOnlyMW: identity,
 		OMPUsage:     usagehttp.NewHandler(appusage.NewService(NewOMPUsageRepository(db))),
 		OMPUsageAuth: middleware.PATAuth(inframcp.NewPATVerifier(tokens)),
 		MCP:          routing.MCPHandlers{Post: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })},

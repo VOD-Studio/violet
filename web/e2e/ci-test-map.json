@@ -34,7 +34,6 @@
 			"prefixes": ["src/features/chat/", "src/routes/chat.tsx"],
 			"specs": [
 				"e2e/chat-appearance.spec.ts",
-				"e2e/chat-bot-commands.spec.ts",
 				"e2e/chat-bot-streaming.spec.ts",
 				"e2e/chat-message-display.spec.ts",
 				"e2e/chat-optimistic.spec.ts",

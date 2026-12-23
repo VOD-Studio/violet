@@ -43,7 +43,7 @@ func (m *fakeModel) answerInBackground(body map[string]any) (string, bool) {
 	messages, _ := body["messages"].([]any)
 	first, _ := messages[0].(map[string]any)
 	system, _ := first["content"].(string)
-	for _, marker := range []string{"长期记忆", "概括成给助手", "识别一张图片", "没有人点名叫你", "学习这个聊天室的说话习惯", "编写人设卡", "整理你对这个聊天室的记忆"} {
+	for _, marker := range []string{"长期记忆", "概括成给助手", "识别一张图片", "没有人点名叫你", "学习这个聊天室的说话习惯", "编写人设卡", "整理你对这个聊天室的记忆", "帮管理员改正", "替助手查资料"} {
 		if first["role"] == "system" && strings.Contains(system, marker) {
 			raw, _ := json.Marshal(messages[1:])
 			if m.seen == nil {
@@ -72,6 +72,10 @@ func (m *fakeModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var body map[string]any
 	_ = json.NewDecoder(r.Body).Decode(&body)
+	if r.URL.Path == "/embeddings" {
+		embed(w, body)
+		return
+	}
 	m.mu.Lock()
 	next := reply{text: "没有更多编排"}
 	var during func()
@@ -109,6 +113,21 @@ func (m *fakeModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	send("[DONE]")
 }
 
+// embed 把文字算成向量：提到猫狗的方向相同，其余与之垂直。
+func embed(w http.ResponseWriter, body map[string]any) {
+	inputs, _ := body["input"].([]any)
+	list := make([]string, len(inputs))
+	for i, v := range inputs {
+		text, _ := v.(string)
+		vector := "[0,1]"
+		if strings.ContainsAny(text, "猫狗喵汪") {
+			vector = "[1,0]"
+		}
+		list[i] = fmt.Sprintf(`{"index":%d,"embedding":%s}`, i, vector)
+	}
+	_, _ = fmt.Fprintf(w, `{"data":[%s]}`, strings.Join(list, ","))
+}
+
 func (m *fakeModel) script(replies ...reply) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -135,6 +154,7 @@ type harness struct {
 	app     *App
 	url     string
 	siteID  string
+	key     string
 	shop    *shop.Shop
 	client  *mofubot.Client
 	model   *fakeModel
@@ -156,7 +176,7 @@ func newHarness(t *testing.T, change ...func(*shop.Shop)) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &harness{t: t, app: a, url: server.URL, siteID: created.ID, shop: shop.New("https://plants.example"), model: &fakeModel{}, dataDir: dataDir, chat: make(chan protocol.ChatOutgoing, 50)}
+	h := &harness{t: t, app: a, url: server.URL, siteID: created.ID, key: key, shop: shop.New("https://plants.example"), model: &fakeModel{}, dataDir: dataDir, chat: make(chan protocol.ChatOutgoing, 50)}
 	h.shop.OnChat = func(_ context.Context, m protocol.ChatOutgoing) error {
 		if !m.Typing {
 			h.chat <- m

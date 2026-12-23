@@ -959,7 +959,6 @@ jobs:
           DATABASE_USER: violet_ci
           DATABASE_PASSWORD: ci-only-placeholder
           RESOURCE_SIGNING_KEY: ci-only-placeholder-resource-signing-key
-          BOT_TOKEN_KEY: ci-only-placeholder-bot-token-key
           CORS_ALLOWED_ORIGINS: https://ci.example.invalid
           API_IMAGE: ghcr.io/vod-studio/violet-api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
           WEB_IMAGE: ghcr.io/vod-studio/violet-web@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb

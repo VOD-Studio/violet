@@ -11,6 +11,7 @@ import {
 	useState,
 } from "react";
 import { Toaster as Sonner, toast as sonner } from "sonner";
+import { brief } from "../shared/format.ts";
 import { Unauthorized } from "./api.ts";
 import {
 	AlertDialog,
@@ -36,6 +37,7 @@ import {
 } from "./components/ui/select.tsx";
 import { Sheet, SheetContent, SheetTitle } from "./components/ui/sheet.tsx";
 import { Switch } from "./components/ui/switch.tsx";
+import { served } from "./i18n.ts";
 import { Face, Icon, type IconName, Tape } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
 import { Column, Scroll, useWide } from "./scroll.tsx";
@@ -55,7 +57,7 @@ export function toast(message: string, error = false) {
 /** 统一处理失败：凭据失效时回到登录页，其余显示原因 */
 export function report(error: unknown) {
 	if (error instanceof Unauthorized) expired();
-	toast(error instanceof Error ? error.message : String(error), true);
+	toast(served(error instanceof Error ? error.message : String(error)), true);
 }
 
 interface Question {
@@ -234,7 +236,7 @@ export function FileButton({
 	onFiles,
 	...rest
 }: Omit<ButtonProps, "onClick" | "state"> & {
-	accept: string;
+	accept?: string;
 	multiple?: boolean;
 	onFiles: (files: File[]) => Promise<unknown>;
 }) {
@@ -508,7 +510,10 @@ export function Detail({
 }
 
 export const Hint = ({ children }: { children: ReactNode }) => <p className="wrap-anywhere text-mut text-sm">{children}</p>;
-export const Problem = ({ children }: { children: ReactNode }) => <p className="wrap-anywhere text-bad text-sm">{children}</p>;
+/** 失败的原因，服务端给的原因会翻译成界面的语言 */
+export const Problem = ({ children }: { children: ReactNode }) => (
+	<p className="wrap-anywhere text-bad text-sm">{typeof children === "string" ? served(children) : children}</p>
+);
 
 export function Empty({ title, children }: { title?: string; children: ReactNode }) {
 	return (
@@ -675,7 +680,7 @@ export const Area = ({
 	/>
 );
 
-const compact = (value: number) => (value >= 10_000 && value % 1000 === 0 ? `${value / 10_000} 万` : String(value));
+const compact = (value: number) => (value >= 10_000 && value % 1000 === 0 ? brief(value) : String(value));
 
 /** 一行：左边名称，右边加减和直接填写。zero 是数值为 0 时显示的字 */
 export function Count({

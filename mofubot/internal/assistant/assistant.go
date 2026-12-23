@@ -74,6 +74,8 @@ type Scope struct {
 	SetSticker func(path string, credit *Source)
 	// Room 表示在聊天室或评论区里发言。
 	Room bool
+	// RoomID 是所在的聊天室，不在聊天室里或没有对应的聊天室时为空。
+	RoomID string
 	// AddPicture 让回答附带一张生成的图片，当前场景不能发图时为空。
 	AddPicture func(ctx context.Context, mime string, data []byte) error
 	// AddVoice 让回答附带一段语音，text 是说的内容，当前场景不能发语音时为空。
@@ -200,6 +202,36 @@ func (a *Assistant) Start(ctx context.Context, req Request) (*Turn, error) {
 	return turn, nil
 }
 
+// Answer 以未登录访客的身份回答一个问题，不留下对话，供检查回答质量。
+func (a *Assistant) Answer(ctx context.Context, current *site.Site, text string) (reply string, sources []Source, err error) {
+	owner := "guest:" + store.NewID("exam")
+	turn, err := a.Start(ctx, Request{Site: current, Owner: owner, Text: text})
+	if err != nil {
+		return "", nil, err
+	}
+	defer func() {
+		turn.Stop()
+		if e := a.DeleteConversation(context.WithoutCancel(ctx), current.ID, owner, turn.ConversationID); err == nil {
+			err = e
+		}
+	}()
+	err = turn.Follow(ctx, 0, func(_ int, e Event) error {
+		switch e.Type {
+		case EventDone:
+			reply = e.Text
+			if e.Data != nil {
+				sources = e.Data.Sources
+			}
+		case EventError:
+			return errors.New(e.Text)
+		case EventPageCall, EventConfirm:
+			return errors.New("它想在页面上操作或请人确认，不能用来检查")
+		}
+		return nil
+	})
+	return reply, sources, err
+}
+
 // run 是一轮对话的执行状态。
 type run struct {
 	*Assistant
@@ -217,7 +249,13 @@ type run struct {
 	seen map[string]Source
 	// external 表示本轮已经读过别人写的内容。
 	external bool
-	trace    Trace
+	// hidden 是没有直接交给模型、要先查找的工具。
+	hidden []Tool
+	// results 是太长而没有完整交给模型的工具结果。
+	results [][]rune
+	// subtask 表示这是另一轮里分出来的子任务，只能查资料。
+	subtask bool
+	trace   Trace
 	// drawn 是本轮画好、还没有随发布交给网站的图片，使用 data URL。
 	drawn []string
 	// own 判断能否使用以 MofuBot 账号执行的功能，commit 在执行前调用，返回 false 表示本轮已被打断。
@@ -345,14 +383,14 @@ func (r *run) reply(ctx context.Context, past []StoredMessage) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	toolbox, searchable := r.toolbox(ctx, functions)
+	toolbox := r.toolbox(ctx, functions)
 	notes := r.notes(ctx)
 	if r.conversation.summary != "" {
 		notes = append(notes, "这段对话更早的内容概括："+r.conversation.summary)
 	}
 	messages := append(history(past), llm.UserText(r.contextBlock(r.persona.State(), notes)+r.req.Text))
 	messages = mergeUsers(messages)
-	return r.converse(ctx, systemPrompt(r.persona, r.req.Site.Hello, overview, functions, searchable), messages, toolbox)
+	return r.converse(ctx, systemPrompt(r.persona, r.req.Site.Hello, overview, r.hidden, r.settings.Prompt(settings.PromptWindow, WindowRules)), messages, toolbox)
 }
 
 // notes 收集扩展提供的附加信息。
@@ -375,7 +413,11 @@ func (r *run) converse(ctx context.Context, system string, messages []llm.Messag
 	r.trace.System, r.trace.Prompt = clip(system, 4*traceText), clip(messages[len(messages)-1].Text(), traceText)
 	r.mu.Unlock()
 	var reply strings.Builder
-	for step := range maxSteps {
+	steps := maxSteps
+	if r.subtask {
+		steps = subtaskSteps
+	}
+	for step := range steps {
 		thinking := false
 		stepText := false
 		resp, err := r.Models.Generate(ctx, models.Call{Task: models.TaskChat, SiteID: r.req.Site.ID, Observe: r.attempt}, llm.Request{System: system, Messages: messages, Tools: specs}, func(d llm.Delta) {
@@ -406,7 +448,7 @@ func (r *run) converse(ctx context.Context, system string, messages []llm.Messag
 			// 截断时工具参数可能不完整，不能执行。
 			return reply.String(), nil
 		}
-		messages = append(messages, resp.Message, r.runTools(ctx, toolbox, calls, step == maxSteps-2))
+		messages = append(messages, resp.Message, r.runTools(ctx, toolbox, calls, step == steps-2))
 		if err := ctx.Err(); err != nil {
 			return reply.String(), err
 		}
@@ -417,23 +459,19 @@ func (r *run) converse(ctx context.Context, system string, messages []llm.Messag
 // runTools 执行一批工具。只读工具并行，其余按顺序执行，保证写操作的先后。
 func (r *run) runTools(ctx context.Context, toolbox []Tool, calls []llm.ToolCall, last bool) llm.Message {
 	results := make([]llm.Part, len(calls))
-	execute := func(i int, t *Tool) {
-		c := calls[i]
+	execute := func(i int, t *Tool, c llm.ToolCall) {
 		content, isError := r.runTool(ctx, t, c)
-		results[i] = llm.Part{ToolResult: &llm.ToolResult{CallID: c.ID, Name: c.Name, Content: content, IsError: isError}}
+		results[i] = llm.Part{ToolResult: &llm.ToolResult{CallID: c.ID, Name: calls[i].Name, Content: content, IsError: isError}}
 	}
 	var wg sync.WaitGroup
 	for i, c := range calls {
-		var t *Tool
-		if n := slices.IndexFunc(toolbox, func(t Tool) bool { return t.Name == c.Name }); n >= 0 {
-			t = &toolbox[n]
-		}
+		t, c := r.resolve(toolbox, c)
 		if t != nil && t.ReadOnly {
-			wg.Go(func() { execute(i, t) })
+			wg.Go(func() { execute(i, t, c) })
 			continue
 		}
 		wg.Wait()
-		execute(i, t)
+		execute(i, t, c)
 	}
 	wg.Wait()
 	if last {

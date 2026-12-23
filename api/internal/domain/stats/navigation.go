@@ -37,7 +37,6 @@ const (
 	CustomEmojis  NavigationMetric = "custom_emojis"
 	Music         NavigationMetric = "/admin/music"
 	Personas      NavigationMetric = "/admin/personas"
-	Bots          NavigationMetric = "/admin/chat-bots"
 	Users         NavigationMetric = "/admin/users"
 	Roles         NavigationMetric = "/admin/roles"
 	Permissions   NavigationMetric = "/admin/permissions"

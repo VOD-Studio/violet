@@ -31,8 +31,9 @@ test("桌面分区预览不换页，进入写作临时让出空间，后退恢�
 	await operator(context, ["*"]);
 	await openClientPage(page, "/admin/logs?scope=old#events");
 	const rail = page.getByRole("navigation", { name: "后台分区" });
+	await expect(page).toHaveURL(/\/admin\/system\?tab=logs/);
 	const original = page.url();
-	await expect(page.getByRole("heading", { level: 1, name: "操作日志" })).toBeVisible();
+	await expect(page.getByRole("heading", { level: 1, name: "系统" })).toBeVisible();
 	await rail.getByRole("button", { name: "互动" }).click();
 	await expect(page.getByRole("region", { name: "互动分区", exact: true })).toBeVisible();
 	await expect(page).toHaveURL(original);
@@ -45,7 +46,7 @@ test("桌面分区预览不换页，进入写作临时让出空间，后退恢�
 	await expect(content).toBeVisible();
 	await page.goBack();
 	await expect(page).toHaveURL(original);
-	await expect(page.getByRole("heading", { level: 1, name: "操作日志" })).toBeFocused();
+	await expect(page.getByRole("heading", { level: 1, name: "系统" })).toBeFocused();
 	await expect(page.getByRole("region", { name: "管理分区", exact: true })).toBeVisible();
 	await expect(rail.getByRole("button", { name: "管理" })).toHaveAttribute(
 		"aria-pressed",
@@ -53,24 +54,24 @@ test("桌面分区预览不换页，进入写作临时让出空间，后退恢�
 	);
 });
 
-test("权限、角色、用户之间切页和后退，不重挂目录、不重播行入场", async ({ page, context }) => {
+test("权限与成员之间切页和后退，不重挂目录、不重播行入场", async ({ page, context }) => {
 	await page.setViewportSize({ width: 1280, height: 570 });
 	await page.emulateMedia({ reducedMotion: "no-preference" });
 	await operator(context, ["*"]);
 	await openClientPage(page, "/admin/permissions");
 	const menu = page.getByRole("region", { name: "管理栏目", exact: true });
-	const roles = menu.getByRole("link", { name: /^角色管理/ });
-	const users = menu.getByRole("link", { name: /^用户管理/ });
-	const settings = menu.locator("summary").filter({ hasText: "设置" });
-	await settings.click();
-	await expect(menu.getByRole("link", { name: /^基础信息/ })).toBeVisible();
-	const permissions = menu.getByRole("link", { name: /^权限管理/ });
-	await expect.poll(() => rowGap(users, roles)).toBeCloseTo(4);
+	const members = menu.getByRole("link", { name: /^用户与角色/ });
+	const permissions = menu.getByRole("link", { name: /^权限定义/ });
+	const settings = menu.getByRole("link", { name: "设置", exact: true });
+	const personas = menu.getByRole("link", { name: /^人设/ });
+	await menu.locator("summary").filter({ hasText: "人设与聊天" }).click();
+	await expect(personas).toBeVisible();
+	await expect.poll(() => rowGap(members, permissions)).toBeCloseTo(4);
 	await expect.poll(() => rowGap(permissions, settings)).toBeCloseTo(4);
-	await roles.hover();
+	await members.hover();
 	await page.mouse.wheel(0, 44);
 	await expect.poll(() => menu.evaluate((el) => el.scrollTop)).toBe(44);
-	const original = await roles.evaluateHandle(async (role) => {
+	const original = await members.evaluateHandle(async (role) => {
 		const group = role.closest("details");
 		const viewport = group?.closest("[role=region]");
 		if (!group?.open || !(viewport instanceof HTMLElement)) throw new Error("成员栏目未展开");
@@ -94,15 +95,15 @@ test("权限、角色、用户之间切页和后退，不重挂目录、不重�
 		return { group, role, viewport, entries };
 	});
 	for (const [title, destination] of [
-		["角色管理", roles],
-		["用户管理", users],
-		["角色管理", null],
-		["权限管理", null],
+		["成员与权限", members],
+		["权限定义", permissions],
+		["成员与权限", null],
+		["权限定义", null],
 	] as const) {
 		if (destination) await destination.click();
 		else await page.goBack();
 		await expect(page.getByRole("heading", { name: title, level: 1 })).toBeFocused();
-		await expect(menu.getByRole("link", { name: /^基础信息/ })).toBeVisible();
+		await expect(personas).toBeVisible();
 		expect(
 			await original.evaluate(({ group, role, viewport, entries }) => ({
 				sameRow: role.isConnected,
@@ -127,7 +128,7 @@ for (const mode of ["桌面展开", "桌面收起", "手机"] as const) {
 			await page.getByRole("button", { name: "收起侧边栏" }).click();
 			await overview.hover();
 			await expect(page.getByRole("dialog", { name: "概览分区" })).toBeVisible();
-			await expect(page).toHaveURL(/\/admin\/logs$/);
+			await expect(page).toHaveURL(/\/admin\/system\?tab=logs$/);
 			await page.clock.install();
 		}
 		await expect(overview).toHaveAttribute("href", "/admin");
@@ -409,7 +410,13 @@ for (const width of [1280, 390]) {
 		context,
 	}) => {
 		await page.setViewportSize({ width, height: 844 });
-		await operator(context, ["admin:access", "log:view", "comment:view"]);
+		await operator(context, [
+			"admin:access",
+			"log:view",
+			"comment:view",
+			"persona:view",
+			"resume:view",
+		]);
 		const forbidden: string[] = [];
 		page.on("request", (request) => {
 			const path = new URL(request.url()).pathname;
@@ -428,40 +435,46 @@ for (const width of [1280, 390]) {
 		});
 		await expect(panel).toBeVisible();
 		await expect(panel.getByText("成员与权限")).toHaveCount(0);
-		const system = panel.locator("summary").filter({ hasText: "系统" });
-		await system.focus();
+		const group = panel.locator("summary").filter({ hasText: "人设与聊天" });
+		await group.focus();
 		await page.keyboard.press("Enter");
 		await page.keyboard.press("Tab");
-		const log = panel.getByRole("link", { name: /^操作日志/ });
-		await expect(log).toBeFocused();
-		await expect.poll(() => rowGap(system, log)).toBeCloseTo(4);
+		await page.keyboard.press("Tab");
+		const leaf = panel.getByRole("link", { name: /^简历治理/ });
+		await expect(leaf).toBeFocused();
+		await expect
+			.poll(() => rowGap(panel.getByRole("link", { name: /^人设/ }), leaf))
+			.toBeCloseTo(4);
 		await page.keyboard.press("Enter");
-		await expect(page.getByRole("heading", { level: 1, name: "操作日志" })).toBeFocused();
+		await expect(page.getByRole("heading", { level: 1, name: "简历治理" })).toBeFocused();
 		await expect(page.getByRole("button", { name: /^消息/ })).toBeVisible();
 		if (width < 768) {
 			await rail.getByRole("button", { name: "管理" }).press("Enter");
 			await expect(panel).toHaveAttribute("data-state", "open");
 			await expect(panel).toBeInViewport();
 		}
-		await expect(log).toHaveAttribute("aria-current", "page");
+		await expect(leaf).toHaveAttribute("aria-current", "page");
 		// 浮卡和桌面分区都有入场位移；按视口坐标取色前，两端必须已经停止移动。
 		await panel.evaluate((el) =>
 			Promise.all(el.getAnimations({ subtree: true }).map((animation) => animation.finished)),
 		);
-		const box = await log.boundingBox();
-		if (!box) throw new Error("操作日志链接不可见");
+		const box = await leaf.boundingBox();
+		if (!box) throw new Error("简历治理链接不可见");
 		const image = PNG.sync.read(await page.screenshot({ scale: "css" }));
 		const x = box.x + box.width / 2;
 		const leafColor = pixel(image, x, box.y + box.height / 2);
 		expect(leafColor).not.toBe(pixel(image, x, box.y - 2));
-		await system.press("Enter");
-		await expect(log).not.toBeVisible();
-		await expect(system).toHaveAttribute("aria-current", "location");
-		await expect.poll(() => rowFill(system)).toBe(leafColor);
-		await system.press("Enter");
-		await expect(log).toBeVisible();
-		await expect.poll(() => rowFill(log)).toBe(leafColor);
-		await expect(system).not.toHaveAttribute("aria-current", "location");
+		await group.press("Enter");
+		await expect(leaf).not.toBeVisible();
+		await expect(group).toHaveAttribute("aria-current", "location");
+		await expect.poll(() => rowFill(group)).toBe(leafColor);
+		await group.press("Enter");
+		await expect(leaf).toBeVisible();
+		await expect.poll(() => rowFill(leaf)).toBe(leafColor);
+		await expect(group).not.toHaveAttribute("aria-current", "location");
+		await panel.getByRole("link", { name: "系统", exact: true }).press("Enter");
+		await expect(page.getByRole("heading", { level: 1, name: "系统" })).toBeFocused();
+		await expect(page.getByRole("region", { name: "操作日志列表" })).toBeVisible();
 		await page.goto("/admin/posts/new");
 		await expect(page).toHaveURL(/\/admin\/?$/);
 		expect(forbidden).toEqual([]);

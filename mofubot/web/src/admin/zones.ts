@@ -1,3 +1,5 @@
+import { locale } from "../shared/format.ts";
+
 export interface Zone {
 	value: string;
 	label: string;
@@ -11,7 +13,7 @@ const ALSO: Record<string, string> = { "Asia/Shanghai": "上海 北京" };
 let named: Zone[] | undefined;
 
 const part = (zone: string, style: "longGeneric" | "longOffset") =>
-	new Intl.DateTimeFormat("zh-CN", { timeZone: zone, timeZoneName: style }).formatToParts().find((p) => p.type === "timeZoneName")
+	new Intl.DateTimeFormat(locale, { timeZone: zone, timeZoneName: style }).formatToParts().find((p) => p.type === "timeZoneName")
 		?.value ?? "";
 
 /** 全部时区，按时差从西到东分组，浏览器所在的时区排在最前。读取几百个名称要一两百毫秒，结果会留着 */

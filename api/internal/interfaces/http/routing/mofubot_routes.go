@@ -35,5 +35,7 @@ func registerMofuBotAdminRoutes(r chi.Router, d *Deps) {
 		r.Get("/", d.MofuBotAdmin.Status)
 		r.Post("/login", d.MofuBotAdmin.Login)
 		r.Post("/model", d.MofuBotAdmin.UseSiteModel)
+		r.Get("/account", d.MofuBotAdmin.Account)
+		r.Patch("/account", d.MofuBotAdmin.UpdateAccount)
 	})
 }

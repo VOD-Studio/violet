@@ -1,5 +1,7 @@
 # PRD: Bot 表情 API
 
+> 状态：已下线。外部 Bot 接入面由 [MofuBot](../../mofubot/README.md) 取代，本文只作历史记录，现行规则见 `CONTEXT.md`「自动账号」。
+
 ## Problem Statement
 
 Violet 的聊天与推文正文用同一套内联表情占位符：系统表情写 `[name]`，自定义表情写 `[name:id]`。人类侧由表情选择器生成这两种 token，但 Bot API（PRD-0029、PRD-0039）没有对应的发现与授权入口：

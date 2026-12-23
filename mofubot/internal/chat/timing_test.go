@@ -68,6 +68,23 @@ func TestChance(t *testing.T) {
 	}
 }
 
+func TestFocus(t *testing.T) {
+	for _, c := range []struct {
+		since  time.Duration
+		silent int
+		want   float64
+	}{{0, 0, 1}, {time.Minute, 0, 1}, {2 * time.Minute, 0, 0.5}, {3 * time.Minute, 0, 0}, {time.Hour, 0, 0}, {0, 2, 0}} {
+		if got := focus(c.since, engagedFor, c.silent); math.Abs(got-c.want) > 1e-9 {
+			t.Errorf("开口 %s 后的注意力为 %v，应为 %v", c.since, got, c.want)
+		}
+	}
+	for _, c := range []struct{ chance, here, elsewhere, want float64 }{{0.5, 0, 0, 0.5}, {0.5, 1, 1, 1}, {0.5, 0, 1, 0.2}, {0, 0, 1, 0}} {
+		if got := interest(c.chance, c.here, c.elsewhere); math.Abs(got-c.want) > 1e-9 {
+			t.Errorf("interest(%v, %v, %v) = %v，应为 %v", c.chance, c.here, c.elsewhere, got, c.want)
+		}
+	}
+}
+
 func TestExpress(t *testing.T) {
 	tr := newTranscript([]Message{
 		{ID: "a", Sender: protocol.ChatSender{ID: "u1", Name: "小明"}, Text: "吃什么"},

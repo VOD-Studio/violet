@@ -48,6 +48,16 @@ func (s *Service) Added(ctx context.Context, siteID, id string) (*Added, error) 
 
 // SaveAdded 新增或修改补充的资料，ID 为空时新增。
 func (s *Service) SaveAdded(ctx context.Context, siteID string, v Added) (*Added, error) {
+	var saved *Added
+	err := s.db.Tx(ctx, func(tx *sql.Tx) (err error) {
+		saved, err = s.SaveAddedIn(ctx, tx, siteID, v)
+		return err
+	})
+	return saved, err
+}
+
+// SaveAddedIn 与 SaveAdded 相同，在调用方的事务里保存。
+func (s *Service) SaveAddedIn(ctx context.Context, tx *sql.Tx, siteID string, v Added) (*Added, error) {
 	v.Title, v.Body, v.URL = strings.TrimSpace(v.Title), strings.TrimSpace(v.Body), strings.TrimSpace(v.URL)
 	if v.Title == "" || len(v.Title) > 500 || v.Body == "" {
 		return nil, fmt.Errorf("%w: 需要标题（最多 500 字节）和正文", ErrInvalid)
@@ -70,31 +80,28 @@ func (s *Service) SaveAdded(ctx context.Context, siteID string, v Added) (*Added
 	if err := doc.Validate(); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
-	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
-		if !created {
-			var exists bool
-			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM documents WHERE site_id = ? AND id = ? AND added = 1)`, siteID, v.ID).Scan(&exists); err != nil {
-				return err
-			}
-			if !exists {
-				return store.ErrNotFound
-			}
-			return s.saveDocument(ctx, tx, siteID, doc, true)
-		}
+	if created {
 		var known bool
 		var count int
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM sites WHERE id = ?1), (SELECT count(*) FROM documents WHERE site_id = ?1 AND added = 1)`, siteID).Scan(&known, &count); err != nil {
-			return err
+			return nil, err
 		}
 		if !known {
-			return store.ErrNotFound
+			return nil, store.ErrNotFound
 		}
 		if count >= maxAdded {
-			return fmt.Errorf("%w: 最多补充 %d 份资料", ErrInvalid, maxAdded)
+			return nil, fmt.Errorf("%w: 最多补充 %d 份资料", ErrInvalid, maxAdded)
 		}
-		return s.saveDocument(ctx, tx, siteID, doc, true)
-	})
-	if err != nil {
+	} else {
+		var exists bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM documents WHERE site_id = ? AND id = ? AND added = 1)`, siteID, v.ID).Scan(&exists); err != nil {
+			return nil, err
+		}
+		if !exists {
+			return nil, store.ErrNotFound
+		}
+	}
+	if err := s.saveDocument(ctx, tx, siteID, doc, true); err != nil {
 		return nil, err
 	}
 	return &v, nil

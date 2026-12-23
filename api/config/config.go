@@ -43,11 +43,7 @@ type Config struct {
 	BackupDir string
 	// ResourceSigningKey 为公开资源游标、匿名令牌与系统备份提供 HMAC 密钥。
 	ResourceSigningKey string
-	// BotTokenKey 加密 bot 明文凭据的密钥（AES-256-GCM）。
-	// 未配置时仍能注册 bot，但凭据不落密文，只能靠创建/重置那一次响应拿到；
-	// 改了它只影响解密：库里旧密文全部作废，对应 bot 需重置一次凭据。
-	BotTokenKey string
-	Kizuna      KizunaConfig
+	Kizuna             KizunaConfig
 	// MofuBot 站内智能助手的连接配置，留空时不启用。
 	MofuBot MofuBotConfig
 	// APITokenKey 加密 MCP 个人访问令牌（PAT）明文的独立密钥（AES-256-GCM）。
@@ -58,8 +54,6 @@ type Config struct {
 	Music MusicConfig
 	// ResumePDF 独立简历 PDF 无头渲染服务配置；RendererURL 为空时禁用服务端 PDF 导出。
 	ResumePDF ResumePDFConfig
-	// BotMediaMaxBytes Bot 图片整体上传的字节上限；0 表示不限制。
-	BotMediaMaxBytes int64
 	// BilibiliCookie B站登录 Cookie，用于获取表情种子数据（自动拼接）
 	BilibiliCookie string
 	// BilibiliAPIType B站表情 API 类型：user(用户收藏) 或 official(官方)
@@ -311,7 +305,6 @@ func Load() *Config {
 	v.SetDefault("backup_dir", "backups")
 	v.SetDefault("resource_signing_key", "")
 	v.SetDefault("api_token_key", "")
-	v.SetDefault("bot_media_max_bytes", int64(10<<20))
 	v.SetDefault("bilibili_cookies", "")
 	v.SetDefault("bilibili_api_type", "user")
 	// Cookie 默认值：开发环境友好（HTTP、lax、空 domain）
@@ -412,7 +405,6 @@ func Load() *Config {
 		UploadDir:          v.GetString("upload_dir"),
 		BackupDir:          v.GetString("backup_dir"),
 		ResourceSigningKey: v.GetString("resource_signing_key"),
-		BotTokenKey:        v.GetString("bot_token_key"),
 		Kizuna: KizunaConfig{
 			Domain: v.GetString("kizuna_domain"), Listen: v.GetString("kizuna_adapter_listen"),
 			LocalURL: v.GetString("kizuna_local_url"), Secret: v.GetString("kizuna_adapter_secret"),
@@ -438,9 +430,8 @@ func Load() *Config {
 			CacheDir:        strings.TrimSpace(v.GetString("resume_pdf.cache_dir")),
 			RendererVersion: strings.TrimSpace(v.GetString("resume_pdf.renderer_version")),
 		},
-		BotMediaMaxBytes: v.GetInt64("bot_media_max_bytes"),
-		BilibiliCookie:   bilibiliCookie,
-		BilibiliAPIType:  v.GetString("bilibili_api_type"),
+		BilibiliCookie:  bilibiliCookie,
+		BilibiliAPIType: v.GetString("bilibili_api_type"),
 		Cookie: CookieConfig{
 			Domain:      v.GetString("cookie.domain"),
 			Secure:      v.GetBool("cookie.secure"),
@@ -518,9 +509,6 @@ func (c *Config) Validate() error {
 	if err := c.MofuBot.validate(c.ResourceSigningKey); err != nil {
 		return err
 	}
-	if c.BotMediaMaxBytes < 0 {
-		return fmt.Errorf("bot_media_max_bytes 不能为负数")
-	}
 	// 数据库配置必须完整
 	if c.Database.Host == "" {
 		return fmt.Errorf("DATABASE_HOST 未配置")
@@ -545,10 +533,6 @@ func (c *Config) Validate() error {
 		}
 		if len(c.ResourceSigningKey) < 32 {
 			return fmt.Errorf("生产环境 RESOURCE_SIGNING_KEY 至少需要 32 字节")
-		}
-		// 不配就只能一次性展示凭据，管理员关掉弹窗就再也取不回
-		if len(c.BotTokenKey) < 32 {
-			return fmt.Errorf("生产环境 BOT_TOKEN_KEY 至少需要 32 字节")
 		}
 		// 可选启用 PAT 事后回看；一旦配置则强制满足最小强度（忽略首尾空白）
 		if apiTokenKey := strings.TrimSpace(c.APITokenKey); apiTokenKey != "" && len(apiTokenKey) < 32 {

@@ -72,3 +72,29 @@ func TestReminders(t *testing.T) {
 		t.Error("访客不能设置提醒")
 	}
 }
+
+func TestTodos(t *testing.T) {
+	h := newHarness(t)
+	alice := h.user("alice")
+	h.model.script(reply{tools: []toolUse{{"mofu_update_todos", `{"add":[{"content":"换盆"},{"content":"买花肥","due":"2001-02-03"}]}`}}},
+		reply{tools: []toolUse{{"mofu_list_todos", `{}`}}}, reply{text: "记下了"})
+	alice.say("", "记一下要换盆，还要买花肥", nil)
+	seen := h.model.lastMessages()
+	if !strings.Contains(seen, "增加 2 件") || !strings.Contains(seen, `\"due\":\"2001-02-03\"},{\"id\"`) {
+		t.Fatalf("应记下两件，有日期的在前：%s", seen)
+	}
+	var id string
+	if err := h.app.db.Read.QueryRowContext(t.Context(), `SELECT id FROM todos WHERE content = '换盆'`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	finish := toolUse{"mofu_update_todos", `{"done":["` + id + `"]}`}
+	h.model.script(reply{tools: []toolUse{finish}}, reply{text: "没有"})
+	if done := last(t, h.user("bob").say("", "完成了", nil), assistant.EventDone); done.Data.Actions[0].Status != "error" {
+		t.Error("不能更新他人的待办")
+	}
+	h.model.script(reply{tools: []toolUse{finish}}, reply{text: "好"})
+	alice.say("", "盆换好了", nil)
+	if seen := h.model.lastMessages(); !strings.Contains(seen, "完成 1 件") || !strings.Contains(seen, "对方记着 2 件待办，其中有今天到期或已经过期的") {
+		t.Errorf("应完成一件并知道还有待办：%s", seen)
+	}
+}

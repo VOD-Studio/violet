@@ -76,8 +76,27 @@ func (s *roomSite) CreateBot(_ context.Context, in appchat.CreateBotInput) (appc
 	user := newRoomUser(username, name, true)
 	s.users = append(s.users, user)
 	var err error
-	s.bot, _, err = domainchat.NewBot(shared.NewID(), user.GetID(), in.Name, nil, time.Now())
-	return appchat.BotDTO{}, err
+	s.bot, err = domainchat.NewBot(shared.NewID(), user.GetID(), in.Name, nil, time.Now())
+	if err != nil {
+		return appchat.BotDTO{}, err
+	}
+	return s.GetBot(context.Background(), s.bot.ID())
+}
+
+func (s *roomSite) GetBot(_ context.Context, id shared.ID) (appchat.BotDTO, error) {
+	return appchat.BotDTO{ID: id.String(), Username: "mofu", Name: s.bot.Name(), Description: s.bot.Description(), Enabled: s.bot.IsEnabled()}, nil
+}
+
+func (s *roomSite) UpdateBot(ctx context.Context, in appchat.UpdateBotInput) (appchat.BotDTO, error) {
+	if in.Name != nil {
+		if err := s.bot.Rename(*in.Name, time.Now()); err != nil {
+			return appchat.BotDTO{}, err
+		}
+	}
+	if in.Enabled != nil && !*in.Enabled {
+		s.bot.Disable(time.Now())
+	}
+	return s.GetBot(ctx, in.ID)
 }
 
 func (s *roomSite) FindByUsername(_ context.Context, name domainuser.Username) (*domainuser.User, error) {

@@ -7,6 +7,7 @@ package plugin
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -83,6 +84,10 @@ type Manager struct {
 	Models    *models.Service
 	Knowledge *knowledge.Index
 	Version   string
+	// Bundle 是自带插件所在的文件夹，可以为空。
+	Bundle string
+	// Render 把 HTML 渲染成 JPEG。
+	Render func(ctx context.Context, html string, width int) ([]byte, error)
 
 	db   *store.DB
 	box  *secret.Box
@@ -151,9 +156,9 @@ func (m *Manager) Close() {
 }
 
 func (m *Manager) load(ctx context.Context, id string) (Settings, error) {
-	s := Settings{Audience: assistant.Audience{Access: assistant.AccessAll, Sites: []string{}}, Config: map[string]any{}}
-	var sites, config string
-	err := m.db.Read.QueryRowContext(ctx, `SELECT enabled, access, sites, config FROM plugins WHERE id = ?`, id).Scan(&s.Enabled, &s.Access, &sites, &config)
+	s := Settings{Audience: assistant.Audience{Access: assistant.AccessAll, Sites: []string{}, People: []string{}}, Config: map[string]any{}}
+	var sites, people, rooms, config string
+	err := m.db.Read.QueryRowContext(ctx, `SELECT enabled, access, sites, people, rooms, config FROM plugins WHERE id = ?`, id).Scan(&s.Enabled, &s.Access, &sites, &people, &rooms, &config)
 	if errors.Is(err, sql.ErrNoRows) {
 		return s, nil
 	}
@@ -163,7 +168,7 @@ func (m *Manager) load(ctx context.Context, id string) (Settings, error) {
 	if config, err = m.box.Open(config); err != nil {
 		return s, fmt.Errorf("读取插件 %s 的配置: %w", id, err)
 	}
-	if err := json.Unmarshal([]byte(sites), &s.Sites); err != nil {
+	if err := errors.Join(json.Unmarshal([]byte(sites), &s.Sites), json.Unmarshal([]byte(people), &s.People), json.Unmarshal([]byte(rooms), &s.Rooms)); err != nil {
 		return s, err
 	}
 	if config != "" {
@@ -173,17 +178,16 @@ func (m *Manager) load(ctx context.Context, id string) (Settings, error) {
 }
 
 func (m *Manager) store(ctx context.Context, id string, s Settings) error {
-	sites, err := json.Marshal(s.Sites)
-	if err != nil {
-		return err
-	}
+	sites, err1 := json.Marshal(s.Sites)
+	people, err2 := json.Marshal(s.People)
+	rooms, err3 := json.Marshal(s.Rooms)
 	config, err := json.Marshal(s.Config)
-	if err != nil {
+	if err = errors.Join(err, err1, err2, err3); err != nil {
 		return err
 	}
-	_, err = m.db.Write.ExecContext(ctx, `INSERT INTO plugins (id, enabled, access, sites, config, created_at) VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT (id) DO UPDATE SET enabled = excluded.enabled, access = excluded.access, sites = excluded.sites, config = excluded.config`,
-		id, s.Enabled, s.Access, string(sites), m.box.Seal(string(config)), time.Now().Unix())
+	_, err = m.db.Write.ExecContext(ctx, `INSERT INTO plugins (id, enabled, access, sites, people, rooms, config, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (id) DO UPDATE SET enabled = excluded.enabled, access = excluded.access, sites = excluded.sites, people = excluded.people, rooms = excluded.rooms, config = excluded.config`,
+		id, s.Enabled, s.Access, string(sites), string(people), string(rooms), m.box.Seal(string(config)), time.Now().Unix())
 	return err
 }
 
@@ -349,6 +353,11 @@ func (m *Manager) Logs(id string) ([]string, error) {
 
 // Install 安装或升级插件。新插件默认停用，由管理员填写配置后启用；升级保留设置与数据。
 func (m *Manager) Install(ctx context.Context, archive []byte) (View, error) {
+	return m.install(ctx, "", func(dir string) error { return unpack(archive, dir) })
+}
+
+// install 安装 fill 放进文件夹里的插件。id 不为空时，插件的标识必须与它相同。
+func (m *Manager) install(ctx context.Context, id string, fill func(dir string) error) (View, error) {
 	m.change.Lock()
 	defer m.change.Unlock()
 	if err := os.MkdirAll(m.dir, 0o755); err != nil { // #nosec G301 -- 插件程序不含秘密
@@ -364,12 +373,15 @@ func (m *Manager) Install(ctx context.Context, archive []byte) (View, error) {
 	if err := os.Mkdir(fresh, 0o755); err != nil { // #nosec G301
 		return View{}, err
 	}
-	if err := unpack(archive, fresh); err != nil {
+	if err := fill(fresh); err != nil {
 		return View{}, err
 	}
 	manifest, err := readManifest(fresh)
 	if err != nil {
 		return View{}, err
+	}
+	if id != "" && manifest.ID != id {
+		return View{}, fmt.Errorf("%w: 安装包里是另一个插件 %s", ErrInvalid, manifest.ID)
 	}
 	if err := prepare(fresh, manifest); err != nil {
 		return View{}, err
@@ -422,9 +434,7 @@ func (m *Manager) Save(ctx context.Context, id string, s Settings) (View, error)
 	if !s.Valid() {
 		return View{}, fmt.Errorf("%w: 使用范围 %q 不支持", ErrInvalid, s.Access)
 	}
-	if s.Sites == nil {
-		s.Sites = []string{}
-	}
+	s.Normalize()
 	if s.Config, err = mergeConfig(i.manifest, i.settings.Config, s.Config); err != nil {
 		return View{}, err
 	}
@@ -527,6 +537,19 @@ func (m *Manager) serve(ctx context.Context, method string, raw json.RawMessage)
 			return nil, err
 		}
 		return plugin.Result{Text: resp.Message.Text()}, nil
+	case plugin.MethodHostRender:
+		var in plugin.HostRenderParams
+		if err := json.Unmarshal(raw, &in); err != nil {
+			return nil, invalid(err)
+		}
+		if in.Width < 0 || in.Width > 2000 {
+			return nil, invalid(errors.New("宽度最大为 2000"))
+		}
+		picture, err := m.Render(ctx, in.HTML, in.Width)
+		if err != nil {
+			return nil, err
+		}
+		return plugin.Result{Image: "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(picture)}, nil
 	case plugin.MethodHostSearch:
 		var in plugin.HostSearchParams
 		if err := json.Unmarshal(raw, &in); err != nil {

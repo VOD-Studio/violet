@@ -75,4 +75,32 @@ func registerMofuBotPaths(t *openapi3.T) {
 		Responses: responses(200, dataResponse("MofuBotModelResult", "处理结果", 200),
 			400, errorResponse("站点的 LLM 设置不完整"), 404, errorResponse("没有启用 MofuBot"), 409, errorResponse("已经指定了对话模型")),
 	})
+
+	registerSchema(t, "MofuBotAccount", openapi3.Schemas{
+		"username":           reqStr("用户名，@ 与邀请时使用"),
+		"name":               reqStr("显示名"),
+		"description":        reqStr("一句话简介，未填为空"),
+		"avatar_id":          reqStr("头像文件 ID，未设置为空"),
+		"avatar_url":         reqStr("头像地址，未设置为空"),
+		"enabled":            optBool("是否启用；停用后不接收也不发送站内消息"),
+		"federation_address": reqStr("供其他站点邀请的地址，没有启用联邦时为空"),
+	}, "username", "name", "description", "avatar_id", "avatar_url", "enabled", "federation_address")
+	registerSchema(t, "UpdateMofuBotAccountRequest", openapi3.Schemas{
+		"name":        optStr("显示名，最多 32 字；缺省表示不改"),
+		"description": optStr("一句话简介，最多 80 字；空白清空，缺省表示不改"),
+		"avatar_id":   optStr("素材库图片 ID；空串清除头像，缺省表示不改"),
+		"enabled":     optBool("启停；缺省表示不改"),
+	})
+	setOp(t, "/admin/mofubot/account", "GET", &openapi3.Operation{
+		Tags: []string{"MofuBot"}, Summary: "读取 MofuBot 的站内账号", Security: securityAdmin(),
+		Description: "需 system:manage 权限。",
+		Responses:   responses(200, dataResponse("MofuBotAccount", "账号资料", 200), 404, errorResponse("没有启用 MofuBot"), 409, errorResponse("用户名已被其他账号使用")),
+	})
+	setOp(t, "/admin/mofubot/account", "PATCH", &openapi3.Operation{
+		Tags: []string{"MofuBot"}, Summary: "修改 MofuBot 的站内账号", Security: securityAdmin(),
+		Description: "需 system:manage 权限。",
+		Parameters:  openapi3.Parameters{csrfHeaderParam()},
+		RequestBody: jsonBody("UpdateMofuBotAccountRequest", true, "待改字段"),
+		Responses:   responses(200, dataResponse("MofuBotAccount", "更新后的账号资料", 200), 400, errorResponse("参数无效"), 404, errorResponse("没有启用 MofuBot"), 409, errorResponse("用户名已被其他账号使用")),
+	})
 }

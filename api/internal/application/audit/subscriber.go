@@ -670,7 +670,7 @@ func (s *Subscriber) mapEvent(ctx context.Context, event shared.DomainEvent) (do
 			Action:     domainaudit.ActionCreate,
 			Actor:      actor,
 			Resource:   domainaudit.ResourceRef{Type: "chat_bot", ID: e.AggregateID().String(), Name: e.Name},
-			Summary:    fmt.Sprintf("注册聊天 Bot「%s」", e.Name),
+			Summary:    fmt.Sprintf("注册自动账号「%s」", e.Name),
 			OccurredAt: e.OccurredAt(),
 		}, true
 
@@ -680,7 +680,7 @@ func (s *Subscriber) mapEvent(ctx context.Context, event shared.DomainEvent) (do
 			Action:     domainaudit.ActionUpdate,
 			Actor:      actor,
 			Resource:   domainaudit.ResourceRef{Type: "chat_bot", ID: e.AggregateID().String(), Name: e.To},
-			Summary:    fmt.Sprintf("重命名聊天 Bot「%s」→「%s」", e.From, e.To),
+			Summary:    fmt.Sprintf("重命名自动账号「%s」→「%s」", e.From, e.To),
 			Changes:    []domainaudit.FieldChange{{Field: "name", From: e.From, To: e.To}},
 			OccurredAt: e.OccurredAt(),
 		}, true
@@ -695,7 +695,7 @@ func (s *Subscriber) mapEvent(ctx context.Context, event shared.DomainEvent) (do
 			Action:     domainaudit.ActionUpdate,
 			Actor:      actor,
 			Resource:   domainaudit.ResourceRef{Type: "chat_bot", ID: e.AggregateID().String()},
-			Summary:    fmt.Sprintf("%s聊天 Bot 头像", action),
+			Summary:    fmt.Sprintf("%s自动账号 头像", action),
 			Changes:    []domainaudit.FieldChange{{Field: "avatar_id", To: e.AvatarID}},
 			OccurredAt: e.OccurredAt(),
 		}, true
@@ -706,7 +706,7 @@ func (s *Subscriber) mapEvent(ctx context.Context, event shared.DomainEvent) (do
 			Action:     domainaudit.ActionUpdateStatus,
 			Actor:      actor,
 			Resource:   domainaudit.ResourceRef{Type: "chat_bot", ID: e.AggregateID().String(), Name: e.Name},
-			Summary:    fmt.Sprintf("启用聊天 Bot「%s」", e.Name),
+			Summary:    fmt.Sprintf("启用自动账号「%s」", e.Name),
 			Changes:    []domainaudit.FieldChange{{Field: "enabled", From: false, To: true}},
 			OccurredAt: e.OccurredAt(),
 		}, true
@@ -717,41 +717,8 @@ func (s *Subscriber) mapEvent(ctx context.Context, event shared.DomainEvent) (do
 			Action:     domainaudit.ActionUpdateStatus,
 			Actor:      actor,
 			Resource:   domainaudit.ResourceRef{Type: "chat_bot", ID: e.AggregateID().String(), Name: e.Name},
-			Summary:    fmt.Sprintf("禁用聊天 Bot「%s」", e.Name),
+			Summary:    fmt.Sprintf("禁用自动账号「%s」", e.Name),
 			Changes:    []domainaudit.FieldChange{{Field: "enabled", From: true, To: false}},
-			OccurredAt: e.OccurredAt(),
-		}, true
-
-	case domainchat.BotTokenRegenerated:
-		// 只记「重置过」，绝不含新旧 token 本身：哈希同样是泄露面。
-		return domainaudit.AuditEvent{
-			EventID:    e.EventID(),
-			Action:     domainaudit.ActionUpdate,
-			Actor:      actor,
-			Resource:   domainaudit.ResourceRef{Type: "chat_bot", ID: e.AggregateID().String(), Name: e.Name},
-			Summary:    fmt.Sprintf("重置聊天 Bot「%s」的 token", e.Name),
-			Changes:    []domainaudit.FieldChange{{Field: "token", From: nil, To: "regenerated"}},
-			OccurredAt: e.OccurredAt(),
-		}, true
-
-	case domainchat.BotTokenViewed:
-		return domainaudit.AuditEvent{
-			EventID:    e.EventID(),
-			Action:     domainaudit.ActionViewSecret,
-			Actor:      actor,
-			Resource:   domainaudit.ResourceRef{Type: "chat_bot", ID: e.AggregateID().String(), Name: e.Name},
-			Summary:    fmt.Sprintf("查看聊天 Bot「%s」的 token", e.Name),
-			OccurredAt: e.OccurredAt(),
-		}, true
-
-	case domainchat.BotDeleted:
-		return domainaudit.AuditEvent{
-			EventID:    e.EventID(),
-			Action:     domainaudit.ActionDelete,
-			Actor:      actor,
-			Resource:   domainaudit.ResourceRef{Type: "chat_bot", ID: e.AggregateID().String(), Name: e.Name},
-			Summary:    fmt.Sprintf("吊销聊天 Bot「%s」", e.Name),
-			Metadata:   map[string]any{"user_id": e.UserID.String()},
 			OccurredAt: e.OccurredAt(),
 		}, true
 

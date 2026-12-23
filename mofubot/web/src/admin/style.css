@@ -41,9 +41,19 @@
 	--slide: cubic-bezier(0.3, 1.25, 0.5, 1);
 }
 
+/* 站酷快乐体没有假名，日文里会和系统字体混在一起，因此整句都用系统的圆体 */
+html {
+	--han: "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei", system-ui, sans-serif;
+	--han-cute: "ZCOOL KuaiLe", "PingFang SC", "Microsoft YaHei", sans-serif;
+	&:lang(ja) {
+		--han: "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
+		--han-cute: "Hiragino Maru Gothic ProN", "BIZ UDPGothic", "Noto Sans JP", "Yu Gothic UI", Meiryo, sans-serif;
+	}
+}
+
 @theme inline {
-	--font-sans: "Nunito Variable", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei", system-ui, sans-serif;
-	--font-cute: "Fredoka Variable", "ZCOOL KuaiLe", "PingFang SC", "Microsoft YaHei", sans-serif;
+	--font-sans: "Nunito Variable", var(--han);
+	--font-cute: "Fredoka Variable", var(--han-cute);
 	--color-ink: var(--ink);
 	--color-mut: var(--mut);
 	--color-card: var(--card);

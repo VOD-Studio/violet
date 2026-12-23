@@ -54,7 +54,6 @@ func TestMaskValue(t *testing.T) {
 		{"bilibili_cookies", "SESSDATA=x", "***"},
 		{"resend_api_key", "re_123", "***"},
 		{"resource_signing_key", "cursor-signing-secret", "***"},
-		{"bot_token_key", "violet-bot-token-key-0123456789", "***"},
 		{"api_token_key", "violet-api-token-key-0123456789", "***"},
 		{"music_credential_key", "private-music-cookie-key", "***"},
 		{"cookie.csrf_name", "violet_csrf", "violet_csrf"},
@@ -80,13 +79,8 @@ func TestValidateRequiresStrongResourceSigningKeyInProduction(t *testing.T) {
 		t.Fatal("生产环境短签名密钥应校验失败")
 	}
 	cfg.ResourceSigningKey = "0123456789abcdef0123456789abcdef"
-	cfg.BotTokenKey = ""
-	if err := cfg.Validate(); err == nil {
-		t.Fatal("生产环境缺 bot 凭据密钥应校验失败")
-	}
-	cfg.BotTokenKey = "0123456789abcdef0123456789abcdef"
 	if err := cfg.Validate(); err != nil {
-		t.Fatalf("两把密钥都够长且 API_TOKEN_KEY 留空应通过校验: %v", err)
+		t.Fatalf("签名密钥够长且 API_TOKEN_KEY 留空应通过校验: %v", err)
 	}
 	cfg.APITokenKey = "too-short"
 	if err := cfg.Validate(); err == nil {
@@ -103,14 +97,6 @@ func TestValidateRequiresStrongResourceSigningKeyInProduction(t *testing.T) {
 	cfg.APITokenKey = "fedcba9876543210fedcba9876543210"
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("API_TOKEN_KEY 够长应通过校验: %v", err)
-	}
-}
-
-func TestValidateRejectsNegativeBotMediaLimit(t *testing.T) {
-	cfg := validTestConfig()
-	cfg.BotMediaMaxBytes = -1
-	if err := cfg.Validate(); err == nil {
-		t.Fatal("负数 Bot 图片上限应校验失败")
 	}
 }
 
@@ -135,12 +121,10 @@ func validTestConfig() Config {
 			Password: "password", SSLMode: "disable", MaxOpenConns: 5,
 			MaxIdleConns: 1, ConnMaxLifetime: time.Minute,
 		},
-		Redis: RedisConfig{Host: "localhost", Port: 6379},
-		// 开发环境不强制：缺它只是 bot token 不可回看，不阻断启动
-		BotTokenKey: "0123456789abcdef0123456789abcdef",
-		Cookie:      CookieConfig{SessionName: "session", CSRFName: "csrf", SameSite: "lax"},
-		Session:     SessionConfig{IdleTTL: time.Hour},
-		BackupDir:   "backups",
+		Redis:     RedisConfig{Host: "localhost", Port: 6379},
+		Cookie:    CookieConfig{SessionName: "session", CSRFName: "csrf", SameSite: "lax"},
+		Session:   SessionConfig{IdleTTL: time.Hour},
+		BackupDir: "backups",
 		CodeRunner: CodeRunnerConfig{
 			MaxCPUCores: 2, MaxMemoryMB: 1024, MaxTimeoutSecs: 30,
 			MaxConcurrent: 4, DockerSocketPath: "/var/run/docker.sock",

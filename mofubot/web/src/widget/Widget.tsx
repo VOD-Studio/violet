@@ -104,8 +104,11 @@ function MessageView({
 								<span class="spinner" />
 								<Line d={MARKS[s.status] ?? "M5 13l5 5L19 7"} />
 							</span>
-							{s.title}
-							{STATUS[s.status] && `（${STATUS[s.status]}）`}
+							<span class="what">
+								{s.title}
+								{STATUS[s.status] && `（${STATUS[s.status]}）`}
+								{live && s.note && `：${s.note}`}
+							</span>
 						</li>
 					))}
 				</ul>

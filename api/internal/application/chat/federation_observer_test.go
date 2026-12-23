@@ -14,8 +14,9 @@ import (
 )
 
 type observedMessage struct {
-	content string
-	edited  bool
+	content   string
+	mentioned int
+	edited    bool
 }
 
 type captureObserver struct {
@@ -23,29 +24,29 @@ type captureObserver struct {
 	removed []domainshared.ID
 }
 
-func (o *captureObserver) MessageSaved(_ *domainchat.Conversation, message MessageDTO, _ []domainshared.ID, edited bool) {
-	o.saved = append(o.saved, observedMessage{message.Content, edited})
+func (o *captureObserver) MessageSaved(_ *domainchat.Conversation, message MessageDTO, mentioned []domainshared.ID, edited bool) {
+	o.saved = append(o.saved, observedMessage{message.Content, len(mentioned), edited})
 }
 
 func (o *captureObserver) MessageRemoved(_, messageID domainshared.ID) {
 	o.removed = append(o.removed, messageID)
 }
 
-// 站内助手要能跟上跨站群聊的上下文，自动账号仍只由 @ 唤醒。
+// 站内助手要能跟上跨站群聊的上下文，并知道自己有没有被 @。
 func TestPublishFederatedEventsFeedsObserver(t *testing.T) {
 	now := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
 	remote, local, other := domainshared.NewID(), domainshared.NewID(), domainshared.NewID()
 	conversation, err := domainchat.NewConversation(domainchat.ConversationRoom, local, "跨站群", now)
 	require.NoError(t, err)
-	message, err := domainchat.NewTextMessage(conversation.ID(), remote, "今天好冷", "k", now, nil)
+	message, err := domainchat.NewTextMessage(conversation.ID(), remote, "今天好冷 @(local:"+local.String()+")", "k", now, nil)
 	require.NoError(t, err)
 	users := newFakeUserStore()
 	email, _ := domainuser.ParseEmail("remote@example.com")
 	username, _ := domainuser.ParseUsername("remote")
 	users.users[remote] = domainuser.NewUser(remote, email, username, domainuser.NewPasswordHash("x"))
-	observer, notifier := &captureObserver{}, &captureBotNotifier{}
+	observer := &captureObserver{}
 	svc := NewService(&replyChatRepo{conversation: conversation, target: message}, users, nil, nil, nil, "", func() time.Time { return now }, nil, nil, nil, nil).
-		WithBotNotifier(notifier).WithMessageObserver(observer)
+		WithMessageObserver(observer)
 
 	event := func(kind domainchat.ChatEventType, user domainshared.ID, mentions any) domainchat.Event {
 		payload := map[string]any{"conversation_id": conversation.ID().String(), "message_id": message.ID().String()}
@@ -60,16 +61,13 @@ func TestPublishFederatedEventsFeedsObserver(t *testing.T) {
 	}
 
 	publish(domainchat.EventMessageCreated, nil)
-	assert.Equal(t, []observedMessage{{"今天好冷", false}}, observer.saved)
-	assert.Empty(t, notifier.calls)
+	assert.Equal(t, []observedMessage{{message.Content(), 0, false}}, observer.saved)
 
 	publish(domainchat.EventMessageCreated, []string{local.String()})
-	assert.Len(t, observer.saved, 2)
-	assert.Len(t, notifier.calls, 1)
+	assert.Equal(t, observedMessage{message.Content(), 1, false}, observer.saved[1])
 
 	publish(domainchat.EventMessageUpdated, nil)
-	assert.Equal(t, observedMessage{"今天好冷", true}, observer.saved[2])
+	assert.Equal(t, observedMessage{message.Content(), 0, true}, observer.saved[2])
 	publish(domainchat.EventMessageDeleted, nil)
 	assert.Equal(t, []domainshared.ID{message.ID()}, observer.removed)
-	assert.Len(t, notifier.calls, 1)
 }

@@ -174,7 +174,7 @@ const sampleReferencedDetail: FileReferencesDetail = {
 			protection: "active",
 			is_protected: false,
 			owner_title: "Rua 助手",
-			owner_href: "/admin/chat-bots",
+			owner_href: "/admin/mofubot",
 			created_at: "2026-05-01T00:00:00Z",
 			updated_at: "2026-05-01T00:00:00Z",
 		},
@@ -281,7 +281,7 @@ describe("MediaReferencesTab", () => {
 		// 右栏展示持有来源与受保护徽章，且拦截删除并给出原因
 		expect(await screen.findByText("持有来源（2 处）")).toBeTruthy();
 		expect(screen.getByRole("link", { name: "Rua 助手" }).getAttribute("href")).toBe(
-			"/admin/chat-bots",
+			"/admin/mofubot",
 		);
 		expect(screen.getByText("历史版本受保护")).toBeTruthy();
 		expect(screen.getByText(/该素材仍被 2 处内容引用/)).toBeTruthy();

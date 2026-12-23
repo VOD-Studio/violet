@@ -56,6 +56,8 @@ func main() {
 			}
 			text, err := host.Generate(ctx, plugin.HostGenerateParams{SiteID: s.SiteID, Prompt: "总结：" + hits[0].Title})
 			return plugin.Result{Text: text}, err
+		}}, {CommandInfo: plugin.CommandInfo{Name: "card", Description: "画一张卡片"}, Run: func(ctx context.Context, args string, _ plugin.Scope) (plugin.Result, error) {
+			return host.Render(ctx, plugin.HostRenderParams{HTML: "<b>" + args + "</b>", Width: 300})
 		}}},
 		Models: []plugin.Model{{ModelInfo: plugin.ModelInfo{ID: "echo", Label: "复读"},
 			Generate: func(_ context.Context, p plugin.ProviderConfig, r plugin.Request, emit func(plugin.Delta)) (*plugin.Response, error) {

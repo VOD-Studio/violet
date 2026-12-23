@@ -33,8 +33,6 @@ type TweetContainer struct {
 	CommentReactions *tweetreactionhttp.Handler
 	TweetService     *apptweet.Service
 	ExternalService  *apptweet.ExternalService
-	// TweetBotHandler 外部 bot 的推文写入面（发布/评论/点赞/删除/媒体）。
-	TweetBotHandler *tweethttp.BotHandler
 }
 
 func NewTweetContainer(
@@ -79,7 +77,6 @@ func NewTweetContainer(
 		)),
 		TweetService:    svc,
 		ExternalService: external,
-		TweetBotHandler: tweethttp.NewBotHandler(svc, uploadSvc, cfg.BotMediaMaxBytes),
 	}
 }
 

@@ -166,13 +166,12 @@ const catalog: readonly CatalogSection[] = [
 		icon: SlidersHorizontal,
 		entries: [
 			group(
-				"人设与 Bot",
+				"人设与聊天",
 				Bot,
 				link(
-					"人设与 Bot",
+					"人设",
 					ContactRound,
-					page("/admin/personas", "人设与 Bot", "persona:view"),
-					page("/admin/chat-bots", "人设与 Bot", "chat:bot-manage"),
+					page("/admin/personas", "人设", "persona:view"),
 					page("/admin/personas/$id", "人设档案详情", "persona:view"),
 				),
 				link("简历治理", FileText, page("/admin/resumes", "简历治理", "resume:view")),

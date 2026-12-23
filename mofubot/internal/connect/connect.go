@@ -1,4 +1,4 @@
-// Package connect 让 MofuBot 使用网站以外的能力：联网检索、读取网页和外部 MCP 服务。
+// Package connect 让 MofuBot 使用网站以外的能力：联网检索、读取网页、外部 MCP 服务和外部智能体。
 //
 // 这些来源的内容都不可信，与站内的文章、评论一样对待。工具标记为 External 之后，本轮后续的写操作需要用户同意。
 package connect
@@ -8,12 +8,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/assistant"
+	"github.com/VOD-Studio/mofubot/internal/browse"
 	"github.com/VOD-Studio/mofubot/internal/secret"
 	"github.com/VOD-Studio/mofubot/internal/store"
 )
@@ -30,6 +34,7 @@ const settingKey = "connect"
 type Settings struct {
 	Web     Web      `json:"web"`
 	Servers []Server `json:"servers"`
+	Agents  []Agent  `json:"agents"`
 }
 
 // Web 是联网能力的设置。
@@ -41,6 +46,8 @@ type Web struct {
 	Search  string `json:"search"`
 	BaseURL string `json:"base_url"`
 	APIKey  string `json:"api_key"`
+	// Browser 是远程浏览器的调试地址，用来截图和读取需要运行脚本的网页，可以为空。
+	Browser string `json:"browser"`
 }
 
 // Server 是一个 MCP 服务。URL 与 Command 二选一。
@@ -71,6 +78,8 @@ type Service struct {
 	Version string
 	// Source 是能联网的模型来源，可以为空。
 	Source Source
+	// Workspace 是外部智能体默认工作的文件夹。
+	Workspace string
 
 	db  *store.DB
 	box *secret.Box
@@ -80,22 +89,29 @@ type Service struct {
 	mu       sync.Mutex
 	settings Settings
 	servers  map[string]*client
+	// browser 在没有填写地址时为 nil。
+	browser renderer
+	// sessions 是可以接着用的外部智能体会话，按对话与智能体区分。
+	sessions map[string]*session
 }
 
 var _ assistant.Extension = (*Service)(nil)
 
 // New 创建服务，Open 之后才会连接。
 func New(db *store.DB, box *secret.Box) *Service {
-	return &Service{db: db, box: box, web: newFetcher(), settings: defaults(), servers: map[string]*client{}}
+	return &Service{db: db, box: box, web: newFetcher(), settings: defaults(), servers: map[string]*client{}, sessions: map[string]*session{}}
 }
 
 // defaults 默认就能联网，不需要填写密钥。
 func defaults() Settings {
-	return Settings{Web: Web{Audience: assistant.Audience{Access: assistant.AccessAll, Sites: []string{}}, Read: true, Search: searchAuto}, Servers: []Server{}}
+	return Settings{Web: Web{Audience: assistant.Audience{Access: assistant.AccessAll, Sites: []string{}}, Read: true, Search: searchAuto}, Servers: []Server{}, Agents: []Agent{}}
 }
 
 // Open 读取设置并开始连接。
 func (s *Service) Open(ctx context.Context) error {
+	if err := s.abandonRuns(ctx); err != nil {
+		return err
+	}
 	// 设置里的请求头、环境变量和密钥都可能是机密，因此整体加密保存。
 	var sealed string
 	if err := s.db.Setting(ctx, settingKey, &sealed); err != nil || sealed == "" {
@@ -143,8 +159,27 @@ func (s *Service) TestSearch(ctx context.Context) (*Tested, error) {
 	return &Tested{Service: name, Results: len(list)}, nil
 }
 
+// Render 把 HTML 渲染成 JPEG 图片，没有配置浏览器时返回错误。
+func (s *Service) Render(ctx context.Context, html string, width int) ([]byte, error) {
+	s.mu.Lock()
+	b := s.browser
+	s.mu.Unlock()
+	if b == nil {
+		return nil, errors.New("后台还没有配置浏览器")
+	}
+	return b.Shot(ctx, browse.Content{HTML: html, Width: width})
+}
+
 // Close 断开全部连接。
-func (s *Service) Close() { s.apply(defaults()) }
+func (s *Service) Close() {
+	s.apply(defaults())
+	s.mu.Lock()
+	sessions := maps.Clone(s.sessions)
+	s.mu.Unlock()
+	for key, c := range sessions {
+		s.drop(key, c)
+	}
+}
 
 // apply 启用新设置，只重新连接有变化的服务。
 func (s *Service) apply(v Settings) {
@@ -164,6 +199,11 @@ func (s *Service) apply(v Settings) {
 	stopped := make([]*client, 0, len(s.servers))
 	for _, old := range s.servers {
 		stopped = append(stopped, old)
+	}
+	if v.Web.Browser == "" {
+		s.browser = nil
+	} else if v.Web.Browser != s.settings.Web.Browser {
+		s.browser = browse.New(v.Web.Browser, s.web.client)
 	}
 	s.settings, s.servers = v, next
 	s.mu.Unlock()
@@ -190,6 +230,10 @@ func (s *Service) Settings() Settings {
 	v.Servers = append([]Server{}, v.Servers...)
 	for i := range v.Servers {
 		v.Servers[i].Headers, v.Servers[i].Env = hide(v.Servers[i].Headers), hide(v.Servers[i].Env)
+	}
+	v.Agents = append([]Agent{}, v.Agents...)
+	for i := range v.Agents {
+		v.Agents[i].Headers, v.Agents[i].Env = hide(v.Agents[i].Headers), hide(v.Agents[i].Env)
 	}
 	return v
 }
@@ -225,6 +269,7 @@ func (s *Service) Save(ctx context.Context, v Settings) (Settings, error) {
 	if v.Web.APIKey == keep {
 		v.Web.APIKey = old.Web.APIKey
 	}
+	v.Web.Normalize()
 	if !v.Web.Valid() {
 		return v, fmt.Errorf("%w: 使用范围不正确", ErrInvalid)
 	}
@@ -235,6 +280,15 @@ func (s *Service) Save(ctx context.Context, v Settings) (Settings, error) {
 			return v, err
 		}
 	}
+	v.Web.Browser = strings.TrimSpace(v.Web.Browser)
+	if address := v.Web.Browser; address != "" && address != old.Web.Browser {
+		if u, err := url.Parse(address); err != nil || u.Host == "" || !slices.Contains([]string{"http", "https", "ws", "wss"}, u.Scheme) {
+			return v, fmt.Errorf("%w: 浏览器地址需要以 http:// 或 ws:// 开头", ErrInvalid)
+		}
+		if err := browse.New(address, s.web.client).Check(ctx); err != nil {
+			return v, fmt.Errorf("%w: %w", ErrInvalid, err)
+		}
+	}
 	seen := map[string]bool{}
 	for i := range v.Servers {
 		n := &v.Servers[i]
@@ -242,6 +296,7 @@ func (s *Service) Save(ctx context.Context, v Settings) (Settings, error) {
 			return v, fmt.Errorf("%w: 标识 %q 需以小写字母开头，只含小写字母、数字和下划线，最多 20 位，且不能重复", ErrInvalid, n.ID)
 		}
 		seen[n.ID] = true
+		n.Normalize()
 		if !n.Valid() || n.Name == "" {
 			return v, fmt.Errorf("%w: %s 缺少名称或使用范围不正确", ErrInvalid, n.ID)
 		}
@@ -251,6 +306,22 @@ func (s *Service) Save(ctx context.Context, v Settings) (Settings, error) {
 		for _, o := range old.Servers {
 			if o.ID == n.ID {
 				n.Headers, n.Env = restore(n.Headers, o.Headers), restore(n.Env, o.Env)
+			}
+		}
+	}
+	agents, names := map[string]bool{}, map[string]bool{}
+	for i := range v.Agents {
+		a := &v.Agents[i]
+		if err := s.checkAgent(a); err != nil {
+			return v, err
+		}
+		if !serverID.MatchString(a.ID) || agents[a.ID] || names[a.Name] {
+			return v, fmt.Errorf("%w: 外部智能体 %s 的名称或标识重复", ErrInvalid, a.Name)
+		}
+		agents[a.ID], names[a.Name] = true, true
+		for _, o := range old.Agents {
+			if o.ID == a.ID {
+				a.Headers, a.Env = restore(a.Headers, o.Headers), restore(a.Env, o.Env)
 			}
 		}
 	}
@@ -290,14 +361,14 @@ func (s *Service) Tools(_ context.Context, scope assistant.Scope) []assistant.To
 	defer s.mu.Unlock()
 	var out []assistant.Tool
 	if s.settings.Web.Allows(scope) {
-		out = s.web.tools(online{s.settings.Web, s.Source, scope.SiteID}, scope.Text)
+		out = s.web.tools(online{s.settings.Web, s.Source, scope.SiteID, s.browser}, scope)
 	}
 	for _, v := range s.settings.Servers {
 		if c := s.servers[v.ID]; c != nil && v.Allows(scope) {
 			out = append(out, c.list(v.Name)...)
 		}
 	}
-	return out
+	return append(out, s.agentTools(scope)...)
 }
 
 const callTimeout = 2 * time.Minute

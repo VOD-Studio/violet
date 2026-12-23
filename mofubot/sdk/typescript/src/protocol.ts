@@ -95,6 +95,16 @@ export interface Confirmation {
 	expires_at: string;
 }
 
+/** 转发来的一条消息，name 是原来的发言者 */
+export interface ForwardedMessage {
+	name?: string;
+	text?: string;
+	/** data URL */
+	images?: string[];
+	/** 这条消息里又转发的聊天记录 */
+	forward?: ForwardedMessage[];
+}
+
 /** 转交给 MofuBot 的一条聊天消息。相同的消息 id 会覆盖之前的内容 */
 export interface ChatIncoming {
 	room: { id: string; name?: string; direct?: boolean; comments?: boolean };
@@ -107,6 +117,8 @@ export interface ChatIncoming {
 		images?: string[];
 		/** data URL，支持 wav、mp3、ogg、m4a 和 webm */
 		voice?: string;
+		/** 转发来的消息，按时间排列 */
+		forward?: ForwardedMessage[];
 		reply_to?: string;
 		mentioned?: boolean;
 		deleted?: boolean;

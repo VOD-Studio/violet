@@ -37,7 +37,6 @@ import {
 	deleteChatMessage,
 	deleteChatPushSubscription,
 	editChatMessage,
-	fetchBotCommands,
 	fetchChatContacts,
 	fetchChatConversation,
 	fetchChatConversations,
@@ -96,15 +95,6 @@ export const useChatMembers = (id: string | null) =>
 		queryFn: () => fetchChatMembers(id as string),
 		staleTime: CHAT_LIVE_STALE_TIME,
 		enabled: Boolean(id),
-	});
-
-export const useBotCommands = (id: string, menuOpen = false) =>
-	useQuery({
-		queryKey: chatKeys.botCommands(id),
-		queryFn: () => fetchBotCommands(id),
-		staleTime: CHAT_LIVE_STALE_TIME,
-		refetchInterval: menuOpen ? CHAT_LIVE_STALE_TIME : false,
-		retry: false,
 	});
 
 export const useChatMessages = (id: string | null) => {
