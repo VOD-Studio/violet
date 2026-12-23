@@ -26,6 +26,9 @@ DIGEST = re.compile(r"ghcr\.io/[a-z0-9/_.-]+@sha256:[a-f0-9]{64}\Z")
 REVISION = re.compile(r"[a-f0-9]{40}\Z")
 COMPOSE_FILES = ("docker-compose.prod.yml", "docker-compose.ci.yml")
 SOURCE_COMPOSE_DIR = Path("deploy/compose")
+MOFUBOT_IMAGE = re.compile(r"ghcr\.io/vod-studio/mofubot@sha256:[a-f0-9]{64}\Z")
+MOFUBOT_SECRETS = ("site-key", "admin-token", "secret-key")
+MOFUBOT_NGINX_MARK = "\n# --- mofubot ---\n"
 DOMAIN_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z")
 
 
@@ -113,6 +116,11 @@ class Deployment:
         env = dict(os.environ, API_IMAGE=manifest["api_image"], WEB_IMAGE=manifest["web_image"])
         if manifest.get("kizuna_domain"):
             env["VIOLET_KIZUNA_RUNTIME_SECRET"] = (self.state / "kizuna" / "adapter-secret").read_text().strip()
+        if manifest.get("mofubot_image"):
+            env["MOFUBOT_IMAGE"] = manifest["mofubot_image"]
+            for name in MOFUBOT_SECRETS:
+                env["VIOLET_MOFUBOT_" + name.replace("-", "_").upper()] = (
+                    self.state / "mofubot" / name).read_text().strip()
         command = ["docker", "compose", "--project-directory", str(self.root), "--env-file", str(self.root / ".env")]
         for filename in (*COMPOSE_FILES, ".release-images.json"):
             command.extend(["-f", str(folder / filename)])
@@ -179,6 +187,11 @@ class Deployment:
                 "KIZUNA_LOCAL_URL": "http://kizuna-local:8449",
                 "KIZUNA_ADAPTER_SECRET": "${VIOLET_KIZUNA_RUNTIME_SECRET:?Kizuna adapter secret is required}",
             })
+        if manifest.get("mofubot_image"):
+            services["api"].setdefault("environment", {}).update({
+                "MOFUBOT_URL": "http://mofubot:8787",
+                "MOFUBOT_SITE_KEY": "${VIOLET_MOFUBOT_SITE_KEY:?MofuBot site key is required}",
+            })
         write_json(folder / ".release-images.json", {"services": services})
 
     KIZUNA_MEDIA_ALLOWED_MIME = [
@@ -195,6 +208,14 @@ class Deployment:
     KIZUNA_MEDIA_CACHE_DIR = "/var/lib/kizuna/media-cache"
     KIZUNA_MEDIA_FETCH_TIMEOUT = "5m"
     KIZUNA_PROFILE_REFRESH_TTL = "6h"
+
+    def prepare_mofubot(self, image):
+        if not MOFUBOT_IMAGE.fullmatch(image):
+            raise DeployError("MOFUBOT_IMAGE must be a GHCR digest")
+        for name in MOFUBOT_SECRETS:
+            path = self.state / "mofubot" / name
+            if not path.exists():
+                atomic_write(path, secrets.token_hex(32) + "\n")
 
     def prepare_kizuna_config(self, domain):
         if len(domain) > 253 or not all(DOMAIN_LABEL.fullmatch(label) for label in domain.split(".")):
@@ -273,12 +294,14 @@ class Deployment:
 
     def switch_containers(self, manifest, displaced):
         self.compose(manifest, "up", "-d", "--no-build", "--no-deps", "api", "web")
-        if manifest.get("kizuna_domain"):
-            self.compose(manifest, "up", "-d", "--no-build", "--no-deps", "kizuna")
-        elif displaced.get("kizuna_domain"):
-            status = self.run(["docker", "inspect", "--format", "{{.State.Running}}", "violet-kizuna"], check=False)
-            if status.returncode == 0 and status.stdout.strip() == "true":
-                self.run(["docker", "stop", "violet-kizuna"])
+        for service, key in (("kizuna", "kizuna_domain"), ("mofubot", "mofubot_image")):
+            if manifest.get(key):
+                self.compose(manifest, "up", "-d", "--no-build", "--no-deps", service)
+            elif displaced.get(key):
+                container = "violet-" + service
+                status = self.run(["docker", "inspect", "--format", "{{.State.Running}}", container], check=False)
+                if status.returncode == 0 and status.stdout.strip() == "true":
+                    self.run(["docker", "stop", container])
 
     def current(self):
         if self.current_path.exists():
@@ -347,6 +370,10 @@ class Deployment:
             record = json.loads(well_known)
             if record.get("server") != domain or "core.text" not in record.get("capabilities", []):
                 raise DeployError("Kizuna discovery returned an unexpected federation domain")
+        if manifest.get("mofubot_image"):
+            script, content_type = self.fetch(urljoin(base, "mofubot/widget.js"))
+            if not script or "javascript" not in content_type:
+                raise DeployError("MofuBot chat widget is not reachable through the public site")
 
     def wait_healthy(self, manifest):
         for attempt in range(self.args.health_attempts):
@@ -527,6 +554,9 @@ class Deployment:
             candidate["kizuna_domain"] = (
                 previous.get("kizuna_domain") if self.args.component == "web" else os.environ.get("KIZUNA_DOMAIN", "").strip()
             ) or None
+            candidate["mofubot_image"] = (
+                previous.get("mofubot_image") if self.args.component == "web" else os.environ.get("MOFUBOT_IMAGE", "").strip()
+            ) or None
         transaction = uuid.uuid4().hex
         self.log(
             f"Starting {'rollback' if rollback else 'deploy'} transaction {transaction[:12]} "
@@ -551,6 +581,20 @@ class Deployment:
             if not rollback:
                 self.prepare_kizuna_config(domain)
                 nginx["content"] += "\n" + (source / "deploy/nginx/kizuna.conf").read_text()
+        nginx["content"] = nginx["content"].split(MOFUBOT_NGINX_MARK)[0]
+        if rollback:
+            # MofuBot 有自己的版本与数据库，不随站点回滚；目标版本还不支持它时停用。
+            compose = (new_config / COMPOSE_FILES[0]).read_text()
+            candidate["mofubot_image"] = previous.get("mofubot_image") if "violet-mofubot" in compose else None
+            live = (json.loads((old_config / "nginx.json").read_text())["content"] or "").split(MOFUBOT_NGINX_MARK)
+            snippet = live[1] if len(live) > 1 else ""
+            self.image_override(new_config, candidate)
+        elif candidate["mofubot_image"]:
+            self.prepare_mofubot(candidate["mofubot_image"])
+            self.image_override(new_config, candidate)
+            snippet = (source / "deploy/nginx/mofubot.conf").read_text()
+        if candidate.get("mofubot_image"):
+            nginx["content"] += MOFUBOT_NGINX_MARK + snippet
         write_json(new_config / "nginx.json", nginx)
         self.log("Validating compose configuration")
         self.compose(candidate, "config", "--quiet", config_root=new_config)
@@ -560,6 +604,8 @@ class Deployment:
                 self.pull_image(image)
             else:
                 self.inspect_image(image)
+        if not rollback and candidate.get("mofubot_image"):
+            self.pull_image(candidate["mofubot_image"])
         archive = self.state / "versions" / candidate["version"]
         if archive.exists():
             recorded = json.loads((archive / "manifest.json").read_text())

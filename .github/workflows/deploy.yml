@@ -257,6 +257,7 @@ jobs:
           RESUME: ${{ inputs.resume || false }}
           COMPONENT: ${{ inputs.component || 'both' }}
           KIZUNA_DOMAIN: ${{ vars.KIZUNA_DOMAIN }}
+          MOFUBOT_IMAGE: ${{ vars.MOFUBOT_IMAGE }}
           REGISTRY_AUTH_FILE: ${{ runner.temp }}/violet-registry-auth.json
         run: |
           set -euo pipefail

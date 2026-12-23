@@ -120,6 +120,30 @@ nginx 仅将 `/.well-known/kizuna` 与 `/_kizuna/` 转发到边车。发布检�
 
 图片、独立贴纸和文字中的图片表情由边车传输，单个文件上限为 10 MiB。支持图片的对端可拉取发件站点存储的表情，内置 Unicode 表情以字符发送。群成员可在房间详情拍一拍，群持有站点的成员可发起投票。投票结果由持有站点确认后同步。
 
+## MofuBot 智能助手
+
+`mofubot/` 的改动合入 `release/2.0` 后，`MofuBot` 工作流构建镜像，并在运行摘要里给出 `MOFUBOT_IMAGE=ghcr.io/vod-studio/mofubot@sha256:…`。把等号后的内容填入 GitHub 仓库变量 `MOFUBOT_IMAGE`，下一次包含 API 的部署会启动它。只接受固定摘要，不接受标签。
+
+MofuBot 的版本独立于站点。只更新它时，改完变量后重新部署当前版本即可：
+
+```bash
+gh workflow run deploy.yml --ref release/2.0 -f version=<当前版本> -f component=api
+```
+
+首次部署在服务器 `.releases/mofubot/` 生成三个文件，后续部署继续使用：
+
+| 文件 | 用途 |
+| --- | --- |
+| `site-key` | 站点与 MofuBot 之间的密钥，两边自动配置 |
+| `admin-token` | 登录 MofuBot 后台的令牌 |
+| `secret-key` | 加密 MofuBot 保存的模型密钥；丢失后需要重新填写 |
+
+部署后从 **后台 → 设置 → 智能助手** 打开 MofuBot 后台，用 `admin-token` 登录，添加模型服务并指定对话模型。配置完成前页面不显示聊天窗口。
+
+数据保存在 `violet_mofubot_data` 卷，与上述文件一起备份。nginx 把 `/mofubot/` 转发给它，站点接口 `/mofubot/v1/site` 不对公网开放；容器不接入数据库所在的网络。
+
+清空变量后，下一次部署停用 MofuBot 并保留数据。站点回滚不改变 MofuBot 的版本；回滚到不支持它的旧版本时停用。
+
 ## 回滚与手动部署
 
 回滚仅接受服务器已归档的完整发布，恢复双侧镜像和配置；不构建、不拉远程镜像、不执行迁移。所需镜像必须仍在服务器缓存。
