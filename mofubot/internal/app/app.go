@@ -14,6 +14,7 @@ import (
 
 	"github.com/VOD-Studio/mofubot/internal/assistant"
 	"github.com/VOD-Studio/mofubot/internal/broker"
+	"github.com/VOD-Studio/mofubot/internal/chat"
 	"github.com/VOD-Studio/mofubot/internal/config"
 	"github.com/VOD-Studio/mofubot/internal/httpapi"
 	"github.com/VOD-Studio/mofubot/internal/knowledge"
@@ -37,6 +38,7 @@ type App struct {
 	Assistant *assistant.Assistant
 	Plugins   *plugin.Manager
 	Memory    *memory.Service
+	Chat      *chat.Service
 
 	db *store.DB
 }
@@ -79,9 +81,10 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		Personas: persona.NewService(db), Settings: siteSettings,
 		Extensions: []assistant.Extension{memories, stickers, plugins},
 	}
+	rooms := &chat.Service{DB: db, Assistant: bot, Broker: calls, Stickers: stickers}
 	return &App{
-		Sites: sites, Broker: calls, Assistant: bot, Plugins: plugins, Memory: memories, db: db,
-		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Plugins: plugins, Memory: memories, Stickers: stickers, Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
+		Sites: sites, Broker: calls, Assistant: bot, Plugins: plugins, Memory: memories, Chat: rooms, db: db,
+		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Plugins: plugins, Memory: memories, Stickers: stickers, Chat: rooms, Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
 	}, nil
 }
 
@@ -89,6 +92,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 func (a *App) Run(ctx context.Context) {
 	go a.Assistant.Knowledge.Run(ctx)
 	go a.every(ctx, 10*time.Minute, "整理记忆", a.Memory.Sweep)
+	go a.every(ctx, 6*time.Hour, "清理聊天记录", a.Chat.Cleanup)
 	a.every(ctx, 6*time.Hour, "清理过期对话", a.Assistant.Cleanup)
 }
 
@@ -110,6 +114,7 @@ func (a *App) every(ctx context.Context, interval time.Duration, name string, ta
 
 // Close 等待进行中的对话结束并关闭数据库。
 func (a *App) Close(ctx context.Context) error {
+	a.Chat.Wait(ctx)
 	a.Assistant.Wait(ctx)
 	a.Plugins.Close()
 	return a.db.Close()

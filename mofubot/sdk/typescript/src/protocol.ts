@@ -72,11 +72,32 @@ export interface Confirmation {
 	expires_at: string;
 }
 
+/** 转交给 MofuBot 的一条聊天消息。相同的消息 id 会覆盖之前的内容 */
+export interface ChatIncoming {
+	room: { id: string; name?: string; direct?: boolean };
+	message: {
+		id: string;
+		/** automated 标记自动账号，self 标记 MofuBot 自己 */
+		sender: { id: string; name: string; automated?: boolean; self?: boolean };
+		text: string;
+		/** data URL */
+		images?: string[];
+		reply_to?: string;
+		mentioned?: boolean;
+		deleted?: boolean;
+		sent_at: string;
+	};
+}
+
 export interface ChatOutgoing {
 	id: string;
 	room_id: string;
+	/** `<@用户 ID>` 表示 @ 对方 */
 	text?: string;
 	reply_to?: string;
+	/** 为真时只表示正在输入 */
+	typing?: boolean;
+	/** data URL */
 	sticker?: string;
 }
 

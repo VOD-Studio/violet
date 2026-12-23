@@ -306,7 +306,7 @@ type ConfirmationDetail struct {
 	Value string `json:"value"`
 }
 
-// ChatIncoming 是网站转交的一条站内聊天消息。
+// ChatIncoming 是网站转交的一条站内聊天消息。再次提交相同的消息 ID 会覆盖原来的内容。
 type ChatIncoming struct {
 	Room    ChatRoom    `json:"room"`
 	Message ChatMessage `json:"message"`
@@ -329,8 +329,10 @@ type ChatMessage struct {
 	Images  []string `json:"images,omitempty"`
 	ReplyTo string   `json:"reply_to,omitempty"`
 	// Mentioned 为真表示消息明确 @ 了 MofuBot。
-	Mentioned bool      `json:"mentioned,omitempty"`
-	SentAt    time.Time `json:"sent_at"`
+	Mentioned bool `json:"mentioned,omitempty"`
+	// Deleted 为真表示消息已删除，只需要提供 ID。
+	Deleted bool      `json:"deleted,omitempty"`
+	SentAt  time.Time `json:"sent_at"`
 }
 
 // ChatSender 描述发言者。
@@ -345,10 +347,13 @@ type ChatSender struct {
 
 // ChatOutgoing 是 MofuBot 要在聊天中发出的消息。
 type ChatOutgoing struct {
-	ID      string `json:"id"`
-	RoomID  string `json:"room_id"`
+	ID     string `json:"id"`
+	RoomID string `json:"room_id"`
+	// Text 中的 <@用户 ID> 表示 @ 对方，由网站换成自己的写法。
 	Text    string `json:"text,omitempty"`
 	ReplyTo string `json:"reply_to,omitempty"`
+	// Typing 为真表示正在输入，此时没有其他内容。
+	Typing bool `json:"typing,omitempty"`
 	// Sticker 是要发送的表情图片，使用 data URL。
 	Sticker string `json:"sticker,omitempty"`
 }

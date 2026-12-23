@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/VOD-Studio/mofubot/internal/chat"
 	"github.com/VOD-Studio/mofubot/internal/knowledge"
 	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/models"
@@ -107,6 +108,13 @@ func (s *Server) assistantAdminRoutes() {
 	})
 	save(s, "PUT /v1/admin/sites/{id}/settings", 256<<10, func(ctx context.Context, r *http.Request, in settings.Settings) (settings.Settings, error) {
 		return in, a.Settings.Save(ctx, r.PathValue("id"), in)
+	})
+	s.admin("GET /v1/admin/sites/{id}/rooms", func(w http.ResponseWriter, r *http.Request) {
+		list, err := s.Chat.Rooms(r.Context(), r.PathValue("id"))
+		respond(w, r, map[string]any{"rooms": list}, err)
+	})
+	save(s, "PUT /v1/admin/sites/{id}/rooms", 4<<10, func(ctx context.Context, r *http.Request, in chat.Room) (*chat.Room, error) {
+		return s.Chat.SaveRoom(ctx, r.PathValue("id"), in)
 	})
 	s.admin("GET /v1/admin/sites/{id}/search", func(w http.ResponseWriter, r *http.Request) {
 		hits, err := a.Knowledge.Search(r.Context(), r.PathValue("id"), knowledge.Query{Text: r.URL.Query().Get("q"), Limit: 10})

@@ -142,9 +142,33 @@ MofuBot 用公钥校验，并在调用时把令牌原样交还网站。网站必
 
 ## 站内聊天
 
-`POST /v1/site/chat` 把聊天室里的一条消息交给 MofuBot，返回 409 `chat_disabled` 表示该站点没有启用。MofuBot 要发言时，网站会收到 `type` 为 `chat` 的事件。
+`POST /v1/site/chat` 把聊天室里的一条消息交给 MofuBot，返回 409 `chat_disabled` 表示该站点没有启用。
 
-自动账号的消息要标记 `sender.automated`，MofuBot 自己的发言标记 `sender.self`，避免互相触发。
+```json
+{
+  "room": { "id": "r1", "name": "闲聊" },
+  "message": {
+    "id": "m1",
+    "sender": { "id": "42", "name": "小明" },
+    "text": "@Mofu 虎尾兰能放暗处吗",
+    "mentioned": true,
+    "sent_at": "2026-01-01T00:00:00Z"
+  }
+}
+```
+
+- 只转交 MofuBot 是成员的聊天室。没有 @ 它的消息也要转交，它才能理解前文；默认只在被 @ 时回复，是否旁听由后台按聊天室设置。
+- 自动账号的消息标记 `sender.automated`，MofuBot 自己发出的消息标记 `sender.self`，两者都要转交，但不会触发回复。
+- 消息被修改时用相同的 `id` 再提交一次，被删除时提交 `"deleted": true`。
+- 图片用 data URL 放进 `images`。
+
+MofuBot 发言时，网站收到 `type` 为 `chat` 的事件，以自动账号的身份发出：
+
+```json
+{ "type": "chat", "chat": { "id": "chat_1", "room_id": "r1", "text": "<@42> 可以，它耐阴", "reply_to": "m1" } }
+```
+
+`text` 中的 `<@用户 ID>` 表示 @ 对方。`typing` 为真时只表示正在输入。`sticker` 是要发送的表情图片。发送前由网站检查 MofuBot 是否仍在该聊天室。
 
 ## 检查接入结果
 

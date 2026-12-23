@@ -16,6 +16,7 @@ import (
 
 	"github.com/VOD-Studio/mofubot/internal/assistant"
 	"github.com/VOD-Studio/mofubot/internal/broker"
+	"github.com/VOD-Studio/mofubot/internal/chat"
 	"github.com/VOD-Studio/mofubot/internal/memory"
 	"github.com/VOD-Studio/mofubot/internal/plugin"
 	"github.com/VOD-Studio/mofubot/internal/site"
@@ -33,6 +34,7 @@ type Deps struct {
 	Plugins    *plugin.Manager
 	Memory     *memory.Service
 	Stickers   *sticker.Service
+	Chat       *chat.Service
 	// Assets 是构建好的窗口脚本与后台页面。
 	Assets fs.FS
 	// TrustProxy 表示请求来自可信的反向代理，可以采用它写入的客户端地址。
@@ -222,11 +224,10 @@ func (s *Server) siteRoutes() {
 		}
 		noContent(w, r, s.Broker.Finish(current.ID, r.PathValue("id"), in))
 	})
-	// 群聊能力在后续版本实现，先固定接口，让网站可以按协议接入。
-	handle("POST /v1/site/chat", func(w http.ResponseWriter, r *http.Request, _ *site.Site) {
+	handle("POST /v1/site/chat", func(w http.ResponseWriter, r *http.Request, current *site.Site) {
 		var in protocol.ChatIncoming
 		if decode(w, r, 32<<20, &in) {
-			writeError(w, http.StatusConflict, "chat_disabled", "该站点没有启用聊天")
+			noContent(w, r, s.Chat.Receive(r.Context(), current, in))
 		}
 	})
 }

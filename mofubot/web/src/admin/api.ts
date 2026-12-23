@@ -92,6 +92,7 @@ export interface Settings {
 	guests_allowed: boolean;
 	retention_days: number;
 	memory: boolean;
+	chat: ChatSettings;
 }
 export interface Persona {
 	id: string;
@@ -116,6 +117,24 @@ export interface CallEntry {
 	status: string;
 	message: string;
 	created_at: string;
+}
+export interface ChatSettings {
+	enabled: boolean;
+	frequency: number;
+	periods: { from: string; to: string; factor: number }[];
+	blocked_words: string[];
+	split: boolean;
+	typing: boolean;
+	typo_chance: number;
+}
+export interface ChatRoom {
+	id: string;
+	name: string;
+	direct: boolean;
+	listen: boolean;
+	frequency: number | null;
+	paused_until: string;
+	active_at: string;
 }
 export interface Sticker {
 	id: string;

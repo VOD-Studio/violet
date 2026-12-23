@@ -303,23 +303,31 @@ func (r *run) reply(ctx context.Context, past []StoredMessage) (string, error) {
 		return "", err
 	}
 	toolbox, searchable := r.toolbox(ctx, functions)
-	specs := make([]llm.ToolSpec, len(toolbox))
-	for i, t := range toolbox {
-		specs[i] = llm.ToolSpec{Name: t.Name, Description: t.Description, Parameters: t.Parameters}
-	}
-	var notes []string
-	for _, e := range r.Extensions {
-		if s := strings.TrimSpace(e.Context(ctx, r.scope)); s != "" {
-			notes = append(notes, s)
-		}
-	}
+	notes := r.notes(ctx)
 	if r.conversation.summary != "" {
 		notes = append(notes, "这段对话更早的内容概括："+r.conversation.summary)
 	}
 	messages := append(history(past), llm.UserText(r.contextBlock(r.persona.State(), notes)+r.req.Text))
 	messages = mergeUsers(messages)
-	system := systemPrompt(r.persona, r.req.Site.Hello, overview, functions, searchable)
+	return r.converse(ctx, systemPrompt(r.persona, r.req.Site.Hello, overview, functions, searchable), messages, toolbox)
+}
 
+// notes 收集扩展提供的附加信息。
+func (r *run) notes(ctx context.Context) (notes []string) {
+	for _, e := range r.Extensions {
+		if s := strings.TrimSpace(e.Context(ctx, r.scope)); s != "" {
+			notes = append(notes, s)
+		}
+	}
+	return notes
+}
+
+// converse 让模型与工具往返，直到它给出最终回答。
+func (r *run) converse(ctx context.Context, system string, messages []llm.Message, toolbox []Tool) (string, error) {
+	specs := make([]llm.ToolSpec, len(toolbox))
+	for i, t := range toolbox {
+		specs[i] = llm.ToolSpec{Name: t.Name, Description: t.Description, Parameters: t.Parameters}
+	}
 	var reply strings.Builder
 	for step := range maxSteps {
 		thinking := false

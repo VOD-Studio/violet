@@ -40,7 +40,7 @@ func (m *fakeModel) answerInBackground(body map[string]any) (string, bool) {
 	messages, _ := body["messages"].([]any)
 	first, _ := messages[0].(map[string]any)
 	system, _ := first["content"].(string)
-	for _, marker := range []string{"长期记忆", "概括成给助手", "识别一张图片"} {
+	for _, marker := range []string{"长期记忆", "概括成给助手", "识别一张图片", "你在旁听聊天室"} {
 		if first["role"] == "system" && strings.Contains(system, marker) {
 			raw, _ := json.Marshal(messages[1:])
 			if m.seen == nil {
@@ -111,8 +111,15 @@ func (m *fakeModel) lastMessages() string {
 	return string(raw)
 }
 
+func (m *fakeModel) count() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.requests)
+}
+
 type harness struct {
 	t       *testing.T
+	chat    chan protocol.ChatOutgoing
 	app     *App
 	url     string
 	siteID  string
@@ -137,7 +144,13 @@ func newHarness(t *testing.T) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &harness{t: t, app: a, url: server.URL, siteID: created.ID, shop: shop.New("https://plants.example"), model: &fakeModel{}, dataDir: dataDir}
+	h := &harness{t: t, app: a, url: server.URL, siteID: created.ID, shop: shop.New("https://plants.example"), model: &fakeModel{}, dataDir: dataDir, chat: make(chan protocol.ChatOutgoing, 50)}
+	h.shop.OnChat = func(_ context.Context, m protocol.ChatOutgoing) error {
+		if !m.Typing {
+			h.chat <- m
+		}
+		return nil
+	}
 	_, private, _ := ed25519.GenerateKey(nil)
 	if h.client, err = h.shop.Connect(server.URL, key, private); err != nil {
 		t.Fatal(err)

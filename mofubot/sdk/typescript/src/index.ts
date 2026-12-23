@@ -1,6 +1,7 @@
 import { createHash, createPrivateKey, createPublicKey, type KeyObject, randomUUID, sign, verify } from "node:crypto";
 import {
 	type CallResult,
+	type ChatIncoming,
 	type ChatOutgoing,
 	type Confirmation,
 	type Document,
@@ -153,6 +154,11 @@ export class MofuBot {
 	/** 告知用户拒绝了操作 */
 	async reject(callId: string): Promise<void> {
 		await this.#finish(callId, { status: "rejected" });
+	}
+
+	/** 转交一条聊天室消息 */
+	async chat(message: ChatIncoming): Promise<void> {
+		await this.#request("POST", "/v1/site/chat", message);
 	}
 
 	/** 保持连接直到 signal 中止，断线后自动重试 */

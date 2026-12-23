@@ -31,6 +31,60 @@ type Settings struct {
 	RetentionDays int `json:"retention_days"`
 	// Memory 决定是否为登录用户保存长期记忆，用户自己还可以单独关闭。
 	Memory bool `json:"memory"`
+	// Chat 是在网站聊天室里发言的设置。
+	Chat Chat `json:"chat"`
+}
+
+// Chat 决定 MofuBot 在聊天室里何时、怎样发言。单个聊天室可以另行开启旁听或调整频率。
+type Chat struct {
+	Enabled bool `json:"enabled"`
+	// Frequency 是旁听时主动插话的积极程度，0 到 1，0 表示从不。
+	Frequency float64 `json:"frequency"`
+	// Periods 按时段调整积极程度，不影响被 @ 时的回复。
+	Periods []Period `json:"periods"`
+	// BlockedWords 出现在消息里时不处理该消息，出现在回复里时不发送。
+	BlockedWords []string `json:"blocked_words"`
+	// Split 把较长的回复分成几条发送。
+	Split bool `json:"split"`
+	// Typing 按字数模拟打字的停顿。
+	Typing bool `json:"typing"`
+	// TypoChance 是每条消息出现一个同音错字的概率，0 到 1。
+	TypoChance float64 `json:"typo_chance"`
+}
+
+// Period 是一天中的一段时间，可以跨过零点。
+type Period struct {
+	// From 与 To 的格式为 HH:MM。
+	From string `json:"from"`
+	To   string `json:"to"`
+	// Factor 与积极程度相乘，0 表示这段时间不插话。
+	Factor float64 `json:"factor"`
+}
+
+// FrequencyAt 返回某一时刻的积极程度。base 是站点或聊天室的基础值。
+func (c Chat) FrequencyAt(base float64, now time.Time) float64 {
+	clock := now.Format("15:04")
+	for _, p := range c.Periods {
+		if (p.From <= p.To && clock >= p.From && clock < p.To) || (p.From > p.To && (clock >= p.From || clock < p.To)) {
+			return min(base*p.Factor, 1)
+		}
+	}
+	return base
+}
+
+func (c Chat) validate() error {
+	if c.Frequency < 0 || c.Frequency > 1 || c.TypoChance < 0 || c.TypoChance > 1 {
+		return fmt.Errorf("%w: 频率与错字概率必须在 0 到 1 之间", ErrInvalid)
+	}
+	if len(c.Periods) > 24 || len(c.BlockedWords) > 500 {
+		return fmt.Errorf("%w: 时段最多 24 个，屏蔽词最多 500 个", ErrInvalid)
+	}
+	for _, p := range c.Periods {
+		if !clock.MatchString(p.From) || !clock.MatchString(p.To) || p.Factor < 0 || p.Factor > 10 {
+			return fmt.Errorf("%w: 时段需为 HH:MM，倍数在 0 到 10 之间", ErrInvalid)
+		}
+	}
+	return nil
 }
 
 // Widget 是聊天窗口的外观。
@@ -52,11 +106,15 @@ func Default() Settings {
 	return Settings{
 		Timezone: "Asia/Shanghai", GuestsAllowed: true, RetentionDays: 90, Memory: true, DisabledFunctions: []string{},
 		Widget: Widget{Enabled: true, Color: "#c2703d", Position: "right"},
+		Chat:   Chat{Enabled: true, Frequency: 0.3, Periods: []Period{}, BlockedWords: []string{}, Split: true, Typing: true},
 		Limits: Limits{GuestMessages: 20, UserMessages: 200, Tokens: 5_000_000},
 	}
 }
 
-var color = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+var (
+	color = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+	clock = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
+)
 
 func (s Settings) validate() error {
 	if _, err := time.LoadLocation(s.Timezone); err != nil || s.Timezone == "" {
@@ -68,7 +126,7 @@ func (s Settings) validate() error {
 	if s.Limits.GuestMessages < 0 || s.Limits.UserMessages < 0 || s.Limits.Tokens < 0 || s.RetentionDays < 0 {
 		return fmt.Errorf("%w: 数值不能为负", ErrInvalid)
 	}
-	return nil
+	return s.Chat.validate()
 }
 
 // Location 返回站点时区。
