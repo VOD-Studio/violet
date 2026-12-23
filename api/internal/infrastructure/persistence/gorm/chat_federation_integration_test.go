@@ -599,3 +599,88 @@ func TestChatFederationEmojiOutboundCleanCaptions(t *testing.T) {
 	require.Empty(t, twoPayload.Caption)
 	require.Len(t, twoPayload.Items, 2)
 }
+
+// 自动账号发送的图片（表情包）须连同媒体出站，且对端能按原类型还原、读到原文件。
+func TestChatFederationBotImageOutbound(t *testing.T) {
+	db := setupIntegrationDB(t)
+	ctx := context.Background()
+	owner, bot := preseedAuthor(t, db), preseedAuthor(t, db)
+	const domain = "site-a.example"
+	require.NoError(t, db.Exec("UPDATE users SET email = username || '@bot.violet.invalid' WHERE id = ?", bot.UUID()).Error)
+	require.NoError(t, db.Exec("INSERT INTO chat_bots (id, user_id, name, token_hash) VALUES (gen_random_uuid(), ?, 'Mofu', 'hash')", bot.UUID()).Error)
+
+	rooms := NewChatRepository(db)
+	federation := NewChatFederationRepository(db, domain)
+	room, err := chat.NewConversation(chat.ConversationRoom, owner, "机器人表情", time.Now())
+	require.NoError(t, err)
+	roomOwner, err := chat.NewMember(room.ID(), owner, chat.MemberOwner, time.Now())
+	require.NoError(t, err)
+	botMember, err := chat.NewMember(room.ID(), bot, chat.MemberMember, time.Now())
+	require.NoError(t, err)
+	require.NoError(t, rooms.SaveConversation(ctx, room, []*chat.Member{roomOwner, botMember}))
+	_, err = federation.Enable(ctx, room.ID().UUID(), v1.EnableFederationRequest{
+		ActorLocalUserID: owner.String(), FederationRoomID: "01J9Z8BOTIMG@site-a.example", OwnerDomain: domain, Role: v1.FederationRoleOwner,
+	})
+	require.NoError(t, err)
+	before, err := federation.Outbox(ctx, "", 50, 0)
+	require.NoError(t, err)
+
+	file, err := upload.NewFile(shared.NewID(), bot, upload.PurposeChat, "sticker.webp", "/srv/uploads/chat/a.webp", "/uploads/chat/a.webp", 1024, "image/webp", "hash")
+	require.NoError(t, err)
+	file.SetDimensions(240, 240)
+	require.NoError(t, NewFileRepository(db).Save(ctx, file))
+	image, err := chat.NewImageMessage(room.ID(), bot, []shared.ID{file.ID()}, "", "bot-sticker", time.Now(), nil)
+	require.NoError(t, err)
+	_, err = rooms.SaveMessage(ctx, image, []shared.ID{owner}, nil)
+	require.NoError(t, err)
+
+	outbox, err := federation.Outbox(ctx, before.NextCursor, 50, 0)
+	require.NoError(t, err)
+	require.Len(t, outbox.Events, 1)
+	require.Equal(t, v1.EventMessageMedia, outbox.Events[0].EventType)
+	local, err := federation.LocalMedia(ctx, file.ID().String())
+	require.NoError(t, err)
+	require.Equal(t, "image/webp", local.MIMEType)
+}
+
+// 机器人的头像从媒体库选取，不在头像目录里也要能被对端读到，停用后不再提供。
+func TestChatFederationBotAvatar(t *testing.T) {
+	db := setupIntegrationDB(t)
+	ctx := context.Background()
+	owner, bot := preseedAuthor(t, db), preseedBot(t, db)
+	const domain = "site-a.example"
+	federation := NewChatFederationRepository(db, domain)
+	room := uuid.New()
+	require.NoError(t, db.Create(&model.ChatConversation{ID: room, Kind: "room", Title: "群聊", OwnerID: owner.UUID()}).Error)
+	require.NoError(t, db.Create(&model.ChatConversationMember{ConversationID: room, UserID: owner.UUID(), Role: "owner"}).Error)
+	require.NoError(t, db.Create(&model.ChatConversationMember{ConversationID: room, UserID: bot.UUID(), Role: "member"}).Error)
+	_, err := federation.Enable(ctx, room, v1.EnableFederationRequest{
+		ActorLocalUserID: owner.String(), FederationRoomID: "01J9Z8BOTAVA@site-a.example", OwnerDomain: domain, Role: v1.FederationRoleOwner,
+	})
+	require.NoError(t, err)
+	before, err := federation.Outbox(ctx, "", 50, 0)
+	require.NoError(t, err)
+
+	file, err := upload.NewFile(shared.NewID(), owner, upload.PurposeChat, "mofu.png", "/srv/uploads/media/mofu.png", "/uploads/media/mofu.png", 1024, "image/png", "hash")
+	require.NoError(t, err)
+	require.NoError(t, NewFileRepository(db).Save(ctx, file))
+	require.NoError(t, db.Exec("UPDATE users SET avatar_url = ? WHERE id = ?", file.URL(), bot.UUID()).Error)
+
+	local, err := federation.LocalUser(ctx, bot.UUID())
+	require.NoError(t, err)
+	require.NotEmpty(t, local.AvatarMediaID)
+	require.False(t, local.CanLogin)
+	outbox, err := federation.Outbox(ctx, before.NextCursor, 50, 0)
+	require.NoError(t, err)
+	require.Len(t, outbox.Events, 1)
+	require.Equal(t, "kizuna.user.profile", outbox.Events[0].EventType)
+	require.Contains(t, string(outbox.Events[0].Payload), local.AvatarMediaID)
+	media, err := federation.LocalMedia(ctx, local.AvatarMediaID)
+	require.NoError(t, err)
+	require.Equal(t, "image/png", media.MIMEType)
+	require.Equal(t, file.Path(), media.Path)
+
+	require.NoError(t, db.Exec("UPDATE chat_bots SET enabled = false WHERE user_id = ?", bot.UUID()).Error)
+	_, err = federation.LocalMedia(ctx, local.AvatarMediaID)
+	require.Error(t, err)
+}
