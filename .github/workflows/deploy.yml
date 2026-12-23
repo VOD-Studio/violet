@@ -248,6 +248,18 @@ jobs:
             echo "::warning::GHCR 登录失败（退出码 ${status}），准备第 $((attempt + 1)) 次尝试"
             sleep "$((attempt * 5))"
           done
+      - name: 查找 MofuBot 镜像
+        id: mofubot
+        if: needs.prepare.outputs.mode != 'rollback'
+        timeout-minutes: 8
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_ACTOR: ${{ github.actor }}
+          PINNED: ${{ vars.MOFUBOT_IMAGE }}
+        run: |
+          set -euo pipefail
+          image=${PINNED:-$(python3 scripts/deploy/resolve-mofubot-image.py --source-root release-source)}
+          echo "image=$image" >> "$GITHUB_OUTPUT"
       - name: 执行部署事务
         id: deploy
         env:
@@ -257,7 +269,7 @@ jobs:
           RESUME: ${{ inputs.resume || false }}
           COMPONENT: ${{ inputs.component || 'both' }}
           KIZUNA_DOMAIN: ${{ vars.KIZUNA_DOMAIN }}
-          MOFUBOT_IMAGE: ${{ vars.MOFUBOT_IMAGE }}
+          MOFUBOT_IMAGE: ${{ steps.mofubot.outputs.image }}
           REGISTRY_AUTH_FILE: ${{ runner.temp }}/violet-registry-auth.json
         run: |
           set -euo pipefail

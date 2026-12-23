@@ -191,6 +191,7 @@ class Deployment:
             services["api"].setdefault("environment", {}).update({
                 "MOFUBOT_URL": "http://mofubot:8787",
                 "MOFUBOT_SITE_KEY": "${VIOLET_MOFUBOT_SITE_KEY:?MofuBot site key is required}",
+                "MOFUBOT_ADMIN_TOKEN": "${VIOLET_MOFUBOT_ADMIN_TOKEN:?MofuBot admin token is required}",
             })
         write_json(folder / ".release-images.json", {"services": services})
 
@@ -208,6 +209,13 @@ class Deployment:
     KIZUNA_MEDIA_CACHE_DIR = "/var/lib/kizuna/media-cache"
     KIZUNA_MEDIA_FETCH_TIMEOUT = "5m"
     KIZUNA_PROFILE_REFRESH_TTL = "6h"
+
+    def mofubot_image(self, previous, source):
+        """off 停用；留空沿用正在运行的版本，除非这份源码还不支持它。"""
+        image = os.environ.get("MOFUBOT_IMAGE", "").strip()
+        if self.args.component == "web" or not image and (source / "deploy/nginx/mofubot.conf").exists():
+            return previous.get("mofubot_image")
+        return None if image == "off" else image or None
 
     def prepare_mofubot(self, image):
         if not MOFUBOT_IMAGE.fullmatch(image):
@@ -554,9 +562,7 @@ class Deployment:
             candidate["kizuna_domain"] = (
                 previous.get("kizuna_domain") if self.args.component == "web" else os.environ.get("KIZUNA_DOMAIN", "").strip()
             ) or None
-            candidate["mofubot_image"] = (
-                previous.get("mofubot_image") if self.args.component == "web" else os.environ.get("MOFUBOT_IMAGE", "").strip()
-            ) or None
+            candidate["mofubot_image"] = self.mofubot_image(previous, source)
         transaction = uuid.uuid4().hex
         self.log(
             f"Starting {'rollback' if rollback else 'deploy'} transaction {transaction[:12]} "

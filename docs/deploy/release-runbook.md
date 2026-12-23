@@ -122,27 +122,35 @@ nginx 仅将 `/.well-known/kizuna` 与 `/_kizuna/` 转发到边车。发布检�
 
 ## MofuBot 智能助手
 
-`mofubot/` 的改动合入 `release/2.0` 后，`MofuBot` 工作流构建镜像，并在运行摘要里给出 `MOFUBOT_IMAGE=ghcr.io/vod-studio/mofubot@sha256:…`。把等号后的内容填入 GitHub 仓库变量 `MOFUBOT_IMAGE`，下一次包含 API 的部署会启动它。只接受固定摘要，不接受标签。
+MofuBot 随站点部署，不需要准备密钥或变量。`mofubot/` 的改动合入 `release/2.0` 后，`MofuBot` 工作流构建镜像，并按源码内容打标签；部署 API 时自动选用与发布源码一致的镜像，按摘要拉取。镜像还没有发布时最多等 5 分钟，仍找不到就给出警告，沿用正在运行的版本，不影响站点发布。
 
-MofuBot 的版本独立于站点。只更新它时，改完变量后重新部署当前版本即可：
+首次部署在服务器 `.releases/mofubot/` 生成三个密钥，同时配置给 API 和 MofuBot，后续部署继续使用：
+
+| 文件 | 用途 |
+| --- | --- |
+| `site-key` | 站点与 MofuBot 之间的密钥 |
+| `admin-token` | API 替管理员登录 MofuBot 后台时使用 |
+| `secret-key` | 加密 MofuBot 保存的模型密钥；丢失后需要重新填写 |
+
+部署后打开 **后台 → 设置 → 智能助手**。站点的 LLM 设置已经填好时，点“沿用网站的模型”即可启用聊天窗口；要换模型、人设或外观，点“打开 MofuBot 后台”，会自动登录。两项操作都需要系统管理权限。没有对话模型时页面不显示聊天窗口。
+
+GitHub 仓库变量 `MOFUBOT_IMAGE` 可以覆盖自动选择：
+
+| 取值 | 效果 |
+| --- | --- |
+| 不设置 | 自动选用 |
+| `ghcr.io/vod-studio/mofubot@sha256:…` | 固定使用这个镜像，摘要见 `MofuBot` 工作流的运行摘要 |
+| `off` | 停用 MofuBot，保留数据 |
+
+改完变量后重新部署当前版本即可生效：
 
 ```bash
 gh workflow run deploy.yml --ref release/2.0 -f version=<当前版本> -f component=api
 ```
 
-首次部署在服务器 `.releases/mofubot/` 生成三个文件，后续部署继续使用：
-
-| 文件 | 用途 |
-| --- | --- |
-| `site-key` | 站点与 MofuBot 之间的密钥，两边自动配置 |
-| `admin-token` | 登录 MofuBot 后台的令牌 |
-| `secret-key` | 加密 MofuBot 保存的模型密钥；丢失后需要重新填写 |
-
-部署后从 **后台 → 设置 → 智能助手** 打开 MofuBot 后台，用 `admin-token` 登录，添加模型服务并指定对话模型。配置完成前页面不显示聊天窗口。
-
 数据保存在 `violet_mofubot_data` 卷，与上述文件一起备份。nginx 把 `/mofubot/` 转发给它，站点接口 `/mofubot/v1/site` 不对公网开放；容器不接入数据库所在的网络。
 
-清空变量后，下一次部署停用 MofuBot 并保留数据。站点回滚不改变 MofuBot 的版本；回滚到不支持它的旧版本时停用。
+站点回滚不改变 MofuBot 的版本；回滚到不支持它的旧版本时停用。
 
 ## 回滚与手动部署
 

@@ -127,7 +127,7 @@ make docker-dev
 - [可运行代码块](docs/deploy/manual-deploy.md#代码运行器可运行代码块沙箱执行)：需要容器运行时与对应语言的 runner 镜像。
 - [站点音乐](docs/deploy/manual-deploy.md#kite-音乐服务可选)：需要 Kite 服务及凭据配置；播放范围受账号权益和上游接口限制。
 - [实时状态](docs/guides/nowbeam.md)：需要在 Mac 上运行 Nowbeam，反向代理为上报端点转发 WebSocket。
-- [智能助手](docs/deploy/release-runbook.md#mofubot-智能助手)：需要运行 MofuBot，并在它的后台填写模型服务的地址与密钥。
+- [智能助手](docs/deploy/release-runbook.md#mofubot-智能助手)：MofuBot 随站点部署并自动配置密钥；需要一个大模型服务，可以沿用站点的 LLM 设置。
 
 ## 常用命令
 

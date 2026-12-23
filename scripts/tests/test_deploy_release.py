@@ -302,6 +302,7 @@ class Transactions(unittest.TestCase):
         self.assertEqual(self.nginx.read_text().count("mofubot nginx"), 1)
         services = json.loads(self.deployment.images_file.read_text())["services"]
         self.assertEqual(services["api"]["environment"]["MOFUBOT_URL"], "http://mofubot:8787")
+        self.assertIn("VIOLET_MOFUBOT_ADMIN_TOKEN", services["api"]["environment"]["MOFUBOT_ADMIN_TOKEN"])
         for name in DEPLOY.MOFUBOT_SECRETS:
             path = self.deployment.state / "mofubot" / name
             self.assertEqual(path.stat().st_mode & 0o077, 0)
@@ -316,6 +317,15 @@ class Transactions(unittest.TestCase):
         self.assertEqual(self.current()["mofubot_image"], self.MOFUBOT + "b" * 64)
         self.assertEqual((self.deployment.state / "mofubot/site-key").read_text(), key)
         self.assertEqual(self.nginx.read_text().count("mofubot nginx"), 1)
+
+    def test_mofubot_keeps_running_until_it_is_turned_off(self):
+        self.deploy_mofubot()
+        for image, expected in (("", self.MOFUBOT + "a" * 64), ("off", None)):
+            self.restart_deployment()
+            with mock.patch.dict(os.environ, {"MOFUBOT_IMAGE": image}):
+                self.deployment.execute()
+            self.assertEqual(self.current()["mofubot_image"], expected)
+            self.assertEqual("mofubot nginx" in self.nginx.read_text(), expected is not None)
 
     def test_mofubot_requires_an_immutable_image(self):
         with mock.patch.dict(os.environ, {"MOFUBOT_IMAGE": "ghcr.io/vod-studio/mofubot:latest"}):

@@ -72,6 +72,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      # 部署按源码内容找镜像，见 scripts/deploy/resolve-mofubot-image.py。
+      - name: Identify the source tree
+        id: source
+        run: echo "tree=$(git rev-parse HEAD:mofubot)" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         id: image
         with:
@@ -79,6 +83,7 @@ jobs:
           push: true
           tags: |
             ghcr.io/vod-studio/mofubot:sha-${{ github.sha }}
+            ghcr.io/vod-studio/mofubot:tree-${{ steps.source.outputs.tree }}
             ghcr.io/vod-studio/mofubot:latest
           build-args: |
             VERSION=${{ github.sha }}
