@@ -64,7 +64,7 @@ func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool
 				return "", failure("今天的语音次数已经用完，改成打字")
 			}
 			defer release()
-			sound, err := s.Models.Speak(ctx, models.Call{Task: models.TaskSpeech, SiteID: t.SiteID}, text)
+			sound, err := s.Models.Speak(ctx, models.Call{Task: models.TaskSpeech, SiteID: t.SiteID}, text, models.Timbre{})
 			if err != nil {
 				spoken.Store(false)
 				slog.Warn("合成语音失败", "site", t.SiteID, "error", err)

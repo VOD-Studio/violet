@@ -2,6 +2,7 @@
 package models
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -10,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -49,7 +51,7 @@ var Tasks = []Task{
 	{TaskVision, "看图", "看懂图片和表情", TaskChat},
 	{TaskEmbedding, "内容检索", "找网站里意思相近的内容，没有时只按关键词找", ""},
 	{TaskImage, "画图", "生成图片，没有时不能画", ""},
-	{TaskSpeech, "说话", "把文字念出来，音色在模型的附加参数里用 voice 指定", ""},
+	{TaskSpeech, "说话", "把文字念出来，每个人设的音色在“人设”页里选", ""},
 	{TaskHearing, "听语音", "把语音写成文字，没有时听不懂", ""},
 }
 
@@ -453,7 +455,13 @@ func (s *Service) checkRoute(ctx context.Context, task string, modelIDs []string
 		if err != nil {
 			return err
 		}
-		if err := s.try(ctx, m, probe); unfit(err) {
+		voice := m.Extra["voice"]
+		if err := s.try(ctx, m, probe); err == nil && m.Extra["voice"] != voice {
+			// 试出来的音色要存下来，否则真正说话时没有音色可用。
+			if _, err := s.SaveModel(ctx, *m); err != nil {
+				return err
+			}
+		} else if unfit(err) {
 			label := Tasks[slices.IndexFunc(Tasks, func(t Task) bool { return t.ID == task })].Label
 			return fmt.Errorf("%w: %s 不能用于%s：%w", ErrInvalid, m.Name, label, err)
 		}
@@ -679,15 +687,73 @@ func (s *Service) Paint(ctx context.Context, call Call, prompt string) (*llm.Pic
 	})
 }
 
-// Speak 朗读一段文字，前一个模型失败时换下一个。
-func (s *Service) Speak(ctx context.Context, call Call, text string) (*llm.Sound, error) {
+// Timbre 是说话人的声线。各家的音色名称不通用，因此按模型分别指定。
+type Timbre struct {
+	// Voices 是为各个模型选定的音色，键为模型 ID。
+	Voices map[string]string
+	// Hints 是没有选定时建议的音色，键为来源种类。两者都没有时使用模型附加参数里的 voice。
+	Hints map[string]string
+	// Manner 描述用怎样的声音和语气，可以为空。
+	Manner string
+}
+
+// Speak 朗读一段文字，前一个模型失败时换下一个，音色随模型更换。
+func (s *Service) Speak(ctx context.Context, call Call, text string, as Timbre) (*llm.Sound, error) {
 	return first(ctx, s, call, func(client llm.Provider, m Model) (*llm.Sound, llm.Usage, error) {
-		speaker, ok := client.(llm.Speaker)
-		if !ok {
-			return nil, llm.Usage{}, fmt.Errorf("%w: %s 不支持语音合成", ErrInvalid, m.Name)
-		}
-		return speaker.Speak(ctx, m.Model, text, m.Extra)
+		return s.speak(ctx, client, m, text, as)
 	})
+}
+
+// Audition 用指定的模型试听一种声线。
+func (s *Service) Audition(ctx context.Context, modelID, text string, as Timbre) (*llm.Sound, error) {
+	m, err := s.model(ctx, modelID)
+	if err != nil {
+		return nil, err
+	}
+	client, err := s.client(ctx, m.ProviderID)
+	if err != nil {
+		return nil, err
+	}
+	start := time.Now()
+	sound, usage, err := s.speak(ctx, client, *m, text, as)
+	s.record(Call{Task: "test"}, *m, usage, start, err)
+	return sound, err
+}
+
+func (s *Service) speak(ctx context.Context, client llm.Provider, m Model, text string, as Timbre) (*llm.Sound, llm.Usage, error) {
+	speaker, ok := client.(llm.Speaker)
+	if !ok {
+		return nil, llm.Usage{}, fmt.Errorf("%w: %s 不支持语音合成", ErrInvalid, m.Name)
+	}
+	provider, err := s.provider(ctx, m.ProviderID)
+	if err != nil {
+		return nil, llm.Usage{}, err
+	}
+	extra := maps.Clone(m.Extra)
+	if voice := cmp.Or(as.Voices[m.ID], as.Hints[provider.Kind]); voice != "" {
+		if extra == nil {
+			extra = map[string]any{}
+		}
+		extra["voice"] = voice
+	}
+	return speaker.Speak(ctx, m.Model, text, as.Manner, extra)
+}
+
+// Voices 列出模型可以使用的音色。来源不能列出时为空，由管理员自己填写。
+func (s *Service) Voices(ctx context.Context, modelID string) ([]llm.Voice, error) {
+	m, err := s.model(ctx, modelID)
+	if err != nil {
+		return nil, err
+	}
+	client, err := s.client(ctx, m.ProviderID)
+	if err != nil {
+		return nil, err
+	}
+	lister, ok := client.(llm.VoiceLister)
+	if !ok {
+		return nil, nil
+	}
+	return lister.ListVoices(ctx, m.Model, m.Extra)
 }
 
 // Listen 把语音写成文字，前一个模型失败时换下一个。

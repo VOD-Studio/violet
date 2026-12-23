@@ -35,10 +35,34 @@ type Sound struct {
 
 // Speaker 由支持语音合成的来源实现。
 type Speaker interface {
-	// Speak 朗读文字。extra 合并进请求体，其中的 voice 是音色。
-	Speak(ctx context.Context, model, text string, extra map[string]any) (*Sound, Usage, error)
+	// Speak 朗读文字。manner 描述用怎样的声音和语气，可以为空，不支持的来源忽略它。extra 合并进请求体，其中的 voice 是音色。
+	Speak(ctx context.Context, model, text, manner string, extra map[string]any) (*Sound, Usage, error)
 	// Voices 返回不知道模型有哪些音色时依次尝试的取值。
 	Voices(model string) []string
+}
+
+// Voice 是来源提供的一个音色。
+type Voice struct {
+	// ID 是请求里使用的取值。
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
+	Note string `json:"note,omitempty"`
+	// Group 是后台分组显示时的标题。
+	Group string `json:"group,omitempty"`
+}
+
+// VoiceLister 由能列出音色的来源实现。列表为空表示这个模型的音色只能由管理员填写。
+type VoiceLister interface {
+	ListVoices(ctx context.Context, model string, extra map[string]any) ([]Voice, error)
+}
+
+// withManner 先带着语气描述请求。不认识这个参数的服务会拒绝整个请求，去掉后再试一次。
+func withManner[T any](manner string, ask func(manner string) (T, error)) (T, error) {
+	out, err := ask(manner)
+	if e, ok := errors.AsType[*APIError](err); ok && manner != "" && (e.Status == http.StatusBadRequest || e.Status == http.StatusUnprocessableEntity) {
+		return ask("")
+	}
+	return out, err
 }
 
 // Listener 由支持语音识别的来源实现。
@@ -105,15 +129,29 @@ func (p *openAI) Voices(model string) []string {
 	return []string{"alloy", model + ":anna", ""}
 }
 
+// ListVoices 实现 VoiceLister。兼容接口没有约定怎样列出音色。
+func (p *openAI) ListVoices(_ context.Context, model string, _ map[string]any) ([]Voice, error) {
+	if model == toolSpeech {
+		return toolVoices, nil
+	}
+	return nil, nil
+}
+
 // Speak 实现 Speaker。
-func (p *openAI) Speak(ctx context.Context, model, text string, extra map[string]any) (*Sound, Usage, error) {
+func (p *openAI) Speak(ctx context.Context, model, text, manner string, extra map[string]any) (*Sound, Usage, error) {
 	ctx, cancel := context.WithTimeout(ctx, voiceTimeout)
 	defer cancel()
 	if model == toolSpeech {
 		sound, err := p.toolSpeak(ctx, text, extra)
 		return sound, Usage{}, err
 	}
-	resp, err := post(ctx, p.cfg.BaseURL+"/audio/speech", p.headers(), withExtra(map[string]any{"model": model, "input": text, "response_format": "mp3"}, extra))
+	resp, err := withManner(manner, func(manner string) (*http.Response, error) {
+		body := map[string]any{"model": model, "input": text, "response_format": "mp3"}
+		if manner != "" {
+			body["instructions"] = manner
+		}
+		return post(ctx, p.cfg.BaseURL+"/audio/speech", p.headers(), withExtra(body, extra))
+	})
 	if err != nil {
 		return nil, Usage{}, err
 	}
@@ -176,6 +214,21 @@ func (p *openAI) Listen(ctx context.Context, model string, sound Sound) (string,
 // Voices 实现 Speaker。
 func (p *gemini) Voices(string) []string { return []string{"Kore"} }
 
+// geminiVoices 是所有语音模型共用的预置音色，接口不提供列表。
+var geminiVoices = []Voice{
+	{ID: "Zephyr", Note: "明亮"}, {ID: "Puck", Note: "欢快"}, {ID: "Charon", Note: "清楚，像讲解"}, {ID: "Kore", Note: "坚定"}, {ID: "Fenrir", Note: "容易激动"},
+	{ID: "Leda", Note: "年轻"}, {ID: "Orus", Note: "坚定"}, {ID: "Aoede", Note: "轻快"}, {ID: "Callirrhoe", Note: "随和"}, {ID: "Autonoe", Note: "明亮"},
+	{ID: "Enceladus", Note: "带气声"}, {ID: "Iapetus", Note: "清晰"}, {ID: "Umbriel", Note: "随和"}, {ID: "Algieba", Note: "顺滑"}, {ID: "Despina", Note: "顺滑"},
+	{ID: "Erinome", Note: "清晰"}, {ID: "Algenib", Note: "沙哑"}, {ID: "Rasalgethi", Note: "清楚，像讲解"}, {ID: "Laomedeia", Note: "欢快"}, {ID: "Achernar", Note: "柔软"},
+	{ID: "Alnilam", Note: "坚定"}, {ID: "Schedar", Note: "平稳"}, {ID: "Gacrux", Note: "成熟"}, {ID: "Pulcherrima", Note: "直接"}, {ID: "Achird", Note: "友好"},
+	{ID: "Zubenelgenubi", Note: "随意"}, {ID: "Sadachbia", Note: "活泼"}, {ID: "Sadaltager", Note: "博学"}, {ID: "Sulafat", Note: "温暖"}, {ID: "Vindemiatrix", Note: "温柔"},
+}
+
+// ListVoices 实现 VoiceLister。
+func (p *gemini) ListVoices(context.Context, string, map[string]any) ([]Voice, error) {
+	return geminiVoices, nil
+}
+
 type geminiAudio struct {
 	Candidates []struct {
 		Content struct {
@@ -195,16 +248,23 @@ type geminiAudio struct {
 }
 
 // Speak 实现 Speaker。返回的是裸采样，需要自己加上文件头。
-func (p *gemini) Speak(ctx context.Context, model, text string, extra map[string]any) (*Sound, Usage, error) {
+func (p *gemini) Speak(ctx context.Context, model, text, manner string, extra map[string]any) (*Sound, Usage, error) {
 	ctx, cancel := context.WithTimeout(ctx, voiceTimeout)
 	defer cancel()
 	voice, _ := extra["voice"].(string)
-	var out geminiAudio
-	err := postJSON(ctx, p.endpoint(model, "generateContent"), p.headers(), map[string]any{
-		"contents": []any{map[string]any{"role": "user", "parts": []any{map[string]any{"text": text}}}},
-		"generationConfig": map[string]any{"responseModalities": []string{"AUDIO"},
-			"speechConfig": map[string]any{"voiceConfig": map[string]any{"prebuiltVoiceConfig": map[string]any{"voiceName": voice}}}},
-	}, &out)
+	out, err := withManner(manner, func(manner string) (out geminiAudio, err error) {
+		// 语气写进正文会被念出来，要放在单独的字段里。
+		part := map[string]any{"text": text}
+		if manner != "" {
+			part["speech_metadata"] = map[string]any{"style": manner}
+		}
+		err = postJSON(ctx, p.endpoint(model, "generateContent"), p.headers(), map[string]any{
+			"contents": []any{map[string]any{"role": "user", "parts": []any{part}}},
+			"generationConfig": map[string]any{"responseModalities": []string{"AUDIO"},
+				"speechConfig": map[string]any{"voiceConfig": map[string]any{"prebuiltVoiceConfig": map[string]any{"voiceName": voice}}}},
+		}, &out)
+		return out, err
+	})
 	usage := Usage{Input: out.Usage.Input, Output: out.Usage.Output}
 	if err != nil {
 		return nil, usage, err

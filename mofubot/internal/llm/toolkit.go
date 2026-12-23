@@ -25,6 +25,8 @@ const (
 
 var toolModels = []ModelInfo{{ID: toolSpeech, Name: "语音合成", Use: UseSpeech}, {ID: toolHearing, Name: "语音识别", Use: UseHearing}}
 
+var toolVoices = []Voice{{ID: "stella", Note: "女声"}, {ID: "tide", Note: "男声"}}
+
 // Found 是一条检索结果。
 type Found struct {
 	Title   string `json:"title"`

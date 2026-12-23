@@ -29,8 +29,10 @@ import (
 const (
 	autoKey = "auto_models"
 	// maxProbes 限制每类任务试用的模型数，聚合服务可能有上百个模型。
-	maxProbes     = 8
-	probeTimeout  = time.Minute
+	maxProbes    = 8
+	probeTimeout = time.Minute
+	// maxVoices 限制从来源的音色列表里试用几个。
+	maxVoices     = 3
 	probeTokens   = 2000
 	maxPainters   = 3
 	autoInterval  = 24 * time.Hour
@@ -473,6 +475,15 @@ func (s *Service) probeSpeech(ctx context.Context, m *Model) error {
 	}
 	var errs []error
 	voices := speaker.Voices(m.Model)
+	if lister, ok := client.(llm.VoiceLister); ok && len(voices) == 0 {
+		list, err := lister.ListVoices(ctx, m.Model, m.Extra)
+		if err != nil {
+			return err
+		}
+		for _, v := range list[:min(len(list), maxVoices)] {
+			voices = append(voices, v.ID)
+		}
+	}
 	if chosen, _ := m.Extra["voice"].(string); chosen != "" {
 		voices = append([]string{chosen}, voices...) // 先试管理员填写的
 	}
@@ -484,7 +495,7 @@ func (s *Service) probeSpeech(ctx context.Context, m *Model) error {
 			extra["voice"] = voice
 		}
 		start := time.Now()
-		_, usage, err := speaker.Speak(ctx, m.Model, "你好", extra)
+		_, usage, err := speaker.Speak(ctx, m.Model, "你好", "", extra)
 		s.record(Call{Task: "test"}, *m, usage, start, err)
 		if err == nil {
 			m.Extra = extra
@@ -494,6 +505,9 @@ func (s *Service) probeSpeech(ctx context.Context, m *Model) error {
 		if e, ok := errors.AsType[*llm.APIError](err); !ok || e.Status == http.StatusUnauthorized || e.Status == http.StatusNotFound || e.Status == http.StatusTooManyRequests {
 			break // 换音色也没有用
 		}
+	}
+	if len(errs) == 0 {
+		return fmt.Errorf("%w：没有可用的音色", errUnfit)
 	}
 	return errors.Join(errs...)
 }
