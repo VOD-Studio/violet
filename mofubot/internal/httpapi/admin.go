@@ -183,6 +183,8 @@ func (s *Server) assistantAdminRoutes() {
 		respond(w, r, map[string]any{"lines": s.Logs.Lines()}, nil)
 	})
 	s.admin("GET /v1/admin/backup", s.backup)
+	s.admin("GET /v1/admin/sites/{id}/export", s.exportSite)
+	s.admin("POST /v1/admin/sites/{id}/import", s.importSite)
 	s.admin("GET /v1/admin/status", s.status)
 	s.admin("GET /v1/admin/sites/{id}/traces", func(w http.ResponseWriter, r *http.Request) {
 		list, err := a.Traces(r.Context(), r.PathValue("id"))

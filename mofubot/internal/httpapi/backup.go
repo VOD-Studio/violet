@@ -11,10 +11,19 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
+
+	"github.com/VOD-Studio/mofubot/internal/persona"
+	"github.com/VOD-Studio/mofubot/internal/settings"
+	"github.com/VOD-Studio/mofubot/internal/transfer"
 )
 
-const backupKey = "last_backup"
+const (
+	backupKey = "last_backup"
+	// maxImport 是导入文件的大小上限，表情与图片都在里面。
+	maxImport = 512 << 20
+)
 
 // status 返回运行情况，供维护页显示。
 func (s *Server) status(w http.ResponseWriter, r *http.Request) {
@@ -71,6 +80,40 @@ func (s *Server) backup(w http.ResponseWriter, r *http.Request) {
 	if err := s.Assistant.DB.SetSetting(context.WithoutCancel(r.Context()), backupKey, time.Now().UTC()); err != nil {
 		slog.Warn("记录备份时间失败", "error", err)
 	}
+}
+
+// exportSite 下载一个网站的数据，用来搬到另一套部署。
+func (s *Server) exportSite(w http.ResponseWriter, r *http.Request) {
+	current, err := s.Sites.Get(r.Context(), r.PathValue("id"))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/gzip")
+	w.Header().Set("Content-Disposition", `attachment; filename="mofubot-site-`+time.Now().Format("20060102-150405")+`.json.gz"`)
+	if err := s.transfer().Export(r.Context(), current.ID, current.Name, w); err != nil {
+		slog.Error("导出网站数据失败", "error", err)
+		panic(http.ErrAbortHandler)
+	}
+}
+
+// importSite 合并导出的数据。没有 apply=1 时只返回会新增多少内容，不保存。
+func (s *Server) importSite(w http.ResponseWriter, r *http.Request) {
+	kinds := transfer.Kinds
+	if v := r.URL.Query().Get("kinds"); v != "" {
+		kinds = strings.Split(v, ",")
+	}
+	report, err := s.transfer().Import(r.Context(), r.PathValue("id"), http.MaxBytesReader(w, r.Body, maxImport), kinds, r.URL.Query().Get("apply") == "1")
+	switch {
+	case errors.Is(err, transfer.ErrInvalid), errors.Is(err, settings.ErrInvalid), errors.Is(err, persona.ErrInvalid):
+		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
+	default:
+		respond(w, r, report, err)
+	}
+}
+
+func (s *Server) transfer() *transfer.Service {
+	return &transfer.Service{DB: s.Assistant.DB, Sites: s.Sites}
 }
 
 func (s *Server) archive(w io.Writer, database string) error {
