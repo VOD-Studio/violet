@@ -95,6 +95,8 @@ type live struct {
 	learning atomic.Bool
 	// remembering 表示正在整理这个聊天室的记忆。
 	remembering atomic.Bool
+	// embedding 表示正在后台计算这个聊天室的记忆向量。
+	embedding atomic.Bool
 	// pictures 是最近几条带图的消息，旧的在前。
 	pictures []pictured
 	// voices 是还没有听的语音，旧的在前。

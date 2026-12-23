@@ -277,6 +277,27 @@ func TestRoomMemoryRecallsByMeaningAndLinks(t *testing.T) {
 	if !strings.Contains(got, "叫团子的猫") || !strings.Contains(got, "去体检") {
 		t.Errorf("回忆不符：%s", got)
 	}
+
+	// 后台新增和改过的，以及导入后还没有向量的，同样能按意思想起。
+	edited := list[slices.IndexFunc(list, func(v chat.RoomMemory) bool { return v.PersonName == "小红" })]
+	edited.Content = "怕狗"
+	for _, v := range []chat.RoomMemory{edited, {RoomID: "r1", Content: "领养日要去汪汪乐园", Importance: 3}} {
+		if _, err := r.app.Chat.SaveMemory(t.Context(), r.siteID, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.app.Chat.Wait(t.Context())
+	if got := r.asks("小刚", "喵星人好可爱"); !strings.Contains(got, "怕狗") || !strings.Contains(got, "汪汪乐园") {
+		t.Errorf("后台改过的没有想起：%s", got)
+	}
+	if _, err := r.app.db.Write.ExecContext(t.Context(), `UPDATE room_memories SET vector = NULL, vector_model = ''`); err != nil {
+		t.Fatal(err)
+	}
+	r.asks("小刚", "喵星人好可爱")
+	r.app.Chat.Wait(t.Context())
+	if got := r.asks("小刚", "喵星人好可爱"); !strings.Contains(got, "叫团子的猫") {
+		t.Errorf("没有补上向量：%s", got)
+	}
 }
 
 func TestAdministratorRevisesRoomMemory(t *testing.T) {

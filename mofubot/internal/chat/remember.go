@@ -290,6 +290,20 @@ func linked(things []string, content string) string {
 	return string(raw)
 }
 
+// embedLater 在后台补向量，同一个聊天室同时只有一次。
+func (s *Service) embedLater(siteID, roomID string) {
+	l := s.live(siteID, roomID)
+	if !l.embedding.CompareAndSwap(false, true) {
+		return
+	}
+	s.wg.Go(func() {
+		defer l.embedding.Store(false)
+		ctx, cancel := context.WithTimeout(context.Background(), speakTimeout)
+		defer cancel()
+		s.embed(ctx, siteID, roomID)
+	})
+}
+
 // embed 补上聊天室里缺少的记忆向量。没有内容检索模型或调用失败时，回忆只按字面匹配。
 func (s *Service) embed(ctx context.Context, siteID, roomID string) {
 	model := s.Assistant.Models.EmbeddingModel(ctx)
@@ -352,7 +366,11 @@ func (s *Service) SaveMemory(ctx context.Context, siteID string, v RoomMemory) (
 	things := linked(v.Things, v.Content)
 	now := time.Now().Unix()
 	if v.ID != "" {
-		if err := store.MustAffect(s.DB.Write.ExecContext(ctx, `UPDATE room_memories AS m SET content = ?, things = ?, updated_at = ?, vector = NULL, vector_model = '' WHERE site_id = ? AND id = ? AND `+notDirect, v.Content, things, now, siteID, v.ID)); err != nil {
+		err := s.DB.Write.QueryRowContext(ctx, `UPDATE room_memories AS m SET content = ?, things = ?, updated_at = ?, vector = NULL, vector_model = '' WHERE site_id = ? AND id = ? AND `+notDirect+` RETURNING room_id`, v.Content, things, now, siteID, v.ID).Scan(&v.RoomID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, store.ErrNotFound
+		}
+		if err != nil {
 			return nil, err
 		}
 	} else {
@@ -360,6 +378,7 @@ func (s *Service) SaveMemory(ctx context.Context, siteID string, v RoomMemory) (
 			return nil, err
 		}
 	}
+	s.embedLater(siteID, v.RoomID)
 	return &v, json.Unmarshal([]byte(things), &v.Things)
 }
 
@@ -625,7 +644,13 @@ func (s *Service) alike(ctx context.Context, siteID, roomID, text string, list [
 	}
 	saved, err := store.Query(ctx, s.DB.Read, func(r *sql.Rows) (v entry, err error) { return v, r.Scan(&v.id, &v.vector) },
 		`SELECT id, vector FROM room_memories WHERE site_id = ? AND room_id = ? AND vector_model = ?`, siteID, roomID, model)
-	if err != nil || len(saved) == 0 {
+	if err != nil {
+		return nil
+	}
+	if len(saved) < len(list) {
+		s.embedLater(siteID, roomID) // 导入的、换过模型的和上次没算成的
+	}
+	if len(saved) == 0 {
 		return nil
 	}
 	// 不能让向量服务拖慢回复。
