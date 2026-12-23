@@ -263,6 +263,13 @@ func (s *Server) assetRoutes() {
 		w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
 		files.ServeHTTP(w, r)
 	})
+	// 文件名里带有内容的摘要，内容变了地址也会变。
+	s.mux.HandleFunc("GET /admin/files/", func(w http.ResponseWriter, r *http.Request) {
+		if file, err := fs.Stat(s.Assets, strings.TrimPrefix(r.URL.Path, "/")); err == nil && !file.IsDir() {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		}
+		files.ServeHTTP(w, r)
+	})
 	s.mux.HandleFunc("GET /admin/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Header().Set("X-Frame-Options", "DENY")
