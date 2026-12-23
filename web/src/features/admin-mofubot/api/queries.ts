@@ -1,4 +1,4 @@
-import { apiGet, apiPost } from "@shared/api/request";
+import { apiGet, apiPatch, apiPost } from "@shared/api/request";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -9,6 +9,28 @@ export interface MofuBotAdminStatus {
 	site_model: string;
 }
 
+/** 助手的站内账号。 */
+export interface MofuBotAccountInfo {
+	username: string;
+	name: string;
+	description: string;
+	/** 没有头像时为空 */
+	avatar_url: string;
+	/** 为 false 时不收发站内消息 */
+	enabled: boolean;
+	/** 没有启用联邦时为空 */
+	federation_address: string;
+}
+
+/** 要修改的资料，省略表示不改；avatar_id 为空表示清除头像。 */
+export interface MofuBotAccountPatch {
+	name?: string;
+	description?: string;
+	avatar_id?: string;
+	enabled?: boolean;
+}
+
+const accountKey = ["mofubot", "account"];
 const statusKey = ["mofubot", "admin-status"];
 
 /**
@@ -30,6 +52,25 @@ export const useMofuBotSiteModel = () => {
 		onSuccess: () => toast.success("已沿用网站的模型，可以把它拉进群聊了"),
 		onError: (error: Error) => toast.error(`设置失败：${error.message}`),
 		onSettled: () => queryClient.invalidateQueries({ queryKey: statusKey }),
+	});
+};
+
+export const useMofuBotAccount = () =>
+	useQuery({
+		queryKey: accountKey,
+		queryFn: () => apiGet<MofuBotAccountInfo>("/admin/mofubot/account"),
+	});
+
+export const useUpdateMofuBotAccount = () => {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (patch: MofuBotAccountPatch) =>
+			apiPatch<MofuBotAccountInfo>("/admin/mofubot/account", patch),
+		onSuccess: (account) => {
+			queryClient.setQueryData(accountKey, account);
+			toast.success("账号资料已保存");
+		},
+		onError: (error: Error) => toast.error(`保存失败：${error.message}`),
 	});
 };
 

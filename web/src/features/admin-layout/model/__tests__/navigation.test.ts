@@ -24,7 +24,6 @@ describe("后台栏目权限", () => {
 		["role:view", ["/admin/roles", "/admin/permissions"]],
 		["user:update-role", []],
 		["persona:view", ["/admin/personas"]],
-		["chat:bot-manage", ["/admin/chat-bots"]],
 		["log:view", ["/admin/system"]],
 		["presence:view", ["/admin/presence"]],
 		["mcp:manage-tokens", ["/admin/mcp"]],
@@ -51,7 +50,7 @@ describe("后台栏目权限", () => {
 	it("实时状态与 MCP 接入从「设置」进入，侧栏不再单列", () => {
 		const management = getAdminSections(["*"]).find(({ id }) => id === "management");
 		const labels = management?.entries.map((entry) => entry.label);
-		expect(labels).toEqual(["人设与 Bot", "成员与权限", "设置", "系统"]);
+		expect(labels).toEqual(["人设与聊天", "成员与权限", "设置", "系统"]);
 		const settings = management?.entries.find((entry) => entry.label === "设置");
 		expect(settings?.paths).toEqual(expect.arrayContaining(["/admin/presence", "/admin/mcp"]));
 		const presenceOnly = getAdminSections(["admin:access", "presence:view"]).find(

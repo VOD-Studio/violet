@@ -1,4 +1,4 @@
-import { apiPatch, apiPost } from "@shared/api/request";
+import { apiGet, apiPatch, apiPost } from "@shared/api/request";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,20 +11,12 @@ vi.mock("@shared/api/request", () => ({
 	apiGetPaged: vi.fn(),
 	apiDelete: vi.fn(),
 }));
-vi.mock("@features/admin-bots/api/queries", () => ({
-	useBots: () => ({
-		isLoading: false,
-		data: {
-			data: [
-				{ id: "b1", name: "Rua", enabled: true },
-				{ id: "b2", name: "旧助手", enabled: false },
-			],
-		},
-	}),
-}));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+	vi.clearAllMocks();
+	vi.mocked(apiGet).mockResolvedValue([{ id: "b1", name: "Rua" }]);
+});
 afterEach(cleanup);
 
 function renderDialog(channel: Parameters<typeof ChannelDialog>[0]["channel"]) {
@@ -38,13 +30,12 @@ function renderDialog(channel: Parameters<typeof ChannelDialog>[0]["channel"]) {
 }
 
 describe("ChannelDialog", () => {
-	it("新建频道时提交名称、简介与勾选的 Bot", async () => {
+	it("新建频道时提交名称、简介与勾选的机器人", async () => {
 		vi.mocked(apiPost).mockResolvedValue({});
 		const onOpenChange = renderDialog(null);
 		fireEvent.change(screen.getByLabelText("名称"), { target: { value: " 大厅 " } });
 		fireEvent.change(screen.getByLabelText(/简介/), { target: { value: "随便聊" } });
-		fireEvent.click(screen.getByLabelText("Rua"));
-		expect(screen.getByText("（已停用）")).toBeTruthy();
+		fireEvent.click(await screen.findByLabelText("Rua"));
 		fireEvent.click(screen.getByRole("button", { name: "创建" }));
 		await waitFor(() =>
 			expect(apiPost).toHaveBeenCalledWith("/admin/chat-channels", {
@@ -56,7 +47,7 @@ describe("ChannelDialog", () => {
 		await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
 	});
 
-	it("编辑时带出现有资料，取消勾选会移出 Bot", async () => {
+	it("编辑时带出现有资料，停用的机器人仍可移出", async () => {
 		vi.mocked(apiPatch).mockResolvedValue({});
 		renderDialog({
 			id: "c1",
@@ -67,10 +58,11 @@ describe("ChannelDialog", () => {
 			muted: false,
 			archived_at: null,
 			created_at: "",
-			bots: [{ id: "b1", name: "Rua" }],
+			bots: [{ id: "b2", name: "旧助手" }],
 		});
 		expect(screen.getByLabelText("名称")).toHaveProperty("value", "大厅");
-		fireEvent.click(screen.getByLabelText("Rua"));
+		await screen.findByLabelText("Rua");
+		fireEvent.click(screen.getByLabelText("旧助手"));
 		fireEvent.click(screen.getByRole("button", { name: "保存" }));
 		await waitFor(() =>
 			expect(apiPatch).toHaveBeenCalledWith("/admin/chat-channels/c1", {
