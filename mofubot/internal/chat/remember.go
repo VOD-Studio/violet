@@ -652,6 +652,10 @@ func (s *Service) alike(ctx context.Context, siteID string, room Room, text stri
 	if err != nil {
 		return nil
 	}
+	// 关闭了「记住」的聊天室仍留着旧记忆，不能让它们占掉名额。
+	saved = slices.DeleteFunc(saved, func(e entry) bool {
+		return !slices.ContainsFunc(list, func(v RoomMemory) bool { return v.ID == e.id })
+	})
 	if len(saved) < len(list) {
 		// 导入的、换过模型的和上次没算成的
 		pending := map[string]bool{}
