@@ -72,7 +72,7 @@ export interface TurnEvent {
 	text?: string;
 	conversation_id?: string;
 	message_id?: number;
-	tool?: { id: string; title: string; status: string };
+	tool?: { id: string; title: string; status: string; note?: string };
 	call?: { id: string; function: string; arguments: unknown };
 	call_id?: string;
 	confirmation?: Confirmation;

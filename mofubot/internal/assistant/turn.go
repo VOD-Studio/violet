@@ -40,6 +40,8 @@ type ToolEvent struct {
 	ID     string `json:"id"`
 	Title  string `json:"title"`
 	Status string `json:"status"`
+	// Note 是耗时较长的工具正在做的事。
+	Note string `json:"note,omitempty"`
 }
 
 // Turn 是正在进行的一轮对话。

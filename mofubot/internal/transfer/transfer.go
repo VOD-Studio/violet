@@ -81,6 +81,7 @@ var tables = []table{
 	{kind: KindConversations, name: "messages", columns: []string{"id", "conversation_id", "role", "text", "data", "created_at"}, order: "t.id", from: ofConversation, uncounted: true},
 	{kind: KindConversations, name: "pictures", columns: []string{"id", "conversation_id", "mime", "data", "created_at"}, key: []string{"id"}, binary: "data", from: ofConversation, uncounted: true},
 	{kind: KindConversations, name: "reminders", columns: []string{"id", "owner", "conversation_id", "content", "repeat", "due_at", "created_at"}, key: []string{"owner", "content", "due_at"}, uncounted: true},
+	{kind: KindConversations, name: "todos", columns: []string{"id", "owner", "content", "due", "done_at", "created_at"}, key: []string{"owner", "content", "due"}, uncounted: true},
 	{kind: KindStickers, name: "stickers", columns: []string{"id", "hash", "mime", "data", "description", "emotions", "status", "source", "note", "uses", "used_at", "created_at"}, key: []string{"hash"}, global: true, binary: "data", where: "t.source = '" + sticker.SourceUpload + "'"},
 	{kind: KindDocuments, name: "documents", columns: []string{"id", "data"}, where: "t.added = 1"},
 }
@@ -455,7 +456,7 @@ func (m *merge) exists(ctx context.Context, t table, v map[string]any) (bool, er
 }
 
 // identified 的编号在整个数据库里唯一，被别的网站占用时换一个新的。
-var identified = map[string]string{"learned": "learned", "memories": "memory", "room_memories": "memory", "reminders": "reminder", "stickers": "sticker"}
+var identified = map[string]string{"learned": "learned", "memories": "memory", "room_memories": "memory", "reminders": "reminder", "stickers": "sticker", "todos": "todo"}
 
 func (m *merge) insert(ctx context.Context, t table, v map[string]any) (int64, error) {
 	if prefix, ok := identified[t.name]; ok {

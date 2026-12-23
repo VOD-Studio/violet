@@ -76,6 +76,13 @@ type tgMessage struct {
 		ID   int64   `json:"message_id"`
 		From *tgUser `json:"from"`
 	} `json:"reply_to_message"`
+	// Forward 说明转发自谁，按来源只有其中一项。
+	Forward *struct {
+		User   *tgUser `json:"sender_user"`
+		Hidden string  `json:"sender_user_name"`
+		Sender *tgChat `json:"sender_chat"`
+		Chat   *tgChat `json:"chat"`
+	} `json:"forward_origin"`
 	Photo   []tgFile `json:"photo"`
 	Voice   *tgFile  `json:"voice"`
 	Sticker *struct {
@@ -318,7 +325,21 @@ func (t *telegram) incoming(ctx context.Context, m *tgMessage, fresh bool) (in p
 	if fresh {
 		t.attach(ctx, m, &in.Message)
 	}
-	return in, strings.TrimSpace(in.Message.Text) != "" || len(in.Message.Images) > 0 || in.Message.Voice != ""
+	if f := m.Forward; f != nil {
+		name := f.Hidden
+		switch {
+		case f.User != nil:
+			name = f.User.name()
+		case f.Sender != nil:
+			name = f.Sender.Title
+		case f.Chat != nil:
+			name = f.Chat.Title
+		}
+		// 转发的话不是这个人说的，里面 @ 了谁也不算。
+		in.Message.Forward = []protocol.ForwardedMessage{{Name: name, Text: in.Message.Text, Images: in.Message.Images}}
+		in.Message.Text, in.Message.Images, in.Message.Mentioned = "", nil, false
+	}
+	return in, len(in.Message.Forward) > 0 || strings.TrimSpace(in.Message.Text) != "" || len(in.Message.Images) > 0 || in.Message.Voice != ""
 }
 
 // attach 取回图片、表情和语音。取不到时写成文字，不丢掉整条消息。

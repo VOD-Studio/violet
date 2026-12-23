@@ -99,7 +99,7 @@ func (m *Manager) Tools(_ context.Context, s assistant.Scope) []assistant.Tool {
 			}
 			out = append(out, assistant.Tool{
 				Name: strings.ReplaceAll(a.id, "-", "_") + "__" + t.Name, Title: title, Description: t.Description, Parameters: t.Parameters,
-				ReadOnly: t.ReadOnly, External: true, Write: !t.ReadOnly, Confirm: !t.ReadOnly,
+				ReadOnly: t.ReadOnly, External: true, Write: !t.ReadOnly, Confirm: !t.ReadOnly, Extra: true, Group: a.name,
 				Run: func(ctx context.Context, args json.RawMessage) (string, error) {
 					return a.run(ctx, s, plugin.MethodTool, plugin.ToolParams{Name: t.Name, Arguments: args, Scope: scope(s)})
 				},

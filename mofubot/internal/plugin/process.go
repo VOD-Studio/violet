@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/VOD-Studio/mofubot/internal/child"
 	"github.com/VOD-Studio/mofubot/internal/rpc"
 	"github.com/VOD-Studio/mofubot/sdk/plugin"
 )
@@ -20,10 +21,6 @@ const (
 	stopGrace   = 3 * time.Second
 	logLines    = 200
 )
-
-// passedEnv 是交给插件的环境变量。其余变量可能含有 MofuBot 自己的密钥，不能继承。
-var passedEnv = []string{"PATH", "LANG", "LC_ALL", "TZ", "SSL_CERT_FILE", "SSL_CERT_DIR",
-	"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "SystemRoot"}
 
 // process 是一个正在运行的插件进程。
 type process struct {
@@ -47,16 +44,11 @@ func launch(ctx context.Context, dir string, m *plugin.Manifest, params plugin.I
 	}
 	cmd := exec.Command(program, args[1:]...) // #nosec G204 -- 安装插件即信任它的程序，只有管理员可以安装
 	cmd.Dir = dir
-	cmd.Env = []string{"HOME=" + params.DataDir, "TMPDIR=" + os.TempDir()}
-	for _, name := range passedEnv {
-		if v, ok := os.LookupEnv(name); ok {
-			cmd.Env = append(cmd.Env, name+"="+v)
-		}
-	}
+	cmd.Env = child.Environ(params.DataDir)
 	cmd.Stderr = stderr
 	// 子进程可能继承标准错误而不退出，不能让 Wait 一直等待。
 	cmd.WaitDelay = time.Second
-	isolate(cmd)
+	child.Isolate(cmd)
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -73,14 +65,14 @@ func launch(ctx context.Context, dir string, m *plugin.Manifest, params plugin.I
 		defer close(p.done)
 		readErr := p.conn.Run(context.WithoutCancel(ctx))
 		// 输出关闭后进程可能仍在运行，留着它会占用资源并与重启后的进程冲突。
-		timer := time.AfterFunc(stopGrace, func() { kill(cmd) })
+		timer := time.AfterFunc(stopGrace, func() { child.Kill(cmd) })
 		if readErr != nil {
-			kill(cmd)
+			child.Kill(cmd)
 		}
 		p.err = cmd.Wait()
 		timer.Stop()
 		// 主进程退出后清理它留下的子进程。
-		kill(cmd)
+		child.Kill(cmd)
 		if readErr != nil {
 			p.err = readErr
 		}
@@ -110,7 +102,7 @@ func (p *process) stop() {
 	select {
 	case <-p.done:
 	case <-time.After(stopGrace):
-		kill(p.cmd)
+		child.Kill(p.cmd)
 		<-p.done
 	}
 }

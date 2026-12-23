@@ -234,7 +234,7 @@ export function FileButton({
 	onFiles,
 	...rest
 }: Omit<ButtonProps, "onClick" | "state"> & {
-	accept: string;
+	accept?: string;
 	multiple?: boolean;
 	onFiles: (files: File[]) => Promise<unknown>;
 }) {

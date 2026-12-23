@@ -203,6 +203,10 @@ func (s *Server) assistantAdminRoutes() {
 		_, err := s.Connections.Save(ctx, in)
 		return connections(), err
 	})
+	s.admin("GET /v1/admin/connections/runs", func(w http.ResponseWriter, r *http.Request) {
+		list, err := s.Connections.Runs(r.Context())
+		respond(w, r, map[string]any{"runs": list}, err)
+	})
 	s.admin("POST /v1/admin/connections/search", func(w http.ResponseWriter, r *http.Request) {
 		result, err := s.Connections.TestSearch(r.Context())
 		if err != nil {

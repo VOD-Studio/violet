@@ -24,6 +24,24 @@ func (s *Server) pluginRoutes() {
 	save(s, "PUT /v1/admin/plugins/{id}", 256<<10, func(ctx context.Context, r *http.Request, in plugin.Settings) (plugin.View, error) {
 		return s.Plugins.Save(ctx, r.PathValue("id"), in)
 	})
+	s.admin("GET /v1/admin/market", func(w http.ResponseWriter, r *http.Request) {
+		v, err := s.Plugins.Market(r.Context())
+		respond(w, r, v, err)
+	})
+	save(s, "PUT /v1/admin/market/sources", 64<<10, func(ctx context.Context, _ *http.Request, in struct {
+		Sources []string `json:"sources"`
+	}) (*plugin.Market, error) {
+		if err := s.Plugins.SaveSources(ctx, in.Sources); err != nil {
+			return nil, err
+		}
+		return s.Plugins.Market(ctx)
+	})
+	save(s, "POST /v1/admin/market/install", 4<<10, func(ctx context.Context, _ *http.Request, in struct {
+		Source string `json:"source"`
+		ID     string `json:"id"`
+	}) (plugin.View, error) {
+		return s.Plugins.InstallOffer(ctx, in.Source, in.ID)
+	})
 	s.remove("DELETE /v1/admin/plugins/{id}", s.Plugins.Remove)
 	s.admin("GET /v1/admin/plugins/{id}/logs", func(w http.ResponseWriter, r *http.Request) {
 		lines, err := s.Plugins.Logs(r.PathValue("id"))

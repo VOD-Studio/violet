@@ -33,12 +33,12 @@ func sceneNote(text string) string {
 
 // systemPrompt 只放同一站点内稳定的内容，便于模型服务复用缓存；
 // 时间、页面等每次变化的信息放在最后一条用户消息里。
-func systemPrompt(p persona.Persona, h protocol.Hello, overview []knowledge.TypeCount, functions []protocol.Function, searchable bool, rules string) string {
-	return PersonaPrompt(p) + sceneNote(p.Private) + sitePrompt(h, overview, functions, searchable) + "\n<工作方式>\n" + rules + fixedRules
+func systemPrompt(p persona.Persona, h protocol.Hello, overview []knowledge.TypeCount, hidden []Tool, rules string) string {
+	return PersonaPrompt(p) + sceneNote(p.Private) + sitePrompt(h, overview, hidden) + "\n<工作方式>\n" + rules + fixedRules
 }
 
 // sitePrompt 介绍所在的网站和可以使用的内容与功能。
-func sitePrompt(h protocol.Hello, overview []knowledge.TypeCount, functions []protocol.Function, searchable bool) string {
+func sitePrompt(h protocol.Hello, overview []knowledge.TypeCount, hidden []Tool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "\n<网站>\n你所在的网站是「%s」（%s）。\n", h.Name, h.URL)
 	if h.Description != "" {
@@ -58,10 +58,10 @@ func sitePrompt(h protocol.Hello, overview []knowledge.TypeCount, functions []pr
 		}
 		b.WriteString("。\n")
 	}
-	if searchable {
+	if len(hidden) > 0 {
 		groups := map[string]int{}
-		for _, f := range functions {
-			groups[f.Group]++
+		for _, t := range hidden {
+			groups[t.Group]++
 		}
 		names := make([]string, 0, len(groups))
 		for g, n := range groups {
@@ -71,7 +71,7 @@ func sitePrompt(h protocol.Hello, overview []knowledge.TypeCount, functions []pr
 			names = append(names, fmt.Sprintf("%s %d 项", g, n))
 		}
 		slices.Sort(names)
-		fmt.Fprintf(&b, "网站提供的功能很多，先用 %s 查找，再用 %s 调用。功能分组：%s。\n", toolFindFunctions, toolCallFunction, strings.Join(names, "，"))
+		fmt.Fprintf(&b, "还有很多功能没有直接列出，先用 %s 查找，再用 %s 调用。功能分组：%s。\n", toolFindFunctions, toolCallFunction, strings.Join(names, "，"))
 	}
 	b.WriteString("</网站>\n\n你能做什么以手上的工具和看到的内容为准：有联网检索就能查站外和近期的事，有画图工具就能画图，消息里附有图片或图片描述就说明你看得到。不要凭印象说自己做不到，也不要答应没有工具的事。\n")
 	return b.String()

@@ -3,6 +3,8 @@ package app
 import (
 	"archive/zip"
 	"bytes"
+	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -10,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -170,6 +173,15 @@ func TestPluginLifecycle(t *testing.T) {
 		if got := last(t, alice.say("", "暗号", nil), assistant.EventDone).Text; got != "对上了" {
 			t.Fatalf("直接回答：%q", got)
 		}
+		if got := last(t, alice.say("", "/card 花", nil), assistant.EventDone).Text; got != "后台还没有配置浏览器" {
+			t.Fatalf("没有浏览器时应说明原因：%q", got)
+		}
+		h.app.Plugins.Render = func(_ context.Context, html string, width int) ([]byte, error) {
+			return []byte(html + strconv.Itoa(width)), nil
+		}
+		if got := last(t, alice.say("", "/card 花", nil), assistant.EventDone); got.Data.Sticker != "data:image/jpeg;base64,"+base64.StdEncoding.EncodeToString([]byte("<b>花</b>300")) {
+			t.Fatalf("应附上渲染的图片：%+v", got.Data)
+		}
 		if got := last(t, alice.say("", "/help", nil), assistant.EventDone).Text; !strings.Contains(got, "/ask") {
 			t.Fatalf("命令列表：%q", got)
 		}
@@ -219,7 +231,7 @@ func TestPluginLifecycle(t *testing.T) {
 			s     plugin.Settings
 			guest bool
 			user  bool
-		}{{plugin.Settings{Audience: assistant.Audience{Access: assistant.AccessUsers}}, false, true}, {plugin.Settings{Audience: assistant.Audience{Access: assistant.AccessAdmins}}, false, false}, {plugin.Settings{Audience: assistant.Audience{Sites: []string{"other"}}}, false, false}} {
+		}{{plugin.Settings{Audience: assistant.Audience{Access: assistant.AccessUsers}}, false, true}, {plugin.Settings{Audience: assistant.Audience{Access: assistant.AccessAdmins}}, false, false}, {plugin.Settings{Audience: assistant.Audience{Access: assistant.AccessAdmins, People: []string{"user:alice"}}}, false, true}, {plugin.Settings{Audience: assistant.Audience{Sites: []string{"other"}}}, false, false}} {
 			c.s.Enabled = true
 			h.configurePlugin(c.s)
 			h.pluginState(plugin.StateRunning)

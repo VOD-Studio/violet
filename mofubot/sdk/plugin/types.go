@@ -31,6 +31,7 @@ const (
 	MethodDelta        = "model/delta"
 	MethodHostGenerate = "host/generate"
 	MethodHostSearch   = "host/search"
+	MethodHostRender   = "host/render"
 )
 
 // 可以声明的钩子。
@@ -230,6 +231,13 @@ type HostSearchParams struct {
 	SiteID string `json:"site_id"`
 	Query  string `json:"query"`
 	Limit  int    `json:"limit,omitempty"`
+}
+
+// HostRenderParams 把 HTML 渲染成图片，高度随内容而定。
+type HostRenderParams struct {
+	HTML string `json:"html"`
+	// Width 是页面宽度，默认为 1200，最大为 2000。
+	Width int `json:"width,omitempty"`
 }
 
 // Hit 是一条检索结果。

@@ -383,13 +383,26 @@ type ChatMessage struct {
 	// Images 是 MofuBot 可以直接读取的图片，使用 data URL。
 	Images []string `json:"images,omitempty"`
 	// Voice 是一段语音，使用 data URL。支持 wav、mp3、ogg、m4a 和 webm。
-	Voice   string `json:"voice,omitempty"`
-	ReplyTo string `json:"reply_to,omitempty"`
+	Voice string `json:"voice,omitempty"`
+	// Forward 是转发来的消息，按时间排列。合并转发的聊天记录有多条。
+	Forward []ForwardedMessage `json:"forward,omitempty"`
+	ReplyTo string             `json:"reply_to,omitempty"`
 	// Mentioned 为真表示消息明确 @ 了 MofuBot。
 	Mentioned bool `json:"mentioned,omitempty"`
 	// Deleted 为真表示消息已删除，只需要提供 ID。
 	Deleted bool      `json:"deleted,omitempty"`
 	SentAt  time.Time `json:"sent_at"`
+}
+
+// ForwardedMessage 是转发来的一条消息。
+type ForwardedMessage struct {
+	// Name 是原来的发言者，不知道时为空。
+	Name string `json:"name,omitempty"`
+	Text string `json:"text,omitempty"`
+	// Images 使用 data URL。
+	Images []string `json:"images,omitempty"`
+	// Forward 是这条消息里又转发的聊天记录。
+	Forward []ForwardedMessage `json:"forward,omitempty"`
 }
 
 // ChatSender 描述发言者。

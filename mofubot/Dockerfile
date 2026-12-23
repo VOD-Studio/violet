@@ -19,12 +19,14 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=web /src/web/dist web/dist
-RUN go build -trimpath -ldflags "-s -w -X main.version=${VERSION#v}" -o /out/mofubot ./cmd/mofubot && mkdir -p /out/data
+RUN go build -trimpath -ldflags "-s -w -X main.version=${VERSION#v}" -o /out/mofubot ./cmd/mofubot && mkdir -p /out/data /out/plugins/toolbox
+RUN go build -trimpath -ldflags "-s -w" -o /out/plugins/toolbox/plugin ./examples/plugin-toolbox && cp examples/plugin-toolbox/plugin.json /out/plugins/toolbox/
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/mofubot /usr/local/bin/mofubot
+COPY --from=build /out/plugins /usr/local/share/mofubot/plugins
 COPY --from=build --chown=nonroot:nonroot /out/data /data
-ENV MOFUBOT_DATA_DIR=/data
+ENV MOFUBOT_DATA_DIR=/data MOFUBOT_PLUGIN_BUNDLE=/usr/local/share/mofubot/plugins
 VOLUME /data
 EXPOSE 8787
 HEALTHCHECK --interval=30s --timeout=6s --start-period=10s CMD ["/usr/local/bin/mofubot", "health"]

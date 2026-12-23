@@ -26,6 +26,29 @@
 
 在后台“插件”页上传后默认停用，填好配置再启用。
 
+### 插件目录
+
+把下面这样的 JSON 放在任意 https 地址上，别人在后台“插件市场”里填上它，就能直接安装和更新：
+
+```json
+{
+  "plugins": [
+    {
+      "id": "hello",
+      "name": "打招呼",
+      "version": "1.0.0",
+      "description": "会说你好。",
+      "author": "作者",
+      "homepage": "https://example.com/hello",
+      "download": "hello-1.0.0.zip",
+      "sha256": "安装包的 SHA-256，64 位十六进制"
+    }
+  ]
+}
+```
+
+`download` 可以写相对地址。`version` 与已安装的不同时，市场里会显示更新。缺少校验和、标识或版本的插件不会列出，下载内容与校验和不符时不会安装。
+
 ## 用 Go 编写
 
 ```go
@@ -85,6 +108,7 @@ zip -j toolbox.zip plugin examples/plugin-toolbox/plugin.json
 | 到 MofuBot | `model/delta`（通知） | `model/generate` 期间的流式增量，用 `stream` 对应到请求 |
 | 到 MofuBot | `host/generate` | 用后台配置的“判断与整理”模型完成一次调用 |
 | 到 MofuBot | `host/search` | 检索网站的公开内容 |
+| 到 MofuBot | `host/render` | 把 HTML 渲染成图片，返回 `{"image": "data:image/jpeg;base64,…"}`，后台没有配置浏览器时返回错误 |
 | 双向 | `$/cancel`（通知） | 参数 `{"id": …}`，对方不再需要该请求的结果，仍须应答 |
 
 返回错误时，`error.message` 会作为失败原因交给模型或用户，不要写入密钥。

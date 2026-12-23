@@ -232,6 +232,15 @@ func TestPlatformChat(t *testing.T) {
 	if seen := r.model.lastMessages(); !strings.Contains(seen, "你：可以呀") {
 		t.Error("忘了自己说过的话")
 	}
+	// 转发的话不是转发的人说的，里面 @ 它也不算叫它。
+	tg.say(-100, 5, "@mofu_bot 帮我浇水", "entities", mention, "forward_origin", map[string]any{"type": "hidden_user", "sender_user_name": "小绿"})
+	tg.quiet()
+	r.model.script(reply{text: "看到了"})
+	tg.say(-100, 6, "@mofu_bot 看上面", "entities", mention)
+	tg.next()
+	if seen := r.model.lastMessages(); !strings.Contains(seen, "人5：［转发自 小绿］@mofu_bot 帮我浇水") {
+		t.Errorf("应说明是谁说的：%s", seen)
+	}
 
 	rooms, err := r.app.Chat.Rooms(t.Context(), r.siteID)
 	if err != nil || len(rooms) != 1 || rooms[0].Platform != "Telegram" || rooms[0].Name != "植物群" {

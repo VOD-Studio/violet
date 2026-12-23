@@ -18,6 +18,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/config"
 	"github.com/VOD-Studio/mofubot/internal/connect"
 	"github.com/VOD-Studio/mofubot/internal/draw"
+	"github.com/VOD-Studio/mofubot/internal/files"
 	"github.com/VOD-Studio/mofubot/internal/httpapi"
 	"github.com/VOD-Studio/mofubot/internal/journal"
 	"github.com/VOD-Studio/mofubot/internal/knowledge"
@@ -78,16 +79,17 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		_, _ = rand.Read(b)
 		return hex.EncodeToString(b)
 	})
+	connections := connect.New(db, box)
 	plugins, err := plugin.NewManager(db, box, cfg.DataDir, modelService, index)
 	if err == nil {
-		plugins.Version = cfg.Version
+		plugins.Version, plugins.Bundle, plugins.Render = cfg.Version, cfg.PluginBundle, connections.Render
 		err = plugins.Open(ctx)
 	}
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("读取插件: %w", err), db.Close())
 	}
-	connections := connect.New(db, box)
-	connections.Version, connections.Source = cfg.Version, modelService
+	documents := &files.Service{DB: db, DataDir: cfg.DataDir}
+	connections.Version, connections.Source, connections.Workspace = cfg.Version, modelService, documents.WorkspaceDir()
 	if err := connections.Open(ctx); err != nil {
 		return nil, errors.Join(fmt.Errorf("读取外部连接: %w", err), db.Close())
 	}
@@ -99,7 +101,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	bot := &assistant.Assistant{
 		DB: db, Sites: sites, Broker: calls, Models: modelService, Knowledge: index,
 		Personas: persona.NewService(db), Settings: siteSettings,
-		Extensions: []assistant.Extension{memories, stickers, reminders, connections, &draw.Service{Models: modelService, Settings: siteSettings, Quota: quota},
+		Extensions: []assistant.Extension{memories, stickers, reminders, connections, documents, &draw.Service{Models: modelService, Settings: siteSettings, Quota: quota},
 			&voice.Service{Models: modelService, Settings: siteSettings, Quota: quota}, plugins},
 	}
 	reminders.Assistant = bot
@@ -109,7 +111,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	diary := &journal.Service{DB: db, Assistant: bot, Broker: calls, Chat: rooms}
 	return &App{
 		Sites: sites, Broker: calls, Assistant: bot, Plugins: plugins, Memory: memories, Chat: rooms, Connections: connections, Reminders: reminders, Journal: diary, Platforms: platforms, stickers: stickers, db: db,
-		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Plugins: plugins, Memory: memories, Stickers: stickers, Chat: rooms, Connections: connections, Reminders: reminders, Journal: diary, Platforms: platforms, Logs: cfg.Logs, DataDir: cfg.DataDir, Version: cfg.Version, Started: time.Now(), Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
+		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Plugins: plugins, Memory: memories, Stickers: stickers, Chat: rooms, Connections: connections, Reminders: reminders, Journal: diary, Platforms: platforms, Files: documents, Logs: cfg.Logs, DataDir: cfg.DataDir, Version: cfg.Version, Started: time.Now(), Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
 	}, nil
 }
 

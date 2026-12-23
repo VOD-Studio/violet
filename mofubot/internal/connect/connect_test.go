@@ -16,6 +16,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/VOD-Studio/mofubot/internal/assistant"
+	"github.com/VOD-Studio/mofubot/internal/browse"
 	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/secret"
 	"github.com/VOD-Studio/mofubot/internal/store"
@@ -70,7 +71,7 @@ func TestReadPages(t *testing.T) {
 	defer server.Close()
 	f := newFetcher()
 	read := func(text, address string) (string, error) {
-		tool := find(t, f.tools(online{config: Web{Read: true}}, text), "mofu_web_read")
+		tool := find(t, f.tools(online{config: Web{Read: true}}, assistant.Scope{Text: text}), "mofu_web_read")
 		return tool.Run(t.Context(), json.RawMessage(`{"url":"`+address+`"}`))
 	}
 	if _, err := read("看看 "+server.URL+"/a", server.URL+"/a"); err == nil || !strings.Contains(err.Error(), "不是公开网站") {
@@ -80,13 +81,67 @@ func TestReadPages(t *testing.T) {
 	if _, err := read("你好", server.URL+"/a?secret=1"); err == nil {
 		t.Fatal("应拒绝模型自己拼的地址")
 	}
-	tool := find(t, f.tools(online{config: Web{Read: true}}, "看看"+server.URL+"/a，谢谢"), "mofu_web_read")
+	tool := find(t, f.tools(online{config: Web{Read: true}}, assistant.Scope{Text: "看看" + server.URL + "/a，谢谢"}), "mofu_web_read")
 	out, err := tool.Run(t.Context(), json.RawMessage(`{"url":"`+server.URL+`/a"}`))
 	if err != nil || !strings.Contains(out, "## 虎尾兰") || !strings.Contains(out, "耐阴，[少浇水]("+server.URL+"/b)。") || strings.Contains(out, "菜单") || strings.Contains(out, "x()") {
 		t.Fatalf("正文不符：%s %v", out, err)
 	}
 	if out, err = tool.Run(t.Context(), json.RawMessage(`{"url":"`+server.URL+`/b"}`)); err != nil || !strings.Contains(out, "每月一次") {
 		t.Fatalf("应可以打开网页中的链接：%s %v", out, err)
+	}
+}
+
+type fakeBrowser struct{ opened []string }
+
+func (f *fakeBrowser) Read(_ context.Context, target string) (*browse.Page, error) {
+	f.opened = append(f.opened, "读 "+target)
+	return &browse.Page{URL: target, HTML: "<title>花店</title><p>今天有洋桔梗</p>"}, nil
+}
+
+func (f *fakeBrowser) Shot(_ context.Context, c browse.Content) ([]byte, error) {
+	f.opened = append(f.opened, "截 "+c.URL+c.HTML)
+	return []byte("图"), nil
+}
+
+func TestBrowser(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/long" {
+			_, _ = w.Write([]byte("<p>" + strings.Repeat("字", thin) + "</p>"))
+			return
+		}
+		_, _ = w.Write([]byte("<div id=root></div><script src=/app.js></script>"))
+	}))
+	defer server.Close()
+	f, b := newFetcher(), &fakeBrowser{}
+	var pictures []string
+	scope := assistant.Scope{Text: server.URL + "/app 和 " + server.URL + "/long", AddPicture: func(_ context.Context, mime string, data []byte) error {
+		pictures = append(pictures, mime+string(data))
+		return nil
+	}}
+	run := func(name, path string) (string, error) {
+		return find(t, f.tools(online{config: Web{Read: true}, browser: b}, scope), name).Run(t.Context(), json.RawMessage(`{"url":"`+server.URL+path+`"}`))
+	}
+	if _, err := run("mofu_web_read", "/app"); err == nil || len(b.opened) != 0 {
+		t.Fatalf("内网地址不应交给浏览器：%v %v", b.opened, err)
+	}
+	f.allow = func(netip.AddrPort) bool { return true }
+	if out, err := run("mofu_web_read", "/app"); err != nil || !strings.Contains(out, "洋桔梗") {
+		t.Errorf("没有正文时应用浏览器读：%s %v", out, err)
+	}
+	if out, err := run("mofu_web_read", "/long"); err != nil || strings.Contains(out, "洋桔梗") || len(b.opened) != 1 {
+		t.Errorf("有正文时不需要浏览器：%s %v", out, err)
+	}
+	if _, err := run("mofu_web_shot", "/app"); err != nil || len(pictures) != 1 || pictures[0] != "image/jpeg图" {
+		t.Errorf("应附上截图：%v %v", pictures, err)
+	}
+	if _, err := run("mofu_web_shot", "/other"); err == nil {
+		t.Error("应拒绝模型自己拼的地址")
+	}
+	s, _, _ := open(t)
+	config := s.Settings()
+	config.Web.Browser = server.URL
+	if _, err := s.Save(t.Context(), config); err == nil {
+		t.Error("不是浏览器的地址不应保存")
 	}
 }
 
@@ -239,7 +294,7 @@ func TestPagesAreReadBySourceWhenUnreachable(t *testing.T) {
 	defer server.Close()
 	f, source := newFetcher(), &fakeSource{name: "某来源"}
 	read := func() (string, error) {
-		tool := find(t, f.tools(online{config: Web{Read: true}, source: source}, server.URL), "mofu_web_read")
+		tool := find(t, f.tools(online{config: Web{Read: true}, source: source}, assistant.Scope{Text: server.URL}), "mofu_web_read")
 		return tool.Run(t.Context(), json.RawMessage(`{"url":"`+server.URL+`"}`))
 	}
 	if _, err := read(); err == nil {
