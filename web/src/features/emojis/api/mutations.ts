@@ -6,14 +6,14 @@
  * （AGENTS.md「公共组件提炼」约定）。
  */
 import type { EmojiUploadResult } from "@entities/emoji/model/types";
-import { apiPost } from "@shared/api/request";
+import { apiUpload } from "@shared/api/request";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 export const uploadEmoji = async (file: File, signal?: AbortSignal): Promise<EmojiUploadResult> => {
 	const form = new FormData();
 	form.append("file", file);
-	return apiPost<EmojiUploadResult>("/uploads/emoji", form, {
+	return apiUpload<EmojiUploadResult>("post", "/uploads/emoji", form, {
 		signal,
 		"axios-retry": { retries: 0 },
 	});

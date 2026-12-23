@@ -39,7 +39,7 @@ export interface CancelUploadResult {
 	file?: CompleteUploadResult;
 }
 
-/** 服务端已确认的上传字节数、文件总字节数与百分比。 */
+/** 已保存的分片加上正在发送的字节数、文件总字节数与百分比；分片失败时会退回。 */
 export interface UploadProgress {
 	uploaded: number;
 	total: number;

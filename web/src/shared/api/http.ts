@@ -191,6 +191,11 @@ export const createHttpClient = (opts: HttpClientOptions = {}): AxiosInstance =>
 				throw ApiError.network();
 			}
 
+			// axios 用同一个错误码表示超时和请求中断，只有超时带有这段文字
+			if (err.code === "ECONNABORTED" && err.message.startsWith("timeout")) {
+				throw ApiError.network("请求超时，请稍后重试");
+			}
+
 			throw new ApiError({
 				error: "UNKNOWN",
 				message: err.message || "未知错误",

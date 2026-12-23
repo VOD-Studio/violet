@@ -1,5 +1,6 @@
 import type { AxiosRequestConfig } from "axios";
 import { getCSRFToken } from "./csrf";
+import { ApiError } from "./error";
 import { httpClient, type UnpackedResponse } from "./http";
 import type { PagedResponse } from "./types";
 
@@ -52,6 +53,63 @@ export const apiPost = async <T>(
 ): Promise<T> => {
 	const res = await httpClient.post<UnpackedResponse<T>>(url, body, config);
 	return res.data.data;
+};
+
+/** 上传时允许的最长停顿：这么久没有发出新的数据，也没有等到响应，就视为断线。 */
+export const UPLOAD_STALL_MS = 60_000;
+
+/** 上传请求的附加选项。 */
+export interface ApiUploadOptions extends AxiosRequestConfig {
+	/** 浏览器已发出的请求体字节数，不代表服务端已经保存。 */
+	onProgress?: (sent: number) => void;
+}
+
+/**
+ * 发送文件内容的写接口，返回业务数据。
+ *
+ * 文件大小和线路快慢都不固定，因此不限制总时长，只在长时间没有进展时中止。
+ */
+export const apiUpload = async <T>(
+	method: "post" | "put",
+	url: string,
+	body: FormData | ArrayBuffer,
+	{ onProgress, signal, ...config }: ApiUploadOptions = {},
+): Promise<T> => {
+	const controller = new AbortController();
+	const abort = () => controller.abort();
+	let stalled = false;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const extend = () => {
+		clearTimeout(timer);
+		timer = setTimeout(() => {
+			stalled = true;
+			abort();
+		}, UPLOAD_STALL_MS);
+	};
+	if (signal?.aborted) abort();
+	signal?.addEventListener?.("abort", abort, { once: true });
+	extend();
+	try {
+		const res = await httpClient.request<UnpackedResponse<T>>({
+			...config,
+			method,
+			url,
+			data: body,
+			timeout: 0,
+			signal: controller.signal,
+			onUploadProgress: ({ loaded }) => {
+				extend();
+				onProgress?.(loaded);
+			},
+		});
+		return res.data.data;
+	} catch (error) {
+		if (stalled) throw ApiError.network("上传超时，请检查网络后重试");
+		throw error;
+	} finally {
+		clearTimeout(timer);
+		signal?.removeEventListener?.("abort", abort);
+	}
 };
 
 /**

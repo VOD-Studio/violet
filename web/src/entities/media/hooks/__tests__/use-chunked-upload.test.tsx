@@ -226,6 +226,53 @@ describe("真实分片请求编排", () => {
 		expect(cancelURL).toBe(`/uploads/${token}`);
 	});
 
+	it("慢线路只要还有进展就不超时，停住一分钟才报错并退回未保存的进度", async () => {
+		const sending = Promise.withResolvers<InternalAxiosRequestConfig>();
+		httpClient.defaults.adapter = async (config) => {
+			if (config.url === "/uploads") {
+				return success(config, {
+					instant: false,
+					upload_id: "slow",
+					chunk_size: 100,
+					total_chunks: 1,
+					uploaded_chunks: [],
+				});
+			}
+			return new Promise((_, reject) => {
+				config.signal?.addEventListener?.("abort", () =>
+					reject(new CanceledError("取消", config)),
+				);
+				sending.resolve(config);
+			});
+		};
+		const { result } = renderHook(() => useChunkedUpload());
+		const onProgress = vi.fn();
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		try {
+			const upload = result.current.uploadFile(new File(["x".repeat(100)], "slow.png"), {
+				onProgress,
+			});
+			const settled = vi.fn();
+			upload.then(settled, settled);
+			const config = await sending.promise;
+			const send = config.onUploadProgress as unknown as (event: { loaded: number }) => void;
+			for (const loaded of [20, 40, 60]) {
+				await vi.advanceTimersByTimeAsync(50_000);
+				send({ loaded });
+			}
+			expect(settled).not.toHaveBeenCalled();
+			expect(onProgress).toHaveBeenLastCalledWith({ uploaded: 60, total: 100, percent: 60 });
+			await vi.advanceTimersByTimeAsync(60_000);
+			await expect(upload).rejects.toMatchObject({
+				code: "NETWORK_ERROR",
+				message: "上传超时，请检查网络后重试",
+			});
+			expect(onProgress).toHaveBeenLastCalledWith({ uploaded: 0, total: 100, percent: 0 });
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("哈希读取前取消不发起网络写入", async () => {
 		const adapter = vi.fn();
 		httpClient.defaults.adapter = adapter;
