@@ -50,4 +50,14 @@ func (s *Server) platformRoutes() {
 	s.admin("DELETE /v1/admin/sites/{id}/platforms/{platform}/links", func(w http.ResponseWriter, r *http.Request) {
 		respond(w, r, nil, s.Platforms.Unlink(r.Context(), r.PathValue("id"), r.PathValue("platform"), r.URL.Query().Get("person")))
 	})
+	save(s, "POST /v1/admin/sites/{id}/scans", 4<<10, func(ctx context.Context, r *http.Request, in struct {
+		Platform string `json:"platform"`
+	}) (*platform.Scan, error) {
+		return s.Platforms.StartScan(ctx, r.PathValue("id"), in.Platform)
+	})
+	save(s, "POST /v1/admin/sites/{id}/scans/{scan}", 4<<10, func(ctx context.Context, r *http.Request, in struct {
+		Code string `json:"code"`
+	}) (*platform.Scan, error) {
+		return s.Platforms.PollScan(ctx, r.PathValue("id"), r.PathValue("scan"), in.Code)
+	})
 }

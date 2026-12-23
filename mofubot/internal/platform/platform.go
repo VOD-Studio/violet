@@ -34,6 +34,9 @@ import (
 // ErrInvalid 表示平台设置不合法。
 var ErrInvalid = errors.New("平台设置无效")
 
+// ErrRefused 表示平台拒绝了请求，说明可以直接给管理员看。
+var ErrRefused = errors.New("平台没有接受")
+
 // keep 是读取设置时密钥的占位，原样提交表示不修改。
 const keep = "••••••"
 
@@ -63,6 +66,8 @@ type Kind struct {
 	// Steps 是接入前在平台上要做的事。
 	Steps  []string `json:"steps"`
 	Fields []Field  `json:"fields"`
+	// Scan 表示用手机扫码接入，不需要填写。
+	Scan bool `json:"scan"`
 	// Key 表示由 MofuBot 生成密钥，交给外部程序使用。
 	Key       bool      `json:"key"`
 	Abilities abilities `json:"abilities"`
@@ -85,6 +90,8 @@ var kinds = []Kind{
 			{ID: "app_secret", Label: "AppSecret", Secret: true},
 		},
 		open: func(_ *Service, a Account) adapter { return newQQ(a.Config) }},
+	{ID: "weixin", Label: "微信", Help: "用微信扫码授权，只支持私聊。", Steps: []string{}, Fields: []Field{}, Scan: true,
+		open: func(s *Service, a Account) adapter { return newWeixin(a.Config, s.Version) }},
 	{ID: "api", Label: "对外接口", Help: "让自己写的程序或其他聊天软件的机器人用密钥收发消息。", Steps: []string{}, Fields: []Field{}, Key: true,
 		open: func(s *Service, a Account) adapter { return &api{id: a.ID, broker: s.Broker} }},
 }
@@ -175,6 +182,8 @@ type Service struct {
 	// Broker 只用于对外接口的消息队列，以账号编号区分。
 	Broker  *broker.Broker
 	Version string
+	// WeixinURL 覆盖微信扫码接口的地址，默认使用官方的。
+	WeixinURL string
 	// Backoff 是第一次重连前的等待时间，默认 2 秒。
 	Backoff time.Duration
 
@@ -184,6 +193,7 @@ type Service struct {
 	ctx       context.Context
 	running   map[string]*running
 	codes     map[string]code
+	logins    map[string]*login
 }
 
 var _ chat.Outlet = (*Service)(nil)
@@ -630,6 +640,8 @@ func (s *Service) Save(ctx context.Context, siteID string, in Account) (v *View,
 			return nil, "", fmt.Errorf("%w: 不能改成另一个平台", ErrInvalid)
 		}
 		config = old.Config
+	} else if k.Scan {
+		return nil, "", fmt.Errorf("%w: 这个平台需要扫码接入", ErrInvalid)
 	}
 	before := maps.Clone(config)
 	for _, f := range k.Fields {
