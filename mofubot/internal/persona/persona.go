@@ -107,8 +107,13 @@ func (s *Service) List(ctx context.Context) ([]Persona, error) {
 	return store.Query(ctx, s.db.Read, scan, `SELECT id, data, updated_at FROM personas ORDER BY created_at, id`)
 }
 
-// Get 读取人设，不存在时返回默认人设。
+// Get 读取内置或自己添加的人设，不存在时返回默认人设。
 func (s *Service) Get(ctx context.Context, id string) (Persona, error) {
+	for _, p := range Presets() {
+		if p.ID == id {
+			return p, nil
+		}
+	}
 	list, err := store.Query(ctx, s.db.Read, scan, `SELECT id, data, updated_at FROM personas WHERE id = ?`, id)
 	if err != nil || len(list) == 0 {
 		return Default(), err
@@ -122,6 +127,9 @@ func (s *Service) Save(ctx context.Context, p Persona) (*Persona, error) {
 		return nil, err
 	}
 	now := time.Now()
+	if strings.HasPrefix(p.ID, presetPrefix) || p.ID == Default().ID {
+		return nil, fmt.Errorf("%w: 内置人设不能修改，请复制一份", ErrInvalid)
+	}
 	if p.ID == "" {
 		b := make([]byte, 8)
 		_, _ = rand.Read(b)

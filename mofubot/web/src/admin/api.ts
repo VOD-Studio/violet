@@ -142,6 +142,11 @@ export interface CallEntry {
 export interface ChatSettings {
 	enabled: boolean;
 	frequency: number;
+export interface PersonaLibrary {
+	personas: Persona[];
+	default: Persona;
+	presets: Persona[];
+}
 	periods: { from: string; to: string; factor: number }[];
 	blocked_words: string[];
 	split: boolean;

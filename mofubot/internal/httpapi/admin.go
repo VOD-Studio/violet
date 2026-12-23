@@ -96,7 +96,7 @@ func (s *Server) assistantAdminRoutes() {
 
 	s.admin("GET /v1/admin/personas", func(w http.ResponseWriter, r *http.Request) {
 		list, err := a.Personas.List(r.Context())
-		respond(w, r, map[string]any{"personas": list, "default": persona.Default()}, err)
+		respond(w, r, map[string]any{"personas": list, "default": persona.Default(), "presets": persona.Presets()}, err)
 	})
 	save(s, "PUT /v1/admin/personas", 1<<20, func(ctx context.Context, _ *http.Request, in persona.Persona) (*persona.Persona, error) {
 		return a.Personas.Save(ctx, in)

@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import { Avatar } from "../shared/Avatar.tsx";
-import { api, type Persona } from "./api.ts";
+import { api, type Persona, type PersonaLibrary } from "./api.ts";
 import { Area, Button, Dialog, Field, lines, NumberInput, Text, toast, useLoad } from "./ui.tsx";
 
 export function readImage(file: File, limit: number): Promise<string> {
@@ -14,7 +14,7 @@ export function readImage(file: File, limit: number): Promise<string> {
 }
 
 export function PersonasPage() {
-	const [data, reload] = useLoad(() => api<{ personas: Persona[]; default: Persona }>("GET", "personas"));
+	const [data, reload] = useLoad(() => api<PersonaLibrary>("GET", "personas"));
 	const [editing, setEditing] = useState<Persona | null>(null);
 	if (!data) return null;
 	const patch = (value: Partial<Persona>) => editing && setEditing({ ...editing, ...value });
@@ -26,7 +26,7 @@ export function PersonasPage() {
 					新建人设
 				</Button>
 			</header>
-			<p class="hint">在“网站”中为每个网站选择人设。没有选择时使用内置的 {data.default.name}。</p>
+			<p class="hint">在“网站”中为每个网站选择人设，内置的可以直接选用。想改动时先复制一份。</p>
 			{data.personas.map((p) => (
 				<section key={p.id} class="row">
 					<span class="face">
@@ -48,6 +48,19 @@ export function PersonasPage() {
 					>
 						删除
 					</Button>
+				</section>
+			))}
+			<h2>内置人设</h2>
+			{[data.default, ...data.presets].map((p) => (
+				<section key={p.id} class="row">
+					<span class="face">
+						<Avatar src={p.avatar} name={p.name} />
+					</span>
+					<div class="grow">
+						<h2>{p.name}</h2>
+						<p class="hint clamp">{p.identity}</p>
+					</div>
+					<Button onClick={() => setEditing({ ...p, id: "" })}>复制后编辑</Button>
 				</section>
 			))}
 			{editing && (

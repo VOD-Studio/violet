@@ -1,5 +1,5 @@
 import { useState } from "preact/hooks";
-import { api, type CallEntry, type Persona, type Settings, type Site, type SiteFunction } from "./api.ts";
+import { api, type CallEntry, type PersonaLibrary, type Settings, type Site, type SiteFunction } from "./api.ts";
 import { ChatTab } from "./chat.tsx";
 import { TracesTab } from "./traces.tsx";
 import { Button, Check, Field, NumberInput, Text, toast, useLoad } from "./ui.tsx";
@@ -94,7 +94,7 @@ function SiteDetail({ site, back, reload }: { site: Site; back: () => void; relo
 
 function SettingsTab({ base, site, back, reload }: { base: string; site: Site; back: () => void; reload: () => Promise<void> }) {
 	const [saved] = useLoad(() => api<Settings>("GET", `${base}/settings`));
-	const [personas] = useLoad(() => api<{ personas: Persona[]; default: Persona }>("GET", "personas"));
+	const [personas] = useLoad(() => api<PersonaLibrary>("GET", "personas"));
 	const [draft, setDraft] = useState<Settings | null>(null);
 	const value = draft ?? saved;
 	if (!value || !personas) return null;
@@ -106,6 +106,11 @@ function SettingsTab({ base, site, back, reload }: { base: string; site: Site; b
 				<Field label="人设">
 					<select value={value.persona_id} onChange={(e) => patch({ persona_id: e.currentTarget.value })}>
 						<option value="">{personas.default.name}（内置）</option>
+						{personas.presets.map((p) => (
+							<option key={p.id} value={p.id}>
+								{p.name}（内置）
+							</option>
+						))}
 						{personas.personas.map((p) => (
 							<option key={p.id} value={p.id}>
 								{p.name}
