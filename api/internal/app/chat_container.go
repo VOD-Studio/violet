@@ -15,32 +15,26 @@ import (
 	appshared "violet-api/internal/application/shared"
 	domainchat "violet-api/internal/domain/chat"
 	domainshared "violet-api/internal/domain/shared"
-	"violet-api/internal/infrastructure/crypto"
 	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
 	appearancegorm "violet-api/internal/infrastructure/persistence/gorm/chatappearance"
 	infrapush "violet-api/internal/infrastructure/webpush"
 	chathttp "violet-api/internal/interfaces/http/handler/chat"
 )
 
-// ChatContainer 聚合聊天服务、HTTP handler、SSE handler 与 bot 接入面。
+// ChatContainer 聚合聊天服务、HTTP handler、SSE handler 与自动账号。
 type ChatContainer struct {
-	ChatService     *appchat.Service
-	ChatHandler     *chathttp.Handler
-	StreamHandler   *chathttp.StreamHandler
-	BotService      *appchat.BotService
-	BotHandler      *chathttp.BotHandler
-	BotAdminHandler *chathttp.BotAdminHandler
-	// BotConnections 与 /chat/bot/events 共用同一条 SSE 流；
-	// 推文互动事件订阅者向它投递。
-	BotConnections *appchat.BotConnectionManager
-	// BotRepository 按虚拟用户反查 bot 凭证（推文事件判定收件人）。
+	ChatService   *appchat.Service
+	ChatHandler   *chathttp.Handler
+	StreamHandler *chathttp.StreamHandler
+	BotService    *appchat.BotService
+	// BotRepository 按虚拟用户反查自动账号。
 	BotRepository     domainchat.BotRepository
 	FederationAdapter http.Handler
 }
 
 // NewChatContainer 装配聊天领域、持久化与浏览器推送。
-// customEmojiSvc 解析消息正文中的 [name:uuid] 自定义表情占位符；emojiSvc 供 Bot API 下发系统表情目录。
-func NewChatContainer(db *gorm.DB, cfg *config.Config, customEmojiSvc *appcustomemoji.Service, emojiSvc *appmedia.EmojiService, uploadSvc *appmedia.UploadService, mediaRefs *appmedia.ReferenceService, music appchat.MusicResolver, bus appshared.EventBus) *ChatContainer {
+// customEmojiSvc 解析消息正文中的 [name:uuid] 自定义表情占位符。
+func NewChatContainer(db *gorm.DB, cfg *config.Config, customEmojiSvc *appcustomemoji.Service, mediaRefs *appmedia.ReferenceService, music appchat.MusicResolver, bus appshared.EventBus) *ChatContainer {
 	repo := gormrepo.NewChatRepository(db)
 	reactionStore := gormrepo.NewChatMessageReactionStore(db)
 	userRepo := gormrepo.NewUserRepository(db)
@@ -57,21 +51,16 @@ func NewChatContainer(db *gorm.DB, cfg *config.Config, customEmojiSvc *appcustom
 	svc.WithMusicResolver(music)
 	appearanceStore := appearancegorm.NewChatAppearanceStore(db)
 
-	botTokenBox := newBotTokenBox(cfg)
-	botRepo := gormrepo.NewBotRepository(db, botTokenBox)
+	botRepo := gormrepo.NewBotRepository(db)
 	svc.WithBotRepository(botRepo)
 	svc.WithChannels(repo)
 	svc.WithPresence(manager, gormrepo.NewChatUserSettingsRepository(db))
 	manager.SetPresenceListener(func(userID domainshared.ID) {
 		go svc.PresenceChanged(context.WithoutCancel(context.Background()), userID)
 	})
-	botConnections := appchat.NewBotConnectionManager(log.Logger)
-	svc.WithBotNotifier(appchat.NewBotEventDispatcher(repo, botRepo, botConnections, log.Logger))
 	botService := appchat.NewBotService(botRepo, userRepo, fileRepo, bus, nil).WithMediaRefs(mediaRefs)
-	botAvatars := appchat.NewBotAvatarService(uploadSvc, gormrepo.NewBotAvatarUnitOfWork(db, botTokenBox), bus).WithMediaRefs(mediaRefs)
-	botCommands := appchat.NewBotCommandService(repo, botRepo, gormrepo.NewBotCommandCatalogRepository(db), userRepo)
 
-	chatHandler := chathttp.NewHandler(svc).WithUploadDir(cfg.UploadDir).WithAppearanceService(appappearance.NewService(appearanceStore, appearanceStore)).WithBotCommands(botCommands)
+	chatHandler := chathttp.NewHandler(svc).WithUploadDir(cfg.UploadDir).WithAppearanceService(appappearance.NewService(appearanceStore, appearanceStore))
 	var federationAdapter http.Handler
 	if cfg.Kizuna.Enabled() {
 		repo.WithFederationEmojiFiles(cfg.UploadDir, cfg.UploadPathPrefix)
@@ -95,9 +84,6 @@ func NewChatContainer(db *gorm.DB, cfg *config.Config, customEmojiSvc *appcustom
 		ChatHandler:       chatHandler,
 		StreamHandler:     chathttp.NewStreamHandler(manager, svc),
 		BotService:        botService,
-		BotHandler:        chathttp.NewBotHandler(svc, botService, botConnections, uploadSvc, cfg.BotMediaMaxBytes).WithBotAvatars(botAvatars).WithBotCommands(botCommands).WithEmojiCatalog(emojiSvc, customEmojiSvc),
-		BotAdminHandler:   chathttp.NewBotAdminHandler(botService),
-		BotConnections:    botConnections,
 		BotRepository:     botRepo,
 		FederationAdapter: federationAdapter,
 	}
@@ -128,22 +114,4 @@ func (a *chatCustomEmojiResolver) ResolveByIDs(ctx context.Context, ids []domain
 
 func (a *chatCustomEmojiResolver) ValidateContent(ctx context.Context, content string, viewerID domainshared.ID) error {
 	return a.svc.ValidateContent(ctx, content, viewerID)
-}
-
-// newBotTokenBox 按配置装配 bot 凭据加解密件。
-//
-// 返回 nil 是合法降级（未配 BOT_TOKEN_KEY）：bot 仍能注册与鉴权，只是明文
-// 不入库，后台只能靠创建/重置那一次响应拿到 token。配置缺失不阻断启动：
-// 聊天以外的功能不该被一个选性密钥拖下。
-func newBotTokenBox(cfg *config.Config) *crypto.TokenBox {
-	if cfg.BotTokenKey == "" {
-		log.Warn().Msg("BOT_TOKEN_KEY 未配置：bot token 仅创建/重置时可见一次，无法事后查看")
-		return nil
-	}
-	box, err := crypto.NewTokenBoxFromSecret(cfg.BotTokenKey)
-	if err != nil {
-		log.Error().Err(err).Msg("BOT_TOKEN_KEY 无法初始化凭据加解密件，bot token 将不可回看")
-		return nil
-	}
-	return box
 }

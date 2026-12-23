@@ -553,6 +553,11 @@ blockquote > :last-child {
 	gap: 8px;
 	min-height: 24px;
 }
+.steps .running .what {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
 .steps .error,
 .steps .unknown {
 	color: var(--mb-bad);

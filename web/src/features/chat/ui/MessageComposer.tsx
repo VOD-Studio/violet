@@ -44,7 +44,6 @@ export function MessageComposer({
 		onCancelReply,
 		onMessageSent,
 	});
-	const { commands } = composer;
 	const inputAction = useRef<(() => void) | null>(null);
 	const videoInputRef = useRef<HTMLInputElement>(null);
 	const fileInputRef = useRef<HTMLInputElement>(null);
@@ -53,7 +52,7 @@ export function MessageComposer({
 	const recording = voice.status !== "idle";
 	const placeholder =
 		conversationKind === "channel"
-			? `在 ${conversationTitle} 说点什么，输入 / 召唤角色`
+			? `在 ${conversationTitle} 说点什么`
 			: conversationTitle
 				? `发给 ${conversationTitle}…`
 				: "发送消息…";
@@ -179,11 +178,6 @@ export function MessageComposer({
 						onChange={composer.onContentChange}
 						onInstantEmoji={composer.sendInstantEmoji}
 						onSubmit={composer.sendMessage}
-						onSlashQueryChange={commands.onQueryChange}
-						onSlashKeyDown={commands.onKeyDown}
-						slashSuggestions={commands.suggestions}
-						slashListboxId={commands.listboxId}
-						slashActiveOptionId={commands.activeOptionId}
 						editorLabel="消息内容"
 						enableEmoji
 						enableImage
@@ -214,7 +208,7 @@ export function MessageComposer({
 											aria-label="添加内容"
 											iconOnly
 											size="sm"
-											title="添加图片、视频、文件、语音、音乐、提及成员或召唤角色"
+											title="添加图片、视频、文件、语音、音乐或提及成员"
 											variant="ghost"
 										>
 											<Plus className="size-5" />
@@ -274,13 +268,6 @@ export function MessageComposer({
 											}}
 										>
 											提及成员
-										</DropdownMenuItem>
-										<DropdownMenuItem
-											onSelect={() => {
-												inputAction.current = commands.toggleMenu;
-											}}
-										>
-											召唤角色
 										</DropdownMenuItem>
 									</DropdownMenuContent>
 								</DropdownMenu>

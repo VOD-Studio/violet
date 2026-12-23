@@ -187,7 +187,6 @@ func buildRoutingDeps(cfg *config.Config, redisClient *redis.Client, c *Containe
 		Image:                  c.Image.ImageHandler,
 		Tweet:                  c.Tweet.TweetHandler,
 		PublicProfile:          c.PublicProfile,
-		TweetBot:               c.Tweet.TweetBotHandler,
 		FriendLink:             c.FriendLink.FriendLinkHandler,
 		LinkPreview:            c.LinkPreview.LinkCardHandler,
 		Series:                 c.Series.SeriesHandler,
@@ -201,9 +200,6 @@ func buildRoutingDeps(cfg *config.Config, redisClient *redis.Client, c *Containe
 		NotificationStream:     c.Notification.StreamHandler,
 		Chat:                   c.Chat.ChatHandler,
 		ChatStream:             c.Chat.StreamHandler,
-		BotAuth:                middleware.BotAuth(c.Chat.BotService),
-		ChatBot:                c.Chat.BotHandler,
-		ChatBotAdmin:           c.Chat.BotAdminHandler,
 		CustomEmoji:            c.CustomEmoji.Handler,
 		MCP: routing.MCPHandlers{
 			Unified:  c.MCP.UnifiedHandler,

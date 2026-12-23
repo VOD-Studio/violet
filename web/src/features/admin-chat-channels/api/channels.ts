@@ -7,7 +7,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 const BASE = "/admin/chat-channels";
-const keys = { all: ["admin", "chat-channels"] as const };
+const keys = {
+	all: ["admin", "chat-channels"] as const,
+	bots: ["admin", "chat-channel-bots"] as const,
+};
 
 /** 创建或修改频道；bot_ids 省略表示不改在场 Bot。 */
 export interface ChannelInput {
@@ -22,6 +25,13 @@ export const updateAdminChannel = (id: string, body: ChannelInput) =>
 	apiPatch<ChatChannel>(`${BASE}/${id}`, body);
 export const setAdminChannelArchived = (id: string, archived: boolean) =>
 	apiPost<ChatChannel>(`${BASE}/${id}/${archived ? "archive" : "unarchive"}`);
+
+/** 可以加进频道的机器人，只含启用的。 */
+export const useChannelBots = () =>
+	useQuery({
+		queryKey: keys.bots,
+		queryFn: () => apiGet<{ id: string; name: string }[]>(`${BASE}/bots`),
+	});
 
 export const useAdminChannels = () => useQuery({ queryKey: keys.all, queryFn: listAdminChannels });
 

@@ -16,6 +16,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/VOD-Studio/mofubot/internal/assistant"
+	"github.com/VOD-Studio/mofubot/internal/child"
 )
 
 // client 保持与一个 MCP 服务的连接，断开后自动重连。
@@ -86,12 +87,7 @@ func (c *client) transport() mcp.Transport {
 		return &mcp.StreamableClientTransport{Endpoint: c.server.URL, HTTPClient: &http.Client{Transport: headers{c.server.Headers, http.DefaultTransport}}}
 	}
 	cmd := exec.Command(c.server.Command[0], c.server.Command[1:]...) // #nosec G204 -- 只有后台管理员可以填写
-	// 只传必要的环境变量，MofuBot 自己的密钥不会泄露给它。
-	for _, name := range []string{"PATH", "HOME", "LANG", "TMPDIR"} {
-		if v, ok := os.LookupEnv(name); ok {
-			cmd.Env = append(cmd.Env, name+"="+v)
-		}
-	}
+	cmd.Env = child.Environ(os.Getenv("HOME"))
 	for k, v := range c.server.Env {
 		cmd.Env = append(cmd.Env, k+"="+v)
 	}
@@ -186,7 +182,7 @@ func (c *client) list(label string) []assistant.Tool {
 		session, tool := c.session, t.Name
 		out = append(out, assistant.Tool{
 			Name: name, Title: label + "：" + title, Description: clip(t.Description, 2000), Parameters: parameters,
-			ReadOnly: readOnly, Write: !readOnly, Confirm: !readOnly, External: true,
+			ReadOnly: readOnly, Write: !readOnly, Confirm: !readOnly, External: true, Extra: true, Group: label,
 			Run: func(ctx context.Context, args json.RawMessage) (string, error) { return call(ctx, session, tool, args) },
 		})
 	}

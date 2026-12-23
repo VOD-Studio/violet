@@ -139,34 +139,13 @@ describe("inline toolbar consumer contract", () => {
 		expect(onSubmit).not.toHaveBeenCalled();
 	});
 
-	it("命令入口可前置命令，同时保留原草稿与图片节点", () => {
-		const inputRef = createRef<RichTextInputHandle>();
-		const onChange = vi.fn();
-		render(<Host initialValue="下雨天![img:photo]" inputRef={inputRef} onChange={onChange} />);
-		const editor = screen.getByRole("textbox");
-		const image = editor.querySelector("[data-image]");
-		act(() => {
-			expect(inputRef.current?.replaceSlashQuery("/song\u00a0")).toBe(false);
-			expect(
-				inputRef.current?.insertSlashCommand("/song\u00a0", {
-					id: "bot",
-					username: "saber",
-					displayName: "Saber",
-				}),
-			).toBe(true);
-		});
-		expect(onChange).toHaveBeenLastCalledWith("@(saber:bot) /song\u00a0下雨天![img:photo]");
-		expect(editor.querySelector("[data-image]")).toBe(image);
-		expect(document.activeElement).toBe(editor);
-	});
-
 	it("禁用态不允许工具栏修改正文", () => {
 		const inputRef = createRef<RichTextInputHandle>();
 		const onChange = vi.fn();
 		render(<Host disabled inputRef={inputRef} onChange={onChange} />);
 		fireEvent.click(screen.getByRole("button", { name: "提及" }));
 		act(() => {
-			expect(inputRef.current?.insertSlashCommand("/song\u00a0")).toBe(false);
+			expect(inputRef.current?.appendMention("bob")).toBe(false);
 		});
 		expect(screen.getByRole("textbox").textContent).toBe("前后");
 		expect(onChange).not.toHaveBeenCalled();

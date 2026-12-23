@@ -25,7 +25,7 @@ type allowAllPostPerm struct{}
 func (allowAllPostPerm) HasPermission(string, bool, ...string) bool { return true }
 
 // TestBotAvatarReferenceLifecycleFixes411 验证 #411 全链路：
-// 后台选/换/清/吊销 Bot 头像时实时同步权威素材引用，持有期间阻止删除并提示来源，
+// 选/换/清自动账号头像时实时同步权威素材引用，持有期间阻止删除并提示来源，
 // 释放后可安全软删除且全站核对后不会因虚拟用户残留重新锁定。
 func TestBotAvatarReferenceLifecycleFixes411(t *testing.T) {
 	db := setupIntegrationDB(t)
@@ -36,7 +36,7 @@ func TestBotAvatarReferenceLifecycleFixes411(t *testing.T) {
 	fileRepo := NewFileRepository(db)
 	sessionRepo := NewUploadSessionRepository(db)
 	refRepo := NewMediaReferenceRepository(db, "/uploads/")
-	botRepo := NewBotRepository(db, testTokenBox(t))
+	botRepo := NewBotRepository(db)
 	userRepo := NewUserRepository(db)
 	bus := infraeventbus.NewInMemory()
 
@@ -115,7 +115,7 @@ func TestBotAvatarReferenceLifecycleFixes411(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, uploadSvc.DeleteFile(ctx, avatar2.ID().String()))
 
-	// 4. 设回 avatar3 后吊销 Bot → avatar3 释放，且全站核对后保持 0 引用（虚拟用户不残存引用）
+	// 4. 设回 avatar3 后只剩虚拟用户 → 全站核对释放 avatar3（虚拟用户不残存引用）
 	avatar3IDStr := avatar3.ID().String()
 	_, err = botSvc.UpdateBot(ctx, appchat.UpdateBotInput{
 		ID:       botID,
@@ -124,14 +124,14 @@ func TestBotAvatarReferenceLifecycleFixes411(t *testing.T) {
 	require.NoError(t, err)
 	require.Error(t, uploadSvc.DeleteFile(ctx, avatar3.ID().String()))
 
-	require.NoError(t, botSvc.DeleteBot(ctx, botID))
+	require.NoError(t, botRepo.Delete(ctx, botID))
 	audit, err := refSvc.ReconcileAll(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, domainupload.AuditStatusCompleted, audit.Status)
 
 	f3, err := fileRepo.FindByID(ctx, avatar3.ID())
 	require.NoError(t, err)
-	assert.Equal(t, 0, f3.RefCount(), "吊销 Bot 后虚拟用户壳不得阻止头像释放")
+	assert.Equal(t, 0, f3.RefCount(), "虚拟用户壳不得阻止头像释放")
 	require.NoError(t, uploadSvc.DeleteFile(ctx, avatar3.ID().String()))
 }
 

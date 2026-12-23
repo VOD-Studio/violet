@@ -17,6 +17,7 @@ import { api } from "./api.ts";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "./components/ui/sheet.tsx";
 import { ConnectionsPage } from "./connections.tsx";
 import { Icon, type IconName } from "./icon.tsx";
+import { LanguagePicker } from "./language.tsx";
 import { cn } from "./lib/utils.ts";
 import { MaintenancePage } from "./maintenance.tsx";
 import { ModelsPage } from "./models.tsx";
@@ -85,6 +86,7 @@ function BottomBar() {
 								{label}
 							</Link>
 						))}
+						<LanguagePicker className="col-span-2" />
 						<Button kind="plain" icon="power" className="col-span-2" onClick={signOut}>
 							退出
 						</Button>
@@ -117,7 +119,8 @@ function Layout() {
 						{label}
 					</Link>
 				))}
-				<Button kind="plain" icon="power" className="mt-auto justify-items-start hover:bg-card/50" onClick={signOut}>
+				<LanguagePicker className="mt-auto pt-4" />
+				<Button kind="plain" icon="power" className="justify-items-start hover:bg-card/50" onClick={signOut}>
 					退出
 				</Button>
 			</nav>

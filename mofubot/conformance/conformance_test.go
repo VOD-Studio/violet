@@ -5,12 +5,14 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/VOD-Studio/mofubot/examples/plant-shop/shop"
+	"github.com/VOD-Studio/mofubot/internal/adminclient"
 	"github.com/VOD-Studio/mofubot/internal/app"
 	"github.com/VOD-Studio/mofubot/internal/broker"
 	"github.com/VOD-Studio/mofubot/internal/config"
@@ -77,10 +79,10 @@ func (f *fixture) eventually(what string, ok func() bool) {
 
 func (f *fixture) call(name, args, identity string) protocol.CallResult {
 	f.t.Helper()
-	c := client{Target: Target{Endpoint: f.url, AdminToken: adminToken}, http: httptest.NewServer(nil).Client()}
+	c := adminclient.Client{Endpoint: f.url, Token: adminToken, HTTP: http.DefaultClient}
 	var r protocol.CallResult
 	in := map[string]any{"function": name, "arguments": json.RawMessage(args), "identity": identity}
-	if err := c.call(f.t.Context(), "POST", "/v1/admin/sites/"+f.siteID+"/calls", in, &r); err != nil {
+	if err := c.Call(f.t.Context(), "POST", "/v1/admin/sites/"+f.siteID+"/calls", in, &r); err != nil {
 		f.t.Fatal(err)
 	}
 	return r

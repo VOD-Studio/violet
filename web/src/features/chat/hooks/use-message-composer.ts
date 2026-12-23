@@ -32,7 +32,6 @@ import type {
 	SendMessageInput,
 } from "../model/types";
 import { useChatDraftField } from "./use-chat-draft";
-import { type UseComposerCommandsReturn, useComposerCommands } from "./use-composer-commands";
 import { useMentionCandidates } from "./use-mention-candidates";
 import { type UseVoiceRecorderReturn, useVoiceRecorder } from "./use-voice-recorder";
 import { useChatTypingBroadcaster } from "./useChatTyping";
@@ -58,7 +57,7 @@ const ALLOWED_CHAT_VIDEO_EXT = /\.(mp4|webm|mov)$/i;
 /** 纯多图发送模式：merged 合并为一条堆叠切换消息，separate 拆成逐条独立单图发送。 */
 export type ImageSendMode = "merged" | "separate";
 
-/** 输入区渲染与操作所需的草稿、上传任务及命令控制器。 */
+/** 输入区渲染与操作所需的草稿与上传任务。 */
 export interface UseMessageComposerReturn {
 	composerRef: RefObject<HTMLDivElement | null>;
 	editorRef: RefCallback<RichTextInputHandle>;
@@ -73,7 +72,6 @@ export interface UseMessageComposerReturn {
 	imageSendMode: ImageSendMode;
 	setImageSendMode: (mode: ImageSendMode) => void;
 	mentionCandidates: MentionCandidate[];
-	commands: UseComposerCommandsReturn;
 	onContentChange: (value: string) => void;
 	onImagesChange: (images: ImageUploadReference[]) => void;
 	onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
@@ -86,7 +84,7 @@ export interface UseMessageComposerReturn {
 	sendInstantEmoji: (emoji: Emoji) => void;
 }
 
-/** 组合草稿、输入状态和命令寻址，提交时移交上传任务及乐观快照。 */
+/** 组合草稿与输入状态，提交时移交上传任务及乐观快照。 */
 export function useMessageComposer({
 	inputRef,
 	conversationID,
@@ -115,11 +113,6 @@ export function useMessageComposer({
 		},
 		[inputRef],
 	);
-	const commands = useComposerCommands({
-		conversationID,
-		conversationKind,
-		inputRef: richInputRef,
-	});
 	const { notifyTyping, notifyStopped } = useChatTypingBroadcaster(conversationID);
 	const { data: members } = useChatMembers(conversationID);
 	const mentionCandidates = useMentionCandidates(conversationID, currentUserID, conversationKind);
@@ -171,13 +164,9 @@ export function useMessageComposer({
 		if (!text && !attachments.length) {
 			return;
 		}
-		const addressedText = commands.resolveTarget(text);
-		if (addressedText === null) {
-			return;
-		}
 		const membersByID = new Map((members ?? []).map((member) => [member.user.id, member.user]));
 		const draftMentions: Record<string, ChatUser> = {};
-		for (const match of addressedText.matchAll(mentionTokenPattern())) {
+		for (const match of text.matchAll(mentionTokenPattern())) {
 			const [token, , userID] = match;
 			const user = membersByID.get(userID);
 			if (user) {
@@ -227,7 +216,7 @@ export function useMessageComposer({
 		} else {
 			const input: SendMessageInput = {
 				type: attachments.length ? "image" : "text",
-				content: addressedText,
+				content: text,
 				...(replyTarget ? { reply_to_id: replyTarget.id } : {}),
 			};
 			void send.mutateAsync({
@@ -239,7 +228,7 @@ export function useMessageComposer({
 					...(Object.keys(draftMentions).length > 0 ? { mentions: draftMentions } : {}),
 					custom_emote: Object.fromEntries(
 						[...(customEmojis?.owned ?? []), ...(customEmojis?.favorited ?? [])]
-							.filter((emoji) => addressedText.includes(toEmojiToken(emoji)))
+							.filter((emoji) => text.includes(toEmojiToken(emoji)))
 							.map((emoji) => [
 								toEmojiToken(emoji),
 								{
@@ -255,7 +244,6 @@ export function useMessageComposer({
 			});
 		}
 		setContent("");
-		commands.clear();
 		setImages([]);
 		setImageSendMode("merged");
 		setResetNonce((nonce) => nonce + 1);
@@ -345,7 +333,6 @@ export function useMessageComposer({
 		sendFile(type, file, caption);
 		if (caption) {
 			setContent("");
-			commands.clear();
 			setResetNonce((nonce) => nonce + 1);
 			notifyStopped();
 		}
@@ -453,10 +440,7 @@ export function useMessageComposer({
 		if (event.key !== "Escape" || !event.currentTarget.contains(event.target as Node)) {
 			return;
 		}
-		if (commands.dismissActiveMenu()) {
-			event.preventDefault();
-			richInputRef.current?.focus();
-		} else if (replyTarget) {
+		if (replyTarget) {
 			event.preventDefault();
 			onCancelReply();
 		}
@@ -473,11 +457,7 @@ export function useMessageComposer({
 		imageSendMode,
 		setImageSendMode,
 		mentionCandidates,
-		commands,
-		onContentChange(value) {
-			setContent(value);
-			commands.onDraftChange(value);
-		},
+		onContentChange: setContent,
 		onImagesChange: setImages,
 		onKeyDown,
 		sendMessage,

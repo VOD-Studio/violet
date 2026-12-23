@@ -185,7 +185,6 @@ vi.mock("@features/chat/api/queries", () => ({
 		fetchNextPage: vi.fn(),
 	}),
 	useChatMessages: () => useChatMessagesMock(),
-	useBotCommands: () => ({ data: { bots: [] }, refetch: vi.fn() }),
 	useChatMembers: () => ({
 		data: mockConversation.members,
 		isLoading: false,
@@ -232,7 +231,6 @@ vi.mock("../api/queries", () => ({
 		fetchNextPage: vi.fn(),
 	}),
 	useChatMessages: () => useChatMessagesMock(),
-	useBotCommands: () => ({ data: { bots: [] }, refetch: vi.fn() }),
 	useChatMembers: () => ({
 		data: mockConversation.members,
 		isLoading: false,
@@ -296,7 +294,6 @@ vi.mock("../api/queries", () => ({
 		fetchNextPage: vi.fn(),
 	}),
 	useChatMessages: () => useChatMessagesMock(),
-	useBotCommands: () => ({ data: { bots: [] }, refetch: vi.fn() }),
 	useChatMembers: () => ({
 		data: mockConversation.members,
 		isLoading: false,

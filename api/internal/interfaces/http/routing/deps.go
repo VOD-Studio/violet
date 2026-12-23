@@ -132,25 +132,19 @@ type Deps struct {
 	Image                  *imagehttp.Handler
 	Tweet                  *tweethttp.Handler
 	PublicProfile          *profilehttp.Handler
-	// TweetBot 外部 bot 的推文写入面（与 ChatBot 一样挂根 router 绕开 CSRF）。
-	TweetBot           *tweethttp.BotHandler
-	FriendLink         *friendlinkhttp.Handler
-	LinkPreview        *linkpreviewhttp.Handler
-	Series             *serieshttp.Handler
-	Gallery            *galleryhttp.Handler
-	Note               *notehttp.Handler
-	Journal            *journalhttp.Handler
-	Publication        *publicationhttp.Handler
-	Persona            *personahttp.Handler
-	Resume             *resumehttp.Handler
-	Notification       *notificationhttp.Handler
-	NotificationStream *notificationhttp.StreamHandler
-	Chat               *chathttp.Handler
-	ChatStream         *chathttp.StreamHandler
-	// Bot API（外部程序以 Bearer bot token 收发消息）与其后台管理。
-	BotAuth      func(http.Handler) http.Handler
-	ChatBot      *chathttp.BotHandler
-	ChatBotAdmin *chathttp.BotAdminHandler
-	CustomEmoji  *customemojihttp.Handler
-	MCP          MCPHandlers
+	FriendLink             *friendlinkhttp.Handler
+	LinkPreview            *linkpreviewhttp.Handler
+	Series                 *serieshttp.Handler
+	Gallery                *galleryhttp.Handler
+	Note                   *notehttp.Handler
+	Journal                *journalhttp.Handler
+	Publication            *publicationhttp.Handler
+	Persona                *personahttp.Handler
+	Resume                 *resumehttp.Handler
+	Notification           *notificationhttp.Handler
+	NotificationStream     *notificationhttp.StreamHandler
+	Chat                   *chathttp.Handler
+	ChatStream             *chathttp.StreamHandler
+	CustomEmoji            *customemojihttp.Handler
+	MCP                    MCPHandlers
 }

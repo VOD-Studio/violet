@@ -27,6 +27,8 @@ var ErrChatDisabled = errors.New("MofuBot 没有开启聊天室")
 
 const (
 	tweetRoom = "tweet:"
+	// defaultName 是自动账号刚创建时的名字。
+	defaultName = "Mofu"
 	// roomQueue 积压超过上限时丢弃新消息，不能拖慢站内聊天。
 	roomQueue   = 512
 	roomTimeout = 30 * time.Second
@@ -51,7 +53,9 @@ type RoomPorts struct {
 // Accounts 管理 MofuBot 使用的自动账号。
 type Accounts interface {
 	FindByUserID(ctx context.Context, userID shared.ID) (*domainchat.Bot, error)
+	GetBot(ctx context.Context, id shared.ID) (appchat.BotDTO, error)
 	CreateBot(ctx context.Context, in appchat.CreateBotInput) (appchat.BotDTO, error)
+	UpdateBot(ctx context.Context, in appchat.UpdateBotInput) (appchat.BotDTO, error)
 }
 
 type RoomUsers interface {
@@ -175,29 +179,16 @@ func (r *Rooms) Deliver(out Outgoing) {
 	}
 }
 
-// account 返回可用的自动账号，被禁用或吊销时返回 nil。
-//
-// 只在用户名从未被使用时创建账号：管理员吊销凭证后留下的空壳表示不想让它发言。
+// account 返回可用的自动账号，没有时返回 nil。
 func (r *Rooms) account(ctx context.Context) (*domainchat.Bot, error) {
-	username, err := domainuser.ParseUsername(r.username)
-	if err != nil {
-		return nil, err
-	}
-	user, err := r.Users.FindByUsername(ctx, username)
-	if errors.Is(err, domainuser.ErrNotFound) {
-		if _, err := r.Accounts.CreateBot(ctx, appchat.CreateBotInput{Name: "Mofu", Username: r.username}); err != nil {
-			return nil, err
-		}
-		user, err = r.Users.FindByUsername(ctx, username)
-	}
-	if err != nil || !user.IsBot() {
-		return nil, err
-	}
-	bot, err := r.Accounts.FindByUserID(ctx, user.GetID())
-	if errors.Is(err, domainchat.ErrBotNotFound) || (err == nil && !bot.IsEnabled()) {
+	_, bot, err := r.identity(ctx)
+	if errors.Is(err, errUsernameTaken) {
 		return nil, nil
 	}
-	return bot, err
+	if err != nil || bot == nil || !bot.IsEnabled() {
+		return nil, err
+	}
+	return bot, nil
 }
 
 // prepare 确保自动账号存在，让管理员可以把它加进频道。

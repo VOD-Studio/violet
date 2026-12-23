@@ -741,8 +741,8 @@ func TestSubscriber_GalleryModerated_RecordsModerateWithAuthor(t *testing.T) {
 	}
 }
 
-// TestSubscriber_BotEvents 聊天 Bot 凭据生命周期的审计映射：
-// 注册、改名、头像、启停、重置 token、吊销都要留痕，且摘要里不含凭据本身。
+// TestSubscriber_BotEvents 自动账号生命周期的审计映射：
+// 创建、改名、头像与启停都要留痕。
 func TestSubscriber_BotEvents(t *testing.T) {
 	ctx := auditCtx(t, "actor-1", "admin@blog.com", "1.2.3.4", "ua")
 	botID := shared.NewID()
@@ -759,35 +759,27 @@ func TestSubscriber_BotEvents(t *testing.T) {
 	}{
 		{
 			name: "created", event: domainchat.NewBotCreated(botID, userID, "Saber"),
-			wantAction: domainaudit.ActionCreate, wantName: "Saber", wantIn: "注册聊天 Bot",
+			wantAction: domainaudit.ActionCreate, wantName: "Saber", wantIn: "注册自动账号",
 		},
 		{
 			name: "renamed", event: domainchat.NewBotRenamed(botID, "Saber", "Lancer"),
-			wantAction: domainaudit.ActionUpdate, wantName: "Lancer", wantIn: "重命名聊天 Bot「Saber」→「Lancer」", wantChange: "name",
+			wantAction: domainaudit.ActionUpdate, wantName: "Lancer", wantIn: "重命名自动账号「Saber」→「Lancer」", wantChange: "name",
 		},
 		{
 			name: "avatar_set", event: domainchat.NewBotAvatarUpdated(botID, &avatarID),
-			wantAction: domainaudit.ActionUpdate, wantIn: "更新聊天 Bot 头像", wantChange: "avatar_id",
+			wantAction: domainaudit.ActionUpdate, wantIn: "更新自动账号 头像", wantChange: "avatar_id",
 		},
 		{
 			name: "avatar_cleared", event: domainchat.NewBotAvatarUpdated(botID, nil),
-			wantAction: domainaudit.ActionUpdate, wantIn: "清除聊天 Bot 头像",
+			wantAction: domainaudit.ActionUpdate, wantIn: "清除自动账号 头像",
 		},
 		{
 			name: "enabled", event: domainchat.NewBotEnabled(botID, "Saber"),
-			wantAction: domainaudit.ActionUpdateStatus, wantName: "Saber", wantIn: "启用聊天 Bot", wantChange: "enabled",
+			wantAction: domainaudit.ActionUpdateStatus, wantName: "Saber", wantIn: "启用自动账号", wantChange: "enabled",
 		},
 		{
 			name: "disabled", event: domainchat.NewBotDisabled(botID, "Saber"),
-			wantAction: domainaudit.ActionUpdateStatus, wantName: "Saber", wantIn: "禁用聊天 Bot", wantChange: "enabled",
-		},
-		{
-			name: "token_regenerated", event: domainchat.NewBotTokenRegenerated(botID, "Saber"),
-			wantAction: domainaudit.ActionUpdate, wantName: "Saber", wantIn: "重置聊天 Bot「Saber」的 token", wantChange: "token",
-		},
-		{
-			name: "deleted", event: domainchat.NewBotDeleted(botID, userID, "Saber"),
-			wantAction: domainaudit.ActionDelete, wantName: "Saber", wantIn: "吊销聊天 Bot",
+			wantAction: domainaudit.ActionUpdateStatus, wantName: "Saber", wantIn: "禁用自动账号", wantChange: "enabled",
 		},
 	}
 
@@ -806,7 +798,6 @@ func TestSubscriber_BotEvents(t *testing.T) {
 				assert.Equal(t, tc.wantName, e.Resource.Name)
 			}
 			assert.Contains(t, e.Summary, tc.wantIn)
-			assert.NotContains(t, e.Summary, "violet_bot_", "审计摘要不得出现凭据形态")
 			if tc.wantChange != "" {
 				require.NotEmpty(t, e.Changes)
 				assert.Equal(t, tc.wantChange, e.Changes[0].Field)

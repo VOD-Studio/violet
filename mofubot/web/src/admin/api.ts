@@ -8,13 +8,13 @@ export const token = {
 
 export class Unauthorized extends Error {}
 
-/** 下载后台生成的文件 */
-export async function download(path: string) {
+/** 下载后台的文件，name 省略时用服务端给出的文件名 */
+export async function download(path: string, name?: string) {
 	const response = await fetch(`../v1/admin/${path}`, { headers: { authorization: `Bearer ${token.get()}` } });
 	if (!response.ok) throw new Error(`下载失败（${response.status}）`);
 	const link = document.createElement("a");
 	link.href = URL.createObjectURL(await response.blob());
-	link.download = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? "mofubot";
+	link.download = name ?? /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? "mofubot";
 	link.click();
 	setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
@@ -163,6 +163,8 @@ export interface Settings {
 	memory: boolean;
 	chat: ChatSettings;
 	journal: JournalSettings;
+	/** 改写过的场景说明，空字符串使用内置的 */
+	prompts: Record<string, string>;
 }
 export interface JournalSettings {
 	diary: boolean;
@@ -268,16 +270,26 @@ export interface RoomMemory {
 	person: string;
 	person_name: string;
 	content: string;
+	/** 内容里提到的人、事、物，提到同一样东西的记忆互相关联 */
+	things: string[];
 	importance: number;
 	updated_at: string;
+}
+/** 一项记忆改动，id 为空是新增，content 为空是删除 */
+export interface Revision extends RoomMemory {
+	before: string;
 }
 export interface ChatRoom {
 	id: string;
 	name: string;
 	direct: boolean;
+	/** 网站以外的平台名称，在网站上时为空 */
+	platform: string;
 	listen: boolean;
 	learn: boolean;
 	remember: boolean;
+	/** 相同的群互通，空表示不互通 */
+	circle: string;
 	frequency: number | null;
 	paused_until: string;
 	active_at: string;
@@ -316,11 +328,26 @@ export interface PluginField {
 	default?: string | number | boolean;
 	options?: string[];
 }
-export interface PluginSettings {
+export interface PluginSettings extends Audience {
 	enabled: boolean;
-	access: string;
-	sites: string[];
 	config: Record<string, string | number | boolean>;
+}
+/** 市场里的一个插件 */
+export interface Offer {
+	/** 目录地址，自带的插件为 bundled */
+	source: string;
+	id: string;
+	name: string;
+	version: string;
+	description: string;
+	author: string;
+	homepage: string;
+	/** 已安装的版本，没有安装时为空 */
+	installed: string;
+}
+export interface Market {
+	sources: { url: string; error: string }[];
+	plugins: Offer[];
 }
 export interface Plugin {
 	manifest: {
@@ -359,12 +386,34 @@ export interface UsageRow {
 export interface Audience {
 	access: string;
 	sites: string[];
+	/** 另行允许的用户 ID */
+	people: string[] | null;
+	/** 允许使用的聊天室，写作“网站 ID/聊天室 ID”，"*" 是全部，null 随 access 决定 */
+	rooms: string[] | null;
+}
+/** MofuBot 能读写的一个文件夹 */
+export interface FileFolder {
+	name: string;
+	path: string;
+	write: boolean;
+}
+export interface FileSettings extends Audience {
+	enabled: boolean;
+	folders: FileFolder[];
+}
+export interface FileEntry {
+	name: string;
+	dir: boolean;
+	size: number;
+	modified: string;
 }
 export interface WebAccess extends Audience {
 	read: boolean;
 	search: string;
 	base_url: string;
 	api_key: string;
+	/** 远程浏览器的调试地址 */
+	browser: string;
 }
 export interface McpServer extends Audience {
 	id: string;
@@ -375,8 +424,33 @@ export interface McpServer extends Audience {
 	command: string[];
 	env: Record<string, string>;
 }
+/** 能独立完成任务的外部智能体 */
+export interface ExternalAgent extends Audience {
+	id: string;
+	name: string;
+	enabled: boolean;
+	/** 它擅长什么，模型据此决定交给谁 */
+	skill: string;
+	url: string;
+	headers: Record<string, string>;
+	command: string[];
+	env: Record<string, string>;
+	dir: string;
+}
+/** 外部智能体的一次任务 */
+export interface AgentRun {
+	id: string;
+	agent: string;
+	owner: string;
+	task: string;
+	status: "running" | "done" | "failed" | "stopped";
+	steps: { title: string; kind: string; status: string }[];
+	result: string;
+	started_at: string;
+	ended_at: string | null;
+}
 export interface Connections {
-	settings: { web: WebAccess; servers: McpServer[] };
+	settings: { web: WebAccess; servers: McpServer[]; agents: ExternalAgent[] };
 	status: { id: string; connected: boolean; error: string; tools: string[] }[];
 	search_kinds: { id: string; label: string; help: string; default_base_url: string; needs_key: boolean }[];
 }
@@ -403,4 +477,43 @@ export interface Trace {
 	system?: string;
 	prompt?: string;
 	steps?: TraceStep[];
+}
+
+/** 一种可以接入的聊天平台 */
+export interface PlatformKind {
+	id: string;
+	label: string;
+	help: string;
+	/** 接入前在平台上要做的事 */
+	steps: string[];
+	fields: { id: string; label: string; help: string; secret: boolean; optional: boolean }[];
+	/** 用手机扫码接入，不需要填写 */
+	scan: boolean;
+	/** 由 MofuBot 生成密钥 */
+	key: boolean;
+	abilities: { pictures: boolean; voice: boolean; groups: boolean };
+}
+export interface PlatformAccount {
+	id: string;
+	kind: string;
+	name: string;
+	enabled: boolean;
+	direct: "all" | "linked" | "none";
+	groups: boolean;
+	config: Record<string, string>;
+}
+export interface Platform extends PlatformAccount {
+	status: { state: "off" | "connecting" | "online" | "error"; name: string; hint: string; error: string };
+	/** 绑定了网站账号的人 */
+	links: { person: string; name: string; owner: string; created_at: string }[];
+}
+export interface Platforms {
+	kinds: PlatformKind[];
+	platforms: Platform[];
+}
+/** 扫码接入的进展，code 表示要输入手机上显示的数字 */
+export interface Scan {
+	id: string;
+	image?: string;
+	state: "waiting" | "scanned" | "code" | "done" | "expired";
 }

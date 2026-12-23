@@ -45,7 +45,7 @@
 
 - MCP：按权限分域的六个 server（公开读取 / 评论 / 文章读写 / 抓取订阅 / 笔记 / 路线图），见 [MCP 使用指南](docs/guides/mcp-servers.md)
 - REST API 与 OpenAPI 文档，个人访问令牌自主管理
-- 聊天 Bot：外部程序以独立 token 参与聊天，收发图片、Markdown 回复、歌曲分享、命令目录与自身头像更新；后台可填写角色简介，房主可在会话内禁言角色
+- 自动账号：智能助手以自己的账号参与聊天；后台可改名称、头像与角色简介，房主可在会话内禁言角色
 - OMP 用量：原生插件安装、私有上报与个人看板，展示模型、Token 和 API 等价成本；[接入指南](docs/guides/omp-usage.md)
 
 ### 站点管理
@@ -117,7 +117,7 @@ make docker-dev
 仓库提供 [Docker Compose 生产配置](deploy/compose/docker-compose.prod.yml)，但它沿用了当前线上实例的部署环境，不能不改配置就当作通用的一键安装包：
 
 - 配置自己的域名、CORS 来源与 HTTPS 反向代理；当前编排依赖外部 `nginx-proxy` 网络。
-- 核对数据库密码、`RESOURCE_SIGNING_KEY`、`BOT_TOKEN_KEY` 与管理员配置，敏感值放在根 `.env`，不提交到仓库。
+- 核对数据库密码、`RESOURCE_SIGNING_KEY` 与管理员配置，敏感值放在根 `.env`，不提交到仓库。
 - 按服务器环境调整外呼代理地址和 Docker / Podman socket 挂载。
 
 `make deploy-prod-init` 初始化环境文件；完成上述配置后，`make deploy-prod` 构建镜像、执行迁移并启动服务。线上拓扑、发布与回滚见[发布手册](docs/deploy/release-runbook.md)，服务器配置与手动发布见[部署手册](docs/deploy/manual-deploy.md)。

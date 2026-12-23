@@ -191,9 +191,10 @@ var freeSearches = []struct {
 
 // online 是一次对话能用的联网设置。
 type online struct {
-	config Web
-	source Source
-	siteID string
+	config  Web
+	source  Source
+	siteID  string
+	browser renderer
 }
 
 // search 返回结果和提供结果的服务。

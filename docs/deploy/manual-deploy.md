@@ -33,7 +33,7 @@ KITE_NETWORK_NAME=kite_network
 KITE_NETWORK_EXTERNAL=true
 ```
 
-`KITE_AUTH_TOKEN` 从该服务器的 `/srv/kite/auth-token` 安全写入 `.env`，不要粘贴到 issue、日志或前端环境。另生成并保存独立的 `MUSIC_CREDENTIAL_KEY`（例如 `openssl rand -hex 32`），至少 32 字节；它加密站点网易云 Cookie，不复用 `BOT_TOKEN_KEY`。更换或丢失后需退出旧连接并重新扫码。生产 `.env` 的既有文件权限与归档安全要求同样适用。
+`KITE_AUTH_TOKEN` 从该服务器的 `/srv/kite/auth-token` 安全写入 `.env`，不要粘贴到 issue、日志或前端环境。另生成并保存独立的 `MUSIC_CREDENTIAL_KEY`（例如 `openssl rand -hex 32`），至少 32 字节；它加密站点网易云 Cookie，不复用其他密钥。更换或丢失后需退出旧连接并重新扫码。生产 `.env` 的既有文件权限与归档安全要求同样适用。
 
 发布前确认 Kite 已启动、`podman network exists kite_network` 成功。设置上述网络变量后，只有 API 加入 Kite 专网；Web、数据库与 Redis 不加入。`NO_PROXY` 包含 `kite`，内部请求不经过外网代理。不设置网络变量时，Compose 使用自建的空 `violet_music` 网络，不要求外部 Kite 网络存在；使用远程 Kite 地址时也不必接入同机专网。
 

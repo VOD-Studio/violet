@@ -275,9 +275,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_ACTOR: ${{ github.actor }}
           PINNED: ${{ vars.MOFUBOT_IMAGE }}
+          # MofuBot 单独发版：手动重新部署已有版本时取 release/2.0 的最新源码，发布新版本时取该版本的源码。
+          SOURCE: ${{ github.event_name == 'workflow_dispatch' && needs.prepare.outputs.mode == 'reuse' && '.' || 'release-source' }}
         run: |
           set -euo pipefail
-          image=${PINNED:-$(python3 scripts/deploy/resolve-mofubot-image.py --source-root release-source)}
+          image=${PINNED:-$(python3 scripts/deploy/resolve-mofubot-image.py --source-root "$SOURCE")}
           echo "image=$image" >> "$GITHUB_OUTPUT"
       - name: 执行部署事务
         id: deploy

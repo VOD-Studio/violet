@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -49,8 +48,8 @@ type Service struct {
 	now                 func() time.Time
 	publicKey           string
 	customEmojis        CustomEmojiResolver
-	bots                BotNotifier
 	botRepo             domainchat.BotRepository
+	channelBotOptions   func(context.Context) ([]BotRef, error)
 	observer            MessageObserver
 	channels            domainchat.ChannelRepository
 	presence            PresenceReader
@@ -110,14 +109,6 @@ func (s *Service) WithFederationMediaBatch(lookup func(context.Context, uuid.UUI
 // WithMediaRefs 注入权威素材引用同步器，同步维护聊天图片消息的素材引用登记。
 func (s *Service) WithMediaRefs(syncer domainupload.ReferenceSyncer) *Service {
 	s.mediaRefs = syncer
-	return s
-}
-
-// WithBotNotifier 注入 bot 事件投递器，返回自身便于装配链式调用。
-//
-// 未注入时聊天完全不做 bot 分发：bot 是可选接入面，不该给主链路增加 nil 之外的分支。
-func (s *Service) WithBotNotifier(notifier BotNotifier) *Service {
-	s.bots = notifier
 	return s
 }
 
@@ -184,21 +175,6 @@ type SendMessageInput struct {
 	ReplyToID domainshared.ID
 	// IdempotencyKey 客户端发送幂等键。
 	IdempotencyKey string
-	// BotPending 创建空正文的 Bot 生成占位消息，仅 Bot 入口可设置。
-	BotPending bool
-}
-
-// UpdateBotReplyInput 提交一条生成回复的累计快照。
-type UpdateBotReplyInput struct {
-	UserID         domainshared.ID
-	ConversationID domainshared.ID
-	MessageID      domainshared.ID
-	Content        string
-	Thinking       string
-	// ToolCalls 工具调用累计快照；空列表清空已存调用。
-	ToolCalls []domainchat.BotToolCall
-	Status    domainchat.BotReplyStatus
-	Revision  int64
 }
 
 // EditMessageInput 编辑消息入参。
@@ -363,6 +339,8 @@ type MemberDTO struct {
 	Online bool `json:"online"`
 	// CanSpeak 机器人成员是否被允许在本会话发言；被房主禁言为 false，真人恒为 true。
 	CanSpeak bool `json:"can_speak"`
+	// Description 机器人成员的一句话简介，会话列表不返回。
+	Description string `json:"description,omitempty"`
 }
 
 // MessageDTO 消息读模型。
@@ -1048,14 +1026,7 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 	var files []*domainupload.File
 	switch in.Type {
 	case domainchat.MessageText:
-		if in.BotPending {
-			if strings.TrimSpace(in.Content) != "" {
-				return MessageDTO{}, domainshared.BadRequest("等待中的 Bot 回复正文必须为空")
-			}
-			message, err = domainchat.NewPendingBotMessage(in.ConversationID, in.UserID, in.IdempotencyKey, now, replyToID)
-		} else {
-			message, err = domainchat.NewTextMessage(in.ConversationID, in.UserID, in.Content, in.IdempotencyKey, now, replyToID)
-		}
+		message, err = domainchat.NewTextMessage(in.ConversationID, in.UserID, in.Content, in.IdempotencyKey, now, replyToID)
 	case domainchat.MessageImage:
 		files, err = s.chatImages(ctx, in.MediaIDs, in.UserID)
 		if err == nil {
@@ -1144,11 +1115,7 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 	preview := "发送了一张图片"
 	switch message.Type() {
 	case domainchat.MessageText:
-		if in.BotPending {
-			preview = "正在回复…"
-		} else {
-			preview = truncatePreview(humanizeMentionTokens(message.Content()), 120)
-		}
+		preview = truncatePreview(humanizeMentionTokens(message.Content()), 120)
 	case domainchat.MessageVideo:
 		preview = "发送了一段视频"
 	case domainchat.MessageVoice:
@@ -1181,17 +1148,17 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 		return MessageDTO{}, err
 	}
 	s.notifyEvents(ctx, events)
-	if conversation.Kind() == domainchat.ConversationChannel && !in.BotPending {
+	if conversation.Kind() == domainchat.ConversationChannel {
 		s.publishChannelMentions(ctx, conversation, message, mentioned, preview)
 	}
-	s.dispatchBotMessage(ctx, conversation, message, mentioned)
+	s.observeMessage(ctx, conversation, message, mentioned)
 	return s.messageDTOWithReadState(ctx, message, in.UserID)
 }
 
-// SendBotMessage 发送 bot 消息，并在引用回复成功后推进到被回复消息的阅读位置。
+// SendBotMessage 以自动账号发送消息，并在引用回复成功后推进到被回复消息的阅读位置。
 func (s *Service) SendBotMessage(ctx context.Context, in SendMessageInput) (MessageDTO, error) {
 	dto, err := s.SendMessage(ctx, in)
-	if err != nil || in.BotPending || in.ReplyToID.IsZero() || dto.ReplyTo == nil || dto.ReplyTo.ID != in.ReplyToID.String() {
+	if err != nil || in.ReplyToID.IsZero() || dto.ReplyTo == nil || dto.ReplyTo.ID != in.ReplyToID.String() {
 		return dto, err
 	}
 	if _, err := s.MarkRead(ctx, in.UserID, in.ConversationID, in.ReplyToID); err != nil {
@@ -1200,118 +1167,19 @@ func (s *Service) SendBotMessage(ctx context.Context, in SendMessageInput) (Mess
 	return dto, nil
 }
 
-// UpdateBotReply 保存累计正文、思考内容及终态，并实时投递同一条消息的快照。
-func (s *Service) UpdateBotReply(ctx context.Context, in UpdateBotReplyInput) (MessageDTO, error) {
-	conversation, err := s.repo.FindByIDForMember(ctx, in.ConversationID, in.UserID)
-	if err != nil {
-		return MessageDTO{}, err
-	}
-	message, err := s.repo.FindMessage(ctx, in.ConversationID, in.MessageID)
-	if err != nil {
-		return MessageDTO{}, err
-	}
-	if message.SenderID() != in.UserID {
-		return MessageDTO{}, domainshared.Forbidden("只能更新自己的回复")
-	}
-	if s.botRepo == nil {
-		return MessageDTO{}, domainshared.Internal("Bot 展示配置未装配", nil)
-	}
-	bot, err := s.botRepo.FindByUserID(ctx, in.UserID)
-	if err != nil {
-		return MessageDTO{}, err
-	}
-	if !bot.ShowThinking() {
-		in.Thinking = ""
-	}
-	if s.customEmojis != nil && in.Content != "" {
-		if err := s.customEmojis.ValidateContent(ctx, in.Content, in.UserID); err != nil {
-			return MessageDTO{}, err
-		}
-	}
-	if _, err := s.validateMentions(ctx, in.ConversationID, in.Content, conversation.Kind()); err != nil {
-		return MessageDTO{}, err
-	}
-	toolCalls, err := domainchat.NormalizeBotToolCalls(in.ToolCalls)
-	if err != nil {
-		return MessageDTO{}, err
-	}
-	in.ToolCalls = toolCalls
-	firstVisibleContent := message.Content() == "" && strings.TrimSpace(in.Content) != ""
-	previousRevision := int64(0)
-	if reply := message.BotReply(); reply != nil {
-		previousRevision = reply.Revision()
-		if sameBotReplySnapshot(message, in) {
-			return s.messageDTOWithReadState(ctx, message, in.UserID)
-		}
-	}
-	if err := message.AdvanceBotReply(in.Content, in.Thinking, in.ToolCalls, in.Status, in.Revision, s.now()); err != nil {
-		return MessageDTO{}, err
-	}
-	members, err := s.repo.ListMembers(ctx, in.ConversationID, false)
-	if err != nil {
-		return MessageDTO{}, err
-	}
-	events, err := s.repo.UpdateBotReply(ctx, message, previousRevision, memberIDs(members))
-	if err != nil {
-		if domainshared.IsDomainError(err, domainshared.CodeConflict) {
-			latest, readErr := s.repo.FindMessage(ctx, in.ConversationID, in.MessageID)
-			if readErr == nil && sameBotReplySnapshot(latest, in) {
-				return s.messageDTOWithReadState(ctx, latest, in.UserID)
-			}
-		}
-		return MessageDTO{}, err
-	}
-	dto, err := s.messageDTOWithReadState(ctx, message, in.UserID)
-	if err != nil {
-		return MessageDTO{}, err
-	}
-	for _, event := range events {
-		frame := eventEnvelope(event)
-		frame.Data["content"] = dto.Content
-		frame.Data["bot_reply"] = dto.BotReply
-		if s.notifier != nil {
-			s.notifier.Push(event.UserID, frame)
-		}
-	}
-	if firstVisibleContent && message.ReplyToID() != nil {
-		if _, err := s.MarkRead(ctx, in.UserID, in.ConversationID, *message.ReplyToID()); err != nil {
-			log.Warn().Err(err).Str("message_id", in.MessageID.String()).Msg("Bot 回复已生成但推进已读位置失败")
-		}
-	}
-	return dto, nil
-}
-
-func sameBotReplySnapshot(message *domainchat.Message, in UpdateBotReplyInput) bool {
-	reply := message.BotReply()
-	return reply != nil && message.DeletedAt() == nil && in.Revision == reply.Revision() && in.Status == reply.Status() &&
-		strings.TrimSpace(in.Content) == message.Content() && in.Thinking == reply.Thinking() &&
-		slices.Equal(in.ToolCalls, reply.ToolCalls())
-}
-
-// dispatchBotMessage 新消息落库后向相关 bot 投递自带正文的事件快照。
+// observeMessage 把新消息的读模型快照交给观察者。
 //
-// viewer 取发送者：bot 只关心正文与作者，自定义表情的 viewer 关系对它无意义，
-// 因此复用 messageDTO 而不另造一份只读模型。
-func (s *Service) dispatchBotMessage(ctx context.Context, conversation *domainchat.Conversation, message *domainchat.Message, mentioned []domainshared.ID) {
-	if s.bots == nil && s.observer == nil {
+// viewer 取发送者：观察者只关心正文与作者，自定义表情的 viewer 关系对它无意义。
+func (s *Service) observeMessage(ctx context.Context, conversation *domainchat.Conversation, message *domainchat.Message, mentioned []domainshared.ID) {
+	if s.observer == nil {
 		return
 	}
 	dto, err := s.messageDTO(ctx, message, message.SenderID())
 	if err != nil {
-		log.Warn().Err(err).Str("message_id", message.ID().String()).Msg("Bot 事件消息快照组装失败")
+		log.Warn().Err(err).Str("message_id", message.ID().String()).Msg("消息快照组装失败")
 		return
 	}
-	if s.observer != nil {
-		s.observer.MessageSaved(conversation, dto, mentioned, false)
-	}
-	if s.bots == nil {
-		return
-	}
-	event := NewBotEvent(domainchat.EventMessageCreated, map[string]any{
-		"conversation_id": conversation.ID().String(),
-		"message":         dto,
-	}, s.now())
-	s.bots.Dispatch(ctx, conversation, message.SenderID(), mentioned, event)
+	s.observer.MessageSaved(conversation, dto, mentioned, false)
 }
 
 // MarkRead 更新用户在会话中的阅读位置。
@@ -1841,6 +1709,10 @@ func (s *Service) membersToDTO(ctx context.Context, members []*domainchat.Member
 	if err != nil {
 		return nil, err
 	}
+	descriptions, err := s.botDescriptions(ctx, users)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]MemberDTO, 0, len(members))
 	for _, member := range members {
 		user := byID[member.UserID().String()]
@@ -1848,7 +1720,29 @@ func (s *Service) membersToDTO(ctx context.Context, members []*domainchat.Member
 			continue
 		}
 		online := !user.IsBot() && s.isOnline(member.UserID()) && (member.UserID().Equal(viewerID) || !hidden[member.UserID()])
-		out = append(out, MemberDTO{User: userToDTO(user), Role: string(member.Role()), JoinedAt: member.JoinedAt().Format(time.RFC3339Nano), IsMuted: member.IsMuted(), Online: online, CanSpeak: !member.IsSilenced()})
+		out = append(out, MemberDTO{User: userToDTO(user), Role: string(member.Role()), JoinedAt: member.JoinedAt().Format(time.RFC3339Nano), IsMuted: member.IsMuted(), Online: online, CanSpeak: !member.IsSilenced(), Description: descriptions[user.GetID()]})
+	}
+	return out, nil
+}
+
+// botDescriptions 返回其中机器人的简介。
+func (s *Service) botDescriptions(ctx context.Context, users []*domainuser.User) (map[domainshared.ID]string, error) {
+	out := map[domainshared.ID]string{}
+	var ids []domainshared.ID
+	for _, user := range users {
+		if user.IsBot() {
+			ids = append(ids, user.GetID())
+		}
+	}
+	if s.botRepo == nil || len(ids) == 0 {
+		return out, nil
+	}
+	bots, err := s.botRepo.ListByUserIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, bot := range bots {
+		out[bot.UserID()] = bot.Description()
 	}
 	return out, nil
 }

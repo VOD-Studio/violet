@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { moment, when } from "../shared/format.ts";
 import type { CallEntry } from "./api.ts";
+import { served } from "./i18n.ts";
 import { Die } from "./icon.tsx";
 import { refresh, useData } from "./query.ts";
 import { Column, Columns } from "./scroll.tsx";
@@ -74,7 +75,11 @@ export function CallsTab({ base }: { base: string }) {
 						<h3 className="font-cute text-lg/6.5">交给网站的</h3>
 						<Code>{pretty(call.arguments) || "没有参数"}</Code>
 						<h3 className="font-cute text-lg/6.5">结果</h3>
-						{call.status === "error" ? <Problem>{call.message || "失败"}</Problem> : <p>{call.message || status(call).label}</p>}
+						{call.status === "error" ? (
+							<Problem>{call.message || "失败"}</Problem>
+						) : (
+							<p>{served(call.message) || status(call).label}</p>
+						)}
 					</Card>
 				</Detail>
 			)}

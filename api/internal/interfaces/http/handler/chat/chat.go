@@ -20,7 +20,6 @@ import (
 type Handler struct {
 	svc        *appchat.Service
 	appearance *appappearance.Service
-	commands   *appchat.BotCommandService
 	federation *federationControls
 	uploadDir  string
 	fileLinks  *appchat.FileLinks

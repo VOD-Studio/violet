@@ -1,7 +1,10 @@
 import { useState } from "react";
+import { AgentsCard } from "./agents.tsx";
 import { api, type Connections, type McpServer, type Site, type WebAccess } from "./api.ts";
-import { AudienceFields } from "./audience.tsx";
+import { AudienceFields, roomsOf } from "./audience.tsx";
+import { FilesCard } from "./files.tsx";
 import { Die } from "./icon.tsx";
+import { idFrom, pairs } from "./pairs.ts";
 import { change, useData } from "./query.ts";
 import { Column, Columns } from "./scroll.tsx";
 import {
@@ -26,24 +29,14 @@ import {
 	useAction,
 } from "./ui.tsx";
 
-const pairs = {
-	from: (value: Record<string, string>, separator: string) =>
-		lines.from(Object.entries(value).map(([k, v]) => `${k}${separator}${v}`)),
-	to: (value: string, separator: string) =>
-		Object.fromEntries(
-			lines.to(value).map((line) => {
-				const at = line.indexOf(separator.trim());
-				return at < 0 ? [line.trim(), ""] : [line.slice(0, at).trim(), line.slice(at + 1).trim()];
-			}),
-		),
-};
-
 const EMPTY: McpServer = {
 	id: "",
 	name: "",
 	enabled: true,
 	access: "users",
 	sites: [],
+	people: [],
+	rooms: null,
 	url: "",
 	headers: {},
 	command: [],
@@ -70,20 +63,6 @@ const serverOf = ({ value, local, headers, command, env }: Form): McpServer =>
 		? { ...value, url: "", headers: {}, command: lines.to(command), env: pairs.to(env, "=") }
 		: { ...value, headers: pairs.to(headers, ": "), command: [], env: {} };
 
-/** 从名称取出能用作标识的部分，中文名称取不出来时按序号编 */
-function idFrom(name: string, taken: string[]) {
-	const base =
-		name
-			.toLowerCase()
-			.replace(/[^a-z0-9]+/g, "_")
-			.replace(/^[^a-z]+|_+$/g, "")
-			.slice(0, 24) || "mcp";
-	for (let i = 1; ; i++) {
-		const id = i === 1 ? base : `${base}${i}`;
-		if (!taken.includes(id)) return id;
-	}
-}
-
 export function ConnectionsPage() {
 	const data = useData<Connections>("connections", ({ settings, status }) => {
 		const waiting = settings.servers.some((s) => s.enabled && !status.find((v) => v.id === s.id)?.connected);
@@ -101,6 +80,7 @@ export function ConnectionsPage() {
 			<Columns className="lg:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_28rem]">
 				<Column className="gap-3.5">
 					<WebCard data={data} onSave={(web) => save({ web })} onEdit={() => setWeb(settings.web)} />
+					<FilesCard sites={sites} />
 					{settings.servers.length > 0 && (
 						<ul aria-label="MCP 服务" className="flex flex-col gap-3">
 							{settings.servers.map((s, i) => {
@@ -134,6 +114,7 @@ export function ConnectionsPage() {
 							})}
 						</ul>
 					)}
+					<AgentsCard agents={settings.agents} sites={sites} onSave={(agents) => save({ agents })} />
 				</Column>
 				<Column>
 					<AddServer
@@ -149,6 +130,7 @@ export function ConnectionsPage() {
 											idFrom(
 												form.value.name,
 												settings.servers.map((s) => s.id),
+												"mcp",
 											),
 									},
 								],
@@ -234,7 +216,7 @@ function WebCard({
 					onChange={(on) => flip({ search: on ? (first?.id ?? "") : "", base_url: "", api_key: "" })}
 				/>
 				<Check label="读网页" value={web.read} onChange={(read) => flip({ read })} />
-				<Check label="群里也能联网" value={web.access === "all"} onChange={(on) => flip({ access: on ? "all" : "users" })} />
+				<Check label="聊天室里也能联网" value={roomsOf(web) !== "off"} onChange={(on) => flip({ rooms: on ? ["*"] : [] })} />
 			</div>
 			<Hint>读过外面的内容之后，要改数据的操作都会先问本人。</Hint>
 		</Card>
@@ -265,7 +247,7 @@ function WebDialog({
 					options={[{ value: "", label: "不搜索" }, ...data.search_kinds.map((k) => ({ value: k.id, label: k.label }))]}
 				/>
 			</Field>
-			{kind && (
+			{kind && kind.id !== "auto" && (
 				<Field label="地址" help={kind.default_base_url && "留空使用默认地址。"}>
 					<Text value={web.base_url} placeholder={kind.default_base_url} onChange={(base_url) => setWeb({ ...web, base_url })} />
 				</Field>
@@ -275,6 +257,9 @@ function WebDialog({
 					<Text type="password" value={web.api_key} onChange={(api_key) => setWeb({ ...web, api_key })} />
 				</Field>
 			)}
+			<Field label="浏览器地址" help="有了它就能给网页截图，也能读要运行脚本才有内容的网页。没有就不填。">
+				<Text value={web.browser} placeholder="http://browser:9222" onChange={(browser) => setWeb({ ...web, browser })} />
+			</Field>
 			<AudienceFields value={web} sites={sites} onChange={(v) => setWeb({ ...web, ...v })} />
 		</Dialog>
 	);

@@ -47,6 +47,20 @@ func (s *Service) WithChannels(repo domainchat.ChannelRepository) *Service {
 	return s
 }
 
+// WithChannelBots 注入可以加进频道的机器人。
+func (s *Service) WithChannelBots(list func(context.Context) ([]BotRef, error)) *Service {
+	s.channelBotOptions = list
+	return s
+}
+
+// ChannelBotOptions 返回站长可以加进频道的机器人。
+func (s *Service) ChannelBotOptions(ctx context.Context) ([]BotRef, error) {
+	if s.channelBotOptions == nil {
+		return []BotRef{}, nil
+	}
+	return s.channelBotOptions(ctx)
+}
+
 func (s *Service) channelRepo() (domainchat.ChannelRepository, error) {
 	if s.channels == nil {
 		return nil, domainshared.Internal("频道未启用", nil)

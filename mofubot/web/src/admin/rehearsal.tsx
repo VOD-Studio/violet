@@ -89,6 +89,8 @@ export function Feed({ label, newest, children }: { label: string; newest: unkno
 			viewport={box}
 			role="log"
 			aria-label={label}
+			// 里面没有可以聚焦的内容，自己不能聚焦时 Safari 里用键盘滚不动
+			tabIndex={0}
 			onScroll={(el) => {
 				following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
 			}}

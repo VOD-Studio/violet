@@ -145,7 +145,7 @@ func TestChatChannelIntegration_CreateWithStaleBotLeavesNoChannel(t *testing.T) 
 	repo := NewChatRepository(db)
 	svc := appchat.NewService(repo, NewUserRepository(db), nil, &recordingChatNotifier{}, appchat.NoopPushSender{}, "", time.Now, nil, nil, nil, nil).
 		WithChannels(repo).
-		WithBotRepository(NewBotRepository(db, nil))
+		WithBotRepository(NewBotRepository(db))
 
 	_, err := svc.CreateChannel(ctx, admin, appchat.ChannelInput{Title: "大厅", BotIDs: []shared.ID{shared.NewID()}})
 	require.Error(t, err)

@@ -1,8 +1,7 @@
-import { useBots } from "@features/admin-bots/api/queries";
 import type { ChatChannel } from "@features/chat/model/types";
 import { Button, Checkbox, Field, Input, Label, Modal, Textarea } from "@violet/ui";
 import { type FormEvent, useEffect, useState } from "react";
-import { useSaveAdminChannel } from "../api/channels";
+import { useChannelBots, useSaveAdminChannel } from "../api/channels";
 
 interface ChannelDialogProps {
 	open: boolean;
@@ -11,13 +10,18 @@ interface ChannelDialogProps {
 	channel: ChatChannel | null;
 }
 
-/** 新建或编辑频道：名称、简介与在场的 Bot。 */
+/** 新建或编辑频道：名称、简介与在场的机器人。 */
 export function ChannelDialog({ open, onOpenChange, channel }: ChannelDialogProps) {
 	const [title, setTitle] = useState("");
 	const [description, setDescription] = useState("");
 	const [botIDs, setBotIDs] = useState<Set<string>>(new Set());
-	const bots = useBots({ page: 1, limit: 100 });
+	const bots = useChannelBots();
 	const save = useSaveAdminChannel();
+	const options = [...(bots.data ?? [])];
+	for (const bot of channel?.bots ?? []) {
+		// 停用的机器人不在可选列表里，仍要能从频道移出。
+		if (!options.some(({ id }) => id === bot.id)) options.push(bot);
+	}
 
 	useEffect(() => {
 		if (!open) return;
@@ -96,13 +100,15 @@ export function ChannelDialog({ open, onOpenChange, channel }: ChannelDialogProp
 					/>
 				</Field>
 				<fieldset className="space-y-2">
-					<legend className="text-sm font-medium">在场的 Bot</legend>
+					<legend className="text-sm font-medium">在场的机器人</legend>
 					{bots.isLoading ? (
-						<p className="text-sm text-muted-foreground">正在加载 Bot…</p>
-					) : (bots.data?.data ?? []).length === 0 ? (
-						<p className="text-sm text-muted-foreground">还没有注册 Bot。</p>
+						<p className="text-sm text-muted-foreground">正在加载机器人…</p>
+					) : options.length === 0 ? (
+						<p className="text-sm text-muted-foreground">
+							{bots.isError ? "机器人列表加载失败" : "没有可以加入的机器人"}
+						</p>
 					) : (
-						(bots.data?.data ?? []).map((bot) => {
+						options.map((bot) => {
 							const id = `channel-bot-${bot.id}`;
 							return (
 								<div key={bot.id} className="flex items-center gap-2">
@@ -113,14 +119,7 @@ export function ChannelDialog({ open, onOpenChange, channel }: ChannelDialogProp
 											toggleBot(bot.id, checked === true)
 										}
 									/>
-									<Label htmlFor={id}>
-										{bot.name}
-										{!bot.enabled && (
-											<span className="ms-1.5 text-muted-foreground">
-												（已停用）
-											</span>
-										)}
-									</Label>
+									<Label htmlFor={id}>{bot.name}</Label>
 								</div>
 							);
 						})

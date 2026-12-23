@@ -17,7 +17,6 @@ import {
 	MentionList,
 	mentionOptionId,
 	Popover,
-	PopoverContent,
 } from "@violet/ui";
 import { cn } from "cn";
 import { Image as ImageIcon, Smile, X } from "lucide-react";
@@ -50,14 +49,10 @@ export interface PictureInput {
 	size: number;
 }
 
-/** 供外部交互向输入区追加提及或斜杠命令。 */
+/** 供外部交互向输入区追加提及。 */
 export interface RichTextInputHandle {
 	/** 在草稿末尾追加候选内用户并聚焦；禁用或用户不在候选内时返回 false。 */
 	appendMention: (userID: string) => boolean;
-	replaceSlashQuery: (command: string, mention?: MentionCandidate) => boolean;
-	prependMention: (userID: string, username: string, displayName: string) => void;
-	/** 优先替换光标前的斜杠查询，否则在正文开头插入命令并保留草稿。 */
-	insertSlashCommand: (command: string, mention?: MentionCandidate) => boolean;
 	focus: () => void;
 }
 
@@ -112,11 +107,6 @@ export interface RichTextInputProps {
 	onUploadingChange?: (uploading: boolean) => void;
 	/** @ 提及候选（全量成员，筛选在组件内做）；缺省或空数组时不启用提及 */
 	mentionCandidates?: MentionCandidate[];
-	onSlashQueryChange?: (query: string | null) => void;
-	onSlashKeyDown?: (event: React.KeyboardEvent) => boolean;
-	slashSuggestions?: ReactNode;
-	slashListboxId?: string;
-	slashActiveOptionId?: string;
 	editorLabel?: string;
 	toolbarEnd?: ReactNode;
 	/** inline 输入容器顶部的宿主内容，不参与正文编辑。 */
@@ -169,11 +159,6 @@ export function RichTextInput({
 	onImageUploadsChange,
 	onUploadingChange,
 	mentionCandidates,
-	onSlashQueryChange,
-	onSlashKeyDown,
-	slashSuggestions,
-	slashListboxId,
-	slashActiveOptionId,
 	editorLabel = "评论内容",
 	toolbarEnd,
 	inlineHeader,
@@ -320,34 +305,16 @@ export function RichTextInput({
 		[mentionCandidates],
 	);
 	// 查询词一变候选列表就变，高亮回到第一项；方向键改高亮时不触发 input，下标得以保留。
-	const handleMentionQueryChange = useCallback(
-		(query: string | null) => {
-			setMentionQuery(query);
-			setMentionIndex(0);
-			if (query !== null) {
-				onSlashQueryChange?.(null);
-			}
-		},
-		[onSlashQueryChange],
-	);
-	const handleSlashQueryChange = useCallback(
-		(query: string | null) => {
-			if (query !== null) {
-				setMentionQuery(null);
-			}
-			onSlashQueryChange?.(query);
-		},
-		[onSlashQueryChange],
-	);
-
+	const handleMentionQueryChange = useCallback((query: string | null) => {
+		setMentionQuery(query);
+		setMentionIndex(0);
+	}, []);
 	const {
 		contentRef,
 		focus,
 		insertEmoji,
 		insertImage,
 		insertMention,
-		replaceSlashQuery,
-		prependMention,
 		refreshQueries,
 		startMentionQuery,
 		handleInput,
@@ -366,7 +333,6 @@ export function RichTextInput({
 		onImageRemove: inlineImages ? handleRemoveImage : undefined,
 		resolveMention: mentionEnabled ? resolveMention : undefined,
 		onMentionQueryChange: mentionEnabled ? handleMentionQueryChange : undefined,
-		onSlashQueryChange: onSlashQueryChange ? handleSlashQueryChange : undefined,
 	});
 	insertImageRef.current = insertImage;
 	useImperativeHandle(
@@ -379,16 +345,9 @@ export function RichTextInput({
 				insertMention(candidate.id, candidate.username, candidate.displayName);
 				return true;
 			},
-			replaceSlashQuery(command, mention) {
-				return replaceSlashQuery(command, mention);
-			},
-			prependMention,
-			insertSlashCommand(command, mention) {
-				return replaceSlashQuery(command, mention, true);
-			},
 			focus,
 		}),
-		[disabled, focus, insertMention, mentionCandidates, prependMention, replaceSlashQuery],
+		[disabled, focus, insertMention, mentionCandidates],
 	);
 
 	const mentionMatches = useMemo(() => {
@@ -613,12 +572,10 @@ export function RichTextInput({
 			return;
 		}
 		setMentionQuery(null);
-		onSlashQueryChange?.(null);
 	};
 
 	const closeInlineSuggestions = () => {
 		setMentionQuery(null);
-		onSlashQueryChange?.(null);
 	};
 	const inlinePanelProps: ComponentProps<typeof PopoverPrimitive.Content> = {
 		ref: inlinePanelRef,
@@ -649,7 +606,6 @@ export function RichTextInput({
 			onInput={handleInput}
 			onPaste={handlePaste}
 			onKeyDown={(event) => {
-				if (onSlashKeyDown?.(event)) return;
 				if (handleMentionKeyDown(event)) return;
 				handleKeyDown(event);
 			}}
@@ -663,27 +619,14 @@ export function RichTextInput({
 					return;
 				}
 				setMentionQuery(null);
-				onSlashQueryChange?.(null);
 			}}
 			data-placeholder={placeholder}
 			role="textbox"
 			aria-label={editorLabel}
-			aria-autocomplete={mentionEnabled || onSlashQueryChange ? "list" : undefined}
-			aria-expanded={
-				mentionEnabled || onSlashQueryChange
-					? mentionOpen || Boolean(slashSuggestions)
-					: undefined
-			}
-			aria-controls={
-				mentionOpen ? mentionListboxId : slashSuggestions ? slashListboxId : undefined
-			}
-			aria-activedescendant={
-				mentionOpen
-					? activeMentionOptionId
-					: slashSuggestions
-						? slashActiveOptionId
-						: undefined
-			}
+			aria-autocomplete={mentionEnabled ? "list" : undefined}
+			aria-expanded={mentionEnabled ? mentionOpen : undefined}
+			aria-controls={mentionOpen ? mentionListboxId : undefined}
+			aria-activedescendant={mentionOpen ? activeMentionOptionId : undefined}
 			tabIndex={0}
 			suppressContentEditableWarning
 			className={cn(
@@ -763,7 +706,7 @@ export function RichTextInput({
 	if (isInline) {
 		return (
 			<Popover
-				open={mentionOpen || Boolean(slashSuggestions)}
+				open={mentionOpen}
 				onOpenChange={(open) => {
 					if (!open) {
 						closeInlineSuggestions();
@@ -804,7 +747,7 @@ export function RichTextInput({
 						</div>
 					</PopoverPrimitive.Anchor>
 				</div>
-				{mentionOpen ? (
+				{mentionOpen && (
 					<PopoverPrimitive.Portal>
 						<PopoverPrimitive.Content
 							{...inlinePanelProps}
@@ -813,14 +756,7 @@ export function RichTextInput({
 							{suggestions}
 						</PopoverPrimitive.Content>
 					</PopoverPrimitive.Portal>
-				) : slashSuggestions ? (
-					<PopoverContent
-						{...inlinePanelProps}
-						className="max-h-(--radix-popover-content-available-height) overflow-y-auto overscroll-contain"
-					>
-						{slashSuggestions}
-					</PopoverContent>
-				) : null}
+				)}
 			</Popover>
 		);
 	}
@@ -834,7 +770,6 @@ export function RichTextInput({
 				)}
 				data-disabled={disabled || undefined}
 			>
-				{slashSuggestions}
 				{fileInput}
 				{thumbnails}
 				{/* 写不下一行时图标钮挪到文字下方，文字占满整行；节点顺序不变，可编辑区不重挂 */}
@@ -882,7 +817,6 @@ export function RichTextInput({
 				className,
 			)}
 		>
-			{slashSuggestions}
 			{fileInput}
 			{editor}
 			{thumbnails}

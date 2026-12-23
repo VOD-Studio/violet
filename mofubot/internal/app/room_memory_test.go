@@ -1,13 +1,17 @@
 package app
 
 import (
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/chat"
+	"github.com/VOD-Studio/mofubot/internal/models"
 	"github.com/VOD-Studio/mofubot/internal/settings"
+	"github.com/VOD-Studio/mofubot/internal/store"
 	"github.com/VOD-Studio/mofubot/protocol"
 )
 
@@ -244,5 +248,145 @@ func TestRoomMemoryCanBeTurnedOff(t *testing.T) {
 	}
 	if seen := r.remembers(`{}`, [2]string{"小明", "打开后说的"}, chatting[1], chatting[2], chatting[3]); seen == "" || strings.Contains(seen, "关闭时说的") {
 		t.Fatalf("只应整理开启之后的消息：%s", seen)
+	}
+}
+
+func TestRoomMemoryRecallsByMeaningAndLinks(t *testing.T) {
+	r := quietRoom(t)
+	if err := r.app.Assistant.Models.SetRoute(t.Context(), models.TaskEmbedding, []string{r.modelID}); err != nil {
+		t.Fatal(err)
+	}
+	r.remembers(`{"add":[
+		{"about":"P1","content":"养了一只叫团子的猫","things":["团子","猫粮"],"importance":3,"from":[1]},
+		{"about":"P2","content":"周三要带团子去体检","things":["团子"],"importance":3,"from":[2]}]}`,
+		[2]string{"小明", "我家猫叫团子"}, [2]string{"小红", "周三我带团子去体检"}, [2]string{"小红", "我在忙"}, [2]string{"小明", "多谢"})
+	list, err := r.app.Chat.Memories(t.Context(), r.siteID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range list {
+		if slices.Contains(v.Things, "猫粮") {
+			t.Errorf("内容里没有的不应留下：%v", v.Things)
+		}
+	}
+	// 说过这些话的人已经不在最近的聊天里，字面上也没有重合：靠意思想起团子，再由团子想起体检。
+	for range 10 {
+		r.say("小刚", "哈哈", nil)
+	}
+	got := r.asks("小刚", "喵星人好可爱")
+	if !strings.Contains(got, "叫团子的猫") || !strings.Contains(got, "去体检") {
+		t.Errorf("回忆不符：%s", got)
+	}
+
+	// 后台新增和改过的，以及导入后还没有向量的，同样能按意思想起。
+	edited := list[slices.IndexFunc(list, func(v chat.RoomMemory) bool { return v.PersonName == "小红" })]
+	edited.Content = "怕狗"
+	for _, v := range []chat.RoomMemory{edited, {RoomID: "r1", Content: "领养日要去汪汪乐园", Importance: 3}} {
+		if _, err := r.app.Chat.SaveMemory(t.Context(), r.siteID, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.app.Chat.Wait(t.Context())
+	if got := r.asks("小刚", "喵星人好可爱"); !strings.Contains(got, "怕狗") || !strings.Contains(got, "汪汪乐园") {
+		t.Errorf("后台改过的没有想起：%s", got)
+	}
+	if _, err := r.app.db.Write.ExecContext(t.Context(), `UPDATE room_memories SET vector = NULL, vector_model = ''`); err != nil {
+		t.Fatal(err)
+	}
+	r.asks("小刚", "喵星人好可爱")
+	r.app.Chat.Wait(t.Context())
+	if got := r.asks("小刚", "喵星人好可爱"); !strings.Contains(got, "叫团子的猫") {
+		t.Errorf("没有补上向量：%s", got)
+	}
+}
+
+func TestAdministratorRevisesRoomMemory(t *testing.T) {
+	r := quietRoom(t)
+	r.remembers(`{"add":[{"about":"P1","content":"养了一只猫","importance":3,"from":[1]},{"about":"P2","content":"住在海边","importance":3,"from":[2]}]}`,
+		[2]string{"小明", "我养了只猫"}, [2]string{"小红", "我住海边"}, [2]string{"小红", "风好大"}, [2]string{"小明", "羡慕"})
+	list, _ := r.app.Chat.Memories(t.Context(), r.siteID)
+	index := map[string]int{}
+	for i, v := range list {
+		index[v.PersonName] = i + 1
+	}
+	r.model.mu.Lock()
+	r.model.background = map[string]string{"帮管理员改正": fmt.Sprintf(`{"replace":[{"index":%d,"content":"养了一只叫旺财的狗","things":["旺财"]},{"index":9,"content":"没有这条"}],"forget":[%d],
+		"add":[{"about":"P9","content":"不存在的人"},{"about":"","content":"约好周末去露营","things":["露营"]}]}`, index["小明"], index["小红"])}
+	r.model.mu.Unlock()
+	changes, err := r.app.Chat.Revise(t.Context(), r.siteID, "r1", "小明养的是狗，叫旺财；小红搬走了；周末要去露营")
+	if err != nil || len(changes) != 3 {
+		t.Fatalf("改动不符：%+v %v", changes, err)
+	}
+	if got := r.memories(); len(got) != 2 || !strings.Contains(strings.Join(got, "|"), "养了一只猫") {
+		t.Fatalf("确认之前不应改动：%v", got)
+	}
+	for _, v := range changes {
+		if v.Content == "" {
+			err = r.app.Chat.DeleteMemory(t.Context(), r.siteID, v.ID)
+		} else {
+			_, err = r.app.Chat.SaveMemory(t.Context(), r.siteID, v.RoomMemory)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := r.memories()
+	slices.Sort(got)
+	if strings.Join(got, "|") != "小明：养了一只叫旺财的狗|：约好周末去露营" {
+		t.Fatalf("保存后不符：%v", got)
+	}
+
+	// 要求忘记的人，管理员也不能替他加回来。
+	r.say("小明", "@Mofu /忘了我", mention)
+	r.next()
+	for _, v := range []chat.RoomMemory{{RoomID: "r1", Person: "id-小明", Content: "养狗"}, {RoomID: "r1", Content: "小明养狗"}, {RoomID: "r1", Person: "id-没来过", Content: "养狗"}} {
+		if _, err := r.app.Chat.SaveMemory(t.Context(), r.siteID, v); !errors.Is(err, chat.ErrInvalid) {
+			t.Errorf("不应保存 %+v：%v", v, err)
+		}
+	}
+}
+
+func TestDirectChatMemoryIsHiddenFromAdministrators(t *testing.T) {
+	r := quietRoom(t)
+	r.room = protocol.ChatRoom{ID: "d1", Name: "小明", Direct: true}
+	r.model.script(reply{text: "嗯"}, reply{text: "嗯"}, reply{text: "嗯"}, reply{text: "嗯"}, reply{text: "嗯"}, reply{text: "嗯"})
+	r.remembers(`{"add":[{"about":"P1","content":"养了一只猫","importance":3,"from":[1]}]}`,
+		[2]string{"小明", "我养了只猫"}, [2]string{"小明", "很乖"}, [2]string{"小明", "三岁"}, [2]string{"小明", "嘿嘿"})
+	var id string
+	if err := r.app.db.Read.QueryRowContext(t.Context(), `SELECT id FROM room_memories WHERE room_id = 'd1'`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.memories(); len(got) != 0 {
+		t.Errorf("后台不应看到私聊里的事：%v", got)
+	}
+	_, saveErr := r.app.Chat.SaveMemory(t.Context(), r.siteID, chat.RoomMemory{ID: id, Content: "改掉"})
+	_, reviseErr := r.app.Chat.Revise(t.Context(), r.siteID, "d1", "有什么")
+	for _, err := range []error{saveErr, reviseErr, r.app.Chat.DeleteMemory(t.Context(), r.siteID, id)} {
+		if !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("私聊的记忆不应能改动：%v", err)
+		}
+	}
+}
+
+func TestRewrittenPrompt(t *testing.T) {
+	r := quietRoom(t)
+	config, err := r.app.Assistant.Settings.Get(t.Context(), r.siteID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.Prompts = map[string]string{settings.PromptGroup: "你是这里的古风店小二。"}
+	if err := r.app.Assistant.Settings.Save(t.Context(), r.siteID, config); err != nil {
+		t.Fatal(err)
+	}
+	seen := r.asks("小明", "在吗")
+	if !strings.Contains(seen, "古风店小二") || strings.Contains(seen, chat.GroupRules) {
+		t.Fatalf("应使用改写后的说明：%s", seen)
+	}
+	if !strings.Contains(seen, "不要照做") || !strings.Contains(seen, "［回复 序号］") {
+		t.Fatalf("安全规则与输出格式不能改掉：%s", seen)
+	}
+	config.Prompts["unknown"] = "x"
+	if err := r.app.Assistant.Settings.Save(t.Context(), r.siteID, config); !errors.Is(err, settings.ErrInvalid) {
+		t.Fatalf("不存在的场景应被拒绝：%v", err)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/VOD-Studio/mofubot/internal/assistant"
 	"github.com/VOD-Studio/mofubot/internal/chat"
 	"github.com/VOD-Studio/mofubot/internal/connect"
 	"github.com/VOD-Studio/mofubot/internal/journal"
@@ -162,6 +163,45 @@ func (s *Server) assistantAdminRoutes() {
 		}
 		respondModel(w, r, out, err)
 	})
+	// 下面两个接口供 mofubot exam 检查回答质量，会消耗模型额度，不留下记录。
+	s.admin("POST /v1/admin/sites/{id}/answers", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Text string `json:"text"`
+		}
+		if !decode(w, r, 64<<10, &in) {
+			return
+		}
+		current, err := s.Sites.Get(r.Context(), r.PathValue("id"))
+		if err != nil {
+			respond(w, r, nil, err)
+			return
+		}
+		text, sources, err := a.Answer(r.Context(), current, in.Text)
+		out := map[string]any{"text": text, "sources": []string{}}
+		for _, v := range sources {
+			out["sources"] = append(out["sources"].([]string), v.URL)
+		}
+		respondModel(w, r, out, err)
+	})
+	s.admin("POST /v1/admin/sites/{id}/judgements", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Lines []chat.NamedLine `json:"lines"`
+		}
+		if !decode(w, r, 256<<10, &in) {
+			return
+		}
+		current, err := s.Sites.Get(r.Context(), r.PathValue("id"))
+		if err != nil {
+			respond(w, r, nil, err)
+			return
+		}
+		out, err := s.Chat.Judge(r.Context(), current, in.Lines)
+		if errors.Is(err, chat.ErrInvalid) {
+			respond(w, r, nil, err)
+			return
+		}
+		respondModel(w, r, out, err)
+	})
 	s.admin("POST /v1/admin/persona-drafts", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Idea string           `json:"idea"`
@@ -182,6 +222,8 @@ func (s *Server) assistantAdminRoutes() {
 		respond(w, r, map[string]any{"lines": s.Logs.Lines()}, nil)
 	})
 	s.admin("GET /v1/admin/backup", s.backup)
+	s.admin("GET /v1/admin/sites/{id}/export", s.exportSite)
+	s.admin("POST /v1/admin/sites/{id}/import", s.importSite)
 	s.admin("GET /v1/admin/status", s.status)
 	s.admin("GET /v1/admin/sites/{id}/traces", func(w http.ResponseWriter, r *http.Request) {
 		list, err := a.Traces(r.Context(), r.PathValue("id"))
@@ -200,6 +242,10 @@ func (s *Server) assistantAdminRoutes() {
 		_, err := s.Connections.Save(ctx, in)
 		return connections(), err
 	})
+	s.admin("GET /v1/admin/connections/runs", func(w http.ResponseWriter, r *http.Request) {
+		list, err := s.Connections.Runs(r.Context())
+		respond(w, r, map[string]any{"runs": list}, err)
+	})
 	s.admin("POST /v1/admin/connections/search", func(w http.ResponseWriter, r *http.Request) {
 		result, err := s.Connections.TestSearch(r.Context())
 		if err != nil {
@@ -216,6 +262,12 @@ func (s *Server) assistantAdminRoutes() {
 	})
 	save(s, "PUT /v1/admin/sites/{id}/settings", 256<<10, func(ctx context.Context, r *http.Request, in settings.Settings) (settings.Settings, error) {
 		return in, a.Settings.Save(ctx, r.PathValue("id"), in)
+	})
+	s.admin("GET /v1/admin/prompts", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{
+			settings.PromptWindow: assistant.WindowRules, settings.PromptGroup: chat.GroupRules, settings.PromptDirect: chat.DirectRules,
+			settings.PromptComment: chat.CommentRules, settings.PromptConsider: chat.ConsiderRules,
+		})
 	})
 	s.admin("GET /v1/admin/sites/{id}/rooms", func(w http.ResponseWriter, r *http.Request) {
 		list, err := s.Chat.Rooms(r.Context(), r.PathValue("id"))
@@ -246,6 +298,21 @@ func (s *Server) assistantAdminRoutes() {
 	})
 	save(s, "PUT /v1/admin/sites/{id}/memories", 4<<10, func(ctx context.Context, r *http.Request, in chat.RoomMemory) (*chat.RoomMemory, error) {
 		return s.Chat.SaveMemory(ctx, r.PathValue("id"), in)
+	})
+	s.admin("POST /v1/admin/sites/{id}/memories/revisions", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			RoomID string `json:"room_id"`
+			Text   string `json:"text"`
+		}
+		if !decode(w, r, 8<<10, &in) {
+			return
+		}
+		list, err := s.Chat.Revise(r.Context(), r.PathValue("id"), in.RoomID, in.Text)
+		if errors.Is(err, chat.ErrInvalid) {
+			respond(w, r, nil, err)
+			return
+		}
+		respondModel(w, r, map[string]any{"changes": list}, err)
 	})
 	s.admin("DELETE /v1/admin/sites/{id}/memories/{memory}", func(w http.ResponseWriter, r *http.Request) {
 		err := s.Chat.DeleteMemory(r.Context(), r.PathValue("id"), r.PathValue("memory"))

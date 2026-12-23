@@ -11,7 +11,6 @@ import { toast } from "sonner";
 import { fetchChatUser } from "../api/client";
 import { submitFederationAction } from "../api/federation";
 import {
-	useBotCommands,
 	useInviteChatMember,
 	useLeaveChatConversation,
 	useRemoveChatMember,
@@ -85,13 +84,9 @@ function RoomDetailsContent({
 	const remove = useRemoveChatMember();
 	const mute = useSetChatMuted();
 	const speaking = useSetBotSpeaking();
-	const botCommands = useBotCommands(conversation.id);
 	const currentMember = members.find((member) => member.user.id === currentUserID);
 	const people = members.filter((member) => !member.user.is_bot);
 	const roles = members.filter((member) => member.user.is_bot);
-	const descriptions = new Map(
-		(botCommands.data?.bots ?? []).map((bot) => [bot.bot_user_id, bot.description]),
-	);
 	const readOnly = conversation.federation?.read_only ?? false;
 	const isOwner = currentMember?.role === "owner" && !readOnly;
 	const canPat =
@@ -147,19 +142,12 @@ function RoomDetailsContent({
 						</p>
 						<Bot {...iconProps(14, "text-muted-foreground")} />
 					</div>
-					{botCommands.isError && (
-						<p className="mb-2 text-[11px] text-muted-foreground">
-							角色简介暂时无法加载
-						</p>
-					)}
 					<List>
 						{roles.map((member) => (
 							<ChatMemberRow
 								key={member.user.id}
 								member={member}
-								subtitle={
-									descriptions.get(member.user.id) || `@${member.user.username}`
-								}
+								subtitle={member.description || `@${member.user.username}`}
 								trailing={
 									<>
 										{isOwner ? (
