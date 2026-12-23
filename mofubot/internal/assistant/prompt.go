@@ -23,10 +23,18 @@ func PersonaPrompt(p persona.Persona) string {
 	return b.String()
 }
 
+// sceneNote 是人设在当前场合的补充要求。
+func sceneNote(text string) string {
+	if text = strings.TrimSpace(text); text == "" {
+		return ""
+	}
+	return "\n<补充要求>\n" + text + "\n</补充要求>\n"
+}
+
 // systemPrompt 只放同一站点内稳定的内容，便于模型服务复用缓存；
 // 时间、页面等每次变化的信息放在最后一条用户消息里。
 func systemPrompt(p persona.Persona, h protocol.Hello, overview []knowledge.TypeCount, functions []protocol.Function, searchable bool) string {
-	return PersonaPrompt(p) + sitePrompt(h, overview, functions, searchable) + chatRules
+	return PersonaPrompt(p) + sceneNote(p.Private) + sitePrompt(h, overview, functions, searchable) + chatRules
 }
 
 // sitePrompt 介绍所在的网站和可以使用的内容与功能。

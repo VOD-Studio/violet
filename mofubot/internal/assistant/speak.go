@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/llm"
+	"github.com/VOD-Studio/mofubot/internal/persona"
 	"github.com/VOD-Studio/mofubot/internal/settings"
 	"github.com/VOD-Studio/mofubot/internal/site"
 	"github.com/VOD-Studio/mofubot/protocol"
@@ -20,6 +21,8 @@ type Speech struct {
 	RoomID string
 	// Rules 说明所处的场景与输出要求，对同一场景保持不变。
 	Rules string
+	// Note 从人设里取出这个场合的补充要求，为空时不使用。
+	Note func(persona.Persona) string
 	// Situation 是这一次的情况，包含需要回应的内容。
 	Situation string
 	// Text 是触发发言的文本，供扩展判断相关性。
@@ -126,7 +129,11 @@ func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 	if notes := r.notes(ctx); len(notes) > 0 {
 		situation = strings.Join(notes, "\n") + "\n" + situation
 	}
-	system := PersonaPrompt(p) + sitePrompt(s.Site.Hello, overview, functions, searchable) + s.Rules
+	note := ""
+	if s.Note != nil {
+		note = sceneNote(s.Note(p))
+	}
+	system := PersonaPrompt(p) + note + sitePrompt(s.Site.Hello, overview, functions, searchable) + s.Rules
 	message := llm.Message{Role: llm.RoleUser}
 	for _, image := range s.Images {
 		message.Parts = append(message.Parts, llm.Part{Image: image})

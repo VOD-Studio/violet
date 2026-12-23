@@ -128,6 +128,21 @@ func (s *Server) assistantAdminRoutes() {
 		return a.Personas.Save(ctx, in)
 	})
 	s.remove("DELETE /v1/admin/personas/{id}", a.Personas.Delete)
+	s.admin("POST /v1/admin/persona-drafts", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Idea string           `json:"idea"`
+			Base *persona.Persona `json:"base"`
+		}
+		if !decode(w, r, 1<<20, &in) {
+			return
+		}
+		out, err := a.DraftPersona(r.Context(), in.Idea, in.Base)
+		if errors.Is(err, persona.ErrInvalid) {
+			respond(w, r, nil, err)
+			return
+		}
+		respondModel(w, r, out, err)
+	})
 
 	s.admin("GET /v1/admin/logs", func(w http.ResponseWriter, r *http.Request) {
 		respond(w, r, map[string]any{"lines": s.Logs.Lines()}, nil)

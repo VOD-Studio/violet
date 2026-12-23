@@ -38,6 +38,10 @@ type Persona struct {
 	StateChance float64 `json:"state_chance,omitempty"`
 	// StickerChance 是每次回答提示可以配表情的概率，0 到 1。
 	StickerChance float64 `json:"sticker_chance,omitempty"`
+	// Group 是只在群聊和评论区里适用的补充要求。
+	Group string `json:"group,omitempty"`
+	// Private 是只在一对一对话时适用的补充要求。
+	Private string `json:"private,omitempty"`
 	// Boundaries 是不谈论或不做的事。
 	Boundaries  string    `json:"boundaries,omitempty"`
 	Greeting    string    `json:"greeting"`
@@ -67,13 +71,29 @@ func (p Persona) State() string {
 	return p.States[mathrand.IntN(len(p.States))]
 }
 
+// Tidy 整理模型写出的人设，去掉空项并把数值与条数收进允许的范围。
+func (p Persona) Tidy() *Persona {
+	keep := func(list []string, limit int) (out []string) {
+		for _, v := range list {
+			if v = strings.TrimSpace(v); v != "" && len(out) < limit {
+				out = append(out, v)
+			}
+		}
+		return out
+	}
+	p.Name = strings.TrimSpace(p.Name)
+	p.Aliases, p.States, p.Suggestions = keep(p.Aliases, 20), keep(p.States, 50), keep(p.Suggestions, 6)
+	p.StateChance, p.StickerChance = min(max(p.StateChance, 0), 1), min(max(p.StickerChance, 0), 1)
+	return &p
+}
+
 func (p Persona) validate() error {
 	n := utf8.RuneCountInString
 	switch {
 	case strings.TrimSpace(p.Name) == "" || n(p.Name) > 40:
 		return fmt.Errorf("%w: 名称必须为 1-40 字", ErrInvalid)
-	case n(p.Identity) > 8000 || n(p.Style) > 4000 || n(p.Boundaries) > 4000:
-		return fmt.Errorf("%w: 身份最多 8000 字，风格与边界最多 4000 字", ErrInvalid)
+	case n(p.Identity) > 8000 || n(p.Style) > 4000 || n(p.Boundaries) > 4000 || n(p.Group) > 4000 || n(p.Private) > 4000:
+		return fmt.Errorf("%w: 身份最多 8000 字，风格、边界与补充要求最多 4000 字", ErrInvalid)
 	case p.StateChance < 0 || p.StateChance > 1 || p.StickerChance < 0 || p.StickerChance > 1:
 		return fmt.Errorf("%w: 概率必须在 0 到 1 之间", ErrInvalid)
 	case len(p.States) > 50 || len(p.Suggestions) > 6 || len(p.Aliases) > 20:

@@ -41,7 +41,7 @@ func (m *fakeModel) answerInBackground(body map[string]any) (string, bool) {
 	messages, _ := body["messages"].([]any)
 	first, _ := messages[0].(map[string]any)
 	system, _ := first["content"].(string)
-	for _, marker := range []string{"长期记忆", "概括成给助手", "识别一张图片", "没有人点名叫你", "学习这个聊天室的说话习惯"} {
+	for _, marker := range []string{"长期记忆", "概括成给助手", "识别一张图片", "没有人点名叫你", "学习这个聊天室的说话习惯", "编写人设卡"} {
 		if first["role"] == "system" && strings.Contains(system, marker) {
 			raw, _ := json.Marshal(messages[1:])
 			if m.seen == nil {
