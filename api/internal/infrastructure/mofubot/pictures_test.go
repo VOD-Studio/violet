@@ -1,0 +1,80 @@
+package mofubot
+
+import (
+	"bytes"
+	"encoding/binary"
+	"image"
+	"image/color/palette"
+	"image/gif"
+	"image/png"
+	"math/rand/v2"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	_ "golang.org/x/image/webp"
+)
+
+func TestPicturesCompress(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("没有安装 ffmpeg")
+	}
+	noise := func(w int) *image.Paletted {
+		img := image.NewPaletted(image.Rect(0, 0, w, w), palette.Plan9)
+		for i := range img.Pix {
+			img.Pix[i] = uint8(rand.IntN(256))
+		}
+		return img
+	}
+	var animation, still bytes.Buffer
+	require.NoError(t, gif.EncodeAll(&animation, &gif.GIF{Image: []*image.Paletted{noise(400), noise(400)}, Delay: []int{10, 10}}))
+	require.NoError(t, png.Encode(&still, noise(1200)))
+	for mime, data := range map[string][]byte{"image/gif": animation.Bytes(), "image/png": still.Bytes()} {
+		got, out, err := Pictures{}.Compress(t.Context(), mime, data)
+		require.NoError(t, err)
+		assert.Equal(t, "image/webp", got)
+		assert.Less(t, len(out), len(data))
+		require.Equal(t, len(out)-8, int(binary.LittleEndian.Uint32(out[4:])), "输出到管道时也要写对文件长度")
+		_, format, err := image.DecodeConfig(bytes.NewReader(out))
+		require.NoError(t, err)
+		assert.Equal(t, "webp", format)
+	}
+
+	got, out, err := Pictures{}.Compress(t.Context(), "image/gif", []byte("坏的"))
+	require.Error(t, err)
+	assert.Equal(t, "image/gif", got)
+	assert.Equal(t, "坏的", string(out), "失败时仍返回原图")
+	got, out, err = Pictures{}.Compress(t.Context(), "image/webp", []byte("原样"))
+	require.NoError(t, err)
+	assert.Equal(t, "image/webp原样", got+string(out))
+}
+
+func TestImagesDataURL(t *testing.T) {
+	picture := []byte("\x89PNG\r\n\x1a\n0000")
+	sidecar := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/local/v1/media/pic@site-b.example" || r.Header.Get("Authorization") != "Bearer secret" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write(picture)
+	}))
+	defer sidecar.Close()
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "a.png"), picture, 0o600))
+	images := NewImages(dir, "/uploads", sidecar.URL+"/", "secret")
+	remote := "/api/v1/chat/conversations/1/messages/2/federated-media/"
+	for address, want := range map[string]bool{
+		"/uploads/a.png": true, remote + "pic@site-b.example": true, remote + "pic%40site-b.example": true,
+		"/uploads/../a.png": false, remote + "other": false, "https://other.example/federated-media/pic@site-b.example": false,
+	} {
+		assert.Equal(t, want, strings.HasPrefix(images.DataURL(t.Context(), address), "data:image/png;base64,"), address)
+	}
+	assert.Empty(t, NewImages(dir, "/uploads", "", "").DataURL(t.Context(), remote+"pic@site-b.example"))
+}

@@ -135,18 +135,25 @@ func (s *roomSite) SaveBotMedia(_ context.Context, in appmedia.SaveBotMediaInput
 	return appmedia.BotMediaDTO{ID: uuid.NewString()}, nil
 }
 
-func (s *roomSite) DataURL(address string) string {
+func (s *roomSite) DataURL(_ context.Context, address string) string {
 	if strings.HasPrefix(address, "/uploads/") {
 		return "data:image/png;base64,AA=="
 	}
 	return ""
 }
 
+func (s *roomSite) Compress(_ context.Context, mime string, data []byte) (string, []byte, error) {
+	if mime == "image/gif" {
+		return "image/webp", data[:1], nil
+	}
+	return mime, data, errors.New("不支持的格式")
+}
+
 func roomSetup(t *testing.T) (*Rooms, *roomSite, *fakeBot, func()) {
 	t.Helper()
 	site := &roomSite{member: true, tweets: map[string]apptweet.TweetDTO{}, replies: map[string]apptweet.CommentDTO{}}
 	bot := &fakeBot{}
-	rooms := NewRooms(bot, "mofu", RoomPorts{Accounts: site, Users: site, Members: site, Chat: site, Tweets: site, Media: site, Images: site})
+	rooms := NewRooms(bot, "mofu", RoomPorts{Accounts: site, Users: site, Members: site, Chat: site, Tweets: site, Media: site, Images: site, Pictures: site})
 	site.users = append(site.users, roomUser(t, "alice", "小爱", false))
 	require.NoError(t, rooms.prepare(t.Context()))
 	return rooms, site, bot, func() {
@@ -248,10 +255,13 @@ func TestRoomsSend(t *testing.T) {
 	require.Len(t, site.saved, 1)
 	assert.Equal(t, "image/png", site.saved[0].MIMEType)
 	assert.Equal(t, domainchat.MessageImage, site.sent[3].Type)
+	require.NoError(t, rooms.send(t.Context(), Outgoing{ID: "out_4", RoomID: room, Image: "data:image/gif;base64," + base64.StdEncoding.EncodeToString([]byte("图"))}))
+	require.Len(t, site.saved, 2)
+	assert.Equal(t, "image/webp", site.saved[1].MIMEType, "发送压缩后的图片")
 
 	site.member = false
 	require.NoError(t, rooms.send(t.Context(), out))
-	assert.Len(t, site.sent, 4, "离开会话后不再发言")
+	assert.Len(t, site.sent, 5, "离开会话后不再发言")
 }
 
 func TestRoomsTweets(t *testing.T) {

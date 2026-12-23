@@ -15,7 +15,11 @@ import (
 	domain "violet-api/internal/domain/mofubot"
 )
 
-const protocolVersion = 1
+const (
+	protocolVersion = 1
+	// maxEvents 限制一次取回的事件，一批里可能有几张图片。
+	maxEvents = 128 << 20
+)
 
 // Client 按接入协议访问 MofuBot。协议正文见 mofubot/protocol/README.md。
 type Client struct {
@@ -157,5 +161,5 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 	if out == nil {
 		return nil
 	}
-	return json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(out)
+	return json.NewDecoder(io.LimitReader(resp.Body, maxEvents)).Decode(out)
 }
