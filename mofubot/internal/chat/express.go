@@ -33,7 +33,11 @@ func newTranscript(messages []Message, loc *time.Location) transcript {
 		if n := index[m.ReplyTo]; n > 0 {
 			fmt.Fprintf(&b, "（回复 %d）", n)
 		}
-		b.WriteString("：" + clip(m.Text, 600))
+		limit := lineLimit
+		if strings.HasPrefix(m.Text, forwardedMark) {
+			limit = forwardLimit
+		}
+		b.WriteString("：" + clip(m.Text, limit))
 		if m.Images != "" {
 			b.WriteString("［图片：" + m.Images + "］")
 		}

@@ -122,6 +122,21 @@ func TestChatReplies(t *testing.T) {
 	}
 }
 
+func TestChatReadsForwardedMessages(t *testing.T) {
+	r := newChatRoom(t)
+	record := func(m *protocol.ChatMessage) {
+		m.Forward = []protocol.ForwardedMessage{{Name: "小绿", Text: "Mofu 你在吗"}, {Name: "小蓝", Text: "周六去看花展"}}
+	}
+	r.say("小红", "", record)
+	r.quiet()
+	r.model.script(reply{text: "周六呀"})
+	r.say("小明", "@Mofu 他们约了哪天", mention)
+	r.next()
+	if seen := r.model.lastMessages(); !strings.Contains(seen, "小红：［转发的聊天记录，共 2 条］") || !strings.Contains(seen, "· 小蓝：周六去看花展") {
+		t.Errorf("应读到聊天记录：%s", seen)
+	}
+}
+
 func TestChatUsesSiteEmojis(t *testing.T) {
 	r := newChatRoom(t)
 	r.site.Hello.Emojis = []string{"[doge]", "[笑哭]"}

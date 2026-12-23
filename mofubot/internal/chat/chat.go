@@ -39,6 +39,7 @@ var (
 const (
 	contextMessages = 40
 	maxText         = 8000
+	maxIncoming     = 20
 	maxImages       = 4
 	keepVoices      = 5
 	// keepPictured 是每个聊天室暂存图片的消息数，只放在内存里。
@@ -197,8 +198,11 @@ func validate(in protocol.ChatIncoming) error {
 		return nil
 	case m.Sender.ID == "" || utf8.RuneCountInString(m.Sender.Name) > 100 || utf8.RuneCountInString(m.Text) > maxText:
 		return fmt.Errorf("%w: 需要发言者，名称最多 100 字，正文最多 %d 字", ErrInvalid, maxText)
-	case len(m.Images) > 20:
-		return fmt.Errorf("%w: 图片最多 20 张", ErrInvalid)
+	case len(m.Images) > maxIncoming:
+		return fmt.Errorf("%w: 图片最多 %d 张", ErrInvalid, maxIncoming)
+	}
+	if err := checkForward(m.Forward); err != nil {
+		return err
 	}
 	for _, image := range m.Images {
 		if !strings.HasPrefix(image, "data:image/") {
@@ -246,6 +250,9 @@ func (s *Service) Receive(ctx context.Context, current *site.Site, in protocol.C
 	if m.SentAt.IsZero() {
 		m.SentAt = time.Now()
 	}
+	// 转发的内容只用来理解，里面的名字和命令不算在叫它。
+	own := m.Text
+	m = withForward(m)
 	fresh, toSelf, err := s.save(ctx, current.ID, in.Room, m)
 	if err != nil || !fresh {
 		return err // 编辑或重复提交的消息只更新内容
@@ -254,10 +261,12 @@ func (s *Service) Receive(ctx context.Context, current *site.Site, in protocol.C
 	if err != nil {
 		return err
 	}
-	if !room.Comments && (room.Direct || m.Mentioned) && !m.Sender.Automated && !m.Sender.Self && s.command(ctx, current, *room, m) {
+	said := m
+	said.Text = own
+	if !room.Comments && (room.Direct || m.Mentioned) && !m.Sender.Automated && !m.Sender.Self && s.command(ctx, current, *room, said) {
 		return nil
 	}
-	level := notice(*room, m, toSelf, append([]string{p.Name}, p.Aliases...), config.Chat, time.Now())
+	level := notice(*room, said, toSelf, append([]string{p.Name}, p.Aliases...), config.Chat, time.Now())
 	if len(m.Images) > 0 && !m.Sender.Automated && !m.Sender.Self && !room.Direct {
 		s.collect(ctx, current.ID, m.Images)
 	}
