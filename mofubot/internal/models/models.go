@@ -82,13 +82,20 @@ type Model struct {
 	Vision     bool   `json:"vision"`
 	// Extra 合并进请求体，用于温度、思考强度等厂商参数。
 	Extra map[string]any `json:"extra,omitempty"`
-	// 价格按每百万 token 计，仅用于统计费用。
+	// 价格按每百万 token 计，单位为元，仅用于估算费用。输入与输出都为 0 时从公开价目表查找。
 	PriceInput  float64 `json:"price_input"`
 	PriceOutput float64 `json:"price_output"`
+	// PriceCached 是命中缓存的输入价格，0 表示与 PriceInput 相同。
+	PriceCached float64 `json:"price_cached"`
+	// PriceListed 表示价格来自公开价目表，只用于读取。
+	PriceListed bool `json:"price_listed"`
 }
 
 // Service 是模型配置与调用的入口。
 type Service struct {
+	// PriceTable 是公开价目表的地址，留空时不查价格。
+	PriceTable string
+
 	db  *store.DB
 	box *secret.Box
 
@@ -98,6 +105,9 @@ type Service struct {
 	// auto 保证同一时间只有一次自动选择模型。
 	auto sync.Mutex
 	kick chan struct{}
+
+	pricing sync.Mutex
+	prices  priceTable
 }
 
 // NewService 创建模型服务。
@@ -232,7 +242,7 @@ func (s *Service) SaveModel(ctx context.Context, m Model) (*Model, error) {
 	if m.Name == "" {
 		m.Name = m.Model
 	}
-	if m.MaxTokens < 0 || m.PriceInput < 0 || m.PriceOutput < 0 {
+	if m.MaxTokens < 0 || m.PriceInput < 0 || m.PriceOutput < 0 || m.PriceCached < 0 {
 		return nil, fmt.Errorf("%w: 数值不能为负", ErrInvalid)
 	}
 	if m.Extra == nil {
@@ -243,23 +253,32 @@ func (s *Service) SaveModel(ctx context.Context, m Model) (*Model, error) {
 	}
 	var err error
 	if m.ID == "" {
-		m.ID = newID()
-		_, err = s.db.Write.ExecContext(ctx, `INSERT INTO models (id, provider_id, name, model, max_tokens, vision, extra, price_input, price_output, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			m.ID, m.ProviderID, m.Name, m.Model, m.MaxTokens, m.Vision, jsonText(m.Extra), m.PriceInput, m.PriceOutput, time.Now().Unix())
+		m.ID, m.PriceListed = newID(), false
+		_, err = s.db.Write.ExecContext(ctx, `INSERT INTO models (id, provider_id, name, model, max_tokens, vision, extra, price_input, price_output, price_cached, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			m.ID, m.ProviderID, m.Name, m.Model, m.MaxTokens, m.Vision, jsonText(m.Extra), m.PriceInput, m.PriceOutput, m.PriceCached, time.Now().Unix())
 	} else {
-		if !m.Vision {
-			var seeing bool
-			if err := s.db.Read.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM models WHERE id = ? AND vision = 1)`, m.ID).Scan(&seeing); err != nil {
+		old, err := s.model(ctx, m.ID)
+		if err != nil {
+			return nil, err
+		}
+		if old.Vision && !m.Vision { // 管理员特意关掉的，不再自动打开
+			if err := s.markBlind(ctx, m); err != nil {
 				return nil, err
 			}
-			if seeing { // 管理员特意关掉的，不再自动打开
-				if err := s.markBlind(ctx, m); err != nil {
-					return nil, err
-				}
-			}
 		}
-		err = store.MustAffect(s.db.Write.ExecContext(ctx, `UPDATE models SET provider_id = ?, name = ?, model = ?, max_tokens = ?, vision = ?, extra = ?, price_input = ?, price_output = ? WHERE id = ?`,
-			m.ProviderID, m.Name, m.Model, m.MaxTokens, m.Vision, jsonText(m.Extra), m.PriceInput, m.PriceOutput, m.ID))
+		m.PriceListed = old.PriceListed && m.PriceInput == old.PriceInput && m.PriceOutput == old.PriceOutput && m.PriceCached == old.PriceCached
+		if m.PriceListed && (m.Model != old.Model || m.ProviderID != old.ProviderID) {
+			// 换成别的模型后，原来查到的价格不再适用。
+			m.PriceListed, m.PriceInput, m.PriceOutput, m.PriceCached = false, 0, 0, 0
+		}
+		err = store.MustAffect(s.db.Write.ExecContext(ctx, `UPDATE models SET provider_id = ?, name = ?, model = ?, max_tokens = ?, vision = ?, extra = ?, price_input = ?, price_output = ?, price_cached = ?, price_listed = ? WHERE id = ?`,
+			m.ProviderID, m.Name, m.Model, m.MaxTokens, m.Vision, jsonText(m.Extra), m.PriceInput, m.PriceOutput, m.PriceCached, m.PriceListed, m.ID))
+		if err != nil {
+			return nil, err
+		}
+	}
+	if err == nil && m.PriceInput == 0 && m.PriceOutput == 0 {
+		s.wake()
 	}
 	return &m, err
 }
@@ -269,14 +288,14 @@ func (s *Service) DeleteModel(ctx context.Context, id string) error {
 	return store.MustAffect(s.db.Write.ExecContext(ctx, `DELETE FROM models WHERE id = ?`, id))
 }
 
-const modelColumns = `m.id, m.provider_id, m.name, m.model, m.max_tokens, m.vision, m.extra, m.price_input, m.price_output`
+const modelColumns = `m.id, m.provider_id, m.name, m.model, m.max_tokens, m.vision, m.extra, m.price_input, m.price_output, m.price_cached, m.price_listed`
 
 func scanModel(row *sql.Rows) (Model, error) {
 	var (
 		m     Model
 		extra string
 	)
-	if err := row.Scan(&m.ID, &m.ProviderID, &m.Name, &m.Model, &m.MaxTokens, &m.Vision, &extra, &m.PriceInput, &m.PriceOutput); err != nil {
+	if err := row.Scan(&m.ID, &m.ProviderID, &m.Name, &m.Model, &m.MaxTokens, &m.Vision, &extra, &m.PriceInput, &m.PriceOutput, &m.PriceCached, &m.PriceListed); err != nil {
 		return m, err
 	}
 	return m, json.Unmarshal([]byte(extra), &m.Extra)
@@ -285,6 +304,17 @@ func scanModel(row *sql.Rows) (Model, error) {
 // Models 列出全部模型。
 func (s *Service) Models(ctx context.Context) ([]Model, error) {
 	return store.Query(ctx, s.db.Read, scanModel, `SELECT `+modelColumns+` FROM models m ORDER BY m.created_at, m.id`)
+}
+
+func (s *Service) model(ctx context.Context, id string) (*Model, error) {
+	list, err := store.Query(ctx, s.db.Read, scanModel, `SELECT `+modelColumns+` FROM models m WHERE m.id = ?`, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(list) == 0 {
+		return nil, store.ErrNotFound
+	}
+	return &list[0], nil
 }
 
 // Routes 返回每个任务依次使用的模型 ID。
@@ -628,7 +658,7 @@ func (s *Service) record(call Call, m Model, u llm.Usage, start time.Time, callE
 	if callErr != nil {
 		message = callErr.Error()
 	}
-	cost := (float64(u.Input)*m.PriceInput + float64(u.Output)*m.PriceOutput) / 1e6
+	cost := m.cost(u)
 	if call.Observe != nil {
 		call.Observe(Attempt{Model: m.Name, Usage: u, Cost: cost, Duration: time.Since(start), Err: callErr})
 	}
@@ -662,6 +692,36 @@ func (s *Service) Usage(ctx context.Context, days int) ([]UsageRow, error) {
 		return r, err
 	}, `SELECT date(u.created_at, 'unixepoch') d, coalesce(s.name, ''), task, model_name, count(*), sum(error <> ''), sum(input_tokens), sum(output_tokens), sum(cached_tokens), sum(cost), avg(duration_ms)
 		FROM usage_log u LEFT JOIN sites s ON s.id = u.site_id WHERE u.created_at >= ? GROUP BY d, u.site_id, task, model_name ORDER BY d DESC, sum(cost) DESC`, since)
+}
+
+// Summary 是最近一段时间按来源和任务汇总的情况。
+type Summary struct {
+	// Spend 是每个来源估算的费用，键为来源 ID，单位为元。
+	Spend map[string]float64 `json:"spend"`
+	// Speed 是每类任务成功时的平均耗时，键为任务 ID，单位为毫秒。
+	Speed map[string]float64 `json:"speed"`
+}
+
+// Summary 汇总最近若干天。已删除的来源和模型不计入。
+func (s *Service) Summary(ctx context.Context, days int) (*Summary, error) {
+	since := time.Now().AddDate(0, 0, -days).Unix()
+	collect := func(query string) (map[string]float64, error) {
+		out := map[string]float64{}
+		_, err := store.Query(ctx, s.db.Read, func(rows *sql.Rows) (struct{}, error) {
+			var key string
+			var v float64
+			err := rows.Scan(&key, &v)
+			out[key] = v
+			return struct{}{}, err
+		}, query, since)
+		return out, err
+	}
+	spend, err := collect(`SELECT m.provider_id, sum(u.cost) FROM usage_log u JOIN models m ON m.id = u.model_id WHERE u.created_at >= ? GROUP BY m.provider_id`)
+	if err != nil {
+		return nil, err
+	}
+	speed, err := collect(`SELECT task, avg(duration_ms) FROM usage_log WHERE created_at >= ? AND error = '' GROUP BY task`)
+	return &Summary{Spend: spend, Speed: speed}, err
 }
 
 // TokensSince 返回站点自某时刻起消耗的 token，用于每日上限。

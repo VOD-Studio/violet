@@ -29,3 +29,17 @@ func TestSourceNameFallsBackToHost(t *testing.T) {
 		}
 	}
 }
+
+func TestPriceGroupKnowsOnlyTheVendorsThemselves(t *testing.T) {
+	for _, c := range []struct{ kind, address, want string }{
+		{"openai", "https://api.deepseek.com/v1", "deepseek"},
+		{"openai", "https://API.DeepSeek.com", "deepseek"},
+		{"anthropic", "", "anthropic"},
+		{"openai", "https://relay.example/v1", ""},
+		{"openai", "https://api.siliconflow.cn/v1", ""},
+	} {
+		if got := PriceGroup(c.kind, c.address); got != c.want {
+			t.Errorf("%s %s：得到 %q，应为 %q", c.kind, c.address, got, c.want)
+		}
+	}
+}

@@ -15,27 +15,29 @@ type Vendor struct {
 	BaseURL string `json:"base_url"`
 	// KeyURL 是申请密钥的页面，本地服务为空。
 	KeyURL string `json:"key_url,omitempty"`
+	// Prices 是这家服务在公开价目表里的名称，没有收录时为空。
+	Prices string `json:"-"`
 }
 
 var vendors = []Vendor{
-	{"deepseek", "DeepSeek", "openai", "https://api.deepseek.com/v1", "https://platform.deepseek.com/api_keys"},
-	{"siliconflow", "硅基流动", "openai", "https://api.siliconflow.cn/v1", "https://cloud.siliconflow.cn/account/ak"},
-	{"dashscope", "阿里云百炼", "openai", "https://dashscope.aliyuncs.com/compatible-mode/v1", "https://bailian.console.aliyun.com/"},
-	{"zhipu", "智谱", "openai", "https://open.bigmodel.cn/api/paas/v4", "https://open.bigmodel.cn/usercenter/apikeys"},
-	{"moonshot", "月之暗面", "openai", "https://api.moonshot.cn/v1", "https://platform.moonshot.cn/console/api-keys"},
-	{"volcengine", "火山方舟", "openai", "https://ark.cn-beijing.volces.com/api/v3", "https://console.volcengine.com/ark"},
-	{"openrouter", "OpenRouter", "openai", "https://openrouter.ai/api/v1", "https://openrouter.ai/settings/keys"},
-	{"openai", "OpenAI", "openai", "https://api.openai.com/v1", "https://platform.openai.com/api-keys"},
-	{"anthropic", "Anthropic", "anthropic", "https://api.anthropic.com", "https://console.anthropic.com/settings/keys"},
-	{"gemini", "Google Gemini", "gemini", "https://generativelanguage.googleapis.com/v1beta", "https://aistudio.google.com/apikey"},
-	{"ollama", "Ollama（本地）", "openai", "http://localhost:11434/v1", ""},
+	{"deepseek", "DeepSeek", "openai", "https://api.deepseek.com/v1", "https://platform.deepseek.com/api_keys", "deepseek"},
+	{"siliconflow", "硅基流动", "openai", "https://api.siliconflow.cn/v1", "https://cloud.siliconflow.cn/account/ak", ""},
+	{"dashscope", "阿里云百炼", "openai", "https://dashscope.aliyuncs.com/compatible-mode/v1", "https://bailian.console.aliyun.com/", "dashscope"},
+	{"zhipu", "智谱", "openai", "https://open.bigmodel.cn/api/paas/v4", "https://open.bigmodel.cn/usercenter/apikeys", "zai"},
+	{"moonshot", "月之暗面", "openai", "https://api.moonshot.cn/v1", "https://platform.moonshot.cn/console/api-keys", "moonshot"},
+	{"volcengine", "火山方舟", "openai", "https://ark.cn-beijing.volces.com/api/v3", "https://console.volcengine.com/ark", "volcengine"},
+	{"openrouter", "OpenRouter", "openai", "https://openrouter.ai/api/v1", "https://openrouter.ai/settings/keys", "openrouter"},
+	{"openai", "OpenAI", "openai", "https://api.openai.com/v1", "https://platform.openai.com/api-keys", "openai"},
+	{"anthropic", "Anthropic", "anthropic", "https://api.anthropic.com", "https://console.anthropic.com/settings/keys", "anthropic"},
+	{"gemini", "Google Gemini", "gemini", "https://generativelanguage.googleapis.com/v1beta", "https://aistudio.google.com/apikey", "gemini"},
+	{"ollama", "Ollama（本地）", "openai", "http://localhost:11434/v1", "", ""},
 }
 
 // Vendors 列出内置的常见服务。
 func Vendors() []Vendor { return vendors }
 
-// SourceName 为没有命名的来源取名：常见服务用它的名称，其他用域名。
-func SourceName(kind, baseURL string) string {
+// vendorOf 按域名找出来源属于哪家常见服务，host 是来源的域名。
+func vendorOf(kind, baseURL string) (vendor *Vendor, host string) {
 	if baseURL == "" {
 		for _, k := range Kinds() {
 			if k.ID == kind {
@@ -44,13 +46,32 @@ func SourceName(kind, baseURL string) string {
 		}
 	}
 	u, err := url.Parse(baseURL)
-	if err != nil || u.Host == "" {
-		return kind
+	if err != nil {
+		return nil, ""
 	}
-	for _, v := range vendors {
-		if known, err := url.Parse(v.BaseURL); err == nil && strings.EqualFold(known.Host, u.Host) {
-			return v.Label
+	for i, v := range vendors {
+		if known, err := url.Parse(v.BaseURL); err == nil && u.Host != "" && strings.EqualFold(known.Host, u.Host) {
+			return &vendors[i], u.Host
 		}
 	}
-	return u.Host
+	return nil, u.Host
+}
+
+// SourceName 为没有命名的来源取名：常见服务用它的名称，其他用域名。
+func SourceName(kind, baseURL string) string {
+	switch vendor, host := vendorOf(kind, baseURL); {
+	case vendor != nil:
+		return vendor.Label
+	case host != "":
+		return host
+	}
+	return kind
+}
+
+// PriceGroup 返回来源在公开价目表里的名称。转售的服务可能另行定价，因此不认识的来源为空。
+func PriceGroup(kind, baseURL string) string {
+	if vendor, _ := vendorOf(kind, baseURL); vendor != nil {
+		return vendor.Prices
+	}
+	return ""
 }

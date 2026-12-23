@@ -15,6 +15,9 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/logs"
 )
 
+// defaultPriceTable 是社区维护的公开价目表，按美元标价。
+const defaultPriceTable = "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+
 // Config 是启动配置。
 type Config struct {
 	Addr    string
@@ -29,6 +32,8 @@ type Config struct {
 	TrustProxy bool
 	// StickerKit 是默认使用的在线表情套组，管理员可以在后台更换。
 	StickerKit string
+	// PriceTable 是公开价目表的地址，为空时不查模型价格。
+	PriceTable string
 	// Version 由主程序填写，插件可以据此判断兼容性。
 	Version string
 	// Logs 由主程序填写，保留最近的运行日志。
@@ -38,6 +43,13 @@ type Config struct {
 // Load 从环境变量读取配置。getenv 便于测试替换。
 func Load(getenv func(string) string) (*Config, error) {
 	c := &Config{Addr: getenv("MOFUBOT_ADDR"), DataDir: getenv("MOFUBOT_DATA_DIR"), Sites: map[string]string{}, StickerKit: getenv("MOFUBOT_STICKER_KIT"), Logs: &logs.Buffer{Limit: 500}, TrustProxy: getenv("MOFUBOT_TRUST_PROXY") == "1"}
+	switch table := getenv("MOFUBOT_PRICE_TABLE"); table {
+	case "":
+		c.PriceTable = defaultPriceTable
+	case "off":
+	default:
+		c.PriceTable = table
+	}
 	if c.Addr == "" {
 		c.Addr = ":8787"
 	}

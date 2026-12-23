@@ -63,6 +63,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, err
 	}
 	modelService := models.NewService(db, box)
+	modelService.PriceTable = cfg.PriceTable
 	index := knowledge.New(db, modelService)
 	sites := site.NewService(db, index)
 	for name, key := range cfg.Sites {
