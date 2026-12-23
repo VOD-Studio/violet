@@ -5,7 +5,7 @@ import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 import { create } from "zustand";
 import { sendChatMessage } from "../api/client";
 import { chatKeys } from "../api/keys";
-import { messageDeliveryError } from "../lib/message-delivery-error";
+import { MEDIA_LABELS, messageDeliveryError } from "../lib/message-delivery-error";
 import type { ChatMessage, SendMessageInput } from "./types";
 
 export interface ChatSendRequest {
@@ -99,6 +99,7 @@ export function enqueueChatMessage(qc: QueryClient, request: ChatSendRequest): P
 			size: task.file.size,
 			width: task.result?.width,
 			height: task.result?.height,
+			...(request.input.type === "file" ? { name: task.file.name } : {}),
 		})),
 		reactions: [],
 		is_deleted: false,
@@ -206,7 +207,13 @@ async function deliver(qc: QueryClient, entry: OutgoingMessage) {
 		if (!active()) return;
 		update(key, {
 			status: "failed",
-			error: messageDeliveryError(error, uploading),
+			error: messageDeliveryError(
+				error,
+				uploading,
+				request.input.type in MEDIA_LABELS
+					? (request.input.type as keyof typeof MEDIA_LABELS)
+					: undefined,
+			),
 		});
 	}
 }

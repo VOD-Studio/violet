@@ -18,6 +18,11 @@ describe("messageDeliveryError", () => {
 		);
 	});
 
+	it("上传失败按媒体类型称呼", () => {
+		const error = new ApiError({ error: "BAD_REQUEST", status: 400, message: "内容不符" });
+		expect(messageDeliveryError(error, true, "file")).toBe("文件上传失败：内容不符");
+	});
+
 	it("保留明确的中文业务拒绝原因", () => {
 		const error = new ApiError({ error: "FORBIDDEN", status: 403, message: "你已被禁言" });
 		expect(messageDeliveryError(error, false)).toBe("消息发送失败：你已被禁言");

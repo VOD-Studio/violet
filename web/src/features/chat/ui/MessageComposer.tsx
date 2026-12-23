@@ -13,6 +13,7 @@ import { Images, Mic, Plus, Reply, Send, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { type UseMessageComposerOptions, useMessageComposer } from "../hooks/use-message-composer";
 import { MAX_VOICE_SECONDS } from "../hooks/use-voice-recorder";
+import { CHAT_FILE_ACCEPT } from "../lib/chat-file";
 import { ChatRichInput } from "./ChatRichInput";
 import { ShareMusicDialog } from "./ShareMusicDialog";
 
@@ -46,6 +47,7 @@ export function MessageComposer({
 	const { commands } = composer;
 	const inputAction = useRef<(() => void) | null>(null);
 	const videoInputRef = useRef<HTMLInputElement>(null);
+	const fileInputRef = useRef<HTMLInputElement>(null);
 	const [musicDialogOpen, setMusicDialogOpen] = useState(false);
 	const { voice } = composer;
 	const recording = voice.status !== "idle";
@@ -88,13 +90,17 @@ export function MessageComposer({
 																? "视频消息"
 																: replyTarget.type === "voice"
 																	? "语音消息"
-																	: replyTarget.type ===
-																			"music_share"
-																		? replyTarget.music_share
-																				?.title
-																			? `歌曲：${replyTarget.music_share.title}`
-																			: "音乐分享"
-																		: "文本消息")}
+																	: replyTarget.type === "file"
+																		? replyTarget.media?.[0]
+																				?.name || "文件消息"
+																		: replyTarget.type ===
+																				"music_share"
+																			? replyTarget
+																					.music_share
+																					?.title
+																				? `歌曲：${replyTarget.music_share.title}`
+																				: "音乐分享"
+																			: "文本消息")}
 												</span>
 											</div>
 											<Button
@@ -208,7 +214,7 @@ export function MessageComposer({
 											aria-label="添加内容"
 											iconOnly
 											size="sm"
-											title="添加图片、视频、语音、音乐、提及成员或召唤角色"
+											title="添加图片、视频、文件、语音、音乐、提及成员或召唤角色"
 											variant="ghost"
 										>
 											<Plus className="size-5" />
@@ -240,6 +246,13 @@ export function MessageComposer({
 											}}
 										>
 											发送视频
+										</DropdownMenuItem>
+										<DropdownMenuItem
+											onSelect={() => {
+												fileInputRef.current?.click();
+											}}
+										>
+											发送文件
 										</DropdownMenuItem>
 										<DropdownMenuItem
 											disabled={recording}
@@ -299,6 +312,20 @@ export function MessageComposer({
 							event.target.value = "";
 							if (file) {
 								composer.sendVideo(file);
+							}
+						}}
+					/>
+					<input
+						ref={fileInputRef}
+						type="file"
+						accept={CHAT_FILE_ACCEPT}
+						aria-label="选择文件"
+						className="hidden"
+						onChange={(event) => {
+							const file = event.target.files?.[0];
+							event.target.value = "";
+							if (file) {
+								composer.sendDocument(file);
 							}
 						}}
 					/>

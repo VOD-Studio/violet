@@ -9,6 +9,7 @@ const sendMocks = vi.hoisted(() => ({
 	edit: vi.fn(),
 	upload: vi.fn(),
 	refetch: vi.fn(),
+	purposes: [] as string[],
 }));
 
 vi.mock("../../api/queries", () => ({
@@ -91,7 +92,12 @@ vi.mock("@features/emojis/api/mutations", () => ({
 	useUploadEmoji: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock("@entities/media/hooks/use-chunked-upload", () => ({
-	useChunkedUpload: () => ({ uploadFile: sendMocks.upload }),
+	useChunkedUpload: ({ purpose }: { purpose: string }) => ({
+		uploadFile: (...args: unknown[]) => {
+			sendMocks.purposes.push(purpose);
+			return sendMocks.upload(...args);
+		},
+	}),
 }));
 
 const voice = vi.hoisted(() => ({
@@ -1163,6 +1169,34 @@ it("选择合法视频文件后以 video 类型入队发送并附带输入草稿
 	expect(req.input.content).toBe("一段测试视频");
 	expect(req.images).toHaveLength(1);
 	expect(req.images[0].task.file).toBe(clip);
+});
+
+it("发送文件时原样入队并带上草稿文字，不支持的类型直接提示", async () => {
+	render(
+		<MessageComposer
+			conversationID="c_1"
+			currentUserID={selfID}
+			onCancelReply={() => {}}
+			replyTarget={null}
+		/>,
+	);
+	const input = screen.getByLabelText("选择文件");
+	expect(input.getAttribute("accept")).toContain(".pdf");
+	expect(input.getAttribute("accept")).not.toContain(".html");
+	fireEvent.change(input, { target: { files: [new File(["<p>"], "page.html")] } });
+	expect(sendMocks.mutateAsync).not.toHaveBeenCalled();
+
+	typeInto(screen.getByRole("textbox"), "请查收");
+	const report = new File(["%PDF-1.7"], "报告.pdf", { type: "application/pdf" });
+	fireEvent.change(input, { target: { files: [report] } });
+	await vi.waitFor(() => expect(sendMocks.mutateAsync).toHaveBeenCalledOnce());
+	const req = sendMocks.mutateAsync.mock.calls[0][0];
+	expect(req.input).toEqual({ type: "file", content: "请查收" });
+	expect(req.images[0].task.file).toBe(report);
+
+	sendMocks.upload.mockResolvedValueOnce({ file_id: "f", url: "/f" });
+	await req.images[0].task.upload();
+	expect(sendMocks.purposes.at(-1)).toBe("chat-file");
 });
 
 it("录好的语音以 voice 类型发送，不带走输入草稿", async () => {

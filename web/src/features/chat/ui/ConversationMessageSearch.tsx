@@ -16,6 +16,16 @@ import { Popover as PopoverPrimitive } from "radix-ui";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ChatMessage } from "../model/types";
 
+/** 文件消息连同文件名一起匹配和展示。 */
+function searchText(message: ChatMessage) {
+	return [
+		message.type === "file" ? message.media?.[0]?.name : undefined,
+		stripPlaceholdersForPreview(message.content ?? ""),
+	]
+		.filter(Boolean)
+		.join(" ");
+}
+
 /** 结果只覆盖已加载消息，调用方负责加载历史与定位选中消息。 */
 export interface ConversationMessageSearchProps {
 	active: boolean;
@@ -51,10 +61,7 @@ export function ConversationMessageSearch({
 	const matches = term
 		? messages.filter(
 				(message) =>
-					!message.is_deleted &&
-					stripPlaceholdersForPreview(message.content ?? "")
-						.toLocaleLowerCase()
-						.includes(term),
+					!message.is_deleted && searchText(message).toLocaleLowerCase().includes(term),
 			)
 		: [];
 	return (
@@ -117,7 +124,7 @@ export function ConversationMessageSearch({
 									<ListItemContent>
 										<ListItemTitle>{message.sender.display_name}</ListItemTitle>
 										<ListItemDescription>
-											{stripPlaceholdersForPreview(message.content ?? "")}
+											{searchText(message)}
 										</ListItemDescription>
 									</ListItemContent>
 								</ListItem>

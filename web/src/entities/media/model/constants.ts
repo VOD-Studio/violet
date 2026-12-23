@@ -45,4 +45,5 @@ export const MEDIA_PURPOSE_LABELS: Record<MediaPurpose, string> = {
 	comment: "评论",
 	tweet: "推文",
 	chat: "聊天",
+	"chat-file": "聊天文件",
 };

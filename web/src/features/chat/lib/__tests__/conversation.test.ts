@@ -46,6 +46,18 @@ describe("messagePreview", () => {
 		expect(messagePreview({ ...voice, content: "" })).toBe("[语音]");
 	});
 
+	it("文件优先显示说明，没有时显示文件名", () => {
+		const file: ChatMessage = {
+			...textMessage(""),
+			type: "file",
+			media: [
+				{ id: "f", url: "/f", mime_type: "application/pdf", size: 1, name: "报告.pdf" },
+			],
+		};
+		expect(messagePreview(file)).toBe("发送了文件：报告.pdf");
+		expect(messagePreview({ ...file, content: "请查收" })).toBe("请查收");
+	});
+
 	it("歌曲分享无论是否有配文都展示歌曲预览", () => {
 		const message: ChatMessage = {
 			...textMessage("下雨天的话，听这首吧。"),
