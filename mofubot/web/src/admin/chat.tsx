@@ -1,6 +1,6 @@
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { api, type ChatRoom, type ChatSettings, type Learned, type Settings } from "./api.ts";
+import { api, type ChatRoom, type ChatSettings, type Learned, type RoomMemory, type Settings } from "./api.ts";
 import {
 	Area,
 	Button,
@@ -48,6 +48,7 @@ export function ChatTab({ base }: { base: string }) {
 					</Rows>
 				</Panel>
 			)}
+			<MemorySection base={base} />
 			<LearnedSection base={base} />
 			<ChatForm base={base} settings={settings} />
 		</>
@@ -175,19 +176,87 @@ function RoomRow({ room, save }: { room: ChatRoom; save: (change: Partial<ChatRo
 				</Button>
 			}
 		>
-			{!room.direct && (
-				<div className="mt-2 flex max-w-sm flex-col gap-3">
-					<Choice
-						label={`${room.name || room.id}的积极程度`}
-						value={level}
-						options={levels}
-						onChange={(v) => save({ frequency: v === "" ? null : Number(v) })}
-					/>
-					<Check label="旁听" help="没有叫它时也看群里的消息。" value={room.listen} onChange={(listen) => save({ listen })} />
-					<Check label="学习说法" value={room.learn} onChange={(learn) => save({ learn })} />
+			<div className="mt-2 flex max-w-sm flex-col gap-3">
+				{!room.direct && (
+					<>
+						<Choice
+							label={`${room.name || room.id}的积极程度`}
+							value={level}
+							options={levels}
+							onChange={(v) => save({ frequency: v === "" ? null : Number(v) })}
+						/>
+						<Check label="旁听" help="没有叫它时也看群里的消息。" value={room.listen} onChange={(listen) => save({ listen })} />
+						<Check label="学习说法" value={room.learn} onChange={(learn) => save({ learn })} />
+					</>
+				)}
+				<Check
+					label="记住聊过的事"
+					help="只用在这个聊天室里。"
+					value={room.remember}
+					onChange={(remember) => save({ remember })}
+				/>
+			</div>
+		</Row>
+	);
+}
+
+function MemorySection({ base }: { base: string }) {
+	const [data, reload] = useLoad(() => api<{ memories: RoomMemory[] }>("GET", `${base}/memories`));
+	const [room, setRoom] = useState("");
+	const [editing, setEditing] = useState<RoomMemory | null>(null);
+	if (!data || data.memories.length === 0) return null;
+	const rooms = [...new Map(data.memories.map((v) => [v.room_id, v.room_name || v.room_id]))];
+	// 选中的聊天室里最后一条删除后，回到第一个。
+	const current = rooms.some(([id]) => id === room) ? room : (rooms[0]?.[0] ?? "");
+	return (
+		<Panel title="记住的事" hint="成员在聊天室里 @ 它并发送 /忘了我，可以删除关于自己的记忆并不再被记住。">
+			{rooms.length > 1 && (
+				<div className="max-w-sm">
+					<Choice label="聊天室" value={current} onChange={setRoom} options={rooms.map(([value, label]) => ({ value, label }))} />
 				</div>
 			)}
-		</Row>
+			<Rows>
+				{data.memories
+					.filter((v) => v.room_id === current)
+					.map((v) => (
+						<Row
+							key={v.id}
+							title={v.person_name || "大家"}
+							hint={new Date(v.updated_at).toLocaleDateString()}
+							actions={
+								<>
+									<Button onClick={() => setEditing(v)}>编辑</Button>
+									<Button
+										kind="danger"
+										icon={Trash2}
+										label="删除"
+										onClick={async () => {
+											await api("DELETE", `${base}/memories/${v.id}`);
+											await reload();
+										}}
+									/>
+								</>
+							}
+						>
+							<p className="wrap-anywhere">{v.content}</p>
+						</Row>
+					))}
+			</Rows>
+			{editing && (
+				<Dialog
+					title="编辑记忆"
+					onClose={() => setEditing(null)}
+					onSave={async () => {
+						await api("PUT", `${base}/memories`, editing);
+						await reload();
+					}}
+				>
+					<Field label={`关于${editing.person_name || "大家"}`}>
+						<Area rows={3} value={editing.content} onChange={(content) => setEditing({ ...editing, content })} />
+					</Field>
+				</Dialog>
+			)}
+		</Panel>
 	);
 }
 

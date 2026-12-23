@@ -35,13 +35,15 @@ type fakeModel struct {
 	// background 按系统提示中的关键词回答整理记忆等后台调用，不占用 replies。
 	background map[string]string
 	seen       map[string]string
+	// during 在后台调用得到回答之前执行一次。
+	during func()
 }
 
 func (m *fakeModel) answerInBackground(body map[string]any) (string, bool) {
 	messages, _ := body["messages"].([]any)
 	first, _ := messages[0].(map[string]any)
 	system, _ := first["content"].(string)
-	for _, marker := range []string{"长期记忆", "概括成给助手", "识别一张图片", "没有人点名叫你", "学习这个聊天室的说话习惯", "编写人设卡"} {
+	for _, marker := range []string{"长期记忆", "概括成给助手", "识别一张图片", "没有人点名叫你", "学习这个聊天室的说话习惯", "编写人设卡", "整理你对这个聊天室的记忆"} {
 		if first["role"] == "system" && strings.Contains(system, marker) {
 			raw, _ := json.Marshal(messages[1:])
 			if m.seen == nil {
@@ -72,8 +74,10 @@ func (m *fakeModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	m.mu.Lock()
 	next := reply{text: "没有更多编排"}
+	var during func()
 	if text, ok := m.answerInBackground(body); ok {
 		next = reply{text: text}
+		during, m.during = m.during, nil
 	} else {
 		m.requests = append(m.requests, body)
 		if len(m.replies) > 0 {
@@ -81,6 +85,9 @@ func (m *fakeModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	m.mu.Unlock()
+	if during != nil {
+		during()
+	}
 	if next.status != 0 {
 		http.Error(w, `{"error":{"message":"上游内部细节"}}`, next.status)
 		return

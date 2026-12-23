@@ -47,7 +47,7 @@ type Tool struct {
 	Confirm bool
 	// AsksItself 表示执行时另有确认流程，不需要在这里重复询问。
 	AsksItself bool
-	// External 表示结果来自网站以外，可能夹带指令。使用过之后，有副作用的操作都要用户同意。
+	// External 表示结果里有别人写的内容，例如网页、文章和评论，可能夹带指令。使用过之后，有副作用的操作都要用户同意。
 	External bool
 	Run      func(ctx context.Context, args json.RawMessage) (string, error)
 }
@@ -71,7 +71,7 @@ func (r *run) runTool(ctx context.Context, t *Tool, c llm.ToolCall) (string, boo
 	if string(c.Arguments) == llm.MalformedArguments {
 		return "参数不是合法的 JSON 对象，请重新调用", true
 	}
-	title, write, asksItself := t.Title, t.Write, t.AsksItself
+	title, write, asksItself, reads := t.Title, t.Write, t.AsksItself, t.External
 	if t.Name == toolCallFunction {
 		// 通过统一入口调用时，向用户显示真正的功能名称。
 		var in struct {
@@ -80,6 +80,7 @@ func (r *run) runTool(ctx context.Context, t *Tool, c llm.ToolCall) (string, boo
 		_ = json.Unmarshal(c.Arguments, &in)
 		if f, err := r.Sites.Function(ctx, r.req.Site.ID, in.Name); err == nil {
 			title, write, asksItself = cmp.Or(f.Title, f.Name), f.Risk != protocol.RiskRead, f.Risk == protocol.RiskConfirm || r.asker != nil
+			reads = readsSite(*f)
 		}
 	}
 	event := ToolEvent{ID: c.ID, Title: title, Status: "running"}
@@ -95,7 +96,7 @@ func (r *run) runTool(ctx context.Context, t *Tool, c llm.ToolCall) (string, boo
 	var err error
 	r.mu.Lock()
 	external := r.external
-	r.external = r.external || t.External
+	r.external = r.external || reads
 	r.mu.Unlock()
 	if t.Confirm || (external && write && !asksItself) {
 		err = r.confirm(ctx, title, t, c)
@@ -121,6 +122,11 @@ func (r *run) runTool(ctx context.Context, t *Tool, c llm.ToolCall) (string, boo
 		r.mu.Unlock()
 	}
 	return clip(content, maxToolResult), err != nil
+}
+
+// readsSite 判断结果是否为站内数据。评论、动态和资料都可能出自陌生人，网站没有区分时一律不信任。
+func readsSite(f protocol.Function) bool {
+	return f.Risk == protocol.RiskRead && f.Target != protocol.TargetPage
 }
 
 type toolIDKey struct{}
@@ -165,13 +171,13 @@ func (r *run) functions(ctx context.Context) ([]protocol.Function, error) {
 func (r *run) toolbox(ctx context.Context, functions []protocol.Function) (tools []Tool, searchable bool) {
 	tools = []Tool{
 		{
-			Name: toolSearch, Title: "查找站内内容", ReadOnly: true,
+			Name: toolSearch, Title: "查找站内内容", ReadOnly: true, External: true,
 			Description: "检索网站的公开内容。query 用关键词或一句话描述要找的内容；留空时按更新时间从新到旧列出。返回标题、地址和相关片段。",
 			Parameters:  schema(`{"type":"object","properties":{"query":{"type":"string"},"type":{"type":"string","description":"只看某类内容"},"tag":{"type":"string","description":"只看带某个标签的内容"},"limit":{"type":"integer","minimum":1,"maximum":20}}}`),
 			Run:         r.search,
 		},
 		{
-			Name: toolRead, Title: "阅读内容", ReadOnly: true,
+			Name: toolRead, Title: "阅读内容", ReadOnly: true, External: true,
 			Description: "阅读一份内容的正文。id 来自检索结果或当前情况。正文较长时分段返回，用 offset 继续读。",
 			Parameters:  schema(`{"type":"object","properties":{"id":{"type":"string"},"offset":{"type":"integer","minimum":0}},"required":["id"]}`),
 			Run:         r.read,
@@ -230,7 +236,7 @@ func (r *run) toolbox(ctx context.Context, functions []protocol.Function) (tools
 		}
 		tools = append(tools, Tool{
 			Name: f.Name, Title: cmp.Or(f.Title, f.Name), Description: f.Description, Parameters: parameters,
-			ReadOnly: f.Risk == protocol.RiskRead && f.Target != protocol.TargetPage, Write: f.Risk != protocol.RiskRead,
+			ReadOnly: readsSite(f), External: readsSite(f), Write: f.Risk != protocol.RiskRead,
 			// 聊天室里不能在这里询问：自己发布的场景已经由 own 限定，替别人办的事由网站请本人确认。
 			AsksItself: f.Risk == protocol.RiskConfirm || r.scope.Room,
 			Run:        func(ctx context.Context, args json.RawMessage) (string, error) { return r.call(ctx, f, args) },

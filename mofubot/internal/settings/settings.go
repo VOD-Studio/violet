@@ -30,7 +30,7 @@ type Settings struct {
 	GuestsAllowed bool `json:"guests_allowed"`
 	// RetentionDays 是对话保留天数，0 表示一直保留。
 	RetentionDays int `json:"retention_days"`
-	// Memory 决定是否为登录用户保存长期记忆，用户自己还可以单独关闭。
+	// Memory 决定是否保存长期记忆：聊天窗口里按登录用户，聊天室里按聊天室。用户自己还可以单独关闭。
 	Memory bool `json:"memory"`
 	// Trace 记录每次回答的过程供排查，内容包括用户的问题。默认关闭。
 	Trace bool `json:"trace"`

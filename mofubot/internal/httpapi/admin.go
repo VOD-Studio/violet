@@ -128,6 +128,27 @@ func (s *Server) assistantAdminRoutes() {
 		return a.Personas.Save(ctx, in)
 	})
 	s.remove("DELETE /v1/admin/personas/{id}", a.Personas.Delete)
+	s.admin("POST /v1/admin/rehearsals", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Site     string          `json:"site"`
+			Persona  persona.Persona `json:"persona"`
+			Messages []chat.Line     `json:"messages"`
+		}
+		if !decode(w, r, 1<<20, &in) {
+			return
+		}
+		current, err := s.Sites.Get(r.Context(), in.Site)
+		if err != nil {
+			respond(w, r, nil, err)
+			return
+		}
+		out, err := s.Chat.Rehearse(r.Context(), current, in.Persona, in.Messages)
+		if errors.Is(err, persona.ErrInvalid) || errors.Is(err, chat.ErrInvalid) {
+			respond(w, r, nil, err)
+			return
+		}
+		respondModel(w, r, out, err)
+	})
 	s.admin("POST /v1/admin/persona-drafts", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Idea string           `json:"idea"`
@@ -189,6 +210,17 @@ func (s *Server) assistantAdminRoutes() {
 	})
 	s.admin("DELETE /v1/admin/sites/{id}/learned/{learned}", func(w http.ResponseWriter, r *http.Request) {
 		err := s.Chat.DeleteLearned(r.Context(), r.PathValue("id"), r.PathValue("learned"))
+		respond(w, r, map[string]any{}, err)
+	})
+	s.admin("GET /v1/admin/sites/{id}/memories", func(w http.ResponseWriter, r *http.Request) {
+		list, err := s.Chat.Memories(r.Context(), r.PathValue("id"))
+		respond(w, r, map[string]any{"memories": list}, err)
+	})
+	save(s, "PUT /v1/admin/sites/{id}/memories", 4<<10, func(ctx context.Context, r *http.Request, in chat.RoomMemory) (*chat.RoomMemory, error) {
+		return s.Chat.SaveMemory(ctx, r.PathValue("id"), in)
+	})
+	s.admin("DELETE /v1/admin/sites/{id}/memories/{memory}", func(w http.ResponseWriter, r *http.Request) {
+		err := s.Chat.DeleteMemory(r.Context(), r.PathValue("id"), r.PathValue("memory"))
 		respond(w, r, map[string]any{}, err)
 	})
 	s.admin("GET /v1/admin/sites/{id}/journal", func(w http.ResponseWriter, r *http.Request) {

@@ -1,6 +1,6 @@
 // Package connect 让 MofuBot 使用网站以外的能力：联网检索、读取网页和外部 MCP 服务。
 //
-// 这些来源的内容都不可信。工具标记为 External 之后，本轮后续的写操作需要用户同意。
+// 这些来源的内容都不可信，与站内的文章、评论一样对待。工具标记为 External 之后，本轮后续的写操作需要用户同意。
 package connect
 
 import (

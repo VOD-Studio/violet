@@ -215,7 +215,7 @@ type run struct {
 	extra Extra
 	// seen 是本轮检索到的内容，只有它们能成为引用来源。
 	seen map[string]Source
-	// external 表示本轮已经读过网站以外的内容。
+	// external 表示本轮已经读过别人写的内容。
 	external bool
 	trace    Trace
 	// drawn 是本轮画好、还没有随发布交给网站的图片，使用 data URL。
