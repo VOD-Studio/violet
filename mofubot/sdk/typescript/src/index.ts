@@ -43,6 +43,8 @@ export interface Caller {
 	/** 访客调用时为 null */
 	user: VerifiedIdentity | null;
 	callId: string;
+	/** MofuBot 画好、要随发布一起使用的图片，data URL。只在 `own` 功能中出现 */
+	images?: string[];
 }
 
 export type Handler = (args: never, caller: Caller) => unknown | Promise<unknown>;
@@ -245,9 +247,15 @@ export class MofuBot {
 		if (!entry?.handler) return failure("unknown_function", "网站没有登记该功能");
 		const user = call.identity ? this.verifyIdentity(call.identity) : null;
 		if (call.identity && !user) return failure("invalid_identity", "用户身份无效或已过期");
-		if (!user && !entry.spec.public) return failure("login_required", "该功能需要登录");
+		if (Boolean(entry.spec.own) !== Boolean(call.own)) return failure("invalid_call", "调用方式与登记的功能不一致");
+		if (!user && !entry.spec.public && !entry.spec.own) return failure("login_required", "该功能需要登录");
 		try {
-			return { status: "ok", content: (await entry.handler(call.arguments as never, { user, callId: call.id })) ?? null };
+			return {
+				status: "ok",
+				content:
+					(await entry.handler(call.arguments as never, { user, callId: call.id, images: call.own ? call.images : undefined })) ??
+					null,
+			};
 		} catch (error) {
 			if (error instanceof ConfirmationRequired) return { status: "confirmation_required", confirmation: error.confirmation };
 			if (error instanceof SiteError) return failure(error.code, error.message);
