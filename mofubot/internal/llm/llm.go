@@ -112,6 +112,8 @@ type Usage struct {
 	Input  int `json:"input"`
 	Output int `json:"output"`
 	Cached int `json:"cached,omitempty"`
+	// Written 是写入缓存的输入量，已计入 Input。
+	Written int `json:"written,omitempty"`
 }
 
 // Response 是一次调用的完整结果。

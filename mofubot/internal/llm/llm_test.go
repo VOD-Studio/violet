@@ -61,7 +61,7 @@ func TestProtocols(t *testing.T) {
 		{
 			kind: "anthropic", path: "/v1/messages", auth: "X-Api-Key", opaque: Opaque{Kind: anthropicThinking, Data: json.RawMessage(`{"signature":"s","thinking":"","type":"thinking"}`)},
 			events: []string{
-				`{"type":"message_start","message":{"usage":{"input_tokens":2,"cache_read_input_tokens":5}}}`,
+				`{"type":"message_start","message":{"usage":{"input_tokens":2,"cache_read_input_tokens":3,"cache_creation_input_tokens":2}}}`,
 				`{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}`,
 				`{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"abc"}}`,
 				`{"type":"content_block_stop","index":0}`,
@@ -105,6 +105,9 @@ func TestProtocols(t *testing.T) {
 				t.Fatal(err)
 			}
 			calls := resp.Message.ToolCalls()
+			if c.kind == "anthropic" && resp.Usage != (Usage{Input: 7, Output: 5, Cached: 3, Written: 2}) {
+				t.Fatalf("用量不正确：%+v", resp.Usage)
+			}
 			if streamed != "你好" || resp.Message.Text() != "你好" || len(calls) != 1 || string(calls[0].Arguments) != `{"a":3}` {
 				t.Fatalf("解析结果不正确：%q %+v", streamed, resp.Message)
 			}
