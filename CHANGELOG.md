@@ -7,6 +7,14 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.24](https://github.com/VOD-Studio/violet/compare/v2.34.23...v2.34.24) (2026-12-23)
+
+
+### 修复
+
+* **settings:** 已下线的限流规则不再阻止服务启动 ([a38d2ee](https://github.com/VOD-Studio/violet/commit/a38d2ee03439728614923d9e46d4d69496a4081b))
+* **settings:** 已下线的限流规则不再阻止服务启动 ([1a033af](https://github.com/VOD-Studio/violet/commit/1a033af313b714ca89cc2ed88a64abcbf7738de4))
+
 ## [2.34.23](https://github.com/VOD-Studio/violet/compare/v2.34.22...v2.34.23) (2026-12-23)
 
 
