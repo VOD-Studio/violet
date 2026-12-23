@@ -114,6 +114,29 @@ func TestSearch(t *testing.T) {
 	}
 }
 
+func TestKeylessSearchIsTheDefault(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if q := r.URL.Query(); r.URL.Path != "/search" || q.Get("format") != "rss" || q.Get("q") != "天气" {
+			t.Errorf("请求不符：%s", r.URL)
+		}
+		_, _ = w.Write([]byte(`<?xml version="1.0" encoding="utf-8"?><rss version="2.0"><channel><title>必应：天气</title><item><title>晴</title><link>https://weather.example/</link><description>25 度</description></item></channel></rss>`))
+	}))
+	defer server.Close()
+	s, _, _ := open(t)
+	config := s.Settings()
+	if config.Web.Search != "bing" || !config.Web.Read {
+		t.Fatalf("默认应能联网：%+v", config.Web)
+	}
+	config.Web.BaseURL = server.URL
+	if _, err := s.Save(t.Context(), config); err != nil {
+		t.Fatal(err)
+	}
+	tool := find(t, s.Tools(t.Context(), assistant.Scope{}), "mofu_web_search")
+	if out, err := tool.Run(t.Context(), json.RawMessage(`{"query":"天气"}`)); err != nil || !strings.Contains(out, "晴") || !strings.Contains(out, "https://weather.example/") {
+		t.Fatalf("检索结果不符：%s %v", out, err)
+	}
+}
+
 func TestMCPServer(t *testing.T) {
 	server := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
 	type input struct {
@@ -136,6 +159,7 @@ func TestMCPServer(t *testing.T) {
 
 	s, db, box := open(t)
 	config := s.Settings()
+	config.Web.Search, config.Web.Read = "", false
 	config.Servers = []Server{{ID: "demo", Name: "演示", Enabled: true, Audience: assistant.Audience{Access: assistant.AccessAll}, URL: web.URL, Headers: map[string]string{"Authorization": "Bearer 密钥"}}}
 	saved, err := s.Save(t.Context(), config)
 	if err != nil {

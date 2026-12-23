@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"net/http"
@@ -41,6 +42,27 @@ const searchLimit = 6
 var searchClient = &http.Client{Timeout: 20 * time.Second}
 
 var searchKinds = []SearchKind{
+	{ID: "bing", Label: "必应（不需要密钥）", Help: "使用必应公开的 RSS 结果，不用注册。结果较少，也没有可用性保证，用量大时换成其他服务。", DefaultBaseURL: "https://www.bing.com", run: func(ctx context.Context, base, _, query string) ([]Result, error) {
+		raw, err := fetch(ctx, http.MethodGet, base+"/search?format=rss&q="+url.QueryEscape(query), http.Header{"User-Agent": {userAgent}, "Accept": {"application/rss+xml, application/xml"}, "Accept-Language": {"zh-CN,zh;q=0.9,en;q=0.8"}}, nil)
+		if err != nil {
+			return nil, err
+		}
+		var out struct {
+			Items []struct {
+				Title string `xml:"title"`
+				Link  string `xml:"link"`
+				Text  string `xml:"description"`
+			} `xml:"channel>item"`
+		}
+		if err := xml.Unmarshal(raw, &out); err != nil {
+			return nil, fmt.Errorf("检索结果不是 RSS: %w", err)
+		}
+		list := make([]Result, 0, len(out.Items))
+		for _, v := range out.Items {
+			list = append(list, Result{v.Title, v.Link, v.Text})
+		}
+		return list, nil
+	}},
 	{ID: "bocha", Label: "博查", Help: "在 open.bochaai.com 创建密钥。", DefaultBaseURL: "https://api.bochaai.com", NeedsKey: true, run: func(ctx context.Context, base, key, query string) ([]Result, error) {
 		var out struct {
 			Data struct {
@@ -117,34 +139,45 @@ func newSearch(config Web) (SearchFunc, error) {
 }
 
 func request(ctx context.Context, method, address string, header http.Header, in, out any) error {
+	if header == nil {
+		header = http.Header{}
+	}
+	header.Set("Accept", "application/json")
+	raw, err := fetch(ctx, method, address, header, in)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(raw, out)
+}
+
+func fetch(ctx context.Context, method, address string, header http.Header, in any) ([]byte, error) {
 	var body io.Reader
 	if in != nil {
 		raw, err := json.Marshal(in)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		body = bytes.NewReader(raw)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, address, body)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if header != nil {
-		req.Header = header
+	req.Header = header
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Content-Type", "application/json")
 	resp, err := searchClient.Do(req)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("HTTP %d: %s", resp.StatusCode, clip(string(raw), 200))
+		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, clip(string(raw), 200))
 	}
-	return json.Unmarshal(raw, out)
+	return raw, nil
 }
