@@ -17,6 +17,9 @@ export interface MofuBotDecision {
 	message: string;
 }
 
+/** 内容只给本人看，换账号或退出登录后必须丢弃。 */
+const meta = { sessionScoped: true, viewerDependent: true };
+
 const confirmationKeys = {
 	all: ["mofubot", "confirmation"] as const,
 	pending: (id: string) => [...confirmationKeys.all, id, "pending"] as const,
@@ -31,6 +34,16 @@ export const mofuBotConfirmationQuery = (id: string) =>
 			apiGet<MofuBotConfirmation>(`/mofubot/confirmations/${encodeURIComponent(id)}`),
 		staleTime: Number.POSITIVE_INFINITY,
 		retry: false,
+		// 到期后再读一次，由服务端确认已经失效。两边时钟可能有出入，间隔限制在 5 秒到 30 分钟。
+		refetchInterval: ({ state }) =>
+			state.data && !state.error
+				? Math.min(
+						Math.max(Date.parse(state.data.expires_at) - Date.now(), 5000),
+						30 * 60_000,
+					)
+				: false,
+		refetchIntervalInBackground: true,
+		meta,
 	});
 
 /** 本次访问中已经做出的决定，消息滚出视口再回来时仍能显示结果。 */
@@ -40,6 +53,7 @@ export const mofuBotDecisionQuery = (id: string) =>
 		enabled: false,
 		staleTime: Number.POSITIVE_INFINITY,
 		gcTime: Number.POSITIVE_INFINITY,
+		meta,
 	});
 
 export function useDecideMofuBotConfirmation(id: string) {

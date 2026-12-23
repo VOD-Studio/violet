@@ -47,6 +47,37 @@ describe("ConfirmationCard", () => {
 		expect(get).toHaveBeenCalledTimes(1);
 	});
 
+	it("到期后自动撤下按钮", async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			vi.spyOn(request, "apiGet")
+				.mockResolvedValueOnce({
+					...pending,
+					expires_at: new Date(Date.now() + 60_000).toISOString(),
+				})
+				.mockRejectedValue(new ApiError({ error: "NOT_FOUND", message: "x", status: 404 }));
+			card();
+			expect(await screen.findByRole("button", { name: "同意" })).toBeTruthy();
+			await vi.advanceTimersByTimeAsync(61_000);
+			expect(await screen.findByText("这次确认已处理或已过期")).toBeTruthy();
+			expect(screen.queryByRole("button")).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("换账号后不显示上一个人的内容", async () => {
+		vi.spyOn(request, "apiGet")
+			.mockResolvedValueOnce(pending)
+			.mockRejectedValue(new ApiError({ error: "FORBIDDEN", message: "x", status: 403 }));
+		const client = new QueryClient();
+		card(client);
+		expect(await screen.findByText("文章：旧文")).toBeTruthy();
+		await client.resetQueries({ predicate: (query) => query.meta?.viewerDependent === true });
+		expect(await screen.findByText("只有提出要求的人可以确认")).toBeTruthy();
+		expect(screen.queryByText("文章：旧文")).toBeNull();
+	});
+
 	it.each([
 		[403, "只有提出要求的人可以确认"],
 		[404, "这次确认已处理或已过期"],
