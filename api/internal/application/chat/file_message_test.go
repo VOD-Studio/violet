@@ -28,6 +28,24 @@ func (strangerRepo) FindByIDForMember(context.Context, domainshared.ID, domainsh
 	return nil, domainchat.ErrConversationNotFound
 }
 
+type previewRepo struct {
+	strangerRepo
+	recent []*domainchat.Message
+}
+
+func (r previewRepo) ListMessages(context.Context, domainshared.ID, *domainchat.MessageCursor, int) ([]*domainchat.Message, error) {
+	return r.recent, nil
+}
+
+type previewChannelRepo struct {
+	domainchat.ChannelRepository
+	channel *domainchat.Conversation
+}
+
+func (r previewChannelRepo) FindChannel(context.Context, domainshared.ID) (*domainchat.Conversation, error) {
+	return r.channel, nil
+}
+
 func TestSendFileMessage(t *testing.T) {
 	room, user := domainshared.NewID(), domainshared.NewID()
 	file := newStoredFile(t, user, domainupload.PurposeChatFile, "报价单.pdf", 2048)
@@ -62,6 +80,16 @@ func TestSendFileMessage(t *testing.T) {
 	_, err = svc.FileForViewer(t.Context(), user, room, message, public.ID())
 	require.Error(t, err)
 	svc.repo = strangerRepo{repo}
+	_, err = svc.FileForViewer(t.Context(), domainshared.NewID(), room, message, file.ID())
+	require.ErrorIs(t, err, domainchat.ErrConversationNotFound)
+
+	// 未加入频道的人只能下载预览里还看得到的文件。
+	channel := domainchat.ReconstructConversation(room, user, domainchat.ConversationChannel, "闲聊", nil, time.Now(), time.Now())
+	svc.channels = previewChannelRepo{channel: channel}
+	svc.repo = previewRepo{strangerRepo{repo}, []*domainchat.Message{repo.saved}}
+	_, err = svc.FileForViewer(t.Context(), domainshared.NewID(), room, message, file.ID())
+	require.NoError(t, err)
+	svc.repo = previewRepo{strangerRepo{repo}, nil}
 	_, err = svc.FileForViewer(t.Context(), domainshared.NewID(), room, message, file.ID())
 	require.ErrorIs(t, err, domainchat.ErrConversationNotFound)
 
