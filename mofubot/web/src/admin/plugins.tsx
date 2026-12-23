@@ -1,9 +1,33 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { Puzzle, RefreshCw, Trash2, Upload } from "lucide-react";
+import { useEffect, useState } from "react";
 import { api, type Plugin, type PluginField, type PluginSettings, type Site } from "./api.ts";
 import { AudienceFields } from "./audience.tsx";
-import { Button, Check, Dialog, Field, NumberInput, Text, toast, useLoad } from "./ui.tsx";
+import {
+	ask,
+	Button,
+	Check,
+	Choice,
+	Code,
+	Dialog,
+	Empty,
+	Field,
+	FileButton,
+	Hint,
+	IconSticker,
+	Loading,
+	NumberInput,
+	PageHeader,
+	Panel,
+	Problem,
+	Tag,
+	Text,
+	toast,
+	useLoad,
+} from "./ui.tsx";
 
 const STATE: Record<Plugin["state"], string> = { stopped: "已停用", starting: "启动中", running: "运行中", failed: "启动失败" };
+const TONE = { stopped: undefined, starting: "lemon", running: "mint", failed: "danger" } as const;
+
 function ConfigInput({
 	field,
 	value,
@@ -22,14 +46,14 @@ function ConfigInput({
 			{field.type === "number" ? (
 				<NumberInput step={0.01} value={Number(current ?? 0)} onChange={onChange} />
 			) : field.type === "select" ? (
-				<select value={String(current ?? "")} onChange={(e) => onChange(e.currentTarget.value)}>
-					{!field.required && <option value="">未选择</option>}
-					{(field.options ?? []).map((o) => (
-						<option key={o} value={o}>
-							{o}
-						</option>
-					))}
-				</select>
+				<Choice
+					value={String(current ?? "")}
+					onChange={onChange}
+					options={[
+						...(field.required ? [] : [{ value: "", label: "未选择" }]),
+						...(field.options ?? []).map((o) => ({ value: o, label: o })),
+					]}
+				/>
 			) : (
 				<Text
 					type={field.type === "secret" ? "password" : "text"}
@@ -46,8 +70,10 @@ function Logs({ id }: { id: string }) {
 	const [data, reload] = useLoad(() => api<{ lines: string[] }>("GET", `plugins/${id}/logs`), id);
 	return (
 		<>
-			<Button onClick={reload}>刷新日志</Button>
-			<pre class="logs">{data?.lines.join("\n") || "还没有日志。"}</pre>
+			<Button icon={RefreshCw} className="self-start" onClick={reload}>
+				刷新日志
+			</Button>
+			<Code>{data?.lines.join("\n") || "还没有日志。"}</Code>
 		</>
 	);
 }
@@ -68,7 +94,6 @@ export function PluginsPage() {
 		]);
 		return { plugins, sites };
 	});
-	const file = useRef<HTMLInputElement>(null);
 	const [editing, setEditing] = useState<{ plugin: Plugin; settings: PluginSettings } | null>(null);
 	const [logs, setLogs] = useState("");
 	const starting = data?.plugins.some((p) => p.state === "starting");
@@ -77,82 +102,68 @@ export function PluginsPage() {
 		const timer = setInterval(reload, 1000);
 		return () => clearInterval(timer);
 	}, [starting, reload]);
-	if (!data) return null;
+	if (!data) return <Loading />;
 	const patch = (value: Partial<PluginSettings>) =>
 		editing && setEditing({ ...editing, settings: { ...editing.settings, ...value } });
 	const save = (p: Plugin, settings: PluginSettings) => api<Plugin>("PUT", `plugins/${p.manifest.id}`, settings);
+	const install = async ([archive]: File[]) => {
+		if (!archive || !(await ask("插件会作为程序在服务器上运行，能读取 MofuBot 的数据。只安装你信任的插件。继续？"))) return;
+		const p = await api<Plugin>("POST", "plugins", archive);
+		toast(`已安装 ${p.manifest.name} ${p.manifest.version}`);
+		await reload();
+		if (!p.settings.enabled) setEditing({ plugin: p, settings: { ...p.settings, enabled: true } });
+	};
+	const toggle = async (p: Plugin) => {
+		const incomplete = p.manifest.config?.some((f) => f.required && !p.secrets.includes(f.key) && !p.settings.config[f.key]);
+		if (!p.settings.enabled && incomplete) {
+			setEditing({ plugin: p, settings: { ...p.settings, enabled: true } });
+			return;
+		}
+		await save(p, { ...p.settings, enabled: !p.settings.enabled });
+		await reload();
+	};
 	return (
 		<>
-			<header>
-				<h1>插件</h1>
-				<Button kind="primary" onClick={() => file.current?.click()}>
+			<PageHeader title="插件">
+				<FileButton kind="primary" icon={Upload} accept=".zip" onFiles={install}>
 					安装或升级
-				</Button>
-				<input
-					ref={file}
-					type="file"
-					accept=".zip"
-					hidden
-					onChange={async (e) => {
-						const input = e.currentTarget;
-						const archive = input.files?.[0];
-						input.value = "";
-						if (!archive || !window.confirm("插件会作为程序在服务器上运行，能读取 MofuBot 的数据。只安装你信任的插件。继续？"))
-							return;
-						try {
-							const p = await api<Plugin>("POST", "plugins", archive);
-							toast(`已安装 ${p.manifest.name} ${p.manifest.version}`);
-							await reload();
-							if (!p.settings.enabled) setEditing({ plugin: p, settings: { ...p.settings, enabled: true } });
-						} catch (error) {
-							toast((error as Error).message, true);
-						}
-					}}
-				/>
-			</header>
-			<p class="hint">插件可以增加工具、命令和模型来源。</p>
-			{data.plugins.length === 0 && <p class="empty">还没有安装插件。</p>}
+				</FileButton>
+			</PageHeader>
+			<Hint>插件可以增加工具、命令和模型来源。</Hint>
+			{data.plugins.length === 0 && <Empty>还没有安装插件。</Empty>}
 			{data.plugins.map((p) => (
-				<section key={p.manifest.id}>
-					<div class="row">
-						<div class="grow">
-							<h2>
-								{p.manifest.name} <small>{p.manifest.version}</small> <span class={`badge ${p.state}`}>{STATE[p.state]}</span>
-							</h2>
-							<p class="hint">{p.manifest.description}</p>
-							{p.state === "running" && <p class="hint">{capabilities(p)}</p>}
-							{p.error && <p class="error">{p.error}</p>}
-						</div>
-						<Button
-							onClick={async () => {
-								if (
-									!p.settings.enabled &&
-									p.manifest.config?.some((f) => f.required && !p.secrets.includes(f.key) && !p.settings.config[f.key])
-								) {
-									setEditing({ plugin: p, settings: { ...p.settings, enabled: true } });
-									return;
-								}
-								await save(p, { ...p.settings, enabled: !p.settings.enabled });
-								await reload();
-							}}
-						>
-							{p.settings.enabled ? "停用" : "启用"}
-						</Button>
-						<Button onClick={() => setEditing({ plugin: p, settings: p.settings })}>设置</Button>
-						<Button onClick={() => setLogs(logs === p.manifest.id ? "" : p.manifest.id)}>日志</Button>
-						<Button
-							kind="danger"
-							confirm={`卸载“${p.manifest.name}”？它的设置和保存的数据会一起删除。`}
-							onClick={async () => {
-								await api("DELETE", `plugins/${p.manifest.id}`);
-								await reload();
-							}}
-						>
-							卸载
-						</Button>
-					</div>
+				<Panel
+					key={p.manifest.id}
+					media={<IconSticker icon={Puzzle} tone="peach" />}
+					title={
+						<>
+							{p.manifest.name} <span className="font-normal text-muted-foreground text-xs">{p.manifest.version}</span>{" "}
+							<Tag tone={TONE[p.state]}>{STATE[p.state]}</Tag>
+						</>
+					}
+					hint={p.manifest.description}
+					actions={
+						<>
+							<Button onClick={() => toggle(p)}>{p.settings.enabled ? "停用" : "启用"}</Button>
+							<Button onClick={() => setEditing({ plugin: p, settings: p.settings })}>设置</Button>
+							<Button onClick={() => setLogs(logs === p.manifest.id ? "" : p.manifest.id)}>日志</Button>
+							<Button
+								kind="danger"
+								icon={Trash2}
+								label={`卸载 ${p.manifest.name}`}
+								confirm={`卸载“${p.manifest.name}”？它的设置和保存的数据会一起删除。`}
+								onClick={async () => {
+									await api("DELETE", `plugins/${p.manifest.id}`);
+									await reload();
+								}}
+							/>
+						</>
+					}
+				>
+					{p.state === "running" && <Hint>{capabilities(p)}</Hint>}
+					{p.error && <Problem>{p.error}</Problem>}
 					{logs === p.manifest.id && <Logs id={p.manifest.id} />}
-				</section>
+				</Panel>
 			))}
 			{editing && (
 				<Dialog
