@@ -105,8 +105,8 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 			&voice.Service{Models: modelService, Settings: siteSettings, Quota: quota}, plugins},
 	}
 	reminders.Assistant = bot
-	rooms := &chat.Service{DB: db, Assistant: bot, Broker: calls, Stickers: stickers}
-	platforms := &platform.Service{DB: db, Box: box, Sites: sites, Chat: rooms, Memory: memories, Broker: calls, Version: cfg.Version}
+	rooms := &chat.Service{DB: db, Assistant: bot, Broker: calls, Stickers: stickers, Memory: memories}
+	platforms := &platform.Service{DB: db, Box: box, Sites: sites, Chat: rooms, Broker: calls, Version: cfg.Version}
 	rooms.Outlet = platforms
 	diary := &journal.Service{DB: db, Assistant: bot, Broker: calls, Chat: rooms}
 	return &App{

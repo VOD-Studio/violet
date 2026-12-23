@@ -1143,6 +1143,11 @@
 		"迁移 {0}": "Migration {0}",
 		"需要 1-{0} 句话": "Needs 1-{0} lines",
 		"每句话需要名字和 1-2000 字的内容": "Each line needs a name and 1-2000 characters",
-		"它想在页面上操作或请人确认，不能用来检查": "It wants to act on the page or ask for approval, so this cannot be used as a check"
+		"它想在页面上操作或请人确认，不能用来检查": "It wants to act on the page or ask for approval, so this cannot be used as a check",
+		"登录后才能发图片": "Sign in to send images",
+		"现在的模型看不了图片": "The current model can't see images",
+		"一次最多发 {0} 张图片": "You can send up to {0} images at a time",
+		"图片无法读取": "The image couldn't be read",
+		"只能发 PNG、JPEG、WebP 和 GIF 图片": "Only PNG, JPEG, WebP and GIF images can be sent"
 	}
 }

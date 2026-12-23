@@ -129,7 +129,7 @@ func history(stored []StoredMessage) []llm.Message {
 	var out []llm.Message
 	total := 0
 	for _, m := range slices.Backward(stored) {
-		text := m.Text
+		text := m.words()
 		total += utf8.RuneCountInString(text)
 		if total > historyRunes && len(out) > 0 {
 			break

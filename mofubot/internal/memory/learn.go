@@ -61,7 +61,7 @@ func (s *Service) unlearned(ctx context.Context, o Owner, since int64) ([]messag
 		err = r.Scan(&m.id, &m.role, &m.text, &at)
 		m.at = time.Unix(at, 0)
 		return m, err
-	}, `SELECT m.id, m.role, m.text, m.created_at FROM messages m JOIN conversations c ON c.id = m.conversation_id
+	}, `SELECT m.id, m.role, CASE WHEN m.role = 'user' AND m.data ->> '$.seen' IS NOT NULL THEN '［图片：' || (m.data ->> '$.seen') || '］' ELSE '' END || m.text, m.created_at FROM messages m JOIN conversations c ON c.id = m.conversation_id
 		WHERE c.site_id = ? AND c.owner = ? AND m.id > ? ORDER BY m.id LIMIT ?`, o.SiteID, o.ID, since, learnBatch)
 }
 
@@ -194,7 +194,7 @@ func (s *Service) Context(ctx context.Context, t assistant.Scope) string {
 	return s.About(ctx, owner(t), t.Text)
 }
 
-// About 写出与 text 有关的记忆，没有或已经关闭时为空。
+// About 写出与 text 有关的记忆，没有或已经关闭时为空。内容只给本人看，因此他同意共用时也包括聊天室里记住的事。
 func (s *Service) About(ctx context.Context, o Owner, text string) string {
 	state, err := s.State(ctx, o)
 	if err != nil {
@@ -207,18 +207,61 @@ func (s *Service) About(ctx context.Context, o Owner, text string) string {
 	if err != nil {
 		slog.Warn("回忆失败", "error", err)
 	}
-	if len(list) == 0 && state.Profile == "" {
+	var b strings.Builder
+	if len(list) > 0 || state.Profile != "" {
+		b.WriteString("你记得关于对方的这些事（可能已经过时，用得上才自然地提起，不要逐条复述）：")
+		if state.Profile != "" {
+			b.WriteString("\n" + state.Profile)
+		}
+		write(&b, list)
+	}
+	if !state.Shared {
+		return b.String()
+	}
+	said, err := s.said(ctx, o)
+	if err != nil {
+		slog.Warn("读取聊天室里的记忆失败", "error", err)
+	}
+	if said = s.pick(ctx, o, said, text, recallLimit); len(said) > 0 {
+		if b.Len() > 0 {
+			b.WriteString("\n")
+		}
+		b.WriteString("对方在聊天室里说起过：")
+		write(&b, said)
+	}
+	return b.String()
+}
+
+// AboutInRoom 写出回复聊天室里的一个人时可以用的记忆。没有同意共用的人一律为空。
+// 群里的其他人看得到回复，因此只有与 text 直接有关的事，不带画像。
+func (s *Service) AboutInRoom(ctx context.Context, o Owner, text string, direct bool) string {
+	state, err := s.State(ctx, o)
+	if err != nil {
+		slog.Warn("读取记忆状态失败", "error", err)
+	}
+	if err != nil || !state.active() || !state.Shared {
+		return ""
+	}
+	if direct {
+		return s.About(ctx, o, text)
+	}
+	list, err := s.Recall(ctx, o, text, recallLimit)
+	if err != nil {
+		slog.Warn("回忆失败", "error", err)
+	}
+	if len(list) == 0 {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("你记得关于对方的这些事（可能已经过时，用得上才自然地提起，不要逐条复述）：")
-	if state.Profile != "" {
-		b.WriteString("\n" + state.Profile)
-	}
-	for _, m := range list {
-		fmt.Fprintf(&b, "\n- %s（%s）", m.Content, m.UpdatedAt.Format(time.DateOnly))
-	}
+	b.WriteString("你和对方单独聊天时知道的事。群里的人都看得到你的回复，只在对方正好说到时自然地用上，私人的事不要说出来：")
+	write(&b, list)
 	return b.String()
+}
+
+func write(b *strings.Builder, list []Memory) {
+	for _, m := range list {
+		fmt.Fprintf(b, "\n- %s（%s）", m.Content, m.UpdatedAt.Format(time.DateOnly))
+	}
 }
 
 // After 实现 assistant.Extension。

@@ -27,10 +27,6 @@ func (s *Server) stickerRoutes() {
 		data, mime, err := s.Stickers.Image(r.Context(), r.PathValue("id"))
 		writeImage(w, r, data, mime, err)
 	})
-	s.mux.HandleFunc("GET /v1/pictures/{id}", func(w http.ResponseWriter, r *http.Request) {
-		data, mime, err := s.Assistant.Picture(r.Context(), r.PathValue("id"))
-		writeImage(w, r, data, mime, err)
-	})
 	s.admin("GET /v1/admin/stickers", func(w http.ResponseWriter, r *http.Request) {
 		list, err := s.Stickers.List(r.Context())
 		if err != nil {

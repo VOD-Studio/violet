@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"cmp"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -153,6 +154,10 @@ func (s *Server) widgetRoutes() {
 			fail(w, r, err)
 			return
 		}
+		pictures := 0
+		if s.Assistant.CanSee(r.Context()) {
+			pictures = assistant.MaxImages
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"ready":          v.settings.Widget.Enabled && s.Assistant.Models.Ready(r.Context(), models.TaskChat),
 			"guests_allowed": v.settings.GuestsAllowed,
@@ -160,7 +165,20 @@ func (s *Server) widgetRoutes() {
 			"persona":        personaView(p),
 			"site":           cmp.Or(v.site.Hello.Name, v.site.Name),
 			"max_length":     assistant.MaxMessageRunes,
+			"pictures":       pictures,
 		})
+	})
+	handle("GET /pictures/{id}", func(w http.ResponseWriter, r *http.Request, v *visitor) {
+		data, mime, err := s.Assistant.Picture(r.Context(), v.site.ID, v.owner, r.PathValue("id"))
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Type", mime)
+		// 同一个浏览器可能换人登录，不能让后来的人从缓存里看到。
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_, _ = w.Write(data)
 	})
 	handle("GET /conversations", func(w http.ResponseWriter, r *http.Request, v *visitor) {
 		list, err := s.Assistant.Conversations(r.Context(), v.site.ID, v.owner)
@@ -254,11 +272,12 @@ func (s *Server) widgetRoutes() {
 			return
 		}
 		list, err := s.Memory.List(r.Context(), memories(v))
-		respond(w, r, map[string]any{"available": state.Available, "enabled": state.Enabled, "profile": state.Profile, "memories": list}, err)
+		respond(w, r, map[string]any{"available": state.Available, "enabled": state.Enabled, "shared": state.Shared, "rooms": state.Rooms, "profile": state.Profile, "memories": list}, err)
 	})
 	handle("PUT /memories", func(w http.ResponseWriter, r *http.Request, v *visitor) {
 		var in struct {
-			Enabled bool `json:"enabled"`
+			Enabled *bool `json:"enabled"`
+			Shared  *bool `json:"shared"`
 		}
 		if !decode(w, r, 4<<10, &in) {
 			return
@@ -267,7 +286,14 @@ func (s *Server) widgetRoutes() {
 			fail(w, r, errForbidden)
 			return
 		}
-		respond(w, r, nil, s.Memory.SetEnabled(r.Context(), memories(v), in.Enabled))
+		var err error
+		if in.Enabled != nil {
+			err = s.Memory.SetEnabled(r.Context(), memories(v), *in.Enabled)
+		}
+		if err == nil && in.Shared != nil {
+			err = s.Memory.SetShared(r.Context(), memories(v), *in.Shared)
+		}
+		respond(w, r, nil, err)
 	})
 	handle("DELETE /memories", func(w http.ResponseWriter, r *http.Request, v *visitor) {
 		respond(w, r, nil, s.Memory.Clear(r.Context(), memories(v)))
@@ -289,13 +315,11 @@ func (s *Server) widgetRoutes() {
 	})
 	handle("POST /messages", func(w http.ResponseWriter, r *http.Request, v *visitor) {
 		var in struct {
-			ConversationID string `json:"conversation_id"`
-			Text           string `json:"text"`
-			PageURL        string `json:"page_url"`
-			PageTitle      string `json:"page_title"`
-		}
-		if !decode(w, r, 128<<10, &in) {
-			return
+			ConversationID string   `json:"conversation_id"`
+			Text           string   `json:"text"`
+			Images         []string `json:"images"`
+			PageURL        string   `json:"page_url"`
+			PageTitle      string   `json:"page_title"`
 		}
 		if !v.settings.Widget.Enabled {
 			fail(w, r, errForbidden)
@@ -305,13 +329,20 @@ func (s *Server) widgetRoutes() {
 			writeError(w, http.StatusForbidden, "login_required", "登录后才能对话")
 			return
 		}
+		limit := int64(128 << 10)
+		if v.identity != nil {
+			limit += assistant.MaxImages * int64(base64.StdEncoding.EncodedLen(assistant.MaxImageSize)+64)
+		}
+		if !decode(w, r, limit, &in) {
+			return
+		}
 		if err := s.takeQuota(r, v); err != nil {
 			fail(w, r, err)
 			return
 		}
 		turn, err := s.Assistant.Start(r.Context(), assistant.Request{
 			Site: v.site, Owner: v.owner, Identity: v.identity, Token: v.token,
-			ConversationID: in.ConversationID, Text: in.Text, PageURL: in.PageURL, PageTitle: in.PageTitle,
+			ConversationID: in.ConversationID, Text: in.Text, Images: in.Images, PageURL: in.PageURL, PageTitle: in.PageTitle,
 		})
 		if err != nil {
 			fail(w, r, err)

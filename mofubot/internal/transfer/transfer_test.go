@@ -54,6 +54,7 @@ func source(t *testing.T) (*Service, []byte) {
 	s.exec(t, `INSERT INTO chat_rooms (site_id, id, name, active_at, frequency) VALUES (?, 'r1', '园艺闲聊', 5, 0.25)`, id)
 	s.exec(t, `INSERT INTO forgotten_people VALUES (?, 'u9', '小暗', NULL)`, id)
 	s.exec(t, `INSERT INTO room_memories (id, site_id, room_id, person, person_name, content, importance, things, updated_at) VALUES ('m1', ?, 'r1', 'u1', '阿禾', '养了龟背竹', 3, '["龟背竹"]', 5)`, id)
+	s.exec(t, `INSERT INTO memory_owners (site_id, owner, shared) VALUES (?, 'user:1', 1)`, id)
 	s.exec(t, `INSERT INTO memories (id, site_id, owner, kind, content, importance, created_at, updated_at) VALUES ('m2', ?, 'user:1', 'fact', '花粉过敏', 3, 5, 5)`, id)
 	s.exec(t, `INSERT INTO conversations (id, site_id, owner, created_at, updated_at, summary, summary_until) VALUES ('c1', ?, 'user:1', 5, 5, '聊过龟背竹', 11)`, id)
 	s.exec(t, `INSERT INTO messages (id, conversation_id, role, text, data, created_at) VALUES (10, 'c1', 'user', '在吗', '{}', 5), (11, 'c1', 'assistant', '在', '{"pictures":["/v1/pictures/p1"]}', 6), (12, 'c1', 'user', '龟背竹怎么养', '{}', 7)`)
@@ -105,6 +106,7 @@ func TestImport(t *testing.T) {
 		`SELECT frequency FROM chat_rooms`:                           "0.25",
 		`SELECT text FROM messages m JOIN conversations c ON m.id > c.summary_until AND c.id = m.conversation_id WHERE c.id = 'c1'`: "龟背竹怎么养",
 		`SELECT learned = (SELECT MAX(id) FROM messages) FROM memory_owners WHERE owner = 'user:1'`:                                 "1",
+		`SELECT shared FROM memory_owners WHERE owner = 'user:1'`:                                                                   "1",
 		`SELECT data FROM pictures`:                          png,
 		`SELECT group_concat(hash) FROM stickers`:            "h1",
 		`SELECT things FROM room_memories`:                   `["龟背竹"]`,
@@ -153,7 +155,10 @@ func TestImportOlderFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	older := bytes.ReplaceAll(text, []byte(`"circle":"",`), nil)
+	if !bytes.Contains(text, []byte(`,"shared":1`)) {
+		t.Fatal("文件里没有共用记忆的同意")
+	}
+	older := bytes.ReplaceAll(bytes.ReplaceAll(text, []byte(`"circle":"",`), nil), []byte(`,"shared":1`), nil)
 	if bytes.Equal(older, text) {
 		t.Fatal("文件里没有要去掉的列")
 	}
@@ -162,11 +167,14 @@ func TestImportOlderFile(t *testing.T) {
 	_, _ = w.Write(older)
 	_ = w.Close()
 	s, id := open(t)
-	if _, err := s.Import(t.Context(), id, &b, []string{KindRooms}, true); err != nil {
+	if _, err := s.Import(t.Context(), id, &b, []string{KindRooms, KindMemories}, true); err != nil {
 		t.Fatal(err)
 	}
 	if n := s.one(t, `SELECT count(*) FROM chat_rooms WHERE circle = ''`); n != "1" {
 		t.Fatalf("聊天室没有导入：%s", n)
+	}
+	if n := s.one(t, `SELECT shared FROM memory_owners WHERE owner = 'user:1'`); n != "0" {
+		t.Fatalf("没有同意共用时应当关闭：%s", n)
 	}
 }
 

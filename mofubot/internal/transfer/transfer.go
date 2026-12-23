@@ -76,7 +76,7 @@ var tables = []table{
 	{kind: KindRooms, name: "chat_rooms", columns: []string{"id", "name", "direct", "listen", "frequency", "active_at", "comments", "learn", "remember", "circle"}, added: map[string]any{"circle": ""}, key: []string{"id"}, where: onSite("t.id")},
 	{kind: KindRooms, name: "learned", columns: []string{"id", "room_id", "kind", "subject", "content", "status", "seen", "updated_at"}, key: []string{"room_id", "kind", "subject"}, where: onSite("t.room_id")},
 	{kind: KindMemories, name: "forgotten_people", columns: []string{"person", "name", "resumed_seq"}, key: []string{"person"}, uncounted: true},
-	{kind: KindMemories, name: "memory_owners", columns: []string{"owner", "enabled", "profile"}, key: []string{"owner"}, uncounted: true},
+	{kind: KindMemories, name: "memory_owners", columns: []string{"owner", "enabled", "shared", "profile"}, added: map[string]any{"shared": json.Number("0")}, key: []string{"owner"}, uncounted: true},
 	{kind: KindMemories, name: "memories", columns: []string{"id", "owner", "kind", "content", "importance", "entities", "created_at", "updated_at"}, key: []string{"owner", "content"}},
 	{kind: KindMemories, name: "room_memories", columns: []string{"id", "room_id", "person", "person_name", "content", "importance", "sources", "authors", "things", "updated_at"}, key: []string{"room_id", "person", "content"}, where: onSite("t.room_id")},
 	{kind: KindConversations, name: "conversations", columns: []string{"id", "owner", "title", "created_at", "updated_at", "summary", "summary_until", "unread"}, key: []string{"id"}},

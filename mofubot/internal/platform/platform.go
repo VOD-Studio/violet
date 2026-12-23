@@ -24,7 +24,6 @@ import (
 
 	"github.com/VOD-Studio/mofubot/internal/broker"
 	"github.com/VOD-Studio/mofubot/internal/chat"
-	"github.com/VOD-Studio/mofubot/internal/memory"
 	"github.com/VOD-Studio/mofubot/internal/secret"
 	"github.com/VOD-Studio/mofubot/internal/site"
 	"github.com/VOD-Studio/mofubot/internal/store"
@@ -174,11 +173,10 @@ func (r *running) view() (Account, Status) {
 
 // Service 管理平台账号，并把消息交给 chat。
 type Service struct {
-	DB     *store.DB
-	Box    *secret.Box
-	Sites  *site.Service
-	Chat   *chat.Service
-	Memory *memory.Service
+	DB    *store.DB
+	Box   *secret.Box
+	Sites *site.Service
+	Chat  *chat.Service
 	// Broker 只用于对外接口的消息队列，以账号编号区分。
 	Broker  *broker.Broker
 	Version string
@@ -530,10 +528,10 @@ func (s *Service) remember(ctx context.Context, siteID, room, id string, out out
 	}})
 }
 
-// About 见 chat.Outlet。
-func (s *Service) About(ctx context.Context, siteID, room, person, text string) string {
+// Owner 见 chat.Outlet。
+func (s *Service) Owner(ctx context.Context, room, person string) string {
 	r, _ := s.find(room)
-	if r == nil || s.Memory == nil {
+	if r == nil {
 		return ""
 	}
 	account, _ := r.view()
@@ -541,10 +539,7 @@ func (s *Service) About(ctx context.Context, siteID, room, person, text string) 
 	if err != nil {
 		slog.Warn("读取绑定的账号失败", "error", err)
 	}
-	if owner == "" {
-		return ""
-	}
-	return s.Memory.About(ctx, memory.Owner{SiteID: siteID, ID: owner}, text)
+	return owner
 }
 
 // accounts 返回符合条件的账号，包含密钥。
