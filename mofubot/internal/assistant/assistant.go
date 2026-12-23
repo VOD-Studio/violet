@@ -210,10 +210,13 @@ type run struct {
 	seen map[string]Source
 	// external 表示本轮已经读过网站以外的内容。
 	external bool
+	trace    Trace
 }
 
 func (r *run) execute(ctx context.Context, past []StoredMessage) {
+	started := time.Now()
 	reply, err := r.answer(ctx, past)
+	defer func() { r.saveTrace(ctx, started, reply, err) }()
 	// 用户停止或超时后，已经生成的内容和已执行的操作仍要保存。
 	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
@@ -330,11 +333,14 @@ func (r *run) converse(ctx context.Context, system string, messages []llm.Messag
 	for i, t := range toolbox {
 		specs[i] = llm.ToolSpec{Name: t.Name, Description: t.Description, Parameters: t.Parameters}
 	}
+	r.mu.Lock()
+	r.trace.System, r.trace.Prompt = clip(system, 4*traceText), clip(messages[len(messages)-1].Text(), traceText)
+	r.mu.Unlock()
 	var reply strings.Builder
 	for step := range maxSteps {
 		thinking := false
 		stepText := false
-		resp, err := r.Models.Generate(ctx, models.Call{Task: models.TaskChat, SiteID: r.req.Site.ID}, llm.Request{System: system, Messages: messages, Tools: specs}, func(d llm.Delta) {
+		resp, err := r.Models.Generate(ctx, models.Call{Task: models.TaskChat, SiteID: r.req.Site.ID, Observe: r.attempt}, llm.Request{System: system, Messages: messages, Tools: specs}, func(d llm.Delta) {
 			if d.Text == "" {
 				if !thinking {
 					thinking = true

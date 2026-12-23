@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/VOD-Studio/mofubot/internal/logs"
 )
 
 // Config 是启动配置。
@@ -27,11 +29,13 @@ type Config struct {
 	TrustProxy bool
 	// Version 由主程序填写，插件可以据此判断兼容性。
 	Version string
+	// Logs 由主程序填写，保留最近的运行日志。
+	Logs *logs.Buffer
 }
 
 // Load 从环境变量读取配置。getenv 便于测试替换。
 func Load(getenv func(string) string) (*Config, error) {
-	c := &Config{Addr: getenv("MOFUBOT_ADDR"), DataDir: getenv("MOFUBOT_DATA_DIR"), Sites: map[string]string{}, TrustProxy: getenv("MOFUBOT_TRUST_PROXY") == "1"}
+	c := &Config{Addr: getenv("MOFUBOT_ADDR"), DataDir: getenv("MOFUBOT_DATA_DIR"), Sites: map[string]string{}, Logs: &logs.Buffer{Limit: 500}, TrustProxy: getenv("MOFUBOT_TRUST_PROXY") == "1"}
 	if c.Addr == "" {
 		c.Addr = ":8787"
 	}

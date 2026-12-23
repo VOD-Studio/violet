@@ -18,6 +18,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/broker"
 	"github.com/VOD-Studio/mofubot/internal/chat"
 	"github.com/VOD-Studio/mofubot/internal/connect"
+	"github.com/VOD-Studio/mofubot/internal/logs"
 	"github.com/VOD-Studio/mofubot/internal/memory"
 	"github.com/VOD-Studio/mofubot/internal/plugin"
 	"github.com/VOD-Studio/mofubot/internal/reminder"
@@ -39,6 +40,10 @@ type Deps struct {
 	Chat        *chat.Service
 	Connections *connect.Service
 	Reminders   *reminder.Service
+	// Logs 是最近的运行日志。
+	Logs *logs.Buffer
+	// DataDir 是需要备份的数据目录。
+	DataDir string
 	// Assets 是构建好的窗口脚本与后台页面。
 	Assets fs.FS
 	// TrustProxy 表示请求来自可信的反向代理，可以采用它写入的客户端地址。

@@ -493,3 +493,11 @@ fieldset {
 	height: 130px;
 	object-fit: contain;
 }
+
+.trace {
+	margin: 12px 0 0;
+	padding-left: 20px;
+}
+.trace li {
+	margin-top: 10px;
+}

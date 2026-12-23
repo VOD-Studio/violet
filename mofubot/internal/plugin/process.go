@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/rpc"
@@ -26,50 +25,6 @@ const (
 var passedEnv = []string{"PATH", "LANG", "LC_ALL", "TZ", "SSL_CERT_FILE", "SSL_CERT_DIR",
 	"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "SystemRoot"}
 
-// logBuffer 保留插件最近的日志。
-type logBuffer struct {
-	mu      sync.Mutex
-	lines   []string
-	partial string
-}
-
-func (l *logBuffer) Write(p []byte) (int, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	parts := strings.Split(l.partial+string(p), "\n")
-	l.partial = parts[len(parts)-1]
-	if len(l.partial) > 4096 {
-		parts, l.partial = append(parts, ""), ""
-	}
-	for _, line := range parts[:len(parts)-1] {
-		l.add(line)
-	}
-	return len(p), nil
-}
-
-func (l *logBuffer) add(line string) {
-	if len(line) > 4096 {
-		line = strings.ToValidUTF8(line[:4096], "") + "…"
-	}
-	l.lines = append(l.lines, time.Now().Format("01-02 15:04:05 ")+line)
-	if extra := len(l.lines) - logLines; extra > 0 {
-		l.lines = l.lines[extra:]
-	}
-}
-
-// Note 记录 MofuBot 自己的说明。
-func (l *logBuffer) Note(format string, args ...any) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.add("[MofuBot] " + fmt.Sprintf(format, args...))
-}
-
-func (l *logBuffer) Lines() []string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return append([]string{}, l.lines...)
-}
-
 // process 是一个正在运行的插件进程。
 type process struct {
 	conn *rpc.Conn
@@ -81,7 +36,7 @@ type process struct {
 }
 
 // launch 启动插件并完成初始化。
-func launch(ctx context.Context, dir string, m *plugin.Manifest, params plugin.InitializeParams, logs *logBuffer, h rpc.Handler) (*process, error) {
+func launch(ctx context.Context, dir string, m *plugin.Manifest, params plugin.InitializeParams, stderr io.Writer, h rpc.Handler) (*process, error) {
 	if err := os.MkdirAll(params.DataDir, 0o700); err != nil {
 		return nil, err
 	}
@@ -98,7 +53,7 @@ func launch(ctx context.Context, dir string, m *plugin.Manifest, params plugin.I
 			cmd.Env = append(cmd.Env, name+"="+v)
 		}
 	}
-	cmd.Stderr = logs
+	cmd.Stderr = stderr
 	// 子进程可能继承标准错误而不退出，不能让 Wait 一直等待。
 	cmd.WaitDelay = time.Second
 	isolate(cmd)

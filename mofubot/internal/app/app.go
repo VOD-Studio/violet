@@ -95,7 +95,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	rooms := &chat.Service{DB: db, Assistant: bot, Broker: calls, Stickers: stickers}
 	return &App{
 		Sites: sites, Broker: calls, Assistant: bot, Plugins: plugins, Memory: memories, Chat: rooms, Connections: connections, Reminders: reminders, db: db,
-		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Plugins: plugins, Memory: memories, Stickers: stickers, Chat: rooms, Connections: connections, Reminders: reminders, Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
+		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Plugins: plugins, Memory: memories, Stickers: stickers, Chat: rooms, Connections: connections, Reminders: reminders, Logs: cfg.Logs, DataDir: cfg.DataDir, Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
 	}, nil
 }
 

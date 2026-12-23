@@ -88,6 +88,7 @@ func (r *run) runTool(ctx context.Context, t *Tool, c llm.ToolCall) (string, boo
 		}
 	}
 	emit()
+	started := time.Now()
 	var content string
 	var err error
 	r.mu.Lock()
@@ -111,6 +112,7 @@ func (r *run) runTool(ctx context.Context, t *Tool, c llm.ToolCall) (string, boo
 		}
 	}
 	emit()
+	r.step(Step{Kind: "tool", Name: c.Name, Status: event.Status, Input: string(c.Arguments), Output: content, MS: time.Since(started).Milliseconds()})
 	if !t.Quiet {
 		r.mu.Lock()
 		r.extra.Actions = append(r.extra.Actions, Action{Title: title, Status: event.Status, Write: write})

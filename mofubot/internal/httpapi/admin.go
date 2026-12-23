@@ -103,6 +103,19 @@ func (s *Server) assistantAdminRoutes() {
 	})
 	s.remove("DELETE /v1/admin/personas/{id}", a.Personas.Delete)
 
+	s.admin("GET /v1/admin/logs", func(w http.ResponseWriter, r *http.Request) {
+		respond(w, r, map[string]any{"lines": s.Logs.Lines()}, nil)
+	})
+	s.admin("GET /v1/admin/backup", s.backup)
+	s.admin("GET /v1/admin/sites/{id}/traces", func(w http.ResponseWriter, r *http.Request) {
+		list, err := a.Traces(r.Context(), r.PathValue("id"))
+		respond(w, r, map[string]any{"traces": list}, err)
+	})
+	s.admin("GET /v1/admin/sites/{id}/traces/{trace}", func(w http.ResponseWriter, r *http.Request) {
+		t, err := a.Trace(r.Context(), r.PathValue("id"), r.PathValue("trace"))
+		respond(w, r, t, err)
+	})
+
 	connections := func() map[string]any {
 		return map[string]any{"settings": s.Connections.Settings(), "status": s.Connections.Status(), "search_kinds": connect.SearchKinds()}
 	}

@@ -28,7 +28,7 @@ export function UsagePage() {
 				<table class="numbers">
 					<thead>
 						<tr>
-							{["日期", "用途", "模型", "次数", "失败", "输入", "缓存命中", "输出", "平均耗时", "费用"].map((h) => (
+							{["日期", "网站", "用途", "模型", "次数", "失败", "输入", "缓存命中", "输出", "平均耗时", "费用"].map((h) => (
 								<th key={h} scope="col">
 									{h}
 								</th>
@@ -37,8 +37,9 @@ export function UsagePage() {
 					</thead>
 					<tbody>
 						{rows.map((r) => (
-							<tr key={r.day + r.task + r.model}>
+							<tr key={r.day + r.site + r.task + r.model}>
 								<td>{r.day}</td>
+								<td>{r.site}</td>
 								<td>{TASKS[r.task] ?? r.task}</td>
 								<td>{r.model}</td>
 								<td>{number.format(r.calls)}</td>

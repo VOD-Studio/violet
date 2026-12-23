@@ -163,8 +163,11 @@ func (a *Assistant) MarkRead(ctx context.Context, siteID, owner, id string) erro
 	return store.MustAffect(a.DB.Write.ExecContext(ctx, `UPDATE conversations SET unread = 0 WHERE id = ? AND site_id = ? AND owner = ?`, id, siteID, owner))
 }
 
-// Cleanup 删除超过保留期限的对话。
+// Cleanup 删除超过保留期限的对话与回答过程。
 func (a *Assistant) Cleanup(ctx context.Context) error {
+	if _, err := a.DB.Write.ExecContext(ctx, `DELETE FROM traces WHERE created_at < ?`, time.Now().AddDate(0, 0, -traceDays).Unix()); err != nil {
+		return err
+	}
 	sites, err := a.Sites.List(ctx)
 	if err != nil {
 		return err

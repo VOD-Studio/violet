@@ -31,6 +31,8 @@ type Settings struct {
 	RetentionDays int `json:"retention_days"`
 	// Memory 决定是否为登录用户保存长期记忆，用户自己还可以单独关闭。
 	Memory bool `json:"memory"`
+	// Trace 记录每次回答的过程供排查，内容包括用户的问题。默认关闭。
+	Trace bool `json:"trace"`
 	// Chat 是在网站聊天室里发言的设置。
 	Chat Chat `json:"chat"`
 }

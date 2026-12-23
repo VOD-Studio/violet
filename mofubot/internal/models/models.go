@@ -338,6 +338,17 @@ func (s *Service) client(ctx context.Context, id string) (llm.Provider, error) {
 type Call struct {
 	Task   string
 	SiteID string
+	// Observe 在每次请求模型后调用，包括失败与重试，可以为空。
+	Observe func(Attempt)
+}
+
+// Attempt 是对某个模型的一次请求。
+type Attempt struct {
+	Model    string
+	Usage    llm.Usage
+	Cost     float64
+	Duration time.Duration
+	Err      error
 }
 
 // Generate 按任务分配调用模型。已经输出内容后失败不会换模型，避免用户看到两段回答。
@@ -446,15 +457,20 @@ func (s *Service) record(call Call, m Model, u llm.Usage, start time.Time, callE
 		message = callErr.Error()
 	}
 	cost := (float64(u.Input)*m.PriceInput + float64(u.Output)*m.PriceOutput) / 1e6
+	if call.Observe != nil {
+		call.Observe(Attempt{Model: m.Name, Usage: u, Cost: cost, Duration: time.Since(start), Err: callErr})
+	}
 	if _, err := s.db.Write.ExecContext(ctx, `INSERT INTO usage_log (created_at, site_id, task, model_id, model_name, input_tokens, output_tokens, cached_tokens, cost, duration_ms, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		start.Unix(), call.SiteID, call.Task, m.ID, m.Name, u.Input, u.Output, u.Cached, cost, time.Since(start).Milliseconds(), message); err != nil {
 		slog.Error("写入模型用量失败", "error", err)
 	}
 }
 
-// UsageRow 是按日期、任务和模型汇总的用量。
+// UsageRow 是按日期、网站、任务和模型汇总的用量。
 type UsageRow struct {
-	Day    string  `json:"day"`
+	Day string `json:"day"`
+	// Site 是网站名称，与网站无关的调用为空。
+	Site   string  `json:"site"`
 	Task   string  `json:"task"`
 	Model  string  `json:"model"`
 	Calls  int     `json:"calls"`
@@ -470,10 +486,10 @@ type UsageRow struct {
 func (s *Service) Usage(ctx context.Context, days int) ([]UsageRow, error) {
 	since := time.Now().AddDate(0, 0, -days).Unix()
 	return store.Query(ctx, s.db.Read, func(rows *sql.Rows) (r UsageRow, err error) {
-		err = rows.Scan(&r.Day, &r.Task, &r.Model, &r.Calls, &r.Errors, &r.Input, &r.Output, &r.Cached, &r.Cost, &r.AvgMS)
+		err = rows.Scan(&r.Day, &r.Site, &r.Task, &r.Model, &r.Calls, &r.Errors, &r.Input, &r.Output, &r.Cached, &r.Cost, &r.AvgMS)
 		return r, err
-	}, `SELECT date(created_at, 'unixepoch') d, task, model_name, count(*), sum(error <> ''), sum(input_tokens), sum(output_tokens), sum(cached_tokens), sum(cost), avg(duration_ms)
-		FROM usage_log WHERE created_at >= ? GROUP BY d, task, model_name ORDER BY d DESC, sum(cost) DESC`, since)
+	}, `SELECT date(u.created_at, 'unixepoch') d, coalesce(s.name, ''), task, model_name, count(*), sum(error <> ''), sum(input_tokens), sum(output_tokens), sum(cached_tokens), sum(cost), avg(duration_ms)
+		FROM usage_log u LEFT JOIN sites s ON s.id = u.site_id WHERE u.created_at >= ? GROUP BY d, u.site_id, task, model_name ORDER BY d DESC, sum(cost) DESC`, since)
 }
 
 // TokensSince 返回站点自某时刻起消耗的 token，用于每日上限。

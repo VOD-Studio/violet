@@ -3,6 +3,7 @@ import { useEffect, useState } from "preact/hooks";
 import { Avatar } from "../shared/Avatar.tsx";
 import { api, token } from "./api.ts";
 import { ConnectionsPage } from "./connections.tsx";
+import { MaintenancePage } from "./maintenance.tsx";
 import { ModelsPage } from "./models.tsx";
 import { PersonasPage } from "./personas.tsx";
 import { PluginsPage } from "./plugins.tsx";
@@ -20,6 +21,7 @@ const PAGES: [string, string, ComponentType][] = [
 	["connections", "连接", ConnectionsPage],
 	["plugins", "插件", PluginsPage],
 	["usage", "用量", UsagePage],
+	["maintenance", "维护", MaintenancePage],
 ];
 
 function Login({ done }: { done: () => void }) {

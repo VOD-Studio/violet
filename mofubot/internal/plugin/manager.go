@@ -22,6 +22,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/assistant"
 	"github.com/VOD-Studio/mofubot/internal/knowledge"
 	"github.com/VOD-Studio/mofubot/internal/llm"
+	"github.com/VOD-Studio/mofubot/internal/logs"
 	"github.com/VOD-Studio/mofubot/internal/models"
 	"github.com/VOD-Studio/mofubot/internal/rpc"
 	"github.com/VOD-Studio/mofubot/internal/secret"
@@ -67,7 +68,7 @@ type View struct {
 type instance struct {
 	manifest *plugin.Manifest
 	settings Settings
-	logs     *logBuffer
+	logs     *logs.Buffer
 
 	state   string
 	err     string
@@ -187,7 +188,7 @@ func (m *Manager) store(ctx context.Context, id string, s Settings) error {
 }
 
 func (m *Manager) add(manifest *plugin.Manifest, s Settings) *instance {
-	i := &instance{manifest: manifest, settings: s, logs: &logBuffer{}, state: StateStopped}
+	i := &instance{manifest: manifest, settings: s, logs: &logs.Buffer{Limit: logLines, Stamp: true}, state: StateStopped}
 	m.mu.Lock()
 	m.items[manifest.ID] = i
 	m.mu.Unlock()

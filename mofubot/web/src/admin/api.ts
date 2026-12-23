@@ -8,6 +8,17 @@ export const token = {
 
 export class Unauthorized extends Error {}
 
+/** 下载后台生成的文件 */
+export async function download(path: string) {
+	const response = await fetch(`../v1/admin/${path}`, { headers: { authorization: `Bearer ${token.get()}` } });
+	if (!response.ok) throw new Error(`下载失败（${response.status}）`);
+	const link = document.createElement("a");
+	link.href = URL.createObjectURL(await response.blob());
+	link.download = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? "mofubot";
+	link.click();
+	setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
 	const file = body instanceof Blob;
 	const type = file ? "application/octet-stream" : "application/json";
@@ -84,6 +95,7 @@ export interface SiteFunction {
 	admin?: boolean;
 }
 export interface Settings {
+	trace: boolean;
 	persona_id: string;
 	timezone: string;
 	widget: { enabled: boolean; color: string; position: string };
@@ -202,6 +214,7 @@ export interface Plugin {
 }
 export interface UsageRow {
 	day: string;
+	site: string;
 	task: string;
 	model: string;
 	calls: number;
@@ -235,4 +248,28 @@ export interface Connections {
 	settings: { web: WebAccess; servers: McpServer[] };
 	status: { id: string; connected: boolean; error: string; tools: string[] }[];
 	search_kinds: { id: string; label: string; help: string; default_base_url: string; needs_key: boolean }[];
+}
+export interface TraceStep {
+	kind: "model" | "tool";
+	name: string;
+	status: string;
+	input?: string;
+	output?: string;
+	ms: number;
+	tokens: { input: number; output: number; cached?: number };
+	cost?: number;
+}
+export interface Trace {
+	id: string;
+	created_at: string;
+	owner: string;
+	question: string;
+	reply: string;
+	error?: string;
+	ms: number;
+	tokens: number;
+	cost: number;
+	system?: string;
+	prompt?: string;
+	steps?: TraceStep[];
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/site"
@@ -66,6 +67,8 @@ func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 		situation = strings.Join(notes, "\n") + "\n" + situation
 	}
 	system := PersonaPrompt(p) + sitePrompt(s.Site.Hello, overview, functions, searchable) + s.Rules
+	started := time.Now()
 	text, err := r.converse(ctx, system, []llm.Message{llm.UserText(situation)}, toolbox)
+	r.saveTrace(ctx, started, text, err)
 	return Spoken{Text: strings.TrimSpace(text), Sticker: r.extra.Sticker}, err
 }

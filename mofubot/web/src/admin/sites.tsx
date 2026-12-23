@@ -1,6 +1,7 @@
 import { useState } from "preact/hooks";
 import { api, type CallEntry, type Persona, type Settings, type Site, type SiteFunction } from "./api.ts";
 import { ChatTab } from "./chat.tsx";
+import { TracesTab } from "./traces.tsx";
 import { Button, Check, Field, NumberInput, Text, toast, useLoad } from "./ui.tsx";
 
 const RISK = { read: "只读", write: "会修改", confirm: "需确认" };
@@ -60,7 +61,14 @@ export function SitesPage() {
 function SiteDetail({ site, back, reload }: { site: Site; back: () => void; reload: () => Promise<void> }) {
 	const [tab, setTab] = useState("settings");
 	const base = `sites/${site.id}`;
-	const tabs = { settings: "设置", chat: "聊天室", functions: "功能", content: "内容检索", calls: "调用记录" };
+	const tabs = {
+		settings: "设置",
+		chat: "聊天室",
+		functions: "功能",
+		content: "内容检索",
+		calls: "调用记录",
+		traces: "回答过程",
+	};
 	return (
 		<>
 			<header>
@@ -79,6 +87,7 @@ function SiteDetail({ site, back, reload }: { site: Site; back: () => void; relo
 			{tab === "functions" && <FunctionsTab base={base} />}
 			{tab === "content" && <ContentTab base={base} />}
 			{tab === "calls" && <CallsTab base={base} />}
+			{tab === "traces" && <TracesTab base={base} />}
 		</>
 	);
 }
