@@ -94,6 +94,46 @@ func (s *Service) SignIdentity(ctx context.Context, user User, sessionID, client
 	return s.signer.sign(user, grant.ID, s.now()), nil
 }
 
+// SessionsEnded 在登录会话结束后撤销由它们签发的身份，不阻塞调用方。
+// MofuBot 暂时不可用时一直重试到这些身份自然过期。
+func (s *Service) SessionsEnded(userID string, sessionIDs []string) {
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), identityTTL)
+		defer cancel()
+		for backoff := time.Second; ; backoff = min(backoff*2, time.Minute) {
+			err := s.revoke(ctx, userID, sessionIDs)
+			if err == nil {
+				return
+			}
+			log.Warn().Err(err).Dur("retry_in", backoff).Msg("撤销 MofuBot 用户身份失败")
+			sleep(ctx, backoff)
+			if ctx.Err() != nil {
+				return
+			}
+		}
+	}()
+}
+
+func (s *Service) revoke(ctx context.Context, userID string, sessionIDs []string) error {
+	grants, err := s.store.UserGrants(ctx, userID)
+	if err != nil {
+		return err
+	}
+	var ids []string
+	for _, grant := range grants {
+		if slices.Contains(sessionIDs, grant.SessionID) {
+			ids = append(ids, grant.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	if err := s.client.RevokeIdentities(ctx, ids); err != nil {
+		return err
+	}
+	return s.store.DeleteGrants(ctx, userID, ids)
+}
+
 // ContentChanged 通知公开内容可能变化，可以频繁调用。
 func (s *Service) ContentChanged() {
 	select {

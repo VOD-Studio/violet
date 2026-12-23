@@ -163,6 +163,7 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 	chat.ChatService.WithTweetReader(tweet.TweetService)
 	if mofuBot.Service != nil {
 		mofuBot.joinRooms(db, cfg, chat, tweet, media, bus)
+		auth.SessionStore.OnEnded(mofuBot.Service.SessionsEnded)
 	}
 
 	// 全站内容写入路径接入权威素材引用同步，与后台全站核对共享同一媒体引用模型。

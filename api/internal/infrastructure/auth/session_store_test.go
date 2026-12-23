@@ -112,3 +112,25 @@ func TestDeleteByUser_RemovesAllSessions(t *testing.T) {
 	assert.ErrorIs(t, err1, domainsession.ErrSessionNotFound)
 	assert.ErrorIs(t, err2, domainsession.ErrSessionNotFound)
 }
+
+// TestOnEnded_ReportsDeletedSessions 验证登出与批量吊销都会通知被删除的 session。
+func TestOnEnded_ReportsDeletedSessions(t *testing.T) {
+	store, _ := newTestStore(t)
+	ctx := context.Background()
+	uid := "00000000-0000-0000-0000-000000000001"
+	var ended []string
+	store.OnEnded(func(userID string, ids []string) {
+		assert.Equal(t, uid, userID)
+		ended = append(ended, ids...)
+	})
+	var ids []string
+	for range 3 {
+		s, _ := domainsession.NewSession(testSnap(uid), time.Now(), 0)
+		require.NoError(t, store.Create(ctx, s, time.Hour))
+		ids = append(ids, string(s.ID()))
+	}
+	require.NoError(t, store.DeleteForUser(ctx, uid, domainsession.ID(ids[0])))
+	assert.Equal(t, ids[:1], ended)
+	require.NoError(t, store.DeleteByUser(ctx, uid))
+	assert.ElementsMatch(t, ids, ended)
+}

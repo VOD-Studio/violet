@@ -40,6 +40,9 @@ type Store interface {
 	SaveGrant(ctx context.Context, grant domain.Grant, ttl time.Duration) error
 	// Grant 不存在时返回 nil。
 	Grant(ctx context.Context, id string) (*domain.Grant, error)
+	// UserGrants 返回该用户尚未过期的全部授权。
+	UserGrants(ctx context.Context, userID string) ([]domain.Grant, error)
+	DeleteGrants(ctx context.Context, userID string, ids []string) error
 	SaveConfirmation(ctx context.Context, c domain.Confirmation, ttl time.Duration) error
 	// Confirmation 不存在时返回 nil。
 	Confirmation(ctx context.Context, id string) (*domain.Confirmation, error)
@@ -53,6 +56,8 @@ type Client interface {
 	// Reconcile 提交全部公开内容的清单，返回需要推送的编号。
 	Reconcile(ctx context.Context, revisions map[string]string) (missing []string, err error)
 	Push(ctx context.Context, docs []Document) error
+	// RevokeIdentities 让已签发的身份在 MofuBot 立即失效。
+	RevokeIdentities(ctx context.Context, grantIDs []string) error
 	// Poll 领取需要执行的调用与要发出的消息。
 	Poll(ctx context.Context) ([]Event, error)
 	// Chat 转交一条站内消息。

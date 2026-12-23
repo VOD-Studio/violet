@@ -33,6 +33,24 @@ func (m *memoryStore) Grant(_ context.Context, id string) (*domain.Grant, error)
 	}
 	return nil, nil
 }
+func (m *memoryStore) UserGrants(_ context.Context, userID string) (grants []domain.Grant, _ error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, g := range m.grants {
+		if g.UserID == userID {
+			grants = append(grants, g)
+		}
+	}
+	return grants, nil
+}
+func (m *memoryStore) DeleteGrants(_ context.Context, _ string, ids []string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, id := range ids {
+		delete(m.grants, id)
+	}
+	return nil
+}
 func (m *memoryStore) SaveConfirmation(_ context.Context, c domain.Confirmation, _ time.Duration) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -77,6 +95,7 @@ type fakeBot struct {
 	have     map[string]string
 	pushed   []Document
 	chat     []Incoming
+	revoked  []string
 }
 
 func (f *fakeBot) Connect(context.Context, Site, []domain.Function) (string, error) {
@@ -93,6 +112,10 @@ func (f *fakeBot) Reconcile(_ context.Context, revisions map[string]string) (mis
 }
 func (f *fakeBot) Push(_ context.Context, docs []Document) error {
 	f.pushed = append(f.pushed, docs...)
+	return nil
+}
+func (f *fakeBot) RevokeIdentities(_ context.Context, ids []string) error {
+	f.revoked = append(f.revoked, ids...)
 	return nil
 }
 func (f *fakeBot) Poll(context.Context) ([]Event, error)     { return nil, nil }
@@ -147,6 +170,28 @@ func TestExecuteUsesTheUsersOwnSession(t *testing.T) {
 	require.Equal(t, "invalid_identity", s.Execute(ctx, call("me", "{}", stolen)).Error.Code)
 	s.now = func() time.Time { return time.Now().Add(identityTTL + time.Second) }
 	require.Equal(t, "invalid_identity", s.Execute(ctx, call("me", "{}", token)).Error.Code)
+}
+
+func TestEndedSessionRevokesItsIdentities(t *testing.T) {
+	s, _, bot := setup(t)
+	ctx := t.Context()
+	sign := func(user, session string) (string, string) {
+		token, err := s.SignIdentity(ctx, User{ID: user}, session, "", "")
+		require.NoError(t, err)
+		claims, err := s.signer.verify(token, time.Now())
+		require.NoError(t, err)
+		return token, claims.ID
+	}
+	phone, phoneID := sign("u1", "phone")
+	laptop, _ := sign("u1", "laptop")
+	sign("u2", "other")
+
+	require.NoError(t, s.revoke(ctx, "u1", []string{"phone"}))
+	require.Equal(t, []string{phoneID}, bot.revoked, "只撤销结束的会话")
+	require.Equal(t, "invalid_identity", s.Execute(ctx, call("me", "{}", phone)).Error.Code)
+	require.Equal(t, "ok", s.Execute(ctx, call("me", "{}", laptop)).Status)
+	require.NoError(t, s.revoke(ctx, "u1", []string{"phone"}))
+	require.Len(t, bot.revoked, 1)
 }
 
 func TestExecuteRejectsUnexpectedArguments(t *testing.T) {

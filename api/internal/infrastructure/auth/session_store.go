@@ -49,6 +49,19 @@ type sessionPayload struct {
 type RedisSessionStore struct {
 	// rdb Redis 客户端，存 session:<id> 与 user:<uid>:sessions 两类 key
 	rdb *redis.Client
+	// onEnded 会话删除后的通知，未设置时为 nil
+	onEnded func(userID string, sessionIDs []string)
+}
+
+// OnEnded 登记会话结束后的通知，退出登录、改密与停用账号都会触发。只能在启动阶段调用，notify 不得阻塞。
+func (s *RedisSessionStore) OnEnded(notify func(userID string, sessionIDs []string)) {
+	s.onEnded = notify
+}
+
+func (s *RedisSessionStore) ended(userID string, sessionIDs ...string) {
+	if s.onEnded != nil {
+		s.onEnded(userID, sessionIDs)
+	}
 }
 
 // NewRedisSessionStore 构造 Redis session store。
@@ -117,6 +130,7 @@ func (s *RedisSessionStore) DeleteForUser(ctx context.Context, userID string, id
 	if _, err := pipe.Exec(ctx); err != nil {
 		return fmt.Errorf("delete session for user: %w", err)
 	}
+	s.ended(userID, string(id))
 	return nil
 }
 
@@ -139,6 +153,7 @@ func (s *RedisSessionStore) DeleteByUser(ctx context.Context, userID string) err
 	if _, err := pipe.Exec(ctx); err != nil {
 		return fmt.Errorf("delete user sessions: %w", err)
 	}
+	s.ended(userID, ids...)
 	return nil
 }
 

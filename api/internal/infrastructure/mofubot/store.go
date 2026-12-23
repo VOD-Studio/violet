@@ -14,6 +14,7 @@ import (
 
 const (
 	grantPrefix        = "mofubot:grant:"
+	userGrantsPrefix   = "mofubot:grants:"
 	confirmationPrefix = "mofubot:confirmation:"
 )
 
@@ -25,7 +26,45 @@ func NewStore(rdb *redis.Client) *Store { return &Store{rdb} }
 var _ app.Store = (*Store)(nil)
 
 func (s *Store) SaveGrant(ctx context.Context, grant domain.Grant, ttl time.Duration) error {
-	return s.save(ctx, grantPrefix+grant.ID, grant, ttl)
+	raw, err := json.Marshal(grant)
+	if err != nil {
+		return err
+	}
+	// 索引随最后一次授权续期，其中已过期的编号在读取时跳过。
+	pipe := s.rdb.TxPipeline()
+	pipe.Set(ctx, grantPrefix+grant.ID, raw, ttl)
+	pipe.SAdd(ctx, userGrantsPrefix+grant.UserID, grant.ID)
+	pipe.Expire(ctx, userGrantsPrefix+grant.UserID, ttl)
+	_, err = pipe.Exec(ctx)
+	return err
+}
+
+func (s *Store) UserGrants(ctx context.Context, userID string) ([]domain.Grant, error) {
+	ids, err := s.rdb.SMembers(ctx, userGrantsPrefix+userID).Result()
+	if err != nil {
+		return nil, err
+	}
+	grants := make([]domain.Grant, 0, len(ids))
+	for _, id := range ids {
+		grant, err := s.Grant(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if grant != nil {
+			grants = append(grants, *grant)
+		}
+	}
+	return grants, nil
+}
+
+func (s *Store) DeleteGrants(ctx context.Context, userID string, ids []string) error {
+	pipe := s.rdb.TxPipeline()
+	for _, id := range ids {
+		pipe.Del(ctx, grantPrefix+id)
+		pipe.SRem(ctx, userGrantsPrefix+userID, id)
+	}
+	_, err := pipe.Exec(ctx)
+	return err
 }
 
 func (s *Store) Grant(ctx context.Context, id string) (*domain.Grant, error) {
