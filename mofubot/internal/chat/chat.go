@@ -101,6 +101,8 @@ type live struct {
 	voices []voiced
 	// calls 记录还没有回应的点名消息。
 	calls []string
+	// looks 是最近几次考虑的结果，旧的在前。
+	looks []Look
 }
 
 // pictured 是一条消息里的图片，described 表示已经写成文字描述。
@@ -473,12 +475,11 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 			s.moods[current.ID] = mood{clip(d.Mood, 20), now}
 			s.mu.Unlock()
 		}
-		switch {
-		case d.Action == "wait":
-			// 看看对方接下来说什么，有新消息时会再次考虑。
-			return false, false, nil
-		case d.Action != "reply" || d.Message < 1 || d.Message > len(messages) || messages[d.Message-1].Sender.Self:
-			return false, true, nil
+		speak := d.speaks(messages)
+		l.look(Look{At: now, Spoke: speak, Why: clip(d.Why, 40)})
+		if !speak {
+			// 选择等一等时，看看对方接下来说什么，有新消息时会再次考虑。
+			return false, d.Action != "wait", nil
 		}
 		target = d.Message
 	}

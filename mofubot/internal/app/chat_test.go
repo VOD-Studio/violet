@@ -2,7 +2,10 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -441,5 +444,79 @@ func TestChatNeverLearnsFromDirectMessages(t *testing.T) {
 	room, err := r.app.Chat.SaveRoom(t.Context(), r.siteID, chat.Room{ID: "d1", Learn: true})
 	if err != nil || room.Learn {
 		t.Fatalf("私聊不能开启学习：%+v %v", room, err)
+	}
+}
+
+func TestAdministratorsSeeWhyItSpokeOrStayedSilent(t *testing.T) {
+	r := newChatRoom(t)
+	r.model.reply("没有人点名叫你", `{"action":"silent","why":"他们在聊私事"}`)
+	r.listen()
+	r.say("小明", "晚上吃什么", nil)
+	r.quiet()
+	observe := func(room string) chat.Observation {
+		t.Helper()
+		var out chat.Observation
+		if code := r.admin("GET", "sites/"+r.siteID+"/observation?room="+room, nil, &out); code != http.StatusOK {
+			t.Fatal(code)
+		}
+		return out
+	}
+	got := observe("r1")
+	if len(got.Messages) != 2 || got.Messages[1].Text != "晚上吃什么" || got.Messages[1].Name != "小明" {
+		t.Fatalf("应按顺序看到最近的对话：%+v", got.Messages)
+	}
+	if len(got.Looks) == 0 || got.Looks[0].Spoke || got.Looks[0].Why != "他们在聊私事" {
+		t.Fatalf("应看到不说话的理由：%+v", got.Looks)
+	}
+	rooms, err := r.app.Chat.Rooms(t.Context(), r.siteID)
+	if err != nil || rooms[0].Last != "晚上吃什么" {
+		t.Fatalf("应看到最近一条消息：%+v %v", rooms, err)
+	}
+
+	r.room = protocol.ChatRoom{ID: "d1", Name: "私聊", Direct: true}
+	r.model.script(reply{text: "在呢"})
+	r.say("小红", "悄悄话", nil)
+	r.next()
+	if got := observe("d1"); !got.Private || len(got.Messages) != 0 || len(got.Looks) != 0 {
+		t.Fatalf("私聊的内容不给管理员看：%+v", got)
+	}
+	rooms, err = r.app.Chat.Rooms(t.Context(), r.siteID)
+	for _, v := range rooms {
+		if err != nil || (v.Direct && v.Last != "") {
+			t.Fatalf("私聊的内容不给管理员看：%+v %v", v, err)
+		}
+	}
+}
+
+func TestRehearsingInARoomLeavesNoTrace(t *testing.T) {
+	r := newChatRoom(t)
+	r.model.reply("没有人点名叫你", `{"action":"silent"}`)
+	r.listen()
+	r.say("小明", "我家猫会开门", nil)
+	r.quiet()
+	try := func(text string) (out chat.Rehearsal) {
+		t.Helper()
+		body, _ := json.Marshal(map[string]any{"site": r.siteID, "room": "r1", "messages": []chat.Line{{Text: text}}})
+		if code := r.admin("POST", "rehearsals", body, &out); code != http.StatusOK {
+			t.Fatal(code)
+		}
+		return out
+	}
+	r.model.reply("没有人点名叫你", `{"action":"silent","why":"没什么可接的"}`)
+	if out := try("哦"); !out.Silent || out.Why != "没什么可接的" || len(out.Texts) != 0 {
+		t.Fatalf("不接话时应说明理由：%+v", out)
+	}
+	r.model.reply("没有人点名叫你", `{"action":"reply","message":3,"why":"想看猫"}`)
+	r.model.script(reply{text: "求视频"})
+	if out := try("猫呢"); out.Silent || !slices.Equal(out.Texts, []string{"求视频"}) || out.Why != "想看猫" {
+		t.Fatalf("应当接话：%+v", out)
+	}
+	if seen := r.model.lastMessages(); !strings.Contains(seen, "我家猫会开门") {
+		t.Fatalf("应参考群里最近的对话：%s", seen)
+	}
+	r.quiet()
+	got, err := r.app.Chat.Observe(t.Context(), r.siteID, "r1")
+	if err != nil || len(got.Messages) != 2 {
+		t.Fatalf("试说的话不应留在群里：%+v %v", got, err)
 	}
 }
