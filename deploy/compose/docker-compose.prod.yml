@@ -145,6 +145,8 @@ services:
       MOFUBOT_ADMIN_TOKEN: ${VIOLET_MOFUBOT_ADMIN_TOKEN:-}
       MOFUBOT_SECRET_KEY: ${VIOLET_MOFUBOT_SECRET_KEY:-}
       MOFUBOT_TRUST_PROXY: "1"
+      # 大肥鱼原版表情，作者允许署名后非商业使用
+      MOFUBOT_STICKER_KIT: https://kiriyuki.com/meme/kit/nekowhale.json
       # 模型服务可能在境外，与 API 使用同一个分流代理
       HTTPS_PROXY: http://host.containers.internal:20172
       HTTP_PROXY: http://host.containers.internal:20172
