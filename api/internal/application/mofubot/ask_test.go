@@ -1,0 +1,90 @@
+package mofubot
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	appchat "violet-api/internal/application/chat"
+	domainchat "violet-api/internal/domain/chat"
+	domain "violet-api/internal/domain/mofubot"
+	"violet-api/internal/domain/shared"
+)
+
+func TestAskConfirmsWithTheSender(t *testing.T) {
+	s, site, bot := setup(t)
+	site.responses["GET /settings"] = Response{Status: 200, Body: []byte(`{"data":{"site_name":"小站","site_url":"https://site.example/"}}`)}
+	rooms, chat, _, _ := roomSetup(t)
+	s.WithRooms(rooms)
+	s.functions["ban"] = domain.Function{Name: "ban", Title: "封禁", Access: domain.AccessConfirm, Admin: true, Method: "POST", Path: "/ban"}
+	ctx := t.Context()
+	room, alice := shared.NewID(), chat.users[0]
+	say := func(sender shared.ID, at time.Time) *Asker {
+		id := shared.NewID()
+		chat.said = domainchat.ReconstructMessage(id, room, sender, domainchat.MessageText, "删掉第 7 篇", nil, nil, nil, "k", nil, nil, nil, nil, nil, at, at)
+		return &Asker{RoomID: room.String(), MessageID: id.String()}
+	}
+	ask := func(function, args string, asker *Asker) Result {
+		c := call(function, args, "")
+		c.Asker = asker
+		return s.Execute(ctx, c)
+	}
+
+	r := ask("delete_post", `{"id":"7"}`, say(alice.GetID(), time.Now()))
+	require.Equal(t, "confirmation_required", r.Status)
+	for _, req := range site.requests {
+		require.Equal(t, "/settings", req.Path, "本人同意之前不读取也不执行")
+	}
+	require.Len(t, chat.sent, 1)
+	assert.Equal(t, chat.said.ID(), chat.sent[0].ReplyToID)
+	assert.Equal(t, "需要你确认：删除文章\nhttps://site.example/chat/confirm/"+r.Confirmation.ID, chat.sent[0].Content)
+
+	userID := alice.GetID().String()
+	_, err := s.Pending(ctx, r.Confirmation.ID, "someone", "s", "", "")
+	require.True(t, shared.IsDomainError(err, shared.CodeForbidden))
+	pending, err := s.Pending(ctx, r.Confirmation.ID, userID, "alice-session", "", "")
+	require.NoError(t, err)
+	assert.Equal(t, []Detail{{"对象", "文章：旧文"}, {"编号", "7"}}, pending.Details)
+	assert.True(t, pending.Danger)
+
+	result, ok, err := s.Decide(ctx, r.Confirmation.ID, true, userID, "alice-session", "", "")
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, "ok", result.Status)
+	assert.Equal(t, "alice-session", site.requests[len(site.requests)-1].SessionID)
+	assert.Empty(t, bot.finished, "聊天室里的结果不回传")
+	_, err = s.Pending(ctx, r.Confirmation.ID, userID, "alice-session", "", "")
+	require.True(t, shared.IsDomainError(err, shared.CodeNotFound))
+
+	fresh := func() *Asker { return say(alice.GetID(), time.Now()) }
+	for name, refused := range map[string]Result{
+		"读取私人数据":  ask("me", `{}`, fresh()),
+		"公开查询":    ask("get_post", `{"id":"7"}`, fresh()),
+		"管理功能":    ask("ban", `{}`, fresh()),
+		"参数不完整":   ask("delete_post", `{}`, fresh()),
+		"机器人自己的话": ask("delete_post", `{"id":"7"}`, say(chat.bot.UserID(), time.Now())),
+		"不存在的用户":  ask("delete_post", `{"id":"7"}`, say(shared.NewID(), time.Now())),
+		"很久以前的话":  ask("delete_post", `{"id":"7"}`, say(alice.GetID(), time.Now().Add(-time.Hour))),
+		"编造的消息":   ask("delete_post", `{"id":"7"}`, &Asker{RoomID: room.String(), MessageID: shared.NewID().String()}),
+		"评论区":     ask("delete_post", `{"id":"7"}`, &Asker{RoomID: "tweet:1", MessageID: shared.NewID().String()}),
+	} {
+		assert.Equal(t, "error", refused.Status, name)
+	}
+	chat.member = false
+	assert.Equal(t, "forbidden", ask("delete_post", `{"id":"7"}`, fresh()).Error.Code)
+	assert.Len(t, chat.sent, 1, "被拒绝时不发出确认卡片")
+}
+
+func TestConfirmationLinkIsNotForwarded(t *testing.T) {
+	rooms, site, bot, flush := roomSetup(t)
+	rooms.MessageSaved(channel(t), appchat.MessageDTO{
+		ID: "m", Sender: appchat.UserDTO{ID: site.bot.UserID().String(), IsBot: true}, Type: "text",
+		Content: "需要你确认：删除文章\nhttps://site.example/chat/confirm/abc", CreatedAt: time.Now().Format(time.RFC3339Nano),
+	}, nil, false)
+	flush()
+	require.Len(t, bot.chat, 1)
+	assert.Equal(t, "（已发出确认卡片：删除文章）", strings.TrimSpace(bot.chat[0].Message.Text))
+}

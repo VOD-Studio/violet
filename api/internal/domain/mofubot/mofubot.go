@@ -40,6 +40,9 @@ func (a Access) Valid() bool {
 // NeedsConfirmation 是否必须先取得用户本人确认。
 func (a Access) NeedsConfirmation() bool { return a == AccessConfirm || a == AccessDanger }
 
+// Delegable 是否可以在聊天室里让 MofuBot 代办。查询结果会被其他成员看到，因此只有修改可以。
+func (a Access) Delegable() bool { return a == AccessWrite || a.NeedsConfirmation() }
+
 // Function 本站开放给 MofuBot 的一项功能。
 type Function struct {
 	// Name 登记到 MofuBot 的稳定名称。
@@ -90,7 +93,7 @@ type Grant struct {
 type Confirmation struct {
 	// ID 确认编号，只能使用一次。
 	ID string `json:"id"`
-	// CallID MofuBot 侧的调用编号，用于回传结果。
+	// CallID MofuBot 侧的调用编号，用于回传结果。在聊天室里发起的确认为空，不需要回传。
 	CallID string `json:"call_id"`
 	// UserID 唯一有权确认的用户。
 	UserID string `json:"user_id"`

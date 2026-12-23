@@ -164,9 +164,17 @@ type Call struct {
 	Identity  string          `json:"identity"`
 	// Own 为真时以 MofuBot 自己的账号执行，不附带用户身份。
 	Own bool `json:"own"`
+	// Asker 不为空时，有人在聊天室里让 MofuBot 代办这件事，不附带用户身份。
+	Asker *Asker `json:"asker"`
 	// Images 随发布一起使用的图片，data URL。
 	Images    []string  `json:"images"`
 	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// Asker 指向聊天室里提出要求的那条消息。
+type Asker struct {
+	RoomID    string `json:"room_id"`
+	MessageID string `json:"message_id"`
 }
 
 // Result 一次调用的结果，字段与接入协议一致。

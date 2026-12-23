@@ -28,6 +28,7 @@ type roomSite struct {
 	users   []*domainuser.User
 	bot     *domainchat.Bot
 	member  bool
+	said    *domainchat.Message
 	tweets  map[string]apptweet.TweetDTO
 	replies map[string]apptweet.CommentDTO
 
@@ -104,6 +105,13 @@ func (s *roomSite) FindMember(_ context.Context, conversation, user shared.ID) (
 		return nil, domainchat.ErrMemberNotFound
 	}
 	return domainchat.NewMember(conversation, user, domainchat.MemberMember, time.Now())
+}
+
+func (s *roomSite) FindMessage(_ context.Context, _, id shared.ID) (*domainchat.Message, error) {
+	if s.said == nil || !s.said.ID().Equal(id) {
+		return nil, domainchat.ErrMessageNotFound
+	}
+	return s.said, nil
 }
 
 func (s *roomSite) SendBotMessage(_ context.Context, in appchat.SendMessageInput) (appchat.MessageDTO, error) {
