@@ -114,6 +114,43 @@ func (s *Service) RehearseIn(ctx context.Context, current *site.Site, roomID str
 	return out, nil
 }
 
+// NamedLine 是一段假设的群聊里的一句话。
+type NamedLine struct {
+	Name string `json:"name"`
+	Text string `json:"text"`
+	// Self 表示是 MofuBot 说的。
+	Self bool `json:"self"`
+}
+
+// Judgement 是看完一段群聊后的判断。
+type Judgement struct {
+	Speak bool   `json:"speak"`
+	Why   string `json:"why"`
+}
+
+// Judge 判断看完一段群聊之后会不会接话，用网站现在的人设、提示词和模型。它不保存任何内容。
+func (s *Service) Judge(ctx context.Context, current *site.Site, lines []NamedLine) (*Judgement, error) {
+	if len(lines) == 0 || len(lines) > maxRehearsal {
+		return nil, fmt.Errorf("%w: 需要 1-%d 句话", ErrInvalid, maxRehearsal)
+	}
+	config, p, err := s.profile(ctx, current.ID, "")
+	if err != nil {
+		return nil, err
+	}
+	messages := make([]Message, len(lines))
+	for i, v := range lines {
+		if strings.TrimSpace(v.Name) == "" || strings.TrimSpace(v.Text) == "" || utf8.RuneCountInString(v.Text) > 2000 {
+			return nil, fmt.Errorf("%w: 每句话需要名字和 1-2000 字的内容", ErrInvalid)
+		}
+		messages[i] = Message{ID: fmt.Sprintf("judge-%d", i+1), Text: v.Text, SentAt: time.Now(), Sender: protocol.ChatSender{ID: v.Name, Name: v.Name, Self: v.Self}}
+	}
+	d, err := s.consider(ctx, current, Room{Name: "闲聊"}, p, config, newTranscript(messages, config.Location()), occasion{})
+	if err != nil {
+		return nil, err
+	}
+	return &Judgement{Speak: d.speaks(messages), Why: clip(d.Why, 40)}, nil
+}
+
 func validateLines(lines []Line) error {
 	if len(lines) == 0 || len(lines) > maxRehearsal || lines[len(lines)-1].Self {
 		return fmt.Errorf("%w: 需要 1-%d 句话，最后一句由你来说", ErrInvalid, maxRehearsal)
