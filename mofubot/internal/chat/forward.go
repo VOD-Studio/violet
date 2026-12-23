@@ -24,7 +24,7 @@ func withForward(m protocol.ChatMessage) protocol.ChatMessage {
 	}
 	var b strings.Builder
 	writeForward(&b, m.Forward, "", 1, &m.Images)
-	text := clip(strings.TrimSuffix(b.String(), "\n"), maxText-utf8.RuneCountInString(m.Text)-2)
+	text := clip(strings.TrimSuffix(b.String(), "\n"), max(0, maxText-utf8.RuneCountInString(m.Text)-2))
 	if m.Text != "" {
 		text += "\n" + m.Text
 	}

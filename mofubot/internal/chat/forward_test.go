@@ -24,4 +24,8 @@ func TestWithForward(t *testing.T) {
 	if n := len([]rune(long.Text)); n > maxText || !strings.HasSuffix(long.Text, "…\n尾") {
 		t.Errorf("应截短转发的内容并保留自己的话：%d", n)
 	}
+	own := strings.Repeat("话", maxText)
+	if full := withForward(protocol.ChatMessage{Text: own, Forward: long.Forward}); !strings.HasSuffix(full.Text, own) {
+		t.Error("自己的话写满时也应保留")
+	}
 }
