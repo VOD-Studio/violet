@@ -60,15 +60,18 @@ func NewChatContainer(db *gorm.DB, cfg *config.Config, customEmojiSvc *appcustom
 	})
 	botService := appchat.NewBotService(botRepo, userRepo, fileRepo, bus, nil).WithMediaRefs(mediaRefs)
 
-	chatHandler := chathttp.NewHandler(svc).WithAppearanceService(appappearance.NewService(appearanceStore, appearanceStore))
+	chatHandler := chathttp.NewHandler(svc).WithUploadDir(cfg.UploadDir).WithAppearanceService(appappearance.NewService(appearanceStore, appearanceStore))
 	var federationAdapter http.Handler
 	if cfg.Kizuna.Enabled() {
 		repo.WithFederationEmojiFiles(cfg.UploadDir, cfg.UploadPathPrefix)
+		fileLinks := appchat.NewFileLinks(cfg.Kizuna.Domain, cfg.Kizuna.Secret)
+		repo.WithFederationFileLinks(fileLinks.URL)
 		botService.WithFederationDomain(cfg.Kizuna.Domain)
 		federation := gormrepo.NewChatFederationRepository(db, cfg.Kizuna.Domain)
 		federation.WithUploadConfig(cfg.UploadDir, cfg.UploadPathPrefix)
 		federationAdapter = chathttp.FederationAdapter(federation, cfg.Kizuna.Secret, cfg.UploadDir, svc.PublishFederatedEvents, svc.PublishFederatedEphemeral)
 		chatHandler.WithFederation(federation, cfg.Kizuna.LocalURL, cfg.Kizuna.Secret, cfg.Kizuna.Domain)
+		chatHandler.WithFileLinks(fileLinks)
 		svc.WithFederationRoom(federation.Room)
 		svc.WithFederationRoomsBatch(federation.RoomsByIDs)
 		svc.WithFederationMedia(federation.RemoteMedia)

@@ -296,6 +296,8 @@ type MediaDTO struct {
 	Height *int `json:"height,omitempty"`
 	// Alt 远端为图片提供的替代文字。
 	Alt string `json:"alt,omitempty"`
+	// Name 文件消息的文件名，其他媒体为空。
+	Name string `json:"name,omitempty"`
 	// EmojiSize 保留跨站表情的行内尺寸。
 	EmojiSize string `json:"emoji_size,omitempty"`
 }
@@ -1044,6 +1046,15 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 			files = []*domainupload.File{file}
 			message, err = domainchat.NewVoiceMessage(in.ConversationID, in.UserID, in.MediaIDs[0], in.Content, in.IdempotencyKey, now, replyToID)
 		}
+	case domainchat.MessageFile:
+		if len(in.MediaIDs) != 1 {
+			return MessageDTO{}, domainshared.BadRequest("文件消息需携带单个文件")
+		}
+		var file *domainupload.File
+		if file, err = s.chatFile(ctx, in.MediaIDs[0], in.UserID); err == nil {
+			files = []*domainupload.File{file}
+			message, err = domainchat.NewFileMessage(in.ConversationID, in.UserID, in.MediaIDs[0], in.Content, in.IdempotencyKey, now, replyToID)
+		}
 	case domainchat.MessageTweetShare:
 		if _, err = s.tweets.FindByID(ctx, in.SharedTweetID); err == nil {
 			message, err = domainchat.NewTweetShareMessage(in.ConversationID, in.UserID, in.SharedTweetID, in.Content, in.IdempotencyKey, now, replyToID)
@@ -1109,6 +1120,8 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 		preview = "发送了一段视频"
 	case domainchat.MessageVoice:
 		preview = "发送了一条语音"
+	case domainchat.MessageFile:
+		preview = truncatePreview("发送了文件："+files[0].OriginalName(), 120)
 	case domainchat.MessageTweetShare:
 		preview = "分享了一条推文"
 	case domainchat.MessageMusicShare:
@@ -1827,7 +1840,7 @@ func (s *Service) messageDTOWithReactions(ctx context.Context, message *domainch
 		dto.MusicShare = &MusicShareDTO{TrackID: song.TrackID, Title: song.Title, Artists: song.Artists, DurationMS: song.DurationMS, CoverURL: song.CoverURL}
 	}
 	for _, mediaID := range message.MediaIDs() {
-		media, err := s.mediaDTO(ctx, mediaID)
+		media, err := s.mediaDTO(ctx, message, mediaID)
 		if err != nil {
 			return MessageDTO{}, err
 		}
@@ -1994,7 +2007,7 @@ func (s *Service) messageReferenceDTO(ctx context.Context, message *domainchat.M
 		dto.Content = truncatePreview(humanizeMentionTokens(stripChatEmojiTokens(stripChatImageTokens(message.Content()))), 120)
 	}
 	if ids := message.MediaIDs(); len(ids) > 0 {
-		dto.Media, err = s.mediaDTO(ctx, ids[0])
+		dto.Media, err = s.mediaDTO(ctx, message, ids[0])
 		if err != nil {
 			return nil, err
 		}
@@ -2010,12 +2023,25 @@ func (s *Service) messageReferenceDTO(ctx context.Context, message *domainchat.M
 	return dto, nil
 }
 
-func (s *Service) mediaDTO(ctx context.Context, mediaID domainshared.ID) (*MediaDTO, error) {
+func (s *Service) mediaDTO(ctx context.Context, message *domainchat.Message, mediaID domainshared.ID) (*MediaDTO, error) {
 	file, err := s.files.FindByID(ctx, mediaID)
 	if err != nil {
 		return nil, err
 	}
-	return &MediaDTO{ID: file.ID().String(), URL: file.URL(), Thumbnail: file.Thumbnail(), MIMEType: file.MimeType(), Size: file.Size(), Width: file.Width(), Height: file.Height()}, nil
+	return localMediaDTO(message, file), nil
+}
+
+// localMediaDTO 组装本站附件；文件消息给出按会话成员身份鉴权的下载地址，不暴露存储路径。
+func localMediaDTO(message *domainchat.Message, file *domainupload.File) *MediaDTO {
+	dto := &MediaDTO{
+		ID: file.ID().String(), URL: file.URL(), Thumbnail: file.Thumbnail(),
+		MIMEType: file.MimeType(), Size: file.Size(), Width: file.Width(), Height: file.Height(),
+	}
+	if file.Purpose() == domainupload.PurposeChatFile {
+		dto.Name = domainupload.CleanFileName(file.OriginalName())
+		dto.URL = "/api/v1/chat/conversations/" + message.ConversationID().String() + "/messages/" + message.ID().String() + "/files/" + dto.ID
+	}
+	return dto
 }
 
 func (s *Service) sharedTweetDTO(ctx context.Context, tweetID domainshared.ID, views ...map[string]apptweet.TweetDTO) (*SharedTweetDTO, error) {
@@ -2171,6 +2197,9 @@ func isAllowedChatVideoMIME(mimeType string) bool {
 
 func federatedMediaMessageType(media []MediaDTO) domainchat.MessageType {
 	for _, item := range media {
+		if item.Name != "" {
+			return domainchat.MessageFile
+		}
 		if FederationVideoMIME(item.MIMEType) {
 			return domainchat.MessageVideo
 		}

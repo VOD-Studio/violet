@@ -23,6 +23,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { useChatMembers, useSendChatMessage } from "../api/queries";
+import { chatFileError } from "../lib/chat-file";
 import type {
 	ChatMessage,
 	ChatUser,
@@ -76,6 +77,8 @@ export interface UseMessageComposerReturn {
 	onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
 	sendMessage: () => void;
 	sendVideo: (file: File) => void;
+	/** 以文件消息原样发送，不转码也不内嵌显示。 */
+	sendDocument: (file: File) => void;
 	voice: UseVoiceRecorderReturn;
 	sendMusicShare: (song: MusicSong, caption?: string) => void;
 	sendInstantEmoji: (emoji: Emoji) => void;
@@ -115,6 +118,7 @@ export function useMessageComposer({
 	const mentionCandidates = useMentionCandidates(conversationID, currentUserID, conversationKind);
 	const send = useSendChatMessage();
 	const { uploadFile } = useChunkedUpload({ purpose: "chat" });
+	const { uploadFile: uploadDocument } = useChunkedUpload({ purpose: "chat-file" });
 	const { data: customEmojis } = useMyCustomEmojis(true);
 	const draftImageOrder = extractImageIds(content);
 	const draftImageIDSet = new Set(draftImageOrder);
@@ -248,7 +252,7 @@ export function useMessageComposer({
 		onMessageSent?.();
 		richInputRef.current?.focus();
 	};
-	const sendFile = (type: "video" | "voice", file: File, caption = "") => {
+	const sendFile = (type: "video" | "voice" | "file", file: File, caption = "") => {
 		const senderDraft: ChatUser = currentUser ?? {
 			id: currentUserID,
 			username: "",
@@ -267,7 +271,8 @@ export function useMessageComposer({
 					}
 				: undefined;
 		const task = createImageUploadTask(file, async (source, report) => {
-			const uploaded = await uploadFile(source, {
+			const upload = type === "file" ? uploadDocument : uploadFile;
+			const uploaded = await upload(source, {
 				onProgress: (progress) => report(progress.percent),
 			});
 			return {
@@ -309,11 +314,23 @@ export function useMessageComposer({
 			toast.error("视频文件大小不能超过 50MB");
 			return;
 		}
+		sendWithCaption("video", file);
+	};
+	const sendDocument = (file: File) => {
+		const problem = chatFileError(file);
+		if (problem) {
+			toast.error(problem);
+			return;
+		}
+		sendWithCaption("file", file);
+	};
+	/** 草稿里只有文字时作为说明一起发出。 */
+	const sendWithCaption = (type: "video" | "file", file: File) => {
 		const caption =
 			images.length === 0
 				? stripImagePlaceholders(content).replaceAll("\u00a0", " ").trim()
 				: "";
-		sendFile("video", file, caption);
+		sendFile(type, file, caption);
 		if (caption) {
 			setContent("");
 			setResetNonce((nonce) => nonce + 1);
@@ -445,6 +462,7 @@ export function useMessageComposer({
 		onKeyDown,
 		sendMessage,
 		sendVideo,
+		sendDocument,
 		voice,
 		sendMusicShare,
 		sendInstantEmoji,

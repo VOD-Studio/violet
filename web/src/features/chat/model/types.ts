@@ -8,6 +8,7 @@ export type MessageType =
 	| "image"
 	| "video"
 	| "voice"
+	| "file"
 	| "system"
 	| "tweet_share"
 	| "music_share";
@@ -68,6 +69,8 @@ export interface ChatMedia {
 	width?: number;
 	height?: number;
 	alt?: string;
+	/** 仅文件消息返回。 */
+	name?: string;
 	emoji_size?: "emoji" | "sticker";
 }
 

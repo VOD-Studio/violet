@@ -662,6 +662,96 @@ func TestChatFederationBotImageOutbound(t *testing.T) {
 	require.Equal(t, "audio/mpeg", media.Items[0].MimeType)
 }
 
+// 文件消息从一个站点到另一个站点：线上格式、旧版本站点看到的文字、下载范围与删除。
+func TestChatFederationFileMessage(t *testing.T) {
+	a, b := setupIntegrationDB(t), setupIntegrationDB(t)
+	ctx := t.Context()
+	owner := preseedAuthor(t, a)
+	const roomAddress = "01J9Z8FILE@site-a.example"
+	rooms, federation, peer := NewChatRepository(a), NewChatFederationRepository(a, "site-a.example"), NewChatFederationRepository(b, "site-b.example")
+	room, err := chat.NewConversation(chat.ConversationRoom, owner, "发文件", time.Now())
+	require.NoError(t, err)
+	member, err := chat.NewMember(room.ID(), owner, chat.MemberOwner, time.Now())
+	require.NoError(t, err)
+	require.NoError(t, rooms.SaveConversation(ctx, room, []*chat.Member{member}))
+	_, err = federation.Enable(ctx, room.ID().UUID(), v1.EnableFederationRequest{
+		ActorLocalUserID: owner.String(), FederationRoomID: roomAddress, OwnerDomain: "site-a.example", Role: v1.FederationRoleOwner,
+	})
+	require.NoError(t, err)
+	mirrored, err := peer.UpsertMirror(ctx, v1.UpsertMirrorRoomRequest{FederationRoomID: roomAddress, OwnerDomain: "site-a.example", Name: "发文件", Kind: v1.RoomKindGroup})
+	require.NoError(t, err)
+	mirror := uuid.MustParse(mirrored.LocalRoomID)
+	rooms.WithFederationFileLinks(func(_, message, _ uuid.UUID) string { return "https://site-a.example/f/" + message.String() })
+	before, err := federation.Outbox(ctx, "", 50, 0)
+	require.NoError(t, err)
+
+	files := NewFileRepository(a)
+	file, err := upload.NewFile(shared.NewID(), owner, upload.PurposeChatFile, "原图.png", "/srv/uploads/chat-file/a.png", "/uploads/chat-file/a.png", 2048, "image/png", "hash-file")
+	require.NoError(t, err)
+	require.NoError(t, files.Save(ctx, file))
+	_, err = files.FindByHash(ctx, "hash-file", owner)
+	require.ErrorIs(t, err, upload.ErrFileNotFound, "秒传不复用聊天文件")
+	page, err := files.FindPage(ctx, upload.FileListFilter{OwnerID: &owner}, shared.PageQuery{Page: 1, Limit: 10})
+	require.NoError(t, err)
+	require.Empty(t, page.Items, "素材列表不含聊天文件")
+
+	message, err := chat.NewFileMessage(room.ID(), owner, file.ID(), "请查收", "file-1", time.Now(), nil)
+	require.NoError(t, err)
+	_, err = rooms.SaveMessage(ctx, message, []shared.ID{owner}, nil)
+	require.NoError(t, err)
+	outbox, err := federation.Outbox(ctx, before.NextCursor, 50, 0)
+	require.NoError(t, err)
+	require.Len(t, outbox.Events, 1)
+	event := outbox.Events[0]
+	require.Equal(t, v1.EventMessageMedia, event.EventType)
+	require.Equal(t, "文件：原图.png（2048 bytes）\n请查收\nhttps://site-a.example/f/"+message.ID().String(), event.FallbackText)
+
+	// 边车按 v1 类型重新编码，结构里没有的字段会丢失，所以只能用现有字段。
+	var wire v1.MediaMessageContent
+	require.NoError(t, json.Unmarshal(event.Payload, &wire))
+	encoded, err := json.Marshal(wire)
+	require.NoError(t, err)
+	require.JSONEq(t, string(event.Payload), string(encoded))
+	require.Len(t, wire.Items, 1)
+	require.Equal(t, v1.MediaItem{MediaID: file.ID().String(), MimeType: "application/octet-stream", Size: 2048, Alt: "原图.png"}, wire.Items[0])
+	local, err := federation.LocalMedia(ctx, file.ID().String())
+	require.NoError(t, err)
+	require.Equal(t, "application/octet-stream", local.MIMEType)
+
+	sender := owner.String() + "@site-a.example"
+	_, _, err = peer.UpsertShadow(ctx, v1.UpsertShadowUserRequest{FederationID: sender, DisplayName: "甲"})
+	require.NoError(t, err)
+	wire.Items[0].MediaID += "@site-a.example"
+	content, err := json.Marshal(wire)
+	require.NoError(t, err)
+	record, _, err := peer.WriteMessage(ctx, mirror, v1.WriteMessageRequest{
+		FederationID: "01J9Z8FILEMSG@site-a.example", Seq: 1, SenderFederationID: sender, EventType: event.EventType, Content: content, FallbackText: event.FallbackText,
+	})
+	require.NoError(t, err)
+	received := uuid.MustParse(record.LocalMessageID)
+	var row model.ChatMessage
+	require.NoError(t, b.First(&row, "id = ?", received).Error)
+	require.Equal(t, "file", row.MessageType)
+	require.Equal(t, "请查收", row.Content)
+	items, err := peer.RemoteMedia(ctx, mirror, received)
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	require.Equal(t, "原图.png", items[0].Alt)
+
+	_, _, err = peer.Redact(ctx, mirror, record.FederationID, v1.RedactMessageRequest{
+		RedactFederationID: "01J9Z8FILEDEL@site-a.example", SenderFederationID: sender, Seq: 2,
+	})
+	require.NoError(t, err)
+	items, err = peer.RemoteMedia(ctx, mirror, received)
+	require.NoError(t, err)
+	require.Empty(t, items)
+	_, _, err = federation.Ack(ctx, room.ID().UUID(), v1.AckMessageRequest{TxnID: message.ID().String(), FederationID: record.FederationID, Seq: 1})
+	require.NoError(t, err)
+	require.NoError(t, a.Exec("UPDATE chat_messages SET deleted_at = now() WHERE id = ?", message.ID().UUID()).Error)
+	_, err = federation.LocalMedia(ctx, file.ID().String())
+	require.Error(t, err, "删除后对端不能再取文件")
+}
+
 // 机器人的头像从媒体库选取，不在头像目录里也要能被对端读到，停用后不再提供。
 func TestChatFederationBotAvatar(t *testing.T) {
 	db := setupIntegrationDB(t)

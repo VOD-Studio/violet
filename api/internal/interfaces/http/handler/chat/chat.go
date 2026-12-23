@@ -21,6 +21,8 @@ type Handler struct {
 	svc        *appchat.Service
 	appearance *appappearance.Service
 	federation *federationControls
+	uploadDir  string
+	fileLinks  *appchat.FileLinks
 }
 
 // NewHandler 构造聊天 handler。

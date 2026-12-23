@@ -51,6 +51,8 @@ const (
 	MessageVideo MessageType = "video"
 	// MessageVoice 语音消息，正文是语音内容的文字，可以为空。
 	MessageVoice MessageType = "voice"
+	// MessageFile 文件消息，带一个只供下载的文件，正文是可选的说明。
+	MessageFile MessageType = "file"
 	// MessageSystem 群聊系统事件消息。
 	MessageSystem MessageType = "system"
 	// MessageTweetShare 推文分享消息（分享到聊天，见 CONTEXT.md「分享到聊天」词条）。
@@ -459,6 +461,24 @@ func NewVoiceMessage(conversationID, senderID, mediaID shared.ID, transcript, id
 	return newMessage(conversationID, senderID, MessageVoice, transcript, []shared.ID{mediaID}, nil, replyToID, idempotencyKey, now), nil
 }
 
+// NewFileMessage 创建文件消息，caption 可以为空。
+func NewFileMessage(conversationID, senderID, mediaID shared.ID, caption, idempotencyKey string, now time.Time, replyToID *shared.ID) (*Message, error) {
+	caption = strings.TrimSpace(caption)
+	if conversationID.IsZero() || senderID.IsZero() || mediaID.IsZero() {
+		return nil, shared.BadRequest("文件消息参数不完整")
+	}
+	if len([]rune(caption)) > MaxMessageContentLength {
+		return nil, shared.BadRequest("文件消息说明文字过长")
+	}
+	if err := validateIdempotencyKey(idempotencyKey); err != nil {
+		return nil, err
+	}
+	if err := validateReplyToID(replyToID); err != nil {
+		return nil, err
+	}
+	return newMessage(conversationID, senderID, MessageFile, caption, []shared.ID{mediaID}, nil, replyToID, idempotencyKey, now), nil
+}
+
 // NewTweetShareMessage 创建推文分享消息（分享到聊天）。
 //
 // tweetID 必填；caption 为可选文字说明，trim 后按文本消息同一长度上限校验，允许为空。
@@ -572,7 +592,7 @@ func (m *Message) Delete(adminID shared.ID, now time.Time) error {
 }
 
 // Edit 修订消息内容：文本消息改正文，图片消息改说明文字并增删媒体（至少保留一张），
-// 视频消息可改说明文字或替换视频；分享卡片、系统消息与已删除消息不可编辑。内容与媒体均无变化时不产生编辑标记。
+// 视频消息可改说明文字或替换视频；语音、文件、分享卡片、系统消息与已删除消息不可编辑。内容与媒体均无变化时不产生编辑标记。
 func (m *Message) Edit(content string, mediaIDs []shared.ID, now time.Time) error {
 	if m.botReply != nil {
 		return shared.BadRequest("自动账号的回复不能编辑")
@@ -618,6 +638,8 @@ func (m *Message) Edit(content string, mediaIDs []shared.ID, now time.Time) erro
 		return shared.BadRequest("分享卡片不可编辑")
 	case MessageVoice:
 		return shared.BadRequest("语音消息不可编辑")
+	case MessageFile:
+		return shared.BadRequest("文件消息不可编辑")
 	default:
 		return shared.BadRequest("系统消息不可编辑")
 	}
@@ -661,7 +683,7 @@ func (m *Message) Content() string { return m.content }
 // HasTextContent 判断消息是否携带正文或可选配文；
 // system 消息始终有 content 但走独立展示路径，不计入此判定。
 func (m *Message) HasTextContent() bool {
-	return m.messageType == MessageText || m.messageType == MessageImage || m.messageType == MessageVideo || m.messageType == MessageVoice || m.messageType == MessageTweetShare || m.messageType == MessageMusicShare
+	return m.messageType == MessageText || m.messageType == MessageImage || m.messageType == MessageVideo || m.messageType == MessageVoice || m.messageType == MessageFile || m.messageType == MessageTweetShare || m.messageType == MessageMusicShare
 }
 
 // MediaIDs 返回图片媒体 ID 列表（按输入流顺序）；非图片消息为空。

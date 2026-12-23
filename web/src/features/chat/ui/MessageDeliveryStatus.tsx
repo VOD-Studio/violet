@@ -11,9 +11,8 @@ import {
 import { cn } from "cn";
 import { TriangleAlert } from "lucide-react";
 import { useId } from "react";
+import { MEDIA_LABELS } from "../lib/message-delivery-error";
 import type { OutgoingMessage } from "../model/chat-outbox";
-
-const MEDIA_LABELS = { image: "图片", video: "视频", voice: "语音" };
 
 /** 尚未确认的消息显示上传或失败状态，重试仍复用原草稿和幂等键。 */
 export interface MessageDeliveryStatusProps {

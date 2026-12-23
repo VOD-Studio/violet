@@ -12,13 +12,14 @@ import type { CSSProperties, ReactNode } from "react";
 import type { ChatStandaloneMediaLayout } from "../lib/chat-media-layout";
 import type { ChatMedia } from "../model/types";
 import { ChatEmojiImage } from "./ChatEmojiImage";
+import { ChatFile } from "./ChatFile";
 import { ChatVoice } from "./ChatVoice";
 
 export interface ChatStandaloneMediaProps {
 	layout: ChatStandaloneMediaLayout;
 	mine: boolean;
 	reply?: ReactNode;
-	/** 附带配文节点（当单图、多图、视频或语音携带非内联配文时展示在媒体下方）。 */
+	/** 附带配文节点（当单图、多图、视频、语音或文件携带非内联配文时展示在媒体下方）。 */
 	caption?: ReactNode;
 	onImage: (
 		media: Pick<ChatMedia, "url" | "thumbnail" | "width" | "height">,
@@ -142,14 +143,18 @@ export function ChatStandaloneMedia({
 		);
 	}
 
-	if (layout.kind === "voice") {
+	if (layout.kind === "voice" || layout.kind === "file") {
 		return (
 			<div
-				data-chat-standalone-media="voice"
+				data-chat-standalone-media={layout.kind}
 				className={cn("flex flex-col", mine ? "items-end" : "items-start")}
 			>
 				{replyCapsule}
-				<ChatVoice url={layout.media.url} />
+				{layout.kind === "voice" ? (
+					<ChatVoice url={layout.media.url} />
+				) : (
+					<ChatFile media={layout.media} />
+				)}
 				{captionSlot}
 			</div>
 		);

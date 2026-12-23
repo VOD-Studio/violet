@@ -50,7 +50,7 @@ func registerMediaPaths(t *openapi3.T) {
 		"fileHash":       optStr("文件哈希（用于秒传/续传）"),
 		"mimeType":       optStr("MIME 类型（缺省按扩展名推断）"),
 		"chunkSize":      optInt("分片大小，≤0时默认5MiB，上限32MiB；续传以服务端原值为准"),
-		"purpose":        optStr("用途（缺省 material）"),
+		"purpose":        optStr("用途（缺省 material）；聊天文件用 chat-file，上限 50 MB，只接受白名单内的类型，并按文件内容核对"),
 		"clientUploadId": optStr("客户端预先生成的UUID；重试复用，可在初始化响应返回前取消"),
 	}, "fileName", "fileSize")
 

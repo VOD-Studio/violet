@@ -15,6 +15,7 @@ import type { PageQuery } from "@shared/api/types";
  * - comment: 评论配图
  * - tweet: 推文配图
  * - chat: 聊天消息图片
+ * - chat-file: 聊天里发送的文件，只能从消息下载，不出现在素材列表
  */
 export type MediaPurpose =
 	| "material"
@@ -24,7 +25,8 @@ export type MediaPurpose =
 	| "emoji"
 	| "comment"
 	| "tweet"
-	| "chat";
+	| "chat"
+	| "chat-file";
 
 /** 素材类型，按 MIME 大类划分（对齐后端 application/media/service.go MimeCategory） */
 export type MediaType = "image" | "video" | "audio" | "file";

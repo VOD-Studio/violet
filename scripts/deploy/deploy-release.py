@@ -208,6 +208,8 @@ class Deployment:
         "audio/ogg",
         "audio/webm",
         "audio/wav",
+        # 聊天文件统一按二进制传，名称和类型由站点自己核对
+        "application/octet-stream",
     ]
     KIZUNA_MEDIA_MAX_FILE_BYTES = 52428800
     KIZUNA_MEDIA_MAX_CACHE_BYTES = 268435456

@@ -12,6 +12,7 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -735,10 +736,6 @@ type MergeResult struct {
 
 // CompleteUpload 合并所有分片为完整文件
 func (s *UploadService) CompleteUpload(ctx context.Context, uploadID, userID string) (result *MergeResult, resultErr error) {
-	processor := s.processor
-	if processor != nil {
-		processor = processor.ForRequest(ctx)
-	}
 	sid, err := shared.ParseID(uploadID)
 	if err != nil {
 		return nil, err
@@ -757,6 +754,14 @@ func (s *UploadService) CompleteUpload(ctx context.Context, uploadID, userID str
 	}
 	if session.Status() == domainupload.SessionCompleted {
 		return s.completedUploadResult(ctx, session)
+	}
+	// 聊天文件保留原样，不转码也不生成缩略图。
+	chatFile := session.Purpose() == domainupload.PurposeChatFile
+	processor := s.processor
+	if chatFile {
+		processor = nil
+	} else if processor != nil {
+		processor = processor.ForRequest(ctx)
 	}
 	if session.Status() == domainupload.SessionCancelled {
 		return nil, domainupload.ErrSessionCancelled
@@ -802,6 +807,11 @@ func (s *UploadService) CompleteUpload(ctx context.Context, uploadID, userID str
 
 	// 图片校验 + 转码(仅图片走转码;非图片跳过保持兼容)
 	srcMime := session.MimeType()
+	if chatFile {
+		if srcMime, err = checkChatFile(mergedPath, session.FileName()); err != nil {
+			return nil, err
+		}
+	}
 	if processor != nil {
 		source, err := os.Open(mergedPath)
 		if err != nil {
@@ -862,7 +872,7 @@ func (s *UploadService) CompleteUpload(ctx context.Context, uploadID, userID str
 			width, height = processor.Dimensions(finalPath)
 		}
 		thumbnail = processor.Thumbnail(finalPath, fileUUID.String(), storageDir, finalMime)
-	} else {
+	} else if !chatFile {
 		// processor 未注入(如测试)走 storage 兼容路径
 		if strings.HasPrefix(finalMime, "image/") {
 			width, height = s.storage.ImageDimensions(finalPath)
@@ -909,6 +919,28 @@ func (s *UploadService) CompleteUpload(ctx context.Context, uploadID, userID str
 		FileID: fileUUID.String(), URL: fileURL,
 		Thumbnail: thumbnail, Width: width, Height: height,
 	}, nil
+}
+
+// checkChatFile 核对合并后的实际大小与内容，返回记录用的 MIME。
+func checkChatFile(path, name string) (string, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return "", shared.Internal("读取合并文件失败", err)
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return "", shared.Internal("读取合并文件失败", err)
+	}
+	if info.Size() == 0 || info.Size() > domainupload.MaxChatFileSize {
+		return "", shared.BadRequest("文件不能为空或超过 50MB")
+	}
+	head := make([]byte, domainupload.ChatFileHeadSize)
+	n, err := io.ReadFull(file, head)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return "", shared.Internal("读取合并文件失败", err)
+	}
+	return domainupload.CheckChatFile(name, head[:n])
 }
 
 // GetUploadStatus 查询上传状态（断点续传）
@@ -1024,7 +1056,7 @@ func (s *UploadService) deleteFile(ctx context.Context, id string, ownerCheck *s
 	return s.fileRepo.Delete(ctx, fid)
 }
 
-// GetFile 按 ID 获取文件详情（公开，不限 owner）
+// GetFile 按 ID 获取文件详情（公开，不限 owner）；聊天文件只对会话成员可见，这里视为不存在。
 func (s *UploadService) GetFile(ctx context.Context, id string) (*FileDTO, error) {
 	fid, err := shared.ParseID(id)
 	if err != nil {
@@ -1033,6 +1065,9 @@ func (s *UploadService) GetFile(ctx context.Context, id string) (*FileDTO, error
 	f, err := s.fileRepo.FindByID(ctx, fid)
 	if err != nil {
 		return nil, err
+	}
+	if f.Purpose() == domainupload.PurposeChatFile {
+		return nil, domainupload.ErrFileNotFound
 	}
 	dto := fileToDTO(f)
 	return &dto, nil
@@ -1320,6 +1355,10 @@ func (s *UploadService) ReplaceMediaFile(ctx context.Context, in ReplaceMediaFil
 	}
 	if !f.OwnerID().Equal(cid) {
 		return FileDTO{}, shared.Forbidden("无权操作他人文件")
+	}
+
+	if f.Purpose() == domainupload.PurposeChatFile {
+		return FileDTO{}, shared.BadRequest("聊天文件不能覆盖")
 	}
 
 	// GIF 不允许覆盖(转码丢动画,且文件字节不变覆盖无意义)

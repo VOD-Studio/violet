@@ -348,6 +348,7 @@ export const MessageBubble = memo(function MessageBubble({
 		message.type !== "music_share" &&
 		message.type !== "tweet_share" &&
 		message.type !== "voice" &&
+		message.type !== "file" &&
 		!isStickerOnly;
 	const hasReactions = Boolean(message.reactions?.length);
 	const reactions = (
@@ -437,7 +438,9 @@ export const MessageBubble = memo(function MessageBubble({
 								<MessageDeliveryStatus
 									sending={sending}
 									mediaKind={
-										message.type === "video" || message.type === "voice"
+										message.type === "video" ||
+										message.type === "voice" ||
+										message.type === "file"
 											? message.type
 											: "image"
 									}

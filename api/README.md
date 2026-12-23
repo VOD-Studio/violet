@@ -70,6 +70,8 @@ make api
 
 跨站图片由 Kizuna 拉取。浏览器通过消息响应中的同源 URL 查看图片，每次读取都校验房间成员身份。
 
+跨站文件以 `application/octet-stream` 传输，边车的 `media.allowed_mime` 需要包含它，发布脚本会自动补上。文件消息的 `fallback_text` 带有文件名、大小和签名下载链接，供不认识文件消息的站点显示；链接不需要登录，消息删除后失效。允许的类型和大小上限在 [chat_file.go](internal/domain/upload/chat_file.go)。
+
 ### MofuBot 智能助手
 
 配置 `MOFUBOT_URL`（API 访问 MofuBot 的地址）与 `MOFUBOT_SITE_KEY` 后，API 主动连接 [MofuBot](../mofubot/README.md)：登记功能、推送公开内容并领取调用。`MOFUBOT_PUBLIC_URL` 是浏览器访问它的地址，默认 `/mofubot`。未配置时 `GET /mofubot` 返回空数据，页面不加载聊天窗口；窗口本身默认关闭，在 MofuBot 后台开启。

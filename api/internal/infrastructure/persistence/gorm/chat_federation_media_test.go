@@ -70,6 +70,31 @@ func TestFederatedVoiceMessage(t *testing.T) {
 	require.False(t, validFederatedAttachment(v1.MediaItem{MediaID: "voice1@lxq.info", MimeType: "audio/mpeg", Size: (10 << 20) + 1}))
 }
 
+func TestFederatedFileMessage(t *testing.T) {
+	file := v1.MediaItem{MediaID: "file1@lxq.info", MimeType: "application/octet-stream", Size: 2048, Alt: "原图.png"}
+	parse := func(item v1.MediaItem, caption string) (string, string) {
+		payload, err := json.Marshal(v1.MediaMessageContent{Items: []v1.MediaItem{item}, Caption: caption})
+		require.NoError(t, err)
+		body, msgType, err := federationBody(v1.EventMessageMedia, payload, "文件：原图.png（2048 bytes）\nhttps://lxq.info/f")
+		require.NoError(t, err)
+		return body, msgType
+	}
+	body, msgType := parse(file, "请查收")
+	require.Equal(t, "file", msgType)
+	require.Equal(t, "请查收", body)
+	body, _ = parse(file, "")
+	require.Empty(t, body)
+
+	// 类型不在白名单内、过大、没有文件名，以及不认识的 MIME 都显示说明文字和链接。
+	big, unnamed, script, unknown := file, file, file, file
+	big.Size, unnamed.Alt, script.Alt, unknown.MimeType = (50<<20)+1, "", "run.exe", "application/x-future"
+	for _, item := range []v1.MediaItem{big, unnamed, script, unknown} {
+		body, msgType = parse(item, "")
+		require.Equal(t, "text", msgType)
+		require.Equal(t, "文件：原图.png（2048 bytes）\nhttps://lxq.info/f", body)
+	}
+}
+
 func TestValidFederatedAttachment_AllowsVideoAndOmittedSize(t *testing.T) {
 	require.True(t, validFederatedAttachment(v1.MediaItem{
 		MediaID: "img1@lxq.info", MimeType: "Image/PNG", Size: 0,

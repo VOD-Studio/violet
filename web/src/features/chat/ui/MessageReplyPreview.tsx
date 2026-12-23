@@ -1,7 +1,7 @@
 import { stripPlaceholdersForPreview } from "@shared/ui/rich-text-input/use-rich-text-input";
 import { iconProps } from "@violet/ui";
 import { cn } from "cn";
-import { Film, Mic } from "lucide-react";
+import { File, Film, Mic } from "lucide-react";
 import type { ChatMessageReference } from "../model/types";
 
 interface MessageReplyPreviewProps {
@@ -18,11 +18,13 @@ export function MessageReplyPreview({ reference, onClick }: MessageReplyPreviewP
 				? "视频消息"
 				: reference.type === "voice"
 					? "语音消息"
-					: reference.type === "tweet_share"
-						? "分享了一条推文"
-						: reference.type === "music_share"
-							? "分享了一首歌曲"
-							: "文本消息";
+					: reference.type === "file"
+						? reference.media?.name || "文件消息"
+						: reference.type === "tweet_share"
+							? "分享了一条推文"
+							: reference.type === "music_share"
+								? "分享了一首歌曲"
+								: "文本消息";
 	const content = reference.is_deleted
 		? "消息已删除"
 		: stripPlaceholdersForPreview(reference.content ?? "").trim() || fallback;
@@ -43,7 +45,9 @@ export function MessageReplyPreview({ reference, onClick }: MessageReplyPreviewP
 					src={reference.media.thumbnail ?? reference.media.url}
 				/>
 			)}
-			{(reference.type === "video" || reference.type === "voice") &&
+			{(reference.type === "video" ||
+				reference.type === "voice" ||
+				reference.type === "file") &&
 				!reference.is_deleted && (
 					<span
 						aria-hidden="true"
@@ -51,8 +55,10 @@ export function MessageReplyPreview({ reference, onClick }: MessageReplyPreviewP
 					>
 						{reference.type === "video" ? (
 							<Film {...iconProps(18)} />
-						) : (
+						) : reference.type === "voice" ? (
 							<Mic {...iconProps(18)} />
+						) : (
+							<File {...iconProps(18)} />
 						)}
 					</span>
 				)}
