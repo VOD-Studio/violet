@@ -5,6 +5,7 @@ import { type AddedDocument, api } from "./api.ts";
 import { Icon } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
 import { change, read, refresh, useData } from "./query.ts";
+import { Column, Columns, Scroll } from "./scroll.tsx";
 import { Area, Button, Card, Dialog, Empty, Field, FileButton, Hint, Skeleton, Strip, Text, toast, useAction } from "./ui.tsx";
 
 interface Hit {
@@ -33,8 +34,8 @@ export function ContentTab({ base }: { base: string }) {
 		placeholderData: keepPreviousData,
 	});
 	return (
-		<div className="grid grid-cols-1 items-start gap-x-8 gap-y-9 lg:grid-cols-[minmax(0,1fr)_22rem]">
-			<section aria-label="内容检索" className="flex min-w-0 flex-col gap-4">
+		<Columns className="lg:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_28rem]">
+			<Column label="内容检索" className="gap-4">
 				<form
 					className="field flex items-center gap-2.5 py-1.75 pr-2 pl-4"
 					onSubmit={(e) => {
@@ -58,7 +59,12 @@ export function ContentTab({ base }: { base: string }) {
 				<Hint>{search ? `“${search}”翻到的内容，排在前面的更相关` : "最近更新的内容。这里能看到的，就是它能检索到的"}</Hint>
 				{!data && [0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-20 w-full rounded-3xl" />)}
 				{data?.hits.length === 0 && <Empty>没有翻到相关的内容。</Empty>}
-				<ul className={cn("flex flex-col gap-1 transition-opacity", stale && "opacity-45")}>
+				<ul
+					className={cn(
+						"grid grid-cols-[repeat(auto-fill,minmax(min(100%,30rem),1fr))] gap-x-4 gap-y-1 transition-opacity",
+						stale && "opacity-45",
+					)}
+				>
 					{data?.hits.map((h) => (
 						<li key={h.id} className="flex gap-4 rounded-3xl px-3 py-3.5">
 							<Icon name="doc" size={44} />
@@ -80,9 +86,11 @@ export function ContentTab({ base }: { base: string }) {
 						</li>
 					))}
 				</ul>
-			</section>
-			<Added base={base} />
-		</div>
+			</Column>
+			<Column>
+				<Added base={base} />
+			</Column>
+		</Columns>
 	);
 }
 
@@ -105,33 +113,35 @@ function Added({ base }: { base: string }) {
 	return (
 		<Card dotted tape title="补充资料" hint="网站上没有、但它该知道的。谁都可能问到，别放不能公开的。">
 			{documents.length > 0 && (
-				<ul aria-label="补充资料" className="flex max-h-96 flex-col gap-2.5 overflow-y-auto">
-					{documents.map((d) => (
-						<Strip
-							key={d.id}
-							tone="paper"
-							title={d.title}
-							hint={date(d.updated_at)}
-							actions={
-								<>
-									<Button
-										kind="plain"
-										icon="edit"
-										label={`编辑 ${d.title}`}
-										onClick={async () => setEditing(await api<AddedDocument>("GET", `${base}/documents/${d.id}`))}
-									/>
-									<Button
-										kind="plain"
-										icon="trash"
-										label={`删除 ${d.title}`}
-										confirm={`删除“${d.title}”？`}
-										onClick={() => change("DELETE", `${base}/documents/${d.id}`)}
-									/>
-								</>
-							}
-						/>
-					))}
-				</ul>
+				<Scroll className="max-h-96">
+					<ul aria-label="补充资料" className="flex flex-col gap-2.5">
+						{documents.map((d) => (
+							<Strip
+								key={d.id}
+								tone="paper"
+								title={d.title}
+								hint={date(d.updated_at)}
+								actions={
+									<>
+										<Button
+											kind="plain"
+											icon="edit"
+											label={`编辑 ${d.title}`}
+											onClick={async () => setEditing(await api<AddedDocument>("GET", `${base}/documents/${d.id}`))}
+										/>
+										<Button
+											kind="plain"
+											icon="trash"
+											label={`删除 ${d.title}`}
+											confirm={`删除“${d.title}”？`}
+											onClick={() => change("DELETE", `${base}/documents/${d.id}`)}
+										/>
+									</>
+								}
+							/>
+						))}
+					</ul>
+				</Scroll>
 			)}
 			<form
 				className="flex flex-col gap-2.5"

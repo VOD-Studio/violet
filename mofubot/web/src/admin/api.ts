@@ -84,6 +84,8 @@ export interface Model {
 	price_cached: number;
 	/** 价格来自公开价目表，每天更新 */
 	price_listed: boolean;
+	/** 从标识和公开价目表推断的用途 */
+	use: Use;
 }
 export interface Task {
 	id: string;
@@ -110,10 +112,16 @@ export interface ServiceStatus {
 	backup_at: string | null;
 }
 /** 来源提供的一个模型 */
+/** voice 既能说又能听 */
+export type Use = "chat" | "embedding" | "image" | "speech" | "hearing" | "voice" | "other";
 export interface CatalogModel {
 	id: string;
 	name?: string;
-	use: "chat" | "embedding" | "image" | "speech" | "hearing" | "voice" | "other";
+	use: Use;
+	/** 价目表里的价格，查不到时为 0 */
+	price_input: number;
+	price_output: number;
+	price_cached: number;
 	vision: boolean;
 }
 /** 自动选择模型的结果 */

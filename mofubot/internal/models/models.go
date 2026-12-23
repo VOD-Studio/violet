@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/llm"
@@ -94,6 +95,8 @@ type Model struct {
 	PriceWritten float64 `json:"-"`
 	// PriceListed 表示价格来自公开价目表，只用于读取。
 	PriceListed bool `json:"price_listed"`
+	// Use 是 llm.UseChat 等用途，从标识和公开价目表推断，只用于读取。
+	Use string `json:"use"`
 }
 
 // Service 是模型配置与调用的入口。
@@ -111,8 +114,10 @@ type Service struct {
 	auto sync.Mutex
 	kick chan struct{}
 
-	pricing sync.Mutex
-	prices  priceTable
+	// pricing 保证同一时间只有一次下载价目表和更新价格，同时保护 priceTried。
+	pricing    sync.Mutex
+	priceTried time.Time
+	prices     atomic.Pointer[priceTable]
 }
 
 // NewService 创建模型服务。
@@ -256,17 +261,27 @@ func (s *Service) SaveModel(ctx context.Context, m Model) (*Model, error) {
 	if m.Extra == nil {
 		m.Extra = map[string]any{}
 	}
-	if _, err := s.provider(ctx, m.ProviderID); err != nil {
+	provider, err := s.provider(ctx, m.ProviderID)
+	if err != nil {
 		return nil, err
 	}
-	var err error
+	// 价目表已经在手时直接填好，否则由后台稍后补上。
+	list := func() {
+		if m.PriceInput > 0 || m.PriceOutput > 0 {
+			return
+		}
+		if p := s.listed(llm.PriceGroup(provider.Kind, provider.BaseURL), m.Model); p.input+p.output > 0 {
+			m.PriceListed, m.PriceInput, m.PriceOutput, m.PriceCached, m.PriceWritten = true, p.input, p.output, p.cached, p.written
+		}
+	}
 	if m.ID == "" {
 		if err := s.checkThinking(ctx, m); err != nil {
 			return nil, err
 		}
-		m.ID, m.PriceListed = newID(), false
-		_, err = s.db.Write.ExecContext(ctx, `INSERT INTO models (id, provider_id, name, model, max_tokens, vision, thinking, extra, price_input, price_output, price_cached, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			m.ID, m.ProviderID, m.Name, m.Model, m.MaxTokens, m.Vision, m.Thinking, jsonText(m.Extra), m.PriceInput, m.PriceOutput, m.PriceCached, time.Now().Unix())
+		m.ID, m.PriceListed, m.PriceWritten = newID(), false, 0
+		list()
+		_, err = s.db.Write.ExecContext(ctx, `INSERT INTO models (id, provider_id, name, model, max_tokens, vision, thinking, extra, price_input, price_output, price_cached, price_written, price_listed, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			m.ID, m.ProviderID, m.Name, m.Model, m.MaxTokens, m.Vision, m.Thinking, jsonText(m.Extra), m.PriceInput, m.PriceOutput, m.PriceCached, m.PriceWritten, m.PriceListed, time.Now().Unix())
 	} else {
 		old, err := s.model(ctx, m.ID)
 		if err != nil {
@@ -291,6 +306,7 @@ func (s *Service) SaveModel(ctx context.Context, m Model) (*Model, error) {
 		if m.PriceListed {
 			m.PriceWritten = old.PriceWritten
 		}
+		list()
 		err = store.MustAffect(s.db.Write.ExecContext(ctx, `UPDATE models SET provider_id = ?, name = ?, model = ?, max_tokens = ?, vision = ?, thinking = ?, extra = ?, price_input = ?, price_output = ?, price_cached = ?, price_written = ?, price_listed = ? WHERE id = ?`,
 			m.ProviderID, m.Name, m.Model, m.MaxTokens, m.Vision, m.Thinking, jsonText(m.Extra), m.PriceInput, m.PriceOutput, m.PriceCached, m.PriceWritten, m.PriceListed, m.ID))
 		if err != nil {
@@ -349,7 +365,28 @@ func scanModel(row *sql.Rows) (Model, error) {
 
 // Models 列出全部模型。
 func (s *Service) Models(ctx context.Context) ([]Model, error) {
-	return store.Query(ctx, s.db.Read, scanModel, `SELECT `+modelColumns+` FROM models m ORDER BY m.created_at, m.id`)
+	list, err := store.Query(ctx, s.db.Read, scanModel, `SELECT `+modelColumns+` FROM models m ORDER BY m.created_at, m.id`)
+	if err != nil {
+		return nil, err
+	}
+	providers, err := s.Providers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	groups := map[string]string{}
+	for _, p := range providers {
+		groups[p.ID] = llm.PriceGroup(p.Kind, p.BaseURL)
+	}
+	// 不为了显示用途而下载价目表。
+	table := s.prices.Load()
+	for i := range list {
+		m := &list[i]
+		m.Use = llm.UseOf(m.Model)
+		if table != nil && groups[m.ProviderID] != "" {
+			m.Use = settleUse(m.Use, table.models[priceKey(groups[m.ProviderID], m.Model)])
+		}
+	}
+	return list, nil
 }
 
 func (s *Service) model(ctx context.Context, id string) (*Model, error) {
@@ -375,8 +412,11 @@ func (s *Service) Routes(ctx context.Context) (map[string][]string, error) {
 	return out, err
 }
 
-// SetRoute 由管理员指定任务依次使用的模型，之后不再自动为这个任务选择。
+// SetRoute 由管理员指定任务依次使用的模型，之后不再自动为这个任务选择。新加的模型明确不能胜任时不保存。
 func (s *Service) SetRoute(ctx context.Context, task string, modelIDs []string) error {
+	if err := s.checkRoute(ctx, task, modelIDs); err != nil {
+		return err
+	}
 	if err := s.setRoute(ctx, task, modelIDs); err != nil {
 		return err
 	}
@@ -384,6 +424,40 @@ func (s *Service) SetRoute(ctx context.Context, task string, modelIDs []string) 
 		return err
 	}
 	s.wake()
+	return nil
+}
+
+// probes 是对话之外能用一次很短的请求验证的任务。画图按张收费，不验证。
+func (s *Service) probes() map[string]func(context.Context, *Model) error {
+	return map[string]func(context.Context, *Model) error{TaskEmbedding: s.probeEmbedding, TaskSpeech: s.probeSpeech, TaskHearing: s.probeHearing}
+}
+
+// checkRoute 试用刚加进任务的模型。连不上服务商等暂时的问题不妨碍保存。
+func (s *Service) checkRoute(ctx context.Context, task string, modelIDs []string) error {
+	probe := s.probes()[task]
+	if probe == nil {
+		return nil
+	}
+	routes, err := s.Routes(ctx)
+	if err != nil {
+		return err
+	}
+	for _, id := range modelIDs {
+		if slices.Contains(routes[task], id) {
+			continue
+		}
+		m, err := s.model(ctx, id)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if err := s.try(ctx, m, probe); unfit(err) {
+			label := Tasks[slices.IndexFunc(Tasks, func(t Task) bool { return t.ID == task })].Label
+			return fmt.Errorf("%w: %s 不能用于%s：%w", ErrInvalid, m.Name, label, err)
+		}
+	}
 	return nil
 }
 
@@ -534,13 +608,38 @@ func (s *Service) TestModel(ctx context.Context, id string) (string, error) {
 	if len(found) == 0 {
 		return "", store.ErrNotFound
 	}
-	switch m := found[0]; llm.UseOf(m.Model) {
-	case llm.UseSpeech:
-		return "说得出话", s.probeSpeech(ctx, &m)
-	case llm.UseHearing:
-		return "听得到声音", s.probeHearing(ctx, &m)
-	case llm.UseEmbedding:
-		return "可以计算向量", s.probeEmbedding(ctx, &m)
+	routes, err := s.Routes(ctx)
+	if err != nil {
+		return "", err
+	}
+	// 已经分配了任务的按任务检查，否则按用途。
+	talks, replies := false, []string{}
+	for _, t := range Tasks {
+		if !slices.Contains(routes[t.ID], id) {
+			continue
+		}
+		probe := s.probes()[t.ID]
+		if probe == nil {
+			talks = talks || t.ID != TaskImage
+			continue
+		}
+		if err := probe(ctx, &found[0]); err != nil {
+			return "", fmt.Errorf("%s：%w", t.Label, err)
+		}
+		replies = append(replies, t.Label+"没问题")
+	}
+	if len(replies) == 0 && !talks {
+		switch m := found[0]; llm.UseOf(m.Model) {
+		case llm.UseSpeech:
+			return "说得出话", s.probeSpeech(ctx, &m)
+		case llm.UseHearing:
+			return "听得到声音", s.probeHearing(ctx, &m)
+		case llm.UseEmbedding:
+			return "可以计算向量", s.probeEmbedding(ctx, &m)
+		}
+	}
+	if len(replies) > 0 && !talks {
+		return strings.Join(replies, "，"), nil
 	}
 	resp, err := s.generate(ctx, Call{Task: "test"}, found[0], llm.Request{Messages: []llm.Message{llm.UserText("用一句话打个招呼。")}}, func(llm.Delta) {})
 	if err != nil {

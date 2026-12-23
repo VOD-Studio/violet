@@ -9,7 +9,6 @@ import {
 	useLayoutEffect,
 	useRef,
 	useState,
-	useSyncExternalStore,
 } from "react";
 import { Toaster as Sonner, toast as sonner } from "sonner";
 import { Unauthorized } from "./api.ts";
@@ -25,6 +24,7 @@ import {
 } from "./components/ui/alert-dialog.tsx";
 import { Button as BaseButton } from "./components/ui/button.tsx";
 import { Dialog as BaseDialog, DialogContent, DialogTitle } from "./components/ui/dialog.tsx";
+import { Popover, PopoverAnchor, PopoverContent } from "./components/ui/popover.tsx";
 import {
 	Select,
 	SelectContent,
@@ -38,6 +38,7 @@ import { Sheet, SheetContent, SheetTitle } from "./components/ui/sheet.tsx";
 import { Switch } from "./components/ui/switch.tsx";
 import { Face, Icon, type IconName, Tape } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
+import { Column, Scroll, useWide } from "./scroll.tsx";
 
 let expired: () => void = () => {};
 export const onExpired = (handler: () => void) => {
@@ -114,16 +115,6 @@ export function Overlays() {
 		</>
 	);
 }
-
-const watch = (query: string) => (changed: () => void) => {
-	const media = matchMedia(query);
-	media.addEventListener("change", changed);
-	return () => media.removeEventListener("change", changed);
-};
-const WIDE = "(min-width: 64rem)";
-const watchWide = watch(WIDE);
-/** 屏幕是否够宽，列表和详情能并排放下 */
-export const useWide = () => useSyncExternalStore(watchWide, () => matchMedia(WIDE).matches);
 
 export type State = "" | "busy" | "done" | "failed";
 type ButtonProps = {
@@ -368,6 +359,7 @@ export function Page({
 	title,
 	back,
 	badge,
+	view,
 	children,
 	actions,
 }: {
@@ -375,11 +367,13 @@ export function Page({
 	back?: ReactNode;
 	badge?: ReactNode;
 	actions?: ReactNode;
+	/** 页面里当前的栏目，换栏目后从头显示 */
+	view?: string;
 	children: ReactNode;
 }) {
 	return (
-		<main className="flex min-w-0 flex-1 flex-col gap-5 max-md:px-2.5 max-md:pt-5 max-md:pb-32 md:my-4 md:mr-4 md:min-h-[calc(100dvh-2rem)] md:rounded-[38px] md:bg-card md:px-8 md:pt-6.5 md:pb-8 md:shadow-[0_14px_30px_-14px_var(--shade)]">
-			<header className="flex flex-wrap items-center gap-x-4 gap-y-2.5 max-md:px-2.5 md:min-h-11">
+		<main className="flex min-w-0 flex-1 flex-col max-md:gap-5 max-md:px-2.5 max-md:pt-5 max-md:pb-32 md:my-4 md:mr-4 md:overflow-hidden md:rounded-[38px] md:bg-card md:shadow-[0_14px_30px_-14px_var(--shade)]">
+			<header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2.5 max-md:px-2.5 md:min-h-17.5 md:px-8 md:pt-6.5">
 				<div className="flex min-w-0 items-center gap-2">
 					{back}
 					<h1 className="min-w-0 truncate font-cute text-[32px]/11">
@@ -387,11 +381,16 @@ export function Page({
 					</h1>
 				</div>
 				{badge}
-				<div className="flex max-w-full flex-wrap items-center gap-2.5 ml-auto">{actions}</div>
+				<div className="ml-auto flex max-w-full flex-wrap items-center gap-2.5">{actions}</div>
 			</header>
-			<div className="flex min-w-0 grow flex-col gap-6 max-md:rounded-[34px] max-md:bg-card max-md:p-4 max-md:shadow-[0_14px_30px_-14px_var(--shade)]">
+			{/* 手机上跟着整个网页滚动，浏览器的地址栏才会收起来 */}
+			<Scroll
+				key={view}
+				className="grow max-md:[&>.scroll-view]:overflow-visible"
+				inner="flex min-h-full min-w-0 flex-col gap-6 max-md:rounded-[34px] max-md:bg-card max-md:p-4 max-md:shadow-[0_14px_30px_-14px_var(--shade)] md:px-8 md:pt-5 md:pb-8"
+			>
 				{children}
-			</div>
+			</Scroll>
 		</main>
 	);
 }
@@ -469,7 +468,7 @@ export function Card({
 	);
 }
 
-/** 详情。屏幕够宽时放在旁边，手机上从底部升起，open 只影响手机 */
+/** 详情。屏幕够宽时是 Columns 里的一栏，手机上从底部升起，open 只影响手机 */
 export function Detail({
 	title,
 	open,
@@ -485,9 +484,9 @@ export function Detail({
 }) {
 	if (useWide())
 		return (
-			<aside aria-label={title} className={className}>
+			<Column label={title} className={className}>
 				{children}
-			</aside>
+			</Column>
 		);
 	return (
 		<Sheet open={open} onOpenChange={(next) => !next && onClose()}>
@@ -502,7 +501,7 @@ export function Detail({
 				}}
 			>
 				<SheetTitle className="truncate py-5 pr-18 pl-5">{title}</SheetTitle>
-				<div className="min-h-0 overflow-y-auto px-4 pt-4 pb-[max(--spacing(5),env(safe-area-inset-bottom))]">{children}</div>
+				<Scroll inner="px-4 pt-4 pb-[max(--spacing(5),env(safe-area-inset-bottom))]">{children}</Scroll>
 			</SheetContent>
 		</Sheet>
 	);
@@ -649,10 +648,7 @@ export function Field({ label, help, children }: { label: string; help?: ReactNo
 
 type Value<T> = { value: T; onChange: (value: T) => void };
 type TextProps = Value<string> &
-	Pick<
-		ComponentProps<"input">,
-		"placeholder" | "list" | "type" | "required" | "aria-label" | "onKeyDown" | "className" | "inputMode"
-	>;
+	Pick<ComponentProps<"input">, "placeholder" | "type" | "required" | "aria-label" | "onKeyDown" | "className" | "inputMode">;
 
 export const Text = ({ onChange, type = "text", className, ...rest }: TextProps) => (
 	<input
@@ -791,7 +787,8 @@ export function Check({ value, onChange, label, help }: Value<boolean> & { label
 }
 
 const NONE = "__none";
-type Option = { value: string; label: string; group?: string };
+/** also 是只用于查找的别名 */
+type Option = { value: string; label: string; group?: string; also?: string };
 
 /** 下拉选择，选项可以按 group 分组 */
 export function Choice({
@@ -820,6 +817,158 @@ export function Choice({
 				))}
 			</SelectContent>
 		</Select>
+	);
+}
+
+/** 可以直接填写，也可以从建议里挑的输入框。输入时按空格分开的词筛选，options 里没有的值照样可以提交 */
+export function Combo({
+	value,
+	onChange,
+	options,
+	...rest
+}: Value<string> & { options: Option[] } & Pick<ComponentProps<"input">, "required" | "placeholder" | "aria-label">) {
+	const listId = useId();
+	const input = useRef<HTMLInputElement>(null);
+	const list = useRef<HTMLDivElement>(null);
+	const [open, setOpen] = useState(false);
+	// 打开时先列出全部，开始输入才筛选
+	const [typed, setTyped] = useState(false);
+	const [active, setActive] = useState(-1);
+	const words = typed ? value.toLowerCase().split(/\s+/).filter(Boolean) : [];
+	const groups = Map.groupBy(
+		options.filter((o) => words.every((word) => `${o.label} ${o.group ?? ""} ${o.also ?? ""}`.toLowerCase().includes(word))),
+		(o) => o.group ?? "",
+	);
+	const shown = [...groups.values()].flat();
+	const visible = open && shown.length > 0;
+	const show = () => {
+		if (open) return;
+		setTyped(false);
+		setActive(options.findIndex((o) => o.value === value));
+		setOpen(true);
+	};
+	const pick = (option: Option) => {
+		onChange(option.value);
+		setOpen(false);
+	};
+	const reveal = (block: ScrollLogicalPosition) =>
+		list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block });
+	// 新版浏览器的 scrollIntoView 返回 Promise，不能当作清理函数交出去
+	useEffect(() => {
+		void reveal("nearest");
+	}, [active]);
+	return (
+		<Popover open={visible} onOpenChange={setOpen}>
+			<PopoverAnchor asChild>
+				<div className="field flex items-center pr-1.5">
+					<input
+						{...useField()}
+						{...rest}
+						ref={input}
+						role="combobox"
+						aria-expanded={visible}
+						aria-controls={listId}
+						aria-autocomplete="list"
+						aria-activedescendant={visible && active >= 0 ? `${listId}-${active}` : undefined}
+						autoComplete="off"
+						spellCheck={false}
+						value={value}
+						className="h-12 min-w-0 flex-1 bg-transparent pl-4.5 text-base md:text-[15px]"
+						onClick={show}
+						onBlur={() => setOpen(false)}
+						onChange={(e) => {
+							onChange(e.currentTarget.value);
+							setTyped(true);
+							setActive(-1);
+							setOpen(true);
+						}}
+						onKeyDown={(e) => {
+							const option = shown[active];
+							if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+								e.preventDefault();
+								if (!visible) show();
+								else setActive((active + (e.key === "ArrowDown" ? 1 : active < 0 ? 0 : -1) + shown.length) % shown.length);
+							} else if (e.key === "Enter" && visible && option && !e.nativeEvent.isComposing) {
+								e.preventDefault();
+								pick(option);
+							}
+						}}
+					/>
+					{options.length > 0 && (
+						<button
+							type="button"
+							tabIndex={-1}
+							aria-label="展开选项"
+							// 焦点留在输入框里
+							onPointerDown={(e) => e.preventDefault()}
+							onClick={() => {
+								input.current?.focus();
+								if (open) setOpen(false);
+								else show();
+							}}
+							className="grid size-9 shrink-0 place-items-center rounded-xl"
+						>
+							<Icon
+								name="next"
+								size={18}
+								className={cn("rotate-90 transition-transform duration-300 ease-spring", visible && "-rotate-90")}
+							/>
+						</button>
+					)}
+				</div>
+			</PopoverAnchor>
+			<PopoverContent
+				className="w-(--radix-popover-trigger-width) p-1.5"
+				onOpenAutoFocus={(e) => {
+					e.preventDefault();
+					reveal("center");
+				}}
+				onCloseAutoFocus={(e) => e.preventDefault()}
+				// 点输入框本身不算点了外面
+				onInteractOutside={(e) => input.current?.parentElement?.contains(e.target as Node) && e.preventDefault()}
+			>
+				{/* 弹窗打开时会拦下它外面的滚动，列表自己处理 */}
+				<Scroll
+					viewport={list}
+					id={listId}
+					role="listbox"
+					aria-label="选项"
+					className="max-h-[min(20rem,calc(var(--radix-popover-content-available-height)-1rem))] overflow-hidden rounded-[18px]"
+					onWheel={(e) => e.stopPropagation()}
+					onTouchMove={(e) => e.stopPropagation()}
+					onPointerDown={(e) => e.pointerType === "mouse" && e.preventDefault()}
+				>
+					{[...groups].map(([group, items]) => (
+						// biome-ignore lint/a11y/useSemanticElements: 选项分组没有对应的元素
+						<div key={group} role="group" aria-label={group || undefined}>
+							{group && <div className="px-3 pt-2.5 pb-1 font-cute text-mut text-sm">{group}</div>}
+							{items.map((o) => {
+								const index = shown.indexOf(o);
+								return (
+									// biome-ignore lint/a11y/useKeyWithClickEvents: 键盘操作由输入框处理
+									// biome-ignore lint/a11y/useFocusableInteractive: 焦点始终在输入框里
+									<div
+										key={o.value}
+										id={`${listId}-${index}`}
+										data-index={index}
+										role="option"
+										aria-selected={o.value === value}
+										onClick={() => pick(o)}
+										className={cn(
+											"wrap-anywhere flex min-h-11 items-center rounded-2xl px-3 py-2 text-[15px] transition-colors",
+											o.value === value ? "bg-sun text-plum" : index === active ? "bg-lilac" : "hover:bg-lilac",
+											o.value === value && index === active && "shadow-[inset_0_0_0_2px_var(--accent)]",
+										)}
+									>
+										{o.label}
+									</div>
+								);
+							})}
+						</div>
+					))}
+				</Scroll>
+			</PopoverContent>
+		</Popover>
 	);
 }
 
@@ -931,7 +1080,7 @@ export function Dialog({
 					}}
 				>
 					<DialogTitle className="px-6 pt-6 pr-18 pb-3">{title}</DialogTitle>
-					<div className="flex min-h-0 scroll-py-3 flex-col gap-4.5 overflow-y-auto px-6 pt-1.5 pb-5">{children}</div>
+					<Scroll inner="flex flex-col gap-4.5 px-6 pt-1.5 pb-5">{children}</Scroll>
 					<footer className="flex flex-wrap justify-end gap-2.5 px-6 pt-3 pb-[max(--spacing(6),env(safe-area-inset-bottom))]">
 						{actions && <div className="mr-auto flex gap-2">{actions}</div>}
 						{onSave && <Button onClick={onClose}>取消</Button>}

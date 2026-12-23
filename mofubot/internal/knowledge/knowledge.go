@@ -78,15 +78,23 @@ func (x *Index) Wake() {
 	}
 }
 
+// 补齐向量失败后每次等待的时间加倍，有新内容或更换模型时重新开始。
+const (
+	retryMin = time.Minute
+	retryMax = 6 * time.Hour
+)
+
 // Run 在后台为内容补齐向量，直到 ctx 取消。未配置向量模型时不做任何事。
 func (x *Index) Run(ctx context.Context) {
 	timer := time.NewTimer(0)
 	defer timer.Stop()
+	retry := retryMin
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-x.wake:
+			retry = retryMin
 		case <-timer.C:
 		}
 		wait := 10 * time.Minute
@@ -94,13 +102,14 @@ func (x *Index) Run(ctx context.Context) {
 			n, err := x.embedBatch(ctx)
 			if err != nil {
 				if ctx.Err() == nil {
-					slog.Warn("计算内容向量失败，稍后重试", "error", err)
+					slog.Warn("计算内容向量失败", "error", err, "retry", retry.String())
 				}
-				wait = time.Minute
+				wait, retry = retry, min(retry*2, retryMax)
 			}
 			if n == 0 || err != nil {
 				break
 			}
+			retry = retryMin
 		}
 		timer.Reset(wait)
 	}

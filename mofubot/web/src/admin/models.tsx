@@ -12,16 +12,20 @@ import {
 	type ModelConfig,
 	type Provider,
 	type Task,
+	type Use,
 } from "./api.ts";
 import { Die, Icon, type IconName } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
 import { change, refresh, useData } from "./query.ts";
+import { Column, Columns, Scroll } from "./scroll.tsx";
+import { Thinking } from "./thinking.tsx";
 import {
 	Advanced,
 	Button,
 	Card,
 	Check,
 	Choice,
+	Combo,
 	Count,
 	Decimal,
 	Dialog,
@@ -32,7 +36,6 @@ import {
 	List,
 	Page,
 	report,
-	Seg,
 	Tag,
 	Text,
 	Thumb,
@@ -40,7 +43,6 @@ import {
 	type Tone,
 	toast,
 	useAction,
-	useSettled,
 } from "./ui.tsx";
 
 const LOOKS: Record<string, { icon: IconName; tone: Tone }> = {
@@ -51,6 +53,14 @@ const LOOKS: Record<string, { icon: IconName; tone: Tone }> = {
 	image: { icon: "paint", tone: "peach" },
 	speech: { icon: "mic", tone: "pink" },
 	hearing: { icon: "hearing", tone: "sky" },
+};
+
+/** 每项任务适合用途是哪些的模型，没有列出的任务用对话模型 */
+const FITS: Record<string, Use[]> = {
+	embedding: ["embedding"],
+	image: ["image"],
+	speech: ["speech", "voice"],
+	hearing: ["hearing", "voice"],
 };
 
 const USES: Record<CatalogModel["use"], string> = {
@@ -114,8 +124,8 @@ export function ModelsPage() {
 	};
 	return (
 		<Page title="模型" actions={data.models.length > 0 && <Button onClick={testAll}>测一遍</Button>}>
-			<div className="grid grid-cols-1 items-start gap-x-9 gap-y-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
-				<section aria-label="任务分配" className="flex min-w-0 flex-col gap-4">
+			<Columns className="lg:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_26rem]">
+				<Column label="任务分配" className="gap-4">
 					<Card
 						tone="lemon"
 						tape
@@ -144,7 +154,7 @@ export function ModelsPage() {
 							)
 						}
 					/>
-					<ul className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+					<ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,21rem),1fr))] gap-3.5">
 						{data.tasks.map((t, i) => (
 							<li key={t.id} className="enter" style={{ "--i": i }}>
 								<TaskTile task={t} data={data} tests={tests} onOpen={() => setTask(t)} />
@@ -154,9 +164,11 @@ export function ModelsPage() {
 							<WebTile speed={data.speed.search} />
 						</li>
 					</ul>
-				</section>
-				<Sources data={data} onAdded={(id) => detect([id]).catch(report)} />
-			</div>
+				</Column>
+				<Column>
+					<Sources data={data} onAdded={(id) => detect([id]).catch(report)} />
+				</Column>
+			</Columns>
 			{task && <TaskDialog task={task} data={data} tests={tests} onClose={() => setTask(null)} />}
 		</Page>
 	);
@@ -241,6 +253,11 @@ function TaskDialog({ task, data, tests, onClose }: { task: Task; data: ModelCon
 		return { model: m?.name ?? id, provider: data.providers.find((p) => p.id === m?.provider_id)?.name ?? "" };
 	};
 	const set = (models: string[]) => change("PUT", `routes/${task.id}`, { models });
+	const [adding, setAdding] = useState(false);
+	const fits = FITS[task.id] ?? ["chat"];
+	const others = data.models.filter((m) => !chosen.includes(m.id));
+	const options = (list: Model[], group?: string) =>
+		list.map((m) => ({ value: m.id, label: m.name, group: group ?? named(m.id).provider }));
 	return (
 		<Dialog title={task.label} onClose={onClose}>
 			<Hint>{task.help}。前一个失败时换下一个，自己改过之后不会再被自动修改。</Hint>
@@ -271,21 +288,29 @@ function TaskDialog({ task, data, tests, onClose }: { task: Task; data: ModelCon
 			</ol>
 			<Choice
 				label={`为${task.label}添加模型`}
-				placeholder={data.models.length > chosen.length ? "添加模型" : "没有别的模型了"}
+				placeholder={adding ? "正在试一下能不能用…" : others.length > 0 ? "添加模型" : "没有别的模型了"}
 				value=""
 				onChange={(id) => {
-					set([...chosen, id]).catch(report);
+					if (adding) return;
+					setAdding(true);
+					set([...chosen, id])
+						.catch(report)
+						.finally(() => setAdding(false));
 				}}
-				options={data.models
-					.filter((m) => !chosen.includes(m.id))
-					.map((m) => ({ value: m.id, label: m.name, group: named(m.id).provider }))}
+				options={[
+					...options(others.filter((m) => fits.includes(m.use))),
+					...options(
+						others.filter((m) => !fits.includes(m.use)),
+						`看起来不适合${task.label}`,
+					),
+				]}
 			/>
 		</Dialog>
 	);
 }
 
 /** 直接显示的服务商数量，其余放进“更多” */
-const SHOWN = 5;
+const SHOWN = 3;
 const CUSTOM = "kind:";
 
 function Sources({ data, onAdded }: { data: ModelConfig; onAdded: (id: string) => void }) {
@@ -333,20 +358,22 @@ function Sources({ data, onAdded }: { data: ModelConfig; onAdded: (id: string) =
 					}
 				>
 					{models.length > 0 && (
-						<div aria-hidden="true" className="grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem] gap-1.5 text-[13px] text-mut">
+						<div aria-hidden="true" className="grid grid-cols-[minmax(0,1fr)_4rem_4rem] gap-1.5 text-[13px] text-mut">
 							<span>模型</span>
-							<span className="text-center">输入 ¥</span>
-							<span className="text-center">输出 ¥</span>
+							<span className="text-right">输入 ¥</span>
+							<span className="text-right">输出 ¥</span>
 						</div>
 					)}
-					<ul className="flex max-h-80 flex-col gap-1 overflow-y-auto">
-						{models.map((m) => (
-							<ModelRow key={m.id} model={m} onOpen={() => setModel(m)} />
-						))}
-					</ul>
+					<Scroll className="-mx-2.5 max-h-80">
+						<ul className="flex flex-col gap-1">
+							{models.map((m) => (
+								<ModelRow key={m.id} model={m} onOpen={() => setModel(m)} />
+							))}
+						</ul>
+					</Scroll>
 					<Hint>
 						{models.length > 0
-							? "每百万 token 的价格，来自社区维护的公开价目表，按 1 美元 = 7 元折算，每天更新。改过的不再更新，查不到的留空。"
+							? "每百万 token 的价格，来自社区维护的公开价目表，按 1 美元 = 7 元折算，每天更新。点开模型可以改。"
 							: "还没有模型。"}
 					</Hint>
 				</Card>
@@ -358,29 +385,24 @@ function Sources({ data, onAdded }: { data: ModelConfig; onAdded: (id: string) =
 }
 
 function ModelRow({ model, onOpen }: { model: Model; onOpen: () => void }) {
-	const [draft, setDraft] = useSettled((price: Partial<Model>) => change("PUT", "models", { ...model, ...price }));
-	const price = { price_input: model.price_input, price_output: model.price_output, ...draft };
 	return (
-		<li className="grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem] items-center gap-1.5">
+		<li>
 			<button
 				type="button"
 				onClick={onOpen}
 				title={model.name}
-				className="flex h-11 min-w-0 items-center rounded-xl text-left text-sm hover:underline"
+				className="grid h-11 w-full grid-cols-[minmax(0,1fr)_4rem_4rem] items-center gap-1.5 rounded-[14px] px-2.5 text-left text-sm transition-colors hover:bg-paper"
 			>
-				<span className="truncate">{model.name}</span>
-				<span className="sr-only">，设置</span>
+				<span className="truncate">
+					{model.name}
+					<span className="sr-only">，设置</span>
+				</span>
+				{[model.price_input, model.price_output].map((price, i) => (
+					<span key={i} className={cn("text-right tabular-nums", !price && "text-mut")}>
+						{price ? yuan(price).slice(1) : "—"}
+					</span>
+				))}
 			</button>
-			<Decimal
-				label={`${model.name} 的输入价格`}
-				value={price.price_input}
-				onChange={(price_input) => setDraft({ ...price, price_input })}
-			/>
-			<Decimal
-				label={`${model.name} 的输出价格`}
-				value={price.price_output}
-				onChange={(price_output) => setDraft({ ...price, price_output })}
-			/>
 		</li>
 	);
 }
@@ -419,7 +441,7 @@ function AddSource({ data, onAdded }: { data: ModelConfig; onAdded: (id: string)
 		>
 			<h2 className="font-cute text-[22px]/7.5">添加来源</h2>
 			{/* biome-ignore lint/a11y/useSemanticElements: 一组按钮，不需要 fieldset 的样式 */}
-			<div role="group" aria-label="服务商" className="relative grid grid-cols-3 gap-1.5 font-cute text-base">
+			<div role="group" aria-label="服务商" className="relative grid grid-cols-2 gap-1.5 font-cute text-base">
 				<Thumb className="rounded-2xl bg-sun" />
 				{first.map((v) => (
 					<button
@@ -537,6 +559,72 @@ function ProviderDialog({ value, data, onClose }: { value: Provider; data: Model
 	);
 }
 
+const NO_PRICE = { price_input: 0, price_cached: 0, price_output: 0 };
+type Price = typeof NO_PRICE;
+const PRICES = [
+	["price_input", "输入"],
+	["price_cached", "缓存"],
+	["price_output", "输出"],
+] as const;
+
+/** 价格。价目表里有时直接显示，不用填写；价格都为 0 表示交给价目表 */
+function Prices({
+	value,
+	listed,
+	onChange,
+}: {
+	value: Partial<Model>;
+	listed?: Price;
+	onChange: (price: Partial<Price>) => void;
+}) {
+	const known = Boolean(listed && listed.price_input + listed.price_output > 0);
+	const own = !value.price_listed && Boolean(value.price_input || value.price_output);
+	const [editing, setEditing] = useState(own);
+	const price = known && !editing ? listed : value;
+	return (
+		<div className="flex flex-col gap-1.5">
+			<div className="flex h-9 items-center justify-between gap-3">
+				<h3 className="font-cute text-lg/6.5">价格</h3>
+				<button
+					type="button"
+					aria-pressed={editing}
+					onClick={() => {
+						setEditing(!editing);
+						onChange(editing ? NO_PRICE : { ...NO_PRICE, ...(known && pickPrice(listed as Price)) });
+					}}
+					className="h-9 rounded-[14px] bg-off px-3 font-cute text-[15px] transition-colors hover:bg-lilac"
+				>
+					{editing ? "用价目表的" : "自己填"}
+				</button>
+			</div>
+			<div className="grid grid-cols-3 gap-2.5 rounded-3xl bg-off p-3 [--field:var(--paper)]">
+				{PRICES.map(([key, label]) => (
+					<div key={key} className="flex min-w-0 flex-col items-center gap-1">
+						<span className="text-mut text-sm">{label}</span>
+						{editing ? (
+							<Decimal label={`${label}价格`} value={value[key] ?? 0} onChange={(v) => onChange({ [key]: v })} />
+						) : (
+							<span className={cn("flex h-11 items-center font-cute text-xl", !price?.[key] && "text-base text-mut")}>
+								{price?.[key] ? yuan(price[key]) : key === "price_cached" && price?.price_input ? "同输入" : "—"}
+							</span>
+						)}
+					</div>
+				))}
+			</div>
+			<Hint>
+				{editing
+					? "每百万 token 的价格，单位是元。“缓存”是命中缓存的输入，留空时和输入相同。"
+					: known
+						? "每百万 token，来自公开价目表，每天更新。"
+						: value.model
+							? "公开价目表里没有这个模型，费用不计入统计。"
+							: "选好模型就会带出来，不用填。"}
+			</Hint>
+		</div>
+	);
+}
+const pickPrice = ({ price_input, price_cached, price_output }: Price): Price => ({ price_input, price_cached, price_output });
+
 function ModelDialog({ value, data, onClose }: { value: Partial<Model>; data: ModelConfig; onClose: () => void }) {
 	const [draft, setDraft] = useState(value);
 	// 不能列出模型的来源仍可手动填写
@@ -547,6 +635,9 @@ function ModelDialog({ value, data, onClose }: { value: Partial<Model>; data: Mo
 		meta: { quiet: true },
 	});
 	const patch = (v: Partial<Model>) => setDraft((now) => ({ ...now, ...v }));
+	const listed = catalog.find((m) => m.id === draft.model);
+	const use = listed?.use ?? (draft.model === value.model ? value.use : undefined);
+	const talks = !use || use === "chat" || ["chat", "light", "vision"].some((t) => value.id && data.routes[t]?.includes(value.id));
 	return (
 		<Dialog
 			title={value.id ? (value.name ?? "") : "添加模型"}
@@ -587,44 +678,32 @@ function ModelDialog({ value, data, onClose }: { value: Partial<Model>; data: Mo
 				label="模型标识"
 				help={catalog.length > 0 ? `可以从来源提供的 ${catalog.length} 个模型里选。` : "填写服务商文档里的模型名称。"}
 			>
-				<Text
+				<Combo
 					required
-					list="catalog"
 					value={draft.model ?? ""}
-					onChange={(model) => patch({ model, vision: catalog.find((m) => m.id === model)?.vision || draft.vision })}
+					onChange={(model) =>
+						// 价格留空，由价目表填写
+						patch({ model, vision: catalog.find((m) => m.id === model)?.vision ?? draft.vision, ...NO_PRICE })
+					}
+					options={Object.entries(USES).flatMap(([id, group]) =>
+						catalog.filter((m) => m.use === id).map((m) => ({ value: m.id, label: m.id, group })),
+					)}
 				/>
-				<datalist id="catalog">
-					{catalog.map((m) => (
-						<option key={m.id} value={m.id}>
-							{USES[m.use]}
-						</option>
-					))}
-				</datalist>
 			</Field>
-			<Check label="看得懂图片" value={draft.vision ?? false} onChange={(vision) => patch({ vision })} />
-			{!["embedding", "image", "speech", "hearing"].some((task) => value.id && data.routes[task]?.includes(value.id)) && (
-				<div className="flex min-w-0 flex-col gap-1.5">
-					<h3 className="font-cute text-lg/6.5">思考</h3>
-					<Seg
-						label="思考"
-						className="max-sm:[&>button]:px-2"
-						value={draft.thinking ?? ""}
-						items={[
-							["", "默认"],
-							["off", "关闭"],
-							["low", "低"],
-							["medium", "中"],
-							["high", "高"],
-							["max", "最高"],
-						]}
-						onChange={(thinking) => patch({ thinking })}
-					/>
-					<Hint>想得越多，回答越慢，也越贵。保存时会问一次服务商，不支持会告诉你。</Hint>
-				</div>
-			)}
+			{/* 用不到时只变灰，换模型时弹窗大小不变 */}
+			<div inert={!talks} className={cn("flex flex-col gap-4.5 transition-opacity", !talks && "opacity-35")}>
+				<Check label="看得懂图片" value={draft.vision ?? false} onChange={(vision) => patch({ vision })} />
+				<Thinking value={draft.thinking ?? ""} onChange={(thinking) => patch({ thinking })} />
+			</div>
+			<Prices
+				key={draft.model}
+				value={draft}
+				listed={listed ?? (draft.model === value.model && value.price_listed ? (value as Model) : undefined)}
+				onChange={patch}
+			/>
 			<Advanced>
 				<Field label="显示名称">
-					<Text value={draft.name ?? ""} onChange={(name) => patch({ name })} />
+					<Text value={draft.name ?? ""} placeholder={draft.model} onChange={(name) => patch({ name })} />
 				</Field>
 				<Count
 					label="单次最多输出"
@@ -634,20 +713,6 @@ function ModelDialog({ value, data, onClose }: { value: Partial<Model>; data: Mo
 					value={draft.max_tokens ?? 0}
 					onChange={(max_tokens) => patch({ max_tokens })}
 				/>
-				<div className="grid grid-cols-3 gap-2.5">
-					{(
-						[
-							["price_input", "输入 ¥"],
-							["price_cached", "缓存 ¥"],
-							["price_output", "输出 ¥"],
-						] as const
-					).map(([key, label]) => (
-						<Field key={key} label={label}>
-							<Decimal label={label} value={draft[key] ?? 0} onChange={(price) => patch({ [key]: price })} />
-						</Field>
-					))}
-				</div>
-				<Hint>每百万 token 的价格。“缓存”是命中缓存的输入，留空时和输入相同。</Hint>
 				<Field label="附加参数（JSON）" help='合并进请求体，例如 {"temperature": 0.8}。'>
 					<JsonArea value={draft.extra} onChange={(extra) => patch({ extra })} />
 				</Field>

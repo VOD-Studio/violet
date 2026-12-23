@@ -39,7 +39,7 @@ const lastDays = () =>
 const Stat = ({ value, label, className }: { value: string; label: string; className: string }) => (
 	<div className={`flex min-w-0 flex-col-reverse rounded-4xl px-6 py-4 ${className}`}>
 		<dt className="text-mut text-sm">{label}</dt>
-		<dd className="truncate font-cute text-4xl/12 tabular-nums">{value}</dd>
+		<dd className="truncate font-cute max-sm:text-2xl text-4xl/12 tabular-nums">{value}</dd>
 	</div>
 );
 
@@ -132,7 +132,7 @@ export function UsagePage() {
 						</dl>
 					</Card>
 					<Card title={`${date(day)}的明细`} hint="点上面的柱子换一天。费用按 1 美元 = 7 元折算，没有价格的模型不计入。">
-						<ul className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+						<ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,27rem),1fr))] gap-3">
 							{(byDay.get(day) ?? []).map((r) => (
 								<Strip
 									key={r.site + r.task + r.model}

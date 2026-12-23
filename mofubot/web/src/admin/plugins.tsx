@@ -5,6 +5,7 @@ import { Switch } from "./components/ui/switch.tsx";
 import { Die, Icon } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
 import { change, refresh, useData } from "./query.ts";
+import { Column, Columns } from "./scroll.tsx";
 import {
 	ask,
 	Button,
@@ -77,45 +78,50 @@ export function PluginsPage() {
 				</FileButton>
 			}
 		>
-			<div className="grid grid-cols-1 items-start gap-x-8 gap-y-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
-				<ul className="grid grid-cols-1 gap-3.5 pt-2 md:grid-cols-2">
-					{plugins.map((p, i) => {
-						const on = p === plugin;
-						const { label, tone } = STATE[p.state];
-						return (
-							<li
-								key={p.manifest.id}
-								data-on={on}
-								className={cn("relative flex h-47 flex-col rounded-[28px]", pickTone(p.settings.enabled ? toneAt(i) : "off", on))}
-							>
-								<button
-									type="button"
-									aria-pressed={on}
-									onClick={() => setChosen(p.manifest.id)}
-									className="flex min-h-0 flex-1 items-start gap-4 rounded-[28px] p-5 text-left"
+			<Columns className="lg:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_28rem]">
+				<Column>
+					<ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-3.5 pt-2">
+						{plugins.map((p, i) => {
+							const on = p === plugin;
+							const { label, tone } = STATE[p.state];
+							return (
+								<li
+									key={p.manifest.id}
+									data-on={on}
+									className={cn(
+										"relative flex h-47 flex-col rounded-[28px]",
+										pickTone(p.settings.enabled ? toneAt(i) : "off", on),
+									)}
 								>
-									<Die name={p.manifest.name} size={56} className="wiggle" />
-									<span className="min-w-0 flex-1">
-										<span className="block truncate font-cute text-[21px]/7">{p.manifest.name}</span>
-										<span className="line-clamp-2 text-mut text-sm">{p.manifest.description}</span>
-									</span>
-								</button>
-								<div className="flex items-center justify-between px-5 pb-4.5">
-									<Tag tone={tone}>{label}</Tag>
-									<Switch
-										checked={p.settings.enabled}
-										onCheckedChange={(enabled) => toggle(p, enabled)}
-										aria-label={`启用 ${p.manifest.name}`}
-									/>
-								</div>
-							</li>
-						);
-					})}
-					<li className="sheet-dots flex h-47 flex-col items-center justify-center gap-2 rounded-[28px] px-6 text-center text-mut">
-						<Icon name="add" size={40} />
-						{plugins.length === 0 ? "插件可以增加工具、命令和模型来源" : "下一个放这里"}
-					</li>
-				</ul>
+									<button
+										type="button"
+										aria-pressed={on}
+										onClick={() => setChosen(p.manifest.id)}
+										className="flex min-h-0 flex-1 items-start gap-4 rounded-[28px] p-5 text-left"
+									>
+										<Die name={p.manifest.name} size={56} className="wiggle" />
+										<span className="min-w-0 flex-1">
+											<span className="block truncate font-cute text-[21px]/7">{p.manifest.name}</span>
+											<span className="line-clamp-2 text-mut text-sm">{p.manifest.description}</span>
+										</span>
+									</button>
+									<div className="flex items-center justify-between px-5 pb-4.5">
+										<Tag tone={tone}>{label}</Tag>
+										<Switch
+											checked={p.settings.enabled}
+											onCheckedChange={(enabled) => toggle(p, enabled)}
+											aria-label={`启用 ${p.manifest.name}`}
+										/>
+									</div>
+								</li>
+							);
+						})}
+						<li className="sheet-dots flex h-47 flex-col items-center justify-center gap-2 rounded-[28px] px-6 text-center text-mut">
+							<Icon name="add" size={40} />
+							{plugins.length === 0 ? "插件可以增加工具、命令和模型来源" : "下一个放这里"}
+						</li>
+					</ul>
+				</Column>
 				{plugin && (
 					<Detail title={plugin.manifest.name} open={plugin.manifest.id === chosen} onClose={() => setChosen("")}>
 						<div className="flex flex-col gap-4">
@@ -126,7 +132,7 @@ export function PluginsPage() {
 						</div>
 					</Detail>
 				)}
-			</div>
+			</Columns>
 		</Page>
 	);
 }

@@ -1,10 +1,11 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, type PersonaLibrary, type Settings, type Site } from "./api.ts";
 import { Face } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
 import { change, refresh, useData } from "./query.ts";
-import { Button, Card, Check, Copyable, Count, Dialog, Field, pickTone, SaveBar, Seg, Text, toneAt } from "./ui.tsx";
+import { Button, Card, Check, Combo, Copyable, Count, Dialog, Field, pickTone, SaveBar, Seg, toneAt } from "./ui.tsx";
+import { type Zone, zones } from "./zones.ts";
 
 const COLORS = ["#ff9dbb", "#8fcdff", "#ffd968", "#8fe3c6", "#c9b5ff", "#c2703d"];
 
@@ -85,6 +86,12 @@ export function SettingsTab({ base, site }: { base: string; site: Site }) {
 	const library = useData<PersonaLibrary>("personas");
 	const [draft, setDraft] = useState<Partial<Settings>>({});
 	const [key, setKey] = useState("");
+	const [places, setPlaces] = useState<Zone[]>([{ value: saved.timezone, label: saved.timezone, group: "" }]);
+	// 等页面显示出来再读取
+	useEffect(() => {
+		const timer = setTimeout(() => setPlaces(zones()), 300);
+		return () => clearTimeout(timer);
+	}, []);
 	const value = { ...saved, ...draft };
 	const patch = (v: Partial<Settings>) => setDraft((current) => ({ ...current, ...v }));
 	const { widget, limits } = value;
@@ -99,7 +106,7 @@ export function SettingsTab({ base, site }: { base: string; site: Site }) {
 		<>
 			<div className="grid grid-cols-1 gap-x-8 gap-y-9 md:max-xl:grid-cols-2 xl:grid-cols-3">
 				<Card title="谁来当值">
-					<ul aria-label="人设" className="grid grid-cols-2 gap-3 pt-2.5">
+					<ul aria-label="人设" className="grid grid-cols-2 gap-3 2xl:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] pt-2.5">
 						{personas.map((p, i) => (
 							<li key={p.id}>
 								<button
@@ -133,12 +140,7 @@ export function SettingsTab({ base, site }: { base: string; site: Site }) {
 						/>
 					</div>
 					<Field label="时区">
-						<Text list="timezones" value={value.timezone} onChange={(timezone) => patch({ timezone })} />
-						<datalist id="timezones">
-							{Intl.supportedValuesOf("timeZone").map((zone) => (
-								<option key={zone} value={zone} />
-							))}
-						</datalist>
+						<Combo value={value.timezone} onChange={(timezone) => patch({ timezone })} options={places} />
 					</Field>
 				</Card>
 				<Card title="网站角落的聊天窗口">

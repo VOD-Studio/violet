@@ -43,7 +43,7 @@ func TestPricesFollowThePublicTableUntilAnAdministratorEditsThem(t *testing.T) {
 	add := func(provider, model string) *Model {
 		t.Helper()
 		m, err := s.SaveModel(t.Context(), Model{ProviderID: provider, Model: model, PriceListed: true})
-		if err != nil || m.PriceListed {
+		if err != nil || (m.PriceListed && m.PriceInput == 0) {
 			t.Fatalf("新模型不能自称价格来自价目表：%+v %v", m, err)
 		}
 		return m
@@ -74,7 +74,7 @@ func TestPricesFollowThePublicTableUntilAnAdministratorEditsThem(t *testing.T) {
 	}
 
 	input = "2e-06"
-	s.prices.at = time.Now().Add(-priceAge - time.Minute)
+	s.prices.Load().at = time.Now().Add(-priceAge - time.Minute)
 	m = want(m.ID, 14, 14, 0.7, true, "随价目表更新")
 	m.Name = "改个名字"
 	if saved, err := s.SaveModel(t.Context(), *m); err != nil || !saved.PriceListed || saved.PriceWritten != 21 {

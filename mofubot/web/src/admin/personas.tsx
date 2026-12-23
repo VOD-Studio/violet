@@ -4,6 +4,7 @@ import { cardFromPng, personaFromCard } from "./card.ts";
 import { Face } from "./icon.tsx";
 import { change, useData } from "./query.ts";
 import { PersonaTalk } from "./rehearsal.tsx";
+import { Column, Columns, useWide } from "./scroll.tsx";
 import {
 	Advanced,
 	Area,
@@ -23,7 +24,6 @@ import {
 	SaveBar,
 	Text,
 	toast,
-	useWide,
 } from "./ui.tsx";
 
 const AVATAR_LIMIT = 500 << 10;
@@ -179,28 +179,33 @@ export function PersonasPage() {
 				</>
 			}
 		>
-			<div className="grid grid-cols-1 items-start gap-x-8 gap-y-6 lg:grid-cols-[14.5rem_minmax(0,1fr)] xl:grid-cols-[14.5rem_minmax(0,1fr)_21rem]">
-				<List label="全部人设">
-					{[
-						...data.personas.map((p) => ({ p, builtin: false })),
-						...[data.default, ...data.presets].map((p) => ({ p, builtin: true })),
-					].map(({ p, builtin }) => (
-						<Item
-							key={p.id}
-							media={<Face src={p.avatar} name={p.name} />}
-							title={p.name}
-							hint={builtin ? "内置" : "我的"}
-							selected={wide ? p.id === saved?.id : open && p.id === saved?.id}
-							onClick={() => {
-								show(p, { saved: p, builtin }).catch(report);
-							}}
-						/>
-					))}
-				</List>
+			<Columns
+				at="xl"
+				className="lg:grid-cols-[14.5rem_minmax(0,1fr)] xl:grid-cols-[14.5rem_minmax(0,1fr)_21rem] 2xl:grid-cols-[16rem_minmax(0,1fr)_30rem]"
+			>
+				<Column>
+					<List label="全部人设">
+						{[
+							...data.personas.map((p) => ({ p, builtin: false })),
+							...[data.default, ...data.presets].map((p) => ({ p, builtin: true })),
+						].map(({ p, builtin }) => (
+							<Item
+								key={p.id}
+								media={<Face src={p.avatar} name={p.name} />}
+								title={p.name}
+								hint={builtin ? "内置" : "我的"}
+								selected={wide ? p.id === saved?.id : open && p.id === saved?.id}
+								onClick={() => {
+									show(p, { saved: p, builtin }).catch(report);
+								}}
+							/>
+						))}
+					</List>
+				</Column>
 				{wide ? (
 					<>
-						{editor}
-						<div className="lg:max-xl:col-start-2 xl:sticky xl:top-8">{talk}</div>
+						<Column>{editor}</Column>
+						<Column className="lg:max-xl:col-start-2">{talk}</Column>
 					</>
 				) : (
 					<Detail title={draft.name || "新的人设"} open={open} onClose={() => setOpen(false)}>
@@ -210,7 +215,7 @@ export function PersonasPage() {
 						</div>
 					</Detail>
 				)}
-			</div>
+			</Columns>
 		</Page>
 	);
 }

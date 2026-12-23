@@ -3,6 +3,7 @@ import { moment, when } from "../shared/format.ts";
 import { api, type JournalEntry, type JournalSettings, type Settings } from "./api.ts";
 import { Icon, type IconName, Tape } from "./icon.tsx";
 import { change, useData } from "./query.ts";
+import { Column, Columns } from "./scroll.tsx";
 import { Button, Check, Choice, Count, Detail, Empty, Field, Item, List, Problem, Tag, Text, toast } from "./ui.tsx";
 
 interface Journal {
@@ -36,9 +37,14 @@ export function JournalTab({ base }: { base: string }) {
 	};
 	const entry = data.entries.find((e) => e.slot === chosen) ?? data.entries[0];
 	return (
-		<div className="grid grid-cols-1 items-start gap-x-8 gap-y-8 lg:max-xl:grid-cols-2 xl:grid-cols-[18rem_minmax(0,1fr)_24rem]">
-			<JournalForm base={base} settings={settings} functions={data.functions} />
-			<section aria-label="写过的" className="flex min-w-0 flex-col gap-3">
+		<Columns
+			at="xl"
+			className="lg:max-xl:grid-cols-2 xl:grid-cols-[18rem_minmax(0,1fr)_24rem] 2xl:grid-cols-[20rem_minmax(0,1fr)_minmax(0,1fr)]"
+		>
+			<Column>
+				<JournalForm base={base} settings={settings} functions={data.functions} />
+			</Column>
+			<Column label="写过的" className="gap-3">
 				<div className="grid grid-cols-2 gap-2.5">
 					<Button kind="primary" onClick={() => write("diary")}>
 						写一篇日记
@@ -48,7 +54,7 @@ export function JournalTab({ base }: { base: string }) {
 					</Button>
 				</div>
 				{data.entries.length === 0 && <Empty>还没有写过。</Empty>}
-				<List label="写过的" className="xl:max-h-[calc(100dvh-16rem)] xl:overflow-y-auto">
+				<List label="写过的">
 					{data.entries.map((e) => (
 						<Item
 							key={e.slot}
@@ -61,13 +67,13 @@ export function JournalTab({ base }: { base: string }) {
 						/>
 					))}
 				</List>
-			</section>
+			</Column>
 			{entry && (
 				<Detail
 					title={KIND[entry.kind].label}
 					open={entry.slot === chosen}
 					onClose={() => setChosen("")}
-					className="lg:max-xl:col-span-2 xl:sticky xl:top-8"
+					className="lg:max-xl:col-span-2"
 				>
 					<article className="lined relative flex min-h-120 flex-col rounded-[34px] px-7 pt-6 pb-5">
 						<Tape width={116} left="calc(50% - 58px)" />
@@ -86,7 +92,7 @@ export function JournalTab({ base }: { base: string }) {
 					</article>
 				</Detail>
 			)}
-		</div>
+		</Columns>
 	);
 }
 

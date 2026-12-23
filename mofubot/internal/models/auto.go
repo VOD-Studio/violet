@@ -109,8 +109,16 @@ func (s *Service) fill(ctx context.Context) {
 
 var errNoList = fmt.Errorf("%w: 这种来源不能列出模型，请手动添加", ErrInvalid)
 
+// Listing 是来源提供的一个模型，以及价目表里的价格。价格的含义与 Model 相同，查不到时为 0。
+type Listing struct {
+	llm.ModelInfo
+	PriceInput  float64 `json:"price_input"`
+	PriceOutput float64 `json:"price_output"`
+	PriceCached float64 `json:"price_cached"`
+}
+
 // Catalog 列出来源提供的全部模型。
-func (s *Service) Catalog(ctx context.Context, providerID string) ([]llm.ModelInfo, error) {
+func (s *Service) Catalog(ctx context.Context, providerID string) ([]Listing, error) {
 	client, err := s.client(ctx, providerID)
 	if err != nil {
 		return nil, err
@@ -119,7 +127,23 @@ func (s *Service) Catalog(ctx context.Context, providerID string) ([]llm.ModelIn
 	if !ok {
 		return nil, errNoList
 	}
-	return lister.List(ctx)
+	list, err := lister.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	provider, err := s.provider(ctx, providerID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Listing, len(list))
+	listed, group := s.listings(ctx), llm.PriceGroup(provider.Kind, provider.BaseURL)
+	for i, m := range list {
+		found := listed(group, m.ID)
+		m.Use = settleUse(m.Use, found)
+		m.Vision = m.Vision || found.vision
+		out[i] = Listing{m, found.input, found.output, found.cached}
+	}
+	return out, nil
 }
 
 // Detected 是自动选择的结果。
@@ -220,7 +244,7 @@ type detector struct {
 	*Service
 	provider string
 	state    autoState
-	list     []llm.ModelInfo
+	list     []Listing
 	out      *Detected
 }
 
@@ -253,6 +277,14 @@ func (d *detector) seeing() []Model {
 
 // errUnfit 表示模型明确不能胜任，不需要再试。
 var errUnfit = errors.New("模型不能完成这项任务")
+
+// unfit 判断试用失败是因为模型不能胜任，而不是网络、额度等暂时的问题。
+func unfit(err error) bool {
+	if e, ok := errors.AsType[*llm.APIError](err); ok {
+		return e.Status == 400 || e.Status == 404 || e.Status == 415 || e.Status == 422
+	}
+	return errors.Is(err, errUnfit)
+}
 
 func (d *detector) choose(ctx context.Context, task string, list []Model, probe func(context.Context, *Model) error) error {
 	existing, err := d.Models(ctx)
@@ -351,7 +383,7 @@ func (s *Service) ask(ctx context.Context, m Model, req llm.Request) (string, er
 	}
 	resp, err := s.generate(ctx, Call{Task: "test"}, m, req, func(llm.Delta) {})
 	if err != nil {
-		if e, ok := errors.AsType[*llm.APIError](err); ok && (e.Status == 400 || e.Status == 404 || e.Status == 415 || e.Status == 422) {
+		if unfit(err) {
 			err = errors.Join(errUnfit, err)
 		}
 		return "", err

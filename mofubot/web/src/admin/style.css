@@ -75,13 +75,17 @@
 }
 
 @layer base {
+	* {
+		scrollbar-width: thin;
+		scrollbar-color: color-mix(in oklab, var(--ink) 25%, transparent) transparent;
+	}
 	html {
 		/* 用键盘切换时，聚焦的控件不会停在手机底部导航的后面 */
-		@apply scroll-pt-4 scroll-pb-32 md:scroll-pb-8;
+		@apply scroll-pt-4 scroll-pb-32;
 		background-color: var(--page);
 	}
 	body {
-		@apply font-medium text-[15px] text-ink antialiased;
+		@apply min-h-dvh font-medium text-[15px] text-ink antialiased;
 		background-color: var(--page);
 		background-image:
 			linear-gradient(90deg, var(--check) 50%, transparent 50%), linear-gradient(var(--check) 50%, transparent 50%);
@@ -115,7 +119,78 @@
 	}
 }
 
+/* 渐隐的长度要能过渡，得先登记 */
+@property --fade-above {
+	syntax: "<length>";
+	inherits: false;
+	initial-value: 0px;
+}
+@property --fade-below {
+	syntax: "<length>";
+	inherits: false;
+	initial-value: 0px;
+}
+
 @layer components {
+	/* 滚动区：滑块平时看不见，指针移进来或正在滚动时出现 */
+	.scroll-view {
+		scrollbar-width: none;
+		scroll-padding-block: 1.25rem;
+		transition:
+			--fade-above 180ms ease-out,
+			--fade-below 180ms ease-out;
+	}
+	.scroll[data-above="true"] > .scroll-view {
+		--fade-above: 24px;
+	}
+	.scroll[data-below="true"] > .scroll-view {
+		--fade-below: 24px;
+	}
+	.scroll[data-over="true"] > .scroll-view {
+		mask-image: linear-gradient(transparent, #000 var(--fade-above), #000 calc(100% - var(--fade-below)), transparent);
+	}
+	.scroll-track {
+		position: absolute;
+		z-index: 11;
+		inset: 3px 3px 3px auto;
+		width: 6px;
+		pointer-events: none;
+	}
+	.scroll:not([data-over="true"]) > .scroll-track {
+		display: none;
+	}
+	.scroll-track > span {
+		--length: min(100%, max(24px, var(--ratio) * 100%));
+		position: absolute;
+		inset-inline: 0;
+		top: calc(var(--progress) * (100% - var(--length)));
+		height: var(--length);
+		border-radius: 3px;
+		background: color-mix(in oklab, var(--ink) 25%, transparent);
+		opacity: 0;
+		pointer-events: auto;
+		touch-action: none;
+		cursor: grab;
+		transition:
+			opacity 300ms ease-out 800ms,
+			background-color 150ms ease-out;
+	}
+	.scroll:hover > .scroll-track > span,
+	.scroll[data-moving] > .scroll-track > span,
+	.scroll-track > span:active {
+		opacity: 1;
+		transition:
+			opacity 150ms ease-out,
+			background-color 150ms ease-out;
+	}
+	.scroll-track > span:hover,
+	.scroll-track > span:active {
+		background: color-mix(in oklab, var(--ink) 40%, transparent);
+	}
+	.scroll-track > span:active {
+		cursor: grabbing;
+	}
+
 	/* 标题下面的荧光笔 */
 	.marked {
 		display: inline;
@@ -306,6 +381,62 @@
 		background: repeating-linear-gradient(115deg, var(--stripe-a, #ff9dbb) 0 9px, var(--stripe-b, #ffb3ca) 9px 18px);
 	}
 
+	/* 思考程度的拖拉条。--at 是 0 到 1 的位置，滑块宽 3.5rem，两端各留出半个滑块 */
+	.slider-fill {
+		width: calc(1.75rem + var(--at) * (100% - 3.5rem));
+		transition:
+			width 420ms var(--slide),
+			opacity 300ms;
+	}
+	.slider-thumb {
+		left: calc(var(--at) * 100%);
+		translate: -50% 0;
+		transition:
+			left 420ms var(--slide),
+			opacity 300ms;
+	}
+	.slider-thumb path {
+		transition: fill 200ms;
+	}
+	.slider[data-drag="true"] :is(.slider-fill, .slider-thumb) {
+		transition-duration: 0s;
+	}
+	.slider[data-idle="true"] .slider-fill {
+		opacity: 0;
+	}
+	.slider[data-idle="true"] .slider-thumb {
+		opacity: 0.4;
+	}
+	/* 点击和拖动由透明的原生滑块接收，它的滑块要和画出来的一样宽，位置才对得上 */
+	.slider-input::-webkit-slider-thumb {
+		appearance: none;
+		width: 3.5rem;
+		height: 5.25rem;
+	}
+	.slider-input::-moz-range-thumb {
+		border: 0;
+		width: 3.5rem;
+		height: 5.25rem;
+	}
+	.slider-focus {
+		position: absolute;
+		inset: 0.875rem 0 auto;
+		height: 1.75rem;
+		border-radius: 999px;
+		pointer-events: none;
+	}
+	.slider-input:focus-visible + .slider-focus {
+		box-shadow: inset 0 0 0 2px var(--accent);
+	}
+	.boing {
+		animation: boing 380ms var(--spring);
+	}
+	.buzz {
+		animation: buzz 260ms linear infinite;
+	}
+	.snore {
+		animation: snore 2.6s ease-in-out infinite;
+	}
 	.skeleton {
 		position: relative;
 		overflow: hidden;
@@ -408,6 +539,30 @@
 	}
 	95% {
 		transform: rotate(8deg);
+	}
+}
+@keyframes boing {
+	from {
+		transform: scale(0.86) rotate(-7deg);
+	}
+}
+@keyframes buzz {
+	25% {
+		transform: translate(0.6px, -0.8px) rotate(-1.6deg);
+	}
+	75% {
+		transform: translate(-0.6px, 0.6px) rotate(1.6deg);
+	}
+}
+@keyframes snore {
+	0%,
+	100% {
+		opacity: 0.25;
+		transform: translateY(3px);
+	}
+	50% {
+		opacity: 1;
+		transform: translateY(-2px);
 	}
 }
 @keyframes grow {
