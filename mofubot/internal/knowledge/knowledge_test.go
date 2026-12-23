@@ -151,7 +151,7 @@ func TestSplitKeepsEveryCharacter(t *testing.T) {
 			t.Fatalf("片段过长：%d", len([]rune(c)))
 		}
 	}
-	if v := encodeVector([]float32{3, 4}); math.Abs(dot(v, v)-1) > 1e-6 {
+	if v := EncodeVector([]float32{3, 4}); math.Abs(Similarity(v, v)-1) > 1e-6 {
 		t.Fatal("向量没有归一化")
 	}
 }

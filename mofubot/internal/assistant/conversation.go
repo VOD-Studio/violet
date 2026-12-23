@@ -19,6 +19,10 @@ type Conversation struct {
 	Title     string    `json:"title"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+
+	// summary 概括编号不大于 summaryUntil 的消息，它们不再以原文交给模型。
+	summary      string
+	summaryUntil int64
 }
 
 // StoredMessage 是保存下来的一条消息。
@@ -59,12 +63,12 @@ func newID() string {
 
 func scanConversation(r *sql.Rows) (c Conversation, err error) {
 	var created, updated int64
-	err = r.Scan(&c.ID, &c.SiteID, &c.Owner, &c.Title, &created, &updated)
+	err = r.Scan(&c.ID, &c.SiteID, &c.Owner, &c.Title, &created, &updated, &c.summary, &c.summaryUntil)
 	c.CreatedAt, c.UpdatedAt = time.Unix(created, 0).UTC(), time.Unix(updated, 0).UTC()
 	return c, err
 }
 
-const conversationColumns = `id, site_id, owner, title, created_at, updated_at`
+const conversationColumns = `id, site_id, owner, title, created_at, updated_at, summary, summary_until`
 
 // Conversations 列出所有者最近的对话。
 func (a *Assistant) Conversations(ctx context.Context, siteID, owner string) ([]Conversation, error) {
@@ -104,7 +108,7 @@ func (a *Assistant) Messages(ctx context.Context, conversationID string, limit i
 func (a *Assistant) createConversation(ctx context.Context, siteID, owner, title string) (*Conversation, error) {
 	now := time.Now().UTC().Truncate(time.Second)
 	c := &Conversation{ID: newID(), SiteID: siteID, Owner: owner, Title: clip(title, 40), CreatedAt: now, UpdatedAt: now}
-	_, err := a.DB.Write.ExecContext(ctx, `INSERT INTO conversations (`+conversationColumns+`) VALUES (?, ?, ?, ?, ?, ?)`, c.ID, siteID, owner, c.Title, now.Unix(), now.Unix())
+	_, err := a.DB.Write.ExecContext(ctx, `INSERT INTO conversations (id, site_id, owner, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`, c.ID, siteID, owner, c.Title, now.Unix(), now.Unix())
 	return c, err
 }
 

@@ -3,6 +3,7 @@ package app
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
@@ -30,6 +31,26 @@ type fakeModel struct {
 	mu       sync.Mutex
 	replies  []reply
 	requests []map[string]any
+	// background 按系统提示中的关键词回答整理记忆等后台调用，不占用 replies。
+	background map[string]string
+	seen       map[string]string
+}
+
+func (m *fakeModel) answerInBackground(body map[string]any) (string, bool) {
+	messages, _ := body["messages"].([]any)
+	first, _ := messages[0].(map[string]any)
+	system, _ := first["content"].(string)
+	for _, marker := range []string{"长期记忆", "概括成给助手", "识别一张图片"} {
+		if first["role"] == "system" && strings.Contains(system, marker) {
+			raw, _ := json.Marshal(messages[1:])
+			if m.seen == nil {
+				m.seen = map[string]string{}
+			}
+			m.seen[marker] = string(raw)
+			return cmp.Or(m.background[marker], "{}"), true
+		}
+	}
+	return "", false
 }
 
 type reply struct {
@@ -45,10 +66,14 @@ func (m *fakeModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	m.mu.Lock()
-	m.requests = append(m.requests, body)
 	next := reply{text: "没有更多编排"}
-	if len(m.replies) > 0 {
-		next, m.replies = m.replies[0], m.replies[1:]
+	if text, ok := m.answerInBackground(body); ok {
+		next = reply{text: text}
+	} else {
+		m.requests = append(m.requests, body)
+		if len(m.replies) > 0 {
+			next, m.replies = m.replies[0], m.replies[1:]
+		}
 	}
 	m.mu.Unlock()
 	if next.status != 0 {

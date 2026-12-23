@@ -17,6 +17,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/config"
 	"github.com/VOD-Studio/mofubot/internal/httpapi"
 	"github.com/VOD-Studio/mofubot/internal/knowledge"
+	"github.com/VOD-Studio/mofubot/internal/memory"
 	"github.com/VOD-Studio/mofubot/internal/models"
 	"github.com/VOD-Studio/mofubot/internal/persona"
 	"github.com/VOD-Studio/mofubot/internal/plugin"
@@ -34,6 +35,7 @@ type App struct {
 	Broker    *broker.Broker
 	Assistant *assistant.Assistant
 	Plugins   *plugin.Manager
+	Memory    *memory.Service
 
 	db *store.DB
 }
@@ -69,25 +71,33 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("读取插件: %w", err), db.Close())
 	}
+	siteSettings := settings.NewService(db)
+	memories := memory.New(db, modelService, siteSettings)
 	bot := &assistant.Assistant{
 		DB: db, Sites: sites, Broker: calls, Models: modelService, Knowledge: index,
-		Personas: persona.NewService(db), Settings: settings.NewService(db),
-		Extensions: []assistant.Extension{plugins},
+		Personas: persona.NewService(db), Settings: siteSettings,
+		Extensions: []assistant.Extension{memories, plugins},
 	}
 	return &App{
-		Sites: sites, Broker: calls, Assistant: bot, Plugins: plugins, db: db,
-		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Plugins: plugins, Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
+		Sites: sites, Broker: calls, Assistant: bot, Plugins: plugins, Memory: memories, db: db,
+		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Plugins: plugins, Memory: memories, Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
 	}, nil
 }
 
 // Run 执行后台任务直到 ctx 取消。
 func (a *App) Run(ctx context.Context) {
 	go a.Assistant.Knowledge.Run(ctx)
-	tick := time.NewTicker(6 * time.Hour)
+	go a.every(ctx, 10*time.Minute, "整理记忆", a.Memory.Sweep)
+	a.every(ctx, 6*time.Hour, "清理过期对话", a.Assistant.Cleanup)
+}
+
+// every 立即执行一次任务，之后按间隔重复，直到 ctx 取消。
+func (a *App) every(ctx context.Context, interval time.Duration, name string, task func(context.Context) error) {
+	tick := time.NewTicker(interval)
 	defer tick.Stop()
 	for {
-		if err := a.Assistant.Cleanup(ctx); err != nil && ctx.Err() == nil {
-			slog.Error("清理过期对话失败", "error", err)
+		if err := task(ctx); err != nil && ctx.Err() == nil {
+			slog.Error(name+"失败", "error", err)
 		}
 		select {
 		case <-ctx.Done():

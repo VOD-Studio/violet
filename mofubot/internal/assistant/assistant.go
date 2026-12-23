@@ -168,7 +168,7 @@ func (a *Assistant) Start(ctx context.Context, req Request) (*Turn, error) {
 		cancel()
 	}
 
-	past, err := a.Messages(ctx, c.ID, historyMessages)
+	past, err := a.recent(ctx, c)
 	if err == nil {
 		_, err = a.saveMessage(ctx, c.ID, "user", req.Text, Extra{})
 	}
@@ -235,6 +235,9 @@ func (r *run) execute(ctx context.Context, past []StoredMessage) {
 		r.wg.Go(func() {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Minute)
 			defer cancel()
+			if err := r.summarize(ctx, r.conversation); err != nil {
+				slog.Warn("概括对话失败", "conversation", r.conversation.ID, "error", err)
+			}
 			for _, e := range r.Extensions {
 				e.After(ctx, r.scope, reply)
 			}
@@ -309,6 +312,9 @@ func (r *run) reply(ctx context.Context, past []StoredMessage) (string, error) {
 		if s := strings.TrimSpace(e.Context(ctx, r.scope)); s != "" {
 			notes = append(notes, s)
 		}
+	}
+	if r.conversation.summary != "" {
+		notes = append(notes, "这段对话更早的内容概括："+r.conversation.summary)
 	}
 	messages := append(history(past), llm.UserText(r.contextBlock(r.persona.State(), notes)+r.req.Text))
 	messages = mergeUsers(messages)

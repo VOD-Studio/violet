@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/assistant"
+	"github.com/VOD-Studio/mofubot/internal/memory"
 	"github.com/VOD-Studio/mofubot/internal/models"
 	"github.com/VOD-Studio/mofubot/internal/persona"
 	"github.com/VOD-Studio/mofubot/internal/plugin"
@@ -129,7 +130,7 @@ func (s *Server) widgetRoutes() {
 			fail(w, r, err)
 			return
 		}
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE")
 		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Mofubot-Guest")
 		w.Header().Set("Access-Control-Max-Age", "600")
 		w.WriteHeader(http.StatusNoContent)
@@ -215,6 +216,35 @@ func (s *Server) widgetRoutes() {
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
+	})
+	memories := func(v *visitor) memory.Owner { return memory.Owner{SiteID: v.site.ID, ID: v.owner} }
+	handle("GET /memories", func(w http.ResponseWriter, r *http.Request, v *visitor) {
+		state, err := s.Memory.State(r.Context(), memories(v))
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		list, err := s.Memory.List(r.Context(), memories(v))
+		respond(w, r, map[string]any{"available": state.Available, "enabled": state.Enabled, "profile": state.Profile, "memories": list}, err)
+	})
+	handle("PUT /memories", func(w http.ResponseWriter, r *http.Request, v *visitor) {
+		var in struct {
+			Enabled bool `json:"enabled"`
+		}
+		if !decode(w, r, 4<<10, &in) {
+			return
+		}
+		if v.identity == nil {
+			fail(w, r, errForbidden)
+			return
+		}
+		respond(w, r, nil, s.Memory.SetEnabled(r.Context(), memories(v), in.Enabled))
+	})
+	handle("DELETE /memories", func(w http.ResponseWriter, r *http.Request, v *visitor) {
+		respond(w, r, nil, s.Memory.Clear(r.Context(), memories(v)))
+	})
+	handle("DELETE /memories/{id}", func(w http.ResponseWriter, r *http.Request, v *visitor) {
+		respond(w, r, nil, s.Memory.Delete(r.Context(), memories(v), r.PathValue("id")))
 	})
 	handle("GET /commands", func(w http.ResponseWriter, r *http.Request, v *visitor) {
 		writeJSON(w, http.StatusOK, map[string]any{"commands": s.Assistant.Commands(r.Context(), assistant.Scope{SiteID: v.site.ID, Owner: v.owner, Identity: v.identity})})
@@ -348,7 +378,7 @@ func widgetError(err error) (status int, code string, ok bool) {
 		return http.StatusConflict, "busy", true
 	case errors.Is(err, models.ErrNotConfigured):
 		return http.StatusServiceUnavailable, "not_configured", true
-	case errors.Is(err, assistant.ErrInvalid), errors.Is(err, models.ErrInvalid), errors.Is(err, persona.ErrInvalid), errors.Is(err, settings.ErrInvalid), errors.Is(err, plugin.ErrInvalid):
+	case errors.Is(err, assistant.ErrInvalid), errors.Is(err, models.ErrInvalid), errors.Is(err, persona.ErrInvalid), errors.Is(err, settings.ErrInvalid), errors.Is(err, plugin.ErrInvalid), errors.Is(err, memory.ErrInvalid):
 		return http.StatusBadRequest, "invalid_request", true
 	case errors.Is(err, store.ErrNotFound):
 		return http.StatusNotFound, "not_found", true

@@ -138,7 +138,7 @@ func (x *Index) embedBatch(ctx context.Context) (int, error) {
 	}
 	return len(items), x.db.Tx(ctx, func(tx *sql.Tx) error {
 		for i, v := range items {
-			if _, err := tx.ExecContext(ctx, `UPDATE chunks SET vector = ?, vector_model = ? WHERE id = ?`, encodeVector(vectors[i]), used, v.id); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE chunks SET vector = ?, vector_model = ? WHERE id = ?`, EncodeVector(vectors[i]), used, v.id); err != nil {
 				return err
 			}
 		}
@@ -146,8 +146,8 @@ func (x *Index) embedBatch(ctx context.Context) (int, error) {
 	})
 }
 
-// encodeVector 归一化后保存，查询时点积即余弦相似度。
-func encodeVector(v []float32) []byte {
+// EncodeVector 归一化后编码，便于保存与比较。
+func EncodeVector(v []float32) []byte {
 	var sum float64
 	for _, f := range v {
 		sum += float64(f) * float64(f)
@@ -163,7 +163,8 @@ func encodeVector(v []float32) []byte {
 	return out
 }
 
-func dot(a, b []byte) float64 {
+// Similarity 返回两个 EncodeVector 结果的余弦相似度，维度不同时为 -1。
+func Similarity(a, b []byte) float64 {
 	if len(a) != len(b) {
 		return -1
 	}
@@ -271,7 +272,7 @@ func (x *Index) semantic(ctx context.Context, siteID, text, filter string, args 
 	if err != nil {
 		return nil, err
 	}
-	query := encodeVector(vectors[0])
+	query := EncodeVector(vectors[0])
 	type scored struct {
 		id    int64
 		score float64
@@ -279,7 +280,7 @@ func (x *Index) semantic(ctx context.Context, siteID, text, filter string, args 
 	var buf sql.RawBytes
 	list, err := store.Query(ctx, x.db.Read, func(r *sql.Rows) (s scored, err error) {
 		err = r.Scan(&s.id, &buf)
-		s.score = dot(query, buf)
+		s.score = Similarity(query, buf)
 		return s, err
 	}, `SELECT c.id, c.vector FROM chunks c JOIN documents d ON d.rowid = c.document WHERE c.vector_model = ? AND `+filter, append([]any{used}, args...)...)
 	if err != nil {

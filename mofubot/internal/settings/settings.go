@@ -29,6 +29,8 @@ type Settings struct {
 	GuestsAllowed bool `json:"guests_allowed"`
 	// RetentionDays 是对话保留天数，0 表示一直保留。
 	RetentionDays int `json:"retention_days"`
+	// Memory 决定是否为登录用户保存长期记忆，用户自己还可以单独关闭。
+	Memory bool `json:"memory"`
 }
 
 // Widget 是聊天窗口的外观。
@@ -48,7 +50,7 @@ type Limits struct {
 // Default 返回新站点的设置。
 func Default() Settings {
 	return Settings{
-		Timezone: "Asia/Shanghai", GuestsAllowed: true, RetentionDays: 90, DisabledFunctions: []string{},
+		Timezone: "Asia/Shanghai", GuestsAllowed: true, RetentionDays: 90, Memory: true, DisabledFunctions: []string{},
 		Widget: Widget{Enabled: true, Color: "#c2703d", Position: "right"},
 		Limits: Limits{GuestMessages: 20, UserMessages: 200, Tokens: 5_000_000},
 	}

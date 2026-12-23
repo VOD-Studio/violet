@@ -40,6 +40,13 @@ export interface Conversation {
 	updated_at: string;
 }
 
+export interface Memories {
+	available: boolean;
+	enabled: boolean;
+	profile: string;
+	memories: { id: string; content: string; updated_at: string }[];
+}
+
 export interface Confirmation {
 	id: string;
 	title: string;

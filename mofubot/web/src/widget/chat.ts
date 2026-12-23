@@ -6,6 +6,7 @@ import {
 	type Confirmation,
 	type Conversation,
 	type Extra,
+	type Memories,
 	type StoredMessage,
 	type TurnEvent,
 } from "./api.ts";
@@ -32,6 +33,8 @@ export interface ChatState {
 	messages: Message[];
 	busy: boolean;
 	history: Conversation[] | null;
+	/** 正在查看记忆时有值 */
+	memories: Memories | null;
 }
 
 export interface HostHooks {
@@ -54,7 +57,7 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 
 /** 管理一段对话的状态，界面只负责显示 */
 export class Chat {
-	state: ChatState = { conversationId: "", messages: [], busy: false, history: null };
+	state: ChatState = { conversationId: "", messages: [], busy: false, history: null, memories: null };
 	readonly #api: Api;
 	readonly #hooks: HostHooks;
 	readonly #site: string;
@@ -114,7 +117,7 @@ export class Chat {
 		this.#abort.abort();
 		this.#abort = new AbortController();
 		this.#remember("");
-		this.#set({ conversationId: "", messages: [], busy: false, history: null });
+		this.#set({ conversationId: "", messages: [], busy: false, history: null, memories: null });
 	}
 
 	async open(id: string): Promise<boolean> {
@@ -154,7 +157,22 @@ export class Chat {
 	}
 
 	closeHistory() {
-		this.#set({ history: null });
+		this.#set({ history: null, memories: null });
+	}
+
+	async loadMemories() {
+		this.#set({ memories: await this.#api.json<Memories>("GET", "/memories") });
+	}
+
+	/** id 为空时删除全部 */
+	async forget(id = "") {
+		await this.#api.json("DELETE", id ? `/memories/${id}` : "/memories");
+		await this.loadMemories();
+	}
+
+	async enableMemories(enabled: boolean) {
+		await this.#api.json("PUT", "/memories", { enabled });
+		await this.loadMemories();
 	}
 
 	async remove(id: string) {

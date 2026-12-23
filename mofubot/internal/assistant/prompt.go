@@ -107,10 +107,7 @@ func weekday(t time.Time) string {
 	return "星期" + string([]rune("日一二三四五六")[t.Weekday()])
 }
 
-const (
-	historyMessages = 40
-	historyRunes    = 24_000
-)
+const historyRunes = 24_000
 
 // history 把保存的消息转换为模型消息，从最近的开始保留到长度上限。
 func history(stored []StoredMessage) []llm.Message {

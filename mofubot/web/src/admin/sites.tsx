@@ -130,6 +130,7 @@ function SettingsTab({ base, site, back, reload }: { base: string; site: Site; b
 					value={value.guests_allowed}
 					onChange={(guests_allowed) => patch({ guests_allowed })}
 				/>
+				<Check label="为登录用户保留长期记忆" value={value.memory} onChange={(memory) => patch({ memory })} />
 				<div class="pair">
 					<Field label="访客每天消息数" help="按来源地址计算，0 表示不限制。">
 						<NumberInput

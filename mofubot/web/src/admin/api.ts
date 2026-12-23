@@ -91,6 +91,7 @@ export interface Settings {
 	disabled_functions: string[];
 	guests_allowed: boolean;
 	retention_days: number;
+	memory: boolean;
 }
 export interface Persona {
 	id: string;

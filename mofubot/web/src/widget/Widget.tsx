@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Avatar } from "../shared/Avatar.tsx";
 import { Markdown } from "../shared/Markdown.tsx";
-import type { Command, Config } from "./api.ts";
+import type { Command, Config, Memories } from "./api.ts";
 import type { Chat, Message, PendingConfirmation } from "./chat.ts";
 
 const ICONS = {
 	new: "M12 5v14M5 12h14",
+	memory: "M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z",
 	history: "M3 12a9 9 0 1 0 3-6.7M3 4v4h4M12 7v5l3 2",
 	close: "M6 6l12 12M18 6L6 18",
 	back: "M15 5l-7 7 7 7",
@@ -114,8 +115,40 @@ function MessageView({
 	);
 }
 
+function MemoryPanel({ value, chat, guard }: { value: Memories; chat: Chat; guard: (action: Promise<unknown>) => void }) {
+	if (!value.available) return <p class="empty">登录后，我会记住你说过的重要的事。你可以在这里查看和删除。</p>;
+	return (
+		<div class="memories">
+			<label>
+				<input type="checkbox" checked={value.enabled} onChange={(e) => guard(chat.enableMemories(e.currentTarget.checked))} />
+				记住我说过的重要的事
+			</label>
+			{value.memories.length === 0 ? (
+				<p class="empty">{value.enabled ? "还没有记住什么。" : "已关闭，不会记录也不会使用。"}</p>
+			) : (
+				<>
+					<ul class="history">
+						{value.memories.map((m) => (
+							<li key={m.id}>
+								<span class="open">{m.content}</span>
+								<button type="button" class="icon" aria-label={`忘记“${m.content}”`} onClick={() => guard(chat.forget(m.id))}>
+									<Icon name="trash" />
+								</button>
+							</li>
+						))}
+					</ul>
+					<button type="button" class="button" onClick={() => window.confirm("忘记全部内容？") && guard(chat.forget())}>
+						全部忘记
+					</button>
+				</>
+			)}
+		</div>
+	);
+}
+
 export function Widget({ config, chat, open, launcher, setOpen, navigate }: WidgetProps) {
 	const { state } = chat;
+	const side = state.history ? "历史对话" : state.memories ? "记住的事" : "";
 	const { persona, widget } = config;
 	const [draft, setDraft] = useState("");
 	const [notice, setNotice] = useState("");
@@ -186,7 +219,7 @@ export function Widget({ config, chat, open, launcher, setOpen, navigate }: Widg
 			}}
 		>
 			<header>
-				{state.history ? (
+				{side ? (
 					<button type="button" class="icon" aria-label="返回对话" onClick={() => chat.closeHistory()}>
 						<Icon name="back" />
 					</button>
@@ -195,8 +228,8 @@ export function Widget({ config, chat, open, launcher, setOpen, navigate }: Widg
 						<Avatar src={persona.avatar} name="" />
 					</div>
 				)}
-				<h2>{state.history ? "历史对话" : persona.name}</h2>
-				{!state.history && (
+				<h2>{side || persona.name}</h2>
+				{!side && (
 					<>
 						<button
 							type="button"
@@ -210,6 +243,9 @@ export function Widget({ config, chat, open, launcher, setOpen, navigate }: Widg
 						</button>
 						<button type="button" class="icon" aria-label="历史对话" title="历史对话" onClick={() => guard(chat.loadHistory())}>
 							<Icon name="history" />
+						</button>
+						<button type="button" class="icon" aria-label="记住的事" title="记住的事" onClick={() => guard(chat.loadMemories())}>
+							<Icon name="memory" />
 						</button>
 					</>
 				)}
@@ -234,6 +270,8 @@ export function Widget({ config, chat, open, launcher, setOpen, navigate }: Widg
 						))}
 					</ul>
 				)
+			) : state.memories ? (
+				<MemoryPanel value={state.memories} chat={chat} guard={guard} />
 			) : (
 				<div
 					class="scroll"
@@ -277,7 +315,7 @@ export function Widget({ config, chat, open, launcher, setOpen, navigate }: Widg
 					{notice}
 				</p>
 			)}
-			{!state.history && matches.length > 0 && (
+			{!side && matches.length > 0 && (
 				<ul class="commands" aria-label="可用的命令">
 					{matches.map((c) => (
 						<li key={c.name}>
@@ -294,7 +332,7 @@ export function Widget({ config, chat, open, launcher, setOpen, navigate }: Widg
 					))}
 				</ul>
 			)}
-			{!state.history && (
+			{!side && (
 				<form
 					onSubmit={(event) => {
 						event.preventDefault();
