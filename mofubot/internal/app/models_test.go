@@ -212,3 +212,18 @@ func TestExistingInstallGainsAbilities(t *testing.T) {
 		return h.app.Assistant.Models.Ready(t.Context(), models.TaskImage) && h.app.Assistant.Models.SupportsVision(t.Context(), models.TaskChat)
 	})
 }
+
+func TestSourcesNameThemselves(t *testing.T) {
+	h := newHarness(t)
+	var out struct {
+		Untouched bool         `json:"untouched"`
+		Vendors   []llm.Vendor `json:"vendors"`
+	}
+	if code := h.admin("GET", "models", nil, &out); code != http.StatusOK || len(out.Vendors) == 0 || out.Untouched {
+		t.Fatalf("读取模型配置 %d %+v", code, out)
+	}
+	var p models.Provider
+	if code := h.admin("PUT", "providers", []byte(`{"kind":"openai","base_url":"https://llm.test/v1"}`), &p); code != http.StatusOK || p.Name != "llm.test" {
+		t.Fatalf("没有自动取名：%d %+v", code, p)
+	}
+}

@@ -49,6 +49,14 @@ export interface Kind {
 	default_base_url?: string;
 	help?: string;
 }
+/** 常见的模型服务，选好后只需填写密钥 */
+export interface Vendor {
+	id: string;
+	label: string;
+	kind: string;
+	base_url: string;
+	key_url?: string;
+}
 export interface Provider {
 	id: string;
 	kind: string;
@@ -79,6 +87,7 @@ export interface Task {
 }
 export interface ModelConfig {
 	kinds: Kind[];
+	vendors: Vendor[];
 	tasks: Task[];
 	providers: Provider[];
 	models: Model[];

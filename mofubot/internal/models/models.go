@@ -122,10 +122,7 @@ func jsonText(v any) string { raw, _ := json.Marshal(v); return string(raw) }
 
 // SaveProvider 新增或修改来源。
 func (s *Service) SaveProvider(ctx context.Context, p Provider) (*Provider, error) {
-	p.Name = strings.TrimSpace(p.Name)
-	if p.Name == "" {
-		return nil, fmt.Errorf("%w: 名称不能为空", ErrInvalid)
-	}
+	p.Name, p.BaseURL = strings.TrimSpace(p.Name), strings.TrimSpace(p.BaseURL)
 	if !slices.ContainsFunc(llm.Kinds(), func(k llm.Kind) bool { return k.ID == p.Kind }) {
 		return nil, fmt.Errorf("%w: 来源种类 %q 不存在", ErrInvalid, p.Kind)
 	}
@@ -133,6 +130,9 @@ func (s *Service) SaveProvider(ctx context.Context, p Provider) (*Provider, erro
 		if u, err := url.Parse(p.BaseURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			return nil, fmt.Errorf("%w: 接口地址必须是 http(s) 地址", ErrInvalid)
 		}
+	}
+	if p.Name == "" {
+		p.Name = llm.SourceName(p.Kind, p.BaseURL)
 	}
 	headers := ""
 	if len(p.Headers) > 0 {
@@ -161,6 +161,18 @@ func (s *Service) SaveProvider(ctx context.Context, p Provider) (*Provider, erro
 	s.Reset()
 	s.wake()
 	return s.provider(ctx, p.ID)
+}
+
+// Untouched 判断管理员是否从未配置过模型：没有任何来源，也没有指定或清空过对话模型。
+// 网站据此决定能否把自己的模型设置交过来，不会违背管理员之后的选择。
+func (s *Service) Untouched(ctx context.Context) (bool, error) {
+	providers, err := s.Providers(ctx)
+	if err != nil || len(providers) > 0 {
+		return false, err
+	}
+	state := autoState{}
+	err = s.db.Setting(ctx, autoKey, &state)
+	return err == nil && !state.Decided[TaskChat], err
 }
 
 // DeleteProvider 删除来源及其模型。

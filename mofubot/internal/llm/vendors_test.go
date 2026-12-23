@@ -1,0 +1,31 @@
+package llm
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestVendorsUseRegisteredKinds(t *testing.T) {
+	seen := map[string]bool{}
+	for _, v := range Vendors() {
+		if seen[v.ID] || v.Label == "" || !slices.ContainsFunc(Kinds(), func(k Kind) bool { return k.ID == v.Kind }) {
+			t.Errorf("服务 %q 重复、没有名称或种类不存在", v.ID)
+		}
+		seen[v.ID] = true
+		if got := SourceName(v.Kind, v.BaseURL); got != v.Label {
+			t.Errorf("%s 的来源名称是 %q", v.ID, got)
+		}
+	}
+}
+
+func TestSourceNameFallsBackToHost(t *testing.T) {
+	for _, c := range []struct{ kind, address, want string }{
+		{"openai", "https://llm.example:8443/v1", "llm.example:8443"},
+		{"anthropic", "", "Anthropic"},
+		{"custom", "", "custom"},
+	} {
+		if got := SourceName(c.kind, c.address); got != c.want {
+			t.Errorf("SourceName(%q, %q) = %q，应为 %q", c.kind, c.address, got, c.want)
+		}
+	}
+}
