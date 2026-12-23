@@ -10,6 +10,8 @@ export interface Particle {
 	color: string;
 	/** 先停在原处多久再飘，秒。 */
 	delay?: number;
+	/** 开始飘之前不画，用于原来的内容还在的时候。 */
+	hiddenUntilMoving?: boolean;
 }
 
 /** 画布上的一群尘埃：有粒子时逐帧绘制，散完就停。 */
@@ -47,6 +49,7 @@ export function createParticleField(canvas: HTMLCanvasElement, onIdle?: () => vo
 			return particle.age < particle.life;
 		});
 		for (const particle of alive) {
+			if (particle.hiddenUntilMoving && particle.age < 0) continue;
 			const age = Math.max(0, particle.age);
 			const left = 1 - age / particle.life;
 			context.globalAlpha = left;
