@@ -1,0 +1,51 @@
+name: MofuBot
+
+# MofuBot 随时要能拆成独立仓库，因此单独检查，不进入站点的 CI 门禁与部署流程。
+on:
+  push:
+    branches: [main, release/2.0]
+    paths: ['mofubot/**', '.github/workflows/mofubot.yml']
+  pull_request:
+    branches: [main, release/2.0]
+    paths: ['mofubot/**', '.github/workflows/mofubot.yml']
+
+concurrency:
+  group: mofubot-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  runner:
+    uses: ./.github/workflows/pick-runner.yml
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
+  standalone:
+    name: Build and test outside the repository
+    needs: runner
+    runs-on: ${{ fromJSON(needs.runner.outputs.labels) }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: mofubot/go.mod
+          cache-dependency-path: mofubot/go.sum
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
+        with:
+          package_json_file: mofubot/package.json
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: mofubot/pnpm-lock.yaml
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
+        with:
+          version: v2.12.2
+          working-directory: mofubot
+      - name: Check boundaries and run CI in an isolated copy
+        run: ./mofubot/scripts/check-standalone.sh
