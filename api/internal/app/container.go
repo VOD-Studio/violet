@@ -63,6 +63,7 @@ type Container struct {
 	Presence        *PresenceContainer
 	Moderation      *ModerationContainer
 	DrawPreset      *DrawPresetContainer
+	MofuBot         *MofuBotContainer
 }
 
 // 跨模块依赖（装配顺序即依赖序）：
@@ -153,6 +154,11 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 	linkPreview := NewLinkPreviewContainer(ctx, db, cfg, policies, encoder)
 	tweet := NewTweetContainer(db, rdb, cfg, permissionChecker, customEmoji.Service, bus, policies, encoder, linkPreview, media.UploadService)
 	publicProfile := profilehttp.NewHandler(appprofile.NewService(gormrepo.NewUserRepository(db), gormrepo.NewPublicProfileReader(db)))
+	mofuBot, err := NewMofuBotContainer(cfg, rdb, gormrepo.NewUserRepository(db), permissionChecker)
+	if err != nil {
+		roleCleanup()
+		return nil, nil, err
+	}
 	chat := NewChatContainer(db, cfg, customEmoji.Service, media.EmojiService, media.UploadService, media.ReferenceService, music.Service, bus)
 	chat.ChatService.WithTweetReader(tweet.TweetService)
 
@@ -189,7 +195,7 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 		Media:    media, CodeRunner: codeRunner, Image: image, Tweet: tweet, FriendLink: friendLink,
 		PublicProfile: publicProfile,
 		Series:        series, Gallery: gallery, Note: note, Journal: journal, Publication: publication, Persona: persona, Resume: resume, Notification: notification, Chat: chat, CustomEmoji: customEmoji,
-		LinkPreview: linkPreview, Presence: presence, DrawPreset: drawPreset,
+		LinkPreview: linkPreview, Presence: presence, DrawPreset: drawPreset, MofuBot: mofuBot,
 	}
 	cleanup := func() {
 		chat.ChatService.Close()

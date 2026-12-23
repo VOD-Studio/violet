@@ -1,0 +1,67 @@
+package mofubot
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+
+	app "violet-api/internal/application/mofubot"
+	domain "violet-api/internal/domain/mofubot"
+)
+
+const (
+	grantPrefix        = "mofubot:grant:"
+	confirmationPrefix = "mofubot:confirmation:"
+)
+
+// Store 用 Redis 保存授权与待确认的操作，到期自动清除。
+type Store struct{ rdb *redis.Client }
+
+func NewStore(rdb *redis.Client) *Store { return &Store{rdb} }
+
+var _ app.Store = (*Store)(nil)
+
+func (s *Store) SaveGrant(ctx context.Context, grant domain.Grant, ttl time.Duration) error {
+	return s.save(ctx, grantPrefix+grant.ID, grant, ttl)
+}
+
+func (s *Store) Grant(ctx context.Context, id string) (*domain.Grant, error) {
+	return load[domain.Grant](ctx, s.rdb, grantPrefix+id)
+}
+
+func (s *Store) SaveConfirmation(ctx context.Context, c domain.Confirmation, ttl time.Duration) error {
+	return s.save(ctx, confirmationPrefix+c.ID, c, ttl)
+}
+
+func (s *Store) Confirmation(ctx context.Context, id string) (*domain.Confirmation, error) {
+	return load[domain.Confirmation](ctx, s.rdb, confirmationPrefix+id)
+}
+
+// ClaimConfirmation 依靠 DEL 的返回值保证并发点击只有一次生效。
+func (s *Store) ClaimConfirmation(ctx context.Context, id string) (bool, error) {
+	n, err := s.rdb.Del(ctx, confirmationPrefix+id).Result()
+	return n == 1, err
+}
+
+func (s *Store) save(ctx context.Context, key string, value any, ttl time.Duration) error {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	return s.rdb.Set(ctx, key, raw, ttl).Err()
+}
+
+func load[T any](ctx context.Context, rdb *redis.Client, key string) (*T, error) {
+	raw, err := rdb.Get(ctx, key).Bytes()
+	if errors.Is(err, redis.Nil) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var value T
+	return &value, json.Unmarshal(raw, &value)
+}

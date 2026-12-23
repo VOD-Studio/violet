@@ -70,6 +70,15 @@ make api
 
 跨站图片由 Kizuna 拉取。浏览器通过消息响应中的同源 URL 查看图片，每次读取都校验房间成员身份。
 
+### MofuBot 智能助手
+
+配置 `MOFUBOT_URL`（API 访问 MofuBot 的地址）与 `MOFUBOT_SITE_KEY` 后，API 主动连接 [MofuBot](../mofubot/README.md)：登记功能、推送公开内容并领取调用。`MOFUBOT_PUBLIC_URL` 是浏览器访问它的地址，默认 `/mofubot`。未配置时 `GET /mofubot` 返回空数据，页面不加载聊天窗口。
+
+- **开放范围**：功能由 OpenAPI 文档生成，每个接口在 [policy.txt](internal/infrastructure/mofubot/policy.txt) 登记开放方式。新增接口没有登记时测试会失败；密码、令牌、数据库恢复等接口不开放。
+- **执行身份**：调用带着用户自己的登录会话走完整的 HTTP 处理链，权限、限流和审计与用户直接操作一致。MofuBot 只拿到 10 分钟有效的签名身份，看不到会话；退出登录后立即失效。
+- **确认**：登记为 `confirm`、`danger` 的操作先保存参数，由用户在页面上批准后执行。确认结果由浏览器直接交给 API，MofuBot 不能代为批准。
+- **公开内容**：以访客身份读取公开接口，因此草稿、隐藏与需登录的内容不会外传。内容变化后几秒内同步，另外每 10 分钟核对一次。
+
 ### 接口入口
 
 服务默认监听 `:9090`。下面的资源接口均位于 `/api/v1`，健康检查、MCP 与媒体地址不应机械地拼上此前缀。
@@ -262,6 +271,7 @@ SQLite 集成夹具在 `AutoMigrate` 后显式补建 `sort_order` 列；模型�
 | 窗 | `window` | 站长城市的天气（Open-Meteo）、窗外照片与敲窗通知 |
 | 抽签短链 | `drawpreset` | 抽签配置短码存取与跨设备还原 |
 | 简历 | `resume` | 多用户简历工作稿/发布版、公开展示与服务端 PDF 导出缓存 |
+| 智能助手 | `mofubot` | 登记功能、签发身份、执行确认与同步公开内容 |
 | 开放与运营 | `mcp`、`coderunner`、`audit`、`system` | MCP、沙箱、审计、数据库运维 |
 | 个人用量 | `omp_usage` | PAT 批量摄取、个人会话聚合与跨语言同源 PostgreSQL 契约 |
 

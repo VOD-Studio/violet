@@ -44,6 +44,7 @@ func RegisterRoutes(r chi.Router, d *Deps) {
 		registerMusicPublicRoutes(v1, d)
 		registerPresencePublicRoutes(v1, d)
 		registerDrawPresetPublicRoutes(v1, d)
+		registerMofuBotRoutes(v1, d)
 		v1.Get("/stats", d.Stats.GetPublicStats)
 
 		// GitHub 数据（公开，Token 在后端管理）
@@ -611,6 +612,7 @@ func isPublicCacheInvalidatingRequest(r *http.Request) bool {
 		strings.HasPrefix(p, "/api/v1/link-cards/"),
 		strings.HasPrefix(p, "/api/v1/omp-usage/"),
 		strings.HasPrefix(p, "/api/v1/custom-emojis/"),
+		strings.HasPrefix(p, "/api/v1/mofubot/"),
 		p == "/api/v1/draw-presets",
 		p == "/api/v1/site-impressions":
 		return false

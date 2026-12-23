@@ -36,6 +36,9 @@ func Run(ctx context.Context, cfg *config.Config) error {
 	defer container.Image.Close()
 
 	handler := buildHTTPHandler(cfg, infra.Redis, container)
+	if container.MofuBot.Service != nil {
+		container.MofuBot.Dispatcher.Bind(handler)
+	}
 	if err := container.Settings.RuntimePolicies.Initialize(ctx); err != nil {
 		return fmt.Errorf("运行策略初始化失败: %w", err)
 	}
@@ -48,6 +51,9 @@ func Run(ctx context.Context, cfg *config.Config) error {
 	background.Go(func() { container.FriendLink.FriendLinkRefresh.Run(backgroundCtx) })
 	background.Go(func() { job.RunScheduledPosts(backgroundCtx, container.Post.PostService) })
 	background.Go(func() { container.Resume.ExportService.RunCleanupLoop(backgroundCtx) })
+	if container.MofuBot.Service != nil {
+		background.Go(func() { container.MofuBot.Service.Run(backgroundCtx) })
+	}
 	defer func() {
 		stopBackground()
 		background.Wait()
@@ -130,6 +136,10 @@ func serveHTTP(ctx context.Context, cfg *config.Config, handler http.Handler) er
 
 func buildRoutingDeps(cfg *config.Config, redisClient *redis.Client, c *Container) *routing.Deps {
 	sessionLookup := c.Auth.SessionStore
+	var cacheConfig middleware.PublicResponseCacheConfig
+	if c.MofuBot.Service != nil {
+		cacheConfig.OnInvalidate = c.MofuBot.Service.ContentChanged
+	}
 	return &routing.Deps{
 		Cfg:                    cfg,
 		Redis:                  redisClient,
@@ -141,7 +151,7 @@ func buildRoutingDeps(cfg *config.Config, redisClient *redis.Client, c *Containe
 		Settings:               c.Settings.SettingsHandler,
 		RuntimeSettings:        c.Settings.RuntimeHandler,
 		RateLimits:             middleware.NewRateLimiter(redisClient, c.Settings.RuntimePolicies),
-		PublicCache:            middleware.NewPublicResponseCache(middleware.PublicResponseCacheConfig{}),
+		PublicCache:            middleware.NewPublicResponseCache(cacheConfig),
 		SiteIdentity:           c.SiteIdentity.Handler,
 		SiteImpression:         c.SiteImpression.Handler,
 		SiteImpressionIdentity: c.SiteImpression.Identity,
@@ -156,6 +166,7 @@ func buildRoutingDeps(cfg *config.Config, redisClient *redis.Client, c *Containe
 		Presence:               c.Presence.Handler,
 		PresenceIngest:         c.Presence.IngestHandler,
 		Moderation:             c.Moderation.Handler,
+		MofuBot:                c.MofuBot.Handler,
 		DrawPreset:             c.DrawPreset.Handler,
 		RoadmapRelations:       c.Roadmap.Relations,
 		Comment:                c.Comment.CommentHandler,

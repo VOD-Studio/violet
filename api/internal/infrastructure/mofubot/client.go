@@ -1,0 +1,149 @@
+package mofubot
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"time"
+
+	app "violet-api/internal/application/mofubot"
+	domain "violet-api/internal/domain/mofubot"
+)
+
+const protocolVersion = 1
+
+// Client 按接入协议访问 MofuBot。协议正文见 mofubot/protocol/README.md。
+type Client struct {
+	base, key string
+	http      *http.Client
+}
+
+func NewClient(base, siteKey string) *Client {
+	// 超时必须长于轮询等待；内网直连，不使用出站代理。
+	return &Client{base: base, key: siteKey, http: &http.Client{Timeout: 60 * time.Second, Transport: &http.Transport{
+		MaxIdleConnsPerHost: 4, IdleConnTimeout: 90 * time.Second, ResponseHeaderTimeout: 45 * time.Second,
+	}}}
+}
+
+var _ app.Client = (*Client)(nil)
+
+type wireFunction struct {
+	Name        string          `json:"name"`
+	Title       string          `json:"title"`
+	Description string          `json:"description"`
+	Group       string          `json:"group,omitempty"`
+	Parameters  json.RawMessage `json:"parameters,omitempty"`
+	Risk        string          `json:"risk"`
+	Target      string          `json:"target,omitempty"`
+	Public      bool            `json:"public,omitempty"`
+	Admin       bool            `json:"admin,omitempty"`
+}
+
+func toWire(f domain.Function) wireFunction {
+	w := wireFunction{Name: f.Name, Title: f.Title, Description: f.Description, Group: f.Group, Parameters: f.Parameters, Risk: "read", Admin: f.Admin}
+	switch f.Access {
+	case domain.AccessPublic:
+		w.Public = true
+	case domain.AccessPage:
+		w.Public, w.Target = true, "page"
+	case domain.AccessWrite:
+		w.Risk = "write"
+	case domain.AccessConfirm, domain.AccessDanger:
+		w.Risk = "confirm"
+	}
+	return w
+}
+
+func (c *Client) Connect(ctx context.Context, site app.Site, functions []domain.Function) (string, error) {
+	hello := map[string]any{
+		"protocol_version": protocolVersion, "name": site.Name, "url": site.URL, "description": site.Description, "locale": "zh-CN", "origins": site.Origins,
+		"identity_keys": []map[string]string{{"id": site.KeyID, "public_key": base64.StdEncoding.EncodeToString(site.PublicKey)}},
+	}
+	var resp struct {
+		SiteID string `json:"site_id"`
+	}
+	if err := c.do(ctx, http.MethodPut, "/v1/site", hello, &resp); err != nil {
+		return "", err
+	}
+	wire := make([]wireFunction, len(functions))
+	for i, f := range functions {
+		wire[i] = toWire(f)
+	}
+	return resp.SiteID, c.do(ctx, http.MethodPut, "/v1/site/functions", map[string]any{"functions": wire}, nil)
+}
+
+func (c *Client) Reconcile(ctx context.Context, revisions map[string]string) ([]string, error) {
+	type entry struct {
+		ID       string `json:"id"`
+		Revision string `json:"revision"`
+	}
+	entries := make([]entry, 0, len(revisions))
+	for id, revision := range revisions {
+		entries = append(entries, entry{id, revision})
+	}
+	var resp struct {
+		Missing []string `json:"missing"`
+	}
+	err := c.do(ctx, http.MethodPost, "/v1/site/documents/manifest", map[string]any{"entries": entries, "allow_empty": true}, &resp)
+	return resp.Missing, err
+}
+
+func (c *Client) Push(ctx context.Context, docs []app.Document) error {
+	return c.do(ctx, http.MethodPut, "/v1/site/documents", map[string]any{"documents": docs}, nil)
+}
+
+func (c *Client) Poll(ctx context.Context) ([]app.Call, error) {
+	var resp struct {
+		Events []struct {
+			Type string    `json:"type"`
+			Call *app.Call `json:"call"`
+		} `json:"events"`
+	}
+	if err := c.do(ctx, http.MethodPost, "/v1/site/events", map[string]int{"wait_seconds": 25, "max": 4}, &resp); err != nil {
+		return nil, err
+	}
+	calls := make([]app.Call, 0, len(resp.Events))
+	for _, event := range resp.Events {
+		if event.Type == "call" && event.Call != nil {
+			calls = append(calls, *event.Call)
+		}
+	}
+	return calls, nil
+}
+
+func (c *Client) Finish(ctx context.Context, callID string, result app.Result) error {
+	return c.do(ctx, http.MethodPost, "/v1/site/calls/"+callID+"/result", result, nil)
+}
+
+func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
+	body, err := json.Marshal(in)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.key)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode >= 300 {
+		var failure struct {
+			Error app.ResultError `json:"error"`
+		}
+		_ = json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&failure)
+		return fmt.Errorf("MofuBot %s %s: HTTP %d %s", method, path, resp.StatusCode, failure.Error.Message)
+	}
+	if out == nil {
+		return nil
+	}
+	return json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(out)
+}

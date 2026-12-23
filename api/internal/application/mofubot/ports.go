@@ -1,0 +1,124 @@
+// Package mofubot 编排本站与 MofuBot 的往来：推送公开内容、签发用户身份、
+// 代表用户执行功能，以及处理需要本人确认的操作。
+package mofubot
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	domain "violet-api/internal/domain/mofubot"
+)
+
+// Request 发给本站自身接口的一次请求。
+type Request struct {
+	Method string
+	// Path 已填好参数的路径，不含 /api/v1 前缀。
+	Path  string
+	Query map[string][]string
+	Body  json.RawMessage
+	// SessionID 留空表示以访客身份请求。
+	SessionID string
+	ClientIP  string
+	UserAgent string
+}
+
+// Response 接口的响应。
+type Response struct {
+	Status int
+	Body   []byte
+}
+
+// Dispatcher 把请求交给本站自己的路由处理。
+// 登录、权限、限流和审计因此与用户在页面上操作时完全一致。
+type Dispatcher interface {
+	Do(ctx context.Context, req Request) (*Response, error)
+}
+
+// Store 保存授权与待确认的操作。
+type Store interface {
+	SaveGrant(ctx context.Context, grant domain.Grant, ttl time.Duration) error
+	// Grant 不存在时返回 nil。
+	Grant(ctx context.Context, id string) (*domain.Grant, error)
+	SaveConfirmation(ctx context.Context, c domain.Confirmation, ttl time.Duration) error
+	// Confirmation 不存在时返回 nil。
+	Confirmation(ctx context.Context, id string) (*domain.Confirmation, error)
+	// ClaimConfirmation 取走一次确认，只有一个调用方能得到 true。
+	ClaimConfirmation(ctx context.Context, id string) (bool, error)
+}
+
+// Client MofuBot 服务的接入接口。
+type Client interface {
+	Connect(ctx context.Context, site Site, functions []domain.Function) (siteID string, err error)
+	// Reconcile 提交全部公开内容的清单，返回需要推送的编号。
+	Reconcile(ctx context.Context, revisions map[string]string) (missing []string, err error)
+	Push(ctx context.Context, docs []Document) error
+	Poll(ctx context.Context) ([]Call, error)
+	Finish(ctx context.Context, callID string, result Result) error
+}
+
+// Site 登记到 MofuBot 的站点信息。
+type Site struct {
+	Name        string
+	URL         string
+	Description string
+	Origins     []string
+	KeyID       string
+	PublicKey   []byte
+}
+
+// Document 一份公开内容。
+type Document struct {
+	ID        string            `json:"id"`
+	Type      string            `json:"type"`
+	TypeLabel string            `json:"type_label"`
+	Title     string            `json:"title"`
+	Summary   string            `json:"summary,omitempty"`
+	Body      string            `json:"body"`
+	URL       string            `json:"url"`
+	Author    string            `json:"author,omitempty"`
+	Tags      []string          `json:"tags,omitempty"`
+	Metadata  map[string]string `json:"metadata,omitempty"`
+	UpdatedAt time.Time         `json:"updated_at"`
+	Revision  string            `json:"revision"`
+}
+
+// Call MofuBot 请求执行的一项功能。
+type Call struct {
+	ID        string          `json:"id"`
+	Function  string          `json:"function"`
+	Arguments json.RawMessage `json:"arguments"`
+	Identity  string          `json:"identity"`
+	ExpiresAt time.Time       `json:"expires_at"`
+}
+
+// Result 一次调用的结果，字段与接入协议一致。
+type Result struct {
+	Status       string              `json:"status"`
+	Content      json.RawMessage     `json:"content,omitempty"`
+	Error        *ResultError        `json:"error,omitempty"`
+	Confirmation *ResultConfirmation `json:"confirmation,omitempty"`
+}
+
+type ResultError struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+type ResultConfirmation struct {
+	ID        string    `json:"id"`
+	Title     string    `json:"title"`
+	Summary   string    `json:"summary,omitempty"`
+	Details   []Detail  `json:"details,omitempty"`
+	Danger    bool      `json:"danger,omitempty"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+type Detail struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+}
+
+func failure(code, message string) Result {
+	return Result{Status: "error", Error: &ResultError{Code: code, Message: message}}
+}
