@@ -449,7 +449,7 @@ func (s *Service) generate(ctx context.Context, call Call, m Model, req llm.Requ
 	return resp, err
 }
 
-// TestModel 用一句话检查模型是否可用。
+// TestModel 按模型的用途发一次很短的请求，检查是否可用。
 func (s *Service) TestModel(ctx context.Context, id string) (string, error) {
 	found, err := store.Query(ctx, s.db.Read, scanModel, `SELECT `+modelColumns+` FROM models m WHERE m.id = ?`, id)
 	if err != nil {
@@ -457,6 +457,14 @@ func (s *Service) TestModel(ctx context.Context, id string) (string, error) {
 	}
 	if len(found) == 0 {
 		return "", store.ErrNotFound
+	}
+	switch m := found[0]; llm.UseOf(m.Model) {
+	case llm.UseSpeech:
+		return "说得出话", s.probeSpeech(ctx, &m)
+	case llm.UseHearing:
+		return "听得到声音", s.probeHearing(ctx, &m)
+	case llm.UseEmbedding:
+		return "可以计算向量", s.probeEmbedding(ctx, &m)
 	}
 	resp, err := s.generate(ctx, Call{Task: "test"}, found[0], llm.Request{Messages: []llm.Message{llm.UserText("用一句话打个招呼。")}}, func(llm.Delta) {})
 	if err != nil {
@@ -542,6 +550,60 @@ func first[T any](ctx context.Context, s *Service, call Call, run func(llm.Provi
 		}
 	}
 	return none, errors.Join(errs...)
+}
+
+// taskSearch 只用于统计联网检索和读取网页的次数，不能分配模型。
+const taskSearch = "search"
+
+// searcher 返回第一个能联网的来源。
+func (s *Service) searcher(ctx context.Context) (llm.Searcher, string) {
+	providers, err := s.Providers(ctx)
+	if err != nil {
+		return nil, ""
+	}
+	for _, p := range providers {
+		if !p.Enabled || !p.HasKey {
+			continue
+		}
+		client, err := s.client(ctx, p.ID)
+		if err != nil {
+			continue
+		}
+		if v, ok := client.(llm.Searcher); ok && v.Searchable() {
+			return v, p.Name
+		}
+	}
+	return nil, ""
+}
+
+// SearchSource 返回能联网的模型来源名称，没有时为空。
+func (s *Service) SearchSource(ctx context.Context) string {
+	_, name := s.searcher(ctx)
+	return name
+}
+
+// Search 用模型来源自带的接口检索。
+func (s *Service) Search(ctx context.Context, siteID, query string, count int) ([]llm.Found, error) {
+	client, name := s.searcher(ctx)
+	if client == nil {
+		return nil, ErrNotConfigured
+	}
+	start := time.Now()
+	found, err := client.Search(ctx, query, count)
+	s.record(Call{Task: taskSearch, SiteID: siteID}, Model{Name: name + " 检索"}, llm.Usage{}, start, err)
+	return found, err
+}
+
+// ReadPage 用模型来源自带的接口读取网页，返回标题和正文。
+func (s *Service) ReadPage(ctx context.Context, siteID, address string) (title, text string, err error) {
+	client, name := s.searcher(ctx)
+	if client == nil {
+		return "", "", ErrNotConfigured
+	}
+	start := time.Now()
+	title, text, err = client.Read(ctx, address)
+	s.record(Call{Task: taskSearch, SiteID: siteID}, Model{Name: name + " 读取网页"}, llm.Usage{}, start, err)
+	return title, text, err
 }
 
 // CountSince 返回站点自某时刻起成功完成某类任务的次数，用于每日上限。
