@@ -85,6 +85,7 @@ zip -j toolbox.zip plugin examples/plugin-toolbox/plugin.json
 | 到 MofuBot | `model/delta`（通知） | `model/generate` 期间的流式增量，用 `stream` 对应到请求 |
 | 到 MofuBot | `host/generate` | 用后台配置的“判断与整理”模型完成一次调用 |
 | 到 MofuBot | `host/search` | 检索网站的公开内容 |
+| 到 MofuBot | `host/render` | 把 HTML 渲染成图片，返回 `{"image": "data:image/jpeg;base64,…"}`，后台没有配置浏览器时返回错误 |
 | 双向 | `$/cancel`（通知） | 参数 `{"id": …}`，对方不再需要该请求的结果，仍须应答 |
 
 返回错误时，`error.message` 会作为失败原因交给模型或用户，不要写入密钥。

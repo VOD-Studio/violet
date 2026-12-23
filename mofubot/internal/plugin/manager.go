@@ -7,6 +7,7 @@ package plugin
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -83,6 +84,8 @@ type Manager struct {
 	Models    *models.Service
 	Knowledge *knowledge.Index
 	Version   string
+	// Render 把 HTML 渲染成 JPEG。
+	Render func(ctx context.Context, html string, width int) ([]byte, error)
 
 	db   *store.DB
 	box  *secret.Box
@@ -524,6 +527,19 @@ func (m *Manager) serve(ctx context.Context, method string, raw json.RawMessage)
 			return nil, err
 		}
 		return plugin.Result{Text: resp.Message.Text()}, nil
+	case plugin.MethodHostRender:
+		var in plugin.HostRenderParams
+		if err := json.Unmarshal(raw, &in); err != nil {
+			return nil, invalid(err)
+		}
+		if in.Width < 0 || in.Width > 2000 {
+			return nil, invalid(errors.New("宽度最大为 2000"))
+		}
+		picture, err := m.Render(ctx, in.HTML, in.Width)
+		if err != nil {
+			return nil, err
+		}
+		return plugin.Result{Image: "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(picture)}, nil
 	case plugin.MethodHostSearch:
 		var in plugin.HostSearchParams
 		if err := json.Unmarshal(raw, &in); err != nil {

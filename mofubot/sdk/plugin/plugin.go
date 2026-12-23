@@ -60,6 +60,15 @@ func (h *Host) Search(ctx context.Context, p HostSearchParams) ([]Hit, error) {
 	return out, err
 }
 
+// Render 把 HTML 渲染成图片，结果的 Image 可以直接作为工具或命令的结果。
+//
+// 后台没有配置浏览器时返回错误。网页里的图片等资源只能来自公开网站，或写成 data URL。
+func (h *Host) Render(ctx context.Context, p HostRenderParams) (Result, error) {
+	var out Result
+	err := h.conn.Call(ctx, MethodHostRender, p, &out)
+	return out, err
+}
+
 // Serve 运行插件，直到 MofuBot 关闭标准输入。
 //
 // 标准输出用于通信，插件不能向其中打印内容；日志写到标准错误，可以在后台查看。

@@ -79,16 +79,16 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		_, _ = rand.Read(b)
 		return hex.EncodeToString(b)
 	})
+	connections := connect.New(db, box)
 	plugins, err := plugin.NewManager(db, box, cfg.DataDir, modelService, index)
 	if err == nil {
-		plugins.Version = cfg.Version
+		plugins.Version, plugins.Render = cfg.Version, connections.Render
 		err = plugins.Open(ctx)
 	}
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("读取插件: %w", err), db.Close())
 	}
 	documents := &files.Service{DB: db, DataDir: cfg.DataDir}
-	connections := connect.New(db, box)
 	connections.Version, connections.Source, connections.Workspace = cfg.Version, modelService, documents.WorkspaceDir()
 	if err := connections.Open(ctx); err != nil {
 		return nil, errors.Join(fmt.Errorf("读取外部连接: %w", err), db.Close())
