@@ -73,6 +73,21 @@ describe("parseChatLinks", () => {
 		expect(parseChatLinks(content).linkOnly).toBe(linkOnly);
 	});
 
+	it("只把本站的确认链接显示成确认卡片", () => {
+		const id = "0123456789abcdef0123456789abcdef";
+		const { links, displayContent } = parseChatLinks(
+			`需要你确认：删除文章\n${window.location.origin}/chat/confirm/${id}`,
+		);
+		expect(links).toMatchObject([{ kind: "confirmation", id }]);
+		expect(displayContent).toBe("需要你确认：删除文章");
+		for (const other of [
+			`https://other.example/chat/confirm/${id}`,
+			`${window.location.origin}/chat/confirm/x`,
+		]) {
+			expect(parseChatLinks(other).links).toMatchObject([{ kind: "web" }]);
+		}
+	});
+
 	it("文字与裸链接混发时从 displayContent 剥离裸 URL，保留正文、命名链接与代码", () => {
 		expect(
 			parseChatLinks(
