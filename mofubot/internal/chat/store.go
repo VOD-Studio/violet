@@ -22,6 +22,8 @@ type Room struct {
 	Comments bool `json:"comments"`
 	// Listen 开启旁听，允许在没有被 @ 时插话。
 	Listen bool `json:"listen"`
+	// Learn 开启后从这个聊天室学习说法与词语，私聊和评论区不会学习。
+	Learn bool `json:"learn"`
 	// Frequency 覆盖网站的积极程度，nil 表示沿用。
 	Frequency   *float64  `json:"frequency"`
 	PausedUntil time.Time `json:"paused_until"`
@@ -42,12 +44,12 @@ type Message struct {
 
 func scanRoom(r *sql.Rows) (v Room, err error) {
 	var paused, active int64
-	err = r.Scan(&v.ID, &v.Name, &v.Direct, &v.Comments, &v.Listen, &v.Frequency, &paused, &active)
+	err = r.Scan(&v.ID, &v.Name, &v.Direct, &v.Comments, &v.Listen, &v.Learn, &v.Frequency, &paused, &active)
 	v.PausedUntil, v.ActiveAt = time.Unix(paused, 0).UTC(), time.Unix(active, 0).UTC()
 	return v, err
 }
 
-const roomColumns = `id, name, direct, comments, listen, frequency, paused_until, active_at`
+const roomColumns = `id, name, direct, comments, listen, learn, frequency, paused_until, active_at`
 
 // Rooms 列出网站的聊天室，不含评论区，最近活跃的在前。
 func (s *Service) Rooms(ctx context.Context, siteID string) ([]Room, error) {
@@ -65,12 +67,14 @@ func (s *Service) room(ctx context.Context, siteID, id string) (*Room, error) {
 	return &list[0], nil
 }
 
-// SaveRoom 修改聊天室的旁听、频率与暂停设置。
+// SaveRoom 修改聊天室的旁听、学习、频率与暂停设置。开启学习之前的消息不会被学习。
 func (s *Service) SaveRoom(ctx context.Context, siteID string, v Room) (*Room, error) {
 	if v.Frequency != nil && (*v.Frequency < 0 || *v.Frequency > 1) {
 		return nil, ErrInvalid
 	}
-	if err := store.MustAffect(s.DB.Write.ExecContext(ctx, `UPDATE chat_rooms SET listen = ?, frequency = ?, paused_until = ? WHERE site_id = ? AND id = ?`, v.Listen, v.Frequency, max(v.PausedUntil.Unix(), 0), siteID, v.ID)); err != nil {
+	if err := store.MustAffect(s.DB.Write.ExecContext(ctx, `UPDATE chat_rooms SET listen = ?, frequency = ?,
+		learned_seq = CASE WHEN learn = 0 THEN (SELECT COALESCE(MAX(seq), 0) FROM chat_messages) ELSE learned_seq END,
+		learn = ? AND direct = 0 AND comments = 0, paused_until = ? WHERE site_id = ? AND id = ?`, v.Listen, v.Frequency, v.Learn, max(v.PausedUntil.Unix(), 0), siteID, v.ID)); err != nil {
 		return nil, err
 	}
 	return s.room(ctx, siteID, v.ID)
@@ -84,7 +88,7 @@ func (s *Service) pause(ctx context.Context, siteID, id string, until time.Time)
 func (s *Service) save(ctx context.Context, siteID string, room protocol.ChatRoom, m protocol.ChatMessage) error {
 	return s.DB.Tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO chat_rooms (site_id, id, name, direct, comments, active_at) VALUES (?, ?, ?, ?, ?, ?)
-			ON CONFLICT (site_id, id) DO UPDATE SET name = excluded.name, direct = excluded.direct, comments = excluded.comments, active_at = excluded.active_at`, siteID, room.ID, room.Name, room.Direct, room.Comments, time.Now().Unix()); err != nil {
+			ON CONFLICT (site_id, id) DO UPDATE SET name = COALESCE(NULLIF(excluded.name, ''), name), direct = excluded.direct, comments = excluded.comments, active_at = excluded.active_at`, siteID, room.ID, room.Name, room.Direct, room.Comments, time.Now().Unix()); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO chat_messages (site_id, room_id, id, sender_id, sender_name, automated, self, text, reply_to, sent_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

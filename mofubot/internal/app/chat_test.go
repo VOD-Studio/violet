@@ -193,3 +193,86 @@ func TestChatAbsorbsNewMessages(t *testing.T) {
 	}
 	r.quiet()
 }
+
+func TestChatLearning(t *testing.T) {
+	r := newChatRoom(t)
+	config := settings.Default()
+	config.Chat.Typing, config.Chat.LearnExclude = false, []string{"小黑"}
+	if err := r.app.Assistant.Settings.Save(t.Context(), r.siteID, config); err != nil {
+		t.Fatal(err)
+	}
+	const marker = "学习这个聊天室的说话习惯"
+	r.model.mu.Lock()
+	r.model.background = map[string]string{marker: `{"expressions":[{"subject":"赞同别人","content":"确实，不吹不黑"},{"subject":"打招呼","content":"小明来啦"},{"subject":"留联系方式","content":"加我 13800138000"}],"terms":[{"subject":"开摆","content":"不管了，躺平"},{"subject":"没出现过的词","content":"编的"}]}`}
+	r.model.mu.Unlock()
+	fill := func(text string) {
+		for range 40 {
+			r.say("小明", text, nil)
+		}
+		r.say("小黑", "这句不要学", nil)
+		r.app.Chat.Wait(t.Context())
+	}
+	fill("没有开启时说的话")
+	if list, _ := r.app.Chat.Learned(t.Context(), r.siteID); len(list) != 0 {
+		t.Fatalf("关闭学习时不应有记录：%+v", list)
+	}
+	if _, err := r.app.Chat.SaveRoom(t.Context(), r.siteID, chat.Room{ID: "r1", Learn: true}); err != nil {
+		t.Fatal(err)
+	}
+	fill("今天开摆了")
+	list, err := r.app.Chat.Learned(t.Context(), r.siteID)
+	if err != nil || len(list) != 2 {
+		t.Fatalf("应只留下合适的两条：%+v %v", list, err)
+	}
+	r.model.mu.Lock()
+	seen := r.model.seen[marker]
+	r.model.mu.Unlock()
+	if strings.Contains(seen, "没有开启时说的话") || strings.Contains(seen, "这句不要学") || strings.Contains(seen, "小明") {
+		t.Errorf("学习来源包含了不该学的内容：%s", seen)
+	}
+
+	ask := func(room protocol.ChatRoom) string {
+		t.Helper()
+		r.room = room
+		r.model.script(reply{text: "好"})
+		r.say("小红", "@Mofu 开摆是什么", mention)
+		r.next()
+		return r.model.lastMessages()
+	}
+	here := r.room
+	if strings.Contains(ask(here), "躺平") {
+		t.Error("没有审核的内容不应使用")
+	}
+	for _, v := range list {
+		v.Status = "approved"
+		if _, err := r.app.Chat.SaveLearned(t.Context(), r.siteID, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := ask(here); !strings.Contains(got, "躺平") || !strings.Contains(got, "不吹不黑") {
+		t.Error("审核后应当使用")
+	}
+	if strings.Contains(ask(protocol.ChatRoom{ID: "r2", Name: "别处"}), "躺平") {
+		t.Error("没有共享时不应用在其他聊天室")
+	}
+	for _, v := range list {
+		if err := r.app.Chat.DeleteLearned(t.Context(), r.siteID, v.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if strings.Contains(ask(here), "躺平") {
+		t.Error("删除后仍在使用")
+	}
+}
+
+func TestChatNeverLearnsFromDirectMessages(t *testing.T) {
+	r := newChatRoom(t)
+	r.room = protocol.ChatRoom{ID: "d1", Name: "小明", Direct: true}
+	r.model.script(reply{text: "在"})
+	r.say("小明", "在吗", nil)
+	r.next()
+	room, err := r.app.Chat.SaveRoom(t.Context(), r.siteID, chat.Room{ID: "d1", Learn: true})
+	if err != nil || room.Learn {
+		t.Fatalf("私聊不能开启学习：%+v %v", room, err)
+	}
+}

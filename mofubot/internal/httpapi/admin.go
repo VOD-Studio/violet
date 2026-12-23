@@ -116,6 +116,17 @@ func (s *Server) assistantAdminRoutes() {
 	save(s, "PUT /v1/admin/sites/{id}/rooms", 4<<10, func(ctx context.Context, r *http.Request, in chat.Room) (*chat.Room, error) {
 		return s.Chat.SaveRoom(ctx, r.PathValue("id"), in)
 	})
+	s.admin("GET /v1/admin/sites/{id}/learned", func(w http.ResponseWriter, r *http.Request) {
+		list, err := s.Chat.Learned(r.Context(), r.PathValue("id"))
+		respond(w, r, map[string]any{"learned": list}, err)
+	})
+	save(s, "PUT /v1/admin/sites/{id}/learned", 4<<10, func(ctx context.Context, r *http.Request, in chat.Learned) (*chat.Learned, error) {
+		return s.Chat.SaveLearned(ctx, r.PathValue("id"), in)
+	})
+	s.admin("DELETE /v1/admin/sites/{id}/learned/{learned}", func(w http.ResponseWriter, r *http.Request) {
+		err := s.Chat.DeleteLearned(r.Context(), r.PathValue("id"), r.PathValue("learned"))
+		respond(w, r, map[string]any{}, err)
+	})
 	s.admin("GET /v1/admin/sites/{id}/search", func(w http.ResponseWriter, r *http.Request) {
 		hits, err := a.Knowledge.Search(r.Context(), r.PathValue("id"), knowledge.Query{Text: r.URL.Query().Get("q"), Limit: 10})
 		respond(w, r, map[string]any{"hits": hits}, err)

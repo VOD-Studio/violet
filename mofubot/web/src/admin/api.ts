@@ -126,12 +126,26 @@ export interface ChatSettings {
 	split: boolean;
 	typing: boolean;
 	typo_chance: number;
+	learned: "off" | "approved" | "all";
+	share_learned: boolean;
+	learn_exclude: string[];
+}
+export interface Learned {
+	id: string;
+	room_id: string;
+	room_name: string;
+	kind: "expression" | "term";
+	subject: string;
+	content: string;
+	status: "pending" | "approved" | "rejected";
+	seen: number;
 }
 export interface ChatRoom {
 	id: string;
 	name: string;
 	direct: boolean;
 	listen: boolean;
+	learn: boolean;
 	frequency: number | null;
 	paused_until: string;
 	active_at: string;

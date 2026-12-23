@@ -3,9 +3,7 @@ package chat
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -14,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -81,6 +80,7 @@ type live struct {
 	thinking context.CancelFunc
 	busy     bool
 	restarts int
+	learning atomic.Bool
 	images   map[string][]string
 	// calls 记录还没有回应的点名消息。
 	calls []string
@@ -160,6 +160,9 @@ func (s *Service) Receive(ctx context.Context, current *site.Site, in protocol.C
 		s.collect(ctx, current.ID, m.Images)
 	}
 	l := s.live(current.ID, room.ID)
+	if room.Learn && !m.Sender.Self && !m.Sender.Automated {
+		s.wg.Go(func() { s.learn(current, *room, l, config.Chat) })
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if m.Sender.Self || level == ignore {
@@ -352,7 +355,7 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 		s.send(current.ID, protocol.ChatOutgoing{RoomID: roomID, Typing: true})
 	}
 	started := time.Now()
-	said, err := s.Assistant.Speak(ctx, assistant.Speech{Site: current, RoomID: roomID, Rules: rules(*room), Situation: s.situation(current.ID, *room, config, t, target, level), Text: messages[target-1].Text})
+	said, err := s.Assistant.Speak(ctx, assistant.Speech{Site: current, RoomID: roomID, Rules: rules(*room), Situation: s.situation(current.ID, *room, config, t, target, level) + s.learned(ctx, current.ID, *room, config.Chat, messages), Text: messages[target-1].Text})
 	if err != nil {
 		return false, true, err
 	}
@@ -433,9 +436,7 @@ func dataURL(mime string, data []byte) string {
 }
 
 func (s *Service) send(siteID string, out protocol.ChatOutgoing) bool {
-	b := make([]byte, 12)
-	_, _ = rand.Read(b)
-	out.ID = "chat_" + hex.EncodeToString(b)
+	out.ID = store.NewID("chat")
 	if err := s.Broker.Send(siteID, out); err != nil {
 		slog.Warn("聊天消息没有送出", "site", siteID, "error", err)
 		return false

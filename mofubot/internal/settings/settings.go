@@ -50,6 +50,12 @@ type Chat struct {
 	Typing bool `json:"typing"`
 	// TypoChance 是每条消息出现一个同音错字的概率，0 到 1。
 	TypoChance float64 `json:"typo_chance"`
+	// Learned 决定使用哪些学到的说法与词语：off、approved（只用审核过的）或 all（除了被拒绝的）。
+	Learned string `json:"learned"`
+	// ShareLearned 让一个聊天室学到的内容也用在其他聊天室。
+	ShareLearned bool `json:"share_learned"`
+	// LearnExclude 是不作为学习来源的用户，填写用户 ID 或名称。
+	LearnExclude []string `json:"learn_exclude"`
 }
 
 // Period 是一天中的一段时间，可以跨过零点。
@@ -79,6 +85,9 @@ func (c Chat) validate() error {
 	if len(c.Periods) > 24 || len(c.BlockedWords) > 500 {
 		return fmt.Errorf("%w: 时段最多 24 个，屏蔽词最多 500 个", ErrInvalid)
 	}
+	if !slices.Contains([]string{"off", "approved", "all"}, c.Learned) || len(c.LearnExclude) > 500 {
+		return fmt.Errorf("%w: 学习内容的使用范围不正确，或排除的用户超过 500 个", ErrInvalid)
+	}
 	for _, p := range c.Periods {
 		if !clock.MatchString(p.From) || !clock.MatchString(p.To) || p.Factor < 0 || p.Factor > 10 {
 			return fmt.Errorf("%w: 时段需为 HH:MM，倍数在 0 到 10 之间", ErrInvalid)
@@ -106,7 +115,7 @@ func Default() Settings {
 	return Settings{
 		Timezone: "Asia/Shanghai", GuestsAllowed: true, RetentionDays: 90, Memory: true, DisabledFunctions: []string{},
 		Widget: Widget{Enabled: true, Color: "#c2703d", Position: "right"},
-		Chat:   Chat{Enabled: true, Frequency: 0.3, Periods: []Period{}, BlockedWords: []string{}, Split: true, Typing: true},
+		Chat:   Chat{Enabled: true, Frequency: 0.3, Periods: []Period{}, BlockedWords: []string{}, Split: true, Typing: true, Learned: "approved", LearnExclude: []string{}},
 		Limits: Limits{GuestMessages: 20, UserMessages: 200, Tokens: 5_000_000},
 	}
 }
