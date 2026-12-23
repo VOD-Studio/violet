@@ -7,6 +7,21 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.23](https://github.com/VOD-Studio/violet/compare/v2.34.22...v2.34.23) (2026-12-23)
+
+
+### 新增
+
+* **mofubot:** 助手的站内账号可在助手接口中管理 ([d233e21](https://github.com/VOD-Studio/violet/commit/d233e2141dc986b804b45d438eed7eeb6da1221e))
+* **web:** 助手的站内账号在智能助手页管理 ([e86f3b8](https://github.com/VOD-Studio/violet/commit/e86f3b8385dbbc2003da68da5cae8e0e8146b2ed))
+
+
+### 重构
+
+* **chat:** 下线外部 Bot 接入面 ([1fc0710](https://github.com/VOD-Studio/violet/commit/1fc07105f92d6560377ac122fbff783d76f8dbe4))
+* **chat:** 旧 Bot 接入面退役，站内账号并入智能助手 ([2e680ee](https://github.com/VOD-Studio/violet/commit/2e680eefb4691844af232ab7fd1482a217a8ee39))
+* **web:** 移除聊天输入框的 Bot 命令菜单 ([6307614](https://github.com/VOD-Studio/violet/commit/6307614fab8e23fcb6876399af93b048a38eea87))
+
 ## [2.34.22](https://github.com/VOD-Studio/violet/compare/v2.34.21...v2.34.22) (2026-12-23)
 
 
