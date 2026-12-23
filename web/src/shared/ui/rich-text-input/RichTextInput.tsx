@@ -808,7 +808,7 @@ export function RichTextInput({
 					<PopoverPrimitive.Portal>
 						<PopoverPrimitive.Content
 							{...inlinePanelProps}
-							className="z-(--layer-float) max-h-(--radix-popover-content-available-height) overflow-y-auto outline-none"
+							className="z-(--layer-float) max-h-(--radix-popover-content-available-height) overflow-y-auto overscroll-contain outline-none"
 						>
 							{suggestions}
 						</PopoverPrimitive.Content>

@@ -216,15 +216,15 @@ describe("提及浮层键盘导航", () => {
 		cleanup();
 	});
 
-	it("候选最多 6 条，方向键循环换高亮并把它滚进可视区", () => {
+	it("返回全部候选并允许方向键循环换高亮且滚进可视区", () => {
 		const { editor } = openSuggestions();
 		const options = screen.getAllByRole("option");
-		expect(options).toHaveLength(6);
-		const scrollIntoView = vi.spyOn(options[5], "scrollIntoView");
+		expect(options).toHaveLength(8);
+		const scrollIntoView = vi.spyOn(options[7], "scrollIntoView");
 
 		fireEvent.keyDown(editor, { key: "ArrowUp" });
 
-		expect(options[5].getAttribute("aria-selected")).toBe("true");
+		expect(options[7].getAttribute("aria-selected")).toBe("true");
 		expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
 
 		fireEvent.keyDown(editor, { key: "ArrowDown" });
@@ -237,7 +237,7 @@ describe("提及浮层键盘导航", () => {
 		fireEvent.keyDown(editor, { key: "ArrowUp" });
 
 		fireEvent.mouseOver(options[3]);
-		expect(options[5].getAttribute("aria-selected")).toBe("true");
+		expect(options[7].getAttribute("aria-selected")).toBe("true");
 
 		fireEvent.mouseMove(screen.getByRole("listbox"));
 		fireEvent.mouseOver(options[3]);
@@ -253,7 +253,7 @@ describe("提及浮层键盘导航", () => {
 		expect(editor.getAttribute("aria-expanded")).toBe("true");
 		expect(editor.getAttribute("aria-controls")).toBe(listbox.id);
 		expect(editor.getAttribute("aria-activedescendant")).toBe(options[0].id);
-		expect(listbox.getAttribute("aria-label")).toBe("提及候选，共 6 人");
+		expect(listbox.getAttribute("aria-label")).toBe("提及候选，共 8 人");
 
 		fireEvent.keyDown(editor, { key: "ArrowDown" });
 		expect(editor.getAttribute("aria-activedescendant")).toBe(options[1].id);
