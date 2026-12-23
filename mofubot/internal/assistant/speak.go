@@ -19,6 +19,8 @@ import (
 type Speech struct {
 	Site   *site.Site
 	RoomID string
+	// Persona 替换网站选用的人设，用于试聊还没有保存的人设，通常为空。
+	Persona *persona.Persona
 	// Rules 说明所处的场景与输出要求，对同一场景保持不变。
 	Rules string
 	// Note 从人设里取出这个场合的补充要求，为空时不使用。
@@ -88,8 +90,10 @@ func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 	if err != nil {
 		return Spoken{}, err
 	}
-	p, err := a.Personas.Get(ctx, config.PersonaID)
-	if err != nil {
+	var p persona.Persona
+	if s.Persona != nil {
+		p = *s.Persona
+	} else if p, err = a.Personas.Get(ctx, config.PersonaID); err != nil {
 		return Spoken{}, err
 	}
 	overview, err := a.Knowledge.Overview(ctx, s.Site.ID)

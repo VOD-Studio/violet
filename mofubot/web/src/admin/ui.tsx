@@ -416,7 +416,8 @@ export function useRoute() {
 }
 
 type Value<T> = { value: T; onChange: (value: T) => void };
-type TextProps = Value<string> & Pick<ComponentProps<"input">, "placeholder" | "list" | "type" | "required" | "aria-label">;
+type TextProps = Value<string> &
+	Pick<ComponentProps<"input">, "placeholder" | "list" | "type" | "required" | "aria-label" | "onKeyDown">;
 
 export const Text = ({ onChange, type = "text", ...rest }: TextProps) => (
 	<Input {...useField()} {...rest} type={type} autoComplete="off" onChange={(e) => onChange(e.currentTarget.value)} />

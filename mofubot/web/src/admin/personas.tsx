@@ -1,7 +1,8 @@
-import { Copy, Download, FileUp, ImageUp, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import { Copy, Download, FileUp, ImageUp, MessageCircle, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { api, type Persona, type PersonaLibrary } from "./api.ts";
 import { cardFromPng, personaFromCard } from "./card.ts";
+import { RehearsalDialog } from "./rehearsal.tsx";
 import {
 	Advanced,
 	Area,
@@ -55,6 +56,7 @@ function exportPersona({ id: _, ...persona }: Persona) {
 export function PersonasPage() {
 	const [data, reload] = useLoad(() => api<PersonaLibrary>("GET", "personas"));
 	const [editing, setEditing] = useState<Persona | null>(null);
+	const [talking, setTalking] = useState<Persona | null>(null);
 	if (!data) return <Loading />;
 	const blank: Persona = {
 		id: "",
@@ -87,6 +89,7 @@ export function PersonasPage() {
 						<Button icon={Pencil} onClick={() => setEditing(p)}>
 							编辑
 						</Button>
+						<Button icon={MessageCircle} label="试聊" onClick={() => setTalking(p)} />
 						<Button icon={Copy} label="复制一份" onClick={() => setEditing({ ...p, id: "", name: `${p.name} 副本` })} />
 						<Button icon={Download} label="导出" onClick={() => exportPersona(p)} />
 						<Button
@@ -103,12 +106,16 @@ export function PersonasPage() {
 				))}
 				{[data.default, ...data.presets].map((p) => (
 					<PersonaCard key={p.id} persona={p} builtin>
+						<Button icon={MessageCircle} onClick={() => setTalking(p)}>
+							试聊
+						</Button>
 						<Button icon={Copy} onClick={() => setEditing({ ...p, id: "" })}>
 							复制后修改
 						</Button>
 					</PersonaCard>
 				))}
 			</div>
+			{talking && <RehearsalDialog persona={talking} onClose={() => setTalking(null)} />}
 			{editing && (
 				<PersonaDialog
 					value={editing}
@@ -151,6 +158,7 @@ function PersonaDialog({
 }) {
 	const [draft, setDraft] = useState(value);
 	const [idea, setIdea] = useState("");
+	const [talking, setTalking] = useState(false);
 	const [states, setStates] = useState(() => lines.from(value.states));
 	const [aliases, setAliases] = useState(() => lines.from(value.aliases));
 	const [suggestions, setSuggestions] = useState(() => lines.from(value.suggestions));
@@ -195,6 +203,11 @@ function PersonaDialog({
 					>
 						换头像
 					</FileButton>
+					{written && (
+						<Button icon={MessageCircle} disabled={!draft.name.trim()} onClick={() => setTalking(true)}>
+							试聊
+						</Button>
+					)}
 					{draft.avatar && (
 						<Button kind="plain" onClick={() => patch({ avatar: "" })}>
 							用默认头像
@@ -242,6 +255,7 @@ function PersonaDialog({
 					<Area value={suggestions} onChange={setSuggestions} />
 				</Field>
 			</Advanced>
+			{talking && <RehearsalDialog persona={whole} onClose={() => setTalking(false)} />}
 		</Dialog>
 	);
 }

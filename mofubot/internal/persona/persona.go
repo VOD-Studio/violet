@@ -87,7 +87,8 @@ func (p Persona) Tidy() *Persona {
 	return &p
 }
 
-func (p Persona) validate() error {
+// Validate 检查必填内容与长度。
+func (p Persona) Validate() error {
 	n := utf8.RuneCountInString
 	switch {
 	case strings.TrimSpace(p.Name) == "" || n(p.Name) > 40:
@@ -143,7 +144,7 @@ func (s *Service) Get(ctx context.Context, id string) (Persona, error) {
 
 // Save 新增或修改人设。
 func (s *Service) Save(ctx context.Context, p Persona) (*Persona, error) {
-	if err := p.validate(); err != nil {
+	if err := p.Validate(); err != nil {
 		return nil, err
 	}
 	now := time.Now()

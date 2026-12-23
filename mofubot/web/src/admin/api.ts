@@ -206,6 +206,15 @@ export interface Learned {
 	status: "pending" | "approved" | "rejected";
 	seen: number;
 }
+/** 试聊中的一次回复 */
+export interface Rehearsal {
+	texts: string[];
+	sticker?: string;
+	pictures?: string[];
+	voice?: string;
+	/** 语音说的内容 */
+	voice_text?: string;
+}
 /** 聊天室里记住的一件事，person 为空表示大家共同的事。 */
 export interface RoomMemory {
 	id: string;

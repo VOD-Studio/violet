@@ -128,6 +128,27 @@ func (s *Server) assistantAdminRoutes() {
 		return a.Personas.Save(ctx, in)
 	})
 	s.remove("DELETE /v1/admin/personas/{id}", a.Personas.Delete)
+	s.admin("POST /v1/admin/rehearsals", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Site     string          `json:"site"`
+			Persona  persona.Persona `json:"persona"`
+			Messages []chat.Line     `json:"messages"`
+		}
+		if !decode(w, r, 1<<20, &in) {
+			return
+		}
+		current, err := s.Sites.Get(r.Context(), in.Site)
+		if err != nil {
+			respond(w, r, nil, err)
+			return
+		}
+		out, err := s.Chat.Rehearse(r.Context(), current, in.Persona, in.Messages)
+		if errors.Is(err, persona.ErrInvalid) || errors.Is(err, chat.ErrInvalid) {
+			respond(w, r, nil, err)
+			return
+		}
+		respondModel(w, r, out, err)
+	})
 	s.admin("POST /v1/admin/persona-drafts", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Idea string           `json:"idea"`
