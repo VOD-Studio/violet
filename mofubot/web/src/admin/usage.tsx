@@ -1,5 +1,6 @@
-import { api, type UsageRow } from "./api.ts";
-import { Empty, Loading, PageHeader, Panel, Row, Rows, Tag, useLoad } from "./ui.tsx";
+import type { UsageRow } from "./api.ts";
+import { useData } from "./query.ts";
+import { Empty, PageHeader, Panel, Row, Rows, Tag } from "./ui.tsx";
 
 const number = new Intl.NumberFormat("zh-CN");
 const TASKS: Record<string, string> = {
@@ -22,8 +23,7 @@ const Stat = ({ label, value }: { label: string; value: string }) => (
 );
 
 export function UsagePage() {
-	const [data] = useLoad(() => api<{ usage: UsageRow[] | null }>("GET", "usage?days=30"));
-	if (!data) return <Loading />;
+	const data = useData<{ usage: UsageRow[] | null }>("usage?days=30");
 	const rows = data.usage ?? [];
 	const sum = (key: "calls" | "input" | "output" | "cost" | "errors") => rows.reduce((total, row) => total + row[key], 0);
 	return (

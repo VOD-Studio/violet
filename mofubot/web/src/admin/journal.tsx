@@ -1,24 +1,8 @@
 import { NotebookPen, RefreshCw, Send } from "lucide-react";
 import { useState } from "react";
 import { api, type JournalEntry, type JournalSettings, type Settings } from "./api.ts";
-import {
-	Button,
-	Check,
-	Choice,
-	Empty,
-	Field,
-	Fields,
-	Loading,
-	NumberInput,
-	Panel,
-	Row,
-	Rows,
-	SaveBar,
-	Tag,
-	Text,
-	toast,
-	useLoad,
-} from "./ui.tsx";
+import { change, refresh, useData } from "./query.ts";
+import { Button, Check, Choice, Empty, Field, Fields, NumberInput, Panel, Row, Rows, SaveBar, Tag, Text, toast } from "./ui.tsx";
 
 interface Journal {
 	functions: { name: string; title: string }[];
@@ -36,20 +20,18 @@ const TONE = { running: "sky", done: "mint", skipped: undefined, failed: "danger
 const KIND = { diary: "日记", moment: "动态" };
 
 export function JournalTab({ base }: { base: string }) {
-	const [settings] = useLoad(() => api<Settings>("GET", `${base}/settings`));
-	const [data, reload] = useLoad(() => api<Journal>("GET", `${base}/journal`));
-	if (!settings || !data) return <Loading />;
+	const settings = useData<Settings>(`${base}/settings`);
+	const data = useData<Journal>(`${base}/journal`, ({ entries }) => entries.some((e) => e.status === "running") && 3000);
 	if (data.functions.length === 0)
 		return <Empty>网站还没有登记以 MofuBot 账号发布内容的功能，暂时不能写日记。登记方法见接入协议里的 own。</Empty>;
 	const write = async (kind: JournalEntry["kind"]) => {
-		await api("POST", `${base}/journal/${kind}`);
-		toast("开始写了，过一会儿刷新查看结果");
-		await reload();
+		await change("POST", `${base}/journal/${kind}`);
+		toast("开始写了，写好后显示在这里");
 	};
 	return (
 		<>
 			<JournalForm base={base} settings={settings} functions={data.functions} />
-			<Panel title="写过的" actions={<Button icon={RefreshCw} label="刷新" onClick={reload} />}>
+			<Panel title="写过的" actions={<Button icon={RefreshCw} label="刷新" onClick={refresh} />}>
 				<div className="flex flex-wrap gap-2">
 					<Button icon={NotebookPen} onClick={() => write("diary")}>
 						现在写一篇日记
@@ -113,7 +95,7 @@ function JournalForm({ base, settings, functions }: { base: string; settings: Se
 			<SaveBar
 				onSave={async () => {
 					// 其他标签页可能改过别的设置，保存前重新读取。
-					await api("PUT", `${base}/settings`, { ...(await api<Settings>("GET", `${base}/settings`)), journal: value });
+					await change("PUT", `${base}/settings`, { ...(await api<Settings>("GET", `${base}/settings`)), journal: value });
 				}}
 			/>
 		</>

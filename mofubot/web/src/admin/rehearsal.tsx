@@ -1,14 +1,16 @@
+import { useQuery } from "@tanstack/react-query";
 import { SendHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, type Persona, type Rehearsal, type Site } from "./api.ts";
 import { cn } from "./lib/utils.ts";
-import { Button, Choice, Dialog, Empty, Face, Loading, report, Text, useLoad } from "./ui.tsx";
+import { read } from "./query.ts";
+import { Button, Choice, Dialog, Empty, Face, Loading, report, Text } from "./ui.tsx";
 
 type Entry = { self: false; text: string } | ({ self: true } & Rehearsal);
 
 /** 与一个人设试着聊几句，内容不保存，也不会发到网站上 */
 export function RehearsalDialog({ persona, onClose }: { persona: Persona; onClose: () => void }) {
-	const [data] = useLoad(() => api<{ sites: Site[] }>("GET", "sites"));
+	const { data } = useQuery(read<{ sites: Site[] }>("sites"));
 	const [chosen, setChosen] = useState("");
 	const [entries, setEntries] = useState<Entry[]>([]);
 	const [text, setText] = useState("");

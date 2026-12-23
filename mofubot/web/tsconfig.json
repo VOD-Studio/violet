@@ -14,5 +14,5 @@
 		"types": ["node", "vite/client"]
 	},
 	"include": ["src", "test", "vite.config.ts"],
-	"exclude": ["src/admin/**/*.tsx"]
+	"exclude": ["src/admin"]
 }

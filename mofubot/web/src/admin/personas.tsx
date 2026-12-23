@@ -2,6 +2,7 @@ import { Copy, Download, FileUp, ImageUp, MessageCircle, Pencil, Plus, Sparkles,
 import { useState } from "react";
 import { api, type Persona, type PersonaLibrary } from "./api.ts";
 import { cardFromPng, personaFromCard } from "./card.ts";
+import { change, useData } from "./query.ts";
 import { RehearsalDialog } from "./rehearsal.tsx";
 import {
 	Advanced,
@@ -14,7 +15,6 @@ import {
 	Fields,
 	FileButton,
 	Hint,
-	Loading,
 	lines,
 	PageHeader,
 	Panel,
@@ -22,7 +22,6 @@ import {
 	Tag,
 	Text,
 	toast,
-	useLoad,
 } from "./ui.tsx";
 
 const AVATAR_LIMIT = 500 << 10;
@@ -54,10 +53,9 @@ function exportPersona({ id: _, ...persona }: Persona) {
 }
 
 export function PersonasPage() {
-	const [data, reload] = useLoad(() => api<PersonaLibrary>("GET", "personas"));
+	const data = useData<PersonaLibrary>("personas");
 	const [editing, setEditing] = useState<Persona | null>(null);
 	const [talking, setTalking] = useState<Persona | null>(null);
-	if (!data) return <Loading />;
 	const blank: Persona = {
 		id: "",
 		name: "",
@@ -97,10 +95,7 @@ export function PersonasPage() {
 							icon={Trash2}
 							label="删除"
 							confirm={`删除人设“${p.name}”？使用它的网站会改用内置人设。`}
-							onClick={async () => {
-								await api("DELETE", `personas/${p.id}`);
-								await reload();
-							}}
+							onClick={() => change("DELETE", `personas/${p.id}`)}
 						/>
 					</PersonaCard>
 				))}
@@ -120,10 +115,7 @@ export function PersonasPage() {
 				<PersonaDialog
 					value={editing}
 					onClose={() => setEditing(null)}
-					onSave={async (persona) => {
-						await api("PUT", "personas", persona);
-						await reload();
-					}}
+					onSave={(persona) => change("PUT", "personas", persona)}
 				/>
 			)}
 		</>

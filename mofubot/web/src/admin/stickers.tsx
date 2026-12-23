@@ -1,6 +1,7 @@
 import { Check as CheckIcon, Pencil, Trash2, Upload, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type Sticker, type StickerKit, type StickerLibrary } from "./api.ts";
+import { change, refresh, useData } from "./query.ts";
 import {
 	Button,
 	Check,
@@ -9,7 +10,6 @@ import {
 	Field,
 	FileButton,
 	Hint,
-	Loading,
 	NumberInput,
 	PageHeader,
 	Panel,
@@ -18,7 +18,6 @@ import {
 	TabBar,
 	Text,
 	toast,
-	useLoad,
 } from "./ui.tsx";
 
 const TABS: [Sticker["status"], string][] = [
@@ -80,7 +79,7 @@ function CollectPanel({
 	onSave,
 }: {
 	settings: StickerLibrary["settings"];
-	onSave: (v: StickerLibrary["settings"]) => Promise<void>;
+	onSave: (v: StickerLibrary["settings"]) => Promise<unknown>;
 }) {
 	const [limit, setLimit] = useState(settings.max_collected);
 	return (
@@ -109,29 +108,16 @@ const PAGE = 60;
 
 export function StickersPage() {
 	const [limit, setLimit] = useState(PAGE);
-	const [data, reload] = useLoad(() => api<StickerLibrary>("GET", "stickers"));
+	const data = useData<StickerLibrary>("stickers", ({ kit }) => kit.syncing && 3000);
 	const [chosen, setTab] = useState<Sticker["status"] | null>(null);
 	const [editing, setEditing] = useState<Sticker | null>(null);
 	const [progress, setProgress] = useState("");
-	const syncing = data?.kit.syncing;
-	useEffect(() => {
-		if (!syncing) return;
-		const timer = setInterval(reload, 3000);
-		return () => clearInterval(timer);
-	}, [syncing, reload]);
-	if (!data) return <Loading />;
 	const { settings } = data;
 	const count = (status: Sticker["status"]) => data.stickers.filter((s) => s.status === status).length;
 	const tab = chosen ?? (count("pending") > 0 ? "pending" : "approved");
 	const shown = data.stickers.filter((s) => s.status === tab);
-	const save = async (s: Sticker, patch: Partial<Sticker> = {}) => {
-		await api("PUT", `stickers/${s.id}`, { ...s, ...patch });
-		await reload();
-	};
-	const saveSettings = async (value: StickerLibrary["settings"]) => {
-		await api("PUT", "sticker-settings", value);
-		await reload();
-	};
+	const save = (s: Sticker, patch: Partial<Sticker> = {}) => change("PUT", `stickers/${s.id}`, { ...s, ...patch });
+	const saveSettings = (value: StickerLibrary["settings"]) => change("PUT", "sticker-settings", value);
 	const upload = async (list: File[]) => {
 		let added = 0;
 		for (const [i, file] of list.entries()) {
@@ -145,7 +131,7 @@ export function StickersPage() {
 		setProgress("");
 		toast(added === list.length ? `已添加 ${added} 张` : `已添加 ${added} 张，其余重复或无法使用`);
 		setTab("pending");
-		await reload();
+		await refresh();
 	};
 	return (
 		<>
@@ -218,23 +204,15 @@ export function StickersPage() {
 				url={settings.kit}
 				kit={data.kit}
 				onSave={async (kit) => {
-					await api("PUT", "sticker-settings", { ...settings, kit });
+					await change("PUT", "sticker-settings", { ...settings, kit });
 					toast(kit ? "已保存，正在后台下载" : "已停用在线套组");
 					// 同步在后台开始，稍等再读取进度。
 					await new Promise((done) => setTimeout(done, 800));
-					await reload();
+					await refresh();
 				}}
 			/>
 			<CollectPanel settings={settings} onSave={saveSettings} />
-			{editing && (
-				<StickerDialog
-					value={editing}
-					canAnalyze={data.can_analyze}
-					onClose={() => setEditing(null)}
-					onSave={save}
-					onDeleted={reload}
-				/>
-			)}
+			{editing && <StickerDialog value={editing} canAnalyze={data.can_analyze} onClose={() => setEditing(null)} onSave={save} />}
 		</>
 	);
 }
@@ -244,13 +222,11 @@ function StickerDialog({
 	canAnalyze,
 	onClose,
 	onSave,
-	onDeleted,
 }: {
 	value: Sticker;
 	canAnalyze: boolean;
 	onClose: () => void;
-	onSave: (value: Sticker) => Promise<void>;
-	onDeleted: () => Promise<void>;
+	onSave: (value: Sticker) => Promise<unknown>;
 }) {
 	const [draft, setDraft] = useState(value);
 	const [emotions, setEmotions] = useState(value.emotions.join("，"));
@@ -292,9 +268,8 @@ function StickerDialog({
 					icon={Trash2}
 					confirm="删除这张表情？"
 					onClick={async () => {
-						await api("DELETE", `stickers/${value.id}`);
+						await change("DELETE", `stickers/${value.id}`);
 						onClose();
-						await onDeleted();
 					}}
 				>
 					删除

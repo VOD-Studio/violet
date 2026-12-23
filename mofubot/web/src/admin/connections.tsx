@@ -1,7 +1,8 @@
 import { Cable, FlaskConical, Globe, Plus, Trash2 } from "lucide-react";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useState } from "react";
 import { api, type Connections, type McpServer, type Site, type WebAccess } from "./api.ts";
 import { AudienceFields } from "./audience.tsx";
+import { change, useData } from "./query.ts";
 import {
 	Area,
 	Button,
@@ -11,7 +12,6 @@ import {
 	Field,
 	Hint,
 	IconSticker,
-	Loading,
 	lines,
 	PageHeader,
 	Panel,
@@ -19,7 +19,6 @@ import {
 	Tag,
 	Text,
 	toast,
-	useLoad,
 } from "./ui.tsx";
 
 const pairs = {
@@ -47,28 +46,16 @@ const EMPTY: McpServer = {
 };
 
 export function ConnectionsPage() {
-	const [data, reload] = useLoad(async () => {
-		const [connections, { sites }] = await Promise.all([
-			api<Connections>("GET", "connections"),
-			api<{ sites: Site[] }>("GET", "sites"),
-		]);
-		return { ...connections, sites };
+	const data = useData<Connections>("connections", ({ settings, status }) => {
+		const waiting = settings.servers.some((s) => s.enabled && !status.find((v) => v.id === s.id)?.connected);
+		return waiting && 3000;
 	});
+	const { sites } = useData<{ sites: Site[] }>("sites");
 	const [web, setWeb] = useState<WebAccess | null>(null);
 	const [server, setServer] = useState<{ value: McpServer; index: number } | null>(null);
-	const waiting = data?.settings.servers.some((s) => s.enabled && !data.status.find((v) => v.id === s.id)?.connected);
-	useEffect(() => {
-		if (!waiting) return;
-		const timer = setInterval(reload, 3000);
-		return () => clearInterval(timer);
-	}, [waiting, reload]);
-	if (!data) return <Loading />;
 	const { settings } = data;
 	const kind = data.search_kinds.find((k) => k.id === settings.web.search);
-	const save = async (change: Partial<Connections["settings"]>) => {
-		await api("PUT", "connections", { ...settings, ...change });
-		await reload();
-	};
+	const save = (patch: Partial<Connections["settings"]>) => change("PUT", "connections", { ...settings, ...patch });
 	const saveServer = (index: number, value: McpServer | null) => {
 		const servers = [...settings.servers];
 		servers.splice(index, 1, ...(value ? [value] : []));
@@ -165,14 +152,14 @@ export function ConnectionsPage() {
 							</Fragment>
 						))}
 					<Check label="允许读取网页" value={web.read} onChange={(read) => setWeb({ ...web, read })} />
-					<AudienceFields value={web} sites={data.sites} onChange={(v) => setWeb({ ...web, ...v })} />
+					<AudienceFields value={web} sites={sites} onChange={(v) => setWeb({ ...web, ...v })} />
 				</Dialog>
 			)}
 			{server && (
 				<ServerDialog
 					value={server.value}
 					fixed={server.index < settings.servers.length}
-					sites={data.sites}
+					sites={sites}
 					onClose={() => setServer(null)}
 					onSave={(value) => saveServer(server.index, value)}
 				/>
