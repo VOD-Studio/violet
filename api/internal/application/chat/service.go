@@ -1064,6 +1064,15 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 		if err == nil {
 			message, err = domainchat.NewVideoMessage(in.ConversationID, in.UserID, in.MediaIDs, in.Content, in.IdempotencyKey, now, replyToID)
 		}
+	case domainchat.MessageVoice:
+		if len(in.MediaIDs) != 1 {
+			return MessageDTO{}, domainshared.BadRequest("语音消息需携带单个音频")
+		}
+		var file *domainupload.File
+		if file, err = s.chatVoice(ctx, in.MediaIDs[0], in.UserID); err == nil {
+			files = []*domainupload.File{file}
+			message, err = domainchat.NewVoiceMessage(in.ConversationID, in.UserID, in.MediaIDs[0], in.Content, in.IdempotencyKey, now, replyToID)
+		}
 	case domainchat.MessageTweetShare:
 		if _, err = s.tweets.FindByID(ctx, in.SharedTweetID); err == nil {
 			message, err = domainchat.NewTweetShareMessage(in.ConversationID, in.UserID, in.SharedTweetID, in.Content, in.IdempotencyKey, now, replyToID)
@@ -1131,6 +1140,8 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 		}
 	case domainchat.MessageVideo:
 		preview = "发送了一段视频"
+	case domainchat.MessageVoice:
+		preview = "发送了一条语音"
 	case domainchat.MessageTweetShare:
 		preview = "分享了一条推文"
 	case domainchat.MessageMusicShare:
@@ -2238,6 +2249,23 @@ func (s *Service) chatVideo(ctx context.Context, mediaID, userID domainshared.ID
 	return file, nil
 }
 
+func (s *Service) chatVoice(ctx context.Context, mediaID, userID domainshared.ID) (*domainupload.File, error) {
+	if mediaID.IsZero() {
+		return nil, domainshared.BadRequest("语音媒体不能为空")
+	}
+	file, err := s.files.FindByID(ctx, mediaID)
+	if err != nil {
+		return nil, err
+	}
+	if !file.OwnerID().Equal(userID) || file.Status() != domainupload.StatusReady || !FederationAudioMIME(file.MimeType()) || !isAllowedChatImagePurpose(file.Purpose()) {
+		return nil, domainshared.Forbidden("语音媒体不可用于聊天")
+	}
+	if file.Size() > MaxFederationAudioSize {
+		return nil, domainshared.BadRequest("语音文件过大（上限 10MB）")
+	}
+	return file, nil
+}
+
 func isAllowedChatVideoMIME(mimeType string) bool {
 	switch NormalizeFederationMIME(mimeType) {
 	case "video/mp4", "video/webm", "video/quicktime":
@@ -2251,6 +2279,9 @@ func federatedMediaMessageType(media []MediaDTO) domainchat.MessageType {
 	for _, item := range media {
 		if FederationVideoMIME(item.MIMEType) {
 			return domainchat.MessageVideo
+		}
+		if FederationAudioMIME(item.MIMEType) {
+			return domainchat.MessageVoice
 		}
 	}
 	return domainchat.MessageImage

@@ -1,8 +1,19 @@
 import { useState } from "preact/hooks";
-import { api, type CatalogModel, type Detected, type Model, type ModelConfig, type Provider } from "./api.ts";
-import { Button, Check, Dialog, Field, JsonArea, NumberInput, Text, toast, useLoad } from "./ui.tsx";
+import { tidyAddress } from "./address.ts";
+import { api, type CatalogModel, type Detected, type Model, type ModelConfig, type Provider, type Vendor } from "./api.ts";
+import { Advanced, Button, Check, Dialog, Field, JsonArea, NumberInput, Text, toast, useLoad } from "./ui.tsx";
 
-const USES: Record<CatalogModel["use"], string> = { chat: "对话", embedding: "文本向量", image: "生成图片", other: "其他" };
+const USES: Record<CatalogModel["use"], string> = {
+	chat: "对话",
+	embedding: "文本向量",
+	image: "生成图片",
+	speech: "说话",
+	hearing: "听语音",
+	voice: "语音",
+	other: "其他",
+};
+
+const fromVendor = (v?: Vendor): Partial<Provider> => ({ kind: v?.kind, base_url: v?.base_url });
 
 export function ModelsPage() {
 	const [data, reload] = useLoad(() => api<ModelConfig>("GET", "models"));
@@ -37,6 +48,7 @@ export function ModelsPage() {
 		);
 	};
 	const kind = data.kinds.find((k) => k.id === provider?.kind);
+	const vendor = data.vendors.find((v) => v.kind === provider?.kind && v.base_url === provider.base_url);
 	const named = (id: string) => {
 		const m = data.models.find((m) => m.id === id);
 		const p = data.providers.find((p) => p.id === m?.provider_id);
@@ -46,10 +58,7 @@ export function ModelsPage() {
 		<>
 			<header>
 				<h1>模型</h1>
-				<Button
-					kind="primary"
-					onClick={() => setProvider({ kind: (data.kinds.find((k) => k.id === "openai") ?? data.kinds[0])?.id, enabled: true })}
-				>
+				<Button kind="primary" onClick={() => setProvider({ ...fromVendor(data.vendors[0]), enabled: true })}>
 					添加来源
 				</Button>
 			</header>
@@ -120,7 +129,7 @@ export function ModelsPage() {
 					</tbody>
 				</table>
 			</section>
-			{data.providers.length === 0 && <p class="empty">还没有模型来源。添加一个来源并填好密钥，其余会自动配置。</p>}
+			{data.providers.length === 0 && <p class="empty">还没有模型来源。添加来源时选择服务商并粘贴密钥，模型会自动选好。</p>}
 			{data.providers.map((p) => (
 				<section key={p.id}>
 					<div class="row">
@@ -193,39 +202,79 @@ export function ModelsPage() {
 					title={provider.id ? "编辑来源" : "添加来源"}
 					onClose={() => setProvider(null)}
 					onSave={async () => {
-						const saved = await api<Provider>("PUT", "providers", provider);
+						const base_url = provider.id ? provider.base_url : tidyAddress(provider.base_url ?? "", provider.kind ?? "");
+						const saved = await api<Provider>("PUT", "providers", { ...provider, base_url });
 						await reload();
 						if (!provider.id && saved.enabled) void detect(saved.id);
 					}}
 				>
-					<Field label="种类" help={kind?.help}>
-						<select value={provider.kind} onChange={(e) => setProvider({ ...provider, kind: e.currentTarget.value })}>
-							{data.kinds.map((k) => (
-								<option key={k.id} value={k.id}>
-									{k.label}
-								</option>
-							))}
-						</select>
-					</Field>
-					<Field label="名称">
-						<Text required value={provider.name ?? ""} onChange={(name) => setProvider({ ...provider, name })} />
-					</Field>
-					<Field label="接口地址" help={kind?.default_base_url && `留空使用 ${kind.default_base_url}`}>
-						<Text value={provider.base_url ?? ""} onChange={(base_url) => setProvider({ ...provider, base_url })} />
-					</Field>
+					{!provider.id && (
+						<Field label="服务商">
+							<select
+								value={vendor?.id ?? `kind:${provider.kind}`}
+								onChange={(e) => {
+									const id = e.currentTarget.value;
+									const next = data.vendors.find((v) => v.id === id);
+									setProvider({ ...provider, ...(next ? fromVendor(next) : { kind: id.slice("kind:".length), base_url: "" }) });
+								}}
+							>
+								{data.vendors.map((v) => (
+									<option key={v.id} value={v.id}>
+										{v.label}
+									</option>
+								))}
+								<optgroup label="其他服务，自己填写地址">
+									{data.kinds.map((k) => (
+										<option key={k.id} value={`kind:${k.id}`}>
+											{k.label}
+										</option>
+									))}
+								</optgroup>
+							</select>
+						</Field>
+					)}
+					{(provider.id || !vendor) && (
+						<Field label="接口地址" help={kind?.default_base_url ? `留空使用 ${kind.default_base_url}` : kind?.help}>
+							<Text value={provider.base_url ?? ""} onChange={(base_url) => setProvider({ ...provider, base_url })} />
+						</Field>
+					)}
 					<Field label="密钥" help={provider.has_key ? "已保存。留空保持不变，填 - 清除。" : "加密保存，之后不会再显示。"}>
 						<Text type="password" value={provider.api_key ?? ""} onChange={(api_key) => setProvider({ ...provider, api_key })} />
 					</Field>
-					<Field label="附加请求头（JSON）">
-						<JsonArea
-							value={provider.headers}
-							onChange={(headers) => setProvider({ ...provider, headers: headers as Record<string, string> })}
-						/>
-					</Field>
-					<Field label="来源选项（JSON）" help="例如 OpenAI 兼容接口可用 max_tokens_field 指定输出上限的字段名。">
-						<JsonArea value={provider.options} onChange={(options) => setProvider({ ...provider, options })} />
-					</Field>
-					<Check label="启用" value={provider.enabled ?? true} onChange={(enabled) => setProvider({ ...provider, enabled })} />
+					{vendor?.key_url && !provider.has_key && (
+						<p class="hint">
+							还没有密钥？
+							<a href={vendor.key_url} target="_blank" rel="noreferrer">
+								到 {vendor.label} 申请
+							</a>
+						</p>
+					)}
+					<Advanced>
+						<Field label="名称" help="留空时使用服务商名称。">
+							<Text value={provider.name ?? ""} onChange={(name) => setProvider({ ...provider, name })} />
+						</Field>
+						{provider.id && (
+							<Field label="种类" help={kind?.help}>
+								<select value={provider.kind} onChange={(e) => setProvider({ ...provider, kind: e.currentTarget.value })}>
+									{data.kinds.map((k) => (
+										<option key={k.id} value={k.id}>
+											{k.label}
+										</option>
+									))}
+								</select>
+							</Field>
+						)}
+						<Field label="附加请求头（JSON）">
+							<JsonArea
+								value={provider.headers}
+								onChange={(headers) => setProvider({ ...provider, headers: headers as Record<string, string> })}
+							/>
+						</Field>
+						<Field label="来源选项（JSON）" help="例如 OpenAI 兼容接口可用 max_tokens_field 指定输出上限的字段名。">
+							<JsonArea value={provider.options} onChange={(options) => setProvider({ ...provider, options })} />
+						</Field>
+						<Check label="启用" value={provider.enabled ?? true} onChange={(enabled) => setProvider({ ...provider, enabled })} />
+					</Advanced>
 				</Dialog>
 			)}
 			{model && (
@@ -233,7 +282,11 @@ export function ModelsPage() {
 					title={model.id ? "编辑模型" : "添加模型"}
 					onClose={() => setModel(null)}
 					onSave={async () => {
-						await api("PUT", "models", model);
+						const saved = await api<Model>("PUT", "models", model);
+						const use = catalog.find((m) => m.id === saved.model)?.use ?? "chat";
+						if (!model.id && use === "chat" && !data.routes.chat?.length) {
+							await api("PUT", "routes/chat", { models: [saved.id] });
+						}
 						await reload();
 					}}
 				>
@@ -257,32 +310,34 @@ export function ModelsPage() {
 							))}
 						</datalist>
 					</Field>
-					<Field label="显示名称">
-						<Text value={model.name ?? ""} onChange={(name) => setModel({ ...model, name })} />
-					</Field>
-					<Field label="输出上限" help="单次回答的最大 token 数，0 表示使用默认值。">
-						<NumberInput value={model.max_tokens ?? 0} onChange={(max_tokens) => setModel({ ...model, max_tokens })} />
-					</Field>
-					<Field label="附加参数（JSON）" help='合并进请求体，例如 {"temperature": 0.8}。'>
-						<JsonArea value={model.extra} onChange={(extra) => setModel({ ...model, extra })} />
-					</Field>
-					<div class="pair">
-						<Field label="输入价格" help="每百万 token，仅用于统计。">
-							<NumberInput
-								step={0.0001}
-								value={model.price_input ?? 0}
-								onChange={(price_input) => setModel({ ...model, price_input })}
-							/>
+					<Advanced>
+						<Field label="显示名称">
+							<Text value={model.name ?? ""} onChange={(name) => setModel({ ...model, name })} />
 						</Field>
-						<Field label="输出价格">
-							<NumberInput
-								step={0.0001}
-								value={model.price_output ?? 0}
-								onChange={(price_output) => setModel({ ...model, price_output })}
-							/>
+						<Field label="输出上限" help="单次回答的最大 token 数，0 表示使用默认值。">
+							<NumberInput value={model.max_tokens ?? 0} onChange={(max_tokens) => setModel({ ...model, max_tokens })} />
 						</Field>
-					</div>
-					<Check label="支持图片输入" value={model.vision ?? false} onChange={(vision) => setModel({ ...model, vision })} />
+						<Field label="附加参数（JSON）" help='合并进请求体，例如 {"temperature": 0.8}。'>
+							<JsonArea value={model.extra} onChange={(extra) => setModel({ ...model, extra })} />
+						</Field>
+						<div class="pair">
+							<Field label="输入价格" help="每百万 token，仅用于统计。">
+								<NumberInput
+									step={0.0001}
+									value={model.price_input ?? 0}
+									onChange={(price_input) => setModel({ ...model, price_input })}
+								/>
+							</Field>
+							<Field label="输出价格">
+								<NumberInput
+									step={0.0001}
+									value={model.price_output ?? 0}
+									onChange={(price_output) => setModel({ ...model, price_output })}
+								/>
+							</Field>
+						</div>
+						<Check label="支持图片输入" value={model.vision ?? false} onChange={(vision) => setModel({ ...model, vision })} />
+					</Advanced>
 				</Dialog>
 			)}
 		</>

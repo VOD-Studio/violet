@@ -62,6 +62,9 @@ var quote = regexp.MustCompile(`^\s*[\[［【]回复\s*(\d+)[\]］】]\s*`)
 // silence 是模型决定不说话时的输出。
 const silence = "[沉默]"
 
+// voiceOnly 是模型发语音之后没有别的要说时的输出。
+const voiceOnly = "[语音]"
+
 // express 把模型写的内容变成要发出的消息：解析引用与 @，并按说话习惯分段。
 func (t transcript) express(text string, split bool) []segment {
 	text = strings.TrimSpace(text)

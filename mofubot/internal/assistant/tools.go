@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/broker"
 	"github.com/VOD-Studio/mofubot/internal/knowledge"
 	"github.com/VOD-Studio/mofubot/internal/llm"
+	"github.com/VOD-Studio/mofubot/internal/settings"
 	"github.com/VOD-Studio/mofubot/internal/store"
 	"github.com/VOD-Studio/mofubot/protocol"
 )
@@ -145,6 +147,14 @@ func (r *run) functions(ctx context.Context) ([]protocol.Function, error) {
 	}
 	return slices.DeleteFunc(all, func(f protocol.Function) bool {
 		id := r.req.Identity
+		if f.Own {
+			// 只有管理员能让它用自己的账号发布内容。
+			allowed := id != nil && id.Admin
+			if r.own != nil {
+				allowed = r.own(f)
+			}
+			return !allowed || slices.Contains(r.settings.DisabledFunctions, f.Name)
+		}
 		return slices.Contains(r.settings.DisabledFunctions, f.Name) || (id == nil && !f.Public) || (f.Admin && !id.Admin)
 	}), nil
 }
@@ -164,7 +174,17 @@ func (r *run) toolbox(ctx context.Context, functions []protocol.Function) (tools
 			Run:         r.read,
 		},
 	}
-	if searchable = len(functions) > directFunctions; searchable {
+	// 自己发布内容的功能很少，总是直接交给模型，不用先查找。
+	var direct []protocol.Function
+	for _, f := range functions {
+		if f.Own {
+			direct = append(direct, f)
+		}
+	}
+	if searchable = len(functions)-len(direct) > directFunctions; !searchable {
+		direct = functions
+	}
+	if searchable {
 		tools = append(tools, Tool{
 			Name: toolFindFunctions, Title: "查找功能", ReadOnly: true, Quiet: true,
 			Description: "按用途查找网站提供的功能，返回名称、说明和参数结构。",
@@ -199,18 +219,19 @@ func (r *run) toolbox(ctx context.Context, functions []protocol.Function) (tools
 				return r.call(ctx, functions[i], in.Arguments)
 			},
 		})
-	} else {
-		for _, f := range functions {
-			parameters := f.Parameters
-			if len(parameters) == 0 {
-				parameters = schema(`{"type":"object","properties":{}}`)
-			}
-			tools = append(tools, Tool{
-				Name: f.Name, Title: cmp.Or(f.Title, f.Name), Description: f.Description, Parameters: parameters,
-				ReadOnly: f.Risk == protocol.RiskRead && f.Target != protocol.TargetPage, Write: f.Risk != protocol.RiskRead, AsksItself: f.Risk == protocol.RiskConfirm,
-				Run: func(ctx context.Context, args json.RawMessage) (string, error) { return r.call(ctx, f, args) },
-			})
+	}
+	for _, f := range direct {
+		parameters := f.Parameters
+		if len(parameters) == 0 {
+			parameters = schema(`{"type":"object","properties":{}}`)
 		}
+		tools = append(tools, Tool{
+			Name: f.Name, Title: cmp.Or(f.Title, f.Name), Description: f.Description, Parameters: parameters,
+			ReadOnly: f.Risk == protocol.RiskRead && f.Target != protocol.TargetPage, Write: f.Risk != protocol.RiskRead,
+			// 聊天室里没有确认按钮，能用这项功能的场景已经由 own 限定。
+			AsksItself: f.Risk == protocol.RiskConfirm || (f.Own && r.scope.Room),
+			Run:        func(ctx context.Context, args json.RawMessage) (string, error) { return r.call(ctx, f, args) },
+		})
 	}
 	for _, e := range r.Extensions {
 		for _, t := range e.Tools(ctx, r.scope) {
@@ -287,7 +308,65 @@ func (r *run) read(ctx context.Context, args json.RawMessage) (string, error) {
 	return toJSON(out)
 }
 
+// publish 以 MofuBot 自己的账号执行一项功能，本轮画好的图片随之交给网站。
+func (r *run) publish(ctx context.Context, f protocol.Function, args json.RawMessage) (string, error) {
+	var content any
+	if err := parse(args, &content); err != nil {
+		return "", err
+	}
+	if settings.Blocked(Texts(content), r.settings.Chat.BlockedWords) {
+		return "", toolError("内容里有不允许发布的词，没有发布")
+	}
+	r.mu.Lock()
+	if r.once && slices.ContainsFunc(r.published, func(p Publication) bool { return p.Status != "error" }) {
+		r.mu.Unlock()
+		return "", toolError("已经发布过了，不要重复发布")
+	}
+	images := r.drawn
+	r.drawn = nil
+	r.mu.Unlock()
+	if r.commit != nil && !r.commit() {
+		return "", toolError("这次发言已经被打断，没有发布")
+	}
+	out, err := r.do(ctx, broker.Request{SiteID: r.req.Site.ID, Function: f, Arguments: args, UserID: r.req.Owner, Images: images})
+	status := "ok"
+	if err != nil {
+		status = "error"
+		if e, ok := errors.AsType[*ToolError](err); ok {
+			status = e.Status
+		}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.published = append(r.published, Publication{f.Name, args, status})
+	if status == "error" {
+		r.drawn = append(images, r.drawn...)
+	}
+	return out, err
+}
+
+// Texts 收集参数里的全部文字，按字段名排序后每段一行。
+func Texts(v any) string {
+	var parts []string
+	switch v := v.(type) {
+	case string:
+		return v
+	case []any:
+		for _, item := range v {
+			parts = append(parts, Texts(item))
+		}
+	case map[string]any:
+		for _, key := range slices.Sorted(maps.Keys(v)) {
+			parts = append(parts, Texts(v[key]))
+		}
+	}
+	return strings.TrimSpace(strings.Join(slices.DeleteFunc(parts, func(s string) bool { return s == "" }), "\n"))
+}
+
 func (r *run) call(ctx context.Context, f protocol.Function, args json.RawMessage) (string, error) {
+	if f.Own {
+		return r.publish(ctx, f, args)
+	}
 	id, _ := ctx.Value(toolIDKey{}).(string)
 	req := broker.Request{SiteID: r.req.Site.ID, Function: f, Arguments: args, Identity: r.req.Token, UserID: r.req.Owner,
 		OnConfirmation: func(c protocol.Confirmation) {
@@ -296,6 +375,10 @@ func (r *run) call(ctx context.Context, f protocol.Function, args json.RawMessag
 	if f.Target == protocol.TargetPage {
 		req.Page = func(c protocol.Call) { r.turn.emit(Event{Type: EventPageCall, Call: &c}) }
 	}
+	return r.do(ctx, req)
+}
+
+func (r *run) do(ctx context.Context, req broker.Request) (string, error) {
 	result, err := r.Broker.Do(ctx, req)
 	switch {
 	case errors.Is(err, broker.ErrOffline):

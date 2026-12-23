@@ -100,6 +100,14 @@ export function Field({ label, help, children }: { label: string; help?: string;
 	);
 }
 
+/** 平时用不到的设置，默认收起 */
+export const Advanced = ({ children }: { children: ComponentChildren }) => (
+	<details class="advanced">
+		<summary>高级设置</summary>
+		<div class="fields">{children}</div>
+	</details>
+);
+
 type TextProps = {
 	value: string;
 	onChange: (value: string) => void;

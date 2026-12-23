@@ -9,11 +9,15 @@ import (
 
 type fakeAdmin struct {
 	configured bool
+	touched    bool
 	used       []Model
 }
 
 func (f *fakeAdmin) LoginCode(context.Context) (string, error)    { return "c0de", nil }
 func (f *fakeAdmin) ChatConfigured(context.Context) (bool, error) { return f.configured, nil }
+func (f *fakeAdmin) Untouched(context.Context) (bool, error) {
+	return !f.touched && !f.configured, nil
+}
 func (f *fakeAdmin) UseModel(_ context.Context, m Model) error {
 	f.used, f.configured = append(f.used, m), true
 	return nil
@@ -55,4 +59,28 @@ func TestAdminWithoutTokenOnlyOpensTheLoginPage(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, status)
 	require.Error(t, admin.UseSiteModel(t.Context()))
+}
+
+func TestAutoConfigureHandsOverTheSiteModelOnlyOnAFreshInstall(t *testing.T) {
+	ctx := t.Context()
+	fresh := &fakeAdmin{}
+	done, err := NewAdmin(fresh, siteModel{Name: "m"}, "").AutoConfigure(ctx)
+	require.NoError(t, err)
+	require.False(t, done, "站点还没填密钥时稍后再看")
+	require.Empty(t, fresh.used)
+
+	done, err = NewAdmin(fresh, siteModel{APIKey: "sk", Name: "m"}, "").AutoConfigure(ctx)
+	require.NoError(t, err)
+	require.True(t, done)
+	require.Len(t, fresh.used, 1)
+
+	touched := &fakeAdmin{touched: true}
+	done, err = NewAdmin(touched, siteModel{APIKey: "sk", Name: "m"}, "").AutoConfigure(ctx)
+	require.NoError(t, err)
+	require.True(t, done)
+	require.Empty(t, touched.used, "管理员改过配置后不能再填上")
+
+	done, err = NewAdmin(nil, nil, "").AutoConfigure(ctx)
+	require.NoError(t, err)
+	require.True(t, done)
 }

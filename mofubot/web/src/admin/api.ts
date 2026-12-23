@@ -49,6 +49,14 @@ export interface Kind {
 	default_base_url?: string;
 	help?: string;
 }
+/** 常见的模型服务，选好后只需填写密钥 */
+export interface Vendor {
+	id: string;
+	label: string;
+	kind: string;
+	base_url: string;
+	key_url?: string;
+}
 export interface Provider {
 	id: string;
 	kind: string;
@@ -79,6 +87,7 @@ export interface Task {
 }
 export interface ModelConfig {
 	kinds: Kind[];
+	vendors: Vendor[];
 	tasks: Task[];
 	providers: Provider[];
 	models: Model[];
@@ -88,7 +97,7 @@ export interface ModelConfig {
 export interface CatalogModel {
 	id: string;
 	name?: string;
-	use: "chat" | "embedding" | "image" | "other";
+	use: "chat" | "embedding" | "image" | "speech" | "hearing" | "voice" | "other";
 	vision: boolean;
 }
 /** 自动选择模型的结果 */
@@ -121,12 +130,28 @@ export interface Settings {
 	persona_id: string;
 	timezone: string;
 	widget: { enabled: boolean; color: string; position: string };
-	limits: { guest_messages: number; user_messages: number; tokens: number; pictures: number };
+	limits: { guest_messages: number; user_messages: number; tokens: number; pictures: number; voices: number };
 	disabled_functions: string[];
 	guests_allowed: boolean;
 	retention_days: number;
 	memory: boolean;
 	chat: ChatSettings;
+	journal: JournalSettings;
+}
+export interface JournalSettings {
+	diary: boolean;
+	diary_time: string;
+	diary_function: string;
+	moments: number;
+	moment_function: string;
+}
+export interface JournalEntry {
+	slot: string;
+	kind: "diary" | "moment";
+	status: "running" | "done" | "skipped" | "failed" | "unknown";
+	content: string;
+	message: string;
+	updated_at: string;
 }
 export interface Persona {
 	id: string;

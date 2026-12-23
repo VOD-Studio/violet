@@ -30,6 +30,8 @@ import (
 type Caller struct {
 	User   *protocol.Identity
 	CallID string
+	// Images 是 MofuBot 画好、要随发布一起使用的图片，使用 data URL。只在 Own 功能中出现。
+	Images []string
 }
 
 // Handler 执行一项功能并返回可序列化为 JSON 的结果。
@@ -381,6 +383,12 @@ func (c *Client) execute(ctx context.Context, call protocol.Call) (result protoc
 		return failure("unknown_function", "网站没有登记该功能")
 	}
 	caller := Caller{CallID: call.ID}
+	if function.Own != call.Own {
+		return failure("invalid_call", "调用方式与登记的功能不一致")
+	}
+	if function.Own {
+		caller.Images = call.Images
+	}
 	if call.Identity != "" {
 		user, err := c.VerifyIdentity(call.Identity)
 		if err != nil {
@@ -388,7 +396,7 @@ func (c *Client) execute(ctx context.Context, call protocol.Call) (result protoc
 		}
 		caller.User = user
 	}
-	if caller.User == nil && !function.Public {
+	if caller.User == nil && !function.Public && !function.Own {
 		return failure("login_required", "该功能需要登录")
 	}
 	ctx, cancel := context.WithDeadline(ctx, call.ExpiresAt)

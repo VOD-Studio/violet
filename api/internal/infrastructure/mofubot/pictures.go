@@ -17,7 +17,7 @@ const (
 	smallPicture = 512 << 10
 )
 
-// Pictures 用 ffmpeg 压缩 MofuBot 发出的图片。
+// Pictures 用 ffmpeg 压缩 MofuBot 发出的图片和语音。
 type Pictures struct{}
 
 var _ app.PictureCompressor = Pictures{}
@@ -37,17 +37,10 @@ func (Pictures) Compress(ctx context.Context, mime string, data []byte) (string,
 	default:
 		return mime, data, nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, pictureTimeout)
-	defer cancel()
-	args := append([]string{"-v", "error"}, input...)
-	args = append(append(args, "-i", "pipe:0"), output...)
-	var out, stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, "ffmpeg", append(args, "-threads", "1", "-f", "webp", "pipe:1")...) // #nosec G204 -- 参数都是常量
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(data), &out, &stderr
-	if err := cmd.Run(); err != nil {
-		return mime, data, errors.Join(err, errors.New(stderr.String()))
+	webp, err := ffmpeg(ctx, data, input, append(output, "-threads", "1", "-f", "webp"))
+	if err != nil {
+		return mime, data, err
 	}
-	webp := out.Bytes()
 	if len(webp) >= len(data) {
 		return mime, data, nil
 	}
@@ -57,4 +50,34 @@ func (Pictures) Compress(ctx context.Context, mime string, data []byte) (string,
 	// 管道不能回写，ffmpeg 会把文件长度留成 0。
 	binary.LittleEndian.PutUint32(webp[4:], uint32(len(webp)-8)) // #nosec G115 -- 比输入小，不会溢出
 	return "image/webp", webp, nil
+}
+
+// CompressVoice 把 wav 转为 mp3，其他格式原样返回。
+//
+// 合成服务多返回 wav，体积约为 mp3 的六倍。转换失败时保留原文件。
+func (Pictures) CompressVoice(ctx context.Context, mime string, data []byte) (string, []byte, error) {
+	if mime != "audio/wav" {
+		return mime, data, nil
+	}
+	mp3, err := ffmpeg(ctx, data, []string{"-f", "wav"}, []string{"-ac", "1", "-c:a", "libmp3lame", "-b:a", "64k", "-f", "mp3"})
+	if err != nil {
+		return mime, data, err
+	}
+	if len(mp3) == 0 {
+		return mime, data, errors.New("ffmpeg 没有输出 mp3")
+	}
+	return "audio/mpeg", mp3, nil
+}
+
+func ffmpeg(ctx context.Context, data []byte, input, output []string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, pictureTimeout)
+	defer cancel()
+	args := append(append([]string{"-v", "error"}, input...), "-i", "pipe:0")
+	var out, stderr bytes.Buffer
+	cmd := exec.CommandContext(ctx, "ffmpeg", append(append(args, output...), "pipe:1")...) // #nosec G204 -- 参数都是常量
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(data), &out, &stderr
+	if err := cmd.Run(); err != nil {
+		return nil, errors.Join(err, errors.New(stderr.String()))
+	}
+	return out.Bytes(), nil
 }

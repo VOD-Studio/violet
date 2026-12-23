@@ -13,10 +13,12 @@ import { TriangleAlert } from "lucide-react";
 import { useId } from "react";
 import type { OutgoingMessage } from "../model/chat-outbox";
 
+const MEDIA_LABELS = { image: "图片", video: "视频", voice: "语音" };
+
 /** 尚未确认的消息显示上传或失败状态，重试仍复用原草稿和幂等键。 */
 export interface MessageDeliveryStatusProps {
 	sending: Pick<OutgoingMessage, "status" | "progress" | "error">;
-	mediaKind?: "image" | "video";
+	mediaKind?: keyof typeof MEDIA_LABELS;
 	onRetry?: () => void;
 }
 
@@ -75,7 +77,7 @@ export function MessageDeliveryStatus({
 					)}
 					<span className="sr-only">
 						{sending.status === "uploading"
-							? `${mediaKind === "video" ? "视频" : "图片"}上传中 ${sending.progress}%`
+							? `${MEDIA_LABELS[mediaKind]}上传中 ${sending.progress}%`
 							: "发送中"}
 					</span>
 				</>

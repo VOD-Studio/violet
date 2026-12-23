@@ -203,6 +203,11 @@ class Deployment:
         "image/avif",
         "video/mp4",
         "video/webm",
+        "audio/mpeg",
+        "audio/mp4",
+        "audio/ogg",
+        "audio/webm",
+        "audio/wav",
     ]
     KIZUNA_MEDIA_MAX_FILE_BYTES = 52428800
     KIZUNA_MEDIA_MAX_CACHE_BYTES = 268435456

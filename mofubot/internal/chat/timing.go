@@ -44,7 +44,7 @@ const (
 // notice 判断一条消息是否需要考虑回复。结果只取决于消息和设置，toSelf 表示它回复了 MofuBot 的消息。
 func notice(room Room, m protocol.ChatMessage, toSelf bool, names []string, config settings.Chat, now time.Time) attention {
 	switch {
-	case !config.Enabled, m.Sender.Automated, m.Sender.Self, m.Deleted, now.Before(room.PausedUntil), blocked(m.Text, config.BlockedWords):
+	case !config.Enabled, m.Sender.Automated, m.Sender.Self, m.Deleted, now.Before(room.PausedUntil), settings.Blocked(m.Text, config.BlockedWords):
 		return ignore
 	case room.Direct, m.Mentioned, toSelf:
 		return called
@@ -54,16 +54,6 @@ func notice(room Room, m protocol.ChatMessage, toSelf bool, names []string, conf
 		return called
 	}
 	return overheard
-}
-
-func blocked(text string, words []string) bool {
-	text = strings.ToLower(text)
-	for _, w := range words {
-		if w = strings.ToLower(strings.TrimSpace(w)); w != "" && strings.Contains(text, w) {
-			return true
-		}
-	}
-	return false
 }
 
 // named 判断文本是否提到了某个名字。拉丁字母的名字要求是完整的单词。

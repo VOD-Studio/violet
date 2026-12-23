@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/store"
@@ -35,7 +36,24 @@ type Settings struct {
 	Trace bool `json:"trace"`
 	// Chat 是在网站聊天室里发言的设置。
 	Chat Chat `json:"chat"`
+	// Journal 决定 MofuBot 何时用自己的账号写日记和动态。网站没有登记这类功能时不起作用。
+	Journal Journal `json:"journal"`
 }
+
+// Journal 是自主发布的设置。
+type Journal struct {
+	Diary bool `json:"diary"`
+	// DiaryTime 是每天写日记的时间，格式为 HH:MM。
+	DiaryTime string `json:"diary_time"`
+	// DiaryFunction 是发布日记使用的功能，空表示自动选择。
+	DiaryFunction string `json:"diary_function"`
+	// Moments 是每天随手发的动态数量，在白天随机的时间发出。
+	Moments int `json:"moments"`
+	// MomentFunction 是发布动态使用的功能，空表示自动选择。
+	MomentFunction string `json:"moment_function"`
+}
+
+const maxMoments = 10
 
 // Chat 决定 MofuBot 在聊天室里何时、怎样发言。单个聊天室可以另行开启旁听或调整频率。
 type Chat struct {
@@ -58,6 +76,17 @@ type Chat struct {
 	ShareLearned bool `json:"share_learned"`
 	// LearnExclude 是不作为学习来源的用户，填写用户 ID 或名称。
 	LearnExclude []string `json:"learn_exclude"`
+}
+
+// Blocked 判断文本是否含有屏蔽词，不区分大小写。
+func Blocked(text string, words []string) bool {
+	text = strings.ToLower(text)
+	for _, w := range words {
+		if w = strings.ToLower(strings.TrimSpace(w)); w != "" && strings.Contains(text, w) {
+			return true
+		}
+	}
+	return false
 }
 
 // Period 是一天中的一段时间，可以跨过零点。
@@ -113,15 +142,18 @@ type Limits struct {
 	Tokens        int `json:"tokens"`
 	// Pictures 是整个网站每天生成的图片数。
 	Pictures int `json:"pictures"`
+	// Voices 是整个网站每天发出的语音数。
+	Voices int `json:"voices"`
 }
 
 // Default 返回新站点的设置。
 func Default() Settings {
 	return Settings{
 		Timezone: "Asia/Shanghai", GuestsAllowed: true, RetentionDays: 90, Memory: true, DisabledFunctions: []string{},
-		Widget: Widget{Color: "#c2703d", Position: "right"},
-		Chat:   Chat{Enabled: true, Frequency: 0.5, Periods: []Period{}, BlockedWords: []string{}, Split: true, Typing: true, Learned: "approved", LearnExclude: []string{}},
-		Limits: Limits{GuestMessages: 20, UserMessages: 200, Tokens: 5_000_000, Pictures: 30},
+		Widget:  Widget{Color: "#c2703d", Position: "right"},
+		Chat:    Chat{Enabled: true, Frequency: 0.5, Periods: []Period{}, BlockedWords: []string{}, Split: true, Typing: true, Learned: "approved", LearnExclude: []string{}},
+		Journal: Journal{Diary: true, DiaryTime: "22:30"},
+		Limits:  Limits{GuestMessages: 20, UserMessages: 200, Tokens: 5_000_000, Pictures: 30, Voices: 100},
 	}
 }
 
@@ -137,8 +169,11 @@ func (s Settings) validate() error {
 	if !color.MatchString(s.Widget.Color) || !slices.Contains([]string{"left", "right"}, s.Widget.Position) {
 		return fmt.Errorf("%w: 窗口颜色需为 #rrggbb，位置需为 left 或 right", ErrInvalid)
 	}
-	if s.Limits.GuestMessages < 0 || s.Limits.UserMessages < 0 || s.Limits.Tokens < 0 || s.Limits.Pictures < 0 || s.RetentionDays < 0 {
+	if s.Limits.GuestMessages < 0 || s.Limits.UserMessages < 0 || s.Limits.Tokens < 0 || s.Limits.Pictures < 0 || s.Limits.Voices < 0 || s.RetentionDays < 0 {
 		return fmt.Errorf("%w: 数值不能为负", ErrInvalid)
+	}
+	if !clock.MatchString(s.Journal.DiaryTime) || s.Journal.Moments < 0 || s.Journal.Moments > maxMoments {
+		return fmt.Errorf("%w: 写日记的时间需为 HH:MM，每天的动态需为 0-%d 条", ErrInvalid, maxMoments)
 	}
 	return s.Chat.validate()
 }
@@ -150,6 +185,12 @@ func (s Settings) Location() *time.Location {
 		return time.UTC
 	}
 	return loc
+}
+
+// Today 返回站点时区里今天的零点，每日上限从这时算起。
+func (s Settings) Today() time.Time {
+	now := time.Now().In(s.Location())
+	return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 }
 
 // Service 读写站点设置。

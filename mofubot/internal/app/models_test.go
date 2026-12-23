@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/models"
 )
 
@@ -37,6 +38,7 @@ type vendor struct {
 	seeing  []string
 	painted []string
 	tried   []string
+	voices  []string
 }
 
 func (v *vendor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -58,6 +60,23 @@ func (v *vendor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = fmt.Fprintf(w, `{"data":[%s]}`, strings.Join(list, ","))
 	case "/embeddings":
 		_, _ = w.Write([]byte(`{"data":[{"index":0,"embedding":[1,0]}]}`))
+	case "/audio/speech":
+		var speech struct {
+			Voice string `json:"voice"`
+		}
+		_ = json.Unmarshal(raw, &speech)
+		v.voices = append(v.voices, speech.Voice)
+		if speech.Voice != body.Model+":anna" {
+			http.Error(w, `{"message":"没有这个音色"}`, http.StatusBadRequest)
+			return
+		}
+		_, _ = w.Write(llm.Silence(time.Second).Data)
+	case "/audio/transcriptions":
+		if !bytes.Contains(raw, []byte("WAVEfmt ")) || !bytes.Contains(raw, []byte(`filename="voice.wav"`)) {
+			http.Error(w, `{"message":"没有音频"}`, http.StatusBadRequest)
+			return
+		}
+		_, _ = w.Write([]byte(`{"text":"明天去钓鱼"}`))
 	case "/images/generations":
 		v.painted = append(v.painted, body.Model+"："+body.Prompt)
 		_, _ = fmt.Fprintf(w, `{"data":[{"b64_json":%q}]}`, base64.StdEncoding.EncodeToString(pixel(color.White)))
@@ -149,12 +168,12 @@ func TestModelsAreChosenAutomatically(t *testing.T) {
 		t.Fatal(code)
 	}
 	got := h.routes()
-	for task, want := range map[string]string{models.TaskChat: "acme-chat", models.TaskVision: "acme-vl", models.TaskEmbedding: "acme-text-embedding", models.TaskImage: "acme-image"} {
+	for task, want := range map[string]string{models.TaskChat: "acme-chat", models.TaskVision: "acme-vl", models.TaskEmbedding: "acme-text-embedding", models.TaskImage: "acme-image", models.TaskSpeech: "acme-tts"} {
 		if !slices.Equal(got[task], []string{want}) {
 			t.Errorf("%s 选了 %v，应为 %s", task, got[task], want)
 		}
 	}
-	if report.Models != 7 || len(report.Missing) != 0 {
+	if report.Models != 7 || !slices.Equal(report.Missing, []string{"听语音"}) {
 		t.Errorf("报告不符：%+v", report)
 	}
 
@@ -192,4 +211,19 @@ func TestExistingInstallGainsAbilities(t *testing.T) {
 	h.eventually("补上画图与看图", func() bool {
 		return h.app.Assistant.Models.Ready(t.Context(), models.TaskImage) && h.app.Assistant.Models.SupportsVision(t.Context(), models.TaskChat)
 	})
+}
+
+func TestSourcesNameThemselves(t *testing.T) {
+	h := newHarness(t)
+	var out struct {
+		Untouched bool         `json:"untouched"`
+		Vendors   []llm.Vendor `json:"vendors"`
+	}
+	if code := h.admin("GET", "models", nil, &out); code != http.StatusOK || len(out.Vendors) == 0 || out.Untouched {
+		t.Fatalf("读取模型配置 %d %+v", code, out)
+	}
+	var p models.Provider
+	if code := h.admin("PUT", "providers", []byte(`{"kind":"openai","base_url":"https://llm.test/v1"}`), &p); code != http.StatusOK || p.Name != "llm.test" {
+		t.Fatalf("没有自动取名：%d %+v", code, p)
+	}
 }

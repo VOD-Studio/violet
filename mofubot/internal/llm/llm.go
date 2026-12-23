@@ -157,7 +157,12 @@ const (
 	UseChat      = "chat"
 	UseEmbedding = "embedding"
 	UseImage     = "image"
-	// UseOther 是语音、重排等暂时用不上的模型。
+	// UseSpeech 把文字读出来，UseHearing 把语音写成文字。
+	UseSpeech  = "speech"
+	UseHearing = "hearing"
+	// UseVoice 与语音有关，但看不出是合成还是识别。
+	UseVoice = "voice"
+	// UseOther 是重排、视频等暂时用不上的模型。
 	UseOther = "other"
 )
 

@@ -10,12 +10,15 @@ import (
 	"strings"
 	"time"
 
+	appchat "violet-api/internal/application/chat"
 	app "violet-api/internal/application/mofubot"
 )
 
 const (
-	// maxImage 转交图片的大小上限，过大的图片只会以“发了图片”出现。
-	maxImage         = 4 << 20
+	// maxImage 转交图片的大小上限，过大时只会以“发了图片”之类的文字出现。
+	maxImage = 4 << 20
+	// maxVoice 与站内语音消息的上限相同，MofuBot 也按这个大小接收。
+	maxVoice         = appchat.MaxFederationAudioSize
 	federatedTimeout = 15 * time.Second
 	federatedMedia   = "/federated-media/"
 )
@@ -36,7 +39,7 @@ var _ app.ImageReader = (*Images)(nil)
 // DataURL 见 app.ImageReader。调用方须已确认消息所在的会话允许 MofuBot 阅读。
 func (i *Images) DataURL(ctx context.Context, address string) string {
 	address, _, _ = strings.Cut(address, "?")
-	data := i.read(ctx, address)
+	data := i.read(ctx, address, maxImage)
 	mime := http.DetectContentType(data)
 	if !strings.HasPrefix(mime, "image/") {
 		return ""
@@ -44,10 +47,20 @@ func (i *Images) DataURL(ctx context.Context, address string) string {
 	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data)
 }
 
-func (i *Images) read(ctx context.Context, address string) []byte {
+// VoiceURL 见 app.ImageReader。调用方须已确认消息所在的会话允许 MofuBot 阅读。
+func (i *Images) VoiceURL(ctx context.Context, address, mime string) string {
+	address, _, _ = strings.Cut(address, "?")
+	data := i.read(ctx, address, maxVoice)
+	if len(data) == 0 {
+		return ""
+	}
+	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data)
+}
+
+func (i *Images) read(ctx context.Context, address string, limit int64) []byte {
 	if strings.HasPrefix(address, "/api/v1/chat/") {
 		if _, id, ok := strings.Cut(address, federatedMedia); ok && i.sidecar != "" {
-			return i.federated(ctx, id)
+			return i.federated(ctx, id, limit)
 		}
 		return nil
 	}
@@ -61,7 +74,7 @@ func (i *Images) read(ctx context.Context, address string) []byte {
 	}
 	defer func() { _ = root.Close() }()
 	info, err := root.Stat(name)
-	if err != nil || info.Size() > maxImage {
+	if err != nil || info.Size() > limit {
 		return nil
 	}
 	data, err := root.ReadFile(name)
@@ -71,7 +84,7 @@ func (i *Images) read(ctx context.Context, address string) []byte {
 	return data
 }
 
-func (i *Images) federated(ctx context.Context, id string) []byte {
+func (i *Images) federated(ctx context.Context, id string, limit int64) []byte {
 	id, err := url.PathUnescape(id)
 	if err != nil {
 		return nil
@@ -88,8 +101,8 @@ func (i *Images) federated(ctx context.Context, id string) []byte {
 		return nil
 	}
 	defer func() { _ = resp.Body.Close() }()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxImage+1))
-	if err != nil || resp.StatusCode != http.StatusOK || len(data) > maxImage {
+	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil || resp.StatusCode != http.StatusOK || int64(len(data)) > limit {
 		return nil
 	}
 	return data

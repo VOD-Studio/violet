@@ -160,8 +160,14 @@ func hasValidFederatedMedia(items []v1.MediaItem) bool {
 
 func federatedMediaType(items []v1.MediaItem) string {
 	for _, item := range items[:min(len(items), maxFederationMediaItems)] {
-		if validFederatedAttachment(item) && appchat.FederationVideoMIME(item.MimeType) {
+		if !validFederatedAttachment(item) {
+			continue
+		}
+		if appchat.FederationVideoMIME(item.MimeType) {
 			return "video"
+		}
+		if appchat.FederationAudioMIME(item.MimeType) {
+			return "voice"
 		}
 	}
 	return "image"

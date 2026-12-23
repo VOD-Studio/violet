@@ -56,6 +56,21 @@ func TestPicturesCompress(t *testing.T) {
 	assert.Equal(t, "image/webp原样", got+string(out))
 }
 
+func TestCompressVoice(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("没有安装 ffmpeg")
+	}
+	wav, err := exec.CommandContext(t.Context(), "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=duration=2:sample_rate=24000", "-f", "wav", "pipe:1").Output()
+	require.NoError(t, err)
+	mime, out, err := Pictures{}.CompressVoice(t.Context(), "audio/wav", wav)
+	require.NoError(t, err)
+	assert.Equal(t, "audio/mpeg", mime)
+	assert.Less(t, len(out), len(wav)/3)
+	mime, out, err = Pictures{}.CompressVoice(t.Context(), "audio/wav", []byte("坏的"))
+	require.Error(t, err)
+	assert.Equal(t, "audio/wav坏的", mime+string(out))
+}
+
 func TestImagesDataURL(t *testing.T) {
 	picture := []byte("\x89PNG\r\n\x1a\n0000")
 	sidecar := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -77,4 +92,15 @@ func TestImagesDataURL(t *testing.T) {
 		assert.Equal(t, want, strings.HasPrefix(images.DataURL(t.Context(), address), "data:image/png;base64,"), address)
 	}
 	assert.Empty(t, NewImages(dir, "/uploads", "", "").DataURL(t.Context(), remote+"pic@site-b.example"))
+}
+
+func TestVoiceUsesItsOwnSizeLimit(t *testing.T) {
+	dir := t.TempDir()
+	images := NewImages(dir, "/uploads", "", "")
+	for size, readable := range map[int64]bool{maxImage + 1: true, maxVoice: true, maxVoice + 1: false} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "v.mp3"), make([]byte, size), 0o600))
+		require.Equal(t, readable, images.VoiceURL(t.Context(), "/uploads/v.mp3", "audio/mpeg") != "", size)
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "p.png"), append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, maxImage)...), 0o600))
+	require.Empty(t, images.DataURL(t.Context(), "/uploads/p.png"))
 }

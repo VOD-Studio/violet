@@ -104,7 +104,11 @@ func postJSON(ctx context.Context, url string, headers map[string]string, body, 
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	return json.NewDecoder(io.LimitReader(resp.Body, 64<<20)).Decode(out)
+	return decode(resp.Body, out)
+}
+
+func decode(body io.Reader, out any) error {
+	return json.NewDecoder(io.LimitReader(body, 64<<20)).Decode(out)
 }
 
 // postSSE 逐条回调 data 字段，遇到 [DONE] 或流结束时返回。

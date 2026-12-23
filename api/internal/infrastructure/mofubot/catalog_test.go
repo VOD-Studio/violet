@@ -88,4 +88,10 @@ func TestCatalog(t *testing.T) {
 	require.True(t, byName["delete_admin_posts_by_id"].Admin)
 	require.NotContains(t, byName, "post_auth_login")
 	require.Equal(t, domain.AccessPage, byName["open_page"].Access)
+	own := toWire(byName["publish_own_tweet"])
+	require.True(t, own.Own)
+	require.Equal(t, "write", own.Risk, "接入协议要求以 MofuBot 账号执行的功能为 write")
+	require.Contains(t, own.Keywords, "日记")
+	// 卡片说明里提到的功能必须存在，否则模型找不到编号。
+	require.Contains(t, byName, "get_music_songs_search")
 }

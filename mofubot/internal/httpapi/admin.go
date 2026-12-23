@@ -10,6 +10,7 @@ import (
 
 	"github.com/VOD-Studio/mofubot/internal/chat"
 	"github.com/VOD-Studio/mofubot/internal/connect"
+	"github.com/VOD-Studio/mofubot/internal/journal"
 	"github.com/VOD-Studio/mofubot/internal/knowledge"
 	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/models"
@@ -69,7 +70,12 @@ func (s *Server) assistantAdminRoutes() {
 			return
 		}
 		routes, err := a.Models.Routes(r.Context())
-		respond(w, r, map[string]any{"kinds": llm.Kinds(), "tasks": models.Tasks, "providers": providers, "models": list, "routes": routes}, err)
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		untouched, err := a.Models.Untouched(r.Context())
+		respond(w, r, map[string]any{"kinds": llm.Kinds(), "vendors": llm.Vendors(), "untouched": untouched, "tasks": models.Tasks, "providers": providers, "models": list, "routes": routes}, err)
 	})
 	save(s, "PUT /v1/admin/providers", 256<<10, func(ctx context.Context, _ *http.Request, in models.Provider) (*models.Provider, error) {
 		return a.Models.SaveProvider(ctx, in)
@@ -122,6 +128,21 @@ func (s *Server) assistantAdminRoutes() {
 		return a.Personas.Save(ctx, in)
 	})
 	s.remove("DELETE /v1/admin/personas/{id}", a.Personas.Delete)
+	s.admin("POST /v1/admin/persona-drafts", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Idea string           `json:"idea"`
+			Base *persona.Persona `json:"base"`
+		}
+		if !decode(w, r, 1<<20, &in) {
+			return
+		}
+		out, err := a.DraftPersona(r.Context(), in.Idea, in.Base)
+		if errors.Is(err, persona.ErrInvalid) {
+			respond(w, r, nil, err)
+			return
+		}
+		respondModel(w, r, out, err)
+	})
 
 	s.admin("GET /v1/admin/logs", func(w http.ResponseWriter, r *http.Request) {
 		respond(w, r, map[string]any{"lines": s.Logs.Lines()}, nil)
@@ -168,6 +189,26 @@ func (s *Server) assistantAdminRoutes() {
 	})
 	s.admin("DELETE /v1/admin/sites/{id}/learned/{learned}", func(w http.ResponseWriter, r *http.Request) {
 		err := s.Chat.DeleteLearned(r.Context(), r.PathValue("id"), r.PathValue("learned"))
+		respond(w, r, map[string]any{}, err)
+	})
+	s.admin("GET /v1/admin/sites/{id}/journal", func(w http.ResponseWriter, r *http.Request) {
+		type function struct {
+			Name  string `json:"name"`
+			Title string `json:"title"`
+		}
+		list, err := s.Journal.Functions(r.Context(), r.PathValue("id"))
+		functions := make([]function, len(list))
+		for i, f := range list {
+			functions[i] = function{f.Name, f.Title}
+		}
+		entries := []journal.Entry{}
+		if err == nil {
+			entries, err = s.Journal.Entries(r.Context(), r.PathValue("id"), 30)
+		}
+		respond(w, r, map[string]any{"functions": functions, "entries": entries}, err)
+	})
+	s.admin("POST /v1/admin/sites/{id}/journal/{kind}", func(w http.ResponseWriter, r *http.Request) {
+		err := s.Journal.WriteNow(r.Context(), r.PathValue("id"), r.PathValue("kind"))
 		respond(w, r, map[string]any{}, err)
 	})
 	s.admin("GET /v1/admin/sites/{id}/search", func(w http.ResponseWriter, r *http.Request) {

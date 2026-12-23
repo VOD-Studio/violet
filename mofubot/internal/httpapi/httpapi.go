@@ -17,6 +17,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/broker"
 	"github.com/VOD-Studio/mofubot/internal/chat"
 	"github.com/VOD-Studio/mofubot/internal/connect"
+	"github.com/VOD-Studio/mofubot/internal/journal"
 	"github.com/VOD-Studio/mofubot/internal/logs"
 	"github.com/VOD-Studio/mofubot/internal/memory"
 	"github.com/VOD-Studio/mofubot/internal/plugin"
@@ -39,6 +40,7 @@ type Deps struct {
 	Chat        *chat.Service
 	Connections *connect.Service
 	Reminders   *reminder.Service
+	Journal     *journal.Service
 	// Logs 是最近的运行日志。
 	Logs *logs.Buffer
 	// DataDir 是需要备份的数据目录。

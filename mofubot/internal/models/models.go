@@ -36,6 +36,8 @@ const (
 	TaskVision    = "vision"
 	TaskEmbedding = "embedding"
 	TaskImage     = "image"
+	TaskSpeech    = "speech"
+	TaskHearing   = "hearing"
 )
 
 // Tasks 列出全部任务。
@@ -45,6 +47,8 @@ var Tasks = []Task{
 	{TaskVision, "图片理解", "识别图片和表情包，需要支持图片输入。", TaskChat},
 	{TaskEmbedding, "文本向量", "提高内容检索的准确度，不配置时只用关键词检索。", ""},
 	{TaskImage, "生成图片", "用户想要图片时画一张，不配置时不能画图。", ""},
+	{TaskSpeech, "说话", "把文字读出来，用来在聊天室发语音。在模型的附加参数里用 voice 指定音色。", ""},
+	{TaskHearing, "听语音", "把别人发的语音写成文字，不配置时听不懂语音。", ""},
 }
 
 var (
@@ -118,10 +122,7 @@ func jsonText(v any) string { raw, _ := json.Marshal(v); return string(raw) }
 
 // SaveProvider 新增或修改来源。
 func (s *Service) SaveProvider(ctx context.Context, p Provider) (*Provider, error) {
-	p.Name = strings.TrimSpace(p.Name)
-	if p.Name == "" {
-		return nil, fmt.Errorf("%w: 名称不能为空", ErrInvalid)
-	}
+	p.Name, p.BaseURL = strings.TrimSpace(p.Name), strings.TrimSpace(p.BaseURL)
 	if !slices.ContainsFunc(llm.Kinds(), func(k llm.Kind) bool { return k.ID == p.Kind }) {
 		return nil, fmt.Errorf("%w: 来源种类 %q 不存在", ErrInvalid, p.Kind)
 	}
@@ -129,6 +130,9 @@ func (s *Service) SaveProvider(ctx context.Context, p Provider) (*Provider, erro
 		if u, err := url.Parse(p.BaseURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			return nil, fmt.Errorf("%w: 接口地址必须是 http(s) 地址", ErrInvalid)
 		}
+	}
+	if p.Name == "" {
+		p.Name = llm.SourceName(p.Kind, p.BaseURL)
 	}
 	headers := ""
 	if len(p.Headers) > 0 {
@@ -157,6 +161,18 @@ func (s *Service) SaveProvider(ctx context.Context, p Provider) (*Provider, erro
 	s.Reset()
 	s.wake()
 	return s.provider(ctx, p.ID)
+}
+
+// Untouched 判断管理员是否从未配置过模型：没有任何来源，也没有指定或清空过对话模型。
+// 网站据此决定能否把自己的模型设置交过来，不会违背管理员之后的选择。
+func (s *Service) Untouched(ctx context.Context) (bool, error) {
+	providers, err := s.Providers(ctx)
+	if err != nil || len(providers) > 0 {
+		return false, err
+	}
+	state := autoState{}
+	err = s.db.Setting(ctx, autoKey, &state)
+	return err == nil && !state.Decided[TaskChat], err
 }
 
 // DeleteProvider 删除来源及其模型。
@@ -471,38 +487,66 @@ func (s *Service) Embed(ctx context.Context, siteID string, inputs []string) ([]
 
 // Paint 生成一张图片，前一个模型失败时换下一个。
 func (s *Service) Paint(ctx context.Context, call Call, prompt string) (*llm.Picture, error) {
-	list, err := s.routed(ctx, TaskImage)
+	return first(ctx, s, call, func(client llm.Provider, m Model) (*llm.Picture, llm.Usage, error) {
+		painter, ok := client.(llm.Painter)
+		if !ok {
+			return nil, llm.Usage{}, fmt.Errorf("%w: %s 不支持生成图片", ErrInvalid, m.Name)
+		}
+		return painter.Paint(ctx, m.Model, prompt)
+	})
+}
+
+// Speak 朗读一段文字，前一个模型失败时换下一个。
+func (s *Service) Speak(ctx context.Context, call Call, text string) (*llm.Sound, error) {
+	return first(ctx, s, call, func(client llm.Provider, m Model) (*llm.Sound, llm.Usage, error) {
+		speaker, ok := client.(llm.Speaker)
+		if !ok {
+			return nil, llm.Usage{}, fmt.Errorf("%w: %s 不支持语音合成", ErrInvalid, m.Name)
+		}
+		return speaker.Speak(ctx, m.Model, text, m.Extra)
+	})
+}
+
+// Listen 把语音写成文字，前一个模型失败时换下一个。
+func (s *Service) Listen(ctx context.Context, call Call, sound llm.Sound) (string, error) {
+	return first(ctx, s, call, func(client llm.Provider, m Model) (string, llm.Usage, error) {
+		listener, ok := client.(llm.Listener)
+		if !ok {
+			return "", llm.Usage{}, fmt.Errorf("%w: %s 不支持语音识别", ErrInvalid, m.Name)
+		}
+		return listener.Listen(ctx, m.Model, sound)
+	})
+}
+
+// first 依次尝试任务的各个模型，返回第一个成功的结果。
+func first[T any](ctx context.Context, s *Service, call Call, run func(llm.Provider, Model) (T, llm.Usage, error)) (none T, _ error) {
+	list, err := s.routed(ctx, call.Task)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	var errs []error
 	for _, m := range list {
-		start := time.Now()
 		client, err := s.client(ctx, m.ProviderID)
 		if err != nil {
-			return nil, err
+			return none, err
 		}
-		painter, ok := client.(llm.Painter)
-		if !ok {
-			errs = append(errs, fmt.Errorf("%w: %s 不支持生成图片", ErrInvalid, m.Name))
-			continue
-		}
-		picture, usage, err := painter.Paint(ctx, m.Model, prompt)
+		start := time.Now()
+		out, usage, err := run(client, m)
 		s.record(call, m, usage, start, err)
 		if err == nil {
-			return picture, nil
+			return out, nil
 		}
 		errs = append(errs, fmt.Errorf("%s: %w", m.Name, err))
 		if ctx.Err() != nil {
 			break
 		}
 	}
-	return nil, errors.Join(errs...)
+	return none, errors.Join(errs...)
 }
 
-// PicturesSince 返回站点自某时刻起生成的图片数，用于每日上限。
-func (s *Service) PicturesSince(ctx context.Context, siteID string, since time.Time) (n int, err error) {
-	err = s.db.Read.QueryRowContext(ctx, `SELECT count(*) FROM usage_log WHERE site_id = ? AND task = ? AND error = '' AND created_at >= ?`, siteID, TaskImage, since.Unix()).Scan(&n)
+// CountSince 返回站点自某时刻起成功完成某类任务的次数，用于每日上限。
+func (s *Service) CountSince(ctx context.Context, siteID, task string, since time.Time) (n int, err error) {
+	err = s.db.Read.QueryRowContext(ctx, `SELECT count(*) FROM usage_log WHERE site_id = ? AND task = ? AND error = '' AND created_at >= ?`, siteID, task, since.Unix()).Scan(&n)
 	return n, err
 }
 

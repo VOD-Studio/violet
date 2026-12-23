@@ -33,6 +33,14 @@ func (c *AdminClient) ChatConfigured(ctx context.Context) (bool, error) {
 	return len(resp.Routes["chat"]) > 0, err
 }
 
+func (c *AdminClient) Untouched(ctx context.Context) (bool, error) {
+	var resp struct {
+		Untouched bool `json:"untouched"`
+	}
+	err := c.client.do(ctx, http.MethodGet, "/v1/admin/models", nil, &resp)
+	return resp.Untouched, err
+}
+
 func (c *AdminClient) UseModel(ctx context.Context, model app.Model) (err error) {
 	var provider, saved struct {
 		ID string `json:"id"`

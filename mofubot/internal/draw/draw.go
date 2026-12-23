@@ -6,9 +6,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"strings"
-	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/assistant"
 	"github.com/VOD-Studio/mofubot/internal/models"
@@ -21,34 +19,7 @@ const maxPrompt = 2000
 type Service struct {
 	Models   *models.Service
 	Settings *settings.Service
-
-	mu sync.Mutex
-	// drawing 是各网站正在生成的图片数，它们还没有写入用量记录。
-	drawing map[string]int
-}
-
-// reserve 在每日上限内占用一个名额，release 在用量写入后归还。limit 为 0 时不限制。
-func (s *Service) reserve(ctx context.Context, siteID string, limit int, since time.Time) (release func(), ok bool, err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if limit > 0 {
-		n, err := s.Models.PicturesSince(ctx, siteID, since)
-		if err != nil {
-			return nil, false, err
-		}
-		if n+s.drawing[siteID] >= limit {
-			return nil, false, nil
-		}
-	}
-	if s.drawing == nil {
-		s.drawing = map[string]int{}
-	}
-	s.drawing[siteID]++
-	return func() {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		s.drawing[siteID]--
-	}, true, nil
+	Quota    *models.Quota
 }
 
 var _ assistant.Extension = (*Service)(nil)
@@ -77,8 +48,7 @@ func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool
 			if !drawn.CompareAndSwap(false, true) {
 				return "", failure("这条回答已经画过一张")
 			}
-			now := time.Now().In(config.Location())
-			release, ok, err := s.reserve(ctx, t.SiteID, config.Limits.Pictures, time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()))
+			release, ok, err := s.Quota.Reserve(ctx, t.SiteID, models.TaskImage, config.Limits.Pictures, config.Today())
 			if err != nil {
 				return "", err
 			}

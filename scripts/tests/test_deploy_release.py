@@ -273,6 +273,7 @@ class Transactions(unittest.TestCase):
         self.deployment.prepare_kizuna_config("federation.example")
         upgraded = json.loads((state / "config.json").read_text())
         self.assertIn("video/mp4", upgraded["media"]["allowed_mime"])
+        self.assertIn("audio/mpeg", upgraded["media"]["allowed_mime"])
         self.assertEqual(upgraded["media"]["max_file_bytes"], 52428800)
         self.assertEqual(upgraded["media"]["cache_dir"], "/var/lib/kizuna/media-cache")
         self.assertEqual(upgraded["tuning"]["profile_refresh_ttl"], "6h")

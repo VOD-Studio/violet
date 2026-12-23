@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	app "violet-api/internal/application/mofubot"
 	domain "violet-api/internal/domain/mofubot"
 )
 
@@ -73,7 +74,7 @@ func Catalog(spec []byte) ([]domain.Function, error) {
 	if err := json.Unmarshal(spec, &doc); err != nil {
 		return nil, err
 	}
-	functions := pageFunctions()
+	functions := append(pageFunctions(), ownFunctions()...)
 	for path, item := range doc.Paths {
 		for method, raw := range item {
 			method = strings.ToUpper(method)
@@ -249,6 +250,23 @@ func resolve(schema map[string]any, schemas map[string]map[string]any, stack []s
 		}
 	}
 	return out
+}
+
+// ownFunctions 以 MofuBot 自己的账号发布内容，实现在 application/mofubot/publish.go。
+func ownFunctions() []domain.Function {
+	return []domain.Function{
+		{
+			Name: app.PublishTweet, Title: "发自己的推文", Group: "MofuBot 账号", Access: domain.AccessOwn, Keywords: []string{"动态", "日记", "推文"},
+			Description: "用你自己的账号发一条推文，所有人可见。最多 500 字，支持 #话题。你画好的图片会自动附上，最多 4 张。",
+			Parameters:  json.RawMessage(`{"type":"object","properties":{"content":{"type":"string","maxLength":500}},"required":["content"]}`),
+		},
+		{
+			Name: app.PublishPost, Title: "发自己的文章", Group: "MofuBot 账号", Access: domain.AccessOwn, Keywords: []string{"文章", "博客"},
+			Description: "用你自己的账号发布一篇文章，所有人可见，适合需要长篇展开的内容。正文使用 Markdown，不要重复标题。你画好的图片会自动附上，第一张作为封面。",
+			Parameters: json.RawMessage(`{"type":"object","properties":{"title":{"type":"string","maxLength":100},"content":{"type":"string"},` +
+				`"excerpt":{"type":"string","description":"一两句话的摘要","maxLength":200},"tags":{"type":"array","items":{"type":"string"},"maxItems":5}},"required":["title","content"]}`),
+		},
+	}
 }
 
 // pageFunctions 由浏览器页面执行的功能，实现在 web/src/widgets/mofubot。

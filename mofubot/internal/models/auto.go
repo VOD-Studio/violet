@@ -12,7 +12,9 @@ import (
 	"image/color"
 	"image/png"
 	"log/slog"
+	"maps"
 	mathrand "math/rand/v2"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -22,7 +24,7 @@ import (
 )
 
 // 自动选择从来源列出的模型里为每类任务找一个能用的。来源的声明不可靠也不统一，
-// 因此对话、看图和向量都用一次真实请求验证；生成图片按张收费，不验证，按顺序备用。
+// 因此对话、看图、向量和语音都用一次真实请求验证；生成图片按张收费，不验证，按顺序备用。
 
 const (
 	autoKey = "auto_models"
@@ -161,7 +163,7 @@ func (s *Service) detect(ctx context.Context, providerID string, asked bool) (*D
 	open := func(task string) bool { return len(routes[task]) == 0 && !state.Decided[task] }
 	out := &Detected{Chosen: map[string]string{}, Missing: []string{}}
 	needsVision := open(TaskVision) && !s.SupportsVision(ctx, TaskVision)
-	if !asked && !needsVision && !open(TaskEmbedding) && !open(TaskImage) {
+	if !asked && !needsVision && !open(TaskEmbedding) && !open(TaskImage) && !open(TaskSpeech) && !open(TaskHearing) {
 		return out, nil
 	}
 	list, err := s.Catalog(ctx, providerID)
@@ -193,6 +195,16 @@ func (s *Service) detect(ctx context.Context, providerID string, asked bool) (*D
 			if err := d.assign(ctx, TaskImage, found[:min(len(found), maxPainters)]); err != nil {
 				return nil, err
 			}
+		}
+	}
+	if open(TaskSpeech) {
+		if err := d.choose(ctx, TaskSpeech, append(d.candidates(llm.UseSpeech), d.candidates(llm.UseVoice)...), s.probeSpeech); err != nil {
+			return nil, err
+		}
+	}
+	if open(TaskHearing) {
+		if err := d.choose(ctx, TaskHearing, append(d.candidates(llm.UseHearing), d.candidates(llm.UseVoice)...), s.probeHearing); err != nil {
+			return nil, err
 		}
 	}
 	for _, t := range Tasks {
@@ -241,9 +253,17 @@ func (d *detector) seeing() []Model {
 // errUnfit 表示模型明确不能胜任，不需要再试。
 var errUnfit = errors.New("模型不能完成这项任务")
 
-func (d *detector) choose(ctx context.Context, task string, list []Model, probe func(context.Context, Model) error) error {
+func (d *detector) choose(ctx context.Context, task string, list []Model, probe func(context.Context, *Model) error) error {
+	existing, err := d.Models(ctx)
+	if err != nil {
+		return err
+	}
 	for _, m := range list[:min(len(list), maxProbes)] {
-		err := d.try(ctx, m, probe)
+		// 已经添加过的模型沿用它的附加参数，试出来的结果合并进去。
+		if i := slices.IndexFunc(existing, func(v Model) bool { return v.ProviderID == m.ProviderID && v.Model == m.Model }); i >= 0 {
+			m.Extra = maps.Clone(existing[i].Extra)
+		}
+		err := d.try(ctx, &m, probe)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -256,7 +276,7 @@ func (d *detector) choose(ctx context.Context, task string, list []Model, probe 
 	return nil
 }
 
-func (s *Service) try(ctx context.Context, m Model, probe func(context.Context, Model) error) error {
+func (s *Service) try(ctx context.Context, m *Model, probe func(context.Context, *Model) error) error {
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 	return probe(ctx, m)
@@ -273,8 +293,9 @@ func (d *detector) assign(ctx context.Context, task string, chosen []Model) erro
 		saved := &m
 		if i := slices.IndexFunc(existing, func(v Model) bool { return v.ProviderID == m.ProviderID && v.Model == m.Model }); i >= 0 {
 			saved = &existing[i]
-			if m.Vision && !saved.Vision {
-				saved.Vision = true
+			voice, found := m.Extra["voice"]
+			if (m.Vision && !saved.Vision) || (found && saved.Extra["voice"] != voice) {
+				saved.Vision, saved.Extra = saved.Vision || m.Vision, m.Extra
 				_, err = d.SaveModel(ctx, *saved)
 			}
 		} else {
@@ -307,7 +328,7 @@ func (s *Service) checkVision(ctx context.Context, state autoState) error {
 		if m.Vision || state.Blind[blindKey(m)] {
 			continue
 		}
-		switch err := s.try(ctx, m, s.probeVision); {
+		switch err := s.try(ctx, &m, s.probeVision); {
 		case err == nil:
 			m.Vision = true
 			if _, err := s.SaveModel(ctx, m); err != nil {
@@ -338,8 +359,8 @@ func (s *Service) ask(ctx context.Context, m Model, req llm.Request) (string, er
 }
 
 // probeChat 带上一个工具，不支持工具调用的模型会在这里报错。
-func (s *Service) probeChat(ctx context.Context, m Model) error {
-	text, err := s.ask(ctx, m, llm.Request{Messages: []llm.Message{llm.UserText("用一句话打个招呼，不要使用工具。")},
+func (s *Service) probeChat(ctx context.Context, m *Model) error {
+	text, err := s.ask(ctx, *m, llm.Request{Messages: []llm.Message{llm.UserText("用一句话打个招呼，不要使用工具。")},
 		Tools: []llm.ToolSpec{{Name: "now", Description: "读取当前时间", Parameters: json.RawMessage(`{"type":"object","properties":{}}`)}}})
 	if err == nil && strings.TrimSpace(text) == "" {
 		err = errUnfit
@@ -359,7 +380,7 @@ var probeColors = []struct {
 }
 
 // probeVision 让模型按顺序说出一张图里的三种颜色。有的服务会忽略图片而不报错，只看状态码不够。
-func (s *Service) probeVision(ctx context.Context, m Model) error {
+func (s *Service) probeVision(ctx context.Context, m *Model) error {
 	pick := mathrand.Perm(len(probeColors))[:3] // #nosec G404 -- 不涉及安全
 	img := image.NewRGBA(image.Rect(0, 0, 192, 128))
 	for y := range 128 {
@@ -371,7 +392,7 @@ func (s *Service) probeVision(ctx context.Context, m Model) error {
 	if err := png.Encode(&buf, img); err != nil {
 		return err
 	}
-	text, err := s.ask(ctx, m, llm.Request{Messages: []llm.Message{{Role: llm.RoleUser, Parts: []llm.Part{
+	text, err := s.ask(ctx, *m, llm.Request{Messages: []llm.Message{{Role: llm.RoleUser, Parts: []llm.Part{
 		{Image: "data:image/png;base64," + base64.StdEncoding.EncodeToString(buf.Bytes())},
 		{Text: "这张图从左到右分别是哪三种颜色？只按顺序回答颜色。"},
 	}}}})
@@ -387,12 +408,12 @@ func (s *Service) probeVision(ctx context.Context, m Model) error {
 		}
 	}
 	if errors.Is(err, errUnfit) {
-		return errors.Join(err, s.markBlind(ctx, m))
+		return errors.Join(err, s.markBlind(ctx, *m))
 	}
 	return err
 }
 
-func (s *Service) probeEmbedding(ctx context.Context, m Model) error {
+func (s *Service) probeEmbedding(ctx context.Context, m *Model) error {
 	client, err := s.client(ctx, m.ProviderID)
 	if err != nil {
 		return err
@@ -403,6 +424,59 @@ func (s *Service) probeEmbedding(ctx context.Context, m Model) error {
 	}
 	start := time.Now()
 	_, err = embedder.Embed(ctx, m.Model, []string{"你好"})
-	s.record(Call{Task: "test"}, m, llm.Usage{}, start, err)
+	s.record(Call{Task: "test"}, *m, llm.Usage{}, start, err)
+	return err
+}
+
+// probeSpeech 顺便找出能用的音色，写进模型的附加参数。
+func (s *Service) probeSpeech(ctx context.Context, m *Model) error {
+	client, err := s.client(ctx, m.ProviderID)
+	if err != nil {
+		return err
+	}
+	speaker, ok := client.(llm.Speaker)
+	if !ok {
+		return errUnfit
+	}
+	var errs []error
+	voices := speaker.Voices(m.Model)
+	if chosen, _ := m.Extra["voice"].(string); chosen != "" {
+		voices = append([]string{chosen}, voices...) // 先试管理员填写的
+	}
+	for _, voice := range voices {
+		extra := map[string]any{}
+		maps.Copy(extra, m.Extra)
+		delete(extra, "voice")
+		if voice != "" {
+			extra["voice"] = voice
+		}
+		start := time.Now()
+		_, usage, err := speaker.Speak(ctx, m.Model, "你好", extra)
+		s.record(Call{Task: "test"}, *m, usage, start, err)
+		if err == nil {
+			m.Extra = extra
+			return nil
+		}
+		errs = append(errs, err)
+		if e, ok := errors.AsType[*llm.APIError](err); !ok || e.Status == http.StatusUnauthorized || e.Status == http.StatusNotFound || e.Status == http.StatusTooManyRequests {
+			break // 换音色也没有用
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// probeHearing 用一段静音确认接口可用，不检查识别的内容。
+func (s *Service) probeHearing(ctx context.Context, m *Model) error {
+	client, err := s.client(ctx, m.ProviderID)
+	if err != nil {
+		return err
+	}
+	listener, ok := client.(llm.Listener)
+	if !ok {
+		return errUnfit
+	}
+	start := time.Now()
+	_, usage, err := listener.Listen(ctx, m.Model, llm.Silence(time.Second))
+	s.record(Call{Task: "test"}, *m, usage, start, err)
 	return err
 }

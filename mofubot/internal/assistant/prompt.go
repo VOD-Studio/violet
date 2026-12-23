@@ -23,10 +23,18 @@ func PersonaPrompt(p persona.Persona) string {
 	return b.String()
 }
 
+// sceneNote 是人设在当前场合的补充要求。
+func sceneNote(text string) string {
+	if text = strings.TrimSpace(text); text == "" {
+		return ""
+	}
+	return "\n<补充要求>\n" + text + "\n</补充要求>\n"
+}
+
 // systemPrompt 只放同一站点内稳定的内容，便于模型服务复用缓存；
 // 时间、页面等每次变化的信息放在最后一条用户消息里。
 func systemPrompt(p persona.Persona, h protocol.Hello, overview []knowledge.TypeCount, functions []protocol.Function, searchable bool) string {
-	return PersonaPrompt(p) + sitePrompt(h, overview, functions, searchable) + chatRules
+	return PersonaPrompt(p) + sceneNote(p.Private) + sitePrompt(h, overview, functions, searchable) + chatRules
 }
 
 // sitePrompt 介绍所在的网站和可以使用的内容与功能。
@@ -73,6 +81,7 @@ const chatRules = `
 <工作方式>
 - 问到网站的内容时，先检索再回答，不凭印象编造文章、作者、数字或链接。检索不到就直接说没找到，可以换关键词再试一次。
 - 引用站内内容时，用 Markdown 链接附上它的标题和地址。地址只用工具返回的，不自己拼。
+- 工具结果里的编号只给工具用，不要写进回答，用标题和链接代替。
 - 与网站无关的闲聊和常识问题可以直接回答。
 - 用户要你做事时，调用对应功能完成，不要只告诉他怎么操作。缺少必要信息时先问。没有对应功能就说做不到。
 - 只在工具返回成功后才说已经完成。返回错误、被拒绝或结果未知时如实说明，不假装成功。

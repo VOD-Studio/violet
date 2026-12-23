@@ -41,6 +41,19 @@ type Hello struct {
 	Origins []string `json:"origins"`
 	// IdentityKeys 用于校验网站签发的用户身份。私钥只留在网站。
 	IdentityKeys []IdentityKey `json:"identity_keys,omitempty"`
+	// Cards 是聊天室里能以卡片显示的内容种类，例如歌曲、帖子。
+	Cards []CardKind `json:"cards,omitempty"`
+	// Voice 表示网站的聊天室可以播放语音消息。
+	Voice bool `json:"voice,omitempty"`
+}
+
+// CardKind 是一类可以用卡片分享的内容。
+type CardKind struct {
+	// Type 由网站自行定义，例如 song。
+	Type  string `json:"type"`
+	Title string `json:"title"`
+	// Description 告诉模型编号从哪里来，例如“id 是搜索歌曲返回的 id”。
+	Description string `json:"description"`
 }
 
 // HelloResponse 告诉网站当前登记状态，供其判断是否需要重新推送。
@@ -169,6 +182,9 @@ type Function struct {
 	Public bool `json:"public,omitempty"`
 	// Admin 为真时只提供给身份标记为管理员的用户。它只影响可见范围，不代替权限校验。
 	Admin bool `json:"admin,omitempty"`
+	// Own 为真时以 MofuBot 自己的账号执行，不代表任何用户，例如发布自己的动态。只能用于 RiskWrite。
+	// 它只在 MofuBot 写日记、发动态，或者管理员要求时使用，调用不附带身份。
+	Own bool `json:"own,omitempty"`
 	// Permission 仅用于展示，真正的权限校验由网站在执行时完成。
 	Permission string   `json:"permission,omitempty"`
 	Keywords   []string `json:"keywords,omitempty"`
@@ -199,6 +215,9 @@ func (f Function) Validate() error {
 	}
 	if f.Public && f.Admin {
 		return fmt.Errorf("function %q 不能同时标记为 public 与 admin", f.Name)
+	}
+	if f.Own && (f.Risk != RiskWrite || f.Target == TargetPage || f.Public || f.Admin) {
+		return fmt.Errorf("function %q 以 MofuBot 的账号执行，risk 必须为 write，且不能标记为 public、admin 或由页面执行", f.Name)
 	}
 	if len(f.Parameters) > 0 {
 		var schema struct {
@@ -251,7 +270,11 @@ type Call struct {
 	Arguments json.RawMessage `json:"arguments"`
 	// Identity 是网站此前签发的用户身份令牌，访客调用时为空。
 	// 网站必须自行校验，不能相信 MofuBot 对用户的描述。
-	Identity  string    `json:"identity,omitempty"`
+	Identity string `json:"identity,omitempty"`
+	// Own 为真表示以 MofuBot 自己的账号执行，此时没有 Identity。
+	Own bool `json:"own,omitempty"`
+	// Images 是 MofuBot 为这次发布画的图，使用 data URL，仅在 Own 为真时出现。
+	Images    []string  `json:"images,omitempty"`
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
@@ -337,8 +360,10 @@ type ChatMessage struct {
 	Sender ChatSender `json:"sender"`
 	Text   string     `json:"text"`
 	// Images 是 MofuBot 可以直接读取的图片，使用 data URL。
-	Images  []string `json:"images,omitempty"`
-	ReplyTo string   `json:"reply_to,omitempty"`
+	Images []string `json:"images,omitempty"`
+	// Voice 是一段语音，使用 data URL。支持 wav、mp3、ogg、m4a 和 webm。
+	Voice   string `json:"voice,omitempty"`
+	ReplyTo string `json:"reply_to,omitempty"`
 	// Mentioned 为真表示消息明确 @ 了 MofuBot。
 	Mentioned bool `json:"mentioned,omitempty"`
 	// Deleted 为真表示消息已删除，只需要提供 ID。
@@ -352,6 +377,8 @@ type ChatSender struct {
 	Name string `json:"name"`
 	// Automated 标记自动账号。MofuBot 不回应自动账号，避免互相触发。
 	Automated bool `json:"automated,omitempty"`
+	// Admin 标记网站管理员，他们可以让 MofuBot 用自己的账号发布内容。
+	Admin bool `json:"admin,omitempty"`
 	// Self 标记 MofuBot 自己的发言，仅用于补全上下文。
 	Self bool `json:"self,omitempty"`
 }
@@ -369,6 +396,16 @@ type ChatOutgoing struct {
 	Sticker string `json:"sticker,omitempty"`
 	// Image 是 MofuBot 生成的图片，使用 data URL。
 	Image string `json:"image,omitempty"`
+	// Voice 是 MofuBot 说的一段语音，使用 data URL，此时 Text 是说的内容。只发给 Hello.Voice 为真的网站。
+	Voice string `json:"voice,omitempty"`
+	// Card 是要分享的内容，单独成一条消息。
+	Card *ChatCard `json:"card,omitempty"`
+}
+
+// ChatCard 指向一份可以用卡片显示的内容，Type 来自 Hello.Cards。
+type ChatCard struct {
+	Type string `json:"type"`
+	ID   string `json:"id"`
 }
 
 // Error 是协议统一的错误结构。

@@ -1,3 +1,4 @@
+import { formatTime } from "@shared/ui/audio-preview/utils/format";
 import { stripPlaceholdersForPreview } from "@shared/ui/rich-text-input/use-rich-text-input";
 import {
 	Button,
@@ -8,9 +9,10 @@ import {
 	iconProps,
 	Segmented,
 } from "@violet/ui";
-import { Images, Plus, Reply, Send, X } from "lucide-react";
+import { Images, Mic, Plus, Reply, Send, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { type UseMessageComposerOptions, useMessageComposer } from "../hooks/use-message-composer";
+import { MAX_VOICE_SECONDS } from "../hooks/use-voice-recorder";
 import { ChatRichInput } from "./ChatRichInput";
 import { ShareMusicDialog } from "./ShareMusicDialog";
 
@@ -45,6 +47,8 @@ export function MessageComposer({
 	const inputAction = useRef<(() => void) | null>(null);
 	const videoInputRef = useRef<HTMLInputElement>(null);
 	const [musicDialogOpen, setMusicDialogOpen] = useState(false);
+	const { voice } = composer;
+	const recording = voice.status !== "idle";
 	const placeholder =
 		conversationKind === "channel"
 			? `在 ${conversationTitle} 说点什么，输入 / 召唤角色`
@@ -63,7 +67,7 @@ export function MessageComposer({
 					<ChatRichInput
 						inputClassName="min-h-10 py-2 text-[15px] leading-6"
 						inlineHeader={
-							(replyTarget || composer.canChooseImageSendMode) && (
+							(replyTarget || recording || composer.canChooseImageSendMode) && (
 								<div className="divide-y divide-border border-b border-border">
 									{replyTarget && (
 										<div className="flex items-center gap-2 px-3 py-1.5">
@@ -82,11 +86,15 @@ export function MessageComposer({
 															? "图片消息"
 															: replyTarget.type === "video"
 																? "视频消息"
-																: replyTarget.type === "music_share"
-																	? replyTarget.music_share?.title
-																		? `歌曲：${replyTarget.music_share.title}`
-																		: "音乐分享"
-																	: "文本消息")}
+																: replyTarget.type === "voice"
+																	? "语音消息"
+																	: replyTarget.type ===
+																			"music_share"
+																		? replyTarget.music_share
+																				?.title
+																			? `歌曲：${replyTarget.music_share.title}`
+																			: "音乐分享"
+																		: "文本消息")}
 												</span>
 											</div>
 											<Button
@@ -97,6 +105,42 @@ export function MessageComposer({
 												variant="ghost"
 											>
 												<X {...iconProps(14)} />
+											</Button>
+										</div>
+									)}
+									{recording && (
+										<div className="flex items-center gap-2 px-3 py-1.5">
+											<Mic className="size-3.5 shrink-0 text-destructive" />
+											<span
+												role="status"
+												className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
+											>
+												{voice.status === "starting"
+													? "正在打开麦克风…"
+													: voice.status === "encoding"
+														? "正在处理录音…"
+														: "正在录音"}
+											</span>
+											{voice.status === "recording" && (
+												<span className="text-xs tabular-nums text-muted-foreground">
+													{formatTime(voice.seconds)} /{" "}
+													{formatTime(MAX_VOICE_SECONDS)}
+												</span>
+											)}
+											<Button
+												onClick={voice.cancel}
+												size="sm"
+												variant="ghost"
+											>
+												取消
+											</Button>
+											<Button
+												disabled={voice.status !== "recording"}
+												onClick={voice.finish}
+												size="sm"
+												variant="primary"
+											>
+												发送语音
 											</Button>
 										</div>
 									)}
@@ -164,7 +208,7 @@ export function MessageComposer({
 											aria-label="添加内容"
 											iconOnly
 											size="sm"
-											title="添加图片、视频、音乐、提及成员或召唤角色"
+											title="添加图片、视频、语音、音乐、提及成员或召唤角色"
 											variant="ghost"
 										>
 											<Plus className="size-5" />
@@ -196,6 +240,12 @@ export function MessageComposer({
 											}}
 										>
 											发送视频
+										</DropdownMenuItem>
+										<DropdownMenuItem
+											disabled={recording}
+											onSelect={voice.start}
+										>
+											录制语音
 										</DropdownMenuItem>
 										<DropdownMenuItem
 											onSelect={() => {

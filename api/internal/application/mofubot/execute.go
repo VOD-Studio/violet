@@ -37,11 +37,21 @@ func (s *Service) Execute(ctx context.Context, call Call) (result Result) {
 		}
 	}()
 	function, ok := s.functions[call.Function]
-	if !ok || function.Method == "" {
+	own := function.Access == domain.AccessOwn
+	if !ok || (function.Method == "" && !own) {
 		return failure("unknown_function", "网站没有开放该功能")
 	}
 	ctx, cancel := context.WithDeadline(ctx, call.ExpiresAt)
 	defer cancel()
+	if own != call.Own {
+		return failure("invalid_call", "调用方式与登记的功能不一致")
+	}
+	if own {
+		if s.rooms == nil {
+			return failure("unavailable", "网站没有启用 MofuBot 账号")
+		}
+		return s.rooms.publish(ctx, call)
+	}
 
 	var who actor
 	if call.Identity != "" {

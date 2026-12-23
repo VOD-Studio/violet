@@ -1,7 +1,7 @@
 import { stripPlaceholdersForPreview } from "@shared/ui/rich-text-input/use-rich-text-input";
 import { iconProps } from "@violet/ui";
 import { cn } from "cn";
-import { Film } from "lucide-react";
+import { Film, Mic } from "lucide-react";
 import type { ChatMessageReference } from "../model/types";
 
 interface MessageReplyPreviewProps {
@@ -16,11 +16,13 @@ export function MessageReplyPreview({ reference, onClick }: MessageReplyPreviewP
 			? "图片消息"
 			: reference.type === "video"
 				? "视频消息"
-				: reference.type === "tweet_share"
-					? "分享了一条推文"
-					: reference.type === "music_share"
-						? "分享了一首歌曲"
-						: "文本消息";
+				: reference.type === "voice"
+					? "语音消息"
+					: reference.type === "tweet_share"
+						? "分享了一条推文"
+						: reference.type === "music_share"
+							? "分享了一首歌曲"
+							: "文本消息";
 	const content = reference.is_deleted
 		? "消息已删除"
 		: stripPlaceholdersForPreview(reference.content ?? "").trim() || fallback;
@@ -41,14 +43,19 @@ export function MessageReplyPreview({ reference, onClick }: MessageReplyPreviewP
 					src={reference.media.thumbnail ?? reference.media.url}
 				/>
 			)}
-			{reference.type === "video" && !reference.is_deleted && (
-				<span
-					aria-hidden="true"
-					className="flex size-10 shrink-0 items-center justify-center rounded bg-foreground/10 text-muted-foreground"
-				>
-					<Film {...iconProps(18)} />
-				</span>
-			)}
+			{(reference.type === "video" || reference.type === "voice") &&
+				!reference.is_deleted && (
+					<span
+						aria-hidden="true"
+						className="flex size-10 shrink-0 items-center justify-center rounded bg-foreground/10 text-muted-foreground"
+					>
+						{reference.type === "video" ? (
+							<Film {...iconProps(18)} />
+						) : (
+							<Mic {...iconProps(18)} />
+						)}
+					</span>
+				)}
 		</>
 	);
 	if (!onClick || reference.is_deleted) {
