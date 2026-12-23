@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -143,7 +144,12 @@ func serve(ctx context.Context, cfg *config.Config) error {
 	background, stop := context.WithCancel(ctx)
 	defer stop()
 	go a.Run(background)
-	server := &http.Server{Addr: cfg.Addr, Handler: a.Handler, ReadHeaderTimeout: 10 * time.Second}
+	requests, cut := context.WithCancel(context.WithoutCancel(ctx))
+	defer cut()
+	server := &http.Server{
+		Addr: cfg.Addr, Handler: a.Handler, ReadHeaderTimeout: 10 * time.Second,
+		BaseContext: func(net.Listener) context.Context { return requests },
+	}
 	errc := make(chan error, 1)
 	go func() { errc <- server.ListenAndServe() }()
 	slog.Info("MofuBot 已启动", "addr", cfg.Addr, "version", version, "data", cfg.DataDir)
@@ -154,5 +160,7 @@ func serve(ctx context.Context, cfg *config.Config) error {
 	}
 	shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
+	// 普通请求一秒内足以完成；网站的长轮询和聊天窗口的事件流不会自行结束，需要主动断开。
+	time.AfterFunc(time.Second, cut)
 	return errors.Join(server.Shutdown(shutdown), a.Close(shutdown))
 }
