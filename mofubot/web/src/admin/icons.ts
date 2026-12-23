@@ -1,3 +1,5 @@
+import { ADD, BACK, CLOSE, DOC, MORE, outlined, SEND, TRASH } from "../shared/shapes.ts";
+
 const SHAPES = {
 	site: '<path d="M14 10H50Q57 10 57 17V47Q57 54 50 54H14Q7 54 7 47V17Q7 10 14 10Z" fill="#ffffff"/><path d="M14 10H50Q57 10 57 17V23H7V17Q7 10 14 10Z" fill="#7cc4ff"/><circle cx="14.5" cy="16.8" r="2" fill="#ffffff" stroke="none"/><circle cx="21" cy="16.8" r="2" fill="#ffe070" stroke="none"/><circle cx="27.5" cy="16.8" r="2" fill="#ff9dbb" stroke="none"/><ellipse cx="20.4" cy="41.1" rx="2.6" ry="1.7" fill="#ff8fae" stroke="none"/><ellipse cx="43.6" cy="41.1" rx="2.6" ry="1.7" fill="#ff8fae" stroke="none"/><circle cx="24" cy="36.5" r="2.1" fill="#43355f" stroke="none"/><circle cx="40" cy="36.5" r="2.1" fill="#43355f" stroke="none"/><path d="M29 39.9q1.5 2 3 0q1.5 2 3 0" fill="none" stroke="#43355f" stroke-width="2"/>',
 	persona:
@@ -24,17 +26,15 @@ const SHAPES = {
 	mic: '<path d="M14 28Q14 45 32 45T50 28M32 45V55M22 56H42" fill="none" stroke="#43355f" stroke-width="4"/><path d="M32 5Q44 5 44 17V27Q44 39 32 39T20 27V17Q20 5 32 5Z" fill="#ff9dbb"/><path d="M20 25H44V27Q44 39 32 39T20 27Z" fill="#ffe3ec"/><path d="M20 25H44" fill="none" stroke="#43355f" stroke-width="3"/><path d="M27 12h.01M32 12h.01M37 12h.01M27 18.5h.01M32 18.5h.01M37 18.5h.01" fill="none" stroke="#43355f" stroke-width="3.4"/>',
 	paint:
 		'<path d="M32 9C15 9 5 20 5 33C5 46 16 55 28 55C34 55 35 51 33 47C31 42 34 39 40 40C50 42 58 38 58 29C58 17 47 9 32 9Z" fill="#fff4e3"/><circle cx="18" cy="27" r="4.6" fill="#ff8fae" stroke="#43355f" stroke-width="2.4"/><circle cx="29" cy="18.5" r="4.6" fill="#ffdf70" stroke="#43355f" stroke-width="2.4"/><circle cx="42" cy="20.5" r="4.6" fill="#7cc4ff" stroke="#43355f" stroke-width="2.4"/><circle cx="17.5" cy="40.5" r="4.6" fill="#8fe3c6" stroke="#43355f" stroke-width="2.4"/><path d="M56 9L39 35" fill="none" stroke="#43355f" stroke-width="8"/><path d="M56 9L39 35" fill="none" stroke="#c9b5ff" stroke-width="3"/>',
-	send: '<path d="M7 29L56 8L45 53L30 41Z" fill="#ffffff"/><path d="M56 8L30 41L27 55L21 35Z" fill="#cfe8ff"/><path d="M56 8L30 41" fill="none" stroke="#43355f" stroke-width="3"/>',
+	send: SEND,
 	check:
 		'<path d="M13 33L27 47L52 18" fill="none" stroke="#43355f" stroke-width="14"/><path d="M13 33L27 47L52 18" fill="none" stroke="#ffffff" stroke-width="7.5"/>',
 	next: '<path d="M23 12Q20 9 17 12T17 19L30 32L17 45Q14 49 17 52T23 52L41 36Q45 32 41 28Z" fill="#ff9dbb"/>',
-	back: '<path d="M41 12Q44 9 47 12T47 19L34 32L47 45Q50 49 47 52T41 52L23 36Q19 32 23 28Z" fill="#ff9dbb"/>',
-	more: '<circle cx="13" cy="32" r="8" fill="#ff9dbb" stroke="#43355f" stroke-width="3"/><circle cx="32" cy="32" r="8" fill="#ffdf70" stroke="#43355f" stroke-width="3"/><circle cx="51" cy="32" r="8" fill="#8fcdff" stroke="#43355f" stroke-width="3"/>',
-	add: '<path d="M32 13V51M13 32H51" fill="none" stroke="#43355f" stroke-width="16"/><path d="M32 13V51M13 32H51" fill="none" stroke="#8fe3c6" stroke-width="9.5"/>',
-	close:
-		'<path d="M17 17L47 47M47 17L17 47" fill="none" stroke="#43355f" stroke-width="15"/><path d="M17 17L47 47M47 17L17 47" fill="none" stroke="#ff9dbb" stroke-width="8.5"/>',
-	trash:
-		'<path d="M14 21H50L46 51Q45.5 56 40 56H24Q18.5 56 18 51Z" fill="#c9b5ff"/><path d="M10 14H54Q57 14 57 18T54 22H10Q7 22 7 18T10 14ZM25 14V11Q25 7 29 7H35Q39 7 39 11V14Z" fill="#e4daff"/><path d="M27 31v14M37 31v14" fill="none" stroke="#43355f" stroke-width="3"/>',
+	back: BACK,
+	more: MORE,
+	add: ADD,
+	close: CLOSE,
+	trash: TRASH,
 	refresh:
 		'<path d="M50 32A18 18 0 1 1 43 17.7" fill="none" stroke="#43355f" stroke-width="13"/><path d="M50 32A18 18 0 1 1 43 17.7" fill="none" stroke="#7cc4ff" stroke-width="6.5"/><path d="M35 6L54 13L39 27Z" fill="#7cc4ff"/>',
 	edit: '<path d="M43 8Q46 5 49 8L56 15Q59 18 56 21L24 53L8 56L11 40Z" fill="#ffdf70"/><path d="M43 8Q46 5 49 8L56 15Q59 18 56 21L51 26L38 13Z" fill="#ff9dbb"/><path d="M8 56L11 40L24 53Z" fill="#fff4e3"/><path d="M17 34L44 7" fill="none" stroke="#43355f" stroke-width="0.01"/>',
@@ -45,18 +45,12 @@ const SHAPES = {
 		'<circle cx="32" cy="32" r="25" fill="#ff9dbb" stroke="#43355f" stroke-width="3"/><path d="M22 24A14 14 0 1 0 42 24M32 15V31" fill="none" stroke="#43355f" stroke-width="10"/><path d="M22 24A14 14 0 1 0 42 24M32 15V31" fill="none" stroke="#ffffff" stroke-width="5"/>',
 	diary:
 		'<path d="M14 8H46Q53 8 53 15V56H16Q9 56 9 49V13Q9 8 14 8Z" fill="#8fcdff"/><path d="M9 49Q9 43 16 43H53V56H16Q9 56 9 49Z" fill="#ffffff"/><path d="M31 35C23 30 22.5 25 22.5 23.5a4 4 0 0 1 8.5-1.5 4 4 0 0 1 8.5 1.5C39.5 25 39 30 31 35Z" fill="#ff7fa2" stroke-width="2.6"/><path d="M20 49.5H46" fill="none" stroke="#43355f" stroke-width="2.6"/>',
-	doc: '<path d="M16 6H38L52 20V52Q52 58 46 58H16Q10 58 10 52V12Q10 6 16 6Z" fill="#ffffff"/><path d="M38 6V14Q38 20 44 20H52Z" fill="#ffdf70"/><path d="M20 21h9" fill="none" stroke="#ff8fae" stroke-width="3"/><circle cx="23" cy="38" r="2.1" fill="#43355f" stroke="none"/><circle cx="39" cy="38" r="2.1" fill="#43355f" stroke="none"/><path d="M28 41.5q1.5 2 3 0q1.5 2 3 0" fill="none" stroke="#43355f" stroke-width="2"/><ellipse cx="18.5" cy="43" rx="2.6" ry="1.7" fill="#ff8fae" stroke="none"/><ellipse cx="43.5" cy="43" rx="2.6" ry="1.7" fill="#ff8fae" stroke="none"/>',
+	doc: DOC,
 };
 export type IconName = keyof typeof SHAPES;
 
-/** 贴纸的白边：同样的图形全部改成白色，再把线加粗 */
-const edge = (shape: string) =>
-	shape
-		.replace(/ opacity="[^"]*"/g, "")
-		.replace(/(fill|stroke)="(?!none)[^"]*"/g, '$1="#fff"')
-		.replace(/stroke-width="([\d.]+)"/g, (_, width) => `stroke-width="${Number(width) + 8}"`);
-
-/** 图标的 SVG 内容，白边在下，图形在上 */
-export const ICONS = Object.fromEntries(
-	Object.entries(SHAPES).map(([name, shape]) => [name, `<g stroke="#fff" stroke-width="11">${edge(shape)}</g>${shape}`]),
-) as Record<IconName, string>;
+/** 图标的 SVG 内容 */
+export const ICONS = Object.fromEntries(Object.entries(SHAPES).map(([name, shape]) => [name, outlined(shape)])) as Record<
+	IconName,
+	string
+>;

@@ -1,6 +1,6 @@
 import { useState } from "react";
+import { moment, when } from "../shared/format.ts";
 import { api, type JournalEntry, type JournalSettings, type Settings } from "./api.ts";
-import { moment, when } from "./format.ts";
 import { Icon, type IconName, Tape } from "./icon.tsx";
 import { change, useData } from "./query.ts";
 import { Button, Check, Choice, Count, Detail, Empty, Field, Item, List, Problem, Tag, Text, toast } from "./ui.tsx";

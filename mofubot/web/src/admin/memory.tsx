@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from "react";
+import { date } from "../shared/format.ts";
 import { api, type ChatSettings, type Learned, type RoomMemory, type Settings } from "./api.ts";
-import { date } from "./format.ts";
 import { Die, Icon } from "./icon.tsx";
 import { change, useData } from "./query.ts";
 import {

@@ -1,10 +1,10 @@
 import { Link, Navigate, useParams } from "@tanstack/react-router";
 import { Suspense, useEffect, useRef, useState } from "react";
+import { number } from "../shared/format.ts";
 import { type Site, siteName } from "./api.ts";
 import { CallsTab } from "./calls.tsx";
 import { ChatTab } from "./chat.tsx";
 import { ContentTab } from "./content.tsx";
-import { number } from "./format.ts";
 import { FunctionsTab } from "./functions.tsx";
 import { Die, Icon } from "./icon.tsx";
 import { JournalTab } from "./journal.tsx";

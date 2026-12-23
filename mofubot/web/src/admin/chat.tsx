@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
+import { when } from "../shared/format.ts";
 import { api, type ChatRoom, type ChatSettings, type Observation, type Settings, type Site } from "./api.ts";
-import { when } from "./format.ts";
 import { HOUR_LEVELS, hoursFrom, levelOf, periodsFrom } from "./hours.ts";
 import { Die, Tape } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";

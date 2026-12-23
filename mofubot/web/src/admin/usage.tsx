@@ -1,6 +1,6 @@
 import { useState } from "react";
+import { about, date, number, seconds, yuan } from "../shared/format.ts";
 import type { UsageRow } from "./api.ts";
-import { about, date, number, seconds, yuan } from "./format.ts";
 import { useData } from "./query.ts";
 import { Card, Empty, Page, Strip, Tag } from "./ui.tsx";
 

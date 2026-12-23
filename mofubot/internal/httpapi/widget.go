@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -155,6 +156,7 @@ func (s *Server) widgetRoutes() {
 			"guests_allowed": v.settings.GuestsAllowed,
 			"widget":         v.settings.Widget,
 			"persona":        personaView(p),
+			"site":           cmp.Or(v.site.Hello.Name, v.site.Name),
 			"max_length":     assistant.MaxMessageRunes,
 		})
 	})

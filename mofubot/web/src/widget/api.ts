@@ -12,6 +12,8 @@ export interface Config {
 	guests_allowed: boolean;
 	widget: { enabled: boolean; color: string; position: "left" | "right" };
 	persona: Persona;
+	/** 网站名称 */
+	site: string;
 	max_length: number;
 }
 
