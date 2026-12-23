@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 export interface MofuBotAdminStatus {
-	/** 未指定对话模型时聊天窗口不会出现 */
+	/** 未指定对话模型时它不会说话 */
 	chat_configured: boolean;
 	/** 可以沿用的站点模型名称，不能沿用时为空 */
 	site_model: string;
@@ -27,7 +27,7 @@ export const useMofuBotSiteModel = () => {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationFn: () => apiPost("/admin/mofubot/model"),
-		onSuccess: () => toast.success("已沿用网站的模型，刷新页面即可看到聊天窗口"),
+		onSuccess: () => toast.success("已沿用网站的模型，可以把它拉进群聊了"),
 		onError: (error: Error) => toast.error(`设置失败：${error.message}`),
 		onSettled: () => queryClient.invalidateQueries({ queryKey: statusKey }),
 	});

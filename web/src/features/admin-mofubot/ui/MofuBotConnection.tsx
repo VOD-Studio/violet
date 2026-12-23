@@ -27,10 +27,13 @@ export function MofuBotConnection() {
 	return (
 		<>
 			{status?.chat_configured === false && (
-				<SettingsSection title="还没有对话模型" note="指定对话模型后，访客才会看到聊天窗口">
+				<SettingsSection
+					title="还没有对话模型"
+					note="指定对话模型后，它才会在群聊和评论区说话"
+				>
 					<p className="text-sm text-muted-foreground">
 						{status.site_model
-							? `可以直接沿用网站 LLM 设置里的 ${status.site_model}，访客的提问会消耗它的额度。也可以到 MofuBot 后台添加别的模型。`
+							? `可以直接沿用网站 LLM 设置里的 ${status.site_model}，它聊天时会消耗这个模型的额度。也可以到 MofuBot 后台添加别的模型。`
 							: "网站的 LLM 设置还没有填写密钥和模型。请到 MofuBot 后台的“模型”页添加。"}
 					</p>
 					{status.site_model && (
@@ -44,7 +47,10 @@ export function MofuBotConnection() {
 					)}
 				</SettingsSection>
 			)}
-			<SettingsSection title="已连接" note="模型、人设、窗口外观和用量在 MofuBot 后台设置">
+			<SettingsSection
+				title="已连接"
+				note="在群聊里邀请它的账号（默认 mofu）就能一起聊天。模型、人设、积极程度和网页聊天窗口在 MofuBot 后台设置"
+			>
 				{canManage ? (
 					<Button
 						size="sm"
