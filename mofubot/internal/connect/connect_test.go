@@ -3,6 +3,7 @@ package connect
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -115,25 +116,38 @@ func TestSearch(t *testing.T) {
 }
 
 func TestKeylessSearchIsTheDefault(t *testing.T) {
+	reply := `{"result":{"content":[{"type":"text","text":"Title: 晴\nURL: https://weather.example/a\nPublished: N/A\nHighlights:\n25 度\n\n---\n\nTitle: 雨\nURL: https://weather.example/b\nHighlights:\n带伞"}]},"jsonrpc":"2.0","id":1}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if q := r.URL.Query(); r.URL.Path != "/search" || q.Get("format") != "rss" || q.Get("q") != "天气" {
-			t.Errorf("请求不符：%s", r.URL)
+		body, _ := io.ReadAll(r.Body)
+		if r.URL.Path != "/mcp" || !strings.Contains(string(body), `"query":"天气"`) || r.Header.Get("X-Api-Key") != "" {
+			t.Errorf("请求不符：%s %s", r.URL, body)
 		}
-		_, _ = w.Write([]byte(`<?xml version="1.0" encoding="utf-8"?><rss version="2.0"><channel><title>必应：天气</title><item><title>晴</title><link>https://weather.example/</link><description>25 度</description></item></channel></rss>`))
+		_, _ = w.Write([]byte(reply))
 	}))
 	defer server.Close()
 	s, _, _ := open(t)
 	config := s.Settings()
-	if config.Web.Search != "bing" || !config.Web.Read {
+	if config.Web.Search != "exa" || !config.Web.Read {
 		t.Fatalf("默认应能联网：%+v", config.Web)
 	}
 	config.Web.BaseURL = server.URL
 	if _, err := s.Save(t.Context(), config); err != nil {
 		t.Fatal(err)
 	}
-	tool := find(t, s.Tools(t.Context(), assistant.Scope{}), "mofu_web_search")
-	if out, err := tool.Run(t.Context(), json.RawMessage(`{"query":"天气"}`)); err != nil || !strings.Contains(out, "晴") || !strings.Contains(out, "https://weather.example/") {
+	search := func() (string, error) {
+		return find(t, s.Tools(t.Context(), assistant.Scope{}), "mofu_web_search").Run(t.Context(), json.RawMessage(`{"query":"天气"}`))
+	}
+	want := `[{"title":"晴","url":"https://weather.example/a","text":"25 度"},{"title":"雨","url":"https://weather.example/b","text":"带伞"}]`
+	if out, err := search(); err != nil || out != want {
 		t.Fatalf("检索结果不符：%s %v", out, err)
+	}
+	reply = "event: message\ndata: " + reply + "\n\n"
+	if out, err := search(); err != nil || out != want {
+		t.Fatalf("流式结果不符：%s %v", out, err)
+	}
+	reply = `{"result":{"content":[{"type":"text","text":"额度用完"}],"isError":true}}`
+	if _, err := search(); err == nil {
+		t.Fatal("服务报错时应返回错误")
 	}
 }
 

@@ -89,7 +89,7 @@ func New(db *store.DB, box *secret.Box) *Service {
 
 // defaults 默认就能联网，选用不需要密钥的检索服务。
 func defaults() Settings {
-	return Settings{Web: Web{Audience: assistant.Audience{Access: assistant.AccessAll, Sites: []string{}}, Read: true, Search: "bing"}, Servers: []Server{}}
+	return Settings{Web: Web{Audience: assistant.Audience{Access: assistant.AccessAll, Sites: []string{}}, Read: true, Search: "exa"}, Servers: []Server{}}
 }
 
 // Open 读取设置并开始连接。

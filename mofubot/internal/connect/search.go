@@ -5,7 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -36,32 +36,28 @@ type SearchKind struct {
 	run func(ctx context.Context, base, key, query string) ([]Result, error)
 }
 
-const searchLimit = 6
+const (
+	searchLimit = 6
+	exaURL      = "https://mcp.exa.ai"
+	tavilyURL   = "https://api.tavily.com"
+	// maxExcerpt 限制每条结果的摘录，避免几条长文占满上下文。
+	maxExcerpt = 1200
+)
 
 // searchClient 访问管理员填写的检索服务，它可以在内网。
 var searchClient = &http.Client{Timeout: 20 * time.Second}
 
 var searchKinds = []SearchKind{
-	{ID: "bing", Label: "必应（不需要密钥）", Help: "使用必应公开的 RSS 结果，不用注册。结果较少，也没有可用性保证，用量大时换成其他服务。", DefaultBaseURL: "https://www.bing.com", run: func(ctx context.Context, base, _, query string) ([]Result, error) {
-		raw, err := fetch(ctx, http.MethodGet, base+"/search?format=rss&q="+url.QueryEscape(query), http.Header{"User-Agent": {userAgent}, "Accept": {"application/rss+xml, application/xml"}, "Accept-Language": {"zh-CN,zh;q=0.9,en;q=0.8"}}, nil)
-		if err != nil {
-			return nil, err
+	{ID: "exa", Label: "Exa（不需要密钥）", Help: "可以直接使用，免费额度有限；填写 exa.ai 的密钥后使用自己的额度。没有密钥又检索失败时，改用 Tavily 的免密钥检索。", DefaultBaseURL: exaURL, run: func(ctx context.Context, base, key, query string) ([]Result, error) {
+		list, err := searchExa(ctx, base, key, query)
+		if err == nil || key != "" || base != exaURL || ctx.Err() != nil {
+			return list, err
 		}
-		var out struct {
-			Items []struct {
-				Title string `xml:"title"`
-				Link  string `xml:"link"`
-				Text  string `xml:"description"`
-			} `xml:"channel>item"`
+		var out plainResults
+		if fallback := request(ctx, http.MethodPost, tavilyURL+"/search", http.Header{"X-Tavily-Access-Mode": {"keyless"}}, map[string]any{"query": query, "max_results": searchLimit}, &out); fallback != nil {
+			return nil, errors.Join(err, fallback)
 		}
-		if err := xml.Unmarshal(raw, &out); err != nil {
-			return nil, fmt.Errorf("检索结果不是 RSS: %w", err)
-		}
-		list := make([]Result, 0, len(out.Items))
-		for _, v := range out.Items {
-			list = append(list, Result{v.Title, v.Link, v.Text})
-		}
-		return list, nil
+		return out.list(), nil
 	}},
 	{ID: "bocha", Label: "博查", Help: "在 open.bochaai.com 创建密钥。", DefaultBaseURL: "https://api.bochaai.com", NeedsKey: true, run: func(ctx context.Context, base, key, query string) ([]Result, error) {
 		var out struct {
@@ -78,7 +74,7 @@ var searchKinds = []SearchKind{
 		}
 		return list, err
 	}},
-	{ID: "tavily", Label: "Tavily", Help: "在 tavily.com 创建密钥。", DefaultBaseURL: "https://api.tavily.com", NeedsKey: true, run: func(ctx context.Context, base, key, query string) ([]Result, error) {
+	{ID: "tavily", Label: "Tavily", Help: "在 tavily.com 创建密钥。", DefaultBaseURL: tavilyURL, NeedsKey: true, run: func(ctx context.Context, base, key, query string) ([]Result, error) {
 		var out plainResults
 		err := request(ctx, http.MethodPost, base+"/search", http.Header{"Authorization": {"Bearer " + key}}, map[string]any{"query": query, "max_results": searchLimit}, &out)
 		return out.list(), err
@@ -101,6 +97,58 @@ var searchKinds = []SearchKind{
 		err := request(ctx, http.MethodGet, base+"/search?format=json&q="+url.QueryEscape(query), nil, nil, &out)
 		return out.list(), err
 	}},
+}
+
+// searchExa 调用 Exa 公开的 MCP 工具。它不需要握手，返回的是一段文字，各条结果用分隔线隔开。
+func searchExa(ctx context.Context, base, key, query string) ([]Result, error) {
+	header := http.Header{"Accept": {"application/json, text/event-stream"}}
+	if key != "" {
+		header.Set("X-Api-Key", key)
+	}
+	raw, err := fetch(ctx, http.MethodPost, base+"/mcp", header, map[string]any{
+		"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+		"params": map[string]any{"name": "web_search_exa", "arguments": map[string]any{"query": query, "numResults": searchLimit}},
+	})
+	if err != nil {
+		return nil, err
+	}
+	if _, data, ok := bytes.Cut(raw, []byte("data: ")); ok && !bytes.HasPrefix(raw, []byte("{")) {
+		raw, _, _ = bytes.Cut(data, []byte("\n"))
+	}
+	var out struct {
+		Result struct {
+			Content []struct {
+				Text string `json:"text"`
+			} `json:"content"`
+			IsError bool `json:"isError"`
+		} `json:"result"`
+		Error *struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, fmt.Errorf("检索结果无法解析: %w", err)
+	}
+	if out.Error != nil {
+		return nil, errors.New(out.Error.Message)
+	}
+	text := ""
+	for _, c := range out.Result.Content {
+		text += c.Text
+	}
+	if out.Result.IsError {
+		return nil, errors.New(clip(text, 200))
+	}
+	var list []Result
+	for _, item := range strings.Split("\n\n---\n\n"+text, "\n\n---\n\nTitle: ")[1:] {
+		title, rest, _ := strings.Cut(item, "\n")
+		address, rest, _ := strings.Cut(strings.TrimPrefix(rest, "URL: "), "\n")
+		if _, excerpt, ok := strings.Cut(rest, "Highlights:\n"); ok {
+			rest = excerpt
+		}
+		list = append(list, Result{title, address, clip(strings.TrimSpace(rest), maxExcerpt)})
+	}
+	return list, nil
 }
 
 // plainResults 是 Tavily 与 SearXNG 共同的响应格式。
