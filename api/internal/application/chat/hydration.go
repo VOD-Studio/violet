@@ -375,7 +375,7 @@ func (s *Service) resolveMentionsFromCache(ctx context.Context, cache *messageHy
 }
 
 func messageMayHaveFederatedMedia(message *domainchat.Message) bool {
-	if message.Type() == domainchat.MessageImage || message.Type() == domainchat.MessageVideo {
+	if message.Type() == domainchat.MessageImage || message.Type() == domainchat.MessageVideo || message.Type() == domainchat.MessageVoice {
 		return true
 	}
 	return strings.Contains(message.Content(), "![img:")

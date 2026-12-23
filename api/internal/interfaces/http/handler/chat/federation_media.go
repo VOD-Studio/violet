@@ -126,7 +126,7 @@ func (h *Handler) serveFederatedAvatar(w http.ResponseWriter, r *http.Request) {
 	h.proxyFederatedMedia(w, r, mediaID, "private, max-age=300", false)
 }
 
-func (h *Handler) proxyFederatedMedia(w http.ResponseWriter, r *http.Request, mediaID, cacheControl string, allowVideo bool) {
+func (h *Handler) proxyFederatedMedia(w http.ResponseWriter, r *http.Request, mediaID, cacheControl string, allowPlayback bool) {
 	method := http.MethodGet
 	if r.Method == http.MethodHead {
 		method = http.MethodHead
@@ -140,7 +140,7 @@ func (h *Handler) proxyFederatedMedia(w http.ResponseWriter, r *http.Request, me
 	if h.federation.secret != "" {
 		req.Header.Set("Authorization", "Bearer "+h.federation.secret)
 	}
-	if rangeHeader := strings.TrimSpace(r.Header.Get("Range")); rangeHeader != "" && allowVideo {
+	if rangeHeader := strings.TrimSpace(r.Header.Get("Range")); rangeHeader != "" && allowPlayback {
 		req.Header.Set("Range", rangeHeader)
 	}
 	client := h.federation.mediaClient
@@ -153,7 +153,7 @@ func (h *Handler) proxyFederatedMedia(w http.ResponseWriter, r *http.Request, me
 		return
 	}
 	defer res.Body.Close()
-	if allowVideo && res.StatusCode == http.StatusRequestedRangeNotSatisfiable {
+	if allowPlayback && res.StatusCode == http.StatusRequestedRangeNotSatisfiable {
 		if contentRange := res.Header.Get("Content-Range"); contentRange != "" {
 			w.Header().Set("Content-Range", contentRange)
 		}
@@ -162,9 +162,9 @@ func (h *Handler) proxyFederatedMedia(w http.ResponseWriter, r *http.Request, me
 	}
 	contentType, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
 	contentType = appchat.NormalizeFederationMIME(contentType)
-	allowed := appchat.FederationImageMIME(contentType) || (allowVideo && appchat.FederationVideoMIME(contentType))
+	allowed := appchat.FederationImageMIME(contentType) || (allowPlayback && (appchat.FederationVideoMIME(contentType) || appchat.FederationAudioMIME(contentType)))
 	limit := appchat.FederationMediaMaxBytes(contentType)
-	statusOK := res.StatusCode == http.StatusOK || (allowVideo && res.StatusCode == http.StatusPartialContent)
+	statusOK := res.StatusCode == http.StatusOK || (allowPlayback && res.StatusCode == http.StatusPartialContent)
 	if !statusOK || !allowed || limit <= 0 || res.ContentLength > limit {
 		http.Error(w, "联邦媒体暂不可用", http.StatusBadGateway)
 		return

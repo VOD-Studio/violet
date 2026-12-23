@@ -72,6 +72,7 @@ func (c *Client) Connect(ctx context.Context, site app.Site, functions []domain.
 		"protocol_version": protocolVersion, "name": site.Name, "url": site.URL, "description": site.Description, "locale": "zh-CN", "origins": site.Origins,
 		"identity_keys": []map[string]string{{"id": site.KeyID, "public_key": base64.StdEncoding.EncodeToString(site.PublicKey)}},
 		"cards":         app.Cards,
+		"voice":         true,
 	}
 	var resp struct {
 		SiteID string `json:"site_id"`

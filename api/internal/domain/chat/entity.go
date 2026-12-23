@@ -49,6 +49,8 @@ const (
 	MessageImage MessageType = "image"
 	// MessageVideo 视频消息。
 	MessageVideo MessageType = "video"
+	// MessageVoice 语音消息，正文是语音内容的文字，可以为空。
+	MessageVoice MessageType = "voice"
 	// MessageSystem 群聊系统事件消息。
 	MessageSystem MessageType = "system"
 	// MessageTweetShare 推文分享消息（分享到聊天，见 CONTEXT.md「分享到聊天」词条）。
@@ -439,6 +441,24 @@ func NewVideoMessage(conversationID, senderID shared.ID, mediaIDs []shared.ID, c
 	return newMessage(conversationID, senderID, MessageVideo, content, unique, nil, replyToID, idempotencyKey, now), nil
 }
 
+// NewVoiceMessage 创建语音消息。transcript 是语音内容的文字，没有时为空。
+func NewVoiceMessage(conversationID, senderID, mediaID shared.ID, transcript, idempotencyKey string, now time.Time, replyToID *shared.ID) (*Message, error) {
+	transcript = strings.TrimSpace(transcript)
+	if conversationID.IsZero() || senderID.IsZero() || mediaID.IsZero() {
+		return nil, shared.BadRequest("语音消息参数不完整")
+	}
+	if len([]rune(transcript)) > MaxMessageContentLength {
+		return nil, shared.BadRequest("语音消息的文字过长")
+	}
+	if err := validateIdempotencyKey(idempotencyKey); err != nil {
+		return nil, err
+	}
+	if err := validateReplyToID(replyToID); err != nil {
+		return nil, err
+	}
+	return newMessage(conversationID, senderID, MessageVoice, transcript, []shared.ID{mediaID}, nil, replyToID, idempotencyKey, now), nil
+}
+
 // NewTweetShareMessage 创建推文分享消息（分享到聊天）。
 //
 // tweetID 必填；caption 为可选文字说明，trim 后按文本消息同一长度上限校验，允许为空。
@@ -596,6 +616,8 @@ func (m *Message) Edit(content string, mediaIDs []shared.ID, now time.Time) erro
 		}
 	case MessageTweetShare, MessageMusicShare:
 		return shared.BadRequest("分享卡片不可编辑")
+	case MessageVoice:
+		return shared.BadRequest("语音消息不可编辑")
 	default:
 		return shared.BadRequest("系统消息不可编辑")
 	}
@@ -639,7 +661,7 @@ func (m *Message) Content() string { return m.content }
 // HasTextContent 判断消息是否携带正文或可选配文；
 // system 消息始终有 content 但走独立展示路径，不计入此判定。
 func (m *Message) HasTextContent() bool {
-	return m.messageType == MessageText || m.messageType == MessageImage || m.messageType == MessageVideo || m.messageType == MessageTweetShare || m.messageType == MessageMusicShare
+	return m.messageType == MessageText || m.messageType == MessageImage || m.messageType == MessageVideo || m.messageType == MessageVoice || m.messageType == MessageTweetShare || m.messageType == MessageMusicShare
 }
 
 // MediaIDs 返回图片媒体 ID 列表（按输入流顺序）；非图片消息为空。

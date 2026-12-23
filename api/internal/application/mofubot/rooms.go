@@ -83,6 +83,7 @@ type RoomPosts interface {
 
 type RoomMedia interface {
 	SaveBotMedia(ctx context.Context, in appmedia.SaveBotMediaInput) (appmedia.BotMediaDTO, error)
+	SaveBotVoice(ctx context.Context, in appmedia.SaveBotMediaInput) (appmedia.BotMediaDTO, error)
 	SaveBotTweetImage(ctx context.Context, in appmedia.SaveBotMediaInput) (appmedia.BotMediaDTO, error)
 	SavePostImage(ctx context.Context, in appmedia.SavePostImageInput) (appmedia.BotMediaDTO, error)
 }
@@ -90,11 +91,15 @@ type RoomMedia interface {
 type ImageReader interface {
 	// DataURL 读取站内图片和其他站点成员发来的图片，读不到时返回空。
 	DataURL(ctx context.Context, address string) string
+	// VoiceURL 读取同样来源的语音，读不到时返回空。
+	VoiceURL(ctx context.Context, address, mime string) string
 }
 
 type PictureCompressor interface {
 	// Compress 返回更适合传输的图片，出错时返回的仍是可用的原图。
 	Compress(ctx context.Context, mime string, data []byte) (string, []byte, error)
+	// CompressVoice 把 wav 转为 mp3，出错时返回的仍是可用的原文件。
+	CompressVoice(ctx context.Context, mime string, data []byte) (string, []byte, error)
 }
 
 // Rooms 让 MofuBot 以自动账号的身份参与聊天室与推文评论。
@@ -249,6 +254,9 @@ func (r *Rooms) MessageSaved(conversation *domainchat.Conversation, message appc
 		}
 		if !message.Sender.IsBot {
 			for _, media := range message.Media {
+				if message.Type == string(domainchat.MessageVoice) && appchat.FederationAudioMIME(media.MIMEType) {
+					in.Message.Voice = r.Images.VoiceURL(ctx, media.URL, appchat.NormalizeFederationMIME(media.MIMEType))
+				}
 				if image := r.image(ctx, media); image != "" && len(in.Message.Images) < 4 {
 					in.Message.Images = append(in.Message.Images, image)
 				}
@@ -325,6 +333,8 @@ func messageText(m appchat.MessageDTO) string {
 		note = "（发了图片）"
 	case m.Type == string(domainchat.MessageVideo):
 		note = "（发了视频）"
+	case m.Type == string(domainchat.MessageVoice):
+		note = "（发了语音）"
 	}
 	return clip(text+note, maxIncoming)
 }
@@ -466,12 +476,18 @@ func (r *Rooms) send(ctx context.Context, out Outgoing) error {
 		_, err = r.Chat.SendBotMessage(ctx, in)
 		return err
 	}
-	if picture := out.Sticker + out.Image; picture != "" {
-		file, err := r.picture(ctx, bot, picture)
+	if picture := out.Sticker + out.Image; picture != "" || out.Voice != "" {
+		in.Type = domainchat.MessageImage
+		prepare, save := r.Pictures.Compress, r.Media.SaveBotMedia
+		if out.Voice != "" {
+			picture, in.Type, in.Content = out.Voice, domainchat.MessageVoice, out.Text
+			prepare, save = r.Pictures.CompressVoice, r.Media.SaveBotVoice
+		}
+		file, err := attachment(ctx, bot, picture, prepare)
 		if err != nil {
 			return err
 		}
-		saved, err := r.Media.SaveBotMedia(ctx, file)
+		saved, err := save(ctx, file)
 		if err != nil {
 			return err
 		}
@@ -479,7 +495,7 @@ func (r *Rooms) send(ctx context.Context, out Outgoing) error {
 		if err != nil {
 			return err
 		}
-		in.Type, in.MediaIDs = domainchat.MessageImage, []shared.ID{media}
+		in.MediaIDs = []shared.ID{media}
 		_, err = r.Chat.SendBotMessage(ctx, in)
 		return err
 	}
@@ -500,15 +516,15 @@ func (r *Rooms) send(ctx context.Context, out Outgoing) error {
 	return err
 }
 
-// picture 准备要保存的表情或生成的图片，picture 是 data URL。
-func (r *Rooms) picture(ctx context.Context, bot *domainchat.Bot, picture string) (appmedia.SaveBotMediaInput, error) {
-	mime, encoded, _ := strings.Cut(strings.TrimPrefix(picture, "data:"), ";base64,")
+// attachment 准备要保存的图片或语音，address 是 data URL。
+func attachment(ctx context.Context, bot *domainchat.Bot, address string, prepare func(context.Context, string, []byte) (string, []byte, error)) (appmedia.SaveBotMediaInput, error) {
+	mime, encoded, _ := strings.Cut(strings.TrimPrefix(address, "data:"), ";base64,")
 	data, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
 		return appmedia.SaveBotMediaInput{}, err
 	}
-	if mime, data, err = r.Pictures.Compress(ctx, mime, data); err != nil {
-		log.Warn().Err(err).Msg("压缩 MofuBot 的图片失败，发送原图")
+	if mime, data, err = prepare(ctx, mime, data); err != nil {
+		log.Warn().Err(err).Msg("压缩 MofuBot 的附件失败，发送原文件")
 	}
 	return appmedia.SaveBotMediaInput{OwnerID: bot.UserID(), OriginalName: "mofubot." + strings.TrimPrefix(mime, "image/"), MIMEType: mime, Data: data}, nil
 }

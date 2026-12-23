@@ -176,6 +176,18 @@ func (s *roomSite) SaveBotMedia(_ context.Context, in appmedia.SaveBotMediaInput
 	return appmedia.BotMediaDTO{ID: uuid.NewString()}, nil
 }
 
+func (s *roomSite) SaveBotVoice(ctx context.Context, in appmedia.SaveBotMediaInput) (appmedia.BotMediaDTO, error) {
+	return s.SaveBotMedia(ctx, in)
+}
+
+func (s *roomSite) VoiceURL(_ context.Context, address, mime string) string {
+	return "data:" + mime + ";base64," + address
+}
+
+func (s *roomSite) CompressVoice(_ context.Context, _ string, data []byte) (string, []byte, error) {
+	return "audio/mpeg", data[:1], nil
+}
+
 func (s *roomSite) DataURL(_ context.Context, address string) string {
 	if strings.HasPrefix(address, "/uploads/") {
 		return "data:image/png;base64,AA=="
@@ -300,10 +312,16 @@ func TestRoomsSend(t *testing.T) {
 	require.NoError(t, rooms.send(t.Context(), Outgoing{ID: "out_4", RoomID: room, Image: "data:image/gif;base64," + base64.StdEncoding.EncodeToString([]byte("图"))}))
 	require.Len(t, site.saved, 2)
 	assert.Equal(t, "image/webp", site.saved[1].MIMEType, "发送压缩后的图片")
+	require.NoError(t, rooms.send(t.Context(), Outgoing{ID: "out_5", RoomID: room, Text: "晚安", Voice: "data:audio/wav;base64," + base64.StdEncoding.EncodeToString([]byte("声音"))}))
+	require.Len(t, site.sent, 6)
+	assert.Equal(t, "audio/mpeg", site.saved[2].MIMEType)
+	assert.Equal(t, domainchat.MessageVoice, site.sent[5].Type)
+	assert.Equal(t, "晚安", site.sent[5].Content)
+	assert.Len(t, site.sent[5].MediaIDs, 1)
 
 	site.member = false
 	require.NoError(t, rooms.send(t.Context(), out))
-	assert.Len(t, site.sent, 5, "离开会话后不再发言")
+	assert.Len(t, site.sent, 6, "离开会话后不再发言")
 }
 
 func TestRoomsTweets(t *testing.T) {
@@ -358,4 +376,17 @@ func TestRoomsTweets(t *testing.T) {
 	assert.Equal(t, first, site.comments[0].ParentID)
 	assert.Empty(t, site.comments[1].ParentID, "回复推文本身时是顶层评论")
 	assert.Equal(t, botUser.String(), site.comments[1].AuthorID)
+}
+
+func TestRoomsForwardVoice(t *testing.T) {
+	rooms, site, bot, flush := roomSetup(t)
+	message := appchat.MessageDTO{
+		ID: uuid.NewString(), Sender: appchat.UserDTO{ID: site.users[0].GetID().String(), DisplayName: "小爱"}, Type: "voice",
+		Media: []appchat.MediaDTO{{URL: "AAAA", MIMEType: "audio/webm;codecs=opus"}}, CreatedAt: time.Now().Format(time.RFC3339Nano),
+	}
+	rooms.MessageSaved(channel(t), message, nil, false)
+	flush()
+	require.Len(t, bot.chat, 1)
+	assert.Equal(t, "（发了语音）", bot.chat[0].Message.Text)
+	assert.Equal(t, "data:audio/webm;base64,AAAA", bot.chat[0].Message.Voice)
 }

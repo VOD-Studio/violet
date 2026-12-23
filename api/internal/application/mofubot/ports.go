@@ -112,10 +112,12 @@ type Room struct {
 }
 
 type Message struct {
-	ID        string    `json:"id"`
-	Sender    Sender    `json:"sender"`
-	Text      string    `json:"text"`
-	Images    []string  `json:"images,omitempty"`
+	ID     string   `json:"id"`
+	Sender Sender   `json:"sender"`
+	Text   string   `json:"text"`
+	Images []string `json:"images,omitempty"`
+	// Voice 一段语音，data URL。
+	Voice     string    `json:"voice,omitempty"`
 	ReplyTo   string    `json:"reply_to,omitempty"`
 	Mentioned bool      `json:"mentioned,omitempty"`
 	Deleted   bool      `json:"deleted,omitempty"`
@@ -142,6 +144,8 @@ type Outgoing struct {
 	Sticker string `json:"sticker"`
 	// Image data URL 形式的图片，由 MofuBot 生成。
 	Image string `json:"image"`
+	// Voice data URL 形式的语音，此时 Text 是说的内容。
+	Voice string `json:"voice"`
 	// Card 要用本站卡片分享的内容，种类见 Cards。
 	Card *Card `json:"card"`
 }

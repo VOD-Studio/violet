@@ -57,6 +57,19 @@ func TestFederationBody_MultiImageAndVideoMedia(t *testing.T) {
 	})
 }
 
+func TestFederatedVoiceMessage(t *testing.T) {
+	payload, err := json.Marshal(v1.MediaMessageContent{
+		Items:   []v1.MediaItem{{MediaID: "voice1@lxq.info", MimeType: "audio/mpeg", Size: 2 << 20}},
+		Caption: "晚安",
+	})
+	require.NoError(t, err)
+	body, msgType, err := federationBody(v1.EventMessageMedia, payload, "[语音] 晚安")
+	require.NoError(t, err)
+	require.Equal(t, "voice", msgType)
+	require.Equal(t, "晚安", body)
+	require.False(t, validFederatedAttachment(v1.MediaItem{MediaID: "voice1@lxq.info", MimeType: "audio/mpeg", Size: (10 << 20) + 1}))
+}
+
 func TestValidFederatedAttachment_AllowsVideoAndOmittedSize(t *testing.T) {
 	require.True(t, validFederatedAttachment(v1.MediaItem{
 		MediaID: "img1@lxq.info", MimeType: "Image/PNG", Size: 0,

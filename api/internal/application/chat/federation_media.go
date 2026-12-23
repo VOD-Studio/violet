@@ -205,6 +205,8 @@ const (
 	MaxFederationImageSize int64 = 10 << 20
 	// MaxFederationVideoSize 联邦视频单文件大小上限（50 MiB）。
 	MaxFederationVideoSize int64 = 50 << 20
+	// MaxFederationAudioSize 联邦语音单文件大小上限（10 MiB），本站语音消息沿用。
+	MaxFederationAudioSize int64 = 10 << 20
 )
 
 // NormalizeFederationMIME 规范化媒体 MIME 类型（去除参数并转为小写）。
@@ -239,15 +241,28 @@ func FederationVideoMIME(value string) bool {
 	}
 }
 
-// FederationAttachmentMIME 判断是否为联邦聊天消息允许的附件类型（图片或视频）。
+// FederationAudioMIME 判断是否为聊天语音允许的音频 MIME 类型。
+func FederationAudioMIME(value string) bool {
+	switch NormalizeFederationMIME(value) {
+	case "audio/mpeg", "audio/mp4", "audio/ogg", "audio/webm", "audio/wav":
+		return true
+	default:
+		return false
+	}
+}
+
+// FederationAttachmentMIME 判断是否为联邦聊天消息允许的附件类型（图片、视频或语音）。
 func FederationAttachmentMIME(value string) bool {
-	return FederationImageMIME(value) || FederationVideoMIME(value)
+	return FederationImageMIME(value) || FederationVideoMIME(value) || FederationAudioMIME(value)
 }
 
 // FederationMediaMaxBytes 返回对应 MIME 类型的联邦传输字节上限；不支持的类型返回 0。
 func FederationMediaMaxBytes(value string) int64 {
 	if FederationVideoMIME(value) {
 		return MaxFederationVideoSize
+	}
+	if FederationAudioMIME(value) {
+		return MaxFederationAudioSize
 	}
 	if FederationImageMIME(value) {
 		return MaxFederationImageSize

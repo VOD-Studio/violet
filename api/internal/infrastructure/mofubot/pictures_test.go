@@ -56,6 +56,21 @@ func TestPicturesCompress(t *testing.T) {
 	assert.Equal(t, "image/webp原样", got+string(out))
 }
 
+func TestCompressVoice(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("没有安装 ffmpeg")
+	}
+	wav, err := exec.CommandContext(t.Context(), "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=duration=2:sample_rate=24000", "-f", "wav", "pipe:1").Output()
+	require.NoError(t, err)
+	mime, out, err := Pictures{}.CompressVoice(t.Context(), "audio/wav", wav)
+	require.NoError(t, err)
+	assert.Equal(t, "audio/mpeg", mime)
+	assert.Less(t, len(out), len(wav)/3)
+	mime, out, err = Pictures{}.CompressVoice(t.Context(), "audio/wav", []byte("坏的"))
+	require.Error(t, err)
+	assert.Equal(t, "audio/wav坏的", mime+string(out))
+}
+
 func TestImagesDataURL(t *testing.T) {
 	picture := []byte("\x89PNG\r\n\x1a\n0000")
 	sidecar := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

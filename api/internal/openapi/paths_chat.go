@@ -79,8 +79,8 @@ func registerChatPaths(t *openapi3.T) {
 		"conversation_id":   reqStr("会话 ID"),
 		"sender":            &openapi3.SchemaRef{Ref: "#/components/schemas/ChatUserDTO"},
 		"bot_reply":         &openapi3.SchemaRef{Ref: "#/components/schemas/ChatBotReplyDTO"},
-		"type":              reqStr("text、image、video、system、tweet_share 或 music_share"),
-		"content":           optStr("文本内容或图片、视频、推文分享、歌曲分享的可选配文"),
+		"type":              reqStr("text、image、video、voice、system、tweet_share 或 music_share"),
+		"content":           optStr("文本内容；图片、视频、推文分享、歌曲分享的可选配文；语音内容的文字"),
 		"custom_emote":      &openapi3.SchemaRef{Ref: "#/components/schemas/CustomEmojiRefMap"},
 		"media":             &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeArray}, Items: &openapi3.SchemaRef{Ref: "#/components/schemas/ChatMediaDTO"}}},
 		"shared_tweet":      &openapi3.SchemaRef{Ref: "#/components/schemas/ChatSharedTweetDTO"},
@@ -122,9 +122,9 @@ func registerChatPaths(t *openapi3.T) {
 		"title": reqStr("新房间名称"),
 	}, "title")
 	registerSchema(t, "ChatSendMessageRequest", openapi3.Schemas{
-		"type":            reqStr("text、image、video、tweet_share 或 music_share"),
-		"content":         optStr("文本消息内容或可选配文"),
-		"media_ids":       strArray("图片或视频媒体 ID，按输入流顺序"),
+		"type":            reqStr("text、image、video、voice、tweet_share 或 music_share"),
+		"content":         optStr("文本消息内容或可选配文；type=voice 时是语音内容的文字，可以省略"),
+		"media_ids":       strArray("图片、视频或语音媒体 ID，按输入流顺序；视频和语音各只能带一个，语音上限 10 MB"),
 		"shared_tweet_id": optStr("分享的推文 ID"),
 		"music_track_id":  optStr("type=music_share 时必填；服务端解析歌曲资料并保存快照，歌曲不存在或音乐服务未配置时返回 400，不保存消息"),
 		"reply_to_id":     optStr("被引用消息 ID"),

@@ -135,7 +135,7 @@ func (r *Rooms) publishPost(ctx context.Context, bot *domainchat.Bot, in apppost
 func (r *Rooms) saveAll(ctx context.Context, bot *domainchat.Bot, images []string, save func(context.Context, appmedia.SaveBotMediaInput) (appmedia.BotMediaDTO, error)) ([]string, error) {
 	urls := make([]string, 0, len(images))
 	for _, image := range images {
-		file, err := r.picture(ctx, bot, image)
+		file, err := attachment(ctx, bot, image, r.Pictures.Compress)
 		if err != nil {
 			return nil, err
 		}

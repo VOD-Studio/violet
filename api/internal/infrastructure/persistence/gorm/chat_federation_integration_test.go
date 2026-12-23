@@ -641,6 +641,25 @@ func TestChatFederationBotImageOutbound(t *testing.T) {
 	local, err := federation.LocalMedia(ctx, file.ID().String())
 	require.NoError(t, err)
 	require.Equal(t, "image/webp", local.MIMEType)
+
+	// 语音连同文字一起同步，不认识语音的站点显示备用文字。
+	sound, err := upload.NewFile(shared.NewID(), bot, upload.PurposeChat, "voice.mp3", "/srv/uploads/chat/a.mp3", "/uploads/chat/a.mp3", 2048, "audio/mpeg", "hash-voice")
+	require.NoError(t, err)
+	require.NoError(t, NewFileRepository(db).Save(ctx, sound))
+	voice, err := chat.NewVoiceMessage(room.ID(), bot, sound.ID(), "晚安", "bot-voice", time.Now(), nil)
+	require.NoError(t, err)
+	_, err = rooms.SaveMessage(ctx, voice, []shared.ID{owner}, nil)
+	require.NoError(t, err)
+	outbox, err = federation.Outbox(ctx, outbox.NextCursor, 50, 0)
+	require.NoError(t, err)
+	require.Len(t, outbox.Events, 1)
+	require.Equal(t, v1.EventMessageMedia, outbox.Events[0].EventType)
+	require.Equal(t, "[语音] 晚安", outbox.Events[0].FallbackText)
+	var media v1.MediaMessageContent
+	require.NoError(t, json.Unmarshal(outbox.Events[0].Payload, &media))
+	require.Equal(t, "晚安", media.Caption)
+	require.Len(t, media.Items, 1)
+	require.Equal(t, "audio/mpeg", media.Items[0].MimeType)
 }
 
 // 机器人的头像从媒体库选取，不在头像目录里也要能被对端读到，停用后不再提供。

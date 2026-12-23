@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	// maxImage 转交图片的大小上限，过大的图片只会以“发了图片”出现。
+	// maxImage 转交图片和语音的大小上限，过大时只会以“发了图片”之类的文字出现。
 	maxImage         = 4 << 20
 	federatedTimeout = 15 * time.Second
 	federatedMedia   = "/federated-media/"
@@ -39,6 +39,16 @@ func (i *Images) DataURL(ctx context.Context, address string) string {
 	data := i.read(ctx, address)
 	mime := http.DetectContentType(data)
 	if !strings.HasPrefix(mime, "image/") {
+		return ""
+	}
+	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data)
+}
+
+// VoiceURL 见 app.ImageReader。调用方须已确认消息所在的会话允许 MofuBot 阅读。
+func (i *Images) VoiceURL(ctx context.Context, address, mime string) string {
+	address, _, _ = strings.Cut(address, "?")
+	data := i.read(ctx, address)
+	if len(data) == 0 {
 		return ""
 	}
 	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data)

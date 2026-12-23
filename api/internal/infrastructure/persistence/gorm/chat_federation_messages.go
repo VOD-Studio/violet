@@ -60,7 +60,7 @@ func federationBody(event string, content json.RawMessage, fallback string) (str
 	case v1.EventMessageMedia:
 		if json.Unmarshal(content, &media) == nil && hasValidFederatedMedia(media.Items) {
 			mediaType := federatedMediaType(media.Items)
-			// 有效媒体消息按 image/video 落库；无 caption 或仅有占位说明（如「[图片]」「[视频]」）时保留空正文，
+			// 有效媒体消息按 image/video/voice 落库；无 caption 或仅有占位说明（如「[图片]」「[视频]」）时保留空正文，
 			// 避免把占位文本转义成残缺字符并破坏前端多图画廊/视频卡片布局。
 			caption := stripFederationMediaPlaceholderCaption(media.Caption)
 			if caption == "" {
@@ -109,6 +109,7 @@ func stripFederationMediaPlaceholderCaption(caption string) string {
 	cleaned := strings.TrimSpace(strings.NewReplacer(
 		"[图片]", "",
 		"[视频]", "",
+		"[语音]", "",
 		"[Image]", "",
 		"[image]", "",
 		"[Video]", "",

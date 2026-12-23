@@ -1455,7 +1455,10 @@ func SniffImageExt(data []byte) (string, bool) {
 	}
 }
 
-const maxWholeImagePixels = 20_000_000
+const (
+	maxWholeImagePixels = 20_000_000
+	maxBotVoiceSize     = 10 << 20
+)
 
 var imageMIMEByExt = map[string]string{
 	"png":  "image/png",
@@ -1489,6 +1492,21 @@ func (s *UploadService) SaveBotMedia(ctx context.Context, in SaveBotMediaInput) 
 		return BotMediaDTO{}, err
 	}
 	return s.saveImageDTO(ctx, in.OwnerID, domainupload.PurposeChat, in.OriginalName, ext, in.Data)
+}
+
+var voiceExtByMIME = map[string]string{"audio/mpeg": "mp3", "audio/wav": "wav"}
+
+// SaveBotVoice 保存自动账号要发的语音，只支持 mp3 和 wav。
+func (s *UploadService) SaveBotVoice(ctx context.Context, in SaveBotMediaInput) (BotMediaDTO, error) {
+	ext, ok := voiceExtByMIME[in.MIMEType]
+	if !ok || len(in.Data) == 0 || len(in.Data) > maxBotVoiceSize {
+		return BotMediaDTO{}, shared.BadRequest("语音须为不超过 10MB 的 mp3 或 wav")
+	}
+	f, err := s.saveWholeFile(ctx, in.OwnerID, domainupload.PurposeChat, "voice."+ext, in.MIMEType, ext, in.Data, nil)
+	if err != nil {
+		return BotMediaDTO{}, err
+	}
+	return BotMediaDTO{ID: f.ID().String(), URL: f.URL(), MIMEType: f.MimeType(), Size: f.Size()}, nil
 }
 
 // SaveBotTweetImage 校验并保存 bot 上传的推文配图（purpose=tweet）。
@@ -1616,6 +1634,18 @@ func (s *UploadService) saveWholeImage(ctx context.Context, ownerID shared.ID, p
 		}
 	}
 
+	return s.saveWholeFile(ctx, ownerID, purpose, originalName, mimeType, ext, data, func(f *domainupload.File, path string) {
+		f.SetDimensions(config.Width, config.Height)
+		if processor != nil {
+			if thumbnail := processor.Thumbnail(path, f.ID().String(), purpose, mimeType); thumbnail != "" {
+				f.SetThumbnail(thumbnail)
+			}
+		}
+	})
+}
+
+// saveWholeFile 落盘并保存文件记录，describe 在保存记录前补充尺寸等信息。
+func (s *UploadService) saveWholeFile(ctx context.Context, ownerID shared.ID, purpose, originalName, mimeType, ext string, data []byte, describe func(f *domainupload.File, path string)) (*domainupload.File, error) {
 	fileID := shared.NewID()
 	finalPath, fileURL, err := s.storage.BuildPath(purpose, time.Now(), fileID.String(), "."+ext)
 	if err != nil {
@@ -1625,7 +1655,7 @@ func (s *UploadService) saveWholeImage(ctx context.Context, ownerID shared.ID, p
 		return nil, shared.Internal("创建目录失败", err)
 	}
 	if err := os.WriteFile(finalPath, data, 0o644); err != nil {
-		return nil, shared.Internal("写入图片失败", err)
+		return nil, shared.Internal("写入文件失败", err)
 	}
 	persisted := false
 	defer func() {
@@ -1639,11 +1669,8 @@ func (s *UploadService) saveWholeImage(ctx context.Context, ownerID shared.ID, p
 	if err != nil {
 		return nil, shared.Internal("创建文件记录失败", err)
 	}
-	f.SetDimensions(config.Width, config.Height)
-	if processor != nil {
-		if thumbnail := processor.Thumbnail(finalPath, fileID.String(), purpose, mimeType); thumbnail != "" {
-			f.SetThumbnail(thumbnail)
-		}
+	if describe != nil {
+		describe(f, finalPath)
 	}
 	if err := s.fileRepo.Save(ctx, f); err != nil {
 		return nil, shared.Internal("保存文件记录失败", err)
