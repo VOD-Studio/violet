@@ -124,6 +124,12 @@ nginx 仅将 `/.well-known/kizuna` 与 `/_kizuna/` 转发到边车。发布检�
 
 MofuBot 随站点部署，不需要准备密钥或变量。`mofubot/` 的改动合入 `release/2.0` 后，`MofuBot` 工作流构建镜像，并按源码内容打标签；部署 API 时自动选用与发布源码一致的镜像，按摘要拉取。镜像还没有发布时最多等 5 分钟，仍找不到就给出警告，沿用正在运行的版本，不影响站点发布。
 
+只改了 `mofubot/` 时不会产生新的站点版本。等 `MofuBot` 工作流完成后，手动重新部署当前版本，会选用 `release/2.0` 上最新的 MofuBot：
+
+```bash
+gh workflow run deploy.yml --ref release/2.0 -f version=<当前版本> -f component=api
+```
+
 首次部署在服务器 `.releases/mofubot/` 生成三个密钥，同时配置给 API 和 MofuBot，后续部署继续使用：
 
 | 文件 | 用途 |
@@ -146,11 +152,7 @@ GitHub 仓库变量 `MOFUBOT_IMAGE` 可以覆盖自动选择：
 | `ghcr.io/vod-studio/mofubot@sha256:…` | 固定使用这个镜像，摘要见 `MofuBot` 工作流的运行摘要 |
 | `off` | 停用 MofuBot，保留数据 |
 
-改完变量后重新部署当前版本即可生效：
-
-```bash
-gh workflow run deploy.yml --ref release/2.0 -f version=<当前版本> -f component=api
-```
+改完变量后同样重新部署当前版本。
 
 数据保存在 `violet_mofubot_data` 卷，与上述文件一起备份。nginx 把 `/mofubot/` 转发给它，站点接口 `/mofubot/v1/site` 不对公网开放；容器不接入数据库所在的网络。
 
