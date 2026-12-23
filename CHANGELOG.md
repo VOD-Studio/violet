@@ -7,6 +7,18 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.22](https://github.com/VOD-Studio/violet/compare/v2.34.21...v2.34.22) (2026-12-23)
+
+
+### 新增
+
+* **mofubot:** 同一个人设接入 Telegram、QQ 和微信 ([1d88b98](https://github.com/VOD-Studio/violet/commit/1d88b985413fcfd5bd99f5074c3e055919ddd99d))
+
+
+### 修复
+
+* **comments:** 工具条刚出现时按快捷键也能写批注 ([e255fac](https://github.com/VOD-Studio/violet/commit/e255fac95c43dbeae052a63c0669f7a66cbc267d))
+
 ## [2.34.21](https://github.com/VOD-Studio/violet/compare/v2.34.20...v2.34.21) (2026-12-23)
 
 
