@@ -1,6 +1,7 @@
 package config
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -161,5 +162,12 @@ func TestRunnerDefaultSourcesDistinguishExplicitEqualValues(t *testing.T) {
 	}
 	if sources["enabled"] != "application" {
 		t.Fatalf("后台启停默认不来自旧无效部署开关: %v", sources)
+	}
+}
+
+func TestMaskValueHidesMofuBotSiteKey(t *testing.T) {
+	const key = "site-key-0123456789"
+	if masked := maskValue("mofubot_site_key", key); strings.Contains(masked, key) {
+		t.Fatalf("站点密钥不能出现在启动日志中: %s", masked)
 	}
 }

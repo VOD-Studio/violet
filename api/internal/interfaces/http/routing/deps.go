@@ -35,6 +35,7 @@ import (
 	linkpreviewhttp "violet-api/internal/interfaces/http/handler/linkpreview"
 	mediahttp "violet-api/internal/interfaces/http/handler/media"
 	moderationhttp "violet-api/internal/interfaces/http/handler/moderation"
+	mofubothttp "violet-api/internal/interfaces/http/handler/mofubot"
 	musichttp "violet-api/internal/interfaces/http/handler/music"
 	notehttp "violet-api/internal/interfaces/http/handler/note"
 	notificationhttp "violet-api/internal/interfaces/http/handler/notification"
@@ -110,6 +111,8 @@ type Deps struct {
 	Presence               *presencehttp.Handler
 	PresenceIngest         *presencehttp.IngestHandler
 	Moderation             *moderationhttp.Handler
+	MofuBot                *mofubothttp.Handler
+	MofuBotAdmin           *mofubothttp.AdminHandler
 	DrawPreset             *drawpresethttp.Handler
 	RoadmapRelations       *roadmaphttp.RelationHandler
 	Comment                *commenthttp.Handler

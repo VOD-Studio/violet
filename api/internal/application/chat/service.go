@@ -51,6 +51,7 @@ type Service struct {
 	customEmojis        CustomEmojiResolver
 	bots                BotNotifier
 	botRepo             domainchat.BotRepository
+	observer            MessageObserver
 	channels            domainchat.ChannelRepository
 	presence            PresenceReader
 	settings            domainchat.UserSettingsRepository
@@ -1268,12 +1269,18 @@ func sameBotReplySnapshot(message *domainchat.Message, in UpdateBotReplyInput) b
 // viewer 取发送者：bot 只关心正文与作者，自定义表情的 viewer 关系对它无意义，
 // 因此复用 messageDTO 而不另造一份只读模型。
 func (s *Service) dispatchBotMessage(ctx context.Context, conversation *domainchat.Conversation, message *domainchat.Message, mentioned []domainshared.ID) {
-	if s.bots == nil {
+	if s.bots == nil && s.observer == nil {
 		return
 	}
 	dto, err := s.messageDTO(ctx, message, message.SenderID())
 	if err != nil {
 		log.Warn().Err(err).Str("message_id", message.ID().String()).Msg("Bot 事件消息快照组装失败")
+		return
+	}
+	if s.observer != nil {
+		s.observer.MessageSaved(conversation, dto, mentioned, false)
+	}
+	if s.bots == nil {
 		return
 	}
 	event := NewBotEvent(domainchat.EventMessageCreated, map[string]any{
@@ -1504,6 +1511,9 @@ func (s *Service) DeleteMessage(ctx context.Context, adminID, conversationID, me
 		return err
 	}
 	s.notifyEvents(ctx, events)
+	if s.observer != nil {
+		s.observer.MessageRemoved(conversationID, messageID)
+	}
 	return nil
 }
 
@@ -1616,7 +1626,11 @@ func (s *Service) EditMessage(ctx context.Context, in EditMessageInput) (Message
 	} else {
 		s.notifyEvents(ctx, events)
 	}
-	return s.messageDTOWithReadState(ctx, message, in.UserID)
+	dto, err := s.messageDTOWithReadState(ctx, message, in.UserID)
+	if err == nil && s.observer != nil {
+		s.observer.MessageSaved(conversation, dto, nil, true)
+	}
+	return dto, err
 }
 
 // diffMediaIDs 返回在 next 中出现但不在 previous 中的媒体 ID。

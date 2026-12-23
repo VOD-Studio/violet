@@ -15,7 +15,8 @@
         ".github",
         "scripts",
         "docs",
-        "web/e2e"
+        "web/e2e",
+        "mofubot"
       ],
       "changelog-sections": [
         { "type": "feat", "section": "新增" },

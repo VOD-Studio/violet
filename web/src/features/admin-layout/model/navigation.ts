@@ -218,6 +218,7 @@ const catalog: readonly CatalogSection[] = [
 				// 站长此刻与 MCP 接入是设置里的分类，各自沿用原权限；只有这些权限的账号也能从「设置」进去。
 				page("/admin/presence", "设置 · 站长此刻", "presence:view"),
 				page("/admin/mcp", "设置 · MCP 接入", "mcp:manage-tokens"),
+				page("/admin/mofubot", "设置 · 智能助手", "settings:view"),
 			),
 			// 系统只占一个入口：运行状态、数据库、维护、操作日志都是系统页里的页签。
 			link(

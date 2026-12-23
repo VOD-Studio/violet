@@ -1,0 +1,13 @@
+{
+	"id": "toolbox",
+	"name": "小工具箱",
+	"version": "1.0.0",
+	"description": "掷骰子、抽签和备忘，演示插件可以提供的能力。",
+	"author": "MofuBot",
+	"protocol": 1,
+	"command": ["./plugin"],
+	"config": [
+		{ "key": "sides", "label": "骰子默认面数", "type": "number", "default": 6 },
+		{ "key": "fortunes", "label": "签文", "type": "text", "help": "用逗号分隔。", "default": "大吉，中吉，小吉，末吉，平" }
+	]
+}

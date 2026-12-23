@@ -1,0 +1,137 @@
+// Package app 装配全部服务，主程序与测试共用。
+package app
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"path/filepath"
+	"time"
+
+	"github.com/VOD-Studio/mofubot/internal/assistant"
+	"github.com/VOD-Studio/mofubot/internal/broker"
+	"github.com/VOD-Studio/mofubot/internal/chat"
+	"github.com/VOD-Studio/mofubot/internal/config"
+	"github.com/VOD-Studio/mofubot/internal/connect"
+	"github.com/VOD-Studio/mofubot/internal/httpapi"
+	"github.com/VOD-Studio/mofubot/internal/knowledge"
+	"github.com/VOD-Studio/mofubot/internal/memory"
+	"github.com/VOD-Studio/mofubot/internal/models"
+	"github.com/VOD-Studio/mofubot/internal/persona"
+	"github.com/VOD-Studio/mofubot/internal/plugin"
+	"github.com/VOD-Studio/mofubot/internal/reminder"
+	"github.com/VOD-Studio/mofubot/internal/secret"
+	"github.com/VOD-Studio/mofubot/internal/settings"
+	"github.com/VOD-Studio/mofubot/internal/site"
+	"github.com/VOD-Studio/mofubot/internal/sticker"
+	"github.com/VOD-Studio/mofubot/internal/store"
+	"github.com/VOD-Studio/mofubot/web"
+)
+
+// App 是装配完成的服务。
+type App struct {
+	Reminders   *reminder.Service
+	Handler     http.Handler
+	Sites       *site.Service
+	Broker      *broker.Broker
+	Assistant   *assistant.Assistant
+	Plugins     *plugin.Manager
+	Memory      *memory.Service
+	Chat        *chat.Service
+	Connections *connect.Service
+
+	stickers *sticker.Service
+	db       *store.DB
+}
+
+// New 打开数据库、准备预设站点并装配服务。
+func New(ctx context.Context, cfg *config.Config) (*App, error) {
+	box, err := secret.NewBox(cfg.SecretKey)
+	if err != nil {
+		return nil, err
+	}
+	db, err := store.Open(ctx, filepath.Join(cfg.DataDir, "mofubot.db"))
+	if err != nil {
+		return nil, err
+	}
+	modelService := models.NewService(db, box)
+	index := knowledge.New(db, modelService)
+	sites := site.NewService(db, index)
+	for name, key := range cfg.Sites {
+		if _, err := sites.EnsureKey(ctx, name, key); err != nil {
+			return nil, errors.Join(fmt.Errorf("准备站点 %s: %w", name, err), db.Close())
+		}
+	}
+	calls := broker.New(db, func() string {
+		b := make([]byte, 12)
+		_, _ = rand.Read(b)
+		return hex.EncodeToString(b)
+	})
+	plugins, err := plugin.NewManager(db, box, cfg.DataDir, modelService, index)
+	if err == nil {
+		plugins.Version = cfg.Version
+		err = plugins.Open(ctx)
+	}
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("读取插件: %w", err), db.Close())
+	}
+	connections := connect.New(db, box)
+	connections.Version = cfg.Version
+	if err := connections.Open(ctx); err != nil {
+		return nil, errors.Join(fmt.Errorf("读取外部连接: %w", err), db.Close())
+	}
+	siteSettings := settings.NewService(db)
+	memories, stickers := memory.New(db, modelService, siteSettings), sticker.New(db, modelService)
+	stickers.DefaultKit = cfg.StickerKit
+	reminders := &reminder.Service{DB: db, Settings: siteSettings}
+	bot := &assistant.Assistant{
+		DB: db, Sites: sites, Broker: calls, Models: modelService, Knowledge: index,
+		Personas: persona.NewService(db), Settings: siteSettings,
+		Extensions: []assistant.Extension{memories, stickers, reminders, connections, plugins},
+	}
+	reminders.Assistant = bot
+	rooms := &chat.Service{DB: db, Assistant: bot, Broker: calls, Stickers: stickers}
+	return &App{
+		Sites: sites, Broker: calls, Assistant: bot, Plugins: plugins, Memory: memories, Chat: rooms, Connections: connections, Reminders: reminders, stickers: stickers, db: db,
+		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Plugins: plugins, Memory: memories, Stickers: stickers, Chat: rooms, Connections: connections, Reminders: reminders, Logs: cfg.Logs, DataDir: cfg.DataDir, Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
+	}, nil
+}
+
+// Run 执行后台任务直到 ctx 取消。
+func (a *App) Run(ctx context.Context) {
+	go a.stickers.Run(ctx)
+	go a.Assistant.Knowledge.Run(ctx)
+	go a.every(ctx, 10*time.Minute, "整理记忆", a.Memory.Sweep)
+	go a.every(ctx, 20*time.Second, "送达提醒", a.Reminders.Deliver)
+	go a.every(ctx, 6*time.Hour, "清理聊天记录", a.Chat.Cleanup)
+	a.every(ctx, 6*time.Hour, "清理过期对话", a.Assistant.Cleanup)
+}
+
+// every 立即执行一次任务，之后按间隔重复，直到 ctx 取消。
+func (a *App) every(ctx context.Context, interval time.Duration, name string, task func(context.Context) error) {
+	tick := time.NewTicker(interval)
+	defer tick.Stop()
+	for {
+		if err := task(ctx); err != nil && ctx.Err() == nil {
+			slog.Error(name+"失败", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+// Close 等待进行中的对话结束并关闭数据库。
+func (a *App) Close(ctx context.Context) error {
+	a.Chat.Wait(ctx)
+	a.Assistant.Wait(ctx)
+	a.Plugins.Close()
+	a.Connections.Close()
+	return a.db.Close()
+}

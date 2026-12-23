@@ -13,6 +13,7 @@ import (
 	chathttp "violet-api/internal/interfaces/http/handler/chat"
 	drawpresethttp "violet-api/internal/interfaces/http/handler/drawpreset"
 	moderationhttp "violet-api/internal/interfaces/http/handler/moderation"
+	mofubothttp "violet-api/internal/interfaces/http/handler/mofubot"
 	musichttp "violet-api/internal/interfaces/http/handler/music"
 	ompusagehttp "violet-api/internal/interfaces/http/handler/omp_usage"
 	presencehttp "violet-api/internal/interfaces/http/handler/presence"
@@ -67,6 +68,8 @@ func fullRouterDeps() *Deps {
 		PresenceIngest:         &presencehttp.IngestHandler{},
 		Moderation:             &moderationhttp.Handler{},
 		DrawPreset:             &drawpresethttp.Handler{},
+		MofuBot:                &mofubothttp.Handler{},
+		MofuBotAdmin:           &mofubothttp.AdminHandler{},
 	}
 }
 

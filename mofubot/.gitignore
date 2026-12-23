@@ -1,0 +1,10 @@
+/bin/
+/data/
+node_modules/
+dist/
+!/web/dist/
+/web/dist/*
+!/web/dist/.gitkeep
+*.db
+*.db-shm
+*.db-wal

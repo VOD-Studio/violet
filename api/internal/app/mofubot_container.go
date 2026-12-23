@@ -1,0 +1,112 @@
+package app
+
+import (
+	"context"
+	"strings"
+
+	"github.com/redis/go-redis/v9"
+	"gorm.io/gorm"
+
+	"violet-api/config"
+	appchat "violet-api/internal/application/chat"
+	appmofubot "violet-api/internal/application/mofubot"
+	appshared "violet-api/internal/application/shared"
+	domainchat "violet-api/internal/domain/chat"
+	domainsettings "violet-api/internal/domain/settings"
+	domainshared "violet-api/internal/domain/shared"
+	domainuser "violet-api/internal/domain/user"
+	inframofubot "violet-api/internal/infrastructure/mofubot"
+	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
+	mofubothttp "violet-api/internal/interfaces/http/handler/mofubot"
+	"violet-api/internal/middleware"
+	"violet-api/internal/openapi"
+)
+
+type MofuBotContainer struct {
+	Handler      *mofubothttp.Handler
+	AdminHandler *mofubothttp.AdminHandler
+	// Service 与 Dispatcher 在没有启用时为 nil。
+	Service    *appmofubot.Service
+	Dispatcher *inframofubot.Dispatcher
+}
+
+func NewMofuBotContainer(cfg *config.Config, rdb *redis.Client, users domainuser.UserRepository, settings domainsettings.SettingsStore, checker middleware.PermissionChecker) (*MofuBotContainer, error) {
+	reader := mofuBotUsers{users}
+	if !cfg.MofuBot.Enabled() {
+		return &MofuBotContainer{Handler: mofubothttp.NewHandler(nil, reader, checker), AdminHandler: mofubothttp.NewAdminHandler(nil)}, nil
+	}
+	spec, err := openapi.JSON()
+	if err != nil {
+		return nil, err
+	}
+	catalog, err := inframofubot.Catalog(spec)
+	if err != nil {
+		return nil, err
+	}
+	dispatcher := inframofubot.NewDispatcher(cfg.Cookie)
+	service := appmofubot.NewService(appmofubot.Config{
+		Secret: []byte(cfg.ResourceSigningKey), Origins: cfg.CORSAllowedOrigins, PublicURL: cfg.MofuBot.PublicURL,
+	}, inframofubot.NewClient(cfg.MofuBot.URL, cfg.MofuBot.SiteKey), inframofubot.NewStore(rdb), dispatcher, catalog)
+	var adminClient appmofubot.AdminClient
+	if cfg.MofuBot.AdminToken != "" {
+		adminClient = inframofubot.NewAdminClient(cfg.MofuBot.URL, cfg.MofuBot.AdminToken)
+	}
+	admin := appmofubot.NewAdmin(adminClient, mofuBotSiteModel{settings}, cfg.MofuBot.PublicURL)
+	return &MofuBotContainer{
+		Handler: mofubothttp.NewHandler(service, reader, checker), AdminHandler: mofubothttp.NewAdminHandler(admin),
+		Service: service, Dispatcher: dispatcher,
+	}, nil
+}
+
+// joinRooms 让 MofuBot 以自动账号参与聊天室与推文评论。
+func (c *MofuBotContainer) joinRooms(db *gorm.DB, cfg *config.Config, chat *ChatContainer, tweet *TweetContainer, media *MediaContainer, bus appshared.EventBus) {
+	rooms := appmofubot.NewRooms(inframofubot.NewClient(cfg.MofuBot.URL, cfg.MofuBot.SiteKey), cfg.MofuBot.Username, appmofubot.RoomPorts{
+		Accounts: mofuBotAccounts{chat.BotRepository, chat.BotService},
+		Users:    gormrepo.NewUserRepository(db),
+		Members:  gormrepo.NewChatRepository(db),
+		Chat:     chat.ChatService,
+		Tweets:   tweet.TweetService,
+		Media:    media.UploadService,
+		Images:   inframofubot.NewImages(cfg.UploadDir, cfg.UploadPathPrefix),
+	})
+	c.Service.WithRooms(rooms)
+	chat.ChatService.WithMessageObserver(rooms)
+	bus.Subscribe("", rooms.HandleEvent)
+}
+
+type mofuBotAccounts struct {
+	domainchat.BotRepository
+	*appchat.BotService
+}
+
+// mofuBotSiteModel 每次读取最新的站点 LLM 设置。
+type mofuBotSiteModel struct{ settings domainsettings.SettingsStore }
+
+func (m mofuBotSiteModel) Model(ctx context.Context) (appmofubot.Model, error) {
+	all, err := m.settings.GetAll(ctx)
+	if err != nil {
+		return appmofubot.Model{}, err
+	}
+	// 站点目前只支持 OpenAI 协议，其他取值不能直接沿用。
+	if protocol := strings.ToLower(strings.TrimSpace(all["llm_protocol"])); protocol != "" && protocol != "openai" {
+		return appmofubot.Model{}, nil
+	}
+	return appmofubot.Model{
+		BaseURL: strings.TrimRight(strings.TrimSpace(all["llm_api_url"]), "/"),
+		APIKey:  strings.TrimSpace(all["llm_api_key"]), Name: strings.TrimSpace(all["llm_model"]),
+	}, nil
+}
+
+type mofuBotUsers struct{ repo domainuser.UserRepository }
+
+func (u mofuBotUsers) User(ctx context.Context, id string) (*appmofubot.User, error) {
+	userID, err := domainshared.ParseID(id)
+	if err != nil {
+		return nil, domainshared.Unauthorized("未登录")
+	}
+	user, err := u.repo.FindByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return &appmofubot.User{ID: id, Name: user.Username().String(), Avatar: user.AvatarURL()}, nil
+}

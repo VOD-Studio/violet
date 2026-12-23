@@ -1,0 +1,195 @@
+package connect
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/VOD-Studio/mofubot/internal/assistant"
+	"github.com/VOD-Studio/mofubot/internal/secret"
+	"github.com/VOD-Studio/mofubot/internal/store"
+	"github.com/VOD-Studio/mofubot/protocol"
+)
+
+func open(t *testing.T) (*Service, *store.DB, *secret.Box) {
+	t.Helper()
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	box, err := secret.NewBox(make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(db, box)
+	t.Cleanup(func() { s.Close(); _ = db.Close() })
+	return s, db, box
+}
+
+func find(t *testing.T, tools []assistant.Tool, name string) *assistant.Tool {
+	t.Helper()
+	for i := range tools {
+		if tools[i].Name == name {
+			return &tools[i]
+		}
+	}
+	return nil
+}
+
+func TestPublicAddresses(t *testing.T) {
+	for address, want := range map[string]bool{
+		"1.1.1.1:443": true, "[2606:4700:4700::1111]:443": true, "1.1.1.1:22": false,
+		"127.0.0.1:80": false, "10.0.0.1:80": false, "172.17.0.1:80": false, "192.168.1.1:443": false, "169.254.169.254:80": false, "100.100.100.200:80": false,
+		"0.0.0.0:80": false, "[::1]:80": false, "[fd00::1]:80": false, "[fe80::1]:80": false, "[::ffff:127.0.0.1]:80": false, "[64:ff9b::7f00:1]:80": false, "255.255.255.255:80": false,
+	} {
+		if got := public(netip.MustParseAddrPort(address)); got != want {
+			t.Errorf("%s：得到 %v", address, got)
+		}
+	}
+}
+
+func TestReadPages(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/a", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte(`<title>养护</title><nav>菜单</nav><script>x()</script><h1>虎尾兰</h1><p>耐阴，<a href="/b#x">少浇水</a>。</p>`))
+	})
+	mux.HandleFunc("/b", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("每月一次")) })
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	f := newFetcher()
+	read := func(text, address string) (string, error) {
+		tool := find(t, f.tools(Web{Read: true}, text), "mofu_web_read")
+		return tool.Run(t.Context(), json.RawMessage(`{"url":"`+address+`"}`))
+	}
+	if _, err := read("看看 "+server.URL+"/a", server.URL+"/a"); err == nil || !strings.Contains(err.Error(), "不是公开网站") {
+		t.Fatalf("应拒绝本机地址：%v", err)
+	}
+	f.allow = func(netip.AddrPort) bool { return true }
+	if _, err := read("你好", server.URL+"/a?secret=1"); err == nil {
+		t.Fatal("应拒绝模型自己拼的地址")
+	}
+	tool := find(t, f.tools(Web{Read: true}, "看看"+server.URL+"/a，谢谢"), "mofu_web_read")
+	out, err := tool.Run(t.Context(), json.RawMessage(`{"url":"`+server.URL+`/a"}`))
+	if err != nil || !strings.Contains(out, "## 虎尾兰") || !strings.Contains(out, "耐阴，[少浇水]("+server.URL+"/b)。") || strings.Contains(out, "菜单") || strings.Contains(out, "x()") {
+		t.Fatalf("正文不符：%s %v", out, err)
+	}
+	if out, err = tool.Run(t.Context(), json.RawMessage(`{"url":"`+server.URL+`/b"}`)); err != nil || !strings.Contains(out, "每月一次") {
+		t.Fatalf("应可以打开网页中的链接：%s %v", out, err)
+	}
+}
+
+func TestSearch(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/search" || r.URL.Query().Get("q") != "今天 天气" {
+			t.Errorf("请求不符：%s", r.URL)
+		}
+		_, _ = w.Write([]byte(`{"results":[{"title":"晴","url":"https://weather.example/","content":"25 度"}]}`))
+	}))
+	defer server.Close()
+	s, _, _ := open(t)
+	config := s.Settings()
+	config.Web.Search = "tavily"
+	if _, err := s.Save(t.Context(), config); err == nil {
+		t.Fatal("没有密钥时不应保存")
+	}
+	config.Web.Search, config.Web.BaseURL, config.Web.Access = "searxng", server.URL, assistant.AccessUsers
+	if _, err := s.Save(t.Context(), config); err != nil {
+		t.Fatal(err)
+	}
+	if tools := s.Tools(t.Context(), assistant.Scope{}); len(tools) != 0 {
+		t.Fatal("访客不应能使用")
+	}
+	tool := find(t, s.Tools(t.Context(), assistant.Scope{Identity: &protocol.Identity{}}), "mofu_web_search")
+	if out, err := tool.Run(t.Context(), json.RawMessage(`{"query":"今天 天气"}`)); err != nil || !strings.Contains(out, "25 度") || !tool.External {
+		t.Fatalf("检索结果不符：%s %v", out, err)
+	}
+}
+
+func TestMCPServer(t *testing.T) {
+	server := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
+	type input struct {
+		Text string `json:"text"`
+	}
+	echo := func(_ context.Context, _ *mcp.CallToolRequest, in input) (*mcp.CallToolResult, any, error) {
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "收到 " + in.Text}}, IsError: in.Text == "坏"}, nil, nil
+	}
+	mcp.AddTool(server, &mcp.Tool{Name: "look.up", Title: "查询", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, echo)
+	mcp.AddTool(server, &mcp.Tool{Name: "write"}, echo)
+	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil)
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer 密钥" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		handler.ServeHTTP(w, r)
+	}))
+	defer web.Close()
+
+	s, db, box := open(t)
+	config := s.Settings()
+	config.Servers = []Server{{ID: "demo", Name: "演示", Enabled: true, Audience: assistant.Audience{Access: assistant.AccessAll}, URL: web.URL, Headers: map[string]string{"Authorization": "Bearer 密钥"}}}
+	saved, err := s.Save(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.Servers[0].Headers["Authorization"] != keep {
+		t.Fatal("密钥不应返回给后台页面")
+	}
+	var raw string
+	if err := db.Setting(t.Context(), settingKey, &raw); err != nil || strings.Contains(raw, "密钥") || !strings.HasPrefix(raw, "enc1:") {
+		t.Fatalf("设置没有加密：%s %v", raw, err)
+	}
+	wait := func(s *Service) []assistant.Tool {
+		t.Helper()
+		for range 100 {
+			if tools := s.Tools(t.Context(), assistant.Scope{}); len(tools) == 2 {
+				return tools
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatalf("没有连接上：%+v", s.Status())
+		return nil
+	}
+	tools := wait(s)
+	look, write := find(t, tools, "demo__look_up"), find(t, tools, "demo__write")
+	if look == nil || !look.ReadOnly || look.Confirm || look.Title != "演示：查询" || write == nil || !write.Confirm {
+		t.Fatalf("工具转换不符：%+v", tools)
+	}
+	if out, err := look.Run(t.Context(), json.RawMessage(`{"text":"你好"}`)); err != nil || out != "收到 你好" {
+		t.Fatalf("调用结果不符：%s %v", out, err)
+	}
+	if _, err := look.Run(t.Context(), json.RawMessage(`{"text":"坏"}`)); err == nil {
+		t.Fatal("应返回对方的错误")
+	}
+
+	// 隐藏的密钥原样提交时保留，重新打开后仍能连接。
+	saved.Servers[0].Name = "改名"
+	if _, err := s.Save(t.Context(), saved); err != nil {
+		t.Fatal(err)
+	}
+	again := New(db, box)
+	defer again.Close()
+	if err := again.Open(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if look := find(t, wait(again), "demo__look_up"); look.Title != "改名：查询" {
+		t.Fatalf("设置没有保存：%+v", look)
+	}
+
+	saved.Servers[0].Enabled = false
+	if _, err := s.Save(t.Context(), saved); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Tools(t.Context(), assistant.Scope{})) != 0 {
+		t.Fatal("停用后仍能使用")
+	}
+}

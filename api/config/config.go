@@ -48,6 +48,8 @@ type Config struct {
 	// 改了它只影响解密：库里旧密文全部作废，对应 bot 需重置一次凭据。
 	BotTokenKey string
 	Kizuna      KizunaConfig
+	// MofuBot 站内智能助手的连接配置，留空时不启用。
+	MofuBot MofuBotConfig
 	// APITokenKey 加密 MCP 个人访问令牌（PAT）明文的独立密钥（AES-256-GCM）。
 	// 未配置时 PAT 仍可签发与鉴权，但仅创建时返回一次明文，无法事后查看；
 	// 更换后旧密文不可解密，但不影响 token_hash 鉴权。
@@ -330,6 +332,11 @@ func Load() *Config {
 		"http://localhost:3000",
 		"http://localhost:5173",
 	})
+	v.SetDefault("mofubot_url", "")
+	v.SetDefault("mofubot_site_key", "")
+	v.SetDefault("mofubot_admin_token", "")
+	v.SetDefault("mofubot_public_url", "/mofubot")
+	v.SetDefault("mofubot_username", "mofu")
 	v.SetDefault("superadmin.enabled", false)
 	v.SetDefault("superadmin.username", "admin")
 	v.SetDefault("superadmin.email", "admin@example.com")
@@ -409,6 +416,13 @@ func Load() *Config {
 		Kizuna: KizunaConfig{
 			Domain: v.GetString("kizuna_domain"), Listen: v.GetString("kizuna_adapter_listen"),
 			LocalURL: v.GetString("kizuna_local_url"), Secret: v.GetString("kizuna_adapter_secret"),
+		},
+		MofuBot: MofuBotConfig{
+			URL:        strings.TrimRight(strings.TrimSpace(v.GetString("mofubot_url")), "/"),
+			SiteKey:    strings.TrimSpace(v.GetString("mofubot_site_key")),
+			AdminToken: strings.TrimSpace(v.GetString("mofubot_admin_token")),
+			PublicURL:  strings.TrimRight(strings.TrimSpace(v.GetString("mofubot_public_url")), "/"),
+			Username:   strings.TrimSpace(v.GetString("mofubot_username")),
 		},
 		APITokenKey: strings.TrimSpace(v.GetString("api_token_key")),
 		Music: MusicConfig{
@@ -499,6 +513,9 @@ func codeRunnerDefaultSources(v *viper.Viper) map[string]string {
 // Validate 验证配置的有效性
 func (c *Config) Validate() error {
 	if err := c.Kizuna.validate(); err != nil {
+		return err
+	}
+	if err := c.MofuBot.validate(c.ResourceSigningKey); err != nil {
 		return err
 	}
 	if c.BotMediaMaxBytes < 0 {
@@ -679,7 +696,7 @@ func readDotenvKeys() map[string]bool {
 
 // sensitiveKeyParts 键名中出现这些片段时,打印值一律脱敏
 // 注意用复数 cookies:单数 cookie 会误伤 cookie.csrf_name 等非敏感键
-var sensitiveKeyParts = []string{"password", "secret", "signing_key", "credential_key", "cookies", "token", "api_key"}
+var sensitiveKeyParts = []string{"password", "secret", "signing_key", "credential_key", "cookies", "token", "api_key", "site_key"}
 
 // printConfigSources 打印全部配置项的最终值(脱敏)与来源。
 //

@@ -97,7 +97,7 @@ services:
       # 部署步骤见 docs/deploy/manual-deploy.md)
       HTTPS_PROXY: http://host.containers.internal:20172
       HTTP_PROXY: http://host.containers.internal:20172
-      NO_PROXY: localhost,127.0.0.1,::1,postgres,redis,kite,kizuna-local,resume-renderer,10.89.0.0/16
+      NO_PROXY: localhost,127.0.0.1,::1,postgres,redis,kite,kizuna-local,resume-renderer,mofubot,10.89.0.0/16
       RESUME_PDF_RENDERER_URL: ${RESUME_PDF_RENDERER_URL:-http://resume-renderer:3100}
       RESUME_PDF_RENDERER_TOKEN: ${RESUME_PDF_RENDERER_TOKEN:-}
     volumes:
@@ -130,7 +130,32 @@ services:
         aliases: [violet-kizuna-adapter]
       proxy:
       kite:
+      mofubot:
       renderer_internal:
+
+  # 智能助手：只与 API 和反向代理互通，不接触数据库所在的网络。
+  mofubot:
+    profiles: [mofubot]
+    image: ${MOFUBOT_IMAGE:-localhost/mofubot:latest}
+    container_name: violet-mofubot
+    restart: always
+    stop_grace_period: 15s
+    environment:
+      MOFUBOT_SITES: violet=${VIOLET_MOFUBOT_SITE_KEY:-}
+      MOFUBOT_ADMIN_TOKEN: ${VIOLET_MOFUBOT_ADMIN_TOKEN:-}
+      MOFUBOT_SECRET_KEY: ${VIOLET_MOFUBOT_SECRET_KEY:-}
+      MOFUBOT_TRUST_PROXY: "1"
+      # 大肥鱼原版表情，作者允许署名后非商业使用
+      MOFUBOT_STICKER_KIT: https://kiriyuki.com/meme/kit/nekowhale.json
+      # 模型服务可能在境外，与 API 使用同一个分流代理
+      HTTPS_PROXY: http://host.containers.internal:20172
+      HTTP_PROXY: http://host.containers.internal:20172
+      NO_PROXY: localhost,127.0.0.1,::1,10.89.0.0/16
+    volumes:
+      - mofubot_data:/data
+    networks:
+      mofubot:
+      proxy:
 
   kizuna:
     profiles: [kizuna]
@@ -231,6 +256,8 @@ volumes:
     name: violet_resume_pdf_cache
   kizuna_data:
     name: violet_kizuna_data
+  mofubot_data:
+    name: violet_mofubot_data
 
 networks:
   backend:
@@ -241,6 +268,8 @@ networks:
   kite:
     name: ${KITE_NETWORK_NAME:-violet_music}
     external: ${KITE_NETWORK_EXTERNAL:-false}
+  mofubot:
+    name: violet_mofubot
   renderer_internal:
     name: violet_resume_renderer
     internal: true

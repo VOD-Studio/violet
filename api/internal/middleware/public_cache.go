@@ -41,6 +41,8 @@ type PublicResponseCacheConfig struct {
 	CacheControl string
 	// Now 时钟函数；留空时使用 time.Now，便于单元测试控制时间。
 	Now func() time.Time
+	// OnInvalidate 缓存清空后调用，表示公开内容可能已经变化；不能阻塞。
+	OnInvalidate func()
 }
 
 type cachedPublicResponse struct {
@@ -76,6 +78,7 @@ type PublicResponseCache struct {
 	maxEntries    int
 	cacheControl  string
 	now           func() time.Time
+	onInvalidate  func()
 
 	epoch atomic.Uint64
 	sf    singleflight.Group
@@ -113,6 +116,7 @@ func NewPublicResponseCache(cfg PublicResponseCacheConfig) *PublicResponseCache 
 		maxEntries:    cfg.MaxEntries,
 		cacheControl:  cfg.CacheControl,
 		now:           cfg.Now,
+		onInvalidate:  cfg.OnInvalidate,
 		entries:       make(map[string]*list.Element),
 		order:         list.New(),
 	}
@@ -129,6 +133,9 @@ func (c *PublicResponseCache) InvalidateAll() {
 	c.order.Init()
 	c.totalBytes = 0
 	c.mu.Unlock()
+	if c.onInvalidate != nil {
+		c.onInvalidate()
+	}
 }
 
 // Middleware 为公开 GET/HEAD 路由提供单飞回源、预压缩 gzip、ETag/304 与内存直出。

@@ -1,0 +1,180 @@
+package httpapi
+
+import (
+	"context"
+	"database/sql"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/VOD-Studio/mofubot/internal/chat"
+	"github.com/VOD-Studio/mofubot/internal/connect"
+	"github.com/VOD-Studio/mofubot/internal/knowledge"
+	"github.com/VOD-Studio/mofubot/internal/llm"
+	"github.com/VOD-Studio/mofubot/internal/models"
+	"github.com/VOD-Studio/mofubot/internal/persona"
+	"github.com/VOD-Studio/mofubot/internal/settings"
+	"github.com/VOD-Studio/mofubot/internal/store"
+)
+
+// respond 输出结果；v 为 nil 时返回 204。
+func respond(w http.ResponseWriter, r *http.Request, v any, err error) {
+	switch {
+	case err != nil:
+		fail(w, r, err)
+	case v == nil:
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		writeJSON(w, http.StatusOK, v)
+	}
+}
+
+// save 注册一个读取请求体并保存的后台接口。
+func save[In, Out any](s *Server, pattern string, limit int64, h func(context.Context, *http.Request, In) (Out, error)) {
+	s.admin(pattern, func(w http.ResponseWriter, r *http.Request) {
+		var in In
+		if !decode(w, r, limit, &in) {
+			return
+		}
+		out, err := h(r.Context(), r, in)
+		respond(w, r, out, err)
+	})
+}
+
+func (s *Server) remove(pattern string, h func(context.Context, string) error) {
+	s.admin(pattern, func(w http.ResponseWriter, r *http.Request) { respond(w, r, nil, h(r.Context(), r.PathValue("id"))) })
+}
+
+func (s *Server) assistantAdminRoutes() {
+	a := s.Assistant
+	s.admin("GET /v1/admin/models", func(w http.ResponseWriter, r *http.Request) {
+		providers, err := a.Models.Providers(r.Context())
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		list, err := a.Models.Models(r.Context())
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		routes, err := a.Models.Routes(r.Context())
+		respond(w, r, map[string]any{"kinds": llm.Kinds(), "tasks": models.Tasks, "providers": providers, "models": list, "routes": routes}, err)
+	})
+	save(s, "PUT /v1/admin/providers", 256<<10, func(ctx context.Context, _ *http.Request, in models.Provider) (*models.Provider, error) {
+		return a.Models.SaveProvider(ctx, in)
+	})
+	s.remove("DELETE /v1/admin/providers/{id}", a.Models.DeleteProvider)
+	save(s, "PUT /v1/admin/models", 64<<10, func(ctx context.Context, _ *http.Request, in models.Model) (*models.Model, error) {
+		return a.Models.SaveModel(ctx, in)
+	})
+	s.remove("DELETE /v1/admin/models/{id}", a.Models.DeleteModel)
+	s.admin("POST /v1/admin/models/{id}/test", func(w http.ResponseWriter, r *http.Request) {
+		reply, err := a.Models.TestModel(r.Context(), r.PathValue("id"))
+		if err != nil {
+			// 后台需要看到供应商的原始说明才能排查配置。
+			writeError(w, http.StatusBadGateway, "model_error", err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"reply": reply})
+	})
+	save(s, "PUT /v1/admin/routes/{task}", 16<<10, func(ctx context.Context, r *http.Request, in struct {
+		Models []string `json:"models"`
+	}) (map[string]bool, error) {
+		err := a.Models.SetRoute(ctx, r.PathValue("task"), in.Models)
+		a.Knowledge.Wake()
+		return map[string]bool{"ready": a.Models.Ready(ctx, r.PathValue("task"))}, err
+	})
+	s.admin("GET /v1/admin/usage", func(w http.ResponseWriter, r *http.Request) {
+		days, _ := strconv.Atoi(r.URL.Query().Get("days"))
+		if days <= 0 || days > 366 {
+			days = 30
+		}
+		rows, err := a.Models.Usage(r.Context(), days)
+		respond(w, r, map[string]any{"usage": rows}, err)
+	})
+
+	s.admin("GET /v1/admin/personas", func(w http.ResponseWriter, r *http.Request) {
+		list, err := a.Personas.List(r.Context())
+		respond(w, r, map[string]any{"personas": list, "default": persona.Default()}, err)
+	})
+	save(s, "PUT /v1/admin/personas", 1<<20, func(ctx context.Context, _ *http.Request, in persona.Persona) (*persona.Persona, error) {
+		return a.Personas.Save(ctx, in)
+	})
+	s.remove("DELETE /v1/admin/personas/{id}", a.Personas.Delete)
+
+	s.admin("GET /v1/admin/logs", func(w http.ResponseWriter, r *http.Request) {
+		respond(w, r, map[string]any{"lines": s.Logs.Lines()}, nil)
+	})
+	s.admin("GET /v1/admin/backup", s.backup)
+	s.admin("GET /v1/admin/sites/{id}/traces", func(w http.ResponseWriter, r *http.Request) {
+		list, err := a.Traces(r.Context(), r.PathValue("id"))
+		respond(w, r, map[string]any{"traces": list}, err)
+	})
+	s.admin("GET /v1/admin/sites/{id}/traces/{trace}", func(w http.ResponseWriter, r *http.Request) {
+		t, err := a.Trace(r.Context(), r.PathValue("id"), r.PathValue("trace"))
+		respond(w, r, t, err)
+	})
+
+	connections := func() map[string]any {
+		return map[string]any{"settings": s.Connections.Settings(), "status": s.Connections.Status(), "search_kinds": connect.SearchKinds()}
+	}
+	s.admin("GET /v1/admin/connections", func(w http.ResponseWriter, r *http.Request) { respond(w, r, connections(), nil) })
+	save(s, "PUT /v1/admin/connections", 256<<10, func(ctx context.Context, _ *http.Request, in connect.Settings) (map[string]any, error) {
+		_, err := s.Connections.Save(ctx, in)
+		return connections(), err
+	})
+
+	s.admin("GET /v1/admin/sites/{id}/settings", func(w http.ResponseWriter, r *http.Request) {
+		v, err := a.Settings.Get(r.Context(), r.PathValue("id"))
+		respond(w, r, v, err)
+	})
+	save(s, "PUT /v1/admin/sites/{id}/settings", 256<<10, func(ctx context.Context, r *http.Request, in settings.Settings) (settings.Settings, error) {
+		return in, a.Settings.Save(ctx, r.PathValue("id"), in)
+	})
+	s.admin("GET /v1/admin/sites/{id}/rooms", func(w http.ResponseWriter, r *http.Request) {
+		list, err := s.Chat.Rooms(r.Context(), r.PathValue("id"))
+		respond(w, r, map[string]any{"rooms": list}, err)
+	})
+	save(s, "PUT /v1/admin/sites/{id}/rooms", 4<<10, func(ctx context.Context, r *http.Request, in chat.Room) (*chat.Room, error) {
+		return s.Chat.SaveRoom(ctx, r.PathValue("id"), in)
+	})
+	s.admin("GET /v1/admin/sites/{id}/learned", func(w http.ResponseWriter, r *http.Request) {
+		list, err := s.Chat.Learned(r.Context(), r.PathValue("id"))
+		respond(w, r, map[string]any{"learned": list}, err)
+	})
+	save(s, "PUT /v1/admin/sites/{id}/learned", 4<<10, func(ctx context.Context, r *http.Request, in chat.Learned) (*chat.Learned, error) {
+		return s.Chat.SaveLearned(ctx, r.PathValue("id"), in)
+	})
+	s.admin("DELETE /v1/admin/sites/{id}/learned/{learned}", func(w http.ResponseWriter, r *http.Request) {
+		err := s.Chat.DeleteLearned(r.Context(), r.PathValue("id"), r.PathValue("learned"))
+		respond(w, r, map[string]any{}, err)
+	})
+	s.admin("GET /v1/admin/sites/{id}/search", func(w http.ResponseWriter, r *http.Request) {
+		hits, err := a.Knowledge.Search(r.Context(), r.PathValue("id"), knowledge.Query{Text: r.URL.Query().Get("q"), Limit: 10})
+		respond(w, r, map[string]any{"hits": hits}, err)
+	})
+	s.admin("GET /v1/admin/sites/{id}/calls", func(w http.ResponseWriter, r *http.Request) {
+		type entry struct {
+			ID         string    `json:"id"`
+			Function   string    `json:"function"`
+			UserID     string    `json:"user_id"`
+			Risk       string    `json:"risk"`
+			Arguments  string    `json:"arguments"`
+			Status     string    `json:"status"`
+			Message    string    `json:"message"`
+			CreatedAt  time.Time `json:"created_at"`
+			DurationMS int64     `json:"duration_ms"`
+		}
+		list, err := store.Query(r.Context(), a.DB.Read, func(rows *sql.Rows) (e entry, err error) {
+			var created, finished int64
+			err = rows.Scan(&e.ID, &e.Function, &e.UserID, &e.Risk, &e.Arguments, &e.Status, &e.Message, &created, &finished)
+			e.CreatedAt = time.Unix(created, 0).UTC()
+			if finished > 0 {
+				e.DurationMS = (finished - created) * 1000
+			}
+			return e, err
+		}, `SELECT id, function, user_id, risk, arguments, status, message, created_at, finished_at FROM call_log WHERE site_id = ? ORDER BY created_at DESC, id LIMIT 200`, r.PathValue("id"))
+		respond(w, r, map[string]any{"calls": list}, err)
+	})
+}

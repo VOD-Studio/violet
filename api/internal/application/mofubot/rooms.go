@@ -1,0 +1,517 @@
+package mofubot
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/rs/zerolog/log"
+
+	appchat "violet-api/internal/application/chat"
+	appmedia "violet-api/internal/application/media"
+	apptweet "violet-api/internal/application/tweet"
+	domainchat "violet-api/internal/domain/chat"
+	"violet-api/internal/domain/shared"
+	domaintweet "violet-api/internal/domain/tweet"
+	domainuser "violet-api/internal/domain/user"
+)
+
+// ErrChatDisabled MofuBot 没有为本站开启聊天室发言。
+var ErrChatDisabled = errors.New("MofuBot 没有开启聊天室")
+
+const (
+	tweetRoom = "tweet:"
+	// roomQueue 积压超过上限时丢弃新消息，不能拖慢站内聊天。
+	roomQueue   = 512
+	roomTimeout = 30 * time.Second
+	maxIncoming = 8000
+)
+
+// RoomPorts 收发站内消息所需的能力。
+type RoomPorts struct {
+	Accounts Accounts
+	Users    RoomUsers
+	Members  RoomMembers
+	Chat     RoomChat
+	Tweets   RoomTweets
+	Media    RoomMedia
+	Images   ImageReader
+}
+
+// Accounts 管理 MofuBot 使用的自动账号。
+type Accounts interface {
+	FindByUserID(ctx context.Context, userID shared.ID) (*domainchat.Bot, error)
+	CreateBot(ctx context.Context, in appchat.CreateBotInput) (appchat.BotDTO, error)
+}
+
+type RoomUsers interface {
+	FindByUsername(ctx context.Context, username domainuser.Username) (*domainuser.User, error)
+	FindByIDs(ctx context.Context, ids []shared.ID) ([]*domainuser.User, error)
+}
+
+type RoomMembers interface {
+	FindMember(ctx context.Context, conversationID, userID shared.ID) (*domainchat.Member, error)
+}
+
+type RoomChat interface {
+	SendBotMessage(ctx context.Context, in appchat.SendMessageInput) (appchat.MessageDTO, error)
+	SetTyping(ctx context.Context, in appchat.SetTypingInput) error
+}
+
+type RoomTweets interface {
+	GetByID(ctx context.Context, id string) (apptweet.TweetDTO, error)
+	GetComment(ctx context.Context, id string) (apptweet.CommentDTO, error)
+	CreateComment(ctx context.Context, in apptweet.CreateCommentInput) (apptweet.CommentDTO, error)
+}
+
+type RoomMedia interface {
+	SaveBotMedia(ctx context.Context, in appmedia.SaveBotMediaInput) (appmedia.BotMediaDTO, error)
+}
+
+type ImageReader interface {
+	// DataURL 读取站内图片，读不到时返回空。
+	DataURL(address string) string
+}
+
+// Rooms 让 MofuBot 以自动账号的身份参与聊天室与推文评论。
+//
+// 只转交该账号是成员的聊天室，以及公开推文下与它有关的评论。
+type Rooms struct {
+	RoomPorts
+	client   Client
+	username string
+	// called 匹配推文正文中对它的 @。
+	called   *regexp.Regexp
+	incoming chan func(context.Context) error
+	outgoing chan Outgoing
+}
+
+func NewRooms(client Client, username string, ports RoomPorts) *Rooms {
+	return &Rooms{RoomPorts: ports, client: client, username: username,
+		called:   regexp.MustCompile(`(?i)@` + regexp.QuoteMeta(username) + `(?:[^a-z0-9_-]|$)`),
+		incoming: make(chan func(context.Context) error, roomQueue), outgoing: make(chan Outgoing, roomQueue)}
+}
+
+var _ appchat.MessageObserver = (*Rooms)(nil)
+
+func (r *Rooms) run(ctx context.Context) {
+	if err := r.prepare(ctx); err != nil && ctx.Err() == nil {
+		log.Warn().Err(err).Str("username", r.username).Msg("准备 MofuBot 账号失败，暂时不能在聊天室发言")
+	}
+	var workers sync.WaitGroup
+	defer workers.Wait()
+	workers.Go(func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case task := <-r.incoming:
+				call, cancel := context.WithTimeout(ctx, roomTimeout)
+				if err := task(call); err != nil && !errors.Is(err, ErrChatDisabled) && ctx.Err() == nil {
+					log.Warn().Err(err).Msg("转交站内消息给 MofuBot 失败")
+				}
+				cancel()
+			}
+		}
+	})
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case out := <-r.outgoing:
+			call, cancel := context.WithTimeout(ctx, roomTimeout)
+			if err := r.send(call, out); err != nil && ctx.Err() == nil {
+				log.Warn().Err(err).Str("room_id", out.RoomID).Msg("MofuBot 发言失败")
+			}
+			cancel()
+		}
+	}
+}
+
+func (r *Rooms) enqueue(task func(context.Context) error) {
+	select {
+	case r.incoming <- task:
+	default:
+		log.Warn().Msg("MofuBot 消息积压过多，丢弃新消息")
+	}
+}
+
+// Deliver 发出 MofuBot 的一条消息，按收到的顺序执行。
+func (r *Rooms) Deliver(out Outgoing) {
+	select {
+	case r.outgoing <- out:
+	default:
+		log.Warn().Str("room_id", out.RoomID).Msg("MofuBot 发言积压过多，丢弃新消息")
+	}
+}
+
+// account 返回可用的自动账号，被禁用或吊销时返回 nil。
+//
+// 只在用户名从未被使用时创建账号：管理员吊销凭证后留下的空壳表示不想让它发言。
+func (r *Rooms) account(ctx context.Context) (*domainchat.Bot, error) {
+	username, err := domainuser.ParseUsername(r.username)
+	if err != nil {
+		return nil, err
+	}
+	user, err := r.Users.FindByUsername(ctx, username)
+	if errors.Is(err, domainuser.ErrNotFound) {
+		if _, err := r.Accounts.CreateBot(ctx, appchat.CreateBotInput{Name: "Mofu", Username: r.username}); err != nil {
+			return nil, err
+		}
+		user, err = r.Users.FindByUsername(ctx, username)
+	}
+	if err != nil || !user.IsBot() {
+		return nil, err
+	}
+	bot, err := r.Accounts.FindByUserID(ctx, user.GetID())
+	if errors.Is(err, domainchat.ErrBotNotFound) || (err == nil && !bot.IsEnabled()) {
+		return nil, nil
+	}
+	return bot, err
+}
+
+// prepare 确保自动账号存在，让管理员可以把它加进频道。
+func (r *Rooms) prepare(ctx context.Context) error {
+	bot, err := r.account(ctx)
+	if err == nil && bot == nil {
+		return errors.New("用户名被其他账号占用，或账号已停用")
+	}
+	return err
+}
+
+// member 返回自动账号，它不在会话中或被禁言时返回 nil。
+func (r *Rooms) member(ctx context.Context, conversationID shared.ID) (*domainchat.Bot, error) {
+	bot, err := r.account(ctx)
+	if err != nil || bot == nil {
+		return nil, err
+	}
+	member, err := r.Members.FindMember(ctx, conversationID, bot.UserID())
+	if shared.IsDomainError(err, shared.CodeNotFound) || (err == nil && (!member.IsActive() || member.IsSilenced())) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return bot, nil
+}
+
+// MessageSaved 见 appchat.MessageObserver。
+func (r *Rooms) MessageSaved(conversation *domainchat.Conversation, message appchat.MessageDTO, mentioned []shared.ID, _ bool) {
+	if message.Type == string(domainchat.MessageSystem) {
+		return
+	}
+	id, title, direct := conversation.ID(), conversation.Title(), conversation.Kind() == domainchat.ConversationDirect
+	r.enqueue(func(ctx context.Context) error {
+		bot, err := r.member(ctx, id)
+		if err != nil || bot == nil {
+			return err
+		}
+		self := message.Sender.ID == bot.UserID().String()
+		in := Incoming{Room: Room{ID: id.String(), Name: title, Direct: direct}, Message: Message{
+			ID: message.ID, Sender: Sender{ID: message.Sender.ID, Name: message.Sender.DisplayName, Automated: message.Sender.IsBot && !self, Self: self},
+			Text: messageText(message),
+		}}
+		if direct && !self {
+			in.Room.Name = message.Sender.DisplayName
+		}
+		if in.Message.SentAt, err = time.Parse(time.RFC3339Nano, message.CreatedAt); err != nil {
+			return err
+		}
+		if message.ReplyTo != nil {
+			in.Message.ReplyTo = message.ReplyTo.ID
+		}
+		for _, user := range mentioned {
+			in.Message.Mentioned = in.Message.Mentioned || user.Equal(bot.UserID())
+		}
+		if !message.Sender.IsBot {
+			for _, media := range message.Media {
+				if image := r.image(media); image != "" && len(in.Message.Images) < 4 {
+					in.Message.Images = append(in.Message.Images, image)
+				}
+			}
+		}
+		if in.Message.Text == "" {
+			return nil // 正在生成的自动回复还没有正文
+		}
+		return r.client.Chat(ctx, in)
+	})
+}
+
+func (r *Rooms) image(media appchat.MediaDTO) string {
+	if !strings.HasPrefix(media.MIMEType, "image/") {
+		return ""
+	}
+	return r.Images.DataURL(media.URL)
+}
+
+// MessageRemoved 见 appchat.MessageObserver。
+func (r *Rooms) MessageRemoved(conversationID, messageID shared.ID) {
+	r.enqueue(func(ctx context.Context) error {
+		bot, err := r.member(ctx, conversationID)
+		if err != nil || bot == nil {
+			return err
+		}
+		return r.client.Chat(ctx, Incoming{Room: Room{ID: conversationID.String()}, Message: Message{ID: messageID.String(), Deleted: true}})
+	})
+}
+
+var (
+	userMention = regexp.MustCompile(`@\(([a-zA-Z0-9_-]{3,32}):([0-9a-fA-F-]{36}|all)\)`)
+	customEmoji = regexp.MustCompile(`\[([^\[\]:]+):[0-9a-fA-F-]{36}\]`)
+	outMention  = regexp.MustCompile(`<@([0-9a-fA-F-]{36})>`)
+)
+
+// messageText 把站内消息写成模型能读懂的文字。
+func messageText(m appchat.MessageDTO) string {
+	text := userMention.ReplaceAllStringFunc(m.Content, func(token string) string {
+		if user, ok := m.Mentions[token]; ok {
+			return "@" + user.DisplayName
+		}
+		if match := userMention.FindStringSubmatch(token); match[2] != "all" {
+			return "@" + match[1]
+		}
+		return "@所有人"
+	})
+	text = strings.TrimSpace(customEmoji.ReplaceAllString(text, "[$1]"))
+	note := ""
+	switch {
+	case m.IsDeleted:
+		return ""
+	case m.Poll != nil:
+		note = "（发起了投票）"
+	case m.SharedTweet != nil && !m.SharedTweet.IsDeleted:
+		note = "（分享了推文：" + clip(m.SharedTweet.Content, 300) + "）"
+	case m.MusicShare != nil:
+		note = "（分享了歌曲《" + m.MusicShare.Title + "》）"
+	case m.Type == string(domainchat.MessageImage):
+		note = "（发了图片）"
+	case m.Type == string(domainchat.MessageVideo):
+		note = "（发了视频）"
+	}
+	return clip(text+note, maxIncoming)
+}
+
+func clip(text string, limit int) string {
+	if runes := []rune(text); len(runes) > limit {
+		return string(runes[:limit])
+	}
+	return text
+}
+
+// HandleEvent 订阅推文事件：评论了 MofuBot 的推文、回复了它的评论，或在正文里 @ 它时转交。
+func (r *Rooms) HandleEvent(_ context.Context, event shared.DomainEvent) error {
+	switch e := event.(type) {
+	case domaintweet.TweetCreated:
+		r.enqueue(func(ctx context.Context) error {
+			bot, err := r.account(ctx)
+			if err != nil || bot == nil || e.AuthorID.Equal(bot.UserID()) {
+				return err
+			}
+			tweet, err := r.Tweets.GetByID(ctx, e.AggregateID().String())
+			if err != nil || !r.called.MatchString(tweet.Content) {
+				return ignoreMissing(err)
+			}
+			message := r.tweet(tweet, bot)
+			message.Mentioned = true
+			return r.client.Chat(ctx, Incoming{Room: commentRoom(tweet), Message: message})
+		})
+	case domaintweet.TweetCommented:
+		r.enqueue(func(ctx context.Context) error {
+			bot, err := r.account(ctx)
+			if err != nil || bot == nil || e.ActorID.Equal(bot.UserID()) {
+				return err
+			}
+			comment, err := r.Tweets.GetComment(ctx, e.CommentID.String())
+			if err != nil {
+				return ignoreMissing(err)
+			}
+			if !e.TweetAuthorID.Equal(bot.UserID()) && (e.RepliedToAuthorID == nil || !e.RepliedToAuthorID.Equal(bot.UserID())) && !r.called.MatchString(comment.Body) {
+				return nil
+			}
+			return r.forwardComment(ctx, e.AggregateID().String(), comment, bot)
+		})
+	}
+	return nil
+}
+
+// forwardComment 连同推文正文和上一条评论一起转交，让 MofuBot 看得懂在说什么。
+func (r *Rooms) forwardComment(ctx context.Context, tweetID string, comment apptweet.CommentDTO, bot *domainchat.Bot) error {
+	// 这里没有登录用户，读不到隐藏的推文，因此只会转交公开内容。
+	tweet, err := r.Tweets.GetByID(ctx, tweetID)
+	if err != nil {
+		return ignoreMissing(err)
+	}
+	messages := []Message{r.tweet(tweet, bot)}
+	if comment.ParentID != "" {
+		if parent, err := r.Tweets.GetComment(ctx, comment.ParentID); err == nil {
+			messages = append(messages, r.comment(parent, bot))
+		}
+	}
+	message := r.comment(comment, bot)
+	message.Mentioned = true
+	for _, m := range append(messages, message) {
+		if err := r.client.Chat(ctx, Incoming{Room: commentRoom(tweet), Message: m}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func commentRoom(tweet apptweet.TweetDTO) Room {
+	return Room{ID: tweetRoom + tweet.ID, Name: tweet.Author.Username + " 的推文", Comments: true}
+}
+
+func (r *Rooms) tweet(t apptweet.TweetDTO, bot *domainchat.Bot) Message {
+	m := Message{ID: t.ID, Sender: r.author(t.Author, bot), Text: tweetText(t.Content), SentAt: parseTime(t.CreatedAt)}
+	for _, image := range t.Images {
+		if data := r.Images.DataURL(image.URL); data != "" && len(m.Images) < 4 {
+			m.Images = append(m.Images, data)
+		}
+	}
+	return m
+}
+
+func tweetText(content string) string {
+	if text := clip(strings.TrimSpace(customEmoji.ReplaceAllString(content, "[$1]")), maxIncoming); text != "" {
+		return text
+	}
+	return "（发了图片）"
+}
+
+// ignoreMissing 推文或评论在处理前已经删除时不算错误。
+func ignoreMissing(err error) error {
+	if shared.IsDomainError(err, shared.CodeNotFound) {
+		return nil
+	}
+	return err
+}
+
+func (r *Rooms) comment(c apptweet.CommentDTO, bot *domainchat.Bot) Message {
+	return Message{ID: c.ID, Sender: r.author(c.Author, bot), Text: tweetText(c.Body), ReplyTo: c.ParentID, SentAt: parseTime(c.CreatedAt)}
+}
+
+func (r *Rooms) author(a apptweet.AuthorDTO, bot *domainchat.Bot) Sender {
+	self := a.ID == bot.UserID().String()
+	return Sender{ID: a.ID, Name: a.Username, Self: self, Automated: a.IsBot && !self}
+}
+
+func (r *Rooms) send(ctx context.Context, out Outgoing) error {
+	if id, ok := strings.CutPrefix(out.RoomID, tweetRoom); ok {
+		return r.sendComment(ctx, id, out)
+	}
+	conversationID, err := shared.ParseID(out.RoomID)
+	if err != nil {
+		return err
+	}
+	bot, err := r.member(ctx, conversationID)
+	if err != nil || bot == nil {
+		return err
+	}
+	if out.Typing {
+		return r.Chat.SetTyping(ctx, appchat.SetTypingInput{UserID: bot.UserID(), ConversationID: conversationID, IsTyping: true})
+	}
+	in := appchat.SendMessageInput{UserID: bot.UserID(), ConversationID: conversationID, Type: domainchat.MessageText, IdempotencyKey: messageID(out.ID)}
+	if out.ReplyTo != "" {
+		if in.ReplyToID, err = shared.ParseID(out.ReplyTo); err != nil {
+			return err
+		}
+	}
+	if out.Sticker != "" {
+		header, encoded, _ := strings.Cut(strings.TrimPrefix(out.Sticker, "data:"), ";base64,")
+		data, err := base64.StdEncoding.DecodeString(encoded)
+		if err != nil {
+			return err
+		}
+		media, err := r.Media.SaveBotMedia(ctx, appmedia.SaveBotMediaInput{OwnerID: bot.UserID(), OriginalName: "sticker." + strings.TrimPrefix(header, "image/"), MIMEType: header, Data: data})
+		if err != nil {
+			return err
+		}
+		id, err := shared.ParseID(media.ID)
+		if err != nil {
+			return err
+		}
+		in.Type, in.MediaIDs = domainchat.MessageImage, []shared.ID{id}
+		_, err = r.Chat.SendBotMessage(ctx, in)
+		return err
+	}
+	in.Content, err = r.mentions(ctx, out.Text, func(u *domainuser.User) string {
+		return "@(" + u.Username().String() + ":" + u.GetID().String() + ")"
+	})
+	if err != nil {
+		return err
+	}
+	_, err = r.Chat.SendBotMessage(ctx, in)
+	if err != nil && (in.Content != out.Text || !in.ReplyToID.IsZero()) {
+		// 被 @ 的人已经离开或原消息已经删除时，改成普通文字再发一次。
+		in.ReplyToID = shared.ID{}
+		if in.Content, err = r.mentions(ctx, out.Text, func(u *domainuser.User) string { return "@" + displayName(u) }); err == nil {
+			_, err = r.Chat.SendBotMessage(ctx, in)
+		}
+	}
+	return err
+}
+
+func (r *Rooms) sendComment(ctx context.Context, tweetID string, out Outgoing) error {
+	if out.Text == "" {
+		return nil // 评论区不显示输入状态，也不发表情图片
+	}
+	bot, err := r.account(ctx)
+	if err != nil || bot == nil {
+		return err
+	}
+	body, err := r.mentions(ctx, out.Text, func(u *domainuser.User) string { return "@" + displayName(u) })
+	if err != nil {
+		return err
+	}
+	in := apptweet.CreateCommentInput{TweetID: tweetID, AuthorID: bot.UserID().String(), Body: clip(body, domaintweet.MaxCommentBodyLen), CommentID: messageID(out.ID)}
+	if out.ReplyTo != tweetID {
+		in.ParentID = out.ReplyTo
+	}
+	_, err = r.Tweets.CreateComment(ctx, in)
+	return err
+}
+
+// mentions 把协议中的 <@用户 ID> 换成站内写法，找不到的用户直接去掉。
+func (r *Rooms) mentions(ctx context.Context, text string, format func(*domainuser.User) string) (string, error) {
+	var ids []shared.ID
+	for _, match := range outMention.FindAllStringSubmatch(text, -1) {
+		if id, err := shared.ParseID(match[1]); err == nil {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return text, nil
+	}
+	users, err := r.Users.FindByIDs(ctx, ids)
+	if err != nil {
+		return "", err
+	}
+	return outMention.ReplaceAllStringFunc(text, func(token string) string {
+		for _, u := range users {
+			if u.GetID().String() == outMention.FindStringSubmatch(token)[1] {
+				return format(u)
+			}
+		}
+		return ""
+	}), nil
+}
+
+// messageID 由发言编号得到固定的 UUID，重复投递时不会发出两条。
+func messageID(id string) string { return uuid.NewSHA1(uuid.NameSpaceOID, []byte(id)).String() }
+
+func displayName(u *domainuser.User) string {
+	if name := u.DisplayName().String(); name != "" {
+		return name
+	}
+	return u.Username().String()
+}
+
+func parseTime(value string) time.Time {
+	t, _ := time.Parse(time.RFC3339Nano, value)
+	return t
+}

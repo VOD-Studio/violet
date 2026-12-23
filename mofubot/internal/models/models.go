@@ -1,0 +1,499 @@
+// Package models 管理模型来源、模型与任务分配，并按分配调用模型。
+package models
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/VOD-Studio/mofubot/internal/llm"
+	"github.com/VOD-Studio/mofubot/internal/secret"
+	"github.com/VOD-Studio/mofubot/internal/store"
+)
+
+// Task 是需要模型完成的一类工作，后台为每类工作分别选择模型。
+type Task struct {
+	ID       string `json:"id"`
+	Label    string `json:"label"`
+	Help     string `json:"help"`
+	Fallback string `json:"fallback,omitempty"`
+}
+
+// 内置任务。未单独配置时使用 Fallback 指向的任务。
+const (
+	TaskChat      = "chat"
+	TaskLight     = "light"
+	TaskVision    = "vision"
+	TaskEmbedding = "embedding"
+)
+
+// Tasks 列出全部任务。
+var Tasks = []Task{
+	{TaskChat, "对话", "回答用户、调用功能，需要支持工具调用。", ""},
+	{TaskLight, "轻量任务", "判断是否发言、整理记忆与摘要，适合便宜的小模型。", TaskChat},
+	{TaskVision, "图片理解", "识别图片和表情包，需要支持图片输入。", TaskChat},
+	{TaskEmbedding, "文本向量", "提高内容检索的准确度，不配置时只用关键词检索。", ""},
+}
+
+var (
+	// ErrNotConfigured 表示任务没有可用模型。
+	ErrNotConfigured = errors.New("没有配置可用的模型")
+	// ErrInvalid 表示后台提交的配置不合法。
+	ErrInvalid = errors.New("模型配置无效")
+)
+
+// Provider 是一个模型来源。
+type Provider struct {
+	ID      string            `json:"id"`
+	Kind    string            `json:"kind"`
+	Name    string            `json:"name"`
+	BaseURL string            `json:"base_url"`
+	Headers map[string]string `json:"headers,omitempty"`
+	Options map[string]any    `json:"options,omitempty"`
+	Enabled bool              `json:"enabled"`
+	// APIKey 只在写入时使用，读取时为空。空字符串表示不修改，"-" 表示清除。
+	APIKey string `json:"api_key,omitempty"`
+	HasKey bool   `json:"has_key"`
+}
+
+// Model 是来源下的一个模型。
+type Model struct {
+	ID         string `json:"id"`
+	ProviderID string `json:"provider_id"`
+	Name       string `json:"name"`
+	Model      string `json:"model"`
+	MaxTokens  int    `json:"max_tokens"`
+	Vision     bool   `json:"vision"`
+	// Extra 合并进请求体，用于温度、思考强度等厂商参数。
+	Extra map[string]any `json:"extra,omitempty"`
+	// 价格按每百万 token 计，仅用于统计费用。
+	PriceInput  float64 `json:"price_input"`
+	PriceOutput float64 `json:"price_output"`
+}
+
+// Service 是模型配置与调用的入口。
+type Service struct {
+	db  *store.DB
+	box *secret.Box
+
+	mu    sync.Mutex
+	cache map[string]llm.Provider
+}
+
+// NewService 创建模型服务。
+func NewService(db *store.DB, box *secret.Box) *Service {
+	return &Service{db: db, box: box, cache: map[string]llm.Provider{}}
+}
+
+func newID() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// Reset 丢弃已创建的来源实例，用于来源种类变化时。
+func (s *Service) Reset() {
+	s.mu.Lock()
+	clear(s.cache)
+	s.mu.Unlock()
+}
+
+func jsonText(v any) string { raw, _ := json.Marshal(v); return string(raw) }
+
+// SaveProvider 新增或修改来源。
+func (s *Service) SaveProvider(ctx context.Context, p Provider) (*Provider, error) {
+	p.Name = strings.TrimSpace(p.Name)
+	if p.Name == "" {
+		return nil, fmt.Errorf("%w: 名称不能为空", ErrInvalid)
+	}
+	if !slices.ContainsFunc(llm.Kinds(), func(k llm.Kind) bool { return k.ID == p.Kind }) {
+		return nil, fmt.Errorf("%w: 来源种类 %q 不存在", ErrInvalid, p.Kind)
+	}
+	if p.BaseURL != "" {
+		if u, err := url.Parse(p.BaseURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return nil, fmt.Errorf("%w: 接口地址必须是 http(s) 地址", ErrInvalid)
+		}
+	}
+	headers := ""
+	if len(p.Headers) > 0 {
+		headers = s.box.Seal(jsonText(p.Headers))
+	}
+	if p.Options == nil {
+		p.Options = map[string]any{}
+	}
+	key := s.box.Seal(strings.TrimSpace(p.APIKey))
+	var err error
+	if p.ID == "" {
+		if p.APIKey == "-" {
+			key = ""
+		}
+		p.ID = newID()
+		_, err = s.db.Write.ExecContext(ctx, `INSERT INTO providers (id, kind, name, base_url, api_key, headers, options, enabled, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			p.ID, p.Kind, p.Name, p.BaseURL, key, headers, jsonText(p.Options), p.Enabled, time.Now().Unix())
+	} else {
+		err = store.MustAffect(s.db.Write.ExecContext(ctx, `UPDATE providers SET kind = ?, name = ?, base_url = ?, headers = ?, options = ?, enabled = ?,
+			api_key = CASE ? WHEN '' THEN api_key WHEN '-' THEN '' ELSE ? END WHERE id = ?`,
+			p.Kind, p.Name, p.BaseURL, headers, jsonText(p.Options), p.Enabled, p.APIKey, key, p.ID))
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.Reset()
+	return s.provider(ctx, p.ID)
+}
+
+// DeleteProvider 删除来源及其模型。
+func (s *Service) DeleteProvider(ctx context.Context, id string) error {
+	defer s.Reset()
+	return store.MustAffect(s.db.Write.ExecContext(ctx, `DELETE FROM providers WHERE id = ?`, id))
+}
+
+const providerColumns = `id, kind, name, base_url, api_key, headers, options, enabled`
+
+func (s *Service) scanProvider(row interface{ Scan(...any) error }) (*Provider, string, error) {
+	var (
+		p                     Provider
+		key, headers, options string
+	)
+	if err := row.Scan(&p.ID, &p.Kind, &p.Name, &p.BaseURL, &key, &headers, &options, &p.Enabled); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			err = store.ErrNotFound
+		}
+		return nil, "", err
+	}
+	p.HasKey = key != ""
+	if headers != "" {
+		plain, err := s.box.Open(headers)
+		if err != nil {
+			return nil, "", fmt.Errorf("读取来源 %s 的请求头: %w", p.Name, err)
+		}
+		if err := json.Unmarshal([]byte(plain), &p.Headers); err != nil {
+			return nil, "", err
+		}
+	}
+	return &p, key, json.Unmarshal([]byte(options), &p.Options)
+}
+
+func (s *Service) provider(ctx context.Context, id string) (*Provider, error) {
+	p, _, err := s.scanProvider(s.db.Read.QueryRowContext(ctx, `SELECT `+providerColumns+` FROM providers WHERE id = ?`, id))
+	return p, err
+}
+
+// Providers 列出全部来源。
+func (s *Service) Providers(ctx context.Context) ([]Provider, error) {
+	return store.Query(ctx, s.db.Read, func(rows *sql.Rows) (Provider, error) {
+		p, _, err := s.scanProvider(rows)
+		if err != nil {
+			return Provider{}, err
+		}
+		return *p, nil
+	}, `SELECT `+providerColumns+` FROM providers ORDER BY created_at, id`)
+}
+
+// SaveModel 新增或修改模型。
+func (s *Service) SaveModel(ctx context.Context, m Model) (*Model, error) {
+	m.Model, m.Name = strings.TrimSpace(m.Model), strings.TrimSpace(m.Name)
+	if m.Model == "" {
+		return nil, fmt.Errorf("%w: 模型标识不能为空", ErrInvalid)
+	}
+	if m.Name == "" {
+		m.Name = m.Model
+	}
+	if m.MaxTokens < 0 || m.PriceInput < 0 || m.PriceOutput < 0 {
+		return nil, fmt.Errorf("%w: 数值不能为负", ErrInvalid)
+	}
+	if m.Extra == nil {
+		m.Extra = map[string]any{}
+	}
+	if _, err := s.provider(ctx, m.ProviderID); err != nil {
+		return nil, err
+	}
+	var err error
+	if m.ID == "" {
+		m.ID = newID()
+		_, err = s.db.Write.ExecContext(ctx, `INSERT INTO models (id, provider_id, name, model, max_tokens, vision, extra, price_input, price_output, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			m.ID, m.ProviderID, m.Name, m.Model, m.MaxTokens, m.Vision, jsonText(m.Extra), m.PriceInput, m.PriceOutput, time.Now().Unix())
+	} else {
+		err = store.MustAffect(s.db.Write.ExecContext(ctx, `UPDATE models SET provider_id = ?, name = ?, model = ?, max_tokens = ?, vision = ?, extra = ?, price_input = ?, price_output = ? WHERE id = ?`,
+			m.ProviderID, m.Name, m.Model, m.MaxTokens, m.Vision, jsonText(m.Extra), m.PriceInput, m.PriceOutput, m.ID))
+	}
+	return &m, err
+}
+
+// DeleteModel 删除模型，并从任务分配中移除。
+func (s *Service) DeleteModel(ctx context.Context, id string) error {
+	return store.MustAffect(s.db.Write.ExecContext(ctx, `DELETE FROM models WHERE id = ?`, id))
+}
+
+const modelColumns = `m.id, m.provider_id, m.name, m.model, m.max_tokens, m.vision, m.extra, m.price_input, m.price_output`
+
+func scanModel(row *sql.Rows) (Model, error) {
+	var (
+		m     Model
+		extra string
+	)
+	if err := row.Scan(&m.ID, &m.ProviderID, &m.Name, &m.Model, &m.MaxTokens, &m.Vision, &extra, &m.PriceInput, &m.PriceOutput); err != nil {
+		return m, err
+	}
+	return m, json.Unmarshal([]byte(extra), &m.Extra)
+}
+
+// Models 列出全部模型。
+func (s *Service) Models(ctx context.Context) ([]Model, error) {
+	return store.Query(ctx, s.db.Read, scanModel, `SELECT `+modelColumns+` FROM models m ORDER BY m.created_at, m.id`)
+}
+
+// Routes 返回每个任务依次使用的模型 ID。
+func (s *Service) Routes(ctx context.Context) (map[string][]string, error) {
+	out := map[string][]string{}
+	_, err := store.Query(ctx, s.db.Read, func(rows *sql.Rows) (struct{}, error) {
+		var task, id string
+		err := rows.Scan(&task, &id)
+		out[task] = append(out[task], id)
+		return struct{}{}, err
+	}, `SELECT task, model_id FROM model_routes ORDER BY task, position`)
+	return out, err
+}
+
+// SetRoute 设置任务依次使用的模型。
+func (s *Service) SetRoute(ctx context.Context, task string, modelIDs []string) error {
+	if !slices.ContainsFunc(Tasks, func(t Task) bool { return t.ID == task }) {
+		return fmt.Errorf("%w: 任务 %q 不存在", ErrInvalid, task)
+	}
+	return s.db.Tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM model_routes WHERE task = ?`, task); err != nil {
+			return err
+		}
+		for i, id := range modelIDs {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO model_routes (task, position, model_id) SELECT ?, ?, id FROM models WHERE id = ?`, task, i, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (s *Service) routed(ctx context.Context, task string) ([]Model, error) {
+	list, err := store.Query(ctx, s.db.Read, scanModel, `SELECT `+modelColumns+` FROM model_routes r JOIN models m ON m.id = r.model_id JOIN providers p ON p.id = m.provider_id
+		WHERE r.task = ? AND p.enabled = 1 ORDER BY r.position`, task)
+	if err != nil {
+		return nil, err
+	}
+	if len(list) > 0 {
+		return list, nil
+	}
+	for _, t := range Tasks {
+		if t.ID == task && t.Fallback != "" {
+			return s.routed(ctx, t.Fallback)
+		}
+	}
+	return nil, ErrNotConfigured
+}
+
+// Ready 判断任务是否有可用模型。
+func (s *Service) Ready(ctx context.Context, task string) bool {
+	_, err := s.routed(ctx, task)
+	return err == nil
+}
+
+// SupportsVision 判断任务的首选模型能否直接看图。
+func (s *Service) SupportsVision(ctx context.Context, task string) bool {
+	list, err := s.routed(ctx, task)
+	return err == nil && list[0].Vision
+}
+
+func (s *Service) client(ctx context.Context, id string) (llm.Provider, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if c := s.cache[id]; c != nil {
+		return c, nil
+	}
+	p, sealed, err := s.scanProvider(s.db.Read.QueryRowContext(ctx, `SELECT `+providerColumns+` FROM providers WHERE id = ?`, id))
+	if err != nil {
+		return nil, err
+	}
+	key, err := s.box.Open(sealed)
+	if err != nil {
+		return nil, fmt.Errorf("读取来源 %s 的密钥: %w", p.Name, err)
+	}
+	c, err := llm.NewProvider(p.Kind, llm.ProviderConfig{BaseURL: p.BaseURL, APIKey: key, Headers: p.Headers, Options: p.Options})
+	if err != nil {
+		return nil, err
+	}
+	s.cache[id] = c
+	return c, nil
+}
+
+// Call 标识一次调用的用途，用于统计。
+type Call struct {
+	Task   string
+	SiteID string
+	// Observe 在每次请求模型后调用，包括失败与重试，可以为空。
+	Observe func(Attempt)
+}
+
+// Attempt 是对某个模型的一次请求。
+type Attempt struct {
+	Model    string
+	Usage    llm.Usage
+	Cost     float64
+	Duration time.Duration
+	Err      error
+}
+
+// Generate 按任务分配调用模型。已经输出内容后失败不会换模型，避免用户看到两段回答。
+func (s *Service) Generate(ctx context.Context, call Call, req llm.Request, emit func(llm.Delta)) (*llm.Response, error) {
+	list, err := s.routed(ctx, call.Task)
+	if err != nil {
+		return nil, err
+	}
+	if emit == nil {
+		emit = func(llm.Delta) {}
+	}
+	var errs []error
+	for _, m := range list {
+		for attempt := range 2 {
+			started := false
+			resp, err := s.generate(ctx, call, m, req, func(d llm.Delta) { started = started || d.Text != ""; emit(d) })
+			if err == nil {
+				return resp, nil
+			}
+			errs = append(errs, fmt.Errorf("%s: %w", m.Name, err))
+			if ctx.Err() != nil || started {
+				return nil, errors.Join(errs...)
+			}
+			if attempt > 0 || !llm.Retryable(err) {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(time.Second):
+			}
+		}
+	}
+	return nil, errors.Join(errs...)
+}
+
+func (s *Service) generate(ctx context.Context, call Call, m Model, req llm.Request, emit func(llm.Delta)) (*llm.Response, error) {
+	start := time.Now()
+	client, err := s.client(ctx, m.ProviderID)
+	if err != nil {
+		return nil, err
+	}
+	req.Model, req.Extra = m.Model, m.Extra
+	if m.MaxTokens > 0 {
+		req.MaxTokens = m.MaxTokens
+	}
+	resp, err := client.Generate(ctx, req, emit)
+	usage := llm.Usage{}
+	if resp != nil {
+		usage = resp.Usage
+	}
+	s.record(call, m, usage, start, err)
+	return resp, err
+}
+
+// TestModel 用一句话检查模型是否可用。
+func (s *Service) TestModel(ctx context.Context, id string) (string, error) {
+	found, err := store.Query(ctx, s.db.Read, scanModel, `SELECT `+modelColumns+` FROM models m WHERE m.id = ?`, id)
+	if err != nil {
+		return "", err
+	}
+	if len(found) == 0 {
+		return "", store.ErrNotFound
+	}
+	resp, err := s.generate(ctx, Call{Task: "test"}, found[0], llm.Request{Messages: []llm.Message{llm.UserText("用一句话打个招呼。")}}, func(llm.Delta) {})
+	if err != nil {
+		return "", err
+	}
+	return resp.Message.Text(), nil
+}
+
+// Embed 计算文本向量，返回所用模型的 ID。更换模型后旧向量不能混用。
+func (s *Service) Embed(ctx context.Context, siteID string, inputs []string) ([][]float32, string, error) {
+	list, err := s.routed(ctx, TaskEmbedding)
+	if err != nil {
+		return nil, "", err
+	}
+	m, start := list[0], time.Now()
+	client, err := s.client(ctx, m.ProviderID)
+	if err != nil {
+		return nil, "", err
+	}
+	embedder, ok := client.(llm.Embedder)
+	if !ok {
+		return nil, "", fmt.Errorf("%w: %s 不支持文本向量", ErrInvalid, m.Name)
+	}
+	vectors, err := embedder.Embed(ctx, m.Model, inputs)
+	s.record(Call{Task: TaskEmbedding, SiteID: siteID}, m, llm.Usage{}, start, err)
+	return vectors, m.ID, err
+}
+
+// EmbeddingModel 返回当前向量模型的 ID，未配置时为空。
+func (s *Service) EmbeddingModel(ctx context.Context) string {
+	list, err := s.routed(ctx, TaskEmbedding)
+	if err != nil {
+		return ""
+	}
+	return list[0].ID
+}
+
+func (s *Service) record(call Call, m Model, u llm.Usage, start time.Time, callErr error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	message := ""
+	if callErr != nil {
+		message = callErr.Error()
+	}
+	cost := (float64(u.Input)*m.PriceInput + float64(u.Output)*m.PriceOutput) / 1e6
+	if call.Observe != nil {
+		call.Observe(Attempt{Model: m.Name, Usage: u, Cost: cost, Duration: time.Since(start), Err: callErr})
+	}
+	if _, err := s.db.Write.ExecContext(ctx, `INSERT INTO usage_log (created_at, site_id, task, model_id, model_name, input_tokens, output_tokens, cached_tokens, cost, duration_ms, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		start.Unix(), call.SiteID, call.Task, m.ID, m.Name, u.Input, u.Output, u.Cached, cost, time.Since(start).Milliseconds(), message); err != nil {
+		slog.Error("写入模型用量失败", "error", err)
+	}
+}
+
+// UsageRow 是按日期、网站、任务和模型汇总的用量。
+type UsageRow struct {
+	Day string `json:"day"`
+	// Site 是网站名称，与网站无关的调用为空。
+	Site   string  `json:"site"`
+	Task   string  `json:"task"`
+	Model  string  `json:"model"`
+	Calls  int     `json:"calls"`
+	Errors int     `json:"errors"`
+	Input  int     `json:"input"`
+	Output int     `json:"output"`
+	Cached int     `json:"cached"`
+	Cost   float64 `json:"cost"`
+	AvgMS  float64 `json:"avg_ms"`
+}
+
+// Usage 汇总最近若干天的用量。
+func (s *Service) Usage(ctx context.Context, days int) ([]UsageRow, error) {
+	since := time.Now().AddDate(0, 0, -days).Unix()
+	return store.Query(ctx, s.db.Read, func(rows *sql.Rows) (r UsageRow, err error) {
+		err = rows.Scan(&r.Day, &r.Site, &r.Task, &r.Model, &r.Calls, &r.Errors, &r.Input, &r.Output, &r.Cached, &r.Cost, &r.AvgMS)
+		return r, err
+	}, `SELECT date(u.created_at, 'unixepoch') d, coalesce(s.name, ''), task, model_name, count(*), sum(error <> ''), sum(input_tokens), sum(output_tokens), sum(cached_tokens), sum(cost), avg(duration_ms)
+		FROM usage_log u LEFT JOIN sites s ON s.id = u.site_id WHERE u.created_at >= ? GROUP BY d, u.site_id, task, model_name ORDER BY d DESC, sum(cost) DESC`, since)
+}
+
+// TokensSince 返回站点自某时刻起消耗的 token，用于每日上限。
+func (s *Service) TokensSince(ctx context.Context, siteID string, since time.Time) (n int, err error) {
+	err = s.db.Read.QueryRowContext(ctx, `SELECT coalesce(sum(input_tokens + output_tokens), 0) FROM usage_log WHERE site_id = ? AND created_at >= ?`, siteID, since.Unix()).Scan(&n)
+	return n, err
+}

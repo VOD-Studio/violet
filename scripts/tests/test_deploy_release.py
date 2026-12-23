@@ -40,6 +40,7 @@ class FakeDeployment(DEPLOY.Deployment):
         self.superseded = False
         self.schema_version = 10
         self.outputs = []
+        self.broken_mofubot = False
         self.stopped = set()
         self.source_revision = None
         self.dirty_source = False
@@ -110,6 +111,8 @@ class FakeDeployment(DEPLOY.Deployment):
             return b'{"status":"ok"}', "application/json"
         if url.endswith("api/v1/posts/"):
             return b'{"data":[],"meta":{"pagination":{"limit":20}}}', "application/json"
+        if url.endswith("mofubot/widget.js"):
+            return b"widget", "text/html" if self.broken_mofubot and self.up_count == 1 else "text/javascript"
         if url.endswith(".js"):
             return b"javascript", "application/javascript"
         return b'<html><title>violet</title><script src="/assets/new-hash.js"></script></html>', "text/html"
@@ -281,6 +284,78 @@ class Transactions(unittest.TestCase):
         volume = ["compose", "run", "--rm", "--no-deps", "kizuna-volume-init"]
         self.assertLess(commands.index(volume), commands.index(started))
         self.assertIn(["compose", "pull", "kizuna"], commands)
+
+    MOFUBOT = "ghcr.io/vod-studio/mofubot@sha256:"
+    MOFUBOT_UP = ["compose", "up", "-d", "--no-build", "--no-deps", "mofubot"]
+
+    def deploy_mofubot(self, digit="a"):
+        (self.source / "deploy/nginx/mofubot.conf").write_text("mofubot nginx")
+        compose = self.source / DEPLOY.SOURCE_COMPOSE_DIR / DEPLOY.COMPOSE_FILES[0]
+        compose.write_text("new container_name: violet-mofubot")
+        with mock.patch.dict(os.environ, {"MOFUBOT_IMAGE": self.MOFUBOT + digit * 64}):
+            self.deployment.execute()
+
+    def test_mofubot_starts_with_generated_secrets(self):
+        self.deploy_mofubot()
+        self.assertEqual(self.current()["mofubot_image"], self.MOFUBOT + "a" * 64)
+        self.assertIn(self.MOFUBOT_UP, self.deployment.commands)
+        self.assertEqual(self.nginx.read_text().count("mofubot nginx"), 1)
+        services = json.loads(self.deployment.images_file.read_text())["services"]
+        self.assertEqual(services["api"]["environment"]["MOFUBOT_URL"], "http://mofubot:8787")
+        self.assertIn("VIOLET_MOFUBOT_ADMIN_TOKEN", services["api"]["environment"]["MOFUBOT_ADMIN_TOKEN"])
+        for name in DEPLOY.MOFUBOT_SECRETS:
+            path = self.deployment.state / "mofubot" / name
+            self.assertEqual(path.stat().st_mode & 0o077, 0)
+            self.assertEqual(len(path.read_text().strip()), 64)
+            self.assertNotIn(path.read_text().strip(), self.deployment.images_file.read_text())
+
+    def test_mofubot_updates_without_a_new_site_version(self):
+        self.deploy_mofubot()
+        key = (self.deployment.state / "mofubot/site-key").read_text()
+        self.restart_deployment()
+        self.deploy_mofubot("b")
+        self.assertEqual(self.current()["mofubot_image"], self.MOFUBOT + "b" * 64)
+        self.assertEqual((self.deployment.state / "mofubot/site-key").read_text(), key)
+        self.assertEqual(self.nginx.read_text().count("mofubot nginx"), 1)
+
+    def test_mofubot_keeps_running_until_it_is_turned_off(self):
+        self.deploy_mofubot()
+        for image, expected in (("", self.MOFUBOT + "a" * 64), ("off", None)):
+            self.restart_deployment()
+            with mock.patch.dict(os.environ, {"MOFUBOT_IMAGE": image}):
+                self.deployment.execute()
+            self.assertEqual(self.current()["mofubot_image"], expected)
+            self.assertEqual("mofubot nginx" in self.nginx.read_text(), expected is not None)
+
+    def test_mofubot_requires_an_immutable_image(self):
+        with mock.patch.dict(os.environ, {"MOFUBOT_IMAGE": "ghcr.io/vod-studio/mofubot:latest"}):
+            with self.assertRaises(DEPLOY.DeployError):
+                self.deployment.execute()
+        self.assertEqual(self.nginx.read_text(), "old nginx")
+
+    def test_unreachable_mofubot_restores_the_previous_release(self):
+        self.deployment.broken_mofubot = True
+        with self.assertRaises(DEPLOY.DeployError):
+            self.deploy_mofubot()
+        self.assertEqual(self.nginx.read_text(), "old nginx")
+        self.assertIsNone(self.current().get("mofubot_image"))
+
+    def test_rollback_keeps_mofubot_only_when_the_target_supports_it(self):
+        self.deploy_mofubot()
+        first = self.current()["version"]
+        self.restart_deployment()
+        self.deploy_mofubot("b")
+        self.args.rollback = first
+        self.restart_deployment()
+        self.deployment.execute()
+        self.assertEqual(self.current()["mofubot_image"], self.MOFUBOT + "b" * 64)
+        self.assertEqual(self.nginx.read_text().count("mofubot nginx"), 1)
+
+        self.args.rollback = next((self.deployment.state / "versions").glob("bootstrap-*")).name
+        self.restart_deployment()
+        self.deployment.execute()
+        self.assertIsNone(self.current()["mofubot_image"])
+        self.assertNotIn("mofubot", self.nginx.read_text())
 
     def restart_deployment(self):
         previous = self.deployment

@@ -1,0 +1,293 @@
+const TOKEN = "mofubot:admin-token";
+
+/** 后台凭据只在当前标签页内保存 */
+export const token = {
+	get: () => sessionStorage.getItem(TOKEN) ?? "",
+	set: (value: string) => (value ? sessionStorage.setItem(TOKEN, value) : sessionStorage.removeItem(TOKEN)),
+};
+
+export class Unauthorized extends Error {}
+
+/** 下载后台生成的文件 */
+export async function download(path: string) {
+	const response = await fetch(`../v1/admin/${path}`, { headers: { authorization: `Bearer ${token.get()}` } });
+	if (!response.ok) throw new Error(`下载失败（${response.status}）`);
+	const link = document.createElement("a");
+	link.href = URL.createObjectURL(await response.blob());
+	link.download = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? "mofubot";
+	link.click();
+	setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+
+export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+	const file = body instanceof Blob;
+	const type = file ? "application/octet-stream" : "application/json";
+	const response = await fetch(`../v1/admin/${path}`, {
+		method,
+		headers: { authorization: `Bearer ${token.get()}`, ...(body === undefined ? {} : { "content-type": type }) },
+		body: file ? body : body === undefined ? undefined : JSON.stringify(body),
+	});
+	if (response.status === 204) return undefined as T;
+	const data = await response.json().catch(() => null);
+	if (response.ok) return data as T;
+	const message = data?.error?.message ?? `请求失败（${response.status}）`;
+	throw response.status === 401 ? new Unauthorized(message) : new Error(message);
+}
+
+/** 用网站后台给出的一次性登录码换取会话，并从地址栏清除登录码 */
+export async function signIn() {
+	const code = /^#login=([0-9a-f]+)$/.exec(location.hash)?.[1];
+	if (!code) return;
+	history.replaceState(null, "", location.pathname);
+	token.set("");
+	token.set((await api<{ token: string }>("POST", "session", { code })).token);
+}
+
+export interface Kind {
+	id: string;
+	label: string;
+	default_base_url?: string;
+	help?: string;
+}
+export interface Provider {
+	id: string;
+	kind: string;
+	name: string;
+	base_url: string;
+	headers?: Record<string, string>;
+	options?: Record<string, unknown>;
+	enabled: boolean;
+	has_key: boolean;
+	api_key?: string;
+}
+export interface Model {
+	id: string;
+	provider_id: string;
+	name: string;
+	model: string;
+	max_tokens: number;
+	vision: boolean;
+	extra?: Record<string, unknown>;
+	price_input: number;
+	price_output: number;
+}
+export interface Task {
+	id: string;
+	label: string;
+	help: string;
+	fallback?: string;
+}
+export interface ModelConfig {
+	kinds: Kind[];
+	tasks: Task[];
+	providers: Provider[];
+	models: Model[];
+	routes: Record<string, string[]>;
+}
+export interface Site {
+	id: string;
+	name: string;
+	enabled: boolean;
+	online: boolean;
+	documents: number;
+	functions: number;
+	hello: { name: string; url: string; origins: string[] | null };
+}
+export interface SiteFunction {
+	name: string;
+	title: string;
+	description: string;
+	group?: string;
+	risk: "read" | "write" | "confirm";
+	target?: string;
+	public?: boolean;
+	admin?: boolean;
+}
+export interface Settings {
+	trace: boolean;
+	persona_id: string;
+	timezone: string;
+	widget: { enabled: boolean; color: string; position: string };
+	limits: { guest_messages: number; user_messages: number; tokens: number };
+	disabled_functions: string[];
+	guests_allowed: boolean;
+	retention_days: number;
+	memory: boolean;
+	chat: ChatSettings;
+}
+export interface Persona {
+	id: string;
+	name: string;
+	aliases?: string[];
+	avatar?: string;
+	identity: string;
+	style: string;
+	states?: string[];
+	state_chance?: number;
+	sticker_chance?: number;
+	boundaries?: string;
+	greeting: string;
+	suggestions?: string[];
+}
+export interface CallEntry {
+	id: string;
+	function: string;
+	user_id: string;
+	risk: string;
+	arguments: string;
+	status: string;
+	message: string;
+	created_at: string;
+}
+export interface ChatSettings {
+	enabled: boolean;
+	frequency: number;
+	periods: { from: string; to: string; factor: number }[];
+	blocked_words: string[];
+	split: boolean;
+	typing: boolean;
+	typo_chance: number;
+	learned: "off" | "approved" | "all";
+	share_learned: boolean;
+	learn_exclude: string[];
+}
+export interface Learned {
+	id: string;
+	room_id: string;
+	room_name: string;
+	kind: "expression" | "term";
+	subject: string;
+	content: string;
+	status: "pending" | "approved" | "rejected";
+	seen: number;
+}
+export interface ChatRoom {
+	id: string;
+	name: string;
+	direct: boolean;
+	listen: boolean;
+	learn: boolean;
+	frequency: number | null;
+	paused_until: string;
+	active_at: string;
+}
+export interface Sticker {
+	id: string;
+	description: string;
+	emotions: string[];
+	status: "pending" | "approved" | "rejected";
+	source: string;
+	note?: string;
+	uses: number;
+}
+/** 在线套组的同步情况 */
+export interface StickerKit {
+	credit?: { title: string; url: string };
+	total: number;
+	done: number;
+	syncing: boolean;
+	error?: string;
+}
+export interface StickerLibrary {
+	stickers: Sticker[];
+	settings: { collect: boolean; max_collected: number; kit: string };
+	kit: StickerKit;
+	can_analyze: boolean;
+}
+export interface PluginField {
+	key: string;
+	label: string;
+	type: "text" | "secret" | "number" | "boolean" | "select";
+	help?: string;
+	required?: boolean;
+	default?: string | number | boolean;
+	options?: string[];
+}
+export interface PluginSettings {
+	enabled: boolean;
+	access: string;
+	sites: string[];
+	config: Record<string, string | number | boolean>;
+}
+export interface Plugin {
+	manifest: {
+		id: string;
+		name: string;
+		version: string;
+		description?: string;
+		author?: string;
+		homepage?: string;
+		config?: PluginField[];
+	};
+	settings: PluginSettings;
+	state: "stopped" | "starting" | "running" | "failed";
+	error?: string;
+	secrets: string[];
+	capabilities: {
+		tools?: { name: string; title: string; description: string; read_only?: boolean; admin?: boolean }[];
+		commands?: { name: string; description: string; admin?: boolean }[];
+		hooks?: string[];
+		models?: { id: string; label: string }[];
+	};
+}
+export interface UsageRow {
+	day: string;
+	site: string;
+	task: string;
+	model: string;
+	calls: number;
+	errors: number;
+	input: number;
+	output: number;
+	cached: number;
+	cost: number;
+	avg_ms: number;
+}
+export interface Audience {
+	access: string;
+	sites: string[];
+}
+export interface WebAccess extends Audience {
+	read: boolean;
+	search: string;
+	base_url: string;
+	api_key: string;
+}
+export interface McpServer extends Audience {
+	id: string;
+	name: string;
+	enabled: boolean;
+	url: string;
+	headers: Record<string, string>;
+	command: string[];
+	env: Record<string, string>;
+}
+export interface Connections {
+	settings: { web: WebAccess; servers: McpServer[] };
+	status: { id: string; connected: boolean; error: string; tools: string[] }[];
+	search_kinds: { id: string; label: string; help: string; default_base_url: string; needs_key: boolean }[];
+}
+export interface TraceStep {
+	kind: "model" | "tool";
+	name: string;
+	status: string;
+	input?: string;
+	output?: string;
+	ms: number;
+	tokens: { input: number; output: number; cached?: number };
+	cost?: number;
+}
+export interface Trace {
+	id: string;
+	created_at: string;
+	owner: string;
+	question: string;
+	reply: string;
+	error?: string;
+	ms: number;
+	tokens: number;
+	cost: number;
+	system?: string;
+	prompt?: string;
+	steps?: TraceStep[];
+}

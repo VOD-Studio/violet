@@ -134,5 +134,6 @@ func build() (*openapi3.T, error) {
 	registerAdminSubscriptionPaths(t)
 	registerAdminSystemPaths(t)
 	registerDrawPresetPaths(t)
+	registerMofuBotPaths(t)
 	return t, nil
 }

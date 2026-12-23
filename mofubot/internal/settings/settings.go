@@ -1,0 +1,185 @@
+// Package settings 管理每个站点的运行设置。
+package settings
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"time"
+
+	"github.com/VOD-Studio/mofubot/internal/store"
+)
+
+// ErrInvalid 表示设置内容不合法。
+var ErrInvalid = errors.New("设置无效")
+
+// Settings 是一个站点的设置，由后台修改，立即生效。
+type Settings struct {
+	PersonaID string `json:"persona_id"`
+	Timezone  string `json:"timezone"`
+	Widget    Widget `json:"widget"`
+	Limits    Limits `json:"limits"`
+	// DisabledFunctions 是网站登记了但不允许使用的功能。
+	DisabledFunctions []string `json:"disabled_functions"`
+	// GuestsAllowed 决定未登录访客能否对话。
+	GuestsAllowed bool `json:"guests_allowed"`
+	// RetentionDays 是对话保留天数，0 表示一直保留。
+	RetentionDays int `json:"retention_days"`
+	// Memory 决定是否为登录用户保存长期记忆，用户自己还可以单独关闭。
+	Memory bool `json:"memory"`
+	// Trace 记录每次回答的过程供排查，内容包括用户的问题。默认关闭。
+	Trace bool `json:"trace"`
+	// Chat 是在网站聊天室里发言的设置。
+	Chat Chat `json:"chat"`
+}
+
+// Chat 决定 MofuBot 在聊天室里何时、怎样发言。单个聊天室可以另行开启旁听或调整频率。
+type Chat struct {
+	Enabled bool `json:"enabled"`
+	// Frequency 是旁听时主动插话的积极程度，0 到 1，0 表示从不。
+	Frequency float64 `json:"frequency"`
+	// Periods 按时段调整积极程度，不影响被 @ 时的回复。
+	Periods []Period `json:"periods"`
+	// BlockedWords 出现在消息里时不处理该消息，出现在回复里时不发送。
+	BlockedWords []string `json:"blocked_words"`
+	// Split 把较长的回复分成几条发送。
+	Split bool `json:"split"`
+	// Typing 按字数模拟打字的停顿。
+	Typing bool `json:"typing"`
+	// TypoChance 是每条消息出现一个同音错字的概率，0 到 1。
+	TypoChance float64 `json:"typo_chance"`
+	// Learned 决定使用哪些学到的说法与词语：off、approved（只用审核过的）或 all（除了被拒绝的）。
+	Learned string `json:"learned"`
+	// ShareLearned 让一个聊天室学到的内容也用在其他聊天室。
+	ShareLearned bool `json:"share_learned"`
+	// LearnExclude 是不作为学习来源的用户，填写用户 ID 或名称。
+	LearnExclude []string `json:"learn_exclude"`
+}
+
+// Period 是一天中的一段时间，可以跨过零点。
+type Period struct {
+	// From 与 To 的格式为 HH:MM。
+	From string `json:"from"`
+	To   string `json:"to"`
+	// Factor 与积极程度相乘，0 表示这段时间不插话。
+	Factor float64 `json:"factor"`
+}
+
+// FrequencyAt 返回某一时刻的积极程度。base 是站点或聊天室的基础值。
+func (c Chat) FrequencyAt(base float64, now time.Time) float64 {
+	clock := now.Format("15:04")
+	for _, p := range c.Periods {
+		if (p.From <= p.To && clock >= p.From && clock < p.To) || (p.From > p.To && (clock >= p.From || clock < p.To)) {
+			return min(base*p.Factor, 1)
+		}
+	}
+	return base
+}
+
+func (c Chat) validate() error {
+	if c.Frequency < 0 || c.Frequency > 1 || c.TypoChance < 0 || c.TypoChance > 1 {
+		return fmt.Errorf("%w: 频率与错字概率必须在 0 到 1 之间", ErrInvalid)
+	}
+	if len(c.Periods) > 24 || len(c.BlockedWords) > 500 {
+		return fmt.Errorf("%w: 时段最多 24 个，屏蔽词最多 500 个", ErrInvalid)
+	}
+	if !slices.Contains([]string{"off", "approved", "all"}, c.Learned) || len(c.LearnExclude) > 500 {
+		return fmt.Errorf("%w: 学习内容的使用范围不正确，或排除的用户超过 500 个", ErrInvalid)
+	}
+	for _, p := range c.Periods {
+		if !clock.MatchString(p.From) || !clock.MatchString(p.To) || p.Factor < 0 || p.Factor > 10 {
+			return fmt.Errorf("%w: 时段需为 HH:MM，倍数在 0 到 10 之间", ErrInvalid)
+		}
+	}
+	return nil
+}
+
+// Widget 是聊天窗口的外观。
+type Widget struct {
+	Enabled  bool   `json:"enabled"`
+	Color    string `json:"color"`
+	Position string `json:"position"`
+}
+
+// Limits 是每天的用量上限，0 表示不限制。
+type Limits struct {
+	GuestMessages int `json:"guest_messages"`
+	UserMessages  int `json:"user_messages"`
+	Tokens        int `json:"tokens"`
+}
+
+// Default 返回新站点的设置。
+func Default() Settings {
+	return Settings{
+		Timezone: "Asia/Shanghai", GuestsAllowed: true, RetentionDays: 90, Memory: true, DisabledFunctions: []string{},
+		Widget: Widget{Enabled: true, Color: "#c2703d", Position: "right"},
+		Chat:   Chat{Enabled: true, Frequency: 0.3, Periods: []Period{}, BlockedWords: []string{}, Split: true, Typing: true, Learned: "approved", LearnExclude: []string{}},
+		Limits: Limits{GuestMessages: 20, UserMessages: 200, Tokens: 5_000_000},
+	}
+}
+
+var (
+	color = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+	clock = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
+)
+
+func (s Settings) validate() error {
+	if _, err := time.LoadLocation(s.Timezone); err != nil || s.Timezone == "" {
+		return fmt.Errorf("%w: 时区 %q 不存在", ErrInvalid, s.Timezone)
+	}
+	if !color.MatchString(s.Widget.Color) || !slices.Contains([]string{"left", "right"}, s.Widget.Position) {
+		return fmt.Errorf("%w: 窗口颜色需为 #rrggbb，位置需为 left 或 right", ErrInvalid)
+	}
+	if s.Limits.GuestMessages < 0 || s.Limits.UserMessages < 0 || s.Limits.Tokens < 0 || s.RetentionDays < 0 {
+		return fmt.Errorf("%w: 数值不能为负", ErrInvalid)
+	}
+	return s.Chat.validate()
+}
+
+// Location 返回站点时区。
+func (s Settings) Location() *time.Location {
+	loc, err := time.LoadLocation(s.Timezone)
+	if err != nil {
+		return time.UTC
+	}
+	return loc
+}
+
+// Service 读写站点设置。
+type Service struct{ db *store.DB }
+
+// NewService 创建设置服务。
+func NewService(db *store.DB) *Service { return &Service{db} }
+
+// Get 读取设置，未保存过的字段使用默认值。
+func (s *Service) Get(ctx context.Context, siteID string) (Settings, error) {
+	v := Default()
+	var data string
+	err := s.db.Read.QueryRowContext(ctx, `SELECT data FROM site_settings WHERE site_id = ?`, siteID).Scan(&data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return v, nil
+	}
+	if err != nil {
+		return v, err
+	}
+	return v, json.Unmarshal([]byte(data), &v)
+}
+
+// Save 保存设置。
+func (s *Service) Save(ctx context.Context, siteID string, v Settings) error {
+	if err := v.validate(); err != nil {
+		return err
+	}
+	if v.DisabledFunctions == nil {
+		v.DisabledFunctions = []string{}
+	}
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	return store.MustAffect(s.db.Write.ExecContext(ctx, `INSERT INTO site_settings (site_id, data) SELECT id, ? FROM sites WHERE id = ? ON CONFLICT (site_id) DO UPDATE SET data = excluded.data`, string(raw), siteID))
+}

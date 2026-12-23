@@ -1,0 +1,526 @@
+# 每个 API 操作对 MofuBot 的开放方式。新增接口必须在这里登记，否则测试失败。
+#
+# public   访客也能使用的只读查询
+# read     登录后可用的只读查询
+# write    会修改数据，但影响小且容易撤销，执行后告知用户
+# confirm  用户在页面上确认后才执行，也用于读取私密聊天
+# danger   同 confirm，确认按钮使用警示样式
+# none     不开放，末尾注明原因
+#
+# 这里只决定是否开放以及是否需要确认，权限仍由接口自己校验。
+
+read     GET    /admin/announcements
+confirm  POST   /admin/announcements
+read     GET    /admin/announcements/counts
+read     GET    /admin/announcements/{id}
+confirm  PATCH  /admin/announcements/{id}
+danger   DELETE /admin/announcements/{id}
+read     GET    /admin/api-tokens
+none     POST   /admin/api-tokens  # 凭据
+none     PATCH  /admin/api-tokens/{id}  # 凭据
+danger   DELETE /admin/api-tokens/{id}
+none     POST   /admin/api-tokens/{id}/token  # 凭据
+read     GET    /admin/chat-badges/grants
+confirm  POST   /admin/chat-badges/grants
+danger   DELETE /admin/chat-badges/grants/{userId}/{badgeId}
+read     GET    /admin/chat-bots
+none     POST   /admin/chat-bots  # 凭据
+confirm  PATCH  /admin/chat-bots/{botId}
+danger   DELETE /admin/chat-bots/{botId}
+read     GET    /admin/chat-bots/{botId}/commands
+none     POST   /admin/chat-bots/{botId}/regenerate-token  # 凭据
+none     POST   /admin/chat-bots/{botId}/token  # 凭据
+read     GET    /admin/chat-channels
+confirm  POST   /admin/chat-channels
+confirm  PATCH  /admin/chat-channels/{channelId}
+confirm  POST   /admin/chat-channels/{channelId}/archive
+confirm  POST   /admin/chat-channels/{channelId}/unarchive
+read     GET    /admin/chat-federation/peers
+none     POST   /admin/chat-federation/peers  # 凭据
+danger   DELETE /admin/chat-federation/peers/{domain}
+read     GET    /admin/comments
+confirm  PATCH  /admin/comments/batch-status
+read     GET    /admin/comments/counts
+read     GET    /admin/comments/pending
+read     GET    /admin/comments/pending/count
+read     GET    /admin/comments/{id}
+danger   POST   /admin/comments/{id}/blacklist
+confirm  POST   /admin/comments/{id}/reply
+none     GET    /admin/emojis/bilibili/cookie  # 凭据
+none     POST   /admin/emojis/bilibili/refetch  # 凭据
+read     GET    /admin/emojis/bilibili/refetch/status
+read     GET    /admin/emojis/custom
+read     GET    /admin/emojis/groups
+confirm  POST   /admin/emojis/groups
+confirm  PATCH  /admin/emojis/groups/batch-status
+confirm  PATCH  /admin/emojis/groups/{id}
+danger   DELETE /admin/emojis/groups/{id}
+read     GET    /admin/emojis/groups/{id}/emojis
+confirm  POST   /admin/emojis/groups/{id}/emojis
+confirm  PUT    /admin/emojis/groups/{id}/size
+confirm  PATCH  /admin/emojis/{id}
+danger   DELETE /admin/emojis/{id}
+read     GET    /admin/friend-links
+confirm  POST   /admin/friend-links
+read     GET    /admin/friend-links/pending/count
+write    POST   /admin/friend-links/probe
+confirm  PATCH  /admin/friend-links/{id}
+danger   DELETE /admin/friend-links/{id}
+confirm  POST   /admin/friend-links/{id}/approve
+confirm  POST   /admin/friend-links/{id}/disable
+confirm  POST   /admin/friend-links/{id}/reject
+confirm  POST   /admin/friend-links/{id}/restore
+read     GET    /admin/galleries
+write    POST   /admin/galleries
+read     GET    /admin/galleries/{id}
+confirm  PUT    /admin/galleries/{id}
+danger   DELETE /admin/galleries/{id}
+confirm  POST   /admin/galleries/{id}/publish
+confirm  POST   /admin/galleries/{id}/unpublish
+confirm  GET    /admin/invites
+danger   POST   /admin/invites
+confirm  POST   /admin/invites/{id}/revoke
+read     GET    /admin/logs
+read     GET    /admin/logs/user/{id}
+read     GET    /admin/media
+danger   POST   /admin/media/batch-delete
+read     GET    /admin/media/orphans/preview
+confirm  POST   /admin/media/references/reconcile
+confirm  PATCH  /admin/media/{id}
+danger   DELETE /admin/media/{id}
+read     GET    /admin/media/{id}/references
+read     GET    /admin/moderation/blacklist
+confirm  POST   /admin/moderation/blacklist
+confirm  PATCH  /admin/moderation/blacklist/{id}
+danger   DELETE /admin/moderation/blacklist/{id}
+read     GET    /admin/moderation/policies
+confirm  PUT    /admin/moderation/policies/{scene}
+read     GET    /admin/moderation/terms
+confirm  POST   /admin/moderation/terms
+none     GET    /admin/moderation/terms/export  # 文件
+none     POST   /admin/moderation/terms/import  # 文件
+confirm  POST   /admin/moderation/terms/reset-builtin
+confirm  PATCH  /admin/moderation/terms/{id}
+danger   DELETE /admin/moderation/terms/{id}
+read     POST   /admin/moderation/test
+read     GET    /admin/mofubot
+none     POST   /admin/mofubot/login  # 凭据
+none     POST   /admin/mofubot/model  # 凭据
+read     GET    /admin/music/account
+danger   DELETE /admin/music/account
+none     POST   /admin/music/account/refresh  # 凭据
+read     GET    /admin/music/library/playlists
+read     GET    /admin/music/library/playlists/{id}/tracks
+read     GET    /admin/music/library/search
+none     POST   /admin/music/login/qr  # 凭据
+none     DELETE /admin/music/login/qr/{id}  # 凭据
+none     POST   /admin/music/login/qr/{id}/check  # 凭据
+read     GET    /admin/music/playlists
+confirm  POST   /admin/music/playlists
+confirm  PUT    /admin/music/playlists/order
+confirm  PATCH  /admin/music/playlists/{id}
+danger   DELETE /admin/music/playlists/{id}
+read     GET    /admin/music/status
+read     POST   /admin/music/verify
+read     GET    /admin/notes
+write    POST   /admin/notes
+read     GET    /admin/notes/counts
+read     GET    /admin/notes/{id}
+confirm  PUT    /admin/notes/{id}
+danger   DELETE /admin/notes/{id}
+read     GET    /admin/notes/{id}/post-draft
+write    POST   /admin/notes/{id}/post-draft
+confirm  POST   /admin/notes/{id}/publish
+none     PUT    /admin/oauth/credentials  # 凭据
+read     GET    /admin/oauth/status
+none     POST   /admin/oauth/verify  # 凭据
+read     GET    /admin/permissions
+danger   POST   /admin/permissions
+danger   PATCH  /admin/permissions/{id}
+danger   DELETE /admin/permissions/{id}
+read     GET    /admin/personas
+write    POST   /admin/personas
+read     GET    /admin/personas/{id}
+confirm  PUT    /admin/personas/{id}
+danger   DELETE /admin/personas/{id}
+confirm  POST   /admin/personas/{id}/activate
+read     GET    /admin/posts
+write    POST   /admin/posts
+danger   POST   /admin/posts/batch
+read     GET    /admin/posts/counts
+none     POST   /admin/posts/import-markdown  # 文件
+none     POST   /admin/posts/import-markdown/prepare  # 文件
+confirm  POST   /admin/posts/import-url
+confirm  POST   /admin/posts/reorder
+read     POST   /admin/posts/slugify
+read     GET    /admin/posts/versions/{versionId}
+read     GET    /admin/posts/{id}
+confirm  PUT    /admin/posts/{id}
+danger   DELETE /admin/posts/{id}
+confirm  PATCH  /admin/posts/{id}/featured
+danger   DELETE /admin/posts/{id}/hard
+confirm  POST   /admin/posts/{id}/restore
+confirm  PATCH  /admin/posts/{id}/status
+read     GET    /admin/posts/{id}/versions
+confirm  POST   /admin/posts/{id}/versions/{versionId}/restore
+read     GET    /admin/posts/{id}/views
+read     GET    /admin/presence/devices
+none     POST   /admin/presence/devices  # 凭据
+danger   DELETE /admin/presence/devices/{id}
+read     GET    /admin/presence/settings
+confirm  PUT    /admin/presence/settings
+confirm  POST   /admin/projects
+confirm  PUT    /admin/projects/{id}
+danger   DELETE /admin/projects/{id}
+confirm  POST   /admin/projects/{projectID}/roadmap/items
+confirm  PUT    /admin/projects/{projectID}/roadmap/items/{id}
+danger   DELETE /admin/projects/{projectID}/roadmap/items/{id}
+confirm  POST   /admin/projects/{projectID}/roadmap/items/{id}/move
+confirm  POST   /admin/projects/{projectID}/roadmap/items/{id}/restore
+confirm  POST   /admin/projects/{projectID}/roadmap/relations
+danger   DELETE /admin/projects/{projectID}/roadmap/relations/{relationID}
+none     GET    /admin/resumes/members/{userId}  # 含私密链接
+read     GET    /admin/resumes/public
+read     GET    /admin/resumes/renderer-health
+confirm  POST   /admin/resumes/renderer-restart
+read     GET    /admin/resumes/settings
+confirm  PUT    /admin/resumes/settings
+confirm  POST   /admin/resumes/{id}/unpublish
+read     GET    /admin/roles
+danger   POST   /admin/roles
+read     GET    /admin/roles/{id}
+danger   PATCH  /admin/roles/{id}
+danger   DELETE /admin/roles/{id}
+danger   PUT    /admin/roles/{id}/permissions
+read     GET    /admin/series
+confirm  POST   /admin/series
+confirm  POST   /admin/series/cover/generate
+read     GET    /admin/series/{id}
+confirm  PATCH  /admin/series/{id}
+danger   DELETE /admin/series/{id}
+confirm  POST   /admin/series/{id}/chapters
+confirm  PUT    /admin/series/{id}/chapters/order
+confirm  PATCH  /admin/series/{id}/chapters/{postId}
+danger   DELETE /admin/series/{id}/chapters/{postId}
+confirm  POST   /admin/series/{id}/cover/generate
+confirm  POST   /admin/series/{id}/sections
+confirm  PUT    /admin/series/{id}/sections/order
+danger   DELETE /admin/series/{id}/sections/{sectionId}
+read     GET    /admin/settings/about
+confirm  PUT    /admin/settings/about
+read     GET    /admin/settings/auth
+danger   PUT    /admin/settings/auth
+read     GET    /admin/settings/code-runner
+confirm  PUT    /admin/settings/code-runner
+read     GET    /admin/settings/general
+confirm  PUT    /admin/settings/general
+read     GET    /admin/settings/github
+confirm  PUT    /admin/settings/github
+read     GET    /admin/settings/image
+confirm  PUT    /admin/settings/image
+read     GET    /admin/settings/llm
+none     PUT    /admin/settings/llm  # 凭据
+read     GET    /admin/settings/profile
+confirm  PUT    /admin/settings/profile
+read     GET    /admin/settings/rate-limit
+confirm  PUT    /admin/settings/rate-limit
+read     GET    /admin/settings/upload-queue
+confirm  PUT    /admin/settings/upload-queue
+read     GET    /admin/stats
+read     GET    /admin/stats/navigation
+read     GET    /admin/stats/overview
+read     GET    /admin/stats/views
+read     GET    /admin/subscriptions
+confirm  POST   /admin/subscriptions
+read     GET    /admin/subscriptions/{id}
+confirm  PUT    /admin/subscriptions/{id}
+danger   DELETE /admin/subscriptions/{id}
+confirm  POST   /admin/subscriptions/{id}/fetch
+confirm  POST   /admin/subscriptions/{id}/pause
+confirm  POST   /admin/subscriptions/{id}/resume
+confirm  PUT    /admin/system/backup-settings
+read     GET    /admin/system/backups
+write    POST   /admin/system/backups
+none     POST   /admin/system/backups/import  # 数据库
+none     DELETE /admin/system/backups/{filename}  # 数据库
+none     GET    /admin/system/backups/{filename}/download  # 数据库
+none     POST   /admin/system/backups/{filename}/restore  # 数据库
+read     GET    /admin/system/database
+none     POST   /admin/system/export  # 数据库
+read     GET    /admin/system/history
+read     GET    /admin/system/http-overview
+read     GET    /admin/system/schema
+read     GET    /admin/system/snapshot
+none     POST   /admin/system/sql  # 数据库
+read     GET    /admin/system/tasks/{id}
+read     GET    /admin/tags
+read     GET    /admin/tags/counts
+read     GET    /admin/tweets
+read     GET    /admin/tweets/counts
+danger   POST   /admin/tweets/delete
+confirm  POST   /admin/tweets/hide
+confirm  POST   /admin/tweets/restore
+confirm  PUT    /admin/tweets/{id}/pin
+danger   DELETE /admin/tweets/{id}/pin
+read     GET    /admin/users
+none     POST   /admin/users  # 凭据
+danger   POST   /admin/users/batch-role
+danger   POST   /admin/users/batch-status
+none     POST   /admin/users/merge  # 凭据
+read     GET    /admin/users/{id}
+confirm  PUT    /admin/users/{id}
+danger   DELETE /admin/users/{id}
+confirm  POST   /admin/users/{id}/restore
+danger   POST   /admin/users/{id}/revoke-sessions
+danger   PATCH  /admin/users/{id}/role
+danger   PATCH  /admin/users/{id}/status
+public   GET    /announcements
+public   GET    /announcements/{id}
+none     POST   /auth/connections/{provider}  # 凭据
+none     DELETE /auth/connections/{provider}  # 凭据
+none     GET    /auth/csrf-token  # 凭据
+none     POST   /auth/forgot-password  # 凭据
+none     POST   /auth/github  # 凭据
+none     POST   /auth/google  # 凭据
+none     POST   /auth/invites/preview  # 凭据
+none     POST   /auth/link/confirm  # 凭据
+none     POST   /auth/login  # 凭据
+none     POST   /auth/logout  # 凭据
+read     GET    /auth/me
+none     PATCH  /auth/password  # 凭据
+confirm  PATCH  /auth/profile
+none     POST   /auth/register  # 凭据
+none     POST   /auth/reset-password  # 凭据
+none     GET    /auth/session  # 凭据
+none     POST   /auth/verify-email  # 凭据
+read     GET    /chat/appearance
+write    PUT    /chat/appearance
+read     GET    /chat/appearances
+read     GET    /chat/badges
+none     POST   /chat/bot/avatar  # 其他凭据
+none     PUT    /chat/bot/commands  # 其他凭据
+none     GET    /chat/bot/conversations  # 其他凭据
+none     GET    /chat/bot/conversations/{conversationId}  # 其他凭据
+none     GET    /chat/bot/conversations/{conversationId}/messages  # 其他凭据
+none     POST   /chat/bot/conversations/{conversationId}/messages  # 其他凭据
+none     PATCH  /chat/bot/conversations/{conversationId}/messages/{messageId}  # 其他凭据
+none     POST   /chat/bot/conversations/{conversationId}/typing  # 其他凭据
+none     GET    /chat/bot/emojis  # 其他凭据
+none     POST   /chat/bot/emojis/{customEmojiId}/favorite  # 其他凭据
+none     DELETE /chat/bot/emojis/{customEmojiId}/favorite  # 其他凭据
+none     GET    /chat/bot/events  # 其他凭据
+none     POST   /chat/bot/media  # 其他凭据
+none     GET    /chat/bot/profile  # 其他凭据
+read     GET    /chat/channels
+read     GET    /chat/channels/{channelId}
+confirm  POST   /chat/channels/{channelId}/join
+read     GET    /chat/channels/{channelId}/messages
+read     GET    /chat/contacts
+confirm  GET    /chat/conversations
+confirm  POST   /chat/conversations
+confirm  GET    /chat/conversations/{conversationId}
+confirm  PATCH  /chat/conversations/{conversationId}
+read     GET    /chat/conversations/{conversationId}/bot-commands
+confirm  POST   /chat/conversations/{conversationId}/federation
+danger   DELETE /chat/conversations/{conversationId}/federation
+confirm  POST   /chat/conversations/{conversationId}/federation/actions
+confirm  POST   /chat/conversations/{conversationId}/federation/invitations
+read     GET    /chat/conversations/{conversationId}/members
+confirm  POST   /chat/conversations/{conversationId}/members
+danger   DELETE /chat/conversations/{conversationId}/members/me
+danger   DELETE /chat/conversations/{conversationId}/members/{userId}
+confirm  PATCH  /chat/conversations/{conversationId}/members/{userId}/speaking
+confirm  GET    /chat/conversations/{conversationId}/messages
+confirm  POST   /chat/conversations/{conversationId}/messages
+confirm  PATCH  /chat/conversations/{conversationId}/messages/{messageId}
+danger   DELETE /chat/conversations/{conversationId}/messages/{messageId}
+none     GET    /chat/conversations/{conversationId}/messages/{messageId}/federated-media/{mediaID}  # 文件
+read     GET    /chat/conversations/{conversationId}/messages/{messageId}/reactions
+confirm  POST   /chat/conversations/{conversationId}/messages/{messageId}/reactions
+danger   DELETE /chat/conversations/{conversationId}/messages/{messageId}/reactions/{emojiId}
+confirm  GET    /chat/conversations/{conversationId}/messages/{messageId}/readers
+write    PATCH  /chat/conversations/{conversationId}/mute
+write    POST   /chat/conversations/{conversationId}/read
+none     POST   /chat/conversations/{conversationId}/typing  # 浏览器
+none     GET    /chat/events  # 长连接
+none     GET    /chat/federation/avatars/{mediaID}  # 文件
+confirm  POST   /chat/federation/direct-messages
+read     GET    /chat/federation/settings
+confirm  PATCH  /chat/federation/settings
+none     GET    /chat/push/config  # 浏览器
+none     POST   /chat/push/subscription  # 浏览器
+none     DELETE /chat/push/subscription  # 浏览器
+read     GET    /chat/settings
+confirm  PATCH  /chat/settings
+read     GET    /chat/unread-count
+read     GET    /chat/users/{username}
+public   GET    /code-runner/policy
+confirm  POST   /code-runner/run
+none     POST   /code-runner/run/stream  # 长连接
+none     GET    /code-runner/stream  # 长连接
+read     GET    /code-runner/tasks/{id}
+public   GET    /comments/latest
+public   POST   /comments/reactions/batch
+public   GET    /comments/{commentId}/replies
+public   GET    /comments/{comment_id}/reactions
+write    POST   /comments/{comment_id}/reactions
+write    DELETE /comments/{comment_id}/reactions/{emoji_id}
+danger   DELETE /comments/{id}
+confirm  PATCH  /comments/{id}/approve
+confirm  PATCH  /comments/{id}/spam
+none     POST   /custom-emojis  # 文件
+read     GET    /custom-emojis/mine
+danger   DELETE /custom-emojis/{id}
+write    POST   /custom-emojis/{id}/favorite
+write    DELETE /custom-emojis/{id}/favorite
+confirm  POST   /draw-presets
+public   GET    /draw-presets/{code}
+public   GET    /emojis
+public   GET    /emojis/catalog
+public   GET    /emojis/groups/{name}
+public   GET    /friend-links
+confirm  POST   /friend-links
+none     POST   /friend-links/code  # 凭据
+public   GET    /galleries
+public   GET    /galleries/{slug}
+public   GET    /gallery-summary
+public   GET    /github/contributions
+public   GET    /github/repos
+read     GET    /github/repos/{owner}/{repo}
+public   GET    /journal
+public   GET    /journal/growth
+public   GET    /journal/progress/{projectId}/{day}
+read     GET    /link-cards/bilibili
+read     GET    /link-cards/bilibili/related
+confirm  POST   /link-cards/lookup
+read     GET    /me/resumes
+write    POST   /me/resumes
+confirm  POST   /me/resumes/import
+read     GET    /me/resumes/quota
+read     GET    /me/resumes/{id}
+confirm  PUT    /me/resumes/{id}
+danger   DELETE /me/resumes/{id}
+write    POST   /me/resumes/{id}/clone
+read     GET    /me/resumes/{id}/export
+none     GET    /me/resumes/{id}/pdf  # 文件
+confirm  POST   /me/resumes/{id}/primary
+confirm  POST   /me/resumes/{id}/publish
+read     GET    /me/resumes/{id}/revisions
+confirm  POST   /me/resumes/{id}/revisions/{revId}/restore
+none     GET    /me/resumes/{id}/shares  # 凭据
+none     POST   /me/resumes/{id}/shares  # 凭据
+none     PATCH  /me/resumes/{id}/shares/{shareId}  # 凭据
+danger   DELETE /me/resumes/{id}/shares/{shareId}
+read     GET    /media
+danger   POST   /media/batch-delete
+public   GET    /media/{id}
+danger   DELETE /media/{id}
+none     GET    /music/playback  # 浏览器
+none     GET    /mofubot  # 聊天窗口自身
+none     POST   /mofubot/confirmations/{id}  # 只能由用户本人确认
+none     POST   /mofubot/identity  # 凭据
+public   GET    /music/playlists
+public   GET    /music/playlists/{id}/tracks
+public   GET    /music/songs/search
+public   GET    /music/songs/{id}
+public   GET    /music/songs/{id}/lyric
+none     GET    /music/songs/{id}/stream  # 文件
+none     GET    /music/songs/{id}/url  # 文件
+public   GET    /notes
+public   GET    /notes/{id}
+read     GET    /notifications
+none     GET    /notifications/push/config  # 浏览器
+none     POST   /notifications/push/subscription  # 浏览器
+none     DELETE /notifications/push/subscription  # 浏览器
+write    POST   /notifications/read-all
+none     GET    /notifications/stream  # 长连接
+read     GET    /notifications/unread-count
+write    POST   /notifications/{id}/read
+none     POST   /omp-usage/batch  # 其他凭据
+read     GET    /omp-usage/models
+read     GET    /omp-usage/summary
+read     GET    /omp-usage/timeseries
+public   GET    /persona
+public   GET    /posts
+public   GET    /posts/archive
+public   GET    /posts/archive/{year}
+public   GET    /posts/filters/tags
+public   GET    /posts/search
+none     POST   /posts/{id}/view  # 浏览器
+public   GET    /posts/{postId}/annotations/summary
+public   GET    /posts/{postId}/comments
+confirm  POST   /posts/{postId}/comments
+none     POST   /posts/{postId}/comments/code  # 凭据
+public   GET    /posts/{slug}
+public   GET    /presence
+none     GET    /presence/ingest  # 长连接
+none     GET    /presence/stream  # 长连接
+public   GET    /projects
+public   GET    /projects/by-slug/{slug}
+public   GET    /projects/by-slug/{slug}/roadmap
+public   GET    /projects/{id}
+public   GET    /publications
+public   GET    /releases
+public   GET    /resume
+none     GET    /resume/pdf  # 文件
+none     GET    /resumes/shared/{token}  # 凭据
+none     GET    /resumes/shared/{token}/pdf  # 凭据
+none     POST   /resumes/shared/{token}/verify  # 凭据
+public   GET    /series
+public   GET    /series/context/{postSlug}
+public   GET    /series/{slug}
+public   GET    /settings
+public   GET    /site-identity
+none     GET    /site-impressions  # 浏览器
+none     POST   /site-impressions  # 浏览器
+public   GET    /stats
+public   GET    /tags
+confirm  POST   /tags
+confirm  PATCH  /tags/{id}
+danger   DELETE /tags/{id}
+public   GET    /tweets
+confirm  POST   /tweets
+none     POST   /tweets/bot  # 其他凭据
+none     POST   /tweets/bot/media  # 其他凭据
+none     DELETE /tweets/bot/{tweetId}  # 其他凭据
+none     POST   /tweets/bot/{tweetId}/comments  # 其他凭据
+none     DELETE /tweets/bot/{tweetId}/comments/{commentId}  # 其他凭据
+none     POST   /tweets/bot/{tweetId}/like  # 其他凭据
+none     DELETE /tweets/bot/{tweetId}/like  # 其他凭据
+read     POST   /tweets/external/preview
+read     GET    /tweets/external/resolve
+danger   DELETE /tweets/external/{externalId}
+none     GET    /tweets/external/{externalId}/media/{index}/video  # 文件
+confirm  POST   /tweets/external/{externalId}/refresh
+public   GET    /tweets/pinned
+public   GET    /tweets/sidebar
+public   GET    /tweets/topics/{tag}
+public   GET    /tweets/{id}
+danger   DELETE /tweets/{id}
+public   GET    /tweets/{id}/comments
+confirm  POST   /tweets/{id}/comments
+public   POST   /tweets/{id}/comments/reactions/batch
+danger   DELETE /tweets/{id}/comments/{commentId}
+public   GET    /tweets/{id}/comments/{commentId}/reactions
+write    POST   /tweets/{id}/comments/{commentId}/reactions
+write    DELETE /tweets/{id}/comments/{commentId}/reactions/{emojiId}
+public   GET    /tweets/{id}/comments/{commentId}/replies
+public   GET    /tweets/{id}/context
+write    POST   /tweets/{id}/like
+write    DELETE /tweets/{id}/like
+none     POST   /tweets/{id}/views  # 浏览器
+none     POST   /uploads  # 文件
+none     POST   /uploads/emoji  # 文件
+none     GET    /uploads/instant  # 文件
+none     GET    /uploads/policy  # 文件
+none     POST   /uploads/replace  # 文件
+none     POST   /uploads/thumbnail  # 文件
+none     GET    /uploads/{uploadId}  # 文件
+none     DELETE /uploads/{uploadId}  # 文件
+none     PUT    /uploads/{uploadId}/chunks/{index}  # 文件
+none     POST   /uploads/{uploadId}/complete  # 文件
+public   GET    /users/{username}
+public   GET    /users/{username}/activity
+public   GET    /users/{username}/resume
+none     GET    /users/{username}/resume/pdf  # 文件
+public   GET    /users/{username}/tweets

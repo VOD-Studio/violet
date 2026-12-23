@@ -1,0 +1,30 @@
+{
+	"vcs": {
+		"enabled": true,
+		"clientKind": "git",
+		"useIgnoreFile": true
+	},
+	"formatter": {
+		"lineWidth": 130
+	},
+	"linter": {
+		"rules": {
+			"preset": "recommended",
+			"suspicious": {
+				"useIterableCallbackReturn": "off"
+			},
+			"a11y": {
+				"noNoninteractiveTabindex": "off"
+			},
+			"complexity": {
+				"noImportantStyles": "off"
+			},
+			"style": {
+				"noDescendingSpecificity": "off"
+			}
+		}
+	},
+	"files": {
+		"includes": ["**", "!**/*.md", "!**/dist"]
+	}
+}
