@@ -167,7 +167,8 @@ func scan(r *sql.Rows) (p Persona, err error) {
 	if err = r.Scan(&id, &data, &updated); err == nil {
 		err = json.Unmarshal([]byte(data), &p)
 	}
-	p.ID, p.UpdatedAt = id, time.Unix(updated, 0).UTC()
+	// 音色单独存放，搬来的数据里带着的不算数。
+	p.ID, p.VoiceIDs, p.UpdatedAt = id, nil, time.Unix(updated, 0).UTC()
 	return p, err
 }
 

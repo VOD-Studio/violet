@@ -2,8 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { api, type Model, type ModelConfig, type Persona, type Voice } from "./api.ts";
+import { served, servedIn } from "./i18n.ts";
 import { useData } from "./query.ts";
 import { Area, Button, Card, Combo, Field, Hint } from "./ui.tsx";
+
+/** 音色里由服务端写好的说明 */
+const WRITTEN = new Set(["note", "group"]);
 
 type Editing = { value: Persona; onChange: (patch: Partial<Persona>) => void };
 
@@ -43,7 +47,7 @@ function ModelVoice({ model, kind, value, onChange }: Editing & { model: Model; 
 	const path = `models/${model.id}/voices`;
 	const { data: voices = [], error } = useQuery({
 		queryKey: [path],
-		queryFn: () => api<{ voices: Voice[] }>("GET", path).then((v) => v.voices),
+		queryFn: () => api<{ voices: Voice[] }>("GET", path).then((v) => servedIn(v.voices, WRITTEN)),
 		meta: { quiet: true },
 	});
 	const hints = (value.voice_hints ?? []).filter((h) => h.kind === kind);
@@ -75,7 +79,7 @@ function ModelVoice({ model, kind, value, onChange }: Editing & { model: Model; 
 			help={
 				<>
 					{chosen ? `现在用的是${describe(chosen)}。` : spare ? `没有选，默认用${describe(spare)}。` : "没有选，用模型默认的。"}
-					{error && `没有读到音色列表，可以直接填写：${error.message}`}
+					{error && `没有读到音色列表，可以直接填写：${served(error.message)}`}
 				</>
 			}
 		>

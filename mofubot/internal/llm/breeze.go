@@ -12,10 +12,8 @@ import (
 
 func init() {
 	Register(Kind{ID: "breeze", Label: "Breeze Blue", DefaultBaseURL: "https://api.breeze.blue/v1",
-		Help: "只提供语音合成。" + breezeNote, New: func(cfg ProviderConfig) (Provider, error) { return &breeze{cfg}, nil }})
+		Help: "只提供语音合成。商用需要付费套餐，免费版以它的条款为准。", New: func(cfg ProviderConfig) (Provider, error) { return &breeze{cfg}, nil }})
 }
-
-const breezeNote = "商用需要付费套餐，免费版以它的条款为准。"
 
 // breeze 只会语音合成，音色是音色库里的编号。
 type breeze struct{ cfg ProviderConfig }
@@ -68,8 +66,8 @@ func (p *breeze) ListVoices(ctx context.Context, _ string, extra map[string]any)
 		group string
 		query url.Values
 	}{
-		{"自己的音色", url.Values{"voice_type": {"personal"}}},
-		{"常用的公共音色", url.Values{"voice_type": {"default"}, "sort": {"trend"}, "language_code": {cmp.Or(language, "zh")}}},
+		{group: "自己的音色", query: url.Values{"voice_type": {"personal"}}},
+		{group: "常用的公共音色", query: url.Values{"voice_type": {"default"}, "sort": {"trend"}, "language_code": {cmp.Or(language, "zh")}}},
 	} {
 		from.query.Set("page_size", "100")
 		var out struct {

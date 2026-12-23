@@ -28,5 +28,10 @@ export function servedMessages() {
 	for (const [, text] of [tasks, ...steps].join("\n").matchAll(/"([^"]*[\u4e00-\u9fff][^"]*)"/g)) found.add(text as string);
 	const vendors = readFileSync(`${root}llm/vendors.go`, "utf8").matchAll(/^\t\{"[^"]+", "([^"]*[\u4e00-\u9fff][^"]*)"/gm);
 	for (const [, name] of vendors) found.add(name as string);
+	// 音色的说明和分组
+	for (const file of globSync("llm/*.go", { cwd: root })) {
+		const code = readFileSync(root + file, "utf8");
+		for (const [, text] of code.matchAll(/\b(?:Note|group): "([^"]*[\u4e00-\u9fff][^"]*)"/g)) found.add(text as string);
+	}
 	return [...found];
 }

@@ -17,7 +17,7 @@ type Vendor struct {
 	KeyURL string `json:"key_url,omitempty"`
 	// Prices 是这家服务在公开价目表里的名称，没有收录时为空。
 	Prices string `json:"-"`
-	// Note 是添加之前应当知道的限制，没有时为空。
+	// Note 是添加之前应当知道的限制，与种类的 Help 相同以共用译文，没有时为空。
 	Note string `json:"note,omitempty"`
 }
 
@@ -33,7 +33,7 @@ var vendors = []Vendor{
 	{"volcengine", "火山方舟", "openai", "https://ark.cn-beijing.volces.com/api/v3", "https://console.volcengine.com/ark", "volcengine", ""},
 	{"openrouter", "OpenRouter", "openai", "https://openrouter.ai/api/v1", "https://openrouter.ai/settings/keys", "openrouter", ""},
 	{"anthropic", "Anthropic", "anthropic", "https://api.anthropic.com", "https://console.anthropic.com/settings/keys", "anthropic", ""},
-	{"breeze", "Breeze Blue", "breeze", "https://api.breeze.blue/v1", "https://breezeblue.ai/app/developer/api-keys", "", "只能合成语音。" + breezeNote},
+	{"breeze", "Breeze Blue", "breeze", "https://api.breeze.blue/v1", "https://breezeblue.ai/app/developer/api-keys", "", "只提供语音合成。商用需要付费套餐，免费版以它的条款为准。"},
 	{"ollama", "Ollama（本地）", "openai", "http://localhost:11434/v1", "", "", ""},
 }
 
