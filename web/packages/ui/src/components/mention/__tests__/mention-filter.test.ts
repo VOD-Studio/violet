@@ -56,16 +56,26 @@ describe("filterMentionCandidates", () => {
 		expect(filterMentionCandidates(PEOPLE, "wuli").map((item) => item.id)).toEqual(["u5"]);
 	});
 
-	it("空查询保留传入顺序，最多 6 条", () => {
+	it("空查询保留传入顺序并返回全部候选，传入 limit 时按上限截断", () => {
 		const matched = filterMentionCandidates(PEOPLE, "");
-		expect(matched).toHaveLength(MENTION_CANDIDATE_LIMIT);
-		expect(matched.map((item) => item.id)).toEqual(["u1", "u2", "u3", "u4", "u5", "u6"]);
+		expect(matched.map((item) => item.id)).toEqual(["u1", "u2", "u3", "u4", "u5", "u6", "u7"]);
+		const limited = filterMentionCandidates(PEOPLE, "", MENTION_CANDIDATE_LIMIT);
+		expect(limited).toHaveLength(MENTION_CANDIDATE_LIMIT);
+		expect(limited.map((item) => item.id)).toEqual(["u1", "u2", "u3", "u4", "u5", "u6"]);
 	});
 
-	it("全体成员置顶，且不会被上限挤掉", () => {
+	it("全体成员置顶，传入上限时也不会被挤掉", () => {
 		const matched = filterMentionCandidates([...PEOPLE, BROADCAST], "");
 		expect(matched[0]).toBe(BROADCAST);
-		expect(matched).toHaveLength(MENTION_CANDIDATE_LIMIT);
+		expect(matched).toHaveLength(PEOPLE.length + 1);
+
+		const limited = filterMentionCandidates(
+			[...PEOPLE, BROADCAST],
+			"",
+			MENTION_CANDIDATE_LIMIT,
+		);
+		expect(limited[0]).toBe(BROADCAST);
+		expect(limited).toHaveLength(MENTION_CANDIDATE_LIMIT);
 	});
 
 	it("人数也能筛到全体成员，其余候选按传入顺序", () => {
