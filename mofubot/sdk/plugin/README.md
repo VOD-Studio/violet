@@ -66,7 +66,7 @@ zip -j toolbox.zip plugin examples/plugin-toolbox/plugin.json
 | `before` 钩子 | 在回答前改写用户的话，或直接给出回答 |
 | `context` 钩子 | 为这一轮补充背景信息 |
 | `after` 钩子 | 回答保存后执行 |
-| 模型来源 | 出现在后台“模型”页的来源种类中，支持流式输出、工具调用与文本向量 |
+| 模型来源 | 出现在后台“模型”页的来源种类中，支持流式输出、工具调用与内容检索用的文本向量 |
 
 钩子超过 5 秒没有结果会被跳过，工具和命令的上限是 2 分钟。插件能看到用户在该网站的标识、名称和对话内容，拿不到登录凭据。
 
@@ -83,7 +83,7 @@ zip -j toolbox.zip plugin examples/plugin-toolbox/plugin.json
 | 到插件 | `hook/before`、`hook/context`、`hook/after` | 只发给声明了对应钩子的插件 |
 | 到插件 | `model/generate`、`model/embed` | 只发给提供模型来源的插件 |
 | 到 MofuBot | `model/delta`（通知） | `model/generate` 期间的流式增量，用 `stream` 对应到请求 |
-| 到 MofuBot | `host/generate` | 用后台配置的“轻量任务”模型完成一次调用 |
+| 到 MofuBot | `host/generate` | 用后台配置的“判断与整理”模型完成一次调用 |
 | 到 MofuBot | `host/search` | 检索网站的公开内容 |
 | 双向 | `$/cancel`（通知） | 参数 `{"id": …}`，对方不再需要该请求的结果，仍须应答 |
 
