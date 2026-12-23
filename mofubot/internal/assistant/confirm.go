@@ -11,7 +11,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/store"
 	"github.com/VOD-Studio/mofubot/protocol"
 )
@@ -25,7 +24,7 @@ type pending struct {
 }
 
 // confirm 请求用户同意执行工具。网站功能不走这里，它们由页面直接向网站确认。
-func (r *run) confirm(ctx context.Context, t *Tool, c llm.ToolCall) error {
+func (r *run) confirm(ctx context.Context, callID, title string, details []protocol.ConfirmationDetail) error {
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
 	id := hex.EncodeToString(b)
@@ -41,8 +40,8 @@ func (r *run) confirm(ctx context.Context, t *Tool, c llm.ToolCall) error {
 		delete(r.pending, id)
 		r.Assistant.mu.Unlock()
 	}()
-	r.turn.emit(Event{Type: EventConfirm, CallID: c.ID, Local: true, Confirmation: &protocol.Confirmation{
-		ID: id, Title: t.Title, Details: argumentDetails(c.Arguments, t.Parameters), ExpiresAt: time.Now().Add(confirmTimeout),
+	r.turn.emit(Event{Type: EventConfirm, CallID: callID, Local: true, Confirmation: &protocol.Confirmation{
+		ID: id, Title: title, Details: details, ExpiresAt: time.Now().Add(confirmTimeout),
 	}})
 	timer := time.NewTimer(confirmTimeout)
 	defer timer.Stop()
@@ -56,6 +55,31 @@ func (r *run) confirm(ctx context.Context, t *Tool, c llm.ToolCall) error {
 		return &ToolError{Status: "rejected", Message: "用户没有在时限内确认，操作没有执行"}
 	case <-ctx.Done():
 		return &ToolError{Status: "rejected", Message: "对话已停止，操作没有执行"}
+	}
+}
+
+// active 是正在执行的工具，供工具在运行中与用户沟通。
+type active struct {
+	run  *run
+	id   string
+	note func(string)
+}
+
+type activeKey struct{}
+
+// Ask 在工具运行中请求用户同意另一件事，被拒绝或等不到回答时返回 *ToolError。
+func Ask(ctx context.Context, title string, details []protocol.ConfirmationDetail) error {
+	a, ok := ctx.Value(activeKey{}).(active)
+	if !ok || a.run.scope.Room {
+		return &ToolError{Status: "rejected", Message: "这里没有人能同意这项操作"}
+	}
+	return a.run.confirm(ctx, a.id, title, details)
+}
+
+// Progress 在窗口里说明工具正在做什么。
+func Progress(ctx context.Context, note string) {
+	if a, ok := ctx.Value(activeKey{}).(active); ok {
+		a.note(clip(note, 80))
 	}
 }
 

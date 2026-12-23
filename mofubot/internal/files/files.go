@@ -138,6 +138,15 @@ func within(p, dir string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
+// WorkspaceDir 返回工作区的绝对路径。
+func (s *Service) WorkspaceDir() string {
+	dir := filepath.Join(s.DataDir, workspaceDir)
+	if v, err := filepath.Abs(dir); err == nil {
+		return v
+	}
+	return dir
+}
+
 // place 是一个已经打开的位置，用完要关闭 root。os.Root 保证链接也不能指到文件夹外面。
 type place struct {
 	root *os.Root
@@ -154,7 +163,7 @@ func (s *Service) open(ctx context.Context, name string, write bool) (*place, er
 		}
 	}
 	first, rest, _ := strings.Cut(name, "/")
-	folder := Folder{Name: Workspace, Path: filepath.Join(s.DataDir, workspaceDir), Write: true}
+	folder := Folder{Name: Workspace, Path: s.WorkspaceDir(), Write: true}
 	if first == Workspace {
 		if err := os.MkdirAll(folder.Path, 0o700); err != nil {
 			return nil, err

@@ -87,8 +87,9 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("读取插件: %w", err), db.Close())
 	}
+	documents := &files.Service{DB: db, DataDir: cfg.DataDir}
 	connections := connect.New(db, box)
-	connections.Version, connections.Source = cfg.Version, modelService
+	connections.Version, connections.Source, connections.Workspace = cfg.Version, modelService, documents.WorkspaceDir()
 	if err := connections.Open(ctx); err != nil {
 		return nil, errors.Join(fmt.Errorf("读取外部连接: %w", err), db.Close())
 	}
@@ -96,7 +97,6 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	memories, stickers := memory.New(db, modelService, siteSettings), sticker.New(db, modelService)
 	stickers.DefaultKit = cfg.StickerKit
 	reminders := &reminder.Service{DB: db, Settings: siteSettings}
-	documents := &files.Service{DB: db, DataDir: cfg.DataDir}
 	quota := &models.Quota{Models: modelService}
 	bot := &assistant.Assistant{
 		DB: db, Sites: sites, Broker: calls, Models: modelService, Knowledge: index,

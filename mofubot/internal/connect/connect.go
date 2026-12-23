@@ -1,4 +1,4 @@
-// Package connect 让 MofuBot 使用网站以外的能力：联网检索、读取网页和外部 MCP 服务。
+// Package connect 让 MofuBot 使用网站以外的能力：联网检索、读取网页、外部 MCP 服务和外部智能体。
 //
 // 这些来源的内容都不可信，与站内的文章、评论一样对待。工具标记为 External 之后，本轮后续的写操作需要用户同意。
 package connect
@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"strings"
 	"sync"
@@ -30,6 +31,7 @@ const settingKey = "connect"
 type Settings struct {
 	Web     Web      `json:"web"`
 	Servers []Server `json:"servers"`
+	Agents  []Agent  `json:"agents"`
 }
 
 // Web 是联网能力的设置。
@@ -71,6 +73,8 @@ type Service struct {
 	Version string
 	// Source 是能联网的模型来源，可以为空。
 	Source Source
+	// Workspace 是外部智能体默认工作的文件夹。
+	Workspace string
 
 	db  *store.DB
 	box *secret.Box
@@ -80,22 +84,27 @@ type Service struct {
 	mu       sync.Mutex
 	settings Settings
 	servers  map[string]*client
+	// sessions 是可以接着用的外部智能体会话，按对话与智能体区分。
+	sessions map[string]*session
 }
 
 var _ assistant.Extension = (*Service)(nil)
 
 // New 创建服务，Open 之后才会连接。
 func New(db *store.DB, box *secret.Box) *Service {
-	return &Service{db: db, box: box, web: newFetcher(), settings: defaults(), servers: map[string]*client{}}
+	return &Service{db: db, box: box, web: newFetcher(), settings: defaults(), servers: map[string]*client{}, sessions: map[string]*session{}}
 }
 
 // defaults 默认就能联网，不需要填写密钥。
 func defaults() Settings {
-	return Settings{Web: Web{Audience: assistant.Audience{Access: assistant.AccessAll, Sites: []string{}}, Read: true, Search: searchAuto}, Servers: []Server{}}
+	return Settings{Web: Web{Audience: assistant.Audience{Access: assistant.AccessAll, Sites: []string{}}, Read: true, Search: searchAuto}, Servers: []Server{}, Agents: []Agent{}}
 }
 
 // Open 读取设置并开始连接。
 func (s *Service) Open(ctx context.Context) error {
+	if err := s.abandonRuns(ctx); err != nil {
+		return err
+	}
 	// 设置里的请求头、环境变量和密钥都可能是机密，因此整体加密保存。
 	var sealed string
 	if err := s.db.Setting(ctx, settingKey, &sealed); err != nil || sealed == "" {
@@ -144,7 +153,15 @@ func (s *Service) TestSearch(ctx context.Context) (*Tested, error) {
 }
 
 // Close 断开全部连接。
-func (s *Service) Close() { s.apply(defaults()) }
+func (s *Service) Close() {
+	s.apply(defaults())
+	s.mu.Lock()
+	sessions := maps.Clone(s.sessions)
+	s.mu.Unlock()
+	for key, c := range sessions {
+		s.drop(key, c)
+	}
+}
 
 // apply 启用新设置，只重新连接有变化的服务。
 func (s *Service) apply(v Settings) {
@@ -190,6 +207,10 @@ func (s *Service) Settings() Settings {
 	v.Servers = append([]Server{}, v.Servers...)
 	for i := range v.Servers {
 		v.Servers[i].Headers, v.Servers[i].Env = hide(v.Servers[i].Headers), hide(v.Servers[i].Env)
+	}
+	v.Agents = append([]Agent{}, v.Agents...)
+	for i := range v.Agents {
+		v.Agents[i].Headers, v.Agents[i].Env = hide(v.Agents[i].Headers), hide(v.Agents[i].Env)
 	}
 	return v
 }
@@ -256,6 +277,22 @@ func (s *Service) Save(ctx context.Context, v Settings) (Settings, error) {
 			}
 		}
 	}
+	agents, names := map[string]bool{}, map[string]bool{}
+	for i := range v.Agents {
+		a := &v.Agents[i]
+		if err := s.checkAgent(a); err != nil {
+			return v, err
+		}
+		if !serverID.MatchString(a.ID) || agents[a.ID] || names[a.Name] {
+			return v, fmt.Errorf("%w: 外部智能体 %s 的名称或标识重复", ErrInvalid, a.Name)
+		}
+		agents[a.ID], names[a.Name] = true, true
+		for _, o := range old.Agents {
+			if o.ID == a.ID {
+				a.Headers, a.Env = restore(a.Headers, o.Headers), restore(a.Env, o.Env)
+			}
+		}
+	}
 	raw, err := json.Marshal(v)
 	if err != nil {
 		return v, err
@@ -299,7 +336,7 @@ func (s *Service) Tools(_ context.Context, scope assistant.Scope) []assistant.To
 			out = append(out, c.list(v.Name)...)
 		}
 	}
-	return out
+	return append(out, s.agentTools(scope)...)
 }
 
 const callTimeout = 2 * time.Minute

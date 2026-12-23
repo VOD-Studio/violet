@@ -22,7 +22,7 @@ export interface Message {
 	key: string;
 	role: "user" | "assistant";
 	text: string;
-	steps: (Action & { id: string })[];
+	steps: (Action & { id: string; note?: string })[];
 	confirmations: PendingConfirmation[];
 	extra: Extra;
 	error?: string;

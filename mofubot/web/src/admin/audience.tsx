@@ -25,10 +25,13 @@ export function roomsOf({ access, rooms }: Audience): Rooms {
 export function AudienceFields({
 	value,
 	sites,
+	noRooms,
 	onChange,
 }: {
 	value: Audience;
 	sites: Site[];
+	/** 只能在聊天窗口里用，不需要设置聊天室 */
+	noRooms?: boolean;
 	onChange: (change: Partial<Audience>) => void;
 }) {
 	// 选了“选几个”但还没有选时，与“不能用”的取值相同
@@ -55,36 +58,38 @@ export function AudienceFields({
 					<Area rows={1} value={lines.from(value.people ?? [])} onChange={(v) => onChange({ people: v ? v.split("\n") : [] })} />
 				</Field>
 			)}
-			<Group title="聊天室里">
-				<Seg
-					label="聊天室里"
-					value={rooms}
-					onChange={(v) => {
-						setPicking(v === "some");
-						onChange({ rooms: v === "on" ? ["*"] : v === "off" ? [] : (value.rooms ?? []).filter((id) => id !== "*") });
-					}}
-					items={[
-						["on", "能用"],
-						["off", "不能用"],
-						["some", "选几个"],
-					]}
-				/>
-				<Hint>{ROOM_HINTS[rooms]}</Hint>
-				{rooms === "some" &&
-					shown.map((s) => (
-						<Suspense key={s.id} fallback={<Skeleton className="h-11 w-full rounded-2xl" />}>
-							<RoomPicker
-								site={s}
-								named={shown.length > 1}
-								value={value.rooms ?? []}
-								onChange={(list) => {
-									setPicking(true);
-									onChange({ rooms: list });
-								}}
-							/>
-						</Suspense>
-					))}
-			</Group>
+			{!noRooms && (
+				<Group title="聊天室里">
+					<Seg
+						label="聊天室里"
+						value={rooms}
+						onChange={(v) => {
+							setPicking(v === "some");
+							onChange({ rooms: v === "on" ? ["*"] : v === "off" ? [] : (value.rooms ?? []).filter((id) => id !== "*") });
+						}}
+						items={[
+							["on", "能用"],
+							["off", "不能用"],
+							["some", "选几个"],
+						]}
+					/>
+					<Hint>{ROOM_HINTS[rooms]}</Hint>
+					{rooms === "some" &&
+						shown.map((s) => (
+							<Suspense key={s.id} fallback={<Skeleton className="h-11 w-full rounded-2xl" />}>
+								<RoomPicker
+									site={s}
+									named={shown.length > 1}
+									value={value.rooms ?? []}
+									onChange={(list) => {
+										setPicking(true);
+										onChange({ rooms: list });
+									}}
+								/>
+							</Suspense>
+						))}
+				</Group>
+			)}
 			{sites.length > 1 && (
 				<Group title="用在哪些网站">
 					<Picks

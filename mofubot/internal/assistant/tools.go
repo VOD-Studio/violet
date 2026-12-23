@@ -124,10 +124,14 @@ func (r *run) runTool(ctx context.Context, t *Tool, c llm.ToolCall) (string, boo
 	r.external = r.external || t.External
 	r.mu.Unlock()
 	if t.Confirm || (external && t.Write && !t.AsksItself) {
-		err = r.confirm(ctx, t, c)
+		err = r.confirm(ctx, c.ID, t.Title, argumentDetails(c.Arguments, t.Parameters))
 	}
 	if err == nil {
-		content, err = t.Run(context.WithValue(ctx, toolIDKey{}, c.ID), c.Arguments)
+		content, err = t.Run(context.WithValue(ctx, activeKey{}, active{r, c.ID, func(note string) {
+			if !t.Quiet {
+				r.turn.emit(Event{Type: EventTool, Tool: &ToolEvent{ID: c.ID, Title: t.Title, Status: "running", Note: note}})
+			}
+		}}), c.Arguments)
 	}
 	event.Status = "ok"
 	if err != nil {
@@ -222,8 +226,6 @@ func (r *run) readResult(_ context.Context, args json.RawMessage) (string, error
 func readsSite(f protocol.Function) bool {
 	return f.Risk == protocol.RiskRead && f.Target != protocol.TargetPage
 }
-
-type toolIDKey struct{}
 
 func schema(s string) json.RawMessage { return json.RawMessage(s) }
 
@@ -520,7 +522,8 @@ func (r *run) call(ctx context.Context, f protocol.Function, args json.RawMessag
 	if r.asker != nil && f.Risk != protocol.RiskRead {
 		return r.propose(ctx, f, args)
 	}
-	id, _ := ctx.Value(toolIDKey{}).(string)
+	current, _ := ctx.Value(activeKey{}).(active)
+	id := current.id
 	req := broker.Request{SiteID: r.req.Site.ID, Function: f, Arguments: args, Identity: r.req.Token, UserID: r.req.Owner,
 		OnConfirmation: func(c protocol.Confirmation) {
 			r.turn.emit(Event{Type: EventConfirm, CallID: id, Confirmation: &c})

@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { AgentsCard } from "./agents.tsx";
 import { api, type Connections, type McpServer, type Site, type WebAccess } from "./api.ts";
 import { AudienceFields, roomsOf } from "./audience.tsx";
 import { FilesCard } from "./files.tsx";
 import { Die } from "./icon.tsx";
+import { idFrom, pairs } from "./pairs.ts";
 import { change, useData } from "./query.ts";
 import { Column, Columns } from "./scroll.tsx";
 import {
@@ -26,18 +28,6 @@ import {
 	toast,
 	useAction,
 } from "./ui.tsx";
-
-const pairs = {
-	from: (value: Record<string, string>, separator: string) =>
-		lines.from(Object.entries(value).map(([k, v]) => `${k}${separator}${v}`)),
-	to: (value: string, separator: string) =>
-		Object.fromEntries(
-			lines.to(value).map((line) => {
-				const at = line.indexOf(separator.trim());
-				return at < 0 ? [line.trim(), ""] : [line.slice(0, at).trim(), line.slice(at + 1).trim()];
-			}),
-		),
-};
 
 const EMPTY: McpServer = {
 	id: "",
@@ -72,20 +62,6 @@ const serverOf = ({ value, local, headers, command, env }: Form): McpServer =>
 	local
 		? { ...value, url: "", headers: {}, command: lines.to(command), env: pairs.to(env, "=") }
 		: { ...value, headers: pairs.to(headers, ": "), command: [], env: {} };
-
-/** 从名称取出能用作标识的部分，中文名称取不出来时按序号编 */
-function idFrom(name: string, taken: string[]) {
-	const base =
-		name
-			.toLowerCase()
-			.replace(/[^a-z0-9]+/g, "_")
-			.replace(/^[^a-z]+|_+$/g, "")
-			.slice(0, 24) || "mcp";
-	for (let i = 1; ; i++) {
-		const id = i === 1 ? base : `${base}${i}`;
-		if (!taken.includes(id)) return id;
-	}
-}
 
 export function ConnectionsPage() {
 	const data = useData<Connections>("connections", ({ settings, status }) => {
@@ -138,6 +114,7 @@ export function ConnectionsPage() {
 							})}
 						</ul>
 					)}
+					<AgentsCard agents={settings.agents} sites={sites} onSave={(agents) => save({ agents })} />
 				</Column>
 				<Column>
 					<AddServer
@@ -153,6 +130,7 @@ export function ConnectionsPage() {
 											idFrom(
 												form.value.name,
 												settings.servers.map((s) => s.id),
+												"mcp",
 											),
 									},
 								],
