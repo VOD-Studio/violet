@@ -1,6 +1,7 @@
 import { useGitHubRepo } from "@entities/github/api/queries";
 import { useLinkPreviews } from "@entities/link-preview/api/queries";
 import { LinkPreviews } from "@entities/link-preview/ui/LinkPreviews";
+import { ConfirmationCard } from "@entities/mofubot/ui/ConfirmationCard";
 import { getPublicSong } from "@entities/music/api/client";
 import { musicKeys } from "@entities/music/api/keys";
 import { useExternalTweet } from "@entities/tweet/api/external";
@@ -23,6 +24,7 @@ const CARD_WIDTH_CLASS: Record<ChatLink["kind"], string> = {
 	music: "w-80",
 	bilibili: "w-96",
 	zhihu: "w-80",
+	confirmation: "w-80",
 	web: "w-80",
 };
 
@@ -137,6 +139,8 @@ export function ChatLinkCards({ links, mine = false, inBubble = false }: ChatLin
 					card = <BilibiliVideoCard link={link} />;
 				} else if (link.kind === "zhihu") {
 					card = <ZhihuLinkCard link={link} />;
+				} else if (link.kind === "confirmation") {
+					card = <ConfirmationCard id={link.id} />;
 				} else {
 					card = <LinkPreviews urls={[link.href]} compact />;
 				}

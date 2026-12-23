@@ -61,6 +61,7 @@ type RoomUsers interface {
 
 type RoomMembers interface {
 	FindMember(ctx context.Context, conversationID, userID shared.ID) (*domainchat.Member, error)
+	FindMessage(ctx context.Context, conversationID, messageID shared.ID) (*domainchat.Message, error)
 }
 
 type RoomChat interface {
@@ -240,6 +241,9 @@ func (r *Rooms) MessageSaved(conversation *domainchat.Conversation, message appc
 			ID: message.ID, Sender: Sender{ID: message.Sender.ID, Name: message.Sender.DisplayName, Automated: message.Sender.IsBot && !self, Self: self},
 			Text: messageText(message),
 		}}
+		if self {
+			in.Message.Text = withoutLink(in.Message.Text)
+		}
 		if direct && !self {
 			in.Room.Name = message.Sender.DisplayName
 		}

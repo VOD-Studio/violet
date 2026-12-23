@@ -13,6 +13,7 @@ export type ChatLink =
 	| { kind: "music"; href: string; key: string; trackID: string }
 	| { kind: "bilibili"; href: string; key: string; ref: string; page?: number; start?: number }
 	| { kind: "zhihu"; href: string; key: string; label: string; id: string }
+	| { kind: "confirmation"; href: string; key: string; id: string }
 	| { kind: "web"; href: string; key: string };
 
 const chatParser = unified().use(remarkParse).use(remarkChatInline);
@@ -125,6 +126,16 @@ export function classifyChatLink(href: string): ChatLink | null {
 	const normalized = normalizeLinkUrl(href);
 	if (!normalized) return null;
 	const url = new URL(normalized);
+	// 只认本站的确认链接，其他站点的确认要到那里去做。
+	const confirmation = /^\/chat\/confirm\/([0-9a-f]{32})$/.exec(url.pathname)?.[1];
+	if (confirmation && typeof window !== "undefined" && url.origin === window.location.origin) {
+		return {
+			kind: "confirmation",
+			href,
+			key: `confirmation:${confirmation}`,
+			id: confirmation,
+		};
+	}
 	if (!url.port) {
 		const platform = bilibiliLink(url, href) ?? zhihuLink(url, href);
 		if (platform) return platform;

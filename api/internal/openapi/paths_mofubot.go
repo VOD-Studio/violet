@@ -25,9 +25,27 @@ func registerMofuBotPaths(t *openapi3.T) {
 		Parameters:  openapi3.Parameters{csrfHeaderParam()},
 		Responses:   responses(201, dataResponse("MofuBotIdentity", "身份令牌", 201), 401, errorResponse("未登录")),
 	})
+	registerSchema(t, "MofuBotConfirmationDetail", openapi3.Schemas{
+		"label": reqStr("参数名称"),
+		"value": reqStr("参数内容"),
+	}, "label", "value")
+	registerSchema(t, "MofuBotConfirmation", openapi3.Schemas{
+		"id":         reqStr("确认编号"),
+		"title":      reqStr("操作名称"),
+		"details":    refArray("操作对象与参数", "MofuBotConfirmationDetail"),
+		"danger":     optBool("难以撤销或影响较大"),
+		"expires_at": reqStr("过期时间"),
+	}, "id", "title", "expires_at")
+	setOp(t, "/mofubot/confirmations/{id}", "GET", &openapi3.Operation{
+		Tags: []string{"MofuBot"}, Summary: "读取等待确认的操作", Security: securityCookie(),
+		Description: "在聊天室里让 MofuBot 代办时，用于显示确认卡片。操作对象的名称以当前用户的身份读取。",
+		Parameters:  openapi3.Parameters{pathStrParam("id", "确认编号")},
+		Responses: responses(200, dataResponse("MofuBotConfirmation", "等待确认的操作", 200),
+			403, errorResponse("不是提出要求的人"), 404, errorResponse("确认不存在、已过期或已处理")),
+	})
 	setOp(t, "/mofubot/confirmations/{id}", "POST", &openapi3.Operation{
 		Tags: []string{"MofuBot"}, Summary: "确认或取消 MofuBot 发起的操作", Security: securityCookie(),
-		Description: "只有发起操作的用户本人可以决定，每次确认只能使用一次，5 分钟后过期。执行时仍校验该操作自身的权限。",
+		Description: "只有发起操作的用户本人可以决定，每次确认只能使用一次，聊天窗口里的 5 分钟后过期，聊天室里的 30 分钟后过期。执行时仍校验该操作自身的权限。",
 		Parameters:  openapi3.Parameters{csrfHeaderParam(), pathStrParam("id", "确认编号")},
 		RequestBody: jsonBody("MofuBotDecision", true, "用户的决定"),
 		Responses:   responses(200, dataResponse("MofuBotDecisionResult", "处理结果", 200), 404, errorResponse("确认不存在、已过期或已处理")),

@@ -47,6 +47,8 @@ type Shop struct {
 	URL string
 	// OnChat 接收 MofuBot 在聊天室里的发言，需要在 Connect 之前设置。
 	OnChat func(context.Context, protocol.ChatOutgoing) error
+	// OnAsk 处理聊天室里的代办请求，需要在 Connect 之前设置。留空表示不支持。
+	OnAsk func(context.Context, protocol.Call, protocol.Function) error
 
 	mu      sync.Mutex
 	plants  []Plant
@@ -68,7 +70,7 @@ func New(url string) *Shop {
 // Connect 登记功能并返回可运行的 MofuBot 客户端。
 func (s *Shop) Connect(endpoint, siteKey string, key ed25519.PrivateKey) (*mofubot.Client, error) {
 	c, err := mofubot.New(mofubot.Options{
-		Endpoint: endpoint, SiteKey: siteKey, IdentityKey: key, Source: s, OnChat: s.OnChat,
+		Endpoint: endpoint, SiteKey: siteKey, IdentityKey: key, Source: s, OnChat: s.OnChat, OnAsk: s.OnAsk,
 		Site: protocol.Hello{Name: "半亩植物店", URL: s.URL, Description: "卖室内绿植，也教人养护。", Locale: "zh-CN", Origins: []string{s.URL}},
 	})
 	if err != nil {

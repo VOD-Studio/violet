@@ -64,6 +64,23 @@ func (h *Handler) Identity(w http.ResponseWriter, r *http.Request) {
 	response.RespondCreated(w, map[string]string{"token": token})
 }
 
+// Pending 返回等待当前用户确认的操作，用于在聊天室里显示确认卡片。GET /mofubot/confirmations/{id}
+func (h *Handler) Pending(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if h.service == nil {
+		response.RespondError(w, r, domainshared.NotFound("没有启用 MofuBot"))
+		return
+	}
+	ctx := r.Context()
+	pending, err := h.service.Pending(ctx, r.PathValue("id"),
+		middleware.GetUserID(ctx), middleware.GetSessionID(ctx), middleware.GetClientIPFromContext(ctx), r.UserAgent())
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, pending)
+}
+
 // Decide 处理用户对一次操作的决定，只有发起操作的用户本人可以调用。POST /mofubot/confirmations/{id}
 func (h *Handler) Decide(w http.ResponseWriter, r *http.Request) {
 	var req struct {

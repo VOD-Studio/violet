@@ -1,6 +1,8 @@
 import { createHash, createPrivateKey, createPublicKey, type KeyObject, randomUUID, sign, verify } from "node:crypto";
 import {
+	type Call,
 	type CallResult,
+	type ChatAsker,
 	type ChatIncoming,
 	type ChatOutgoing,
 	type Confirmation,
@@ -64,6 +66,11 @@ export interface MofuBotOptions {
 	source?: Source;
 	syncIntervalMs?: number;
 	onChat?: (message: ChatOutgoing) => Promise<void>;
+	/**
+	 * 有人在聊天室里让 MofuBot 代办事情时调用。查出 `call.asker` 那条消息是谁发的，
+	 * 在聊天室里请他本人确认，再抛出 `ConfirmationRequired`。不能直接执行。
+	 */
+	onAsk?: (call: Call & { asker: ChatAsker }, spec: FunctionSpec) => Promise<never>;
 	onError?: (error: unknown, context: string) => void;
 }
 
@@ -207,7 +214,7 @@ export class MofuBot {
 		const hello = (await this.#request(
 			"PUT",
 			"/v1/site",
-			{ ...this.#options.site, protocol_version: PROTOCOL_VERSION, identity_keys },
+			{ ...this.#options.site, chat_actions: Boolean(this.#options.onAsk), protocol_version: PROTOCOL_VERSION, identity_keys },
 			signal,
 		)) as { site_id: string };
 		this.siteId = hello.site_id;
@@ -248,8 +255,12 @@ export class MofuBot {
 		const user = call.identity ? this.verifyIdentity(call.identity) : null;
 		if (call.identity && !user) return failure("invalid_identity", "用户身份无效或已过期");
 		if (Boolean(entry.spec.own) !== Boolean(call.own)) return failure("invalid_call", "调用方式与登记的功能不一致");
-		if (!user && !entry.spec.public && !entry.spec.own) return failure("login_required", "该功能需要登录");
+		const { asker } = call;
+		if (asker && !this.#options.onAsk) return failure("unavailable", "网站不支持在聊天室里代办");
+		if (!asker && !user && !entry.spec.public && !entry.spec.own) return failure("login_required", "该功能需要登录");
 		try {
+			if (asker) await this.#options.onAsk?.({ ...call, asker }, entry.spec);
+			if (asker) return failure("internal", "网站没有请本人确认");
 			return {
 				status: "ok",
 				content:

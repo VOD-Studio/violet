@@ -130,7 +130,10 @@ function BottomBar({ page, signOut }: { page: string; signOut: () => Promise<voi
 function Layout({ signOut }: { signOut: () => Promise<void> }) {
 	const [id] = useRoute();
 	const page = PAGES.find((p) => p.id === id) ?? (PAGES[0] as Page);
-	useEffect(() => scrollTo(0, 0), [page.id]); // 换页后回到顶部
+	useEffect(() => {
+		// 换页后回到顶部。新版浏览器的 scrollTo 返回 Promise，不能当作清理函数交给 React。
+		void scrollTo(0, 0);
+	}, [page.id]);
 	return (
 		<div className="mx-auto flex max-w-6xl gap-8 px-4 md:px-6">
 			<nav

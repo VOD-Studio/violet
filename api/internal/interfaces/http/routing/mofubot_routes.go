@@ -18,6 +18,7 @@ func registerMofuBotRoutes(r chi.Router, d *Deps) {
 		r.Group(func(r chi.Router) {
 			r.Use(d.SessionAuth)
 			r.Post("/identity", d.MofuBot.Identity)
+			r.Get("/confirmations/{id}", d.MofuBot.Pending)
 			r.Post("/confirmations/{id}", d.MofuBot.Decide)
 		})
 	})

@@ -15,10 +15,13 @@ import (
 	"github.com/rs/zerolog/log"
 
 	domain "violet-api/internal/domain/mofubot"
+	"violet-api/internal/domain/shared"
 )
 
 const (
 	confirmationTTL = 5 * time.Minute
+	// askedTTL 聊天室里的人不一定正在看，留出更长的时间。
+	askedTTL = 30 * time.Minute
 	// maxContent 交给模型的结果上限，超出时要求缩小范围。
 	maxContent = 100 << 10
 )
@@ -51,6 +54,9 @@ func (s *Service) Execute(ctx context.Context, call Call) (result Result) {
 			return failure("unavailable", "网站没有启用 MofuBot 账号")
 		}
 		return s.rooms.publish(ctx, call)
+	}
+	if call.Asker != nil {
+		return s.ask(ctx, function, call)
 	}
 
 	var who actor
@@ -105,16 +111,70 @@ func (s *Service) requestConfirmation(ctx context.Context, f domain.Function, ca
 	c := domain.Confirmation{
 		ID: randomID(), CallID: call.ID, UserID: who.userID, Function: f.Name, Arguments: call.Arguments, ExpiresAt: s.now().Add(confirmationTTL),
 	}
-	details := describe(f, call.Arguments)
-	if target := s.describeTarget(ctx, f, who, req); target != "" {
-		details = append([]Detail{{Label: "对象", Value: target}}, details...)
-	}
+	details := s.details(ctx, f, call.Arguments, who, req)
 	if err := s.store.SaveConfirmation(ctx, c, confirmationTTL); err != nil {
 		return failure("internal", "暂时无法发起确认")
 	}
 	return Result{Status: "confirmation_required", Confirmation: &ResultConfirmation{
 		ID: c.ID, Title: f.Title, Details: details, Danger: f.Access == domain.AccessDanger, ExpiresAt: c.ExpiresAt,
 	}}
+}
+
+// ask 在聊天室里请提出要求的人本人确认。同意之前不会读取或修改任何内容。
+func (s *Service) ask(ctx context.Context, f domain.Function, call Call) Result {
+	if s.rooms == nil {
+		return failure("unavailable", "网站没有启用聊天室代办")
+	}
+	if !f.Access.Delegable() {
+		return failure("invalid_call", "这项功能不能在聊天室里使用")
+	}
+	if _, err := buildRequest(f, call.Arguments); err != nil {
+		return failure("invalid_arguments", err.Error())
+	}
+	user, reason, err := s.rooms.asker(ctx, *call.Asker, s.now())
+	if err != nil {
+		return failure("internal", "暂时无法核对是谁提出的")
+	}
+	if user == nil {
+		return failure("forbidden", reason)
+	}
+	if f.Admin && !s.rooms.IsAdmin(user) {
+		return failure("forbidden", "当前用户没有权限执行这个操作")
+	}
+	site, err := s.describeSite(ctx)
+	if err != nil {
+		return failure("internal", "暂时无法发起确认")
+	}
+	c := domain.Confirmation{ID: randomID(), UserID: user.GetID().String(), Function: f.Name, Arguments: call.Arguments, ExpiresAt: s.now().Add(askedTTL)}
+	if err := s.store.SaveConfirmation(ctx, c, askedTTL); err != nil {
+		return failure("internal", "暂时无法发起确认")
+	}
+	if err := s.rooms.postConfirmation(ctx, *call.Asker, f.Title, strings.TrimRight(site.URL, "/")+confirmationPath+c.ID); err != nil {
+		log.Warn().Err(err).Str("room_id", call.Asker.RoomID).Msg("发送 MofuBot 确认卡片失败")
+		return failure("unavailable", "确认卡片没有发出去")
+	}
+	return Result{Status: "confirmation_required", Confirmation: &ResultConfirmation{ID: c.ID, Title: f.Title, Danger: f.Access == domain.AccessDanger, ExpiresAt: c.ExpiresAt}}
+}
+
+// Pending 返回等待该用户确认的操作，对象名称以他自己的身份读取。
+func (s *Service) Pending(ctx context.Context, id, userID, sessionID, clientIP, userAgent string) (*ResultConfirmation, error) {
+	c, err := s.store.Confirmation(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if c == nil || !s.now().Before(c.ExpiresAt) {
+		return nil, shared.NotFound("这次确认已过期或已处理")
+	}
+	if !c.AllowedBy(userID, s.now()) {
+		return nil, shared.Forbidden("只有提出要求的人可以确认")
+	}
+	f := s.functions[c.Function]
+	req, err := buildRequest(f, c.Arguments)
+	if err != nil {
+		return nil, err
+	}
+	details := s.details(ctx, f, c.Arguments, actor{userID, sessionID, clientIP, userAgent}, req)
+	return &ResultConfirmation{ID: c.ID, Title: f.Title, Details: details, Danger: f.Access == domain.AccessDanger, ExpiresAt: c.ExpiresAt}, nil
 }
 
 // Decide 处理用户在页面上的决定。sessionID 是用户点击时的登录会话，操作以它的身份执行。
@@ -141,6 +201,9 @@ func (s *Service) Decide(ctx context.Context, id string, approve bool, userID, s
 		running, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 		defer cancel()
 		result = s.run(running, actor{userID, sessionID, clientIP, userAgent}, req)
+	}
+	if c.CallID == "" {
+		return &result, true, nil
 	}
 	// 操作已经完成，回传失败只影响 MofuBot 的后续回答。
 	background := context.WithoutCancel(ctx)
@@ -205,6 +268,15 @@ func scalar(raw json.RawMessage) string {
 		return text
 	}
 	return string(raw)
+}
+
+// details 列出确认卡片上的内容，开头是操作对象的名称。
+func (s *Service) details(ctx context.Context, f domain.Function, args json.RawMessage, who actor, req Request) []Detail {
+	details := describe(f, args)
+	if target := s.describeTarget(ctx, f, who, req); target != "" {
+		details = append([]Detail{{Label: "对象", Value: target}}, details...)
+	}
+	return details
 }
 
 // describe 把参数逐项列在确认卡片上。过长的值只展示开头并注明长度，不会静默省略。

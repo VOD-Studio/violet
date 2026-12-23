@@ -1,16 +1,19 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/VOD-Studio/mofubot/examples/plant-shop/shop"
 	"github.com/VOD-Studio/mofubot/internal/chat"
 	"github.com/VOD-Studio/mofubot/internal/settings"
 	"github.com/VOD-Studio/mofubot/internal/site"
 	"github.com/VOD-Studio/mofubot/protocol"
+	mofubot "github.com/VOD-Studio/mofubot/sdk/go"
 )
 
 type chatRoom struct {
@@ -56,8 +59,8 @@ func (r *chatRoom) quiet() {
 	}
 }
 
-func newChatRoom(t *testing.T) *chatRoom {
-	h := newHarness(t)
+func newChatRoom(t *testing.T, change ...func(*shop.Shop)) *chatRoom {
+	h := newHarness(t, change...)
 	current, err := h.app.Sites.Get(t.Context(), h.siteID)
 	if err != nil {
 		t.Fatal(err)
@@ -113,6 +116,46 @@ func TestChatReplies(t *testing.T) {
 	r.say("小明", "@Mofu 在吗", mention)
 	if m := r.next(); m.Text != "在的" {
 		t.Fatalf("恢复后没有回复：%+v", m)
+	}
+}
+
+func TestChatProposesActionsForTheAsker(t *testing.T) {
+	asked := make(chan protocol.Call, 10)
+	r := newChatRoom(t, func(s *shop.Shop) {
+		s.OnAsk = func(_ context.Context, call protocol.Call, f protocol.Function) error {
+			asked <- call
+			return &mofubot.ConfirmationRequired{Confirmation: protocol.Confirmation{ID: "c1", Title: f.Title, ExpiresAt: time.Now().Add(time.Hour)}}
+		}
+	})
+	order := toolUse{"place_order", `{"sku":"snake","quantity":1}`}
+	r.model.script(reply{tools: []toolUse{order}}, reply{text: "点一下卡片就好"})
+	id := r.say("小明", "@Mofu 帮我买一盆虎尾兰", mention)
+	if m := r.next(); m.Text != "点一下卡片就好" {
+		t.Fatalf("没有等待用户决定就应继续说话：%+v", m)
+	}
+	if call := <-asked; call.Identity != "" || call.Asker == nil || *call.Asker != (protocol.ChatAsker{RoomID: "r1", MessageID: id}) {
+		t.Errorf("应指明是哪条消息提出的：%+v", call)
+	}
+	if seen := r.model.lastMessages(); !strings.Contains(seen, "还没有执行") || strings.Contains(seen, `"name":"my_orders"`) {
+		t.Error("应知道操作尚未执行，且不能在群里读取私人数据")
+	}
+
+	r.model.script(reply{tools: []toolUse{order, order, order, order}}, reply{text: "先确认这些"})
+	r.say("小红", "@Mofu 我要四盆", mention)
+	r.next()
+	if len(asked) != 3 {
+		t.Errorf("一次最多提出 3 项，实际 %d 项", len(asked))
+	}
+
+	r.listen()
+	r.model.reply("没有人点名叫你", `{"action":"reply","message":1}`)
+	r.model.script(reply{tools: []toolUse{order}}, reply{text: "嗯"})
+	for len(asked) > 0 {
+		<-asked
+	}
+	r.say("小红", "虎尾兰真好看", nil)
+	if m := r.next(); m.Text != "嗯" || len(asked) != 0 {
+		t.Error("没有人叫它时不能提出操作")
 	}
 }
 

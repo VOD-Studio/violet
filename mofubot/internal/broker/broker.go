@@ -40,6 +40,8 @@ type Request struct {
 	Arguments json.RawMessage
 	Identity  string
 	UserID    string
+	// Asker 不为空时，网站发出确认卡片后调用就结束，不等待用户的决定。
+	Asker *protocol.ChatAsker
 	// Images 随以 MofuBot 账号执行的调用一起交给网站。
 	Images []string
 	// OnConfirmation 在网站要求用户确认时触发。
@@ -152,7 +154,7 @@ func (b *Broker) enqueue(siteID string, e protocol.Event) error {
 func (b *Broker) Do(ctx context.Context, req Request) (*protocol.CallResult, error) {
 	id := "call_" + b.newID()
 	p := &pending{siteID: req.SiteID, page: req.Page != nil, owner: req.UserID, result: make(chan protocol.CallResult, 2)}
-	call := protocol.Call{ID: id, Function: req.Function.Name, Arguments: req.Arguments, Identity: req.Identity, Own: req.Function.Own, Images: req.Images, ExpiresAt: b.now().Add(callTimeout).UTC()}
+	call := protocol.Call{ID: id, Function: req.Function.Name, Arguments: req.Arguments, Identity: req.Identity, Own: req.Function.Own, Asker: req.Asker, Images: req.Images, ExpiresAt: b.now().Add(callTimeout).UTC()}
 
 	b.mu.Lock()
 	b.calls[id] = p
@@ -185,7 +187,7 @@ func (b *Broker) Do(ctx context.Context, req Request) (*protocol.CallResult, err
 			b.logFinish(id, "unknown", ErrTimeout.Error())
 			return nil, ErrTimeout
 		case r := <-p.result:
-			if r.Status == protocol.ResultConfirmation {
+			if r.Status == protocol.ResultConfirmation && req.Asker == nil {
 				timer.Reset(min(time.Until(r.Confirmation.ExpiresAt)+10*time.Second, confirmTimeout))
 				if req.OnConfirmation != nil {
 					req.OnConfirmation(*r.Confirmation)
