@@ -3,7 +3,14 @@ import type { AggregatedReaction } from "@entities/reaction/model/types";
 
 /** 私聊、私有房间与公开频道；频道无需邀请即可加入。 */
 export type ConversationKind = "direct" | "room" | "channel";
-export type MessageType = "text" | "image" | "video" | "system" | "tweet_share" | "music_share";
+export type MessageType =
+	| "text"
+	| "image"
+	| "video"
+	| "voice"
+	| "system"
+	| "tweet_share"
+	| "music_share";
 export type MemberRole = "owner" | "member";
 
 export interface ChatUser {

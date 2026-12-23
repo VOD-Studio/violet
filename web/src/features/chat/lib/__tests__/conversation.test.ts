@@ -40,6 +40,12 @@ function textMessage(content?: string): ChatMessage {
 }
 
 describe("messagePreview", () => {
+	it("语音显示类型，有文字时附上", () => {
+		const voice = { ...textMessage("晚安"), type: "voice" as const };
+		expect(messagePreview(voice)).toBe("[语音] 晚安");
+		expect(messagePreview({ ...voice, content: "" })).toBe("[语音]");
+	});
+
 	it("歌曲分享无论是否有配文都展示歌曲预览", () => {
 		const message: ChatMessage = {
 			...textMessage("下雨天的话，听这首吧。"),

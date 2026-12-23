@@ -33,6 +33,7 @@ import type {
 import { useChatDraftField } from "./use-chat-draft";
 import { type UseComposerCommandsReturn, useComposerCommands } from "./use-composer-commands";
 import { useMentionCandidates } from "./use-mention-candidates";
+import { type UseVoiceRecorderReturn, useVoiceRecorder } from "./use-voice-recorder";
 import { useChatTypingBroadcaster } from "./useChatTyping";
 
 /** 消息草稿、回复的会话范围与提交回调。 */
@@ -77,6 +78,7 @@ export interface UseMessageComposerReturn {
 	onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
 	sendMessage: () => void;
 	sendVideo: (file: File) => void;
+	voice: UseVoiceRecorderReturn;
 	sendMusicShare: (song: MusicSong, caption?: string) => void;
 	sendInstantEmoji: (emoji: Emoji) => void;
 }
@@ -258,19 +260,7 @@ export function useMessageComposer({
 		onMessageSent?.();
 		richInputRef.current?.focus();
 	};
-	const sendVideo = (file: File) => {
-		const normalizedType = file.type.toLowerCase();
-		const typeAllowed = normalizedType
-			? ALLOWED_CHAT_VIDEO_TYPES.has(normalizedType)
-			: ALLOWED_CHAT_VIDEO_EXT.test(file.name);
-		if (!typeAllowed) {
-			toast.error("仅支持 MP4、WebM 或 MOV 格式的视频");
-			return;
-		}
-		if (file.size <= 0 || file.size > MAX_CHAT_VIDEO_BYTES) {
-			toast.error("视频文件大小不能超过 50MB");
-			return;
-		}
+	const sendFile = (type: "video" | "voice", file: File, caption = "") => {
 		const senderDraft: ChatUser = currentUser ?? {
 			id: currentUserID,
 			username: "",
@@ -288,10 +278,6 @@ export function useMessageComposer({
 						is_deleted: replyTarget.is_deleted,
 					}
 				: undefined;
-		const draftCaption =
-			images.length === 0
-				? stripImagePlaceholders(content).replaceAll("\u00a0", " ").trim()
-				: "";
 		const task = createImageUploadTask(file, async (source, report) => {
 			const uploaded = await uploadFile(source, {
 				onProgress: (progress) => report(progress.percent),
@@ -307,8 +293,8 @@ export function useMessageComposer({
 		void send.mutateAsync({
 			id: conversationID,
 			input: {
-				type: "video",
-				...(draftCaption ? { content: draftCaption } : {}),
+				type,
+				...(caption ? { content: caption } : {}),
 				...(replyTarget ? { reply_to_id: replyTarget.id } : {}),
 			},
 			idempotencyKey: crypto.randomUUID(),
@@ -318,16 +304,36 @@ export function useMessageComposer({
 				reply_to: replyDraft,
 			},
 		});
-		if (draftCaption) {
+		onCancelReply();
+		onMessageSent?.();
+		richInputRef.current?.focus();
+	};
+	const sendVideo = (file: File) => {
+		const normalizedType = file.type.toLowerCase();
+		const typeAllowed = normalizedType
+			? ALLOWED_CHAT_VIDEO_TYPES.has(normalizedType)
+			: ALLOWED_CHAT_VIDEO_EXT.test(file.name);
+		if (!typeAllowed) {
+			toast.error("仅支持 MP4、WebM 或 MOV 格式的视频");
+			return;
+		}
+		if (file.size <= 0 || file.size > MAX_CHAT_VIDEO_BYTES) {
+			toast.error("视频文件大小不能超过 50MB");
+			return;
+		}
+		const caption =
+			images.length === 0
+				? stripImagePlaceholders(content).replaceAll("\u00a0", " ").trim()
+				: "";
+		sendFile("video", file, caption);
+		if (caption) {
 			setContent("");
 			commands.clear();
 			setResetNonce((nonce) => nonce + 1);
 			notifyStopped();
 		}
-		onCancelReply();
-		onMessageSent?.();
-		richInputRef.current?.focus();
 	};
+	const voice = useVoiceRecorder(conversationID, (file) => sendFile("voice", file));
 	const sendMusicShare = (song: MusicSong, caption?: string) => {
 		const senderDraft: ChatUser = currentUser ?? {
 			id: currentUserID,
@@ -459,6 +465,7 @@ export function useMessageComposer({
 		onKeyDown,
 		sendMessage,
 		sendVideo,
+		voice,
 		sendMusicShare,
 		sendInstantEmoji,
 	};

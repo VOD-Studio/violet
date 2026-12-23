@@ -94,6 +94,24 @@ vi.mock("@entities/media/hooks/use-chunked-upload", () => ({
 	useChunkedUpload: () => ({ uploadFile: sendMocks.upload }),
 }));
 
+const voice = vi.hoisted(() => ({
+	start: vi.fn(),
+	onRecorded: undefined as ((file: File) => void) | undefined,
+}));
+vi.mock("../../hooks/use-voice-recorder", () => ({
+	MAX_VOICE_SECONDS: 60,
+	useVoiceRecorder: (_: string, onRecorded: (file: File) => void) => {
+		voice.onRecorded = onRecorded;
+		return {
+			status: "idle",
+			seconds: 0,
+			start: voice.start,
+			finish: vi.fn(),
+			cancel: vi.fn(),
+		};
+	},
+}));
+
 const selfID = "00000000-0000-0000-0000-000000000001";
 const peerID = "00000000-0000-0000-0000-000000000002";
 const sender = { id: peerID, username: "bob", display_name: "Bob", avatar_url: "" };
@@ -1145,4 +1163,28 @@ it("选择合法视频文件后以 video 类型入队发送并附带输入草稿
 	expect(req.input.content).toBe("一段测试视频");
 	expect(req.images).toHaveLength(1);
 	expect(req.images[0].task.file).toBe(clip);
+});
+
+it("录好的语音以 voice 类型发送，不带走输入草稿", async () => {
+	render(
+		<MessageComposer
+			conversationID="c_1"
+			currentUserID={selfID}
+			onCancelReply={() => {}}
+			replyTarget={null}
+		/>,
+	);
+	const editor = screen.getByRole("textbox");
+	typeInto(editor, "没写完");
+	fireEvent.keyDown(screen.getByRole("button", { name: "添加内容" }), { key: "ArrowDown" });
+	fireEvent.click(screen.getByRole("menuitem", { name: "录制语音" }));
+	expect(voice.start).toHaveBeenCalledOnce();
+
+	const recording = new File(["wav"], "voice.wav", { type: "audio/wav" });
+	act(() => voice.onRecorded?.(recording));
+	await vi.waitFor(() => expect(sendMocks.mutateAsync).toHaveBeenCalledOnce());
+	const req = sendMocks.mutateAsync.mock.calls[0][0];
+	expect(req.input).toEqual({ type: "voice" });
+	expect(req.images[0].task.file).toBe(recording);
+	expect(editor.textContent).toBe("没写完");
 });
