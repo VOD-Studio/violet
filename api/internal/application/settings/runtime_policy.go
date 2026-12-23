@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"sort"
@@ -278,6 +279,11 @@ func (p *RuntimePolicies) refreshLocked(ctx context.Context, group domainsetting
 		p.replace(group, state)
 		return nil
 	}
+	if group == domainsettings.RateLimitGroup {
+		if record.Overrides, err = p.withoutRetiredRules(record.Overrides); err != nil {
+			log.Warn().Err(err).Msg("整理已保存的限流规则失败")
+		}
+	}
 	value, err := p.resolve(group, record.Overrides)
 	if err != nil {
 		state.status = "failed"
@@ -305,7 +311,11 @@ func (p *RuntimePolicies) refreshLocked(ctx context.Context, group domainsetting
 		if !state.ready {
 			fallback, recoveryErr := p.store.LoadEffective(ctx, group)
 			if recoveryErr == nil && fallback != nil && fallback.Version <= record.Version {
-				recovered, validationErr := p.resolve(group, fallback.Values)
+				values := fallback.Values
+				if group == domainsettings.RateLimitGroup {
+					values, _ = p.withoutRetiredRules(values)
+				}
+				recovered, validationErr := p.resolve(group, values)
 				if validationErr == nil && group == domainsettings.ImageGroup && p.imageValidator != nil {
 					validationErr = p.imageValidator(recovered.(domainsettings.ImagePolicy))
 				}
@@ -332,6 +342,35 @@ func (p *RuntimePolicies) refreshLocked(ctx context.Context, group domainsetting
 	state.ready = true
 	p.replace(group, state)
 	return nil
+}
+
+// withoutRetiredRules 去掉已经没有入口绑定的限流规则。管理员保存时会带上当时的全部规则，
+// 入口下线后不能因此拒绝启动。只影响读取结果，数据库里的原值留给回滚的旧版本；无法解析时原样返回。
+func (p *RuntimePolicies) withoutRetiredRules(overrides json.RawMessage) (json.RawMessage, error) {
+	var fields, rules map[string]json.RawMessage
+	if err := json.Unmarshal(overrides, &fields); err != nil {
+		return overrides, err
+	}
+	if len(fields["rules"]) == 0 {
+		return overrides, nil
+	}
+	if err := json.Unmarshal(fields["rules"], &rules); err != nil {
+		return overrides, err
+	}
+	total := len(rules)
+	maps.DeleteFunc(rules, func(id string, _ json.RawMessage) bool {
+		_, bound := p.catalog[id]
+		return !bound
+	})
+	if len(rules) == total {
+		return overrides, nil
+	}
+	kept, err := json.Marshal(rules)
+	if err != nil {
+		return overrides, err
+	}
+	fields["rules"] = kept
+	return json.Marshal(fields)
 }
 
 func (p *RuntimePolicies) RateLimit(id string) (shared.RateLimitPolicy, uint64, bool) {
