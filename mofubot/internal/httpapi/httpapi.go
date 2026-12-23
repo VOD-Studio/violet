@@ -45,6 +45,9 @@ type Deps struct {
 	Logs *logs.Buffer
 	// DataDir 是需要备份的数据目录。
 	DataDir string
+	// Version 是当前版本，Started 是启动时间。
+	Version string
+	Started time.Time
 	// Assets 是构建好的窗口脚本与后台页面。
 	Assets fs.FS
 	// TrustProxy 表示请求来自可信的反向代理，可以采用它写入的客户端地址。
