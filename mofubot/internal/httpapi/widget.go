@@ -254,11 +254,12 @@ func (s *Server) widgetRoutes() {
 			return
 		}
 		list, err := s.Memory.List(r.Context(), memories(v))
-		respond(w, r, map[string]any{"available": state.Available, "enabled": state.Enabled, "profile": state.Profile, "memories": list}, err)
+		respond(w, r, map[string]any{"available": state.Available, "enabled": state.Enabled, "shared": state.Shared, "rooms": state.Rooms, "profile": state.Profile, "memories": list}, err)
 	})
 	handle("PUT /memories", func(w http.ResponseWriter, r *http.Request, v *visitor) {
 		var in struct {
-			Enabled bool `json:"enabled"`
+			Enabled *bool `json:"enabled"`
+			Shared  *bool `json:"shared"`
 		}
 		if !decode(w, r, 4<<10, &in) {
 			return
@@ -267,7 +268,14 @@ func (s *Server) widgetRoutes() {
 			fail(w, r, errForbidden)
 			return
 		}
-		respond(w, r, nil, s.Memory.SetEnabled(r.Context(), memories(v), in.Enabled))
+		var err error
+		if in.Enabled != nil {
+			err = s.Memory.SetEnabled(r.Context(), memories(v), *in.Enabled)
+		}
+		if err == nil && in.Shared != nil {
+			err = s.Memory.SetShared(r.Context(), memories(v), *in.Shared)
+		}
+		respond(w, r, nil, err)
 	})
 	handle("DELETE /memories", func(w http.ResponseWriter, r *http.Request, v *visitor) {
 		respond(w, r, nil, s.Memory.Clear(r.Context(), memories(v)))

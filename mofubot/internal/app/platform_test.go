@@ -351,6 +351,18 @@ func TestPlatformLink(t *testing.T) {
 	if seen := r.model.lastMessages(); !strings.Contains(seen, "叫团子的猫") || strings.Contains(seen, fresh) || strings.Contains(seen, "my_orders") {
 		t.Error("绑定后应记得网站上的事，但不能看到验证码或私人数据", seen)
 	}
+	if _, err := r.app.db.Write.ExecContext(t.Context(), `INSERT INTO room_memories (id, site_id, room_id, person, person_name, content, importance, updated_at) SELECT 'tg', site_id, id, 'telegram:5', '小明', '团子学会了开门', 3, 1 FROM chat_rooms WHERE id LIKE 'platform:%'`); err != nil {
+		t.Fatal(err)
+	}
+	if about := r.app.Memory.About(t.Context(), owner, "团子呢"); strings.Contains(about, "开门") {
+		t.Error("没有同意共用时，不应带来其他平台说过的事")
+	}
+	if err := r.app.Memory.SetShared(t.Context(), owner, true); err != nil {
+		t.Fatal(err)
+	}
+	if about := r.app.Memory.About(t.Context(), owner, "团子呢"); !strings.Contains(about, "开门") {
+		t.Errorf("绑定的账号说过的事也属于本人：%s", about)
+	}
 	if err := r.app.Memory.SetEnabled(t.Context(), owner, false); err != nil {
 		t.Fatal(err)
 	}

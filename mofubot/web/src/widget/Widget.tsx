@@ -205,13 +205,33 @@ function MemoryList({ value, chat, guard }: { value: Memories; chat: Chat; guard
 				class="switch"
 				role="switch"
 				aria-checked={value.enabled}
-				onClick={() => guard(chat.enableMemories(!value.enabled))}
+				onClick={() => guard(chat.setMemories({ enabled: !value.enabled }))}
 			>
 				记住我说过的重要的事
 				<i>
 					<b />
 				</i>
 			</button>
+			{value.enabled && value.rooms && (
+				<>
+					<button
+						type="button"
+						class="switch"
+						role="switch"
+						aria-checked={value.shared}
+						aria-describedby="shared-hint"
+						onClick={() => guard(chat.setMemories({ shared: !value.shared }))}
+					>
+						在聊天室里也记得我
+						<i>
+							<b />
+						</i>
+					</button>
+					<p class="hint" id="shared-hint">
+						打开后，我在聊天室里回你时会想起这里记住的事，群里的人可能看到；在这里也会想起你在聊天室说过的事。
+					</p>
+				</>
+			)}
 			<ul class="list">
 				{value.memories.map((m) => (
 					<li key={m.id}>

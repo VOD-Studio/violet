@@ -49,6 +49,10 @@ export interface Conversation {
 export interface Memories {
 	available: boolean;
 	enabled: boolean;
+	/** 本人同意与聊天室共用 */
+	shared: boolean;
+	/** 网站有聊天室 */
+	rooms: boolean;
 	profile: string;
 	memories: { id: string; content: string; updated_at: string }[];
 }

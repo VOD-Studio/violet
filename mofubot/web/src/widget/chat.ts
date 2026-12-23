@@ -205,8 +205,8 @@ export class Chat {
 		await this.loadMemories();
 	}
 
-	async enableMemories(enabled: boolean) {
-		await this.#api.json("PUT", "/memories", { enabled });
+	async setMemories(change: { enabled: boolean } | { shared: boolean }) {
+		await this.#api.json("PUT", "/memories", change);
 		await this.loadMemories();
 	}
 

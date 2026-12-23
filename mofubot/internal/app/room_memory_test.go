@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/chat"
+	"github.com/VOD-Studio/mofubot/internal/memory"
 	"github.com/VOD-Studio/mofubot/internal/models"
 	"github.com/VOD-Studio/mofubot/internal/settings"
 	"github.com/VOD-Studio/mofubot/internal/store"
@@ -365,6 +366,61 @@ func TestDirectChatMemoryIsHiddenFromAdministrators(t *testing.T) {
 		if !errors.Is(err, store.ErrNotFound) {
 			t.Errorf("私聊的记忆不应能改动：%v", err)
 		}
+	}
+}
+
+func TestSharedMemoryNeedsConsent(t *testing.T) {
+	r := newChatRoom(t)
+	config := settings.Default()
+	config.Chat.Typing, config.Chat.Frequency, config.Widget.Enabled = false, 0, true
+	if err := r.app.Assistant.Settings.Save(t.Context(), r.siteID, config); err != nil {
+		t.Fatal(err)
+	}
+	me := r.user("id-小明")
+	owner := memory.Owner{SiteID: r.siteID, ID: "user:id-小明"}
+	if _, err := r.app.db.Write.ExecContext(t.Context(), `INSERT INTO memories (id, site_id, owner, kind, content, importance, created_at, updated_at) VALUES ('1', ?, ?, 'fact', '正在偷偷准备团子的生日会', 3, 1, 1)`, owner.SiteID, owner.ID); err != nil {
+		t.Fatal(err)
+	}
+	r.remembers(`{"add":[{"about":"P1","content":"团子最爱吃小鱼干","importance":3,"from":[1]},{"about":"P2","content":"对团子过敏","importance":3,"from":[2]}]}`,
+		[2]string{"小明", "团子最爱小鱼干"}, [2]string{"小红", "我对团子过敏"}, [2]string{"小明", "哈哈"}, [2]string{"小红", "唉"})
+	windowSees := func(text string) string {
+		r.model.script(reply{text: "嗯"})
+		me.say("", text, nil)
+		return r.model.lastMessages()
+	}
+	set := func(change map[string]bool) {
+		t.Helper()
+		if code := me.request("PUT", "/memories", change).StatusCode; code != 204 {
+			t.Fatal(code)
+		}
+	}
+
+	if seen := r.asks("小明", "团子在干嘛"); strings.Contains(seen, "生日会") {
+		t.Error("没有同意就在群里用了私下的记忆")
+	}
+	if strings.Contains(windowSees("团子呢"), "小鱼干") {
+		t.Error("没有同意就把群里的事带进了聊天窗口")
+	}
+
+	set(map[string]bool{"shared": true})
+	if seen := r.asks("小明", "团子在干嘛"); !strings.Contains(seen, "生日会") || !strings.Contains(seen, "群里的人都看得到") {
+		t.Errorf("同意后应想起来：%s", seen)
+	}
+	if strings.Contains(r.asks("小红", "团子在干嘛"), "生日会") {
+		t.Error("别人问起时不能用")
+	}
+	if seen := windowSees("团子呢"); !strings.Contains(seen, "小鱼干") || strings.Contains(seen, "过敏") {
+		t.Errorf("聊天窗口里只应想起本人说过的：%s", seen)
+	}
+	r.room = protocol.ChatRoom{ID: "c1", Name: "评论", Comments: true}
+	if strings.Contains(r.asks("小明", "团子在干嘛"), "生日会") {
+		t.Error("公开评论里不能用")
+	}
+
+	set(map[string]bool{"enabled": false})
+	set(map[string]bool{"enabled": true})
+	if state, err := r.app.Memory.State(t.Context(), owner); err != nil || state.Shared || !state.Rooms {
+		t.Errorf("关闭记忆后应重新征得同意：%+v %v", state, err)
 	}
 }
 

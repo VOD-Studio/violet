@@ -84,10 +84,14 @@ func newID() string {
 // State 是用户的记忆开关与画像。
 type State struct {
 	// Available 表示网站开启了长期记忆。
-	Available bool   `json:"available"`
-	Enabled   bool   `json:"enabled"`
-	Profile   string `json:"profile"`
-	learned   int64
+	Available bool `json:"available"`
+	Enabled   bool `json:"enabled"`
+	// Shared 表示本人同意聊天窗口与聊天室共用关于他的记忆，默认关闭。
+	Shared bool `json:"shared"`
+	// Rooms 表示网站有聊天室，此时 Shared 才有意义。
+	Rooms   bool   `json:"rooms"`
+	Profile string `json:"profile"`
+	learned int64
 }
 
 // State 读取用户的记忆状态。
@@ -99,7 +103,10 @@ func (s *Service) State(ctx context.Context, o Owner) (State, error) {
 	}
 	// 访客编号可以随意更换，不足以证明是同一个人。
 	v.Available = site.Memory && strings.HasPrefix(o.ID, "user:")
-	err = s.db.Read.QueryRowContext(ctx, `SELECT enabled, profile, learned FROM memory_owners WHERE site_id = ? AND owner = ?`, o.SiteID, o.ID).Scan(&v.Enabled, &v.Profile, &v.learned)
+	if err = s.db.Read.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM chat_rooms WHERE site_id = ? AND comments = 0)`, o.SiteID).Scan(&v.Rooms); err != nil {
+		return v, err
+	}
+	err = s.db.Read.QueryRowContext(ctx, `SELECT enabled, shared, profile, learned FROM memory_owners WHERE site_id = ? AND owner = ?`, o.SiteID, o.ID).Scan(&v.Enabled, &v.Shared, &v.Profile, &v.learned)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}
@@ -108,11 +115,34 @@ func (s *Service) State(ctx context.Context, o Owner) (State, error) {
 
 func (s State) active() bool { return s.Available && s.Enabled }
 
-// SetEnabled 打开或关闭用户的记忆。关闭期间的对话以后也不会被整理。
+// SetEnabled 打开或关闭用户的记忆。关闭期间的对话以后也不会被整理，与聊天室共用也需要重新同意。
 func (s *Service) SetEnabled(ctx context.Context, o Owner, enabled bool) error {
 	_, err := s.db.Write.ExecContext(ctx, `INSERT INTO memory_owners (site_id, owner, enabled, learned) VALUES (?, ?, ?, (SELECT coalesce(max(id), 0) FROM messages))
-		ON CONFLICT (site_id, owner) DO UPDATE SET enabled = excluded.enabled, learned = excluded.learned`, o.SiteID, o.ID, enabled)
+		ON CONFLICT (site_id, owner) DO UPDATE SET enabled = excluded.enabled, learned = excluded.learned, shared = shared AND excluded.enabled`, o.SiteID, o.ID, enabled)
 	return err
+}
+
+// SetShared 记录本人是否同意聊天窗口与聊天室共用关于他的记忆。
+func (s *Service) SetShared(ctx context.Context, o Owner, shared bool) error {
+	_, err := s.db.Write.ExecContext(ctx, `INSERT INTO memory_owners (site_id, owner, shared) VALUES (?, ?, ?) ON CONFLICT (site_id, owner) DO UPDATE SET shared = excluded.shared`, o.SiteID, o.ID, shared)
+	return err
+}
+
+// said 列出聊天室里记住的、关于本人的事，包括他绑定的其他平台账号说过的。
+func (s *Service) said(ctx context.Context, o Owner) ([]Memory, error) {
+	return store.Query(ctx, s.db.Read, func(r *sql.Rows) (m Memory, err error) {
+		var things string
+		var updated int64
+		if err = r.Scan(&m.ID, &m.Content, &things, &m.Importance, &m.vector, &m.vectorModel, &updated); err == nil {
+			err = json.Unmarshal([]byte(things), &m.Entities)
+		}
+		m.UpdatedAt = time.Unix(updated, 0).UTC()
+		return m, err
+	}, `SELECT m.id, m.content, m.things, m.importance, m.vector, m.vector_model, m.updated_at
+		FROM room_memories m JOIN chat_rooms r ON r.site_id = m.site_id AND r.id = m.room_id
+		WHERE m.site_id = ?1 AND r.remember = 1 AND r.comments = 0 AND (m.person = ?2
+			OR m.person IN (SELECT p.kind || ':' || l.person FROM platform_links l JOIN platforms p ON p.id = l.platform_id WHERE p.site_id = ?1 AND l.owner = ?3))
+		ORDER BY m.updated_at DESC, m.id`, o.SiteID, strings.TrimPrefix(o.ID, "user:"), o.ID)
 }
 
 // List 按更新时间倒序列出用户的记忆。
@@ -265,8 +295,17 @@ const recallLimit = 6
 // Recall 找出与文本相关的记忆，并沿共同的实体补充关联内容。
 func (s *Service) Recall(ctx context.Context, o Owner, text string, limit int) ([]Memory, error) {
 	all, err := s.List(ctx, o)
-	if err != nil || len(all) == 0 {
+	if err != nil {
 		return nil, err
+	}
+	out := s.pick(ctx, o, all, text, limit)
+	s.touch(ctx, out)
+	return out, nil
+}
+
+func (s *Service) pick(ctx context.Context, o Owner, all []Memory, text string, limit int) []Memory {
+	if len(all) == 0 {
+		return nil
 	}
 	query, model := s.queryVector(ctx, o, text)
 	terms := knowledge.Terms(text)
@@ -314,8 +353,7 @@ func (s *Service) Recall(ctx context.Context, o Owner, text string, limit int) (
 	for _, h := range hits[:min(len(hits), limit)] {
 		out = append(out, h.Memory)
 	}
-	s.touch(ctx, out)
-	return out, nil
+	return out
 }
 
 func (s *Service) queryVector(ctx context.Context, o Owner, text string) ([]byte, string) {
