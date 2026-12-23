@@ -7,6 +7,19 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.15](https://github.com/VOD-Studio/violet/compare/v2.34.14...v2.34.15) (2026-12-23)
+
+
+### 新增
+
+* **mofubot-web:** 说明如何把助手拉进群聊 ([b3ee0f5](https://github.com/VOD-Studio/violet/commit/b3ee0f5d8908681e27cc894461bb647623b3c321))
+* **mofubot:** 群聊主动接话并支持跨站群聊 ([ca09936](https://github.com/VOD-Studio/violet/commit/ca09936c00165ac6efe9a65a24a61d5b1b00d735))
+
+
+### 修复
+
+* **mofubot-api:** 跨站群聊转交全部消息 ([0acdc18](https://github.com/VOD-Studio/violet/commit/0acdc1804366fb628b9dfedfabc6610f260e1783))
+
 ## [2.34.14](https://github.com/VOD-Studio/violet/compare/v2.34.13...v2.34.14) (2026-12-23)
 
 
