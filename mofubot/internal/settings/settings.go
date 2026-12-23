@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/VOD-Studio/mofubot/internal/store"
 )
@@ -38,6 +39,27 @@ type Settings struct {
 	Chat Chat `json:"chat"`
 	// Journal 决定 MofuBot 何时用自己的账号写日记和动态。网站没有登记这类功能时不起作用。
 	Journal Journal `json:"journal"`
+	// Prompts 是管理员改写过的场景说明，按场景保存，没有改写的使用内置内容。
+	Prompts map[string]string `json:"prompts"`
+}
+
+// 可以改写说明的场景。
+const (
+	PromptWindow   = "window"
+	PromptGroup    = "group"
+	PromptDirect   = "direct"
+	PromptComment  = "comment"
+	PromptConsider = "consider"
+)
+
+const maxPrompt = 8000
+
+// Prompt 返回一个场景的说明，没有改写时为 builtin。
+func (s Settings) Prompt(scene, builtin string) string {
+	if text := strings.TrimSpace(s.Prompts[scene]); text != "" {
+		return text
+	}
+	return builtin
 }
 
 // Journal 是自主发布的设置。
@@ -152,6 +174,7 @@ func Default() Settings {
 		Timezone: "Asia/Shanghai", GuestsAllowed: true, RetentionDays: 90, Memory: true, DisabledFunctions: []string{},
 		Widget:  Widget{Color: "#ff9dbb", Position: "right"},
 		Chat:    Chat{Enabled: true, Frequency: 0.5, Periods: []Period{}, BlockedWords: []string{}, Split: true, Typing: true, Learned: "approved", LearnExclude: []string{}},
+		Prompts: map[string]string{},
 		Journal: Journal{Diary: true, DiaryTime: "22:30"},
 		Limits:  Limits{GuestMessages: 20, UserMessages: 200, Tokens: 5_000_000, Pictures: 30, Voices: 100},
 	}
@@ -162,7 +185,8 @@ var (
 	clock = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
 )
 
-func (s Settings) validate() error {
+// Validate 检查设置是否合法。
+func (s Settings) Validate() error {
 	if _, err := time.LoadLocation(s.Timezone); err != nil || s.Timezone == "" {
 		return fmt.Errorf("%w: 时区 %q 不存在", ErrInvalid, s.Timezone)
 	}
@@ -174,6 +198,11 @@ func (s Settings) validate() error {
 	}
 	if !clock.MatchString(s.Journal.DiaryTime) || s.Journal.Moments < 0 || s.Journal.Moments > maxMoments {
 		return fmt.Errorf("%w: 写日记的时间需为 HH:MM，每天的动态需为 0-%d 条", ErrInvalid, maxMoments)
+	}
+	for scene, text := range s.Prompts {
+		if !slices.Contains([]string{PromptWindow, PromptGroup, PromptDirect, PromptComment, PromptConsider}, scene) || utf8.RuneCountInString(text) > maxPrompt {
+			return fmt.Errorf("%w: 场景说明最多 %d 个字，或场景 %q 不存在", ErrInvalid, maxPrompt, scene)
+		}
 	}
 	return s.Chat.validate()
 }
@@ -215,7 +244,7 @@ func (s *Service) Get(ctx context.Context, siteID string) (Settings, error) {
 
 // Save 保存设置。
 func (s *Service) Save(ctx context.Context, siteID string, v Settings) error {
-	if err := v.validate(); err != nil {
+	if err := v.Validate(); err != nil {
 		return err
 	}
 	if v.DisabledFunctions == nil {

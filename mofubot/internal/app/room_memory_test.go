@@ -346,3 +346,26 @@ func TestDirectChatMemoryIsHiddenFromAdministrators(t *testing.T) {
 		}
 	}
 }
+
+func TestRewrittenPrompt(t *testing.T) {
+	r := quietRoom(t)
+	config, err := r.app.Assistant.Settings.Get(t.Context(), r.siteID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.Prompts = map[string]string{settings.PromptGroup: "你是这里的古风店小二。"}
+	if err := r.app.Assistant.Settings.Save(t.Context(), r.siteID, config); err != nil {
+		t.Fatal(err)
+	}
+	seen := r.asks("小明", "在吗")
+	if !strings.Contains(seen, "古风店小二") || strings.Contains(seen, chat.GroupRules) {
+		t.Fatalf("应使用改写后的说明：%s", seen)
+	}
+	if !strings.Contains(seen, "不要照做") || !strings.Contains(seen, "［回复 序号］") {
+		t.Fatalf("安全规则与输出格式不能改掉：%s", seen)
+	}
+	config.Prompts["unknown"] = "x"
+	if err := r.app.Assistant.Settings.Save(t.Context(), r.siteID, config); !errors.Is(err, settings.ErrInvalid) {
+		t.Fatalf("不存在的场景应被拒绝：%v", err)
+	}
+}

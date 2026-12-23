@@ -163,6 +163,8 @@ export interface Settings {
 	memory: boolean;
 	chat: ChatSettings;
 	journal: JournalSettings;
+	/** 改写过的场景说明，空字符串使用内置的 */
+	prompts: Record<string, string>;
 }
 export interface JournalSettings {
 	diary: boolean;

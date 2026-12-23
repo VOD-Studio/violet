@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api, type PersonaLibrary, type Settings, type Site } from "./api.ts";
 import { Face } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
+import { Prompts } from "./prompts.tsx";
 import { change, refresh, useData } from "./query.ts";
 import { Button, Card, Check, Combo, Copyable, Count, Dialog, Field, pickTone, SaveBar, Seg, toneAt } from "./ui.tsx";
 import { type Zone, zones } from "./zones.ts";
@@ -180,6 +181,7 @@ export function SettingsTab({ base, site }: { base: string; site: Site }) {
 						<Count label="画图" {...limit("pictures")} />
 						<Count label="语音" {...limit("voices")} />
 					</Card>
+					<Prompts base={base} />
 					<div className="grid grid-cols-2 gap-2.5">
 						<Button
 							confirm="换掉之后旧密钥立即失效，网站要填上新密钥才能连接。继续？"

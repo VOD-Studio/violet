@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/VOD-Studio/mofubot/internal/assistant"
 	"github.com/VOD-Studio/mofubot/internal/chat"
 	"github.com/VOD-Studio/mofubot/internal/connect"
 	"github.com/VOD-Studio/mofubot/internal/journal"
@@ -216,6 +217,12 @@ func (s *Server) assistantAdminRoutes() {
 	})
 	save(s, "PUT /v1/admin/sites/{id}/settings", 256<<10, func(ctx context.Context, r *http.Request, in settings.Settings) (settings.Settings, error) {
 		return in, a.Settings.Save(ctx, r.PathValue("id"), in)
+	})
+	s.admin("GET /v1/admin/prompts", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{
+			settings.PromptWindow: assistant.WindowRules, settings.PromptGroup: chat.GroupRules, settings.PromptDirect: chat.DirectRules,
+			settings.PromptComment: chat.CommentRules, settings.PromptConsider: chat.ConsiderRules,
+		})
 	})
 	s.admin("GET /v1/admin/sites/{id}/rooms", func(w http.ResponseWriter, r *http.Request) {
 		list, err := s.Chat.Rooms(r.Context(), r.PathValue("id"))

@@ -56,7 +56,7 @@ func (s *Service) Rehearse(ctx context.Context, current *site.Site, p persona.Pe
 	t := newTranscript(messages, config.Location())
 	room := Room{ID: "rehearsal", Direct: true}
 	said, err := s.Assistant.Speak(ctx, assistant.Speech{
-		Site: current, RoomID: room.ID, Persona: &p, Rules: rules(room, config.Widget.Enabled, false),
+		Site: current, RoomID: room.ID, Persona: &p, Rules: rules(room, config, false),
 		Note:      func(p persona.Persona) string { return p.Private },
 		Situation: s.situation(current.ID, room, config, t, len(messages), called, false), Text: lines[len(lines)-1].Text, Voice: true,
 	})
@@ -90,7 +90,7 @@ func (s *Service) RehearseIn(ctx context.Context, current *site.Site, roomID str
 	t := newTranscript(messages, config.Location())
 	target, level, why := len(messages), called, "有人叫它"
 	if text := lines[len(lines)-1].Text; !named(text, append([]string{p.Name}, p.Aliases...)) {
-		d, err := s.consider(ctx, current, *room, p, t, false)
+		d, err := s.consider(ctx, current, *room, p, config, t, false)
 		if err != nil {
 			return nil, err
 		}
@@ -100,7 +100,7 @@ func (s *Service) RehearseIn(ctx context.Context, current *site.Site, roomID str
 		target, level = d.Message, overheard
 	}
 	said, err := s.Assistant.Speak(ctx, assistant.Speech{
-		Site: current, RoomID: room.ID, Rules: rules(*room, config.Widget.Enabled, false),
+		Site: current, RoomID: room.ID, Rules: rules(*room, config, false),
 		Note:      func(p persona.Persona) string { return p.Group },
 		Situation: s.situation(current.ID, *room, config, t, target, level, false) + s.recall(ctx, current.ID, *room, config, messages, target) + s.learned(ctx, current.ID, *room, config.Chat, messages),
 		Text:      messages[target-1].Text, Voice: current.Hello.Voice,
