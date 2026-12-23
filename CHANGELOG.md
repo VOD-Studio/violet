@@ -7,6 +7,22 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.17](https://github.com/VOD-Studio/violet/compare/v2.34.16...v2.34.17) (2026-12-23)
+
+
+### 新增
+
+* **chat:** 支持语音消息 ([9f9cb5f](https://github.com/VOD-Studio/violet/commit/9f9cb5f3f40dd05af1d13095c213ef6a303b19e7))
+* **mofubot:** 日记、自主发布、语音与免手填配置 ([6bf983e](https://github.com/VOD-Studio/violet/commit/6bf983eed48f383e3dafc7e661e9d18ed3e8533a))
+* **mofubot:** 用自己的账号发推文和文章并分享卡片 ([0478e85](https://github.com/VOD-Studio/violet/commit/0478e85ca32938a060f8d6830102157b0f08dd7f))
+* **mofubot:** 首次连接时自动沿用网站的模型 ([2b6d6f6](https://github.com/VOD-Studio/violet/commit/2b6d6f6875e9e7ed38fc665afce1500ab848b558))
+* **web/chat:** 录制、发送和播放语音消息 ([b410fe3](https://github.com/VOD-Studio/violet/commit/b410fe3d3703db0d2d86c39b82fe898d54297b76))
+
+
+### 修复
+
+* **chat:** 把 10 MB 以内的语音完整转交给 MofuBot ([f551220](https://github.com/VOD-Studio/violet/commit/f55122023e171b39747e3eff8464113987776337))
+
 ## [2.34.16](https://github.com/VOD-Studio/violet/compare/v2.34.15...v2.34.16) (2026-12-23)
 
 
