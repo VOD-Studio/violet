@@ -16,6 +16,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/models"
 	"github.com/VOD-Studio/mofubot/internal/persona"
 	"github.com/VOD-Studio/mofubot/internal/settings"
+	"github.com/VOD-Studio/mofubot/internal/site"
 	"github.com/VOD-Studio/mofubot/internal/store"
 )
 
@@ -250,6 +251,21 @@ func (s *Server) assistantAdminRoutes() {
 	})
 	s.admin("POST /v1/admin/sites/{id}/journal/{kind}", func(w http.ResponseWriter, r *http.Request) {
 		err := s.Journal.WriteNow(r.Context(), r.PathValue("id"), r.PathValue("kind"))
+		respond(w, r, map[string]any{}, err)
+	})
+	s.admin("GET /v1/admin/sites/{id}/documents", func(w http.ResponseWriter, r *http.Request) {
+		list, err := s.Sites.AddedList(r.Context(), r.PathValue("id"))
+		respond(w, r, map[string]any{"documents": list}, err)
+	})
+	s.admin("GET /v1/admin/sites/{id}/documents/{document}", func(w http.ResponseWriter, r *http.Request) {
+		v, err := s.Sites.Added(r.Context(), r.PathValue("id"), r.PathValue("document"))
+		respond(w, r, v, err)
+	})
+	save(s, "PUT /v1/admin/sites/{id}/documents", 2<<20, func(ctx context.Context, r *http.Request, in site.Added) (*site.Added, error) {
+		return s.Sites.SaveAdded(ctx, r.PathValue("id"), in)
+	})
+	s.admin("DELETE /v1/admin/sites/{id}/documents/{document}", func(w http.ResponseWriter, r *http.Request) {
+		err := s.Sites.DeleteAdded(r.Context(), r.PathValue("id"), r.PathValue("document"))
 		respond(w, r, map[string]any{}, err)
 	})
 	s.admin("GET /v1/admin/sites/{id}/search", func(w http.ResponseWriter, r *http.Request) {

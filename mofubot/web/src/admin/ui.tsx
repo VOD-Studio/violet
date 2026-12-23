@@ -397,7 +397,7 @@ export const Area = ({
 	onChange,
 	rows = 3,
 	...rest
-}: Value<string> & Pick<ComponentProps<"textarea">, "rows" | "placeholder" | "aria-label">) => (
+}: Value<string> & Pick<ComponentProps<"textarea">, "rows" | "required" | "placeholder" | "aria-label">) => (
 	<Textarea {...useField()} {...rest} rows={rows} onChange={(e) => onChange(e.currentTarget.value)} />
 );
 export const NumberInput = ({ value, onChange, step = 1 }: Value<number> & { step?: number }) => (

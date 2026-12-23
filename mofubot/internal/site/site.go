@@ -247,7 +247,7 @@ func (s *Service) Hello(ctx context.Context, siteID string, h protocol.Hello) (*
 	return &protocol.HelloResponse{SiteID: siteID, ProtocolVersion: protocol.Version, Documents: counts.Documents, Functions: counts.Functions}, err
 }
 
-// Counts 是站点当前的内容与功能数量。
+// Counts 是网站推送的内容与登记的功能数量。
 type Counts struct {
 	Documents int `json:"documents"`
 	Functions int `json:"functions"`
@@ -255,7 +255,7 @@ type Counts struct {
 
 // Counts 统计站点的内容与功能数量。
 func (s *Service) Counts(ctx context.Context, siteID string) (c Counts, err error) {
-	err = s.db.Read.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM documents WHERE site_id = ?1), (SELECT count(*) FROM functions WHERE site_id = ?1)`, siteID).
+	err = s.db.Read.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM documents WHERE site_id = ?1 AND added = 0), (SELECT count(*) FROM functions WHERE site_id = ?1)`, siteID).
 		Scan(&c.Documents, &c.Functions)
 	return c, err
 }
@@ -272,25 +272,31 @@ func (s *Service) PushDocuments(ctx context.Context, siteID string, docs []proto
 	}
 	return s.db.Tx(ctx, func(tx *sql.Tx) error {
 		for _, d := range docs {
-			data, err := json.Marshal(d)
-			if err != nil {
+			if err := s.saveDocument(ctx, tx, siteID, d, false); err != nil {
 				return err
-			}
-			var rowID int64
-			err = tx.QueryRowContext(ctx, `INSERT INTO documents (site_id, id, revision, data, updated_at) VALUES (?, ?, ?, ?, ?)
-				ON CONFLICT (site_id, id) DO UPDATE SET revision = excluded.revision, data = excluded.data, updated_at = excluded.updated_at
-				RETURNING rowid`, siteID, d.ID, d.Revision, string(data), d.UpdatedAt.Unix()).Scan(&rowID)
-			if err != nil {
-				return err
-			}
-			if s.observer != nil {
-				if err := s.observer.DocumentSaved(ctx, tx, siteID, rowID, d); err != nil {
-					return err
-				}
 			}
 		}
 		return nil
 	})
+}
+
+// saveDocument 写入一份内容并更新索引。added 不同的同名内容互不覆盖。
+func (s *Service) saveDocument(ctx context.Context, tx *sql.Tx, siteID string, d protocol.Document, added bool) error {
+	data, err := json.Marshal(d)
+	if err != nil {
+		return err
+	}
+	var rowID int64
+	err = tx.QueryRowContext(ctx, `INSERT INTO documents (site_id, id, revision, data, updated_at, added) VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT (site_id, id) DO UPDATE SET revision = excluded.revision, data = excluded.data, updated_at = excluded.updated_at WHERE added = excluded.added
+		RETURNING rowid`, siteID, d.ID, d.Revision, string(data), d.UpdatedAt.Unix(), added).Scan(&rowID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("%w: 内容编号 %q 已被占用", ErrInvalid, d.ID)
+	}
+	if err != nil || s.observer == nil {
+		return err
+	}
+	return s.observer.DocumentSaved(ctx, tx, siteID, rowID, d)
 }
 
 func (s *Service) removeDocuments(ctx context.Context, tx *sql.Tx, siteID, query string, args ...any) error {
@@ -330,7 +336,7 @@ func (s *Service) DeleteDocuments(ctx context.Context, siteID string, ids []stri
 	}
 	return s.db.Tx(ctx, func(tx *sql.Tx) error {
 		return s.removeDocuments(ctx, tx, siteID,
-			`SELECT rowid FROM documents WHERE site_id = ? AND id IN (SELECT value FROM json_each(?))`, siteID, string(data))
+			`SELECT rowid FROM documents WHERE site_id = ? AND added = 0 AND id IN (SELECT value FROM json_each(?))`, siteID, string(data))
 	})
 }
 
@@ -389,7 +395,7 @@ func (s *Service) Reconcile(ctx context.Context, siteID string, m protocol.Manif
 	}
 	resp := &protocol.ManifestResponse{Missing: []string{}}
 	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT id, revision FROM documents WHERE site_id = ?`, siteID)
+		rows, err := tx.QueryContext(ctx, `SELECT id, revision FROM documents WHERE site_id = ? AND added = 0`, siteID)
 		if err != nil {
 			return err
 		}
@@ -419,7 +425,7 @@ func (s *Service) Reconcile(ctx context.Context, siteID string, m protocol.Manif
 			return err
 		}
 		return s.removeDocuments(ctx, tx, siteID,
-			`SELECT rowid FROM documents WHERE site_id = ? AND id IN (SELECT value FROM json_each(?))`, siteID, string(data))
+			`SELECT rowid FROM documents WHERE site_id = ? AND added = 0 AND id IN (SELECT value FROM json_each(?))`, siteID, string(data))
 	})
 	return resp, err
 }

@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate, useParams } from "@tanstack/react-router";
 import { ChevronRight, Globe, KeyRound, Plus, Power, RefreshCw, Search, Trash2 } from "lucide-react";
 import { Suspense, useState } from "react";
+import { AddedSection } from "./added.tsx";
 import { api, type CallEntry, type PersonaLibrary, type Settings, type Site, type SiteFunction } from "./api.ts";
 import { ChatTab } from "./chat.tsx";
 import { JournalTab } from "./journal.tsx";
@@ -363,6 +364,7 @@ function ContentTab({ base }: { base: string }) {
 	});
 	return (
 		<>
+			<AddedSection base={base} />
 			<Hint>这里看到的就是助手能检索到的内容。留空显示最近更新。</Hint>
 			<form
 				className="flex gap-2"
@@ -381,9 +383,13 @@ function ContentTab({ base }: { base: string }) {
 				<Panel
 					key={h.id}
 					title={
-						<a href={h.url} target="_blank" rel="noreferrer" className="text-link underline underline-offset-4">
-							{h.title}
-						</a>
+						h.url ? (
+							<a href={h.url} target="_blank" rel="noreferrer" className="text-link underline underline-offset-4">
+								{h.title}
+							</a>
+						) : (
+							h.title
+						)
 					}
 					hint={`${h.id}，${new Date(h.updated_at).toLocaleString()}`}
 				>
