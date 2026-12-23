@@ -164,6 +164,8 @@ export interface Persona {
 	state_chance?: number;
 	sticker_chance?: number;
 	boundaries?: string;
+	group?: string;
+	private?: string;
 	greeting: string;
 	suggestions?: string[];
 }

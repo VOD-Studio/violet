@@ -7,7 +7,15 @@
 	"formatter": {
 		"lineWidth": 130
 	},
+	"css": {
+		"parser": {
+			"tailwindDirectives": true
+		}
+	},
 	"linter": {
+		"domains": {
+			"react": "none"
+		},
 		"rules": {
 			"preset": "recommended",
 			"suspicious": {

@@ -1,7 +1,25 @@
-import { useEffect, useState } from "preact/hooks";
+import { Cable, Globe, Plus, Trash2 } from "lucide-react";
+import { Fragment, useEffect, useState } from "react";
 import { api, type Connections, type McpServer, type Site, type WebAccess } from "./api.ts";
 import { AudienceFields } from "./audience.tsx";
-import { Area, Button, Check, Dialog, Field, lines, Text, useLoad } from "./ui.tsx";
+import {
+	Area,
+	Button,
+	Check,
+	Choice,
+	Dialog,
+	Field,
+	Hint,
+	IconSticker,
+	Loading,
+	lines,
+	PageHeader,
+	Panel,
+	Problem,
+	Tag,
+	Text,
+	useLoad,
+} from "./ui.tsx";
 
 const pairs = {
 	from: (value: Record<string, string>, separator: string) =>
@@ -43,7 +61,7 @@ export function ConnectionsPage() {
 		const timer = setInterval(reload, 3000);
 		return () => clearInterval(timer);
 	}, [waiting, reload]);
-	if (!data) return null;
+	if (!data) return <Loading />;
 	const { settings } = data;
 	const kind = data.search_kinds.find((k) => k.id === settings.web.search);
 	const save = async (change: Partial<Connections["settings"]>) => {
@@ -57,64 +75,63 @@ export function ConnectionsPage() {
 	};
 	return (
 		<>
-			<header>
-				<h1>连接</h1>
-				<Button kind="primary" onClick={() => setServer({ value: EMPTY, index: settings.servers.length })}>
+			<PageHeader title="连接">
+				<Button kind="primary" icon={Plus} onClick={() => setServer({ value: EMPTY, index: settings.servers.length })}>
 					添加 MCP 服务
 				</Button>
-			</header>
-			<p class="hint">读过网站以外的内容之后，会修改数据的操作都要用户同意才会执行。</p>
-			<section class="row">
-				<div class="grow">
-					<h2>联网</h2>
-					<p class="hint">
-						检索：{kind?.label ?? "未启用"}，读取网页：{settings.web.read ? "已启用" : "未启用"}
-					</p>
-				</div>
-				<Button onClick={() => setWeb(settings.web)}>设置</Button>
-			</section>
+			</PageHeader>
+			<Hint>读过网站以外的内容之后，会修改数据的操作都要用户同意才会执行。</Hint>
+			<Panel
+				media={<IconSticker icon={Globe} tone="sky" />}
+				title="联网"
+				hint={`检索：${kind?.label ?? "未启用"}，读取网页：${settings.web.read ? "已启用" : "未启用"}`}
+				actions={<Button onClick={() => setWeb(settings.web)}>设置</Button>}
+			/>
 			{settings.servers.map((s, i) => {
 				const status = data.status.find((v) => v.id === s.id);
+				const state = !s.enabled ? "已停用" : status?.connected ? "已连接" : status?.error ? "连接失败" : "连接中";
 				return (
-					<section key={s.id} class="row">
-						<div class="grow">
-							<h2>
-								{s.name}{" "}
-								<span class={`badge ${status?.connected ? "running" : status?.error ? "failed" : ""}`}>
-									{s.enabled ? (status?.connected ? "已连接" : status?.error ? "连接失败" : "连接中") : "已停用"}
-								</span>
-							</h2>
-							<p class="hint">{s.url || s.command.join(" ")}</p>
-							{status?.connected && <p class="hint clamp">{status.tools.join("，") || "没有提供工具"}</p>}
-							{status?.error && <p class="error">{status.error}</p>}
-						</div>
-						<Button onClick={() => saveServer(i, { ...s, enabled: !s.enabled })}>{s.enabled ? "停用" : "启用"}</Button>
-						<Button onClick={() => setServer({ value: s, index: i })}>设置</Button>
-						<Button kind="danger" confirm={`删除“${s.name}”？`} onClick={() => saveServer(i, null)}>
-							删除
-						</Button>
-					</section>
+					<Panel
+						key={s.id}
+						media={<IconSticker icon={Cable} tone="lilac" />}
+						title={
+							<>
+								{s.name} <Tag tone={status?.connected ? "mint" : status?.error ? "danger" : undefined}>{state}</Tag>
+							</>
+						}
+						hint={s.url || s.command.join(" ")}
+						actions={
+							<>
+								<Button onClick={() => saveServer(i, { ...s, enabled: !s.enabled })}>{s.enabled ? "停用" : "启用"}</Button>
+								<Button onClick={() => setServer({ value: s, index: i })}>设置</Button>
+								<Button
+									kind="danger"
+									icon={Trash2}
+									label={`删除 ${s.name}`}
+									confirm={`删除“${s.name}”？`}
+									onClick={() => saveServer(i, null)}
+								/>
+							</>
+						}
+					>
+						{status?.connected && <Hint>{status.tools.join("，") || "没有提供工具"}</Hint>}
+						{status?.error && <Problem>{status.error}</Problem>}
+					</Panel>
 				);
 			})}
 			{web && (
 				<Dialog title="联网设置" onClose={() => setWeb(null)} onSave={() => save({ web })}>
 					<Field label="检索服务" help={data.search_kinds.find((k) => k.id === web.search)?.help}>
-						<select
+						<Choice
 							value={web.search}
-							onChange={(e) => setWeb({ ...web, search: e.currentTarget.value, base_url: "", api_key: "" })}
-						>
-							<option value="">不启用</option>
-							{data.search_kinds.map((k) => (
-								<option key={k.id} value={k.id}>
-									{k.label}
-								</option>
-							))}
-						</select>
+							onChange={(search) => setWeb({ ...web, search, base_url: "", api_key: "" })}
+							options={[{ value: "", label: "不启用" }, ...data.search_kinds.map((k) => ({ value: k.id, label: k.label }))]}
+						/>
 					</Field>
 					{data.search_kinds
 						.filter((k) => k.id === web.search)
 						.map((k) => (
-							<>
+							<Fragment key={k.id}>
 								<Field label="地址" help={k.default_base_url && "留空使用默认地址。"}>
 									<Text
 										value={web.base_url}
@@ -127,7 +144,7 @@ export function ConnectionsPage() {
 										<Text type="password" value={web.api_key} onChange={(api_key) => setWeb({ ...web, api_key })} />
 									</Field>
 								)}
-							</>
+							</Fragment>
 						))}
 					<Check label="允许读取网页" value={web.read} onChange={(read) => setWeb({ ...web, read })} />
 					<AudienceFields value={web} sites={data.sites} onChange={(v) => setWeb({ ...web, ...v })} />
@@ -186,10 +203,14 @@ function ServerDialog({
 				</Field>
 			)}
 			<Field label="连接方式">
-				<select value={local ? "command" : "url"} onChange={(e) => setLocal(e.currentTarget.value === "command")}>
-					<option value="url">HTTP 地址</option>
-					<option value="command">在服务器上启动程序</option>
-				</select>
+				<Choice
+					value={local ? "command" : "url"}
+					onChange={(v) => setLocal(v === "command")}
+					options={[
+						{ value: "url", label: "HTTP 地址" },
+						{ value: "command", label: "在服务器上启动程序" },
+					]}
+				/>
 			</Field>
 			{local ? (
 				<>
