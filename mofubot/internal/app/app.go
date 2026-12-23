@@ -24,6 +24,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/secret"
 	"github.com/VOD-Studio/mofubot/internal/settings"
 	"github.com/VOD-Studio/mofubot/internal/site"
+	"github.com/VOD-Studio/mofubot/internal/sticker"
 	"github.com/VOD-Studio/mofubot/internal/store"
 	"github.com/VOD-Studio/mofubot/web"
 )
@@ -72,15 +73,15 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, errors.Join(fmt.Errorf("读取插件: %w", err), db.Close())
 	}
 	siteSettings := settings.NewService(db)
-	memories := memory.New(db, modelService, siteSettings)
+	memories, stickers := memory.New(db, modelService, siteSettings), sticker.New(db, modelService)
 	bot := &assistant.Assistant{
 		DB: db, Sites: sites, Broker: calls, Models: modelService, Knowledge: index,
 		Personas: persona.NewService(db), Settings: siteSettings,
-		Extensions: []assistant.Extension{memories, plugins},
+		Extensions: []assistant.Extension{memories, stickers, plugins},
 	}
 	return &App{
 		Sites: sites, Broker: calls, Assistant: bot, Plugins: plugins, Memory: memories, db: db,
-		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Plugins: plugins, Memory: memories, Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
+		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Plugins: plugins, Memory: memories, Stickers: stickers, Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
 	}, nil
 }
 

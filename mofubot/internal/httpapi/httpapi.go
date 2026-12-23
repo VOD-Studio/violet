@@ -19,6 +19,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/memory"
 	"github.com/VOD-Studio/mofubot/internal/plugin"
 	"github.com/VOD-Studio/mofubot/internal/site"
+	"github.com/VOD-Studio/mofubot/internal/sticker"
 	"github.com/VOD-Studio/mofubot/internal/store"
 	"github.com/VOD-Studio/mofubot/protocol"
 )
@@ -31,6 +32,7 @@ type Deps struct {
 	Assistant  *assistant.Assistant
 	Plugins    *plugin.Manager
 	Memory     *memory.Service
+	Stickers   *sticker.Service
 	// Assets 是构建好的窗口脚本与后台页面。
 	Assets fs.FS
 	// TrustProxy 表示请求来自可信的反向代理，可以采用它写入的客户端地址。
@@ -55,6 +57,7 @@ func New(d Deps) *Server {
 	s.widgetRoutes()
 	s.assistantAdminRoutes()
 	s.pluginRoutes()
+	s.stickerRoutes()
 	s.assetRoutes()
 	return s
 }

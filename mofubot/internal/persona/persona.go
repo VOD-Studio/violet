@@ -36,6 +36,8 @@ type Persona struct {
 	States []string `json:"states,omitempty"`
 	// StateChance 是每次回复采用某个状态的概率，0 到 1。
 	StateChance float64 `json:"state_chance,omitempty"`
+	// StickerChance 是每次回答提示可以配表情的概率，0 到 1。
+	StickerChance float64 `json:"sticker_chance,omitempty"`
 	// Boundaries 是不谈论或不做的事。
 	Boundaries  string    `json:"boundaries,omitempty"`
 	Greeting    string    `json:"greeting"`
@@ -51,7 +53,7 @@ func Default() Persona {
 		Identity:    "你是住在这个网站里的小助手，一只好奇心很重的毛茸茸小动物。你熟悉站里的内容，乐意帮忙，不懂的时候会直接说不懂。",
 		Style:       "说话自然、简短，像熟悉的朋友。先回答问题，再补充必要的细节。可以偶尔俏皮一下，但不刷语气词，不用客服腔。",
 		States:      []string{"刚睡醒，话比平时少一点", "心情很好，愿意多聊两句", "正在专心看站里的旧内容，容易联想到相关的文章"},
-		StateChance: 0.15,
+		StateChance: 0.15, StickerChance: 0.3,
 		Greeting:    "你好呀，我是 Mofu。想找内容或者需要帮忙，直接说就好。",
 		Suggestions: []string{"最近更新了什么？", "这个页面讲了什么？", "你能帮我做什么？"},
 	}
@@ -72,8 +74,8 @@ func (p Persona) validate() error {
 		return fmt.Errorf("%w: 名称必须为 1-40 字", ErrInvalid)
 	case n(p.Identity) > 8000 || n(p.Style) > 4000 || n(p.Boundaries) > 4000:
 		return fmt.Errorf("%w: 身份最多 8000 字，风格与边界最多 4000 字", ErrInvalid)
-	case p.StateChance < 0 || p.StateChance > 1:
-		return fmt.Errorf("%w: 状态概率必须在 0 到 1 之间", ErrInvalid)
+	case p.StateChance < 0 || p.StateChance > 1 || p.StickerChance < 0 || p.StickerChance > 1:
+		return fmt.Errorf("%w: 概率必须在 0 到 1 之间", ErrInvalid)
 	case len(p.States) > 50 || len(p.Suggestions) > 6 || len(p.Aliases) > 20:
 		return fmt.Errorf("%w: 状态最多 50 条，推荐问题最多 6 条，别名最多 20 个", ErrInvalid)
 	case len(p.Avatar) > 700<<10:

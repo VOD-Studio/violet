@@ -101,6 +101,13 @@ export function PersonasPage() {
 					<Field label="状态出现概率" help="0 到 1。">
 						<NumberInput step={0.05} value={editing.state_chance ?? 0} onChange={(state_chance) => patch({ state_chance })} />
 					</Field>
+					<Field label="发表情的概率" help="0 到 1。表情在“表情包”里管理。">
+						<NumberInput
+							step={0.05}
+							value={editing.sticker_chance ?? 0}
+							onChange={(sticker_chance) => patch({ sticker_chance })}
+						/>
+					</Field>
 					<Field label="开场白">
 						<Area rows={2} value={editing.greeting} onChange={(greeting) => patch({ greeting })} />
 					</Field>

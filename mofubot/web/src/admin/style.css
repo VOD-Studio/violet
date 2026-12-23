@@ -481,3 +481,15 @@ fieldset {
 	margin: 0;
 	padding: 0;
 }
+.stickers {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+	gap: 12px;
+}
+.stickers img,
+.preview {
+	display: block;
+	width: 100%;
+	height: 130px;
+	object-fit: contain;
+}

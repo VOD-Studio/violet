@@ -100,7 +100,7 @@ function MessageView({
 				.map((c) => (
 					<ConfirmCard key={c.id} value={c} chat={chat} />
 				))}
-			{sticker && <img class="sticker" src={sticker} alt="表情" />}
+			{sticker && <img class="sticker" src={chat.image(sticker)} alt="表情" />}
 			{sources && sources.length > 0 && (
 				<nav class="sources" aria-label="引用内容">
 					{sources.map((s) => (

@@ -102,6 +102,7 @@ export interface Persona {
 	style: string;
 	states?: string[];
 	state_chance?: number;
+	sticker_chance?: number;
 	boundaries?: string;
 	greeting: string;
 	suggestions?: string[];
@@ -115,6 +116,20 @@ export interface CallEntry {
 	status: string;
 	message: string;
 	created_at: string;
+}
+export interface Sticker {
+	id: string;
+	description: string;
+	emotions: string[];
+	status: "pending" | "approved" | "rejected";
+	source: string;
+	note?: string;
+	uses: number;
+}
+export interface StickerLibrary {
+	stickers: Sticker[];
+	settings: { collect: boolean; max_collected: number };
+	can_analyze: boolean;
 }
 export interface PluginField {
 	key: string;

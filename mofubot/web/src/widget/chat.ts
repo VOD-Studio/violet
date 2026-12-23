@@ -160,6 +160,10 @@ export class Chat {
 		this.#set({ history: null, memories: null });
 	}
 
+	image(path: string) {
+		return this.#api.image(path);
+	}
+
 	async loadMemories() {
 		this.#set({ memories: await this.#api.json<Memories>("GET", "/memories") });
 	}

@@ -112,13 +112,20 @@ function expiresAt(token: string): number {
 
 export class Api {
 	readonly #base: string;
+	readonly #endpoint: string;
 	readonly #guest = guestId();
 	#source?: IdentitySource;
 	#token = "";
 	#pending?: Promise<string>;
 
 	constructor(endpoint: string, site: string) {
+		this.#endpoint = endpoint;
 		this.#base = `${endpoint}/v1/widget/${encodeURIComponent(site)}`;
+	}
+
+	/** 表情只保存在 MofuBot 上的路径，插件也可以直接给出 data URL */
+	image(path: string) {
+		return path.startsWith("/") ? this.#endpoint + path : path;
 	}
 
 	setIdentity(source: IdentitySource) {

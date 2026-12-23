@@ -69,8 +69,8 @@ type Scope struct {
 	Identity *protocol.Identity
 	Persona  persona.Persona
 	Text     string
-	// SetSticker 让回答附带一张表情图片（data URL）。
-	SetSticker func(dataURL string)
+	// SetSticker 让回答附带一张表情，path 是图片在本服务上的路径，也可以是 data URL。
+	SetSticker func(path string)
 }
 
 // Assistant 管理全部对话。
