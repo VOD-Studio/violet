@@ -48,6 +48,8 @@ export interface FunctionSpec {
 	risk: Risk;
 	/** 未登录访客是否可用，只允许用于 `read` 或页面功能 */
 	public?: boolean;
+	/** 只提供给身份标记为管理员的用户，不代替权限校验 */
+	admin?: boolean;
 	/** 仅用于展示，权限由网站在执行时校验 */
 	permission?: string;
 	keywords?: string[];

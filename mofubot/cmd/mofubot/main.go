@@ -3,8 +3,6 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -15,11 +13,11 @@ import (
 	"path/filepath"
 	"syscall"
 	"time"
+	_ "time/tzdata" // 精简镜像可能不带时区数据
 
 	"github.com/VOD-Studio/mofubot/conformance"
-	"github.com/VOD-Studio/mofubot/internal/broker"
+	"github.com/VOD-Studio/mofubot/internal/app"
 	"github.com/VOD-Studio/mofubot/internal/config"
-	"github.com/VOD-Studio/mofubot/internal/httpapi"
 	"github.com/VOD-Studio/mofubot/internal/site"
 	"github.com/VOD-Studio/mofubot/internal/store"
 )
@@ -138,39 +136,23 @@ func addSite(ctx context.Context, cfg *config.Config, args []string) error {
 }
 
 func serve(ctx context.Context, cfg *config.Config) error {
-	db, err := store.Open(ctx, filepath.Join(cfg.DataDir, "mofubot.db"))
+	a, err := app.New(ctx, cfg)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = db.Close() }()
-
-	sites := site.NewService(db, nil)
-	for name, key := range cfg.Sites {
-		if _, err := sites.EnsureKey(ctx, name, key); err != nil {
-			return fmt.Errorf("准备站点 %s: %w", name, err)
-		}
-	}
-	newID := func() string {
-		b := make([]byte, 12)
-		_, _ = rand.Read(b)
-		return hex.EncodeToString(b)
-	}
-	server := &http.Server{
-		Addr: cfg.Addr,
-		Handler: httpapi.New(httpapi.Deps{
-			Sites: sites, Broker: broker.New(db, newID), AdminToken: cfg.AdminToken,
-		}),
-		ReadHeaderTimeout: 10 * time.Second,
-	}
+	background, stop := context.WithCancel(ctx)
+	defer stop()
+	go a.Run(background)
+	server := &http.Server{Addr: cfg.Addr, Handler: a.Handler, ReadHeaderTimeout: 10 * time.Second}
 	errc := make(chan error, 1)
 	go func() { errc <- server.ListenAndServe() }()
 	slog.Info("MofuBot 已启动", "addr", cfg.Addr, "version", version, "data", cfg.DataDir)
 	select {
 	case err := <-errc:
-		return err
+		return errors.Join(err, a.Close(context.WithoutCancel(ctx)))
 	case <-ctx.Done():
 	}
 	shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	return server.Shutdown(shutdown)
+	return errors.Join(server.Shutdown(shutdown), a.Close(shutdown))
 }

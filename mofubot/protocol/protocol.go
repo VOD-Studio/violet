@@ -157,6 +157,8 @@ type Function struct {
 	Target     Target          `json:"target,omitempty"`
 	// Public 为真时未登录访客也能使用，仅允许用于 RiskRead 或页面功能。
 	Public bool `json:"public,omitempty"`
+	// Admin 为真时只提供给身份标记为管理员的用户。它只影响可见范围，不代替权限校验。
+	Admin bool `json:"admin,omitempty"`
 	// Permission 仅用于展示，真正的权限校验由网站在执行时完成。
 	Permission string   `json:"permission,omitempty"`
 	Keywords   []string `json:"keywords,omitempty"`
@@ -184,6 +186,9 @@ func (f Function) Validate() error {
 	}
 	if f.Public && f.Risk != RiskRead && f.Target != TargetPage {
 		return fmt.Errorf("function %q 会修改数据，不能对访客开放", f.Name)
+	}
+	if f.Public && f.Admin {
+		return fmt.Errorf("function %q 不能同时标记为 public 与 admin", f.Name)
 	}
 	if len(f.Parameters) > 0 {
 		var schema struct {

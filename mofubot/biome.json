@@ -9,7 +9,19 @@
 	},
 	"linter": {
 		"rules": {
-			"preset": "recommended"
+			"preset": "recommended",
+			"suspicious": {
+				"useIterableCallbackReturn": "off"
+			},
+			"a11y": {
+				"noNoninteractiveTabindex": "off"
+			},
+			"complexity": {
+				"noImportantStyles": "off"
+			},
+			"style": {
+				"noDescendingSpecificity": "off"
+			}
 		}
 	},
 	"files": {

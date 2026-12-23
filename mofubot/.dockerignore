@@ -1,5 +1,7 @@
 **/node_modules
-**/dist
+web/dist/*
+!web/dist/.gitkeep
+sdk/typescript/dist
 bin
 data
 *.db*

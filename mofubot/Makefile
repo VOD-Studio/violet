@@ -1,4 +1,4 @@
-.PHONY: help deps build test lint ci standalone run example
+.PHONY: help deps web build test lint ci standalone run example
 
 help: ## 显示帮助
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "%-12s %s\n", $$1, $$2}'
@@ -6,7 +6,10 @@ help: ## 显示帮助
 deps: ## 安装前端依赖
 	pnpm install --frozen-lockfile
 
-build: ## 构建服务到 bin/mofubot
+web: ## 构建聊天窗口与后台页面
+	pnpm --filter @mofubot/web build
+
+build: web ## 构建服务到 bin/mofubot
 	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$${VERSION:-dev}" -o bin/mofubot ./cmd/mofubot
 
 test: build ## 运行 Go 与 TypeScript 测试

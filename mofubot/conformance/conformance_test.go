@@ -6,17 +6,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/VOD-Studio/mofubot/examples/plant-shop/shop"
+	"github.com/VOD-Studio/mofubot/internal/app"
 	"github.com/VOD-Studio/mofubot/internal/broker"
-	"github.com/VOD-Studio/mofubot/internal/httpapi"
+	"github.com/VOD-Studio/mofubot/internal/config"
 	"github.com/VOD-Studio/mofubot/internal/site"
-	"github.com/VOD-Studio/mofubot/internal/store"
 	"github.com/VOD-Studio/mofubot/protocol"
 	mofubot "github.com/VOD-Studio/mofubot/sdk/go"
 )
@@ -34,15 +32,13 @@ type fixture struct {
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	a, err := app.New(t.Context(), &config.Config{DataDir: t.TempDir(), AdminToken: adminToken, SecretKey: make([]byte, 32)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = db.Close() })
-	var n atomic.Int64
-	sites := site.NewService(db, nil)
-	b := broker.New(db, func() string { return fmt.Sprint(n.Add(1)) })
-	server := httptest.NewServer(httpapi.New(httpapi.Deps{Sites: sites, Broker: b, AdminToken: adminToken}))
+	t.Cleanup(func() { _ = a.Close(context.Background()) })
+	sites, b := a.Sites, a.Broker
+	server := httptest.NewServer(a.Handler)
 	t.Cleanup(server.Close)
 	created, key, err := sites.Create(t.Context(), "plants")
 	if err != nil {

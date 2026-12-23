@@ -8,11 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/VOD-Studio/mofubot/internal/assistant"
 	"github.com/VOD-Studio/mofubot/internal/broker"
 	"github.com/VOD-Studio/mofubot/internal/site"
 	"github.com/VOD-Studio/mofubot/internal/store"
@@ -24,12 +26,18 @@ type Deps struct {
 	Sites      *site.Service
 	Broker     *broker.Broker
 	AdminToken string
+	Assistant  *assistant.Assistant
+	// Assets 是构建好的窗口脚本与后台页面。
+	Assets fs.FS
+	// TrustProxy 表示请求来自可信的反向代理，可以采用它写入的客户端地址。
+	TrustProxy bool
 }
 
 // Server 实现全部 HTTP 接口。
 type Server struct {
 	Deps
-	mux *http.ServeMux
+	mux   *http.ServeMux
+	quota quota
 }
 
 // New 注册路由。
@@ -40,6 +48,9 @@ func New(d Deps) *Server {
 	})
 	s.siteRoutes()
 	s.adminRoutes()
+	s.widgetRoutes()
+	s.assistantAdminRoutes()
+	s.assetRoutes()
 	return s
 }
 
@@ -70,6 +81,10 @@ func writeError(w http.ResponseWriter, status int, code, message string) {
 
 // fail 把业务错误映射为响应，未知错误只写日志。
 func fail(w http.ResponseWriter, r *http.Request, err error) {
+	if status, code, ok := widgetError(err); ok {
+		writeError(w, status, code, err.Error())
+		return
+	}
 	switch {
 	case errors.Is(err, site.ErrInvalid):
 		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
@@ -205,6 +220,25 @@ func (s *Server) siteRoutes() {
 		if decode(w, r, 32<<20, &in) {
 			writeError(w, http.StatusConflict, "chat_disabled", "该站点没有启用聊天")
 		}
+	})
+}
+
+// assetRoutes 提供窗口脚本与后台页面。
+func (s *Server) assetRoutes() {
+	files := http.FileServerFS(s.Assets)
+	s.mux.HandleFunc("GET /widget.js", func(w http.ResponseWriter, r *http.Request) {
+		// 地址固定不变，因此每次都要向服务端确认是否更新。
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
+		files.ServeHTTP(w, r)
+	})
+	s.mux.HandleFunc("GET /admin/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+		files.ServeHTTP(w, r)
 	})
 }
 

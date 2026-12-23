@@ -23,11 +23,13 @@ type Config struct {
 	SecretKey []byte
 	// Sites 是预先约定密钥的站点，键为名称。
 	Sites map[string]string
+	// TrustProxy 表示服务只能通过可信的反向代理访问。
+	TrustProxy bool
 }
 
 // Load 从环境变量读取配置。getenv 便于测试替换。
 func Load(getenv func(string) string) (*Config, error) {
-	c := &Config{Addr: getenv("MOFUBOT_ADDR"), DataDir: getenv("MOFUBOT_DATA_DIR"), Sites: map[string]string{}}
+	c := &Config{Addr: getenv("MOFUBOT_ADDR"), DataDir: getenv("MOFUBOT_DATA_DIR"), Sites: map[string]string{}, TrustProxy: getenv("MOFUBOT_TRUST_PROXY") == "1"}
 	if c.Addr == "" {
 		c.Addr = ":8787"
 	}

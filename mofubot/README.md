@@ -4,7 +4,7 @@
 
 网站主动接入 MofuBot，MofuBot 不抓取网站，也不为任何网站写专用代码。没有推送的内容它不知道，没有登记的功能它用不了。
 
-> 开发中。接入协议、两种语言的 SDK 和示例网站可用；对话、人设、表情包与记忆正在实现。
+已经可以：回答站内问题并附上出处、调用网站登记的功能、让用户在页面上确认重要操作、按人设说话、在后台更换模型。表情包、长期记忆、群聊和插件还在实现。
 
 ## 试一下
 
@@ -15,6 +15,8 @@ make deps build
 ./bin/mofubot site add plants          # 输出站点密钥，只显示一次
 ./bin/mofubot serve                    # 默认监听 :8787，数据保存在 ./data
 ```
+
+打开 `http://localhost:8787/admin/`，用 `data/admin-token` 里的凭据进入，在“模型”中添加来源和模型，并把模型分配给“对话”。
 
 另开一个终端运行示例网站，再检查它是否正确接入：
 
@@ -55,6 +57,34 @@ await bot.run(signal);
 
 其他语言直接按[接入协议](protocol/README.md)发 HTTP 请求即可，全部请求都由网站发起。
 
+### 嵌入聊天窗口
+
+在页面末尾加上脚本，`data-site` 在后台的网站设置里可以找到：
+
+```html
+<script src="https://bot.example.com/widget.js" data-site="<站点 ID>" defer></script>
+<script>
+  addEventListener("mofubot:ready", ({ detail: bot }) => {
+    // 返回网站签发的身份令牌，访客返回空值
+    bot.identity(async () => (await fetch("/mofubot/identity")).text());
+    // 用户点下确认后，直接请求网站自己的接口
+    bot.confirm((id, approve) => submitDecision(id, approve));
+    // 实现登记为 page 的功能
+    bot.on("open_page", ({ path }) => location.assign(path));
+  });
+</script>
+```
+
+用户登录或退出后调用 `bot.refresh()`。单页应用可以用 `bot.navigate((url) => …)` 接管站内链接。窗口样式隔离在 Shadow DOM 中，用 `--mofubot-accent`、`--mofubot-bg`、`--mofubot-bottom` 等 CSS 变量调整。加上 `data-launcher="none"` 可以隐藏按钮，改用 `bot.open()` 打开。
+
+## 模型
+
+模型来源、模型和任务分配都在后台配置，保存后立即生效。每类任务可以排列多个模型，前一个失败时自动换下一个。
+
+内置三种接口：OpenAI 兼容、Anthropic 和 Gemini。大多数服务与本地模型都提供 OpenAI 兼容接口，填写地址即可。要支持新的接口，实现 `llm.Provider` 并调用 `llm.Register`，后台会自动出现这个种类。
+
+各家特有的参数写在模型的“附加参数”里，会原样合并进请求体。
+
 ## 配置
 
 | 环境变量 | 说明 |
@@ -64,6 +94,7 @@ await bot.run(signal);
 | `MOFUBOT_ADMIN_TOKEN` | 后台凭据，至少 16 个字符；留空时生成并写入数据目录的 `admin-token` |
 | `MOFUBOT_SECRET_KEY` | 加密第三方密钥用的 64 位十六进制字符；留空时生成并写入 `secret-key` |
 | `MOFUBOT_SITES` | 预先约定的站点密钥，格式 `名称=密钥`，多个用逗号分隔 |
+| `MOFUBOT_TRUST_PROXY` | 设为 `1` 时采用反向代理写入的客户端地址，只在服务不能被直接访问时开启 |
 
 `secret-key` 丢失后，已保存的第三方密钥无法解密，备份时要和数据库放在一起。
 
