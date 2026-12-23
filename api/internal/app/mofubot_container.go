@@ -53,6 +53,7 @@ func NewMofuBotContainer(cfg *config.Config, rdb *redis.Client, users domainuser
 		adminClient = inframofubot.NewAdminClient(cfg.MofuBot.URL, cfg.MofuBot.AdminToken)
 	}
 	admin := appmofubot.NewAdmin(adminClient, mofuBotSiteModel{settings}, cfg.MofuBot.PublicURL)
+	service.WithSetup(admin.AutoConfigure)
 	return &MofuBotContainer{
 		Handler: mofubothttp.NewHandler(service, reader, checker), AdminHandler: mofubothttp.NewAdminHandler(admin),
 		Service: service, Dispatcher: dispatcher,

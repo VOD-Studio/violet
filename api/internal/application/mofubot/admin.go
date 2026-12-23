@@ -23,6 +23,8 @@ type AdminClient interface {
 	LoginCode(ctx context.Context) (string, error)
 	// ChatConfigured 判断是否已为对话指定模型。
 	ChatConfigured(ctx context.Context) (bool, error)
+	// Untouched 判断管理员是否从未在 MofuBot 配置过模型。
+	Untouched(ctx context.Context) (bool, error)
 	// UseModel 添加模型并指定给对话。
 	UseModel(ctx context.Context, model Model) error
 }
@@ -109,4 +111,25 @@ func (a *Admin) UseSiteModel(ctx context.Context) error {
 		return domainshared.BadRequest("站点的 LLM 设置缺少密钥或模型名称")
 	}
 	return a.client.UseModel(ctx, model)
+}
+
+// AutoConfigure 在 MofuBot 从未配置过模型时交给它站点的 LLM 设置，返回是否不必再检查。
+// 管理员之后删除或改用别的模型时，不会再次填上。
+func (a *Admin) AutoConfigure(ctx context.Context) (done bool, err error) {
+	if a.client == nil {
+		return true, nil
+	}
+	model, err := a.models.Model(ctx)
+	if err != nil || !model.Usable() {
+		return false, err
+	}
+	untouched, err := a.client.Untouched(ctx)
+	if err != nil {
+		return false, err
+	}
+	if !untouched {
+		return true, nil
+	}
+	err = a.client.UseModel(ctx, model)
+	return err == nil, err
 }

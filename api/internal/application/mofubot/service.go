@@ -16,8 +16,10 @@ import (
 const (
 	syncInterval = 10 * time.Minute
 	// syncDelay 合并短时间内的多次内容变更。
-	syncDelay   = 3 * time.Second
-	concurrency = 8
+	syncDelay = 3 * time.Second
+	// setupInterval 站点可能稍后才填写 LLM 设置，因此隔一会儿再看一次。
+	setupInterval = time.Minute
+	concurrency   = 8
 )
 
 // Config 连接 MofuBot 所需的本站信息。
@@ -44,6 +46,7 @@ type Service struct {
 	now     func() time.Time
 	changed chan struct{}
 	rooms   *Rooms
+	setup   func(context.Context) (done bool, err error)
 
 	mu     sync.RWMutex
 	siteID string
@@ -66,6 +69,12 @@ func NewService(cfg Config, client Client, store Store, dispatcher Dispatcher, c
 // WithRooms 接入聊天室与推文评论区。
 func (s *Service) WithRooms(rooms *Rooms) *Service {
 	s.rooms = rooms
+	return s
+}
+
+// WithSetup 在连接后反复调用 setup 完成首次配置，直到它返回 true。
+func (s *Service) WithSetup(setup func(context.Context) (done bool, err error)) *Service {
+	s.setup = setup
 	return s
 }
 
@@ -178,6 +187,9 @@ func (s *Service) session(ctx context.Context, workers *sync.WaitGroup, healthy 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	workers.Go(func() { s.syncLoop(ctx) })
+	if s.setup != nil {
+		workers.Go(func() { s.setupLoop(ctx) })
+	}
 	slots := make(chan struct{}, concurrency)
 	for {
 		events, err := s.client.Poll(ctx)
@@ -207,6 +219,19 @@ func (s *Service) session(ctx context.Context, workers *sync.WaitGroup, healthy 
 				}
 			})
 		}
+	}
+}
+
+func (s *Service) setupLoop(ctx context.Context) {
+	for ctx.Err() == nil {
+		done, err := s.setup(ctx)
+		if err != nil && ctx.Err() == nil {
+			log.Warn().Err(err).Msg("自动配置 MofuBot 的模型失败，稍后重试")
+		}
+		if done {
+			return
+		}
+		sleep(ctx, setupInterval)
 	}
 }
 
