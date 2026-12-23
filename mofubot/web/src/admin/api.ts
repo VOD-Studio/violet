@@ -174,6 +174,15 @@ export interface PersonaLibrary {
 	default: Persona;
 	presets: Persona[];
 }
+/** 管理员补充的资料，列表里没有 body */
+export interface AddedDocument {
+	id: string;
+	title: string;
+	body?: string;
+	url: string;
+	updated_at: string;
+}
+
 export interface CallEntry {
 	id: string;
 	function: string;
