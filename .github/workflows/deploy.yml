@@ -191,7 +191,7 @@ jobs:
        (needs.publish.result == 'success' && needs.publish.outputs.status == 'published'))
     runs-on: [self-hosted, rua]
     environment: production
-    timeout-minutes: 25
+    timeout-minutes: 35
     # CI 已完成验收；这里只串行生产事务，不运行应用检查或构建。
     concurrency:
       group: deploy-production
@@ -212,18 +212,37 @@ jobs:
         timeout-minutes: 3
         with:
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # 按需下载的文件在检出时才取回，checkout action 不重试这一段，因此自行拉取并保留已下载的部分。
+      - name: 拉取发布源码
         if: needs.prepare.outputs.mode != 'rollback'
-        timeout-minutes: 6
-        with:
-          ref: ${{ needs.prepare.outputs.revision }}
-          path: release-source
-          fetch-depth: 0
-          filter: blob:none
-          sparse-checkout: |
-            deploy/compose
-            deploy/nginx
-          persist-credentials: false
+        timeout-minutes: 14
+        env:
+          REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          REVISION: ${{ needs.prepare.outputs.revision }}
+        run: |
+          set -euo pipefail
+          fetch_source() {
+            if [ ! -d release-source/.git ]; then
+              rm -rf release-source
+              git clone --quiet --filter=blob:none --no-checkout "$REPOSITORY_URL" release-source || return
+              git -C release-source sparse-checkout set deploy/compose deploy/nginx || return
+            fi
+            git -C release-source checkout --quiet --force --detach "$REVISION"
+          }
+          rm -rf release-source
+          for attempt in 1 2 3 4 5; do
+            status=0
+            timeout --kill-after=5s 120s bash -c "$(declare -f fetch_source); fetch_source" || status=$?
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo '::error::发布源码五次拉取失败，未执行部署事务'
+              exit "$status"
+            fi
+            echo "::warning::拉取发布源码失败（退出码 ${status}），准备第 $((attempt + 1)) 次尝试"
+            sleep "$((attempt * 20))"
+          done
       - name: 登录镜像仓库
         if: needs.prepare.outputs.mode != 'rollback'
         timeout-minutes: 4
