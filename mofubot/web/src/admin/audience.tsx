@@ -143,7 +143,7 @@ function RoomPicker({
 }
 
 /** 可以选多项的一排按钮 */
-const Picks = ({
+export const Picks = ({
 	label,
 	options,
 	value,

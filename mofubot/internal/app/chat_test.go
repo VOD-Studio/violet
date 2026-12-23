@@ -316,6 +316,42 @@ func TestChatWaitsAndLooksAgain(t *testing.T) {
 	}
 }
 
+func TestChatCircle(t *testing.T) {
+	r := newChatRoom(t)
+	second := *r
+	second.room = protocol.ChatRoom{ID: "r2", Name: "花友群"}
+	outside := *r
+	outside.room = protocol.ChatRoom{ID: "r3", Name: "外人群"}
+	r.model.reply("没有人点名叫你", `{"action":"silent"}`)
+	r.say("小红", "周六一起去看花展", nil)
+	second.say("小明", "早", nil)
+	outside.say("小黑", "早", nil)
+	ask := func(room *chatRoom) string {
+		t.Helper()
+		r.model.script(reply{text: "嗯"})
+		room.say("小明", "@Mofu 花展是哪天", mention)
+		r.next()
+		return r.model.lastMessages()
+	}
+	if strings.Contains(ask(&second), "一起去看花展") {
+		t.Fatal("没有互通的群不能知道彼此的内容")
+	}
+	for _, id := range []string{"r1", "r2"} {
+		if _, err := r.app.Chat.SaveRoom(t.Context(), r.siteID, chat.Room{ID: id, Remember: true, Circle: "r1"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := r.app.Chat.SaveMemory(t.Context(), r.siteID, chat.RoomMemory{RoomID: "r1", Content: "花展在植物园", Importance: 3}); err != nil {
+		t.Fatal(err)
+	}
+	if seen := ask(&second); !strings.Contains(seen, "「闲聊」小红：周六一起去看花展") || !strings.Contains(seen, "花展在植物园") {
+		t.Errorf("互通之后应知道另一个群的内容：%s", seen)
+	}
+	if seen := ask(&outside); strings.Contains(seen, "一起去看花展") || strings.Contains(seen, "花展在植物园") {
+		t.Error("其他群不受影响")
+	}
+}
+
 // 不回应的消息也说明群里还没有安静下来。
 func TestChatIgnoredMessagesPostponeTheSecondLook(t *testing.T) {
 	r := newChatRoom(t)

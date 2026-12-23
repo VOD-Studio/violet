@@ -732,7 +732,9 @@
 		"小时": "h",
 		"分": "min",
 		"刚刚启动": "just started",
-		"语言": "Language"
+		"语言": "Language",
+		"和哪些群互通": "Linked rooms",
+		"它会在这些群里提起彼此聊过的事，选中的群之间也互通。": "It can bring up in one room what was said in another. All selected rooms are linked together."
 	},
 	"server": {
 		"text 需要 1 到 300 字": "text must be 1 to 300 characters",

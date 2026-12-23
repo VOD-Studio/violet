@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { when } from "../shared/format.ts";
 import { api, type ChatRoom, type ChatSettings, type Observation, type Settings, type Site } from "./api.ts";
+import { Picks } from "./audience.tsx";
 import { HOUR_LEVELS, hoursFrom, levelOf, periodsFrom } from "./hours.ts";
 import { Die, Tape } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
@@ -57,7 +58,7 @@ function Rooms({ base, site }: { base: string; site: Site }) {
 		);
 	const name = room.name || room.id;
 	const talk = <Talk key={room.id} base={base} site={site} room={room} />;
-	const controls = <RoomSettings key={room.id} base={base} room={room} settings={settings} saveChat={saveChat} />;
+	const controls = <RoomSettings key={room.id} base={base} room={room} rooms={rooms} settings={settings} saveChat={saveChat} />;
 	return (
 		<Columns at="xl" className="lg:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[16rem_minmax(0,1fr)_17.75rem]">
 			<Column>
@@ -197,11 +198,13 @@ const nearest = (frequency: number) =>
 function RoomSettings({
 	base,
 	room,
+	rooms,
 	settings,
 	saveChat,
 }: {
 	base: string;
 	room: ChatRoom;
+	rooms: ChatRoom[];
 	settings: Settings;
 	saveChat: (patch: Partial<ChatSettings>) => Promise<void>;
 }) {
@@ -268,6 +271,7 @@ function RoomSettings({
 					/>
 				)}
 			</div>
+			{!room.direct && <Circle base={base} room={room} rooms={rooms} />}
 			<Button
 				className="mt-3"
 				onClick={() => save({ paused_until: new Date(paused ? 0 : Date.now() + 24 * 3600_000).toISOString() })}
@@ -275,6 +279,35 @@ function RoomSettings({
 				{paused ? "恢复说话" : "安静一天"}
 			</Button>
 		</section>
+	);
+}
+
+/** 选择与这个群互通的群，互通的群共用同一个 circle */
+function Circle({ base, room, rooms }: { base: string; room: ChatRoom; rooms: ChatRoom[] }) {
+	const others = rooms.filter((r) => !r.direct && r.id !== room.id);
+	if (others.length === 0) return null;
+	const linked = others.filter((r) => room.circle && r.circle === room.circle);
+	const pick = async (ids: string[]) => {
+		const circle = room.circle || others.find((r) => ids.includes(r.id) && r.circle)?.circle || room.id;
+		const join = others.filter((r) => ids.includes(r.id) && r.circle !== circle);
+		const leave = linked.filter((r) => !ids.includes(r.id));
+		if (room.circle !== circle) await change("PUT", `${base}/rooms`, { ...room, circle });
+		for (const r of join) await change("PUT", `${base}/rooms`, { ...r, circle });
+		for (const r of leave) await change("PUT", `${base}/rooms`, { ...r, circle: "" });
+	};
+	return (
+		<div className="mt-3 flex flex-col gap-1.5">
+			<h3 className="font-cute text-[19px]/6.5">和哪些群互通</h3>
+			<Hint>它会在这些群里提起彼此聊过的事，选中的群之间也互通。</Hint>
+			<Picks
+				label="和哪些群互通"
+				options={others.map((r) => [r.id, r.name || r.id])}
+				value={linked.map((r) => r.id)}
+				onChange={(ids) => {
+					pick(ids).catch(report);
+				}}
+			/>
+		</div>
 	);
 }
 

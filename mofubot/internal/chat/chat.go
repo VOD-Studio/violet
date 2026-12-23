@@ -625,7 +625,7 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 	if level == called && actions && !room.Comments {
 		asker = &protocol.ChatAsker{RoomID: roomID, MessageID: messages[target-1].ID}
 	}
-	said, err := s.Assistant.Speak(ctx, assistant.Speech{Site: current, RoomID: roomID, Rules: rules(*room, config, actions) + emojiRules(emojis), Situation: situation + s.recall(ctx, current.ID, *room, config, messages, target) + s.learned(ctx, current.ID, *room, config.Chat, messages), Text: messages[target-1].Text,
+	said, err := s.Assistant.Speak(ctx, assistant.Speech{Site: current, RoomID: roomID, Rules: rules(*room, config, actions) + emojiRules(emojis), Situation: situation + s.elsewhere(ctx, current.ID, *room, config) + s.recall(ctx, current.ID, *room, config, messages, target) + s.learned(ctx, current.ID, *room, config.Chat, messages), Text: messages[target-1].Text,
 		Note: func(p persona.Persona) string {
 			if room.Direct {
 				return p.Private
