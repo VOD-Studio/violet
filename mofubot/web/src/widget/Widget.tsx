@@ -82,13 +82,44 @@ function ConfirmCard({ value, chat }: { value: PendingConfirmation; chat: Chat }
 	);
 }
 
-/** 还没有上传到服务端的图片是 data URL，浏览器不允许直接打开，只显示 */
-function Picture({ src, alt }: { src: string; alt: string }) {
-	const image = <img src={src} alt={alt} />;
-	if (src.startsWith("data:")) return <span class="picture">{image}</span>;
+/** 对话里的图片要带身份读取。刚发出的还是 data URL，浏览器不允许直接打开，只显示 */
+function Picture({ path, alt, chat }: { path: string; alt: string; chat: Chat }) {
+	const local = path.startsWith("data:");
+	const [url, setUrl] = useState("");
+	const [failed, setFailed] = useState(false);
+	useEffect(() => {
+		if (local) return;
+		let made = "";
+		let gone = false;
+		chat.picture(path).then(
+			(blob) => {
+				if (gone) return;
+				made = URL.createObjectURL(blob);
+				setUrl(made);
+			},
+			() => !gone && setFailed(true),
+		);
+		return () => {
+			gone = true;
+			if (made) URL.revokeObjectURL(made);
+		};
+	}, [path, local, chat]);
+	if (local)
+		return (
+			<span class="picture">
+				<img src={path} alt={alt} />
+			</span>
+		);
+	if (!url)
+		return (
+			<span class="picture waiting" role="status">
+				{failed ? "图片打不开" : <span class="spinner" />}
+				{!failed && <span class="sr">正在读取图片</span>}
+			</span>
+		);
 	return (
-		<a class="picture" href={src} target="_blank" rel="noopener noreferrer">
-			{image}
+		<a class="picture" href={url} target="_blank" rel="noopener noreferrer">
+			<img src={url} alt={alt} />
 		</a>
 	);
 }
@@ -111,7 +142,7 @@ function MessageView({
 				{pictures && pictures.length > 0 && (
 					<div class="shots">
 						{pictures.map((path) => (
-							<Picture key={path} src={chat.image(path)} alt="我发的图片" />
+							<Picture key={path} path={path} alt="我发的图片" chat={chat} />
 						))}
 					</div>
 				)}
@@ -155,7 +186,7 @@ function MessageView({
 					<ConfirmCard key={c.id} value={c} chat={chat} />
 				))}
 			{pictures?.map((path) => (
-				<Picture key={path} src={chat.image(path)} alt="生成的图片" />
+				<Picture key={path} path={path} alt="生成的图片" chat={chat} />
 			))}
 			{sources && sources.length > 0 && (
 				<nav class="sources" aria-label="引用内容">

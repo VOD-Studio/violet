@@ -27,7 +27,7 @@ export interface Action {
 export interface Extra {
 	sources?: { title: string; url: string }[];
 	actions?: Action[];
-	/** 用户发来的图片，或回答里生成的图片 */
+	/** 用户发来的图片，或回答里生成的图片，用 Api.picture 读取 */
 	pictures?: string[];
 	sticker?: string;
 	/** 表情的作者与主页 */
@@ -195,6 +195,14 @@ export class Api {
 	async json<T>(method: string, path: string, body?: unknown): Promise<T> {
 		const response = await this.#fetch(method, path, body);
 		return (response.status === 204 ? undefined : await response.json()) as T;
+	}
+
+	/** 读取对话里的图片，只有本人能读到。类型只认位图，避免打开时被当成网页运行 */
+	async picture(path: string): Promise<Blob> {
+		const response = await this.#fetch("GET", `/pictures/${path.slice(path.lastIndexOf("/") + 1)}`);
+		const blob = await response.blob();
+		if (!/^image\/(png|jpeg|webp|gif|avif)$/.test(blob.type)) throw new Error("图片无法显示");
+		return blob;
 	}
 
 	/** 读取一轮对话的事件，返回收到的最后一个事件编号 */

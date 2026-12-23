@@ -207,6 +207,10 @@ export class Chat {
 		return this.#api.image(path);
 	}
 
+	picture(path: string) {
+		return this.#api.picture(path);
+	}
+
 	async loadMemories() {
 		this.#set({ memories: await this.#api.json<Memories>("GET", "/memories") });
 	}

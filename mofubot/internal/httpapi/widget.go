@@ -168,6 +168,18 @@ func (s *Server) widgetRoutes() {
 			"pictures":       pictures,
 		})
 	})
+	handle("GET /pictures/{id}", func(w http.ResponseWriter, r *http.Request, v *visitor) {
+		data, mime, err := s.Assistant.Picture(r.Context(), v.site.ID, v.owner, r.PathValue("id"))
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Type", mime)
+		// 同一个浏览器可能换人登录，不能让后来的人从缓存里看到。
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_, _ = w.Write(data)
+	})
 	handle("GET /conversations", func(w http.ResponseWriter, r *http.Request, v *visitor) {
 		list, err := s.Assistant.Conversations(r.Context(), v.site.ID, v.owner)
 		if err != nil {

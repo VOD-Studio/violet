@@ -120,7 +120,7 @@ func (r *run) look(ctx context.Context, past []StoredMessage) (images []string, 
 			continue
 		}
 		for _, path := range m.Data.Pictures {
-			data, mime, err := r.Picture(ctx, strings.TrimPrefix(path, picturePath))
+			data, mime, err := r.Picture(ctx, r.req.Site.ID, r.req.Owner, strings.TrimPrefix(path, picturePath))
 			if err != nil {
 				slog.Warn("读取对话里的图片失败", "error", err)
 				return nil, ""

@@ -139,6 +139,7 @@ func (a *Assistant) saveMessage(ctx context.Context, conversationID, role, text 
 	return id, err
 }
 
+// picturePath 是图片在消息里的写法，窗口取出编号后带着身份读取，不能直接打开。
 const picturePath = "/v1/pictures/"
 
 func (a *Assistant) savePicture(ctx context.Context, conversationID, mime string, data []byte) (string, error) {
@@ -147,9 +148,9 @@ func (a *Assistant) savePicture(ctx context.Context, conversationID, mime string
 	return picturePath + id, err
 }
 
-// Picture 读取对话里的图片。编号随机，知道地址即可查看。
-func (a *Assistant) Picture(ctx context.Context, id string) (data []byte, mime string, err error) {
-	err = a.DB.Read.QueryRowContext(ctx, `SELECT data, mime FROM pictures WHERE id = ?`, id).Scan(&data, &mime)
+// Picture 读取对话里的图片，只有对话的所有者能读到。
+func (a *Assistant) Picture(ctx context.Context, siteID, owner, id string) (data []byte, mime string, err error) {
+	err = a.DB.Read.QueryRowContext(ctx, `SELECT p.data, p.mime FROM pictures p JOIN conversations c ON c.id = p.conversation_id WHERE p.id = ? AND c.site_id = ? AND c.owner = ?`, id, siteID, owner).Scan(&data, &mime)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = store.ErrNotFound
 	}

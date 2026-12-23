@@ -459,6 +459,15 @@ header.side {
 	border: 5px solid var(--mb-edge);
 	box-shadow: 0 6px 12px -4px var(--mb-shade);
 }
+.picture.waiting {
+	display: grid;
+	place-items: center;
+	width: 132px;
+	height: 132px;
+	background: var(--mb-card);
+	color: var(--mb-muted);
+	font-size: 13px;
+}
 .shots .picture img {
 	max-height: 220px;
 }

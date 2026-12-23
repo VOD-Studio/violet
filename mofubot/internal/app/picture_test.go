@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"image/color"
@@ -42,11 +43,7 @@ func TestDraw(t *testing.T) {
 	if len(data.Pictures) != 1 {
 		t.Fatalf("窗口没有收到图片：%+v", data)
 	}
-	resp, err := http.Get(r.url + data.Pictures[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = resp.Body.Close()
+	resp := alice.request("GET", data.Pictures[0][len("/v1"):], nil)
 	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "image/png" {
 		t.Fatalf("图片读取失败：%d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
 	}
@@ -175,6 +172,26 @@ func TestWindowPictures(t *testing.T) {
 	h.eventually("写好图片描述", func() bool { return stored().Seen == "一只黑猫趴在键盘上" })
 	if data := stored(); len(data.Pictures) != 1 {
 		t.Fatalf("图片没有随消息保存：%+v", data)
+	}
+	path := "/pictures/" + stored().Pictures[0][strings.LastIndex(stored().Pictures[0], "/")+1:]
+	mine := alice.request("GET", path, nil)
+	if data, _ := io.ReadAll(mine.Body); mine.StatusCode != 200 || !bytes.Equal(data, pixel(color.Black)) || mine.Header.Get("Cache-Control") != "no-store" {
+		t.Errorf("本人应能看到图片：%d", mine.StatusCode)
+	}
+	for name, u := range map[string]as{"别的用户": h.user("bob"), "访客": h.guest("a")} {
+		if code := u.request("GET", path, nil).StatusCode; code != 404 {
+			t.Errorf("%s不应看到图片：%d", name, code)
+		}
+	}
+	for _, address := range []string{h.url + "/v1/widget/" + h.siteID + path, h.url + stored().Pictures[0]} {
+		r, err := http.Get(address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = r.Body.Close()
+		if r.StatusCode != 401 && r.StatusCode != 404 {
+			t.Errorf("只凭地址不应打开图片：%d", r.StatusCode)
+		}
 	}
 	if show(alice, id, "它是什么颜色"); !strings.Contains(h.model.lastMessages(), red) || !strings.Contains(h.model.lastMessages(), "［图片：一只黑猫趴在键盘上］") {
 		t.Errorf("接着问时应还看得到：%s", h.model.lastMessages())
