@@ -293,14 +293,20 @@ func linked(things []string, content string) string {
 // embedLater 在后台补向量，同一个聊天室同时只有一次。
 func (s *Service) embedLater(siteID, roomID string) {
 	l := s.live(siteID, roomID)
+	l.embedAgain.Store(true)
 	if !l.embedding.CompareAndSwap(false, true) {
 		return
 	}
 	s.wg.Go(func() {
-		defer l.embedding.Store(false)
 		ctx, cancel := context.WithTimeout(context.Background(), speakTimeout)
 		defer cancel()
-		s.embed(ctx, siteID, roomID)
+		// 让出 embedding 之后再看一次标记，避免两者之间到来的请求没有人处理。
+		for held := true; held; held = l.embedAgain.Load() && l.embedding.CompareAndSwap(false, true) {
+			for l.embedAgain.Swap(false) {
+				s.embed(ctx, siteID, roomID)
+			}
+			l.embedding.Store(false)
+		}
 	})
 }
 
