@@ -73,6 +73,8 @@ type Site struct {
 	Origins     []string
 	KeyID       string
 	PublicKey   []byte
+	// Emojis 是可以写进聊天正文的公开表情，形如 [name]。
+	Emojis []string
 }
 
 // Document 一份公开内容。
