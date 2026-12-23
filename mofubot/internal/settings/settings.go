@@ -142,6 +142,8 @@ type Limits struct {
 	Tokens        int `json:"tokens"`
 	// Pictures 是整个网站每天生成的图片数。
 	Pictures int `json:"pictures"`
+	// Voices 是整个网站每天发出的语音数。
+	Voices int `json:"voices"`
 }
 
 // Default 返回新站点的设置。
@@ -151,7 +153,7 @@ func Default() Settings {
 		Widget:  Widget{Color: "#c2703d", Position: "right"},
 		Chat:    Chat{Enabled: true, Frequency: 0.5, Periods: []Period{}, BlockedWords: []string{}, Split: true, Typing: true, Learned: "approved", LearnExclude: []string{}},
 		Journal: Journal{Diary: true, DiaryTime: "22:30"},
-		Limits:  Limits{GuestMessages: 20, UserMessages: 200, Tokens: 5_000_000, Pictures: 30},
+		Limits:  Limits{GuestMessages: 20, UserMessages: 200, Tokens: 5_000_000, Pictures: 30, Voices: 100},
 	}
 }
 
@@ -167,7 +169,7 @@ func (s Settings) validate() error {
 	if !color.MatchString(s.Widget.Color) || !slices.Contains([]string{"left", "right"}, s.Widget.Position) {
 		return fmt.Errorf("%w: 窗口颜色需为 #rrggbb，位置需为 left 或 right", ErrInvalid)
 	}
-	if s.Limits.GuestMessages < 0 || s.Limits.UserMessages < 0 || s.Limits.Tokens < 0 || s.Limits.Pictures < 0 || s.RetentionDays < 0 {
+	if s.Limits.GuestMessages < 0 || s.Limits.UserMessages < 0 || s.Limits.Tokens < 0 || s.Limits.Pictures < 0 || s.Limits.Voices < 0 || s.RetentionDays < 0 {
 		return fmt.Errorf("%w: 数值不能为负", ErrInvalid)
 	}
 	if !clock.MatchString(s.Journal.DiaryTime) || s.Journal.Moments < 0 || s.Journal.Moments > maxMoments {
@@ -183,6 +185,12 @@ func (s Settings) Location() *time.Location {
 		return time.UTC
 	}
 	return loc
+}
+
+// Today 返回站点时区里今天的零点，每日上限从这时算起。
+func (s Settings) Today() time.Time {
+	now := time.Now().In(s.Location())
+	return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 }
 
 // Service 读写站点设置。

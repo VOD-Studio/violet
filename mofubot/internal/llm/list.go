@@ -13,7 +13,10 @@ var usePatterns = []struct {
 	use     string
 	pattern *regexp.Regexp
 }{
-	{UseOther, regexp.MustCompile(`rerank|tts|speech|asr|transcri|audio|voice|realtime|video|music|moderation|guard|translat|t2v|i2v|image-?edit`)},
+	{UseOther, regexp.MustCompile(`rerank|realtime|video|music|moderation|guard|translat|t2v|i2v|image-?edit|voice-?(clon|conver|design|enroll)|diariz`)},
+	{UseHearing, regexp.MustCompile(`(^|[^a-z])(asr|stt)([^a-z]|$)|transcri|whisper|speech-?(to-?text|recogni)`)},
+	{UseSpeech, regexp.MustCompile(`tts|speech|text-?to-?(speech|audio)`)},
+	{UseVoice, regexp.MustCompile(`audio|voice`)},
 	{UseEmbedding, regexp.MustCompile(`embed`)},
 	{UseImage, regexp.MustCompile(`image|diffusion|(^|[^a-z])(t2i|img|draw|paint)([^a-z]|$)`)},
 }

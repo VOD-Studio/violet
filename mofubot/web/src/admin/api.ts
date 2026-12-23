@@ -88,7 +88,7 @@ export interface ModelConfig {
 export interface CatalogModel {
 	id: string;
 	name?: string;
-	use: "chat" | "embedding" | "image" | "other";
+	use: "chat" | "embedding" | "image" | "speech" | "hearing" | "voice" | "other";
 	vision: boolean;
 }
 /** 自动选择模型的结果 */
@@ -121,7 +121,7 @@ export interface Settings {
 	persona_id: string;
 	timezone: string;
 	widget: { enabled: boolean; color: string; position: string };
-	limits: { guest_messages: number; user_messages: number; tokens: number; pictures: number };
+	limits: { guest_messages: number; user_messages: number; tokens: number; pictures: number; voices: number };
 	disabled_functions: string[];
 	guests_allowed: boolean;
 	retention_days: number;

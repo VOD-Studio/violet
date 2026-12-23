@@ -12,7 +12,7 @@ var pngHeader = []byte("\x89PNG\r\n\x1a\n0000")
 func TestList(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/o/models", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"data":[{"id":"talk"},{"id":"some-embed"},{"id":"draw-image-1"},{"id":"talk-audio"},{"id":"mystery","architecture":{"input_modalities":["text","image"],"output_modalities":["text"]}},{"id":"painter","architecture":{"output_modalities":["image","text"]}}]}`))
+		_, _ = w.Write([]byte(`{"data":[{"id":"talk"},{"id":"some-embed"},{"id":"draw-image-1"},{"id":"talk-audio"},{"id":"acme-tts"},{"id":"acme-asr-1"},{"id":"speech-to-text"},{"id":"voice-clone"},{"id":"mystery","architecture":{"input_modalities":["text","image"],"output_modalities":["text"]}},{"id":"painter","architecture":{"output_modalities":["image","text"]}}]}`))
 	})
 	mux.HandleFunc("/a/v1/models", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("after_id") == "" {
@@ -30,7 +30,7 @@ func TestList(t *testing.T) {
 		path string
 		want map[string]string
 	}{
-		"openai":    {"/o", map[string]string{"talk": UseChat, "some-embed": UseEmbedding, "draw-image-1": UseImage, "talk-audio": UseOther, "mystery": UseChat, "painter": UseImage}},
+		"openai":    {"/o", map[string]string{"talk": UseChat, "some-embed": UseEmbedding, "draw-image-1": UseImage, "talk-audio": UseVoice, "acme-tts": UseSpeech, "acme-asr-1": UseHearing, "speech-to-text": UseHearing, "voice-clone": UseOther, "mystery": UseChat, "painter": UseImage}},
 		"anthropic": {"/a", map[string]string{"one": UseChat, "two": UseChat}},
 		"gemini":    {"/g", map[string]string{"talk": UseChat, "vector": UseEmbedding, "canvas": UseImage, "qa": UseOther}},
 	} {

@@ -116,6 +116,12 @@ func (s *Service) describe(ctx context.Context, siteID, roomID, id, text string)
 	return err
 }
 
+// heard 把语音说的内容接在消息文字后面。
+func (s *Service) heard(ctx context.Context, siteID, roomID, id, text string) error {
+	_, err := s.DB.Write.ExecContext(ctx, `UPDATE chat_messages SET text = text || ? WHERE site_id = ? AND room_id = ? AND id = ?`, "［语音内容："+text+"］", siteID, roomID, id)
+	return err
+}
+
 // recent 按先后顺序返回最近的消息。
 func (s *Service) recent(ctx context.Context, siteID, roomID string, limit int) ([]Message, error) {
 	list, err := store.Query(ctx, s.DB.Read, func(r *sql.Rows) (m Message, err error) {

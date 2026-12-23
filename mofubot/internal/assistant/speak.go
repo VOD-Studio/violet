@@ -28,6 +28,8 @@ type Speech struct {
 	Images []string
 	// NoPictures 表示这里不能发图片。
 	NoPictures bool
+	// Voice 表示这里可以发语音。
+	Voice bool
 	// Cards 表示这里可以用卡片分享网站的内容。
 	Cards bool
 	// Own 决定能使用哪些以 MofuBot 账号执行的功能，为空时都不能使用。
@@ -53,10 +55,19 @@ type Spoken struct {
 	Sticker string
 	// Pictures 是生成的图片，使用 data URL。
 	Pictures []string
+	// Voice 是要说的一段话，没有时为 nil。
+	Voice *Voice
 	// Cards 是要分享的内容。
 	Cards []protocol.ChatCard
 	// Published 是这次用 MofuBot 的账号发布的内容。
 	Published []Publication
+}
+
+// Voice 是一段语音与它说的内容。
+type Voice struct {
+	Text string
+	// Data 使用 data URL。
+	Data string
 }
 
 const maxCards = 3
@@ -90,6 +101,10 @@ func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 			return nil
 		}
 	}
+	var voice *Voice
+	if s.Voice {
+		r.scope.AddVoice = func(text, mime string, data []byte) { voice = &Voice{Text: text, Data: dataURL(mime, data)} }
+	}
 	functions, err := r.functions(ctx)
 	if err != nil {
 		return Spoken{}, err
@@ -120,7 +135,7 @@ func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 	started := time.Now()
 	text, err := r.converse(ctx, system, []llm.Message{message}, toolbox)
 	r.saveTrace(ctx, started, text, err)
-	return Spoken{Text: strings.TrimSpace(text), Sticker: r.extra.Sticker, Pictures: r.drawn, Cards: cards, Published: r.published}, err
+	return Spoken{Text: strings.TrimSpace(text), Sticker: r.extra.Sticker, Pictures: r.drawn, Voice: voice, Cards: cards, Published: r.published}, err
 }
 
 // cardTool 用网站自己的卡片分享内容，在说完话之后发出。
@@ -168,7 +183,6 @@ func (a *Assistant) OverBudget(ctx context.Context, siteID string, config settin
 	if config.Limits.Tokens <= 0 {
 		return false, nil
 	}
-	now := time.Now().In(config.Location())
-	used, err := a.Models.TokensSince(ctx, siteID, time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()))
+	used, err := a.Models.TokensSince(ctx, siteID, config.Today())
 	return used >= config.Limits.Tokens, err
 }

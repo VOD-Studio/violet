@@ -76,6 +76,8 @@ type Scope struct {
 	Room bool
 	// AddPicture 让回答附带一张生成的图片，当前场景不能发图时为空。
 	AddPicture func(ctx context.Context, mime string, data []byte) error
+	// AddVoice 让回答附带一段语音，text 是说的内容，当前场景不能发语音时为空。
+	AddVoice func(text, mime string, data []byte)
 }
 
 // Assistant 管理全部对话。

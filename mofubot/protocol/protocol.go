@@ -43,6 +43,8 @@ type Hello struct {
 	IdentityKeys []IdentityKey `json:"identity_keys,omitempty"`
 	// Cards 是聊天室里能以卡片显示的内容种类，例如歌曲、帖子。
 	Cards []CardKind `json:"cards,omitempty"`
+	// Voice 表示网站的聊天室可以播放语音消息。
+	Voice bool `json:"voice,omitempty"`
 }
 
 // CardKind 是一类可以用卡片分享的内容。
@@ -358,8 +360,10 @@ type ChatMessage struct {
 	Sender ChatSender `json:"sender"`
 	Text   string     `json:"text"`
 	// Images 是 MofuBot 可以直接读取的图片，使用 data URL。
-	Images  []string `json:"images,omitempty"`
-	ReplyTo string   `json:"reply_to,omitempty"`
+	Images []string `json:"images,omitempty"`
+	// Voice 是一段语音，使用 data URL。支持 wav、mp3、ogg、m4a 和 webm。
+	Voice   string `json:"voice,omitempty"`
+	ReplyTo string `json:"reply_to,omitempty"`
 	// Mentioned 为真表示消息明确 @ 了 MofuBot。
 	Mentioned bool `json:"mentioned,omitempty"`
 	// Deleted 为真表示消息已删除，只需要提供 ID。
@@ -392,6 +396,8 @@ type ChatOutgoing struct {
 	Sticker string `json:"sticker,omitempty"`
 	// Image 是 MofuBot 生成的图片，使用 data URL。
 	Image string `json:"image,omitempty"`
+	// Voice 是 MofuBot 说的一段语音，使用 data URL，此时 Text 是说的内容。只发给 Hello.Voice 为真的网站。
+	Voice string `json:"voice,omitempty"`
 	// Card 是要分享的内容，单独成一条消息。
 	Card *ChatCard `json:"card,omitempty"`
 }

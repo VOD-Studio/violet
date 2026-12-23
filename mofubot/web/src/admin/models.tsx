@@ -2,7 +2,15 @@ import { useState } from "preact/hooks";
 import { api, type CatalogModel, type Detected, type Model, type ModelConfig, type Provider } from "./api.ts";
 import { Button, Check, Dialog, Field, JsonArea, NumberInput, Text, toast, useLoad } from "./ui.tsx";
 
-const USES: Record<CatalogModel["use"], string> = { chat: "对话", embedding: "文本向量", image: "生成图片", other: "其他" };
+const USES: Record<CatalogModel["use"], string> = {
+	chat: "对话",
+	embedding: "文本向量",
+	image: "生成图片",
+	speech: "说话",
+	hearing: "听语音",
+	voice: "语音",
+	other: "其他",
+};
 
 export function ModelsPage() {
 	const [data, reload] = useLoad(() => api<ModelConfig>("GET", "models"));

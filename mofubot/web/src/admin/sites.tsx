@@ -173,6 +173,9 @@ function SettingsTab({ base, site, back, reload }: { base: string; site: Site; b
 					</Field>
 				</div>
 				<div class="pair">
+					<Field label="每天语音条数" help="在聊天室里发出的语音，0 表示不限制。">
+						<NumberInput value={limits.voices} onChange={(voices) => patch({ limits: { ...limits, voices } })} />
+					</Field>
 					<Field label="对话保留天数" help="0 表示一直保留。">
 						<NumberInput value={value.retention_days} onChange={(retention_days) => patch({ retention_days })} />
 					</Field>

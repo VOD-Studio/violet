@@ -13,6 +13,8 @@ export interface SiteInfo {
 	origins: string[];
 	/** 聊天室里能以卡片显示的内容种类，description 告诉模型编号从哪里来 */
 	cards?: { type: string; title: string; description: string }[];
+	/** 聊天室能不能播放语音消息 */
+	voice?: boolean;
 }
 
 /** 对所有人公开的一份内容。只有部分用户可见的内容应登记为查询功能，不要推送。 */
@@ -91,6 +93,8 @@ export interface ChatIncoming {
 		text: string;
 		/** data URL */
 		images?: string[];
+		/** data URL，支持 wav、mp3、ogg、m4a 和 webm */
+		voice?: string;
 		reply_to?: string;
 		mentioned?: boolean;
 		deleted?: boolean;
@@ -110,6 +114,8 @@ export interface ChatOutgoing {
 	sticker?: string;
 	/** MofuBot 生成的图片，data URL */
 	image?: string;
+	/** MofuBot 说的一段语音，data URL，此时 text 是说的内容 */
+	voice?: string;
 	/** 要分享的内容，type 来自登记的 cards */
 	card?: { type: string; id: string };
 }
