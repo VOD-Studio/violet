@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/VOD-Studio/mofubot/internal/assistant"
 	"github.com/VOD-Studio/mofubot/internal/chat"
 	"github.com/VOD-Studio/mofubot/internal/connect"
 	"github.com/VOD-Studio/mofubot/internal/journal"
@@ -182,6 +183,8 @@ func (s *Server) assistantAdminRoutes() {
 		respond(w, r, map[string]any{"lines": s.Logs.Lines()}, nil)
 	})
 	s.admin("GET /v1/admin/backup", s.backup)
+	s.admin("GET /v1/admin/sites/{id}/export", s.exportSite)
+	s.admin("POST /v1/admin/sites/{id}/import", s.importSite)
 	s.admin("GET /v1/admin/status", s.status)
 	s.admin("GET /v1/admin/sites/{id}/traces", func(w http.ResponseWriter, r *http.Request) {
 		list, err := a.Traces(r.Context(), r.PathValue("id"))
@@ -216,6 +219,12 @@ func (s *Server) assistantAdminRoutes() {
 	})
 	save(s, "PUT /v1/admin/sites/{id}/settings", 256<<10, func(ctx context.Context, r *http.Request, in settings.Settings) (settings.Settings, error) {
 		return in, a.Settings.Save(ctx, r.PathValue("id"), in)
+	})
+	s.admin("GET /v1/admin/prompts", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{
+			settings.PromptWindow: assistant.WindowRules, settings.PromptGroup: chat.GroupRules, settings.PromptDirect: chat.DirectRules,
+			settings.PromptComment: chat.CommentRules, settings.PromptConsider: chat.ConsiderRules,
+		})
 	})
 	s.admin("GET /v1/admin/sites/{id}/rooms", func(w http.ResponseWriter, r *http.Request) {
 		list, err := s.Chat.Rooms(r.Context(), r.PathValue("id"))

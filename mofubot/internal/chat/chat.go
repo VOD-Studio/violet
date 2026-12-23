@@ -95,6 +95,8 @@ type live struct {
 	learning atomic.Bool
 	// remembering 表示正在整理这个聊天室的记忆。
 	remembering atomic.Bool
+	// embedding 表示正在后台计算这个聊天室的记忆向量。
+	embedding atomic.Bool
 	// pictures 是最近几条带图的消息，旧的在前。
 	pictures []pictured
 	// voices 是还没有听的语音，旧的在前。
@@ -466,7 +468,7 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 			}
 		}
 	} else {
-		d, err := s.consider(ctx, current, *room, p, t, quiet)
+		d, err := s.consider(ctx, current, *room, p, config, t, quiet)
 		if err != nil {
 			return false, true, err
 		}
@@ -500,7 +502,7 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 	if level == called && current.Hello.ChatActions && !room.Comments {
 		asker = &protocol.ChatAsker{RoomID: roomID, MessageID: messages[target-1].ID}
 	}
-	said, err := s.Assistant.Speak(ctx, assistant.Speech{Site: current, RoomID: roomID, Rules: rules(*room, config.Widget.Enabled, current.Hello.ChatActions) + emojiRules(current.Hello.Emojis), Situation: situation + s.recall(ctx, current.ID, *room, config, messages, target) + s.learned(ctx, current.ID, *room, config.Chat, messages), Text: messages[target-1].Text,
+	said, err := s.Assistant.Speak(ctx, assistant.Speech{Site: current, RoomID: roomID, Rules: rules(*room, config, current.Hello.ChatActions) + emojiRules(current.Hello.Emojis), Situation: situation + s.recall(ctx, current.ID, *room, config, messages, target) + s.learned(ctx, current.ID, *room, config.Chat, messages), Text: messages[target-1].Text,
 		Note: func(p persona.Persona) string {
 			if room.Direct {
 				return p.Private

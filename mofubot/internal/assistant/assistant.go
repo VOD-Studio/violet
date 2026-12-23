@@ -352,7 +352,7 @@ func (r *run) reply(ctx context.Context, past []StoredMessage) (string, error) {
 	}
 	messages := append(history(past), llm.UserText(r.contextBlock(r.persona.State(), notes)+r.req.Text))
 	messages = mergeUsers(messages)
-	return r.converse(ctx, systemPrompt(r.persona, r.req.Site.Hello, overview, functions, searchable), messages, toolbox)
+	return r.converse(ctx, systemPrompt(r.persona, r.req.Site.Hello, overview, functions, searchable, r.settings.Prompt(settings.PromptWindow, WindowRules)), messages, toolbox)
 }
 
 // notes 收集扩展提供的附加信息。
