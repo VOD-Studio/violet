@@ -40,7 +40,7 @@ type Settings struct {
 // Chat 决定 MofuBot 在聊天室里何时、怎样发言。单个聊天室可以另行开启旁听或调整频率。
 type Chat struct {
 	Enabled bool `json:"enabled"`
-	// Frequency 是旁听时主动插话的积极程度，0 到 1，0 表示从不。
+	// Frequency 是旁听时看一眼聊天的概率，0 到 1，0 表示从不主动插话。看过之后是否开口由模型判断。
 	Frequency float64 `json:"frequency"`
 	// Periods 按时段调整积极程度，不影响被 @ 时的回复。
 	Periods []Period `json:"periods"`
@@ -118,7 +118,7 @@ func Default() Settings {
 	return Settings{
 		Timezone: "Asia/Shanghai", GuestsAllowed: true, RetentionDays: 90, Memory: true, DisabledFunctions: []string{},
 		Widget: Widget{Color: "#c2703d", Position: "right"},
-		Chat:   Chat{Enabled: true, Frequency: 0.3, Periods: []Period{}, BlockedWords: []string{}, Split: true, Typing: true, Learned: "approved", LearnExclude: []string{}},
+		Chat:   Chat{Enabled: true, Frequency: 0.5, Periods: []Period{}, BlockedWords: []string{}, Split: true, Typing: true, Learned: "approved", LearnExclude: []string{}},
 		Limits: Limits{GuestMessages: 20, UserMessages: 200, Tokens: 5_000_000},
 	}
 }

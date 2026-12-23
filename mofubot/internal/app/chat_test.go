@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -62,6 +63,7 @@ func newChatRoom(t *testing.T) *chatRoom {
 		t.Fatal(err)
 	}
 	h.app.Chat.Scale = 0.01
+	h.app.Chat.Roll = func() float64 { return 0 }
 	config := settings.Default()
 	config.Widget.Enabled, config.Chat.Typing, config.Chat.Frequency = true, false, 1
 	if err := h.app.Assistant.Settings.Save(t.Context(), h.siteID, config); err != nil {
@@ -147,15 +149,15 @@ func TestChatComments(t *testing.T) {
 
 func TestChatListening(t *testing.T) {
 	r := newChatRoom(t)
-	r.model.reply("你在旁听聊天室", `{"action":"silent"}`)
+	r.model.reply("没有人点名叫你", `{"action":"silent"}`)
 	r.listen()
 	r.say("小明", "晚上吃什么", nil)
 	r.quiet()
-	if r.model.heard("你在旁听聊天室") == "" {
+	if r.model.heard("没有人点名叫你") == "" {
 		t.Fatal("没有考虑是否插话")
 	}
 
-	r.model.reply("你在旁听聊天室", `{"action":"reply","message":3,"mood":"期待"}`)
+	r.model.reply("没有人点名叫你", `{"action":"reply","message":3,"mood":"期待"}`)
 	r.model.script(reply{text: "虎尾兰好养"})
 	id := r.say("小红", "有什么植物好养吗", nil)
 	r.say("小红", "想买一盆", nil)
@@ -165,15 +167,85 @@ func TestChatListening(t *testing.T) {
 	if !strings.Contains(r.model.lastMessages(), "你想接第 3 条的话") {
 		t.Errorf("没有针对选中的消息 %s", id)
 	}
-	// 刚说过话，先休息。
+	// 刚参与过，对方接话不用再点名。
+	r.model.reply("没有人点名叫你", `{"action":"reply","message":5}`)
+	r.model.script(reply{text: "不客气"})
 	r.say("小红", "谢谢", nil)
-	r.quiet()
+	if m := r.next(); m.Text != "不客气" {
+		t.Fatalf("没有继续聊：%+v", m)
+	}
+	r.model.reply("没有人点名叫你", `{"action":"silent"}`)
 
 	r.model.script(reply{text: "怎么啦"})
 	r.say("小明", "Mofu 你觉得呢", nil)
 	if m := r.next(); m.Text != "怎么啦" {
 		t.Fatalf("提到名字应回复：%+v", m)
 	}
+}
+
+// 没有被抽中的消息在聊天停下来之后再看一次，只看一次。
+func TestChatLooksAgainWhenQuiet(t *testing.T) {
+	r := newChatRoom(t)
+	var rolls atomic.Int32
+	r.app.Chat.Roll = func() float64 {
+		if rolls.Add(1) == 1 {
+			return 0.99
+		}
+		return 0
+	}
+	config := settings.Default()
+	config.Chat.Typing = false
+	if err := r.app.Assistant.Settings.Save(t.Context(), r.siteID, config); err != nil {
+		t.Fatal(err)
+	}
+	r.model.reply("没有人点名叫你", `{"action":"reply","message":1}`)
+	r.model.script(reply{text: "我在"})
+	r.say("小明", "有人吗", nil)
+	r.quiet()
+	if r.model.heard("没有人点名叫你") != "" {
+		t.Fatal("没有抽中时不应考虑")
+	}
+	if m := r.next(); m.Text != "我在" {
+		t.Fatalf("冷场后没有接话：%+v", m)
+	}
+	if !strings.Contains(r.model.lastMessages(), "安静了一会儿") {
+		t.Error("没有说明群里已经安静")
+	}
+	r.quiet()
+}
+
+func TestChatRepliesToQuotesAndIgnoresEdits(t *testing.T) {
+	r := newChatRoom(t)
+	r.model.reply("没有人点名叫你", `{"action":"silent"}`)
+	self := r.say("Mofu", "虎尾兰好养", func(m *protocol.ChatMessage) { m.Sender.Self = true })
+	r.model.script(reply{text: "一周一次"}, reply{text: "不该再回"})
+	id := r.say("小红", "多久浇水", func(m *protocol.ChatMessage) { m.ReplyTo = self })
+	if m := r.next(); m.Text != "一周一次" {
+		t.Fatalf("回复它的消息应当回应：%+v", m)
+	}
+	r.say("小红", "多久浇一次水", func(m *protocol.ChatMessage) { m.ID, m.ReplyTo = id, self })
+	r.quiet()
+}
+
+// 两个机器人互相引用时，其中一个可能没有标记为自动账号。
+func TestChatDoesNotTalkForever(t *testing.T) {
+	r := newChatRoom(t)
+	r.model.reply("没有人点名叫你", `{"action":"silent"}`)
+	replies := make([]reply, 20)
+	for i := range replies {
+		replies[i] = reply{text: "是呀"}
+	}
+	r.model.script(replies...)
+	self := r.say("Mofu", "你好", func(m *protocol.ChatMessage) { m.Sender.Self = true })
+	quote := func(m *protocol.ChatMessage) { m.ReplyTo = self }
+	for range 8 {
+		r.say("别的助手", "对对", quote)
+		r.next()
+	}
+	r.say("别的助手", "对对", quote)
+	r.quiet()
+	r.say("小明", "你们在聊什么", quote)
+	r.next()
 }
 
 func TestChatAbsorbsNewMessages(t *testing.T) {
