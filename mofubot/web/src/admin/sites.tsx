@@ -9,6 +9,7 @@ import { FunctionsTab } from "./functions.tsx";
 import { Die, Icon } from "./icon.tsx";
 import { JournalTab } from "./journal.tsx";
 import { cn } from "./lib/utils.ts";
+import { PlatformsTab } from "./platforms.tsx";
 import { change, useData } from "./query.ts";
 import { Column, Columns } from "./scroll.tsx";
 import { SettingsTab } from "./settings.tsx";
@@ -19,6 +20,7 @@ import { Button, Card, Copyable, Empty, Field, Loading, Page, Text, Thumb, TONES
 const TABS = {
 	settings: { label: "设置", Tab: SettingsTab },
 	chat: { label: "聊天室", Tab: ChatTab },
+	platforms: { label: "平台", Tab: PlatformsTab },
 	journal: { label: "日记", Tab: JournalTab },
 	functions: { label: "功能", Tab: FunctionsTab },
 	content: { label: "内容检索", Tab: ContentTab },

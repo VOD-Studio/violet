@@ -46,6 +46,14 @@ const SHAPES = {
 	diary:
 		'<path d="M14 8H46Q53 8 53 15V56H16Q9 56 9 49V13Q9 8 14 8Z" fill="#8fcdff"/><path d="M9 49Q9 43 16 43H53V56H16Q9 56 9 49Z" fill="#ffffff"/><path d="M31 35C23 30 22.5 25 22.5 23.5a4 4 0 0 1 8.5-1.5 4 4 0 0 1 8.5 1.5C39.5 25 39 30 31 35Z" fill="#ff7fa2" stroke-width="2.6"/><path d="M20 49.5H46" fill="none" stroke="#43355f" stroke-width="2.6"/>',
 	doc: DOC,
+	plane:
+		'<path d="M8 30Q4 33 8 35L21 39L48 18L27 42L44 54Q48 56 49 51L58 13Q59 7 53 10Z" fill="#7cc4ff"/><path d="M21 39L48 18L27 42L25 54Q24 56 23 53Z" fill="#ffffff"/>',
+	penguin:
+		'<path d="M20 54H30V60H18Q15 57 20 54ZM44 54H34V60H46Q49 57 44 54Z" fill="#ffb98a"/><path d="M32 5C44 5 49 14 49 26Q57 34 55 42Q52 44 49 39C48 51 41 56 32 56S16 51 15 39Q12 44 9 42Q7 34 15 26C15 14 20 5 32 5Z" fill="#5b4a80"/><path d="M32 26C41 26 44 33 44 40S40 53 32 53S20 47 20 40S23 26 32 26Z" fill="#ffffff"/><circle cx="26.500" cy="18" r="4" fill="#ffffff" stroke="none"/><circle cx="37.500" cy="18" r="4" fill="#ffffff" stroke="none"/><circle cx="27" cy="18.500" r="1.900" fill="#43355f" stroke="none"/><circle cx="37" cy="18.500" r="1.900" fill="#43355f" stroke="none"/><path d="M26 25Q32 22 38 25Q32 30 26 25Z" fill="#ffdf70"/><path d="M17 32Q32 39 47 32V37Q32 44 17 37Z" fill="#ff9dbb"/>',
+	bubbles:
+		'<path d="M25 8C37 8 46 15 46 25S37 42 25 42Q21 42 17.500 41L9 46L11 37Q4 32 4 25C4 15 13 8 25 8Z" fill="#8fe3c6"/><circle cx="18" cy="22" r="2.600" fill="#43355f" stroke="none"/><circle cx="31" cy="22" r="2.600" fill="#43355f" stroke="none"/><path d="M43 26C53 26 60 32 60 40Q60 46 55 50L56.500 57L49.500 53Q46.500 54 43 54C33 54 26 48 26 40S33 26 43 26Z" fill="#ffffff"/><circle cx="38" cy="38.500" r="2.200" fill="#43355f" stroke="none"/><circle cx="48" cy="38.500" r="2.200" fill="#43355f" stroke="none"/><path d="M39.500 44Q43 47 46.500 44" fill="none" stroke="#43355f" stroke-width="2.400"/>',
+	program:
+		'<path d="M13 10H51Q58 10 58 17V47Q58 54 51 54H13Q6 54 6 47V17Q6 10 13 10Z" fill="#c9b5ff"/><path d="M13 21H51V47H13Z" fill="#ffffff" stroke-width="2.400"/><path d="M20 28L27 34L20 40M31 41H42" fill="none" stroke="#43355f" stroke-width="3.600"/><circle cx="14" cy="15.500" r="1.900" fill="#ff9dbb" stroke="none"/><circle cx="20.500" cy="15.500" r="1.900" fill="#ffdf70" stroke="none"/>',
 };
 export type IconName = keyof typeof SHAPES;
 
