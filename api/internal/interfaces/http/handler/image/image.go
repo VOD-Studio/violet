@@ -14,6 +14,7 @@ import (
 
 	appimage "violet-api/internal/application/image"
 	domainimage "violet-api/internal/domain/image"
+	"violet-api/internal/domain/upload"
 	"violet-api/internal/interfaces/http/response"
 )
 
@@ -42,6 +43,11 @@ func (h *Handler) ServeImage(w http.ResponseWriter, r *http.Request) {
 	relPath = path.Clean(relPath)
 	// 纵深防御：禁止通过公开上传路由访问遗留或误放的私有简历 PDF 缓存子目录。
 	if relPath == h.urlPrefix+"/resumes-pdf" || strings.HasPrefix(relPath, h.urlPrefix+"/resumes-pdf/") {
+		response.WriteJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+		return
+	}
+	// 聊天文件只能凭会话成员身份下载。
+	if strings.HasPrefix(relPath+"/", h.urlPrefix+"/"+upload.PurposeChatFile+"/") {
 		response.WriteJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 		return
 	}

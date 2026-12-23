@@ -87,7 +87,7 @@ func TestFederationMediaMIMEAndLimits(t *testing.T) {
 	require.False(t, FederationVideoMIME("video/x-msvideo"))
 	require.Equal(t, MaxFederationImageSize, FederationMediaMaxBytes("image/webp"))
 	require.Equal(t, MaxFederationVideoSize, FederationMediaMaxBytes("video/mp4"))
-	require.Equal(t, int64(0), FederationMediaMaxBytes("application/octet-stream"))
+	require.Equal(t, int64(0), FederationMediaMaxBytes("application/pdf"))
 
 	require.Equal(t, domainchat.MessageVideo, federatedMediaMessageType([]MediaDTO{
 		{ID: "v1@peer.example", MIMEType: "video/mp4"},

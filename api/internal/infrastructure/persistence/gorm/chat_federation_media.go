@@ -19,6 +19,7 @@ import (
 
 	appchat "violet-api/internal/application/chat"
 	appmedia "violet-api/internal/application/media"
+	"violet-api/internal/domain/upload"
 )
 
 const (
@@ -50,7 +51,8 @@ func (r *ChatFederationRepository) LocalMedia(ctx context.Context, id string) (a
 	if err != nil {
 		return file, err
 	}
-	err = r.db.WithContext(ctx).Table("files file").Select("file.path, file.mime_type").
+	err = r.db.WithContext(ctx).Table("files file").
+		Select("file.path, CASE WHEN file.purpose = ? THEN ? ELSE file.mime_type END AS mime_type", upload.PurposeChatFile, appchat.FederationFileMIME).
 		Where("file.id = ? AND file.status = 'ready' AND file.deleted_at IS NULL", fileID).
 		Where(`(EXISTS (SELECT 1 FROM chat_message_media attachment
 			JOIN chat_messages message ON message.id = attachment.message_id
@@ -145,6 +147,12 @@ func validFederatedAttachment(item v1.MediaItem) bool {
 	if limit <= 0 {
 		return false
 	}
+	if appchat.IsFederationFile(item.MimeType) {
+		// 类型只能从文件名判断，不在白名单内的按未知附件显示说明文字。
+		if _, ok := upload.ChatFileMIME(upload.CleanFileName(item.Alt)); !ok {
+			return false
+		}
+	}
 	// 允许对端省略 size（0），实际字节数在代理流式读取时受 limit 硬限制。
 	return item.Size >= 0 && item.Size <= limit
 }
@@ -162,6 +170,9 @@ func federatedMediaType(items []v1.MediaItem) string {
 	for _, item := range items[:min(len(items), maxFederationMediaItems)] {
 		if !validFederatedAttachment(item) {
 			continue
+		}
+		if appchat.IsFederationFile(item.MimeType) {
+			return "file"
 		}
 		if appchat.FederationVideoMIME(item.MimeType) {
 			return "video"

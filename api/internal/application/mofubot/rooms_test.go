@@ -270,6 +270,19 @@ func TestRoomsForwardMessages(t *testing.T) {
 	assert.Len(t, bot.chat, 4, "不在会话中时不转交任何内容")
 }
 
+func TestRoomsForwardFileNameOnly(t *testing.T) {
+	rooms, site, bot, flush := roomSetup(t)
+	rooms.MessageSaved(channel(t), appchat.MessageDTO{
+		ID: uuid.NewString(), Sender: appchat.UserDTO{ID: site.users[0].GetID().String()}, Type: "file", Content: "看看这份",
+		Media:     []appchat.MediaDTO{{URL: "/api/v1/chat/file", MIMEType: "image/png", Name: "原图.png"}},
+		CreatedAt: time.Now().Format(time.RFC3339Nano),
+	}, nil, false)
+	flush()
+	require.Len(t, bot.chat, 1)
+	assert.Equal(t, "看看这份（发了文件：原图.png）", bot.chat[0].Message.Text)
+	assert.Empty(t, bot.chat[0].Message.Images, "图片文件不当图片转交")
+}
+
 func TestRoomsIgnoreDisabledAccount(t *testing.T) {
 	rooms, site, bot, flush := roomSetup(t)
 	site.bot.Disable(time.Now())

@@ -1,15 +1,16 @@
 package chat
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	appchat "violet-api/internal/application/chat"
+	domainupload "violet-api/internal/domain/upload"
 	"violet-api/internal/interfaces/http/response"
 )
 
@@ -55,26 +57,12 @@ func serveLocalFederationMedia(w http.ResponseWriter, r *http.Request, uploadDir
 		}
 		mediaPath = filepath.Join(rootPath, mediaPath)
 	}
-	path, err := filepath.Abs(mediaPath)
-	if err != nil {
-		return false
-	}
-	relative, err := filepath.Rel(rootPath, path)
-	if err != nil || !filepath.IsLocal(relative) {
-		return false
-	}
-	root, err := os.OpenRoot(rootPath)
-	if err != nil {
-		return false
-	}
-	defer root.Close()
-	file, err := root.Open(relative)
+	file, info, err := openUpload(rootPath, mediaPath)
 	if err != nil {
 		return false
 	}
 	defer file.Close()
-	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
+	if info.Size() > limit {
 		return false
 	}
 	w.Header().Set("Content-Type", mimeType)
@@ -105,6 +93,10 @@ func (h *Handler) serveFederatedMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 每次读取均校验房间成员身份，保持 private, no-store 防止退群/删消息后浏览器继续展示私密媒体。
+	if appchat.IsFederationFile(item.MimeType) {
+		h.proxyFederatedFile(w, r, item)
+		return
+	}
 	h.proxyFederatedMedia(w, r, item.MediaID, "private, no-store", true)
 }
 
@@ -126,28 +118,65 @@ func (h *Handler) serveFederatedAvatar(w http.ResponseWriter, r *http.Request) {
 	h.proxyFederatedMedia(w, r, mediaID, "private, max-age=300", false)
 }
 
-func (h *Handler) proxyFederatedMedia(w http.ResponseWriter, r *http.Request, mediaID, cacheControl string, allowPlayback bool) {
-	method := http.MethodGet
-	if r.Method == http.MethodHead {
-		method = http.MethodHead
+// proxyFederatedFile 经边车下载跨站文件。边车只向互联白名单内的站点取文件，这里不会按消息内容访问任何地址。
+func (h *Handler) proxyFederatedFile(w http.ResponseWriter, r *http.Request, item v1.MediaItem) {
+	res, err := h.fetchFederatedMedia(r, http.MethodGet, item.MediaID, "")
+	if err != nil {
+		http.Error(w, "跨站文件暂不可用", http.StatusBadGateway)
+		return
 	}
+	defer res.Body.Close()
+	name := domainupload.CleanFileName(item.Alt)
+	head := make([]byte, domainupload.ChatFileHeadSize)
+	n, err := io.ReadFull(res.Body, head)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) || res.StatusCode != http.StatusOK || res.ContentLength > domainupload.MaxChatFileSize {
+		http.Error(w, "跨站文件暂不可用", http.StatusBadGateway)
+		return
+	}
+	if _, err := domainupload.CheckChatFile(name, head[:n]); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	setDownloadHeaders(w.Header(), name)
+	if res.ContentLength >= 0 {
+		w.Header().Set("Content-Length", strconv.FormatInt(res.ContentLength, 10))
+	}
+	if r.Method == http.MethodHead {
+		return
+	}
+	body := io.MultiReader(bytes.NewReader(head[:n]), res.Body)
+	_, _ = io.Copy(w, io.LimitReader(body, domainupload.MaxChatFileSize))
+}
+
+func (h *Handler) fetchFederatedMedia(r *http.Request, method, mediaID, byteRange string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(r.Context(), method, h.federation.mediaURL(mediaID, time.Now()), nil)
 	if err != nil {
-		http.Error(w, "联邦媒体暂不可用", http.StatusBadGateway)
-		return
+		return nil, err
 	}
 	// Kizuna v0.1.1 支持 Bearer 鉴权访问 /local/v1/media/{mediaID}，同时保留签名查询串兼容 v0.1.0 边车。
 	if h.federation.secret != "" {
 		req.Header.Set("Authorization", "Bearer "+h.federation.secret)
 	}
-	if rangeHeader := strings.TrimSpace(r.Header.Get("Range")); rangeHeader != "" && allowPlayback {
-		req.Header.Set("Range", rangeHeader)
+	if byteRange != "" {
+		req.Header.Set("Range", byteRange)
 	}
 	client := h.federation.mediaClient
 	if client == nil {
 		client = h.federation.client
 	}
-	res, err := client.Do(req)
+	return client.Do(req)
+}
+
+func (h *Handler) proxyFederatedMedia(w http.ResponseWriter, r *http.Request, mediaID, cacheControl string, allowPlayback bool) {
+	method := http.MethodGet
+	if r.Method == http.MethodHead {
+		method = http.MethodHead
+	}
+	byteRange := ""
+	if allowPlayback {
+		byteRange = strings.TrimSpace(r.Header.Get("Range"))
+	}
+	res, err := h.fetchFederatedMedia(r, method, mediaID, byteRange)
 	if err != nil {
 		http.Error(w, "联邦媒体暂不可用", http.StatusBadGateway)
 		return

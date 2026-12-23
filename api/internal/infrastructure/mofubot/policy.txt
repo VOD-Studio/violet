@@ -335,6 +335,7 @@ confirm  POST   /chat/conversations/{conversationId}/messages
 confirm  PATCH  /chat/conversations/{conversationId}/messages/{messageId}
 danger   DELETE /chat/conversations/{conversationId}/messages/{messageId}
 none     GET    /chat/conversations/{conversationId}/messages/{messageId}/federated-media/{mediaID}  # 文件
+none     GET    /chat/conversations/{conversationId}/messages/{messageId}/files/{fileId}  # 文件
 read     GET    /chat/conversations/{conversationId}/messages/{messageId}/reactions
 confirm  POST   /chat/conversations/{conversationId}/messages/{messageId}/reactions
 danger   DELETE /chat/conversations/{conversationId}/messages/{messageId}/reactions/{emojiId}
@@ -344,6 +345,7 @@ write    POST   /chat/conversations/{conversationId}/read
 none     POST   /chat/conversations/{conversationId}/typing  # 浏览器
 none     GET    /chat/events  # 长连接
 none     GET    /chat/federation/avatars/{mediaID}  # 文件
+none     GET    /chat/federation/files/{conversationId}/{messageId}/{fileId}  # 文件
 confirm  POST   /chat/federation/direct-messages
 read     GET    /chat/federation/settings
 confirm  PATCH  /chat/federation/settings

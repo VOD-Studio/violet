@@ -471,7 +471,7 @@ func (r *FileRepository) FindByIDs(ctx context.Context, ids []domainshared.ID) (
 func (r *FileRepository) FindByHash(ctx context.Context, hash string, ownerID domainshared.ID) (*upload.File, error) {
 	var po model.File
 	if err := r.db.WithContext(ctx).
-		Where("file_hash = ? AND owner_id = ? AND status = ?", hash, ownerID.UUID(), upload.StatusReady).
+		Where("file_hash = ? AND owner_id = ? AND status = ? AND purpose <> ?", hash, ownerID.UUID(), upload.StatusReady, upload.PurposeChatFile).
 		First(&po).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, upload.ErrFileNotFound
@@ -516,6 +516,9 @@ func (r *FileRepository) FindPage(ctx context.Context, filter upload.FileListFil
 	}
 	if filter.Purpose != "" {
 		query = query.Where("purpose = ?", filter.Purpose)
+	} else if filter.UnreferencedAudit == nil {
+		// 聊天文件没有公开地址，不出现在素材列表里。
+		query = query.Where("purpose <> ?", upload.PurposeChatFile)
 	}
 	if filter.Category != "" {
 		query = query.Where("category = ?", filter.Category)

@@ -22,10 +22,16 @@ import (
 type ChatRepository struct {
 	db                   *gorm.DB
 	federationEmojiFiles *federationEmojiFiles
+	fileLink             func(room, message, file uuid.UUID) string
 }
 
 // NewChatRepository 构造聊天仓储。
 func NewChatRepository(db *gorm.DB) *ChatRepository { return &ChatRepository{db: db} }
+
+// WithFederationFileLinks 让跨站文件消息附上下载链接，供不认识文件消息的站点显示。
+func (r *ChatRepository) WithFederationFileLinks(link func(room, message, file uuid.UUID) string) {
+	r.fileLink = link
+}
 
 // FindByIDForMember 按会话 ID 查找当前有效成员可见的会话。
 func (r *ChatRepository) FindByIDForMember(ctx context.Context, conversationID, userID domainshared.ID) (*domainchat.Conversation, error) {
@@ -339,6 +345,13 @@ func (r *ChatRepository) FindMessageByIdempotency(ctx context.Context, conversat
 func (r *ChatRepository) SaveMessage(ctx context.Context, message *domainchat.Message, recipientIDs []domainshared.ID, payload map[string]any) ([]domainchat.Event, error) {
 	var events []domainchat.Event
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if ids := message.MediaIDs(); r.fileLink != nil && message.Type() == domainchat.MessageFile && len(ids) == 1 {
+			// 出站触发器在提交时读取这个事务内变量。
+			link := r.fileLink(message.ConversationID().UUID(), message.ID().UUID(), ids[0].UUID())
+			if err := tx.Exec("SELECT set_config('violet.file_link', ?, true)", link).Error; err != nil {
+				return err
+			}
+		}
 		if err := tx.Create(messageToPO(message)).Error; err != nil {
 			return err
 		}

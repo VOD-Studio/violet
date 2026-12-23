@@ -17,8 +17,20 @@ func (s *UploadService) InitSession(ctx context.Context, in InitSessionInput) (*
 	if err != nil {
 		return nil, err
 	}
+	chatFile := in.Purpose == domainupload.PurposeChatFile
+	if chatFile {
+		in.FileName = domainupload.CleanFileName(in.FileName)
+		mime, ok := domainupload.ChatFileMIME(in.FileName)
+		if !ok {
+			return nil, shared.BadRequest("不支持发送这种文件，可以压缩成 zip 再发")
+		}
+		if in.FileSize > domainupload.MaxChatFileSize {
+			return nil, shared.BadRequest("文件不能超过 50MB")
+		}
+		in.MimeType = mime
+	}
 	ext := strings.ToLower(filepath.Ext(in.FileName))
-	if _, ok := allowedUploadTypes[ext]; !ok {
+	if _, ok := allowedUploadTypes[ext]; !ok && !chatFile {
 		return nil, shared.BadRequest("不支持的文件类型")
 	}
 	if in.FileSize <= 0 || in.FileSize > maxFileSize {
@@ -54,7 +66,8 @@ func (s *UploadService) InitSession(ctx context.Context, in InitSessionInput) (*
 		}
 	}
 
-	if in.FileHash != "" {
+	// 聊天文件每次都单独保存：同一内容可能换了文件名再发，不能套用旧记录。
+	if in.FileHash != "" && !chatFile {
 		file, err := s.fileRepo.FindByHash(ctx, in.FileHash, uid)
 		if err != nil && !errors.Is(err, domainupload.ErrFileNotFound) {
 			return nil, err

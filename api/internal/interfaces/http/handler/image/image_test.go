@@ -32,6 +32,18 @@ func TestServeImage_PathTraversal_Returns400(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "非法路径")
 }
 
+func TestServeImage_HidesChatFiles(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "chat-file"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "chat-file", "a.pdf"), []byte("%PDF-"), 0o644))
+	h := NewHandler(nil, dir, "/uploads")
+	for _, path := range []string{"/uploads/chat-file/a.pdf", "/uploads//chat-file/a.pdf", "/uploads/chat-file/a.pdf?w=32", "/uploads/./chat-file/a.pdf"} {
+		rec := httptest.NewRecorder()
+		h.ServeImage(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		assert.Equal(t, http.StatusNotFound, rec.Code, path)
+	}
+}
+
 func TestExternalImagesAreUncachedAndUnavailableAfterWithdrawal(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "external-tweets", "source", "version", "photo.png")

@@ -288,7 +288,8 @@ func (r *Rooms) isAdmin(ctx context.Context, id string) (bool, error) {
 }
 
 func (r *Rooms) image(ctx context.Context, media appchat.MediaDTO) string {
-	if !strings.HasPrefix(media.MIMEType, "image/") {
+	// 文件消息里的图片只能下载，没有可公开读取的地址。
+	if media.Name != "" || !strings.HasPrefix(media.MIMEType, "image/") {
 		return ""
 	}
 	return r.Images.DataURL(ctx, media.URL)
@@ -339,6 +340,11 @@ func messageText(m appchat.MessageDTO) string {
 		note = "（发了视频）"
 	case m.Type == string(domainchat.MessageVoice):
 		note = "（发了语音）"
+	case m.Type == string(domainchat.MessageFile):
+		note = "（发了文件）"
+		if len(m.Media) > 0 && m.Media[0].Name != "" {
+			note = "（发了文件：" + clip(m.Media[0].Name, 120) + "）"
+		}
 	}
 	return clip(text+note, maxIncoming)
 }

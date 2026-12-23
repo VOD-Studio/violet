@@ -84,12 +84,13 @@ func registerChatFederationPaths(t *openapi3.T) {
 	})
 	mediaParams := openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), pathStrParam("messageId", "消息 ID"), pathStrParam("mediaID", "媒体联邦地址")}
 	get(t, "/chat/conversations/{conversationId}/messages/{messageId}/federated-media/{mediaID}", &openapi3.Operation{
-		Tags: []string{"聊天"}, Summary: "读取联邦消息图片或视频", Security: secure,
+		Tags: []string{"聊天"}, Summary: "读取联邦消息里的媒体或文件", Security: secure,
 		Parameters: mediaParams,
 		Responses: responses(200, &openapi3.ResponseRef{Value: &openapi3.Response{
 			Description: strPtr("媒体字节流（支持视频 Range 206）"), Content: openapi3.Content{
-				"image/*": {Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeString}, Format: "binary"}}},
-				"video/*": {Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeString}, Format: "binary"}}},
+				"image/*":                  {Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeString}, Format: "binary"}}},
+				"video/*":                  {Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeString}, Format: "binary"}}},
+				"application/octet-stream": {Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeString}, Format: "binary"}}},
 			},
 		}}, 404, errorResponse("该消息不存在可读的媒体")),
 	})
@@ -97,6 +98,23 @@ func registerChatFederationPaths(t *openapi3.T) {
 		Tags: []string{"聊天"}, Summary: "探测联邦消息媒体元信息", Security: secure,
 		Parameters: mediaParams,
 		Responses:  responses(200, &openapi3.ResponseRef{Value: &openapi3.Response{Description: strPtr("媒体响应头")}}, 404, errorResponse("该消息不存在可读的媒体")),
+	})
+	fileBody := &openapi3.ResponseRef{Value: &openapi3.Response{
+		Description: strPtr("文件字节流，始终作为附件下载（支持 Range 206）"), Content: openapi3.Content{
+			"application/octet-stream": {Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeString}, Format: "binary"}}},
+		},
+	}}
+	get(t, "/chat/conversations/{conversationId}/messages/{messageId}/files/{fileId}", &openapi3.Operation{
+		Tags: []string{"聊天"}, Summary: "下载文件消息里的文件", Security: secure,
+		Description: "只有能读到这条消息的人可以下载；消息删除后返回 404。",
+		Parameters:  openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), pathStrParam("messageId", "消息 ID"), pathStrParam("fileId", "文件 ID")},
+		Responses:   responses(200, fileBody, 404, errorResponse("文件不存在或无权查看")),
+	})
+	get(t, "/chat/federation/files/{conversationId}/{messageId}/{fileId}", &openapi3.Operation{
+		Tags: []string{"聊天"}, Summary: "凭签名链接下载跨站消息里的文件",
+		Description: "链接写在联邦消息的 fallback_text 里，供还不认识文件消息的站点使用；不需要登录，消息删除后失效。",
+		Parameters:  openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), pathStrParam("messageId", "消息 ID"), pathStrParam("fileId", "文件 ID"), queryStrParam("sig", "链接签名")},
+		Responses:   responses(200, fileBody, 404, errorResponse("链接无效或文件已删除")),
 	})
 	avatarParams := openapi3.Parameters{pathStrParam("mediaID", "远端头像媒体联邦地址")}
 	get(t, "/chat/federation/avatars/{mediaID}", &openapi3.Operation{

@@ -22,6 +22,8 @@ type Handler struct {
 	appearance *appappearance.Service
 	commands   *appchat.BotCommandService
 	federation *federationControls
+	uploadDir  string
+	fileLinks  *appchat.FileLinks
 }
 
 // NewHandler 构造聊天 handler。

@@ -53,6 +53,8 @@ func (h *Handler) RegisterFederationControls(r chi.Router, auth func(http.Handle
 	r.With(auth).Post("/conversations/{conversationId}/federation/invitations", h.inviteFederatedMember)
 	r.With(auth).Get("/conversations/{conversationId}/messages/{messageId}/federated-media/{mediaID}", h.serveFederatedMedia)
 	r.With(auth).Head("/conversations/{conversationId}/messages/{messageId}/federated-media/{mediaID}", h.serveFederatedMedia)
+	// 旧版本站点的成员没有本站账号，凭签名下载。
+	r.Get("/federation/files/{conversationId}/{messageId}/{fileId}", h.DownloadLinkedFile)
 	r.With(auth).Get("/federation/avatars/{mediaID}", h.serveFederatedAvatar)
 	r.With(auth).Head("/federation/avatars/{mediaID}", h.serveFederatedAvatar)
 	r.With(auth).Post("/conversations/{conversationId}/federation/actions", h.federationRichAction)

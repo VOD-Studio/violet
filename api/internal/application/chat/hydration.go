@@ -280,16 +280,13 @@ func (s *Service) userFromCache(ctx context.Context, cache *messageHydrationCach
 	return u, nil
 }
 
-func (s *Service) mediaDTOFromCache(ctx context.Context, cache *messageHydrationCache, id domainshared.ID) (*MediaDTO, error) {
+func (s *Service) mediaDTOFromCache(ctx context.Context, cache *messageHydrationCache, message *domainchat.Message, id domainshared.ID) (*MediaDTO, error) {
 	if cache != nil {
 		if file, ok := cache.files[id.String()]; ok {
-			return &MediaDTO{
-				ID: file.ID().String(), URL: file.URL(), Thumbnail: file.Thumbnail(),
-				MIMEType: file.MimeType(), Size: file.Size(), Width: file.Width(), Height: file.Height(),
-			}, nil
+			return localMediaDTO(message, file), nil
 		}
 	}
-	return s.mediaDTO(ctx, id)
+	return s.mediaDTO(ctx, message, id)
 }
 
 func (s *Service) botFromCache(ctx context.Context, cache *messageHydrationCache, userID domainshared.ID) (*domainchat.Bot, error) {
@@ -375,7 +372,8 @@ func (s *Service) resolveMentionsFromCache(ctx context.Context, cache *messageHy
 }
 
 func messageMayHaveFederatedMedia(message *domainchat.Message) bool {
-	if message.Type() == domainchat.MessageImage || message.Type() == domainchat.MessageVideo || message.Type() == domainchat.MessageVoice {
+	switch message.Type() {
+	case domainchat.MessageImage, domainchat.MessageVideo, domainchat.MessageVoice, domainchat.MessageFile:
 		return true
 	}
 	return strings.Contains(message.Content(), "![img:")
@@ -457,7 +455,7 @@ func (s *Service) hydrateMessageDTO(
 		dto.MusicShare = &MusicShareDTO{TrackID: song.TrackID, Title: song.Title, Artists: song.Artists, DurationMS: song.DurationMS, CoverURL: song.CoverURL}
 	}
 	for _, mediaID := range message.MediaIDs() {
-		media, err := s.mediaDTOFromCache(ctx, cache, mediaID)
+		media, err := s.mediaDTOFromCache(ctx, cache, message, mediaID)
 		if err != nil {
 			return MessageDTO{}, err
 		}
@@ -521,7 +519,7 @@ func (s *Service) hydrateMessageReferenceDTO(ctx context.Context, cache *message
 		dto.Content = truncatePreview(humanizeMentionTokens(stripChatEmojiTokens(stripChatImageTokens(message.Content()))), 120)
 	}
 	if ids := message.MediaIDs(); len(ids) > 0 {
-		dto.Media, err = s.mediaDTOFromCache(ctx, cache, ids[0])
+		dto.Media, err = s.mediaDTOFromCache(ctx, cache, message, ids[0])
 		if err != nil {
 			return nil, err
 		}

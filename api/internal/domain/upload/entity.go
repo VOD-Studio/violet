@@ -20,6 +20,8 @@ const (
 	PurposeMaterial = "material"
 	PurposeTweet    = "tweet"
 	PurposeChat     = "chat"
+	// PurposeChatFile 聊天文件消息的附件。不走公开的上传地址，只经聊天接口下载。
+	PurposeChatFile = "chat-file"
 )
 
 // 文件状态
@@ -42,7 +44,7 @@ const (
 	SessionCancelled = "cancelled"
 )
 
-var purposePattern = regexp.MustCompile(`^(avatar|cover|post|emoji|material|comment|tweet|chat)$`)
+var purposePattern = regexp.MustCompile(`^(avatar|cover|post|emoji|material|comment|tweet|chat|chat-file)$`)
 
 // IsValidPurpose 校验用途合法性
 func IsValidPurpose(p string) bool { return purposePattern.MatchString(p) }

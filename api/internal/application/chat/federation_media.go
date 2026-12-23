@@ -15,6 +15,7 @@ import (
 
 	domainchat "violet-api/internal/domain/chat"
 	"violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
 )
 
 // FederationMediaFile is a local image referenced by a live federated message.
@@ -83,6 +84,10 @@ func buildFederatedMediaDTOs(message *domainchat.Message, items []v1.MediaItem) 
 	media := make([]MediaDTO, 0, len(items))
 	for _, item := range items {
 		image := MediaDTO{ID: item.MediaID, URL: base + url.PathEscape(item.MediaID), MIMEType: item.MimeType, Size: item.Size, Alt: item.Alt}
+		if IsFederationFile(item.MimeType) {
+			image.Name, image.Alt = domainupload.CleanFileName(item.Alt), ""
+			image.MIMEType, _ = domainupload.ChatFileMIME(image.Name)
+		}
 		if _, size, ok := FederationEmojiMediaID(item.MediaID); ok {
 			image.EmojiSize = size
 		}
@@ -207,6 +212,10 @@ const (
 	MaxFederationVideoSize int64 = 50 << 20
 	// MaxFederationAudioSize 联邦语音单文件大小上限（10 MiB），本站语音消息沿用。
 	MaxFederationAudioSize int64 = 10 << 20
+
+	// FederationFileMIME 跨站文件统一使用的 MIME 类型，真实类型看文件名。
+	// 图片等作为文件发送时因此不会被对端当成图片消息，边车也只需多放行这一种类型。
+	FederationFileMIME = "application/octet-stream"
 )
 
 // NormalizeFederationMIME 规范化媒体 MIME 类型（去除参数并转为小写）。
@@ -251,9 +260,14 @@ func FederationAudioMIME(value string) bool {
 	}
 }
 
-// FederationAttachmentMIME 判断是否为联邦聊天消息允许的附件类型（图片、视频或语音）。
+// IsFederationFile 判断跨站附件是否为文件。
+func IsFederationFile(value string) bool {
+	return NormalizeFederationMIME(value) == FederationFileMIME
+}
+
+// FederationAttachmentMIME 判断是否为联邦聊天消息允许的附件类型（图片、视频、语音或文件）。
 func FederationAttachmentMIME(value string) bool {
-	return FederationImageMIME(value) || FederationVideoMIME(value) || FederationAudioMIME(value)
+	return FederationImageMIME(value) || FederationVideoMIME(value) || FederationAudioMIME(value) || IsFederationFile(value)
 }
 
 // FederationMediaMaxBytes 返回对应 MIME 类型的联邦传输字节上限；不支持的类型返回 0。
@@ -263,6 +277,9 @@ func FederationMediaMaxBytes(value string) int64 {
 	}
 	if FederationAudioMIME(value) {
 		return MaxFederationAudioSize
+	}
+	if IsFederationFile(value) {
+		return domainupload.MaxChatFileSize
 	}
 	if FederationImageMIME(value) {
 		return MaxFederationImageSize
