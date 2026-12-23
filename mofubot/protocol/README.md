@@ -1,0 +1,149 @@
+# 接入协议 v1
+
+网站通过 HTTP 接入 MofuBot，全部请求由网站发起，网站不需要新开公网端口。字段的完整定义见 [`protocol.go`](protocol.go)。
+
+## 认证与错误
+
+每个请求带上站点密钥：`Authorization: Bearer mofu_sk_…`。密钥只能放在网站服务端。
+
+请求与响应都是 JSON。失败时返回非 2xx 状态码和以下正文：
+
+```json
+{ "error": { "code": "invalid_request", "message": "…" } }
+```
+
+网站应忽略不认识的字段和事件类型。主版本不同时登记会失败。
+
+## 连接流程
+
+1. `PUT /v1/site` 登记网站信息，返回 `site_id`。
+2. `PUT /v1/site/functions` 登记功能，整体替换旧清单。
+3. `POST /v1/site/documents/manifest` 核对内容，再用 `PUT /v1/site/documents` 推送返回的 `missing`。
+4. 循环调用 `POST /v1/site/events` 领取事件。请求失败时退避重试，并从第 1 步重新开始。
+
+## 登记网站
+
+`PUT /v1/site`
+
+```json
+{
+  "protocol_version": 1,
+  "name": "半亩植物店",
+  "url": "https://plants.example",
+  "origins": ["https://plants.example"],
+  "identity_keys": [{ "id": "k1", "public_key": "<32 字节 Ed25519 公钥的 base64>" }]
+}
+```
+
+`origins` 决定哪些页面可以嵌入聊天窗口。`identity_keys` 只含公钥，用于校验网站签发的用户身份。
+
+## 内容
+
+推送的内容会被当作对所有人公开。草稿、订单、私信等数据不要推送，改为登记查询功能。
+
+| 接口 | 作用 |
+| --- | --- |
+| `PUT /v1/site/documents` | 新增或覆盖，每次最多 100 份 |
+| `POST /v1/site/documents/delete` | 按 `ids` 删除，不存在的会忽略 |
+| `POST /v1/site/documents/manifest` | 提交全部公开内容的 `id` 与 `revision`，返回需要重新推送的 `missing`，并删除清单之外的内容 |
+
+`revision` 在内容变化时必须变化，可以用更新时间或内容哈希。清单为空会删除全部内容，必须同时设置 `allow_empty: true`。
+
+内容发布、修改或下架时立即推送，另外每天核对一次清单，补上遗漏的变更。
+
+## 功能
+
+```json
+{
+  "name": "place_order",
+  "title": "下单",
+  "description": "为当前用户下单并扣减库存",
+  "parameters": { "type": "object", "properties": { "sku": { "type": "string" } }, "required": ["sku"] },
+  "risk": "confirm",
+  "target": "server"
+}
+```
+
+| `risk` | 含义 |
+| --- | --- |
+| `read` | 只读，直接执行 |
+| `write` | 会修改数据但影响有限，执行后告知用户 |
+| `confirm` | 网站必须先取得用户本人确认 |
+
+`target` 为 `server` 时由网站服务端执行；为 `page` 时由聊天窗口所在页面执行，适合跳转、播放等操作。`public: true` 允许未登录访客使用，只能用于 `read` 或页面功能。
+
+不要登记修改密码、读取密钥、恢复数据库这类功能。
+
+## 用户身份
+
+网站为当前登录用户签发 EdDSA（Ed25519）JWT，交给页面中的聊天窗口：
+
+- 头部：`{"alg":"EdDSA","typ":"JWT","kid":"k1"}`
+- 载荷：`aud` 固定为 `mofubot`，另含 `sub`、`name`、`jti`、`iat`、`exp`，可选 `avatar`、`admin`
+- 有效期最长 15 分钟
+
+MofuBot 用公钥校验，并在调用时把令牌原样交还网站。网站必须重新校验签名和有效期，再按 `sub` 或 `jti` 找到用户，用自己的权限规则决定是否执行。用户退出登录后应让对应的 `jti` 失效。
+
+## 事件与调用
+
+`POST /v1/site/events`，正文 `{"wait_seconds": 25, "max": 10}`。没有事件时服务端最多等待 30 秒再返回空列表。
+
+```json
+{
+  "events": [
+    {
+      "type": "call",
+      "call": {
+        "id": "call_1",
+        "function": "place_order",
+        "arguments": { "sku": "snake" },
+        "identity": "<用户身份令牌，访客为空>",
+        "expires_at": "2026-01-01T00:01:00Z"
+      }
+    }
+  ]
+}
+```
+
+每个事件只投递一次。执行后把结果提交到 `POST /v1/site/calls/{id}/result`：
+
+```json
+{ "status": "ok", "content": { "order_id": "42" } }
+```
+
+```json
+{ "status": "error", "error": { "code": "out_of_stock", "message": "库存不足" } }
+```
+
+`content` 会交给模型阅读，不要包含当前用户无权查看的数据。
+
+## 用户确认
+
+`risk` 为 `confirm` 的功能分两步完成：
+
+1. 网站收到调用后保存参数但不执行，返回 `confirmation_required` 和确认内容。
+2. 聊天窗口显示确认卡片，用户点击后由页面直接请求网站，请求带网站自己的登录状态。网站执行保存下来的那份参数，再对同一个调用提交 `ok`、`error` 或 `rejected`。
+
+```json
+{
+  "status": "confirmation_required",
+  "confirmation": {
+    "id": "c1",
+    "title": "确认下单",
+    "details": [{ "label": "合计", "value": "¥59" }],
+    "expires_at": "2026-01-01T00:05:00Z"
+  }
+}
+```
+
+确认必须绑定用户和参数，只能使用一次。用户的同意不经过 MofuBot，因此 MofuBot 无法伪造确认。
+
+## 站内聊天
+
+`POST /v1/site/chat` 把聊天室里的一条消息交给 MofuBot，返回 409 `chat_disabled` 表示该站点没有启用。MofuBot 要发言时，网站会收到 `type` 为 `chat` 的事件。
+
+自动账号的消息要标记 `sender.automated`，MofuBot 自己的发言标记 `sender.self`，避免互相触发。
+
+## 检查接入结果
+
+网站连接后运行 `mofubot check <站点名称>`。它会检查登记信息和内容，试调用没有必填参数的公开功能，并确认需要登录的功能会拒绝访客。它不会以任何用户的身份执行操作。

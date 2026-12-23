@@ -1,0 +1,108 @@
+/** 接入协议的类型。字段含义以 `protocol/README.md` 为准，与 Go 侧保持一致。 */
+
+export const PROTOCOL_VERSION = 1;
+export const MAX_DOCUMENTS_PER_PUSH = 100;
+
+export interface SiteInfo {
+	name: string;
+	url: string;
+	description?: string;
+	locale?: string;
+	/** 允许嵌入聊天窗口的页面来源，例如 `https://example.com` */
+	origins: string[];
+}
+
+/** 对所有人公开的一份内容。只有部分用户可见的内容应登记为查询功能，不要推送。 */
+export interface Document {
+	id: string;
+	type: string;
+	type_label?: string;
+	title: string;
+	summary?: string;
+	body: string;
+	url: string;
+	author?: string;
+	tags?: string[];
+	metadata?: Record<string, string>;
+	/** ISO 8601 时间 */
+	updated_at: string;
+	/** 内容变化时必须变化 */
+	revision: string;
+}
+
+export interface ManifestEntry {
+	id: string;
+	revision: string;
+}
+
+/** `read` 直接执行；`write` 执行后告知；`confirm` 必须先由用户本人确认 */
+export type Risk = "read" | "write" | "confirm";
+
+export interface FunctionSpec {
+	name: string;
+	title: string;
+	description: string;
+	group?: string;
+	/** 描述参数对象的 JSON Schema */
+	parameters?: Record<string, unknown>;
+	risk: Risk;
+	/** 未登录访客是否可用，只允许用于 `read` 或页面功能 */
+	public?: boolean;
+	/** 仅用于展示，权限由网站在执行时校验 */
+	permission?: string;
+	keywords?: string[];
+}
+
+export interface Call {
+	id: string;
+	function: string;
+	arguments: unknown;
+	identity?: string;
+	expires_at: string;
+}
+
+export interface Confirmation {
+	id: string;
+	title: string;
+	summary?: string;
+	details?: { label: string; value: string }[];
+	danger?: boolean;
+	expires_at: string;
+}
+
+export interface ChatOutgoing {
+	id: string;
+	room_id: string;
+	text?: string;
+	reply_to?: string;
+	sticker?: string;
+}
+
+export interface SiteEvent {
+	type: string;
+	call?: Call;
+	chat?: ChatOutgoing;
+}
+
+export interface CallResult {
+	status: "ok" | "error" | "confirmation_required" | "rejected";
+	content?: unknown;
+	error?: { code: string; message: string };
+	confirmation?: Confirmation;
+}
+
+/** 网站签发给当前用户的身份 */
+export interface Identity {
+	sub: string;
+	name: string;
+	avatar?: string;
+	admin?: boolean;
+	/** 留空时随机生成；自行指定可用于撤销授权 */
+	jti?: string;
+}
+
+export interface VerifiedIdentity extends Identity {
+	jti: string;
+	iat: number;
+	exp: number;
+}

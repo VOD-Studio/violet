@@ -1,0 +1,361 @@
+// Package protocol 定义网站接入 MofuBot 的协议类型。
+//
+// 连接方向固定：网站主动请求 MofuBot。MofuBot 不访问网站，只把调用请求放进
+// 网站的事件队列，由网站轮询取走、校验权限、执行并回传结果。
+// 本包只依赖标准库，SDK 与服务端共用。协议正文见同目录 README.md。
+package protocol
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// Version 是协议主版本。主版本不同的双方不能通信。
+const Version = 1
+
+// 单次请求的数量与大小上限，双方都按此校验。
+const (
+	MaxDocumentsPerPush = 100
+	MaxDocumentBody     = 512 << 10
+	MaxManifestEntries  = 100_000
+	MaxFunctions        = 2000
+	MaxPollWait         = 30 * time.Second
+	MaxResultContent    = 256 << 10
+	// MaxIdentityTTL 限制用户身份令牌的有效期，过长的令牌会被拒绝。
+	MaxIdentityTTL = 15 * time.Minute
+)
+
+// Hello 是网站启动时的登记信息，重复提交会覆盖旧值。
+type Hello struct {
+	ProtocolVersion int    `json:"protocol_version"`
+	Name            string `json:"name"`
+	URL             string `json:"url"`
+	Description     string `json:"description,omitempty"`
+	Locale          string `json:"locale,omitempty"`
+	// Origins 是允许嵌入聊天窗口的页面来源，例如 https://example.com。
+	Origins []string `json:"origins"`
+	// IdentityKeys 用于校验网站签发的用户身份。私钥只留在网站。
+	IdentityKeys []IdentityKey `json:"identity_keys,omitempty"`
+}
+
+// HelloResponse 告诉网站当前登记状态，供其判断是否需要重新推送。
+type HelloResponse struct {
+	SiteID          string `json:"site_id"`
+	ProtocolVersion int    `json:"protocol_version"`
+	Documents       int    `json:"documents"`
+	Functions       int    `json:"functions"`
+}
+
+// Document 是网站允许 MofuBot 知道的一份公开内容。
+//
+// 推送即视为对所有人公开。只对部分用户可见的内容不能推送，应登记为查询功能，
+// 由网站在调用时按用户身份返回。
+type Document struct {
+	// ID 在站内稳定且唯一，例如 "article:42"。
+	ID string `json:"id"`
+	// Type 由网站自行定义，例如 article、product。
+	Type      string `json:"type"`
+	TypeLabel string `json:"type_label,omitempty"`
+	Title     string `json:"title"`
+	Summary   string `json:"summary,omitempty"`
+	// Body 为纯文本或 Markdown。
+	Body      string            `json:"body"`
+	URL       string            `json:"url"`
+	Author    string            `json:"author,omitempty"`
+	Tags      []string          `json:"tags,omitempty"`
+	Metadata  map[string]string `json:"metadata,omitempty"`
+	UpdatedAt time.Time         `json:"updated_at"`
+	// Revision 在内容变化时必须变化，清单核对据此判断是否过期。
+	Revision string `json:"revision"`
+}
+
+// Validate 检查文档是否满足协议约束。
+func (d Document) Validate() error {
+	switch {
+	case d.ID == "" || len(d.ID) > 200:
+		return errors.New("document id 必须为 1-200 字节")
+	case d.Type == "":
+		return fmt.Errorf("document %q 缺少 type", d.ID)
+	case strings.TrimSpace(d.Title) == "" && strings.TrimSpace(d.Body) == "":
+		return fmt.Errorf("document %q 的 title 与 body 不能同时为空", d.ID)
+	case d.Revision == "":
+		return fmt.Errorf("document %q 缺少 revision", d.ID)
+	case len(d.Body) > MaxDocumentBody:
+		return fmt.Errorf("document %q 的 body 超过 %d 字节", d.ID, MaxDocumentBody)
+	case !utf8.ValidString(d.Title) || !utf8.ValidString(d.Body):
+		return fmt.Errorf("document %q 不是合法 UTF-8", d.ID)
+	}
+	return nil
+}
+
+// PushDocuments 新增或覆盖一批内容。
+type PushDocuments struct {
+	Documents []Document `json:"documents"`
+}
+
+// DeleteDocuments 移除一批内容，不存在的 ID 会被忽略。
+type DeleteDocuments struct {
+	IDs []string `json:"ids"`
+}
+
+// Manifest 是网站当前全部公开内容的清单。
+// 不在清单里的内容会被删除，因此空清单必须显式设置 AllowEmpty。
+type Manifest struct {
+	Entries    []ManifestEntry `json:"entries"`
+	AllowEmpty bool            `json:"allow_empty,omitempty"`
+}
+
+// ManifestEntry 标识一份内容及其版本。
+type ManifestEntry struct {
+	ID       string `json:"id"`
+	Revision string `json:"revision"`
+}
+
+// ManifestResponse 列出网站需要重新推送的内容。
+type ManifestResponse struct {
+	Missing []string `json:"missing"`
+	Removed int      `json:"removed"`
+}
+
+// Risk 决定一次调用需要多少人工参与。
+type Risk string
+
+const (
+	// RiskRead 只读取数据，直接执行。
+	RiskRead Risk = "read"
+	// RiskWrite 会修改数据但影响有限且可撤销，执行后告知用户。
+	RiskWrite Risk = "write"
+	// RiskConfirm 必须由网站取得用户本人确认后才能执行。
+	RiskConfirm Risk = "confirm"
+)
+
+// Target 决定功能在哪里执行。
+type Target string
+
+const (
+	// TargetServer 由网站服务端通过事件队列执行，是默认值。
+	TargetServer Target = "server"
+	// TargetPage 由嵌入聊天窗口的页面执行，例如跳转、播放音乐。
+	TargetPage Target = "page"
+)
+
+// Function 是网站愿意开放的一项功能。未登记的功能无法被调用。
+type Function struct {
+	// Name 稳定且唯一，只含小写字母、数字和下划线。
+	Name        string `json:"name"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	Group       string `json:"group,omitempty"`
+	// Parameters 是描述参数对象的 JSON Schema，留空表示没有参数。
+	Parameters json.RawMessage `json:"parameters,omitempty"`
+	Risk       Risk            `json:"risk"`
+	Target     Target          `json:"target,omitempty"`
+	// Public 为真时未登录访客也能使用，仅允许用于 RiskRead 或页面功能。
+	Public bool `json:"public,omitempty"`
+	// Permission 仅用于展示，真正的权限校验由网站在执行时完成。
+	Permission string   `json:"permission,omitempty"`
+	Keywords   []string `json:"keywords,omitempty"`
+}
+
+var functionName = regexp.MustCompile(`^[a-z][a-z0-9_]{1,63}$`)
+
+// Validate 检查功能描述是否满足协议约束。
+func (f Function) Validate() error {
+	if !functionName.MatchString(f.Name) {
+		return fmt.Errorf("function name %q 只能包含小写字母、数字和下划线，长度 2-64", f.Name)
+	}
+	if strings.TrimSpace(f.Description) == "" {
+		return fmt.Errorf("function %q 缺少 description", f.Name)
+	}
+	switch f.Risk {
+	case RiskRead, RiskWrite, RiskConfirm:
+	default:
+		return fmt.Errorf("function %q 的 risk %q 无效", f.Name, f.Risk)
+	}
+	switch f.Target {
+	case "", TargetServer, TargetPage:
+	default:
+		return fmt.Errorf("function %q 的 target %q 无效", f.Name, f.Target)
+	}
+	if f.Public && f.Risk != RiskRead && f.Target != TargetPage {
+		return fmt.Errorf("function %q 会修改数据，不能对访客开放", f.Name)
+	}
+	if len(f.Parameters) > 0 {
+		var schema struct {
+			Type string `json:"type"`
+		}
+		if err := json.Unmarshal(f.Parameters, &schema); err != nil || schema.Type != "object" {
+			return fmt.Errorf("function %q 的 parameters 必须是 type 为 object 的 JSON Schema", f.Name)
+		}
+	}
+	return nil
+}
+
+// RegisterFunctions 用给定清单整体替换已登记的功能。
+type RegisterFunctions struct {
+	Functions []Function `json:"functions"`
+}
+
+// EventType 标识事件队列中的事件种类。网站应忽略不认识的种类。
+type EventType string
+
+const (
+	// EventCall 请求网站执行一项功能。
+	EventCall EventType = "call"
+	// EventChat 请求网站在聊天中发出一条消息。
+	EventChat EventType = "chat"
+)
+
+// PollRequest 领取事件。没有事件时最多等待 WaitSeconds 秒。
+type PollRequest struct {
+	WaitSeconds int `json:"wait_seconds"`
+	Max         int `json:"max,omitempty"`
+}
+
+// PollResponse 携带领取到的事件。每个事件只投递一次，不会重发，避免重复写入。
+type PollResponse struct {
+	Events []Event `json:"events"`
+}
+
+// Event 是投递给网站的一项工作。
+type Event struct {
+	Type EventType     `json:"type"`
+	Call *Call         `json:"call,omitempty"`
+	Chat *ChatOutgoing `json:"chat,omitempty"`
+}
+
+// Call 是一次功能调用请求。
+type Call struct {
+	ID        string          `json:"id"`
+	Function  string          `json:"function"`
+	Arguments json.RawMessage `json:"arguments"`
+	// Identity 是网站此前签发的用户身份令牌，访客调用时为空。
+	// 网站必须自行校验，不能相信 MofuBot 对用户的描述。
+	Identity  string    `json:"identity,omitempty"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// ResultStatus 是一次调用的结果状态。
+type ResultStatus string
+
+const (
+	ResultOK    ResultStatus = "ok"
+	ResultError ResultStatus = "error"
+	// ResultConfirmation 表示操作尚未执行，正在等待用户确认。之后还需回传最终结果。
+	ResultConfirmation ResultStatus = "confirmation_required"
+	// ResultRejected 表示用户拒绝了操作或确认已过期。
+	ResultRejected ResultStatus = "rejected"
+)
+
+// CallResult 是网站回传的调用结果。
+type CallResult struct {
+	Status ResultStatus `json:"status"`
+	// Content 是给模型阅读的结果，任意 JSON 值。
+	Content      json.RawMessage `json:"content,omitempty"`
+	Error        *Error          `json:"error,omitempty"`
+	Confirmation *Confirmation   `json:"confirmation,omitempty"`
+}
+
+// Validate 检查结果是否自洽。
+func (r CallResult) Validate() error {
+	switch r.Status {
+	case ResultOK, ResultRejected:
+	case ResultError:
+		if r.Error == nil || r.Error.Message == "" {
+			return errors.New("error 状态必须附带 error.message")
+		}
+	case ResultConfirmation:
+		if r.Confirmation == nil || r.Confirmation.ID == "" || r.Confirmation.Title == "" {
+			return errors.New("confirmation_required 状态必须附带 confirmation.id 与 title")
+		}
+	default:
+		return fmt.Errorf("未知结果状态 %q", r.Status)
+	}
+	if len(r.Content) > MaxResultContent {
+		return fmt.Errorf("content 超过 %d 字节", MaxResultContent)
+	}
+	return nil
+}
+
+// Confirmation 描述等待用户确认的操作。
+//
+// 用户的同意由页面直接提交给网站，不经过 MofuBot，因此 MofuBot 无法代替用户确认。
+type Confirmation struct {
+	ID        string               `json:"id"`
+	Title     string               `json:"title"`
+	Summary   string               `json:"summary,omitempty"`
+	Details   []ConfirmationDetail `json:"details,omitempty"`
+	Danger    bool                 `json:"danger,omitempty"`
+	ExpiresAt time.Time            `json:"expires_at"`
+}
+
+// ConfirmationDetail 是确认卡片上的一行说明。
+type ConfirmationDetail struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+}
+
+// ChatIncoming 是网站转交的一条站内聊天消息。
+type ChatIncoming struct {
+	Room    ChatRoom    `json:"room"`
+	Message ChatMessage `json:"message"`
+}
+
+// ChatRoom 描述消息所在的会话。
+type ChatRoom struct {
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
+	// Direct 为真表示只有对方与 MofuBot 的私聊。
+	Direct bool `json:"direct,omitempty"`
+}
+
+// ChatMessage 是一条聊天消息。
+type ChatMessage struct {
+	ID     string     `json:"id"`
+	Sender ChatSender `json:"sender"`
+	Text   string     `json:"text"`
+	// Images 是 MofuBot 可以直接读取的图片，使用 data URL。
+	Images  []string `json:"images,omitempty"`
+	ReplyTo string   `json:"reply_to,omitempty"`
+	// Mentioned 为真表示消息明确 @ 了 MofuBot。
+	Mentioned bool      `json:"mentioned,omitempty"`
+	SentAt    time.Time `json:"sent_at"`
+}
+
+// ChatSender 描述发言者。
+type ChatSender struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Automated 标记自动账号。MofuBot 不回应自动账号，避免互相触发。
+	Automated bool `json:"automated,omitempty"`
+	// Self 标记 MofuBot 自己的发言，仅用于补全上下文。
+	Self bool `json:"self,omitempty"`
+}
+
+// ChatOutgoing 是 MofuBot 要在聊天中发出的消息。
+type ChatOutgoing struct {
+	ID      string `json:"id"`
+	RoomID  string `json:"room_id"`
+	Text    string `json:"text,omitempty"`
+	ReplyTo string `json:"reply_to,omitempty"`
+	// Sticker 是要发送的表情图片，使用 data URL。
+	Sticker string `json:"sticker,omitempty"`
+}
+
+// Error 是协议统一的错误结构。
+type Error struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func (e *Error) Error() string { return e.Code + ": " + e.Message }
+
+// ErrorResponse 是非 2xx 响应的正文。
+type ErrorResponse struct {
+	Error Error `json:"error"`
+}

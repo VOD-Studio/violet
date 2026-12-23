@@ -1,0 +1,18 @@
+{
+	"vcs": {
+		"enabled": true,
+		"clientKind": "git",
+		"useIgnoreFile": true
+	},
+	"formatter": {
+		"lineWidth": 130
+	},
+	"linter": {
+		"rules": {
+			"preset": "recommended"
+		}
+	},
+	"files": {
+		"includes": ["**", "!**/*.md", "!**/dist"]
+	}
+}
