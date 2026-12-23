@@ -17,21 +17,24 @@ type Vendor struct {
 	KeyURL string `json:"key_url,omitempty"`
 	// Prices 是这家服务在公开价目表里的名称，没有收录时为空。
 	Prices string `json:"-"`
+	// Note 是添加之前应当知道的限制，与种类的 Help 相同以共用译文，没有时为空。
+	Note string `json:"note,omitempty"`
 }
 
 // vendors 的前三家直接显示在后台，其余收进“更多”。
 var vendors = []Vendor{
-	{"deepseek", "DeepSeek", "openai", "https://api.deepseek.com/v1", "https://platform.deepseek.com/api_keys", "deepseek"},
-	{"gemini", "Google Gemini", "gemini", "https://generativelanguage.googleapis.com/v1beta", "https://aistudio.google.com/apikey", "gemini"},
-	{"openai", "OpenAI", "openai", "https://api.openai.com/v1", "https://platform.openai.com/api-keys", "openai"},
-	{"siliconflow", "硅基流动", "openai", "https://api.siliconflow.cn/v1", "https://cloud.siliconflow.cn/account/ak", ""},
-	{"dashscope", "阿里云百炼", "openai", "https://dashscope.aliyuncs.com/compatible-mode/v1", "https://bailian.console.aliyun.com/", "dashscope"},
-	{"zhipu", "智谱", "openai", "https://open.bigmodel.cn/api/paas/v4", "https://open.bigmodel.cn/usercenter/apikeys", "zai"},
-	{"moonshot", "月之暗面", "openai", "https://api.moonshot.cn/v1", "https://platform.moonshot.cn/console/api-keys", "moonshot"},
-	{"volcengine", "火山方舟", "openai", "https://ark.cn-beijing.volces.com/api/v3", "https://console.volcengine.com/ark", "volcengine"},
-	{"openrouter", "OpenRouter", "openai", "https://openrouter.ai/api/v1", "https://openrouter.ai/settings/keys", "openrouter"},
-	{"anthropic", "Anthropic", "anthropic", "https://api.anthropic.com", "https://console.anthropic.com/settings/keys", "anthropic"},
-	{"ollama", "Ollama（本地）", "openai", "http://localhost:11434/v1", "", ""},
+	{"deepseek", "DeepSeek", "openai", "https://api.deepseek.com/v1", "https://platform.deepseek.com/api_keys", "deepseek", ""},
+	{"gemini", "Google Gemini", "gemini", "https://generativelanguage.googleapis.com/v1beta", "https://aistudio.google.com/apikey", "gemini", ""},
+	{"openai", "OpenAI", "openai", "https://api.openai.com/v1", "https://platform.openai.com/api-keys", "openai", ""},
+	{"siliconflow", "硅基流动", "openai", "https://api.siliconflow.cn/v1", "https://cloud.siliconflow.cn/account/ak", "", ""},
+	{"dashscope", "阿里云百炼", "openai", "https://dashscope.aliyuncs.com/compatible-mode/v1", "https://bailian.console.aliyun.com/", "dashscope", ""},
+	{"zhipu", "智谱", "openai", "https://open.bigmodel.cn/api/paas/v4", "https://open.bigmodel.cn/usercenter/apikeys", "zai", ""},
+	{"moonshot", "月之暗面", "openai", "https://api.moonshot.cn/v1", "https://platform.moonshot.cn/console/api-keys", "moonshot", ""},
+	{"volcengine", "火山方舟", "openai", "https://ark.cn-beijing.volces.com/api/v3", "https://console.volcengine.com/ark", "volcengine", ""},
+	{"openrouter", "OpenRouter", "openai", "https://openrouter.ai/api/v1", "https://openrouter.ai/settings/keys", "openrouter", ""},
+	{"anthropic", "Anthropic", "anthropic", "https://api.anthropic.com", "https://console.anthropic.com/settings/keys", "anthropic", ""},
+	{"breeze", "Breeze Blue", "breeze", "https://api.breeze.blue/v1", "https://breezeblue.ai/app/developer/api-keys", "", "只提供语音合成。商用需要付费套餐，免费版以它的条款为准。"},
+	{"ollama", "Ollama（本地）", "openai", "http://localhost:11434/v1", "", "", ""},
 }
 
 // Vendors 列出内置的常见服务。

@@ -43,14 +43,14 @@ func TestDraftPersona(t *testing.T) {
 		t.Fatalf("没有整理模型的输出：%+v", p)
 	}
 	h.model.background["编写人设卡"] = `{"style":"温柔"}`
-	if code := h.admin("POST", "persona-drafts", []byte(`{"idea":"温柔一点","base":{"id":"p1","name":"阿喵","avatar":"data:image/png;base64,AA==","identity":"你是猫娘"}}`), &p); code != http.StatusOK {
+	if code := h.admin("POST", "persona-drafts", []byte(`{"idea":"温柔一点","base":{"id":"p1","name":"阿喵","avatar":"data:image/png;base64,AA==","identity":"你是猫娘","voice":"软软的","voice_ids":{"m":"voc_secret"}}}`), &p); code != http.StatusOK {
 		t.Fatal(code)
 	}
-	if p.ID != "p1" || p.Name != "阿喵" || p.Avatar == "" || p.Identity != "你是猫娘" || p.Style != "温柔" {
+	if p.ID != "p1" || p.Name != "阿喵" || p.Avatar == "" || p.Identity != "你是猫娘" || p.Style != "温柔" || p.Voice != "软软的" || p.VoiceIDs["m"] != "voc_secret" {
 		t.Fatalf("修改时丢了原来的内容：%+v", p)
 	}
-	if strings.Contains(h.model.seen["编写人设卡"], "base64") {
-		t.Fatal("头像不应发给模型")
+	if seen := h.model.seen["编写人设卡"]; strings.Contains(seen, "base64") || strings.Contains(seen, "voc_secret") {
+		t.Fatal("头像和音色编号不应发给模型")
 	}
 	if code := h.admin("POST", "persona-drafts", []byte(`{"idea":" "}`), nil); code != http.StatusBadRequest {
 		t.Fatal(code)

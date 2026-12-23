@@ -1,0 +1,118 @@
+package llm
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+)
+
+func init() {
+	Register(Kind{ID: "breeze", Label: "Breeze Blue", DefaultBaseURL: "https://api.breeze.blue/v1",
+		Help: "只提供语音合成。商用需要付费套餐，免费版以它的条款为准。", New: func(cfg ProviderConfig) (Provider, error) { return &breeze{cfg}, nil }})
+}
+
+// breeze 只会语音合成，音色是音色库里的编号。
+type breeze struct{ cfg ProviderConfig }
+
+var (
+	_ Speaker     = (*breeze)(nil)
+	_ VoiceLister = (*breeze)(nil)
+	_ Lister      = (*breeze)(nil)
+)
+
+var errSpeechOnly = errors.New("这个来源只提供语音合成")
+
+func (p *breeze) headers() map[string]string {
+	return headersWith(p.cfg, map[string]string{"xi-api-key": p.cfg.APIKey})
+}
+
+// Generate 实现 Provider。
+func (p *breeze) Generate(context.Context, Request, func(Delta)) (*Response, error) {
+	return nil, errSpeechOnly
+}
+
+// List 实现 Lister。
+func (p *breeze) List(ctx context.Context) ([]ModelInfo, error) {
+	var out []struct {
+		ID   string `json:"model_id"`
+		Name string `json:"name"`
+	}
+	if err := getJSON(ctx, p.cfg.BaseURL+"/models", p.headers(), &out); err != nil {
+		return nil, err
+	}
+	list := make([]ModelInfo, 0, len(out))
+	for _, m := range out {
+		use := UseOf(m.ID)
+		if use != UseSpeech {
+			use = UseOther
+		}
+		list = append(list, ModelInfo{ID: m.ID, Name: m.Name, Use: use})
+	}
+	return list, nil
+}
+
+// Voices 实现 Speaker。音色是编号，猜不出来，由 ListVoices 提供。
+func (p *breeze) Voices(string) []string { return nil }
+
+// ListVoices 实现 VoiceLister。音色库太大，公共音色只列出这种语言里最常用的，其余的由管理员填写编号。
+func (p *breeze) ListVoices(ctx context.Context, _ string, extra map[string]any) ([]Voice, error) {
+	language, _ := extra["language_code"].(string)
+	var list []Voice
+	for _, from := range []struct {
+		group string
+		query url.Values
+	}{
+		{group: "自己的音色", query: url.Values{"voice_type": {"personal"}}},
+		{group: "常用的公共音色", query: url.Values{"voice_type": {"default"}, "sort": {"trend"}, "language_code": {cmp.Or(language, "zh")}}},
+	} {
+		from.query.Set("page_size", "100")
+		var out struct {
+			Voices []struct {
+				ID          string `json:"voice_id"`
+				Name        string `json:"name"`
+				Description string `json:"description"`
+			} `json:"voices"`
+		}
+		if err := getJSON(ctx, p.cfg.BaseURL+"/voices?"+from.query.Encode(), p.headers(), &out); err != nil {
+			return nil, err
+		}
+		for _, v := range out.Voices {
+			list = append(list, Voice{ID: v.ID, Name: v.Name, Note: strings.TrimSpace(v.Description), Group: from.group})
+		}
+	}
+	return list, nil
+}
+
+// Speak 实现 Speaker。
+func (p *breeze) Speak(ctx context.Context, model, text, manner string, extra map[string]any) (*Sound, Usage, error) {
+	ctx, cancel := context.WithTimeout(ctx, voiceTimeout)
+	defer cancel()
+	voice, _ := extra["voice"].(string)
+	if voice == "" {
+		return nil, Usage{}, errors.New("还没有选择音色")
+	}
+	resp, err := withManner(manner, func(manner string) (*http.Response, error) {
+		body := map[string]any{"model_id": model, "text": text}
+		if manner != "" {
+			body["instructions"] = manner
+		}
+		// 对方拒绝不认识的字段，音色已经写在地址里。
+		body = withExtra(body, extra)
+		delete(body, "voice")
+		return post(ctx, p.cfg.BaseURL+"/text-to-speech/"+url.PathEscape(voice)+"?output_format=mp3", p.headers(), body)
+	})
+	if err != nil {
+		return nil, Usage{}, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, MaxSound+1))
+	if err != nil {
+		return nil, Usage{}, err
+	}
+	sound, err := newSound(data)
+	return sound, Usage{}, err
+}

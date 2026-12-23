@@ -12,6 +12,9 @@ func TestVendorsUseRegisteredKinds(t *testing.T) {
 			t.Errorf("服务 %q 重复、没有名称或种类不存在", v.ID)
 		}
 		seen[v.ID] = true
+		if v.Note != "" && !slices.ContainsFunc(Kinds(), func(k Kind) bool { return k.ID == v.Kind && k.Help == v.Note }) {
+			t.Errorf("%s 的限制与种类的说明不同，会没有译文", v.ID)
+		}
 		if got := SourceName(v.Kind, v.BaseURL); got != v.Label {
 			t.Errorf("%s 的来源名称是 %q", v.ID, got)
 		}

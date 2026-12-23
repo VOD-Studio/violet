@@ -29,8 +29,17 @@ test("从 PNG 里读出角色卡", () => {
 });
 
 test("导出的人设可以原样导入", () => {
-	const saved = { ...base, id: "abc", name: "小鲸", states: ["困"] };
-	assert.deepEqual(personaFromCard(JSON.stringify(saved), base), { ...saved, id: "" });
+	const saved = {
+		...base,
+		id: "abc",
+		name: "小鲸",
+		states: ["困"],
+		voice: "软软的",
+		voice_hints: [{ kind: "breeze", voice: "voc_a" }],
+	};
+	// 音色编号对应的是另一台服务上的模型
+	const card = JSON.stringify({ ...saved, voice_ids: { m1: "voc_b" } });
+	assert.deepEqual(personaFromCard(card, base), { ...saved, id: "", voice_ids: undefined });
 });
 
 test("普通图片和不完整的卡会被拒绝", () => {

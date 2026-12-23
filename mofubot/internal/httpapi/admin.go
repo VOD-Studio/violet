@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"strconv"
@@ -19,6 +20,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/settings"
 	"github.com/VOD-Studio/mofubot/internal/site"
 	"github.com/VOD-Studio/mofubot/internal/store"
+	"github.com/VOD-Studio/mofubot/internal/voice"
 )
 
 // respond 输出结果；v 为 nil 时返回 204。
@@ -128,13 +130,45 @@ func (s *Server) assistantAdminRoutes() {
 	})
 
 	s.admin("GET /v1/admin/personas", func(w http.ResponseWriter, r *http.Request) {
-		list, err := a.Personas.List(r.Context())
-		respond(w, r, map[string]any{"personas": list, "default": persona.Default(), "presets": persona.Presets()}, err)
+		library, err := a.Personas.Library(r.Context())
+		respond(w, r, library, err)
 	})
 	save(s, "PUT /v1/admin/personas", 1<<20, func(ctx context.Context, _ *http.Request, in persona.Persona) (*persona.Persona, error) {
 		return a.Personas.Save(ctx, in)
 	})
 	s.remove("DELETE /v1/admin/personas/{id}", a.Personas.Delete)
+	save(s, "PUT /v1/admin/personas/{id}/voices", 64<<10, func(ctx context.Context, r *http.Request, in struct {
+		Voices map[string]string `json:"voices"`
+	}) (map[string]any, error) {
+		return map[string]any{}, a.Personas.SetVoices(ctx, r.PathValue("id"), in.Voices)
+	})
+	s.admin("GET /v1/admin/models/{id}/voices", func(w http.ResponseWriter, r *http.Request) {
+		list, err := a.Models.Voices(r.Context(), r.PathValue("id"))
+		if list == nil {
+			list = []llm.Voice{}
+		}
+		respondModel(w, r, map[string]any{"voices": list}, err)
+	})
+	// 用还没有保存的人设试听，说它的开场白。
+	s.admin("POST /v1/admin/auditions", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Model   string          `json:"model"`
+			Persona persona.Persona `json:"persona"`
+		}
+		if !decode(w, r, 1<<20, &in) {
+			return
+		}
+		if err := in.Persona.ValidateVoice(); err != nil {
+			respond(w, r, nil, err)
+			return
+		}
+		sound, err := a.Models.Audition(r.Context(), in.Model, voice.Sample(in.Persona), voice.Of(in.Persona))
+		if err != nil {
+			respondModel(w, r, nil, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"voice": "data:" + sound.MIME + ";base64," + base64.StdEncoding.EncodeToString(sound.Data)})
+	})
 	s.admin("POST /v1/admin/rehearsals", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Site     string          `json:"site"`

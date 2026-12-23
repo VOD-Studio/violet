@@ -5,11 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync/atomic"
 
 	"github.com/VOD-Studio/mofubot/internal/assistant"
 	"github.com/VOD-Studio/mofubot/internal/models"
+	"github.com/VOD-Studio/mofubot/internal/persona"
 	"github.com/VOD-Studio/mofubot/internal/settings"
 )
 
@@ -64,7 +66,7 @@ func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool
 				return "", failure("今天的语音次数已经用完，改成打字")
 			}
 			defer release()
-			sound, err := s.Models.Speak(ctx, models.Call{Task: models.TaskSpeech, SiteID: t.SiteID}, text)
+			sound, err := s.Models.Speak(ctx, models.Call{Task: models.TaskSpeech, SiteID: t.SiteID}, text, Of(t.Persona))
 			if err != nil {
 				spoken.Store(false)
 				slog.Warn("合成语音失败", "site", t.SiteID, "error", err)
@@ -74,6 +76,27 @@ func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool
 			return "语音会发出去。没有别的要说就只输出 [语音]，不要把说过的话再打一遍", nil
 		},
 	}}
+}
+
+// Of 返回人设的声线。
+func Of(p persona.Persona) models.Timbre {
+	hints := map[string]string{}
+	for _, h := range slices.Backward(p.VoiceHints) {
+		hints[h.Kind] = h.Voice
+	}
+	return models.Timbre{Voices: p.VoiceIDs, Hints: hints, Manner: strings.TrimSpace(p.Voice)}
+}
+
+// maxSample 限制试听的长度，语音按字数收费。
+const maxSample = 60
+
+// Sample 返回试听时说的话。
+func Sample(p persona.Persona) string {
+	text := []rune(strings.TrimSpace(p.Greeting))
+	if len(text) == 0 {
+		return "你好呀，今天想聊点什么？"
+	}
+	return string(text[:min(len(text), maxSample)])
 }
 
 func failure(message string) error { return &assistant.ToolError{Status: "error", Message: message} }

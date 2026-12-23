@@ -56,6 +56,8 @@ export interface Vendor {
 	kind: string;
 	base_url: string;
 	key_url?: string;
+	/** 添加之前应当知道的限制 */
+	note?: string;
 }
 export interface Provider {
 	id: string;
@@ -188,6 +190,12 @@ export interface Persona {
 	avatar?: string;
 	identity: string;
 	style: string;
+	/** 声音和语气的描述 */
+	voice?: string;
+	/** 没有选过音色时建议的音色，靠前的优先 */
+	voice_hints?: { kind: string; voice: string; name?: string }[];
+	/** 选好的音色，键为模型编号，只在这台服务上有意义 */
+	voice_ids?: Record<string, string>;
 	states?: string[];
 	state_chance?: number;
 	sticker_chance?: number;
@@ -196,6 +204,13 @@ export interface Persona {
 	private?: string;
 	greeting: string;
 	suggestions?: string[];
+}
+/** 语音模型可以使用的音色 */
+export interface Voice {
+	id: string;
+	name?: string;
+	note?: string;
+	group?: string;
 }
 export interface PersonaLibrary {
 	personas: Persona[];

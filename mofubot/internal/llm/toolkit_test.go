@@ -64,12 +64,12 @@ func TestToolkit(t *testing.T) {
 			t.Errorf("%s 的用途看不出来", m.ID)
 		}
 	}
-	sound, _, err := p.Speak(t.Context(), list[1].ID, "你好", map[string]any{"voice": "tide"})
+	sound, _, err := p.Speak(t.Context(), list[1].ID, "你好", "语速快一点", map[string]any{"voice": "tide"})
 	if err != nil || sound.MIME != "audio/wav" || binary.LittleEndian.Uint32(sound.Data[40:]) != 480 || binary.LittleEndian.Uint32(sound.Data[24:]) != toolRate {
 		t.Fatalf("语音不符：%+v %v", sound, err)
 	}
 	cut = true
-	if _, _, err := p.Speak(t.Context(), list[1].ID, "你好", map[string]any{"voice": "tide"}); err == nil {
+	if _, _, err := p.Speak(t.Context(), list[1].ID, "你好", "语速快一点", map[string]any{"voice": "tide"}); err == nil {
 		t.Error("中途断开的语音不能当作成功")
 	}
 	if text, _, err := p.Listen(t.Context(), list[2].ID, Silence(time.Second)); err != nil || text != "明天去钓鱼" {
