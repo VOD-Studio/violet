@@ -44,6 +44,7 @@
 		margin-inline: -4px;
 		padding: 0 4px;
 		overflow-y: auto;
+		overscroll-behavior: contain;
 		scroll-padding-block: 4px;
 	}
 

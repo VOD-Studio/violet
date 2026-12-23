@@ -32,12 +32,12 @@ const matches = trigger ? filterMentionCandidates(candidates, trigger.query) : [
 
 ## 筛选与排序
 
-`filterMentionCandidates(candidates, query, limit = 6)`：
+`filterMentionCandidates(candidates, query, limit?)`：
 
 - 显示名与用户名按字面忽略大小写包含匹配；显示名另按拼音首字母前缀匹配（`pinyinInitials`，只覆盖 GB2312 一级字，不做全拼与多音字）。
 - 「全体成员」条目按列表名称「全体成员」与人数匹配（输入 `全体` 或 `23` 都能找到「全体成员 · 23 人」）。
 - 排序：`memberCount` 条目恒置顶，其余保持传入顺序——「最近发言者排前」由宿主在传入顺序里表达，筛选只保留顺序。
-- 默认最多 6 条，先筛后截，置顶条目不会因为截断被挤掉。
+- 默认返回全部匹配项，由列表区域（最大高度 240px）滚动浏览；传入 `limit` 时先筛后截，置顶条目不会因为截断被挤掉。
 
 `parseMentionTrigger(text, caret?)` 解析触发态：`@` 必须在行首或空白之后，查询词不含空白与第二个 `@`，最长 20 个字；邮箱里的 `@` 不触发。返回 `{ start, end, query }`，`start` 到 `end` 就是插入时要替换的片段。
 

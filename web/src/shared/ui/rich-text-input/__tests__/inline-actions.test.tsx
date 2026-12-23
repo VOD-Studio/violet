@@ -10,6 +10,7 @@ interface HostProps {
 	customToolbar?: boolean;
 	disabled?: boolean;
 	layout?: RichTextInputProps["layout"];
+	mentionCandidates?: RichTextInputProps["mentionCandidates"];
 	onChange?: (value: string) => void;
 	onSubmit?: () => void;
 }
@@ -20,6 +21,7 @@ function Host({
 	customToolbar = true,
 	disabled = false,
 	layout = "inline",
+	mentionCandidates = [{ id: "bob", username: "bob", displayName: "Bob" }],
 	onChange,
 	onSubmit,
 }: HostProps) {
@@ -32,7 +34,7 @@ function Host({
 			initialImages={[{ id: "photo", url: "/photo.png", width: 1, height: 1, size: 1 }]}
 			inlineImages
 			layout={layout}
-			mentionCandidates={[{ id: "bob", username: "bob", displayName: "Bob" }]}
+			mentionCandidates={mentionCandidates}
 			onChange={(next) => {
 				setValue(next);
 				onChange?.(next);
@@ -203,5 +205,21 @@ describe("inline toolbar consumer contract", () => {
 		expect(editor.querySelector("br")).toBeNull();
 		expect(editor.querySelector("[data-mention]")?.textContent).toBe("@Bob");
 		expect(onChange).toHaveBeenLastCalledWith("@(bob:bob)\u00a0");
+	});
+
+	it("行内提及浮层渲染全部候选供滚动浏览而不截断为 6 条", () => {
+		const candidates = [
+			{ id: "all", username: "all", displayName: "所有人", memberCount: 14 },
+			...Array.from({ length: 13 }, (_, index) => ({
+				id: `u${index}`,
+				username: `user${index}`,
+				displayName: `成员${index}`,
+			})),
+		];
+		render(<Host initialValue="" mentionCandidates={candidates} />);
+		fireEvent.click(screen.getByRole("button", { name: "提及" }));
+		const listbox = screen.getByRole("listbox", { name: "提及候选，共 14 人" });
+		expect(listbox).toBeTruthy();
+		expect(screen.getAllByRole("option")).toHaveLength(14);
 	});
 });

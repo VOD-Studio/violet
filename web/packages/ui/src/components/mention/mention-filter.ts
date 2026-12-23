@@ -4,7 +4,7 @@ import { MENTION_ALL_LABEL, type MentionCandidate } from "./mention";
 /** `@` 之后的查询窗口：设计稿规定最多 20 个字。 */
 export const MENTION_QUERY_LIMIT = 20;
 
-/** 候选列表最多展示的条数：设计稿规定 6 条，再多靠继续输入收窄。 */
+/** 候选列表可选的截断条数；未传 limit 时默认返回全部匹配，由列表滚动展示。 */
 export const MENTION_CANDIDATE_LIMIT = 6;
 
 /** 光标前正在成形的提及：`@` 的起点、查询词与光标位置。 */
@@ -49,27 +49,27 @@ function matches(candidate: MentionCandidate, needle: string) {
 }
 
 /**
- * 按查询词筛选候选：「全体成员」恒置顶，其余保持传入顺序，再截到上限。
+ * 按查询词筛选候选：「全体成员」恒置顶，其余保持传入顺序；传入 `limit` 时按上限截断。
  *
  * 显示名与用户名按字面忽略大小写包含匹配，显示名另按拼音首字母前缀匹配。
  * 「最近发言者排前」由调用方在传入顺序里表达——筛选不读消息，只保留顺序。
  *
  * @param candidates - 调用方排好序的候选（全体条目可在任意位置）
  * @param query - `@` 后已经输入的内容，空串表示列出全部
- * @param limit - 展示条数上限，默认 {@link MENTION_CANDIDATE_LIMIT}
+ * @param limit - 可选的返回条数上限；省略时返回全部匹配以便列表滚动浏览
  */
 export function filterMentionCandidates(
 	candidates: readonly MentionCandidate[],
 	query: string,
-	limit = MENTION_CANDIDATE_LIMIT,
+	limit?: number,
 ): MentionCandidate[] {
 	const needle = query.trim().toLowerCase();
 	const matched =
 		needle === "" ? [...candidates] : candidates.filter((item) => matches(item, needle));
 	const broadcast = matched.filter((item) => item.memberCount !== undefined);
-	if (broadcast.length === 0) return matched.slice(0, limit);
-	return [...broadcast, ...matched.filter((item) => item.memberCount === undefined)].slice(
-		0,
-		limit,
-	);
+	const ordered =
+		broadcast.length === 0
+			? matched
+			: [...broadcast, ...matched.filter((item) => item.memberCount === undefined)];
+	return limit === undefined ? ordered : ordered.slice(0, limit);
 }

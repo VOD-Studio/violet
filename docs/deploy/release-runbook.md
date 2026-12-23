@@ -154,6 +154,8 @@ gh workflow run deploy.yml --ref release/2.0 -f version=<当前版本> -f compon
 
 数据保存在 `violet_mofubot_data` 卷，与上述文件一起备份。nginx 把 `/mofubot/` 转发给它，站点接口 `/mofubot/v1/site` 不对公网开放；容器不接入数据库所在的网络。
 
+MofuBot 的模型对话、语音识别/合成与在线表情下载经 `HTTPS_PROXY=http://host.containers.internal:20172` 外呼。首次创建 `violet_mofubot` 网络后，须在宿主机为其网桥网关启用 `socat-v2ray@<网关IP>.service`，否则外呼会报 `dial tcp 10.89.x.1:20172: connect: connection refused`；配置命令见 [服务器级代理组件](manual-deploy.md#服务器级代理组件api-与-mofubot-外呼)。
+
 站点回滚不改变 MofuBot 的版本；回滚到不支持它的旧版本时停用。
 
 ## 回滚与手动部署

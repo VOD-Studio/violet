@@ -101,18 +101,16 @@ volumes:
 
 事务从候选 Web 镜像提前提取 `dist/client/`，逐文件原子更新共享目录并保留旧 hash 文件，不再支持绕过事务单独同步静态目录。磁盘清理须按保留的发布集合处理，不能直接 prune 归档需要的镜像。
 
-### 服务器级代理组件（OAuth 外呼）
+### 服务器级代理组件（API 与 MofuBot 外呼）
 
-腾讯云国内机直连 `googleapis.com` 被 GFW 掐断，Google 登录会一直超时。
-`deploy/compose/docker-compose.prod.yml` 给 api 服务注入 `HTTPS_PROXY` 指向宿主机 v2rayA 的
-**分流端口 20172**（海外域名走远端节点、B 站等国内域名直连）。
+腾讯云国内机直连 `googleapis.com` 或境外 LLM 接口会被阻断。`deploy/compose/docker-compose.prod.yml` 给 `api` 与 `mofubot` 注入 `HTTPS_PROXY=http://host.containers.internal:20172`，指向宿主机 v2rayA 的**分流端口 20172**（海外域名走远端节点，国内域名直连）。
 
-依赖两个服务器级手工组件（不在 compose 内，重装机器需重建）：
+依赖两个服务器级手工组件（不在 compose 内，重装机器或新增 Podman 网络后需补齐）：
 
 ```bash
 # 1) v2rayA 容器 + v2ray 监听 127.0.0.1:20170-20172（既有部署，略）
-# 2) socat 中继:v2ray 只听宿主机 loopback,bridge 容器够不到,
-#    经两个 podman 网络网关 IP 中继(host.containers.internal 解析到 10.89.0.1)
+# 2) socat 中继：v2ray 占用 127.0.0.1:20172，socat 不能绑定 0.0.0.0:20172，
+#    须按 Podman 网桥网关 IP 逐个中继到 127.0.0.1:20172
 cat >/etc/systemd/system/socat-v2ray@.service <<'EOF'
 [Unit]
 Description=socat relay %i:20172 -> 127.0.0.1:20172 (podman 容器访问宿主机 v2ray 分流代理)
@@ -128,11 +126,23 @@ WantedBy=multi-user.target
 EOF
 systemctl daemon-reload
 dnf install -y socat   # 未安装时
-systemctl enable --now socat-v2ray@10.89.0.1.service socat-v2ray@10.89.1.1.service
+
+# 自动发现 violet-api 与 violet-mofubot 所连网桥的全部网关（如 10.89.0.1、10.89.1.1、10.89.8.1）并启用中继
+podman inspect violet-api violet-mofubot \
+  --format '{{range .NetworkSettings.Networks}}{{if .Gateway}}{{.Gateway}}{{println}}{{end}}{{end}}' \
+  | sort -u | xargs -r -I{} systemctl enable --now "socat-v2ray@{}.service"
 ```
 
-验证：`curl -x http://10.89.0.1:20172 https://www.googleapis.com/` 秒回 404 即通。
-GitHub、GHCR 与 Actions 日志域名由服务器部署专用 balancer 处理；不能再假定分流端口访问 GitHub 时走直连。维护入口与验证命令见 [Runner 部署出网](runner-setup.md#部署出网)。
+每个新增或重建的 Podman 网络都会分配新的 `10.89.x.0/24` 网段（例如 `violet_mofubot`），容器内 `host.containers.internal` 会解析到该网段网关 `10.89.x.1`。若外呼报错 `proxyconnect tcp: dial tcp 10.89.x.1:20172: connect: connection refused`，说明该网关缺少对应的 `socat-v2ray@10.89.x.1.service`；重跑上面的发现命令或单独执行 `systemctl enable --now socat-v2ray@10.89.x.1.service` 即可恢复。
+
+验证（将网关 IP 替换为 `ss -tlnp | grep 20172` 中列出的网桥网关）：
+
+```bash
+ss -tlnp | grep 20172
+curl -sS -o /dev/null -w '%{http_code}\n' -x http://10.89.0.1:20172 https://www.googleapis.com/
+```
+
+返回 `404` 即通。GitHub、GHCR 与 Actions 日志域名由服务器部署专用 balancer 处理；不能再假定分流端口访问 GitHub 时走直连。维护入口与验证命令见 [Runner 部署出网](runner-setup.md#部署出网)。
 
 
 ## 代码运行器（可运行代码块沙箱执行）

@@ -147,7 +147,9 @@ services:
       MOFUBOT_TRUST_PROXY: "1"
       # 大肥鱼原版表情，作者允许署名后非商业使用
       MOFUBOT_STICKER_KIT: https://kiriyuki.com/meme/kit/nekowhale.json
-      # 模型服务可能在境外，与 API 使用同一个分流代理
+      # 模型服务可能在境外，与 API 使用同一个分流代理。
+      # violet_mofubot 是独立网桥，host.containers.internal 会解析到其网关 IP，
+      # 宿主机须为该网关启用 socat-v2ray@<网关IP>.service（见 docs/deploy/manual-deploy.md）
       HTTPS_PROXY: http://host.containers.internal:20172
       HTTP_PROXY: http://host.containers.internal:20172
       NO_PROXY: localhost,127.0.0.1,::1,10.89.0.0/16
