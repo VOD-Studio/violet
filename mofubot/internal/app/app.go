@@ -19,6 +19,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/knowledge"
 	"github.com/VOD-Studio/mofubot/internal/models"
 	"github.com/VOD-Studio/mofubot/internal/persona"
+	"github.com/VOD-Studio/mofubot/internal/plugin"
 	"github.com/VOD-Studio/mofubot/internal/secret"
 	"github.com/VOD-Studio/mofubot/internal/settings"
 	"github.com/VOD-Studio/mofubot/internal/site"
@@ -32,6 +33,7 @@ type App struct {
 	Sites     *site.Service
 	Broker    *broker.Broker
 	Assistant *assistant.Assistant
+	Plugins   *plugin.Manager
 
 	db *store.DB
 }
@@ -59,13 +61,22 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		_, _ = rand.Read(b)
 		return hex.EncodeToString(b)
 	})
+	plugins, err := plugin.NewManager(db, box, cfg.DataDir, modelService, index)
+	if err == nil {
+		plugins.Version = cfg.Version
+		err = plugins.Open(ctx)
+	}
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("读取插件: %w", err), db.Close())
+	}
 	bot := &assistant.Assistant{
 		DB: db, Sites: sites, Broker: calls, Models: modelService, Knowledge: index,
 		Personas: persona.NewService(db), Settings: settings.NewService(db),
+		Extensions: []assistant.Extension{plugins},
 	}
 	return &App{
-		Sites: sites, Broker: calls, Assistant: bot, db: db,
-		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
+		Sites: sites, Broker: calls, Assistant: bot, Plugins: plugins, db: db,
+		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Plugins: plugins, Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
 	}, nil
 }
 
@@ -89,5 +100,6 @@ func (a *App) Run(ctx context.Context) {
 // Close 等待进行中的对话结束并关闭数据库。
 func (a *App) Close(ctx context.Context) error {
 	a.Assistant.Wait(ctx)
+	a.Plugins.Close()
 	return a.db.Close()
 }

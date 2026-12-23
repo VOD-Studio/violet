@@ -58,6 +58,7 @@ func run(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
+		cfg.Version = version
 		switch cmd {
 		case "health":
 			return health(ctx, cfg.Addr)

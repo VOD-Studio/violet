@@ -49,6 +49,17 @@ type Extension interface {
 	After(ctx context.Context, t Scope, reply string)
 }
 
+// Commander 由提供命令的扩展实现。
+type Commander interface {
+	Commands(ctx context.Context, t Scope) []Command
+}
+
+// Interceptor 由需要在回答前介入的扩展实现。
+type Interceptor interface {
+	// Before 返回交给模型的文本；reply 不为空时直接作为回答，不再调用模型。
+	Before(ctx context.Context, t Scope) (text, reply string)
+}
+
 // Scope 是扩展可以看到的对话信息。
 type Scope struct {
 	SiteID         string
@@ -73,9 +84,10 @@ type Assistant struct {
 	Settings   *settings.Service
 	Extensions []Extension
 
-	mu    sync.Mutex
-	turns map[string]*Turn
-	wg    sync.WaitGroup
+	mu      sync.Mutex
+	turns   map[string]*Turn
+	pending map[string]*pending
+	wg      sync.WaitGroup
 }
 
 // Request 是用户发来的一条消息。
@@ -199,7 +211,7 @@ type run struct {
 }
 
 func (r *run) execute(ctx context.Context, past []StoredMessage) {
-	reply, err := r.reply(ctx, past)
+	reply, err := r.answer(ctx, past)
 	// 用户停止或超时后，已经生成的内容和已执行的操作仍要保存。
 	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
@@ -246,6 +258,31 @@ func publicError(err error) string {
 		return "等待太久，这次没有完成。"
 	}
 	return "模型暂时没有响应，请稍后再试。"
+}
+
+// answer 依次尝试命令、扩展的直接回答，最后才调用模型。
+func (r *run) answer(ctx context.Context, past []StoredMessage) (string, error) {
+	if rest, ok := strings.CutPrefix(r.req.Text, "/"); ok {
+		name, args, _ := strings.Cut(rest, " ")
+		commands := r.Commands(ctx, r.scope)
+		if i := slices.IndexFunc(commands, func(c Command) bool { return c.Name == name }); i >= 0 {
+			reply, err := commands[i].Run(ctx, strings.TrimSpace(args))
+			if e, ok := errors.AsType[*ToolError](err); ok {
+				return e.Message, nil
+			}
+			return reply, err
+		}
+	}
+	for _, e := range r.Extensions {
+		if i, ok := e.(Interceptor); ok {
+			text, reply := i.Before(ctx, r.scope)
+			if reply != "" {
+				return reply, nil
+			}
+			r.req.Text, r.scope.Text = text, text
+		}
+	}
+	return r.reply(ctx, past)
 }
 
 func (r *run) reply(ctx context.Context, past []StoredMessage) (string, error) {

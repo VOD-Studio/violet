@@ -15,6 +15,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/assistant"
 	"github.com/VOD-Studio/mofubot/internal/models"
 	"github.com/VOD-Studio/mofubot/internal/persona"
+	"github.com/VOD-Studio/mofubot/internal/plugin"
 	"github.com/VOD-Studio/mofubot/internal/settings"
 	"github.com/VOD-Studio/mofubot/internal/site"
 	"github.com/VOD-Studio/mofubot/internal/store"
@@ -215,6 +216,18 @@ func (s *Server) widgetRoutes() {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
+	handle("GET /commands", func(w http.ResponseWriter, r *http.Request, v *visitor) {
+		writeJSON(w, http.StatusOK, map[string]any{"commands": s.Assistant.Commands(r.Context(), assistant.Scope{SiteID: v.site.ID, Owner: v.owner, Identity: v.identity})})
+	})
+	handle("POST /confirmations/{id}", func(w http.ResponseWriter, r *http.Request, v *visitor) {
+		var in struct {
+			Approve bool `json:"approve"`
+		}
+		if !decode(w, r, 4<<10, &in) {
+			return
+		}
+		respond(w, r, nil, s.Assistant.Decide(v.site.ID, v.owner, r.PathValue("id"), in.Approve))
+	})
 	handle("POST /messages", func(w http.ResponseWriter, r *http.Request, v *visitor) {
 		var in struct {
 			ConversationID string `json:"conversation_id"`
@@ -335,7 +348,7 @@ func widgetError(err error) (status int, code string, ok bool) {
 		return http.StatusConflict, "busy", true
 	case errors.Is(err, models.ErrNotConfigured):
 		return http.StatusServiceUnavailable, "not_configured", true
-	case errors.Is(err, assistant.ErrInvalid), errors.Is(err, models.ErrInvalid), errors.Is(err, persona.ErrInvalid), errors.Is(err, settings.ErrInvalid):
+	case errors.Is(err, assistant.ErrInvalid), errors.Is(err, models.ErrInvalid), errors.Is(err, persona.ErrInvalid), errors.Is(err, settings.ErrInvalid), errors.Is(err, plugin.ErrInvalid):
 		return http.StatusBadRequest, "invalid_request", true
 	case errors.Is(err, store.ErrNotFound):
 		return http.StatusNotFound, "not_found", true

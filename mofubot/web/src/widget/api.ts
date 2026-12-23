@@ -49,6 +49,11 @@ export interface Confirmation {
 	expires_at: string;
 }
 
+export interface Command {
+	name: string;
+	description: string;
+}
+
 export interface TurnEvent {
 	type: "start" | "thinking" | "delta" | "tool" | "confirm" | "page_call" | "done" | "error";
 	text?: string;
@@ -58,6 +63,8 @@ export interface TurnEvent {
 	call?: { id: string; function: string; arguments: unknown };
 	call_id?: string;
 	confirmation?: Confirmation;
+	/** 为真时由 MofuBot 自己执行，确认结果不交给网站 */
+	local?: boolean;
 	data?: Extra;
 }
 

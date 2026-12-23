@@ -15,13 +15,15 @@
 | 目录 | 职责 |
 | --- | --- |
 | `protocol/` | 协议类型与正文，只依赖标准库。改协议时同步 Go、TypeScript 两个 SDK |
-| `sdk/` | 供网站使用的 SDK |
+| `sdk/` | 供网站使用的 SDK；`sdk/plugin/` 供插件使用，改插件协议时同步其 README |
+| `internal/plugin/` | 安装与运行插件，通过 `Extension` 接入对话 |
 | `conformance/` | 检查网站是否符合协议，`mofubot check` 使用它 |
 | `internal/` | 服务端实现，由 `internal/app` 装配 |
 | `internal/llm/` | 模型接口与各家协议。其他包只使用统一类型，不判断厂商 |
 | `internal/assistant/` | 一轮对话的流程。新能力通过 `Extension` 接入 |
 | `web/` | 聊天窗口与后台页面，构建产物内嵌进二进制 |
 | `examples/plant-shop/` | 示例网站，每次协议变化都要用它验证 |
+| `examples/plugin-toolbox/` | 示例插件 |
 
 ## 约定
 

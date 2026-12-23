@@ -18,7 +18,9 @@ type Event struct {
 	Call           *protocol.Call         `json:"call,omitempty"`
 	CallID         string                 `json:"call_id,omitempty"`
 	Confirmation   *protocol.Confirmation `json:"confirmation,omitempty"`
-	Data           *Extra                 `json:"data,omitempty"`
+	// Local 表示确认结果应交给 MofuBot，而不是网站。
+	Local bool   `json:"local,omitempty"`
+	Data  *Extra `json:"data,omitempty"`
 }
 
 // 事件种类。

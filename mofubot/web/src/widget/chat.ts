@@ -2,6 +2,7 @@ import {
 	type Action,
 	type Api,
 	ApiError,
+	type Command,
 	type Confirmation,
 	type Conversation,
 	type Extra,
@@ -11,6 +12,7 @@ import {
 
 export interface PendingConfirmation extends Confirmation {
 	callId: string;
+	local: boolean;
 	state: "waiting" | "sending" | "approved" | "rejected" | "expired";
 	error?: string;
 }
@@ -146,6 +148,11 @@ export class Chat {
 		this.#set({ history: conversations });
 	}
 
+	async loadCommands() {
+		const { commands } = await this.#api.json<{ commands: Command[] }>("GET", "/commands");
+		return commands;
+	}
+
 	closeHistory() {
 		this.#set({ history: null });
 	}
@@ -240,7 +247,10 @@ export class Chat {
 				const confirmation = event.confirmation;
 				if (!confirmation) break;
 				this.#update((m) => ({
-					confirmations: [...m.confirmations, { ...confirmation, callId: event.call_id ?? "", state: "waiting" }],
+					confirmations: [
+						...m.confirmations,
+						{ ...confirmation, callId: event.call_id ?? "", local: event.local ?? false, state: "waiting" },
+					],
 				}));
 				break;
 			}
@@ -286,9 +296,14 @@ export class Chat {
 			this.#update((m) => ({ confirmations: m.confirmations.map((c) => (c.id === id ? { ...c, ...value } : c)) }));
 		patch({ state: "sending", error: undefined });
 		try {
-			if (!this.#hooks.confirm) throw new Error("网站没有接入确认操作");
-			// 直接交给网站处理，MofuBot 服务端不参与，因此不能代替用户同意。
-			await this.#hooks.confirm(id, approve);
+			const target = this.state.messages.at(-1)?.confirmations.find((c) => c.id === id);
+			if (target?.local) {
+				await this.#api.json("POST", `/confirmations/${id}`, { approve });
+			} else {
+				if (!this.#hooks.confirm) throw new Error("网站没有接入确认操作");
+				// 直接交给网站处理，MofuBot 服务端不参与，因此不能代替用户同意。
+				await this.#hooks.confirm(id, approve);
+			}
 			patch({ state: approve ? "approved" : "rejected" });
 		} catch (error) {
 			patch({ state: "waiting", error: messageOf(error) });

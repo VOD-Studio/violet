@@ -1,0 +1,130 @@
+package assistant
+
+import (
+	"cmp"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
+	"time"
+
+	"github.com/VOD-Studio/mofubot/internal/llm"
+	"github.com/VOD-Studio/mofubot/internal/store"
+	"github.com/VOD-Studio/mofubot/protocol"
+)
+
+const confirmTimeout = 5 * time.Minute
+
+// pending 是等待用户同意的操作，只有发起对话的人可以决定。
+type pending struct {
+	siteID, owner string
+	decision      chan bool
+}
+
+// confirm 请求用户同意执行工具。网站功能不走这里，它们由页面直接向网站确认。
+func (r *run) confirm(ctx context.Context, t *Tool, c llm.ToolCall) error {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	id := hex.EncodeToString(b)
+	p := &pending{siteID: r.req.Site.ID, owner: r.req.Owner, decision: make(chan bool, 1)}
+	r.Assistant.mu.Lock()
+	if r.pending == nil {
+		r.pending = map[string]*pending{}
+	}
+	r.pending[id] = p
+	r.Assistant.mu.Unlock()
+	defer func() {
+		r.Assistant.mu.Lock()
+		delete(r.pending, id)
+		r.Assistant.mu.Unlock()
+	}()
+	r.turn.emit(Event{Type: EventConfirm, CallID: c.ID, Local: true, Confirmation: &protocol.Confirmation{
+		ID: id, Title: t.Title, Details: argumentDetails(c.Arguments, t.Parameters), ExpiresAt: time.Now().Add(confirmTimeout),
+	}})
+	timer := time.NewTimer(confirmTimeout)
+	defer timer.Stop()
+	select {
+	case ok := <-p.decision:
+		if ok {
+			return nil
+		}
+		return &ToolError{Status: "rejected", Message: "用户没有同意，操作没有执行"}
+	case <-timer.C:
+		return &ToolError{Status: "rejected", Message: "用户没有在时限内确认，操作没有执行"}
+	case <-ctx.Done():
+		return &ToolError{Status: "rejected", Message: "对话已停止，操作没有执行"}
+	}
+}
+
+// Decide 提交用户对操作的决定。
+func (a *Assistant) Decide(siteID, owner, id string, approve bool) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	p := a.pending[id]
+	if p == nil || p.siteID != siteID || p.owner != owner {
+		return store.ErrNotFound
+	}
+	delete(a.pending, id)
+	p.decision <- approve
+	return nil
+}
+
+// argumentDetails 如实列出模型填写的参数，让用户看到将要执行的内容。
+func argumentDetails(raw, parameters json.RawMessage) []protocol.ConfirmationDetail {
+	var described struct {
+		Properties map[string]struct {
+			Title string `json:"title"`
+		} `json:"properties"`
+	}
+	_ = json.Unmarshal(parameters, &described)
+	var args map[string]any
+	_ = json.Unmarshal(raw, &args)
+	out := make([]protocol.ConfirmationDetail, 0, len(args))
+	for _, k := range slices.Sorted(maps.Keys(args)) {
+		value, ok := args[k].(string)
+		if !ok {
+			text, _ := json.Marshal(args[k])
+			value = string(text)
+		}
+		out = append(out, protocol.ConfirmationDetail{Label: cmp.Or(described.Properties[k].Title, k), Value: clip(value, 500)})
+	}
+	return out
+}
+
+// Command 是用户以 / 开头直接输入的命令，不经过模型。
+type Command struct {
+	Name        string                                                 `json:"name"`
+	Description string                                                 `json:"description"`
+	Run         func(ctx context.Context, args string) (string, error) `json:"-"`
+}
+
+const helpCommand = "help"
+
+// Commands 返回当前用户可以使用的命令。
+func (a *Assistant) Commands(ctx context.Context, s Scope) []Command {
+	out := []Command{}
+	for _, e := range a.Extensions {
+		c, ok := e.(Commander)
+		if !ok {
+			continue
+		}
+		for _, command := range c.Commands(ctx, s) {
+			if command.Name != helpCommand && !slices.ContainsFunc(out, func(v Command) bool { return v.Name == command.Name }) {
+				out = append(out, command)
+			}
+		}
+	}
+	if len(out) > 0 {
+		out = append(out, Command{Name: helpCommand, Description: "查看可用的命令", Run: func(context.Context, string) (string, error) {
+			text := "可以使用这些命令："
+			for _, c := range out {
+				text += fmt.Sprintf("\n- `/%s` %s", c.Name, c.Description)
+			}
+			return text, nil
+		}})
+	}
+	return out
+}

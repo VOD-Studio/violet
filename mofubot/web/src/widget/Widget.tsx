@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Avatar } from "../shared/Avatar.tsx";
 import { Markdown } from "../shared/Markdown.tsx";
-import type { Config } from "./api.ts";
+import type { Command, Config } from "./api.ts";
 import type { Chat, Message, PendingConfirmation } from "./chat.ts";
 
 const ICONS = {
@@ -119,6 +119,15 @@ export function Widget({ config, chat, open, launcher, setOpen, navigate }: Widg
 	const { persona, widget } = config;
 	const [draft, setDraft] = useState("");
 	const [notice, setNotice] = useState("");
+	const [commands, setCommands] = useState<Command[]>([]);
+	const typingCommand = /^\/\S*$/.test(draft);
+	const matches = typingCommand ? commands.filter((c) => `/${c.name}`.startsWith(draft)) : [];
+
+	// 登录状态和插件都可能变化，因此每次开始输入命令时重新读取。
+	useEffect(() => {
+		if (!typingCommand) return;
+		chat.loadCommands().then(setCommands, () => setCommands([]));
+	}, [typingCommand, chat]);
 	const scroll = useRef<HTMLDivElement>(null);
 	const input = useRef<HTMLTextAreaElement>(null);
 	const button = useRef<HTMLButtonElement>(null);
@@ -267,6 +276,23 @@ export function Widget({ config, chat, open, launcher, setOpen, navigate }: Widg
 				<p class="note error-text" role="alert" style={{ margin: "0 16px 8px" }}>
 					{notice}
 				</p>
+			)}
+			{!state.history && matches.length > 0 && (
+				<ul class="commands" aria-label="可用的命令">
+					{matches.map((c) => (
+						<li key={c.name}>
+							<button
+								type="button"
+								onClick={() => {
+									setDraft(`/${c.name} `);
+									input.current?.focus();
+								}}
+							>
+								<b>/{c.name}</b> {c.description}
+							</button>
+						</li>
+					))}
+				</ul>
 			)}
 			{!state.history && (
 				<form

@@ -95,11 +95,13 @@ type harness struct {
 	client  *mofubot.Client
 	model   *fakeModel
 	modelID string
+	dataDir string
 }
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	a, err := New(t.Context(), &config.Config{DataDir: t.TempDir(), AdminToken: adminToken, SecretKey: make([]byte, 32)})
+	dataDir := t.TempDir()
+	a, err := New(t.Context(), &config.Config{DataDir: dataDir, AdminToken: adminToken, SecretKey: make([]byte, 32)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +112,7 @@ func newHarness(t *testing.T) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &harness{t: t, app: a, url: server.URL, siteID: created.ID, shop: shop.New("https://plants.example"), model: &fakeModel{}}
+	h := &harness{t: t, app: a, url: server.URL, siteID: created.ID, shop: shop.New("https://plants.example"), model: &fakeModel{}, dataDir: dataDir}
 	_, private, _ := ed25519.GenerateKey(nil)
 	if h.client, err = h.shop.Connect(server.URL, key, private); err != nil {
 		t.Fatal(err)

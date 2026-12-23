@@ -25,6 +25,8 @@ type Config struct {
 	Sites map[string]string
 	// TrustProxy 表示服务只能通过可信的反向代理访问。
 	TrustProxy bool
+	// Version 由主程序填写，插件可以据此判断兼容性。
+	Version string
 }
 
 // Load 从环境变量读取配置。getenv 便于测试替换。

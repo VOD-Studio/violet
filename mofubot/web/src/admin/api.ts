@@ -9,10 +9,12 @@ export const token = {
 export class Unauthorized extends Error {}
 
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+	const file = body instanceof Blob;
+	const type = file ? "application/octet-stream" : "application/json";
 	const response = await fetch(`../v1/admin/${path}`, {
 		method,
-		headers: { authorization: `Bearer ${token.get()}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
-		body: body === undefined ? undefined : JSON.stringify(body),
+		headers: { authorization: `Bearer ${token.get()}`, ...(body === undefined ? {} : { "content-type": type }) },
+		body: file ? body : body === undefined ? undefined : JSON.stringify(body),
 	});
 	if (response.status === 204) return undefined as T;
 	const data = await response.json().catch(() => null);
@@ -112,6 +114,42 @@ export interface CallEntry {
 	status: string;
 	message: string;
 	created_at: string;
+}
+export interface PluginField {
+	key: string;
+	label: string;
+	type: "text" | "secret" | "number" | "boolean" | "select";
+	help?: string;
+	required?: boolean;
+	default?: string | number | boolean;
+	options?: string[];
+}
+export interface PluginSettings {
+	enabled: boolean;
+	access: string;
+	sites: string[];
+	config: Record<string, string | number | boolean>;
+}
+export interface Plugin {
+	manifest: {
+		id: string;
+		name: string;
+		version: string;
+		description?: string;
+		author?: string;
+		homepage?: string;
+		config?: PluginField[];
+	};
+	settings: PluginSettings;
+	state: "stopped" | "starting" | "running" | "failed";
+	error?: string;
+	secrets: string[];
+	capabilities: {
+		tools?: { name: string; title: string; description: string; read_only?: boolean; admin?: boolean }[];
+		commands?: { name: string; description: string; admin?: boolean }[];
+		hooks?: string[];
+		models?: { id: string; label: string }[];
+	};
 }
 export interface UsageRow {
 	day: string;

@@ -41,7 +41,9 @@ type Tool struct {
 	Quiet bool
 	// Write 表示会修改数据，需要写入对话记录。
 	Write bool
-	Run   func(ctx context.Context, args json.RawMessage) (string, error)
+	// Confirm 表示执行前要用户在窗口中同意，用于不经过网站确认流程的操作。
+	Confirm bool
+	Run     func(ctx context.Context, args json.RawMessage) (string, error)
 }
 
 // ToolError 是可以直接告诉模型的失败原因。
@@ -82,7 +84,14 @@ func (r *run) runTool(ctx context.Context, t *Tool, c llm.ToolCall) (string, boo
 		}
 	}
 	emit()
-	content, err := t.Run(context.WithValue(ctx, toolIDKey{}, c.ID), c.Arguments)
+	var content string
+	var err error
+	if t.Confirm {
+		err = r.confirm(ctx, t, c)
+	}
+	if err == nil {
+		content, err = t.Run(context.WithValue(ctx, toolIDKey{}, c.ID), c.Arguments)
+	}
 	event.Status = "ok"
 	if err != nil {
 		event.Status = "error"
@@ -194,7 +203,12 @@ func (r *run) toolbox(ctx context.Context, functions []protocol.Function) (tools
 		}
 	}
 	for _, e := range r.Extensions {
-		tools = append(tools, e.Tools(ctx, r.scope)...)
+		for _, t := range e.Tools(ctx, r.scope) {
+			// 部分服务拒绝重名的工具，已有的优先。
+			if !slices.ContainsFunc(tools, func(v Tool) bool { return v.Name == t.Name }) {
+				tools = append(tools, t)
+			}
+		}
 	}
 	return tools, searchable
 }

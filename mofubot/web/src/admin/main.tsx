@@ -4,6 +4,7 @@ import { Avatar } from "../shared/Avatar.tsx";
 import { api, token } from "./api.ts";
 import { ModelsPage } from "./models.tsx";
 import { PersonasPage } from "./personas.tsx";
+import { PluginsPage } from "./plugins.tsx";
 import { SitesPage } from "./sites.tsx";
 import "./style.css";
 import { Button, Field, onExpired, Text, Toaster } from "./ui.tsx";
@@ -13,6 +14,7 @@ const PAGES: [string, string, ComponentType][] = [
 	["sites", "网站", SitesPage],
 	["models", "模型", ModelsPage],
 	["personas", "人设", PersonasPage],
+	["plugins", "插件", PluginsPage],
 	["usage", "用量", UsagePage],
 ];
 
