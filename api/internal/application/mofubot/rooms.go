@@ -14,6 +14,7 @@ import (
 
 	appchat "violet-api/internal/application/chat"
 	appmedia "violet-api/internal/application/media"
+	apppost "violet-api/internal/application/post"
 	apptweet "violet-api/internal/application/tweet"
 	domainchat "violet-api/internal/domain/chat"
 	"violet-api/internal/domain/shared"
@@ -42,6 +43,9 @@ type RoomPorts struct {
 	Media    RoomMedia
 	Images   ImageReader
 	Pictures PictureCompressor
+	Posts    RoomPosts
+	// IsAdmin 判断用户能否进入后台。
+	IsAdmin func(*domainuser.User) bool
 }
 
 // Accounts 管理 MofuBot 使用的自动账号。
@@ -68,10 +72,19 @@ type RoomTweets interface {
 	GetByID(ctx context.Context, id string) (apptweet.TweetDTO, error)
 	GetComment(ctx context.Context, id string) (apptweet.CommentDTO, error)
 	CreateComment(ctx context.Context, in apptweet.CreateCommentInput) (apptweet.CommentDTO, error)
+	Create(ctx context.Context, in apptweet.CreateInput) (apptweet.TweetDTO, error)
+}
+
+type RoomPosts interface {
+	Create(ctx context.Context, in apppost.CreateInput) (apppost.PostDTO, error)
+	Publish(ctx context.Context, id string) error
+	Delete(ctx context.Context, id string) error
 }
 
 type RoomMedia interface {
 	SaveBotMedia(ctx context.Context, in appmedia.SaveBotMediaInput) (appmedia.BotMediaDTO, error)
+	SaveBotTweetImage(ctx context.Context, in appmedia.SaveBotMediaInput) (appmedia.BotMediaDTO, error)
+	SavePostImage(ctx context.Context, in appmedia.SavePostImageInput) (appmedia.BotMediaDTO, error)
 }
 
 type ImageReader interface {
@@ -244,8 +257,22 @@ func (r *Rooms) MessageSaved(conversation *domainchat.Conversation, message appc
 		if in.Message.Text == "" {
 			return nil // 正在生成的自动回复还没有正文
 		}
+		if !message.Sender.IsBot {
+			if in.Message.Sender.Admin, err = r.isAdmin(ctx, message.Sender.ID); err != nil {
+				return err
+			}
+		}
 		return r.client.Chat(ctx, in)
 	})
+}
+
+func (r *Rooms) isAdmin(ctx context.Context, id string) (bool, error) {
+	userID, err := shared.ParseID(id)
+	if err != nil {
+		return false, nil
+	}
+	users, err := r.Users.FindByIDs(ctx, []shared.ID{userID})
+	return len(users) == 1 && r.IsAdmin(users[0]), err
 }
 
 func (r *Rooms) image(ctx context.Context, media appchat.MediaDTO) string {
@@ -360,6 +387,11 @@ func (r *Rooms) forwardComment(ctx context.Context, tweetID string, comment appt
 	}
 	message := r.comment(comment, bot)
 	message.Mentioned = true
+	if !message.Sender.Automated {
+		if message.Sender.Admin, err = r.isAdmin(ctx, message.Sender.ID); err != nil {
+			return err
+		}
+	}
 	for _, m := range append(messages, message) {
 		if err := r.client.Chat(ctx, Incoming{Room: commentRoom(tweet), Message: m}); err != nil {
 			return err
@@ -427,8 +459,23 @@ func (r *Rooms) send(ctx context.Context, out Outgoing) error {
 			return err
 		}
 	}
+	if out.Card != nil {
+		if err := setCard(&in, *out.Card); err != nil {
+			return err
+		}
+		_, err = r.Chat.SendBotMessage(ctx, in)
+		return err
+	}
 	if picture := out.Sticker + out.Image; picture != "" {
-		media, err := r.savePicture(ctx, bot, picture)
+		file, err := r.picture(ctx, bot, picture)
+		if err != nil {
+			return err
+		}
+		saved, err := r.Media.SaveBotMedia(ctx, file)
+		if err != nil {
+			return err
+		}
+		media, err := shared.ParseID(saved.ID)
 		if err != nil {
 			return err
 		}
@@ -453,21 +500,17 @@ func (r *Rooms) send(ctx context.Context, out Outgoing) error {
 	return err
 }
 
-// savePicture 保存表情或生成的图片，picture 是 data URL。
-func (r *Rooms) savePicture(ctx context.Context, bot *domainchat.Bot, picture string) (shared.ID, error) {
+// picture 准备要保存的表情或生成的图片，picture 是 data URL。
+func (r *Rooms) picture(ctx context.Context, bot *domainchat.Bot, picture string) (appmedia.SaveBotMediaInput, error) {
 	mime, encoded, _ := strings.Cut(strings.TrimPrefix(picture, "data:"), ";base64,")
 	data, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
-		return shared.ID{}, err
+		return appmedia.SaveBotMediaInput{}, err
 	}
 	if mime, data, err = r.Pictures.Compress(ctx, mime, data); err != nil {
 		log.Warn().Err(err).Msg("压缩 MofuBot 的图片失败，发送原图")
 	}
-	media, err := r.Media.SaveBotMedia(ctx, appmedia.SaveBotMediaInput{OwnerID: bot.UserID(), OriginalName: "mofubot." + strings.TrimPrefix(mime, "image/"), MIMEType: mime, Data: data})
-	if err != nil {
-		return shared.ID{}, err
-	}
-	return shared.ParseID(media.ID)
+	return appmedia.SaveBotMediaInput{OwnerID: bot.UserID(), OriginalName: "mofubot." + strings.TrimPrefix(mime, "image/"), MIMEType: mime, Data: data}, nil
 }
 
 func (r *Rooms) sendComment(ctx context.Context, tweetID string, out Outgoing) error {

@@ -25,11 +25,13 @@ const (
 	AccessNone Access = "none"
 	// AccessPage 由浏览器页面执行，不经过服务端。
 	AccessPage Access = "page"
+	// AccessOwn 以 MofuBot 自己的账号发布，只有它自己和网站管理员能发起。
+	AccessOwn Access = "own"
 )
 
 func (a Access) Valid() bool {
 	switch a {
-	case AccessPublic, AccessRead, AccessWrite, AccessConfirm, AccessDanger, AccessNone, AccessPage:
+	case AccessPublic, AccessRead, AccessWrite, AccessConfirm, AccessDanger, AccessNone, AccessPage, AccessOwn:
 		return true
 	}
 	return false
@@ -52,6 +54,8 @@ type Function struct {
 	Access Access
 	// Admin 只提供给能进入后台的用户；不代替接口自身的权限校验。
 	Admin bool
+	// Keywords 帮助 MofuBot 判断适用的场合。
+	Keywords []string
 	// Parameters 参数对象的 JSON Schema。
 	Parameters json.RawMessage
 	// Method 对应接口的 HTTP 方法，页面功能为空。

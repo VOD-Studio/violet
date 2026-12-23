@@ -12,6 +12,7 @@ import (
 	appmofubot "violet-api/internal/application/mofubot"
 	appshared "violet-api/internal/application/shared"
 	domainchat "violet-api/internal/domain/chat"
+	"violet-api/internal/domain/permission"
 	domainsettings "violet-api/internal/domain/settings"
 	domainshared "violet-api/internal/domain/shared"
 	domainuser "violet-api/internal/domain/user"
@@ -59,7 +60,7 @@ func NewMofuBotContainer(cfg *config.Config, rdb *redis.Client, users domainuser
 }
 
 // joinRooms 让 MofuBot 以自动账号参与聊天室与推文评论。
-func (c *MofuBotContainer) joinRooms(db *gorm.DB, cfg *config.Config, chat *ChatContainer, tweet *TweetContainer, media *MediaContainer, bus appshared.EventBus) {
+func (c *MofuBotContainer) joinRooms(db *gorm.DB, cfg *config.Config, chat *ChatContainer, tweet *TweetContainer, post *PostContainer, media *MediaContainer, checker middleware.PermissionChecker, bus appshared.EventBus) {
 	rooms := appmofubot.NewRooms(inframofubot.NewClient(cfg.MofuBot.URL, cfg.MofuBot.SiteKey), cfg.MofuBot.Username, appmofubot.RoomPorts{
 		Accounts: mofuBotAccounts{chat.BotRepository, chat.BotService},
 		Users:    gormrepo.NewUserRepository(db),
@@ -69,6 +70,10 @@ func (c *MofuBotContainer) joinRooms(db *gorm.DB, cfg *config.Config, chat *Chat
 		Media:    media.UploadService,
 		Images:   inframofubot.NewImages(cfg.UploadDir, cfg.UploadPathPrefix, cfg.Kizuna.LocalURL, cfg.Kizuna.Secret),
 		Pictures: inframofubot.Pictures{},
+		Posts:    post.PostService,
+		IsAdmin: func(u *domainuser.User) bool {
+			return u.IsActive() && !u.IsShadow() && checker.HasPermission(string(u.Role()), u.IsRoot(), permission.AdminAccess.String())
+		},
 	})
 	c.Service.WithRooms(rooms)
 	chat.ChatService.WithMessageObserver(rooms)

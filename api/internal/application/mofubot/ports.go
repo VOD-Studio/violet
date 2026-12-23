@@ -127,6 +127,8 @@ type Sender struct {
 	Name      string `json:"name"`
 	Automated bool   `json:"automated,omitempty"`
 	Self      bool   `json:"self,omitempty"`
+	// Admin 能进入本站后台的用户，可以让 MofuBot 用自己的账号发布内容。
+	Admin bool `json:"admin,omitempty"`
 }
 
 // Outgoing MofuBot 要发出的一条消息。
@@ -140,6 +142,14 @@ type Outgoing struct {
 	Sticker string `json:"sticker"`
 	// Image data URL 形式的图片，由 MofuBot 生成。
 	Image string `json:"image"`
+	// Card 要用本站卡片分享的内容，种类见 Cards。
+	Card *Card `json:"card"`
+}
+
+// Card 指向一项可以用卡片显示的站内内容。
+type Card struct {
+	Type string `json:"type"`
+	ID   string `json:"id"`
 }
 
 // Call MofuBot 请求执行的一项功能。
@@ -148,7 +158,11 @@ type Call struct {
 	Function  string          `json:"function"`
 	Arguments json.RawMessage `json:"arguments"`
 	Identity  string          `json:"identity"`
-	ExpiresAt time.Time       `json:"expires_at"`
+	// Own 为真时以 MofuBot 自己的账号执行，不附带用户身份。
+	Own bool `json:"own"`
+	// Images 随发布一起使用的图片，data URL。
+	Images    []string  `json:"images"`
+	ExpiresAt time.Time `json:"expires_at"`
 }
 
 // Result 一次调用的结果，字段与接入协议一致。

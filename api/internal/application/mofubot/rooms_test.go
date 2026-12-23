@@ -14,11 +14,13 @@ import (
 
 	appchat "violet-api/internal/application/chat"
 	appmedia "violet-api/internal/application/media"
+	apppost "violet-api/internal/application/post"
 	apptweet "violet-api/internal/application/tweet"
 	domainchat "violet-api/internal/domain/chat"
 	"violet-api/internal/domain/shared"
 	domaintweet "violet-api/internal/domain/tweet"
 	domainuser "violet-api/internal/domain/user"
+	"violet-api/internal/middleware"
 )
 
 // roomSite 站内一侧的替身：一个频道、两名用户和按需创建的自动账号。
@@ -34,6 +36,11 @@ type roomSite struct {
 	comments []apptweet.CreateCommentInput
 	typing   int
 	saved    []appmedia.SaveBotMediaInput
+
+	published []apptweet.CreateInput
+	posts     map[string]apppost.CreateInput
+	live      []string
+	failLive  error
 }
 
 func roomUser(t *testing.T, name, display string, bot bool) *domainuser.User {
@@ -130,6 +137,40 @@ func (s *roomSite) CreateComment(_ context.Context, in apptweet.CreateCommentInp
 	return apptweet.CommentDTO{}, nil
 }
 
+func (s *roomSite) Create(_ context.Context, in apptweet.CreateInput) (apptweet.TweetDTO, error) {
+	s.published = append(s.published, in)
+	return apptweet.TweetDTO{ID: "t1"}, nil
+}
+
+func (s *roomSite) SaveBotTweetImage(_ context.Context, in appmedia.SaveBotMediaInput) (appmedia.BotMediaDTO, error) {
+	return appmedia.BotMediaDTO{URL: "/uploads/tweet-" + string(in.Data)}, nil
+}
+
+func (s *roomSite) SavePostImage(_ context.Context, in appmedia.SavePostImageInput) (appmedia.BotMediaDTO, error) {
+	return appmedia.BotMediaDTO{URL: "/uploads/post-" + string(in.Data)}, nil
+}
+
+// roomPosts 文章服务的替身，只允许当前用户操作自己的文章。
+type roomPosts struct{ *roomSite }
+
+func (s roomPosts) Create(_ context.Context, in apppost.CreateInput) (apppost.PostDTO, error) {
+	s.posts["p1"] = in
+	return apppost.PostDTO{ID: "p1", Slug: "hello"}, nil
+}
+
+func (s roomPosts) Publish(ctx context.Context, id string) error {
+	if s.failLive != nil {
+		return s.failLive
+	}
+	if middleware.GetUserID(ctx) != s.posts[id].AuthorID {
+		return shared.Forbidden("无权修改他人文章状态")
+	}
+	s.live = append(s.live, id)
+	return nil
+}
+
+func (s roomPosts) Delete(_ context.Context, id string) error { delete(s.posts, id); return nil }
+
 func (s *roomSite) SaveBotMedia(_ context.Context, in appmedia.SaveBotMediaInput) (appmedia.BotMediaDTO, error) {
 	s.saved = append(s.saved, in)
 	return appmedia.BotMediaDTO{ID: uuid.NewString()}, nil
@@ -151,9 +192,10 @@ func (s *roomSite) Compress(_ context.Context, mime string, data []byte) (string
 
 func roomSetup(t *testing.T) (*Rooms, *roomSite, *fakeBot, func()) {
 	t.Helper()
-	site := &roomSite{member: true, tweets: map[string]apptweet.TweetDTO{}, replies: map[string]apptweet.CommentDTO{}}
+	site := &roomSite{member: true, tweets: map[string]apptweet.TweetDTO{}, replies: map[string]apptweet.CommentDTO{}, posts: map[string]apppost.CreateInput{}}
 	bot := &fakeBot{}
-	rooms := NewRooms(bot, "mofu", RoomPorts{Accounts: site, Users: site, Members: site, Chat: site, Tweets: site, Media: site, Images: site, Pictures: site})
+	rooms := NewRooms(bot, "mofu", RoomPorts{Accounts: site, Users: site, Members: site, Chat: site, Tweets: site, Media: site, Images: site, Pictures: site, Posts: roomPosts{site},
+		IsAdmin: func(u *domainuser.User) bool { return u.Username().String() == "owner" }})
 	site.users = append(site.users, roomUser(t, "alice", "小爱", false))
 	require.NoError(t, rooms.prepare(t.Context()))
 	return rooms, site, bot, func() {

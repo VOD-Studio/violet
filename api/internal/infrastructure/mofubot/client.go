@@ -46,10 +46,12 @@ type wireFunction struct {
 	Target      string          `json:"target,omitempty"`
 	Public      bool            `json:"public,omitempty"`
 	Admin       bool            `json:"admin,omitempty"`
+	Own         bool            `json:"own,omitempty"`
+	Keywords    []string        `json:"keywords,omitempty"`
 }
 
 func toWire(f domain.Function) wireFunction {
-	w := wireFunction{Name: f.Name, Title: f.Title, Description: f.Description, Group: f.Group, Parameters: f.Parameters, Risk: "read", Admin: f.Admin}
+	w := wireFunction{Name: f.Name, Title: f.Title, Description: f.Description, Group: f.Group, Parameters: f.Parameters, Risk: "read", Admin: f.Admin, Keywords: f.Keywords}
 	switch f.Access {
 	case domain.AccessPublic:
 		w.Public = true
@@ -57,6 +59,8 @@ func toWire(f domain.Function) wireFunction {
 		w.Public, w.Target = true, "page"
 	case domain.AccessWrite:
 		w.Risk = "write"
+	case domain.AccessOwn:
+		w.Risk, w.Own = "write", true
 	case domain.AccessConfirm, domain.AccessDanger:
 		w.Risk = "confirm"
 	}
@@ -67,6 +71,7 @@ func (c *Client) Connect(ctx context.Context, site app.Site, functions []domain.
 	hello := map[string]any{
 		"protocol_version": protocolVersion, "name": site.Name, "url": site.URL, "description": site.Description, "locale": "zh-CN", "origins": site.Origins,
 		"identity_keys": []map[string]string{{"id": site.KeyID, "public_key": base64.StdEncoding.EncodeToString(site.PublicKey)}},
+		"cards":         app.Cards,
 	}
 	var resp struct {
 		SiteID string `json:"site_id"`
