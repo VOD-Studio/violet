@@ -247,6 +247,21 @@ func (s *Server) assistantAdminRoutes() {
 	save(s, "PUT /v1/admin/sites/{id}/memories", 4<<10, func(ctx context.Context, r *http.Request, in chat.RoomMemory) (*chat.RoomMemory, error) {
 		return s.Chat.SaveMemory(ctx, r.PathValue("id"), in)
 	})
+	s.admin("POST /v1/admin/sites/{id}/memories/revisions", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			RoomID string `json:"room_id"`
+			Text   string `json:"text"`
+		}
+		if !decode(w, r, 8<<10, &in) {
+			return
+		}
+		list, err := s.Chat.Revise(r.Context(), r.PathValue("id"), in.RoomID, in.Text)
+		if errors.Is(err, chat.ErrInvalid) {
+			respond(w, r, nil, err)
+			return
+		}
+		respondModel(w, r, map[string]any{"changes": list}, err)
+	})
 	s.admin("DELETE /v1/admin/sites/{id}/memories/{memory}", func(w http.ResponseWriter, r *http.Request) {
 		err := s.Chat.DeleteMemory(r.Context(), r.PathValue("id"), r.PathValue("memory"))
 		respond(w, r, map[string]any{}, err)
