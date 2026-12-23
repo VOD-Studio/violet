@@ -75,8 +75,13 @@ func (s *Server) assistantAdminRoutes() {
 			fail(w, r, err)
 			return
 		}
+		summary, err := a.Models.Summary(r.Context(), 30)
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
 		untouched, err := a.Models.Untouched(r.Context())
-		respond(w, r, map[string]any{"kinds": llm.Kinds(), "vendors": llm.Vendors(), "untouched": untouched, "tasks": models.Tasks, "providers": providers, "models": list, "routes": routes}, err)
+		respond(w, r, map[string]any{"spend": summary.Spend, "speed": summary.Speed, "kinds": llm.Kinds(), "vendors": llm.Vendors(), "untouched": untouched, "tasks": models.Tasks, "providers": providers, "models": list, "routes": routes}, err)
 	})
 	save(s, "PUT /v1/admin/providers", 256<<10, func(ctx context.Context, _ *http.Request, in models.Provider) (*models.Provider, error) {
 		return a.Models.SaveProvider(ctx, in)
@@ -134,6 +139,8 @@ func (s *Server) assistantAdminRoutes() {
 			Site     string          `json:"site"`
 			Persona  persona.Persona `json:"persona"`
 			Messages []chat.Line     `json:"messages"`
+			// Room 不为空时在这个群里试，使用网站选用的人设。
+			Room string `json:"room"`
 		}
 		if !decode(w, r, 1<<20, &in) {
 			return
@@ -143,7 +150,12 @@ func (s *Server) assistantAdminRoutes() {
 			respond(w, r, nil, err)
 			return
 		}
-		out, err := s.Chat.Rehearse(r.Context(), current, in.Persona, in.Messages)
+		var out *chat.Rehearsal
+		if in.Room != "" {
+			out, err = s.Chat.RehearseIn(r.Context(), current, in.Room, in.Messages)
+		} else {
+			out, err = s.Chat.Rehearse(r.Context(), current, in.Persona, in.Messages)
+		}
 		if errors.Is(err, persona.ErrInvalid) || errors.Is(err, chat.ErrInvalid) {
 			respond(w, r, nil, err)
 			return
@@ -170,6 +182,7 @@ func (s *Server) assistantAdminRoutes() {
 		respond(w, r, map[string]any{"lines": s.Logs.Lines()}, nil)
 	})
 	s.admin("GET /v1/admin/backup", s.backup)
+	s.admin("GET /v1/admin/status", s.status)
 	s.admin("GET /v1/admin/sites/{id}/traces", func(w http.ResponseWriter, r *http.Request) {
 		list, err := a.Traces(r.Context(), r.PathValue("id"))
 		respond(w, r, map[string]any{"traces": list}, err)
@@ -207,6 +220,11 @@ func (s *Server) assistantAdminRoutes() {
 	s.admin("GET /v1/admin/sites/{id}/rooms", func(w http.ResponseWriter, r *http.Request) {
 		list, err := s.Chat.Rooms(r.Context(), r.PathValue("id"))
 		respond(w, r, map[string]any{"rooms": list}, err)
+	})
+	// 聊天室的编号由网站决定，可能含有斜杠，因此放在查询参数里。
+	s.admin("GET /v1/admin/sites/{id}/observation", func(w http.ResponseWriter, r *http.Request) {
+		out, err := s.Chat.Observe(r.Context(), r.PathValue("id"), r.URL.Query().Get("room"))
+		respond(w, r, out, err)
 	})
 	save(s, "PUT /v1/admin/sites/{id}/rooms", 4<<10, func(ctx context.Context, r *http.Request, in chat.Room) (*chat.Room, error) {
 		return s.Chat.SaveRoom(ctx, r.PathValue("id"), in)

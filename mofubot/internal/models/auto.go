@@ -69,10 +69,11 @@ func (s *Service) wake() {
 	}
 }
 
-// Run 在来源变化后和每天一次为没有配置的任务选择模型，直到 ctx 取消。
+// Run 在来源变化后和每天一次为没有配置的任务选择模型，并更新价格，直到 ctx 取消。
 func (s *Service) Run(ctx context.Context) {
 	for {
 		s.fill(ctx)
+		s.updatePrices(ctx)
 		select {
 		case <-ctx.Done():
 			return

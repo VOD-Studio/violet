@@ -1,5 +1,5 @@
 import type { ReplaceMediaResult, ThumbnailUploadResult } from "@features/upload/model/types";
-import { apiPost } from "@shared/api/request";
+import { apiUpload } from "@shared/api/request";
 import { useMutation } from "@tanstack/react-query";
 
 /**
@@ -16,7 +16,7 @@ export const uploadThumbnail = async (id: string, file: File): Promise<Thumbnail
 	const form = new FormData();
 	form.append("file", file);
 	form.append("fileId", id);
-	return apiPost<ThumbnailUploadResult>("/uploads/thumbnail", form);
+	return apiUpload<ThumbnailUploadResult>("post", "/uploads/thumbnail", form);
 };
 
 /**
@@ -41,7 +41,7 @@ export const replaceMediaFile = async (fileId: string, file: File): Promise<Repl
 	const form = new FormData();
 	form.append("file", file);
 	form.append("fileId", fileId);
-	return apiPost<ReplaceMediaResult>("/uploads/replace", form);
+	return apiUpload<ReplaceMediaResult>("post", "/uploads/replace", form);
 };
 
 /**

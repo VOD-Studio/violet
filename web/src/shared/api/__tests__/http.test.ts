@@ -158,3 +158,15 @@ describe("http 二进制响应", () => {
 		});
 	});
 });
+
+describe("http 超时", () => {
+	it("超时显示中文原因，不把 axios 的英文消息交给界面", async () => {
+		const client = createHttpClient();
+		client.defaults.adapter = async (config) =>
+			Promise.reject(new AxiosError("timeout of 15000ms exceeded", "ECONNABORTED", config));
+		await expect(client.post("/posts", {})).rejects.toMatchObject({
+			code: "NETWORK_ERROR",
+			message: "请求超时，请稍后重试",
+		});
+	});
+});

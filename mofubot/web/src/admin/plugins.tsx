@@ -1,32 +1,194 @@
-import { Puzzle, RefreshCw, Trash2, Upload } from "lucide-react";
 import { Suspense, useState } from "react";
 import type { Plugin, PluginField, PluginSettings, Site } from "./api.ts";
 import { AudienceFields } from "./audience.tsx";
+import { Switch } from "./components/ui/switch.tsx";
+import { Die, Icon } from "./icon.tsx";
+import { cn } from "./lib/utils.ts";
 import { change, refresh, useData } from "./query.ts";
 import {
 	ask,
 	Button,
+	Card,
 	Check,
 	Choice,
 	Code,
-	Dialog,
-	Empty,
+	Decimal,
+	Detail,
 	Field,
 	FileButton,
 	Hint,
-	IconSticker,
-	Loading,
-	NumberInput,
-	PageHeader,
-	Panel,
+	Mini,
+	Page,
 	Problem,
+	pickTone,
+	report,
+	Skeleton,
 	Tag,
 	Text,
 	toast,
+	toneAt,
 } from "./ui.tsx";
 
-const STATE: Record<Plugin["state"], string> = { stopped: "已停用", starting: "启动中", running: "运行中", failed: "启动失败" };
-const TONE = { stopped: undefined, starting: "lemon", running: "mint", failed: "danger" } as const;
+const STATE = {
+	stopped: { label: "停用中", tone: "paper" },
+	starting: { label: "启动中", tone: "lemon" },
+	running: { label: "运行中", tone: "mint" },
+	failed: { label: "没启动", tone: "pink" },
+} as const;
+
+/** 必填的设置还没有填完 */
+const incomplete = (p: Plugin) =>
+	p.manifest.config?.some((f) => f.required && !p.secrets.includes(f.key) && !p.settings.config[f.key]);
+
+function capabilities({ capabilities: c }: Plugin) {
+	const parts = [
+		["工具", c.tools?.map((t) => `${t.title || t.name}${t.read_only ? "" : "（先问本人）"}`)],
+		["命令", c.commands?.map((v) => `/${v.name}`)],
+		["模型", c.models?.map((m) => m.label)],
+	] as const;
+	return parts.flatMap(([label, list]) => (list?.length ? [`${label}：${list.join("，")}`] : [])).join("。");
+}
+
+export function PluginsPage() {
+	const { plugins } = useData<{ plugins: Plugin[] }>("plugins", (v) => v.plugins.some((p) => p.state === "starting") && 1000);
+	const { sites } = useData<{ sites: Site[] }>("sites");
+	const [chosen, setChosen] = useState("");
+	const plugin = plugins.find((p) => p.manifest.id === chosen) ?? plugins[0];
+	const install = async ([archive]: File[]) => {
+		if (!archive || !(await ask("插件会作为程序在服务器上运行，能读取 MofuBot 的数据。只安装你信任的插件。继续？"))) return;
+		const p = await change<Plugin>("POST", "plugins", archive);
+		toast(`已安装 ${p.manifest.name} ${p.manifest.version}`);
+		setChosen(p.manifest.id);
+	};
+	const toggle = (p: Plugin, enabled: boolean) => {
+		if (enabled && incomplete(p)) {
+			setChosen(p.manifest.id);
+			toast("先把必填的设置填好");
+			return;
+		}
+		change("PUT", `plugins/${p.manifest.id}`, { ...p.settings, enabled }).catch(report);
+	};
+	return (
+		<Page
+			title="插件"
+			actions={
+				<FileButton kind="primary" icon="upload" accept=".zip" onFiles={install}>
+					安装插件
+				</FileButton>
+			}
+		>
+			<div className="grid grid-cols-1 items-start gap-x-8 gap-y-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+				<ul className="grid grid-cols-1 gap-3.5 pt-2 md:grid-cols-2">
+					{plugins.map((p, i) => {
+						const on = p === plugin;
+						const { label, tone } = STATE[p.state];
+						return (
+							<li
+								key={p.manifest.id}
+								data-on={on}
+								className={cn("relative flex h-47 flex-col rounded-[28px]", pickTone(p.settings.enabled ? toneAt(i) : "off", on))}
+							>
+								<button
+									type="button"
+									aria-pressed={on}
+									onClick={() => setChosen(p.manifest.id)}
+									className="flex min-h-0 flex-1 items-start gap-4 rounded-[28px] p-5 text-left"
+								>
+									<Die name={p.manifest.name} size={56} className="wiggle" />
+									<span className="min-w-0 flex-1">
+										<span className="block truncate font-cute text-[21px]/7">{p.manifest.name}</span>
+										<span className="line-clamp-2 text-mut text-sm">{p.manifest.description}</span>
+									</span>
+								</button>
+								<div className="flex items-center justify-between px-5 pb-4.5">
+									<Tag tone={tone}>{label}</Tag>
+									<Switch
+										checked={p.settings.enabled}
+										onCheckedChange={(enabled) => toggle(p, enabled)}
+										aria-label={`启用 ${p.manifest.name}`}
+									/>
+								</div>
+							</li>
+						);
+					})}
+					<li className="sheet-dots flex h-47 flex-col items-center justify-center gap-2 rounded-[28px] px-6 text-center text-mut">
+						<Icon name="add" size={40} />
+						{plugins.length === 0 ? "插件可以增加工具、命令和模型来源" : "下一个放这里"}
+					</li>
+				</ul>
+				{plugin && (
+					<Detail title={plugin.manifest.name} open={plugin.manifest.id === chosen} onClose={() => setChosen("")}>
+						<div className="flex flex-col gap-4">
+							<Config key={plugin.manifest.id} plugin={plugin} sites={sites} />
+							<Suspense fallback={<Skeleton className="h-60 w-full rounded-4xl" />}>
+								<Logs id={plugin.manifest.id} />
+							</Suspense>
+						</div>
+					</Detail>
+				)}
+			</div>
+		</Page>
+	);
+}
+
+function Config({ plugin, sites }: { plugin: Plugin; sites: Site[] }) {
+	const { manifest, settings, secrets, error } = plugin;
+	const [draft, setDraft] = useState<Partial<PluginSettings>>({});
+	const value = { ...settings, ...draft };
+	const patch = (v: Partial<PluginSettings>) => setDraft((now) => ({ ...now, ...v }));
+	const can = capabilities(plugin);
+	return (
+		<Card
+			dotted
+			tape
+			title={manifest.name}
+			hint={
+				<>
+					{manifest.version}
+					{manifest.author && `，${manifest.author}`}
+					{manifest.homepage && (
+						<>
+							，
+							<a href={manifest.homepage} target="_blank" rel="noreferrer" className="rounded-md underline underline-offset-4">
+								主页
+							</a>
+						</>
+					)}
+				</>
+			}
+			actions={
+				<Mini
+					icon="trash"
+					label={`卸载 ${manifest.name}`}
+					confirm={`卸载“${manifest.name}”？它的设置和保存的数据会一起删除。`}
+					onClick={() => change("DELETE", `plugins/${manifest.id}`)}
+				/>
+			}
+		>
+			{error && <Problem>{error}</Problem>}
+			{(manifest.config ?? []).map((f) => (
+				<ConfigInput
+					key={f.key}
+					field={f}
+					saved={secrets.includes(f.key)}
+					value={value.config[f.key]}
+					onChange={(v) => patch({ config: { ...value.config, [f.key]: v } })}
+				/>
+			))}
+			<AudienceFields value={value} sites={sites} onChange={patch} />
+			{can && <Hint>{can}</Hint>}
+			<Button
+				kind="primary"
+				onClick={async () => {
+					await change("PUT", `plugins/${manifest.id}`, value);
+					setDraft({});
+				}}
+			>
+				保存
+			</Button>
+		</Card>
+	);
+}
 
 function ConfigInput({
 	field,
@@ -40,11 +202,12 @@ function ConfigInput({
 	onChange: (value: string | number | boolean) => void;
 }) {
 	const current = value ?? field.default;
-	if (field.type === "boolean") return <Check label={field.label} value={Boolean(current)} onChange={onChange} />;
+	if (field.type === "boolean")
+		return <Check label={field.label} help={field.help} value={Boolean(current)} onChange={onChange} />;
 	return (
 		<Field label={field.required ? `${field.label}（必填）` : field.label} help={field.help}>
 			{field.type === "number" ? (
-				<NumberInput step={0.01} value={Number(current ?? 0)} onChange={onChange} />
+				<Decimal label={field.label} value={Number(current ?? 0)} onChange={onChange} />
 			) : field.type === "select" ? (
 				<Choice
 					value={String(current ?? "")}
@@ -58,7 +221,7 @@ function ConfigInput({
 				<Text
 					type={field.type === "secret" ? "password" : "text"}
 					value={String(current ?? "")}
-					placeholder={saved ? "已保存，留空表示不修改，填 - 清除" : ""}
+					placeholder={saved ? "已保存，留空不改，填 - 清除" : ""}
 					onChange={onChange}
 				/>
 			)}
@@ -69,110 +232,8 @@ function ConfigInput({
 function Logs({ id }: { id: string }) {
 	const { lines } = useData<{ lines: string[] }>(`plugins/${id}/logs`);
 	return (
-		<>
-			<Button icon={RefreshCw} className="self-start" onClick={refresh}>
-				刷新日志
-			</Button>
-			<Code>{lines.join("\n") || "还没有日志。"}</Code>
-		</>
-	);
-}
-
-function capabilities({ capabilities: c }: Plugin) {
-	return [
-		...(c.tools ?? []).map((t) => `${t.title || t.name}${t.read_only ? "" : "（需确认）"}`),
-		...(c.commands ?? []).map((v) => `/${v.name}`),
-		...(c.models ?? []).map((m) => `模型：${m.label}`),
-	].join("，");
-}
-
-export function PluginsPage() {
-	const { plugins } = useData<{ plugins: Plugin[] }>("plugins", (v) => v.plugins.some((p) => p.state === "starting") && 1000);
-	const { sites } = useData<{ sites: Site[] }>("sites");
-	const [editing, setEditing] = useState<{ plugin: Plugin; settings: PluginSettings } | null>(null);
-	const [logs, setLogs] = useState("");
-	const patch = (value: Partial<PluginSettings>) =>
-		editing && setEditing({ ...editing, settings: { ...editing.settings, ...value } });
-	const save = (p: Plugin, settings: PluginSettings) => change<Plugin>("PUT", `plugins/${p.manifest.id}`, settings);
-	const install = async ([archive]: File[]) => {
-		if (!archive || !(await ask("插件会作为程序在服务器上运行，能读取 MofuBot 的数据。只安装你信任的插件。继续？"))) return;
-		const p = await change<Plugin>("POST", "plugins", archive);
-		toast(`已安装 ${p.manifest.name} ${p.manifest.version}`);
-		if (!p.settings.enabled) setEditing({ plugin: p, settings: { ...p.settings, enabled: true } });
-	};
-	const toggle = async (p: Plugin) => {
-		const incomplete = p.manifest.config?.some((f) => f.required && !p.secrets.includes(f.key) && !p.settings.config[f.key]);
-		if (!p.settings.enabled && incomplete) {
-			setEditing({ plugin: p, settings: { ...p.settings, enabled: true } });
-			return;
-		}
-		await save(p, { ...p.settings, enabled: !p.settings.enabled });
-	};
-	return (
-		<>
-			<PageHeader title="插件">
-				<FileButton kind="primary" icon={Upload} accept=".zip" onFiles={install}>
-					安装或升级
-				</FileButton>
-			</PageHeader>
-			<Hint>插件可以增加工具、命令和模型来源。</Hint>
-			{plugins.length === 0 && <Empty>还没有安装插件。</Empty>}
-			{plugins.map((p) => (
-				<Panel
-					key={p.manifest.id}
-					media={<IconSticker icon={Puzzle} tone="peach" />}
-					title={
-						<>
-							{p.manifest.name} <span className="font-normal text-muted-foreground text-xs">{p.manifest.version}</span>{" "}
-							<Tag tone={TONE[p.state]}>{STATE[p.state]}</Tag>
-						</>
-					}
-					hint={p.manifest.description}
-					actions={
-						<>
-							<Button onClick={() => toggle(p)}>{p.settings.enabled ? "停用" : "启用"}</Button>
-							<Button onClick={() => setEditing({ plugin: p, settings: p.settings })}>设置</Button>
-							<Button onClick={() => setLogs(logs === p.manifest.id ? "" : p.manifest.id)}>日志</Button>
-							<Button
-								kind="danger"
-								icon={Trash2}
-								label={`卸载 ${p.manifest.name}`}
-								confirm={`卸载“${p.manifest.name}”？它的设置和保存的数据会一起删除。`}
-								onClick={() => change("DELETE", `plugins/${p.manifest.id}`)}
-							/>
-						</>
-					}
-				>
-					{p.state === "running" && <Hint>{capabilities(p)}</Hint>}
-					{p.error && <Problem>{p.error}</Problem>}
-					{logs === p.manifest.id && (
-						<Suspense fallback={<Loading />}>
-							<Logs id={p.manifest.id} />
-						</Suspense>
-					)}
-				</Panel>
-			))}
-			{editing && (
-				<Dialog
-					title={`设置 ${editing.plugin.manifest.name}`}
-					onClose={() => setEditing(null)}
-					onSave={async () => {
-						await save(editing.plugin, editing.settings);
-					}}
-				>
-					<Check label="启用" value={editing.settings.enabled} onChange={(enabled) => patch({ enabled })} />
-					{(editing.plugin.manifest.config ?? []).map((f) => (
-						<ConfigInput
-							key={f.key}
-							field={f}
-							saved={editing.plugin.secrets.includes(f.key)}
-							value={editing.settings.config[f.key]}
-							onChange={(value) => patch({ config: { ...editing.settings.config, [f.key]: value } })}
-						/>
-					))}
-					<AudienceFields value={editing.settings} sites={sites} onChange={patch} />
-				</Dialog>
-			)}
-		</>
+		<Card tone="off" title="日志" actions={<Mini icon="refresh" label="刷新日志" onClick={refresh} />}>
+			<Code>{lines.toReversed().join("\n") || "还没有日志。"}</Code>
+		</Card>
 	);
 }

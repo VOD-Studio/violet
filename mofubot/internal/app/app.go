@@ -63,6 +63,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, err
 	}
 	modelService := models.NewService(db, box)
+	modelService.PriceTable = cfg.PriceTable
 	index := knowledge.New(db, modelService)
 	sites := site.NewService(db, index)
 	for name, key := range cfg.Sites {
@@ -104,7 +105,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	diary := &journal.Service{DB: db, Assistant: bot, Broker: calls, Chat: rooms}
 	return &App{
 		Sites: sites, Broker: calls, Assistant: bot, Plugins: plugins, Memory: memories, Chat: rooms, Connections: connections, Reminders: reminders, Journal: diary, stickers: stickers, db: db,
-		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Plugins: plugins, Memory: memories, Stickers: stickers, Chat: rooms, Connections: connections, Reminders: reminders, Journal: diary, Logs: cfg.Logs, DataDir: cfg.DataDir, Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
+		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Plugins: plugins, Memory: memories, Stickers: stickers, Chat: rooms, Connections: connections, Reminders: reminders, Journal: diary, Logs: cfg.Logs, DataDir: cfg.DataDir, Version: cfg.Version, Started: time.Now(), Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
 	}, nil
 }
 

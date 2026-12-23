@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPost, apiPut } from "@shared/api/request";
+import { apiDelete, apiGet, apiPost, apiUpload } from "@shared/api/request";
 import type {
 	CancelUploadResult,
 	CompleteUploadResult,
@@ -18,9 +18,11 @@ export const uploadChunk = async (
 	index: number,
 	data: ArrayBuffer,
 	signal?: AbortSignal,
+	onProgress?: (sent: number) => void,
 ): Promise<void> => {
-	await apiPut<null>(`/uploads/${uploadId}/chunks/${index}`, data, {
+	await apiUpload<null>("put", `/uploads/${uploadId}/chunks/${index}`, data, {
 		signal,
+		onProgress,
 		"axios-retry": { retries: 0 },
 		headers: { "Content-Type": "application/octet-stream" },
 	});
@@ -32,6 +34,8 @@ export const completeUpload = (
 ): Promise<CompleteUploadResult> =>
 	apiPost<CompleteUploadResult>(`/uploads/${uploadId}/complete`, undefined, {
 		signal,
+		// 服务端在这一步合并大文件并生成缩略图
+		timeout: 60_000,
 		"axios-retry": { retries: 0 },
 	});
 

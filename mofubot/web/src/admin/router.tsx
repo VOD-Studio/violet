@@ -11,24 +11,12 @@ import {
 	useRouter,
 	useRouterState,
 } from "@tanstack/react-router";
-import {
-	Archive,
-	Cable,
-	ChartColumn,
-	Cpu,
-	Ellipsis,
-	Globe,
-	LogOut,
-	type LucideIcon,
-	Puzzle,
-	RefreshCw,
-	Sticker,
-	VenetianMask,
-} from "lucide-react";
 import { useState } from "react";
+import logo from "../../../logo/logo-sticker.svg";
 import { api } from "./api.ts";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "./components/ui/sheet.tsx";
 import { ConnectionsPage } from "./connections.tsx";
+import { Icon, type IconName } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
 import { MaintenancePage } from "./maintenance.tsx";
 import { ModelsPage } from "./models.tsx";
@@ -37,19 +25,19 @@ import { PluginsPage } from "./plugins.tsx";
 import { queryClient, read, refresh } from "./query.ts";
 import { SitePage, SitesPage } from "./sites.tsx";
 import { StickersPage } from "./stickers.tsx";
-import { Button, Empty, expire, Face, IconSticker, Loading, type Tone } from "./ui.tsx";
+import { Button, Empty, expire, Loading, Page, Skeleton, Thumb } from "./ui.tsx";
 import { UsagePage } from "./usage.tsx";
 
 const PAGES = [
-	{ to: "/sites", label: "网站", icon: Globe, tone: "sky" },
-	{ to: "/models", label: "模型", icon: Cpu, tone: "mint" },
-	{ to: "/personas", label: "人设", icon: VenetianMask, tone: "pink" },
-	{ to: "/stickers", label: "表情包", icon: Sticker, tone: "lemon" },
-	{ to: "/connections", label: "连接", icon: Cable, tone: "lilac" },
-	{ to: "/plugins", label: "插件", icon: Puzzle, tone: "peach" },
-	{ to: "/usage", label: "用量", icon: ChartColumn, tone: "sky" },
-	{ to: "/maintenance", label: "维护", icon: Archive, tone: "mint" },
-] as const satisfies { to: string; label: string; icon: LucideIcon; tone: Tone }[];
+	{ to: "/sites", label: "网站", icon: "site" },
+	{ to: "/personas", label: "人设", icon: "persona", gap: true },
+	{ to: "/stickers", label: "表情包", icon: "sticker" },
+	{ to: "/models", label: "模型", icon: "model", gap: true },
+	{ to: "/connections", label: "连接", icon: "link" },
+	{ to: "/plugins", label: "插件", icon: "plugin" },
+	{ to: "/usage", label: "用量", icon: "usage", gap: true },
+	{ to: "/maintenance", label: "维护", icon: "toolbox" },
+] as const satisfies { to: string; label: string; icon: IconName; gap?: boolean }[];
 /** 手机底部直接显示的页面数，其余收进“更多” */
 const PINNED = 4;
 
@@ -62,41 +50,42 @@ function BottomBar() {
 	const [more, setMore] = useState(false);
 	const path = useRouterState({ select: (s) => s.location.pathname });
 	const rest = PAGES.slice(PINNED);
-	const item = "flex flex-col items-center gap-0.5 rounded-2xl px-1 py-1.5 text-xs font-medium";
-	const active = "bg-primary text-primary-foreground";
+	const item =
+		"relative flex h-15.5 flex-col items-center justify-center gap-0.5 rounded-[22px] font-cute text-sm/4 outline-offset-0";
 	return (
 		<nav
 			aria-label="后台"
-			className="sticker fixed inset-x-3 bottom-[max(--spacing(3),env(safe-area-inset-bottom))] z-20 grid grid-cols-5 gap-1 rounded-3xl bg-card p-1.5 md:hidden"
+			className="fixed inset-x-3 bottom-[max(--spacing(3.5),env(safe-area-inset-bottom))] z-20 grid grid-cols-5 rounded-[30px] bg-card p-1.75 shadow-[0_16px_34px_-10px_var(--shade),0_0_0_1px_var(--off)] md:hidden"
 		>
-			{PAGES.slice(0, PINNED).map(({ to, label, icon: Icon }) => (
-				<Link key={to} to={to} className={item} activeProps={{ className: active }}>
-					<Icon className="size-5" aria-hidden />
+			<Thumb className="rounded-[22px] bg-sky" />
+			{PAGES.slice(0, PINNED).map(({ to, label, icon }) => (
+				<Link key={to} to={to} className={item}>
+					<Icon name={icon} size={34} />
 					{label}
 				</Link>
 			))}
 			<Sheet open={more} onOpenChange={setMore}>
-				<SheetTrigger className={cn(item, rest.some((p) => path.startsWith(p.to)) && active)}>
-					<Ellipsis className="size-5" aria-hidden />
+				<SheetTrigger className={item} data-on={rest.some((p) => path.startsWith(p.to))}>
+					<Icon name="more" size={34} />
 					更多
 				</SheetTrigger>
 				<SheetContent side="bottom" aria-describedby={undefined}>
-					<SheetHeader>
+					<SheetHeader className="p-6 pb-0">
 						<SheetTitle>更多</SheetTitle>
 					</SheetHeader>
-					<div className="grid grid-cols-2 gap-3 px-4 pb-[max(--spacing(5),env(safe-area-inset-bottom))]">
-						{rest.map(({ to, label, icon, tone }) => (
+					<div className="grid grid-cols-2 gap-3 px-5 pb-[max(--spacing(6),env(safe-area-inset-bottom))]">
+						{rest.map(({ to, label, icon }) => (
 							<Link
 								key={to}
 								to={to}
 								onClick={() => setMore(false)}
-								className="flex items-center gap-3 rounded-2xl bg-muted p-3 font-medium"
+								className="flex h-16 items-center gap-2 rounded-3xl bg-sky px-4 font-cute text-lg"
 							>
-								<IconSticker icon={icon} tone={tone} />
+								<Icon name={icon} size={42} />
 								{label}
 							</Link>
 						))}
-						<Button kind="plain" icon={LogOut} className="col-span-2" onClick={signOut}>
+						<Button kind="plain" icon="power" className="col-span-2" onClick={signOut}>
 							退出
 						</Button>
 					</div>
@@ -108,59 +97,65 @@ function BottomBar() {
 
 function Layout() {
 	return (
-		<div className="mx-auto flex max-w-6xl gap-8 px-4 md:px-6">
+		<div className="mx-auto flex max-w-[1560px]">
 			<nav
 				aria-label="后台"
-				className="sticky top-0 hidden h-dvh w-44 shrink-0 flex-col gap-1.5 overflow-y-auto p-1.5 py-6 md:flex"
+				className="sticky top-0 flex h-dvh w-49 shrink-0 flex-col overflow-y-auto px-3.5 py-4 [scrollbar-width:none] max-md:hidden"
 			>
-				<div className="mb-3 flex items-center gap-2.5 font-bold text-lg">
-					<Face name="" className="-rotate-6" />
-					MofuBot
-				</div>
-				{PAGES.map(({ to, label, icon, tone }) => (
+				<Thumb className="rounded-[18px] bg-[light-dark(#fff,#4d4266)] shadow-[0_6px_12px_-5px_var(--shade)]" />
+				<img src={logo} alt="MofuBot" width={174} height={68} className="-ml-0.5 mb-1 max-w-none shrink-0" />
+				{PAGES.map(({ to, label, icon, ...page }) => (
 					<Link
 						key={to}
 						to={to}
-						className="group flex items-center gap-3 rounded-2xl p-1.5 font-medium transition-colors hover:bg-accent"
-						activeProps={{ className: "bg-card font-bold shadow-[0_0_0_1.5px_var(--outline)]" }}
+						className={cn(
+							"relative flex h-11.5 shrink-0 items-center gap-2 rounded-[18px] px-2 font-cute text-lg transition-colors not-aria-[current=page]:hover:bg-card/50",
+							"gap" in page && "mt-3.5",
+						)}
 					>
-						<IconSticker
-							icon={icon}
-							tone={tone}
-							className="size-9 transition-transform group-hover:-rotate-6 group-aria-[current=page]:-rotate-6"
-						/>
+						<Icon name={icon} size={42} className="wiggle -rotate-5" />
 						{label}
 					</Link>
 				))}
-				<Button kind="plain" icon={LogOut} className="mt-auto justify-start" onClick={signOut}>
+				<Button kind="plain" icon="power" className="mt-auto justify-items-start hover:bg-card/50" onClick={signOut}>
 					退出
 				</Button>
 			</nav>
-			<main className="flex min-w-0 flex-1 flex-col gap-5 pt-5 pb-32 md:pt-8 md:pb-10">
-				<Outlet />
-			</main>
+			<Outlet />
 			<BottomBar />
 		</div>
 	);
 }
 
+const Pending = () => (
+	<main className="flex min-w-0 flex-1 flex-col gap-6 max-md:m-2.5 max-md:mb-32 max-md:rounded-[34px] max-md:bg-card max-md:p-4 md:my-4 md:mr-4 md:min-h-[calc(100dvh-2rem)] md:rounded-[38px] md:bg-card md:px-8 md:pt-6.5">
+		<div className="flex justify-between">
+			<Skeleton className="h-11 w-40 rounded-2xl" />
+			<Skeleton className="h-11 w-28 rounded-2xl" />
+		</div>
+		<Loading tall />
+	</main>
+);
+
 /** 页面读取失败时显示，重试成功后回到原来的页面 */
 function Failed({ reset }: { reset: () => void }) {
 	const router = useRouter();
 	return (
-		<div className="flex flex-col items-center">
-			<Empty>没有读取到内容。</Empty>
-			<Button
-				icon={RefreshCw}
-				onClick={async () => {
-					await refresh();
-					await router.invalidate();
-					reset();
-				}}
-			>
-				重试
-			</Button>
-		</div>
+		<Page title="没有读到">
+			<Empty>
+				<p className="mb-4">可能是网络断了，或者服务正在重启。</p>
+				<Button
+					kind="primary"
+					onClick={async () => {
+						await refresh();
+						await router.invalidate();
+						reset();
+					}}
+				>
+					再试一次
+				</Button>
+			</Empty>
+		</Page>
 	);
 }
 
@@ -185,13 +180,13 @@ const routeTree = root.addChildren([
 	}),
 	page("/sites", SitesPage, "sites"),
 	page("/sites/$site/{-$tab}", SitePage, "sites"),
-	page("/models", ModelsPage, "models"),
-	page("/personas", PersonasPage, "personas"),
+	page("/models", ModelsPage, "models", "connections"),
+	page("/personas", PersonasPage, "personas", "sites"),
 	page("/stickers", StickersPage, "stickers"),
 	page("/connections", ConnectionsPage, "connections", "sites"),
 	page("/plugins", PluginsPage, "plugins", "sites"),
 	page("/usage", UsagePage, "usage?days=30"),
-	page("/maintenance", MaintenancePage, "logs"),
+	page("/maintenance", MaintenancePage, "logs", "status"),
 ]);
 
 /** 后台嵌在任意路径下，也没有服务端路由，因此页面地址写在 # 之后 */
@@ -206,7 +201,7 @@ export function makeRouter() {
 		// 是否需要重新读取由查询缓存决定
 		defaultPreloadStaleTime: 0,
 		defaultPendingMs: 180,
-		defaultPendingComponent: Loading,
+		defaultPendingComponent: Pending,
 		defaultErrorComponent: Failed,
 	});
 }

@@ -1,5 +1,5 @@
 import { httpClient } from "@shared/api/http";
-import { apiDelete, apiGet, apiPost, apiPut } from "@shared/api/request";
+import { apiDelete, apiGet, apiPost, apiPut, apiUpload } from "@shared/api/request";
 import type {
 	BackupInfoDTO,
 	BackupListDTO,
@@ -66,7 +66,7 @@ export const createBackup = async (includeUploads: boolean): Promise<BackupTaskD
 export const importBackup = async (file: File): Promise<BackupInfoDTO> => {
 	const form = new FormData();
 	form.append("file", file);
-	return apiPost<BackupInfoDTO>(`${BASE}/backups/import`, form);
+	return apiUpload<BackupInfoDTO>("post", `${BASE}/backups/import`, form);
 };
 
 /** 下载数据库备份或配对上传归档。 */

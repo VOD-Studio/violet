@@ -106,7 +106,15 @@ export function useChunkedUpload(options: UseChunkedUploadOptions = {}): UseChun
 						file.slice(start, Math.min(start + init.chunk_size, file.size)),
 						signal,
 					);
-					await uploadChunk(init.upload_id, index, data, signal);
+					try {
+						await uploadChunk(init.upload_id, index, data, signal, (sent) =>
+							report(uploadedBytes + Math.min(sent, data.byteLength)),
+						);
+					} catch (error) {
+						// 没传完的分片要重新发送，进度退回到服务端已保存的部分
+						report(uploadedBytes);
+						throw error;
+					}
 					uploadedBytes += data.byteLength;
 					report(uploadedBytes);
 				}

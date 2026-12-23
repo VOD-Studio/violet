@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/assistant"
 	"github.com/VOD-Studio/mofubot/internal/store"
@@ -75,6 +76,13 @@ func TestBackupCanBeRestored(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(h.dataDir, "plugin-data/x/note"), []byte("内容"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	var status struct {
+		Bytes    int64      `json:"bytes"`
+		BackupAt *time.Time `json:"backup_at"`
+	}
+	if h.admin("GET", "status", nil, &status); status.Bytes == 0 || status.BackupAt != nil {
+		t.Fatalf("还没有备份过：%+v", status)
+	}
 	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, h.url+"/v1/admin/backup", nil)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -110,6 +118,12 @@ func TestBackupCanBeRestored(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(target, filepath.Base(entry.Name)), raw, 0o600); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if _, err := io.Copy(io.Discard, resp.Body); err != nil {
+		t.Fatal(err)
+	}
+	if h.admin("GET", "status", nil, &status); status.BackupAt == nil || time.Since(*status.BackupAt) > time.Minute {
+		t.Fatalf("应记录备份时间：%+v", status)
 	}
 	if len(names) != 2 || names[0] != "mofubot.db" || names[1] != "plugin-data/x/note" {
 		t.Fatalf("备份内容不符：%v", names)

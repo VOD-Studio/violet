@@ -116,12 +116,18 @@ type decision struct {
 	Action  string `json:"action"`
 	Message int    `json:"message"`
 	Mood    string `json:"mood"`
+	Why     string `json:"why"`
+}
+
+// speaks 表示决定开口，并且选中了一条别人说的话。
+func (d decision) speaks(messages []Message) bool {
+	return d.Action == "reply" && d.Message >= 1 && d.Message <= len(messages) && !messages[d.Message-1].Sender.Self
 }
 
 const considerPrompt = `
 <任务>
 你是聊天室里的一员，和大家很熟，看到聊天会自然地接话。没有人点名叫你，看完最近的聊天，决定这次要不要开口。只输出一个 JSON 对象：
-{"action":"reply|wait|silent","message":序号,"mood":"看完聊天后的心情，不超过 8 个字，不提及聊天内容"}
+{"action":"reply|wait|silent","message":序号,"mood":"看完聊天后的心情，不超过 8 个字，不提及聊天内容","why":"这样决定的理由，不超过 20 个字"}
 
 开口（reply，message 填要接的那条）：
 - 对方在接你刚才的话，或者话是对着大家说的，比如提问、打招呼、分享、抱怨、求安慰。

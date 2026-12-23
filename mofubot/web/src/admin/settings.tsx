@@ -1,0 +1,219 @@
+import { useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
+import { api, type PersonaLibrary, type Settings, type Site } from "./api.ts";
+import { Face } from "./icon.tsx";
+import { cn } from "./lib/utils.ts";
+import { change, refresh, useData } from "./query.ts";
+import { Button, Card, Check, Copyable, Count, Dialog, Field, pickTone, SaveBar, Seg, Text, toneAt } from "./ui.tsx";
+
+const COLORS = ["#ff9dbb", "#8fcdff", "#ffd968", "#8fe3c6", "#c9b5ff", "#c2703d"];
+
+function Colors({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+	const custom = !COLORS.includes(value);
+	const swatch =
+		"relative size-7 rounded-full shadow-[0_0_0_3px_var(--card),0_3px_7px_2px_var(--shade)] transition-transform duration-300 ease-spring hover:scale-115 aria-pressed:scale-125 data-[on=true]:scale-125";
+	return (
+		<div className="flex min-h-13 flex-wrap items-center justify-between gap-3">
+			<span id="widget-color">颜色</span>
+			{/* biome-ignore lint/a11y/useSemanticElements: 一排色块，不需要 fieldset 的样式 */}
+			<div role="group" aria-labelledby="widget-color" className="flex items-center gap-3.5 pr-1">
+				{COLORS.map((color) => (
+					<button
+						key={color}
+						type="button"
+						aria-label={color}
+						aria-pressed={color === value}
+						onClick={() => onChange(color)}
+						className={cn(swatch, "outline-offset-4! grid place-items-center text-white")}
+						style={{ background: color }}
+					>
+						{color === value && "♥"}
+					</button>
+				))}
+				<label
+					data-on={custom}
+					className={cn(swatch, "cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-accent outline-offset-4")}
+					style={{ background: custom ? value : "conic-gradient(#ff9dbb,#ffd968,#8fe3c6,#8fcdff,#c9b5ff,#ff9dbb)" }}
+				>
+					<span className="sr-only">自己选颜色</span>
+					<input
+						type="color"
+						value={value}
+						onChange={(e) => onChange(e.currentTarget.value)}
+						className="absolute inset-0 size-full cursor-pointer opacity-0"
+					/>
+				</label>
+			</div>
+		</div>
+	);
+}
+
+/** 聊天窗口在网页里大概的样子 */
+const Preview = ({ widget, name, avatar }: { widget: Settings["widget"]; name: string; avatar?: string }) => (
+	<div aria-hidden="true" className="relative h-52 overflow-hidden rounded-[26px] bg-sky p-4">
+		<div className="flex gap-1.5">
+			{["#ff9dbb", "#ffd968", "#8fe3c6"].map((c) => (
+				<i key={c} className="size-2 rounded-full" style={{ background: c }} />
+			))}
+		</div>
+		<div className="mt-4 h-4 w-1/2 rounded-full bg-paper" />
+		<div className="mt-3 h-2.5 rounded-full bg-paper" />
+		<div className="mt-2 h-2.5 w-10/12 rounded-full bg-paper" />
+		<div
+			className={cn(
+				"absolute bottom-3.5 w-34 rounded-3xl bg-card p-3 shadow-[0_8px_18px_-8px_var(--shade)] transition-[left,opacity,scale] duration-500 ease-spring",
+				widget.position === "left" ? "left-3.5" : "left-[calc(100%-9.375rem)]",
+				!widget.enabled && "scale-75 opacity-0",
+			)}
+		>
+			<div className="flex items-center gap-2">
+				<Face name={name} src={avatar} className="size-7 border-2" />
+				<span className="truncate font-cute">{name}</span>
+			</div>
+			<div
+				className="mt-2 ml-auto h-5 w-24 rounded-[10px_10px_3px_10px] transition-colors"
+				style={{ background: widget.color }}
+			/>
+		</div>
+	</div>
+);
+
+export function SettingsTab({ base, site }: { base: string; site: Site }) {
+	const navigate = useNavigate();
+	const saved = useData<Settings>(`${base}/settings`);
+	const library = useData<PersonaLibrary>("personas");
+	const [draft, setDraft] = useState<Partial<Settings>>({});
+	const [key, setKey] = useState("");
+	const value = { ...saved, ...draft };
+	const patch = (v: Partial<Settings>) => setDraft((current) => ({ ...current, ...v }));
+	const { widget, limits } = value;
+	const personas = [{ ...library.default, id: "" }, ...library.presets, ...library.personas];
+	const persona = personas.find((p) => p.id === value.persona_id) ?? library.default;
+	const limit = (name: keyof Settings["limits"]) => ({
+		value: limits[name],
+		zero: "不限",
+		onChange: (v: number) => patch({ limits: { ...limits, [name]: v } }),
+	});
+	return (
+		<>
+			<div className="grid grid-cols-1 gap-x-8 gap-y-9 md:max-xl:grid-cols-2 xl:grid-cols-3">
+				<Card title="谁来当值">
+					<ul aria-label="人设" className="grid grid-cols-2 gap-3 pt-2.5">
+						{personas.map((p, i) => (
+							<li key={p.id}>
+								<button
+									type="button"
+									aria-pressed={p === persona}
+									onClick={() => patch({ persona_id: p.id })}
+									className={cn(
+										"flex h-31 w-full flex-col items-center justify-center gap-1.5 rounded-[28px] px-3",
+										pickTone(toneAt(i), p === persona),
+									)}
+								>
+									<Face src={p.avatar} name={p.name} className="wiggle size-15" />
+									<span className="max-w-full truncate font-cute text-base/6">{p.name}</span>
+								</button>
+							</li>
+						))}
+					</ul>
+					<div>
+						<Check
+							label="保留长期记忆"
+							help="聊天窗口按登录用户，聊天室按聊天室，互不相通。"
+							value={value.memory}
+							onChange={(memory) => patch({ memory })}
+						/>
+						<Count
+							label="对话保留"
+							unit="天"
+							zero="一直"
+							value={value.retention_days}
+							onChange={(retention_days) => patch({ retention_days })}
+						/>
+					</div>
+					<Field label="时区">
+						<Text list="timezones" value={value.timezone} onChange={(timezone) => patch({ timezone })} />
+						<datalist id="timezones">
+							{Intl.supportedValuesOf("timeZone").map((zone) => (
+								<option key={zone} value={zone} />
+							))}
+						</datalist>
+					</Field>
+				</Card>
+				<Card title="网站角落的聊天窗口">
+					<Check label="在网站上显示" value={widget.enabled} onChange={(enabled) => patch({ widget: { ...widget, enabled } })} />
+					<Preview widget={widget} name={persona.name} avatar={persona.avatar} />
+					<div>
+						<Colors value={widget.color} onChange={(color) => patch({ widget: { ...widget, color } })} />
+						<div className="flex min-h-13 items-center justify-between gap-3">
+							<span>位置</span>
+							<Seg
+								label="窗口位置"
+								value={widget.position}
+								onChange={(position) => patch({ widget: { ...widget, position } })}
+								items={[
+									["left", "左下角"],
+									["right", "右下角"],
+								]}
+							/>
+						</div>
+						<Check label="没登录也能聊" value={value.guests_allowed} onChange={(guests_allowed) => patch({ guests_allowed })} />
+					</div>
+					<Field
+						label="嵌入代码"
+						help={`放在页面末尾。允许嵌入的来源由网站登记：${(site.hello.origins ?? []).join("，") || "还没有登记"}`}
+					>
+						<Copyable
+							text={`<script src="${new URL("../widget.js", location.href).href}" data-site="${site.id}" defer></script>`}
+							label="复制代码"
+						/>
+					</Field>
+				</Card>
+				<div className="flex flex-col gap-6 md:max-xl:col-span-2">
+					<Card tone="lemon" tape title="每天最多" hint="访客按来源地址算，后三项整个网站合计。" className="gap-1.5">
+						<Count label="访客消息" {...limit("guest_messages")} />
+						<Count label="登录用户消息" {...limit("user_messages")} />
+						<Count label="token" step={100_000} {...limit("tokens")} />
+						<Count label="画图" {...limit("pictures")} />
+						<Count label="语音" {...limit("voices")} />
+					</Card>
+					<div className="grid grid-cols-2 gap-2.5">
+						<Button
+							confirm="换掉之后旧密钥立即失效，网站要填上新密钥才能连接。继续？"
+							onClick={async () => setKey((await api<{ key: string }>("POST", `${base}/key`)).key)}
+						>
+							换密钥
+						</Button>
+						<Button onClick={() => change("PATCH", base, { enabled: !site.enabled })}>{site.enabled ? "停用" : "启用"}</Button>
+						<Button
+							kind="danger"
+							icon="trash"
+							className="col-span-2"
+							confirm={`删除“${site.name}”以及它的内容、对话和记录？此操作不能撤销。`}
+							onClick={async () => {
+								await api("DELETE", base);
+								await navigate({ to: "/sites", replace: true });
+								await refresh();
+							}}
+						>
+							删除网站
+						</Button>
+					</div>
+				</div>
+			</div>
+			<SaveBar
+				dirty={Object.keys(draft).length > 0}
+				onSave={async () => {
+					await change<Settings>("PUT", `${base}/settings`, { ...(await api<Settings>("GET", `${base}/settings`)), ...draft });
+					setDraft({});
+				}}
+			/>
+			{key && (
+				<Dialog title="新的密钥" onClose={() => setKey("")}>
+					<p>只显示这一次。放在网站服务端的配置里，不要写进页面。</p>
+					<Copyable text={key} label="复制密钥" />
+				</Dialog>
+			)}
+		</>
+	);
+}

@@ -30,6 +30,8 @@ type Room struct {
 	Frequency   *float64  `json:"frequency"`
 	PausedUntil time.Time `json:"paused_until"`
 	ActiveAt    time.Time `json:"active_at"`
+	// Last 是最近一条消息的开头，私聊为空。只在列出聊天室时填写。
+	Last string `json:"last"`
 }
 
 // Message 是保存下来的一条聊天消息。
@@ -55,7 +57,24 @@ const roomColumns = `id, name, direct, comments, listen, learn, remember, freque
 
 // Rooms 列出网站的聊天室，不含评论区，最近活跃的在前。
 func (s *Service) Rooms(ctx context.Context, siteID string) ([]Room, error) {
-	return store.Query(ctx, s.DB.Read, scanRoom, `SELECT `+roomColumns+` FROM chat_rooms WHERE site_id = ? AND comments = 0 ORDER BY active_at DESC LIMIT 200`, siteID)
+	list, err := store.Query(ctx, s.DB.Read, scanRoom, `SELECT `+roomColumns+` FROM chat_rooms WHERE site_id = ? AND comments = 0 ORDER BY active_at DESC LIMIT 200`, siteID)
+	if err != nil {
+		return nil, err
+	}
+	last := map[string]string{}
+	if _, err := store.Query(ctx, s.DB.Read, func(r *sql.Rows) (struct{}, error) {
+		var room, text string
+		err := r.Scan(&room, &text)
+		last[room] = clip(text, 60)
+		return struct{}{}, err
+	}, `SELECT room_id, text FROM chat_messages WHERE seq IN (SELECT max(m.seq) FROM chat_messages m JOIN chat_rooms r ON r.site_id = m.site_id AND r.id = m.room_id
+		WHERE m.site_id = ? AND r.comments = 0 AND r.direct = 0 GROUP BY m.room_id)`, siteID); err != nil {
+		return nil, err
+	}
+	for i := range list {
+		list[i].Last = last[list[i].ID]
+	}
+	return list, nil
 }
 
 func (s *Service) room(ctx context.Context, siteID, id string) (*Room, error) {

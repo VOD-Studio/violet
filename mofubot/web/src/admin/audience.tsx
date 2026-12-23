@@ -1,5 +1,11 @@
-import type { Audience, Site } from "./api.ts";
-import { Check, Choice, Field } from "./ui.tsx";
+import { type Audience, type Site, siteName } from "./api.ts";
+import { Hint, Seg } from "./ui.tsx";
+
+const HINTS: Record<string, string> = {
+	all: "群聊里也能用。",
+	users: "群聊里不能用，只有登录用户在聊天窗口里能用。",
+	admins: "只有网站的管理员在聊天窗口里能用。",
+};
 
 /** 设置一项能力给谁用、在哪些网站用 */
 export function AudienceFields({
@@ -13,31 +19,42 @@ export function AudienceFields({
 }) {
 	return (
 		<>
-			<Field label="谁可以使用" help="聊天室里只能使用对所有人开放的能力。">
-				<Choice
+			<div className="flex flex-col gap-1.5">
+				<h3 className="font-cute text-lg/6.5">谁可以用</h3>
+				<Seg
+					label="谁可以用"
 					value={value.access}
 					onChange={(access) => onChange({ access })}
-					options={[
-						{ value: "all", label: "所有人" },
-						{ value: "users", label: "登录用户" },
-						{ value: "admins", label: "网站管理员" },
+					items={[
+						["all", "所有人"],
+						["users", "登录用户"],
+						["admins", "管理员"],
 					]}
 				/>
-			</Field>
+				<Hint>{HINTS[value.access]}</Hint>
+			</div>
 			{sites.length > 1 && (
-				<fieldset className="flex flex-col gap-3">
-					<legend className="mb-2 font-medium">
-						用于哪些网站 <span className="font-normal text-muted-foreground text-xs">都不选表示全部</span>
-					</legend>
-					{sites.map((s) => (
-						<Check
-							key={s.id}
-							label={s.name}
-							value={value.sites.includes(s.id)}
-							onChange={(on) => onChange({ sites: on ? [...value.sites, s.id] : value.sites.filter((id) => id !== s.id) })}
-						/>
-					))}
-				</fieldset>
+				<div className="flex flex-col gap-1.5">
+					<h3 className="font-cute text-lg/6.5">用在哪些网站</h3>
+					{/* biome-ignore lint/a11y/useSemanticElements: 一组按钮，不需要 fieldset 的样式 */}
+					<div role="group" aria-label="用在哪些网站" className="flex flex-wrap gap-2">
+						{sites.map((s) => {
+							const on = value.sites.includes(s.id);
+							return (
+								<button
+									key={s.id}
+									type="button"
+									aria-pressed={on}
+									onClick={() => onChange({ sites: on ? value.sites.filter((id) => id !== s.id) : [...value.sites, s.id] })}
+									className="h-11 max-w-full truncate rounded-2xl bg-field px-4 font-cute transition-colors not-aria-pressed:hover:bg-lilac aria-pressed:bg-sun aria-pressed:text-plum"
+								>
+									{siteName(s)}
+								</button>
+							);
+						})}
+					</div>
+					<Hint>都不选表示全部。</Hint>
+				</div>
 			)}
 		</>
 	);

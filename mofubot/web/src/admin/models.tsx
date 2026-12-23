@@ -1,291 +1,536 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUp, FlaskConical, Pencil, Plus, Trash2, WandSparkles, X } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { tidyAddress } from "./address.ts";
-import { api, type CatalogModel, type Detected, type Model, type ModelConfig, type Provider, type Vendor } from "./api.ts";
+import {
+	api,
+	type CatalogModel,
+	type Connections,
+	type Detected,
+	type Model,
+	type ModelConfig,
+	type Provider,
+	type Task,
+} from "./api.ts";
+import { seconds, yuan } from "./format.ts";
+import { Die, Icon, type IconName } from "./icon.tsx";
+import { cn } from "./lib/utils.ts";
 import { change, refresh, useData } from "./query.ts";
 import {
 	Advanced,
 	Button,
+	Card,
 	Check,
 	Choice,
+	Count,
+	Decimal,
 	Dialog,
-	Empty,
 	Field,
-	Fields,
 	Hint,
+	Item,
 	JsonArea,
-	NumberInput,
-	PageHeader,
-	Panel,
-	Row,
-	Rows,
+	List,
+	Page,
 	report,
 	Tag,
 	Text,
+	Thumb,
+	TONES,
+	type Tone,
 	toast,
+	useAction,
+	useSettled,
 } from "./ui.tsx";
+
+const LOOKS: Record<string, { icon: IconName; tone: Tone }> = {
+	chat: { icon: "chat", tone: "sky" },
+	light: { icon: "bolt", tone: "lemon" },
+	vision: { icon: "eye", tone: "mint" },
+	embedding: { icon: "search", tone: "lilac" },
+	image: { icon: "paint", tone: "peach" },
+	speech: { icon: "mic", tone: "pink" },
+	hearing: { icon: "hearing", tone: "sky" },
+};
 
 const USES: Record<CatalogModel["use"], string> = {
 	chat: "对话",
-	embedding: "文本向量",
-	image: "生成图片",
+	embedding: "内容检索",
+	image: "画图",
 	speech: "说话",
 	hearing: "听语音",
 	voice: "语音",
 	other: "其他",
 };
 
-const fromVendor = (v?: Vendor): Partial<Provider> => ({ kind: v?.kind, base_url: v?.base_url });
+/** 还没有模型可用的任务。看图可以用能看图的对话模型 */
+function missingTasks({ tasks, models, routes }: ModelConfig) {
+	const chosen = (task: string) => models.filter((m) => routes[task]?.includes(m.id));
+	return tasks.filter(({ id, fallback }) => {
+		if (chosen(id).length > 0) return false;
+		const spare = chosen(fallback ?? "");
+		return id === "vision" ? !spare.some((m) => m.vision) : spare.length === 0;
+	});
+}
+
+type Tests = Record<string, { ok: boolean; text: string }>;
 
 export function ModelsPage() {
 	const data = useData<ModelConfig>("models");
-	const [provider, setProvider] = useState<Partial<Provider> | null>(null);
-	const [model, setModel] = useState<Partial<Model> | null>(null);
-	const [detecting, setDetecting] = useState("");
-	const [found, setFound] = useState<{ id: string; text: string } | null>(null);
-	const detect = async (id: string) => {
-		setDetecting(id);
+	const [task, setTask] = useState<Task | null>(null);
+	const [tests, setTests] = useState<Tests>({});
+	const [detecting, setDetecting] = useState(false);
+	const missing = missingTasks(data);
+	const usable = data.providers.filter((p) => p.enabled);
+	const detect = async (ids: string[]) => {
+		setDetecting(true);
 		try {
-			const result = await api<Detected>("POST", `providers/${id}/detect`);
-			const chosen = data.tasks.filter((t) => result.chosen[t.id]).map((t) => `${t.label}用 ${result.chosen[t.id]}`);
-			const missing = result.missing.length > 0 ? `还缺少：${result.missing.join("、")}，可以再添加一个提供这些模型的来源。` : "";
-			const count = result.models > 0 ? `找到 ${result.models} 个模型。` : "";
-			setFound({ id, text: `${count}${chosen.length > 0 ? `已选用：${chosen.join("，")}。` : "分配没有变化。"}${missing}` });
-		} catch (error) {
-			report(error);
+			let left: string[] = [];
+			for (const id of ids) {
+				left = (await api<Detected>("POST", `providers/${id}/detect`)).missing;
+				if (left.length === 0) break;
+			}
+			toast(left.length === 0 ? "每一项都有模型了" : `还缺${left.join("、")}，可以再加一个提供它们的来源`);
 		} finally {
-			setDetecting("");
+			setDetecting(false);
 			await refresh();
 		}
 	};
+	const testAll = async () => {
+		// 画图按张收费，不测
+		const ids = new Set(Object.entries(data.routes).flatMap(([id, list]) => (id === "image" ? [] : list)));
+		const results = await Promise.all(
+			[...ids].map(async (id) => {
+				const result = await api<{ reply: string }>("POST", `models/${id}/test`).then(
+					({ reply }) => ({ ok: true, text: reply }),
+					(error) => ({ ok: false, text: error instanceof Error ? error.message : String(error) }),
+				);
+				setTests((now) => ({ ...now, [id]: result }));
+				return result;
+			}),
+		);
+		const failed = results.filter((r) => !r.ok);
+		toast(failed.length === 0 ? "都能用。画图要收费，没有测" : `${failed.length} 个模型没有通过，打开对应的任务看原因`);
+	};
 	return (
-		<>
-			<PageHeader title="模型">
-				<Button kind="primary" icon={Plus} onClick={() => setProvider({ ...fromVendor(data.vendors[0]), enabled: true })}>
-					添加来源
-				</Button>
-			</PageHeader>
-			{data.providers.length === 0 && <Empty>还没有模型来源。选一个服务商，粘贴密钥，模型会自动选好。</Empty>}
-			{data.providers.map((p) => (
-				<Panel
-					key={p.id}
-					title={
-						<>
-							{p.name} {!p.enabled && <Tag>已停用</Tag>} {!p.has_key && <Tag tone="lemon">未设置密钥</Tag>}
-						</>
-					}
-					hint={`${data.kinds.find((k) => k.id === p.kind)?.label ?? `${p.kind}（不可用）`}，${p.base_url || "默认地址"}`}
+		<Page title="模型" actions={data.models.length > 0 && <Button onClick={testAll}>测一遍</Button>}>
+			<div className="grid grid-cols-1 items-start gap-x-9 gap-y-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+				<section aria-label="任务分配" className="flex min-w-0 flex-col gap-4">
+					<Card
+						tone="lemon"
+						tape
+						className="py-3! pr-3!"
+						title={
+							<span role="status" className="text-[19px]">
+								{detecting
+									? "正在逐个试用模型，可能要一两分钟"
+									: usable.length === 0
+										? "先添加一个来源，模型会自动选好"
+										: missing.length > 0
+											? `${missing.map((t) => t.label).join("、")}还缺模型`
+											: "全部配好啦"}
+							</span>
+						}
+						actions={
+							usable.length > 0 && (
+								<Button
+									kind="primary"
+									state={detecting ? "busy" : undefined}
+									disabled={missing.length === 0 && !detecting}
+									onClick={() => detect(usable.map((p) => p.id))}
+								>
+									自动配好
+								</Button>
+							)
+						}
+					/>
+					<ul className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+						{data.tasks.map((t, i) => (
+							<li key={t.id} className="enter" style={{ "--i": i }}>
+								<TaskTile task={t} data={data} tests={tests} onOpen={() => setTask(t)} />
+							</li>
+						))}
+						<li className="enter" style={{ "--i": data.tasks.length }}>
+							<WebTile speed={data.speed.search} />
+						</li>
+					</ul>
+				</section>
+				<Sources data={data} onAdded={(id) => detect([id]).catch(report)} />
+			</div>
+			{task && <TaskDialog task={task} data={data} tests={tests} onClose={() => setTask(null)} />}
+		</Page>
+	);
+}
+
+const TILE = "flex h-full w-full flex-col gap-4 rounded-[28px] px-5 pt-4 pb-4.5 text-left";
+
+function TaskTile({ task, data, tests, onOpen }: { task: Task; data: ModelConfig; tests: Tests; onOpen: () => void }) {
+	const { icon, tone } = LOOKS[task.id] ?? { icon: "model", tone: "off" };
+	const chosen = data.routes[task.id] ?? [];
+	const names = chosen.map((id) => data.models.find((m) => m.id === id)?.name ?? id);
+	const fallback = data.tasks.find((t) => t.id === task.fallback);
+	const missing = missingTasks(data).includes(task);
+	const failed = chosen.some((id) => tests[id]?.ok === false);
+	const speed = data.speed[task.id];
+	return (
+		<button type="button" onClick={onOpen} className={cn(TILE, TONES[tone])}>
+			<span className="flex w-full items-center gap-3.5">
+				<Icon name={icon} size={52} className="wiggle -my-1" />
+				<span className="min-w-0 flex-1">
+					<span className="block font-cute text-xl/6.5">{task.label}</span>
+					<span className="block truncate text-mut text-sm">{task.help}</span>
+				</span>
+				{failed ? <Tag tone="pink">没通过</Tag> : speed ? <span className="text-mut text-sm">{seconds(speed)}</span> : null}
+			</span>
+			<span className="flex w-full items-center gap-1.5 text-sm">
+				{names.length === 0 && (
+					<span className="flex h-9 min-w-0 flex-1 items-center justify-center rounded-[14px] bg-paper/55 px-3 text-mut">
+						{missing || !fallback ? "还没有模型" : `和${fallback.label}用同一个`}
+					</span>
+				)}
+				{names.slice(0, 2).map((name, i) => (
+					<span key={name} className="contents">
+						{i > 0 && <Icon name="next" size={16} />}
+						<span
+							className={cn(
+								"flex h-9 min-w-0 flex-1 items-center justify-center rounded-[14px] px-3",
+								i === 0 ? "bg-paper" : "bg-paper/55 text-mut",
+							)}
+						>
+							<span className="truncate">{name}</span>
+						</span>
+					</span>
+				))}
+				{names.length > 2 && <span className="text-mut">+{names.length - 2}</span>}
+			</span>
+		</button>
+	);
+}
+
+/** 联网不用选模型，在“连接”里设置 */
+function WebTile({ speed }: { speed?: number }) {
+	const { settings, search_kinds } = useData<Connections>("connections");
+	const kind = search_kinds.find((k) => k.id === settings.web.search);
+	return (
+		<Link to="/connections" className={cn(TILE, TONES.lilac)}>
+			<span className="flex w-full items-center gap-3.5">
+				<Icon name="web" size={52} className="wiggle -my-1" />
+				<span className="min-w-0 flex-1">
+					<span className="block font-cute text-xl/6.5">联网</span>
+					<span className="block truncate text-mut text-sm">搜索和读网页，在“连接”里设置</span>
+				</span>
+				{speed ? <span className="text-mut text-sm">{seconds(speed)}</span> : null}
+			</span>
+			<span
+				className={cn(
+					"flex h-9 w-full items-center justify-center rounded-[14px] px-3 text-sm",
+					kind ? "bg-paper" : "bg-paper/55 text-mut",
+				)}
+			>
+				<span className="truncate">{kind?.label ?? "没有打开"}</span>
+			</span>
+		</Link>
+	);
+}
+
+function TaskDialog({ task, data, tests, onClose }: { task: Task; data: ModelConfig; tests: Tests; onClose: () => void }) {
+	const chosen = data.routes[task.id] ?? [];
+	const fallback = data.tasks.find((t) => t.id === task.fallback);
+	const named = (id: string) => {
+		const m = data.models.find((m) => m.id === id);
+		return { model: m?.name ?? id, provider: data.providers.find((p) => p.id === m?.provider_id)?.name ?? "" };
+	};
+	const set = (models: string[]) => change("PUT", `routes/${task.id}`, { models });
+	return (
+		<Dialog title={task.label} onClose={onClose}>
+			<Hint>{task.help}。前一个失败时换下一个，自己改过之后不会再被自动修改。</Hint>
+			{chosen.length === 0 && <p>{fallback ? `现在和${fallback.label}用同一个模型。` : "还没有模型。"}</p>}
+			<ol className="flex flex-col gap-2.5">
+				{chosen.map((id, i) => {
+					const { model, provider } = named(id);
+					const test = tests[id];
+					return (
+						<li key={id} className="flex items-center gap-2 rounded-3xl bg-off py-2 pr-2 pl-4.5">
+							<span className="min-w-0 flex-1">
+								<span className="wrap-anywhere block">{model}</span>
+								<span className="block text-mut text-sm">{provider}</span>
+								{test && <span className={cn("wrap-anywhere block text-sm", !test.ok && "text-bad")}>{test.text}</span>}
+							</span>
+							{i > 0 && (
+								<Button
+									kind="plain"
+									onClick={() => set([...chosen.slice(0, i - 1), id, chosen[i - 1] as string, ...chosen.slice(i + 1)])}
+								>
+									先用它
+								</Button>
+							)}
+							<Button kind="plain" icon="close" label={`移除 ${model}`} onClick={() => set(chosen.filter((c) => c !== id))} />
+						</li>
+					);
+				})}
+			</ol>
+			<Choice
+				label={`为${task.label}添加模型`}
+				placeholder={data.models.length > chosen.length ? "添加模型" : "没有别的模型了"}
+				value=""
+				onChange={(id) => {
+					set([...chosen, id]).catch(report);
+				}}
+				options={data.models
+					.filter((m) => !chosen.includes(m.id))
+					.map((m) => ({ value: m.id, label: m.name, group: named(m.id).provider }))}
+			/>
+		</Dialog>
+	);
+}
+
+/** 直接显示的服务商数量，其余放进“更多” */
+const SHOWN = 5;
+const CUSTOM = "kind:";
+
+function Sources({ data, onAdded }: { data: ModelConfig; onAdded: (id: string) => void }) {
+	const [chosen, setChosen] = useState("");
+	const [editing, setEditing] = useState<Provider | null>(null);
+	const [model, setModel] = useState<Partial<Model> | null>(null);
+	const provider = data.providers.find((p) => p.id === chosen) ?? data.providers[0];
+	const models = data.models.filter((m) => m.provider_id === provider?.id);
+	return (
+		<div className="flex min-w-0 flex-col gap-4">
+			<AddSource data={data} onAdded={onAdded} />
+			<List label="已添加的来源">
+				{data.providers.map((p) => {
+					const count = data.models.filter((m) => m.provider_id === p.id).length;
+					const spent = data.spend[p.id] ?? 0;
+					return (
+						<Item
+							key={p.id}
+							media={<Die name={p.name} size={42} />}
+							title={p.name}
+							hint={!p.enabled ? "已停用" : `${count} 个模型${spent > 0 ? "，30 天估算" : p.has_key ? "" : "，没有密钥"}`}
+							end={spent > 0 && <span className="font-cute text-lg">{yuan(spent)}</span>}
+							selected={p === provider}
+							onClick={() => setChosen(p.id)}
+						/>
+					);
+				})}
+			</List>
+			{provider && (
+				<Card
+					key={provider.id}
+					tone="off"
+					className="gap-2!"
+					title={provider.name}
 					actions={
 						<>
-							<Button icon={WandSparkles} disabled={detecting !== "" || !p.enabled} onClick={() => detect(p.id)}>
-								{detecting === p.id ? "正在检测…" : "自动配置"}
-							</Button>
-							<Button icon={Pencil} label="编辑来源" onClick={() => setProvider(p)} />
+							<Button kind="plain" icon="edit" label={`设置 ${provider.name}`} onClick={() => setEditing(provider)} />
 							<Button
-								kind="danger"
-								icon={Trash2}
-								label="删除来源"
-								confirm={`删除“${p.name}”及其全部模型？`}
-								onClick={() => change("DELETE", `providers/${p.id}`)}
+								kind="plain"
+								icon="add"
+								label={`给 ${provider.name} 添加模型`}
+								onClick={() => setModel({ provider_id: provider.id })}
 							/>
 						</>
 					}
 				>
-					{detecting === p.id && <p role="status">正在逐个试用模型，可能需要一两分钟，离开本页也会继续。</p>}
-					{detecting !== p.id && found?.id === p.id && <p role="status">{found.text}</p>}
-					<Rows>
-						{data.models
-							.filter((m) => m.provider_id === p.id)
-							.map((m) => (
-								<Row
-									key={m.id}
-									title={
-										<>
-											{m.name} {m.vision && <Tag tone="sky">可看图</Tag>}
-										</>
-									}
-									hint={m.name !== m.model && m.model}
-									actions={
-										<>
-											<Button
-												icon={FlaskConical}
-												label={`测试 ${m.name}`}
-												onClick={async () => {
-													const { reply } = await api<{ reply: string }>("POST", `models/${m.id}/test`);
-													toast(`正常：${reply}`);
-												}}
-											/>
-											<Button icon={Pencil} label={`编辑 ${m.name}`} onClick={() => setModel(m)} />
-											<Button
-												kind="danger"
-												icon={Trash2}
-												label={`删除 ${m.name}`}
-												confirm={`删除模型“${m.name}”？`}
-												onClick={() => change("DELETE", `models/${m.id}`)}
-											/>
-										</>
-									}
-								/>
-							))}
-					</Rows>
-					<Button kind="plain" icon={Plus} className="self-start" onClick={() => setModel({ provider_id: p.id })}>
-						手动添加模型
-					</Button>
-				</Panel>
-			))}
-			{data.models.length > 0 && <Routes data={data} />}
-			{provider && (
-				<ProviderDialog
-					value={provider}
-					data={data}
-					onClose={() => setProvider(null)}
-					onSaved={(saved) => {
-						if (!provider.id && saved.enabled) void detect(saved.id);
-					}}
-				/>
+					{models.length > 0 && (
+						<div aria-hidden="true" className="grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem] gap-1.5 text-[13px] text-mut">
+							<span>模型</span>
+							<span className="text-center">输入 ¥</span>
+							<span className="text-center">输出 ¥</span>
+						</div>
+					)}
+					<ul className="flex max-h-80 flex-col gap-1 overflow-y-auto">
+						{models.map((m) => (
+							<ModelRow key={m.id} model={m} onOpen={() => setModel(m)} />
+						))}
+					</ul>
+					<Hint>
+						{models.length > 0
+							? "每百万 token 的价格，来自社区维护的公开价目表，按 1 美元 = 7 元折算，每天更新。改过的不再更新，查不到的留空。"
+							: "还没有模型。"}
+					</Hint>
+				</Card>
 			)}
+			{editing && <ProviderDialog value={editing} data={data} onClose={() => setEditing(null)} />}
 			{model && <ModelDialog value={model} data={data} onClose={() => setModel(null)} />}
-		</>
+		</div>
 	);
 }
 
-function Routes({ data }: { data: ModelConfig }) {
-	const named = (id: string) => {
-		const m = data.models.find((m) => m.id === id);
-		const p = data.providers.find((p) => p.id === m?.provider_id);
-		return { model: m?.name ?? id, provider: p?.name ?? "" };
+function ModelRow({ model, onOpen }: { model: Model; onOpen: () => void }) {
+	const [draft, setDraft] = useSettled((price: Partial<Model>) => change("PUT", "models", { ...model, ...price }));
+	const price = { price_input: model.price_input, price_output: model.price_output, ...draft };
+	return (
+		<li className="grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem] items-center gap-1.5">
+			<button
+				type="button"
+				onClick={onOpen}
+				title={model.name}
+				className="flex h-11 min-w-0 items-center rounded-xl text-left text-sm hover:underline"
+			>
+				<span className="truncate">{model.name}</span>
+				<span className="sr-only">，设置</span>
+			</button>
+			<Decimal
+				label={`${model.name} 的输入价格`}
+				value={price.price_input}
+				onChange={(price_input) => setDraft({ ...price, price_input })}
+			/>
+			<Decimal
+				label={`${model.name} 的输出价格`}
+				value={price.price_output}
+				onChange={(price_output) => setDraft({ ...price, price_output })}
+			/>
+		</li>
+	);
+}
+
+function AddSource({ data, onAdded }: { data: ModelConfig; onAdded: (id: string) => void }) {
+	const [chosen, setChosen] = useState(data.vendors[0]?.id ?? "");
+	const [key, setKey] = useState("");
+	const [address, setAddress] = useState("");
+	const [state, run] = useAction();
+	const vendor = data.vendors.find((v) => v.id === chosen);
+	const kind = data.kinds.find((k) => CUSTOM + k.id === chosen);
+	const first = data.vendors.slice(0, SHOWN);
+	const elsewhere = !first.some((v) => v.id === chosen);
+	// 换服务商时清掉密钥，免得发给另一家
+	const pick = (id: string) => {
+		setChosen(id);
+		setKey("");
 	};
 	return (
-		<Panel title="任务分配" hint="一般不用调整。每项按顺序使用，前一个失败时换下一个；自己改过的分配不会再被自动修改。">
-			<Rows>
-				{data.tasks.map((task) => {
-					const chosen = data.routes[task.id] ?? [];
-					const fallback = data.tasks.find((t) => t.id === task.fallback);
-					const set = (models: string[]) => change("PUT", `routes/${task.id}`, { models });
-					return (
-						<li key={task.id} className="grid gap-3 py-4 first:pt-0 last:pb-0 md:grid-cols-[1fr_1.4fr]">
-							<div>
-								<div className="font-medium">{task.label}</div>
-								<div className="text-muted-foreground text-xs">{task.help}</div>
-							</div>
-							<div className="flex min-w-0 flex-col gap-2">
-								{chosen.length === 0 && <Hint>{fallback ? `使用“${fallback.label}”的模型` : "未配置"}</Hint>}
-								{chosen.map((id, i) => {
-									const { model, provider } = named(id);
-									return (
-										<div key={id} className="flex items-center gap-1 rounded-xl bg-muted py-1 pr-1 pl-3">
-											<span className="wrap-anywhere min-w-0 flex-1">
-												{i + 1}. {model} <span className="text-muted-foreground text-xs">{provider}</span>
-											</span>
-											{i > 0 && (
-												<Button
-													kind="plain"
-													icon={ArrowUp}
-													label={`上移 ${model}`}
-													onClick={() => set([...chosen.slice(0, i - 1), id, chosen[i - 1] as string, ...chosen.slice(i + 1)])}
-												/>
-											)}
-											<Button kind="plain" icon={X} label={`移除 ${model}`} onClick={() => set(chosen.filter((c) => c !== id))} />
-										</div>
-									);
-								})}
-								<Choice
-									label={`为${task.label}添加模型`}
-									placeholder="添加模型…"
-									value=""
-									onChange={(id) => {
-										set([...chosen, id]).catch(report);
-									}}
-									options={data.models
-										.filter((m) => !chosen.includes(m.id))
-										.map((m) => ({ value: m.id, label: m.name, group: named(m.id).provider }))}
-								/>
-							</div>
-						</li>
-					);
-				})}
-			</Rows>
-		</Panel>
+		<form
+			className="sheet-dots flex flex-col gap-3 rounded-4xl p-5"
+			onSubmit={(e) => {
+				e.preventDefault();
+				void run(async () => {
+					const saved = await change<Provider>("PUT", "providers", {
+						kind: vendor?.kind ?? kind?.id,
+						base_url: vendor?.base_url ?? tidyAddress(address, kind?.id ?? ""),
+						api_key: key,
+						enabled: true,
+					});
+					setKey("");
+					setAddress("");
+					onAdded(saved.id);
+				});
+			}}
+		>
+			<h2 className="font-cute text-[22px]/7.5">添加来源</h2>
+			{/* biome-ignore lint/a11y/useSemanticElements: 一组按钮，不需要 fieldset 的样式 */}
+			<div role="group" aria-label="服务商" className="relative grid grid-cols-3 gap-1.5 font-cute text-base">
+				<Thumb className="rounded-2xl bg-sun" />
+				{first.map((v) => (
+					<button
+						key={v.id}
+						type="button"
+						aria-pressed={v.id === chosen}
+						onClick={() => pick(v.id)}
+						className="relative h-11 truncate rounded-2xl px-1.5 transition-colors not-aria-pressed:hover:bg-paper aria-pressed:text-plum"
+					>
+						{v.label}
+					</button>
+				))}
+				<div
+					data-on={elsewhere}
+					className="relative [&>button]:h-11 [&>button]:justify-center [&>button]:gap-1 [&>button]:rounded-2xl [&>button]:bg-transparent [&>button]:px-1.5 data-[on=true]:[&>button]:text-plum"
+				>
+					<Choice
+						label="更多服务商"
+						placeholder="更多"
+						value={elsewhere ? chosen : ""}
+						onChange={pick}
+						options={[
+							...data.vendors.slice(SHOWN).map((v) => ({ value: v.id, label: v.label })),
+							...data.kinds.map((k) => ({ value: CUSTOM + k.id, label: k.label, group: "其他服务，自己填写地址" })),
+						]}
+					/>
+				</div>
+			</div>
+			{kind && (
+				<Text
+					type="text"
+					inputMode="url"
+					aria-label="接口地址"
+					required={!kind.default_base_url}
+					placeholder={kind.default_base_url ?? "接口地址，https://"}
+					value={address}
+					onChange={setAddress}
+				/>
+			)}
+			<div className="field flex items-center gap-1.5 py-1.75 pr-2 pl-4.5">
+				<input
+					type="password"
+					autoComplete="off"
+					aria-label="密钥"
+					required={Boolean(vendor?.key_url)}
+					placeholder={vendor && !vendor.key_url ? "不需要密钥" : "粘贴密钥"}
+					value={key}
+					onChange={(e) => setKey(e.currentTarget.value)}
+					className="h-11 min-w-0 flex-1 bg-transparent text-base"
+				/>
+				<Button type="submit" kind="primary" state={state}>
+					添加
+				</Button>
+			</div>
+			<p className="min-h-10 text-mut text-sm">
+				密钥只发给{vendor ? ` ${vendor.label}` : "这个地址"}，加密保存。模型会自动试用并配好。
+				{vendor?.key_url && (
+					<a href={vendor.key_url} target="_blank" rel="noreferrer" className="rounded-md underline underline-offset-4">
+						去申请密钥
+					</a>
+				)}
+			</p>
+		</form>
 	);
 }
 
-function ProviderDialog({
-	value,
-	data,
-	onClose,
-	onSaved,
-}: {
-	value: Partial<Provider>;
-	data: ModelConfig;
-	onClose: () => void;
-	onSaved: (saved: Provider) => void;
-}) {
+function ProviderDialog({ value, data, onClose }: { value: Provider; data: ModelConfig; onClose: () => void }) {
 	const [draft, setDraft] = useState(value);
-	const patch = (v: Partial<Provider>) => setDraft({ ...draft, ...v });
+	const patch = (v: Partial<Provider>) => setDraft((now) => ({ ...now, ...v }));
 	const kind = data.kinds.find((k) => k.id === draft.kind);
-	const vendor = data.vendors.find((v) => v.kind === draft.kind && v.base_url === draft.base_url);
 	return (
 		<Dialog
-			title={draft.id ? "编辑来源" : "添加来源"}
-			saveLabel={draft.id ? "保存" : "添加并自动配置"}
+			title={value.name}
 			onClose={onClose}
-			onSave={async () => {
-				const base_url = draft.id ? draft.base_url : tidyAddress(draft.base_url ?? "", draft.kind ?? "");
-				onSaved(await change<Provider>("PUT", "providers", { ...draft, base_url }));
-			}}
+			onSave={() => change("PUT", "providers", draft)}
+			actions={
+				<Button
+					kind="danger"
+					icon="trash"
+					label="删除来源"
+					confirm={`删除“${value.name}”和它的全部模型？`}
+					onClick={async () => {
+						await change("DELETE", `providers/${value.id}`);
+						onClose();
+					}}
+				/>
+			}
 		>
-			{!draft.id && (
-				<Field label="服务商">
-					<Choice
-						value={vendor?.id ?? `kind:${draft.kind}`}
-						onChange={(id) => {
-							const next = data.vendors.find((v) => v.id === id);
-							patch(next ? fromVendor(next) : { kind: id.slice("kind:".length), base_url: "" });
-						}}
-						options={[
-							...data.vendors.map((v) => ({ value: v.id, label: v.label })),
-							...data.kinds.map((k) => ({ value: `kind:${k.id}`, label: k.label, group: "其他服务，自己填写地址" })),
-						]}
-					/>
-				</Field>
-			)}
-			{(draft.id || !vendor) && (
-				<Field label="接口地址" help={kind?.default_base_url ? `留空使用 ${kind.default_base_url}` : kind?.help}>
-					<Text value={draft.base_url ?? ""} onChange={(base_url) => patch({ base_url })} />
-				</Field>
-			)}
-			<Field label="密钥" help={draft.has_key ? "已保存。留空保持不变，填 - 清除。" : "加密保存，之后不会再显示。"}>
+			<Check label="启用" value={draft.enabled} onChange={(enabled) => patch({ enabled })} />
+			<Field label="密钥" help={draft.has_key ? "已经保存过。留空不改，填 - 清除。" : "加密保存，之后不再显示。"}>
 				<Text type="password" value={draft.api_key ?? ""} onChange={(api_key) => patch({ api_key })} />
 			</Field>
-			{vendor?.key_url && !draft.has_key && (
-				<p>
-					还没有密钥？
-					<a href={vendor.key_url} target="_blank" rel="noreferrer" className="text-link underline underline-offset-4">
-						到 {vendor.label} 申请
-					</a>
-				</p>
-			)}
+			<Field label="名称">
+				<Text value={draft.name} onChange={(name) => patch({ name })} />
+			</Field>
 			<Advanced>
-				<Field label="名称" help="留空时使用服务商名称。">
-					<Text value={draft.name ?? ""} onChange={(name) => patch({ name })} />
+				<Field label="接口地址" help={kind?.default_base_url ? `留空使用 ${kind.default_base_url}` : kind?.help}>
+					<Text value={draft.base_url} onChange={(base_url) => patch({ base_url })} />
 				</Field>
-				{draft.id && (
-					<Field label="种类" help={kind?.help}>
-						<Choice
-							value={draft.kind ?? ""}
-							onChange={(kind) => patch({ kind })}
-							options={data.kinds.map((k) => ({ value: k.id, label: k.label }))}
-						/>
-					</Field>
-				)}
+				<Field label="种类" help={kind?.help}>
+					<Choice
+						value={draft.kind}
+						onChange={(kind) => patch({ kind })}
+						options={data.kinds.map((k) => ({ value: k.id, label: k.label }))}
+					/>
+				</Field>
 				<Field label="附加请求头（JSON）">
 					<JsonArea value={draft.headers} onChange={(headers) => patch({ headers: headers as Record<string, string> })} />
 				</Field>
 				<Field label="来源选项（JSON）" help="例如 OpenAI 兼容接口可用 max_tokens_field 指定输出上限的字段名。">
 					<JsonArea value={draft.options} onChange={(options) => patch({ options })} />
 				</Field>
-				<Check label="启用" value={draft.enabled ?? true} onChange={(enabled) => patch({ enabled })} />
 			</Advanced>
 		</Dialog>
 	);
@@ -293,17 +538,17 @@ function ProviderDialog({
 
 function ModelDialog({ value, data, onClose }: { value: Partial<Model>; data: ModelConfig; onClose: () => void }) {
 	const [draft, setDraft] = useState(value);
-	// 不能列出模型的来源仍可手动填写。
+	// 不能列出模型的来源仍可手动填写
 	const path = `providers/${value.provider_id}/catalog`;
 	const { data: catalog = [] } = useQuery({
 		queryKey: [path],
 		queryFn: () => api<{ models: CatalogModel[] | null }>("GET", path).then(({ models }) => models ?? []),
 		meta: { quiet: true },
 	});
-	const patch = (v: Partial<Model>) => setDraft({ ...draft, ...v });
+	const patch = (v: Partial<Model>) => setDraft((now) => ({ ...now, ...v }));
 	return (
 		<Dialog
-			title={draft.id ? "编辑模型" : "添加模型"}
+			title={value.id ? (value.name ?? "") : "添加模型"}
 			onClose={onClose}
 			onSave={async () => {
 				const saved = await change<Model>("PUT", "models", draft);
@@ -312,10 +557,34 @@ function ModelDialog({ value, data, onClose }: { value: Partial<Model>; data: Mo
 					await change("PUT", "routes/chat", { models: [saved.id] });
 				}
 			}}
+			actions={
+				value.id && (
+					<>
+						<Button
+							kind="danger"
+							icon="trash"
+							label="删除模型"
+							confirm={`删除模型“${value.name}”？`}
+							onClick={async () => {
+								await change("DELETE", `models/${value.id}`);
+								onClose();
+							}}
+						/>
+						<Button
+							onClick={async () => {
+								const { reply } = await api<{ reply: string }>("POST", `models/${value.id}/test`);
+								toast(`能用：${reply}`);
+							}}
+						>
+							测一下
+						</Button>
+					</>
+				)
+			}
 		>
 			<Field
 				label="模型标识"
-				help={catalog.length > 0 ? `可以从来源提供的 ${catalog.length} 个模型中选择。` : "填写服务商文档中的模型名称。"}
+				help={catalog.length > 0 ? `可以从来源提供的 ${catalog.length} 个模型里选。` : "填写服务商文档里的模型名称。"}
 			>
 				<Text
 					required
@@ -331,22 +600,33 @@ function ModelDialog({ value, data, onClose }: { value: Partial<Model>; data: Mo
 					))}
 				</datalist>
 			</Field>
-			<Check label="支持图片输入" value={draft.vision ?? false} onChange={(vision) => patch({ vision })} />
+			<Check label="看得懂图片" value={draft.vision ?? false} onChange={(vision) => patch({ vision })} />
 			<Advanced>
-				<Fields>
-					<Field label="显示名称">
-						<Text value={draft.name ?? ""} onChange={(name) => patch({ name })} />
-					</Field>
-					<Field label="输出上限" help="单次回答的最大 token 数，0 表示使用默认值。">
-						<NumberInput value={draft.max_tokens ?? 0} onChange={(max_tokens) => patch({ max_tokens })} />
-					</Field>
-					<Field label="输入价格" help="每百万 token，仅用于统计。">
-						<NumberInput step={0.0001} value={draft.price_input ?? 0} onChange={(price_input) => patch({ price_input })} />
-					</Field>
-					<Field label="输出价格">
-						<NumberInput step={0.0001} value={draft.price_output ?? 0} onChange={(price_output) => patch({ price_output })} />
-					</Field>
-				</Fields>
+				<Field label="显示名称">
+					<Text value={draft.name ?? ""} onChange={(name) => patch({ name })} />
+				</Field>
+				<Count
+					label="单次最多输出"
+					help="token 数"
+					step={1000}
+					zero="默认"
+					value={draft.max_tokens ?? 0}
+					onChange={(max_tokens) => patch({ max_tokens })}
+				/>
+				<div className="grid grid-cols-3 gap-2.5">
+					{(
+						[
+							["price_input", "输入 ¥"],
+							["price_cached", "缓存 ¥"],
+							["price_output", "输出 ¥"],
+						] as const
+					).map(([key, label]) => (
+						<Field key={key} label={label}>
+							<Decimal label={label} value={draft[key] ?? 0} onChange={(price) => patch({ [key]: price })} />
+						</Field>
+					))}
+				</div>
+				<Hint>每百万 token 的价格。“缓存”是命中缓存的输入，留空时和输入相同。</Hint>
 				<Field label="附加参数（JSON）" help='合并进请求体，例如 {"temperature": 0.8}。'>
 					<JsonArea value={draft.extra} onChange={(extra) => patch({ extra })} />
 				</Field>

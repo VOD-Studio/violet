@@ -4,30 +4,24 @@ import type * as React from "react";
 import { cn } from "../../lib/utils.ts";
 
 const buttonVariants = cva(
-	"inline-flex shrink-0 items-center justify-center gap-2 rounded-full text-sm font-semibold active:translate-y-px whitespace-nowrap transition-all disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+	"shrink-0 items-center justify-center whitespace-nowrap font-cute font-medium text-lg/none focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
 	{
 		variants: {
 			variant: {
-				default:
-					"border-[3px] border-(--edge) bg-primary text-primary-foreground shadow-[0_0_0_1.5px_var(--outline),0_5px_10px_-6px_var(--shade)] hover:brightness-105",
-				destructive: "bg-destructive text-white hover:brightness-110 dark:text-ink",
-				outline: "border-2 border-border bg-card hover:border-ring hover:bg-accent",
-				danger: "border-2 border-border bg-card text-destructive hover:border-destructive hover:bg-accent",
-				secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-				ghost: "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
-				link: "text-primary underline-offset-4 hover:underline",
+				default: "press rounded-2xl bg-hot text-plum [--edge:var(--hot-edge)]",
+				cool: "press rounded-2xl bg-cool [--edge:var(--cool-edge)]",
+				danger: "press rounded-2xl bg-pink-deep text-bad [--edge:color-mix(in_srgb,var(--bad)_30%,var(--pink-deep))]",
+				ghost: "rounded-2xl transition-colors hover:bg-field",
 			},
 			size: {
-				default: "h-9 px-4 py-2 has-[>svg]:px-3",
-				xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
-				sm: "h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5",
-				lg: "h-10 rounded-md px-6 has-[>svg]:px-4",
-				icon: "size-9",
-				"icon-xs": "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3",
-				"icon-sm": "size-8",
-				"icon-lg": "size-10",
+				default: "h-11 px-5 pb-0.75",
+				icon: "size-11",
 			},
 		},
+		compoundVariants: [
+			{ variant: "ghost", size: "default", className: "px-3 pb-0" },
+			{ variant: ["default", "cool", "danger"], size: "icon", className: "pb-0.75" },
+		],
 		defaultVariants: {
 			variant: "default",
 			size: "default",
@@ -52,7 +46,7 @@ function Button({
 			data-slot="button"
 			data-variant={variant}
 			data-size={size}
-			className={cn(buttonVariants({ variant, size, className }))}
+			className={cn("inline-flex", buttonVariants({ variant, size, className }))}
 			{...props}
 		/>
 	);

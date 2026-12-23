@@ -1,24 +1,28 @@
-import { Cable, FlaskConical, Globe, Plus, Trash2 } from "lucide-react";
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { api, type Connections, type McpServer, type Site, type WebAccess } from "./api.ts";
 import { AudienceFields } from "./audience.tsx";
+import { Die } from "./icon.tsx";
 import { change, useData } from "./query.ts";
 import {
 	Area,
 	Button,
+	Card,
 	Check,
 	Choice,
 	Dialog,
 	Field,
 	Hint,
-	IconSticker,
 	lines,
-	PageHeader,
-	Panel,
+	Mini,
+	Page,
 	Problem,
+	report,
+	Seg,
+	Strip,
 	Tag,
 	Text,
 	toast,
+	useAction,
 } from "./ui.tsx";
 
 const pairs = {
@@ -45,185 +49,292 @@ const EMPTY: McpServer = {
 	env: {},
 };
 
+/** 填写中的 MCP 服务，请求头等按行编辑 */
+interface Form {
+	value: McpServer;
+	local: boolean;
+	headers: string;
+	command: string;
+	env: string;
+}
+const formOf = (value: McpServer): Form => ({
+	value,
+	local: value.command.length > 0,
+	headers: pairs.from(value.headers, ": "),
+	command: lines.from(value.command),
+	env: pairs.from(value.env, "="),
+});
+const serverOf = ({ value, local, headers, command, env }: Form): McpServer =>
+	local
+		? { ...value, url: "", headers: {}, command: lines.to(command), env: pairs.to(env, "=") }
+		: { ...value, headers: pairs.to(headers, ": "), command: [], env: {} };
+
+/** 从名称取出能用作标识的部分，中文名称取不出来时按序号编 */
+function idFrom(name: string, taken: string[]) {
+	const base =
+		name
+			.toLowerCase()
+			.replace(/[^a-z0-9]+/g, "_")
+			.replace(/^[^a-z]+|_+$/g, "")
+			.slice(0, 24) || "mcp";
+	for (let i = 1; ; i++) {
+		const id = i === 1 ? base : `${base}${i}`;
+		if (!taken.includes(id)) return id;
+	}
+}
+
 export function ConnectionsPage() {
 	const data = useData<Connections>("connections", ({ settings, status }) => {
 		const waiting = settings.servers.some((s) => s.enabled && !status.find((v) => v.id === s.id)?.connected);
 		return waiting && 3000;
 	});
 	const { sites } = useData<{ sites: Site[] }>("sites");
+	const [editing, setEditing] = useState<{ form: Form; index: number } | null>(null);
 	const [web, setWeb] = useState<WebAccess | null>(null);
-	const [server, setServer] = useState<{ value: McpServer; index: number } | null>(null);
 	const { settings } = data;
-	const kind = data.search_kinds.find((k) => k.id === settings.web.search);
 	const save = (patch: Partial<Connections["settings"]>) => change("PUT", "connections", { ...settings, ...patch });
-	const saveServer = (index: number, value: McpServer | null) => {
-		const servers = [...settings.servers];
-		servers.splice(index, 1, ...(value ? [value] : []));
-		return save({ servers });
-	};
+	const saveServer = (index: number, value: McpServer | null) =>
+		save({ servers: settings.servers.toSpliced(index, 1, ...(value ? [value] : [])) });
 	return (
-		<>
-			<PageHeader title="连接">
-				<Button kind="primary" icon={Plus} onClick={() => setServer({ value: EMPTY, index: settings.servers.length })}>
-					添加 MCP 服务
-				</Button>
-			</PageHeader>
-			<Hint>读过网站以外的内容之后，会修改数据的操作都要用户同意才会执行。</Hint>
-			<Panel
-				media={<IconSticker icon={Globe} tone="sky" />}
-				title="联网"
-				hint={`检索：${kind?.label ?? "未启用"}，读取网页：${settings.web.read ? "已启用" : "未启用"}`}
-				actions={
-					<>
-						{kind && (
-							<Button
-								icon={FlaskConical}
-								onClick={async () => {
-									const found = await api<{ service: string; results: number }>("POST", "connections/search");
-									toast(`正常：由 ${found.service} 找到 ${found.results} 条结果`);
-								}}
-							>
-								测试检索
-							</Button>
-						)}
-						<Button onClick={() => setWeb(settings.web)}>设置</Button>
-					</>
-				}
-			>
-				{settings.web.access !== "all" && <Hint>聊天室里不能联网：使用范围需要选“所有人”。</Hint>}
-			</Panel>
-			{settings.servers.map((s, i) => {
-				const status = data.status.find((v) => v.id === s.id);
-				const state = !s.enabled ? "已停用" : status?.connected ? "已连接" : status?.error ? "连接失败" : "连接中";
-				return (
-					<Panel
-						key={s.id}
-						media={<IconSticker icon={Cable} tone="lilac" />}
-						title={
-							<>
-								{s.name} <Tag tone={status?.connected ? "mint" : status?.error ? "danger" : undefined}>{state}</Tag>
-							</>
-						}
-						hint={s.url || s.command.join(" ")}
-						actions={
-							<>
-								<Button onClick={() => saveServer(i, { ...s, enabled: !s.enabled })}>{s.enabled ? "停用" : "启用"}</Button>
-								<Button onClick={() => setServer({ value: s, index: i })}>设置</Button>
-								<Button
-									kind="danger"
-									icon={Trash2}
-									label={`删除 ${s.name}`}
-									confirm={`删除“${s.name}”？`}
-									onClick={() => saveServer(i, null)}
-								/>
-							</>
-						}
-					>
-						{status?.connected && <Hint>{status.tools.join("，") || "没有提供工具"}</Hint>}
-						{status?.error && <Problem>{status.error}</Problem>}
-					</Panel>
-				);
-			})}
-			{web && (
-				<Dialog title="联网设置" onClose={() => setWeb(null)} onSave={() => save({ web })}>
-					<Field label="检索服务" help={data.search_kinds.find((k) => k.id === web.search)?.help}>
-						<Choice
-							value={web.search}
-							onChange={(search) => setWeb({ ...web, search, base_url: "", api_key: "" })}
-							options={[{ value: "", label: "不启用" }, ...data.search_kinds.map((k) => ({ value: k.id, label: k.label }))]}
+		<Page title="连接">
+			<div className="grid grid-cols-1 items-start gap-x-8 gap-y-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+				<div className="flex min-w-0 flex-col gap-3.5">
+					<WebCard data={data} onSave={(web) => save({ web })} onEdit={() => setWeb(settings.web)} />
+					{settings.servers.length > 0 && (
+						<ul aria-label="MCP 服务" className="flex flex-col gap-3">
+							{settings.servers.map((s, i) => {
+								const status = data.status.find((v) => v.id === s.id);
+								const state = !s.enabled
+									? "已停用"
+									: status?.connected
+										? `${status.tools.length} 个工具`
+										: status?.error
+											? "没连上"
+											: "连接中";
+								return (
+									<Strip
+										key={s.id}
+										tone={!s.enabled ? "off" : status?.connected ? "mint" : status?.error ? "pink" : "lemon"}
+										media={<Die name={s.name} size={50} />}
+										title={s.name}
+										hint={status?.connected ? status.tools.join("，") || "没有提供工具" : s.url || s.command.join(" ")}
+										actions={
+											<>
+												<Tag tone={!s.enabled ? "paper" : status?.connected ? "mint" : status?.error ? "pink" : "lemon"}>
+													{state}
+												</Tag>
+												<Mini icon="edit" label={`设置 ${s.name}`} onClick={() => setEditing({ form: formOf(s), index: i })} />
+											</>
+										}
+									>
+										{s.enabled && status?.error && <Problem>{status.error}</Problem>}
+									</Strip>
+								);
+							})}
+						</ul>
+					)}
+				</div>
+				<AddServer
+					sites={sites}
+					onAdd={(form) =>
+						save({
+							servers: [
+								...settings.servers,
+								{
+									...serverOf(form),
+									id:
+										form.value.id ||
+										idFrom(
+											form.value.name,
+											settings.servers.map((s) => s.id),
+										),
+								},
+							],
+						})
+					}
+				/>
+			</div>
+			{web && <WebDialog value={web} data={data} sites={sites} onClose={() => setWeb(null)} onSave={(web) => save({ web })} />}
+			{editing && (
+				<Dialog
+					title={editing.form.value.name}
+					onClose={() => setEditing(null)}
+					onSave={() => saveServer(editing.index, serverOf(editing.form))}
+					actions={
+						<Button
+							kind="danger"
+							icon="trash"
+							label="删除"
+							confirm={`删除“${editing.form.value.name}”？`}
+							onClick={async () => {
+								await saveServer(editing.index, null);
+								setEditing(null);
+							}}
 						/>
-					</Field>
-					{data.search_kinds
-						.filter((k) => k.id === web.search)
-						.map((k) => (
-							<Fragment key={k.id}>
-								<Field label="地址" help={k.default_base_url && "留空使用默认地址。"}>
-									<Text
-										value={web.base_url}
-										placeholder={k.default_base_url}
-										onChange={(base_url) => setWeb({ ...web, base_url })}
-									/>
-								</Field>
-								{k.needs_key && (
-									<Field label="密钥">
-										<Text type="password" value={web.api_key} onChange={(api_key) => setWeb({ ...web, api_key })} />
-									</Field>
-								)}
-							</Fragment>
-						))}
-					<Check label="允许读取网页" value={web.read} onChange={(read) => setWeb({ ...web, read })} />
-					<AudienceFields value={web} sites={sites} onChange={(v) => setWeb({ ...web, ...v })} />
+					}
+				>
+					<Check
+						label="启用"
+						value={editing.form.value.enabled}
+						onChange={(enabled) =>
+							setEditing({ ...editing, form: { ...editing.form, value: { ...editing.form.value, enabled } } })
+						}
+					/>
+					<ServerFields sites={sites} form={editing.form} onChange={(form) => setEditing({ ...editing, form })} />
 				</Dialog>
 			)}
-			{server && (
-				<ServerDialog
-					value={server.value}
-					fixed={server.index < settings.servers.length}
-					sites={sites}
-					onClose={() => setServer(null)}
-					onSave={(value) => saveServer(server.index, value)}
-				/>
-			)}
-		</>
+		</Page>
 	);
 }
 
-function ServerDialog({
+function WebCard({
+	data: { settings, search_kinds },
+	onSave,
+	onEdit,
+}: {
+	data: Connections;
+	onSave: (web: WebAccess) => Promise<unknown>;
+	onEdit: () => void;
+}) {
+	const { web } = settings;
+	const kind = search_kinds.find((k) => k.id === web.search);
+	const first = search_kinds.find((k) => !k.needs_key);
+	const flip = (patch: Partial<WebAccess>) => {
+		onSave({ ...web, ...patch }).catch(report);
+	};
+	return (
+		<Card
+			tone="lilac"
+			icon="web"
+			title="联网"
+			hint={kind ? `用${kind.label}搜索` : web.read ? "只读网页，不搜索" : "现在不能上网"}
+			actions={
+				<>
+					{kind && (
+						<Button
+							onClick={async () => {
+								const found = await api<{ service: string; results: number }>("POST", "connections/search");
+								toast(`能用，由 ${found.service} 找到 ${found.results} 条`);
+							}}
+						>
+							测一下
+						</Button>
+					)}
+					<Mini icon="edit" label="设置联网" onClick={onEdit} />
+				</>
+			}
+		>
+			<div className="grid grid-cols-1 gap-x-9 sm:grid-cols-2">
+				<Check
+					label="搜索"
+					value={web.search !== ""}
+					onChange={(on) => flip({ search: on ? (first?.id ?? "") : "", base_url: "", api_key: "" })}
+				/>
+				<Check label="读网页" value={web.read} onChange={(read) => flip({ read })} />
+				<Check label="群里也能联网" value={web.access === "all"} onChange={(on) => flip({ access: on ? "all" : "users" })} />
+			</div>
+			<Hint>读过外面的内容之后，要改数据的操作都会先问本人。</Hint>
+		</Card>
+	);
+}
+
+function WebDialog({
 	value,
-	fixed,
+	data,
 	sites,
 	onClose,
 	onSave,
 }: {
-	value: McpServer;
-	fixed: boolean;
+	value: WebAccess;
+	data: Connections;
 	sites: Site[];
 	onClose: () => void;
-	onSave: (value: McpServer) => Promise<unknown>;
+	onSave: (web: WebAccess) => Promise<unknown>;
 }) {
-	const [draft, setDraft] = useState(value);
-	const [local, setLocal] = useState(value.command.length > 0);
-	const [headers, setHeaders] = useState(() => pairs.from(value.headers, ": "));
-	const [command, setCommand] = useState(() => lines.from(value.command));
-	const [env, setEnv] = useState(() => pairs.from(value.env, "="));
-	const patch = (v: Partial<McpServer>) => setDraft({ ...draft, ...v });
+	const [web, setWeb] = useState(value);
+	const kind = data.search_kinds.find((k) => k.id === web.search);
 	return (
-		<Dialog
-			title={fixed ? `设置 ${value.name}` : "添加 MCP 服务"}
-			onClose={onClose}
-			onSave={() =>
-				onSave(
-					local
-						? { ...draft, url: "", headers: {}, command: lines.to(command), env: pairs.to(env, "=") }
-						: { ...draft, headers: pairs.to(headers, ": "), command: [], env: {} },
-				)
-			}
-		>
-			<Field label="名称">
-				<Text required value={draft.name} onChange={(name) => patch({ name })} />
-			</Field>
-			{!fixed && (
-				<Field label="标识" help="用作工具名称的前缀，小写字母开头，例如 github。添加后不能修改。">
-					<Text required value={draft.id} onChange={(id) => patch({ id })} />
-				</Field>
-			)}
-			<Field label="连接方式">
+		<Dialog title="联网" onClose={onClose} onSave={() => onSave(web)}>
+			<Field label="用什么搜索" help={kind?.help}>
 				<Choice
-					value={local ? "command" : "url"}
-					onChange={(v) => setLocal(v === "command")}
-					options={[
-						{ value: "url", label: "HTTP 地址" },
-						{ value: "command", label: "在服务器上启动程序" },
-					]}
+					value={web.search}
+					onChange={(search) => setWeb({ ...web, search, base_url: "", api_key: "" })}
+					options={[{ value: "", label: "不搜索" }, ...data.search_kinds.map((k) => ({ value: k.id, label: k.label }))]}
 				/>
 			</Field>
-			{local ? (
+			{kind && (
+				<Field label="地址" help={kind.default_base_url && "留空使用默认地址。"}>
+					<Text value={web.base_url} placeholder={kind.default_base_url} onChange={(base_url) => setWeb({ ...web, base_url })} />
+				</Field>
+			)}
+			{kind?.needs_key && (
+				<Field label="密钥">
+					<Text type="password" value={web.api_key} onChange={(api_key) => setWeb({ ...web, api_key })} />
+				</Field>
+			)}
+			<AudienceFields value={web} sites={sites} onChange={(v) => setWeb({ ...web, ...v })} />
+		</Dialog>
+	);
+}
+
+function AddServer({ sites, onAdd }: { sites: Site[]; onAdd: (form: Form) => Promise<unknown> }) {
+	const [form, setForm] = useState(() => formOf(EMPTY));
+	const [state, run] = useAction();
+	return (
+		<Card dotted tape title="添加 MCP 服务" hint="它会多出一批工具。要改数据的，仍然先问本人。">
+			<form
+				className="flex flex-col gap-4"
+				onSubmit={(e) => {
+					e.preventDefault();
+					void run(async () => {
+						await onAdd(form);
+						setForm(formOf(EMPTY));
+					});
+				}}
+			>
+				<ServerFields sites={sites} form={form} onChange={setForm} fresh />
+				<Button type="submit" kind="primary" state={state}>
+					连接
+				</Button>
+			</form>
+		</Card>
+	);
+}
+
+function ServerFields({
+	form,
+	sites,
+	fresh,
+	onChange,
+}: {
+	form: Form;
+	sites: Site[];
+	fresh?: boolean;
+	onChange: (form: Form) => void;
+}) {
+	const { value } = form;
+	const patch = (v: Partial<McpServer>) => onChange({ ...form, value: { ...value, ...v } });
+	return (
+		<>
+			<Seg
+				label="连接方式"
+				value={form.local ? "command" : "url"}
+				onChange={(v) => onChange({ ...form, local: v === "command" })}
+				items={[
+					["url", "网址"],
+					["command", "本机程序"],
+				]}
+			/>
+			<Field label="名称">
+				<Text required value={value.name} placeholder="比如：日历" onChange={(name) => patch({ name })} />
+			</Field>
+			{form.local ? (
 				<>
 					<Field label="命令" help="每行一个参数，第一行是程序。它能读取 MofuBot 的数据，只运行你信任的程序。">
-						<Area rows={3} value={command} onChange={setCommand} />
+						<Area required rows={2} value={form.command} onChange={(command) => onChange({ ...form, command })} />
 					</Field>
 					<Field label="环境变量" help="每行一个，格式为 名称=值。">
-						<Area rows={2} value={env} onChange={setEnv} />
+						<Area rows={1} value={form.env} onChange={(env) => onChange({ ...form, env })} />
 					</Field>
 				</>
 			) : (
@@ -232,17 +343,22 @@ function ServerDialog({
 						<Text
 							type="url"
 							required
-							value={draft.url}
+							value={value.url}
 							placeholder="https://example.com/mcp"
 							onChange={(url) => patch({ url })}
 						/>
 					</Field>
-					<Field label="请求头" help="每行一个，格式为 名称: 值，例如 Authorization: Bearer 密钥。">
-						<Area rows={2} value={headers} onChange={setHeaders} />
+					<Field label="请求头" help="没有就不填。每行一个，例如 Authorization: Bearer 密钥。">
+						<Area rows={1} value={form.headers} onChange={(headers) => onChange({ ...form, headers })} />
 					</Field>
 				</>
 			)}
-			<AudienceFields value={draft} sites={sites} onChange={patch} />
-		</Dialog>
+			{fresh && (
+				<Field label="标识" help="工具名称的前缀，用小写字母，添加后不能改。留空自动生成。">
+					<Text value={value.id} placeholder="自动生成" onChange={(id) => patch({ id })} />
+				</Field>
+			)}
+			<AudienceFields value={value} sites={sites} onChange={patch} />
+		</>
 	);
 }

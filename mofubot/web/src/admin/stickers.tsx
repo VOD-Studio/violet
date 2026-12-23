@@ -1,127 +1,60 @@
-import { Check as CheckIcon, Pencil, Trash2, Upload, X } from "lucide-react";
-import { useEffect, useState } from "react";
-import { api, type Sticker, type StickerKit, type StickerLibrary } from "./api.ts";
+import { useState } from "react";
+import { api, type Sticker, type StickerLibrary } from "./api.ts";
+import { Icon } from "./icon.tsx";
+import { cn } from "./lib/utils.ts";
 import { change, refresh, useData } from "./query.ts";
 import {
+	Area,
 	Button,
+	Card,
 	Check,
+	Count,
+	Detail,
 	Dialog,
 	Empty,
 	Field,
 	FileButton,
 	Hint,
-	NumberInput,
-	PageHeader,
-	Panel,
+	Mini,
+	Page,
 	Problem,
+	pickTone,
 	report,
-	TabBar,
+	Seg,
 	Text,
 	toast,
+	toneAt,
+	useSettled,
 } from "./ui.tsx";
 
 const TABS: [Sticker["status"], string][] = [
 	["pending", "待审核"],
 	["approved", "使用中"],
-	["rejected", "已拒绝"],
+	["rejected", "不用的"],
 ];
 
 /** 大肥鱼原版表情，作者允许署名后非商业使用 */
 const NEKOWHALE = "https://kiriyuki.com/meme/kit/nekowhale.json";
 
-function KitPanel({ url, kit, onSave }: { url: string; kit: StickerKit; onSave: (url: string) => Promise<void> }) {
-	const [value, setValue] = useState(url);
-	useEffect(() => setValue(url), [url]);
-	const state = kit.syncing
-		? `正在同步 ${kit.done}/${kit.total || "…"}`
-		: kit.error
-			? "同步失败，稍后自动重试"
-			: `已同步 ${kit.done} 张`;
-	return (
-		<Panel
-			title="在线套组"
-			hint="表情由作者托管，自动下载并保持最新。使用前请确认作者的授权，聊天窗口会显示署名。换掉或清空地址时，原套组的表情一起移除。"
-		>
-			{url && (
-				<p role="status">
-					{state}
-					{kit.credit && (
-						<>
-							，作者：
-							<a
-								href={kit.credit.url}
-								target="_blank"
-								rel="noopener noreferrer"
-								className="text-link underline underline-offset-4"
-							>
-								{kit.credit.title}
-							</a>
-						</>
-					)}
-				</p>
-			)}
-			{url && kit.error && <Problem>{kit.error}</Problem>}
-			<Field label="套组地址" help="sticker-kit/1 格式的说明文件。">
-				<Text value={value} onChange={setValue} />
-			</Field>
-			<div className="flex flex-wrap gap-2">
-				<Button kind="primary" onClick={() => onSave(value)}>
-					保存
-				</Button>
-				{url !== NEKOWHALE && <Button onClick={() => onSave(NEKOWHALE)}>使用大肥鱼原版（仅限非商业网站）</Button>}
-			</div>
-		</Panel>
-	);
-}
-
-function CollectPanel({
-	settings,
-	onSave,
-}: {
-	settings: StickerLibrary["settings"];
-	onSave: (v: StickerLibrary["settings"]) => Promise<unknown>;
-}) {
-	const [limit, setLimit] = useState(settings.max_collected);
-	return (
-		<Panel title="自动收集">
-			<Check
-				label="收集群聊中出现的表情"
-				value={settings.collect}
-				onChange={(collect) => {
-					onSave({ ...settings, collect }).catch(report);
-				}}
-			/>
-			<Field label="收集数量上限" help="超出后淘汰最少使用的，其他来源的不受影响。">
-				<NumberInput value={limit} onChange={setLimit} />
-			</Field>
-			{limit !== settings.max_collected && (
-				<Button kind="primary" className="self-start" onClick={() => onSave({ ...settings, max_collected: limit })}>
-					保存
-				</Button>
-			)}
-		</Panel>
-	);
-}
-
 /** 每次多显示的张数，避免一次加载几百张动图 */
 const PAGE = 60;
 
+const nameOf = (s: Sticker) => s.emotions.join("，") || s.description || "没写什么时候发";
+
 export function StickersPage() {
-	const [limit, setLimit] = useState(PAGE);
 	const data = useData<StickerLibrary>("stickers", ({ kit }) => kit.syncing && 3000);
-	const [chosen, setTab] = useState<Sticker["status"] | null>(null);
-	const [editing, setEditing] = useState<Sticker | null>(null);
+	const [limit, setLimit] = useState(PAGE);
+	const [picked, setPicked] = useState<Sticker["status"] | null>(null);
+	const [chosen, setChosen] = useState("");
 	const [progress, setProgress] = useState("");
-	const { settings } = data;
 	const count = (status: Sticker["status"]) => data.stickers.filter((s) => s.status === status).length;
-	const tab = chosen ?? (count("pending") > 0 ? "pending" : "approved");
+	const tab = picked ?? (count("pending") > 0 ? "pending" : "approved");
 	const shown = data.stickers.filter((s) => s.status === tab);
-	const save = (s: Sticker, patch: Partial<Sticker> = {}) => change("PUT", `stickers/${s.id}`, { ...s, ...patch });
-	const saveSettings = (value: StickerLibrary["settings"]) => change("PUT", "sticker-settings", value);
+	const sticker = shown.find((s) => s.id === chosen) ?? shown[0];
 	const upload = async (list: File[]) => {
 		let added = 0;
 		for (const [i, file] of list.entries()) {
-			setProgress(`正在处理 ${i + 1}/${list.length}`);
+			setProgress(`${i + 1}/${list.length}`);
 			try {
 				if ((await api<{ created: boolean }>("POST", "stickers", file)).created) added++;
 			} catch (error) {
@@ -130,151 +63,213 @@ export function StickersPage() {
 		}
 		setProgress("");
 		toast(added === list.length ? `已添加 ${added} 张` : `已添加 ${added} 张，其余重复或无法使用`);
-		setTab("pending");
+		setPicked("pending");
 		await refresh();
 	};
 	return (
-		<>
-			<PageHeader title="表情包">
-				<FileButton
-					kind="primary"
-					icon={Upload}
-					multiple
-					accept="image/png,image/jpeg,image/webp,image/gif"
-					disabled={progress !== ""}
-					onFiles={upload}
-				>
-					{progress || "上传表情"}
+		<Page
+			title="表情包"
+			badge={progress && <Hint>正在处理 {progress}</Hint>}
+			actions={
+				<FileButton kind="primary" icon="upload" multiple accept="image/png,image/jpeg,image/webp,image/gif" onFiles={upload}>
+					上传表情
 				</FileButton>
-			</PageHeader>
-			<Hint>
-				通过审核的表情才会发送，出现频率在“人设”里调整。
-				{data.can_analyze ? "上传后自动识别画面与情绪。" : "没有配置能看图的模型，需要手动填写情绪。"}
-			</Hint>
-			<TabBar
-				label="审核状态"
-				value={tab}
-				items={TABS.map(([id, label]) => [id, `${label} ${count(id)}`])}
-				onChange={(next) => {
-					setTab(next);
-					setLimit(PAGE);
-				}}
-			/>
-			{shown.length === 0 && <Empty>这里还没有表情。</Empty>}
-			<ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-				{shown.slice(0, limit).map((s) => {
-					const name = s.description || "未命名表情";
-					return (
-						<li key={s.id} className="sticker flex min-w-0 flex-col gap-2 rounded-3xl bg-card p-3">
-							<img
-								src={`../v1/stickers/${s.id}`}
-								alt={name}
-								loading="lazy"
-								className="aspect-square w-full rounded-2xl bg-white object-contain"
-							/>
-							<p className="line-clamp-1 font-medium">{s.emotions.join("、") || "还没有填写情绪"}</p>
-							<p className="line-clamp-2 text-muted-foreground text-xs">{s.description}</p>
-							{s.note && <Problem>{s.note}</Problem>}
-							<div className="mt-auto flex flex-wrap gap-1.5">
-								{s.status !== "approved" && (
-									<Button
-										kind="primary"
-										icon={CheckIcon}
-										label={`通过：${name}`}
-										onClick={() =>
-											s.emotions.length > 0 ? save(s, { status: "approved" }) : setEditing({ ...s, status: "approved" })
-										}
-									/>
-								)}
-								{s.status !== "rejected" && (
-									<Button icon={X} label={`拒绝：${name}`} onClick={() => save(s, { status: "rejected" })} />
-								)}
-								<Button icon={Pencil} label={`编辑：${name}`} onClick={() => setEditing(s)} />
-							</div>
-						</li>
-					);
-				})}
-			</ul>
-			{shown.length > limit && (
-				<Button className="self-center" onClick={() => setLimit(limit + PAGE)}>
-					再显示 {Math.min(PAGE, shown.length - limit)} 张
-				</Button>
-			)}
-			<KitPanel
-				url={settings.kit}
-				kit={data.kit}
-				onSave={async (kit) => {
-					await change("PUT", "sticker-settings", { ...settings, kit });
-					toast(kit ? "已保存，正在后台下载" : "已停用在线套组");
-					// 同步在后台开始，稍等再读取进度。
-					await new Promise((done) => setTimeout(done, 800));
-					await refresh();
-				}}
-			/>
-			<CollectPanel settings={settings} onSave={saveSettings} />
-			{editing && <StickerDialog value={editing} canAnalyze={data.can_analyze} onClose={() => setEditing(null)} onSave={save} />}
-		</>
+			}
+		>
+			<div className="grid grid-cols-1 grow items-start gap-x-8 gap-y-8 lg:grid-cols-[minmax(0,1fr)_21rem]">
+				<div className="flex min-w-0 flex-col gap-5 lg:min-h-full">
+					<Seg
+						label="状态"
+						className="self-start"
+						value={tab}
+						items={TABS.map(([id, label]) => [id, `${label} ${count(id)}`])}
+						onChange={(next) => {
+							setPicked(next);
+							setLimit(PAGE);
+						}}
+					/>
+					{shown.length === 0 && (
+						<Empty>{data.stickers.length === 0 ? "上传几张，或者用下面的在线套组。" : "这里没有表情。"}</Empty>
+					)}
+					<ul className="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-3.5 pt-2">
+						{shown.slice(0, limit).map((s, i) => (
+							<li key={s.id}>
+								<button
+									type="button"
+									aria-pressed={s === sticker}
+									onClick={() => setChosen(s.id)}
+									className={cn(
+										"flex h-37 w-full flex-col items-center justify-between rounded-[28px] px-3 pt-4 pb-3",
+										pickTone(toneAt(i), s === sticker),
+									)}
+								>
+									<img src={`../v1/stickers/${s.id}`} alt="" loading="lazy" className="wiggle size-22 object-contain" />
+									<span className="max-w-full truncate text-sm">{nameOf(s)}</span>
+								</button>
+							</li>
+						))}
+					</ul>
+					{shown.length > limit && (
+						<Button className="self-center" onClick={() => setLimit(limit + PAGE)}>
+							再显示 {Math.min(PAGE, shown.length - limit)} 张
+						</Button>
+					)}
+					<div className="mt-auto grid grid-cols-1 gap-4 xl:grid-cols-2">
+						<Kit data={data} />
+						<Collect settings={data.settings} />
+					</div>
+				</div>
+				{sticker && (
+					<Detail title={nameOf(sticker)} open={sticker.id === chosen} onClose={() => setChosen("")} className="sticky top-8">
+						<Editor key={sticker.id} value={sticker} canAnalyze={data.can_analyze} onDone={() => setChosen("")} />
+					</Detail>
+				)}
+			</div>
+		</Page>
 	);
 }
 
-function StickerDialog({
-	value,
-	canAnalyze,
-	onClose,
-	onSave,
-}: {
-	value: Sticker;
-	canAnalyze: boolean;
-	onClose: () => void;
-	onSave: (value: Sticker) => Promise<unknown>;
-}) {
-	const [draft, setDraft] = useState(value);
+function Editor({ value, canAnalyze, onDone }: { value: Sticker; canAnalyze: boolean; onDone: () => void }) {
 	const [emotions, setEmotions] = useState(value.emotions.join("，"));
+	const [description, setDescription] = useState(value.description);
+	const list = emotions
+		.split(/[，,、]/)
+		.map((v) => v.trim())
+		.filter(Boolean);
+	const changed = description !== value.description || list.join() !== value.emotions.join();
+	const save = async (status: Sticker["status"]) => {
+		if (status === "approved" && list.length === 0) throw new Error("先写上什么时候发，它才知道怎么挑");
+		await change("PUT", `stickers/${value.id}`, { ...value, description, emotions: list, status });
+		if (status !== value.status) onDone();
+	};
 	return (
-		<Dialog
-			title="编辑表情"
-			onClose={onClose}
-			onSave={() =>
-				onSave({
-					...draft,
-					emotions: emotions
-						.split(/[，,、]/)
-						.map((v) => v.trim())
-						.filter(Boolean),
-				})
-			}
-		>
-			<img src={`../v1/stickers/${value.id}`} alt="" className="mx-auto max-h-56 rounded-2xl bg-white" />
-			<Field label="情绪或场合" help="用逗号分隔，挑选表情时按它匹配。">
-				<Text required value={emotions} onChange={setEmotions} />
+		<Card dotted tape>
+			<img
+				src={`../v1/stickers/${value.id}`}
+				alt={value.description || "表情"}
+				className="mx-auto h-56 max-w-full rounded-3xl object-contain py-2"
+			/>
+			{value.note && <Problem>{value.note}</Problem>}
+			<Field label="什么时候发" help="用逗号分开，挑表情时按它找。">
+				<Text value={emotions} onChange={setEmotions} />
 			</Field>
-			<Field label="画面说明">
-				<Text value={draft.description} onChange={(description) => setDraft({ ...draft, description })} />
+			<Field label="画的是什么">
+				<Area rows={2} value={description} onChange={setDescription} />
 			</Field>
-			<div className="flex flex-wrap gap-2">
-				{canAnalyze && (
-					<Button
-						onClick={async () => {
-							const next = await api<Sticker>("POST", `stickers/${value.id}/analyze`);
-							setDraft({ ...next, status: draft.status });
-							setEmotions(next.emotions.join("，"));
-						}}
-					>
-						重新识别
-					</Button>
-				)}
+			{canAnalyze ? (
 				<Button
-					kind="danger"
-					icon={Trash2}
-					confirm="删除这张表情？"
 					onClick={async () => {
-						await change("DELETE", `stickers/${value.id}`);
-						onClose();
+						const next = await api<Sticker>("POST", `stickers/${value.id}/analyze`);
+						setEmotions(next.emotions.join("，"));
+						setDescription(next.description);
 					}}
 				>
-					删除
+					重新识别
 				</Button>
+			) : (
+				<Hint>没有能看图的模型，要自己写。</Hint>
+			)}
+			<div className="flex gap-2.5 [&>button:not(:first-child)]:flex-1">
+				<Mini
+					icon="trash"
+					label="删除"
+					confirm="删除这张表情？"
+					className="bg-paper"
+					onClick={async () => {
+						await change("DELETE", `stickers/${value.id}`);
+						onDone();
+					}}
+				/>
+				{value.status !== "rejected" && <Button onClick={() => save("rejected")}>不用</Button>}
+				{value.status === "approved" ? (
+					<Button kind="primary" disabled={!changed} onClick={() => save("approved")}>
+						保存
+					</Button>
+				) : (
+					<Button kind="primary" onClick={() => save("approved")}>
+						通过
+					</Button>
+				)}
 			</div>
-		</Dialog>
+		</Card>
+	);
+}
+
+function Kit({ data: { settings, kit } }: { data: StickerLibrary }) {
+	const [editing, setEditing] = useState<string | null>(null);
+	const save = async (url: string) => {
+		await change("PUT", "sticker-settings", { ...settings, kit: url });
+		// 同步在后台开始，稍等再读取进度
+		await new Promise((done) => setTimeout(done, 800));
+		await refresh();
+	};
+	const state = kit.syncing
+		? `正在同步 ${kit.done}/${kit.total || "…"}`
+		: kit.error
+			? "同步失败，稍后自动重试"
+			: `${kit.done} 张，已经同步`;
+	return (
+		<Card
+			tone="sky"
+			icon="sticker"
+			title={settings.kit === NEKOWHALE ? "大肥鱼原版套组" : (kit.credit?.title ?? "在线套组")}
+			hint={<span role="status">{settings.kit ? state : "还没有用"}</span>}
+			actions={<Mini icon="edit" label="换套组" onClick={() => setEditing(settings.kit)} />}
+		>
+			{settings.kit ? (
+				<p className="text-mut text-sm">
+					作者授权非商用，聊天窗口会带上署名
+					{kit.credit && (
+						<>
+							：
+							<a
+								href={kit.credit.url}
+								target="_blank"
+								rel="noopener noreferrer"
+								className="rounded-md underline underline-offset-4"
+							>
+								{kit.credit.title}
+							</a>
+						</>
+					)}
+					。
+				</p>
+			) : (
+				<Button onClick={() => save(NEKOWHALE)}>用大肥鱼原版（仅限非商业网站）</Button>
+			)}
+			{settings.kit && kit.error && <Problem>{kit.error}</Problem>}
+			{editing !== null && (
+				<Dialog title="在线套组" onClose={() => setEditing(null)} onSave={() => save(editing.trim())}>
+					<Hint>表情由作者托管，自动下载并保持最新。用之前请确认作者的授权。换掉或清空地址时，原套组的表情一起移除。</Hint>
+					<Field label="套组地址" help="sticker-kit/1 格式的说明文件，留空表示不用。">
+						<Text type="url" value={editing} onChange={setEditing} />
+					</Field>
+					{editing !== NEKOWHALE && (
+						<Button onClick={() => setEditing(NEKOWHALE)}>
+							<Icon name="sticker" size={22} />
+							填大肥鱼原版的地址（仅限非商业网站）
+						</Button>
+					)}
+				</Dialog>
+			)}
+		</Card>
+	);
+}
+
+function Collect({ settings }: { settings: StickerLibrary["settings"] }) {
+	const save = (patch: Partial<StickerLibrary["settings"]>) => change("PUT", "sticker-settings", { ...settings, ...patch });
+	const [limit, setLimit] = useSettled((max_collected: number) => save({ max_collected }));
+	return (
+		<Card tone="pink" className="gap-1!">
+			<Check
+				label="收集群里的表情"
+				value={settings.collect}
+				onChange={(collect) => {
+					save({ collect }).catch(report);
+				}}
+			/>
+			<Count label="最多收集" step={10} value={limit ?? settings.max_collected} onChange={setLimit} />
+			<Hint>放满后先丢掉最少用的，自己上传的不受影响。</Hint>
+		</Card>
 	);
 }
