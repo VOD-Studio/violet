@@ -20,7 +20,7 @@ type Room struct {
 	Direct bool   `json:"direct"`
 	// Comments 表示评论区，每次只回一条。
 	Comments bool `json:"comments"`
-	// Listen 开启旁听，允许在没有被 @ 时插话。
+	// Listen 开启旁听，允许在没有被 @ 时插话。新的群聊默认开启。
 	Listen bool `json:"listen"`
 	// Learn 开启后从这个聊天室学习说法与词语，私聊和评论区不会学习。
 	Learn bool `json:"learn"`
@@ -85,10 +85,14 @@ func (s *Service) pause(ctx context.Context, siteID, id string, until time.Time)
 	return err
 }
 
-func (s *Service) save(ctx context.Context, siteID string, room protocol.ChatRoom, m protocol.ChatMessage) error {
-	return s.DB.Tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO chat_rooms (site_id, id, name, direct, comments, active_at) VALUES (?, ?, ?, ?, ?, ?)
-			ON CONFLICT (site_id, id) DO UPDATE SET name = COALESCE(NULLIF(excluded.name, ''), name), direct = excluded.direct, comments = excluded.comments, active_at = excluded.active_at`, siteID, room.ID, room.Name, room.Direct, room.Comments, time.Now().Unix()); err != nil {
+func (s *Service) save(ctx context.Context, siteID string, room protocol.ChatRoom, m protocol.ChatMessage) (fresh, toSelf bool, err error) {
+	err = s.DB.Tx(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `SELECT NOT EXISTS (SELECT 1 FROM chat_messages WHERE site_id = ?1 AND room_id = ?2 AND id = ?3),
+			EXISTS (SELECT 1 FROM chat_messages WHERE site_id = ?1 AND room_id = ?2 AND id = ?4 AND self = 1)`, siteID, room.ID, m.ID, m.ReplyTo).Scan(&fresh, &toSelf); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO chat_rooms (site_id, id, name, direct, comments, listen, active_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (site_id, id) DO UPDATE SET name = COALESCE(NULLIF(excluded.name, ''), name), direct = excluded.direct, comments = excluded.comments, active_at = excluded.active_at`, siteID, room.ID, room.Name, room.Direct, room.Comments, !room.Direct && !room.Comments, time.Now().Unix()); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO chat_messages (site_id, room_id, id, sender_id, sender_name, automated, self, text, reply_to, sent_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -99,6 +103,7 @@ func (s *Service) save(ctx context.Context, siteID string, room protocol.ChatRoo
 		_, err := tx.ExecContext(ctx, `DELETE FROM chat_messages WHERE site_id = ? AND room_id = ? AND seq <= (SELECT seq FROM chat_messages WHERE site_id = ? AND room_id = ? ORDER BY seq DESC LIMIT 1 OFFSET ?)`, siteID, room.ID, siteID, room.ID, keepMessages)
 		return err
 	})
+	return fresh, toSelf, err
 }
 
 func (s *Service) remove(ctx context.Context, siteID, roomID, id string) error {

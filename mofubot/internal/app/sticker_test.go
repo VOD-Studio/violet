@@ -59,7 +59,7 @@ func TestStickers(t *testing.T) {
 		t.Fatal(err)
 	}
 	config := settings.Default()
-	config.PersonaID = "p"
+	config.PersonaID, config.Widget.Enabled = "p", true
 	if err := h.app.Assistant.Settings.Save(t.Context(), h.siteID, config); err != nil {
 		t.Fatal(err)
 	}

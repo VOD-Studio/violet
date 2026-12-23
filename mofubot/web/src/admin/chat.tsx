@@ -55,7 +55,10 @@ function ChatForm({ base, settings }: { base: string; settings: Settings }) {
 		<section class="fields">
 			<Check label="在聊天室里发言" value={value.enabled} onChange={(enabled) => patch({ enabled })} />
 			<div class="pair">
-				<Field label="插话的积极程度" help="0 到 1，只影响开启旁听的聊天室。0 表示从不主动插话。">
+				<Field
+					label="主动聊天的积极程度"
+					help="0 到 1，是群里有新消息时看一眼的概率，看过之后由模型决定说不说话。0 表示从不主动说话。"
+				>
 					<NumberInput step={0.05} value={value.frequency} onChange={(frequency) => patch({ frequency })} />
 				</Field>
 				<Field label="出现错字的概率" help="0 到 1。">

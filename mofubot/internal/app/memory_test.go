@@ -129,7 +129,7 @@ func TestMemory(t *testing.T) {
 	})
 	t.Run("网站可以整体关闭", func(t *testing.T) {
 		v := settings.Default()
-		v.Memory = false
+		v.Memory, v.Widget.Enabled = false, true
 		if err := h.app.Assistant.Settings.Save(t.Context(), h.siteID, v); err != nil {
 			t.Fatal(err)
 		}

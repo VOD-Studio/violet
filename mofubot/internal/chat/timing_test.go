@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -32,30 +33,30 @@ func TestNotice(t *testing.T) {
 		{"含屏蔽词", ignore, ignore, protocol.ChatMessage{Sender: person, Text: "@Mofu 帮我抽奖", Mentioned: true}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if got := notice(Room{}, c.message, names, config, now); got != c.quiet {
+			if got := notice(Room{}, c.message, false, names, config, now); got != c.quiet {
 				t.Errorf("未旁听时为 %d，应为 %d", got, c.quiet)
 			}
-			if got := notice(Room{Listen: true}, c.message, names, config, now); got != c.listen {
+			if got := notice(Room{Listen: true}, c.message, false, names, config, now); got != c.listen {
 				t.Errorf("旁听时为 %d，应为 %d", got, c.listen)
 			}
-			if got := notice(Room{Listen: true, PausedUntil: now.Add(time.Minute)}, c.message, names, config, now); got != ignore {
+			if got := notice(Room{Listen: true, PausedUntil: now.Add(time.Minute)}, c.message, true, names, config, now); got != ignore {
 				t.Errorf("暂停时不应回应：%d", got)
 			}
 		})
 	}
-	if got := notice(Room{Direct: true}, protocol.ChatMessage{Sender: person, Text: "你好"}, names, config, now); got != called {
+	if got := notice(Room{Direct: true}, protocol.ChatMessage{Sender: person, Text: "你好"}, false, names, config, now); got != called {
 		t.Errorf("私聊总要回应：%d", got)
 	}
 }
 
-func TestThreshold(t *testing.T) {
+func TestChance(t *testing.T) {
 	for _, c := range []struct {
-		frequency float64
-		silent    int
-		want      int
-	}{{0, 0, 0}, {1, 0, 1}, {0.5, 0, 2}, {0.25, 0, 4}, {0.25, 2, 8}, {0.25, 100, 20}} {
-		if got := threshold(c.frequency, c.silent); got != c.want {
-			t.Errorf("threshold(%v, %d) = %d，应为 %d", c.frequency, c.silent, got, c.want)
+		frequency      float64
+		unseen, silent int
+		want           float64
+	}{{0, 9, 0, 0}, {1, 1, 0, 1}, {0.5, 1, 0, 0.5}, {0.5, 2, 0, 0.75}, {0.6, 1, 4, 0.2}, {0.6, 1, 100, 0.2}} {
+		if got := chance(c.frequency, c.unseen, c.silent); math.Abs(got-c.want) > 1e-9 {
+			t.Errorf("chance(%v, %d, %d) = %v，应为 %v", c.frequency, c.unseen, c.silent, got, c.want)
 		}
 	}
 	night := settings.Chat{Periods: []settings.Period{{From: "23:00", To: "07:00", Factor: 0}, {From: "20:00", To: "23:00", Factor: 2}}}

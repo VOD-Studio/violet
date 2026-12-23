@@ -53,6 +53,8 @@ type Service struct {
 	Stickers  *sticker.Service
 	// Scale 缩放所有等待时间，供测试加速，0 表示不缩放。
 	Scale float64
+	// Roll 返回 [0, 1) 的随机数，决定是否看一眼聊天，供测试固定结果。
+	Roll func() float64
 
 	mu    sync.Mutex
 	rooms map[string]*live
@@ -76,6 +78,12 @@ type live struct {
 	// unseen 是上次考虑之后的新消息数，silent 是连续决定不说话的次数。
 	unseen, silent int
 	spokeAt        time.Time
+	// idle 在聊天停下来之后再看一次，quiet 表示正在进行的就是这一次。
+	idle  *time.Timer
+	quiet bool
+	// partner 是最近说话的人，chain 是没有被 @ 时与此人连续对话的次数。
+	partner string
+	chain   int
 	// thinking 不为 nil 时正在组织回复，调用它可以中断。
 	thinking context.CancelFunc
 	busy     bool
@@ -145,8 +153,9 @@ func (s *Service) Receive(ctx context.Context, current *site.Site, in protocol.C
 	if m.SentAt.IsZero() {
 		m.SentAt = time.Now()
 	}
-	if err := s.save(ctx, current.ID, in.Room, m); err != nil {
-		return err
+	fresh, toSelf, err := s.save(ctx, current.ID, in.Room, m)
+	if err != nil || !fresh {
+		return err // 编辑或重复提交的消息只更新内容
 	}
 	room, err := s.room(ctx, current.ID, in.Room.ID)
 	if err != nil {
@@ -155,7 +164,7 @@ func (s *Service) Receive(ctx context.Context, current *site.Site, in protocol.C
 	if !room.Comments && (room.Direct || m.Mentioned) && !m.Sender.Automated && !m.Sender.Self && s.command(ctx, current, *room, m) {
 		return nil
 	}
-	level := notice(*room, m, append([]string{p.Name}, p.Aliases...), config.Chat, time.Now())
+	level := notice(*room, m, toSelf, append([]string{p.Name}, p.Aliases...), config.Chat, time.Now())
 	if len(m.Images) > 0 && !m.Sender.Automated && !m.Sender.Self && !room.Direct {
 		s.collect(ctx, current.ID, m.Images)
 	}
@@ -165,7 +174,17 @@ func (s *Service) Receive(ctx context.Context, current *site.Site, in protocol.C
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if m.Sender.Self || level == ignore {
+	if m.Sender.Self {
+		return nil
+	}
+	if m.Mentioned || room.Direct || m.Sender.ID != l.partner || time.Since(l.spokeAt) > s.delay(chainRest) {
+		l.chain = 0
+	}
+	l.partner = m.Sender.ID
+	if level == ignore || l.chain >= maxChain {
+		if l.idle != nil && l.idle.Stop() {
+			s.lookLater(l, current, room.ID) // 群里还有人说话，重新计时
+		}
 		return nil
 	}
 	l.unseen++
@@ -187,6 +206,9 @@ func (s *Service) Receive(ctx context.Context, current *site.Site, in protocol.C
 // schedule 等聊天停顿后再处理。连续的新消息会推迟，但不超过上限。调用方持有 l.mu。
 func (s *Service) schedule(l *live, level attention, current *site.Site, roomID string) {
 	now := time.Now()
+	if l.idle != nil {
+		l.idle.Stop()
+	}
 	if l.level == ignore {
 		l.since = now
 	}
@@ -195,14 +217,46 @@ func (s *Service) schedule(l *live, level attention, current *site.Site, roomID 
 		return // 当前这次处理结束后会继续
 	}
 	delay, limit := lullDelay, lullLimit
-	if l.level == called {
+	switch {
+	case l.level == called:
 		delay, limit = calledDelay, calledLimit
+	case s.engaged(l):
+		delay = engagedDelay
 	}
 	delay = max(min(s.delay(delay), s.delay(limit)-now.Sub(l.since)), 0)
 	if l.timer != nil {
 		l.timer.Stop()
 	}
 	l.timer = time.AfterFunc(delay, func() { s.wg.Go(func() { s.handle(current, roomID, l) }) })
+}
+
+// engaged 表示刚刚参与过聊天，对方很可能在接 MofuBot 的话。调用方持有 l.mu。
+func (s *Service) engaged(l *live) bool {
+	return time.Since(l.spokeAt) < s.delay(engagedFor) && l.silent < 2
+}
+
+// lookLater 在聊天停下来之后再看一次，期间有新消息时取消。调用方持有 l.mu。
+func (s *Service) lookLater(l *live, current *site.Site, roomID string) {
+	if l.idle != nil {
+		l.idle.Stop()
+	}
+	l.idle = time.AfterFunc(s.delay(idleDelay), func() {
+		l.mu.Lock()
+		if l.busy || l.level != ignore {
+			l.mu.Unlock()
+			return
+		}
+		l.level, l.quiet = overheard, true
+		l.mu.Unlock()
+		s.wg.Go(func() { s.handle(current, roomID, l) })
+	})
+}
+
+func (s *Service) roll() float64 {
+	if s.Roll != nil {
+		return s.Roll()
+	}
+	return mathrand.Float64() // #nosec G404 -- 不涉及安全
 }
 
 func (s *Service) profile(ctx context.Context, siteID string) (settings.Settings, persona.Persona, error) {
@@ -257,11 +311,11 @@ func (s *Service) handle(current *site.Site, roomID string, l *live) {
 		l.mu.Unlock()
 		return
 	}
-	level, unseen, calls := l.level, l.unseen, l.calls
-	l.busy, l.level, l.calls, l.thinking = true, ignore, nil, cancel
+	level, unseen, calls, quiet := l.level, l.unseen, l.calls, l.quiet && l.level == overheard
+	l.busy, l.level, l.calls, l.thinking, l.quiet = true, ignore, nil, cancel, false
 	l.mu.Unlock()
 
-	spoke, looked, err := s.respond(ctx, current, roomID, l, level, unseen, calls)
+	spoke, looked, err := s.respond(ctx, current, roomID, l, level, unseen, calls, quiet)
 
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -280,17 +334,20 @@ func (s *Service) handle(current *site.Site, roomID string, l *live) {
 		l.unseen = max(l.unseen-unseen, 0)
 	}
 	if spoke {
-		l.spokeAt, l.silent = time.Now(), 0
+		l.spokeAt, l.silent, l.chain = time.Now(), 0, l.chain+1
 	} else if looked && level == overheard {
 		l.silent++
 	}
-	if l.level != ignore {
+	switch {
+	case l.level != ignore:
 		s.schedule(l, l.level, current, roomID)
+	case !looked && !quiet && err == nil && level == overheard:
+		s.lookLater(l, current, roomID)
 	}
 }
 
 // respond 考虑一次是否开口。looked 表示已经看过这批消息，不用再累计。
-func (s *Service) respond(ctx context.Context, current *site.Site, roomID string, l *live, level attention, unseen int, calls []string) (spoke, looked bool, err error) {
+func (s *Service) respond(ctx context.Context, current *site.Site, roomID string, l *live, level attention, unseen int, calls []string, quiet bool) (spoke, looked bool, err error) {
 	config, p, err := s.profile(ctx, current.ID)
 	if err != nil {
 		return false, false, err
@@ -309,10 +366,10 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 			base = *room.Frequency
 		}
 		l.mu.Lock()
-		silent, spokeAt := l.silent, l.spokeAt
+		silent, engaged := l.silent, s.engaged(l)
 		l.mu.Unlock()
-		need := threshold(config.Chat.FrequencyAt(base, now.In(config.Location())), silent)
-		if need == 0 || unseen < need || now.Sub(spokeAt) < s.delay(restDelay) || !room.Listen {
+		frequency := config.Chat.FrequencyAt(base, now.In(config.Location()))
+		if frequency <= 0 || !room.Listen || (!engaged && s.roll() >= chance(frequency, unseen, silent)) {
 			return false, false, nil
 		}
 	}
@@ -333,7 +390,7 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 			}
 		}
 	} else {
-		d, err := s.consider(ctx, current, *room, p, t)
+		d, err := s.consider(ctx, current, *room, p, t, quiet)
 		if err != nil {
 			return false, true, err
 		}
@@ -355,7 +412,7 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 		s.send(current.ID, protocol.ChatOutgoing{RoomID: roomID, Typing: true})
 	}
 	started := time.Now()
-	said, err := s.Assistant.Speak(ctx, assistant.Speech{Site: current, RoomID: roomID, Rules: rules(*room), Situation: s.situation(current.ID, *room, config, t, target, level) + s.learned(ctx, current.ID, *room, config.Chat, messages), Text: messages[target-1].Text})
+	said, err := s.Assistant.Speak(ctx, assistant.Speech{Site: current, RoomID: roomID, Rules: rules(*room, config.Widget.Enabled), Situation: s.situation(current.ID, *room, config, t, target, level, quiet) + s.learned(ctx, current.ID, *room, config.Chat, messages), Text: messages[target-1].Text})
 	if err != nil {
 		return false, true, err
 	}

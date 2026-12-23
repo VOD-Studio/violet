@@ -8,6 +8,7 @@ import (
 
 	v1 "github.com/VOD-Studio/kizuna/adapter/v1"
 	"github.com/google/uuid"
+	"github.com/rs/zerolog/log"
 
 	domainchat "violet-api/internal/domain/chat"
 	"violet-api/internal/domain/shared"
@@ -79,14 +80,22 @@ func (s *Service) requireWritableFederationRoom(ctx context.Context, id shared.I
 }
 
 // PublishFederatedEvents fans out committed adapter writes through the normal chat event stream.
+//
+// Bots are only woken by mentions; the observer sees every message so that it can follow the conversation.
 func (s *Service) PublishFederatedEvents(ctx context.Context, events []domainchat.Event) {
 	s.notifyEvents(ctx, events)
-	if s.bots == nil {
+	if s.bots == nil && s.observer == nil {
 		return
 	}
 	seen := make(map[shared.ID]bool)
 	for _, event := range events {
-		if event.Type != domainchat.EventMessageCreated || event.Payload["mentions"] == nil {
+		called := event.Type == domainchat.EventMessageCreated && event.Payload["mentions"] != nil
+		switch event.Type {
+		case domainchat.EventMessageCreated, domainchat.EventMessageUpdated, domainchat.EventMessageDeleted:
+		default:
+			continue
+		}
+		if s.observer == nil && !called {
 			continue
 		}
 		room, roomErr := eventConversationID(event)
@@ -96,6 +105,10 @@ func (s *Service) PublishFederatedEvents(ctx context.Context, events []domaincha
 			continue
 		}
 		seen[messageID] = true
+		if event.Type == domainchat.EventMessageDeleted {
+			s.observer.MessageRemoved(room, messageID)
+			continue
+		}
 		conversation, err := s.repo.FindByIDForMember(ctx, room, event.UserID)
 		if err != nil {
 			continue
@@ -104,7 +117,16 @@ func (s *Service) PublishFederatedEvents(ctx context.Context, events []domaincha
 		if err != nil || message.DeletedAt() != nil {
 			continue
 		}
-		mentioned, _ := parseMentionTokens(message.Content())
-		s.dispatchBotMessage(ctx, conversation, message, mentioned)
+		if called {
+			mentioned, _ := parseMentionTokens(message.Content())
+			s.dispatchBotMessage(ctx, conversation, message, mentioned)
+			continue
+		}
+		dto, err := s.messageDTO(ctx, message, message.SenderID())
+		if err != nil {
+			log.Warn().Err(err).Str("message_id", messageID.String()).Msg("跨站消息快照组装失败")
+			continue
+		}
+		s.observer.MessageSaved(conversation, dto, nil, event.Type == domainchat.EventMessageUpdated)
 	}
 }

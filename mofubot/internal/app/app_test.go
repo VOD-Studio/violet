@@ -20,6 +20,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/assistant"
 	"github.com/VOD-Studio/mofubot/internal/config"
 	"github.com/VOD-Studio/mofubot/internal/models"
+	"github.com/VOD-Studio/mofubot/internal/settings"
 	"github.com/VOD-Studio/mofubot/protocol"
 	mofubot "github.com/VOD-Studio/mofubot/sdk/go"
 )
@@ -40,7 +41,7 @@ func (m *fakeModel) answerInBackground(body map[string]any) (string, bool) {
 	messages, _ := body["messages"].([]any)
 	first, _ := messages[0].(map[string]any)
 	system, _ := first["content"].(string)
-	for _, marker := range []string{"长期记忆", "概括成给助手", "识别一张图片", "你在旁听聊天室", "学习这个聊天室的说话习惯"} {
+	for _, marker := range []string{"长期记忆", "概括成给助手", "识别一张图片", "没有人点名叫你", "学习这个聊天室的说话习惯"} {
 		if first["role"] == "system" && strings.Contains(system, marker) {
 			raw, _ := json.Marshal(messages[1:])
 			if m.seen == nil {
@@ -163,6 +164,11 @@ func newHarness(t *testing.T) *harness {
 		counts, _ := a.Sites.Counts(t.Context(), h.siteID)
 		return a.Broker.Online(h.siteID) && counts.Documents == 3
 	})
+	config := settings.Default()
+	config.Widget.Enabled = true
+	if err := a.Assistant.Settings.Save(t.Context(), h.siteID, config); err != nil {
+		t.Fatal(err)
+	}
 	h.modelID = h.addModel("主模型", h.model)
 	if err := a.Assistant.Models.SetRoute(t.Context(), models.TaskChat, []string{h.modelID}); err != nil {
 		t.Fatal(err)
