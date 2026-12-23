@@ -236,7 +236,9 @@ function Kit({ data: { settings, kit } }: { data: StickerLibrary }) {
 					。
 				</p>
 			) : (
-				<Button onClick={() => save(NEKOWHALE)}>用大肥鱼原版（仅限非商业网站）</Button>
+				<Button className="h-auto min-h-11 whitespace-normal py-2 leading-tight" onClick={() => save(NEKOWHALE)}>
+					用大肥鱼原版（仅限非商业网站）
+				</Button>
 			)}
 			{settings.kit && kit.error && <Problem>{kit.error}</Problem>}
 			{editing !== null && (

@@ -1,11 +1,26 @@
-const day = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric" });
-const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
-const count = new Intl.NumberFormat("zh-CN");
-const rough = new Intl.NumberFormat("zh-CN", { notation: "compact", maximumFractionDigits: 1 });
+/** 界面的语言，后台会在启动时改成选用的语言 */
+export let locale = "zh-CN";
+let day: Intl.DateTimeFormat;
+let clock: Intl.DateTimeFormat;
+let count: Intl.NumberFormat;
+let rough: Intl.NumberFormat;
+let short: Intl.NumberFormat;
+
+export function setLocale(code: string) {
+	locale = code;
+	day = new Intl.DateTimeFormat(code, { month: "long", day: "numeric" });
+	clock = new Intl.DateTimeFormat(code, { hour: "2-digit", minute: "2-digit", hour12: false });
+	count = new Intl.NumberFormat(code);
+	rough = new Intl.NumberFormat(code, { notation: "compact", maximumFractionDigits: 1 });
+	short = new Intl.NumberFormat(code, { notation: "compact", maximumFractionDigits: 3 });
+}
+setLocale(locale);
 
 export const number = (value: number) => count.format(value);
 /** 很大的数只写到万或亿 */
 export const about = (value: number) => rough.format(value);
+/** 整千的数写成万，不丢掉零头 */
+export const brief = (value: number) => short.format(value);
 export const date = (value: string | number | Date) => day.format(new Date(value));
 export const seconds = (ms: number) => (ms < 50 ? "不到 0.1 秒" : `${(ms / 1000).toFixed(1)} 秒`);
 /** 费用，单位是元。很小的数保留更多小数位，不显示成 0 */

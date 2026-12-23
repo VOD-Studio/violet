@@ -11,6 +11,7 @@ import { api, signIn, token } from "./api.ts";
 import { queryClient } from "./query.ts";
 import { makeRouter } from "./router.tsx";
 import "./style.css";
+import { LanguagePicker } from "./language.tsx";
 import { Button, Field, Overlays, onExpired, report, Text, useAction } from "./ui.tsx";
 
 function Login({ done }: { done: () => void }) {
@@ -49,6 +50,7 @@ function Login({ done }: { done: () => void }) {
 				<Button type="submit" kind="primary" state={state}>
 					进入
 				</Button>
+				<LanguagePicker />
 			</form>
 		</main>
 	);
@@ -74,6 +76,7 @@ function App() {
 	);
 }
 
+document.title = "MofuBot 后台";
 const show = () => createRoot(document.getElementById("app") as HTMLElement).render(<App />);
 signIn().then(show, (error) => {
 	show();

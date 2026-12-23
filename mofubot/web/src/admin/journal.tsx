@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { moment, when } from "../shared/format.ts";
 import { api, type JournalEntry, type JournalSettings, type Settings } from "./api.ts";
+import { served } from "./i18n.ts";
 import { Icon, type IconName, Tape } from "./icon.tsx";
 import { change, useData } from "./query.ts";
 import { Column, Columns } from "./scroll.tsx";
@@ -60,7 +61,7 @@ export function JournalTab({ base }: { base: string }) {
 							key={e.slot}
 							media={<Icon name={KIND[e.kind].icon} size={40} />}
 							title={`${KIND[e.kind].label}，${when(e.updated_at)}`}
-							hint={e.content || e.message}
+							hint={e.content || served(e.message)}
 							end={<Tag tone={STATUS[e.status].tone}>{STATUS[e.status].label}</Tag>}
 							selected={e === entry}
 							onClick={() => setChosen(e.slot)}
@@ -83,7 +84,7 @@ export function JournalTab({ base }: { base: string }) {
 							(entry.status === "failed" ? (
 								<Problem>{entry.message}</Problem>
 							) : (
-								<p className="wrap-anywhere text-mut text-sm">{entry.message}</p>
+								<p className="wrap-anywhere text-mut text-sm">{served(entry.message)}</p>
 							))}
 						<p className="flex justify-between gap-3 pt-3 text-mut text-sm">
 							<time>{moment(entry.updated_at)}</time>

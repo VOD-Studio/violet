@@ -765,7 +765,7 @@ func (s *Service) Search(ctx context.Context, siteID, query string, count int) (
 	}
 	start := time.Now()
 	found, err := client.Search(ctx, query, count)
-	s.record(Call{Task: taskSearch, SiteID: siteID}, Model{Name: name + " 检索"}, llm.Usage{}, start, err)
+	s.record(Call{Task: taskSearch, SiteID: siteID}, Model{Name: name}, llm.Usage{}, start, err)
 	return found, err
 }
 

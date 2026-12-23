@@ -23,6 +23,12 @@ docker run -d --name mofubot -p 8787:8787 -v mofubot:/data mofubot
 | `MOFUBOT_SITES` | 预先约定的站点密钥，格式 `名称=密钥`，多个用逗号分隔 |
 | `MOFUBOT_TRUST_PROXY` | 设为 `1` 时采用反向代理写入的客户端地址，只在服务不能被直接访问时开启 |
 
+## 后台的语言
+
+后台有中文、英文和日文，默认跟随浏览器，可以在登录页或导航底部切换，选择保存在当前浏览器。运行日志、网站登记的功能名称、插件说明和人设内容保持原文，不影响 MofuBot 用什么语言说话。
+
+增加一种语言时，在 `web/src/admin/i18n.ts` 登记，并按现有文件的格式在 `web/src/admin/locales/` 添加译文。
+
 ## 从网站后台直接登录
 
 网站的服务端持有 `MOFUBOT_ADMIN_TOKEN` 时，可以把已登录的管理员直接带进 MofuBot 后台，凭据不会经过浏览器：

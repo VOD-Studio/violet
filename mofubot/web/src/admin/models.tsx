@@ -14,6 +14,7 @@ import {
 	type Task,
 	type Use,
 } from "./api.ts";
+import { served } from "./i18n.ts";
 import { Die, Icon, type IconName } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
 import { change, refresh, useData } from "./query.ts";
@@ -97,7 +98,7 @@ export function ModelsPage() {
 		try {
 			let left: string[] = [];
 			for (const id of ids) {
-				left = (await api<Detected>("POST", `providers/${id}/detect`)).missing;
+				left = (await api<Detected>("POST", `providers/${id}/detect`)).missing.map(served);
 				if (left.length === 0) break;
 			}
 			toast(left.length === 0 ? "每一项都有模型了" : `还缺${left.join("、")}，可以再加一个提供它们的来源`);
@@ -190,7 +191,7 @@ function TaskTile({ task, data, tests, onOpen }: { task: Task; data: ModelConfig
 				<Icon name={icon} size={52} className="wiggle -my-1" />
 				<span className="min-w-0 flex-1">
 					<span className="block font-cute text-xl/6.5">{task.label}</span>
-					<span className="block truncate text-mut text-sm">{task.help}</span>
+					<span className="line-clamp-2 text-mut text-sm">{task.help}</span>
 				</span>
 				{failed ? <Tag tone="pink">没通过</Tag> : speed ? <span className="text-mut text-sm">{seconds(speed)}</span> : null}
 			</span>
@@ -229,7 +230,7 @@ function WebTile({ speed }: { speed?: number }) {
 				<Icon name="web" size={52} className="wiggle -my-1" />
 				<span className="min-w-0 flex-1">
 					<span className="block font-cute text-xl/6.5">联网</span>
-					<span className="block truncate text-mut text-sm">搜索和读网页，在“连接”里设置</span>
+					<span className="line-clamp-2 text-mut text-sm">搜索和读网页，在“连接”里设置</span>
 				</span>
 				{speed ? <span className="text-mut text-sm">{seconds(speed)}</span> : null}
 			</span>
