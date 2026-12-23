@@ -123,7 +123,7 @@ func TestOnEnded_ReportsDeletedSessions(t *testing.T) {
 		assert.Equal(t, uid, userID)
 		ended = append(ended, ids...)
 	})
-	var ids []string
+	ids := make([]string, 0, 3)
 	for range 3 {
 		s, _ := domainsession.NewSession(testSnap(uid), time.Now(), 0)
 		require.NoError(t, store.Create(ctx, s, time.Hour))
