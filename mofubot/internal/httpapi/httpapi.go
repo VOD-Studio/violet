@@ -3,7 +3,6 @@ package httpapi
 
 import (
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -53,17 +52,19 @@ type Deps struct {
 // Server 实现全部 HTTP 接口。
 type Server struct {
 	Deps
-	mux   *http.ServeMux
-	quota quota
+	mux    *http.ServeMux
+	quota  quota
+	logins *logins
 }
 
 // New 注册路由。
 func New(d Deps) *Server {
-	s := &Server{Deps: d, mux: http.NewServeMux()}
+	s := &Server{Deps: d, mux: http.NewServeMux(), logins: newLogins()}
 	s.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	s.siteRoutes()
+	s.loginRoutes()
 	s.adminRoutes()
 	s.widgetRoutes()
 	s.assistantAdminRoutes()
@@ -269,7 +270,7 @@ func (s *Server) assetRoutes() {
 // admin 注册只允许后台管理者访问的接口。
 func (s *Server) admin(pattern string, h http.HandlerFunc) {
 	s.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-		if subtle.ConstantTimeCompare([]byte(bearer(r)), []byte(s.AdminToken)) != 1 {
+		if !s.ownsAdminToken(r) && !s.logins.valid(bearer(r), time.Now()) {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "后台凭据无效")
 			return
 		}

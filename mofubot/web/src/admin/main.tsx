@@ -1,7 +1,7 @@
 import { type ComponentType, render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { Avatar } from "../shared/Avatar.tsx";
-import { api, token } from "./api.ts";
+import { api, signIn, token } from "./api.ts";
 import { ConnectionsPage } from "./connections.tsx";
 import { MaintenancePage } from "./maintenance.tsx";
 import { ModelsPage } from "./models.tsx";
@@ -10,7 +10,7 @@ import { PluginsPage } from "./plugins.tsx";
 import { SitesPage } from "./sites.tsx";
 import { StickersPage } from "./stickers.tsx";
 import "./style.css";
-import { Button, Field, onExpired, Text, Toaster } from "./ui.tsx";
+import { Button, Field, onExpired, report, Text, Toaster } from "./ui.tsx";
 import { UsagePage } from "./usage.tsx";
 
 const PAGES: [string, string, ComponentType][] = [
@@ -33,7 +33,10 @@ function Login({ done }: { done: () => void }) {
 			</div>
 			<h1>MofuBot 后台</h1>
 			<form class="fields" onSubmit={(e) => e.preventDefault()}>
-				<Field label="后台凭据" help="MOFUBOT_ADMIN_TOKEN 的值，或数据目录中 admin-token 文件的内容。">
+				<Field
+					label="后台凭据"
+					help="从已接入的网站后台打开时会自动登录。也可以填写 MOFUBOT_ADMIN_TOKEN 的值，或数据目录中 admin-token 文件的内容。"
+				>
 					<Text type="password" required value={value} onChange={setValue} />
 				</Field>
 				<Button
@@ -88,7 +91,8 @@ function App() {
 						))}
 						<Button
 							kind="plain"
-							onClick={() => {
+							onClick={async () => {
+								await api("DELETE", "session").catch(() => undefined);
 								token.set("");
 								setSignedIn(false);
 							}}
@@ -108,4 +112,8 @@ function App() {
 	);
 }
 
-render(<App />, document.getElementById("app") as HTMLElement);
+const show = () => render(<App />, document.getElementById("app") as HTMLElement);
+signIn().then(show, (error) => {
+	show();
+	report(error);
+});

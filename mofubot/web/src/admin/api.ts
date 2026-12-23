@@ -34,6 +34,15 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 	throw response.status === 401 ? new Unauthorized(message) : new Error(message);
 }
 
+/** 用网站后台给出的一次性登录码换取会话，并从地址栏清除登录码 */
+export async function signIn() {
+	const code = /^#login=([0-9a-f]+)$/.exec(location.hash)?.[1];
+	if (!code) return;
+	history.replaceState(null, "", location.pathname);
+	token.set("");
+	token.set((await api<{ token: string }>("POST", "session", { code })).token);
+}
+
 export interface Kind {
 	id: string;
 	label: string;
