@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, type Connections, type McpServer, type Site, type WebAccess } from "./api.ts";
 import { AudienceFields, roomsOf } from "./audience.tsx";
+import { FilesCard } from "./files.tsx";
 import { Die } from "./icon.tsx";
 import { change, useData } from "./query.ts";
 import { Column, Columns } from "./scroll.tsx";
@@ -103,6 +104,7 @@ export function ConnectionsPage() {
 			<Columns className="lg:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_28rem]">
 				<Column className="gap-3.5">
 					<WebCard data={data} onSave={(web) => save({ web })} onEdit={() => setWeb(settings.web)} />
+					<FilesCard sites={sites} />
 					{settings.servers.length > 0 && (
 						<ul aria-label="MCP 服务" className="flex flex-col gap-3">
 							{settings.servers.map((s, i) => {

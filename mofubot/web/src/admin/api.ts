@@ -8,13 +8,13 @@ export const token = {
 
 export class Unauthorized extends Error {}
 
-/** 下载后台生成的文件 */
-export async function download(path: string) {
+/** 下载后台的文件，name 省略时用服务端给出的文件名 */
+export async function download(path: string, name?: string) {
 	const response = await fetch(`../v1/admin/${path}`, { headers: { authorization: `Bearer ${token.get()}` } });
 	if (!response.ok) throw new Error(`下载失败（${response.status}）`);
 	const link = document.createElement("a");
 	link.href = URL.createObjectURL(await response.blob());
-	link.download = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? "mofubot";
+	link.download = name ?? /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? "mofubot";
 	link.click();
 	setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
@@ -371,6 +371,22 @@ export interface Audience {
 	people: string[] | null;
 	/** 允许使用的聊天室，写作“网站 ID/聊天室 ID”，"*" 是全部，null 随 access 决定 */
 	rooms: string[] | null;
+}
+/** MofuBot 能读写的一个文件夹 */
+export interface FileFolder {
+	name: string;
+	path: string;
+	write: boolean;
+}
+export interface FileSettings extends Audience {
+	enabled: boolean;
+	folders: FileFolder[];
+}
+export interface FileEntry {
+	name: string;
+	dir: boolean;
+	size: number;
+	modified: string;
 }
 export interface WebAccess extends Audience {
 	read: boolean;

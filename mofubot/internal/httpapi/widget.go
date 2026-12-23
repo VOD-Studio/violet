@@ -16,6 +16,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/assistant"
 	"github.com/VOD-Studio/mofubot/internal/chat"
 	"github.com/VOD-Studio/mofubot/internal/connect"
+	"github.com/VOD-Studio/mofubot/internal/files"
 	"github.com/VOD-Studio/mofubot/internal/journal"
 	"github.com/VOD-Studio/mofubot/internal/memory"
 	"github.com/VOD-Studio/mofubot/internal/models"
@@ -410,7 +411,7 @@ func widgetError(err error) (status int, code string, ok bool) {
 		return http.StatusConflict, "journal_unavailable", true
 	case errors.Is(err, chat.ErrDisabled):
 		return http.StatusConflict, "chat_disabled", true
-	case errors.Is(err, chat.ErrInvalid), errors.Is(err, assistant.ErrInvalid), errors.Is(err, models.ErrInvalid), errors.Is(err, persona.ErrInvalid), errors.Is(err, settings.ErrInvalid), errors.Is(err, plugin.ErrInvalid), errors.Is(err, sticker.ErrInvalid), errors.Is(err, memory.ErrInvalid), errors.Is(err, connect.ErrInvalid), errors.Is(err, platform.ErrInvalid):
+	case errors.Is(err, chat.ErrInvalid), errors.Is(err, assistant.ErrInvalid), errors.Is(err, models.ErrInvalid), errors.Is(err, persona.ErrInvalid), errors.Is(err, settings.ErrInvalid), errors.Is(err, plugin.ErrInvalid), errors.Is(err, sticker.ErrInvalid), errors.Is(err, memory.ErrInvalid), errors.Is(err, connect.ErrInvalid), errors.Is(err, platform.ErrInvalid), errors.Is(err, files.ErrInvalid):
 		return http.StatusBadRequest, "invalid_request", true
 	case errors.Is(err, platform.ErrRefused):
 		return http.StatusBadGateway, "platform_error", true

@@ -17,6 +17,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/broker"
 	"github.com/VOD-Studio/mofubot/internal/chat"
 	"github.com/VOD-Studio/mofubot/internal/connect"
+	"github.com/VOD-Studio/mofubot/internal/files"
 	"github.com/VOD-Studio/mofubot/internal/journal"
 	"github.com/VOD-Studio/mofubot/internal/logs"
 	"github.com/VOD-Studio/mofubot/internal/memory"
@@ -43,6 +44,7 @@ type Deps struct {
 	Reminders   *reminder.Service
 	Journal     *journal.Service
 	Platforms   *platform.Service
+	Files       *files.Service
 	// Logs 是最近的运行日志。
 	Logs *logs.Buffer
 	// DataDir 是需要备份的数据目录。
@@ -78,6 +80,7 @@ func New(d Deps) *Server {
 	s.pluginRoutes()
 	s.stickerRoutes()
 	s.platformRoutes()
+	s.fileRoutes()
 	s.assetRoutes()
 	return s
 }
@@ -109,6 +112,10 @@ func writeError(w http.ResponseWriter, status int, code, message string) {
 
 // fail 把业务错误映射为响应，未知错误只写日志。
 func fail(w http.ResponseWriter, r *http.Request, err error) {
+	if v, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		writeError(w, http.StatusRequestEntityTooLarge, "too_large", fmt.Sprintf("内容超过 %d 字节", v.Limit))
+		return
+	}
 	if status, code, ok := widgetError(err); ok {
 		writeError(w, status, code, err.Error())
 		return

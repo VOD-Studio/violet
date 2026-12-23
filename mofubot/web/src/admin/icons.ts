@@ -40,6 +40,10 @@ const SHAPES = {
 	edit: '<path d="M43 8Q46 5 49 8L56 15Q59 18 56 21L24 53L8 56L11 40Z" fill="#ffdf70"/><path d="M43 8Q46 5 49 8L56 15Q59 18 56 21L51 26L38 13Z" fill="#ff9dbb"/><path d="M8 56L11 40L24 53Z" fill="#fff4e3"/><path d="M17 34L44 7" fill="none" stroke="#43355f" stroke-width="0.01"/>',
 	upload:
 		'<path d="M32 6L51 27H40V42H24V27H13Z" fill="#8fe3c6"/><path d="M9 44V50Q9 57 16 57H48Q55 57 55 50V44" fill="none" stroke="#43355f" stroke-width="12"/><path d="M9 44V50Q9 57 16 57H48Q55 57 55 50V44" fill="none" stroke="#ffffff" stroke-width="5.5"/>',
+	download:
+		'<path d="M32 43L13 22H24V7H40V22H51Z" fill="#7cc4ff"/><path d="M9 44V50Q9 57 16 57H48Q55 57 55 50V44" fill="none" stroke="#43355f" stroke-width="12"/><path d="M9 44V50Q9 57 16 57H48Q55 57 55 50V44" fill="none" stroke="#ffffff" stroke-width="5.5"/>',
+	folder:
+		'<path d="M8 17Q8 11 14 11H25Q28 11 30 14L32 17H50Q56 17 56 23V30H8Z" fill="#ffb98a"/><path d="M9 25H55Q61 25 60 31L57 48Q56 54 50 54H14Q8 54 7 48L4 31Q3 25 9 25Z" fill="#ffdf70"/><circle cx="25" cy="38" r="2.1" fill="#43355f" stroke="none"/><circle cx="39" cy="38" r="2.1" fill="#43355f" stroke="none"/><path d="M29 41q1.500 2 3 0q1.500 2 3 0" fill="none" stroke="#43355f" stroke-width="2"/><ellipse cx="20.500" cy="42.500" rx="2.600" ry="1.700" fill="#ff8fae" stroke="none"/><ellipse cx="43.500" cy="42.500" rx="2.600" ry="1.700" fill="#ff8fae" stroke="none"/>',
 	key: '<path d="M20 14A15 15 0 0 1 34.5 25H58L61 29L56 36H52L49 33L46 36H34A15 15 0 1 1 20 14ZM18 24A5 5 0 1 0 18.1 24Z" fill="#ffdf70" fill-rule="evenodd"/><path d="M11 24Q13 20 17 19.5" fill="none" stroke="#ffffff" stroke-width="3" opacity=".75"/>',
 	power:
 		'<circle cx="32" cy="32" r="25" fill="#ff9dbb" stroke="#43355f" stroke-width="3"/><path d="M22 24A14 14 0 1 0 42 24M32 15V31" fill="none" stroke="#43355f" stroke-width="10"/><path d="M22 24A14 14 0 1 0 42 24M32 15V31" fill="none" stroke="#ffffff" stroke-width="5"/>',

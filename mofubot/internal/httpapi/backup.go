@@ -57,7 +57,7 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	respond(w, r, out, err)
 }
 
-// backup 下载数据库与插件的一致快照。加密密钥不放进去，备份泄露时第三方密钥仍然安全。
+// backup 下载数据库、插件与工作区文件的一致快照。加密密钥不放进去，备份泄露时第三方密钥仍然安全。
 func (s *Server) backup(w http.ResponseWriter, r *http.Request) {
 	dir, err := os.MkdirTemp(s.DataDir, "backup-")
 	if err != nil {
@@ -144,7 +144,7 @@ func (s *Server) archive(w io.Writer, database string) error {
 	if err := add(database, "mofubot.db"); err != nil {
 		return err
 	}
-	for _, name := range []string{"plugins", "plugin-data"} {
+	for _, name := range []string{"plugins", "plugin-data", "files"} {
 		root := filepath.Join(s.DataDir, name)
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if errors.Is(err, fs.ErrNotExist) {
