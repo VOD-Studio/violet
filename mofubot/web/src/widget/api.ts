@@ -23,6 +23,8 @@ export interface Action {
 export interface Extra {
 	sources?: { title: string; url: string }[];
 	actions?: Action[];
+	/** 生成的图片 */
+	pictures?: string[];
 	sticker?: string;
 	/** 表情的作者与主页 */
 	sticker_credit?: { title: string; url: string };

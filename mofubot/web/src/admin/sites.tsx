@@ -165,6 +165,11 @@ function SettingsTab({ base, site, back, reload }: { base: string; site: Site; b
 					<Field label="每天 token 上限" help="整个网站合计，用来控制费用。">
 						<NumberInput value={limits.tokens} onChange={(tokens) => patch({ limits: { ...limits, tokens } })} />
 					</Field>
+					<Field label="每天生成图片数" help="整个网站合计，0 表示不限制。">
+						<NumberInput value={limits.pictures} onChange={(pictures) => patch({ limits: { ...limits, pictures } })} />
+					</Field>
+				</div>
+				<div class="pair">
 					<Field label="对话保留天数" help="0 表示一直保留。">
 						<NumberInput value={value.retention_days} onChange={(retention_days) => patch({ retention_days })} />
 					</Field>

@@ -191,6 +191,16 @@ header h2 {
 .message.assistant {
 	align-self: stretch;
 }
+.picture {
+	display: block;
+	margin-top: 8px;
+}
+.picture img {
+	display: block;
+	max-width: 100%;
+	max-height: 320px;
+	border-radius: 10px;
+}
 .sticker {
 	display: block;
 	max-width: 128px;

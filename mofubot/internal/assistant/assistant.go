@@ -72,6 +72,10 @@ type Scope struct {
 	// SetSticker 让回答附带一张表情，path 是图片在本服务上的路径，也可以是 data URL。
 	// credit 是图片的署名，可以为空。
 	SetSticker func(path string, credit *Source)
+	// Room 表示在聊天室或评论区里发言。
+	Room bool
+	// AddPicture 让回答附带一张生成的图片，当前场景不能发图时为空。
+	AddPicture func(ctx context.Context, mime string, data []byte) error
 }
 
 // Assistant 管理全部对话。
@@ -179,7 +183,7 @@ func (a *Assistant) Start(ctx context.Context, req Request) (*Turn, error) {
 	}
 	r := &run{Assistant: a, turn: turn, req: req, conversation: c, settings: config, persona: p}
 	r.scope = Scope{SiteID: req.Site.ID, ConversationID: c.ID, Owner: req.Owner, Identity: req.Identity, Persona: p, Text: req.Text,
-		SetSticker: r.setSticker}
+		SetSticker: r.setSticker, AddPicture: r.addPicture}
 	turn.emit(Event{Type: EventStart, ConversationID: c.ID})
 	a.wg.Go(func() {
 		defer release()
@@ -220,6 +224,18 @@ func (r *run) setSticker(path string, credit *Source) {
 	r.extra.Sticker, r.extra.StickerCredit = path, credit
 }
 
+// addPicture 保存图片，窗口按路径读取。
+func (r *run) addPicture(ctx context.Context, mime string, data []byte) error {
+	path, err := r.savePicture(ctx, r.conversation.ID, mime, data)
+	if err != nil {
+		return err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.extra.Pictures = append(r.extra.Pictures, path)
+	return nil
+}
+
 func (r *run) execute(ctx context.Context, past []StoredMessage) {
 	started := time.Now()
 	reply, err := r.answer(ctx, past)
@@ -231,10 +247,11 @@ func (r *run) execute(ctx context.Context, past []StoredMessage) {
 	extra := r.extra
 	extra.Sources = r.cited(reply)
 	r.mu.Unlock()
-	if reply == "" && err == nil && extra.Sticker == "" {
+	attached := extra.Sticker != "" || len(extra.Pictures) > 0
+	if reply == "" && err == nil && !attached {
 		err = errors.New("模型没有返回内容")
 	}
-	if reply != "" || extra.Sticker != "" || len(extra.Actions) > 0 {
+	if reply != "" || attached || len(extra.Actions) > 0 {
 		id, saveErr := r.saveMessage(saveCtx, r.conversation.ID, "assistant", reply, extra)
 		if saveErr != nil {
 			slog.Error("保存回答失败", "conversation", r.conversation.ID, "error", saveErr)

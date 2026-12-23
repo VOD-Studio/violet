@@ -65,7 +65,7 @@ func sitePrompt(h protocol.Hello, overview []knowledge.TypeCount, functions []pr
 		slices.Sort(names)
 		fmt.Fprintf(&b, "网站提供的功能很多，先用 %s 查找，再用 %s 调用。功能分组：%s。\n", toolFindFunctions, toolCallFunction, strings.Join(names, "，"))
 	}
-	b.WriteString("</网站>\n")
+	b.WriteString("</网站>\n\n你能做什么以手上的工具和看到的内容为准：有联网检索就能查站外和近期的事，有画图工具就能画图，消息里附有图片或图片描述就说明你看得到。不要凭印象说自己做不到，也不要答应没有工具的事。\n")
 	return b.String()
 }
 
@@ -130,6 +130,9 @@ func history(stored []StoredMessage) []llm.Message {
 			if done := writes(m.Data.Actions); done != "" {
 				// 操作记录放进用户侧的说明，避免模型学着在回答里伪造执行记录。
 				out = append(out, llm.UserText("（系统记录：你在上一条回答中执行过 "+done+"）"))
+			}
+			if len(m.Data.Pictures) > 0 {
+				out = append(out, llm.UserText("（系统记录：你的上一条回答附了一张画好的图片）"))
 			}
 			if text == "" {
 				text = "（没有文字回答）"

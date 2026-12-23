@@ -42,6 +42,8 @@ type Extra struct {
 	Sticker string   `json:"sticker,omitempty"`
 	// StickerCredit 是表情的作者与主页。
 	StickerCredit *Source `json:"sticker_credit,omitempty"`
+	// Pictures 是生成的图片在本服务上的路径。
+	Pictures []string `json:"pictures,omitempty"`
 }
 
 // Source 是回答引用的站内内容。
@@ -133,6 +135,23 @@ func (a *Assistant) saveMessage(ctx context.Context, conversationID, role, text 
 		return err
 	})
 	return id, err
+}
+
+const picturePath = "/v1/pictures/"
+
+func (a *Assistant) savePicture(ctx context.Context, conversationID, mime string, data []byte) (string, error) {
+	id := newID()
+	_, err := a.DB.Write.ExecContext(ctx, `INSERT INTO pictures (id, conversation_id, mime, data, created_at) VALUES (?, ?, ?, ?, ?)`, id, conversationID, mime, data, time.Now().Unix())
+	return picturePath + id, err
+}
+
+// Picture 读取生成的图片。编号随机，知道地址即可查看。
+func (a *Assistant) Picture(ctx context.Context, id string) (data []byte, mime string, err error) {
+	err = a.DB.Read.QueryRowContext(ctx, `SELECT data, mime FROM pictures WHERE id = ?`, id).Scan(&data, &mime)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = store.ErrNotFound
+	}
+	return data, mime, err
 }
 
 // Notify 主动写入一条消息并标记未读，对话已经不存在时另开一段。返回实际写入的对话。

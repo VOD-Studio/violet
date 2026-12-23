@@ -100,6 +100,8 @@ export interface ChatOutgoing {
 	typing?: boolean;
 	/** data URL */
 	sticker?: string;
+	/** MofuBot 生成的图片，data URL */
+	image?: string;
 }
 
 export interface SiteEvent {

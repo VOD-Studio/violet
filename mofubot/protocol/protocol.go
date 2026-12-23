@@ -367,6 +367,8 @@ type ChatOutgoing struct {
 	Typing bool `json:"typing,omitempty"`
 	// Sticker 是要发送的表情图片，使用 data URL。
 	Sticker string `json:"sticker,omitempty"`
+	// Image 是 MofuBot 生成的图片，使用 data URL。
+	Image string `json:"image,omitempty"`
 }
 
 // Error 是协议统一的错误结构。
