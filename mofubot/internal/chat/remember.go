@@ -62,6 +62,9 @@ const rememberPrompt = `
 </任务>
 `
 
+// basis 是一条记忆所依据的消息和它们的发言者，都是 JSON 数组。
+type basis struct{ messages, authors string }
+
 // remember 在积累了足够的新消息后整理一次记忆。
 func (s *Service) remember(current *site.Site, room Room, l *live, config settings.Settings) {
 	if !l.remembering.CompareAndSwap(false, true) {
@@ -165,30 +168,38 @@ func (s *Service) rememberOnce(ctx context.Context, current *site.Site, room Roo
 	now := time.Now().Unix()
 	return s.DB.Tx(ctx, func(tx *sql.Tx) error {
 		// 整理期间可能有人关闭了记忆、要求忘记、撤回或修改了消息，以现在的情况为准。
+		// 关闭后又打开时，位置会移到打开的那一刻，之前的消息也就不能再记。
 		var on bool
-		if err := tx.QueryRowContext(ctx, `SELECT remember FROM chat_rooms WHERE site_id = ? AND id = ?`, current.ID, room.ID).Scan(&on); err != nil || !on {
+		if err := tx.QueryRowContext(ctx, `SELECT remember AND remembered_seq = ? FROM chat_rooms WHERE site_id = ? AND id = ?`, all[len(all)-1].Seq, current.ID, room.ID).Scan(&on); err != nil || !on {
+			return err
+		}
+		if latest, err := s.Assistant.Settings.Get(ctx, current.ID); err != nil || !latest.Memory {
 			return err
 		}
 		// 关于某个人的事必须有他自己说的话作依据，避免被别人编排。MofuBot 说过的话不算依据，以免把自己编的当成事实。
-		keep := func(v *entry, person string) (string, bool, error) {
+		keep := func(v *entry, person string) (basis, bool, error) {
 			v.Content = strings.TrimSpace(v.Content)
 			v.Importance = min(max(v.Importance, 1), 5)
 			if v.Content == "" || utf8.RuneCountInString(v.Content) > maxMemory || personal.MatchString(v.Content) || settings.Blocked(v.Content, config.Chat.BlockedWords) {
-				return "", false, nil
+				return basis{}, false, nil
 			}
-			var ids []string
+			var ids, authors []string
 			texts := map[string]string{}
 			own := person == ""
 			for _, n := range v.From {
 				if n >= 1 && n <= len(source) && !source[n-1].Sender.Self && !slices.Contains(ids, source[n-1].ID) {
 					ids, texts[source[n-1].ID] = append(ids, source[n-1].ID), source[n-1].Text
 					own = own || source[n-1].Sender.ID == person
+					if !slices.Contains(authors, source[n-1].Sender.ID) {
+						authors = append(authors, source[n-1].Sender.ID)
+					}
 				}
 			}
 			if len(ids) == 0 || !own {
-				return "", false, nil
+				return basis{}, false, nil
 			}
 			list, _ := json.Marshal(ids)
+			who, _ := json.Marshal(authors)
 			snapshot, _ := json.Marshal(texts)
 			var gone, mentions int
 			err := tx.QueryRowContext(ctx, `SELECT
@@ -196,7 +207,7 @@ func (s *Service) rememberOnce(ctx context.Context, current *site.Site, room Roo
 					LEFT JOIN forgotten_people f ON f.site_id = ?2 AND f.person = m.sender_id WHERE m.seq IS NULL OR (f.person IS NOT NULL AND m.seq <= COALESCE(f.resumed_seq, m.seq))),
 				(SELECT count(*) FROM forgotten_people WHERE site_id = ?2 AND resumed_seq IS NULL AND length(name) > 1 AND instr(?4, name) > 0)`,
 				string(snapshot), current.ID, room.ID, v.Content).Scan(&gone, &mentions)
-			return string(list), gone == 0 && mentions == 0, err
+			return basis{string(list), string(who)}, gone == 0 && mentions == 0, err
 		}
 		for _, n := range out.Forget {
 			if n >= 1 && n <= len(known) {
@@ -209,7 +220,7 @@ func (s *Service) rememberOnce(ctx context.Context, current *site.Site, room Roo
 			if v.Index < 1 || v.Index > len(known) {
 				continue
 			}
-			sources, ok, err := keep(&v, known[v.Index-1].Person)
+			from, ok, err := keep(&v, known[v.Index-1].Person)
 			if err != nil {
 				return err
 			}
@@ -218,8 +229,9 @@ func (s *Service) rememberOnce(ctx context.Context, current *site.Site, room Roo
 			}
 			// 旧内容的依据也保留，撤回任何一条都会删除它。
 			if _, err := tx.ExecContext(ctx, `UPDATE room_memories SET content = ?, importance = ?, updated_at = ?,
-				sources = (SELECT json_group_array(value) FROM (SELECT value FROM json_each(sources) UNION SELECT value FROM json_each(?))) WHERE id = ?`,
-				v.Content, v.Importance, now, sources, known[v.Index-1].ID); err != nil {
+				sources = (SELECT json_group_array(value) FROM (SELECT value FROM json_each(sources) UNION SELECT value FROM json_each(?))),
+				authors = (SELECT json_group_array(value) FROM (SELECT value FROM json_each(authors) UNION SELECT value FROM json_each(?))) WHERE id = ?`,
+				v.Content, v.Importance, now, from.messages, from.authors, known[v.Index-1].ID); err != nil {
 				return err
 			}
 		}
@@ -232,15 +244,15 @@ func (s *Service) rememberOnce(ctx context.Context, current *site.Site, room Roo
 				}
 				person, name = people[at].Sender.ID, people[at].Sender.Name
 			}
-			sources, ok, err := keep(&v, person)
+			from, ok, err := keep(&v, person)
 			if err != nil {
 				return err
 			}
 			if !ok || slices.ContainsFunc(known, func(k RoomMemory) bool { return k.Person == person && k.Content == v.Content }) {
 				continue
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO room_memories (id, site_id, room_id, person, person_name, content, importance, sources, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				store.NewID("memory"), current.ID, room.ID, person, name, v.Content, v.Importance, sources, now); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO room_memories (id, site_id, room_id, person, person_name, content, importance, sources, authors, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				store.NewID("memory"), current.ID, room.ID, person, name, v.Content, v.Importance, from.messages, from.authors, now); err != nil {
 				return err
 			}
 		}
@@ -303,7 +315,7 @@ func (s *Service) forgetPerson(ctx context.Context, siteID, person, name string)
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `DELETE FROM room_memories WHERE site_id = ?1 AND (person = ?2 OR (length(?3) > 1 AND instr(content, ?3) > 0)
-			OR EXISTS (SELECT 1 FROM json_each(sources) j JOIN chat_messages m ON m.site_id = ?1 AND m.room_id = room_memories.room_id AND m.id = j.value WHERE m.sender_id = ?2))`, siteID, person, name)
+			OR EXISTS (SELECT 1 FROM json_each(authors) WHERE value = ?2))`, siteID, person, name)
 		return err
 	})
 }

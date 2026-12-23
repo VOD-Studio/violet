@@ -15,6 +15,8 @@ CREATE TABLE room_memories (
   importance   INTEGER NOT NULL,
   -- sources 是依据的消息编号，其中一条撤回或修改后记忆随之删除。
   sources      TEXT NOT NULL DEFAULT '[]',
+  -- authors 是依据的发言者编号。原消息到期清理后，仍能按本人要求删除。
+  authors      TEXT NOT NULL DEFAULT '[]',
   updated_at   INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX room_memories_room ON room_memories (site_id, room_id);

@@ -170,6 +170,21 @@ func TestRoomForgetsPeople(t *testing.T) {
 	if got := r.memories(); len(got) != 0 {
 		t.Fatalf("提到他的也应删除：%v", got)
 	}
+	// 原消息已经清理、内容也没有提到他时，仍然要忘掉由他的话得出的事。
+	r.say("小明", "@Mofu /记住我", mention)
+	r.next()
+	r.remembers(`{"add":[{"about":"","content":"周末一起去爬山","importance":3,"from":[1]}]}`, chatting...)
+	if got := r.memories(); len(got) != 1 {
+		t.Fatalf("应记住一条：%v", got)
+	}
+	if _, err := r.app.db.Write.ExecContext(t.Context(), `DELETE FROM chat_messages WHERE seq < (SELECT MAX(seq) FROM chat_messages)`); err != nil {
+		t.Fatal(err)
+	}
+	r.say("小明", "@Mofu /忘了我", mention)
+	r.next()
+	if got := r.memories(); len(got) != 0 {
+		t.Fatalf("由他的话得出的事也应删除：%v", got)
+	}
 	seen := r.remembers(`{"add":[{"about":"","content":"小明请大家喝奶茶","importance":3,"from":[1]}]}`, chatting[0], chatting[1], chatting[2], chatting[3], chatting[1])
 	if strings.Contains(seen, "爬山") || len(r.memories()) != 0 {
 		t.Fatalf("要求忘记后仍在记：%s %v", seen, r.memories())
@@ -192,6 +207,39 @@ func TestRoomMemoryCanBeTurnedOff(t *testing.T) {
 		t.Fatalf("关闭后仍在整理：%s", seen)
 	}
 	if _, err := r.app.Chat.SaveRoom(t.Context(), r.siteID, chat.Room{ID: "r1", Listen: true, Remember: true}); err != nil {
+		t.Fatal(err)
+	}
+	// 整理期间关闭网站的记忆，或把这个聊天室关掉再打开，都不能留下结果。
+	add := `{"add":[{"about":"P1","content":"在学画画","importance":3,"from":[1]}]}`
+	learning := [][2]string{{"小明", "我在学画画"}, chatting[1], chatting[2], chatting[3]}
+	r.model.during = func() {
+		for _, on := range []bool{false, true} {
+			if _, err := r.app.Chat.SaveRoom(t.Context(), r.siteID, chat.Room{ID: "r1", Listen: true, Remember: on}); err != nil {
+				t.Error(err)
+			}
+			if !on {
+				r.say("小红", "先别记", nil)
+			}
+		}
+	}
+	if seen := r.remembers(add, learning...); seen == "" || len(r.memories()) != 0 {
+		t.Fatalf("聊天室关闭过，不应留下：%s %v", seen, r.memories())
+	}
+	config, err := r.app.Assistant.Settings.Get(t.Context(), r.siteID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.model.during = func() {
+		config.Memory = false
+		if err := r.app.Assistant.Settings.Save(t.Context(), r.siteID, config); err != nil {
+			t.Error(err)
+		}
+	}
+	if seen := r.remembers(add, learning...); seen == "" || len(r.memories()) != 0 {
+		t.Fatalf("网站关闭了记忆，不应留下：%s %v", seen, r.memories())
+	}
+	config.Memory = true
+	if err := r.app.Assistant.Settings.Save(t.Context(), r.siteID, config); err != nil {
 		t.Fatal(err)
 	}
 	if seen := r.remembers(`{}`, [2]string{"小明", "打开后说的"}, chatting[1], chatting[2], chatting[3]); seen == "" || strings.Contains(seen, "关闭时说的") {
