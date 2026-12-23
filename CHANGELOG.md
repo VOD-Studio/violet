@@ -7,6 +7,31 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.14](https://github.com/VOD-Studio/violet/compare/v2.34.13...v2.34.14) (2026-12-23)
+
+
+### 新增
+
+* **api:** 接入 MofuBot 智能助手 ([402a33d](https://github.com/VOD-Studio/violet/commit/402a33dc3d0927d3490edb726c9417ee1090e309))
+* **deploy:** 支持随站点部署 MofuBot ([fc7a32b](https://github.com/VOD-Studio/violet/commit/fc7a32b6c3012aadff4bfa5357ff1646169df383))
+* **deploy:** 自动选用 MofuBot 镜像并配置密钥 ([620f8ec](https://github.com/VOD-Studio/violet/commit/620f8ec0fd8536bf0d3850a216504561b50d2d28))
+* **deploy:** 默认启用大肥鱼原版表情 ([d206160](https://github.com/VOD-Studio/violet/commit/d206160dc6b96a8ebd34130c2190db3758c600fb))
+* **mofubot-api:** 支持免凭据管理智能助手 ([8dac684](https://github.com/VOD-Studio/violet/commit/8dac6845c24dca77fb5a77fe377a0fa0f760d99d))
+* **mofubot-web:** 后台直接打开和启用智能助手 ([1eec746](https://github.com/VOD-Studio/violet/commit/1eec74680021faa60fd64c1240937542db5312ea))
+* **mofubot:** 学习聊天室的说法与词语 ([1a9ec27](https://github.com/VOD-Studio/violet/commit/1a9ec275c669cf12e1ba2dcfedbd7b7f6247c102))
+* **mofubot:** 支持安装插件扩展能力 ([254312a](https://github.com/VOD-Studio/violet/commit/254312a0e8e962a79aec58156c5dc05c83960160))
+* **mofubot:** 新增可独立部署的智能助手并接入站点 ([c5cf5cb](https://github.com/VOD-Studio/violet/commit/c5cf5cb160ac8cfa42c16d878e6ed6b51f4fb0b5))
+* **mofubot:** 让 MofuBot 参与站内聊天和推文评论 ([1890440](https://github.com/VOD-Studio/violet/commit/1890440b8535070185fc93e90cdad16032a8b8cf))
+* **web:** 在站内页面接入 MofuBot 聊天窗口 ([26ec4f4](https://github.com/VOD-Studio/violet/commit/26ec4f4a389fcbe442a3fed515b99f00b709226f))
+
+
+### 修复
+
+* **api:** 修正用户确认后的操作执行 ([c719ded](https://github.com/VOD-Studio/violet/commit/c719dedd75d015bda217a0c704f99f9fff832c38))
+* **mofubot-api:** 会话结束时撤销助手身份 ([db78d2e](https://github.com/VOD-Studio/violet/commit/db78d2e2b8cda1f4a946253883b248f6e7716a7e))
+* **mofubot-api:** 列表接口缺失时停止内容核对 ([dd06f9b](https://github.com/VOD-Studio/violet/commit/dd06f9bf5c43b4e065f18ea2ec43e53322835678))
+* **mofubot-web:** 助手稍后连上时自动显示窗口 ([641d0b7](https://github.com/VOD-Studio/violet/commit/641d0b7951854059c694443501633f9882cde18b))
+
 ## [2.34.13](https://github.com/VOD-Studio/violet/compare/v2.34.12...v2.34.13) (2026-12-22)
 
 
