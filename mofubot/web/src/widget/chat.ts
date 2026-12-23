@@ -35,6 +35,8 @@ export interface ChatState {
 	history: Conversation[] | null;
 	/** 正在查看记忆时有值 */
 	memories: Memories | null;
+	/** 有未读提醒的对话 */
+	unread: string;
 }
 
 export interface HostHooks {
@@ -57,7 +59,7 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 
 /** 管理一段对话的状态，界面只负责显示 */
 export class Chat {
-	state: ChatState = { conversationId: "", messages: [], busy: false, history: null, memories: null };
+	state: ChatState = { conversationId: "", messages: [], busy: false, history: null, memories: null, unread: "" };
 	readonly #api: Api;
 	readonly #hooks: HostHooks;
 	readonly #site: string;
@@ -66,6 +68,7 @@ export class Chat {
 	#received = -1;
 	/** 页面功能只执行一次，重连后重放的事件不再触发 */
 	readonly #handled = new Set<string>();
+	#noticeTimer = 0;
 
 	constructor(api: Api, hooks: HostHooks, site: string, changed: () => void) {
 		this.#api = api;
@@ -144,6 +147,34 @@ export class Chat {
 			void this.#follow();
 		}
 		return active;
+	}
+
+	/** 查询未读提醒，并安排在下一条提醒到时间后再查 */
+	async checkNotices() {
+		clearTimeout(this.#noticeTimer);
+		try {
+			if (!(await this.#api.signedIn())) {
+				if (this.state.unread) this.#set({ unread: "" });
+				return;
+			}
+			const { conversation_id, next_in } = await this.#api.json<{ conversation_id: string; next_in?: number }>("GET", "/notices");
+			if (conversation_id !== this.state.unread) this.#set({ unread: conversation_id });
+			if (next_in === undefined) return;
+			// 送达有十几秒的间隔；浏览器的定时器不能超过约 24 天。
+			clearTimeout(this.#noticeTimer);
+			this.#noticeTimer = window.setTimeout(() => void this.checkNotices(), Math.min(next_in + 25, 86_400) * 1000);
+		} catch {
+			// 查询失败只影响红点，下次打开页面会再查。
+		}
+	}
+
+	async openUnread() {
+		const id = this.state.unread;
+		if (!id || this.state.busy) return;
+		await this.open(id);
+		this.#set({ unread: "" });
+		await this.#api.json("POST", `/conversations/${id}/read`);
+		await this.checkNotices();
 	}
 
 	async loadHistory() {
@@ -282,6 +313,8 @@ export class Chat {
 			case "done":
 				this.#update((m) => ({ text: event.text ?? m.text, extra: event.data ?? {} }));
 				this.#set({ busy: false });
+				// 刚才可能设置了提醒。
+				if (event.data?.actions?.length) void this.checkNotices();
 				break;
 			case "error":
 				this.#update(() => ({ error: event.text }));

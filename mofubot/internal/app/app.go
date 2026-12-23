@@ -23,6 +23,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/models"
 	"github.com/VOD-Studio/mofubot/internal/persona"
 	"github.com/VOD-Studio/mofubot/internal/plugin"
+	"github.com/VOD-Studio/mofubot/internal/reminder"
 	"github.com/VOD-Studio/mofubot/internal/secret"
 	"github.com/VOD-Studio/mofubot/internal/settings"
 	"github.com/VOD-Studio/mofubot/internal/site"
@@ -33,6 +34,7 @@ import (
 
 // App 是装配完成的服务。
 type App struct {
+	Reminders   *reminder.Service
 	Handler     http.Handler
 	Sites       *site.Service
 	Broker      *broker.Broker
@@ -83,15 +85,17 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	}
 	siteSettings := settings.NewService(db)
 	memories, stickers := memory.New(db, modelService, siteSettings), sticker.New(db, modelService)
+	reminders := &reminder.Service{DB: db, Settings: siteSettings}
 	bot := &assistant.Assistant{
 		DB: db, Sites: sites, Broker: calls, Models: modelService, Knowledge: index,
 		Personas: persona.NewService(db), Settings: siteSettings,
-		Extensions: []assistant.Extension{memories, stickers, connections, plugins},
+		Extensions: []assistant.Extension{memories, stickers, reminders, connections, plugins},
 	}
+	reminders.Assistant = bot
 	rooms := &chat.Service{DB: db, Assistant: bot, Broker: calls, Stickers: stickers}
 	return &App{
-		Sites: sites, Broker: calls, Assistant: bot, Plugins: plugins, Memory: memories, Chat: rooms, Connections: connections, db: db,
-		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Plugins: plugins, Memory: memories, Stickers: stickers, Chat: rooms, Connections: connections, Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
+		Sites: sites, Broker: calls, Assistant: bot, Plugins: plugins, Memory: memories, Chat: rooms, Connections: connections, Reminders: reminders, db: db,
+		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Plugins: plugins, Memory: memories, Stickers: stickers, Chat: rooms, Connections: connections, Reminders: reminders, Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
 	}, nil
 }
 
@@ -99,6 +103,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 func (a *App) Run(ctx context.Context) {
 	go a.Assistant.Knowledge.Run(ctx)
 	go a.every(ctx, 10*time.Minute, "整理记忆", a.Memory.Sweep)
+	go a.every(ctx, 20*time.Second, "送达提醒", a.Reminders.Deliver)
 	go a.every(ctx, 6*time.Hour, "清理聊天记录", a.Chat.Cleanup)
 	a.every(ctx, 6*time.Hour, "清理过期对话", a.Assistant.Cleanup)
 }

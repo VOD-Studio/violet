@@ -138,6 +138,10 @@ export class Api {
 		this.#pending = undefined;
 	}
 
+	async signedIn() {
+		return Boolean(await this.#identity());
+	}
+
 	async #identity(): Promise<string> {
 		// 提前一分钟更新，避免一轮对话执行到一半时身份过期。
 		if (this.#token && expiresAt(this.#token) > Date.now() + 60_000) return this.#token;

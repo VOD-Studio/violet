@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/store"
@@ -130,6 +131,36 @@ func (a *Assistant) saveMessage(ctx context.Context, conversationID, role, text 
 		return err
 	})
 	return id, err
+}
+
+// Notify 主动写入一条消息并标记未读，对话已经不存在时另开一段。返回实际写入的对话。
+func (a *Assistant) Notify(ctx context.Context, siteID, owner, conversationID, text string) (string, error) {
+	c, err := a.Conversation(ctx, siteID, owner, conversationID)
+	if errors.Is(err, store.ErrNotFound) {
+		c, err = a.createConversation(ctx, siteID, owner, text)
+	}
+	if err != nil {
+		return "", err
+	}
+	if _, err := a.saveMessage(ctx, c.ID, "assistant", text, Extra{}); err != nil {
+		return "", err
+	}
+	_, err = a.DB.Write.ExecContext(ctx, `UPDATE conversations SET unread = 1 WHERE id = ?`, c.ID)
+	return c.ID, err
+}
+
+// Unread 返回最近一段有未读消息的对话，没有时为空。
+func (a *Assistant) Unread(ctx context.Context, siteID, owner string) (id string, err error) {
+	err = a.DB.Read.QueryRowContext(ctx, `SELECT id FROM conversations WHERE site_id = ? AND owner = ? AND unread = 1 ORDER BY updated_at DESC LIMIT 1`, siteID, owner).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return id, err
+}
+
+// MarkRead 把对话标为已读。
+func (a *Assistant) MarkRead(ctx context.Context, siteID, owner, id string) error {
+	return store.MustAffect(a.DB.Write.ExecContext(ctx, `UPDATE conversations SET unread = 0 WHERE id = ? AND site_id = ? AND owner = ?`, id, siteID, owner))
 }
 
 // Cleanup 删除超过保留期限的对话。

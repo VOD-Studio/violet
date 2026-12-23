@@ -181,6 +181,23 @@ func (s *Server) widgetRoutes() {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
+	handle("POST /conversations/{id}/read", func(w http.ResponseWriter, r *http.Request, v *visitor) {
+		respond(w, r, nil, s.Assistant.MarkRead(r.Context(), v.site.ID, v.owner, r.PathValue("id")))
+	})
+	handle("GET /notices", func(w http.ResponseWriter, r *http.Request, v *visitor) {
+		unread, err := s.Assistant.Unread(r.Context(), v.site.ID, v.owner)
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		out := map[string]any{"conversation_id": unread}
+		next, err := s.Reminders.Next(r.Context(), v.site.ID, v.owner)
+		if !next.IsZero() {
+			// 窗口据此安排下一次查询，不需要持续轮询。时钟可能不准，所以给出间隔而不是时刻。
+			out["next_in"] = max(int(time.Until(next).Seconds()), 0)
+		}
+		respond(w, r, out, err)
+	})
 	active := func(w http.ResponseWriter, r *http.Request, v *visitor) *assistant.Turn {
 		c, err := s.Assistant.Conversation(r.Context(), v.site.ID, v.owner, r.PathValue("id"))
 		if err != nil {

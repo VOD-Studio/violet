@@ -200,11 +200,11 @@ export function Widget({ config, chat, open, launcher, setOpen, navigate }: Widg
 				ref={button}
 				type="button"
 				class={`launcher ${widget.position}`}
-				aria-label={`和${persona.name}聊聊`}
+				aria-label={state.unread ? `${persona.name}有新的提醒` : `和${persona.name}聊聊`}
 				onClick={() => setOpen(true)}
 			>
 				<Avatar src={persona.avatar} name="" />
-				{state.busy && <span class="dot" />}
+				{(state.busy || state.unread) && <span class="dot" />}
 			</button>
 		);
 	}
@@ -309,6 +309,11 @@ export function Widget({ config, chat, open, launcher, setOpen, navigate }: Widg
 						/>
 					))}
 				</div>
+			)}
+			{!side && state.unread && !state.busy && (
+				<button type="button" class="button unread" onClick={() => guard(chat.openUnread())}>
+					有新的提醒，点击查看
+				</button>
 			)}
 			{notice && (
 				<p class="note error-text" role="alert" style={{ margin: "0 16px 8px" }}>

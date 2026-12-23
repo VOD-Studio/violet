@@ -61,6 +61,7 @@ async function start(source: HTMLScriptElement, siteId: string) {
 	const setOpen = (value: boolean) => {
 		opened = value;
 		draw();
+		if (value) void chat.openUnread().catch(() => undefined);
 		host.dispatchEvent(new CustomEvent("mofubot:toggle", { detail: value, bubbles: true }));
 	};
 	const chat = new Chat(api, hooks, siteId, draw);
@@ -72,10 +73,14 @@ async function start(source: HTMLScriptElement, siteId: string) {
 	applyTheme();
 
 	const bot: MofuBotWidget = {
-		identity: (value) => api.setIdentity(value),
+		identity(value) {
+			api.setIdentity(value);
+			if (config) void chat.checkNotices();
+		},
 		refresh() {
 			api.forget();
 			chat.reset();
+			if (config) void chat.checkNotices();
 		},
 		confirm(handler) {
 			hooks.confirm = handler;
@@ -120,6 +125,7 @@ async function start(source: HTMLScriptElement, siteId: string) {
 	draw();
 	dispatchEvent(new CustomEvent("mofubot:available", { detail: bot }));
 	if (queued) bot.send(queued);
+	void chat.checkNotices();
 }
 
 if (script?.dataset.site && !("MofuBot" in window)) {

@@ -97,6 +97,10 @@ button:disabled {
 	border: 2px solid var(--mb-bg);
 }
 
+.button.unread {
+	margin: 0 16px 8px;
+}
+
 .panel {
 	width: 392px;
 	height: min(640px, calc(100dvh - 40px));
