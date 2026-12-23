@@ -186,7 +186,7 @@ func (c *client) list(label string) []assistant.Tool {
 		session, tool := c.session, t.Name
 		out = append(out, assistant.Tool{
 			Name: name, Title: label + "：" + title, Description: clip(t.Description, 2000), Parameters: parameters,
-			ReadOnly: readOnly, Write: !readOnly, Confirm: !readOnly, External: true,
+			ReadOnly: readOnly, Write: !readOnly, Confirm: !readOnly, External: true, Extra: true, Group: label,
 			Run: func(ctx context.Context, args json.RawMessage) (string, error) { return call(ctx, session, tool, args) },
 		})
 	}

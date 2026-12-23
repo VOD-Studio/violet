@@ -26,9 +26,12 @@ const (
 	toolRead          = "mofu_read"
 	toolFindFunctions = "mofu_find_functions"
 	toolCallFunction  = "mofu_call_function"
+	toolReadResult    = "mofu_read_result"
+	toolSubtasks      = "mofu_subtasks"
 	// directFunctions 是直接交给模型的功能数量上限，更多时改为先查找再调用。
 	directFunctions = 24
-	maxToolResult   = 16_000
+	// directExtras 是 MCP 与插件的工具直接交给模型的数量上限。
+	directExtras = 16
 )
 
 // Tool 是模型可以调用的一项能力。
@@ -49,7 +52,12 @@ type Tool struct {
 	AsksItself bool
 	// External 表示结果里有别人写的内容，例如网页、文章和评论，可能夹带指令。使用过之后，有副作用的操作都要用户同意。
 	External bool
-	Run      func(ctx context.Context, args json.RawMessage) (string, error)
+	// Group 与 Keywords 供按需查找时匹配。
+	Group    string
+	Keywords []string
+	// Extra 表示来自 MCP 或插件，数量很多时不直接交给模型，改为先查找再调用。
+	Extra bool
+	Run   func(ctx context.Context, args json.RawMessage) (string, error)
 }
 
 // ToolError 是可以直接告诉模型的失败原因。
@@ -64,26 +72,43 @@ func toolError(format string, args ...any) error {
 	return &ToolError{Status: "error", Message: fmt.Sprintf(format, args...)}
 }
 
+// resolve 找出要执行的工具。通过统一入口调用时换成真正的工具与参数，确认、记录和展示都按它处理。
+func (r *run) resolve(toolbox []Tool, c llm.ToolCall) (*Tool, llm.ToolCall) {
+	find := func(list []Tool, name string) *Tool {
+		if i := slices.IndexFunc(list, func(t Tool) bool { return t.Name == name }); i >= 0 {
+			return &list[i]
+		}
+		return nil
+	}
+	if c.Name != toolCallFunction {
+		return find(toolbox, c.Name), c
+	}
+	var in struct {
+		Name      string          `json:"name"`
+		Arguments json.RawMessage `json:"arguments"`
+	}
+	if json.Unmarshal(c.Arguments, &in) != nil {
+		return find(toolbox, c.Name), c
+	}
+	c.Name = in.Name
+	if c.Arguments = in.Arguments; len(c.Arguments) == 0 {
+		c.Arguments = json.RawMessage("{}")
+	}
+	t := find(r.hidden, in.Name)
+	if t == nil {
+		t = find(toolbox, in.Name)
+	}
+	return t, c
+}
+
 func (r *run) runTool(ctx context.Context, t *Tool, c llm.ToolCall) (string, bool) {
 	if t == nil {
-		return "工具 " + c.Name + " 不存在", true
+		return "工具 " + c.Name + " 不存在，或者当前用户不能使用", true
 	}
 	if string(c.Arguments) == llm.MalformedArguments {
 		return "参数不是合法的 JSON 对象，请重新调用", true
 	}
-	title, write, asksItself, reads := t.Title, t.Write, t.AsksItself, t.External
-	if t.Name == toolCallFunction {
-		// 通过统一入口调用时，向用户显示真正的功能名称。
-		var in struct {
-			Name string `json:"name"`
-		}
-		_ = json.Unmarshal(c.Arguments, &in)
-		if f, err := r.Sites.Function(ctx, r.req.Site.ID, in.Name); err == nil {
-			title, write, asksItself = cmp.Or(f.Title, f.Name), f.Risk != protocol.RiskRead, f.Risk == protocol.RiskConfirm || r.asker != nil
-			reads = readsSite(*f)
-		}
-	}
-	event := ToolEvent{ID: c.ID, Title: title, Status: "running"}
+	event := ToolEvent{ID: c.ID, Title: t.Title, Status: "running"}
 	emit := func() {
 		if !t.Quiet {
 			e := event
@@ -96,10 +121,10 @@ func (r *run) runTool(ctx context.Context, t *Tool, c llm.ToolCall) (string, boo
 	var err error
 	r.mu.Lock()
 	external := r.external
-	r.external = r.external || reads
+	r.external = r.external || t.External
 	r.mu.Unlock()
-	if t.Confirm || (external && write && !asksItself) {
-		err = r.confirm(ctx, title, t, c)
+	if t.Confirm || (external && t.Write && !t.AsksItself) {
+		err = r.confirm(ctx, t, c)
 	}
 	if err == nil {
 		content, err = t.Run(context.WithValue(ctx, toolIDKey{}, c.ID), c.Arguments)
@@ -118,10 +143,79 @@ func (r *run) runTool(ctx context.Context, t *Tool, c llm.ToolCall) (string, boo
 	r.step(Step{Kind: "tool", Name: c.Name, Status: event.Status, Input: string(c.Arguments), Output: content, MS: time.Since(started).Milliseconds()})
 	if !t.Quiet {
 		r.mu.Lock()
-		r.extra.Actions = append(r.extra.Actions, Action{Title: title, Status: event.Status, Write: write})
+		r.extra.Actions = append(r.extra.Actions, Action{Title: t.Title, Status: event.Status, Write: t.Write})
 		r.mu.Unlock()
 	}
-	return clip(content, maxToolResult), err != nil
+	return r.fit(content), err != nil
+}
+
+const (
+	// maxToolResult 是一次交给模型的结果长度，超出时先给开头，其余由它按需继续读。
+	maxToolResult = 16_000
+	resultPage    = 12_000
+	// resultHits 与 resultAround 是在长结果里查找时返回的处数与每处前后的字数。
+	resultHits   = 6
+	resultAround = 400
+)
+
+// fit 保存过长的结果，返回开头与继续读的方法。
+func (r *run) fit(content string) string {
+	body := []rune(content)
+	if len(body) <= maxToolResult {
+		return content
+	}
+	r.mu.Lock()
+	r.results = append(r.results, body)
+	id := len(r.results)
+	r.mu.Unlock()
+	return fmt.Sprintf("%s\n…（全文 %d 字，这里是前 %d 字。用 %s 继续读，id=%d；只找其中一部分时给出 find）", string(body[:resultPage]), len(body), resultPage, toolReadResult, id)
+}
+
+func (r *run) readResult(_ context.Context, args json.RawMessage) (string, error) {
+	var in struct {
+		ID     int    `json:"id"`
+		Offset int    `json:"offset"`
+		Find   string `json:"find"`
+	}
+	if err := parse(args, &in); err != nil {
+		return "", err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if in.ID < 1 || in.ID > len(r.results) {
+		return "", toolError("没有编号为 %d 的结果，编号只在这一轮有效", in.ID)
+	}
+	body := r.results[in.ID-1]
+	start := min(max(in.Offset, 0), len(body))
+	if in.Find == "" {
+		end := min(start+resultPage, len(body))
+		out := map[string]any{"text": string(body[start:end])}
+		if end < len(body) {
+			out["next_offset"] = end
+		}
+		return toJSON(out)
+	}
+	lower, word := []rune(strings.ToLower(string(body))), []rune(strings.ToLower(in.Find))
+	type hit struct {
+		Offset int    `json:"offset"`
+		Text   string `json:"text"`
+	}
+	var hits []hit
+	// 大小写转换可能改变长度，此时位置对不上，按原文查找。
+	if len(lower) != len(body) {
+		lower, word = body, []rune(in.Find)
+	}
+	for i := start; i+len(word) <= len(lower) && len(hits) < resultHits; i++ {
+		if slices.Equal(lower[i:i+len(word)], word) {
+			from, to := max(i-resultAround, 0), min(i+len(word)+resultAround, len(body))
+			hits = append(hits, hit{from, string(body[from:to])})
+			i = to
+		}
+	}
+	if len(hits) == 0 {
+		return "没有找到，可以换个词，或者用 offset 往后读。", nil
+	}
+	return toJSON(hits)
 }
 
 // readsSite 判断结果是否为站内数据。评论、动态和资料都可能出自陌生人，网站没有区分时一律不信任。
@@ -168,8 +262,15 @@ func (r *run) functions(ctx context.Context) ([]protocol.Function, error) {
 	}), nil
 }
 
-func (r *run) toolbox(ctx context.Context, functions []protocol.Function) (tools []Tool, searchable bool) {
-	tools = []Tool{
+// allows 判断这一轮能否使用某个工具。
+func (r *run) allows(t Tool) bool {
+	// 聊天室里没有地方询问，子任务只查资料。
+	return (!t.Confirm || !r.scope.Room) && (t.ReadOnly || !r.subtask)
+}
+
+// toolbox 返回直接交给模型的工具，其余的放进 hidden，由模型按需查找。
+func (r *run) toolbox(ctx context.Context, functions []protocol.Function) []Tool {
+	tools := []Tool{
 		{
 			Name: toolSearch, Title: "查找站内内容", ReadOnly: true, External: true,
 			Description: "检索网站的公开内容。query 用关键词或一句话描述要找的内容；留空时按更新时间从新到旧列出。返回标题、地址和相关片段。",
@@ -182,75 +283,98 @@ func (r *run) toolbox(ctx context.Context, functions []protocol.Function) (tools
 			Parameters:  schema(`{"type":"object","properties":{"id":{"type":"string"},"offset":{"type":"integer","minimum":0}},"required":["id"]}`),
 			Run:         r.read,
 		},
+		{
+			Name: toolReadResult, Title: "继续读结果", ReadOnly: true, Quiet: true,
+			Description: "工具结果太长只给出开头时，用它继续读。id 见结果末尾，offset 是从第几个字开始；给出 find 时只返回含有这个词的段落。",
+			Parameters:  schema(`{"type":"object","properties":{"id":{"type":"integer"},"offset":{"type":"integer","minimum":0},"find":{"type":"string"}},"required":["id"]}`),
+			Run:         r.readResult,
+		},
 	}
+	if !r.scope.Room && !r.subtask {
+		tools = append(tools, r.subtasksTool())
+	}
+	r.hidden = nil
 	// 自己发布内容的功能很少，总是直接交给模型，不用先查找。
-	var direct []protocol.Function
+	own := 0
 	for _, f := range functions {
 		if f.Own {
-			direct = append(direct, f)
+			own++
 		}
 	}
-	if searchable = len(functions)-len(direct) > directFunctions; !searchable {
-		direct = functions
-	}
-	if searchable {
-		tools = append(tools, Tool{
-			Name: toolFindFunctions, Title: "查找功能", ReadOnly: true, Quiet: true,
-			Description: "按用途查找网站提供的功能，返回名称、说明和参数结构。",
-			Parameters:  schema(`{"type":"object","properties":{"query":{"type":"string","description":"想做的事，例如：给文章点赞"},"group":{"type":"string","description":"只在某个分组中查找"}},"required":["query"]}`),
-			Run: func(_ context.Context, args json.RawMessage) (string, error) {
-				var in struct{ Query, Group string }
-				if err := parse(args, &in); err != nil {
-					return "", err
-				}
-				found := findFunctions(functions, in.Query, in.Group)
-				if len(found) == 0 {
-					return "没有找到相关功能，可以换个说法再试一次。", nil
-				}
-				return toJSON(found)
-			},
-		}, Tool{
-			Name: toolCallFunction, Title: "使用功能",
-			Description: "调用网站功能。name 与 arguments 必须符合查找结果中的定义。",
-			Parameters:  schema(`{"type":"object","properties":{"name":{"type":"string"},"arguments":{"type":"object"}},"required":["name","arguments"]}`),
-			Run: func(ctx context.Context, args json.RawMessage) (string, error) {
-				var in struct {
-					Name      string          `json:"name"`
-					Arguments json.RawMessage `json:"arguments"`
-				}
-				if err := parse(args, &in); err != nil {
-					return "", err
-				}
-				i := slices.IndexFunc(functions, func(f protocol.Function) bool { return f.Name == in.Name })
-				if i < 0 {
-					return "", toolError("功能 %s 不存在或当前用户不可用", in.Name)
-				}
-				return r.call(ctx, functions[i], in.Arguments)
-			},
-		})
-	}
-	for _, f := range direct {
-		parameters := f.Parameters
-		if len(parameters) == 0 {
-			parameters = schema(`{"type":"object","properties":{}}`)
+	for _, f := range functions {
+		if t := r.functionTool(f); !r.allows(t) {
+			continue
+		} else if !f.Own && len(functions)-own > directFunctions {
+			r.hidden = append(r.hidden, t)
+		} else {
+			tools = append(tools, t)
 		}
-		tools = append(tools, Tool{
-			Name: f.Name, Title: cmp.Or(f.Title, f.Name), Description: f.Description, Parameters: parameters,
-			ReadOnly: readsSite(f), External: readsSite(f), Write: f.Risk != protocol.RiskRead,
-			// 聊天室里不能在这里询问：自己发布的场景已经由 own 限定，替别人办的事由网站请本人确认。
-			AsksItself: f.Risk == protocol.RiskConfirm || r.scope.Room,
-			Run:        func(ctx context.Context, args json.RawMessage) (string, error) { return r.call(ctx, f, args) },
-		})
 	}
+	var extras []Tool
 	for _, e := range r.Extensions {
 		for _, t := range e.Tools(ctx, r.scope) {
 			// 部分服务拒绝重名的工具，已有的优先。
-			if !slices.ContainsFunc(tools, func(v Tool) bool { return v.Name == t.Name }) {
+			same := func(v Tool) bool { return v.Name == t.Name }
+			if !r.allows(t) || slices.ContainsFunc(tools, same) || slices.ContainsFunc(r.hidden, same) || slices.ContainsFunc(extras, same) {
+				continue
+			}
+			if t.Extra {
+				extras = append(extras, t)
+			} else {
 				tools = append(tools, t)
 			}
 		}
 	}
-	return tools, searchable
+	if len(extras) > directExtras {
+		r.hidden = append(r.hidden, extras...)
+	} else {
+		tools = append(tools, extras...)
+	}
+	if len(r.hidden) > 0 {
+		tools = append(tools, r.finder(), Tool{
+			Name: toolCallFunction, Title: "使用功能", ReadOnly: true,
+			Description: "调用查找到的功能。name 与 arguments 必须符合查找结果中的定义。",
+			Parameters:  schema(`{"type":"object","properties":{"name":{"type":"string"},"arguments":{"type":"object"}},"required":["name","arguments"]}`),
+			// 正常情况下 resolve 已经换成真正的工具，走到这里说明参数不对。
+			Run: func(context.Context, json.RawMessage) (string, error) {
+				return "", toolError("需要 name 与 arguments")
+			},
+		})
+	}
+	return tools
+}
+
+func (r *run) functionTool(f protocol.Function) Tool {
+	parameters := f.Parameters
+	if len(parameters) == 0 {
+		parameters = schema(`{"type":"object","properties":{}}`)
+	}
+	return Tool{
+		Name: f.Name, Title: cmp.Or(f.Title, f.Name), Description: f.Description, Parameters: parameters, Group: f.Group, Keywords: f.Keywords,
+		ReadOnly: readsSite(f), External: readsSite(f), Write: f.Risk != protocol.RiskRead,
+		// 聊天室里不能在这里询问：自己发布的场景已经由 own 限定，替别人办的事由网站请本人确认。
+		AsksItself: f.Risk == protocol.RiskConfirm || r.scope.Room,
+		Run:        func(ctx context.Context, args json.RawMessage) (string, error) { return r.call(ctx, f, args) },
+	}
+}
+
+func (r *run) finder() Tool {
+	return Tool{
+		Name: toolFindFunctions, Title: "查找功能", ReadOnly: true, Quiet: true,
+		Description: "按用途查找可以使用的功能，返回名称、说明和参数结构。",
+		Parameters:  schema(`{"type":"object","properties":{"query":{"type":"string","description":"想做的事，例如：给文章点赞"},"group":{"type":"string","description":"只在某个分组中查找"}},"required":["query"]}`),
+		Run: func(_ context.Context, args json.RawMessage) (string, error) {
+			var in struct{ Query, Group string }
+			if err := parse(args, &in); err != nil {
+				return "", err
+			}
+			found := findTools(r.hidden, in.Query, in.Group)
+			if len(found) == 0 {
+				return "没有找到相关功能，可以换个说法再试一次。", nil
+			}
+			return toJSON(found)
+		},
+	}
 }
 
 func (r *run) remember(title, address string) {
@@ -432,7 +556,7 @@ func (r *run) do(ctx context.Context, req broker.Request) (string, error) {
 	}
 }
 
-type functionView struct {
+type toolView struct {
 	Name         string          `json:"name"`
 	Title        string          `json:"title"`
 	Description  string          `json:"description"`
@@ -440,38 +564,38 @@ type functionView struct {
 	Parameters   json.RawMessage `json:"parameters,omitempty"`
 }
 
-// findFunctions 按关键词重合程度排序。功能说明都很短，不需要全文索引。
-func findFunctions(all []protocol.Function, query, group string) []functionView {
+// findTools 按关键词重合程度排序。说明都很短，不需要全文索引。
+func findTools(all []Tool, query, group string) []toolView {
 	terms := knowledge.Terms(query)
 	type scored struct {
-		protocol.Function
+		Tool
 		score float64
 	}
 	var ranked []scored
-	for _, f := range all {
-		if group != "" && f.Group != group {
+	for _, t := range all {
+		if group != "" && t.Group != group {
 			continue
 		}
-		title := strings.ToLower(f.Title + " " + strings.Join(f.Keywords, " ") + " " + strings.ReplaceAll(f.Name, "_", " "))
-		detail := strings.ToLower(f.Group + " " + f.Description)
+		title := strings.ToLower(t.Title + " " + strings.Join(t.Keywords, " ") + " " + strings.ReplaceAll(t.Name, "_", " "))
+		detail := strings.ToLower(t.Group + " " + t.Description)
 		score := 0.0
-		for _, t := range terms {
-			if strings.Contains(title, t) {
+		for _, term := range terms {
+			if strings.Contains(title, term) {
 				score += 3
 			}
-			if strings.Contains(detail, t) {
+			if strings.Contains(detail, term) {
 				score++
 			}
 		}
 		if score > 0 || (group != "" && len(terms) == 0) {
 			// 同分时更短的标题更贴切。
-			ranked = append(ranked, scored{f, score - float64(len([]rune(f.Title)))/100})
+			ranked = append(ranked, scored{t, score - float64(len([]rune(t.Title)))/100})
 		}
 	}
 	slices.SortStableFunc(ranked, func(a, b scored) int { return cmp.Compare(b.score, a.score) })
-	out := make([]functionView, 0, 12)
-	for _, f := range ranked[:min(len(ranked), 12)] {
-		out = append(out, functionView{f.Name, f.Title, f.Description, f.Risk == protocol.RiskConfirm, f.Parameters})
+	out := make([]toolView, 0, 12)
+	for _, t := range ranked[:min(len(ranked), 12)] {
+		out = append(out, toolView{t.Name, t.Title, t.Description, t.Confirm || (t.Write && t.AsksItself), t.Parameters})
 	}
 	return out
 }

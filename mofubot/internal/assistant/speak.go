@@ -123,8 +123,7 @@ func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 	functions = slices.DeleteFunc(functions, func(f protocol.Function) bool {
 		return f.Target == protocol.TargetPage || (f.Risk != protocol.RiskRead && !f.Own && r.asker == nil)
 	})
-	toolbox, searchable := r.toolbox(ctx, functions)
-	toolbox = slices.DeleteFunc(toolbox, func(t Tool) bool { return t.Confirm })
+	toolbox := r.toolbox(ctx, functions)
 	var cards []protocol.ChatCard
 	if s.Cards && len(s.Site.Hello.Cards) > 0 {
 		toolbox = append(toolbox, r.cardTool(&cards))
@@ -141,7 +140,7 @@ func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 	if s.Note != nil {
 		note = sceneNote(s.Note(p))
 	}
-	system := PersonaPrompt(p) + note + sitePrompt(s.Site.Hello, overview, functions, searchable) + s.Rules
+	system := PersonaPrompt(p) + note + sitePrompt(s.Site.Hello, overview, r.hidden) + s.Rules
 	message := llm.Message{Role: llm.RoleUser}
 	for _, image := range s.Images {
 		message.Parts = append(message.Parts, llm.Part{Image: image})
