@@ -318,6 +318,8 @@ type ChatRoom struct {
 	Name string `json:"name,omitempty"`
 	// Direct 为真表示只有对方与 MofuBot 的私聊。
 	Direct bool `json:"direct,omitempty"`
+	// Comments 为真表示一篇内容下的评论区，正文作为第一条消息转交。
+	Comments bool `json:"comments,omitempty"`
 }
 
 // ChatMessage 是一条聊天消息。

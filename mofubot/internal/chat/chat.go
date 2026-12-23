@@ -152,7 +152,7 @@ func (s *Service) Receive(ctx context.Context, current *site.Site, in protocol.C
 	if err != nil {
 		return err
 	}
-	if (room.Direct || m.Mentioned) && !m.Sender.Automated && !m.Sender.Self && s.command(ctx, current, *room, m) {
+	if !room.Comments && (room.Direct || m.Mentioned) && !m.Sender.Automated && !m.Sender.Self && s.command(ctx, current, *room, m) {
 		return nil
 	}
 	level := notice(*room, m, append([]string{p.Name}, p.Aliases...), config.Chat, time.Now())
@@ -348,13 +348,15 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 		}
 		target = d.Message
 	}
-	s.send(current.ID, protocol.ChatOutgoing{RoomID: roomID, Typing: true})
+	if !room.Comments {
+		s.send(current.ID, protocol.ChatOutgoing{RoomID: roomID, Typing: true})
+	}
 	started := time.Now()
 	said, err := s.Assistant.Speak(ctx, assistant.Speech{Site: current, RoomID: roomID, Rules: rules(*room), Situation: s.situation(current.ID, *room, config, t, target, level), Text: messages[target-1].Text})
 	if err != nil {
 		return false, true, err
 	}
-	return s.deliver(ctx, current.ID, roomID, config.Chat, t, said, level, target, time.Since(started))
+	return s.deliver(ctx, current.ID, *room, config.Chat, t, said, level, target, time.Since(started))
 }
 
 func (s *Service) overBudget(ctx context.Context, siteID string, config settings.Settings) (bool, error) {
@@ -366,7 +368,12 @@ func (s *Service) overBudget(ctx context.Context, siteID string, config settings
 	return used >= config.Limits.Tokens, err
 }
 
-func (s *Service) deliver(ctx context.Context, siteID, roomID string, config settings.Chat, t transcript, said assistant.Spoken, level attention, target int, elapsed time.Duration) (spoke, looked bool, err error) {
+func (s *Service) deliver(ctx context.Context, siteID string, room Room, config settings.Chat, t transcript, said assistant.Spoken, level attention, target int, elapsed time.Duration) (spoke, looked bool, err error) {
+	roomID := room.ID
+	if room.Comments {
+		// 评论区一次只回一条，也没有输入状态。
+		config.Split, config.Typing, config.TypoChance, said.Sticker = false, false, 0, ""
+	}
 	if blocked(said.Text, config.BlockedWords) {
 		slog.Info("回复含有屏蔽词，没有发送", "site", siteID, "room", roomID)
 		return false, true, nil
@@ -375,7 +382,7 @@ func (s *Service) deliver(ctx context.Context, siteID, roomID string, config set
 	if len(segments) == 0 && (said.Sticker == "" || strings.Contains(said.Text, silence)) {
 		return false, true, nil
 	}
-	if len(segments) > 0 && segments[0].replyTo == "" && level == called && target < len(t.messages) {
+	if len(segments) > 0 && segments[0].replyTo == "" && level == called && (room.Comments || target < len(t.messages)) {
 		// 点名之后又有别的消息，引用原文才知道在回答谁。
 		segments[0].replyTo = t.messages[target-1].ID
 	}

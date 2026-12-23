@@ -16,6 +16,7 @@ type chatRoom struct {
 	*harness
 	site *site.Site
 	out  chan protocol.ChatOutgoing
+	room protocol.ChatRoom
 	n    int
 }
 
@@ -26,7 +27,7 @@ func (r *chatRoom) say(name, text string, change func(*protocol.ChatMessage)) st
 	if change != nil {
 		change(&m)
 	}
-	if err := r.app.Chat.Receive(r.t.Context(), r.site, protocol.ChatIncoming{Room: protocol.ChatRoom{ID: "r1", Name: "闲聊"}, Message: m}); err != nil {
+	if err := r.app.Chat.Receive(r.t.Context(), r.site, protocol.ChatIncoming{Room: r.room, Message: m}); err != nil {
 		r.t.Fatal(err)
 	}
 	return m.ID
@@ -66,7 +67,7 @@ func newChatRoom(t *testing.T) *chatRoom {
 	if err := h.app.Assistant.Settings.Save(t.Context(), h.siteID, config); err != nil {
 		t.Fatal(err)
 	}
-	return &chatRoom{harness: h, site: current, out: h.chat}
+	return &chatRoom{harness: h, site: current, out: h.chat, room: protocol.ChatRoom{ID: "r1", Name: "闲聊"}}
 }
 
 func (r *chatRoom) listen() {
@@ -122,6 +123,25 @@ func TestChatDeletedMessageIsForgotten(t *testing.T) {
 	r.next()
 	if strings.Contains(r.model.lastMessages(), "秘密街") {
 		t.Error("仍在使用已删除的消息")
+	}
+}
+
+func TestChatComments(t *testing.T) {
+	r := newChatRoom(t)
+	r.room = protocol.ChatRoom{ID: "post:1", Name: "小红的动态", Comments: true}
+	r.say("小红", "今天给虎尾兰换了盆", nil)
+	r.model.script(reply{text: "换盆后先放阴凉处\n一周再浇水"})
+	id := r.say("小明", "@Mofu 接下来怎么养", mention)
+	m := r.next()
+	if m.Text != "换盆后先放阴凉处\n一周再浇水" || m.ReplyTo != id {
+		t.Fatalf("评论应合成一条并引用原文：%+v", m)
+	}
+	r.quiet()
+	if seen := r.model.lastMessages(); !strings.Contains(seen, "今天给虎尾兰换了盆") || !strings.Contains(seen, "评论区") {
+		t.Error("应带上正文")
+	}
+	if rooms, err := r.app.Chat.Rooms(t.Context(), r.siteID); err != nil || len(rooms) != 0 {
+		t.Errorf("评论区不应出现在聊天室设置里：%v %v", rooms, err)
 	}
 }
 

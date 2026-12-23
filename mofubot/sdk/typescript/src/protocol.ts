@@ -74,7 +74,7 @@ export interface Confirmation {
 
 /** 转交给 MofuBot 的一条聊天消息。相同的消息 id 会覆盖之前的内容 */
 export interface ChatIncoming {
-	room: { id: string; name?: string; direct?: boolean };
+	room: { id: string; name?: string; direct?: boolean; comments?: boolean };
 	message: {
 		id: string;
 		/** automated 标记自动账号，self 标记 MofuBot 自己 */

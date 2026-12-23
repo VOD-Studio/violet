@@ -18,6 +18,8 @@ type Room struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
 	Direct bool   `json:"direct"`
+	// Comments 表示评论区，每次只回一条。
+	Comments bool `json:"comments"`
 	// Listen 开启旁听，允许在没有被 @ 时插话。
 	Listen bool `json:"listen"`
 	// Frequency 覆盖网站的积极程度，nil 表示沿用。
@@ -40,16 +42,16 @@ type Message struct {
 
 func scanRoom(r *sql.Rows) (v Room, err error) {
 	var paused, active int64
-	err = r.Scan(&v.ID, &v.Name, &v.Direct, &v.Listen, &v.Frequency, &paused, &active)
+	err = r.Scan(&v.ID, &v.Name, &v.Direct, &v.Comments, &v.Listen, &v.Frequency, &paused, &active)
 	v.PausedUntil, v.ActiveAt = time.Unix(paused, 0).UTC(), time.Unix(active, 0).UTC()
 	return v, err
 }
 
-const roomColumns = `id, name, direct, listen, frequency, paused_until, active_at`
+const roomColumns = `id, name, direct, comments, listen, frequency, paused_until, active_at`
 
-// Rooms 列出网站的聊天室，最近活跃的在前。
+// Rooms 列出网站的聊天室，不含评论区，最近活跃的在前。
 func (s *Service) Rooms(ctx context.Context, siteID string) ([]Room, error) {
-	return store.Query(ctx, s.DB.Read, scanRoom, `SELECT `+roomColumns+` FROM chat_rooms WHERE site_id = ? ORDER BY active_at DESC LIMIT 200`, siteID)
+	return store.Query(ctx, s.DB.Read, scanRoom, `SELECT `+roomColumns+` FROM chat_rooms WHERE site_id = ? AND comments = 0 ORDER BY active_at DESC LIMIT 200`, siteID)
 }
 
 func (s *Service) room(ctx context.Context, siteID, id string) (*Room, error) {
@@ -81,8 +83,8 @@ func (s *Service) pause(ctx context.Context, siteID, id string, until time.Time)
 
 func (s *Service) save(ctx context.Context, siteID string, room protocol.ChatRoom, m protocol.ChatMessage) error {
 	return s.DB.Tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO chat_rooms (site_id, id, name, direct, active_at) VALUES (?, ?, ?, ?, ?)
-			ON CONFLICT (site_id, id) DO UPDATE SET name = excluded.name, direct = excluded.direct, active_at = excluded.active_at`, siteID, room.ID, room.Name, room.Direct, time.Now().Unix()); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO chat_rooms (site_id, id, name, direct, comments, active_at) VALUES (?, ?, ?, ?, ?, ?)
+			ON CONFLICT (site_id, id) DO UPDATE SET name = excluded.name, direct = excluded.direct, comments = excluded.comments, active_at = excluded.active_at`, siteID, room.ID, room.Name, room.Direct, room.Comments, time.Now().Unix()); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO chat_messages (site_id, room_id, id, sender_id, sender_name, automated, self, text, reply_to, sent_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -117,8 +119,12 @@ func (s *Service) recent(ctx context.Context, siteID, roomID string, limit int) 
 	return list, err
 }
 
-// Cleanup 删除两周没有动静的消息。聊天室的设置保留。
+// Cleanup 删除两周前的消息和两周没有动静的评论区。聊天室的设置保留。
 func (s *Service) Cleanup(ctx context.Context) error {
-	_, err := s.DB.Write.ExecContext(ctx, `DELETE FROM chat_messages WHERE sent_at < ?`, time.Now().AddDate(0, 0, -14).Unix())
+	before := time.Now().AddDate(0, 0, -14).Unix()
+	if _, err := s.DB.Write.ExecContext(ctx, `DELETE FROM chat_rooms WHERE comments = 1 AND active_at < ?`, before); err != nil {
+		return err
+	}
+	_, err := s.DB.Write.ExecContext(ctx, `DELETE FROM chat_messages WHERE sent_at < ?`, before)
 	return err
 }

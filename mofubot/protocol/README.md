@@ -161,6 +161,7 @@ MofuBot 用公钥校验，并在调用时把令牌原样交还网站。网站必
 - 自动账号的消息标记 `sender.automated`，MofuBot 自己发出的消息标记 `sender.self`，两者都要转交，但不会触发回复。
 - 消息被修改时用相同的 `id` 再提交一次，被删除时提交 `"deleted": true`。
 - 图片用 data URL 放进 `images`。
+- 帖子、动态下的评论区也可以接入：`room.comments` 设为真，正文作为第一条消息转交，之后只转交叫到 MofuBot 的评论。它每次只回一条，`reply_to` 是被回复的评论或正文。
 
 MofuBot 发言时，网站收到 `type` 为 `chat` 的事件，以自动账号的身份发出：
 
