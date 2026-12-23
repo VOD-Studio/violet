@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 )
 
@@ -79,6 +80,7 @@ func (p *anthropic) Generate(ctx context.Context, req Request, emit func(Delta))
 		}
 		body["tools"] = tools
 	}
+	maps.Copy(body, anthropicThinkingParams(req.Thinking))
 
 	type block struct {
 		kind, id, name, signature string

@@ -78,8 +78,15 @@ func (p *gemini) Generate(ctx context.Context, req Request, emit func(Delta)) (*
 		}
 		body["tools"] = []any{map[string]any{"functionDeclarations": declarations}}
 	}
+	generation := map[string]any{}
 	if req.MaxTokens > 0 {
-		body["generationConfig"] = map[string]any{"maxOutputTokens": req.MaxTokens}
+		generation["maxOutputTokens"] = req.MaxTokens
+	}
+	if thinking := geminiThinkingConfig(req.Thinking); thinking != nil {
+		generation["thinkingConfig"] = thinking
+	}
+	if len(generation) > 0 {
+		body["generationConfig"] = generation
 	}
 
 	resp := Response{Message: Message{Role: RoleAssistant}}
