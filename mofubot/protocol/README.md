@@ -47,6 +47,8 @@
 | `POST /v1/site/documents/delete` | 按 `ids` 删除，不存在的会忽略 |
 | `POST /v1/site/documents/manifest` | 提交全部公开内容的 `id` 与 `revision`，返回需要重新推送的 `missing`，并删除清单之外的内容 |
 
+`url` 是内容所在页面，可以写完整地址，也可以写以 `/` 开头的站内路径。
+
 `revision` 在内容变化时必须变化，可以用更新时间或内容哈希。清单为空会删除全部内容，必须同时设置 `allow_empty: true`。
 
 内容发布、修改或下架时立即推送，另外每天核对一次清单，补上遗漏的变更。

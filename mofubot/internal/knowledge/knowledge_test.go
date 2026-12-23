@@ -88,6 +88,12 @@ func TestSearch(t *testing.T) {
 	if d, err := x.ByURL(t.Context(), id, "https://e.com/a/?from=home#top"); err != nil || d.ID != "a" {
 		t.Fatalf("应能按页面地址找到内容：%v %v", d, err)
 	}
+	if err := sites.PushDocuments(t.Context(), id, []protocol.Document{{ID: "relative", Type: "post", Title: "站内地址", Body: "正文", URL: "/blog/x"}}); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := x.ByURL(t.Context(), id, "https://e.com/blog/x"); err != nil || d.ID != "relative" {
+		t.Fatalf("站内路径应能匹配完整地址：%v %v", d, err)
+	}
 }
 
 func TestSemanticSearchFindsDifferentWording(t *testing.T) {

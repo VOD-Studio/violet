@@ -325,9 +325,10 @@ func (x *Index) ByURL(ctx context.Context, siteID, address string) (*protocol.Do
 		return nil, store.ErrNotFound
 	}
 	u.RawQuery, u.Fragment = "", ""
-	clean := strings.TrimRight(u.String(), "/")
+	// 网站可以用站内相对路径登记地址，因此同时比较完整地址与路径。
+	clean, path := strings.TrimRight(u.String(), "/"), strings.TrimRight(u.EscapedPath(), "/")
 	var data string
-	err = x.db.Read.QueryRowContext(ctx, `SELECT data FROM documents WHERE site_id = ? AND rtrim(json_extract(data, '$.url'), '/') = ? LIMIT 1`, siteID, clean).Scan(&data)
+	err = x.db.Read.QueryRowContext(ctx, `SELECT data FROM documents WHERE site_id = ? AND rtrim(json_extract(data, '$.url'), '/') IN (?, nullif(?, '')) LIMIT 1`, siteID, clean, path).Scan(&data)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, store.ErrNotFound
 	}

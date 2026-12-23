@@ -64,7 +64,8 @@ type Document struct {
 	Title     string `json:"title"`
 	Summary   string `json:"summary,omitempty"`
 	// Body 为纯文本或 Markdown。
-	Body      string            `json:"body"`
+	Body string `json:"body"`
+	// URL 为完整地址，或以 / 开头的站内路径。
 	URL       string            `json:"url"`
 	Author    string            `json:"author,omitempty"`
 	Tags      []string          `json:"tags,omitempty"`
