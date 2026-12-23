@@ -7,6 +7,14 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.19](https://github.com/VOD-Studio/violet/compare/v2.34.18...v2.34.19) (2026-12-23)
+
+
+### 新增
+
+* **api:** 把站点表情登记给 MofuBot ([3227a04](https://github.com/VOD-Studio/violet/commit/3227a040631c7318b8cc8432c68fb5ede430179f))
+* **mofubot:** DeepSeek 语音与联网，后台改用 TanStack ([fd834fb](https://github.com/VOD-Studio/violet/commit/fd834fb7402fe58d217c1176367ebeec95438822))
+
 ## [2.34.18](https://github.com/VOD-Studio/violet/compare/v2.34.17...v2.34.18) (2026-12-23)
 
 
