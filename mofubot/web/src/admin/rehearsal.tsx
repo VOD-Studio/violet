@@ -4,6 +4,7 @@ import { Face } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
 import { Scroll } from "./scroll.tsx";
 import { Button, Choice, Empty, report } from "./ui.tsx";
+import { Voice } from "./voice.tsx";
 
 type Entry = { self: false; text: string } | ({ self: true } & Rehearsal);
 
@@ -47,13 +48,7 @@ export function Said({ texts, sticker, pictures, voice, voice_text, mine, why }:
 					{text}
 				</p>
 			))}
-			{voice && (
-				<div>
-					{/* biome-ignore lint/a11y/useMediaCaption: 说的内容写在下面 */}
-					<audio controls src={voice} className="h-10 max-w-full" aria-label="语音" />
-					<p className="text-mut text-sm">{voice_text}</p>
-				</div>
-			)}
+			{voice && <Voice src={voice} text={voice_text} mine={mine} />}
 			{pictures?.map((src) => (
 				<img key={src} src={src} alt="它画的图" className="max-h-56 rounded-3xl" />
 			))}
