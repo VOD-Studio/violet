@@ -213,6 +213,25 @@ func TestSearchCanBeTested(t *testing.T) {
 	if err := again.Open(t.Context()); err != nil || again.Settings().Web.Search != searchAuto {
 		t.Fatalf("应改为自动：%+v %v", again.Settings().Web, err)
 	}
+
+	// 自己填写的地址可以不要密钥。
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"result":{"content":[{"type":"text","text":"Title: 晴\nURL: https://weather.example/a\nHighlights:\n25 度"}]},"jsonrpc":"2.0","id":1}`))
+	}))
+	defer server.Close()
+	if err := db.SetSetting(t.Context(), settingKey, box.Seal(`{"web":{"access":"all","sites":[],"read":true,"search":"exa","base_url":"`+server.URL+`"}}`)); err != nil {
+		t.Fatal(err)
+	}
+	custom := New(db, box)
+	if err := custom.Open(t.Context()); err != nil || custom.Settings().Web.Search != "exa" {
+		t.Fatalf("应保留自己填写的地址：%+v %v", custom.Settings().Web, err)
+	}
+	if got, err := custom.TestSearch(t.Context()); err != nil || got.Results != 1 {
+		t.Fatalf("自己填写的地址应能检索：%+v %v", got, err)
+	}
+	if _, err := newSearch(Web{Search: "exa"}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("官方地址仍需要密钥：%v", err)
+	}
 }
 
 func TestPagesAreReadBySourceWhenUnreachable(t *testing.T) {

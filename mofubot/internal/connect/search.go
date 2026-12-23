@@ -247,7 +247,8 @@ func newSearch(config Web) (SearchFunc, error) {
 		if u, err := url.Parse(base); err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
 			return nil, fmt.Errorf("%w: %s 需要填写 HTTP(S) 地址", ErrInvalid, k.Label)
 		}
-		if k.NeedsKey && config.APIKey == "" {
+		// 自己填写的地址可能是代为附上密钥的中转服务。
+		if k.NeedsKey && config.APIKey == "" && base == k.DefaultBaseURL {
 			return nil, fmt.Errorf("%w: %s 需要填写密钥", ErrInvalid, k.Label)
 		}
 		return func(ctx context.Context, query string) ([]Result, error) {
