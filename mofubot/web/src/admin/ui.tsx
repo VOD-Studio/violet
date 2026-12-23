@@ -24,6 +24,7 @@ import {
 } from "./components/ui/alert-dialog.tsx";
 import { Button as BaseButton } from "./components/ui/button.tsx";
 import { Dialog as BaseDialog, DialogContent, DialogTitle } from "./components/ui/dialog.tsx";
+import { Popover, PopoverAnchor, PopoverContent } from "./components/ui/popover.tsx";
 import {
 	Select,
 	SelectContent,
@@ -647,10 +648,7 @@ export function Field({ label, help, children }: { label: string; help?: ReactNo
 
 type Value<T> = { value: T; onChange: (value: T) => void };
 type TextProps = Value<string> &
-	Pick<
-		ComponentProps<"input">,
-		"placeholder" | "list" | "type" | "required" | "aria-label" | "onKeyDown" | "className" | "inputMode"
-	>;
+	Pick<ComponentProps<"input">, "placeholder" | "list" | "type" | "required" | "aria-label" | "onKeyDown" | "className" | "inputMode">;
 
 export const Text = ({ onChange, type = "text", className, ...rest }: TextProps) => (
 	<input
@@ -789,7 +787,8 @@ export function Check({ value, onChange, label, help }: Value<boolean> & { label
 }
 
 const NONE = "__none";
-type Option = { value: string; label: string; group?: string };
+/** also 是只用于查找的别名 */
+type Option = { value: string; label: string; group?: string; also?: string };
 
 /** 下拉选择，选项可以按 group 分组 */
 export function Choice({
@@ -818,6 +817,158 @@ export function Choice({
 				))}
 			</SelectContent>
 		</Select>
+	);
+}
+
+/** 可以直接填写，也可以从建议里挑的输入框。输入时按空格分开的词筛选，options 里没有的值照样可以提交 */
+export function Combo({
+	value,
+	onChange,
+	options,
+	...rest
+}: Value<string> & { options: Option[] } & Pick<ComponentProps<"input">, "required" | "placeholder" | "aria-label">) {
+	const listId = useId();
+	const input = useRef<HTMLInputElement>(null);
+	const list = useRef<HTMLDivElement>(null);
+	const [open, setOpen] = useState(false);
+	// 打开时先列出全部，开始输入才筛选
+	const [typed, setTyped] = useState(false);
+	const [active, setActive] = useState(-1);
+	const words = typed ? value.toLowerCase().split(/\s+/).filter(Boolean) : [];
+	const groups = Map.groupBy(
+		options.filter((o) => words.every((word) => `${o.label} ${o.group ?? ""} ${o.also ?? ""}`.toLowerCase().includes(word))),
+		(o) => o.group ?? "",
+	);
+	const shown = [...groups.values()].flat();
+	const visible = open && shown.length > 0;
+	const show = () => {
+		if (open) return;
+		setTyped(false);
+		setActive(options.findIndex((o) => o.value === value));
+		setOpen(true);
+	};
+	const pick = (option: Option) => {
+		onChange(option.value);
+		setOpen(false);
+	};
+	const reveal = (block: ScrollLogicalPosition) =>
+		list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block });
+	// 新版浏览器的 scrollIntoView 返回 Promise，不能当作清理函数交出去
+	useEffect(() => {
+		void reveal("nearest");
+	}, [active]);
+	return (
+		<Popover open={visible} onOpenChange={setOpen}>
+			<PopoverAnchor asChild>
+				<div className="field flex items-center pr-1.5">
+					<input
+						{...useField()}
+						{...rest}
+						ref={input}
+						role="combobox"
+						aria-expanded={visible}
+						aria-controls={listId}
+						aria-autocomplete="list"
+						aria-activedescendant={visible && active >= 0 ? `${listId}-${active}` : undefined}
+						autoComplete="off"
+						spellCheck={false}
+						value={value}
+						className="h-12 min-w-0 flex-1 bg-transparent pl-4.5 text-base md:text-[15px]"
+						onClick={show}
+						onBlur={() => setOpen(false)}
+						onChange={(e) => {
+							onChange(e.currentTarget.value);
+							setTyped(true);
+							setActive(-1);
+							setOpen(true);
+						}}
+						onKeyDown={(e) => {
+							const option = shown[active];
+							if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+								e.preventDefault();
+								if (!visible) show();
+								else setActive((active + (e.key === "ArrowDown" ? 1 : active < 0 ? 0 : -1) + shown.length) % shown.length);
+							} else if (e.key === "Enter" && visible && option && !e.nativeEvent.isComposing) {
+								e.preventDefault();
+								pick(option);
+							}
+						}}
+					/>
+					{options.length > 0 && (
+						<button
+							type="button"
+							tabIndex={-1}
+							aria-label="展开选项"
+							// 焦点留在输入框里
+							onPointerDown={(e) => e.preventDefault()}
+							onClick={() => {
+								input.current?.focus();
+								if (open) setOpen(false);
+								else show();
+							}}
+							className="grid size-9 shrink-0 place-items-center rounded-xl"
+						>
+							<Icon
+								name="next"
+								size={18}
+								className={cn("rotate-90 transition-transform duration-300 ease-spring", visible && "-rotate-90")}
+							/>
+						</button>
+					)}
+				</div>
+			</PopoverAnchor>
+			<PopoverContent
+				className="w-(--radix-popover-trigger-width) p-1.5"
+				onOpenAutoFocus={(e) => {
+					e.preventDefault();
+					reveal("center");
+				}}
+				onCloseAutoFocus={(e) => e.preventDefault()}
+				// 点输入框本身不算点了外面
+				onInteractOutside={(e) => input.current?.parentElement?.contains(e.target as Node) && e.preventDefault()}
+			>
+				{/* 弹窗打开时会拦下它外面的滚动，列表自己处理 */}
+				<Scroll
+					viewport={list}
+					id={listId}
+					role="listbox"
+					aria-label="选项"
+					className="max-h-[min(20rem,calc(var(--radix-popover-content-available-height)-1rem))] overflow-hidden rounded-[18px]"
+					onWheel={(e) => e.stopPropagation()}
+					onTouchMove={(e) => e.stopPropagation()}
+					onPointerDown={(e) => e.pointerType === "mouse" && e.preventDefault()}
+				>
+					{[...groups].map(([group, items]) => (
+						// biome-ignore lint/a11y/useSemanticElements: 选项分组没有对应的元素
+						<div key={group} role="group" aria-label={group || undefined}>
+							{group && <div className="px-3 pt-2.5 pb-1 font-cute text-mut text-sm">{group}</div>}
+							{items.map((o) => {
+								const index = shown.indexOf(o);
+								return (
+									// biome-ignore lint/a11y/useKeyWithClickEvents: 键盘操作由输入框处理
+									// biome-ignore lint/a11y/useFocusableInteractive: 焦点始终在输入框里
+									<div
+										key={o.value}
+										id={`${listId}-${index}`}
+										data-index={index}
+										role="option"
+										aria-selected={o.value === value}
+										onClick={() => pick(o)}
+										className={cn(
+											"wrap-anywhere flex min-h-11 items-center rounded-2xl px-3 py-2 text-[15px] transition-colors",
+											o.value === value ? "bg-sun text-plum" : index === active ? "bg-lilac" : "hover:bg-lilac",
+											o.value === value && index === active && "shadow-[inset_0_0_0_2px_var(--accent)]",
+										)}
+									>
+										{o.label}
+									</div>
+								);
+							})}
+						</div>
+					))}
+				</Scroll>
+			</PopoverContent>
+		</Popover>
 	);
 }
 
