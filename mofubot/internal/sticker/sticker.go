@@ -28,7 +28,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/store"
 )
 
-// MaxSize 是单张表情的大小上限。
+// MaxSize 是上传和收集的单张表情大小上限。
 const MaxSize = 2 << 20
 
 // repeatWindow 内用过的表情不再选用，避免反复发同一张。
@@ -161,7 +161,7 @@ func (s *Service) Add(ctx context.Context, data []byte, source, status string) (
 	if !slices.Contains([]string{"image/png", "image/jpeg", "image/gif", "image/webp"}, mime) {
 		return nil, false, fmt.Errorf("%w: 只支持 PNG、JPEG、GIF 和 WebP", ErrInvalid)
 	}
-	if len(data) > MaxSize {
+	if source != SourceKit && len(data) > MaxSize {
 		return nil, false, fmt.Errorf("%w: 图片不能超过 %d MB", ErrInvalid, MaxSize>>20)
 	}
 	sum := sha256.Sum256(data)

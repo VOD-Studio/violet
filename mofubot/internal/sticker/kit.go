@@ -31,6 +31,8 @@ const (
 	kitSchema  = "sticker-kit/1"
 	kitKey     = "sticker_kit"
 	maxKitFile = 8 << 20
+	// maxKitImage 比上传的上限宽，动图套组里有不少超过 2 MB 的。
+	maxKitImage = 6 << 20
 )
 
 var kitName = regexp.MustCompile(`^[\w-]+$`)
@@ -85,6 +87,7 @@ type kitManifest struct {
 		Pack string `json:"pack"`
 		File string `json:"file"`
 		Hash string `json:"hash"`
+		Size int64  `json:"bytes"`
 	} `json:"items"`
 }
 
@@ -228,6 +231,10 @@ func (s *Service) syncKit(ctx context.Context, address string, state *kitState) 
 		}
 		picture := origin.JoinPath(manifest.GIFBase, url.PathEscape(item.Pack), url.PathEscape(item.File))
 		picture.RawQuery = url.Values{"h": {item.Hash}}.Encode()
+		if item.Size > maxKitImage {
+			slog.Warn("跳过套组中过大的表情", "id", item.ID, "bytes", item.Size)
+			continue
+		}
 		id, err := s.replaceKitItem(ctx, picture.String(), item.Hash, old.Sticker, wanted)
 		if errors.Is(err, errSkip) || errors.Is(err, ErrInvalid) {
 			slog.Warn("跳过套组中的一张表情", "id", item.ID, "error", err)
@@ -266,7 +273,7 @@ func (s *Service) replaceKitItem(ctx context.Context, address, hash, old string,
 		}
 		wanted.Status, wanted.Note = previous.Status, previous.Note
 	}
-	data, err := s.download(ctx, address, MaxSize)
+	data, err := s.download(ctx, address, maxKitImage)
 	if err != nil {
 		return "", err
 	}

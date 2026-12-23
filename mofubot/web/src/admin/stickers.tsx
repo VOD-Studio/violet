@@ -51,7 +51,11 @@ function KitSection({ url, kit, onSave }: { url: string; kit: StickerKit; onSave
 	);
 }
 
+/** 每次多显示的张数，避免一次加载几百张动图 */
+const PAGE = 60;
+
 export function StickersPage() {
+	const [limit, setLimit] = useState(PAGE);
 	const [data, reload] = useLoad(() => api<StickerLibrary>("GET", "stickers"));
 	const [tab, setTab] = useState<Sticker["status"]>("pending");
 	const [editing, setEditing] = useState<Sticker | null>(null);
@@ -111,14 +115,22 @@ export function StickersPage() {
 			</p>
 			<nav class="tabs">
 				{TABS.map(([id, label]) => (
-					<button key={id} type="button" aria-current={tab === id} onClick={() => setTab(id)}>
+					<button
+						key={id}
+						type="button"
+						aria-current={tab === id}
+						onClick={() => {
+							setTab(id);
+							setLimit(PAGE);
+						}}
+					>
 						{label} {data.stickers.filter((s) => s.status === id).length}
 					</button>
 				))}
 			</nav>
 			{shown.length === 0 && <p class="empty">这里还没有表情。</p>}
 			<div class="stickers">
-				{shown.map((s) => (
+				{shown.slice(0, limit).map((s) => (
 					<section key={s.id}>
 						<img src={`../v1/stickers/${s.id}`} alt={s.description || "未命名表情"} loading="lazy" />
 						<p>{s.emotions.join("、") || "还没有填写情绪"}</p>
@@ -141,6 +153,9 @@ export function StickersPage() {
 					</section>
 				))}
 			</div>
+			{shown.length > limit && (
+				<Button onClick={() => setLimit(limit + PAGE)}>再显示 {Math.min(PAGE, shown.length - limit)} 张</Button>
+			)}
 			<KitSection
 				url={settings.kit}
 				kit={data.kit}
