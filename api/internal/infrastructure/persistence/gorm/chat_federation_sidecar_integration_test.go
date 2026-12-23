@@ -241,7 +241,7 @@ func preseedBot(t *testing.T, db *gorm.DB) shared.ID {
 	t.Helper()
 	bot := preseedAuthor(t, db)
 	require.NoError(t, db.Exec("UPDATE users SET email = username || '@bot.violet.invalid' WHERE id = ?", bot.UUID()).Error)
-	require.NoError(t, db.Exec("INSERT INTO chat_bots (id, user_id, name, token_hash) VALUES (gen_random_uuid(), ?, 'Mofu', ?)", bot.UUID(), bot.String()).Error)
+	require.NoError(t, db.Exec("INSERT INTO chat_bots (id, user_id, name) VALUES (gen_random_uuid(), ?, 'Mofu')", bot.UUID()).Error)
 	return bot
 }
 

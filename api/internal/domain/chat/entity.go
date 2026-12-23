@@ -26,7 +26,7 @@ func (k ConversationKind) IsValid() bool {
 	return k == ConversationDirect || k == ConversationRoom || k == ConversationChannel
 }
 
-// IsGroup 房间与频道都是多人会话，沿用房间的消息、回应、已读与 Bot 斜杠命令能力。
+// IsGroup 房间与频道都是多人会话，沿用房间的消息、回应与已读能力。
 func (k ConversationKind) IsGroup() bool { return k == ConversationRoom || k == ConversationChannel }
 
 // MemberRole 会话成员角色。
@@ -575,7 +575,7 @@ func (m *Message) Delete(adminID shared.ID, now time.Time) error {
 // 视频消息可改说明文字或替换视频；分享卡片、系统消息与已删除消息不可编辑。内容与媒体均无变化时不产生编辑标记。
 func (m *Message) Edit(content string, mediaIDs []shared.ID, now time.Time) error {
 	if m.botReply != nil {
-		return shared.BadRequest("生成中的 Bot 回复须使用生成更新接口")
+		return shared.BadRequest("自动账号的回复不能编辑")
 	}
 	if m.deletedAt != nil {
 		return shared.Conflict("消息已删除")

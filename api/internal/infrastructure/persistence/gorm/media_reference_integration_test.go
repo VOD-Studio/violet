@@ -83,9 +83,9 @@ func TestMediaReferenceReconcileIdempotentAndOrphanPreview(t *testing.T) {
 	}).Error)
 
 	// 插入 Bot 引用 fBot
-	bot, _, err := domainchat.NewBot(domainshared.NewID(), ownerID, "Rua", func() *domainshared.ID { id := fBot.ID(); return &id }(), time.Now())
+	bot, err := domainchat.NewBot(domainshared.NewID(), ownerID, "Rua", func() *domainshared.ID { id := fBot.ID(); return &id }(), time.Now())
 	require.NoError(t, err)
-	require.NoError(t, NewBotRepository(db, testTokenBox(t)).Save(ctx, bot))
+	require.NoError(t, NewBotRepository(db).Save(ctx, bot))
 
 	// 第 1 次全站回填核对
 	audit1, err := refRepo.ReconcileAll(ctx)

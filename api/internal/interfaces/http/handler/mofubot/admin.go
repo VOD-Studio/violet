@@ -1,6 +1,8 @@
 package mofubot
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
 
 	"github.com/rs/zerolog/log"
@@ -12,10 +14,22 @@ import (
 )
 
 // AdminHandler 网站后台管理 MofuBot 的接口。
-type AdminHandler struct{ admin *app.Admin }
+type AdminHandler struct {
+	admin   *app.Admin
+	account AccountManager
+}
+
+// AccountManager 管理 MofuBot 在站内的自动账号。
+type AccountManager interface {
+	Account(ctx context.Context) (app.Account, error)
+	UpdateAccount(ctx context.Context, in app.AccountInput) (app.Account, error)
+}
 
 // NewAdminHandler admin 为 nil 表示没有启用 MofuBot。
-func NewAdminHandler(admin *app.Admin) *AdminHandler { return &AdminHandler{admin} }
+func NewAdminHandler(admin *app.Admin) *AdminHandler { return &AdminHandler{admin: admin} }
+
+// WithAccount 注入自动账号的管理能力。
+func (h *AdminHandler) WithAccount(account AccountManager) { h.account = account }
 
 func (h *AdminHandler) enabled(w http.ResponseWriter, r *http.Request) bool {
 	w.Header().Set("Cache-Control", "no-store")
@@ -68,4 +82,53 @@ func (h *AdminHandler) UseSiteModel(w http.ResponseWriter, r *http.Request) {
 	}
 	log.Info().Str("user_id", middleware.GetUserID(r.Context())).Msg("MofuBot 沿用站点的 LLM 设置")
 	response.RespondOK(w, map[string]bool{"chat_configured": true})
+}
+
+type accountRequest struct {
+	Name        *string `json:"name"`
+	Description *string `json:"description"`
+	AvatarID    *string `json:"avatar_id"`
+	Enabled     *bool   `json:"enabled"`
+}
+
+// Account 返回自动账号的资料。GET /admin/mofubot/account
+func (h *AdminHandler) Account(w http.ResponseWriter, r *http.Request) {
+	if !h.hasAccount(w, r) {
+		return
+	}
+	account, err := h.account.Account(r.Context())
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, account)
+}
+
+// UpdateAccount 修改自动账号的名字、简介、头像与启停。PATCH /admin/mofubot/account
+func (h *AdminHandler) UpdateAccount(w http.ResponseWriter, r *http.Request) {
+	if !h.hasAccount(w, r) {
+		return
+	}
+	var req accountRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil {
+		response.RespondError(w, r, domainshared.BadRequest("请求内容不是有效的 JSON"))
+		return
+	}
+	account, err := h.account.UpdateAccount(r.Context(), app.AccountInput(req))
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, account)
+}
+
+func (h *AdminHandler) hasAccount(w http.ResponseWriter, r *http.Request) bool {
+	if !h.enabled(w, r) {
+		return false
+	}
+	if h.account == nil {
+		response.RespondError(w, r, domainshared.NotFound("没有启用 MofuBot"))
+		return false
+	}
+	return true
 }

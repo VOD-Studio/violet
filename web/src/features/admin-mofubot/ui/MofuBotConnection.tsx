@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button, iconProps } from "@violet/ui";
 import { ExternalLink } from "lucide-react";
 import { useMofuBotSiteModel, useMofuBotStatus, useOpenMofuBotAdmin } from "../api/queries";
+import { MofuBotAccount } from "./MofuBotAccount";
 
 /** 连接状态、首次配置与 MofuBot 自带后台的入口；模型、人设和用量都在那里设置。 */
 export function MofuBotConnection() {
@@ -49,7 +50,7 @@ export function MofuBotConnection() {
 			)}
 			<SettingsSection
 				title="已连接"
-				note="在群聊里邀请它的账号（默认 mofu）就能一起聊天。模型、人设、积极程度和网页聊天窗口在 MofuBot 后台设置"
+				note="在群聊里邀请它的账号就能一起聊天。模型、人设、积极程度和网页聊天窗口在 MofuBot 后台设置"
 			>
 				{canManage ? (
 					<Button
@@ -71,6 +72,7 @@ export function MofuBotConnection() {
 					</p>
 				)}
 			</SettingsSection>
+			{canManage && <MofuBotAccount />}
 		</>
 	);
 }

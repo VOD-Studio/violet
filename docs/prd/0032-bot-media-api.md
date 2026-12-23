@@ -1,5 +1,7 @@
 # PRD: Bot 媒体 API
 
+> 状态：已下线。外部 Bot 接入面由 [MofuBot](../../mofubot/README.md) 取代，本文只作历史记录，现行规则见 `CONTEXT.md`「自动账号」。
+
 ## Problem Statement
 
 Violet 的 [Bot API](./0029-bot-api.md)（PRD-0029）当前只开放文本消息：`bot.go:SendMessage` 硬编码 `Type=MessageText`，请求体只有 `content / reply_to_id / status`；`handler/chat/bot.go:113-115` 注释明确写「图片与分享推文涉及媒体归属与引用校验，bot 侧没有对应上传通道」。

@@ -28,7 +28,6 @@ var navigationSources = map[stats.NavigationMetric]string{
 	stats.CustomEmojis:  "custom_emojis WHERE deleted_at IS NULL",
 	stats.Music:         "music_featured_playlists",
 	stats.Personas:      "personas",
-	stats.Bots:          "chat_bots",
 	stats.Users:         "users WHERE deleted_at IS NULL",
 	stats.Roles:         "roles",
 	stats.Permissions:   "permissions WHERE type = 'action'",

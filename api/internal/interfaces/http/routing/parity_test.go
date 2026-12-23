@@ -47,13 +47,11 @@ func fullRouterDeps() *Deps {
 	chat := &chathttp.Handler{}
 	chat.WithFederation(nil, "", "", "")
 	return &Deps{
-		Cfg:                   &config.Config{UploadPathPrefix: "/uploads/"},
-		SessionAuth:           identity,
-		OptionalAuth:          identity,
-		SessionAuthReadOnlyMW: identity,
-		Chat:                  chat,
-		// BotAuth 是预构造中间件，nil 会让 chi 在 Use 处 panic（路由注册不吃 nil func）。
-		BotAuth:                identity,
+		Cfg:                    &config.Config{UploadPathPrefix: "/uploads/"},
+		SessionAuth:            identity,
+		OptionalAuth:           identity,
+		SessionAuthReadOnlyMW:  identity,
+		Chat:                   chat,
 		SiteImpressionIdentity: func(*http.Request) string { return "test" },
 		RuntimeSettings:        &settingshttp.RuntimeHandler{},
 		SiteIdentity:           &siteidentityhttp.Handler{},

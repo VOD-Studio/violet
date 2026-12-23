@@ -159,7 +159,7 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 		roleCleanup()
 		return nil, nil, err
 	}
-	chat := NewChatContainer(db, cfg, customEmoji.Service, media.EmojiService, media.UploadService, media.ReferenceService, music.Service, bus)
+	chat := NewChatContainer(db, cfg, customEmoji.Service, media.ReferenceService, music.Service, bus)
 	chat.ChatService.WithTweetReader(tweet.TweetService)
 	if mofuBot.Service != nil {
 		mofuBot.joinRooms(db, cfg, chat, tweet, post, media, permissionChecker, bus)
@@ -184,10 +184,6 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 	content.ProjectService.WithMediaRefs(mediaRefs)
 	content.AnnouncementService.WithMediaRefs(mediaRefs)
 	roadmap.Service.WithMediaRefs(mediaRefs)
-	// 推文互动事件复用 bot 的聊天 SSE 流，须在 ChatContainer 装配后订阅。
-	NewTweetBotEventSubscriber(
-		tweet.TweetService, chat.BotRepository, gormrepo.NewUserRepository(db), chat.BotConnections, log.Logger,
-	).Subscribe(bus)
 
 	c := &Container{
 		Music: music,

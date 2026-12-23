@@ -98,7 +98,6 @@ export async function prepareChat(page: Page) {
 		if (path === "/api/v1/chat/conversations/c1") return reply(route, conversation);
 		if (path.endsWith("/members")) return reply(route, members);
 		if (path.endsWith("/messages")) return reply(route, [...messages].reverse(), true);
-		if (path.endsWith("/bot-commands")) return reply(route, { bots: [] });
 		if (path.endsWith("/contacts") || path === "/api/v1/chat/users")
 			return reply(route, [peer], true);
 		if (path === "/api/v1/chat/appearance") return reply(route, appearance);

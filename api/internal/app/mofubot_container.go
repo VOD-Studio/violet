@@ -77,7 +77,9 @@ func (c *MofuBotContainer) joinRooms(db *gorm.DB, cfg *config.Config, chat *Chat
 		},
 	})
 	c.Service.WithRooms(rooms)
+	c.AdminHandler.WithAccount(rooms)
 	chat.ChatService.WithMessageObserver(rooms)
+	chat.ChatService.WithChannelBots(rooms.ChannelBots)
 	bus.Subscribe("", rooms.HandleEvent)
 }
 
