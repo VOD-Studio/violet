@@ -216,6 +216,13 @@ type run struct {
 	// external 表示本轮已经读过网站以外的内容。
 	external bool
 	trace    Trace
+	// drawn 是本轮画好、还没有随发布交给网站的图片，使用 data URL。
+	drawn []string
+	// own 判断能否使用以 MofuBot 账号执行的功能，commit 在执行前调用，返回 false 表示本轮已被打断。
+	own       func(protocol.Function) bool
+	commit    func() bool
+	once      bool
+	published []Publication
 }
 
 func (r *run) setSticker(path string, credit *Source) {
@@ -233,6 +240,7 @@ func (r *run) addPicture(ctx context.Context, mime string, data []byte) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.extra.Pictures = append(r.extra.Pictures, path)
+	r.drawn = append(r.drawn, dataURL(mime, data))
 	return nil
 }
 

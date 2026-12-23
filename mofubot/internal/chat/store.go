@@ -95,9 +95,9 @@ func (s *Service) save(ctx context.Context, siteID string, room protocol.ChatRoo
 			ON CONFLICT (site_id, id) DO UPDATE SET name = COALESCE(NULLIF(excluded.name, ''), name), direct = excluded.direct, comments = excluded.comments, active_at = excluded.active_at`, siteID, room.ID, room.Name, room.Direct, room.Comments, !room.Direct && !room.Comments, time.Now().Unix()); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO chat_messages (site_id, room_id, id, sender_id, sender_name, automated, self, text, reply_to, sent_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO chat_messages (site_id, room_id, id, sender_id, sender_name, automated, self, admin, text, reply_to, sent_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (site_id, room_id, id) DO UPDATE SET text = excluded.text`,
-			siteID, room.ID, m.ID, m.Sender.ID, m.Sender.Name, m.Sender.Automated, m.Sender.Self, m.Text, m.ReplyTo, m.SentAt.Unix()); err != nil {
+			siteID, room.ID, m.ID, m.Sender.ID, m.Sender.Name, m.Sender.Automated, m.Sender.Self, m.Sender.Admin, m.Text, m.ReplyTo, m.SentAt.Unix()); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `DELETE FROM chat_messages WHERE site_id = ? AND room_id = ? AND seq <= (SELECT seq FROM chat_messages WHERE site_id = ? AND room_id = ? ORDER BY seq DESC LIMIT 1 OFFSET ?)`, siteID, room.ID, siteID, room.ID, keepMessages)
@@ -120,12 +120,45 @@ func (s *Service) describe(ctx context.Context, siteID, roomID, id, text string)
 func (s *Service) recent(ctx context.Context, siteID, roomID string, limit int) ([]Message, error) {
 	list, err := store.Query(ctx, s.DB.Read, func(r *sql.Rows) (m Message, err error) {
 		var sent int64
-		err = r.Scan(&m.Seq, &m.ID, &m.Sender.ID, &m.Sender.Name, &m.Sender.Automated, &m.Sender.Self, &m.Text, &m.Images, &m.ReplyTo, &sent)
+		err = r.Scan(&m.Seq, &m.ID, &m.Sender.ID, &m.Sender.Name, &m.Sender.Automated, &m.Sender.Self, &m.Sender.Admin, &m.Text, &m.Images, &m.ReplyTo, &sent)
 		m.SentAt = time.Unix(sent, 0)
 		return m, err
-	}, `SELECT seq, id, sender_id, sender_name, automated, self, text, images, reply_to, sent_at FROM chat_messages WHERE site_id = ? AND room_id = ? ORDER BY seq DESC LIMIT ?`, siteID, roomID, limit)
+	}, `SELECT seq, id, sender_id, sender_name, automated, self, admin, text, images, reply_to, sent_at FROM chat_messages WHERE site_id = ? AND room_id = ? ORDER BY seq DESC LIMIT ?`, siteID, roomID, limit)
 	slices.Reverse(list)
 	return list, err
+}
+
+// Day 概括一段时间里的聊天，只含数量、心情和公开评论，不含聊天室里说了什么。
+type Day struct {
+	Rooms, Messages int
+	Mood            string
+	// Comments 是公开评论区里的对话。
+	Comments []string
+}
+
+// Since 概括某个时刻之后的聊天。
+func (s *Service) Since(ctx context.Context, siteID string, from time.Time) (d Day, err error) {
+	if err = s.DB.Read.QueryRowContext(ctx, `SELECT count(DISTINCT m.room_id), count(*) FROM chat_messages m JOIN chat_rooms r ON r.site_id = m.site_id AND r.id = m.room_id
+		WHERE m.site_id = ? AND r.comments = 0 AND m.self = 0 AND m.sent_at >= ?`, siteID, from.Unix()).Scan(&d.Rooms, &d.Messages); err != nil {
+		return d, err
+	}
+	d.Comments, err = store.Query(ctx, s.DB.Read, func(r *sql.Rows) (string, error) {
+		var room, name, text string
+		var self bool
+		err := r.Scan(&room, &name, &self, &text)
+		if self {
+			name = "你"
+		}
+		return room + "｜" + name + "：" + clip(text, 200), err
+	}, `SELECT r.name, m.sender_name, m.self, m.text FROM chat_messages m JOIN chat_rooms r ON r.site_id = m.site_id AND r.id = m.room_id
+		WHERE m.site_id = ? AND r.comments = 1 AND m.sent_at >= ? ORDER BY m.seq DESC LIMIT 20`, siteID, from.Unix())
+	slices.Reverse(d.Comments)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if m := s.moods[siteID]; m.at.After(from) {
+		d.Mood = m.text
+	}
+	return d, err
 }
 
 // Cleanup 删除两周前的消息和两周没有动静的评论区。聊天室的设置保留。

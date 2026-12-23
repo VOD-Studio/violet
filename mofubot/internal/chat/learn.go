@@ -120,7 +120,7 @@ func (s *Service) learnOnce(ctx context.Context, current *site.Site, room Room, 
 	for kind, list := range map[string][]entry{"expression": found.Expressions, "term": found.Terms} {
 		for _, e := range list[:min(len(list), 5)] {
 			e.Subject, e.Content = strings.TrimSpace(e.Subject), strings.TrimSpace(e.Content)
-			if !learnable(e.Subject, e.Content, names) || (kind == "term" && !strings.Contains(text, e.Subject)) || blocked(e.Subject+e.Content, config.BlockedWords) {
+			if !learnable(e.Subject, e.Content, names) || (kind == "term" && !strings.Contains(text, e.Subject)) || settings.Blocked(e.Subject+e.Content, config.BlockedWords) {
 				continue
 			}
 			// 学习期间可能已经关闭，此时不再写入。已经审核或拒绝的条目只累计次数，不改内容。

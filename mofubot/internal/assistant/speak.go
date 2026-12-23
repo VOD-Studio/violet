@@ -3,11 +3,13 @@ package assistant
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/llm"
+	"github.com/VOD-Studio/mofubot/internal/settings"
 	"github.com/VOD-Studio/mofubot/internal/site"
 	"github.com/VOD-Studio/mofubot/protocol"
 )
@@ -26,6 +28,22 @@ type Speech struct {
 	Images []string
 	// NoPictures 表示这里不能发图片。
 	NoPictures bool
+	// Cards 表示这里可以用卡片分享网站的内容。
+	Cards bool
+	// Own 决定能使用哪些以 MofuBot 账号执行的功能，为空时都不能使用。
+	Own func(protocol.Function) bool
+	// Commit 在用 MofuBot 的账号发布之前调用，返回 false 时不再发布。发布之后不应再打断这次发言。
+	Commit func() bool
+	// Once 表示最多成功发布一次，网站拒绝后可以修改再试。
+	Once bool
+}
+
+// Publication 是一次以 MofuBot 账号执行的发布。
+type Publication struct {
+	Function  string
+	Arguments json.RawMessage
+	// Status 是 ok、error 或 unknown。
+	Status string
 }
 
 // Spoken 是一次发言的结果。
@@ -35,7 +53,13 @@ type Spoken struct {
 	Sticker string
 	// Pictures 是生成的图片，使用 data URL。
 	Pictures []string
+	// Cards 是要分享的内容。
+	Cards []protocol.ChatCard
+	// Published 是这次用 MofuBot 的账号发布的内容。
+	Published []Publication
 }
+
+const maxCards = 3
 
 // Speak 以访客权限组织一次发言。
 //
@@ -55,15 +79,14 @@ func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 		return Spoken{}, err
 	}
 	owner := "room:" + s.RoomID
-	r := &run{Assistant: a, turn: newTurn("", func() {}), req: Request{Site: s.Site, Owner: owner, Text: s.Text}, settings: config, persona: p}
+	r := &run{Assistant: a, turn: newTurn("", func() {}), req: Request{Site: s.Site, Owner: owner, Text: s.Text}, settings: config, persona: p, own: s.Own, commit: s.Commit, once: s.Once}
 	r.scope = Scope{SiteID: s.Site.ID, Owner: owner, Persona: p, Text: s.Text,
 		SetSticker: r.setSticker, Room: true}
-	var pictures []string
 	if !s.NoPictures {
 		r.scope.AddPicture = func(_ context.Context, mime string, data []byte) error {
 			r.mu.Lock()
 			defer r.mu.Unlock()
-			pictures = append(pictures, "data:"+mime+";base64,"+base64.StdEncoding.EncodeToString(data))
+			r.drawn = append(r.drawn, dataURL(mime, data))
 			return nil
 		}
 	}
@@ -71,9 +94,15 @@ func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 	if err != nil {
 		return Spoken{}, err
 	}
-	functions = slices.DeleteFunc(functions, func(f protocol.Function) bool { return f.Target == protocol.TargetPage || f.Risk != protocol.RiskRead })
+	functions = slices.DeleteFunc(functions, func(f protocol.Function) bool {
+		return f.Target == protocol.TargetPage || (f.Risk != protocol.RiskRead && !f.Own)
+	})
 	toolbox, searchable := r.toolbox(ctx, functions)
 	toolbox = slices.DeleteFunc(toolbox, func(t Tool) bool { return t.Confirm })
+	var cards []protocol.ChatCard
+	if s.Cards && len(s.Site.Hello.Cards) > 0 {
+		toolbox = append(toolbox, r.cardTool(&cards))
+	}
 
 	situation := s.Situation
 	if state := p.State(); state != "" {
@@ -91,5 +120,55 @@ func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 	started := time.Now()
 	text, err := r.converse(ctx, system, []llm.Message{message}, toolbox)
 	r.saveTrace(ctx, started, text, err)
-	return Spoken{Text: strings.TrimSpace(text), Sticker: r.extra.Sticker, Pictures: pictures}, err
+	return Spoken{Text: strings.TrimSpace(text), Sticker: r.extra.Sticker, Pictures: r.drawn, Cards: cards, Published: r.published}, err
+}
+
+// cardTool 用网站自己的卡片分享内容，在说完话之后发出。
+func (r *run) cardTool(cards *[]protocol.ChatCard) Tool {
+	kinds := r.req.Site.Hello.Cards
+	types := make([]string, len(kinds))
+	var help strings.Builder
+	for i, k := range kinds {
+		types[i] = k.Type
+		help.WriteString("\n- " + k.Type + "（" + k.Title + "）：" + k.Description)
+	}
+	parameters, _ := json.Marshal(map[string]any{"type": "object", "required": []string{"type", "id"}, "properties": map[string]any{
+		"type": map[string]any{"type": "string", "enum": types}, "id": map[string]any{"type": "string"},
+	}})
+	return Tool{
+		Name: "mofu_share_card", Title: "分享卡片", Quiet: true, Parameters: parameters,
+		Description: "把网站的内容以卡片形式发到聊天室，会跟在你的话后面。分享下面这些内容时都用它，不要在话里写编号或地址：" + help.String(),
+		Run: func(_ context.Context, args json.RawMessage) (string, error) {
+			var card protocol.ChatCard
+			if err := parse(args, &card); err != nil {
+				return "", err
+			}
+			if !slices.Contains(types, card.Type) || strings.TrimSpace(card.ID) == "" || len(card.ID) > 200 {
+				return "", toolError("type 或 id 不正确")
+			}
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			if len(*cards) >= maxCards {
+				return "", toolError("一次最多分享 %d 张卡片", maxCards)
+			}
+			if !slices.Contains(*cards, card) {
+				*cards = append(*cards, card)
+			}
+			return "卡片会跟在你的话后面发出", nil
+		},
+	}
+}
+
+func dataURL(mime string, data []byte) string {
+	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data)
+}
+
+// OverBudget 判断网站今天的用量是否已经到上限。
+func (a *Assistant) OverBudget(ctx context.Context, siteID string, config settings.Settings) (bool, error) {
+	if config.Limits.Tokens <= 0 {
+		return false, nil
+	}
+	now := time.Now().In(config.Location())
+	used, err := a.Models.TokensSince(ctx, siteID, time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()))
+	return used >= config.Limits.Tokens, err
 }

@@ -225,6 +225,11 @@ func (s *Service) Hello(ctx context.Context, siteID string, h protocol.Hello) (*
 			return nil, fmt.Errorf("%w: %w", ErrInvalid, err)
 		}
 	}
+	for i, c := range h.Cards {
+		if c.Type == "" || strings.TrimSpace(c.Description) == "" || slices.ContainsFunc(h.Cards[:i], func(v protocol.CardKind) bool { return v.Type == c.Type }) {
+			return nil, fmt.Errorf("%w: 卡片种类需要不重复的 type 和 description", ErrInvalid)
+		}
+	}
 	data, err := json.Marshal(h)
 	if err != nil {
 		return nil, err
