@@ -8,6 +8,7 @@ import {
 	type FunctionSpec,
 	type Identity,
 	MAX_DOCUMENTS_PER_PUSH,
+	MAX_REVOCATIONS,
 	type ManifestEntry,
 	PROTOCOL_VERSION,
 	type SiteEvent,
@@ -120,6 +121,13 @@ export class MofuBot {
 			return claims as VerifiedIdentity;
 		} catch {
 			return null;
+		}
+	}
+
+	/** 让已签发的身份立即失效。用户退出登录或修改密码时，传入签发时的 `jti` */
+	async revokeIdentities(...tokenIds: string[]): Promise<void> {
+		for (let i = 0; i < tokenIds.length; i += MAX_REVOCATIONS) {
+			await this.#request("POST", "/v1/site/identities/revoke", { token_ids: tokenIds.slice(i, i + MAX_REVOCATIONS) });
 		}
 	}
 

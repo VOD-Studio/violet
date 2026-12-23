@@ -18,6 +18,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -168,6 +169,16 @@ func (c *Client) VerifyIdentity(token string) (*protocol.Identity, error) {
 	}
 	keys := map[string]ed25519.PublicKey{c.keyID: c.opts.IdentityKey.Public().(ed25519.PublicKey)}
 	return protocol.VerifyIdentity(token, keys, time.Now())
+}
+
+// RevokeIdentities 让已签发的身份立即失效。用户退出登录或修改密码时，用签发时的 tokenID 调用。
+func (c *Client) RevokeIdentities(ctx context.Context, tokenIDs ...string) error {
+	for ids := range slices.Chunk(tokenIDs, protocol.MaxRevocations) {
+		if err := c.do(ctx, http.MethodPost, "/v1/site/identities/revoke", protocol.RevokeIdentities{TokenIDs: ids}, nil); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Push 推送新增或变更的内容，自动分批。

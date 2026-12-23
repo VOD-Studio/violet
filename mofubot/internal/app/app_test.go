@@ -305,6 +305,29 @@ func TestFunctionsFollowTheCallersIdentity(t *testing.T) {
 	}
 }
 
+func TestRevokedIdentityCannotReadConversations(t *testing.T) {
+	h := newHarness(t)
+	sign := func(tokenID string) as {
+		token, err := h.client.SignIdentity(protocol.Identity{Subject: "alice", Name: "alice", TokenID: tokenID}, time.Minute)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return as{harness: h, token: token}
+	}
+	phone, laptop := sign("phone"), sign("laptop")
+	for range 2 {
+		if err := h.client.RevokeIdentities(t.Context(), "phone", "unknown"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := phone.request("GET", "/conversations", nil).StatusCode; got != http.StatusUnauthorized {
+		t.Fatalf("撤销后仍能读取对话：%d", got)
+	}
+	if got := laptop.request("GET", "/conversations", nil).StatusCode; got != http.StatusOK {
+		t.Fatalf("其他设备不应受影响：%d", got)
+	}
+}
+
 func TestConfirmationIsDecidedByTheUserOnTheSite(t *testing.T) {
 	h := newHarness(t)
 	order := reply{tools: []toolUse{{"place_order", `{"sku":"snake","quantity":1}`}}}

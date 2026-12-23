@@ -104,6 +104,15 @@ type DeleteDocuments struct {
 	IDs []string `json:"ids"`
 }
 
+// RevokeIdentities 让已签发的身份令牌立即失效，用于用户退出登录、修改密码或被停用。
+type RevokeIdentities struct {
+	// TokenIDs 是令牌中的 jti，每次最多 MaxRevocations 个。
+	TokenIDs []string `json:"token_ids"`
+}
+
+// MaxRevocations 是一次可以撤销的令牌数量。
+const MaxRevocations = 1000
+
 // Manifest 是网站当前全部公开内容的清单。
 // 不在清单里的内容会被删除，因此空清单必须显式设置 AllowEmpty。
 type Manifest struct {

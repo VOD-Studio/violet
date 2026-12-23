@@ -101,6 +101,15 @@ test("通过一致性检查", async () => {
 	assert.match(stdout, /符合接入协议/);
 });
 
+test("撤销后的身份不能再读取对话", async () => {
+	const token = bot.signIdentity({ sub: "1", name: "阿禾", jti: "phone" });
+	const read = () =>
+		fetch(`${endpoint}/v1/widget/${bot.siteId}/conversations`, { headers: { authorization: `Bearer ${token}` } });
+	assert.equal((await read()).status, 200);
+	await bot.revokeIdentities("phone");
+	assert.equal((await read()).status, 401);
+});
+
 test("按调用者身份返回结果，并拒绝伪造身份", async () => {
 	const call = (name: string, identity = "") =>
 		admin(`/v1/admin/sites/${bot.siteId}/calls`, { function: name, arguments: {}, identity });

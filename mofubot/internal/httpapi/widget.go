@@ -112,9 +112,13 @@ func (s *Server) widgetRoutes() {
 				return
 			}
 			if token := bearer(r); token != "" {
-				id, err := v.site.VerifyIdentity(token, time.Now())
-				if err != nil {
+				id, err := s.Sites.Identify(r.Context(), v.site, token)
+				if errors.Is(err, protocol.ErrInvalidIdentity) {
 					writeError(w, http.StatusUnauthorized, "invalid_identity", err.Error())
+					return
+				}
+				if err != nil {
+					fail(w, r, err)
 					return
 				}
 				v.identity, v.token, v.owner = id, token, "user:"+id.Subject

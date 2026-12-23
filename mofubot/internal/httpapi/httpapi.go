@@ -204,6 +204,12 @@ func (s *Server) siteRoutes() {
 		}
 		writeJSON(w, http.StatusOK, out)
 	})
+	handle("POST /v1/site/identities/revoke", func(w http.ResponseWriter, r *http.Request, current *site.Site) {
+		var in protocol.RevokeIdentities
+		if decode(w, r, 1<<20, &in) {
+			noContent(w, r, s.Sites.RevokeIdentities(r.Context(), current.ID, in.TokenIDs))
+		}
+	})
 	handle("PUT /v1/site/functions", func(w http.ResponseWriter, r *http.Request, current *site.Site) {
 		var in protocol.RegisterFunctions
 		if decode(w, r, 16<<20, &in) {

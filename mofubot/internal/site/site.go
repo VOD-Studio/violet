@@ -323,6 +323,44 @@ func (s *Service) DeleteDocuments(ctx context.Context, siteID string, ids []stri
 	})
 }
 
+// RevokeIdentities 撤销网站签发的身份令牌，重复撤销没有影响。
+func (s *Service) RevokeIdentities(ctx context.Context, siteID string, tokenIDs []string) error {
+	if len(tokenIDs) > protocol.MaxRevocations {
+		return fmt.Errorf("%w: 每次最多撤销 %d 个身份", ErrInvalid, protocol.MaxRevocations)
+	}
+	data, err := json.Marshal(tokenIDs)
+	if err != nil {
+		return err
+	}
+	return s.db.Tx(ctx, func(tx *sql.Tx) error {
+		now := s.now()
+		// 多留一倍时间，容许网站的时钟略快。
+		if _, err := tx.ExecContext(ctx, `DELETE FROM revoked_identities WHERE revoked_at < ?`, now.Add(-2*protocol.MaxIdentityTTL).Unix()); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO revoked_identities (site_id, token_id, revoked_at) SELECT ?, value, ? FROM json_each(?)`,
+			siteID, now.Unix(), string(data))
+		return err
+	})
+}
+
+// Identify 校验用户身份，并拒绝网站已撤销的令牌。
+func (s *Service) Identify(ctx context.Context, site *Site, token string) (*protocol.Identity, error) {
+	id, err := site.VerifyIdentity(token, s.now())
+	if err != nil {
+		return nil, err
+	}
+	var revoked bool
+	if err := s.db.Read.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM revoked_identities WHERE site_id = ? AND token_id = ?)`,
+		site.ID, id.TokenID).Scan(&revoked); err != nil {
+		return nil, err
+	}
+	if revoked {
+		return nil, protocol.ErrInvalidIdentity
+	}
+	return id, nil
+}
+
 // Reconcile 按清单删除多余内容，并返回缺失或过期的内容 ID。
 func (s *Service) Reconcile(ctx context.Context, siteID string, m protocol.Manifest) (*protocol.ManifestResponse, error) {
 	if len(m.Entries) > protocol.MaxManifestEntries {

@@ -2,6 +2,7 @@
 
 export const PROTOCOL_VERSION = 1;
 export const MAX_DOCUMENTS_PER_PUSH = 100;
+export const MAX_REVOCATIONS = 1000;
 
 export interface SiteInfo {
 	name: string;
