@@ -164,12 +164,12 @@ func (s *Service) rememberOnce(ctx context.Context, current *site.Site, room Roo
 
 	now := time.Now().Unix()
 	return s.DB.Tx(ctx, func(tx *sql.Tx) error {
-		// 整理期间可能有人关闭了记忆、要求忘记或撤回了消息，以现在的情况为准。
+		// 整理期间可能有人关闭了记忆、要求忘记、撤回或修改了消息，以现在的情况为准。
 		var on bool
 		if err := tx.QueryRowContext(ctx, `SELECT remember FROM chat_rooms WHERE site_id = ? AND id = ?`, current.ID, room.ID).Scan(&on); err != nil || !on {
 			return err
 		}
-		// 关于某个人的事必须有他自己说的话作依据，避免被别人编排。
+		// 关于某个人的事必须有他自己说的话作依据，避免被别人编排。MofuBot 说过的话不算依据，以免把自己编的当成事实。
 		keep := func(v *entry, person string) (string, bool, error) {
 			v.Content = strings.TrimSpace(v.Content)
 			v.Importance = min(max(v.Importance, 1), 5)
@@ -177,10 +177,11 @@ func (s *Service) rememberOnce(ctx context.Context, current *site.Site, room Roo
 				return "", false, nil
 			}
 			var ids []string
+			texts := map[string]string{}
 			own := person == ""
 			for _, n := range v.From {
-				if n >= 1 && n <= len(source) && !slices.Contains(ids, source[n-1].ID) {
-					ids = append(ids, source[n-1].ID)
+				if n >= 1 && n <= len(source) && !source[n-1].Sender.Self && !slices.Contains(ids, source[n-1].ID) {
+					ids, texts[source[n-1].ID] = append(ids, source[n-1].ID), source[n-1].Text
 					own = own || source[n-1].Sender.ID == person
 				}
 			}
@@ -188,12 +189,13 @@ func (s *Service) rememberOnce(ctx context.Context, current *site.Site, room Roo
 				return "", false, nil
 			}
 			list, _ := json.Marshal(ids)
+			snapshot, _ := json.Marshal(texts)
 			var gone, mentions int
 			err := tx.QueryRowContext(ctx, `SELECT
-				(SELECT count(*) FROM json_each(?1) j LEFT JOIN chat_messages m ON m.site_id = ?2 AND m.room_id = ?3 AND m.id = j.value
+				(SELECT count(*) FROM json_each(?1) j LEFT JOIN chat_messages m ON m.site_id = ?2 AND m.room_id = ?3 AND m.id = j.key AND m.text = j.value
 					LEFT JOIN forgotten_people f ON f.site_id = ?2 AND f.person = m.sender_id WHERE m.seq IS NULL OR (f.person IS NOT NULL AND m.seq <= COALESCE(f.resumed_seq, m.seq))),
 				(SELECT count(*) FROM forgotten_people WHERE site_id = ?2 AND resumed_seq IS NULL AND length(name) > 1 AND instr(?4, name) > 0)`,
-				string(list), current.ID, room.ID, v.Content).Scan(&gone, &mentions)
+				string(snapshot), current.ID, room.ID, v.Content).Scan(&gone, &mentions)
 			return string(list), gone == 0 && mentions == 0, err
 		}
 		for _, n := range out.Forget {

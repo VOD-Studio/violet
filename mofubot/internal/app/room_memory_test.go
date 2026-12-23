@@ -99,6 +99,45 @@ func TestRoomMemory(t *testing.T) {
 	}
 }
 
+func TestRoomMemoryFollowsItsSources(t *testing.T) {
+	r := quietRoom(t)
+	edit := func(id, name, text string) {
+		if err := r.app.Chat.Receive(t.Context(), r.site, protocol.ChatIncoming{Room: r.room, Message: protocol.ChatMessage{ID: id, Sender: protocol.ChatSender{ID: "id-" + name, Name: name}, Text: text}}); err != nil {
+			t.Error(err)
+		}
+	}
+	rest := [][2]string{{"小红", "哇"}, {"小红", "好耶"}, {"小红", "恭喜"}}
+
+	// 整理期间改过的话不能再作依据。
+	id := fmt.Sprintf("m%d", r.n+1)
+	r.model.during = func() { edit(id, "小明", "说错了，没有搬家") }
+	r.remembers(`{"add":[{"about":"P1","content":"搬到了海边","importance":3,"from":[1]}]}`, [2]string{"小明", "我搬到海边了"}, rest[0], rest[1], rest[2])
+	if got := r.memories(); len(got) != 0 {
+		t.Fatalf("依据已经改过：%v", got)
+	}
+
+	// 原文已经清理的旧消息改动后，记忆同样删除。
+	id = fmt.Sprintf("m%d", r.n+1)
+	r.remembers(`{"add":[{"about":"P1","content":"养了一只猫","importance":3,"from":[1]}]}`, [2]string{"小明", "我养猫了"}, rest[0], rest[1], rest[2])
+	if got := r.memories(); len(got) != 1 {
+		t.Fatalf("应记住一条：%v", got)
+	}
+	if _, err := r.app.db.Write.ExecContext(t.Context(), `DELETE FROM chat_messages WHERE id = ?`, id); err != nil {
+		t.Fatal(err)
+	}
+	edit(id, "小明", "开玩笑的")
+	if got := r.memories(); len(got) != 0 {
+		t.Fatalf("旧消息改动后仍然记得：%v", got)
+	}
+
+	// 自己说过的话不能当作依据。
+	r.say("Mofu", "我们约好明年去冰岛", func(m *protocol.ChatMessage) { m.Sender.Self = true })
+	seen := r.remembers(`{"add":[{"about":"","content":"约好明年去冰岛","importance":3,"from":[2]}]}`, [2]string{"小明", "嗯"}, rest[0], rest[1], rest[2])
+	if got := r.memories(); !strings.Contains(seen, "[2] ") || !strings.Contains(seen, "你：我们约好明年去冰岛") || len(got) != 0 {
+		t.Fatalf("没有别人的话作依据：%s %v", seen, got)
+	}
+}
+
 func TestRoomMemoryIsUpdated(t *testing.T) {
 	r := quietRoom(t)
 	r.remembers(`{"add":[{"about":"P1","content":"住校","importance":3,"from":[1]},{"about":"P1","content":"在学吉他","importance":3,"from":[2]}]}`,

@@ -35,6 +35,8 @@ type fakeModel struct {
 	// background 按系统提示中的关键词回答整理记忆等后台调用，不占用 replies。
 	background map[string]string
 	seen       map[string]string
+	// during 在后台调用得到回答之前执行一次。
+	during func()
 }
 
 func (m *fakeModel) answerInBackground(body map[string]any) (string, bool) {
@@ -72,8 +74,10 @@ func (m *fakeModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	m.mu.Lock()
 	next := reply{text: "没有更多编排"}
+	var during func()
 	if text, ok := m.answerInBackground(body); ok {
 		next = reply{text: text}
+		during, m.during = m.during, nil
 	} else {
 		m.requests = append(m.requests, body)
 		if len(m.replies) > 0 {
@@ -81,6 +85,9 @@ func (m *fakeModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	m.mu.Unlock()
+	if during != nil {
+		during()
+	}
 	if next.status != 0 {
 		http.Error(w, `{"error":{"message":"上游内部细节"}}`, next.status)
 		return

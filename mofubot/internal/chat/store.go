@@ -98,11 +98,9 @@ func (s *Service) save(ctx context.Context, siteID string, room protocol.ChatRoo
 			ON CONFLICT (site_id, id) DO UPDATE SET name = COALESCE(NULLIF(excluded.name, ''), name), direct = excluded.direct, comments = excluded.comments, active_at = excluded.active_at`, siteID, room.ID, room.Name, room.Direct, room.Comments, !room.Direct && !room.Comments, time.Now().Unix()); err != nil {
 			return err
 		}
-		if !fresh {
-			// 内容改过之后，由它得出的记忆可能不再成立。
-			if _, err := tx.ExecContext(ctx, forgetSource+` AND EXISTS (SELECT 1 FROM chat_messages WHERE site_id = ?1 AND room_id = ?2 AND id = ?3 AND text <> ?4)`, siteID, room.ID, m.ID, m.Text); err != nil {
-				return err
-			}
+		// 内容改过之后，由它得出的记忆可能不再成立。原文已经清理的旧消息无从比较，同样处理。
+		if _, err := tx.ExecContext(ctx, forgetSource+` AND NOT EXISTS (SELECT 1 FROM chat_messages WHERE site_id = ?1 AND room_id = ?2 AND id = ?3 AND text = ?4)`, siteID, room.ID, m.ID, m.Text); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO chat_messages (site_id, room_id, id, sender_id, sender_name, automated, self, admin, text, reply_to, sent_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (site_id, room_id, id) DO UPDATE SET text = excluded.text`,
