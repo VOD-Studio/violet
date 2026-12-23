@@ -1,0 +1,21 @@
+/* 聊天窗口在 Shadow DOM 内，只能通过变量沿用站点配色。 */
+mofubot-widget {
+	--mofubot-accent: var(--primary);
+	--mofubot-on-accent: var(--primary-foreground);
+	--mofubot-bg: var(--card);
+	--mofubot-surface: var(--muted);
+	--mofubot-text: var(--foreground);
+	--mofubot-muted: var(--muted-foreground);
+	--mofubot-line: var(--border);
+	--mofubot-font: var(--font-sans);
+	/* 低于弹窗与命令面板，并让出右下角的返回顶部按钮 */
+	--mofubot-z: 45;
+	--mofubot-side: 28px;
+	--mofubot-bottom: 92px;
+}
+
+@media (width < 64rem) {
+	mofubot-widget {
+		--mofubot-bottom: 156px;
+	}
+}

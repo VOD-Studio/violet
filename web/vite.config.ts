@@ -81,6 +81,11 @@ const config = defineConfig({
 				target: apiProxyTarget,
 				changeOrigin: true,
 			},
+			// 不改写 Host，MofuBot 据此判断请求来自已登记的站点。
+			"/mofubot": {
+				target: env.VITE_MOFUBOT_PROXY_TARGET || "http://localhost:8787",
+				rewrite: (path) => path.replace(/^\/mofubot/, ""),
+			},
 		},
 		// SSR 模块图经 pnpm 符号链接解析到 ~/Library/pnpm/store 真实路径后，
 		// watcher 会对 store 里每个包目录建立 kqueue 监听（macOS 无 FSEvents 兜底），

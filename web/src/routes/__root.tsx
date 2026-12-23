@@ -28,6 +28,7 @@ import AnnouncementBar from "@widgets/AnnouncementBar";
 import { useCommandUIStore } from "@widgets/CommandPalette/command-ui-store";
 import Footer from "@widgets/Footer";
 import Header from "@widgets/Header";
+import MofuBot from "@widgets/MofuBot";
 import SiteBackdrop from "@widgets/SiteBackdrop";
 import { cn } from "cn";
 import { LucideProvider } from "lucide-react";
@@ -224,6 +225,9 @@ function RootComponent() {
 				!isInternalPrintRoute &&
 				!isSharedResumeRoute &&
 				!isStandaloneDrawRoute && <CommandPaletteSlot />}
+			{!isInternalPrintRoute && !isSharedResumeRoute && !isStandaloneDrawRoute && (
+				<MofuBot hidden={isFullscreenRoute || isResumeEditorRoute || isAuthEntryRoute} />
+			)}
 			<LoginDialogSlot />
 			<LinkConfirmDialogSlot />
 			<ApiDocsDialog />
