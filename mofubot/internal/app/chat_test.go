@@ -296,6 +296,26 @@ func TestChatLooksAgainWhenQuiet(t *testing.T) {
 	r.quiet()
 }
 
+// 决定先等等之后，对方不再说话也会接着看，不用重新碰运气。
+func TestChatWaitsAndLooksAgain(t *testing.T) {
+	r := newChatRoom(t)
+	r.app.Chat.Scale = 0.02 // 先等等约 0.4 秒，冷场约 4.8 秒
+	var rolls atomic.Int32
+	r.app.Chat.Roll = func() float64 { return float64(rolls.Add(1)-1) * 0.99 }
+	r.model.reply("没有人点名叫你", `{"action":"wait"}`)
+	r.say("小明", "跟你们说个事", nil)
+	r.eventually("看过一次", func() bool { return r.model.heard("没有人点名叫你") != "" })
+	r.model.reply("没有人点名叫你", `{"action":"reply","message":1}`)
+	r.model.script(reply{text: "什么事"})
+	start := time.Now()
+	if m := r.next(); m.Text != "什么事" || time.Since(start) > 3*time.Second {
+		t.Fatalf("等过之后没有接话：%+v，用了 %s", m, time.Since(start))
+	}
+	if !strings.Contains(r.model.heard("没有人点名叫你"), "先等对方说完") {
+		t.Error("没有说明刚才在等")
+	}
+}
+
 // 不回应的消息也说明群里还没有安静下来。
 func TestChatIgnoredMessagesPostponeTheSecondLook(t *testing.T) {
 	r := newChatRoom(t)
