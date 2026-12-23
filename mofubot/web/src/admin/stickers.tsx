@@ -1,5 +1,5 @@
-import { useRef, useState } from "preact/hooks";
-import { api, type Sticker, type StickerLibrary } from "./api.ts";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { api, type Sticker, type StickerKit, type StickerLibrary } from "./api.ts";
 import { Button, Check, Dialog, Field, NumberInput, report, Text, toast, useLoad } from "./ui.tsx";
 
 const TABS: [Sticker["status"], string][] = [
@@ -8,12 +8,61 @@ const TABS: [Sticker["status"], string][] = [
 	["rejected", "已拒绝"],
 ];
 
+/** 大肥鱼原版表情，作者允许署名后非商业使用 */
+const NEKOWHALE = "https://kiriyuki.com/meme/kit/nekowhale.json";
+
+function KitSection({ url, kit, onSave }: { url: string; kit: StickerKit; onSave: (url: string) => Promise<void> }) {
+	const [value, setValue] = useState(url);
+	useEffect(() => setValue(url), [url]);
+	return (
+		<section class="fields">
+			<h2>在线套组</h2>
+			<p class="hint">
+				表情由作者托管，自动下载并保持最新。使用前请确认作者的授权，聊天窗口会显示署名。换掉或清空地址时，原套组的表情一起移除。
+			</p>
+			{url && (
+				<p role="status">
+					{kit.syncing
+						? `正在同步 ${kit.done}/${kit.total || "…"}`
+						: kit.error
+							? "同步失败，稍后自动重试"
+							: `已同步 ${kit.done} 张`}
+					{kit.credit && (
+						<>
+							，作者：
+							<a href={kit.credit.url} target="_blank" rel="noopener noreferrer">
+								{kit.credit.title}
+							</a>
+						</>
+					)}
+				</p>
+			)}
+			{url && kit.error && <p class="error">{kit.error}</p>}
+			<Field label="套组地址" help="sticker-kit/1 格式的说明文件。">
+				<Text value={value} onChange={setValue} />
+			</Field>
+			<div class="row">
+				<Button kind="primary" onClick={() => onSave(value)}>
+					保存
+				</Button>
+				{url !== NEKOWHALE && <Button onClick={() => onSave(NEKOWHALE)}>使用大肥鱼原版（仅限非商业网站）</Button>}
+			</div>
+		</section>
+	);
+}
+
 export function StickersPage() {
 	const [data, reload] = useLoad(() => api<StickerLibrary>("GET", "stickers"));
 	const [tab, setTab] = useState<Sticker["status"]>("pending");
 	const [editing, setEditing] = useState<Sticker | null>(null);
 	const [progress, setProgress] = useState("");
 	const files = useRef<HTMLInputElement>(null);
+	const syncing = data?.kit.syncing;
+	useEffect(() => {
+		if (!syncing) return;
+		const timer = setInterval(reload, 3000);
+		return () => clearInterval(timer);
+	}, [syncing, reload]);
 	if (!data) return null;
 	const { settings } = data;
 	const shown = data.stickers.filter((s) => s.status === tab);
@@ -92,6 +141,17 @@ export function StickersPage() {
 					</section>
 				))}
 			</div>
+			<KitSection
+				url={settings.kit}
+				kit={data.kit}
+				onSave={async (kit) => {
+					await api("PUT", "sticker-settings", { ...settings, kit });
+					toast(kit ? "已保存，正在后台下载" : "已停用在线套组");
+					// 同步在后台开始，稍等再读取进度。
+					await new Promise((done) => setTimeout(done, 800));
+					await reload();
+				}}
+			/>
 			<section class="fields">
 				<h2>自动收集</h2>
 				<Check
@@ -99,7 +159,7 @@ export function StickersPage() {
 					value={settings.collect}
 					onChange={(collect) => api("PUT", "sticker-settings", { ...settings, collect }).then(reload, report)}
 				/>
-				<Field label="收集数量上限" help="超出后淘汰最少使用的，你上传的和自带的不受影响。">
+				<Field label="收集数量上限" help="超出后淘汰最少使用的，其他来源的不受影响。">
 					<NumberInput
 						value={settings.max_collected}
 						onChange={(max_collected) => api("PUT", "sticker-settings", { ...settings, max_collected }).then(reload, report)}

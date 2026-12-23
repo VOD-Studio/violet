@@ -40,6 +40,8 @@ type Extra struct {
 	Sources []Source `json:"sources,omitempty"`
 	Actions []Action `json:"actions,omitempty"`
 	Sticker string   `json:"sticker,omitempty"`
+	// StickerCredit 是表情的作者与主页。
+	StickerCredit *Source `json:"sticker_credit,omitempty"`
 }
 
 // Source 是回答引用的站内内容。

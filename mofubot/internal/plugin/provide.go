@@ -77,7 +77,7 @@ func (a active) run(ctx context.Context, s assistant.Scope, method string, param
 		return "", &assistant.ToolError{Status: "error", Message: message}
 	}
 	if strings.HasPrefix(out.Image, "data:image/") && len(out.Image) <= maxImage {
-		s.SetSticker(out.Image)
+		s.SetSticker(out.Image, nil)
 		if out.Text == "" {
 			out.Text = "图片已附在回答中"
 		}

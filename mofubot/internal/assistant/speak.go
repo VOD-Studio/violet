@@ -50,7 +50,7 @@ func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 	owner := "room:" + s.RoomID
 	r := &run{Assistant: a, turn: newTurn("", func() {}), req: Request{Site: s.Site, Owner: owner, Text: s.Text}, settings: config, persona: p}
 	r.scope = Scope{SiteID: s.Site.ID, Owner: owner, Persona: p, Text: s.Text,
-		SetSticker: func(v string) { r.mu.Lock(); r.extra.Sticker = v; r.mu.Unlock() }}
+		SetSticker: r.setSticker}
 	functions, err := r.functions(ctx)
 	if err != nil {
 		return Spoken{}, err

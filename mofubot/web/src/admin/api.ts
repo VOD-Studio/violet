@@ -180,9 +180,18 @@ export interface Sticker {
 	note?: string;
 	uses: number;
 }
+/** 在线套组的同步情况 */
+export interface StickerKit {
+	credit?: { title: string; url: string };
+	total: number;
+	done: number;
+	syncing: boolean;
+	error?: string;
+}
 export interface StickerLibrary {
 	stickers: Sticker[];
-	settings: { collect: boolean; max_collected: number };
+	settings: { collect: boolean; max_collected: number; kit: string };
+	kit: StickerKit;
 	can_analyze: boolean;
 }
 export interface PluginField {

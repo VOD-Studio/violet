@@ -24,6 +24,8 @@ export interface Extra {
 	sources?: { title: string; url: string }[];
 	actions?: Action[];
 	sticker?: string;
+	/** 表情的作者与主页 */
+	sticker_credit?: { title: string; url: string };
 }
 
 export interface StoredMessage {

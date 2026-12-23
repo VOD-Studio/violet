@@ -86,6 +86,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	}
 	siteSettings := settings.NewService(db)
 	memories, stickers := memory.New(db, modelService, siteSettings), sticker.New(db, modelService)
+	stickers.DefaultKit = cfg.StickerKit
 	reminders := &reminder.Service{DB: db, Settings: siteSettings}
 	bot := &assistant.Assistant{
 		DB: db, Sites: sites, Broker: calls, Models: modelService, Knowledge: index,
@@ -102,9 +103,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 
 // Run 执行后台任务直到 ctx 取消。
 func (a *App) Run(ctx context.Context) {
-	if err := a.stickers.InstallBuiltin(ctx); err != nil && ctx.Err() == nil {
-		slog.Error("添加内置表情失败", "error", err)
-	}
+	go a.stickers.Run(ctx)
 	go a.Assistant.Knowledge.Run(ctx)
 	go a.every(ctx, 10*time.Minute, "整理记忆", a.Memory.Sweep)
 	go a.every(ctx, 20*time.Second, "送达提醒", a.Reminders.Deliver)

@@ -201,6 +201,14 @@ header h2 {
 .sticker:first-child {
 	margin-top: 0;
 }
+.credit {
+	color: var(--mb-muted);
+	font-size: 11.5px;
+	text-decoration: none;
+}
+.credit:hover {
+	text-decoration: underline;
+}
 
 .markdown > * {
 	margin: 0 0 10px;

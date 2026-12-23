@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -67,22 +68,34 @@ type Settings struct {
 	Collect bool `json:"collect"`
 	// MaxCollected 是自动收集的数量上限，超出后淘汰最少使用的。
 	MaxCollected int `json:"max_collected"`
+	// Kit 是在线套组的说明文件地址，为空时不使用。
+	Kit string `json:"kit"`
 }
 
 // Service 管理表情库。
 type Service struct {
+	// DefaultKit 是管理员没有修改过设置时使用的在线套组。
+	DefaultKit string
+
 	db     *store.DB
 	models *models.Service
+	client *http.Client
+	kick   chan struct{}
+
+	mu     sync.Mutex
+	status KitStatus
 }
 
 // New 创建表情服务。
-func New(db *store.DB, m *models.Service) *Service { return &Service{db: db, models: m} }
+func New(db *store.DB, m *models.Service) *Service {
+	return &Service{db: db, models: m, client: &http.Client{Timeout: time.Minute}, kick: make(chan struct{}, 1)}
+}
 
 const settingsKey = "stickers"
 
 // Settings 读取设置。
 func (s *Service) Settings(ctx context.Context) (Settings, error) {
-	v := Settings{Collect: true, MaxCollected: 300}
+	v := Settings{Collect: true, MaxCollected: 300, Kit: s.DefaultKit}
 	return v, s.db.Setting(ctx, settingsKey, &v)
 }
 
@@ -91,8 +104,16 @@ func (s *Service) SaveSettings(ctx context.Context, v Settings) error {
 	if v.MaxCollected < 0 || v.MaxCollected > 5000 {
 		return fmt.Errorf("%w: 收集上限必须在 0 到 5000 之间", ErrInvalid)
 	}
+	v.Kit = strings.TrimSpace(v.Kit)
+	if err := validKit(v.Kit); err != nil {
+		return err
+	}
 	if err := s.db.SetSetting(ctx, settingsKey, v); err != nil {
 		return err
+	}
+	select {
+	case s.kick <- struct{}{}:
+	default:
 	}
 	return s.evict(ctx, v)
 }
@@ -164,6 +185,22 @@ func (s *Service) Add(ctx context.Context, data []byte, source, status string) (
 	}
 	v, err = s.get(ctx, id)
 	return v, n > 0, err
+}
+
+// install 保存随套组提供的表情，说明与审核状态取自 wanted。已有的表情保持原样，
+// 只补全上次写到一半的。
+func (s *Service) install(ctx context.Context, data []byte, source string, wanted Sticker) (*Sticker, error) {
+	v, created, err := s.Add(ctx, data, source, StatusPending)
+	if err != nil || !created && (v.Source != source || v.Description != "") {
+		return v, err
+	}
+	if wanted.Note != "" {
+		if _, err := s.db.Write.ExecContext(ctx, `UPDATE stickers SET note = ? WHERE id = ?`, wanted.Note, v.ID); err != nil {
+			return nil, err
+		}
+	}
+	wanted.Description = clip(wanted.Description, 200)
+	return s.Save(ctx, v.ID, wanted)
 }
 
 // Save 修改说明、情绪与审核状态。
@@ -262,9 +299,9 @@ func (s *Service) Collect(ctx context.Context, siteID string, data []byte) error
 	return s.evict(ctx, config)
 }
 
-// evict 淘汰超出上限的收集结果，管理员上传和内置的不受影响。
+// evict 淘汰超出上限的收集结果，其他来源不受影响。
 func (s *Service) evict(ctx context.Context, v Settings) error {
-	_, err := s.db.Write.ExecContext(ctx, `DELETE FROM stickers WHERE id IN (SELECT id FROM stickers WHERE source NOT IN (?, ?) AND status <> ? ORDER BY uses DESC, created_at DESC LIMIT -1 OFFSET ?)`, SourceUpload, SourceBuiltin, StatusRejected, v.MaxCollected)
+	_, err := s.db.Write.ExecContext(ctx, `DELETE FROM stickers WHERE id IN (SELECT id FROM stickers WHERE source NOT IN (?, ?, ?) AND status <> ? ORDER BY uses DESC, created_at DESC LIMIT -1 OFFSET ?)`, SourceUpload, SourceBuiltin, SourceKit, StatusRejected, v.MaxCollected)
 	return err
 }
 
@@ -296,8 +333,12 @@ func (s *Service) Pick(ctx context.Context, want string) (*Sticker, error) {
 		if score == 0 || time.Since(v.UsedAt) < repeatWindow {
 			continue
 		}
+		// 自带的只用来补缺，有其他合适的表情时不选它们。
+		if v.Source == SourceBuiltin {
+			score /= 100
+		}
 		// 加入少量随机，让相近的表情轮流出现。
-		hits = append(hits, scored{v, score + mathrand.Float64()*1.5}) // #nosec G404 -- 不涉及安全
+		hits = append(hits, scored{v, score * (1 + mathrand.Float64()/2)}) // #nosec G404 -- 不涉及安全
 	}
 	if len(hits) == 0 {
 		return nil, nil
@@ -342,7 +383,11 @@ func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool
 			if v == nil {
 				return "没有合适的表情，直接用文字回答", nil
 			}
-			t.SetSticker(Path(v.ID))
+			credit, err := s.credit(ctx, v)
+			if err != nil {
+				return "", err
+			}
+			t.SetSticker(Path(v.ID), credit)
 			return "表情已附上，画面是：" + v.Description + "。继续用文字回答，不必提到这张图", nil
 		},
 	}}

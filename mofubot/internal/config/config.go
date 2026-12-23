@@ -27,6 +27,8 @@ type Config struct {
 	Sites map[string]string
 	// TrustProxy 表示服务只能通过可信的反向代理访问。
 	TrustProxy bool
+	// StickerKit 是默认使用的在线表情套组，管理员可以在后台更换。
+	StickerKit string
 	// Version 由主程序填写，插件可以据此判断兼容性。
 	Version string
 	// Logs 由主程序填写，保留最近的运行日志。
@@ -35,7 +37,7 @@ type Config struct {
 
 // Load 从环境变量读取配置。getenv 便于测试替换。
 func Load(getenv func(string) string) (*Config, error) {
-	c := &Config{Addr: getenv("MOFUBOT_ADDR"), DataDir: getenv("MOFUBOT_DATA_DIR"), Sites: map[string]string{}, Logs: &logs.Buffer{Limit: 500}, TrustProxy: getenv("MOFUBOT_TRUST_PROXY") == "1"}
+	c := &Config{Addr: getenv("MOFUBOT_ADDR"), DataDir: getenv("MOFUBOT_DATA_DIR"), Sites: map[string]string{}, StickerKit: getenv("MOFUBOT_STICKER_KIT"), Logs: &logs.Buffer{Limit: 500}, TrustProxy: getenv("MOFUBOT_TRUST_PROXY") == "1"}
 	if c.Addr == "" {
 		c.Addr = ":8787"
 	}

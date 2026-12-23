@@ -70,7 +70,8 @@ type Scope struct {
 	Persona  persona.Persona
 	Text     string
 	// SetSticker 让回答附带一张表情，path 是图片在本服务上的路径，也可以是 data URL。
-	SetSticker func(path string)
+	// credit 是图片的署名，可以为空。
+	SetSticker func(path string, credit *Source)
 }
 
 // Assistant 管理全部对话。
@@ -178,7 +179,7 @@ func (a *Assistant) Start(ctx context.Context, req Request) (*Turn, error) {
 	}
 	r := &run{Assistant: a, turn: turn, req: req, conversation: c, settings: config, persona: p}
 	r.scope = Scope{SiteID: req.Site.ID, ConversationID: c.ID, Owner: req.Owner, Identity: req.Identity, Persona: p, Text: req.Text,
-		SetSticker: func(s string) { r.mu.Lock(); r.extra.Sticker = s; r.mu.Unlock() }}
+		SetSticker: r.setSticker}
 	turn.emit(Event{Type: EventStart, ConversationID: c.ID})
 	a.wg.Go(func() {
 		defer release()
@@ -211,6 +212,12 @@ type run struct {
 	// external 表示本轮已经读过网站以外的内容。
 	external bool
 	trace    Trace
+}
+
+func (r *run) setSticker(path string, credit *Source) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.extra.Sticker, r.extra.StickerCredit = path, credit
 }
 
 func (r *run) execute(ctx context.Context, past []StoredMessage) {

@@ -43,16 +43,8 @@ func (s *Service) InstallBuiltin(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		v, created, err := s.Add(ctx, data, SourceBuiltin, StatusPending)
-		if err != nil {
+		if _, err := s.install(ctx, data, SourceBuiltin, Sticker{Description: item.Description, Emotions: item.Emotions, Status: StatusApproved}); err != nil {
 			return fmt.Errorf("%s: %w", item.File, err)
-		}
-		// 上次写入说明前中断时，表情已经存在但仍待审核。
-		if created || v.Source == SourceBuiltin && v.Status == StatusPending {
-			v.Description, v.Emotions, v.Status = item.Description, item.Emotions, StatusApproved
-			if _, err := s.Save(ctx, v.ID, *v); err != nil {
-				return fmt.Errorf("%s: %w", item.File, err)
-			}
 		}
 		installed = append(installed, item.File)
 		if err := s.db.SetSetting(ctx, builtinKey, installed); err != nil {
