@@ -3,7 +3,9 @@ module github.com/VOD-Studio/mofubot
 go 1.26.10
 
 require (
+	github.com/coder/websocket v1.8.17
 	github.com/modelcontextprotocol/go-sdk v1.9.1
+	golang.org/x/image v0.49.0
 	golang.org/x/net v0.65.0
 	modernc.org/sqlite v1.64.0
 )
