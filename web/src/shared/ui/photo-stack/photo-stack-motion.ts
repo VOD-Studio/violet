@@ -2,6 +2,9 @@ import type { MotionValue } from "motion/react";
 
 export type StackDirection = "left" | "right";
 
+/** 后置卡的摆法：fan 向两侧露边，heap 叠在顶卡正后方、只歪出四角，顶卡因此能贴住容器边缘。 */
+export type StackArrangement = "fan" | "heap";
+
 export interface PhotoStackSlot {
 	x: number;
 	y: number;
@@ -173,9 +176,19 @@ export function getDirectionalZ(
 }
 
 /** 静止槽位：后置卡保持既有偏移、旋转与缩放几何。 */
-export function getStackSlot(axis: StackDirection, depth: number, width: number): PhotoStackSlot {
+export function getStackSlot(
+	axis: StackDirection,
+	depth: number,
+	width: number,
+	arrangement: StackArrangement = "fan",
+): PhotoStackSlot {
 	const sign = axis === "left" ? -1 : 1;
 	const visualDepth = Math.min(Math.max(depth, 0), 2);
+	if (arrangement === "heap") {
+		// 同侧第二张反向歪，避免两张后卡重合成一张。
+		const tilt = [0, 4, -3][visualDepth] ?? 0;
+		return { x: 0, y: 0, rotate: sign * tilt, scale: visualDepth > 0 ? 0.985 : 1 };
+	}
 	return {
 		x: sign * width * 0.106132 * visualDepth,
 		y: 4 * visualDepth,
@@ -201,10 +214,15 @@ export function getScatterSlot(
 }
 
 /** 计算某张卡在指定当前索引下的中心或左右后置槽。 */
-export function getIndexedStackSlot(index: number, currentIndex: number, width: number) {
+export function getIndexedStackSlot(
+	index: number,
+	currentIndex: number,
+	width: number,
+	arrangement: StackArrangement = "fan",
+) {
 	const delta = index - currentIndex;
 	if (delta === 0) return { x: 0, y: 0, rotate: 0, scale: 1 };
-	return getStackSlot(delta < 0 ? "left" : "right", Math.abs(delta), width);
+	return getStackSlot(delta < 0 ? "left" : "right", Math.abs(delta), width, arrangement);
 }
 
 /** 静止时整个堆栈只显示顶卡与距离它最近的两张后卡。 */

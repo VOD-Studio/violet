@@ -2,11 +2,20 @@ import { iconProps } from "@violet/ui";
 import { cn } from "cn";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { animate } from "motion/react";
-import type { PointerEvent as ReactPointerEvent } from "react";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import type { PointerEvent as ReactPointerEvent, Ref, RefObject } from "react";
+import {
+	useCallback,
+	useEffect,
+	useId,
+	useImperativeHandle,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { flushSync } from "react-dom";
 import type { PhotoStackImage } from "./photo-stack";
 import { type PhotoStackCardMotion, PhotoStackCards } from "./photo-stack-cards";
+import { usePhotoStackFlight } from "./photo-stack-flight";
 import {
 	type DragSample,
 	FLIP_THRESHOLD_RATIO,
@@ -23,6 +32,7 @@ import {
 	RETREAT_CANCEL_RATIO,
 	recentVelocity,
 	recordSample,
+	type StackArrangement,
 	type StackDirection,
 	setStackSlot,
 	shouldFlip,
@@ -31,12 +41,24 @@ import { SLOT_SPRING, usePhotoStackSlots } from "./use-photo-stack-slots";
 
 export type PhotoStackFormation = "idle" | "scatter" | "assemble";
 
+export interface PhotoStackStageHandle {
+	/** 切换 expanded 之前调用，记下卡片当前位置；之后卡片会从这里飞到新布局。 */
+	capture: () => void;
+}
+
 export interface PhotoStackStageProps {
+	ref?: Ref<PhotoStackStageHandle>;
+	/** 包住舞台的定位容器，展开与收起时由舞台驱动它的高度。 */
+	frameRef: RefObject<HTMLElement | null>;
 	images: PhotoStackImage[];
 	currentIndex: number;
 	aspectClass: string;
 	stageClassName?: string;
+	/** 后置卡的摆法，默认 fan。 */
+	arrangement?: StackArrangement;
 	loading?: "eager" | "lazy";
+	/** 把卡片铺成网格。 */
+	expanded?: boolean;
 	/** 是否渲染舞台浮动覆盖层（页码胶囊与翻页钮），默认 true。 */
 	overlay?: boolean;
 	/** 队形编排：scatter 逐张飞离（展开前），assemble 从散开位收拢（收起后挂载）。 */
@@ -60,11 +82,15 @@ const FORMATION_EASE = [0.22, 1, 0.36, 1] as const;
 type DragCardOrigin = PhotoStackSlot & { opacity: number; rotateY: number };
 /** PhotoStack 舞台：负责槽位、插入式拖拽、键盘翻页与队形编排。 */
 export function PhotoStackStage({
+	ref,
+	frameRef,
 	images,
 	currentIndex,
 	aspectClass,
 	stageClassName,
+	arrangement = "fan",
 	loading,
+	expanded = false,
 	overlay = true,
 	formation = "idle",
 	onFormationSettled,
@@ -110,14 +136,15 @@ export function PhotoStackStage({
 
 	useEffect(() => {
 		const stack = stackRef.current;
-		if (!stack) return;
+		// 槽位按堆叠时的宽度计算，铺成网格期间的宽度不算数。
+		if (!stack || expanded) return;
 		const measure = () => setStackWidth(stack.offsetWidth);
 		measure();
 		if (typeof ResizeObserver === "undefined") return;
 		const observer = new ResizeObserver(measure);
 		observer.observe(stack);
 		return () => observer.disconnect();
-	}, []);
+	}, [expanded]);
 
 	const isTransitioning = useCallback((index: number) => transitionTimers.current.has(index), []);
 	const releaseTransition = useCallback((index: number) => {
@@ -139,8 +166,33 @@ export function PhotoStackStage({
 		images,
 		safeIndex,
 		stackWidth,
+		arrangement,
 		isTransitioning,
 	});
+	const { capture, flightOf, flying } = usePhotoStackFlight({
+		expanded,
+		frameRef,
+		stageRef: stackRef,
+		cardsAt: (width) => [
+			...visibleCards.map(({ image, index, depth, axis }) => ({
+				index,
+				depth,
+				motion: motionOf(image, index),
+				slot: getStackSlot(axis, depth, width, arrangement),
+				opacity: getStackCardOpacity(index, safeIndex, images.length),
+			})),
+			{
+				index: safeIndex,
+				depth: 0,
+				motion: motionOf(images[safeIndex], safeIndex),
+				slot: { x: 0, y: 0, rotate: 0, scale: 1 },
+				opacity: 1,
+			},
+		],
+	});
+	useImperativeHandle(ref, () => ({ capture }));
+	/** 展开、收起和队形编排期间不响应翻页。 */
+	const locked = formation !== "idle" || expanded || flying;
 
 	const formationTimer = useRef(0);
 
@@ -248,7 +300,7 @@ export function PhotoStackStage({
 			assembleCard(
 				motionOf(card.image, card.index),
 				getScatterSlot(card.axis, card.depth, width),
-				getStackSlot(card.axis, card.depth, width),
+				getStackSlot(card.axis, card.depth, width, arrangement),
 				getStackCardOpacity(card.index, safeIndex, images.length),
 				card.depth,
 			);
@@ -261,6 +313,7 @@ export function PhotoStackStage({
 		);
 		return () => window.clearTimeout(formationTimer.current);
 	}, [
+		arrangement,
 		formation,
 		images,
 		markTransitioning,
@@ -301,7 +354,7 @@ export function PhotoStackStage({
 			}
 			const width = stackWidth || 280;
 			const rearSide: StackDirection = direction === 1 ? "left" : "right";
-			const targetSlot = getStackSlot(rearSide, 1, width);
+			const targetSlot = getStackSlot(rearSide, 1, width, arrangement);
 			const peak = getReleasePeakSlot(releaseDelta, releaseVelocity, width);
 			const releaseProgress = Math.min(
 				1,
@@ -417,7 +470,7 @@ export function PhotoStackStage({
 				const prevIdx = nextIndex - depth;
 				if (prevIdx >= 0 && prevIdx !== safeIndex) {
 					const cardMotion = motionOf(images[prevIdx], prevIdx);
-					const slot = getStackSlot("left", depth, width);
+					const slot = getStackSlot("left", depth, width, arrangement);
 					cardMotion.x.stop();
 					cardMotion.y.stop();
 					cardMotion.rotate.stop();
@@ -453,7 +506,7 @@ export function PhotoStackStage({
 				const nextIdx = nextIndex + depth;
 				if (nextIdx < images.length) {
 					const cardMotion = motionOf(images[nextIdx], nextIdx);
-					const slot = getStackSlot("right", depth, width);
+					const slot = getStackSlot("right", depth, width, arrangement);
 					cardMotion.x.stop();
 					cardMotion.y.stop();
 					cardMotion.rotate.stop();
@@ -489,6 +542,7 @@ export function PhotoStackStage({
 			}
 		},
 		[
+			arrangement,
 			images,
 			markTransitioning,
 			motionOf,
@@ -509,7 +563,7 @@ export function PhotoStackStage({
 
 	const stepCard = useCallback(
 		(direction: -1 | 1) => {
-			if (formation !== "idle") return;
+			if (locked) return;
 			const nextIndex = safeIndex + direction;
 			if (nextIndex < 0 || nextIndex >= images.length) return;
 			const top = images[safeIndex];
@@ -523,11 +577,11 @@ export function PhotoStackStage({
 				direction === 1 ? -width * 0.28 : width * 0.28,
 			);
 		},
-		[formation, images, insertToSlot, motionOf, safeIndex, stackWidth],
+		[images, insertToSlot, locked, motionOf, safeIndex, stackWidth],
 	);
 
 	const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-		if (event.button !== 0) return;
+		if (event.button !== 0 || locked) return;
 		// 上一次的换张还没提交就又按下时先提交，这一次从新顶卡开始拖。
 		let index = safeIndex;
 		if (pendingCommit.current) {
@@ -634,7 +688,7 @@ export function PhotoStackStage({
 				cardDragOrigins.current.set(card.index, cardOrigin);
 			}
 			const nextIndex = safeIndex + (rawDelta < 0 ? 1 : -1);
-			const targetSlot = getIndexedStackSlot(card.index, nextIndex, width);
+			const targetSlot = getIndexedStackSlot(card.index, nextIndex, width, arrangement);
 			const slot = canFlip
 				? interpolateSlot(cardOrigin, targetSlot, pullProgress)
 				: getBoundaryFollowerSlot(cardOrigin, topSlot.x, card.depth);
@@ -733,7 +787,7 @@ export function PhotoStackStage({
 	};
 
 	const onWheel = (event: WheelEvent) => {
-		if (formation !== "idle" || images.length <= 1) return;
+		if (locked || images.length <= 1) return;
 		if (Math.abs(event.deltaX) <= Math.abs(event.deltaY) * 1.2) return;
 		// 不让浏览器把横向滚动当成前进后退。
 		event.preventDefault();
@@ -776,24 +830,38 @@ export function PhotoStackStage({
 		<div
 			ref={stackRef}
 			role="group"
-			// biome-ignore lint/a11y/noNoninteractiveTabindex: 方向键翻页需要让舞台自身可被键盘聚焦。
-			tabIndex={0}
-			aria-label={`第 ${safeIndex + 1} 项，共 ${images.length} 项`}
+			// 方向键翻页需要让舞台自身可被键盘聚焦。
+			tabIndex={expanded ? undefined : 0}
+			aria-label={
+				expanded
+					? `共 ${images.length} 项`
+					: `第 ${safeIndex + 1} 项，共 ${images.length} 项`
+			}
 			data-stack-state={state}
 			data-current-index={safeIndex}
 			data-drag-direction={dragDirection ?? "none"}
 			data-transition="cover"
 			className={cn(
-				"relative isolate mx-auto w-[72%] touch-pan-y select-none",
-				dragging ? "cursor-grabbing" : "cursor-grab",
+				"relative isolate select-none",
+				expanded
+					? cn(
+							"grid w-full gap-1",
+							images.length === 2 || images.length === 4
+								? "grid-cols-2"
+								: "grid-cols-3",
+						)
+					: cn(
+							"mx-auto w-[72%] touch-pan-y",
+							dragging ? "cursor-grabbing" : "cursor-grab",
+							aspectClass,
+							stageClassName,
+						),
 				formation !== "idle" && "pointer-events-none",
-				aspectClass,
-				stageClassName,
 			)}
 			data-current-offset={currentOffset}
 			data-incoming-progress={incomingProgress}
 			onKeyDown={(event) => {
-				if (formation !== "idle") return;
+				if (locked) return;
 				if (event.key === "ArrowLeft" && safeIndex > 0) {
 					event.preventDefault();
 					stepCard(-1);
@@ -814,8 +882,10 @@ export function PhotoStackStage({
 				current={images[safeIndex]}
 				currentIndex={safeIndex}
 				stackWidth={stackWidth}
+				arrangement={arrangement}
 				layoutPrefix={layoutPrefix}
 				motionOf={motionOf}
+				flightOf={flightOf}
 				onCurrentClick={(trigger) => {
 					if (Date.now() >= suppressClickUntil.current) onImageOpen?.(safeIndex, trigger);
 				}}
@@ -826,8 +896,18 @@ export function PhotoStackStage({
 				isPastThreshold={isPastThreshold}
 				currentLoading={loading}
 				scattered={formation === "assemble"}
+				expanded={expanded}
+				flying={flying}
+				onGridClick={
+					onImageOpen
+						? (index, trigger) => {
+								onIndexChange(index);
+								onImageOpen(index, trigger);
+							}
+						: undefined
+				}
 			/>
-			{overlay ? (
+			{overlay && !expanded && !flying ? (
 				<>
 					{safeIndex > 0 ? (
 						<button
@@ -838,7 +918,7 @@ export function PhotoStackStage({
 								// 鼠标和触屏的点击在松手时已经处理，这里只剩键盘和读屏。
 								if (event.detail === 0) stepCard(-1);
 							}}
-							className="absolute inset-s-2 top-1/2 z-110 flex size-7 -translate-y-1/2 items-center justify-center rounded-full bg-card/85 text-foreground shadow-sm backdrop-blur-sm transition-opacity hover:bg-card focus-visible:outline-2 focus-visible:outline-ring md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+							className="absolute inset-s-2 top-1/2 z-110 flex size-7 -translate-y-1/2 items-center justify-center rounded-full bg-card/85 text-foreground shadow-sm backdrop-blur-sm transition-opacity duration-200 starting:opacity-0 hover:bg-card focus-visible:outline-2 focus-visible:outline-ring md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
 						>
 							<ChevronLeft {...iconProps(16)} />
 						</button>
@@ -852,12 +932,12 @@ export function PhotoStackStage({
 								// 鼠标和触屏的点击在松手时已经处理，这里只剩键盘和读屏。
 								if (event.detail === 0) stepCard(1);
 							}}
-							className="absolute inset-e-2 top-1/2 z-110 flex size-7 -translate-y-1/2 items-center justify-center rounded-full bg-card/85 text-foreground shadow-sm backdrop-blur-sm transition-opacity hover:bg-card focus-visible:outline-2 focus-visible:outline-ring md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+							className="absolute inset-e-2 top-1/2 z-110 flex size-7 -translate-y-1/2 items-center justify-center rounded-full bg-card/85 text-foreground shadow-sm backdrop-blur-sm transition-opacity duration-200 starting:opacity-0 hover:bg-card focus-visible:outline-2 focus-visible:outline-ring md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
 						>
 							<ChevronRight {...iconProps(16)} />
 						</button>
 					) : null}
-					<div className="pointer-events-none absolute bottom-3 inset-s-3 z-110 rounded-full bg-card/80 px-2 py-0.5 font-mono text-[10px] text-foreground/90 backdrop-blur-sm">
+					<div className="pointer-events-none absolute bottom-3 inset-s-3 z-110 rounded-full bg-card/80 px-2 py-0.5 font-mono text-[10px] text-foreground/90 backdrop-blur-sm transition-opacity duration-200 starting:opacity-0">
 						{safeIndex + 1} / {images.length}
 					</div>
 				</>

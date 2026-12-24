@@ -8,6 +8,7 @@ import {
 	getStackSlot,
 	type PhotoStackSlot,
 	resetMotionValueVelocity,
+	type StackArrangement,
 } from "./photo-stack-motion";
 
 export const SLOT_SPRING = { type: "spring", stiffness: 320, damping: 30 } as const;
@@ -21,6 +22,8 @@ export interface UsePhotoStackSlotsOptions {
 	safeIndex: number;
 	/** 舞台像素宽度。 */
 	stackWidth: number;
+	/** 后置卡的摆法。 */
+	arrangement: StackArrangement;
 	/** 判断某张卡是否仍在独立完成上一段换位动画。 */
 	isTransitioning?: (index: number) => boolean;
 }
@@ -30,6 +33,7 @@ export function usePhotoStackSlots({
 	images,
 	safeIndex,
 	stackWidth,
+	arrangement,
 	isTransitioning = () => false,
 }: UsePhotoStackSlotsOptions) {
 	const cardMotions = useRef(new Map<string, PhotoStackCardMotion>());
@@ -74,7 +78,7 @@ export function usePhotoStackSlots({
 
 	const animateCard = useCallback(
 		(card: PhotoStackVisibleCard, immediate = false) => {
-			const slot = getStackSlot(card.axis, card.depth, stackWidth);
+			const slot = getStackSlot(card.axis, card.depth, stackWidth, arrangement);
 			const targetOpacity = getStackCardOpacity(card.index, safeIndex, images.length);
 			const value = motionOf(card.image, card.index, { ...slot, opacity: targetOpacity });
 			value.x.stop();
@@ -105,7 +109,7 @@ export function usePhotoStackSlots({
 				animate(value.opacity, targetOpacity, SLOT_SPRING);
 			}
 		},
-		[images.length, motionOf, safeIndex, stackWidth],
+		[arrangement, images.length, motionOf, safeIndex, stackWidth],
 	);
 
 	useEffect(() => {
@@ -182,11 +186,11 @@ export function usePhotoStackSlots({
 		visibleCards.forEach((card) => {
 			animateTo(
 				motionOf(card.image, card.index),
-				getStackSlot(card.axis, card.depth, width),
+				getStackSlot(card.axis, card.depth, width, arrangement),
 				getStackCardOpacity(card.index, safeIndex, images.length),
 			);
 		});
-	}, [images, motionOf, safeIndex, stackWidth, visibleCards]);
+	}, [arrangement, images, motionOf, safeIndex, stackWidth, visibleCards]);
 
 	return { animateCard, motionOf, resetTop, resetCards, resetBoundary, visibleCards };
 }

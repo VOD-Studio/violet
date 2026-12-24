@@ -448,17 +448,57 @@ describe("PhotoStack", () => {
 		);
 
 		fireEvent.click(screen.getByRole("button", { name: /展开全部照片，共 4 张/ }));
-		// 展开先走 scatter 队形（3 张后卡错峰 45ms + 340ms + 收尾 40ms = 515ms），走完才切展开态。
-		act(() => vi.advanceTimersByTime(600));
 		expect(screen.getByRole("button", { name: "收起为堆叠" })).toBeTruthy();
-		// 舞台退场依赖 rAF，fake timers 下不会卸载，同名卡片按钮与媒体墙按钮并存。
-		const gridThird = screen
-			.getAllByRole("button", { name: "第三张" })
-			.find((button) => button.dataset.cardState === undefined);
-		fireEvent.click(gridThird as HTMLElement);
-		expect(onImageOpen.mock.calls).toEqual([[2]]);
+		const gridThird = screen.getByRole("button", { name: "查看第 3 张图片" });
+		fireEvent.click(gridThird);
+		expect(onImageOpen.mock.calls).toEqual([[2, gridThird]]);
 		// 展开态点击图片仅上报索引，是否收起由调用方决定，保持展开。
 		expect(screen.getByRole("button", { name: "收起为堆叠" })).toBeTruthy();
+	});
+
+	it("翻页、展开和收起都沿用同一批图片节点", async () => {
+		render(<PhotoStack {...stackProps()} align="start" />);
+		const nodes = () => images.map(({ alt }) => screen.getByRole("img", { name: alt }));
+		const before = nodes();
+		const expectSameNodes = () => {
+			nodes().forEach((node, index) => {
+				expect(node, `第 ${index + 1} 张被重建`).toBe(before[index]);
+			});
+		};
+		const stack = screen.getByRole("group");
+
+		fireEvent.keyDown(stack, { key: "ArrowRight" });
+		await waitFor(() => expect(stack.getAttribute("data-current-index")).toBe("1"));
+		expectSameNodes();
+
+		fireEvent.click(screen.getByRole("button", { name: /展开全部照片/ }));
+		expect(screen.queryByRole("button", { name: "下一张" })).toBeNull();
+		fireEvent.keyDown(stack, { key: "ArrowRight" });
+		expect(stack.getAttribute("data-current-index"), "铺开后方向键不翻页").toBe("1");
+		expectSameNodes();
+
+		// 途中就可以折返，不必等动画结束。
+		fireEvent.click(screen.getByRole("button", { name: "收起为堆叠" }));
+		expectSameNodes();
+		fireEvent.click(screen.getByRole("button", { name: /展开全部照片/ }));
+		await waitFor(() => {
+			for (const button of screen.getAllByRole("button", { name: /查看第 \d 张图片/ })) {
+				expect(button.style.opacity, "堆叠里藏着的卡片铺开后也要看得见").toBe("1");
+			}
+		});
+		fireEvent.click(screen.getByRole("button", { name: "查看第 3 张图片" }));
+		fireEvent.click(screen.getByRole("button", { name: "收起为堆叠" }));
+		expect(
+			screen.getByRole("button", { name: "第三张" }).getAttribute("data-card-state"),
+			"收起后停在刚看过的那张",
+		).toBe("current");
+		expectSameNodes();
+		await waitFor(() => {
+			for (const image of nodes()) {
+				expect(image.parentElement?.style.width).toBe("100%");
+				expect(image.parentElement?.style.transform).toBe("none");
+			}
+		});
 	});
 
 	it("拖远后往回收、松手时仍在释放阈值外，也按反悔处理", () => {
