@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ChatVoice } from "../ChatVoice";
 
@@ -109,4 +109,39 @@ it("读不到波形时画圆点，仍能播放；说得越久波形越宽", asyn
 		.map((path) => path.getAttribute("d")?.split("M").length ?? 0);
 	expect(long).toBeGreaterThan(short);
 	expect(screen.getAllByRole("button", { name: "播放语音" })).toHaveLength(2);
+});
+
+it("取不到时隔一会儿自己再试，等待时说明正在取，波形到了宽度不变", async () => {
+	vi.useFakeTimers();
+	vi.stubGlobal(
+		"OfflineAudioContext",
+		class {
+			decodeAudioData = async () => ({
+				getChannelData: () => new Float32Array(8000).fill(0.5),
+				duration: 42,
+			});
+		},
+	);
+	vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:late");
+	vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+	vi.stubGlobal(
+		"fetch",
+		vi
+			.fn()
+			.mockResolvedValueOnce(new Response(null, { status: 502 }))
+			.mockResolvedValueOnce(new Response("voice")),
+	);
+	const { container } = render(
+		<ChatVoice media={{ url: "/late.mp3", mime_type: "audio/mpeg", size: 40_000 }} text="" />,
+	);
+	const bars = () =>
+		container.querySelector("path[stroke]")?.getAttribute("d")?.split("M").length;
+	const before = bars();
+	await act(() => vi.advanceTimersByTimeAsync(100));
+	expect(screen.getByText("正在取语音")).toBeTruthy();
+	await act(() => vi.advanceTimersByTimeAsync(2000));
+	expect(fetch).toHaveBeenCalledTimes(2);
+	expect(screen.getByText("0:42")).toBeTruthy();
+	expect(bars()).toBe(before);
+	vi.useRealTimers();
 });

@@ -22,6 +22,8 @@ it("本站录音由大小得出时长，其他格式按文字估计", () => {
 	expect(
 		estimateVoiceSeconds({ mime_type: "audio/mpeg", size: 9000 }, "九个字的语音文字啊"),
 	).toBe(2);
+	expect(estimateVoiceSeconds({ mime_type: "audio/mpeg", size: 80_000 }, "")).toBe(10);
+	expect(estimateVoiceSeconds({ mime_type: "audio/ogg", size: 40_000 }, "")).toBe(10);
 	expect(waveBarCount(1)).toBeLessThan(waveBarCount(10));
 	expect(waveBarCount(60)).toBe(waveBarCount(600));
 });
@@ -51,4 +53,22 @@ it("一时取不到的下次再试，解不开和太大的不再下载", async (
 	expect((await loadVoice(unsupported))?.wave).toBeNull();
 	expect(await loadVoice({ url: "/big.mp3", size: 20 * 1024 * 1024 })).toBeNull();
 	expect(fetcher).toHaveBeenCalledTimes(3);
+});
+
+it("一条很慢的语音不挡住后面的，同时下载的条数有上限", async () => {
+	const finish: (() => void)[] = [];
+	const fetcher = vi.fn(
+		() =>
+			new Promise<Response>((resolve) => {
+				finish.push(() => resolve(new Response(null, { status: 502 })));
+			}),
+	);
+	vi.stubGlobal("fetch", fetcher);
+	const all = [1, 2, 3, 4].map((i) => loadVoice({ url: `/slow/${i}`, size: 1 }));
+	expect(fetcher).toHaveBeenCalledTimes(3);
+	finish[1]();
+	await all[1];
+	await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(4));
+	for (const done of finish) done();
+	expect(await Promise.all(all)).toEqual([null, null, null, null]);
 });

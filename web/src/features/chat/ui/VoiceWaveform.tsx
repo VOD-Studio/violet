@@ -1,11 +1,14 @@
 import { useReducedMotion } from "@shared/lib/motion";
 import { cn } from "cn";
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { createParticleField } from "../lib/particles";
 
 const BAR_STEP = 4;
 const BAR_WIDTH = 2;
 const WAVE_HEIGHT = 24;
+/** 波形还没到时的样子，起伏很小，只表示这里会有波形。 */
+const placeholderBar = (i: number) =>
+	0.16 + 0.24 * Math.abs(Math.sin(i * 0.9) * Math.sin(i * 0.23));
 /** 粒子可以飘出波形的范围，与画布的外扩一致。 */
 const PARTICLE_MARGIN = 16;
 
@@ -17,11 +20,20 @@ export interface VoiceWaveformProps {
 	duration: number;
 	currentTime: number;
 	playing: boolean;
+	/** 正在下载：显示占位的起伏，并有一道光扫过。 */
+	loading?: boolean;
 	onSeek: (seconds: number) => void;
 	/** 还没放过时直接点波形，从点的位置开始放。 */
 	onStart?: () => void;
 	formatValue: (seconds: number) => string;
 	className?: string;
+}
+
+/** 刚从下载中变成有波形的这一次，竖线从中间长开；一开始就有波形时不动。 */
+function useArriving(loading: boolean): boolean {
+	const [waited, setWaited] = useState(loading);
+	if (loading && !waited) setWaited(true);
+	return waited && !loading;
 }
 
 /** 语音波形：播放时逐条填满，播放头飘出尘埃，点按或拖动可以跳转。 */
@@ -31,6 +43,7 @@ export function VoiceWaveform({
 	duration,
 	currentTime,
 	playing,
+	loading = false,
 	onSeek,
 	onStart,
 	formatValue,
@@ -43,7 +56,7 @@ export function VoiceWaveform({
 	const pressedIdle = useRef(false);
 	const reduced = useReducedMotion();
 	const width = bars.length * BAR_STEP - (BAR_STEP - BAR_WIDTH);
-	const path = bars
+	const path = (loading ? bars.map((_, i) => placeholderBar(i)) : bars)
 		.map((value, i) => {
 			const height = Math.max(0.01, value * (WAVE_HEIGHT - BAR_WIDTH));
 			return `M${i * BAR_STEP + BAR_WIDTH / 2} ${((WAVE_HEIGHT - height) / 2).toFixed(2)}v${height.toFixed(2)}`;
@@ -102,6 +115,7 @@ export function VoiceWaveform({
 			vectorEffect="non-scaling-stroke"
 		/>
 	);
+	const arriving = useArriving(loading);
 	return (
 		<div
 			ref={rootRef}
@@ -115,7 +129,10 @@ export function VoiceWaveform({
 				aria-hidden="true"
 				viewBox={`0 0 ${width} ${WAVE_HEIGHT}`}
 				preserveAspectRatio="none"
-				className="absolute inset-0 size-full overflow-visible opacity-35"
+				className={cn(
+					"absolute inset-0 size-full overflow-visible opacity-35",
+					arriving && "chat-voice-arrive",
+				)}
 			>
 				{wave}
 			</svg>
@@ -123,7 +140,12 @@ export function VoiceWaveform({
 				aria-hidden="true"
 				viewBox={`0 0 ${width} ${WAVE_HEIGHT}`}
 				preserveAspectRatio="none"
-				className="absolute inset-0 size-full overflow-visible [clip-path:inset(0_calc(100%-var(--played,0%))_0_0)]"
+				className={cn(
+					"absolute inset-0 size-full overflow-visible",
+					loading
+						? "chat-voice-loading"
+						: "[clip-path:inset(0_calc(100%-var(--played,0%))_0_0)]",
+				)}
 			>
 				{wave}
 			</svg>

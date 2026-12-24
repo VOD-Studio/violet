@@ -133,6 +133,37 @@
 	}
 }
 
+/* 语音还没下载好时，一道亮光沿占位的波形扫过；到了以后竖线从中间长开 */
+.chat-voice-loading {
+	mask:
+		linear-gradient(90deg, transparent 30%, var(--foreground) 50%, transparent 70%) 100% 0 /
+		300% 100%;
+	animation: chat-voice-loading 1.4s linear infinite;
+}
+
+.chat-voice-arrive {
+	animation: chat-voice-arrive 0.45s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+@keyframes chat-voice-loading {
+	to {
+		mask-position: 0 0;
+	}
+}
+
+@keyframes chat-voice-arrive {
+	from {
+		transform: scaleY(0.2);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.chat-voice-loading,
+	.chat-voice-arrive {
+		animation: none;
+	}
+}
+
 @media (forced-colors: active) {
 	.chat-bot-working {
 		background: none;
