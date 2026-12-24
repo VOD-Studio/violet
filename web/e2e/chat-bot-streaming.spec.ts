@@ -162,10 +162,10 @@ test("自动账号的回复随生成更新，断线后回查最新内容", async
 	await expect(bubble).toContainText("正在想");
 	await page.waitForLoadState("networkidle");
 	const initialReads = messageReads;
-	const line = bubble.getByRole("button", { expanded: false }).first();
+	const line = bubble.getByRole("button").first();
 	for (const [id, status, content, steps, summary] of [
-		["", "thinking", "", [{ ...thinking, status: "running" }], "正在想"],
-		["", "thinking", "", [thinking, searching], "联网检索：虎尾兰 养护"],
+		["", "thinking", "", [{ ...thinking, status: "running" }], "正在回复"],
+		["", "thinking", "", [thinking, searching], "正在回复"],
 		["", "streaming", "第一段", [thinking, searched], "想了 8 秒 · 看了 2 个来源"],
 		["1", "completed", "完整回复", [thinking, searched], "想了 8 秒 · 看了 2 个来源"],
 	] as [string, string, string, MockStep[], string][]) {
@@ -188,6 +188,7 @@ test("自动账号的回复随生成更新，断线后回查最新内容", async
 			},
 		);
 		await expect(line).toHaveText(summary);
+		await expect(line).toHaveAttribute("aria-expanded", String(!content));
 		if (content) await expect(bubble).toContainText(content);
 		await expect(bubble.getByRole("status")).toHaveText(
 			status === "completed" ? "" : "正在回复",

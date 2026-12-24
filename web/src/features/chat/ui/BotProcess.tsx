@@ -14,6 +14,7 @@ import {
 	Globe,
 	Image,
 	Lightbulb,
+	ListChecks,
 	ListTodo,
 	LoaderCircle,
 	type LucideIcon,
@@ -26,6 +27,7 @@ import { type ReactNode, useId, useState } from "react";
 import {
 	allBotSources,
 	type BotStep,
+	formatStepDuration,
 	leadingBotStep,
 	sourceHost,
 	summarizeBotSteps,
@@ -48,6 +50,7 @@ const STEP_ICONS: Record<string, LucideIcon> = {
 	voice: AudioLines,
 	write: PenLine,
 	agent: Bot,
+	check: ListChecks,
 };
 
 function StepKindIcon({ step, className }: { step: BotStep; className?: string }) {
@@ -71,7 +74,19 @@ function StepIcon({ step }: { step: BotStep }) {
 	return <StepKindIcon step={step} />;
 }
 
-function Step({ step }: { step: BotStep }) {
+/** 思考的内容。还在想时只留最后几行，跟着新内容往上走。 */
+function Thought({ text, running }: { text: string; running: boolean }) {
+	return (
+		<div className={cn(running && "flex max-h-15 flex-col justify-end overflow-hidden")}>
+			<p className="shrink-0 whitespace-pre-wrap">{text}</p>
+		</div>
+	);
+}
+
+function Step({ step, live }: { step: BotStep; live: boolean }) {
+	const thinking = step.kind === "think";
+	const running = step.state === "running";
+	const title = thinking ? (running ? "正在想" : "想了想") : step.title;
 	return (
 		<li className="group/step relative flex min-w-0 gap-2 pb-3 last:pb-0">
 			<span
@@ -82,17 +97,19 @@ function Step({ step }: { step: BotStep }) {
 				<StepIcon step={step} />
 			</span>
 			<div className="min-w-0 flex-1 wrap-anywhere">
-				{step.kind === "think" ? (
-					<p className="whitespace-pre-wrap">
-						{step.text || (step.state === "running" ? "正在想…" : "想了想")}
-					</p>
-				) : (
-					<p>
-						<span className="text-foreground">{step.title}</span>
-						{step.detail && <span className="ms-2">{step.detail}</span>}
-						{step.problem && <span>（{step.problem}）</span>}
-					</p>
-				)}
+				<p>
+					<span className={running ? "chat-bot-working" : "text-foreground"}>
+						{title}
+					</span>
+					{step.detail && <span className="ms-2">{step.detail}</span>}
+					{step.problem && <span>（{step.problem}）</span>}
+					{step.ms >= 1000 && (
+						<span className="ms-2 text-xs tabular-nums">
+							{formatStepDuration(step.ms)}
+						</span>
+					)}
+				</p>
+				{thinking && step.text && <Thought text={step.text} running={live} />}
 				{step.sources.length > 0 && (
 					<BotSourceList sources={step.sources} className="mt-1.5" />
 				)}
@@ -110,14 +127,17 @@ function Step({ step }: { step: BotStep }) {
 }
 
 interface DisclosureProps {
-	/** 按钮上的内容。 */
-	label: ReactNode;
+	/** 按钮上的内容，随是否展开变化。 */
+	label: (open: boolean) => ReactNode;
 	children: ReactNode;
+	/** 读者没有点过时是否展开。 */
+	defaultOpen?: boolean;
 }
 
 /** 一行按钮和它展开的内容。 */
-function Disclosure({ label, children }: DisclosureProps) {
-	const [open, setOpen] = useState(false);
+function Disclosure({ label, children, defaultOpen = false }: DisclosureProps) {
+	const [chosen, setChosen] = useState<boolean>();
+	const open = chosen ?? defaultOpen;
 	const panelID = useId();
 	return (
 		<div className="w-full min-w-0 text-[13px] leading-5 text-muted-foreground">
@@ -125,10 +145,10 @@ function Disclosure({ label, children }: DisclosureProps) {
 				type="button"
 				aria-expanded={open}
 				aria-controls={panelID}
-				onClick={() => setOpen(!open)}
+				onClick={() => setChosen(!open)}
 				className="flex h-7 max-w-full items-center gap-1.5 rounded-md text-start transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
 			>
-				{label}
+				{label(open)}
 				<ChevronRight
 					{...iconProps(
 						14,
@@ -162,36 +182,46 @@ export interface BotProcessProps {
 	steps: BotStep[];
 	/** 还在生成。 */
 	live: boolean;
+	/** 正文已经开始写。 */
+	writing: boolean;
 }
 
-/** 回复之前想了什么、查了什么：平时一行，点开看全部。 */
-export function BotProcess({ steps, live }: BotProcessProps) {
+/** 回复之前想了什么、查了什么：进行中逐步列出，开始写正文后收成一行，点开看全部。 */
+export function BotProcess({ steps, live, writing }: BotProcessProps) {
 	const leading = leadingBotStep(steps, live);
-	const summary = (
-		<span className={cn("min-w-0 truncate", live && "chat-bot-working")}>
-			{summarizeBotSteps(steps, live)}
-		</span>
+	const line = (text: string) => (
+		<span className={cn("min-w-0 truncate", live && "chat-bot-working")}>{text}</span>
 	);
+	const summary = summarizeBotSteps(steps, live);
 	if (!leading) {
 		return (
 			<p className="flex h-7 items-center gap-1.5 text-[13px] text-muted-foreground">
 				<Lightbulb {...iconProps(14, "shrink-0")} aria-hidden />
-				{summary}
+				{line(summary)}
 			</p>
 		);
 	}
 	return (
 		<Disclosure
-			label={
-				<>
-					<StepKindIcon step={leading} className="shrink-0" />
-					{summary}
-				</>
+			defaultOpen={live && !writing}
+			label={(open) =>
+				// 展开时正在做的一步已经列在最后，不重复写
+				live && open ? (
+					<>
+						<Lightbulb {...iconProps(14, "shrink-0")} aria-hidden />
+						{line("正在回复")}
+					</>
+				) : (
+					<>
+						<StepKindIcon step={leading} className="shrink-0" />
+						{line(summary)}
+					</>
+				)
 			}
 		>
 			<ol className="pt-1.5 pb-2">
 				{steps.map((step) => (
-					<Step key={step.key} step={step} />
+					<Step key={step.key} step={step} live={live && !writing} />
 				))}
 			</ol>
 		</Disclosure>
@@ -210,7 +240,7 @@ export function BotSourceStack({ steps }: Pick<BotProcessProps, "steps">) {
 	];
 	return (
 		<Disclosure
-			label={
+			label={() => (
 				<>
 					<span className="flex shrink-0 -space-x-1.5">
 						{sites.slice(0, STACKED_ICONS).map(([host, url]) => (
@@ -223,7 +253,7 @@ export function BotSourceStack({ steps }: Pick<BotProcessProps, "steps">) {
 					</span>
 					<span className="truncate">{sources.length} 个来源</span>
 				</>
-			}
+			)}
 		>
 			<BotSourceList sources={sources} className="mt-1 mb-1" />
 		</Disclosure>

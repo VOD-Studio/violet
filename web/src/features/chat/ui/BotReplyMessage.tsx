@@ -56,7 +56,7 @@ export function BotReplyMessage({
 			className="flex w-full min-w-0 max-w-full flex-col items-start text-start"
 		>
 			{(steps.length > 0 || (live && !message.content)) && (
-				<BotProcess steps={steps} live={live} />
+				<BotProcess steps={steps} live={live} writing={message.content !== ""} />
 			)}
 			{message.content && (
 				<BubbleShell mine={false} {...bubble}>

@@ -86,7 +86,10 @@ it("过程先写正在做的事，写完换成一行小结，点开才看得到�
 			),
 		),
 	);
-	expect(screen.getByRole("button", { name: "联网检索：虎尾兰 养护" })).toBeTruthy();
+	const working = screen.getByRole("button", { name: "正在回复" });
+	expect(working.getAttribute("aria-expanded"), "进行中逐步列出").toBe("true");
+	expect(screen.getByText("8 秒")).toBeTruthy();
+	expect(screen.getByText("联网检索").className).toContain("chat-bot-working");
 	expect(screen.getByRole("status").textContent).toBe("正在回复");
 
 	rerender(view(botMessage({ tool_calls: [thought, search] })));
@@ -120,6 +123,34 @@ it("展开后收到新内容不会自己收起", () => {
 	);
 	expect(screen.getByRole("button").getAttribute("aria-expanded")).toBe("true");
 	expect(screen.queryByText("1 个来源")).toBeNull();
+});
+
+it("进行中被读者收起后不再自己展开，核对的一步不写进小结", () => {
+	const check: BotToolCall = {
+		id: "c",
+		name: "核对有没有办到",
+		icon: "check",
+		status: "completed",
+	};
+	const { rerender } = render(
+		view(
+			botMessage({ status: "thinking", tool_calls: [{ ...thought, status: "running" }] }, ""),
+		),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "正在回复" }));
+	expect(screen.getByRole("button", { name: "正在想" })).toBeTruthy();
+	rerender(
+		view(
+			botMessage(
+				{ status: "thinking", tool_calls: [thought, { ...check, status: "running" }] },
+				"",
+			),
+		),
+	);
+	const button = screen.getByRole("button", { name: "核对有没有办到" });
+	expect(button.getAttribute("aria-expanded")).toBe("false");
+	rerender(view(botMessage({ tool_calls: [thought, check] })));
+	expect(screen.getByRole("button", { name: "想了 8 秒" })).toBeTruthy();
 });
 
 it("还在写时不为网址取预览", () => {
