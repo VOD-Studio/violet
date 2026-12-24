@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"github.com/VOD-Studio/mofubot/examples/plant-shop/shop"
 	"github.com/VOD-Studio/mofubot/internal/cover"
 	"github.com/VOD-Studio/mofubot/internal/models"
+	"github.com/VOD-Studio/mofubot/internal/persona"
 	"github.com/VOD-Studio/mofubot/internal/settings"
 	"github.com/VOD-Studio/mofubot/internal/songbook"
 	"github.com/VOD-Studio/mofubot/protocol"
@@ -250,6 +252,55 @@ func TestChatRecordsRequestedSongs(t *testing.T) {
 	}
 	if m := r.next(); m.Voice != "" || m.Text != "《雨天 Rainy》没录成，这次先欠着" {
 		t.Fatalf("%+v", m)
+	}
+}
+
+// 几个聊天室同时点歌时，同一首只做一次，次数也不会超。
+func TestConcurrentSongOrders(t *testing.T) {
+	var together sync.WaitGroup
+	r := newChatRoom(t, func(s *shop.Shop) {
+		s.OnSong = func(_ context.Context, want protocol.SongRequest) (*protocol.SongResult, error) {
+			together.Done()
+			together.Wait()
+			return &protocol.SongResult{Title: want.Title, Audio: "data:audio/mpeg;base64," + base64.StdEncoding.EncodeToString([]byte("原曲"))}, nil
+		}
+	})
+	r.withStudio()
+	order := func(titles ...string) (full int) {
+		t.Helper()
+		together.Add(len(titles))
+		results := make(chan error, len(titles))
+		for i, title := range titles {
+			go func() {
+				_, err := r.app.Covers.Order(t.Context(), cover.Order{Title: title, Persona: persona.Default().ID, Limit: 1, Room: cover.Room{Site: r.siteID, Room: fmt.Sprintf("room-%d", i)}})
+				results <- err
+			}()
+		}
+		for range titles {
+			if err := <-results; errors.Is(err, cover.ErrFull) {
+				full++
+			} else if err != nil {
+				t.Fatal(err)
+			}
+		}
+		return full
+	}
+	covers := func() []cover.Job {
+		t.Helper()
+		list, err := r.app.Covers.List(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return list
+	}
+	if full := order("雨天", "雨天"); full != 0 || len(covers()) != 1 {
+		t.Fatalf("同一首歌只应做一次：%d %+v", full, covers())
+	}
+	if err := r.app.Covers.Delete(t.Context(), covers()[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if full := order("雪天", "晴天"); full != 1 || len(covers()) != 1 {
+		t.Fatalf("只应做一首：%d %+v", full, covers())
 	}
 }
 

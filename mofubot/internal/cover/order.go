@@ -37,6 +37,37 @@ func (s *Service) Takes(ctx context.Context, siteID string) bool {
 // Order 向网站要来原曲，排队翻唱副歌，做好后发到聊天室。返回带版本的歌名。
 // 次数用完时返回 ErrFull，网站没有这首歌时返回它给出的错误。
 func (s *Service) Order(ctx context.Context, o Order) (string, error) {
+	if label, err := s.admit(ctx, o); err != nil || label != "" {
+		return label, err
+	}
+	found, err := s.Broker.Song(ctx, o.Room.Site, protocol.SongRequest{Title: o.Title, Artist: o.Artist, Version: o.Version})
+	if err != nil {
+		return "", err
+	}
+	data, err := found.Sound()
+	if err != nil {
+		return "", err
+	}
+	// 等原曲时别人可能点了同一首，或者用完了次数，排队前再确认一次。
+	s.ordering.Lock()
+	defer s.ordering.Unlock()
+	if label, err := s.admit(ctx, o); err != nil || label != "" {
+		return label, err
+	}
+	v := Job{Title: found.Title, Version: found.Version, Persona: o.Persona, Start: -1, Seconds: Chorus, site: o.Room.Site, rooms: []Room{o.Room}}
+	// 网站的歌名写法可能不同，记下对方的说法，下次点就能直接找到。
+	if same, _ := songbook.Match([]songbook.Song{{Title: found.Title, Version: found.Version}}, o.Title, ""); same == nil {
+		v.names = []string{songbook.Name(o.Title)}
+	}
+	job, err := s.Add(ctx, "", data, v)
+	if err != nil {
+		return "", err
+	}
+	return songbook.Song{Title: job.Title, Version: job.Version}.Label(), nil
+}
+
+// admit 在同一首歌已经排着时加入等待并返回歌名，返回空表示可以新做一首，次数用完时返回 ErrFull。
+func (s *Service) admit(ctx context.Context, o Order) (string, error) {
 	if label, err := s.join(ctx, o); err != nil || label != "" {
 		return label, err
 	}
@@ -53,24 +84,7 @@ func (s *Service) Order(ctx context.Context, o Order) (string, error) {
 			return "", ErrFull
 		}
 	}
-	found, err := s.Broker.Song(ctx, o.Room.Site, protocol.SongRequest{Title: o.Title, Artist: o.Artist, Version: o.Version})
-	if err != nil {
-		return "", err
-	}
-	data, err := found.Sound()
-	if err != nil {
-		return "", err
-	}
-	v := Job{Title: found.Title, Version: found.Version, Persona: o.Persona, Start: -1, Seconds: Chorus, site: o.Room.Site, rooms: []Room{o.Room}}
-	// 网站的歌名写法可能不同，记下对方的说法，下次点就能直接找到。
-	if same, _ := songbook.Match([]songbook.Song{{Title: found.Title, Version: found.Version}}, o.Title, ""); same == nil {
-		v.names = []string{songbook.Name(o.Title)}
-	}
-	job, err := s.Add(ctx, "", data, v)
-	if err != nil {
-		return "", err
-	}
-	return songbook.Song{Title: job.Title, Version: job.Version}.Label(), nil
+	return "", nil
 }
 
 // Revoice 把音乐模型唱的一首歌换成人设的声音，做好后发到聊天室，不放进歌单。
