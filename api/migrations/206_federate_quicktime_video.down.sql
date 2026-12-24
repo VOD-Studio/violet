@@ -166,5 +166,6 @@ UPDATE chat_messages m SET message_type = 'text',
 FROM chat_federation_messages f, users u
 WHERE f.message_id = m.id AND u.id = m.sender_id AND u.federation_id IS NOT NULL
   AND m.deleted_at IS NULL AND m.message_type = 'video'
-  AND f.event_type = 'kizuna.message.media' AND f.content->'items'->0->>'mime_type' = 'video/quicktime';
+  AND f.event_type = 'kizuna.message.media'
+  AND NOT jsonb_path_exists(f.content, '$.items[*] ? (@.mime_type != "video/quicktime")');
 SELECT set_config('violet.kizuna_apply', '', true);

@@ -865,6 +865,27 @@ func TestChatFederationQuickTimeVideo(t *testing.T) {
 		require.Equal(t, "video", received().MessageType)
 		require.Equal(t, tc.caption, received().Content)
 	}
+	// 一条消息里有多个视频也要恢复；全部超限的仍无法播放，保留文字。
+	for i, tc := range []struct {
+		sizes []int64
+		want  string
+	}{{[]int64{(50 << 20) + 1, 4096}, "video"}, {[]int64{(50 << 20) + 1}, "text"}} {
+		media := v1.MediaMessageContent{}
+		for j, size := range tc.sizes {
+			media.Items = append(media.Items, v1.MediaItem{MediaID: fmt.Sprintf("many%d-%d@site-b.example", i, j), MimeType: "video/quicktime", Size: size})
+		}
+		content, err := json.Marshal(media)
+		require.NoError(t, err)
+		record, _, err = federation.WriteMessage(ctx, room.ID().UUID(), v1.WriteMessageRequest{
+			FederationID: fmt.Sprintf("01J9Z8MANY%d@site-b.example", i), Seq: int64(3 + i), SenderFederationID: sender, EventType: v1.EventMessageMedia, Content: content, FallbackText: "[视频]",
+		})
+		require.NoError(t, err)
+		require.Equal(t, tc.want, received().MessageType)
+		runMigration("206_federate_quicktime_video.down.sql")
+		require.Equal(t, "text", received().MessageType)
+		runMigration("206_federate_quicktime_video.up.sql")
+		require.Equal(t, tc.want, received().MessageType)
+	}
 	after, err := federation.Outbox(ctx, latest.NextCursor, 50, 0)
 	require.NoError(t, err)
 	require.Empty(t, after.Events, "恢复来件不能产生对外编辑事件")

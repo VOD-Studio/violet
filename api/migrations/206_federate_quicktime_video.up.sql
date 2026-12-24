@@ -160,12 +160,13 @@ BEGIN
 END;
 $$;
 
--- 对端原始内容仍在，只需改回视频消息：占位文字清空，配文保留。标记来源，避免触发器把它当成本站编辑发出去。
+-- 对端原始内容仍在，只需改回视频消息：占位文字清空，配文保留。超过 50 MB 的仍不可播放，不恢复。标记来源，避免触发器把它当成本站编辑发出去。
 SELECT set_config('violet.kizuna_apply', 'yes', true);
 UPDATE chat_messages m SET message_type = 'video',
   content = CASE WHEN btrim(m.content) IN ('［视频]', '[视频]') THEN '' ELSE m.content END
 FROM chat_federation_messages f, users u
 WHERE f.message_id = m.id AND u.id = m.sender_id AND u.federation_id IS NOT NULL
-  AND m.deleted_at IS NULL AND m.message_type = 'text' AND jsonb_array_length(f.content->'items') = 1
-  AND f.event_type = 'kizuna.message.media' AND f.content->'items'->0->>'mime_type' = 'video/quicktime';
+  AND m.deleted_at IS NULL AND m.message_type = 'text'
+  AND f.event_type = 'kizuna.message.media'
+  AND jsonb_path_exists(f.content, '$.items[*] ? (@.mime_type == "video/quicktime" && !(@.size > 52428800))');
 SELECT set_config('violet.kizuna_apply', '', true);
