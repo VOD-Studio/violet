@@ -815,7 +815,7 @@ it("带配文的合并多图保留 PhotoStack 画廊并在下方展示配文，�
 	fireEvent.click(screen.getByRole("button", { name: "放大查看视频" }));
 	expect(onVideo).toHaveBeenCalledWith(
 		videoMedia,
-		expect.objectContaining({ origin: expect.any(HTMLElement), time: 0, playing: false }),
+		expect.objectContaining({ origin: expect.any(HTMLElement), time: 0, playing: true }),
 	);
 
 	const inlineEmojiMedia = {
