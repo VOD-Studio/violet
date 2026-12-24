@@ -525,11 +525,11 @@ it("待发送图片显示进度并隐藏编辑与已读，失败原因可通过�
 			showSenderName
 		/>,
 	);
-	fireEvent.focus(screen.getByRole("button", { name: "重试" }));
+	fireEvent.focus(screen.getByRole("button", { name: "重新发送" }));
 	expect((await screen.findByRole("tooltip")).textContent).toContain(
 		"图片上传失败：请求超时，请稍后重试",
 	);
-	fireEvent.click(screen.getByRole("button", { name: "重试" }));
+	fireEvent.click(screen.getByRole("button", { name: "重新发送" }));
 	expect(retry).toHaveBeenCalledOnce();
 	expect(screen.getByText("配图")).toBeTruthy();
 });

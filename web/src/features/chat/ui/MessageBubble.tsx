@@ -15,6 +15,7 @@ import {
 	useState,
 } from "react";
 import { useMessageDissolve } from "../hooks/use-message-dissolve";
+import { useSteadyMedia } from "../hooks/use-steady-media";
 import { useChatAppearance } from "../hooks/useChatAppearance";
 import { parseChatLinks } from "../lib/chat-links";
 import { resolveStandaloneChatMedia } from "../lib/chat-media-layout";
@@ -118,7 +119,7 @@ export const MessageBubble = memo(function MessageBubble({
 	readOnly = false,
 }: MessageBubbleProps) {
 	const articleRef = useRef<HTMLElement | null>(null);
-	const message = useMessageDissolve(incoming, articleRef);
+	const message = useMessageDissolve(useSteadyMedia(incoming), articleRef);
 	// 又来新消息时 animateIn 会变回 false；换掉元素会重新挂载，正在播放的语音就断了
 	const [entering] = useState(animateIn);
 	const handleNodeRef = useCallback(
@@ -414,7 +415,7 @@ export const MessageBubble = memo(function MessageBubble({
 			mine={mine}
 		/>
 	);
-	const showMetadata = lastInGroup || sending?.status === "failed";
+	const showMetadata = lastInGroup;
 	const readCount = message.read_state?.read_count;
 	const readLabel =
 		mine && readCount !== undefined
@@ -439,7 +440,7 @@ export const MessageBubble = memo(function MessageBubble({
 					editedAt={isBotReply ? undefined : message.edited_at}
 				/>
 			)}
-			{mine && !message.is_deleted && sending?.status !== "failed" && (
+			{mine && !message.is_deleted && (
 				<MessageReadReceipt
 					conversationKind={conversationKind}
 					message={message}
@@ -450,9 +451,6 @@ export const MessageBubble = memo(function MessageBubble({
 					collapsed={!showMetadata}
 					returnFocusRef={actionTrigger}
 				/>
-			)}
-			{sending?.status === "failed" && (
-				<MessageDeliveryStatus sending={sending} onRetry={handleRetry} />
 			)}
 		</div>
 	);
@@ -486,10 +484,11 @@ export const MessageBubble = memo(function MessageBubble({
 							isBotReply && "w-full",
 						)}
 					>
-						{sending && sending.status !== "failed" && (
+						{sending && (
 							<div className="absolute right-full top-1/2 mr-2 -translate-y-1/2">
 								<MessageDeliveryStatus
 									sending={sending}
+									onRetry={handleRetry}
 									mediaKind={
 										message.type === "video" ||
 										message.type === "voice" ||
