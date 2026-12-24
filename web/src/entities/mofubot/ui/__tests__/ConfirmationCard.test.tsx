@@ -35,15 +35,15 @@ describe("ConfirmationCard", () => {
 		const client = new QueryClient();
 		const view = card(client);
 		expect(await screen.findByText("文章：旧文")).toBeTruthy();
-		expect(screen.getByRole("status").textContent).toContain("很难撤销");
+		expect(screen.getByText(/很难撤销/)).toBeTruthy();
 		fireEvent.click(screen.getByRole("button", { name: "同意" }));
-		await screen.findByText("没有完成：当前用户没有权限执行这个操作");
+		await screen.findByText("已同意，但没有办成：当前用户没有权限执行这个操作");
 		expect(post).toHaveBeenCalledWith("/mofubot/confirmations/c1", { approve: true });
 		expect(screen.queryByRole("button")).toBeNull();
 
 		view.unmount();
 		card(client);
-		expect(screen.getByRole("status").textContent).toContain("没有完成");
+		expect(screen.getByRole("status").textContent).toContain("没有办成");
 		expect(get).toHaveBeenCalledTimes(1);
 	});
 
@@ -96,7 +96,7 @@ describe("ConfirmationCard", () => {
 			new ApiError({ error: "NOT_FOUND", message: "已处理", status: 404 }),
 		);
 		card();
-		fireEvent.click(await screen.findByRole("button", { name: "取消" }));
+		fireEvent.click(await screen.findByRole("button", { name: "拒绝" }));
 		await waitFor(() => expect(screen.getByText("这次确认已处理或已过期")).toBeTruthy());
 	});
 });

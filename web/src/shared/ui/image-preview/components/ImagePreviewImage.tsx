@@ -16,6 +16,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { MAX_SCALE, MIN_SCALE } from "../hooks/useImagePreviewControls";
 
 /** 单张图片的加载、独立尺寸与手势契约。 */
 export interface ImagePreviewImageProps {
@@ -35,6 +36,10 @@ export interface ImagePreviewImageProps {
 	flipY: boolean;
 	/** 原图解码完成后触发。 */
 	onLoad: () => void;
+	/** 手势缩放时的倍率，捏合过程中可以暂时超出范围。 */
+	onScale: (scale: number) => void;
+	/** 图片能放大到的倍率，尺寸确定后给出。 */
+	onMaxScale: (scale: number) => void;
 	onReset: () => void;
 	/** 已换算为像素的垂直滚动增量，由查看场景决定关闭或缩放。 */
 	onWheelDelta: (deltaY: number) => void;
@@ -53,6 +58,32 @@ interface Gesture {
 	originY: number;
 	mode: "pending" | "swipe" | "pan" | "vertical";
 }
+
+interface Point {
+	x: number;
+	y: number;
+}
+
+/** 双指捏合开始时的状态，坐标相对手势区中心。 */
+interface Pinch {
+	distance: number;
+	center: Point;
+	/** 两指中点的最新位置。 */
+	last: Point;
+	scale: number;
+	offset: Point;
+}
+
+/** 双击放大的倍率。 */
+const TAP_SCALE = 2.5;
+
+/** 超出范围的部分只跟随一小段，松手后回到范围内。 */
+const resist = (scale: number, max: number) =>
+	scale < 1 ? 1 - (1 - scale) * 0.4 : scale > max ? max * (scale / max) ** 0.3 : scale;
+
+/** 以 point 为不动点缩放后的位移。 */
+const zoomAround = (offset: number, point: number, ratio: number) =>
+	point - (point - offset) * ratio;
 
 const slideVariants = {
 	enter: (direction: number) => ({ x: `${direction * 100}%` }),
@@ -85,6 +116,8 @@ export function ImagePreviewImage({
 	flipX,
 	flipY,
 	onLoad,
+	onScale,
+	onMaxScale,
 	onReset,
 	onWheelDelta,
 	onSwipeLeft,
@@ -104,15 +137,30 @@ export function ImagePreviewImage({
 	const decodingImage = useRef<HTMLImageElement | null>(null);
 	const active = useRef(true);
 	const gesture = useRef<Gesture | null>(null);
+	const pointers = useRef(new Map<number, Point>());
+	const pinch = useRef<Pinch | null>(null);
+	const [pinching, setPinching] = useState(false);
+	/** 下一次缩放的不动点，为空时以中心缩放。 */
+	const anchor = useRef<Point | null>(null);
 	const dragged = useRef(false);
 	const imagePressed = useRef(false);
 	const offsetX = useMotionValue(0);
 	const offsetY = useMotionValue(0);
 
+	const locate = useCallback((event: { clientX: number; clientY: number }): Point => {
+		const rect = stageRef.current?.getBoundingClientRect();
+		return {
+			x: event.clientX - (rect ? rect.left + rect.width / 2 : 0),
+			y: event.clientY - (rect ? rect.top + rect.height / 2 : 0),
+		};
+	}, []);
+
 	useLayoutEffect(() => {
 		active.current = isPresent;
 		if (isPresent) {
 			gesture.current = null;
+			pinch.current = null;
+			pointers.current.clear();
 			offsetX.stop();
 			offsetY.stop();
 			offsetX.set(0);
@@ -162,20 +210,6 @@ export function ImagePreviewImage({
 	}, [thumbnail, initialNaturalSize]);
 
 	useEffect(() => {
-		const stage = stageRef.current;
-		if (!stage || !isPresent) return;
-		const followWheel = (event: WheelEvent) => {
-			event.preventDefault();
-			onWheelDelta(
-				event.deltaY *
-					(event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1),
-			);
-		};
-		stage.addEventListener("wheel", followWheel, { passive: false });
-		return () => stage.removeEventListener("wheel", followWheel);
-	}, [isPresent, onWheelDelta]);
-
-	useEffect(() => {
 		const resize = () => setViewport(measureViewport(frame));
 		window.addEventListener("resize", resize);
 		const observer =
@@ -207,6 +241,34 @@ export function ImagePreviewImage({
 		: 1;
 	const box = sizingBasis ? { width: sizingBasis.w * fit, height: sizingBasis.h * fit } : null;
 
+	const maxScale =
+		naturalSize && box ? Math.max(MAX_SCALE, naturalSize.w / box.width) : MAX_SCALE;
+	useEffect(() => {
+		if (isPresent) onMaxScale(maxScale);
+	}, [isPresent, maxScale, onMaxScale]);
+
+	useEffect(() => {
+		const stage = stageRef.current;
+		if (!stage || !isPresent) return;
+		const followWheel = (event: WheelEvent) => {
+			event.preventDefault();
+			// 触控板捏合以带 Ctrl 的滚轮事件送达。
+			if (event.ctrlKey) {
+				anchor.current = locate(event);
+				onScale(
+					Math.max(MIN_SCALE, Math.min(maxScale, scale * Math.exp(-event.deltaY * 0.01))),
+				);
+				return;
+			}
+			onWheelDelta(
+				event.deltaY *
+					(event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1),
+			);
+		};
+		stage.addEventListener("wheel", followWheel, { passive: false });
+		return () => stage.removeEventListener("wheel", followWheel);
+	}, [isPresent, onWheelDelta, onScale, locate, maxScale, scale]);
+
 	const handleLoad = useCallback(() => {
 		const image = imgRef.current;
 		if (!image || decodingImage.current === image) return;
@@ -226,43 +288,102 @@ export function ImagePreviewImage({
 		if (!ready && image?.complete && image.naturalWidth > 0) handleLoad();
 	}, [ready, handleLoad]);
 
-	const settle = useCallback(() => {
-		const radians = (rotate * Math.PI) / 180;
-		const width = (box?.width ?? 0) * scale;
-		const height = (box?.height ?? 0) * scale;
-		const rotatedWidth =
-			Math.abs(width * Math.cos(radians)) + Math.abs(height * Math.sin(radians));
-		const rotatedHeight =
-			Math.abs(width * Math.sin(radians)) + Math.abs(height * Math.cos(radians));
-		const maxX = Math.max(0, (rotatedWidth - viewport.width) / 2);
-		const maxY = Math.max(0, (rotatedHeight - viewport.height) / 2);
-		const duration = reducedMotion ? 0 : 0.2;
-		animate(offsetX, Math.max(-maxX, Math.min(maxX, offsetX.get())), { duration });
-		animate(offsetY, Math.max(-maxY, Math.min(maxY, offsetY.get())), { duration });
-	}, [box?.width, box?.height, scale, rotate, viewport, reducedMotion, offsetX, offsetY]);
+	/** 把位移收进图片边缘以内；提供 point 与 ratio 时按刚发生的缩放换算。 */
+	const settle = useCallback(
+		(point: Point | null = null, ratio = 1) => {
+			const radians = (rotate * Math.PI) / 180;
+			const width = (box?.width ?? 0) * scale;
+			const height = (box?.height ?? 0) * scale;
+			const rotatedWidth =
+				Math.abs(width * Math.cos(radians)) + Math.abs(height * Math.sin(radians));
+			const rotatedHeight =
+				Math.abs(width * Math.sin(radians)) + Math.abs(height * Math.cos(radians));
+			const maxX = Math.max(0, (rotatedWidth - viewport.width) / 2);
+			const maxY = Math.max(0, (rotatedHeight - viewport.height) / 2);
+			// 与图片自身的缩放过渡同步，不动点才不会漂移。
+			const transition = { duration: reducedMotion ? 0 : 0.2, ease: "easeOut" as const };
+			const x = zoomAround(offsetX.get(), point?.x ?? 0, ratio);
+			const y = zoomAround(offsetY.get(), point?.y ?? 0, ratio);
+			animate(offsetX, Math.max(-maxX, Math.min(maxX, x)), transition);
+			animate(offsetY, Math.max(-maxY, Math.min(maxY, y)), transition);
+		},
+		[box?.width, box?.height, scale, rotate, viewport, reducedMotion, offsetX, offsetY],
+	);
+
+	const previousScale = useRef(scale);
+	useEffect(() => {
+		const ratio = scale / previousScale.current;
+		previousScale.current = scale;
+		const point = anchor.current;
+		anchor.current = null;
+		if (ratio !== 1 && !pinch.current && !gesture.current) settle(point, ratio);
+	}, [scale, settle]);
 
 	const previousReset = useRef(resetKey);
 	useLayoutEffect(() => {
 		if (previousReset.current === resetKey) return;
 		previousReset.current = resetKey;
 		gesture.current = null;
+		const transition = { duration: reducedMotion ? 0 : 0.2, ease: "easeOut" as const };
+		animate(offsetX, 0, transition);
+		animate(offsetY, 0, transition);
+	}, [resetKey, reducedMotion, offsetX, offsetY]);
+
+	const startPinch = () => {
+		const [a, b] = pointers.current.values();
+		gesture.current = null;
+		dragged.current = true;
 		offsetX.stop();
 		offsetY.stop();
-		offsetX.set(0);
-		offsetY.set(0);
-	}, [resetKey, offsetX, offsetY]);
+		const center = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+		pinch.current = {
+			distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+			center,
+			last: center,
+			scale,
+			offset: { x: offsetX.get(), y: offsetY.get() },
+		};
+		setPinching(true);
+	};
 
-	const cancelGesture = () => {
-		if (!gesture.current) return;
-		gesture.current = null;
-		settle();
+	const endPinch = () => {
+		anchor.current = pinch.current?.last ?? null;
+		pinch.current = null;
+		setPinching(false);
+		const next = Math.max(1, Math.min(maxScale, scale));
+		const [rest] = pointers.current;
+		if (rest && next > 1) {
+			// 还剩一根手指时接着平移。
+			const [pointerId, point] = rest;
+			gesture.current = {
+				pointerId,
+				startX: point.x,
+				startY: point.y,
+				originX: offsetX.get(),
+				originY: offsetY.get(),
+				mode: "pan",
+			};
+		}
+		if (next !== scale) onScale(next);
+		else if (!gesture.current) settle();
+	};
+
+	const cancelGesture = (event: PointerEvent<HTMLDivElement>) => {
+		if (!pointers.current.delete(event.pointerId)) return;
+		if (pinch.current) {
+			if (pointers.current.size < 2) endPinch();
+		} else if (gesture.current?.pointerId === event.pointerId) {
+			gesture.current = null;
+			settle();
+		}
 	};
 
 	const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
-		if (event.button !== 0 || !isPresent) return;
-		if (!event.isPrimary) {
-			dragged.current = true;
-			cancelGesture();
+		if (event.button !== 0 || !isPresent || pointers.current.size > 1) return;
+		pointers.current.set(event.pointerId, locate(event));
+		event.currentTarget.setPointerCapture?.(event.pointerId);
+		if (pointers.current.size > 1) {
+			startPinch();
 			return;
 		}
 		offsetX.stop();
@@ -270,22 +391,41 @@ export function ImagePreviewImage({
 		dragged.current = false;
 		imagePressed.current =
 			event.target instanceof Element && !!event.target.closest("[data-preview-frame]");
+		const start = locate(event);
 		gesture.current = {
 			pointerId: event.pointerId,
-			startX: event.clientX,
-			startY: event.clientY,
+			startX: start.x,
+			startY: start.y,
 			originX: offsetX.get(),
 			originY: offsetY.get(),
 			mode: scale > 1 ? "pan" : "pending",
 		};
-		event.currentTarget.setPointerCapture?.(event.pointerId);
 	};
 
 	const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
+		if (!pointers.current.has(event.pointerId)) return;
+		const point = locate(event);
+		pointers.current.set(event.pointerId, point);
+		const from = pinch.current;
+		if (from) {
+			const [a, b] = pointers.current.values();
+			const next = resist(
+				(from.scale * Math.hypot(a.x - b.x, a.y - b.y)) / from.distance,
+				maxScale,
+			);
+			const ratio = next / from.scale;
+			const center = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+			from.last = center;
+			// 起始时两指之间的那一点始终跟着两指的中点走。
+			offsetX.set(center.x + zoomAround(from.offset.x, from.center.x, ratio) - from.center.x);
+			offsetY.set(center.y + zoomAround(from.offset.y, from.center.y, ratio) - from.center.y);
+			onScale(next);
+			return;
+		}
 		const current = gesture.current;
 		if (!current || current.pointerId !== event.pointerId) return;
-		const x = event.clientX - current.startX;
-		const y = event.clientY - current.startY;
+		const x = point.x - current.startX;
+		const y = point.y - current.startY;
 		if (Math.max(Math.abs(x), Math.abs(y)) < 8 && !dragged.current) return;
 		dragged.current = true;
 		if (current.mode === "pending") {
@@ -301,12 +441,16 @@ export function ImagePreviewImage({
 
 	const handlePointerUp = (event: PointerEvent<HTMLDivElement>) => {
 		const current = gesture.current;
-		if (!current || current.pointerId !== event.pointerId) return;
+		if (pinch.current || !current || current.pointerId !== event.pointerId) {
+			cancelGesture(event);
+			return;
+		}
+		pointers.current.delete(event.pointerId);
 		gesture.current = null;
 		if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
 			event.currentTarget.releasePointerCapture(event.pointerId);
 		}
-		const deltaX = event.clientX - current.startX;
+		const deltaX = locate(event).x - current.startX;
 		const threshold = Math.min(80, viewport.width * 0.15);
 		if (current.mode === "swipe" && Math.abs(deltaX) >= threshold) {
 			const navigate = deltaX < 0 ? onSwipeLeft : onSwipeRight;
@@ -361,7 +505,7 @@ export function ImagePreviewImage({
 		return `scale(${x}, ${y}) rotate(${rotate * (1 - progress)}deg)`;
 	});
 	const imageTransition = useTransform(imageCloseProgress, (progress) =>
-		reducedMotion || progress > 0 ? "none" : "transform 0.2s ease-out",
+		reducedMotion || pinching || progress > 0 ? "none" : "transform 0.2s ease-out",
 	);
 
 	return (
@@ -398,8 +542,14 @@ export function ImagePreviewImage({
 					imagePressed.current ||
 					(event.target instanceof Element &&
 						event.target.closest("[data-preview-frame]"))
-				)
-					onReset();
+				) {
+					// 已经变换过就还原，否则放大双击的位置。
+					if (scale !== 1 || rotate !== 0 || flipX || flipY) onReset();
+					else {
+						anchor.current = locate(event);
+						onScale(TAP_SCALE);
+					}
+				}
 			}}
 		>
 			<motion.div

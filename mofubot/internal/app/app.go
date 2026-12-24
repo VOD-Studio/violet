@@ -67,6 +67,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	}
 	modelService := models.NewService(db, box)
 	modelService.PriceTable = cfg.PriceTable
+	modelService.OpenPrices(filepath.Join(cfg.DataDir, "prices.json"))
 	index := knowledge.New(db, modelService)
 	sites := site.NewService(db, index)
 	for name, key := range cfg.Sites {
@@ -106,6 +107,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	}
 	reminders.Assistant = bot
 	rooms := &chat.Service{DB: db, Assistant: bot, Broker: calls, Stickers: stickers, Memory: memories}
+	calls.Decided = rooms.Decided
 	platforms := &platform.Service{DB: db, Box: box, Sites: sites, Chat: rooms, Broker: calls, Version: cfg.Version}
 	rooms.Outlet = platforms
 	diary := &journal.Service{DB: db, Assistant: bot, Broker: calls, Chat: rooms}

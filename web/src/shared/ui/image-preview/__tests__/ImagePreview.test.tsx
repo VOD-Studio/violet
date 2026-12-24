@@ -485,6 +485,58 @@ describe("ImagePreview 导航与手势", () => {
 		expect(onIndexChange).not.toHaveBeenCalled();
 	});
 
+	it("双指捏合放大并跟随中点，松手后收回范围内", async () => {
+		const onIndexChange = vi.fn();
+		render(
+			<ImagePreview
+				open
+				images={images}
+				alts={alts}
+				onIndexChange={onIndexChange}
+				onClose={() => {}}
+			/>,
+		);
+		const original = await image("湖畔");
+		const target = stage();
+		const touch = (type: "pointerDown" | "pointerMove" | "pointerUp", id: number, x: number) =>
+			fireEvent[type](target, { button: 0, pointerId: id, isPrimary: id === 1, clientX: x });
+		touch("pointerDown", 1, -50);
+		touch("pointerDown", 2, 50);
+		touch("pointerMove", 2, 150);
+		expect(screen.getByText("200%")).not.toBeNull();
+		await waitFor(() => expect(original.style.transition).toBe("none"));
+		touch("pointerUp", 2, 150);
+		// 剩下的手指接着平移，不切图。
+		touch("pointerMove", 1, -400);
+		touch("pointerUp", 1, -400);
+		expect(screen.getByText("200%")).not.toBeNull();
+		expect(onIndexChange).not.toHaveBeenCalled();
+
+		touch("pointerDown", 1, -100);
+		touch("pointerDown", 2, 100);
+		touch("pointerMove", 2, -90);
+		touch("pointerUp", 1, -100);
+		touch("pointerUp", 2, -90);
+		await waitFor(() => expect(screen.getByText("100%")).not.toBeNull());
+	});
+
+	it("双击放大，再双击还原", async () => {
+		render(<Harness />);
+		const original = await image("湖畔");
+		fireEvent.doubleClick(original);
+		expect(screen.getByText("250%")).not.toBeNull();
+		fireEvent.doubleClick(original);
+		expect(screen.getByText("100%")).not.toBeNull();
+	});
+
+	it("比屏幕大得多的图可以放到原始像素", async () => {
+		sizes.set("/huge.jpg", { w: 9000, h: 4000 });
+		render(<ImagePreview open images={["/huge.jpg"]} alts={["长图"]} onClose={() => {}} />);
+		await image("长图");
+		for (let step = 0; step < 20; step++) fireEvent.keyDown(window, { key: "+" });
+		expect(screen.getByText("1000%")).not.toBeNull();
+	});
+
 	it("放大后拖动只平移，重置后恢复切图", async () => {
 		render(<Harness />);
 		const original = await image("湖畔");

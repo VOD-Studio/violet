@@ -3,7 +3,8 @@ import { cn } from "cn";
 import { type RefObject, useEffect, useRef } from "react";
 import { createParticleField } from "../lib/particles";
 
-const BAR_STEP = 5;
+const BAR_STEP = 4;
+const BAR_WIDTH = 2;
 const WAVE_HEIGHT = 24;
 /** 粒子可以飘出波形的范围，与画布的外扩一致。 */
 const PARTICLE_MARGIN = 16;
@@ -41,11 +42,11 @@ export function VoiceWaveform({
 	barsRef.current = bars;
 	const pressedIdle = useRef(false);
 	const reduced = useReducedMotion();
-	const width = bars.length * BAR_STEP - 2;
+	const width = bars.length * BAR_STEP - (BAR_STEP - BAR_WIDTH);
 	const path = bars
 		.map((value, i) => {
-			const height = Math.max(0.01, value * (WAVE_HEIGHT - 3));
-			return `M${i * BAR_STEP + 1.5} ${((WAVE_HEIGHT - height) / 2).toFixed(2)}v${height.toFixed(2)}`;
+			const height = Math.max(0.01, value * (WAVE_HEIGHT - BAR_WIDTH));
+			return `M${i * BAR_STEP + BAR_WIDTH / 2} ${((WAVE_HEIGHT - height) / 2).toFixed(2)}v${height.toFixed(2)}`;
 		})
 		.join("");
 
@@ -96,7 +97,7 @@ export function VoiceWaveform({
 		<path
 			d={path}
 			stroke="currentColor"
-			strokeWidth={3}
+			strokeWidth={BAR_WIDTH}
 			strokeLinecap="round"
 			vectorEffect="non-scaling-stroke"
 		/>

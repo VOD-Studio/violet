@@ -101,6 +101,14 @@ func TestKeysTakeOverFromEachOther(t *testing.T) {
 	if err := say(t, s); err != nil || used() != "second" {
 		t.Fatalf("移除的密钥不应再用：%v", err)
 	}
+	was := p.Keys
+	p, err = s.SaveProvider(t.Context(), Provider{ID: p.ID, Kind: "openai", BaseURL: address, Enabled: true, KeyOrder: []string{was[2].ID, was[0].ID}})
+	if err != nil || len(p.Keys) != 3 || p.Keys[0].ID != was[2].ID || p.Keys[1].ID != was[0].ID || p.Keys[2].ID != was[1].ID {
+		t.Fatalf("应按给出的顺序排列，没写到的在最后：%+v %v", p, err)
+	}
+	if err, got := say(t, s), used(); err != nil || got != "fourth" {
+		t.Fatalf("应先用排在第一个的密钥：%q %v", got, err)
+	}
 	if p, err = s.SaveProvider(t.Context(), Provider{ID: p.ID, Kind: "openai", BaseURL: address, Enabled: true, APIKey: "-"}); err != nil || p.HasKey || len(p.Keys) != 0 {
 		t.Fatalf("应清除全部密钥：%+v %v", p, err)
 	}

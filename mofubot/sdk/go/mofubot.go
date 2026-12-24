@@ -72,6 +72,7 @@ type Options struct {
 	OnChat func(context.Context, protocol.ChatOutgoing) error
 	// OnAsk 在有人让 MofuBot 代办事情时调用，留空表示聊天室不支持代办。
 	// 查出 Call.Asker 那条消息是谁发的，在聊天室里请他本人确认，再返回 *ConfirmationRequired。不能直接执行。
+	// 他决定之后，用 Complete 或 Reject 提交结果，编号是 Call.ID。
 	OnAsk func(context.Context, protocol.Call, protocol.Function) error
 }
 

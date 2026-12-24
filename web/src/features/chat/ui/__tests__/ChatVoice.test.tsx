@@ -32,6 +32,53 @@ it("开始播放时暂停其他语音，加载失败可重试", () => {
 	expect(load).toHaveBeenCalledOnce();
 });
 
+it("播放时还没出声就换成下载好的整段语音，并接着放", async () => {
+	let finish = (_: Response) => {};
+	vi.stubGlobal(
+		"fetch",
+		vi.fn().mockReturnValue(
+			new Promise<Response>((resolve) => {
+				finish = resolve;
+			}),
+		),
+	);
+	vi.stubGlobal(
+		"OfflineAudioContext",
+		class {
+			decodeAudioData = async () => ({
+				getChannelData: () => new Float32Array(8000),
+				duration: 5,
+			});
+		},
+	);
+	vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:voice");
+	const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+	let paused = true;
+	vi.spyOn(HTMLMediaElement.prototype, "paused", "get").mockImplementation(() => paused);
+	const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
+		this: HTMLMediaElement,
+	) {
+		paused = false;
+		this.dispatchEvent(new Event("play"));
+		return Promise.resolve();
+	});
+	const { container, unmount } = render(<ChatVoice media={wav("/slow.wav")} text="" />);
+	const audio = container.querySelector("audio");
+	fireEvent.click(screen.getByRole("button", { name: "播放语音" }));
+	const button = screen.getByRole("button", { name: "暂停语音" });
+	expect(button.getAttribute("aria-busy")).toBe("true");
+	expect(screen.queryByText(/^0:00/)).toBeNull();
+
+	finish(new Response("voice"));
+	await waitFor(() => expect(audio?.src).toBe("blob:voice"));
+	expect(play).toHaveBeenCalledTimes(2);
+	expect(fetch).toHaveBeenCalledOnce();
+	if (audio) fireEvent.playing(audio);
+	expect(button.getAttribute("aria-busy")).toBeNull();
+	unmount();
+	expect(revoke).toHaveBeenCalledWith("blob:voice");
+});
+
 it("文字默认收起，点按钮才显示；没有文字时不出现按钮", () => {
 	const { rerender } = render(
 		<ChatVoice media={wav("/text.wav")} text="晚安">

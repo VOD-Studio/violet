@@ -88,4 +88,4 @@
 
 - 议题标题用 `[scope] 描述`。普通建单默认不加标签，外部议题才走[分诊](docs/agents/triage-labels.md)。建单与子任务操作见[任务跟踪指南](docs/agents/issue-tracker.md)。
 - PR 的目标分支为 `release/2.0`。默认不指定经办人或评审人，不加标签，不启用自动合并。如何关联议题和手动合并见[贡献指南](CONTRIBUTING.md#提交-pr-流程)。
-- 普通 PR 用 merge commit，release-please 的发版 PR 用 squash。用户未要求时不写 `Release-As`；明确指定版本时按[发布手册](docs/deploy/release-runbook.md#多个-pr-与补丁版本)为整个批次设置一次。
+- 普通 PR 用 merge commit，release-please 的发版 PR 用 squash。默认升补丁号，不写 `Release-As`；有一批明显的新功能时可以升次版本号，主版本由用户决定。指定版本时按[发布手册](docs/deploy/release-runbook.md#多个-pr-与补丁版本)为整个批次设置一次。

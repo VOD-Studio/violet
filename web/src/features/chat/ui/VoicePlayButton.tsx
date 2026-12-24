@@ -12,14 +12,22 @@ const SHAPES = {
 export interface VoicePlayButtonProps extends Omit<ComponentProps<"button">, "children"> {
 	shape: keyof typeof SHAPES;
 	"aria-label": string;
+	/** 声音还没到时外圈转动。 */
+	loading?: boolean;
 }
 
-/** 实心圆形播放键，颜色跟随所在气泡的文字。 */
-export function VoicePlayButton({ shape, className, ...props }: VoicePlayButtonProps) {
+/** 实心圆形播放键，颜色跟随所在位置的文字。 */
+export function VoicePlayButton({
+	shape,
+	loading = false,
+	className,
+	...props
+}: VoicePlayButtonProps) {
 	return (
 		<button
 			type="button"
 			{...props}
+			aria-busy={loading || undefined}
 			title={props["aria-label"]}
 			className={cn(
 				"size-9 shrink-0 rounded-full transition-opacity hover:opacity-80 active:opacity-65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current disabled:opacity-40",
@@ -27,7 +35,28 @@ export function VoicePlayButton({ shape, className, ...props }: VoicePlayButtonP
 			)}
 		>
 			<svg aria-hidden="true" viewBox="0 0 36 36" className="size-full">
-				<path d={`${DISC}${SHAPES[shape]}`} fill="currentColor" fillRule="evenodd" />
+				<path
+					d={`${DISC}${SHAPES[shape]}`}
+					fill="currentColor"
+					fillRule="evenodd"
+					className={cn(
+						"origin-center transition-transform duration-200 motion-reduce:transition-none",
+						loading && "scale-82",
+					)}
+				/>
+				{loading && (
+					<circle
+						cx={18}
+						cy={18}
+						r={17}
+						fill="none"
+						stroke="currentColor"
+						strokeWidth={1.6}
+						strokeLinecap="round"
+						strokeDasharray="70 107"
+						className="origin-center animate-spin"
+					/>
+				)}
 			</svg>
 		</button>
 	);

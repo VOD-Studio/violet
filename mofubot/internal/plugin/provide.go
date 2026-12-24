@@ -48,6 +48,10 @@ func isAdmin(s assistant.Scope) bool { return s.Identity != nil && s.Identity.Ad
 
 func scope(s assistant.Scope) plugin.Scope {
 	out := plugin.Scope{SiteID: s.SiteID, ConversationID: s.ConversationID, Owner: s.Owner, Persona: s.Persona.Name, Text: s.Text}
+	out.Speaker, out.UserName, out.Room = s.Speaker.ID, s.Speaker.Name, s.Room
+	if !s.Room {
+		out.Speaker = s.Owner
+	}
 	if s.Identity != nil {
 		out.UserName, out.Admin = s.Identity.Name, s.Identity.Admin
 	}
@@ -78,7 +82,7 @@ func (a active) run(ctx context.Context, s assistant.Scope, method string, param
 	}
 	if strings.HasPrefix(out.Image, "data:image/") && len(out.Image) <= maxImage {
 		s.SetSticker(out.Image, nil)
-		if out.Text == "" {
+		if out.Text == "" && (method == plugin.MethodTool || !s.Room) {
 			out.Text = "图片已附在回答中"
 		}
 	}
@@ -97,9 +101,10 @@ func (m *Manager) Tools(_ context.Context, s assistant.Scope) []assistant.Tool {
 			if title == "" {
 				title = t.Name
 			}
+			ask := !t.ReadOnly && !t.OwnData
 			out = append(out, assistant.Tool{
 				Name: strings.ReplaceAll(a.id, "-", "_") + "__" + t.Name, Title: title, Description: t.Description, Parameters: t.Parameters,
-				ReadOnly: t.ReadOnly, External: true, Write: !t.ReadOnly, Confirm: !t.ReadOnly, Extra: true, Group: a.name,
+				ReadOnly: t.ReadOnly, External: true, Write: ask, Confirm: ask, Extra: true, Group: a.name,
 				Run: func(ctx context.Context, args json.RawMessage) (string, error) {
 					return a.run(ctx, s, plugin.MethodTool, plugin.ToolParams{Name: t.Name, Arguments: args, Scope: scope(s)})
 				},

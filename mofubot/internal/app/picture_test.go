@@ -37,6 +37,17 @@ func TestDraw(t *testing.T) {
 		t.Fatalf("请求不符：%v", v.painted)
 	}
 
+	// 说画了却没有画时要重来一次，第一遍的话不能发出去。
+	r.model.script(append([]reply{{text: "画好啦，你看"}}, ask...)...)
+	r.say("小明", "再画一只", mention)
+	if out := r.next(); out.Text != "画好了" {
+		t.Fatalf("不应把没有画的说成画好了：%+v", out)
+	}
+	if out := r.next(); out.Image == "" || len(v.painted) != 2 {
+		t.Fatalf("应真的画出来：%+v", out)
+	}
+	v.painted = v.painted[:1]
+
 	alice := r.user("alice")
 	r.model.script(ask...)
 	data := last(t, alice.say("", "画一只鲸鱼", nil), assistant.EventDone).Data
@@ -66,6 +77,16 @@ func TestDraw(t *testing.T) {
 	alice.say("", "再画一只", nil)
 	if len(v.painted) != 2 || !strings.Contains(r.model.lastMessages(), "已经用完") {
 		t.Errorf("超出每日上限后不应再画：%v", v.painted)
+	}
+}
+
+func TestChatAdmitsItCannotDraw(t *testing.T) {
+	r := newChatRoom(t)
+	r.model.script(reply{text: "我现在画不了"})
+	r.say("小明", "画一只鲸鱼", mention)
+	r.next()
+	if seen := r.model.lastMessages(); strings.Contains(seen, "mofu_draw") || !strings.Contains(seen, "你现在画不了图") {
+		t.Errorf("没有画图模型时应告诉模型：%s", seen)
 	}
 }
 

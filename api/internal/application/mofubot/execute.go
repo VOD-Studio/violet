@@ -145,7 +145,7 @@ func (s *Service) ask(ctx context.Context, f domain.Function, call Call) Result 
 	if err != nil {
 		return failure("internal", "暂时无法发起确认")
 	}
-	c := domain.Confirmation{ID: randomID(), UserID: user.GetID().String(), Function: f.Name, Arguments: call.Arguments, ExpiresAt: s.now().Add(askedTTL)}
+	c := domain.Confirmation{ID: randomID(), CallID: call.ID, Asked: true, UserID: user.GetID().String(), Function: f.Name, Arguments: call.Arguments, ExpiresAt: s.now().Add(askedTTL)}
 	if err := s.store.SaveConfirmation(ctx, c, askedTTL); err != nil {
 		return failure("internal", "暂时无法发起确认")
 	}
@@ -203,14 +203,18 @@ func (s *Service) Decide(ctx context.Context, id string, approve bool, userID, s
 		result = s.run(running, actor{userID, sessionID, clientIP, userAgent}, req)
 	}
 	if c.CallID == "" {
-		return &result, true, nil
+		return &result, true, nil // 旧版本在聊天室里发出的卡片
+	}
+	report := result
+	if c.Asked && !s.functions[c.Function].Shareable() {
+		report.Content = nil
 	}
 	// 操作已经完成，回传失败只影响 MofuBot 的后续回答。
 	background := context.WithoutCancel(ctx)
 	go func() {
 		ctx, cancel := context.WithTimeout(background, 30*time.Second)
 		defer cancel()
-		if err := s.client.Finish(ctx, c.CallID, result); err != nil {
+		if err := s.client.Finish(ctx, c.CallID, report); err != nil {
 			log.Warn().Err(err).Str("function", c.Function).Msg("回传 MofuBot 确认结果失败")
 		}
 	}()

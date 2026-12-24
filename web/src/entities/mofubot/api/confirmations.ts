@@ -1,5 +1,5 @@
 import { apiGet, apiPost } from "@shared/api/request";
-import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, skipToken, useMutation, useQueryClient } from "@tanstack/react-query";
 
 /** 等待本人确认的一次代办。 */
 export interface MofuBotConfirmation {
@@ -50,7 +50,7 @@ export const mofuBotConfirmationQuery = (id: string) =>
 export const mofuBotDecisionQuery = (id: string) =>
 	queryOptions<MofuBotDecision>({
 		queryKey: confirmationKeys.decision(id),
-		enabled: false,
+		queryFn: skipToken,
 		staleTime: Number.POSITIVE_INFINITY,
 		gcTime: Number.POSITIVE_INFINITY,
 		meta,

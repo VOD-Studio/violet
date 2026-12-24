@@ -58,6 +58,8 @@ export interface Vendor {
 	kind: string;
 	base_url: string;
 	key_url?: string;
+	/** 查看余额和用量的页面 */
+	billing_url?: string;
 	/** 添加之前应当知道的限制 */
 	note?: string;
 }
@@ -77,6 +79,8 @@ export interface Provider {
 	add_keys?: string;
 	/** 要移除的密钥编号 */
 	drop_keys?: string[];
+	/** 已有密钥的新顺序，写密钥编号 */
+	key_order?: string[];
 	/** 除了密钥和名称之外一样的来源数量 */
 	twins?: number;
 }
@@ -86,6 +90,11 @@ export interface ProviderKey {
 	tail?: string;
 	/** 暂时停用的原因 */
 	trouble?: "limited" | "broke" | "refused";
+}
+/** 一个密钥的余额，没有查到时有 error */
+export interface KeyBalance extends ProviderKey {
+	balances: { amount: number; unit: string }[];
+	error?: string;
 }
 export interface Model {
 	id: string;
@@ -105,6 +114,8 @@ export interface Model {
 	price_listed: boolean;
 	/** 从标识和公开价目表推断的用途 */
 	use: Use;
+	/** 服务商公布的下线日期，可能还没到 */
+	retired?: string;
 }
 export interface Task {
 	id: string;
@@ -143,7 +154,13 @@ export interface CatalogModel {
 	price_input: number;
 	price_output: number;
 	price_cached: number;
+	/** 来源没有自己的标价，用的是其他服务的价格 */
+	price_reference: boolean;
 	vision: boolean;
+	/** 服务商公布的下线日期，可能还没到 */
+	retired?: string;
+	/** 服务商拒绝使用它的说明 */
+	refused?: string;
 }
 /** 自动选择模型的结果 */
 export interface Detected {

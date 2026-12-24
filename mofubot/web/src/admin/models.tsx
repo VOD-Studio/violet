@@ -8,6 +8,7 @@ import {
 	type CatalogModel,
 	type Connections,
 	type Detected,
+	type KeyBalance,
 	type Model,
 	type ModelConfig,
 	type Provider,
@@ -20,6 +21,7 @@ import { Die, Icon, type IconName } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
 import { change, refresh, useData } from "./query.ts";
 import { Column, Columns, Scroll } from "./scroll.tsx";
+import { Sortable } from "./sortable.tsx";
 import { Thinking } from "./thinking.tsx";
 import {
 	Advanced,
@@ -266,21 +268,23 @@ function TaskDialog({ task, data, tests, onClose }: { task: Task; data: ModelCon
 	const fits = FITS[task.id] ?? ["chat"];
 	const others = data.models.filter((m) => !chosen.includes(m.id));
 	const options = (list: Model[], group?: string) =>
-		list.map((m) => ({ value: m.id, label: m.name, group: group ?? named(m.id).provider }));
+		list.map((m) => ({ value: m.id, label: m.name, group: group ?? named(m.id).provider, note: <Cost of={m} /> }));
 	return (
 		<Dialog title={task.label} onClose={onClose}>
-			<Hint>{task.help}。前一个失败时换下一个，自己改过之后不会再被自动修改。</Hint>
+			<Hint>{task.help}。第一个是正在用的，它失败时才依次换后面的，拖动可以调整先后。自己改过之后不会再被自动修改。</Hint>
 			{chosen.length === 0 && <p>{fallback ? `现在和${fallback.label}用同一个模型。` : "还没有模型。"}</p>}
-			<ol className="flex flex-col gap-2.5">
-				{chosen.map((id, i) => {
+			<Sortable label="使用顺序" items={chosen} idOf={(id) => id} nameOf={(id) => named(id).model} onSort={set}>
+				{(id, i) => {
 					const { model, provider } = named(id);
 					const test = tests[id];
 					const fault = test ? undefined : data.faults[id];
 					return (
-						<li key={id} className="flex items-center gap-2 rounded-3xl bg-off py-2 pr-2 pl-4.5">
+						<>
 							<span className="min-w-0 flex-1">
 								<span className="wrap-anywhere block">{model}</span>
-								<span className="block text-mut text-sm">{provider}</span>
+								<span className="block text-mut text-sm">
+									{i === 0 ? "正在用" : "备用"} · {provider}
+								</span>
 								{test && <span className={cn("wrap-anywhere block text-sm", !test.ok && "text-bad")}>{test.text}</span>}
 								{fault && (
 									<span className="wrap-anywhere block text-bad text-sm">
@@ -288,27 +292,27 @@ function TaskDialog({ task, data, tests, onClose }: { task: Task; data: ModelCon
 									</span>
 								)}
 							</span>
-							{i > 0 && (
-								<Button
-									kind="plain"
-									onClick={() => set([...chosen.slice(0, i - 1), id, chosen[i - 1] as string, ...chosen.slice(i + 1)])}
-								>
-									先用它
-								</Button>
-							)}
 							<Button kind="plain" icon="close" label={`移除 ${model}`} onClick={() => set(chosen.filter((c) => c !== id))} />
-						</li>
+						</>
 					);
-				})}
-			</ol>
+				}}
+			</Sortable>
 			<Choice
-				label={`为${task.label}添加模型`}
-				placeholder={adding ? "正在试一下能不能用…" : others.length > 0 ? "添加模型" : "没有别的模型了"}
+				label={`${task.label}换用的模型`}
+				placeholder={
+					adding
+						? "正在试一下能不能用…"
+						: others.length === 0
+							? "没有别的模型了"
+							: chosen.length > 0
+								? "换一个模型，原来的留作备用"
+								: "选一个模型"
+				}
 				value=""
 				onChange={(id) => {
 					if (adding) return;
 					setAdding(true);
-					set([...chosen, id])
+					set([id, ...chosen])
 						.catch(report)
 						.finally(() => setAdding(false));
 				}}
@@ -379,6 +383,7 @@ function Sources({ data, onAdded }: { data: ModelConfig; onAdded: (id: string) =
 						</>
 					}
 				>
+					<Balance provider={provider} data={data} />
 					{provider.twins ? (
 						<div className="flex items-center gap-3 rounded-3xl bg-sun/45 py-2 pr-2 pl-4.5">
 							<p className="min-w-0 flex-1 text-sm">
@@ -416,7 +421,7 @@ function Sources({ data, onAdded }: { data: ModelConfig; onAdded: (id: string) =
 						{models.length > 0 && speaks
 							? "念一万个汉字的估算价格，按 1 美元 = 7 元折算。点开模型可以改。"
 							: models.length > 0
-								? "每百万 token 的价格，来自社区维护的公开价目表，按 1 美元 = 7 元折算，每天更新。点开模型可以改。"
+								? "每百万 token 的价格，来自社区维护的公开价目表，按 1 美元 = 7 元折算，每天更新；来源没有公开标价时参考其他服务。点开模型可以改。"
 								: speaks
 									? "还没有模型。点右上角的加号选一个，音色在“人设”页挑。"
 									: "还没有模型。"}
@@ -430,6 +435,71 @@ function Sources({ data, onAdded }: { data: ModelConfig; onAdded: (id: string) =
 }
 
 /** 密钥数量，只有一个时不提 */
+const MONEY: Record<string, (amount: number) => string> = {
+	CNY: (v) => `¥${v.toFixed(2)}`,
+	USD: (v) => `$${v.toFixed(2)}`,
+	credit: (v) => `${Math.floor(v).toLocaleString()} 积分`,
+};
+
+/** 来源还剩多少额度。服务商没有提供接口时给出查看的页面 */
+function Balance({ provider, data }: { provider: Provider; data: ModelConfig }) {
+	const path = `providers/${provider.id}/balance`;
+	const {
+		data: found,
+		isPending,
+		isError,
+	} = useQuery({
+		queryKey: [path],
+		queryFn: () => api<{ keys: KeyBalance[] }>("GET", path),
+		enabled: provider.has_key,
+		staleTime: 60_000,
+		meta: { quiet: true },
+	});
+	if (!provider.has_key) return null;
+	const source = sourceOf(provider, data.kinds);
+	const vendor = data.vendors.find((v) => sourceOf(v, data.kinds) === source);
+	const page = vendor?.billing_url || vendor?.key_url;
+	const keys = found?.keys ?? [];
+	return (
+		<dl aria-busy={isPending} className="flex flex-col gap-1.5 rounded-3xl bg-paper px-4.5 py-2.5 text-sm">
+			{keys.length === 0 && (
+				<div className="flex min-h-7 items-center justify-between gap-3">
+					<dt>余额</dt>
+					<dd className="text-right text-mut">
+						{isPending ? (
+							"…"
+						) : page ? (
+							<a href={page} target="_blank" rel="noreferrer" className="rounded-md underline underline-offset-4">
+								{isError ? "暂时查不到，去它的网站看" : "去它的网站看"}
+							</a>
+						) : isError ? (
+							"暂时查不到"
+						) : (
+							"它不提供查询"
+						)}
+					</dd>
+				</div>
+			)}
+			{keys.map((k, i) => (
+				<div key={k.id} className="flex min-h-7 items-center justify-between gap-3">
+					<dt className="shrink-0 tabular-nums">
+						{keys.length === 1 ? "余额" : k.tail ? `密钥 …${k.tail}` : `第 ${i + 1} 个密钥`}
+					</dt>
+					{k.error ? (
+						<dd className="line-clamp-2 wrap-anywhere text-right text-bad" title={k.error}>
+							没查到：{k.error}
+						</dd>
+					) : (
+						<dd className={cn("text-right font-cute text-lg/7", k.balances.every((b) => b.amount <= 0) && "text-bad")}>
+							{k.balances.map((b) => MONEY[b.unit]?.(b.amount) ?? `${b.amount} ${b.unit}`).join("，")}
+						</dd>
+					)}
+				</div>
+			))}
+		</dl>
+	);
+}
+
 const keyCount = ({ has_key, keys = [] }: Provider) =>
 	keys.length > 1 ? `，${keys.length} 个密钥` : has_key ? "" : "，没有密钥";
 
@@ -442,8 +512,9 @@ function ModelRow({ model, speaks, onOpen }: { model: Model; speaks: boolean; on
 				title={model.name}
 				className="grid h-11 w-full grid-cols-[minmax(0,1fr)_4rem_4rem] items-center gap-1.5 rounded-[14px] px-2.5 text-left text-sm transition-colors hover:bg-paper"
 			>
-				<span className="truncate">
-					{model.name}
+				<span className="flex min-w-0 items-center gap-1.5">
+					<span className="truncate">{model.name}</span>
+					<Fate of={model} />
 					<span className="sr-only">，设置</span>
 				</span>
 				{(speaks ? [0, model.price_input / PER_CHARS] : [model.price_input, model.price_output]).map((price, i) => (
@@ -594,41 +665,46 @@ const TROUBLES: Record<NonNullable<ProviderKey["trouble"]>, string> = {
 	refused: "无效或没有权限",
 };
 
-/** 来源的密钥：移除已有的，或者再加几个，保存后生效 */
+/** 来源的密钥：调整先后、移除已有的，或者再加几个，保存后生效 */
 function Keys({ value, onChange }: { value: Provider; onChange: (patch: Partial<Provider>) => void }) {
 	const dropped = value.drop_keys ?? [];
 	const saved = value.keys ?? [];
-	const kept = saved.filter((k) => !dropped.includes(k.id));
+	const order = value.key_order ?? [];
+	const kept = saved.filter((k) => !dropped.includes(k.id)).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+	const name = (k: ProviderKey) => (k.tail ? `…${k.tail}` : `第 ${saved.indexOf(k) + 1} 个`);
 	const added = splitKeys(value.add_keys ?? "").length;
 	return (
 		<div className="flex flex-col gap-2.5">
 			{kept.length > 0 && (
-				<ul aria-label="已保存的密钥" className="flex flex-col gap-2">
-					{kept.map((k) => {
-						const name = k.tail ? `…${k.tail}` : `第 ${saved.indexOf(k) + 1} 个`;
-						return (
-							<li key={k.id} className="flex min-h-13 items-center gap-2 rounded-3xl bg-off py-2 pr-2 pl-4.5">
-								<span className="min-w-0 flex-1">
-									<span className="block tabular-nums">{name}</span>
-									{k.trouble && <span className="block text-bad text-sm">{TROUBLES[k.trouble]}</span>}
-								</span>
-								<Button
-									kind="plain"
-									icon="close"
-									label={`移除密钥 ${name}`}
-									onClick={() => onChange({ drop_keys: [...dropped, k.id] })}
-								/>
-							</li>
-						);
-					})}
-				</ul>
+				<Sortable
+					label="已保存的密钥"
+					items={kept}
+					idOf={(k) => k.id}
+					nameOf={name}
+					onSort={(keys) => onChange({ key_order: keys.map((k) => k.id) })}
+				>
+					{(k) => (
+						<>
+							<span className="min-w-0 flex-1">
+								<span className="block tabular-nums">{name(k)}</span>
+								{k.trouble && <span className="block text-bad text-sm">{TROUBLES[k.trouble]}</span>}
+							</span>
+							<Button
+								kind="plain"
+								icon="close"
+								label={`移除密钥 ${name(k)}`}
+								onClick={() => onChange({ drop_keys: [...dropped, k.id] })}
+							/>
+						</>
+					)}
+				</Sortable>
 			)}
 			<Field
 				label={kept.length > 0 ? "再加密钥" : "密钥"}
 				help={
 					added > 1
 						? `会加进 ${added} 个密钥。`
-						: "可以一次粘贴多个。平时只用一个，它限流、没有余额或失效时自动换下一个。加密保存，之后只显示末尾几位。"
+						: "可以一次粘贴多个。平时只用第一个，它限流、没有余额或失效时自动换下一个。加密保存，之后只显示末尾几位。"
 				}
 			>
 				<Text
@@ -707,10 +783,16 @@ function Prices({
 	value,
 	listed,
 	speaks,
+	reference,
+	pending,
 	onChange,
 }: {
 	value: Partial<Model>;
 	listed?: Price;
+	/** 价目表里是其他服务的价格 */
+	reference?: boolean;
+	/** 价目表还在下载 */
+	pending?: boolean;
 	/** 按字数收费 */
 	speaks?: boolean;
 	onChange: (price: Partial<Price>) => void;
@@ -761,43 +843,94 @@ function Prices({
 					: editing
 						? "每百万 token 的价格，单位是元。“缓存”是命中缓存的输入，留空时和输入相同。"
 						: known
-							? "每百万 token，来自公开价目表，每天更新。"
-							: value.model
-								? "公开价目表里没有这个模型，费用不计入统计。"
-								: "选好模型就会带出来，不用填。"}
+							? reference
+								? "每百万 token。来源没有公开标价，这是其他服务最常见的价格，仅供参考。"
+								: "每百万 token，来自公开价目表，每天更新。"
+							: pending
+								? "正在下载价目表，稍等就有价格。"
+								: value.model
+									? "公开价目表里没有这个模型，费用不计入统计。"
+									: "选好模型就会带出来，不用填。"}
 			</Hint>
 		</div>
 	);
 }
 const pickPrice = ({ price_input, price_cached, price_output }: Price): Price => ({ price_input, price_cached, price_output });
 
+const SOON = 90 * 24 * 60 * 60 * 1000;
+const gone = ({ retired }: { retired?: string }) => Boolean(retired && Date.parse(retired) <= Date.now());
+
+/** 用不了或快要下线的模型的标记 */
+function Fate({ of: model }: { of: { retired?: string; refused?: string } }) {
+	if (model.refused) return <Tag tone="pink">用不了</Tag>;
+	if (gone(model)) return <Tag tone="pink">已下线</Tag>;
+	if (!model.retired || Date.parse(model.retired) - Date.now() > SOON) return null;
+	return <Tag tone="lemon">{model.retired.slice(5)} 下线</Tag>;
+}
+
+/** 选模型时显示的能力和价格 */
+function Cost({
+	of: model,
+	speaks,
+	pending,
+}: {
+	of: Price & { vision?: boolean; retired?: string; refused?: string };
+	speaks?: boolean;
+	pending?: boolean;
+}) {
+	const known = model.price_input + model.price_output > 0;
+	return (
+		<span className="flex shrink-0 items-center gap-2 text-sm tabular-nums">
+			<Fate of={model} />
+			{model.vision && <Tag tone="sky">看图</Tag>}
+			<span className={cn(!known && "text-mut")}>
+				{known
+					? speaks
+						? yuan(model.price_input / PER_CHARS)
+						: `${yuan(model.price_input)} / ${yuan(model.price_output)}`
+					: pending
+						? "…"
+						: "没有标价"}
+			</span>
+		</span>
+	);
+}
+
 /** 来源是不是只提供语音合成 */
 const speechOnly = ({ providers, kinds }: ModelConfig, provider?: string) =>
 	Boolean(kinds.find((k) => k.id === providers.find((p) => p.id === provider)?.kind)?.speech_only);
 
-function ModelDialog({ value, data, onClose }: { value: Partial<Model>; data: ModelConfig; onClose: () => void }) {
+function ModelDialog({ value, data: config, onClose }: { value: Partial<Model>; data: ModelConfig; onClose: () => void }) {
 	const [draft, setDraft] = useState(value);
 	// 不能列出模型的来源仍可手动填写
 	const path = `providers/${value.provider_id}/catalog`;
-	const { data: catalog = [] } = useQuery({
+	const { data } = useQuery({
 		queryKey: [path],
-		queryFn: () => api<{ models: CatalogModel[] | null }>("GET", path).then(({ models }) => models ?? []),
+		queryFn: () => api<{ models: CatalogModel[] | null; pricing: boolean }>("GET", path),
+		// 价目表第一次下载要一会儿，下好之后价格才出来
+		refetchInterval: ({ state }) => (state.data?.pricing ? 5_000 : false),
 		meta: { quiet: true },
 	});
+	const catalog = data?.models ?? [];
 	const patch = (v: Partial<Model>) => setDraft((now) => ({ ...now, ...v }));
 	const listed = catalog.find((m) => m.id === draft.model);
 	const use = listed?.use ?? (draft.model === value.model ? value.use : undefined);
-	const speaking = data.routes.speech ?? [];
-	const speaks = speechOnly(data, value.provider_id);
+	const speaking = config.routes.speech ?? [];
+	const speaks = speechOnly(config, value.provider_id);
 	const leading = Boolean(value.id) && speaking[0] === value.id;
 	const [lead, setLead] = useState(speaks && !value.id);
-	const talks = !use || use === "chat" || ["chat", "light", "vision"].some((t) => value.id && data.routes[t]?.includes(value.id));
+	const talks =
+		!use || use === "chat" || ["chat", "light", "vision"].some((t) => value.id && config.routes[t]?.includes(value.id));
 	return (
 		<Dialog
 			title={value.id ? (value.name ?? "") : "添加模型"}
 			onClose={onClose}
 			onSave={async () => {
-				const saved = await change<Model>("PUT", "models", draft);
+				const saved = await change<Model>("PUT", "models", draft).catch((error) => {
+					// 试用没有通过的会在列表里标出来
+					void refresh();
+					throw error;
+				});
 				if (speaks) {
 					// 后面试说没有通过时弹窗还开着，再保存要改这一个，不能又添加一次
 					setDraft(saved);
@@ -808,7 +941,7 @@ function ModelDialog({ value, data, onClose }: { value: Partial<Model>; data: Mo
 					return;
 				}
 				const use = catalog.find((m) => m.id === saved.model)?.use ?? "chat";
-				if (!draft.id && use === "chat" && !data.routes.chat?.length) {
+				if (!draft.id && use === "chat" && !config.routes.chat?.length) {
 					await change("PUT", "routes/chat", { models: [saved.id] });
 				}
 			}}
@@ -843,7 +976,7 @@ function ModelDialog({ value, data, onClose }: { value: Partial<Model>; data: Mo
 					speaks
 						? "这里选的是合成声音的模型，不是音色。音色在“人设”页挑。"
 						: catalog.length > 0
-							? `可以从来源提供的 ${catalog.length} 个模型里选。`
+							? `可以从来源提供的 ${catalog.length} 个模型里选。右边是输入和输出价格，每百万 token。`
 							: "填写服务商文档里的模型名称。"
 				}
 			>
@@ -855,7 +988,10 @@ function ModelDialog({ value, data, onClose }: { value: Partial<Model>; data: Mo
 						patch({ model, vision: catalog.find((m) => m.id === model)?.vision ?? draft.vision, ...NO_PRICE })
 					}
 					options={Object.entries(USES).flatMap(([id, group]) =>
-						catalog.filter((m) => m.use === id).map((m) => ({ value: m.id, label: m.id, group })),
+						catalog
+							.filter((m) => m.use === id)
+							.sort((a, b) => Number(Boolean(a.refused) || gone(a)) - Number(Boolean(b.refused) || gone(b)))
+							.map((m) => ({ value: m.id, label: m.id, group, note: <Cost of={m} speaks={speaks} pending={data?.pricing} /> })),
 					)}
 				/>
 			</Field>
@@ -893,6 +1029,8 @@ function ModelDialog({ value, data, onClose }: { value: Partial<Model>; data: Mo
 					<Prices
 						key={draft.model}
 						value={draft}
+						reference={listed?.price_reference}
+						pending={data?.pricing}
 						listed={listed ?? (draft.model === value.model && value.price_listed ? (value as Model) : undefined)}
 						onChange={patch}
 					/>

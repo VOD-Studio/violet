@@ -98,7 +98,11 @@ func (s *Server) assistantAdminRoutes() {
 	// 后台需要看到供应商的原始说明才能排查配置，因此下面两项不隐藏错误。
 	s.admin("GET /v1/admin/providers/{id}/catalog", func(w http.ResponseWriter, r *http.Request) {
 		list, err := a.Models.Catalog(r.Context(), r.PathValue("id"))
-		respondModel(w, r, map[string]any{"models": list}, err)
+		respondModel(w, r, map[string]any{"models": list, "pricing": a.Models.Pricing()}, err)
+	})
+	s.admin("GET /v1/admin/providers/{id}/balance", func(w http.ResponseWriter, r *http.Request) {
+		list, err := a.Models.Balances(r.Context(), r.PathValue("id"))
+		respondModel(w, r, map[string]any{"keys": list}, err)
 	})
 	s.admin("POST /v1/admin/providers/{id}/detect", func(w http.ResponseWriter, r *http.Request) {
 		out, err := a.Models.Detect(context.WithoutCancel(r.Context()), r.PathValue("id"))
@@ -106,7 +110,7 @@ func (s *Server) assistantAdminRoutes() {
 		respondModel(w, r, out, err)
 	})
 	save(s, "PUT /v1/admin/models", 64<<10, func(ctx context.Context, _ *http.Request, in models.Model) (*models.Model, error) {
-		return a.Models.SaveModel(ctx, in)
+		return a.Models.SubmitModel(ctx, in)
 	})
 	s.remove("DELETE /v1/admin/models/{id}", a.Models.DeleteModel)
 	s.admin("POST /v1/admin/models/{id}/test", func(w http.ResponseWriter, r *http.Request) {

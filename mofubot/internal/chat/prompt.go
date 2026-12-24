@@ -91,7 +91,7 @@ func rules(r Room, config settings.Settings, actions bool) string {
 		private = "请对方打开网站上的聊天窗口找你"
 	}
 	if actions && !r.Comments {
-		private = "有人叫你替他本人办事（例如点赞、收藏、发评论、改他自己的内容）时，用合适的功能提出，网站会请他本人确认，他同意后才执行。没有合适的功能，或要看登录后才能看的内容时，" + private
+		private = "有人叫你替他本人办事（例如点赞、收藏、发评论、改他自己的内容）时，用合适的功能提出，网站会请他本人确认，他同意后才执行。只是提问、聊天或接着说之前的事时不要提出操作。没有合适的功能，或要看登录后才能看的内容时，" + private
 	} else {
 		private = "需要登录才能做的事，" + private
 	}
@@ -120,13 +120,22 @@ func (s *Service) situation(siteID, platform string, r Room, config settings.Set
 		fmt.Fprintf(&b, "你最近的心情：%s。", m.text)
 	}
 	b.WriteString("\n\n<聊天记录>\n" + t.text + "</聊天记录>\n\n")
+	news := results(why.decided)
 	switch {
+	case news != "" && !why.called:
+		if why.decided[len(why.decided)-1].MessageID == t.messages[target-1].ID {
+			fmt.Fprintf(&b, "第 %d 条里", target)
+		}
+		return b.String() + "他让你办的事有结果了：\n" + news + "像朋友一样顺口告诉他，一两句就好。他当时想知道的内容如果在结果里，直接说出来。不要再请他确认。"
 	case level == called:
 		fmt.Fprintf(&b, "第 %d 条在叫你，回应它。", target)
 	case why.quiet && !why.waited:
 		fmt.Fprintf(&b, "群里安静了一会儿，你想接着第 %d 条说点什么。", target)
 	default:
 		fmt.Fprintf(&b, "没有人叫你，你想接第 %d 条的话。", target)
+	}
+	if news != "" {
+		b.WriteString("另外，之前让你办的事有结果了，顺便告诉他：\n" + news)
 	}
 	return b.String()
 }

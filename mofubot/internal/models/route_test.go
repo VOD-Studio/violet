@@ -80,6 +80,36 @@ func TestRouteRejectsModelsThatCannotDoTheTask(t *testing.T) {
 	if err := s.SetRoute(t.Context(), TaskEmbedding, nil); err != nil {
 		t.Fatal(err)
 	}
+
+	// 真正使用时发现不能胜任就移除，不会每次都失败；成功过的只当作暂时的故障。
+	embed := func(name string) []string {
+		t.Helper()
+		if err := s.setRoute(t.Context(), TaskEmbedding, []string{ids[name]}); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := s.Embed(t.Context(), "", []string{"你好"}); err == nil {
+			t.Fatalf("%s 应该失败", name)
+		}
+		routes, err := s.Routes(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return routes[TaskEmbedding]
+	}
+	if got := embed("busy"); len(got) != 1 {
+		t.Error("暂时的错误不应移除模型")
+	}
+	if got := embed("talker"); len(got) != 0 {
+		t.Error("不能胜任的模型应移除")
+	}
+	state := autoState{}
+	if err := s.db.Setting(t.Context(), autoKey, &state); err != nil || state.Decided[TaskEmbedding] {
+		t.Errorf("移除后应能重新自动选择：%+v %v", state, err)
+	}
+	s.record(Call{Task: TaskEmbedding}, Model{ID: ids["talker"]}, llm.Usage{}, time.Now(), nil)
+	if got := embed("talker"); len(got) != 1 {
+		t.Error("以前成功过的模型不应移除")
+	}
 }
 
 func TestCatalogLearnsUsesFromThePublicTable(t *testing.T) {

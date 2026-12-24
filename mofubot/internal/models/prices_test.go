@@ -26,7 +26,7 @@ func TestPricesFollowThePublicTableUntilAnAdministratorEditsThem(t *testing.T) {
 	reads := 0
 	table := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		reads++
-		_, _ = w.Write([]byte(`{"sample_spec":"说明","deepseek/Listed":{"litellm_provider":"deepseek","input_cost_per_token":` + input + `,"output_cost_per_token":2e-06,"cache_read_input_token_cost":1e-07,"cache_creation_input_token_cost":3e-06},
+		_, _ = w.Write([]byte(`{"another/dev/Listed":{"litellm_provider":"another","input_cost_per_token":9e-06,"output_cost_per_token":9e-06},"sample_spec":"说明","deepseek/free":{"litellm_provider":"deepseek","input_cost_per_token":0,"output_cost_per_token":0},"another/free":{"litellm_provider":"another","input_cost_per_token":1e-06},"deepseek/tiered":{"litellm_provider":"deepseek"},"another/tiered":{"litellm_provider":"another","input_cost_per_token":1e-06},"deepseek/Listed":{"litellm_provider":"deepseek","input_cost_per_token":` + input + `,"output_cost_per_token":2e-06,"cache_read_input_token_cost":1e-07,"cache_creation_input_token_cost":3e-06},
 			"other/listed":{"litellm_provider":"other","input_cost_per_token":9e-06,"output_cost_per_token":9e-06}}`))
 	}))
 	t.Cleanup(table.Close)
@@ -60,7 +60,15 @@ func TestPricesFollowThePublicTableUntilAnAdministratorEditsThem(t *testing.T) {
 		return m
 	}
 	elsewhere, absent := add(reseller.ID, "listed"), add(known.ID, "absent")
-	want(elsewhere.ID, 0, 0, 0, false, "不认识的来源可能另行定价")
+	want(elsewhere.ID, 63, 63, 0, true, "不认识的来源参考最多服务采用的价格")
+	want(add(known.ID, "team/dev/listed").ID, 63, 63, 0, true, "来源自己没有标价时也参考其他服务")
+	want(add(known.ID, "tiered").ID, 7, 0, 0, true, "收录了但没有写价格时参考其他服务")
+	want(add(known.ID, "free").ID, 0, 0, 0, false, "写明不收费的不参考其他服务")
+	home, err := s.SaveProvider(t.Context(), Provider{Kind: "openai", BaseURL: "http://192.168.1.2:11434/v1", Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want(add(home.ID, "listed").ID, 0, 0, 0, false, "自己运行的模型不收费")
 	m := want(add(known.ID, "listed").ID, 7, 14, 0.7, true, "按厂商和标识查到，换算成元")
 	want(absent.ID, 0, 0, 0, false, "价目表没有收录")
 	if reads != 1 {
@@ -74,7 +82,7 @@ func TestPricesFollowThePublicTableUntilAnAdministratorEditsThem(t *testing.T) {
 	}
 
 	input = "2e-06"
-	s.prices.Load().at = time.Now().Add(-priceAge - time.Minute)
+	s.prices.Load().At = time.Now().Add(-priceAge - time.Minute)
 	m = want(m.ID, 14, 14, 0.7, true, "随价目表更新")
 	m.Name = "改个名字"
 	if saved, err := s.SaveModel(t.Context(), *m); err != nil || !saved.PriceListed || saved.PriceWritten != 21 {
@@ -98,6 +106,34 @@ func TestPricesFollowThePublicTableUntilAnAdministratorEditsThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	want(m.ID, 0, 0, 0, false, "换成别的模型后，旧价格不再适用")
+}
+
+func TestPricesSurviveRestartsAndSlowDownloads(t *testing.T) {
+	release := make(chan struct{})
+	table := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		<-release
+		_, _ = w.Write([]byte(`{"deepseek/listed":{"litellm_provider":"deepseek","input_cost_per_token":1e-06}}`))
+	}))
+	t.Cleanup(table.Close)
+	file := filepath.Join(t.TempDir(), "prices.json")
+	s := newService(t)
+	s.PriceTable = table.URL
+	s.OpenPrices(file)
+	if err := s.awaitTable(t.Context(), time.Millisecond); err == nil || !s.Pricing() {
+		t.Fatal("没下载完时应说明还在下载")
+	}
+	close(release)
+	if err := s.awaitTable(t.Context(), time.Minute); err != nil || s.Pricing() {
+		t.Fatalf("等的人离开后应继续下载：%v", err)
+	}
+	table.Close()
+
+	s = newService(t)
+	s.PriceTable = table.URL
+	s.OpenPrices(file)
+	if got := s.listed(Provider{Kind: "openai", BaseURL: "https://api.deepseek.com/v1"}, "listed"); got.Input != 7 {
+		t.Fatalf("重启后应直接使用保存的价目表：%+v", got)
+	}
 }
 
 func TestSpeechIsPricedByCharacters(t *testing.T) {

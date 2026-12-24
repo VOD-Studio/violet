@@ -1,11 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import {
-	estimateVoiceSeconds,
-	loadVoiceWave,
-	peaksOf,
-	resample,
-	waveBarCount,
-} from "../voice-wave";
+import { estimateVoiceSeconds, loadVoice, peaksOf, resample, waveBarCount } from "../voice-wave";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -47,14 +41,14 @@ it("一时取不到的下次再试，解不开和太大的不再下载", async (
 		.mockImplementation(async () => new Response(new ArrayBuffer(8)));
 	vi.stubGlobal("fetch", fetcher);
 	const remote = { url: "/federated-media/voice1", size: 0 };
-	expect(await loadVoiceWave(remote)).toBeNull();
-	expect((await loadVoiceWave(remote))?.seconds).toBe(3);
+	expect(await loadVoice(remote)).toBeNull();
+	expect((await loadVoice(remote))?.wave?.seconds).toBe(3);
 	expect(fetcher).toHaveBeenCalledTimes(2);
 
 	decodeAudioData.mockRejectedValue(new DOMException("", "EncodingError"));
 	const unsupported = { url: "/federated-media/voice2", size: 9000 };
-	expect(await loadVoiceWave(unsupported)).toBeNull();
-	expect(await loadVoiceWave(unsupported)).toBeNull();
-	expect(await loadVoiceWave({ url: "/big.mp3", size: 20 * 1024 * 1024 })).toBeNull();
+	expect((await loadVoice(unsupported))?.wave).toBeNull();
+	expect((await loadVoice(unsupported))?.wave).toBeNull();
+	expect(await loadVoice({ url: "/big.mp3", size: 20 * 1024 * 1024 })).toBeNull();
 	expect(fetcher).toHaveBeenCalledTimes(3);
 });

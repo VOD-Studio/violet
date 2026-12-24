@@ -12,6 +12,9 @@ interface UseImagePreviewControlsProps {
 }
 
 const WHEEL_ZOOM_SENSITIVITY = 0.002;
+/** 缩放范围。尺寸比屏幕大得多的图可以放到原始像素，上限由图片给出。 */
+export const MIN_SCALE = 0.5;
+export const MAX_SCALE = 3;
 /**
  * 管理循环导航、图像变换与预览期间的键盘操作。
  *
@@ -35,6 +38,12 @@ export function useImagePreviewControls({
 	const updateScale = useCallback((next: number) => {
 		scaleRef.current = next;
 		setScale(next);
+	}, []);
+	const [maxScale, setMaxScale] = useState(MAX_SCALE);
+	const maxScaleRef = useRef(maxScale);
+	const handleMaxScale = useCallback((next: number) => {
+		maxScaleRef.current = next;
+		setMaxScale(next);
 	}, []);
 	const [rotate, setRotate] = useState(0);
 	const [flipX, setFlipX] = useState(false);
@@ -84,12 +93,12 @@ export function useImagePreviewControls({
 
 	const handleZoomIn = useCallback(() => {
 		closeProgress.set(0);
-		updateScale(Math.min(scaleRef.current + 0.5, 3));
+		updateScale(Math.min(scaleRef.current + 0.5, maxScaleRef.current));
 	}, [closeProgress, updateScale]);
 
 	const handleZoomOut = useCallback(() => {
 		closeProgress.set(0);
-		updateScale(Math.max(scaleRef.current - 0.5, 0.5));
+		updateScale(Math.max(scaleRef.current - 0.5, MIN_SCALE));
 	}, [closeProgress, updateScale]);
 
 	const handleRotateLeft = useCallback(() => {
@@ -114,8 +123,11 @@ export function useImagePreviewControls({
 			if (wheelAction === "zoom") {
 				updateScale(
 					Math.max(
-						0.5,
-						Math.min(3, scaleRef.current * Math.exp(-delta * WHEEL_ZOOM_SENSITIVITY)),
+						MIN_SCALE,
+						Math.min(
+							maxScaleRef.current,
+							scaleRef.current * Math.exp(-delta * WHEEL_ZOOM_SENSITIVITY),
+						),
 					),
 				);
 			} else if (!wheelClosed.current) {
@@ -162,6 +174,9 @@ export function useImagePreviewControls({
 	return {
 		index,
 		scale,
+		maxScale,
+		handleScale: updateScale,
+		handleMaxScale,
 		closeProgress,
 		rotate,
 		flipX,
