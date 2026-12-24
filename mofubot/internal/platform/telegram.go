@@ -73,8 +73,10 @@ type tgMessage struct {
 	Caption  string  `json:"caption"`
 	Entities []tgEntity
 	Reply    *struct {
-		ID   int64   `json:"message_id"`
-		From *tgUser `json:"from"`
+		ID      int64   `json:"message_id"`
+		From    *tgUser `json:"from"`
+		Text    string  `json:"text"`
+		Caption string  `json:"caption"`
 	} `json:"reply_to_message"`
 	// Forward 说明转发自谁，按来源只有其中一项。
 	Forward *struct {
@@ -305,6 +307,9 @@ func (t *telegram) incoming(ctx context.Context, m *tgMessage, fresh bool) (in p
 	if m.Reply != nil && m.Reply.ID != m.Thread {
 		in.Message.ReplyTo = strconv.FormatInt(m.Reply.ID, 10)
 		in.Message.Mentioned = m.Reply.From != nil && m.Reply.From.ID == me.ID
+		if m.Reply.From != nil {
+			in.Message.Quote = &protocol.ChatQuote{Name: m.Reply.From.name(), Text: m.Reply.Text + m.Reply.Caption, Self: in.Message.Mentioned}
+		}
 	}
 	units := utf16.Encode([]rune(in.Message.Text))
 	for _, e := range m.Entities {

@@ -276,7 +276,7 @@ func (s *Service) Receive(ctx context.Context, current *site.Site, in protocol.C
 	if !room.Comments && !m.Sender.Automated && !m.Sender.Self && !time.Now().Before(room.PausedUntil) && s.extended(ctx, current, *room, p, config.Chat, said) {
 		return nil
 	}
-	level := notice(*room, said, toSelf, append([]string{p.Name}, p.Aliases...), config.Chat, time.Now())
+	level := notice(*room, said, toSelf || (m.Quote != nil && m.Quote.Self), append([]string{p.Name}, p.Aliases...), config.Chat, time.Now())
 	if len(m.Images) > 0 && !m.Sender.Automated && !m.Sender.Self && !room.Direct {
 		s.collect(ctx, current.ID, m.Images)
 	}

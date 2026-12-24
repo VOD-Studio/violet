@@ -439,11 +439,21 @@ type ChatMessage struct {
 	// Forward 是转发来的消息，按时间排列。合并转发的聊天记录有多条。
 	Forward []ForwardedMessage `json:"forward,omitempty"`
 	ReplyTo string             `json:"reply_to,omitempty"`
+	// Quote 是被回复的消息，MofuBot 没有收到过那条消息时用它理解对方指着什么说话。
+	Quote *ChatQuote `json:"quote,omitempty"`
 	// Mentioned 为真表示消息明确 @ 了 MofuBot。
 	Mentioned bool `json:"mentioned,omitempty"`
 	// Deleted 为真表示消息已删除，只需要提供 ID。
 	Deleted bool      `json:"deleted,omitempty"`
 	SentAt  time.Time `json:"sent_at"`
+}
+
+// ChatQuote 是被回复的一条消息。
+type ChatQuote struct {
+	Name string `json:"name"`
+	Text string `json:"text"`
+	// Self 标记那是 MofuBot 自己的发言。
+	Self bool `json:"self,omitempty"`
 }
 
 // ForwardedMessage 是转发来的一条消息。

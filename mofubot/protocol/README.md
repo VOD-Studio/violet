@@ -194,7 +194,7 @@ MofuBot 用公钥校验，并在调用时把令牌原样交还网站。网站必
 - `room.id` 不能以 `platform:` 开头，它用于[其他聊天平台](../docs/platforms.md)。
 - `sender.id` 使用与身份令牌 `sub` 相同的用户编号，这样用户在私聊里发送 `/bind` 时，MofuBot 才知道是谁。
 - 自动账号的消息标记 `sender.automated`，MofuBot 自己发出的消息标记 `sender.self`，两者都要转交，但不会触发回复。
-- `reply_to` 填被回复消息的 `id`。回复 MofuBot 的消息等同于叫它。
+- `reply_to` 填被回复消息的 `id`。回复 MofuBot 的消息等同于叫它。同时把被回复的内容放进 `quote`：`{ "name": "小红", "text": "明天停水" }`，那是 MofuBot 说的就加上 `"self": true`。被回复的消息可能早于 MofuBot 入群，没有 `quote` 它就不知道对方指着什么说话。
 - 消息被修改时用相同的 `id` 再提交一次，只更新内容，不会再次回复。被删除时提交 `"deleted": true`。
 - 图片用 data URL 放进 `images`。
 - 转发的内容放进 `forward`：`[{ "name": "小红", "text": "明天停水" }]`，按时间排列，最多 100 条，可以带 `images`，也可以再嵌套 `forward`。发言者自己附带的话仍放在 `text`。

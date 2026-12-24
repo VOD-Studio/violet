@@ -36,6 +36,8 @@ func newTranscript(messages []Message, loc *time.Location) transcript {
 		limit := lineLimit
 		if strings.HasPrefix(m.Text, forwardedMark) {
 			limit = forwardLimit
+		} else if m.Quote != "" {
+			b.WriteString("（引用 " + clip(m.Quote, lineLimit) + "）")
 		}
 		b.WriteString("：" + clip(m.Text, limit))
 		if m.Images != "" {

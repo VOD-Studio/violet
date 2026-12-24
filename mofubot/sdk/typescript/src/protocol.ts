@@ -130,6 +130,8 @@ export interface ChatIncoming {
 		/** 转发来的消息，按时间排列 */
 		forward?: ForwardedMessage[];
 		reply_to?: string;
+		/** 被回复的消息，self 标记那是 MofuBot 说的 */
+		quote?: { name: string; text: string; self?: boolean };
 		mentioned?: boolean;
 		deleted?: boolean;
 		sent_at: string;

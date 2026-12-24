@@ -131,6 +131,9 @@ func (s *Service) situation(siteID, platform string, r Room, config settings.Set
 		return b.String() + "他让你办的事有结果了：\n" + news + "像朋友一样顺口告诉他，一两句就好。他当时想知道的内容如果在结果里，直接说出来。不要再请他确认。"
 	case level == called:
 		fmt.Fprintf(&b, "第 %d 条在叫你，回应它。", target)
+		if quote := t.messages[target-1].Quote; quote != "" {
+			fmt.Fprintf(&b, "这条引用了一句话，对方说的“这个”“他”多半指它：\n<引用>\n%s\n</引用>\n", clip(quote, 1000))
+		}
 	case why.quiet && !why.waited:
 		fmt.Fprintf(&b, "群里安静了一会儿，你想接着第 %d 条说点什么。", target)
 	default:
