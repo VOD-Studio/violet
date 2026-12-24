@@ -1054,6 +1054,11 @@ blockquote > :last-child {
 	color: var(--mb-text);
 	font-weight: 600;
 }
+.commands small {
+	margin-left: 4px;
+	font-size: 12px;
+	opacity: 0.8;
+}
 
 form {
 	display: flex;

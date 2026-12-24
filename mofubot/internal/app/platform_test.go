@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -323,6 +324,11 @@ func TestPlatformLink(t *testing.T) {
 	}
 	tg.say(5, 5, "说话呀")
 	tg.quiet()
+
+	list, err := r.client.ChatCommands(t.Context(), protocol.ChatCommandsRequest{Room: r.room})
+	if err != nil || !slices.ContainsFunc(list, func(c protocol.ChatCommand) bool { return c.Name == "bind" }) {
+		t.Errorf("接入平台后私聊里应列出绑定：%+v %v", list, err)
+	}
 
 	code := func() string {
 		r.say("小明", "/bind", nil)

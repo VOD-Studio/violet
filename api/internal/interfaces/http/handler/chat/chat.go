@@ -139,6 +139,26 @@ func (h *Handler) ListMembers(w http.ResponseWriter, r *http.Request) {
 	response.RespondOK(w, members)
 }
 
+// ListBotCommands 列出会话里机器人接受的命令。
+func (h *Handler) ListBotCommands(w http.ResponseWriter, r *http.Request) {
+	userID, err := currentUserID(r)
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	conversationID, err := parsePathID(chi.URLParam(r, "conversationId"))
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	commands, err := h.svc.ListBotCommands(r.Context(), userID, conversationID)
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, commands)
+}
+
 // InviteMember 邀请成员加入房间。
 func (h *Handler) InviteMember(w http.ResponseWriter, r *http.Request) {
 	userID, err := currentUserID(r)

@@ -88,7 +88,7 @@ func TestFederationSettingsPresenceSharingWithdrawsAndRenewsLease(t *testing.T) 
 		},
 	}
 
-	adapter := httptest.NewServer(FederationAdapter(store, secret, t.TempDir(), nil, nil, nil))
+	adapter := httptest.NewServer(FederationAdapter(store, secret, t.TempDir(), nil, nil, nil, nil))
 	defer adapter.Close()
 
 	var (

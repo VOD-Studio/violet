@@ -20,6 +20,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/assistant"
 	"github.com/VOD-Studio/mofubot/internal/models"
 	"github.com/VOD-Studio/mofubot/internal/plugin"
+	"github.com/VOD-Studio/mofubot/protocol"
 )
 
 func buildPlugin(t *testing.T, source string) []byte {
@@ -323,6 +324,10 @@ func TestPluginThatCannotStartDoesNotBlock(t *testing.T) {
 	if !strings.Contains(strings.Join(logs.Lines, "\n"), "启动失败的原因") {
 		t.Errorf("日志没有保留：%v", logs.Lines)
 	}
+	if code := h.admin("POST", "plugins/my-probe/restart", nil, nil); code != 200 {
+		t.Errorf("应能重新启动：%d", code)
+	}
+	h.pluginState(plugin.StateFailed)
 	h.model.script(reply{text: "照常回答"})
 	if got := last(t, h.guest("a").say("", "在吗", nil), assistant.EventDone).Text; got != "照常回答" {
 		t.Fatal(got)
@@ -331,5 +336,82 @@ func TestPluginThatCannotStartDoesNotBlock(t *testing.T) {
 	h.configurePlugin(plugin.Settings{})
 	if time.Since(start) > 2*time.Second {
 		t.Error("停用等待过久")
+	}
+	if code := h.admin("POST", "plugins/my-probe/restart", nil, nil); code != 400 {
+		t.Errorf("停用时不能重新启动：%d", code)
+	}
+}
+
+// installProbe 装好并启用探针插件。
+func (h *harness) installProbe() {
+	h.t.Helper()
+	archive := pack(h.t, map[string][]byte{"plugin.json": []byte(probeManifest), "plugin": buildPlugin(h.t, "./testdata/probe")})
+	if code := h.admin("POST", "plugins", archive, nil); code != 200 {
+		h.t.Fatal(code)
+	}
+	if code, _ := h.configurePlugin(plugin.Settings{Enabled: true, Config: map[string]any{"key": "good"}}); code != 200 {
+		h.t.Fatal(code)
+	}
+	h.pluginState(plugin.StateRunning)
+}
+
+func TestPluginAdminCommandsInRooms(t *testing.T) {
+	r := newChatRoom(t)
+	r.installProbe()
+	for _, admin := range []bool{false, true} {
+		list, err := r.client.ChatCommands(t.Context(), protocol.ChatCommandsRequest{Room: r.room, Admin: admin})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := slices.ContainsFunc(list, func(c protocol.ChatCommand) bool { return c.Name == "manage" && c.Admin }); got != admin {
+			t.Errorf("管理员=%v 时列出管理命令=%v", admin, got)
+		}
+	}
+	r.say("小明", "/manage 一下", nil)
+	r.quiet()
+	r.say("站长", "/manage 一下", func(m *protocol.ChatMessage) { m.Sender.Admin = true })
+	if m := r.next(); m.Text != "管理员 true 一下" {
+		t.Fatalf("网站管理员在聊天室里也应能用：%+v", m)
+	}
+	if got := last(t, r.user("alice").say("", "/ask\nqwzx", nil), assistant.EventDone).Text; got != "没找到" {
+		t.Fatal("命令后面换行写参数也应执行")
+	}
+}
+
+func TestPluginHooksInRooms(t *testing.T) {
+	r := newChatRoom(t)
+	r.installProbe()
+	after := func(want string) {
+		t.Helper()
+		r.eventually("发出后执行钩子", func() bool {
+			raw, _ := os.ReadFile(filepath.Join(r.dataDir, "plugin-data/my-probe/after"))
+			return string(raw) == want
+		})
+	}
+	r.room = protocol.ChatRoom{ID: "d1", Direct: true}
+	r.say("小明", "暗号", nil)
+	if m := r.next(); m.Text != "对上了" {
+		t.Fatalf("插件应能直接回答：%+v", m)
+	}
+	after("对上了")
+	r.model.script(reply{text: "看到了"})
+	r.say("小明", "看看原词", nil)
+	r.next()
+	if seen := r.model.lastMessages(); !strings.Contains(seen, "请按这样理解：看看新词") {
+		t.Fatalf("模型应看到改写后的话：%s", seen)
+	}
+	after("看到了")
+}
+
+func TestPluginPictureThatCannotBeSent(t *testing.T) {
+	r := newChatRoom(t)
+	r.installProbe()
+	r.say("小明", "/huge", nil)
+	if m := r.next(); m.Text != "图片没有发出来：图片太大" || m.Image != "" {
+		t.Fatalf("应说明原因：%+v", m.Text)
+	}
+	r.say("小明", "/huge 说明", nil)
+	if m := r.next(); m.Text != "说明\n（图片没有发出来：图片太大）" {
+		t.Fatalf("文字应保留：%+v", m.Text)
 	}
 }

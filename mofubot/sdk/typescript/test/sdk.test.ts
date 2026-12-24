@@ -124,6 +124,15 @@ test("按调用者身份返回结果，并拒绝伪造身份", async () => {
 	assert.equal((await call("renew", token)).status, "confirmation_required");
 });
 
+test("列出聊天室里能用的命令", async () => {
+	const quiet = async (direct: boolean) =>
+		(await bot.chatCommands({ room: { id: "r1", direct } })).find((command) => command.name === "quiet");
+	assert.deepEqual((await quiet(false))?.aliases, ["安静"]);
+	assert.equal((await quiet(false))?.requires_mention, true);
+	assert.equal((await quiet(true))?.requires_mention, undefined);
+	await assert.rejects(bot.chatCommands({ room: { id: "" } }), SiteError);
+});
+
 // 服务端只在真的有人点歌时才发出请求，因此这里直接扮演它。
 test("有人点歌时提供原曲，没有时说明原因", async () => {
 	const requests = [

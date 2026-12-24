@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	appchat "violet-api/internal/application/chat"
 	domain "violet-api/internal/domain/mofubot"
 )
 
@@ -95,6 +96,7 @@ type fakeBot struct {
 	have     map[string]string
 	pushed   []Document
 	chat     []Incoming
+	asked    []CommandsRequest
 	revoked  []string
 	releases [][]Release
 	songs    []SongResult
@@ -125,6 +127,10 @@ func (f *fakeBot) RevokeIdentities(_ context.Context, ids []string) error {
 	return nil
 }
 func (f *fakeBot) Poll(context.Context) ([]Event, error)     { return nil, nil }
+func (f *fakeBot) ChatCommands(_ context.Context, in CommandsRequest) ([]appchat.BotCommand, error) {
+	f.asked = append(f.asked, in)
+	return []appchat.BotCommand{{Name: "roll", Source: "百宝箱"}}, nil
+}
 func (f *fakeBot) Chat(_ context.Context, in Incoming) error { f.chat = append(f.chat, in); return nil }
 func (f *fakeBot) Finish(_ context.Context, _ string, r Result) error {
 	f.finished <- r

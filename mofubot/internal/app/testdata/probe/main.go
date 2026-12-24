@@ -56,6 +56,10 @@ func main() {
 			}
 			text, err := host.Generate(ctx, plugin.HostGenerateParams{SiteID: s.SiteID, Prompt: "总结：" + hits[0].Title})
 			return plugin.Result{Text: text}, err
+		}}, {CommandInfo: plugin.CommandInfo{Name: "manage", Description: "只给管理员", Admin: true}, Run: func(_ context.Context, args string, s plugin.Scope) (plugin.Result, error) {
+			return plugin.Result{Text: fmt.Sprintf("管理员 %v %s", s.Admin, args)}, nil
+		}}, {CommandInfo: plugin.CommandInfo{Name: "huge", Description: "给一张太大的图"}, Run: func(_ context.Context, args string, _ plugin.Scope) (plugin.Result, error) {
+			return plugin.Result{Text: args, Image: "data:image/png;base64," + strings.Repeat("A", 4<<20)}, nil
 		}}, {CommandInfo: plugin.CommandInfo{Name: "card", Description: "画一张卡片"}, Run: func(ctx context.Context, args string, _ plugin.Scope) (plugin.Result, error) {
 			return host.Render(ctx, plugin.HostRenderParams{HTML: "<b>" + args + "</b>", Width: 300})
 		}}},

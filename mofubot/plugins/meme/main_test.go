@@ -1,8 +1,12 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -15,6 +19,19 @@ func TestAsked(t *testing.T) {
 		"@Mofu 请问“尊嘟假嘟”是啥梗？": "尊嘟假嘟",
 		"刚才他说的 xyzz 是什么梗":    "xyzz",
 		"泰裤辣这个是哪来的梗":         "泰裤辣",
+		"你知道yyds是什么梗吗":       "yyds",
+		"有人知道尊嘟假嘟是什么梗吗":      "尊嘟假嘟",
+		"我想问一下鸡你太美是啥梗":       "鸡你太美",
+		"所以city不city是什么梗":    "city不city",
+		"大家知道那个依托答辩是什么梗吗":    "依托答辩",
+		"你知道的太多了是什么梗":        "你知道的太多了",
+		"尊嘟假嘟什么梗":            "尊嘟假嘟",
+		"什么是“尊嘟假嘟”这个梗":       "尊嘟假嘟",
+		"什么叫绝绝子的梗":           "绝绝子",
+		"什么是虎尾兰":             "",
+		"最近有什么梗":             "",
+		"你们在玩什么梗":            "",
+		"那个是什么梗":             "",
 		"这是什么梗":              "",
 		"这句代码是什么意思":          "",
 		"今天吃什么":              "",
@@ -88,5 +105,27 @@ func TestWikiErrorsAreReadable(t *testing.T) {
 	server.Close()
 	if _, err := b.answer(t.Context(), "也没听过", plugin.Scope{}); err != errDown {
 		t.Errorf("连不上时不应带出地址：%v", err)
+	}
+}
+
+// 自带的插件只在版本号变大时升级。改了梗库却没有升版本，装过的人会一直用旧的。
+func TestLibraryChangesNeedANewVersion(t *testing.T) {
+	const (
+		version = "1.3.0"
+		library = "9e95a583ef494a4683436467d9666b61200bf480839332f575d304c8d8297010"
+	)
+	raw, err := os.ReadFile("plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest plugin.Manifest
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	if raw, err = os.ReadFile("../../internal/meme/library.txt"); err != nil {
+		t.Fatal(err)
+	}
+	if sum := fmt.Sprintf("%x", sha256.Sum256(raw)); sum != library || manifest.Version != version {
+		t.Fatalf("梗库或版本变了：先给 plugin.json 升版本，再把这里改成 %s 和 %s", manifest.Version, sum)
 	}
 }

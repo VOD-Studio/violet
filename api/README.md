@@ -66,6 +66,8 @@ make api
 
 配置 `KIZUNA_DOMAIN`、`KIZUNA_ADAPTER_LISTEN`、`KIZUNA_LOCAL_URL` 和 `KIZUNA_ADAPTER_SECRET` 后，API 在独立的私有监听地址提供 `/adapter/v1`。边车和适配器共用至少 32 字节的 Bearer 密钥。群房间开启联邦后，事务发件箱供边车长轮询拉取。
 
+输入框的 `/` 命令提示来自 `GET /chat/conversations/{conversationId}/commands`：本站自动账号的命令向 MofuBot 查询，其他站点的机器人由边车通过 `ext.bot.commands` 能力查询。对方或边车没有这项能力时不显示它的命令，聊天不受影响。
+
 后台路径 `/api/v1/admin/chat-federation/peers` 代理边车运行时白名单。读取需要 `chat:federation-view`，写入还需要 `chat:federation-manage`。生产初始化、反代和验收见[发布手册](../docs/deploy/release-runbook.md#kizuna-聊天联邦)。
 
 跨站图片由 Kizuna 拉取。浏览器通过消息响应中的同源 URL 查看图片，每次读取都校验房间成员身份。

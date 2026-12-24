@@ -103,6 +103,39 @@ func TestPluginMarket(t *testing.T) {
 		t.Error("没装过的自带插件不应自动安装")
 	}
 
+	t.Run("换了来源就不再沿用配置", func(t *testing.T) {
+		secretive := func(name string) []byte {
+			return []byte(`{"id":"weather","name":"` + name + `","version":"1.0","protocol":1,"command":["./run"],"config":[{"key":"key","label":"密钥","type":"secret"}]}`)
+		}
+		upload := func(name string) (v plugin.View) {
+			if code := h.admin("POST", "plugins", pack(t, map[string][]byte{"plugin.json": secretive(name), "run": []byte("#!/bin/sh")}), &v); code != 200 {
+				t.Fatal(code)
+			}
+			return v
+		}
+		if v := upload("甲"); v.Source != plugin.Uploaded {
+			t.Fatalf("应记下来源：%+v", v)
+		}
+		if code := h.admin("PUT", "plugins/weather", []byte(`{"enabled":true,"access":"all","config":{"key":"钥"}}`), nil); code != 200 {
+			t.Fatal(code)
+		}
+		if v := upload("甲"); len(v.Secrets) != 1 || !v.Settings.Enabled {
+			t.Fatalf("同一来源的升级应保留配置：%+v", v)
+		}
+		if h.admin("GET", "market", nil, &market); market.Plugins[len(market.Plugins)-1].InstalledFrom != plugin.Uploaded {
+			t.Fatalf("应说明已安装的从哪里来：%+v", market.Plugins)
+		}
+		if code := install(source, "weather"); code != 200 {
+			t.Fatal(code)
+		}
+		if v, _ := h.app.Plugins.Get("weather"); v.Source != source || v.Settings.Enabled {
+			t.Fatalf("换了来源应先停用：%+v", v)
+		}
+		if v := upload("甲"); len(v.Secrets) != 0 {
+			t.Fatalf("原来的密钥不能留给另一个来源：%+v", v)
+		}
+	})
+
 	files["/p/weather.zip"] = files["/p/broken.zip"]
 	sum := sha256.Sum256(files["/p/broken.zip"])
 	files["/p/index.json"] = []byte(`{"plugins":[{"id":"weather","name":"天气","version":"2","download":"weather.zip","sha256":"` + hex.EncodeToString(sum[:]) + `"}]}`)

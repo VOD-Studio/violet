@@ -34,6 +34,14 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { SlashCommandList } from "./SlashCommandList";
+import {
+	filterSlashCommands,
+	isCompleteSlashCommand,
+	type SlashCommandCandidate,
+	type SlashCommandQuery,
+	slashCommandOptionId,
+} from "./slash-command";
 import { useFieldWrapped } from "./use-field-wrapped";
 import { extractImageIds, type ImageNodeStatus, useRichTextInput } from "./use-rich-text-input";
 
@@ -109,6 +117,10 @@ export interface RichTextInputProps {
 	onUploadingChange?: (uploading: boolean) => void;
 	/** @ 提及候选（全量成员，筛选在组件内做）；缺省或空数组时不启用提及 */
 	mentionCandidates?: MentionCandidate[];
+	/** 正文以 `/` 开头时提示的命令；缺省时不启用 */
+	commandCandidates?: readonly SlashCommandCandidate[];
+	/** 命令还在读取，先显示提示 */
+	commandsLoading?: boolean;
 	editorLabel?: string;
 	toolbarEnd?: ReactNode;
 	/** inline 输入容器顶部的宿主内容，不参与正文编辑。 */
@@ -166,6 +178,8 @@ export function RichTextInput({
 	onImageUploadsChange,
 	onUploadingChange,
 	mentionCandidates,
+	commandCandidates,
+	commandsLoading = false,
 	editorLabel = "评论内容",
 	toolbarEnd,
 	inlineHeader,
@@ -307,6 +321,7 @@ export function RichTextInput({
 
 	const mentionEnabled = !!mentionCandidates?.length;
 	const mentionListboxId = useId();
+	const commandListboxId = useId();
 	const [mentionQuery, setMentionQuery] = useState<string | null>(null);
 	const [mentionIndex, setMentionIndex] = useState(0);
 	const resolveMention = useCallback(
@@ -318,12 +333,19 @@ export function RichTextInput({
 		setMentionQuery(query);
 		setMentionIndex(0);
 	}, []);
+	const [commandQuery, setCommandQuery] = useState<SlashCommandQuery | null>(null);
+	const [commandIndex, setCommandIndex] = useState(0);
+	const handleCommandQueryChange = useCallback((query: SlashCommandQuery | null) => {
+		setCommandQuery(query);
+		setCommandIndex(0);
+	}, []);
 	const {
 		contentRef,
 		focus,
 		insertEmoji,
 		insertImage,
 		insertMention,
+		insertCommand,
 		refreshQueries,
 		startMentionQuery,
 		handleInput,
@@ -342,6 +364,7 @@ export function RichTextInput({
 		onImageRemove: inlineImages ? handleRemoveImage : undefined,
 		resolveMention: mentionEnabled ? resolveMention : undefined,
 		onMentionQueryChange: mentionEnabled ? handleMentionQueryChange : undefined,
+		onCommandQueryChange: commandCandidates ? handleCommandQueryChange : undefined,
 	});
 	insertImageRef.current = insertImage;
 	useImperativeHandle(
@@ -375,25 +398,62 @@ export function RichTextInput({
 		setMentionQuery(null);
 	};
 
-	/** 提及浮层优先吃掉方向键/回车/Esc；返回 true 表示按键已被消费，不再交给编辑区。 */
-	const handleMentionKeyDown = (event: React.KeyboardEvent): boolean => {
-		if (event.nativeEvent.isComposing || !mentionOpen) return false;
-		const count = mentionMatches.length;
+	const commandMatches = useMemo(
+		() =>
+			commandQuery && commandCandidates
+				? filterSlashCommands(commandCandidates, commandQuery)
+				: [],
+		[commandCandidates, commandQuery],
+	);
+	// 没有匹配的命令时收起，以 / 开头的普通消息照常输入
+	const commandOpen = commandQuery !== null && (commandsLoading || commandMatches.length > 0);
+	const activeCommand = commandMatches[commandIndex] ?? commandMatches[0];
+	const suggestionsOpen = mentionOpen || commandOpen;
+	const suggestionsEnabled = mentionEnabled || commandCandidates !== undefined;
+	const listboxId = commandOpen ? commandListboxId : mentionListboxId;
+	const activeOptionId = commandOpen
+		? activeCommand && slashCommandOptionId(commandListboxId, activeCommand.id)
+		: activeMentionOptionId;
+
+	const closeSuggestions = () => {
+		setMentionQuery(null);
+		setCommandQuery(null);
+	};
+
+	/** 候选浮层优先吃掉方向键/回车/Esc；返回 true 表示按键已被消费，不再交给编辑区。 */
+	const handleSuggestionKeyDown = (event: React.KeyboardEvent): boolean => {
+		if (event.nativeEvent.isComposing || !suggestionsOpen) return false;
+		const count = commandOpen ? commandMatches.length : mentionMatches.length;
+		const setIndex = commandOpen ? setCommandIndex : setMentionIndex;
 		switch (event.key) {
 			case "ArrowDown":
 				if (count === 0) return false;
 				event.preventDefault();
-				setMentionIndex((index) => (index + 1) % count);
+				setIndex((index) => (index + 1) % count);
 				return true;
 			case "ArrowUp":
 				if (count === 0) return false;
 				event.preventDefault();
-				setMentionIndex((index) => (index - 1 + count) % count);
+				setIndex((index) => (index - 1 + count) % count);
 				return true;
 			case "Enter":
 			case "Tab":
 				if (count === 0 || (event.key === "Enter" && event.shiftKey)) {
 					return false;
+				}
+				if (commandOpen) {
+					// 已经写全的命令回车直接发送，不必再选一次
+					if (
+						event.key === "Enter" &&
+						commandQuery &&
+						isCompleteSlashCommand(activeCommand, commandQuery)
+					) {
+						closeSuggestions();
+						return false;
+					}
+					event.preventDefault();
+					insertCommand(activeCommand);
+					return true;
 				}
 				event.preventDefault();
 				selectMention(mentionMatches[mentionIndex] ?? mentionMatches[0]);
@@ -403,7 +463,7 @@ export function RichTextInput({
 				// 聊天 composer 的祖先监听 Esc 取消回复/分享，浮层开着时这一层先兜住。
 				event.stopPropagation();
 				// 只收浮层，已输入的文字留在编辑区
-				setMentionQuery(null);
+				closeSuggestions();
 				return true;
 			default:
 				return false;
@@ -581,12 +641,9 @@ export function RichTextInput({
 		) {
 			return;
 		}
-		setMentionQuery(null);
+		closeSuggestions();
 	};
 
-	const closeInlineSuggestions = () => {
-		setMentionQuery(null);
-	};
 	const inlinePanelProps: ComponentProps<typeof PopoverPrimitive.Content> = {
 		ref: inlinePanelRef,
 		"aria-label": "输入建议",
@@ -604,7 +661,7 @@ export function RichTextInput({
 		onEscapeKeyDown(event) {
 			event.preventDefault();
 			event.stopPropagation();
-			closeInlineSuggestions();
+			closeSuggestions();
 		},
 	};
 
@@ -616,7 +673,7 @@ export function RichTextInput({
 			onInput={handleInput}
 			onPaste={handlePaste}
 			onKeyDown={(event) => {
-				if (handleMentionKeyDown(event)) return;
+				if (handleSuggestionKeyDown(event)) return;
 				handleKeyDown(event);
 			}}
 			onKeyUp={(event) => {
@@ -628,15 +685,15 @@ export function RichTextInput({
 				if (isInline) {
 					return;
 				}
-				setMentionQuery(null);
+				closeSuggestions();
 			}}
 			data-placeholder={placeholder}
 			role="textbox"
 			aria-label={editorLabel}
-			aria-autocomplete={mentionEnabled ? "list" : undefined}
-			aria-expanded={mentionEnabled ? mentionOpen : undefined}
-			aria-controls={mentionOpen ? mentionListboxId : undefined}
-			aria-activedescendant={mentionOpen ? activeMentionOptionId : undefined}
+			aria-autocomplete={suggestionsEnabled ? "list" : undefined}
+			aria-expanded={suggestionsEnabled ? suggestionsOpen : undefined}
+			aria-controls={suggestionsOpen ? listboxId : undefined}
+			aria-activedescendant={suggestionsOpen ? activeOptionId : undefined}
 			tabIndex={0}
 			suppressContentEditableWarning
 			className={cn(
@@ -701,25 +758,36 @@ export function RichTextInput({
 			onChange={handleFileSelect}
 		/>
 	);
-	const suggestions = mentionOpen && (
+	const suggestionClass = isInline ? undefined : "absolute inset-s-0 top-[calc(100%+6px)]";
+	const suggestions = commandOpen ? (
+		<SlashCommandList
+			activeIndex={commandIndex}
+			className={suggestionClass}
+			commands={commandMatches}
+			id={commandListboxId}
+			loading={commandsLoading}
+			onActiveIndexChange={setCommandIndex}
+			onSelect={insertCommand}
+		/>
+	) : mentionOpen ? (
 		<MentionList
 			activeIndex={mentionIndex}
 			candidates={mentionMatches}
-			className={isInline ? undefined : "absolute inset-s-0 top-[calc(100%+6px)]"}
+			className={suggestionClass}
 			id={mentionListboxId}
 			onActiveIndexChange={setMentionIndex}
 			onSelect={selectMention}
 			query={mentionQuery ?? ""}
 		/>
-	);
+	) : null;
 
 	if (isInline) {
 		return (
 			<Popover
-				open={mentionOpen}
+				open={suggestionsOpen}
 				onOpenChange={(open) => {
 					if (!open) {
-						closeInlineSuggestions();
+						closeSuggestions();
 					}
 				}}
 			>
@@ -776,7 +844,7 @@ export function RichTextInput({
 						</div>
 					</PopoverPrimitive.Anchor>
 				</div>
-				{mentionOpen && (
+				{suggestionsOpen && (
 					<PopoverPrimitive.Portal>
 						<PopoverPrimitive.Content
 							{...inlinePanelProps}

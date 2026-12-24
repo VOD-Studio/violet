@@ -84,6 +84,15 @@ type Spoken struct {
 	Steps []protocol.Step
 	// Published 是这次用 MofuBot 的账号发布的内容。
 	Published []Publication
+
+	finished func(ctx context.Context, reply string)
+}
+
+// Delivered 在这次发言真正发出之后调用一次，让扩展做后续处理。
+func (s Spoken) Delivered(ctx context.Context) {
+	if s.finished != nil {
+		s.finished(ctx, s.Text)
+	}
 }
 
 // Voice 是一段语音与它说的内容。
@@ -130,6 +139,16 @@ func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 	if s.Voice {
 		r.scope.AddVoice = func(text, mime string, data []byte) { voice = &Voice{Text: text, Data: dataURL(mime, data)} }
 	}
+	situation := s.Situation
+	if s.Called {
+		// 只在有人找它时介入，旁听到的话不是对它说的。
+		if reply := r.intercept(ctx); reply != "" {
+			return Spoken{Text: strings.TrimSpace(reply), Sticker: r.extra.Sticker, finished: r.finished}, nil
+		}
+		if r.scope.Text != s.Text {
+			situation += "\n要回应的话请按这样理解：" + r.scope.Text
+		}
+	}
 	functions, err := r.functions(ctx)
 	if err != nil {
 		return Spoken{}, err
@@ -142,7 +161,6 @@ func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 		toolbox = append(toolbox, r.cardTool())
 	}
 
-	situation := s.Situation
 	if line := a.Moods.Line(ctx, cmp.Or(s.Mood, s.Site.ID), p); line != "" {
 		situation = line + "\n" + situation
 	}
@@ -173,7 +191,7 @@ func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 	if config.Process != settings.ProcessOff {
 		steps = r.process.steps
 	}
-	return Spoken{Steps: steps, Text: strings.TrimSpace(text), Sticker: r.extra.Sticker, Pictures: r.drawn, Voice: voice, Cards: r.cards, Published: r.published}, err
+	return Spoken{Steps: steps, Text: strings.TrimSpace(text), Sticker: r.extra.Sticker, Pictures: r.drawn, Voice: voice, Cards: r.cards, Published: r.published, finished: r.finished}, err
 }
 
 // wantsSong 匹配可能想听歌的话。

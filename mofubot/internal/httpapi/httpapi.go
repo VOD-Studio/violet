@@ -294,6 +294,18 @@ func (s *Server) siteRoutes() {
 		}
 		noContent(w, r, s.Chat.Receive(r.Context(), current, in))
 	})
+	handle("POST /v1/site/chat/commands", func(w http.ResponseWriter, r *http.Request, current *site.Site) {
+		var in protocol.ChatCommandsRequest
+		if !decode(w, r, 4<<10, &in) {
+			return
+		}
+		list, err := s.Chat.Commands(r.Context(), current, in)
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, protocol.ChatCommands{Commands: list})
+	})
 }
 
 // assetRoutes 提供窗口脚本与后台页面。

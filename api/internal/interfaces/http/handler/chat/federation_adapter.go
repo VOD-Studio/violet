@@ -18,12 +18,22 @@ import (
 
 	appchat "violet-api/internal/application/chat"
 	domainchat "violet-api/internal/domain/chat"
+	"violet-api/internal/domain/shared"
 )
+
+// capabilityBotCommands 是边车用来查询机器人命令的能力，旧版本的边车会忽略它。
+const capabilityBotCommands = "ext.bot.commands"
+
+type botCommandList struct {
+	Items []appchat.BotCommand `json:"items"`
+}
 
 // FederationAdapter is mounted on a dedicated listener shared only with the local sidecar.
 // received 在新的外站消息写入后调用，不得阻塞；为 nil 时忽略。
+// commands 查询本站机器人给普通成员用的命令；为 nil 时不声明这项能力。
 func FederationAdapter(repo appchat.FederationStore, secret, uploadDir string, publish func(context.Context, []domainchat.Event),
-	publishEphemeral func(uuid.UUID, v1.EphemeralEventRequest, []appchat.FederationEphemeralRecipient), received func(v1.WriteMessageRequest)) http.Handler {
+	publishEphemeral func(uuid.UUID, v1.EphemeralEventRequest, []appchat.FederationEphemeralRecipient), received func(v1.WriteMessageRequest),
+	commands func(ctx context.Context, botID, conversationID shared.ID) ([]appchat.BotCommand, error)) http.Handler {
 	r := chi.NewRouter()
 	want := sha256.Sum256([]byte(secret))
 	r.Use(func(next http.Handler) http.Handler {
@@ -39,11 +49,15 @@ func FederationAdapter(repo appchat.FederationStore, secret, uploadDir string, p
 	})
 	r.Route("/adapter/v1", func(r chi.Router) {
 		r.Get("/capabilities", func(w http.ResponseWriter, req *http.Request) {
-			writeAdapter(w, v1.CapabilitiesResponse{AdapterVersion: v1.AdapterVersion, Capabilities: []string{
+			capabilities := []string{
 				v1.CapabilityCoreText, v1.CapabilityCoreMedia, v1.CapabilityCoreReply, v1.CapabilityCoreEdit, v1.CapabilityCoreRedact,
 				v1.CapabilityExtReaction, v1.CapabilityExtSticker, v1.CapabilityExtPat, v1.CapabilityExtPoll,
 				v1.CapabilityCoreRead, v1.CapabilityCoreDM, v1.CapabilityCoreGovernance, v1.CapabilityCoreEphemeral,
-			}}, http.StatusOK)
+			}
+			if commands != nil {
+				capabilities = append(capabilities, capabilityBotCommands)
+			}
+			writeAdapter(w, v1.CapabilitiesResponse{AdapterVersion: v1.AdapterVersion, Capabilities: capabilities}, http.StatusOK)
 		})
 		r.Get("/outbox", adapterQuery(func(req *http.Request) (v1.OutboxResponse, error) {
 			after, limit := adapterPage(req)
@@ -78,6 +92,19 @@ func FederationAdapter(repo appchat.FederationStore, secret, uploadDir string, p
 		r.Get("/users/{user}", adapterByID("user", func(req *http.Request, id uuid.UUID) (v1.LocalUser, error) {
 			return repo.LocalUser(req.Context(), id)
 		}))
+		if commands != nil {
+			r.Get("/users/{user}/commands", adapterByID("user", func(req *http.Request, id uuid.UUID) (botCommandList, error) {
+				room, err := uuid.Parse(req.URL.Query().Get("local_room_id"))
+				if err != nil {
+					return botCommandList{}, appchat.FederationError{Status: http.StatusBadRequest, Code: v1.ErrorCodeInvalidRequest}
+				}
+				list, err := commands(req.Context(), shared.IDFromUUID(id), shared.IDFromUUID(room))
+				if shared.IsDomainError(err, shared.CodeNotFound) {
+					err = appchat.FederationError{Status: http.StatusNotFound, Code: v1.ErrorCodeNotFound}
+				}
+				return botCommandList{Items: list}, err
+			}))
+		}
 		r.Get("/rooms", adapterQuery(func(req *http.Request) (v1.RoomListResponse, error) {
 			after, limit := adapterPage(req)
 			return repo.Rooms(req.Context(), req.URL.Query().Get("role"), after, limit)

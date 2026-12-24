@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"runtime/debug"
 	"sync"
 )
@@ -149,7 +150,9 @@ func (c *Conn) dispatch(ctx context.Context, m message) {
 func (c *Conn) handle(ctx context.Context, m message) (result any, err error) {
 	defer func() {
 		if v := recover(); v != nil {
-			result, err = nil, &Error{Code: CodeInternal, Message: fmt.Sprintf("处理 %s 时崩溃: %v\n%s", m.Method, v, debug.Stack())}
+			// 错误会显示给使用者，崩溃的细节只写日志。
+			slog.Error(fmt.Sprintf("处理 %s 时崩溃: %v\n%s", m.Method, v, debug.Stack()))
+			result, err = nil, &Error{Code: CodeInternal, Message: "处理时出错了"}
 		}
 	}()
 	return c.handler(ctx, m.Method, m.Params)

@@ -3,6 +3,8 @@ import {
 	type Call,
 	type CallResult,
 	type ChatAsker,
+	type ChatCommand,
+	type ChatCommandsRequest,
 	type ChatIncoming,
 	type ChatOutgoing,
 	type Confirmation,
@@ -190,6 +192,12 @@ export class MofuBot {
 	/** 转交一条聊天室消息 */
 	async chat(message: ChatIncoming): Promise<void> {
 		await this.#request("POST", "/v1/site/chat", message);
+	}
+
+	/** 列出一个聊天室里现在能用的命令，用来在输入 / 时提示。结果随插件的安装和设置变化，不要长期保存 */
+	async chatCommands(request: ChatCommandsRequest): Promise<ChatCommand[]> {
+		const { commands } = (await this.#request("POST", "/v1/site/chat/commands", request)) as { commands: ChatCommand[] };
+		return commands;
 	}
 
 	/** 保持连接直到 signal 中止，断线后自动重试 */

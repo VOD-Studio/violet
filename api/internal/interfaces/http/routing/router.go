@@ -543,6 +543,7 @@ func registerChatRoutes(v1 chi.Router, d *Deps) {
 		r.With(d.SessionAuth).Get("/conversations/{conversationId}", h.GetConversation)
 		r.With(d.SessionAuth).Patch("/conversations/{conversationId}", h.RenameConversation)
 		r.With(d.SessionAuth).Get("/conversations/{conversationId}/members", h.ListMembers)
+		r.With(d.SessionAuth).Get("/conversations/{conversationId}/commands", h.ListBotCommands)
 		r.With(d.SessionAuth).Post("/conversations/{conversationId}/members", h.InviteMember)
 		r.With(d.SessionAuth).Delete("/conversations/{conversationId}/members/me", h.LeaveConversation)
 		r.With(d.SessionAuth).Delete("/conversations/{conversationId}/members/{userId}", h.RemoveMember)

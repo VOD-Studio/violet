@@ -74,7 +74,10 @@ export interface Confirmation {
 
 export interface Command {
 	name: string;
+	aliases?: string[];
 	description: string;
+	/** 提供它的插件，自己的命令没有 */
+	source?: string;
 }
 
 export interface TurnEvent {
