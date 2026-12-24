@@ -2,6 +2,7 @@
 """找出与发布源码对应的 MofuBot 镜像，输出 ghcr.io/vod-studio/mofubot@sha256:…。
 
 MofuBot 工作流按 mofubot/ 的 git tree 给镜像打标签，因此源码相同就能找到同一个镜像。
+翻唱服务的镜像 mofubot-cover 对应 mofubot/cover/，用 --component cover 查找。
 找不到时输出为空并给出警告，由部署沿用正在运行的版本，不阻断站点发布。
 """
 
@@ -17,7 +18,8 @@ import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-REPOSITORY = "vod-studio/mofubot"
+# 组成部分: (镜像, 源码目录)
+COMPONENTS = {"mofubot": ("vod-studio/mofubot", "mofubot"), "cover": ("vod-studio/mofubot-cover", "mofubot/cover")}
 REGISTRY = "https://ghcr.io"
 DIGEST = re.compile(r"sha256:[a-f0-9]{64}\Z")
 ACCEPT = ", ".join((
@@ -28,21 +30,21 @@ ACCEPT = ", ".join((
 ))
 
 
-def tree(source):
-    """发布源码不含 mofubot/ 时返回空。"""
-    result = subprocess.run(["git", "-C", str(source), "rev-parse", "--verify", "--quiet", "HEAD:mofubot"],
+def tree(source, folder):
+    """发布源码不含这个目录时返回空。"""
+    result = subprocess.run(["git", "-C", str(source), "rev-parse", "--verify", "--quiet", "HEAD:" + folder],
                             capture_output=True, text=True, check=False)
     return result.stdout.strip()
 
 
-def digest(tag, user, token, opener=urlopen):
+def digest(repository, tag, user, token, opener=urlopen):
     """返回标签当前的摘要，尚未发布时返回 None。"""
     basic = base64.b64encode(f"{user}:{token}".encode()).decode()
-    request = Request(f"{REGISTRY}/token?service=ghcr.io&scope=repository:{REPOSITORY}:pull",
+    request = Request(f"{REGISTRY}/token?service=ghcr.io&scope=repository:{repository}:pull",
                       headers={"Authorization": "Basic " + basic})
     with opener(request, timeout=15) as response:
         bearer = json.load(response)["token"]
-    request = Request(f"{REGISTRY}/v2/{REPOSITORY}/manifests/{tag}", method="HEAD",
+    request = Request(f"{REGISTRY}/v2/{repository}/manifests/{tag}", method="HEAD",
                       headers={"Authorization": "Bearer " + bearer, "Accept": ACCEPT})
     try:
         with opener(request, timeout=15) as response:
@@ -56,18 +58,18 @@ def digest(tag, user, token, opener=urlopen):
     return value
 
 
-def resolve(tag, find, wait, sleep=time.sleep, clock=time.monotonic):
+def resolve(repository, tag, find, wait, sleep=time.sleep, clock=time.monotonic):
     """镜像可能还在构建，在 wait 秒内反复查询。"""
     deadline = clock() + wait
     while True:
         try:
             if value := find(tag):
-                return f"ghcr.io/{REPOSITORY}@{value}"
+                return f"ghcr.io/{repository}@{value}"
             problem = "镜像还没有发布"
         except (OSError, URLError, ValueError, KeyError) as error:
             problem = str(error)
         if clock() >= deadline:
-            print(f"::warning::没有找到 MofuBot 镜像 {tag}（{problem}），沿用正在运行的版本", file=sys.stderr)
+            print(f"::warning::没有找到镜像 {repository}:{tag}（{problem}），沿用正在运行的版本", file=sys.stderr)
             return ""
         sleep(15)
 
@@ -75,11 +77,13 @@ def resolve(tag, find, wait, sleep=time.sleep, clock=time.monotonic):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-root", type=Path, required=True)
+    parser.add_argument("--component", choices=COMPONENTS, default="mofubot")
     parser.add_argument("--wait", type=int, default=300)
     args = parser.parse_args()
-    if revision := tree(args.source_root):
+    repository, folder = COMPONENTS[args.component]
+    if revision := tree(args.source_root, folder):
         user, token = os.environ["GH_ACTOR"], os.environ["GH_TOKEN"]
-        print(resolve("tree-" + revision, lambda tag: digest(tag, user, token), args.wait))
+        print(resolve(repository, "tree-" + revision, lambda tag: digest(repository, tag, user, token), args.wait))
 
 
 if __name__ == "__main__":

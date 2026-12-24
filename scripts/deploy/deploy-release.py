@@ -30,6 +30,7 @@ SOURCE_COMPOSE_DIR = Path("deploy/compose")
 MOFUBOT_IMAGE = re.compile(r"ghcr\.io/vod-studio/mofubot@sha256:[a-f0-9]{64}\Z")
 MOFUBOT_SECRETS = ("site-key", "admin-token", "secret-key")
 MOFUBOT_NGINX_MARK = "\n# --- mofubot ---\n"
+COVER_IMAGE = re.compile(r"ghcr\.io/vod-studio/mofubot-cover@sha256:[a-f0-9]{64}\Z")
 DOMAIN_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z")
 
 
@@ -122,6 +123,9 @@ class Deployment:
             for name in MOFUBOT_SECRETS:
                 env["VIOLET_MOFUBOT_" + name.replace("-", "_").upper()] = (
                     self.state / "mofubot" / name).read_text().strip()
+        if manifest.get("cover_image"):
+            env["MOFUBOT_COVER_IMAGE"] = manifest["cover_image"]
+            env["MOFUBOT_COVER_URL"] = "http://mofubot-cover:8790/v1"
         command = ["docker", "compose", "--project-directory", str(self.root), "--env-file", str(self.root / ".env")]
         for filename in (*COMPOSE_FILES, ".release-images.json"):
             command.extend(["-f", str(folder / filename)])
@@ -133,9 +137,9 @@ class Deployment:
     def pull_image(self, name):
         self.retry_pull(name, lambda timeout: self.run(["docker", "pull", name], timeout=timeout))
 
-    def retry_pull(self, name, pull):
-        attempts = self.args.pull_attempts
-        timeout = self.args.pull_timeout
+    def retry_pull(self, name, pull, attempts=None, timeout=None):
+        attempts = attempts or self.args.pull_attempts
+        timeout = timeout or self.args.pull_timeout
         for attempt in range(attempts):
             started = time.monotonic()
             self.log(f"Pulling {name} (attempt {attempt + 1}/{attempts}, timeout {timeout}s)")
@@ -242,6 +246,27 @@ class Deployment:
             if not path.exists():
                 atomic_write(path, secrets.token_hex(32) + "\n")
 
+    def cover_image(self, candidate, previous, compose, rollback):
+        """翻唱服务是可选的：off 停用，留空沿用正在运行的版本。没有 MofuBot 或配置里没有它时停用。"""
+        if not candidate["mofubot_image"] or "violet-mofubot-cover" not in compose.read_text():
+            return None
+        image = os.environ.get("MOFUBOT_COVER_IMAGE", "").strip()
+        if rollback or self.args.component == "web" or not image:
+            return previous.get("cover_image")
+        if image != "off" and not COVER_IMAGE.fullmatch(image):
+            raise DeployError("MOFUBOT_COVER_IMAGE must be a GHCR digest")
+        return None if image == "off" else image
+
+    def pull_cover(self, image, running):
+        """镜像有几百兆，又不是站点必需的，拉取失败时沿用正在运行的版本。"""
+        try:
+            self.retry_pull(image, lambda timeout: self.run(["docker", "pull", image], timeout=timeout),
+                            attempts=2, timeout=self.args.pull_timeout * 3)
+            return image
+        except (DeployError, subprocess.TimeoutExpired) as error:
+            print(f"::warning::翻唱服务的镜像没有拉取成功（{error_summary(error)}），这次不更新它", flush=True)
+            return running
+
     def prepare_kizuna_config(self, domain):
         if len(domain) > 253 or not all(DOMAIN_LABEL.fullmatch(label) for label in domain.split(".")):
             raise DeployError("KIZUNA_DOMAIN must be a lowercase DNS name")
@@ -320,7 +345,7 @@ class Deployment:
 
     def switch_containers(self, manifest, displaced):
         self.compose(manifest, "up", "-d", "--no-build", "--no-deps", "api", "web")
-        for service, key in (("kizuna", "kizuna_domain"), ("mofubot", "mofubot_image")):
+        for service, key in (("kizuna", "kizuna_domain"), ("mofubot", "mofubot_image"), ("mofubot-cover", "cover_image")):
             if manifest.get(key):
                 self.compose(manifest, "up", "-d", "--no-build", "--no-deps", service)
             elif displaced.get(key):
@@ -620,6 +645,7 @@ class Deployment:
         if candidate.get("mofubot_image"):
             nginx["content"] += MOFUBOT_NGINX_MARK + snippet
         write_json(new_config / "nginx.json", nginx)
+        candidate["cover_image"] = self.cover_image(candidate, previous, new_config / COMPOSE_FILES[0], rollback)
         self.log("Validating compose configuration")
         self.compose(candidate, "config", "--quiet", config_root=new_config)
         for component in ("api", "web"):
@@ -630,6 +656,8 @@ class Deployment:
                 self.inspect_image(image)
         if not rollback and candidate.get("mofubot_image"):
             self.pull_image(candidate["mofubot_image"])
+        if not rollback and candidate["cover_image"] != previous.get("cover_image") and candidate["cover_image"]:
+            candidate["cover_image"] = self.pull_cover(candidate["cover_image"], previous.get("cover_image"))
         archive = self.state / "versions" / candidate["version"]
         if archive.exists():
             recorded = json.loads((archive / "manifest.json").read_text())
