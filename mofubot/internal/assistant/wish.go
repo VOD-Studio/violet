@@ -116,6 +116,9 @@ func (r *run) check(ctx context.Context, toolbox []Tool, situation, reply string
 		w, err = r.judge(ctx, models.TaskChat, offered, situation, reply)
 	}
 	checking.Status = "ok"
+	if err != nil {
+		checking.Status = "error"
+	}
 	r.show(func(p *process) *protocol.Step { return p.put(checking) })
 	if ctx.Err() != nil {
 		return "", ctx.Err()

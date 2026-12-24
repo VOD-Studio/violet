@@ -138,3 +138,32 @@ func TestThoughtsAreNotSaved(t *testing.T) {
 		t.Fatalf("历史里只应留下步骤：%s %v", raw, err)
 	}
 }
+
+// 没有做成的步骤不能显示成做完了。
+func TestRoomShowsFailedSteps(t *testing.T) {
+	r := newChatRoom(t)
+	r.site.Hello.ChatProcess = true
+	list, err := r.app.Assistant.Models.Models(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	list[0].Vision = true
+	if _, err := r.app.Assistant.Models.SaveModel(t.Context(), list[0]); err != nil {
+		t.Fatal(err)
+	}
+	r.model.mu.Lock()
+	r.model.background = map[string]string{"描述这些图片": " ", "有没有真的做到": "乱写"}
+	r.model.mu.Unlock()
+	r.model.script(reply{text: "这是一盆花"})
+	r.say("小明", "帮我看看这是什么", func(m *protocol.ChatMessage) {
+		m.Mentioned, m.Images = true, []string{"data:image/png;base64,iVBORw0KGgo="}
+	})
+	m, _ := r.final()
+	got := map[string]string{}
+	for _, s := range m.Process.Steps {
+		got[s.Title] = s.Status
+	}
+	if m.Text != "这是一盆花" || got["看图片"] != "error" || got["核对有没有办到"] != "error" {
+		t.Errorf("应标为没有成功：%s %v", m.Text, got)
+	}
+}

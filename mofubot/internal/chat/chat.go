@@ -1073,8 +1073,10 @@ func (s *Service) listen(ctx context.Context, siteID, roomID string, l *live, d 
 	fresh := l.voices
 	l.voices = nil
 	l.mu.Unlock()
+	failed := false
 	if len(fresh) > 0 {
-		defer d.doing("听语音", protocol.IconVoice)()
+		done := d.doing("听语音", protocol.IconVoice)
+		defer func() { done(!failed) }()
 	}
 	for i, v := range fresh {
 		text, err := s.Assistant.Models.Listen(ctx, models.Call{Task: models.TaskHearing, SiteID: siteID}, v.sound)
@@ -1083,11 +1085,13 @@ func (s *Service) listen(ctx context.Context, siteID, roomID string, l *live, d 
 			l.mu.Lock()
 			l.voices = append(slices.Clone(fresh[i:]), l.voices...)
 			l.mu.Unlock()
+			failed = true
 			return
 		}
 		if err == nil && text != "" && !settings.Blocked(text, blocked) {
 			err = s.heard(ctx, siteID, roomID, v.id, clip(text, 2000))
 		}
+		failed = failed || err != nil || text == ""
 		if err != nil {
 			slog.Warn("识别聊天语音失败", "error", err)
 		}
@@ -1108,8 +1112,10 @@ func (s *Service) lookAtImages(ctx context.Context, siteID, roomID string, l *li
 		}
 	}
 	l.mu.Unlock()
+	var failed atomic.Bool
 	if len(fresh) > 0 {
-		defer d.doing("看图片", protocol.IconImage)()
+		done := d.doing("看图片", protocol.IconImage)
+		defer func() { done(!failed.Load()) }()
 	}
 	var wg sync.WaitGroup
 	defer wg.Wait()
@@ -1127,6 +1133,9 @@ func (s *Service) lookAtImages(ctx context.Context, siteID, roomID string, l *li
 				}
 			}
 			l.mu.Unlock()
+		}
+		if err != nil || text == "" {
+			failed.Store(true)
 		}
 		if err != nil {
 			slog.Warn("识别聊天图片失败", "error", err)
