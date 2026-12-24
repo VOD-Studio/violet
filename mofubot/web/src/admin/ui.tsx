@@ -89,12 +89,12 @@ export function Overlays() {
 			<Sonner
 				position="bottom-center"
 				offset={{ bottom: 28 }}
-				mobileOffset={{ bottom: 112 }}
+				mobileOffset={{ bottom: 112, left: 0, right: 0 }}
 				toastOptions={{
 					unstyled: true,
 					classNames: {
 						toast:
-							"mx-auto flex w-fit max-w-[min(32rem,calc(100vw-2rem))] items-center gap-2 rounded-3xl bg-sun px-5 py-3 font-cute text-lg/snug text-plum shadow-[0_0_0_4px_#fff,0_12px_22px_var(--shade)]",
+							"inset-x-0 mx-auto flex w-fit max-w-[min(32rem,calc(100vw-2rem))] items-center gap-2 rounded-3xl bg-sun px-5 py-3 font-cute text-lg/snug text-plum shadow-[0_0_0_4px_#fff,0_12px_22px_var(--shade)]",
 						error: "!bg-[#ffc9da]",
 						icon: "hidden",
 					},
