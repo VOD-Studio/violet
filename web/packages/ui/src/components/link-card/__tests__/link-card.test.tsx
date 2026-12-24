@@ -41,6 +41,20 @@ describe("LinkCard", () => {
 		expect(screen.getByRole("img").getAttribute("src")).toBe(preview.imageSrc);
 	});
 
+	it.each([
+		{ naturalWidth: 1200, naturalHeight: 630, fit: null },
+		{ naturalWidth: 400, naturalHeight: 400, fit: "contain" },
+		{ naturalWidth: 300, naturalHeight: 600, fit: "contain" },
+	])("横图铺满封面，方图和竖图完整显示：%j", ({ fit, ...size }) => {
+		render(<LinkCard {...preview} />);
+		const image = screen.getByRole("img");
+		for (const [key, value] of Object.entries(size)) {
+			Object.defineProperty(image, key, { value });
+		}
+		fireEvent.load(image);
+		expect(image.getAttribute("data-fit")).toBe(fit);
+	});
+
 	it("无图不保留图位，忽略标点与大小写后的重复信息不呈现", () => {
 		render(
 			<LinkCard

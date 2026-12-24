@@ -2,14 +2,15 @@
 
 @layer components {
 	/*
-	 * 链接卡：纸片底色 + 软影 + 12 圆角，缩略图随卡角裁切。
-	 * 常态描边保持不变，悬停不高亮边框、不位移、不缩放；窄容器收窄缩略图并压紧内边距。
+	 * 链接卡：纸片底色 + 软影 + 12 圆角。封面占一个 1.91:1 的固定位置，加载前后高度不变。
+	 * 窄容器里封面在上、占满宽度；宽容器里封面在左，留出内边距。悬停不高亮边框、不位移、不缩放。
 	 */
 	.v-link-card {
 		box-sizing: border-box;
 		container-type: inline-size;
 		display: flex;
-		align-items: stretch;
+		flex-wrap: wrap;
+		align-items: center;
 		inline-size: 100%;
 		min-inline-size: 0;
 		max-inline-size: 100%;
@@ -35,12 +36,12 @@
 
 	.v-link-card__thumbnail {
 		position: relative;
-		flex: 0 0 6rem;
-		min-block-size: 6rem;
+		flex: 0 0 100%;
+		aspect-ratio: 1.91;
 		overflow: hidden;
 		/* 卡内裁切：半径减掉外层 1px 描边 */
 		border-start-start-radius: calc(var(--radius-12, 12px) - 1px);
-		border-end-start-radius: calc(var(--radius-12, 12px) - 1px);
+		border-start-end-radius: calc(var(--radius-12, 12px) - 1px);
 		background: var(--muted);
 	}
 
@@ -53,9 +54,14 @@
 		object-fit: cover;
 	}
 
+	/* 方图和竖图裁成横条会只剩中间一截，改为完整显示。 */
+	.v-link-card__image[data-fit="contain"] {
+		object-fit: contain;
+	}
+
 	.v-link-card__body {
 		display: flex;
-		flex: 1;
+		flex: 1 1 0;
 		flex-direction: column;
 		justify-content: center;
 		gap: 0.25rem;
@@ -119,13 +125,12 @@
 		white-space: nowrap;
 	}
 
-	@container (max-width: 24rem) {
+	@container (min-width: 28rem) {
 		.v-link-card__thumbnail {
-			flex-basis: 5rem;
-			min-block-size: 5rem;
-		}
-		.v-link-card__body {
-			padding: 0.625rem;
+			flex-basis: 11rem;
+			margin: 0.75rem;
+			margin-inline-end: 0;
+			border-radius: var(--radius-8, 8px);
 		}
 	}
 }
