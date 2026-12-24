@@ -32,6 +32,8 @@ const (
 	// roomQueue 积压超过上限时丢弃新消息，不能拖慢站内聊天。
 	roomQueue   = 512
 	roomTimeout = 30 * time.Second
+	// roomLanes 是同时收发的聊天室数量，一个聊天室的图片读得慢时不耽误其他的。
+	roomLanes   = 8
 	maxIncoming = 8000
 )
 
@@ -117,16 +119,24 @@ type Rooms struct {
 	username string
 	// called 匹配推文正文中对它的 @。
 	called   *regexp.Regexp
-	incoming chan func(context.Context) error
-	outgoing chan Outgoing
-	// avatar 是上一次换上的头像，只在处理 incoming 时读写。
+	incoming *lanes
+	outgoing *lanes
+	// avatar 是上一次换上的头像，只在 Introduce 排队的任务里读写。
 	avatar string
 }
 
 func NewRooms(client Client, username string, ports RoomPorts) *Rooms {
 	return &Rooms{RoomPorts: ports, client: client, username: username,
-		called:   regexp.MustCompile(`(?i)@` + regexp.QuoteMeta(username) + `(?:[^a-z0-9_-]|$)`),
-		incoming: make(chan func(context.Context) error, roomQueue), outgoing: make(chan Outgoing, roomQueue)}
+		called: regexp.MustCompile(`(?i)@` + regexp.QuoteMeta(username) + `(?:[^a-z0-9_-]|$)`),
+
+		incoming: newLanes(roomLanes, roomQueue, func(_ string, err error) {
+			if !errors.Is(err, ErrChatDisabled) {
+				log.Warn().Err(err).Msg("为 MofuBot 转交消息或更新账号失败")
+			}
+		}),
+		outgoing: newLanes(roomLanes, roomQueue, func(room string, err error) {
+			log.Warn().Err(err).Str("room_id", room).Msg("MofuBot 发言失败")
+		})}
 }
 
 var _ appchat.MessageObserver = (*Rooms)(nil)
@@ -137,54 +147,30 @@ func (r *Rooms) run(ctx context.Context) {
 	}
 	var workers sync.WaitGroup
 	defer workers.Wait()
-	workers.Go(func() {
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case task := <-r.incoming:
-				call, cancel := context.WithTimeout(ctx, roomTimeout)
-				if err := task(call); err != nil && !errors.Is(err, ErrChatDisabled) && ctx.Err() == nil {
-					log.Warn().Err(err).Msg("为 MofuBot 转交消息或更新账号失败")
-				}
-				cancel()
-			}
-		}
-	})
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case out := <-r.outgoing:
-			call, cancel := context.WithTimeout(ctx, roomTimeout)
-			if err := r.send(call, out); err != nil && ctx.Err() == nil {
-				log.Warn().Err(err).Str("room_id", out.RoomID).Msg("MofuBot 发言失败")
-			}
-			cancel()
-		}
-	}
+	r.incoming.start(ctx, &workers)
+	r.outgoing.start(ctx, &workers)
+	<-ctx.Done()
+	r.incoming.stop()
+	r.outgoing.stop()
 }
 
-func (r *Rooms) enqueue(task func(context.Context) error) {
-	select {
-	case r.incoming <- task:
-	default:
+// enqueue 排队转交消息或更新账号，key 相同的按顺序执行。
+func (r *Rooms) enqueue(key string, task func(context.Context) error) {
+	if !r.incoming.add(key, task) {
 		log.Warn().Msg("MofuBot 消息积压过多，丢弃新消息")
 	}
 }
 
-// Deliver 发出 MofuBot 的一条消息，按收到的顺序执行。
+// Deliver 发出 MofuBot 的一条消息，同一个聊天室按收到的顺序执行。
 func (r *Rooms) Deliver(out Outgoing) {
-	select {
-	case r.outgoing <- out:
-	default:
+	if !r.outgoing.add(out.RoomID, func(ctx context.Context) error { return r.send(ctx, out) }) {
 		log.Warn().Str("room_id", out.RoomID).Msg("MofuBot 发言积压过多，丢弃新消息")
 	}
 }
 
 // Introduce 把自动账号的名字和头像换成 MofuBot 现在的人设。账号已停用时不改。
 func (r *Rooms) Introduce(profile Profile) {
-	r.enqueue(func(ctx context.Context) error {
+	r.enqueue("", func(ctx context.Context) error {
 		bot, err := r.account(ctx)
 		if err != nil || bot == nil {
 			return err
@@ -259,7 +245,7 @@ func (r *Rooms) MessageSaved(conversation *domainchat.Conversation, message appc
 		return
 	}
 	id, title, direct := conversation.ID(), conversation.Title(), conversation.Kind() == domainchat.ConversationDirect
-	r.enqueue(func(ctx context.Context) error {
+	r.enqueue(id.String(), func(ctx context.Context) error {
 		bot, err := r.member(ctx, id)
 		if err != nil || bot == nil {
 			return err
@@ -325,7 +311,7 @@ func (r *Rooms) image(ctx context.Context, media appchat.MediaDTO) string {
 
 // MessageRemoved 见 appchat.MessageObserver。
 func (r *Rooms) MessageRemoved(conversationID, messageID shared.ID) {
-	r.enqueue(func(ctx context.Context) error {
+	r.enqueue(conversationID.String(), func(ctx context.Context) error {
 		bot, err := r.member(ctx, conversationID)
 		if err != nil || bot == nil {
 			return err
@@ -407,7 +393,7 @@ func clip(text string, limit int) string {
 func (r *Rooms) HandleEvent(_ context.Context, event shared.DomainEvent) error {
 	switch e := event.(type) {
 	case domaintweet.TweetCreated:
-		r.enqueue(func(ctx context.Context) error {
+		r.enqueue(tweetRoom+event.AggregateID().String(), func(ctx context.Context) error {
 			bot, err := r.account(ctx)
 			if err != nil || bot == nil || e.AuthorID.Equal(bot.UserID()) {
 				return err
@@ -421,7 +407,7 @@ func (r *Rooms) HandleEvent(_ context.Context, event shared.DomainEvent) error {
 			return r.client.Chat(ctx, Incoming{Room: commentRoom(tweet), Message: message})
 		})
 	case domaintweet.TweetCommented:
-		r.enqueue(func(ctx context.Context) error {
+		r.enqueue(tweetRoom+event.AggregateID().String(), func(ctx context.Context) error {
 			bot, err := r.account(ctx)
 			if err != nil || bot == nil || e.ActorID.Equal(bot.UserID()) {
 				return err

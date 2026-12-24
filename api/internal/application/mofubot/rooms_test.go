@@ -257,8 +257,11 @@ func roomSetup(t *testing.T) (*Rooms, *roomSite, *fakeBot, func()) {
 	site.users = append(site.users, roomUser(t, "alice", "小爱", false))
 	require.NoError(t, rooms.prepare(t.Context()))
 	return rooms, site, bot, func() {
-		for len(rooms.incoming) > 0 {
-			require.NoError(t, (<-rooms.incoming)(t.Context()))
+		for key, queue := range rooms.incoming.waiting {
+			delete(rooms.incoming.waiting, key)
+			for _, task := range queue {
+				require.NoError(t, task(t.Context()))
+			}
 		}
 	}
 }
