@@ -414,7 +414,7 @@ func (s *Service) hydrateMessageDTO(
 	}
 	if reply := message.BotReply(); reply != nil {
 		botReply := &BotReplyDTO{
-			Status: string(reply.Status()), Revision: reply.Revision(), UpdatedAt: reply.UpdatedAt().Format(time.RFC3339Nano),
+			Status: string(reply.StatusAt(s.now())), Revision: reply.Revision(), UpdatedAt: reply.UpdatedAt().Format(time.RFC3339Nano),
 			ToolCalls: botToolCallDTOs(reply.ToolCalls()),
 		}
 		if s.botRepo != nil {

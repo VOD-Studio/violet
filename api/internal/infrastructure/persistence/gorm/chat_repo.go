@@ -503,6 +503,33 @@ func (r *ChatRepository) UpdateMessage(ctx context.Context, message *domainchat.
 	})
 }
 
+// UpdateBotReply 见 ConversationRepository。完成时由触发器同步到其他站点。
+func (r *ChatRepository) UpdateBotReply(ctx context.Context, message *domainchat.Message) error {
+	reply := message.BotReply()
+	if reply == nil {
+		return domainshared.BadRequest("消息不是生成的回复")
+	}
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if reply.Status() == domainchat.BotReplyCompleted {
+			if err := r.saveFederationEmojiMedia(tx, message, true); err != nil {
+				return err
+			}
+		}
+		result := tx.Model(&model.ChatMessage{}).
+			Where("id = ? AND conversation_id = ? AND bot_revision < ? AND bot_status IN ? AND deleted_at IS NULL",
+				message.ID().UUID(), message.ConversationID().UUID(), reply.Revision(),
+				[]string{string(domainchat.BotReplyPending), string(domainchat.BotReplyThinking), string(domainchat.BotReplyStreaming)}).
+			Updates(map[string]any{
+				"content": message.Content(), "bot_status": string(reply.Status()), "bot_tool_calls": botToolCallsToJSON(reply.ToolCalls()),
+				"bot_revision": reply.Revision(), "bot_updated_at": reply.UpdatedAt(), "updated_at": message.UpdatedAt,
+			})
+		if result.Error == nil && result.RowsAffected == 0 {
+			return domainshared.Conflict("这条消息不能继续生成")
+		}
+		return result.Error
+	})
+}
+
 // SaveReadPosition 原子推进阅读位置，乱序请求不覆盖较新的水位与阅读时间。
 func (r *ChatRepository) SaveReadPosition(ctx context.Context, position *domainchat.ReadPosition) (bool, error) {
 	po := readPositionToPO(position)
@@ -911,6 +938,11 @@ func messageToPO(m *domainchat.Message) *model.ChatMessage {
 		DeletedAt: m.DeletedAt(), DeletedBy: deletedBy, EditedAt: m.EditedAt(), CreatedAt: m.CreatedAt(), UpdatedAt: m.UpdatedAt,
 		BotToolCalls: datatypes.JSON([]byte("[]")),
 	}
+	if reply := m.BotReply(); reply != nil {
+		status, updatedAt := string(reply.Status()), reply.UpdatedAt()
+		po.BotStatus, po.BotUpdatedAt, po.BotRevision = &status, &updatedAt, reply.Revision()
+		po.BotToolCalls = botToolCallsToJSON(reply.ToolCalls())
+	}
 	if song := m.MusicShare(); song != nil {
 		po.MusicShare = &model.ChatMusicShare{TrackID: song.TrackID, Title: song.Title, Artists: song.Artists, DurationMS: song.DurationMS, CoverURL: song.CoverURL}
 	}
@@ -950,6 +982,15 @@ func messageToDomain(po model.ChatMessage, mediaIDs []domainshared.ID) *domainch
 		musicShare = &domainchat.MusicShare{TrackID: song.TrackID, Title: song.Title, Artists: song.Artists, DurationMS: song.DurationMS, CoverURL: song.CoverURL}
 	}
 	return domainchat.ReconstructMessage(domainshared.IDFromUUID(po.ID), domainshared.IDFromUUID(po.ConversationID), domainshared.IDFromUUID(po.SenderID), domainchat.MessageType(po.MessageType), po.Content, mediaIDs, sharedTweetID, replyToID, po.IdempotencyKey, po.DeletedAt, deletedBy, po.EditedAt, botReply, musicShare, po.CreatedAt, po.UpdatedAt)
+}
+
+// botToolCallsToJSON 序列化生成过程，空列表存为 []。
+func botToolCallsToJSON(calls []domainchat.BotToolCall) datatypes.JSON {
+	encoded, err := json.Marshal(calls)
+	if err != nil || len(calls) == 0 {
+		return datatypes.JSON([]byte("[]"))
+	}
+	return datatypes.JSON(encoded)
 }
 
 // botToolCallsFromJSON 反序列化工具调用快照；数据损坏时降级为空列表，不阻断消息读取。

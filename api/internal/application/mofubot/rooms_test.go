@@ -33,6 +33,7 @@ type roomSite struct {
 	replies map[string]apptweet.CommentDTO
 
 	sent     []appchat.SendMessageInput
+	written  []appchat.BotReplyInput
 	refuse   error
 	comments []apptweet.CreateCommentInput
 	typing   int
@@ -145,6 +146,16 @@ func (s *roomSite) SendBotMessage(_ context.Context, in appchat.SendMessageInput
 	}
 	s.sent = append(s.sent, in)
 	return appchat.MessageDTO{}, nil
+}
+
+func (s *roomSite) SaveBotReply(_ context.Context, in appchat.BotReplyInput) error {
+	if s.refuse != nil {
+		err := s.refuse
+		s.refuse = nil
+		return err
+	}
+	s.written = append(s.written, in)
+	return nil
 }
 
 func (s *roomSite) SetTyping(context.Context, appchat.SetTypingInput) error { s.typing++; return nil }
@@ -405,6 +416,30 @@ func TestRoomsSend(t *testing.T) {
 	assert.Equal(t, domainchat.MessageVoice, site.sent[5].Type)
 	assert.Equal(t, "晚安", site.sent[5].Content)
 	assert.Len(t, site.sent[5].MediaIDs, 1)
+
+	draft := out
+	draft.ID, draft.Process = "out_6", &Process{State: "working", Steps: []Step{
+		{ID: "t", Kind: "think", Text: "先查一下", Status: "ok", MS: 1200},
+		{ID: "c", Kind: "tool", Title: "联网检索", Detail: "虎尾兰", Status: "rejected"},
+	}}
+	require.NoError(t, rooms.send(t.Context(), draft))
+	draft.Process.State = "done"
+	site.refuse = errors.New("被 @ 的人不在会话中")
+	require.NoError(t, rooms.send(t.Context(), draft))
+	site.refuse = shared.Conflict("已经删除")
+	require.NoError(t, rooms.send(t.Context(), draft), "被删掉的发言不再重发")
+	require.Len(t, site.written, 2)
+	first, last := site.written[0], site.written[1]
+	assert.Equal(t, domainchat.BotReplyThinking, first.Status)
+	assert.Equal(t, reply, first.ReplyToID.String())
+	assert.Equal(t, first.IdempotencyKey, last.IdempotencyKey)
+	assert.Equal(t, domainchat.BotReplyCompleted, last.Status)
+	assert.Equal(t, "@小爱 你好 ", last.Content)
+	assert.Equal(t, []domainchat.BotToolCall{
+		{ID: "t", Kind: domainchat.BotStepThink, Name: "思考", Text: "先查一下", Status: domainchat.BotToolCallCompleted, DurationMS: 1200},
+		{ID: "c", Name: "联网检索", Detail: "虎尾兰", Status: domainchat.BotToolCallFailed, Error: "已取消"},
+	}, first.Steps)
+	assert.Len(t, site.sent, 6)
 
 	site.member = false
 	require.NoError(t, rooms.send(t.Context(), out))

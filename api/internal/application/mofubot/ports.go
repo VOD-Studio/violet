@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"time"
 
+	domainchat "violet-api/internal/domain/chat"
 	domain "violet-api/internal/domain/mofubot"
 )
 
@@ -184,6 +185,27 @@ type Outgoing struct {
 	Voice string `json:"voice"`
 	// Card 要用本站卡片分享的内容，种类见 Cards。
 	Card *Card `json:"card"`
+	// Process 不为空时这条发言还在写，同一个 ID 会多次送达，每次都是完整内容。
+	Process *Process `json:"process"`
+}
+
+// Process 是一条发言写到哪一步了。
+type Process struct {
+	// State 是 working、writing、done 或 stopped，后两种之后不再更新。
+	State string `json:"state"`
+	Steps []Step `json:"steps"`
+}
+
+// Step 是写发言时的一段思考，或使用的一项功能。
+type Step struct {
+	ID      string                 `json:"id"`
+	Kind    string                 `json:"kind"`
+	Title   string                 `json:"title"`
+	Detail  string                 `json:"detail"`
+	Text    string                 `json:"text"`
+	Status  string                 `json:"status"`
+	Sources []domainchat.BotSource `json:"sources"`
+	MS      int64                  `json:"ms"`
 }
 
 // Card 指向一项可以用卡片显示的站内内容。

@@ -3,6 +3,7 @@ package gorm
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -660,6 +661,40 @@ func TestChatFederationBotImageOutbound(t *testing.T) {
 	require.Equal(t, "晚安", media.Caption)
 	require.Len(t, media.Items, 1)
 	require.Equal(t, "audio/mpeg", media.Items[0].MimeType)
+
+	// 正在写的回复只在本站显示，写完才同步；只留下过程的不同步。
+	next := outbox.NextCursor
+	steps := []chat.BotToolCall{{ID: "1", Kind: chat.BotStepThink, Name: "思考", Text: "先查\x00一下", Status: chat.BotToolCallCompleted}}
+	for i, content := range []string{"可以，它耐阴", ""} {
+		reply, err := chat.NewBotReplyMessage(room.ID(), bot, fmt.Sprintf("bot-reply-%d", i), time.Now(), nil)
+		require.NoError(t, err)
+		require.NoError(t, reply.AdvanceBotReply("", steps, chat.BotReplyThinking, time.Now()))
+		_, err = rooms.SaveMessage(ctx, reply, []shared.ID{owner}, nil)
+		require.NoError(t, err)
+		require.NoError(t, reply.AdvanceBotReply("可以，", steps, chat.BotReplyStreaming, time.Now()))
+		require.NoError(t, rooms.UpdateBotReply(ctx, reply))
+		outbox, err = federation.Outbox(ctx, next, 50, 0)
+		require.NoError(t, err)
+		require.Empty(t, outbox.Events)
+
+		require.NoError(t, reply.AdvanceBotReply(content, steps, chat.BotReplyCompleted, time.Now()))
+		require.NoError(t, rooms.UpdateBotReply(ctx, reply))
+		require.True(t, shared.IsDomainError(rooms.UpdateBotReply(ctx, reply), shared.CodeConflict), "结束后不能再保存")
+		stored, err := rooms.FindMessage(ctx, room.ID(), reply.ID())
+		require.NoError(t, err)
+		require.Equal(t, content, stored.Content())
+		require.Equal(t, chat.BotReplyCompleted, stored.BotReply().Status())
+		require.Equal(t, "先查一下", stored.BotReply().ToolCalls()[0].Text)
+		outbox, err = federation.Outbox(ctx, next, 50, 0)
+		require.NoError(t, err)
+		if content == "" {
+			require.Empty(t, outbox.Events)
+			continue
+		}
+		require.Len(t, outbox.Events, 1)
+		require.Equal(t, content, outbox.Events[0].FallbackText)
+		next = outbox.NextCursor
+	}
 }
 
 // 文件消息从一个站点到另一个站点：线上格式、旧版本站点看到的文字、下载范围与删除。

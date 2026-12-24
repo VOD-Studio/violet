@@ -71,6 +71,7 @@ type RoomMembers interface {
 type RoomChat interface {
 	SendBotMessage(ctx context.Context, in appchat.SendMessageInput) (appchat.MessageDTO, error)
 	SetTyping(ctx context.Context, in appchat.SetTypingInput) error
+	SaveBotReply(ctx context.Context, in appchat.BotReplyInput) error
 }
 
 type RoomTweets interface {
@@ -555,21 +556,71 @@ func (r *Rooms) send(ctx context.Context, out Outgoing) error {
 		_, err = r.Chat.SendBotMessage(ctx, in)
 		return err
 	}
+	post := func() error {
+		_, err := r.Chat.SendBotMessage(ctx, in)
+		return err
+	}
+	if out.Process != nil {
+		post = func() error { return r.Chat.SaveBotReply(ctx, botReply(in, *out.Process)) }
+	}
 	in.Content, err = r.mentions(ctx, out.Text, func(u *domainuser.User) string {
 		return "@(" + u.Username().String() + ":" + u.GetID().String() + ")"
 	})
 	if err != nil {
 		return err
 	}
-	_, err = r.Chat.SendBotMessage(ctx, in)
+	err = post()
+	if shared.IsDomainError(err, shared.CodeConflict) {
+		// 管理员已经删掉这条消息，剩下的内容不再发出。
+		return nil
+	}
 	if err != nil && (in.Content != out.Text || !in.ReplyToID.IsZero()) {
 		// 被 @ 的人已经离开或原消息已经删除时，改成普通文字再发一次。
 		in.ReplyToID = shared.ID{}
 		if in.Content, err = r.mentions(ctx, out.Text, func(u *domainuser.User) string { return "@" + displayName(u) }); err == nil {
-			_, err = r.Chat.SendBotMessage(ctx, in)
+			err = post()
 		}
 	}
 	return err
+}
+
+// botReply 把还在写的发言换成站内的格式。
+func botReply(in appchat.SendMessageInput, p Process) appchat.BotReplyInput {
+	status := domainchat.BotReplyFailed
+	switch p.State {
+	case "working":
+		status = domainchat.BotReplyThinking
+	case "writing":
+		status = domainchat.BotReplyStreaming
+	case "done":
+		status = domainchat.BotReplyCompleted
+	}
+	steps := make([]domainchat.BotToolCall, len(p.Steps))
+	for i, s := range p.Steps {
+		step := domainchat.BotToolCall{ID: s.ID, Name: s.Title, Detail: s.Detail, Text: s.Text, Sources: s.Sources, DurationMS: s.MS}
+		if s.Kind == domainchat.BotStepThink {
+			step.Kind, step.Name = domainchat.BotStepThink, "思考"
+		}
+		switch s.Status {
+		case "running":
+			step.Status = domainchat.BotToolCallRunning
+		case "ok":
+			step.Status = domainchat.BotToolCallCompleted
+		case "rejected":
+			step.Status, step.Error = domainchat.BotToolCallFailed, "已取消"
+		case "unknown":
+			step.Status, step.Error = domainchat.BotToolCallFailed, "结果未知"
+		case "stopped":
+			step.Status, step.Error = domainchat.BotToolCallFailed, "停下了"
+		default:
+			step.Status, step.Error = domainchat.BotToolCallFailed, "没有成功"
+		}
+		steps[i] = step
+	}
+	return appchat.BotReplyInput{
+		UserID: in.UserID, ConversationID: in.ConversationID, ReplyToID: in.ReplyToID, IdempotencyKey: in.IdempotencyKey,
+		Content: in.Content, Steps: steps, Status: status,
+	}
 }
 
 // attachment 准备要保存的图片或语音，address 是 data URL。
