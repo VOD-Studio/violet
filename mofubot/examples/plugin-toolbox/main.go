@@ -6,6 +6,8 @@ package main
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/VOD-Studio/mofubot/sdk/plugin"
 )
@@ -25,12 +28,13 @@ const maxNotes = 100
 
 var (
 	removal = regexp.MustCompile(`^(?:del|删)\s*(\d{1,4})$`)
-	rolls   = regexp.MustCompile(`^(?i)(\d{0,3})d(\d{1,6})$`)
+	rolls   = regexp.MustCompile(`^(?i)(\d{0,3})d(\d{1,6})(?:\s*([+-])\s*(\d{1,6}))?$`)
 )
 
 type toolbox struct {
 	sides    int
 	fortunes []string
+	zone     *time.Location
 	file     string
 
 	mu    sync.Mutex
@@ -45,6 +49,8 @@ func (b *toolbox) init(_ context.Context, _ *plugin.Host, p plugin.InitializePar
 	if len(b.fortunes) == 0 {
 		return errors.New("请至少填写一条签文")
 	}
+	hours, _ := p.Config["zone"].(float64)
+	b.zone = time.FixedZone("", int(hours*3600))
 	b.file, b.notes = filepath.Join(p.DataDir, "notes.json"), map[string][]string{}
 	raw, err := os.ReadFile(b.file)
 	if errors.Is(err, os.ErrNotExist) {
@@ -57,7 +63,7 @@ func (b *toolbox) init(_ context.Context, _ *plugin.Host, p plugin.InitializePar
 }
 
 func (b *toolbox) roll(_ context.Context, raw json.RawMessage, _ plugin.Scope) (plugin.Result, error) {
-	in := struct{ Count, Sides int }{1, b.sides}
+	in := struct{ Count, Sides, Bonus int }{1, b.sides, 0}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return plugin.Result{}, err
 	}
@@ -69,11 +75,24 @@ func (b *toolbox) roll(_ context.Context, raw json.RawMessage, _ plugin.Scope) (
 		n := rand.IntN(in.Sides) + 1 // #nosec G404 -- 游戏用途
 		points[i], total = fmt.Sprint(n), total+n
 	}
-	return plugin.Result{Text: fmt.Sprintf("点数 %s，合计 %d", strings.Join(points, "、"), total)}, nil
+	text := "点数 " + strings.Join(points, "、")
+	if in.Bonus != 0 {
+		text += fmt.Sprintf("，加值 %+d", in.Bonus)
+	}
+	return plugin.Result{Text: fmt.Sprintf("%s，合计 %d", text, total+in.Bonus)}, nil
 }
 
-func (b *toolbox) draw(context.Context, string, plugin.Scope) (plugin.Result, error) {
-	return plugin.Result{Text: "你抽到了：" + b.fortunes[rand.IntN(len(b.fortunes))]}, nil // #nosec G404 -- 游戏用途
+func (b *toolbox) draw(_ context.Context, _ string, s plugin.Scope) (plugin.Result, error) {
+	return plugin.Result{Text: "你今天抽到了：" + b.fortune(s, time.Now())}, nil
+}
+
+// fortune 让同一个人在同一天抽到的签不变，不用保存。不知道是谁时每次都随机。
+func (b *toolbox) fortune(s plugin.Scope, now time.Time) string {
+	if s.Speaker == "" {
+		return b.fortunes[rand.IntN(len(b.fortunes))] // #nosec G404 -- 游戏用途
+	}
+	sum := sha256.Sum256([]byte(s.SiteID + "/" + s.Speaker + "/" + now.In(b.zone).Format(time.DateOnly)))
+	return b.fortunes[binary.BigEndian.Uint64(sum[:])%uint64(len(b.fortunes))]
 }
 
 func (b *toolbox) addNote(_ context.Context, raw json.RawMessage, s plugin.Scope) (plugin.Result, error) {
@@ -101,13 +120,16 @@ func (b *toolbox) save(text string, s plugin.Scope) (plugin.Result, error) {
 	return plugin.Result{Text: "已记下"}, b.write()
 }
 
-// write 保存全部备忘。调用方持有 mu。
+// write 保存全部备忘，中途断电也不会留下半个文件。调用方持有 mu。
 func (b *toolbox) write() error {
 	data, err := json.Marshal(b.notes)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(b.file, data, 0o600)
+	if err := os.WriteFile(b.file+".new", data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(b.file+".new", b.file)
 }
 
 func (b *toolbox) listNotes(_ context.Context, _ json.RawMessage, s plugin.Scope) (plugin.Result, error) {
@@ -144,16 +166,17 @@ func (b *toolbox) memo(ctx context.Context, args string, s plugin.Scope) (plugin
 	return plugin.Result{Text: "删掉了"}, b.write()
 }
 
-// dice 是 /dice 命令，写法与跑团习惯相同，例如 2d20。
+// dice 是 /dice 命令，写法与跑团习惯相同，例如 2d20+3。
 func (b *toolbox) dice(ctx context.Context, args string, s plugin.Scope) (plugin.Result, error) {
 	in := map[string]int{}
 	if args != "" {
 		m := rolls.FindStringSubmatch(args)
 		if m == nil {
-			return plugin.Result{}, errors.New("写成 2d6 这样，表示两个六面骰")
+			return plugin.Result{}, errors.New("写成 2d6 或 1d20+3 这样，前面是个数，d 后面是面数")
 		}
 		in["count"], _ = strconv.Atoi(cmp.Or(m[1], "1"))
 		in["sides"], _ = strconv.Atoi(m[2])
+		in["bonus"], _ = strconv.Atoi(m[3] + m[4])
 	}
 	raw, err := json.Marshal(in)
 	if err != nil {
@@ -168,14 +191,14 @@ func main() {
 		Init: b.init,
 		Tools: []plugin.Tool{
 			{ToolInfo: plugin.ToolInfo{Name: "roll", Title: "掷骰子", ReadOnly: true, Description: "掷出真正随机的骰子。需要随机数时也可以使用。",
-				Parameters: json.RawMessage(`{"type":"object","properties":{"count":{"type":"integer","minimum":1,"maximum":20},"sides":{"type":"integer","minimum":2}}}`)}, Run: b.roll},
+				Parameters: json.RawMessage(`{"type":"object","properties":{"count":{"type":"integer","minimum":1,"maximum":20},"sides":{"type":"integer","minimum":2},"bonus":{"type":"integer","description":"加在合计上的数，可以是负数"}}}`)}, Run: b.roll},
 			{ToolInfo: plugin.ToolInfo{Name: "list_notes", Title: "查看备忘", ReadOnly: true, Description: "列出对方以前记下的备忘。"}, Run: b.listNotes},
-			{ToolInfo: plugin.ToolInfo{Name: "add_note", Title: "记下备忘", OwnData: true, Description: "替对方记下一条备忘，以后可以查看。",
+			{ToolInfo: plugin.ToolInfo{Name: "add_note", Title: "记下备忘", OwnData: true, Description: "替对方记下一条备忘，以后可以查看。能更新待办时用待办，不用这个。",
 				Parameters: json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","title":"内容"}},"required":["text"]}`)}, Run: b.addNote},
 		},
 		Commands: []plugin.Command{
-			{CommandInfo: plugin.CommandInfo{Name: "draw", Aliases: []string{"抽签"}, Description: "抽一支签"}, Run: b.draw},
-			{CommandInfo: plugin.CommandInfo{Name: "dice", Aliases: []string{"骰子"}, Description: "掷骰子，后面可以写 2d20"}, Run: b.dice},
+			{CommandInfo: plugin.CommandInfo{Name: "draw", Aliases: []string{"抽签"}, Description: "抽今天的签"}, Run: b.draw},
+			{CommandInfo: plugin.CommandInfo{Name: "dice", Aliases: []string{"骰子"}, Description: "掷骰子，后面可以写 2d20+3"}, Run: b.dice},
 			{CommandInfo: plugin.CommandInfo{Name: "memo", Aliases: []string{"备忘"}, Description: "看自己的备忘，后面写内容就是记下来，写“del 1”去掉第一条"}, Run: b.memo},
 		},
 	}).Serve()

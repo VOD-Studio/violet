@@ -431,11 +431,11 @@ func TestChatPluginCommands(t *testing.T) {
 	r.say("小明", "/memo del 1", nil)
 	r.next()
 	r.say("小明", "/抽签", nil)
-	if m := r.next(); !strings.HasPrefix(m.Text, "你抽到了") {
+	if m := r.next(); !strings.HasPrefix(m.Text, "你今天抽到了") {
 		t.Fatalf("中文名也应能用：%+v", m)
 	}
 	r.say("小明", "@Mofu /help", mention)
-	if m := r.next(); !strings.Contains(m.Text, "`/quiet` @ 我") || !strings.Contains(m.Text, "`/changelog` ") || !strings.Contains(m.Text, "`/draw` 抽一支签") || strings.Contains(m.Text, "/抽签") {
+	if m := r.next(); !strings.Contains(m.Text, "`/quiet` @ 我") || !strings.Contains(m.Text, "`/changelog` ") || !strings.Contains(m.Text, "`/draw` 抽今天的签") || strings.Contains(m.Text, "/抽签") {
 		t.Fatalf("应列出英文命令和中文说明：%+v", m)
 	}
 	r.say("小明", "/没有这个命令", nil)
