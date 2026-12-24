@@ -7,6 +7,21 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.33](https://github.com/VOD-Studio/violet/compare/v2.34.32...v2.34.33) (2026-12-24)
+
+
+### 新增
+
+* **chat:** 自动账号回复时逐步列出过程 ([e0f1c1e](https://github.com/VOD-Studio/violet/commit/e0f1c1efacf476cf2c49b830db79f822e500678f))
+* 机器人逐步显示在做什么，用选好的音色唱歌 ([075fb34](https://github.com/VOD-Studio/violet/commit/075fb34a163ac4a61fca7f7ecea906bb9368c586))
+
+
+### 修复
+
+* **chat:** 自动账号发的表情图片标成贴纸 ([d0a482a](https://github.com/VOD-Studio/violet/commit/d0a482adbb57aefe18ea99169c9d59b1f5758e2e))
+* **mofubot:** 各聊天室的消息互不等待 ([eee2eaf](https://github.com/VOD-Studio/violet/commit/eee2eafb3fbdda75d0fa293016a9e5a39a7351d7))
+* **web/chat:** 自动账号的图片和贴纸不再套气泡 ([3db70b0](https://github.com/VOD-Studio/violet/commit/3db70b0423c96f0e7249c911f9ec82f56fc180ba))
+
 ## [2.34.32](https://github.com/VOD-Studio/violet/compare/v2.34.31...v2.34.32) (2026-12-24)
 
 
