@@ -238,6 +238,8 @@ export interface Persona {
 	states?: string[];
 	state_chance?: number;
 	sticker_chance?: number;
+	/** 默认优先使用的表情包分组或在线套组地址 */
+	sticker_groups?: string[];
 	boundaries?: string;
 	group?: string;
 	private?: string;
@@ -375,11 +377,18 @@ export interface StickerKit {
 	syncing: boolean;
 	error?: string;
 }
+/** 管理员上传的压缩包分组 */
+export interface LocalStickerPack {
+	id: string;
+	title: string;
+	count: number;
+}
 export interface StickerLibrary {
 	stickers: Sticker[];
 	/** off 是停用的分组 */
 	settings: { collect: boolean; max_collected: number; kits: string[]; off: string[] };
 	kits: StickerKit[];
+	packs: LocalStickerPack[];
 	can_analyze: boolean;
 }
 export interface PluginField {

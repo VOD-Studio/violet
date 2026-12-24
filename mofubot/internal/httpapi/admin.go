@@ -312,6 +312,9 @@ func (s *Server) assistantAdminRoutes() {
 		if in.PersonaID != before.PersonaID || in.FollowPersona && !before.FollowPersona {
 			s.introduce(ctx, siteID)
 		}
+		if in.PersonaID != before.PersonaID {
+			s.preparePersonaStickers(ctx, in.PersonaID)
+		}
 		return a.Settings.Get(ctx, siteID)
 	})
 	s.admin("GET /v1/admin/prompts", func(w http.ResponseWriter, _ *http.Request) {
