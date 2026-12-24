@@ -735,6 +735,12 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 		d = s.draftFor(current.ID, l, *room, config, calls[len(calls)-1])
 		d.begin()
 	}
+	// 看不到过程的聊天室从听语音、看图起就一直显示正在输入。
+	indicate, idle := !room.Comments && (d == nil || d.hidden), func() {}
+	defer func() { idle() }()
+	if indicate && level == called {
+		idle = s.typing(ctx, current.ID, roomID)
+	}
 	s.listen(ctx, current.ID, roomID, l, d, config.Chat.BlockedWords)
 	s.lookAtImages(ctx, current.ID, roomID, l, d)
 	messages, err := s.recent(ctx, current.ID, roomID, contextMessages)
@@ -766,8 +772,7 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 		}
 		target = d.Message
 	}
-	idle := func() {}
-	if !room.Comments && (d == nil || d.hidden) {
+	if indicate && level != called {
 		idle = s.typing(ctx, current.ID, roomID)
 	}
 	started := time.Now()
