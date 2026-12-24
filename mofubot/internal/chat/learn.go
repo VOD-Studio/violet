@@ -81,7 +81,7 @@ func (s *Service) learnOnce(ctx context.Context, current *site.Site, room Room, 
 		FROM chat_rooms r WHERE r.site_id = ? AND r.id = ? AND r.learn = 1`, current.ID, room.ID).Scan(&from, &count); err != nil || count < learnEvery {
 		return err
 	}
-	all, err := s.recent(ctx, current.ID, room.ID, keepMessages)
+	all, err := s.recent(ctx, current.ID, room.ID, digestMessages)
 	if err != nil {
 		return err
 	}

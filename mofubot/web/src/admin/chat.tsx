@@ -1,12 +1,12 @@
 import { useRef, useState } from "react";
 import { when } from "../shared/format.ts";
-import { api, type ChatRoom, type ChatSettings, type Observation, type Settings, type Site } from "./api.ts";
+import type { ChatRoom, ChatSettings, Observation, Settings, Site } from "./api.ts";
 import { Picks } from "./audience.tsx";
 import { HOUR_LEVELS, hoursFrom, levelOf, periodsFrom } from "./hours.ts";
 import { Die, Tape } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
 import { MemoryView } from "./memory.tsx";
-import { change, useData } from "./query.ts";
+import { amend, useData } from "./query.ts";
 import { Feed, Said, Say, Typing, useRehearsal } from "./rehearsal.tsx";
 import { Column, Columns, useWide } from "./scroll.tsx";
 import { Button, Check, Detail, Empty, Hint, Item, List, report, Seg, useSettled } from "./ui.tsx";
@@ -36,23 +36,14 @@ function Rooms({ base, site }: { base: string; site: Site }) {
 	const [chosen, setChosen] = useState("");
 	const wide = useWide();
 	const room = rooms.find((r) => r.id === chosen) ?? rooms[0];
-	const saveChat = async (patch: Partial<ChatSettings>) => {
-		// 其他标签页可能改过别的设置，保存前重新读取
-		const now = await api<Settings>("GET", `${base}/settings`);
-		await change("PUT", `${base}/settings`, { ...now, chat: { ...now.chat, ...patch } });
-	};
+	const saveChat = (patch: Partial<ChatSettings>) =>
+		amend<Settings>(`${base}/settings`, (now) => ({ ...now, chat: { ...now.chat, ...patch } }));
 	if (!room)
 		return (
 			<Empty title="还没有加入聊天室">
 				把助手的账号加进网站的聊天室，那里有人说话之后就会出现在这里。
 				<div className="mx-auto mt-4 max-w-xs text-left text-ink">
-					<Check
-						label="在群里发言"
-						value={settings.chat.enabled}
-						onChange={(enabled) => {
-							saveChat({ enabled }).catch(report);
-						}}
-					/>
+					<Check label="在群里发言" value={settings.chat.enabled} onChange={(enabled) => saveChat({ enabled })} />
 				</div>
 			</Empty>
 		);
@@ -195,6 +186,10 @@ const nearest = (frequency: number) =>
 		0,
 	);
 
+/** 改一个聊天室的设置，其余的保持服务端现在的样子 */
+const saveRoom = (base: string, room: ChatRoom, patch: Partial<ChatRoom>) =>
+	amend<{ rooms: ChatRoom[] }>(`${base}/rooms`, ({ rooms }) => ({ ...(rooms.find((r) => r.id === room.id) ?? room), ...patch }));
+
 function RoomSettings({
 	base,
 	room,
@@ -206,12 +201,9 @@ function RoomSettings({
 	room: ChatRoom;
 	rooms: ChatRoom[];
 	settings: Settings;
-	saveChat: (patch: Partial<ChatSettings>) => Promise<void>;
+	saveChat: (patch: Partial<ChatSettings>) => Promise<unknown>;
 }) {
-	const save = (patch: Partial<ChatRoom>) => change("PUT", `${base}/rooms`, { ...room, ...patch });
-	const flip = (patch: Partial<ChatRoom>) => {
-		save(patch).catch(report);
-	};
+	const save = (patch: Partial<ChatRoom>) => saveRoom(base, room, patch);
 	const [frequency, setFrequency] = useSettled((value: number) => save({ frequency: value }));
 	const paused = Date.parse(room.paused_until) > Date.now();
 	const volume = nearest(frequency ?? room.frequency ?? settings.chat.frequency);
@@ -244,7 +236,11 @@ function RoomSettings({
 						{followsDefault ? (
 							"跟随说话的习惯"
 						) : (
-							<button type="button" onClick={() => flip({ frequency: null })} className="rounded-lg underline underline-offset-4">
+							<button
+								type="button"
+								onClick={() => save({ frequency: null }).catch(report)}
+								className="rounded-lg underline underline-offset-4"
+							>
 								改回跟随说话的习惯
 							</button>
 						)}
@@ -255,21 +251,15 @@ function RoomSettings({
 			<div className="mt-3">
 				{!room.direct && (
 					<>
-						<Check label="没叫它也看着群里" value={room.listen} onChange={(listen) => flip({ listen })} />
-						<Check label="学大家的说法" value={room.learn} onChange={(learn) => flip({ learn })} />
-						<Check label="更新后告诉大家" value={room.announce} onChange={(announce) => flip({ announce })} />
+						<Check label="没叫它也看着群里" value={room.listen} onChange={(listen) => save({ listen })} />
+						<Check label="学大家的说法" value={room.learn} onChange={(learn) => save({ learn })} />
+						<Check label="更新后告诉大家" value={room.announce} onChange={(announce) => save({ announce })} />
 					</>
 				)}
-				<Check label="记住聊过的事" value={room.remember} onChange={(remember) => flip({ remember })} />
+				<Check label="记住聊过的事" value={room.remember} onChange={(remember) => save({ remember })} />
 				{/* 其他平台的开关在平台账号上 */}
 				{!room.platform && (
-					<Check
-						label="在网站的聊天室里发言"
-						value={settings.chat.enabled}
-						onChange={(enabled) => {
-							saveChat({ enabled }).catch(report);
-						}}
-					/>
+					<Check label="在网站的聊天室里发言" value={settings.chat.enabled} onChange={(enabled) => saveChat({ enabled })} />
 				)}
 			</div>
 			{!room.direct && <Circle base={base} room={room} rooms={rooms} />}
@@ -292,9 +282,9 @@ function Circle({ base, room, rooms }: { base: string; room: ChatRoom; rooms: Ch
 		const circle = room.circle || others.find((r) => ids.includes(r.id) && r.circle)?.circle || room.id;
 		const join = others.filter((r) => ids.includes(r.id) && r.circle !== circle);
 		const leave = linked.filter((r) => !ids.includes(r.id));
-		if (room.circle !== circle) await change("PUT", `${base}/rooms`, { ...room, circle });
-		for (const r of join) await change("PUT", `${base}/rooms`, { ...r, circle });
-		for (const r of leave) await change("PUT", `${base}/rooms`, { ...r, circle: "" });
+		if (room.circle !== circle) await saveRoom(base, room, { circle });
+		for (const r of join) await saveRoom(base, r, { circle });
+		for (const r of leave) await saveRoom(base, r, { circle: "" });
 	};
 	return (
 		<div className="mt-3 flex flex-col gap-1.5">
@@ -304,9 +294,7 @@ function Circle({ base, room, rooms }: { base: string; room: ChatRoom; rooms: Ch
 				label="和哪些群互通"
 				options={others.map((r) => [r.id, r.name || r.id])}
 				value={linked.map((r) => r.id)}
-				onChange={(ids) => {
-					pick(ids).catch(report);
-				}}
+				onChange={pick}
 			/>
 		</div>
 	);
@@ -325,7 +313,7 @@ function Hours({
 	onSave,
 }: {
 	periods: ChatSettings["periods"];
-	onSave: (periods: ChatSettings["periods"]) => Promise<void>;
+	onSave: (periods: ChatSettings["periods"]) => Promise<unknown>;
 }) {
 	const [draft, setDraft] = useSettled((hours: number[]) => onSave(periodsFrom(hours)));
 	const [current, setCurrent] = useState(12);

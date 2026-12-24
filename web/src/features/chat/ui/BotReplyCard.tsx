@@ -88,13 +88,13 @@ export function BotReplyCard({
 					{status}
 				</div>
 			)}
-			{replyPreview && <div className="mt-3">{replyPreview}</div>}
+			{replyPreview && <div className="not-first:mt-2">{replyPreview}</div>}
 			{(reply?.thinking || toolCalls.length > 0) && (
 				<Accordion
 					type="multiple"
 					value={expanded}
 					onValueChange={setExpanded}
-					className="mt-3"
+					className="not-first:mt-2"
 				>
 					{reply?.thinking && (
 						<AccordionItem value="thinking" title="思考过程">
@@ -132,7 +132,7 @@ export function BotReplyCard({
 				</Accordion>
 			)}
 			{message.content && (
-				<div className="mt-1 min-w-0 text-[15px] leading-[1.7]">
+				<div className="min-w-0 text-[15px] leading-[1.7] not-first:mt-1">
 					<ChatMessageContent
 						content={message.content}
 						emote={emote}

@@ -46,6 +46,15 @@ func TestDraw(t *testing.T) {
 	if out := r.next(); out.Image == "" || len(v.painted) != 2 {
 		t.Fatalf("应真的画出来：%+v", out)
 	}
+	// 换个说法蒙混过去也不行。
+	r.model.script(append([]reply{{text: "瞧好了，本鱼就是长这样的"}}, ask...)...)
+	r.say("小明", "画出你的样子发在群里", mention)
+	if out := r.next(); out.Text != "画好了" {
+		t.Fatalf("让它画却没有动手时应重来：%+v", out)
+	}
+	if out := r.next(); out.Image == "" || len(v.painted) != 3 {
+		t.Fatalf("应真的画出来：%+v", out)
+	}
 	v.painted = v.painted[:1]
 
 	alice := r.user("alice")

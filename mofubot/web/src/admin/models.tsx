@@ -880,14 +880,14 @@ function Cost({
 }) {
 	const known = model.price_input + model.price_output > 0;
 	return (
-		<span className="flex shrink-0 items-center gap-2 text-sm tabular-nums">
+		<span className="flex shrink-0 flex-row-reverse flex-wrap items-center justify-end gap-2 text-sm tabular-nums @md:flex-row">
 			<Fate of={model} />
 			{model.vision && <Tag tone="sky">看图</Tag>}
 			<span className={cn(!known && "text-mut")}>
 				{known
 					? speaks
 						? yuan(model.price_input / PER_CHARS)
-						: `${yuan(model.price_input)} / ${yuan(model.price_output)}`
+						: `输入 ${yuan(model.price_input)}，输出 ${yuan(model.price_output)}`
 					: pending
 						? "…"
 						: "没有标价"}
@@ -976,7 +976,7 @@ function ModelDialog({ value, data: config, onClose }: { value: Partial<Model>; 
 					speaks
 						? "这里选的是合成声音的模型，不是音色。音色在“人设”页挑。"
 						: catalog.length > 0
-							? `可以从来源提供的 ${catalog.length} 个模型里选。右边是输入和输出价格，每百万 token。`
+							? `可以从来源提供的 ${catalog.length} 个模型里选。价格按每百万 token 算。`
 							: "填写服务商文档里的模型名称。"
 				}
 			>

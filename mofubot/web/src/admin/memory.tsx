@@ -17,7 +17,6 @@ import {
 	Field,
 	Hint,
 	Percent,
-	report,
 	SaveBar,
 	Seg,
 	Strip,
@@ -341,9 +340,7 @@ function Expressions({ base }: { base: string }) {
 	const [editing, setEditing] = useState<Learned | null>(null);
 	const shown = learned.filter((v) => v.status === status);
 	const save = (v: Learned) => change("PUT", `${base}/learned`, v);
-	const mark = (v: Learned, next: Learned["status"]) => {
-		save({ ...v, status: next }).catch(report);
-	};
+	const mark = (v: Learned, next: Learned["status"]) => save({ ...v, status: next });
 	return (
 		<Card
 			title="学到的说法"

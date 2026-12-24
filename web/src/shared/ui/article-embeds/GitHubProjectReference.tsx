@@ -6,7 +6,7 @@ import type { GitHubEmbedConfig } from "./types";
 
 interface GitHubProjectReferenceProps {
 	config: GitHubEmbedConfig;
-	/** 嵌入消息等窄容器时取消文章流的居中留白，并使用紧凑内边距。 */
+	/** 嵌入消息等窄容器时取消文章流的居中留白，收紧内边距与字号，星标和 Fork 只留图标与数字。 */
 	compact?: boolean;
 }
 
@@ -101,7 +101,9 @@ export function GitHubProjectReference({ config, compact = false }: GitHubProjec
 							<span className={styles.count} aria-hidden>
 								{COMPACT_NUMBER.format(config.stars)}
 							</span>
-							<span aria-hidden>Stars</span>
+							<span className={styles.unit} aria-hidden>
+								Stars
+							</span>
 							<span className={styles.srOnly}>
 								{config.stars} 个星标，在 GitHub 上 Star 此项目（新标签页）
 							</span>
@@ -119,7 +121,9 @@ export function GitHubProjectReference({ config, compact = false }: GitHubProjec
 							<span className={styles.count} aria-hidden>
 								{COMPACT_NUMBER.format(config.forks)}
 							</span>
-							<span aria-hidden>Forks</span>
+							<span className={styles.unit} aria-hidden>
+								Forks
+							</span>
 							<span className={styles.srOnly}>
 								{config.forks} 个 Fork，在 GitHub 上创建 Fork（新标签页）
 							</span>

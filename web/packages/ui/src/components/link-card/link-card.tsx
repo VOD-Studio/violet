@@ -33,8 +33,14 @@ function displayHost(href: string) {
 	}
 }
 
+/** 方图和竖图不适合裁成横图。 */
+function narrow({ naturalWidth, naturalHeight }: HTMLImageElement) {
+	return naturalHeight > 0 && naturalWidth / naturalHeight < 1.4;
+}
+
 function LinkCardThumbnail({ src, alt }: { src: string; alt: string }) {
 	const [failed, setFailed] = useState(false);
+	const [whole, setWhole] = useState(false);
 	if (failed) return null;
 	return (
 		<span className="v-link-card__thumbnail">
@@ -42,10 +48,16 @@ function LinkCardThumbnail({ src, alt }: { src: string; alt: string }) {
 				className="v-link-card__image"
 				src={src}
 				alt={alt}
-				width={96}
-				height={96}
+				width={320}
+				height={168}
 				loading="lazy"
 				decoding="async"
+				data-fit={whole ? "contain" : undefined}
+				ref={(image) => {
+					// 水合前已经加载完的图片不会再触发 load
+					if (image?.complete) setWhole(narrow(image));
+				}}
+				onLoad={(event) => setWhole(narrow(event.currentTarget))}
 				onError={() => setFailed(true)}
 			/>
 		</span>

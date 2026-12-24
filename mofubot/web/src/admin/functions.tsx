@@ -2,9 +2,9 @@ import { useState } from "react";
 import type { Settings, SiteFunction } from "./api.ts";
 import { Die, Icon } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
-import { change, useData } from "./query.ts";
+import { amend, useData } from "./query.ts";
 import { Column, Columns, Scroll } from "./scroll.tsx";
-import { Button, Check, Empty, Hint, Item, List, report, Tag, Text, TONES } from "./ui.tsx";
+import { Button, Check, Empty, Hint, Item, List, Tag, Text, TONES } from "./ui.tsx";
 
 const RISK = {
 	read: { label: "只读", tone: "mint" },
@@ -27,9 +27,11 @@ export function FunctionsTab({ base }: { base: string }) {
 		: (groups.get(group) ?? []);
 	const off = shown.some((f) => disabled.has(f.name));
 	const toggle = (list: SiteFunction[], enabled: boolean) => {
-		const next = new Set(disabled);
-		for (const { name } of list) enabled ? next.delete(name) : next.add(name);
-		return change("PUT", `${base}/settings`, { ...settings, disabled_functions: [...next] });
+		const names = list.map((f) => f.name);
+		return amend<Settings>(`${base}/settings`, (now) => {
+			const others = (now.disabled_functions ?? []).filter((name) => !names.includes(name));
+			return { ...now, disabled_functions: enabled ? others : [...others, ...names] };
+		});
 	};
 	if (functions.length === 0) return <Empty title="还没有功能">功能由网站登记，连接后会出现在这里。</Empty>;
 	return (
@@ -74,14 +76,7 @@ export function FunctionsTab({ base }: { base: string }) {
 									TONES[on ? risk.tone : "off"],
 								)}
 							>
-								<Check
-									label={f.title || f.name}
-									help={f.description}
-									value={on}
-									onChange={(value) => {
-										toggle([f], value).catch(report);
-									}}
-								/>
+								<Check label={f.title || f.name} help={f.description} value={on} onChange={(value) => toggle([f], value)} />
 								<div className="mt-auto flex flex-wrap gap-1.5">
 									<Tag tone={risk.tone}>{risk.label}</Tag>
 									{f.public && <Tag tone="paper">访客可用</Tag>}

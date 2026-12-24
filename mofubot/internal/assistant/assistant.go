@@ -293,6 +293,8 @@ type run struct {
 	results [][]rune
 	// worked 是本轮成功过的工具。
 	worked []string
+	// tried 是本轮用过的工具，不论成败。
+	tried []string
 	// subtask 表示这是另一轮里分出来的子任务，只能查资料。
 	subtask bool
 	trace   Trace
@@ -492,10 +494,10 @@ func (r *run) converse(ctx context.Context, system string, messages []llm.Messag
 			return "这个问题我不方便回答，换个话题吧。", nil
 		}
 		if resp.Truncated || len(calls) == 0 {
-			if t := r.unfulfilled(toolbox, reply.String()); t != nil && !resp.Truncated && !reminded && step < steps-1 {
+			if note := r.unfulfilled(toolbox, reply.String()); note != "" && !resp.Truncated && !reminded && step < steps-1 {
 				reminded = true
 				reply.Reset()
-				messages = append(messages, resp.Message, llm.UserText(fmt.Sprintf(unfulfilledNote, t.Title, t.Name)))
+				messages = append(messages, resp.Message, llm.UserText(note))
 				continue
 			}
 			// 截断时工具参数可能不完整，不能执行。
@@ -513,20 +515,32 @@ func (r *run) converse(ctx context.Context, system string, messages []llm.Messag
 	return reply.String(), errors.New("工具调用次数过多")
 }
 
-const unfulfilledNote = "（系统提醒：你说已经做好了，但这次并没有成功%s，对方什么也收不到。还没试过就现在用 %s 真的做；试过但失败了就如实说。如果你说的不是自己这次做的事，把原来的话再写一遍。只写重新要发的话，不要提到这条提醒。）"
+const (
+	unfulfilledNote = "（系统提醒：你说已经做好了，但这次并没有成功%s，对方什么也收不到。还没试过就现在用 %s 真的做；试过但失败了就如实说。如果你说的不是自己这次做的事，把原来的话再写一遍。只写重新要发的话，不要提到这条提醒。）"
+	untriedNote     = "（系统提醒：对方像是要你%s，但你没有动手，只用文字演对方什么也收不到。现在用 %s 真的做，做不了就直说。如果对方不是这个意思，把原来的话再写一遍。只写重新要发的话，不要提到这条提醒。）"
+)
 
-// unfulfilled 找出嘴上说做好了、实际没有成功过的工具。只检查聊天室，窗口里的文字已经显示出来，不能收回。
-func (r *run) unfulfilled(toolbox []Tool, reply string) *Tool {
+// unfulfilled 找出嘴上说做好了、实际没有成功过的工具，或对方明确要用、它却没有用的工具，返回给模型的提醒。
+// 只检查聊天室，窗口里的文字已经显示出来，不能收回。
+func (r *run) unfulfilled(toolbox []Tool, reply string) string {
 	if !r.scope.Room {
-		return nil
+		return ""
 	}
-	i := slices.IndexFunc(toolbox, func(t Tool) bool {
-		return t.Claim != nil && !slices.Contains(r.worked, t.Name) && t.Claim.MatchString(reply)
-	})
-	if i < 0 {
-		return nil
+	var titles, names []string
+	tried := false
+	for _, t := range toolbox {
+		if t.Claim != nil && !slices.Contains(r.worked, t.Name) && t.Claim.MatchString(reply) {
+			return fmt.Sprintf(unfulfilledNote, t.Title, t.Name)
+		}
+		if t.Ask != nil && t.Ask.MatchString(r.req.Text) {
+			titles, names = append(titles, t.Title), append(names, t.Name)
+			tried = tried || slices.Contains(r.tried, t.Name)
+		}
 	}
-	return &toolbox[i]
+	if len(names) == 0 || tried {
+		return ""
+	}
+	return fmt.Sprintf(untriedNote, strings.Join(titles, "或"), strings.Join(names, " 或 "))
 }
 
 // runTools 执行一批工具。只读工具并行，其余按顺序执行，保证写操作的先后。

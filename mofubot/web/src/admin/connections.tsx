@@ -5,7 +5,7 @@ import { AudienceFields, roomsOf } from "./audience.tsx";
 import { FilesCard } from "./files.tsx";
 import { Die } from "./icon.tsx";
 import { idFrom, pairs } from "./pairs.ts";
-import { change, useData } from "./query.ts";
+import { amend, change, useData } from "./query.ts";
 import { Column, Columns } from "./scroll.tsx";
 import {
 	Area,
@@ -20,7 +20,6 @@ import {
 	Mini,
 	Page,
 	Problem,
-	report,
 	Seg,
 	Strip,
 	Tag,
@@ -73,13 +72,15 @@ export function ConnectionsPage() {
 	const [web, setWeb] = useState<WebAccess | null>(null);
 	const { settings } = data;
 	const save = (patch: Partial<Connections["settings"]>) => change("PUT", "connections", { ...settings, ...patch });
+	const flip = (patch: Partial<WebAccess>) =>
+		amend<Connections>("connections", ({ settings: now }) => ({ ...now, web: { ...now.web, ...patch } }));
 	const saveServer = (index: number, value: McpServer | null) =>
 		save({ servers: settings.servers.toSpliced(index, 1, ...(value ? [value] : [])) });
 	return (
 		<Page title="连接">
 			<Columns className="lg:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_28rem]">
 				<Column className="gap-3.5">
-					<WebCard data={data} onSave={(web) => save({ web })} onEdit={() => setWeb(settings.web)} />
+					<WebCard data={data} flip={flip} onEdit={() => setWeb(settings.web)} />
 					<FilesCard sites={sites} />
 					{settings.servers.length > 0 && (
 						<ul aria-label="MCP 服务" className="flex flex-col gap-3">
@@ -174,19 +175,16 @@ export function ConnectionsPage() {
 
 function WebCard({
 	data: { settings, search_kinds },
-	onSave,
+	flip,
 	onEdit,
 }: {
 	data: Connections;
-	onSave: (web: WebAccess) => Promise<unknown>;
+	flip: (patch: Partial<WebAccess>) => Promise<unknown>;
 	onEdit: () => void;
 }) {
 	const { web } = settings;
 	const kind = search_kinds.find((k) => k.id === web.search);
 	const first = search_kinds.find((k) => !k.needs_key);
-	const flip = (patch: Partial<WebAccess>) => {
-		onSave({ ...web, ...patch }).catch(report);
-	};
 	return (
 		<Card
 			tone="lilac"

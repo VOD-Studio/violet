@@ -102,7 +102,7 @@ func (s *Service) rememberOnce(ctx context.Context, current *site.Site, room Roo
 	if over, err := s.Assistant.OverBudget(ctx, current.ID, config); err != nil || over {
 		return err
 	}
-	all, err := s.recent(ctx, current.ID, room.ID, keepMessages)
+	all, err := s.recent(ctx, current.ID, room.ID, digestMessages)
 	if err != nil {
 		return err
 	}
@@ -463,7 +463,7 @@ func (s *Service) Revise(ctx context.Context, siteID, roomID, text string) ([]Re
 	if err != nil {
 		return nil, err
 	}
-	messages, err := s.recent(ctx, siteID, roomID, keepMessages)
+	messages, err := s.recent(ctx, siteID, roomID, digestMessages)
 	if err != nil {
 		return nil, err
 	}

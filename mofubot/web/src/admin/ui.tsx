@@ -27,6 +27,7 @@ import { Button as BaseButton } from "./components/ui/button.tsx";
 import { Dialog as BaseDialog, DialogContent, DialogTitle } from "./components/ui/dialog.tsx";
 import { Popover, PopoverAnchor, PopoverContent } from "./components/ui/popover.tsx";
 import {
+	Labelled,
 	Select,
 	SelectContent,
 	SelectGroup,
@@ -163,6 +164,31 @@ export function useAction() {
 		}
 	};
 	return [state, run] as const;
+}
+
+/**
+ * 先显示新的值再保存。onChange 返回 Promise 时，结束之前 busy 为真、再改不起作用；
+ * 失败时显示原因并退回原来的值
+ */
+export function useAhead<T>(value: T, onChange: (value: T) => unknown) {
+	const [ahead, setAhead] = useState<{ value: T } | null>(null);
+	const set = async (next: T) => {
+		if (ahead) return;
+		const running = onChange(next);
+		if (!(running instanceof Promise)) return;
+		setAhead({ value: next });
+		try {
+			await running;
+			announce("完成");
+			// 重新读到的数据排在后面才交给页面，先放手会闪回原来的值
+			await new Promise((done) => setTimeout(done));
+		} catch (error) {
+			report(error);
+		} finally {
+			setAhead(null);
+		}
+	};
+	return [ahead ? ahead.value : value, ahead !== null, set] as const;
 }
 
 /** 停下来一会儿再保存，拖动时不会每动一下都提交 */
@@ -780,8 +806,16 @@ export const Percent = ({ label, value, onChange, step = 0.05 }: Value<number> &
 	</label>
 );
 
+type Saved = { value: boolean /** 返回 Promise 时滑块先过去，转圈到保存结束 */; onChange: (value: boolean) => unknown };
+
+/** 单独一个开关 */
+export function Toggle({ value, onChange, ...rest }: Saved & { id?: string; "aria-label"?: string }) {
+	const [on, busy, set] = useAhead(value, onChange);
+	return <Switch {...rest} checked={on} busy={busy} onCheckedChange={set} />;
+}
+
 /** 开关，整行都可以点 */
-export function Check({ value, onChange, label, help }: Value<boolean> & { label: string; help?: ReactNode }) {
+export function Check({ value, onChange, label, help }: Saved & { label: string; help?: ReactNode }) {
 	const id = useId();
 	return (
 		<div className="flex min-h-12 items-center gap-4">
@@ -789,14 +823,14 @@ export function Check({ value, onChange, label, help }: Value<boolean> & { label
 				<span className="wrap-anywhere">{label}</span>
 				{help && <span className="wrap-anywhere block text-mut text-sm">{help}</span>}
 			</label>
-			<Switch id={id} checked={value} onCheckedChange={onChange} />
+			<Toggle id={id} value={value} onChange={onChange} />
 		</div>
 	);
 }
 
 const NONE = "__none";
 /** also 是只用于查找的别名 */
-/** note 显示在选项右边 */
+/** note 显示在选项右边，窄的地方在名称下面 */
 type Option = { value: string; label: string; group?: string; also?: string; note?: ReactNode };
 
 /** 下拉选择，选项可以按 group 分组 */
@@ -829,7 +863,11 @@ export function Choice({
 	);
 }
 
-/** 可以直接填写，也可以从建议里挑的输入框。输入时按空格分开的词筛选，options 里没有的值照样可以提交 */
+/**
+ * 可以直接填写，也可以从建议里挑的输入框。输入时按空格分开的词筛选，options 里没有的值照样可以提交。
+ *
+ * 框里显示选项的名称。名称和值不同时，还能筛出选项的文字只当作搜索，不会被存成值
+ */
 export function Combo({
 	value,
 	onChange,
@@ -840,24 +878,39 @@ export function Combo({
 	const input = useRef<HTMLInputElement>(null);
 	const list = useRef<HTMLDivElement>(null);
 	const [open, setOpen] = useState(false);
-	// 打开时先列出全部，开始输入才筛选
-	const [typed, setTyped] = useState(false);
+	// 正在输入的文字，没有输入时为 null。打开时先列出全部，开始输入才筛选
+	const [text, setText] = useState<string | null>(null);
+	// 开始输入之前的值
+	const before = useRef(value);
 	const [active, setActive] = useState(-1);
-	const words = typed ? value.toLowerCase().split(/\s+/).filter(Boolean) : [];
-	const groups = Map.groupBy(
-		options.filter((o) => words.every((word) => `${o.label} ${o.group ?? ""} ${o.also ?? ""}`.toLowerCase().includes(word))),
-		(o) => o.group ?? "",
-	);
+	const search = (typed: string) => {
+		const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
+		return options.filter((o) =>
+			words.every((word) => `${o.label} ${o.group ?? ""} ${o.also ?? ""}`.toLowerCase().includes(word)),
+		);
+	};
+	const groups = Map.groupBy(search(text ?? ""), (o) => o.group ?? "");
 	const shown = [...groups.values()].flat();
 	const visible = open && shown.length > 0;
 	const show = () => {
 		if (open) return;
-		setTyped(false);
+		setText(null);
 		setActive(options.findIndex((o) => o.value === value));
 		setOpen(true);
 	};
+	const type = (typed: string) => {
+		if (text === null) before.current = value;
+		const named = options.some((o) => o.label !== o.value);
+		const exact = options.find((o) => o.value === typed || o.label === typed);
+		const searching = named && typed.trim() !== "" && !exact && search(typed).length > 0;
+		setText(typed);
+		setActive(searching ? 0 : -1);
+		setOpen(true);
+		onChange(searching ? before.current : (exact?.value ?? typed));
+	};
 	const pick = (option: Option) => {
 		onChange(option.value);
+		setText(null);
 		setOpen(false);
 	};
 	const reveal = (block: ScrollLogicalPosition) =>
@@ -881,16 +934,14 @@ export function Combo({
 						aria-activedescendant={visible && active >= 0 ? `${listId}-${active}` : undefined}
 						autoComplete="off"
 						spellCheck={false}
-						value={value}
+						value={text ?? options.find((o) => o.value === value)?.label ?? value}
 						className="h-12 min-w-0 flex-1 bg-transparent pl-4.5 text-base md:text-[15px]"
 						onClick={show}
-						onBlur={() => setOpen(false)}
-						onChange={(e) => {
-							onChange(e.currentTarget.value);
-							setTyped(true);
-							setActive(-1);
-							setOpen(true);
+						onBlur={() => {
+							setOpen(false);
+							setText(null);
 						}}
+						onChange={(e) => type(e.currentTarget.value)}
 						onKeyDown={(e) => {
 							const option = shown[active];
 							if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -927,7 +978,7 @@ export function Combo({
 				</div>
 			</PopoverAnchor>
 			<PopoverContent
-				className="w-(--radix-popover-trigger-width) p-1.5"
+				className="w-(--radix-popover-trigger-width) min-w-[min(18rem,calc(100vw-2rem))] p-1.5"
 				onOpenAutoFocus={(e) => {
 					e.preventDefault();
 					reveal("center");
@@ -942,7 +993,7 @@ export function Combo({
 					id={listId}
 					role="listbox"
 					aria-label="选项"
-					className="max-h-[min(20rem,calc(var(--radix-popover-content-available-height)-1rem))] overflow-hidden rounded-[18px]"
+					className="@container max-h-[min(24rem,calc(var(--radix-popover-content-available-height)-1rem))] overflow-hidden rounded-[18px]"
 					onWheel={(e) => e.stopPropagation()}
 					onTouchMove={(e) => e.stopPropagation()}
 					onPointerDown={(e) => e.pointerType === "mouse" && e.preventDefault()}
@@ -966,11 +1017,9 @@ export function Combo({
 										className={cn(
 											"wrap-anywhere flex min-h-11 items-center gap-3 rounded-2xl px-3 py-2 text-[15px] transition-colors",
 											o.value === value ? "bg-sun text-plum" : index === active ? "bg-lilac" : "hover:bg-lilac",
-											o.value === value && index === active && "shadow-[inset_0_0_0_2px_var(--accent)]",
 										)}
 									>
-										<span className="min-w-0 flex-1">{o.label}</span>
-										{o.note}
+										<Labelled note={o.note}>{o.label}</Labelled>
 									</div>
 								);
 							})}

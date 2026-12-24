@@ -3,7 +3,7 @@ import { moment, size } from "../shared/format.ts";
 import { api, download, type FileEntry, type FileSettings, type Site } from "./api.ts";
 import { AudienceFields } from "./audience.tsx";
 import { Icon } from "./icon.tsx";
-import { change, refresh, useData } from "./query.ts";
+import { amend, change, refresh, useData } from "./query.ts";
 import { ask, Button, Card, Check, Dialog, Field, FileButton, Hint, Loading, Mini, report, Text } from "./ui.tsx";
 
 const contentOf = (path: string) => `files/content?path=${encodeURIComponent(path)}`;
@@ -30,9 +30,7 @@ export function FilesCard({ sites }: { sites: Site[] }) {
 				<Check
 					label="能读写文件"
 					value={enabled}
-					onChange={(on) => {
-						change("PUT", "files", { ...settings, enabled: on }).catch(report);
-					}}
+					onChange={(on) => amend<FileSettings>("files", (now) => ({ ...now, enabled: on }))}
 				/>
 				<Hint>写入、移动和删除之前都会先问本人。</Hint>
 			</Card>

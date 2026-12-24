@@ -1,7 +1,6 @@
 import { Suspense, useState } from "react";
 import type { Plugin, PluginField, PluginSettings, Site } from "./api.ts";
 import { AudienceFields } from "./audience.tsx";
-import { Switch } from "./components/ui/switch.tsx";
 import { Die, Icon } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
 import { MarketDialog, TRUST } from "./market.tsx";
@@ -23,10 +22,10 @@ import {
 	Page,
 	Problem,
 	pickTone,
-	report,
 	Skeleton,
 	Tag,
 	Text,
+	Toggle,
 	toast,
 	toneAt,
 } from "./ui.tsx";
@@ -69,7 +68,7 @@ export function PluginsPage() {
 			toast("先把必填的设置填好");
 			return;
 		}
-		change("PUT", `plugins/${p.manifest.id}`, { ...p.settings, enabled }).catch(report);
+		return change("PUT", `plugins/${p.manifest.id}`, { ...p.settings, enabled });
 	};
 	return (
 		<Page
@@ -123,9 +122,9 @@ export function PluginsPage() {
 									</button>
 									<div className="flex items-center justify-between px-5 pb-4.5">
 										<Tag tone={tone}>{label}</Tag>
-										<Switch
-											checked={p.settings.enabled}
-											onCheckedChange={(enabled) => toggle(p, enabled)}
+										<Toggle
+											value={p.settings.enabled}
+											onChange={(enabled) => toggle(p, enabled)}
 											aria-label={`启用 ${p.manifest.name}`}
 										/>
 									</div>

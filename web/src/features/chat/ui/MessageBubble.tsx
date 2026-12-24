@@ -7,6 +7,7 @@ import {
 	type MouseEvent,
 	memo,
 	type PointerEvent,
+	type TouchEvent,
 	useCallback,
 	useEffect,
 	useMemo,
@@ -171,20 +172,19 @@ export const MessageBubble = memo(function MessageBubble({
 	const [actionsOpen, setActionsOpen] = useState(false);
 	const [readersOpen, setReadersOpen] = useState(false);
 	const actionTrigger = useRef<HTMLButtonElement>(null);
-	const longPressTimer = useRef<number | null>(null);
-	const longPressOrigin = useRef<{ x: number; y: number } | null>(null);
+	/** 手指按在消息上期间保留；open 可重复调用。 */
+	const longPress = useRef<{ x: number; y: number; timer: number; open: () => void } | null>(
+		null,
+	);
+	const openedByTouch = useRef(false);
 	const suppressNextClickRef = useRef(false);
 	const suppressClickTimer = useRef<number | null>(null);
 	const clearLongPress = () => {
-		longPressOrigin.current = null;
-		if (longPressTimer.current === null) {
-			return;
-		}
-		window.clearTimeout(longPressTimer.current);
-		longPressTimer.current = null;
+		window.clearTimeout(longPress.current?.timer);
+		longPress.current = null;
 	};
 	const cancelLongPressOnMove = (event: PointerEvent) => {
-		const origin = longPressOrigin.current;
+		const origin = longPress.current;
 		if (!origin) {
 			return;
 		}
@@ -217,8 +217,10 @@ export const MessageBubble = memo(function MessageBubble({
 			}
 		}
 		clearLongPress();
-		longPressOrigin.current = { x: event.clientX, y: event.clientY };
-		longPressTimer.current = window.setTimeout(() => {
+		openedByTouch.current = false;
+		const open = () => {
+			window.clearTimeout(longPress.current?.timer);
+			openedByTouch.current = true;
 			if (startedOnMedia) {
 				suppressNextClickRef.current = true;
 				if (suppressClickTimer.current !== null) {
@@ -230,9 +232,25 @@ export const MessageBubble = memo(function MessageBubble({
 				}, 400);
 			}
 			setActionsOpen(true);
-			longPressTimer.current = null;
-			longPressOrigin.current = null;
-		}, 500);
+		};
+		longPress.current = {
+			x: event.clientX,
+			y: event.clientY,
+			timer: window.setTimeout(open, 500),
+			open,
+		};
+	};
+	/** Android 的长按时长可以短于 500ms，系统菜单先到时会取消手势，所以在这里拦下并直接打开消息菜单。 */
+	const handleTouchContextMenu = (event: MouseEvent) => {
+		if (!longPress.current) return;
+		event.preventDefault();
+		longPress.current.open();
+	};
+	/** 没有识别出长按的浏览器会在松手时补一次点击，落在菜单外就把刚打开的菜单关掉。 */
+	const keepMenuOnRelease = (event: TouchEvent) => {
+		if (!openedByTouch.current) return;
+		openedByTouch.current = false;
+		event.preventDefault();
 	};
 	const handleLongPressClickCapture = (event: MouseEvent) => {
 		if (!suppressNextClickRef.current) return;
@@ -250,7 +268,7 @@ export const MessageBubble = memo(function MessageBubble({
 	};
 	useEffect(
 		() => () => {
-			window.clearTimeout(longPressTimer.current ?? undefined);
+			window.clearTimeout(longPress.current?.timer);
 			window.clearTimeout(suppressClickTimer.current ?? undefined);
 		},
 		[],
@@ -443,6 +461,8 @@ export const MessageBubble = memo(function MessageBubble({
 		(!hasBody && !voice) || Boolean(message.poll) || Boolean(standaloneMedia) || isBotReply;
 	const articleClassName = cn(
 		"group/message relative col-start-1 row-span-2 grid min-w-0 grid-rows-subgrid transition-shadow duration-300",
+		// 触屏长按留给消息菜单。编辑时要能选字，Safari 会把祖先的 user-select: none 用到输入框上。
+		!editing && "pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]",
 		!showSender && (isStandaloneBlock ? "mt-2" : "mt-0.5 [[data-chat-standalone]+&]:mt-2"),
 		highlighted && "rounded-lg ring-2 ring-ring ring-offset-2 ring-offset-background",
 	);
@@ -523,24 +543,19 @@ export const MessageBubble = memo(function MessageBubble({
 					<div
 						data-chat-message-actions
 						className={cn(
-							"flex w-17 shrink-0 items-center gap-1 pointer-coarse:w-0 pointer-coarse:gap-0 pointer-coarse:overflow-hidden pointer-coarse:has-focus-visible:w-17 pointer-coarse:has-focus-visible:gap-1 pointer-coarse:has-focus-visible:overflow-visible pointer-coarse:has-aria-expanded:w-17 pointer-coarse:has-aria-expanded:gap-1 pointer-coarse:has-aria-expanded:overflow-visible",
-							actionsOpen &&
-								"pointer-coarse:w-17 pointer-coarse:gap-1 pointer-coarse:overflow-visible",
+							"flex w-17 shrink-0 items-center gap-1 pointer-coarse:w-0 pointer-coarse:gap-0 pointer-coarse:overflow-hidden pointer-coarse:has-focus-visible:w-17 pointer-coarse:has-focus-visible:gap-1 pointer-coarse:has-focus-visible:overflow-visible pointer-coarse:has-aria-expanded:overflow-visible",
+							// 菜单以里面的按钮定位，按钮被完全裁掉时菜单不显示；打开时只取消裁切，不占宽度，气泡不会变窄。
+							actionsOpen && "pointer-coarse:overflow-visible",
 							mine
-								? cn(
-										"order-first flex-row-reverse pointer-coarse:-mr-2 pointer-coarse:has-focus-visible:mr-0 pointer-coarse:has-aria-expanded:mr-0",
-										actionsOpen && "pointer-coarse:mr-0",
-									)
-								: cn(
-										"pointer-coarse:-ml-2 pointer-coarse:has-focus-visible:ml-0 pointer-coarse:has-aria-expanded:ml-0",
-										actionsOpen && "pointer-coarse:ml-0",
-									),
+								? "order-first flex-row-reverse pointer-coarse:-mr-2 pointer-coarse:has-focus-visible:mr-0"
+								: "pointer-coarse:-ml-2 pointer-coarse:has-focus-visible:ml-0",
 						)}
 					>
 						<div
 							className={cn(
 								ACTION_VISIBILITY,
-								actionsOpen && "pointer-events-auto opacity-100",
+								actionsOpen &&
+									"pointer-fine:pointer-events-auto pointer-fine:opacity-100",
 							)}
 						>
 							<MessageActions
@@ -598,11 +613,13 @@ export const MessageBubble = memo(function MessageBubble({
 				animate={{ opacity: 1 }}
 				transition={{ duration: 0.15 }}
 				onClickCapture={handleLongPressClickCapture}
+				onContextMenu={handleTouchContextMenu}
 				onPointerDown={startLongPress}
 				onPointerMove={cancelLongPressOnMove}
 				onPointerLeave={clearLongPress}
 				onPointerCancel={clearLongPress}
 				onPointerUp={clearLongPress}
+				onTouchEnd={keepMenuOnRelease}
 				className={articleClassName}
 			>
 				{articleBody}
@@ -616,11 +633,13 @@ export const MessageBubble = memo(function MessageBubble({
 			data-testid={`chat-message-${message.id}`}
 			data-chat-standalone={isStandaloneBlock || undefined}
 			onClickCapture={handleLongPressClickCapture}
+			onContextMenu={handleTouchContextMenu}
 			onPointerDown={startLongPress}
 			onPointerMove={cancelLongPressOnMove}
 			onPointerLeave={clearLongPress}
 			onPointerCancel={clearLongPress}
 			onPointerUp={clearLongPress}
+			onTouchEnd={keepMenuOnRelease}
 			className={articleClassName}
 		>
 			{articleBody}

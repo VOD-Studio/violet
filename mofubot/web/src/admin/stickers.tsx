@@ -2,7 +2,7 @@ import { useState } from "react";
 import { api, type Sticker, type StickerLibrary } from "./api.ts";
 import { Icon } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
-import { change, refresh, useData } from "./query.ts";
+import { amend, change, refresh, useData } from "./query.ts";
 import { Column, Columns } from "./scroll.tsx";
 import {
 	Area,
@@ -260,17 +260,12 @@ function Kit({ data: { settings, kit } }: { data: StickerLibrary }) {
 }
 
 function Collect({ settings }: { settings: StickerLibrary["settings"] }) {
-	const save = (patch: Partial<StickerLibrary["settings"]>) => change("PUT", "sticker-settings", { ...settings, ...patch });
+	const save = (patch: Partial<StickerLibrary["settings"]>) =>
+		amend<StickerLibrary>("stickers", (now) => ({ ...now.settings, ...patch }), "sticker-settings");
 	const [limit, setLimit] = useSettled((max_collected: number) => save({ max_collected }));
 	return (
 		<Card tone="pink" className="gap-1!">
-			<Check
-				label="收集群里的表情"
-				value={settings.collect}
-				onChange={(collect) => {
-					save({ collect }).catch(report);
-				}}
-			/>
+			<Check label="收集群里的表情" value={settings.collect} onChange={(collect) => save({ collect })} />
 			<Count label="最多收集" step={10} value={limit ?? settings.max_collected} onChange={setLimit} />
 			<Hint>放满后先丢掉最少用的，自己上传的不受影响。</Hint>
 		</Card>

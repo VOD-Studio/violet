@@ -56,7 +56,7 @@ function ZhihuLinkCard({ link }: { link: Extract<ChatLink, { kind: "zhihu" }> })
 			description={publicTitle ? card?.description : undefined}
 			imageSrc={
 				publicTitle && card?.image_url
-					? contentImageUrl(card.image_url, { width: 240 })
+					? contentImageUrl(card.image_url, { width: 640 })
 					: undefined
 			}
 			loading={!card && preview?.pending}
@@ -69,6 +69,7 @@ function GitHubLinkCard({ link }: { link: Extract<ChatLink, { kind: "github" }> 
 	if (!query.data) return <PreviewState link={link} pending={query.isPending} />;
 	return (
 		<GitHubProjectReference
+			compact
 			config={{
 				repo: link.repo,
 				href: link.href,

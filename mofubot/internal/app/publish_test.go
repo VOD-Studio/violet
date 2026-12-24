@@ -91,4 +91,15 @@ func TestChatSharesCards(t *testing.T) {
 		t.Fatalf("应发出卡片：%+v", m)
 	}
 	r.quiet()
+
+	// 让它唱歌时不能只用嘴推脱。
+	r.model.script(reply{text: "先把白饭端来再说"}, reply{tools: []toolUse{{"mofu_share_card", `{"type":"song","id":"186016"}`}}}, reply{text: "听原唱吧"})
+	r.say("小明", "你来唱首晴天", mention)
+	if m := r.next(); m.Text != "听原唱吧" {
+		t.Fatalf("推脱时应重来：%+v", m)
+	}
+	if m := r.next(); m.Card == nil {
+		t.Fatalf("应发出卡片：%+v", m)
+	}
+	r.quiet()
 }

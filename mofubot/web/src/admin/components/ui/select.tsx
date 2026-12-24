@@ -65,7 +65,7 @@ function SelectContent({
 				<SelectScrollUpButton />
 				<SelectPrimitive.Viewport
 					className={cn(
-						"p-1.5",
+						"@container p-1.5",
 						position === "popper" &&
 							"h-[var(--radix-select-trigger-height)] w-full min-w-[var(--radix-select-trigger-width)] scroll-my-1",
 					)}
@@ -82,7 +82,15 @@ function SelectLabel({ className, ...props }: React.ComponentProps<typeof Select
 	return <SelectPrimitive.Label data-slot="select-label" className={cn("px-3 py-1.5 text-mut text-sm", className)} {...props} />;
 }
 
-/** note 只显示在列表里，选中后的框里没有 */
+/** 选项的名称和说明。放得下时说明在右边，窄的地方名称独占一行 */
+const Labelled = ({ note, children }: { note?: React.ReactNode; children: React.ReactNode }) => (
+	<span className="flex min-w-0 flex-1 flex-col gap-x-4 gap-y-1 @md:flex-row @md:items-center">
+		<span className="wrap-anywhere min-w-0 flex-1">{children}</span>
+		{note}
+	</span>
+);
+
+/** note 只显示在列表里，选中后的框里没有。窄的地方放在名称下面 */
 function SelectItem({
 	className,
 	children,
@@ -103,8 +111,9 @@ function SelectItem({
 					<CheckIcon className="size-4" />
 				</SelectPrimitive.ItemIndicator>
 			</span>
-			<SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
-			{note && <span className="ml-auto shrink-0">{note}</span>}
+			<Labelled note={note}>
+				<SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+			</Labelled>
 		</SelectPrimitive.Item>
 	);
 }
@@ -144,6 +153,7 @@ function SelectScrollDownButton({ className, ...props }: React.ComponentProps<ty
 }
 
 export {
+	Labelled,
 	Select,
 	SelectContent,
 	SelectGroup,

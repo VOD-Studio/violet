@@ -488,9 +488,15 @@ func (s *Service) command(ctx context.Context, current *site.Site, room Room, m 
 
 var extensionCommand = regexp.MustCompile(`(?s)^(?:@\S+\s*)?/(\S{1,32})(?:\s+(.*))?$`)
 
+// bareCommand 匹配 @ 它之后只写了命令名称、漏了斜杠的消息。
+var bareCommand = regexp.MustCompile(`^@\S+\s+(\S{1,32})()$`)
+
 // extended 执行插件提供的命令。命令是明确的要求，不用 @ 也会回应。
 func (s *Service) extended(ctx context.Context, current *site.Site, room Room, p persona.Persona, config settings.Chat, m protocol.ChatMessage) bool {
 	match := extensionCommand.FindStringSubmatch(strings.TrimSpace(m.Text))
+	if match == nil && m.Mentioned {
+		match = bareCommand.FindStringSubmatch(strings.TrimSpace(m.Text))
+	}
 	if match == nil || !s.reach(current, room.ID).Online {
 		return false
 	}
@@ -724,7 +730,7 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 	if level == called && !report && actions && !room.Comments {
 		asker = &protocol.ChatAsker{RoomID: roomID, MessageID: messages[target-1].ID}
 	}
-	said, err := s.Assistant.Speak(ctx, assistant.Speech{Site: current, RoomID: roomID, Speaker: s.speaker(ctx, roomID, messages[target-1].Sender.ID, messages[target-1].Sender.Name), Rules: rules(*room, config, actions) + emojiRules(emojis), Situation: situation + s.elsewhere(ctx, current.ID, *room, config) + s.recall(ctx, current.ID, *room, config, messages, target) + s.learned(ctx, current.ID, *room, config.Chat, messages), Text: messages[target-1].Text,
+	said, err := s.Assistant.Speak(ctx, assistant.Speech{Site: current, RoomID: roomID, Speaker: s.speaker(ctx, roomID, messages[target-1].Sender.ID, messages[target-1].Sender.Name), Rules: rules(*room, config, actions) + emojiRules(emojis), Situation: situation + s.elsewhere(ctx, current.ID, *room, config) + s.recall(ctx, current.ID, *room, config, messages, target) + s.lookBack(ctx, current.ID, *room, config, messages, target) + s.learned(ctx, current.ID, *room, config.Chat, messages), Text: messages[target-1].Text,
 		Note: func(p persona.Persona) string {
 			if room.Direct {
 				return p.Private
