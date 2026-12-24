@@ -24,7 +24,8 @@
 | `docs/` | 使用说明，README 只放简介和快速开始。功能变化时同步对应文档 |
 | `web/` | 聊天窗口与后台页面，构建产物内嵌进二进制。窗口用 Preact 以保持小体积，后台用 React 和 shadcn/ui |
 | `examples/plant-shop/` | 示例网站，每次协议变化都要用它验证 |
-| `examples/plugin-toolbox/` | 示例插件 |
+| `examples/plugin-toolbox/` | 示例插件，随镜像提供 |
+| `plugins/` | 其他自带插件，镜像会构建这里的每个目录 |
 
 ## 约定
 

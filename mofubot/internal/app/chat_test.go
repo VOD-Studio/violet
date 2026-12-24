@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/VOD-Studio/mofubot/examples/plant-shop/shop"
 	"github.com/VOD-Studio/mofubot/internal/chat"
+	"github.com/VOD-Studio/mofubot/internal/plugin"
 	"github.com/VOD-Studio/mofubot/internal/settings"
 	"github.com/VOD-Studio/mofubot/internal/site"
 	"github.com/VOD-Studio/mofubot/protocol"
@@ -264,6 +267,55 @@ func TestChatReportsWhatWasDecided(t *testing.T) {
 	if r.next(); !strings.Contains(r.model.lastMessages(), "没有办成") {
 		t.Error("没办成时应说明")
 	}
+}
+
+func TestChatPluginCommands(t *testing.T) {
+	r := newChatRoom(t)
+	for id, source := range map[string]string{"toolbox": "../../examples/plugin-toolbox", "meme": "../../plugins/meme"} {
+		manifest, err := os.ReadFile(filepath.Join(source, "plugin.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		archive := pack(t, map[string][]byte{"p/plugin.json": manifest, "p/plugin": buildPlugin(t, source)})
+		if code := r.admin("POST", "plugins", archive, nil); code != http.StatusOK {
+			t.Fatal(code)
+		}
+		if code := r.admin("PUT", "plugins/"+id, []byte(`{"enabled":true,"access":"all"}`), nil); code != http.StatusOK {
+			t.Fatal(code)
+		}
+		r.eventually("启动 "+id, func() bool { v, err := r.app.Plugins.Get(id); return err == nil && v.State == plugin.StateRunning })
+	}
+
+	id := r.say("小明", "/抽签", nil)
+	if m := r.next(); m.Text == "" || m.ReplyTo != id {
+		t.Fatalf("不用 @ 也应回应命令：%+v", m)
+	}
+	r.say("小明", "/骰子 3d1", nil)
+	r.next()
+	r.say("小明", "/备忘 周六浇水", nil)
+	if m := r.next(); m.Text != "已记下" {
+		t.Fatalf("应记下：%+v", m)
+	}
+	r.say("小红", "/备忘", nil)
+	if m := r.next(); strings.Contains(m.Text, "浇水") {
+		t.Fatalf("不应看到别人的备忘：%+v", m)
+	}
+	r.model.script(reply{tools: []toolUse{{"toolbox__add_note", `{"text":"买土"}`}}}, reply{text: "记好了"})
+	r.say("小明", "@Mofu 帮我记一下买土", mention)
+	r.next()
+	r.say("小明", "/备忘", nil)
+	if m := r.next(); m.Text != "1. 周六浇水\n2. 买土" {
+		t.Fatalf("在群里也应能记：%+v", m)
+	}
+	r.say("小明", "/备忘 删 1", nil)
+	r.next()
+	r.say("小明", "/没有这个命令", nil)
+	r.say("别的助手", "/抽签", func(m *protocol.ChatMessage) { m.Sender.Automated = true })
+	r.quiet()
+	r.say("小明", "@Mofu /安静 10", mention)
+	r.next()
+	r.say("小明", "/抽签", nil)
+	r.quiet()
 }
 
 func TestChatDeletedMessageIsForgotten(t *testing.T) {
