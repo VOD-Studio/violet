@@ -2,6 +2,7 @@
 package image
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/disintegration/imaging"
@@ -27,6 +29,13 @@ type Processor struct {
 	encoder   *Encoder
 	ctx       context.Context
 	policy    *domainsettings.ImagePolicy
+	last      *atomic.Pointer[decodedSource]
+}
+
+// decodedSource 是一次请求里最近解码的图片，校验、转码、取尺寸和缩略图共用；图片只读。
+type decodedSource struct {
+	data   []byte
+	source sourceImage
 }
 
 // NewProcessor 创建图片处理器；encoder 必须与动态图片管线共用。
@@ -36,11 +45,11 @@ func NewProcessor(uploadDir, urlPrefix string, policies domainimage.PolicyProvid
 
 var _ domainupload.ImageProcessor = (*Processor)(nil)
 
-// ForRequest 固定策略，后续校验、转码和缩略图使用同一份值。
+// ForRequest 固定策略，后续校验、转码和缩略图使用同一份值，同一张图只解码一次。
 func (p *Processor) ForRequest(ctx context.Context) domainupload.ImageProcessor {
 	copy := *p
 	policy := imagePolicy(p.policies)
-	copy.ctx, copy.policy = ctx, &policy
+	copy.ctx, copy.policy, copy.last = ctx, &policy, new(atomic.Pointer[decodedSource])
 	return &copy
 }
 
@@ -56,7 +65,15 @@ func (p *Processor) source(path string, policy domainsettings.ImagePolicy) (sour
 	if err != nil {
 		return sourceImage{}, nil, err
 	}
+	if p.last != nil {
+		if last := p.last.Load(); last != nil && bytes.Equal(data, last.data) {
+			return last.source, data, nil
+		}
+	}
 	source, err := decodeSource(data, policy)
+	if err == nil && p.last != nil {
+		p.last.Store(&decodedSource{data, source})
+	}
 	return source, data, err
 }
 
