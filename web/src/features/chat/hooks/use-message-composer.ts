@@ -156,6 +156,24 @@ export function useMessageComposer({
 		}
 	}, [content]);
 
+	const senderDraft: ChatUser = currentUser ?? {
+		id: currentUserID,
+		username: "",
+		display_name: "我",
+		avatar_url: "",
+	};
+	const replyDraft =
+		replyTarget && replyTarget.type !== "system"
+			? {
+					id: replyTarget.id,
+					sender: replyTarget.sender,
+					type: replyTarget.type,
+					content: quotedText(replyTarget),
+					media: replyTarget.media?.[0],
+					is_deleted: replyTarget.is_deleted,
+				}
+			: undefined;
+
 	const sendMessage = () => {
 		if (submittedRef.current) {
 			return;
@@ -179,23 +197,6 @@ export function useMessageComposer({
 				draftMentions[token] = user;
 			}
 		}
-		const senderDraft: ChatUser = currentUser ?? {
-			id: currentUserID,
-			username: "",
-			display_name: "我",
-			avatar_url: "",
-		};
-		const replyDraft =
-			replyTarget && replyTarget.type !== "system"
-				? {
-						id: replyTarget.id,
-						sender: replyTarget.sender,
-						type: replyTarget.type,
-						content: quotedText(replyTarget),
-						media: replyTarget.media?.[0],
-						is_deleted: replyTarget.is_deleted,
-					}
-				: undefined;
 		submittedRef.current = true;
 		if (attachments.length >= 2 && !caption && imageSendMode === "separate") {
 			let previous: Promise<unknown> | undefined;
@@ -259,23 +260,6 @@ export function useMessageComposer({
 		richInputRef.current?.focus();
 	};
 	const sendFile = (type: "video" | "voice" | "file", file: File, caption = "") => {
-		const senderDraft: ChatUser = currentUser ?? {
-			id: currentUserID,
-			username: "",
-			display_name: "我",
-			avatar_url: "",
-		};
-		const replyDraft =
-			replyTarget && replyTarget.type !== "system"
-				? {
-						id: replyTarget.id,
-						sender: replyTarget.sender,
-						type: replyTarget.type,
-						content: quotedText(replyTarget),
-						media: replyTarget.media?.[0],
-						is_deleted: replyTarget.is_deleted,
-					}
-				: undefined;
 		const task = createImageUploadTask(file, async (source, report) => {
 			const upload = type === "file" ? uploadDocument : uploadFile;
 			const uploaded = await upload(source, {
@@ -353,23 +337,6 @@ export function useMessageComposer({
 	};
 	const voice = useVoiceRecorder(conversationID, (file) => sendFile("voice", file));
 	const sendMusicShare = (song: MusicSong, caption?: string) => {
-		const senderDraft: ChatUser = currentUser ?? {
-			id: currentUserID,
-			username: "",
-			display_name: "我",
-			avatar_url: "",
-		};
-		const replyDraft =
-			replyTarget && replyTarget.type !== "system"
-				? {
-						id: replyTarget.id,
-						sender: replyTarget.sender,
-						type: replyTarget.type,
-						content: quotedText(replyTarget),
-						media: replyTarget.media?.[0],
-						is_deleted: replyTarget.is_deleted,
-					}
-				: undefined;
 		const trimmedCaption = caption?.trim() ?? "";
 		const musicShare: MusicShare = {
 			track_id: song.id,
@@ -403,23 +370,6 @@ export function useMessageComposer({
 		if (!token) {
 			return;
 		}
-		const senderDraft: ChatUser = currentUser ?? {
-			id: currentUserID,
-			username: "",
-			display_name: "我",
-			avatar_url: "",
-		};
-		const replyDraft =
-			replyTarget && replyTarget.type !== "system"
-				? {
-						id: replyTarget.id,
-						sender: replyTarget.sender,
-						type: replyTarget.type,
-						content: quotedText(replyTarget),
-						media: replyTarget.media?.[0],
-						is_deleted: replyTarget.is_deleted,
-					}
-				: undefined;
 		void send.mutateAsync({
 			id: conversationID,
 			input: {
