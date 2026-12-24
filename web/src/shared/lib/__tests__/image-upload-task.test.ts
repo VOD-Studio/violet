@@ -35,6 +35,34 @@ it("交接预览后复用上传，最后一个持有者释放 URL", async () => 
 	expect(revoke).toHaveBeenCalledExactlyOnceWith("blob:image");
 });
 
+it("最后一个持有者放手时取消上传，再次持有后可以重新上传", async () => {
+	const signals: AbortSignal[] = [];
+	const upload = vi.fn(
+		(_file: File, _report: unknown, signal: AbortSignal) =>
+			new Promise<never>((_, reject) => {
+				signals.push(signal);
+				signal.addEventListener("abort", () => reject(signal.reason));
+			}),
+	);
+	const task = createImageUploadTask(new File(["image"], "image.png"), upload);
+	const releaseInput = task.retain();
+	const releaseMessage = task.retain();
+	const uploading = task.upload();
+	releaseInput();
+	expect(signals[0].aborted, "消息还在用").toBe(false);
+	releaseMessage();
+	expect(signals[0].aborted).toBe(true);
+	await expect(uploading).rejects.toThrow();
+	await expect(task.upload(), "排队时被移除的不再开始").rejects.toThrow();
+	expect(upload).toHaveBeenCalledTimes(1);
+
+	const release = task.retain();
+	const again = task.upload();
+	expect(signals[1].aborted).toBe(false);
+	release();
+	await expect(again).rejects.toThrow();
+});
+
 it("失败后可使用原文件重试", async () => {
 	const upload = vi
 		.fn()
