@@ -116,6 +116,8 @@ type Usage struct {
 	Cached int `json:"cached,omitempty"`
 	// Written 是写入缓存的输入量，已计入 Input。
 	Written int `json:"written,omitempty"`
+	// Chars 是按字数收费的语音合成的计费字符数。
+	Chars int `json:"chars,omitempty"`
 }
 
 // Response 是一次调用的完整结果。
@@ -195,12 +197,14 @@ type ProviderConfig struct {
 
 // Kind 描述一种可在后台选择的来源。
 type Kind struct {
-	ID             string                                 `json:"id"`
-	Label          string                                 `json:"label"`
-	DefaultBaseURL string                                 `json:"default_base_url,omitempty"`
-	Help           string                                 `json:"help,omitempty"`
-	SpeechOnly     bool                                   `json:"speech_only,omitempty"` // 只提供语音合成
-	New            func(ProviderConfig) (Provider, error) `json:"-"`
+	ID             string `json:"id"`
+	Label          string `json:"label"`
+	DefaultBaseURL string `json:"default_base_url,omitempty"`
+	Help           string `json:"help,omitempty"`
+	SpeechOnly     bool   `json:"speech_only,omitempty"` // 只提供语音合成
+	// CharPrice 是按字数收费的来源每百万计费字符的价格，单位为美元。
+	CharPrice float64                                `json:"-"`
+	New       func(ProviderConfig) (Provider, error) `json:"-"`
 }
 
 var (

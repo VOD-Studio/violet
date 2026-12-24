@@ -61,7 +61,10 @@ func TestBreeze(t *testing.T) {
 		t.Fatalf("应先列自己的音色，再列同一语言的公共音色：%+v %v %v", voices, asked, err)
 	}
 	extra := map[string]any{"voice": "voc_a", "voice_settings": map[string]any{"speed": 1.2}}
-	sound, _, err := p.Speak(t.Context(), "acme-tts", "你好", "小声一点", extra)
+	sound, usage, err := p.Speak(t.Context(), "acme-tts", "你好", "小声一点", extra)
+	if usage.Chars != 4 || billedChars("Hi，はい") != 7 {
+		t.Errorf("计费字符数不符：%+v", usage)
+	}
 	if err != nil || sound.MIME != "audio/mpeg" || extra["voice"] != "voc_a" {
 		t.Fatalf("语音不符：%+v %v", sound, err)
 	}

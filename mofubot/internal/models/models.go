@@ -318,7 +318,7 @@ func (s *Service) SaveModel(ctx context.Context, m Model) (*Model, error) {
 		if m.PriceInput > 0 || m.PriceOutput > 0 {
 			return
 		}
-		if p := s.listed(llm.PriceGroup(provider.Kind, provider.BaseURL), m.Model); p.input+p.output > 0 {
+		if p := s.listed(*provider, m.Model); p.input+p.output > 0 {
 			m.PriceListed, m.PriceInput, m.PriceOutput, m.PriceCached, m.PriceWritten = true, p.input, p.output, p.cached, p.written
 		}
 	}

@@ -136,9 +136,9 @@ func (s *Service) Catalog(ctx context.Context, providerID string) ([]Listing, er
 		return nil, err
 	}
 	out := make([]Listing, len(list))
-	listed, group := s.listings(ctx), llm.PriceGroup(provider.Kind, provider.BaseURL)
+	listed := s.listings(ctx)
 	for i, m := range list {
-		found := listed(group, m.ID)
+		found := listed(*provider, m.ID)
 		m.Use = settleUse(m.Use, found)
 		m.Vision = m.Vision || found.vision
 		out[i] = Listing{m, found.input, found.output, found.cached}

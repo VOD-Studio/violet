@@ -47,35 +47,33 @@ func priceKey(group, model string) string { return group + "/" + strings.ToLower
 
 // fillPrices 为没有填写价格的模型查公开价目表，已经来自价目表的随它更新。管理员填写的价格不动，查不到的留空。
 func (s *Service) fillPrices(ctx context.Context) error {
-	if s.PriceTable == "" {
-		return nil
-	}
 	s.pricing.Lock()
 	defer s.pricing.Unlock()
 	providers, err := s.Providers(ctx)
 	if err != nil {
 		return err
 	}
-	groups := map[string]string{}
+	sources := map[string]Provider{}
 	for _, p := range providers {
-		groups[p.ID] = llm.PriceGroup(p.Kind, p.BaseURL)
+		sources[p.ID] = p
 	}
 	list, err := s.Models(ctx)
 	if err != nil {
 		return err
 	}
 	for _, m := range list {
-		group := groups[m.ProviderID]
-		if group == "" || (!m.PriceListed && (m.PriceInput > 0 || m.PriceOutput > 0)) {
+		if !m.PriceListed && (m.PriceInput > 0 || m.PriceOutput > 0) {
 			continue
 		}
-		table := s.prices.Load()
-		if table == nil || time.Since(table.at) > priceAge {
-			if table, err = s.loadTable(ctx, priceTimeout); err != nil {
-				return err
+		source := sources[m.ProviderID]
+		if s.PriceTable != "" && llm.PriceGroup(source.Kind, source.BaseURL) != "" {
+			if table := s.prices.Load(); table == nil || time.Since(table.at) > priceAge {
+				if _, err := s.loadTable(ctx, priceTimeout); err != nil {
+					return err
+				}
 			}
 		}
-		p := table.models[priceKey(group, m.Model)]
+		p := s.listed(source, m.Model)
 		if p.input+p.output == 0 {
 			continue
 		}
@@ -102,8 +100,8 @@ func (s *Service) loadTable(ctx context.Context, timeout time.Duration) (*priceT
 	return table, nil
 }
 
-// listings 返回查找价目表的函数，group 是 llm.PriceGroup 的结果。还没有下载过时短暂等待，查不到时返回零值。
-func (s *Service) listings(ctx context.Context) func(group, model string) listing {
+// listings 返回查找价格的函数。还没有下载过价目表时短暂等待，查不到时返回零值。
+func (s *Service) listings(ctx context.Context) func(p Provider, model string) listing {
 	if s.prices.Load() == nil && s.PriceTable != "" && s.pricing.TryLock() {
 		if s.prices.Load() == nil && time.Since(s.priceTried) > listingRetry {
 			if _, err := s.loadTable(ctx, listingTimeout); err != nil {
@@ -115,9 +113,12 @@ func (s *Service) listings(ctx context.Context) func(group, model string) listin
 	return s.listed
 }
 
-// listed 只在已经下载好的价目表里查找。
-func (s *Service) listed(group, model string) listing {
-	table := s.prices.Load()
+// listed 查找来源自带的价格和已经下载好的价目表。
+func (s *Service) listed(p Provider, model string) listing {
+	if price := llm.KindOf(p.Kind).CharPrice; price > 0 {
+		return listing{input: price * yuanPerDollar}
+	}
+	table, group := s.prices.Load(), llm.PriceGroup(p.Kind, p.BaseURL)
 	if table == nil || group == "" {
 		return listing{}
 	}
@@ -178,7 +179,7 @@ func loadPrices(ctx context.Context, address string) (map[string]listing, error)
 func (m Model) cost(u llm.Usage) float64 {
 	hit := min(u.Cached, u.Input)
 	written := min(u.Written, u.Input-hit)
-	return (float64(u.Input-hit-written)*m.PriceInput +
+	return (float64(u.Input-hit-written+u.Chars)*m.PriceInput +
 		float64(hit)*cmp.Or(m.PriceCached, m.PriceInput) +
 		float64(written)*cmp.Or(m.PriceWritten, m.PriceInput) +
 		float64(u.Output)*m.PriceOutput) / 1e6
