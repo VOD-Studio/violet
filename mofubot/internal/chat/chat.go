@@ -574,7 +574,7 @@ func (s *Service) handle(current *site.Site, roomID string, l *live) {
 	case waiting:
 		l.waiting = true
 	}
-	if !interrupted && (result == away || err != nil) {
+	if !interrupted && result != spoke && (result == away || err != nil) {
 		s.retell(l, why.decided, current, roomID)
 	}
 	switch {
@@ -607,7 +607,7 @@ const (
 	waiting
 	// passed 看过之后没有说话。
 	passed
-	// away 现在不能说话，例如暂停中、网站没连上或超出预算。
+	// away 现在不能说话，例如暂停中、网站没连上或超出预算，或者第一句就没有送出去。
 	away
 	spoke
 )
@@ -811,7 +811,7 @@ func (s *Service) deliver(ctx context.Context, siteID string, room Room, config 
 			if i > 0 {
 				return spoke, nil
 			}
-			return passed, nil
+			return away, nil
 		}
 		if right != "" && mathrand.IntN(2) == 0 { // #nosec G404 -- 不涉及安全
 			s.send(siteID, protocol.ChatOutgoing{RoomID: roomID, Text: "*" + right})
@@ -829,7 +829,7 @@ func (s *Service) deliver(ctx context.Context, siteID string, room Room, config 
 	if said.Sticker != "" {
 		image, err := s.stickerData(ctx, said.Sticker)
 		if err != nil {
-			if len(segments) > 0 {
+			if len(segments) > 0 || said.Voice != nil {
 				return spoke, err
 			}
 			return passed, err
