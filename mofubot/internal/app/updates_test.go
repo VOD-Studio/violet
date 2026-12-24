@@ -31,31 +31,36 @@ func (r *chatRoom) tick() {
 func TestChangelogIsAnsweredInTheRoom(t *testing.T) {
 	r := newChatRoom(t)
 	now := time.Now()
-	r.app.Updates.Own = []protocol.Release{release("0.9.0", now, "会查更新日志")}
+	r.app.Updates.Own = []protocol.Release{release("0.9.0", now, "会查更新日志"), release("0.8.0", now, "旧本领")}
 	r.publish(release("1.0.0", now.Add(-time.Hour), "旧的"), release("1.1.0", now, "多肉专区"))
 
 	id := r.say("小明", "/changelog", nil)
-	if m := r.next(); m.ReplyTo != id || !strings.Contains(m.Text, "1.1.0\n新增\n· 多肉专区\n详细：http") || !strings.Contains(m.Text, "/changelog") || !strings.Contains(m.Text, "MofuBot 0.9.0") || strings.Contains(m.Text, "旧的") {
-		t.Fatalf("应列出两边的最新版本：%+v", m)
+	if m := r.next(); m.ReplyTo != id || !strings.Contains(m.Text, "MofuBot 0.9.0\n新增\n· 会查更新日志") || strings.Contains(m.Text, "旧本领") || strings.Contains(m.Text, "多肉专区") {
+		t.Fatalf("应只列出自己的最新版本，不带网站的：%+v", m)
 	}
-	r.say("小明", "/changelog v1.0.0", nil)
-	if m := r.next(); !strings.Contains(m.Text, "旧的") || strings.Contains(m.Text, "多肉专区") {
+	r.say("小明", "/changelog v0.8.0", nil)
+	if m := r.next(); !strings.Contains(m.Text, "旧本领") || strings.Contains(m.Text, "会查更新日志") {
 		t.Fatalf("应只说指定的版本：%+v", m)
 	}
-	r.say("小明", "/changelog 9.9.9", nil)
+	r.say("小明", "/changelog 1.1.0", nil)
 	if m := r.next(); m.Text != "没有找到这个版本" {
-		t.Fatalf("应说明没有：%+v", m)
+		t.Fatalf("网站的版本不算自己的：%+v", m)
 	}
 
-	r.model.script(reply{tools: []toolUse{{"mofu_changelog", `{}`}}}, reply{text: "多了多肉专区"})
+	r.model.script(reply{tools: []toolUse{{"mofu_changelog", `{}`}}}, reply{text: "会查更新日志了"})
 	r.say("小明", "@Mofu 最近更新了什么", mention)
-	if m := r.next(); m.Text != "多了多肉专区" || !strings.Contains(r.model.lastMessages(), "旧的") {
-		t.Fatalf("应看过最近的版本再回答：%+v", m)
+	if m := r.next(); m.Text != "会查更新日志了" || !strings.Contains(r.model.lastMessages(), "旧本领") || strings.Contains(r.model.lastMessages(), "多肉专区") {
+		t.Fatalf("应看过自己最近的版本再回答：%+v", m)
+	}
+	r.model.script(reply{tools: []toolUse{{"mofu_changelog", `{"site":true}`}}}, reply{text: "多了多肉专区"})
+	r.say("小明", "@Mofu 网站最近更新了什么", mention)
+	if m := r.next(); m.Text != "多了多肉专区" || !strings.Contains(r.model.lastMessages(), "1.1.0\\n新增\\n· 多肉专区\\n详细：http") {
+		t.Fatalf("明确问网站时应查网站的：%+v", m)
 	}
 	r.model.script(reply{tools: []toolUse{{"mofu_changelog", `{"send":true}`}}}, reply{text: "发啦"})
 	r.say("小明", "@Mofu 把更新日志发出来", mention)
-	if m := r.next(); !strings.Contains(m.Text, "· 多肉专区") {
-		t.Fatalf("应原样发出更新日志：%+v", m)
+	if m := r.next(); !strings.Contains(m.Text, "· 会查更新日志") || strings.Contains(m.Text, "多肉专区") {
+		t.Fatalf("应原样发出自己的更新日志：%+v", m)
 	}
 	if m := r.next(); m.Text != "发啦" {
 		t.Fatalf("然后再回答：%+v", m)
@@ -68,10 +73,11 @@ func TestChangelogIsAnsweredInTheRoom(t *testing.T) {
 
 func TestUpdatesAreAnnouncedOnce(t *testing.T) {
 	r := newChatRoom(t)
-	r.app.Updates.Settle = time.Nanosecond
-	base := time.Now().Add(-time.Hour)
-	r.app.Updates.Own = []protocol.Release{release("0.9.0", base, "以前的变化")}
-	r.publish(release("1.0.0", base, "旧的"))
+	now := time.Now()
+	upgrade := func(version, change string) {
+		r.app.Updates.Own = append([]protocol.Release{release(version, now, change)}, r.app.Updates.Own...)
+	}
+	upgrade("0.9.0", "以前的变化")
 	r.say("小明", "大家好", nil)
 	r.tick()
 	r.quiet() // 默认不发
@@ -91,22 +97,29 @@ func TestUpdatesAreAnnouncedOnce(t *testing.T) {
 	r.tick()
 	r.quiet() // 打开之前的不说
 
-	// 两个版本和 MofuBot 自己的更新合成一条。
-	r.app.Updates.Own = append([]protocol.Release{release("0.10.0", base, "新本领")}, r.app.Updates.Own...)
-	r.publish(release("1.2.0", base.Add(2*time.Minute), "丙"), release("1.1.0", base.Add(time.Minute), "乙"), release("1.0.0", base, "旧的"))
-	r.tick()
-	if m := r.next(); !strings.HasPrefix(m.Text, "更新好啦！") || !strings.Contains(m.Text, "1.2.0（和前面 1 个版本）\n新增\n· 丙\n· 乙\n") || !strings.Contains(m.Text, "MofuBot 0.10.0\n新增\n· 新本领") || strings.Contains(m.Text, "旧的") || strings.Contains(m.Text, "以前的变化") {
-		t.Fatalf("应只说新的：%+v", m)
-	}
-	r.tick()
-	// 回退到旧版本时不说。
-	r.publish(release("1.1.0", base.Add(time.Minute), "乙"), release("1.0.0", base, "旧的"))
+	// 网站自己更新时不说。
+	r.publish(release("1.0.0", now, "多肉专区"))
 	r.tick()
 	r.quiet()
 
+	// 连着更新的几个版本合成一条。
+	upgrade("0.10.0", "乙")
+	upgrade("0.11.0", "丙")
+	r.tick()
+	if m := r.next(); !strings.HasPrefix(m.Text, "更新好啦！\n\nMofuBot 0.11.0（和前面 1 个版本）\n新增\n· 丙\n· 乙") || strings.Contains(m.Text, "以前的变化") || strings.Contains(m.Text, "多肉专区") {
+		t.Fatalf("应只说自己新的变化：%+v", m)
+	}
+	r.tick()
+	// 回退到旧版本时不说。
+	latest := r.app.Updates.Own
+	r.app.Updates.Own = latest[1:]
+	r.tick()
+	r.quiet()
+	r.app.Updates.Own = latest
+
 	// 安静时留到恢复之后。
 	announce(true, func(v *chat.Room) { v.PausedUntil = time.Now().Add(time.Hour) })
-	r.publish(release("1.3.0", base.Add(3*time.Minute), "丁"))
+	upgrade("0.12.0", "丁")
 	r.tick()
 	r.quiet()
 	announce(true, nil)
@@ -117,7 +130,7 @@ func TestUpdatesAreAnnouncedOnce(t *testing.T) {
 
 	// 关掉期间的更新不补说。
 	announce(false, nil)
-	r.publish(release("1.4.0", base.Add(4*time.Minute), "戊"))
+	upgrade("0.13.0", "戊")
 	r.tick()
 	announce(true, nil)
 	r.tick()
@@ -134,16 +147,16 @@ func TestUpdatesAreAnnouncedOnce(t *testing.T) {
 
 func TestVisitorsOnlySeeTheChangelogOfTheSite(t *testing.T) {
 	r := newChatRoom(t)
-	names := func() string {
-		r.model.script(reply{text: "你好"})
+	ask := func(replies ...reply) string {
+		r.model.script(replies...)
 		r.guest("a").say("", "最近更新了什么", nil)
 		return r.model.lastMessages()
 	}
-	if strings.Contains(names(), "mofu_changelog") {
+	if strings.Contains(ask(reply{text: "你好"}), "mofu_changelog") {
 		t.Error("网站没有登记版本时不应提供")
 	}
 	r.publish(release("1.0.0", time.Now(), "多肉专区"))
-	if !strings.Contains(names(), "mofu_changelog") {
-		t.Error("登记之后应提供")
+	if got := ask(reply{tools: []toolUse{{"mofu_changelog", `{}`}}}, reply{text: "多了多肉专区"}); !strings.Contains(got, "· 多肉专区") || strings.Contains(got, "MofuBot 0.") {
+		t.Error("登记之后应能查到网站的，不带 MofuBot 的")
 	}
 }

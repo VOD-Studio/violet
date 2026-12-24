@@ -1364,6 +1364,7 @@
 		"这个来源不能查余额": "This source cannot report its balance",
 		"没有发出去，如实告诉对方": "It wasn't sent; tell them so honestly",
 		"没有找到这个版本": "No such version",
+		"没有提供更新日志": "No changelog was provided",
 		"版本更新最多 {0} 个": "At most {0} releases",
 		"现在不能在这个聊天室说话": "It can't speak in this chat room right now",
 		"文字含有屏蔽词": "The text contains a blocked word",

@@ -23,24 +23,21 @@ var (
 // Announcement 是一个打开了“更新后告诉大家”的群，以及已经说到哪里。
 type Announcement struct {
 	SiteID, RoomID string
-	// At 是说过的网站版本的发布时间，Version 是说过的 MofuBot 版本。Version 为空表示刚打开，还没有起点。
-	At      time.Time
+	// Version 是说过的 MofuBot 版本，为空表示刚打开，还没有起点。
 	Version string
 }
 
 // Announcements 列出要在更新后发出更新日志的群。
 func (s *Service) Announcements(ctx context.Context) ([]Announcement, error) {
 	return store.Query(ctx, s.DB.Read, func(r *sql.Rows) (v Announcement, err error) {
-		var at int64
-		err = r.Scan(&v.SiteID, &v.RoomID, &at, &v.Version)
-		v.At = time.Unix(at, 0)
+		err = r.Scan(&v.SiteID, &v.RoomID, &v.Version)
 		return v, err
-	}, `SELECT site_id, id, announced_at, announced_version FROM chat_rooms WHERE announce = 1 ORDER BY site_id, id`)
+	}, `SELECT site_id, id, announced_version FROM chat_rooms WHERE announce = 1 ORDER BY site_id, id`)
 }
 
 // Announced 记下说到了哪里。期间关掉开关的不记，再次打开时重新开始。
 func (s *Service) Announced(ctx context.Context, v Announcement) error {
-	_, err := s.DB.Write.ExecContext(ctx, `UPDATE chat_rooms SET announced_at = ?, announced_version = ? WHERE site_id = ? AND id = ? AND announce = 1`, v.At.Unix(), v.Version, v.SiteID, v.RoomID)
+	_, err := s.DB.Write.ExecContext(ctx, `UPDATE chat_rooms SET announced_version = ? WHERE site_id = ? AND id = ? AND announce = 1`, v.Version, v.SiteID, v.RoomID)
 	return err
 }
 
