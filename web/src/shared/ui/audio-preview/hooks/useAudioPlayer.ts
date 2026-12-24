@@ -70,6 +70,8 @@ export function useAudioPlayer({
 		const onVolumeChange = () => patch({ volume: audio.volume, isMuted: audio.muted });
 		const onRateChange = () => patch({ playbackRate: audio.playbackRate });
 		const onError = () => setLoadStatus("error");
+		// 换地址或重新加载会停止播放，但浏览器不会触发 pause
+		const onEmptied = () => patch({ isPlaying: false, currentTime: 0, isEnded: false });
 
 		audio.addEventListener("loadedmetadata", onLoadedMetadata);
 		audio.addEventListener("timeupdate", onTimeUpdate);
@@ -79,6 +81,7 @@ export function useAudioPlayer({
 		audio.addEventListener("volumechange", onVolumeChange);
 		audio.addEventListener("ratechange", onRateChange);
 		audio.addEventListener("error", onError);
+		audio.addEventListener("emptied", onEmptied);
 
 		// 兜底：<audio> 在插入 DOM 后即开始请求（preload="metadata"），loadedmetadata
 		// 是异步事件，可能在 useEffect 绑定监听器之前就已触发导致事件丢失 → 永久 loading。
@@ -96,6 +99,7 @@ export function useAudioPlayer({
 			audio.removeEventListener("volumechange", onVolumeChange);
 			audio.removeEventListener("ratechange", onRateChange);
 			audio.removeEventListener("error", onError);
+			audio.removeEventListener("emptied", onEmptied);
 		};
 	}, [autoPlay, patch, url]);
 
@@ -123,7 +127,9 @@ export function useAudioPlayer({
 		(time: number) => {
 			const audio = audioRef.current;
 			if (!audio) return;
-			const clamped = Math.max(0, Math.min(time, audio.duration || 0));
+			// 元数据到达前不知道时长，浏览器会记住位置，加载后再截断
+			const end = Number.isNaN(audio.duration) ? time : audio.duration;
+			const clamped = Math.max(0, Math.min(time, end));
 			audio.currentTime = clamped;
 			patch({ currentTime: clamped, isEnded: false });
 		},
