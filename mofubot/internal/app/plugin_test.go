@@ -192,6 +192,7 @@ func TestPluginLifecycle(t *testing.T) {
 		if got := last(t, alice.say("", "崩", nil), assistant.EventDone).Text; got != "没成功" {
 			t.Fatalf("插件崩溃不应中断回答：%q", got)
 		}
+		h.pluginState(plugin.StateFailed) // 连接断开后要过一会儿才发现进程退出，这之前仍显示运行中
 		h.pluginState(plugin.StateRunning)
 	})
 
