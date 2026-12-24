@@ -294,6 +294,31 @@ MofuBot 分享时发出 `"card": { "type": "song", "id": "186016" }`，单独成
 
 只读功能不会以这种方式调用：结果会被念到聊天室里，别人也能看到。评论区不支持代办。
 
+### 点歌
+
+登记网站时写明 `"songs": true` 后，有人点了 MofuBot 不会的歌，网站会收到 `type` 为 `song` 的事件：
+
+```json
+{
+  "type": "song",
+  "song": { "id": "song_1", "title": "晴天", "artist": "某歌手", "version": "抖音版", "expires_at": "2026-01-01T00:01:00Z" }
+}
+```
+
+`artist` 和 `version` 在对方说了的时候才有。找到后把原曲提交到 `POST /v1/site/songs/{id}/result`：
+
+```json
+{ "title": "晴天", "version": "抖音版", "audio": "data:audio/mpeg;base64,…" }
+```
+
+没有这首歌时提交 `{ "error": { "code": "not_found", "message": "没有这首歌" } }`，MofuBot 会马上告诉对方；到 `expires_at` 还没有结果时也当作没有。
+
+- `title` 和 `version` 写网站自己的叫法，它们会显示在聊天室和后台里。
+- `audio` 是完整的歌，支持 mp3、wav、flac 和 ogg，最大 20 MB。不要提供试听片段。
+- 只提供网站有权这样使用的歌。原曲只用来做这一次翻唱，做好后就删除。
+
+MofuBot 把副歌换成人设的声音，几分钟后作为语音发到点歌的聊天室，之后再点直接发。只有部署了翻唱服务才会向网站要歌。使用 SDK 时设置 `OnSong`（TypeScript 是 `onSong`）即可，`songs` 会自动登记。
+
 ## 检查接入结果
 
 网站连接后运行 `mofubot check <站点名称>`。它会检查登记信息和内容，试调用没有必填参数的公开功能，并确认需要登录的功能会拒绝访客。它不会以任何用户的身份执行操作。

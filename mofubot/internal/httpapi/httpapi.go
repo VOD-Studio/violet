@@ -3,6 +3,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -267,6 +268,20 @@ func (s *Server) siteRoutes() {
 			return
 		}
 		noContent(w, r, s.Broker.Finish(current.ID, r.PathValue("id"), in))
+	})
+	handle("POST /v1/site/songs/{id}/result", func(w http.ResponseWriter, r *http.Request, current *site.Site) {
+		var in protocol.SongResult
+		// 另留出歌名等字段的余量。
+		if !decode(w, r, int64(base64.StdEncoding.EncodedLen(protocol.MaxSongAudio))+64<<10, &in) {
+			return
+		}
+		if in.Error == nil {
+			if _, err := in.Sound(); err != nil {
+				fail(w, r, fmt.Errorf("%w: %w", site.ErrInvalid, err))
+				return
+			}
+		}
+		noContent(w, r, s.Broker.FinishSong(current.ID, r.PathValue("id"), in))
 	})
 	handle("POST /v1/site/chat", func(w http.ResponseWriter, r *http.Request, current *site.Site) {
 		var in protocol.ChatIncoming

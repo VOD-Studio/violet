@@ -59,6 +59,12 @@ type pending struct {
 	result chan protocol.CallResult
 }
 
+// order 是等着网站提供的一首歌。
+type order struct {
+	siteID string
+	result chan protocol.SongResult
+}
+
 type mailbox struct {
 	events   chan protocol.Event
 	lastPoll time.Time
@@ -74,13 +80,14 @@ type Broker struct {
 	mu    sync.Mutex
 	boxes map[string]*mailbox
 	calls map[string]*pending
+	songs map[string]*order
 	newID func() string
 	now   func() time.Time
 }
 
 // New 创建调用队列。
 func New(db *store.DB, newID func() string) *Broker {
-	return &Broker{db: db, boxes: map[string]*mailbox{}, calls: map[string]*pending{}, newID: newID, now: time.Now}
+	return &Broker{db: db, boxes: map[string]*mailbox{}, calls: map[string]*pending{}, songs: map[string]*order{}, newID: newID, now: time.Now}
 }
 
 func (b *Broker) box(siteID string) *mailbox {
@@ -143,6 +150,46 @@ func (b *Broker) Send(siteID string, chat protocol.ChatOutgoing) error {
 // Introduce 请网站更换聊天账号的名字和头像。
 func (b *Broker) Introduce(siteID string, profile protocol.Profile) error {
 	return b.enqueue(siteID, protocol.Event{Type: protocol.EventProfile, Profile: &profile})
+}
+
+// Song 向网站要一首歌的原曲，网站没有时结果里带着原因。
+func (b *Broker) Song(ctx context.Context, siteID string, want protocol.SongRequest) (*protocol.SongResult, error) {
+	want.ID, want.ExpiresAt = "song_"+b.newID(), b.now().Add(callTimeout).UTC()
+	o := &order{siteID, make(chan protocol.SongResult, 1)}
+	b.mu.Lock()
+	b.songs[want.ID] = o
+	b.mu.Unlock()
+	defer func() {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		delete(b.songs, want.ID)
+	}()
+	if err := b.enqueue(siteID, protocol.Event{Type: protocol.EventSong, Song: &want}); err != nil {
+		return nil, err
+	}
+	timer := time.NewTimer(callTimeout)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-timer.C:
+		return nil, ErrTimeout
+	case r := <-o.result:
+		return &r, nil
+	}
+}
+
+// FinishSong 接收网站提供的原曲。
+func (b *Broker) FinishSong(siteID, id string, r protocol.SongResult) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	o := b.songs[id]
+	if o == nil || o.siteID != siteID {
+		return ErrUnknownCall
+	}
+	delete(b.songs, id)
+	o.result <- r
+	return nil
 }
 
 func (b *Broker) enqueue(siteID string, e protocol.Event) error {

@@ -3,6 +3,8 @@ CREATE TABLE covers (
 	id TEXT PRIMARY KEY,
 	title TEXT NOT NULL,
 	version TEXT NOT NULL DEFAULT '',
+	-- names 是歌名的别的叫法，JSON 数组。
+	names TEXT NOT NULL DEFAULT '[]',
 	-- persona 是用哪个人设的声音唱。
 	persona TEXT NOT NULL,
 	-- start 小于 0 表示没有指定从哪里开始，seconds 为 0 表示唱到结尾。

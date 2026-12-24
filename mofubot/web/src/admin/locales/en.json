@@ -1515,6 +1515,9 @@
 		"没有这个人设，可能已经删除": "This persona doesn't exist, it may have been deleted",
 		"没有录到人设的声音": "Couldn't record the persona's voice",
 		"还没有接上翻唱服务，先在“模型”页添加": "No cover service yet. Add one on the Models page first",
-		"还没有能说话的模型，不知道人设的声音是什么样": "No model can speak yet, so the persona's voice is unknown"
+		"还没有能说话的模型，不知道人设的声音是什么样": "No model can speak yet, so the persona's voice is unknown",
+		"没有找到这首歌的原曲，现在唱不了": "Couldn't find the original of this song, so it can't be sung right now",
+		"歌名含有不能发送的词": "The song title contains blocked words",
+		"今天唱歌的次数已经用完，明天再点": "Today's singing limit has been reached. Ask again tomorrow"
 	}
 }

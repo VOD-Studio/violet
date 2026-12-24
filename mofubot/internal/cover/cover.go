@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/VOD-Studio/mofubot/internal/broker"
 	"github.com/VOD-Studio/mofubot/internal/chat"
 	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/models"
@@ -40,9 +41,6 @@ const sample = "今天的风很轻，云走得很慢。我沿着河边一直往�
 // ErrInvalid 表示不能做这首翻唱。
 var ErrInvalid = errors.New("不能翻唱")
 
-// ErrFull 表示今天的次数已经用完。
-var ErrFull = errors.New("今天唱歌的次数已经用完")
-
 // 一首翻唱的状态。
 const (
 	Waiting = "waiting"
@@ -68,6 +66,7 @@ type Job struct {
 	CreatedAt time.Time `json:"created_at"`
 
 	site, song string
+	names      []string
 	rooms      []Room
 	attempts   int
 	updated    time.Time
@@ -89,6 +88,7 @@ type Service struct {
 	Personas *persona.Service
 	Sites    *site.Service
 	Chat     *chat.Service
+	Broker   *broker.Broker
 	// Timbre 返回人设的声线。
 	Timbre func(persona.Persona) models.Timbre
 
@@ -103,20 +103,20 @@ type Service struct {
 }
 
 func scan(r *sql.Rows) (v Job, err error) {
-	var rooms string
+	var names, rooms string
 	var created, updated int64
-	if err = r.Scan(&v.ID, &v.Title, &v.Version, &v.Persona, &v.Start, &v.Seconds, &v.site, &rooms, &v.attempts, &v.Error, &v.song, &created, &updated); err != nil {
+	if err = r.Scan(&v.ID, &v.Title, &v.Version, &names, &v.Persona, &v.Start, &v.Seconds, &v.site, &rooms, &v.attempts, &v.Error, &v.song, &created, &updated); err != nil {
 		return v, err
 	}
 	v.State, v.CreatedAt, v.updated = Waiting, time.Unix(created, 0), time.Unix(updated, 0)
 	if v.Error != "" {
 		v.State = Failed
 	}
-	return v, json.Unmarshal([]byte(rooms), &v.rooms)
+	return v, errors.Join(json.Unmarshal([]byte(names), &v.names), json.Unmarshal([]byte(rooms), &v.rooms))
 }
 
 func (s *Service) query(ctx context.Context, where string, args ...any) ([]Job, error) {
-	return store.Query(ctx, s.DB.Read, scan, `SELECT id, title, version, persona, start, seconds, site, rooms, attempts, error, song, created_at, updated_at FROM covers WHERE `+where+` ORDER BY rowid`, args...)
+	return store.Query(ctx, s.DB.Read, scan, `SELECT id, title, version, names, persona, start, seconds, site, rooms, attempts, error, song, created_at, updated_at FROM covers WHERE `+where+` ORDER BY rowid`, args...)
 }
 
 // Ready 在现在做不了翻唱时返回原因。
@@ -161,60 +161,21 @@ func (s *Service) Add(ctx context.Context, file string, data []byte, v Job) (*Jo
 	v.ID, v.Title, v.Version = store.NewID("cover"), cmp.Or(songbook.Name(v.Title), title), cmp.Or(songbook.Name(v.Version), version)
 	v.Seconds = max(v.Seconds, 0)
 	v.State, v.CreatedAt = Waiting, time.Now()
+	names, err := json.Marshal(append([]string{}, v.names...))
+	if err != nil {
+		return nil, err
+	}
 	rooms, err := json.Marshal(append([]Room{}, v.rooms...))
 	if err != nil {
 		return nil, err
 	}
-	err = store.MustAffect(s.DB.Write.ExecContext(ctx, `INSERT INTO covers (id, title, version, persona, start, seconds, site, rooms, created_at, updated_at, data)
-		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT count(*) FROM covers WHERE song = '') < ?`,
-		v.ID, v.Title, v.Version, v.Persona, v.Start, v.Seconds, v.site, string(rooms), v.CreatedAt.Unix(), v.CreatedAt.Unix(), data, maxWaiting))
+	err = store.MustAffect(s.DB.Write.ExecContext(ctx, `INSERT INTO covers (id, title, version, names, persona, start, seconds, site, rooms, created_at, updated_at, data)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT count(*) FROM covers WHERE song = '') < ?`,
+		v.ID, v.Title, v.Version, string(names), v.Persona, v.Start, v.Seconds, v.site, string(rooms), v.CreatedAt.Unix(), v.CreatedAt.Unix(), data, maxWaiting))
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, fmt.Errorf("%w: 最多同时排 %d 首，等做完一些再加", ErrInvalid, maxWaiting)
 	}
 	return &v, err
-}
-
-// Request 为聊天室做一首歌的副歌，做好后发过去。这个网站从 since 起做过的和排着的达到 limit 首时返回 ErrFull，limit 为 0 时不限制。
-func (s *Service) Request(ctx context.Context, title, version, who string, data []byte, room Room, limit int, since time.Time) error {
-	if limit > 0 {
-		done, err := s.Models.CountSince(ctx, room.Site, models.TaskCover, since)
-		if err != nil {
-			return err
-		}
-		waiting, err := s.query(ctx, `site = ? AND song = '' AND error = ''`, room.Site)
-		if err != nil {
-			return err
-		}
-		if done+len(waiting) >= limit {
-			return ErrFull
-		}
-	}
-	_, err := s.Add(ctx, "", data, Job{Title: title, Version: version, Persona: who, Start: -1, Seconds: Chorus, site: room.Site, rooms: []Room{room}})
-	return err
-}
-
-// Join 在同一首歌已经排着时加入等待，返回有没有这样的一首。
-func (s *Service) Join(ctx context.Context, title, version, who string, room Room) (bool, error) {
-	list, err := s.query(ctx, `persona = ? AND song = '' AND error = ''`, who)
-	if err != nil {
-		return false, err
-	}
-	songs := make([]songbook.Song, len(list))
-	for i, v := range list {
-		songs[i] = songbook.Song{ID: v.ID, Title: v.Title, Version: v.Version}
-	}
-	found, _ := songbook.Match(songs, title, version)
-	if found == nil {
-		return false, nil
-	}
-	raw, err := json.Marshal(room)
-	if err != nil {
-		return false, err
-	}
-	// 同一个聊天室只发一次。
-	_, err = s.DB.Write.ExecContext(ctx, `UPDATE covers SET rooms = json_insert(rooms, '$[#]', json(?1)) WHERE id = ?2
-		AND NOT EXISTS (SELECT 1 FROM json_each(rooms) r WHERE r.value ->> 'site' = ?3 AND r.value ->> 'room' = ?4)`, string(raw), found.ID, room.Site, room.Room)
-	return true, err
 }
 
 // Retry 重新做没有做成的一首。
@@ -280,7 +241,7 @@ func (s *Service) work(ctx context.Context, v Job) error {
 	if err != nil {
 		return s.fail(ctx, v, err)
 	}
-	if _, err := s.Songs.Save(ctx, song.ID, songbook.Song{Title: v.Title, Version: v.Version, Persona: v.Persona, Enabled: true}); err != nil {
+	if _, err := s.Songs.Save(ctx, song.ID, songbook.Song{Title: v.Title, Version: v.Version, Names: v.names, Persona: v.Persona, Enabled: true}); err != nil {
 		return err
 	}
 	_, err = s.DB.Write.ExecContext(ctx, `UPDATE covers SET song = ?, data = x'', updated_at = ? WHERE id = ?`, song.ID, time.Now().Unix(), v.ID)
