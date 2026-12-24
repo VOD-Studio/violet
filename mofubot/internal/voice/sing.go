@@ -24,7 +24,7 @@ var wantsSinging = regexp.MustCompile(`唱|歌|曲|哼|(?i:\bsing\b|\bsong\b)|�
 // sing 是唱歌工具。都唱不了、次数用完或没有唱成时，改为念出歌词。
 func (s *Service) sing(t assistant.Scope, say speaker, voiced, songs bool) assistant.Tool {
 	return assistant.Tool{
-		Name: "mofu_sing", Title: "唱歌", Icon: protocol.IconMusic, Quiet: true, Commits: true,
+		Name: "mofu_sing", Title: "唱歌", Icon: protocol.IconMusic, Commits: true,
 		Hint: wantsSinging, Settles: true, Alone: true, Regret: "没唱成，等会儿再试试",
 		Description: "唱一首歌并作为语音发出去，每次最多一首。对方要你唱歌、哼一段时就用它，不要用分享歌曲代替，也不要只把歌词打出来。歌词要你自己现写，对方点了现成的歌也按那个主题重新写，不照抄。唱多长看你现在的心情和对方的要求：没精神或闹别扭就只哼一两句，平常唱三四句，心情好、对方想多听时唱六到十句。",
 		Parameters:  json.RawMessage(`{"type":"object","properties":{"lyrics":{"type":"string","description":"自己写的歌词，每句一行，一句大约唱五秒，句数按现在的心情定。只写唱出来的词，不写段落标记和动作"},"style":{"type":"string","description":"曲风、速度和此刻的情绪，例如“轻快的民谣，唱得很开心”“慢悠悠的，有点困”。不要写歌手或歌曲的名字"}},"required":["lyrics"]}`),

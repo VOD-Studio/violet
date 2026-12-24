@@ -39,7 +39,7 @@ func TestRoomShowsProcess(t *testing.T) {
 		t.Fatalf("应先显示过程，再写完同一条：%d %+v", updates, m)
 	}
 	steps := m.Process.Steps
-	if len(steps) != 3 || steps[0].Text != "先找找店里的资料" || steps[0].Status != "ok" || steps[2].Text != "够了" {
+	if len(steps) != 4 || steps[3].Icon != protocol.IconCheck || steps[3].Status != "ok" || steps[0].Text != "先找找店里的资料" || steps[0].Status != "ok" || steps[2].Text != "够了" {
 		t.Fatalf("步骤不对：%+v", steps)
 	}
 	if found := steps[1]; found.Title != "查找站内内容" || found.Detail != "龟背竹" || found.Status != "ok" || len(found.Sources) == 0 || found.Sources[0].URL == "" {
@@ -50,17 +50,20 @@ func TestRoomShowsProcess(t *testing.T) {
 	}
 	r.app.Chat.Wait(t.Context())
 
-	// 很快说完的短句写好再发，想过的内容一起带上；没有想就是普通消息。
+	// 一叫它就显示在想了，很快说完的短句也一样。
 	r.model.script(reply{think: "嗯", text: "在呢"}, reply{text: "嗯嗯"})
 	r.say("小明", "在吗", mention)
-	if m := r.next(); m.Text != "在呢" || m.Process == nil || m.Process.State != protocol.ProcessDone || len(m.Process.Steps) != 1 || m.Process.Steps[0].Text != "嗯" {
+	if m := r.next(); m.Text != "" || m.Process == nil || m.Process.State != protocol.ProcessWorking || len(m.Process.Steps) != 0 {
+		t.Errorf("应马上显示在想：%+v", m)
+	}
+	if m, _ := r.final(); m.Text != "在呢" || len(m.Process.Steps) != 1 || m.Process.Steps[0].Text != "嗯" {
 		t.Errorf("短句应带上思考：%+v", m)
 	}
 	r.quiet()
 	r.app.Chat.Wait(t.Context())
 	r.say("小明", "好", mention)
-	if m := r.next(); m.Text != "嗯嗯" || m.Process != nil {
-		t.Errorf("没有想过的短句应直接发：%+v", m)
+	if m, _ := r.final(); m.Text != "嗯嗯" || len(m.Process.Steps) != 0 {
+		t.Errorf("没有想过也写在同一条里：%+v", m)
 	}
 	r.app.Chat.Wait(t.Context())
 
@@ -69,12 +72,24 @@ func TestRoomShowsProcess(t *testing.T) {
 	hold := make(chan struct{})
 	r.model.script(reply{text: long, hold: hold})
 	r.say("小明", "详细讲讲浇水", mention)
-	if m := r.next(); m.Process == nil || m.Process.State != protocol.ProcessWriting || m.Text == "" {
+	m = r.next()
+	for m.Process != nil && m.Process.State == protocol.ProcessWorking {
+		m = r.next()
+	}
+	if m.Process == nil || m.Process.State != protocol.ProcessWriting || m.Text == "" {
 		t.Fatalf("应边写边显示：%+v", m)
 	}
 	close(hold)
 	if m, _ := r.final(); m.Text != long || m.Process.State != protocol.ProcessDone {
 		t.Errorf("应完整写在一条里：%+v", m)
+	}
+	r.app.Chat.Wait(t.Context())
+
+	// 想过之后决定不说话，不算出错。
+	r.model.script(reply{text: "[沉默]"})
+	r.say("小明", "你先别说话", mention)
+	if m, _ := r.final(); m.Text != "" || m.Process == nil || m.Process.State != protocol.ProcessDone || len(m.Process.Steps) == 0 {
+		t.Errorf("不说话也应好好结束：%+v", m)
 	}
 	r.app.Chat.Wait(t.Context())
 

@@ -71,3 +71,54 @@ func TestThinkingIsCheckedWithTheServiceBeforeSaving(t *testing.T) {
 		t.Fatalf("不认识的设置不能保存：%v", err)
 	}
 }
+
+func TestQuickCallsSkipThinkingUnlessTheModelRefuses(t *testing.T) {
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	box, err := secret.NewBox(make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var asked []string
+	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		body, kind := string(raw), "默认"
+		if strings.Contains(body, `"reasoning_effort":"none"`) {
+			kind = "不想"
+		}
+		asked = append(asked, kind)
+		if kind == "不想" && strings.Contains(body, `"model":"stubborn"`) {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"message":"unsupported effort"}}`))
+			return
+		}
+		_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"好\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"))
+	}))
+	t.Cleanup(service.Close)
+	s := NewService(db, box)
+	p, err := s.SaveProvider(t.Context(), Provider{Kind: "openai", BaseURL: service.URL, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ model, want string }{{"plain", "不想 不想 默认"}, {"stubborn", "不想 默认 默认 默认"}} {
+		m, err := s.SaveModel(t.Context(), Model{ProviderID: p.ID, Model: c.model})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SetRoute(t.Context(), TaskChat, []string{m.ID}); err != nil {
+			t.Fatal(err)
+		}
+		asked = nil
+		for _, quick := range []bool{true, true, false} {
+			if _, err := s.Generate(t.Context(), Call{Task: TaskChat, Quick: quick}, llm.Request{Messages: []llm.Message{llm.UserText("在吗")}}, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := strings.Join(asked, " "); got != c.want {
+			t.Errorf("%s：%s，应为 %s", c.model, got, c.want)
+		}
+	}
+}

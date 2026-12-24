@@ -127,6 +127,8 @@ type Service struct {
 	cache map[string]*ring
 	// refused 是服务商说用不了的模型和它的说明，键为来源与模型标识。只保存在内存里，修改来源或成功一次后清除。
 	refused map[string]string
+	// alwaysThinks 记住关不掉思考的模型，键为模型 ID 与标识。
+	alwaysThinks sync.Map
 
 	// auto 保证同一时间只有一次自动选择模型。
 	auto sync.Mutex
@@ -652,6 +654,8 @@ type Call struct {
 	SiteID string
 	// Observe 在每次请求模型后调用，包括失败与重试，可以为空。
 	Observe func(Attempt)
+	// Quick 表示有人在等，而且事情简单。模型没有设置思考强度时让它不想就答。
+	Quick bool
 }
 
 // Attempt 是对某个模型的一次请求。
@@ -698,6 +702,24 @@ func (s *Service) Generate(ctx context.Context, call Call, req llm.Request, emit
 }
 
 func (s *Service) generate(ctx context.Context, call Call, m Model, req llm.Request, emit func(llm.Delta)) (*llm.Response, error) {
+	if _, always := s.alwaysThinks.Load(m.ID + " " + m.Model); !call.Quick || m.Thinking != "" || always {
+		return s.request(ctx, call, m, req, emit)
+	}
+	quick := m
+	quick.Thinking = llm.ThinkingOff
+	resp, err := s.request(ctx, call, quick, req, emit)
+	if e, ok := errors.AsType[*llm.APIError](err); !ok || (e.Status != http.StatusBadRequest && e.Status != http.StatusUnprocessableEntity) || llm.KeyTrouble(err) != "" {
+		return resp, err
+	}
+	// 有的模型关不掉思考，记下来，以后不再先失败一次。
+	resp, retried := s.request(ctx, call, m, req, emit)
+	if retried == nil {
+		s.alwaysThinks.Store(m.ID+" "+m.Model, true)
+	}
+	return resp, retried
+}
+
+func (s *Service) request(ctx context.Context, call Call, m Model, req llm.Request, emit func(llm.Delta)) (*llm.Response, error) {
 	req.Model, req.Thinking, req.Extra = m.Model, m.Thinking, m.Extra
 	if m.MaxTokens > 0 {
 		req.MaxTokens = m.MaxTokens
