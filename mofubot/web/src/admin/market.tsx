@@ -20,7 +20,12 @@ export function MarketDialog({ onClose, onInstalled }: { onClose: () => void; on
 	);
 }
 
-const host = (source: string) => (source === "bundled" ? "自带" : new URL(source).host);
+/** 插件从哪里来，不知道时为空 */
+export function origin(source: string) {
+	if (source === "bundled") return "自带";
+	if (source === "upload") return "自己上传";
+	return source && new URL(source).host;
+}
 
 function Shelf({ onInstalled }: { onInstalled: (id: string) => void }) {
 	const { sources, plugins } = useData<Market>("market");
@@ -46,7 +51,7 @@ function Shelf({ onInstalled }: { onInstalled: (id: string) => void }) {
 								<>
 									{o.description}
 									<span className="block text-mut text-xs">
-										{[host(o.source), o.author, o.version].filter(Boolean).join("，")}
+										{[origin(o.source), o.author, o.version].filter(Boolean).join("，")}
 										{o.homepage && (
 											<>
 												，
@@ -59,7 +64,14 @@ function Shelf({ onInstalled }: { onInstalled: (id: string) => void }) {
 								</>
 							}
 							actions={
-								o.installed === o.version ? (
+								o.installed && o.installed_from && o.installed_from !== o.source ? (
+									<Button
+										confirm={`已经装了同名的插件，来自${origin(o.installed_from)}。换成这一份会先停用，原来的配置和密钥会清空，保存的数据会留给它用。${o.source === "bundled" ? "" : TRUST}`}
+										onClick={() => install(o)}
+									>
+										换成这份
+									</Button>
+								) : o.installed === o.version ? (
 									<Tag tone="mint">已安装</Tag>
 								) : (
 									<Button confirm={o.source === "bundled" ? undefined : TRUST} onClick={() => install(o)}>
@@ -71,7 +83,7 @@ function Shelf({ onInstalled }: { onInstalled: (id: string) => void }) {
 					))}
 				</ul>
 			)}
-			{sources.map((s) => s.error && <Problem key={s.url}>{`${host(s.url)} 读不到：${s.error}`}</Problem>)}
+			{sources.map((s) => s.error && <Problem key={s.url}>{`${origin(s.url)} 读不到：${s.error}`}</Problem>)}
 			<div className="flex flex-col items-start gap-3">
 				<div className="w-full">
 					<Field label="更多插件目录" help="每行一个 https 地址。插件由目录的作者负责，只填你信任的。">

@@ -3,7 +3,7 @@ import type { Plugin, PluginField, PluginSettings, Site } from "./api.ts";
 import { AudienceFields } from "./audience.tsx";
 import { Die, Icon } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
-import { MarketDialog, TRUST } from "./market.tsx";
+import { MarketDialog, origin, TRUST } from "./market.tsx";
 import { change, refresh, useData } from "./query.ts";
 import { Column, Columns } from "./scroll.tsx";
 import {
@@ -37,14 +37,26 @@ const STATE = {
 	failed: { label: "没启动", tone: "pink" },
 } as const;
 
+const HOOKS: Record<string, string> = {
+	before: "先处理对方的话",
+	context: "给它补充资料",
+	after: "回答后再处理",
+};
+
 /** 必填的设置还没有填完 */
 const incomplete = (p: Plugin) =>
 	p.manifest.config?.some((f) => f.required && !p.secrets.includes(f.key) && !p.settings.config[f.key]);
 
 function capabilities({ capabilities: c }: Plugin) {
 	const parts = [
-		["工具", c.tools?.map((t) => `${t.title || t.name}${t.read_only ? "" : "（先问本人）"}`)],
-		["命令", c.commands?.map((v) => `/${v.name}`)],
+		[
+			"工具",
+			c.tools?.map(
+				(t) => `${t.title || t.name}${t.read_only || t.own_data ? "" : "（先问本人）"}${t.admin ? "（仅管理员）" : ""}`,
+			),
+		],
+		["命令", c.commands?.map((v) => `/${v.name}${v.admin ? "（仅管理员）" : ""}`)],
+		["每次对话", c.hooks?.map((v) => HOOKS[v] ?? v)],
 		["模型", c.models?.map((m) => m.label)],
 	] as const;
 	return parts.flatMap(([label, list]) => (list?.length ? [`${label}：${list.join("，")}`] : [])).join("。");
@@ -167,6 +179,7 @@ function Config({ plugin, sites }: { plugin: Plugin; sites: Site[] }) {
 				<>
 					{manifest.version}
 					{manifest.author && `，${manifest.author}`}
+					{origin(plugin.source) && `，${origin(plugin.source)}`}
 					{manifest.homepage && (
 						<>
 							，
@@ -178,12 +191,20 @@ function Config({ plugin, sites }: { plugin: Plugin; sites: Site[] }) {
 				</>
 			}
 			actions={
-				<Mini
-					icon="trash"
-					label={`卸载 ${manifest.name}`}
-					confirm={`卸载“${manifest.name}”？它的设置和保存的数据会一起删除。`}
-					onClick={() => change("DELETE", `plugins/${manifest.id}`)}
-				/>
+				<>
+					<Mini
+						icon="refresh"
+						label={`重新启动 ${manifest.name}`}
+						disabled={!settings.enabled}
+						onClick={() => change("POST", `plugins/${manifest.id}/restart`)}
+					/>
+					<Mini
+						icon="trash"
+						label={`卸载 ${manifest.name}`}
+						confirm={`卸载“${manifest.name}”？它的设置和保存的数据会一起删除。`}
+						onClick={() => change("DELETE", `plugins/${manifest.id}`)}
+					/>
+				</>
 			}
 		>
 			{error && <Problem>{error}</Problem>}

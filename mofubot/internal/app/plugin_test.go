@@ -324,6 +324,10 @@ func TestPluginThatCannotStartDoesNotBlock(t *testing.T) {
 	if !strings.Contains(strings.Join(logs.Lines, "\n"), "启动失败的原因") {
 		t.Errorf("日志没有保留：%v", logs.Lines)
 	}
+	if code := h.admin("POST", "plugins/my-probe/restart", nil, nil); code != 200 {
+		t.Errorf("应能重新启动：%d", code)
+	}
+	h.pluginState(plugin.StateFailed)
 	h.model.script(reply{text: "照常回答"})
 	if got := last(t, h.guest("a").say("", "在吗", nil), assistant.EventDone).Text; got != "照常回答" {
 		t.Fatal(got)
@@ -332,6 +336,9 @@ func TestPluginThatCannotStartDoesNotBlock(t *testing.T) {
 	h.configurePlugin(plugin.Settings{})
 	if time.Since(start) > 2*time.Second {
 		t.Error("停用等待过久")
+	}
+	if code := h.admin("POST", "plugins/my-probe/restart", nil, nil); code != 400 {
+		t.Errorf("停用时不能重新启动：%d", code)
 	}
 }
 

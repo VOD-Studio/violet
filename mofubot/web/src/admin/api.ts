@@ -446,12 +446,16 @@ export interface Offer {
 	homepage: string;
 	/** 已安装的版本，没有安装时为空 */
 	installed: string;
+	/** 已安装的那份的来源，不知道时为空 */
+	installed_from: string;
 }
 export interface Market {
 	sources: { url: string; error: string }[];
 	plugins: Offer[];
 }
 export interface Plugin {
+	/** bundled、upload 或目录地址，不知道时为空 */
+	source: string;
 	manifest: {
 		id: string;
 		name: string;
@@ -466,7 +470,7 @@ export interface Plugin {
 	error?: string;
 	secrets: string[];
 	capabilities: {
-		tools?: { name: string; title: string; description: string; read_only?: boolean; admin?: boolean }[];
+		tools?: { name: string; title: string; description: string; read_only?: boolean; own_data?: boolean; admin?: boolean }[];
 		commands?: { name: string; description: string; admin?: boolean }[];
 		hooks?: string[];
 		models?: { id: string; label: string }[];

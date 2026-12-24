@@ -942,7 +942,16 @@
 		"用谁的声音唱的": "Whose voice it is",
 		"选了以后，只有这个人设当值时才会唱。": "If set, only sung while this persona is in charge.",
 		"可以点这首": "Can be requested",
-		"听一听": "Listen"
+		"听一听": "Listen",
+		"自己上传": "Uploaded",
+		"已经装了同名的插件，来自{0}。换成这一份会先停用，原来的配置和密钥会清空，保存的数据会留给它用。{1}": "A plugin with the same ID is already installed from {0}. Switching turns it off first and clears its settings and keys; its saved data is kept for the new one. {1}",
+		"换成这份": "Switch to this",
+		"先处理对方的话": "handles the message first",
+		"给它补充资料": "adds background",
+		"回答后再处理": "runs after the reply",
+		"（仅管理员）": " (admins only)",
+		"每次对话": "Every conversation",
+		"重新启动 {0}": "Restart {0}"
 	},
 	"server": {
 		"参数不对，需要 song 或 lyrics": "Invalid arguments, song or lyrics is required",
@@ -1382,6 +1391,7 @@
 		"名称太长或太多": "Names are too long or too many",
 		"现在只会唱歌单里的：{0}": "Only songs in the song list can be sung now: {0}",
 		"歌单里没有《{0}》，名字相近的有：{1}。是其中一首就在 song 里写对歌名；都不是就不填 song，按这个主题自己写 lyrics，并说明不是原曲": "“{0}” is not in the song list. Similar titles: {1}. If it is one of them, put the exact title in song; otherwise leave song empty, write lyrics on this theme and say it is not the original",
-		"图片没有发出来：": "The picture was not sent: "
+		"图片没有发出来：": "The picture was not sent: ",
+		"先启用插件": "Turn the plugin on first"
 	}
 }
