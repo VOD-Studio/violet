@@ -17,6 +17,13 @@ type botMediaRepo struct {
 	saved *domainupload.File
 }
 
+func (r *botMediaRepo) FindByHash(_ context.Context, hash string, ownerID domainshared.ID) (*domainupload.File, error) {
+	if r.saved == nil || r.saved.FileHash() != hash || !r.saved.OwnerID().Equal(ownerID) || r.saved.Status() != domainupload.StatusReady {
+		return nil, domainupload.ErrFileNotFound
+	}
+	return r.saved, nil
+}
+
 func (r *botMediaRepo) Save(_ context.Context, file *domainupload.File) error {
 	r.saved = file
 	return nil
@@ -110,5 +117,34 @@ func TestSaveBotTweetImageRejectsMismatch(t *testing.T) {
 	}
 	if repo.saved != nil {
 		t.Fatal("rejected media must not be saved")
+	}
+}
+
+func TestSaveBotVoiceReusesFile(t *testing.T) {
+	tmp := t.TempDir()
+	repo := &botMediaRepo{}
+	svc := NewUploadService(repo, nil, storage.NewLocalStorage(tmp, "/uploads/"), nil, filepath.Join(tmp, "chunks"), tmp, "/uploads/")
+	owner := domainshared.NewID()
+	send := func(owner domainshared.ID, sound string) BotMediaDTO {
+		t.Helper()
+		got, err := svc.SaveBotVoice(context.Background(), SaveBotMediaInput{OwnerID: owner, MIMEType: "audio/mpeg", Data: []byte(sound)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	first := send(owner, "song")
+	if again := send(owner, "song"); again != first {
+		t.Fatalf("同一段语音应使用原来的文件：%+v %+v", first, again)
+	}
+	if other := send(domainshared.NewID(), "song"); other.ID == first.ID {
+		t.Fatal("不能使用别的账号的文件")
+	}
+	first = send(owner, "song")
+	if err := os.Remove(repo.saved.Path()); err != nil {
+		t.Fatal(err)
+	}
+	if again := send(owner, "song"); again.ID == first.ID {
+		t.Fatal("文件已经不在时应重新保存")
 	}
 }
