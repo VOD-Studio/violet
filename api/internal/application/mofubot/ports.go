@@ -57,7 +57,7 @@ type Client interface {
 	// Reconcile 提交全部公开内容的清单，返回需要推送的编号。
 	Reconcile(ctx context.Context, revisions map[string]string) (missing []string, err error)
 	Push(ctx context.Context, docs []Document) error
-	// SetReleases 替换已经上线的版本，MofuBot 用它回答和通知更新。
+	// SetReleases 替换已经上线的版本，有人问网站更新了什么时 MofuBot 照着回答。
 	SetReleases(ctx context.Context, list []Release) error
 	// RevokeIdentities 让已签发的身份在 MofuBot 立即失效。
 	RevokeIdentities(ctx context.Context, grantIDs []string) error
