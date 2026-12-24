@@ -12,6 +12,7 @@ import {
 	stripImagePlaceholders,
 } from "@shared/ui/rich-text-input/use-rich-text-input";
 import type { ChatMedia, ChatMessage } from "../model/types";
+import { isBotReplyActive } from "./bot-process";
 import { parseChatLinks } from "./chat-links";
 
 /** 无需气泡外壳包裹的聊天媒体展示形态。 */
@@ -37,7 +38,8 @@ export type ChatStandaloneMediaLayout =
  * - 纯图片、合并多图（含联邦带配文多图）、视频消息均以独立媒体卡片呈现（有配文时附在媒体下方）；
  * - 文件消息以可下载的卡片呈现，说明文字附在下方；
  * - 只发 1–4 个表情（小表情或贴纸）时脱去气泡，尺寸取 emoji-size 的共用规则；
- * - 带 `![img:id]` 占位符与文字穿插的图文混排、超过 4 个表情、可拼接表情、含行内联邦表情、语音、分享卡、Bot 回复与投票保留原气泡或卡片形态。
+ * - 自动账号与普通成员的规则相同，只是正文还在生成时先留在气泡里；
+ * - 带 `![img:id]` 占位符与文字穿插的图文混排、超过 4 个表情、可拼接表情、含行内联邦表情、语音、分享卡与投票保留原气泡或卡片形态。
  */
 export function resolveStandaloneChatMedia(
 	message: ChatMessage,
@@ -50,9 +52,6 @@ export function resolveStandaloneChatMedia(
 		const media = message.media?.[0];
 		const caption = (message.content ?? "").trim();
 		return media ? { kind: "file", media, ...(caption ? { caption } : {}) } : null;
-	}
-	if (message.sender.is_bot) {
-		return null;
 	}
 	if (message.type === "video") {
 		const media = message.media ?? [];
@@ -111,7 +110,7 @@ export function resolveStandaloneChatMedia(
 			...(caption ? { caption } : {}),
 		};
 	}
-	if (message.type === "text" && emoteMap) {
+	if (message.type === "text" && emoteMap && !isBotReplyActive(message.bot_reply)) {
 		// 只发 1–4 个表情时脱去气泡；可拼接表情是拼图，留在气泡里无缝横排
 		const items = emojiOnlyTokens(message.content ?? "", emoteMap);
 		const layout = emojiOnlyLayout(items);

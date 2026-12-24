@@ -701,6 +701,52 @@ it("只发 1–4 个表情时脱去气泡并按两档放大，超过 4 个或混
 	expect(fedStickerView.container.querySelector("[data-chat-bubble]")).toBeNull();
 });
 
+it("自动账号的图片、贴纸和单独的表情与普通成员一样不套气泡", () => {
+	const bot = { ...sender, is_bot: true };
+	const show = (message: ChatMessage) => {
+		const { container, unmount } = render(
+			<MessageBubble
+				animateIn={false}
+				conversationKind="direct"
+				currentUserID="u_1"
+				emoteMap={{
+					"[猫猫头]": { url: "/uploads/cat.png", size: 2 },
+				}}
+				highlighted={false}
+				message={{ ...message, sender: bot }}
+				messageRef={() => {}}
+				onImage={vi.fn()}
+				showSender
+				showSenderName
+			/>,
+		);
+		const kind = container
+			.querySelector("[data-chat-standalone-media]")
+			?.getAttribute("data-chat-standalone-media");
+		const bubble = container.querySelector("[data-chat-bubble]") !== null;
+		unmount();
+		return { kind, bubble };
+	};
+	const text = { ...imageMessage("[猫猫头]"), type: "text" as const, media: undefined };
+	const reply = {
+		thinking: "",
+		tool_calls: [],
+		revision: 1,
+		updated_at: new Date().toISOString(),
+	};
+	expect(show({ ...imageMessage(""), media: [media] })).toEqual({ kind: "image", bubble: false });
+	expect(show({ ...imageMessage(""), media: [{ ...media, emoji_size: "sticker" }] })).toEqual({
+		kind: "sticker",
+		bubble: false,
+	});
+	expect(show(text)).toEqual({ kind: "emoji", bubble: false });
+	// 还在写的正文后面可能还有文字，先留在气泡里
+	expect(show({ ...text, bot_reply: { ...reply, status: "thinking" } })).toEqual({
+		kind: undefined,
+		bubble: true,
+	});
+});
+
 it("带配文的合并多图保留 PhotoStack 画廊并在下方展示配文，视频消息渲染播放器与放大入口", () => {
 	const onImage = vi.fn();
 	const onImages = vi.fn();
