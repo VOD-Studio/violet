@@ -27,6 +27,7 @@ import { Button as BaseButton } from "./components/ui/button.tsx";
 import { Dialog as BaseDialog, DialogContent, DialogTitle } from "./components/ui/dialog.tsx";
 import { Popover, PopoverAnchor, PopoverContent } from "./components/ui/popover.tsx";
 import {
+	Labelled,
 	Select,
 	SelectContent,
 	SelectGroup,
@@ -163,6 +164,31 @@ export function useAction() {
 		}
 	};
 	return [state, run] as const;
+}
+
+/**
+ * 先显示新的值再保存。onChange 返回 Promise 时，结束之前 busy 为真、再改不起作用；
+ * 失败时显示原因并退回原来的值
+ */
+export function useAhead<T>(value: T, onChange: (value: T) => unknown) {
+	const [ahead, setAhead] = useState<{ value: T } | null>(null);
+	const set = async (next: T) => {
+		if (ahead) return;
+		const running = onChange(next);
+		if (!(running instanceof Promise)) return;
+		setAhead({ value: next });
+		try {
+			await running;
+			announce("完成");
+			// 重新读到的数据排在后面才交给页面，先放手会闪回原来的值
+			await new Promise((done) => setTimeout(done));
+		} catch (error) {
+			report(error);
+		} finally {
+			setAhead(null);
+		}
+	};
+	return [ahead ? ahead.value : value, ahead !== null, set] as const;
 }
 
 /** 停下来一会儿再保存，拖动时不会每动一下都提交 */
@@ -780,8 +806,16 @@ export const Percent = ({ label, value, onChange, step = 0.05 }: Value<number> &
 	</label>
 );
 
+type Saved = { value: boolean /** 返回 Promise 时滑块先过去，转圈到保存结束 */; onChange: (value: boolean) => unknown };
+
+/** 单独一个开关 */
+export function Toggle({ value, onChange, ...rest }: Saved & { id?: string; "aria-label"?: string }) {
+	const [on, busy, set] = useAhead(value, onChange);
+	return <Switch {...rest} checked={on} busy={busy} onCheckedChange={set} />;
+}
+
 /** 开关，整行都可以点 */
-export function Check({ value, onChange, label, help }: Value<boolean> & { label: string; help?: ReactNode }) {
+export function Check({ value, onChange, label, help }: Saved & { label: string; help?: ReactNode }) {
 	const id = useId();
 	return (
 		<div className="flex min-h-12 items-center gap-4">
@@ -789,14 +823,14 @@ export function Check({ value, onChange, label, help }: Value<boolean> & { label
 				<span className="wrap-anywhere">{label}</span>
 				{help && <span className="wrap-anywhere block text-mut text-sm">{help}</span>}
 			</label>
-			<Switch id={id} checked={value} onCheckedChange={onChange} />
+			<Toggle id={id} value={value} onChange={onChange} />
 		</div>
 	);
 }
 
 const NONE = "__none";
 /** also 是只用于查找的别名 */
-/** note 显示在选项右边 */
+/** note 显示在选项右边，窄的地方在名称下面 */
 type Option = { value: string; label: string; group?: string; also?: string; note?: ReactNode };
 
 /** 下拉选择，选项可以按 group 分组 */
@@ -942,7 +976,7 @@ export function Combo({
 					id={listId}
 					role="listbox"
 					aria-label="选项"
-					className="max-h-[min(20rem,calc(var(--radix-popover-content-available-height)-1rem))] overflow-hidden rounded-[18px]"
+					className="@container max-h-[min(24rem,calc(var(--radix-popover-content-available-height)-1rem))] overflow-hidden rounded-[18px]"
 					onWheel={(e) => e.stopPropagation()}
 					onTouchMove={(e) => e.stopPropagation()}
 					onPointerDown={(e) => e.pointerType === "mouse" && e.preventDefault()}
@@ -969,8 +1003,7 @@ export function Combo({
 											o.value === value && index === active && "shadow-[inset_0_0_0_2px_var(--accent)]",
 										)}
 									>
-										<span className="min-w-0 flex-1">{o.label}</span>
-										{o.note}
+										<Labelled note={o.note}>{o.label}</Labelled>
 									</div>
 								);
 							})}

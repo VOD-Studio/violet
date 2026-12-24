@@ -35,6 +35,17 @@ export const refresh = () => {
 	return queryClient.invalidateQueries();
 };
 
+let last: Promise<unknown> = Promise.resolve();
+/**
+ * 重新读取 path，改一处再整份保存到 to，省略时存回原处。依次执行，连着改几处、或者其他标签页也在改时不会互相覆盖
+ */
+export function amend<T>(path: string, edit: (now: T) => unknown, to = path) {
+	const run = async () => change("PUT", to, edit(await api<T>("GET", path)));
+	const next = last.then(run, run);
+	last = next;
+	return next;
+}
+
 /** 修改后台数据，随后刷新页面上的内容 */
 export async function change<T>(method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown) {
 	const result = await api<T>(method, path, body);

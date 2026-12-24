@@ -2,9 +2,9 @@ import { type ReactNode, Suspense, useState } from "react";
 import { moment, number, seconds, yuan } from "../shared/format.ts";
 import type { Settings, Trace, TraceStep } from "./api.ts";
 import { Icon, type IconName } from "./icon.tsx";
-import { change, refresh, useData } from "./query.ts";
+import { amend, refresh, useData } from "./query.ts";
 import { Column, Columns } from "./scroll.tsx";
-import { Button, Card, Check, Code, Detail, Empty, Item, List, Problem, report, Skeleton } from "./ui.tsx";
+import { Button, Card, Check, Code, Detail, Empty, Item, List, Problem, Skeleton } from "./ui.tsx";
 
 export function TracesTab({ base }: { base: string }) {
 	const settings = useData<Settings>(`${base}/settings`);
@@ -18,9 +18,7 @@ export function TracesTab({ base }: { base: string }) {
 					<Check
 						label="记录回答过程"
 						value={settings.trace}
-						onChange={(trace) => {
-							change("PUT", `${base}/settings`, { ...settings, trace }).catch(report);
-						}}
+						onChange={(trace) => amend<Settings>(`${base}/settings`, (now) => ({ ...now, trace }))}
 					/>
 					<div className="flex items-end justify-between gap-3">
 						<p className="text-mut text-sm">会存下用户的问题和工具返回的内容，查完记得关。只留 7 天，用户删除对话时一起删除。</p>
