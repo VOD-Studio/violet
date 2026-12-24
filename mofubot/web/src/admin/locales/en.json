@@ -427,6 +427,8 @@
 		"把另外 {0} 个一样的来源并进“{1}”？密钥放到一起，重复的模型只留一个，不能撤销。": "Merge the other {0} identical providers into “{1}”? Their keys are combined and duplicate models are kept once. This can't be undone.",
 		"最近失败": "Failed recently",
 		"{0} 失败：{1}": "Failed at {0}: {1}",
+		"只改设置，说话的先后不变。": "Only changes its settings. The speaking order stays the same.",
+		"排在最后，前面的都失败时才用它。保存时会说一句“你好”试一下。": "Placed last and used only when all the others fail. Saving tries it once by saying “你好”.",
 		"合成一个": "Merge",
 		"每万字 ¥": "¥ per 10k characters",
 		"念一万个汉字的估算价格，按 1 美元 = 7 元折算。点开模型可以改。": "Estimated price for speaking 10,000 Chinese characters, at 1 USD = 7 CNY. Open a model to change it.",

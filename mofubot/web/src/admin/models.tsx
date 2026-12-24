@@ -798,9 +798,10 @@ function ModelDialog({ value, data, onClose }: { value: Partial<Model>; data: Mo
 				if (speaks) {
 					// 后面试说没有通过时弹窗还开着，再保存要改这一个，不能又添加一次
 					setDraft(saved);
-					if (!lead || leading) return;
-					await change("PUT", "routes/speech", { models: [saved.id, ...speaking.filter((id) => id !== saved.id)] });
-					toast("以后就用它说话。音色在“人设”页挑，可以试听");
+					if (leading || (!lead && value.id)) return;
+					const others = speaking.filter((id) => id !== saved.id);
+					await change("PUT", "routes/speech", { models: lead ? [saved.id, ...others] : [...others, saved.id] });
+					if (lead) toast("以后就用它说话。音色在“人设”页挑，可以试听");
 					return;
 				}
 				const use = catalog.find((m) => m.id === saved.model)?.use ?? "chat";
@@ -861,9 +862,13 @@ function ModelDialog({ value, data, onClose }: { value: Partial<Model>; data: Mo
 					<Hint>
 						{leading
 							? "现在说话先用它。"
-							: speaking.length > 0
-								? "原来的模型留着，它失败时接着用。保存时会说一句“你好”试一下。"
-								: "保存时会说一句“你好”试一下。"}
+							: !lead && value.id
+								? "只改设置，说话的先后不变。"
+								: speaking.length === 0
+									? "保存时会说一句“你好”试一下。"
+									: lead
+										? "原来的模型留着，它失败时接着用。保存时会说一句“你好”试一下。"
+										: "排在最后，前面的都失败时才用它。保存时会说一句“你好”试一下。"}
 					</Hint>
 					<div className="mt-3">
 						<Prices
