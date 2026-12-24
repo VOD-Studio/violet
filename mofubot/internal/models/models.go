@@ -23,6 +23,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/secret"
 	"github.com/VOD-Studio/mofubot/internal/store"
+	"github.com/VOD-Studio/mofubot/internal/tune"
 )
 
 // Task 是需要模型完成的一类工作，后台为每类工作分别选择模型。
@@ -938,7 +939,7 @@ func (s *Service) Voices(ctx context.Context, modelID string) ([]llm.Voice, erro
 	})
 }
 
-// vocalists 返回能用说话的音色清唱的模型。
+// vocalists 返回能用说话的音色唱歌的模型。
 func (s *Service) vocalists(ctx context.Context) ([]Model, error) {
 	list, err := s.routed(ctx, TaskSpeech)
 	if err != nil {
@@ -957,14 +958,14 @@ func (s *Service) vocalists(ctx context.Context) ([]Model, error) {
 	return able, nil
 }
 
-// CanSingAs 判断能不能用说话的音色清唱。
+// CanSingAs 判断能不能用说话的音色唱歌。
 func (s *Service) CanSingAs(ctx context.Context) bool {
 	list, err := s.vocalists(ctx)
 	return err == nil && len(list) > 0
 }
 
-// SingAs 用说话的音色清唱，前一个模型失败时换下一个。
-func (s *Service) SingAs(ctx context.Context, call Call, song llm.Song, as Timbre) (*llm.Sound, error) {
+// SingAs 用说话的音色按乐谱唱歌并配上伴奏，前一个模型失败时换下一个。
+func (s *Service) SingAs(ctx context.Context, call Call, sheet tune.Sheet, as Timbre) (*llm.Sound, error) {
 	list, err := s.vocalists(ctx)
 	if err != nil {
 		return nil, err
@@ -979,7 +980,23 @@ func (s *Service) SingAs(ctx context.Context, call Call, song llm.Song, as Timbr
 			if err != nil {
 				return nil, llm.Usage{}, err
 			}
-			return vocalist.SingAs(ctx, m.Model, song, extra)
+			recital, usage, err := vocalist.Recite(ctx, m.Model, sheet.Recital(), extra)
+			if err != nil {
+				return nil, usage, err
+			}
+			if recital.Rate != tune.Rate {
+				return nil, usage, fmt.Errorf("录音的采样率是 %d，应为 %d", recital.Rate, tune.Rate)
+			}
+			words := make([]tune.Heard, len(recital.Words))
+			for i, w := range recital.Words {
+				words[i] = tune.Heard{Text: w.Text, Span: tune.Span{Start: w.Start, End: w.End}}
+			}
+			sung, err := sheet.Sing(recital.PCM, words)
+			if err != nil {
+				return nil, usage, err
+			}
+			sound, err := llm.SoundOf(sung, tune.Rate)
+			return sound, usage, err
 		})
 	})
 }

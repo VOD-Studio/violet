@@ -64,6 +64,9 @@ export function PhotoStackCard({
 			data-card-state={state}
 			data-card-depth={depth}
 			data-card-z={zIndex}
+			data-stack-step={
+				state === "current" ? 0 : depth === 1 ? (state === "left" ? -1 : 1) : undefined
+			}
 			onClick={onClick}
 		>
 			<img

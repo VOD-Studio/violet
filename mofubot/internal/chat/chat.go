@@ -741,7 +741,7 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 	if indicate && level == called {
 		idle = s.typing(ctx, current.ID, roomID)
 	}
-	s.listen(ctx, current.ID, roomID, l, d, config.Chat.BlockedWords)
+	s.listen(ctx, current.ID, roomID, l, d, calls, config.Chat.BlockedWords)
 	s.lookAtImages(ctx, current.ID, roomID, l, d)
 	messages, err := s.recent(ctx, current.ID, roomID, contextMessages)
 	if err != nil || len(messages) == 0 {
@@ -1069,8 +1069,8 @@ func (s *Service) picturesFor(ctx context.Context, l *live, messages []Message, 
 	return nil, 0
 }
 
-// listen 把新语音写成文字存进消息，之后不用重复识别。
-func (s *Service) listen(ctx context.Context, siteID, roomID string, l *live, d *draft, blocked []string) {
+// listen 把新语音写成文字存进消息，之后不用重复识别。calls 是正在回应的消息。
+func (s *Service) listen(ctx context.Context, siteID, roomID string, l *live, d *draft, calls, blocked []string) {
 	if !s.Assistant.Models.Ready(ctx, models.TaskHearing) {
 		return
 	}
@@ -1081,7 +1081,16 @@ func (s *Service) listen(ctx context.Context, siteID, roomID string, l *live, d 
 	failed := false
 	if len(fresh) > 0 {
 		done := d.doing("听语音", protocol.IconVoice)
-		defer func() { done(!failed) }()
+		defer func() {
+			switch {
+			case !failed:
+				done("ok")
+			case slices.ContainsFunc(fresh, func(v voiced) bool { return slices.Contains(calls, v.id) }):
+				done("error")
+			default:
+				done("") // 别人先前发的语音没听清，和这次的回答无关
+			}
+		}()
 	}
 	for i, v := range fresh {
 		text, err := s.Assistant.Models.Listen(ctx, models.Call{Task: models.TaskHearing, SiteID: siteID}, v.sound)
@@ -1120,7 +1129,13 @@ func (s *Service) lookAtImages(ctx context.Context, siteID, roomID string, l *li
 	var failed atomic.Bool
 	if len(fresh) > 0 {
 		done := d.doing("看图片", protocol.IconImage)
-		defer func() { done(!failed.Load()) }()
+		defer func() {
+			if failed.Load() {
+				done("error")
+			} else {
+				done("ok")
+			}
+		}()
 	}
 	var wg sync.WaitGroup
 	defer wg.Wait()

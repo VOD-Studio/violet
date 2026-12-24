@@ -602,25 +602,34 @@ func botReply(in appchat.SendMessageInput, p Process) appchat.BotReplyInput {
 		if s.Kind == domainchat.BotStepThink {
 			step.Kind, step.Name = domainchat.BotStepThink, "思考"
 		}
-		switch s.Status {
-		case "running":
-			step.Status = domainchat.BotToolCallRunning
-		case "ok":
-			step.Status = domainchat.BotToolCallCompleted
-		case "rejected":
-			step.Status, step.Error = domainchat.BotToolCallFailed, "已取消"
-		case "unknown":
-			step.Status, step.Error = domainchat.BotToolCallFailed, "结果未知"
-		case "stopped":
-			step.Status, step.Error = domainchat.BotToolCallFailed, "停下了"
-		default:
-			step.Status, step.Error = domainchat.BotToolCallFailed, "没有成功"
+		step.Status, step.Error = stepStatus(s.Status)
+		for _, t := range s.Tasks {
+			status, _ := stepStatus(t.Status)
+			step.Tasks = append(step.Tasks, domainchat.BotStepTask{Title: t.Title, Status: status, Note: t.Note, DurationMS: t.MS})
 		}
 		steps[i] = step
 	}
 	return appchat.BotReplyInput{
 		UserID: in.UserID, ConversationID: in.ConversationID, ReplyToID: in.ReplyToID, IdempotencyKey: in.IdempotencyKey,
 		Content: in.Content, Steps: steps, Status: status,
+	}
+}
+
+// stepStatus 返回步骤的阶段，没有成功时附带原因。
+func stepStatus(status string) (domainchat.BotToolCallStatus, string) {
+	switch status {
+	case "running":
+		return domainchat.BotToolCallRunning, ""
+	case "ok":
+		return domainchat.BotToolCallCompleted, ""
+	case "rejected":
+		return domainchat.BotToolCallFailed, "已取消"
+	case "unknown":
+		return domainchat.BotToolCallFailed, "结果未知"
+	case "stopped":
+		return domainchat.BotToolCallFailed, "停下了"
+	default:
+		return domainchat.BotToolCallFailed, "没有成功"
 	}
 }
 

@@ -39,7 +39,7 @@ func TestRoomShowsProcess(t *testing.T) {
 		t.Fatalf("应先显示过程，再写完同一条：%d %+v", updates, m)
 	}
 	steps := m.Process.Steps
-	if len(steps) != 4 || steps[3].Icon != protocol.IconCheck || steps[3].Status != "ok" || steps[0].Text != "先找找店里的资料" || steps[0].Status != "ok" || steps[2].Text != "够了" {
+	if len(steps) != 3 || steps[0].Text != "先找找店里的资料" || steps[0].Status != "ok" || steps[2].Text != "够了" {
 		t.Fatalf("步骤不对：%+v", steps)
 	}
 	if found := steps[1]; found.Title != "查找站内内容" || found.Detail != "龟背竹" || found.Status != "ok" || len(found.Sources) == 0 || found.Sources[0].URL == "" {
@@ -82,6 +82,19 @@ func TestRoomShowsProcess(t *testing.T) {
 	close(hold)
 	if m, _ := r.final(); m.Text != long || m.Process.State != protocol.ProcessDone {
 		t.Errorf("应完整写在一条里：%+v", m)
+	}
+	r.app.Chat.Wait(t.Context())
+
+	// 分头查资料时看得到每个助手在做什么。
+	r.model.background = map[string]string{"替助手查资料": "虎尾兰最耐旱。"}
+	r.model.script(reply{tools: []toolUse{{"mofu_subtasks", `{"tasks":["哪种植物耐旱","哪种植物耐阴"]}`}}}, reply{text: "虎尾兰"})
+	r.say("小明", "店里哪种耐旱哪种耐阴", mention)
+	m, _ = r.final()
+	if len(m.Process.Steps) == 0 || m.Process.Steps[0].Icon != protocol.IconAgent || len(m.Process.Steps[0].Tasks) != 2 {
+		t.Fatalf("应列出分出去的事：%+v", m.Process.Steps)
+	}
+	if task := m.Process.Steps[0].Tasks[1]; task.Title != "哪种植物耐阴" || task.Status != "ok" || task.Note != "" || task.MS == 0 {
+		t.Errorf("查完的事应写明用时：%+v", task)
 	}
 	r.app.Chat.Wait(t.Context())
 
@@ -163,7 +176,7 @@ func TestRoomShowsFailedSteps(t *testing.T) {
 	for _, s := range m.Process.Steps {
 		got[s.Title] = s.Status
 	}
-	if m.Text != "这是一盆花" || got["看图片"] != "error" || got["核对有没有办到"] != "error" {
+	if m.Text != "这是一盆花" || got["看图片"] != "error" || len(got) != 1 {
 		t.Errorf("应标为没有成功：%s %v", m.Text, got)
 	}
 }

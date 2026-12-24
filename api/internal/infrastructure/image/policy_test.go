@@ -102,6 +102,19 @@ func TestProcessorCapturesPolicyForWholeRequest(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestProcessorDecodesOncePerRequest(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "sample.png"))
+	require.NoError(t, err)
+	processor := NewProcessor(t.TempDir(), "/uploads/", nil, NewEncoder()).ForRequest(context.Background()).(*Processor)
+	first, _, err := processor.source(filepath.Join("testdata", "sample.png"), processor.currentPolicy())
+	require.NoError(t, err)
+	moved := filepath.Join(t.TempDir(), "moved.png")
+	require.NoError(t, os.WriteFile(moved, data, 0o600))
+	second, _, err := processor.source(moved, processor.currentPolicy())
+	require.NoError(t, err)
+	require.Same(t, first.image, second.image)
+}
+
 func TestProcessorRejectsOversizedSourceBeforeDecode(t *testing.T) {
 	provider := &mutablePolicy{policy: domainsettings.DefaultImagePolicy()}
 	provider.policy.MaxInputBytes = 2

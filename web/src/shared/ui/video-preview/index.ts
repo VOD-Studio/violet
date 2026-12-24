@@ -1,10 +1,9 @@
-// 主组件
+export { VideoLightbox, type VideoLightboxItem } from "./components/VideoLightbox";
+export { VideoPlayer } from "./components/VideoPlayer";
 export { VideoPreview } from "./components/VideoPreview";
-// Hook
-export { useVideoPlayer } from "./hooks/useVideoPlayer";
-// 类型
 export type {
 	VideoMetadata,
-	VideoPlayerState,
+	VideoPlayerProps,
 	VideoPreviewProps,
+	VideoSnapshot,
 } from "./types/video-preview-types";

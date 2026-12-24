@@ -32,6 +32,17 @@ export interface BotSource {
 	url: string;
 }
 
+/** 一步里分给几个助手同时去做的一件事。 */
+export interface BotStepTask {
+	/** 交代的事情。 */
+	title: string;
+	status: "running" | "completed" | "failed";
+	/** 正在用的功能和对象，在思考或已经结束时没有。 */
+	note?: string;
+	/** 毫秒。 */
+	duration_ms?: number;
+}
+
 /** 生成过程中的一步：一段思考，或一次工具调用。 */
 export interface BotToolCall {
 	id?: string;
@@ -45,6 +56,8 @@ export interface BotToolCall {
 	/** 思考的内容。 */
 	text?: string;
 	sources?: BotSource[];
+	/** 分给几个助手同时去做的事。 */
+	tasks?: BotStepTask[];
 	status: "running" | "completed" | "failed";
 	/** 早先回复的参数与返回内容原文。 */
 	arguments?: string;

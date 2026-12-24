@@ -40,6 +40,7 @@ const BotStepThink = "think"
 const (
 	maxBotSteps       = 40
 	maxBotStepSources = 10
+	maxBotStepTasks   = 8
 	// maxBotStepLabel 限制名称、检索词和标题的长度，maxBotStepText 限制单段思考的长度。
 	maxBotStepLabel = 200
 	maxBotStepText  = 8000
@@ -49,6 +50,18 @@ const (
 type BotSource struct {
 	Title string `json:"title"`
 	URL   string `json:"url"`
+}
+
+// BotStepTask 是一步里分给几个助手同时去做的一件事。
+type BotStepTask struct {
+	// Title 交代的事情。
+	Title string `json:"title"`
+	// Status 执行阶段。
+	Status BotToolCallStatus `json:"status"`
+	// Note 正在用的功能和对象，在思考或已经结束时为空。
+	Note string `json:"note,omitempty"`
+	// DurationMS 用时（毫秒）。
+	DurationMS int64 `json:"duration_ms,omitempty"`
 }
 
 // BotToolCall 是生成回复时的一步：一段思考，或一次工具调用。
@@ -67,6 +80,8 @@ type BotToolCall struct {
 	Text string `json:"text,omitempty"`
 	// Sources 工具找到的内容。
 	Sources []BotSource `json:"sources,omitempty"`
+	// Tasks 分给几个助手同时去做的事，其他步骤没有。
+	Tasks []BotStepTask `json:"tasks,omitempty"`
 	// Status 执行阶段；空值按 completed 处理。
 	Status BotToolCallStatus `json:"status,omitempty"`
 	// Arguments 调用参数的原始文本，只有早先外部程序的回复才有。
@@ -162,6 +177,11 @@ func clipBotSteps(steps []BotToolCall) []BotToolCall {
 			}
 		}
 		s.Sources = sources
+		s.Tasks = slices.Clone(s.Tasks[:min(len(s.Tasks), maxBotStepTasks)])
+		for j := range s.Tasks {
+			t := &s.Tasks[j]
+			t.Title, t.Note, t.DurationMS = clipRunes(t.Title, maxBotStepLabel), clipRunes(t.Note, maxBotStepLabel), max(t.DurationMS, 0)
+		}
 	}
 	return steps
 }

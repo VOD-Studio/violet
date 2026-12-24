@@ -17,8 +17,24 @@ const MAX_FILES = 24;
 const waves = new Map<string, VoiceWave | null>();
 const files = new Map<string, Blob>();
 const downloads = new Map<string, Promise<Blob | null>>();
-// 逐个下载，翻到一长串语音时不抢正在播放的带宽
-let queue: Promise<unknown> = Promise.resolve();
+/** 同时下载的条数。外站语音可能很慢，不让一条挡住后面的，也不抢正在播放的带宽。 */
+const MAX_RUNNING = 3;
+let running = 0;
+const waiting: (() => void)[] = [];
+
+/** 排队执行，同时最多 `MAX_RUNNING` 个。 */
+async function queued<T>(task: () => Promise<T>): Promise<T> {
+	if (running >= MAX_RUNNING) await new Promise<void>((resolve) => waiting.push(resolve));
+	else running++;
+	try {
+		return await task();
+	} finally {
+		const next = waiting.shift();
+		// 名额直接交给下一个，不经过空闲状态
+		if (next) next();
+		else running--;
+	}
+}
 
 /** 把一组音量合并或拉伸成 `count` 个，每个取所在区间的最大值。 */
 export function resample(values: readonly number[], count: number): number[] {
@@ -85,7 +101,7 @@ export function downloadVoice({
 export function loadVoice(
 	media: Pick<ChatMedia, "url" | "size">,
 ): Promise<{ file: Blob; wave: VoiceWave | null } | null> {
-	const task = queue.then(async () => {
+	return queued(async () => {
 		const file = await downloadVoice(media);
 		if (!file) return null;
 		const known = waves.get(media.url);
@@ -103,18 +119,18 @@ export function loadVoice(
 		waves.set(media.url, wave);
 		return { file, wave };
 	});
-	queue = task;
-	return task;
 }
 
-/** 本站录音固定是 16 kHz 单声道 WAV，元数据到达前就能由大小算出时长。 */
+/** 下载完之前估计时长。本站录音固定是 16 kHz 单声道 WAV，由大小算出的就是准确时长。 */
 export function estimateVoiceSeconds(
 	{ mime_type, size }: Pick<ChatMedia, "mime_type" | "size">,
 	text: string,
 ): number {
 	if (/^audio\/(x-|vnd\.)?wave?$/i.test(mime_type) && size > 44) return (size - 44) / 32000;
 	// 中文语速约每秒 4 到 5 个字
-	return text ? text.length / 4.5 : 6;
+	if (text) return text.length / 4.5;
+	// 按说话录音常见的码率：Opus 约 32 kbps，MP3 与 AAC 约 64 kbps
+	return size > 0 ? size / (/ogg|webm|opus/i.test(mime_type) ? 4000 : 8000) : 6;
 }
 
 /** 说得越久竖线越多，一分钟封顶。 */

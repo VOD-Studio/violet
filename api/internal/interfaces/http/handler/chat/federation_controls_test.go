@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	v1 "github.com/VOD-Studio/kizuna/adapter/v1"
 	"github.com/go-chi/chi/v5"
@@ -87,7 +88,7 @@ func TestFederationSettingsPresenceSharingWithdrawsAndRenewsLease(t *testing.T) 
 		},
 	}
 
-	adapter := httptest.NewServer(FederationAdapter(store, secret, t.TempDir(), nil, nil))
+	adapter := httptest.NewServer(FederationAdapter(store, secret, t.TempDir(), nil, nil, nil))
 	defer adapter.Close()
 
 	var (
@@ -297,4 +298,31 @@ func TestProxyFederatedMedia_ForwardsVideoRange(t *testing.T) {
 	require.Equal(t, http.MethodHead, gotMethod)
 	require.Equal(t, http.StatusOK, headRec.Code)
 	require.Empty(t, headRec.Body.Bytes())
+}
+
+func TestPrefetchFederatedVoice(t *testing.T) {
+	paths := make(chan string, 4)
+	sidecar := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths <- r.URL.Path
+		w.Header().Set("Content-Type", "audio/mpeg")
+		_, _ = w.Write([]byte("voice"))
+	}))
+	defer sidecar.Close()
+	handler := NewHandler(nil)
+	handler.WithFederation(&memoryFederationPrivacyStore{}, sidecar.URL, "secret", "local.example")
+
+	send := func(eventType string, items ...v1.MediaItem) {
+		content, err := json.Marshal(v1.MediaMessageContent{Items: items})
+		require.NoError(t, err)
+		handler.PrefetchFederatedVoice(v1.WriteMessageRequest{EventType: eventType, Content: content})
+	}
+	send(v1.EventMessageText, v1.MediaItem{MediaID: "text@lxq.info", MimeType: "audio/mpeg", Size: 5})
+	send(v1.EventMessageMedia,
+		v1.MediaItem{MediaID: "picture@lxq.info", MimeType: "image/png", Size: 5},
+		v1.MediaItem{MediaID: "album@lxq.info", MimeType: "audio/mpeg", Size: federatedVoicePrefetchMax + 1},
+		v1.MediaItem{MediaID: "voice@lxq.info", MimeType: "audio/mpeg", Size: 5},
+	)
+	require.Equal(t, "/local/v1/media/voice@lxq.info", <-paths)
+	require.Eventually(t, func() bool { return len(handler.federation.prefetches) == 0 }, time.Second, time.Millisecond)
+	require.Empty(t, paths)
 }

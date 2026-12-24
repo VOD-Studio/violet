@@ -20,7 +20,7 @@ func (noopProcessor) Validate(path string) (string, error)                     {
 func (noopProcessor) Transcode(srcPath, destDir, fileUUID, srcMime string) (domainupload.ProcessResult, error) {
 	return domainupload.ProcessResult{Path: srcPath, MimeType: "image/webp", Ext: ".webp"}, nil
 }
-func (noopProcessor) Dimensions(path string) (int, int) { return 1, 1 }
+func (noopProcessor) Dimensions(path, mime string) (int, int) { return 1, 1 }
 func (noopProcessor) Thumbnail(srcPath, fileUUID, storageDir, mime string) string {
 	return "/uploads/thumb.jpg"
 }

@@ -29,10 +29,10 @@ describe("FilePreview viewer variant", () => {
 			<FilePreview url="/clip.mp4" mimeType="video/mp4" name="clip.mp4" variant="viewer" />,
 		);
 
-		const player = await screen.findByRole("region", { name: "clip.mp4" });
+		const video = await screen.findByLabelText("clip.mp4", { selector: "video" });
+		const player = video.closest(".aspect-video") as HTMLElement;
 		const viewer = player.closest("[data-file-preview-variant='viewer']");
 		expect(viewer?.classList.contains("w-full")).toBe(true);
-		expect(player.classList.contains("aspect-video")).toBe(true);
 		expect(player.classList.contains("h-full")).toBe(false);
 	});
 });

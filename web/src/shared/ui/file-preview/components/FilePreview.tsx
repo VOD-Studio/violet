@@ -120,8 +120,8 @@ export function FilePreview({
 				return (
 					<VideoPreview
 						url={url}
-						mimeType={mimeType}
 						name={name}
+						poster={thumbnailUrl}
 						metadata={!viewer && size !== undefined ? { size } : undefined}
 						className={rendererClassName}
 					/>

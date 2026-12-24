@@ -1,4 +1,5 @@
 import type { CommentEmoteRef } from "@entities/comment/model/types";
+import type { VideoSnapshot } from "@shared/ui/video-preview";
 import { iconProps, Tag } from "@violet/ui";
 import { cn } from "cn";
 import { TriangleAlert } from "lucide-react";
@@ -10,17 +11,18 @@ import {
 	type TouchEvent,
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
 } from "react";
 import { useMessageDissolve } from "../hooks/use-message-dissolve";
-import { useSteadyMedia } from "../hooks/use-steady-media";
 import { useChatAppearance } from "../hooks/useChatAppearance";
 import { parseChatLinks } from "../lib/chat-links";
 import { resolveStandaloneChatMedia } from "../lib/chat-media-layout";
 import { imageBubbleContent, isGroupKind } from "../lib/conversation";
 import type { OutgoingMessage } from "../model/chat-outbox";
+import { holdSentPreviews, withSentPreviews } from "../model/sent-previews";
 import type { ChatMedia, ChatMessage, ChatUser, ConversationKind } from "../model/types";
 import { AppearanceBadgeStrip } from "./appearance/AppearanceBadgeStrip";
 import { BotReplyMessage } from "./BotReplyMessage";
@@ -72,7 +74,7 @@ export interface MessageBubbleProps {
 		triggerElement: HTMLElement | null,
 	) => void;
 	/** 视频消息打开灯箱播放预览。 */
-	onVideo?: (media: ChatMedia, triggerElement: HTMLElement) => void;
+	onVideo?: (media: ChatMedia, snapshot: VideoSnapshot) => void;
 	/** 点击发送者或已读成员名字时追加提及。 */
 	onMention?: (user: ChatUser) => void;
 	onReply?: () => void;
@@ -119,7 +121,11 @@ export const MessageBubble = memo(function MessageBubble({
 	readOnly = false,
 }: MessageBubbleProps) {
 	const articleRef = useRef<HTMLElement | null>(null);
-	const message = useMessageDissolve(useSteadyMedia(incoming), articleRef);
+	const message = useMessageDissolve(
+		useMemo(() => withSentPreviews(incoming), [incoming]),
+		articleRef,
+	);
+	useLayoutEffect(() => holdSentPreviews(message), [message]);
 	// 又来新消息时 animateIn 会变回 false；换掉元素会重新挂载，正在播放的语音就断了
 	const [entering] = useState(animateIn);
 	const handleNodeRef = useCallback(
@@ -496,7 +502,7 @@ export const MessageBubble = memo(function MessageBubble({
 						className="relative min-w-0 max-w-full has-[.v-code-block]:w-full"
 					>
 						{sending && (
-							<div className="absolute right-full top-1/2 mr-2 -translate-y-1/2">
+							<div className="absolute right-full bottom-0 mr-2">
 								<MessageDeliveryStatus
 									sending={sending}
 									onRetry={handleRetry}

@@ -66,7 +66,8 @@ const reply = (route: Route, data: unknown, paged = false) =>
 /** 会话里另外要有的消息，以及它们引用的站内文件。 */
 export interface ChatHarnessOptions {
 	newer?: readonly Record<string, unknown>[];
-	files?: Record<string, { contentType: string; body: Buffer }>;
+	/** `ready` 完成之前不回应，用来停在加载中的样子。 */
+	files?: Record<string, { contentType: string; body: Buffer; ready?: Promise<void> }>;
 }
 
 /** 会话里的对方，供 `newer` 里的消息作为发送者。 */
@@ -101,7 +102,24 @@ export async function prepareChat(page: Page, { newer = [], files = {} }: ChatHa
 				body: readFileSync(file),
 			});
 		}
-		if (files[path]) return route.fulfill(files[path]);
+		const file = files[path];
+		if (file) {
+			// 浏览器定位视频时按字节区间取，不支持区间就跳不过去
+			const range = /^bytes=(\d+)-(\d*)$/.exec((await request.allHeaders()).range ?? "");
+			await file.ready;
+			if (!range) return route.fulfill({ contentType: file.contentType, body: file.body });
+			const start = Number(range[1]);
+			const end = range[2] ? Number(range[2]) : file.body.length - 1;
+			return route.fulfill({
+				status: 206,
+				contentType: file.contentType,
+				headers: {
+					"accept-ranges": "bytes",
+					"content-range": `bytes ${start}-${end}/${file.body.length}`,
+				},
+				body: file.body.subarray(start, end + 1),
+			});
+		}
 		if (!path.startsWith("/api/")) return route.continue();
 		if (path === "/api/v1/auth/me") return reply(route, { ...self, permissions: ["*"] });
 		if (path === "/api/v1/chat/conversations") return reply(route, [conversation], true);

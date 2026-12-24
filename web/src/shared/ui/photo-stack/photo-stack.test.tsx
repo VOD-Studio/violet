@@ -636,4 +636,43 @@ describe("PhotoStack", () => {
 		act(() => vi.advanceTimersByTime(260));
 		expect(stack.getAttribute("data-current-index")).toBe("2");
 	});
+
+	it("一次横向滚动只翻一张，惯性里再发力才翻下一张", () => {
+		vi.useFakeTimers();
+		render(<PhotoStack {...stackProps()} />);
+		const stack = screen.getByRole("group");
+		const swipe = (...distances: number[]) => {
+			for (const deltaX of distances) {
+				fireEvent.wheel(stack, { deltaX, deltaY: 0 });
+				act(() => vi.advanceTimersByTime(16));
+			}
+			act(() => vi.advanceTimersByTime(80));
+		};
+		expect(fireEvent.wheel(stack, { deltaX: 2, deltaY: 0 }), "不触发浏览器后退").toBe(false);
+		swipe(30, 60, 50, 40, 30, 20, 10);
+		expect(stack.getAttribute("data-current-index")).toBe("1");
+		swipe(8, 40, 60, 50);
+		expect(stack.getAttribute("data-current-index")).toBe("2");
+	});
+
+	it("从箭头上起手也能滑，刚松手就再滑不会丢", () => {
+		vi.useFakeTimers();
+		render(<PhotoStack {...stackProps()} />);
+		const stack = screen.getByRole("group");
+		const flick = (from: Element) => {
+			fireEvent.pointerDown(from, { button: 0, clientX: 240, pointerId: 1 });
+			fireEvent.pointerMove(stack, { clientX: 120, pointerId: 1 });
+			fireEvent.pointerUp(stack, { clientX: 120, pointerId: 1 });
+		};
+		flick(screen.getByRole("button", { name: "下一张" }));
+		flick(stack);
+		act(() => vi.advanceTimersByTime(260));
+		expect(stack.getAttribute("data-current-index")).toBe("2");
+		const back = screen.getByRole("button", { name: "上一张" });
+		fireEvent.pointerDown(back, { button: 0, clientX: 20, pointerId: 1 });
+		fireEvent.pointerUp(stack, { clientX: 20, pointerId: 1 });
+		fireEvent.click(back, { detail: 1 });
+		act(() => vi.advanceTimersByTime(260));
+		expect(stack.getAttribute("data-current-index"), "点一次箭头只翻一张").toBe("1");
+	});
 });

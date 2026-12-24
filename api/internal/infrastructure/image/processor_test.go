@@ -2,6 +2,7 @@ package image
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -35,7 +36,7 @@ func TestValidate_RejectsCorrupt(t *testing.T) {
 // TestDimensions 读取测试图宽高
 func TestDimensions(t *testing.T) {
 	p := NewProcessor("uploads", "/uploads/", nil, NewEncoder())
-	w, h := p.Dimensions(filepath.Join("testdata", "sample.png"))
+	w, h := p.Dimensions(filepath.Join("testdata", "sample.png"), "image/png")
 	if w != 200 || h != 150 {
 		t.Fatalf("期望 200x150,实际 %dx%d", w, h)
 	}
@@ -75,5 +76,38 @@ func TestTranscode_GIFSkipped(t *testing.T) {
 	}
 	if res.Ext != ".gif" {
 		t.Fatalf("GIF 扩展名应为 .gif,实际 %s", res.Ext)
+	}
+}
+
+// TestVideoDimensionsAndThumbnail 竖拍的视频按转正后的宽高记录，不到 1 秒的视频也有封面
+func TestVideoDimensionsAndThumbnail(t *testing.T) {
+	for _, tool := range []string{"ffmpeg", "ffprobe"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s 未安装", tool)
+		}
+	}
+	dir := t.TempDir()
+	flat, upright := filepath.Join(dir, "flat.mp4"), filepath.Join(dir, "upright.mp4")
+	run := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("ffmpeg", append([]string{"-v", "error", "-y"}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("生成视频失败: %v %s", err, out)
+		}
+	}
+	run("-f", "lavfi", "-i", "testsrc=size=160x90:rate=10:duration=0.5", "-c:v", "mpeg4", flat)
+	run("-display_rotation", "90", "-i", flat, "-c", "copy", upright)
+
+	p := NewProcessor(dir, "/uploads/", nil, NewEncoder())
+	if w, h := p.Dimensions(flat, "video/mp4"); w != 160 || h != 90 {
+		t.Fatalf("期望 160x90,实际 %dx%d", w, h)
+	}
+	if w, h := p.Dimensions(upright, "video/mp4"); w != 90 || h != 160 {
+		t.Fatalf("期望 90x160,实际 %dx%d", w, h)
+	}
+	if url := p.Thumbnail(flat, "short", "chat", "video/mp4"); url != "/uploads/chat/short_thumb.jpg" {
+		t.Fatalf("短视频没有封面: %q", url)
+	}
+	if info, err := os.Stat(filepath.Join(dir, "chat", "short_thumb.jpg")); err != nil || info.Size() == 0 {
+		t.Fatalf("封面为空: %v", err)
 	}
 }

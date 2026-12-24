@@ -7,15 +7,15 @@ import { chatEventStreamURL } from "../api/client";
 import { chatKeys } from "../api/keys";
 import { playChatNotificationSound, unlockChatSound } from "../lib/chat-sound";
 import { contentMentionsUser } from "../lib/conversation";
+import { parseBotReply } from "../lib/parse-bot-reply";
 import { useChatAlertStore } from "../model/chat-alert-store";
 import { reconcileChatOutbox } from "../model/chat-outbox";
 import { useChatPresenceStore } from "../model/chat-presence-store";
 import { useChatStreamStore } from "../model/chat-stream-store";
 import { useChatTypingStore } from "../model/chat-typing-store";
+import { compareMessageOrder, placeMessage } from "../model/message-cache";
 import type {
 	BotReply,
-	BotSource,
-	BotToolCall,
 	ChatConversation,
 	ChatEvent,
 	ChatMessage,
@@ -27,6 +27,8 @@ type ChatMessagesCache = InfiniteData<PagedResponse<ChatMessage>, unknown>;
 
 /** 事件发生超过这么久就不再当作「新消息」弹提示或发声（重连补发的是旧消息）。 */
 const FRESH_MESSAGE_MS = 60_000;
+/** 列表更新到显示出来的余量；会话没打开时靠它清理已送达的本地气泡。 */
+const OUTBOX_SETTLE_MS = 1000;
 
 function mergeCustomEmote(
 	queryClient: QueryClient,
@@ -49,97 +51,16 @@ function mergeCustomEmote(
 	});
 }
 
-const SUB_MS_RE = /\.(\d+)/;
-
-/**
- * 与后端仓储排序 `created_at DESC, id DESC` 保持一致的消息先后比较：
- * 先比较毫秒时间戳，再比较纳秒小数位，最后以消息 ID 字典序决胜。
- */
-function compareMessageOrder(
-	a: Pick<ChatMessage, "created_at" | "id">,
-	b: Pick<ChatMessage, "created_at" | "id">,
-): number {
-	const msA = Date.parse(a.created_at);
-	const msB = Date.parse(b.created_at);
-	if (Number.isFinite(msA) && Number.isFinite(msB) && msA !== msB) {
-		return msA < msB ? -1 : 1;
-	}
-	const fracA = (SUB_MS_RE.exec(a.created_at)?.[1] ?? "").padEnd(9, "0").slice(0, 9);
-	const fracB = (SUB_MS_RE.exec(b.created_at)?.[1] ?? "").padEnd(9, "0").slice(0, 9);
-	if (fracA !== fracB) {
-		return fracA < fracB ? -1 : 1;
-	}
-	if (a.id === b.id) return 0;
-	return a.id < b.id ? -1 : 1;
-}
-
-/**
- * 将实时消息按时间倒序合入第一页缓存；若本地尚无首页缓存（如首屏请求在途）
- * 或重放消息早于当前首页全部消息，返回 false 由调用方失效消息查询，避免丢失或乱序。
- */
+/** 合入实时消息；返回 false 时由调用方重新取消息列表。 */
 function upsertIncomingMessage(
 	queryClient: QueryClient,
 	conversationID: string,
 	incoming: ChatMessage,
 ): boolean {
-	let needsInvalidate = false;
-	queryClient.setQueryData<ChatMessagesCache>(chatKeys.messages(conversationID), (current) => {
-		if (!current || current.pages.length === 0) {
-			needsInvalidate = true;
-			return current;
-		}
-		let replaced = false;
-		const pages = current.pages.map((page) => {
-			let pageChanged = false;
-			const data = page.data.map((item) => {
-				if (
-					item.id === incoming.id ||
-					(incoming.client_message_id &&
-						item.client_message_id === incoming.client_message_id)
-				) {
-					replaced = true;
-					pageChanged = true;
-					return {
-						...item,
-						...incoming,
-						// 保留本地已合入的自定义表情或回执字段，避免事件快照缺省覆盖。
-						custom_emote: incoming.custom_emote ?? item.custom_emote,
-						read_state: incoming.read_state ?? item.read_state,
-					};
-				}
-				return item;
-			});
-			return pageChanged ? { ...page, data } : page;
-		});
-		if (replaced) return { ...current, pages };
-		const [first, ...rest] = current.pages;
-		if (first.data.length > 0) {
-			const oldestFirstPage = first.data[first.data.length - 1];
-			if (compareMessageOrder(incoming, oldestFirstPage) < 0) {
-				needsInvalidate = true;
-				return current;
-			}
-			const insertAt = first.data.findIndex(
-				(item) => compareMessageOrder(incoming, item) >= 0,
-			);
-			const nextData = [...first.data];
-			if (insertAt === -1) {
-				nextData.push(incoming);
-			} else {
-				nextData.splice(insertAt, 0, incoming);
-			}
-			return {
-				...current,
-				pages: [{ ...first, data: nextData }, ...rest],
-			};
-		}
-		return {
-			...current,
-			pages: [{ ...first, data: [incoming, ...first.data] }, ...rest],
-		};
-	});
-	reconcileChatOutbox([incoming]);
-	return !needsInvalidate;
+	const placed = placeMessage(queryClient, conversationID, incoming);
+	// 等列表显示出这条消息再撤本地气泡，同时撤会空一拍并重建气泡
+	window.setTimeout(() => reconcileChatOutbox([incoming]), OUTBOX_SETTLE_MS);
+	return placed;
 }
 
 function applyDeletedMessageInCache(
@@ -755,77 +676,4 @@ export const useChatStream = () => {
 
 function hasCustomEmojiToken(content: string): boolean {
 	return /\[[^\]]+:[0-9a-fA-F-]{36}\]/.test(content);
-}
-
-const BOT_REPLY_STATUSES = ["pending", "thinking", "streaming", "completed", "failed"];
-const TOOL_CALL_STATUSES = ["running", "completed", "failed"];
-const MAX_TOOL_CALLS = 40;
-const MAX_SOURCES = 10;
-
-function parseBotSources(value: unknown): BotSource[] {
-	if (!Array.isArray(value)) return [];
-	return value
-		.filter(
-			(item): item is BotSource =>
-				typeof item?.title === "string" &&
-				typeof item?.url === "string" &&
-				/^https?:\/\//i.test(item.url),
-		)
-		.slice(0, MAX_SOURCES)
-		.map(({ title, url }) => ({ title, url }));
-}
-
-function parseBotToolCalls(value: unknown): BotToolCall[] | undefined {
-	if (!Array.isArray(value)) return undefined;
-	const calls: BotToolCall[] = [];
-	for (const item of value) {
-		if (calls.length >= MAX_TOOL_CALLS) break;
-		if (!item || typeof item !== "object") continue;
-		const call = item as Record<string, unknown>;
-		if (typeof call.name !== "string" || call.name === "") continue;
-		const status = call.status ?? "completed";
-		if (typeof status !== "string" || !TOOL_CALL_STATUSES.includes(status)) continue;
-		const parsed: BotToolCall = {
-			name: call.name,
-			status: status as BotToolCall["status"],
-		};
-		if (typeof call.id === "string" && call.id !== "") parsed.id = call.id;
-		if (call.kind === "think") parsed.kind = "think";
-		if (typeof call.detail === "string") parsed.detail = call.detail;
-		if (typeof call.text === "string") parsed.text = call.text;
-		const sources = parseBotSources(call.sources);
-		if (sources.length > 0) parsed.sources = sources;
-		if (typeof call.arguments === "string") parsed.arguments = call.arguments;
-		if (typeof call.result === "string") parsed.result = call.result;
-		if (typeof call.error === "string") parsed.error = call.error;
-		if (
-			typeof call.duration_ms === "number" &&
-			Number.isFinite(call.duration_ms) &&
-			call.duration_ms >= 0
-		)
-			parsed.duration_ms = call.duration_ms;
-		calls.push(parsed);
-	}
-	return calls.length > 0 ? calls : undefined;
-}
-
-function parseBotReply(value: unknown): BotReply | undefined {
-	if (!value || typeof value !== "object") return undefined;
-	const reply = value as Record<string, unknown>;
-	if (
-		typeof reply.status !== "string" ||
-		!BOT_REPLY_STATUSES.includes(reply.status) ||
-		typeof reply.revision !== "number" ||
-		typeof reply.updated_at !== "string"
-	)
-		return undefined;
-	const parsed: BotReply = {
-		status: reply.status as BotReply["status"],
-		revision: reply.revision,
-		updated_at: reply.updated_at,
-	};
-	if (typeof reply.thinking === "string") parsed.thinking = reply.thinking;
-	const toolCalls = parseBotToolCalls(reply.tool_calls);
-	if (toolCalls) parsed.tool_calls = toolCalls;
-	return parsed;
 }

@@ -35,10 +35,12 @@
 			"specs": [
 				"e2e/chat-appearance.spec.ts",
 				"e2e/chat-bot-streaming.spec.ts",
+				"e2e/chat-file-drop.spec.ts",
 				"e2e/chat-message-display.spec.ts",
 				"e2e/chat-optimistic.spec.ts",
 				"e2e/chat-panels.spec.ts",
 				"e2e/chat-scroll-follow.spec.ts",
+				"e2e/chat-video.spec.ts",
 				"e2e/chat-voice.spec.ts",
 				"e2e/chat-message-dust.spec.ts",
 				"e2e/chat-workspace.spec.ts"

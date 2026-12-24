@@ -267,6 +267,8 @@ type BotToolCallDTO struct {
 	Text string `json:"text,omitempty"`
 	// Sources 工具找到的内容。
 	Sources []domainchat.BotSource `json:"sources,omitempty"`
+	// Tasks 分给几个助手同时去做的事。
+	Tasks []domainchat.BotStepTask `json:"tasks,omitempty"`
 	// Status running、completed 或 failed；已存记录恒有值。
 	Status string `json:"status"`
 	// Arguments 调用参数原文。
@@ -1989,7 +1991,7 @@ func botToolCallDTOs(calls []domainchat.BotToolCall) []BotToolCallDTO {
 	out := make([]BotToolCallDTO, 0, len(calls))
 	for _, call := range calls {
 		out = append(out, BotToolCallDTO{
-			ID: call.ID, Kind: call.Kind, Name: call.Name, Icon: call.Icon, Detail: call.Detail, Text: call.Text, Sources: call.Sources, Status: string(call.Status),
+			ID: call.ID, Kind: call.Kind, Name: call.Name, Icon: call.Icon, Detail: call.Detail, Text: call.Text, Sources: call.Sources, Tasks: call.Tasks, Status: string(call.Status),
 			Arguments: call.Arguments, Result: call.Result, Error: call.Error, DurationMS: call.DurationMS,
 		})
 	}
@@ -2159,7 +2161,7 @@ func (s *Service) chatImage(ctx context.Context, mediaID, userID domainshared.ID
 	if err != nil {
 		return nil, err
 	}
-	if !file.OwnerID().Equal(userID) || file.Status() != domainupload.StatusReady || !strings.HasPrefix(file.MimeType(), "image/") || !isAllowedChatImagePurpose(file.Purpose()) {
+	if !file.OwnerID().Equal(userID) || file.Status() != domainupload.StatusReady || !strings.HasPrefix(file.MimeType(), "image/") || !isPublicPurpose(file.Purpose()) {
 		return nil, domainshared.Forbidden("图片媒体不可用于聊天")
 	}
 	return file, nil
@@ -2186,7 +2188,7 @@ func (s *Service) chatVideo(ctx context.Context, mediaID, userID domainshared.ID
 	if err != nil {
 		return nil, err
 	}
-	if !file.OwnerID().Equal(userID) || file.Status() != domainupload.StatusReady || !isAllowedChatVideoMIME(file.MimeType()) || !isAllowedChatImagePurpose(file.Purpose()) {
+	if !file.OwnerID().Equal(userID) || file.Status() != domainupload.StatusReady || !isAllowedChatVideoMIME(file.MimeType()) || !isPublicPurpose(file.Purpose()) {
 		return nil, domainshared.Forbidden("视频媒体不可用于聊天")
 	}
 	if file.Size() > maxChatVideoSize {
@@ -2203,7 +2205,7 @@ func (s *Service) chatVoice(ctx context.Context, mediaID, userID domainshared.ID
 	if err != nil {
 		return nil, err
 	}
-	if !file.OwnerID().Equal(userID) || file.Status() != domainupload.StatusReady || !FederationAudioMIME(file.MimeType()) || !isAllowedChatImagePurpose(file.Purpose()) {
+	if !file.OwnerID().Equal(userID) || file.Status() != domainupload.StatusReady || !FederationAudioMIME(file.MimeType()) || !isPublicPurpose(file.Purpose()) {
 		return nil, domainshared.Forbidden("语音媒体不可用于聊天")
 	}
 	if file.Size() > MaxFederationAudioSize {
@@ -2236,19 +2238,11 @@ func federatedMediaMessageType(media []MediaDTO) domainchat.MessageType {
 	return domainchat.MessageImage
 }
 
-func isAllowedChatImagePurpose(purpose string) bool {
-	switch purpose {
-	case domainupload.PurposeChat,
-		domainupload.PurposeMaterial,
-		domainupload.PurposePost,
-		domainupload.PurposeTweet,
-		"comment",
-		domainupload.PurposeEmoji:
-		return true
-	default:
-		return false
-	}
-}
+// isPublicPurpose 判断附件能否作为图片、视频或语音发送。
+//
+// 重复上传会沿用这个人以前的同一份文件，它的用途可能是头像、封面等任何一种，都要能发；
+// 只有文件消息的附件没有公开地址。
+func isPublicPurpose(purpose string) bool { return purpose != domainupload.PurposeChatFile }
 
 // notifyEvents 实时推送事件，再给需要的事件发浏览器通知。
 func (s *Service) notifyEvents(ctx context.Context, events []domainchat.Event) {

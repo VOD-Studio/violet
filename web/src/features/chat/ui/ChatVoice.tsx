@@ -23,12 +23,16 @@ export interface ChatVoiceProps {
 	children?: ReactNode;
 }
 
+/** 外站语音一时取不到时，隔这么久再试，毫秒。 */
+const RETRY_AFTER = [2000, 5000, 15_000];
+
 /** 滚动到附近才下载，点播放时立即下载；已经有波形时换地址也不清空，避免闪一下。 */
 function useVoiceFile(media: ChatVoiceProps["media"]) {
 	const { url, size } = media;
 	const [wave, setWave] = useState(() => cachedVoiceWave(url) ?? null);
 	const [file, setFile] = useState<Blob | null>(null);
 	const [source, setSource] = useState<string>();
+	const [waiting, setWaiting] = useState(!wave && !streamsVoice(size));
 	const rootRef = useRef<HTMLDivElement>(null);
 	const download = useCallback(
 		() => downloadVoice({ url, size }).then((next) => next && setFile(next)),
@@ -38,21 +42,31 @@ function useVoiceFile(media: ChatVoiceProps["media"]) {
 		const root = rootRef.current;
 		if (!root) return;
 		let active = true;
+		let timer = 0;
+		const load = async (attempt: number) => {
+			const next = await loadVoice({ url, size });
+			if (!active) return;
+			if (next) {
+				setFile(next.file);
+				if (next.wave) setWave(next.wave);
+			} else if (!streamsVoice(size) && attempt < RETRY_AFTER.length) {
+				timer = window.setTimeout(() => void load(attempt + 1), RETRY_AFTER[attempt]);
+				return;
+			}
+			setWaiting(false);
+		};
 		const observer = new IntersectionObserver(
 			([entry]) => {
 				if (!entry?.isIntersecting) return;
 				observer.disconnect();
-				void loadVoice({ url, size }).then((next) => {
-					if (!active || !next) return;
-					setFile(next.file);
-					if (next.wave) setWave(next.wave);
-				});
+				void load(0);
 			},
 			{ rootMargin: "200px" },
 		);
 		observer.observe(root);
 		return () => {
 			active = false;
+			window.clearTimeout(timer);
 			observer.disconnect();
 		};
 	}, [url, size]);
@@ -62,16 +76,19 @@ function useVoiceFile(media: ChatVoiceProps["media"]) {
 		setSource(address);
 		return () => URL.revokeObjectURL(address);
 	}, [file]);
-	return { rootRef, wave, source, download };
+	return { rootRef, wave, source, waiting, download };
 }
 
 /** 气泡里的一条语音：播放键、波形和时长，文字默认收起。 */
 export function ChatVoice({ media, text, children }: ChatVoiceProps) {
-	const { rootRef, wave, source, download } = useVoiceFile(media);
+	const { rootRef, wave, source, waiting, download } = useVoiceFile(media);
 	const voice = useVoicePlayback(media.url, wave?.seconds, source);
 	const [textOpen, setTextOpen] = useState(false);
 	const textId = useId();
-	const count = waveBarCount(voice.duration || estimateVoiceSeconds(media, text));
+	// 宽度按第一次的估计定下，波形下载好以后气泡不会突然变宽
+	const [count] = useState(() =>
+		waveBarCount(wave?.seconds ?? estimateVoiceSeconds(media, text)),
+	);
 	const bars = wave ? resample(wave.peaks, count) : Array.from({ length: count }, () => 0);
 	const label = voice.failed ? "重新加载语音" : voice.playing ? "暂停语音" : "播放语音";
 	const total = formatTime(Math.max(1, Math.round(voice.duration)));
@@ -103,6 +120,7 @@ export function ChatVoice({ media, text, children }: ChatVoiceProps) {
 							duration={voice.failed ? 0 : voice.duration}
 							currentTime={voice.currentTime}
 							playing={voice.playing}
+							loading={waiting && !voice.failed && !wave}
 							onSeek={voice.seek}
 							onStart={toggle}
 							formatValue={voice.formatValue}
@@ -137,7 +155,9 @@ export function ChatVoice({ media, text, children }: ChatVoiceProps) {
 								? voice.started
 									? `${formatTime(voice.currentTime)} / ${total}`
 									: total
-								: "--:--"}
+								: waiting
+									? "正在取语音"
+									: "点播放收听"}
 					</p>
 				</div>
 			</div>

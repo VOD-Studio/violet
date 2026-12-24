@@ -267,9 +267,10 @@ MofuBot 分享时发出 `"card": { "type": "song", "id": "186016" }`，单独成
 - `state` 依次是 `working`（还没开始写）、`writing`（正在写，`text` 是已经写出的部分）、`done`（写完了）；出错或决定不说时是 `stopped`。`done` 和 `stopped` 之后不再更新。
 - `done` 时 `text` 可能为空，图片、语音等随后作为单独的消息发出。回答分成几条时，第一条写在这里，其余照常另发。
 - 步骤的 `kind` 是 `think`（思考，内容在 `text`）或 `tool`（使用功能，`detail` 是检索词、网址等对象）。`status` 是 `running`、`ok`、`error`、`rejected`、`unknown` 或 `stopped`，将来可能增加，不认识的当作没有成功。
-- `icon` 是适合这一步的图标：`search` 查站内内容、`web` 联网、`read` 阅读、`memory` 记忆、`chat` 聊天记录、`file` 文件、`list` 清单、`time` 提醒、`usage` 用量、`image` 图片、`music` 唱歌、`voice` 语音、`write` 发布或修改、`agent` 交给别的智能体、`check` 发言之前核对有没有办到、`tool` 其他功能。将来可能增加，不认识的当作 `tool`；思考没有 `icon`。
+- `icon` 是适合这一步的图标：`search` 查站内内容、`web` 联网、`read` 阅读、`memory` 记忆、`chat` 聊天记录、`file` 文件、`list` 清单、`time` 提醒、`usage` 用量、`image` 图片、`music` 唱歌、`voice` 语音、`write` 发布或修改、`agent` 分头去做或交给别的智能体、`tool` 其他功能。将来可能增加，不认识的当作 `tool`；思考没有 `icon`。
+- `tasks` 是这一步分给几个助手同时去做的事，例如 `[{ "title": "查光照", "status": "running", "note": "联网检索：虎尾兰 光照" }]`。`status` 的取值与步骤相同，`note` 是正在做的，在思考或已经结束时省略，`ms` 是用时。
 - 来源网站的图标用 `GET /v1/icons/{域名}` 取，不需要凭据，可以直接写在图片地址里，例如 `https://mofubot.example/v1/icons/plants.example`。只有回答里出现过的网站才有，没有时返回 404，网站自己准备替代的样子。由 MofuBot 去取，读者的浏览器不用连接那些网站。
-- `text`、`detail` 和 `sources` 来自模型与网页，不可信：按纯文本显示，只打开 http 和 https 的网址。
+- `text`、`detail`、`tasks` 和 `sources` 来自模型与网页，不可信：按纯文本显示，只打开 http 和 https 的网址。
 - 管理员可以在 MofuBot 后台选择只给步骤，或都不给；此时 `steps` 里没有思考，或收不到 `process`。只给步骤时仍然会发一条 `working`，`steps` 可能一直是空的。
 
 转交消息给 MofuBot 时只交写完的内容，不要转交中途的更新。

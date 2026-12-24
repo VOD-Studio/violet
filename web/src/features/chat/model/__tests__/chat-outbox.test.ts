@@ -1,6 +1,7 @@
 import { useSessionStore } from "@shared/api/session";
+import type { PagedResponse } from "@shared/api/types";
 import { createImageUploadTask, type UploadedImage } from "@shared/lib/image-upload-task";
-import { QueryClient } from "@tanstack/react-query";
+import { type InfiniteData, QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { sendChatMessage } from "../../api/client";
 import { chatKeys } from "../../api/keys";
@@ -12,6 +13,7 @@ import {
 	retryChatMessage,
 	useChatOutbox,
 } from "../chat-outbox";
+import { withSentPreviews } from "../sent-previews";
 import type { ChatMessage } from "../types";
 
 vi.mock("../../api/client", () => ({ sendChatMessage: vi.fn() }));
@@ -86,6 +88,26 @@ it("连续发送相同文字独立进入列表，响应逆序也不串消息", a
 	expect(useChatOutbox.getState().entries).toHaveLength(0);
 });
 
+it("发完按时间放进列表，不重新取整个会话", async () => {
+	const key = chatKeys.messages("c1");
+	const refetch = vi.spyOn(qc, "invalidateQueries");
+	const later = { ...response("peer"), created_at: "2026-09-16T01:00:01Z" };
+	const earlier = { ...response("old"), created_at: "2026-09-16T00:00:00Z" };
+	qc.setQueryData(key, {
+		pages: [{ data: [later, earlier], pagination: { limit: 50 } }],
+		pageParams: [""],
+	});
+	vi.mocked(sendChatMessage).mockResolvedValue(response());
+	await enqueueChatMessage(qc, request());
+	const cached = qc.getQueryData<InfiniteData<PagedResponse<ChatMessage>>>(key);
+	expect(cached?.pages[0].data.map((message) => message.id)).toEqual([
+		"server-peer",
+		"server-k",
+		"server-old",
+	]);
+	expect(refetch).not.toHaveBeenCalledWith({ queryKey: key });
+});
+
 it("失败保留消息，重复点击重试仍复用幂等键且只发一次", async () => {
 	vi.mocked(sendChatMessage).mockRejectedValueOnce(new Error("offline"));
 	await enqueueChatMessage(qc, request());
@@ -143,6 +165,33 @@ it("图片先显示本地预览，原任务继续上传并替换正文中的媒�
 		{ type: "image", content: "前![img:media]后", media_ids: ["media"] },
 		"k",
 	);
+	// 服务器上的那条继续显示本机的图片，不重新下载，直到退出登录
+	const confirmed: ChatMessage = {
+		...response(),
+		type: "image",
+		media: [{ id: "media", url: "/media.png", mime_type: "image/webp", size: 5 }],
+	};
+	expect(revoke).not.toHaveBeenCalled();
+	expect(withSentPreviews(confirmed).media?.[0]).toMatchObject({
+		url: "/media.png",
+		thumbnail: task.previewURL,
+	});
+	clearChatOutbox();
+	expect(revoke).toHaveBeenCalledWith(task.previewURL);
+	expect(withSentPreviews(confirmed)).toBe(confirmed);
+});
+
+it("以文件发送的图片发出后不保留预览", async () => {
+	const file = new File(["image"], "photo.png", { type: "image/png" });
+	const task = createImageUploadTask(file, () => Promise.resolve(imageResult("doc")));
+	const revoke = vi.spyOn(URL, "revokeObjectURL");
+	vi.mocked(sendChatMessage).mockResolvedValue(response());
+	await enqueueChatMessage(qc, {
+		...request(),
+		input: { type: "file" },
+		images: [{ id: "local", task }],
+	});
+	reconcileChatOutbox([response()]);
 	expect(revoke).toHaveBeenCalledWith(task.previewURL);
 });
 

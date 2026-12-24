@@ -260,10 +260,145 @@ for (const viewport of [
 		await reply(heldUpload, { instant: true, file_id: "media", url: "/chat-test-image.png" });
 		await expect(page.getByText(/图片上传中/)).toHaveCount(0);
 		await expect(page.locator("article")).toHaveCount(4);
-		await expect(page.locator('article img[src="/chat-test-image.png"]')).toBeVisible();
+		// 发送者一直看本机的那张，不重新下载
+		await expect(localImage).toBeVisible();
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
 			true,
 		);
 		expect(errors).toEqual([]);
 	});
 }
+
+test("上传时又发了文字、实时推送先到，图片全程不消失", async ({ page, context }) => {
+	await context.addCookies([
+		{ name: "contract_admin", value: "1", url: "http://127.0.0.1:4173" },
+	]);
+	await page.addInitScript(() => {
+		const listeners = new Set<(event: Event) => void>();
+		Object.defineProperty(window, "EventSource", {
+			value: class {
+				addEventListener(type: string, listener: (event: Event) => void) {
+					if (type === "chat") listeners.add(listener);
+				}
+				close() {}
+			},
+		});
+		Object.assign(window, {
+			emitChat: (payload: unknown) => {
+				for (const listener of listeners)
+					listener(new MessageEvent("chat", { data: JSON.stringify(payload) }));
+			},
+		});
+	});
+	let held: Route | undefined;
+	let heldUpload: Route | undefined;
+	const saved: Record<string, unknown>[] = [];
+	await context.route("**/*", async (route) => {
+		const request = route.request();
+		const url = new URL(request.url());
+		const path = url.pathname;
+		if (!path.startsWith("/api/")) return route.continue();
+		if (path === "/api/v1/chat/conversations") return reply(route, conversations, true);
+		if (path.endsWith("/chat/conversations/c1")) return reply(route, conversations[0]);
+		if (path.endsWith("/members")) return reply(route, members);
+		if (path.endsWith("/messages")) {
+			if (request.method() === "GET") return reply(route, saved, true);
+			const input = request.postDataJSON();
+			if (input.type === "image") {
+				held = route;
+				return;
+			}
+			const text = {
+				...input,
+				id: "m0",
+				client_message_id: request.headers()["idempotency-key"],
+				conversation_id: "c1",
+				sender: self,
+				reactions: [],
+				read_state: { read_count: 0, member_count: 1 },
+				is_deleted: false,
+				created_at: new Date().toISOString(),
+			};
+			saved.unshift(text);
+			return reply(route, text);
+		}
+		if (path === "/api/v1/uploads") {
+			heldUpload = route;
+			return;
+		}
+		if (path.endsWith("/typing") || path.endsWith("/read")) return reply(route, {});
+		if (path.endsWith("/custom-emojis/mine")) return reply(route, { owned: [], favorited: [] });
+		const result = handle(request.method(), path, url.search, "contract_admin=1");
+		return route.fulfill({
+			status: result.status,
+			contentType: "application/json",
+			body: result.body,
+		});
+	});
+	await page.goto("/chat?c=c1");
+	const editor = page.getByRole("textbox", { name: "消息内容" });
+	await expect(editor).toBeVisible();
+	await page
+		.locator('input[type="file"][accept="image/*"]')
+		.setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: png });
+	await editor.press("Enter");
+	const image = page.locator("article img");
+	await expect(image).toBeVisible();
+	// 每次渲染之后都看一眼，图片少了一帧也算消失
+	const element = await image.elementHandle();
+	await page.evaluate((img) => {
+		const seen = { gone: 0 };
+		Object.assign(window, { seen });
+		new MutationObserver(() => {
+			if (!img?.isConnected) seen.gone++;
+		}).observe(document.body, { childList: true, subtree: true });
+	}, element);
+	await editor.fill("要哪个");
+	await editor.press("Enter");
+	const text = page.locator("article").filter({ hasText: "要哪个" });
+	const below = async () =>
+		((await image.boundingBox())?.y ?? 0) > ((await text.boundingBox())?.y ?? 0);
+	await expect.poll(below).toBe(true);
+	await expect.poll(() => Boolean(heldUpload)).toBe(true);
+	if (!heldUpload) throw new Error("未捕获上传请求");
+	await reply(heldUpload, { instant: true, file_id: "media", url: "/slow.png" });
+	await expect.poll(() => Boolean(held)).toBe(true);
+	if (!held) throw new Error("未捕获发送请求");
+	const message = {
+		id: "m1",
+		client_message_id: held.request().headers()["idempotency-key"],
+		conversation_id: "c1",
+		type: "image",
+		content: "![img:media]",
+		media: [{ id: "media", url: "/slow.png", mime_type: "image/png", size: 1 }],
+		sender: self,
+		reactions: [],
+		read_state: { read_count: 0, member_count: 1 },
+		is_deleted: false,
+		created_at: new Date().toISOString(),
+	};
+	saved.unshift(message);
+	await page.evaluate(
+		(payload) =>
+			(window as unknown as { emitChat: (value: unknown) => void }).emitChat(payload),
+		{
+			id: "1",
+			type: "message.created",
+			version: 1,
+			occurred_at: message.created_at,
+			data: { conversation_id: "c1", message_id: "m1", sender_id: self.id },
+			message,
+		},
+	);
+	await expect(
+		page.locator("article").last().getByRole("button", { name: "0 人已读" }),
+	).toBeVisible();
+	await reply(held, message);
+	await page.waitForTimeout(1200);
+	expect(await page.evaluate(() => (window as unknown as { seen: unknown }).seen)).toEqual({
+		gone: 0,
+	});
+	await expect(image).toHaveCount(1);
+	await expect(image).toHaveAttribute("src", /^blob:/);
+	expect(await below()).toBe(true);
+});

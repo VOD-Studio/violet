@@ -22,7 +22,7 @@ export function ChatRichInput({
 }: ChatRichInputProps) {
 	const { data: emojiGroups } = useAllEmojis();
 	const emojis = useMemo(() => toInlineEmojis(emojiGroups ?? []), [emojiGroups]);
-	const { uploadFile } = useChunkedUpload({ purpose: uploadPurpose });
+	const { uploadFile } = useChunkedUpload({ purpose: uploadPurpose, shrinkImages: true });
 	return (
 		<RichTextInput
 			{...props}

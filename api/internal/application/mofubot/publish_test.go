@@ -77,9 +77,10 @@ func TestRoomsSendCards(t *testing.T) {
 func TestRoomsMarkAdmins(t *testing.T) {
 	rooms, site, bot, flush := roomSetup(t)
 	site.users = append(site.users, roomUser(t, "owner", "站长", false))
+	room := channel(t) // 只有同一个聊天室里的消息才保证先后
 	for _, u := range []int{0, len(site.users) - 1} {
 		id := site.users[u].GetID().String()
-		rooms.MessageSaved(channel(t), appchat.MessageDTO{ID: id, Type: "text", Content: "嗨", Sender: appchat.UserDTO{ID: id}, CreatedAt: time.Now().Format(time.RFC3339Nano)}, nil, false)
+		rooms.MessageSaved(room, appchat.MessageDTO{ID: id, Type: "text", Content: "嗨", Sender: appchat.UserDTO{ID: id}, CreatedAt: time.Now().Format(time.RFC3339Nano)}, nil, false)
 	}
 	flush()
 	require.Len(t, bot.chat, 2)

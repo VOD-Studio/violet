@@ -4,8 +4,8 @@
 
 import { useHasPermission } from "@features/auth/hooks/usePermissions";
 import { ImagePreview, useImagePreview } from "@shared/ui/image-preview";
-import { MediaViewer } from "@shared/ui/media-viewer";
 import type { RichTextInputHandle } from "@shared/ui/rich-text-input/RichTextInput";
+import { VideoLightbox, type VideoSnapshot } from "@shared/ui/video-preview";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -74,7 +74,7 @@ export function ConversationPanel({
 	const imagePreview = useImagePreview();
 	const [videoPreview, setVideoPreview] = useState<{
 		media: ChatMedia;
-		trigger: HTMLElement | null;
+		snapshot: VideoSnapshot;
 	} | null>(null);
 	const [previewNaturalSize, setPreviewNaturalSize] = useState<{ w: number; h: number } | null>(
 		null,
@@ -114,8 +114,8 @@ export function ConversationPanel({
 		},
 		[imagePreview.openPreview],
 	);
-	const handleVideo = useCallback((media: ChatMedia, trigger: HTMLElement) => {
-		setVideoPreview({ media, trigger });
+	const handleVideo = useCallback((media: ChatMedia, snapshot: VideoSnapshot) => {
+		setVideoPreview({ media, snapshot });
 	}, []);
 	const [replyTarget, setReplyTarget] = useChatDraftField(conversation.id, "reply");
 	const inputRef = useRef<RichTextInputHandle>(null);
@@ -156,12 +156,18 @@ export function ConversationPanel({
 		const confirmed = new Set(
 			serverMessages.map((message) => message.client_message_id).filter(Boolean),
 		);
+		const local = outgoing.filter((entry) => !confirmed.has(entry.request.idempotencyKey));
+		// 服务器按送达时间排序，正在发送的总在最后，送达时位置就不会变
+		const waiting = local.filter(
+			({ status }) => status === "uploading" || status === "sending",
+		);
 		return [
-			...serverMessages,
-			...outgoing
-				.filter((entry) => !confirmed.has(entry.request.idempotencyKey))
-				.map((entry) => entry.message),
-		].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+			...[
+				...serverMessages,
+				...local.filter((entry) => !waiting.includes(entry)).map((entry) => entry.message),
+			].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()),
+			...waiting.map((entry) => entry.message),
+		];
 	}, [serverMessages, outgoing]);
 	const pendingByID = useMemo(
 		() =>
@@ -225,6 +231,7 @@ export function ConversationPanel({
 	);
 	const emoteMap = useEmojiEmoteMap();
 	const background = useChatBackground(currentUserID);
+	const [dropTarget, setDropTarget] = useState<HTMLElement | null>(null);
 	const [searchOpen, setSearchOpen] = useState(false);
 
 	const bubbleProps = (message: ChatMessage, isHead: boolean, lastInGroup = true) => {
@@ -261,7 +268,10 @@ export function ConversationPanel({
 
 	return (
 		<ChatAppearanceProvider currentUserID={currentUserID} userIDs={appearanceUserIDs}>
-			<div className="relative flex h-full min-h-0 flex-1 flex-col [--chat-gutter:1rem] md:[--chat-gutter:1.5rem] xl:[--chat-gutter:2rem] 2xl:[--chat-gutter:3rem]">
+			<div
+				ref={setDropTarget}
+				className="relative flex h-full min-h-0 flex-1 flex-col [--chat-gutter:1rem] md:[--chat-gutter:1.5rem] xl:[--chat-gutter:2rem] 2xl:[--chat-gutter:3rem]"
+			>
 				<ConversationHeader
 					conversation={conversation}
 					currentUserID={currentUserID}
@@ -336,6 +346,7 @@ export function ConversationPanel({
 								conversationTitle={conversationLabel(conversation, currentUserID)}
 								conversationID={conversation.id}
 								conversationKind={conversation.kind}
+								dropTarget={dropTarget}
 								currentUserID={currentUserID}
 								onCancelReply={() => setReplyTarget(null)}
 								onMessageSent={() => {
@@ -367,27 +378,18 @@ export function ConversationPanel({
 					onClose={imagePreview.closePreview}
 					onIndexChange={imagePreview.setCurrentIndex}
 				/>
-				<MediaViewer
-					open={videoPreview !== null}
-					onOpenChange={(open) => {
-						if (!open) setVideoPreview(null);
-					}}
-					items={
-						videoPreview
-							? [
-									{
-										id: videoPreview.media.id,
-										url: videoPreview.media.url,
-										name: videoPreview.media.alt || "聊天视频",
-										mimeType: videoPreview.media.mime_type || "video/mp4",
-										size: videoPreview.media.size,
-									},
-								]
-							: []
+				<VideoLightbox
+					video={
+						videoPreview && {
+							url: videoPreview.media.url,
+							name: videoPreview.media.alt || "聊天视频",
+							poster: videoPreview.media.thumbnail,
+							width: videoPreview.media.width,
+							height: videoPreview.media.height,
+						}
 					}
-					index={0}
-					onIndexChange={() => {}}
-					triggerElement={videoPreview?.trigger ?? null}
+					snapshot={videoPreview?.snapshot}
+					onClose={() => setVideoPreview(null)}
 				/>
 			</div>
 		</ChatAppearanceProvider>

@@ -1,8 +1,15 @@
 import { type MofuBotEmbed, mofuBotEmbedQuery } from "@entities/mofubot/api/queries";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render as renderBare, screen, within } from "@testing-library/react";
+import {
+	act,
+	cleanup,
+	fireEvent,
+	render as renderBare,
+	screen,
+	within,
+} from "@testing-library/react";
 import type { ReactElement, ReactNode } from "react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import type { BotReply, BotToolCall, ChatMessage } from "../../model/types";
 import { BotReplyMessage } from "../BotReplyMessage";
 
@@ -71,7 +78,7 @@ it("没有过程时只有正文", () => {
 });
 
 it("过程先写正在做的事，写完换成一行小结，点开才看得到全部", () => {
-	const { rerender } = render(view(botMessage({ status: "pending" }, "")));
+	const { container, rerender } = render(view(botMessage({ status: "pending" }, "")));
 	expect(screen.getByText("正在想")).toBeTruthy();
 	expect(screen.queryByRole("button")).toBeNull();
 
@@ -86,10 +93,10 @@ it("过程先写正在做的事，写完换成一行小结，点开才看得到�
 			),
 		),
 	);
-	const working = screen.getByRole("button", { name: "正在回复" });
-	expect(working.getAttribute("aria-expanded"), "进行中逐步列出").toBe("true");
-	expect(screen.getByText("8 秒")).toBeTruthy();
+	const past = screen.getByRole("button", { name: /^想了想/ });
+	expect(past.getAttribute("aria-expanded"), "做完的步骤只占一行").toBe("false");
 	expect(screen.getByText("联网检索").className).toContain("chat-bot-working");
+	expect(screen.queryByText("正在想")).toBeNull();
 	expect(screen.getByRole("status").textContent).toBe("正在回复");
 
 	rerender(view(botMessage({ tool_calls: [thought, search] })));
@@ -97,6 +104,7 @@ it("过程先写正在做的事，写完换成一行小结，点开才看得到�
 	const panel = document.getElementById(button.getAttribute("aria-controls") ?? "");
 	expect(button.getAttribute("aria-expanded")).toBe("false");
 	expect(panel?.hasAttribute("inert")).toBe(true);
+	expect(container.querySelector("[data-running]"), "写完后图标不再动").toBeNull();
 	fireEvent.click(button);
 	expect(button.getAttribute("aria-expanded")).toBe("true");
 	expect(panel?.hasAttribute("inert")).toBe(false);
@@ -112,7 +120,7 @@ it("展开后收到新内容不会自己收起", () => {
 	const { rerender } = render(
 		view(botMessage({ status: "streaming", tool_calls: [thought] }, "第一段")),
 	);
-	fireEvent.click(screen.getByRole("button"));
+	fireEvent.click(screen.getByRole("button", { name: "想了 8 秒" }));
 	rerender(
 		view(
 			botMessage(
@@ -121,36 +129,79 @@ it("展开后收到新内容不会自己收起", () => {
 			),
 		),
 	);
-	expect(screen.getByRole("button").getAttribute("aria-expanded")).toBe("true");
+	const button = screen.getByRole("button", { name: "想了 8 秒 · 看了 1 个来源" });
+	expect(button.getAttribute("aria-expanded")).toBe("true");
 	expect(screen.queryByText("1 个来源")).toBeNull();
 });
 
-it("进行中被读者收起后不再自己展开，核对的一步不写进小结", () => {
-	const check: BotToolCall = {
-		id: "c",
-		name: "核对有没有办到",
-		icon: "check",
-		status: "completed",
-	};
-	const { rerender } = render(
-		view(
-			botMessage({ status: "thinking", tool_calls: [{ ...thought, status: "running" }] }, ""),
-		),
-	);
-	fireEvent.click(screen.getByRole("button", { name: "正在回复" }));
-	expect(screen.getByRole("button", { name: "正在想" })).toBeTruthy();
-	rerender(
+it("想得久了换动画和说法，并写出用时；边想边显示内容，可以收起", () => {
+	vi.useFakeTimers();
+	const pondering = (text: string) =>
 		view(
 			botMessage(
-				{ status: "thinking", tool_calls: [thought, { ...check, status: "running" }] },
+				{ status: "thinking", tool_calls: [{ ...thought, text, status: "running" }] },
 				"",
 			),
+		);
+	const { rerender } = render(pondering("先"));
+	const button = screen.getByRole("button", { name: "正在想" });
+	expect(button.getAttribute("aria-expanded")).toBe("true");
+	fireEvent.click(button);
+	rerender(pondering("先查一下"));
+	expect(button.getAttribute("aria-expanded"), "收起后不再自己展开").toBe("false");
+	act(() => vi.advanceTimersByTime(66_000));
+	expect(screen.queryByText("正在想")).toBeNull();
+	expect(button.textContent).toMatch(/.+1 分 6 秒$/);
+	vi.useRealTimers();
+});
+
+it("步骤多时只留最近几步，点开看得到前面的", () => {
+	const steps = ["一", "二", "三", "四", "五", "六"].map(
+		(name): BotToolCall => ({ id: name, name, status: "completed" }),
+	);
+	render(view(botMessage({ status: "thinking", tool_calls: steps }, "")));
+	expect(screen.queryByText("二")).toBeNull();
+	expect(screen.getByText("三")).toBeTruthy();
+	expect(screen.getByText("正在想"), "两步之间也在想").toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "前面还有 2 步" }));
+	expect(screen.getByText("一")).toBeTruthy();
+});
+
+it("只做了一件事时一行说完，早先回复里核对的一步不显示", () => {
+	render(
+		view(
+			botMessage({
+				tool_calls: [
+					{ name: "唱歌", icon: "music", status: "completed", duration_ms: 5000 },
+					{ name: "核对有没有办到", icon: "check", status: "completed" },
+				],
+			}),
 		),
 	);
-	const button = screen.getByRole("button", { name: "核对有没有办到" });
-	expect(button.getAttribute("aria-expanded")).toBe("false");
-	rerender(view(botMessage({ tool_calls: [thought, check] })));
-	expect(screen.getByRole("button", { name: "想了 8 秒" })).toBeTruthy();
+	expect(screen.queryByRole("button")).toBeNull();
+	expect(screen.getByTestId("bot-reply").textContent).toContain("唱歌 · 5 秒");
+	expect(screen.queryByText(/核对/)).toBeNull();
+});
+
+it("分头去做的事各占一行，回复中断后不再显示进行中", () => {
+	const crew: BotToolCall = {
+		id: "a",
+		name: "分头查资料",
+		icon: "agent",
+		status: "running",
+		tasks: [
+			{ title: "查光照", status: "running", note: "联网检索：虎尾兰" },
+			{ title: "查浇水", status: "running" },
+			{ title: "查毒性", status: "completed", duration_ms: 2100 },
+		],
+	};
+	const { rerender } = render(view(botMessage({ status: "thinking", tool_calls: [crew] }, "")));
+	expect(screen.getByText("联网检索：虎尾兰").className).toContain("chat-bot-working");
+	expect(screen.getByText("正在想")).toBeTruthy();
+	expect(screen.getByText("做完了")).toBeTruthy();
+	expect(screen.getByText("2 秒")).toBeTruthy();
+	rerender(view(botMessage({ status: "failed", tool_calls: [crew] }, "")));
+	expect(screen.getAllByText("没有做完")).toHaveLength(2);
 });
 
 it("还在写时不为网址取预览", () => {

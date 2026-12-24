@@ -1,0 +1,31 @@
+/* 播放器等数据时的花瓣，图形在 shared/ui/video-preview 的 VideoCenter */
+@media (prefers-reduced-motion: no-preference) {
+	.vp-bloom {
+		transform-origin: 12px 12px;
+		animation: vp-turn 6s linear infinite;
+	}
+
+	.vp-petal {
+		transform-box: fill-box;
+		transform-origin: center bottom;
+		animation: vp-petal 1.2s ease-in-out infinite;
+	}
+}
+
+@keyframes vp-turn {
+	to {
+		transform: rotate(1turn);
+	}
+}
+
+@keyframes vp-petal {
+	0%,
+	100% {
+		opacity: 0.35;
+		transform: scale(0.62);
+	}
+	45% {
+		opacity: 1;
+		transform: scale(1.06);
+	}
+}
