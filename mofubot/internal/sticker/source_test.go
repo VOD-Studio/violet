@@ -170,6 +170,26 @@ func TestUnversionedImageReplacedAtSameURL(t *testing.T) {
 	if !bytes.Equal(sync(true), second) {
 		t.Error("同一个地址换了图，应换成新的")
 	}
+
+	// 没有核对记录的安装也要补查一次。
+	states, err := s.kitStates(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, item := range states[0].Items {
+		item.Validator, item.Checked = "", 0
+		states[0].Items[id] = item
+	}
+	if err := s.db.SetSetting(t.Context(), kitsKey, states); err != nil {
+		t.Fatal(err)
+	}
+	current, tag, asked = first, `"c"`, 0
+	if !bytes.Equal(sync(false), first) || asked != 1 {
+		t.Errorf("没有核对记录时应重新取一次，请求 %d 次", asked)
+	}
+	if sync(false); asked != 1 {
+		t.Errorf("补查后应回到每天一次，请求 %d 次", asked)
+	}
 }
 
 func TestSyncGitHubRepos(t *testing.T) {

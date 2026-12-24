@@ -382,7 +382,13 @@ func (s *Service) syncKit(ctx context.Context, config Settings, state *kitState,
 
 // recheck 判断要不要再问一次图片服务器。清单只有地址时，作者可能在同一个地址换了图。
 func (i kitSourceItem) recheck(old kitItem) bool {
-	return i.unversioned && old.Validator != "" && time.Since(time.Unix(old.Checked, 0)) > recheckAfter
+	if !i.unversioned {
+		return false
+	}
+	if old.Checked == 0 {
+		return true // 没有核对过，先取一次，记下服务器给的版本
+	}
+	return old.Validator != "" && time.Since(time.Unix(old.Checked, 0)) > recheckAfter
 }
 
 // replaceKitItem 安装或更新一张套组表情。old 是同一张图的旧版本，更新时沿用它的审核结果；图片没有换时返回旧记录。
