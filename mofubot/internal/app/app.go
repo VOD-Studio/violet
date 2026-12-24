@@ -31,6 +31,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/secret"
 	"github.com/VOD-Studio/mofubot/internal/settings"
 	"github.com/VOD-Studio/mofubot/internal/site"
+	"github.com/VOD-Studio/mofubot/internal/spend"
 	"github.com/VOD-Studio/mofubot/internal/sticker"
 	"github.com/VOD-Studio/mofubot/internal/store"
 	"github.com/VOD-Studio/mofubot/internal/voice"
@@ -103,7 +104,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		DB: db, Sites: sites, Broker: calls, Models: modelService, Knowledge: index,
 		Personas: persona.NewService(db), Settings: siteSettings,
 		Extensions: []assistant.Extension{memories, stickers, reminders, connections, documents, &draw.Service{Models: modelService, Settings: siteSettings, Quota: quota},
-			&voice.Service{Models: modelService, Settings: siteSettings, Quota: quota}, plugins},
+			&voice.Service{Models: modelService, Settings: siteSettings, Quota: quota}, &spend.Service{Models: modelService, Settings: siteSettings, Sites: sites}, plugins},
 	}
 	reminders.Assistant = bot
 	rooms := &chat.Service{DB: db, Assistant: bot, Broker: calls, Stickers: stickers, Memory: memories}

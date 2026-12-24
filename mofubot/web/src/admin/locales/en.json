@@ -1195,6 +1195,7 @@
 		"内容检索": "Content search",
 		"找网站里意思相近的内容，没有时只按关键词找": "Finds content on the website with a similar meaning. Without it, only keywords are matched",
 		"画图": "Drawing",
+		"days 要填整数": "days must be an integer",
 		"生成图片，没有时不能画": "Creates pictures. Without it, nothing can be drawn",
 		"说话": "Speaking",
 		"把文字念出来，每个人设的音色在“人设”页里选": "Reads text aloud. Pick each persona's voice on the Personas page",
