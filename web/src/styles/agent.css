@@ -40,6 +40,11 @@
 	stroke-dasharray: 1;
 }
 
+/* 进行中的小点统一用一种暖橙色，做的是什么事由动作和文字区分 */
+.ag-dots {
+	fill: color-mix(in oklch, var(--category-6-8) 55%, var(--category-2-8));
+}
+
 @media (prefers-reduced-motion: no-preference) {
 	/* 换上来的动画弹一下；做完的图标落定一下 */
 	.ag-swap {

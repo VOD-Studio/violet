@@ -1,6 +1,5 @@
 import { cn } from "cn";
 import { useEffect, useState } from "react";
-import { agentTone } from "./tones";
 
 type Formation = "orbit" | "swap" | "wave";
 
@@ -37,11 +36,7 @@ export function WorkingDots({ icon = "", className }: WorkingDotsProps) {
 			viewBox="-12 -12 24 24"
 			aria-hidden="true"
 			data-running="true"
-			className={cn(
-				"size-5 shrink-0 fill-current transition-colors duration-300 motion-reduce:transition-none",
-				agentTone(icon),
-				className,
-			)}
+			className={cn("ag-dots size-5 shrink-0", className)}
 		>
 			<g key={shown} className={leaving ? "wd-gather" : "wd-spread"}>
 				{shown === "orbit" && (
