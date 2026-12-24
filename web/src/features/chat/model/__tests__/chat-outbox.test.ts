@@ -1,6 +1,7 @@
 import { useSessionStore } from "@shared/api/session";
+import type { PagedResponse } from "@shared/api/types";
 import { createImageUploadTask, type UploadedImage } from "@shared/lib/image-upload-task";
-import { QueryClient } from "@tanstack/react-query";
+import { type InfiniteData, QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { sendChatMessage } from "../../api/client";
 import { chatKeys } from "../../api/keys";
@@ -85,6 +86,26 @@ it("连续发送相同文字独立进入列表，响应逆序也不串消息", a
 	await one;
 	reconcileChatOutbox([response("one"), response("two")]);
 	expect(useChatOutbox.getState().entries).toHaveLength(0);
+});
+
+it("发完按时间放进列表，不重新取整个会话", async () => {
+	const key = chatKeys.messages("c1");
+	const refetch = vi.spyOn(qc, "invalidateQueries");
+	const later = { ...response("peer"), created_at: "2026-09-16T01:00:01Z" };
+	const earlier = { ...response("old"), created_at: "2026-09-16T00:00:00Z" };
+	qc.setQueryData(key, {
+		pages: [{ data: [later, earlier], pagination: { limit: 50 } }],
+		pageParams: [""],
+	});
+	vi.mocked(sendChatMessage).mockResolvedValue(response());
+	await enqueueChatMessage(qc, request());
+	const cached = qc.getQueryData<InfiniteData<PagedResponse<ChatMessage>>>(key);
+	expect(cached?.pages[0].data.map((message) => message.id)).toEqual([
+		"server-peer",
+		"server-k",
+		"server-old",
+	]);
+	expect(refetch).not.toHaveBeenCalledWith({ queryKey: key });
 });
 
 it("失败保留消息，重复点击重试仍复用幂等键且只发一次", async () => {

@@ -1,4 +1,5 @@
 import { Spinner } from "@violet/ui";
+import { useEffect, useState } from "react";
 import { isGroupKind } from "../lib/conversation";
 import { formatTypingLabel } from "../lib/format-typing-label";
 import { resolveOnline, useChatPresenceStore } from "../model/chat-presence-store";
@@ -6,12 +7,29 @@ import { useChatStreamStore } from "../model/chat-stream-store";
 import { useChatTypingStore } from "../model/chat-typing-store";
 import type { ChatConversation, ChatMember } from "../model/types";
 
+/** 更新在这段时间内完成就不提示，发完消息的例行同步不会让副标题闪一下。 */
+const SYNCING_DELAY_MS = 800;
+
+/** `value` 连续为真满 `delay` 毫秒后才为真，变假时立即为假。 */
+function useSustained(value: boolean, delay: number) {
+	const [sustained, setSustained] = useState(false);
+	useEffect(() => {
+		if (!value) {
+			setSustained(false);
+			return;
+		}
+		const timer = window.setTimeout(() => setSustained(true), delay);
+		return () => window.clearTimeout(timer);
+	}, [value, delay]);
+	return value && sustained;
+}
+
 export interface ConversationStatusLineProps {
 	conversation: ChatConversation;
 	currentUserID: string;
 	/** 当前有效成员，含机器人。 */
 	members: ChatMember[];
-	/** 当前会话消息正在拉取或后台切回同步时显示「更新中…」。 */
+	/** 当前会话消息正在拉取，持续一会儿仍没完成才显示「更新中…」。 */
 	syncing?: boolean;
 }
 
@@ -28,6 +46,7 @@ export function ConversationStatusLine({
 	const overrides = useChatPresenceStore((state) => state.overrides);
 	const streamStatus = useChatStreamStore((state) => state.status);
 	const typingByUser = useChatTypingStore((state) => state.typing[conversation.id]);
+	const updating = useSustained(streamStatus === "syncing" || syncing, SYNCING_DELAY_MS);
 
 	if (streamStatus === "connecting" || streamStatus === "reconnecting") {
 		return (
@@ -42,7 +61,7 @@ export function ConversationStatusLine({
 		);
 	}
 
-	if (streamStatus === "syncing" || syncing) {
+	if (updating) {
 		return (
 			<p
 				role="status"

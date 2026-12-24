@@ -167,26 +167,34 @@ it("有人输入时在顶栏副标题展示输入中状态，过期后恢复在�
 	}
 });
 
-it("连接中与同步更新状态在顶栏副标题优先展示", () => {
-	const { rerender } = render(
-		<ConversationStatusLine
-			conversation={conversation("room")}
-			currentUserID="me"
-			members={[member("me", { online: true })]}
-		/>,
-	);
-	act(() => useChatStreamStore.getState().setStatus("reconnecting"));
-	expect(screen.getByText("连接中…")).toBeTruthy();
-	act(() => useChatStreamStore.getState().setStatus("syncing"));
-	expect(screen.getByText("更新中…")).toBeTruthy();
-	act(() => useChatStreamStore.getState().setStatus("open"));
-	rerender(
-		<ConversationStatusLine
-			conversation={conversation("room")}
-			currentUserID="me"
-			members={[member("me", { online: true })]}
-			syncing
-		/>,
-	);
-	expect(screen.getByText("更新中…")).toBeTruthy();
+it("连接中立即提示，更新持续一会儿才提示", () => {
+	vi.useFakeTimers();
+	try {
+		const line = (syncing: boolean) => (
+			<ConversationStatusLine
+				conversation={conversation("room")}
+				currentUserID="me"
+				members={[member("me", { online: true })]}
+				syncing={syncing}
+			/>
+		);
+		const { rerender } = render(line(false));
+		act(() => useChatStreamStore.getState().setStatus("reconnecting"));
+		expect(screen.getByText("连接中…")).toBeTruthy();
+		act(() => useChatStreamStore.getState().setStatus("open"));
+
+		rerender(line(true));
+		act(() => vi.advanceTimersByTime(500));
+		expect(screen.queryByText("更新中…")).toBeNull();
+		rerender(line(false));
+		act(() => vi.advanceTimersByTime(1000));
+		rerender(line(true));
+		expect(screen.queryByText("更新中…")).toBeNull();
+		act(() => vi.advanceTimersByTime(800));
+		expect(screen.getByText("更新中…")).toBeTruthy();
+		rerender(line(false));
+		expect(screen.queryByText("更新中…")).toBeNull();
+	} finally {
+		vi.useRealTimers();
+	}
 });

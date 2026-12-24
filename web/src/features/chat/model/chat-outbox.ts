@@ -1,11 +1,11 @@
 import { useSessionStore } from "@shared/api/session";
-import type { PagedResponse } from "@shared/api/types";
 import type { ImageUploadReference } from "@shared/lib/image-upload-task";
-import type { InfiniteData, QueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import { create } from "zustand";
 import { sendChatMessage } from "../api/client";
 import { chatKeys } from "../api/keys";
 import { MEDIA_LABELS, messageDeliveryError } from "../lib/message-delivery-error";
+import { hasMessage, placeMessage } from "./message-cache";
 import { clearSentPreviews, keepSentPreview } from "./sent-previews";
 import type { ChatMessage, SendMessageInput } from "./types";
 
@@ -187,28 +187,18 @@ async function deliver(qc: QueryClient, entry: OutgoingMessage) {
 		}
 		const response = await sendChatMessage(request.id, input, key);
 		if (!active()) return;
-		await qc.cancelQueries({ queryKey: chatKeys.messages(request.id) });
+		const messagesKey = chatKeys.messages(request.id);
+		const interrupted = qc.isFetching({ queryKey: messagesKey }) > 0;
+		await qc.cancelQueries({ queryKey: messagesKey });
 		if (!active()) return;
 		const message = { ...response, client_message_id: key };
-		qc.setQueryData<InfiniteData<PagedResponse<ChatMessage>>>(
-			chatKeys.messages(request.id),
-			(old) => {
-				if (
-					!old ||
-					old.pages.some((page) => page.data.some((item) => item.id === message.id))
-				)
-					return old;
-				return {
-					...old,
-					pages: old.pages.map((page, index) =>
-						index === 0 ? { ...page, data: [message, ...page.data] } : page,
-					),
-				};
-			},
-		);
+		// 列表可能先一步收到并更新过这条消息，回应里的已读状态更旧
+		const placed =
+			hasMessage(qc, request.id, message.id) || placeMessage(qc, request.id, message);
 		// 查询观察者接管后再移除，避免缓存通知与 Zustand 更新之间气泡短暂消失。
 		update(key, { message, status: "sent" });
-		void qc.invalidateQueries({ queryKey: chatKeys.messages(request.id) });
+		// 回应已经是完整的消息，只有打断了别处的更新或列表放不进这条时才重新取
+		if (interrupted || !placed) void qc.invalidateQueries({ queryKey: messagesKey });
 		void qc.invalidateQueries({ queryKey: chatKeys.conversations() });
 	} catch (error) {
 		if (!active()) return;
