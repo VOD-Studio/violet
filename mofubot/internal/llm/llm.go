@@ -116,7 +116,7 @@ type Usage struct {
 	Cached int `json:"cached,omitempty"`
 	// Written 是写入缓存的输入量，已计入 Input。
 	Written int `json:"written,omitempty"`
-	// Chars 是不按 token 收费时的计费数量：语音合成是字符数，歌曲是首数。
+	// Chars 是不按 token 收费时的计费数量：语音合成是字符数，歌曲和翻唱是首数。
 	Chars int `json:"chars,omitempty"`
 }
 
@@ -170,6 +170,8 @@ const (
 	UseVoice = "voice"
 	// UseSong 写曲并唱出来。
 	UseSong = "song"
+	// UseCover 把一首现成的歌换成另一个声音唱。
+	UseCover = "cover"
 	// UseOther 是重排、视频等暂时用不上的模型。
 	UseOther = "other"
 )
@@ -205,6 +207,7 @@ type Kind struct {
 	Help           string `json:"help,omitempty"`
 	SpeechOnly     bool   `json:"speech_only,omitempty"`  // 只提供语音合成
 	Songs          bool   `json:"-"`                      // 实现了 Singer
+	Covers         bool   `json:"-"`                      // 只提供翻唱，实现了 Coverer
 	Vocal          bool   `json:"-"`                      // 实现了 Vocalist
 	Makes          bool   `json:"makes_voices,omitempty"` // 实现了 VoiceMaker
 	// CharPrice 是按字数收费的来源每百万计费字符的价格，单位为美元。

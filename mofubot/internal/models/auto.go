@@ -26,7 +26,7 @@ import (
 )
 
 // 自动选择从来源列出的模型里为每类任务找一个能用的。来源的声明不可靠也不统一，
-// 因此对话、看图、向量和语音都用一次真实请求验证；画图和唱歌按次收费，不验证，按顺序备用。
+// 因此对话、看图、向量和语音都用一次真实请求验证；画图和唱歌按次收费，翻唱要做几分钟，不验证，按顺序备用。
 
 const (
 	autoKey = "auto_models"
@@ -36,7 +36,7 @@ const (
 	// maxVoices 限制从来源的音色列表里试用几个。
 	maxVoices   = 3
 	probeTokens = 2000
-	// maxPainters 是画图和唱歌备用的模型数。
+	// maxPainters 是画图、唱歌和翻唱备用的模型数。
 	maxPainters   = 3
 	autoInterval  = 24 * time.Hour
 	autoSettle    = 3 * time.Second
@@ -202,7 +202,7 @@ func (s *Service) detect(ctx context.Context, providerID string, asked bool) (*D
 	open := func(task string) bool { return len(routes[task]) == 0 && !state.Decided[task] }
 	out := &Detected{Chosen: map[string]string{}, Missing: []string{}}
 	needsVision := open(TaskVision) && !s.SupportsVision(ctx, TaskVision)
-	if !asked && !needsVision && !open(TaskEmbedding) && !open(TaskImage) && !open(TaskSpeech) && !open(TaskSong) && !open(TaskHearing) {
+	if !asked && !needsVision && !open(TaskEmbedding) && !open(TaskImage) && !open(TaskSpeech) && !open(TaskSong) && !open(TaskCover) && !open(TaskHearing) {
 		return out, nil
 	}
 	list, err := s.Catalog(ctx, providerID)
@@ -254,13 +254,21 @@ func (s *Service) detect(ctx context.Context, providerID string, asked bool) (*D
 			}
 		}
 	}
+	if open(TaskCover) {
+		if found := d.candidates(llm.UseCover); len(found) > 0 {
+			if err := d.assign(ctx, TaskCover, found[:min(len(found), maxPainters)]); err != nil {
+				return nil, err
+			}
+		}
+	}
 	if open(TaskHearing) {
 		if err := d.choose(ctx, TaskHearing, append(d.candidates(llm.UseHearing), d.candidates(llm.UseVoice)...), s.probeHearing); err != nil {
 			return nil, err
 		}
 	}
 	for _, t := range Tasks {
-		if !s.Ready(ctx, t.ID) || (t.ID == TaskVision && !s.SupportsVision(ctx, t.ID)) {
+		// 翻唱要另外运行服务，没有也不算缺。
+		if t.ID != TaskCover && !s.Ready(ctx, t.ID) || t.ID == TaskVision && !s.SupportsVision(ctx, t.ID) {
 			out.Missing = append(out.Missing, t.Label)
 		}
 	}
