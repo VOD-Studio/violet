@@ -77,6 +77,8 @@ export interface Provider {
 	add_keys?: string;
 	/** 要移除的密钥编号 */
 	drop_keys?: string[];
+	/** 已有密钥的新顺序，写密钥编号 */
+	key_order?: string[];
 	/** 除了密钥和名称之外一样的来源数量 */
 	twins?: number;
 }

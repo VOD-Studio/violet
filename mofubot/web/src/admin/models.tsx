@@ -20,6 +20,7 @@ import { Die, Icon, type IconName } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
 import { change, refresh, useData } from "./query.ts";
 import { Column, Columns, Scroll } from "./scroll.tsx";
+import { Sortable } from "./sortable.tsx";
 import { Thinking } from "./thinking.tsx";
 import {
 	Advanced,
@@ -269,18 +270,20 @@ function TaskDialog({ task, data, tests, onClose }: { task: Task; data: ModelCon
 		list.map((m) => ({ value: m.id, label: m.name, group: group ?? named(m.id).provider }));
 	return (
 		<Dialog title={task.label} onClose={onClose}>
-			<Hint>{task.help}。前一个失败时换下一个，自己改过之后不会再被自动修改。</Hint>
+			<Hint>{task.help}。第一个是正在用的，它失败时才依次换后面的，拖动可以调整先后。自己改过之后不会再被自动修改。</Hint>
 			{chosen.length === 0 && <p>{fallback ? `现在和${fallback.label}用同一个模型。` : "还没有模型。"}</p>}
-			<ol className="flex flex-col gap-2.5">
-				{chosen.map((id, i) => {
+			<Sortable label="使用顺序" items={chosen} idOf={(id) => id} nameOf={(id) => named(id).model} onSort={set}>
+				{(id, i) => {
 					const { model, provider } = named(id);
 					const test = tests[id];
 					const fault = test ? undefined : data.faults[id];
 					return (
-						<li key={id} className="flex items-center gap-2 rounded-3xl bg-off py-2 pr-2 pl-4.5">
+						<>
 							<span className="min-w-0 flex-1">
 								<span className="wrap-anywhere block">{model}</span>
-								<span className="block text-mut text-sm">{provider}</span>
+								<span className="block text-mut text-sm">
+									{i === 0 ? "正在用" : "备用"} · {provider}
+								</span>
 								{test && <span className={cn("wrap-anywhere block text-sm", !test.ok && "text-bad")}>{test.text}</span>}
 								{fault && (
 									<span className="wrap-anywhere block text-bad text-sm">
@@ -288,27 +291,27 @@ function TaskDialog({ task, data, tests, onClose }: { task: Task; data: ModelCon
 									</span>
 								)}
 							</span>
-							{i > 0 && (
-								<Button
-									kind="plain"
-									onClick={() => set([...chosen.slice(0, i - 1), id, chosen[i - 1] as string, ...chosen.slice(i + 1)])}
-								>
-									先用它
-								</Button>
-							)}
 							<Button kind="plain" icon="close" label={`移除 ${model}`} onClick={() => set(chosen.filter((c) => c !== id))} />
-						</li>
+						</>
 					);
-				})}
-			</ol>
+				}}
+			</Sortable>
 			<Choice
-				label={`为${task.label}添加模型`}
-				placeholder={adding ? "正在试一下能不能用…" : others.length > 0 ? "添加模型" : "没有别的模型了"}
+				label={`${task.label}换用的模型`}
+				placeholder={
+					adding
+						? "正在试一下能不能用…"
+						: others.length === 0
+							? "没有别的模型了"
+							: chosen.length > 0
+								? "换一个模型，原来的留作备用"
+								: "选一个模型"
+				}
 				value=""
 				onChange={(id) => {
 					if (adding) return;
 					setAdding(true);
-					set([...chosen, id])
+					set([id, ...chosen])
 						.catch(report)
 						.finally(() => setAdding(false));
 				}}
@@ -594,41 +597,46 @@ const TROUBLES: Record<NonNullable<ProviderKey["trouble"]>, string> = {
 	refused: "无效或没有权限",
 };
 
-/** 来源的密钥：移除已有的，或者再加几个，保存后生效 */
+/** 来源的密钥：调整先后、移除已有的，或者再加几个，保存后生效 */
 function Keys({ value, onChange }: { value: Provider; onChange: (patch: Partial<Provider>) => void }) {
 	const dropped = value.drop_keys ?? [];
 	const saved = value.keys ?? [];
-	const kept = saved.filter((k) => !dropped.includes(k.id));
+	const order = value.key_order ?? [];
+	const kept = saved.filter((k) => !dropped.includes(k.id)).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+	const name = (k: ProviderKey) => (k.tail ? `…${k.tail}` : `第 ${saved.indexOf(k) + 1} 个`);
 	const added = splitKeys(value.add_keys ?? "").length;
 	return (
 		<div className="flex flex-col gap-2.5">
 			{kept.length > 0 && (
-				<ul aria-label="已保存的密钥" className="flex flex-col gap-2">
-					{kept.map((k) => {
-						const name = k.tail ? `…${k.tail}` : `第 ${saved.indexOf(k) + 1} 个`;
-						return (
-							<li key={k.id} className="flex min-h-13 items-center gap-2 rounded-3xl bg-off py-2 pr-2 pl-4.5">
-								<span className="min-w-0 flex-1">
-									<span className="block tabular-nums">{name}</span>
-									{k.trouble && <span className="block text-bad text-sm">{TROUBLES[k.trouble]}</span>}
-								</span>
-								<Button
-									kind="plain"
-									icon="close"
-									label={`移除密钥 ${name}`}
-									onClick={() => onChange({ drop_keys: [...dropped, k.id] })}
-								/>
-							</li>
-						);
-					})}
-				</ul>
+				<Sortable
+					label="已保存的密钥"
+					items={kept}
+					idOf={(k) => k.id}
+					nameOf={name}
+					onSort={(keys) => onChange({ key_order: keys.map((k) => k.id) })}
+				>
+					{(k) => (
+						<>
+							<span className="min-w-0 flex-1">
+								<span className="block tabular-nums">{name(k)}</span>
+								{k.trouble && <span className="block text-bad text-sm">{TROUBLES[k.trouble]}</span>}
+							</span>
+							<Button
+								kind="plain"
+								icon="close"
+								label={`移除密钥 ${name(k)}`}
+								onClick={() => onChange({ drop_keys: [...dropped, k.id] })}
+							/>
+						</>
+					)}
+				</Sortable>
 			)}
 			<Field
 				label={kept.length > 0 ? "再加密钥" : "密钥"}
 				help={
 					added > 1
 						? `会加进 ${added} 个密钥。`
-						: "可以一次粘贴多个。平时只用一个，它限流、没有余额或失效时自动换下一个。加密保存，之后只显示末尾几位。"
+						: "可以一次粘贴多个。平时只用第一个，它限流、没有余额或失效时自动换下一个。加密保存，之后只显示末尾几位。"
 				}
 			>
 				<Text

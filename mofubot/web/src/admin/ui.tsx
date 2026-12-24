@@ -1073,7 +1073,12 @@ export function Dialog({
 	return (
 		<BaseDialog open onOpenChange={(open) => !open && onClose()}>
 			{/* 填写时误点外面不会丢掉内容 */}
-			<DialogContent aria-describedby={undefined} onInteractOutside={(e) => onSave && e.preventDefault()}>
+			<DialogContent
+				aria-describedby={undefined}
+				onInteractOutside={(e) => onSave && e.preventDefault()}
+				// 用键盘调整顺序时，Esc 只取消这次移动
+				onEscapeKeyDown={(e) => document.querySelector("[data-dragging]") && e.preventDefault()}
+			>
 				<form
 					className="flex min-h-0 flex-col"
 					// 用 Tab 切换时浏览器不一定把整个控件滚到可见处，较高的输入框和绕回第一项时尤其如此
