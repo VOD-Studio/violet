@@ -67,9 +67,11 @@ type Job struct {
 
 	site, song string
 	names      []string
-	rooms      []Room
-	attempts   int
-	updated    time.Time
+	// lyrics 不为空时是现编的歌。
+	lyrics   string
+	rooms    []Room
+	attempts int
+	updated  time.Time
 }
 
 // Room 是等着听的一个聊天室。
@@ -105,7 +107,7 @@ type Service struct {
 func scan(r *sql.Rows) (v Job, err error) {
 	var names, rooms string
 	var created, updated int64
-	if err = r.Scan(&v.ID, &v.Title, &v.Version, &names, &v.Persona, &v.Start, &v.Seconds, &v.site, &rooms, &v.attempts, &v.Error, &v.song, &created, &updated); err != nil {
+	if err = r.Scan(&v.ID, &v.Title, &v.Version, &names, &v.Persona, &v.Start, &v.Seconds, &v.site, &rooms, &v.attempts, &v.Error, &v.song, &v.lyrics, &created, &updated); err != nil {
 		return v, err
 	}
 	v.State, v.CreatedAt, v.updated = Waiting, time.Unix(created, 0), time.Unix(updated, 0)
@@ -116,7 +118,7 @@ func scan(r *sql.Rows) (v Job, err error) {
 }
 
 func (s *Service) query(ctx context.Context, where string, args ...any) ([]Job, error) {
-	return store.Query(ctx, s.DB.Read, scan, `SELECT id, title, version, names, persona, start, seconds, site, rooms, attempts, error, song, created_at, updated_at FROM covers WHERE `+where+` ORDER BY rowid`, args...)
+	return store.Query(ctx, s.DB.Read, scan, `SELECT id, title, version, names, persona, start, seconds, site, rooms, attempts, error, song, lyrics, created_at, updated_at FROM covers WHERE `+where+` ORDER BY rowid`, args...)
 }
 
 // Ready 在现在做不了翻唱时返回原因。
@@ -169,9 +171,9 @@ func (s *Service) Add(ctx context.Context, file string, data []byte, v Job) (*Jo
 	if err != nil {
 		return nil, err
 	}
-	err = store.MustAffect(s.DB.Write.ExecContext(ctx, `INSERT INTO covers (id, title, version, names, persona, start, seconds, site, rooms, created_at, updated_at, data)
-		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT count(*) FROM covers WHERE song = '') < ?`,
-		v.ID, v.Title, v.Version, string(names), v.Persona, v.Start, v.Seconds, v.site, string(rooms), v.CreatedAt.Unix(), v.CreatedAt.Unix(), data, maxWaiting))
+	err = store.MustAffect(s.DB.Write.ExecContext(ctx, `INSERT INTO covers (id, title, version, names, persona, start, seconds, site, rooms, lyrics, created_at, updated_at, data)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT count(*) FROM covers WHERE song = '') < ?`,
+		v.ID, v.Title, v.Version, string(names), v.Persona, v.Start, v.Seconds, v.site, string(rooms), v.lyrics, v.CreatedAt.Unix(), v.CreatedAt.Unix(), data, maxWaiting))
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, fmt.Errorf("%w: 最多同时排 %d 首，等做完一些再加", ErrInvalid, maxWaiting)
 	}
@@ -237,6 +239,10 @@ func (s *Service) work(ctx context.Context, v Job) error {
 	if err != nil {
 		return s.fail(ctx, v, err)
 	}
+	if v.lyrics != "" {
+		_, err = s.DB.Write.ExecContext(ctx, `UPDATE covers SET song = id, data = ?, updated_at = ? WHERE id = ?`, sound.Data, time.Now().Unix(), v.ID)
+		return err
+	}
 	song, _, err := s.Songs.Add(ctx, "", sound.Data)
 	if err != nil {
 		return s.fail(ctx, v, err)
@@ -271,7 +277,11 @@ func (s *Service) make(ctx context.Context, v Job) (*llm.Sound, error) {
 	if err != nil {
 		return nil, fmt.Errorf("没有录到人设的声音: %w", err)
 	}
-	return s.Models.Cover(ctx, models.Call{Task: models.TaskCover, SiteID: v.site}, llm.Original{Data: data, Voice: *voice, Start: v.Start, Seconds: v.Seconds},
+	call := models.Call{Task: models.TaskCover, SiteID: v.site}
+	if v.lyrics != "" {
+		call.SiteID = "" // 写歌时已经算过一次
+	}
+	return s.Models.Cover(ctx, call, llm.Original{Data: data, Voice: *voice, Start: v.Start, Seconds: v.Seconds},
 		func(stage string, progress float64) { s.report(v.ID, stage, progress, nil) })
 }
 
@@ -292,12 +302,19 @@ func (s *Service) fail(ctx context.Context, v Job, reason error) error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.DB.Write.ExecContext(ctx, `UPDATE covers SET error = ?, rooms = '[]', updated_at = ? WHERE id = ?`, reason.Error(), time.Now().Unix(), v.ID); err != nil {
+	forget := `UPDATE covers SET error = ?, rooms = '[]', updated_at = ? WHERE id = ?`
+	args := []any{reason.Error(), time.Now().Unix(), v.ID}
+	label := songbook.Song{Title: v.Title}.Label()
+	if v.lyrics != "" {
+		// 现编的歌只为当时的对话而唱，不留着重试。
+		forget, args, label = `DELETE FROM covers WHERE id = ?`, args[2:], "刚才那首"
+	}
+	if _, err := s.DB.Write.ExecContext(ctx, forget, args...); err != nil {
 		return err
 	}
 	for _, v := range rooms {
 		for _, room := range v.rooms {
-			if err := s.say(ctx, room, songbook.Song{Title: v.Title}.Label()+"没录成，这次先欠着", nil); err != nil {
+			if err := s.say(ctx, room, label+"没录成，这次先欠着", nil); err != nil {
 				slog.Warn("没有告诉聊天室翻唱失败", "site", room.Site, "room", room.Room, "error", err)
 			}
 		}
@@ -316,17 +333,19 @@ func (s *Service) Deliver(ctx context.Context) error {
 	for _, v := range list {
 		rooms := v.rooms
 		if len(rooms) > 0 {
-			data, mime, err := s.Songs.Audio(ctx, v.song)
+			data, mime, err := s.sound(ctx, v)
 			if errors.Is(err, store.ErrNotFound) {
 				rooms = nil // 管理员已经从歌单里删掉
 			} else if err != nil {
 				return err
 			}
-			label := songbook.Song{Title: v.Title, Version: v.Version}.Label()
+			label := cmp.Or(v.lyrics, songbook.Song{Title: v.Title, Version: v.Version}.Label())
 			rooms = slices.DeleteFunc(rooms, func(room Room) bool {
 				err := s.say(ctx, room, label, &llm.Sound{MIME: mime, Data: data})
 				if err != nil {
 					slog.Warn("翻唱没有发到聊天室", "site", room.Site, "room", room.Room, "error", err)
+				} else if v.lyrics != "" {
+					return true
 				} else if err := s.Songs.Used(ctx, v.song); err != nil {
 					slog.Warn("记录唱过的歌失败", "song", v.song, "error", err)
 				}
@@ -346,6 +365,15 @@ func (s *Service) Deliver(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// sound 返回做好的成品。
+func (s *Service) sound(ctx context.Context, v Job) (data []byte, mime string, err error) {
+	if v.lyrics == "" {
+		return s.Songs.Audio(ctx, v.song)
+	}
+	err = s.DB.Read.QueryRowContext(ctx, `SELECT data FROM covers WHERE id = ?`, v.ID).Scan(&data)
+	return data, llm.SoundMIME(data), err
 }
 
 func (s *Service) say(ctx context.Context, room Room, text string, voice *llm.Sound) error {

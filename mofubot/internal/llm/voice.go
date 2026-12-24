@@ -156,15 +156,6 @@ func wave(pcm []byte, rate uint32) []byte {
 	return b.Bytes()
 }
 
-// SoundOf 把 -1 到 1 的单声道采样存成 WAV。
-func SoundOf(samples []float64, rate int) (*Sound, error) {
-	pcm := make([]byte, 2*len(samples))
-	for i, v := range samples {
-		binary.LittleEndian.PutUint16(pcm[2*i:], uint16(int16(max(min(v, 1), -1)*32767))) // #nosec G115 -- 已限制在范围内
-	}
-	return newSound(wave(pcm, uint32(rate))) // #nosec G115 -- 采样率是常量
-}
-
 // Silence 返回一段静音，用来试用语音识别。
 func Silence(d time.Duration) Sound {
 	const rate = 16000

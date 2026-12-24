@@ -3,12 +3,8 @@ package llm
 import (
 	"cmp"
 	"context"
-	"encoding/binary"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
-	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -16,7 +12,7 @@ import (
 )
 
 func init() {
-	Register(Kind{ID: "breeze", Label: "Breeze Blue", DefaultBaseURL: "https://api.breeze.blue/v1", SpeechOnly: true, Vocal: true, Makes: true, CharPrice: 30,
+	Register(Kind{ID: "breeze", Label: "Breeze Blue", DefaultBaseURL: "https://api.breeze.blue/v1", SpeechOnly: true, Makes: true, CharPrice: 30,
 		Help: "只提供语音合成。商用需要付费套餐，免费版以它的条款为准。", New: func(cfg ProviderConfig) (Provider, error) { return &breeze{cfg}, nil }})
 }
 
@@ -25,7 +21,6 @@ type breeze struct{ cfg ProviderConfig }
 
 var (
 	_ Speaker     = (*breeze)(nil)
-	_ Vocalist    = (*breeze)(nil)
 	_ VoiceLister = (*breeze)(nil)
 	_ Lister      = (*breeze)(nil)
 	_ VoiceMaker  = (*breeze)(nil)
@@ -109,81 +104,13 @@ func (p *breeze) Speak(ctx context.Context, model, text, manner string, extra ma
 	defer cancel()
 	return p.sound(text, func() (*http.Response, error) {
 		return withManner(manner, func(manner string) (*http.Response, error) {
-			return p.say(ctx, model, text, manner, extra, "?output_format=mp3")
+			return p.say(ctx, model, text, manner, extra)
 		})
 	})
 }
 
-// chants 是各种语言里让它把字念长、念平的说明，要和歌词用同一种语言，最后一种用于其余的语言。
-var chants = []struct {
-	script *unicode.RangeTable
-	how    string
-}{
-	{unicode.Hiragana, "歌うように一音ずつ発声する。どの音も長く伸ばし、声は安定して豊かに、音の高さは一定に保つ。"},
-	{unicode.Han, "用唱歌的方式一个字一个字地唱，每个字都拖长，声音平稳饱满，音高保持不变。"},
-	{nil, "Sing it word by word. Hold every word long, with a steady full voice on one constant pitch."},
-}
-
-// reciteRate 是它合成时本来的采样率。
-const reciteRate = 24000
-
-// Recite 实现 Vocalist。它不认旋律，只负责用这个音色把每个字念长。字之间留空格，返回的时间才会逐字给出。
-func (p *breeze) Recite(ctx context.Context, model string, phrases [][]string, extra map[string]any) (*Recital, Usage, error) {
-	ctx, cancel := context.WithTimeout(ctx, voiceTimeout)
-	defer cancel()
-	lines := make([]string, len(phrases))
-	for i, words := range phrases {
-		lines[i] = strings.Join(words, " ")
-	}
-	text := strings.Join(lines, "\n")
-	how := chants[len(chants)-1].how
-	for _, c := range chants {
-		if c.script != nil && strings.ContainsFunc(text, func(r rune) bool { return unicode.Is(c.script, r) }) {
-			how = c.how
-			break
-		}
-	}
-	settings := map[string]any{"guidance_scale": 2}
-	own, _ := extra["voice_settings"].(map[string]any)
-	maps.Copy(settings, own)
-	delete(settings, "speed") // 快慢由乐谱决定
-	with := maps.Clone(extra)
-	if with == nil {
-		with = map[string]any{}
-	}
-	with["voice_settings"] = settings
-	resp, err := p.say(ctx, model, text, how, with, "/with-timestamps?output_format=pcm_24000")
-	if err != nil {
-		return nil, Usage{}, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	var out struct {
-		Audio []byte `json:"audio_base64"`
-		Words []struct {
-			Word  string  `json:"word"`
-			Start float64 `json:"start"`
-			End   float64 `json:"end"`
-		} `json:"word_timestamps"`
-	}
-	usage := Usage{Chars: billedChars(text)}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 2*MaxSound)).Decode(&out); err != nil {
-		return nil, usage, fmt.Errorf("读取念出的歌词失败: %w", err)
-	}
-	r := &Recital{PCM: make([]float64, len(out.Audio)/2), Rate: reciteRate}
-	for i := range r.PCM {
-		r.PCM[i] = float64(int16(binary.LittleEndian.Uint16(out.Audio[2*i:]))) / 32768 // #nosec G115 -- 采样本来就是有符号的
-	}
-	for _, w := range out.Words {
-		r.Words = append(r.Words, Spoken{Text: w.Word, Start: w.Start, End: w.End})
-	}
-	if len(r.PCM) == 0 {
-		return nil, usage, errNoSound
-	}
-	return r, usage, nil
-}
-
-// say 请求合成，how 是地址里音色之后的部分。
-func (p *breeze) say(ctx context.Context, model, text, manner string, extra map[string]any, how string) (*http.Response, error) {
+// say 请求合成。
+func (p *breeze) say(ctx context.Context, model, text, manner string, extra map[string]any) (*http.Response, error) {
 	voice, _ := extra["voice"].(string)
 	if voice == "" {
 		return nil, errors.New("还没有选择音色")
@@ -195,7 +122,7 @@ func (p *breeze) say(ctx context.Context, model, text, manner string, extra map[
 	// 对方拒绝不认识的字段，音色已经写在地址里。
 	body = withExtra(body, extra)
 	delete(body, "voice")
-	return post(ctx, p.cfg.BaseURL+"/text-to-speech/"+url.PathEscape(voice)+how, p.headers(), body)
+	return post(ctx, p.cfg.BaseURL+"/text-to-speech/"+url.PathEscape(voice)+"?output_format=mp3", p.headers(), body)
 }
 
 // sound 读出合成结果，text 用于计费。
