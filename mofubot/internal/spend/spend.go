@@ -27,7 +27,7 @@ const (
 )
 
 // wanted 匹配像是在问余额或用量的话。
-var wanted = regexp.MustCompile(`余额|用量|额度|(花|用|烧|剩).{0,6}(钱|费|[Tt]oken)|(?i)balance|usage`)
+var wanted = regexp.MustCompile(`余额|用量|额度|(花|用|烧|剩).{0,6}(钱|费|积分|[Tt]oken)|(?i)balance|usage|credits`)
 
 // Service 提供查询余额和用量的工具。
 type Service struct {
