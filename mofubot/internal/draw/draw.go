@@ -19,6 +19,8 @@ const maxPrompt = 2000
 var (
 	claim  = regexp.MustCompile(`画(好|完|出来|成)(了|啦|咯|咧)|画了(一|张|幅|个|只|你|给)|(图|画)(片)?(来|好)(了|啦|咯)|(已经|刚|给你|帮你)画了`)
 	wanted = regexp.MustCompile(`画|生成.{0,8}图|(?i:draw|paint)|描い`)
+	// ask 匹配明确要它画的话，不含“画得真好”“谁画的”这样的闲聊。
+	ask = regexp.MustCompile(`[帮给替][^，。！？\s]{1,4}画|(快|赶紧|赶快|再|重新|来|请|继续|现在|直接|马上|立刻)[^，。！？\s]{0,3}画([^展面质廊风]|$)|画(出|[一个张幅只下点图成]|你|我)|生成.{0,8}图|(?i:draw|paint)|描いて`)
 )
 
 // Service 作为扩展提供画图工具。
@@ -37,7 +39,7 @@ func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool
 	}
 	var drawn atomic.Bool
 	return []assistant.Tool{{
-		Name: "mofu_draw", Title: "画图", Commits: true, Claim: claim,
+		Name: "mofu_draw", Title: "画图", Commits: true, Claim: claim, Ask: ask,
 		Description: "画一张图片随这条回答发出。只在对方想要一张新图时使用，每条回答最多一张。不能修改已有的图片。不用它就没有图，成功之前不要说已经画好。",
 		Parameters:  json.RawMessage(`{"type":"object","properties":{"prompt":{"type":"string","description":"画面的完整描述：主体、动作、场景、风格、构图。对方没说的细节由你补充"}},"required":["prompt"]}`),
 		Run: func(ctx context.Context, args json.RawMessage) (string, error) {
@@ -84,7 +86,7 @@ func (s *Service) Context(ctx context.Context, t assistant.Scope) string {
 	if !wanted.MatchString(t.Text) || s.Models.Ready(ctx, models.TaskImage) {
 		return ""
 	}
-	return "你现在画不了图。对方要图时直说，不要说已经画好。"
+	return "你现在画不了图，管理员还没有给你配置画图的模型。对方要图时直说画不了，不要说已经画好，也不要用动作或表情假装画了。"
 }
 
 // After 实现 assistant.Extension。

@@ -64,6 +64,8 @@ type Tool struct {
 	Commits bool
 	// Claim 匹配“已经做好”的说法。在聊天室里这样说却没有做成过时，让模型重写一次。
 	Claim *regexp.Regexp
+	// Ask 匹配明确要用这个工具的话。在聊天室里对方这样说、它却没有用过时，让模型重写一次；几个工具都匹配时用过一个就算。
+	Ask *regexp.Regexp
 	// Last 表示成功后回答就此结束，不再让模型接着写。同时调用了别的工具时不生效。
 	Last bool
 }
@@ -140,6 +142,9 @@ func (r *run) runTool(ctx context.Context, t *Tool, c llm.ToolCall) (string, boo
 		err = context.Canceled
 	}
 	if err == nil {
+		r.mu.Lock()
+		r.tried = append(r.tried, t.Name)
+		r.mu.Unlock()
 		content, err = t.Run(context.WithValue(ctx, activeKey{}, active{r, c.ID, func(note string) {
 			if !t.Quiet {
 				r.turn.emit(Event{Type: EventTool, Tool: &ToolEvent{ID: c.ID, Title: t.Title, Status: "running", Note: note}})

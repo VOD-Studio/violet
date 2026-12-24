@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -154,6 +155,9 @@ func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 	return Spoken{Text: strings.TrimSpace(text), Sticker: r.extra.Sticker, Pictures: r.drawn, Voice: voice, Cards: cards, Published: r.published}, err
 }
 
+// askSong 匹配想听歌的话，不含“谁唱的”“唱得真好”这样的闲聊。
+var askSong = regexp.MustCompile(`点歌|[放播][^，。！？\s]{0,6}歌|[唱来][^，。！？\s]{0,2}首|唱(歌|个|一?[段句下]|给|来听)|(快|再|来|你|请|继续|赶紧)唱`)
+
 // cardTool 用网站自己的卡片分享内容，在说完话之后发出。
 func (r *run) cardTool(cards *[]protocol.ChatCard) Tool {
 	kinds := r.req.Site.Hello.Cards
@@ -166,8 +170,12 @@ func (r *run) cardTool(cards *[]protocol.ChatCard) Tool {
 	parameters, _ := json.Marshal(map[string]any{"type": "object", "required": []string{"type", "id"}, "properties": map[string]any{
 		"type": map[string]any{"type": "string", "enum": types}, "id": map[string]any{"type": "string"},
 	}})
+	var ask *regexp.Regexp
+	if slices.Contains(types, "song") {
+		ask = askSong
+	}
 	return Tool{
-		Name: "mofu_share_card", Title: "分享卡片", Quiet: true, Parameters: parameters,
+		Name: "mofu_share_card", Title: "分享卡片", Quiet: true, Parameters: parameters, Ask: ask,
 		Description: "把网站的内容以卡片形式发到聊天室，会跟在你的话后面。分享下面这些内容时都用它，不要在话里写编号或地址：" + help.String(),
 		Run: func(_ context.Context, args json.RawMessage) (string, error) {
 			var card protocol.ChatCard

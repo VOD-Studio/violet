@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"regexp"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -27,6 +28,9 @@ type Service struct {
 
 var _ assistant.Extension = (*Service)(nil)
 
+// ask 匹配想听它声音的话。
+var ask = regexp.MustCompile(`(发|用|来)(个|[一几]?[条段]|点)?语音|[说念读讲唱][^，。！？\s]{0,6}给[^，。！？\s]{1,3}听|听[^，。！？\s]{0,4}声音|[唱来]一?首|唱(歌|个|一?[段句下]|给|来听)|(快|再|来|你|请|继续|赶紧)唱`)
+
 // Tools 实现 assistant.Extension。
 func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool {
 	if t.AddVoice == nil || !s.Models.Ready(ctx, models.TaskSpeech) {
@@ -34,8 +38,8 @@ func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool
 	}
 	var spoken atomic.Bool
 	return []assistant.Tool{{
-		Name: "mofu_say", Title: "发语音", Quiet: true, Last: true, Commits: true,
-		Description: "发一条语音，每次最多一条。对方想听你的声音、让你读一段话或说晚安时使用，偶尔也可以用在撒娇、起哄这类说出来更有感觉的时候；平时打字就好。发完这次就说完了，还有别的事要办就先办完再发。",
+		Name: "mofu_say", Title: "发语音", Quiet: true, Last: true, Commits: true, Ask: ask,
+		Description: "发一条语音，每次最多一条。对方想听你的声音、让你读一段话或说晚安时使用，偶尔也可以用在撒娇、起哄这类说出来更有感觉的时候；平时打字就好。你只会说话，唱不出旋律：对方要你唱歌时，念几句自己现编的词，别背现成的歌词；想听原曲就分享歌曲。发完这次就说完了，还有别的事要办就先办完再发。",
 		Parameters:  json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","description":"要说出口的话。像平时发语音那样一两句就好，越长对方等得越久；对方要你读长一点的内容时才写长，最多 300 字。只写能念出来的内容，不要表情符号、链接和动作描写"}},"required":["text"]}`),
 		Run: func(ctx context.Context, args json.RawMessage) (string, error) {
 			var in struct {
