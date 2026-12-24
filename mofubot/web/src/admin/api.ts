@@ -70,7 +70,22 @@ export interface Provider {
 	options?: Record<string, unknown>;
 	enabled: boolean;
 	has_key: boolean;
+	keys?: ProviderKey[];
+	/** 只用于新增来源，多个用空白隔开 */
 	api_key?: string;
+	/** 要增加的密钥，多个用空白隔开 */
+	add_keys?: string;
+	/** 要移除的密钥编号 */
+	drop_keys?: string[];
+	/** 除了密钥和名称之外一样的来源数量 */
+	twins?: number;
+}
+export interface ProviderKey {
+	id: string;
+	/** 末尾几位，密钥太短时没有 */
+	tail?: string;
+	/** 暂时停用的原因 */
+	trouble?: "limited" | "broke" | "refused";
 }
 export interface Model {
 	id: string;
@@ -108,6 +123,8 @@ export interface ModelConfig {
 	spend: Record<string, number>;
 	/** 每项任务最近 30 天的平均耗时，单位是毫秒 */
 	speed: Record<string, number>;
+	/** 最近一次调用失败、之后还没有成功过的模型，键为模型 ID */
+	faults: Record<string, { at: string; error: string }>;
 }
 export interface ServiceStatus {
 	version: string;
