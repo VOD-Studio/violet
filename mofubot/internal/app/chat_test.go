@@ -44,6 +44,16 @@ func (r *chatRoom) say(name, text string, change func(*protocol.ChatMessage)) st
 	return m.ID
 }
 
+// judge 设定核对有没有做到时的结果。
+func (r *chatRoom) judge(result string) {
+	r.model.mu.Lock()
+	defer r.model.mu.Unlock()
+	if r.model.background == nil {
+		r.model.background = map[string]string{}
+	}
+	r.model.background["有没有真的做到"] = result
+}
+
 func mention(m *protocol.ChatMessage) { m.Mentioned = true }
 
 func (r *chatRoom) next() protocol.ChatOutgoing {

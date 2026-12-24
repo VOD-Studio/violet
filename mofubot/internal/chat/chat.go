@@ -144,12 +144,48 @@ type live struct {
 	pictures []pictured
 	// voices 是还没有听的语音，旧的在前。
 	voices []voiced
-	// calls 记录还没有回应的点名消息。
-	calls []string
+	// calls 是还没有回应的点名消息，每次只回应最早那个人的。answering 是正在回应的人，主动接话时为空。
+	calls     []call
+	answering string
 	// decided 是有了结果、还没有告诉对方的代办。
 	decided []decided
 	// looks 是最近几次考虑的结果，旧的在前。
 	looks []Look
+}
+
+// call 是一条点名消息。
+type call struct{ id, sender string }
+
+// maxCallers 是同时排队等回应的人数，更早的不再回应。
+const maxCallers = 3
+
+// enqueue 记下一条点名消息。调用方持有 l.mu。
+func (l *live) enqueue(c call) {
+	l.calls = append(l.calls, c)
+	var senders []string
+	for _, v := range l.calls {
+		if !slices.Contains(senders, v.sender) {
+			senders = append(senders, v.sender)
+		}
+	}
+	if len(senders) > maxCallers {
+		l.calls = slices.DeleteFunc(l.calls, func(v call) bool { return v.sender == senders[0] })
+	}
+}
+
+// next 取出最早叫它的那个人的点名消息。调用方持有 l.mu。
+func (l *live) next() (ids []string, sender string) {
+	if len(l.calls) == 0 {
+		return nil, ""
+	}
+	sender = l.calls[0].sender
+	l.calls = slices.DeleteFunc(slices.Clone(l.calls), func(v call) bool {
+		if v.sender == sender {
+			ids = append(ids, v.id)
+		}
+		return v.sender == sender
+	})
+	return ids, sender
 }
 
 // pictured 是一条消息里的图片，described 表示已经写成文字描述。
@@ -318,9 +354,9 @@ func (s *Service) Receive(ctx context.Context, current *site.Site, in protocol.C
 	}
 	l.unseen++
 	if level == called {
-		l.calls = append(l.calls, m.ID)
-		if l.thinking != nil && l.restarts < maxRestarts {
-			// 对方还在补充，把新消息一起考虑进去。
+		l.enqueue(call{m.ID, m.Sender.ID})
+		if l.thinking != nil && l.restarts < maxRestarts && (l.answering == "" || l.answering == m.Sender.ID) {
+			// 对方还在补充，把新消息一起考虑进去。别人叫它时排在后面，不打断这一次。
 			l.restarts++
 			l.thinking()
 		}
@@ -418,6 +454,22 @@ func (s *Service) profile(ctx context.Context, siteID, roomID string) (settings.
 	}
 	p, err := s.Assistant.Personas.Get(ctx, config.PersonaID)
 	return config, p, err
+}
+
+// formerNames 是现在的人设以外的名字，用来认出它换人设之前说的话。
+func (s *Service) formerNames(ctx context.Context, now string) []string {
+	library, err := s.Assistant.Personas.Library(ctx)
+	if err != nil {
+		slog.Warn("读取人设失败", "error", err)
+		return nil
+	}
+	var names []string
+	for _, p := range slices.Concat(library.Personas, library.Presets, []persona.Persona{library.Default}) {
+		if p.Name != now {
+			names = append(names, p.Name)
+		}
+	}
+	return names
 }
 
 // Wait 等待正在进行的回复结束。
@@ -562,12 +614,13 @@ func (s *Service) handle(current *site.Site, roomID string, l *live) {
 		l.mu.Unlock()
 		return
 	}
-	level, unseen, calls, why := l.level, l.unseen, l.calls, occasion{called: len(l.calls) > 0, decided: l.decided}
+	calls, sender := l.next()
+	level, unseen, why := l.level, l.unseen, occasion{called: len(calls) > 0, decided: l.decided}
 	l.decided = nil
 	if level == overheard {
 		why.quiet, why.waited = l.quiet, l.waiting
 	}
-	l.busy, l.level, l.calls, l.thinking, l.quiet, l.waiting = true, ignore, nil, cancel, false, false
+	l.busy, l.level, l.answering, l.thinking, l.quiet, l.waiting = true, ignore, sender, cancel, false, false
 	l.mu.Unlock()
 
 	result, err := s.respond(ctx, current, roomID, l, level, unseen, calls, why)
@@ -575,10 +628,14 @@ func (s *Service) handle(current *site.Site, roomID string, l *live) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	interrupted := errors.Is(err, context.Canceled) && len(l.calls) > 0
-	l.busy, l.thinking = false, nil
+	l.busy, l.answering, l.thinking = false, "", nil
 	switch {
 	case interrupted:
-		l.calls, l.decided = append(calls, l.calls...), append(why.decided, l.decided...)
+		again := make([]call, len(calls), len(calls)+len(l.calls))
+		for i, id := range calls {
+			again[i] = call{id, sender}
+		}
+		l.calls, l.decided = append(again, l.calls...), append(why.decided, l.decided...)
 	case err != nil:
 		slog.Warn("聊天回复失败", "site", current.ID, "room", roomID, "error", err)
 	}
@@ -600,6 +657,8 @@ func (s *Service) handle(current *site.Site, roomID string, l *live) {
 		s.retell(l, why.decided, current, roomID)
 	}
 	switch {
+	case len(l.calls) > 0:
+		s.schedule(l, called, current, roomID)
 	case l.level != ignore:
 		s.schedule(l, l.level, current, roomID)
 	case err != nil || level != overheard:
@@ -617,6 +676,8 @@ type occasion struct {
 	// called 表示有人在叫它，decided 是要告诉对方的代办结果。
 	called  bool
 	decided []decided
+	// calls 是同一个人叫它的几条消息的序号。
+	calls []int
 }
 
 // outcome 是考虑一次的结果。
@@ -671,7 +732,7 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 	if err != nil || len(messages) == 0 {
 		return passed, err
 	}
-	t := newTranscript(messages, config.Location())
+	t := newTranscript(messages, config.Location(), s.formerNames(ctx, p.Name)...)
 	target := len(messages)
 	// report 表示只是来告诉对方代办的结果，这时没有新的要求，不能再提出操作。
 	report := !why.called && len(why.decided) > 0
@@ -680,8 +741,9 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 			calls = []string{why.decided[len(why.decided)-1].MessageID}
 		}
 		for i, m := range messages {
-			if len(calls) > 0 && m.ID == calls[len(calls)-1] {
+			if slices.Contains(calls, m.ID) {
 				target = i + 1
+				why.calls = append(why.calls, target)
 			}
 		}
 	} else {
@@ -730,7 +792,7 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 	if level == called && !report && actions && !room.Comments {
 		asker = &protocol.ChatAsker{RoomID: roomID, MessageID: messages[target-1].ID}
 	}
-	said, err := s.Assistant.Speak(ctx, assistant.Speech{Site: current, RoomID: roomID, Speaker: s.speaker(ctx, roomID, messages[target-1].Sender.ID, messages[target-1].Sender.Name), Rules: rules(*room, config, actions) + emojiRules(emojis), Situation: situation + s.elsewhere(ctx, current.ID, *room, config) + s.recall(ctx, current.ID, *room, config, messages, target) + s.lookBack(ctx, current.ID, *room, config, messages, target) + s.learned(ctx, current.ID, *room, config.Chat, messages), Text: messages[target-1].Text,
+	said, err := s.Assistant.Speak(ctx, assistant.Speech{Site: current, RoomID: roomID, Speaker: s.speaker(ctx, roomID, messages[target-1].Sender.ID, messages[target-1].Sender.Name), Rules: rules(*room, config, actions) + emojiRules(emojis), Situation: situation + s.elsewhere(ctx, current.ID, *room, config) + s.recall(ctx, current.ID, *room, config, messages, target) + s.lookBack(ctx, current.ID, *room, config, messages, target) + s.learned(ctx, current.ID, *room, config.Chat, messages), Text: request(messages, why.calls, target), Called: level == called && !report,
 		Note: func(p persona.Persona) string {
 			if room.Direct {
 				return p.Private
@@ -748,6 +810,18 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 		said.Sticker = ""
 	}
 	return s.deliver(ctx, current.ID, *room, config.Chat, t, said, level, target, time.Since(started))
+}
+
+// request 返回对方要它回应的话，连着叫了几次时放在一起。
+func request(messages []Message, calls []int, target int) string {
+	if len(calls) < 2 {
+		return messages[target-1].Text
+	}
+	texts := make([]string, len(calls))
+	for i, n := range calls {
+		texts[i] = messages[n-1].Text
+	}
+	return strings.Join(texts, "\n")
 }
 
 // typingEvery 短于网站和其他平台保留输入状态的时间。

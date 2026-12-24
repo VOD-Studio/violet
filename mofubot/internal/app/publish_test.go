@@ -93,6 +93,7 @@ func TestChatSharesCards(t *testing.T) {
 	r.quiet()
 
 	// 让它唱歌时不能只用嘴推脱。
+	r.judge(`{"want":"mofu_share_card","done":false}`)
 	r.model.script(reply{text: "先把白饭端来再说"}, reply{tools: []toolUse{{"mofu_share_card", `{"type":"song","id":"186016"}`}}}, reply{text: "听原唱吧"})
 	r.say("小明", "你来唱首晴天", mention)
 	if m := r.next(); m.Text != "听原唱吧" {

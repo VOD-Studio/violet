@@ -850,6 +850,10 @@
 		"{0}。第一个是正在用的，它失败时才依次换后面的，拖动可以调整先后。自己改过之后不会再被自动修改。": "{0}. The first one is in use; the others take over in order only when it fails. Drag to reorder. Once you change this, it is no longer adjusted automatically."
 	},
 	"server": {
+		"需要 lyrics": "lyrics is required",
+		"lyrics 需要 8 到 400 字": "lyrics must be 8 to 400 characters",
+		"歌词含有不能发送的词": "The lyrics contain blocked words",
+		"代码和链接念不出来，改成打字发出去": "Code and links can't be read aloud, so type them instead",
 		"服务不肯唱这段内容：": "The service refused to sing this: ",
 		"text 需要 1 到 300 字": "text must be 1 to 300 characters",
 		"内容含有不能发送的词": "It contains words that can't be sent",

@@ -87,7 +87,7 @@ func (s *Service) RehearseIn(ctx context.Context, current *site.Site, roomID str
 		return nil, err
 	}
 	messages = append(messages, testMessages(lines)...)
-	t := newTranscript(messages, config.Location())
+	t := newTranscript(messages, config.Location(), s.formerNames(ctx, p.Name)...)
 	target, level, why := len(messages), called, "有人叫它"
 	if text := lines[len(lines)-1].Text; !named(text, append([]string{p.Name}, p.Aliases...)) {
 		d, err := s.consider(ctx, current, *room, p, config, t, occasion{})

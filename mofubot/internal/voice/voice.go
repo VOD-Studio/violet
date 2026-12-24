@@ -1,4 +1,4 @@
-// Package voice 让 MofuBot 用语音说话。
+// Package voice 让 MofuBot 用语音说话和唱歌。
 package voice
 
 import (
@@ -19,7 +19,7 @@ import (
 // maxSpeech 约合一分钟。更长的内容打字更合适。
 const maxSpeech = 300
 
-// Service 作为扩展提供说话工具。
+// Service 作为扩展提供说话和唱歌的工具。
 type Service struct {
 	Models   *models.Service
 	Settings *settings.Service
@@ -28,59 +28,94 @@ type Service struct {
 
 var _ assistant.Extension = (*Service)(nil)
 
-// ask 匹配想听它声音的话。
-var ask = regexp.MustCompile(`(发|用|来)(个|[一几]?[条段]|点)?语音|[说念读讲唱][^，。！？\s]{0,6}给[^，。！？\s]{1,3}听|听[^，。！？\s]{0,4}声音|[唱来]一?首|唱(歌|个|一?[段句下]|给|来听)|(快|再|来|你|请|继续|赶紧)唱`)
+var (
+	// wantsVoice 匹配可能想听它声音的话。
+	wantsVoice = regexp.MustCompile(`语音|声音|[说念读讲喊叫]|(?i:voice)|声|読んで`)
+	// unspeakable 匹配念不出来的内容。
+	unspeakable = regexp.MustCompile("```|https?://|[{}<>;=]{2}|\\w+\\(\\w*\\)")
+)
+
+// speaker 念一段话并放进这次的发言，返回给模型的说明。
+type speaker func(ctx context.Context, text string) (string, error)
 
 // Tools 实现 assistant.Extension。
 func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool {
-	if t.AddVoice == nil || !s.Models.Ready(ctx, models.TaskSpeech) {
+	if t.AddVoice == nil {
 		return nil
 	}
-	var spoken atomic.Bool
-	return []assistant.Tool{{
-		Name: "mofu_say", Title: "发语音", Quiet: true, Last: true, Commits: true, Ask: ask,
-		Description: "发一条语音，每次最多一条。对方想听你的声音、让你读一段话或说晚安时使用，偶尔也可以用在撒娇、起哄这类说出来更有感觉的时候；平时打字就好。你只会说话，唱不出旋律：对方要你唱歌时，念几句自己现编的词，别背现成的歌词；想听原曲就分享歌曲。发完这次就说完了，还有别的事要办就先办完再发。",
-		Parameters:  json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","description":"要说出口的话。像平时发语音那样一两句就好，越长对方等得越久；对方要你读长一点的内容时才写长，最多 300 字。只写能念出来的内容，不要表情符号、链接和动作描写"}},"required":["text"]}`),
-		Run: func(ctx context.Context, args json.RawMessage) (string, error) {
-			var in struct {
-				Text string `json:"text"`
-			}
-			text := ""
-			if json.Unmarshal(args, &in) == nil {
-				text = strings.TrimSpace(in.Text)
-			}
-			if n := len([]rune(text)); n == 0 || n > maxSpeech {
-				return "", failure("text 需要 1 到 300 字")
-			}
-			config, err := s.Settings.Get(ctx, t.SiteID)
-			if err != nil {
-				return "", err
-			}
-			if settings.Blocked(text, config.Chat.BlockedWords) {
-				return "", failure("内容含有不能发送的词")
-			}
-			if !spoken.CompareAndSwap(false, true) {
+	// 念和唱共用一条语音，每次最多一条。
+	var used atomic.Bool
+	add := t.AddVoice
+	t.AddVoice = func(text, mime string, data []byte) {
+		used.Store(true)
+		add(text, mime, data)
+	}
+	once := func(tool assistant.Tool) assistant.Tool {
+		run := tool.Run
+		tool.Run = func(ctx context.Context, args json.RawMessage) (string, error) {
+			if used.Load() {
 				return "", failure("这次已经发过一条语音")
 			}
-			release, ok, err := s.Quota.Reserve(ctx, t.SiteID, models.TaskSpeech, config.Limits.Voices, config.Today())
-			if err != nil {
-				return "", err
-			}
-			if !ok {
-				return "", failure("今天的语音次数已经用完，改成打字")
-			}
-			defer release()
-			sound, err := s.Models.Speak(ctx, models.Call{Task: models.TaskSpeech, SiteID: t.SiteID}, text, Of(t.Persona))
-			if err != nil {
-				spoken.Store(false)
-				slog.Warn("合成语音失败", "site", t.SiteID, "error", err)
-				return "", &assistant.ToolError{Status: "error", Message: "现在说不出话，改成打字", Cause: err}
-			}
-			t.AddVoice(text, sound.MIME, sound.Data)
-			// 同时调用了别的工具时模型还会接着写。
-			return "语音会发出去。没有别的要说就只输出 [语音]，不要把说过的话再打一遍", nil
-		},
-	}}
+			return run(ctx, args)
+		}
+		return tool
+	}
+	var tools []assistant.Tool
+	var say speaker
+	if s.Models.Ready(ctx, models.TaskSpeech) {
+		say = func(ctx context.Context, text string) (string, error) { return s.speak(ctx, t, text) }
+		tools = append(tools, once(assistant.Tool{
+			Name: "mofu_say", Title: "发语音", Quiet: true, Last: true, Commits: true, Hint: wantsVoice, Settles: true, Alone: true, Regret: "语音发不出来，先打字",
+			Description: "发一条说话的语音，每次最多一条。对方想听你的声音、让你读一段话或说晚安时使用，偶尔也可以用在撒娇、起哄这类说出来更有感觉的时候；平时打字就好。要你唱歌时用 mofu_sing。代码、链接和长篇内容念不出来，一律打字。发完这次就说完了，还有别的事要办就先办完再发。",
+			Parameters:  json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","description":"要说出口的话。像平时发语音那样一两句就好，越长对方等得越久；对方要你读长一点的内容时才写长，最多 300 字。只写能念出来的内容，不要表情符号、链接和动作描写"}},"required":["text"]}`),
+			Run: func(ctx context.Context, args json.RawMessage) (string, error) {
+				var in struct {
+					Text string `json:"text"`
+				}
+				text := ""
+				if json.Unmarshal(args, &in) == nil {
+					text = strings.TrimSpace(in.Text)
+				}
+				if n := len([]rune(text)); n == 0 || n > maxSpeech {
+					return "", failure("text 需要 1 到 300 字")
+				}
+				if unspeakable.MatchString(text) {
+					return "", failure("代码和链接念不出来，改成打字发出去")
+				}
+				return say(ctx, text)
+			},
+		}))
+	}
+	if songs := s.Models.Ready(ctx, models.TaskSong); songs || say != nil {
+		tools = append(tools, once(s.sing(t, say, songs)))
+	}
+	return tools
+}
+
+func (s *Service) speak(ctx context.Context, t assistant.Scope, text string) (string, error) {
+	config, err := s.Settings.Get(ctx, t.SiteID)
+	if err != nil {
+		return "", err
+	}
+	if settings.Blocked(text, config.Chat.BlockedWords) {
+		return "", failure("内容含有不能发送的词")
+	}
+	release, ok, err := s.Quota.Reserve(ctx, t.SiteID, models.TaskSpeech, config.Limits.Voices, config.Today())
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return "", failure("今天的语音次数已经用完，改成打字")
+	}
+	defer release()
+	sound, err := s.Models.Speak(ctx, models.Call{Task: models.TaskSpeech, SiteID: t.SiteID}, text, Of(t.Persona))
+	if err != nil {
+		slog.Warn("合成语音失败", "site", t.SiteID, "error", err)
+		return "", &assistant.ToolError{Status: "error", Message: "现在说不出话，改成打字", Cause: err}
+	}
+	t.AddVoice(text, sound.MIME, sound.Data)
+	// 同时调用了别的工具时模型还会接着写。
+	return "语音会发出去。没有别的要说就只输出 [语音]，不要把说过的话再打一遍", nil
 }
 
 // Of 返回人设的声线。

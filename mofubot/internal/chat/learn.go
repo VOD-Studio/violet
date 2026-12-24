@@ -223,7 +223,7 @@ func (s *Service) learned(ctx context.Context, siteID string, room Room, config 
 		out += fmt.Sprintf("\n\n<大家常用的词>\n%s\n</大家常用的词>", strings.Join(terms, "\n"))
 	}
 	if len(expressions) > 0 {
-		out += fmt.Sprintf("\n\n<大家常用的说法>\n情境合适时可以这样说，不合适就不用。\n%s\n</大家常用的说法>", strings.Join(expressions, "\n"))
+		out += fmt.Sprintf("\n\n<大家常用的说法>\n情境合适、也符合你的说话方式时可以这样说，不合适就不用。\n%s\n</大家常用的说法>", strings.Join(expressions, "\n"))
 	}
 	return out
 }
