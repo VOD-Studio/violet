@@ -67,7 +67,15 @@ func (s *Service) SaveBotReply(ctx context.Context, in BotReplyInput) error {
 	recipients := memberIDs(members)
 	switch {
 	case created:
-		events, err := s.repo.SaveMessage(ctx, message, recipients, map[string]any{"preview": "正在回复…"})
+		preview := "正在回复…"
+		if settled {
+			names, err := s.resolveMentions(ctx, message.Content())
+			if err != nil {
+				return err
+			}
+			preview = truncatePreview(humanizeMentionTokens(message.Content(), names), 120)
+		}
+		events, err := s.repo.SaveMessage(ctx, message, recipients, map[string]any{"preview": preview})
 		if err != nil {
 			return err
 		}
