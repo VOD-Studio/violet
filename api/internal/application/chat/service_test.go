@@ -53,6 +53,8 @@ func TestChatImagePurposeValidation(t *testing.T) {
 		domainupload.PurposeTweet,
 		"comment",
 		domainupload.PurposeEmoji,
+		domainupload.PurposeAvatar,
+		domainupload.PurposeCover,
 	}
 
 	for _, purpose := range validPurposes {
@@ -90,9 +92,9 @@ func TestChatImagePurposeValidation(t *testing.T) {
 		}
 	})
 
-	t.Run("forbidden for avatar purpose", func(t *testing.T) {
+	t.Run("forbidden for file attachment", func(t *testing.T) {
 		fileID := domainshared.NewID()
-		file, err := domainupload.NewFile(fileID, userID, domainupload.PurposeAvatar, "avatar.png", "/path/avatar.png", "http://example.com/avatar.png", 1024, "image/png", "hash123")
+		file, err := domainupload.NewFile(fileID, userID, domainupload.PurposeChatFile, "photo.png", "/path/photo.png", "http://example.com/photo.png", 1024, "image/png", "hash123")
 		if err != nil {
 			t.Fatalf("failed to create file: %v", err)
 		}
@@ -101,7 +103,7 @@ func TestChatImagePurposeValidation(t *testing.T) {
 
 		_, err = svc.chatImage(context.Background(), fileID, userID)
 		if err == nil {
-			t.Fatal("expected forbidden error for avatar purpose, got nil")
+			t.Fatal("expected forbidden error for file attachment, got nil")
 		}
 	})
 

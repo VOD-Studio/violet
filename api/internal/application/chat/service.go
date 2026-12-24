@@ -2161,7 +2161,7 @@ func (s *Service) chatImage(ctx context.Context, mediaID, userID domainshared.ID
 	if err != nil {
 		return nil, err
 	}
-	if !file.OwnerID().Equal(userID) || file.Status() != domainupload.StatusReady || !strings.HasPrefix(file.MimeType(), "image/") || !isAllowedChatImagePurpose(file.Purpose()) {
+	if !file.OwnerID().Equal(userID) || file.Status() != domainupload.StatusReady || !strings.HasPrefix(file.MimeType(), "image/") || !isPublicPurpose(file.Purpose()) {
 		return nil, domainshared.Forbidden("图片媒体不可用于聊天")
 	}
 	return file, nil
@@ -2188,7 +2188,7 @@ func (s *Service) chatVideo(ctx context.Context, mediaID, userID domainshared.ID
 	if err != nil {
 		return nil, err
 	}
-	if !file.OwnerID().Equal(userID) || file.Status() != domainupload.StatusReady || !isAllowedChatVideoMIME(file.MimeType()) || !isAllowedChatImagePurpose(file.Purpose()) {
+	if !file.OwnerID().Equal(userID) || file.Status() != domainupload.StatusReady || !isAllowedChatVideoMIME(file.MimeType()) || !isPublicPurpose(file.Purpose()) {
 		return nil, domainshared.Forbidden("视频媒体不可用于聊天")
 	}
 	if file.Size() > maxChatVideoSize {
@@ -2205,7 +2205,7 @@ func (s *Service) chatVoice(ctx context.Context, mediaID, userID domainshared.ID
 	if err != nil {
 		return nil, err
 	}
-	if !file.OwnerID().Equal(userID) || file.Status() != domainupload.StatusReady || !FederationAudioMIME(file.MimeType()) || !isAllowedChatImagePurpose(file.Purpose()) {
+	if !file.OwnerID().Equal(userID) || file.Status() != domainupload.StatusReady || !FederationAudioMIME(file.MimeType()) || !isPublicPurpose(file.Purpose()) {
 		return nil, domainshared.Forbidden("语音媒体不可用于聊天")
 	}
 	if file.Size() > MaxFederationAudioSize {
@@ -2238,19 +2238,11 @@ func federatedMediaMessageType(media []MediaDTO) domainchat.MessageType {
 	return domainchat.MessageImage
 }
 
-func isAllowedChatImagePurpose(purpose string) bool {
-	switch purpose {
-	case domainupload.PurposeChat,
-		domainupload.PurposeMaterial,
-		domainupload.PurposePost,
-		domainupload.PurposeTweet,
-		"comment",
-		domainupload.PurposeEmoji:
-		return true
-	default:
-		return false
-	}
-}
+// isPublicPurpose 判断附件能否作为图片、视频或语音发送。
+//
+// 重复上传会沿用这个人以前的同一份文件，它的用途可能是头像、封面等任何一种，都要能发；
+// 只有文件消息的附件没有公开地址。
+func isPublicPurpose(purpose string) bool { return purpose != domainupload.PurposeChatFile }
 
 // notifyEvents 实时推送事件，再给需要的事件发浏览器通知。
 func (s *Service) notifyEvents(ctx context.Context, events []domainchat.Event) {
