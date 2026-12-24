@@ -792,6 +792,11 @@ func (s *Service) deliver(ctx context.Context, siteID string, room Room, config 
 	}
 	// 开始发送后不再中断，否则会只说半句。
 	ctx = context.WithoutCancel(ctx)
+	sent := len(segments) > 0
+	attach := func(out protocol.ChatOutgoing) {
+		out.RoomID = roomID
+		sent = s.send(siteID, out) || sent
+	}
 	for i, v := range segments {
 		text, right := v.text, ""
 		if mathrand.Float64() < config.TypoChance { // #nosec G404 -- 不涉及安全
@@ -818,23 +823,26 @@ func (s *Service) deliver(ctx context.Context, siteID string, room Room, config 
 		}
 	}
 	if said.Voice != nil {
-		s.send(siteID, protocol.ChatOutgoing{RoomID: roomID, Text: said.Voice.Text, Voice: said.Voice.Data})
+		attach(protocol.ChatOutgoing{Text: said.Voice.Text, Voice: said.Voice.Data})
 	}
 	for _, image := range said.Pictures {
-		s.send(siteID, protocol.ChatOutgoing{RoomID: roomID, Image: image})
+		attach(protocol.ChatOutgoing{Image: image})
 	}
 	for _, card := range said.Cards {
-		s.send(siteID, protocol.ChatOutgoing{RoomID: roomID, Card: &card})
+		attach(protocol.ChatOutgoing{Card: &card})
 	}
 	if said.Sticker != "" {
 		image, err := s.stickerData(ctx, said.Sticker)
 		if err != nil {
-			if len(segments) > 0 || said.Voice != nil {
+			if sent {
 				return spoke, err
 			}
 			return passed, err
 		}
-		s.send(siteID, protocol.ChatOutgoing{RoomID: roomID, Sticker: image})
+		attach(protocol.ChatOutgoing{Sticker: image})
+	}
+	if !sent {
+		return away, nil
 	}
 	return spoke, nil
 }
