@@ -7,6 +7,14 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.28](https://github.com/VOD-Studio/violet/compare/v2.34.27...v2.34.28) (2026-12-24)
+
+
+### 新增
+
+* **api/mofubot:** 向 MofuBot 登记更新日志 ([0b5df40](https://github.com/VOD-Studio/violet/commit/0b5df40742eee66aa2af34028cef2aa7b019c553))
+* **mofubot:** 查询更新日志并在更新后通知群聊 ([14f9157](https://github.com/VOD-Studio/violet/commit/14f91574c1b44b281216935a2ab909c38878d1a8))
+
 ## [2.34.27](https://github.com/VOD-Studio/violet/compare/v2.34.26...v2.34.27) (2026-12-24)
 
 
