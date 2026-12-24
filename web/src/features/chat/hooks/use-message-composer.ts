@@ -265,10 +265,11 @@ export function useMessageComposer({
 		richInputRef.current?.focus();
 	};
 	const uploadTask = (kind: "voice" | DraftFile["kind"], file: File) =>
-		createImageUploadTask(file, async (source, report) => {
+		createImageUploadTask(file, async (source, report, signal) => {
 			const upload = kind === "file" ? uploadDocument : uploadFile;
 			const uploaded = await upload(source, {
 				onProgress: (progress) => report(progress.percent),
+				signal,
 			});
 			return {
 				id: uploaded.file_id,

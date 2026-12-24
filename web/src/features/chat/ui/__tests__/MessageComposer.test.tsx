@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ChatDraftProvider } from "../../hooks/use-chat-draft";
 import type { ChatMember, ChatMessage, ChatUser } from "../../model/types";
 import { MessageComposer } from "../MessageComposer";
 import { MessageEditComposer } from "../MessageEditComposer";
@@ -849,12 +850,15 @@ describe("MessageComposer 视频和文件", () => {
 
 	it("可以移除，上传失败时可以重试", async () => {
 		sendMocks.upload.mockRejectedValueOnce(new Error("断网"));
-		renderComposer();
+		render(<ChatDraftProvider>{composerElement()}</ChatDraftProvider>);
 		fireEvent.change(screen.getByLabelText("选择文件"), { target: { files: [report()] } });
 		fireEvent.click(await screen.findByRole("button", { name: "重新上传 报告.pdf" }));
 		expect(sendMocks.upload).toHaveBeenCalledTimes(2);
 		expect(screen.getByRole("progressbar", { name: "正在上传 报告.pdf" })).toBeTruthy();
+		const signal: AbortSignal = sendMocks.upload.mock.calls[1][1].signal;
+		expect(signal.aborted).toBe(false);
 		fireEvent.click(screen.getByRole("button", { name: "移除 报告.pdf" }));
+		expect(signal.aborted, "移除后不再占用带宽").toBe(true);
 		expect(screen.queryByRole("list", { name: "待发送的视频和文件" })).toBeNull();
 		expect(screen.getByRole("button", { name: "录制语音" })).toBeTruthy();
 	});
