@@ -48,12 +48,16 @@ func hasMentionAll(content string) bool {
 	return false
 }
 
-// humanizeMentionTokens 将用户与全体提及还原为可读预览。
-func humanizeMentionTokens(content string) string {
+// humanizeMentionTokens 将用户与全体提及还原为可读预览。mentions 是 resolveMentions 的结果，
+// 查不到资料的用户显示用户名；跨站用户的用户名是一串编码，因此有资料时用昵称。
+func humanizeMentionTokens(content string, mentions map[string]UserDTO) string {
 	return mentionTokenPattern.ReplaceAllStringFunc(content, func(token string) string {
 		match := mentionTokenPattern.FindStringSubmatch(token)
 		if match[2] == "all" {
 			return "@所有人"
+		}
+		if user := mentions[token]; user.DisplayName != "" {
+			return "@" + user.DisplayName
 		}
 		return "@" + match[1]
 	})

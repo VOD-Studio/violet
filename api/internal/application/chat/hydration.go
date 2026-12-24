@@ -173,6 +173,10 @@ func (s *Service) preloadMessageBatch(
 		}
 		addUser(reply.SenderID())
 		if reply.DeletedAt() == nil {
+			mentionIDs, _ := parseMentionTokens(reply.Content())
+			for _, id := range mentionIDs {
+				addUser(id)
+			}
 			if ids := reply.MediaIDs(); len(ids) > 0 {
 				addFile(ids[0])
 			}
@@ -516,7 +520,11 @@ func (s *Service) hydrateMessageReferenceDTO(ctx context.Context, cache *message
 		return dto, nil
 	}
 	if message.HasTextContent() {
-		dto.Content = truncatePreview(humanizeMentionTokens(stripChatEmojiTokens(stripChatImageTokens(message.Content()))), 120)
+		mentions, err := s.resolveMentionsFromCache(ctx, cache, message.Content())
+		if err != nil {
+			return nil, err
+		}
+		dto.Content = truncatePreview(humanizeMentionTokens(stripChatEmojiTokens(stripChatImageTokens(message.Content())), mentions), 120)
 	}
 	if ids := message.MediaIDs(); len(ids) > 0 {
 		dto.Media, err = s.mediaDTOFromCache(ctx, cache, message, ids[0])

@@ -1115,7 +1115,11 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 	preview := "发送了一张图片"
 	switch message.Type() {
 	case domainchat.MessageText:
-		preview = truncatePreview(humanizeMentionTokens(message.Content()), 120)
+		names, err := s.resolveMentions(ctx, message.Content())
+		if err != nil {
+			return MessageDTO{}, err
+		}
+		preview = truncatePreview(humanizeMentionTokens(message.Content(), names), 120)
 	case domainchat.MessageVideo:
 		preview = "发送了一段视频"
 	case domainchat.MessageVoice:
@@ -2004,7 +2008,11 @@ func (s *Service) messageReferenceDTO(ctx context.Context, message *domainchat.M
 		return dto, nil
 	}
 	if message.HasTextContent() {
-		dto.Content = truncatePreview(humanizeMentionTokens(stripChatEmojiTokens(stripChatImageTokens(message.Content()))), 120)
+		mentions, err := s.resolveMentions(ctx, message.Content())
+		if err != nil {
+			return nil, err
+		}
+		dto.Content = truncatePreview(humanizeMentionTokens(stripChatEmojiTokens(stripChatImageTokens(message.Content())), mentions), 120)
 	}
 	if ids := message.MediaIDs(); len(ids) > 0 {
 		dto.Media, err = s.mediaDTO(ctx, message, ids[0])

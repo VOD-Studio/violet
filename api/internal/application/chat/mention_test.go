@@ -124,7 +124,12 @@ func TestParseMentionTokens(t *testing.T) {
 	})
 
 	t.Run("humanize 还原为 @username", func(t *testing.T) {
-		assert.Equal(t, "@luai 看下这个", humanizeMentionTokens(token+" 看下这个"))
+		assert.Equal(t, "@luai 看下这个", humanizeMentionTokens(token+" 看下这个", nil))
+	})
+
+	t.Run("有资料时显示昵称", func(t *testing.T) {
+		mentions := map[string]UserDTO{token: {DisplayName: "陆艾"}}
+		assert.Equal(t, "@陆艾 看下 @bob", humanizeMentionTokens(token+" 看下 "+mentionToken("bob", second), mentions))
 	})
 }
 
@@ -190,6 +195,24 @@ func TestSendMessage_MentionMember_ResolvedInDTO(t *testing.T) {
 	assert.Equal(t, targetID.String(), dto.Mentions[token].ID)
 	assert.Equal(t, "luai", dto.Mentions[token].Username)
 	assert.Equal(t, "@luai 看下这个", repo.savedPayload["preview"], "推送预览应还原为可读的 @username")
+}
+
+// 跨站用户的用户名是一串编码，引用预览要显示昵称。
+func TestQuotePreviewShowsDisplayNames(t *testing.T) {
+	now := time.Date(2026, 9, 14, 10, 0, 0, 0, time.UTC)
+	conversationID, senderID, remoteID := domainshared.NewID(), domainshared.NewID(), domainshared.NewID()
+	remote := newReplyUser(remoteID, "remote_b849c351b54a4ed")
+	displayName, err := domainuser.ParseDisplayName("张强")
+	require.NoError(t, err)
+	remote.UpdateDisplayName(displayName)
+	content := "把" + mentionToken("remote_b849c351b54a4ed", remoteID) + "禁言"
+	quoted := domainchat.ReconstructMessage(domainshared.NewID(), conversationID, senderID, domainchat.MessageText, content, nil, nil, nil, "", nil, nil, nil, nil, nil, now, now)
+	svc := newMentionService(t, now, &mentionChatRepo{}, map[domainshared.ID]*domainuser.User{senderID: newReplyUser(senderID, "alice"), remoteID: remote}, nil)
+
+	dto, err := svc.messageReferenceDTO(t.Context(), quoted)
+
+	require.NoError(t, err)
+	assert.Equal(t, "把@张强禁言", dto.Content)
 }
 
 // 静音只压制日常消息：被提及的静音成员仍要收到专属文案的 Web Push，
@@ -312,7 +335,7 @@ func TestMentionAllTokenIdentity(t *testing.T) {
 	assert.False(t, hasMentionAll("@所有人 @(all:all-invalid)"))
 	assert.True(t, hasMentionAll("@(all:all)"))
 	assert.True(t, hasMentionAll("@(renamed:all)"), "目标 ID 决定全体身份，名字仅为显示兜底")
-	assert.Equal(t, "@所有人", humanizeMentionTokens("@(renamed:all)"))
+	assert.Equal(t, "@所有人", humanizeMentionTokens("@(renamed:all)", nil))
 	ids, _ := parseMentionTokens("@(all:all)")
 	assert.Empty(t, ids)
 }
