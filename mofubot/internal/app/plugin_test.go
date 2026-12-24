@@ -20,6 +20,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/assistant"
 	"github.com/VOD-Studio/mofubot/internal/models"
 	"github.com/VOD-Studio/mofubot/internal/plugin"
+	"github.com/VOD-Studio/mofubot/protocol"
 )
 
 func buildPlugin(t *testing.T, source string) []byte {
@@ -331,5 +332,32 @@ func TestPluginThatCannotStartDoesNotBlock(t *testing.T) {
 	h.configurePlugin(plugin.Settings{})
 	if time.Since(start) > 2*time.Second {
 		t.Error("停用等待过久")
+	}
+}
+
+// installProbe 装好并启用探针插件。
+func (h *harness) installProbe() {
+	h.t.Helper()
+	archive := pack(h.t, map[string][]byte{"plugin.json": []byte(probeManifest), "plugin": buildPlugin(h.t, "./testdata/probe")})
+	if code := h.admin("POST", "plugins", archive, nil); code != 200 {
+		h.t.Fatal(code)
+	}
+	if code, _ := h.configurePlugin(plugin.Settings{Enabled: true, Config: map[string]any{"key": "good"}}); code != 200 {
+		h.t.Fatal(code)
+	}
+	h.pluginState(plugin.StateRunning)
+}
+
+func TestPluginAdminCommandsInRooms(t *testing.T) {
+	r := newChatRoom(t)
+	r.installProbe()
+	r.say("小明", "/manage 一下", nil)
+	r.quiet()
+	r.say("站长", "/manage 一下", func(m *protocol.ChatMessage) { m.Sender.Admin = true })
+	if m := r.next(); m.Text != "管理员 true 一下" {
+		t.Fatalf("网站管理员在聊天室里也应能用：%+v", m)
+	}
+	if got := last(t, r.user("alice").say("", "/ask\nqwzx", nil), assistant.EventDone).Text; got != "没找到" {
+		t.Fatal("命令后面换行写参数也应执行")
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/VOD-Studio/mofubot/internal/broker"
@@ -410,7 +411,10 @@ func publicError(err error) string {
 // answer 依次尝试命令、扩展的直接回答，最后才调用模型。
 func (r *run) answer(ctx context.Context, past []StoredMessage) (string, error) {
 	if rest, ok := strings.CutPrefix(r.req.Text, "/"); ok {
-		name, args, _ := strings.Cut(rest, " ")
+		name, args := rest, ""
+		if i := strings.IndexFunc(rest, unicode.IsSpace); i >= 0 {
+			name, args = rest[:i], rest[i:]
+		}
 		commands := r.Commands(ctx, r.scope)
 		if i := Match(commands, name); i >= 0 {
 			reply, err := commands[i].Run(ctx, strings.TrimSpace(args))

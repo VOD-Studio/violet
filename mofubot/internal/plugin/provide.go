@@ -44,7 +44,10 @@ func (m *Manager) available(s assistant.Scope) []active {
 	return out
 }
 
-func isAdmin(s assistant.Scope) bool { return s.Identity != nil && s.Identity.Admin }
+// isAdmin 判断提出要求的是不是网站管理员。聊天室里没有 Identity，只看 Admin。
+func isAdmin(s assistant.Scope) bool {
+	return s.Admin || s.Identity != nil && s.Identity.Admin
+}
 
 func scope(s assistant.Scope) plugin.Scope {
 	out := plugin.Scope{SiteID: s.SiteID, ConversationID: s.ConversationID, Owner: s.Owner, Persona: s.Persona.Name, Text: s.Text}
@@ -53,8 +56,9 @@ func scope(s assistant.Scope) plugin.Scope {
 		out.Speaker = s.Owner
 	}
 	if s.Identity != nil {
-		out.UserName, out.Admin = s.Identity.Name, s.Identity.Admin
+		out.UserName = s.Identity.Name
 	}
+	out.Admin = isAdmin(s)
 	return out
 }
 

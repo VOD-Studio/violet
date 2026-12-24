@@ -543,7 +543,7 @@ func (s *Service) extended(ctx context.Context, current *site.Site, room Room, p
 		return false
 	}
 	picture := ""
-	scope := assistant.Scope{SiteID: current.ID, Owner: "room:" + room.ID, Persona: p, Text: m.Text, Room: true, RoomID: room.ID, Speaker: s.speaker(ctx, room.ID, m.Sender.ID, m.Sender.Name),
+	scope := assistant.Scope{SiteID: current.ID, Owner: "room:" + room.ID, Persona: p, Text: m.Text, Room: true, RoomID: room.ID, Admin: m.Sender.Admin, Speaker: s.speaker(ctx, room.ID, m.Sender.ID, m.Sender.Name),
 		SetSticker: func(path string, _ *assistant.Source) { picture = path }}
 	commands := s.Assistant.Commands(ctx, scope)
 	i := assistant.Match(commands, match[1])
