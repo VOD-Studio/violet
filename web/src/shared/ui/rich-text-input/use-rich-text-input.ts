@@ -24,6 +24,11 @@ import { isImageURL } from "@shared/lib/url";
 import { parseMentionTrigger } from "@violet/ui";
 import { cn } from "cn";
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import {
+	activeSlashCommand,
+	type SlashCommandCandidate,
+	type SlashCommandQuery,
+} from "./slash-command";
 
 const EMPTY_EMOJIS: readonly InlineEmoji[] = [];
 
@@ -47,6 +52,8 @@ export interface UseRichTextInputOptions {
 	resolveMention?: (userID: string) => string | undefined;
 	/** 光标前的 `@查询词` 变化回调；null 表示光标已离开提及触发态 */
 	onMentionQueryChange?: (query: string | null) => void;
+	/** 正文开头的 `/命令` 变化回调；null 表示光标不在命令上 */
+	onCommandQueryChange?: (query: SlashCommandQuery | null) => void;
 }
 
 export type ImageNodeStatus = "uploading" | "done" | "error";
@@ -63,6 +70,8 @@ export interface UseRichTextInputReturn {
 	insertImage: (id: string, url: string, status: ImageNodeStatus, replaceId?: string) => void;
 	/** 在光标处插入提及节点，同时吃掉触发它的 `@查询词` 文本 */
 	insertMention: (userID: string, username: string, displayName: string) => void;
+	/** 用选中的命令替换光标处的 `/查询词`，并补上它需要的提及 */
+	insertCommand: (command: SlashCommandCandidate) => void;
 	refreshQueries: () => void;
 	/** 在当前或最后保存的选区启动 @ 查询，保留其余正文。 */
 	startMentionQuery: () => boolean;
@@ -155,6 +164,7 @@ export function useRichTextInput({
 	onImageRemove,
 	resolveMention,
 	onMentionQueryChange,
+	onCommandQueryChange,
 }: UseRichTextInputOptions): UseRichTextInputReturn {
 	const contentRef = useRef<HTMLDivElement>(null);
 	const lastSyncedRef = useRef("");
@@ -170,6 +180,8 @@ export function useRichTextInput({
 	onImageRemoveRef.current = onImageRemove;
 	resolveMentionRef.current = resolveMention;
 	onMentionQueryChangeRef.current = onMentionQueryChange;
+	const onCommandQueryChangeRef = useRef(onCommandQueryChange);
+	onCommandQueryChangeRef.current = onCommandQueryChange;
 
 	const emojiMap = useMemo(() => {
 		const map = new Map<string, InlineEmoji>();
@@ -461,6 +473,40 @@ export function useRichTextInput({
 		[disabled, htmlToMarkdown],
 	);
 
+	const insertCommand = useCallback(
+		({ name, owner, requiresMention }: SlashCommandCandidate) => {
+			const div = contentRef.current;
+			const query = div && activeSlashCommand(div);
+			const selection = window.getSelection();
+			if (!div || disabled || !query || !selection) return;
+			const caret = selection.getRangeAt(0);
+			const text = caret.startContainer as Text;
+			// 光标停在命令中间时，后半截一起换掉
+			const rest = /^\S*/.exec(text.data.slice(caret.startOffset))?.[0].length ?? 0;
+			const range = document.createRange();
+			range.setStart(text, caret.startOffset - query.text.length - 1);
+			range.setEnd(text, caret.startOffset + rest);
+			range.deleteContents();
+			// 行尾的普通空格会被浏览器折叠，用 NBSP 与提及节点保持一致
+			const command = document.createTextNode(`/${name}\u00a0`);
+			range.insertNode(command);
+			if (requiresMention && !query.mention) {
+				command.before(
+					createMentionElement(owner.id, owner.username, owner.displayName),
+					document.createTextNode("\u00a0"),
+				);
+			}
+			range.setStart(command, command.length);
+			range.collapse(true);
+			selection.removeAllRanges();
+			selection.addRange(range);
+			lastSyncedRef.current = htmlToMarkdown();
+			onChangeRef.current?.(lastSyncedRef.current);
+			onCommandQueryChangeRef.current?.(null);
+		},
+		[disabled, htmlToMarkdown],
+	);
+
 	const refreshQueries = useCallback(() => {
 		const div = contentRef.current;
 		if (!div) {
@@ -468,6 +514,7 @@ export function useRichTextInput({
 		}
 		const mentionQuery = onMentionQueryChangeRef.current ? activeMentionQuery(div) : null;
 		onMentionQueryChangeRef.current?.(mentionQuery);
+		onCommandQueryChangeRef.current?.(activeSlashCommand(div));
 	}, []);
 
 	const handleInput = useCallback(() => {
@@ -611,6 +658,7 @@ export function useRichTextInput({
 		insertEmoji,
 		insertImage,
 		insertMention,
+		insertCommand,
 		refreshQueries,
 		startMentionQuery,
 		handleInput,
