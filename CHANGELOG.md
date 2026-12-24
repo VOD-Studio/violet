@@ -7,6 +7,17 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.25](https://github.com/VOD-Studio/violet/compare/v2.34.24...v2.34.25) (2026-12-24)
+
+
+### 新增
+
+* **chat:** 聊天支持发送文件，跨站也能收 ([4469365](https://github.com/VOD-Studio/violet/commit/446936597d431103a22c12d6af1996a4f0fee8d5))
+* **web/chat:** 删除消息时内容碎成尘埃 ([774fb8b](https://github.com/VOD-Studio/violet/commit/774fb8bb564a65075d73715614db3ccfdcdce977))
+* **web/chat:** 合并语音气泡与删除动画，适配文件消息 ([60cf91c](https://github.com/VOD-Studio/violet/commit/60cf91c23586ed5098cdf5d82af629998ece799c))
+* **web/chat:** 语音消息改成气泡，录音放进输入栏 ([18b9629](https://github.com/VOD-Studio/violet/commit/18b9629947ebe9048c301afd2ab355994ed8a81d))
+* **web/rich-text-input:** 单行输入可以临时换成其他内容 ([c94ead5](https://github.com/VOD-Studio/violet/commit/c94ead56091a4ce67bac2050fba48ecfd2e23a27))
+
 ## [2.34.24](https://github.com/VOD-Studio/violet/compare/v2.34.23...v2.34.24) (2026-12-23)
 
 
