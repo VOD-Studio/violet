@@ -7,6 +7,22 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.27](https://github.com/VOD-Studio/violet/compare/v2.34.26...v2.34.27) (2026-12-24)
+
+
+### 新增
+
+* **mofubot:** 完善代办、模型管理与聊天里的语音和图片 ([be8e7c4](https://github.com/VOD-Studio/violet/commit/be8e7c45508ae94871bf69aae59ff4729bd0ddfa))
+* **web/chat:** 语音气泡改成圆形按钮加波形 ([af08284](https://github.com/VOD-Studio/violet/commit/af08284aa31ced73801e8eca51f38839e5e97483))
+* **web/image-preview:** 手机上可以双指缩放图片 ([df4736b](https://github.com/VOD-Studio/violet/commit/df4736b90b3e9e84eb04184dee842cf370081f5f))
+* **web/mofubot:** 重新设计代办确认卡片 ([ff25265](https://github.com/VOD-Studio/violet/commit/ff2526513a08c5aeeb57b866076532d71fb2850d))
+
+
+### 修复
+
+* **mofubot:** 确认后的执行结果回报给机器人 ([bde7f4a](https://github.com/VOD-Studio/violet/commit/bde7f4ada00cb540991e7835969bb00de795af6b))
+* **web/audio-preview:** 换音频地址后按钮恢复成播放 ([c5254ab](https://github.com/VOD-Studio/violet/commit/c5254ab78ebfcb420422e907a6bd20a29707fdbb))
+
 ## [2.34.26](https://github.com/VOD-Studio/violet/compare/v2.34.25...v2.34.26) (2026-12-24)
 
 
