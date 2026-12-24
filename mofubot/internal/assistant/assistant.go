@@ -16,6 +16,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/broker"
 	"github.com/VOD-Studio/mofubot/internal/knowledge"
 	"github.com/VOD-Studio/mofubot/internal/llm"
+	"github.com/VOD-Studio/mofubot/internal/meme"
 	"github.com/VOD-Studio/mofubot/internal/models"
 	"github.com/VOD-Studio/mofubot/internal/mood"
 	"github.com/VOD-Studio/mofubot/internal/persona"
@@ -457,8 +458,11 @@ func (r *run) reply(ctx context.Context, past []StoredMessage) (string, error) {
 	return r.converse(ctx, systemPrompt(r.persona, r.req.Site.Hello, overview, r.hidden, r.settings.Prompt(settings.PromptWindow, WindowRules)), messages, toolbox)
 }
 
-// notes 收集扩展提供的附加信息。
+// notes 收集对方用到的梗和扩展提供的附加信息。
 func (r *run) notes(ctx context.Context) (notes []string) {
+	if s := meme.Note(r.scope.Text); s != "" {
+		notes = append(notes, s)
+	}
 	for _, e := range r.Extensions {
 		if s := strings.TrimSpace(e.Context(ctx, r.scope)); s != "" {
 			notes = append(notes, s)

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -28,7 +29,11 @@ const (
 	restFor = time.Minute
 )
 
-var errBusy = errors.New("梗 Wiki 现在忙不过来，过一会儿再查")
+// 这些话会直接发给对方看，不带地址和技术细节。
+var (
+	errBusy = errors.New("梗 Wiki 现在忙不过来，过一会儿再查")
+	errDown = errors.New("梗 Wiki 暂时连不上，过一会儿再查")
+)
 
 // entry 是一个词条，Body 只有详情里才有。
 type entry struct {
@@ -110,7 +115,8 @@ func (w *wiki) get(ctx context.Context, path string, out any, lasting func() boo
 		return err
 	}
 	if err := json.Unmarshal(body, out); err != nil {
-		return fmt.Errorf("梗 Wiki 返回的内容看不懂: %w", err)
+		slog.Warn("梗 Wiki 返回的内容看不懂", "error", err)
+		return errDown
 	}
 	life := keepNone
 	if lasting() {
@@ -133,7 +139,8 @@ func (w *wiki) fetch(ctx context.Context, path string) ([]byte, error) {
 	req.Header.Set("User-Agent", "MofuBotMemePlugin/1.0")
 	resp, err := w.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("连不上梗 Wiki: %w", err)
+		slog.Warn("连不上梗 Wiki", "error", err)
+		return nil, errDown
 	}
 	defer func() { _ = resp.Body.Close() }()
 	switch {
@@ -143,9 +150,15 @@ func (w *wiki) fetch(ctx context.Context, path string) ([]byte, error) {
 		w.mu.Unlock()
 		return nil, errBusy
 	case resp.StatusCode != http.StatusOK:
-		return nil, fmt.Errorf("梗 Wiki 返回了 HTTP %d", resp.StatusCode)
+		slog.Warn("梗 Wiki 没有正常回答", "status", resp.StatusCode)
+		return nil, errDown
 	}
-	return io.ReadAll(io.LimitReader(resp.Body, maxBody))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
+	if err != nil {
+		slog.Warn("读取梗 Wiki 的回答时断开了", "error", err)
+		return nil, errDown
+	}
+	return body, nil
 }
 
 var (
