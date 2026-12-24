@@ -134,11 +134,21 @@ type Message struct {
 	Text   string   `json:"text"`
 	Images []string `json:"images,omitempty"`
 	// Voice 一段语音，data URL。
-	Voice     string    `json:"voice,omitempty"`
-	ReplyTo   string    `json:"reply_to,omitempty"`
+	Voice   string `json:"voice,omitempty"`
+	ReplyTo string `json:"reply_to,omitempty"`
+	// Quote 被回复的消息，MofuBot 加入之前的消息它自己查不到。
+	Quote     *Quote    `json:"quote,omitempty"`
 	Mentioned bool      `json:"mentioned,omitempty"`
 	Deleted   bool      `json:"deleted,omitempty"`
 	SentAt    time.Time `json:"sent_at"`
+}
+
+// Quote 被回复的一条消息，Text 是预览。
+type Quote struct {
+	Name string `json:"name"`
+	Text string `json:"text"`
+	// Self 标记那是 MofuBot 自己的发言。
+	Self bool `json:"self,omitempty"`
 }
 
 type Sender struct {

@@ -289,6 +289,29 @@ func TestRoomsForwardMessages(t *testing.T) {
 	assert.Len(t, bot.chat, 4, "不在会话中时不转交任何内容")
 }
 
+func TestRoomsForwardQuote(t *testing.T) {
+	rooms, site, bot, flush := roomSetup(t)
+	room, people := channel(t), appchat.UserDTO{ID: uuid.NewString(), DisplayName: "小红"}
+	for _, reply := range []appchat.MessageReferenceDTO{
+		{ID: "a", Sender: people, Type: "text", Content: "明天停水"},
+		{ID: "b", Sender: appchat.UserDTO{ID: site.bot.UserID().String(), DisplayName: "Mofu"}, Type: "image", Content: "给你"},
+		{ID: "c", Sender: people, Type: "music_share"},
+		{ID: "d", Sender: people, Type: "text", IsDeleted: true},
+	} {
+		rooms.MessageSaved(room, appchat.MessageDTO{
+			ID: uuid.NewString(), Sender: appchat.UserDTO{ID: site.users[0].GetID().String()}, Type: "text", Content: "什么意思",
+			ReplyTo: &reply, CreatedAt: time.Now().Format(time.RFC3339Nano),
+		}, nil, false)
+	}
+	flush()
+	require.Len(t, bot.chat, 4)
+	assert.Equal(t, &Quote{Name: "小红", Text: "明天停水"}, bot.chat[0].Message.Quote)
+	assert.Equal(t, &Quote{Name: "Mofu", Text: "给你（发了图片）", Self: true}, bot.chat[1].Message.Quote)
+	assert.Equal(t, &Quote{Name: "小红", Text: "（分享了歌曲）"}, bot.chat[2].Message.Quote)
+	assert.Nil(t, bot.chat[3].Message.Quote, "删除的消息不转述")
+	assert.Equal(t, "d", bot.chat[3].Message.ReplyTo)
+}
+
 func TestRoomsForwardFileNameOnly(t *testing.T) {
 	rooms, site, bot, flush := roomSetup(t)
 	rooms.MessageSaved(channel(t), appchat.MessageDTO{

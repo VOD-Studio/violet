@@ -242,7 +242,7 @@ func (r *Rooms) MessageSaved(conversation *domainchat.Conversation, message appc
 			return err
 		}
 		if message.ReplyTo != nil {
-			in.Message.ReplyTo = message.ReplyTo.ID
+			in.Message.ReplyTo, in.Message.Quote = message.ReplyTo.ID, quoted(message.ReplyTo, bot.UserID())
 		}
 		for _, user := range mentioned {
 			in.Message.Mentioned = in.Message.Mentioned || user.Equal(bot.UserID())
@@ -338,6 +338,25 @@ func messageText(m appchat.MessageDTO) string {
 		}
 	}
 	return clip(text+note, maxIncoming)
+}
+
+// quoted 转述被回复的消息，已删除的不转述。
+func quoted(reply *appchat.MessageReferenceDTO, bot shared.ID) *Quote {
+	of := appchat.MessageDTO{Type: reply.Type, Content: reply.Content, IsDeleted: reply.IsDeleted}
+	if reply.Media != nil {
+		of.Media = []appchat.MediaDTO{*reply.Media}
+	}
+	text := messageText(of)
+	switch domainchat.MessageType(reply.Type) {
+	case domainchat.MessageMusicShare:
+		text += "（分享了歌曲）"
+	case domainchat.MessageTweetShare:
+		text += "（分享了推文）"
+	}
+	if text == "" || reply.IsDeleted {
+		return nil
+	}
+	return &Quote{Name: reply.Sender.DisplayName, Text: text, Self: reply.Sender.ID == bot.String()}
 }
 
 func clip(text string, limit int) string {
