@@ -7,6 +7,42 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.35](https://github.com/VOD-Studio/violet/compare/v2.34.34...v2.34.35) (2026-12-24)
+
+
+### 新增
+
+* **chat:** 保存自动账号分头去做的事 ([b9db85e](https://github.com/VOD-Studio/violet/commit/b9db85e814de7a69eb7b0b34d9c8aea034d02c74))
+* **chat:** 支持把文件拖进会话发送 ([30d4c77](https://github.com/VOD-Studio/violet/commit/30d4c776159495f6aea0415592608ee5a9992af2))
+* **chat:** 视频消息改用站点播放器 ([4af9e41](https://github.com/VOD-Studio/violet/commit/4af9e41e733d3c2fd3144cd76e20c896b8173d66))
+* **chat:** 重做自动账号的过程展示 ([598f4d7](https://github.com/VOD-Studio/violet/commit/598f4d7ba0ca3a0cf2efe3161110ee48594c6d91))
+* **media:** 记录视频的宽高并给短视频生成封面 ([6876a0b](https://github.com/VOD-Studio/violet/commit/6876a0bbdef4138a4d70bd857a74f50c5af2840b))
+* **web:** 重做视频播放器并加上放大窗口 ([31df24f](https://github.com/VOD-Studio/violet/commit/31df24f7198f0c17d6459521134af4bb95a628fc))
+* 聊天视频、拖拽发送与机器人唱歌改进 ([8e09781](https://github.com/VOD-Studio/violet/commit/8e09781a621f584ab3be251fc95b9e32d7a16330))
+
+
+### 修复
+
+* **chat:** 以文件发送的图片不保留本机预览 ([e95d48b](https://github.com/VOD-Studio/violet/commit/e95d48bedbf86be440e60065de3df72de58220d4))
+* **chat:** 保留屏幕上正在使用的本机预览 ([2eb8cfc](https://github.com/VOD-Studio/violet/commit/2eb8cfc0f8237b8542a7fa29a8a3a0369154758b))
+* **chat:** 发完消息不再重新取整个会话 ([4fb2121](https://github.com/VOD-Studio/violet/commit/4fb2121db667fd38fd3e65b489554876b2a9a0ff))
+* **chat:** 当过头像或封面的图片也能发到聊天 ([8a80bff](https://github.com/VOD-Studio/violet/commit/8a80bff69607a3c3d529fc6d7b03028ad5a79a05))
+* **chat:** 移除待发送文件时取消上传 ([49c8a2e](https://github.com/VOD-Studio/violet/commit/49c8a2e1b23b4cd4efffefd4f702ec334985640b))
+* **chat:** 语音没到时显示正在取而不是空波形 ([75789ce](https://github.com/VOD-Studio/violet/commit/75789ceb07e85674581fb7d5bfe95211c82261e1))
+* **web:** 上传任务没有人使用时取消上传 ([3e3667c](https://github.com/VOD-Studio/violet/commit/3e3667ccbb30b74be4b7ca5e46a77adaf61de1d6))
+* **web:** 图片堆叠快速连划和从箭头起手都能翻页 ([db5f377](https://github.com/VOD-Studio/violet/commit/db5f377d032836cc45cf6f555b5a5736ad4a1fbb))
+* **web:** 放大和收起视频时保持播放状态 ([76e05f7](https://github.com/VOD-Studio/violet/commit/76e05f76a068616cbdd7037dc4c97e3aa23910c4))
+
+
+### 性能优化
+
+* **chat:** 收到外站语音时提前取回 ([aae98ad](https://github.com/VOD-Studio/violet/commit/aae98ad2a797541cf9077dbab8fcbb1727f560dd))
+
+
+### 重构
+
+* **chat:** 合并发送消息时重复的发送者与回复快照 ([6307511](https://github.com/VOD-Studio/violet/commit/6307511205de658178dc40d31405d81f541abd4e))
+
 ## [2.34.34](https://github.com/VOD-Studio/violet/compare/v2.34.33...v2.34.34) (2026-12-24)
 
 
