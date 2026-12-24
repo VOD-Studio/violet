@@ -78,6 +78,9 @@ const silence = "[沉默]"
 // voiceOnly 是模型发语音之后没有别的要说时的输出。
 const voiceOnly = "[语音]"
 
+// acted 匹配聊天记录里代替媒体的说明。模型会照着写，写了也发不出任何东西，只能去掉。
+var acted = regexp.MustCompile(`\s*[（(](发送?了|分享了)(一?[张段条个])?(语音|图片|视频|文件|歌曲|推文)[^（()）]{0,60}[）)]`)
+
 // express 把模型写的内容变成要发出的消息：解析引用与 @，并按说话习惯分段。
 func (t transcript) express(text string, split bool) []segment {
 	text = strings.TrimSpace(text)
@@ -91,6 +94,7 @@ func (t transcript) express(text string, split bool) []segment {
 		}
 		text = text[len(m[0]):]
 	}
+	text = acted.ReplaceAllString(text, "")
 	parts := []string{text}
 	if split {
 		parts = splitText(text)

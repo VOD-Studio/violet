@@ -155,22 +155,47 @@ func TestChatSingsInItsOwnVoice(t *testing.T) {
 		t.Fatal(code)
 	}
 	r.judge(`{"want":"other","done":false}`)
-	sing := func() protocol.ChatOutgoing {
+	sing := func(args string) protocol.ChatOutgoing {
 		t.Helper()
-		r.model.script(reply{tools: []toolUse{{"mofu_sing", `{"lyrics":"今天的风很轻","style":"有点困"}`}}}, reply{text: "[语音]"})
+		r.model.script(reply{tools: []toolUse{{"mofu_sing", args}}}, reply{text: "[语音]"})
 		r.say("小明", "哼一句", mention)
 		m := r.next()
 		r.quiet()
 		return m
 	}
-	if m := sing(); m.Voice == "" || m.Text != "今天的风很轻" || !strings.HasPrefix(s.last(), "voc_mofu|") || !strings.HasSuffix(s.last(), "有点困|[唱歌] 今天的风很轻") || len(music.asked) != 0 {
-		t.Fatalf("应用选好的音色唱：%+v %v", m, s.said)
+	own := `{"lyrics":"今天的风很轻","style":"有点困"}`
+	if m := sing(own); !strings.HasPrefix(m.Voice, "data:audio/wav;base64,") || m.Text != "今天的风很轻" || !strings.HasPrefix(s.last(), "voc_mofu/with-timestamps|") || !strings.HasSuffix(s.last(), "|今 天 的 风 很 轻") || len(music.asked) != 0 {
+		t.Fatalf("应用选好的音色唱：%.80s %q %v", m.Voice, m.Text, s.said)
+	}
+	// 会唱的歌照原来的词唱，不会的歌要告诉它这不是原曲。
+	if m := sing(`{"song":"送别","lyrics":"随便写的"}`); m.Voice == "" || !strings.HasPrefix(m.Text, "长亭外古道边\n芳草碧连天") {
+		t.Fatalf("应唱原曲：%q", m.Text)
+	}
+	if sing(`{"song":"雨爱","lyrics":"窗外的雨轻轻落下"}`); !strings.Contains(r.model.lastMessages(), "你不会《雨爱》的原曲") {
+		t.Error("现编的不能说成原曲")
 	}
 	// 说话的服务出错时改由音乐模型唱。
 	server.Close()
-	if m := sing(); m.Voice == "" || len(music.asked) != 1 {
+	if m := sing(own); m.Voice == "" || len(music.asked) != 1 {
 		t.Fatalf("应改由音乐模型唱：%+v", m)
 	}
+}
+
+// 照着聊天记录的写法假装发过语音时，要真的唱出来，这种写法也不能发出去。
+func TestChatDoesNotPretendToSing(t *testing.T) {
+	r := newChatRoom(t)
+	r.withSinger()
+	r.judge(`{"want":"other","done":true}`)
+	r.model.script(
+		reply{text: "依你这一遭\n踏着浪花走\n啦啦啦～（发了语音）"},
+		reply{tools: []toolUse{{"mofu_sing", `{"song":"踏浪","lyrics":"踏着浪花走\n心中也无边"}`}}},
+		reply{text: "献丑了，自己编的（发了语音）"},
+	)
+	r.say("小明", "唱首踏浪", mention)
+	if a, b := r.next(), r.next(); a.Text != "献丑了，自己编的" || b.Voice == "" {
+		t.Fatalf("应真的唱出来：%+v %.60s", a, b.Voice)
+	}
+	r.quiet()
 }
 
 func TestChatAdmitsItHasNoVoice(t *testing.T) {

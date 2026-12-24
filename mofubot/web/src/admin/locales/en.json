@@ -879,8 +879,15 @@
 		"{0}。第一个是正在用的，它失败时才依次换后面的，拖动可以调整先后。自己改过之后不会再被自动修改。": "{0}. The first one is in use; the others take over in order only when it fails. Drag to reorder. Once you change this, it is no longer adjusted automatically."
 	},
 	"server": {
-		"需要 lyrics": "lyrics is required",
-		"lyrics 需要 4 到 400 字": "lyrics must be 4 to 400 characters",
+		"参数不对，需要 song 或 lyrics": "Invalid arguments, song or lyrics is required",
+		"不会唱《{0}》的原曲，会唱的有：{1}。要唱就按这个主题自己写 lyrics": "The original of \"{0}\" is not available. Available songs: {1}. To sing it, write your own lyrics on that theme",
+		"lyrics 需要 4 到 300 字": "lyrics must be 4 to 300 characters",
+		"这份歌词唱不了，写成一到十六句，每句五到九个字": "These lyrics cannot be sung. Write 1 to 16 lines of 5 to 9 syllables each",
+		"简谱 {0} 要以音开头": "Notation {0} must start with a note",
+		"简谱 {0} 里有不认识的 {1}": "Notation {0} contains an unknown {1}",
+		"录音的采样率是 {0}，应为 {1}": "The recording has a sample rate of {0}, expected {1}",
+		"读取念出的歌词失败": "Failed to read the recited lyrics",
+		"念出的歌词不够清楚，唱不成歌": "The recited lyrics were not clear enough to turn into singing",
 		"歌词含有不能发送的词": "The lyrics contain blocked words",
 		"代码和链接念不出来，改成打字发出去": "Code and links can't be read aloud, so type them instead",
 		"服务不肯唱这段内容：": "The service refused to sing this: ",

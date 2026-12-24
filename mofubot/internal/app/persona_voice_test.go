@@ -1,8 +1,10 @@
 package app
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -37,8 +39,35 @@ func (s *speaker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.said = append(s.said, strings.Join([]string{strings.TrimPrefix(path, "/text-to-speech/"), body.Instructions, body.Text}, "|"))
+		if strings.HasSuffix(path, "/with-timestamps") {
+			s.recite(w, body.Text)
+			return
+		}
 		_, _ = io.WriteString(w, "ID3 mp3")
 	}
+}
+
+// recite 假装逐字念出歌词，每个字是半秒的嗡鸣。
+func (s *speaker) recite(w io.Writer, text string) {
+	type word struct {
+		Word  string  `json:"word"`
+		Start float64 `json:"start"`
+		End   float64 `json:"end"`
+	}
+	fields := strings.Fields(text)
+	words := make([]word, 0, len(fields))
+	var pcm []byte
+	for i, v := range fields {
+		words = append(words, word{v, float64(i) / 2, float64(i+1) / 2})
+		for n := range 12000 {
+			sample := 0.0
+			for k := range 8 {
+				sample += math.Sin(2*math.Pi*220*float64((k+1)*n)/24000) / float64(k+1)
+			}
+			pcm = binary.LittleEndian.AppendUint16(pcm, uint16(int16(8000*sample*math.Sin(math.Pi*float64(n)/12000))))
+		}
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"audio_base64": pcm, "word_timestamps": words})
 }
 
 func (s *speaker) last() string { return s.said[len(s.said)-1] }

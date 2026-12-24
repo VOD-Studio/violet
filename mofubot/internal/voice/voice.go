@@ -32,6 +32,8 @@ var _ assistant.Extension = (*Service)(nil)
 var (
 	// wantsVoice 匹配可能想听它声音的话。
 	wantsVoice = regexp.MustCompile(`语音|声音|[说念读讲喊叫]|(?i:voice)|声|読んで`)
+	// posted 匹配用文字假装发了语音的写法。
+	posted = regexp.MustCompile(`[（(\[［【]\s*(发送?了)?(一?[段条])?(语音|歌声|音频)[^）)\]］】]{0,12}[）)\]］】]`)
 	// unspeakable 匹配念不出来的内容。
 	unspeakable = regexp.MustCompile("```|https?://|[{}<>;=]{2}|\\w+\\(\\w*\\)")
 )
@@ -66,7 +68,7 @@ func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool
 	if s.Models.Ready(ctx, models.TaskSpeech) {
 		say = func(ctx context.Context, text string) (string, error) { return s.speak(ctx, t, text) }
 		tools = append(tools, once(assistant.Tool{
-			Name: "mofu_say", Title: "发语音", Icon: protocol.IconVoice, Last: true, Commits: true, Hint: wantsVoice, Settles: true, Alone: true, Regret: "语音发不出来，先打字",
+			Name: "mofu_say", Title: "发语音", Icon: protocol.IconVoice, Last: true, Commits: true, Hint: wantsVoice, Claim: posted, Settles: true, Alone: true, Regret: "语音发不出来，先打字",
 			Description: "发一条说话的语音，每次最多一条。对方想听你的声音、让你读一段话或说晚安时使用，偶尔也可以用在撒娇、起哄这类说出来更有感觉的时候；平时打字就好。要你唱歌时用 mofu_sing。代码、链接和长篇内容念不出来，一律打字。发完这次就说完了，还有别的事要办就先办完再发。",
 			Parameters:  json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","description":"要说出口的话。像平时发语音那样一两句就好，越长对方等得越久；对方要你读长一点的内容时才写长，最多 300 字。只写能念出来的内容，不要表情符号、链接和动作描写"}},"required":["text"]}`),
 			Run: func(ctx context.Context, args json.RawMessage) (string, error) {
@@ -93,7 +95,7 @@ func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool
 	}
 	// 发不出声音时仍然核对，免得它说已经唱过了。
 	return append(tools, assistant.Tool{
-		Name: "mofu_sing", Title: "唱歌或发语音", Quiet: true, Settles: true, Regret: "我现在还发不了语音", Missing: "管理员还没有配置语音合成的模型",
+		Name: "mofu_sing", Title: "唱歌或发语音", Quiet: true, Claim: posted, Settles: true, Regret: "我现在还发不了语音", Missing: "管理员还没有配置语音合成的模型",
 		Hint: wantsSinging, Description: "唱歌、发语音，对方能听到声音。", Parameters: json.RawMessage(`{"type":"object"}`),
 	})
 }

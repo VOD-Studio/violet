@@ -24,9 +24,24 @@ type Singer interface {
 	Sing(ctx context.Context, model string, song Song) (*Sound, Usage, error)
 }
 
-// Vocalist 由能用说话的音色清唱的来源实现，extra 与 Speaker 相同。
+// Spoken 是录音里的一个词和它的起止时间，单位秒。
+type Spoken struct {
+	Text       string
+	Start, End float64
+}
+
+// Recital 是逐字念出的歌词，供校准成歌声。
+type Recital struct {
+	// PCM 是单声道的采样，-1 到 1。
+	PCM   []float64
+	Rate  int
+	Words []Spoken
+}
+
+// Vocalist 由能逐字念出歌词并给出每个字时间的来源实现，extra 与 Speaker 相同。
 type Vocalist interface {
-	SingAs(ctx context.Context, model string, song Song, extra map[string]any) (*Sound, Usage, error)
+	// Recite 念出 phrases，每句是分好的一个个字。
+	Recite(ctx context.Context, model string, phrases [][]string, extra map[string]any) (*Recital, Usage, error)
 }
 
 // Sings 判断这种来源能不能写曲并唱歌。
