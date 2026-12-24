@@ -101,12 +101,9 @@ func (s *Service) Audio(ctx context.Context, id string) (data []byte, mime strin
 
 // Add 保存一首歌，歌名和版本先从文件名里猜。已经有同一个文件时返回原来的。
 func (s *Service) Add(ctx context.Context, file string, data []byte) (*Song, bool, error) {
-	mime := Sniff(data)
-	switch {
-	case mime == "":
-		return nil, false, fmt.Errorf("%w: 只支持 MP3 和 WAV", ErrInvalid)
-	case len(data) > MaxSize:
-		return nil, false, fmt.Errorf("%w: 一首歌不能超过 %d MB", ErrInvalid, MaxSize>>20)
+	mime, err := Check(data)
+	if err != nil {
+		return nil, false, err
 	}
 	sum := sha256.Sum256(data)
 	hash, id := hex.EncodeToString(sum[:]), store.NewID("song")
@@ -236,8 +233,19 @@ func guess(file string) (title, version string) {
 	return cut(cmp.Or(clean(title), "没有名字的歌")), cut(version)
 }
 
-// Sniff 按内容判断音频格式，不是 MP3 或 WAV 时为空。
-func Sniff(data []byte) string {
+// Check 检查声音能不能放进歌单，返回按内容判断的格式。
+func Check(data []byte) (mime string, err error) {
+	switch mime = sniff(data); {
+	case mime == "":
+		return "", fmt.Errorf("%w: 只支持 MP3 和 WAV", ErrInvalid)
+	case len(data) > MaxSize:
+		return "", fmt.Errorf("%w: 一首歌不能超过 %d MB", ErrInvalid, MaxSize>>20)
+	}
+	return mime, nil
+}
+
+// sniff 按内容判断音频格式，不是 MP3 或 WAV 时为空。
+func sniff(data []byte) string {
 	switch {
 	case len(data) > 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WAVE":
 		return "audio/wav"

@@ -3,6 +3,7 @@ package transfer
 import (
 	"bytes"
 	"compress/gzip"
+	"encoding/base64"
 	"errors"
 	"io"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/VOD-Studio/mofubot/internal/site"
+	"github.com/VOD-Studio/mofubot/internal/songbook"
 	"github.com/VOD-Studio/mofubot/internal/store"
 )
 
@@ -200,11 +202,12 @@ func TestImportRejects(t *testing.T) {
 		"中途截断":   file[:len(file)-40],
 		"缺少字段":   pack(`{"format":"mofubot-site/1"}{"t":"memories","v":{"id":"1"}}`),
 		"资料无效":   pack(strings.ReplaceAll(string(plain), "九点到六点", " ")),
+		"歌曲太大":   pack(strings.ReplaceAll(string(plain), "SUQzBHNvbmc=", base64.StdEncoding.EncodeToString(append([]byte("ID3"), make([]byte, songbook.MaxSize)...)))),
 		"不是歌曲":   pack(strings.ReplaceAll(string(plain), "SUQzBHNvbmc", "PGh0bWw+PGg")),
 		"不是图片":   pack(strings.ReplaceAll(string(plain), "iVBORw0KGgo", "PGh0bWw+PGg")),
 	} {
 		s, id := open(t)
-		if _, err := s.Import(t.Context(), id, bytes.NewReader(data), Kinds, true); !errors.Is(err, ErrInvalid) && !errors.Is(err, site.ErrInvalid) {
+		if _, err := s.Import(t.Context(), id, bytes.NewReader(data), Kinds, true); !errors.Is(err, ErrInvalid) && !errors.Is(err, site.ErrInvalid) && !errors.Is(err, songbook.ErrInvalid) {
 			t.Errorf("%s：%v", name, err)
 		}
 		if n := s.one(t, `SELECT (SELECT count(*) FROM memories) + (SELECT count(*) FROM personas)`); n != "0" {

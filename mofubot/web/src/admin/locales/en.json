@@ -1380,7 +1380,6 @@
 		"一首歌不能超过 {0} MB": "A song can't exceed {0} MB",
 		"要写歌名": "A title is required",
 		"名称太长或太多": "Names are too long or too many",
-		"含有不是歌曲的文件": "It contains files that aren't songs",
 		"现在只会唱歌单里的：{0}": "Only songs in the song list can be sung now: {0}",
 		"歌单里没有《{0}》，名字相近的有：{1}。是其中一首就在 song 里写对歌名；都不是就不填 song，按这个主题自己写 lyrics，并说明不是原曲": "“{0}” is not in the song list. Similar titles: {1}. If it is one of them, put the exact title in song; otherwise leave song empty, write lyrics on this theme and say it is not the original"
 	}

@@ -38,7 +38,7 @@ func TestSniff(t *testing.T) {
 		"<html>":                           "",
 		"":                                 "",
 	} {
-		if got := Sniff([]byte(data)); got != want {
+		if got := sniff([]byte(data)); got != want {
 			t.Errorf("%q：%q，应为 %q", data, got, want)
 		}
 	}

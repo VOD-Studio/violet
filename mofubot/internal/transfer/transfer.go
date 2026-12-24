@@ -420,9 +420,14 @@ func (m *merge) accept(ctx context.Context, t table, v map[string]any) (bool, er
 		return m.conversations[text("conversation_id")], nil
 	case "songs":
 		data, _ := v["data"].([]byte)
-		if v["mime"] = songbook.Sniff(data); v["mime"] == "" || json.Unmarshal([]byte(text("names")), &[]string{}) != nil {
-			return false, fmt.Errorf("%w：含有不是歌曲的文件", ErrInvalid)
+		mime, err := songbook.Check(data)
+		if err != nil {
+			return false, err
 		}
+		if json.Unmarshal([]byte(text("names")), &[]string{}) != nil {
+			return false, ErrInvalid
+		}
+		v["mime"] = mime
 	case "messages":
 		return m.conversations[text("conversation_id")], nil
 	case "reminders":
