@@ -1,61 +1,79 @@
-/**
- * 视频预览组件类型定义
- */
-
-/** 视频播放器状态 */
 export interface VideoPlayerState {
-	/** 是否正在播放 */
 	isPlaying: boolean;
-	/** 当前时间（秒） */
+	/** 秒。 */
 	currentTime: number;
-	/** 总时长（秒） */
+	/** 秒，元数据没到时为 0。 */
 	duration: number;
-	/** 音量 0-1 */
+	/** 当前位置所在那一段已缓冲到第几秒。 */
+	bufferedEnd: number;
+	/** 0–1。 */
 	volume: number;
-	/** 是否静音 */
 	isMuted: boolean;
-	/** 播放倍速 */
 	playbackRate: number;
-	/** 是否处于等待/缓冲状态 */
+	/** 该出画面了，数据还没到。 */
 	isWaiting: boolean;
-	/** 是否已结束 */
 	isEnded: boolean;
+	/** 放出过画面，封面可以撤下。 */
+	hasStarted: boolean;
 }
 
-/** 加载状态 */
-export type VideoLoadStatus = "loading" | "ready" | "error";
+/** 放不出来的原因：没取到，或浏览器不支持这种编码。 */
+export type VideoError = "network" | "unsupported";
 
-/** 可选倍速档位 */
-export const PLAYBACK_RATES = [0.5, 1, 1.25, 1.5, 2] as const;
+export const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 
-/** 视频预览组件属性 */
-export interface VideoPreviewProps {
-	/** 视频 URL */
+/** 从小窗口放大时交给大窗口的现场，两边接着同一个画面放。 */
+export interface VideoSnapshot {
+	/** 小窗口所在的元素，放大和收起的动画以它为起点。 */
+	origin: HTMLElement;
+	time: number;
+	playing: boolean;
+	/** 视频自身的宽高比，元数据没到时为空。 */
+	ratio?: number;
+	/** 当前画面，大窗口取到数据前先显示它。 */
+	frame?: HTMLCanvasElement;
+	/** 大窗口关闭时告诉小窗口放到哪了。 */
+	resume: (time: number) => void;
+}
+
+export interface VideoPlayerProps {
 	url: string;
-	/** 视频 MIME 类型 */
-	mimeType?: string;
-	/** 视频标题（用于 aria-label） */
+	/** 用于读屏名称和下载文件名。 */
 	name?: string;
-	/** 视频元信息（分辨率/体积等，可选，不传则不显示信息区） */
-	metadata?: VideoMetadata;
-	/** 自定义类名 */
-	className?: string;
-	/** 是否自动播放（默认 false） */
-	autoPlay?: boolean;
-	/** 视频海报（封面，未播放时展示） */
+	/** 没播放时盖在上面的封面，缺省时显示第一帧。 */
 	poster?: string;
+	/** compact 用于聊天里的小窗口，只留播放、进度和静音。 */
+	size?: "full" | "compact";
+	autoPlay?: boolean;
+	/** 从第几秒开始。 */
+	startAt?: number;
+	/** 数据没到时先显示的画面，优先于封面。 */
+	frame?: HTMLCanvasElement;
+	/** 给出时右上角有放大按钮。 */
+	onExpand?: (snapshot: VideoSnapshot) => void;
+	/** 播放位置变化，秒。 */
+	onTime?: (time: number) => void;
+	/** 从视频自身读到的宽高与时长。 */
+	onMetadata?: (metadata: { width: number; height: number; duration: number }) => void;
+	/** 在画面上按下，供外层做拖动关闭。 */
+	onSurfacePointerDown?: (event: React.PointerEvent) => void;
+	/** 画面四周不填底色，由外层决定。 */
+	bare?: boolean;
+	className?: string;
+	style?: React.CSSProperties;
 }
 
-/** 视频元信息 */
+export interface VideoPreviewProps extends Pick<VideoPlayerProps, "url" | "name" | "poster"> {
+	/** 传入时在画面下方显示尺寸、时长与体积。 */
+	metadata?: VideoMetadata;
+	className?: string;
+}
+
 export interface VideoMetadata {
-	/** 分辨率宽（px） */
 	width?: number;
-	/** 分辨率高（px） */
 	height?: number;
-	/** 文件大小（字节） */
+	/** 字节。 */
 	size?: number;
-	/** 编码格式 */
-	codec?: string;
-	/** 时长（秒），不传则从视频读取 */
+	/** 秒，不传则从视频读取。 */
 	duration?: number;
 }
