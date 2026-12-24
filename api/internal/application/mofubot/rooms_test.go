@@ -37,6 +37,7 @@ type roomSite struct {
 	comments []apptweet.CreateCommentInput
 	typing   int
 	saved    []appmedia.SaveBotMediaInput
+	avatars  []string
 
 	published []apptweet.CreateInput
 	posts     map[string]apppost.CreateInput
@@ -88,6 +89,9 @@ func (s *roomSite) GetBot(_ context.Context, id shared.ID) (appchat.BotDTO, erro
 }
 
 func (s *roomSite) UpdateBot(ctx context.Context, in appchat.UpdateBotInput) (appchat.BotDTO, error) {
+	if in.AvatarID != nil {
+		s.avatars = append(s.avatars, *in.AvatarID)
+	}
 	if in.Name != nil {
 		if err := s.bot.Rename(*in.Name, time.Now()); err != nil {
 			return appchat.BotDTO{}, err
@@ -310,6 +314,26 @@ func TestRoomsForwardQuote(t *testing.T) {
 	assert.Equal(t, &Quote{Name: "小红", Text: "（分享了歌曲）"}, bot.chat[2].Message.Quote)
 	assert.Nil(t, bot.chat[3].Message.Quote, "删除的消息不转述")
 	assert.Equal(t, "d", bot.chat[3].Message.ReplyTo)
+}
+
+func TestRoomsFollowPersona(t *testing.T) {
+	rooms, site, _, flush := roomSetup(t)
+	picture := "data:image/png;base64," + base64.StdEncoding.EncodeToString([]byte("png"))
+	rooms.Introduce(Profile{Name: "团子", Avatar: picture})
+	rooms.Introduce(Profile{Name: "团子", Avatar: picture})
+	flush()
+	assert.Equal(t, "团子", site.bot.Name())
+	assert.Len(t, site.avatars, 1, "同一个头像不重复上传")
+
+	rooms.Introduce(Profile{Name: "阿澈"})
+	flush()
+	assert.Equal(t, "阿澈", site.bot.Name())
+	assert.Len(t, site.avatars, 1, "人设没有头像时保留原来的")
+
+	site.bot.Disable(time.Now())
+	rooms.Introduce(Profile{Name: "小满"})
+	flush()
+	assert.Equal(t, "阿澈", site.bot.Name(), "停用后不改")
 }
 
 func TestRoomsForwardFileNameOnly(t *testing.T) {

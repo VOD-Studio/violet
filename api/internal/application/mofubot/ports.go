@@ -108,10 +108,19 @@ type ReleaseSection struct {
 	Changes []string `json:"changes"`
 }
 
-// Event MofuBot 投递的一项工作，两者恰有一个不为空。
+// Event MofuBot 投递的一项工作，恰有一个不为空。
 type Event struct {
 	Call *Call     `json:"call"`
 	Chat *Outgoing `json:"chat"`
+	// Profile 换了人设，要更换自动账号的名字和头像。
+	Profile *Profile `json:"profile"`
+}
+
+// Profile 是 MofuBot 现在使用的人设的名字和头像。
+type Profile struct {
+	Name string `json:"name"`
+	// Avatar data URL 或 https 地址，人设没有头像时为空。
+	Avatar string `json:"avatar"`
 }
 
 // Incoming 转交给 MofuBot 的一条站内消息，字段与接入协议一致。

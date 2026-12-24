@@ -211,6 +211,9 @@ func (s *Service) session(ctx context.Context, workers *sync.WaitGroup, healthy 
 				// 同一次回复会分成几条，必须按顺序发出。
 				s.rooms.Deliver(*event.Chat)
 			}
+			if event.Profile != nil && s.rooms != nil {
+				s.rooms.Introduce(*event.Profile)
+			}
 			if event.Call == nil {
 				continue
 			}
