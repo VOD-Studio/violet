@@ -7,6 +7,15 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.32](https://github.com/VOD-Studio/violet/compare/v2.34.31...v2.34.32) (2026-12-24)
+
+
+### 修复
+
+* **media:** 接受第一帧不透明的动态 WebP ([dfd0a54](https://github.com/VOD-Studio/violet/commit/dfd0a54d89da3bcd96545510fb88933162fb7e64))
+* **mofubot:** 画好的图能发到聊天室 ([30f796a](https://github.com/VOD-Studio/violet/commit/30f796a65d05422bc33e36af402ba3fde3df6131))
+* **mofubot:** 画好的大图能发到聊天室 ([8ae6abb](https://github.com/VOD-Studio/violet/commit/8ae6abb19403c1c1e8c98dd8537fa69f5daf2fad))
+
 ## [2.34.31](https://github.com/VOD-Studio/violet/compare/v2.34.30...v2.34.31) (2026-12-24)
 
 
