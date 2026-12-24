@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatMember, ChatMessage, ChatUser } from "../../model/types";
 import { MessageComposer } from "../MessageComposer";
@@ -775,71 +775,180 @@ it("点击自定义表情与大表情(size=2)立即发送且保留输入框草�
 	expect(sendMocks.mutateAsync).toHaveBeenCalledTimes(2);
 });
 
-it("选择合法视频文件后以 video 类型入队发送并附带输入草稿作为配文", async () => {
-	render(
-		<MessageComposer
-			conversationID="c_1"
-			currentUserID={selfID}
-			onCancelReply={() => {}}
-			replyTarget={null}
-		/>,
-	);
-	const editor = screen.getByRole("textbox");
-	typeInto(editor, "一段测试视频");
-	const videoInput = screen.getByLabelText("选择图片或视频");
-	const clip = new File(["video-bytes"], "demo.mp4", { type: "video/mp4" });
-	fireEvent.change(videoInput, { target: { files: [clip] } });
+const draftFiles = () =>
+	within(screen.getByRole("list", { name: "待发送的视频和文件" })).getAllByRole("listitem");
+const sendDraft = () => fireEvent.click(screen.getByRole("button", { name: "发送消息" }));
 
-	await vi.waitFor(() => expect(sendMocks.mutateAsync).toHaveBeenCalledOnce());
-	const req = sendMocks.mutateAsync.mock.calls[0][0];
-	expect(req.input.type).toBe("video");
-	expect(req.input.content).toBe("一段测试视频");
-	expect(req.images).toHaveLength(1);
-	expect(req.images[0].task.file).toBe(clip);
-});
+describe("MessageComposer 视频和文件", () => {
+	const clip = () => new File(["video"], "demo.mp4", { type: "video/mp4" });
+	const photo = () => new File(["image"], "photo.png", { type: "image/png" });
+	const report = () => new File(["%PDF-1.7"], "报告.pdf", { type: "application/pdf" });
 
-it("发送文件时原样入队并带上草稿文字，不支持的类型直接提示", async () => {
-	render(
-		<MessageComposer
-			conversationID="c_1"
-			currentUserID={selfID}
-			onCancelReply={() => {}}
-			replyTarget={null}
-		/>,
-	);
-	const input = screen.getByLabelText("选择文件");
-	expect(input.getAttribute("accept")).toContain(".pdf");
-	expect(input.getAttribute("accept")).not.toContain(".html");
-	fireEvent.change(input, { target: { files: [new File(["<p>"], "page.html")] } });
-	expect(sendMocks.mutateAsync).not.toHaveBeenCalled();
-
-	typeInto(screen.getByRole("textbox"), "请查收");
-	const report = new File(["%PDF-1.7"], "报告.pdf", { type: "application/pdf" });
-	fireEvent.change(input, { target: { files: [report] } });
-	await vi.waitFor(() => expect(sendMocks.mutateAsync).toHaveBeenCalledOnce());
-	const req = sendMocks.mutateAsync.mock.calls[0][0];
-	expect(req.input).toEqual({ type: "file", content: "请查收" });
-	expect(req.images[0].task.file).toBe(report);
-
-	sendMocks.upload.mockResolvedValueOnce({ file_id: "f", url: "/f" });
-	await req.images[0].task.upload();
-	expect(sendMocks.purposes.at(-1)).toBe("chat-file");
-});
-
-it("同时选中图片和视频时，视频直接发送，图片进入草稿，文字留在输入框", async () => {
-	sendMocks.upload.mockReturnValue(new Promise(() => {}));
-	renderComposer();
-	const editor = screen.getByRole("textbox");
-	typeInto(editor, "没写完");
-	const clip = new File(["video"], "demo.mp4", { type: "video/mp4" });
-	const photo = new File(["image"], "photo.png", { type: "image/png" });
-	fireEvent.change(screen.getByLabelText("选择图片或视频"), {
-		target: { files: [photo, clip] },
+	beforeEach(() => {
+		sendMocks.upload.mockReturnValue(new Promise(() => {}));
 	});
-	await vi.waitFor(() => expect(sendMocks.mutateAsync).toHaveBeenCalledOnce());
-	expect(sendMocks.mutateAsync.mock.calls[0][0].input).toEqual({ type: "video" });
-	expect(editor.textContent).toContain("没写完");
-	expect(editor.querySelector("[data-image]")).toBeTruthy();
+
+	it("视频先放进草稿并开始上传，点发送时带上文字说明", async () => {
+		renderComposer();
+		const editor = screen.getByRole("textbox");
+		typeInto(editor, "一段测试视频");
+		const file = clip();
+		fireEvent.change(screen.getByLabelText("选择图片或视频"), { target: { files: [file] } });
+		expect(draftFiles()).toHaveLength(1);
+		expect(sendMocks.mutateAsync).not.toHaveBeenCalled();
+		await vi.waitFor(() => expect(sendMocks.upload).toHaveBeenCalledOnce());
+
+		sendDraft();
+		const [request] = sendMocks.mutateAsync.mock.calls[0];
+		expect(request.input).toEqual({ type: "video", content: "一段测试视频" });
+		expect(request.images[0].task.file).toBe(file);
+		expect(screen.queryByRole("list", { name: "待发送的视频和文件" })).toBeNull();
+		expect(editor.textContent).toBe("");
+	});
+
+	it("没有写字也能发送，发完后还能接着发", () => {
+		renderComposer();
+		const input = screen.getByLabelText("选择文件");
+		for (const count of [1, 2]) {
+			fireEvent.change(input, { target: { files: [report()] } });
+			sendDraft();
+			expect(sendMocks.mutateAsync).toHaveBeenCalledTimes(count);
+		}
+		expect(sendMocks.mutateAsync.mock.calls[1][0].input).toEqual({ type: "file" });
+	});
+
+	it("从文件入口选的图片也按原文件发，不支持的类型直接提示", () => {
+		renderComposer();
+		const input = screen.getByLabelText("选择文件");
+		expect(input.getAttribute("accept")).toContain(".pdf");
+		expect(input.getAttribute("accept")).not.toContain(".html");
+		fireEvent.change(input, { target: { files: [new File(["<p>"], "page.html"), photo()] } });
+		expect(draftFiles()).toHaveLength(1);
+		expect(sendMocks.purposes.at(-1)).toBe("chat-file");
+		sendDraft();
+		expect(sendMocks.mutateAsync.mock.calls[0][0].input).toEqual({ type: "file" });
+	});
+
+	it("图片、视频和文件一起发时按顺序各发一条，文字跟着图片", async () => {
+		renderComposer();
+		const editor = screen.getByRole("textbox");
+		typeInto(editor, "都在这");
+		fireEvent.change(screen.getByLabelText("选择图片或视频"), {
+			target: { files: [clip(), photo()] },
+		});
+		fireEvent.change(screen.getByLabelText("选择文件"), { target: { files: [report()] } });
+		await vi.waitFor(() => expect(editor.querySelector("[data-image]")).toBeTruthy());
+		sendMocks.mutateAsync.mockResolvedValue(undefined);
+		sendDraft();
+		const requests = sendMocks.mutateAsync.mock.calls.map(([request]) => request);
+		expect(requests.map(({ input }) => input.type)).toEqual(["image", "video", "file"]);
+		expect(requests[0].input.content).toContain("都在这");
+		expect(requests[1].input.content).toBeUndefined();
+		expect(requests.map(({ after }) => Boolean(after))).toEqual([false, true, true]);
+	});
+
+	it("可以移除，上传失败时可以重试", async () => {
+		sendMocks.upload.mockRejectedValueOnce(new Error("断网"));
+		renderComposer();
+		fireEvent.change(screen.getByLabelText("选择文件"), { target: { files: [report()] } });
+		fireEvent.click(await screen.findByRole("button", { name: "重新上传 报告.pdf" }));
+		expect(sendMocks.upload).toHaveBeenCalledTimes(2);
+		expect(screen.getByRole("progressbar", { name: "正在上传 报告.pdf" })).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "移除 报告.pdf" }));
+		expect(screen.queryByRole("list", { name: "待发送的视频和文件" })).toBeNull();
+		expect(screen.getByRole("button", { name: "录制语音" })).toBeTruthy();
+	});
+
+	it("粘贴视频和文件时放进草稿", () => {
+		renderComposer();
+		fireEvent.paste(screen.getByRole("textbox"), {
+			clipboardData: { files: [clip(), report()], getData: () => "" },
+		});
+		expect(draftFiles()).toHaveLength(2);
+	});
+});
+
+describe("MessageComposer 拖放", () => {
+	const clip = new File(["video"], "demo.mp4", { type: "video/mp4" });
+	const drag = (files: File[]) => ({
+		dataTransfer: {
+			types: ["Files"],
+			items: files.map((file) => ({
+				kind: "file",
+				type: file.type,
+				getAsFile: () => file,
+				webkitGetAsEntry: () => ({ isDirectory: file.name === "文件夹" }),
+			})),
+		},
+	});
+
+	function renderPanel() {
+		const panel = document.createElement("div");
+		const outside = document.createElement("div");
+		document.body.append(panel, outside);
+		render(
+			<MessageComposer
+				conversationID="c_1"
+				currentUserID={selfID}
+				dropTarget={panel}
+				onCancelReply={() => {}}
+				replyTarget={null}
+			/>,
+			{ container: panel },
+		);
+		return { panel, outside };
+	}
+
+	beforeEach(() => {
+		sendMocks.upload.mockReturnValue(new Promise(() => {}));
+	});
+	afterEach(() => {
+		document.body.replaceChildren();
+	});
+
+	it("经过时出现落点，松手后放进草稿", () => {
+		const { panel } = renderPanel();
+		fireEvent.dragOver(panel, drag([clip]));
+		expect(screen.getByText("发图片和视频")).toBeTruthy();
+		fireEvent.drop(panel, drag([clip]));
+		expect(screen.queryByTestId("chat-drop-overlay")).toBeNull();
+		expect(draftFiles()).toHaveLength(1);
+		sendDraft();
+		expect(sendMocks.mutateAsync.mock.calls[0][0].input.type).toBe("video");
+	});
+
+	it("落在原文件区域时按文件发送", () => {
+		const { panel } = renderPanel();
+		fireEvent.dragOver(panel, drag([clip]));
+		fireEvent.drop(screen.getByText("发原文件"), drag([clip]));
+		sendDraft();
+		expect(sendMocks.mutateAsync.mock.calls[0][0].input.type).toBe("file");
+	});
+
+	it("落在会话外时不接收，也不让浏览器打开文件", () => {
+		const { panel, outside } = renderPanel();
+		fireEvent.dragOver(panel, drag([clip]));
+		expect(fireEvent.dragOver(outside, drag([clip]))).toBe(false);
+		expect(screen.queryByTestId("chat-drop-overlay")).toBeNull();
+		expect(fireEvent.drop(outside, drag([clip]))).toBe(false);
+		expect(screen.queryByRole("list", { name: "待发送的视频和文件" })).toBeNull();
+	});
+
+	it("拖页面里的图片时不出现落点", () => {
+		const { panel } = renderPanel();
+		fireEvent.dragStart(panel);
+		fireEvent.dragOver(panel, drag([clip]));
+		expect(screen.queryByTestId("chat-drop-overlay")).toBeNull();
+		fireEvent.dragEnd(panel);
+		fireEvent.dragOver(panel, drag([clip]));
+		expect(screen.getByTestId("chat-drop-overlay")).toBeTruthy();
+	});
+
+	it("文件夹给出提示，其余文件照常放进来", () => {
+		const { panel } = renderPanel();
+		fireEvent.drop(panel, drag([new File([], "文件夹"), clip]));
+		expect(draftFiles()).toHaveLength(1);
+	});
 });
 
 describe("MessageComposer 语音", () => {

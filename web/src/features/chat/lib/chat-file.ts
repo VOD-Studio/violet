@@ -23,3 +23,39 @@ export function chatFileError(file: Pick<File, "name" | "size">): string | undef
 	if (file.size > MAX_CHAT_FILE_BYTES) return "文件大小不能超过 50MB";
 	return undefined;
 }
+
+/** 草稿里同时放几个视频和文件，每个各发一条消息。 */
+export const MAX_DRAFT_FILES = 10;
+
+/** 服务端能当图片处理的格式，其余图片只能以文件发送。 */
+const PICTURE_TYPES = /^image\/(jpeg|png|gif|webp|svg\+xml)$/;
+const VIDEO_TYPES = /^video\/(mp4|webm|quicktime)$/;
+const VIDEO_EXTENSIONS = ["mp4", "webm", "mov"];
+
+export interface SortedChatFiles {
+	pictures: File[];
+	attachments: { kind: "video" | "file"; file: File }[];
+	/** 第一个放不进来的原因。 */
+	problem?: string;
+}
+
+/** 按能怎么发给文件分类；`asFile` 为真时全部以原文件发送。 */
+export function sortChatFiles(files: readonly File[], asFile = false): SortedChatFiles {
+	const sorted: SortedChatFiles = { pictures: [], attachments: [] };
+	for (const file of files) {
+		if (!asFile && PICTURE_TYPES.test(file.type)) {
+			sorted.pictures.push(file);
+			continue;
+		}
+		const problem = chatFileError(file);
+		if (problem) {
+			sorted.problem ??= problem;
+			continue;
+		}
+		const video = file.type
+			? VIDEO_TYPES.test(file.type.toLowerCase())
+			: VIDEO_EXTENSIONS.includes(getExtension(file.name));
+		sorted.attachments.push({ kind: video && !asFile ? "video" : "file", file });
+	}
+	return sorted;
+}

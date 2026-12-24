@@ -231,6 +231,7 @@ export function ConversationPanel({
 	);
 	const emoteMap = useEmojiEmoteMap();
 	const background = useChatBackground(currentUserID);
+	const [dropTarget, setDropTarget] = useState<HTMLElement | null>(null);
 	const [searchOpen, setSearchOpen] = useState(false);
 
 	const bubbleProps = (message: ChatMessage, isHead: boolean, lastInGroup = true) => {
@@ -267,7 +268,10 @@ export function ConversationPanel({
 
 	return (
 		<ChatAppearanceProvider currentUserID={currentUserID} userIDs={appearanceUserIDs}>
-			<div className="relative flex h-full min-h-0 flex-1 flex-col [--chat-gutter:1rem] md:[--chat-gutter:1.5rem] xl:[--chat-gutter:2rem] 2xl:[--chat-gutter:3rem]">
+			<div
+				ref={setDropTarget}
+				className="relative flex h-full min-h-0 flex-1 flex-col [--chat-gutter:1rem] md:[--chat-gutter:1.5rem] xl:[--chat-gutter:2rem] 2xl:[--chat-gutter:3rem]"
+			>
 				<ConversationHeader
 					conversation={conversation}
 					currentUserID={currentUserID}
@@ -342,6 +346,7 @@ export function ConversationPanel({
 								conversationTitle={conversationLabel(conversation, currentUserID)}
 								conversationID={conversation.id}
 								conversationKind={conversation.kind}
+								dropTarget={dropTarget}
 								currentUserID={currentUserID}
 								onCancelReply={() => setReplyTarget(null)}
 								onMessageSent={() => {

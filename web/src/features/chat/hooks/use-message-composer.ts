@@ -23,15 +23,10 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { useChatMembers, useSendChatMessage } from "../api/queries";
-import { chatFileError } from "../lib/chat-file";
-import type {
-	ChatMessage,
-	ChatUser,
-	ConversationKind,
-	MusicShare,
-	SendMessageInput,
-} from "../model/types";
-import { useChatDraftField } from "./use-chat-draft";
+import { MAX_DRAFT_FILES, sortChatFiles } from "../lib/chat-file";
+import type { ChatSendRequest } from "../model/chat-outbox";
+import type { ChatMessage, ChatUser, ConversationKind, SendMessageInput } from "../model/types";
+import { type DraftFile, useChatDraftField } from "./use-chat-draft";
 import { useMentionCandidates } from "./use-mention-candidates";
 import { type UseVoiceRecorderReturn, useVoiceRecorder } from "./use-voice-recorder";
 import { useChatTypingBroadcaster } from "./useChatTyping";
@@ -55,10 +50,6 @@ function quotedText(message: ChatMessage) {
 	return message.content && humanizeMentionTokens(message.content, message.mentions);
 }
 
-const MAX_CHAT_VIDEO_BYTES = 50 * 1024 * 1024;
-const ALLOWED_CHAT_VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime"]);
-const ALLOWED_CHAT_VIDEO_EXT = /\.(mp4|webm|mov)$/i;
-
 /** 纯多图发送模式：merged 合并为一条堆叠切换消息，separate 拆成逐条独立单图发送。 */
 export type ImageSendMode = "merged" | "separate";
 
@@ -81,10 +72,11 @@ export interface UseMessageComposerReturn {
 	onImagesChange: (images: ImageUploadReference[]) => void;
 	onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
 	sendMessage: () => void;
-	/** 选好的图片进入草稿，视频直接发送。 */
-	attachMedia: (files: File[]) => void;
-	/** 以文件消息原样发送，不转码也不内嵌显示。 */
-	sendDocument: (file: File) => void;
+	/** 等待发送的视频和文件，已经在上传。 */
+	files: DraftFile[];
+	/** 图片插进正文，视频和文件排在输入框上方；`asFile` 为真时都按原文件发，不压缩。 */
+	addFiles: (files: File[], asFile?: boolean) => void;
+	removeFile: (id: string) => void;
 	voice: UseVoiceRecorderReturn;
 	sendMusicShare: (song: MusicSong, caption?: string) => void;
 	sendInstantEmoji: (emoji: Emoji) => void;
@@ -103,6 +95,7 @@ export function useMessageComposer({
 }: UseMessageComposerOptions): UseMessageComposerReturn {
 	const [content, setContent] = useChatDraftField(conversationID, "content");
 	const [images, setImages] = useChatDraftField(conversationID, "images");
+	const [files, setFiles] = useChatDraftField(conversationID, "files");
 	const [resetNonce, setResetNonce] = useState(0);
 	const [imageSendMode, setImageSendMode] = useState<ImageSendMode>("merged");
 	const submittedRef = useRef(false);
@@ -151,10 +144,10 @@ export function useMessageComposer({
 		}
 	}, [replyTarget]);
 	useEffect(() => {
-		if (!content) {
+		if (!content && files.length === 0) {
 			submittedRef.current = false;
 		}
-	}, [content]);
+	}, [content, files]);
 
 	const senderDraft: ChatUser = currentUser ?? {
 		id: currentUserID,
@@ -174,6 +167,31 @@ export function useMessageComposer({
 				}
 			: undefined;
 
+	/** 依次发送：引用只跟着第一条，后一条等前一条有结果再提交，顺序不会乱。 */
+	const post = (
+		messages: {
+			input: SendMessageInput;
+			images?: ImageUploadReference[];
+			draft?: Partial<ChatSendRequest["draft"]>;
+		}[],
+	) => {
+		let previous: Promise<unknown> | undefined;
+		for (const [index, { input, images: uploads = [], draft }] of messages.entries()) {
+			const reply = index === 0 ? replyTarget : null;
+			const delivery = send.mutateAsync({
+				id: conversationID,
+				input: { ...input, ...(reply ? { reply_to_id: reply.id } : {}) },
+				idempotencyKey: crypto.randomUUID(),
+				images: uploads,
+				...(previous ? { after: previous } : {}),
+				draft: { ...draft, sender: senderDraft, reply_to: reply ? replyDraft : undefined },
+			});
+			previous = delivery?.catch(() => undefined);
+		}
+		onCancelReply();
+		onMessageSent?.();
+	};
+
 	const sendMessage = () => {
 		if (submittedRef.current) {
 			return;
@@ -185,83 +203,70 @@ export function useMessageComposer({
 			.filter((image): image is ImageUploadReference => Boolean(image));
 		const caption = stripImagePlaceholders(content).replaceAll("\u00a0", " ").trim();
 		const text = (attachments.length ? content.trim() : caption).replaceAll("\u00a0", " ");
-		if (!text && !attachments.length) {
+		if (!text && !attachments.length && !files.length) {
 			return;
 		}
 		const membersByID = new Map((members ?? []).map((member) => [member.user.id, member.user]));
-		const draftMentions: Record<string, ChatUser> = {};
+		const mentions: Record<string, ChatUser> = {};
 		for (const match of text.matchAll(mentionTokenPattern())) {
 			const [token, , userID] = match;
 			const user = membersByID.get(userID);
 			if (user) {
-				draftMentions[token] = user;
+				mentions[token] = user;
 			}
 		}
+		const textDraft: Partial<ChatSendRequest["draft"]> = {
+			...(Object.keys(mentions).length > 0 ? { mentions } : {}),
+			custom_emote: Object.fromEntries(
+				[...(customEmojis?.owned ?? []), ...(customEmojis?.favorited ?? [])]
+					.filter((emoji) => text.includes(toEmojiToken(emoji)))
+					.map((emoji) => [
+						toEmojiToken(emoji),
+						{
+							url: emoji.url,
+							custom_emoji_id: emoji.custom_emoji_id,
+							relation: emoji.relation,
+						},
+					]),
+			),
+		};
 		submittedRef.current = true;
+		const messages: Parameters<typeof post>[0] = [];
 		if (attachments.length >= 2 && !caption && imageSendMode === "separate") {
-			let previous: Promise<unknown> | undefined;
-			for (let index = 0; index < attachments.length; index++) {
-				const image = attachments[index];
-				const withReply = index === 0 && replyTarget;
-				const delivery = send.mutateAsync({
-					id: conversationID,
-					input: {
-						type: "image",
-						content: `![img:${image.id}]`,
-						...(withReply ? { reply_to_id: replyTarget.id } : {}),
-					},
-					idempotencyKey: crypto.randomUUID(),
+			for (const image of attachments) {
+				messages.push({
+					input: { type: "image", content: `![img:${image.id}]` },
 					images: [image],
-					...(previous ? { after: previous } : {}),
-					draft: {
-						sender: senderDraft,
-						reply_to: index === 0 ? replyDraft : undefined,
-					},
 				});
-				previous = delivery?.catch(() => undefined);
 			}
-		} else {
-			const input: SendMessageInput = {
-				type: attachments.length ? "image" : "text",
-				content: text,
-				...(replyTarget ? { reply_to_id: replyTarget.id } : {}),
-			};
-			void send.mutateAsync({
-				id: conversationID,
-				input,
-				idempotencyKey: crypto.randomUUID(),
+		} else if (attachments.length || !files.length) {
+			messages.push({
+				input: { type: attachments.length ? "image" : "text", content: text },
 				images: attachments,
-				draft: {
-					...(Object.keys(draftMentions).length > 0 ? { mentions: draftMentions } : {}),
-					custom_emote: Object.fromEntries(
-						[...(customEmojis?.owned ?? []), ...(customEmojis?.favorited ?? [])]
-							.filter((emoji) => text.includes(toEmojiToken(emoji)))
-							.map((emoji) => [
-								toEmojiToken(emoji),
-								{
-									url: emoji.url,
-									custom_emoji_id: emoji.custom_emoji_id,
-									relation: emoji.relation,
-								},
-							]),
-					),
-					sender: senderDraft,
-					reply_to: replyDraft,
-				},
+				draft: textDraft,
 			});
 		}
+		for (const [index, file] of files.entries()) {
+			// 没有图片时，文字作为第一个文件的说明一起发出
+			const captioned = index === 0 && !attachments.length && text;
+			messages.push({
+				input: { type: file.kind, ...(captioned ? { content: text } : {}) },
+				images: [file],
+				...(captioned ? { draft: textDraft } : {}),
+			});
+		}
+		post(messages);
 		setContent("");
 		setImages([]);
+		setFiles([]);
 		setImageSendMode("merged");
 		setResetNonce((nonce) => nonce + 1);
 		notifyStopped();
-		onCancelReply();
-		onMessageSent?.();
 		richInputRef.current?.focus();
 	};
-	const sendFile = (type: "video" | "voice" | "file", file: File, caption = "") => {
-		const task = createImageUploadTask(file, async (source, report) => {
-			const upload = type === "file" ? uploadDocument : uploadFile;
+	const uploadTask = (kind: "voice" | DraftFile["kind"], file: File) =>
+		createImageUploadTask(file, async (source, report) => {
+			const upload = kind === "file" ? uploadDocument : uploadFile;
 			const uploaded = await upload(source, {
 				onProgress: (progress) => report(progress.percent),
 			});
@@ -273,96 +278,60 @@ export function useMessageComposer({
 				size: source.size,
 			};
 		});
-		void send.mutateAsync({
-			id: conversationID,
-			input: {
-				type,
-				...(caption ? { content: caption } : {}),
-				...(replyTarget ? { reply_to_id: replyTarget.id } : {}),
-			},
-			idempotencyKey: crypto.randomUUID(),
-			images: [{ id: crypto.randomUUID(), task }],
-			draft: {
-				sender: senderDraft,
-				reply_to: replyDraft,
-			},
-		});
-		onCancelReply();
-		onMessageSent?.();
-		// 发完语音不聚焦输入框，否则手机会弹出键盘
-		if (type === "video") richInputRef.current?.focus();
-	};
-	const sendVideo = (file: File, withCaption: boolean) => {
-		const normalizedType = file.type.toLowerCase();
-		const typeAllowed = normalizedType
-			? ALLOWED_CHAT_VIDEO_TYPES.has(normalizedType)
-			: ALLOWED_CHAT_VIDEO_EXT.test(file.name);
-		if (!typeAllowed) {
-			toast.error("仅支持 MP4、WebM 或 MOV 格式的视频");
-			return;
+	const addFiles = (incoming: File[], asFile = false) => {
+		const { pictures, attachments, problem } = sortChatFiles(incoming, asFile);
+		const added = attachments.slice(0, MAX_DRAFT_FILES - files.length);
+		if (problem) toast.error(problem);
+		if (added.length < attachments.length) {
+			toast.error(`一次最多放 ${MAX_DRAFT_FILES} 个视频和文件`);
 		}
-		if (file.size <= 0 || file.size > MAX_CHAT_VIDEO_BYTES) {
-			toast.error("视频文件大小不能超过 50MB");
-			return;
+		if (added.length > 0) {
+			setFiles([
+				...files,
+				...added.map(({ kind, file }) => ({
+					id: crypto.randomUUID(),
+					kind,
+					task: uploadTask(kind, file),
+				})),
+			]);
 		}
-		sendWithAttachment("video", file, withCaption);
-	};
-	const sendDocument = (file: File) => {
-		const problem = chatFileError(file);
-		if (problem) {
-			toast.error(problem);
-			return;
-		}
-		sendWithAttachment("file", file, true);
-	};
-	/** withCaption 为真且草稿里只有文字时，文字作为说明一起发出。 */
-	const sendWithAttachment = (type: "video" | "file", file: File, withCaption: boolean) => {
-		const caption =
-			withCaption && images.length === 0
-				? stripImagePlaceholders(content).replaceAll("\u00a0", " ").trim()
-				: "";
-		sendFile(type, file, caption);
-		if (caption) {
-			setContent("");
-			setResetNonce((nonce) => nonce + 1);
-			notifyStopped();
-		}
-	};
-	const attachMedia = (files: File[]) => {
-		const pictures = files.filter((file) => file.type.startsWith("image/"));
-		const videos = files.filter((file) => !file.type.startsWith("image/"));
-		// 草稿文字只跟着唯一的附件走，一次选多个时留在输入框里
-		for (const video of videos) sendVideo(video, files.length === 1);
 		if (pictures.length > 0) richInputRef.current?.attachImages(pictures);
+		// 触屏上聚焦会弹出键盘，挡住刚放进来的文件
+		if (!window.matchMedia?.("(pointer: coarse)").matches) richInputRef.current?.focus();
 	};
-	const voice = useVoiceRecorder(conversationID, (file) => sendFile("voice", file));
+	const removeFile = (id: string) => {
+		setFiles(files.filter((file) => file.id !== id));
+		richInputRef.current?.focus();
+	};
+	const voice = useVoiceRecorder(conversationID, (file) =>
+		// 发完语音不聚焦输入框，否则手机会弹出键盘
+		post([
+			{
+				input: { type: "voice" },
+				images: [{ id: crypto.randomUUID(), task: uploadTask("voice", file) }],
+			},
+		]),
+	);
 	const sendMusicShare = (song: MusicSong, caption?: string) => {
 		const trimmedCaption = caption?.trim() ?? "";
-		const musicShare: MusicShare = {
-			track_id: song.id,
-			title: song.name,
-			artists: (song.artists ?? []).map((artist) => artist.name).filter(Boolean),
-			duration_ms: song.duration_ms ?? 0,
-			cover_url: song.album?.cover_url ?? "",
-		};
-		void send.mutateAsync({
-			id: conversationID,
-			input: {
-				type: "music_share",
-				music_track_id: song.id,
-				...(trimmedCaption ? { content: trimmedCaption } : {}),
-				...(replyTarget ? { reply_to_id: replyTarget.id } : {}),
+		post([
+			{
+				input: {
+					type: "music_share",
+					music_track_id: song.id,
+					...(trimmedCaption ? { content: trimmedCaption } : {}),
+				},
+				draft: {
+					music_share: {
+						track_id: song.id,
+						title: song.name,
+						artists: (song.artists ?? []).map((artist) => artist.name).filter(Boolean),
+						duration_ms: song.duration_ms ?? 0,
+						cover_url: song.album?.cover_url ?? "",
+					},
+				},
 			},
-			idempotencyKey: crypto.randomUUID(),
-			images: [],
-			draft: {
-				sender: senderDraft,
-				reply_to: replyDraft,
-				music_share: musicShare,
-			},
-		});
-		onCancelReply();
-		onMessageSent?.();
+		]);
 		richInputRef.current?.focus();
 	};
 	const sendInstantEmoji = (emoji: Emoji) => {
@@ -370,34 +339,25 @@ export function useMessageComposer({
 		if (!token) {
 			return;
 		}
-		void send.mutateAsync({
-			id: conversationID,
-			input: {
-				type: "text",
-				content: token,
-				...(replyTarget ? { reply_to_id: replyTarget.id } : {}),
-			},
-			idempotencyKey: crypto.randomUUID(),
-			images: [],
-			draft: {
+		post([
+			{
+				input: { type: "text", content: token },
 				...(emoji.custom_emoji_id
 					? {
-							custom_emote: {
-								[token]: {
-									url: emoji.url,
-									gif_url: emoji.gif_url,
-									custom_emoji_id: emoji.custom_emoji_id,
-									relation: emoji.relation,
+							draft: {
+								custom_emote: {
+									[token]: {
+										url: emoji.url,
+										gif_url: emoji.gif_url,
+										custom_emoji_id: emoji.custom_emoji_id,
+										relation: emoji.relation,
+									},
 								},
 							},
 						}
 					: {}),
-				sender: senderDraft,
-				reply_to: replyDraft,
 			},
-		});
-		onCancelReply();
-		onMessageSent?.();
+		]);
 		richInputRef.current?.focus();
 	};
 	const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -415,7 +375,7 @@ export function useMessageComposer({
 		content,
 		images,
 		resetNonce,
-		canSend: Boolean(content.trim() || images.length),
+		canSend: Boolean(content.trim() || images.length || files.length),
 		imageCount: draftImageCount,
 		canChooseImageSendMode,
 		imageSendMode,
@@ -425,8 +385,9 @@ export function useMessageComposer({
 		onImagesChange: setImages,
 		onKeyDown,
 		sendMessage,
-		attachMedia,
-		sendDocument,
+		files,
+		addFiles,
+		removeFile,
 		voice,
 		sendMusicShare,
 		sendInstantEmoji,
