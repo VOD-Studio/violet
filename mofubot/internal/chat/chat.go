@@ -821,6 +821,13 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 		said.Sticker = ""
 	}
 	result, err := s.deliver(ctx, current.ID, *room, config.Chat, t, said, level, target, time.Since(started), d)
+	if result == spoke {
+		s.wg.Go(func() {
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), speakTimeout)
+			defer cancel()
+			said.Delivered(ctx)
+		})
+	}
 	if level == called && result == spoke && !room.Comments {
 		s.wg.Go(func() { s.feel(current.ID, *room, p, t) })
 	}

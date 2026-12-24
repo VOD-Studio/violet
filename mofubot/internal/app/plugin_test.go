@@ -361,3 +361,41 @@ func TestPluginAdminCommandsInRooms(t *testing.T) {
 		t.Fatal("命令后面换行写参数也应执行")
 	}
 }
+
+func TestPluginHooksInRooms(t *testing.T) {
+	r := newChatRoom(t)
+	r.installProbe()
+	after := func(want string) {
+		t.Helper()
+		r.eventually("发出后执行钩子", func() bool {
+			raw, _ := os.ReadFile(filepath.Join(r.dataDir, "plugin-data/my-probe/after"))
+			return string(raw) == want
+		})
+	}
+	r.room = protocol.ChatRoom{ID: "d1", Direct: true}
+	r.say("小明", "暗号", nil)
+	if m := r.next(); m.Text != "对上了" {
+		t.Fatalf("插件应能直接回答：%+v", m)
+	}
+	after("对上了")
+	r.model.script(reply{text: "看到了"})
+	r.say("小明", "看看原词", nil)
+	r.next()
+	if seen := r.model.lastMessages(); !strings.Contains(seen, "请按这样理解：看看新词") {
+		t.Fatalf("模型应看到改写后的话：%s", seen)
+	}
+	after("看到了")
+}
+
+func TestPluginPictureThatCannotBeSent(t *testing.T) {
+	r := newChatRoom(t)
+	r.installProbe()
+	r.say("小明", "/huge", nil)
+	if m := r.next(); m.Text != "图片没有发出来：图片太大" || m.Image != "" {
+		t.Fatalf("应说明原因：%+v", m.Text)
+	}
+	r.say("小明", "/huge 说明", nil)
+	if m := r.next(); m.Text != "说明\n（图片没有发出来：图片太大）" {
+		t.Fatalf("文字应保留：%+v", m.Text)
+	}
+}

@@ -383,9 +383,7 @@ func (r *run) execute(ctx context.Context, past []StoredMessage) {
 			if err := r.summarize(ctx, r.conversation); err != nil {
 				slog.Warn("概括对话失败", "conversation", r.conversation.ID, "error", err)
 			}
-			for _, e := range r.Extensions {
-				e.After(ctx, r.scope, reply)
-			}
+			r.finished(ctx, reply)
 		})
 	case errors.Is(err, context.Canceled):
 		if reply == "" {
@@ -424,16 +422,31 @@ func (r *run) answer(ctx context.Context, past []StoredMessage) (string, error) 
 			return reply, err
 		}
 	}
+	if reply := r.intercept(ctx); reply != "" {
+		return reply, nil
+	}
+	return r.reply(ctx, past)
+}
+
+// intercept 让扩展改写对方的话。扩展直接给出回答时返回它，不再调用模型。
+func (r *run) intercept(ctx context.Context) (reply string) {
 	for _, e := range r.Extensions {
 		if i, ok := e.(Interceptor); ok {
 			text, reply := i.Before(ctx, r.scope)
 			if reply != "" {
-				return reply, nil
+				return reply
 			}
 			r.req.Text, r.scope.Text = text, text
 		}
 	}
-	return r.reply(ctx, past)
+	return ""
+}
+
+// finished 在回答保存或发出之后通知扩展。
+func (r *run) finished(ctx context.Context, reply string) {
+	for _, e := range r.Extensions {
+		e.After(ctx, r.scope, reply)
+	}
 }
 
 func (r *run) reply(ctx context.Context, past []StoredMessage) (string, error) {
