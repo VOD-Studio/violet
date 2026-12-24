@@ -566,47 +566,150 @@ blockquote > :last-child {
 	text-align: left;
 }
 
-.steps {
-	display: flex;
-	flex-direction: column;
-	padding-left: 6px;
+.process {
+	width: min(100%, 420px);
 	color: var(--mb-muted);
 	font-size: 14px;
 }
-.steps li {
+.now {
 	display: flex;
 	align-items: center;
-	gap: 8px;
-	min-height: 24px;
+	gap: 4px;
+	max-width: 100%;
+	min-height: 32px;
+	padding: 0 8px;
+	border-radius: 12px;
+	color: inherit;
+	transition: color 0.2s;
 }
-.steps .running .what {
+.now:hover,
+.now[aria-expanded="true"] {
+	color: var(--mb-text);
+}
+.words {
 	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
 }
-.steps .error,
-.steps .unknown {
+.words.working {
+	background: linear-gradient(100deg, var(--mb-muted) 35%, var(--mb-bg) 50%, var(--mb-muted) 65%) 100% 0 / 280% 100%;
+	background-clip: text;
+	color: transparent;
+	animation: sweep 1.8s linear infinite;
+}
+@keyframes sweep {
+	to {
+		background-position: 0 0;
+	}
+}
+.line.chevron {
+	flex: none;
+	width: 15px;
+	height: 15px;
+	transition: transform 0.3s var(--mb-out);
+}
+.now[aria-expanded="true"] .chevron {
+	transform: rotate(90deg);
+}
+.fold {
+	display: grid;
+	grid-template-rows: 1fr;
+	transition: grid-template-rows 0.3s var(--mb-out);
+}
+.fold[inert] {
+	grid-template-rows: 0fr;
+}
+.fold > ol {
+	overflow: hidden;
+	min-height: 0;
+	margin: 0;
+	padding: 0 8px;
+	list-style: none;
+}
+.fold > ol > li {
+	position: relative;
+	display: flex;
+	gap: 10px;
+	padding: 4px 0 8px;
+}
+/* 连接上下两步的线，最后一步没有 */
+.fold > ol > li:not(:last-child)::before {
+	content: "";
+	position: absolute;
+	top: 28px;
+	bottom: -4px;
+	left: 8px;
+	width: 2px;
+	border-radius: 1px;
+	background: color-mix(in srgb, var(--mb-muted) 26%, transparent);
+}
+.fold .body {
+	flex: 1;
+	min-width: 0;
+}
+.thought {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.what {
+	overflow-wrap: anywhere;
+	color: var(--mb-text);
+}
+.what q {
+	margin-left: 6px;
+	color: var(--mb-muted);
+	quotes: "“" "”";
+}
+.fold .bad .what,
+.fold .bad .mark {
 	color: var(--mb-bad);
+}
+.found {
+	max-height: 172px;
+	margin-top: 6px;
+	padding: 5px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	border-radius: 16px;
+	background: var(--mb-card);
+}
+.found a {
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+	padding: 6px 10px;
+	border-radius: 11px;
+	color: var(--mb-text);
+	text-decoration: none;
+	transition: background 0.2s;
+}
+.found a:hover {
+	background: var(--mb-soft);
+}
+.found span {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.found small {
+	flex: none;
+	max-width: 42%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--mb-muted);
+	font-size: 12px;
+}
+.process .line {
+	stroke-width: 2.2;
 }
 .mark {
 	display: inline-grid;
 	place-items: center;
 	flex: none;
 	width: 18px;
-	height: 18px;
-}
-.mark > * {
-	grid-area: 1 / 1;
-	transition:
-		opacity 0.2s,
-		transform 0.34s var(--mb-spring);
-}
-.steps li:not(.running) .spinner,
-.steps .running .line {
-	opacity: 0;
-}
-.steps .running .line {
-	transform: scale(0.3) rotate(-40deg);
+	height: 24px;
 }
 .spinner {
 	width: 16px;

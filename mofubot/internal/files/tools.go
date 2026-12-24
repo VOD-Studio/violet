@@ -76,7 +76,7 @@ func (s *Service) Tools(ctx context.Context, scope assistant.Scope) []assistant.
 			Run:         run(func(ctx context.Context, in args) (string, error) { return s.text(ctx, in.Path) }),
 		},
 		{
-			Name: "mofu_search_files", Title: "查找文件", ReadOnly: true, External: true,
+			Name: "mofu_search_files", Title: "查找文件", ReadOnly: true, External: true, Subject: "query",
 			Description: "在文件夹里按文件名和内容查找，返回位置和所在的行。path 可以缩小范围，省略时查找全部文件夹。",
 			Parameters:  json.RawMessage(`{"type":"object","properties":{"query":{"type":"string","title":"查找"},"path":{"type":"string","title":"范围"}},"required":["query"]}`),
 			Run:         run(s.search),

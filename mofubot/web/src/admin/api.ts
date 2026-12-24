@@ -193,6 +193,8 @@ export interface Settings {
 	trace: boolean;
 	persona_id: string;
 	follow_persona: boolean;
+	process: "off" | "steps" | "full";
+	stream: boolean;
 	timezone: string;
 	widget: { enabled: boolean; color: string; position: string };
 	limits: { guest_messages: number; user_messages: number; tokens: number; pictures: number; voices: number; songs: number };

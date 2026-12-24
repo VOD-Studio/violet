@@ -39,6 +39,10 @@ type Settings struct {
 	Memory bool `json:"memory"`
 	// Trace 记录每次回答的过程供排查，内容包括用户的问题。默认关闭。
 	Trace bool `json:"trace"`
+	// Process 决定把回答过程展示到哪一步，见 ProcessModes。
+	Process string `json:"process"`
+	// Stream 让较长的回答边写边显示，关闭时写完再出现。
+	Stream bool `json:"stream"`
 	// Chat 是在网站聊天室里发言的设置。
 	Chat Chat `json:"chat"`
 	// Journal 决定 MofuBot 何时用自己的账号写日记和动态。网站没有登记这类功能时不起作用。
@@ -46,6 +50,16 @@ type Settings struct {
 	// Prompts 是管理员改写过的场景说明，按场景保存，没有改写的使用内置内容。
 	Prompts map[string]string `json:"prompts"`
 }
+
+// 回答过程的展示方式。
+const (
+	ProcessOff   = "off"
+	ProcessSteps = "steps"
+	ProcessFull  = "full"
+)
+
+// ProcessModes 依次是不展示、只展示步骤、连同思考的内容。
+var ProcessModes = []string{ProcessOff, ProcessSteps, ProcessFull}
 
 // 可以改写说明的场景。
 const (
@@ -177,7 +191,7 @@ type Limits struct {
 // Default 返回新站点的设置。
 func Default() Settings {
 	return Settings{
-		FollowPersona: true, Timezone: "Asia/Shanghai", GuestsAllowed: true, RetentionDays: 90, Memory: true, DisabledFunctions: []string{},
+		FollowPersona: true, Process: ProcessFull, Stream: true, Timezone: "Asia/Shanghai", GuestsAllowed: true, RetentionDays: 90, Memory: true, DisabledFunctions: []string{},
 		Widget:  Widget{Color: "#ff9dbb", Position: "right"},
 		Chat:    Chat{Enabled: true, Frequency: 0.5, Periods: []Period{}, BlockedWords: []string{}, Split: true, Typing: true, Learned: "approved", LearnExclude: []string{}},
 		Prompts: map[string]string{},
@@ -195,6 +209,9 @@ var (
 func (s Settings) Validate() error {
 	if _, err := time.LoadLocation(s.Timezone); err != nil || s.Timezone == "" {
 		return fmt.Errorf("%w: 时区 %q 不存在", ErrInvalid, s.Timezone)
+	}
+	if !slices.Contains(ProcessModes, s.Process) {
+		return fmt.Errorf("%w: 过程的展示方式不正确", ErrInvalid)
 	}
 	if !color.MatchString(s.Widget.Color) || !slices.Contains([]string{"left", "right"}, s.Widget.Position) {
 		return fmt.Errorf("%w: 窗口颜色需为 #rrggbb，位置需为 left 或 right", ErrInvalid)

@@ -129,8 +129,8 @@ func TestExternalAgent(t *testing.T) {
 			}
 			return true
 		}) {
-			if e.Type == assistant.EventTool && e.Tool.Note != "" {
-				titles = append(titles, "正在"+e.Tool.Note)
+			if e.Type == assistant.EventStep && e.Step.Status == "running" && e.Step.Detail != "" {
+				titles = append(titles, "正在"+e.Step.Detail)
 				answers = append([]bool{true}, answers...)
 			}
 		}

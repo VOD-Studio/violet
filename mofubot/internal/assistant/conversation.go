@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/VOD-Studio/mofubot/protocol"
 	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/store"
@@ -39,7 +40,9 @@ type StoredMessage struct {
 type Extra struct {
 	Sources []Source `json:"sources,omitempty"`
 	Actions []Action `json:"actions,omitempty"`
-	Sticker string   `json:"sticker,omitempty"`
+	// Steps 是展示给对方看的回答过程。
+	Steps   []protocol.Step `json:"steps,omitempty"`
+	Sticker string          `json:"sticker,omitempty"`
 	// StickerCredit 是表情的作者与主页。
 	StickerCredit *Source `json:"sticker_credit,omitempty"`
 	// Pictures 是图片在本服务上的路径，用户消息里是他发来的，回答里是生成的。
@@ -49,10 +52,7 @@ type Extra struct {
 }
 
 // Source 是回答引用的站内内容。
-type Source struct {
-	Title string `json:"title"`
-	URL   string `json:"url"`
-}
+type Source = protocol.Source
 
 // Action 是回答过程中使用的功能。
 type Action struct {

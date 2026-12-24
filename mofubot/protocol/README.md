@@ -235,6 +235,42 @@ MofuBot 分享时发出 `"card": { "type": "song", "id": "186016" }`，单独成
 
 `avatar` 是 data URL 或 https 地址，人设没有头像时省略，这时保留原来的头像就好。管理员可以在 MofuBot 后台关掉它。没有处理这个事件的网站不受影响，只是账号仍叫原来的名字。
 
+### 展示回答过程
+
+登记网站时写明 `"chat_process": true` 后，有人叫 MofuBot 时，网站能看到它想了什么、查了什么，长回答会边写边显示。这样的 `chat` 事件带有 `process`：
+
+```json
+{
+  "id": "chat_1",
+  "room_id": "r1",
+  "reply_to": "m1",
+  "text": "",
+  "process": {
+    "state": "working",
+    "steps": [
+      { "id": "think-1", "kind": "think", "text": "先查一下可靠的说法", "status": "ok", "ms": 2300 },
+      {
+        "id": "c1",
+        "kind": "tool",
+        "title": "联网检索",
+        "detail": "虎尾兰 光照",
+        "status": "running",
+        "sources": [{ "title": "虎尾兰养护", "url": "https://plants.example/snake" }]
+      }
+    ]
+  }
+}
+```
+
+- 同一个 `id` 会多次送达，每次都是到那时为止的完整内容，用它替换上一次的，不要当成新消息。最多约 0.8 秒一次。
+- `state` 依次是 `working`（还没开始写）、`writing`（正在写，`text` 是已经写出的部分）、`done`（写完了）；出错或决定不说时是 `stopped`。`done` 和 `stopped` 之后不再更新。
+- `done` 时 `text` 可能为空，图片、语音等随后作为单独的消息发出。回答分成几条时，第一条写在这里，其余照常另发。
+- 步骤的 `kind` 是 `think`（思考，内容在 `text`）或 `tool`（使用功能，`detail` 是检索词、网址等对象）。`status` 是 `running`、`ok`、`error`、`rejected`、`unknown` 或 `stopped`，将来可能增加，不认识的当作没有成功。
+- `text`、`detail` 和 `sources` 来自模型与网页，不可信：按纯文本显示，只打开 http 和 https 的网址。
+- 管理员可以在 MofuBot 后台选择只给步骤，或都不给；此时 `steps` 里没有思考，或收不到 `process`。很快说完的短句也不带 `process`。
+
+转交消息给 MofuBot 时只交写完的内容，不要转交中途的更新。
+
 ### 在聊天室里代办
 
 登记网站时写明 `"chat_actions": true` 后，有人叫 MofuBot 替他办事时，网站会收到带 `asker` 的调用：

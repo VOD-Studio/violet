@@ -58,6 +58,7 @@ func (m *fakeModel) answerInBackground(body map[string]any) (string, bool) {
 
 type reply struct {
 	text   string
+	think  string
 	tools  []toolUse
 	status int
 	hold   chan struct{}
@@ -98,6 +99,10 @@ func (m *fakeModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	send := func(v string) { _, _ = fmt.Fprintf(w, "data: %s\n\n", v); w.(http.Flusher).Flush() }
 	w.Header().Set("Content-Type", "text/event-stream")
+	if next.think != "" {
+		thought, _ := json.Marshal(next.think)
+		send(`{"choices":[{"delta":{"reasoning_content":` + string(thought) + `}}]}`)
+	}
 	text, _ := json.Marshal(next.text)
 	send(`{"choices":[{"delta":{"content":` + string(text) + `}}]}`)
 	if next.hold != nil {
@@ -336,7 +341,7 @@ func TestFunctionsFollowTheCallersIdentity(t *testing.T) {
 	h := newHarness(t)
 	h.model.script(reply{tools: []toolUse{{"add_to_cart", `{"sku":"snake","quantity":2}`}}}, reply{text: "加好了"})
 	list := h.user("alice").say("", "加两盆虎尾兰", nil)
-	if got := last(t, list, assistant.EventTool).Tool.Status; got != "ok" {
+	if got := last(t, list, assistant.EventStep).Step.Status; got != "ok" {
 		t.Fatalf("登录用户应能加购，得到 %s", got)
 	}
 

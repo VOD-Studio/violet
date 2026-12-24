@@ -11,10 +11,12 @@ import (
 type Event struct {
 	Type string `json:"type"`
 	// Text 是 delta 的增量文本，或 error 的说明。
-	Text           string                 `json:"text,omitempty"`
+	Text string `json:"text,omitempty"`
+	// Step 是有变化的一步，按 ID 替换。thinking 时 Text 接在最近一次思考后面。
+	Step *protocol.Step `json:"step,omitempty"`
+
 	ConversationID string                 `json:"conversation_id,omitempty"`
 	MessageID      int64                  `json:"message_id,omitempty"`
-	Tool           *ToolEvent             `json:"tool,omitempty"`
 	Call           *protocol.Call         `json:"call,omitempty"`
 	CallID         string                 `json:"call_id,omitempty"`
 	Confirmation   *protocol.Confirmation `json:"confirmation,omitempty"`
@@ -28,21 +30,12 @@ const (
 	EventStart    = "start"
 	EventThinking = "thinking"
 	EventDelta    = "delta"
-	EventTool     = "tool"
+	EventStep     = "step"
 	EventConfirm  = "confirm"
 	EventPageCall = "page_call"
 	EventDone     = "done"
 	EventError    = "error"
 )
-
-// ToolEvent 描述一次工具使用的进展。
-type ToolEvent struct {
-	ID     string `json:"id"`
-	Title  string `json:"title"`
-	Status string `json:"status"`
-	// Note 是耗时较长的工具正在做的事。
-	Note string `json:"note,omitempty"`
-}
 
 // Turn 是正在进行的一轮对话。
 //

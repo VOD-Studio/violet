@@ -7,6 +7,7 @@ import { ADD, BACK, CLOCK, CLOSE, DOC, HEART, MORE, outlined, PICTURE, SEND, TRA
 import type { Command, Config, Conversation, Memories } from "./api.ts";
 import type { Chat, Message, PendingConfirmation } from "./chat.ts";
 import { shrink } from "./picture.ts";
+import { Process } from "./Steps.tsx";
 
 const ICONS = {
 	add: outlined(ADD),
@@ -22,11 +23,6 @@ const ICONS = {
 };
 const Icon = ({ name }: { name: keyof typeof ICONS }) => (
 	<svg class="ico" viewBox="-5 -5 74 74" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONS[name] }} />
-);
-const Line = ({ d }: { d: string }) => (
-	<svg class="line" viewBox="0 0 24 24" aria-hidden="true">
-		<path d={d} />
-	</svg>
 );
 const Dots = () => (
 	<span class="dots" aria-hidden="true">
@@ -46,9 +42,6 @@ export interface WidgetProps {
 }
 
 type Guard = (action: Promise<unknown>) => void;
-
-const MARKS: Record<string, string> = { error: "M12 6v8M12 18.5v.01", unknown: "M12 6v8M12 18.5v.01", rejected: "M6 12h12" };
-const STATUS: Record<string, string> = { error: "失败", rejected: "已取消", unknown: "结果未知" };
 
 function ConfirmCard({ value, chat }: { value: PendingConfirmation; chat: Chat }) {
 	const [answer, setAnswer] = useState<boolean>();
@@ -152,23 +145,7 @@ function MessageView({
 	const running = message.steps.some((s) => s.status === "running");
 	return (
 		<div class="assistant">
-			{message.steps.length > 0 && (
-				<ul class="steps">
-					{message.steps.map((s) => (
-						<li key={s.id} class={s.status === "running" && !live ? "stopped" : s.status}>
-							<span class="mark" aria-hidden="true">
-								<span class="spinner" />
-								<Line d={MARKS[s.status] ?? "M5 13l5 5L19 7"} />
-							</span>
-							<span class="what">
-								{s.title}
-								{STATUS[s.status] && `（${STATUS[s.status]}）`}
-								{live && s.note && `：${s.note}`}
-							</span>
-						</li>
-					))}
-				</ul>
-			)}
+			{message.steps.length > 0 && <Process steps={message.steps} live={live} />}
 			{message.text && (
 				<div class="bubble">
 					<Markdown text={message.text} onLink={onLink} />

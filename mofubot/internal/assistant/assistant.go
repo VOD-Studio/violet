@@ -285,6 +285,9 @@ type run struct {
 
 	mu    sync.Mutex
 	extra Extra
+	// process 是展示给对方看的过程，watch 在它变化时调用，只用在聊天室里。
+	process process
+	watch   func(steps []protocol.Step, text string)
 	// seen 是本轮检索到的内容，只有它们能成为引用来源。
 	seen map[string]Source
 	// external 表示本轮已经读过别人写的内容。
@@ -347,6 +350,9 @@ func (r *run) execute(ctx context.Context, past []StoredMessage) {
 	r.mu.Lock()
 	extra := r.extra
 	extra.Sources = r.cited(reply)
+	if r.settings.Process != settings.ProcessOff {
+		extra.Steps = r.process.steps
+	}
 	r.mu.Unlock()
 	attached := extra.Sticker != "" || len(extra.Pictures) > 0
 	if reply == "" && err == nil && !attached {
@@ -473,15 +479,16 @@ func (r *run) converse(ctx context.Context, system string, messages []llm.Messag
 		steps = subtaskSteps
 	}
 	for step := range steps {
-		thinking := false
 		stepText := false
 		resp, err := r.Models.Generate(ctx, models.Call{Task: models.TaskChat, SiteID: r.req.Site.ID, Observe: r.attempt}, llm.Request{System: system, Messages: messages, Tools: specs}, func(d llm.Delta) {
+			if d.Thinking != "" {
+				r.think(d.Thinking)
+			}
 			if d.Text == "" {
-				if !thinking {
-					thinking = true
-					r.turn.emit(Event{Type: EventThinking})
-				}
 				return
+			}
+			if !stepText {
+				r.settle()
 			}
 			// 工具前后的两段文字之间补上换段，否则会粘在一起。
 			switch {
@@ -490,12 +497,18 @@ func (r *run) converse(ctx context.Context, system string, messages []llm.Messag
 				reply.Reset() // 聊天室里只发最后写的，用工具之前的自言自语不发
 			case !strings.HasSuffix(reply.String(), "\n"):
 				reply.WriteString("\n\n")
-				r.turn.emit(Event{Type: EventDelta, Text: "\n\n"})
+				if r.settings.Stream {
+					r.turn.emit(Event{Type: EventDelta, Text: "\n\n"})
+				}
 			}
 			stepText = true
 			reply.WriteString(d.Text)
-			r.turn.emit(Event{Type: EventDelta, Text: d.Text})
+			r.write(reply.String())
+			if r.settings.Stream {
+				r.turn.emit(Event{Type: EventDelta, Text: d.Text})
+			}
 		})
+		r.settle()
 		if err != nil {
 			return reply.String(), err
 		}

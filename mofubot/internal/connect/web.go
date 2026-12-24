@@ -2,6 +2,7 @@ package connect
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -122,7 +123,7 @@ func (f *fetcher) tools(o online, scope assistant.Scope) []assistant.Tool {
 	var out []assistant.Tool
 	if o.config.Search != "" {
 		out = append(out, assistant.Tool{
-			Name: "mofu_web_search", Title: "联网检索", ReadOnly: true, External: true,
+			Name: "mofu_web_search", Title: "联网检索", ReadOnly: true, External: true, Subject: "query",
 			Description: "在互联网上检索。网站内容不足以回答、问题涉及近期的事或站外信息时使用。检索词不要包含对方的个人信息。",
 			Parameters:  json.RawMessage(`{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}`),
 			Run: func(ctx context.Context, args json.RawMessage) (string, error) {
@@ -142,6 +143,7 @@ func (f *fetcher) tools(o online, scope assistant.Scope) []assistant.Tool {
 				}
 				for i, r := range results {
 					remember(r.URL)
+					assistant.Found(ctx, assistant.Source{Title: r.Title, URL: r.URL})
 					results[i].Text = clip(r.Text, 800)
 				}
 				raw, err := json.Marshal(results)
@@ -151,7 +153,7 @@ func (f *fetcher) tools(o online, scope assistant.Scope) []assistant.Tool {
 	}
 	if o.config.Read {
 		out = append(out, assistant.Tool{
-			Name: "mofu_web_read", Title: "读取网页", ReadOnly: true, External: true,
+			Name: "mofu_web_read", Title: "读取网页", ReadOnly: true, External: true, Subject: "url",
 			Description: "读取一个网页的正文。只能打开对方消息里、检索结果里或已读网页里出现过的地址，不能自己拼地址。正文较长时用 offset 继续读。",
 			Parameters:  json.RawMessage(`{"type":"object","properties":{"url":{"type":"string"},"offset":{"type":"integer","minimum":0}},"required":["url"]}`),
 			Run: func(ctx context.Context, args json.RawMessage) (string, error) {
@@ -175,6 +177,7 @@ func (f *fetcher) tools(o online, scope assistant.Scope) []assistant.Tool {
 					return "", failure("网页打不开，或者内容不是文字")
 				}
 				remember(p.links...)
+				assistant.Found(ctx, assistant.Source{Title: cmp.Or(p.title, p.url), URL: p.url})
 				body := []rune(p.text)
 				start := min(max(in.Offset, 0), len(body))
 				end := min(start+pageRunes, len(body))

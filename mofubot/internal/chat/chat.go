@@ -2,6 +2,7 @@
 package chat
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -145,6 +146,8 @@ type live struct {
 	decided []decided
 	// looks 是最近几次考虑的结果，旧的在前。
 	looks []Look
+	// draft 是正在写、已经显示出来的发言，说完后清空。
+	draft *draft
 }
 
 // call 是一条点名消息。
@@ -619,6 +622,11 @@ func (s *Service) handle(current *site.Site, roomID string, l *live) {
 	}
 	if !interrupted {
 		l.restarts = 0
+		if l.draft != nil {
+			// 说完的草稿已经结束，这里只处理没有说成的。
+			l.draft.finish(protocol.ProcessStopped, nil, "")
+			l.draft = nil
+		}
 	}
 	switch result {
 	case spoke:
@@ -767,7 +775,14 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 	if level == called && !report && actions && !room.Comments {
 		asker = &protocol.ChatAsker{RoomID: roomID, MessageID: messages[target-1].ID}
 	}
-	said, err := s.Assistant.Speak(ctx, assistant.Speech{Site: current, RoomID: roomID, Mood: mood.Key(current.ID, roomID, room.Direct), Speaker: s.speaker(ctx, roomID, messages[target-1].Sender.ID, messages[target-1].Sender.Name), Rules: rules(*room, config, actions) + emojiRules(emojis), Situation: situation + s.elsewhere(ctx, current.ID, *room, config) + s.recall(ctx, current.ID, *room, config, messages, target) + s.lookBack(ctx, current.ID, *room, config, messages, target) + s.learned(ctx, current.ID, *room, config.Chat, messages), Text: request(messages, why.calls, target), Called: level == called && !report,
+	var d *draft
+	var watch func([]protocol.Step, string)
+	if level == called && reach.Platform == "" && current.Hello.ChatProcess {
+		if d = s.draftFor(current.ID, l, *room, config, t, target); d != nil {
+			watch = func(steps []protocol.Step, text string) { d.update(config, steps, text) }
+		}
+	}
+	said, err := s.Assistant.Speak(ctx, assistant.Speech{Site: current, RoomID: roomID, Watch: watch, Mood: mood.Key(current.ID, roomID, room.Direct), Speaker: s.speaker(ctx, roomID, messages[target-1].Sender.ID, messages[target-1].Sender.Name), Rules: rules(*room, config, actions) + emojiRules(emojis), Situation: situation + s.elsewhere(ctx, current.ID, *room, config) + s.recall(ctx, current.ID, *room, config, messages, target) + s.lookBack(ctx, current.ID, *room, config, messages, target) + s.learned(ctx, current.ID, *room, config.Chat, messages), Text: request(messages, why.calls, target), Called: level == called && !report,
 		Note: func(p persona.Persona) string {
 			if room.Direct {
 				return p.Private
@@ -784,7 +799,7 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 	if !reach.Pictures {
 		said.Sticker = ""
 	}
-	result, err := s.deliver(ctx, current.ID, *room, config.Chat, t, said, level, target, time.Since(started))
+	result, err := s.deliver(ctx, current.ID, *room, config.Chat, t, said, level, target, time.Since(started), d)
 	if level == called && result == spoke && !room.Comments {
 		s.wg.Go(func() { s.feel(current.ID, *room, p, t) })
 	}
@@ -867,7 +882,7 @@ func (s *Service) about(ctx context.Context, siteID string, room Room, external 
 	return s.Memory.AboutInRoom(ctx, o, m.Text, room.Direct)
 }
 
-func (s *Service) deliver(ctx context.Context, siteID string, room Room, config settings.Chat, t transcript, said assistant.Spoken, level attention, target int, elapsed time.Duration) (outcome, error) {
+func (s *Service) deliver(ctx context.Context, siteID string, room Room, config settings.Chat, t transcript, said assistant.Spoken, level attention, target int, elapsed time.Duration, d *draft) (outcome, error) {
 	roomID := room.ID
 	if room.Comments {
 		// 评论区一次只回一条，也没有输入状态。
@@ -880,7 +895,8 @@ func (s *Service) deliver(ctx context.Context, siteID string, room Room, config 
 	if said.Voice != nil {
 		said.Text = strings.ReplaceAll(said.Text, voiceOnly, "")
 	}
-	segments := t.express(said.Text, config.Split)
+	shown, whole := d.shown()
+	segments := t.express(said.Text, config.Split && !whole)
 	if len(segments) == 0 && (said.Voice == nil && said.Sticker == "" && len(said.Pictures) == 0 && len(said.Cards) == 0 || strings.Contains(said.Text, silence)) {
 		return passed, nil
 	}
@@ -891,11 +907,21 @@ func (s *Service) deliver(ctx context.Context, siteID string, room Room, config 
 	// 开始发送后不再中断，否则会只说半句。
 	ctx = context.WithoutCancel(ctx)
 	sent := len(segments) > 0
+	if shown && !sent {
+		d.finish(protocol.ProcessDone, said.Steps, "")
+	}
 	attach := func(out protocol.ChatOutgoing) {
 		out.RoomID = roomID
 		sent = s.send(siteID, out) || sent
 	}
 	for i, v := range segments {
+		if i == 0 && shown {
+			// 对方已经看到它在写了，直接写完，不再模拟打字和错字。
+			if !d.finish(protocol.ProcessDone, said.Steps, v.text) {
+				return away, nil
+			}
+			continue
+		}
 		text, right := v.text, ""
 		if mathrand.Float64() < config.TypoChance { // #nosec G404 -- 不涉及安全
 			text, right = typo(text)
@@ -958,7 +984,7 @@ func dataURL(mime string, data []byte) string {
 }
 
 func (s *Service) send(siteID string, out protocol.ChatOutgoing) bool {
-	out.ID = store.NewID("chat")
+	out.ID = cmp.Or(out.ID, store.NewID("chat"))
 	var err error
 	if !strings.HasPrefix(out.RoomID, ExternalPrefix) {
 		err = s.Broker.Send(siteID, out)

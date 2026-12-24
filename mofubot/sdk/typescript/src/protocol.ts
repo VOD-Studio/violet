@@ -17,6 +17,8 @@ export interface SiteInfo {
 	voice?: boolean;
 	/** 聊天室里的人能不能让 MofuBot 代办事情，设置 `onAsk` 后自动为真 */
 	chat_actions?: boolean;
+	/** 聊天室能显示回答过程，并按编号更新已经发出的发言 */
+	chat_process?: boolean;
 	/** 能直接写进聊天文字的公开表情，例如 `[doge]`，常用的排在前面 */
 	emojis?: string[];
 }
@@ -154,6 +156,28 @@ export interface ChatOutgoing {
 	voice?: string;
 	/** 要分享的内容，type 来自登记的 cards */
 	card?: { type: string; id: string };
+	/** 有它时同一个 id 会发来多次，每次都是完整内容，直到 state 为 done 或 stopped */
+	process?: ChatProcess;
+}
+
+export interface ChatProcess {
+	/** working 在思考或使用工具；writing 正在写，text 是已写出的部分；stopped 没有说完 */
+	state: "working" | "writing" | "done" | "stopped";
+	steps?: Step[];
+}
+
+export interface Step {
+	id: string;
+	kind: "think" | "tool";
+	title?: string;
+	detail?: string;
+	/** 思考的内容 */
+	text?: string;
+	/** running、ok，其他值都表示没有成功 */
+	status: string;
+	sources?: { title: string; url: string }[];
+	/** 用时的毫秒数 */
+	ms?: number;
 }
 
 export interface SiteEvent {

@@ -14,7 +14,7 @@ func TestDeliverReportsUnsentAttachments(t *testing.T) {
 		"图片": {Pictures: []string{"data:image/png;base64,AA=="}},
 		"表情": {Sticker: "data:image/png;base64,AA=="},
 	} {
-		got, err := (&Service{}).deliver(t.Context(), "s", Room{ID: ExternalPrefix + "r"}, settings.Chat{}, transcript{}, said, called, 0, 0)
+		got, err := (&Service{}).deliver(t.Context(), "s", Room{ID: ExternalPrefix + "r"}, settings.Chat{}, transcript{}, said, called, 0, 0, nil)
 		if err != nil || got != away {
 			t.Errorf("%s 没有送出时应算作没说成：%v %v", name, got, err)
 		}

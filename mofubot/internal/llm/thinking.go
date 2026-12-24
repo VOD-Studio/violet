@@ -73,7 +73,7 @@ func anthropicThinkingParams(level string) map[string]any {
 	case ThinkingOff:
 		return map[string]any{"thinking": map[string]any{"type": "disabled"}}
 	}
-	return map[string]any{"thinking": map[string]any{"type": "adaptive"}, "output_config": map[string]any{"effort": level}}
+	return map[string]any{"thinking": map[string]any{"type": "adaptive", "display": "summarized"}, "output_config": map[string]any{"effort": level}}
 }
 
 // geminiBudgeted 记住只接受 thinkingBudget 的模型，键为接口地址加模型，避免每次先失败一次。
@@ -88,11 +88,11 @@ func geminiThinkingConfig(level string, budget bool) map[string]any {
 	case level == ThinkingOff:
 		return map[string]any{"thinkingBudget": 0}
 	case budget:
-		return map[string]any{"thinkingBudget": min(cmp.Or(thinkingBudgets[level], 24576), 24576)}
+		return map[string]any{"thinkingBudget": min(cmp.Or(thinkingBudgets[level], 24576), 24576), "includeThoughts": true}
 	case level == ThinkingMax:
 		level = ThinkingHigh
 	}
-	return map[string]any{"thinkingLevel": strings.ToUpper(level)}
+	return map[string]any{"thinkingLevel": strings.ToUpper(level), "includeThoughts": true}
 }
 
 // rejectsThinkingLevel 判断服务是否因为不接受 thinkingLevel 而拒绝了请求。

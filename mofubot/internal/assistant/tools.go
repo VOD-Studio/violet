@@ -59,7 +59,9 @@ type Tool struct {
 	Keywords []string
 	// Extra 表示来自 MCP 或插件，数量很多时不直接交给模型，改为先查找再调用。
 	Extra bool
-	Run   func(ctx context.Context, args json.RawMessage) (string, error)
+	// Subject 是说明这一步对象的参数名，展示在回答过程里，例如检索词。
+	Subject string
+	Run     func(ctx context.Context, args json.RawMessage) (string, error)
 	// Commits 表示花钱或耗时，开始后不再因为聊天室里的新消息重来。
 	Commits bool
 	// Claim 匹配“已经做好”的说法。在聊天室里这样说却没有做成过时，让模型重写一次。
@@ -126,14 +128,21 @@ func (r *run) runTool(ctx context.Context, t *Tool, c llm.ToolCall) (string, boo
 	if string(c.Arguments) == llm.MalformedArguments {
 		return "参数不是合法的 JSON 对象，请重新调用", true
 	}
-	event := ToolEvent{ID: c.ID, Title: t.Title, Status: "running"}
-	emit := func() {
-		if !t.Quiet {
-			e := event
-			r.turn.emit(Event{Type: EventTool, Tool: &e})
+	step := protocol.Step{ID: c.ID, Kind: protocol.StepTool, Title: t.Title, Detail: t.subject(c.Arguments)}
+	emit := func(status, detail string) {
+		if t.Quiet {
+			return
 		}
+		r.show(func(p *process) *protocol.Step {
+			now := step
+			now.Status, now.Detail = status, cmp.Or(detail, step.Detail)
+			if i := slices.IndexFunc(p.steps, func(s protocol.Step) bool { return s.ID == now.ID }); i >= 0 {
+				now.Sources = p.steps[i].Sources
+			}
+			return p.put(now)
+		})
 	}
-	emit()
+	emit("running", "")
 	started := time.Now()
 	var content string
 	var err error
@@ -151,24 +160,20 @@ func (r *run) runTool(ctx context.Context, t *Tool, c llm.ToolCall) (string, boo
 		r.mu.Lock()
 		r.tried = append(r.tried, t.Name)
 		r.mu.Unlock()
-		content, err = t.Run(context.WithValue(ctx, activeKey{}, active{r, c.ID, func(note string) {
-			if !t.Quiet {
-				r.turn.emit(Event{Type: EventTool, Tool: &ToolEvent{ID: c.ID, Title: t.Title, Status: "running", Note: note}})
-			}
-		}}), c.Arguments)
+		content, err = t.Run(context.WithValue(ctx, activeKey{}, active{r, c.ID, func(note string) { emit("running", note) }}), c.Arguments)
 	}
 	if err == nil {
 		r.mu.Lock()
 		r.worked = append(r.worked, t.Name)
 		r.mu.Unlock()
 	}
-	event.Status = "ok"
+	status := "ok"
 	cause := ""
 	if err != nil {
-		event.Status = "error"
+		status = "error"
 		content = "执行失败"
 		if e, ok := errors.AsType[*ToolError](err); ok {
-			event.Status, content = e.Status, e.Message
+			status, content = e.Status, e.Message
 			if e.Cause != nil {
 				cause = "\n" + e.Cause.Error()
 			}
@@ -177,11 +182,11 @@ func (r *run) runTool(ctx context.Context, t *Tool, c llm.ToolCall) (string, boo
 			slog.Warn("工具执行失败", "tool", c.Name, "error", err)
 		}
 	}
-	emit()
-	r.step(Step{Kind: "tool", Name: c.Name, Status: event.Status, Input: string(c.Arguments), Output: content + cause, MS: time.Since(started).Milliseconds()})
+	emit(status, "")
+	r.step(Step{Kind: "tool", Name: c.Name, Status: status, Input: string(c.Arguments), Output: content + cause, MS: time.Since(started).Milliseconds()})
 	if !t.Quiet {
 		r.mu.Lock()
-		r.extra.Actions = append(r.extra.Actions, Action{Title: t.Title, Status: event.Status, Write: t.Write})
+		r.extra.Actions = append(r.extra.Actions, Action{Title: t.Title, Status: status, Write: t.Write})
 		r.mu.Unlock()
 	}
 	return r.fit(content), err != nil
@@ -311,6 +316,7 @@ func (r *run) toolbox(ctx context.Context, functions []protocol.Function) []Tool
 			Name: toolSearch, Title: "查找站内内容", ReadOnly: true, External: true,
 			Description: "检索网站的公开内容。query 用关键词或一句话描述要找的内容；留空时按更新时间从新到旧列出。返回标题、地址和相关片段。",
 			Parameters:  schema(`{"type":"object","properties":{"query":{"type":"string"},"type":{"type":"string","description":"只看某类内容"},"tag":{"type":"string","description":"只看带某个标签的内容"},"limit":{"type":"integer","minimum":1,"maximum":20}}}`),
+			Subject:     "query",
 			Run:         r.search,
 		},
 		{
@@ -441,6 +447,7 @@ func (r *run) search(ctx context.Context, args json.RawMessage) (string, error) 
 	}
 	for i, h := range hits {
 		r.remember(h.Title, h.URL)
+		Found(ctx, Source{Title: h.Title, URL: h.URL})
 		hits[i].Excerpt = clip(h.Excerpt, 1500)
 	}
 	return toJSON(hits)
@@ -464,6 +471,7 @@ func (r *run) read(ctx context.Context, args json.RawMessage) (string, error) {
 		return "", err
 	}
 	r.remember(d.Title, d.URL)
+	Found(ctx, Source{Title: d.Title, URL: d.URL})
 	body := []rune(d.Body)
 	start := min(max(in.Offset, 0), len(body))
 	end := min(start+readRunes, len(body))
