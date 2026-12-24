@@ -1,6 +1,6 @@
 import { iconProps } from "@violet/ui";
 import { cn } from "cn";
-import { ChevronLeft, ChevronRight, GripHorizontal } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { animate } from "motion/react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
@@ -20,6 +20,7 @@ import {
 	interpolateSlot,
 	type PhotoStackSlot,
 	PULL_THRESHOLD_RATIO,
+	RETREAT_CANCEL_RATIO,
 	recentVelocity,
 	recordSample,
 	type StackDirection,
@@ -36,7 +37,7 @@ export interface PhotoStackStageProps {
 	aspectClass: string;
 	stageClassName?: string;
 	loading?: "eager" | "lazy";
-	/** 是否渲染舞台浮动覆盖层（页码胶囊、拖动把手与翻页钮），默认 true。 */
+	/** 是否渲染舞台浮动覆盖层（页码胶囊与翻页钮），默认 true。 */
 	overlay?: boolean;
 	/** 队形编排：scatter 逐张飞离（展开前），assemble 从散开位收拢（收起后挂载）。 */
 	formation?: PhotoStackFormation;
@@ -84,6 +85,8 @@ export function PhotoStackStage({
 	const pointerMaxDelta = useRef(0);
 	/** 按下的卡片或箭头，松手时没有拖动就当作点击；step 是要翻的方向，0 为打开顶图。 */
 	const pressed = useRef<{ step: -1 | 0 | 1; button: HTMLButtonElement } | null>(null);
+	/** 当前方向上拖得最远的位移，换向后重新计。 */
+	const dragPeak = useRef(0);
 	const suppressClickUntil = useRef(0);
 	const suppressClickTimer = useRef(0);
 	const settling = useRef(false);
@@ -535,6 +538,7 @@ export function PhotoStackStage({
 		settling.current = false;
 		pointerStartX.current = event.clientX;
 		pointerMaxDelta.current = 0;
+		dragPeak.current = 0;
 		const button =
 			event.target instanceof Element
 				? event.target.closest<HTMLButtonElement>("button[data-stack-step]")
@@ -581,6 +585,9 @@ export function PhotoStackStage({
 		const value = motionOf(top, safeIndex);
 		const rawDelta = event.clientX - pointerStartX.current;
 		pointerMaxDelta.current = Math.max(pointerMaxDelta.current, Math.abs(rawDelta));
+		if (rawDelta * dragPeak.current <= 0 || Math.abs(rawDelta) > Math.abs(dragPeak.current)) {
+			dragPeak.current = rawDelta;
+		}
 		if (pointerMaxDelta.current > 8) {
 			suppressClick();
 		}
@@ -589,17 +596,10 @@ export function PhotoStackStage({
 		const width = stackWidth || 280;
 		const direction: StackDirection = rawDelta < 0 ? "right" : "left";
 		const result = getDraggedTopSlot(rawDelta, width, canFlip);
-		const {
-			topSlot: rawTopSlot,
-			rotateY,
-			isPastThreshold: past,
-			pullProgress,
-			insertProgress,
-		} = result;
+		const { topSlot: rawTopSlot, rotateY, isPastThreshold: past, pullProgress } = result;
 		const originWeight = 1 - pullProgress;
-		const xOriginWeight = past ? 1 - insertProgress : 1;
 		const topSlot: PhotoStackSlot = {
-			x: rawTopSlot.x + dragOrigin.current.x * xOriginWeight,
+			x: rawTopSlot.x + dragOrigin.current.x,
 			y: rawTopSlot.y + dragOrigin.current.y * originWeight,
 			rotate: rawTopSlot.rotate + dragOrigin.current.rotate * originWeight,
 			scale: rawTopSlot.scale + (dragOrigin.current.scale - 1) * originWeight,
@@ -670,13 +670,22 @@ export function PhotoStackStage({
 		const canFlip =
 			(direction === 1 && safeIndex < images.length - 1) ||
 			(direction === -1 && safeIndex > 0);
-		const flipThreshold = Math.min((stackWidth || 280) * FLIP_THRESHOLD_RATIO, 80);
+		const width = stackWidth || 280;
+		const flipThreshold = Math.min(width * FLIP_THRESHOLD_RATIO, 80);
+		const retreat =
+			rawDelta * dragPeak.current > 0 ? Math.abs(dragPeak.current) - Math.abs(rawDelta) : 0;
 		const vel = recentVelocity(dragSamples.current, 160, event.timeStamp);
-		const flipped = canFlip && shouldFlip(rawDelta, vel, flipThreshold, canFlip);
+		const flipped = shouldFlip(
+			rawDelta,
+			vel,
+			flipThreshold,
+			canFlip,
+			retreat,
+			width * RETREAT_CANCEL_RATIO,
+		);
 		if (flipped) {
 			const releaseVelocity = vel;
-			const completePullPhase =
-				Math.abs(rawDelta) < (stackWidth || 280) * PULL_THRESHOLD_RATIO;
+			const completePullPhase = Math.abs(rawDelta) < width * PULL_THRESHOLD_RATIO;
 			if (!completePullPhase) setIsPastThreshold(true);
 			insertToSlot(direction, value, releaseVelocity, completePullPhase, rawDelta);
 		} else {
@@ -848,11 +857,6 @@ export function PhotoStackStage({
 							<ChevronRight {...iconProps(16)} />
 						</button>
 					) : null}
-					<div className="pointer-events-none absolute inset-x-0 bottom-3 z-110 flex justify-center">
-						<span className="rounded-full bg-card/80 p-1.5 backdrop-blur-sm">
-							<GripHorizontal className="size-4 text-foreground/90" />
-						</span>
-					</div>
 					<div className="pointer-events-none absolute bottom-3 inset-s-3 z-110 rounded-full bg-card/80 px-2 py-0.5 font-mono text-[10px] text-foreground/90 backdrop-blur-sm">
 						{safeIndex + 1} / {images.length}
 					</div>

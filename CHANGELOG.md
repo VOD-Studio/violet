@@ -7,6 +7,22 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.34](https://github.com/VOD-Studio/violet/compare/v2.34.33...v2.34.34) (2026-12-24)
+
+
+### 新增
+
+* **web/chat:** 聊天合并图片支持展开 ([55b2c3c](https://github.com/VOD-Studio/violet/commit/55b2c3c18ad5ada1861bdc84198df57b43a703ea))
+
+
+### 修复
+
+* **chat:** 修复跨站视频与合并图片交互 ([c191bd2](https://github.com/VOD-Studio/violet/commit/c191bd20b79e96174ee6f8f2204a3b68fa16d65f))
+* **chat:** 恢复含多个视频的 QuickTime 来件 ([8fa7b4d](https://github.com/VOD-Studio/violet/commit/8fa7b4d9e69d12a8f97ec6019c03d76e62ed288c))
+* **chat:** 恢复带配文的 QuickTime 来件并支持回滚 ([371a263](https://github.com/VOD-Studio/violet/commit/371a2633951b444b39f65f0c2d6f75880190b4df))
+* **chat:** 跨站收发 QuickTime 视频 ([5943845](https://github.com/VOD-Studio/violet/commit/59438450e3ab9f9e48ec3ca20c2627467c881e6c))
+* **web/ui:** 照片堆叠按手势意图翻页 ([b95e8d8](https://github.com/VOD-Studio/violet/commit/b95e8d8d593d98cece00d574943a9abea230ba7e))
+
 ## [2.34.33](https://github.com/VOD-Studio/violet/compare/v2.34.32...v2.34.33) (2026-12-24)
 
 

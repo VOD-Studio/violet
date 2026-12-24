@@ -747,7 +747,7 @@ it("自动账号的图片、贴纸和单独的表情与普通成员一样不套�
 	});
 });
 
-it("带配文的合并多图保留 PhotoStack 画廊并在下方展示配文，视频消息渲染播放器与放大入口", () => {
+it("带配文的合并多图保留 PhotoStack 画廊并在下方展示配文，视频消息渲染播放器与放大入口", async () => {
 	const onImage = vi.fn();
 	const onImages = vi.fn();
 	const onVideo = vi.fn();
@@ -771,6 +771,14 @@ it("带配文的合并多图保留 PhotoStack 画廊并在下方展示配文，�
 	expect(container.querySelector('[data-chat-standalone-media="gallery"]')).not.toBeNull();
 	expect(container.querySelector("[data-photo-stack]")).not.toBeNull();
 	expect(screen.getByText("今日份合集")).toBeTruthy();
+
+	fireEvent.click(screen.getByRole("button", { name: /展开/ }));
+	fireEvent.click(await screen.findByRole("button", { name: "查看第 2 张图片" }));
+	expect(onImages).toHaveBeenCalledWith([media, mediaB], 1, expect.any(HTMLElement));
+	fireEvent.click(screen.getByRole("button", { name: /收起/ }));
+	await waitFor(() =>
+		expect(screen.queryByRole("button", { name: "查看第 2 张图片" })).toBeNull(),
+	);
 
 	const videoMedia = {
 		id: "video-1",
