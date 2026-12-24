@@ -55,7 +55,7 @@ function ModelVoice({ model, kind, value, onChange }: Editing & { model: Model; 
 	const spare = hints[0]?.voice ?? String(model.extra?.voice ?? "");
 	const describe = (id: string) => {
 		const known = voices.find((v) => v.id === id);
-		return hints.find((h) => h.voice === id)?.name || (known && label(known)) || id;
+		return hints.find((h) => h.voice === id)?.name || known?.name || id;
 	};
 	const played = useRef<{ of: string; audio: HTMLAudioElement }>(null);
 	useEffect(() => () => played.current?.audio.pause(), []);
@@ -93,7 +93,13 @@ function ModelVoice({ model, kind, value, onChange }: Editing & { model: Model; 
 							...hints.map((h) => ({ value: h.voice, label: h.name || h.voice, group: "适合它的", also: h.voice })),
 							...voices
 								.filter((v) => !hints.some((h) => h.voice === v.id))
-								.map((v) => ({ value: v.id, label: label(v), group: v.group ?? "可选的音色", also: v.id })),
+								.map((v) => ({
+									value: v.id,
+									label: v.name || v.id,
+									group: v.group ?? "可选的音色",
+									also: `${v.id} ${v.note ?? ""}`,
+									note: v.note && <span className="text-mut text-sm @md:max-w-3/5">{v.note}</span>,
+								})),
 						]}
 					/>
 				</div>
@@ -104,5 +110,3 @@ function ModelVoice({ model, kind, value, onChange }: Editing & { model: Model; 
 		</Field>
 	);
 }
-
-const label = ({ id, name, note }: Voice) => `${name || id}${note ? `（${note}）` : ""}`;

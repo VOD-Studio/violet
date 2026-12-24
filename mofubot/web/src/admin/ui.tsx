@@ -863,7 +863,11 @@ export function Choice({
 	);
 }
 
-/** 可以直接填写，也可以从建议里挑的输入框。输入时按空格分开的词筛选，options 里没有的值照样可以提交 */
+/**
+ * 可以直接填写，也可以从建议里挑的输入框。输入时按空格分开的词筛选，options 里没有的值照样可以提交。
+ *
+ * 框里显示选项的名称。名称和值不同时，还能筛出选项的文字只当作搜索，不会被存成值
+ */
 export function Combo({
 	value,
 	onChange,
@@ -874,24 +878,39 @@ export function Combo({
 	const input = useRef<HTMLInputElement>(null);
 	const list = useRef<HTMLDivElement>(null);
 	const [open, setOpen] = useState(false);
-	// 打开时先列出全部，开始输入才筛选
-	const [typed, setTyped] = useState(false);
+	// 正在输入的文字，没有输入时为 null。打开时先列出全部，开始输入才筛选
+	const [text, setText] = useState<string | null>(null);
+	// 开始输入之前的值
+	const before = useRef(value);
 	const [active, setActive] = useState(-1);
-	const words = typed ? value.toLowerCase().split(/\s+/).filter(Boolean) : [];
-	const groups = Map.groupBy(
-		options.filter((o) => words.every((word) => `${o.label} ${o.group ?? ""} ${o.also ?? ""}`.toLowerCase().includes(word))),
-		(o) => o.group ?? "",
-	);
+	const search = (typed: string) => {
+		const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
+		return options.filter((o) =>
+			words.every((word) => `${o.label} ${o.group ?? ""} ${o.also ?? ""}`.toLowerCase().includes(word)),
+		);
+	};
+	const groups = Map.groupBy(search(text ?? ""), (o) => o.group ?? "");
 	const shown = [...groups.values()].flat();
 	const visible = open && shown.length > 0;
 	const show = () => {
 		if (open) return;
-		setTyped(false);
+		setText(null);
 		setActive(options.findIndex((o) => o.value === value));
 		setOpen(true);
 	};
+	const type = (typed: string) => {
+		if (text === null) before.current = value;
+		const named = options.some((o) => o.label !== o.value);
+		const exact = options.find((o) => o.value === typed || o.label === typed);
+		const searching = named && typed.trim() !== "" && !exact && search(typed).length > 0;
+		setText(typed);
+		setActive(searching ? 0 : -1);
+		setOpen(true);
+		onChange(searching ? before.current : (exact?.value ?? typed));
+	};
 	const pick = (option: Option) => {
 		onChange(option.value);
+		setText(null);
 		setOpen(false);
 	};
 	const reveal = (block: ScrollLogicalPosition) =>
@@ -915,16 +934,14 @@ export function Combo({
 						aria-activedescendant={visible && active >= 0 ? `${listId}-${active}` : undefined}
 						autoComplete="off"
 						spellCheck={false}
-						value={value}
+						value={text ?? options.find((o) => o.value === value)?.label ?? value}
 						className="h-12 min-w-0 flex-1 bg-transparent pl-4.5 text-base md:text-[15px]"
 						onClick={show}
-						onBlur={() => setOpen(false)}
-						onChange={(e) => {
-							onChange(e.currentTarget.value);
-							setTyped(true);
-							setActive(-1);
-							setOpen(true);
+						onBlur={() => {
+							setOpen(false);
+							setText(null);
 						}}
+						onChange={(e) => type(e.currentTarget.value)}
 						onKeyDown={(e) => {
 							const option = shown[active];
 							if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -961,7 +978,7 @@ export function Combo({
 				</div>
 			</PopoverAnchor>
 			<PopoverContent
-				className="w-(--radix-popover-trigger-width) p-1.5"
+				className="w-(--radix-popover-trigger-width) min-w-[min(18rem,calc(100vw-2rem))] p-1.5"
 				onOpenAutoFocus={(e) => {
 					e.preventDefault();
 					reveal("center");
@@ -1000,7 +1017,6 @@ export function Combo({
 										className={cn(
 											"wrap-anywhere flex min-h-11 items-center gap-3 rounded-2xl px-3 py-2 text-[15px] transition-colors",
 											o.value === value ? "bg-sun text-plum" : index === active ? "bg-lilac" : "hover:bg-lilac",
-											o.value === value && index === active && "shadow-[inset_0_0_0_2px_var(--accent)]",
 										)}
 									>
 										<Labelled note={o.note}>{o.label}</Labelled>
