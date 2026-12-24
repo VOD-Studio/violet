@@ -1,6 +1,7 @@
 import type { AggregatedReaction } from "@entities/reaction/model/types";
 import { apiDelete, apiGet, apiGetPaged, apiPatch, apiPost } from "@shared/api/request";
 import type {
+	ChatBotCommands,
 	ChatConversation,
 	ChatMember,
 	ChatMessage,
@@ -32,6 +33,8 @@ export const fetchChatConversation = (id: string, signal?: AbortSignal) =>
 
 export const fetchChatMembers = (id: string) =>
 	apiGet<ChatMember[]>(`/chat/conversations/${id}/members`);
+export const fetchChatBotCommands = (id: string) =>
+	apiGet<ChatBotCommands[]>(`/chat/conversations/${id}/commands`);
 
 export const fetchChatMessages = (id: string, cursor?: string, limit = 50, signal?: AbortSignal) =>
 	apiGetPaged<ChatMessage>(`/chat/conversations/${id}/messages`, {

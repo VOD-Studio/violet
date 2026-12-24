@@ -205,6 +205,8 @@ export function MessageComposer({
 						resetNonce={composer.resetNonce}
 						onImageUploadsChange={composer.onImagesChange}
 						mentionCandidates={composer.mentionCandidates}
+						commandCandidates={composer.commandCandidates}
+						commandsLoading={composer.commandsLoading}
 						inlineOverlay={
 							recording
 								? {

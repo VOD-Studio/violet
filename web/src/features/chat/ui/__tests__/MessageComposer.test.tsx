@@ -15,6 +15,7 @@ const sendMocks = vi.hoisted(() => ({
 vi.mock("../../api/queries", () => ({
 	useSendChatMessage: () => ({ mutateAsync: sendMocks.mutateAsync, isPending: false }),
 	useChatMembers: () => ({ data: activeMembers }),
+	useChatBotCommands: () => ({ data: undefined, isLoading: false }),
 	useChatMessages: () => ({ data: messagePages ? { pages: messagePages } : undefined }),
 	useEditChatMessage: () => ({ mutate: sendMocks.edit, isPending: false }),
 }));

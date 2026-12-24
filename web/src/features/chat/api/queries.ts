@@ -37,6 +37,7 @@ import {
 	deleteChatMessage,
 	deleteChatPushSubscription,
 	editChatMessage,
+	fetchChatBotCommands,
 	fetchChatContacts,
 	fetchChatConversation,
 	fetchChatConversations,
@@ -95,6 +96,15 @@ export const useChatMembers = (id: string | null) =>
 		queryFn: () => fetchChatMembers(id as string),
 		staleTime: CHAT_LIVE_STALE_TIME,
 		enabled: Boolean(id),
+	});
+
+/** 会话里机器人接受的命令。插件启停不推送事件，隔一分钟重新读取。 */
+export const useChatBotCommands = (id: string, enabled: boolean) =>
+	useQuery({
+		queryKey: chatKeys.commands(id),
+		queryFn: () => fetchChatBotCommands(id),
+		staleTime: 60_000,
+		enabled,
 	});
 
 export const useChatMessages = (id: string | null) => {

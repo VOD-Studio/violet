@@ -90,6 +90,26 @@ export interface ChatMember {
 	description?: string;
 }
 
+/** 机器人接受的一个以 `/` 开头的命令。 */
+export interface ChatBotCommand {
+	/** 不含开头的斜杠。 */
+	name: string;
+	aliases?: string[];
+	description?: string;
+	/** 提供它的插件名称，机器人自己的命令没有。 */
+	source?: string;
+	/** 只有网站管理员能用。 */
+	admin?: boolean;
+	/** 要同时 @ 机器人才执行。 */
+	requires_mention?: boolean;
+}
+
+/** 会话里一个机器人和它接受的命令。 */
+export interface ChatBotCommands {
+	bot: ChatUser;
+	commands: ChatBotCommand[];
+}
+
 export interface ChatMedia {
 	id: string;
 	url: string;
