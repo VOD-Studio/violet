@@ -19,6 +19,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/plugin"
 	"github.com/VOD-Studio/mofubot/internal/settings"
 	"github.com/VOD-Studio/mofubot/internal/site"
+	"github.com/VOD-Studio/mofubot/internal/sticker"
 	"github.com/VOD-Studio/mofubot/protocol"
 	mofubot "github.com/VOD-Studio/mofubot/sdk/go"
 )
@@ -150,6 +151,10 @@ func TestChatKeepsTypingWhileLooking(t *testing.T) {
 	}
 	list[0].Vision = true
 	if _, err := r.app.Assistant.Models.SaveModel(t.Context(), list[0]); err != nil {
+		t.Fatal(err)
+	}
+	// 收藏表情也要识图，关掉以免它先用掉 during。
+	if err := r.app.Chat.Stickers.SaveSettings(t.Context(), sticker.Settings{}); err != nil {
 		t.Fatal(err)
 	}
 	r.model.mu.Lock()
