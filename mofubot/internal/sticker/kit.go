@@ -1,6 +1,7 @@
 package sticker
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha1" // #nosec G505 -- 只用于核对套组清单给出的文件指纹
 	"encoding/hex"
@@ -28,8 +29,11 @@ import (
 const SourceKit = "kit"
 
 const (
-	kitSchema  = "sticker-kit/1"
-	kitKey     = "sticker_kit"
+	kitSchema = "sticker-kit/1"
+	kitsKey   = "sticker_kits"
+	// oldKitKey 是只支持一个套组时的安装记录。
+	oldKitKey  = "sticker_kit"
+	maxKits    = 20
 	maxKitFile = 8 << 20
 	// maxKitImage 比上传的上限宽，动图套组里有不少超过 2 MB 的。
 	maxKitImage = 6 << 20
@@ -40,26 +44,44 @@ var kitName = regexp.MustCompile(`^[\w-]+$`)
 // errSkip 表示单张图片不可用，不影响其余图片。
 var errSkip = errors.New("图片不可用")
 
-// kitState 是套组的安装记录。
+// kitState 是一个套组的安装记录。
 type kitState struct {
 	URL    string             `json:"url"`
 	Credit *assistant.Source  `json:"credit,omitempty"`
+	Packs  []Pack             `json:"packs,omitempty"`
 	Items  map[string]kitItem `json:"items"`
 }
 
 type kitItem struct {
 	Hash    string `json:"hash"`
 	Sticker string `json:"sticker"`
+	Pack    string `json:"pack,omitempty"`
 }
 
-// KitStatus 是在线套组的同步情况。
-type KitStatus struct {
-	Credit  *assistant.Source `json:"credit,omitempty"`
-	Total   int               `json:"total"`
-	Done    int               `json:"done"`
-	Syncing bool              `json:"syncing"`
-	Error   string            `json:"error,omitempty"`
+// Pack 是套组里的一组表情，由作者划分。
+type Pack struct {
+	// ID 是分组编号，见 Settings.Off。
+	ID    string `json:"id"`
+	Title string `json:"title"`
 }
+
+// Kit 是一个在线套组和它的同步情况。
+type Kit struct {
+	URL    string            `json:"url"`
+	Credit *assistant.Source `json:"credit,omitempty"`
+	Packs  []Pack            `json:"packs"`
+	progress
+}
+
+// progress 是同步进度，Total 与 Done 只算启用的分组。
+type progress struct {
+	Total   int    `json:"total"`
+	Done    int    `json:"done"`
+	Syncing bool   `json:"syncing"`
+	Error   string `json:"error,omitempty"`
+}
+
+func packID(address, pack string) string { return address + "#" + pack }
 
 type kitMeta struct {
 	Schema      string `json:"schema"`
@@ -70,6 +92,10 @@ type kitMeta struct {
 			URL string `json:"url"`
 		} `json:"links"`
 	} `json:"attribution"`
+	Packs []struct {
+		Key   string `json:"key"`
+		Title string `json:"title"`
+	} `json:"packs"`
 	Stickers []struct {
 		ID      string   `json:"id"`
 		Text    string   `json:"text"`
@@ -98,7 +124,14 @@ func (s *Service) Run(ctx context.Context) {
 	}
 	for {
 		wait := 24 * time.Hour
-		if err := s.SyncKit(ctx); err != nil && ctx.Err() == nil {
+		sync, stop := context.WithCancel(ctx)
+		s.mu.Lock()
+		s.stop = stop
+		s.mu.Unlock()
+		err := s.SyncKits(sync)
+		interrupted := sync.Err() != nil
+		stop()
+		if err != nil && !interrupted {
 			slog.Warn("同步在线表情套组失败，稍后重试", "error", err)
 			wait = 10 * time.Minute
 		}
@@ -111,65 +144,137 @@ func (s *Service) Run(ctx context.Context) {
 	}
 }
 
-// KitStatus 返回最近一次同步的情况。
-func (s *Service) KitStatus() KitStatus {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.status
+// kitStates 读取全部套组的安装记录。
+func (s *Service) kitStates(ctx context.Context) ([]*kitState, error) {
+	var list []*kitState
+	if err := s.db.Setting(ctx, kitsKey, &list); err != nil || list != nil {
+		return list, err
+	}
+	old := &kitState{}
+	if err := s.db.Setting(ctx, oldKitKey, old); err != nil || old.URL == "" {
+		return nil, err
+	}
+	return []*kitState{old}, nil
 }
 
-func (s *Service) report(update func(*KitStatus)) {
+// Kits 按设置的顺序列出在线套组。
+func (s *Service) Kits(ctx context.Context) ([]Kit, error) {
+	config, err := s.Settings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	states, err := s.kitStates(ctx)
+	if err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	update(&s.status)
+	out := make([]Kit, 0, len(config.Kits))
+	for _, address := range config.Kits {
+		v := Kit{URL: address, Packs: []Pack{}, progress: s.syncs[address]}
+		for _, state := range states {
+			if state.URL == address {
+				v.Credit, v.Packs = state.Credit, append(v.Packs, state.Packs...)
+			}
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+func (s *Service) report(address string, update func(*progress)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v := s.syncs[address]
+	update(&v)
+	s.syncs[address] = v
 }
 
 func validKit(raw string) error {
-	if raw == "" {
-		return nil
-	}
-	if u, err := url.Parse(raw); err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
-		return fmt.Errorf("%w: 套组地址必须以 https:// 开头", ErrInvalid)
+	if u, err := url.Parse(raw); err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || strings.Contains(raw, "#") {
+		return fmt.Errorf("%w: 套组地址必须以 https:// 开头，不能带 #", ErrInvalid)
 	}
 	return nil
 }
 
-// SyncKit 让表情库与设置里的在线套组一致：下载新增和更新的图片，移除作者撤下的图片。
-// 管理员删除或拒绝过的表情保持原样；换掉或清空套组地址时移除原套组的全部表情。
-func (s *Service) SyncKit(ctx context.Context) (err error) {
+// SyncKits 让表情库与设置里的在线套组一致：下载新增和更新的图片，移除作者撤下的图片。
+// 管理员删除或拒绝过的表情保持原样。去掉的套组移除它的表情，停用的分组保留已有的、不再更新。
+// 一个套组失败不影响其余的。
+func (s *Service) SyncKits(ctx context.Context) error {
 	config, err := s.Settings(ctx)
 	if err != nil {
 		return err
 	}
-	state := kitState{}
-	if err := s.db.Setting(ctx, kitKey, &state); err != nil {
+	all, err := s.kitStates(ctx)
+	if err != nil {
 		return err
 	}
-	if state.URL != config.Kit {
-		if _, err := s.db.Write.ExecContext(ctx, `DELETE FROM stickers WHERE source = ?`, SourceKit); err != nil {
-			return err
-		}
-		state = kitState{URL: config.Kit}
-		if err := s.db.SetSetting(ctx, kitKey, state); err != nil {
-			return err
+	states := make([]*kitState, 0, len(config.Kits))
+	for _, address := range config.Kits {
+		i := slices.IndexFunc(all, func(v *kitState) bool { return v.URL == address })
+		if i < 0 {
+			states = append(states, &kitState{URL: address})
+		} else {
+			states = append(states, all[i])
 		}
 	}
-	s.report(func(v *KitStatus) { *v = KitStatus{Credit: state.Credit, Syncing: config.Kit != ""} })
-	if config.Kit == "" {
-		return nil
+	if err := s.saveKits(ctx, states); err != nil {
+		return err
 	}
-	defer func() {
-		s.report(func(v *KitStatus) {
+	var errs []error
+	for _, state := range states {
+		err := s.syncKit(ctx, config, state, states)
+		if ctx.Err() != nil {
+			return ctx.Err() // 进度留给下一次同步更新
+		}
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", state.URL, err))
+		}
+		s.report(state.URL, func(v *progress) {
 			v.Syncing = false
 			if err != nil {
 				v.Error = err.Error()
 			}
 		})
-	}()
-	return s.syncKit(ctx, config.Kit, &state)
+	}
+	return errors.Join(errs...)
 }
 
-func (s *Service) syncKit(ctx context.Context, address string, state *kitState) error {
+// saveKits 保存留下的套组，并删除不属于它们的套组表情，包括上次存到一半的。
+func (s *Service) saveKits(ctx context.Context, keep []*kitState) error {
+	used := []string{}
+	for _, state := range keep {
+		for _, item := range state.Items {
+			used = append(used, item.Sticker)
+		}
+	}
+	raw, _ := json.Marshal(used)
+	if _, err := s.db.Write.ExecContext(ctx, `DELETE FROM stickers WHERE source = ? AND id NOT IN (SELECT value FROM json_each(?))`, SourceKit, string(raw)); err != nil {
+		return err
+	}
+	return s.db.SetSetting(ctx, kitsKey, keep)
+}
+
+// dropItem 删除套组里的一张表情。几个套组里有同一张图时只存一份，还有别的套组用着就留下。
+func (s *Service) dropItem(ctx context.Context, id string, keep []*kitState) error {
+	for _, state := range keep {
+		for _, item := range state.Items {
+			if item.Sticker == id {
+				return nil
+			}
+		}
+	}
+	_, err := s.db.Write.ExecContext(ctx, `DELETE FROM stickers WHERE id = ? AND source = ?`, id, SourceKit)
+	return err
+}
+
+func (s *Service) syncKit(ctx context.Context, config Settings, state *kitState, states []*kitState) error {
+	address := state.URL
+	off := func(pack string) bool { return slices.Contains(config.Off, packID(address, pack)) }
+	if len(state.Packs) > 0 && !slices.ContainsFunc(state.Packs, func(v Pack) bool { return !slices.Contains(config.Off, v.ID) }) {
+		return nil // 全部停用，不用去作者的网站查
+	}
+	s.report(address, func(v *progress) { *v = progress{Syncing: true} })
 	if err := validKit(address); err != nil {
 		return err
 	}
@@ -202,10 +307,31 @@ func (s *Service) syncKit(ctx context.Context, address string, state *kitState) 
 			break
 		}
 	}
-	if err := s.db.SetSetting(ctx, kitKey, state); err != nil {
+	titles := map[string]string{}
+	for _, v := range meta.Packs {
+		titles[v.Key] = strings.TrimSpace(v.Title)
+	}
+	state.Packs = nil
+	total := 0
+	for _, item := range manifest.Items {
+		if id := packID(address, item.Pack); !slices.ContainsFunc(state.Packs, func(v Pack) bool { return v.ID == id }) {
+			state.Packs = append(state.Packs, Pack{ID: id, Title: clip(cmp.Or(titles[item.Pack], item.Pack), 60)})
+		}
+		if old, ok := state.Items[item.ID]; ok {
+			old.Pack = item.Pack
+			state.Items[item.ID] = old
+		}
+		if !off(item.Pack) {
+			total++
+		}
+	}
+	slices.SortFunc(state.Packs, func(a, b Pack) int { return cmp.Compare(a.ID, b.ID) })
+	save := func() error { return s.db.SetSetting(ctx, kitsKey, states) }
+	if err := save(); err != nil {
 		return err
 	}
-	s.report(func(v *KitStatus) { v.Credit, v.Total = state.Credit, len(manifest.Items) })
+	done := func(v *progress) { v.Done++ }
+	s.report(address, func(v *progress) { v.Total = total })
 
 	known := map[string]int{}
 	for i, v := range meta.Stickers {
@@ -214,10 +340,13 @@ func (s *Service) syncKit(ctx context.Context, address string, state *kitState) 
 	listed := map[string]bool{}
 	for _, item := range manifest.Items {
 		listed[item.ID] = true
+		if off(item.Pack) {
+			continue
+		}
 		i, ok := known[item.ID]
 		old, installed := state.Items[item.ID]
 		if !ok || installed && old.Hash == item.Hash {
-			s.report(func(v *KitStatus) { v.Done++ })
+			s.report(address, done)
 			continue
 		}
 		about := meta.Stickers[i]
@@ -243,22 +372,27 @@ func (s *Service) syncKit(ctx context.Context, address string, state *kitState) 
 		if err != nil {
 			return err
 		}
-		state.Items[item.ID] = kitItem{Hash: item.Hash, Sticker: id}
-		if err := s.db.SetSetting(ctx, kitKey, state); err != nil {
+		state.Items[item.ID] = kitItem{Hash: item.Hash, Sticker: id, Pack: item.Pack}
+		if old.Sticker != "" && old.Sticker != id {
+			if err := s.dropItem(ctx, old.Sticker, states); err != nil {
+				return err
+			}
+		}
+		if err := save(); err != nil {
 			return err
 		}
-		s.report(func(v *KitStatus) { v.Done++ })
+		s.report(address, done)
 	}
 	for id, item := range state.Items {
 		if listed[id] {
 			continue
 		}
-		if _, err := s.db.Write.ExecContext(ctx, `DELETE FROM stickers WHERE id = ? AND source = ?`, item.Sticker, SourceKit); err != nil {
+		delete(state.Items, id)
+		if err := s.dropItem(ctx, item.Sticker, states); err != nil {
 			return err
 		}
-		delete(state.Items, id)
 	}
-	return s.db.SetSetting(ctx, kitKey, state)
+	return save()
 }
 
 // replaceKitItem 下载一张图片并返回表情编号。old 是同一张图的旧版本，更新时沿用它的审核结果。
@@ -284,11 +418,6 @@ func (s *Service) replaceKitItem(ctx context.Context, address, hash, old string,
 	v, err := s.install(ctx, data, SourceKit, wanted)
 	if err != nil {
 		return "", err
-	}
-	if old != "" && old != v.ID {
-		if _, err := s.db.Write.ExecContext(ctx, `DELETE FROM stickers WHERE id = ? AND source = ?`, old, SourceKit); err != nil {
-			return "", err
-		}
 	}
 	return v.ID, nil
 }
@@ -334,7 +463,13 @@ func (s *Service) credit(ctx context.Context, v *Sticker) (*assistant.Source, er
 	if v.Source != SourceKit {
 		return nil, nil
 	}
-	state := kitState{}
-	err := s.db.Setting(ctx, kitKey, &state)
-	return state.Credit, err
+	states, err := s.kitStates(ctx)
+	for _, state := range states {
+		for _, item := range state.Items {
+			if item.Sticker == v.ID {
+				return state.Credit, err
+			}
+		}
+	}
+	return nil, err
 }

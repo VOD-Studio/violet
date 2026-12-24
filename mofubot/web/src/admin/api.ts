@@ -357,9 +357,13 @@ export interface Sticker {
 	source: string;
 	note?: string;
 	uses: number;
+	/** 所在的分组，有一个启用就能用 */
+	groups: string[];
 }
-/** 在线套组的同步情况 */
+/** 一个在线套组和它的同步情况 */
 export interface StickerKit {
+	url: string;
+	packs: { id: string; title: string }[];
 	credit?: { title: string; url: string };
 	total: number;
 	done: number;
@@ -368,8 +372,9 @@ export interface StickerKit {
 }
 export interface StickerLibrary {
 	stickers: Sticker[];
-	settings: { collect: boolean; max_collected: number; kit: string };
-	kit: StickerKit;
+	/** off 是停用的分组 */
+	settings: { collect: boolean; max_collected: number; kits: string[]; off: string[] };
+	kits: StickerKit[];
 	can_analyze: boolean;
 }
 export interface PluginField {
