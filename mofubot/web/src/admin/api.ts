@@ -145,7 +145,7 @@ export interface ServiceStatus {
 }
 /** 来源提供的一个模型 */
 /** voice 既能说又能听 */
-export type Use = "chat" | "embedding" | "image" | "speech" | "hearing" | "voice" | "other";
+export type Use = "chat" | "embedding" | "image" | "speech" | "song" | "hearing" | "voice" | "other";
 export interface CatalogModel {
 	id: string;
 	name?: string;
@@ -194,7 +194,7 @@ export interface Settings {
 	persona_id: string;
 	timezone: string;
 	widget: { enabled: boolean; color: string; position: string };
-	limits: { guest_messages: number; user_messages: number; tokens: number; pictures: number; voices: number };
+	limits: { guest_messages: number; user_messages: number; tokens: number; pictures: number; voices: number; songs: number };
 	disabled_functions: string[];
 	guests_allowed: boolean;
 	retention_days: number;

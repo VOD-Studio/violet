@@ -14,6 +14,7 @@ const TASKS: Record<string, string> = {
 	embedding: "内容检索",
 	image: "画图",
 	speech: "说话",
+	song: "唱歌",
 	hearing: "听语音",
 	search: "联网",
 	test: "测试",

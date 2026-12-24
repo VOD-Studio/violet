@@ -175,12 +175,13 @@ export function SettingsTab({ base, site }: { base: string; site: Site }) {
 					</Field>
 				</Card>
 				<div className="flex flex-col gap-6 md:max-xl:col-span-2">
-					<Card tone="lemon" tape title="每天最多" hint="访客按来源地址算，后三项整个网站合计。" className="gap-1.5">
+					<Card tone="lemon" tape title="每天最多" hint="访客按来源地址算，后四项整个网站合计。" className="gap-1.5">
 						<Count label="访客消息" {...limit("guest_messages")} />
 						<Count label="登录用户消息" {...limit("user_messages")} />
 						<Count label="token" step={100_000} {...limit("tokens")} />
 						<Count label="画图" {...limit("pictures")} />
 						<Count label="语音" {...limit("voices")} />
+						<Count label="唱歌" {...limit("songs")} />
 					</Card>
 					<Prompts base={base} />
 					<Transfer base={base} />

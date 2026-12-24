@@ -2,6 +2,7 @@ package models
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/base64"
@@ -13,6 +14,7 @@ import (
 	"image/png"
 	"log/slog"
 	"maps"
+	"math"
 	mathrand "math/rand/v2"
 	"net/http"
 	"regexp"
@@ -24,7 +26,7 @@ import (
 )
 
 // 自动选择从来源列出的模型里为每类任务找一个能用的。来源的声明不可靠也不统一，
-// 因此对话、看图、向量和语音都用一次真实请求验证；生成图片按张收费，不验证，按顺序备用。
+// 因此对话、看图、向量和语音都用一次真实请求验证；画图和唱歌按次收费，不验证，按顺序备用。
 
 const (
 	autoKey = "auto_models"
@@ -32,8 +34,9 @@ const (
 	maxProbes    = 8
 	probeTimeout = time.Minute
 	// maxVoices 限制从来源的音色列表里试用几个。
-	maxVoices     = 3
-	probeTokens   = 2000
+	maxVoices   = 3
+	probeTokens = 2000
+	// maxPainters 是画图和唱歌备用的模型数。
 	maxPainters   = 3
 	autoInterval  = 24 * time.Hour
 	autoSettle    = 3 * time.Second
@@ -145,12 +148,12 @@ func (s *Service) Catalog(ctx context.Context, providerID string) ([]Listing, er
 		return nil, err
 	}
 	out := make([]Listing, len(list))
-	if s.prices.Load() == nil {
+	if table := s.prices.Load(); table == nil || table.Version != priceVersion {
 		_ = s.awaitTable(ctx, listingTimeout)
 	}
 	for i, m := range list {
 		found := s.listed(*provider, m.ID)
-		m.Use = settleUse(m.Use, found)
+		m.Use = settleUse(m.Use, found, provider.Kind)
 		m.Vision = m.Vision || found.Vision
 		out[i] = Listing{m, found.Input, found.Output, found.Cached, found.Reference, found.Retired, s.refusal(providerID, m.ID)}
 	}
@@ -199,7 +202,7 @@ func (s *Service) detect(ctx context.Context, providerID string, asked bool) (*D
 	open := func(task string) bool { return len(routes[task]) == 0 && !state.Decided[task] }
 	out := &Detected{Chosen: map[string]string{}, Missing: []string{}}
 	needsVision := open(TaskVision) && !s.SupportsVision(ctx, TaskVision)
-	if !asked && !needsVision && !open(TaskEmbedding) && !open(TaskImage) && !open(TaskSpeech) && !open(TaskHearing) {
+	if !asked && !needsVision && !open(TaskEmbedding) && !open(TaskImage) && !open(TaskSpeech) && !open(TaskSong) && !open(TaskHearing) {
 		return out, nil
 	}
 	list, err := s.Catalog(ctx, providerID)
@@ -236,6 +239,19 @@ func (s *Service) detect(ctx context.Context, providerID string, asked bool) (*D
 	if open(TaskSpeech) {
 		if err := d.choose(ctx, TaskSpeech, append(d.candidates(llm.UseSpeech), d.candidates(llm.UseVoice)...), s.probeSpeech); err != nil {
 			return nil, err
+		}
+	}
+	if open(TaskSong) {
+		// 按首收费，不试唱。便宜的在前，价格未知的在后。
+		if found := d.candidates(llm.UseSong); len(found) > 0 {
+			price := map[string]float64{}
+			for _, m := range d.list {
+				price[m.ID] = cmp.Or(m.PriceInput, math.MaxFloat64)
+			}
+			slices.SortStableFunc(found, func(a, b Model) int { return cmp.Compare(price[a.Model], price[b.Model]) })
+			if err := d.assign(ctx, TaskSong, found[:min(len(found), maxPainters)]); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if open(TaskHearing) {

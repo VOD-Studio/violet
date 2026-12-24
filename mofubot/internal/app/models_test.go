@@ -173,7 +173,7 @@ func TestModelsAreChosenAutomatically(t *testing.T) {
 			t.Errorf("%s 选了 %v，应为 %s", task, got[task], want)
 		}
 	}
-	if report.Models != 7 || !slices.Equal(report.Missing, []string{"听语音"}) {
+	if report.Models != 7 || !slices.Equal(report.Missing, []string{"唱歌", "听语音"}) {
 		t.Errorf("报告不符：%+v", report)
 	}
 

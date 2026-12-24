@@ -12,7 +12,7 @@ import (
 
 func init() {
 	Register(Kind{ID: "gemini", Label: "Google Gemini", DefaultBaseURL: "https://generativelanguage.googleapis.com/v1beta",
-		Help: "使用 generateContent 接口。", New: func(cfg ProviderConfig) (Provider, error) { return &gemini{cfg}, nil }})
+		Help: "使用 generateContent 接口。", Songs: true, New: func(cfg ProviderConfig) (Provider, error) { return &gemini{cfg}, nil }})
 }
 
 type gemini struct{ cfg ProviderConfig }
