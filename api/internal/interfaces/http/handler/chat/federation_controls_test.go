@@ -281,7 +281,7 @@ func TestProxyFederatedMedia_ForwardsVideoRange(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/federated-media", nil)
 	req.Header.Set("Range", "bytes=0-9")
 	rec := httptest.NewRecorder()
-	handler.proxyFederatedMedia(rec, req, mediaID, "private, no-store", true)
+	handler.proxyFederatedMedia(rec, req, mediaID, "private, no-store", "", true)
 
 	require.Equal(t, "Bearer "+secret, gotAuth)
 	require.Equal(t, http.MethodGet, gotMethod)
@@ -294,10 +294,51 @@ func TestProxyFederatedMedia_ForwardsVideoRange(t *testing.T) {
 
 	headReq := httptest.NewRequest(http.MethodHead, "/federated-media", nil)
 	headRec := httptest.NewRecorder()
-	handler.proxyFederatedMedia(headRec, headReq, mediaID, "private, no-store", true)
+	handler.proxyFederatedMedia(headRec, headReq, mediaID, "private, no-store", "", true)
 	require.Equal(t, http.MethodHead, gotMethod)
 	require.Equal(t, http.StatusOK, headRec.Code)
 	require.Empty(t, headRec.Body.Bytes())
+}
+
+func TestServeFederatedImage_RevalidatesWithoutDownloading(t *testing.T) {
+	downloads, status := 0, http.StatusOK
+	sidecar := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		downloads++
+		w.Header().Set("Content-Type", "image/png")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte("png"))
+	}))
+	defer sidecar.Close()
+	handler := NewHandler(nil)
+	handler.WithFederation(&memoryFederationPrivacyStore{}, sidecar.URL, "secret", "local.example")
+	get := func(mediaID, etag string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/federated-media", nil)
+		req.Header.Set("If-None-Match", etag)
+		rec := httptest.NewRecorder()
+		handler.serveFederatedImage(rec, req, mediaID)
+		return rec
+	}
+
+	first := get("a@lxq.info", "")
+	etag := first.Header().Get("ETag")
+	require.Equal(t, http.StatusOK, first.Code)
+	require.Equal(t, "private, no-cache", first.Header().Get("Cache-Control"))
+	require.NotEmpty(t, etag)
+
+	for _, known := range []string{etag, "W/" + etag} {
+		again := get("a@lxq.info", known)
+		require.Equal(t, http.StatusNotModified, again.Code)
+		require.Equal(t, etag, again.Header().Get("ETag"))
+		require.Empty(t, again.Body.Bytes())
+	}
+	require.Equal(t, 1, downloads)
+
+	require.Equal(t, http.StatusOK, get("b@lxq.info", etag).Code)
+
+	status = http.StatusBadGateway
+	failed := get("c@lxq.info", "")
+	require.Equal(t, http.StatusBadGateway, failed.Code)
+	require.Empty(t, failed.Header().Get("ETag"))
 }
 
 func TestPrefetchFederatedVoice(t *testing.T) {
