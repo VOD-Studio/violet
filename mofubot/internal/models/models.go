@@ -80,6 +80,8 @@ type Provider struct {
 	// AddKeys 是要增加的密钥，用空白隔开。DropKeys 是要移除的 Key.ID。两者只用于写入。
 	AddKeys  string   `json:"add_keys,omitempty"`
 	DropKeys []string `json:"drop_keys,omitempty"`
+	// KeyOrder 是已有密钥的新顺序，写 Key.ID，没有写到的排在后面。只用于写入。
+	KeyOrder []string `json:"key_order,omitempty"`
 	// Twins 是除了密钥和名称之外与它相同的来源数量，可以用 MergeProviders 合并。
 	Twins int `json:"twins,omitempty"`
 }

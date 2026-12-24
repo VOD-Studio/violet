@@ -89,6 +89,15 @@ func editKeys(p Provider, keys []string) []string {
 		keys = strings.Fields(key)
 	}
 	keys = slices.DeleteFunc(slices.Clone(keys), func(key string) bool { return slices.Contains(p.DropKeys, describeKey(p.ID, key).ID) })
+	if len(p.KeyOrder) > 0 {
+		place := func(key string) int {
+			if i := slices.Index(p.KeyOrder, describeKey(p.ID, key).ID); i >= 0 {
+				return i
+			}
+			return len(p.KeyOrder)
+		}
+		slices.SortStableFunc(keys, func(a, b string) int { return place(a) - place(b) })
+	}
 	return unique(append(keys, strings.Fields(p.AddKeys)...))
 }
 
