@@ -10,9 +10,11 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/persona"
 )
@@ -100,6 +102,73 @@ func TestSyncArchiveAndDSHManifest(t *testing.T) {
 	}
 	if v, err := s.Pick(t.Context(), "生气"); err != nil || v == nil || !strings.Contains(v.Description, "涨价") {
 		t.Errorf("dsh 清单表情未命中：%+v %v", v, err)
+	}
+}
+
+func TestUnversionedImageReplacedAtSameURL(t *testing.T) {
+	first, second := pngBytes(61), pngBytes(62)
+	current, tag, asked := first, `"a"`, 0
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/archive.json" {
+			_, _ = w.Write([]byte(`{"name":"示例","stickers":[{"alt":"开心","tags":["开心"],"original":"/img/1.png"}]}`))
+			return
+		}
+		asked++
+		if r.Header.Get("If-None-Match") == tag {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("ETag", tag)
+		_, _ = w.Write(current)
+	}))
+	defer srv.Close()
+
+	s := New(openTest(t), nil)
+	s.client = srv.Client()
+	if err := s.SaveSettings(t.Context(), Settings{Kits: []string{srv.URL + "/archive.json"}}); err != nil {
+		t.Fatal(err)
+	}
+	// 每一轮同步后返回唯一一张表情的内容；due 表示距上次核对已经过了一天。
+	sync := func(due bool) []byte {
+		t.Helper()
+		if due {
+			states, err := s.kitStates(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			for id, item := range states[0].Items {
+				item.Checked -= int64((25 * time.Hour).Seconds())
+				states[0].Items[id] = item
+			}
+			if err := s.db.SetSetting(t.Context(), kitsKey, states); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := s.SyncKits(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		list, err := s.List(t.Context())
+		if err != nil || len(list) != 1 {
+			t.Fatalf("应只有一张表情：%+v %v", list, err)
+		}
+		data, _, err := s.Image(t.Context(), list[0].ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	if !bytes.Equal(sync(false), first) || asked != 1 {
+		t.Fatalf("第一次应下载原图，请求 %d 次", asked)
+	}
+	if sync(false); asked != 1 {
+		t.Errorf("刚核对过的图片不应再请求，请求 %d 次", asked)
+	}
+	if !bytes.Equal(sync(true), first) || asked != 2 {
+		t.Errorf("没有换图时应保留原图，请求 %d 次", asked)
+	}
+	current, tag = second, `"b"`
+	if !bytes.Equal(sync(true), second) {
+		t.Error("同一个地址换了图，应换成新的")
 	}
 }
 
@@ -218,6 +287,46 @@ func TestRemoteZipAndETag(t *testing.T) {
 	list, err := s.List(t.Context())
 	if err != nil || len(list) != 1 || !slices.Contains(list[0].Emotions, "开心") {
 		t.Fatalf("压缩包同步结果不符：%+v %v", list, err)
+	}
+}
+
+func TestInterruptedZipSyncResumes(t *testing.T) {
+	temp := t.TempDir()
+	t.Setenv("TMPDIR", temp)
+	zipData := makeZip(t, map[string][]byte{"开心.png": pngBytes(44), "难过.png": pngBytes(45)})
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("If-None-Match") == `"v1"` {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("ETag", `"v1"`)
+		_, _ = w.Write(zipData)
+	}))
+	defer srv.Close()
+
+	s := New(openTest(t), nil)
+	s.client = srv.Client()
+	if err := s.SaveSettings(t.Context(), Settings{Kits: []string{srv.URL + "/pack.zip"}}); err != nil {
+		t.Fatal(err)
+	}
+	// 装完第一张后写入失败，相当于中途断开。
+	if _, err := s.db.Write.ExecContext(t.Context(), `CREATE TRIGGER broken BEFORE INSERT ON stickers WHEN (SELECT COUNT(*) FROM stickers) > 0 BEGIN SELECT RAISE(ABORT, '写入失败'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SyncKits(t.Context()); err == nil {
+		t.Fatal("写入失败时应返回错误")
+	}
+	if _, err := s.db.Write.ExecContext(t.Context(), `DROP TRIGGER broken`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SyncKits(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := s.List(t.Context()); err != nil || len(list) != 2 {
+		t.Errorf("重新同步应补上剩下的一张，实际 %d 张 %v", len(list), err)
+	}
+	if left, err := os.ReadDir(temp); err != nil || len(left) != 0 {
+		t.Errorf("临时压缩包没有删除：%v %v", left, err)
 	}
 }
 

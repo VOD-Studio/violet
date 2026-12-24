@@ -37,6 +37,8 @@ const (
 	maxKitFile = 8 << 20
 	// maxKitImage 比上传的上限宽，高清动图套组里有不少 2~10 MB 的。
 	maxKitImage = 12 << 20
+	// recheckAfter 比每天一次的同步略短，管理员改设置触发的同步不会把所有图片再问一遍。
+	recheckAfter = 20 * time.Hour
 )
 
 var kitName = regexp.MustCompile(`^[\w-]+$`)
@@ -57,6 +59,9 @@ type kitItem struct {
 	Hash    string `json:"hash"`
 	Sticker string `json:"sticker"`
 	Pack    string `json:"pack,omitempty"`
+	// Validator 是图片服务器给的 ETag 或修改时间，Checked 是上次核对的时间，只用于清单没有写版本的图片。
+	Validator string `json:"validator,omitempty"`
+	Checked   int64  `json:"checked,omitempty"`
 }
 
 // Pack 是套组里的一组表情，由作者划分。
@@ -283,6 +288,7 @@ func (s *Service) syncKit(ctx context.Context, config Settings, state *kitState,
 	if err != nil {
 		return err
 	}
+	defer src.close()
 	if src.unchanged {
 		count := 0
 		for _, item := range state.Items {
@@ -297,7 +303,7 @@ func (s *Service) syncKit(ctx context.Context, config Settings, state *kitState,
 		state.Items = map[string]kitItem{}
 	}
 	state.Credit = src.credit
-	state.ETag = src.etag
+	state.ETag = "" // 全部装好才记下，中途断开的下次要重新下载，不能当成没有变化
 	state.Packs = append([]Pack{}, src.packs...)
 	slices.SortFunc(state.Packs, func(a, b Pack) int { return cmp.Compare(a.ID, b.ID) })
 	total := 0
@@ -324,7 +330,7 @@ func (s *Service) syncKit(ctx context.Context, config Settings, state *kitState,
 			continue
 		}
 		old, installed := state.Items[item.id]
-		if installed && old.Hash == item.hash {
+		if installed && old.Hash == item.hash && !item.recheck(old) {
 			s.report(address, done)
 			continue
 		}
@@ -338,7 +344,7 @@ func (s *Service) syncKit(ctx context.Context, config Settings, state *kitState,
 			slog.Warn("跳过套组中过大的表情", "id", item.id, "bytes", item.size)
 			continue
 		}
-		id, err := s.replaceKitItem(ctx, item, old.Sticker, wanted)
+		next, err := s.replaceKitItem(ctx, item, old, wanted)
 		if errors.Is(err, errSkip) || errors.Is(err, ErrInvalid) {
 			slog.Warn("跳过套组中的一张表情", "id", item.id, "error", err)
 			continue
@@ -346,8 +352,12 @@ func (s *Service) syncKit(ctx context.Context, config Settings, state *kitState,
 		if err != nil {
 			return err
 		}
-		state.Items[item.id] = kitItem{Hash: item.hash, Sticker: id, Pack: item.pack}
-		if old.Sticker != "" && old.Sticker != id {
+		state.Items[item.id] = next
+		if installed && old.Hash == next.Hash && old.Sticker == next.Sticker {
+			s.report(address, done) // 图片没有换，核对时间最后一起保存
+			continue
+		}
+		if old.Sticker != "" && old.Sticker != next.Sticker {
 			if err := s.dropItem(ctx, old.Sticker, states); err != nil {
 				return err
 			}
@@ -366,40 +376,61 @@ func (s *Service) syncKit(ctx context.Context, config Settings, state *kitState,
 			return err
 		}
 	}
+	state.ETag = src.etag
 	return save()
 }
 
-// replaceKitItem 安装或更新一张套组表情。old 是同一张图的旧版本，更新时沿用它的审核结果。
-func (s *Service) replaceKitItem(ctx context.Context, item kitSourceItem, old string, wanted Sticker) (string, error) {
-	if old != "" {
-		previous, err := s.get(ctx, old)
+// recheck 判断要不要再问一次图片服务器。清单只有地址时，作者可能在同一个地址换了图。
+func (i kitSourceItem) recheck(old kitItem) bool {
+	return i.unversioned && old.Validator != "" && time.Since(time.Unix(old.Checked, 0)) > recheckAfter
+}
+
+// replaceKitItem 安装或更新一张套组表情。old 是同一张图的旧版本，更新时沿用它的审核结果；图片没有换时返回旧记录。
+func (s *Service) replaceKitItem(ctx context.Context, item kitSourceItem, old kitItem, wanted Sticker) (kitItem, error) {
+	next := kitItem{Hash: item.hash, Sticker: old.Sticker, Pack: item.pack}
+	if old.Sticker != "" {
+		previous, err := s.get(ctx, old.Sticker)
 		if errors.Is(err, store.ErrNotFound) {
-			return old, nil // 管理员已经删除
+			return next, nil // 管理员已经删除
 		}
 		if err != nil {
-			return "", err
+			return next, err
 		}
 		wanted.Status, wanted.Note = previous.Status, previous.Note
 	}
-	data := item.data
-	if len(data) == 0 {
-		var err error
-		data, err = s.download(ctx, item.url, maxKitImage)
-		if err != nil {
-			return "", err
+	var data []byte
+	var err error
+	switch {
+	case item.file != nil:
+		data, err = item.unzip()
+	case item.unversioned:
+		known := ""
+		if old.Hash == item.hash {
+			known = old.Validator
 		}
+		next.Checked = time.Now().Unix()
+		data, next.Validator, err = s.fetch(ctx, item.url, known, maxKitImage)
+		if err == nil && data == nil {
+			return next, nil
+		}
+	default:
+		data, err = s.download(ctx, item.url, maxKitImage)
+	}
+	if err != nil {
+		return next, err
 	}
 	if item.verifySHA1 {
 		sum := sha1.Sum(data) // #nosec G401 -- 同上
 		if item.hash == "" || !strings.HasPrefix(hex.EncodeToString(sum[:]), item.hash) {
-			return "", fmt.Errorf("%w: 内容与清单不符", errSkip)
+			return next, fmt.Errorf("%w: 内容与清单不符", errSkip)
 		}
 	}
 	v, err := s.install(ctx, data, SourceKit, wanted)
 	if err != nil {
-		return "", err
+		return next, err
 	}
-	return v.ID, nil
+	next.Sticker = v.ID
+	return next, nil
 }
 
 func (s *Service) kitJSON(ctx context.Context, address string, out any) error {
@@ -414,28 +445,44 @@ func (s *Service) kitJSON(ctx context.Context, address string, out any) error {
 }
 
 func (s *Service) download(ctx context.Context, address string, limit int64) ([]byte, error) {
+	data, _, err := s.fetch(ctx, address, "", limit)
+	return data, err
+}
+
+// fetch 下载并返回服务器给的 ETag，没有时返回修改时间。known 是上次拿到的，内容没有变化时 data 为 nil。
+func (s *Service) fetch(ctx context.Context, address, known string, limit int64) ([]byte, string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	req.Header.Set("User-Agent", "MofuBot")
+	switch {
+	case known == "":
+	case strings.HasSuffix(known, `"`):
+		req.Header.Set("If-None-Match", known)
+	default:
+		req.Header.Set("If-Modified-Since", known)
+	}
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if known != "" && resp.StatusCode == http.StatusNotModified {
+		return nil, known, nil
+	}
 	if slices.Contains([]int{http.StatusNotFound, http.StatusGone, http.StatusForbidden}, resp.StatusCode) {
-		return nil, fmt.Errorf("%w: %s 返回 %s", errSkip, address, resp.Status)
+		return nil, "", fmt.Errorf("%w: %s 返回 %s", errSkip, address, resp.Status)
 	}
 	// 其余错误多半是限流或故障，停下来稍后重试。
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%s 返回 %s", address, resp.Status)
+		return nil, "", fmt.Errorf("%s 返回 %s", address, resp.Status)
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err == nil && int64(len(data)) > limit {
 		err = fmt.Errorf("%w: %s 超过 %d MB", errSkip, address, limit>>20)
 	}
-	return data, err
+	return data, cmp.Or(resp.Header.Get("ETag"), resp.Header.Get("Last-Modified")), err
 }
 
 // credit 返回套组表情的署名，其余来源没有署名。

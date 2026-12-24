@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
-	"os"
 	"path"
 	"slices"
 	"strings"
@@ -57,27 +56,6 @@ func (s *Service) LocalPacks(ctx context.Context) ([]LocalPack, error) {
 
 // ImportZip 读取本地上传的 .zip 压缩包，解压其中的图片并创建为一个独立的表情包组。
 func (s *Service) ImportZip(ctx context.Context, filename string, r io.Reader) (pack LocalPack, added, skipped int, err error) {
-	tmp, err := os.CreateTemp("", "mofubot-pack-*.zip")
-	if err != nil {
-		return LocalPack{}, 0, 0, err
-	}
-	tmpPath := tmp.Name()
-	defer func() {
-		_ = tmp.Close()
-		_ = os.Remove(tmpPath)
-	}()
-
-	written, err := io.Copy(tmp, io.LimitReader(r, maxZipSize+1))
-	if err != nil {
-		return LocalPack{}, 0, 0, err
-	}
-	if written > maxZipSize {
-		return LocalPack{}, 0, 0, fmt.Errorf("%w: 压缩包超过 %d MB", ErrInvalid, maxZipSize>>20)
-	}
-	if err := tmp.Close(); err != nil {
-		return LocalPack{}, 0, 0, err
-	}
-
 	cleanName := strings.TrimSpace(path.Base(strings.ReplaceAll(filename, "\\", "/")))
 	fallback := strings.TrimSuffix(cleanName, path.Ext(cleanName))
 	if fallback == "" || fallback == "." {
@@ -88,10 +66,11 @@ func (s *Service) ImportZip(ctx context.Context, filename string, r io.Reader) (
 	_, _ = rand.Read(b)
 	id := localPackPrefix + hex.EncodeToString(b)
 
-	src, err := parseZipArchive(tmpPath, id, fallback, "")
+	src, err := parseZipArchive(r, id, fallback, "")
 	if err != nil {
 		return LocalPack{}, 0, 0, err
 	}
+	defer src.close()
 
 	title := fallback
 	if len(src.packs) > 0 && src.packs[0].Title != "" {
@@ -106,7 +85,12 @@ func (s *Service) ImportZip(ctx context.Context, filename string, r io.Reader) (
 			Status:      item.status,
 			Note:        item.note,
 		}
-		v, installErr := s.install(ctx, item.data, SourcePack, wanted)
+		data, readErr := item.unzip()
+		if readErr != nil {
+			skipped++
+			continue
+		}
+		v, installErr := s.install(ctx, data, SourcePack, wanted)
 		if installErr != nil {
 			skipped++
 			continue

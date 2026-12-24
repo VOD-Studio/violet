@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -26,8 +27,9 @@ import (
 
 const (
 	// maxZipSize 限制压缩包大小，覆盖高清 PNG 分包，同时防止异常大包占满磁盘。
-	maxZipSize   = 256 << 20
-	maxPackItems = 500
+	maxZipSize     = 256 << 20
+	maxZipDownload = 30 * time.Minute
+	maxPackItems   = 500
 )
 
 // kitSource 是各种在线来源解析后的统一清单。
@@ -37,6 +39,25 @@ type kitSource struct {
 	items     []kitSourceItem
 	etag      string
 	unchanged bool
+	archive   *zipArchive
+}
+
+// close 释放压缩包来源占用的临时文件，其他来源不做任何事。用完清单里的图片后才能调用。
+func (k *kitSource) close() {
+	if k.archive != nil {
+		k.archive.close()
+	}
+}
+
+// zipArchive 是打开着的临时压缩包，关闭时一并删除文件。
+type zipArchive struct {
+	*zip.ReadCloser
+	path string
+}
+
+func (a *zipArchive) close() {
+	_ = a.Close()
+	_ = os.Remove(a.path)
 }
 
 type kitSourceItem struct {
@@ -44,13 +65,31 @@ type kitSourceItem struct {
 	pack        string
 	hash        string
 	url         string
-	data        []byte
+	file        *zip.File // 压缩包里的图片，用到时才解压，避免整包图片同时占内存
 	size        int64
 	verifySHA1  bool
+	unversioned bool // 清单没有写图片版本，hash 只由地址和说明算出
 	description string
 	emotions    []string
 	status      string
 	note        string
+}
+
+// unzip 解压压缩包里的一张图片。
+func (i kitSourceItem) unzip() ([]byte, error) {
+	rc, err := i.file.Open()
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errSkip, err)
+	}
+	defer func() { _ = rc.Close() }()
+	data, err := io.ReadAll(io.LimitReader(rc, maxKitImage+1))
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errSkip, err)
+	}
+	if len(data) > maxKitImage {
+		return nil, fmt.Errorf("%w: %s 超过 %d MB", errSkip, i.id, maxKitImage>>20)
+	}
+	return data, nil
 }
 
 func (s *Service) ghAPI() string {
@@ -67,7 +106,7 @@ func (s *Service) ghRaw() string {
 	return "https://raw.githubusercontent.com"
 }
 
-// resolveKit 按套组地址识别来源并解析成统一清单。
+// resolveKit 按套组地址识别来源并解析成统一清单，用完要调用 close。
 // 支持 sticker-kit/1、在线清单 JSON（档案馆与 dsh-meme）、GitHub 仓库或子目录（含 AstrBot manifest.json）以及 .zip 压缩包。
 func (s *Service) resolveKit(ctx context.Context, address string, state *kitState) (*kitSource, error) {
 	u, err := url.Parse(address)
@@ -234,6 +273,7 @@ func resolveArchiveJSON(address string, base *url.URL, raw []byte) (*kitSource, 
 			id:          id,
 			pack:        packKey,
 			hash:        shortHash(imgURL + "|" + desc),
+			unversioned: true,
 			url:         imgURL,
 			description: desc,
 			emotions:    emotions,
@@ -301,6 +341,7 @@ func resolveDSHManifest(address string, base *url.URL, raw []byte) (*kitSource, 
 			id:          id,
 			pack:        packKey,
 			hash:        shortHash(imgURL + "|" + desc),
+			unversioned: true,
 			url:         imgURL,
 			description: desc,
 			emotions:    emotions,
@@ -547,16 +588,9 @@ func (s *Service) rawGitHubURL(gh githubRef, filePath string) string {
 
 // resolveRemoteZip 流式下载在线 .zip 压缩包并解析为 kitSource。支持 ETag 304 避免重复下载大包。
 func (s *Service) resolveRemoteZip(ctx context.Context, address string, u *url.URL, etag string) (*kitSource, error) {
-	tmp, err := os.CreateTemp("", "mofubot-kit-*.zip")
-	if err != nil {
-		return nil, err
-	}
-	tmpPath := tmp.Name()
-	defer func() {
-		_ = tmp.Close()
-		_ = os.Remove(tmpPath)
-	}()
-
+	// 这个客户端没有总超时，对方不再发送数据时不能一直占着同步。
+	ctx, cancel := context.WithTimeout(ctx, maxZipDownload)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
 		return nil, err
@@ -576,19 +610,8 @@ func (s *Service) resolveRemoteZip(ctx context.Context, address string, u *url.U
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%s 返回 %s", address, resp.Status)
 	}
-	written, err := io.Copy(tmp, io.LimitReader(resp.Body, maxZipSize+1))
-	if err != nil {
-		return nil, err
-	}
-	if written > maxZipSize {
-		return nil, fmt.Errorf("%w: 压缩包超过 %d MB", ErrInvalid, maxZipSize>>20)
-	}
-	if err := tmp.Close(); err != nil {
-		return nil, err
-	}
-
 	fallback := strings.TrimSuffix(path.Base(u.Path), path.Ext(u.Path))
-	src, err := parseZipArchive(tmpPath, address, fallback, address)
+	src, err := parseZipArchive(resp.Body, address, fallback, address)
 	if err != nil {
 		return nil, err
 	}
@@ -596,13 +619,41 @@ func (s *Service) resolveRemoteZip(ctx context.Context, address string, u *url.U
 	return src, nil
 }
 
-// parseZipArchive 读取本地临时压缩包，解析出统一清单（供在线 ZIP 和本地上传 ZIP 共用）。
-func parseZipArchive(zipPath, packPrefix, fallbackName, creditURL string) (*kitSource, error) {
-	zr, err := zip.OpenReader(zipPath)
+// openZip 把压缩包存成临时文件再打开，由调用方关闭。
+func openZip(r io.Reader) (*zipArchive, error) {
+	tmp, err := os.CreateTemp("", "mofubot-*.zip")
 	if err != nil {
-		return nil, fmt.Errorf("%w: 无法打开压缩包", ErrInvalid)
+		return nil, err
 	}
-	defer func() { _ = zr.Close() }()
+	written, err := io.Copy(tmp, io.LimitReader(r, maxZipSize+1))
+	err = cmp.Or(err, tmp.Close())
+	if err == nil && written > maxZipSize {
+		err = fmt.Errorf("%w: 压缩包超过 %d MB", ErrInvalid, maxZipSize>>20)
+	}
+	var zr *zip.ReadCloser
+	if err == nil {
+		if zr, err = zip.OpenReader(tmp.Name()); err != nil {
+			err = fmt.Errorf("%w: 无法打开压缩包", ErrInvalid)
+		}
+	}
+	if err != nil {
+		_ = os.Remove(tmp.Name())
+		return nil, err
+	}
+	return &zipArchive{ReadCloser: zr, path: tmp.Name()}, nil
+}
+
+// parseZipArchive 从压缩包解析出统一清单（供在线 ZIP 和本地上传 ZIP 共用），用完要调用 close。
+func parseZipArchive(r io.Reader, packPrefix, fallbackName, creditURL string) (_ *kitSource, err error) {
+	zr, err := openZip(r)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			zr.close()
+		}
+	}()
 
 	var manifest *astrBotManifest
 	var files []*zip.File
@@ -647,7 +698,8 @@ func parseZipArchive(zipPath, packPrefix, fallbackName, creditURL string) (*kitS
 	}
 	packKey := "default"
 	src := &kitSource{
-		packs: []Pack{{ID: packID(packPrefix, packKey), Title: title}},
+		packs:   []Pack{{ID: packID(packPrefix, packKey), Title: title}},
+		archive: zr,
 	}
 	if creditURL != "" {
 		src.credit = &assistant.Source{Title: clip(cmp.Or(author, title), 60), URL: creditURL}
@@ -673,32 +725,17 @@ func parseZipArchive(zipPath, packPrefix, fallbackName, creditURL string) (*kitS
 			slog.Warn("跳过压缩包中过大的表情", "file", clean, "bytes", f.UncompressedSize64)
 			continue
 		}
-		rc, err := f.Open()
-		if err != nil {
-			continue
-		}
-		data, err := io.ReadAll(io.LimitReader(rc, maxKitImage+1))
-		_ = rc.Close()
-		if err != nil || int64(len(data)) > maxKitImage {
-			continue
-		}
-		mime := http.DetectContentType(data)
-		if !slices.Contains([]string{"image/png", "image/jpeg", "image/gif", "image/webp"}, mime) {
-			continue
-		}
 		cat, catDesc := extractCategory(clean, manifest)
 		desc, emotions := inferMeta(clean, cat, catDesc)
 		status := StatusApproved
 		if len(emotions) == 0 {
 			status = StatusPending
 		}
-		sum := sha256.Sum256(data)
 		src.items = append(src.items, kitSourceItem{
 			id:          clean,
 			pack:        packKey,
-			hash:        hex.EncodeToString(sum[:8]),
-			data:        data,
-			size:        int64(len(data)),
+			hash:        fmt.Sprintf("%08x-%x", f.CRC32, f.UncompressedSize64),
+			file:        f,
 			description: desc,
 			emotions:    emotions,
 			status:      status,
