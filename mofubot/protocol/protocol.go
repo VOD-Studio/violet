@@ -306,6 +306,8 @@ const (
 	EventCall EventType = "call"
 	// EventChat 请求网站在聊天中发出一条消息。
 	EventChat EventType = "chat"
+	// EventProfile 请求网站更换 MofuBot 聊天账号的名字和头像。
+	EventProfile EventType = "profile"
 )
 
 // PollRequest 领取事件。没有事件时最多等待 WaitSeconds 秒。
@@ -324,6 +326,15 @@ type Event struct {
 	Type EventType     `json:"type"`
 	Call *Call         `json:"call,omitempty"`
 	Chat *ChatOutgoing `json:"chat,omitempty"`
+	// Profile 是 MofuBot 现在的样子。
+	Profile *Profile `json:"profile,omitempty"`
+}
+
+// Profile 是 MofuBot 现在使用的人设的名字和头像。
+type Profile struct {
+	Name string `json:"name"`
+	// Avatar 是 data URL 或 https 地址，人设没有头像时为空，网站可以保留原来的。
+	Avatar string `json:"avatar,omitempty"`
 }
 
 // Call 是一次功能调用请求。

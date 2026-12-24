@@ -104,10 +104,14 @@ export function PersonasPage() {
 			setNow({ ...now, saved: draft, dirty: false });
 			return;
 		}
-		const stored = await change<Persona>("PUT", "personas", builtin ? { ...draft, id: "" } : draft);
+		// 改的是正在当值的内置人设时，由另存的这份接着当值，否则改了也看不到变化
+		const replaces = builtin && saved && sites.some((v) => data.on_duty[v.id]?.persona === saved.id) ? saved.id : "";
+		const stored = await change<Persona>("PUT", "personas", builtin ? { ...draft, id: "", replaces } : draft);
+		if (replaces) toast("另存了一份，已经换成它当值");
 		setNow({ key: now.key, saved: stored, builtin: false, draft: stored, dirty: false });
 	};
 	const mine = saved !== null && !builtin;
+	const onDuty = new Set(sites.map((v) => data.on_duty[v.id]?.persona));
 	const editor = (
 		<section aria-label="编辑人设" className="flex min-w-0 flex-col gap-4.5">
 			<Idea
@@ -167,8 +171,43 @@ export function PersonasPage() {
 					</div>
 				</div>
 			</div>
+			{saved && (
+				<ul aria-label="在哪里当值" className="flex flex-col gap-1.5 rounded-3xl bg-off p-2 pl-4.5">
+					{sites.map((site) => {
+						const duty = data.on_duty[site.id];
+						return (
+							<li key={site.id} className="flex min-h-11 items-center gap-3">
+								<p className="min-w-0 flex-1">
+									{duty?.persona === saved.id ? (
+										<>
+											正在“{site.name}”当值
+											<span className="block text-mut text-sm">
+												{duty.mood.text ? `现在的心情：${duty.mood.text}` : "现在心情平静"}
+											</span>
+										</>
+									) : (
+										<span className="text-mut">没在“{site.name}”当值</span>
+									)}
+								</p>
+								{duty?.persona !== saved.id && (
+									<Button
+										kind="primary"
+										disabled={now.dirty}
+										onClick={async () => {
+											await change("PUT", `sites/${site.id}/persona`, { persona_id: saved.id });
+											toast(`换好了，下一句话就由${saved.name}来说`);
+										}}
+									>
+										让它当值
+									</Button>
+								)}
+							</li>
+						);
+					})}
+				</ul>
+			)}
 			<PersonaFields key={now.key} value={draft} onChange={patch} />
-			{builtin && <Hint>这是内置人设，改过之后会另存一份，只换音色不用另存。</Hint>}
+			{builtin && <Hint>这是内置人设，改过之后会另存一份，正在用它的网站一起换过去。只换音色不用另存。</Hint>}
 			<SaveBar dirty={now.dirty} onSave={save} />
 		</section>
 	);
@@ -204,7 +243,7 @@ export function PersonasPage() {
 								key={p.id}
 								media={<Face src={p.avatar} name={p.name} />}
 								title={p.name}
-								hint={builtin ? "内置" : "我的"}
+								hint={onDuty.has(p.id) ? "当值中" : builtin ? "内置" : "我的"}
 								selected={wide ? p.id === saved?.id : open && p.id === saved?.id}
 								onClick={() => {
 									show(p, { saved: p, builtin }).catch(report);

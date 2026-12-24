@@ -141,13 +141,7 @@ func (s *Server) assistantAdminRoutes() {
 		respond(w, r, map[string]any{"usage": rows, "failures": failures}, err)
 	})
 
-	s.admin("GET /v1/admin/personas", func(w http.ResponseWriter, r *http.Request) {
-		library, err := a.Personas.Library(r.Context())
-		respond(w, r, library, err)
-	})
-	save(s, "PUT /v1/admin/personas", 1<<20, func(ctx context.Context, _ *http.Request, in persona.Persona) (*persona.Persona, error) {
-		return a.Personas.Save(ctx, in)
-	})
+	s.personaRoutes()
 	s.remove("DELETE /v1/admin/personas/{id}", a.Personas.Delete)
 	save(s, "PUT /v1/admin/personas/{id}/voices", 64<<10, func(ctx context.Context, r *http.Request, in struct {
 		Voices map[string]string `json:"voices"`
@@ -307,7 +301,18 @@ func (s *Server) assistantAdminRoutes() {
 		respond(w, r, v, err)
 	})
 	save(s, "PUT /v1/admin/sites/{id}/settings", 256<<10, func(ctx context.Context, r *http.Request, in settings.Settings) (settings.Settings, error) {
-		return in, a.Settings.Save(ctx, r.PathValue("id"), in)
+		siteID := r.PathValue("id")
+		before, err := a.Settings.Get(ctx, siteID)
+		if err != nil {
+			return in, err
+		}
+		if err := a.Settings.Save(ctx, siteID, in); err != nil {
+			return in, err
+		}
+		if in.PersonaID != before.PersonaID || in.FollowPersona && !before.FollowPersona {
+			s.introduce(ctx, siteID)
+		}
+		return a.Settings.Get(ctx, siteID)
 	})
 	s.admin("GET /v1/admin/prompts", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{

@@ -6,7 +6,23 @@ import { cn } from "./lib/utils.ts";
 import { Prompts } from "./prompts.tsx";
 import { change, refresh, useData } from "./query.ts";
 import { Transfer } from "./transfer.tsx";
-import { Button, Card, Check, Combo, Copyable, Count, Dialog, Field, pickTone, SaveBar, Seg, toneAt } from "./ui.tsx";
+import {
+	Button,
+	Card,
+	Check,
+	Combo,
+	Copyable,
+	Count,
+	Dialog,
+	Field,
+	Hint,
+	pickTone,
+	report,
+	SaveBar,
+	Seg,
+	toast,
+	toneAt,
+} from "./ui.tsx";
 import { type Zone, zones } from "./zones.ts";
 
 const COLORS = ["#ff9dbb", "#8fcdff", "#ffd968", "#8fe3c6", "#c9b5ff", "#c2703d"];
@@ -97,8 +113,22 @@ export function SettingsTab({ base, site }: { base: string; site: Site }) {
 	const value = { ...saved, ...draft };
 	const patch = (v: Partial<Settings>) => setDraft((current) => ({ ...current, ...v }));
 	const { widget, limits } = value;
-	const personas = [{ ...library.default, id: "" }, ...library.presets, ...library.personas];
-	const persona = personas.find((p) => p.id === value.persona_id) ?? library.default;
+	const personas = [library.default, ...library.presets, ...library.personas];
+	const duty = library.on_duty[site.id];
+	const [picked, setPicked] = useState("");
+	const persona = personas.find((p) => p.id === (picked || duty?.persona)) ?? library.default;
+	const appoint = async (id: string) => {
+		if (picked || id === duty?.persona) return;
+		setPicked(id);
+		try {
+			await change("PUT", `${base}/persona`, { persona_id: id });
+			toast("换好了，下一句话就用新的人设");
+		} catch (error) {
+			report(error);
+		} finally {
+			setPicked("");
+		}
+	};
 	const limit = (name: keyof Settings["limits"]) => ({
 		value: limits[name],
 		zero: "不限",
@@ -114,7 +144,8 @@ export function SettingsTab({ base, site }: { base: string; site: Site }) {
 								<button
 									type="button"
 									aria-pressed={p === persona}
-									onClick={() => patch({ persona_id: p.id })}
+									aria-busy={p.id === picked}
+									onClick={() => void appoint(p.id)}
 									className={cn(
 										"flex h-31 w-full flex-col items-center justify-center gap-1.5 rounded-[28px] px-3",
 										pickTone(toneAt(i), p === persona),
@@ -126,7 +157,16 @@ export function SettingsTab({ base, site }: { base: string; site: Site }) {
 							</li>
 						))}
 					</ul>
+					<Hint>
+						{duty?.mood.text ? `点一下就换，不用保存。现在的心情：${duty.mood.text}。` : "点一下就换，不用保存。现在心情平静。"}
+					</Hint>
 					<div>
+						<Check
+							label="名字和头像跟着人设"
+							help="换人设时，网站上聊天账号的名字和头像一起换。人设没有头像时保留原来的。"
+							value={value.follow_persona}
+							onChange={(follow_persona) => patch({ follow_persona })}
+						/>
 						<Check
 							label="保留长期记忆"
 							help="聊天窗口按登录用户，聊天室按聊天室，互不相通。"

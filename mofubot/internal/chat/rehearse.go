@@ -53,7 +53,7 @@ func (s *Service) Rehearse(ctx context.Context, current *site.Site, p persona.Pe
 		return nil, err
 	}
 	messages := testMessages(lines)
-	t := newTranscript(messages, config.Location())
+	t := newTranscript(messages, config.Location(), time.Time{})
 	room := Room{ID: "rehearsal", Direct: true}
 	said, err := s.Assistant.Speak(ctx, assistant.Speech{
 		Site: current, RoomID: room.ID, Persona: &p, Rules: rules(room, config, false),
@@ -87,7 +87,7 @@ func (s *Service) RehearseIn(ctx context.Context, current *site.Site, roomID str
 		return nil, err
 	}
 	messages = append(messages, testMessages(lines)...)
-	t := newTranscript(messages, config.Location(), s.formerNames(ctx, p.Name)...)
+	t := newTranscript(messages, config.Location(), config.PersonaSince)
 	target, level, why := len(messages), called, "有人叫它"
 	if text := lines[len(lines)-1].Text; !named(text, append([]string{p.Name}, p.Aliases...)) {
 		d, err := s.consider(ctx, current, *room, p, config, t, occasion{})
@@ -144,7 +144,7 @@ func (s *Service) Judge(ctx context.Context, current *site.Site, lines []NamedLi
 		}
 		messages[i] = Message{ID: fmt.Sprintf("judge-%d", i+1), Text: v.Text, SentAt: time.Now(), Sender: protocol.ChatSender{ID: v.Name, Name: v.Name, Self: v.Self}}
 	}
-	d, err := s.consider(ctx, current, Room{Name: "闲聊"}, p, config, newTranscript(messages, config.Location()), occasion{})
+	d, err := s.consider(ctx, current, Room{Name: "闲聊"}, p, config, newTranscript(messages, config.Location(), time.Time{}), occasion{})
 	if err != nil {
 		return nil, err
 	}

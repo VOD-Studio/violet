@@ -17,8 +17,8 @@ type transcript struct {
 	text     string
 }
 
-// newTranscript 写出聊天记录。former 是它用过的其他名字，那时说的话会注明。
-func newTranscript(messages []Message, loc *time.Location, former ...string) transcript {
+// newTranscript 写出聊天记录。since 是换成现在这个人设的时间，它在那之前说的话会注明。
+func newTranscript(messages []Message, loc *time.Location, since time.Time) transcript {
 	index := map[string]int{}
 	var b strings.Builder
 	for i, m := range messages {
@@ -27,8 +27,8 @@ func newTranscript(messages []Message, loc *time.Location, former ...string) tra
 		switch {
 		case m.Sender.Self:
 			who = "你"
-			if slices.Contains(former, m.Sender.Name) {
-				who += "（那时是" + m.Sender.Name + "）"
+			if m.SentAt.Before(since) {
+				who += "（换人设之前）"
 			}
 		case m.Sender.Automated:
 			who += "（自动账号）"

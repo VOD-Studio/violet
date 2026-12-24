@@ -160,6 +160,14 @@ export interface SiteEvent {
 	type: string;
 	call?: Call;
 	chat?: ChatOutgoing;
+	profile?: Profile;
+}
+
+/** MofuBot 现在使用的人设 */
+export interface Profile {
+	name: string;
+	/** data URL 或 https 地址，人设没有头像时省略 */
+	avatar?: string;
 }
 
 export interface CallResult {

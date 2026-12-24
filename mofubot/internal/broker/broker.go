@@ -140,6 +140,11 @@ func (b *Broker) Send(siteID string, chat protocol.ChatOutgoing) error {
 	return b.enqueue(siteID, protocol.Event{Type: protocol.EventChat, Chat: &chat})
 }
 
+// Introduce 请网站更换聊天账号的名字和头像。
+func (b *Broker) Introduce(siteID string, profile protocol.Profile) error {
+	return b.enqueue(siteID, protocol.Event{Type: protocol.EventProfile, Profile: &profile})
+}
+
 func (b *Broker) enqueue(siteID string, e protocol.Event) error {
 	if !b.Online(siteID) {
 		return ErrOffline

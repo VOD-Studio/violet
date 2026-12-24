@@ -1,12 +1,15 @@
 package app
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/chat"
 	"github.com/VOD-Studio/mofubot/internal/persona"
+	"github.com/VOD-Studio/mofubot/protocol"
 )
 
 func TestPresetPersonas(t *testing.T) {
@@ -83,5 +86,70 @@ func TestRehearsal(t *testing.T) {
 		if code := send(bad, nil); code != http.StatusBadRequest {
 			t.Fatalf("应当拒绝 %s：%d", bad, code)
 		}
+	}
+}
+
+// TestSwitchPersona 换人设后马上生效，网站上的账号跟着改名。
+func TestSwitchPersona(t *testing.T) {
+	r := newChatRoom(t)
+	introduced := func(want string) {
+		t.Helper()
+		select {
+		case p := <-r.profiles:
+			if p.Name != want {
+				t.Fatalf("应改名为 %s：%+v", want, p)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("没有通知网站改名")
+		}
+	}
+	self := func(name, text string) {
+		r.say(name, text, func(m *protocol.ChatMessage) { m.Sender.Self, m.Sender.Automated = true, true })
+	}
+	r.say("旧我", "哼，懒得理你", func(m *protocol.ChatMessage) { m.Sender.Self, m.SentAt = true, time.Now().Add(-time.Hour) })
+	id := persona.Presets()[0].ID
+	if code := r.admin("PUT", "sites/"+r.siteID+"/persona", []byte(`{"persona_id":"`+id+`"}`), nil); code != http.StatusOK {
+		t.Fatal(code)
+	}
+	introduced(persona.Presets()[0].Name)
+
+	// 改内置人设会另存一份，由它接着当值，拉满情绪起伏马上看得出来。
+	copied := persona.Presets()[0]
+	copied.ID, copied.StateChance, copied.States = "", 1, []string{"饿得走不动"}
+	raw, _ := json.Marshal(struct {
+		persona.Persona
+		Replaces string `json:"replaces"`
+	}{copied, id})
+	if code := r.admin("PUT", "personas", raw, nil); code != http.StatusOK {
+		t.Fatal(code)
+	}
+	introduced(copied.Name)
+	var library struct {
+		OnDuty map[string]struct {
+			Persona string
+			Mood    struct{ Text string }
+		} `json:"on_duty"`
+	}
+	if code := r.admin("GET", "personas", nil, &library); code != http.StatusOK || library.OnDuty[r.siteID].Persona == id || library.OnDuty[r.siteID].Mood.Text != "饿得走不动" {
+		t.Fatalf("应由另存的人设当值：%d %+v", code, library)
+	}
+
+	time.Sleep(time.Second) // 消息时间只精确到秒
+	self("旧账号名", "来了来了")
+	r.model.reply("此刻的心情", `{"mood":"被夸了，有点得意"}`)
+	r.model.script(reply{text: "在"}, reply{text: "嗯哼"})
+	r.say("小明", "你今天真厉害", mention)
+	r.next()
+	seen := r.model.lastMessages()
+	for _, want := range []string{"你（换人设之前）：哼，懒得理你", "你：来了来了", "饿得走不动", "你在这里的账号名是「旧账号名」", "你的名字是" + copied.Name} {
+		if !strings.Contains(seen, want) {
+			t.Errorf("提示里缺少 %s：%s", want, seen)
+		}
+	}
+	r.app.Chat.Wait(t.Context())
+	r.say("小明", "再说一句听听", mention)
+	r.next()
+	if !strings.Contains(r.model.lastMessages(), "被夸了，有点得意") {
+		t.Error("心情应随聊天变化")
 	}
 }

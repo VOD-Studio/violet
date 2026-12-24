@@ -89,7 +89,7 @@ func TestExpress(t *testing.T) {
 	tr := newTranscript([]Message{
 		{ID: "a", Sender: protocol.ChatSender{ID: "u1", Name: "小明"}, Text: "吃什么"},
 		{ID: "b", Sender: protocol.ChatSender{ID: "u2", Name: "小明明"}, Text: "火锅", ReplyTo: "a"},
-	}, time.UTC)
+	}, time.UTC, time.Time{})
 	if !strings.Contains(tr.text, "小明明（回复 1）：火锅") {
 		t.Errorf("聊天记录没有标出引用：%s", tr.text)
 	}
