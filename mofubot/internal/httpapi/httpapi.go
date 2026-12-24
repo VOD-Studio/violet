@@ -232,6 +232,12 @@ func (s *Server) siteRoutes() {
 			noContent(w, r, s.Sites.RegisterFunctions(r.Context(), current.ID, in.Functions))
 		}
 	})
+	handle("PUT /v1/site/releases", func(w http.ResponseWriter, r *http.Request, current *site.Site) {
+		var in protocol.SetReleases
+		if decode(w, r, 4<<20, &in) {
+			noContent(w, r, s.Sites.SetReleases(r.Context(), current.ID, in.Releases))
+		}
+	})
 	handle("POST /v1/site/events", func(w http.ResponseWriter, r *http.Request, current *site.Site) {
 		var in protocol.PollRequest
 		if !decode(w, r, 1<<10, &in) {

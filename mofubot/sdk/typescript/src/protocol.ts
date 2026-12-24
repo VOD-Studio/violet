@@ -21,6 +21,16 @@ export interface SiteInfo {
 	emojis?: string[];
 }
 
+/** 网站已经上线的一个版本，会原样发到群里，只写所有人都能看的内容 */
+export interface Release {
+	version: string;
+	/** RFC 3339 时间，用来判断哪些版本还没有告诉过大家 */
+	published_at: string;
+	/** 完整说明所在的页面，可以是以 / 开头的站内路径 */
+	url?: string;
+	sections: { title: string; changes: string[] }[];
+}
+
 /** 对所有人公开的一份内容。只有部分用户可见的内容应登记为查询功能，不要推送。 */
 export interface Document {
 	id: string;

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/VOD-Studio/mofubot"
 	"github.com/VOD-Studio/mofubot/internal/assistant"
 	"github.com/VOD-Studio/mofubot/internal/broker"
 	"github.com/VOD-Studio/mofubot/internal/chat"
@@ -34,6 +35,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/spend"
 	"github.com/VOD-Studio/mofubot/internal/sticker"
 	"github.com/VOD-Studio/mofubot/internal/store"
+	"github.com/VOD-Studio/mofubot/internal/updates"
 	"github.com/VOD-Studio/mofubot/internal/voice"
 	"github.com/VOD-Studio/mofubot/web"
 )
@@ -51,6 +53,7 @@ type App struct {
 	Connections *connect.Service
 	Journal     *journal.Service
 	Platforms   *platform.Service
+	Updates     *updates.Service
 
 	stickers *sticker.Service
 	db       *store.DB
@@ -100,20 +103,21 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	stickers.DefaultKit = cfg.StickerKit
 	reminders := &reminder.Service{DB: db, Settings: siteSettings}
 	quota := &models.Quota{Models: modelService}
+	changes := &updates.Service{Sites: sites, Own: updates.Parse(mofubot.Changelog)}
 	bot := &assistant.Assistant{
 		DB: db, Sites: sites, Broker: calls, Models: modelService, Knowledge: index,
 		Personas: persona.NewService(db), Settings: siteSettings,
 		Extensions: []assistant.Extension{memories, stickers, reminders, connections, documents, &draw.Service{Models: modelService, Settings: siteSettings, Quota: quota},
-			&voice.Service{Models: modelService, Settings: siteSettings, Quota: quota}, &spend.Service{Models: modelService, Settings: siteSettings, Sites: sites}, plugins},
+			&voice.Service{Models: modelService, Settings: siteSettings, Quota: quota}, &spend.Service{Models: modelService, Settings: siteSettings, Sites: sites}, changes, plugins},
 	}
 	reminders.Assistant = bot
 	rooms := &chat.Service{DB: db, Assistant: bot, Broker: calls, Stickers: stickers, Memory: memories}
-	calls.Decided = rooms.Decided
+	calls.Decided, changes.Chat = rooms.Decided, rooms
 	platforms := &platform.Service{DB: db, Box: box, Sites: sites, Chat: rooms, Broker: calls, Version: cfg.Version}
 	rooms.Outlet = platforms
 	diary := &journal.Service{DB: db, Assistant: bot, Broker: calls, Chat: rooms}
 	return &App{
-		Sites: sites, Broker: calls, Assistant: bot, Plugins: plugins, Memory: memories, Chat: rooms, Connections: connections, Reminders: reminders, Journal: diary, Platforms: platforms, stickers: stickers, db: db,
+		Sites: sites, Broker: calls, Assistant: bot, Plugins: plugins, Memory: memories, Chat: rooms, Connections: connections, Reminders: reminders, Journal: diary, Platforms: platforms, Updates: changes, stickers: stickers, db: db,
 		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Plugins: plugins, Memory: memories, Stickers: stickers, Chat: rooms, Connections: connections, Reminders: reminders, Journal: diary, Platforms: platforms, Files: documents, Logs: cfg.Logs, DataDir: cfg.DataDir, Version: cfg.Version, Started: time.Now(), Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
 	}, nil
 }
@@ -127,6 +131,7 @@ func (a *App) Run(ctx context.Context) {
 	go a.every(ctx, 10*time.Minute, "整理记忆", a.Memory.Sweep)
 	go a.every(ctx, 20*time.Second, "送达提醒", a.Reminders.Deliver)
 	go a.every(ctx, 5*time.Minute, "写日记", a.Journal.Tick)
+	go a.every(ctx, 30*time.Second, "发出更新日志", a.Updates.Tick)
 	go a.every(ctx, 6*time.Hour, "清理聊天记录", a.Chat.Cleanup)
 	a.every(ctx, 6*time.Hour, "清理过期对话", a.Assistant.Cleanup)
 }
