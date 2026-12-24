@@ -3,6 +3,7 @@ package llm
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -147,4 +148,26 @@ type echo struct{}
 
 func (echo) Generate(_ context.Context, req Request, _ func(Delta)) (*Response, error) {
 	return &Response{Message: Message{Role: RoleAssistant, Parts: req.Messages[len(req.Messages)-1].Parts}}, nil
+}
+
+func TestKeyTrouble(t *testing.T) {
+	for _, c := range []struct {
+		err  error
+		want string
+	}{
+		{&APIError{429, "slow down"}, KeyLimited},
+		{&APIError{429, "insufficient_quota"}, KeyBroke},
+		{&APIError{402, ""}, KeyBroke},
+		{&APIError{403, "account balance is insufficient"}, KeyBroke},
+		{&APIError{401, ""}, KeyRefused},
+		{&APIError{400, "API key not valid. Please pass a valid API key."}, KeyRefused},
+		{&APIError{400, "Your credit balance is too low"}, KeyBroke},
+		{&APIError{400, "bad request"}, ""},
+		{&APIError{500, "balance"}, ""},
+		{errors.New("API key"), ""},
+	} {
+		if got := KeyTrouble(fmt.Errorf("外层：%w", c.err)); got != c.want {
+			t.Errorf("%v 应判断为 %q，得到 %q", c.err, c.want, got)
+		}
+	}
 }

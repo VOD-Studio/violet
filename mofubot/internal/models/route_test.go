@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/secret"
@@ -99,7 +100,7 @@ func TestCatalogLearnsUsesFromThePublicTable(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s.cache[p.ID] = fakeList{}
+		s.cache[p.ID] = &ring{clients: []llm.Provider{fakeList{}}, until: make([]time.Time, 1), trouble: make([]string, 1)}
 		list, err := s.Catalog(t.Context(), p.ID)
 		if err != nil {
 			t.Fatal(err)

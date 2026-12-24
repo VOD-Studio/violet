@@ -71,9 +71,17 @@ type Provider struct {
 	Headers map[string]string `json:"headers,omitempty"`
 	Options map[string]any    `json:"options,omitempty"`
 	Enabled bool              `json:"enabled"`
-	// APIKey 只在写入时使用，读取时为空。空字符串表示不修改，"-" 表示清除。
+	// APIKey 只在写入时使用，读取时为空。空字符串表示不修改，"-" 表示全部清除，其他内容换掉已有的密钥。
+	// 有多个时用空白隔开。
 	APIKey string `json:"api_key,omitempty"`
 	HasKey bool   `json:"has_key"`
+	// Keys 是保存的全部密钥，只用于读取。
+	Keys []Key `json:"keys,omitempty"`
+	// AddKeys 是要增加的密钥，用空白隔开。DropKeys 是要移除的 Key.ID。两者只用于写入。
+	AddKeys  string   `json:"add_keys,omitempty"`
+	DropKeys []string `json:"drop_keys,omitempty"`
+	// Twins 是除了密钥和名称之外与它相同的来源数量，可以用 MergeProviders 合并。
+	Twins int `json:"twins,omitempty"`
 }
 
 // Model 是来源下的一个模型。
@@ -110,7 +118,7 @@ type Service struct {
 	box *secret.Box
 
 	mu    sync.Mutex
-	cache map[string]llm.Provider
+	cache map[string]*ring
 
 	// auto 保证同一时间只有一次自动选择模型。
 	auto sync.Mutex
@@ -124,7 +132,7 @@ type Service struct {
 
 // NewService 创建模型服务。
 func NewService(db *store.DB, box *secret.Box) *Service {
-	return &Service{db: db, box: box, cache: map[string]llm.Provider{}, kick: make(chan struct{}, 1)}
+	return &Service{db: db, box: box, cache: map[string]*ring{}, kick: make(chan struct{}, 1)}
 }
 
 func newID() string {
@@ -163,20 +171,34 @@ func (s *Service) SaveProvider(ctx context.Context, p Provider) (*Provider, erro
 	if p.Options == nil {
 		p.Options = map[string]any{}
 	}
-	key := s.box.Seal(strings.TrimSpace(p.APIKey))
-	var err error
-	if p.ID == "" {
-		if p.APIKey == "-" {
-			key = ""
-		}
+	added := p.ID == ""
+	if added {
 		p.ID = newID()
-		_, err = s.db.Write.ExecContext(ctx, `INSERT INTO providers (id, kind, name, base_url, api_key, headers, options, enabled, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			p.ID, p.Kind, p.Name, p.BaseURL, key, headers, jsonText(p.Options), p.Enabled, time.Now().Unix())
-	} else {
-		err = store.MustAffect(s.db.Write.ExecContext(ctx, `UPDATE providers SET kind = ?, name = ?, base_url = ?, headers = ?, options = ?, enabled = ?,
-			api_key = CASE ? WHEN '' THEN api_key WHEN '-' THEN '' ELSE ? END WHERE id = ?`,
-			p.Kind, p.Name, p.BaseURL, headers, jsonText(p.Options), p.Enabled, p.APIKey, key, p.ID))
 	}
+	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+		var keys []string
+		if !added {
+			_, first, spare, err := s.scanProvider(tx.QueryRowContext(ctx, `SELECT `+providerColumns+` FROM providers WHERE id = ?`, p.ID))
+			if err != nil {
+				return err
+			}
+			// 全部换掉时不需要读出原来的，加密密钥变了也能重新填写。
+			if strings.TrimSpace(p.APIKey) == "" {
+				if keys, err = s.openKeys(first, spare); err != nil {
+					return fmt.Errorf("读取来源 %s 的密钥: %w", p.Name, err)
+				}
+			}
+		}
+		first, spare := s.sealKeys(editKeys(p, keys))
+		if added {
+			_, err := tx.ExecContext(ctx, `INSERT INTO providers (id, kind, name, base_url, api_key, spare_keys, headers, options, enabled, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				p.ID, p.Kind, p.Name, p.BaseURL, first, spare, headers, jsonText(p.Options), p.Enabled, time.Now().Unix())
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE providers SET kind = ?, name = ?, base_url = ?, api_key = ?, spare_keys = ?, headers = ?, options = ?, enabled = ? WHERE id = ?`,
+			p.Kind, p.Name, p.BaseURL, first, spare, headers, jsonText(p.Options), p.Enabled, p.ID)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -203,46 +225,70 @@ func (s *Service) DeleteProvider(ctx context.Context, id string) error {
 	return store.MustAffect(s.db.Write.ExecContext(ctx, `DELETE FROM providers WHERE id = ?`, id))
 }
 
-const providerColumns = `id, kind, name, base_url, api_key, headers, options, enabled`
+const providerColumns = `id, kind, name, base_url, api_key, spare_keys, headers, options, enabled`
 
-func (s *Service) scanProvider(row interface{ Scan(...any) error }) (*Provider, string, error) {
-	var (
-		p                     Provider
-		key, headers, options string
-	)
-	if err := row.Scan(&p.ID, &p.Kind, &p.Name, &p.BaseURL, &key, &headers, &options, &p.Enabled); err != nil {
+func (s *Service) scanProvider(row interface{ Scan(...any) error }) (p *Provider, first, spare string, err error) {
+	p = &Provider{}
+	var headers, options string
+	if err := row.Scan(&p.ID, &p.Kind, &p.Name, &p.BaseURL, &first, &spare, &headers, &options, &p.Enabled); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			err = store.ErrNotFound
 		}
-		return nil, "", err
+		return nil, "", "", err
 	}
-	p.HasKey = key != ""
+	p.HasKey = first != ""
 	if headers != "" {
 		plain, err := s.box.Open(headers)
 		if err != nil {
-			return nil, "", fmt.Errorf("读取来源 %s 的请求头: %w", p.Name, err)
+			return nil, "", "", fmt.Errorf("读取来源 %s 的请求头: %w", p.Name, err)
 		}
 		if err := json.Unmarshal([]byte(plain), &p.Headers); err != nil {
-			return nil, "", err
+			return nil, "", "", err
 		}
 	}
-	return &p, key, json.Unmarshal([]byte(options), &p.Options)
+	return p, first, spare, json.Unmarshal([]byte(options), &p.Options)
 }
 
 func (s *Service) provider(ctx context.Context, id string) (*Provider, error) {
-	p, _, err := s.scanProvider(s.db.Read.QueryRowContext(ctx, `SELECT `+providerColumns+` FROM providers WHERE id = ?`, id))
-	return p, err
+	list, err := s.Providers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if i := slices.IndexFunc(list, func(p Provider) bool { return p.ID == id }); i >= 0 {
+		return &list[i], nil
+	}
+	return nil, store.ErrNotFound
 }
 
 // Providers 列出全部来源。
 func (s *Service) Providers(ctx context.Context) ([]Provider, error) {
-	return store.Query(ctx, s.db.Read, func(rows *sql.Rows) (Provider, error) {
-		p, _, err := s.scanProvider(rows)
+	list, err := store.Query(ctx, s.db.Read, func(rows *sql.Rows) (Provider, error) {
+		p, first, spare, err := s.scanProvider(rows)
 		if err != nil {
 			return Provider{}, err
 		}
+		// 解不开的密钥在使用时才报错，不妨碍列出来源并重新填写。
+		keys, _ := s.openKeys(first, spare)
+		s.mu.Lock()
+		used := s.cache[p.ID]
+		s.mu.Unlock()
+		for _, key := range keys {
+			k := describeKey(p.ID, key)
+			if used != nil {
+				k.Trouble = used.troubleOf(key, time.Now())
+			}
+			p.Keys = append(p.Keys, k)
+		}
 		return *p, nil
 	}, `SELECT `+providerColumns+` FROM providers ORDER BY created_at, id`)
+	for i := range list {
+		for j := range list {
+			if i != j && sameSource(list[i], list[j]) {
+				list[i].Twins++
+			}
+		}
+	}
+	return list, err
 }
 
 // SaveModel 新增或修改模型。
@@ -327,16 +373,14 @@ func (s *Service) checkThinking(ctx context.Context, m Model) error {
 	if m.Thinking == "" {
 		return nil
 	}
-	client, err := s.client(ctx, m.ProviderID)
-	if err != nil {
-		return err
-	}
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 	thought := false
-	_, err = client.Generate(ctx, llm.Request{Model: m.Model, Thinking: m.Thinking, Extra: m.Extra, Messages: []llm.Message{llm.UserText("只回复一个字：好。")}}, func(d llm.Delta) {
-		thought = thought || d.Thinking != ""
-		cancel()
+	_, err := withKeys(ctx, s, m.ProviderID, func(client llm.Provider) (*llm.Response, error) {
+		return client.Generate(ctx, llm.Request{Model: m.Model, Thinking: m.Thinking, Extra: m.Extra, Messages: []llm.Message{llm.UserText("只回复一个字：好。")}}, func(d llm.Delta) {
+			thought = thought || d.Thinking != ""
+			cancel()
+		})
 	})
 	if thought && m.Thinking == llm.ThinkingOff {
 		return fmt.Errorf("%w: %s 关不掉思考，可以改成“低”", ErrInvalid, m.Name)
@@ -515,28 +559,6 @@ func (s *Service) SupportsVision(ctx context.Context, task string) bool {
 	return err == nil && list[0].Vision
 }
 
-func (s *Service) client(ctx context.Context, id string) (llm.Provider, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if c := s.cache[id]; c != nil {
-		return c, nil
-	}
-	p, sealed, err := s.scanProvider(s.db.Read.QueryRowContext(ctx, `SELECT `+providerColumns+` FROM providers WHERE id = ?`, id))
-	if err != nil {
-		return nil, err
-	}
-	key, err := s.box.Open(sealed)
-	if err != nil {
-		return nil, fmt.Errorf("读取来源 %s 的密钥: %w", p.Name, err)
-	}
-	c, err := llm.NewProvider(p.Kind, llm.ProviderConfig{BaseURL: p.BaseURL, APIKey: key, Headers: p.Headers, Options: p.Options})
-	if err != nil {
-		return nil, err
-	}
-	s.cache[id] = c
-	return c, nil
-}
-
 // Call 标识一次调用的用途，用于统计。
 type Call struct {
 	Task   string
@@ -589,22 +611,23 @@ func (s *Service) Generate(ctx context.Context, call Call, req llm.Request, emit
 }
 
 func (s *Service) generate(ctx context.Context, call Call, m Model, req llm.Request, emit func(llm.Delta)) (*llm.Response, error) {
-	start := time.Now()
-	client, err := s.client(ctx, m.ProviderID)
-	if err != nil {
-		return nil, err
-	}
 	req.Model, req.Thinking, req.Extra = m.Model, m.Thinking, m.Extra
 	if m.MaxTokens > 0 {
 		req.MaxTokens = m.MaxTokens
 	}
-	resp, err := client.Generate(ctx, req, emit)
-	usage := llm.Usage{}
-	if resp != nil {
-		usage = resp.Usage
-	}
-	s.record(call, m, usage, start, err)
-	return resp, err
+	return withKeys(ctx, s, m.ProviderID, func(client llm.Provider) (*llm.Response, error) {
+		start, said := time.Now(), false
+		resp, err := client.Generate(ctx, req, func(d llm.Delta) { said = said || d.Text != ""; emit(d) })
+		usage := llm.Usage{}
+		if resp != nil {
+			usage = resp.Usage
+		}
+		s.record(call, m, usage, start, err)
+		if err != nil && said {
+			err = settled{err}
+		}
+		return resp, err
+	})
 }
 
 // TestModel 按模型的用途发一次很短的请求，检查是否可用。
@@ -662,17 +685,17 @@ func (s *Service) Embed(ctx context.Context, siteID string, inputs []string) ([]
 	if err != nil {
 		return nil, "", err
 	}
-	m, start := list[0], time.Now()
-	client, err := s.client(ctx, m.ProviderID)
-	if err != nil {
-		return nil, "", err
-	}
-	embedder, ok := client.(llm.Embedder)
-	if !ok {
-		return nil, "", fmt.Errorf("%w: %s 不支持文本向量", ErrInvalid, m.Name)
-	}
-	vectors, err := embedder.Embed(ctx, m.Model, inputs)
-	s.record(Call{Task: TaskEmbedding, SiteID: siteID}, m, llm.Usage{}, start, err)
+	m := list[0]
+	vectors, err := withKeys(ctx, s, m.ProviderID, func(client llm.Provider) ([][]float32, error) {
+		embedder, ok := client.(llm.Embedder)
+		if !ok {
+			return nil, fmt.Errorf("%w: %s 不支持文本向量", ErrInvalid, m.Name)
+		}
+		start := time.Now()
+		vectors, err := embedder.Embed(ctx, m.Model, inputs)
+		s.record(Call{Task: TaskEmbedding, SiteID: siteID}, m, llm.Usage{}, start, err)
+		return vectors, err
+	})
 	return vectors, m.ID, err
 }
 
@@ -710,14 +733,12 @@ func (s *Service) Audition(ctx context.Context, modelID, text string, as Timbre)
 	if err != nil {
 		return nil, err
 	}
-	client, err := s.client(ctx, m.ProviderID)
-	if err != nil {
-		return nil, err
-	}
-	start := time.Now()
-	sound, usage, err := s.speak(ctx, client, *m, text, as)
-	s.record(Call{Task: "test"}, *m, usage, start, err)
-	return sound, err
+	return withKeys(ctx, s, m.ProviderID, func(client llm.Provider) (*llm.Sound, error) {
+		start := time.Now()
+		sound, usage, err := s.speak(ctx, client, *m, text, as)
+		s.record(Call{Task: "test"}, *m, usage, start, err)
+		return sound, err
+	})
 }
 
 func (s *Service) speak(ctx context.Context, client llm.Provider, m Model, text string, as Timbre) (*llm.Sound, llm.Usage, error) {
@@ -745,15 +766,13 @@ func (s *Service) Voices(ctx context.Context, modelID string) ([]llm.Voice, erro
 	if err != nil {
 		return nil, err
 	}
-	client, err := s.client(ctx, m.ProviderID)
-	if err != nil {
-		return nil, err
-	}
-	lister, ok := client.(llm.VoiceLister)
-	if !ok {
-		return nil, nil
-	}
-	return lister.ListVoices(ctx, m.Model, m.Extra)
+	return withKeys(ctx, s, m.ProviderID, func(client llm.Provider) ([]llm.Voice, error) {
+		lister, ok := client.(llm.VoiceLister)
+		if !ok {
+			return nil, nil
+		}
+		return lister.ListVoices(ctx, m.Model, m.Extra)
+	})
 }
 
 // Listen 把语音写成文字，前一个模型失败时换下一个。
@@ -775,13 +794,12 @@ func first[T any](ctx context.Context, s *Service, call Call, run func(llm.Provi
 	}
 	var errs []error
 	for _, m := range list {
-		client, err := s.client(ctx, m.ProviderID)
-		if err != nil {
-			return none, err
-		}
-		start := time.Now()
-		out, usage, err := run(client, m)
-		s.record(call, m, usage, start, err)
+		out, err := withKeys(ctx, s, m.ProviderID, func(client llm.Provider) (T, error) {
+			start := time.Now()
+			out, usage, err := run(client, m)
+			s.record(call, m, usage, start, err)
+			return out, err
+		})
 		if err == nil {
 			return out, nil
 		}
@@ -797,10 +815,10 @@ func first[T any](ctx context.Context, s *Service, call Call, run func(llm.Provi
 const taskSearch = "search"
 
 // searcher 返回第一个能联网的来源。
-func (s *Service) searcher(ctx context.Context) (llm.Searcher, string) {
+func (s *Service) searcher(ctx context.Context) (id, name string) {
 	providers, err := s.Providers(ctx)
 	if err != nil {
-		return nil, ""
+		return "", ""
 	}
 	for _, p := range providers {
 		if !p.Enabled || !p.HasKey {
@@ -811,10 +829,10 @@ func (s *Service) searcher(ctx context.Context) (llm.Searcher, string) {
 			continue
 		}
 		if v, ok := client.(llm.Searcher); ok && v.Searchable() {
-			return v, p.Name
+			return p.ID, p.Name
 		}
 	}
-	return nil, ""
+	return "", ""
 }
 
 // SearchSource 返回能联网的模型来源名称，没有时为空。
@@ -825,25 +843,32 @@ func (s *Service) SearchSource(ctx context.Context) string {
 
 // Search 用模型来源自带的接口检索。
 func (s *Service) Search(ctx context.Context, siteID, query string, count int) ([]llm.Found, error) {
-	client, name := s.searcher(ctx)
-	if client == nil {
+	id, name := s.searcher(ctx)
+	if id == "" {
 		return nil, ErrNotConfigured
 	}
-	start := time.Now()
-	found, err := client.Search(ctx, query, count)
-	s.record(Call{Task: taskSearch, SiteID: siteID}, Model{Name: name}, llm.Usage{}, start, err)
-	return found, err
+	return withKeys(ctx, s, id, func(client llm.Provider) ([]llm.Found, error) {
+		start := time.Now()
+		found, err := client.(llm.Searcher).Search(ctx, query, count)
+		s.record(Call{Task: taskSearch, SiteID: siteID}, Model{Name: name}, llm.Usage{}, start, err)
+		return found, err
+	})
 }
 
 // ReadPage 用模型来源自带的接口读取网页，返回标题和正文。
 func (s *Service) ReadPage(ctx context.Context, siteID, address string) (title, text string, err error) {
-	client, name := s.searcher(ctx)
-	if client == nil {
+	id, name := s.searcher(ctx)
+	if id == "" {
 		return "", "", ErrNotConfigured
 	}
-	start := time.Now()
-	title, text, err = client.Read(ctx, address)
-	s.record(Call{Task: taskSearch, SiteID: siteID}, Model{Name: name + " 读取网页"}, llm.Usage{}, start, err)
+	text, err = withKeys(ctx, s, id, func(client llm.Provider) (string, error) {
+		start := time.Now()
+		var text string
+		var err error
+		title, text, err = client.(llm.Searcher).Read(ctx, address)
+		s.record(Call{Task: taskSearch, SiteID: siteID}, Model{Name: name + " 读取网页"}, llm.Usage{}, start, err)
+		return text, err
+	})
 	return title, text, err
 }
 

@@ -121,15 +121,13 @@ type Listing struct {
 
 // Catalog 列出来源提供的全部模型。
 func (s *Service) Catalog(ctx context.Context, providerID string) ([]Listing, error) {
-	client, err := s.client(ctx, providerID)
-	if err != nil {
-		return nil, err
-	}
-	lister, ok := client.(llm.Lister)
-	if !ok {
-		return nil, errNoList
-	}
-	list, err := lister.List(ctx)
+	list, err := withKeys(ctx, s, providerID, func(client llm.Provider) ([]llm.ModelInfo, error) {
+		lister, ok := client.(llm.Lister)
+		if !ok {
+			return nil, errNoList
+		}
+		return lister.List(ctx)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -449,26 +447,28 @@ func (s *Service) probeVision(ctx context.Context, m *Model) error {
 }
 
 func (s *Service) probeEmbedding(ctx context.Context, m *Model) error {
-	client, err := s.client(ctx, m.ProviderID)
-	if err != nil {
-		return err
-	}
-	embedder, ok := client.(llm.Embedder)
-	if !ok {
-		return errUnfit
-	}
-	start := time.Now()
-	_, err = embedder.Embed(ctx, m.Model, []string{"你好"})
-	s.record(Call{Task: "test"}, *m, llm.Usage{}, start, err)
+	_, err := withKeys(ctx, s, m.ProviderID, func(client llm.Provider) (vectors [][]float32, err error) {
+		embedder, ok := client.(llm.Embedder)
+		if !ok {
+			return nil, errUnfit
+		}
+		start := time.Now()
+		vectors, err = embedder.Embed(ctx, m.Model, []string{"你好"})
+		s.record(Call{Task: "test"}, *m, llm.Usage{}, start, err)
+		return vectors, err
+	})
 	return err
 }
 
 // probeSpeech 顺便找出能用的音色，写进模型的附加参数。
 func (s *Service) probeSpeech(ctx context.Context, m *Model) error {
-	client, err := s.client(ctx, m.ProviderID)
-	if err != nil {
-		return err
-	}
+	_, err := withKeys(ctx, s, m.ProviderID, func(client llm.Provider) (struct{}, error) {
+		return struct{}{}, s.findVoice(ctx, client, m)
+	})
+	return err
+}
+
+func (s *Service) findVoice(ctx context.Context, client llm.Provider, m *Model) error {
 	speaker, ok := client.(llm.Speaker)
 	if !ok {
 		return errUnfit
@@ -514,16 +514,15 @@ func (s *Service) probeSpeech(ctx context.Context, m *Model) error {
 
 // probeHearing 用一段静音确认接口可用，不检查识别的内容。
 func (s *Service) probeHearing(ctx context.Context, m *Model) error {
-	client, err := s.client(ctx, m.ProviderID)
-	if err != nil {
-		return err
-	}
-	listener, ok := client.(llm.Listener)
-	if !ok {
-		return errUnfit
-	}
-	start := time.Now()
-	_, usage, err := listener.Listen(ctx, m.Model, llm.Silence(time.Second))
-	s.record(Call{Task: "test"}, *m, usage, start, err)
+	_, err := withKeys(ctx, s, m.ProviderID, func(client llm.Provider) (string, error) {
+		listener, ok := client.(llm.Listener)
+		if !ok {
+			return "", errUnfit
+		}
+		start := time.Now()
+		text, usage, err := listener.Listen(ctx, m.Model, llm.Silence(time.Second))
+		s.record(Call{Task: "test"}, *m, usage, start, err)
+		return text, err
+	})
 	return err
 }

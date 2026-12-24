@@ -222,6 +222,13 @@ func Unregister(id string) {
 	delete(kinds, id)
 }
 
+// KindOf 返回指定的来源种类，不存在时为零值。
+func KindOf(id string) Kind {
+	kindsMu.RLock()
+	defer kindsMu.RUnlock()
+	return kinds[id]
+}
+
 // Kinds 按 ID 列出全部来源。
 func Kinds() []Kind {
 	kindsMu.RLock()
@@ -263,6 +270,48 @@ func Retryable(err error) bool {
 		return e.Status == 408 || e.Status == 409 || e.Status == 429 || e.Status >= 500
 	}
 	return true
+}
+
+// 密钥出问题的原因。
+const (
+	KeyLimited = "limited" // 请求太频繁，或这段时间的额度用完了
+	KeyBroke   = "broke"   // 没有余额
+	KeyRefused = "refused" // 无效或没有权限
+)
+
+// KeyTrouble 判断失败是不是密钥的问题，换一个密钥可能成功。与密钥无关时为空。
+func KeyTrouble(err error) string {
+	e, ok := errors.AsType[*APIError](err)
+	if !ok {
+		return ""
+	}
+	message := strings.ToLower(e.Message)
+	says := func(words ...string) bool {
+		return slices.ContainsFunc(words, func(w string) bool { return strings.Contains(message, w) })
+	}
+	switch e.Status {
+	case 400:
+		// 有的服务对无效的密钥和用完的余额返回 400。
+		if says("api key") {
+			return KeyRefused
+		}
+		if says("credit balance") {
+			return KeyBroke
+		}
+	case 402:
+		return KeyBroke
+	case 401, 403:
+		if says("balance", "余额") {
+			return KeyBroke
+		}
+		return KeyRefused
+	case 429:
+		if says("balance", "余额", "insufficient_quota") {
+			return KeyBroke
+		}
+		return KeyLimited
+	}
+	return ""
 }
 
 func splitDataURL(s string) (mime, data string, ok bool) {

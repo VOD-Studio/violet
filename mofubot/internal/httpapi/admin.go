@@ -90,6 +90,11 @@ func (s *Server) assistantAdminRoutes() {
 		return a.Models.SaveProvider(ctx, in)
 	})
 	s.remove("DELETE /v1/admin/providers/{id}", a.Models.DeleteProvider)
+	s.admin("POST /v1/admin/providers/{id}/merge", func(w http.ResponseWriter, r *http.Request) {
+		out, err := a.Models.MergeProviders(r.Context(), r.PathValue("id"))
+		a.Knowledge.Wake()
+		respond(w, r, out, err)
+	})
 	// 后台需要看到供应商的原始说明才能排查配置，因此下面两项不隐藏错误。
 	s.admin("GET /v1/admin/providers/{id}/catalog", func(w http.ResponseWriter, r *http.Request) {
 		list, err := a.Models.Catalog(r.Context(), r.PathValue("id"))
