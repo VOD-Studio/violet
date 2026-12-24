@@ -86,7 +86,7 @@ jobs:
             ghcr.io/vod-studio/mofubot:tree-${{ steps.source.outputs.tree }}
             ghcr.io/vod-studio/mofubot:latest
           build-args: |
-            VERSION=${{ github.sha }}
+            BUILD=${{ github.sha }}
             GOPROXY=${{ env.GOPROXY }}
           cache-from: type=gha,scope=mofubot
           cache-to: type=gha,mode=max,scope=mofubot

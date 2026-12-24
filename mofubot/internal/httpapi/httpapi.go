@@ -51,8 +51,9 @@ type Deps struct {
 	Logs *logs.Buffer
 	// DataDir 是需要备份的数据目录。
 	DataDir string
-	// Version 是当前版本，Started 是启动时间。
+	// Version 是当前版本，Build 是构建时的提交，Started 是启动时间。
 	Version string
+	Build   string
 	Started time.Time
 	// Assets 是构建好的窗口脚本与后台页面。
 	Assets fs.FS

@@ -38,6 +38,8 @@ type Config struct {
 	PriceTable string
 	// Version 由主程序填写，插件可以据此判断兼容性。
 	Version string
+	// Build 是构建时的提交，本地构建时为空。
+	Build string
 	// Logs 由主程序填写，保留最近的运行日志。
 	Logs *logs.Buffer
 }

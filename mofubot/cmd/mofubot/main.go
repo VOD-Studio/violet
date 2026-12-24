@@ -21,6 +21,7 @@ import (
 	"time"
 	_ "time/tzdata" // 精简镜像可能不带时区数据
 
+	"github.com/VOD-Studio/mofubot"
 	"github.com/VOD-Studio/mofubot/conformance"
 	"github.com/VOD-Studio/mofubot/internal/adminclient"
 	"github.com/VOD-Studio/mofubot/internal/app"
@@ -30,8 +31,8 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/store"
 )
 
-// version 由构建参数注入。
-var version = "dev"
+// build 是构建时的提交，由构建参数注入。版本号取自更新日志。
+var build string
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -59,14 +60,14 @@ func run(ctx context.Context, args []string) error {
 	}
 	switch cmd := fs.Arg(0); cmd {
 	case "version":
-		fmt.Println(version)
+		fmt.Println(strings.TrimSpace(mofubot.Version() + " " + build))
 		return nil
 	case "", "serve", "site", "health", "check", "exam":
 		cfg, err := config.Load(os.Getenv)
 		if err != nil {
 			return err
 		}
-		cfg.Version = version
+		cfg.Version, cfg.Build = mofubot.Version(), build
 		switch cmd {
 		case "health":
 			return health(ctx, cfg.Addr)
@@ -236,7 +237,7 @@ func serve(ctx context.Context, cfg *config.Config) error {
 	}
 	errc := make(chan error, 1)
 	go func() { errc <- server.ListenAndServe() }()
-	slog.Info("MofuBot 已启动", "addr", cfg.Addr, "version", version, "data", cfg.DataDir)
+	slog.Info("MofuBot 已启动", "addr", cfg.Addr, "version", cfg.Version, "build", build, "data", cfg.DataDir)
 	select {
 	case err := <-errc:
 		return errors.Join(err, a.Close(context.WithoutCancel(ctx)))

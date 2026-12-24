@@ -10,7 +10,7 @@ web: ## 构建聊天窗口与后台页面
 	pnpm --filter @mofubot/web build
 
 build: web ## 构建服务到 bin/mofubot
-	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$${VERSION:-dev}" -o bin/mofubot ./cmd/mofubot
+	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.build=$$BUILD" -o bin/mofubot ./cmd/mofubot
 
 test: build ## 运行 Go 与 TypeScript 测试
 	go test ./...
