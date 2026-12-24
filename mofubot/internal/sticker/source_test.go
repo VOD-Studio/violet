@@ -114,11 +114,13 @@ func TestUnversionedImageReplacedAtSameURL(t *testing.T) {
 			return
 		}
 		asked++
-		if r.Header.Get("If-None-Match") == tag {
-			w.WriteHeader(http.StatusNotModified)
-			return
+		if tag != "" {
+			if r.Header.Get("If-None-Match") == tag {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+			w.Header().Set("ETag", tag)
 		}
-		w.Header().Set("ETag", tag)
 		_, _ = w.Write(current)
 	}))
 	defer srv.Close()
@@ -189,6 +191,21 @@ func TestUnversionedImageReplacedAtSameURL(t *testing.T) {
 	}
 	if sync(false); asked != 1 {
 		t.Errorf("补查后应回到每天一次，请求 %d 次", asked)
+	}
+
+	// 服务器不给版本时按内容比较。
+	tag, asked = "", 0
+	for range 2 {
+		if !bytes.Equal(sync(true), first) {
+			t.Error("内容没有变化时应保留原图")
+		}
+	}
+	if asked != 2 {
+		t.Errorf("每天应重新取一次，请求 %d 次", asked)
+	}
+	current = second
+	if !bytes.Equal(sync(true), second) {
+		t.Error("服务器不给版本时，换了图也应更新")
 	}
 }
 
