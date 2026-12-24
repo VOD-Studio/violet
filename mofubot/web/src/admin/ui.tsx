@@ -796,7 +796,8 @@ export function Check({ value, onChange, label, help }: Value<boolean> & { label
 
 const NONE = "__none";
 /** also 是只用于查找的别名 */
-type Option = { value: string; label: string; group?: string; also?: string };
+/** note 显示在选项右边 */
+type Option = { value: string; label: string; group?: string; also?: string; note?: ReactNode };
 
 /** 下拉选择，选项可以按 group 分组 */
 export function Choice({
@@ -817,7 +818,7 @@ export function Choice({
 					<SelectGroup key={group}>
 						{group && <SelectLabel>{group}</SelectLabel>}
 						{list.map((o) => (
-							<SelectItem key={o.value} value={o.value || NONE}>
+							<SelectItem key={o.value} value={o.value || NONE} note={o.note}>
 								{o.label}
 							</SelectItem>
 						))}
@@ -963,12 +964,13 @@ export function Combo({
 										aria-selected={o.value === value}
 										onClick={() => pick(o)}
 										className={cn(
-											"wrap-anywhere flex min-h-11 items-center rounded-2xl px-3 py-2 text-[15px] transition-colors",
+											"wrap-anywhere flex min-h-11 items-center gap-3 rounded-2xl px-3 py-2 text-[15px] transition-colors",
 											o.value === value ? "bg-sun text-plum" : index === active ? "bg-lilac" : "hover:bg-lilac",
 											o.value === value && index === active && "shadow-[inset_0_0_0_2px_var(--accent)]",
 										)}
 									>
-										{o.label}
+										<span className="min-w-0 flex-1">{o.label}</span>
+										{o.note}
 									</div>
 								);
 							})}

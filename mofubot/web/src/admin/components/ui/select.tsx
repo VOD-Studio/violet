@@ -82,7 +82,13 @@ function SelectLabel({ className, ...props }: React.ComponentProps<typeof Select
 	return <SelectPrimitive.Label data-slot="select-label" className={cn("px-3 py-1.5 text-mut text-sm", className)} {...props} />;
 }
 
-function SelectItem({ className, children, ...props }: React.ComponentProps<typeof SelectPrimitive.Item>) {
+/** note 只显示在列表里，选中后的框里没有 */
+function SelectItem({
+	className,
+	children,
+	note,
+	...props
+}: React.ComponentProps<typeof SelectPrimitive.Item> & { note?: React.ReactNode }) {
 	return (
 		<SelectPrimitive.Item
 			data-slot="select-item"
@@ -98,6 +104,7 @@ function SelectItem({ className, children, ...props }: React.ComponentProps<type
 				</SelectPrimitive.ItemIndicator>
 			</span>
 			<SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+			{note && <span className="ml-auto shrink-0">{note}</span>}
 		</SelectPrimitive.Item>
 	);
 }
