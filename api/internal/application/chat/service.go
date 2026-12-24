@@ -36,27 +36,31 @@ const (
 
 // Service 聊天用例服务。
 type Service struct {
-	repo                domainchat.ConversationRepository
-	users               UserRepository
-	files               FileRepository
-	tweets              TweetRepository
-	tweetReader         TweetReader
-	reactions           domainchatreaction.Store
-	notifier            EventNotifier
-	push                PushSender
-	bus                 appshared.EventBus
-	now                 func() time.Time
-	publicKey           string
-	customEmojis        CustomEmojiResolver
-	botRepo             domainchat.BotRepository
-	channelBotOptions   func(context.Context) ([]BotRef, error)
-	observer            MessageObserver
-	channels            domainchat.ChannelRepository
-	presence            PresenceReader
-	settings            domainchat.UserSettingsRepository
-	presenceMu          sync.Mutex
-	music               MusicResolver
-	mediaRefs           domainupload.ReferenceSyncer
+	repo                    domainchat.ConversationRepository
+	users                   UserRepository
+	files                   FileRepository
+	tweets                  TweetRepository
+	tweetReader             TweetReader
+	reactions               domainchatreaction.Store
+	notifier                EventNotifier
+	push                    PushSender
+	bus                     appshared.EventBus
+	now                     func() time.Time
+	publicKey               string
+	customEmojis            CustomEmojiResolver
+	botRepo                 domainchat.BotRepository
+	channelBotOptions       func(context.Context) ([]BotRef, error)
+	localBotCommands        LocalBotCommands
+	federatedBotCommands    FederatedBotCommands
+	botCommandsMu           sync.Mutex
+	botCommandsCache        map[botCommandsKey]*botCommandsEntry
+	observer                MessageObserver
+	channels                domainchat.ChannelRepository
+	presence                PresenceReader
+	settings                domainchat.UserSettingsRepository
+	presenceMu              sync.Mutex
+	music                   MusicResolver
+	mediaRefs               domainupload.ReferenceSyncer
 	federationRoom          func(context.Context, uuid.UUID) (v1.Room, error)
 	federationRoomsBatch    func(context.Context, []uuid.UUID) (map[uuid.UUID]v1.Room, error)
 	federationEphemeral     func(context.Context, FederationEphemeral)

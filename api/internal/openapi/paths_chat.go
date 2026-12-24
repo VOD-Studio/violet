@@ -54,6 +54,18 @@ func registerChatPaths(t *openapi3.T) {
 		"can_speak":   optBool("机器人成员是否被允许在本会话发言；被房主禁言为 false，真人恒为 true"),
 		"description": optStr("机器人成员的一句话简介；会话列表不返回"),
 	})
+	registerSchema(t, "ChatBotCommand", openapi3.Schemas{
+		"name":             reqStr("命令名称，不含开头的斜杠"),
+		"aliases":          strArray("同样能用的其他写法，例如中文名"),
+		"description":      optStr("作用"),
+		"source":           optStr("提供它的插件名称，机器人自己的命令没有"),
+		"admin":            optBool("只有网站管理员能用"),
+		"requires_mention": optBool("要同时 @ 机器人才执行"),
+	}, "name")
+	registerSchema(t, "ChatBotCommandsDTO", openapi3.Schemas{
+		"bot":      &openapi3.SchemaRef{Ref: "#/components/schemas/ChatUserDTO"},
+		"commands": refArray("它在这个会话里接受的命令", "ChatBotCommand"),
+	}, "bot", "commands")
 	registerSchema(t, "ChatMediaDTO", openapi3.Schemas{
 		"id":         reqStr("媒体 ID"),
 		"url":        reqStr("读取地址；文件消息是需要登录的下载地址"),
@@ -211,6 +223,7 @@ func registerChatPaths(t *openapi3.T) {
 		Responses:  responses(200, dataArrayResponse("ChatUserDTO", "联系人列表", 200, true)),
 	})
 	get(t, "/chat/conversations/{conversationId}/members", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "会话成员", Security: secure, Parameters: openapi3.Parameters{pathStrParam("conversationId", "会话 ID")}, Responses: responses(200, dataArrayResponse("ChatMemberDTO", "成员列表", 200, false))})
+	get(t, "/chat/conversations/{conversationId}/commands", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "会话里可用的机器人命令", Description: "包括其他站点的机器人；没有命令或没有答复的机器人不返回。", Security: secure, Parameters: openapi3.Parameters{pathStrParam("conversationId", "会话 ID")}, Responses: responses(200, dataArrayResponse("ChatBotCommandsDTO", "每个机器人和它的命令", 200, false))})
 	post(t, "/chat/conversations/{conversationId}/members", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "邀请成员", Security: secure, Parameters: openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), csrfHeaderParam()}, RequestBody: jsonBody("ChatMemberRequest", true, "成员参数"), Responses: responses(201, messageResponse("成员已加入房间"))})
 	del(t, "/chat/conversations/{conversationId}/members/{userId}", &openapi3.Operation{
 		Tags: []string{"聊天管理"}, Summary: "移除会话成员", Description: "需 chat:manage 权限。", Security: secure,

@@ -302,6 +302,7 @@ confirm  GET    /chat/conversations
 confirm  POST   /chat/conversations
 confirm  GET    /chat/conversations/{conversationId}
 confirm  PATCH  /chat/conversations/{conversationId}
+none     GET    /chat/conversations/{conversationId}/commands  # 输入框提示
 confirm  POST   /chat/conversations/{conversationId}/federation
 danger   DELETE /chat/conversations/{conversationId}/federation
 confirm  POST   /chat/conversations/{conversationId}/federation/actions

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"time"
 
+	appchat "violet-api/internal/application/chat"
 	domainchat "violet-api/internal/domain/chat"
 	domain "violet-api/internal/domain/mofubot"
 )
@@ -65,6 +66,8 @@ type Client interface {
 	Poll(ctx context.Context) ([]Event, error)
 	// Chat 转交一条站内消息。
 	Chat(ctx context.Context, in Incoming) error
+	// ChatCommands 列出一个聊天室里现在能用的命令。
+	ChatCommands(ctx context.Context, in CommandsRequest) ([]appchat.BotCommand, error)
 	Finish(ctx context.Context, callID string, result Result) error
 }
 
@@ -128,6 +131,13 @@ type Profile struct {
 type Incoming struct {
 	Room    Room    `json:"room"`
 	Message Message `json:"message"`
+}
+
+// CommandsRequest 询问一个聊天室里能用哪些命令。
+type CommandsRequest struct {
+	Room Room `json:"room"`
+	// Admin 询问的人是网站管理员，为真时也列出只给管理员的命令。
+	Admin bool `json:"admin,omitempty"`
 }
 
 // Room 消息所在的聊天室或推文评论区。

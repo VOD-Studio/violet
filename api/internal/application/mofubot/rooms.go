@@ -292,6 +292,22 @@ func (r *Rooms) MessageSaved(conversation *domainchat.Conversation, message appc
 	})
 }
 
+// Commands 列出自动账号在会话里接受的命令，其他机器人返回空。viewer 为 nil 时只列普通成员可用的。
+func (r *Rooms) Commands(ctx context.Context, conversation *domainchat.Conversation, bot, viewer *domainuser.User) ([]appchat.BotCommand, error) {
+	account, err := r.member(ctx, conversation.ID())
+	if err != nil || account == nil || !account.UserID().Equal(bot.GetID()) {
+		return nil, err
+	}
+	list, err := r.client.ChatCommands(ctx, CommandsRequest{
+		Room:  Room{ID: conversation.ID().String(), Name: conversation.Title(), Direct: conversation.Kind() == domainchat.ConversationDirect},
+		Admin: viewer != nil && r.IsAdmin(viewer),
+	})
+	if errors.Is(err, ErrChatDisabled) {
+		return nil, nil
+	}
+	return list, err
+}
+
 func (r *Rooms) isAdmin(ctx context.Context, id string) (bool, error) {
 	userID, err := shared.ParseID(id)
 	if err != nil {
