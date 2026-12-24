@@ -2,8 +2,9 @@ import { iconProps } from "@violet/ui";
 import { cn } from "cn";
 import { ChevronLeft, ChevronRight, GripHorizontal } from "lucide-react";
 import { animate } from "motion/react";
-import type { PointerEvent as ReactPointerEvent, WheelEvent as ReactWheelEvent } from "react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { PhotoStackImage } from "./photo-stack";
 import { type PhotoStackCardMotion, PhotoStackCards } from "./photo-stack-cards";
 import {
@@ -51,6 +52,9 @@ const TRANSITION_MS = Math.max(INSERT_MS, FADE_IN_MS);
 const SCATTER_MS = 340;
 const SCATTER_STAGGER_MS = 45;
 const ASSEMBLE_STAGGLE_MS = 40;
+/** 横向滚动停下这么久后，下一次滚动算新的一划。 */
+const WHEEL_IDLE_MS = 120;
+const WHEEL_FLIP_DISTANCE = 48;
 const FORMATION_EASE = [0.22, 1, 0.36, 1] as const;
 type DragCardOrigin = PhotoStackSlot & { opacity: number; rotateY: number };
 /** PhotoStack 舞台：负责槽位、插入式拖拽、键盘翻页与队形编排。 */
@@ -78,22 +82,21 @@ export function PhotoStackStage({
 	const stackRef = useRef<HTMLDivElement>(null);
 	const pointerStartX = useRef<number | null>(null);
 	const pointerMaxDelta = useRef(0);
-	const pointerDownCard = useRef<{
-		state: "current" | "left" | "right";
-		depth: number;
-		button: HTMLButtonElement;
-	} | null>(null);
+	/** 按下的卡片或箭头，松手时没有拖动就当作点击；step 是要翻的方向，0 为打开顶图。 */
+	const pressed = useRef<{ step: -1 | 0 | 1; button: HTMLButtonElement } | null>(null);
 	const suppressClickUntil = useRef(0);
 	const suppressClickTimer = useRef(0);
 	const settling = useRef(false);
 	const thresholdTimer = useRef(0);
-	const pendingCommit = useRef<(() => void) | null>(null);
+	/** 松手后短暂推迟的换张，返回换到的索引。 */
+	const pendingCommit = useRef<(() => number) | null>(null);
 	const transitionTimers = useRef(new Map<number, number>());
 	const dragSamples = useRef<DragSample[]>([]);
 	const dragOrigin = useRef({ x: 0, y: 0, rotate: 0, rotateY: 0, scale: 1 });
 	const cardDragOrigins = useRef(new Map<number, DragCardOrigin>());
-	const wheelAccum = useRef(0);
-	const wheelCooldownUntil = useRef(0);
+	/** 这一次横向滚动累计的距离；翻过一张后为 null，等惯性结束或再次发力。 */
+	const wheelTravel = useRef<number | null>(0);
+	const lastWheel = useRef({ time: 0, distance: 0 });
 	const [stackWidth, setStackWidth] = useState(0);
 	const [dragging, setDragging] = useState(false);
 	const [dragDirection, setDragDirection] = useState<StackDirection | null>(null);
@@ -362,6 +365,7 @@ export function PhotoStackStage({
 				setIncomingProgress(0);
 				setIsPastThreshold(false);
 				settling.current = false;
+				return nextIndex;
 			};
 			pendingCommit.current = commitIndex;
 			if (completePullPhase) {
@@ -521,32 +525,23 @@ export function PhotoStackStage({
 
 	const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
 		if (event.button !== 0) return;
+		// 上一次的换张还没提交就又按下时先提交，这一次从新顶卡开始拖。
+		let index = safeIndex;
 		if (pendingCommit.current) {
 			window.clearTimeout(thresholdTimer.current);
 			const commit = pendingCommit.current;
-			commit();
-			return;
+			index = flushSync(commit);
 		}
 		settling.current = false;
 		pointerStartX.current = event.clientX;
 		pointerMaxDelta.current = 0;
-		const targetEl =
+		const button =
 			event.target instanceof Element
-				? event.target.closest<HTMLButtonElement>("button[data-card-state]")
+				? event.target.closest<HTMLButtonElement>("button[data-stack-step]")
 				: null;
-		const cardState = targetEl?.dataset.cardState;
-		if (
-			targetEl &&
-			(cardState === "current" || cardState === "left" || cardState === "right")
-		) {
-			pointerDownCard.current = {
-				state: cardState,
-				depth: Number(targetEl.dataset.cardDepth ?? "0"),
-				button: targetEl,
-			};
-		} else {
-			pointerDownCard.current = null;
-		}
+		pressed.current = button
+			? { step: Number(button.dataset.stackStep) as -1 | 0 | 1, button }
+			: null;
 		dragSamples.current = [{ t: event.timeStamp, x: event.clientX }];
 		cardDragOrigins.current.clear();
 		setCurrentOffset(0);
@@ -558,10 +553,10 @@ export function PhotoStackStage({
 		} catch {
 			// 没有捕获能力时仍可在舞台范围内回弹。
 		}
-		const top = images[safeIndex];
+		const top = images[index];
 		if (top) {
-			releaseTransition(safeIndex);
-			const value = motionOf(top, safeIndex);
+			releaseTransition(index);
+			const value = motionOf(top, index);
 			value.x.stop();
 			value.y.stop();
 			value.rotate.stop();
@@ -659,10 +654,10 @@ export function PhotoStackStage({
 		if (pointerStartX.current === null) return;
 		const rawDelta = event.clientX - pointerStartX.current;
 		const maxDelta = Math.max(pointerMaxDelta.current, Math.abs(rawDelta));
-		const pressedCard = pointerDownCard.current;
+		const press = pressed.current;
 		pointerStartX.current = null;
 		pointerMaxDelta.current = 0;
-		pointerDownCard.current = null;
+		pressed.current = null;
 		setDragging(false);
 		const top = images[safeIndex];
 		if (!top) return;
@@ -705,13 +700,10 @@ export function PhotoStackStage({
 		cardDragOrigins.current.clear();
 		// setPointerCapture 会把真实浏览器的合成 click 重定向到舞台容器而非卡片按钮；
 		// 纯点击（位移 ≤ 8px）在此直接响应并抑制随后的原生 click，避免丢点击或双触发。
-		if (!flipped && maxDelta <= 8 && pressedCard && Date.now() >= suppressClickUntil.current) {
+		if (!flipped && maxDelta <= 8 && press) {
 			suppressClick();
-			if (pressedCard.state === "current") {
-				onImageOpen?.(safeIndex, pressedCard.button);
-			} else if (pressedCard.depth === 1) {
-				stepCard(pressedCard.state === "left" ? -1 : 1);
-			}
+			if (press.step === 0) onImageOpen?.(safeIndex, press.button);
+			else stepCard(press.step);
 		}
 	};
 
@@ -719,7 +711,7 @@ export function PhotoStackStage({
 		if (pointerStartX.current === null) return;
 		pointerStartX.current = null;
 		pointerMaxDelta.current = 0;
-		pointerDownCard.current = null;
+		pressed.current = null;
 		setDragging(false);
 		setDragDirection(null);
 		setCurrentOffset(0);
@@ -731,21 +723,44 @@ export function PhotoStackStage({
 		resetCards();
 	};
 
-	const onWheel = (event: ReactWheelEvent<HTMLDivElement>) => {
+	const onWheel = (event: WheelEvent) => {
 		if (formation !== "idle" || images.length <= 1) return;
-		if (Math.abs(event.deltaX) <= Math.abs(event.deltaY) * 1.2 || Math.abs(event.deltaX) < 4) {
-			return;
+		if (Math.abs(event.deltaX) <= Math.abs(event.deltaY) * 1.2) return;
+		// 不让浏览器把横向滚动当成前进后退。
+		event.preventDefault();
+		const distance = Math.abs(event.deltaX);
+		const { time, distance: previous } = lastWheel.current;
+		const idle = event.timeStamp - time > WHEEL_IDLE_MS;
+		// 惯性只会越来越小，变大说明手指又划了一次。
+		if (idle || (wheelTravel.current === null && distance > previous * 1.4 + 4)) {
+			wheelTravel.current = 0;
 		}
-		const now = Date.now();
-		if (now < wheelCooldownUntil.current) return;
-		wheelAccum.current += event.deltaX;
-		if (Math.abs(wheelAccum.current) >= 48) {
-			const dir: -1 | 1 = wheelAccum.current > 0 ? 1 : -1;
-			wheelAccum.current = 0;
-			wheelCooldownUntil.current = now + 320;
-			stepCard(dir);
+		lastWheel.current = { time: event.timeStamp, distance };
+		if (wheelTravel.current === null) return;
+		wheelTravel.current += event.deltaX;
+		if (Math.abs(wheelTravel.current) < WHEEL_FLIP_DISTANCE) return;
+		const direction = wheelTravel.current > 0 ? 1 : -1;
+		wheelTravel.current = null;
+		if (pendingCommit.current) {
+			window.clearTimeout(thresholdTimer.current);
+			flushSync(pendingCommit.current);
 		}
+		stepRef.current(direction);
 	};
+	const wheelRef = useRef(onWheel);
+	const stepRef = useRef(stepCard);
+	useLayoutEffect(() => {
+		wheelRef.current = onWheel;
+		stepRef.current = stepCard;
+	});
+	// React 的 onWheel 是被动监听，不能阻止默认行为。
+	useEffect(() => {
+		const stack = stackRef.current;
+		if (!stack) return;
+		const listener = (event: WheelEvent) => wheelRef.current(event);
+		stack.addEventListener("wheel", listener, { passive: false });
+		return () => stack.removeEventListener("wheel", listener);
+	}, []);
 	if (images.length === 0) return null;
 
 	return (
@@ -779,7 +794,6 @@ export function PhotoStackStage({
 					stepCard(1);
 				}
 			}}
-			onWheel={onWheel}
 			onPointerDown={onPointerDown}
 			onPointerMove={onPointerMove}
 			onPointerUp={onPointerUp}
@@ -810,10 +824,10 @@ export function PhotoStackStage({
 						<button
 							type="button"
 							aria-label="上一张"
-							onPointerDown={(event) => event.stopPropagation()}
+							data-stack-step={-1}
 							onClick={(event) => {
-								event.stopPropagation();
-								stepCard(-1);
+								// 鼠标和触屏的点击在松手时已经处理，这里只剩键盘和读屏。
+								if (event.detail === 0) stepCard(-1);
 							}}
 							className="absolute inset-s-2 top-1/2 z-110 flex size-7 -translate-y-1/2 items-center justify-center rounded-full bg-card/85 text-foreground shadow-sm backdrop-blur-sm transition-opacity hover:bg-card focus-visible:outline-2 focus-visible:outline-ring md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
 						>
@@ -824,10 +838,10 @@ export function PhotoStackStage({
 						<button
 							type="button"
 							aria-label="下一张"
-							onPointerDown={(event) => event.stopPropagation()}
+							data-stack-step={1}
 							onClick={(event) => {
-								event.stopPropagation();
-								stepCard(1);
+								// 鼠标和触屏的点击在松手时已经处理，这里只剩键盘和读屏。
+								if (event.detail === 0) stepCard(1);
 							}}
 							className="absolute inset-e-2 top-1/2 z-110 flex size-7 -translate-y-1/2 items-center justify-center rounded-full bg-card/85 text-foreground shadow-sm backdrop-blur-sm transition-opacity hover:bg-card focus-visible:outline-2 focus-visible:outline-ring md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
 						>
