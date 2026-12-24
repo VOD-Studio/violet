@@ -4,6 +4,8 @@ package mofubot
 
 import (
 	"encoding/json"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -42,6 +44,14 @@ func (a Access) NeedsConfirmation() bool { return a == AccessConfirm || a == Acc
 
 // Delegable 是否可以在聊天室里让 MofuBot 代办。查询结果会被其他成员看到，因此只有修改可以。
 func (a Access) Delegable() bool { return a == AccessWrite || a.NeedsConfirmation() }
+
+// publicAreas 的结果本来就能公开看到，或者是对方拿来在聊天里讨论的。
+var publicAreas = []string{"/tweets", "/posts/", "/comments/", "/code-runner/", "/link-cards/"}
+
+// Shareable 判断执行结果能否在聊天室里说出来。其余结果可能含有个人资料，只告诉 MofuBot 有没有办好。
+func (f Function) Shareable() bool {
+	return slices.ContainsFunc(publicAreas, func(prefix string) bool { return strings.HasPrefix(f.Path, prefix) })
+}
 
 // Function 本站开放给 MofuBot 的一项功能。
 type Function struct {
@@ -93,8 +103,10 @@ type Grant struct {
 type Confirmation struct {
 	// ID 确认编号，只能使用一次。
 	ID string `json:"id"`
-	// CallID MofuBot 侧的调用编号，用于回传结果。在聊天室里发起的确认为空，不需要回传。
+	// CallID MofuBot 侧的调用编号，用于回传结果。
 	CallID string `json:"call_id"`
+	// Asked 表示在聊天室里提出，结果会被其他成员看到。
+	Asked bool `json:"asked,omitempty"`
 	// UserID 唯一有权确认的用户。
 	UserID string `json:"user_id"`
 	// Function 要执行的功能名称。

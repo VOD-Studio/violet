@@ -20,6 +20,8 @@ func TestAskConfirmsWithTheSender(t *testing.T) {
 	rooms, chat, _, _ := roomSetup(t)
 	s.WithRooms(rooms)
 	s.functions["ban"] = domain.Function{Name: "ban", Title: "封禁", Access: domain.AccessConfirm, Admin: true, Method: "POST", Path: "/ban"}
+	s.functions["save_note"] = domain.Function{Name: "save_note", Title: "记笔记", Access: domain.AccessWrite, Method: "POST", Path: "/me/notes", HasBody: true}
+	site.responses["POST /me/notes"] = Response{Status: 200, Body: []byte(`{"data":{"text":"秘密"}}`)}
 	ctx := t.Context()
 	room, alice := shared.NewID(), chat.users[0]
 	say := func(sender shared.ID, at time.Time) *Asker {
@@ -55,9 +57,20 @@ func TestAskConfirmsWithTheSender(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "ok", result.Status)
 	assert.Equal(t, "alice-session", site.requests[len(site.requests)-1].SessionID)
-	assert.Empty(t, bot.finished, "聊天室里的结果不回传")
+	assert.NotEmpty(t, result.Content, "本人能看到结果")
+	assert.Equal(t, *result, <-bot.finished, "公开内容的结果可以在聊天室里说")
 	_, err = s.Pending(ctx, r.Confirmation.ID, userID, "alice-session", "", "")
 	require.True(t, shared.IsDomainError(err, shared.CodeNotFound))
+
+	r = ask("save_note", `{}`, say(alice.GetID(), time.Now()))
+	result, _, err = s.Decide(ctx, r.Confirmation.ID, true, userID, "alice-session", "", "")
+	require.NoError(t, err)
+	assert.NotEmpty(t, result.Content)
+	assert.Equal(t, Result{Status: "ok"}, <-bot.finished, "个人内容只说办好了")
+	r = ask("save_note", `{}`, say(alice.GetID(), time.Now()))
+	_, _, err = s.Decide(ctx, r.Confirmation.ID, false, userID, "alice-session", "", "")
+	require.NoError(t, err)
+	assert.Equal(t, "rejected", (<-bot.finished).Status)
 
 	fresh := func() *Asker { return say(alice.GetID(), time.Now()) }
 	for name, refused := range map[string]Result{
@@ -75,7 +88,7 @@ func TestAskConfirmsWithTheSender(t *testing.T) {
 	}
 	chat.member = false
 	assert.Equal(t, "forbidden", ask("delete_post", `{"id":"7"}`, fresh()).Error.Code)
-	assert.Len(t, chat.sent, 1, "被拒绝时不发出确认卡片")
+	assert.Len(t, chat.sent, 3, "被拒绝时不发出确认卡片")
 }
 
 func TestConfirmationLinkIsNotForwarded(t *testing.T) {
