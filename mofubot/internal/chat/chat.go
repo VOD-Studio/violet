@@ -566,13 +566,16 @@ func (s *Service) handle(current *site.Site, roomID string, l *live) {
 	switch result {
 	case spoke:
 		l.unseen, l.spokeAt, l.silent, l.chain = max(l.unseen-unseen, 0), time.Now(), 0, l.chain+1
-	case passed:
+	case passed, away:
 		l.unseen = max(l.unseen-unseen, 0)
 		if level == overheard {
 			l.silent++
 		}
 	case waiting:
 		l.waiting = true
+	}
+	if !interrupted && result != spoke && (result == away || err != nil) {
+		s.retell(l, why.decided, current, roomID)
 	}
 	switch {
 	case l.level != ignore:
@@ -604,6 +607,8 @@ const (
 	waiting
 	// passed 看过之后没有说话。
 	passed
+	// away 现在不能说话，例如暂停中、网站没连上或超出预算，或者第一句就没有送出去。
+	away
 	spoke
 )
 
@@ -619,7 +624,7 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 	}
 	now, reach := time.Now(), s.reach(current, roomID)
 	if !config.Chat.Enabled || now.Before(room.PausedUntil) || !s.Assistant.Models.Ready(ctx, models.TaskChat) || !reach.Online {
-		return passed, nil
+		return away, nil
 	}
 	if level == overheard {
 		base := config.Chat.Frequency
@@ -636,7 +641,7 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 		}
 	}
 	if over, err := s.Assistant.OverBudget(ctx, current.ID, config); err != nil || over {
-		return passed, err
+		return away, err
 	}
 	s.listen(ctx, current.ID, roomID, l, config.Chat.BlockedWords)
 	s.lookAtImages(ctx, current.ID, roomID, l)
@@ -806,7 +811,7 @@ func (s *Service) deliver(ctx context.Context, siteID string, room Room, config 
 			if i > 0 {
 				return spoke, nil
 			}
-			return passed, nil
+			return away, nil
 		}
 		if right != "" && mathrand.IntN(2) == 0 { // #nosec G404 -- 不涉及安全
 			s.send(siteID, protocol.ChatOutgoing{RoomID: roomID, Text: "*" + right})
@@ -824,7 +829,7 @@ func (s *Service) deliver(ctx context.Context, siteID string, room Room, config 
 	if said.Sticker != "" {
 		image, err := s.stickerData(ctx, said.Sticker)
 		if err != nil {
-			if len(segments) > 0 {
+			if len(segments) > 0 || said.Voice != nil {
 				return spoke, err
 			}
 			return passed, err

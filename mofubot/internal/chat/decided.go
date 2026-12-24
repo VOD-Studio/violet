@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/broker"
+	"github.com/VOD-Studio/mofubot/internal/site"
 	"github.com/VOD-Studio/mofubot/protocol"
 )
 
@@ -17,12 +19,16 @@ const (
 	askedMax = 5
 	// maxResult 是交给模型的结果长度。
 	maxResult = 4000
+	// 代办的结果没能说出去时每隔 retellDelay 再试，决定之后超过 retellFor 就不再提。
+	retellDelay = time.Minute
+	retellFor   = 30 * time.Minute
 )
 
 // decided 是对方已经作出决定的一件代办。
 type decided struct {
 	broker.Ask
 	content string
+	at      time.Time
 }
 
 // Decided 在对方对确认卡片作出决定后调用。办成或没办成都回到聊天室说一声，拒绝时只记下来。
@@ -41,8 +47,30 @@ func (s *Service) Decided(a broker.Ask, r protocol.CallResult) {
 		l := s.live(a.SiteID, a.RoomID)
 		l.mu.Lock()
 		defer l.mu.Unlock()
-		l.decided = append(l.decided, decided{a, clip(string(r.Content), maxResult)})
+		l.decided = append(l.decided, decided{a, clip(string(r.Content), maxResult), time.Now()})
 		s.schedule(l, called, current, a.RoomID)
+	})
+}
+
+// retell 留下没能说出去的结果，过一会儿再说。调用方持有 l.mu。
+func (s *Service) retell(l *live, list []decided, current *site.Site, roomID string) {
+	list = slices.DeleteFunc(slices.Clone(list), func(d decided) bool { return time.Since(d.at) > retellFor })
+	if len(list) == 0 {
+		return
+	}
+	l.decided = append(list, l.decided...)
+	if l.level != ignore {
+		return // 马上还会再看一次
+	}
+	if l.idle != nil {
+		l.idle.Stop()
+	}
+	l.idle = time.AfterFunc(s.delay(retellDelay), func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if len(l.decided) > 0 {
+			s.schedule(l, called, current, roomID)
+		}
 	})
 }
 

@@ -1028,6 +1028,23 @@ func (s *Service) Usage(ctx context.Context, days int) ([]UsageRow, error) {
 		FROM usage_log u LEFT JOIN sites s ON s.id = u.site_id WHERE u.created_at >= ? GROUP BY d, u.site_id, task, model_name ORDER BY d DESC, sum(cost) DESC`, since)
 }
 
+// Spent 是网站在一段时间里用一个模型的合计。
+type Spent struct {
+	Model                string
+	Calls, Input, Output int
+	// Cost 是估算的费用，单位为元。免费或不知道价格时为 0。
+	Cost float64
+}
+
+// Spent 按模型汇总网站自某时刻起的用量，费用高的在前。
+func (s *Service) Spent(ctx context.Context, siteID string, since time.Time) ([]Spent, error) {
+	return store.Query(ctx, s.db.Read, func(rows *sql.Rows) (v Spent, err error) {
+		err = rows.Scan(&v.Model, &v.Calls, &v.Input, &v.Output, &v.Cost)
+		return v, err
+	}, `SELECT model_name, count(*), sum(input_tokens), sum(output_tokens), sum(cost) FROM usage_log
+		WHERE site_id = ? AND created_at >= ? GROUP BY model_name ORDER BY sum(cost) DESC, count(*) DESC, model_name`, siteID, since.Unix())
+}
+
 // Summary 是最近一段时间按来源和任务汇总的情况。
 type Summary struct {
 	// Spend 是每个来源估算的费用，键为来源 ID，单位为元。

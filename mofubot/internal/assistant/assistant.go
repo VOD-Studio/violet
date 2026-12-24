@@ -68,8 +68,10 @@ type Scope struct {
 	// Owner 形如 user:<id> 或 guest:<id>。
 	Owner    string
 	Identity *protocol.Identity
-	Persona  persona.Persona
-	Text     string
+	// Admin 表示对方是网站管理员。在聊天室里只有直接找它说话时才为真。
+	Admin   bool
+	Persona persona.Persona
+	Text    string
 	// SetSticker 让回答附带一张表情，path 是图片在本服务上的路径，也可以是 data URL。
 	// credit 是图片的署名，可以为空。
 	SetSticker func(path string, credit *Source)
@@ -218,7 +220,7 @@ func (a *Assistant) Start(ctx context.Context, req Request) (*Turn, error) {
 		return nil, err
 	}
 	r := &run{Assistant: a, turn: turn, req: req, conversation: c, settings: config, persona: p, asked: asked, images: images}
-	r.scope = Scope{SiteID: req.Site.ID, ConversationID: c.ID, Owner: req.Owner, Identity: req.Identity, Persona: p, Text: req.Text,
+	r.scope = Scope{SiteID: req.Site.ID, ConversationID: c.ID, Owner: req.Owner, Identity: req.Identity, Admin: req.Identity != nil && req.Identity.Admin, Persona: p, Text: req.Text,
 		SetSticker: r.setSticker, AddPicture: r.addPicture}
 	turn.emit(Event{Type: EventStart, ConversationID: c.ID})
 	a.wg.Go(func() {
