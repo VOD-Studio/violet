@@ -43,6 +43,7 @@ const (
 	TaskImage     = "image"
 	TaskSpeech    = "speech"
 	TaskSong      = "song"
+	TaskCover     = "cover"
 	TaskHearing   = "hearing"
 )
 
@@ -55,6 +56,7 @@ var Tasks = []Task{
 	{TaskImage, "画图", "生成图片，没有时不能画", ""},
 	{TaskSpeech, "说话", "把文字念出来，每个人设的音色在“人设”页里选", ""},
 	{TaskSong, "唱歌", "说话的模型不会唱时，由它写曲并唱出来，按首收费", ""},
+	{TaskCover, "翻唱", "把现成的歌换成人设的声音唱，伴奏不变。要另外运行翻唱服务", ""},
 	{TaskHearing, "听语音", "把语音写成文字，没有时听不懂", ""},
 }
 
@@ -545,13 +547,22 @@ func (s *Service) SetRoute(ctx context.Context, task string, modelIDs []string) 
 	return nil
 }
 
-// probes 是对话之外能用一次很短的请求验证的任务。画图和唱歌按次收费，不验证。
+// probes 是对话之外能用一次很短的请求验证的任务。画图和唱歌按次收费，翻唱要做几分钟，都不验证。
 func (s *Service) probes() map[string]func(context.Context, *Model) error {
 	return map[string]func(context.Context, *Model) error{TaskEmbedding: s.probeEmbedding, TaskSpeech: s.probeSpeech, TaskHearing: s.probeHearing}
 }
 
-// checkSingers 只看来源会不会唱歌，不试唱。
-func (s *Service) checkSingers(ctx context.Context, modelIDs []string) error {
+// able 是只看来源种类就知道能不能胜任的任务。
+var able = map[string]struct {
+	by func(kind string) bool
+	no string
+}{
+	TaskSong:  {llm.Sings, "不会唱歌"},
+	TaskCover: {llm.Covers, "不会翻唱"},
+}
+
+// checkAble 只看来源会不会，不试唱。
+func (s *Service) checkAble(ctx context.Context, task string, modelIDs []string) error {
 	list, err := s.Models(ctx)
 	if err != nil {
 		return err
@@ -564,8 +575,8 @@ func (s *Service) checkSingers(ctx context.Context, modelIDs []string) error {
 		if err != nil {
 			return err
 		}
-		if !llm.Sings(p.Kind) {
-			return fmt.Errorf("%w: %s 不会唱歌", ErrInvalid, m.Name)
+		if !able[task].by(p.Kind) {
+			return fmt.Errorf("%w: %s %s", ErrInvalid, m.Name, able[task].no)
 		}
 	}
 	return nil
@@ -573,8 +584,8 @@ func (s *Service) checkSingers(ctx context.Context, modelIDs []string) error {
 
 // checkRoute 试用刚加进任务的模型。连不上服务商等暂时的问题不妨碍保存。
 func (s *Service) checkRoute(ctx context.Context, task string, modelIDs []string) error {
-	if task == TaskSong {
-		return s.checkSingers(ctx, modelIDs)
+	if _, known := able[task]; known {
+		return s.checkAble(ctx, task, modelIDs)
 	}
 	probe := s.probes()[task]
 	if probe == nil {
@@ -757,8 +768,12 @@ func (s *Service) TestModel(ctx context.Context, id string) (string, error) {
 	if len(found) == 0 {
 		return "", store.ErrNotFound
 	}
-	if found[0].Use == llm.UseSong {
+	switch found[0].Use {
+	case llm.UseSong:
 		return "按首收费，没有试唱", nil
+	case llm.UseCover:
+		_, err := s.Catalog(ctx, found[0].ProviderID)
+		return "服务在运行，没有试唱", err
 	}
 	routes, err := s.Routes(ctx)
 	if err != nil {
@@ -1009,6 +1024,17 @@ func (s *Service) Sing(ctx context.Context, call Call, song llm.Song) (*llm.Soun
 			return nil, llm.Usage{}, fmt.Errorf("%w: %s 不会唱歌", ErrInvalid, m.Name)
 		}
 		return singer.Sing(ctx, m.Model, song)
+	})
+}
+
+// Cover 把一首歌换成另一个声音唱，前一个模型失败时换下一个。一首要做几分钟，过程中用 report 报告进度。
+func (s *Service) Cover(ctx context.Context, call Call, song llm.Original, report func(stage string, progress float64)) (*llm.Sound, error) {
+	return first(ctx, s, call, func(client llm.Provider, m Model) (*llm.Sound, llm.Usage, error) {
+		coverer, ok := client.(llm.Coverer)
+		if !ok {
+			return nil, llm.Usage{}, fmt.Errorf("%w: %s 不会翻唱", ErrInvalid, m.Name)
+		}
+		return coverer.Cover(ctx, m.Model, song, report)
 	})
 }
 

@@ -58,6 +58,7 @@ type App struct {
 	Updates     *updates.Service
 
 	stickers *sticker.Service
+	coverURL string
 	db       *store.DB
 }
 
@@ -122,7 +123,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	rooms.Outlet = platforms
 	diary := &journal.Service{DB: db, Assistant: bot, Broker: calls, Chat: rooms}
 	return &App{
-		Sites: sites, Broker: calls, Assistant: bot, Plugins: plugins, Memory: memories, Chat: rooms, Connections: connections, Reminders: reminders, Journal: diary, Platforms: platforms, Updates: changes, stickers: stickers, db: db,
+		Sites: sites, Broker: calls, Assistant: bot, Plugins: plugins, Memory: memories, Chat: rooms, Connections: connections, Reminders: reminders, Journal: diary, Platforms: platforms, Updates: changes, stickers: stickers, coverURL: cfg.CoverURL, db: db,
 		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Plugins: plugins, Memory: memories, Stickers: stickers, Songs: songs, Chat: rooms, Connections: connections, Reminders: reminders, Journal: diary, Platforms: platforms, Files: documents, Logs: cfg.Logs, DataDir: cfg.DataDir, Version: cfg.Version, Build: cfg.Build, Started: time.Now(), Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
 	}, nil
 }
@@ -132,6 +133,9 @@ func (a *App) Run(ctx context.Context) {
 	go a.stickers.Run(ctx)
 	go a.Platforms.Run(ctx)
 	go a.Assistant.Models.Run(ctx)
+	if a.coverURL != "" {
+		go a.Assistant.Models.Preset(ctx, "cover", a.coverURL)
+	}
 	go a.Assistant.Knowledge.Run(ctx)
 	go a.every(ctx, 10*time.Minute, "整理记忆", a.Memory.Sweep)
 	go a.every(ctx, 20*time.Second, "送达提醒", a.Reminders.Deliver)

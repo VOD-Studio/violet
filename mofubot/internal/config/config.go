@@ -32,6 +32,8 @@ type Config struct {
 	TrustProxy bool
 	// StickerKit 是默认使用的在线表情套组，管理员可以在后台更换。
 	StickerKit string
+	// CoverURL 是和 MofuBot 一起部署的翻唱服务的地址，第一次连上时自动添加，之后由后台管理。
+	CoverURL string
 	// PluginBundle 是自带插件所在的文件夹，由镜像设置。
 	PluginBundle string
 	// PriceTable 是公开价目表的地址，为空时不查模型价格。
@@ -46,7 +48,7 @@ type Config struct {
 
 // Load 从环境变量读取配置。getenv 便于测试替换。
 func Load(getenv func(string) string) (*Config, error) {
-	c := &Config{Addr: getenv("MOFUBOT_ADDR"), DataDir: getenv("MOFUBOT_DATA_DIR"), Sites: map[string]string{}, StickerKit: getenv("MOFUBOT_STICKER_KIT"), PluginBundle: getenv("MOFUBOT_PLUGIN_BUNDLE"), Logs: &logs.Buffer{Limit: 500}, TrustProxy: getenv("MOFUBOT_TRUST_PROXY") == "1"}
+	c := &Config{Addr: getenv("MOFUBOT_ADDR"), DataDir: getenv("MOFUBOT_DATA_DIR"), Sites: map[string]string{}, StickerKit: getenv("MOFUBOT_STICKER_KIT"), CoverURL: getenv("MOFUBOT_COVER_URL"), PluginBundle: getenv("MOFUBOT_PLUGIN_BUNDLE"), Logs: &logs.Buffer{Limit: 500}, TrustProxy: getenv("MOFUBOT_TRUST_PROXY") == "1"}
 	switch table := getenv("MOFUBOT_PRICE_TABLE"); table {
 	case "":
 		c.PriceTable = defaultPriceTable
