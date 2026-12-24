@@ -99,13 +99,16 @@ type ToolInfo struct {
 	Description string `json:"description"`
 	// Parameters 是 JSON Schema，留空表示没有参数。
 	Parameters json.RawMessage `json:"parameters,omitempty"`
-	// ReadOnly 表示没有副作用。其余工具每次执行前都要用户确认。
+	// ReadOnly 表示没有副作用。
 	ReadOnly bool `json:"read_only,omitempty"`
+	// OwnData 表示只改动 Scope.Speaker 自己存在插件里的数据，例如备忘。
+	// 两者都没有的工具每次执行前都要用户在窗口里同意，聊天室里没有地方询问，因此不提供。
+	OwnData bool `json:"own_data,omitempty"`
 	// Admin 表示只有网站管理员可以使用。
 	Admin bool `json:"admin,omitempty"`
 }
 
-// CommandInfo 描述一个以 / 开头的命令。命令由用户直接输入，不经过模型。
+// CommandInfo 描述一个以 / 开头的命令。命令由用户在窗口或聊天室里直接输入，不经过模型。
 type CommandInfo struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
@@ -124,8 +127,12 @@ type ModelInfo struct {
 type Scope struct {
 	SiteID         string `json:"site_id"`
 	ConversationID string `json:"conversation_id"`
-	// Owner 是用户在该网站内的稳定标识。
-	Owner    string `json:"owner"`
+	// Owner 是用户在该网站内的稳定标识，在聊天室里是聊天室。
+	Owner string `json:"owner"`
+	// Speaker 是说话的人，保存个人数据时用它区分。聊天室里没有具体的人时为空。
+	Speaker string `json:"speaker,omitempty"`
+	// Room 表示在聊天室里，结果所有人都能看到。
+	Room     bool   `json:"room,omitempty"`
 	UserName string `json:"user_name,omitempty"`
 	Admin    bool   `json:"admin,omitempty"`
 	Persona  string `json:"persona"`

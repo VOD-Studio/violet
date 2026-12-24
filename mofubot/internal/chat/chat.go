@@ -273,6 +273,9 @@ func (s *Service) Receive(ctx context.Context, current *site.Site, in protocol.C
 	if !room.Comments && (room.Direct || m.Mentioned) && !m.Sender.Automated && !m.Sender.Self && s.command(ctx, current, *room, said) {
 		return nil
 	}
+	if !room.Comments && !m.Sender.Automated && !m.Sender.Self && !time.Now().Before(room.PausedUntil) && s.extended(ctx, current, *room, p, config.Chat, said) {
+		return nil
+	}
 	level := notice(*room, said, toSelf, append([]string{p.Name}, p.Aliases...), config.Chat, time.Now())
 	if len(m.Images) > 0 && !m.Sender.Automated && !m.Sender.Self && !room.Direct {
 		s.collect(ctx, current.ID, m.Images)
@@ -467,6 +470,54 @@ func (s *Service) command(ctx context.Context, current *site.Site, room Room, m 
 		reply = "没有成功，过一会儿再试"
 	}
 	s.send(current.ID, protocol.ChatOutgoing{RoomID: room.ID, Text: reply, ReplyTo: m.ID})
+	return true
+}
+
+var extensionCommand = regexp.MustCompile(`(?s)^(?:@\S+\s*)?/(\S{1,32})(?:\s+(.*))?$`)
+
+// extended 执行插件提供的命令。命令是明确的要求，不用 @ 也会回应。
+func (s *Service) extended(ctx context.Context, current *site.Site, room Room, p persona.Persona, config settings.Chat, m protocol.ChatMessage) bool {
+	match := extensionCommand.FindStringSubmatch(strings.TrimSpace(m.Text))
+	if match == nil || !s.reach(current, room.ID).Online {
+		return false
+	}
+	picture := ""
+	scope := assistant.Scope{SiteID: current.ID, Owner: "room:" + room.ID, Persona: p, Text: m.Text, Room: true, RoomID: room.ID, Speaker: s.speaker(ctx, room.ID, m.Sender.ID, m.Sender.Name),
+		SetSticker: func(path string, _ *assistant.Source) { picture = path }}
+	commands := s.Assistant.Commands(ctx, scope)
+	i := slices.IndexFunc(commands, func(c assistant.Command) bool { return c.Name == match[1] })
+	if i < 0 || (commands[i].Name == assistant.HelpCommand && !m.Mentioned && !room.Direct) {
+		return false
+	}
+	s.wg.Go(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), speakTimeout)
+		defer cancel()
+		idle := s.typing(ctx, current.ID, room.ID)
+		text, err := commands[i].Run(ctx, strings.TrimSpace(match[2]))
+		idle()
+		if err != nil {
+			text = "没有成功，过一会儿再试"
+			if e, ok := errors.AsType[*assistant.ToolError](err); ok {
+				text = e.Message
+			} else {
+				slog.Warn("执行插件命令失败", "command", match[1], "error", err)
+			}
+		}
+		if settings.Blocked(text, config.BlockedWords) {
+			slog.Info("命令的结果含有屏蔽词，没有发送", "site", current.ID, "room", room.ID)
+			return
+		}
+		if picture != "" && s.reach(current, room.ID).Pictures {
+			if image, err := s.stickerData(ctx, picture); err != nil {
+				slog.Warn("读取命令的图片失败", "error", err)
+			} else {
+				s.send(current.ID, protocol.ChatOutgoing{RoomID: room.ID, Image: image})
+			}
+		}
+		if text = clip(strings.TrimSpace(text), maxText); text != "" {
+			s.send(current.ID, protocol.ChatOutgoing{RoomID: room.ID, Text: text, ReplyTo: m.ID})
+		}
+	})
 	return true
 }
 

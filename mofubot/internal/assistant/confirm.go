@@ -125,7 +125,8 @@ type Command struct {
 	Run         func(ctx context.Context, args string) (string, error) `json:"-"`
 }
 
-const helpCommand = "help"
+// HelpCommand 列出当前可以使用的命令。
+const HelpCommand = "help"
 
 // Commands 返回当前用户可以使用的命令。
 func (a *Assistant) Commands(ctx context.Context, s Scope) []Command {
@@ -136,13 +137,13 @@ func (a *Assistant) Commands(ctx context.Context, s Scope) []Command {
 			continue
 		}
 		for _, command := range c.Commands(ctx, s) {
-			if command.Name != helpCommand && !slices.ContainsFunc(out, func(v Command) bool { return v.Name == command.Name }) {
+			if command.Name != HelpCommand && !slices.ContainsFunc(out, func(v Command) bool { return v.Name == command.Name }) {
 				out = append(out, command)
 			}
 		}
 	}
 	if len(out) > 0 {
-		out = append(out, Command{Name: helpCommand, Description: "查看可用的命令", Run: func(context.Context, string) (string, error) {
+		out = append(out, Command{Name: HelpCommand, Description: "查看可用的命令", Run: func(context.Context, string) (string, error) {
 			text := "可以使用这些命令："
 			for _, c := range out {
 				text += fmt.Sprintf("\n- `/%s` %s", c.Name, c.Description)
