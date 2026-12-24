@@ -36,7 +36,7 @@ export function LinkPreviews({ urls, snapshots = [], compact = false }: LinkPrev
 						siteName={card?.site_name}
 						imageSrc={
 							card?.image_url
-								? contentImageUrl(card.image_url, { width: 240 })
+								? contentImageUrl(card.image_url, { width: 640 })
 								: undefined
 						}
 						loading={!card && pending}
