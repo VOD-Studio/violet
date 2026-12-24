@@ -136,16 +136,34 @@ func (b *memes) latest(ctx context.Context, _ string, _ plugin.Scope) (plugin.Re
 	return plugin.Result{Text: out.String()}, nil
 }
 
-// asking 只认明确在问梗的话，“这句代码什么意思”之类不会发给梗 Wiki。
-var asking = regexp.MustCompile(`([^\s，。！？,.!?：:“”"'「」『』《》]{1,30}?)[”"'」』》\s]*(?:这个|这)?(?:到底|究竟)?(?:又)?(?:是|算)(?:个|一个)?(?:什么|啥|哪个|哪来的)(?:老|新|烂)?(?:梗|黑话)`)
+// asking 只认明确在问梗的话，“这句代码什么意思”之类不会发给梗 Wiki。“是”可以省略，这时第二组为空。
+var asking = regexp.MustCompile(`([^\s，。！？,.!?：:“”"'「」『』《》]{1,30}?)[”"'」』》\s]*(?:这个|这)?(?:到底|究竟)?(?:又)?(是|算)?(?:个|一个)?(?:什么|啥|哪个|哪来的)(?:老|新|烂)?(?:梗|黑话)`)
+
+// defining 是把词放在后面的问法，例如“什么是尊嘟假嘟这个梗”。
+var defining = regexp.MustCompile(`(?:什么|啥)(?:是|叫)[“"'「『《\s]*([^\s，。！？,.!?：:“”"'「」『』《》]{1,30}?)[”"'」』》\s]*(?:这个|的)?(?:梗|黑话)`)
+
+// leading 是词前面的客套和引子，可能连着出现几个。
+var leading = regexp.MustCompile(`^(?:请问|有没有人知道|有(?:人|谁)知道|谁知道|(?:你们?|大家)?(?:知不知道|知道)|我?(?:想知道|想问|问)(?:一下|下)?|所以|话说|那么|那个|这个|那)`)
 
 func asked(text string) string {
-	m := asking.FindStringSubmatch(text)
-	if m == nil {
-		return ""
+	word := ""
+	if m := defining.FindStringSubmatch(text); m != nil {
+		word = m[1]
+	} else if m := asking.FindStringSubmatch(text); m != nil {
+		// “有什么梗”“玩什么梗”问的不是哪个词。
+		if word = m[1]; m[2] == "" && slices.ContainsFunc([]string{"有", "玩", "说", "讲", "接", "发", "聊", "用", "叫", "看", "懂", "点", "些", "的"}, func(s string) bool { return strings.HasSuffix(word, s) }) {
+			return ""
+		}
 	}
-	word := strings.TrimPrefix(strings.TrimPrefix(m[1], "请问"), "那")
-	if slices.Contains([]string{"", "这", "这个", "那个", "它", "他", "她", "你"}, word) || strings.HasPrefix(word, "@") {
+	for {
+		rest := word[len(leading.FindString(word)):]
+		// “你知道的太多了”这样的词本身就以引子开头。
+		if rest == word || strings.HasPrefix(rest, "的") {
+			break
+		}
+		word = rest
+	}
+	if slices.Contains([]string{"", "这", "它", "他", "她", "你", "不", "这不", "这都", "这些", "这句"}, word) || strings.HasPrefix(word, "@") {
 		return ""
 	}
 	return word
