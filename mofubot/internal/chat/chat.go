@@ -604,8 +604,9 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 		}
 		target = d.Message
 	}
+	idle := func() {}
 	if !room.Comments {
-		s.send(current.ID, protocol.ChatOutgoing{RoomID: roomID, Typing: true})
+		idle = s.typing(ctx, current.ID, roomID)
 	}
 	started := time.Now()
 	images, from := s.picturesFor(ctx, l, messages, target)
@@ -637,6 +638,7 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 		},
 		Images: images, NoPictures: room.Comments || !reach.Pictures, Voice: reach.Voice && !room.Comments, Cards: !room.Comments && reach.Platform == "",
 		Own: func(protocol.Function) bool { return admin }, Asker: asker, Admin: admin, Commit: func() bool { return l.commit(ctx) }})
+	idle()
 	if err != nil {
 		return passed, err
 	}
@@ -645,6 +647,30 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 		said.Sticker = ""
 	}
 	return s.deliver(ctx, current.ID, *room, config.Chat, t, said, level, target, time.Since(started))
+}
+
+// typingEvery 短于网站和其他平台保留输入状态的时间。
+const typingEvery = 4 * time.Second
+
+// typing 显示正在输入，直到返回的函数被调用。
+func (s *Service) typing(ctx context.Context, siteID, roomID string) func() {
+	s.send(siteID, protocol.ChatOutgoing{RoomID: roomID, Typing: true})
+	ctx, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		tick := time.NewTicker(typingEvery)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				s.send(siteID, protocol.ChatOutgoing{RoomID: roomID, Typing: true})
+			}
+		}
+	}()
+	return func() { stop(); <-done }
 }
 
 // about 写出对说话的人的长期记忆。在其他平台私聊时，绑定账号就是同意使用；其余情况要本人打开共用。

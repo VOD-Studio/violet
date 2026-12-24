@@ -482,10 +482,14 @@ func (r *run) converse(ctx context.Context, system string, messages []llm.Messag
 			// 截断时工具参数可能不完整，不能执行。
 			return reply.String(), nil
 		}
-		messages = append(messages, resp.Message, r.runTools(ctx, toolbox, calls, step == steps-2))
+		results := r.runTools(ctx, toolbox, calls, step == steps-2)
 		if err := ctx.Err(); err != nil {
 			return reply.String(), err
 		}
+		if t, _ := r.resolve(toolbox, calls[0]); len(calls) == 1 && t != nil && t.Last && !results.Parts[0].ToolResult.IsError {
+			return reply.String(), nil
+		}
+		messages = append(messages, resp.Message, results)
 	}
 	return reply.String(), errors.New("工具调用次数过多")
 }

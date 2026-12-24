@@ -61,7 +61,7 @@ func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool
 			if err != nil {
 				drawn.Store(false)
 				slog.Warn("生成图片失败", "site", t.SiteID, "error", err)
-				return "", failure("这次没有画出来，服务可能暂时不可用，也可能不允许画这个内容")
+				return "", &assistant.ToolError{Status: "error", Message: "这次没有画出来，服务可能暂时不可用，也可能不允许画这个内容", Cause: err}
 			}
 			if err := t.AddPicture(ctx, picture.MIME, picture.Data); err != nil {
 				return "", err

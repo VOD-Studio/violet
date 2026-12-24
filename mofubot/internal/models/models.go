@@ -723,7 +723,13 @@ type Timbre struct {
 // Speak 朗读一段文字，前一个模型失败时换下一个，音色随模型更换。
 func (s *Service) Speak(ctx context.Context, call Call, text string, as Timbre) (*llm.Sound, error) {
 	return first(ctx, s, call, func(client llm.Provider, m Model) (*llm.Sound, llm.Usage, error) {
-		return s.speak(ctx, client, m, text, as)
+		sound, usage, err := s.speak(ctx, client, m, text, as)
+		if e, ok := errors.AsType[*llm.APIError](err); ok && e.Status >= 400 && e.Status < 500 && llm.KeyTrouble(err) == "" && (len(as.Voices) > 0 || len(as.Hints) > 0) {
+			// 人设的音色可能已经下架或这个账号用不了，换成模型自己的。
+			slog.Warn("人设的音色用不了，改用模型的音色", "model", m.Name, "error", err)
+			sound, usage, err = s.speak(ctx, client, m, text, Timbre{Manner: as.Manner})
+		}
+		return sound, usage, err
 	})
 }
 
