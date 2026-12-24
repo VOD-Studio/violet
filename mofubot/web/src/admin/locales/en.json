@@ -542,6 +542,8 @@
 		"怎么说话": "How it speaks",
 		"见面第一句": "First words",
 		"发表情": "Sends stickers",
+		"主动发语音": "Sends voice on its own",
+		"打招呼、道晚安、安慰人这类时候总会优先发语音。0% 时只在别人要求时发。": "Greetings, good nights and comforting words go out as voice first. At 0% it only speaks when asked.",
 		"更多细节": "More details",
 		"在群里": "In groups",
 		"只在群聊里生效的补充要求。": "Extra instructions that only apply in group chats.",

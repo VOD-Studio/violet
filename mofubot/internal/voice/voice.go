@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	mathrand "math/rand/v2"
 	"regexp"
 	"slices"
 	"strings"
@@ -35,6 +36,8 @@ var _ assistant.Extension = (*Service)(nil)
 var (
 	// wantsVoice 匹配可能想听它声音的话。
 	wantsVoice = regexp.MustCompile(`语音|声音|[说念读讲喊叫]|(?i:voice)|声|読んで`)
+	// heartfelt 匹配说出来比打字更有感觉的场合，这时不看概率。
+	heartfelt = regexp.MustCompile(`问好|问候|打(个|声)?招呼|早安|早上好|午安|晚安|晚上好|叫醒|起床|喊(大家|人|他|她)|生日快乐|新年快乐|加油|鼓励|安慰|哄|难过|想哭|想你|撒娇|夸夸|(?i:good ?(morning|night))|おはよう|おやすみ`)
 	// posted 匹配用文字假装发了语音的写法。
 	posted = regexp.MustCompile(`[（(\[［【]\s*(发送?了)?(一?[段条])?(语音|歌声|音频)[^）)\]］】]{0,12}[）)\]］】]`)
 	// unspeakable 匹配念不出来的内容。
@@ -72,7 +75,7 @@ func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool
 		say = func(ctx context.Context, text string) (string, error) { return s.speak(ctx, t, text) }
 		tools = append(tools, once(assistant.Tool{
 			Name: "mofu_say", Title: "发语音", Icon: protocol.IconVoice, Last: true, Commits: true, Hint: wantsVoice, Claim: posted, Settles: true, Alone: true, Regret: "语音发不出来，先打字",
-			Description: "发一条说话的语音，每次最多一条。对方想听你的声音、让你读一段话或说晚安时使用，偶尔也可以用在撒娇、起哄这类说出来更有感觉的时候；平时打字就好。要你唱歌时用 mofu_sing。代码、链接和长篇内容念不出来，一律打字。发完这次就说完了，还有别的事要办就先办完再发。",
+			Description: "发一条说话的语音，每次最多一条。对方想听你的声音、让你读一段话，或者打招呼、道早晚安、喊人、安慰、撒娇、起哄这类说出来更有感觉的话时使用，不用等对方开口要；当前情况提示适合时也用。其余时候打字。要你唱歌时用 mofu_sing。代码、链接和长篇内容念不出来，一律打字。发完这次就说完了，还有别的事要办就先办完再发。",
 			Parameters:  json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","description":"要说出口的话。像平时发语音那样一两句就好，越长对方等得越久；对方要你读长一点的内容时才写长，最多 300 字。只写能念出来的内容，不要表情符号、链接和动作描写"}},"required":["text"]}`),
 			Run: func(ctx context.Context, args json.RawMessage) (string, error) {
 				var in struct {
@@ -156,8 +159,17 @@ func Sample(p persona.Persona) string {
 
 func failure(message string) error { return &assistant.ToolError{Status: "error", Message: message} }
 
-// Context 实现 assistant.Extension。
-func (s *Service) Context(context.Context, assistant.Scope) string { return "" }
+// Context 实现 assistant.Extension，按人设的概率提示这次可以用语音说。
+func (s *Service) Context(ctx context.Context, t assistant.Scope) string {
+	chance := t.Persona.Talkative()
+	if t.AddVoice == nil || chance <= 0 || unspeakable.MatchString(t.Text) || !s.Models.Ready(ctx, models.TaskSpeech) {
+		return ""
+	}
+	if !heartfelt.MatchString(t.Text) && mathrand.Float64() >= chance { // #nosec G404 -- 不涉及安全
+		return ""
+	}
+	return "这次适合用语音：要说的是一两句能念出来的话时，用 mofu_say 说出来，不要再打一遍字。对方要的是资料、链接、代码、图片或唱歌时不用。"
+}
 
 // After 实现 assistant.Extension。
 func (s *Service) After(context.Context, assistant.Scope, string) {}

@@ -17,12 +17,12 @@ import (
 const maxIdeaRunes = 20000
 
 const draftPrompt = `你负责为网站聊天助手编写人设卡。根据管理员的想法写出一张完整、具体、有记忆点的卡，只输出一个 JSON 对象：
-{"name":"","aliases":[""],"identity":"","style":"","voice":"","states":[""],"state_chance":0.2,"sticker_chance":0.3,"group":"","private":"","boundaries":"","greeting":"","suggestions":[""]}
+{"name":"","aliases":[""],"identity":"","style":"","voice":"","states":[""],"state_chance":0.2,"sticker_chance":0.3,"voice_chance":0.3,"group":"","private":"","boundaries":"","greeting":"","suggestions":[""]}
 
 - identity 用“你是……”写身份、性格和在意的事，80-200 字。给出具体的习惯和矛盾，不要堆形容词。
 - style 写说话方式：句子长短、口头习惯、情绪怎么流露、什么时候收起玩笑，50-150 字。
 - voice 描述它说话的声音：听起来的年纪、音色、语速，情绪怎么影响语气，20-50 字，交给语音模型使用。
-- states 是 3-5 种平时的心情，每隔几小时换一种，写感受和来由。state_chance 是情绪起伏，越大越容易受聊天影响，按性格定。两个 chance 在 0 到 1 之间。
+- states 是 3-5 种平时的心情，每隔几小时换一种，写感受和来由。state_chance 是情绪起伏，越大越容易受聊天影响，按性格定。sticker_chance 和 voice_chance 是配表情、主动发语音的概率，爱说话、黏人的高一些，话少的低一些。三个 chance 都在 0 到 1 之间。
 - group 和 private 分别是只在群聊、只在私聊时的补充要求，没有就留空。
 - boundaries 是不谈论或不做的事。aliases 是别人可能怎么叫它，最多 3 个。
 - greeting 是它的开场白，一句话。suggestions 是用户可能对它说的话，3 条，每条不超过 15 字。

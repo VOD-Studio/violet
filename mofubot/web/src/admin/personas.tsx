@@ -28,6 +28,8 @@ import {
 	toast,
 } from "./ui.tsx";
 
+/** 与服务端的默认值一致 */
+const VOICE_CHANCE = 0.3;
 const AVATAR_LIMIT = 500 << 10;
 
 function readImage(file: Blob): Promise<string> {
@@ -352,6 +354,14 @@ function PersonaFields({ value, onChange }: { value: Persona; onChange: (patch: 
 			<Timbre value={value} onChange={onChange} />
 			<div className="grid grid-cols-1 gap-x-7 gap-y-3 sm:grid-cols-2">
 				<Percent label="发表情" value={value.sticker_chance ?? 0} onChange={(sticker_chance) => onChange({ sticker_chance })} />
+				<div>
+					<Percent
+						label="主动发语音"
+						value={value.voice_chance ?? VOICE_CHANCE}
+						onChange={(voice_chance) => onChange({ voice_chance })}
+					/>
+					<Hint>打招呼、道晚安、安慰人这类时候总会优先发语音。0% 时只在别人要求时发。</Hint>
+				</div>
 				<div>
 					<Percent label="情绪起伏" value={value.state_chance ?? 0} onChange={(state_chance) => onChange({ state_chance })} />
 					<Hint>{swing(value.state_chance ?? 0)}</Hint>
