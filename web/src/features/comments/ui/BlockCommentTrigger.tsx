@@ -305,7 +305,10 @@ export function BlockCommentTrigger({
 							side="bottom"
 							sideOffset={COMPOSER_GAP_PX}
 							collisionPadding={16}
-							onOpenAutoFocus={(event) => event.preventDefault()}
+							onOpenAutoFocus={(event) => {
+								event.preventDefault();
+								(event.currentTarget as HTMLElement).focus({ preventScroll: true });
+							}}
 							onCloseAutoFocus={(event) => {
 								event.preventDefault();
 								if (returnFocus.current) buttonRef.current?.focus();
@@ -338,7 +341,6 @@ export function BlockCommentTrigger({
 											postId,
 											isLoggedIn,
 											onClose: close,
-											autoFocus: true,
 										}}
 									/>
 								</AnnotationOverlayContext>

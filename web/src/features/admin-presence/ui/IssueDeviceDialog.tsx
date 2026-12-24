@@ -116,7 +116,6 @@ function IssueDeviceSession({ onClose }: { onClose: () => void }) {
 					maxLength={128}
 					placeholder="例如 MacBook Pro"
 					onChange={(event) => setName(event.target.value)}
-					autoFocus
 				/>
 				<p className="text-xs text-muted-foreground">
 					名称会随状态公开显示，不要填主机名或个人信息。
