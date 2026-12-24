@@ -128,3 +128,9 @@ func TestValidatePolicyRejectsVersionOnlyEncoder(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "cwebp"), []byte(script), 0o700))
 	require.ErrorContains(t, ValidatePolicy(domainsettings.DefaultImagePolicy()), "有效的 WebP")
 }
+
+func TestOpaqueAnimatedWebPIsValid(t *testing.T) {
+	mime, err := NewProcessor(t.TempDir(), "/uploads", nil, NewEncoder()).Validate("testdata/opaque-animation.webp")
+	require.NoError(t, err, "ffmpeg 和多数工具导出的动图第一帧没有透明通道")
+	require.Equal(t, "image/webp", mime)
+}

@@ -173,7 +173,10 @@ func validateWebPFrames(data []byte, canvasW, canvasH int, policy domainsettings
 			copy(frame, "RIFF")
 			copy(frame[8:], "WEBPVP8X")
 			binary.LittleEndian.PutUint32(frame[16:20], 10)
-			frame[20] = 16
+			// 解码器要求有透明标记时一定先有 ALPH，不透明的帧不能带。
+			if string(chunk[16:20]) == "ALPH" {
+				frame[20] = 16
+			}
 			for i := range 3 {
 				frame[24+i] = byte((w - 1) >> (8 * i))
 				frame[27+i] = byte((h - 1) >> (8 * i))
