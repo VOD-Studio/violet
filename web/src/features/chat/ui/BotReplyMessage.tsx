@@ -62,8 +62,8 @@ export function BotReplyMessage({
 				<BotProcess
 					steps={steps}
 					live={live}
-					writing={message.content !== ""}
-					seed={message.id}
+					// 刚开始时后端省略正文
+					writing={Boolean(message.content)}
 				/>
 			)}
 			{standalone}

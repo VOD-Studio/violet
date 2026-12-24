@@ -82,7 +82,7 @@ export function AgentCrew({ tasks, className }: AgentCrewProps) {
 								{i < tasks.length - 1 && <path d="M10 14V44" />}
 								{running && (
 									<circle
-										className="ag-courier fill-foreground stroke-none"
+										className="ag-courier fill-(--category-4-8) stroke-none"
 										style={{
 											offsetPath: `path("${BRANCH}")`,
 											animationDelay: `${i * 0.3}s`,

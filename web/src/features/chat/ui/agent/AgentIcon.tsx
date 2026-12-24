@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import type { ReactNode } from "react";
+import { agentTone } from "./tones";
 
 /** 每种步骤的图形，24 × 24。带 `ag-` 类名的部分在进行中时动，动作写在 styles/agent.css。 */
 const SHAPES: Record<string, ReactNode> = {
@@ -188,20 +189,12 @@ const SHAPES: Record<string, ReactNode> = {
 		</>
 	),
 	tool: (
-		<g className="ag-cog">
-			<circle
-				cx="12"
-				cy="12"
-				r="7.6"
-				strokeWidth="3"
-				strokeLinecap="butt"
-				strokeDasharray="1 1"
-				pathLength={16}
-			/>
-			<circle className="ag-soft" cx="12" cy="12" r="6" />
-			<circle cx="12" cy="12" r="6" />
-			<circle className="ag-fill" cx="12" cy="12" r="2" />
-		</g>
+		<>
+			<circle className="ag-fill" cx="7" cy="7" r="2" />
+			<circle className="ag-fill" cx="17" cy="7" r="2" />
+			<circle className="ag-fill" cx="7" cy="17" r="2" />
+			<circle className="ag-fill" cx="17" cy="17" r="2" />
+		</>
 	),
 	failed: (
 		<>
@@ -227,7 +220,7 @@ export function AgentIcon({ name = "", running = false, className }: AgentIconPr
 			viewBox="0 0 24 24"
 			aria-hidden="true"
 			data-running={running || undefined}
-			className={cn("ag-icon size-5 shrink-0", className)}
+			className={cn("ag-icon size-5 shrink-0", agentTone(name), className)}
 		>
 			{Object.hasOwn(SHAPES, name) ? SHAPES[name] : SHAPES.tool}
 		</svg>

@@ -1,5 +1,6 @@
 import { formatDate } from "@shared/lib/date";
 import { Fragment, type ReactNode, useMemo, useRef } from "react";
+import { isSilentBotReply } from "../lib/bot-process";
 import type { ChatMessage } from "../model/types";
 import { ChatAvatar } from "./ChatAvatar";
 
@@ -65,7 +66,9 @@ export function ConversationTimeline({
 				group = null;
 				result.push({ kind: "date", date: message.created_at, id: day });
 			}
-			if (message.type === "system") {
+			if (isSilentBotReply(message)) {
+				// 不占位置；未读位置可能正好停在它上面，后面照常判断
+			} else if (message.type === "system") {
 				group = null;
 				result.push({ kind: "system", message });
 			} else {
