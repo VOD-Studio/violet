@@ -1,0 +1,82 @@
+import { type ReactNode, useEffect, useState } from "react";
+import { botSteps, isBotReplyActive } from "../lib/bot-process";
+import type { BotReply, ChatMessage } from "../model/types";
+import { BotProcess } from "./BotProcess";
+import { BubbleShell, type BubbleShellProps } from "./bubble-shell";
+import { ChatMessageContent, type ChatMessageContentProps } from "./ChatMessageContent";
+
+/** 画图等步骤会有一阵没有更新，超过这个时间才当作停下。 */
+const STALLED_AFTER_MS = 120_000;
+
+function useStalled(reply: BotReply | undefined, active: boolean): boolean {
+	const updatedAt = reply?.updated_at;
+	const [stalled, setStalled] = useState(false);
+	useEffect(() => {
+		if (!active || !updatedAt) {
+			setStalled(false);
+			return;
+		}
+		const remaining = STALLED_AFTER_MS - (Date.now() - Date.parse(updatedAt));
+		setStalled(remaining <= 0);
+		if (remaining <= 0) return;
+		const timer = window.setTimeout(() => setStalled(true), remaining);
+		return () => window.clearTimeout(timer);
+	}, [active, updatedAt]);
+	return stalled;
+}
+
+/** 自动账号文字消息的内容与气泡外观。 */
+export interface BotReplyMessageProps
+	extends Pick<BubbleShellProps, "themeId" | "firstInGroup" | "lastInGroup"> {
+	message: ChatMessage;
+	viewerID: string;
+	emote?: ChatMessage["custom_emote"];
+	onImage?: ChatMessageContentProps["onImage"];
+	replyPreview?: ReactNode;
+}
+
+/** 自动账号的文字消息：过程在气泡上方，正文和普通消息用同一种气泡。 */
+export function BotReplyMessage({
+	message,
+	viewerID,
+	emote,
+	onImage,
+	replyPreview,
+	...bubble
+}: BotReplyMessageProps) {
+	const reply = message.bot_reply;
+	const active = isBotReplyActive(reply);
+	const stalled = useStalled(reply, active);
+	const live = active && !stalled;
+	const steps = botSteps(reply, live);
+	const unfinished = reply?.status === "failed" || stalled;
+	return (
+		<div
+			data-testid="bot-reply"
+			className="flex w-full min-w-0 max-w-full flex-col items-start text-start"
+		>
+			{(steps.length > 0 || (live && !message.content)) && (
+				<BotProcess steps={steps} live={live} />
+			)}
+			{message.content && (
+				<BubbleShell mine={false} {...bubble}>
+					{replyPreview}
+					<ChatMessageContent
+						content={message.content}
+						emote={emote}
+						mentions={message.mentions}
+						onImage={onImage}
+						variant="bot"
+						viewerID={viewerID}
+					/>
+				</BubbleShell>
+			)}
+			<p
+				role="status"
+				className={unfinished ? "text-xs text-muted-foreground not-first:mt-1" : "sr-only"}
+			>
+				{unfinished ? "没有写完" : live ? "正在回复" : ""}
+			</p>
+		</div>
+	);
+}

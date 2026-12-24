@@ -23,7 +23,7 @@ import { imageBubbleContent, isGroupKind } from "../lib/conversation";
 import type { OutgoingMessage } from "../model/chat-outbox";
 import type { ChatMedia, ChatMessage, ChatUser, ConversationKind } from "../model/types";
 import { AppearanceBadgeStrip } from "./appearance/AppearanceBadgeStrip";
-import { BotReplyCard } from "./BotReplyCard";
+import { BotReplyMessage } from "./BotReplyMessage";
 import { BubbleShell, BubbleTimestamp } from "./bubble-shell";
 import { ChatLinkCards } from "./ChatLinkCards";
 import { ChatMessageContent, type ChatMessageContentProps } from "./ChatMessageContent";
@@ -456,7 +456,10 @@ export const MessageBubble = memo(function MessageBubble({
 	);
 
 	const isStandaloneBlock =
-		(!hasBody && !voice) || Boolean(message.poll) || Boolean(standaloneMedia) || isBotReply;
+		(!hasBody && !voice) ||
+		Boolean(message.poll) ||
+		Boolean(standaloneMedia) ||
+		Boolean(message.bot_reply);
 	const articleClassName = cn(
 		"group/message relative col-start-1 row-span-2 grid min-w-0 grid-rows-subgrid transition-shadow duration-300",
 		// 触屏长按留给消息菜单。编辑时要能选字，Safari 会把祖先的 user-select: none 用到输入框上。
@@ -479,10 +482,7 @@ export const MessageBubble = memo(function MessageBubble({
 					{sender}
 					<div
 						data-chat-message-body
-						className={cn(
-							"relative min-w-0 max-w-full has-[.v-code-block]:w-full",
-							isBotReply && "w-full",
-						)}
+						className="relative min-w-0 max-w-full has-[.v-code-block]:w-full"
 					>
 						{sending && (
 							<div className="absolute right-full top-1/2 mr-2 -translate-y-1/2">
@@ -514,12 +514,15 @@ export const MessageBubble = memo(function MessageBubble({
 								消息已被管理员删除
 							</div>
 						) : isBotReply ? (
-							<BotReplyCard
+							<BotReplyMessage
 								message={message}
 								viewerID={currentUserID}
 								emote={mergedEmote}
 								onImage={onImage}
 								replyPreview={reply}
+								themeId={appearance.bubble_theme_id}
+								firstInGroup={showSender}
+								lastInGroup={lastInGroup}
 							/>
 						) : message.poll ? (
 							<FederationPollCard message={message} canClose={mine || canClosePoll} />

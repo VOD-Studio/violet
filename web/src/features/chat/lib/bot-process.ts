@@ -1,0 +1,109 @@
+import type { BotReply, BotSource } from "../model/types";
+
+/** 生成过程里的一步，用于展示。 */
+export interface BotStep {
+	key: string;
+	kind: "think" | "tool";
+	title: string;
+	/** 检索词、网址等使用的对象。 */
+	detail?: string;
+	text?: string;
+	state: "running" | "done" | "failed";
+	/** 没有成功的原因。 */
+	problem?: string;
+	sources: BotSource[];
+	ms: number;
+	/** 早先回复留下的调用参数与返回内容原文。 */
+	raw: { label: string; value: string }[];
+}
+
+export function isBotReplyActive(reply: BotReply | undefined): boolean {
+	return (
+		reply?.status === "pending" || reply?.status === "thinking" || reply?.status === "streaming"
+	);
+}
+
+/**
+ * 整理出按先后排列的步骤。
+ *
+ * @param live - 是否还在生成；结束后仍标着进行中的步骤算作停下。
+ */
+export function botSteps(reply: BotReply | undefined, live: boolean): BotStep[] {
+	const steps: BotStep[] = [];
+	if (reply?.thinking) {
+		steps.push({
+			key: "thinking",
+			kind: "think",
+			title: "思考",
+			text: reply.thinking,
+			state: "done",
+			sources: [],
+			ms: 0,
+			raw: [],
+		});
+	}
+	for (const [index, call] of (reply?.tool_calls ?? []).entries()) {
+		const stopped = call.status === "running" && !live;
+		const failed = stopped || call.status === "failed";
+		steps.push({
+			key: call.id ?? `${call.name}-${index}`,
+			kind: call.kind === "think" ? "think" : "tool",
+			title: call.name,
+			detail: call.detail,
+			text: call.text,
+			state: failed ? "failed" : call.status === "running" ? "running" : "done",
+			...(failed ? { problem: call.error || (stopped ? "停下了" : "没有成功") } : {}),
+			sources: call.sources ?? [],
+			ms: call.duration_ms ?? 0,
+			raw: [
+				{ label: "参数", value: call.arguments ?? "" },
+				{ label: "结果", value: call.result ?? "" },
+			].filter((item) => item.value !== ""),
+		});
+	}
+	return steps;
+}
+
+/** 网址的主机名，去掉 www。 */
+export function sourceHost(url: string): string {
+	try {
+		return new URL(url).host.replace(/^www\./, "");
+	} catch {
+		return "";
+	}
+}
+
+function duration(ms: number): string {
+	return ms < 60_000
+		? `${Math.max(1, Math.round(ms / 1000))} 秒`
+		: `${Math.round(ms / 60_000)} 分钟`;
+}
+
+/** 收起时的一行字：进行中写正在做的事，结束后写做过什么。 */
+export function summarizeBotSteps(steps: BotStep[], live: boolean): string {
+	const now = live ? steps.filter((step) => step.state === "running").at(-1) : undefined;
+	if (now) {
+		return now.kind === "think" ? "正在想" : [now.title, now.detail].filter(Boolean).join("：");
+	}
+	if (steps.length === 0) return live ? "正在想" : "";
+	const thought = steps.reduce((sum, step) => sum + (step.kind === "think" ? step.ms : 0), 0);
+	const found = new Set(steps.flatMap((step) => step.sources.map((source) => source.url))).size;
+	const used = [
+		...new Set(
+			steps
+				.filter((step) => step.kind === "tool" && step.sources.length === 0)
+				.map((step) => step.title),
+		),
+	];
+	const parts: string[] = [];
+	if (thought >= 1000) parts.push(`想了 ${duration(thought)}`);
+	if (found > 0) parts.push(`看了 ${found} 个来源`);
+	if (used.length > 0) {
+		parts.push(
+			used.length > 2
+				? `${used.slice(0, 2).join("、")}等 ${used.length} 项`
+				: used.join("、"),
+		);
+	}
+	return parts.join(" · ") || "想了一下";
+}
