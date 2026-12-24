@@ -122,9 +122,9 @@ func (s *Service) SetEnabled(ctx context.Context, o Owner, enabled bool) error {
 	return err
 }
 
-// SetShared 记录本人是否同意聊天窗口与聊天室共用关于他的记忆。
+// SetShared 记录本人是否同意聊天窗口与聊天室共用关于他的记忆，记忆关闭时始终不共用。
 func (s *Service) SetShared(ctx context.Context, o Owner, shared bool) error {
-	_, err := s.db.Write.ExecContext(ctx, `INSERT INTO memory_owners (site_id, owner, shared) VALUES (?, ?, ?) ON CONFLICT (site_id, owner) DO UPDATE SET shared = excluded.shared`, o.SiteID, o.ID, shared)
+	_, err := s.db.Write.ExecContext(ctx, `INSERT INTO memory_owners (site_id, owner, shared) VALUES (?, ?, ?) ON CONFLICT (site_id, owner) DO UPDATE SET shared = excluded.shared AND enabled`, o.SiteID, o.ID, shared)
 	return err
 }
 

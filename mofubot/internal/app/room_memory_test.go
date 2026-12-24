@@ -417,7 +417,7 @@ func TestSharedMemoryNeedsConsent(t *testing.T) {
 		t.Error("公开评论里不能用")
 	}
 
-	set(map[string]bool{"enabled": false})
+	set(map[string]bool{"enabled": false, "shared": true})
 	set(map[string]bool{"enabled": true})
 	if state, err := r.app.Memory.State(t.Context(), owner); err != nil || state.Shared || !state.Rooms {
 		t.Errorf("关闭记忆后应重新征得同意：%+v %v", state, err)
