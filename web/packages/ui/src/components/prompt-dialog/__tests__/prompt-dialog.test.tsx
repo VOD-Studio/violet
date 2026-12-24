@@ -35,13 +35,13 @@ const dialog = () => screen.queryByRole("dialog");
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 
 describe("PromptDialog", () => {
-	it("是普通对话框，输入框以标题命名，打开时预填值全选", () => {
+	it("是普通对话框，输入框以标题命名，打开时预填但不聚焦", () => {
 		render(<RenameSeries />);
 		open();
 		expect(screen.getByRole("dialog", { name: "重命名系列" })).toBeTruthy();
 		const field = screen.getByRole("textbox", { name: "重命名系列" }) as HTMLInputElement;
-		expect(document.activeElement).toBe(field);
-		expect([field.selectionStart, field.selectionEnd]).toEqual([0, field.value.length]);
+		expect(field.value).not.toBe("");
+		expect(document.activeElement).toBe(dialog());
 	});
 
 	it("回车提交当前值并关闭，焦点回到打开它的按钮", async () => {

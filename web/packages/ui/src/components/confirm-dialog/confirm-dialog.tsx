@@ -59,7 +59,6 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
 	const cancelRef = useRef<HTMLButtonElement>(null);
 	const fieldId = useId();
-	const inputRef = useRef<HTMLInputElement>(null);
 	const [typed, setTyped] = useState("");
 	const [nudged, setNudged] = useState(false);
 	const matched = confirmText === undefined || typed === confirmText;
@@ -91,7 +90,7 @@ export function ConfirmDialog({
 				container={container}
 				onOpenAutoFocus={(event) => {
 					event.preventDefault();
-					(inputRef.current ?? cancelRef.current)?.focus({ preventScroll: true });
+					cancelRef.current?.focus({ preventScroll: true });
 				}}
 				onEscapeKeyDown={(event) => {
 					if (loadingRef.current) event.preventDefault();
@@ -117,7 +116,6 @@ export function ConfirmDialog({
 							输入 <b>{confirmText}</b> 继续
 						</Label>
 						<Input
-							ref={inputRef}
 							id={fieldId}
 							value={typed}
 							autoComplete="off"
