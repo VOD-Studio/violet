@@ -11,6 +11,7 @@ import {
 	type TouchEvent,
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -21,7 +22,7 @@ import { parseChatLinks } from "../lib/chat-links";
 import { resolveStandaloneChatMedia } from "../lib/chat-media-layout";
 import { imageBubbleContent, isGroupKind } from "../lib/conversation";
 import type { OutgoingMessage } from "../model/chat-outbox";
-import { withSentPreviews } from "../model/sent-previews";
+import { holdSentPreviews, withSentPreviews } from "../model/sent-previews";
 import type { ChatMedia, ChatMessage, ChatUser, ConversationKind } from "../model/types";
 import { AppearanceBadgeStrip } from "./appearance/AppearanceBadgeStrip";
 import { BotReplyMessage } from "./BotReplyMessage";
@@ -124,6 +125,7 @@ export const MessageBubble = memo(function MessageBubble({
 		useMemo(() => withSentPreviews(incoming), [incoming]),
 		articleRef,
 	);
+	useLayoutEffect(() => holdSentPreviews(message), [message]);
 	// 又来新消息时 animateIn 会变回 false；换掉元素会重新挂载，正在播放的语音就断了
 	const [entering] = useState(animateIn);
 	const handleNodeRef = useCallback(
