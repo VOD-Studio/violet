@@ -21,8 +21,8 @@ type ImageProcessor interface {
 	// Transcode 转 WebP;GIF/WebP 跳过,JPEG/PNG 解码后编码,
 	// 仅当 WebP 更小才采用,否则回退原格式
 	Transcode(srcPath, destDir, fileUUID string, srcMime string) (ProcessResult, error)
-	// Dimensions 取宽高(非图片返回 0,0)
-	Dimensions(path string) (w, h int)
+	// Dimensions 取图片或视频的宽高,读不到时返回 0,0
+	Dimensions(path, mime string) (w, h int)
 	// Thumbnail 生成缩略图,返回 URL;不支持时返回空
 	Thumbnail(srcPath, fileUUID, storageDir, mime string) string
 }

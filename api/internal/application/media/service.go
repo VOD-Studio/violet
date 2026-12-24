@@ -868,8 +868,8 @@ func (s *UploadService) CompleteUpload(ctx context.Context, uploadID, userID str
 	}
 	var thumbnail string
 	if processor != nil {
-		if strings.HasPrefix(finalMime, "image/") {
-			width, height = processor.Dimensions(finalPath)
+		if strings.HasPrefix(finalMime, "image/") || strings.HasPrefix(finalMime, "video/") {
+			width, height = processor.Dimensions(finalPath, finalMime)
 		}
 		thumbnail = processor.Thumbnail(finalPath, fileUUID.String(), storageDir, finalMime)
 	} else if !chatFile {
@@ -1427,7 +1427,7 @@ func (s *UploadService) ReplaceMediaFile(ctx context.Context, in ReplaceMediaFil
 	}
 	var thumbnail string
 	if processor != nil {
-		width, height = processor.Dimensions(finalPath)
+		width, height = processor.Dimensions(finalPath, srcMime)
 		thumbnail = processor.Thumbnail(finalPath, fileUUID.String(), storageDir, srcMime)
 	} else {
 		width, height = s.storage.ImageDimensions(finalPath)

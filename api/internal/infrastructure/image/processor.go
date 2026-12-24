@@ -4,6 +4,7 @@ package image
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -105,19 +106,51 @@ func (p *Processor) Validate(path string) (string, error) {
 	return source.mime, nil
 }
 
-// Dimensions 读取经过相同安全检查的尺寸。
-func (p *Processor) Dimensions(path string) (int, int) {
+// Dimensions 读取图片经过相同安全检查的尺寸，或视频按正常方向显示时的尺寸。
+func (p *Processor) Dimensions(path, mime string) (int, int) {
 	policy := p.currentPolicy()
-	_, done, err := p.begin(policy)
+	ctx, done, err := p.begin(policy)
 	if err != nil {
 		return 0, 0
 	}
 	defer done()
+	if strings.HasPrefix(mime, "video/") {
+		return videoDimensions(ctx, path)
+	}
 	source, _, err := p.source(path, policy)
 	if err != nil {
 		return 0, 0
 	}
 	return source.width, source.height
+}
+
+// videoDimensions 手机竖着拍的视频按横向存储并附带旋转角度，这里返回转正以后的宽高。
+func videoDimensions(ctx context.Context, path string) (int, int) {
+	output, err := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-select_streams", "v:0",
+		"-show_entries", "stream=width,height:stream_side_data=rotation", "-of", "json", path).Output()
+	if err != nil {
+		log.Warn().Err(err).Msg("读取视频尺寸失败")
+		return 0, 0
+	}
+	var probe struct {
+		Streams []struct {
+			Width    int `json:"width"`
+			Height   int `json:"height"`
+			SideData []struct {
+				Rotation int `json:"rotation"`
+			} `json:"side_data_list"`
+		} `json:"streams"`
+	}
+	if json.Unmarshal(output, &probe) != nil || len(probe.Streams) == 0 {
+		return 0, 0
+	}
+	stream := probe.Streams[0]
+	for _, side := range stream.SideData {
+		if side.Rotation%180 != 0 {
+			return stream.Height, stream.Width
+		}
+	}
+	return stream.Width, stream.Height
 }
 
 // Transcode GIF/WebP 保留原文件；JPEG/PNG 使用真实质量和方法编码，只有体积更小时采用。
@@ -220,12 +253,21 @@ func (p *Processor) videoThumbnail(ctx context.Context, srcPath, fileUUID, stora
 	if err := os.MkdirAll(thumbDir, 0o755); err != nil {
 		return ""
 	}
-	// 经管道限制输出，避免抽帧进程向缓存目录写入不受控文件。
-	cmd := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-i", srcPath, "-ss", "1", "-vframes", "1", "-vf", "scale="+strconv.Itoa(policy.ThumbnailWidth)+":-1", "-f", "image2pipe", "-vcodec", "mjpeg", "-")
 	buffer := &boundedBuffer{limit: policy.MaxOutputBytes}
-	cmd.Stdout = buffer
-	if err := cmd.Run(); err != nil {
-		log.Warn().Err(err).Msg("视频封面生成失败")
+	// 第一帧常常是黑的，先取第 1 秒；不到 1 秒的视频取开头。
+	for _, at := range []string{"1", "0"} {
+		// 经管道限制输出，避免抽帧进程向缓存目录写入不受控文件。
+		cmd := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-ss", at, "-i", srcPath, "-frames:v", "1", "-vf", "scale="+strconv.Itoa(policy.ThumbnailWidth)+":-1", "-f", "image2pipe", "-vcodec", "mjpeg", "-")
+		cmd.Stdout = buffer
+		if err := cmd.Run(); err != nil {
+			log.Warn().Err(err).Msg("视频封面生成失败")
+			return ""
+		}
+		if len(buffer.Bytes()) > 0 {
+			break
+		}
+	}
+	if len(buffer.Bytes()) == 0 {
 		return ""
 	}
 	if err := os.WriteFile(filepath.Join(thumbDir, thumbName), buffer.Bytes(), 0o644); err != nil {
