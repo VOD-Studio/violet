@@ -69,6 +69,7 @@ export interface MofuBotOptions {
 	/**
 	 * 有人在聊天室里让 MofuBot 代办事情时调用。查出 `call.asker` 那条消息是谁发的，
 	 * 在聊天室里请他本人确认，再抛出 `ConfirmationRequired`。不能直接执行。
+	 * 他决定之后，用 `complete` 或 `reject` 提交结果，编号是 `call.id`。
 	 */
 	onAsk?: (call: Call & { asker: ChatAsker }, spec: FunctionSpec) => Promise<never>;
 	onError?: (error: unknown, context: string) => void;

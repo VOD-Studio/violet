@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -511,6 +512,9 @@ const maxProposals = 3
 
 // propose 把聊天室里的人要办的事交给网站，由网站请本人确认。
 func (r *run) propose(ctx context.Context, f protocol.Function, args json.RawMessage) (string, error) {
+	if again, err := r.askedAlready(ctx, f, args); err != nil || again != "" {
+		return again, err
+	}
 	r.mu.Lock()
 	full := r.proposed >= maxProposals
 	r.proposed++
@@ -521,7 +525,39 @@ func (r *run) propose(ctx context.Context, f protocol.Function, args json.RawMes
 	if r.commit != nil && !r.commit() {
 		return "", toolError("这次发言已经被打断，没有提出操作")
 	}
-	return r.do(ctx, broker.Request{SiteID: r.req.Site.ID, Function: f, Arguments: args, UserID: r.req.Owner, Asker: r.asker})
+	return r.do(ctx, broker.Request{SiteID: r.req.Site.ID, Function: f, Arguments: args, UserID: r.req.Owner, Asker: r.asker, Person: r.scope.Speaker.ID})
+}
+
+// justDone 之内办好的事，再次提出同样的参数当作重复。
+const justDone = 2 * time.Minute
+
+// askedAlready 防止同一件事发出两张卡片，返回可以告诉模型的情况。
+func (r *run) askedAlready(ctx context.Context, f protocol.Function, args json.RawMessage) (string, error) {
+	now := time.Now()
+	asks, err := r.Broker.Asks(ctx, r.req.Site.ID, r.asker.RoomID, now.Add(-24*time.Hour))
+	if err != nil {
+		return "", err
+	}
+	for _, a := range slices.Backward(asks) {
+		if a.Function != f.Name || a.Person != r.scope.Speaker.ID || !sameJSON(a.Arguments, args) {
+			continue
+		}
+		switch {
+		case a.Waiting(now):
+			return "这件事已经发过确认卡片，还在等他点“同意”，没有再发一张。只在聊天里说同意不算，请他点那张卡片上的按钮", nil
+		case a.Status == protocol.ResultOK && now.Sub(a.CreatedAt) < justDone && a.MessageID == r.asker.MessageID:
+			return "这件事刚刚已经办好，没有再提出一次", nil
+		}
+	}
+	return "", nil
+}
+
+func sameJSON(a, b json.RawMessage) bool {
+	var x, y any
+	if len(b) == 0 {
+		b = json.RawMessage("{}")
+	}
+	return json.Unmarshal(a, &x) == nil && json.Unmarshal(b, &y) == nil && reflect.DeepEqual(x, y)
 }
 
 func (r *run) call(ctx context.Context, f protocol.Function, args json.RawMessage) (string, error) {
@@ -560,7 +596,7 @@ func (r *run) do(ctx context.Context, req broker.Request) (string, error) {
 		}
 		return string(result.Content), nil
 	case protocol.ResultConfirmation:
-		return "还没有执行。确认卡片已经发到聊天室，对方点同意后网站才会执行，结果显示在卡片上。告诉对方看一下卡片，不要说已经办好", nil
+		return "还没有执行。确认卡片已经发到聊天室，对方点同意后网站才会执行，有了结果会告诉你。让对方看一下卡片，不要说已经办好", nil
 	case protocol.ResultRejected:
 		return "", &ToolError{Status: "rejected", Message: "用户没有同意，操作没有执行"}
 	default:

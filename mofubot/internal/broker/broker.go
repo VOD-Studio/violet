@@ -40,8 +40,10 @@ type Request struct {
 	Arguments json.RawMessage
 	Identity  string
 	UserID    string
-	// Asker 不为空时，网站发出确认卡片后调用就结束，不等待用户的决定。
-	Asker *protocol.ChatAsker
+	// Asker 不为空时，网站发出确认卡片后调用就结束，用户的决定由 Decided 另行通知。
+	// Person 是提出要求的人。
+	Asker  *protocol.ChatAsker
+	Person string
 	// Images 随以 MofuBot 账号执行的调用一起交给网站。
 	Images []string
 	// OnConfirmation 在网站要求用户确认时触发。
@@ -65,6 +67,9 @@ type mailbox struct {
 
 // Broker 管理全部站点的事件队列。
 type Broker struct {
+	// Decided 在聊天室里的人对确认卡片作出决定后调用，需要在开始服务之前设置。不能阻塞。
+	Decided func(Ask, protocol.CallResult)
+
 	db    *store.DB
 	mu    sync.Mutex
 	boxes map[string]*mailbox
@@ -194,11 +199,10 @@ func (b *Broker) Do(ctx context.Context, req Request) (*protocol.CallResult, err
 				}
 				continue
 			}
-			message := ""
-			if r.Error != nil {
-				message = r.Error.Message
+			if r.Status == protocol.ResultConfirmation {
+				return &r, b.logAsk(id, req.SiteID, p, *r.Confirmation)
 			}
-			b.logFinish(id, string(r.Status), message)
+			b.logFinish(id, string(r.Status), reason(r))
 			return &r, nil
 		}
 	}
@@ -206,7 +210,11 @@ func (b *Broker) Do(ctx context.Context, req Request) (*protocol.CallResult, err
 
 // Finish 接收网站回传的结果。
 func (b *Broker) Finish(siteID, callID string, r protocol.CallResult) error {
-	return b.deliver(callID, r, func(p *pending) bool { return !p.page && p.siteID == siteID })
+	err := b.deliver(callID, r, func(p *pending) bool { return !p.page && p.siteID == siteID })
+	if errors.Is(err, ErrUnknownCall) && r.Status != protocol.ResultConfirmation {
+		return b.decide(siteID, callID, r)
+	}
+	return err
 }
 
 // FinishPage 接收页面回传的结果。只有发起调用的用户能回传，且页面不能要求确认。
@@ -219,8 +227,8 @@ func (b *Broker) FinishPage(siteID, owner, callID string, r protocol.CallResult)
 
 func (b *Broker) deliver(callID string, r protocol.CallResult, allowed func(*pending) bool) error {
 	b.mu.Lock()
+	defer b.mu.Unlock()
 	p := b.calls[callID]
-	b.mu.Unlock()
 	if p == nil || !allowed(p) {
 		return ErrUnknownCall
 	}
@@ -237,8 +245,12 @@ func (b *Broker) logStart(ctx context.Context, id string, req Request) error {
 	if args == "" {
 		args = "{}"
 	}
-	_, err := b.db.Write.ExecContext(ctx, `INSERT INTO call_log (id, site_id, function, user_id, risk, arguments, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)`,
-		id, req.SiteID, req.Function.Name, req.UserID, string(req.Function.Risk), args, b.now().Unix())
+	var asker protocol.ChatAsker
+	if req.Asker != nil {
+		asker = *req.Asker
+	}
+	_, err := b.db.Write.ExecContext(ctx, `INSERT INTO call_log (id, site_id, function, user_id, risk, arguments, status, created_at, room_id, message_id, person, title) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`,
+		id, req.SiteID, req.Function.Name, req.UserID, string(req.Function.Risk), args, b.now().Unix(), asker.RoomID, asker.MessageID, req.Person, req.Function.Title)
 	return err
 }
 

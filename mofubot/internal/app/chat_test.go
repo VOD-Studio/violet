@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -179,7 +180,11 @@ func TestChatProposesActionsForTheAsker(t *testing.T) {
 		t.Error("应知道操作尚未执行，且不能在群里读取私人数据")
 	}
 
-	r.model.script(reply{tools: []toolUse{order, order, order, order}}, reply{text: "先确认这些"})
+	orders := make([]toolUse, 4)
+	for i := range orders {
+		orders[i] = toolUse{"place_order", fmt.Sprintf(`{"sku":"snake","quantity":%d}`, i+1)}
+	}
+	r.model.script(reply{tools: orders}, reply{text: "先确认这些"})
 	r.say("小红", "@Mofu 我要四盆", mention)
 	r.next()
 	if len(asked) != 3 {
@@ -195,6 +200,69 @@ func TestChatProposesActionsForTheAsker(t *testing.T) {
 	r.say("小红", "虎尾兰真好看", nil)
 	if m := r.next(); m.Text != "嗯" || len(asked) != 0 {
 		t.Error("没有人叫它时不能提出操作")
+	}
+}
+
+func TestChatReportsWhatWasDecided(t *testing.T) {
+	asked := make(chan protocol.Call, 10)
+	r := newChatRoom(t, func(s *shop.Shop) {
+		s.OnAsk = func(_ context.Context, call protocol.Call, f protocol.Function) error {
+			asked <- call
+			return &mofubot.ConfirmationRequired{Confirmation: protocol.Confirmation{ID: "c1", Title: f.Title, ExpiresAt: time.Now().Add(time.Hour)}}
+		}
+	})
+	order := reply{tools: []toolUse{{"place_order", `{"sku":"snake","quantity":1}`}}}
+	ask := func() protocol.Call {
+		t.Helper()
+		r.model.script(order, reply{text: "点一下卡片"})
+		r.say("小明", "@Mofu 帮我买一盆虎尾兰", mention)
+		r.next()
+		return <-asked
+	}
+	call := ask()
+
+	r.model.script(reply{tools: []toolUse{{"place_order", `{"quantity":1,"sku":"snake"}`}}}, reply{text: "要点卡片上的按钮哦"})
+	r.say("小明", "@Mofu 我同意了", mention)
+	r.next()
+	if len(asked) != 0 {
+		t.Fatal("还在等确认时不应再发一张卡片")
+	}
+	if seen := r.model.lastMessages(); !strings.Contains(seen, "还在等他点卡片上的“同意”") || !strings.Contains(seen, "没有再发一张") {
+		t.Errorf("应知道卡片还没有处理：%s", seen)
+	}
+
+	r.model.script(reply{text: "下好单啦"})
+	if err := r.client.Complete(t.Context(), call.ID, map[string]string{"order_id": "A-17"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if m := r.next(); m.Text != "下好单啦" {
+		t.Fatalf("同意之后应回来说一声：%+v", m)
+	}
+	if seen := r.model.lastMessages(); !strings.Contains(seen, "A-17") || strings.Contains(seen, `"name":"place_order"`) {
+		t.Errorf("应知道结果，且不能再提出操作：%s", seen)
+	}
+	if err := r.client.Complete(t.Context(), call.ID, nil, nil); err == nil {
+		t.Error("每张卡片只能提交一次结果")
+	}
+	r.model.script(reply{text: "不客气"})
+	r.say("小明", "@Mofu 谢谢", mention)
+	r.next()
+	if seen := r.model.lastMessages(); !strings.Contains(seen, "替小明提出") || !strings.Contains(seen, "他同意了，已经办好") {
+		t.Errorf("之后也应记得已经办好：%s", seen)
+	}
+
+	if err := r.client.Reject(t.Context(), ask().ID); err != nil {
+		t.Fatal(err)
+	}
+	r.quiet()
+
+	call = ask()
+	r.model.script(reply{text: "没货了"})
+	if err := r.client.Complete(t.Context(), call.ID, nil, errors.New("库存不足")); err != nil {
+		t.Fatal(err)
+	}
+	if r.next(); !strings.Contains(r.model.lastMessages(), "没有办成") {
+		t.Error("没办成时应说明")
 	}
 }
 

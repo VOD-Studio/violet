@@ -77,10 +77,18 @@ type Scope struct {
 	Room bool
 	// RoomID 是所在的聊天室，不在聊天室里或没有对应的聊天室时为空。
 	RoomID string
+	// Speaker 是聊天室里正在回应的人，窗口里为空，看 Owner 即可。
+	Speaker Speaker
 	// AddPicture 让回答附带一张生成的图片，当前场景不能发图时为空。
 	AddPicture func(ctx context.Context, mime string, data []byte) error
 	// AddVoice 让回答附带一段语音，text 是说的内容，当前场景不能发语音时为空。
 	AddVoice func(text, mime string, data []byte)
+}
+
+// Speaker 是聊天室里的一个人。
+type Speaker struct {
+	// ID 是网站用户时形如 user:<id>，来自其他平台且没有绑定账号时是平台上的编号。
+	ID, Name string
 }
 
 // Assistant 管理全部对话。

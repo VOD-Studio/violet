@@ -19,6 +19,8 @@ import (
 type Speech struct {
 	Site   *site.Site
 	RoomID string
+	// Speaker 是要回应的人，没有具体的人时为空。
+	Speaker Speaker
 	// Persona 替换网站选用的人设，用于试聊还没有保存的人设，通常为空。
 	Persona *persona.Persona
 	// Rules 说明所处的场景与输出要求，对同一场景保持不变。
@@ -103,7 +105,7 @@ func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 	owner := "room:" + s.RoomID
 	r := &run{Assistant: a, turn: newTurn("", func() {}), req: Request{Site: s.Site, Owner: owner, Text: s.Text}, settings: config, persona: p, own: s.Own, asker: s.Asker, askerAdmin: s.Admin, commit: s.Commit, once: s.Once}
 	r.scope = Scope{SiteID: s.Site.ID, Owner: owner, Persona: p, Text: s.Text,
-		SetSticker: r.setSticker, Room: true, RoomID: s.RoomID}
+		SetSticker: r.setSticker, Room: true, RoomID: s.RoomID, Speaker: s.Speaker}
 	if !s.NoPictures {
 		r.scope.AddPicture = func(_ context.Context, mime string, data []byte) error {
 			r.mu.Lock()

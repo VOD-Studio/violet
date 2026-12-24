@@ -305,7 +305,7 @@ const (
 	ResultOK    ResultStatus = "ok"
 	ResultError ResultStatus = "error"
 	// ResultConfirmation 表示操作尚未执行，正在等待用户确认。
-	// 之后还需回传最终结果，由 Asker 提出的调用除外：确认卡片已经在聊天室里，结果由网站直接显示。
+	// 用户作出决定后还需回传最终结果。由 Asker 提出的调用也一样，Content 会在聊天室里说出来，只能放所有人都能看的内容。
 	ResultConfirmation ResultStatus = "confirmation_required"
 	// ResultRejected 表示用户拒绝了操作或确认已过期。
 	ResultRejected ResultStatus = "rejected"
