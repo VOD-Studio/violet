@@ -14,7 +14,7 @@ import { useId } from "react";
 import { MEDIA_LABELS } from "../lib/message-delivery-error";
 import type { OutgoingMessage } from "../model/chat-outbox";
 
-/** 气泡旁的发送状态，失败时在同一位置换成重新发送按钮，仍复用原草稿和幂等键。 */
+/** 气泡左下角的发送状态，失败时在同一位置换成重新发送按钮，仍复用原草稿和幂等键。 */
 export interface MessageDeliveryStatusProps {
 	sending: Pick<OutgoingMessage, "status" | "progress" | "error">;
 	mediaKind?: keyof typeof MEDIA_LABELS;
@@ -27,6 +27,8 @@ export function MessageDeliveryStatus({
 	onRetry,
 }: MessageDeliveryStatusProps) {
 	const reasonID = useId();
+	// 字节发完后服务器还要处理一会儿，停在 100% 会像卡住
+	const uploading = sending.status === "uploading" && sending.progress < 100;
 	const reason = sending.error ?? "消息发送失败，请稍后重试";
 	return (
 		<div
@@ -71,11 +73,9 @@ export function MessageDeliveryStatus({
 						tone="season"
 						aria-hidden="true"
 					/>
-					{sending.status === "uploading" && (
-						<span aria-hidden="true">{sending.progress}%</span>
-					)}
+					{uploading && <span aria-hidden="true">{sending.progress}%</span>}
 					<span className="sr-only">
-						{sending.status === "uploading"
+						{uploading
 							? `${MEDIA_LABELS[mediaKind]}上传中 ${sending.progress}%`
 							: "发送中"}
 					</span>

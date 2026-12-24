@@ -27,6 +27,8 @@ type ChatMessagesCache = InfiniteData<PagedResponse<ChatMessage>, unknown>;
 
 /** 事件发生超过这么久就不再当作「新消息」弹提示或发声（重连补发的是旧消息）。 */
 const FRESH_MESSAGE_MS = 60_000;
+/** 列表更新到显示出来的余量；会话没打开时靠它清理已送达的本地气泡。 */
+const OUTBOX_SETTLE_MS = 1000;
 
 function mergeCustomEmote(
 	queryClient: QueryClient,
@@ -138,7 +140,8 @@ function upsertIncomingMessage(
 			pages: [{ ...first, data: [incoming, ...first.data] }, ...rest],
 		};
 	});
-	reconcileChatOutbox([incoming]);
+	// 等列表显示出这条消息再撤本地气泡，同时撤会空一拍并重建气泡
+	window.setTimeout(() => reconcileChatOutbox([incoming]), OUTBOX_SETTLE_MS);
 	return !needsInvalidate;
 }
 

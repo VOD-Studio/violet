@@ -12,6 +12,7 @@ import {
 	retryChatMessage,
 	useChatOutbox,
 } from "../chat-outbox";
+import { withSentPreviews } from "../sent-previews";
 import type { ChatMessage } from "../types";
 
 vi.mock("../../api/client", () => ({ sendChatMessage: vi.fn() }));
@@ -143,7 +144,20 @@ it("图片先显示本地预览，原任务继续上传并替换正文中的媒�
 		{ type: "image", content: "前![img:media]后", media_ids: ["media"] },
 		"k",
 	);
+	// 服务器上的那条继续显示本机的图片，不重新下载，直到退出登录
+	const confirmed: ChatMessage = {
+		...response(),
+		type: "image",
+		media: [{ id: "media", url: "/media.png", mime_type: "image/webp", size: 5 }],
+	};
+	expect(revoke).not.toHaveBeenCalled();
+	expect(withSentPreviews(confirmed).media?.[0]).toMatchObject({
+		url: "/media.png",
+		thumbnail: task.previewURL,
+	});
+	clearChatOutbox();
 	expect(revoke).toHaveBeenCalledWith(task.previewURL);
+	expect(withSentPreviews(confirmed)).toBe(confirmed);
 });
 
 it("多图部分失败仅重传失败图片，消息提交失败不重新上传", async () => {

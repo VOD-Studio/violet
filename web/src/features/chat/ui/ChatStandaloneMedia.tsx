@@ -211,7 +211,8 @@ export function ChatStandaloneMedia({
 						alt={media.alt || "聊天图片"}
 						style={singleImageStyle(media)}
 						className="block max-h-80 max-w-64 object-cover sm:max-w-72"
-						loading="lazy"
+						loading={media.thumbnail?.startsWith("blob:") ? "eager" : "lazy"}
+						decoding={media.thumbnail?.startsWith("blob:") ? "sync" : "auto"}
 						draggable={false}
 					/>
 				</button>

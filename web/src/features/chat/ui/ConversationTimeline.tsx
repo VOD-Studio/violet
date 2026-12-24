@@ -1,5 +1,5 @@
 import { formatDate } from "@shared/lib/date";
-import { Fragment, type ReactNode, useMemo } from "react";
+import { Fragment, type ReactNode, useMemo, useRef } from "react";
 import type { ChatMessage } from "../model/types";
 import { ChatAvatar } from "./ChatAvatar";
 
@@ -7,7 +7,28 @@ type TimelineUnit =
 	| { kind: "date"; date: string; id: string }
 	| { kind: "unread-divider"; id: string }
 	| { kind: "system"; message: ChatMessage }
-	| { kind: "group"; messages: ChatMessage[] };
+	| { kind: "group"; key: string; messages: ChatMessage[] };
+
+const messageKey = (message: ChatMessage) => message.client_message_id ?? message.id;
+
+/** 组里的消息增减、换序后沿用原来的 key，否则整组气泡会重建，图片要重新加载。 */
+function keepGroupKeys(units: TimelineUnit[], previous: Map<string, string>) {
+	const next = new Map<string, string>();
+	const used = new Set<string>();
+	for (const unit of units) {
+		if (unit.kind !== "group") continue;
+		const members = unit.messages.map(messageKey);
+		unit.key =
+			members
+				.map((member) => previous.get(member))
+				.find((key) => key !== undefined && !used.has(key)) ??
+			members.find((member) => !used.has(member)) ??
+			unit.key;
+		used.add(unit.key);
+		for (const member of members) next.set(member, unit.key);
+	}
+	return next;
+}
 
 interface ConversationTimelineProps {
 	messages: ChatMessage[];
@@ -24,6 +45,7 @@ export function ConversationTimeline({
 	unreadDividerAfterID = null,
 	renderMessage,
 }: ConversationTimelineProps) {
+	const groupKeys = useRef(new Map<string, string>());
 	const units = useMemo(() => {
 		const result: TimelineUnit[] = [];
 		let day = "";
@@ -55,7 +77,7 @@ export function ConversationTimeline({
 				) {
 					group?.messages.push(message);
 				} else {
-					group = { kind: "group", messages: [message] };
+					group = { kind: "group", key: messageKey(message), messages: [message] };
 					result.push(group);
 				}
 			}
@@ -72,6 +94,7 @@ export function ConversationTimeline({
 				dividerPlaced = true;
 			}
 		}
+		groupKeys.current = keepGroupKeys(result, groupKeys.current);
 		return result;
 	}, [messages, unreadDividerAfterID]);
 
@@ -121,12 +144,12 @@ export function ConversationTimeline({
 				const mine = first.sender.id === currentUserID;
 				return (
 					<div
-						key={first.client_message_id ?? first.id}
+						key={unit.key}
 						className="relative grid grid-cols-1"
 						style={{ gridTemplateRows: `repeat(${unit.messages.length * 2}, auto)` }}
 					>
 						{unit.messages.map((message, index) => (
-							<Fragment key={message.client_message_id ?? message.id}>
+							<Fragment key={messageKey(message)}>
 								{renderMessage(
 									message,
 									index === 0,

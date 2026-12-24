@@ -156,12 +156,18 @@ export function ConversationPanel({
 		const confirmed = new Set(
 			serverMessages.map((message) => message.client_message_id).filter(Boolean),
 		);
+		const local = outgoing.filter((entry) => !confirmed.has(entry.request.idempotencyKey));
+		// 服务器按送达时间排序，正在发送的总在最后，送达时位置就不会变
+		const waiting = local.filter(
+			({ status }) => status === "uploading" || status === "sending",
+		);
 		return [
-			...serverMessages,
-			...outgoing
-				.filter((entry) => !confirmed.has(entry.request.idempotencyKey))
-				.map((entry) => entry.message),
-		].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+			...[
+				...serverMessages,
+				...local.filter((entry) => !waiting.includes(entry)).map((entry) => entry.message),
+			].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()),
+			...waiting.map((entry) => entry.message),
+		];
 	}, [serverMessages, outgoing]);
 	const pendingByID = useMemo(
 		() =>

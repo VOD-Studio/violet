@@ -6,6 +6,7 @@ import { create } from "zustand";
 import { sendChatMessage } from "../api/client";
 import { chatKeys } from "../api/keys";
 import { MEDIA_LABELS, messageDeliveryError } from "../lib/message-delivery-error";
+import { clearSentPreviews, keepSentPreview } from "./sent-previews";
 import type { ChatMessage, SendMessageInput } from "./types";
 
 export interface ChatSendRequest {
@@ -51,7 +52,11 @@ function update(key: string, patch: Partial<OutgoingMessage>) {
 	}));
 }
 
-/** 服务端列表确认可先于 POST 返回；同一消息只保留服务端版本。 */
+/**
+ * 服务端列表确认可先于 POST 返回；同一消息只保留服务端版本。
+ *
+ * @remarks 只能在列表已经显示出这些消息之后调用，否则气泡会消失一拍再重建。
+ */
 export function reconcileChatOutbox(messages: ChatMessage[]) {
 	for (const message of messages) {
 		const entry = useChatOutbox
@@ -69,6 +74,7 @@ export function reconcileChatOutbox(messages: ChatMessage[]) {
 export function clearChatOutbox() {
 	for (const entry of useChatOutbox.getState().entries) entry.release();
 	useChatOutbox.setState({ entries: [] });
+	clearSentPreviews();
 }
 
 useSessionStore.subscribe((state, previous) => {
@@ -166,6 +172,7 @@ async function deliver(qc: QueryClient, entry: OutgoingMessage) {
 			const mediaIDs = images.map(({ id, task }) => {
 				const result = task.result;
 				if (!result) throw new Error("媒体尚未上传完成");
+				keepSentPreview(result.id, task);
 				content = content.replaceAll(`![img:${id}]`, `![img:${result.id}]`);
 				return result.id;
 			});
