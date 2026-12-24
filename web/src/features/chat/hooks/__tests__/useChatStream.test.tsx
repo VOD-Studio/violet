@@ -155,7 +155,6 @@ it("Bot 生成快照同步正文、thinking 与完成状态", async () => {
 				bot_reply: {
 					status,
 					thinking: "已分析",
-					thinking_default_expanded: true,
 					revision: Number(id),
 					updated_at: "2026-09-23T10:00:01Z",
 				},
@@ -170,8 +169,56 @@ it("Bot 生成快照同步正文、thinking 与完成状态", async () => {
 	const result = client.getQueryData<MessagesCache>(key)?.pages[0].data[0];
 	expect(result?.content).toBe("最终回复");
 	expect(result?.bot_reply?.thinking).toBe("已分析");
-	expect(result?.bot_reply?.thinking_default_expanded).toBe(true);
 	expect(result?.edited_at).toBeUndefined();
+});
+
+it("没有 ID 的生成更新按版本写入，不打断查询也不回查", () => {
+	const { client, wrapper, emit } = setupStream();
+	const key = chatKeys.messages("c1");
+	client.setQueryData(key, cacheWith(""));
+	const cancel = vi.spyOn(client, "cancelQueries");
+	renderHook(useChatStream, { wrapper });
+	const progress = (revision: number, content: string) =>
+		act(() =>
+			emit("", {
+				conversation_id: "c1",
+				message_id: "m1",
+				content,
+				bot_reply: {
+					status: "streaming",
+					revision,
+					updated_at: "2026-09-23T10:00:01Z",
+					tool_calls: [
+						{ kind: "think", name: "思考", text: "先查一下", status: "completed" },
+						{
+							name: "联网检索",
+							detail: "虎尾兰",
+							status: "running",
+							sources: [
+								{ title: "养护", url: "https://a.example" },
+								{ title: "坏的", url: "javascript:alert(1)" },
+								null,
+							],
+						},
+					],
+				},
+			}),
+		);
+	progress(3, "第一段，第二段");
+	progress(2, "第一段");
+	const result = client.getQueryData<MessagesCache>(key)?.pages[0].data[0];
+	expect(result?.content).toBe("第一段，第二段");
+	expect(result?.bot_reply?.tool_calls).toEqual([
+		{ kind: "think", name: "思考", text: "先查一下", status: "completed" },
+		{
+			name: "联网检索",
+			detail: "虎尾兰",
+			status: "running",
+			sources: [{ title: "养护", url: "https://a.example" }],
+		},
+	]);
+	expect(cancel).not.toHaveBeenCalled();
+	expect(client.getQueryState(key)?.isInvalidated).toBe(false);
 });
 
 it("工具调用快照写入查询缓存并丢弃畸形条目", async () => {

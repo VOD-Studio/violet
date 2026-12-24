@@ -47,6 +47,8 @@ type Hello struct {
 	Voice bool `json:"voice,omitempty"`
 	// ChatActions 表示聊天室里的人可以让 MofuBot 代办事情，由网站在聊天室里请本人确认。
 	ChatActions bool `json:"chat_actions,omitempty"`
+	// ChatProcess 表示网站的聊天室能显示回答过程，并按编号更新已经发出的发言，见 ChatOutgoing.Process。
+	ChatProcess bool `json:"chat_process,omitempty"`
 	// Emojis 是能直接写进聊天文字、由网站显示成图片的表情，例如 [doge]。常用的排在前面。
 	// 只登记所有人都能使用的，不要包含用户私有的表情。
 	Emojis []string `json:"emojis,omitempty"`
@@ -507,6 +509,83 @@ type ChatOutgoing struct {
 	Voice string `json:"voice,omitempty"`
 	// Card 是要分享的内容，单独成一条消息。
 	Card *ChatCard `json:"card,omitempty"`
+	// Process 是这条发言的生成过程，只发给 Hello.ChatProcess 为真的网站。
+	// 有它时，同一个 ID 会发来多次，每次都是完整的内容，后面的替换前面的，直到 State 为 done 或 stopped。
+	Process *ChatProcess `json:"process,omitempty"`
+}
+
+// ChatProcess 是一条发言从思考到说完的过程。
+type ChatProcess struct {
+	State ProcessState `json:"state"`
+	// Steps 按先后排列。
+	Steps []Step `json:"steps,omitempty"`
+}
+
+// ProcessState 是发言所处的阶段。
+type ProcessState string
+
+// 发言所处的阶段。
+const (
+	// ProcessWorking 表示在思考或使用工具，此时 Text 为空。
+	ProcessWorking ProcessState = "working"
+	// ProcessWriting 表示正在写，Text 是已经写出的部分。
+	ProcessWriting ProcessState = "writing"
+	// ProcessDone 表示说完了。只发图片、语音等附件时 Text 为空，附件随后单独发出。
+	ProcessDone ProcessState = "done"
+	// ProcessStopped 表示没有说完就停下了。
+	ProcessStopped ProcessState = "stopped"
+)
+
+// Step 是过程中的一步：想了一会儿，或用了一个工具。
+type Step struct {
+	ID string `json:"id"`
+	// Kind 是 think 或 tool。
+	Kind string `json:"kind"`
+	// Title 是工具的名称，思考时为空。
+	Title string `json:"title,omitempty"`
+	// Icon 是适合这一步的图标，不认识的按 IconTool 显示。
+	Icon string `json:"icon,omitempty"`
+	// Detail 是这一步的对象，例如检索词。
+	Detail string `json:"detail,omitempty"`
+	// Text 是思考的内容，管理员选择不展示时为空。
+	Text string `json:"text,omitempty"`
+	// Status 是 running、ok，其他值都表示没有成功。
+	Status string `json:"status"`
+	// Sources 是找到或读过的内容。
+	Sources []Source `json:"sources,omitempty"`
+	// MS 是用时的毫秒数，进行中时为 0。
+	MS int64 `json:"ms,omitempty"`
+}
+
+// 步骤的种类。
+const (
+	StepThink = "think"
+	StepTool  = "tool"
+)
+
+// 步骤的图标。
+const (
+	IconSearch = "search"
+	IconWeb    = "web"
+	IconRead   = "read"
+	IconMemory = "memory"
+	IconChat   = "chat"
+	IconFile   = "file"
+	IconList   = "list"
+	IconTime   = "time"
+	IconUsage  = "usage"
+	IconImage  = "image"
+	IconMusic  = "music"
+	IconVoice  = "voice"
+	IconWrite  = "write"
+	IconAgent  = "agent"
+	IconTool   = "tool"
+)
+
+// Source 是一份可以打开的内容。
+type Source struct {
+	Title string `json:"title"`
+	URL   string `json:"url"`
 }
 
 // ChatCard 指向一份可以用卡片显示的内容，Type 来自 Hello.Cards。

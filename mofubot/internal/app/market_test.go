@@ -78,6 +78,31 @@ func TestPluginMarket(t *testing.T) {
 	if h.admin("GET", "market", nil, &market); market.Plugins[0].Installed != "1" || market.Plugins[1].Installed != "1.0" || market.Plugins[1].Version != "1.1" {
 		t.Errorf("应看出可以更新：%+v", market.Plugins)
 	}
+
+	bundle := func(id, version string) {
+		if err := os.MkdirAll(filepath.Join(h.app.Plugins.Bundle, id), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		for name, body := range map[string]string{"plugin.json": manifest(id, version), "run": "#!/bin/sh"} {
+			if err := os.WriteFile(filepath.Join(h.app.Plugins.Bundle, id, name), []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	// 自带的插件随新版本升级，没装过的不会装上，更旧的不会换回去。
+	bundle("dice", "1.0.1")
+	bundle("weather", "0.9")
+	bundle("extra", "1")
+	h.app.Plugins.UpgradeBundled(t.Context())
+	for id, want := range map[string]string{"dice": "1.0.1", "weather": "1.0"} {
+		if v, err := h.app.Plugins.Get(id); err != nil || v.Manifest.Version != want {
+			t.Errorf("%s 应为 %s：%+v %v", id, want, v.Manifest, err)
+		}
+	}
+	if _, err := h.app.Plugins.Get("extra"); err == nil {
+		t.Error("没装过的自带插件不应自动安装")
+	}
+
 	files["/p/weather.zip"] = files["/p/broken.zip"]
 	sum := sha256.Sum256(files["/p/broken.zip"])
 	files["/p/index.json"] = []byte(`{"plugins":[{"id":"weather","name":"天气","version":"2","download":"weather.zip","sha256":"` + hex.EncodeToString(sum[:]) + `"}]}`)

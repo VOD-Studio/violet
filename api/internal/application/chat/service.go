@@ -249,12 +249,22 @@ type UserDTO struct {
 	FederationID string `json:"federation_id,omitempty"`
 }
 
-// BotToolCallDTO 工具调用读模型。
+// BotToolCallDTO 生成过程中一步的读模型。
 type BotToolCallDTO struct {
 	// ID 调用方稳定标识；未上报时为空。
 	ID string `json:"id,omitempty"`
-	// Name 工具名。
+	// Kind think 表示一段思考；工具调用时省略。
+	Kind string `json:"kind,omitempty"`
+	// Name 给用户看的名称；早先外部程序上报的是工具名。
 	Name string `json:"name"`
+	// Icon 适合这一步的图标，例如 web、image；没有时省略。
+	Icon string `json:"icon,omitempty"`
+	// Detail 使用的对象，例如检索词或网址。
+	Detail string `json:"detail,omitempty"`
+	// Text 思考的内容。
+	Text string `json:"text,omitempty"`
+	// Sources 工具找到的内容。
+	Sources []domainchat.BotSource `json:"sources,omitempty"`
 	// Status running、completed 或 failed；已存记录恒有值。
 	Status string `json:"status"`
 	// Arguments 调用参数原文。
@@ -1799,7 +1809,7 @@ func (s *Service) messageDTOWithReactions(ctx context.Context, message *domainch
 	}
 	if reply := message.BotReply(); reply != nil {
 		botReply := &BotReplyDTO{
-			Status: string(reply.Status()), Revision: reply.Revision(), UpdatedAt: reply.UpdatedAt().Format(time.RFC3339Nano),
+			Status: string(reply.StatusAt(s.now())), Revision: reply.Revision(), UpdatedAt: reply.UpdatedAt().Format(time.RFC3339Nano),
 			ToolCalls: botToolCallDTOs(reply.ToolCalls()),
 		}
 		if s.botRepo != nil {
@@ -1974,7 +1984,7 @@ func botToolCallDTOs(calls []domainchat.BotToolCall) []BotToolCallDTO {
 	out := make([]BotToolCallDTO, 0, len(calls))
 	for _, call := range calls {
 		out = append(out, BotToolCallDTO{
-			ID: call.ID, Name: call.Name, Status: string(call.Status),
+			ID: call.ID, Kind: call.Kind, Name: call.Name, Icon: call.Icon, Detail: call.Detail, Text: call.Text, Sources: call.Sources, Status: string(call.Status),
 			Arguments: call.Arguments, Result: call.Result, Error: call.Error, DurationMS: call.DurationMS,
 		})
 	}
@@ -2232,9 +2242,15 @@ func isAllowedChatImagePurpose(purpose string) bool {
 	}
 }
 
+// notifyEvents 实时推送事件，再给需要的事件发浏览器通知。
 func (s *Service) notifyEvents(ctx context.Context, events []domainchat.Event) {
+	s.pushBrowser(ctx, s.pushEvents(ctx, events))
+}
+
+// pushEvents 把事件推给在线用户，返回其中还应当发浏览器通知的。
+func (s *Service) pushEvents(ctx context.Context, events []domainchat.Event) []domainchat.Event {
 	if len(events) == 0 {
-		return
+		return nil
 	}
 	msgCache := make(map[string]*domainchat.Message)
 	baseDTOCache := make(map[string]*MessageDTO)
@@ -2260,7 +2276,11 @@ func (s *Service) notifyEvents(ctx context.Context, events []domainchat.Event) {
 		}
 		pushEvents = append(pushEvents, event)
 	}
+	return pushEvents
+}
 
+// pushBrowser 通过 Web Push 通知不在页面上的用户。
+func (s *Service) pushBrowser(ctx context.Context, pushEvents []domainchat.Event) {
 	if len(pushEvents) == 0 {
 		return
 	}

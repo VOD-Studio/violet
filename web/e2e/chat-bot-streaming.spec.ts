@@ -20,17 +20,43 @@ const bot = {
 };
 const createdAt = "2026-09-23T10:00:00Z";
 
-type MockToolCall = {
+type MockStep = {
 	id: string;
+	kind?: "think";
 	name: string;
+	icon?: string;
+	detail?: string;
+	text?: string;
 	status: "running" | "completed" | "failed";
-	arguments?: string;
-	result?: string;
-	error?: string;
+	sources?: { title: string; url: string }[];
 	duration_ms?: number;
 };
 
-test("Bot 卡片随生成快照更新状态，断线后回查最新内容", async ({ page, context }) => {
+const thinking: MockStep = {
+	id: "step_1",
+	kind: "think",
+	name: "思考",
+	text: "先看看有没有新资料",
+	status: "completed",
+	duration_ms: 8200,
+};
+const searching: MockStep = {
+	id: "step_2",
+	name: "联网检索",
+	icon: "web",
+	detail: "虎尾兰 养护",
+	status: "running",
+};
+const searched: MockStep = {
+	...searching,
+	status: "completed",
+	sources: [
+		{ title: "虎尾兰怎么养", url: "https://www.example.com/care" },
+		{ title: "多久浇一次水", url: "https://example.org/water" },
+	],
+};
+
+test("自动账号的回复随生成更新，断线后回查最新内容", async ({ page, context }) => {
 	await page.clock.setFixedTime(new Date(createdAt));
 	await context.addCookies([
 		{ name: "contract_admin", value: "1", url: "http://127.0.0.1:4173" },
@@ -56,9 +82,8 @@ test("Bot 卡片随生成快照更新状态，断线后回查最新内容", asyn
 	});
 	let savedContent = "";
 	let savedStatus = "pending";
-	let savedThinking = "";
 	let savedRevision = 0;
-	let savedToolCalls: MockToolCall[] = [];
+	let savedToolCalls: MockStep[] = [];
 	let messageReads = 0;
 	const message = () => ({
 		id: "m1",
@@ -68,7 +93,6 @@ test("Bot 卡片随生成快照更新状态，断线后回查最新内容", asyn
 		content: savedContent,
 		bot_reply: {
 			status: savedStatus,
-			thinking: savedThinking,
 			revision: savedRevision,
 			updated_at: createdAt,
 			tool_calls: savedToolCalls,
@@ -135,65 +159,20 @@ test("Bot 卡片随生成快照更新状态，断线后回查最新内容", asyn
 	});
 	await page.goto("/chat?c=c1");
 	const bubble = page.getByTestId("chat-message-m1");
-	await expect(bubble).toContainText("等待回复");
+	await expect(bubble).toContainText("正在想");
 	await page.waitForLoadState("networkidle");
 	const initialReads = messageReads;
-	for (const [id, status, content] of [
-		["1", "thinking", ""],
-		["2", "streaming", "第一段"],
-		["3", "completed", "完整回复"],
-	]) {
+	const line = bubble.getByRole("button", { expanded: false }).first();
+	for (const [id, status, content, steps, summary] of [
+		["", "thinking", "", [{ ...thinking, status: "running" }], "正在想"],
+		["", "thinking", "", [thinking, searching], "联网检索：虎尾兰 养护"],
+		["", "streaming", "第一段", [thinking, searched], "想了 8 秒 · 看了 2 个来源"],
+		["1", "completed", "完整回复", [thinking, searched], "想了 8 秒 · 看了 2 个来源"],
+	] as [string, string, string, MockStep[], string][]) {
 		savedStatus = status;
 		savedContent = content;
-		savedThinking = "检查输入";
-		savedRevision = Number(id);
-		savedToolCalls =
-			status === "streaming"
-				? [
-						{
-							id: "call_1",
-							name: "web_search",
-							status: "running",
-							arguments: '{"query":"violet tool calls"}',
-							duration_ms: 120,
-						},
-						{
-							id: "call_2",
-							name: "fetch_page",
-							status: "completed",
-							arguments: '{"url":"https://example.com"}',
-							result: "示例页面内容",
-							duration_ms: 2300,
-						},
-					]
-				: status === "completed"
-					? [
-							{
-								id: "call_1",
-								name: "web_search",
-								status: "completed",
-								arguments: '{"query":"violet tool calls"}',
-								result: "搜索结果",
-								duration_ms: 850,
-							},
-							{
-								id: "call_2",
-								name: "fetch_page",
-								status: "completed",
-								arguments: '{"url":"https://example.com"}',
-								result: "示例页面内容",
-								duration_ms: 2300,
-							},
-							{
-								id: "call_3",
-								name: "summarize",
-								status: "failed",
-								arguments: '{"text":"示例页面内容"}',
-								error: "抓取失败：连接超时",
-								duration_ms: 4000,
-							},
-						]
-					: [];
+		savedRevision++;
+		savedToolCalls = steps;
 		await page.evaluate(
 			(payload) =>
 				(window as Window & { emitChat?: (payload: unknown) => void }).emitChat?.(payload),
@@ -204,43 +183,26 @@ test("Bot 卡片随生成快照更新状态，断线后回查最新内容", asyn
 					conversation_id: "c1",
 					message_id: "m1",
 					content,
-					bot_reply: {
-						status,
-						thinking: "检查输入",
-						revision: Number(id),
-						updated_at: createdAt,
-						tool_calls: savedToolCalls,
-					},
+					bot_reply: message().bot_reply,
 				},
 			},
 		);
-		await expect(bubble).toContainText(
-			status === "thinking" ? "正在思考" : status === "streaming" ? "正在回复" : "完整回复",
+		await expect(line).toHaveText(summary);
+		if (content) await expect(bubble).toContainText(content);
+		await expect(bubble.getByRole("status")).toHaveText(
+			status === "completed" ? "" : "正在回复",
 		);
-		if (status === "thinking") {
-			await bubble.getByRole("button", { name: /思考过程/ }).click();
-			await expect(bubble).toContainText("检查输入");
-		}
-		if (status === "streaming") {
-			await expect(bubble.getByRole("button", { name: /工具调用/ })).toContainText("2");
-			await bubble.getByRole("button", { name: /工具调用/ }).click();
-			await expect(bubble).toContainText("web_search");
-			await expect(bubble).toContainText("fetch_page");
-			await expect(bubble).toContainText('{"query":"violet tool calls"}');
-			await expect(bubble).toContainText("示例页面内容");
-			await expect(bubble).toContainText("运行中");
-			await expect(bubble).toContainText("2.3s");
-		}
-		if (status === "completed") {
-			await expect(bubble.getByText("运行中")).toHaveCount(0);
-			await expect(bubble).toContainText("已完成");
-			await expect(bubble).toContainText("失败");
-			await expect(bubble).toContainText("抓取失败：连接超时");
-			await expect(bubble).toContainText("搜索结果");
-		}
-		await expect(bubble).toHaveCount(1);
 	}
-	await expect(bubble.getByRole("status")).toHaveCount(0);
+	const bodyBounds = () => bubble.getByText("完整回复").boundingBox();
+	const collapsed = await bodyBounds();
+	await line.click();
+	await expect(bubble.getByText("先看看有没有新资料")).toBeVisible();
+	await expect(bubble.getByRole("link", { name: /虎尾兰怎么养/ }).first()).toHaveAttribute(
+		"href",
+		"https://www.example.com/care",
+	);
+	const expanded = await bodyBounds();
+	expect(expanded?.x, "展开过程不改变正文的左边缘").toBe(collapsed?.x);
 	expect(messageReads).toBe(initialReads);
 	savedContent = "断线后的最终正文";
 	await page.evaluate(
@@ -252,21 +214,19 @@ test("Bot 卡片随生成快照更新状态，断线后回查最新内容", asyn
 	expect(messageReads).toBeGreaterThan(initialReads);
 	await page.reload();
 	await expect(page.getByTestId("chat-message-m1")).toContainText(savedContent);
-	const shortCardWidth = await page
-		.getByTestId("bot-reply-card")
-		.evaluate((card) => card.clientWidth);
+	const reloaded = page.getByTestId("bot-reply");
+	const replyWidth = await reloaded.evaluate((node) => node.clientWidth);
 	const messageWidth = await page
 		.getByTestId("chat-message-m1")
-		.evaluate((message) => message.clientWidth);
-	expect(shortCardWidth, "短回复随内容收缩，不占满消息列").toBeLessThan(messageWidth * 0.75);
+		.evaluate((node) => node.clientWidth);
+	expect(replyWidth, "短回复随内容收缩，不占满消息列").toBeLessThan(messageWidth * 0.75);
 	await page.setViewportSize({ width: 375, height: 812 });
-	await page
-		.getByTestId("bot-reply-card")
-		.getByRole("button", { name: /工具调用/ })
-		.click();
-	await expect(page.getByTestId("bot-reply-card")).toContainText("summarize");
-	const cardBounds = await page.getByTestId("bot-reply-card").boundingBox();
-	expect(cardBounds).not.toBeNull();
-	expect(cardBounds?.x ?? -1).toBeGreaterThanOrEqual(0);
-	expect((cardBounds?.x ?? 0) + (cardBounds?.width ?? 0)).toBeLessThanOrEqual(375);
+	await reloaded.getByRole("button", { name: /看了 2 个来源/ }).click();
+	await expect(reloaded.getByText("多久浇一次水").first()).toBeVisible();
+	await reloaded.getByRole("button", { name: "2 个来源", exact: true }).click();
+	await expect(reloaded.getByText("多久浇一次水").last()).toBeInViewport();
+	const bounds = await reloaded.boundingBox();
+	expect(bounds).not.toBeNull();
+	expect(bounds?.x ?? -1).toBeGreaterThanOrEqual(0);
+	expect((bounds?.x ?? 0) + (bounds?.width ?? 0)).toBeLessThanOrEqual(375);
 });

@@ -1,5 +1,4 @@
 import {
-	type Action,
 	type Api,
 	ApiError,
 	type Command,
@@ -10,6 +9,7 @@ import {
 	type StoredMessage,
 	type TurnEvent,
 } from "./api.ts";
+import type { Step } from "./steps.ts";
 
 export interface PendingConfirmation extends Confirmation {
 	callId: string;
@@ -22,7 +22,7 @@ export interface Message {
 	key: string;
 	role: "user" | "assistant";
 	text: string;
-	steps: (Action & { id: string; note?: string })[];
+	steps: Step[];
 	confirmations: PendingConfirmation[];
 	extra: Extra;
 	error?: string;
@@ -144,7 +144,7 @@ export class Chat {
 		const restored = messages.map((m) => ({
 			...empty(m.role, m.text),
 			extra: m.data,
-			steps: (m.data.actions ?? []).map((a, i) => ({ ...a, id: String(i) })),
+			steps: m.data.steps ?? (m.data.actions ?? []).map((a, i): Step => ({ ...a, kind: "tool", id: String(i) })),
 		}));
 		this.#set({
 			conversationId: id,
@@ -309,13 +309,19 @@ export class Chat {
 			case "delta":
 				this.#update((m) => ({ text: m.text + (event.text ?? "") }));
 				break;
-			case "tool": {
-				const tool = event.tool;
-				if (!tool) break;
+			case "thinking":
+				this.#update((m) => {
+					const last = m.steps.findLastIndex((s) => s.kind === "think");
+					return { steps: m.steps.map((s, i) => (i === last ? { ...s, text: (s.text ?? "") + (event.text ?? "") } : s)) };
+				});
+				break;
+			case "step": {
+				const step = event.step;
+				if (!step) break;
 				this.#update((m) => ({
-					steps: m.steps.some((s) => s.id === tool.id) ? m.steps.map((s) => (s.id === tool.id ? tool : s)) : [...m.steps, tool],
+					steps: m.steps.some((s) => s.id === step.id) ? m.steps.map((s) => (s.id === step.id ? step : s)) : [...m.steps, step],
 					confirmations: m.confirmations.map((c) =>
-						c.callId === tool.id && tool.status !== "running" && c.state === "waiting" ? { ...c, state: "expired" } : c,
+						c.callId === step.id && step.status !== "running" && c.state === "waiting" ? { ...c, state: "expired" } : c,
 					),
 				}));
 				break;

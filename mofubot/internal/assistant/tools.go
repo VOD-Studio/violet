@@ -42,6 +42,8 @@ type Tool struct {
 	Title       string
 	Description string
 	Parameters  json.RawMessage
+	// Icon 是展示过程时的图标，取值见 protocol.Icon*，不写时是 protocol.IconTool。
+	Icon string
 	// ReadOnly 表示没有副作用，可以与其他工具并行。
 	ReadOnly bool
 	// Quiet 表示不在窗口中显示使用过程。
@@ -59,7 +61,9 @@ type Tool struct {
 	Keywords []string
 	// Extra 表示来自 MCP 或插件，数量很多时不直接交给模型，改为先查找再调用。
 	Extra bool
-	Run   func(ctx context.Context, args json.RawMessage) (string, error)
+	// Subject 是说明这一步对象的参数名，展示在回答过程里，例如检索词。
+	Subject string
+	Run     func(ctx context.Context, args json.RawMessage) (string, error)
 	// Commits 表示花钱或耗时，开始后不再因为聊天室里的新消息重来。
 	Commits bool
 	// Claim 匹配“已经做好”的说法。在聊天室里这样说却没有做成过时，让模型重写一次。
@@ -126,14 +130,21 @@ func (r *run) runTool(ctx context.Context, t *Tool, c llm.ToolCall) (string, boo
 	if string(c.Arguments) == llm.MalformedArguments {
 		return "参数不是合法的 JSON 对象，请重新调用", true
 	}
-	event := ToolEvent{ID: c.ID, Title: t.Title, Status: "running"}
-	emit := func() {
-		if !t.Quiet {
-			e := event
-			r.turn.emit(Event{Type: EventTool, Tool: &e})
+	step := protocol.Step{ID: c.ID, Kind: protocol.StepTool, Title: t.Title, Icon: cmp.Or(t.Icon, protocol.IconTool), Detail: t.subject(c.Arguments)}
+	emit := func(status, detail string) {
+		if t.Quiet {
+			return
 		}
+		r.show(func(p *process) *protocol.Step {
+			now := step
+			now.Status, now.Detail = status, cmp.Or(detail, step.Detail)
+			if i := slices.IndexFunc(p.steps, func(s protocol.Step) bool { return s.ID == now.ID }); i >= 0 {
+				now.Sources = p.steps[i].Sources
+			}
+			return p.put(now)
+		})
 	}
-	emit()
+	emit("running", "")
 	started := time.Now()
 	var content string
 	var err error
@@ -151,24 +162,20 @@ func (r *run) runTool(ctx context.Context, t *Tool, c llm.ToolCall) (string, boo
 		r.mu.Lock()
 		r.tried = append(r.tried, t.Name)
 		r.mu.Unlock()
-		content, err = t.Run(context.WithValue(ctx, activeKey{}, active{r, c.ID, func(note string) {
-			if !t.Quiet {
-				r.turn.emit(Event{Type: EventTool, Tool: &ToolEvent{ID: c.ID, Title: t.Title, Status: "running", Note: note}})
-			}
-		}}), c.Arguments)
+		content, err = t.Run(context.WithValue(ctx, activeKey{}, active{r, c.ID, func(note string) { emit("running", note) }}), c.Arguments)
 	}
 	if err == nil {
 		r.mu.Lock()
 		r.worked = append(r.worked, t.Name)
 		r.mu.Unlock()
 	}
-	event.Status = "ok"
+	status := "ok"
 	cause := ""
 	if err != nil {
-		event.Status = "error"
+		status = "error"
 		content = "执行失败"
 		if e, ok := errors.AsType[*ToolError](err); ok {
-			event.Status, content = e.Status, e.Message
+			status, content = e.Status, e.Message
 			if e.Cause != nil {
 				cause = "\n" + e.Cause.Error()
 			}
@@ -177,11 +184,11 @@ func (r *run) runTool(ctx context.Context, t *Tool, c llm.ToolCall) (string, boo
 			slog.Warn("工具执行失败", "tool", c.Name, "error", err)
 		}
 	}
-	emit()
-	r.step(Step{Kind: "tool", Name: c.Name, Status: event.Status, Input: string(c.Arguments), Output: content + cause, MS: time.Since(started).Milliseconds()})
+	emit(status, "")
+	r.step(Step{Kind: "tool", Name: c.Name, Status: status, Input: string(c.Arguments), Output: content + cause, MS: time.Since(started).Milliseconds()})
 	if !t.Quiet {
 		r.mu.Lock()
-		r.extra.Actions = append(r.extra.Actions, Action{Title: t.Title, Status: event.Status, Write: t.Write})
+		r.extra.Actions = append(r.extra.Actions, Action{Title: t.Title, Status: status, Write: t.Write})
 		r.mu.Unlock()
 	}
 	return r.fit(content), err != nil
@@ -308,19 +315,20 @@ func (r *run) allows(t Tool) bool {
 func (r *run) toolbox(ctx context.Context, functions []protocol.Function) []Tool {
 	tools := []Tool{
 		{
-			Name: toolSearch, Title: "查找站内内容", ReadOnly: true, External: true,
+			Name: toolSearch, Title: "查找站内内容", Icon: protocol.IconSearch, ReadOnly: true, External: true,
 			Description: "检索网站的公开内容。query 用关键词或一句话描述要找的内容；留空时按更新时间从新到旧列出。返回标题、地址和相关片段。",
 			Parameters:  schema(`{"type":"object","properties":{"query":{"type":"string"},"type":{"type":"string","description":"只看某类内容"},"tag":{"type":"string","description":"只看带某个标签的内容"},"limit":{"type":"integer","minimum":1,"maximum":20}}}`),
+			Subject:     "query",
 			Run:         r.search,
 		},
 		{
-			Name: toolRead, Title: "阅读内容", ReadOnly: true, External: true,
+			Name: toolRead, Title: "阅读内容", Icon: protocol.IconRead, ReadOnly: true, External: true,
 			Description: "阅读一份内容的正文。id 来自检索结果或当前情况。正文较长时分段返回，用 offset 继续读。",
 			Parameters:  schema(`{"type":"object","properties":{"id":{"type":"string"},"offset":{"type":"integer","minimum":0}},"required":["id"]}`),
 			Run:         r.read,
 		},
 		{
-			Name: toolReadResult, Title: "继续读结果", ReadOnly: true, Quiet: true,
+			Name: toolReadResult, Title: "继续读结果", Icon: protocol.IconRead, ReadOnly: true, Quiet: true,
 			Description: "工具结果太长只给出开头时，用它继续读。id 见结果末尾，offset 是从第几个字开始；给出 find 时只返回含有这个词的段落。",
 			Parameters:  schema(`{"type":"object","properties":{"id":{"type":"integer"},"offset":{"type":"integer","minimum":0},"find":{"type":"string"}},"required":["id"]}`),
 			Run:         r.readResult,
@@ -385,8 +393,12 @@ func (r *run) functionTool(f protocol.Function) Tool {
 	if len(parameters) == 0 {
 		parameters = schema(`{"type":"object","properties":{}}`)
 	}
+	icon := protocol.IconTool
+	if f.Risk != protocol.RiskRead {
+		icon = protocol.IconWrite
+	}
 	return Tool{
-		Name: f.Name, Title: cmp.Or(f.Title, f.Name), Description: f.Description, Parameters: parameters, Group: f.Group, Keywords: f.Keywords,
+		Name: f.Name, Title: cmp.Or(f.Title, f.Name), Icon: icon, Description: f.Description, Parameters: parameters, Group: f.Group, Keywords: f.Keywords,
 		ReadOnly: readsSite(f), External: readsSite(f), Write: f.Risk != protocol.RiskRead,
 		// 聊天室里不能在这里询问：自己发布的场景已经由 own 限定，替别人办的事由网站请本人确认。
 		AsksItself: f.Risk == protocol.RiskConfirm || r.scope.Room,
@@ -440,7 +452,9 @@ func (r *run) search(ctx context.Context, args json.RawMessage) (string, error) 
 		return "没有找到相关内容。可以换个关键词，或者留空 query 浏览最近的内容。", nil
 	}
 	for i, h := range hits {
-		r.remember(h.Title, h.URL)
+		hits[i].URL = r.address(h.URL)
+		r.remember(h.Title, hits[i].URL)
+		Found(ctx, Source{Title: h.Title, URL: hits[i].URL})
 		hits[i].Excerpt = clip(h.Excerpt, 1500)
 	}
 	return toJSON(hits)
@@ -463,7 +477,9 @@ func (r *run) read(ctx context.Context, args json.RawMessage) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	d.URL = r.address(d.URL)
 	r.remember(d.Title, d.URL)
+	Found(ctx, Source{Title: d.Title, URL: d.URL})
 	body := []rune(d.Body)
 	start := min(max(in.Offset, 0), len(body))
 	end := min(start+readRunes, len(body))
@@ -508,6 +524,12 @@ func (r *run) publish(ctx context.Context, f protocol.Function, args json.RawMes
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.published = append(r.published, Publication{f.Name, args, status})
+	var made struct {
+		URL string `json:"url"`
+	}
+	if err == nil && json.Unmarshal([]byte(out), &made) == nil {
+		r.made = made.URL
+	}
 	if status == "error" {
 		r.drawn = append(images, r.drawn...)
 	}
@@ -618,7 +640,7 @@ func (r *run) do(ctx context.Context, req broker.Request) (string, error) {
 		if len(result.Content) == 0 {
 			return "执行成功", nil
 		}
-		return string(result.Content), nil
+		return r.addresses(result.Content), nil
 	case protocol.ResultConfirmation:
 		return "还没有执行。确认卡片已经发到聊天室，对方点同意后网站才会执行，有了结果会告诉你。让对方看一下卡片，不要说已经办好", nil
 	case protocol.ResultRejected:

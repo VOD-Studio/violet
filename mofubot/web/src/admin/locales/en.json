@@ -511,6 +511,17 @@
 		"一点小事就有情绪，说话的样子明显不同。": "Small things stir emotions, and it talks very differently.",
 		"这是内置人设，改过之后会另存一份，正在用它的网站一起换过去。只换音色不用另存。": "This is a built-in persona. Changes are saved as a copy, and websites using it switch to the copy. Changing only the voice doesn't need a copy.",
 		"换好了，下一句话就用新的人设": "Done. The new persona applies from the next message on",
+		"回答时展示什么": "What to show while answering",
+		"思考和查找的过程": "Thinking and research",
+		"过程展示到哪一步": "How much of the process to show",
+		"不展示": "Nothing",
+		"只看步骤": "Steps",
+		"步骤和思考": "Steps and thoughts",
+		"只看到最后的回答。": "Only the final answer is visible.",
+		"看得到用了多久、查了什么、找到哪些网页，不含思考的内容。": "Shows how long it took, what it looked up and which pages it found, but not its thoughts.",
+		"还能点开看它怎么想的。同一个群里的人都看得到，其中可能提到人设和它记得的事。": "Its thoughts can be opened too. Everyone in the same group can see them, and they may mention the persona and things it remembers.",
+		"长回答边写边显示": "Show long answers as they're written",
+		"聊天窗口里逐字出现。聊天室里短句仍写完再分条发，长的写在同一条里。": "In the chat window, text appears as it's written. In chat rooms, short replies are still sent as separate messages when finished, and long ones are written in a single message.",
 		"名字和头像跟着人设": "Name and avatar follow the persona",
 		"换人设时，网站上聊天账号的名字和头像一起换。人设没有头像时保留原来的。": "When you change personas, the chat account's name and avatar on the website change too. Personas without an avatar keep the current one.",
 		"点一下就换，不用保存。现在的心情：{0}。": "Click to switch, no need to save. Current mood: {0}.",
@@ -927,6 +938,7 @@
 		"function {0} 重复": "Duplicate function {0}",
 		"设置无效": "Invalid settings",
 		"频率与错字概率必须在 0 到 1 之间": "Frequencies and the typo rate must be between 0 and 1",
+		"过程的展示方式不正确": "The way the process is shown is not valid",
 		"时段最多 24 个，屏蔽词最多 500 个": "At most 24 time ranges and 500 avoided words",
 		"学习内容的使用范围不正确，或排除的用户超过 500 个": "The scope of learned phrases is incorrect, or more than 500 users are excluded",
 		"时段需为 HH:MM，倍数在 0 到 10 之间": "Time ranges must be HH:MM and the factor between 0 and 10",
@@ -1283,6 +1295,8 @@
 		"没有找到这个版本": "No such version",
 		"版本更新最多 {0} 个": "At most {0} releases",
 		"现在不能在这个聊天室说话": "It can't speak in this chat room right now",
-		"文字含有屏蔽词": "The text contains a blocked word"
+		"文字含有屏蔽词": "The text contains a blocked word",
+		"不是能显示的图片": "Not a displayable image",
+		"内容太大": "The content is too large"
 	}
 }

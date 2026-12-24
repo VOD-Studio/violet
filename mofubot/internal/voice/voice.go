@@ -14,6 +14,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/models"
 	"github.com/VOD-Studio/mofubot/internal/persona"
 	"github.com/VOD-Studio/mofubot/internal/settings"
+	"github.com/VOD-Studio/mofubot/protocol"
 )
 
 // maxSpeech 约合一分钟。更长的内容打字更合适。
@@ -65,7 +66,7 @@ func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool
 	if s.Models.Ready(ctx, models.TaskSpeech) {
 		say = func(ctx context.Context, text string) (string, error) { return s.speak(ctx, t, text) }
 		tools = append(tools, once(assistant.Tool{
-			Name: "mofu_say", Title: "发语音", Quiet: true, Last: true, Commits: true, Hint: wantsVoice, Settles: true, Alone: true, Regret: "语音发不出来，先打字",
+			Name: "mofu_say", Title: "发语音", Icon: protocol.IconVoice, Quiet: true, Last: true, Commits: true, Hint: wantsVoice, Settles: true, Alone: true, Regret: "语音发不出来，先打字",
 			Description: "发一条说话的语音，每次最多一条。对方想听你的声音、让你读一段话或说晚安时使用，偶尔也可以用在撒娇、起哄这类说出来更有感觉的时候；平时打字就好。要你唱歌时用 mofu_sing。代码、链接和长篇内容念不出来，一律打字。发完这次就说完了，还有别的事要办就先办完再发。",
 			Parameters:  json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","description":"要说出口的话。像平时发语音那样一两句就好，越长对方等得越久；对方要你读长一点的内容时才写长，最多 300 字。只写能念出来的内容，不要表情符号、链接和动作描写"}},"required":["text"]}`),
 			Run: func(ctx context.Context, args json.RawMessage) (string, error) {

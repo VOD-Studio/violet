@@ -5,6 +5,8 @@ import { queryOptions } from "@tanstack/react-query";
 export interface MofuBotEmbed {
 	site_id: string;
 	script_url: string;
+	/** 后面接上域名，就是回答里出现过的那个网站的图标。 */
+	icon_url?: string;
 }
 
 /** 没有启用 MofuBot 或尚未连接时为 null。 */

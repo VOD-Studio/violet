@@ -14,6 +14,7 @@ import (
 
 	"github.com/VOD-Studio/mofubot/internal/assistant"
 	"github.com/VOD-Studio/mofubot/internal/settings"
+	"github.com/VOD-Studio/mofubot/protocol"
 )
 
 const (
@@ -170,7 +171,7 @@ func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool
 		return nil
 	}
 	return []assistant.Tool{{
-		Name: toolHistory, Title: "翻聊天记录", ReadOnly: true, Quiet: true,
+		Name: toolHistory, Title: "翻聊天记录", Icon: protocol.IconChat, ReadOnly: true, Quiet: true,
 		Description: "翻这个聊天室以前的聊天记录，最多两周。有人问以前说过什么、谁说过、哪天聊了什么时使用。这里的人本来就能看到，不需要谁同意。",
 		Parameters:  json.RawMessage(`{"type":"object","properties":{"query":{"type":"string","description":"要找的关键词，空格分开，满足一个即可"},"person":{"type":"string","description":"只看这个人说的，填聊天记录里的名字；你自己说的不用填"},"date":{"type":"string","description":"只看这一天，格式 2006-01-02"}}}`),
 		Run: func(ctx context.Context, args json.RawMessage) (string, error) {

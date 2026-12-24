@@ -5,6 +5,7 @@
 import { formatTime as formatClockTime } from "@shared/lib/date";
 import { stripPlaceholdersForPreview } from "@shared/ui/rich-text-input/use-rich-text-input";
 import type { ChatConversation, ChatMessage } from "../model/types";
+import { isBotReplyActive } from "./bot-process";
 
 /** 房间与频道都是多人会话：显示发送者、在线人数、已读人数，支持 Bot 斜杠命令。 */
 export function isGroupKind(kind: ChatConversation["kind"]): boolean {
@@ -67,7 +68,8 @@ export function messagePreview(message: ChatMessage) {
 			"分享了一条推文"
 		);
 	return (
-		stripPlaceholdersForPreview(message.content ?? "", message.mentions).trim() || "文本消息"
+		stripPlaceholdersForPreview(message.content ?? "", message.mentions).trim() ||
+		(isBotReplyActive(message.bot_reply) ? "正在回复…" : "文本消息")
 	);
 }
 

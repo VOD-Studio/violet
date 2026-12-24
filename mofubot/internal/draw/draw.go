@@ -12,6 +12,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/assistant"
 	"github.com/VOD-Studio/mofubot/internal/models"
 	"github.com/VOD-Studio/mofubot/internal/settings"
+	"github.com/VOD-Studio/mofubot/protocol"
 )
 
 const maxPrompt = 2000
@@ -38,7 +39,7 @@ func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool
 	}
 	var drawn atomic.Bool
 	return []assistant.Tool{{
-		Name: "mofu_draw", Title: "画图", Commits: true, Claim: claim, Hint: wanted, Settles: true, Alone: true, Regret: "图没画出来，等会儿再试试",
+		Name: "mofu_draw", Title: "画图", Icon: protocol.IconImage, Commits: true, Claim: claim, Hint: wanted, Settles: true, Alone: true, Regret: "图没画出来，等会儿再试试",
 		Description: "画一张图片随这条回答发出。只在对方想要一张新图时使用，每条回答最多一张。不能修改已有的图片。不用它就没有图，成功之前不要说已经画好。",
 		Parameters:  json.RawMessage(`{"type":"object","properties":{"prompt":{"type":"string","description":"画面的完整描述：主体、动作、场景、风格、构图。对方没说的细节由你补充"}},"required":["prompt"]}`),
 		Run: func(ctx context.Context, args json.RawMessage) (string, error) {

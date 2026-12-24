@@ -1,4 +1,4 @@
-// 梗百科插件：在梗 Wiki 查梗、黑话和缩写的出处与用法。
+// 梗百科插件：先看内置的梗库，没有时再去梗 Wiki 查出处与用法。
 package main
 
 import (
@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/VOD-Studio/mofubot/internal/meme"
 	"github.com/VOD-Studio/mofubot/sdk/plugin"
 )
 
@@ -63,6 +64,9 @@ func (b *memes) allowed(list []entry) []entry {
 
 // explain 写给模型看。
 func (b *memes) explain(ctx context.Context, word string) (string, error) {
+	if m, ok := meme.Named(word); ok {
+		return "「" + m.Name + "」：" + m.Meaning + "。可以这样接：" + m.Reply, nil
+	}
 	exact, near, err := b.find(ctx, word)
 	switch {
 	case err != nil:
@@ -97,6 +101,9 @@ func (b *memes) lookup(ctx context.Context, raw json.RawMessage, _ plugin.Scope)
 
 // answer 是 /meme 命令，直接发给对方看。
 func (b *memes) answer(ctx context.Context, word string, _ plugin.Scope) (plugin.Result, error) {
+	if m, ok := meme.Named(word); ok {
+		return plugin.Result{Text: m.Name + "\n" + m.Meaning + "\n怎么接：" + m.Reply}, nil
+	}
 	exact, near, err := b.find(ctx, word)
 	switch {
 	case err != nil:
@@ -150,6 +157,9 @@ func (b *memes) context(ctx context.Context, s plugin.Scope) (string, error) {
 	if !b.ahead || word == "" {
 		return "", nil
 	}
+	if _, ok := meme.Named(word); ok {
+		return "", nil // 内置的梗回答时已经知道
+	}
 	ctx, cancel := context.WithTimeout(ctx, aheadFor)
 	defer cancel()
 	return b.explain(ctx, word)
@@ -160,7 +170,7 @@ func main() {
 	(&plugin.Plugin{
 		Init: b.init,
 		Tools: []plugin.Tool{{ToolInfo: plugin.ToolInfo{Name: "lookup", Title: "查梗", ReadOnly: true,
-			Description: "在梗 Wiki 查一个梗、黑话、缩写或流行语的意思、出处和用法。看到不认识或拿不准的说法时先查再接话，不要硬猜。",
+			Description: "在梗 Wiki 查一个梗、黑话、缩写或流行语的意思、出处和用法。只在遇到不认识的说法时查，已经知道的直接接话。",
 			Parameters:  json.RawMessage(`{"type":"object","properties":{"word":{"type":"string","description":"只写那个词，不要带“是什么梗”"}},"required":["word"]}`)}, Run: b.lookup}},
 		Commands: []plugin.Command{
 			{CommandInfo: plugin.CommandInfo{Name: "meme", Aliases: []string{"梗"}, Description: "查一个梗，后面写名字"}, Run: b.answer},

@@ -76,6 +76,31 @@ func TestChatPublishesOnlyForAdmins(t *testing.T) {
 	}
 }
 
+func TestChatSharesFullLinks(t *testing.T) {
+	r := newChatRoom(t)
+	r.withPublisher()
+	home := r.site.Hello.URL
+	admin := func(m *protocol.ChatMessage) { m.Mentioned, m.Sender.Admin = true, true }
+	post := reply{tools: []toolUse{{"post_note", `{"content":"键盘推荐"}`}}}
+	for _, c := range []struct{ said, want string }{
+		{"写好了：/posts/1", "写好了：" + home + "/posts/1"},
+		{"[键盘推荐](/posts/1)", "[键盘推荐](" + home + "/posts/1)"},
+		{"写好了", "写好了\n" + home + "/posts/1"},
+		{"写好了 " + home + "/posts/1", "写好了 " + home + "/posts/1"},
+	} {
+		r.model.script(post, reply{text: c.said})
+		r.say("站长", "写篇文章，写完发进来", admin)
+		got := r.next().Text
+		if strings.Contains(c.want, "\n") {
+			got += "\n" + r.next().Text
+		}
+		if got != c.want {
+			t.Errorf("%q 应发成 %q，得到 %q", c.said, c.want, got)
+		}
+	}
+	r.quiet()
+}
+
 func TestChatSharesCards(t *testing.T) {
 	r := newChatRoom(t)
 	r.site.Hello.Cards = []protocol.CardKind{{Type: "song", Title: "歌曲", Description: "id 是搜索结果里的 id"}}

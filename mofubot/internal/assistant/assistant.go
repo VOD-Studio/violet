@@ -16,6 +16,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/broker"
 	"github.com/VOD-Studio/mofubot/internal/knowledge"
 	"github.com/VOD-Studio/mofubot/internal/llm"
+	"github.com/VOD-Studio/mofubot/internal/meme"
 	"github.com/VOD-Studio/mofubot/internal/models"
 	"github.com/VOD-Studio/mofubot/internal/mood"
 	"github.com/VOD-Studio/mofubot/internal/persona"
@@ -105,6 +106,8 @@ type Assistant struct {
 	Settings   *settings.Service
 	Moods      *mood.Service
 	Extensions []Extension
+	// Met 在回答里出现来源时调用，用来准备它们的图标，可以为空。
+	Met func(ctx context.Context, sources ...Source)
 
 	mu      sync.Mutex
 	turns   map[string]*Turn
@@ -285,6 +288,9 @@ type run struct {
 
 	mu    sync.Mutex
 	extra Extra
+	// process 是展示给对方看的过程，watch 在它变化时调用，只用在聊天室里。
+	process process
+	watch   func(steps []protocol.Step, text string)
 	// seen 是本轮检索到的内容，只有它们能成为引用来源。
 	seen map[string]Source
 	// external 表示本轮已经读过别人写的内容。
@@ -302,6 +308,9 @@ type run struct {
 	// checked 表示已经核对过对方要的事，cards 是要分享的卡片。
 	checked bool
 	cards   []protocol.ChatCard
+	// paths 是见过的站内路径与它们的完整地址，made 是刚发布的内容的地址。
+	paths map[string]string
+	made  string
 	// subtask 表示这是另一轮里分出来的子任务，只能查资料。
 	subtask bool
 	trace   Trace
@@ -347,13 +356,16 @@ func (r *run) execute(ctx context.Context, past []StoredMessage) {
 	r.mu.Lock()
 	extra := r.extra
 	extra.Sources = r.cited(reply)
+	if r.settings.Process != settings.ProcessOff {
+		extra.Steps = r.process.steps
+	}
 	r.mu.Unlock()
 	attached := extra.Sticker != "" || len(extra.Pictures) > 0
 	if reply == "" && err == nil && !attached {
 		err = errors.New("模型没有返回内容")
 	}
 	if reply != "" || attached || len(extra.Actions) > 0 {
-		id, saveErr := r.saveMessage(saveCtx, r.conversation.ID, "assistant", reply, extra)
+		id, saveErr := r.saveMessage(saveCtx, r.conversation.ID, "assistant", reply, extra.withoutThoughts())
 		if saveErr != nil {
 			slog.Error("保存回答失败", "conversation", r.conversation.ID, "error", saveErr)
 		} else if err == nil || errors.Is(err, context.Canceled) {
@@ -448,8 +460,11 @@ func (r *run) reply(ctx context.Context, past []StoredMessage) (string, error) {
 	return r.converse(ctx, systemPrompt(r.persona, r.req.Site.Hello, overview, r.hidden, r.settings.Prompt(settings.PromptWindow, WindowRules)), messages, toolbox)
 }
 
-// notes 收集扩展提供的附加信息。
+// notes 收集对方用到的梗和扩展提供的附加信息。
 func (r *run) notes(ctx context.Context) (notes []string) {
+	if s := meme.Note(r.scope.Text); s != "" {
+		notes = append(notes, s)
+	}
 	for _, e := range r.Extensions {
 		if s := strings.TrimSpace(e.Context(ctx, r.scope)); s != "" {
 			notes = append(notes, s)
@@ -473,15 +488,16 @@ func (r *run) converse(ctx context.Context, system string, messages []llm.Messag
 		steps = subtaskSteps
 	}
 	for step := range steps {
-		thinking := false
 		stepText := false
 		resp, err := r.Models.Generate(ctx, models.Call{Task: models.TaskChat, SiteID: r.req.Site.ID, Observe: r.attempt}, llm.Request{System: system, Messages: messages, Tools: specs}, func(d llm.Delta) {
+			if d.Thinking != "" {
+				r.think(d.Thinking)
+			}
 			if d.Text == "" {
-				if !thinking {
-					thinking = true
-					r.turn.emit(Event{Type: EventThinking})
-				}
 				return
+			}
+			if !stepText {
+				r.settle()
 			}
 			// 工具前后的两段文字之间补上换段，否则会粘在一起。
 			switch {
@@ -490,12 +506,18 @@ func (r *run) converse(ctx context.Context, system string, messages []llm.Messag
 				reply.Reset() // 聊天室里只发最后写的，用工具之前的自言自语不发
 			case !strings.HasSuffix(reply.String(), "\n"):
 				reply.WriteString("\n\n")
-				r.turn.emit(Event{Type: EventDelta, Text: "\n\n"})
+				if r.settings.Stream {
+					r.turn.emit(Event{Type: EventDelta, Text: "\n\n"})
+				}
 			}
 			stepText = true
 			reply.WriteString(d.Text)
-			r.turn.emit(Event{Type: EventDelta, Text: d.Text})
+			r.write(reply.String())
+			if r.settings.Stream {
+				r.turn.emit(Event{Type: EventDelta, Text: d.Text})
+			}
 		})
+		r.settle()
 		if err != nil {
 			return reply.String(), err
 		}

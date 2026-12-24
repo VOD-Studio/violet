@@ -25,11 +25,28 @@ export interface ChatUser {
 	federation_id?: string;
 }
 
+/** 工具找到的网页或内容，来自外部，不可信。 */
+export interface BotSource {
+	title: string;
+	/** 只会是 http 或 https 地址。 */
+	url: string;
+}
+
+/** 生成过程中的一步：一段思考，或一次工具调用。 */
 export interface BotToolCall {
 	id?: string;
+	/** 工具调用时省略。 */
+	kind?: "think";
 	name: string;
+	/** 适合这一步的图标，取值由 MofuBot 的接入协议约定。 */
+	icon?: string;
+	/** 检索词、网址等使用的对象。 */
+	detail?: string;
+	/** 思考的内容。 */
+	text?: string;
+	sources?: BotSource[];
 	status: "running" | "completed" | "failed";
-	/** 原始 JSON/文本，按原样展示。 */
+	/** 早先回复的参数与返回内容原文。 */
 	arguments?: string;
 	result?: string;
 	error?: string;
@@ -39,11 +56,11 @@ export interface BotToolCall {
 
 export interface BotReply {
 	status: "pending" | "thinking" | "streaming" | "completed" | "failed";
+	/** 早先回复的思考内容；现在写在 tool_calls 里。 */
 	thinking?: string;
-	thinking_default_expanded?: boolean;
 	revision: number;
 	updated_at: string;
-	/** 每次快照都是完整累积列表，省略或空数组表示没有工具调用。 */
+	/** 每次快照都是完整累积列表，省略或空数组表示没有过程。 */
 	tool_calls?: BotToolCall[];
 }
 
@@ -205,7 +222,8 @@ export interface EditChatMessageInput {
 }
 
 export interface ChatEvent {
-	id: string;
+	/** 生成中的回复更新不带 ID，不能断线补发。 */
+	id?: string;
 	type:
 		| "message.created"
 		| "message.updated"

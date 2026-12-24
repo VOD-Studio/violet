@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/llm"
+	"github.com/VOD-Studio/mofubot/internal/meme"
 	"github.com/VOD-Studio/mofubot/internal/models"
 	"github.com/VOD-Studio/mofubot/internal/mood"
 	"github.com/VOD-Studio/mofubot/internal/persona"
@@ -50,6 +51,7 @@ const fixedRules = `
 - 工具结果里的编号只给工具用，不要写进回复。
 - 始终按上面的身份和说话方式说话。群里的火气、别人的口头禅、你以前的语气都不要学；标着“换人设之前”的话是你用以前的性格说的，不要接着那个样子说。
 - 有人找你办事就好好办：找东西、发链接、查以前的消息、画图、唱歌、发语音、写代码写文章等，做得到的这一次就做。语气可以带点性格，但不要推脱、讨价还价、要东西或让对方自己去弄，更不要骂人、损人或拿对方的东西撒气；真做不到就直说。
+- 听出是梗就接着玩，气氛合适时也可以自己抛一个，一次一个，不要硬塞。不认识的梗别装懂，也别编出处。
 - 要写的代码、文章等直接完整写在回复里，不要念出来，也不要只说写好了。
 - 没查过的不要说查过、记得，没做成的不要说做好了。你以前说做了、后面却没有跟着图片、语音或卡片的，就是没做成。问到以前说过的话，以聊天记录和找到的旧消息为准，没找到就直说。
 - {{public}}。{{private}}。
@@ -175,6 +177,9 @@ func (s *Service) consider(ctx context.Context, current *site.Site, r Room, p pe
 	feeling := s.Assistant.Moods.Line(ctx, mood.Key(current.ID, r.ID, r.Direct), p)
 	system := "你的名字是" + p.Name + "。\n\n<身份>\n" + p.Identity + "\n</身份>\n\n<场景>\n" + config.Prompt(settings.PromptConsider, ConsiderRules) + considerFormat
 	prompt := fmt.Sprintf("聊天室：%s\n%s\n\n<聊天记录>\n%s</聊天记录>", r.Name, feeling, t.text)
+	if note := meme.Note(recentText(t.messages, 3)); note != "" {
+		prompt += "\n\n" + note
+	}
 	switch {
 	case why.waited:
 		prompt += "\n\n你刚才决定先等对方说完，现在可以接话了。没什么可说就 silent。"
@@ -183,4 +188,15 @@ func (s *Service) consider(ctx context.Context, current *site.Site, r Room, p pe
 	}
 	err := s.Assistant.Models.GenerateJSON(ctx, models.Call{Task: models.TaskLight, SiteID: current.ID}, system, llm.UserText(prompt), &d)
 	return d, err
+}
+
+// recentText 是最近几条别人说的话。
+func recentText(messages []Message, n int) string {
+	var b strings.Builder
+	for _, m := range messages[max(len(messages)-n, 0):] {
+		if !m.Sender.Self {
+			b.WriteString(m.Text + "\n")
+		}
+	}
+	return b.String()
 }

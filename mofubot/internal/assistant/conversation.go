@@ -7,9 +7,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/store"
+	"github.com/VOD-Studio/mofubot/protocol"
 )
 
 // Conversation 是一段对话。Owner 决定谁能看到它。
@@ -39,7 +41,9 @@ type StoredMessage struct {
 type Extra struct {
 	Sources []Source `json:"sources,omitempty"`
 	Actions []Action `json:"actions,omitempty"`
-	Sticker string   `json:"sticker,omitempty"`
+	// Steps 是展示给对方看的回答过程。
+	Steps   []protocol.Step `json:"steps,omitempty"`
+	Sticker string          `json:"sticker,omitempty"`
 	// StickerCredit 是表情的作者与主页。
 	StickerCredit *Source `json:"sticker_credit,omitempty"`
 	// Pictures 是图片在本服务上的路径，用户消息里是他发来的，回答里是生成的。
@@ -48,11 +52,19 @@ type Extra struct {
 	Seen string `json:"seen,omitempty"`
 }
 
-// Source 是回答引用的站内内容。
-type Source struct {
-	Title string `json:"title"`
-	URL   string `json:"url"`
+// withoutThoughts 返回用来保存的副本：思考只在回答时展示，内容不写入历史。
+func (e Extra) withoutThoughts() Extra {
+	e.Steps = slices.Clone(e.Steps)
+	for i := range e.Steps {
+		if e.Steps[i].Kind == protocol.StepThink {
+			e.Steps[i].Text = ""
+		}
+	}
+	return e
 }
+
+// Source 是回答引用的站内内容。
+type Source = protocol.Source
 
 // Action 是回答过程中使用的功能。
 type Action struct {

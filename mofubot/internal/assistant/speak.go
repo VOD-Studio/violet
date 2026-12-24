@@ -27,6 +27,8 @@ type Speech struct {
 	Persona *persona.Persona
 	// Mood 是心情属于谁，见 mood.Key，留空时用网站的。
 	Mood string
+	// Watch 在回答有进展时调用，steps 是到目前为止的过程，text 是已经写出的部分。通常为空。
+	Watch func(steps []protocol.Step, text string)
 	// Rules 说明所处的场景与输出要求，对同一场景保持不变。
 	Rules string
 	// Note 从人设里取出这个场合的补充要求，为空时不使用。
@@ -76,6 +78,8 @@ type Spoken struct {
 	Voice *Voice
 	// Cards 是要分享的内容。
 	Cards []protocol.ChatCard
+	// Steps 是展示给对方看的过程。
+	Steps []protocol.Step
 	// Published 是这次用 MofuBot 的账号发布的内容。
 	Published []Publication
 }
@@ -109,7 +113,7 @@ func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 		return Spoken{}, err
 	}
 	owner := "room:" + s.RoomID
-	r := &run{Assistant: a, turn: newTurn("", func() {}), req: Request{Site: s.Site, Owner: owner, Text: s.Text}, settings: config, persona: p, own: s.Own, asker: s.Asker, askerAdmin: s.Admin, commit: s.Commit, once: s.Once, called: s.Called}
+	r := &run{Assistant: a, turn: newTurn("", func() {}), req: Request{Site: s.Site, Owner: owner, Text: s.Text}, settings: config, persona: p, own: s.Own, asker: s.Asker, askerAdmin: s.Admin, commit: s.Commit, once: s.Once, called: s.Called, watch: s.Watch}
 	r.scope = Scope{SiteID: s.Site.ID, Owner: owner, Admin: s.Admin, Persona: p, Text: s.Text,
 		SetSticker: r.setSticker, Room: true, RoomID: s.RoomID, Speaker: s.Speaker}
 	if !s.NoPictures {
@@ -156,7 +160,18 @@ func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 	started := time.Now()
 	text, err := r.converse(ctx, system, []llm.Message{message}, toolbox)
 	r.saveTrace(ctx, started, text, err)
-	return Spoken{Text: strings.TrimSpace(text), Sticker: r.extra.Sticker, Pictures: r.drawn, Voice: voice, Cards: r.cards, Published: r.published}, err
+	text = r.linked(text)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err == nil && s.Called && r.made != "" && !strings.Contains(text, r.made) {
+		// 对方等着看刚写好的东西，没有给地址时补上。
+		text = strings.TrimSpace(text) + "\n" + r.made
+	}
+	var steps []protocol.Step
+	if config.Process != settings.ProcessOff {
+		steps = r.process.steps
+	}
+	return Spoken{Steps: steps, Text: strings.TrimSpace(text), Sticker: r.extra.Sticker, Pictures: r.drawn, Voice: voice, Cards: r.cards, Published: r.published}, err
 }
 
 // wantsSong 匹配可能想听歌的话。

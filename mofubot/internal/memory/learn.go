@@ -15,6 +15,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/models"
 	"github.com/VOD-Studio/mofubot/internal/store"
+	"github.com/VOD-Studio/mofubot/protocol"
 )
 
 const (
@@ -283,7 +284,7 @@ func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool
 	invalid := func(err error) error { return &assistant.ToolError{Status: "error", Message: err.Error()} }
 	return []assistant.Tool{
 		{
-			Name: "mofu_recall", Title: "回想", ReadOnly: true, Quiet: true,
+			Name: "mofu_recall", Title: "回想", Icon: protocol.IconMemory, ReadOnly: true, Quiet: true,
 			Description: "查找你记得的关于对方的事，返回内容与编号。对方提到以前聊过的事，或要修改、忘记某件事时使用。",
 			Parameters:  json.RawMessage(`{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}`),
 			Run: func(ctx context.Context, args json.RawMessage) (string, error) {
@@ -305,7 +306,7 @@ func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool
 			},
 		},
 		{
-			Name: "mofu_remember", Title: "记住",
+			Name: "mofu_remember", Title: "记住", Icon: protocol.IconMemory,
 			Description: "对方要求你记住或更正某件事时使用。content 用第三人称写成一句完整的话。更正时用 replaces 填原来那条的编号。平时的聊天会自动整理，不需要调用。不要记录密码、证件号等秘密。",
 			Parameters:  json.RawMessage(`{"type":"object","properties":{"content":{"type":"string"},"entities":{"type":"array","items":{"type":"string"},"description":"涉及的人、事、物"},"replaces":{"type":"string"}},"required":["content"]}`),
 			Run: func(ctx context.Context, args json.RawMessage) (string, error) {
@@ -332,7 +333,7 @@ func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool
 			},
 		},
 		{
-			Name: "mofu_forget", Title: "忘记",
+			Name: "mofu_forget", Title: "忘记", Icon: protocol.IconMemory,
 			Description: "对方要求你忘记某件事时使用，id 来自 mofu_recall。",
 			Parameters:  json.RawMessage(`{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}`),
 			Run: func(ctx context.Context, args json.RawMessage) (string, error) {

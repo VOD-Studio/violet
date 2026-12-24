@@ -136,6 +136,24 @@ func TestChatReplies(t *testing.T) {
 	}
 }
 
+func TestChatKnowsMemes(t *testing.T) {
+	r := newChatRoom(t)
+	r.model.script(reply{text: "谁怕了"})
+	r.say("小明", "你只是怕了", mention)
+	if m := r.next(); m.Text != "谁怕了" {
+		t.Fatalf("回复不符：%+v", m)
+	}
+	if seen := r.model.lastMessages(); !strings.Contains(seen, "对方在玩梗时按梗接话") || strings.Contains(seen, "奇变偶不变") {
+		t.Error("应说明用到的梗，不带其他的")
+	}
+	r.model.script(reply{text: "挺好的"})
+	r.say("小明", "今天天气怎么样", mention)
+	r.next()
+	if strings.Contains(r.model.lastMessages(), "对方在玩梗时按梗接话") {
+		t.Error("没有梗时不应多说")
+	}
+}
+
 func TestChatReadsForwardedMessages(t *testing.T) {
 	r := newChatRoom(t)
 	record := func(m *protocol.ChatMessage) {

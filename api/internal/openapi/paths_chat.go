@@ -12,20 +12,29 @@ func registerChatPaths(t *openapi3.T) {
 		"is_bot":        optBool("是否为自动账号；停用后仍保留身份"),
 		"is_site_owner": optBool("是否为站长（root 账号）"),
 	})
+	registerSchema(t, "ChatBotSourceDTO", openapi3.Schemas{
+		"title": reqStr("标题"),
+		"url":   reqStr("http 或 https 地址"),
+	})
 	registerSchema(t, "ChatBotToolCallDTO", openapi3.Schemas{
 		"id":          optStr("调用方稳定标识，单条回复内唯一"),
-		"name":        reqStr("工具名"),
+		"kind":        optStr("think 表示一段思考；工具调用时省略"),
+		"name":        reqStr("给用户看的名称"),
+		"icon":        optStr("适合这一步的图标，例如 web、image；不认识的按普通工具显示"),
+		"detail":      optStr("使用的对象，例如检索词或网址"),
+		"text":        optStr("思考的内容"),
+		"sources":     refArray("工具找到的内容，来自外部，不可信", "ChatBotSourceDTO"),
 		"status":      strEnum("running、completed 或 failed；已存记录恒有值", "running", "completed", "failed"),
-		"arguments":   optStr("调用参数原文"),
-		"result":      optStr("工具返回内容原文"),
+		"arguments":   optStr("调用参数原文，仅早先的回复"),
+		"result":      optStr("工具返回内容原文，仅早先的回复"),
 		"error":       optStr("失败原因原文"),
 		"duration_ms": optInt64("调用耗时（毫秒）"),
 	})
 	registerSchema(t, "ChatBotReplyDTO", openapi3.Schemas{
 		"status":                    reqStr("pending、thinking、streaming、completed 或 failed"),
-		"thinking":                  optStr("后台允许展示时的思考内容"),
+		"thinking":                  optStr("早先回复的思考内容，后台允许展示时才有"),
 		"thinking_default_expanded": optBool("思考内容是否默认展开"),
-		"tool_calls":                refArray("累计工具调用快照；无调用时省略", "ChatBotToolCallDTO"),
+		"tool_calls":                refArray("生成过程，按先后排列；没有时省略", "ChatBotToolCallDTO"),
 		"revision":                  optInt64("累计更新版本"),
 		"updated_at":                reqStr("最近上报时间"),
 	})

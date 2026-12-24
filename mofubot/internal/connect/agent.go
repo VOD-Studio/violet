@@ -108,7 +108,7 @@ func (s *Service) agentTools(scope assistant.Scope) []assistant.Tool {
 		},
 	})
 	return []assistant.Tool{{
-		Name: "mofu_run_agent", Title: "交给外部智能体", Write: true, Confirm: true, External: true,
+		Name: "mofu_run_agent", Title: "交给外部智能体", Icon: protocol.IconAgent, Write: true, Confirm: true, External: true,
 		Description: "把写代码、整理大量文件这类要很多步骤的任务交给外部智能体独立完成，返回它的结论，可能需要几分钟。它看不到这段对话，task 要写清楚背景、要求和结果的形式。短时间内再次交给同一个智能体时会接着上次的任务。可以交给：" + strings.Join(described, "；"),
 		Parameters:  parameters,
 		Run: func(ctx context.Context, args json.RawMessage) (string, error) {

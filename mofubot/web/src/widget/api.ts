@@ -1,5 +1,7 @@
 /** 聊天窗口与 MofuBot 服务端的通信。 */
 
+import type { Step } from "./steps.ts";
+
 export interface Persona {
 	name: string;
 	avatar: string;
@@ -27,6 +29,8 @@ export interface Action {
 export interface Extra {
 	sources?: { title: string; url: string }[];
 	actions?: Action[];
+	/** 回答的过程，以前的回答没有 */
+	steps?: Step[];
 	/** 用户发来的图片，或回答里生成的图片，用 Api.picture 读取 */
 	pictures?: string[];
 	sticker?: string;
@@ -74,11 +78,11 @@ export interface Command {
 }
 
 export interface TurnEvent {
-	type: "start" | "thinking" | "delta" | "tool" | "confirm" | "page_call" | "done" | "error";
+	type: "start" | "thinking" | "delta" | "step" | "confirm" | "page_call" | "done" | "error";
 	text?: string;
 	conversation_id?: string;
 	message_id?: number;
-	tool?: { id: string; title: string; status: string; note?: string };
+	step?: Step;
 	call?: { id: string; function: string; arguments: unknown };
 	call_id?: string;
 	confirmation?: Confirmation;

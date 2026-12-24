@@ -1,7 +1,11 @@
 package chat
 
 import (
+	"slices"
+	"strings"
 	"time"
+
+	"violet-api/internal/domain/shared"
 )
 
 // BotReplyStatus 描述一条 bot 回复的生成阶段。
@@ -30,20 +34,44 @@ const (
 	BotToolCallFailed BotToolCallStatus = "failed"
 )
 
-// BotToolCall 是 bot 上报的一次工具调用快照。
-//
-// 字段值只做长度与枚举校验，不做内容解析：arguments 与 result 可能是任意
-// 工具方言，服务端原样保存与返回。
+// BotStepThink 是思考步骤的 Kind，其余步骤都是使用工具。
+const BotStepThink = "think"
+
+const (
+	maxBotSteps       = 40
+	maxBotStepSources = 10
+	// maxBotStepLabel 限制名称、检索词和标题的长度，maxBotStepText 限制单段思考的长度。
+	maxBotStepLabel = 200
+	maxBotStepText  = 8000
+)
+
+// BotSource 是工具找到的一个网页或一项内容，来自外部，不可信。
+type BotSource struct {
+	Title string `json:"title"`
+	URL   string `json:"url"`
+}
+
+// BotToolCall 是生成回复时的一步：一段思考，或一次工具调用。
 type BotToolCall struct {
 	// ID 调用方的稳定标识；非空时必须在本条回复内唯一，重试快照据此对齐同一次调用。
 	ID string `json:"id,omitempty"`
-	// Name 工具名，去除首尾空白后必填。
+	// Kind 是 BotStepThink，或为空表示工具调用。
+	Kind string `json:"kind,omitempty"`
+	// Name 给用户看的名称；早先外部程序上报的是工具名。
 	Name string `json:"name"`
+	// Icon 适合这一步的图标，取值由 MofuBot 的接入协议约定，不认识的按普通工具显示。
+	Icon string `json:"icon,omitempty"`
+	// Detail 使用的对象，例如检索词或网址。
+	Detail string `json:"detail,omitempty"`
+	// Text 思考的内容。
+	Text string `json:"text,omitempty"`
+	// Sources 工具找到的内容。
+	Sources []BotSource `json:"sources,omitempty"`
 	// Status 执行阶段；空值按 completed 处理。
 	Status BotToolCallStatus `json:"status,omitempty"`
-	// Arguments 调用参数的原始文本，原样保存。
+	// Arguments 调用参数的原始文本，只有早先外部程序的回复才有。
 	Arguments string `json:"arguments,omitempty"`
-	// Result 工具返回内容的原始文本，原样保存。
+	// Result 工具返回内容的原始文本，只有早先外部程序的回复才有。
 	Result string `json:"result,omitempty"`
 	// Error 失败原因；成功调用为空。
 	Error string `json:"error,omitempty"`
@@ -55,11 +83,11 @@ type BotToolCall struct {
 type BotReply struct {
 	// status 当前生成阶段，完成与失败为终态。
 	status BotReplyStatus
-	// thinking bot 主动上报的可展示思考内容。
+	// thinking 早先外部程序上报的思考内容；现在的思考写在 toolCalls 里。
 	thinking string
-	// toolCalls bot 上报的工具调用累计快照，按调用顺序排列。
+	// toolCalls 生成过程的累计快照，按先后排列。
 	toolCalls []BotToolCall
-	// revision bot 累计更新的递增版本。
+	// revision 每次更新加一，前端据此丢弃过期的内容。
 	revision int64
 	// updatedAt 最近一次成功上报时间。
 	updatedAt time.Time
@@ -70,8 +98,101 @@ func ReconstructBotReply(status BotReplyStatus, thinking string, toolCalls []Bot
 	return &BotReply{status: status, thinking: thinking, toolCalls: append([]BotToolCall(nil), toolCalls...), revision: revision, updatedAt: updatedAt}
 }
 
+// NewBotReplyMessage 创建一条正在生成的回复，首次内容由 AdvanceBotReply 写入。
+func NewBotReplyMessage(conversationID, senderID shared.ID, idempotencyKey string, now time.Time, replyToID *shared.ID) (*Message, error) {
+	if conversationID.IsZero() || senderID.IsZero() {
+		return nil, shared.BadRequest("消息归属不能为空")
+	}
+	if err := validateIdempotencyKey(idempotencyKey); err != nil {
+		return nil, err
+	}
+	if err := validateReplyToID(replyToID); err != nil {
+		return nil, err
+	}
+	m := newMessage(conversationID, senderID, MessageText, "", nil, nil, replyToID, idempotencyKey, now)
+	m.botReply = &BotReply{status: BotReplyPending, updatedAt: now}
+	return m, nil
+}
+
+// AdvanceBotReply 用到目前为止的完整内容替换上一次的，结束后不能再更新。
+//
+// 完成时正文可以为空，例如只画了一张图，这时必须带有步骤。
+func (m *Message) AdvanceBotReply(content string, steps []BotToolCall, status BotReplyStatus, now time.Time) error {
+	if m.botReply == nil || m.deletedAt != nil {
+		return shared.Conflict("这条消息不能继续生成")
+	}
+	if m.botReply.Settled() {
+		return shared.Conflict("回复已经结束")
+	}
+	content = strings.TrimSpace(content)
+	if len([]rune(content)) > MaxMessageContentLength {
+		return shared.BadRequest("回复内容过长")
+	}
+	steps = clipBotSteps(steps)
+	switch status {
+	case BotReplyPending, BotReplyThinking, BotReplyFailed:
+	case BotReplyStreaming:
+		if content == "" {
+			status = BotReplyThinking
+		}
+	case BotReplyCompleted:
+		if content == "" && len(steps) == 0 {
+			return shared.BadRequest("完成的回复不能为空")
+		}
+	default:
+		return shared.BadRequest("回复状态无效")
+	}
+	m.content = content
+	m.botReply = &BotReply{status: status, toolCalls: steps, revision: m.botReply.revision + 1, updatedAt: now}
+	m.UpdatedAt = now
+	return nil
+}
+
+// clipBotSteps 截断过长的步骤。过程只用于展示，不值得因为它丢掉回答。
+func clipBotSteps(steps []BotToolCall) []BotToolCall {
+	steps = slices.Clone(steps[max(len(steps)-maxBotSteps, 0):])
+	for i := range steps {
+		s := &steps[i]
+		s.ID, s.Name, s.Detail = clipRunes(s.ID, maxBotStepLabel), clipRunes(s.Name, maxBotStepLabel), clipRunes(s.Detail, maxBotStepLabel)
+		s.Text, s.DurationMS = clipRunes(s.Text, maxBotStepText), max(s.DurationMS, 0)
+		var sources []BotSource
+		for _, source := range s.Sources {
+			if len(sources) < maxBotStepSources && len(source.URL) <= 2000 && (strings.HasPrefix(source.URL, "https://") || strings.HasPrefix(source.URL, "http://")) {
+				sources = append(sources, BotSource{Title: clipRunes(source.Title, maxBotStepLabel), URL: source.URL})
+			}
+		}
+		s.Sources = sources
+	}
+	return steps
+}
+
+// clipRunes 同时去掉 jsonb 不能保存的 NUL。
+func clipRunes(s string, limit int) string {
+	s = strings.ReplaceAll(s, "\x00", "")
+	if r := []rune(s); len(r) > limit {
+		return string(r[:limit])
+	}
+	return s
+}
+
 // BotReply 返回当前生成状态；nil 表示普通消息。
 func (m *Message) BotReply() *BotReply { return m.botReply }
+
+// botReplyTimeout 之后仍没有更新，说明生成它的服务已经中断。
+const botReplyTimeout = 10 * time.Minute
+
+// Settled 判断回复是否已经结束。
+func (r *BotReply) Settled() bool {
+	return r.status == BotReplyCompleted || r.status == BotReplyFailed
+}
+
+// StatusAt 返回 now 时应当展示的阶段：中断的回复视为失败，不会一直显示正在生成。
+func (r *BotReply) StatusAt(now time.Time) BotReplyStatus {
+	if !r.Settled() && now.Sub(r.updatedAt) > botReplyTimeout {
+		return BotReplyFailed
+	}
+	return r.status
+}
 
 // Status 返回生成阶段。
 func (r *BotReply) Status() BotReplyStatus { return r.status }

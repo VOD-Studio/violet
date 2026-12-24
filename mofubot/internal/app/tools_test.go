@@ -63,7 +63,7 @@ func TestManyToolsAndLongResults(t *testing.T) {
 		reply{text: "有台风预警。"},
 	)
 	list := alice.say("", "今天天气怎么样", nil)
-	if got := last(t, list, assistant.EventTool).Tool.Title; got != "日常：查询天气" {
+	if got := last(t, list, assistant.EventStep).Step.Title; got != "日常：查询天气" {
 		t.Errorf("应显示真正的工具名称：%s", got)
 	}
 	h.model.mu.Lock()

@@ -25,6 +25,12 @@ import {
 } from "./ui.tsx";
 import { type Zone, zones } from "./zones.ts";
 
+const PROCESS_HELP = {
+	off: "只看到最后的回答。",
+	steps: "看得到用了多久、查了什么、找到哪些网页，不含思考的内容。",
+	full: "还能点开看它怎么想的。同一个群里的人都看得到，其中可能提到人设和它记得的事。",
+};
+
 const COLORS = ["#ff9dbb", "#8fcdff", "#ffd968", "#8fe3c6", "#c9b5ff", "#c2703d"];
 
 function Colors({ value, onChange }: { value: string; onChange: (value: string) => void }) {
@@ -213,6 +219,26 @@ export function SettingsTab({ base, site }: { base: string; site: Site }) {
 							label="复制代码"
 						/>
 					</Field>
+				</Card>
+				<Card title="回答时展示什么">
+					<Field label="思考和查找的过程" help={PROCESS_HELP[value.process]}>
+						<Seg
+							label="过程展示到哪一步"
+							value={value.process}
+							onChange={(process) => patch({ process })}
+							items={[
+								["off", "不展示"],
+								["steps", "只看步骤"],
+								["full", "步骤和思考"],
+							]}
+						/>
+					</Field>
+					<Check
+						label="长回答边写边显示"
+						help="聊天窗口里逐字出现。聊天室里短句仍写完再分条发，长的写在同一条里。"
+						value={value.stream}
+						onChange={(stream) => patch({ stream })}
+					/>
 				</Card>
 				<div className="flex flex-col gap-6 md:max-xl:col-span-2">
 					<Card tone="lemon" tape title="每天最多" hint="访客按来源地址算，后四项整个网站合计。" className="gap-1.5">

@@ -30,7 +30,7 @@ func TestThinkingIsSentTheWayEachServiceExpects(t *testing.T) {
 			t.Errorf("%s %s：得到 %s，应为 %s", c.vendor, c.level, got, c.want)
 		}
 	}
-	if got := text(anthropicThinkingParams(ThinkingLow)); got != `{"output_config":{"effort":"low"},"thinking":{"type":"adaptive"}}` {
+	if got := text(anthropicThinkingParams(ThinkingLow)); got != `{"output_config":{"effort":"low"},"thinking":{"display":"summarized","type":"adaptive"}}` {
 		t.Error(got)
 	}
 	for _, c := range []struct {
@@ -39,10 +39,10 @@ func TestThinkingIsSentTheWayEachServiceExpects(t *testing.T) {
 		want   string
 	}{
 		{ThinkingOff, false, `{"thinkingBudget":0}`},
-		{ThinkingLow, false, `{"thinkingLevel":"LOW"}`},
-		{ThinkingMax, false, `{"thinkingLevel":"HIGH"}`},
-		{ThinkingLow, true, `{"thinkingBudget":4096}`},
-		{ThinkingMax, true, `{"thinkingBudget":24576}`},
+		{ThinkingLow, false, `{"includeThoughts":true,"thinkingLevel":"LOW"}`},
+		{ThinkingMax, false, `{"includeThoughts":true,"thinkingLevel":"HIGH"}`},
+		{ThinkingLow, true, `{"includeThoughts":true,"thinkingBudget":4096}`},
+		{ThinkingMax, true, `{"includeThoughts":true,"thinkingBudget":24576}`},
 	} {
 		if got := text(geminiThinkingConfig(c.level, c.budget)); got != c.want {
 			t.Errorf("Gemini %s：得到 %s，应为 %s", c.level, got, c.want)
@@ -84,7 +84,7 @@ func TestGeminiFallsBackToThinkingBudget(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if want := []string{`{"thinkingLevel":"LOW"}`, `{"thinkingBudget":4096}`, `{"thinkingBudget":4096}`}; !slices.Equal(sent, want) {
+	if want := []string{`{"includeThoughts":true,"thinkingLevel":"LOW"}`, `{"includeThoughts":true,"thinkingBudget":4096}`, `{"includeThoughts":true,"thinkingBudget":4096}`}; !slices.Equal(sent, want) {
 		t.Errorf("得到 %v，应为 %v", sent, want)
 	}
 	if err := ask("never"); err == nil || !strings.HasSuffix(err.Error(), ": 4") {

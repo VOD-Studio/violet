@@ -6,7 +6,8 @@ func registerMofuBotPaths(t *openapi3.T) {
 	registerSchema(t, "MofuBotEmbed", openapi3.Schemas{
 		"site_id":    reqStr("本站在 MofuBot 的站点编号，用于 data-site"),
 		"script_url": reqStr("聊天窗口脚本地址"),
-	}, "site_id", "script_url")
+		"icon_url":   reqStr("来源网站图标的地址前缀，后面接域名"),
+	}, "site_id", "script_url", "icon_url")
 	registerSchema(t, "MofuBotIdentity", openapi3.Schemas{"token": reqStr("Ed25519 签名的短期身份令牌，10 分钟内有效")}, "token")
 	registerSchema(t, "MofuBotDecision", openapi3.Schemas{"approve": optBool("true 执行操作，false 取消")}, "approve")
 	registerSchema(t, "MofuBotDecisionResult", openapi3.Schemas{

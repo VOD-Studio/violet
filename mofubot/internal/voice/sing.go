@@ -12,6 +12,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/models"
 	"github.com/VOD-Studio/mofubot/internal/settings"
+	"github.com/VOD-Studio/mofubot/protocol"
 )
 
 // 歌词太短唱不成一段，太长时一首三十秒的歌唱不完。
@@ -23,7 +24,7 @@ var wantsSinging = regexp.MustCompile(`唱|歌|曲|哼|(?i:\bsing\b|\bsong\b)|�
 // sing 是唱歌工具。没有歌曲模型、次数用完或没有唱成时，改为念出歌词。
 func (s *Service) sing(t assistant.Scope, say speaker, songs bool) assistant.Tool {
 	return assistant.Tool{
-		Name: "mofu_sing", Title: "唱歌", Quiet: true, Commits: true,
+		Name: "mofu_sing", Title: "唱歌", Icon: protocol.IconMusic, Quiet: true, Commits: true,
 		Hint: wantsSinging, Settles: true, Alone: true, Regret: "没唱成，等会儿再试试",
 		Description: "唱一首歌并作为语音发出去，每次最多一首。对方要你唱歌、哼一段时就用它，不要用分享歌曲代替，也不要只把歌词打出来。歌词要你自己现写，对方点了现成的歌也按那个主题重新写，不照抄。",
 		Parameters:  json.RawMessage(`{"type":"object","properties":{"lyrics":{"type":"string","description":"自己写的歌词，4 到 8 句，每句一行，不写段落标记和动作"},"style":{"type":"string","description":"曲风、速度和情绪，例如“轻快的民谣，木吉他”。不要写歌手或歌曲的名字"}},"required":["lyrics"]}`),

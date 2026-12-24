@@ -14,6 +14,7 @@ import { useChatStreamStore } from "../model/chat-stream-store";
 import { useChatTypingStore } from "../model/chat-typing-store";
 import type {
 	BotReply,
+	BotSource,
 	BotToolCall,
 	ChatConversation,
 	ChatEvent,
@@ -212,6 +213,38 @@ function eventMentionsUser(
 	return contentMentionsUser(message?.content, viewerID);
 }
 
+/**
+ * 写入生成中的回复。
+ *
+ * @remarks 每秒可能来一次，所以不取消正在进行的查询，否则翻历史会被一直打断；
+ * 消息还没有加载时也不回查，写完的事件会补上。
+ */
+function applyBotProgressInCache(
+	queryClient: QueryClient,
+	conversationID: string,
+	messageID: string,
+	content: string,
+	reply: BotReply,
+) {
+	queryClient.setQueryData<ChatMessagesCache>(chatKeys.messages(conversationID), (current) => {
+		let changed = false;
+		const pages = current?.pages.map((page) => ({
+			...page,
+			data: page.data.map((message) => {
+				if (
+					message.id !== messageID ||
+					message.is_deleted ||
+					(message.bot_reply?.revision ?? 0) >= reply.revision
+				)
+					return message;
+				changed = true;
+				return { ...message, content, bot_reply: reply };
+			}),
+		}));
+		return current && pages && changed ? { ...current, pages } : current;
+	});
+}
+
 function invalidateLiveChatQueries(queryClient: QueryClient) {
 	return Promise.all([
 		queryClient.invalidateQueries({ queryKey: chatKeys.conversations() }),
@@ -309,6 +342,23 @@ export const useChatStream = () => {
 				const conversationID = payload.data.conversation_id;
 				const messageID = payload.data.message_id;
 				const botReply = parseBotReply(payload.data.bot_reply);
+				if (
+					payload.type === "message.updated" &&
+					!payload.id &&
+					typeof conversationID === "string" &&
+					typeof messageID === "string"
+				) {
+					if (botReply && typeof payload.data.content === "string") {
+						applyBotProgressInCache(
+							queryClient,
+							conversationID,
+							messageID,
+							payload.data.content,
+							botReply,
+						);
+					}
+					return;
+				}
 				if (
 					payload.type === "message.updated" &&
 					typeof conversationID === "string" &&
@@ -709,7 +759,21 @@ function hasCustomEmojiToken(content: string): boolean {
 
 const BOT_REPLY_STATUSES = ["pending", "thinking", "streaming", "completed", "failed"];
 const TOOL_CALL_STATUSES = ["running", "completed", "failed"];
-const MAX_TOOL_CALLS = 32;
+const MAX_TOOL_CALLS = 40;
+const MAX_SOURCES = 10;
+
+function parseBotSources(value: unknown): BotSource[] {
+	if (!Array.isArray(value)) return [];
+	return value
+		.filter(
+			(item): item is BotSource =>
+				typeof item?.title === "string" &&
+				typeof item?.url === "string" &&
+				/^https?:\/\//i.test(item.url),
+		)
+		.slice(0, MAX_SOURCES)
+		.map(({ title, url }) => ({ title, url }));
+}
 
 function parseBotToolCalls(value: unknown): BotToolCall[] | undefined {
 	if (!Array.isArray(value)) return undefined;
@@ -726,6 +790,11 @@ function parseBotToolCalls(value: unknown): BotToolCall[] | undefined {
 			status: status as BotToolCall["status"],
 		};
 		if (typeof call.id === "string" && call.id !== "") parsed.id = call.id;
+		if (call.kind === "think") parsed.kind = "think";
+		if (typeof call.detail === "string") parsed.detail = call.detail;
+		if (typeof call.text === "string") parsed.text = call.text;
+		const sources = parseBotSources(call.sources);
+		if (sources.length > 0) parsed.sources = sources;
 		if (typeof call.arguments === "string") parsed.arguments = call.arguments;
 		if (typeof call.result === "string") parsed.result = call.result;
 		if (typeof call.error === "string") parsed.error = call.error;
@@ -756,8 +825,6 @@ function parseBotReply(value: unknown): BotReply | undefined {
 		updated_at: reply.updated_at,
 	};
 	if (typeof reply.thinking === "string") parsed.thinking = reply.thinking;
-	if (typeof reply.thinking_default_expanded === "boolean")
-		parsed.thinking_default_expanded = reply.thinking_default_expanded;
 	const toolCalls = parseBotToolCalls(reply.tool_calls);
 	if (toolCalls) parsed.tool_calls = toolCalls;
 	return parsed;
