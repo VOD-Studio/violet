@@ -84,7 +84,7 @@ func (s *Server) assistantAdminRoutes() {
 			return
 		}
 		untouched, err := a.Models.Untouched(r.Context())
-		respond(w, r, map[string]any{"spend": summary.Spend, "speed": summary.Speed, "kinds": llm.Kinds(), "vendors": llm.Vendors(), "untouched": untouched, "tasks": models.Tasks, "providers": providers, "models": list, "routes": routes}, err)
+		respond(w, r, map[string]any{"spend": summary.Spend, "speed": summary.Speed, "faults": summary.Faults, "kinds": llm.Kinds(), "vendors": llm.Vendors(), "untouched": untouched, "tasks": models.Tasks, "providers": providers, "models": list, "routes": routes}, err)
 	})
 	save(s, "PUT /v1/admin/providers", 256<<10, func(ctx context.Context, _ *http.Request, in models.Provider) (*models.Provider, error) {
 		return a.Models.SaveProvider(ctx, in)

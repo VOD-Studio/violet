@@ -936,6 +936,14 @@ type Summary struct {
 	Spend map[string]float64 `json:"spend"`
 	// Speed 是每类任务成功时的平均耗时，键为任务 ID，单位为毫秒。
 	Speed map[string]float64 `json:"speed"`
+	// Faults 是最近一次调用失败、之后还没有成功过的模型，键为模型 ID。
+	Faults map[string]Fault `json:"faults"`
+}
+
+// Fault 是一次失败的调用。
+type Fault struct {
+	At    time.Time `json:"at"`
+	Error string    `json:"error"`
 }
 
 // Summary 汇总最近若干天。已删除的来源和模型不计入。
@@ -957,7 +965,22 @@ func (s *Service) Summary(ctx context.Context, days int) (*Summary, error) {
 		return nil, err
 	}
 	speed, err := collect(`SELECT task, avg(duration_ms) FROM usage_log WHERE created_at >= ? AND error = '' GROUP BY task`)
-	return &Summary{Spend: spend, Speed: speed}, err
+	if err != nil {
+		return nil, err
+	}
+	// 被新消息打断的调用不算失败。
+	faults := map[string]Fault{}
+	_, err = store.Query(ctx, s.db.Read, func(rows *sql.Rows) (struct{}, error) {
+		var id string
+		var at int64
+		var f Fault
+		err := rows.Scan(&id, &at, &f.Error)
+		f.At = time.Unix(at, 0)
+		faults[id] = f
+		return struct{}{}, err
+	}, `SELECT model_id, created_at, error FROM usage_log WHERE error <> '' AND id IN
+		(SELECT max(id) FROM usage_log WHERE created_at >= ? AND error NOT LIKE '%context canceled%' GROUP BY model_id)`, since)
+	return &Summary{Spend: spend, Speed: speed, Faults: faults}, err
 }
 
 // TokensSince 返回站点自某时刻起消耗的 token，用于每日上限。

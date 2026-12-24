@@ -1,6 +1,9 @@
 package models
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -190,5 +193,30 @@ func TestMergeProviders(t *testing.T) {
 	}
 	if err := say(t, s); err != nil || used() != "ka" {
 		t.Errorf("合并后用不了：%v", err)
+	}
+}
+
+func TestFaultsClearAfterSuccess(t *testing.T) {
+	s := newService(t)
+	faults := func() map[string]Fault {
+		t.Helper()
+		out, err := s.Summary(t.Context(), 30)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.Faults
+	}
+	call := func(id string, err error) {
+		s.record(Call{Task: TaskSpeech}, Model{ID: id, Name: id}, llm.Usage{}, time.Now(), err)
+	}
+	call("a", errors.New("没有余额"))
+	call("b", nil)
+	call("b", fmt.Errorf("请求失败：%w", context.Canceled))
+	if got := faults(); len(got) != 1 || got["a"].Error != "没有余额" || time.Since(got["a"].At) > time.Minute {
+		t.Fatalf("应只有 a 失败：%+v", got)
+	}
+	call("a", nil)
+	if got := faults(); len(got) != 0 {
+		t.Fatalf("成功之后应清除：%+v", got)
 	}
 }
