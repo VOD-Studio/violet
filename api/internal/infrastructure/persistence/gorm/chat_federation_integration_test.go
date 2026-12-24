@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/VOD-Studio/kizuna/conformance"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	appchat "violet-api/internal/application/chat"
 	"violet-api/internal/domain/chat"
@@ -789,6 +791,75 @@ func TestChatFederationFileMessage(t *testing.T) {
 	require.NoError(t, a.Exec("UPDATE chat_messages SET deleted_at = now() WHERE id = ?", message.ID().UUID()).Error)
 	_, err = federation.LocalMedia(ctx, file.ID().String())
 	require.Error(t, err, "删除后对端不能再取文件")
+}
+
+// iPhone 直接发出的视频多是 QuickTime。两个方向都要按视频传递，旧版本降级成文字的来件由迁移恢复。
+func TestChatFederationQuickTimeVideo(t *testing.T) {
+	db := setupIntegrationDB(t)
+	ctx := t.Context()
+	owner := preseedAuthor(t, db)
+	const roomAddress = "01J9Z8CLIP@site-a.example"
+	rooms, federation := NewChatRepository(db), NewChatFederationRepository(db, "site-a.example")
+	room, err := chat.NewConversation(chat.ConversationRoom, owner, "发视频", time.Now())
+	require.NoError(t, err)
+	member, err := chat.NewMember(room.ID(), owner, chat.MemberOwner, time.Now())
+	require.NoError(t, err)
+	require.NoError(t, rooms.SaveConversation(ctx, room, []*chat.Member{member}))
+	_, err = federation.Enable(ctx, room.ID().UUID(), v1.EnableFederationRequest{
+		ActorLocalUserID: owner.String(), FederationRoomID: roomAddress, OwnerDomain: "site-a.example", Role: v1.FederationRoleOwner,
+	})
+	require.NoError(t, err)
+	before, err := federation.Outbox(ctx, "", 50, 0)
+	require.NoError(t, err)
+
+	file, err := upload.NewFile(shared.NewID(), owner, upload.PurposeChat, "clip.mov", "/srv/uploads/chat/clip.mov", "/uploads/chat/clip.mov", 4096, "video/quicktime", "hash-clip")
+	require.NoError(t, err)
+	require.NoError(t, NewFileRepository(db).Save(ctx, file))
+	message, err := chat.NewVideoMessage(room.ID(), owner, []shared.ID{file.ID()}, "", "clip-1", time.Now(), nil)
+	require.NoError(t, err)
+	_, err = rooms.SaveMessage(ctx, message, []shared.ID{owner}, nil)
+	require.NoError(t, err)
+	outbox, err := federation.Outbox(ctx, before.NextCursor, 50, 0)
+	require.NoError(t, err)
+	require.Len(t, outbox.Events, 1)
+	require.Equal(t, v1.EventMessageMedia, outbox.Events[0].EventType)
+	var wire v1.MediaMessageContent
+	require.NoError(t, json.Unmarshal(outbox.Events[0].Payload, &wire))
+	require.Len(t, wire.Items, 1)
+	require.Equal(t, "video/quicktime", wire.Items[0].MimeType)
+
+	const sender = "peer@site-b.example"
+	_, _, err = federation.UpsertShadow(ctx, v1.UpsertShadowUserRequest{FederationID: sender, DisplayName: "乙"})
+	require.NoError(t, err)
+	content, err := json.Marshal(v1.MediaMessageContent{Items: []v1.MediaItem{{MediaID: "clip@site-b.example", MimeType: "video/quicktime", Size: 4096}}})
+	require.NoError(t, err)
+	record, _, err := federation.WriteMessage(ctx, room.ID().UUID(), v1.WriteMessageRequest{
+		FederationID: "01J9Z8CLIPMSG@site-b.example", Seq: 2, SenderFederationID: sender, EventType: v1.EventMessageMedia, Content: content, FallbackText: "[视频]",
+	})
+	require.NoError(t, err)
+	received := func() (row model.ChatMessage) {
+		require.NoError(t, db.First(&row, "id = ?", record.LocalMessageID).Error)
+		return row
+	}
+	require.Equal(t, "video", received().MessageType)
+
+	// 还原成旧版本写入的样子，再执行迁移。
+	require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec("SELECT set_config('violet.kizuna_apply', 'yes', true)").Error; err != nil {
+			return err
+		}
+		return tx.Exec("UPDATE chat_messages SET message_type = 'text', content = ? WHERE id = ?", sanitizeFederationText("[视频]"), record.LocalMessageID).Error
+	}))
+	latest, err := federation.Outbox(ctx, "", 50, 0)
+	require.NoError(t, err)
+	migration, err := os.ReadFile(filepath.Join(strings.TrimPrefix(migrationsAbsDir(t), "file:"), "206_federate_quicktime_video.up.sql"))
+	require.NoError(t, err)
+	require.NoError(t, db.Exec(string(migration)).Error)
+	require.Equal(t, "video", received().MessageType)
+	require.Empty(t, received().Content)
+	after, err := federation.Outbox(ctx, latest.NextCursor, 50, 0)
+	require.NoError(t, err)
+	require.Empty(t, after.Events, "恢复来件不能产生对外编辑事件")
 }
 
 // 机器人的头像从媒体库选取，不在头像目录里也要能被对端读到，停用后不再提供。
