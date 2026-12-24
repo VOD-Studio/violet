@@ -178,4 +178,19 @@ func TestStickerPackHTTP(t *testing.T) {
 	if code := h.admin("DELETE", "sticker-packs/"+imported.Pack.ID, nil, nil); code != 204 {
 		t.Fatalf("删除本地压缩包分组失败：%d", code)
 	}
+
+	// 切换到带默认套组的内置 AI 人设时，自动在表情库登记对应套组。
+	if code := h.admin("PUT", "sites/"+h.siteID+"/persona", []byte(`{"persona_id":"preset:ojousama"}`), nil); code != 200 {
+		t.Fatalf("切换人设失败：%d", code)
+	}
+	var after struct {
+		Settings sticker.Settings `json:"settings"`
+	}
+	if code := h.admin("GET", "stickers", nil, &after); code != 200 {
+		t.Fatalf("读取表情设置失败：%d", code)
+	}
+	wantKit := "https://github.com/opsCar/claude-daxiaojie-assets/tree/main/chibi-reply-480"
+	if len(after.Settings.Kits) == 0 || after.Settings.Kits[0] != wantKit {
+		t.Fatalf("切到克劳德大小姐应自动登记对应套组，实际：%+v", after.Settings.Kits)
+	}
 }

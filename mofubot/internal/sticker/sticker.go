@@ -26,6 +26,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/knowledge"
 	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/models"
+	"github.com/VOD-Studio/mofubot/internal/persona"
 	"github.com/VOD-Studio/mofubot/internal/store"
 	"github.com/VOD-Studio/mofubot/protocol"
 )
@@ -79,6 +80,8 @@ type Settings struct {
 	Kits []string `json:"kits"`
 	// Off 是停用的分组，其中的表情保留但不会发出。
 	Off []string `json:"off"`
+	// DismissedKits 记录管理员主动移除过的在线套组，切到对应人设时不再自动装回。
+	DismissedKits []string `json:"dismissed_kits,omitempty"`
 }
 
 // Service 管理表情库。
@@ -162,7 +165,14 @@ func (s *Service) SaveSettings(ctx context.Context, v Settings) error {
 			off = append(off, id)
 		}
 	}
-	v.Kits, v.Off = kits, off
+	dismissed := append([]string{}, before.DismissedKits...)
+	for _, old := range before.Kits {
+		if !slices.Contains(kits, old) && !slices.Contains(dismissed, old) {
+			dismissed = append(dismissed, old)
+		}
+	}
+	dismissed = slices.DeleteFunc(dismissed, func(address string) bool { return slices.Contains(kits, address) })
+	v.Kits, v.Off, v.DismissedKits = kits, off, dismissed
 	if err := s.db.SetSetting(ctx, settingsKey, v); err != nil {
 		return err
 	}
@@ -433,9 +443,64 @@ func (s *Service) evict(ctx context.Context, v Settings) error {
 	return err
 }
 
+// EnsurePersonaKit 在切到带默认在线套组的人设时自动登记对应套组，管理员主动移除过的不再自动装回。
+func (s *Service) EnsurePersonaKit(ctx context.Context, p persona.Persona) error {
+	kitURL := p.DefaultStickerKit()
+	if kitURL == "" || validKit(kitURL) != nil {
+		return nil
+	}
+	cfg, err := s.Settings(ctx)
+	if err != nil {
+		return err
+	}
+	if slices.Contains(cfg.Kits, kitURL) || slices.Contains(cfg.DismissedKits, kitURL) || len(cfg.Kits) >= maxKits {
+		return nil
+	}
+	cfg.Kits = append(cfg.Kits, kitURL)
+	return s.SaveSettings(ctx, cfg)
+}
+
+// usableFor 列出适合当前人设发送的表情：若人设指定了专属分组且有可用表情，只从中挑选；否则回退到全部可用表情。
+func (s *Service) usableFor(ctx context.Context, groups []string) ([]Sticker, error) {
+	list, err := s.usable(ctx)
+	if err != nil || len(groups) == 0 {
+		return list, err
+	}
+	matched := make([]Sticker, 0, len(list))
+	for _, v := range list {
+		if matchStickerGroups(v.Groups, groups) {
+			matched = append(matched, v)
+		}
+	}
+	if len(matched) > 0 {
+		return matched, nil
+	}
+	return list, nil
+}
+
+func matchStickerGroups(have, wanted []string) bool {
+	for _, g := range have {
+		for _, rule := range wanted {
+			rule = strings.TrimSpace(rule)
+			if rule == "" {
+				continue
+			}
+			if g == rule || (!strings.Contains(rule, "#") && strings.HasPrefix(g, rule+"#")) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Pick 按情绪或场合挑选一张可用的表情，并记录使用。没有合适的返回 nil。
 func (s *Service) Pick(ctx context.Context, want string) (*Sticker, error) {
-	list, err := s.usable(ctx)
+	return s.PickFor(ctx, persona.Persona{}, want)
+}
+
+// PickFor 按当前人设与情绪挑一张表情。人设配置了专属分组且有可用表情时，只在专属分组里选。
+func (s *Service) PickFor(ctx context.Context, p persona.Persona, want string) (*Sticker, error) {
+	list, err := s.usableFor(ctx, p.StickerGroups)
 	if err != nil {
 		return nil, err
 	}
@@ -478,7 +543,11 @@ func (s *Service) Pick(ctx context.Context, want string) (*Sticker, error) {
 
 // emotions 返回可用表情中最常见的情绪，供模型参考。
 func (s *Service) emotions(ctx context.Context) ([]string, error) {
-	list, err := s.usable(ctx)
+	return s.emotionsFor(ctx, persona.Persona{})
+}
+
+func (s *Service) emotionsFor(ctx context.Context, p persona.Persona) ([]string, error) {
+	list, err := s.usableFor(ctx, p.StickerGroups)
 	count := map[string]int{}
 	for _, v := range list {
 		for _, e := range v.Emotions {
@@ -496,7 +565,7 @@ const toolName = "mofu_sticker"
 
 // Tools 实现 assistant.Extension。
 func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool {
-	list, err := s.emotions(ctx)
+	list, err := s.emotionsFor(ctx, t.Persona)
 	if err != nil || len(list) == 0 {
 		return nil
 	}
@@ -511,7 +580,7 @@ func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool
 			if err := json.Unmarshal(args, &in); err != nil || strings.TrimSpace(in.Emotion) == "" {
 				return "", &assistant.ToolError{Status: "error", Message: "请填写 emotion"}
 			}
-			v, err := s.Pick(ctx, strings.TrimSpace(in.Emotion))
+			v, err := s.PickFor(ctx, t.Persona, strings.TrimSpace(in.Emotion))
 			if err != nil {
 				return "", err
 			}
@@ -533,7 +602,7 @@ func (s *Service) Context(ctx context.Context, t assistant.Scope) string {
 	if mathrand.Float64() >= t.Persona.StickerChance { // #nosec G404 -- 不涉及安全
 		return ""
 	}
-	list, err := s.emotions(ctx)
+	list, err := s.emotionsFor(ctx, t.Persona)
 	if err != nil {
 		slog.Warn("读取表情失败", "error", err)
 	}

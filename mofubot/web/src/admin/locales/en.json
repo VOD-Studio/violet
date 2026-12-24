@@ -911,7 +911,11 @@
 		"移除这个表情包组？里面的表情会一起删掉。": "Remove this sticker group? Its stickers are deleted too.",
 		"支持 sticker-kit/1、表情清单 JSON、GitHub 仓库或子目录，以及 .zip 压缩包链接，一行一个。": "Supports sticker-kit/1, sticker JSON lists, GitHub repos or folders, and .zip archive links, one per line.",
 		"以下均为社区非商业二创，点一下填入或取消：": "Community non-commercial fan packs. Click to add or remove:",
-		"已添加": "Added"
+		"已添加": "Added",
+		"专属表情包组": "Sticker groups",
+		"已选组有可用表情时只从中挑选；切它当值时会自动启用默认在线套组。": "Picks only from selected groups when available; switching to this persona enables its default online set automatically.",
+		"不选时使用表情库里全部已启用的分组。": "When none are selected, uses all enabled groups in the sticker library.",
+		"切它当值时会自动同步默认套组，之后就能在这里单独勾选。": "Its default online set syncs automatically when put on duty, and can then be toggled here."
 	},
 	"server": {
 		"需要 lyrics": "lyrics is required",
@@ -1123,7 +1127,6 @@
 		"温柔": "gentle",
 		"身份最多 8000 字，风格、边界与补充要求最多 4000 字": "Who it is can have up to 8000 characters; style, limits and extra instructions up to 4000",
 		"概率必须在 0 到 1 之间": "Probabilities must be between 0 and 1",
-		"状态最多 50 条，推荐问题最多 6 条，别名最多 20 个": "At most 50 moods, 6 suggested questions and 20 nicknames",
 		"头像不能超过 500 KB": "The avatar can't exceed 500 KB",
 		"头像必须是图片或 https 地址": "The avatar must be an image or an https address",
 		"内置人设不能修改，请复制一份": "Built-in personas can't be changed, make a copy",
@@ -1335,6 +1338,8 @@
 		"压缩包超过 {0} MB": "Archive exceeds {0} MB",
 		"压缩包里没有可用的表情图片": "No usable sticker images in the archive",
 		"地址不是支持的表情套组": "The address isn't a supported sticker set",
-		"无法打开压缩包": "Could not open the archive"
+		"无法打开压缩包": "Could not open the archive",
+		"状态最多 50 条，推荐问题最多 6 条，别名与专属表情包组最多 20 个": "At most 50 moods, 6 suggestions, and 20 aliases or sticker groups",
+		"专属表情包组地址过长": "Sticker group address is too long"
 	}
 }

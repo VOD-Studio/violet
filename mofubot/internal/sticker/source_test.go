@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/VOD-Studio/mofubot/internal/persona"
 )
 
 func pngBytes(shade uint8) []byte {
@@ -274,5 +276,56 @@ func TestLocalZipPackLifecycle(t *testing.T) {
 	}
 	if pending != 1 {
 		t.Errorf("纯数字文件名且无分类目录的表情应进入待审核，实际 pending=%d", pending)
+	}
+}
+
+func TestPersonaScopedStickersAndAutoKit(t *testing.T) {
+	s := New(openTest(t), nil)
+	zipClaude := makeZip(t, map[string][]byte{
+		"manifest.json":        []byte(`{"name":"克劳德专属"}`),
+		"memes/happy/优雅微笑.png": pngBytes(61),
+	})
+	zipWhale := makeZip(t, map[string][]byte{
+		"manifest.json":        []byte(`{"name":"大肥鱼专属"}`),
+		"memes/happy/大口干饭.png": pngBytes(62),
+	})
+	packClaude, _, _, err := s.ImportZip(t.Context(), "claude.zip", bytes.NewReader(zipClaude))
+	if err != nil {
+		t.Fatal(err)
+	}
+	packWhale, _, _, err := s.ImportZip(t.Context(), "whale.zip", bytes.NewReader(zipWhale))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pClaude := persona.Persona{ID: "c", Name: "克劳德", StickerGroups: []string{packClaude.ID}}
+	pWhale := persona.Persona{ID: "w", Name: "大肥鱼", StickerGroups: []string{packWhale.ID}}
+
+	gotC, err := s.PickFor(t.Context(), pClaude, "开心")
+	if err != nil || gotC == nil || !strings.Contains(gotC.Description, "优雅微笑") {
+		t.Fatalf("克劳德人设应只选自己的表情：%+v %v", gotC, err)
+	}
+	gotW, err := s.PickFor(t.Context(), pWhale, "开心")
+	if err != nil || gotW == nil || !strings.Contains(gotW.Description, "大口干饭") {
+		t.Fatalf("大肥鱼人设应只选自己的表情：%+v %v", gotW, err)
+	}
+
+	// EnsurePersonaKit 自动登记默认在线套组；管理员移除后不再自动装回。
+	kitURL := "https://example.com/claude/kit.json"
+	pWithKit := persona.Persona{ID: "k", Name: "克劳德", StickerGroups: []string{kitURL + "#chibi"}}
+	if err := s.EnsurePersonaKit(t.Context(), pWithKit); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err := s.Settings(t.Context()); err != nil || !slices.Contains(cfg.Kits, kitURL) {
+		t.Fatalf("切到带默认套组的人设应自动登记套组：%+v %v", cfg, err)
+	}
+	if err := s.SaveSettings(t.Context(), Settings{Kits: []string{}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EnsurePersonaKit(t.Context(), pWithKit); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err := s.Settings(t.Context()); err != nil || len(cfg.Kits) != 0 {
+		t.Fatalf("管理员手动移除过的套组不应再自动装回：%+v %v", cfg, err)
 	}
 }

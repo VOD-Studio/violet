@@ -45,6 +45,9 @@ type Persona struct {
 	StateChance float64 `json:"state_chance,omitempty"`
 	// StickerChance 是每次回答提示可以配表情的概率，0 到 1。
 	StickerChance float64 `json:"sticker_chance,omitempty"`
+	// StickerGroups 是这个人设默认优先使用的表情包分组或在线套组地址。
+	// 留空时使用表情库里全部已启用的表情；非空且本地有匹配表情时，只从中挑选。
+	StickerGroups []string `json:"sticker_groups,omitempty"`
 	// Group 是只在群聊和评论区里适用的补充要求。
 	Group string `json:"group,omitempty"`
 	// Private 是只在一对一对话时适用的补充要求。
@@ -80,11 +83,26 @@ func Default() Persona {
 	}
 }
 
+// DefaultStickerKit 返回这个人设默认对应的在线套组地址（去掉 #pack 后缀），没有时返回空。
+func (p Persona) DefaultStickerKit() string {
+	for _, g := range p.StickerGroups {
+		g = strings.TrimSpace(g)
+		if !strings.HasPrefix(g, "https://") {
+			continue
+		}
+		if base, _, ok := strings.Cut(g, "#"); ok {
+			return base
+		}
+		return g
+	}
+	return ""
+}
+
 // Tidy 整理模型写出的人设，去掉空项并把数值与条数收进允许的范围。
 func (p Persona) Tidy() *Persona {
 	keep := func(list []string, limit int) (out []string) {
 		for _, v := range list {
-			if v = strings.TrimSpace(v); v != "" && len(out) < limit {
+			if v = strings.TrimSpace(v); v != "" && !slices.Contains(out, v) && len(out) < limit {
 				out = append(out, v)
 			}
 		}
@@ -92,6 +110,7 @@ func (p Persona) Tidy() *Persona {
 	}
 	p.Name, p.Voice = strings.TrimSpace(p.Name), strings.TrimSpace(p.Voice)
 	p.Aliases, p.States, p.Suggestions = keep(p.Aliases, 20), keep(p.States, 50), keep(p.Suggestions, 6)
+	p.StickerGroups = keep(p.StickerGroups, 20)
 	p.StateChance, p.StickerChance = min(max(p.StateChance, 0), 1), min(max(p.StickerChance, 0), 1)
 	return &p
 }
@@ -137,8 +156,10 @@ func (p Persona) Validate() error {
 		return fmt.Errorf("%w: 身份最多 8000 字，风格、边界与补充要求最多 4000 字", ErrInvalid)
 	case p.StateChance < 0 || p.StateChance > 1 || p.StickerChance < 0 || p.StickerChance > 1:
 		return fmt.Errorf("%w: 概率必须在 0 到 1 之间", ErrInvalid)
-	case len(p.States) > 50 || len(p.Suggestions) > 6 || len(p.Aliases) > 20:
-		return fmt.Errorf("%w: 状态最多 50 条，推荐问题最多 6 条，别名最多 20 个", ErrInvalid)
+	case len(p.States) > 50 || len(p.Suggestions) > 6 || len(p.Aliases) > 20 || len(p.StickerGroups) > 20:
+		return fmt.Errorf("%w: 状态最多 50 条，推荐问题最多 6 条，别名与专属表情包组最多 20 个", ErrInvalid)
+	case slices.ContainsFunc(p.StickerGroups, func(g string) bool { return len(g) > 500 }):
+		return fmt.Errorf("%w: 专属表情包组地址过长", ErrInvalid)
 	case len(p.Avatar) > 700<<10:
 		return fmt.Errorf("%w: 头像不能超过 500 KB", ErrInvalid)
 	case p.Avatar != "" && !strings.HasPrefix(p.Avatar, "data:image/") && !strings.HasPrefix(p.Avatar, "https://"):

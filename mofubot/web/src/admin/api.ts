@@ -238,6 +238,8 @@ export interface Persona {
 	states?: string[];
 	state_chance?: number;
 	sticker_chance?: number;
+	/** 默认优先使用的表情包分组或在线套组地址 */
+	sticker_groups?: string[];
 	boundaries?: string;
 	group?: string;
 	private?: string;
