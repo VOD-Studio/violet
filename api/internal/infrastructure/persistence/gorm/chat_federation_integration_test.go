@@ -843,20 +843,28 @@ func TestChatFederationQuickTimeVideo(t *testing.T) {
 	}
 	require.Equal(t, "video", received().MessageType)
 
-	// 还原成旧版本写入的样子，再执行迁移。
-	require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Exec("SELECT set_config('violet.kizuna_apply', 'yes', true)").Error; err != nil {
-			return err
-		}
-		return tx.Exec("UPDATE chat_messages SET message_type = 'text', content = ? WHERE id = ?", sanitizeFederationText("[视频]"), record.LocalMessageID).Error
-	}))
+	runMigration := func(name string) {
+		script, err := os.ReadFile(filepath.Join(strings.TrimPrefix(migrationsAbsDir(t), "file:"), name))
+		require.NoError(t, err)
+		require.NoError(t, db.Exec(string(script)).Error)
+	}
+	// 回滚后与旧版本写入的一致：没有配文时是占位文字，有配文时是配文。重新升级都要恢复成视频。
 	latest, err := federation.Outbox(ctx, "", 50, 0)
 	require.NoError(t, err)
-	migration, err := os.ReadFile(filepath.Join(strings.TrimPrefix(migrationsAbsDir(t), "file:"), "206_federate_quicktime_video.up.sql"))
-	require.NoError(t, err)
-	require.NoError(t, db.Exec(string(migration)).Error)
-	require.Equal(t, "video", received().MessageType)
-	require.Empty(t, received().Content)
+	for _, tc := range []struct{ caption, fallback string }{{"", sanitizeFederationText("[视频]")}, {"海边", "海边"}} {
+		require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
+			if err := tx.Exec("SELECT set_config('violet.kizuna_apply', 'yes', true)").Error; err != nil {
+				return err
+			}
+			return tx.Exec("UPDATE chat_messages SET content = ? WHERE id = ?", tc.caption, record.LocalMessageID).Error
+		}))
+		runMigration("206_federate_quicktime_video.down.sql")
+		require.Equal(t, "text", received().MessageType)
+		require.Equal(t, tc.fallback, received().Content)
+		runMigration("206_federate_quicktime_video.up.sql")
+		require.Equal(t, "video", received().MessageType)
+		require.Equal(t, tc.caption, received().Content)
+	}
 	after, err := federation.Outbox(ctx, latest.NextCursor, 50, 0)
 	require.NoError(t, err)
 	require.Empty(t, after.Events, "恢复来件不能产生对外编辑事件")

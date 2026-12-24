@@ -1,4 +1,4 @@
--- 已恢复的来件保持视频类型，旧版本同样能显示。
+-- 旧版本不认 QuickTime 来件，保留视频类型会显示成空白，所以改回文字并补上占位。
 
 CREATE OR REPLACE FUNCTION chat_federation_local_message() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
@@ -159,3 +159,12 @@ BEGIN
     RETURN NEW;
 END;
 $$;
+
+SELECT set_config('violet.kizuna_apply', 'yes', true);
+UPDATE chat_messages m SET message_type = 'text',
+  content = CASE WHEN btrim(m.content) = '' THEN '［视频]' ELSE m.content END
+FROM chat_federation_messages f, users u
+WHERE f.message_id = m.id AND u.id = m.sender_id AND u.federation_id IS NOT NULL
+  AND m.deleted_at IS NULL AND m.message_type = 'video'
+  AND f.event_type = 'kizuna.message.media' AND f.content->'items'->0->>'mime_type' = 'video/quicktime';
+SELECT set_config('violet.kizuna_apply', '', true);
