@@ -99,19 +99,23 @@ vi.mock("@entities/media/hooks/use-chunked-upload", () => ({
 }));
 
 const voice = vi.hoisted(() => ({
+	status: "idle",
 	start: vi.fn(),
+	pause: vi.fn(),
+	resume: vi.fn(),
+	finish: vi.fn(),
+	cancel: vi.fn(),
 	onRecorded: undefined as ((file: File) => void) | undefined,
 }));
 vi.mock("../../hooks/use-voice-recorder", () => ({
-	MAX_VOICE_SECONDS: 60,
+	VOICE_LEVEL_MS: 80,
 	useVoiceRecorder: (_: string, onRecorded: (file: File) => void) => {
 		voice.onRecorded = onRecorded;
 		return {
-			status: "idle",
-			seconds: 0,
-			start: voice.start,
-			finish: vi.fn(),
-			cancel: vi.fn(),
+			...voice,
+			seconds: 3,
+			levels: { current: [0.2, 0.8] },
+			previewURL: null,
 		};
 	},
 }));
@@ -216,12 +220,19 @@ function typeInto(box: HTMLElement, text: string) {
 	fireEvent.input(box);
 }
 
-async function selectInputAction(name: string) {
-	fireEvent.keyDown(screen.getByRole("button", { name: "添加内容" }), { key: "ArrowDown" });
-	const item = screen.getByRole("menuitem", { name });
-	act(() => item.focus());
-	fireEvent.click(item);
-	await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox")));
+const composerElement = () => (
+	<MessageComposer
+		conversationID="c_1"
+		currentUserID={selfID}
+		onCancelReply={() => {}}
+		replyTarget={null}
+	/>
+);
+const renderComposer = () => render(composerElement());
+
+function selectAttachment(name: string) {
+	fireEvent.keyDown(screen.getByRole("button", { name: "添加附件" }), { key: "ArrowDown" });
+	fireEvent.click(screen.getByRole("menuitem", { name }));
 }
 
 afterEach(() => {
@@ -348,8 +359,8 @@ describe("MessageComposer", () => {
 });
 
 describe("MessageComposer 输入操作", () => {
-	it("从添加菜单选择图片会打开文件选择器", () => {
-		const { container } = render(
+	it("附件面板的图片和视频共用一个文件选择器", () => {
+		render(
 			<MessageComposer
 				conversationID="c_1"
 				conversationKind="room"
@@ -359,14 +370,13 @@ describe("MessageComposer 输入操作", () => {
 				replyTarget={textMessage("被引用的内容")}
 			/>,
 		);
-		const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
-		const openFilePicker = vi.spyOn(fileInput, "click");
-		fireEvent.keyDown(screen.getByRole("button", { name: "添加内容" }), { key: "ArrowDown" });
-		fireEvent.click(screen.getByRole("menuitem", { name: "添加图片" }));
+		const mediaInput = screen.getByLabelText("选择图片或视频");
+		const openFilePicker = vi.spyOn(mediaInput, "click");
+		selectAttachment("图片和视频");
 		expect(openFilePicker).toHaveBeenCalledOnce();
 	});
 
-	it("提及按钮打开真实候选，选择后提交成员占位符并保留原草稿", async () => {
+	it("输入 @ 打开真实候选，选择后提交成员占位符并保留原草稿", () => {
 		render(
 			<MessageComposer
 				conversationID="c_1"
@@ -376,8 +386,7 @@ describe("MessageComposer 输入操作", () => {
 			/>,
 		);
 		const editor = screen.getByRole("textbox");
-		typeInto(editor, "请看");
-		await selectInputAction("提及成员");
+		typeInto(editor, "请看 @");
 		expect(screen.getByRole("option", { name: /Bob/ })).toBeTruthy();
 		expect(screen.queryByRole("option", { name: /Alice/ })).toBeNull();
 		fireEvent.click(screen.getByRole("option", { name: /Bob/ }));
@@ -777,7 +786,7 @@ it("选择合法视频文件后以 video 类型入队发送并附带输入草稿
 	);
 	const editor = screen.getByRole("textbox");
 	typeInto(editor, "一段测试视频");
-	const videoInput = screen.getByLabelText("选择视频文件");
+	const videoInput = screen.getByLabelText("选择图片或视频");
 	const clip = new File(["video-bytes"], "demo.mp4", { type: "video/mp4" });
 	fireEvent.change(videoInput, { target: { files: [clip] } });
 
@@ -817,26 +826,141 @@ it("发送文件时原样入队并带上草稿文字，不支持的类型直接�
 	expect(sendMocks.purposes.at(-1)).toBe("chat-file");
 });
 
-it("录好的语音以 voice 类型发送，不带走输入草稿", async () => {
-	render(
-		<MessageComposer
-			conversationID="c_1"
-			currentUserID={selfID}
-			onCancelReply={() => {}}
-			replyTarget={null}
-		/>,
-	);
+it("同时选中图片和视频时，视频直接发送，图片进入草稿，文字留在输入框", async () => {
+	sendMocks.upload.mockReturnValue(new Promise(() => {}));
+	renderComposer();
 	const editor = screen.getByRole("textbox");
 	typeInto(editor, "没写完");
-	fireEvent.keyDown(screen.getByRole("button", { name: "添加内容" }), { key: "ArrowDown" });
-	fireEvent.click(screen.getByRole("menuitem", { name: "录制语音" }));
-	expect(voice.start).toHaveBeenCalledOnce();
-
-	const recording = new File(["wav"], "voice.wav", { type: "audio/wav" });
-	act(() => voice.onRecorded?.(recording));
+	const clip = new File(["video"], "demo.mp4", { type: "video/mp4" });
+	const photo = new File(["image"], "photo.png", { type: "image/png" });
+	fireEvent.change(screen.getByLabelText("选择图片或视频"), {
+		target: { files: [photo, clip] },
+	});
 	await vi.waitFor(() => expect(sendMocks.mutateAsync).toHaveBeenCalledOnce());
-	const req = sendMocks.mutateAsync.mock.calls[0][0];
-	expect(req.input).toEqual({ type: "voice" });
-	expect(req.images[0].task.file).toBe(recording);
-	expect(editor.textContent).toBe("没写完");
+	expect(sendMocks.mutateAsync.mock.calls[0][0].input).toEqual({ type: "video" });
+	expect(editor.textContent).toContain("没写完");
+	expect(editor.querySelector("[data-image]")).toBeTruthy();
+});
+
+describe("MessageComposer 语音", () => {
+	afterEach(() => {
+		voice.status = "idle";
+		for (const mock of [voice.start, voice.pause, voice.finish, voice.cancel]) mock.mockReset();
+	});
+	const touch = { pointerId: 1, pointerType: "touch", isPrimary: true, width: 20, height: 20 };
+	const mic = () => screen.getByRole("button", { name: "录制语音" });
+
+	it("没有内容时右端是麦克风，写了字就变成发送", () => {
+		renderComposer();
+		const button = mic();
+		typeInto(screen.getByRole("textbox"), "你好");
+		expect(screen.getByRole("button", { name: "发送消息" })).toBe(button);
+		fireEvent.pointerDown(button, touch);
+		expect(voice.start).not.toHaveBeenCalled();
+	});
+
+	it("录好的语音以 voice 类型发送，不带走输入草稿", async () => {
+		renderComposer();
+		const editor = screen.getByRole("textbox");
+		typeInto(editor, "没写完");
+		const recording = new File(["wav"], "voice.wav", { type: "audio/wav" });
+		act(() => voice.onRecorded?.(recording));
+		await vi.waitFor(() => expect(sendMocks.mutateAsync).toHaveBeenCalledOnce());
+		const req = sendMocks.mutateAsync.mock.calls[0][0];
+		expect(req.input).toEqual({ type: "voice" });
+		expect(req.images[0].task.file).toBe(recording);
+		expect(editor.textContent).toBe("没写完");
+	});
+
+	it("鼠标或键盘点一下开始，录音栏提供删除、暂停和发送", () => {
+		const { rerender } = renderComposer();
+		const button = mic();
+		fireEvent.click(button);
+		expect(voice.start).toHaveBeenCalledOnce();
+		voice.status = "recording";
+		rerender(composerElement());
+		fireEvent.click(screen.getByRole("button", { name: "暂停录音" }));
+		expect(voice.pause).toHaveBeenCalledOnce();
+		// 开始和发送是同一个按钮，键盘焦点不丢
+		expect(screen.getByRole("button", { name: "发送语音" })).toBe(button);
+		fireEvent.click(button);
+		expect(voice.finish).toHaveBeenCalledOnce();
+		fireEvent.click(screen.getByRole("button", { name: "删除录音" }));
+		expect(voice.cancel).toHaveBeenCalledOnce();
+		expect(document.activeElement).toBe(button);
+	});
+
+	it("Escape 丢弃录音，不影响正在回复的消息", () => {
+		voice.status = "recording";
+		const cancelReply = vi.fn();
+		render(
+			<MessageComposer
+				conversationID="c_1"
+				currentUserID={selfID}
+				onCancelReply={cancelReply}
+				replyTarget={textMessage("原消息")}
+			/>,
+		);
+		fireEvent.keyDown(screen.getByRole("button", { name: "发送语音" }), { key: "Escape" });
+		expect(voice.cancel).toHaveBeenCalledOnce();
+		expect(cancelReply).not.toHaveBeenCalled();
+	});
+
+	it("触屏按住录音，松开发送，补发的点击不会再录一次", () => {
+		const { rerender } = renderComposer();
+		const button = mic();
+		fireEvent.pointerDown(button, { ...touch, clientX: 300, clientY: 700 });
+		expect(voice.start).toHaveBeenCalledOnce();
+		voice.status = "recording";
+		rerender(composerElement());
+		expect(screen.getByText("左滑取消")).toBeTruthy();
+		fireEvent.pointerUp(button, { ...touch, clientX: 300, clientY: 700 });
+		expect(voice.finish).toHaveBeenCalledOnce();
+		voice.status = "idle";
+		rerender(composerElement());
+		fireEvent.click(button);
+		expect(voice.start).toHaveBeenCalledOnce();
+	});
+
+	it("左滑到头取消，上滑锁定后松手继续录", () => {
+		const { rerender } = renderComposer();
+		const button = mic();
+		const hold = () => {
+			voice.status = "idle";
+			rerender(composerElement());
+			fireEvent.pointerDown(button, { ...touch, clientX: 300, clientY: 700 });
+			voice.status = "recording";
+			rerender(composerElement());
+		};
+		hold();
+		fireEvent.pointerMove(button, { ...touch, clientX: 180, clientY: 690 });
+		expect(voice.cancel).toHaveBeenCalledOnce();
+
+		hold();
+		fireEvent.pointerMove(button, { ...touch, clientX: 295, clientY: 620 });
+		fireEvent.pointerUp(button, { ...touch, clientX: 295, clientY: 620 });
+		fireEvent.click(button);
+		expect(voice.finish).not.toHaveBeenCalled();
+		expect(voice.cancel).toHaveBeenCalledOnce();
+		expect(screen.getByRole("button", { name: "暂停录音" })).toBeTruthy();
+	});
+
+	it("授权弹窗打断按住时取消并提示，不留下没人操作的录音", () => {
+		const { rerender } = renderComposer();
+		const button = mic();
+		fireEvent.pointerDown(button, touch);
+		voice.status = "starting";
+		rerender(composerElement());
+		fireEvent.pointerCancel(button, touch);
+		expect(voice.cancel).toHaveBeenCalledOnce();
+		expect(voice.finish).not.toHaveBeenCalled();
+	});
+
+	it("读屏软件的点按没有接触面积，按点击处理", () => {
+		renderComposer();
+		fireEvent.pointerDown(mic(), { ...touch, width: 0, height: 0 });
+		expect(voice.start).not.toHaveBeenCalled();
+		fireEvent.click(mic());
+		expect(voice.start).toHaveBeenCalledOnce();
+	});
 });

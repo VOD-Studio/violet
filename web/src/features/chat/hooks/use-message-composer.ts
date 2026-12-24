@@ -76,7 +76,8 @@ export interface UseMessageComposerReturn {
 	onImagesChange: (images: ImageUploadReference[]) => void;
 	onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
 	sendMessage: () => void;
-	sendVideo: (file: File) => void;
+	/** 选好的图片进入草稿，视频直接发送。 */
+	attachMedia: (files: File[]) => void;
 	/** 以文件消息原样发送，不转码也不内嵌显示。 */
 	sendDocument: (file: File) => void;
 	voice: UseVoiceRecorderReturn;
@@ -299,9 +300,10 @@ export function useMessageComposer({
 		});
 		onCancelReply();
 		onMessageSent?.();
-		richInputRef.current?.focus();
+		// 发完语音不聚焦输入框，否则手机会弹出键盘
+		if (type === "video") richInputRef.current?.focus();
 	};
-	const sendVideo = (file: File) => {
+	const sendVideo = (file: File, withCaption: boolean) => {
 		const normalizedType = file.type.toLowerCase();
 		const typeAllowed = normalizedType
 			? ALLOWED_CHAT_VIDEO_TYPES.has(normalizedType)
@@ -314,7 +316,7 @@ export function useMessageComposer({
 			toast.error("视频文件大小不能超过 50MB");
 			return;
 		}
-		sendWithCaption("video", file);
+		sendWithAttachment("video", file, withCaption);
 	};
 	const sendDocument = (file: File) => {
 		const problem = chatFileError(file);
@@ -322,12 +324,12 @@ export function useMessageComposer({
 			toast.error(problem);
 			return;
 		}
-		sendWithCaption("file", file);
+		sendWithAttachment("file", file, true);
 	};
-	/** 草稿里只有文字时作为说明一起发出。 */
-	const sendWithCaption = (type: "video" | "file", file: File) => {
+	/** withCaption 为真且草稿里只有文字时，文字作为说明一起发出。 */
+	const sendWithAttachment = (type: "video" | "file", file: File, withCaption: boolean) => {
 		const caption =
-			images.length === 0
+			withCaption && images.length === 0
 				? stripImagePlaceholders(content).replaceAll("\u00a0", " ").trim()
 				: "";
 		sendFile(type, file, caption);
@@ -336,6 +338,13 @@ export function useMessageComposer({
 			setResetNonce((nonce) => nonce + 1);
 			notifyStopped();
 		}
+	};
+	const attachMedia = (files: File[]) => {
+		const pictures = files.filter((file) => file.type.startsWith("image/"));
+		const videos = files.filter((file) => !file.type.startsWith("image/"));
+		// 草稿文字只跟着唯一的附件走，一次选多个时留在输入框里
+		for (const video of videos) sendVideo(video, files.length === 1);
+		if (pictures.length > 0) richInputRef.current?.attachImages(pictures);
 	};
 	const voice = useVoiceRecorder(conversationID, (file) => sendFile("voice", file));
 	const sendMusicShare = (song: MusicSong, caption?: string) => {
@@ -461,7 +470,7 @@ export function useMessageComposer({
 		onImagesChange: setImages,
 		onKeyDown,
 		sendMessage,
-		sendVideo,
+		attachMedia,
 		sendDocument,
 		voice,
 		sendMusicShare,

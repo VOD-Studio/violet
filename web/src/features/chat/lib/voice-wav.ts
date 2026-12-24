@@ -2,23 +2,31 @@
 const SAMPLE_RATE = 16000;
 
 /**
- * 把录音转为单声道 WAV。
+ * 把录音转为单声道 WAV，暂停过的录音按先后接成一段。
  *
  * 各浏览器录出的格式不同，有的在其他浏览器里放不出来，也读不到时长。
  */
-export async function recordingToWav(recording: Blob): Promise<File> {
+export async function recordingToWav(segments: readonly Blob[]): Promise<File> {
 	const context = new AudioContext();
 	try {
-		const source = await context.decodeAudioData(await recording.arrayBuffer());
+		const sources: AudioBuffer[] = [];
+		for (const segment of segments) {
+			sources.push(await context.decodeAudioData(await segment.arrayBuffer()));
+		}
+		const duration = sources.reduce((sum, source) => sum + source.duration, 0);
 		const offline = new OfflineAudioContext(
 			1,
-			Math.max(1, Math.ceil(source.duration * SAMPLE_RATE)),
+			Math.max(1, Math.ceil(duration * SAMPLE_RATE)),
 			SAMPLE_RATE,
 		);
-		const node = offline.createBufferSource();
-		node.buffer = source;
-		node.connect(offline.destination);
-		node.start();
+		let offset = 0;
+		for (const source of sources) {
+			const node = offline.createBufferSource();
+			node.buffer = source;
+			node.connect(offline.destination);
+			node.start(offset);
+			offset += source.duration;
+		}
 		const samples = (await offline.startRendering()).getChannelData(0);
 		return new File([encodeWav(samples, SAMPLE_RATE)], "voice.wav", { type: "audio/wav" });
 	} finally {

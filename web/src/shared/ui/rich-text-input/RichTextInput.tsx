@@ -53,6 +53,8 @@ export interface PictureInput {
 export interface RichTextInputHandle {
 	/** 在草稿末尾追加候选内用户并聚焦；禁用或用户不在候选内时返回 false。 */
 	appendMention: (userID: string) => boolean;
+	/** 上传并插入图片，与粘贴图片走同一流程。 */
+	attachImages: (files: File[]) => void;
 	focus: () => void;
 }
 
@@ -111,6 +113,11 @@ export interface RichTextInputProps {
 	toolbarEnd?: ReactNode;
 	/** inline 输入容器顶部的宿主内容，不参与正文编辑。 */
 	inlineHeader?: ReactNode;
+	/**
+	 * 盖住 inline 布局里的编辑区与图标，`toolbarEnd` 除外；编辑区保留草稿与高度，只是看不见。
+	 * `keepFocus` 为 false 时编辑区同时不可操作。
+	 */
+	inlineOverlay?: { content: ReactNode; keepFocus: boolean };
 	/** 仅 inline 布局使用；未提供时保留默认的表情、图片和末尾工具栏。 */
 	renderInlineActions?: (actions: {
 		attachImage: (() => void) | null;
@@ -162,6 +169,7 @@ export function RichTextInput({
 	editorLabel = "评论内容",
 	toolbarEnd,
 	inlineHeader,
+	inlineOverlay,
 	renderInlineActions,
 	className,
 	inputClassName,
@@ -345,9 +353,10 @@ export function RichTextInput({
 				insertMention(candidate.id, candidate.username, candidate.displayName);
 				return true;
 			},
+			attachImages: (files) => void uploadFilesList(files),
 			focus,
 		}),
-		[disabled, focus, insertMention, mentionCandidates],
+		[disabled, focus, insertMention, mentionCandidates, uploadFilesList],
 	);
 
 	const mentionMatches = useMemo(() => {
@@ -727,20 +736,39 @@ export function RichTextInput({
 							{inlineHeader}
 							{fileInput}
 							{thumbnails}
-							<div className="flex items-center gap-1">
-								<div className="flex min-h-10 shrink-0 items-center self-end gap-0.5">
-									{inlineActions ? (
-										inlineActions.start
-									) : (
-										<>
-											{emojiButton}
-											{imageButton}
-										</>
+							<div className="flex items-center gap-0.5">
+								<div className="relative min-w-0 flex-1">
+									<div
+										inert={inlineOverlay && !inlineOverlay.keepFocus}
+										className={cn(
+											"flex items-center gap-1",
+											inlineOverlay && "pointer-events-none opacity-0",
+										)}
+									>
+										<div className="flex min-h-10 shrink-0 items-center self-end gap-0.5">
+											{inlineActions ? (
+												inlineActions.start
+											) : (
+												<>
+													{emojiButton}
+													{imageButton}
+												</>
+											)}
+										</div>
+										{editor}
+										{inlineActions?.end && (
+											<div className="flex min-h-10 shrink-0 items-center self-end gap-0.5">
+												{inlineActions.end}
+											</div>
+										)}
+									</div>
+									{inlineOverlay && (
+										<div className="absolute inset-0">
+											{inlineOverlay.content}
+										</div>
 									)}
 								</div>
-								{editor}
-								<div className="flex min-h-10 shrink-0 items-center self-end gap-0.5">
-									{inlineActions?.end}
+								<div className="flex min-h-10 shrink-0 items-center self-end">
 									{toolbarEnd}
 								</div>
 							</div>

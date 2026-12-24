@@ -15,7 +15,7 @@ for (const width of [1440, 390]) {
 		const initialHeight = await list.evaluate((element) => element.clientHeight);
 		const inputBounds = await shell.boundingBox();
 		if (!inputBounds) throw new Error("缺少输入区");
-		for (const name of ["添加内容", "添加表情", "发送消息"]) {
+		for (const name of ["添加附件", "添加表情", "录制语音"]) {
 			const button = await page.getByRole("button", { name, exact: true }).boundingBox();
 			if (!button) throw new Error(`缺少操作：${name}`);
 			expect(
@@ -80,14 +80,13 @@ test("提及标签可退格删除并保留相邻文字", async ({ page }) => {
 	await prepareChat(page);
 	const editor = page.getByRole("textbox", { name: "消息内容" });
 	const send = page.getByRole("button", { name: "发送消息", exact: true });
-	await page.getByRole("button", { name: "添加内容", exact: true }).click();
-	await page.getByRole("menuitem", { name: "提及成员", exact: true }).click();
+	await editor.pressSequentially("@");
 	await page.getByRole("option", { name: /全体成员/ }).click();
 	await expect(editor).toBeFocused();
 	await expect(editor).toContainText("@所有人");
 	await editor.press("Backspace");
 	await expect(editor).toBeEmpty();
-	await expect(send).toBeDisabled();
+	await expect(send).toHaveCount(0);
 
 	await editor.type("保留 @lin");
 	await expect(page.getByRole("option", { name: /林间/ })).toBeVisible();
