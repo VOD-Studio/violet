@@ -17,6 +17,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/broker"
 	"github.com/VOD-Studio/mofubot/internal/chat"
 	"github.com/VOD-Studio/mofubot/internal/connect"
+	"github.com/VOD-Studio/mofubot/internal/cover"
 	"github.com/VOD-Studio/mofubot/internal/files"
 	"github.com/VOD-Studio/mofubot/internal/journal"
 	"github.com/VOD-Studio/mofubot/internal/logs"
@@ -41,6 +42,7 @@ type Deps struct {
 	Memory      *memory.Service
 	Stickers    *sticker.Service
 	Songs       *songbook.Service
+	Covers      *cover.Service
 	Chat        *chat.Service
 	Connections *connect.Service
 	Reminders   *reminder.Service

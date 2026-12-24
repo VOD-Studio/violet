@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api, fileURL, type PersonaLibrary, type Song } from "./api.ts";
+import { CoverQueue, MakeCover } from "./covers.tsx";
 import { Icon } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
 import { change, refresh, useData } from "./query.ts";
@@ -29,6 +30,8 @@ import { Voice } from "./voice.tsx";
 /** 与服务端的上限一致，先在这里拦下，不白传一遍 */
 const MAX_SIZE = 10 << 20;
 const VERSIONS = ["原版", "抖音版", "副歌", "DJ 版", "伴奏版"];
+/** 可以选的版本，用过的也列出来 */
+const versionsOf = (songs: Song[]) => [...new Set([...VERSIONS, ...songs.map((s) => s.version).filter(Boolean)])];
 
 /** 可以选的人设，键是编号 */
 function usePersonas() {
@@ -68,17 +71,22 @@ export function SongsPage() {
 			title="歌单"
 			badge={progress && <Hint>正在处理 {progress}</Hint>}
 			actions={
-				<FileButton kind="primary" icon="upload" multiple accept=".mp3,.wav,audio/mpeg,audio/wav" onFiles={upload}>
-					上传歌曲
-				</FileButton>
+				<>
+					<MakeCover versions={versionsOf(songs)} />
+					<FileButton kind="primary" icon="upload" multiple accept=".mp3,.wav,audio/mpeg,audio/wav" onFiles={upload}>
+						上传成品
+					</FileButton>
+				</>
 			}
 		>
 			<Columns className={cn(song && "lg:grid-cols-[minmax(0,1fr)_21rem] 2xl:grid-cols-[minmax(0,1fr)_26rem]")}>
 				<Column className="gap-5">
 					<Hint>有人点到这里的歌时，直接把文件作为语音发出去，伴奏和唱法都是原来的，不花钱。不在歌单里的歌仍然由它自己唱。</Hint>
+					<CoverQueue personas={personas} />
 					{songs.length === 0 ? (
 						<Empty title="还没有歌">
-							上传做好的翻唱，MP3 或 WAV，每首最大 10 MB。文件名写成“晴天（抖音版）.mp3”，歌名和版本会自动填好。
+							接上翻唱服务后，点“做翻唱”选一首原曲，就会用人设的声音唱出来。也可以上传做好的成品，MP3 或 WAV，每首最大 10
+							MB。文件名写成“晴天（抖音版）.mp3”，歌名和版本会自动填好。
 						</Empty>
 					) : (
 						<List label="歌曲">
@@ -140,7 +148,6 @@ function Editor({
 		draft.persona !== value.persona ||
 		names.join() !== value.names.join();
 	const save = (patch: Partial<Song>) => change("PUT", `songs/${value.id}`, { ...value, ...patch });
-	const versions = [...new Set([...VERSIONS, ...songs.map((s) => s.version).filter(Boolean)])];
 	return (
 		<Card dotted tape>
 			<Listen key={value.id} path={`songs/${value.id}/audio`} />
@@ -151,7 +158,7 @@ function Editor({
 				<Combo
 					value={draft.version}
 					placeholder="比如：抖音版"
-					options={versions.map((v) => ({ value: v, label: v }))}
+					options={versionsOf(songs).map((v) => ({ value: v, label: v }))}
 					onChange={(version) => setDraft({ ...draft, version })}
 				/>
 			</Field>
