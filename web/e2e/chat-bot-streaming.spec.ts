@@ -162,10 +162,22 @@ test("自动账号的回复随生成更新，断线后回查最新内容", async
 	await expect(bubble).toContainText("正在想");
 	await page.waitForLoadState("networkidle");
 	const initialReads = messageReads;
-	const line = bubble.getByRole("button").first();
+	const line = bubble.getByRole("button", { name: /看了 2 个来源/ });
+	/** 动画进行中连续量几次高度，返回有几种结果。 */
+	const jumps = async () => {
+		await page.waitForTimeout(400);
+		return bubble.evaluate(async (node) => {
+			const seen = new Set<number>();
+			for (let i = 0; i < 20; i++) {
+				await new Promise(requestAnimationFrame);
+				seen.add(Math.round(node.getBoundingClientRect().height));
+			}
+			return seen.size;
+		});
+	};
 	for (const [id, status, content, steps, summary] of [
-		["", "thinking", "", [{ ...thinking, status: "running" }], "正在回复"],
-		["", "thinking", "", [thinking, searching], "正在回复"],
+		["", "thinking", "", [{ ...thinking, status: "running" }], "正在想"],
+		["", "thinking", "", [thinking, searching], "联网检索"],
 		["", "streaming", "第一段", [thinking, searched], "想了 8 秒 · 看了 2 个来源"],
 		["1", "completed", "完整回复", [thinking, searched], "想了 8 秒 · 看了 2 个来源"],
 	] as [string, string, string, MockStep[], string][]) {
@@ -187,9 +199,16 @@ test("自动账号的回复随生成更新，断线后回查最新内容", async
 				},
 			},
 		);
-		await expect(line).toHaveText(summary);
-		await expect(line).toHaveAttribute("aria-expanded", String(!content));
-		if (content) await expect(bubble).toContainText(content);
+		if (content) {
+			await expect(line).toHaveText(summary);
+			await expect(line).toHaveAttribute("aria-expanded", "false");
+			await expect(bubble).toContainText(content);
+			await expect(bubble.locator("[data-running]")).toHaveCount(0);
+		} else {
+			await expect(bubble.getByText(summary)).toBeVisible();
+			await expect(bubble.locator("[data-running]")).toHaveCount(1);
+			expect(await jumps(), "图标在动时气泡不跟着变高").toBe(1);
+		}
 		await expect(bubble.getByRole("status")).toHaveText(
 			status === "completed" ? "" : "正在回复",
 		);

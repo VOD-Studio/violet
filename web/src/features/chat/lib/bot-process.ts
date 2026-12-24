@@ -1,4 +1,4 @@
-import type { BotReply, BotSource } from "../model/types";
+import type { BotReply, BotSource, BotStepTask } from "../model/types";
 
 /** 生成过程里的一步，用于展示。 */
 export interface BotStep {
@@ -14,6 +14,8 @@ export interface BotStep {
 	/** 没有成功的原因。 */
 	problem?: string;
 	sources: BotSource[];
+	/** 分给几个助手同时去做的事。 */
+	tasks: BotStepTask[];
 	ms: number;
 	/** 早先回复留下的调用参数与返回内容原文。 */
 	raw: { label: string; value: string }[];
@@ -40,11 +42,14 @@ export function botSteps(reply: BotReply | undefined, live: boolean): BotStep[] 
 			text: reply.thinking,
 			state: "done",
 			sources: [],
+			tasks: [],
 			ms: 0,
 			raw: [],
 		});
 	}
 	for (const [index, call] of (reply?.tool_calls ?? []).entries()) {
+		// 早先的回复里有发言前自己核对的一步，读者不需要看
+		if (call.icon === "check") continue;
 		const stopped = call.status === "running" && !live;
 		const failed = stopped || call.status === "failed";
 		steps.push({
@@ -57,6 +62,9 @@ export function botSteps(reply: BotReply | undefined, live: boolean): BotStep[] 
 			state: failed ? "failed" : call.status === "running" ? "running" : "done",
 			...(failed ? { problem: call.error || (stopped ? "停下了" : "没有成功") } : {}),
 			sources: call.sources ?? [],
+			tasks: (call.tasks ?? []).map((task) =>
+				task.status === "running" && !live ? { ...task, status: "failed" } : task,
+			),
 			ms: call.duration_ms ?? 0,
 			raw: [
 				{ label: "参数", value: call.arguments ?? "" },
@@ -65,11 +73,6 @@ export function botSteps(reply: BotReply | undefined, live: boolean): BotStep[] 
 		});
 	}
 	return steps;
-}
-
-/** 发言前自己核对的一步，只在过程里列出，不写进小结。 */
-function isSelfCheck(step: BotStep): boolean {
-	return step.icon === "check";
 }
 
 /** 网址的主机名，去掉 www。 */
@@ -81,10 +84,12 @@ export function sourceHost(url: string): string {
 	}
 }
 
+/** 用时，例如「8 秒」「9 分 46 秒」。 */
 export function formatStepDuration(ms: number): string {
-	return ms < 60_000
-		? `${Math.max(1, Math.round(ms / 1000))} 秒`
-		: `${Math.round(ms / 60_000)} 分钟`;
+	const seconds = Math.max(1, Math.round(ms / 1000));
+	const rest = seconds % 60;
+	if (seconds < 60) return `${seconds} 秒`;
+	return `${Math.floor(seconds / 60)} 分${rest ? ` ${rest} 秒` : "钟"}`;
 }
 
 /** 全部来源，每个网址一条。 */
@@ -96,29 +101,25 @@ export function allBotSources(steps: BotStep[]): BotSource[] {
 	];
 }
 
-/** 收起时用谁的图标：正在做的那一步，结束后是最能代表这次回复的一步。 */
-export function leadingBotStep(steps: BotStep[], live: boolean): BotStep | undefined {
-	const now = live ? steps.filter((step) => step.state === "running").at(-1) : undefined;
-	const tools = steps.filter((step) => step.kind === "tool" && !isSelfCheck(step));
-	return now ?? tools.find((step) => step.sources.length > 0) ?? tools[0] ?? steps[0];
+/** 正在做的一步，没有时为 undefined。 */
+export function runningBotStep(steps: BotStep[]): BotStep | undefined {
+	return steps.filter((step) => step.state === "running").at(-1);
 }
 
-/** 收起时的一行字：进行中写正在做的事，结束后写做过什么。 */
-export function summarizeBotSteps(steps: BotStep[], live: boolean): string {
-	const now = live ? steps.filter((step) => step.state === "running").at(-1) : undefined;
-	if (now) {
-		return now.kind === "think" ? "正在想" : [now.title, now.detail].filter(Boolean).join("：");
-	}
-	if (steps.length === 0) return live ? "正在想" : "";
+/** 小结用谁的图标：最能代表这次回复的一步。 */
+export function leadingBotStep(steps: BotStep[]): BotStep | undefined {
+	const tools = steps.filter((step) => step.kind === "tool");
+	return tools.find((step) => step.sources.length > 0) ?? tools[0] ?? steps[0];
+}
+
+/** 做完以后的一行小结：想了多久、看了几个来源、用了什么。 */
+export function summarizeBotSteps(steps: BotStep[]): string {
 	const thought = steps.reduce((sum, step) => sum + (step.kind === "think" ? step.ms : 0), 0);
 	const found = allBotSources(steps).length;
 	const used = [
 		...new Set(
 			steps
-				.filter(
-					(step) =>
-						step.kind === "tool" && step.sources.length === 0 && !isSelfCheck(step),
-				)
+				.filter((step) => step.kind === "tool" && step.sources.length === 0)
 				.map((step) => step.title),
 		),
 	];

@@ -1,0 +1,829 @@
+/*
+ * 自动账号的过程图标与加载动画。
+ * 图形在 features/chat/ui/agent/，这里只写动作：只有带 data-running 的图标会动，停下后是静止的样子。
+ */
+.ag-icon {
+	overflow: visible;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.7;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.ag-icon * {
+	transform-box: fill-box;
+	transform-origin: center;
+}
+
+/* 图形自己写的 transform 按画布坐标算 */
+.ag-icon [transform] {
+	transform-box: view-box;
+	transform-origin: 0 0;
+}
+
+.ag-icon .ag-fill {
+	fill: currentColor;
+	stroke: none;
+}
+
+.ag-icon .ag-soft {
+	fill: color-mix(in oklab, currentColor 18%, transparent);
+	stroke: none;
+}
+
+.ag-icon .ag-soft.ag-line {
+	stroke: currentColor;
+}
+
+.ag-icon .ag-draw,
+.ag-icon .ld-trail {
+	stroke-dasharray: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	/* 换上来的动画弹一下；做完的图标落定一下 */
+	.ag-swap {
+		animation: ag-swap 0.4s cubic-bezier(0.3, 1.6, 0.5, 1);
+	}
+
+	@keyframes ag-swap {
+		from {
+			opacity: 0;
+			transform: scale(0.4) rotate(-20deg);
+		}
+	}
+
+	/* 新的一行从零高度展开，不把上面的内容顶得一跳 */
+	.ag-row {
+		display: grid;
+		grid-template-rows: 1fr;
+		animation: ag-row 0.24s ease-out;
+	}
+
+	.ag-row > * {
+		min-height: 0;
+	}
+
+	@keyframes ag-row {
+		from {
+			grid-template-rows: 0fr;
+			opacity: 0;
+		}
+	}
+
+	.ag-label {
+		animation: ag-label 0.32s ease-out;
+	}
+
+	@keyframes ag-label {
+		from {
+			opacity: 0;
+			transform: translateY(45%);
+		}
+	}
+
+	/* ---- 通用动作 ---- */
+
+	[data-running] .ag-blink {
+		animation: ag-blink 3.4s infinite;
+	}
+
+	@keyframes ag-blink {
+		0%,
+		44%,
+		50%,
+		92%,
+		100% {
+			transform: scaleY(1);
+		}
+		47%,
+		96% {
+			transform: scaleY(0.1);
+		}
+	}
+
+	[data-running] .ag-look {
+		animation: ag-look 3s ease-in-out infinite;
+	}
+
+	@keyframes ag-look {
+		0%,
+		100% {
+			transform: translateX(0);
+		}
+		15%,
+		40% {
+			transform: translateX(-1.8px);
+		}
+		60%,
+		85% {
+			transform: translateX(1.8px);
+		}
+	}
+
+	[data-running] .ag-draw {
+		animation: ag-draw 2.2s ease-in-out infinite;
+	}
+
+	@keyframes ag-draw {
+		0%,
+		10% {
+			stroke-dashoffset: 1;
+			opacity: 0;
+		}
+		14% {
+			opacity: 1;
+		}
+		45%,
+		85% {
+			stroke-dashoffset: 0;
+			opacity: 1;
+		}
+		100% {
+			stroke-dashoffset: 0;
+			opacity: 0;
+		}
+	}
+
+	[data-running] .ag-later {
+		animation-delay: 0.22s;
+	}
+
+	[data-running] .ag-last {
+		animation-delay: 0.44s;
+	}
+
+	/* ---- 各种步骤 ---- */
+
+	/* 放大镜绕着小圈找 */
+	[data-running] .ag-roam {
+		animation: ag-roam 2.4s ease-in-out infinite;
+	}
+
+	@keyframes ag-roam {
+		0%,
+		100% {
+			transform: translate(-1.5px, 0) rotate(-6deg);
+		}
+		25% {
+			transform: translate(1px, -1.8px) rotate(4deg);
+		}
+		50% {
+			transform: translate(2px, 0.6px) rotate(8deg);
+		}
+		75% {
+			transform: translate(0, 1.8px) rotate(-2deg);
+		}
+	}
+
+	/* 地球转，卫星绕 */
+	[data-running] .ag-spin-y {
+		animation: ag-spin-y 1.8s linear infinite;
+	}
+
+	@keyframes ag-spin-y {
+		0% {
+			transform: scaleX(1);
+		}
+		50% {
+			transform: scaleX(-1);
+		}
+		100% {
+			transform: scaleX(1);
+		}
+	}
+
+	[data-running] .ag-moon {
+		transform-box: view-box;
+		animation: ag-turn 2s linear infinite;
+	}
+
+	@keyframes ag-turn {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+
+	/* 翻页 */
+	.ag-icon .ag-flip {
+		transform-origin: left center;
+	}
+
+	[data-running] .ag-flip {
+		animation: ag-flip 1.5s ease-in-out infinite;
+	}
+
+	@keyframes ag-flip {
+		0%,
+		12% {
+			transform: scaleX(1);
+		}
+		88%,
+		100% {
+			transform: scaleX(-1);
+		}
+	}
+
+	/* 从盒子里抽卡片 */
+	[data-running] .ag-card-a {
+		animation: ag-card 1.6s ease-in-out infinite;
+	}
+
+	[data-running] .ag-card-b {
+		animation: ag-card 1.6s ease-in-out -0.8s infinite;
+	}
+
+	@keyframes ag-card {
+		0%,
+		100% {
+			transform: translateY(3px);
+		}
+		50% {
+			transform: translateY(-2.4px);
+		}
+	}
+
+	/* 两个气泡轮流冒出来 */
+	[data-running] .ag-pop-a {
+		animation: ag-pop 1.8s ease-in-out infinite;
+	}
+
+	[data-running] .ag-pop-b {
+		animation: ag-pop 1.8s ease-in-out -0.9s infinite;
+	}
+
+	@keyframes ag-pop {
+		0%,
+		100% {
+			opacity: 0.45;
+			transform: scale(0.88);
+		}
+		35%,
+		60% {
+			opacity: 1;
+			transform: scale(1.06);
+		}
+	}
+
+	/* 闹钟：指针飞转，隔一会儿抖一下 */
+	.ag-icon .ag-minute {
+		transform-origin: center bottom;
+	}
+
+	.ag-icon .ag-hour {
+		transform-origin: left center;
+	}
+
+	[data-running] .ag-minute {
+		animation: ag-turn 1.2s linear infinite;
+	}
+
+	[data-running] .ag-hour {
+		animation: ag-turn 7.2s linear infinite;
+	}
+
+	[data-running] .ag-ring {
+		animation: ag-ring 2.4s infinite;
+	}
+
+	@keyframes ag-ring {
+		0%,
+		72%,
+		100% {
+			transform: rotate(0);
+		}
+		76%,
+		84%,
+		92% {
+			transform: rotate(-9deg);
+		}
+		80%,
+		88%,
+		96% {
+			transform: rotate(9deg);
+		}
+	}
+
+	.ag-icon .ag-bar {
+		transform-origin: center bottom;
+	}
+
+	[data-running] .ag-bar {
+		animation: ag-bar 1.1s ease-in-out infinite alternate;
+	}
+
+	@keyframes ag-bar {
+		from {
+			transform: scaleY(0.4);
+		}
+		to {
+			transform: scaleY(1.12);
+		}
+	}
+
+	/* 太阳升起来 */
+	[data-running] .ag-sun {
+		animation: ag-sun 2.2s ease-in-out infinite;
+	}
+
+	@keyframes ag-sun {
+		0%,
+		8% {
+			opacity: 0;
+			transform: translateY(6px) scale(0.6);
+		}
+		45%,
+		85% {
+			opacity: 1;
+			transform: translateY(0) scale(1.1);
+		}
+		100% {
+			opacity: 0;
+			transform: translateY(0) scale(1.1);
+		}
+	}
+
+	.ag-icon .ag-swing {
+		transform-origin: center bottom;
+	}
+
+	[data-running] .ag-swing {
+		animation: ag-swing 0.9s ease-in-out infinite alternate;
+	}
+
+	@keyframes ag-swing {
+		from {
+			transform: rotate(-9deg) translateY(1px);
+		}
+		50% {
+			transform: rotate(0) translateY(-1.4px);
+		}
+		to {
+			transform: rotate(9deg) translateY(1px);
+		}
+	}
+
+	[data-running] .ag-float {
+		animation: ag-float 1.8s ease-out infinite;
+	}
+
+	[data-running] .ag-float.ag-later {
+		animation-delay: -0.9s;
+	}
+
+	@keyframes ag-float {
+		0% {
+			opacity: 0;
+			transform: translateY(5px) scale(0.6);
+		}
+		35% {
+			opacity: 1;
+		}
+		100% {
+			opacity: 0;
+			transform: translateY(-5px) rotate(18deg);
+		}
+	}
+
+	[data-running] .ag-wave {
+		animation: ag-wave 0.9s ease-in-out infinite alternate;
+	}
+
+	[data-running] .ag-wave:nth-child(2) {
+		animation-duration: 0.7s;
+		animation-delay: -0.5s;
+	}
+
+	[data-running] .ag-wave:nth-child(3) {
+		animation-duration: 0.56s;
+		animation-delay: -0.2s;
+	}
+
+	[data-running] .ag-wave:nth-child(4) {
+		animation-duration: 0.76s;
+		animation-delay: -0.9s;
+	}
+
+	[data-running] .ag-wave:nth-child(5) {
+		animation-delay: -0.3s;
+	}
+
+	@keyframes ag-wave {
+		from {
+			transform: scaleY(0.35);
+		}
+		to {
+			transform: scaleY(1.15);
+		}
+	}
+
+	.ag-icon .ag-scribble {
+		transform-origin: left bottom;
+	}
+
+	[data-running] .ag-scribble {
+		animation: ag-scribble 1.1s ease-in-out infinite;
+	}
+
+	@keyframes ag-scribble {
+		0%,
+		100% {
+			transform: translate(0, 0) rotate(0);
+		}
+		25% {
+			transform: translate(1.6px, -1px) rotate(5deg);
+		}
+		50% {
+			transform: translate(2.6px, 0) rotate(-2deg);
+		}
+		75% {
+			transform: translate(4px, -1px) rotate(5deg);
+		}
+	}
+
+	[data-running] .ag-beat {
+		animation: ag-beat 1s ease-in-out infinite;
+	}
+
+	@keyframes ag-beat {
+		50% {
+			opacity: 0.4;
+			transform: scale(1.5);
+		}
+	}
+
+	/* 齿轮一格一格地转 */
+	[data-running] .ag-cog {
+		animation: ag-turn 4s infinite;
+		animation-timing-function: linear(
+			0,
+			0.14 6%,
+			0.125 12.5%,
+			0.265 18%,
+			0.25 25%,
+			0.39 31%,
+			0.375 37.5%,
+			0.515 43%,
+			0.5 50%,
+			0.64 56%,
+			0.625 62.5%,
+			0.765 68%,
+			0.75 75%,
+			0.89 81%,
+			0.875 87.5%,
+			1.015 93%,
+			1
+		);
+	}
+
+	/* ---- 思考时轮换的动画 ---- */
+
+	[data-running] .ld-bloom {
+		animation: ag-turn 9s linear infinite;
+	}
+
+	[data-running] .ld-petal {
+		transform-origin: center bottom;
+		animation: ld-petal 1.2s ease-in-out infinite;
+	}
+
+	@keyframes ld-petal {
+		0%,
+		100% {
+			opacity: 0.3;
+			transform: scale(0.62);
+		}
+		45% {
+			opacity: 1;
+			transform: scale(1.1);
+		}
+	}
+
+	[data-running] .ld-hop {
+		transform-origin: center bottom;
+		animation: ld-hop 0.9s infinite;
+	}
+
+	@keyframes ld-hop {
+		0%,
+		100% {
+			transform: translateY(1px) scale(1.25, 0.72);
+			animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+		}
+		45% {
+			transform: translateY(-11px) scale(0.92, 1.08);
+			animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4);
+		}
+		85% {
+			transform: translateY(0) scale(0.94, 1.08);
+		}
+	}
+
+	[data-running] .ld-shadow {
+		animation: ld-shadow 0.9s ease-in-out infinite;
+	}
+
+	@keyframes ld-shadow {
+		45% {
+			opacity: 0.35;
+			transform: scaleX(0.5);
+		}
+	}
+
+	[data-running] .ld-fluff {
+		transform-origin: center bottom;
+		animation: ld-fluff 2.8s ease-in-out infinite;
+	}
+
+	@keyframes ld-fluff {
+		0%,
+		100% {
+			transform: rotate(-12deg);
+		}
+		20%,
+		70% {
+			transform: scale(1.06, 0.92);
+		}
+		45% {
+			transform: rotate(12deg);
+		}
+	}
+
+	[data-running] .ld-swim {
+		animation: ld-swim 1.8s ease-in-out infinite;
+	}
+
+	@keyframes ld-swim {
+		0%,
+		100% {
+			transform: translate(-1px, 1px) rotate(4deg);
+		}
+		50% {
+			transform: translate(1px, -1.4px) rotate(-5deg);
+		}
+	}
+
+	[data-running] .ld-tail {
+		transform-origin: right center;
+		animation: ld-tail 0.36s ease-in-out infinite alternate;
+	}
+
+	@keyframes ld-tail {
+		from {
+			transform: scaleX(1) skewY(-8deg);
+		}
+		to {
+			transform: scaleX(0.6) skewY(8deg);
+		}
+	}
+
+	.ag-icon .ld-bubble {
+		stroke-width: 1.1;
+	}
+
+	[data-running] .ld-bubble {
+		animation: ld-bubble 1.6s ease-out infinite;
+	}
+
+	[data-running] .ld-bubble.ag-last {
+		animation-delay: 0.6s;
+	}
+
+	@keyframes ld-bubble {
+		0% {
+			opacity: 0;
+		}
+		25% {
+			opacity: 1;
+		}
+		100% {
+			opacity: 0;
+			transform: translate(-1px, -9px) scale(1.3);
+		}
+	}
+
+	/* 三块在四个格子里轮流挪，总空着一格 */
+	[data-running] .ld-tile-a {
+		animation: ld-tile 3.6s cubic-bezier(0.7, 0, 0.2, 1) infinite;
+	}
+
+	[data-running] .ld-tile-b {
+		animation: ld-tile 3.6s cubic-bezier(0.7, 0, 0.2, 1) -1.2s infinite;
+	}
+
+	[data-running] .ld-tile-c {
+		animation: ld-tile 3.6s cubic-bezier(0.7, 0, 0.2, 1) -2.4s infinite;
+	}
+
+	@keyframes ld-tile {
+		0%,
+		17% {
+			transform: translate(0, 0);
+		}
+		25%,
+		42% {
+			transform: translate(9.4px, 0);
+		}
+		50%,
+		67% {
+			transform: translate(9.4px, 9.4px);
+		}
+		75%,
+		92% {
+			transform: translate(0, 9.4px);
+		}
+		100% {
+			transform: translate(0, 0);
+		}
+	}
+
+	/* 漏完一次就翻过来 */
+	[data-running] .ld-turn {
+		animation: ld-turn 2.6s cubic-bezier(0.7, 0, 0.3, 1) infinite;
+	}
+
+	@keyframes ld-turn {
+		0%,
+		78% {
+			transform: rotate(0);
+		}
+		100% {
+			transform: rotate(180deg);
+		}
+	}
+
+	[data-running] .ld-sand-top {
+		transform-origin: center bottom;
+		animation: ld-sand-top 2.6s linear infinite;
+	}
+
+	[data-running] .ld-sand-bottom {
+		transform-origin: center bottom;
+		animation: ld-sand-bottom 2.6s linear infinite;
+	}
+
+	@keyframes ld-sand-top {
+		from {
+			transform: scale(1);
+		}
+		72%,
+		100% {
+			transform: scale(0);
+		}
+	}
+
+	@keyframes ld-sand-bottom {
+		from {
+			transform: scale(0);
+		}
+		72%,
+		100% {
+			transform: scale(1);
+		}
+	}
+
+	[data-running] .ld-trail {
+		animation: ag-draw 2.6s ease-in-out infinite;
+	}
+
+	[data-running] .ld-star {
+		animation: ld-star 2.6s ease-in-out infinite;
+	}
+
+	@keyframes ld-star {
+		0%,
+		100% {
+			opacity: 0.35;
+			transform: scale(0.6);
+		}
+		25%,
+		60% {
+			opacity: 1;
+			transform: scale(1.15) rotate(45deg);
+		}
+	}
+
+	[data-running] .ld-steam {
+		animation: ld-steam 1.8s ease-in-out infinite;
+	}
+
+	@keyframes ld-steam {
+		0% {
+			opacity: 0;
+			transform: translateY(2.4px) scaleX(1);
+		}
+		45% {
+			opacity: 1;
+			transform: translateY(0) scaleX(-1);
+		}
+		100% {
+			opacity: 0;
+			transform: translateY(-3px) scaleX(1);
+		}
+	}
+
+	.ag-icon .ld-ring {
+		opacity: 0.4;
+	}
+
+	.ag-icon .ld-orbit {
+		offset-path: path("M2 12a10 3.6 0 1 1 20 0a10 3.6 0 1 1-20 0Z");
+		offset-rotate: 0deg;
+	}
+
+	[data-running] .ld-orbit {
+		animation: ld-orbit 1.9s linear infinite;
+	}
+
+	/* 走到后半圈时变小变淡，像绕到背面 */
+	@keyframes ld-orbit {
+		0% {
+			offset-distance: 0%;
+		}
+		25% {
+			opacity: 0.35;
+			transform: scale(0.6);
+		}
+		75% {
+			opacity: 1;
+			transform: scale(1.15);
+		}
+		100% {
+			offset-distance: 100%;
+		}
+	}
+
+	[data-running] .ld-paw {
+		animation: ld-paw 2.2s ease-out infinite both;
+	}
+
+	@keyframes ld-paw {
+		0% {
+			opacity: 0;
+			transform: scale(1.5);
+		}
+		12%,
+		50% {
+			opacity: 1;
+			transform: scale(1);
+		}
+		85%,
+		100% {
+			opacity: 0;
+			transform: scale(1);
+		}
+	}
+
+	/* ---- 分头去做的助手 ---- */
+
+	/* 光点沿连线跑向还在忙的助手 */
+	.ag-courier {
+		offset-rotate: 0deg;
+		animation: ag-courier 1.8s cubic-bezier(0.5, 0, 0.4, 1) infinite;
+	}
+
+	@keyframes ag-courier {
+		0% {
+			offset-distance: 0%;
+			opacity: 0;
+		}
+		15%,
+		80% {
+			opacity: 1;
+		}
+		100% {
+			offset-distance: 100%;
+			opacity: 0;
+		}
+	}
+}
+
+/* 不动时也看得出是什么图形 */
+.ag-icon .ag-flip,
+.ag-icon .ag-float,
+.ag-icon .ld-bubble {
+	visibility: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	[data-running] .ag-flip,
+	[data-running] .ag-float,
+	[data-running] .ld-bubble {
+		visibility: visible;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ag-courier {
+		visibility: hidden;
+	}
+
+	.ag-icon .ld-tile-b {
+		transform: translate(9.4px, 0);
+	}
+
+	.ag-icon .ld-tile-c {
+		transform: translate(9.4px, 9.4px);
+	}
+}
