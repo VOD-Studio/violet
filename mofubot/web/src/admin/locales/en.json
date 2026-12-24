@@ -1190,6 +1190,8 @@
 		"一次最多发 {0} 张图片": "You can send up to {0} images at a time",
 		"图片无法读取": "The image couldn't be read",
 		"只能发 PNG、JPEG、WebP 和 GIF 图片": "Only PNG, JPEG, WebP and GIF images can be sent",
-		"这次没有画出来，对方收不到图，如实告诉他。服务可能暂时不可用，也可能不允许画这个内容": "The picture was not drawn, so they will not receive one; say so honestly. The service may be temporarily unavailable, or may not allow this content"
+		"价目表暂时不可用": "The price list is temporarily unavailable",
+		"这次没有画出来，对方收不到图，如实告诉他。服务可能暂时不可用，也可能不允许画这个内容": "The picture was not drawn, so they will not receive one; say so honestly. The service may be temporarily unavailable, or may not allow this content",
+		"{0} 用不了，服务商说：{1}": "{0} cannot be used. The provider says: {1}"
 	}
 }

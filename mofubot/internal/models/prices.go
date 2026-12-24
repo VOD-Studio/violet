@@ -4,11 +4,14 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"math"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -16,10 +19,11 @@ import (
 )
 
 const (
-	priceAge     = 24 * time.Hour
-	priceTimeout = time.Minute
-	// 打开模型列表时只短暂等待价目表，下载失败后隔一段时间再试。
-	listingTimeout = 5 * time.Second
+	priceAge = 24 * time.Hour
+	// 价目表有几兆，经代理下载可能要一两分钟。
+	priceTimeout = 5 * time.Minute
+	// 打开模型列表时只短暂等待价目表，下载会在后台继续。下载失败后隔一段时间再试。
+	listingTimeout = 3 * time.Second
 	listingRetry   = 10 * time.Minute
 	// yuanPerDollar 是换算价目表用的固定汇率。费用只是估算，不值得为此再依赖一个汇率服务。
 	yuanPerDollar = 7
@@ -27,23 +31,40 @@ const (
 
 // listing 是价目表里的一个模型。价格按每百万 token 计，单位为元，输入与输出都为 0 表示没有标价。
 type listing struct {
-	input, output, cached, written float64
-	// use 是 llm.UseChat 等用途，价目表没有说明时为空。
-	use    string
-	vision bool
+	Input   float64 `json:"i,omitempty"`
+	Output  float64 `json:"o,omitempty"`
+	Cached  float64 `json:"c,omitempty"`
+	Written float64 `json:"w,omitempty"`
+	// Use 是 llm.UseChat 等用途，价目表没有说明时为空。
+	Use    string `json:"u,omitempty"`
+	Vision bool   `json:"v,omitempty"`
+	// Free 表示价目表写明不收费，与没有写价格不同。
+	Free bool `json:"f,omitempty"`
+	// Reference 表示不是这个来源自己的标价，而是其他服务对同一个模型最常见的价格。
+	Reference bool `json:"r,omitempty"`
+	// Retired 是服务商公布的下线日期，形如 2026-10-16，没有公布时为空。
+	Retired string `json:"d,omitempty"`
 }
+
+func (l listing) priced() bool { return l.Input+l.Output > 0 }
 
 // priceTable 是下载好的价目表，键为厂商与模型标识。
 type priceTable struct {
-	at     time.Time
-	models map[string]listing
+	At     time.Time          `json:"at"`
+	Models map[string]listing `json:"models"`
 }
+
+// errNoPrices 表示没有设置价目表，或者不久前刚失败过。
+var errNoPrices = errors.New("价目表暂时不可用")
 
 // listedUses 把价目表的用途换算成自己的，没有列出的都不是 MofuBot 用得上的。
 var listedUses = map[string]string{"chat": llm.UseChat, "embedding": llm.UseEmbedding, "image_generation": llm.UseImage,
 	"audio_speech": llm.UseSpeech, "audio_transcription": llm.UseHearing, "": "", "responses": "", "completion": ""}
 
 func priceKey(group, model string) string { return group + "/" + strings.ToLower(model) }
+
+// referenceKey 忽略模型标识里的开发者前缀，因为各家转售时写法不同。
+func referenceKey(model string) string { return priceKey("", model[strings.LastIndex(model, "/")+1:]) }
 
 // fillPrices 为没有填写价格的模型查公开价目表，已经来自价目表的随它更新。管理员填写的价格不动，查不到的留空。
 func (s *Service) fillPrices(ctx context.Context) error {
@@ -61,76 +82,152 @@ func (s *Service) fillPrices(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	var stale error
 	for _, m := range list {
 		if !m.PriceListed && (m.PriceInput > 0 || m.PriceOutput > 0) {
 			continue
 		}
 		source := sources[m.ProviderID]
-		if s.PriceTable != "" && llm.PriceGroup(source.Kind, source.BaseURL) != "" {
-			if table := s.prices.Load(); table == nil || time.Since(table.at) > priceAge {
-				if _, err := s.loadTable(ctx, priceTimeout); err != nil {
-					return err
+		if s.PriceTable != "" && !llm.Local(source.Kind, source.BaseURL) && stale == nil {
+			if table := s.prices.Load(); table == nil || time.Since(table.At) > priceAge {
+				// 下载失败时手上的旧价目表仍然可用。
+				if stale = s.awaitTable(ctx, priceTimeout); stale != nil && ctx.Err() != nil {
+					return stale
 				}
 			}
 		}
 		p := s.listed(source, m.Model)
-		if p.input+p.output == 0 {
+		if !p.priced() {
 			continue
 		}
 		// 查价期间管理员可能刚好填写了价格，以他填写的为准。
 		if _, err := s.db.Write.ExecContext(ctx, `UPDATE models SET price_input = ?, price_output = ?, price_cached = ?, price_written = ?, price_listed = 1
-			WHERE id = ? AND model = ? AND (price_listed = 1 OR (price_input = 0 AND price_output = 0))`, p.input, p.output, p.cached, p.written, m.ID, m.Model); err != nil {
+			WHERE id = ? AND model = ? AND (price_listed = 1 OR (price_input = 0 AND price_output = 0))`, p.Input, p.Output, p.Cached, p.Written, m.ID, m.Model); err != nil {
 			return err
 		}
+	}
+	return stale
+}
+
+// OpenPrices 读取上次下载的价目表，之后把新下载的保存到同一个文件，重启后不必等它重新下载。
+func (s *Service) OpenPrices(path string) {
+	s.priceFile = path
+	if s.PriceTable == "" {
+		return
+	}
+	raw, err := os.ReadFile(path) // #nosec G304 -- 路径由部署配置决定
+	if errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+	var table priceTable
+	if err == nil {
+		err = json.Unmarshal(raw, &table)
+	}
+	if err != nil || len(table.Models) == 0 {
+		slog.Warn("读取保存的价目表失败，会重新下载", "error", err)
+		return
+	}
+	s.prices.Store(&table)
+}
+
+// awaitTable 下载价目表并最多等待 wait。同时只有一次下载，等待的人离开后仍会继续。
+func (s *Service) awaitTable(ctx context.Context, wait time.Duration) error {
+	s.loadMu.Lock()
+	if s.loading == nil {
+		if s.PriceTable == "" || time.Since(s.priceTried) < listingRetry {
+			s.loadMu.Unlock()
+			return errNoPrices
+		}
+		s.priceTried = time.Now()
+		done := make(chan struct{})
+		s.loading = done
+		go func() {
+			err := s.loadTable()
+			s.loadMu.Lock()
+			s.loading, s.loadErr = nil, err
+			if err == nil {
+				s.priceTried = time.Time{}
+			}
+			s.loadMu.Unlock()
+			close(done)
+			s.wake()
+		}()
+	}
+	done := s.loading
+	s.loadMu.Unlock()
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case <-done:
+		s.loadMu.Lock()
+		defer s.loadMu.Unlock()
+		return s.loadErr
+	case <-timer.C:
+		return errNoPrices
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (s *Service) loadTable() error {
+	ctx, cancel := context.WithTimeout(context.Background(), priceTimeout)
+	defer cancel()
+	models, err := loadPrices(ctx, s.PriceTable)
+	if err != nil {
+		return fmt.Errorf("读取价目表: %w", err)
+	}
+	table := &priceTable{time.Now(), models}
+	s.prices.Store(table)
+	if s.priceFile == "" {
+		return nil
+	}
+	raw, err := json.Marshal(table)
+	if err == nil {
+		// 先写到旁边再改名，中途退出时不会留下半份。
+		if err = os.WriteFile(s.priceFile+".new", raw, 0o600); err == nil {
+			err = os.Rename(s.priceFile+".new", s.priceFile)
+		}
+	}
+	if err != nil {
+		slog.Warn("保存价目表失败，重启后要重新下载", "error", err)
 	}
 	return nil
 }
 
-// loadTable 下载价目表，调用方持有 Service.pricing。
-func (s *Service) loadTable(ctx context.Context, timeout time.Duration) (*priceTable, error) {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	s.priceTried = time.Now()
-	models, err := loadPrices(ctx, s.PriceTable)
-	if err != nil {
-		return nil, fmt.Errorf("读取价目表: %w", err)
-	}
-	table := &priceTable{time.Now(), models}
-	s.prices.Store(table)
-	return table, nil
+// Pricing 表示价目表还在下载，过一会儿再查才有价格。
+func (s *Service) Pricing() bool {
+	s.loadMu.Lock()
+	defer s.loadMu.Unlock()
+	return s.loading != nil && s.prices.Load() == nil
 }
 
-// listings 返回查找价格的函数。还没有下载过价目表时短暂等待，查不到时返回零值。
-func (s *Service) listings(ctx context.Context) func(p Provider, model string) listing {
-	if s.prices.Load() == nil && s.PriceTable != "" && s.pricing.TryLock() {
-		if s.prices.Load() == nil && time.Since(s.priceTried) > listingRetry {
-			if _, err := s.loadTable(ctx, listingTimeout); err != nil {
-				slog.Warn("读取模型用途失败", "error", err)
-			}
-		}
-		s.pricing.Unlock()
-	}
-	return s.listed
-}
-
-// listed 查找来源自带的价格和已经下载好的价目表。
+// listed 查找来源自带的价格和已经下载好的价目表。来源自己没有标价时用其他服务的价格作参考，本地服务除外。
 func (s *Service) listed(p Provider, model string) listing {
 	if price := llm.KindOf(p.Kind).CharPrice; price > 0 {
-		return listing{input: price * yuanPerDollar}
+		return listing{Input: price * yuanPerDollar}
 	}
-	table, group := s.prices.Load(), llm.PriceGroup(p.Kind, p.BaseURL)
-	if table == nil || group == "" {
+	table := s.prices.Load()
+	if table == nil || llm.Local(p.Kind, p.BaseURL) {
 		return listing{}
 	}
-	return table.models[priceKey(group, model)]
+	var own listing
+	if group := llm.PriceGroup(p.Kind, p.BaseURL); group != "" {
+		own = table.Models[priceKey(group, model)]
+	}
+	if own.priced() || own.Free {
+		return own
+	}
+	found := table.Models[referenceKey(model)]
+	found.Use, found.Vision, found.Retired = own.Use, own.Vision, own.Retired
+	return found
 }
 
 // settleUse 确定模型的用途：价目表有说明时以它为准。既能听又能说的模型价目表只记成对话，保留从标识判断的结果。
 func settleUse(guessed string, listed listing) string {
-	if listed.use == "" || guessed == llm.UseVoice {
+	if listed.Use == "" || guessed == llm.UseVoice {
 		return guessed
 	}
-	return listed.use
+	return listed.Use
 }
 
 func loadPrices(ctx context.Context, address string) (map[string]listing, error) {
@@ -152,25 +249,53 @@ func loadPrices(ctx context.Context, address string) (map[string]listing, error)
 	}
 	yuan := func(perToken float64) float64 { return math.Round(perToken*1e6*yuanPerDollar*1e4) / 1e4 }
 	out := map[string]listing{}
+	// votes 统计同一个模型在各家的价格，同一家可能用几种写法重复列出。
+	votes := map[string]map[listing]int{}
 	for id, item := range raw {
 		var v struct {
-			Group   string  `json:"litellm_provider"`
-			Mode    string  `json:"mode"`
-			Vision  bool    `json:"supports_vision"`
-			Input   float64 `json:"input_cost_per_token"`
-			Output  float64 `json:"output_cost_per_token"`
-			Cached  float64 `json:"cache_read_input_token_cost"`
-			Written float64 `json:"cache_creation_input_token_cost"`
+			Group   string   `json:"litellm_provider"`
+			Mode    string   `json:"mode"`
+			Vision  bool     `json:"supports_vision"`
+			Input   *float64 `json:"input_cost_per_token"`
+			Output  float64  `json:"output_cost_per_token"`
+			Cached  float64  `json:"cache_read_input_token_cost"`
+			Written float64  `json:"cache_creation_input_token_cost"`
+			Retired string   `json:"deprecation_date"`
 		}
 		// 个别条目格式不同，跳过它，不影响其他模型。
-		if json.Unmarshal(item, &v) != nil || v.Group == "" || v.Input < 0 || v.Output < 0 || v.Cached < 0 || v.Written < 0 {
+		if json.Unmarshal(item, &v) != nil || v.Group == "" || (v.Input != nil && *v.Input < 0) || v.Output < 0 || v.Cached < 0 || v.Written < 0 {
 			continue
 		}
 		use, known := listedUses[v.Mode]
 		if !known {
 			use = llm.UseOther
 		}
-		out[priceKey(v.Group, strings.TrimPrefix(id, v.Group+"/"))] = listing{yuan(v.Input), yuan(v.Output), yuan(v.Cached), yuan(v.Written), use, v.Vision}
+		input := 0.0
+		if v.Input != nil {
+			input = *v.Input
+		}
+		found := listing{Input: yuan(input), Output: yuan(v.Output), Cached: yuan(v.Cached), Written: yuan(v.Written), Use: use, Vision: v.Vision}
+		if _, err := time.Parse(time.DateOnly, v.Retired); err == nil {
+			found.Retired = v.Retired
+		}
+		found.Free = v.Input != nil && !found.priced()
+		out[priceKey(v.Group, strings.TrimPrefix(id, v.Group+"/"))] = found
+		if found.priced() {
+			key := referenceKey(id)
+			if votes[key] == nil {
+				votes[key] = map[listing]int{}
+			}
+			votes[key][listing{Input: found.Input, Output: found.Output, Cached: found.Cached, Reference: true}]++
+		}
+	}
+	for key, prices := range votes {
+		best := listing{}
+		for price, n := range prices {
+			if d := cmp.Or(cmp.Compare(n, prices[best]), cmp.Compare(best.Input+best.Output, price.Input+price.Output), cmp.Compare(best.Cached, price.Cached), cmp.Compare(best.Input, price.Input)); d > 0 {
+				best = price
+			}
+		}
+		out[key] = best
 	}
 	return out, nil
 }
@@ -185,8 +310,11 @@ func (m Model) cost(u llm.Usage) float64 {
 		float64(u.Output)*m.PriceOutput) / 1e6
 }
 
-func (s *Service) updatePrices(ctx context.Context) {
-	if err := s.fillPrices(ctx); err != nil && ctx.Err() == nil {
-		slog.Warn("更新模型价格失败，明天再试", "error", err)
+// updatePrices 更新价格，失败时返回 false。
+func (s *Service) updatePrices(ctx context.Context) bool {
+	err := s.fillPrices(ctx)
+	if err != nil && ctx.Err() == nil {
+		slog.Warn("更新模型价格失败，稍后再试", "error", err)
 	}
+	return err == nil
 }

@@ -107,6 +107,8 @@ type Model struct {
 	PriceListed bool `json:"price_listed"`
 	// Use 是 llm.UseChat 等用途，从标识和公开价目表推断，只用于读取。
 	Use string `json:"use"`
+	// Retired 是服务商公布的下线日期，来自公开价目表，只用于读取。
+	Retired string `json:"retired,omitempty"`
 }
 
 // Service 是模型配置与调用的入口。
@@ -119,20 +121,27 @@ type Service struct {
 
 	mu    sync.Mutex
 	cache map[string]*ring
+	// refused 是服务商说用不了的模型和它的说明，键为来源与模型标识。只保存在内存里，修改来源或成功一次后清除。
+	refused map[string]string
 
 	// auto 保证同一时间只有一次自动选择模型。
 	auto sync.Mutex
 	kick chan struct{}
 
-	// pricing 保证同一时间只有一次下载价目表和更新价格，同时保护 priceTried。
-	pricing    sync.Mutex
+	// pricing 保证同一时间只有一次更新价格。
+	pricing sync.Mutex
+	prices  atomic.Pointer[priceTable]
+	// loadMu 保护下载的状态。loading 在下载期间不为空，结束时关闭；priceTried 是上次失败的开始时间。
+	loadMu     sync.Mutex
+	loading    chan struct{}
+	loadErr    error
 	priceTried time.Time
-	prices     atomic.Pointer[priceTable]
+	priceFile  string
 }
 
 // NewService 创建模型服务。
 func NewService(db *store.DB, box *secret.Box) *Service {
-	return &Service{db: db, box: box, cache: map[string]*ring{}, kick: make(chan struct{}, 1)}
+	return &Service{db: db, box: box, cache: map[string]*ring{}, refused: map[string]string{}, kick: make(chan struct{}, 1)}
 }
 
 func newID() string {
@@ -145,7 +154,30 @@ func newID() string {
 func (s *Service) Reset() {
 	s.mu.Lock()
 	clear(s.cache)
+	clear(s.refused)
 	s.mu.Unlock()
+}
+
+func (s *Service) refusal(providerID, model string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.refused[blindKey(Model{ProviderID: providerID, Model: model})]
+}
+
+// noteRefusal 记住服务商是否说这个模型用不了。
+func (s *Service) noteRefusal(m Model, err error) {
+	e, refused := errors.AsType[*llm.APIError](err)
+	refused = refused && e.Status == http.StatusNotFound
+	if err != nil && !refused {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if refused {
+		s.refused[blindKey(m)] = e.Message
+	} else {
+		delete(s.refused, blindKey(m))
+	}
 }
 
 func jsonText(v any) string { raw, _ := json.Marshal(v); return string(raw) }
@@ -291,6 +323,32 @@ func (s *Service) Providers(ctx context.Context) ([]Provider, error) {
 	return list, err
 }
 
+// SubmitModel 保存管理员填写的模型。新选的对话模型先试一次，服务商明确说没有这个模型或不让用时不保存。
+func (s *Service) SubmitModel(ctx context.Context, m Model) (*Model, error) {
+	m.Model = strings.TrimSpace(m.Model)
+	use := llm.UseOf(m.Model)
+	fresh := m.ID == ""
+	if !fresh {
+		old, err := s.model(ctx, m.ID)
+		if err != nil {
+			return nil, err
+		}
+		fresh = old.Model != m.Model || old.ProviderID != m.ProviderID
+	}
+	if table := s.prices.Load(); fresh && table != nil {
+		if p, err := s.provider(ctx, m.ProviderID); err == nil {
+			use = settleUse(use, s.listed(*p, m.Model))
+		}
+	}
+	if fresh && m.Model != "" && use == llm.UseChat {
+		err := s.try(ctx, &m, s.probeChat)
+		if e, ok := errors.AsType[*llm.APIError](err); ok && e.Status == http.StatusNotFound {
+			return nil, fmt.Errorf("%w: %s 用不了，服务商说：%s", ErrInvalid, m.Model, e.Message)
+		}
+	}
+	return s.SaveModel(ctx, m)
+}
+
 // SaveModel 新增或修改模型。
 func (s *Service) SaveModel(ctx context.Context, m Model) (*Model, error) {
 	m.Model, m.Name = strings.TrimSpace(m.Model), strings.TrimSpace(m.Name)
@@ -318,8 +376,8 @@ func (s *Service) SaveModel(ctx context.Context, m Model) (*Model, error) {
 		if m.PriceInput > 0 || m.PriceOutput > 0 {
 			return
 		}
-		if p := s.listed(*provider, m.Model); p.input+p.output > 0 {
-			m.PriceListed, m.PriceInput, m.PriceOutput, m.PriceCached, m.PriceWritten = true, p.input, p.output, p.cached, p.written
+		if p := s.listed(*provider, m.Model); p.priced() {
+			m.PriceListed, m.PriceInput, m.PriceOutput, m.PriceCached, m.PriceWritten = true, p.Input, p.Output, p.Cached, p.Written
 		}
 	}
 	if m.ID == "" {
@@ -429,7 +487,8 @@ func (s *Service) Models(ctx context.Context) ([]Model, error) {
 		m := &list[i]
 		m.Use = llm.UseOf(m.Model)
 		if table != nil && groups[m.ProviderID] != "" {
-			m.Use = settleUse(m.Use, table.models[priceKey(groups[m.ProviderID], m.Model)])
+			found := table.Models[priceKey(groups[m.ProviderID], m.Model)]
+			m.Use, m.Retired = settleUse(m.Use, found), found.Retired
 		}
 	}
 	return list, nil
@@ -623,6 +682,7 @@ func (s *Service) generate(ctx context.Context, call Call, m Model, req llm.Requ
 			usage = resp.Usage
 		}
 		s.record(call, m, usage, start, err)
+		s.noteRefusal(m, err)
 		if err != nil && said {
 			err = settled{err}
 		}
@@ -905,7 +965,7 @@ func (s *Service) record(call Call, m Model, u llm.Usage, start time.Time, callE
 		call.Observe(Attempt{Model: m.Name, Usage: u, Cost: cost, Duration: time.Since(start), Err: callErr})
 	}
 	if _, err := s.db.Write.ExecContext(ctx, `INSERT INTO usage_log (created_at, site_id, task, model_id, model_name, input_tokens, output_tokens, cached_tokens, cost, duration_ms, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		start.Unix(), call.SiteID, call.Task, m.ID, m.Name, u.Input, u.Output, u.Cached, cost, time.Since(start).Milliseconds(), message); err != nil {
+		start.Unix(), call.SiteID, call.Task, m.ID, cmp.Or(m.Name, m.Model), u.Input, u.Output, u.Cached, cost, time.Since(start).Milliseconds(), message); err != nil {
 		slog.Error("写入模型用量失败", "error", err)
 	}
 }

@@ -75,11 +75,14 @@ func (s *Service) wake() {
 func (s *Service) Run(ctx context.Context) {
 	for {
 		s.fill(ctx)
-		s.updatePrices(ctx)
+		again := autoInterval
+		if !s.updatePrices(ctx) {
+			again = listingRetry + time.Minute
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(autoInterval):
+		case <-time.After(again):
 		case <-s.kick:
 			// 添加来源、模型和分配任务往往接连发生，等它们都写完。
 			select {
@@ -117,6 +120,12 @@ type Listing struct {
 	PriceInput  float64 `json:"price_input"`
 	PriceOutput float64 `json:"price_output"`
 	PriceCached float64 `json:"price_cached"`
+	// PriceReference 表示是其他服务的价格，这个来源没有自己的标价。
+	PriceReference bool `json:"price_reference"`
+	// Retired 是服务商公布的下线日期，可能还没到，没有公布时为空。
+	Retired string `json:"retired,omitempty"`
+	// Refused 是服务商拒绝使用这个模型的说明。列表里有的模型不一定能用，例如不再对新用户开放。
+	Refused string `json:"refused,omitempty"`
 }
 
 // Catalog 列出来源提供的全部模型。
@@ -136,12 +145,14 @@ func (s *Service) Catalog(ctx context.Context, providerID string) ([]Listing, er
 		return nil, err
 	}
 	out := make([]Listing, len(list))
-	listed := s.listings(ctx)
+	if s.prices.Load() == nil {
+		_ = s.awaitTable(ctx, listingTimeout)
+	}
 	for i, m := range list {
-		found := listed(*provider, m.ID)
+		found := s.listed(*provider, m.ID)
 		m.Use = settleUse(m.Use, found)
-		m.Vision = m.Vision || found.vision
-		out[i] = Listing{m, found.input, found.output, found.cached}
+		m.Vision = m.Vision || found.Vision
+		out[i] = Listing{m, found.Input, found.Output, found.Cached, found.Reference, found.Retired, s.refusal(providerID, m.ID)}
 	}
 	return out, nil
 }
@@ -250,7 +261,7 @@ type detector struct {
 
 func (d *detector) candidates(use string) (out []Model) {
 	for _, m := range d.list {
-		if m.Use == use {
+		if m.Use == use && m.Refused == "" && !retired(m.Retired) {
 			out = append(out, Model{ProviderID: d.provider, Name: m.Name, Model: m.ID, Vision: m.Vision})
 		}
 	}
@@ -274,6 +285,9 @@ func (d *detector) seeing() []Model {
 	slices.SortStableFunc(list, func(a, b Model) int { return rank(a) - rank(b) })
 	return list
 }
+
+// retired 判断下线日期是否已经到了。
+func retired(date string) bool { return date != "" && date <= time.Now().Format(time.DateOnly) }
 
 // errUnfit 表示模型明确不能胜任，不需要再试。
 var errUnfit = errors.New("模型不能完成这项任务")

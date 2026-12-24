@@ -1,6 +1,7 @@
 package llm
 
 import (
+	"net/netip"
 	"net/url"
 	"strings"
 )
@@ -72,10 +73,20 @@ func SourceName(kind, baseURL string) string {
 	return kind
 }
 
-// PriceGroup 返回来源在公开价目表里的名称。转售的服务可能另行定价，因此不认识的来源为空。
+// PriceGroup 返回来源在公开价目表里的名称。不认识的来源为空。
 func PriceGroup(kind, baseURL string) string {
 	if vendor, _ := vendorOf(kind, baseURL); vendor != nil {
 		return vendor.Prices
 	}
 	return ""
+}
+
+// Local 判断来源是不是自己运行的服务，这样的服务不按 token 收费。
+func Local(kind, baseURL string) bool {
+	_, host := vendorOf(kind, baseURL)
+	name := (&url.URL{Host: host}).Hostname()
+	if ip, err := netip.ParseAddr(name); err == nil {
+		return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()
+	}
+	return name != "" && (!strings.Contains(name, ".") || strings.HasSuffix(name, ".local") || strings.HasSuffix(name, ".internal"))
 }
