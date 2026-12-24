@@ -33,8 +33,13 @@ func (s *Server) stickerRoutes() {
 			fail(w, r, err)
 			return
 		}
+		kits, err := s.Stickers.Kits(r.Context())
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
 		config, err := s.Stickers.Settings(r.Context())
-		respond(w, r, map[string]any{"stickers": list, "settings": config, "kit": s.Stickers.KitStatus(), "can_analyze": s.Stickers.CanAnalyze(r.Context())}, err)
+		respond(w, r, map[string]any{"stickers": list, "settings": config, "kits": kits, "can_analyze": s.Stickers.CanAnalyze(r.Context())}, err)
 	})
 	s.admin("POST /v1/admin/stickers", func(w http.ResponseWriter, r *http.Request) {
 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, sticker.MaxSize+1))
@@ -61,7 +66,7 @@ func (s *Server) stickerRoutes() {
 		respond(w, r, v, err)
 	})
 	s.remove("DELETE /v1/admin/stickers/{id}", s.Stickers.Delete)
-	save(s, "PUT /v1/admin/sticker-settings", 4<<10, func(ctx context.Context, _ *http.Request, in sticker.Settings) (sticker.Settings, error) {
+	save(s, "PUT /v1/admin/sticker-settings", 64<<10, func(ctx context.Context, _ *http.Request, in sticker.Settings) (sticker.Settings, error) {
 		return in, s.Stickers.SaveSettings(ctx, in)
 	})
 }

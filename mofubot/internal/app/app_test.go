@@ -467,9 +467,12 @@ func TestFallsBackAndHidesProviderErrors(t *testing.T) {
 	if got := last(t, guest.say("", "在吗", nil), assistant.EventError).Text; strings.Contains(got, "内部细节") {
 		t.Fatalf("不能把供应商错误展示给访客：%q", got)
 	}
-	usage, err := h.app.Assistant.Models.Usage(t.Context(), 1)
+	usage, failures, err := h.app.Assistant.Models.Usage(t.Context(), 1, 0)
 	if err != nil || len(usage) != 2 {
 		t.Fatalf("应按模型记录用量：%+v %v", usage, err)
+	}
+	if len(failures) != 2 || failures[0].Count+failures[1].Count != 3 || failures[0].Recovered || failures[1].Recovered {
+		t.Fatalf("应列出失败原因：%+v", failures)
 	}
 }
 

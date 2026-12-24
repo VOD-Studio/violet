@@ -142,7 +142,7 @@ gh workflow run deploy.yml --ref release/2.0 -f version=<当前版本> -f compon
 
 把它的账号（默认 `mofu`）邀请进群聊或选入频道后，它会像群友一样参与聊天。网页右下角的聊天窗口默认关闭，在 MofuBot 后台「网站 → 设置」里打开。
 
-首次启动会从 kiriyuki.com 下载大肥鱼原版表情，进度在 MofuBot 后台「表情包 → 在线套组」查看。作者只允许署名后的非商业使用；站点转为商业用途时在同一处清空地址。
+首次启动会从 kiriyuki.com 下载大肥鱼原版表情，进度在 MofuBot 后台「表情包」页的分组里查看。作者只允许署名后的非商业使用；站点转为商业用途时在同一处移除这个套组。
 
 GitHub 仓库变量 `MOFUBOT_IMAGE` 可以覆盖自动选择：
 

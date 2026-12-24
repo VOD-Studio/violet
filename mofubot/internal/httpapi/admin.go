@@ -134,8 +134,11 @@ func (s *Server) assistantAdminRoutes() {
 		if days <= 0 || days > 366 {
 			days = 30
 		}
-		rows, err := a.Models.Usage(r.Context(), days)
-		respond(w, r, map[string]any{"usage": rows}, err)
+		// 浏览器所在时区与 UTC 相差的分钟数
+		offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
+		offset = max(-14*60, min(offset, 14*60))
+		rows, failures, err := a.Models.Usage(r.Context(), days, time.Duration(offset)*time.Minute)
+		respond(w, r, map[string]any{"usage": rows, "failures": failures}, err)
 	})
 
 	s.admin("GET /v1/admin/personas", func(w http.ResponseWriter, r *http.Request) {

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api, type Sticker, type StickerLibrary } from "./api.ts";
+import { api, type Sticker, type StickerKit, type StickerLibrary } from "./api.ts";
 import { Icon } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
 import { amend, change, refresh, useData } from "./query.ts";
@@ -23,6 +23,7 @@ import {
 	report,
 	Seg,
 	Text,
+	Toggle,
 	toast,
 	toneAt,
 	useSettled,
@@ -43,15 +44,22 @@ const PAGE = 60;
 const nameOf = (s: Sticker) => s.emotions.join("，") || s.description || "没写什么时候发";
 
 export function StickersPage() {
-	const data = useData<StickerLibrary>("stickers", ({ kit }) => kit.syncing && 3000);
+	const data = useData<StickerLibrary>("stickers", ({ kits }) => kits.some((k) => k.syncing) && 3000);
 	const [limit, setLimit] = useState(PAGE);
 	const [picked, setPicked] = useState<Sticker["status"] | null>(null);
+	const [group, setGroup] = useState("");
 	const [chosen, setChosen] = useState("");
 	const [progress, setProgress] = useState("");
-	const count = (status: Sticker["status"]) => data.stickers.filter((s) => s.status === status).length;
+	const { off } = data.settings;
+	// 组被移除或清空后回到全部
+	const only = data.stickers.some((s) => s.groups.includes(group)) ? group : "";
+	const listed = only ? data.stickers.filter((s) => s.groups.includes(only)) : data.stickers;
+	const count = (status: Sticker["status"]) => listed.filter((s) => s.status === status).length;
 	const tab = picked ?? (count("pending") > 0 ? "pending" : "approved");
-	const shown = data.stickers.filter((s) => s.status === tab);
+	const shown = listed.filter((s) => s.status === tab);
 	const sticker = shown.find((s) => s.id === chosen) ?? shown[0];
+	/** 所在的组都停用了 */
+	const unused = (s: Sticker) => s.groups.length > 0 && s.groups.every((id) => off.includes(id));
 	const upload = async (list: File[]) => {
 		let added = 0;
 		for (const [i, file] of list.entries()) {
@@ -79,6 +87,15 @@ export function StickersPage() {
 		>
 			<Columns className="lg:grid-cols-[minmax(0,1fr)_21rem] 2xl:grid-cols-[minmax(0,1fr)_26rem]">
 				<Column className="gap-5">
+					<Groups
+						data={data}
+						only={only}
+						onOnly={(id) => {
+							setGroup(id);
+							setPicked(null);
+							setLimit(PAGE);
+						}}
+					/>
 					<Seg
 						label="状态"
 						className="self-start"
@@ -90,7 +107,7 @@ export function StickersPage() {
 						}}
 					/>
 					{shown.length === 0 && (
-						<Empty>{data.stickers.length === 0 ? "上传几张，或者用下面的在线套组。" : "这里没有表情。"}</Empty>
+						<Empty>{data.stickers.length === 0 ? "上传几张，或者添加在线套组的链接。" : "这里没有表情。"}</Empty>
 					)}
 					<ul className="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-3.5 pt-2">
 						{shown.slice(0, limit).map((s, i) => (
@@ -104,7 +121,12 @@ export function StickersPage() {
 										pickTone(toneAt(i), s === sticker),
 									)}
 								>
-									<img src={`../v1/stickers/${s.id}`} alt="" loading="lazy" className="wiggle size-22 object-contain" />
+									<img
+										src={`../v1/stickers/${s.id}`}
+										alt=""
+										loading="lazy"
+										className={cn("wiggle size-22 object-contain", unused(s) && "opacity-40")}
+									/>
 									<span className="max-w-full truncate text-sm">{nameOf(s)}</span>
 								</button>
 							</li>
@@ -115,8 +137,7 @@ export function StickersPage() {
 							再显示 {Math.min(PAGE, shown.length - limit)} 张
 						</Button>
 					)}
-					<div className="mt-auto grid grid-cols-1 gap-4 xl:grid-cols-2">
-						<Kit data={data} />
+					<div className="mt-auto">
 						<Collect settings={data.settings} />
 					</div>
 				</Column>
@@ -196,59 +217,117 @@ function Editor({ value, canAnalyze, onDone }: { value: Sticker; canAnalyze: boo
 	);
 }
 
-function Kit({ data: { settings, kit } }: { data: StickerLibrary }) {
-	const [editing, setEditing] = useState<string | null>(null);
-	const save = async (url: string) => {
-		await change("PUT", "sticker-settings", { ...settings, kit: url });
-		// 同步在后台开始，稍等再读取进度
-		await new Promise((done) => setTimeout(done, 800));
-		await refresh();
+/** 改表情库的设置，只改动 edit 给出的部分 */
+const configure = (edit: (now: StickerLibrary) => Partial<StickerLibrary["settings"]>) =>
+	amend<StickerLibrary>("stickers", (now) => ({ ...now.settings, ...edit(now) }), "sticker-settings");
+
+/** 不在套组里的分组，没有表情的不列出 */
+const OWN: [string, string][] = [
+	["builtin", "自带的"],
+	["upload", "自己上传的"],
+	["chat", "群里收集的"],
+];
+
+const progressOf = (kit: StickerKit) =>
+	kit.syncing ? (kit.total ? `正在下载 ${kit.done}/${kit.total}` : "正在读取") : kit.error ? "同步失败，稍后自动重试" : "";
+
+/** 表情包组：逐组启用或停用，点名称只看那一组 */
+function Groups({ data, only, onOnly }: { data: StickerLibrary; only: string; onOnly: (id: string) => void }) {
+	const [adding, setAdding] = useState<string | null>(null);
+	const { kits, settings, stickers } = data;
+	const inGroup = (id: string) => stickers.filter((s) => s.groups.includes(id));
+	const own = OWN.filter(([id]) => stickers.some((s) => s.groups.includes(id)));
+	const all = [...own.map(([id]) => id), ...kits.flatMap((k) => k.packs.map((p) => p.id))];
+	const on = all.filter((id) => !settings.off.includes(id)).length;
+	const add = async (text: string) => {
+		const urls = text.split(/\s+/).filter(Boolean);
+		await configure((now) => ({ kits: [...now.settings.kits, ...urls] }));
 	};
-	const state = kit.syncing
-		? `正在同步 ${kit.done}/${kit.total || "…"}`
-		: kit.error
-			? "同步失败，稍后自动重试"
-			: `${kit.done} 张，已经同步`;
+	const row = (id: string, title: string) => {
+		const list = inGroup(id);
+		const cover = list.find((s) => s.status === "approved") ?? list[0];
+		return (
+			<li key={id} className="flex min-w-0 items-center gap-3">
+				<button
+					type="button"
+					aria-pressed={only === id}
+					onClick={() => onOnly(only === id ? "" : id)}
+					className={cn(
+						"flex min-w-0 flex-1 items-center gap-3 rounded-3xl p-2 text-left",
+						only === id ? "bg-sky-deep" : "hover:bg-paper",
+					)}
+				>
+					{cover ? (
+						<img src={`../v1/stickers/${cover.id}`} alt="" loading="lazy" className="size-11 shrink-0 object-contain" />
+					) : (
+						<Icon name="sticker" size={44} />
+					)}
+					<span className="min-w-0">
+						<span className="block truncate">{title}</span>
+						<span className="block text-mut text-sm">{list.length} 张</span>
+					</span>
+				</button>
+				<Toggle
+					value={!settings.off.includes(id)}
+					onChange={(use) =>
+						configure((now) => ({ off: use ? now.settings.off.filter((v) => v !== id) : [...now.settings.off, id] }))
+					}
+					aria-label={`启用 ${title}`}
+				/>
+			</li>
+		);
+	};
+	const grid = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-x-6 gap-y-2";
 	return (
 		<Card
 			tone="sky"
 			icon="sticker"
-			title={settings.kit === NEKOWHALE ? "大肥鱼原版套组" : (kit.credit?.title ?? "在线套组")}
-			hint={<span role="status">{settings.kit ? state : "还没有用"}</span>}
-			actions={<Mini icon="edit" label="换套组" onClick={() => setEditing(settings.kit)} />}
+			title="表情包组"
+			hint={on ? `启用 ${on} 组，点名称筛选` : "都停用了，它不会发表情"}
+			actions={<Mini icon="add" label="添加链接" onClick={() => setAdding("")} />}
 		>
-			{settings.kit ? (
-				<p className="text-mut text-sm">
-					作者授权非商用，聊天窗口会带上署名
-					{kit.credit && (
-						<>
-							：
+			{all.length > 1 && (
+				<Check label="全部启用" value={on === all.length} onChange={(use) => configure(() => ({ off: use ? [] : all }))} />
+			)}
+			{own.length > 0 && <ul className={grid}>{own.map(([id, title]) => row(id, title))}</ul>}
+			{kits.map((kit) => (
+				<section key={kit.url} className="flex min-w-0 flex-col gap-2">
+					<div className="flex min-h-11 items-center gap-3">
+						<p className="min-w-0 flex-1 truncate text-mut text-sm">
 							<a
-								href={kit.credit.url}
+								href={kit.credit?.url ?? kit.url}
 								target="_blank"
 								rel="noopener noreferrer"
 								className="rounded-md underline underline-offset-4"
 							>
-								{kit.credit.title}
+								{kit.credit?.title ?? new URL(kit.url).host}
 							</a>
-						</>
-					)}
-					。
-				</p>
-			) : (
-				<Button className="h-auto min-h-11 whitespace-normal py-2 leading-tight" onClick={() => save(NEKOWHALE)}>
-					用大肥鱼原版（仅限非商业网站）
-				</Button>
-			)}
-			{settings.kit && kit.error && <Problem>{kit.error}</Problem>}
-			{editing !== null && (
-				<Dialog title="在线套组" onClose={() => setEditing(null)} onSave={() => save(editing.trim())}>
-					<Hint>表情由作者托管，自动下载并保持最新。用之前请确认作者的授权。换掉或清空地址时，原套组的表情一起移除。</Hint>
-					<Field label="套组地址" help="sticker-kit/1 格式的说明文件，留空表示不用。">
-						<Text type="url" value={editing} onChange={setEditing} />
+							<span role="status" className="ml-2.5">
+								{progressOf(kit)}
+							</span>
+						</p>
+						<Mini
+							icon="trash"
+							label="移除套组"
+							confirm="移除这个套组？它的表情会一起删掉。"
+							onClick={() => configure((now) => ({ kits: now.settings.kits.filter((v) => v !== kit.url) }))}
+						/>
+					</div>
+					{kit.error && <Problem>{kit.error}</Problem>}
+					{kit.packs.length > 0 && <ul className={grid}>{kit.packs.map((p) => row(p.id, p.title))}</ul>}
+				</section>
+			))}
+			{adding !== null && (
+				<Dialog title="添加在线套组" saveLabel="添加" onClose={() => setAdding(null)} onSave={() => add(adding)}>
+					<Hint>表情由作者托管，自动下载并保持最新，聊天窗口会带上署名。用之前请确认作者的授权。</Hint>
+					<Field label="套组地址" help="sticker-kit/1 格式的说明文件，一行一个。">
+						<Area value={adding} onChange={setAdding} />
 					</Field>
-					{editing !== NEKOWHALE && (
-						<Button onClick={() => setEditing(NEKOWHALE)}>
+					{!settings.kits.includes(NEKOWHALE) && !adding.includes(NEKOWHALE) && (
+						<Button
+							className="h-auto min-h-11 whitespace-normal py-2 leading-tight"
+							onClick={() => setAdding(`${adding.trim()}\n${NEKOWHALE}`.trim())}
+						>
 							<Icon name="sticker" size={22} />
 							填大肥鱼原版的地址（仅限非商业网站）
 						</Button>
@@ -260,8 +339,7 @@ function Kit({ data: { settings, kit } }: { data: StickerLibrary }) {
 }
 
 function Collect({ settings }: { settings: StickerLibrary["settings"] }) {
-	const save = (patch: Partial<StickerLibrary["settings"]>) =>
-		amend<StickerLibrary>("stickers", (now) => ({ ...now.settings, ...patch }), "sticker-settings");
+	const save = (patch: Partial<StickerLibrary["settings"]>) => configure(() => patch);
 	const [limit, setLimit] = useSettled((max_collected: number) => save({ max_collected }));
 	return (
 		<Card tone="pink" className="gap-1!">

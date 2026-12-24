@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	mathrand "math/rand/v2"
 	"net/http"
 	"slices"
@@ -47,6 +48,9 @@ const (
 // SourceUpload 表示由管理员上传，从聊天收集的记录为 chat:<站点>。
 const SourceUpload = "upload"
 
+// GroupChat 是从聊天收集的表情所在的分组。自带的和上传的分组与来源同名，在线套组的分组见 Pack.ID。
+const GroupChat = "chat"
+
 // Sticker 是一张表情，图片内容另行读取。
 type Sticker struct {
 	ID          string    `json:"id"`
@@ -60,6 +64,8 @@ type Sticker struct {
 	Size        int       `json:"size"`
 	UsedAt      time.Time `json:"used_at"`
 	CreatedAt   time.Time `json:"created_at"`
+	// Groups 是所在的分组，有一个启用就能用。
+	Groups []string `json:"groups"`
 }
 
 // Settings 是表情库的设置。
@@ -68,8 +74,10 @@ type Settings struct {
 	Collect bool `json:"collect"`
 	// MaxCollected 是自动收集的数量上限，超出后淘汰最少使用的。
 	MaxCollected int `json:"max_collected"`
-	// Kit 是在线套组的说明文件地址，为空时不使用。
-	Kit string `json:"kit"`
+	// Kits 是在线套组的说明文件地址。
+	Kits []string `json:"kits"`
+	// Off 是停用的分组，其中的表情保留但不会发出。
+	Off []string `json:"off"`
 }
 
 // Service 管理表情库。
@@ -82,21 +90,34 @@ type Service struct {
 	client *http.Client
 	kick   chan struct{}
 
-	mu     sync.Mutex
-	status KitStatus
+	mu    sync.Mutex
+	syncs map[string]progress
+	// stop 中断正在进行的同步，设置变化后按新设置重来。
+	stop context.CancelFunc
 }
 
 // New 创建表情服务。
 func New(db *store.DB, m *models.Service) *Service {
-	return &Service{db: db, models: m, client: &http.Client{Timeout: time.Minute}, kick: make(chan struct{}, 1)}
+	return &Service{db: db, models: m, client: &http.Client{Timeout: time.Minute}, kick: make(chan struct{}, 1), syncs: map[string]progress{}, stop: func() {}}
 }
 
 const settingsKey = "stickers"
 
 // Settings 读取设置。
 func (s *Service) Settings(ctx context.Context) (Settings, error) {
-	v := Settings{Collect: true, MaxCollected: 300, Kit: s.DefaultKit}
-	return v, s.db.Setting(ctx, settingsKey, &v)
+	v := struct {
+		Settings
+		// Kit 是只支持一个套组时保存的地址。
+		Kit string `json:"kit"`
+	}{Settings{Collect: true, MaxCollected: 300, Off: []string{}}, s.DefaultKit}
+	err := s.db.Setting(ctx, settingsKey, &v)
+	if v.Kits == nil {
+		v.Kits = []string{}
+		if v.Kit != "" {
+			v.Kits = append(v.Kits, v.Kit)
+		}
+	}
+	return v.Settings, err
 }
 
 // SaveSettings 保存设置。
@@ -104,16 +125,49 @@ func (s *Service) SaveSettings(ctx context.Context, v Settings) error {
 	if v.MaxCollected < 0 || v.MaxCollected > 5000 {
 		return fmt.Errorf("%w: 收集上限必须在 0 到 5000 之间", ErrInvalid)
 	}
-	v.Kit = strings.TrimSpace(v.Kit)
-	if err := validKit(v.Kit); err != nil {
+	before, err := s.Settings(ctx)
+	if err != nil {
 		return err
 	}
+	kits := []string{}
+	for _, address := range v.Kits {
+		if address = strings.TrimSpace(address); address == "" || slices.Contains(kits, address) {
+			continue
+		}
+		if err := validKit(address); err != nil {
+			return err
+		}
+		kits = append(kits, address)
+	}
+	if len(kits) > maxKits {
+		return fmt.Errorf("%w: 最多用 %d 个在线套组", ErrInvalid, maxKits)
+	}
+	off := []string{}
+	for _, id := range v.Off {
+		address, _, inKit := strings.Cut(id, "#")
+		if !slices.Contains(off, id) && (inKit && slices.Contains(kits, address) || slices.Contains([]string{SourceBuiltin, SourceUpload, GroupChat}, id)) {
+			off = append(off, id)
+		}
+	}
+	v.Kits, v.Off = kits, off
 	if err := s.db.SetSetting(ctx, settingsKey, v); err != nil {
 		return err
 	}
-	select {
-	case s.kick <- struct{}{}:
-	default:
+	if !slices.Equal(before.Kits, kits) || !slices.Equal(before.Off, off) {
+		for _, address := range kits {
+			if !slices.Contains(before.Kits, address) || slices.ContainsFunc(before.Off, func(id string) bool {
+				return strings.HasPrefix(id, packID(address, "")) && !slices.Contains(off, id)
+			}) {
+				s.report(address, func(p *progress) { *p = progress{Syncing: true} })
+			}
+		}
+		select {
+		case s.kick <- struct{}{}:
+		default:
+		}
+		s.mu.Lock()
+		s.stop()
+		s.mu.Unlock()
 	}
 	return s.evict(ctx, v)
 }
@@ -132,7 +186,57 @@ func scan(r *sql.Rows) (v Sticker, err error) {
 
 // List 列出全部表情，待审核的在前。
 func (s *Service) List(ctx context.Context) ([]Sticker, error) {
-	return store.Query(ctx, s.db.Read, scan, `SELECT `+columns+` FROM stickers ORDER BY status <> 'pending', created_at DESC, id`)
+	list, err := store.Query(ctx, s.db.Read, scan, `SELECT `+columns+` FROM stickers ORDER BY status <> 'pending', created_at DESC, id`)
+	if err != nil {
+		return nil, err
+	}
+	return list, s.group(ctx, list)
+}
+
+// group 填写表情所在的分组。
+func (s *Service) group(ctx context.Context, list []Sticker) error {
+	states, err := s.kitStates(ctx)
+	if err != nil {
+		return err
+	}
+	packs := map[string][]string{}
+	for _, state := range states {
+		for _, item := range state.Items {
+			if id := packID(state.URL, item.Pack); !slices.Contains(packs[item.Sticker], id) {
+				packs[item.Sticker] = append(packs[item.Sticker], id)
+			}
+		}
+	}
+	for i, v := range list {
+		groups := packs[v.ID]
+		switch v.Source {
+		case SourceKit:
+		case SourceBuiltin, SourceUpload:
+			groups = append([]string{v.Source}, groups...)
+		default:
+			groups = append([]string{GroupChat}, groups...)
+		}
+		list[i].Groups = append([]string{}, groups...)
+	}
+	return nil
+}
+
+// usable 列出能发的表情：审核通过，并且所在的分组没有停用。
+func (s *Service) usable(ctx context.Context) ([]Sticker, error) {
+	config, err := s.Settings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	list, err := store.Query(ctx, s.db.Read, scan, `SELECT `+columns+` FROM stickers WHERE status = ?`, StatusApproved)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.group(ctx, list); err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(list, func(v Sticker) bool {
+		return len(v.Groups) > 0 && !slices.ContainsFunc(v.Groups, func(id string) bool { return !slices.Contains(config.Off, id) })
+	}), nil
 }
 
 func (s *Service) get(ctx context.Context, id string) (*Sticker, error) {
@@ -307,7 +411,7 @@ func (s *Service) evict(ctx context.Context, v Settings) error {
 
 // Pick 按情绪或场合挑选一张可用的表情，并记录使用。没有合适的返回 nil。
 func (s *Service) Pick(ctx context.Context, want string) (*Sticker, error) {
-	list, err := store.Query(ctx, s.db.Read, scan, `SELECT `+columns+` FROM stickers WHERE status = ?`, StatusApproved)
+	list, err := s.usable(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -350,8 +454,15 @@ func (s *Service) Pick(ctx context.Context, want string) (*Sticker, error) {
 
 // emotions 返回可用表情中最常见的情绪，供模型参考。
 func (s *Service) emotions(ctx context.Context) ([]string, error) {
-	return store.Query(ctx, s.db.Read, func(r *sql.Rows) (v string, err error) { err = r.Scan(&v); return v, err },
-		`SELECT e.value FROM stickers s, json_each(s.emotions) e WHERE s.status = ? GROUP BY e.value ORDER BY count(*) DESC, e.value LIMIT 30`, StatusApproved)
+	list, err := s.usable(ctx)
+	count := map[string]int{}
+	for _, v := range list {
+		for _, e := range v.Emotions {
+			count[e]++
+		}
+	}
+	names := slices.SortedFunc(maps.Keys(count), func(a, b string) int { return cmp.Or(cmp.Compare(count[b], count[a]), cmp.Compare(a, b)) })
+	return names[:min(len(names), 30)], err
 }
 
 // Path 是图片在 MofuBot 上的路径，由聊天窗口补全为完整地址。

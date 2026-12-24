@@ -13,7 +13,7 @@ import {
 } from "@tanstack/react-router";
 import { useState } from "react";
 import logo from "../../../logo/logo-sticker.svg";
-import { api } from "./api.ts";
+import { api, USAGE } from "./api.ts";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "./components/ui/sheet.tsx";
 import { ConnectionsPage } from "./connections.tsx";
 import { Icon, type IconName } from "./icon.tsx";
@@ -188,7 +188,7 @@ const routeTree = root.addChildren([
 	page("/stickers", StickersPage, "stickers"),
 	page("/connections", ConnectionsPage, "connections", "sites"),
 	page("/plugins", PluginsPage, "plugins", "sites"),
-	page("/usage", UsagePage, "usage?days=30"),
+	page("/usage", UsagePage, USAGE),
 	page("/maintenance", MaintenancePage, "logs", "status"),
 ]);
 
