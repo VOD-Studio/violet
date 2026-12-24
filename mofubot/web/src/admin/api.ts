@@ -341,6 +341,8 @@ export interface ChatRoom {
 	remember: boolean;
 	/** 相同的群互通，空表示不互通 */
 	circle: string;
+	/** 网站或 MofuBot 更新后把更新日志发到这个群 */
+	announce: boolean;
 	frequency: number | null;
 	paused_until: string;
 	active_at: string;

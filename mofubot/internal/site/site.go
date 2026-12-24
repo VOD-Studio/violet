@@ -177,6 +177,34 @@ func scanSite(row interface{ Scan(...any) error }) (*Site, error) {
 	return &site, json.Unmarshal([]byte(hello), &site.Hello)
 }
 
+// SetReleases 替换网站的版本更新。
+func (s *Service) SetReleases(ctx context.Context, id string, list []protocol.Release) error {
+	if len(list) > protocol.MaxReleases {
+		return fmt.Errorf("%w: 版本更新最多 %d 个", ErrInvalid, protocol.MaxReleases)
+	}
+	for _, r := range list {
+		if err := r.Validate(); err != nil {
+			return fmt.Errorf("%w: %w", ErrInvalid, err)
+		}
+	}
+	list = slices.Clone(list)
+	slices.SortStableFunc(list, func(a, b protocol.Release) int { return b.PublishedAt.Compare(a.PublishedAt) })
+	data, err := json.Marshal(list)
+	if err != nil {
+		return err
+	}
+	return s.update(ctx, `UPDATE sites SET releases = ? WHERE id = ?`, string(data), id)
+}
+
+// Releases 返回网站的版本更新，最新的在前。
+func (s *Service) Releases(ctx context.Context, id string) (list []protocol.Release, err error) {
+	var data string
+	if err := s.db.Read.QueryRowContext(ctx, `SELECT releases FROM sites WHERE id = ?`, id).Scan(&data); err != nil {
+		return nil, err
+	}
+	return list, json.Unmarshal([]byte(data), &list)
+}
+
 // Get 返回一个站点。
 func (s *Service) Get(ctx context.Context, id string) (*Site, error) {
 	return scanSite(s.db.Read.QueryRowContext(ctx, `SELECT `+siteColumns+` FROM sites WHERE id = ?`, id))

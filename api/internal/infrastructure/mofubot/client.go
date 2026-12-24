@@ -109,6 +109,10 @@ func (c *Client) Push(ctx context.Context, docs []app.Document) error {
 	return c.do(ctx, http.MethodPut, "/v1/site/documents", map[string]any{"documents": docs}, nil)
 }
 
+func (c *Client) SetReleases(ctx context.Context, list []app.Release) error {
+	return c.do(ctx, http.MethodPut, "/v1/site/releases", map[string]any{"releases": list}, nil)
+}
+
 func (c *Client) RevokeIdentities(ctx context.Context, grantIDs []string) error {
 	return c.do(ctx, http.MethodPost, "/v1/site/identities/revoke", map[string]any{"token_ids": grantIDs}, nil)
 }

@@ -113,6 +113,7 @@
 		"改回跟随说话的习惯": "Follow speaking habits again",
 		"没叫它也看着群里": "Watches the room even when not called",
 		"学大家的说法": "Learns how people talk",
+		"更新后告诉大家": "Announces updates here",
 		"记住聊过的事": "Remembers what was talked about",
 		"在网站的聊天室里发言": "Speak in the website's chat rooms",
 		"恢复说话": "Let it speak again",
@@ -1228,6 +1229,11 @@
 		"价目表暂时不可用": "The price list is temporarily unavailable",
 		"这次没有画出来，对方收不到图，如实告诉他。服务可能暂时不可用，也可能不允许画这个内容": "The picture was not drawn, so they will not receive one; say so honestly. The service may be temporarily unavailable, or may not allow this content",
 		"{0} 用不了，服务商说：{1}": "{0} cannot be used. The provider says: {1}",
-		"这个来源不能查余额": "This source cannot report its balance"
+		"这个来源不能查余额": "This source cannot report its balance",
+		"没有发出去，如实告诉对方": "It wasn't sent; tell them so honestly",
+		"没有找到这个版本": "No such version",
+		"版本更新最多 {0} 个": "At most {0} releases",
+		"现在不能在这个聊天室说话": "It can't speak in this chat room right now",
+		"文字含有屏蔽词": "The text contains a blocked word"
 	}
 }

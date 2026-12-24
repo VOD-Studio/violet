@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -32,6 +33,8 @@ type Config struct {
 	Origins []string
 	// PublicURL 浏览器访问 MofuBot 的地址。
 	PublicURL string
+	// Version 正在运行的版本，不含前导 v。比它新的版本还没有上线。
+	Version string
 }
 
 // Service 维持与 MofuBot 的连接，并处理身份、调用与确认。
@@ -242,8 +245,21 @@ func (s *Service) setupLoop(ctx context.Context) {
 }
 
 func (s *Service) syncLoop(ctx context.Context) {
+	var registered []Release
 	for {
 		wait := syncInterval
+		// 更新日志来自 GitHub，读不到时保留已经登记的，不影响内容核对。
+		if list, err := s.releases(ctx); err != nil {
+			if ctx.Err() == nil {
+				log.Warn().Err(err).Msg("读取更新日志失败，稍后重试")
+			}
+		} else if len(list) > 0 && !reflect.DeepEqual(list, registered) {
+			if err := s.client.SetReleases(ctx, list); err == nil {
+				registered = list
+			} else if ctx.Err() == nil {
+				log.Warn().Err(err).Msg("向 MofuBot 登记更新日志失败，稍后重试")
+			}
+		}
 		if err := s.Sync(ctx); err != nil {
 			if ctx.Err() != nil {
 				return

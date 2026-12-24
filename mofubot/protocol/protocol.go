@@ -75,6 +75,58 @@ type HelloResponse struct {
 	Functions       int    `json:"functions"`
 }
 
+// 登记版本更新的上限。
+const (
+	MaxReleases       = 50
+	MaxReleaseChanges = 200
+)
+
+// Release 是网站已经上线的一个版本。它会原样发到群里，只写所有人都能看的内容。
+type Release struct {
+	// Version 例如 2.34.27。
+	Version string `json:"version"`
+	// PublishedAt 用来判断哪些版本还没有告诉过大家。
+	PublishedAt time.Time `json:"published_at"`
+	// URL 是完整说明所在的页面，可以是以 / 开头的站内路径。
+	URL      string           `json:"url,omitempty"`
+	Sections []ReleaseSection `json:"sections"`
+}
+
+// ReleaseSection 是一类变化，例如“新增”。
+type ReleaseSection struct {
+	Title string `json:"title"`
+	// Changes 每条一句纯文字。
+	Changes []string `json:"changes"`
+}
+
+// Validate 检查版本更新是否完整。
+func (r Release) Validate() error {
+	if r.Version == "" || len(r.Version) > 50 || r.PublishedAt.IsZero() || len(r.URL) > 2000 {
+		return errors.New("版本更新需要 version（最多 50 字节）和 published_at，url 最多 2000 字节")
+	}
+	n := 0
+	for _, s := range r.Sections {
+		n += len(s.Changes)
+		if utf8.RuneCountInString(s.Title) > 50 {
+			return errors.New("版本更新的分类名称最多 50 字")
+		}
+		for _, c := range s.Changes {
+			if strings.TrimSpace(c) == "" || utf8.RuneCountInString(c) > 500 {
+				return errors.New("版本更新的每条变化需要 1-500 字")
+			}
+		}
+	}
+	if n == 0 || n > MaxReleaseChanges {
+		return fmt.Errorf("每个版本需要 1-%d 条变化", MaxReleaseChanges)
+	}
+	return nil
+}
+
+// SetReleases 提交网站的版本更新，整体替换旧的，顺序不限。
+type SetReleases struct {
+	Releases []Release `json:"releases"`
+}
+
 // Document 是网站允许 MofuBot 知道的一份公开内容。
 //
 // 推送即视为对所有人公开。只对部分用户可见的内容不能推送，应登记为查询功能，

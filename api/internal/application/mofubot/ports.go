@@ -56,6 +56,8 @@ type Client interface {
 	// Reconcile 提交全部公开内容的清单，返回需要推送的编号。
 	Reconcile(ctx context.Context, revisions map[string]string) (missing []string, err error)
 	Push(ctx context.Context, docs []Document) error
+	// SetReleases 替换已经上线的版本，MofuBot 用它回答和通知更新。
+	SetReleases(ctx context.Context, list []Release) error
 	// RevokeIdentities 让已签发的身份在 MofuBot 立即失效。
 	RevokeIdentities(ctx context.Context, grantIDs []string) error
 	// Poll 领取需要执行的调用与要发出的消息。
@@ -91,6 +93,19 @@ type Document struct {
 	Metadata  map[string]string `json:"metadata,omitempty"`
 	UpdatedAt time.Time         `json:"updated_at"`
 	Revision  string            `json:"revision"`
+}
+
+// Release 本站已经上线的一个版本，文字会原样发到群里。
+type Release struct {
+	Version     string           `json:"version"`
+	PublishedAt time.Time        `json:"published_at"`
+	URL         string           `json:"url,omitempty"`
+	Sections    []ReleaseSection `json:"sections"`
+}
+
+type ReleaseSection struct {
+	Title   string   `json:"title"`
+	Changes []string `json:"changes"`
 }
 
 // Event MofuBot 投递的一项工作，两者恰有一个不为空。

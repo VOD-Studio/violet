@@ -31,6 +31,8 @@ type Room struct {
 	Remember bool `json:"remember"`
 	// Circle 相同的群聊互通：共用记住的事和说法，也知道彼此最近在聊什么。为空表示不互通，私聊和评论区不能互通。
 	Circle string `json:"circle"`
+	// Announce 开启后，网站或 MofuBot 更新时把更新日志发到这个群。默认关闭，私聊和评论区不能开启。
+	Announce bool `json:"announce"`
 	// Frequency 覆盖网站的积极程度，nil 表示沿用。
 	Frequency   *float64  `json:"frequency"`
 	PausedUntil time.Time `json:"paused_until"`
@@ -53,12 +55,12 @@ type Message struct {
 
 func scanRoom(r *sql.Rows) (v Room, err error) {
 	var paused, active int64
-	err = r.Scan(&v.ID, &v.Name, &v.Direct, &v.Comments, &v.Listen, &v.Learn, &v.Remember, &v.Circle, &v.Frequency, &paused, &active)
+	err = r.Scan(&v.ID, &v.Name, &v.Direct, &v.Comments, &v.Listen, &v.Learn, &v.Remember, &v.Circle, &v.Announce, &v.Frequency, &paused, &active)
 	v.PausedUntil, v.ActiveAt = time.Unix(paused, 0).UTC(), time.Unix(active, 0).UTC()
 	return v, err
 }
 
-const roomColumns = `id, name, direct, comments, listen, learn, remember, circle, frequency, paused_until, active_at`
+const roomColumns = `id, name, direct, comments, listen, learn, remember, circle, announce, frequency, paused_until, active_at`
 
 // Rooms 列出网站的聊天室，不含评论区，最近活跃的在前。
 func (s *Service) Rooms(ctx context.Context, siteID string) ([]Room, error) {
@@ -96,7 +98,7 @@ func (s *Service) room(ctx context.Context, siteID, id string) (*Room, error) {
 	return &list[0], nil
 }
 
-// SaveRoom 修改聊天室的旁听、学习、记忆、互通、频率与暂停设置。开启之前的消息不会被学习或记住。
+// SaveRoom 修改聊天室的旁听、学习、记忆、互通、更新通知、频率与暂停设置。开启之前的消息不会被学习或记住。
 func (s *Service) SaveRoom(ctx context.Context, siteID string, v Room) (*Room, error) {
 	if v.Frequency != nil && (*v.Frequency < 0 || *v.Frequency > 1) || len(v.Circle) > 200 {
 		return nil, ErrInvalid
@@ -104,7 +106,8 @@ func (s *Service) SaveRoom(ctx context.Context, siteID string, v Room) (*Room, e
 	if err := store.MustAffect(s.DB.Write.ExecContext(ctx, `UPDATE chat_rooms SET listen = ?, frequency = ?,
 		learned_seq = CASE WHEN learn = 0 THEN (SELECT COALESCE(MAX(seq), 0) FROM chat_messages) ELSE learned_seq END,
 		remembered_seq = CASE WHEN remember = 0 THEN (SELECT COALESCE(MAX(seq), 0) FROM chat_messages) ELSE remembered_seq END,
-		learn = ? AND direct = 0 AND comments = 0, remember = ? AND comments = 0, circle = CASE WHEN direct = 0 AND comments = 0 THEN ? ELSE '' END, paused_until = ? WHERE site_id = ? AND id = ?`, v.Listen, v.Frequency, v.Learn, v.Remember, v.Circle, max(v.PausedUntil.Unix(), 0), siteID, v.ID)); err != nil {
+		learn = ? AND direct = 0 AND comments = 0, remember = ? AND comments = 0, circle = CASE WHEN direct = 0 AND comments = 0 THEN ? ELSE '' END,
+		announce = ? AND direct = 0 AND comments = 0, announced_version = CASE WHEN announce THEN announced_version ELSE '' END, paused_until = ? WHERE site_id = ? AND id = ?`, v.Listen, v.Frequency, v.Learn, v.Remember, v.Circle, v.Announce, max(v.PausedUntil.Unix(), 0), siteID, v.ID)); err != nil {
 		return nil, err
 	}
 	return s.room(ctx, siteID, v.ID)

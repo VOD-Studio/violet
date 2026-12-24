@@ -13,6 +13,7 @@ import {
 	MAX_REVOCATIONS,
 	type ManifestEntry,
 	PROTOCOL_VERSION,
+	type Release,
 	type SiteEvent,
 	type SiteInfo,
 	type VerifiedIdentity,
@@ -149,6 +150,11 @@ export class MofuBot {
 
 	async delete(...ids: string[]): Promise<void> {
 		if (ids.length > 0) await this.#request("POST", "/v1/site/documents/delete", { ids });
+	}
+
+	/** 提交网站已经上线的版本更新，整体替换旧的 */
+	async setReleases(...releases: Release[]): Promise<void> {
+		await this.#request("PUT", "/v1/site/releases", { releases });
 	}
 
 	/** 核对全部内容，只推送缺失或变化的部分 */

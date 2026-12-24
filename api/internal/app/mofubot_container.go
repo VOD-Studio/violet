@@ -21,6 +21,7 @@ import (
 	mofubothttp "violet-api/internal/interfaces/http/handler/mofubot"
 	"violet-api/internal/middleware"
 	"violet-api/internal/openapi"
+	"violet-api/internal/version"
 )
 
 type MofuBotContainer struct {
@@ -46,7 +47,7 @@ func NewMofuBotContainer(cfg *config.Config, rdb *redis.Client, users domainuser
 	}
 	dispatcher := inframofubot.NewDispatcher(cfg.Cookie)
 	service := appmofubot.NewService(appmofubot.Config{
-		Secret: []byte(cfg.ResourceSigningKey), Origins: cfg.CORSAllowedOrigins, PublicURL: cfg.MofuBot.PublicURL,
+		Secret: []byte(cfg.ResourceSigningKey), Origins: cfg.CORSAllowedOrigins, PublicURL: cfg.MofuBot.PublicURL, Version: version.Version,
 	}, inframofubot.NewClient(cfg.MofuBot.URL, cfg.MofuBot.SiteKey), inframofubot.NewStore(rdb), dispatcher, catalog)
 	var adminClient appmofubot.AdminClient
 	if cfg.MofuBot.AdminToken != "" {

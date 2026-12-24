@@ -257,6 +257,7 @@ function RoomSettings({
 					<>
 						<Check label="没叫它也看着群里" value={room.listen} onChange={(listen) => flip({ listen })} />
 						<Check label="学大家的说法" value={room.learn} onChange={(learn) => flip({ learn })} />
+						<Check label="更新后告诉大家" value={room.announce} onChange={(announce) => flip({ announce })} />
 					</>
 				)}
 				<Check label="记住聊过的事" value={room.remember} onChange={(remember) => flip({ remember })} />

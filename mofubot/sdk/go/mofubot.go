@@ -269,6 +269,11 @@ func (c *Client) finish(ctx context.Context, callID string, r protocol.CallResul
 	return c.do(ctx, http.MethodPost, "/v1/site/calls/"+callID+"/result", r, nil)
 }
 
+// SetReleases 提交网站已经上线的版本更新，整体替换旧的。
+func (c *Client) SetReleases(ctx context.Context, list ...protocol.Release) error {
+	return c.do(ctx, http.MethodPut, "/v1/site/releases", protocol.SetReleases{Releases: append([]protocol.Release{}, list...)}, nil)
+}
+
 // Connect 登记网站信息与功能。
 func (c *Client) Connect(ctx context.Context) error {
 	var resp protocol.HelloResponse
