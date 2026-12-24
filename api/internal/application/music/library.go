@@ -2,6 +2,7 @@ package music
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -280,23 +281,90 @@ func (s *Service) isTrialSnippet(ctx context.Context, id string, result music.So
 	return true
 }
 
-// featuredTTL 限制展示曲目集合缓存的重建频率；集合只含曲目 ID，不含凭据或播放地址。
+// featuredTTL 限制展示曲目缓存的重建频率；缓存只含公开的曲目资料，不含凭据或播放地址。
 const featuredTTL = 5 * time.Minute
 
 // ensureFeaturedTrack 确认歌曲属于任一启用展示歌单。
-// 旧版 Kite 的曲目分页可能不生效（offset 被忽略），检测到整页重复即停止翻页，以已取得部分为准。
 func (s *Service) ensureFeaturedTrack(ctx context.Context, id string) error {
+	is := func(song music.Song) bool { return song.ID == id }
 	s.featuredMu.Lock()
-	_, cached := s.featuredIDs[id]
-	valid := cached && time.Now().Before(s.featuredExpiry)
+	valid := time.Now().Before(s.featuredExpiry) && slices.ContainsFunc(s.featured, is)
 	s.featuredMu.Unlock()
 	if valid {
 		return nil
 	}
-	all, err := s.repo.ListFeatured(ctx)
+	songs, err := s.loadFeatured(ctx)
 	if err != nil {
 		return err
 	}
+	if !slices.ContainsFunc(songs, is) {
+		return shared.NotFound("站点展示曲目")
+	}
+	return nil
+}
+
+// FindFeatured 在启用的展示歌单里按歌名找一首歌，不区分大小写与空白，artist 和 version 可以为空。
+//
+// 歌名后面括号里的内容当作版本，例如“晴天（Live）”。没有要的版本时返回原版；歌手对不上时视为没有这首歌。
+func (s *Service) FindFeatured(ctx context.Context, title, artist, version string) (music.Song, error) {
+	if s.repo == nil {
+		return music.Song{}, shared.NotFound("展示歌单")
+	}
+	s.featuredMu.Lock()
+	songs, valid := s.featured, time.Now().Before(s.featuredExpiry)
+	s.featuredMu.Unlock()
+	if !valid {
+		var err error
+		if songs, err = s.loadFeatured(ctx); err != nil {
+			return music.Song{}, err
+		}
+	}
+	want, asked := music.SplitTitle(title)
+	if version == "" {
+		version = asked
+	}
+	want, artist, version = plain(want), plain(artist), plain(version)
+	var found *music.Song
+	best := -1
+	for i, song := range songs {
+		name, kind := music.SplitTitle(song.Name)
+		if want == "" || plain(name) != want {
+			continue
+		}
+		if artist != "" && !slices.ContainsFunc(song.Artists, func(a music.Artist) bool {
+			known := plain(a.Name)
+			return known != "" && (strings.Contains(known, artist) || strings.Contains(artist, known))
+		}) {
+			continue
+		}
+		score := 0
+		switch kind = plain(kind); {
+		case version != "" && strings.Contains(kind, version):
+			score = 2
+		case kind == "":
+			score = 1
+		}
+		if score > best {
+			found, best = &songs[i], score
+		}
+	}
+	if found == nil {
+		return music.Song{}, shared.NotFound("展示歌单中的这首歌")
+	}
+	return *found, nil
+}
+
+// plain 去掉空白并统一大小写，只用于比较。
+func plain(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), "")) }
+
+// loadFeatured 重新读取启用的展示歌单并更新缓存。
+// 旧版 Kite 的曲目分页可能不生效（offset 被忽略），检测到整页重复即停止翻页，以已取得部分为准。
+func (s *Service) loadFeatured(ctx context.Context) ([]music.Song, error) {
+	all, err := s.repo.ListFeatured(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var songs []music.Song
 	ids := make(map[string]struct{})
 	for _, p := range all {
 		if !p.Enabled {
@@ -307,12 +375,13 @@ func (s *Service) ensureFeaturedTrack(ctx context.Context, id string) error {
 			q := shared.PageQuery{Page: page, Limit: 100}.Normalize()
 			result, err := s.provider.Tracks(ctx, p.ID, "", q)
 			if err != nil {
-				return safeProviderError(err)
+				return nil, safeProviderError(err)
 			}
 			fresh := 0
 			for _, song := range result.Items {
 				if _, seen := ids[song.ID]; !seen {
 					ids[song.ID] = struct{}{}
+					songs = append(songs, song)
 					fresh++
 				}
 			}
@@ -332,13 +401,10 @@ func (s *Service) ensureFeaturedTrack(ctx context.Context, id string) error {
 		}
 	}
 	s.featuredMu.Lock()
-	s.featuredIDs = ids
+	s.featured = songs
 	s.featuredExpiry = time.Now().Add(featuredTTL)
 	s.featuredMu.Unlock()
-	if _, ok := ids[id]; !ok {
-		return shared.NotFound("站点展示曲目")
-	}
-	return nil
+	return songs, nil
 }
 
 // Playback 返回公开播放使用的凭据模式；只读本地存储，不发起上游请求，
