@@ -172,7 +172,7 @@ async function deliver(qc: QueryClient, entry: OutgoingMessage) {
 			const mediaIDs = images.map(({ id, task }) => {
 				const result = task.result;
 				if (!result) throw new Error("媒体尚未上传完成");
-				keepSentPreview(result.id, task);
+				if (input.type !== "file") keepSentPreview(result.id, task); // 文件气泡不显示画面
 				content = content.replaceAll(`![img:${id}]`, `![img:${result.id}]`);
 				return result.id;
 			});

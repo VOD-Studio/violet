@@ -181,6 +181,20 @@ it("图片先显示本地预览，原任务继续上传并替换正文中的媒�
 	expect(withSentPreviews(confirmed)).toBe(confirmed);
 });
 
+it("以文件发送的图片发出后不保留预览", async () => {
+	const file = new File(["image"], "photo.png", { type: "image/png" });
+	const task = createImageUploadTask(file, () => Promise.resolve(imageResult("doc")));
+	const revoke = vi.spyOn(URL, "revokeObjectURL");
+	vi.mocked(sendChatMessage).mockResolvedValue(response());
+	await enqueueChatMessage(qc, {
+		...request(),
+		input: { type: "file" },
+		images: [{ id: "local", task }],
+	});
+	reconcileChatOutbox([response()]);
+	expect(revoke).toHaveBeenCalledWith(task.previewURL);
+});
+
 it("多图部分失败仅重传失败图片，消息提交失败不重新上传", async () => {
 	const uploadA = vi.fn().mockResolvedValue(imageResult("a"));
 	const uploadB = vi
