@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { about, date, number, seconds, yuan } from "../shared/format.ts";
 import type { UsageRow } from "./api.ts";
+import { cn } from "./lib/utils.ts";
 import { useData } from "./query.ts";
-import { Card, Empty, Page, Strip, Tag } from "./ui.tsx";
+import { Card, Empty, Item, List, Page, Strip, Tag } from "./ui.tsx";
 
 const DAYS = 30;
 const TASKS: Record<string, string> = {
@@ -25,7 +26,7 @@ const SERIES = [
 ];
 const seriesOf = (task: string) => SERIES.find((s) => s.id === task) ?? (SERIES[3] as (typeof SERIES)[number]);
 
-const sum = (rows: UsageRow[], key: "calls" | "input" | "output" | "cost" | "errors") =>
+const sum = (rows: UsageRow[], key: "calls" | "input" | "output" | "cached" | "cost" | "errors") =>
 	rows.reduce((total, row) => total + row[key], 0);
 
 /** 最近 30 天的日期，写法和服务端的 day 一致 */
@@ -43,9 +44,74 @@ const Stat = ({ value, label, className }: { value: string; label: string; class
 	</div>
 );
 
+/** 每个模型 30 天的消耗，选中一个后整页只看它 */
+function Models({ rows, model, onChoose }: { rows: UsageRow[]; model: string; onChoose: (model: string) => void }) {
+	const models = [...Map.groupBy(rows, (r) => r.model)]
+		.map(([name, list]) => ({
+			name,
+			calls: sum(list, "calls"),
+			errors: sum(list, "errors"),
+			input: sum(list, "input"),
+			cached: sum(list, "cached"),
+			output: sum(list, "output"),
+			cost: sum(list, "cost"),
+		}))
+		.sort((a, b) => b.cost - a.cost || b.calls - a.calls);
+	const spent = sum(rows, "cost");
+	return (
+		<Card title="各模型的消耗" hint="点一个模型，这一页就只看它。">
+			<List label="模型" className="-mx-1.5">
+				<Item
+					title="全部模型"
+					hint={`${number(sum(rows, "calls"))} 次`}
+					end={<span className="font-cute text-lg tabular-nums">{yuan(spent)}</span>}
+					selected={!model}
+					onClick={() => onChoose("")}
+				/>
+				{models.map((m) => (
+					<Item
+						key={m.name}
+						title={m.name}
+						hint={
+							<>
+								{number(m.calls)} 次
+								{m.input + m.output > 0 && (
+									<>
+										，输入 {about(m.input)}
+										{m.cached > 0 && `（缓存 ${about(m.cached)}）`}，输出 {about(m.output)}
+									</>
+								)}
+								{m.errors > 0 && `，失败 ${number(m.errors)}`}
+							</>
+						}
+						end={
+							<span className="flex shrink-0 items-center gap-3">
+								<span aria-hidden="true" className="h-2.5 w-28 overflow-hidden rounded-full bg-off-deep max-sm:hidden">
+									<span
+										className="block h-full rounded-full bg-accent"
+										style={{ width: `${spent > 0 ? (m.cost / spent) * 100 : 0}%` }}
+									/>
+								</span>
+								<span className={cn("min-w-16 text-right font-cute text-lg tabular-nums", m.cost === 0 && "text-base text-mut")}>
+									{m.cost > 0 ? yuan(m.cost) : "没有标价"}
+								</span>
+							</span>
+						}
+						selected={m.name === model}
+						onClick={() => onChoose(m.name)}
+					/>
+				))}
+			</List>
+		</Card>
+	);
+}
+
 export function UsagePage() {
 	const data = useData<{ usage: UsageRow[] | null }>(`usage?days=${DAYS}`);
-	const rows = data.usage ?? [];
+	const all = (data.usage ?? []).map((r) => ({ ...r, model: r.model || "添加模型时的试用" }));
+	const [only, setOnly] = useState("");
+	const model = all.some((r) => r.model === only) ? only : "";
+	const rows = model ? all.filter((r) => r.model === model) : all;
 	const [chosen, setChosen] = useState("");
 	const byDay = Map.groupBy(rows, (r) => r.day);
 	const days = lastDays();
@@ -54,7 +120,7 @@ export function UsagePage() {
 	const errors = sum(rows, "errors");
 	return (
 		<Page title="用量">
-			{rows.length === 0 ? (
+			{all.length === 0 ? (
 				<Empty title="还没有用量">最近 {DAYS} 天没有调用过模型。</Empty>
 			) : (
 				<>
@@ -64,6 +130,7 @@ export function UsagePage() {
 						<Stat label="token" value={about(sum(rows, "input") + sum(rows, "output"))} className="bg-lemon" />
 						<Stat label="失败" value={number(errors)} className="bg-mint" />
 					</dl>
+					<Models rows={all} model={model} onChoose={setOnly} />
 					<Card>
 						<div className="flex h-64 items-end gap-1 sm:gap-1.5">
 							{days.map((d) => {
@@ -131,7 +198,10 @@ export function UsagePage() {
 							})}
 						</dl>
 					</Card>
-					<Card title={`${date(day)}的明细`} hint="点上面的柱子换一天。费用按 1 美元 = 7 元折算，没有价格的模型不计入。">
+					<Card
+						title={model ? `${model} 在${date(day)}的明细` : `${date(day)}的明细`}
+						hint="点上面的柱子换一天。费用按 1 美元 = 7 元折算，没有价格的模型不计入。"
+					>
 						<ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,27rem),1fr))] gap-3">
 							{(byDay.get(day) ?? []).map((r) => (
 								<Strip
