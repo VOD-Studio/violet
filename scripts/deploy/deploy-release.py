@@ -212,6 +212,7 @@ class Deployment:
         "image/avif",
         "video/mp4",
         "video/webm",
+        "video/quicktime",
         "audio/mpeg",
         "audio/mp4",
         "audio/ogg",

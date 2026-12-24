@@ -92,15 +92,15 @@ describe("PhotoStack motion decisions", () => {
 		expect(wide.rotateY).toBe(2);
 	});
 
-	it("有效方向保留既有两阶段插槽轨迹", () => {
+	it("越过拉出阈值后始终与手指同向，只是逐渐变沉", () => {
 		const peak = getDraggedTopSlot(-224, 280, true);
-		const inserting = getDraggedTopSlot(-280, 280, true);
-		const rear = getDraggedTopSlot(-336, 280, true);
+		const farther = getDraggedTopSlot(-280, 280, true);
+		const farthest = getDraggedTopSlot(-336, 280, true);
 
 		expect(peak.topSlot.x).toBe(-224);
 		expect(peak.isPastThreshold).toBe(true);
-		expect(inserting.topSlot.x).toBeCloseTo(-126.85848, 5);
-		expect(rear.topSlot.x).toBeCloseTo(-29.71696, 5);
+		expect(farther.topSlot.x).toBeCloseTo(-243.6, 5);
+		expect(farthest.topSlot.x).toBeCloseTo(-263.2, 5);
 	});
 
 	it("边界顶卡按受限位移进度旋转和轻微放大", () => {
@@ -219,6 +219,12 @@ describe("PhotoStack motion decisions", () => {
 		expect(shouldFlip(-30, 0.8, 39.2, true)).toBe(false);
 		expect(shouldFlip(-30, -0.8, 39.2, true)).toBe(true);
 		expect(shouldFlip(30, 0.8, 39.2, false)).toBe(false);
+	});
+
+	it("位移仍达标，但已明显往回拖或正在往回甩时不翻页", () => {
+		expect(shouldFlip(-100, 0, 44.8, true, 60, 28)).toBe(false);
+		expect(shouldFlip(-100, 0, 44.8, true, 10, 28)).toBe(true);
+		expect(shouldFlip(-100, 0.8, 44.8, true, 10, 28)).toBe(false);
 	});
 
 	it("速度取窗口期样本，时间戳无进展时为零", () => {

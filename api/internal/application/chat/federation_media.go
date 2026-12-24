@@ -243,7 +243,7 @@ func FederationImageMIME(value string) bool {
 // FederationVideoMIME 判断是否为联邦允许透传的视频 MIME 类型。
 func FederationVideoMIME(value string) bool {
 	switch NormalizeFederationMIME(value) {
-	case "video/mp4", "video/webm":
+	case "video/mp4", "video/webm", "video/quicktime":
 		return true
 	default:
 		return false
