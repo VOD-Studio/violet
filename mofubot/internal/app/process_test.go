@@ -39,7 +39,7 @@ func TestRoomShowsProcess(t *testing.T) {
 		t.Fatalf("应先显示过程，再写完同一条：%d %+v", updates, m)
 	}
 	steps := m.Process.Steps
-	if len(steps) != 4 || steps[3].Icon != protocol.IconCheck || steps[3].Status != "ok" || steps[0].Text != "先找找店里的资料" || steps[0].Status != "ok" || steps[2].Text != "够了" {
+	if len(steps) != 3 || steps[0].Text != "先找找店里的资料" || steps[0].Status != "ok" || steps[2].Text != "够了" {
 		t.Fatalf("步骤不对：%+v", steps)
 	}
 	if found := steps[1]; found.Title != "查找站内内容" || found.Detail != "龟背竹" || found.Status != "ok" || len(found.Sources) == 0 || found.Sources[0].URL == "" {
@@ -163,7 +163,7 @@ func TestRoomShowsFailedSteps(t *testing.T) {
 	for _, s := range m.Process.Steps {
 		got[s.Title] = s.Status
 	}
-	if m.Text != "这是一盆花" || got["看图片"] != "error" || got["核对有没有办到"] != "error" {
+	if m.Text != "这是一盆花" || got["看图片"] != "error" || len(got) != 1 {
 		t.Errorf("应标为没有成功：%s %v", m.Text, got)
 	}
 }

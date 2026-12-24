@@ -579,7 +579,6 @@ const (
 	IconVoice  = "voice"
 	IconWrite  = "write"
 	IconAgent  = "agent"
-	IconCheck  = "check"
 	IconTool   = "tool"
 )
 

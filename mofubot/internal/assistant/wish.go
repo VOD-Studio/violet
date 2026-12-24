@@ -13,7 +13,6 @@ import (
 
 	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/models"
-	"github.com/VOD-Studio/mofubot/protocol"
 )
 
 // 对话模型常用文字演“画好了”“唱了”，或者拿别的东西搪塞，提醒它也不一定听。
@@ -100,7 +99,8 @@ func (r *run) check(ctx context.Context, toolbox []Tool, situation, reply string
 		if !worked && hinted && t.Settles && likely == nil {
 			likely = &t
 		}
-		if !worked && t.Claim != nil && t.Claim.MatchString(reply) {
+		// 说法对得上好几件事时，以对方提到的那件为准。
+		if !worked && t.Claim != nil && t.Claim.MatchString(reply) && (claimed == nil || hinted) {
 			claimed = &t
 		}
 	}
@@ -108,18 +108,11 @@ func (r *run) check(ctx context.Context, toolbox []Tool, situation, reply string
 		return "", nil
 	}
 	r.checked = true
-	checking := protocol.Step{ID: newID(), Kind: protocol.StepTool, Title: "核对有没有办到", Icon: protocol.IconCheck, Status: "running"}
-	r.show(func(p *process) *protocol.Step { return p.put(checking) })
 	w, err := r.judge(ctx, models.TaskLight, offered, situation, reply)
 	if err != nil && ctx.Err() == nil {
 		slog.Warn("核对有没有做到失败，换对话模型再试", "site", r.req.Site.ID, "error", err)
 		w, err = r.judge(ctx, models.TaskChat, offered, situation, reply)
 	}
-	checking.Status = "ok"
-	if err != nil {
-		checking.Status = "error"
-	}
-	r.show(func(p *process) *protocol.Step { return p.put(checking) })
 	if ctx.Err() != nil {
 		return "", ctx.Err()
 	}

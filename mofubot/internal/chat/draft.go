@@ -101,26 +101,28 @@ func (d *draft) begin() {
 	}
 }
 
-// doing 显示开始想之前正在做的事，返回的函数在结束时调用，ok 表示有没有做成。
-func (d *draft) doing(title, icon string) func(ok bool) {
+// doing 显示开始想之前正在做的事，返回的函数在结束时用步骤的状态调用，为空时不再显示这一步。
+func (d *draft) doing(title, icon string) func(status string) {
 	if d == nil || d.hidden {
-		return func(bool) {}
+		return func(string) {}
 	}
 	step, started := protocol.Step{ID: store.NewID("step"), Kind: protocol.StepTool, Title: title, Icon: icon, Status: "running"}, time.Now()
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.before = append(d.before, step)
 	d.later()
-	return func(ok bool) {
+	return func(status string) {
 		d.mu.Lock()
 		defer d.mu.Unlock()
-		step.Status, step.MS = "ok", max(time.Since(started).Milliseconds(), 1)
-		if !ok {
-			step.Status = "error"
-		}
+		step.Status, step.MS = status, max(time.Since(started).Milliseconds(), 1)
 		// 发出的那份可能还在被读取，不能改它的底层数组。
 		d.before = slices.Clone(d.before)
-		d.before[slices.IndexFunc(d.before, func(s protocol.Step) bool { return s.ID == step.ID })] = step
+		i := slices.IndexFunc(d.before, func(s protocol.Step) bool { return s.ID == step.ID })
+		if status == "" {
+			d.before = slices.Delete(d.before, i, i+1)
+		} else {
+			d.before[i] = step
+		}
 		if !d.ended {
 			d.later()
 		}
