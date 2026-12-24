@@ -317,7 +317,9 @@ export function Widget({ config, chat, open, launcher, setOpen, navigate }: Widg
 	const [menu, setMenu] = useState(false);
 	const [commands, setCommands] = useState<Command[]>([]);
 	const typingCommand = /^\/\S*$/.test(draft);
-	const matches = typingCommand ? commands.filter((c) => `/${c.name}`.startsWith(draft)) : [];
+	const matches = typingCommand
+		? commands.filter((c) => [c.name, ...(c.aliases ?? [])].some((name) => `/${name}`.startsWith(draft)))
+		: [];
 
 	// 登录状态和插件都可能变化，因此每次开始输入命令时重新读取。
 	useEffect(() => {
@@ -531,6 +533,7 @@ export function Widget({ config, chat, open, launcher, setOpen, navigate }: Widg
 											}}
 										>
 											<b>/{c.name}</b> {c.description}
+											{c.source && <small>{c.source}</small>}
 										</button>
 									</li>
 								))}

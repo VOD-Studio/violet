@@ -122,10 +122,16 @@ func argumentDetails(raw, parameters json.RawMessage) []protocol.ConfirmationDet
 type Command struct {
 	// Name 用英文，方便在各个平台上输入。
 	Name string `json:"name"`
-	// Aliases 也能使用，但不列出。
-	Aliases     []string                                               `json:"-"`
-	Description string                                                 `json:"description"`
-	Run         func(ctx context.Context, args string) (string, error) `json:"-"`
+	// Aliases 也能使用，输入时可以提示，命令列表里不单独列出。
+	Aliases     []string `json:"aliases,omitempty"`
+	Description string   `json:"description"`
+	// Source 是提供它的插件的名称，MofuBot 自己的命令为空。
+	Source string `json:"source,omitempty"`
+	// Admin 表示只有网站管理员看得到、用得了。
+	Admin bool `json:"admin,omitempty"`
+	// Mention 表示在群里要 @ 它才执行。
+	Mention bool                                                   `json:"-"`
+	Run     func(ctx context.Context, args string) (string, error) `json:"-"`
 }
 
 // Match 返回名称或别名为 name 的命令，没有时为 -1。名称优先于别名。
@@ -140,7 +146,14 @@ func Match(commands []Command, name string) int {
 func Help(commands []Command) string {
 	text := "可以使用这些命令："
 	for _, c := range commands {
-		text += fmt.Sprintf("\n- `/%s` %s", c.Name, c.Description)
+		text += fmt.Sprintf("\n- `/%s` ", c.Name)
+		if c.Mention {
+			text += "@ 我，"
+		}
+		text += c.Description
+		if c.Source != "" {
+			text += "（" + c.Source + "）"
+		}
 	}
 	return text
 }
@@ -163,7 +176,7 @@ func (a *Assistant) Commands(ctx context.Context, s Scope) []Command {
 		}
 	}
 	if len(out) > 0 {
-		out = append(out, Command{Name: HelpCommand, Description: "查看可用的命令", Run: func(context.Context, string) (string, error) {
+		out = append(out, Command{Name: HelpCommand, Description: "查看可用的命令", Mention: s.Room, Run: func(context.Context, string) (string, error) {
 			return Help(out), nil
 		}})
 	}

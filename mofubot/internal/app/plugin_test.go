@@ -358,6 +358,15 @@ func (h *harness) installProbe() {
 func TestPluginAdminCommandsInRooms(t *testing.T) {
 	r := newChatRoom(t)
 	r.installProbe()
+	for _, admin := range []bool{false, true} {
+		list, err := r.client.ChatCommands(t.Context(), protocol.ChatCommandsRequest{Room: r.room, Admin: admin})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := slices.ContainsFunc(list, func(c protocol.ChatCommand) bool { return c.Name == "manage" && c.Admin }); got != admin {
+			t.Errorf("管理员=%v 时列出管理命令=%v", admin, got)
+		}
+	}
 	r.say("小明", "/manage 一下", nil)
 	r.quiet()
 	r.say("站长", "/manage 一下", func(m *protocol.ChatMessage) { m.Sender.Admin = true })

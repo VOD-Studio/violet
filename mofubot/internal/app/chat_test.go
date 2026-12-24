@@ -438,6 +438,38 @@ func TestChatPluginCommands(t *testing.T) {
 	if m := r.next(); !strings.Contains(m.Text, "`/quiet` @ 我") || !strings.Contains(m.Text, "`/changelog` ") || !strings.Contains(m.Text, "`/draw` 抽今天的签") || strings.Contains(m.Text, "/抽签") {
 		t.Fatalf("应列出英文命令和中文说明：%+v", m)
 	}
+	listed := func(in protocol.ChatCommandsRequest) map[string]protocol.ChatCommand {
+		t.Helper()
+		list, err := r.client.ChatCommands(t.Context(), in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]protocol.ChatCommand{}
+		for _, c := range list {
+			out[c.Name] = c
+		}
+		return out
+	}
+	// 没有转交过消息的聊天室也能查。
+	got := listed(protocol.ChatCommandsRequest{Room: protocol.ChatRoom{ID: "新群"}})
+	if c := got["draw"]; c.Source != "百宝箱" || c.Description != "抽今天的签" || !slices.Equal(c.Aliases, []string{"抽签"}) || c.RequiresMention {
+		t.Errorf("应说明命令的作用和来自哪个插件：%+v", c)
+	}
+	if !got["quiet"].RequiresMention || !got["help"].RequiresMention || got["quiet"].Source != "" || got["changelog"].RequiresMention {
+		t.Errorf("自己的命令不对：%+v", got)
+	}
+	if _, ok := got["bind"]; ok {
+		t.Error("没有接入平台时不应列出绑定")
+	}
+	if got := listed(protocol.ChatCommandsRequest{Room: protocol.ChatRoom{ID: "d", Direct: true}}); got["quiet"].RequiresMention || got["quiet"].Name == "" {
+		t.Errorf("私聊里不用 @：%+v", got["quiet"])
+	}
+	if got := listed(protocol.ChatCommandsRequest{Room: protocol.ChatRoom{ID: "c", Comments: true}}); len(got) != 0 {
+		t.Errorf("评论区没有命令：%+v", got)
+	}
+	if _, err := r.client.ChatCommands(t.Context(), protocol.ChatCommandsRequest{Room: protocol.ChatRoom{ID: "platform:x"}}); err == nil {
+		t.Error("不能查其他平台的聊天室")
+	}
 	r.say("小明", "/没有这个命令", nil)
 	r.say("别的助手", "/抽签", func(m *protocol.ChatMessage) { m.Sender.Automated = true })
 	r.quiet()

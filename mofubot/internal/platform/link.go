@@ -31,10 +31,15 @@ type code struct {
 
 const codeLife = 10 * time.Minute
 
+// Linkable 实现 chat.Outlet。
+func (s *Service) Linkable(ctx context.Context, siteID string) (exists bool, err error) {
+	err = s.DB.Read.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM platforms WHERE site_id = ? AND enabled = 1)`, siteID).Scan(&exists)
+	return exists, err
+}
+
 // Code 见 chat.Outlet。person 是网站上的用户编号。
 func (s *Service) Code(ctx context.Context, siteID, person string) (string, error) {
-	var exists bool
-	if err := s.DB.Read.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM platforms WHERE site_id = ? AND enabled = 1)`, siteID).Scan(&exists); err != nil || !exists {
+	if exists, err := s.Linkable(ctx, siteID); err != nil || !exists {
 		return "", err
 	}
 	owner := "user:" + person

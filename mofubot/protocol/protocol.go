@@ -430,6 +430,33 @@ type ChatIncoming struct {
 	Message ChatMessage `json:"message"`
 }
 
+// ChatCommandsRequest 询问一个聊天室里能用哪些命令。
+type ChatCommandsRequest struct {
+	Room ChatRoom `json:"room"`
+	// Admin 表示询问的人是网站管理员，为真时也列出只给管理员的命令。
+	Admin bool `json:"admin,omitempty"`
+}
+
+// ChatCommands 是聊天室里现在能用的命令。
+type ChatCommands struct {
+	Commands []ChatCommand `json:"commands"`
+}
+
+// ChatCommand 是一个以 / 开头的命令。
+type ChatCommand struct {
+	// Name 不含开头的斜杠。
+	Name string `json:"name"`
+	// Aliases 是同样能用的其他写法，例如中文名。
+	Aliases     []string `json:"aliases,omitempty"`
+	Description string   `json:"description"`
+	// Source 是提供它的插件的名称，MofuBot 自己的命令为空。
+	Source string `json:"source,omitempty"`
+	// Admin 表示只有网站管理员能用。
+	Admin bool `json:"admin,omitempty"`
+	// RequiresMention 表示要同时 @ MofuBot 才执行。
+	RequiresMention bool `json:"requires_mention,omitempty"`
+}
+
 // ChatRoom 描述消息所在的会话。
 type ChatRoom struct {
 	ID   string `json:"id"`

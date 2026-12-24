@@ -257,6 +257,13 @@ func (c *Client) Chat(ctx context.Context, in protocol.ChatIncoming) error {
 	return c.do(ctx, http.MethodPost, "/v1/site/chat", in, nil)
 }
 
+// ChatCommands 列出一个聊天室里现在能用的命令，用来在输入 / 时提示。结果随插件的安装和设置变化，不要长期保存。
+func (c *Client) ChatCommands(ctx context.Context, in protocol.ChatCommandsRequest) ([]protocol.ChatCommand, error) {
+	var out protocol.ChatCommands
+	err := c.do(ctx, http.MethodPost, "/v1/site/chat/commands", in, &out)
+	return out.Commands, err
+}
+
 // Complete 回传需要确认的调用的最终结果。
 func (c *Client) Complete(ctx context.Context, callID string, content any, err error) error {
 	return c.finish(ctx, callID, resultOf(content, err))
