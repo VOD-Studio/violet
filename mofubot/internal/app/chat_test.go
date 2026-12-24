@@ -100,6 +100,38 @@ func (r *chatRoom) listen() {
 	}
 }
 
+// 一被叫到就显示输入中，不等看图和说完话。
+func TestChatShowsTypingAtOnce(t *testing.T) {
+	typing := make(chan string, 20)
+	r := newChatRoom(t, func(s *shop.Shop) {
+		out := s.OnChat
+		s.OnChat = func(ctx context.Context, m protocol.ChatOutgoing) error {
+			if m.Typing {
+				typing <- m.RoomID
+			}
+			return out(ctx, m)
+		}
+	})
+	r.app.Chat.Scale = 100
+	r.say("小红", "今天天气不错", nil)
+	r.say("小明", "在吗", mention)
+	select {
+	case room := <-typing:
+		if room != "r1" {
+			t.Errorf("在别的聊天室显示了：%s", room)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("没有马上显示输入中")
+	}
+	select {
+	case <-typing:
+		t.Error("旁人的话不应显示输入中")
+	case <-r.out:
+		t.Error("还没到说话的时候")
+	case <-time.After(200 * time.Millisecond):
+	}
+}
+
 func TestChatReplies(t *testing.T) {
 	r := newChatRoom(t)
 	r.say("小红", "我想在客厅放盆虎尾兰", nil)

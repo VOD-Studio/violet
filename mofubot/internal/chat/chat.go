@@ -313,6 +313,12 @@ func (s *Service) Receive(ctx context.Context, current *site.Site, in protocol.C
 	if len(m.Images) > 0 && !m.Sender.Automated && !m.Sender.Self && !room.Direct {
 		s.collect(ctx, current.ID, m.Images)
 	}
+	// 能回应时马上让对方知道看到了，之后还要等他说完、看图和听语音。
+	seen := level == called && !room.Comments && s.reach(current, room.ID).Online && s.Assistant.Models.Ready(ctx, models.TaskChat)
+	if seen {
+		over, err := s.Assistant.OverBudget(ctx, current.ID, config)
+		seen = err == nil && !over
+	}
 	l := s.live(current.ID, room.ID)
 	if room.Learn && !m.Sender.Self && !m.Sender.Automated {
 		s.wg.Go(func() { s.learn(current, *room, l, config.Chat) })
@@ -350,6 +356,9 @@ func (s *Service) Receive(ctx context.Context, current *site.Site, in protocol.C
 		return nil
 	}
 	l.unseen++
+	if seen {
+		s.send(current.ID, protocol.ChatOutgoing{RoomID: room.ID, Typing: true})
+	}
 	if level == called {
 		l.enqueue(call{m.ID, m.Sender.ID})
 		if l.thinking != nil && l.restarts < maxRestarts && (l.answering == "" || l.answering == m.Sender.ID) {
@@ -1102,7 +1111,9 @@ func (s *Service) lookAtImages(ctx context.Context, siteID, roomID string, l *li
 	if len(fresh) > 0 {
 		defer d.doing("看图片", protocol.IconImage)()
 	}
-	for _, p := range fresh {
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	look := func(p pictured) {
 		text, err := s.Assistant.Describe(ctx, siteID, p.images)
 		if err == nil && text != "" {
 			err = s.describe(ctx, siteID, roomID, p.id, text)
@@ -1120,5 +1131,8 @@ func (s *Service) lookAtImages(ctx context.Context, siteID, roomID string, l *li
 		if err != nil {
 			slog.Warn("识别聊天图片失败", "error", err)
 		}
+	}
+	for _, p := range fresh {
+		wg.Go(func() { look(p) })
 	}
 }
