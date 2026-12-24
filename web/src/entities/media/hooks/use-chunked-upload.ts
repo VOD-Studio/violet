@@ -8,12 +8,15 @@ import {
 	uploadChunk,
 } from "../api/upload-session";
 import { sha256 } from "../lib/sha256";
+import { shrinkImage } from "../lib/shrink-image";
 import type { InitUploadResult, UploadMediaFile } from "../model/upload";
 
 /** 分片上传用途与首次初始化的建议分片大小。 */
 export interface UseChunkedUploadOptions {
 	purpose?: string;
 	chunkSize?: number;
+	/** 上传前把大图缩小重编码，见 shrinkImage。 */
+	shrinkImages?: boolean;
 }
 
 /** 单文件上传入口，重试复用同一文件的会话标识。 */
@@ -33,13 +36,20 @@ interface FileSession {
 /** 哈希检查、服务端分片续传与合并；取消以服务端确认结果为准。 */
 export function useChunkedUpload(options: UseChunkedUploadOptions = {}): UseChunkedUploadResult {
 	const purpose = options.purpose ?? "material";
+	const shrinkImages = options.shrinkImages ?? false;
 	const chunkSize = Math.min(
 		32 * 1024 * 1024,
 		Math.max(1024 * 1024, options.chunkSize ?? 5 * 1024 * 1024),
 	);
 	const sessions = useRef(new WeakMap<File, FileSession>());
+	// 重试要用同一份缩小后的文件，才能续传
+	const shrunk = useRef(new WeakMap<File, File>());
 	const uploadFile = useCallback<UploadMediaFile>(
-		async (file, { onProgress, signal } = {}) => {
+		async (source, { onProgress, signal } = {}) => {
+			const file = shrinkImages
+				? (shrunk.current.get(source) ?? (await shrinkImage(source)))
+				: source;
+			shrunk.current.set(source, file);
 			let session = sessions.current.get(file);
 			if (!session) {
 				session = { id: crypto.randomUUID(), initialized: false, confirmed: false };
@@ -136,7 +146,7 @@ export function useChunkedUpload(options: UseChunkedUploadOptions = {}): UseChun
 				throw new DOMException("上传已取消", "AbortError");
 			}
 		},
-		[purpose, chunkSize],
+		[purpose, chunkSize, shrinkImages],
 	);
 	return { uploadFile };
 }
