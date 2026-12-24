@@ -107,7 +107,7 @@ func (r *run) contextBlock(mood string, extra []string) string {
 		lines = append(lines, "对方是未登录的访客，需要登录的功能不可用")
 	}
 	if r.page != nil {
-		lines = append(lines, fmt.Sprintf("对方正在看《%s》（id=%s，%s）", r.page.Title, r.page.ID, r.page.URL))
+		lines = append(lines, fmt.Sprintf("对方正在看《%s》（id=%s，%s）", r.page.Title, r.page.ID, r.address(r.page.URL)))
 	} else if r.req.PageURL != "" {
 		lines = append(lines, fmt.Sprintf("对方所在页面：%s %s", clip(r.req.PageTitle, 100), clip(r.req.PageURL, 300)))
 	}

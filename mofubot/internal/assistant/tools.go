@@ -446,8 +446,9 @@ func (r *run) search(ctx context.Context, args json.RawMessage) (string, error) 
 		return "没有找到相关内容。可以换个关键词，或者留空 query 浏览最近的内容。", nil
 	}
 	for i, h := range hits {
-		r.remember(h.Title, h.URL)
-		Found(ctx, Source{Title: h.Title, URL: h.URL})
+		hits[i].URL = r.address(h.URL)
+		r.remember(h.Title, hits[i].URL)
+		Found(ctx, Source{Title: h.Title, URL: hits[i].URL})
 		hits[i].Excerpt = clip(h.Excerpt, 1500)
 	}
 	return toJSON(hits)
@@ -470,6 +471,7 @@ func (r *run) read(ctx context.Context, args json.RawMessage) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	d.URL = r.address(d.URL)
 	r.remember(d.Title, d.URL)
 	Found(ctx, Source{Title: d.Title, URL: d.URL})
 	body := []rune(d.Body)
@@ -516,6 +518,12 @@ func (r *run) publish(ctx context.Context, f protocol.Function, args json.RawMes
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.published = append(r.published, Publication{f.Name, args, status})
+	var made struct {
+		URL string `json:"url"`
+	}
+	if err == nil && json.Unmarshal([]byte(out), &made) == nil {
+		r.made = made.URL
+	}
 	if status == "error" {
 		r.drawn = append(images, r.drawn...)
 	}
@@ -626,7 +634,7 @@ func (r *run) do(ctx context.Context, req broker.Request) (string, error) {
 		if len(result.Content) == 0 {
 			return "执行成功", nil
 		}
-		return string(result.Content), nil
+		return r.addresses(result.Content), nil
 	case protocol.ResultConfirmation:
 		return "还没有执行。确认卡片已经发到聊天室，对方点同意后网站才会执行，有了结果会告诉你。让对方看一下卡片，不要说已经办好", nil
 	case protocol.ResultRejected:

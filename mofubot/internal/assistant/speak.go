@@ -160,8 +160,13 @@ func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 	started := time.Now()
 	text, err := r.converse(ctx, system, []llm.Message{message}, toolbox)
 	r.saveTrace(ctx, started, text, err)
+	text = r.linked(text)
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if err == nil && s.Called && r.made != "" && !strings.Contains(text, r.made) {
+		// 对方等着看刚写好的东西，没有给地址时补上。
+		text = strings.TrimSpace(text) + "\n" + r.made
+	}
 	var steps []protocol.Step
 	if config.Process != settings.ProcessOff {
 		steps = r.process.steps

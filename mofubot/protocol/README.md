@@ -148,7 +148,7 @@ MofuBot 用公钥校验，并在调用时把令牌原样交还网站。网站必
 { "status": "error", "error": { "code": "out_of_stock", "message": "库存不足" } }
 ```
 
-`content` 会交给模型阅读，不要包含当前用户无权查看的数据。
+`content` 会交给模型阅读，不要包含当前用户无权查看的数据。其中名为 `url`、`link`、`href` 或以 `_url` 结尾的字段可以写站内路径，MofuBot 会按网站地址补成完整链接。
 
 ## 用户确认
 

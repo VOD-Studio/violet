@@ -305,6 +305,9 @@ type run struct {
 	// checked 表示已经核对过对方要的事，cards 是要分享的卡片。
 	checked bool
 	cards   []protocol.ChatCard
+	// paths 是见过的站内路径与它们的完整地址，made 是刚发布的内容的地址。
+	paths map[string]string
+	made  string
 	// subtask 表示这是另一轮里分出来的子任务，只能查资料。
 	subtask bool
 	trace   Trace
