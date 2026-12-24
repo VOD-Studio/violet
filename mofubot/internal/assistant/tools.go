@@ -76,6 +76,8 @@ type Tool struct {
 	Alone bool
 	// Regret 是试过但没有做成、回复里又没有承认时补上的话。
 	Regret string
+	// Missing 不为空表示现在做不了，写的是原因。它不交给模型，只用来核对：对方要的正是它时，如实说做不了。
+	Missing string
 	// Last 表示成功后回答就此结束，不再让模型接着写。同时调用了别的工具时不生效。
 	Last bool
 }
@@ -126,6 +128,10 @@ func (r *run) resolve(toolbox []Tool, c llm.ToolCall) (*Tool, llm.ToolCall) {
 func (r *run) runTool(ctx context.Context, t *Tool, c llm.ToolCall) (string, bool) {
 	if t == nil {
 		return "工具 " + c.Name + " 不存在，或者当前用户不能使用", true
+	}
+	if t.Missing != "" {
+		r.tried = append(r.tried, t.Name)
+		return t.Missing, true
 	}
 	if string(c.Arguments) == llm.MalformedArguments {
 		return "参数不是合法的 JSON 对象，请重新调用", true

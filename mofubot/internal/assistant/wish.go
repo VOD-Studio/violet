@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -39,11 +40,12 @@ const wishRules = `你在核对一个聊天账号有没有真的做到对方要�
 const wantWrite, wantOther = "write", "other"
 
 const (
-	doneNote  = "（系统提醒：对方要的事刚才没有真的做，已经替你做好了，内容是 %s。结果：%s。原来的话没有发出去，按这个结果重新写要发的话，一句就好，不要提到这条提醒。）"
-	failNote  = "（系统提醒：对方要你%s，刚才试了但没有成功：%s。原来的话没有发出去，重新写一句，如实告诉对方，不要提到这条提醒。）"
-	writeNote = "（系统提醒：对方要的是完整的内容，你没有写出来，说写好了、推脱或只给一部分都不算。现在直接完整写出来，代码放在 ``` 里。原来的话没有发出去，不要提到这条提醒。）"
-	otherNote = "（系统提醒：对方好好地要你帮忙，你没有办，只是推脱或岔开了。现在就办：需要的东西先在聊天记录里找，再用手上的工具查，把结果写给对方；真的没有就直说没找到。原来的话没有发出去，按你的身份重新写，不要提到这条提醒。）"
-	rudeNote  = "（系统提醒：刚才的话在骂人或贬低对方，这不是你的性格。原来的话没有发出去，按你的身份和说话方式重新写，对方有要求就先办好，不要提到这条提醒。）"
+	doneNote   = "（系统提醒：对方要的事刚才没有真的做，已经替你做好了，内容是 %s。结果：%s。原来的话没有发出去，按这个结果重新写要发的话，一句就好，不要提到这条提醒。）"
+	failNote   = "（系统提醒：对方要你%s，刚才试了但没有成功：%s。原来的话没有发出去，重新写一句，如实告诉对方，不要提到这条提醒。）"
+	cannotNote = "（系统提醒：你现在做不了%s：%s。对方要的是它就直说做不了，不要说已经做好；对方不是这个意思时，把原来的话再写一遍。原来的话没有发出去，不要提到这条提醒。）"
+	writeNote  = "（系统提醒：对方要的是完整的内容，你没有写出来，说写好了、推脱或只给一部分都不算。现在直接完整写出来，代码放在 ``` 里。原来的话没有发出去，不要提到这条提醒。）"
+	otherNote  = "（系统提醒：对方好好地要你帮忙，你没有办，只是推脱或岔开了。现在就办：需要的东西先在聊天记录里找，再用手上的工具查，把结果写给对方；真的没有就直说没找到。原来的话没有发出去，按你的身份重新写，不要提到这条提醒。）"
+	rudeNote   = "（系统提醒：刚才的话在骂人或贬低对方，这不是你的性格。原来的话没有发出去，按你的身份和说话方式重新写，对方有要求就先办好，不要提到这条提醒。）"
 )
 
 // enoughWriting 以上的回复当作已经写出了内容，不再核对。
@@ -76,7 +78,7 @@ func (r *run) check(ctx context.Context, toolbox []Tool, situation, reply string
 	text := r.req.Text
 	follows := utf8.RuneCountInString(text) <= 30 && again.MatchString(text)
 	var offered []Tool
-	var claimed *Tool
+	var claimed, likely *Tool
 	// 点名叫它的话都核对，“在吗”这样的招呼除外。
 	open := r.called && utf8.RuneCountInString(address.ReplaceAllString(text, "")) >= 4
 	if strings.Contains(reply, "```") || utf8.RuneCountInString(reply) >= enoughWriting {
@@ -94,6 +96,9 @@ func (r *run) check(ctx context.Context, toolbox []Tool, situation, reply string
 			return "", nil
 		}
 		open = open || (!worked && (hinted || follows))
+		if !worked && hinted && t.Settles && likely == nil {
+			likely = &t
+		}
 		if !worked && t.Claim != nil && t.Claim.MatchString(reply) {
 			claimed = &t
 		}
@@ -102,12 +107,25 @@ func (r *run) check(ctx context.Context, toolbox []Tool, situation, reply string
 		return "", nil
 	}
 	r.checked = true
-	w, err := r.judge(ctx, offered, situation, reply)
+	w, err := r.judge(ctx, models.TaskLight, offered, situation, reply)
+	if err != nil && ctx.Err() == nil {
+		slog.Warn("核对有没有做到失败，换对话模型再试", "site", r.req.Site.ID, "error", err)
+		w, err = r.judge(ctx, models.TaskChat, offered, situation, reply)
+	}
 	if ctx.Err() != nil {
 		return "", ctx.Err()
 	}
 	if err != nil {
 		slog.Warn("核对有没有做到失败", "site", r.req.Site.ID, "error", err)
+		if claimed = cmp.Or(claimed, likely); claimed != nil && !slices.Contains(r.tried, claimed.Name) {
+			// 不知道对方是不是真的要，只能提醒。
+			r.owed = claimed.Name
+			if claimed.Missing != "" {
+				return fmt.Sprintf(cannotNote, claimed.Title, claimed.Missing), nil
+			}
+			return fmt.Sprintf(untriedNote, claimed.Title, claimed.Name), nil
+		}
+		return "", nil
 	}
 	i := slices.IndexFunc(offered, func(t Tool) bool { return t.Name == w.Want })
 	// 要发出东西的事以工具是否成功为准，不信模型说的已经做到。
@@ -125,9 +143,15 @@ func (r *run) check(ctx context.Context, toolbox []Tool, situation, reply string
 		if claimed == nil || slices.Contains(r.tried, claimed.Name) {
 			return "", nil
 		}
+		if claimed.Missing != "" {
+			return fmt.Sprintf(cannotNote, claimed.Title, claimed.Missing), nil
+		}
 		return fmt.Sprintf(unfulfilledNote, claimed.Title, claimed.Name), nil
 	case slices.Contains(r.tried, w.Want):
 		return "", nil // 试过但失败了，由 admit 保证对方知道
+	case offered[i].Missing != "":
+		content, _ := r.runTool(ctx, &offered[i], llm.ToolCall{})
+		return fmt.Sprintf(failNote, offered[i].Title, content), nil
 	case !offered[i].Alone:
 		return fmt.Sprintf(untriedNote, offered[i].Title, offered[i].Name), nil
 	}
@@ -144,7 +168,7 @@ func (r *run) check(ctx context.Context, toolbox []Tool, situation, reply string
 	return fmt.Sprintf(doneNote, clip(string(w.Arguments), traceText), content), nil
 }
 
-func (r *run) judge(ctx context.Context, offered []Tool, situation, reply string) (w wish, err error) {
+func (r *run) judge(ctx context.Context, task string, offered []Tool, situation, reply string) (w wish, err error) {
 	var able strings.Builder
 	for _, t := range offered {
 		fmt.Fprintf(&able, "- %s：%s参数：%s\n", t.Name, t.Description, t.Parameters)
@@ -154,27 +178,30 @@ func (r *run) judge(ctx context.Context, offered []Tool, situation, reply string
 		made = strings.Join(r.worked, "、")
 	}
 	prompt := fmt.Sprintf("%s\n\n<正在回应>\n%s\n</正在回应>\n\n<回复>\n%s\n</回复>\n\n这次做成的：%s", situation, r.req.Text, reply, made)
-	err = r.Models.GenerateJSON(ctx, models.Call{Task: models.TaskLight, SiteID: r.req.Site.ID}, fmt.Sprintf(wishRules, r.persona.Name, r.persona.Identity, able.String()), llm.UserText(prompt), &w)
+	err = r.Models.GenerateJSON(ctx, models.Call{Task: task, SiteID: r.req.Site.ID}, fmt.Sprintf(wishRules, r.persona.Name, r.persona.Identity, able.String()), llm.UserText(prompt), &w)
 	return w, err
 }
 
-// admit 在试过但没有做成、回复里又没有承认时补上一句，免得对方一直等。
+// admit 在试过但没有做成、回复里又没有承认时补上一句，免得对方一直等。仍说做好了的话不发。
 func (r *run) admit(toolbox []Tool, reply string) string {
 	if !r.scope.Room {
 		return reply
 	}
-	regret := ""
+	regret, lied := "", false
 	for _, t := range toolbox {
-		if t.Regret == "" || !slices.Contains(r.tried, t.Name) {
+		if t.Regret == "" || !slices.Contains(r.tried, t.Name) && (r.owed != t.Name || t.Claim == nil || !t.Claim.MatchString(reply)) {
 			continue
 		}
 		if slices.Contains(r.worked, t.Name) {
 			return reply
 		}
-		regret = t.Regret
+		regret, lied = t.Regret, t.Claim != nil && t.Claim.MatchString(reply)
 	}
 	if regret == "" || admits.MatchString(polite.ReplaceAllString(reply, "")) {
 		return reply
+	}
+	if lied {
+		return regret
 	}
 	return strings.TrimSpace(reply + "\n" + regret)
 }
