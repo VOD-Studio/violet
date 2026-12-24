@@ -96,6 +96,7 @@ type fakeBot struct {
 	pushed   []Document
 	chat     []Incoming
 	revoked  []string
+	releases [][]Release
 }
 
 func (f *fakeBot) Connect(context.Context, Site, []domain.Function) (string, error) {
@@ -112,6 +113,10 @@ func (f *fakeBot) Reconcile(_ context.Context, revisions map[string]string) (mis
 }
 func (f *fakeBot) Push(_ context.Context, docs []Document) error {
 	f.pushed = append(f.pushed, docs...)
+	return nil
+}
+func (f *fakeBot) SetReleases(_ context.Context, list []Release) error {
+	f.releases = append(f.releases, list)
 	return nil
 }
 func (f *fakeBot) RevokeIdentities(_ context.Context, ids []string) error {
