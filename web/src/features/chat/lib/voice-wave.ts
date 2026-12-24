@@ -11,7 +11,12 @@ const PEAKS = 72;
 /** 一分钟的录音约 2 MB，更大的多半不是说话，不为画波形整个下载。 */
 const MAX_WAVE_BYTES = 6 * 1024 * 1024;
 
+/** 留在内存里的语音条数，翻回来时不用重新下载。 */
+const MAX_FILES = 24;
+
 const waves = new Map<string, VoiceWave | null>();
+const files = new Map<string, Blob>();
+const downloads = new Map<string, Promise<Blob | null>>();
 // 逐个下载，翻到一长串语音时不抢正在播放的带宽
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -38,35 +43,65 @@ export function peaksOf(samples: Float32Array, count = PEAKS): number[] {
 	return loudness.map((value) => Math.sqrt(value / top));
 }
 
+/** 过大的语音不整段下载，由播放器边下边放。 */
+export const streamsVoice = (size: number) => size > MAX_WAVE_BYTES;
+
 /** 已经算好的波形；没算过时为 undefined，读不到时为 null。 */
 export const cachedVoiceWave = (url: string) => waves.get(url);
 
 /**
- * 下载并解码一段语音，得到波形。
+ * 立即下载整段语音，同一段只下载一次。
  *
- * @returns 读不到、格式不支持或文件过大时为 null，语音本身仍可播放。只有后两种会记住；
- * 外站语音要向对方站点取，一时取不到的下次再试
+ * @returns 取不到或文件过大时为 null，由播放器自己边下边放。外站语音要向对方站点取，
+ * 一时取不到的下次再试
  */
-export function loadVoiceWave({ url, size }: Pick<ChatMedia, "url" | "size">) {
-	const task = queue.then(async () => {
-		const known = waves.get(url);
-		if (known !== undefined) return known;
-		let wave: VoiceWave | null = null;
-		if (size <= MAX_WAVE_BYTES) {
-			const data = await fetch(url)
-				.then((response) => (response.ok ? response.arrayBuffer() : null))
-				.catch(() => null);
-			if (!data) return null;
-			try {
-				// 离线上下文不需要用户手势，低采样率省内存
-				const audio = await new OfflineAudioContext(1, 1, 8000).decodeAudioData(data);
-				wave = { peaks: peaksOf(audio.getChannelData(0)), seconds: audio.duration };
-			} catch {
-				wave = null;
+export function downloadVoice({
+	url,
+	size,
+}: Pick<ChatMedia, "url" | "size">): Promise<Blob | null> {
+	const kept = files.get(url);
+	if (kept) return Promise.resolve(kept);
+	if (streamsVoice(size)) return Promise.resolve(null);
+	const running = downloads.get(url);
+	if (running) return running;
+	const task = fetch(url)
+		.then((response) => (response.ok ? response.blob() : null))
+		.catch(() => null)
+		.then((file) => {
+			downloads.delete(url);
+			if (!file) return null;
+			files.set(url, file);
+			for (const oldest of files.keys()) {
+				if (files.size <= MAX_FILES) break;
+				files.delete(oldest);
 			}
+			return file;
+		});
+	downloads.set(url, task);
+	return task;
+}
+
+/** 排队下载一段语音并算出波形。波形为 null 时格式不支持，语音本身仍可播放。 */
+export function loadVoice(
+	media: Pick<ChatMedia, "url" | "size">,
+): Promise<{ file: Blob; wave: VoiceWave | null } | null> {
+	const task = queue.then(async () => {
+		const file = await downloadVoice(media);
+		if (!file) return null;
+		const known = waves.get(media.url);
+		if (known !== undefined) return { file, wave: known };
+		let wave: VoiceWave | null = null;
+		try {
+			// 离线上下文不需要用户手势，低采样率省内存
+			const audio = await new OfflineAudioContext(1, 1, 8000).decodeAudioData(
+				await file.arrayBuffer(),
+			);
+			wave = { peaks: peaksOf(audio.getChannelData(0)), seconds: audio.duration };
+		} catch {
+			wave = null;
 		}
-		waves.set(url, wave);
-		return wave;
+		waves.set(media.url, wave);
+		return { file, wave };
 	});
 	queue = task;
 	return task;
@@ -84,5 +119,5 @@ export function estimateVoiceSeconds(
 
 /** 说得越久竖线越多，一分钟封顶。 */
 export function waveBarCount(seconds: number): number {
-	return Math.round(16 + 20 * Math.sqrt(Math.min(Math.max(seconds, 0), 60) / 60));
+	return Math.round(26 + 20 * Math.sqrt(Math.min(Math.max(seconds, 0), 60) / 60));
 }

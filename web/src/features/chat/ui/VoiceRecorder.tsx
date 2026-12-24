@@ -107,7 +107,9 @@ function VoiceTakePreview({ voice }: { voice: UseVoiceRecorderReturn }) {
 				/>
 			</div>
 			<span className="shrink-0 text-sm tabular-nums text-muted-foreground">
-				{formatTime(playback.started ? playback.currentTime : voice.seconds)}
+				{formatTime(
+					playback.started || playback.playing ? playback.currentTime : voice.seconds,
+				)}
 			</span>
 		</>
 	);
