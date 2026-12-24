@@ -525,7 +525,16 @@ func (s *Service) findVoice(ctx context.Context, client llm.Provider, m *Model) 
 			extra["voice"] = voice
 		}
 		start := time.Now()
-		_, usage, err := speaker.Speak(ctx, m.Model, "你好", "", extra)
+		remote, err := s.lodged(ctx, client, *m, voice)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		asked := maps.Clone(extra)
+		if remote != "" {
+			asked["voice"] = remote
+		}
+		_, usage, err := speaker.Speak(ctx, m.Model, "你好", "", asked)
 		s.record(Call{Task: "test"}, *m, usage, start, err)
 		if err == nil {
 			m.Extra = extra

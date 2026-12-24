@@ -52,6 +52,8 @@ type Voice struct {
 	Age    string `json:"-"`
 	// Tones 是语气标签。
 	Tones []string `json:"-"`
+	// Language 是音色说的语言，不知道时为空。
+	Language string `json:"-"`
 	// Group 是后台分组显示时的标题。
 	Group string `json:"group,omitempty"`
 }
@@ -59,6 +61,40 @@ type Voice struct {
 // VoiceLister 由能列出音色的来源实现。列表为空表示这个模型的音色只能由管理员填写。
 type VoiceLister interface {
 	ListVoices(ctx context.Context, model string, extra map[string]any) ([]Voice, error)
+}
+
+// VoiceBrief 说明要做一个怎样的音色。
+type VoiceBrief struct {
+	Name, Note, Gender string
+	// Language 是音色说的语言，取值为 ISO 639-1 代码。
+	Language string
+	// Look 描述想要的声音，Line 是候选试听时说的话。两者只用于按描述创建。
+	Look, Line string
+	// Denoise 表示先去掉录音里的杂音。
+	Denoise bool
+}
+
+// VoiceDraft 是一个还没有保存的音色。
+type VoiceDraft struct {
+	ID    string
+	Sound *Sound
+}
+
+// VoiceMaker 由能创建音色的来源实现。创建出来的音色只属于当前密钥所在的账号。
+type VoiceMaker interface {
+	// Account 区分不同的密钥，不能从中还原密钥。
+	Account() string
+	// CloneVoice 用一段录音复刻音色，得到一个候选。
+	CloneVoice(ctx context.Context, brief VoiceBrief, sample Sound) (*VoiceDraft, Usage, error)
+	// DesignVoice 按描述创建几个候选。
+	DesignVoice(ctx context.Context, brief VoiceBrief) ([]VoiceDraft, Usage, error)
+	// KeepVoice 把候选保存成音色，返回它的编号。
+	KeepVoice(ctx context.Context, draft string, brief VoiceBrief) (string, error)
+	// OwnVoices 列出这个账号自己的音色。
+	OwnVoices(ctx context.Context) ([]Voice, error)
+	// VoiceSample 返回自己的音色的试听录音，没有时为 nil。
+	VoiceSample(ctx context.Context, id string) (*Sound, error)
+	DropVoice(ctx context.Context, id string) error
 }
 
 // withManner 先带着语气描述请求。不认识这个参数的服务会拒绝整个请求，去掉后再试一次。

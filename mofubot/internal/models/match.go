@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/llm"
@@ -29,7 +30,11 @@ func (s *Service) Voices(ctx context.Context, modelID string) ([]llm.Voice, erro
 		if !ok {
 			return nil, nil
 		}
-		return lister.ListVoices(ctx, m.Model, m.Extra)
+		list, err := lister.ListVoices(ctx, m.Model, m.Extra)
+		if maker, ok := client.(llm.VoiceMaker); ok && err == nil {
+			return s.withOwn(ctx, *m, maker, list)
+		}
+		return list, err
 	})
 	if err != nil {
 		return nil, err
@@ -40,6 +45,57 @@ func (s *Service) Voices(ctx context.Context, modelID string) ([]llm.Voice, erro
 	}
 	s.voices.Store(modelID, voiceList{time.Now(), described})
 	return described, nil
+}
+
+// withOwn 把自己做的音色放在最前面，再补上其他账号里的。list 来自 current 这个账号。
+func (s *Service) withOwn(ctx context.Context, m Model, current llm.VoiceMaker, list []llm.Voice) ([]llm.Voice, error) {
+	own, err := s.OwnVoices(ctx)
+	if err != nil {
+		return nil, err
+	}
+	copies, err := s.voiceCopies(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out, known := make([]llm.Voice, 0, len(own)+len(list)), map[string]bool{}
+	for _, v := range own {
+		out = append(out, llm.Voice{ID: v.ID, Name: v.Name, Note: v.Note, Gender: v.Gender, Group: "做好的音色"})
+	}
+	for _, c := range copies {
+		known[c.remote] = true
+	}
+	r, err := s.ring(ctx, m.ProviderID)
+	if err != nil {
+		return nil, err
+	}
+	var others []llm.VoiceMaker
+	for _, client := range r.clients {
+		if maker, ok := client.(llm.VoiceMaker); ok && maker.Account() != current.Account() {
+			others = append(others, maker)
+		}
+	}
+	if len(others) > 0 {
+		// 一个账号读不到时只是少列几个。
+		lists, err := everyOwn(ctx, others)
+		if err != nil {
+			slog.Warn("没有读到其他账号的音色", "model", m.Name, "error", err)
+		}
+		for _, more := range lists {
+			for _, v := range more {
+				if !known[v.ID] && !slices.ContainsFunc(list, func(o llm.Voice) bool { return o.ID == v.ID }) {
+					known[v.ID] = true
+					v.Group = "其他账号里的音色"
+					out = append(out, v)
+				}
+			}
+		}
+	}
+	for _, v := range list {
+		if !slices.ContainsFunc(out, func(o llm.Voice) bool { return o.ID == v.ID }) && !known[v.ID] {
+			out = append(out, v)
+		}
+	}
+	return out, nil
 }
 
 // recentVoices 同 Voices，但短时间内不重复读取。读不到时也记下来，免得每次说话都等一遍。

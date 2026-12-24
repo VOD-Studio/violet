@@ -16,7 +16,7 @@ import (
 )
 
 func init() {
-	Register(Kind{ID: "breeze", Label: "Breeze Blue", DefaultBaseURL: "https://api.breeze.blue/v1", SpeechOnly: true, Vocal: true, CharPrice: 30,
+	Register(Kind{ID: "breeze", Label: "Breeze Blue", DefaultBaseURL: "https://api.breeze.blue/v1", SpeechOnly: true, Vocal: true, Makes: true, CharPrice: 30,
 		Help: "只提供语音合成。商用需要付费套餐，免费版以它的条款为准。", New: func(cfg ProviderConfig) (Provider, error) { return &breeze{cfg}, nil }})
 }
 
@@ -28,6 +28,7 @@ var (
 	_ Vocalist    = (*breeze)(nil)
 	_ VoiceLister = (*breeze)(nil)
 	_ Lister      = (*breeze)(nil)
+	_ VoiceMaker  = (*breeze)(nil)
 )
 
 var errSpeechOnly = errors.New("这个来源只提供语音合成")
@@ -67,33 +68,39 @@ func (p *breeze) Voices(string) []string { return nil }
 // ListVoices 实现 VoiceLister。音色库太大，公共音色只列出这种语言里最常用的，其余的由管理员填写编号。
 func (p *breeze) ListVoices(ctx context.Context, _ string, extra map[string]any) ([]Voice, error) {
 	language, _ := extra["language_code"].(string)
-	var list []Voice
-	for _, from := range []struct {
-		group string
-		query url.Values
-	}{
-		{group: "自己的音色", query: url.Values{"voice_type": {"personal"}}},
-		{group: "常用的公共音色", query: url.Values{"voice_type": {"default"}, "sort": {"trend"}, "language_code": {cmp.Or(language, "zh")}}},
-	} {
-		from.query.Set("page_size", "100")
-		var out struct {
-			Voices []struct {
-				ID          string   `json:"voice_id"`
-				Name        string   `json:"name"`
-				Description string   `json:"description"`
-				Gender      string   `json:"gender"`
-				Age         string   `json:"age"`
-				Tone        []string `json:"tone"`
-			} `json:"voices"`
-		}
-		if err := getJSON(ctx, p.cfg.BaseURL+"/voices?"+from.query.Encode(), p.headers(), &out); err != nil {
-			return nil, err
-		}
-		for _, v := range out.Voices {
-			list = append(list, Voice{ID: v.ID, Name: v.Name, Note: strings.TrimSpace(v.Description), Gender: v.Gender, Age: v.Age, Tones: v.Tone, Group: from.group})
-		}
+	list, err := p.OwnVoices(ctx)
+	if err != nil {
+		return nil, err
 	}
-	return list, nil
+	popular, _, err := p.library(ctx, url.Values{"voice_type": {"default"}, "sort": {"trend"}, "language_code": {cmp.Or(language, "zh")}})
+	for i := range popular {
+		popular[i].Group = "常用的公共音色"
+	}
+	return append(list, popular...), err
+}
+
+// library 读出音色库的一页，next 是下一页的位置，没有时为空。
+func (p *breeze) library(ctx context.Context, query url.Values) (list []Voice, next string, err error) {
+	query.Set("page_size", "100")
+	var out struct {
+		Voices []struct {
+			ID          string   `json:"voice_id"`
+			Name        string   `json:"name"`
+			Description string   `json:"description"`
+			Gender      string   `json:"gender"`
+			Age         string   `json:"age"`
+			Tone        []string `json:"tone"`
+			Language    string   `json:"language_code"`
+		} `json:"voices"`
+		Next string `json:"next_page_token"`
+	}
+	if err := getJSON(ctx, p.cfg.BaseURL+"/voices?"+query.Encode(), p.headers(), &out); err != nil {
+		return nil, "", err
+	}
+	for _, v := range out.Voices {
+		list = append(list, Voice{ID: v.ID, Name: v.Name, Note: strings.TrimSpace(v.Description), Gender: v.Gender, Age: v.Age, Tones: v.Tone, Language: v.Language})
+	}
+	return list, out.Next, nil
 }
 
 // Speak 实现 Speaker。

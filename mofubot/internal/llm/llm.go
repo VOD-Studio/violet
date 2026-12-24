@@ -203,9 +203,10 @@ type Kind struct {
 	Label          string `json:"label"`
 	DefaultBaseURL string `json:"default_base_url,omitempty"`
 	Help           string `json:"help,omitempty"`
-	SpeechOnly     bool   `json:"speech_only,omitempty"` // 只提供语音合成
-	Songs          bool   `json:"-"`                     // 实现了 Singer
-	Vocal          bool   `json:"-"`                     // 实现了 Vocalist
+	SpeechOnly     bool   `json:"speech_only,omitempty"`  // 只提供语音合成
+	Songs          bool   `json:"-"`                      // 实现了 Singer
+	Vocal          bool   `json:"-"`                      // 实现了 Vocalist
+	Makes          bool   `json:"makes_voices,omitempty"` // 实现了 VoiceMaker
 	// CharPrice 是按字数收费的来源每百万计费字符的价格，单位为美元。
 	CharPrice float64                                `json:"-"`
 	New       func(ProviderConfig) (Provider, error) `json:"-"`

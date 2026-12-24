@@ -83,6 +83,7 @@ func New(d Deps) *Server {
 	s.pluginRoutes()
 	s.stickerRoutes()
 	s.songRoutes()
+	s.voiceRoutes()
 	s.platformRoutes()
 	s.fileRoutes()
 	s.assetRoutes()

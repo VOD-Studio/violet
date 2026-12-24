@@ -1387,6 +1387,24 @@
 		"要写歌名": "A title is required",
 		"名称太长或太多": "Names are too long or too many",
 		"现在只会唱歌单里的：{0}": "Only songs in the song list can be sung now: {0}",
-		"歌单里没有《{0}》，名字相近的有：{1}。是其中一首就在 song 里写对歌名；都不是就不填 song，按这个主题自己写 lyrics，并说明不是原曲": "“{0}” is not in the song list. Similar titles: {1}. If it is one of them, put the exact title in song; otherwise leave song empty, write lyrics on this theme and say it is not the original"
+		"歌单里没有《{0}》，名字相近的有：{1}。是其中一首就在 song 里写对歌名；都不是就不填 song，按这个主题自己写 lyrics，并说明不是原曲": "“{0}” is not in the song list. Similar titles: {1}. If it is one of them, put the exact title in song; otherwise leave song empty, write lyrics on this theme and say it is not the original",
+		"录音最大 {0} MB": "Recordings can be up to {0} MB",
+		"不是能用的录音，可以用 MP3、WAV、M4A、OGG 或 WebM": "Not a usable recording. Use MP3, WAV, M4A, OGG or WebM",
+		"声音描述要写 {0} 到 {1} 个字": "The voice description must be {0} to {1} characters",
+		"还没有能创建音色的语音模型": "There is no speech model that can create voices yet",
+		"要给音色起个名字": "Give the voice a name",
+		"名字最多 {0} 个字，说明最多 {1} 个字": "Names can be up to {0} characters and descriptions up to {1}",
+		"不认识的性别 {0}": "Unknown gender {0}",
+		"这个候选已经过期，重新生成一次": "This sample has expired. Generate it again",
+		"这个账号已经移除": "This account has been removed",
+		"这段录音已经做成了“{0}”": "This recording is already used for “{0}”",
+		"没有拿到这个音色的录音": "Could not get a recording of this voice",
+		"没有试听录音": "There is no sample recording",
+		"对方要求先验证录音是不是本人，请到它的网站上完成": "The provider requires proof that the recording is of you. Complete it on their site",
+		"对方没有返回音色编号": "The provider did not return a voice ID",
+		"试听录音的地址不能用：{0}": "The sample recording address cannot be used: {0}",
+		"这个账号里没有选中的音色：{0}": "The chosen voice is not in this account: {0}",
+		"做好的音色": "Your created voices",
+		"其他账号里的音色": "Voices in other accounts"
 	}
 }

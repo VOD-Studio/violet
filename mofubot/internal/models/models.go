@@ -133,6 +133,10 @@ type Service struct {
 	// voices 是最近读到的音色列表，键为模型 ID，值为 voiceList。
 	voices sync.Map
 
+	sketches sketchbook
+	// copying 保证同一个音色在一个账号里只做一份。
+	copying sync.Mutex
+
 	// auto 保证同一时间只有一次自动选择模型。
 	auto sync.Mutex
 	kick chan struct{}
@@ -876,21 +880,27 @@ type Timbre struct {
 // Speak 朗读一段文字，前一个模型失败时换下一个，音色随模型更换。
 func (s *Service) Speak(ctx context.Context, call Call, text string, as Timbre) (*llm.Sound, error) {
 	return first(ctx, s, call, func(client llm.Provider, m Model) (*llm.Sound, llm.Usage, error) {
-		return s.inVoice(ctx, m, as, func(as Timbre) (*llm.Sound, llm.Usage, error) { return s.speak(ctx, client, m, text, as) })
+		return s.inVoice(ctx, client, m, as, func(client llm.Provider, as Timbre) (*llm.Sound, llm.Usage, error) {
+			return s.speak(ctx, client, m, text, as)
+		})
 	})
 }
 
 // inVoice 用人设的音色发声。它可能已经下架或这个账号用不了，这时换成模型自己的。
-func (s *Service) inVoice(ctx context.Context, m Model, as Timbre, run func(Timbre) (*llm.Sound, llm.Usage, error)) (*llm.Sound, llm.Usage, error) {
-	sound, usage, err := run(as)
-	if e, ok := errors.AsType[*llm.APIError](err); ok && e.Status >= 400 && e.Status < 500 && llm.KeyTrouble(err) == "" && (len(as.Voices) > 0 || len(as.Hints) > 0 || as.Like.Known()) {
-		if e.Status == http.StatusNotFound {
-			s.forgetMatches(ctx, m.ID, &as.Like)
-		}
-		slog.Warn("人设的音色用不了，改用模型的音色", "model", m.Name, "error", err)
-		return run(Timbre{Manner: as.Manner})
+func (s *Service) inVoice(ctx context.Context, client llm.Provider, m Model, as Timbre, run func(llm.Provider, Timbre) (*llm.Sound, llm.Usage, error)) (*llm.Sound, llm.Usage, error) {
+	sound, usage, err := s.across(ctx, client, m, as, run)
+	if err == nil || len(as.Voices) == 0 && len(as.Hints) == 0 && !as.Like.Known() {
+		return sound, usage, err
 	}
-	return sound, usage, err
+	e, ok := errors.AsType[*llm.APIError](err)
+	if !missing(err) && (!ok || e.Status < 400 || e.Status >= 500 || llm.KeyTrouble(err) != "") {
+		return sound, usage, err
+	}
+	if ok && e.Status == http.StatusNotFound {
+		s.forgetMatches(ctx, m.ID, &as.Like)
+	}
+	slog.Warn("人设的音色用不了，改用模型的音色", "model", m.Name, "error", err)
+	return s.across(ctx, client, m, Timbre{Manner: as.Manner}, run)
 }
 
 // Audition 用指定的模型试听一种声线。
@@ -901,7 +911,9 @@ func (s *Service) Audition(ctx context.Context, modelID, text string, as Timbre)
 	}
 	return withKeys(ctx, s, m.ProviderID, func(client llm.Provider) (*llm.Sound, error) {
 		start := time.Now()
-		sound, usage, err := s.speak(ctx, client, *m, text, as)
+		sound, usage, err := s.across(ctx, client, *m, as, func(client llm.Provider, as Timbre) (*llm.Sound, llm.Usage, error) {
+			return s.speak(ctx, client, *m, text, as)
+		})
 		s.record(Call{Task: "test"}, *m, usage, start, err)
 		return sound, err
 	})
@@ -912,24 +924,39 @@ func (s *Service) speak(ctx context.Context, client llm.Provider, m Model, text 
 	if !ok {
 		return nil, llm.Usage{}, fmt.Errorf("%w: %s 不支持语音合成", ErrInvalid, m.Name)
 	}
-	extra, err := s.timbre(ctx, m, as)
+	extra, err := s.timbre(ctx, client, m, as)
 	if err != nil {
 		return nil, llm.Usage{}, err
 	}
 	return speaker.Speak(ctx, m.Model, text, as.Manner, extra)
 }
 
-// timbre 返回带上所选音色的附加参数。
-func (s *Service) timbre(ctx context.Context, m Model, as Timbre) (map[string]any, error) {
+// voiceOf 返回这次用的音色，没有时为空。
+func (s *Service) voiceOf(ctx context.Context, m Model, as Timbre) (string, error) {
 	provider, err := s.provider(ctx, m.ProviderID)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	extra := maps.Clone(m.Extra)
 	voice := cmp.Or(as.Voices[m.ID], as.Hints[provider.Kind])
 	if voice == "" && as.Like.Known() {
 		voice = s.matched(ctx, m, as.Like)
 	}
+	if voice == "" {
+		voice, _ = m.Extra["voice"].(string)
+	}
+	return voice, nil
+}
+
+// timbre 返回带上所选音色的附加参数，音色是它在这个账号里的编号。
+func (s *Service) timbre(ctx context.Context, client llm.Provider, m Model, as Timbre) (map[string]any, error) {
+	voice, err := s.voiceOf(ctx, m, as)
+	if err != nil {
+		return nil, err
+	}
+	if voice, err = s.lodged(ctx, client, m, voice); err != nil {
+		return nil, err
+	}
+	extra := maps.Clone(m.Extra)
 	if voice != "" {
 		if extra == nil {
 			extra = map[string]any{}
@@ -971,12 +998,12 @@ func (s *Service) SingAs(ctx context.Context, call Call, sheet tune.Sheet, as Ti
 		return nil, err
 	}
 	return firstOf(ctx, s, call, list, func(client llm.Provider, m Model) (*llm.Sound, llm.Usage, error) {
-		vocalist, ok := client.(llm.Vocalist)
-		if !ok {
-			return nil, llm.Usage{}, fmt.Errorf("%w: %s 不会唱歌", ErrInvalid, m.Name)
-		}
-		return s.inVoice(ctx, m, as, func(as Timbre) (*llm.Sound, llm.Usage, error) {
-			extra, err := s.timbre(ctx, m, as)
+		return s.inVoice(ctx, client, m, as, func(client llm.Provider, as Timbre) (*llm.Sound, llm.Usage, error) {
+			vocalist, ok := client.(llm.Vocalist)
+			if !ok {
+				return nil, llm.Usage{}, fmt.Errorf("%w: %s 不会唱歌", ErrInvalid, m.Name)
+			}
+			extra, err := s.timbre(ctx, client, m, as)
 			if err != nil {
 				return nil, llm.Usage{}, err
 			}
