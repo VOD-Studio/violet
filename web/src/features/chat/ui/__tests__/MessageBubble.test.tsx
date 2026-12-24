@@ -1011,6 +1011,24 @@ describe("MessageBubble 移动端消息操作", () => {
 		expect(await screen.findByRole("toolbar", { name: "常用回应" })).toBeTruthy();
 	});
 
+	it("触屏不能选中消息文字；系统菜单先于长按计时触发时直接打开消息菜单", async () => {
+		renderBubble(plainMessage());
+		const article = screen.getByTestId("chat-message-m_touch");
+		expect(article.className).toContain("pointer-coarse:select-none");
+
+		// 鼠标右键保留浏览器自己的菜单
+		expect(fireEvent.contextMenu(article)).toBe(true);
+		expect(screen.queryByRole("menu")).toBeNull();
+
+		touchPointer(article, "pointerDown", 50, 100);
+		expect(fireEvent.contextMenu(article)).toBe(false);
+		fireEvent.pointerCancel(article);
+		expect(await screen.findByRole("menu")).toBeTruthy();
+		// 松手不能再补一次点击关掉菜单，之后的轻点不受影响
+		expect(fireEvent.touchEnd(article)).toBe(false);
+		expect(fireEvent.touchEnd(article)).toBe(true);
+	});
+
 	it("触屏长按独立图片也能打开操作菜单且不误触发图片灯箱", async () => {
 		const onImage = vi.fn();
 		vi.useFakeTimers();
