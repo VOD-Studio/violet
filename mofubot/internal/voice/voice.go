@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 
 	"github.com/VOD-Studio/mofubot/internal/assistant"
+	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/models"
 	"github.com/VOD-Studio/mofubot/internal/persona"
 	"github.com/VOD-Studio/mofubot/internal/settings"
@@ -138,7 +139,7 @@ func Of(p persona.Persona) models.Timbre {
 	for _, h := range slices.Backward(p.VoiceHints) {
 		hints[h.Kind] = h.Voice
 	}
-	return models.Timbre{Voices: p.VoiceIDs, Hints: hints, Manner: strings.TrimSpace(p.Voice)}
+	return models.Timbre{Voices: p.VoiceIDs, Hints: hints, Like: llm.LikenessOf(p.Name, p.Voice, p.Identity), Manner: strings.TrimSpace(p.Voice)}
 }
 
 // maxSample 限制试听的长度，语音按字数收费。

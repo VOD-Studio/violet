@@ -130,6 +130,8 @@ type Service struct {
 	refused map[string]string
 	// alwaysThinks 记住关不掉思考的模型，键为模型 ID 与标识。
 	alwaysThinks sync.Map
+	// voices 是最近读到的音色列表，键为模型 ID，值为 voiceList。
+	voices sync.Map
 
 	// auto 保证同一时间只有一次自动选择模型。
 	auto sync.Mutex
@@ -424,6 +426,10 @@ func (s *Service) SaveModel(ctx context.Context, m Model) (*Model, error) {
 			m.ProviderID, m.Name, m.Model, m.MaxTokens, m.Vision, m.Thinking, jsonText(m.Extra), m.PriceInput, m.PriceOutput, m.PriceCached, m.PriceWritten, m.PriceListed, m.ID))
 		if err != nil {
 			return nil, err
+		}
+		// 换了模型或语言后，原来选的音色不再合适。
+		if m.Model != old.Model || m.ProviderID != old.ProviderID || m.Extra["language_code"] != old.Extra["language_code"] {
+			s.forgetMatches(ctx, m.ID, nil)
 		}
 	}
 	if err == nil && m.PriceInput == 0 && m.PriceOutput == 0 {
@@ -855,12 +861,14 @@ func (s *Service) Paint(ctx context.Context, call Call, prompt string) (*llm.Pic
 	})
 }
 
-// Timbre 是说话人的声线。各家的音色名称不通用，因此按模型分别指定。
+// Timbre 是说话人的声线。各家的音色名称不通用，因此按模型分别指定，都没有时使用模型附加参数里的 voice。
 type Timbre struct {
 	// Voices 是为各个模型选定的音色，键为模型 ID。
 	Voices map[string]string
-	// Hints 是没有选定时建议的音色，键为来源种类。两者都没有时使用模型附加参数里的 voice。
+	// Hints 是没有选定时建议的音色，键为来源种类。
 	Hints map[string]string
+	// Like 是这个人物听起来应有的样子，前两者都没有时按它在音色里找最像的。零值表示不找。
+	Like llm.Likeness
 	// Manner 描述用怎样的声音和语气，可以为空。
 	Manner string
 }
@@ -868,14 +876,17 @@ type Timbre struct {
 // Speak 朗读一段文字，前一个模型失败时换下一个，音色随模型更换。
 func (s *Service) Speak(ctx context.Context, call Call, text string, as Timbre) (*llm.Sound, error) {
 	return first(ctx, s, call, func(client llm.Provider, m Model) (*llm.Sound, llm.Usage, error) {
-		return inVoice(m, as, func(as Timbre) (*llm.Sound, llm.Usage, error) { return s.speak(ctx, client, m, text, as) })
+		return s.inVoice(ctx, m, as, func(as Timbre) (*llm.Sound, llm.Usage, error) { return s.speak(ctx, client, m, text, as) })
 	})
 }
 
 // inVoice 用人设的音色发声。它可能已经下架或这个账号用不了，这时换成模型自己的。
-func inVoice(m Model, as Timbre, run func(Timbre) (*llm.Sound, llm.Usage, error)) (*llm.Sound, llm.Usage, error) {
+func (s *Service) inVoice(ctx context.Context, m Model, as Timbre, run func(Timbre) (*llm.Sound, llm.Usage, error)) (*llm.Sound, llm.Usage, error) {
 	sound, usage, err := run(as)
-	if e, ok := errors.AsType[*llm.APIError](err); ok && e.Status >= 400 && e.Status < 500 && llm.KeyTrouble(err) == "" && (len(as.Voices) > 0 || len(as.Hints) > 0) {
+	if e, ok := errors.AsType[*llm.APIError](err); ok && e.Status >= 400 && e.Status < 500 && llm.KeyTrouble(err) == "" && (len(as.Voices) > 0 || len(as.Hints) > 0 || as.Like.Known()) {
+		if e.Status == http.StatusNotFound {
+			s.forgetMatches(ctx, m.ID, &as.Like)
+		}
 		slog.Warn("人设的音色用不了，改用模型的音色", "model", m.Name, "error", err)
 		return run(Timbre{Manner: as.Manner})
 	}
@@ -915,28 +926,17 @@ func (s *Service) timbre(ctx context.Context, m Model, as Timbre) (map[string]an
 		return nil, err
 	}
 	extra := maps.Clone(m.Extra)
-	if voice := cmp.Or(as.Voices[m.ID], as.Hints[provider.Kind]); voice != "" {
+	voice := cmp.Or(as.Voices[m.ID], as.Hints[provider.Kind])
+	if voice == "" && as.Like.Known() {
+		voice = s.matched(ctx, m, as.Like)
+	}
+	if voice != "" {
 		if extra == nil {
 			extra = map[string]any{}
 		}
 		extra["voice"] = voice
 	}
 	return extra, nil
-}
-
-// Voices 列出模型可以使用的音色。来源不能列出时为空，由管理员自己填写。
-func (s *Service) Voices(ctx context.Context, modelID string) ([]llm.Voice, error) {
-	m, err := s.model(ctx, modelID)
-	if err != nil {
-		return nil, err
-	}
-	return withKeys(ctx, s, m.ProviderID, func(client llm.Provider) ([]llm.Voice, error) {
-		lister, ok := client.(llm.VoiceLister)
-		if !ok {
-			return nil, nil
-		}
-		return lister.ListVoices(ctx, m.Model, m.Extra)
-	})
 }
 
 // vocalists 返回能用说话的音色唱歌的模型。
@@ -975,7 +975,7 @@ func (s *Service) SingAs(ctx context.Context, call Call, sheet tune.Sheet, as Ti
 		if !ok {
 			return nil, llm.Usage{}, fmt.Errorf("%w: %s 不会唱歌", ErrInvalid, m.Name)
 		}
-		return inVoice(m, as, func(as Timbre) (*llm.Sound, llm.Usage, error) {
+		return s.inVoice(ctx, m, as, func(as Timbre) (*llm.Sound, llm.Usage, error) {
 			extra, err := s.timbre(ctx, m, as)
 			if err != nil {
 				return nil, llm.Usage{}, err

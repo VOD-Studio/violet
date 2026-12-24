@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type Model, type ModelConfig, type Persona, type Voice } from "./api.ts";
 import { served, servedIn } from "./i18n.ts";
 import { useData } from "./query.ts";
@@ -8,6 +8,7 @@ import { Area, Button, Card, Combo, Field, Hint } from "./ui.tsx";
 
 /** 音色里由服务端写好的说明 */
 const WRITTEN = new Set(["note", "group"]);
+const GENDER = { female: "女声", male: "男声", neutral: "中性" };
 
 type Editing = { value: Persona; onChange: (patch: Partial<Persona>) => void };
 
@@ -42,6 +43,28 @@ export function Timbre({ value, onChange }: Editing) {
 	);
 }
 
+const TONE = { female: "pink", male: "sky", neutral: "off" } as const;
+const facetOf = (voice?: Voice) => (voice?.gender ? { facet: GENDER[voice.gender], tone: TONE[voice.gender] } : {});
+
+/** 没有选音色时服务端会按人设自动用哪个。停下输入后才去问 */
+function useMatch(model: string, { name, voice, identity }: Persona, enabled: boolean) {
+	const like = JSON.stringify({ name, voice, identity });
+	const [settled, setSettled] = useState(like);
+	useEffect(() => {
+		const timer = setTimeout(() => setSettled(like), 600);
+		return () => clearTimeout(timer);
+	}, [like]);
+	const path = `models/${model}/voice-match`;
+	const { data } = useQuery({
+		queryKey: [path, settled],
+		queryFn: () => api<{ voice: Voice | null }>("POST", path, JSON.parse(settled)),
+		enabled,
+		placeholderData: (before) => before,
+		meta: { quiet: true },
+	});
+	return enabled ? data?.voice : undefined;
+}
+
 /** 在一个语音模型上的音色。来源不能列出音色时直接填写 */
 function ModelVoice({ model, kind, value, onChange }: Editing & { model: Model; kind: string }) {
 	const path = `models/${model.id}/voices`;
@@ -52,10 +75,12 @@ function ModelVoice({ model, kind, value, onChange }: Editing & { model: Model; 
 	});
 	const hints = (value.voice_hints ?? []).filter((h) => h.kind === kind);
 	const chosen = value.voice_ids?.[model.id] ?? "";
-	const spare = hints[0]?.voice ?? String(model.extra?.voice ?? "");
+	const match = useMatch(model.id, value, !chosen && !hints[0]);
+	const spare = hints[0]?.voice ?? match?.id ?? String(model.extra?.voice ?? "");
 	const describe = (id: string) => {
 		const known = voices.find((v) => v.id === id);
-		return hints.find((h) => h.voice === id)?.name || known?.name || id;
+		const name = hints.find((h) => h.voice === id)?.name || known?.name || id;
+		return known?.gender ? `${name}（${GENDER[known.gender]}）` : name;
 	};
 	const played = useRef<{ of: string; audio: HTMLAudioElement }>(null);
 	useEffect(() => () => played.current?.audio.pause(), []);
@@ -78,7 +103,13 @@ function ModelVoice({ model, kind, value, onChange }: Editing & { model: Model; 
 			label={`${model.name} 的音色`}
 			help={
 				<>
-					{chosen ? `现在用的是${describe(chosen)}。` : spare ? `没有选，默认用${describe(spare)}。` : "没有选，用模型默认的。"}
+					{chosen
+						? `现在用的是${describe(chosen)}。`
+						: match
+							? `没有选，按人设自动用${describe(match.id)}。`
+							: spare
+								? `没有选，默认用${describe(spare)}。`
+								: "没有选，用模型默认的。"}
 					{error && `没有读到音色列表，可以直接填写：${served(error.message)}`}
 				</>
 			}
@@ -90,14 +121,21 @@ function ModelVoice({ model, kind, value, onChange }: Editing & { model: Model; 
 						placeholder={spare ? describe(spare) : "音色名称或编号"}
 						onChange={(voice) => onChange({ voice_ids: { ...value.voice_ids, [model.id]: voice.trim() } })}
 						options={[
-							...hints.map((h) => ({ value: h.voice, label: h.name || h.voice, group: "适合它的", also: h.voice })),
+							...hints.map((h) => ({
+								value: h.voice,
+								label: h.name || h.voice,
+								group: "适合它的",
+								also: h.voice,
+								...facetOf(voices.find((v) => v.id === h.voice)),
+							})),
 							...voices
 								.filter((v) => !hints.some((h) => h.voice === v.id))
 								.map((v) => ({
 									value: v.id,
 									label: v.name || v.id,
 									group: v.group ?? "可选的音色",
-									also: `${v.id} ${v.note ?? ""}`,
+									also: `${v.id} ${v.note ?? ""} ${facetOf(v).facet ?? ""}`,
+									...facetOf(v),
 									note: v.note && <span className="text-mut text-sm @md:max-w-3/5">{v.note}</span>,
 								})),
 						]}

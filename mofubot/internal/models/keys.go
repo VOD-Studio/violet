@@ -352,6 +352,7 @@ func moveModels(ctx context.Context, tx *sql.Tx, from, to string) error {
 			`UPDATE model_routes AS r SET model_id = ?1 WHERE model_id = ?2 AND NOT EXISTS (SELECT 1 FROM model_routes o WHERE o.task = r.task AND o.model_id = ?1 AND o.position < r.position)`,
 			`DELETE FROM model_routes AS r WHERE model_id = ?1 AND EXISTS (SELECT 1 FROM model_routes o WHERE o.task = r.task AND o.model_id = ?1 AND o.position < r.position) AND ?2 <> ''`,
 			`UPDATE OR IGNORE persona_voices SET model_id = ?1 WHERE model_id = ?2`,
+			`UPDATE OR IGNORE voice_matches SET model_id = ?1 WHERE model_id = ?2`,
 			`UPDATE usage_log SET model_id = ?1 WHERE model_id = ?2`,
 			`DELETE FROM models WHERE id = ?2 AND ?1 <> ''`,
 		} {

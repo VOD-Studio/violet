@@ -78,16 +78,19 @@ func (p *breeze) ListVoices(ctx context.Context, _ string, extra map[string]any)
 		from.query.Set("page_size", "100")
 		var out struct {
 			Voices []struct {
-				ID          string `json:"voice_id"`
-				Name        string `json:"name"`
-				Description string `json:"description"`
+				ID          string   `json:"voice_id"`
+				Name        string   `json:"name"`
+				Description string   `json:"description"`
+				Gender      string   `json:"gender"`
+				Age         string   `json:"age"`
+				Tone        []string `json:"tone"`
 			} `json:"voices"`
 		}
 		if err := getJSON(ctx, p.cfg.BaseURL+"/voices?"+from.query.Encode(), p.headers(), &out); err != nil {
 			return nil, err
 		}
 		for _, v := range out.Voices {
-			list = append(list, Voice{ID: v.ID, Name: v.Name, Note: strings.TrimSpace(v.Description), Group: from.group})
+			list = append(list, Voice{ID: v.ID, Name: v.Name, Note: strings.TrimSpace(v.Description), Gender: v.Gender, Age: v.Age, Tones: v.Tone, Group: from.group})
 		}
 	}
 	return list, nil

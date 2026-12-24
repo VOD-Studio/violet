@@ -21,6 +21,8 @@ type speaker struct {
 	said []string
 	// gone 是已经下架的音色。
 	gone string
+	// popular 是公共音色，留空时只有一个看不出特征的。
+	popular string
 }
 
 func (s *speaker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -29,6 +31,8 @@ func (s *speaker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `[{"model_id":"acme-tts","name":"Acme"}]`)
 	case path == "/voices" && r.URL.Query().Get("voice_type") == "personal":
 		_, _ = io.WriteString(w, `{"voices":[{"voice_id":"voc_mine","name":"我的"}]}`)
+	case path == "/voices" && s.popular != "":
+		_, _ = io.WriteString(w, `{"voices":[`+s.popular+`]}`)
 	case path == "/voices":
 		_, _ = io.WriteString(w, `{"voices":[{"voice_id":"voc_popular","name":"常用"}]}`)
 	default:
@@ -201,4 +205,70 @@ func TestPersonaVoices(t *testing.T) {
 	if err := r.app.Assistant.DB.Read.QueryRowContext(t.Context(), `SELECT count(*) FROM persona_voices`).Scan(&left); err != nil || left != 0 {
 		t.Fatalf("%d %v", left, err)
 	}
+}
+
+// 没有选音色的人设自动用最像的，排行变了也不换。
+func TestVoiceFollowsThePersona(t *testing.T) {
+	r := newChatRoom(t)
+	const (
+		girl   = `{"voice_id":"voc_girl","name":"小雅","gender":"female","age":"young","tone":["bright"]}`
+		sister = `{"voice_id":"voc_sister","name":"小琴","gender":"female","age":"young","tone":["bright","energetic"]}`
+		old    = `{"voice_id":"voc_old","name":"老周","gender":"male","age":"old","tone":["steady"]}`
+	)
+	s := &speaker{popular: girl + "," + old}
+	server := httptest.NewServer(s)
+	defer server.Close()
+	service := r.app.Assistant.Models
+	provider, err := service.SaveProvider(t.Context(), models.Provider{Kind: "breeze", BaseURL: server.URL, APIKey: "key", Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := service.SaveModel(t.Context(), models.Model{ProviderID: provider.ID, Model: "acme-tts", Extra: map[string]any{"voice": "voc_mine"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	match := func(body string) string {
+		t.Helper()
+		var out struct{ Voice *struct{ ID string } }
+		if code := r.admin("POST", "models/"+m.ID+"/voice-match", []byte(body), &out); code != http.StatusOK {
+			t.Fatal(code)
+		}
+		if out.Voice == nil {
+			return ""
+		}
+		return out.Voice.ID
+	}
+	audition := func(persona, want string) {
+		t.Helper()
+		if code := r.admin("POST", "auditions", []byte(`{"model":"`+m.ID+`","persona":`+persona+`}`), nil); code != http.StatusOK || !strings.HasPrefix(s.last(), want+"|") {
+			t.Fatalf("应使用 %s：%d %s", want, code, s.last())
+		}
+	}
+	const lively, butler, plain = `{"voice":"清亮的少女音，活泼"}`, `{"voice":"年长的男声，低沉平稳"}`, `{"name":"路人"}`
+	if match(lively) != "voc_girl" || match(butler) != "voc_old" || match(plain) != "" {
+		t.Fatal(match(lively), match(butler), match(plain))
+	}
+	if got := match(`{"voice":"少女音","voice_hints":[{"kind":"breeze","voice":"voc_hint"}]}`); got != "" {
+		t.Fatalf("自带音色的人设不需要自动选：%s", got)
+	}
+	audition(lively, "voc_girl")
+	audition(butler, "voc_old")
+	audition(plain, "voc_mine")
+
+	s.popular = sister + "," + girl
+	if _, err := service.Voices(t.Context(), m.ID); err != nil {
+		t.Fatal(err)
+	}
+	audition(lively, "voc_girl")
+	audition(butler, "voc_old")
+	if match(lively) != "voc_girl" || match(butler) != "voc_old" {
+		t.Fatal("后台应显示实际会用的音色")
+	}
+	// 声音要求变了才重新选，换语言时全部重新选。
+	audition(`{"voice":"清亮的少女音，活泼，咬字清楚"}`, "voc_sister")
+	m.Extra = map[string]any{"voice": "voc_mine", "language_code": "ja"}
+	if _, err := service.SaveModel(t.Context(), *m); err != nil {
+		t.Fatal(err)
+	}
+	audition(lively, "voc_sister")
 }

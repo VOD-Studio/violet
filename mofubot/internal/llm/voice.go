@@ -47,6 +47,11 @@ type Voice struct {
 	ID   string `json:"id"`
 	Name string `json:"name,omitempty"`
 	Note string `json:"note,omitempty"`
+	// Gender 是 Female、Male 或 Neutral，Age 是 Child 到 Old，不知道时为空。
+	Gender string `json:"gender,omitempty"`
+	Age    string `json:"-"`
+	// Tones 是语气标签。
+	Tones []string `json:"-"`
 	// Group 是后台分组显示时的标题。
 	Group string `json:"group,omitempty"`
 }
@@ -225,12 +230,12 @@ func (p *gemini) Voices(string) []string { return []string{"Kore"} }
 
 // geminiVoices 是所有语音模型共用的预置音色，接口不提供列表。
 var geminiVoices = []Voice{
-	{ID: "Zephyr", Note: "明亮"}, {ID: "Puck", Note: "欢快"}, {ID: "Charon", Note: "清楚，像讲解"}, {ID: "Kore", Note: "坚定"}, {ID: "Fenrir", Note: "容易激动"},
-	{ID: "Leda", Note: "年轻"}, {ID: "Orus", Note: "坚定"}, {ID: "Aoede", Note: "轻快"}, {ID: "Callirrhoe", Note: "随和"}, {ID: "Autonoe", Note: "明亮"},
-	{ID: "Enceladus", Note: "带气声"}, {ID: "Iapetus", Note: "清晰"}, {ID: "Umbriel", Note: "随和"}, {ID: "Algieba", Note: "顺滑"}, {ID: "Despina", Note: "顺滑"},
-	{ID: "Erinome", Note: "清晰"}, {ID: "Algenib", Note: "沙哑"}, {ID: "Rasalgethi", Note: "清楚，像讲解"}, {ID: "Laomedeia", Note: "欢快"}, {ID: "Achernar", Note: "柔软"},
-	{ID: "Alnilam", Note: "坚定"}, {ID: "Schedar", Note: "平稳"}, {ID: "Gacrux", Note: "成熟"}, {ID: "Pulcherrima", Note: "直接"}, {ID: "Achird", Note: "友好"},
-	{ID: "Zubenelgenubi", Note: "随意"}, {ID: "Sadachbia", Note: "活泼"}, {ID: "Sadaltager", Note: "博学"}, {ID: "Sulafat", Note: "温暖"}, {ID: "Vindemiatrix", Note: "温柔"},
+	{ID: "Zephyr", Gender: Female, Note: "明亮"}, {ID: "Puck", Gender: Male, Note: "欢快"}, {ID: "Charon", Gender: Male, Note: "清楚，像讲解"}, {ID: "Kore", Gender: Female, Note: "坚定"}, {ID: "Fenrir", Gender: Male, Note: "容易激动"},
+	{ID: "Leda", Gender: Female, Note: "年轻"}, {ID: "Orus", Gender: Male, Note: "坚定"}, {ID: "Aoede", Gender: Female, Note: "轻快"}, {ID: "Callirrhoe", Gender: Female, Note: "随和"}, {ID: "Autonoe", Gender: Female, Note: "明亮"},
+	{ID: "Enceladus", Gender: Male, Note: "带气声"}, {ID: "Iapetus", Gender: Male, Note: "清晰"}, {ID: "Umbriel", Gender: Male, Note: "随和"}, {ID: "Algieba", Gender: Male, Note: "顺滑"}, {ID: "Despina", Gender: Female, Note: "顺滑"},
+	{ID: "Erinome", Gender: Female, Note: "清晰"}, {ID: "Algenib", Gender: Male, Note: "沙哑"}, {ID: "Rasalgethi", Gender: Male, Note: "清楚，像讲解"}, {ID: "Laomedeia", Gender: Female, Note: "欢快"}, {ID: "Achernar", Gender: Female, Note: "柔软"},
+	{ID: "Alnilam", Gender: Male, Note: "坚定"}, {ID: "Schedar", Gender: Male, Note: "平稳"}, {ID: "Gacrux", Gender: Female, Note: "成熟"}, {ID: "Pulcherrima", Gender: Female, Note: "直接"}, {ID: "Achird", Gender: Male, Note: "友好"},
+	{ID: "Zubenelgenubi", Gender: Male, Note: "随意"}, {ID: "Sadachbia", Gender: Male, Note: "活泼"}, {ID: "Sadaltager", Gender: Male, Note: "博学"}, {ID: "Sulafat", Gender: Female, Note: "温暖"}, {ID: "Vindemiatrix", Gender: Female, Note: "温柔"},
 }
 
 // ListVoices 实现 VoiceLister。

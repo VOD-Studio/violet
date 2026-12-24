@@ -270,6 +270,8 @@ export interface Voice {
 	name?: string;
 	note?: string;
 	group?: string;
+	/** 不知道时没有 */
+	gender?: "female" | "male" | "neutral";
 }
 export interface PersonaLibrary {
 	personas: Persona[];

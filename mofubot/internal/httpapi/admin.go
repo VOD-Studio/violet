@@ -155,6 +155,15 @@ func (s *Server) assistantAdminRoutes() {
 		}
 		respondModel(w, r, map[string]any{"voices": list}, err)
 	})
+	// 没有选音色时会自动用哪个。人设可以还没有保存。
+	s.admin("POST /v1/admin/models/{id}/voice-match", func(w http.ResponseWriter, r *http.Request) {
+		var in persona.Persona
+		if !decode(w, r, 1<<20, &in) {
+			return
+		}
+		match, err := a.Models.MatchFor(r.Context(), r.PathValue("id"), voice.Of(in))
+		respondModel(w, r, map[string]any{"voice": match}, err)
+	})
 	// 用还没有保存的人设试听，说它的开场白。
 	s.admin("POST /v1/admin/auditions", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {

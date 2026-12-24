@@ -831,7 +831,8 @@ export function Check({ value, onChange, label, help }: Saved & { label: string;
 const NONE = "__none";
 /** also 是只用于查找的别名 */
 /** note 显示在选项右边，窄的地方在名称下面 */
-type Option = { value: string; label: string; group?: string; also?: string; note?: ReactNode };
+/** facet 是标在名称后面的类别，tone 是它的底色，Combo 里有两类以上时可以只看一类 */
+type Option = { value: string; label: string; group?: string; also?: string; note?: ReactNode; facet?: string; tone?: Tone };
 
 /** 下拉选择，选项可以按 group 分组 */
 export function Choice({
@@ -883,18 +884,24 @@ export function Combo({
 	// 开始输入之前的值
 	const before = useRef(value);
 	const [active, setActive] = useState(-1);
+	const [facet, setFacet] = useState("");
+	const facets = [...new Set(options.flatMap((o) => o.facet ?? []))];
 	const search = (typed: string) => {
 		const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
 		return options.filter((o) =>
 			words.every((word) => `${o.label} ${o.group ?? ""} ${o.also ?? ""}`.toLowerCase().includes(word)),
 		);
 	};
-	const groups = Map.groupBy(search(text ?? ""), (o) => o.group ?? "");
+	const groups = Map.groupBy(
+		search(text ?? "").filter((o) => !facet || o.facet === facet),
+		(o) => o.group ?? "",
+	);
 	const shown = [...groups.values()].flat();
-	const visible = open && shown.length > 0;
+	const visible = open && (shown.length > 0 || facet !== "");
 	const show = () => {
 		if (open) return;
 		setText(null);
+		setFacet("");
 		setActive(options.findIndex((o) => o.value === value));
 		setOpen(true);
 	};
@@ -978,26 +985,46 @@ export function Combo({
 				</div>
 			</PopoverAnchor>
 			<PopoverContent
-				className="w-(--radix-popover-trigger-width) min-w-[min(18rem,calc(100vw-2rem))] p-1.5"
+				className={cn(
+					"w-(--radix-popover-trigger-width) min-w-[min(18rem,calc(100vw-2rem))] p-1.5",
+					facets.length > 1 && "[--above:3.75rem]",
+				)}
 				onOpenAutoFocus={(e) => {
 					e.preventDefault();
 					reveal("center");
 				}}
 				onCloseAutoFocus={(e) => e.preventDefault()}
+				collisionPadding={12}
 				// 点输入框本身不算点了外面
 				onInteractOutside={(e) => input.current?.parentElement?.contains(e.target as Node) && e.preventDefault()}
 			>
+				{facets.length > 1 && (
+					// biome-ignore lint/a11y/noStaticElementInteractions: 只为了把焦点留在输入框里
+					<div className="pb-1.5" onMouseDown={(e) => e.preventDefault()}>
+						<Seg
+							label="只看"
+							value={facet}
+							items={[["", "全部"], ...facets.map((f): [string, string] => [f, f])]}
+							onChange={(next) => {
+								setFacet(next);
+								setActive(-1);
+								list.current?.scrollTo({ top: 0 });
+							}}
+						/>
+					</div>
+				)}
 				{/* 弹窗打开时会拦下它外面的滚动，列表自己处理 */}
 				<Scroll
 					viewport={list}
 					id={listId}
 					role="listbox"
 					aria-label="选项"
-					className="@container max-h-[min(24rem,calc(var(--radix-popover-content-available-height)-1rem))] overflow-hidden rounded-[18px]"
+					className="@container max-h-[min(24rem,calc(var(--radix-popover-content-available-height)-var(--above,0rem)-1rem))] overflow-hidden rounded-[18px]"
 					onWheel={(e) => e.stopPropagation()}
 					onTouchMove={(e) => e.stopPropagation()}
 					onPointerDown={(e) => e.pointerType === "mouse" && e.preventDefault()}
 				>
+					{shown.length === 0 && <p className="px-3 py-2.5 text-mut">没有符合的</p>}
 					{[...groups].map(([group, items]) => (
 						// biome-ignore lint/a11y/useSemanticElements: 选项分组没有对应的元素
 						<div key={group} role="group" aria-label={group || undefined}>
@@ -1019,7 +1046,14 @@ export function Combo({
 											o.value === value ? "bg-sun text-plum" : index === active ? "bg-lilac" : "hover:bg-lilac",
 										)}
 									>
-										<Labelled note={o.note}>{o.label}</Labelled>
+										<Labelled note={o.note}>
+											{o.label}
+											{o.facet && (
+												<Tag tone={o.tone} className="ml-2 align-middle text-ink">
+													{o.facet}
+												</Tag>
+											)}
+										</Labelled>
 									</div>
 								);
 							})}
