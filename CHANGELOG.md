@@ -18,6 +18,7 @@ v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/go
 
 ### 修复
 
+* **chat:** 一次写完的自动回复预览显示正文 ([9fe9d66](https://github.com/VOD-Studio/violet/commit/9fe9d66544e7e1ae0e7da192ca95c3d33b2e65fc))
 * **chat:** 自动账号发的表情图片标成贴纸 ([d0a482a](https://github.com/VOD-Studio/violet/commit/d0a482adbb57aefe18ea99169c9d59b1f5758e2e))
 * **mofubot:** 各聊天室的消息互不等待 ([eee2eaf](https://github.com/VOD-Studio/violet/commit/eee2eafb3fbdda75d0fa293016a9e5a39a7351d7))
 * **web/chat:** 自动账号的图片和贴纸不再套气泡 ([3db70b0](https://github.com/VOD-Studio/violet/commit/3db70b0423c96f0e7249c911f9ec82f56fc180ba))
