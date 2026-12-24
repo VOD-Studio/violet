@@ -1,4 +1,5 @@
 import type { CommentEmoteRef } from "@entities/comment/model/types";
+import type { VideoSnapshot } from "@shared/ui/video-preview";
 import { iconProps, Tag } from "@violet/ui";
 import { cn } from "cn";
 import { TriangleAlert } from "lucide-react";
@@ -72,7 +73,7 @@ export interface MessageBubbleProps {
 		triggerElement: HTMLElement | null,
 	) => void;
 	/** 视频消息打开灯箱播放预览。 */
-	onVideo?: (media: ChatMedia, triggerElement: HTMLElement) => void;
+	onVideo?: (media: ChatMedia, snapshot: VideoSnapshot) => void;
 	/** 点击发送者或已读成员名字时追加提及。 */
 	onMention?: (user: ChatUser) => void;
 	onReply?: () => void;

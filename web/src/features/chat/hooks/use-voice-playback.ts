@@ -1,13 +1,7 @@
+import { EXCLUSIVE_MEDIA, pauseOtherMedia } from "@shared/lib/exclusive-media";
 import { useAudioPlayer } from "@shared/ui/audio-preview";
 import { formatTime } from "@shared/ui/audio-preview/utils/format";
 import { useEffect, useState } from "react";
-
-/** 开始播放一条语音时暂停其他语音，包括正在试听的录音。 */
-function pauseOthers(current: HTMLAudioElement) {
-	for (const audio of document.querySelectorAll<HTMLAudioElement>("audio[data-chat-voice]")) {
-		if (audio !== current) audio.pause();
-	}
-}
 
 /**
  * 语音的播放状态。消费方把 `audioProps` 展开到自己的 audio 元素上。
@@ -42,9 +36,9 @@ export function useVoicePlayback(url: string, knownSeconds = 0, file?: string) {
 			ref: audioRef,
 			src: url,
 			preload: "metadata" as const,
-			"data-chat-voice": true,
+			...EXCLUSIVE_MEDIA,
 			onPlay: ({ currentTarget: audio }: { currentTarget: HTMLAudioElement }) => {
-				pauseOthers(audio);
+				pauseOtherMedia(audio);
 				setBuffering(audio.readyState < HTMLMediaElement.HAVE_FUTURE_DATA);
 			},
 			onWaiting: () => setBuffering(true),

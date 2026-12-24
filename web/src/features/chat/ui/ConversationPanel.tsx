@@ -4,8 +4,8 @@
 
 import { useHasPermission } from "@features/auth/hooks/usePermissions";
 import { ImagePreview, useImagePreview } from "@shared/ui/image-preview";
-import { MediaViewer } from "@shared/ui/media-viewer";
 import type { RichTextInputHandle } from "@shared/ui/rich-text-input/RichTextInput";
+import { VideoLightbox, type VideoSnapshot } from "@shared/ui/video-preview";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -74,7 +74,7 @@ export function ConversationPanel({
 	const imagePreview = useImagePreview();
 	const [videoPreview, setVideoPreview] = useState<{
 		media: ChatMedia;
-		trigger: HTMLElement | null;
+		snapshot: VideoSnapshot;
 	} | null>(null);
 	const [previewNaturalSize, setPreviewNaturalSize] = useState<{ w: number; h: number } | null>(
 		null,
@@ -114,8 +114,8 @@ export function ConversationPanel({
 		},
 		[imagePreview.openPreview],
 	);
-	const handleVideo = useCallback((media: ChatMedia, trigger: HTMLElement) => {
-		setVideoPreview({ media, trigger });
+	const handleVideo = useCallback((media: ChatMedia, snapshot: VideoSnapshot) => {
+		setVideoPreview({ media, snapshot });
 	}, []);
 	const [replyTarget, setReplyTarget] = useChatDraftField(conversation.id, "reply");
 	const inputRef = useRef<RichTextInputHandle>(null);
@@ -373,27 +373,18 @@ export function ConversationPanel({
 					onClose={imagePreview.closePreview}
 					onIndexChange={imagePreview.setCurrentIndex}
 				/>
-				<MediaViewer
-					open={videoPreview !== null}
-					onOpenChange={(open) => {
-						if (!open) setVideoPreview(null);
-					}}
-					items={
-						videoPreview
-							? [
-									{
-										id: videoPreview.media.id,
-										url: videoPreview.media.url,
-										name: videoPreview.media.alt || "聊天视频",
-										mimeType: videoPreview.media.mime_type || "video/mp4",
-										size: videoPreview.media.size,
-									},
-								]
-							: []
+				<VideoLightbox
+					video={
+						videoPreview && {
+							url: videoPreview.media.url,
+							name: videoPreview.media.alt || "聊天视频",
+							poster: videoPreview.media.thumbnail,
+							width: videoPreview.media.width,
+							height: videoPreview.media.height,
+						}
 					}
-					index={0}
-					onIndexChange={() => {}}
-					triggerElement={videoPreview?.trigger ?? null}
+					snapshot={videoPreview?.snapshot}
+					onClose={() => setVideoPreview(null)}
 				/>
 			</div>
 		</ChatAppearanceProvider>

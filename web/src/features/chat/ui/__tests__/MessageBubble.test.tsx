@@ -801,10 +801,14 @@ it("带配文的合并多图保留 PhotoStack 画廊并在下方展示配文，�
 	);
 	expect(container.querySelector('[data-chat-standalone-media="video"]')).not.toBeNull();
 	const videoEl = container.querySelector("video");
-	expect(videoEl?.getAttribute("src")).toBe(videoMedia.url);
+	expect(videoEl?.getAttribute("src")).toBe(`${videoMedia.url}#t=0.001`);
+	expect(videoEl?.controls, "不出现浏览器原生控件").toBe(false);
 	expect(screen.getByText("快看这段视频")).toBeTruthy();
 	fireEvent.click(screen.getByRole("button", { name: "放大查看视频" }));
-	expect(onVideo).toHaveBeenCalledWith(videoMedia, expect.any(HTMLElement));
+	expect(onVideo).toHaveBeenCalledWith(
+		videoMedia,
+		expect.objectContaining({ origin: expect.any(HTMLElement), time: 0, playing: false }),
+	);
 
 	const inlineEmojiMedia = {
 		id: "fed-emoji-1",
@@ -835,7 +839,7 @@ it("带配文的合并多图保留 PhotoStack 画廊并在下方展示配文，�
 		/>,
 	);
 	expect(container.querySelector('[data-chat-standalone-media="video"]')).not.toBeNull();
-	expect(container.querySelector("video")?.getAttribute("src")).toBe(videoMedia.url);
+	expect(container.querySelector("video")?.getAttribute("src")).toBe(`${videoMedia.url}#t=0.001`);
 	const captionEmoji = container.querySelector('img[src="https://cdn.example.com/emoji.png"]');
 	expect(captionEmoji).not.toBeNull();
 	expect(container.textContent).toContain("太酷了");

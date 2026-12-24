@@ -5,14 +5,14 @@ import {
 	tierSizeClass,
 } from "@shared/ui/emoji-text";
 import { PhotoStack } from "@shared/ui/photo-stack";
-import { iconProps } from "@violet/ui";
+import type { VideoSnapshot } from "@shared/ui/video-preview";
 import { cn } from "cn";
-import { Maximize2 } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import type { ChatStandaloneMediaLayout } from "../lib/chat-media-layout";
 import type { ChatMedia } from "../model/types";
 import { ChatEmojiImage } from "./ChatEmojiImage";
 import { ChatFile } from "./ChatFile";
+import { ChatVideo } from "./ChatVideo";
 
 export interface ChatStandaloneMediaProps {
 	layout: ChatStandaloneMediaLayout;
@@ -29,7 +29,7 @@ export interface ChatStandaloneMediaProps {
 		index: number,
 		triggerElement: HTMLElement | null,
 	) => void;
-	onVideo?: (media: ChatMedia, triggerElement: HTMLElement) => void;
+	onVideo?: (media: ChatMedia, snapshot: VideoSnapshot) => void;
 }
 
 const MIN_SINGLE_RATIO = 0.45;
@@ -58,7 +58,7 @@ function galleryAspectClass(first: ChatMedia | undefined): string {
 
 /**
  * 图片、合并多图、视频、联邦贴纸与只发表情消息的无气泡展示：
- * 单图按自然比例呈现，多图以可切换堆叠卡呈现，视频内嵌原生播放器并支持灯箱放大；
+ * 单图按自然比例呈现，多图以可切换堆叠卡呈现，视频就地播放并可放大；
  * 只发 1–4 个表情时按 emoji-size 的两档放大，下方只留时间与已读。
  */
 export function ChatStandaloneMedia({
@@ -156,37 +156,13 @@ export function ChatStandaloneMedia({
 	}
 
 	if (layout.kind === "video") {
-		const { media } = layout;
 		return (
 			<div
 				data-chat-standalone-media="video"
 				className={cn("flex flex-col", mine ? "items-end" : "items-start")}
 			>
 				{replyCapsule}
-				<div className="group/video relative w-64 max-w-full overflow-hidden rounded-2xl border border-edge-hairline/70 bg-muted/40 shadow-xs sm:w-80">
-					{/* biome-ignore lint/a11y/useMediaCaption: 用户上传聊天视频无独立字幕轨道 */}
-					<video
-						aria-label={media.alt || "聊天视频"}
-						src={media.url}
-						poster={media.thumbnail}
-						controls
-						playsInline
-						preload="metadata"
-						style={singleImageStyle(media)}
-						className="block max-h-80 w-full object-contain"
-					/>
-					{onVideo && (
-						<button
-							type="button"
-							aria-label="放大查看视频"
-							title="放大查看视频"
-							onClick={(event) => onVideo(media, event.currentTarget)}
-							className="absolute end-2 top-2 inline-flex size-7 items-center justify-center rounded-full bg-card/85 text-foreground shadow-sm backdrop-blur-sm transition-opacity hover:bg-card focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:opacity-0 sm:group-hover/video:opacity-100"
-						>
-							<Maximize2 {...iconProps(14)} />
-						</button>
-					)}
-				</div>
+				<ChatVideo media={layout.media} onExpand={onVideo} />
 				{captionSlot}
 			</div>
 		);
