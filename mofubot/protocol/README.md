@@ -270,7 +270,7 @@ MofuBot 分享时发出 `"card": { "type": "song", "id": "186016" }`，单独成
 - `icon` 是适合这一步的图标：`search` 查站内内容、`web` 联网、`read` 阅读、`memory` 记忆、`chat` 聊天记录、`file` 文件、`list` 清单、`time` 提醒、`usage` 用量、`image` 图片、`music` 唱歌、`voice` 语音、`write` 发布或修改、`agent` 交给别的智能体、`tool` 其他功能。将来可能增加，不认识的当作 `tool`；思考没有 `icon`。
 - 来源网站的图标用 `GET /v1/icons/{域名}` 取，不需要凭据，可以直接写在图片地址里，例如 `https://mofubot.example/v1/icons/plants.example`。只有回答里出现过的网站才有，没有时返回 404，网站自己准备替代的样子。由 MofuBot 去取，读者的浏览器不用连接那些网站。
 - `text`、`detail` 和 `sources` 来自模型与网页，不可信：按纯文本显示，只打开 http 和 https 的网址。
-- 管理员可以在 MofuBot 后台选择只给步骤，或都不给；此时 `steps` 里没有思考，或收不到 `process`。很快说完的短句也不带 `process`。
+- 管理员可以在 MofuBot 后台选择只给步骤，或都不给；此时 `steps` 里没有思考，或收不到 `process`。没有思考也没有用功能的短句也不带 `process`；很快写完时只有一次，`state` 直接是 `done`。
 
 转交消息给 MofuBot 时只交写完的内容，不要转交中途的更新。
 

@@ -79,12 +79,15 @@ func anthropicThinkingParams(level string) map[string]any {
 // geminiBudgeted 记住只接受 thinkingBudget 的模型，键为接口地址加模型，避免每次先失败一次。
 var geminiBudgeted sync.Map
 
+// geminiThoughtless 记住不会思考的模型，它们连 includeThoughts 也不接受，键同上。
+var geminiThoughtless sync.Map
+
 // geminiThinkingConfig 换算思考设置。Gemini 3 之前的模型只接受 Token 数，budget 为 true 时使用这种写法；
-// 上限取各模型都接受的 24576。
+// 上限取各模型都接受的 24576。没有设置时不改变模型的习惯，只要求给出想了什么。
 func geminiThinkingConfig(level string, budget bool) map[string]any {
 	switch {
 	case level == "":
-		return nil
+		return map[string]any{"includeThoughts": true}
 	case level == ThinkingOff:
 		return map[string]any{"thinkingBudget": 0}
 	case budget:
@@ -95,8 +98,8 @@ func geminiThinkingConfig(level string, budget bool) map[string]any {
 	return map[string]any{"thinkingLevel": strings.ToUpper(level), "includeThoughts": true}
 }
 
-// rejectsThinkingLevel 判断服务是否因为不接受 thinkingLevel 而拒绝了请求。
-func rejectsThinkingLevel(err error) bool {
+// rejectsThinking 判断服务是否因为不接受思考设置而拒绝了请求。
+func rejectsThinking(err error) bool {
 	var api *APIError
 	return errors.As(err, &api) && api.Status == http.StatusBadRequest && strings.Contains(strings.ToLower(api.Message), "thinking")
 }

@@ -170,25 +170,33 @@ func (p *gemini) Generate(ctx context.Context, req Request, emit func(Delta)) (*
 		return nil
 	}
 	endpoint := p.endpoint(req.Model, "streamGenerateContent")
-	send := func(budget bool) error {
+	send := func(thinking map[string]any) error {
 		config := maps.Clone(generation)
-		if thinking := geminiThinkingConfig(req.Thinking, budget); thinking != nil {
+		if thinking != nil {
 			config["thinkingConfig"] = thinking
 		}
-		if len(config) > 0 {
+		if delete(body, "generationConfig"); len(config) > 0 {
 			body["generationConfig"] = config
 		}
 		return postSSE(ctx, endpoint+"?alt=sse", p.headers(), withExtra(body, req.Extra), read)
 	}
 	_, budgeted := geminiBudgeted.Load(endpoint)
-	err := send(budgeted)
-	if req.Thinking != "" && req.Thinking != ThinkingOff && !budgeted && rejectsThinkingLevel(err) {
+	thinking, simpler, known := geminiThinkingConfig(req.Thinking, budgeted), geminiThinkingConfig(req.Thinking, true), &geminiBudgeted
+	retry := req.Thinking != ThinkingOff && !budgeted
+	if req.Thinking == "" {
+		simpler, known, retry = nil, &geminiThoughtless, true
+		if _, thoughtless := geminiThoughtless.Load(endpoint); thoughtless {
+			thinking, retry = nil, false
+		}
+	}
+	err := send(thinking)
+	if retry && rejectsThinking(err) {
 		// 两种写法都被拒绝时，返回第一次的说明。
-		if retried := send(true); !rejectsThinkingLevel(retried) {
+		if retried := send(simpler); !rejectsThinking(retried) {
 			err = retried
 		}
 		if err == nil {
-			geminiBudgeted.Store(endpoint, true)
+			known.Store(endpoint, true)
 		}
 	}
 	if err != nil {

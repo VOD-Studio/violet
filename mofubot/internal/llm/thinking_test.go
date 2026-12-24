@@ -63,7 +63,7 @@ func TestGeminiFallsBackToThinkingBudget(t *testing.T) {
 		config := body.GenerationConfig.ThinkingConfig
 		raw, _ := json.Marshal(config)
 		sent = append(sent, string(raw))
-		if config["thinkingLevel"] != nil || strings.Contains(r.URL.Path, "never") {
+		if config["thinkingLevel"] != nil || strings.Contains(r.URL.Path, "never") || strings.Contains(r.URL.Path, "thoughtless") && config != nil {
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = fmt.Fprintf(w, `{"error":{"message":"Thinking is not supported: %d"}}`, len(sent))
 			return
@@ -87,6 +87,16 @@ func TestGeminiFallsBackToThinkingBudget(t *testing.T) {
 	if want := []string{`{"includeThoughts":true,"thinkingLevel":"LOW"}`, `{"includeThoughts":true,"thinkingBudget":4096}`, `{"includeThoughts":true,"thinkingBudget":4096}`}; !slices.Equal(sent, want) {
 		t.Errorf("得到 %v，应为 %v", sent, want)
 	}
+	sent = nil
+	for range 2 {
+		if _, err := provider.Generate(t.Context(), Request{Model: "thoughtless", Messages: []Message{UserText("在吗")}}, func(Delta) {}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if want := []string{`{"includeThoughts":true}`, `null`, `null`}; !slices.Equal(sent, want) {
+		t.Errorf("没有设置时也要取回思考，不会思考的模型只试一次：得到 %v，应为 %v", sent, want)
+	}
+	sent = make([]string, 3)
 	if err := ask("never"); err == nil || !strings.HasSuffix(err.Error(), ": 4") {
 		t.Errorf("应返回第一次的说明，得到 %v", err)
 	}

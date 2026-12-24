@@ -936,7 +936,8 @@ func (s *Service) deliver(ctx context.Context, siteID string, room Room, config 
 			}
 			time.Sleep(wait)
 		}
-		if !s.send(siteID, protocol.ChatOutgoing{RoomID: roomID, Text: text, ReplyTo: v.replyTo}) {
+		revealed := i == 0 && d.reveal(said.Steps, text, v.replyTo)
+		if !revealed && !s.send(siteID, protocol.ChatOutgoing{RoomID: roomID, Text: text, ReplyTo: v.replyTo}) {
 			if i > 0 {
 				return spoke, nil
 			}

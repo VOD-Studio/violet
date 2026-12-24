@@ -15,7 +15,7 @@ import (
 const (
 	// draftEvery 是两次更新之间的最短间隔。
 	draftEvery = 800 * time.Millisecond
-	// ponderAfter 是想了多久才显示出来，很快说完的不打扰。
+	// ponderAfter 是想了多久才先显示出来，更快说完的和回答一起显示。
 	ponderAfter = 1500 * time.Millisecond
 	// longReply 以上的回答边写边显示，短的写完再分成几条发。
 	longReply = 80
@@ -95,6 +95,30 @@ func (d *draft) shown() (shown, whole bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.id != "", d.streamed
+}
+
+// reveal 把写好的回答和想过的内容一起发出。没有可看的内容时返回 false，由调用方照常发送，之后不再显示过程。
+func (d *draft) reveal(steps []protocol.Step, text, replyTo string) bool {
+	if d == nil {
+		return false
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.ended {
+		return false
+	}
+	if d.timer != nil {
+		d.timer.Stop()
+	}
+	d.ended = true
+	if d.id == "" {
+		if !slices.ContainsFunc(steps, func(s protocol.Step) bool { return s.Text != "" }) {
+			return false
+		}
+		d.replyTo = replyTo
+	}
+	d.steps = steps
+	return d.put(protocol.ProcessDone, text)
 }
 
 // finish 以最终内容结束，没有显示过时不发出任何东西。

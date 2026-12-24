@@ -50,11 +50,17 @@ func TestRoomShowsProcess(t *testing.T) {
 	}
 	r.app.Chat.Wait(t.Context())
 
-	// 很快说完的短句不展示过程。
-	r.model.script(reply{think: "嗯", text: "在呢"})
+	// 很快说完的短句写好再发，想过的内容一起带上；没有想就是普通消息。
+	r.model.script(reply{think: "嗯", text: "在呢"}, reply{text: "嗯嗯"})
 	r.say("小明", "在吗", mention)
-	if m := r.next(); m.Text != "在呢" || m.Process != nil {
-		t.Errorf("短句应直接发：%+v", m)
+	if m := r.next(); m.Text != "在呢" || m.Process == nil || m.Process.State != protocol.ProcessDone || len(m.Process.Steps) != 1 || m.Process.Steps[0].Text != "嗯" {
+		t.Errorf("短句应带上思考：%+v", m)
+	}
+	r.quiet()
+	r.app.Chat.Wait(t.Context())
+	r.say("小明", "好", mention)
+	if m := r.next(); m.Text != "嗯嗯" || m.Process != nil {
+		t.Errorf("没有想过的短句应直接发：%+v", m)
 	}
 	r.app.Chat.Wait(t.Context())
 
