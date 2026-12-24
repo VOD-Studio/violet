@@ -43,18 +43,27 @@
 
 ### 分组
 
-后台“表情包”页最上面列出全部分组：自带的、自己上传的、群里收集的，以及在线套组里作者划分的每一组。每组单独启用或停用，都停用时它不发表情。停用的表情和审核结果都留着，重新启用就能接着用；停用期间不下载这一组的更新。点名称可以只看那一组。
+后台“表情包”页最上面列出全部分组：自带的、自己上传的、群里收集的、导入的压缩包分组，以及在线套组里作者划分的每一组。每组单独启用或停用，都停用时它不发表情。停用的表情和审核结果都留着，重新启用就能接着用；停用期间不下载这一组的更新。点名称可以只看那一组。
 
 ### 在线套组
 
-在后台“表情包 → 添加链接”填写 `sticker-kit/1` 套组的地址，可以同时用几个，一行一个，最多 20 个。`MOFUBOT_STICKER_KIT` 指定没有改过设置时默认使用的一个。MofuBot 从作者的网站下载全部表情和用途说明，每天检查更新，并在聊天窗口的表情下方显示作者。作者撤下的表情会一起移除；移除套组时，它的表情一起删掉，别的套组也有的那几张留下。两个角色互动的和嘲讽对方的表情先进入待审核。
+在后台“表情包 → 添加链接”填写在线套组的地址，可以同时用几个，一行一个，最多 20 个。支持以下格式：
 
-[大肥鱼原版表情](https://github.com/Loping151/dsh-nekowhale-stickers)就是这样的套组，地址是 `https://kiriyuki.com/meme/kit/nekowhale.json`。作者是 B 站[可以叫我云大人/雾雪](https://space.bilibili.com/103739)（[kiriyuki.com](https://kiriyuki.com)），形象基于 [ZipZipPipe](https://space.bilibili.com/4168597) 与[上善无形](https://space.bilibili.com/4456176)的设计。作者允许保留署名和网址的非商业分享，**商业网站不能使用**，所以没有默认启用，图片也不在本仓库里。
+- `sticker-kit/1` 说明文件（如[大肥鱼原版表情](https://github.com/Loping151/dsh-nekowhale-stickers) `https://kiriyuki.com/meme/kit/nekowhale.json`）
+- 在线表情清单 JSON（如[蓝色大肥鱼档案馆](https://github.com/EDMOK/blue-fish-archive)的 `index.json` 或 [dsh-meme-packs](https://github.com/yyh-001/dsh-meme-packs) 的 `manifests/*.json`）
+- GitHub 表情包仓库或子目录（自动识别 AstrBot `manifest.json` 与常见图片目录，如[克劳德大小姐](https://github.com/opsCar/claude-daxiaojie-assets)、[Claude 像素风](https://github.com/xeabie/claude-pixel-fanart)、[Clawd 小螃蟹](https://github.com/afspies/ClawdMoji)、[Gemini 猫猫娘](https://github.com/YuAiXi0914/gemini-catgirl-stickers)、[小 Gemini](https://github.com/2112323w/little-gemini-stickers)）
+- 在线 `.zip` 表情压缩包直链（自动识别包内 `manifest.json`、情绪子目录与文件名，并通过 `ETag` 避免重复下载）
+
+`MOFUBOT_STICKER_KIT` 指定没有改过设置时默认使用的一个。MofuBot 从作者的网站下载全部表情和用途说明，每天检查更新，并在聊天窗口的表情下方显示作者。作者撤下的表情会一起移除；移除套组时，它的表情一起删掉，别的套组也有的那几张留下。两个角色互动的和嘲讽对方的表情先进入待审核。
+
+弹窗内提供了大肥鱼、克劳德及其他模型（Gemini、ChatGPT 等）的社区推荐套组快捷入口。这些二创素材多为 **CC BY-NC-SA 4.0 等非商业授权**，**商业网站不能直接使用**，所以没有默认启用，图片也不在本仓库里。
 
 ### 网站的表情
 
 网站登记了自己的表情时，它会像群友一样偶尔在句子里插一个，例如 `[doge]`。这些表情由网站提供和显示，不在后台管理。
 
-### 自己的表情
+### 自己的表情与压缩包导入
 
 在后台“表情包”页可以上传自己的图片，一次能选多张。配置了能看图的模型时会自动识别画面和情绪，通过审核的表情才会发送。发送频率由人设里的概率决定，半小时内不重复同一张。
+
+也可以点“导入压缩包”上传本地 `.zip` 表情包归档，自动按文件名或目录情绪归类为独立分组，方便整套开关或移除。

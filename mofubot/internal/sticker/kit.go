@@ -35,8 +35,8 @@ const (
 	oldKitKey  = "sticker_kit"
 	maxKits    = 20
 	maxKitFile = 8 << 20
-	// maxKitImage 比上传的上限宽，动图套组里有不少超过 2 MB 的。
-	maxKitImage = 6 << 20
+	// maxKitImage 比上传的上限宽，高清动图套组里有不少 2~10 MB 的。
+	maxKitImage = 12 << 20
 )
 
 var kitName = regexp.MustCompile(`^[\w-]+$`)
@@ -47,6 +47,7 @@ var errSkip = errors.New("图片不可用")
 // kitState 是一个套组的安装记录。
 type kitState struct {
 	URL    string             `json:"url"`
+	ETag   string             `json:"etag,omitempty"`
 	Credit *assistant.Source  `json:"credit,omitempty"`
 	Packs  []Pack             `json:"packs,omitempty"`
 	Items  map[string]kitItem `json:"items"`
@@ -278,54 +279,37 @@ func (s *Service) syncKit(ctx context.Context, config Settings, state *kitState,
 	if err := validKit(address); err != nil {
 		return err
 	}
-	base, err := url.Parse(address)
+	src, err := s.resolveKit(ctx, address, state)
 	if err != nil {
 		return err
 	}
-	var meta kitMeta
-	if err := s.kitJSON(ctx, address, &meta); err != nil {
-		return err
+	if src.unchanged {
+		count := 0
+		for _, item := range state.Items {
+			if !off(item.Pack) {
+				count++
+			}
+		}
+		s.report(address, func(v *progress) { v.Total, v.Done = count, count })
+		return nil
 	}
-	if meta.Schema != kitSchema || !kitName.MatchString(meta.Kit) {
-		return fmt.Errorf("%w: 地址不是 %s 套组", ErrInvalid, kitSchema)
-	}
-	origin := &url.URL{Scheme: base.Scheme, Host: base.Host}
-	var manifest kitManifest
-	if err := s.kitJSON(ctx, origin.JoinPath("api/kit", meta.Kit).String(), &manifest); err != nil {
-		return err
-	}
-	if len(manifest.Items) == 0 {
-		return errors.New("套组清单是空的")
-	}
-	state.Credit = &assistant.Source{Title: clip(meta.Attribution.Author, 60), URL: origin.String()}
 	if state.Items == nil {
 		state.Items = map[string]kitItem{}
 	}
-	for _, link := range meta.Attribution.Links {
-		if u, err := url.Parse(link.URL); err == nil && u.Scheme == "https" {
-			state.Credit.URL = link.URL
-			break
-		}
-	}
-	titles := map[string]string{}
-	for _, v := range meta.Packs {
-		titles[v.Key] = strings.TrimSpace(v.Title)
-	}
-	state.Packs = nil
+	state.Credit = src.credit
+	state.ETag = src.etag
+	state.Packs = append([]Pack{}, src.packs...)
+	slices.SortFunc(state.Packs, func(a, b Pack) int { return cmp.Compare(a.ID, b.ID) })
 	total := 0
-	for _, item := range manifest.Items {
-		if id := packID(address, item.Pack); !slices.ContainsFunc(state.Packs, func(v Pack) bool { return v.ID == id }) {
-			state.Packs = append(state.Packs, Pack{ID: id, Title: clip(cmp.Or(titles[item.Pack], item.Pack), 60)})
+	for _, item := range src.items {
+		if old, ok := state.Items[item.id]; ok {
+			old.Pack = item.pack
+			state.Items[item.id] = old
 		}
-		if old, ok := state.Items[item.ID]; ok {
-			old.Pack = item.Pack
-			state.Items[item.ID] = old
-		}
-		if !off(item.Pack) {
+		if !off(item.pack) {
 			total++
 		}
 	}
-	slices.SortFunc(state.Packs, func(a, b Pack) int { return cmp.Compare(a.ID, b.ID) })
 	save := func() error { return s.db.SetSetting(ctx, kitsKey, states) }
 	if err := save(); err != nil {
 		return err
@@ -333,46 +317,36 @@ func (s *Service) syncKit(ctx context.Context, config Settings, state *kitState,
 	done := func(v *progress) { v.Done++ }
 	s.report(address, func(v *progress) { v.Total = total })
 
-	known := map[string]int{}
-	for i, v := range meta.Stickers {
-		known[v.ID] = i
-	}
 	listed := map[string]bool{}
-	for _, item := range manifest.Items {
-		listed[item.ID] = true
-		if off(item.Pack) {
+	for _, item := range src.items {
+		listed[item.id] = true
+		if off(item.pack) {
 			continue
 		}
-		i, ok := known[item.ID]
-		old, installed := state.Items[item.ID]
-		if !ok || installed && old.Hash == item.Hash {
+		old, installed := state.Items[item.id]
+		if installed && old.Hash == item.hash {
 			s.report(address, done)
 			continue
 		}
-		about := meta.Stickers[i]
-		wanted := Sticker{Description: about.Desc, Emotions: append([]string{about.Emotion}, about.Tags...), Status: StatusApproved}
-		if about.Text != "" {
-			wanted.Description += "，配字“" + about.Text + "”"
+		wanted := Sticker{
+			Description: item.description,
+			Emotions:    item.emotions,
+			Status:      item.status,
+			Note:        item.note,
 		}
-		// 两个角色的互动图单独发出容易误解，嘲讽对方的不适合直接发给访客。
-		if about.Dir != "" || about.Emotion == "嘲讽" {
-			wanted.Status, wanted.Note = StatusPending, "套组里的互动或嘲讽表情，确认合适后再使用"
-		}
-		picture := origin.JoinPath(manifest.GIFBase, url.PathEscape(item.Pack), url.PathEscape(item.File))
-		picture.RawQuery = url.Values{"h": {item.Hash}}.Encode()
-		if item.Size > maxKitImage {
-			slog.Warn("跳过套组中过大的表情", "id", item.ID, "bytes", item.Size)
+		if item.size > maxKitImage {
+			slog.Warn("跳过套组中过大的表情", "id", item.id, "bytes", item.size)
 			continue
 		}
-		id, err := s.replaceKitItem(ctx, picture.String(), item.Hash, old.Sticker, wanted)
+		id, err := s.replaceKitItem(ctx, item, old.Sticker, wanted)
 		if errors.Is(err, errSkip) || errors.Is(err, ErrInvalid) {
-			slog.Warn("跳过套组中的一张表情", "id", item.ID, "error", err)
+			slog.Warn("跳过套组中的一张表情", "id", item.id, "error", err)
 			continue
 		}
 		if err != nil {
 			return err
 		}
-		state.Items[item.ID] = kitItem{Hash: item.Hash, Sticker: id, Pack: item.Pack}
+		state.Items[item.id] = kitItem{Hash: item.hash, Sticker: id, Pack: item.pack}
 		if old.Sticker != "" && old.Sticker != id {
 			if err := s.dropItem(ctx, old.Sticker, states); err != nil {
 				return err
@@ -395,8 +369,8 @@ func (s *Service) syncKit(ctx context.Context, config Settings, state *kitState,
 	return save()
 }
 
-// replaceKitItem 下载一张图片并返回表情编号。old 是同一张图的旧版本，更新时沿用它的审核结果。
-func (s *Service) replaceKitItem(ctx context.Context, address, hash, old string, wanted Sticker) (string, error) {
+// replaceKitItem 安装或更新一张套组表情。old 是同一张图的旧版本，更新时沿用它的审核结果。
+func (s *Service) replaceKitItem(ctx context.Context, item kitSourceItem, old string, wanted Sticker) (string, error) {
 	if old != "" {
 		previous, err := s.get(ctx, old)
 		if errors.Is(err, store.ErrNotFound) {
@@ -407,13 +381,19 @@ func (s *Service) replaceKitItem(ctx context.Context, address, hash, old string,
 		}
 		wanted.Status, wanted.Note = previous.Status, previous.Note
 	}
-	data, err := s.download(ctx, address, maxKitImage)
-	if err != nil {
-		return "", err
+	data := item.data
+	if len(data) == 0 {
+		var err error
+		data, err = s.download(ctx, item.url, maxKitImage)
+		if err != nil {
+			return "", err
+		}
 	}
-	sum := sha1.Sum(data) // #nosec G401 -- 同上
-	if hash == "" || !strings.HasPrefix(hex.EncodeToString(sum[:]), hash) {
-		return "", fmt.Errorf("%w: 内容与清单不符", errSkip)
+	if item.verifySHA1 {
+		sum := sha1.Sum(data) // #nosec G401 -- 同上
+		if item.hash == "" || !strings.HasPrefix(hex.EncodeToString(sum[:]), item.hash) {
+			return "", fmt.Errorf("%w: 内容与清单不符", errSkip)
+		}
 	}
 	v, err := s.install(ctx, data, SourceKit, wanted)
 	if err != nil {

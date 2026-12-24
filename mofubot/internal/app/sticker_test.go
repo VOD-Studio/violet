@@ -1,6 +1,7 @@
 package app
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"image"
@@ -130,5 +131,51 @@ func TestCollectedStickersNeedReview(t *testing.T) {
 	}
 	if v, err := service.Pick(t.Context(), "赞同"); v != nil || err != nil {
 		t.Errorf("未审核的表情被选中：%+v %v", v, err)
+	}
+}
+
+func TestStickerPackHTTP(t *testing.T) {
+	h := newHarness(t)
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for name, data := range map[string][]byte{
+		"manifest.json":      []byte(`{"name":"克劳德本地组"}`),
+		"memes/happy/好耶.png": picture(t, 77),
+	} {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	var imported struct {
+		Pack  sticker.LocalPack `json:"pack"`
+		Added int               `json:"added"`
+	}
+	if code := h.admin("POST", "sticker-packs?name=claude.zip", buf.Bytes(), &imported); code != 200 {
+		t.Fatalf("导入压缩包失败：%d", code)
+	}
+	if imported.Added != 1 || imported.Pack.Title != "克劳德本地组" || imported.Pack.ID == "" {
+		t.Fatalf("导入结果不符：%+v", imported)
+	}
+
+	var lib struct {
+		Stickers []sticker.Sticker   `json:"stickers"`
+		Packs    []sticker.LocalPack `json:"packs"`
+	}
+	if code := h.admin("GET", "stickers", nil, &lib); code != 200 {
+		t.Fatalf("读取表情库失败：%d", code)
+	}
+	if len(lib.Packs) != 1 || lib.Packs[0].ID != imported.Pack.ID {
+		t.Fatalf("列表未包含本地压缩包分组：%+v", lib.Packs)
+	}
+	if code := h.admin("DELETE", "sticker-packs/"+imported.Pack.ID, nil, nil); code != 204 {
+		t.Fatalf("删除本地压缩包分组失败：%d", code)
 	}
 }

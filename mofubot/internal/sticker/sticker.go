@@ -86,15 +86,22 @@ type Service struct {
 	// DefaultKit 是管理员没有修改过设置时使用的在线套组。
 	DefaultKit string
 
-	db     *store.DB
-	models *models.Service
-	client *http.Client
-	kick   chan struct{}
+	db        *store.DB
+	models    *models.Service
+	client    *http.Client
+	githubAPI string
+	githubRaw string
+	kick      chan struct{}
 
 	mu    sync.Mutex
 	syncs map[string]progress
 	// stop 中断正在进行的同步，设置变化后按新设置重来。
 	stop context.CancelFunc
+}
+
+// bulkClient 返回无总超时的 HTTP 客户端，供下载较大的在线压缩包时使用。
+func (s *Service) bulkClient() *http.Client {
+	return &http.Client{Transport: s.client.Transport}
 }
 
 // New 创建表情服务。
@@ -143,10 +150,15 @@ func (s *Service) SaveSettings(ctx context.Context, v Settings) error {
 	if len(kits) > maxKits {
 		return fmt.Errorf("%w: 最多用 %d 个在线套组", ErrInvalid, maxKits)
 	}
+	localPacks, err := s.localPackStates(ctx)
+	if err != nil {
+		return err
+	}
 	off := []string{}
 	for _, id := range v.Off {
 		address, _, inKit := strings.Cut(id, "#")
-		if !slices.Contains(off, id) && (inKit && slices.Contains(kits, address) || slices.Contains([]string{SourceBuiltin, SourceUpload, GroupChat}, id)) {
+		inLocal := slices.ContainsFunc(localPacks, func(p *localPackState) bool { return p.ID == id })
+		if !slices.Contains(off, id) && (inKit && slices.Contains(kits, address) || inLocal || slices.Contains([]string{SourceBuiltin, SourceUpload, GroupChat}, id)) {
 			off = append(off, id)
 		}
 	}
@@ -200,6 +212,10 @@ func (s *Service) group(ctx context.Context, list []Sticker) error {
 	if err != nil {
 		return err
 	}
+	localPacks, err := s.localPackStates(ctx)
+	if err != nil {
+		return err
+	}
 	packs := map[string][]string{}
 	for _, state := range states {
 		for _, item := range state.Items {
@@ -208,10 +224,17 @@ func (s *Service) group(ctx context.Context, list []Sticker) error {
 			}
 		}
 	}
+	for _, lp := range localPacks {
+		for _, stickerID := range lp.Items {
+			if !slices.Contains(packs[stickerID], lp.ID) {
+				packs[stickerID] = append(packs[stickerID], lp.ID)
+			}
+		}
+	}
 	for i, v := range list {
 		groups := packs[v.ID]
 		switch v.Source {
-		case SourceKit:
+		case SourceKit, SourcePack:
 		case SourceBuiltin, SourceUpload:
 			groups = append([]string{v.Source}, groups...)
 		default:
@@ -266,7 +289,7 @@ func (s *Service) Add(ctx context.Context, data []byte, source, status string) (
 	if !slices.Contains([]string{"image/png", "image/jpeg", "image/gif", "image/webp"}, mime) {
 		return nil, false, fmt.Errorf("%w: 只支持 PNG、JPEG、GIF 和 WebP", ErrInvalid)
 	}
-	if source != SourceKit && len(data) > MaxSize {
+	if source != SourceKit && source != SourcePack && len(data) > MaxSize {
 		return nil, false, fmt.Errorf("%w: 图片不能超过 %d MB", ErrInvalid, MaxSize>>20)
 	}
 	sum := sha256.Sum256(data)
@@ -406,7 +429,7 @@ func (s *Service) Collect(ctx context.Context, siteID string, data []byte) error
 
 // evict 淘汰超出上限的收集结果，其他来源不受影响。
 func (s *Service) evict(ctx context.Context, v Settings) error {
-	_, err := s.db.Write.ExecContext(ctx, `DELETE FROM stickers WHERE id IN (SELECT id FROM stickers WHERE source NOT IN (?, ?, ?) AND status <> ? ORDER BY uses DESC, created_at DESC LIMIT -1 OFFSET ?)`, SourceUpload, SourceBuiltin, SourceKit, StatusRejected, v.MaxCollected)
+	_, err := s.db.Write.ExecContext(ctx, `DELETE FROM stickers WHERE id IN (SELECT id FROM stickers WHERE source NOT IN (?, ?, ?, ?) AND status <> ? ORDER BY uses DESC, created_at DESC LIMIT -1 OFFSET ?)`, SourceUpload, SourceBuiltin, SourceKit, SourcePack, StatusRejected, v.MaxCollected)
 	return err
 }
 
