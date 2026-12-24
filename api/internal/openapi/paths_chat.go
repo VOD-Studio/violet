@@ -16,6 +16,12 @@ func registerChatPaths(t *openapi3.T) {
 		"title": reqStr("标题"),
 		"url":   reqStr("http 或 https 地址"),
 	})
+	registerSchema(t, "ChatBotStepTaskDTO", openapi3.Schemas{
+		"title":       reqStr("交代的事情"),
+		"status":      strEnum("running、completed 或 failed", "running", "completed", "failed"),
+		"note":        optStr("正在用的功能和对象，在思考或已经结束时省略"),
+		"duration_ms": optInt64("用时（毫秒）"),
+	})
 	registerSchema(t, "ChatBotToolCallDTO", openapi3.Schemas{
 		"id":          optStr("调用方稳定标识，单条回复内唯一"),
 		"kind":        optStr("think 表示一段思考；工具调用时省略"),
@@ -24,6 +30,7 @@ func registerChatPaths(t *openapi3.T) {
 		"detail":      optStr("使用的对象，例如检索词或网址"),
 		"text":        optStr("思考的内容"),
 		"sources":     refArray("工具找到的内容，来自外部，不可信", "ChatBotSourceDTO"),
+		"tasks":       refArray("分给几个助手同时去做的事，其他步骤省略", "ChatBotStepTaskDTO"),
 		"status":      strEnum("running、completed 或 failed；已存记录恒有值", "running", "completed", "failed"),
 		"arguments":   optStr("调用参数原文，仅早先的回复"),
 		"result":      optStr("工具返回内容原文，仅早先的回复"),

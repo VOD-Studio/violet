@@ -30,7 +30,7 @@ func TestAdvanceBotReply(t *testing.T) {
 	}
 	steps := []chat.BotToolCall{
 		{ID: "t", Kind: chat.BotStepThink, Name: "思考", Text: strings.Repeat("想", 9000) + "\x00", Status: chat.BotToolCallCompleted},
-		{ID: "c", Name: "联网检索", Detail: "虎尾兰\x00", Status: chat.BotToolCallRunning, Sources: []chat.BotSource{{Title: "养护", URL: "https://a.example"}, {Title: "坏的", URL: "javascript:alert(1)"}}},
+		{ID: "c", Name: "联网检索", Detail: "虎尾兰\x00", Status: chat.BotToolCallRunning, Sources: []chat.BotSource{{Title: "养护", URL: "https://a.example"}, {Title: "坏的", URL: "javascript:alert(1)"}}, Tasks: []chat.BotStepTask{{Title: strings.Repeat("查", 300), DurationMS: -1}}},
 	}
 	if err := message.AdvanceBotReply("  ", steps, chat.BotReplyStreaming, now); err != nil {
 		t.Fatal(err)
@@ -39,6 +39,9 @@ func TestAdvanceBotReply(t *testing.T) {
 	got := reply.ToolCalls()
 	if reply.Status() != chat.BotReplyThinking || reply.Revision() != 1 || len([]rune(got[0].Text)) != 8000 || got[1].Detail != "虎尾兰" || len(got[1].Sources) != 1 {
 		t.Fatalf("快照错误: %+v", reply)
+	}
+	if task := got[1].Tasks[0]; len([]rune(task.Title)) != 200 || task.DurationMS != 0 || steps[1].Tasks[0].DurationMS != -1 {
+		t.Errorf("分出去的事没有整理好: %+v", task)
 	}
 	if steps[1].Sources[1].Title != "坏的" {
 		t.Error("不应改动传入的步骤")

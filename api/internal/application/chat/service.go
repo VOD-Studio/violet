@@ -267,6 +267,8 @@ type BotToolCallDTO struct {
 	Text string `json:"text,omitempty"`
 	// Sources 工具找到的内容。
 	Sources []domainchat.BotSource `json:"sources,omitempty"`
+	// Tasks 分给几个助手同时去做的事。
+	Tasks []domainchat.BotStepTask `json:"tasks,omitempty"`
 	// Status running、completed 或 failed；已存记录恒有值。
 	Status string `json:"status"`
 	// Arguments 调用参数原文。
@@ -1989,7 +1991,7 @@ func botToolCallDTOs(calls []domainchat.BotToolCall) []BotToolCallDTO {
 	out := make([]BotToolCallDTO, 0, len(calls))
 	for _, call := range calls {
 		out = append(out, BotToolCallDTO{
-			ID: call.ID, Kind: call.Kind, Name: call.Name, Icon: call.Icon, Detail: call.Detail, Text: call.Text, Sources: call.Sources, Status: string(call.Status),
+			ID: call.ID, Kind: call.Kind, Name: call.Name, Icon: call.Icon, Detail: call.Detail, Text: call.Text, Sources: call.Sources, Tasks: call.Tasks, Status: string(call.Status),
 			Arguments: call.Arguments, Result: call.Result, Error: call.Error, DurationMS: call.DurationMS,
 		})
 	}

@@ -206,7 +206,16 @@ type Step struct {
 	Text    string                 `json:"text"`
 	Status  string                 `json:"status"`
 	Sources []domainchat.BotSource `json:"sources"`
+	Tasks   []StepTask             `json:"tasks"`
 	MS      int64                  `json:"ms"`
+}
+
+// StepTask 是一步里分头去做的一件事。
+type StepTask struct {
+	Title  string `json:"title"`
+	Status string `json:"status"`
+	Note   string `json:"note"`
+	MS     int64  `json:"ms"`
 }
 
 // Card 指向一项可以用卡片显示的站内内容。
