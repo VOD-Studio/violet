@@ -20,8 +20,10 @@ CREATE TABLE covers (
 	error TEXT NOT NULL DEFAULT '',
 	-- song 是做好后歌单里的编号，这时只剩发给聊天室。
 	song TEXT NOT NULL DEFAULT '',
+	-- lyrics 是现编的歌的歌词，做好后只发给聊天室，不进歌单。
+	lyrics TEXT NOT NULL DEFAULT '',
 	created_at INTEGER NOT NULL,
 	updated_at INTEGER NOT NULL,
-	-- data 是原曲。
+	-- data 是原曲，现编的歌做好后是成品。
 	data BLOB NOT NULL
 ) STRICT;

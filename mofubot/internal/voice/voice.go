@@ -102,9 +102,9 @@ func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool
 	if err != nil {
 		slog.Warn("读取歌单失败", "site", t.SiteID, "error", err)
 	}
-	voiced, songs, orders := s.Models.CanSingAs(ctx), s.Models.Ready(ctx, models.TaskSong), t.RoomID != "" && s.Covers.Takes(ctx, t.SiteID)
-	if voiced || songs || orders || say != nil || len(list) > 0 {
-		return append(tools, once(s.sing(t, say, list, voiced, songs, orders)))
+	songs, orders := s.Models.Ready(ctx, models.TaskSong), t.RoomID != "" && s.Covers.Takes(ctx, t.SiteID)
+	if songs || orders || say != nil || len(list) > 0 {
+		return append(tools, once(s.sing(t, say, list, songs, orders)))
 	}
 	// 发不出声音时仍然核对，免得它说已经唱过了。
 	return append(tools, assistant.Tool{

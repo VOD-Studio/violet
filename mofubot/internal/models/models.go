@@ -23,7 +23,6 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/secret"
 	"github.com/VOD-Studio/mofubot/internal/store"
-	"github.com/VOD-Studio/mofubot/internal/tune"
 )
 
 // Task 是需要模型完成的一类工作，后台为每类工作分别选择模型。
@@ -55,7 +54,7 @@ var Tasks = []Task{
 	{TaskEmbedding, "内容检索", "找网站里意思相近的内容，没有时只按关键词找", ""},
 	{TaskImage, "画图", "生成图片，没有时不能画", ""},
 	{TaskSpeech, "说话", "把文字念出来，每个人设的音色在“人设”页里选", ""},
-	{TaskSong, "唱歌", "说话的模型不会唱时，由它写曲并唱出来，按首收费", ""},
+	{TaskSong, "唱歌", "没有原曲可唱时，由它写曲并唱出来，按首收费", ""},
 	{TaskCover, "翻唱", "把现成的歌换成人设的声音唱，伴奏不变。要另外运行翻唱服务", ""},
 	{TaskHearing, "听语音", "把语音写成文字，没有时听不懂", ""},
 }
@@ -981,68 +980,6 @@ func (s *Service) timbre(ctx context.Context, client llm.Provider, m Model, as T
 	return extra, nil
 }
 
-// vocalists 返回能用说话的音色唱歌的模型。
-func (s *Service) vocalists(ctx context.Context) ([]Model, error) {
-	list, err := s.routed(ctx, TaskSpeech)
-	if err != nil {
-		return nil, err
-	}
-	var able []Model
-	for _, m := range list {
-		p, err := s.provider(ctx, m.ProviderID)
-		if err != nil {
-			return nil, err
-		}
-		if llm.KindOf(p.Kind).Vocal {
-			able = append(able, m)
-		}
-	}
-	return able, nil
-}
-
-// CanSingAs 判断能不能用说话的音色唱歌。
-func (s *Service) CanSingAs(ctx context.Context) bool {
-	list, err := s.vocalists(ctx)
-	return err == nil && len(list) > 0
-}
-
-// SingAs 用说话的音色按乐谱唱歌并配上伴奏，前一个模型失败时换下一个。
-func (s *Service) SingAs(ctx context.Context, call Call, sheet tune.Sheet, as Timbre) (*llm.Sound, error) {
-	list, err := s.vocalists(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return firstOf(ctx, s, call, list, func(client llm.Provider, m Model) (*llm.Sound, llm.Usage, error) {
-		return s.inVoice(ctx, client, m, as, func(client llm.Provider, as Timbre) (*llm.Sound, llm.Usage, error) {
-			vocalist, ok := client.(llm.Vocalist)
-			if !ok {
-				return nil, llm.Usage{}, fmt.Errorf("%w: %s 不会唱歌", ErrInvalid, m.Name)
-			}
-			extra, err := s.timbre(ctx, client, m, as)
-			if err != nil {
-				return nil, llm.Usage{}, err
-			}
-			recital, usage, err := vocalist.Recite(ctx, m.Model, sheet.Recital(), extra)
-			if err != nil {
-				return nil, usage, err
-			}
-			if recital.Rate != tune.Rate {
-				return nil, usage, fmt.Errorf("录音的采样率是 %d，应为 %d", recital.Rate, tune.Rate)
-			}
-			words := make([]tune.Heard, len(recital.Words))
-			for i, w := range recital.Words {
-				words[i] = tune.Heard{Text: w.Text, Span: tune.Span{Start: w.Start, End: w.End}}
-			}
-			sung, err := sheet.Sing(recital.PCM, words)
-			if err != nil {
-				return nil, usage, err
-			}
-			sound, err := llm.SoundOf(sung, tune.Rate)
-			return sound, usage, err
-		})
-	})
-}
-
 // Sing 写曲并把歌词唱出来，嗓音由模型决定，前一个模型失败时换下一个。
 func (s *Service) Sing(ctx context.Context, call Call, song llm.Song) (*llm.Sound, error) {
 	return first(ctx, s, call, func(client llm.Provider, m Model) (*llm.Sound, llm.Usage, error) {
@@ -1082,10 +1019,6 @@ func first[T any](ctx context.Context, s *Service, call Call, run func(llm.Provi
 	if err != nil {
 		return none, err
 	}
-	return firstOf(ctx, s, call, list, run)
-}
-
-func firstOf[T any](ctx context.Context, s *Service, call Call, list []Model, run func(llm.Provider, Model) (T, llm.Usage, error)) (none T, _ error) {
 	var errs []error
 	for _, m := range list {
 		out, err := withKeys(ctx, s, m.ProviderID, func(client llm.Provider) (T, error) {
@@ -1170,6 +1103,16 @@ func (s *Service) ReadPage(ctx context.Context, siteID, address string) (title, 
 func (s *Service) CountSince(ctx context.Context, siteID, task string, since time.Time) (n int, err error) {
 	err = s.db.Read.QueryRowContext(ctx, `SELECT count(*) FROM usage_log WHERE site_id = ? AND task = ? AND error = '' AND created_at >= ?`, siteID, task, since.Unix()).Scan(&n)
 	return n, err
+}
+
+// SongsSince 返回网站从 since 起唱了几首，现编的和点歌时翻唱的都算。
+func (s *Service) SongsSince(ctx context.Context, siteID string, since time.Time) (int, error) {
+	written, err := s.CountSince(ctx, siteID, TaskSong, since)
+	if err != nil {
+		return 0, err
+	}
+	covered, err := s.CountSince(ctx, siteID, TaskCover, since)
+	return written + covered, err
 }
 
 // EmbeddingModel 返回当前向量模型的 ID，未配置时为空。

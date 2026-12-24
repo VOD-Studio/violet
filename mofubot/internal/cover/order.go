@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/VOD-Studio/mofubot/internal/models"
+	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/songbook"
 	"github.com/VOD-Studio/mofubot/protocol"
 )
@@ -41,11 +41,11 @@ func (s *Service) Order(ctx context.Context, o Order) (string, error) {
 		return label, err
 	}
 	if o.Limit > 0 {
-		done, err := s.Models.CountSince(ctx, o.Room.Site, models.TaskCover, o.Since)
+		done, err := s.Models.SongsSince(ctx, o.Room.Site, o.Since)
 		if err != nil {
 			return "", err
 		}
-		waiting, err := s.query(ctx, `site = ? AND song = '' AND error = ''`, o.Room.Site)
+		waiting, err := s.query(ctx, `site = ? AND song = '' AND error = '' AND lyrics = ''`, o.Room.Site)
 		if err != nil {
 			return "", err
 		}
@@ -73,9 +73,15 @@ func (s *Service) Order(ctx context.Context, o Order) (string, error) {
 	return songbook.Song{Title: job.Title, Version: job.Version}.Label(), nil
 }
 
+// Revoice 把音乐模型唱的一首歌换成人设的声音，做好后发到聊天室，不放进歌单。
+func (s *Service) Revoice(ctx context.Context, sound llm.Sound, lyrics, personaID string, room Room) error {
+	_, err := s.Add(ctx, "", sound.Data, Job{Title: "现编的歌", Persona: personaID, lyrics: lyrics, site: room.Site, rooms: []Room{room}})
+	return err
+}
+
 // join 在同一首歌已经排着时加入等待，没有排着时返回空。
 func (s *Service) join(ctx context.Context, o Order) (string, error) {
-	list, err := s.query(ctx, `persona = ? AND song = '' AND error = ''`, o.Persona)
+	list, err := s.query(ctx, `persona = ? AND song = '' AND error = '' AND lyrics = ''`, o.Persona)
 	if err != nil {
 		return "", err
 	}

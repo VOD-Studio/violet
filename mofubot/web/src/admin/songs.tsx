@@ -81,7 +81,9 @@ export function SongsPage() {
 		>
 			<Columns className={cn(song && "lg:grid-cols-[minmax(0,1fr)_21rem] 2xl:grid-cols-[minmax(0,1fr)_26rem]")}>
 				<Column className="gap-5">
-					<Hint>有人点到这里的歌时，直接把文件作为语音发出去，伴奏和唱法都是原来的，不花钱。不在歌单里的歌仍然由它自己唱。</Hint>
+					<Hint>
+						有人点到这里的歌时，直接把文件作为语音发出去，伴奏和唱法都是原来的，不花钱。点了这里没有的歌时，网站有原曲就去录一段放进来，没有就现编一首。
+					</Hint>
 					<CoverQueue personas={personas} />
 					{songs.length === 0 ? (
 						<Empty title="还没有歌">

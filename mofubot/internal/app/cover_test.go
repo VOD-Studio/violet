@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/VOD-Studio/mofubot/examples/plant-shop/shop"
 	"github.com/VOD-Studio/mofubot/internal/cover"
@@ -249,6 +250,53 @@ func TestChatRecordsRequestedSongs(t *testing.T) {
 	}
 	if m := r.next(); m.Voice != "" || m.Text != "《雨天 Rainy》没录成，这次先欠着" {
 		t.Fatalf("%+v", m)
+	}
+}
+
+// 现编的歌由音乐模型谱曲，再换成人设的声音，不放进歌单；换不成时说明，没有翻唱服务时直接发。
+func TestChatSingsOwnSongsInItsVoice(t *testing.T) {
+	r := newChatRoom(t)
+	music := r.withSinger()
+	r.judge(`{"want":"other","done":true}`)
+	sing := func(args, answer string) {
+		t.Helper()
+		r.model.script(reply{tools: []toolUse{{"mofu_sing", args}}}, reply{text: answer})
+		r.say("小明", "唱首歌", mention)
+	}
+	const lyrics = `{"song":"雨爱","lyrics":"窗外的雨轻轻落下\n我在屋里听着它"}`
+	sing(lyrics, "我自己编的")
+	if a, b := r.next(), r.next(); a.Text != "我自己编的" || b.Voice == "" || !strings.Contains(r.model.lastMessages(), "你不会《雨爱》的原曲") {
+		t.Fatalf("没有翻唱服务时应直接发：%+v %+v", a, b)
+	}
+	s := r.withStudio()
+	sing(lyrics, "等我录一下")
+	if m := r.next(); m.Text != "等我录一下" || m.Voice != "" || !strings.Contains(r.model.lastMessages(), "正在用你的声音录") {
+		t.Fatalf("%+v", m)
+	}
+	r.quiet()
+	if err := r.app.Covers.Tick(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if m := r.next(); m.Text != "窗外的雨轻轻落下\n我在屋里听着它" || m.Voice == "" || m.ReplyTo == "" || s.asked[0] != "ID3\x04歌|0|" {
+		t.Fatalf("应发出换过声音的整首歌：%+v %q", m, s.asked)
+	}
+	if songs := r.songs(); len(songs) != 0 {
+		t.Fatalf("现编的歌不进歌单：%+v", songs)
+	}
+	if n, err := r.app.Assistant.Models.SongsSince(t.Context(), r.siteID, time.Now().Add(-time.Hour)); err != nil || n != 2 || len(music.asked) != 2 {
+		t.Fatalf("一首歌只算一次：%d %v", n, err)
+	}
+	s.set(func() { s.fails = "没有听到足够的人声" })
+	sing(lyrics, "等我录一下")
+	r.next()
+	if err := r.app.Covers.Tick(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if m := r.next(); m.Voice != "" || m.Text != "刚才那首没录成，这次先欠着" {
+		t.Fatalf("%+v", m)
+	}
+	if list, err := r.app.Covers.List(t.Context()); err != nil || len(list) != 0 {
+		t.Fatalf("现编的歌不留着重试：%+v %v", list, err)
 	}
 }
 
