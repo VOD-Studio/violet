@@ -86,8 +86,25 @@ it("放大时暂停小窗口，并交出位置供大窗口接着放", () => {
 	fireEvent.click(screen.getByRole("button", { name: "放大查看视频" }));
 	expect(paused).toBe(true);
 	expect(onExpand).toHaveBeenCalledWith(expect.objectContaining({ time: 12, playing: true }));
-	act(() => onExpand.mock.lastCall?.[0].resume(30));
+	act(() => onExpand.mock.lastCall?.[0].resume(30, false));
 	expect(video.currentTime).toBe(30);
+	expect(paused, "大窗口里停着，小窗口也停着").toBe(true);
+	act(() => onExpand.mock.lastCall?.[0].resume(40, true));
+	expect(video.currentTime).toBe(40);
+	expect(paused).toBe(false);
+});
+
+it("停着放大时不接着放，还没放过的放大后直接放", () => {
+	const onExpand = vi.fn();
+	const { video } = setup({ onExpand });
+	const expand = () => fireEvent.click(screen.getByRole("button", { name: "放大查看视频" }));
+	expand();
+	expect(onExpand).toHaveBeenLastCalledWith(expect.objectContaining({ playing: true }));
+	fireEvent.click(screen.getByRole("button", { name: "播放" }));
+	fireEvent.playing(video);
+	act(() => video.pause());
+	expand();
+	expect(onExpand).toHaveBeenLastCalledWith(expect.objectContaining({ playing: false }));
 });
 
 it("浏览器不支持的格式给出下载，网络失败可以重试", () => {

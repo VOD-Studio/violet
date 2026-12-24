@@ -56,6 +56,17 @@ test("视频就地播放，放大后接着放，关闭时把位置还回来", as
 	await page.keyboard.press("Escape");
 	await expect(viewer).toHaveCount(0);
 	await expect.poll(() => time(video), "接着大窗口的位置").toBeGreaterThan(10);
+	await expect(video, "大窗口里停着，收回来也停着").toHaveJSProperty("paused", true);
+
+	await tile.getByRole("slider", { name: "播放进度" }).press("Home");
+	await tile.getByRole("button", { name: "放大查看视频" }).click();
+	await expect(viewer.getByRole("button", { name: "播放", exact: true }).first()).toBeVisible();
+	await expect(big, "停着放大时不自己开始放").toHaveJSProperty("paused", true);
+	await viewer.getByRole("button", { name: "播放", exact: true }).first().click();
+	await expect.poll(() => time(big)).toBeGreaterThan(0.3);
+	await page.keyboard.press("Escape");
+	await expect(viewer).toHaveCount(0);
+	await expect(video, "关闭前在放，收回来接着放").toHaveJSProperty("paused", false);
 });
 
 test("取到视频前后消息的高度不变", async ({ page }) => {

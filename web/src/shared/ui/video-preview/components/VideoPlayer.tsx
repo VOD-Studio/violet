@@ -54,6 +54,7 @@ export function VideoPlayer({
 	frame,
 	onExpand,
 	onTime,
+	onPlayingChange,
 	onMetadata,
 	onSurfacePointerDown,
 	bare = false,
@@ -105,6 +106,9 @@ export function VideoPlayer({
 		};
 	}, []);
 	useEffect(() => onTime?.(state.currentTime), [onTime, state.currentTime]);
+	useEffect(() => {
+		if (state.hasStarted) onPlayingChange?.(state.isPlaying);
+	}, [onPlayingChange, state.hasStarted, state.isPlaying]);
 
 	const toggleFullscreen = useCallback(() => {
 		const root = rootRef.current;
@@ -193,7 +197,7 @@ export function VideoPlayer({
 		const video = videoRef.current;
 		const origin = rootRef.current;
 		if (!video || !origin) return;
-		const playing = !video.paused;
+		const playing = !state.hasStarted || !video.paused;
 		player.pause();
 		onExpand?.({
 			origin,
@@ -201,7 +205,10 @@ export function VideoPlayer({
 			playing,
 			ratio: video.videoWidth ? video.videoWidth / video.videoHeight : undefined,
 			frame: state.hasStarted ? captureFrame(video) : undefined,
-			resume: player.seek,
+			resume: (time, playing) => {
+				player.seek(time);
+				if (playing) player.play();
+			},
 		});
 	};
 

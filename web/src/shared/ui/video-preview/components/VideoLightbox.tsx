@@ -38,7 +38,7 @@ const TOOL = "size-11 text-foreground hover:bg-muted sm:size-10";
 const CLOSE_DISTANCE = 110;
 const CLOSE_VELOCITY = 700;
 
-/** 视频大窗口：从小窗口的位置放大，关闭时收回原处，并把放到的位置还给它。 */
+/** 视频大窗口：从小窗口的位置放大，关闭时收回原处，并把放到的位置和播放状态还给它。 */
 export function VideoLightbox({ video, snapshot, onClose }: VideoLightboxProps) {
 	return (
 		<AnimatePresence>
@@ -58,6 +58,7 @@ function LightboxDialog({
 	const still = useReducedMotion();
 	const stageRef = useRef<HTMLDivElement>(null);
 	const time = useRef(snapshot?.time ?? 0);
+	const playing = useRef(snapshot?.playing ?? true);
 	const [ratio, setRatio] = useState(
 		snapshot?.ratio ??
 			(video.width && video.height ? video.width / video.height : undefined) ??
@@ -114,7 +115,8 @@ function LightboxDialog({
 	}, [x, y, scale, shown]);
 	useEffect(() => {
 		if (isPresent) return;
-		snapshot?.resume(time.current);
+		// 先对好画面，收回原处后再接着放，两边不会同时出声
+		snapshot?.resume(time.current, false);
 		const to = placementRef.current();
 		const options = { duration: still ? 0 : 0.26, ease: [0.3, 0.7, 0.2, 1] } as const;
 		if (to) {
@@ -122,7 +124,13 @@ function LightboxDialog({
 			animate(y, to.y, options);
 			animate(scale, to.scale, options);
 		}
-		const fade = animate(shown, 0, { ...options, onComplete: safeToRemove });
+		const fade = animate(shown, 0, {
+			...options,
+			onComplete: () => {
+				if (playing.current) snapshot?.resume(time.current, true);
+				safeToRemove();
+			},
+		});
 		return () => fade.stop();
 	}, [isPresent, safeToRemove, snapshot, still, x, y, scale, shown]);
 
@@ -189,10 +197,13 @@ function LightboxDialog({
 							poster={video.poster}
 							frame={snapshot?.frame}
 							startAt={snapshot?.time}
-							autoPlay
+							autoPlay={snapshot?.playing ?? true}
 							onMetadata={({ width, height }) => setRatio(width / height)}
 							onTime={(value) => {
 								time.current = value;
+							}}
+							onPlayingChange={(value) => {
+								playing.current = value;
 							}}
 							onSurfacePointerDown={(event) =>
 								event.pointerType !== "mouse" && drag.start(event)

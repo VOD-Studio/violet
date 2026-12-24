@@ -27,13 +27,14 @@ export interface VideoSnapshot {
 	/** 小窗口所在的元素，放大和收起的动画以它为起点。 */
 	origin: HTMLElement;
 	time: number;
+	/** 大窗口打开后要不要接着放；还没放过的视频视为要放。 */
 	playing: boolean;
 	/** 视频自身的宽高比，元数据没到时为空。 */
 	ratio?: number;
 	/** 当前画面，大窗口取到数据前先显示它。 */
 	frame?: HTMLCanvasElement;
-	/** 大窗口关闭时告诉小窗口放到哪了。 */
-	resume: (time: number) => void;
+	/** 大窗口关闭时告诉小窗口放到哪了，关闭前在放就接着放。 */
+	resume: (time: number, playing: boolean) => void;
 }
 
 export interface VideoPlayerProps {
@@ -53,6 +54,8 @@ export interface VideoPlayerProps {
 	onExpand?: (snapshot: VideoSnapshot) => void;
 	/** 播放位置变化，秒。 */
 	onTime?: (time: number) => void;
+	/** 开始放过之后，播放与暂停的变化。 */
+	onPlayingChange?: (playing: boolean) => void;
 	/** 从视频自身读到的宽高与时长。 */
 	onMetadata?: (metadata: { width: number; height: number; duration: number }) => void;
 	/** 在画面上按下，供外层做拖动关闭。 */
