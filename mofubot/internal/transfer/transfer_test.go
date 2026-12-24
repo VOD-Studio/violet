@@ -60,6 +60,7 @@ func source(t *testing.T) (*Service, []byte) {
 	s.exec(t, `INSERT INTO messages (id, conversation_id, role, text, data, created_at) VALUES (10, 'c1', 'user', '在吗', '{}', 5), (11, 'c1', 'assistant', '在', '{"pictures":["/v1/pictures/p1"]}', 6), (12, 'c1', 'user', '龟背竹怎么养', '{}', 7)`)
 	s.exec(t, `INSERT INTO pictures VALUES ('p1', 'c1', 'image/png', ?, 6)`, []byte(png))
 	s.exec(t, `INSERT INTO stickers (id, hash, mime, data, status, source, created_at) VALUES ('s1', 'h1', 'image/png', ?, 'approved', 'upload', 5), ('s2', 'h2', 'image/png', ?, 'approved', 'kit', 5)`, []byte(png), []byte(png))
+	s.exec(t, `INSERT INTO songs (id, hash, title, version, names, created_at, mime, data) VALUES ('g1', 'h3', '晴天', '抖音版', '["Sunny"]', 5, 'audio/mpeg', ?)`, []byte("ID3\x04song"))
 	if _, err := s.Sites.SaveAdded(t.Context(), id, site.Added{Title: "营业时间", Body: "九点到六点"}); err != nil {
 		t.Fatal(err)
 	}
@@ -98,8 +99,8 @@ func TestImport(t *testing.T) {
 	if !slices.Equal(preview.Counts, done.Counts) {
 		t.Fatalf("预览与结果不同：%v %v", preview.Counts, done.Counts)
 	}
-	if added, existing := totals(done); added != 8 || existing != 0 {
-		t.Fatalf("应新增 8 项：%+v", done.Counts)
+	if added, existing := totals(done); added != 9 || existing != 0 {
+		t.Fatalf("应新增 9 项：%+v", done.Counts)
 	}
 	for query, want := range map[string]string{
 		`SELECT json_extract(data, '$.timezone') FROM site_settings`: "Asia/Tokyo",
@@ -107,11 +108,12 @@ func TestImport(t *testing.T) {
 		`SELECT text FROM messages m JOIN conversations c ON m.id > c.summary_until AND c.id = m.conversation_id WHERE c.id = 'c1'`: "龟背竹怎么养",
 		`SELECT learned = (SELECT MAX(id) FROM messages) FROM memory_owners WHERE owner = 'user:1'`:                                 "1",
 		`SELECT shared FROM memory_owners WHERE owner = 'user:1'`:                                                                   "1",
-		`SELECT data FROM pictures`:                          png,
-		`SELECT group_concat(hash) FROM stickers`:            "h1",
-		`SELECT things FROM room_memories`:                   `["龟背竹"]`,
-		`SELECT name FROM forgotten_people`:                  "小暗",
-		`SELECT json_extract(data, '$.body') FROM documents`: "九点到六点",
+		`SELECT data FROM pictures`:                           png,
+		`SELECT group_concat(hash) FROM stickers`:             "h1",
+		`SELECT title || version || names || data FROM songs`: "晴天抖音版[\"Sunny\"]ID3\x04song",
+		`SELECT things FROM room_memories`:                    `["龟背竹"]`,
+		`SELECT name FROM forgotten_people`:                   "小暗",
+		`SELECT json_extract(data, '$.body') FROM documents`:  "九点到六点",
 	} {
 		if got := s.one(t, query); got != want {
 			t.Errorf("%s = %q，应为 %q", query, got, want)
@@ -123,7 +125,7 @@ func TestImport(t *testing.T) {
 		t.Fatal(err)
 	}
 	// 设置每次都会覆盖，其余已经存在。
-	if added, existing := totals(again); added != 1 || existing != 7 {
+	if added, existing := totals(again); added != 1 || existing != 8 {
 		t.Fatalf("重复导入不应新增：%+v", again.Counts)
 	}
 	if n := s.one(t, `SELECT count(*) FROM messages`); n != "4" {
@@ -198,6 +200,7 @@ func TestImportRejects(t *testing.T) {
 		"中途截断":   file[:len(file)-40],
 		"缺少字段":   pack(`{"format":"mofubot-site/1"}{"t":"memories","v":{"id":"1"}}`),
 		"资料无效":   pack(strings.ReplaceAll(string(plain), "九点到六点", " ")),
+		"不是歌曲":   pack(strings.ReplaceAll(string(plain), "SUQzBHNvbmc", "PGh0bWw+PGg")),
 		"不是图片":   pack(strings.ReplaceAll(string(plain), "iVBORw0KGgo", "PGh0bWw+PGg")),
 	} {
 		s, id := open(t)

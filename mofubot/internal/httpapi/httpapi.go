@@ -25,6 +25,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/plugin"
 	"github.com/VOD-Studio/mofubot/internal/reminder"
 	"github.com/VOD-Studio/mofubot/internal/site"
+	"github.com/VOD-Studio/mofubot/internal/songbook"
 	"github.com/VOD-Studio/mofubot/internal/sticker"
 	"github.com/VOD-Studio/mofubot/internal/store"
 	"github.com/VOD-Studio/mofubot/protocol"
@@ -39,6 +40,7 @@ type Deps struct {
 	Plugins     *plugin.Manager
 	Memory      *memory.Service
 	Stickers    *sticker.Service
+	Songs       *songbook.Service
 	Chat        *chat.Service
 	Connections *connect.Service
 	Reminders   *reminder.Service
@@ -79,6 +81,7 @@ func New(d Deps) *Server {
 	s.assistantAdminRoutes()
 	s.pluginRoutes()
 	s.stickerRoutes()
+	s.songRoutes()
 	s.platformRoutes()
 	s.fileRoutes()
 	s.assetRoutes()

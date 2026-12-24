@@ -8,10 +8,26 @@ export const token = {
 
 export class Unauthorized extends Error {}
 
-/** 下载后台的文件，name 省略时用服务端给出的文件名 */
-export async function download(path: string, name?: string) {
+async function fetchFile(path: string) {
 	const response = await fetch(`../v1/admin/${path}`, { headers: { authorization: `Bearer ${token.get()}` } });
 	if (!response.ok) throw new Error(`下载失败（${response.status}）`);
+	return response;
+}
+
+/** 读取后台的文件，返回 data: 地址。页面的安全策略不允许播放 blob: 地址 */
+export async function fileURL(path: string) {
+	const blob = await (await fetchFile(path)).blob();
+	return new Promise<string>((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = () => resolve(reader.result as string);
+		reader.onerror = () => reject(reader.error);
+		reader.readAsDataURL(blob);
+	});
+}
+
+/** 下载后台的文件，name 省略时用服务端给出的文件名 */
+export async function download(path: string, name?: string) {
+	const response = await fetchFile(path);
 	const link = document.createElement("a");
 	link.href = URL.createObjectURL(await response.blob());
 	link.download = name ?? /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? "mofubot";
@@ -366,6 +382,20 @@ export interface Sticker {
 	uses: number;
 	/** 所在的分组，有一个启用就能用 */
 	groups: string[];
+}
+/** 歌单里的一首歌 */
+export interface Song {
+	id: string;
+	title: string;
+	/** 例如“原版”“抖音版”，可以为空 */
+	version: string;
+	/** 歌名的别的叫法 */
+	names: string[];
+	/** 用哪个人设的声音唱的，为空时谁都能唱 */
+	persona: string;
+	enabled: boolean;
+	uses: number;
+	size: number;
 }
 /** 一个在线套组和它的同步情况 */
 export interface StickerKit {

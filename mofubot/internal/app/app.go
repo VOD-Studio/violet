@@ -33,6 +33,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/secret"
 	"github.com/VOD-Studio/mofubot/internal/settings"
 	"github.com/VOD-Studio/mofubot/internal/site"
+	"github.com/VOD-Studio/mofubot/internal/songbook"
 	"github.com/VOD-Studio/mofubot/internal/spend"
 	"github.com/VOD-Studio/mofubot/internal/sticker"
 	"github.com/VOD-Studio/mofubot/internal/store"
@@ -104,14 +105,14 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	memories, stickers := memory.New(db, modelService, siteSettings), sticker.New(db, modelService)
 	stickers.DefaultKit = cfg.StickerKit
 	reminders := &reminder.Service{DB: db, Settings: siteSettings}
-	quota := &models.Quota{Models: modelService}
+	quota, songs := &models.Quota{Models: modelService}, &songbook.Service{DB: db}
 	changes := &updates.Service{Sites: sites, Own: updates.Parse(mofubot.Changelog)}
 	bot := &assistant.Assistant{
 		Moods: &mood.Service{DB: db, Models: modelService},
 		DB:    db, Sites: sites, Broker: calls, Models: modelService, Knowledge: index,
 		Personas: persona.NewService(db), Settings: siteSettings,
 		Extensions: []assistant.Extension{memories, stickers, reminders, connections, documents, &draw.Service{Models: modelService, Settings: siteSettings, Quota: quota},
-			&voice.Service{Models: modelService, Settings: siteSettings, Quota: quota}, &spend.Service{Models: modelService, Settings: siteSettings, Sites: sites}, changes, plugins},
+			&voice.Service{Models: modelService, Settings: siteSettings, Quota: quota, Songs: songs}, &spend.Service{Models: modelService, Settings: siteSettings, Sites: sites}, changes, plugins},
 	}
 	reminders.Assistant, bot.Met = bot, connections.Met
 	rooms := &chat.Service{DB: db, Assistant: bot, Broker: calls, Stickers: stickers, Memory: memories}
@@ -122,7 +123,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	diary := &journal.Service{DB: db, Assistant: bot, Broker: calls, Chat: rooms}
 	return &App{
 		Sites: sites, Broker: calls, Assistant: bot, Plugins: plugins, Memory: memories, Chat: rooms, Connections: connections, Reminders: reminders, Journal: diary, Platforms: platforms, Updates: changes, stickers: stickers, db: db,
-		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Plugins: plugins, Memory: memories, Stickers: stickers, Chat: rooms, Connections: connections, Reminders: reminders, Journal: diary, Platforms: platforms, Files: documents, Logs: cfg.Logs, DataDir: cfg.DataDir, Version: cfg.Version, Started: time.Now(), Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
+		Handler: httpapi.New(httpapi.Deps{Sites: sites, Broker: calls, AdminToken: cfg.AdminToken, Assistant: bot, Plugins: plugins, Memory: memories, Stickers: stickers, Songs: songs, Chat: rooms, Connections: connections, Reminders: reminders, Journal: diary, Platforms: platforms, Files: documents, Logs: cfg.Logs, DataDir: cfg.DataDir, Version: cfg.Version, Started: time.Now(), Assets: web.Files(), TrustProxy: cfg.TrustProxy}),
 	}, nil
 }
 

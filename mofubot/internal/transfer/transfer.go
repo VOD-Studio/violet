@@ -20,6 +20,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/persona"
 	"github.com/VOD-Studio/mofubot/internal/settings"
 	"github.com/VOD-Studio/mofubot/internal/site"
+	"github.com/VOD-Studio/mofubot/internal/songbook"
 	"github.com/VOD-Studio/mofubot/internal/sticker"
 	"github.com/VOD-Studio/mofubot/internal/store"
 )
@@ -41,11 +42,12 @@ const (
 	KindMemories      = "memories"
 	KindConversations = "conversations"
 	KindStickers      = "stickers"
+	KindSongs         = "songs"
 	KindDocuments     = "documents"
 )
 
 // Kinds 是全部内容，按导入的先后排列。
-var Kinds = []string{KindPersonas, KindSettings, KindRooms, KindMemories, KindConversations, KindStickers, KindDocuments}
+var Kinds = []string{KindPersonas, KindSettings, KindRooms, KindMemories, KindConversations, KindStickers, KindSongs, KindDocuments}
 
 // table 说明一张表怎样导出与合并。
 type table struct {
@@ -85,6 +87,7 @@ var tables = []table{
 	{kind: KindConversations, name: "reminders", columns: []string{"id", "owner", "conversation_id", "content", "repeat", "due_at", "created_at"}, key: []string{"owner", "content", "due_at"}, uncounted: true},
 	{kind: KindConversations, name: "todos", columns: []string{"id", "owner", "content", "due", "done_at", "created_at"}, key: []string{"owner", "content", "due"}, uncounted: true},
 	{kind: KindStickers, name: "stickers", columns: []string{"id", "hash", "mime", "data", "description", "emotions", "status", "source", "note", "uses", "used_at", "created_at"}, key: []string{"hash"}, global: true, binary: "data", where: "t.source = '" + sticker.SourceUpload + "'"},
+	{kind: KindSongs, name: "songs", columns: []string{"id", "hash", "title", "version", "names", "persona", "enabled", "uses", "used_at", "created_at", "mime", "data"}, key: []string{"hash"}, global: true, binary: "data"},
 	{kind: KindDocuments, name: "documents", columns: []string{"id", "data"}, where: "t.added = 1"},
 }
 
@@ -415,6 +418,11 @@ func (m *merge) accept(ctx context.Context, t table, v map[string]any) (bool, er
 			return true, nil
 		}
 		return m.conversations[text("conversation_id")], nil
+	case "songs":
+		data, _ := v["data"].([]byte)
+		if v["mime"] = songbook.Sniff(data); v["mime"] == "" || json.Unmarshal([]byte(text("names")), &[]string{}) != nil {
+			return false, fmt.Errorf("%w：含有不是歌曲的文件", ErrInvalid)
+		}
 	case "messages":
 		return m.conversations[text("conversation_id")], nil
 	case "reminders":
@@ -461,7 +469,7 @@ func (m *merge) exists(ctx context.Context, t table, v map[string]any) (bool, er
 }
 
 // identified 的编号在整个数据库里唯一，被别的网站占用时换一个新的。
-var identified = map[string]string{"learned": "learned", "memories": "memory", "room_memories": "memory", "reminders": "reminder", "stickers": "sticker", "todos": "todo"}
+var identified = map[string]string{"learned": "learned", "memories": "memory", "room_memories": "memory", "reminders": "reminder", "stickers": "sticker", "songs": "song", "todos": "todo"}
 
 func (m *merge) insert(ctx context.Context, t table, v map[string]any) (int64, error) {
 	if prefix, ok := identified[t.name]; ok {
