@@ -5,6 +5,7 @@ import { api, type Model, type ModelConfig, type Persona, type Voice } from "./a
 import { served, servedIn } from "./i18n.ts";
 import { useData } from "./query.ts";
 import { Area, Button, Card, Combo, Field, Hint } from "./ui.tsx";
+import { MakeVoice } from "./voices.tsx";
 
 /** 音色里由服务端写好的说明 */
 const WRITTEN = new Set(["note", "group"]);
@@ -14,21 +15,30 @@ type Editing = { value: Persona; onChange: (patch: Partial<Persona>) => void };
 
 /** 人设的声线：一段描述，以及它在每个语音模型上的音色 */
 export function Timbre({ value, onChange }: Editing) {
-	const { models, providers, routes } = useData<ModelConfig>("models");
+	const { kinds, models, providers, routes } = useData<ModelConfig>("models");
 	const speaking = (routes.speech ?? []).flatMap((id) => models.find((m) => m.id === id) ?? []);
+	const [making, setMaking] = useState(false);
+	const kindOf = (m: Model) => providers.find((p) => p.id === m.provider_id)?.kind ?? "";
+	// 做好的音色只有能做音色的来源会用
+	const makers = speaking.filter((m) => kinds.find((k) => k.id === kindOf(m))?.makes_voices);
 	return (
-		<Card tone="mint" title="声线" hint="试听会说见面第一句，按语音模型的价格收费。">
+		<Card
+			tone="mint"
+			title="声线"
+			actions={
+				makers.length > 0 && (
+					<Button icon="mic" onClick={() => setMaking(true)}>
+						做一个音色
+					</Button>
+				)
+			}
+			hint="试听会说见面第一句，按语音模型的价格收费。"
+		>
 			<Field label="声音和语气" help="听起来的年纪、音色、语速，高兴或难过时怎么变。语音模型支持时会照着说。">
 				<Area rows={2} value={value.voice ?? ""} onChange={(voice) => onChange({ voice })} />
 			</Field>
 			{speaking.map((m) => (
-				<ModelVoice
-					key={m.id}
-					model={m}
-					kind={providers.find((p) => p.id === m.provider_id)?.kind ?? ""}
-					value={value}
-					onChange={onChange}
-				/>
+				<ModelVoice key={m.id} model={m} kind={kindOf(m)} value={value} onChange={onChange} />
 			))}
 			{speaking.length === 0 && (
 				<Hint>
@@ -38,6 +48,15 @@ export function Timbre({ value, onChange }: Editing) {
 					</Link>
 					页添加一个，再回来选音色和试听。
 				</Hint>
+			)}
+			{making && (
+				<MakeVoice
+					persona={value}
+					onClose={() => setMaking(false)}
+					onMade={({ id }) =>
+						onChange({ voice_ids: { ...value.voice_ids, ...Object.fromEntries(makers.map((m) => [m.id, id])) } })
+					}
+				/>
 			)}
 		</Card>
 	);

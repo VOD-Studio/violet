@@ -30,11 +30,13 @@ import { SongsPage } from "./songs.tsx";
 import { StickersPage } from "./stickers.tsx";
 import { Button, Empty, expire, Loading, Page, Skeleton, Thumb } from "./ui.tsx";
 import { UsagePage } from "./usage.tsx";
+import { VoicesPage } from "./voices.tsx";
 
 const PAGES = [
 	{ to: "/sites", label: "网站", icon: "site" },
 	{ to: "/personas", label: "人设", icon: "persona", gap: true },
 	{ to: "/stickers", label: "表情包", icon: "sticker" },
+	{ to: "/voices", label: "音色", icon: "mic" },
 	{ to: "/songs", label: "歌单", icon: "song" },
 	{ to: "/models", label: "模型", icon: "model", gap: true },
 	{ to: "/connections", label: "连接", icon: "link" },
@@ -197,6 +199,7 @@ const routeTree = root.addChildren([
 	page("/models", ModelsPage, "models", "connections"),
 	page("/personas", PersonasPage, "personas", "sites"),
 	page("/stickers", StickersPage, "stickers"),
+	page("/voices", VoicesPage, "voices", "models"),
 	page("/songs", SongsPage, "songs", "personas"),
 	page("/connections", ConnectionsPage, "connections", "sites"),
 	page("/plugins", PluginsPage, "plugins", "sites"),

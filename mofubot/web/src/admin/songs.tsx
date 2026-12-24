@@ -143,7 +143,7 @@ function Editor({
 	const versions = [...new Set([...VERSIONS, ...songs.map((s) => s.version).filter(Boolean)])];
 	return (
 		<Card dotted tape>
-			<Listen key={value.id} id={value.id} />
+			<Listen key={value.id} path={`songs/${value.id}/audio`} />
 			<Field label="歌名">
 				<Text required value={draft.title} onChange={(title) => setDraft({ ...draft, title })} />
 			</Field>
@@ -193,8 +193,8 @@ function Editor({
 	);
 }
 
-/** 试听。一首歌可能有几 MB，点了才下载 */
-function Listen({ id }: { id: string }) {
+/** 试听。一份声音可能有几 MB，点了才下载 */
+export function Listen({ path }: { path: string }) {
 	const [src, setSrc] = useState("");
 	return (
 		// 换成播放器时高度不变
@@ -202,7 +202,7 @@ function Listen({ id }: { id: string }) {
 			{src ? (
 				<Voice src={src} autoPlay />
 			) : (
-				<Button icon="song" onClick={async () => setSrc(await fileURL(`songs/${id}/audio`))}>
+				<Button icon="song" onClick={async () => setSrc(await fileURL(path))}>
 					听一听
 				</Button>
 			)}

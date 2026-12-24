@@ -66,6 +66,8 @@ export interface Kind {
 	help?: string;
 	/** 只提供语音合成 */
 	speech_only?: boolean;
+	/** 能创建和复刻音色 */
+	makes_voices?: boolean;
 }
 /** 常见的模型服务，选好后只需填写密钥 */
 export interface Vendor {
@@ -386,6 +388,21 @@ export interface Sticker {
 	uses: number;
 	/** 所在的分组，有一个启用就能用 */
 	groups: string[];
+}
+/** 自己做的音色 */
+export interface OwnVoice {
+	id: string;
+	name: string;
+	note: string;
+	gender: "" | "female" | "male" | "neutral";
+	language: string;
+	/** 在每个账号里的情况 */
+	copies: { account: string; source: string; key: ProviderKey; ready: boolean; error?: string }[];
+}
+/** 账号里已有、还没有收进来的音色 */
+export interface StrayVoice extends Voice {
+	source: string;
+	key: ProviderKey;
 }
 /** 歌单里的一首歌 */
 export interface Song {
