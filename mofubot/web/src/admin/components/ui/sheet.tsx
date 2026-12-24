@@ -1,7 +1,7 @@
 import { Dialog as SheetPrimitive } from "radix-ui";
 import type * as React from "react";
 import { Icon } from "../../icon.tsx";
-import { cn } from "../../lib/utils.ts";
+import { cn, focusPanel } from "../../lib/utils.ts";
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
 	return <SheetPrimitive.Root data-slot="sheet" {...props} />;
@@ -47,8 +47,9 @@ function SheetContent({
 			<SheetOverlay />
 			<SheetPrimitive.Content
 				data-slot="sheet-content"
+				onOpenAutoFocus={focusPanel}
 				className={cn(
-					"fixed z-50 flex flex-col gap-4 bg-card shadow-lg transition ease-in-out data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=open]:animate-in data-[state=open]:duration-500",
+					"fixed z-50 flex outline-hidden flex-col gap-4 bg-card shadow-lg transition ease-in-out data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=open]:animate-in data-[state=open]:duration-500",
 					side === "right" &&
 						"inset-y-0 right-0 h-full w-3/4 data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-sm",
 					side === "left" &&

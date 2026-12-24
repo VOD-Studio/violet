@@ -522,11 +522,6 @@ export function Detail({
 				side="bottom"
 				aria-describedby={undefined}
 				className="max-h-[94dvh] gap-0"
-				// 默认会聚焦第一个输入框，手机上会弹出键盘
-				onOpenAutoFocus={(event) => {
-					event.preventDefault();
-					(event.currentTarget as HTMLElement).focus();
-				}}
 			>
 				<SheetTitle className="truncate py-5 pr-18 pl-5">{title}</SheetTitle>
 				<Scroll inner="px-4 pt-4 pb-[max(--spacing(5),env(safe-area-inset-bottom))]">{children}</Scroll>
