@@ -375,7 +375,9 @@ function Sources({ data, onAdded }: { data: ModelConfig; onAdded: (id: string) =
 					<Hint>
 						{models.length > 0
 							? "每百万 token 的价格，来自社区维护的公开价目表，按 1 美元 = 7 元折算，每天更新。点开模型可以改。"
-							: "还没有模型。"}
+							: speechOnly(data, provider.id)
+								? "还没有模型。点右上角的加号选一个，音色在“人设”页挑。"
+								: "还没有模型。"}
 					</Hint>
 				</Card>
 			)}
@@ -627,6 +629,10 @@ function Prices({
 }
 const pickPrice = ({ price_input, price_cached, price_output }: Price): Price => ({ price_input, price_cached, price_output });
 
+/** 来源是不是只提供语音合成 */
+const speechOnly = ({ providers, kinds }: ModelConfig, provider?: string) =>
+	Boolean(kinds.find((k) => k.id === providers.find((p) => p.id === provider)?.kind)?.speech_only);
+
 function ModelDialog({ value, data, onClose }: { value: Partial<Model>; data: ModelConfig; onClose: () => void }) {
 	const [draft, setDraft] = useState(value);
 	// 不能列出模型的来源仍可手动填写
@@ -639,6 +645,10 @@ function ModelDialog({ value, data, onClose }: { value: Partial<Model>; data: Mo
 	const patch = (v: Partial<Model>) => setDraft((now) => ({ ...now, ...v }));
 	const listed = catalog.find((m) => m.id === draft.model);
 	const use = listed?.use ?? (draft.model === value.model ? value.use : undefined);
+	const speaking = data.routes.speech ?? [];
+	const speaks = speechOnly(data, value.provider_id);
+	const leading = Boolean(value.id) && speaking[0] === value.id;
+	const [lead, setLead] = useState(speaks && !value.id);
 	const talks = !use || use === "chat" || ["chat", "light", "vision"].some((t) => value.id && data.routes[t]?.includes(value.id));
 	return (
 		<Dialog
@@ -646,6 +656,14 @@ function ModelDialog({ value, data, onClose }: { value: Partial<Model>; data: Mo
 			onClose={onClose}
 			onSave={async () => {
 				const saved = await change<Model>("PUT", "models", draft);
+				if (speaks) {
+					// 后面试说没有通过时弹窗还开着，再保存要改这一个，不能又添加一次
+					setDraft(saved);
+					if (!lead || leading) return;
+					await change("PUT", "routes/speech", { models: [saved.id, ...speaking.filter((id) => id !== saved.id)] });
+					toast("以后就用它说话。音色在“人设”页挑，可以试听");
+					return;
+				}
 				const use = catalog.find((m) => m.id === saved.model)?.use ?? "chat";
 				if (!draft.id && use === "chat" && !data.routes.chat?.length) {
 					await change("PUT", "routes/chat", { models: [saved.id] });
@@ -678,7 +696,13 @@ function ModelDialog({ value, data, onClose }: { value: Partial<Model>; data: Mo
 		>
 			<Field
 				label="模型标识"
-				help={catalog.length > 0 ? `可以从来源提供的 ${catalog.length} 个模型里选。` : "填写服务商文档里的模型名称。"}
+				help={
+					speaks
+						? "这里选的是合成声音的模型，不是音色。音色在“人设”页挑。"
+						: catalog.length > 0
+							? `可以从来源提供的 ${catalog.length} 个模型里选。`
+							: "填写服务商文档里的模型名称。"
+				}
 			>
 				<Combo
 					required
@@ -692,17 +716,33 @@ function ModelDialog({ value, data, onClose }: { value: Partial<Model>; data: Mo
 					)}
 				/>
 			</Field>
-			{/* 用不到时只变灰，换模型时弹窗大小不变 */}
-			<div inert={!talks} className={cn("flex flex-col gap-4.5 transition-opacity", !talks && "opacity-35")}>
-				<Check label="看得懂图片" value={draft.vision ?? false} onChange={(vision) => patch({ vision })} />
-				<Thinking value={draft.thinking ?? ""} onChange={(thinking) => patch({ thinking })} />
-			</div>
-			<Prices
-				key={draft.model}
-				value={draft}
-				listed={listed ?? (draft.model === value.model && value.price_listed ? (value as Model) : undefined)}
-				onChange={patch}
-			/>
+			{speaks ? (
+				<div className="flex flex-col gap-1.5">
+					{!leading && <Check label="说话时先用它" value={lead} onChange={setLead} />}
+					<Hint>
+						{leading
+							? "现在说话先用它。"
+							: speaking.length > 0
+								? "原来的模型留着，它失败时接着用。保存时会说一句“你好”试一下。"
+								: "保存时会说一句“你好”试一下。"}
+					</Hint>
+					<Hint>费用由服务商按字数收取，不计入统计。</Hint>
+				</div>
+			) : (
+				<>
+					{/* 用不到时只变灰，换模型时弹窗大小不变 */}
+					<div inert={!talks} className={cn("flex flex-col gap-4.5 transition-opacity", !talks && "opacity-35")}>
+						<Check label="看得懂图片" value={draft.vision ?? false} onChange={(vision) => patch({ vision })} />
+						<Thinking value={draft.thinking ?? ""} onChange={(thinking) => patch({ thinking })} />
+					</div>
+					<Prices
+						key={draft.model}
+						value={draft}
+						listed={listed ?? (draft.model === value.model && value.price_listed ? (value as Model) : undefined)}
+						onChange={patch}
+					/>
+				</>
+			)}
 			<Advanced>
 				<Field label="显示名称">
 					<Text value={draft.name ?? ""} placeholder={draft.model} onChange={(name) => patch({ name })} />
