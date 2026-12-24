@@ -52,6 +52,8 @@ type Service struct {
 	changed chan struct{}
 	rooms   *Rooms
 	setup   func(context.Context) (done bool, err error)
+	songs   SongLibrary
+	audio   AudioFetcher
 
 	mu     sync.RWMutex
 	siteID string
@@ -74,6 +76,12 @@ func NewService(cfg Config, client Client, store Store, dispatcher Dispatcher, c
 // WithRooms 接入聊天室与推文评论区。
 func (s *Service) WithRooms(rooms *Rooms) *Service {
 	s.rooms = rooms
+	return s
+}
+
+// WithSongs 在有人点歌时提供站点展示的歌。
+func (s *Service) WithSongs(songs SongLibrary, audio AudioFetcher) *Service {
+	s.songs, s.audio = songs, audio
 	return s
 }
 
@@ -186,6 +194,7 @@ func (s *Service) session(ctx context.Context, workers *sync.WaitGroup, healthy 
 		// 少了表情不影响其他功能。
 		log.Warn().Err(err).Msg("读取站点表情失败，MofuBot 暂时不使用它们")
 	}
+	site.Songs = s.songs != nil
 	siteID, err := s.client.Connect(ctx, *site, s.catalog)
 	if err != nil {
 		return err
@@ -215,6 +224,10 @@ func (s *Service) session(ctx context.Context, workers *sync.WaitGroup, healthy 
 			}
 			if event.Profile != nil && s.rooms != nil {
 				s.rooms.Introduce(*event.Profile)
+			}
+			if event.Song != nil && s.songs != nil {
+				want := *event.Song
+				workers.Go(func() { s.provide(ctx, want) })
 			}
 			if event.Call == nil {
 				continue

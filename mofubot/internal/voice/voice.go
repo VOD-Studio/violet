@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 
 	"github.com/VOD-Studio/mofubot/internal/assistant"
+	"github.com/VOD-Studio/mofubot/internal/cover"
 	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/models"
 	"github.com/VOD-Studio/mofubot/internal/persona"
@@ -29,6 +30,8 @@ type Service struct {
 	Settings *settings.Service
 	Quota    *models.Quota
 	Songs    *songbook.Service
+	// Covers 翻唱网站提供的歌，需要在开始服务之前设置。
+	Covers *cover.Service
 }
 
 var _ assistant.Extension = (*Service)(nil)
@@ -99,9 +102,9 @@ func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool
 	if err != nil {
 		slog.Warn("读取歌单失败", "site", t.SiteID, "error", err)
 	}
-	voiced, songs := s.Models.CanSingAs(ctx), s.Models.Ready(ctx, models.TaskSong)
-	if voiced || songs || say != nil || len(list) > 0 {
-		return append(tools, once(s.sing(t, say, list, voiced, songs)))
+	voiced, songs, orders := s.Models.CanSingAs(ctx), s.Models.Ready(ctx, models.TaskSong), t.RoomID != "" && s.Covers.Takes(ctx, t.SiteID)
+	if voiced || songs || orders || say != nil || len(list) > 0 {
+		return append(tools, once(s.sing(t, say, list, voiced, songs, orders)))
 	}
 	// 发不出声音时仍然核对，免得它说已经唱过了。
 	return append(tools, assistant.Tool{

@@ -6,6 +6,7 @@
 package protocol
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,6 +27,8 @@ const (
 	MaxFunctions        = 2000
 	MaxPollWait         = 30 * time.Second
 	MaxResultContent    = 256 << 10
+	// MaxSongAudio 是网站提供的原曲大小上限，约合 8 分钟的 320 kbps MP3。
+	MaxSongAudio = 20 << 20
 	// MaxIdentityTTL 限制用户身份令牌的有效期，过长的令牌会被拒绝。
 	MaxIdentityTTL = 15 * time.Minute
 )
@@ -49,6 +52,8 @@ type Hello struct {
 	ChatActions bool `json:"chat_actions,omitempty"`
 	// ChatProcess 表示网站的聊天室能显示回答过程，并按编号更新已经发出的发言，见 ChatOutgoing.Process。
 	ChatProcess bool `json:"chat_process,omitempty"`
+	// Songs 表示有人点歌时，网站能提供原曲供 MofuBot 翻唱，见 SongRequest。
+	Songs bool `json:"songs,omitempty"`
 	// Emojis 是能直接写进聊天文字、由网站显示成图片的表情，例如 [doge]。常用的排在前面。
 	// 只登记所有人都能使用的，不要包含用户私有的表情。
 	Emojis []string `json:"emojis,omitempty"`
@@ -310,6 +315,8 @@ const (
 	EventChat EventType = "chat"
 	// EventProfile 请求网站更换 MofuBot 聊天账号的名字和头像。
 	EventProfile EventType = "profile"
+	// EventSong 请求网站提供一首歌的原曲，只发给 Hello.Songs 为真的网站。
+	EventSong EventType = "song"
 )
 
 // PollRequest 领取事件。没有事件时最多等待 WaitSeconds 秒。
@@ -329,7 +336,46 @@ type Event struct {
 	Call *Call         `json:"call,omitempty"`
 	Chat *ChatOutgoing `json:"chat,omitempty"`
 	// Profile 是 MofuBot 现在的样子。
-	Profile *Profile `json:"profile,omitempty"`
+	Profile *Profile     `json:"profile,omitempty"`
+	Song    *SongRequest `json:"song,omitempty"`
+}
+
+// SongRequest 是有人在聊天室里点的一首歌，MofuBot 想要它的原曲来翻唱。
+type SongRequest struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	// Artist 和 Version 在对方说了的时候才有，例如“抖音版”。
+	Artist    string    `json:"artist,omitempty"`
+	Version   string    `json:"version,omitempty"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// SongResult 是网站找到的原曲。只提供有权使用的歌，没有时返回 Error。
+type SongResult struct {
+	Title   string `json:"title,omitempty"`
+	Version string `json:"version,omitempty"`
+	// Audio 是完整的歌，使用 data URL，支持 mp3、wav、flac 和 ogg，最大 MaxSongAudio。
+	Audio string `json:"audio,omitempty"`
+	Error *Error `json:"error,omitempty"`
+}
+
+// Sound 返回原曲的内容，网站没有这首歌时返回它给出的错误。
+func (r SongResult) Sound() ([]byte, error) {
+	if r.Error != nil {
+		return nil, r.Error
+	}
+	head, encoded, ok := strings.Cut(r.Audio, ";base64,")
+	if !ok || !strings.HasPrefix(head, "data:") || strings.TrimSpace(r.Title) == "" {
+		return nil, errors.New("需要 title，以及 data URL 形式的 audio；没有这首歌时返回 error")
+	}
+	data, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return nil, fmt.Errorf("audio 不是有效的 base64: %w", err)
+	}
+	if len(data) == 0 || len(data) > MaxSongAudio {
+		return nil, fmt.Errorf("audio 不能是空的，也不能超过 %d 字节", MaxSongAudio)
+	}
+	return data, nil
 }
 
 // Profile 是 MofuBot 现在使用的人设的名字和头像。

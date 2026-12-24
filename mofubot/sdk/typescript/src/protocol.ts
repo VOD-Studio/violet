@@ -19,6 +19,8 @@ export interface SiteInfo {
 	chat_actions?: boolean;
 	/** 聊天室能显示回答过程，并按编号更新已经发出的发言 */
 	chat_process?: boolean;
+	/** 有人点歌时能不能提供原曲，设置 `onSong` 后自动为真 */
+	songs?: boolean;
 	/** 能直接写进聊天文字的公开表情，例如 `[doge]`，常用的排在前面 */
 	emojis?: string[];
 }
@@ -201,6 +203,26 @@ export interface SiteEvent {
 	call?: Call;
 	chat?: ChatOutgoing;
 	profile?: Profile;
+	song?: SongRequest;
+}
+
+/** 有人在聊天室里点的一首歌，MofuBot 想要它的原曲来翻唱 */
+export interface SongRequest {
+	id: string;
+	title: string;
+	/** 对方说了歌手时才有 */
+	artist?: string;
+	/** 对方说了版本时才有，例如“抖音版” */
+	version?: string;
+	expires_at: string;
+}
+
+/** 网站找到的原曲 */
+export interface OriginalSong {
+	title: string;
+	version?: string;
+	/** 完整的歌，data URL，支持 mp3、wav、flac 和 ogg，最大 20 MB */
+	audio: string;
 }
 
 /** MofuBot 现在使用的人设 */
