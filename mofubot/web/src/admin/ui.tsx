@@ -518,11 +518,7 @@ export function Detail({
 		);
 	return (
 		<Sheet open={open} onOpenChange={(next) => !next && onClose()}>
-			<SheetContent
-				side="bottom"
-				aria-describedby={undefined}
-				className="max-h-[94dvh] gap-0"
-			>
+			<SheetContent side="bottom" aria-describedby={undefined} className="max-h-[94dvh] gap-0">
 				<SheetTitle className="truncate py-5 pr-18 pl-5">{title}</SheetTitle>
 				<Scroll inner="px-4 pt-4 pb-[max(--spacing(5),env(safe-area-inset-bottom))]">{children}</Scroll>
 			</SheetContent>

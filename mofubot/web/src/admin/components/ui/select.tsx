@@ -1,4 +1,4 @@
-import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { Select as SelectPrimitive } from "radix-ui";
 import type * as React from "react";
 import { cn } from "../../lib/utils.ts";
@@ -64,9 +64,10 @@ function SelectContent({
 				collisionPadding={collisionPadding}
 				{...props}
 			>
-				<SelectScrollUpButton />
 				<SelectPrimitive.Viewport
 					className={cn(
+						// 不用 Radix 的上下箭头：它们出现和消失会改变列表高度，还会把高亮的一项拉回来，滑到头时跳一下
+						"scroll-edges",
 						// 按容器宽度排说明时，内容不再撑开宽度，所以只在有说明时使用
 						"p-1.5 has-data-note:@container has-data-note:min-w-[min(18rem,calc(100vw-2rem))]",
 						position === "popper" &&
@@ -75,7 +76,6 @@ function SelectContent({
 				>
 					{children}
 				</SelectPrimitive.Viewport>
-				<SelectScrollDownButton />
 			</SelectPrimitive.Content>
 		</SelectPrimitive.Portal>
 	);
@@ -137,40 +137,4 @@ function SelectSeparator({ className, ...props }: React.ComponentProps<typeof Se
 	);
 }
 
-function SelectScrollUpButton({ className, ...props }: React.ComponentProps<typeof SelectPrimitive.ScrollUpButton>) {
-	return (
-		<SelectPrimitive.ScrollUpButton
-			data-slot="select-scroll-up-button"
-			className={cn("flex cursor-default items-center justify-center py-1", className)}
-			{...props}
-		>
-			<ChevronUpIcon className="size-4" />
-		</SelectPrimitive.ScrollUpButton>
-	);
-}
-
-function SelectScrollDownButton({ className, ...props }: React.ComponentProps<typeof SelectPrimitive.ScrollDownButton>) {
-	return (
-		<SelectPrimitive.ScrollDownButton
-			data-slot="select-scroll-down-button"
-			className={cn("flex cursor-default items-center justify-center py-1", className)}
-			{...props}
-		>
-			<ChevronDownIcon className="size-4" />
-		</SelectPrimitive.ScrollDownButton>
-	);
-}
-
-export {
-	Labelled,
-	Select,
-	SelectContent,
-	SelectGroup,
-	SelectItem,
-	SelectLabel,
-	SelectScrollDownButton,
-	SelectScrollUpButton,
-	SelectSeparator,
-	SelectTrigger,
-	SelectValue,
-};
+export { Labelled, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue };
