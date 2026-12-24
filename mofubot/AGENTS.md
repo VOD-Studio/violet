@@ -21,6 +21,7 @@
 | `internal/` | 服务端实现，由 `internal/app` 装配 |
 | `internal/llm/` | 模型接口与各家协议。其他包只使用统一类型，不判断厂商 |
 | `internal/assistant/` | 一轮对话的流程。新能力通过 `Extension` 接入 |
+| `cover/` | 翻唱服务，用 Python 写的独立容器，只通过 HTTP 与 MofuBot 往来。镜像里的 Seed-VC 是 GPL-3.0，只在构建时下载，不放进仓库。改动后运行 `make cover-test` |
 | `docs/` | 使用说明，README 只放简介和快速开始。功能变化时同步对应文档 |
 | `web/` | 聊天窗口与后台页面，构建产物内嵌进二进制。窗口用 Preact 以保持小体积，后台用 React 和 shadcn/ui |
 | `examples/plant-shop/` | 示例网站，每次协议变化都要用它验证 |
