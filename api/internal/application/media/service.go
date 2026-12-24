@@ -1535,11 +1535,19 @@ func (s *UploadService) SaveBotMedia(ctx context.Context, in SaveBotMediaInput) 
 
 var voiceExtByMIME = map[string]string{"audio/mpeg": "mp3", "audio/wav": "wav"}
 
-// SaveBotVoice 保存自动账号要发的语音，只支持 mp3 和 wav。
+// SaveBotVoice 保存自动账号要发的语音，只支持 mp3 和 wav。同一段声音已经发过时用原来的文件，点播的歌会反复发。
 func (s *UploadService) SaveBotVoice(ctx context.Context, in SaveBotMediaInput) (BotMediaDTO, error) {
 	ext, ok := voiceExtByMIME[in.MIMEType]
 	if !ok || len(in.Data) == 0 || len(in.Data) > maxBotVoiceSize {
 		return BotMediaDTO{}, shared.BadRequest("语音须为不超过 10MB 的 mp3 或 wav")
+	}
+	sum := sha256.Sum256(in.Data)
+	old, found, err := s.CheckInstantUpload(ctx, hex.EncodeToString(sum[:]), in.OwnerID.String())
+	if err != nil {
+		return BotMediaDTO{}, err
+	}
+	if found && old.Purpose == domainupload.PurposeChat && old.MimeType == in.MIMEType {
+		return BotMediaDTO{ID: old.ID, URL: old.URL, MIMEType: old.MimeType, Size: old.Size}, nil
 	}
 	f, err := s.saveWholeFile(ctx, in.OwnerID, domainupload.PurposeChat, "voice."+ext, in.MIMEType, ext, in.Data, nil)
 	if err != nil {

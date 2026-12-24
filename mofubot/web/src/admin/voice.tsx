@@ -13,7 +13,7 @@ async function measure(src: string) {
 }
 
 /** 一条语音：点一下播放，波形跟着填满，可以拖动。说的内容收起来，点按钮才显示 */
-export function Voice({ src, text, mine }: { src: string; text?: string; mine?: boolean }) {
+export function Voice({ src, text, mine, autoPlay }: { src: string; text?: string; mine?: boolean; autoPlay?: boolean }) {
 	const audio = useRef<HTMLAudioElement>(null);
 	const wave = useRef<HTMLDivElement>(null);
 	const [sound, setSound] = useState<Awaited<ReturnType<typeof measure>> | null>(null);
@@ -89,6 +89,7 @@ export function Voice({ src, text, mine }: { src: string; text?: string; mine?: 
 			<audio
 				ref={audio}
 				src={src}
+				autoPlay={autoPlay}
 				preload="metadata"
 				onLoadedMetadata={(e) => Number.isFinite(e.currentTarget.duration) && setLength(e.currentTarget.duration)}
 				onTimeUpdate={(e) => setAt(e.currentTarget.currentTime)}

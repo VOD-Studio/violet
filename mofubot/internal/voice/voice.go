@@ -14,6 +14,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/models"
 	"github.com/VOD-Studio/mofubot/internal/persona"
 	"github.com/VOD-Studio/mofubot/internal/settings"
+	"github.com/VOD-Studio/mofubot/internal/songbook"
 	"github.com/VOD-Studio/mofubot/protocol"
 )
 
@@ -25,6 +26,7 @@ type Service struct {
 	Models   *models.Service
 	Settings *settings.Service
 	Quota    *models.Quota
+	Songs    *songbook.Service
 }
 
 var _ assistant.Extension = (*Service)(nil)
@@ -89,9 +91,13 @@ func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool
 			},
 		}))
 	}
+	list, err := s.Songs.For(ctx, t.Persona.ID)
+	if err != nil {
+		slog.Warn("读取歌单失败", "site", t.SiteID, "error", err)
+	}
 	voiced, songs := s.Models.CanSingAs(ctx), s.Models.Ready(ctx, models.TaskSong)
-	if voiced || songs || say != nil {
-		return append(tools, once(s.sing(t, say, voiced, songs)))
+	if voiced || songs || say != nil || len(list) > 0 {
+		return append(tools, once(s.sing(t, say, list, voiced, songs)))
 	}
 	// 发不出声音时仍然核对，免得它说已经唱过了。
 	return append(tools, assistant.Tool{

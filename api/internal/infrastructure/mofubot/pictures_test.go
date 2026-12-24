@@ -73,6 +73,19 @@ func TestCompressVoice(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "audio/mpeg", mime)
 	assert.Less(t, len(out), len(wav)/3)
+
+	song, err := exec.CommandContext(t.Context(), "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anoisesrc=d=2:r=44100", "-f", "lavfi", "-i", "sine=d=2:r=44100",
+		"-filter_complex", "join=inputs=2:channel_layout=stereo", "-f", "wav", "pipe:1").Output()
+	require.NoError(t, err)
+	_, out, err = Pictures{}.CompressVoice(t.Context(), "audio/wav", song)
+	require.NoError(t, err)
+	probe := exec.CommandContext(t.Context(), "ffprobe", "-v", "error", "-show_entries", "stream=sample_rate,channels", "-of", "csv=p=0", "-i", "pipe:0")
+	probe.Stdin = bytes.NewReader(out)
+	shape, err := probe.Output()
+	require.NoError(t, err)
+	assert.Equal(t, "44100,2", strings.TrimSpace(string(shape)), "歌曲保留立体声")
+	assert.Greater(t, len(out), 2*96000/8, "码率不能降到说话的水平")
+
 	mime, out, err = Pictures{}.CompressVoice(t.Context(), "audio/wav", []byte("坏的"))
 	require.Error(t, err)
 	assert.Equal(t, "audio/wav坏的", mime+string(out))

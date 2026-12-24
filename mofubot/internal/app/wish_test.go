@@ -2,14 +2,17 @@ package app
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/models"
+	"github.com/VOD-Studio/mofubot/internal/songbook"
 	"github.com/VOD-Studio/mofubot/protocol"
 )
 
@@ -206,5 +209,71 @@ func TestChatAdmitsItHasNoVoice(t *testing.T) {
 	r.say("小明", "唱首歌", mention)
 	if m := r.next(); m.Text != "我还不会唱" {
 		t.Fatalf("没有能出声的模型时应承认：%+v", m)
+	}
+}
+
+// 歌单里的歌直接发成品，不需要任何能唱的模型。
+func TestChatSingsFromTheSongbook(t *testing.T) {
+	r := newChatRoom(t)
+	r.site.Hello.Voice = true
+	upload := func(name, sound string) (song songbook.Song) {
+		t.Helper()
+		var out struct {
+			Song    songbook.Song
+			Created bool
+		}
+		if code := r.admin("POST", "songs?name="+url.QueryEscape(name), []byte("ID3\x04"+sound), &out); code != http.StatusOK || !out.Created {
+			t.Fatalf("%d %+v", code, out)
+		}
+		return out.Song
+	}
+	upload("周某 - 晴天.mp3", "原")
+	tiktok, other := upload("晴天（抖音版）.mp3", "抖"), upload("稻香.mp3", "稻")
+	other.Persona = "p1"
+	raw, _ := json.Marshal(other)
+	if code := r.admin("PUT", "songs/"+other.ID, raw, nil); code != http.StatusOK {
+		t.Fatal(code)
+	}
+	if code := r.admin("POST", "songs?name=a.mp3", []byte("<html>"), nil); code != http.StatusBadRequest {
+		t.Fatalf("应拒绝不是音频的文件：%d", code)
+	}
+
+	r.judge(`{"want":"other","done":false}`)
+	sing := func(args string) protocol.ChatOutgoing {
+		t.Helper()
+		r.model.script(reply{tools: []toolUse{{"mofu_sing", args}}}, reply{text: "[语音]"})
+		r.say("小明", "唱首歌", mention)
+		m := r.next()
+		r.quiet()
+		return m
+	}
+	sound := func(text string) string {
+		return "data:audio/mpeg;base64," + base64.StdEncoding.EncodeToString([]byte("ID3\x04"+text))
+	}
+	if m := sing(`{"song":"晴天","version":"抖音版"}`); m.Voice != sound("抖") || m.Text != "《晴天》（抖音版）" {
+		t.Fatalf("应发抖音版：%+v", m)
+	}
+	if m := sing(`{"song":"《晴天》","version":"粤语版"}`); m.Voice != sound("原") || m.Text != "《晴天》" || !strings.Contains(r.model.lastMessages(), "没有对方要的“粤语版”") {
+		t.Fatalf("没有这个版本时应说明：%+v", m)
+	}
+
+	// 别的人设唱的歌不能拿来用，也不能列给模型看。
+	r.judge(`{"want":"other","done":true}`)
+	r.model.script(reply{tools: []toolUse{{"mofu_sing", `{"song":"稻香"}`}}}, reply{text: "这首还不会"})
+	r.say("小明", "唱稻香", mention)
+	if m := r.next(); m.Text != "这首还不会" || !strings.Contains(r.model.lastMessages(), "现在只会唱歌单里的：《晴天》（抖音版）") {
+		t.Fatalf("%+v", m)
+	}
+	r.quiet()
+
+	var list struct{ Songs []songbook.Song }
+	if code := r.admin("GET", "songs", nil, &list); code != http.StatusOK || len(list.Songs) != 3 || list.Songs[1].Uses != 1 {
+		t.Fatalf("%d %+v", code, list)
+	}
+	if code := r.admin("DELETE", "songs/"+tiktok.ID, nil, nil); code != http.StatusNoContent && code != http.StatusOK {
+		t.Fatal(code)
+	}
+	if code := r.admin("GET", "songs/"+tiktok.ID+"/audio", nil, nil); code != http.StatusNotFound {
+		t.Fatalf("删除后不应还能听：%d", code)
 	}
 }

@@ -17,6 +17,7 @@ const KINDS: Record<string, string> = {
 	memories: "记忆",
 	conversations: "对话和提醒",
 	stickers: "自己上传的表情",
+	songs: "歌单",
 	documents: "补充资料",
 };
 
