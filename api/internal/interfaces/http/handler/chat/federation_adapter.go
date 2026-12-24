@@ -21,8 +21,9 @@ import (
 )
 
 // FederationAdapter is mounted on a dedicated listener shared only with the local sidecar.
+// received 在新的外站消息写入后调用，不得阻塞；为 nil 时忽略。
 func FederationAdapter(repo appchat.FederationStore, secret, uploadDir string, publish func(context.Context, []domainchat.Event),
-	publishEphemeral func(uuid.UUID, v1.EphemeralEventRequest, []appchat.FederationEphemeralRecipient)) http.Handler {
+	publishEphemeral func(uuid.UUID, v1.EphemeralEventRequest, []appchat.FederationEphemeralRecipient), received func(v1.WriteMessageRequest)) http.Handler {
 	r := chi.NewRouter()
 	want := sha256.Sum256([]byte(secret))
 	r.Use(func(next http.Handler) http.Handler {
@@ -110,7 +111,11 @@ func FederationAdapter(repo appchat.FederationStore, secret, uploadDir string, p
 				return repo.Messages(req.Context(), id, req.URL.Query().Get("federation_id"), after, limit)
 			}))
 			r.Post("/messages", adapterWrite(publish, func(req *http.Request, room uuid.UUID, in v1.WriteMessageRequest) (v1.MessageRecord, []domainchat.Event, error) {
-				return repo.WriteMessage(req.Context(), room, in)
+				record, events, err := repo.WriteMessage(req.Context(), room, in)
+				if err == nil && len(events) > 0 && received != nil {
+					received(in)
+				}
+				return record, events, err
 			}))
 			r.Post("/messages/ack", adapterWrite(publish, func(req *http.Request, room uuid.UUID, in v1.AckMessageRequest) (v1.MessageRecord, []domainchat.Event, error) {
 				return repo.Ack(req.Context(), room, in)

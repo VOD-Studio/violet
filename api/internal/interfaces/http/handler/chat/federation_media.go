@@ -2,9 +2,11 @@ package chat
 
 import (
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -120,7 +122,7 @@ func (h *Handler) serveFederatedAvatar(w http.ResponseWriter, r *http.Request) {
 
 // proxyFederatedFile 经边车下载跨站文件。边车只向互联白名单内的站点取文件，这里不会按消息内容访问任何地址。
 func (h *Handler) proxyFederatedFile(w http.ResponseWriter, r *http.Request, item v1.MediaItem) {
-	res, err := h.fetchFederatedMedia(r, http.MethodGet, item.MediaID, "")
+	res, err := h.fetchFederatedMedia(r.Context(), http.MethodGet, item.MediaID, "")
 	if err != nil {
 		http.Error(w, "跨站文件暂不可用", http.StatusBadGateway)
 		return
@@ -148,8 +150,45 @@ func (h *Handler) proxyFederatedFile(w http.ResponseWriter, r *http.Request, ite
 	_, _ = io.Copy(w, io.LimitReader(body, domainupload.MaxChatFileSize))
 }
 
-func (h *Handler) fetchFederatedMedia(r *http.Request, method, mediaID, byteRange string) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(r.Context(), method, h.federation.mediaURL(mediaID, time.Now()), nil)
+const (
+	// federatedVoicePrefetchMax 与网页会整段下载的语音大小一致，更大的由播放器边下边放。
+	federatedVoicePrefetchMax = 6 << 20
+	// federatedVoicePrefetches 是同时预先读取的外站语音条数，超出的等读者打开时再取。
+	federatedVoicePrefetches = 4
+	federatedVoiceTimeout    = 2 * time.Minute
+)
+
+// PrefetchFederatedVoice 让边车提前把外站发来的语音存进它的缓存，读者打开时不必等对方站点。立即返回。
+func (h *Handler) PrefetchFederatedVoice(message v1.WriteMessageRequest) {
+	var content v1.MediaMessageContent
+	if message.EventType != v1.EventMessageMedia || json.Unmarshal(message.Content, &content) != nil {
+		return
+	}
+	for _, item := range content.Items {
+		if !appchat.FederationAudioMIME(item.MimeType) || item.Size > federatedVoicePrefetchMax {
+			continue
+		}
+		select {
+		case h.federation.prefetches <- struct{}{}:
+		default:
+			return
+		}
+		go func() {
+			defer func() { <-h.federation.prefetches }()
+			ctx, cancel := context.WithTimeout(context.Background(), federatedVoiceTimeout)
+			defer cancel()
+			res, err := h.fetchFederatedMedia(ctx, http.MethodGet, item.MediaID, "")
+			if err != nil {
+				return
+			}
+			defer res.Body.Close()
+			_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, federatedVoicePrefetchMax))
+		}()
+	}
+}
+
+func (h *Handler) fetchFederatedMedia(ctx context.Context, method, mediaID, byteRange string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, h.federation.mediaURL(mediaID, time.Now()), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -176,7 +215,7 @@ func (h *Handler) proxyFederatedMedia(w http.ResponseWriter, r *http.Request, me
 	if allowPlayback {
 		byteRange = strings.TrimSpace(r.Header.Get("Range"))
 	}
-	res, err := h.fetchFederatedMedia(r, method, mediaID, byteRange)
+	res, err := h.fetchFederatedMedia(r.Context(), method, mediaID, byteRange)
 	if err != nil {
 		http.Error(w, "联邦媒体暂不可用", http.StatusBadGateway)
 		return

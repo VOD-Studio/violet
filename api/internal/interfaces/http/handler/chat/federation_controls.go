@@ -24,6 +24,8 @@ type federationControls struct {
 	url, secret, domain string
 	client              *http.Client
 	mediaClient         *http.Client
+	// prefetches 限制同时预先读取的外站语音条数。
+	prefetches chan struct{}
 }
 
 func (h *Handler) WithFederation(repo appchat.FederationStore, url, secret, domain string) {
@@ -34,6 +36,7 @@ func (h *Handler) WithFederation(repo appchat.FederationStore, url, secret, doma
 		repo: repo, url: strings.TrimRight(url, "/"), secret: secret, domain: domain,
 		client:      &http.Client{Timeout: 15 * time.Second, CheckRedirect: noRedirect},
 		mediaClient: &http.Client{Transport: mediaTransport, CheckRedirect: noRedirect},
+		prefetches:  make(chan struct{}, federatedVoicePrefetches),
 	}
 	if h.svc != nil {
 		h.svc.WithFederationEphemeral(h.federation.sendEphemeral)

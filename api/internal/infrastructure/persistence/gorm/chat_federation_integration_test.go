@@ -38,7 +38,7 @@ func TestChatFederationAdapterConformance(t *testing.T) {
 	const secret = "kizuna-local-conformance-test-secret"
 	const domain = "site-a.example"
 	repo := NewChatFederationRepository(db, domain)
-	server := httptest.NewServer(chathttp.FederationAdapter(repo, secret, t.TempDir(), nil, nil))
+	server := httptest.NewServer(chathttp.FederationAdapter(repo, secret, t.TempDir(), nil, nil, nil))
 	defer server.Close()
 	ctx := context.Background()
 	outbox, err := repo.Outbox(ctx, "", 50, 0)
