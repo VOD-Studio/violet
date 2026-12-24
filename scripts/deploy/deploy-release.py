@@ -4,6 +4,7 @@
 import argparse
 import contextlib
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -190,6 +191,11 @@ class Deployment:
                 "KIZUNA_LOCAL_URL": "http://kizuna-local:8449",
                 "KIZUNA_ADAPTER_SECRET": "${VIOLET_KIZUNA_RUNTIME_SECRET:?Kizuna adapter secret is required}",
             })
+            config = self.state / "kizuna" / "config.json"
+            if config.exists():
+                # 边车只在启动时读配置；镜像不变时，靠摘要标签变化让 compose 重建容器。
+                services["kizuna"] = {"labels": {
+                    "violet.kizuna.config-sha256": hashlib.sha256(config.read_bytes()).hexdigest()}}
         if manifest.get("mofubot_image"):
             services["api"].setdefault("environment", {}).update({
                 "MOFUBOT_URL": "http://mofubot:8787",

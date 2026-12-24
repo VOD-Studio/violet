@@ -112,6 +112,8 @@ API 镜像内置固定 `cwebp 1.6.0`，构建阶段实际执行 PNG→WebP 探�
 
 部署事务首次生成适配接口共享密钥，保存到服务器 `.releases/kizuna/adapter-secret`。签名密钥、SQLite 数据库与快照保存在 `violet_kizuna_data` 卷内。后续发布复用这些文件，备份时一并保留。适配器与边车 Local API 只在 Compose 后端网络上监听。
 
+每次发布会把缺少的媒体类型和上限补进 `.releases/kizuna/config.json`，并将文件摘要写成边车容器的 `violet.kizuna.config-sha256` 标签。摘要变化时 Compose 重建边车，配置随之生效。手工修改该文件后，执行 `docker restart violet-kizuna` 立即生效。
+
 nginx 仅将 `/.well-known/kizuna` 与 `/_kizuna/` 转发到边车。发布检查边车就绪探针和公开发现响应。恢复或回滚时按归档启动或停止边车。
 
 发布完成后，在 **后台 → 聊天联邦** 填写对端的联邦域名和服务地址。对端也需要把本站加入白名单。双方启用后，在聊天房间详情开启联邦并按联邦地址邀请用户。
