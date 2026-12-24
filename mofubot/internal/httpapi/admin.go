@@ -84,12 +84,17 @@ func (s *Server) assistantAdminRoutes() {
 			return
 		}
 		untouched, err := a.Models.Untouched(r.Context())
-		respond(w, r, map[string]any{"spend": summary.Spend, "speed": summary.Speed, "kinds": llm.Kinds(), "vendors": llm.Vendors(), "untouched": untouched, "tasks": models.Tasks, "providers": providers, "models": list, "routes": routes}, err)
+		respond(w, r, map[string]any{"spend": summary.Spend, "speed": summary.Speed, "faults": summary.Faults, "kinds": llm.Kinds(), "vendors": llm.Vendors(), "untouched": untouched, "tasks": models.Tasks, "providers": providers, "models": list, "routes": routes}, err)
 	})
 	save(s, "PUT /v1/admin/providers", 256<<10, func(ctx context.Context, _ *http.Request, in models.Provider) (*models.Provider, error) {
 		return a.Models.SaveProvider(ctx, in)
 	})
 	s.remove("DELETE /v1/admin/providers/{id}", a.Models.DeleteProvider)
+	s.admin("POST /v1/admin/providers/{id}/merge", func(w http.ResponseWriter, r *http.Request) {
+		out, err := a.Models.MergeProviders(r.Context(), r.PathValue("id"))
+		a.Knowledge.Wake()
+		respond(w, r, out, err)
+	})
 	// 后台需要看到供应商的原始说明才能排查配置，因此下面两项不隐藏错误。
 	s.admin("GET /v1/admin/providers/{id}/catalog", func(w http.ResponseWriter, r *http.Request) {
 		list, err := a.Models.Catalog(r.Context(), r.PathValue("id"))

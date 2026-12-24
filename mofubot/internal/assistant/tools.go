@@ -58,12 +58,16 @@ type Tool struct {
 	// Extra 表示来自 MCP 或插件，数量很多时不直接交给模型，改为先查找再调用。
 	Extra bool
 	Run   func(ctx context.Context, args json.RawMessage) (string, error)
+	// Last 表示成功后回答就此结束，不再让模型接着写。同时调用了别的工具时不生效。
+	Last bool
 }
 
 // ToolError 是可以直接告诉模型的失败原因。
 type ToolError struct {
 	Status  string
 	Message string
+	// Cause 是背后的原因，只写进回答过程供管理员排查，不告诉模型。
+	Cause error
 }
 
 func (e *ToolError) Error() string { return e.Message }
@@ -134,17 +138,22 @@ func (r *run) runTool(ctx context.Context, t *Tool, c llm.ToolCall) (string, boo
 		}}), c.Arguments)
 	}
 	event.Status = "ok"
+	cause := ""
 	if err != nil {
 		event.Status = "error"
 		content = "执行失败"
 		if e, ok := errors.AsType[*ToolError](err); ok {
 			event.Status, content = e.Status, e.Message
+			if e.Cause != nil {
+				cause = "\n" + e.Cause.Error()
+			}
 		} else {
+			cause = "\n" + err.Error()
 			slog.Warn("工具执行失败", "tool", c.Name, "error", err)
 		}
 	}
 	emit()
-	r.step(Step{Kind: "tool", Name: c.Name, Status: event.Status, Input: string(c.Arguments), Output: content, MS: time.Since(started).Milliseconds()})
+	r.step(Step{Kind: "tool", Name: c.Name, Status: event.Status, Input: string(c.Arguments), Output: content + cause, MS: time.Since(started).Milliseconds()})
 	if !t.Quiet {
 		r.mu.Lock()
 		r.extra.Actions = append(r.extra.Actions, Action{Title: t.Title, Status: event.Status, Write: t.Write})

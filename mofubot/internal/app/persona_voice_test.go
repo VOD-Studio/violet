@@ -15,7 +15,11 @@ import (
 )
 
 // speaker 是一家只提供语音合成的服务，said 是每次合成使用的音色、语气和文字。
-type speaker struct{ said []string }
+type speaker struct {
+	said []string
+	// gone 是已经下架的音色。
+	gone string
+}
 
 func (s *speaker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch path := r.URL.Path; {
@@ -28,6 +32,10 @@ func (s *speaker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		var body struct{ Text, Instructions string }
 		_ = json.NewDecoder(r.Body).Decode(&body)
+		if s.gone != "" && strings.HasSuffix(path, s.gone) {
+			http.Error(w, `{"message":"Voice not found"}`, http.StatusNotFound)
+			return
+		}
 		s.said = append(s.said, strings.Join([]string{strings.TrimPrefix(path, "/text-to-speech/"), body.Instructions, body.Text}, "|"))
 		_, _ = io.WriteString(w, "ID3 mp3")
 	}
@@ -86,7 +94,7 @@ func TestPersonaVoices(t *testing.T) {
 	}
 	say := func(want string) {
 		t.Helper()
-		r.model.script(reply{tools: []toolUse{{"mofu_say", `{"text":"晚安呀"}`}}}, reply{text: "[语音]"})
+		r.model.script(reply{tools: []toolUse{{"mofu_say", `{"text":"晚安呀"}`}}})
 		r.say("小明", "说声晚安", mention)
 		if out := r.next(); out.Voice == "" || !strings.HasPrefix(s.last(), want+"|") || !strings.HasSuffix(s.last(), "|晚安呀") {
 			t.Fatalf("应使用 %s：%s %+v", want, s.last(), out)
@@ -111,6 +119,10 @@ func TestPersonaVoices(t *testing.T) {
 	}
 	use("")
 	say("voc_mofu")
+	// 选好的音色下架后换成模型自己的。
+	s.gone = "voc_mofu"
+	say("voc_mine")
+	s.gone = ""
 	if code := put("nobody", `{"voices":{}}`); code != http.StatusNotFound {
 		t.Fatalf("不存在的人设不能指定音色：%d", code)
 	}
@@ -139,7 +151,7 @@ func TestPersonaVoices(t *testing.T) {
 	if code := r.admin("POST", "auditions", []byte(`{"model":"`+m.ID+`","persona":`+string(draft)+`}`), &sound); code != http.StatusOK || !strings.HasPrefix(sound.Voice, "data:audio/mpeg;base64,") || s.last() != "voc_draft|小声一点|在呢" {
 		t.Fatalf("%d %s %s", code, sound.Voice, s.last())
 	}
-	r.model.script(reply{tools: []toolUse{{"mofu_say", `{"text":"来啦"}`}}}, reply{text: "[语音]"})
+	r.model.script(reply{tools: []toolUse{{"mofu_say", `{"text":"来啦"}`}}})
 	var out chat.Rehearsal
 	body := `{"site":"` + r.siteID + `","persona":{"name":"阿喵","identity":"你是猫娘","style":"毒舌","voice_ids":{"` + m.ID + `":"voc_draft"}},"messages":[{"text":"说句话"}]}`
 	if code := r.admin("POST", "rehearsals", []byte(body), &out); code != http.StatusOK || out.Voice == "" || s.last() != "voc_draft||来啦" {

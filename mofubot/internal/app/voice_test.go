@@ -26,7 +26,7 @@ func TestChatVoice(t *testing.T) {
 	}
 
 	say := reply{tools: []toolUse{{"mofu_say", `{"text":"晚安呀"}`}}}
-	r.model.script(say, reply{text: "[语音]"})
+	r.model.script(say)
 	r.say("小明", "说声晚安", mention)
 	out := r.next()
 	if !strings.HasPrefix(out.Voice, "data:audio/wav;base64,") || out.Text != "晚安呀" {
@@ -34,6 +34,14 @@ func TestChatVoice(t *testing.T) {
 	}
 	if got := v.voices[len(v.voices)-1]; got != "acme-tts:anna" {
 		t.Fatalf("应使用选好的音色：%s", got)
+	}
+	r.quiet()
+
+	// 还调用了别的工具时让模型接着写。
+	r.model.script(reply{tools: []toolUse{{"mofu_time", `{}`}, say.tools[0]}}, reply{text: "[语音]"})
+	r.say("小明", "现在几点，说给我听", mention)
+	if out := r.next(); out.Voice == "" || out.Text != "晚安呀" {
+		t.Fatalf("%+v", out)
 	}
 	r.quiet()
 

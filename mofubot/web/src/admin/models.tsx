@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
-import { seconds, yuan } from "../shared/format.ts";
+import { type ClipboardEvent, useState } from "react";
+import { seconds, when, yuan } from "../shared/format.ts";
 import { tidyAddress } from "./address.ts";
 import {
 	api,
@@ -11,6 +11,7 @@ import {
 	type Model,
 	type ModelConfig,
 	type Provider,
+	type ProviderKey,
 	type Task,
 	type Use,
 } from "./api.ts";
@@ -184,6 +185,7 @@ function TaskTile({ task, data, tests, onOpen }: { task: Task; data: ModelConfig
 	const fallback = data.tasks.find((t) => t.id === task.fallback);
 	const missing = missingTasks(data).includes(task);
 	const failed = chosen.some((id) => tests[id]?.ok === false);
+	const faulty = chosen.some((id) => data.faults[id] && !tests[id]?.ok);
 	const speed = data.speed[task.id];
 	return (
 		<button type="button" onClick={onOpen} className={cn(TILE, TONES[tone])}>
@@ -193,7 +195,13 @@ function TaskTile({ task, data, tests, onOpen }: { task: Task; data: ModelConfig
 					<span className="block font-cute text-xl/6.5">{task.label}</span>
 					<span className="line-clamp-2 text-mut text-sm">{task.help}</span>
 				</span>
-				{failed ? <Tag tone="pink">没通过</Tag> : speed ? <span className="text-mut text-sm">{seconds(speed)}</span> : null}
+				{failed ? (
+					<Tag tone="pink">没通过</Tag>
+				) : faulty ? (
+					<Tag tone="pink">最近失败</Tag>
+				) : speed ? (
+					<span className="text-mut text-sm">{seconds(speed)}</span>
+				) : null}
 			</span>
 			<span className="flex w-full items-center gap-1.5 text-sm">
 				{names.length === 0 && (
@@ -267,12 +275,18 @@ function TaskDialog({ task, data, tests, onClose }: { task: Task; data: ModelCon
 				{chosen.map((id, i) => {
 					const { model, provider } = named(id);
 					const test = tests[id];
+					const fault = test ? undefined : data.faults[id];
 					return (
 						<li key={id} className="flex items-center gap-2 rounded-3xl bg-off py-2 pr-2 pl-4.5">
 							<span className="min-w-0 flex-1">
 								<span className="wrap-anywhere block">{model}</span>
 								<span className="block text-mut text-sm">{provider}</span>
 								{test && <span className={cn("wrap-anywhere block text-sm", !test.ok && "text-bad")}>{test.text}</span>}
+								{fault && (
+									<span className="wrap-anywhere block text-bad text-sm">
+										{when(fault.at)} 失败：{fault.error}
+									</span>
+								)}
 							</span>
 							{i > 0 && (
 								<Button
@@ -320,6 +334,7 @@ function Sources({ data, onAdded }: { data: ModelConfig; onAdded: (id: string) =
 	const [model, setModel] = useState<Partial<Model> | null>(null);
 	const provider = data.providers.find((p) => p.id === chosen) ?? data.providers[0];
 	const models = data.models.filter((m) => m.provider_id === provider?.id);
+	const speaks = speechOnly(data, provider?.id);
 	return (
 		<div className="flex min-w-0 flex-col gap-4">
 			<AddSource data={data} onAdded={onAdded} />
@@ -332,7 +347,13 @@ function Sources({ data, onAdded }: { data: ModelConfig; onAdded: (id: string) =
 							key={p.id}
 							media={<Die name={p.name} size={42} />}
 							title={p.name}
-							hint={!p.enabled ? "已停用" : `${count} 个模型${spent > 0 ? "，30 天估算" : p.has_key ? "" : "，没有密钥"}`}
+							hint={
+								!p.enabled
+									? "已停用"
+									: p.keys?.some((k) => k.trouble)
+										? `${count} 个模型，有密钥用不了`
+										: `${count} 个模型${keyCount(p)}${spent > 0 ? "，30 天估算" : ""}`
+							}
 							end={spent > 0 && <span className="font-cute text-lg">{yuan(spent)}</span>}
 							selected={p === provider}
 							onClick={() => setChosen(p.id)}
@@ -358,26 +379,47 @@ function Sources({ data, onAdded }: { data: ModelConfig; onAdded: (id: string) =
 						</>
 					}
 				>
+					{provider.twins ? (
+						<div className="flex items-center gap-3 rounded-3xl bg-sun/45 py-2 pr-2 pl-4.5">
+							<p className="min-w-0 flex-1 text-sm">
+								还有 {provider.twins} 个一样的来源，合成一个后，一个密钥用不了会自动换下一个。
+							</p>
+							<Button
+								confirm={`把另外 ${provider.twins} 个一样的来源并进“${provider.name}”？密钥放到一起，重复的模型只留一个，不能撤销。`}
+								onClick={() => change("POST", `providers/${provider.id}/merge`)}
+							>
+								合成一个
+							</Button>
+						</div>
+					) : null}
 					{models.length > 0 && (
 						<div aria-hidden="true" className="grid grid-cols-[minmax(0,1fr)_4rem_4rem] gap-1.5 text-[13px] text-mut">
 							<span>模型</span>
-							<span className="text-right">输入 ¥</span>
-							<span className="text-right">输出 ¥</span>
+							{speaks ? (
+								<span className="col-span-2 text-right">每万字 ¥</span>
+							) : (
+								<>
+									<span className="text-right">输入 ¥</span>
+									<span className="text-right">输出 ¥</span>
+								</>
+							)}
 						</div>
 					)}
 					<Scroll className="-mx-2.5 max-h-80">
 						<ul className="flex flex-col gap-1">
 							{models.map((m) => (
-								<ModelRow key={m.id} model={m} onOpen={() => setModel(m)} />
+								<ModelRow key={m.id} model={m} speaks={speaks} onOpen={() => setModel(m)} />
 							))}
 						</ul>
 					</Scroll>
 					<Hint>
-						{models.length > 0
-							? "每百万 token 的价格，来自社区维护的公开价目表，按 1 美元 = 7 元折算，每天更新。点开模型可以改。"
-							: speechOnly(data, provider.id)
-								? "还没有模型。点右上角的加号选一个，音色在“人设”页挑。"
-								: "还没有模型。"}
+						{models.length > 0 && speaks
+							? "念一万个汉字的估算价格，按 1 美元 = 7 元折算。点开模型可以改。"
+							: models.length > 0
+								? "每百万 token 的价格，来自社区维护的公开价目表，按 1 美元 = 7 元折算，每天更新。点开模型可以改。"
+								: speaks
+									? "还没有模型。点右上角的加号选一个，音色在“人设”页挑。"
+									: "还没有模型。"}
 					</Hint>
 				</Card>
 			)}
@@ -387,7 +429,11 @@ function Sources({ data, onAdded }: { data: ModelConfig; onAdded: (id: string) =
 	);
 }
 
-function ModelRow({ model, onOpen }: { model: Model; onOpen: () => void }) {
+/** 密钥数量，只有一个时不提 */
+const keyCount = ({ has_key, keys = [] }: Provider) =>
+	keys.length > 1 ? `，${keys.length} 个密钥` : has_key ? "" : "，没有密钥";
+
+function ModelRow({ model, speaks, onOpen }: { model: Model; speaks: boolean; onOpen: () => void }) {
 	return (
 		<li>
 			<button
@@ -400,9 +446,9 @@ function ModelRow({ model, onOpen }: { model: Model; onOpen: () => void }) {
 					{model.name}
 					<span className="sr-only">，设置</span>
 				</span>
-				{[model.price_input, model.price_output].map((price, i) => (
+				{(speaks ? [0, model.price_input / PER_CHARS] : [model.price_input, model.price_output]).map((price, i) => (
 					<span key={i} className={cn("text-right tabular-nums", !price && "text-mut")}>
-						{price ? yuan(price).slice(1) : "—"}
+						{price ? yuan(price).slice(1) : speaks && i === 0 ? "" : "—"}
 					</span>
 				))}
 			</button>
@@ -420,6 +466,13 @@ function AddSource({ data, onAdded }: { data: ModelConfig; onAdded: (id: string)
 	const first = data.vendors.slice(0, SHOWN);
 	const elsewhere = !first.some((v) => v.id === chosen);
 	// 换服务商时清掉密钥，免得发给另一家
+	const adding: Partial<Provider> = {
+		kind: vendor?.kind ?? kind?.id,
+		base_url: vendor?.base_url ?? tidyAddress(address, kind?.id ?? ""),
+	};
+	const keys = splitKeys(key).length;
+	// 已经有同一个来源时，密钥加进去，不另外添加
+	const same = keys > 0 && data.providers.find((p) => plain(p) && sourceOf(p, data.kinds) === sourceOf(adding, data.kinds));
 	const pick = (id: string) => {
 		setChosen(id);
 		setKey("");
@@ -430,12 +483,15 @@ function AddSource({ data, onAdded }: { data: ModelConfig; onAdded: (id: string)
 			onSubmit={(e) => {
 				e.preventDefault();
 				void run(async () => {
-					const saved = await change<Provider>("PUT", "providers", {
-						kind: vendor?.kind ?? kind?.id,
-						base_url: vendor?.base_url ?? tidyAddress(address, kind?.id ?? ""),
-						api_key: key,
-						enabled: true,
-					});
+					if (same) {
+						const { keys: now = [] } = await change<Provider>("PUT", "providers", { ...same, add_keys: key });
+						const more = now.length - (same.keys?.length ?? 0);
+						toast(more > 0 ? `已经加进“${same.name}”，现在有 ${now.length} 个密钥` : `“${same.name}”里已经有这个密钥了`);
+						setKey("");
+						setAddress("");
+						return;
+					}
+					const saved = await change<Provider>("PUT", "providers", { ...adding, api_key: key, enabled: true });
 					setKey("");
 					setAddress("");
 					onAdded(saved.id);
@@ -493,6 +549,7 @@ function AddSource({ data, onAdded }: { data: ModelConfig; onAdded: (id: string)
 					placeholder={vendor && !vendor.key_url ? "不需要密钥" : "粘贴密钥"}
 					value={key}
 					onChange={(e) => setKey(e.currentTarget.value)}
+					onPaste={(e) => pasteKeys(e, key, setKey)}
 					className="h-11 min-w-0 flex-1 bg-transparent text-base"
 				/>
 				<Button type="submit" kind="primary" state={state}>
@@ -501,7 +558,9 @@ function AddSource({ data, onAdded }: { data: ModelConfig; onAdded: (id: string)
 			</div>
 			<p className="min-h-10 text-mut text-sm">
 				{vendor?.note && <span className="block">{vendor.note}</span>}
-				密钥只发给{vendor ? ` ${vendor.label}` : "这个地址"}，加密保存。模型会自动试用并配好。
+				{same
+					? `已经有“${same.name}”，密钥会加进去，一个用不了时自动换下一个。`
+					: `密钥只发给${vendor ? ` ${vendor.label}` : "这个地址"}，加密保存。模型会自动试用并配好。有多个密钥可以一起粘贴。`}
 				{vendor?.key_url && (
 					<a href={vendor.key_url} target="_blank" rel="noreferrer" className="rounded-md underline underline-offset-4">
 						去申请密钥
@@ -509,6 +568,77 @@ function AddSource({ data, onAdded }: { data: ModelConfig; onAdded: (id: string)
 				)}
 			</p>
 		</form>
+	);
+}
+
+/** 停用的，或者另外设置过请求头和选项的来源，和新添加的不是同一个 */
+const plain = ({ enabled, headers, options }: Provider) => enabled && Object.keys({ ...headers, ...options }).length === 0;
+
+/** 来源的种类和地址 */
+const sourceOf = ({ kind, base_url }: Partial<Provider>, kinds: ModelConfig["kinds"]) =>
+	`${kind} ${(base_url || kinds.find((k) => k.id === kind)?.default_base_url || "").replace(/\/+$/, "")}`;
+
+const splitKeys = (text: string) => text.split(/\s+/).filter(Boolean);
+
+/** 单行输入框会直接去掉换行，把几个密钥连在一起，粘贴时改用空格隔开 */
+function pasteKeys(e: ClipboardEvent<HTMLInputElement>, value: string, onChange: (value: string) => void) {
+	const pasted = splitKeys(e.clipboardData.getData("text"));
+	if (pasted.length < 2) return;
+	e.preventDefault();
+	onChange([...splitKeys(value), ...pasted].join(" "));
+}
+
+const TROUBLES: Record<NonNullable<ProviderKey["trouble"]>, string> = {
+	limited: "太频繁或额度用完，过一会儿再用",
+	broke: "没有余额了",
+	refused: "无效或没有权限",
+};
+
+/** 来源的密钥：移除已有的，或者再加几个，保存后生效 */
+function Keys({ value, onChange }: { value: Provider; onChange: (patch: Partial<Provider>) => void }) {
+	const dropped = value.drop_keys ?? [];
+	const saved = value.keys ?? [];
+	const kept = saved.filter((k) => !dropped.includes(k.id));
+	const added = splitKeys(value.add_keys ?? "").length;
+	return (
+		<div className="flex flex-col gap-2.5">
+			{kept.length > 0 && (
+				<ul aria-label="已保存的密钥" className="flex flex-col gap-2">
+					{kept.map((k) => {
+						const name = k.tail ? `…${k.tail}` : `第 ${saved.indexOf(k) + 1} 个`;
+						return (
+							<li key={k.id} className="flex min-h-13 items-center gap-2 rounded-3xl bg-off py-2 pr-2 pl-4.5">
+								<span className="min-w-0 flex-1">
+									<span className="block tabular-nums">{name}</span>
+									{k.trouble && <span className="block text-bad text-sm">{TROUBLES[k.trouble]}</span>}
+								</span>
+								<Button
+									kind="plain"
+									icon="close"
+									label={`移除密钥 ${name}`}
+									onClick={() => onChange({ drop_keys: [...dropped, k.id] })}
+								/>
+							</li>
+						);
+					})}
+				</ul>
+			)}
+			<Field
+				label={kept.length > 0 ? "再加密钥" : "密钥"}
+				help={
+					added > 1
+						? `会加进 ${added} 个密钥。`
+						: "可以一次粘贴多个。平时只用一个，它限流、没有余额或失效时自动换下一个。加密保存，之后只显示末尾几位。"
+				}
+			>
+				<Text
+					type="password"
+					value={value.add_keys ?? ""}
+					onChange={(add_keys) => onChange({ add_keys })}
+					onPaste={(e) => pasteKeys(e, value.add_keys ?? "", (add_keys) => onChange({ add_keys }))}
+				/>
+			</Field>
+		</div>
 	);
 }
 
@@ -535,9 +665,7 @@ function ProviderDialog({ value, data, onClose }: { value: Provider; data: Model
 			}
 		>
 			<Check label="启用" value={draft.enabled} onChange={(enabled) => patch({ enabled })} />
-			<Field label="密钥" help={draft.has_key ? "已经保存过。留空不改，填 - 清除。" : "加密保存，之后不再显示。"}>
-				<Text type="password" value={draft.api_key ?? ""} onChange={(api_key) => patch({ api_key })} />
-			</Field>
+			<Keys value={draft} onChange={patch} />
 			<Field label="名称">
 				<Text value={draft.name} onChange={(name) => patch({ name })} />
 			</Field>
@@ -571,20 +699,28 @@ const PRICES = [
 	["price_output", "输出"],
 ] as const;
 
+/** 按字数收费的模型记的是每百万计费字符的价格，一个汉字算两个字符，除以它得到每万个汉字的价格 */
+const PER_CHARS = 50;
+
 /** 价格。价目表里有时直接显示，不用填写；价格都为 0 表示交给价目表 */
 function Prices({
 	value,
 	listed,
+	speaks,
 	onChange,
 }: {
 	value: Partial<Model>;
 	listed?: Price;
+	/** 按字数收费 */
+	speaks?: boolean;
 	onChange: (price: Partial<Price>) => void;
 }) {
 	const known = Boolean(listed && listed.price_input + listed.price_output > 0);
 	const own = !value.price_listed && Boolean(value.price_input || value.price_output);
 	const [editing, setEditing] = useState(own);
 	const price = known && !editing ? listed : value;
+	const rows = speaks ? ([["price_input", "念一万个汉字"]] as const) : PRICES;
+	const scale = speaks ? PER_CHARS : 1;
 	return (
 		<div className="flex flex-col gap-1.5">
 			<div className="flex h-9 items-center justify-between gap-3">
@@ -601,28 +737,34 @@ function Prices({
 					{editing ? "用价目表的" : "自己填"}
 				</button>
 			</div>
-			<div className="grid grid-cols-3 gap-2.5 rounded-3xl bg-off p-3 [--field:var(--paper)]">
-				{PRICES.map(([key, label]) => (
+			<div className={cn("grid gap-2.5 rounded-3xl bg-off p-3 [--field:var(--paper)]", !speaks && "grid-cols-3")}>
+				{rows.map(([key, label]) => (
 					<div key={key} className="flex min-w-0 flex-col items-center gap-1">
 						<span className="text-mut text-sm">{label}</span>
 						{editing ? (
-							<Decimal label={`${label}价格`} value={value[key] ?? 0} onChange={(v) => onChange({ [key]: v })} />
+							<Decimal
+								label={`${label}价格`}
+								value={(value[key] ?? 0) / scale}
+								onChange={(v) => onChange({ [key]: v * scale })}
+							/>
 						) : (
 							<span className={cn("flex h-11 items-center font-cute text-xl", !price?.[key] && "text-base text-mut")}>
-								{price?.[key] ? yuan(price[key]) : key === "price_cached" && price?.price_input ? "同输入" : "—"}
+								{price?.[key] ? yuan(price[key] / scale) : key === "price_cached" && price?.price_input ? "同输入" : "—"}
 							</span>
 						)}
 					</div>
 				))}
 			</div>
 			<Hint>
-				{editing
-					? "每百万 token 的价格，单位是元。“缓存”是命中缓存的输入，留空时和输入相同。"
-					: known
-						? "每百万 token，来自公开价目表，每天更新。"
-						: value.model
-							? "公开价目表里没有这个模型，费用不计入统计。"
-							: "选好模型就会带出来，不用填。"}
+				{speaks
+					? "费用由服务商从额度里扣，这里按充值价估算，1 美元 = 7 元。"
+					: editing
+						? "每百万 token 的价格，单位是元。“缓存”是命中缓存的输入，留空时和输入相同。"
+						: known
+							? "每百万 token，来自公开价目表，每天更新。"
+							: value.model
+								? "公开价目表里没有这个模型，费用不计入统计。"
+								: "选好模型就会带出来，不用填。"}
 			</Hint>
 		</div>
 	);
@@ -659,9 +801,10 @@ function ModelDialog({ value, data, onClose }: { value: Partial<Model>; data: Mo
 				if (speaks) {
 					// 后面试说没有通过时弹窗还开着，再保存要改这一个，不能又添加一次
 					setDraft(saved);
-					if (!lead || leading) return;
-					await change("PUT", "routes/speech", { models: [saved.id, ...speaking.filter((id) => id !== saved.id)] });
-					toast("以后就用它说话。音色在“人设”页挑，可以试听");
+					if (leading || (!lead && value.id)) return;
+					const others = speaking.filter((id) => id !== saved.id);
+					await change("PUT", "routes/speech", { models: lead ? [saved.id, ...others] : [...others, saved.id] });
+					if (lead) toast("以后就用它说话。音色在“人设”页挑，可以试听");
 					return;
 				}
 				const use = catalog.find((m) => m.id === saved.model)?.use ?? "chat";
@@ -722,11 +865,23 @@ function ModelDialog({ value, data, onClose }: { value: Partial<Model>; data: Mo
 					<Hint>
 						{leading
 							? "现在说话先用它。"
-							: speaking.length > 0
-								? "原来的模型留着，它失败时接着用。保存时会说一句“你好”试一下。"
-								: "保存时会说一句“你好”试一下。"}
+							: !lead && value.id
+								? "只改设置，说话的先后不变。"
+								: speaking.length === 0
+									? "保存时会说一句“你好”试一下。"
+									: lead
+										? "原来的模型留着，它失败时接着用。保存时会说一句“你好”试一下。"
+										: "排在最后，前面的都失败时才用它。保存时会说一句“你好”试一下。"}
 					</Hint>
-					<Hint>费用由服务商按字数收取，不计入统计。</Hint>
+					<div className="mt-3">
+						<Prices
+							key={draft.model}
+							speaks
+							value={draft}
+							listed={listed ?? catalog.find((m) => m.use === "speech")}
+							onChange={patch}
+						/>
+					</div>
 				</div>
 			) : (
 				<>

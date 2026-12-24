@@ -99,3 +99,21 @@ func TestPricesFollowThePublicTableUntilAnAdministratorEditsThem(t *testing.T) {
 	}
 	want(m.ID, 0, 0, 0, false, "换成别的模型后，旧价格不再适用")
 }
+
+func TestSpeechIsPricedByCharacters(t *testing.T) {
+	s := newService(t)
+	p, err := s.SaveProvider(t.Context(), Provider{Kind: "breeze", Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := s.SaveModel(t.Context(), Model{ProviderID: p.ID, Model: "acme-tts"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.PriceListed || m.PriceInput != 210 {
+		t.Fatalf("没有带出价格：%+v", m)
+	}
+	if got := m.cost(llm.Usage{Chars: 20_000}); got != 4.2 {
+		t.Errorf("一万个汉字应为 4.2 元，得到 %v", got)
+	}
+}

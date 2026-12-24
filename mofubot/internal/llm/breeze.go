@@ -8,10 +8,11 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"unicode"
 )
 
 func init() {
-	Register(Kind{ID: "breeze", Label: "Breeze Blue", DefaultBaseURL: "https://api.breeze.blue/v1", SpeechOnly: true,
+	Register(Kind{ID: "breeze", Label: "Breeze Blue", DefaultBaseURL: "https://api.breeze.blue/v1", SpeechOnly: true, CharPrice: 30,
 		Help: "只提供语音合成。商用需要付费套餐，免费版以它的条款为准。", New: func(cfg ProviderConfig) (Provider, error) { return &breeze{cfg}, nil }})
 }
 
@@ -114,5 +115,16 @@ func (p *breeze) Speak(ctx context.Context, model, text, manner string, extra ma
 		return nil, Usage{}, err
 	}
 	sound, err := newSound(data)
-	return sound, Usage{}, err
+	return sound, Usage{Chars: billedChars(text)}, err
+}
+
+// billedChars 按它的规则计算计费字符：中日韩文字每个算两个。
+func billedChars(text string) (n int) {
+	for _, r := range text {
+		n++
+		if unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul) {
+			n++
+		}
+	}
+	return n
 }

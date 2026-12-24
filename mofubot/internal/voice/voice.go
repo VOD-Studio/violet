@@ -34,9 +34,9 @@ func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool
 	}
 	var spoken atomic.Bool
 	return []assistant.Tool{{
-		Name: "mofu_say", Title: "发语音", Quiet: true,
-		Description: "发一条语音，每次最多一条。对方想听你的声音、让你读一段话或说晚安时使用，偶尔也可以用在撒娇、起哄这类说出来更有感觉的时候；平时打字就好。",
-		Parameters:  json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","description":"要说出口的话，最多 300 字。只写能念出来的内容，不要表情符号、链接和动作描写"}},"required":["text"]}`),
+		Name: "mofu_say", Title: "发语音", Quiet: true, Last: true,
+		Description: "发一条语音，每次最多一条。对方想听你的声音、让你读一段话或说晚安时使用，偶尔也可以用在撒娇、起哄这类说出来更有感觉的时候；平时打字就好。发完这次就说完了，还有别的事要办就先办完再发。",
+		Parameters:  json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","description":"要说出口的话。像平时发语音那样一两句就好，越长对方等得越久；对方要你读长一点的内容时才写长，最多 300 字。只写能念出来的内容，不要表情符号、链接和动作描写"}},"required":["text"]}`),
 		Run: func(ctx context.Context, args json.RawMessage) (string, error) {
 			var in struct {
 				Text string `json:"text"`
@@ -70,9 +70,10 @@ func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool
 			if err != nil {
 				spoken.Store(false)
 				slog.Warn("合成语音失败", "site", t.SiteID, "error", err)
-				return "", failure("现在说不出话，改成打字")
+				return "", &assistant.ToolError{Status: "error", Message: "现在说不出话，改成打字", Cause: err}
 			}
 			t.AddVoice(text, sound.MIME, sound.Data)
+			// 同时调用了别的工具时模型还会接着写。
 			return "语音会发出去。没有别的要说就只输出 [语音]，不要把说过的话再打一遍", nil
 		},
 	}}
