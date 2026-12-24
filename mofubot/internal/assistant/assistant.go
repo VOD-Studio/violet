@@ -390,7 +390,7 @@ func (r *run) answer(ctx context.Context, past []StoredMessage) (string, error) 
 	if rest, ok := strings.CutPrefix(r.req.Text, "/"); ok {
 		name, args, _ := strings.Cut(rest, " ")
 		commands := r.Commands(ctx, r.scope)
-		if i := slices.IndexFunc(commands, func(c Command) bool { return c.Name == name }); i >= 0 {
+		if i := Match(commands, name); i >= 0 {
 			reply, err := commands[i].Run(ctx, strings.TrimSpace(args))
 			if e, ok := errors.AsType[*ToolError](err); ok {
 				return e.Message, nil

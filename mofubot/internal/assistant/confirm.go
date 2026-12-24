@@ -120,9 +120,29 @@ func argumentDetails(raw, parameters json.RawMessage) []protocol.ConfirmationDet
 
 // Command 是用户以 / 开头直接输入的命令，不经过模型。
 type Command struct {
-	Name        string                                                 `json:"name"`
+	// Name 用英文，方便在各个平台上输入。
+	Name string `json:"name"`
+	// Aliases 也能使用，但不列出。
+	Aliases     []string                                               `json:"-"`
 	Description string                                                 `json:"description"`
 	Run         func(ctx context.Context, args string) (string, error) `json:"-"`
+}
+
+// Match 返回名称或别名为 name 的命令，没有时为 -1。名称优先于别名。
+func Match(commands []Command, name string) int {
+	if i := slices.IndexFunc(commands, func(c Command) bool { return c.Name == name }); i >= 0 {
+		return i
+	}
+	return slices.IndexFunc(commands, func(c Command) bool { return slices.Contains(c.Aliases, name) })
+}
+
+// Help 写出命令列表。
+func Help(commands []Command) string {
+	text := "可以使用这些命令："
+	for _, c := range commands {
+		text += fmt.Sprintf("\n- `/%s` %s", c.Name, c.Description)
+	}
+	return text
 }
 
 // HelpCommand 列出当前可以使用的命令。
@@ -144,11 +164,7 @@ func (a *Assistant) Commands(ctx context.Context, s Scope) []Command {
 	}
 	if len(out) > 0 {
 		out = append(out, Command{Name: HelpCommand, Description: "查看可用的命令", Run: func(context.Context, string) (string, error) {
-			text := "可以使用这些命令："
-			for _, c := range out {
-				text += fmt.Sprintf("\n- `/%s` %s", c.Name, c.Description)
-			}
-			return text, nil
+			return Help(out), nil
 		}})
 	}
 	return out

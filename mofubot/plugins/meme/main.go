@@ -95,7 +95,7 @@ func (b *memes) lookup(ctx context.Context, raw json.RawMessage, _ plugin.Scope)
 	return plugin.Result{Text: text}, err
 }
 
-// answer 是 /梗 命令，直接发给对方看。
+// answer 是 /meme 命令，直接发给对方看。
 func (b *memes) answer(ctx context.Context, word string, _ plugin.Scope) (plugin.Result, error) {
 	exact, near, err := b.find(ctx, word)
 	switch {
@@ -113,7 +113,7 @@ func (b *memes) answer(ctx context.Context, word string, _ plugin.Scope) (plugin
 	return plugin.Result{Text: "没有正好叫「" + word + "」的，你是不是想查" + strings.Join(titles, "、")}, nil
 }
 
-// latest 是 /新梗 命令。
+// latest 是 /newmemes 命令。
 func (b *memes) latest(ctx context.Context, _ string, _ plugin.Scope) (plugin.Result, error) {
 	list, err := b.wiki.search(ctx, "", 20)
 	if err != nil {
@@ -125,7 +125,7 @@ func (b *memes) latest(ctx context.Context, _ string, _ plugin.Scope) (plugin.Re
 	for i, e := range list[:min(len(list), 8)] {
 		fmt.Fprintf(&out, "\n%d. %s", i+1, e.Title)
 	}
-	out.WriteString("\n发“/梗 名字”看是什么意思")
+	out.WriteString("\n发“/meme 名字”看是什么意思")
 	return plugin.Result{Text: out.String()}, nil
 }
 
@@ -163,8 +163,8 @@ func main() {
 			Description: "在梗 Wiki 查一个梗、黑话、缩写或流行语的意思、出处和用法。看到不认识或拿不准的说法时先查再接话，不要硬猜。",
 			Parameters:  json.RawMessage(`{"type":"object","properties":{"word":{"type":"string","description":"只写那个词，不要带“是什么梗”"}},"required":["word"]}`)}, Run: b.lookup}},
 		Commands: []plugin.Command{
-			{CommandInfo: plugin.CommandInfo{Name: "梗", Description: "查一个梗，后面写名字"}, Run: b.answer},
-			{CommandInfo: plugin.CommandInfo{Name: "新梗", Description: "看看最近更新的梗"}, Run: b.latest},
+			{CommandInfo: plugin.CommandInfo{Name: "meme", Aliases: []string{"梗"}, Description: "查一个梗，后面写名字"}, Run: b.answer},
+			{CommandInfo: plugin.CommandInfo{Name: "newmemes", Aliases: []string{"新梗"}, Description: "看看最近更新的梗"}, Run: b.latest},
 		},
 		Context: b.context,
 	}).Serve()

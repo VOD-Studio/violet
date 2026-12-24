@@ -168,7 +168,7 @@ func TestRoomForgetsPeople(t *testing.T) {
 	if got := r.memories(); len(got) != 2 {
 		t.Fatalf("应记住两条：%v", got)
 	}
-	r.say("小明", "@Mofu /忘了我", mention)
+	r.say("小明", "@Mofu /forget", mention)
 	if m := r.next(); !strings.Contains(m.Text, "忘") {
 		t.Fatalf("没有回应：%+v", m)
 	}
@@ -176,7 +176,7 @@ func TestRoomForgetsPeople(t *testing.T) {
 		t.Fatalf("提到他的也应删除：%v", got)
 	}
 	// 原消息已经清理、内容也没有提到他时，仍然要忘掉由他的话得出的事。
-	r.say("小明", "@Mofu /记住我", mention)
+	r.say("小明", "@Mofu /remember", mention)
 	r.next()
 	r.remembers(`{"add":[{"about":"","content":"周末一起去爬山","importance":3,"from":[1]}]}`, chatting...)
 	if got := r.memories(); len(got) != 1 {
@@ -185,7 +185,7 @@ func TestRoomForgetsPeople(t *testing.T) {
 	if _, err := r.app.db.Write.ExecContext(t.Context(), `DELETE FROM chat_messages WHERE seq < (SELECT MAX(seq) FROM chat_messages)`); err != nil {
 		t.Fatal(err)
 	}
-	r.say("小明", "@Mofu /忘了我", mention)
+	r.say("小明", "@Mofu /forget", mention)
 	r.next()
 	if got := r.memories(); len(got) != 0 {
 		t.Fatalf("由他的话得出的事也应删除：%v", got)

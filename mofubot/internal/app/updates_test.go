@@ -34,15 +34,15 @@ func TestChangelogIsAnsweredInTheRoom(t *testing.T) {
 	r.app.Updates.Own = []protocol.Release{release("0.9.0", now, "会查更新日志")}
 	r.publish(release("1.0.0", now.Add(-time.Hour), "旧的"), release("1.1.0", now, "多肉专区"))
 
-	id := r.say("小明", "/更新日志", nil)
+	id := r.say("小明", "/changelog", nil)
 	if m := r.next(); m.ReplyTo != id || !strings.Contains(m.Text, "1.1.0\n新增\n· 多肉专区\n详细：http") || !strings.Contains(m.Text, "/changelog") || !strings.Contains(m.Text, "MofuBot 0.9.0") || strings.Contains(m.Text, "旧的") {
 		t.Fatalf("应列出两边的最新版本：%+v", m)
 	}
-	r.say("小明", "/更新日志 v1.0.0", nil)
+	r.say("小明", "/changelog v1.0.0", nil)
 	if m := r.next(); !strings.Contains(m.Text, "旧的") || strings.Contains(m.Text, "多肉专区") {
 		t.Fatalf("应只说指定的版本：%+v", m)
 	}
-	r.say("小明", "/更新日志 9.9.9", nil)
+	r.say("小明", "/changelog 9.9.9", nil)
 	if m := r.next(); m.Text != "没有找到这个版本" {
 		t.Fatalf("应说明没有：%+v", m)
 	}

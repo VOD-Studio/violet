@@ -40,11 +40,15 @@ func TestDescribe(t *testing.T) {
 		{Version: "1.1.0", Sections: []protocol.ReleaseSection{{Title: "修复", Changes: []string{"丙"}}, {Title: "新增", Changes: []string{"乙", "丁"}}}},
 	}
 	want := "花店 1.2.0（和前面 1 个版本）\n新增\n· 甲\n· 乙\n· 还有 1 项\n修复\n· 丙\n详细：https://a.example/log"
-	if got := describe("花店", list, 2, "https://a.example/log"); got != want {
+	if got := describe("花店", list, 2, 10, "https://a.example/log"); got != want {
 		t.Errorf("得到：\n%s", got)
 	}
+	want = "花店 1.2.0（和前面 1 个版本）\n新增\n· 甲\n· 乙\n· 还有 1 项\n其他变化还有 1 项"
+	if got := describe("花店", list, 5, 2, ""); got != want {
+		t.Errorf("超出总数时得到：\n%s", got)
+	}
 	long := []protocol.Release{{Version: "1", Sections: []protocol.ReleaseSection{{Title: "新增", Changes: []string{strings.Repeat("长", 300)}}}}}
-	if got := describe("花店", long, 2, ""); !strings.HasSuffix(got, "长…") {
+	if got := describe("花店", long, 2, 10, ""); !strings.HasSuffix(got, "长…") {
 		t.Errorf("过长的一条应截短：%s", got)
 	}
 }

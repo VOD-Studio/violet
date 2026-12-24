@@ -1,7 +1,7 @@
 {
 	"id": "toolbox",
 	"name": "小工具箱",
-	"version": "1.1.0",
+	"version": "1.2.0",
 	"description": "掷骰子、抽签和记备忘。",
 	"author": "MofuBot",
 	"protocol": 1,

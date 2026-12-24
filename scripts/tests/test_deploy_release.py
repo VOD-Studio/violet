@@ -288,6 +288,21 @@ class Transactions(unittest.TestCase):
         self.assertLess(commands.index(volume), commands.index(started))
         self.assertIn(["compose", "pull", "kizuna"], commands)
 
+    def test_kizuna_pull_is_retried(self):
+        (self.source / "deploy/nginx/kizuna.conf").write_text("kizuna nginx")
+        compose, failures = self.deployment.compose, [DEPLOY.DeployError("network"), subprocess.TimeoutExpired("docker", 1)]
+
+        def flaky(manifest, *arguments, **kwargs):
+            compose(manifest, *arguments, **kwargs)
+            if arguments == ("pull", "kizuna") and failures:
+                raise failures.pop()
+
+        with mock.patch.dict(os.environ, {"KIZUNA_DOMAIN": "federation.example"}), \
+                mock.patch.object(self.deployment, "compose", flaky), mock.patch.object(DEPLOY.time, "sleep"):
+            self.deployment.execute()
+        self.assertEqual(self.deployment.commands.count(["compose", "pull", "kizuna"]), 3)
+        self.assertEqual(self.current()["version"], "v1.1.0")
+
     MOFUBOT = "ghcr.io/vod-studio/mofubot@sha256:"
     MOFUBOT_UP = ["compose", "up", "-d", "--no-build", "--no-deps", "mofubot"]
 

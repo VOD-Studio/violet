@@ -111,7 +111,7 @@ class Deployment:
             raise DeployError(f"Command failed ({result.returncode}): {' '.join(command[:3])}")
         return result
 
-    def compose(self, manifest, *arguments, config_root=None):
+    def compose(self, manifest, *arguments, config_root=None, timeout=600):
         folder = config_root or self.root
         env = dict(os.environ, API_IMAGE=manifest["api_image"], WEB_IMAGE=manifest["web_image"])
         if manifest.get("kizuna_domain"):
@@ -124,19 +124,22 @@ class Deployment:
         command = ["docker", "compose", "--project-directory", str(self.root), "--env-file", str(self.root / ".env")]
         for filename in (*COMPOSE_FILES, ".release-images.json"):
             command.extend(["-f", str(folder / filename)])
-        return self.run(command + list(arguments), env=env)
+        return self.run(command + list(arguments), env=env, timeout=timeout)
 
     def inspect_image(self, name):
         return json.loads(self.run(["docker", "image", "inspect", name]).stdout)[0]["Id"]
 
     def pull_image(self, name):
+        self.retry_pull(name, lambda timeout: self.run(["docker", "pull", name], timeout=timeout))
+
+    def retry_pull(self, name, pull):
         attempts = self.args.pull_attempts
         timeout = self.args.pull_timeout
         for attempt in range(attempts):
             started = time.monotonic()
             self.log(f"Pulling {name} (attempt {attempt + 1}/{attempts}, timeout {timeout}s)")
             try:
-                self.run(["docker", "pull", name], timeout=timeout)
+                pull(timeout)
                 elapsed = time.monotonic() - started
                 self.log(f"Pulled {name} in {elapsed:.1f}s")
                 return
@@ -297,7 +300,8 @@ class Deployment:
         if not manifest.get("kizuna_domain"):
             return
         if pull:
-            self.compose(manifest, "pull", "kizuna", config_root=folder)
+            self.retry_pull("kizuna", lambda timeout: self.compose(
+                manifest, "pull", "kizuna", config_root=folder, timeout=timeout))
         self.compose(manifest, "run", "--rm", "--no-deps", "kizuna-volume-init", config_root=folder)
         keys = ("run", "--rm", "--no-deps", "kizuna", "keys")
         try:
