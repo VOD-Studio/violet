@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"maps"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -59,6 +60,10 @@ type Tool struct {
 	// Extra 表示来自 MCP 或插件，数量很多时不直接交给模型，改为先查找再调用。
 	Extra bool
 	Run   func(ctx context.Context, args json.RawMessage) (string, error)
+	// Commits 表示花钱或耗时，开始后不再因为聊天室里的新消息重来。
+	Commits bool
+	// Claim 匹配“已经做好”的说法。在聊天室里这样说却没有做成过时，让模型重写一次。
+	Claim *regexp.Regexp
 	// Last 表示成功后回答就此结束，不再让模型接着写。同时调用了别的工具时不生效。
 	Last bool
 }
@@ -131,12 +136,20 @@ func (r *run) runTool(ctx context.Context, t *Tool, c llm.ToolCall) (string, boo
 	if t.Confirm || (external && t.Write && !t.AsksItself) {
 		err = r.confirm(ctx, c.ID, t.Title, argumentDetails(c.Arguments, t.Parameters))
 	}
+	if err == nil && t.Commits && r.commit != nil && !r.commit() {
+		err = context.Canceled
+	}
 	if err == nil {
 		content, err = t.Run(context.WithValue(ctx, activeKey{}, active{r, c.ID, func(note string) {
 			if !t.Quiet {
 				r.turn.emit(Event{Type: EventTool, Tool: &ToolEvent{ID: c.ID, Title: t.Title, Status: "running", Note: note}})
 			}
 		}}), c.Arguments)
+	}
+	if err == nil {
+		r.mu.Lock()
+		r.worked = append(r.worked, t.Name)
+		r.mu.Unlock()
 	}
 	event.Status = "ok"
 	cause := ""

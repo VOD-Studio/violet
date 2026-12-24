@@ -34,7 +34,7 @@ func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool
 	}
 	var spoken atomic.Bool
 	return []assistant.Tool{{
-		Name: "mofu_say", Title: "发语音", Quiet: true, Last: true,
+		Name: "mofu_say", Title: "发语音", Quiet: true, Last: true, Commits: true,
 		Description: "发一条语音，每次最多一条。对方想听你的声音、让你读一段话或说晚安时使用，偶尔也可以用在撒娇、起哄这类说出来更有感觉的时候；平时打字就好。发完这次就说完了，还有别的事要办就先办完再发。",
 		Parameters:  json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","description":"要说出口的话。像平时发语音那样一两句就好，越长对方等得越久；对方要你读长一点的内容时才写长，最多 300 字。只写能念出来的内容，不要表情符号、链接和动作描写"}},"required":["text"]}`),
 		Run: func(ctx context.Context, args json.RawMessage) (string, error) {
