@@ -71,12 +71,12 @@ func repairWebP(data []byte) ([]byte, error) {
 
 // CompressVoice 把 wav 转为 mp3，其他格式原样返回。
 //
-// 合成服务多返回 wav，体积约为 mp3 的六倍。转换失败时保留原文件。
+// 声道和采样率不变，码率随内容变化：说话约 64 kbps，带伴奏的立体声歌曲会高得多。转换失败时保留原文件。
 func (Pictures) CompressVoice(ctx context.Context, mime string, data []byte) (string, []byte, error) {
 	if mime != "audio/wav" {
 		return mime, data, nil
 	}
-	mp3, err := ffmpeg(ctx, data, []string{"-f", "wav"}, []string{"-ac", "1", "-c:a", "libmp3lame", "-b:a", "64k", "-f", "mp3"})
+	mp3, err := ffmpeg(ctx, data, []string{"-f", "wav"}, []string{"-c:a", "libmp3lame", "-q:a", "2", "-f", "mp3"})
 	if err != nil {
 		return mime, data, err
 	}
