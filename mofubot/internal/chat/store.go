@@ -11,8 +11,8 @@ import (
 	"github.com/VOD-Studio/mofubot/protocol"
 )
 
-// keepMessages 是每个聊天室保留的消息数。
-const keepMessages = 300
+// keepMessages 是每个聊天室保留的消息数，digestMessages 是整理记忆和学说法时一次读取的消息数。
+const keepMessages, digestMessages = 5000, 300
 
 // Room 是一个聊天室及其设置。
 type Room struct {

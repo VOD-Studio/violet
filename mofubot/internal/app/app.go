@@ -112,6 +112,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	}
 	reminders.Assistant = bot
 	rooms := &chat.Service{DB: db, Assistant: bot, Broker: calls, Stickers: stickers, Memory: memories}
+	bot.Extensions = append(bot.Extensions, rooms)
 	calls.Decided, changes.Chat = rooms.Decided, rooms
 	platforms := &platform.Service{DB: db, Box: box, Sites: sites, Chat: rooms, Broker: calls, Version: cfg.Version}
 	rooms.Outlet = platforms
