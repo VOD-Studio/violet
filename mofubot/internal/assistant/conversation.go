@@ -7,10 +7,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/VOD-Studio/mofubot/protocol"
+	"slices"
 	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/store"
+	"github.com/VOD-Studio/mofubot/protocol"
 )
 
 // Conversation 是一段对话。Owner 决定谁能看到它。
@@ -49,6 +50,17 @@ type Extra struct {
 	Pictures []string `json:"pictures,omitempty"`
 	// Seen 是用户发来的图片的文字描述。
 	Seen string `json:"seen,omitempty"`
+}
+
+// withoutThoughts 返回用来保存的副本：思考只在回答时展示，内容不写入历史。
+func (e Extra) withoutThoughts() Extra {
+	e.Steps = slices.Clone(e.Steps)
+	for i := range e.Steps {
+		if e.Steps[i].Kind == protocol.StepThink {
+			e.Steps[i].Text = ""
+		}
+	}
+	return e
 }
 
 // Source 是回答引用的站内内容。

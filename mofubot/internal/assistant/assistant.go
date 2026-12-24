@@ -365,7 +365,7 @@ func (r *run) execute(ctx context.Context, past []StoredMessage) {
 		err = errors.New("模型没有返回内容")
 	}
 	if reply != "" || attached || len(extra.Actions) > 0 {
-		id, saveErr := r.saveMessage(saveCtx, r.conversation.ID, "assistant", reply, extra)
+		id, saveErr := r.saveMessage(saveCtx, r.conversation.ID, "assistant", reply, extra.withoutThoughts())
 		if saveErr != nil {
 			slog.Error("保存回答失败", "conversation", r.conversation.ID, "error", saveErr)
 		} else if err == nil || errors.Is(err, context.Canceled) {

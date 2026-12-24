@@ -1,9 +1,12 @@
 package app
 
 import (
+	"encoding/json"
+	"io"
 	"strings"
 	"testing"
 
+	"github.com/VOD-Studio/mofubot/internal/assistant"
 	"github.com/VOD-Studio/mofubot/internal/settings"
 	"github.com/VOD-Studio/mofubot/protocol"
 )
@@ -90,5 +93,27 @@ func TestRoomShowsProcess(t *testing.T) {
 	r.say("小明", "虎尾兰怎么养", mention)
 	if m := r.next(); m.Text != "耐阴耐旱" || m.Process != nil {
 		t.Errorf("关闭后不应展示过程：%+v", m)
+	}
+}
+
+func TestThoughtsAreNotSaved(t *testing.T) {
+	h := newHarness(t)
+	h.model.script(reply{think: "先查一下", tools: []toolUse{{"mofu_search", `{"query":"虎尾兰"}`}}}, reply{text: "耐阴耐旱"})
+	alice := h.user("alice")
+	done := last(t, alice.say("", "虎尾兰怎么养", nil), assistant.EventDone)
+	if len(done.Data.Steps) < 2 || done.Data.Steps[0].Text != "先查一下" {
+		t.Fatalf("回答时应展示思考：%+v", done.Data)
+	}
+	var list struct {
+		Conversations []struct {
+			ID string `json:"id"`
+		} `json:"conversations"`
+	}
+	if err := json.NewDecoder(alice.request("GET", "/conversations", nil).Body).Decode(&list); err != nil || len(list.Conversations) != 1 {
+		t.Fatalf("对话列表不符：%+v %v", list, err)
+	}
+	raw, err := io.ReadAll(alice.request("GET", "/conversations/"+list.Conversations[0].ID, nil).Body)
+	if err != nil || strings.Contains(string(raw), "先查一下") || !strings.Contains(string(raw), `"kind":"think"`) {
+		t.Fatalf("历史里只应留下步骤：%s %v", raw, err)
 	}
 }
