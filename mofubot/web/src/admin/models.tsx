@@ -472,7 +472,7 @@ function AddSource({ data, onAdded }: { data: ModelConfig; onAdded: (id: string)
 	};
 	const keys = splitKeys(key).length;
 	// 已经有同一个来源时，密钥加进去，不另外添加
-	const same = keys > 0 && data.providers.find((p) => sourceOf(p, data.kinds) === sourceOf(adding, data.kinds));
+	const same = keys > 0 && data.providers.find((p) => plain(p) && sourceOf(p, data.kinds) === sourceOf(adding, data.kinds));
 	const pick = (id: string) => {
 		setChosen(id);
 		setKey("");
@@ -571,7 +571,10 @@ function AddSource({ data, onAdded }: { data: ModelConfig; onAdded: (id: string)
 	);
 }
 
-/** 除了密钥和名称之外，两个来源是不是同一个 */
+/** 停用的，或者另外设置过请求头和选项的来源，和新添加的不是同一个 */
+const plain = ({ enabled, headers, options }: Provider) => enabled && Object.keys({ ...headers, ...options }).length === 0;
+
+/** 来源的种类和地址 */
 const sourceOf = ({ kind, base_url }: Partial<Provider>, kinds: ModelConfig["kinds"]) =>
 	`${kind} ${(base_url || kinds.find((k) => k.id === kind)?.default_base_url || "").replace(/\/+$/, "")}`;
 
