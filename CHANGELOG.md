@@ -7,6 +7,16 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.29](https://github.com/VOD-Studio/violet/compare/v2.34.28...v2.34.29) (2026-12-24)
+
+
+### 修复
+
+* **chat:** 机器人先查再答，修正长按菜单与链接卡片 ([f15c9f0](https://github.com/VOD-Studio/violet/commit/f15c9f00e8cfc1cc3e5f7638197a58e04229d346))
+* **ui:** 链接卡片完整显示横向封面 ([ed7d8ae](https://github.com/VOD-Studio/violet/commit/ed7d8ae5dc9e068fca75779646d14df62ff0b953))
+* **web/chat:** 触屏长按不再选中文字 ([18c5e26](https://github.com/VOD-Studio/violet/commit/18c5e265b18a4e94e90f14de9ec871f64f556380))
+* **web/link-preview:** 适配新封面尺寸并收紧仓库卡片 ([307a837](https://github.com/VOD-Studio/violet/commit/307a8379ae296c78104a16efdb97c8008e045fae))
+
 ## [2.34.28](https://github.com/VOD-Studio/violet/compare/v2.34.27...v2.34.28) (2026-12-24)
 
 
