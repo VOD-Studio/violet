@@ -93,6 +93,9 @@ function ImagePreviewDialog({
 	const {
 		index,
 		scale,
+		maxScale,
+		handleScale,
+		handleMaxScale,
 		closeProgress,
 		rotate,
 		flipX,
@@ -311,6 +314,7 @@ function ImagePreviewDialog({
 					>
 						<ImagePreviewControls
 							scale={scale}
+							maxScale={maxScale}
 							currentIndex={index}
 							totalImages={images.length}
 							listVisible={listVisible}
@@ -347,6 +351,8 @@ function ImagePreviewDialog({
 								flipX={flipX}
 								flipY={flipY}
 								onLoad={() => setLoadedSource(images[index])}
+								onScale={handleScale}
+								onMaxScale={handleMaxScale}
 								onReset={handleResetAll}
 								onWheelDelta={handleWheel}
 								onSwipeLeft={images.length > 1 ? handleNext : undefined}

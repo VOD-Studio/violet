@@ -43,7 +43,7 @@ export function ImagePreviewThumbnails({
 			animate={{ opacity: 1 }}
 			exit={{ opacity: 0 }}
 			transition={{ duration: 0.18, ease: [0.22, 0.61, 0.36, 1] }}
-			className="absolute bottom-2 left-1/2 z-50 max-w-[calc(100%-2rem)] -translate-x-1/2 overflow-x-auto rounded-xl border border-sheet-border bg-sheet-translucent p-1.5 shadow-soft backdrop-blur-md sm:bottom-4 sm:p-2"
+			className="absolute bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+3.75rem)] left-1/2 z-50 max-w-[calc(100%-2rem)] -translate-x-1/2 overflow-x-auto rounded-xl border border-sheet-border bg-sheet-translucent p-1.5 shadow-soft backdrop-blur-md sm:bottom-4 sm:p-2"
 		>
 			<div className="flex gap-1.5 sm:gap-2">
 				{images.map((img, index) => (

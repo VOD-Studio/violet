@@ -18,6 +18,8 @@ import {
 export interface ImagePreviewControlsProps {
 	/** 实际倍率，1 表示适配视口后的尺寸。 */
 	scale: number;
+	/** 能放大到的倍率。 */
+	maxScale: number;
 	/** 从 0 开始。 */
 	currentIndex: number;
 	totalImages: number;
@@ -38,9 +40,17 @@ export interface ImagePreviewControlsProps {
 	onReset?: () => void;
 }
 
+/** 手机上按 44px 触控尺寸排布，窄屏时等比收窄。 */
+const TOOL = "size-11 min-w-0 shrink text-foreground hover:bg-muted active:scale-100 sm:size-9";
+/** 手机上工具可能压在图片上，用底色保证看得清；宽屏周围是留白，不需要。 */
+const PILL =
+	"rounded-full bg-sheet-translucent shadow-soft backdrop-blur-md sm:rounded-none sm:bg-transparent sm:shadow-none sm:backdrop-blur-none";
+const DIVIDER = "mx-1 hidden h-6 w-px bg-border sm:block";
+
 /** 提供图片变换、关闭与循环导航操作。 */
 export function ImagePreviewControls({
 	scale,
+	maxScale,
 	currentIndex,
 	totalImages,
 	listVisible,
@@ -65,14 +75,18 @@ export function ImagePreviewControls({
 
 	return (
 		<>
-			{/* 顶部工具栏 */}
+			{/* 缩放、旋转、翻转：手机上在底部拇指够得到的位置，宽屏在左上角 */}
 			<div
 				role="presentation"
 				onClick={(e) => e.stopPropagation()}
-				className="absolute inset-x-0 top-0 z-50 flex items-center justify-between gap-2 p-2 text-foreground sm:p-4"
+				className="absolute inset-x-2 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 flex justify-center sm:inset-x-auto sm:top-4 sm:bottom-auto sm:left-4"
 			>
-				{/* 左侧：缩放、旋转、翻转 */}
-				<div className="flex min-w-0 items-center gap-1 sm:gap-2">
+				<div
+					className={cn(
+						PILL,
+						"flex min-w-0 items-center p-1 text-foreground sm:gap-2 sm:p-0",
+					)}
+				>
 					{/* 缩放 */}
 					<Button
 						iconOnly
@@ -81,11 +95,11 @@ export function ImagePreviewControls({
 						onClick={handleClick(onZoomOut)}
 						aria-label="缩小"
 						disabled={scale <= 0.5}
-						className="text-foreground hover:bg-muted active:scale-100 sm:size-9"
+						className={TOOL}
 					>
-						<ZoomOut {...iconProps(16, "sm:size-5")} />
+						<ZoomOut {...iconProps(20)} />
 					</Button>
-					<span className="min-w-10 shrink-0 text-center text-xs text-foreground sm:min-w-12.5 sm:text-sm">
+					<span className="w-11 shrink-0 text-center text-xs text-foreground tabular-nums sm:w-12.5 sm:text-sm">
 						{Math.round(scale * 100)}%
 					</span>
 					<Button
@@ -94,14 +108,14 @@ export function ImagePreviewControls({
 						size="sm"
 						onClick={handleClick(onZoomIn)}
 						aria-label="放大"
-						disabled={scale >= 3}
-						className="text-foreground hover:bg-muted active:scale-100 sm:size-9"
+						disabled={scale >= maxScale}
+						className={TOOL}
 					>
-						<ZoomIn {...iconProps(16, "sm:size-5")} />
+						<ZoomIn {...iconProps(20)} />
 					</Button>
 
 					{/* 分隔线 */}
-					<div className="mx-0.5 h-5 w-px bg-border sm:mx-1 sm:h-6" />
+					<div className={DIVIDER} />
 
 					{/* 旋转 */}
 					{onRotateLeft ? (
@@ -110,11 +124,11 @@ export function ImagePreviewControls({
 							variant="ghost"
 							size="sm"
 							onClick={handleClick(onRotateLeft)}
-							className="text-foreground hover:bg-muted active:scale-100 sm:size-9"
+							className={TOOL}
 							aria-label="左旋转"
 							title="左旋转"
 						>
-							<RotateCcw {...iconProps(16, "sm:size-5")} />
+							<RotateCcw {...iconProps(20)} />
 						</Button>
 					) : null}
 					{onRotateRight ? (
@@ -123,11 +137,11 @@ export function ImagePreviewControls({
 							variant="ghost"
 							size="sm"
 							onClick={handleClick(onRotateRight)}
-							className="text-foreground hover:bg-muted active:scale-100 sm:size-9"
+							className={cn(TOOL, "hidden sm:inline-flex")}
 							aria-label="右旋转"
 							title="右旋转"
 						>
-							<RotateCw {...iconProps(16, "sm:size-5")} />
+							<RotateCw {...iconProps(20)} />
 						</Button>
 					) : null}
 
@@ -138,11 +152,11 @@ export function ImagePreviewControls({
 							variant="ghost"
 							size="sm"
 							onClick={handleClick(onFlipX)}
-							className="text-foreground hover:bg-muted active:scale-100 sm:size-9"
+							className={TOOL}
 							aria-label="水平翻转"
 							title="水平翻转"
 						>
-							<FlipHorizontal {...iconProps(16, "sm:size-5")} />
+							<FlipHorizontal {...iconProps(20)} />
 						</Button>
 					) : null}
 					{onFlipY ? (
@@ -151,11 +165,11 @@ export function ImagePreviewControls({
 							variant="ghost"
 							size="sm"
 							onClick={handleClick(onFlipY)}
-							className="text-foreground hover:bg-muted active:scale-100 sm:size-9"
+							className={TOOL}
 							aria-label="垂直翻转"
 							title="垂直翻转"
 						>
-							<FlipVertical {...iconProps(16, "sm:size-5")} />
+							<FlipVertical {...iconProps(20)} />
 						</Button>
 					) : null}
 
@@ -163,46 +177,48 @@ export function ImagePreviewControls({
 					{onReset ? (
 						<>
 							{/* 分隔线 */}
-							<div className="mx-0.5 h-5 w-px bg-border sm:mx-1 sm:h-6" />
+							<div className={DIVIDER} />
 							<Button
 								iconOnly
 								variant="ghost"
 								size="sm"
 								onClick={handleClick(onReset)}
-								className="text-foreground hover:bg-muted active:scale-100 sm:size-9"
+								className={TOOL}
 								title="重置（也可双击图片）"
 								aria-label="重置"
 							>
-								<RefreshCcw {...iconProps(16, "sm:size-5")} />
+								<RefreshCcw {...iconProps(20)} />
 							</Button>
 						</>
 					) : null}
 				</div>
+			</div>
 
-				{/* 右侧：图片计数、关闭 */}
-				<div className="flex shrink-0 items-center gap-1 sm:gap-2">
+			{/* 图片计数、列表、关闭 */}
+			<div
+				role="presentation"
+				onClick={(e) => e.stopPropagation()}
+				className="absolute inset-x-0 top-0 z-50 flex items-center gap-1 p-2 text-foreground sm:left-auto sm:gap-2 sm:p-4"
+			>
+				{totalImages > 1 ? (
+					<span className={cn(PILL, "px-3 py-1.5 text-sm tabular-nums sm:p-0")}>
+						{currentIndex + 1} / {totalImages}
+					</span>
+				) : null}
+				<div className={cn(PILL, "ml-auto flex items-center sm:gap-2")}>
 					{totalImages > 1 ? (
-						<>
-							<Button
-								iconOnly
-								variant="ghost"
-								size="sm"
-								onClick={handleClick(onToggleList)}
-								aria-label={listVisible ? "收起图片列表" : "显示图片列表"}
-								aria-expanded={listVisible}
-								aria-controls="image-preview-list"
-								className={cn(
-									"text-foreground hover:bg-muted active:scale-100 sm:size-9",
-									listVisible &&
-										"bg-muted font-medium text-foreground ring-1 ring-border",
-								)}
-							>
-								<List {...iconProps(16, "sm:size-5")} />
-							</Button>
-							<span className="text-xs text-foreground sm:text-sm">
-								{currentIndex + 1} / {totalImages}
-							</span>
-						</>
+						<Button
+							iconOnly
+							variant="ghost"
+							size="sm"
+							onClick={handleClick(onToggleList)}
+							aria-label={listVisible ? "收起图片列表" : "显示图片列表"}
+							aria-expanded={listVisible}
+							aria-controls="image-preview-list"
+							className={cn(TOOL, listVisible && "bg-muted")}
+						>
+							<List {...iconProps(20)} />
+						</Button>
 					) : null}
 					<Button
 						iconOnly
@@ -210,9 +226,9 @@ export function ImagePreviewControls({
 						size="sm"
 						onClick={handleClick(onClose)}
 						aria-label="关闭"
-						className="text-foreground hover:bg-muted active:scale-100 sm:size-9"
+						className={TOOL}
 					>
-						<X {...iconProps(16, "sm:size-5")} />
+						<X {...iconProps(20)} />
 					</Button>
 				</div>
 			</div>
