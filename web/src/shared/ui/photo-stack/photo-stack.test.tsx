@@ -461,6 +461,40 @@ describe("PhotoStack", () => {
 		expect(screen.getByRole("button", { name: "收起为堆叠" })).toBeTruthy();
 	});
 
+	it("拖远后往回收、松手时仍在释放阈值外，也按反悔处理", () => {
+		vi.useFakeTimers();
+		render(<PhotoStack {...stackProps()} />);
+		const stack = screen.getByRole("group");
+
+		fireTimedPointerEvent(stack, "down", { button: 0, clientX: 300, pointerId: 1 }, 100);
+		fireTimedPointerEvent(stack, "move", { clientX: 140, pointerId: 1 }, 300);
+		fireTimedPointerEvent(stack, "move", { clientX: 220, pointerId: 1 }, 600);
+		// 停住再松手：位移 -80 超过释放阈值 44.8，但已从 -160 退回一半。
+		fireTimedPointerEvent(stack, "up", { clientX: 220, pointerId: 1 }, 900);
+		act(() => vi.runAllTimers());
+
+		expect(stack.getAttribute("data-current-index")).toBe("0");
+		expect(Number(stack.getAttribute("data-current-offset"))).toBe(0);
+	});
+
+	it("上一张尚未落位时按下，先提交再接管这次拖拽", () => {
+		vi.useFakeTimers();
+		render(<PhotoStack {...stackProps()} />);
+		const stack = screen.getByRole("group");
+
+		for (const [pointerId, start] of [
+			[1, 100],
+			[2, 180],
+		] as const) {
+			fireTimedPointerEvent(stack, "down", { button: 0, clientX: 300, pointerId }, start);
+			fireTimedPointerEvent(stack, "move", { clientX: 200, pointerId }, start + 40);
+			fireTimedPointerEvent(stack, "up", { clientX: 200, pointerId }, start + 60);
+		}
+		act(() => vi.runAllTimers());
+
+		expect(stack.getAttribute("data-current-index")).toBe("2");
+	});
+
 	it("前一张仍在回槽时新顶卡即可接管下一次拖拽", () => {
 		vi.useFakeTimers();
 		const offsetWidthSpy = vi
@@ -535,7 +569,7 @@ describe("PhotoStack", () => {
 		);
 	});
 
-	it("两阶段拖拽：拉出至只剩 1/5 前 1:1 跟手置顶，过阈值后继续拖动平滑插回后置槽位且目标卡置顶", () => {
+	it("拉出至只剩 1/5 前 1:1 跟手置顶，过阈值后目标卡置顶且当前卡继续同向移动", () => {
 		vi.useFakeTimers();
 		render(<PhotoStack {...stackProps()} />);
 		const stack = screen.getByRole("group");
@@ -550,15 +584,15 @@ describe("PhotoStack", () => {
 		expect(Number(incoming.getAttribute("data-card-z"))).toBe(69);
 		expect(Number(stack.getAttribute("data-current-offset"))).toBe(-120);
 
-		// 2. 超出 4/5 阈值继续向左拉 (280px > 224px) -> 目标卡置顶 (100)，当前卡钻入底层 (90) 并平滑向左槽位 (-29.72px) 插回
+		// 2. 超出 4/5 阈值继续向左拉 (280px > 224px) -> 目标卡置顶 (100)，当前卡钻入底层 (90) 并继续向左
 		fireEvent.pointerMove(stack, { clientX: 20, pointerId: 1 });
 		expect(Number(current.getAttribute("data-card-z"))).toBe(90);
 		expect(Number(incoming.getAttribute("data-card-z"))).toBe(100);
-		expect(Number(stack.getAttribute("data-current-offset"))).toBeCloseTo(-126.9, 1);
+		expect(Number(stack.getAttribute("data-current-offset"))).toBeCloseTo(-243.6, 1);
 
-		// 3. 充分拖动 (336px = 280*1.2) -> 完全进入左侧后置槽位 (-29.72px)
+		// 3. 再往外拖仍不逆向回插，松手后才进入后置槽位
 		fireEvent.pointerMove(stack, { clientX: -36, pointerId: 1 });
-		expect(Number(stack.getAttribute("data-current-offset"))).toBeCloseTo(-29.72, 1);
+		expect(Number(stack.getAttribute("data-current-offset"))).toBeCloseTo(-263.2, 1);
 		fireEvent.pointerUp(stack, { clientX: -36, pointerId: 1 });
 		act(() => vi.advanceTimersByTime(220));
 		expect(stack.getAttribute("data-current-index")).toBe("1");

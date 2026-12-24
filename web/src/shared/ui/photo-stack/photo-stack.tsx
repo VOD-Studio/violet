@@ -30,10 +30,12 @@ export interface PhotoStackProps {
 	/** 折叠态顶图的原生加载策略，默认 eager。 */
 	loading?: "eager" | "lazy";
 	className?: string;
-	/** 是否渲染舞台浮动覆盖层（页码胶囊、拖动把手与翻页钮），默认 true。 */
+	/** 是否渲染舞台浮动覆盖层（页码胶囊与翻页钮），默认 true。 */
 	overlay?: boolean;
-	/** 是否显示底部「展开全部」控制，默认 true；聊天紧凑场景可关闭。 */
+	/** 是否显示底部「展开全部」控制，默认 true。 */
 	expandable?: boolean;
+	/** 收起后是否把视口带回舞台中心，默认 true；聊天等由外层管理滚动位置的场景应关闭。 */
+	followOnCollapse?: boolean;
 	/** 自定义展开态渲染。未提供时默认使用媒体墙。 */
 	renderExpanded?: (props: {
 		images: PhotoStackImage[];
@@ -69,6 +71,7 @@ export function PhotoStack({
 	className,
 	overlay = true,
 	expandable = true,
+	followOnCollapse = true,
 	renderExpanded,
 	onImageOpen,
 }: PhotoStackProps) {
@@ -126,11 +129,11 @@ export function PhotoStack({
 		if (expanded) {
 			setExpanded(false);
 			if (reduceMotion) {
-				frameRef.current?.scrollIntoView({ block: "center" });
+				if (followOnCollapse) frameRef.current?.scrollIntoView({ block: "center" });
 				return;
 			}
 			setFormation("assemble");
-			startScrollFollow();
+			if (followOnCollapse) startScrollFollow();
 			return;
 		}
 		if (reduceMotion) {
@@ -226,9 +229,7 @@ export function PhotoStack({
 							) : (
 								<Maximize2 {...iconProps(14)} />
 							)}
-							<span className="hidden sm:inline">
-								{expanded ? "收起" : `展开 ${images.length}`}
-							</span>
+							<span>{expanded ? "收起" : `展开 ${images.length}`}</span>
 						</button>
 					)}
 				</div>

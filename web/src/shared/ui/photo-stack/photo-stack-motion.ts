@@ -11,8 +11,11 @@ export interface PhotoStackSlot {
 }
 
 export const PULL_THRESHOLD_RATIO = 0.8;
-export const INSERT_THRESHOLD_RATIO = 1.2;
+/** 拉出阈值之后的跟手比例：继续外拖仍同向移动，只是逐渐变沉。 */
+const OVERDRAG_RATIO = 0.35;
 export const FLIP_THRESHOLD_RATIO = 0.16;
+/** 从最远处往回拖超过该宽度比例，视为反悔。 */
+export const RETREAT_CANCEL_RATIO = 0.1;
 export const DRAG_ROTATE_MAX = 11;
 export const DRAG_ROTATE_Y_MAX = 2;
 const BOUNDARY_DRAG_LIMIT_RATIO = 0.36;
@@ -30,7 +33,6 @@ export interface DraggedTopSlotResult {
 	rotateY: number;
 	isPastThreshold: boolean;
 	pullProgress: number;
-	insertProgress: number;
 }
 
 export interface ReleasePeakSlotResult {
@@ -50,12 +52,10 @@ export function getDraggedTopSlot(
 			rotateY: 0,
 			isPastThreshold: false,
 			pullProgress: 0,
-			insertProgress: 0,
 		};
 	}
 	const distance = Math.abs(rawDelta);
 	const pullThreshold = width * PULL_THRESHOLD_RATIO;
-	const insertThreshold = width * INSERT_THRESHOLD_RATIO;
 	const pullProgress = Math.min(1, distance / Math.max(1, pullThreshold));
 	const scale = 1 - 0.104 * pullProgress;
 	const direction = Math.sign(rawDelta);
@@ -73,7 +73,6 @@ export function getDraggedTopSlot(
 			rotateY: 0,
 			isPastThreshold: false,
 			pullProgress: boundaryProgress,
-			insertProgress: 0,
 		};
 	}
 	if (distance < pullThreshold) {
@@ -82,21 +81,14 @@ export function getDraggedTopSlot(
 			rotateY,
 			isPastThreshold: false,
 			pullProgress: distance / pullThreshold,
-			insertProgress: 0,
 		};
 	}
-	const insertProgress = Math.min(
-		1,
-		(distance - pullThreshold) / Math.max(1, insertThreshold - pullThreshold),
-	);
-	const peakSlot = { x: Math.sign(rawDelta) * pullThreshold, y: 0, rotate, scale };
-	const rearSlot = getStackSlot(rawDelta < 0 ? "left" : "right", 1, width);
+	const x = direction * (pullThreshold + (distance - pullThreshold) * OVERDRAG_RATIO);
 	return {
-		topSlot: interpolateSlot(peakSlot, rearSlot, insertProgress),
-		rotateY: rotateY * (1 - insertProgress),
+		topSlot: { x, y: 0, rotate, scale },
+		rotateY,
 		isPastThreshold: true,
 		pullProgress: 1,
-		insertProgress,
 	};
 }
 
@@ -289,9 +281,23 @@ export function recentVelocity(samples: DragSample[], windowMs = 160, referenceT
 /** 轻扫翻页的最小位移与速度；速度方向需与位移一致，防止反向急停误判。 */
 const FLICK_MIN_DISTANCE = 16;
 const FLICK_VELOCITY = 0.22;
-/** 距离达标即翻页；位移不足但快速轻扫同样翻页。 */
-export function shouldFlip(delta: number, velocity: number, threshold: number, canFlip: boolean) {
+/**
+ * 距离达标即翻页；位移不足但快速轻扫同样翻页。
+ * 松手时正在往回甩，或已从最远处退回 retreatLimit 以上，都表示反悔，不翻页。
+ */
+export function shouldFlip(
+	delta: number,
+	velocity: number,
+	threshold: number,
+	canFlip: boolean,
+	retreat = 0,
+	retreatLimit = Number.POSITIVE_INFINITY,
+) {
 	if (!canFlip || delta === 0) return false;
+	if (retreat >= retreatLimit) return false;
+	if (Math.abs(velocity) >= FLICK_VELOCITY && Math.sign(velocity) !== Math.sign(delta)) {
+		return false;
+	}
 	if (Math.abs(delta) >= threshold) return true;
 	if (Math.abs(delta) < FLICK_MIN_DISTANCE) return false;
 	return Math.abs(velocity) >= FLICK_VELOCITY && Math.sign(velocity) === Math.sign(delta);
