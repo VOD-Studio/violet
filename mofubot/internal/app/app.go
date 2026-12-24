@@ -94,6 +94,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("读取插件: %w", err), db.Close())
 	}
+	plugins.UpgradeBundled(ctx)
 	documents := &files.Service{DB: db, DataDir: cfg.DataDir}
 	connections.Version, connections.Source, connections.Workspace = cfg.Version, modelService, documents.WorkspaceDir()
 	if err := connections.Open(ctx); err != nil {

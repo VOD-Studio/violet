@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -140,7 +141,7 @@ func (m *Manager) InstallOffer(ctx context.Context, source, id string) (View, er
 		return View{}, fmt.Errorf("%w: 这个插件已经不在目录里了", ErrInvalid)
 	}
 	if source == Bundled {
-		return m.install(ctx, id, func(dir string) error { return os.CopyFS(dir, os.DirFS(filepath.Join(m.Bundle, id))) })
+		return m.installBundled(ctx, id)
 	}
 	archive, err := download(ctx, list.Plugins[i].Download, MaxArchive)
 	if err != nil {
@@ -150,6 +151,49 @@ func (m *Manager) InstallOffer(ctx context.Context, source, id string) (View, er
 		return View{}, fmt.Errorf("%w: 安装包与目录里的校验和不符，没有安装", ErrInvalid)
 	}
 	return m.install(ctx, id, func(dir string) error { return unpack(archive, dir) })
+}
+
+func (m *Manager) installBundled(ctx context.Context, id string) (View, error) {
+	return m.install(ctx, id, func(dir string) error { return os.CopyFS(dir, os.DirFS(filepath.Join(m.Bundle, id))) })
+}
+
+// UpgradeBundled 把装过的自带插件升级到随这个版本发布的那份，设置和数据保留。
+func (m *Manager) UpgradeBundled(ctx context.Context) {
+	for _, o := range m.bundled() {
+		i, err := m.get(o.ID)
+		// 作者不同说明是从别处装的同名插件。
+		if err != nil || i.manifest.Author != o.Author || !newer(o.Version, i.manifest.Version) {
+			continue
+		}
+		if _, err := m.installBundled(ctx, o.ID); err != nil {
+			slog.Warn("升级自带的插件失败，继续使用原来的版本", "plugin", o.ID, "error", err)
+			continue
+		}
+		slog.Info("已升级自带的插件", "plugin", o.ID, "from", i.manifest.Version, "to", o.Version)
+	}
+}
+
+// newer 按数字逐段比较版本号，不是数字的版本不算更新。
+func newer(a, b string) bool {
+	x, y := strings.Split(a, "."), strings.Split(b, ".")
+	for i := range max(len(x), len(y)) {
+		var m, n int
+		var err error
+		if i < len(x) {
+			if m, err = strconv.Atoi(x[i]); err != nil {
+				return false
+			}
+		}
+		if i < len(y) {
+			if n, err = strconv.Atoi(y[i]); err != nil {
+				return false
+			}
+		}
+		if m != n {
+			return m > n
+		}
+	}
+	return false
 }
 
 // bundled 列出自带的插件，每个是 Bundle 下以标识命名的文件夹。
