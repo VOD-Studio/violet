@@ -96,8 +96,8 @@ func TestSwitchPersona(t *testing.T) {
 		t.Helper()
 		select {
 		case p := <-r.profiles:
-			if p.Name != want {
-				t.Fatalf("应改名为 %s：%+v", want, p)
+			if p.Name != want || !strings.HasPrefix(p.Avatar, "data:image/webp;base64,") {
+				t.Fatalf("应改名为 %s 并附带内置头像：%+v", want, p)
 			}
 		case <-time.After(5 * time.Second):
 			t.Fatal("没有通知网站改名")
