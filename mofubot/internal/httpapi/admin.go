@@ -100,6 +100,10 @@ func (s *Server) assistantAdminRoutes() {
 		list, err := a.Models.Catalog(r.Context(), r.PathValue("id"))
 		respondModel(w, r, map[string]any{"models": list, "pricing": a.Models.Pricing()}, err)
 	})
+	s.admin("GET /v1/admin/providers/{id}/balance", func(w http.ResponseWriter, r *http.Request) {
+		list, err := a.Models.Balances(r.Context(), r.PathValue("id"))
+		respondModel(w, r, map[string]any{"keys": list}, err)
+	})
 	s.admin("POST /v1/admin/providers/{id}/detect", func(w http.ResponseWriter, r *http.Request) {
 		out, err := a.Models.Detect(context.WithoutCancel(r.Context()), r.PathValue("id"))
 		a.Knowledge.Wake()
