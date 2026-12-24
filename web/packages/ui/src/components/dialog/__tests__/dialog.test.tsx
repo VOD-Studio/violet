@@ -67,12 +67,12 @@ function ProfileDialog({
 }
 
 describe("Dialog", () => {
-	it("以标题命名、以说明描述，焦点落到第一个输入框", () => {
+	it("以标题命名、以说明描述，打开时不聚焦输入框", () => {
 		render(<ProfileDialog />);
 		fireEvent.click(screen.getByRole("button", { name: "编辑资料" }));
 		const panel = screen.getByRole("dialog", { name: "编辑资料" });
 		expect(description(panel)).toBe("名字和简介会显示在你的评论旁边");
-		expect(focused()).toBe(screen.getByRole("textbox", { name: "昵称" }));
+		expect(focused()).toBe(panel);
 	});
 
 	it("没有输入框时焦点落到底栏最右的主按钮", () => {
@@ -182,6 +182,7 @@ describe("Dialog", () => {
 
 		it("继续编辑收起询问并把焦点还给原来的字段", () => {
 			open();
+			screen.getByRole("textbox", { name: "昵称" }).focus();
 			pressEscape();
 			fireEvent.click(screen.getByRole("button", { name: "继续编辑" }));
 			expect(screen.queryByRole("status")).toBeNull();

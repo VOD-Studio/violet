@@ -129,7 +129,7 @@ describe("ConfirmDialog", () => {
 		render(<DeletePost confirmText="Rust 全栈笔记" onConfirm={onConfirm} />);
 		open();
 		const field = screen.getByRole("textbox", { name: "输入 Rust 全栈笔记 继续" });
-		expect(document.activeElement).toBe(field);
+		expect(document.activeElement).toBe(inPanel("取消"));
 		const action = inPanel("永久删除") as HTMLButtonElement;
 		expect(action.disabled).toBe(true);
 		fireEvent.keyDown(field, { key: "Enter" });

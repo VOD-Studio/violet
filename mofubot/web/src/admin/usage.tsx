@@ -15,6 +15,7 @@ const TASKS: Record<string, string> = {
 	image: "画图",
 	speech: "说话",
 	song: "唱歌",
+	cover: "翻唱",
 	hearing: "听语音",
 	search: "联网",
 	test: "测试",

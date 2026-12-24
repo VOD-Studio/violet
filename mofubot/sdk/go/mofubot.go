@@ -76,6 +76,8 @@ type Options struct {
 	// 查出 Call.Asker 那条消息是谁发的，在聊天室里请他本人确认，再返回 *ConfirmationRequired。不能直接执行。
 	// 他决定之后，用 Complete 或 Reject 提交结果，编号是 Call.ID。
 	OnAsk func(context.Context, protocol.Call, protocol.Function) error
+	// OnSong 在有人点歌时提供原曲，供 MofuBot 翻唱，留空表示不提供。只给有权使用的歌，没有时返回错误。
+	OnSong func(context.Context, protocol.SongRequest) (*protocol.SongResult, error)
 }
 
 // Client 维护网站与 MofuBot 的连接。
@@ -108,7 +110,7 @@ func New(opts Options) (*Client, error) {
 		opts.Concurrency = 8
 	}
 	c := &Client{opts: opts, handlers: map[string]Handler{}, resync: make(chan struct{}, 1)}
-	c.opts.Site.ProtocolVersion, c.opts.Site.ChatActions = protocol.Version, opts.OnAsk != nil
+	c.opts.Site.ProtocolVersion, c.opts.Site.ChatActions, c.opts.Site.Songs = protocol.Version, opts.OnAsk != nil, opts.OnSong != nil
 	if opts.IdentityKey != nil {
 		if len(opts.IdentityKey) != ed25519.PrivateKeySize {
 			return nil, errors.New("IdentityKey 不是有效的 Ed25519 私钥")
@@ -374,6 +376,13 @@ func (c *Client) dispatch(ctx context.Context, e protocol.Event) {
 		if err := c.finish(sendCtx, e.Call.ID, result); err != nil {
 			c.opts.Logger.Warn("回传调用结果失败", "call", e.Call.ID, "function", e.Call.Function, "error", err)
 		}
+	case e.Type == protocol.EventSong && e.Song != nil && c.opts.OnSong != nil:
+		result := c.song(ctx, *e.Song)
+		sendCtx, cancel := context.WithTimeout(ctx, time.Minute)
+		defer cancel()
+		if err := c.do(sendCtx, http.MethodPost, "/v1/site/songs/"+e.Song.ID+"/result", result, nil); err != nil {
+			c.opts.Logger.Warn("提供原曲失败", "title", e.Song.Title, "error", err)
+		}
 	case e.Type == protocol.EventProfile && e.Profile != nil && c.opts.OnProfile != nil:
 		if err := c.opts.OnProfile(ctx, *e.Profile); err != nil {
 			c.opts.Logger.Warn("更换聊天账号的资料失败", "error", err)
@@ -383,6 +392,19 @@ func (c *Client) dispatch(ctx context.Context, e protocol.Event) {
 			c.opts.Logger.Warn("发送聊天消息失败", "room", e.Chat.RoomID, "error", err)
 		}
 	}
+}
+
+func (c *Client) song(ctx context.Context, want protocol.SongRequest) protocol.SongResult {
+	ctx, cancel := context.WithDeadline(ctx, want.ExpiresAt)
+	defer cancel()
+	found, err := c.opts.OnSong(ctx, want)
+	if err == nil && found == nil {
+		err = &protocol.Error{Code: "not_found", Message: "没有这首歌"}
+	}
+	if err != nil {
+		return protocol.SongResult{Error: resultOf(nil, err).Error}
+	}
+	return *found
 }
 
 func (c *Client) execute(ctx context.Context, call protocol.Call) (result protocol.CallResult) {

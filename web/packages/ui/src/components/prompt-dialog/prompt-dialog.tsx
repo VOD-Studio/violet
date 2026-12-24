@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { Button } from "../button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../dialog";
 import { Label } from "../field";
@@ -52,7 +52,6 @@ export function PromptDialog({
 	onValueChange,
 	container,
 }: PromptDialogProps) {
-	const fieldRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
 	const [value, setValue] = useState(defaultValue);
 	const titleId = useId();
 	const fieldId = useId();
@@ -91,13 +90,6 @@ export function PromptDialog({
 				showCloseButton={false}
 				container={container}
 				aria-labelledby={titleId}
-				onOpenAutoFocus={(event) => {
-					const field = fieldRef.current;
-					if (!field) return;
-					event.preventDefault();
-					field.focus({ preventScroll: true });
-					field.select();
-				}}
 				{...(description ? {} : { "aria-describedby": undefined })}
 			>
 				<DialogTitle id={titleId} className="v-confirm__title">
@@ -112,7 +104,6 @@ export function PromptDialog({
 					{label && <Label htmlFor={fieldId}>{label}</Label>}
 					{multiline ? (
 						<Textarea
-							ref={fieldRef}
 							rows={6}
 							{...fieldProps}
 							onChange={(event) => update(event.currentTarget.value)}
@@ -125,7 +116,6 @@ export function PromptDialog({
 						/>
 					) : (
 						<Input
-							ref={fieldRef}
 							{...fieldProps}
 							invalid={invalid}
 							onChange={(event) => update(event.currentTarget.value)}

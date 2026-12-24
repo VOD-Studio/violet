@@ -77,6 +77,7 @@ func (c *Client) Connect(ctx context.Context, site app.Site, functions []domain.
 		"chat_actions":  true,
 		"chat_process":  true,
 		"emojis":        site.Emojis,
+		"songs":         site.Songs,
 	}
 	var resp struct {
 		SiteID string `json:"site_id"`
@@ -155,6 +156,10 @@ func chatError(err error) error {
 
 func (c *Client) Finish(ctx context.Context, callID string, result app.Result) error {
 	return c.do(ctx, http.MethodPost, "/v1/site/calls/"+callID+"/result", result, nil)
+}
+
+func (c *Client) FinishSong(ctx context.Context, id string, result app.SongResult) error {
+	return c.do(ctx, http.MethodPost, "/v1/site/songs/"+id+"/result", result, nil)
 }
 
 type statusError struct {

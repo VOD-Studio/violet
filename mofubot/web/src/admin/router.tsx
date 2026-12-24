@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import {
 	createHashHistory,
 	createRootRoute,
@@ -13,7 +14,7 @@ import {
 } from "@tanstack/react-router";
 import { useState } from "react";
 import logo from "../../../logo/logo-sticker.svg";
-import { api, USAGE } from "./api.ts";
+import { api, type ServiceStatus, USAGE } from "./api.ts";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "./components/ui/sheet.tsx";
 import { ConnectionsPage } from "./connections.tsx";
 import { Icon, type IconName } from "./icon.tsx";
@@ -29,11 +30,13 @@ import { SongsPage } from "./songs.tsx";
 import { StickersPage } from "./stickers.tsx";
 import { Button, Empty, expire, Loading, Page, Skeleton, Thumb } from "./ui.tsx";
 import { UsagePage } from "./usage.tsx";
+import { VoicesPage } from "./voices.tsx";
 
 const PAGES = [
 	{ to: "/sites", label: "网站", icon: "site" },
 	{ to: "/personas", label: "人设", icon: "persona", gap: true },
 	{ to: "/stickers", label: "表情包", icon: "sticker" },
+	{ to: "/voices", label: "音色", icon: "mic" },
 	{ to: "/songs", label: "歌单", icon: "song" },
 	{ to: "/models", label: "模型", icon: "model", gap: true },
 	{ to: "/connections", label: "连接", icon: "link" },
@@ -47,6 +50,12 @@ const PINNED = new Set<string>(["/sites", "/personas", "/stickers", "/models"]);
 async function signOut() {
 	await api("DELETE", "session").catch(() => undefined);
 	expire();
+}
+
+/** 版本号，读到之前先占好位置 */
+function Version({ className }: { className?: string }) {
+	const { data } = useQuery({ ...read<ServiceStatus>("status"), staleTime: Number.POSITIVE_INFINITY, meta: { quiet: true } });
+	return <p className={cn("h-5 text-center text-mut text-sm/5 tabular-nums", className)}>{data && `MofuBot ${data.version}`}</p>;
 }
 
 function BottomBar() {
@@ -92,6 +101,7 @@ function BottomBar() {
 						<Button kind="plain" icon="power" className="col-span-2" onClick={signOut}>
 							退出
 						</Button>
+						<Version className="col-span-2" />
 					</div>
 				</SheetContent>
 			</Sheet>
@@ -125,6 +135,7 @@ function Layout() {
 				<Button kind="plain" icon="power" className="justify-items-start hover:bg-card/50" onClick={signOut}>
 					退出
 				</Button>
+				<Version className="mt-1 shrink-0" />
 			</nav>
 			<Outlet />
 			<BottomBar />
@@ -188,6 +199,7 @@ const routeTree = root.addChildren([
 	page("/models", ModelsPage, "models", "connections"),
 	page("/personas", PersonasPage, "personas", "sites"),
 	page("/stickers", StickersPage, "stickers"),
+	page("/voices", VoicesPage, "voices", "models"),
 	page("/songs", SongsPage, "songs", "personas"),
 	page("/connections", ConnectionsPage, "connections", "sites"),
 	page("/plugins", PluginsPage, "plugins", "sites"),

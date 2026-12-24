@@ -229,7 +229,7 @@ func (s *Service) left(ctx context.Context, b *strings.Builder, siteID string, l
 	if err != nil {
 		return err
 	}
-	songs, err := s.Models.CountSince(ctx, siteID, models.TaskSong, today)
+	songs, err := s.Models.SongsSince(ctx, siteID, today)
 	if err != nil {
 		return err
 	}

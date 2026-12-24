@@ -57,6 +57,7 @@ const LOOKS: Record<string, { icon: IconName; tone: Tone }> = {
 	image: { icon: "paint", tone: "peach" },
 	speech: { icon: "mic", tone: "pink" },
 	song: { icon: "song", tone: "lilac" },
+	cover: { icon: "persona", tone: "lemon" },
 	hearing: { icon: "hearing", tone: "sky" },
 };
 
@@ -66,6 +67,7 @@ const FITS: Record<string, Use[]> = {
 	image: ["image"],
 	speech: ["speech", "voice"],
 	song: ["song"],
+	cover: ["cover"],
 	hearing: ["hearing", "voice"],
 };
 
@@ -75,16 +77,17 @@ const USES: Record<CatalogModel["use"], string> = {
 	image: "画图",
 	speech: "说话",
 	song: "唱歌",
+	cover: "翻唱",
 	hearing: "听语音",
 	voice: "语音",
 	other: "其他",
 };
 
-/** 还没有模型可用的任务。看图可以用能看图的对话模型 */
+/** 还没有模型可用的任务。看图可以用能看图的对话模型，翻唱要另外运行服务，没有也不算缺 */
 function missingTasks({ tasks, models, routes }: ModelConfig) {
 	const chosen = (task: string) => models.filter((m) => routes[task]?.includes(m.id));
 	return tasks.filter(({ id, fallback }) => {
-		if (chosen(id).length > 0) return false;
+		if (id === "cover" || chosen(id).length > 0) return false;
 		const spare = chosen(fallback ?? "");
 		return id === "vision" ? !spare.some((m) => m.vision) : spare.length === 0;
 	});
@@ -642,7 +645,7 @@ function AddSource({ data, onAdded }: { data: ModelConfig; onAdded: (id: string)
 				</Button>
 			</div>
 			<p className="min-h-10 text-mut text-sm">
-				{vendor?.note && <span className="block">{vendor.note}</span>}
+				{(vendor?.note ?? kind?.help) && <span className="block">{vendor?.note ?? kind?.help}</span>}
 				{same
 					? `已经有“${same.name}”，密钥会加进去，一个用不了时自动换下一个。`
 					: `密钥只发给${vendor ? ` ${vendor.label}` : "这个地址"}，加密保存。模型会自动试用并配好。有多个密钥可以一起粘贴。`}
@@ -798,7 +801,8 @@ const UNITS = {
 	song: { label: "唱一首", per: 1_000_000 },
 };
 type Unit = (typeof UNITS)[keyof typeof UNITS];
-const unitOf = (use: string | undefined, speaks?: boolean) => (speaks ? UNITS.speech : use === "song" ? UNITS.song : undefined);
+const unitOf = (use: string | undefined, speaks?: boolean) =>
+	speaks ? UNITS.speech : use === "song" || use === "cover" ? UNITS.song : undefined;
 
 /** 价格。价目表里有时直接显示，不用填写；价格都为 0 表示交给价目表 */
 function Prices({

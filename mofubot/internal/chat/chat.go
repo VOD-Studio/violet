@@ -804,12 +804,16 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 	if level == called && !report && actions && !room.Comments {
 		asker = &protocol.ChatAsker{RoomID: roomID, MessageID: messages[target-1].ID}
 	}
+	messageID := ""
+	if level == called && !report {
+		messageID = messages[target-1].ID
+	}
 	var watch func([]protocol.Step, string)
 	if d != nil {
 		clean := cleaner(config.Chat, t)
 		watch = func(steps []protocol.Step, text string) { d.update(config, clean, steps, text) }
 	}
-	said, err := s.Assistant.Speak(ctx, assistant.Speech{Site: current, RoomID: roomID, Watch: watch, Mood: mood.Key(current.ID, roomID, room.Direct), Speaker: s.speaker(ctx, roomID, messages[target-1].Sender.ID, messages[target-1].Sender.Name), Rules: rules(*room, config, actions) + emojiRules(emojis), Situation: situation + s.elsewhere(ctx, current.ID, *room, config) + s.recall(ctx, current.ID, *room, config, messages, target) + s.lookBack(ctx, current.ID, *room, config, messages, target) + s.learned(ctx, current.ID, *room, config.Chat, messages), Text: request(messages, why.calls, target), Called: level == called && !report,
+	said, err := s.Assistant.Speak(ctx, assistant.Speech{Site: current, RoomID: roomID, MessageID: messageID, Watch: watch, Mood: mood.Key(current.ID, roomID, room.Direct), Speaker: s.speaker(ctx, roomID, messages[target-1].Sender.ID, messages[target-1].Sender.Name), Rules: rules(*room, config, actions) + emojiRules(emojis), Situation: situation + s.elsewhere(ctx, current.ID, *room, config) + s.recall(ctx, current.ID, *room, config, messages, target) + s.lookBack(ctx, current.ID, *room, config, messages, target) + s.learned(ctx, current.ID, *room, config.Chat, messages), Text: request(messages, why.calls, target), Called: level == called && !report,
 		Note: func(p persona.Persona) string {
 			if room.Direct {
 				return p.Private

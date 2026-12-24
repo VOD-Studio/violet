@@ -337,8 +337,8 @@ export function Widget({ config, chat, open, launcher, setOpen, navigate }: Widg
 	const wasOpen = useRef(false);
 
 	useEffect(() => {
-		// 触屏上聚焦输入框会弹出键盘，挡住半个窗口
-		if (open && !wasOpen.current) (matchMedia("(pointer: coarse)").matches ? panel : input).current?.focus();
+		// 不聚焦输入框：键盘弹出会挡住半个窗口，也会顶动正在打开的窗口
+		if (open && !wasOpen.current) panel.current?.focus();
 		else if (!open && wasOpen.current) button.current?.focus();
 		wasOpen.current = open;
 	}, [open]);

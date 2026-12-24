@@ -69,7 +69,11 @@ export function messagePreview(message: ChatMessage) {
 		);
 	return (
 		stripPlaceholdersForPreview(message.content ?? "", message.mentions).trim() ||
-		(isBotReplyActive(message.bot_reply) ? "正在回复…" : "文本消息")
+		(isBotReplyActive(message.bot_reply)
+			? "正在回复…"
+			: message.bot_reply
+				? "没有说话"
+				: "文本消息")
 	);
 }
 

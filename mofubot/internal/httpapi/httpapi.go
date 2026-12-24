@@ -3,6 +3,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/broker"
 	"github.com/VOD-Studio/mofubot/internal/chat"
 	"github.com/VOD-Studio/mofubot/internal/connect"
+	"github.com/VOD-Studio/mofubot/internal/cover"
 	"github.com/VOD-Studio/mofubot/internal/files"
 	"github.com/VOD-Studio/mofubot/internal/journal"
 	"github.com/VOD-Studio/mofubot/internal/logs"
@@ -41,6 +43,7 @@ type Deps struct {
 	Memory      *memory.Service
 	Stickers    *sticker.Service
 	Songs       *songbook.Service
+	Covers      *cover.Service
 	Chat        *chat.Service
 	Connections *connect.Service
 	Reminders   *reminder.Service
@@ -51,8 +54,9 @@ type Deps struct {
 	Logs *logs.Buffer
 	// DataDir 是需要备份的数据目录。
 	DataDir string
-	// Version 是当前版本，Started 是启动时间。
+	// Version 是当前版本，Build 是构建时的提交，Started 是启动时间。
 	Version string
+	Build   string
 	Started time.Time
 	// Assets 是构建好的窗口脚本与后台页面。
 	Assets fs.FS
@@ -82,6 +86,7 @@ func New(d Deps) *Server {
 	s.pluginRoutes()
 	s.stickerRoutes()
 	s.songRoutes()
+	s.voiceRoutes()
 	s.platformRoutes()
 	s.fileRoutes()
 	s.assetRoutes()
@@ -263,6 +268,20 @@ func (s *Server) siteRoutes() {
 			return
 		}
 		noContent(w, r, s.Broker.Finish(current.ID, r.PathValue("id"), in))
+	})
+	handle("POST /v1/site/songs/{id}/result", func(w http.ResponseWriter, r *http.Request, current *site.Site) {
+		var in protocol.SongResult
+		// 另留出歌名等字段的余量。
+		if !decode(w, r, int64(base64.StdEncoding.EncodedLen(protocol.MaxSongAudio))+64<<10, &in) {
+			return
+		}
+		if in.Error == nil {
+			if _, err := in.Sound(); err != nil {
+				fail(w, r, fmt.Errorf("%w: %w", site.ErrInvalid, err))
+				return
+			}
+		}
+		noContent(w, r, s.Broker.FinishSong(current.ID, r.PathValue("id"), in))
 	})
 	handle("POST /v1/site/chat", func(w http.ResponseWriter, r *http.Request, current *site.Site) {
 		var in protocol.ChatIncoming

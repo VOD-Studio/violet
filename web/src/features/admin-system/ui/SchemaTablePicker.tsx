@@ -74,7 +74,6 @@ export function SchemaTablePicker({
 						aria-label="搜索 schema 或数据表名称"
 						leading={<Search className="size-4" />}
 						clearable
-						autoFocus
 						value={query}
 						onChange={(event) => setQuery(event.target.value)}
 						placeholder="搜索 schema 或表名"

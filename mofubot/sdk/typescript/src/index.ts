@@ -14,11 +14,13 @@ import {
 	MAX_DOCUMENTS_PER_PUSH,
 	MAX_REVOCATIONS,
 	type ManifestEntry,
+	type OriginalSong,
 	PROTOCOL_VERSION,
 	type Profile,
 	type Release,
 	type SiteEvent,
 	type SiteInfo,
+	type SongRequest,
 	type VerifiedIdentity,
 } from "./protocol.ts";
 
@@ -78,6 +80,8 @@ export interface MofuBotOptions {
 	 * 他决定之后，用 `complete` 或 `reject` 提交结果，编号是 `call.id`。
 	 */
 	onAsk?: (call: Call & { asker: ChatAsker }, spec: FunctionSpec) => Promise<never>;
+	/** 有人点歌时提供原曲，供 MofuBot 翻唱。只给有权使用的歌，没有时返回 null */
+	onSong?: (request: SongRequest) => Promise<OriginalSong | null>;
 	onError?: (error: unknown, context: string) => void;
 }
 
@@ -232,7 +236,13 @@ export class MofuBot {
 		const hello = (await this.#request(
 			"PUT",
 			"/v1/site",
-			{ ...this.#options.site, chat_actions: Boolean(this.#options.onAsk), protocol_version: PROTOCOL_VERSION, identity_keys },
+			{
+				...this.#options.site,
+				chat_actions: Boolean(this.#options.onAsk),
+				songs: Boolean(this.#options.onSong),
+				protocol_version: PROTOCOL_VERSION,
+				identity_keys,
+			},
 			signal,
 		)) as { site_id: string };
 		this.siteId = hello.site_id;
@@ -262,6 +272,8 @@ export class MofuBot {
 				await this.#options.onChat?.(event.chat);
 			} else if (event.type === "profile" && event.profile) {
 				await this.#options.onProfile?.(event.profile);
+			} else if (event.type === "song" && event.song && this.#options.onSong) {
+				await this.#request("POST", `/v1/site/songs/${event.song.id}/result`, await this.#song(event.song));
 			}
 		} catch (error) {
 			this.#report(error, event.type);
@@ -292,6 +304,16 @@ export class MofuBot {
 			if (error instanceof SiteError) return failure(error.code, error.message);
 			this.#report(error, call.function);
 			return failure("internal", "网站执行该功能时出错");
+		}
+	}
+
+	async #song(request: SongRequest): Promise<OriginalSong | { error: { code: string; message: string } }> {
+		try {
+			return (await this.#options.onSong?.(request)) ?? { error: { code: "not_found", message: "没有这首歌" } };
+		} catch (error) {
+			if (error instanceof SiteError) return { error: { code: error.code, message: error.message } };
+			this.#report(error, "song");
+			return { error: { code: "internal", message: "网站读取这首歌时出错" } };
 		}
 	}
 

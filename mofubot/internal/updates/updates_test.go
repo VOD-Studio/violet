@@ -23,6 +23,12 @@ func TestOwnChangelog(t *testing.T) {
 	}
 }
 
+func TestVersionComesFromTheChangelog(t *testing.T) {
+	if got, want := mofubot.Version(), Parse(mofubot.Changelog)[0].Version; got == "" || got != want {
+		t.Errorf("版本号是 %q，更新日志最上面的是 %q", got, want)
+	}
+}
+
 func TestAfter(t *testing.T) {
 	for _, c := range []struct {
 		a, b string

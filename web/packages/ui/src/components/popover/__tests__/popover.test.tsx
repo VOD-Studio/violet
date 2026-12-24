@@ -83,10 +83,10 @@ describe("Popover", () => {
 		await waitFor(() => expect(document.activeElement).toBe(trigger()));
 	});
 
-	it("打开后焦点进入面板的第一个控件", async () => {
+	it("第一个控件是输入框时，焦点落在面板本身", async () => {
 		render(<Filter />);
 		open();
-		await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("标签搜索")));
+		await waitFor(() => expect(document.activeElement).toBe(panel()));
 	});
 
 	it("点击面板外面关闭，焦点回到触发器", async () => {
@@ -118,7 +118,7 @@ describe("Popover", () => {
 	it("Esc 关闭，焦点回到触发器", async () => {
 		render(<Filter />);
 		open();
-		await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("标签搜索")));
+		await waitFor(() => expect(document.activeElement).toBe(panel()));
 		fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
 		await waitFor(() => expect(panel()).toBeNull());
 		await waitFor(() => expect(document.activeElement).toBe(trigger()));

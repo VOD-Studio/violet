@@ -220,40 +220,12 @@ export function ChatStandaloneMedia({
 			{replyCapsule}
 			<PhotoStack
 				className="w-full"
-				stageClassName="w-[82%]"
+				align={mine ? "end" : "start"}
+				stageClassName="w-56 max-w-full sm:w-64"
 				aspectClass={galleryAspectClass(layout.media[0])}
 				followOnCollapse={false}
-				overlay
 				images={stackImages}
 				onImageOpen={(index, trigger) => openGalleryItem(index, trigger ?? null)}
-				renderExpanded={({ images }) => (
-					<div
-						className={cn(
-							"grid gap-1",
-							images.length === 2 || images.length === 4
-								? "grid-cols-2"
-								: "grid-cols-3",
-						)}
-					>
-						{images.map((image, index) => (
-							<button
-								key={`${image.src}-${index}`}
-								type="button"
-								aria-label={`查看第 ${index + 1} 张图片`}
-								onClick={(event) => openGalleryItem(index, event.currentTarget)}
-								className="aspect-square overflow-hidden rounded-lg bg-muted/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-							>
-								<img
-									src={image.src}
-									alt={image.alt}
-									className="size-full object-cover"
-									loading="lazy"
-									draggable={false}
-								/>
-							</button>
-						))}
-					</div>
-				)}
 			/>
 			{captionSlot}
 		</div>

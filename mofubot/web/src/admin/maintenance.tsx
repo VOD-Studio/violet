@@ -51,7 +51,7 @@ export function MaintenancePage() {
 					<dl className="flex flex-col gap-2.5">
 						<Fact
 							label="版本"
-							value={/^[0-9a-f]{40}$/.test(status.version) ? status.version.slice(0, 7) : status.version}
+							value={[status.version, status.build && `(${status.build.slice(0, 7)})`].filter(Boolean).join(" ")}
 							className="bg-sky"
 						/>
 						<Fact label="已经运行" value={elapsed(Date.now() - Date.parse(status.started_at))} className="bg-lemon" />

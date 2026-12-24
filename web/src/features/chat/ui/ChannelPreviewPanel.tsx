@@ -6,6 +6,7 @@ import { Avatar, Button, Empty, ScrollArea, Skeleton } from "@violet/ui";
 import { ArrowLeft, Hash } from "lucide-react";
 import { toast } from "sonner";
 import { useChannelPreview, useChatChannels, useJoinChatChannel } from "../api/channels";
+import { isSilentBotReply } from "../lib/bot-process";
 import { formatRelativeTime, messagePreview } from "../lib/conversation";
 
 interface ChannelPreviewPanelProps {
@@ -21,7 +22,7 @@ export function ChannelPreviewPanel({ channelID, onBack, onJoined }: ChannelPrev
 	const preview = useChannelPreview(channelID);
 	const join = useJoinChatChannel();
 	// 预览按新的在前返回，阅读按时间顺序展示。
-	const messages = [...(preview.data?.data ?? [])].reverse();
+	const messages = (preview.data?.data ?? []).filter((m) => !isSilentBotReply(m)).reverse();
 
 	const onJoin = () =>
 		join.mutate(channelID, {

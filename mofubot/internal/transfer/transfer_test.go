@@ -63,6 +63,7 @@ func source(t *testing.T) (*Service, []byte) {
 	s.exec(t, `INSERT INTO pictures VALUES ('p1', 'c1', 'image/png', ?, 6)`, []byte(png))
 	s.exec(t, `INSERT INTO stickers (id, hash, mime, data, status, source, created_at) VALUES ('s1', 'h1', 'image/png', ?, 'approved', 'upload', 5), ('s2', 'h2', 'image/png', ?, 'approved', 'kit', 5)`, []byte(png), []byte(png))
 	s.exec(t, `INSERT INTO songs (id, hash, title, version, names, created_at, mime, data) VALUES ('g1', 'h3', '晴天', '抖音版', '["Sunny"]', 5, 'audio/mpeg', ?)`, []byte("ID3\x04song"))
+	s.exec(t, `INSERT INTO voices VALUES ('v1', 'h4', '小满的声音', '', 'female', 'zh', 5, 'audio/mpeg', ?)`, []byte("ID3\x04voice"))
 	if _, err := s.Sites.SaveAdded(t.Context(), id, site.Added{Title: "营业时间", Body: "九点到六点"}); err != nil {
 		t.Fatal(err)
 	}
@@ -101,8 +102,8 @@ func TestImport(t *testing.T) {
 	if !slices.Equal(preview.Counts, done.Counts) {
 		t.Fatalf("预览与结果不同：%v %v", preview.Counts, done.Counts)
 	}
-	if added, existing := totals(done); added != 9 || existing != 0 {
-		t.Fatalf("应新增 9 项：%+v", done.Counts)
+	if added, existing := totals(done); added != 10 || existing != 0 {
+		t.Fatalf("应新增 10 项：%+v", done.Counts)
 	}
 	for query, want := range map[string]string{
 		`SELECT json_extract(data, '$.timezone') FROM site_settings`: "Asia/Tokyo",
@@ -113,6 +114,7 @@ func TestImport(t *testing.T) {
 		`SELECT data FROM pictures`:                           png,
 		`SELECT group_concat(hash) FROM stickers`:             "h1",
 		`SELECT title || version || names || data FROM songs`: "晴天抖音版[\"Sunny\"]ID3\x04song",
+		`SELECT name || gender || data FROM voices`:           "小满的声音femaleID3\x04voice",
 		`SELECT things FROM room_memories`:                    `["龟背竹"]`,
 		`SELECT name FROM forgotten_people`:                   "小暗",
 		`SELECT json_extract(data, '$.body') FROM documents`:  "九点到六点",
@@ -127,7 +129,7 @@ func TestImport(t *testing.T) {
 		t.Fatal(err)
 	}
 	// 设置每次都会覆盖，其余已经存在。
-	if added, existing := totals(again); added != 1 || existing != 8 {
+	if added, existing := totals(again); added != 1 || existing != 9 {
 		t.Fatalf("重复导入不应新增：%+v", again.Counts)
 	}
 	if n := s.one(t, `SELECT count(*) FROM messages`); n != "4" {

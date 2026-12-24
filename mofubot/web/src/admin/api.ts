@@ -66,6 +66,8 @@ export interface Kind {
 	help?: string;
 	/** 只提供语音合成 */
 	speech_only?: boolean;
+	/** 能创建和复刻音色 */
+	makes_voices?: boolean;
 }
 /** 常见的模型服务，选好后只需填写密钥 */
 export interface Vendor {
@@ -155,13 +157,15 @@ export interface ModelConfig {
 }
 export interface ServiceStatus {
 	version: string;
+	/** 构建时的提交，本地构建时为空 */
+	build: string;
 	started_at: string;
 	bytes: number;
 	backup_at: string | null;
 }
 /** 来源提供的一个模型 */
 /** voice 既能说又能听 */
-export type Use = "chat" | "embedding" | "image" | "speech" | "song" | "hearing" | "voice" | "other";
+export type Use = "chat" | "embedding" | "image" | "speech" | "song" | "cover" | "hearing" | "voice" | "other";
 export interface CatalogModel {
 	id: string;
 	name?: string;
@@ -254,6 +258,8 @@ export interface Persona {
 	states?: string[];
 	state_chance?: number;
 	sticker_chance?: number;
+	/** 没有设置过时用 VOICE_CHANCE */
+	voice_chance?: number;
 	/** 默认优先使用的表情包分组或在线套组地址 */
 	sticker_groups?: string[];
 	boundaries?: string;
@@ -268,6 +274,8 @@ export interface Voice {
 	name?: string;
 	note?: string;
 	group?: string;
+	/** 不知道时没有 */
+	gender?: "female" | "male" | "neutral";
 }
 export interface PersonaLibrary {
 	personas: Persona[];
@@ -382,6 +390,39 @@ export interface Sticker {
 	uses: number;
 	/** 所在的分组，有一个启用就能用 */
 	groups: string[];
+}
+/** 自己做的音色 */
+export interface OwnVoice {
+	id: string;
+	name: string;
+	note: string;
+	gender: "" | "female" | "male" | "neutral";
+	language: string;
+	/** 在每个账号里的情况 */
+	copies: { account: string; source: string; key: ProviderKey; ready: boolean; error?: string }[];
+}
+/** 账号里已有、还没有收进来的音色 */
+export interface StrayVoice extends Voice {
+	source: string;
+	key: ProviderKey;
+}
+/** 等着做、正在做或没有做成的翻唱，做好后进歌单 */
+export interface Cover {
+	id: string;
+	title: string;
+	version: string;
+	persona: string;
+	state: "waiting" | "working" | "failed";
+	/** 没有做成的原因 */
+	error?: string;
+	stage?: "queue" | "download" | "separate" | "convert" | "mix";
+	/** 这个阶段的进度，0 到 1 */
+	progress?: number;
+}
+export interface Covers {
+	covers: Cover[];
+	/** 还缺什么才能做翻唱，什么都不缺时为空 */
+	trouble: string;
 }
 /** 歌单里的一首歌 */
 export interface Song {

@@ -3,6 +3,7 @@ package voice
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"regexp"
@@ -11,16 +12,16 @@ import (
 	"unicode/utf8"
 
 	"github.com/VOD-Studio/mofubot/internal/assistant"
+	"github.com/VOD-Studio/mofubot/internal/cover"
 	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/models"
 	"github.com/VOD-Studio/mofubot/internal/settings"
 	"github.com/VOD-Studio/mofubot/internal/songbook"
-	"github.com/VOD-Studio/mofubot/internal/tune"
 	"github.com/VOD-Studio/mofubot/protocol"
 )
 
 // 哼一句也算唱，太长时对方要等很久。
-const minLyrics, maxLyrics, longest = 4, 300, 100
+const minLyrics, maxLyrics = 4, 300
 
 // wantsSinging 匹配可能想听它唱歌的话。
 var wantsSinging = regexp.MustCompile(`唱|歌|曲|哼|(?i:\bsing\b|\bsong\b)|歌って`)
@@ -28,27 +29,36 @@ var wantsSinging = regexp.MustCompile(`唱|歌|曲|哼|(?i:\bsing\b|\bsong\b)|�
 // sang 匹配说自己唱过了的话。
 var sang = regexp.MustCompile(posted.String() + `|(唱|哼)(好|完)了|(?i:\bi sang\b)|歌ったよ`)
 
+// wait 说明录歌要等多久，换声音做得慢。
+const wait = "要几分钟到十几分钟，录好会自动发到这里。"
+
 // maxListed 限制写进工具说明的歌名，更多的点到时再找。
 const maxListed, maxNear = 40, 5
 
 // sing 是唱歌工具。歌单里有的直接发成品；都唱不了、次数用完或没有唱成时，改为念出歌词。
-func (s *Service) sing(t assistant.Scope, say speaker, list []songbook.Song, voiced, songs bool) assistant.Tool {
-	titles := strings.Join(tune.Titles(), "、")
-	able := titles + "。没有点歌，或点的不在其中时，自己写 lyrics，旋律由程序谱；流行歌的原曲你唱不了，按那个主题现写，不照抄原词。"
+func (s *Service) sing(t assistant.Scope, say speaker, list []songbook.Song, songs, orders bool) assistant.Tool {
+	able, writes := "", songs || say != nil
+	if len(list) > 0 {
+		able = "会按原曲唱的有：" + repertoire(list) + "，对方没点歌时先从里面挑。"
+	}
+	if orders {
+		able += "没有列出的歌也照样写进 song，网站有原曲时会去录一段，录好后自动发到这里。"
+	}
 	switch {
-	case len(list) > 0 && (voiced || songs || say != nil):
-		able = repertoire(list) + "，这些带原曲的伴奏，对方没点歌时先从里面挑；没有伴奏的还有" + titles + "。点的都不在其中时，自己写 lyrics，旋律由程序谱，按那个主题现写，不照抄原词。"
-	case len(list) > 0:
-		able = repertoire(list) + "，这些带原曲的伴奏，对方没点歌时从里面挑一首。别的歌你现在唱不了，直说就好。"
+	case writes:
+		able += "没有点歌，或者点的歌没有原曲时，自己写 lyrics，曲子会另外谱好；按那个主题现写，不照抄原词。"
+	case !orders:
+		able += "别的歌你现在唱不了，直说就好。"
 	}
 	return assistant.Tool{
 		Name: "mofu_sing", Title: "唱歌", Icon: protocol.IconMusic, Commits: true,
 		Hint: wantsSinging, Claim: sang, Settles: true, Alone: true, Regret: "没唱成，等会儿再试试",
-		Description: "用你自己的声音唱一首歌，带伴奏，作为语音发出去，每次最多一首。对方要你唱歌、哼一段时就用它，不要用分享歌曲代替，也不要只把歌词打出来。对方点了歌就把歌名写进 song，会按原曲唱的有：" + able + "唱多长看你现在的心情和对方的要求：没精神或闹别扭就只哼一两句，平常唱四句，心情好、对方想多听时唱八到十二句。",
-		Parameters:  json.RawMessage(`{"type":"object","properties":{"song":{"type":"string","description":"对方点的歌名，没有点就不填"},"version":{"type":"string","description":"对方要的版本，例如“抖音版”，没说就不填"},"lyrics":{"type":"string","description":"自己写的歌词，每句一行，每句五到九个字最好唱，句数按现在的心情定。只写唱出来的词，不写段落标记和动作。唱上面列出的原曲时不填"},"style":{"type":"string","description":"曲风、速度和此刻的情绪，例如“轻快的民谣，唱得很开心”“慢悠悠的，有点困”。不要写歌手或歌曲的名字"}}}`),
+		Description: "用你自己的声音唱一首歌，带伴奏，作为语音发出去，每次最多一首。对方要你唱歌、哼一段时就用它，不要用分享歌曲代替，也不要只把歌词打出来。对方点了歌就把歌名写进 song。" + able + "唱多长看你现在的心情和对方的要求：没精神或闹别扭就只哼一两句，平常唱四句，心情好、对方想多听时唱八到十二句。",
+		Parameters:  json.RawMessage(`{"type":"object","properties":{"song":{"type":"string","description":"对方点的歌名，没有点就不填"},"artist":{"type":"string","description":"对方说到的歌手，没说就不填"},"version":{"type":"string","description":"对方要的版本，例如“抖音版”，没说就不填"},"lyrics":{"type":"string","description":"自己写的歌词，每句一行，句数按现在的心情定。只写唱出来的词，不写段落标记和动作。有原曲可唱时不填"},"style":{"type":"string","description":"曲风、速度和此刻的情绪，例如“轻快的民谣，唱得很开心”“慢悠悠的，有点困”。不要写歌手或歌曲的名字"}}}`),
 		Run: func(ctx context.Context, args json.RawMessage) (string, error) {
 			var in struct {
 				Song    string `json:"song"`
+				Artist  string `json:"artist"`
 				Version string `json:"version"`
 				Lyrics  string `json:"lyrics"`
 				Style   string `json:"style"`
@@ -65,25 +75,28 @@ func (s *Service) sing(t assistant.Scope, say speaker, list []songbook.Song, voi
 			if song != nil {
 				return s.play(ctx, t, *song, in.Version)
 			}
-			if !voiced && !songs && say == nil {
-				return "", failure(fmt.Sprintf("现在只会唱歌单里的：%s", repertoire(list)))
+			if orders && in.Song != "" {
+				if done, err := s.order(ctx, t, cover.Order{Title: in.Song, Artist: strings.TrimSpace(in.Artist), Version: strings.TrimSpace(in.Version)}); done != "" || err != nil {
+					return done, err
+				}
 			}
-			sheet, original := tune.Find(in.Song)
-			if !original && len(near) > 0 {
+			switch {
+			case writes:
+			case len(list) > 0:
+				return "", failure(fmt.Sprintf("现在只会唱歌单里的：%s", repertoire(list)))
+			case in.Song == "":
+				return "", failure("现在只能唱有原曲的歌，先问对方想听哪一首")
+			default:
+				return "", failure("没有找到这首歌的原曲，现在唱不了")
+			}
+			if len(near) > 0 {
 				return "", failure(fmt.Sprintf("歌单里没有《%s》，名字相近的有：%s。是其中一首就在 song 里写对歌名；都不是就不填 song，按这个主题自己写 lyrics，并说明不是原曲", in.Song, repertoire(near[:min(len(near), maxNear)])))
 			}
-			if original {
-				in.Lyrics = strings.Join(sheet.Lines, "\n")
-			} else {
-				if in.Lyrics == "" && in.Song != "" {
-					return "", failure(fmt.Sprintf("不会唱《%s》的原曲，会唱的有：%s。要唱就按这个主题自己写 lyrics", in.Song, titles))
-				}
-				if n := utf8.RuneCountInString(in.Lyrics); n < minLyrics || n > maxLyrics {
-					return "", failure("lyrics 需要 4 到 300 字")
-				}
-				if sheet = tune.Compose(in.Lyrics, in.Style); len(sheet.Phrases) == 0 || sheet.Seconds() > longest {
-					return "", failure("这份歌词唱不了，写成一到十六句，每句五到九个字")
-				}
+			if in.Lyrics == "" && in.Song != "" {
+				return "", failure(fmt.Sprintf("不会唱《%s》的原曲，要唱就按这个主题自己写 lyrics", in.Song))
+			}
+			if n := utf8.RuneCountInString(in.Lyrics); n < minLyrics || n > maxLyrics {
+				return "", failure("lyrics 需要 4 到 300 字")
 			}
 			config, err := s.Settings.Get(ctx, t.SiteID)
 			if err != nil {
@@ -93,16 +106,23 @@ func (s *Service) sing(t assistant.Scope, say speaker, list []songbook.Song, voi
 				return "", failure("歌词含有不能发送的词")
 			}
 			why := "现在没有能唱歌的模型"
-			if voiced || songs {
-				if why, err = s.perform(ctx, t, sheet, llm.Song{Lyrics: in.Lyrics, Style: in.Style}, config, voiced, songs); err != nil {
+			if songs {
+				var later bool
+				if later, why, err = s.perform(ctx, t, llm.Song{Lyrics: in.Lyrics, Style: in.Style}, config); err != nil {
 					return "", err
 				}
 				if why == "" {
-					done := "已经唱好，会作为语音发出去，不要把歌词再打一遍。"
-					if !original && in.Song != "" {
-						return done + "你不会《" + in.Song + "》的原曲，唱的是自己现编的，用一句话向对方说明，不要说这就是那首歌", nil
+					done, end := "已经唱好，会作为语音发出去，不要把歌词再打一遍。", "没有别的要说就只输出 [语音]"
+					if later {
+						done, end = "曲子写好了，正在用你的声音录，"+wait+"不要把歌词打出来。", "用一句话告诉对方等一会儿，不要说已经唱好了"
 					}
-					return done + "没有别的要说就只输出 [语音]", nil
+					if in.Song != "" {
+						done += "你不会《" + in.Song + "》的原曲，唱的是自己现编的，"
+						if end = "用一句话向对方说明，不要说这就是那首歌"; later {
+							end += "，也不要说已经唱好了"
+						}
+					}
+					return done + end, nil
 				}
 			}
 			if say == nil {
@@ -115,6 +135,29 @@ func (s *Service) sing(t assistant.Scope, say speaker, list []songbook.Song, voi
 			return why + "，所以只把歌词念了一遍发出去，不是唱的。用一句话老实告诉对方这是念的，不要说唱好了", nil
 		},
 	}
+}
+
+// order 向网站点一首歌，做好后另外发出。网站没有这首歌时返回空。
+func (s *Service) order(ctx context.Context, t assistant.Scope, o cover.Order) (string, error) {
+	config, err := s.Settings.Get(ctx, t.SiteID)
+	if err != nil {
+		return "", err
+	}
+	if settings.Blocked(o.Title, config.Chat.BlockedWords) {
+		return "", failure("歌名含有不能发送的词")
+	}
+	o.Persona, o.Room, o.Limit, o.Since = t.Persona.ID, cover.Room{Site: t.SiteID, Room: t.RoomID, Message: t.MessageID}, config.Limits.Songs, config.Today()
+	label, err := s.Covers.Order(ctx, o)
+	switch {
+	case errors.Is(err, cover.ErrFull):
+		return "", failure("今天唱歌的次数已经用完，明天再点")
+	case ctx.Err() != nil:
+		return "", ctx.Err()
+	case err != nil:
+		slog.Info("没有拿到点的歌", "site", t.SiteID, "title", o.Title, "error", err)
+		return "", nil
+	}
+	return "已经拿到" + label + "的原曲，正在用你的声音录，" + wait + "用一句话告诉对方等一会儿，不要说已经唱好了，也不要写歌词", nil
 }
 
 // repertoire 列出歌名，同一首歌的版本写在一起。
@@ -156,38 +199,35 @@ func (s *Service) play(ctx context.Context, t assistant.Scope, song songbook.Son
 	return done + "没有别的要说就只输出 [语音]", nil
 }
 
-// perform 唱一首歌，返回没有唱成的原因，成功时为空。先用人设说话的音色唱，不行再让音乐模型唱。
-func (s *Service) perform(ctx context.Context, t assistant.Scope, sheet tune.Sheet, song llm.Song, config settings.Settings, voiced, songs bool) (string, error) {
+// perform 让音乐模型写曲并唱出来，返回没有唱成的原因，成功时为空。
+// 有翻唱服务时再换成人设的声音，later 表示录好后另外发出。
+func (s *Service) perform(ctx context.Context, t assistant.Scope, song llm.Song, config settings.Settings) (later bool, why string, err error) {
 	release, ok, err := s.Quota.Reserve(ctx, t.SiteID, models.TaskSong, config.Limits.Songs, config.Today())
 	if err != nil {
-		return "", err
+		return false, "", err
 	}
 	if !ok {
-		return "今天唱歌的次数已经用完", nil
+		return false, "今天唱歌的次数已经用完", nil
 	}
 	defer release()
-	call := models.Call{Task: models.TaskSong, SiteID: t.SiteID}
-	var sound *llm.Sound
-	if voiced {
-		if sound, err = s.Models.SingAs(ctx, call, sheet, Of(t.Persona)); err != nil {
-			slog.Warn("用说话的音色唱歌失败", "site", t.SiteID, "error", err)
-		}
+	composed := song
+	if manner := strings.TrimSpace(t.Persona.Voice); manner != "" {
+		composed.Style = strings.TrimSpace(song.Style + "\nVocals: " + manner)
 	}
-	if sound == nil && songs && ctx.Err() == nil {
-		composed := song
-		if manner := strings.TrimSpace(t.Persona.Voice); manner != "" {
-			composed.Style = strings.TrimSpace(song.Style + "\nVocals: " + manner)
-		}
-		if sound, err = s.Models.Sing(ctx, call, composed); err != nil {
-			slog.Warn("唱歌失败", "site", t.SiteID, "error", err)
-		}
-	}
+	sound, err := s.Models.Sing(ctx, models.Call{Task: models.TaskSong, SiteID: t.SiteID}, composed)
 	if ctx.Err() != nil {
-		return "", ctx.Err()
+		return false, "", ctx.Err()
 	}
-	if sound == nil {
-		return "这次没有唱成", nil
+	if err != nil {
+		slog.Warn("唱歌失败", "site", t.SiteID, "error", err)
+		return false, "这次没有唱成", nil
+	}
+	if t.RoomID != "" && s.Covers.Ready(ctx) == nil {
+		if err = s.Covers.Revoice(ctx, *sound, song.Lyrics, t.Persona.ID, cover.Room{Site: t.SiteID, Room: t.RoomID, Message: t.MessageID}); err == nil {
+			return true, "", nil
+		}
+		slog.Warn("没能换成人设的声音，直接发出", "site", t.SiteID, "error", err)
 	}
 	t.AddVoice(song.Lyrics, sound.MIME, sound.Data)
-	return "", nil
+	return false, "", nil
 }

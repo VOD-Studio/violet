@@ -135,6 +135,16 @@ html {
 	inherits: false;
 	initial-value: 0px;
 }
+@keyframes fade-above {
+	to {
+		--fade-above: 24px;
+	}
+}
+@keyframes fade-below {
+	from {
+		--fade-below: 24px;
+	}
+}
 @property --fade-below {
 	syntax: "<length>";
 	inherits: false;
@@ -158,6 +168,19 @@ html {
 	}
 	.scroll[data-over="true"] > .scroll-view {
 		mask-image: linear-gradient(transparent, #000 var(--fade-above), #000 calc(100% - var(--fade-below)), transparent);
+	}
+	/* 只靠样式淡出还能继续滚的一边，用在不能换成 Scroll 的地方。不支持时没有淡出，不影响滚动 */
+	@supports (animation-timeline: scroll()) {
+		.scroll-edges {
+			mask-image: linear-gradient(transparent, #000 var(--fade-above), #000 calc(100% - var(--fade-below)), transparent);
+			animation:
+				fade-above linear both,
+				fade-below linear both;
+			animation-timeline: scroll(self), scroll(self);
+			animation-range:
+				0 24px,
+				calc(100% - 24px) 100%;
+		}
 	}
 	.scroll-track {
 		position: absolute;

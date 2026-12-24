@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
+import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -130,4 +131,40 @@ test("列出聊天室里能用的命令", async () => {
 	assert.equal((await quiet(false))?.requires_mention, true);
 	assert.equal((await quiet(true))?.requires_mention, undefined);
 	await assert.rejects(bot.chatCommands({ room: { id: "" } }), SiteError);
+});
+
+// 服务端只在真的有人点歌时才发出请求，因此这里直接扮演它。
+test("有人点歌时提供原曲，没有时说明原因", async () => {
+	const requests = [
+		{ id: "song_1", title: "雨天" },
+		{ id: "song_2", title: "雪天" },
+	];
+	const received: Record<string, unknown> = {};
+	const stopSongs = new AbortController();
+	const fake = createHttpServer(async (request, response) => {
+		let body = "";
+		for await (const chunk of request) body += chunk;
+		received[request.url ?? ""] = JSON.parse(body);
+		response.setHeader("content-type", "application/json");
+		if (request.url === "/v1/site") response.end(JSON.stringify({ site_id: "s1" }));
+		else if (request.url === "/v1/site/events")
+			response.end(JSON.stringify({ events: requests.splice(0).map((song) => ({ type: "song", song })) }));
+		else response.writeHead(204).end();
+	});
+	await new Promise<void>((resolve) => fake.listen(0, "127.0.0.1", resolve));
+	const site = new MofuBot({
+		endpoint: `http://127.0.0.1:${(fake.address() as { port: number }).port}`,
+		siteKey,
+		site: { name: "唱片店", url: "https://records.example", origins: [] },
+		onSong: async ({ title }) => (title === "雨天" ? { title, audio: "data:audio/mpeg;base64,AAAA" } : null),
+	});
+	const done = site.run(stopSongs.signal);
+	await until(async () => "/v1/site/songs/song_1/result" in received && "/v1/site/songs/song_2/result" in received);
+	stopSongs.abort();
+	await done;
+	fake.closeAllConnections();
+	await new Promise((resolve) => fake.close(resolve));
+	assert.equal((received["/v1/site"] as { songs: boolean }).songs, true);
+	assert.deepEqual(received["/v1/site/songs/song_1/result"], { title: "雨天", audio: "data:audio/mpeg;base64,AAAA" });
+	assert.deepEqual(received["/v1/site/songs/song_2/result"], { error: { code: "not_found", message: "没有这首歌" } });
 });

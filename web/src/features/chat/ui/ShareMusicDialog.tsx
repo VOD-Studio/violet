@@ -173,7 +173,6 @@ function ShareMusicSession({
 						)}
 					/>
 					<Input
-						autoFocus
 						value={queryInput}
 						onChange={(event) => setQueryInput(event.target.value)}
 						placeholder="搜索歌名、歌手，或粘贴网易云歌曲链接 / ID"

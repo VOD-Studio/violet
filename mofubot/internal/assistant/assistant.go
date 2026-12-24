@@ -82,6 +82,8 @@ type Scope struct {
 	Room bool
 	// RoomID 是所在的聊天室，不在聊天室里或没有对应的聊天室时为空。
 	RoomID string
+	// MessageID 是聊天室里正在回应的消息，没有明确回应谁时为空。
+	MessageID string
 	// Speaker 是聊天室里正在回应的人，窗口里为空，看 Owner 即可。
 	Speaker Speaker
 	// AddPicture 让回答附带一张生成的图片，当前场景不能发图时为空。

@@ -85,7 +85,8 @@ func registerChatFederationPaths(t *openapi3.T) {
 	mediaParams := openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), pathStrParam("messageId", "消息 ID"), pathStrParam("mediaID", "媒体联邦地址")}
 	get(t, "/chat/conversations/{conversationId}/messages/{messageId}/federated-media/{mediaID}", &openapi3.Operation{
 		Tags: []string{"聊天"}, Summary: "读取联邦消息里的媒体或文件", Security: secure,
-		Parameters: mediaParams,
+		Description: "每次读取都校验会话成员身份。图片带 ETag，内容未变时返回 304。",
+		Parameters:  mediaParams,
 		Responses: responses(200, &openapi3.ResponseRef{Value: &openapi3.Response{
 			Description: strPtr("媒体字节流（支持视频 Range 206）"), Content: openapi3.Content{
 				"image/*":                  {Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeString}, Format: "binary"}}},

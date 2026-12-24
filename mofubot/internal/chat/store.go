@@ -31,7 +31,7 @@ type Room struct {
 	Remember bool `json:"remember"`
 	// Circle 相同的群聊互通：共用记住的事和说法，也知道彼此最近在聊什么。为空表示不互通，私聊和评论区不能互通。
 	Circle string `json:"circle"`
-	// Announce 开启后，网站或 MofuBot 更新时把更新日志发到这个群。默认关闭，私聊和评论区不能开启。
+	// Announce 开启后，MofuBot 更新时把更新日志发到这个群。默认关闭，私聊和评论区不能开启。
 	Announce bool `json:"announce"`
 	// Frequency 覆盖网站的积极程度，nil 表示沿用。
 	Frequency   *float64  `json:"frequency"`

@@ -49,6 +49,8 @@ type Speech struct {
 	Cards bool
 	// Own 决定能使用哪些以 MofuBot 账号执行的功能，为空时都不能使用。
 	Own func(protocol.Function) bool
+	// MessageID 是正在回应的消息，过后才有结果的事用它引用原话，没有明确回应谁时为空。
+	MessageID string
 	// Asker 指向提出要求的消息，为空时不能代办任何事情。
 	Asker *protocol.ChatAsker
 	// Admin 表示提出要求的人是网站管理员。
@@ -124,7 +126,7 @@ func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 	owner := "room:" + s.RoomID
 	r := &run{Assistant: a, turn: newTurn("", func() {}), req: Request{Site: s.Site, Owner: owner, Text: s.Text}, settings: config, persona: p, own: s.Own, asker: s.Asker, askerAdmin: s.Admin, commit: s.Commit, once: s.Once, called: s.Called, watch: s.Watch}
 	r.scope = Scope{SiteID: s.Site.ID, Owner: owner, Admin: s.Admin, Persona: p, Text: s.Text,
-		SetSticker: r.setSticker, Room: true, RoomID: s.RoomID, Speaker: s.Speaker}
+		SetSticker: r.setSticker, Room: true, RoomID: s.RoomID, MessageID: s.MessageID, Speaker: s.Speaker}
 	if !s.NoPictures {
 		r.scope.AddPicture = func(_ context.Context, mime string, data []byte) error {
 			r.mu.Lock()

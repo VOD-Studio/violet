@@ -99,6 +99,7 @@ type fakeBot struct {
 	asked    []CommandsRequest
 	revoked  []string
 	releases [][]Release
+	songs    []SongResult
 }
 
 func (f *fakeBot) Connect(context.Context, Site, []domain.Function) (string, error) {
@@ -133,6 +134,11 @@ func (f *fakeBot) ChatCommands(_ context.Context, in CommandsRequest) ([]appchat
 func (f *fakeBot) Chat(_ context.Context, in Incoming) error { f.chat = append(f.chat, in); return nil }
 func (f *fakeBot) Finish(_ context.Context, _ string, r Result) error {
 	f.finished <- r
+	return nil
+}
+
+func (f *fakeBot) FinishSong(_ context.Context, _ string, r SongResult) error {
+	f.songs = append(f.songs, r)
 	return nil
 }
 

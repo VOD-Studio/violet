@@ -11,6 +11,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { openingFocus } from "../../lib/initial-focus";
 
 interface PopoverContextValue {
 	/** 触发器元素；用于命名面板、回收焦点与监测滚出视野。 */
@@ -97,6 +98,9 @@ interface PopoverContentProps extends ComponentProps<typeof PopoverPrimitive.Con
 	container?: HTMLElement | null;
 }
 
+const TABBABLE =
+	"button:not(:disabled), [href], input:not([type='hidden']):not(:disabled), select:not(:disabled), textarea:not(:disabled), [contenteditable]:not([contenteditable='false']), [tabindex]:not([tabindex='-1'])";
+
 /** 面板：默认在触发器下方、起点对齐，放不下翻到对面，仍放不下则贴边平移。 */
 function PopoverContent({
 	ref,
@@ -105,6 +109,7 @@ function PopoverContent({
 	sideOffset = 8,
 	collisionPadding = 8,
 	container,
+	onOpenAutoFocus,
 	onCloseAutoFocus,
 	...props
 }: PopoverContentProps) {
@@ -128,6 +133,15 @@ function PopoverContent({
 				sideOffset={sideOffset}
 				collisionPadding={collisionPadding}
 				aria-labelledby={props["aria-label"] === undefined ? trigger?.id : undefined}
+				onOpenAutoFocus={(event) => {
+					onOpenAutoFocus?.(event);
+					const content = contentRef.current;
+					if (event.defaultPrevented || !content) return;
+					const first = content.querySelector<HTMLElement>(TABBABLE);
+					if (openingFocus(content, first) !== content) return;
+					event.preventDefault();
+					content.focus({ preventScroll: true });
+				}}
 				onCloseAutoFocus={(event) => {
 					onCloseAutoFocus?.(event);
 					if (event.defaultPrevented) return;
