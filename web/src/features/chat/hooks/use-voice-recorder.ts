@@ -211,9 +211,13 @@ export function useVoiceRecorder(
 		const take = takeRef.current;
 		if (!take?.file) return;
 		const session = sessionRef.current;
+		const { file } = take;
 		// 上一段还没收好就接着录会丢掉它
-		await take.file.catch(() => undefined);
-		if (sessionRef.current !== session || takeRef.current !== take) return;
+		await file.catch(() => undefined);
+		// 等待期间可能又点了一次，先到的已经接着录了
+		if (sessionRef.current !== session || takeRef.current !== take || take.file !== file) {
+			return;
+		}
 		take.file = null;
 		for (const track of take.stream.getTracks()) track.enabled = true;
 		take.recorder = record(take);

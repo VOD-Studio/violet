@@ -97,6 +97,20 @@ it("暂停后可以试听，接着录会作废试听并把各段一起交出", a
 	expect(onRecorded).toHaveBeenCalledExactlyOnceWith(wav);
 });
 
+it("上一段还没转好时连点两次继续，只接着录一份", async () => {
+	const { result } = setup();
+	await act(async () => result.current.start());
+	speak(500);
+	const start = vi.spyOn(FakeRecorder.prototype, "start");
+	await act(async () => {
+		void result.current.pause();
+		void result.current.resume();
+		void result.current.resume();
+	});
+	expect(result.current.status).toBe("recording");
+	expect(start).toHaveBeenCalledOnce();
+});
+
 it("暂停时直接发送，沿用已经转好的文件", async () => {
 	const { result, onRecorded } = setup();
 	await act(async () => result.current.start());
