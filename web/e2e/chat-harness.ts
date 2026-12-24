@@ -63,12 +63,21 @@ const reply = (route: Route, data: unknown, paged = false) =>
 		json: { data, ...(paged ? { meta: { pagination: { limit: 50, has_more: false } } } : {}) },
 	});
 
+/** 会话里另外要有的消息，以及它们引用的站内文件。 */
+export interface ChatHarnessOptions {
+	newer?: readonly Record<string, unknown>[];
+	files?: Record<string, { contentType: string; body: Buffer }>;
+}
+
+/** 会话里的对方，供 `newer` 里的消息作为发送者。 */
+export { peer as chatPeer };
+
 /**
  * 装载隔离的聊天会话，页面交互仍使用真实组件。
  *
  * @remarks SSR 使用既有 contract_admin 身份，浏览器 API 全部在本页拦截。
  */
-export async function prepareChat(page: Page) {
+export async function prepareChat(page: Page, { newer = [], files = {} }: ChatHarnessOptions = {}) {
 	await page
 		.context()
 		.addCookies([{ name: "contract_admin", value: "1", url: "http://127.0.0.1:4173" }]);
@@ -92,12 +101,14 @@ export async function prepareChat(page: Page) {
 				body: readFileSync(file),
 			});
 		}
+		if (files[path]) return route.fulfill(files[path]);
 		if (!path.startsWith("/api/")) return route.continue();
 		if (path === "/api/v1/auth/me") return reply(route, { ...self, permissions: ["*"] });
 		if (path === "/api/v1/chat/conversations") return reply(route, [conversation], true);
 		if (path === "/api/v1/chat/conversations/c1") return reply(route, conversation);
 		if (path.endsWith("/members")) return reply(route, members);
-		if (path.endsWith("/messages")) return reply(route, [...messages].reverse(), true);
+		if (path.endsWith("/messages"))
+			return reply(route, [...messages, ...newer].reverse(), true);
 		if (path.endsWith("/contacts") || path === "/api/v1/chat/users")
 			return reply(route, [peer], true);
 		if (path === "/api/v1/chat/appearance") return reply(route, appearance);

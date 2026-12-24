@@ -1,21 +1,15 @@
-import { formatTime } from "@shared/ui/audio-preview/utils/format";
 import { stripPlaceholdersForPreview } from "@shared/ui/rich-text-input/use-rich-text-input";
-import {
-	Button,
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuTrigger,
-	iconProps,
-	Segmented,
-} from "@violet/ui";
-import { Images, Mic, Plus, Reply, Send, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { Button, iconProps, Segmented } from "@violet/ui";
+import { FileText, ImagePlay, Images, Mic, Music, Reply, Send, X } from "lucide-react";
+import { type KeyboardEvent, useRef, useState } from "react";
 import { type UseMessageComposerOptions, useMessageComposer } from "../hooks/use-message-composer";
-import { MAX_VOICE_SECONDS } from "../hooks/use-voice-recorder";
+import { useVoiceHold } from "../hooks/use-voice-hold";
 import { CHAT_FILE_ACCEPT } from "../lib/chat-file";
+import { scatter } from "../lib/particles";
 import { ChatRichInput } from "./ChatRichInput";
+import { ComposerAttachments } from "./ComposerAttachments";
 import { ShareMusicDialog } from "./ShareMusicDialog";
+import { VoiceHoldButton, VoiceRecorderBar } from "./VoiceRecorder";
 
 /** 回复预览与输入栏共用一张纸面。 */
 export interface MessageComposerProps extends UseMessageComposerOptions {
@@ -44,12 +38,40 @@ export function MessageComposer({
 		onCancelReply,
 		onMessageSent,
 	});
-	const inputAction = useRef<(() => void) | null>(null);
-	const videoInputRef = useRef<HTMLInputElement>(null);
 	const fileInputRef = useRef<HTMLInputElement>(null);
+	const mediaInputRef = useRef<HTMLInputElement>(null);
+	const actionRef = useRef<HTMLButtonElement>(null);
+	const recorderRef = useRef<HTMLDivElement>(null);
 	const [musicDialogOpen, setMusicDialogOpen] = useState(false);
 	const { voice } = composer;
 	const recording = voice.status !== "idle";
+	const cancelVoice = () => {
+		if (recorderRef.current) scatter(recorderRef.current);
+		voice.cancel();
+		// 删除键随录音栏一起消失，焦点留在原处的麦克风上
+		actionRef.current?.focus({ preventScroll: true });
+	};
+	const hold = useVoiceHold(voice, !composer.canSend, cancelVoice);
+	const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+		if (event.key === "Escape" && recording) {
+			event.preventDefault();
+			cancelVoice();
+			return;
+		}
+		composer.onKeyDown(event);
+	};
+	// 右端始终是同一个按钮：没有内容时录音，有内容时发送，切换时位置和焦点都不变
+	const action =
+		recording && !hold.holding
+			? { label: "发送语音", title: "发送语音", run: voice.finish }
+			: composer.canSend
+				? {
+						label: "发送消息",
+						title: "发送（Enter），Shift+Enter 换行",
+						run: composer.sendMessage,
+					}
+				: { label: "录制语音", title: "录制语音，触屏上按住说话", run: voice.start };
+	const sends = action.run !== voice.start;
 	const placeholder =
 		conversationKind === "channel"
 			? `在 ${conversationTitle} 说点什么`
@@ -60,7 +82,7 @@ export function MessageComposer({
 	return (
 		<div
 			ref={composer.composerRef}
-			onKeyDown={composer.onKeyDown}
+			onKeyDown={onKeyDown}
 			className="flex max-h-[50%] min-h-0 shrink-0 flex-col border-t border-border bg-card px-(--chat-gutter) pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 md:pb-3"
 		>
 			<div className="relative flex min-h-0 w-full flex-col">
@@ -68,7 +90,7 @@ export function MessageComposer({
 					<ChatRichInput
 						inputClassName="min-h-10 py-2 text-[15px] leading-6"
 						inlineHeader={
-							(replyTarget || recording || composer.canChooseImageSendMode) && (
+							(replyTarget || composer.canChooseImageSendMode) && (
 								<div className="divide-y divide-border border-b border-border">
 									{replyTarget && (
 										<div className="flex items-center gap-2 px-3 py-1.5">
@@ -113,42 +135,6 @@ export function MessageComposer({
 											</Button>
 										</div>
 									)}
-									{recording && (
-										<div className="flex items-center gap-2 px-3 py-1.5">
-											<Mic className="size-3.5 shrink-0 text-destructive" />
-											<span
-												role="status"
-												className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
-											>
-												{voice.status === "starting"
-													? "正在打开麦克风…"
-													: voice.status === "encoding"
-														? "正在处理录音…"
-														: "正在录音"}
-											</span>
-											{voice.status === "recording" && (
-												<span className="text-xs tabular-nums text-muted-foreground">
-													{formatTime(voice.seconds)} /{" "}
-													{formatTime(MAX_VOICE_SECONDS)}
-												</span>
-											)}
-											<Button
-												onClick={voice.cancel}
-												size="sm"
-												variant="ghost"
-											>
-												取消
-											</Button>
-											<Button
-												disabled={voice.status !== "recording"}
-												onClick={voice.finish}
-												size="sm"
-												variant="primary"
-											>
-												发送语音
-											</Button>
-										</div>
-									)}
 									{composer.canChooseImageSendMode && (
 										<div className="flex items-center justify-between gap-2 px-3 py-1.5">
 											<div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
@@ -190,116 +176,79 @@ export function MessageComposer({
 						resetNonce={composer.resetNonce}
 						onImageUploadsChange={composer.onImagesChange}
 						mentionCandidates={composer.mentionCandidates}
-						renderInlineActions={({
-							attachImage,
-							canAttachImage,
-							startMention,
-							emojiPicker,
-						}) => ({
+						inlineOverlay={
+							recording
+								? {
+										// 按住时让输入框继续持有焦点，软键盘不收起，按钮才不会从手指下移开
+										keepFocus: hold.holding,
+										content: (
+											<VoiceRecorderBar
+												ref={recorderRef}
+												voice={voice}
+												hold={hold}
+												onCancel={cancelVoice}
+											/>
+										),
+									}
+								: undefined
+						}
+						renderInlineActions={({ emojiPicker }) => ({
 							start: (
-								<DropdownMenu
-									modal={false}
-									onOpenChange={(open) => {
-										if (open) inputAction.current = null;
-									}}
-								>
-									<DropdownMenuTrigger asChild>
-										<Button
-											aria-label="添加内容"
-											iconOnly
-											size="sm"
-											title="添加图片、视频、文件、语音、音乐或提及成员"
-											variant="ghost"
-										>
-											<Plus className="size-5" />
-										</Button>
-									</DropdownMenuTrigger>
-									<DropdownMenuContent
-										align="start"
-										side="top"
-										onCloseAutoFocus={(event) => {
-											const action = inputAction.current;
-											inputAction.current = null;
-											if (action) {
-												event.preventDefault();
-												action();
-											}
-										}}
-									>
-										{attachImage && (
-											<DropdownMenuItem
-												disabled={!canAttachImage}
-												onSelect={attachImage}
-											>
-												添加图片
-											</DropdownMenuItem>
-										)}
-										<DropdownMenuItem
-											onSelect={() => {
-												videoInputRef.current?.click();
-											}}
-										>
-											发送视频
-										</DropdownMenuItem>
-										<DropdownMenuItem
-											onSelect={() => {
-												fileInputRef.current?.click();
-											}}
-										>
-											发送文件
-										</DropdownMenuItem>
-										<DropdownMenuItem
-											disabled={recording}
-											onSelect={voice.start}
-										>
-											录制语音
-										</DropdownMenuItem>
-										<DropdownMenuItem
-											onSelect={() => {
-												setMusicDialogOpen(true);
-											}}
-										>
-											分享音乐
-										</DropdownMenuItem>
-										<DropdownMenuItem
-											disabled={!startMention}
-											onSelect={() => {
-												inputAction.current = startMention;
-											}}
-										>
-											提及成员
-										</DropdownMenuItem>
-									</DropdownMenuContent>
-								</DropdownMenu>
+								<ComposerAttachments
+									items={[
+										{
+											icon: ImagePlay,
+											label: "图片和视频",
+											onSelect: () => mediaInputRef.current?.click(),
+										},
+										{
+											icon: FileText,
+											label: "文件",
+											onSelect: () => fileInputRef.current?.click(),
+										},
+										{
+											icon: Music,
+											label: "音乐",
+											onSelect: () => setMusicDialogOpen(true),
+										},
+									]}
+								/>
 							),
 							end: emojiPicker,
 						})}
 						toolbarEnd={
 							<Button
-								aria-label="发送消息"
-								title="发送（Enter），Shift+Enter 换行"
-								disabled={!composer.canSend}
-								onClick={composer.sendMessage}
+								ref={actionRef}
+								aria-label={action.label}
+								title={action.title}
+								loading={
+									!hold.holding &&
+									(voice.status === "starting" || voice.status === "encoding")
+								}
 								iconOnly
 								size="sm"
-								variant="primary"
+								variant={sends ? "primary" : "ghost"}
+								className="touch-none select-none [-webkit-touch-callout:none]"
+								{...hold.handlers}
+								onClick={() => {
+									if (!hold.consumeClick()) action.run();
+								}}
 							>
-								<Send className="size-4" />
+								{sends ? <Send className="size-4" /> : <Mic className="size-4" />}
 							</Button>
 						}
 					/>
 					<input
-						ref={videoInputRef}
+						ref={mediaInputRef}
 						type="file"
-						accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
-						aria-label="选择视频文件"
+						multiple
+						accept="image/*,video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
+						aria-label="选择图片或视频"
 						className="hidden"
 						onChange={(event) => {
-							const file = event.target.files?.[0];
+							const files = [...(event.target.files ?? [])];
 							event.target.value = "";
-							if (file) {
-								composer.sendVideo(file);
-							}
+							if (files.length > 0) composer.attachMedia(files);
 						}}
 					/>
 					<input
@@ -316,6 +265,9 @@ export function MessageComposer({
 							}
 						}}
 					/>
+					{hold.holding && (
+						<VoiceHoldButton anchorRef={actionRef} voice={voice} hold={hold} />
+					)}
 					<ShareMusicDialog
 						open={musicDialogOpen}
 						onOpenChange={setMusicDialogOpen}
