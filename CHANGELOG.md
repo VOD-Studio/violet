@@ -7,6 +7,23 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.36](https://github.com/VOD-Studio/violet/compare/v2.34.35...v2.34.36) (2026-12-24)
+
+
+### 新增
+
+* **mofubot:** 新增歌单，点歌时直接发做好的翻唱 ([2b2469b](https://github.com/VOD-Studio/violet/commit/2b2469bb09685dcc813a986c3443f51ca3b1b8d5))
+
+
+### 修复
+
+* **mofubot:** 压缩机器人发来的歌曲时保留立体声 ([42eb518](https://github.com/VOD-Studio/violet/commit/42eb518628b5fd5c184b9cc294256e6f5483d845))
+
+
+### 性能优化
+
+* **media:** 复用机器人已发过的语音文件 ([15efbad](https://github.com/VOD-Studio/violet/commit/15efbad8039a8bb20d8fc1c5117fabb4d47f659a))
+
 ## [2.34.35](https://github.com/VOD-Studio/violet/compare/v2.34.34...v2.34.35) (2026-12-24)
 
 
