@@ -267,6 +267,21 @@ func TestChatReportsWhatWasDecided(t *testing.T) {
 	if r.next(); !strings.Contains(r.model.lastMessages(), "没有办成") {
 		t.Error("没办成时应说明")
 	}
+
+	// 暂停时不能说话，恢复后再说。
+	call = ask()
+	r.say("小明", "@Mofu /安静 10", mention)
+	r.next()
+	if err := r.client.Complete(t.Context(), call.ID, map[string]string{"order_id": "B-42"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	r.quiet()
+	r.model.script(reply{text: "刚才那单也下好了"})
+	r.say("小明", "@Mofu /醒醒", mention)
+	r.next()
+	if m := r.next(); m.Text != "刚才那单也下好了" || !strings.Contains(r.model.lastMessages(), "B-42") {
+		t.Fatalf("恢复后应补上结果：%+v", m)
+	}
 }
 
 func TestChatPluginCommands(t *testing.T) {

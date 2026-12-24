@@ -566,13 +566,16 @@ func (s *Service) handle(current *site.Site, roomID string, l *live) {
 	switch result {
 	case spoke:
 		l.unseen, l.spokeAt, l.silent, l.chain = max(l.unseen-unseen, 0), time.Now(), 0, l.chain+1
-	case passed:
+	case passed, away:
 		l.unseen = max(l.unseen-unseen, 0)
 		if level == overheard {
 			l.silent++
 		}
 	case waiting:
 		l.waiting = true
+	}
+	if !interrupted && (result == away || err != nil) {
+		s.retell(l, why.decided, current, roomID)
 	}
 	switch {
 	case l.level != ignore:
@@ -604,6 +607,8 @@ const (
 	waiting
 	// passed 看过之后没有说话。
 	passed
+	// away 现在不能说话，例如暂停中、网站没连上或超出预算。
+	away
 	spoke
 )
 
@@ -619,7 +624,7 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 	}
 	now, reach := time.Now(), s.reach(current, roomID)
 	if !config.Chat.Enabled || now.Before(room.PausedUntil) || !s.Assistant.Models.Ready(ctx, models.TaskChat) || !reach.Online {
-		return passed, nil
+		return away, nil
 	}
 	if level == overheard {
 		base := config.Chat.Frequency
@@ -636,7 +641,7 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 		}
 	}
 	if over, err := s.Assistant.OverBudget(ctx, current.ID, config); err != nil || over {
-		return passed, err
+		return away, err
 	}
 	s.listen(ctx, current.ID, roomID, l, config.Chat.BlockedWords)
 	s.lookAtImages(ctx, current.ID, roomID, l)
