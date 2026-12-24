@@ -7,6 +7,22 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.30](https://github.com/VOD-Studio/violet/compare/v2.34.29...v2.34.30) (2026-12-24)
+
+
+### 新增
+
+* **mofubot:** 自动账号的名字和头像跟着人设 ([67ed6eb](https://github.com/VOD-Studio/violet/commit/67ed6eb776c42617bc9412fbf25ae1ec362f5dc8))
+* **mofubot:** 说到做到、看得到引用、心情会变、换人设马上生效 ([829baa7](https://github.com/VOD-Studio/violet/commit/829baa7f19aa0a22b54894ff0d59207e5a7d7c04))
+* **mofubot:** 转交聊天消息时附上被回复的内容 ([de85684](https://github.com/VOD-Studio/violet/commit/de856842e515cfb9aad12035a17a56c3cb27e19e))
+
+
+### 修复
+
+* **chat:** 引用和推送预览用昵称显示提及 ([4408551](https://github.com/VOD-Studio/violet/commit/440855109fe75dd685c349cd5842038fc5578f05))
+* **web:** 发出的图片不再闪空，重新发送按钮放到气泡旁 ([169bf84](https://github.com/VOD-Studio/violet/commit/169bf8470018ecee3187746363bbd15175e62e8a))
+* **web:** 聊天预览用昵称显示提及 ([5e4c7a5](https://github.com/VOD-Studio/violet/commit/5e4c7a50fb8e61efef71785145adfe304e7a982f))
+
 ## [2.34.29](https://github.com/VOD-Studio/violet/compare/v2.34.28...v2.34.29) (2026-12-24)
 
 
