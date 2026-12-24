@@ -5,17 +5,18 @@ import { barCount, clock, loudness } from "./waveform.ts";
 const STEP = 5;
 const HEIGHT = 26;
 
-/** 解码 data: 里的语音。页面的安全策略不允许 fetch 这种地址，所以自己还原字节 */
-async function decode(src: string) {
+/** 量出 data: 里语音的时长和波形，不留住解码后的声音。页面的安全策略不允许 fetch 这种地址，所以自己还原字节 */
+async function measure(src: string) {
 	const bytes = Uint8Array.from(atob(src.slice(src.indexOf(",") + 1)), (c) => c.charCodeAt(0));
-	return new OfflineAudioContext(1, 1, 8000).decodeAudioData(bytes.buffer);
+	const sound = await new OfflineAudioContext(1, 1, 8000).decodeAudioData(bytes.buffer);
+	return { seconds: sound.duration, bars: loudness(sound.getChannelData(0), barCount(sound.duration)) };
 }
 
 /** 一条语音：点一下播放，波形跟着填满，可以拖动。说的内容收起来，点按钮才显示 */
 export function Voice({ src, text, mine }: { src: string; text?: string; mine?: boolean }) {
 	const audio = useRef<HTMLAudioElement>(null);
 	const wave = useRef<HTMLDivElement>(null);
-	const [sound, setSound] = useState<AudioBuffer | null>(null);
+	const [sound, setSound] = useState<Awaited<ReturnType<typeof measure>> | null>(null);
 	const [length, setLength] = useState(0);
 	const [at, setAt] = useState(0);
 	const [playing, setPlaying] = useState(false);
@@ -26,7 +27,7 @@ export function Voice({ src, text, mine }: { src: string; text?: string; mine?: 
 	useEffect(() => {
 		let current = true;
 		// 画不出波形也能播放，显示成一排圆点
-		decode(src).then(
+		measure(src).then(
 			(next) => current && setSound(next),
 			() => {},
 		);
@@ -35,7 +36,7 @@ export function Voice({ src, text, mine }: { src: string; text?: string; mine?: 
 		};
 	}, [src]);
 
-	const seconds = length || sound?.duration || 0;
+	const seconds = length || sound?.seconds || 0;
 	const played = seconds ? Math.min(1, at / seconds) : 0;
 	// 播放时逐帧推进，timeupdate 每秒只有几次
 	useEffect(() => {
@@ -50,9 +51,8 @@ export function Voice({ src, text, mine }: { src: string; text?: string; mine?: 
 		if (!playing) wave.current?.style.setProperty("--played", `${played * 100}%`);
 	}, [playing, played]);
 
-	const count = barCount(seconds || (text?.length ?? 0) / 4.5);
-	const bars = sound ? loudness(sound.getChannelData(0), count) : Array<number>(count).fill(0);
-	const width = count * STEP - 2;
+	const bars = sound?.bars ?? Array<number>(barCount(seconds || (text?.length ?? 0) / 4.5)).fill(0);
+	const width = bars.length * STEP - 2;
 	const lines = bars
 		.map((v, i) => {
 			const height = Math.max(0.01, v * (HEIGHT - 3));
