@@ -24,6 +24,7 @@ type MockStep = {
 	id: string;
 	kind?: "think";
 	name: string;
+	icon?: string;
 	detail?: string;
 	text?: string;
 	status: "running" | "completed" | "failed";
@@ -42,6 +43,7 @@ const thinking: MockStep = {
 const searching: MockStep = {
 	id: "step_2",
 	name: "联网检索",
+	icon: "web",
 	detail: "虎尾兰 养护",
 	status: "running",
 };
@@ -195,7 +197,7 @@ test("自动账号的回复随生成更新，断线后回查最新内容", async
 	const collapsed = await bodyBounds();
 	await line.click();
 	await expect(bubble.getByText("先看看有没有新资料")).toBeVisible();
-	await expect(bubble.getByRole("link", { name: /虎尾兰怎么养/ })).toHaveAttribute(
+	await expect(bubble.getByRole("link", { name: /虎尾兰怎么养/ }).first()).toHaveAttribute(
 		"href",
 		"https://www.example.com/care",
 	);
@@ -220,7 +222,9 @@ test("自动账号的回复随生成更新，断线后回查最新内容", async
 	expect(replyWidth, "短回复随内容收缩，不占满消息列").toBeLessThan(messageWidth * 0.75);
 	await page.setViewportSize({ width: 375, height: 812 });
 	await reloaded.getByRole("button", { name: /看了 2 个来源/ }).click();
-	await expect(reloaded.getByText("多久浇一次水")).toBeVisible();
+	await expect(reloaded.getByText("多久浇一次水").first()).toBeVisible();
+	await reloaded.getByRole("button", { name: "2 个来源", exact: true }).click();
+	await expect(reloaded.getByText("多久浇一次水").last()).toBeInViewport();
 	const bounds = await reloaded.boundingBox();
 	expect(bounds).not.toBeNull();
 	expect(bounds?.x ?? -1).toBeGreaterThanOrEqual(0);

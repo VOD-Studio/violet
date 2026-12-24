@@ -1,8 +1,60 @@
 import { iconProps } from "@violet/ui";
 import { cn } from "cn";
-import { Check, ChevronRight, CircleAlert, Lightbulb, LoaderCircle, Search } from "lucide-react";
-import { useId, useState } from "react";
-import { type BotStep, sourceHost, summarizeBotSteps } from "../lib/bot-process";
+import {
+	AudioLines,
+	Bookmark,
+	BookOpen,
+	Bot,
+	ChartNoAxesColumn,
+	Check,
+	ChevronRight,
+	CircleAlert,
+	Clock,
+	FileText,
+	Globe,
+	Image,
+	Lightbulb,
+	ListTodo,
+	LoaderCircle,
+	type LucideIcon,
+	MessagesSquare,
+	Music,
+	PenLine,
+	Search,
+} from "lucide-react";
+import { type ReactNode, useId, useState } from "react";
+import {
+	allBotSources,
+	type BotStep,
+	leadingBotStep,
+	sourceHost,
+	summarizeBotSteps,
+} from "../lib/bot-process";
+import { BotSourceIcon, BotSourceList } from "./BotSources";
+
+/** 键与 MofuBot 接入协议里步骤的 icon 相同。 */
+const STEP_ICONS: Record<string, LucideIcon> = {
+	search: Search,
+	web: Globe,
+	read: BookOpen,
+	memory: Bookmark,
+	chat: MessagesSquare,
+	file: FileText,
+	list: ListTodo,
+	time: Clock,
+	usage: ChartNoAxesColumn,
+	image: Image,
+	music: Music,
+	voice: AudioLines,
+	write: PenLine,
+	agent: Bot,
+};
+
+function StepKindIcon({ step, className }: { step: BotStep; className?: string }) {
+	const known = Object.hasOwn(STEP_ICONS, step.icon ?? "") ? STEP_ICONS[step.icon ?? ""] : Check;
+	const Icon = step.kind === "think" ? Lightbulb : known;
+	return <Icon {...iconProps(14, className)} aria-hidden />;
+}
 
 function StepIcon({ step }: { step: BotStep }) {
 	if (step.state === "running") {
@@ -16,8 +68,7 @@ function StepIcon({ step }: { step: BotStep }) {
 	if (step.state === "failed") {
 		return <CircleAlert {...iconProps(14, "text-warning")} aria-hidden />;
 	}
-	const Icon = step.kind === "think" ? Lightbulb : step.sources.length > 0 ? Search : Check;
-	return <Icon {...iconProps(14)} aria-hidden />;
+	return <StepKindIcon step={step} />;
 }
 
 function Step({ step }: { step: BotStep }) {
@@ -43,25 +94,7 @@ function Step({ step }: { step: BotStep }) {
 					</p>
 				)}
 				{step.sources.length > 0 && (
-					<ul className="mt-1.5 flex flex-col rounded-lg bg-muted/60 p-1">
-						{step.sources.map((source) => (
-							<li key={source.url}>
-								<a
-									href={source.url}
-									target="_blank"
-									rel="noopener noreferrer"
-									className="flex min-w-0 flex-col rounded-md px-2 py-1 transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:flex-row sm:items-baseline sm:gap-3"
-								>
-									<span className="min-w-0 truncate sm:flex-1 text-foreground">
-										{source.title || sourceHost(source.url)}
-									</span>
-									<span className="min-w-0 truncate text-xs sm:max-w-2/5 sm:shrink-0">
-										{sourceHost(source.url)}
-									</span>
-								</a>
-							</li>
-						))}
-					</ul>
+					<BotSourceList sources={step.sources} className="mt-1.5" />
 				)}
 				{step.raw.map((item) => (
 					<div key={item.label} className="mt-1.5">
@@ -76,25 +109,16 @@ function Step({ step }: { step: BotStep }) {
 	);
 }
 
-/** 生成过程的数据。 */
-export interface BotProcessProps {
-	steps: BotStep[];
-	/** 还在生成。 */
-	live: boolean;
+interface DisclosureProps {
+	/** 按钮上的内容。 */
+	label: ReactNode;
+	children: ReactNode;
 }
 
-/** 回复之前想了什么、查了什么：平时一行，点开看全部。 */
-export function BotProcess({ steps, live }: BotProcessProps) {
+/** 一行按钮和它展开的内容。 */
+function Disclosure({ label, children }: DisclosureProps) {
 	const [open, setOpen] = useState(false);
 	const panelID = useId();
-	const summary = (
-		<span className={cn("min-w-0 truncate", live && "chat-bot-working")}>
-			{summarizeBotSteps(steps, live)}
-		</span>
-	);
-	if (steps.length === 0) {
-		return <p className="flex h-7 items-center text-[13px] text-muted-foreground">{summary}</p>;
-	}
 	return (
 		<div className="w-full min-w-0 text-[13px] leading-5 text-muted-foreground">
 			<button
@@ -102,9 +126,9 @@ export function BotProcess({ steps, live }: BotProcessProps) {
 				aria-expanded={open}
 				aria-controls={panelID}
 				onClick={() => setOpen(!open)}
-				className="flex h-7 max-w-full items-center gap-1 rounded-md text-start transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+				className="flex h-7 max-w-full items-center gap-1.5 rounded-md text-start transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
 			>
-				{summary}
+				{label}
 				<ChevronRight
 					{...iconProps(
 						14,
@@ -127,14 +151,81 @@ export function BotProcess({ steps, live }: BotProcessProps) {
 						: "grid-rows-[0fr] opacity-0",
 				)}
 			>
-				<div className="min-h-0 overflow-hidden">
-					<ol className="pt-1.5 pb-2">
-						{steps.map((step) => (
-							<Step key={step.key} step={step} />
-						))}
-					</ol>
-				</div>
+				<div className="min-h-0 overflow-hidden">{children}</div>
 			</div>
 		</div>
+	);
+}
+
+/** 生成过程的数据。 */
+export interface BotProcessProps {
+	steps: BotStep[];
+	/** 还在生成。 */
+	live: boolean;
+}
+
+/** 回复之前想了什么、查了什么：平时一行，点开看全部。 */
+export function BotProcess({ steps, live }: BotProcessProps) {
+	const leading = leadingBotStep(steps, live);
+	const summary = (
+		<span className={cn("min-w-0 truncate", live && "chat-bot-working")}>
+			{summarizeBotSteps(steps, live)}
+		</span>
+	);
+	if (!leading) {
+		return (
+			<p className="flex h-7 items-center gap-1.5 text-[13px] text-muted-foreground">
+				<Lightbulb {...iconProps(14, "shrink-0")} aria-hidden />
+				{summary}
+			</p>
+		);
+	}
+	return (
+		<Disclosure
+			label={
+				<>
+					<StepKindIcon step={leading} className="shrink-0" />
+					{summary}
+				</>
+			}
+		>
+			<ol className="pt-1.5 pb-2">
+				{steps.map((step) => (
+					<Step key={step.key} step={step} />
+				))}
+			</ol>
+		</Disclosure>
+	);
+}
+
+/** 叠在一起的网站图标最多几个。 */
+const STACKED_ICONS = 4;
+
+/** 回复下面的来源：叠在一起的网站图标和总数，点开列出全部。没有来源时不显示。 */
+export function BotSourceStack({ steps }: Pick<BotProcessProps, "steps">) {
+	const sources = allBotSources(steps);
+	if (sources.length === 0) return null;
+	const sites = [
+		...new Map(sources.map((source) => [sourceHost(source.url), source.url])).entries(),
+	];
+	return (
+		<Disclosure
+			label={
+				<>
+					<span className="flex shrink-0 -space-x-1.5">
+						{sites.slice(0, STACKED_ICONS).map(([host, url]) => (
+							<BotSourceIcon
+								key={host}
+								url={url}
+								className="size-5 ring-2 ring-background"
+							/>
+						))}
+					</span>
+					<span className="truncate">{sources.length} 个来源</span>
+				</>
+			}
+		>
+			<BotSourceList sources={sources} className="mt-1 mb-1" />
+		</Disclosure>
 	);
 }

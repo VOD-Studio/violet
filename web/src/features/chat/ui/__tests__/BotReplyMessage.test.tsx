@@ -1,4 +1,7 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { type MofuBotEmbed, mofuBotEmbedQuery } from "@entities/mofubot/api/queries";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render as renderBare, screen, within } from "@testing-library/react";
+import type { ReactElement, ReactNode } from "react";
 import { afterEach, expect, it } from "vitest";
 import type { BotReply, BotToolCall, ChatMessage } from "../../model/types";
 import { BotReplyMessage } from "../BotReplyMessage";
@@ -26,6 +29,21 @@ function botMessage(reply?: Partial<BotReply>, content = "最终答案"): ChatMe
 		is_deleted: false,
 		created_at: now,
 	};
+}
+
+/** 带有 MofuBot 图标地址的渲染环境。 */
+function render(ui: ReactElement) {
+	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	client.setQueryData<MofuBotEmbed>([...mofuBotEmbedQuery.queryKey], {
+		site_id: "s",
+		script_url: "/mofubot/widget.js",
+		icon_url: "/mofubot/v1/icons/",
+	});
+	return renderBare(ui, {
+		wrapper: ({ children }: { children: ReactNode }) => (
+			<QueryClientProvider client={client}>{children}</QueryClientProvider>
+		),
+	});
 }
 
 const view = (message: ChatMessage) => <BotReplyMessage message={message} viewerID="viewer-1" />;
@@ -80,7 +98,7 @@ it("过程先写正在做的事，写完换成一行小结，点开才看得到�
 	expect(button.getAttribute("aria-expanded")).toBe("true");
 	expect(panel?.hasAttribute("inert")).toBe(false);
 	expect(screen.getByText("先查一下")).toBeTruthy();
-	const link = screen.getByRole("link", { name: /虎尾兰怎么养/ });
+	const link = within(panel as HTMLElement).getByRole("link", { name: /虎尾兰怎么养/ });
 	expect(link.getAttribute("href")).toBe("https://www.a.example/care");
 	expect(link.getAttribute("rel")).toBe("noopener noreferrer");
 	expect(link.textContent).toContain("a.example");
@@ -101,6 +119,33 @@ it("展开后收到新内容不会自己收起", () => {
 		),
 	);
 	expect(screen.getByRole("button").getAttribute("aria-expanded")).toBe("true");
+	expect(screen.queryByText("1 个来源")).toBeNull();
+});
+
+it("还在写时不为网址取预览", () => {
+	const draft = "看这篇 https://b.example/wat";
+	const { container, rerender } = render(view(botMessage({ status: "streaming" }, draft)));
+	expect(container.querySelector("[data-chat-link-cards]")).toBeNull();
+	rerender(view(botMessage({ status: "completed" }, `${draft}er`)));
+	expect(container.querySelector("[data-chat-link-cards]")).toBeTruthy();
+});
+
+it("写完后列出来源，图标取不到时显示域名首字", () => {
+	const again = { title: "再看一次", url: "https://www.a.example/care" };
+	const other = { title: "浇水", url: "https://b.example/water" };
+	render(
+		view(botMessage({ tool_calls: [search, { ...search, id: "r", sources: [again, other] }] })),
+	);
+	const button = screen.getByRole("button", { name: "2 个来源" });
+	const icons = button.querySelectorAll("img");
+	expect([...icons].map((icon) => icon.getAttribute("src"))).toEqual([
+		"/mofubot/v1/icons/www.a.example",
+		"/mofubot/v1/icons/b.example",
+	]);
+	fireEvent.load(icons[0]);
+	fireEvent.error(icons[1]);
+	expect(button.querySelectorAll("img")).toHaveLength(1);
+	expect(button.textContent).toBe("B2 个来源");
 });
 
 it("失败时说明没有写完，进行中的步骤算停下", () => {

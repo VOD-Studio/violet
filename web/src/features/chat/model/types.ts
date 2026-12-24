@@ -38,6 +38,8 @@ export interface BotToolCall {
 	/** 工具调用时省略。 */
 	kind?: "think";
 	name: string;
+	/** 适合这一步的图标，取值由 MofuBot 的接入协议约定。 */
+	icon?: string;
 	/** 检索词、网址等使用的对象。 */
 	detail?: string;
 	/** 思考的内容。 */

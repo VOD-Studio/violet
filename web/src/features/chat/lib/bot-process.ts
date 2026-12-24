@@ -5,6 +5,8 @@ export interface BotStep {
 	key: string;
 	kind: "think" | "tool";
 	title: string;
+	/** 图标的名称，不认识的按普通工具显示。 */
+	icon?: string;
 	/** 检索词、网址等使用的对象。 */
 	detail?: string;
 	text?: string;
@@ -49,6 +51,7 @@ export function botSteps(reply: BotReply | undefined, live: boolean): BotStep[] 
 			key: call.id ?? `${call.name}-${index}`,
 			kind: call.kind === "think" ? "think" : "tool",
 			title: call.name,
+			icon: call.icon,
 			detail: call.detail,
 			text: call.text,
 			state: failed ? "failed" : call.status === "running" ? "running" : "done",
@@ -79,6 +82,22 @@ function duration(ms: number): string {
 		: `${Math.round(ms / 60_000)} 分钟`;
 }
 
+/** 全部来源，每个网址一条。 */
+export function allBotSources(steps: BotStep[]): BotSource[] {
+	return [
+		...new Map(
+			steps.flatMap((step) => step.sources.map((source) => [source.url, source] as const)),
+		).values(),
+	];
+}
+
+/** 收起时用谁的图标：正在做的那一步，结束后是最能代表这次回复的一步。 */
+export function leadingBotStep(steps: BotStep[], live: boolean): BotStep | undefined {
+	const now = live ? steps.filter((step) => step.state === "running").at(-1) : undefined;
+	const tools = steps.filter((step) => step.kind === "tool");
+	return now ?? tools.find((step) => step.sources.length > 0) ?? tools[0] ?? steps[0];
+}
+
 /** 收起时的一行字：进行中写正在做的事，结束后写做过什么。 */
 export function summarizeBotSteps(steps: BotStep[], live: boolean): string {
 	const now = live ? steps.filter((step) => step.state === "running").at(-1) : undefined;
@@ -87,7 +106,7 @@ export function summarizeBotSteps(steps: BotStep[], live: boolean): string {
 	}
 	if (steps.length === 0) return live ? "正在想" : "";
 	const thought = steps.reduce((sum, step) => sum + (step.kind === "think" ? step.ms : 0), 0);
-	const found = new Set(steps.flatMap((step) => step.sources.map((source) => source.url))).size;
+	const found = allBotSources(steps).length;
 	const used = [
 		...new Set(
 			steps

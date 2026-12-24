@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { botSteps, isBotReplyActive } from "../lib/bot-process";
 import type { BotReply, ChatMessage } from "../model/types";
-import { BotProcess } from "./BotProcess";
+import { BotProcess, BotSourceStack } from "./BotProcess";
 import { BubbleShell, type BubbleShellProps } from "./bubble-shell";
 import { ChatMessageContent, type ChatMessageContentProps } from "./ChatMessageContent";
 
@@ -68,8 +68,19 @@ export function BotReplyMessage({
 						onImage={onImage}
 						variant="bot"
 						viewerID={viewerID}
+						// 还没写完的网址不去取预览
+						separateLinkCards={
+							live
+								? { links: [], linkOnly: false, displayContent: message.content }
+								: undefined
+						}
 					/>
 				</BubbleShell>
+			)}
+			{!live && message.content && (
+				<div className="mt-1 w-full min-w-0 empty:hidden">
+					<BotSourceStack steps={steps} />
+				</div>
 			)}
 			<p
 				role="status"
