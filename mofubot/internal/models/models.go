@@ -53,7 +53,7 @@ var Tasks = []Task{
 	{TaskEmbedding, "内容检索", "找网站里意思相近的内容，没有时只按关键词找", ""},
 	{TaskImage, "画图", "生成图片，没有时不能画", ""},
 	{TaskSpeech, "说话", "把文字念出来，每个人设的音色在“人设”页里选", ""},
-	{TaskSong, "唱歌", "写曲并唱出来，按首收费，没有时只能念歌词", ""},
+	{TaskSong, "唱歌", "说话的模型不会唱时，由它写曲并唱出来，按首收费", ""},
 	{TaskHearing, "听语音", "把语音写成文字，没有时听不懂", ""},
 }
 
@@ -845,14 +845,18 @@ type Timbre struct {
 // Speak 朗读一段文字，前一个模型失败时换下一个，音色随模型更换。
 func (s *Service) Speak(ctx context.Context, call Call, text string, as Timbre) (*llm.Sound, error) {
 	return first(ctx, s, call, func(client llm.Provider, m Model) (*llm.Sound, llm.Usage, error) {
-		sound, usage, err := s.speak(ctx, client, m, text, as)
-		if e, ok := errors.AsType[*llm.APIError](err); ok && e.Status >= 400 && e.Status < 500 && llm.KeyTrouble(err) == "" && (len(as.Voices) > 0 || len(as.Hints) > 0) {
-			// 人设的音色可能已经下架或这个账号用不了，换成模型自己的。
-			slog.Warn("人设的音色用不了，改用模型的音色", "model", m.Name, "error", err)
-			sound, usage, err = s.speak(ctx, client, m, text, Timbre{Manner: as.Manner})
-		}
-		return sound, usage, err
+		return inVoice(m, as, func(as Timbre) (*llm.Sound, llm.Usage, error) { return s.speak(ctx, client, m, text, as) })
 	})
+}
+
+// inVoice 用人设的音色发声。它可能已经下架或这个账号用不了，这时换成模型自己的。
+func inVoice(m Model, as Timbre, run func(Timbre) (*llm.Sound, llm.Usage, error)) (*llm.Sound, llm.Usage, error) {
+	sound, usage, err := run(as)
+	if e, ok := errors.AsType[*llm.APIError](err); ok && e.Status >= 400 && e.Status < 500 && llm.KeyTrouble(err) == "" && (len(as.Voices) > 0 || len(as.Hints) > 0) {
+		slog.Warn("人设的音色用不了，改用模型的音色", "model", m.Name, "error", err)
+		return run(Timbre{Manner: as.Manner})
+	}
+	return sound, usage, err
 }
 
 // Audition 用指定的模型试听一种声线。
@@ -874,9 +878,18 @@ func (s *Service) speak(ctx context.Context, client llm.Provider, m Model, text 
 	if !ok {
 		return nil, llm.Usage{}, fmt.Errorf("%w: %s 不支持语音合成", ErrInvalid, m.Name)
 	}
-	provider, err := s.provider(ctx, m.ProviderID)
+	extra, err := s.timbre(ctx, m, as)
 	if err != nil {
 		return nil, llm.Usage{}, err
+	}
+	return speaker.Speak(ctx, m.Model, text, as.Manner, extra)
+}
+
+// timbre 返回带上所选音色的附加参数。
+func (s *Service) timbre(ctx context.Context, m Model, as Timbre) (map[string]any, error) {
+	provider, err := s.provider(ctx, m.ProviderID)
+	if err != nil {
+		return nil, err
 	}
 	extra := maps.Clone(m.Extra)
 	if voice := cmp.Or(as.Voices[m.ID], as.Hints[provider.Kind]); voice != "" {
@@ -885,7 +898,7 @@ func (s *Service) speak(ctx context.Context, client llm.Provider, m Model, text 
 		}
 		extra["voice"] = voice
 	}
-	return speaker.Speak(ctx, m.Model, text, as.Manner, extra)
+	return extra, nil
 }
 
 // Voices 列出模型可以使用的音色。来源不能列出时为空，由管理员自己填写。
@@ -903,7 +916,53 @@ func (s *Service) Voices(ctx context.Context, modelID string) ([]llm.Voice, erro
 	})
 }
 
-// Sing 把歌词唱出来，前一个模型失败时换下一个。
+// vocalists 返回能用说话的音色清唱的模型。
+func (s *Service) vocalists(ctx context.Context) ([]Model, error) {
+	list, err := s.routed(ctx, TaskSpeech)
+	if err != nil {
+		return nil, err
+	}
+	var able []Model
+	for _, m := range list {
+		p, err := s.provider(ctx, m.ProviderID)
+		if err != nil {
+			return nil, err
+		}
+		if llm.KindOf(p.Kind).Vocal {
+			able = append(able, m)
+		}
+	}
+	return able, nil
+}
+
+// CanSingAs 判断能不能用说话的音色清唱。
+func (s *Service) CanSingAs(ctx context.Context) bool {
+	list, err := s.vocalists(ctx)
+	return err == nil && len(list) > 0
+}
+
+// SingAs 用说话的音色清唱，前一个模型失败时换下一个。
+func (s *Service) SingAs(ctx context.Context, call Call, song llm.Song, as Timbre) (*llm.Sound, error) {
+	list, err := s.vocalists(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return firstOf(ctx, s, call, list, func(client llm.Provider, m Model) (*llm.Sound, llm.Usage, error) {
+		vocalist, ok := client.(llm.Vocalist)
+		if !ok {
+			return nil, llm.Usage{}, fmt.Errorf("%w: %s 不会唱歌", ErrInvalid, m.Name)
+		}
+		return inVoice(m, as, func(as Timbre) (*llm.Sound, llm.Usage, error) {
+			extra, err := s.timbre(ctx, m, as)
+			if err != nil {
+				return nil, llm.Usage{}, err
+			}
+			return vocalist.SingAs(ctx, m.Model, song, extra)
+		})
+	})
+}
+
+// Sing 写曲并把歌词唱出来，嗓音由模型决定，前一个模型失败时换下一个。
 func (s *Service) Sing(ctx context.Context, call Call, song llm.Song) (*llm.Sound, error) {
 	return first(ctx, s, call, func(client llm.Provider, m Model) (*llm.Sound, llm.Usage, error) {
 		singer, ok := client.(llm.Singer)
@@ -931,6 +990,10 @@ func first[T any](ctx context.Context, s *Service, call Call, run func(llm.Provi
 	if err != nil {
 		return none, err
 	}
+	return firstOf(ctx, s, call, list, run)
+}
+
+func firstOf[T any](ctx context.Context, s *Service, call Call, list []Model, run func(llm.Provider, Model) (T, llm.Usage, error)) (none T, _ error) {
 	var errs []error
 	for _, m := range list {
 		out, err := withKeys(ctx, s, m.ProviderID, func(client llm.Provider) (T, error) {

@@ -87,10 +87,15 @@ func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool
 			},
 		}))
 	}
-	if songs := s.Models.Ready(ctx, models.TaskSong); songs || say != nil {
-		tools = append(tools, once(s.sing(t, say, songs)))
+	voiced, songs := s.Models.CanSingAs(ctx), s.Models.Ready(ctx, models.TaskSong)
+	if voiced || songs || say != nil {
+		return append(tools, once(s.sing(t, say, voiced, songs)))
 	}
-	return tools
+	// 发不出声音时仍然核对，免得它说已经唱过了。
+	return append(tools, assistant.Tool{
+		Name: "mofu_sing", Title: "唱歌或发语音", Quiet: true, Settles: true, Regret: "我现在还发不了语音", Missing: "管理员还没有配置语音合成的模型",
+		Hint: wantsSinging, Description: "唱歌、发语音，对方能听到声音。", Parameters: json.RawMessage(`{"type":"object"}`),
+	})
 }
 
 func (s *Service) speak(ctx context.Context, t assistant.Scope, text string) (string, error) {

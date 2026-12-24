@@ -131,3 +131,55 @@ func TestChatAnswersEveryCaller(t *testing.T) {
 		t.Error("第二次应回应第二个人")
 	}
 }
+
+func TestChatSingsInItsOwnVoice(t *testing.T) {
+	r := newChatRoom(t)
+	music := r.withSinger()
+	r.site.Hello.Voice = true
+	s := &speaker{}
+	server := httptest.NewServer(s)
+	defer server.Close()
+	service := r.app.Assistant.Models
+	p, err := service.SaveProvider(t.Context(), models.Provider{Kind: "breeze", BaseURL: server.URL, APIKey: "key", Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := service.SaveModel(t.Context(), models.Model{ProviderID: p.ID, Model: "acme-tts"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.SetRoute(t.Context(), models.TaskSpeech, []string{m.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if code := r.admin("PUT", "personas/default/voices", []byte(`{"voices":{"`+m.ID+`":"voc_mofu"}}`), nil); code != http.StatusOK {
+		t.Fatal(code)
+	}
+	r.judge(`{"want":"other","done":false}`)
+	sing := func() protocol.ChatOutgoing {
+		t.Helper()
+		r.model.script(reply{tools: []toolUse{{"mofu_sing", `{"lyrics":"今天的风很轻","style":"有点困"}`}}}, reply{text: "[语音]"})
+		r.say("小明", "哼一句", mention)
+		m := r.next()
+		r.quiet()
+		return m
+	}
+	if m := sing(); m.Voice == "" || m.Text != "今天的风很轻" || !strings.HasPrefix(s.last(), "voc_mofu|") || !strings.HasSuffix(s.last(), "有点困|[唱歌] 今天的风很轻") || len(music.asked) != 0 {
+		t.Fatalf("应用选好的音色唱：%+v %v", m, s.said)
+	}
+	// 说话的服务出错时改由音乐模型唱。
+	server.Close()
+	if m := sing(); m.Voice == "" || len(music.asked) != 1 {
+		t.Fatalf("应改由音乐模型唱：%+v", m)
+	}
+}
+
+func TestChatAdmitsItHasNoVoice(t *testing.T) {
+	r := newChatRoom(t)
+	r.site.Hello.Voice = true
+	r.judge(`{"want":"mofu_sing","done":true}`)
+	r.model.script(reply{text: "唱完了，好听吧"}, reply{text: "我还不会唱"})
+	r.say("小明", "唱首歌", mention)
+	if m := r.next(); m.Text != "我还不会唱" {
+		t.Fatalf("没有能出声的模型时应承认：%+v", m)
+	}
+}

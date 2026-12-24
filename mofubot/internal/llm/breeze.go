@@ -5,14 +5,16 @@ import (
 	"context"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"unicode"
 )
 
 func init() {
-	Register(Kind{ID: "breeze", Label: "Breeze Blue", DefaultBaseURL: "https://api.breeze.blue/v1", SpeechOnly: true, CharPrice: 30,
+	Register(Kind{ID: "breeze", Label: "Breeze Blue", DefaultBaseURL: "https://api.breeze.blue/v1", SpeechOnly: true, Vocal: true, CharPrice: 30,
 		Help: "只提供语音合成。商用需要付费套餐，免费版以它的条款为准。", New: func(cfg ProviderConfig) (Provider, error) { return &breeze{cfg}, nil }})
 }
 
@@ -21,6 +23,7 @@ type breeze struct{ cfg ProviderConfig }
 
 var (
 	_ Speaker     = (*breeze)(nil)
+	_ Vocalist    = (*breeze)(nil)
 	_ VoiceLister = (*breeze)(nil)
 	_ Lister      = (*breeze)(nil)
 )
@@ -92,20 +95,62 @@ func (p *breeze) ListVoices(ctx context.Context, _ string, extra map[string]any)
 func (p *breeze) Speak(ctx context.Context, model, text, manner string, extra map[string]any) (*Sound, Usage, error) {
 	ctx, cancel := context.WithTimeout(ctx, voiceTimeout)
 	defer cancel()
+	return p.sound(text, func() (*http.Response, error) {
+		return withManner(manner, func(manner string) (*http.Response, error) { return p.say(ctx, model, text, manner, extra) })
+	})
+}
+
+// chant 是一种语言的唱歌标记和演唱说明，说明要和歌词用同一种语言。
+type chant struct {
+	script          *unicode.RangeTable
+	tag, how, style string
+}
+
+// chants 按顺序匹配，最后一种用于其余的语言。
+var chants = []chant{
+	{unicode.Hiragana, "[歌う]", "歌として歌う。はっきりしたメロディーをつけ、語尾を長く伸ばし、朗読にしない。", "曲調："},
+	{unicode.Han, "[唱歌]", "用唱歌的方式唱出来，有明显的旋律起伏，尾音拖长，不要念白。", "曲风："},
+	{nil, "(singing)", "Sing it as a song with a clear melody and long held notes, not as speech.", " Style: "},
+}
+
+// SingAs 实现 Vocalist。只写标记不写说明时，常常整段拖在一个音上，所以说明被拒绝时不去掉重试。
+func (p *breeze) SingAs(ctx context.Context, model string, song Song, extra map[string]any) (*Sound, Usage, error) {
+	ctx, cancel := context.WithTimeout(ctx, voiceTimeout)
+	defer cancel()
+	how := chants[slices.IndexFunc(chants, func(c chant) bool {
+		return c.script == nil || strings.ContainsFunc(song.Lyrics, func(r rune) bool { return unicode.Is(c.script, r) })
+	})]
+	text, manner := how.tag+" "+song.Lyrics, how.how
+	if song.Style != "" {
+		manner += how.style + song.Style
+	}
+	settings := map[string]any{"guidance_scale": 3}
+	own, _ := extra["voice_settings"].(map[string]any)
+	maps.Copy(settings, own)
+	with := map[string]any{}
+	maps.Copy(with, extra)
+	with["voice_settings"] = settings
+	return p.sound(text, func() (*http.Response, error) { return p.say(ctx, model, text, manner, with) })
+}
+
+func (p *breeze) say(ctx context.Context, model, text, manner string, extra map[string]any) (*http.Response, error) {
 	voice, _ := extra["voice"].(string)
 	if voice == "" {
-		return nil, Usage{}, errors.New("还没有选择音色")
+		return nil, errors.New("还没有选择音色")
 	}
-	resp, err := withManner(manner, func(manner string) (*http.Response, error) {
-		body := map[string]any{"model_id": model, "text": text}
-		if manner != "" {
-			body["instructions"] = manner
-		}
-		// 对方拒绝不认识的字段，音色已经写在地址里。
-		body = withExtra(body, extra)
-		delete(body, "voice")
-		return post(ctx, p.cfg.BaseURL+"/text-to-speech/"+url.PathEscape(voice)+"?output_format=mp3", p.headers(), body)
-	})
+	body := map[string]any{"model_id": model, "text": text}
+	if manner != "" {
+		body["instructions"] = manner
+	}
+	// 对方拒绝不认识的字段，音色已经写在地址里。
+	body = withExtra(body, extra)
+	delete(body, "voice")
+	return post(ctx, p.cfg.BaseURL+"/text-to-speech/"+url.PathEscape(voice)+"?output_format=mp3", p.headers(), body)
+}
+
+// sound 读出合成结果，text 用于计费。
+func (p *breeze) sound(text string, ask func() (*http.Response, error)) (*Sound, Usage, error) {
+	resp, err := ask()
 	if err != nil {
 		return nil, Usage{}, err
 	}

@@ -24,7 +24,12 @@ type Singer interface {
 	Sing(ctx context.Context, model string, song Song) (*Sound, Usage, error)
 }
 
-// Sings 判断这种来源能不能唱歌。
+// Vocalist 由能用说话的音色清唱的来源实现，extra 与 Speaker 相同。
+type Vocalist interface {
+	SingAs(ctx context.Context, model string, song Song, extra map[string]any) (*Sound, Usage, error)
+}
+
+// Sings 判断这种来源能不能写曲并唱歌。
 func Sings(kind string) bool { return KindOf(kind).Songs }
 
 // prompt 按音乐模型通用的写法组织：先说曲风，歌词放在 Lyrics 之下并标明段落。
@@ -33,7 +38,9 @@ func (s Song) prompt() string {
 	if !strings.HasPrefix(lyrics, "[") {
 		lyrics = "[Verse]\n" + lyrics
 	}
-	return strings.TrimSpace(s.Style) + "\nAbout 30 seconds long. The vocals start right away, without a long intro. Sing exactly the lyrics below.\n\nLyrics:\n" + lyrics
+	// 一句大约唱五秒。
+	seconds := min(max(5*len(strings.FieldsFunc(s.Lyrics, func(r rune) bool { return r == '\n' })), 10), 60)
+	return strings.TrimSpace(s.Style) + fmt.Sprintf("\nAbout %d seconds long. The vocals start right away, without a long intro. Sing exactly the lyrics below.\n\nLyrics:\n", seconds) + lyrics
 }
 
 // Sing 实现 Singer。不允许的内容返回 200，原因写在 blockReason 或 finishReason 里。
