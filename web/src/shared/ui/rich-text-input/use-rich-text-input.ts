@@ -116,9 +116,13 @@ const EMOJI_PLACEHOLDER_PATTERN = /\[([^\]]+)\]/g;
  * 顺序不可换：先剥图片再剥表情——图片占位符自身形如 `[img:<id>]`，颠倒顺序会把
  * 开头的 `!` 落单残留。
  */
-export function stripPlaceholdersForPreview(markdown: string): string {
+export function stripPlaceholdersForPreview(
+	markdown: string,
+	mentions?: Parameters<typeof humanizeMentionTokens>[1],
+): string {
 	return humanizeMentionTokens(
 		stripImagePlaceholders(markdown).replace(EMOJI_PLACEHOLDER_PATTERN, ""),
+		mentions,
 	);
 }
 

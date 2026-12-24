@@ -45,19 +45,30 @@ export function messagePreview(message: ChatMessage) {
 		return "分享了一首歌曲";
 	}
 	if (message.type === "image")
-		return stripPlaceholdersForPreview(message.content ?? "").trim() || "发送了一张图片";
+		return (
+			stripPlaceholdersForPreview(message.content ?? "", message.mentions).trim() ||
+			"发送了一张图片"
+		);
 	if (message.type === "video")
-		return stripPlaceholdersForPreview(message.content ?? "").trim() || "发送了一段视频";
+		return (
+			stripPlaceholdersForPreview(message.content ?? "", message.mentions).trim() ||
+			"发送了一段视频"
+		);
 	if (message.type === "voice")
-		return `[语音] ${stripPlaceholdersForPreview(message.content ?? "").trim()}`.trim();
+		return `[语音] ${stripPlaceholdersForPreview(message.content ?? "", message.mentions).trim()}`.trim();
 	if (message.type === "file")
 		return (
-			stripPlaceholdersForPreview(message.content ?? "").trim() ||
+			stripPlaceholdersForPreview(message.content ?? "", message.mentions).trim() ||
 			`发送了文件：${message.media?.[0]?.name ?? ""}`
 		);
 	if (message.type === "tweet_share")
-		return stripPlaceholdersForPreview(message.content ?? "").trim() || "分享了一条推文";
-	return stripPlaceholdersForPreview(message.content ?? "").trim() || "文本消息";
+		return (
+			stripPlaceholdersForPreview(message.content ?? "", message.mentions).trim() ||
+			"分享了一条推文"
+		);
+	return (
+		stripPlaceholdersForPreview(message.content ?? "", message.mentions).trim() || "文本消息"
+	);
 }
 
 /**

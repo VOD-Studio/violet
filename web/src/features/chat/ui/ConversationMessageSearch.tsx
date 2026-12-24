@@ -20,7 +20,7 @@ import type { ChatMessage } from "../model/types";
 function searchText(message: ChatMessage) {
 	return [
 		message.type === "file" ? message.media?.[0]?.name : undefined,
-		stripPlaceholdersForPreview(message.content ?? ""),
+		stripPlaceholdersForPreview(message.content ?? "", message.mentions),
 	]
 		.filter(Boolean)
 		.join(" ");

@@ -4,7 +4,7 @@ import { useChunkedUpload } from "@entities/media/hooks/use-chunked-upload";
 import type { MusicSong } from "@entities/music/model/types";
 import { useMyCustomEmojis } from "@features/customemoji/api/queries";
 import { createImageUploadTask, type ImageUploadReference } from "@shared/lib/image-upload-task";
-import { mentionTokenPattern } from "@shared/lib/mention-token";
+import { humanizeMentionTokens, mentionTokenPattern } from "@shared/lib/mention-token";
 import type { RichTextInputHandle } from "@shared/ui/rich-text-input/RichTextInput";
 import {
 	extractImageIds,
@@ -48,6 +48,11 @@ export interface UseMessageComposerOptions {
 	replyTarget: ChatMessage | null;
 	onCancelReply: () => void;
 	onMessageSent?: () => void;
+}
+
+/** 引用预览查不到提及的人，先把占位符换成昵称。 */
+function quotedText(message: ChatMessage) {
+	return message.content && humanizeMentionTokens(message.content, message.mentions);
 }
 
 const MAX_CHAT_VIDEO_BYTES = 50 * 1024 * 1024;
@@ -186,7 +191,7 @@ export function useMessageComposer({
 						id: replyTarget.id,
 						sender: replyTarget.sender,
 						type: replyTarget.type,
-						content: replyTarget.content,
+						content: quotedText(replyTarget),
 						media: replyTarget.media?.[0],
 						is_deleted: replyTarget.is_deleted,
 					}
@@ -266,7 +271,7 @@ export function useMessageComposer({
 						id: replyTarget.id,
 						sender: replyTarget.sender,
 						type: replyTarget.type,
-						content: replyTarget.content,
+						content: quotedText(replyTarget),
 						media: replyTarget.media?.[0],
 						is_deleted: replyTarget.is_deleted,
 					}
@@ -360,7 +365,7 @@ export function useMessageComposer({
 						id: replyTarget.id,
 						sender: replyTarget.sender,
 						type: replyTarget.type,
-						content: replyTarget.content,
+						content: quotedText(replyTarget),
 						media: replyTarget.media?.[0],
 						is_deleted: replyTarget.is_deleted,
 					}
@@ -410,7 +415,7 @@ export function useMessageComposer({
 						id: replyTarget.id,
 						sender: replyTarget.sender,
 						type: replyTarget.type,
-						content: replyTarget.content,
+						content: quotedText(replyTarget),
 						media: replyTarget.media?.[0],
 						is_deleted: replyTarget.is_deleted,
 					}

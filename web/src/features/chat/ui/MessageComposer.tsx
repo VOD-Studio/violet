@@ -104,6 +104,7 @@ export function MessageComposer({
 												<span className="truncate text-muted-foreground">
 													{stripPlaceholdersForPreview(
 														replyTarget.content ?? "",
+														replyTarget.mentions,
 													).trim() ||
 														(replyTarget.type === "image"
 															? "图片消息"

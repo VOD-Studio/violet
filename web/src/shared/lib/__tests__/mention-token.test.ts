@@ -12,6 +12,12 @@ describe("mention tokens", () => {
 			"all",
 		]);
 	});
+	it("有资料时显示昵称，跨站用户的用户名是一串编码", () => {
+		const token = `@(remote_b849c351:${id})`;
+		expect(humanizeMentionTokens(`把${token}禁言`, { [token]: { display_name: "张强" } })).toBe(
+			"把@张强禁言",
+		);
+	});
 	it("全体目标以保留 ID 为准，其他非 UUID 目标保持原文", () => {
 		expect(humanizeMentionTokens("@(renamed:all) @(all:all-other) @所有人")).toBe(
 			"@所有人 @(all:all-other) @所有人",

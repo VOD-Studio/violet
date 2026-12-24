@@ -25,11 +25,14 @@ export function mentionTokenPattern(): RegExp {
 
 const HUMANIZE_PATTERN = mentionTokenPattern();
 
-/** 把提及占位符还原为可读的 `@username`，供无 mentions 映射可查的纯文本预览使用。 */
-export function humanizeMentionTokens(text: string): string {
+/** 把提及占位符还原为 `@昵称`，供纯文本预览使用；mentions 的键是完整占位符，查不到时用用户名。 */
+export function humanizeMentionTokens(
+	text: string,
+	mentions?: Record<string, { display_name: string }>,
+): string {
 	return text.replace(
 		HUMANIZE_PATTERN,
-		(_token, username: string, targetID: string) =>
-			`@${targetID === MENTION_ALL.id ? MENTION_ALL.displayName : username}`,
+		(token, username: string, targetID: string) =>
+			`@${targetID === MENTION_ALL.id ? MENTION_ALL.displayName : mentions?.[token]?.display_name || username}`,
 	);
 }
