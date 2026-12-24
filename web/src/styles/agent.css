@@ -3,12 +3,79 @@
  * 图形在 features/chat/ui/agent/，这里只写动作：只有带 data-running 的图标会动，停下后是静止的样子。
  */
 .ag-icon {
+	--ag-deep: oklch(from var(--ag-base) calc(l - 0.14) c h);
+	--ag-lite: oklch(from var(--ag-base) calc(l + 0.15) calc(c * 0.55) h);
+	--ag-paper: oklch(from var(--ag-base) 0.985 0.012 h);
 	overflow: visible;
 	fill: none;
-	stroke: currentColor;
-	stroke-width: 1.7;
 	stroke-linecap: round;
 	stroke-linejoin: round;
+}
+
+/* 色相取自主题的分类色，明度和彩度另定：线条用的分类色铺成色块会发脏 */
+.ag-violet {
+	--ag-base: oklch(from var(--category-4) 0.65 0.18 calc(h - 14));
+}
+
+.ag-blue {
+	--ag-base: oklch(from var(--category-1) 0.65 0.17 calc(h - 4));
+}
+
+.ag-teal {
+	--ag-base: oklch(from var(--category-5) 0.71 0.12 calc(h + 5));
+}
+
+.ag-green {
+	--ag-base: oklch(from var(--category-3) 0.7 0.15 calc(h + 22));
+}
+
+.ag-orange {
+	--ag-base: oklch(from var(--category-2) 0.74 0.155 calc(h - 28));
+}
+
+.ag-pink {
+	--ag-base: oklch(from var(--category-6) 0.69 0.18 calc(h - 8));
+}
+
+.ag-coral {
+	--ag-base: oklch(from var(--category-6) 0.67 0.17 calc(h + 15));
+}
+
+.ag-icon .ag-base {
+	fill: var(--ag-base);
+}
+
+.ag-icon .ag-lite {
+	fill: var(--ag-lite);
+}
+
+.ag-icon .ag-deep {
+	fill: var(--ag-deep);
+}
+
+.ag-icon .ag-paper {
+	fill: var(--ag-paper);
+}
+
+/* 唯一的点缀色，暖黄 */
+.ag-icon .ag-accent {
+	fill: oklch(from var(--category-2) 0.83 0.15 calc(h - 2));
+}
+
+.ag-icon .ag-s-base {
+	stroke: var(--ag-base);
+}
+
+.ag-icon .ag-s-lite {
+	stroke: var(--ag-lite);
+}
+
+.ag-icon .ag-s-deep {
+	stroke: var(--ag-deep);
+}
+
+.ag-icon .ag-s-paper {
+	stroke: var(--ag-paper);
 }
 
 .ag-icon * {
@@ -22,27 +89,13 @@
 	transform-origin: 0 0;
 }
 
-.ag-icon .ag-fill {
-	fill: currentColor;
-	stroke: none;
-}
-
-.ag-icon .ag-soft {
-	fill: color-mix(in oklab, currentColor 18%, transparent);
-	stroke: none;
-}
-
-.ag-icon .ag-soft.ag-line {
-	stroke: currentColor;
-}
-
 .ag-icon .ag-draw {
 	stroke-dasharray: 1;
 }
 
 /* 进行中的小点统一用一种暖橙色，做的是什么事由动作和文字区分 */
 .ag-dots {
-	fill: color-mix(in oklch, var(--category-6-8) 55%, var(--category-2-8));
+	fill: oklch(from var(--category-2) 0.69 0.15 calc(h - 43));
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -150,11 +203,12 @@
 		}
 	}
 
-	[data-running] .ag-later {
+	/* 后面各个动作的 animation 简写会把延迟清零，这里多写一次类名压过它们 */
+	[data-running] .ag-later.ag-later {
 		animation-delay: 0.22s;
 	}
 
-	[data-running] .ag-last {
+	[data-running] .ag-last.ag-last {
 		animation-delay: 0.44s;
 	}
 
@@ -181,7 +235,7 @@
 		}
 	}
 
-	/* 地球转，卫星绕 */
+	/* 地球转 */
 	[data-running] .ag-spin-y {
 		animation: ag-spin-y 1.8s linear infinite;
 	}
@@ -196,11 +250,6 @@
 		100% {
 			transform: scaleX(1);
 		}
-	}
-
-	[data-running] .ag-moon {
-		transform-box: view-box;
-		animation: ag-turn 2s linear infinite;
 	}
 
 	@keyframes ag-turn {
@@ -260,13 +309,27 @@
 	@keyframes ag-pop {
 		0%,
 		100% {
-			opacity: 0.45;
-			transform: scale(0.88);
+			transform: scale(0.84);
 		}
 		35%,
 		60% {
-			opacity: 1;
 			transform: scale(1.06);
+		}
+	}
+
+	/* 云里的三个点依次跳 */
+	[data-running] .ag-hop {
+		animation: ag-hop 1.2s ease-in-out infinite;
+	}
+
+	@keyframes ag-hop {
+		0%,
+		60%,
+		100% {
+			transform: translateY(0.6px);
+		}
+		30% {
+			transform: translateY(-1.8px);
 		}
 	}
 
@@ -372,7 +435,7 @@
 		animation: ag-float 1.8s ease-out infinite;
 	}
 
-	[data-running] .ag-float.ag-later {
+	[data-running] .ag-float.ag-later.ag-later {
 		animation-delay: -0.9s;
 	}
 
