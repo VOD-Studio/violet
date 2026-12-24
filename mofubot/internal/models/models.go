@@ -756,7 +756,37 @@ func (s *Service) Embed(ctx context.Context, siteID string, inputs []string) ([]
 		s.record(Call{Task: TaskEmbedding, SiteID: siteID}, m, llm.Usage{}, start, err)
 		return vectors, err
 	})
+	if unfit(err) && unfit(s.probeEmbedding(ctx, &m)) {
+		if dropped := s.dropMisfit(ctx, TaskEmbedding, m); dropped != nil {
+			slog.Error("移除不能胜任的模型失败", "model", m.Name, "error", dropped)
+		}
+	}
 	return vectors, m.ID, err
+}
+
+// dropMisfit 从任务里移除从没成功完成过它的模型，并允许重新自动选择。
+// 成功过的模型留着：服务商临时下线时不能改掉管理员的选择。
+func (s *Service) dropMisfit(ctx context.Context, task string, m Model) error {
+	dropped := false
+	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, `DELETE FROM model_routes WHERE task = ?1 AND model_id = ?2
+			AND NOT EXISTS (SELECT 1 FROM usage_log WHERE task = ?1 AND model_id = ?2 AND error = '')`, task, m.ID)
+		if err != nil {
+			return err
+		}
+		n, err := result.RowsAffected()
+		if err != nil || n == 0 {
+			return err
+		}
+		dropped = true
+		_, err = tx.ExecContext(ctx, `UPDATE app_settings SET data = json_remove(data, '$.decided.' || ?) WHERE key = ?`, task, autoKey)
+		return err
+	})
+	if err == nil && dropped {
+		slog.Warn("模型不能完成这项任务，已经移除", "task", task, "model", m.Name)
+		s.wake()
+	}
+	return err
 }
 
 // Paint 生成一张图片，前一个模型失败时换下一个。
