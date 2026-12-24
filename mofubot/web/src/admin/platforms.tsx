@@ -238,7 +238,7 @@ function EditDialog({
 						["none", "不回私聊"],
 					]}
 				/>
-				<Hint>在网站上私聊它，发送 /绑定 拿到验证码，再到这里私聊发给它，就绑好了。</Hint>
+				<Hint>在网站上私聊它，发送 /bind 拿到验证码，再到这里私聊发给它，就绑好了。</Hint>
 			</div>
 			{kind.abilities.groups && <Check label="在群里说话" value={form.groups} onChange={(groups) => patch({ groups })} />}
 			{existing && kind.scan && <Button onClick={onScan}>重新扫码</Button>}

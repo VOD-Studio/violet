@@ -311,7 +311,7 @@ func TestPlatformLink(t *testing.T) {
 	}
 	r.room = protocol.ChatRoom{ID: "dm", Direct: true}
 	r.model.script(reply{text: "?"})
-	r.say("小明", "/绑定", nil)
+	r.say("小明", "/bind", nil)
 	if m := r.next(); m.Text != "?" {
 		t.Fatal("没有接入平台时，绑定只是一句普通的话")
 	}
@@ -325,13 +325,13 @@ func TestPlatformLink(t *testing.T) {
 	tg.quiet()
 
 	code := func() string {
-		r.say("小明", "/绑定", nil)
+		r.say("小明", "/bind", nil)
 		return regexp.MustCompile(`[A-Z2-7]{8}$`).FindString(r.next().Text)
 	}
 	leaked := code()
 	tg.say(-100, 5, "/绑定 "+leaked)
 	tg.next()
-	tg.say(5, 5, "/绑定 "+leaked)
+	tg.say(5, 5, "/bind "+leaked)
 	if m := tg.next(); !strings.Contains(m["text"].(string), "不对") {
 		t.Fatalf("在群里发过的验证码应作废：%v", m)
 	}

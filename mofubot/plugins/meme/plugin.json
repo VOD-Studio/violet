@@ -1,7 +1,7 @@
 {
 	"id": "meme",
 	"name": "梗百科",
-	"version": "1.0.0",
+	"version": "1.1.0",
 	"description": "遇到不懂的梗、黑话和缩写时先查梗 Wiki，再说出处和用法。",
 	"author": "MofuBot",
 	"homepage": "https://cnmeme.wiki/",

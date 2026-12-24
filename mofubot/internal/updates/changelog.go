@@ -52,8 +52,9 @@ func numbers(version string) []int {
 	return out
 }
 
-// describe 把一个或几个连续的版本写成一段聊天文字。each 是每类最多列出的条数，几个版本里的同一类合在一起。
-func describe(name string, list []protocol.Release, each int, link string) string {
+// describe 把一个或几个连续的版本写成一段聊天文字。几个版本里的同一类合在一起。
+// each 是每类最多列出的条数，total 是全部最多列出的条数。
+func describe(name string, list []protocol.Release, each, total int, link string) string {
 	var b strings.Builder
 	b.WriteString(name + " " + list[0].Version)
 	if n := len(list); n > 1 {
@@ -74,12 +75,22 @@ func describe(name string, list []protocol.Release, each int, link string) strin
 			}
 		}
 	}
-	for _, s := range sections {
+	for i, s := range sections {
+		if total == 0 {
+			rest := 0
+			for _, s := range sections[i:] {
+				rest += len(s.Changes)
+			}
+			fmt.Fprintf(&b, "\n其他变化还有 %d 项", rest)
+			break
+		}
+		n := min(len(s.Changes), each, total)
+		total -= n
 		b.WriteString("\n" + s.Title)
-		for _, c := range s.Changes[:min(len(s.Changes), each)] {
+		for _, c := range s.Changes[:n] {
 			b.WriteString("\n· " + clip(c, 120))
 		}
-		if n := len(s.Changes) - each; n > 0 {
+		if n := len(s.Changes) - n; n > 0 {
 			fmt.Fprintf(&b, "\n· 还有 %d 项", n)
 		}
 	}

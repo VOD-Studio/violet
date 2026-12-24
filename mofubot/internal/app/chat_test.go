@@ -111,13 +111,13 @@ func TestChatReplies(t *testing.T) {
 	r.say("别的助手", "@Mofu 你好", func(m *protocol.ChatMessage) { m.Mentioned, m.Sender.Automated = true, true })
 	r.quiet()
 
-	r.say("小明", "@Mofu /安静 10", mention)
+	r.say("小明", "@Mofu /quiet 10", mention)
 	if m := r.next(); !strings.Contains(m.Text, "10 分钟") {
 		t.Fatalf("没有回应命令：%+v", m)
 	}
 	r.say("小明", "@Mofu 在吗", mention)
 	r.quiet()
-	r.say("小明", "@Mofu /醒醒", mention)
+	r.say("小明", "@Mofu /wake", mention)
 	r.next()
 	r.model.script(reply{text: "在的"})
 	r.say("小明", "@Mofu 在吗", mention)
@@ -270,14 +270,14 @@ func TestChatReportsWhatWasDecided(t *testing.T) {
 
 	// 暂停时不能说话，恢复后再说。
 	call = ask()
-	r.say("小明", "@Mofu /安静 10", mention)
+	r.say("小明", "@Mofu /quiet 10", mention)
 	r.next()
 	if err := r.client.Complete(t.Context(), call.ID, map[string]string{"order_id": "B-42"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	r.quiet()
 	r.model.script(reply{text: "刚才那单也下好了"})
-	r.say("小明", "@Mofu /醒醒", mention)
+	r.say("小明", "@Mofu /wake", mention)
 	r.next()
 	if m := r.next(); m.Text != "刚才那单也下好了" || !strings.Contains(r.model.lastMessages(), "B-42") {
 		t.Fatalf("恢复后应补上结果：%+v", m)
@@ -301,33 +301,41 @@ func TestChatPluginCommands(t *testing.T) {
 		r.eventually("启动 "+id, func() bool { v, err := r.app.Plugins.Get(id); return err == nil && v.State == plugin.StateRunning })
 	}
 
-	id := r.say("小明", "/抽签", nil)
+	id := r.say("小明", "/draw", nil)
 	if m := r.next(); m.Text == "" || m.ReplyTo != id {
 		t.Fatalf("不用 @ 也应回应命令：%+v", m)
 	}
-	r.say("小明", "/骰子 3d1", nil)
+	r.say("小明", "/dice 3d1", nil)
 	r.next()
-	r.say("小明", "/备忘 周六浇水", nil)
+	r.say("小明", "/memo 周六浇水", nil)
 	if m := r.next(); m.Text != "已记下" {
 		t.Fatalf("应记下：%+v", m)
 	}
-	r.say("小红", "/备忘", nil)
+	r.say("小红", "/memo", nil)
 	if m := r.next(); strings.Contains(m.Text, "浇水") {
 		t.Fatalf("不应看到别人的备忘：%+v", m)
 	}
 	r.model.script(reply{tools: []toolUse{{"toolbox__add_note", `{"text":"买土"}`}}}, reply{text: "记好了"})
 	r.say("小明", "@Mofu 帮我记一下买土", mention)
 	r.next()
-	r.say("小明", "/备忘", nil)
+	r.say("小明", "/memo", nil)
 	if m := r.next(); m.Text != "1. 周六浇水\n2. 买土" {
 		t.Fatalf("在群里也应能记：%+v", m)
 	}
-	r.say("小明", "/备忘 删 1", nil)
+	r.say("小明", "/memo del 1", nil)
 	r.next()
+	r.say("小明", "/抽签", nil)
+	if m := r.next(); !strings.HasPrefix(m.Text, "你抽到了") {
+		t.Fatalf("中文名也应能用：%+v", m)
+	}
+	r.say("小明", "@Mofu /help", mention)
+	if m := r.next(); !strings.Contains(m.Text, "`/quiet` @ 我") || !strings.Contains(m.Text, "`/changelog` ") || !strings.Contains(m.Text, "`/draw` 抽一支签") || strings.Contains(m.Text, "/抽签") {
+		t.Fatalf("应列出英文命令和中文说明：%+v", m)
+	}
 	r.say("小明", "/没有这个命令", nil)
 	r.say("别的助手", "/抽签", func(m *protocol.ChatMessage) { m.Sender.Automated = true })
 	r.quiet()
-	r.say("小明", "@Mofu /安静 10", mention)
+	r.say("小明", "@Mofu /quiet 10", mention)
 	r.next()
 	r.say("小明", "/抽签", nil)
 	r.quiet()

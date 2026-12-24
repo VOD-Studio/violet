@@ -430,7 +430,15 @@ func (s *Service) Wait(ctx context.Context) {
 	}
 }
 
-var commandPattern = regexp.MustCompile(`^(?:@\S+\s*)?/(安静|醒醒|忘了我|记住我|绑定)(?:\s+(\d{1,4}))?\s*$`)
+var commandPattern = regexp.MustCompile(`^(?:@\S+\s*)?/(\S+)(?:\s+(\d{1,4}))?\s*$`)
+
+// controls 是要 @ 它才执行的命令，由 command 处理。绑定只在接入了其他平台时可用，不列在这里。
+var controls = []assistant.Command{
+	{Name: "quiet", Aliases: []string{"安静"}, Description: "@ 我，让我安静一会儿，后面可以写分钟数"},
+	{Name: "wake", Aliases: []string{"醒醒"}, Description: "@ 我，让我提前回来"},
+	{Name: "forget", Aliases: []string{"忘了我"}, Description: "@ 我，忘掉关于你的事，以后也不记"},
+	{Name: "remember", Aliases: []string{"记住我"}, Description: "@ 我，重新开始记得你"},
+}
 
 // command 处理聊天室里的控制命令。任何成员都可以让 MofuBot 安静一会儿，或不再记住自己。
 func (s *Service) command(ctx context.Context, current *site.Site, room Room, m protocol.ChatMessage) bool {
@@ -438,9 +446,16 @@ func (s *Service) command(ctx context.Context, current *site.Site, room Room, m 
 	if match == nil {
 		return false
 	}
+	name := match[1]
+	if i := assistant.Match(controls, name); i >= 0 {
+		name = controls[i].Name
+	} else if name != "bind" && name != "绑定" {
+		return false
+	}
 	var reply string
 	var err error
-	if match[1] == "绑定" {
+	switch name {
+	case "bind", "绑定":
 		// 平台上的绑定命令带着验证码，由平台一侧处理。
 		if !room.Direct || strings.HasPrefix(room.ID, ExternalPrefix) || s.Outlet == nil {
 			return false
@@ -449,24 +464,22 @@ func (s *Service) command(ctx context.Context, current *site.Site, room Room, m 
 		if code, err = s.Outlet.Code(ctx, current.ID, m.Sender.ID); err == nil && code == "" {
 			return false
 		}
-		reply = "10 分钟内在你要绑定的平台上私聊我，发送：/绑定 " + code
-	}
-	switch match[1] {
-	case "安静":
+		reply = "10 分钟内在你要绑定的平台上私聊我，发送：/bind " + code
+	case "quiet":
 		d := quietFor
 		if n, _ := strconv.Atoi(match[2]); n > 0 {
 			d = time.Duration(min(n, 24*60)) * time.Minute
 		}
 		reply, err = fmt.Sprintf("好，我安静 %d 分钟", int(d.Minutes())), s.pause(ctx, current.ID, room.ID, time.Now().Add(d))
-	case "醒醒":
+	case "wake":
 		reply, err = "我回来了", s.pause(ctx, current.ID, room.ID, time.Time{})
-	case "忘了我":
+	case "forget":
 		reply, err = "好，关于你的事我都忘了，以后聊天里也不会记", s.forgetPerson(ctx, current.ID, m.Sender.ID, m.Sender.Name)
-	case "记住我":
+	case "remember":
 		reply, err = "好，从现在开始记", s.rememberPerson(ctx, current.ID, m.Sender.ID)
 	}
 	if err != nil {
-		slog.Warn("处理聊天命令失败", "command", match[1], "error", err)
+		slog.Warn("处理聊天命令失败", "command", name, "error", err)
 		reply = "没有成功，过一会儿再试"
 	}
 	s.send(current.ID, protocol.ChatOutgoing{RoomID: room.ID, Text: reply, ReplyTo: m.ID})
@@ -485,7 +498,7 @@ func (s *Service) extended(ctx context.Context, current *site.Site, room Room, p
 	scope := assistant.Scope{SiteID: current.ID, Owner: "room:" + room.ID, Persona: p, Text: m.Text, Room: true, RoomID: room.ID, Speaker: s.speaker(ctx, room.ID, m.Sender.ID, m.Sender.Name),
 		SetSticker: func(path string, _ *assistant.Source) { picture = path }}
 	commands := s.Assistant.Commands(ctx, scope)
-	i := slices.IndexFunc(commands, func(c assistant.Command) bool { return c.Name == match[1] })
+	i := assistant.Match(commands, match[1])
 	if i < 0 || (commands[i].Name == assistant.HelpCommand && !m.Mentioned && !room.Direct) {
 		return false
 	}
@@ -494,6 +507,9 @@ func (s *Service) extended(ctx context.Context, current *site.Site, room Room, p
 		defer cancel()
 		idle := s.typing(ctx, current.ID, room.ID)
 		text, err := commands[i].Run(ctx, strings.TrimSpace(match[2]))
+		if commands[i].Name == assistant.HelpCommand {
+			text = assistant.Help(append(slices.Clone(controls), commands...))
+		}
 		idle()
 		if err != nil {
 			text = "没有成功，过一会儿再试"

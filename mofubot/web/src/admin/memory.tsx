@@ -194,7 +194,7 @@ function Memories({ base }: { base: string }) {
 				))}
 			</ul>
 			{memories.length > 0 && (
-				<Hint>成员在群里 @ 它并发送 /忘了我，关于自己的记忆会删除，以后也不再记。私聊里记住的事不在这里显示。</Hint>
+				<Hint>成员在群里 @ 它并发送 /forget，关于自己的记忆会删除，以后也不再记。私聊里记住的事不在这里显示。</Hint>
 			)}
 			{editing && (
 				<Dialog title="改一下记忆" onClose={() => setEditing(null)} onSave={() => change("PUT", `${base}/memories`, editing)}>

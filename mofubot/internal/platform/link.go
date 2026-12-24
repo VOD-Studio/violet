@@ -104,7 +104,7 @@ func (s *Service) command(ctx context.Context, r *running, account Account, in p
 			account.ID, person, clip(in.Message.Sender.Name, 80), owner, time.Now().Unix()); err != nil {
 			return true, err
 		}
-		s.say(ctx, r, in, "绑好啦，我知道你是谁了。想解除就发 /解绑")
+		s.say(ctx, r, in, "绑好啦，我知道你是谁了。想解除就发 /unbind")
 	default:
 		if err := s.Unlink(ctx, account.SiteID, account.ID, person); err != nil && !errors.Is(err, store.ErrNotFound) {
 			return true, err
@@ -114,7 +114,7 @@ func (s *Service) command(ctx context.Context, r *running, account Account, in p
 	return true, nil
 }
 
-const howToLink = "在网站上私聊我发送 /绑定 就能拿到验证码，再回来发给我。"
+const howToLink = "在网站上私聊我发送 /bind 就能拿到验证码，再回来发给我。"
 
 // invite 提醒没有绑定的人，同一个人一天最多一次。
 func (s *Service) invite(ctx context.Context, r *running, room, person string) {

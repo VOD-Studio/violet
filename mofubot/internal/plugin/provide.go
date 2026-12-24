@@ -122,7 +122,7 @@ func (m *Manager) Commands(_ context.Context, s assistant.Scope) []assistant.Com
 			if c.Admin && !isAdmin(s) {
 				continue
 			}
-			out = append(out, assistant.Command{Name: c.Name, Description: c.Description, Run: func(ctx context.Context, args string) (string, error) {
+			out = append(out, assistant.Command{Name: c.Name, Aliases: c.Aliases, Description: c.Description, Run: func(ctx context.Context, args string) (string, error) {
 				return a.run(ctx, s, plugin.MethodCommand, plugin.CommandParams{Name: c.Name, Args: args, Scope: scope(s)})
 			}})
 		}

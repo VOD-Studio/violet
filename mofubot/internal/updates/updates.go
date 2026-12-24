@@ -22,6 +22,8 @@ const (
 	settle = 2 * time.Minute
 	// each 是发到群里时每类最多列出的条数，one 是指定版本时的条数。
 	each, one = 8, 40
+	// total 是没有指定版本时一方最多列出的条数，保证两边合成一条后不会超长、末尾的链接还在。
+	total = 20
 	// recent 是交给模型的版本数。
 	recent = 5
 )
@@ -95,7 +97,7 @@ func (s *Service) Commands(ctx context.Context, t assistant.Scope) []assistant.C
 	if !s.offered(ctx, t) {
 		return nil
 	}
-	return []assistant.Command{{Name: "更新日志", Description: "看看最近更新了什么，后面可以写版本号", Run: func(ctx context.Context, args string) (string, error) {
+	return []assistant.Command{{Name: "changelog", Aliases: []string{"更新日志"}, Description: "看看最近更新了什么，后面可以写版本号", Run: func(ctx context.Context, args string) (string, error) {
 		return s.latest(ctx, t.SiteID, args)
 	}}}
 }
@@ -145,7 +147,7 @@ func (p product) text(list []protocol.Release, each int) string {
 	if strings.HasPrefix(link, "/") {
 		link = strings.TrimSuffix(p.base, "/") + link
 	}
-	return describe(p.name, list, each, link)
+	return describe(p.name, list, each, max(each, total), link)
 }
 
 // find 返回版本号对应的说明，两边都有时都写出来。

@@ -110,9 +110,12 @@ type ToolInfo struct {
 
 // CommandInfo 描述一个以 / 开头的命令。命令由用户在窗口或聊天室里直接输入，不经过模型。
 type CommandInfo struct {
+	// Name 建议用英文，Description 用使用者的语言。
 	Name        string `json:"name"`
 	Description string `json:"description"`
-	Admin       bool   `json:"admin,omitempty"`
+	// Aliases 是也能使用、但不列出的名称。执行时插件收到的仍是 Name。
+	Aliases []string `json:"aliases,omitempty"`
+	Admin   bool     `json:"admin,omitempty"`
 }
 
 // ModelInfo 描述一种模型来源，启用后出现在后台的来源种类中。

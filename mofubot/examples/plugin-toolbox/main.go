@@ -24,7 +24,7 @@ import (
 const maxNotes = 100
 
 var (
-	removal = regexp.MustCompile(`^删\s*(\d{1,4})$`)
+	removal = regexp.MustCompile(`^(?:del|删)\s*(\d{1,4})$`)
 	rolls   = regexp.MustCompile(`^(?i)(\d{0,3})d(\d{1,6})$`)
 )
 
@@ -95,7 +95,7 @@ func (b *toolbox) save(text string, s plugin.Scope) (plugin.Result, error) {
 	defer b.mu.Unlock()
 	key := s.SiteID + "/" + s.Speaker
 	if len(b.notes[key]) >= maxNotes {
-		return plugin.Result{}, fmt.Errorf("最多记 %d 条，先用“/备忘 删 序号”去掉几条", maxNotes)
+		return plugin.Result{}, fmt.Errorf("最多记 %d 条，先用“/memo del 序号”去掉几条", maxNotes)
 	}
 	b.notes[key] = append(b.notes[key], text)
 	return plugin.Result{Text: "已记下"}, b.write()
@@ -124,7 +124,7 @@ func (b *toolbox) listNotes(_ context.Context, _ json.RawMessage, s plugin.Scope
 	return plugin.Result{Text: strings.Join(lines, "\n")}, nil
 }
 
-// memo 是 /备忘 命令：不带内容时列出，“删 序号”去掉一条，其余当作要记的内容。
+// memo 是 /memo 命令：不带内容时列出，“del 序号”去掉一条，其余当作要记的内容。
 func (b *toolbox) memo(ctx context.Context, args string, s plugin.Scope) (plugin.Result, error) {
 	if args == "" {
 		return b.listNotes(ctx, nil, s)
@@ -138,13 +138,13 @@ func (b *toolbox) memo(ctx context.Context, args string, s plugin.Scope) (plugin
 	key := s.SiteID + "/" + s.Speaker
 	n, _ := strconv.Atoi(m[1])
 	if n < 1 || n > len(b.notes[key]) {
-		return plugin.Result{}, errors.New("没有这一条，发 /备忘 看序号")
+		return plugin.Result{}, errors.New("没有这一条，发 /memo 看序号")
 	}
 	b.notes[key] = slices.Delete(b.notes[key], n-1, n)
 	return plugin.Result{Text: "删掉了"}, b.write()
 }
 
-// dice 是 /骰子 命令，写法与跑团习惯相同，例如 2d20。
+// dice 是 /dice 命令，写法与跑团习惯相同，例如 2d20。
 func (b *toolbox) dice(ctx context.Context, args string, s plugin.Scope) (plugin.Result, error) {
 	in := map[string]int{}
 	if args != "" {
@@ -174,9 +174,9 @@ func main() {
 				Parameters: json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","title":"内容"}},"required":["text"]}`)}, Run: b.addNote},
 		},
 		Commands: []plugin.Command{
-			{CommandInfo: plugin.CommandInfo{Name: "抽签", Description: "抽一支签"}, Run: b.draw},
-			{CommandInfo: plugin.CommandInfo{Name: "骰子", Description: "掷骰子，后面可以写 2d20"}, Run: b.dice},
-			{CommandInfo: plugin.CommandInfo{Name: "备忘", Description: "看自己的备忘，后面写内容就是记下来，写“删 1”去掉第一条"}, Run: b.memo},
+			{CommandInfo: plugin.CommandInfo{Name: "draw", Aliases: []string{"抽签"}, Description: "抽一支签"}, Run: b.draw},
+			{CommandInfo: plugin.CommandInfo{Name: "dice", Aliases: []string{"骰子"}, Description: "掷骰子，后面可以写 2d20"}, Run: b.dice},
+			{CommandInfo: plugin.CommandInfo{Name: "memo", Aliases: []string{"备忘"}, Description: "看自己的备忘，后面写内容就是记下来，写“del 1”去掉第一条"}, Run: b.memo},
 		},
 	}).Serve()
 }
