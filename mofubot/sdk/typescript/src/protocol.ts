@@ -178,6 +178,20 @@ export interface Step {
 	/** running、ok，其他值都表示没有成功 */
 	status: string;
 	sources?: { title: string; url: string }[];
+	/** 这一步分给几个助手同时去做的事 */
+	tasks?: StepTask[];
+	/** 用时的毫秒数 */
+	ms?: number;
+}
+
+/** 分头去做的一件事 */
+export interface StepTask {
+	/** 交代的事情 */
+	title: string;
+	/** 取值与 Step 相同 */
+	status: string;
+	/** 正在用的功能和对象，在思考或已经结束时没有 */
+	note?: string;
 	/** 用时的毫秒数 */
 	ms?: number;
 }

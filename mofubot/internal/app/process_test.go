@@ -85,6 +85,19 @@ func TestRoomShowsProcess(t *testing.T) {
 	}
 	r.app.Chat.Wait(t.Context())
 
+	// 分头查资料时看得到每个助手在做什么。
+	r.model.background = map[string]string{"替助手查资料": "虎尾兰最耐旱。"}
+	r.model.script(reply{tools: []toolUse{{"mofu_subtasks", `{"tasks":["哪种植物耐旱","哪种植物耐阴"]}`}}}, reply{text: "虎尾兰"})
+	r.say("小明", "店里哪种耐旱哪种耐阴", mention)
+	m, _ = r.final()
+	if len(m.Process.Steps) == 0 || m.Process.Steps[0].Icon != protocol.IconAgent || len(m.Process.Steps[0].Tasks) != 2 {
+		t.Fatalf("应列出分出去的事：%+v", m.Process.Steps)
+	}
+	if task := m.Process.Steps[0].Tasks[1]; task.Title != "哪种植物耐阴" || task.Status != "ok" || task.Note != "" || task.MS == 0 {
+		t.Errorf("查完的事应写明用时：%+v", task)
+	}
+	r.app.Chat.Wait(t.Context())
+
 	// 想过之后决定不说话，不算出错。
 	r.model.script(reply{text: "[沉默]"})
 	r.say("小明", "你先别说话", mention)

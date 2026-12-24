@@ -145,7 +145,7 @@ func (r *run) runTool(ctx context.Context, t *Tool, c llm.ToolCall) (string, boo
 			now := step
 			now.Status, now.Detail = status, cmp.Or(detail, step.Detail)
 			if i := slices.IndexFunc(p.steps, func(s protocol.Step) bool { return s.ID == now.ID }); i >= 0 {
-				now.Sources = p.steps[i].Sources
+				now.Sources, now.Tasks = p.steps[i].Sources, p.steps[i].Tasks
 			}
 			return p.put(now)
 		})
@@ -340,7 +340,7 @@ func (r *run) toolbox(ctx context.Context, functions []protocol.Function) []Tool
 			Run:         r.readResult,
 		},
 	}
-	if !r.scope.Room && !r.subtask {
+	if !r.subtask {
 		tools = append(tools, r.subtasksTool())
 	}
 	r.hidden = nil

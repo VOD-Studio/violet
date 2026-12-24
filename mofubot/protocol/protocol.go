@@ -553,6 +553,20 @@ type Step struct {
 	Status string `json:"status"`
 	// Sources 是找到或读过的内容。
 	Sources []Source `json:"sources,omitempty"`
+	// Tasks 是这一步分给几个助手同时去做的事，其他步骤没有。
+	Tasks []StepTask `json:"tasks,omitempty"`
+	// MS 是用时的毫秒数，进行中时为 0。
+	MS int64 `json:"ms,omitempty"`
+}
+
+// StepTask 是分头去做的一件事。
+type StepTask struct {
+	// Title 是交代的事情。
+	Title string `json:"title"`
+	// Status 的取值与 Step 相同。
+	Status string `json:"status"`
+	// Note 是正在用的功能和对象，在思考或已经结束时为空。
+	Note string `json:"note,omitempty"`
 	// MS 是用时的毫秒数，进行中时为 0。
 	MS int64 `json:"ms,omitempty"`
 }
