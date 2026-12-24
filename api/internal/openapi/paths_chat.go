@@ -20,6 +20,7 @@ func registerChatPaths(t *openapi3.T) {
 		"id":          optStr("调用方稳定标识，单条回复内唯一"),
 		"kind":        optStr("think 表示一段思考；工具调用时省略"),
 		"name":        reqStr("给用户看的名称"),
+		"icon":        optStr("适合这一步的图标，例如 web、image；不认识的按普通工具显示"),
 		"detail":      optStr("使用的对象，例如检索词或网址"),
 		"text":        optStr("思考的内容"),
 		"sources":     refArray("工具找到的内容，来自外部，不可信", "ChatBotSourceDTO"),

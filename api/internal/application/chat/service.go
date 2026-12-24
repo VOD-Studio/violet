@@ -257,6 +257,8 @@ type BotToolCallDTO struct {
 	Kind string `json:"kind,omitempty"`
 	// Name 给用户看的名称；早先外部程序上报的是工具名。
 	Name string `json:"name"`
+	// Icon 适合这一步的图标，例如 web、image；没有时省略。
+	Icon string `json:"icon,omitempty"`
 	// Detail 使用的对象，例如检索词或网址。
 	Detail string `json:"detail,omitempty"`
 	// Text 思考的内容。
@@ -1982,7 +1984,7 @@ func botToolCallDTOs(calls []domainchat.BotToolCall) []BotToolCallDTO {
 	out := make([]BotToolCallDTO, 0, len(calls))
 	for _, call := range calls {
 		out = append(out, BotToolCallDTO{
-			ID: call.ID, Kind: call.Kind, Name: call.Name, Detail: call.Detail, Text: call.Text, Sources: call.Sources, Status: string(call.Status),
+			ID: call.ID, Kind: call.Kind, Name: call.Name, Icon: call.Icon, Detail: call.Detail, Text: call.Text, Sources: call.Sources, Status: string(call.Status),
 			Arguments: call.Arguments, Result: call.Result, Error: call.Error, DurationMS: call.DurationMS,
 		})
 	}

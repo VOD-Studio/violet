@@ -420,7 +420,7 @@ func TestRoomsSend(t *testing.T) {
 	draft := out
 	draft.ID, draft.Process = "out_6", &Process{State: "working", Steps: []Step{
 		{ID: "t", Kind: "think", Text: "先查一下", Status: "ok", MS: 1200},
-		{ID: "c", Kind: "tool", Title: "联网检索", Detail: "虎尾兰", Status: "rejected"},
+		{ID: "c", Kind: "tool", Title: "联网检索", Icon: "web", Detail: "虎尾兰", Status: "rejected"},
 	}}
 	require.NoError(t, rooms.send(t.Context(), draft))
 	draft.Process.State = "done"
@@ -437,7 +437,7 @@ func TestRoomsSend(t *testing.T) {
 	assert.Equal(t, "@小爱 你好 ", last.Content)
 	assert.Equal(t, []domainchat.BotToolCall{
 		{ID: "t", Kind: domainchat.BotStepThink, Name: "思考", Text: "先查一下", Status: domainchat.BotToolCallCompleted, DurationMS: 1200},
-		{ID: "c", Name: "联网检索", Detail: "虎尾兰", Status: domainchat.BotToolCallFailed, Error: "已取消"},
+		{ID: "c", Name: "联网检索", Icon: "web", Detail: "虎尾兰", Status: domainchat.BotToolCallFailed, Error: "已取消"},
 	}, first.Steps)
 	assert.Len(t, site.sent, 6)
 

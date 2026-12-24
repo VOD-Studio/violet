@@ -597,7 +597,7 @@ func botReply(in appchat.SendMessageInput, p Process) appchat.BotReplyInput {
 	}
 	steps := make([]domainchat.BotToolCall, len(p.Steps))
 	for i, s := range p.Steps {
-		step := domainchat.BotToolCall{ID: s.ID, Name: s.Title, Detail: s.Detail, Text: s.Text, Sources: s.Sources, DurationMS: s.MS}
+		step := domainchat.BotToolCall{ID: s.ID, Name: s.Title, Icon: s.Icon, Detail: s.Detail, Text: s.Text, Sources: s.Sources, DurationMS: s.MS}
 		if s.Kind == domainchat.BotStepThink {
 			step.Kind, step.Name = domainchat.BotStepThink, "思考"
 		}

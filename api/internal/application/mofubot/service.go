@@ -87,6 +87,8 @@ func (s *Service) WithSetup(setup func(context.Context) (done bool, err error)) 
 type Embed struct {
 	SiteID    string `json:"site_id"`
 	ScriptURL string `json:"script_url"`
+	// IconURL 后面接上域名，就是回答里出现过的那个网站的图标。
+	IconURL string `json:"icon_url"`
 }
 
 // Embed 尚未连接到 MofuBot 时返回 nil。
@@ -96,7 +98,7 @@ func (s *Service) Embed() *Embed {
 	if s.siteID == "" {
 		return nil
 	}
-	return &Embed{SiteID: s.siteID, ScriptURL: s.cfg.PublicURL + "/widget.js"}
+	return &Embed{SiteID: s.siteID, ScriptURL: s.cfg.PublicURL + "/widget.js", IconURL: s.cfg.PublicURL + "/v1/icons/"}
 }
 
 // SignIdentity 为当前登录会话签发短期身份。

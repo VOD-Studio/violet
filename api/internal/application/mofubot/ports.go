@@ -201,6 +201,7 @@ type Step struct {
 	ID      string                 `json:"id"`
 	Kind    string                 `json:"kind"`
 	Title   string                 `json:"title"`
+	Icon    string                 `json:"icon"`
 	Detail  string                 `json:"detail"`
 	Text    string                 `json:"text"`
 	Status  string                 `json:"status"`
