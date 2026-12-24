@@ -1004,6 +1004,8 @@ export function handle(method, pathname, search, cookie = "", rawBody = "") {
 				photo: "",
 			}),
 		};
+	// 没有启用 MofuBot 的站点
+	if (pathname === "/api/v1/mofubot") return { status: 200, body: envelope(null) };
 	if (pathname === "/api/v1/presence") return { status: 200, body: envelope(NO_PRESENCE) };
 	if (pathname === "/api/v1/presence/stream") {
 		// route.fetch 要等响应结束，所以推一条快照就收尾；retry 拉长，用例期间不重连。
