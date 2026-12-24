@@ -199,6 +199,7 @@ type Kind struct {
 	Label          string                                 `json:"label"`
 	DefaultBaseURL string                                 `json:"default_base_url,omitempty"`
 	Help           string                                 `json:"help,omitempty"`
+	SpeechOnly     bool                                   `json:"speech_only,omitempty"` // 只提供语音合成
 	New            func(ProviderConfig) (Provider, error) `json:"-"`
 }
 

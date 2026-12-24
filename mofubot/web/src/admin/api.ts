@@ -48,6 +48,8 @@ export interface Kind {
 	label: string;
 	default_base_url?: string;
 	help?: string;
+	/** 只提供语音合成 */
+	speech_only?: boolean;
 }
 /** 常见的模型服务，选好后只需填写密钥 */
 export interface Vendor {
