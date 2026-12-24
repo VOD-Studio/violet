@@ -42,6 +42,8 @@ type Tool struct {
 	Title       string
 	Description string
 	Parameters  json.RawMessage
+	// Icon 是展示过程时的图标，取值见 protocol.Icon*，不写时是 protocol.IconTool。
+	Icon string
 	// ReadOnly 表示没有副作用，可以与其他工具并行。
 	ReadOnly bool
 	// Quiet 表示不在窗口中显示使用过程。
@@ -128,7 +130,7 @@ func (r *run) runTool(ctx context.Context, t *Tool, c llm.ToolCall) (string, boo
 	if string(c.Arguments) == llm.MalformedArguments {
 		return "参数不是合法的 JSON 对象，请重新调用", true
 	}
-	step := protocol.Step{ID: c.ID, Kind: protocol.StepTool, Title: t.Title, Detail: t.subject(c.Arguments)}
+	step := protocol.Step{ID: c.ID, Kind: protocol.StepTool, Title: t.Title, Icon: cmp.Or(t.Icon, protocol.IconTool), Detail: t.subject(c.Arguments)}
 	emit := func(status, detail string) {
 		if t.Quiet {
 			return
@@ -313,20 +315,20 @@ func (r *run) allows(t Tool) bool {
 func (r *run) toolbox(ctx context.Context, functions []protocol.Function) []Tool {
 	tools := []Tool{
 		{
-			Name: toolSearch, Title: "查找站内内容", ReadOnly: true, External: true,
+			Name: toolSearch, Title: "查找站内内容", Icon: protocol.IconSearch, ReadOnly: true, External: true,
 			Description: "检索网站的公开内容。query 用关键词或一句话描述要找的内容；留空时按更新时间从新到旧列出。返回标题、地址和相关片段。",
 			Parameters:  schema(`{"type":"object","properties":{"query":{"type":"string"},"type":{"type":"string","description":"只看某类内容"},"tag":{"type":"string","description":"只看带某个标签的内容"},"limit":{"type":"integer","minimum":1,"maximum":20}}}`),
 			Subject:     "query",
 			Run:         r.search,
 		},
 		{
-			Name: toolRead, Title: "阅读内容", ReadOnly: true, External: true,
+			Name: toolRead, Title: "阅读内容", Icon: protocol.IconRead, ReadOnly: true, External: true,
 			Description: "阅读一份内容的正文。id 来自检索结果或当前情况。正文较长时分段返回，用 offset 继续读。",
 			Parameters:  schema(`{"type":"object","properties":{"id":{"type":"string"},"offset":{"type":"integer","minimum":0}},"required":["id"]}`),
 			Run:         r.read,
 		},
 		{
-			Name: toolReadResult, Title: "继续读结果", ReadOnly: true, Quiet: true,
+			Name: toolReadResult, Title: "继续读结果", Icon: protocol.IconRead, ReadOnly: true, Quiet: true,
 			Description: "工具结果太长只给出开头时，用它继续读。id 见结果末尾，offset 是从第几个字开始；给出 find 时只返回含有这个词的段落。",
 			Parameters:  schema(`{"type":"object","properties":{"id":{"type":"integer"},"offset":{"type":"integer","minimum":0},"find":{"type":"string"}},"required":["id"]}`),
 			Run:         r.readResult,
@@ -391,8 +393,12 @@ func (r *run) functionTool(f protocol.Function) Tool {
 	if len(parameters) == 0 {
 		parameters = schema(`{"type":"object","properties":{}}`)
 	}
+	icon := protocol.IconTool
+	if f.Risk != protocol.RiskRead {
+		icon = protocol.IconWrite
+	}
 	return Tool{
-		Name: f.Name, Title: cmp.Or(f.Title, f.Name), Description: f.Description, Parameters: parameters, Group: f.Group, Keywords: f.Keywords,
+		Name: f.Name, Title: cmp.Or(f.Title, f.Name), Icon: icon, Description: f.Description, Parameters: parameters, Group: f.Group, Keywords: f.Keywords,
 		ReadOnly: readsSite(f), External: readsSite(f), Write: f.Risk != protocol.RiskRead,
 		// 聊天室里不能在这里询问：自己发布的场景已经由 own 限定，替别人办的事由网站请本人确认。
 		AsksItself: f.Risk == protocol.RiskConfirm || r.scope.Room,

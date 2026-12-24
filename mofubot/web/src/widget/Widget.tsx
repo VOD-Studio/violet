@@ -7,7 +7,7 @@ import { ADD, BACK, CLOCK, CLOSE, DOC, HEART, MORE, outlined, PICTURE, SEND, TRA
 import type { Command, Config, Conversation, Memories } from "./api.ts";
 import type { Chat, Message, PendingConfirmation } from "./chat.ts";
 import { shrink } from "./picture.ts";
-import { Process } from "./Steps.tsx";
+import { Process, SourceStack } from "./Steps.tsx";
 
 const ICONS = {
 	add: outlined(ADD),
@@ -143,9 +143,10 @@ function MessageView({
 			</div>
 		);
 	const running = message.steps.some((s) => s.status === "running");
+	const image = (path: string) => chat.image(path);
 	return (
 		<div class="assistant">
-			{message.steps.length > 0 && <Process steps={message.steps} live={live} />}
+			{message.steps.length > 0 && <Process steps={message.steps} live={live} image={image} />}
 			{message.text && (
 				<div class="bubble">
 					<Markdown text={message.text} onLink={onLink} />
@@ -165,6 +166,7 @@ function MessageView({
 			{pictures?.map((path) => (
 				<Picture key={path} path={path} alt="生成的图片" chat={chat} />
 			))}
+			{!live && message.text && <SourceStack steps={message.steps} image={image} />}
 			{sources && sources.length > 0 && (
 				<nav class="sources" aria-label="引用内容">
 					{sources.map((s) => (

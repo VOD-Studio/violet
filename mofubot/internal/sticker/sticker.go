@@ -27,6 +27,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/models"
 	"github.com/VOD-Studio/mofubot/internal/store"
+	"github.com/VOD-Studio/mofubot/protocol"
 )
 
 // MaxSize 是上传和收集的单张表情大小上限。
@@ -477,7 +478,7 @@ func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool
 		return nil
 	}
 	return []assistant.Tool{{
-		Name: toolName, Title: "挑选表情", ReadOnly: true, Quiet: true,
+		Name: toolName, Title: "挑选表情", Icon: protocol.IconImage, ReadOnly: true, Quiet: true,
 		Description: "从表情库挑一张图片随这条回答发出。只在当前情况提示可以，或对方想看表情时使用，每条回答最多一张。",
 		Parameters:  json.RawMessage(`{"type":"object","properties":{"emotion":{"type":"string","description":"想表达的情绪或场合"}},"required":["emotion"]}`),
 		Run: func(ctx context.Context, args json.RawMessage) (string, error) {

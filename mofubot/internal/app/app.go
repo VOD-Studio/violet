@@ -113,7 +113,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		Extensions: []assistant.Extension{memories, stickers, reminders, connections, documents, &draw.Service{Models: modelService, Settings: siteSettings, Quota: quota},
 			&voice.Service{Models: modelService, Settings: siteSettings, Quota: quota}, &spend.Service{Models: modelService, Settings: siteSettings, Sites: sites}, changes, plugins},
 	}
-	reminders.Assistant = bot
+	reminders.Assistant, bot.Met = bot, connections.Met
 	rooms := &chat.Service{DB: db, Assistant: bot, Broker: calls, Stickers: stickers, Memory: memories}
 	bot.Extensions = append(bot.Extensions, rooms)
 	calls.Decided, changes.Chat = rooms.Decided, rooms

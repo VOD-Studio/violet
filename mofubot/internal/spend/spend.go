@@ -17,6 +17,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/models"
 	"github.com/VOD-Studio/mofubot/internal/settings"
 	"github.com/VOD-Studio/mofubot/internal/site"
+	"github.com/VOD-Studio/mofubot/protocol"
 )
 
 const (
@@ -44,7 +45,7 @@ func (s *Service) Tools(_ context.Context, t assistant.Scope) []assistant.Tool {
 		return nil
 	}
 	return []assistant.Tool{{
-		Name: "mofu_usage", Title: "查余额和用量", ReadOnly: true,
+		Name: "mofu_usage", Title: "查余额和用量", Icon: protocol.IconUsage, ReadOnly: true,
 		Description: "查你自己用的模型还剩多少余额、花了多少钱、用了多少 Token，以及今天还剩多少额度。对方问起这些时使用，不要凭印象回答。",
 		Parameters:  json.RawMessage(`{"type":"object","properties":{"days":{"type":"integer","minimum":1,"maximum":90,"description":"统计最近多少天，包括今天，默认 30。今天的用量总会列出"}}}`),
 		Run: func(ctx context.Context, args json.RawMessage) (string, error) {

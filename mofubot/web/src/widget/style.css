@@ -619,9 +619,11 @@ blockquote > :last-child {
 .fold[inert] {
 	grid-template-rows: 0fr;
 }
-.fold > ol {
+.fold > * {
 	overflow: hidden;
 	min-height: 0;
+}
+.fold > ol {
 	margin: 0;
 	padding: 0 8px;
 	list-style: none;
@@ -675,7 +677,7 @@ blockquote > :last-child {
 }
 .found a {
 	display: flex;
-	align-items: baseline;
+	align-items: center;
 	gap: 10px;
 	padding: 6px 10px;
 	border-radius: 11px;
@@ -686,7 +688,7 @@ blockquote > :last-child {
 .found a:hover {
 	background: var(--mb-soft);
 }
-.found span {
+.found .name {
 	flex: 1;
 	min-width: 0;
 	overflow: hidden;
@@ -700,6 +702,56 @@ blockquote > :last-child {
 	text-overflow: ellipsis;
 	color: var(--mb-muted);
 	font-size: 12px;
+}
+.site {
+	position: relative;
+	display: inline-grid;
+	place-items: center;
+	flex: none;
+	width: 18px;
+	height: 18px;
+	overflow: hidden;
+	border-radius: 50%;
+	background: var(--mb-soft);
+	color: var(--mb-muted);
+	font-size: 10px;
+	font-weight: 650;
+	line-height: 1;
+}
+.site img {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	opacity: 0;
+	background: #fff;
+}
+.site img[data-shown="true"] {
+	opacity: 1;
+}
+.stack {
+	display: inline-flex;
+	flex: none;
+	margin-right: 4px;
+}
+/* 用底色描一圈，叠在一起时分得开 */
+.stack .site {
+	width: 22px;
+	height: 22px;
+	box-shadow: 0 0 0 2px var(--mb-bg);
+}
+.stack .site + .site {
+	margin-left: -7px;
+}
+.origins {
+	margin-top: -2px;
+}
+.line.lead {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	margin-right: 2px;
 }
 .process .line {
 	stroke-width: 2.2;

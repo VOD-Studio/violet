@@ -12,6 +12,7 @@ import (
 
 	"github.com/VOD-Studio/mofubot/internal/assistant"
 	"github.com/VOD-Studio/mofubot/internal/store"
+	"github.com/VOD-Studio/mofubot/protocol"
 )
 
 const (
@@ -63,7 +64,7 @@ func (s *Service) Context(ctx context.Context, scope assistant.Scope) string {
 func (s *Service) todoTools(scope assistant.Scope) []assistant.Tool {
 	return []assistant.Tool{
 		{
-			Name: "mofu_list_todos", Title: "查看待办", ReadOnly: true,
+			Name: "mofu_list_todos", Title: "查看待办", Icon: protocol.IconList, ReadOnly: true,
 			Description: "列出用户没有完成的待办，以及最近完成的几件。",
 			Parameters:  json.RawMessage(`{"type":"object","properties":{}}`),
 			Run: func(ctx context.Context, _ json.RawMessage) (string, error) {
@@ -80,7 +81,7 @@ func (s *Service) todoTools(scope assistant.Scope) []assistant.Tool {
 			},
 		},
 		{
-			Name: "mofu_update_todos", Title: "更新待办", Write: true,
+			Name: "mofu_update_todos", Title: "更新待办", Icon: protocol.IconList, Write: true,
 			Description: "增加、完成或删除用户的待办，可以一次处理多件。用户要记下以后做的事、但没有说几点提醒时用它；说了具体时间用设置提醒。done 与 remove 填查看待办得到的 id。",
 			Parameters:  json.RawMessage(`{"type":"object","properties":{"add":{"type":"array","title":"增加","items":{"type":"object","properties":{"content":{"type":"string"},"due":{"type":"string","description":"截止日期，格式为 2006-01-02，没有就省略"}},"required":["content"]}},"done":{"type":"array","title":"完成","items":{"type":"string"}},"remove":{"type":"array","title":"删除","items":{"type":"string"}}}}`),
 			Run: func(ctx context.Context, args json.RawMessage) (string, error) {

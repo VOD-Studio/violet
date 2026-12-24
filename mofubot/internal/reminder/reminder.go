@@ -16,6 +16,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/assistant"
 	"github.com/VOD-Studio/mofubot/internal/settings"
 	"github.com/VOD-Studio/mofubot/internal/store"
+	"github.com/VOD-Studio/mofubot/protocol"
 )
 
 const (
@@ -140,7 +141,7 @@ func (s *Service) Tools(_ context.Context, scope assistant.Scope) []assistant.To
 	}
 	return append([]assistant.Tool{
 		{
-			Name: "mofu_set_reminder", Title: "设置提醒", Write: true,
+			Name: "mofu_set_reminder", Title: "设置提醒", Icon: protocol.IconTime, Write: true,
 			Description: "到指定时间提醒用户。time 按当前情况里的时间推算，用户没有说清日期或时间时先问。content 写到时候要对他说的话。用户打开网站时才会看到提醒。",
 			Parameters:  json.RawMessage(`{"type":"object","properties":{"time":{"type":"string","title":"时间","description":"格式为 2006-01-02 15:04"},"content":{"type":"string","title":"内容"},"repeat":{"type":"string","title":"重复","enum":["","daily","weekdays","weekly"],"description":"留空表示只提醒一次"}},"required":["time","content"]}`),
 			Run: func(ctx context.Context, args json.RawMessage) (string, error) {
@@ -152,7 +153,7 @@ func (s *Service) Tools(_ context.Context, scope assistant.Scope) []assistant.To
 			},
 		},
 		{
-			Name: "mofu_list_reminders", Title: "查看提醒", ReadOnly: true,
+			Name: "mofu_list_reminders", Title: "查看提醒", Icon: protocol.IconTime, ReadOnly: true,
 			Description: "列出用户还没有到时间的提醒。",
 			Parameters:  json.RawMessage(`{"type":"object","properties":{}}`),
 			Run: func(ctx context.Context, _ json.RawMessage) (string, error) {
@@ -173,7 +174,7 @@ func (s *Service) Tools(_ context.Context, scope assistant.Scope) []assistant.To
 			},
 		},
 		{
-			Name: "mofu_cancel_reminder", Title: "取消提醒", Write: true,
+			Name: "mofu_cancel_reminder", Title: "取消提醒", Icon: protocol.IconTime, Write: true,
 			Description: "取消一条提醒。id 来自查看提醒的结果。",
 			Parameters:  json.RawMessage(`{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}`),
 			Run: func(ctx context.Context, args json.RawMessage) (string, error) {

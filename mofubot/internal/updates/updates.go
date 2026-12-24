@@ -66,7 +66,7 @@ func (s *Service) Tools(ctx context.Context, t assistant.Scope) []assistant.Tool
 		parameters = `{"type":"object","properties":{"version":{"type":"string","description":"只看某个版本，不填时看最近几个"},"send":{"type":"boolean","description":"对方要你把更新日志发出来时为 true，会把写好的列表直接发到这个聊天室。只是问一句时不填"}}}`
 	}
 	return []assistant.Tool{{
-		Name: "mofu_changelog", Title: "查更新日志", Commits: true, Claim: claim, Description: description, Parameters: json.RawMessage(parameters),
+		Name: "mofu_changelog", Title: "查更新日志", Icon: protocol.IconList, Commits: true, Claim: claim, Description: description, Parameters: json.RawMessage(parameters),
 		Run: func(ctx context.Context, args json.RawMessage) (string, error) {
 			var in struct {
 				Version string `json:"version"`

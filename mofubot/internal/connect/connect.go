@@ -84,6 +84,8 @@ type Service struct {
 	db  *store.DB
 	box *secret.Box
 	web *fetcher
+	// icons 限制同时去取的网站图标。
+	icons chan struct{}
 
 	saving   sync.Mutex
 	mu       sync.Mutex
@@ -99,7 +101,7 @@ var _ assistant.Extension = (*Service)(nil)
 
 // New 创建服务，Open 之后才会连接。
 func New(db *store.DB, box *secret.Box) *Service {
-	return &Service{db: db, box: box, web: newFetcher(), settings: defaults(), servers: map[string]*client{}, sessions: map[string]*session{}}
+	return &Service{db: db, box: box, web: newFetcher(), icons: make(chan struct{}, 4), settings: defaults(), servers: map[string]*client{}, sessions: map[string]*session{}}
 }
 
 // defaults 默认就能联网，不需要填写密钥。

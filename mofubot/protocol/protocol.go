@@ -543,6 +543,8 @@ type Step struct {
 	Kind string `json:"kind"`
 	// Title 是工具的名称，思考时为空。
 	Title string `json:"title,omitempty"`
+	// Icon 是适合这一步的图标，不认识的按 IconTool 显示。
+	Icon string `json:"icon,omitempty"`
 	// Detail 是这一步的对象，例如检索词。
 	Detail string `json:"detail,omitempty"`
 	// Text 是思考的内容，管理员选择不展示时为空。
@@ -559,6 +561,25 @@ type Step struct {
 const (
 	StepThink = "think"
 	StepTool  = "tool"
+)
+
+// 步骤的图标。
+const (
+	IconSearch = "search"
+	IconWeb    = "web"
+	IconRead   = "read"
+	IconMemory = "memory"
+	IconChat   = "chat"
+	IconFile   = "file"
+	IconList   = "list"
+	IconTime   = "time"
+	IconUsage  = "usage"
+	IconImage  = "image"
+	IconMusic  = "music"
+	IconVoice  = "voice"
+	IconWrite  = "write"
+	IconAgent  = "agent"
+	IconTool   = "tool"
 )
 
 // Source 是一份可以打开的内容。

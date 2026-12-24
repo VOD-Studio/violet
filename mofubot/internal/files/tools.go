@@ -16,6 +16,7 @@ import (
 	"golang.org/x/net/html/charset"
 
 	"github.com/VOD-Studio/mofubot/internal/assistant"
+	"github.com/VOD-Studio/mofubot/protocol"
 )
 
 const (
@@ -47,7 +48,7 @@ func (s *Service) Tools(ctx context.Context, scope assistant.Scope) []assistant.
 	}
 	return []assistant.Tool{
 		{
-			Name: "mofu_list_files", Title: "查看文件夹", ReadOnly: true,
+			Name: "mofu_list_files", Title: "查看文件夹", Icon: protocol.IconFile, ReadOnly: true,
 			Description: "列出服务器上可以使用的文件。path 以文件夹名称开头，例如“工作区/笔记”。可用的文件夹：" + strings.Join(folders, "、"),
 			Parameters:  json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","title":"位置"}},"required":["path"]}`),
 			Run: run(func(ctx context.Context, in args) (string, error) {
@@ -70,25 +71,25 @@ func (s *Service) Tools(ctx context.Context, scope assistant.Scope) []assistant.
 			}),
 		},
 		{
-			Name: "mofu_read_file", Title: "读取文件", ReadOnly: true, External: true,
+			Name: "mofu_read_file", Title: "读取文件", Icon: protocol.IconFile, ReadOnly: true, External: true,
 			Description: "读取一个文本文件的全部内容。path 的写法与查看文件夹相同。",
 			Parameters:  json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","title":"文件"}},"required":["path"]}`),
 			Run:         run(func(ctx context.Context, in args) (string, error) { return s.text(ctx, in.Path) }),
 		},
 		{
-			Name: "mofu_search_files", Title: "查找文件", ReadOnly: true, External: true, Subject: "query",
+			Name: "mofu_search_files", Title: "查找文件", Icon: protocol.IconFile, ReadOnly: true, External: true, Subject: "query",
 			Description: "在文件夹里按文件名和内容查找，返回位置和所在的行。path 可以缩小范围，省略时查找全部文件夹。",
 			Parameters:  json.RawMessage(`{"type":"object","properties":{"query":{"type":"string","title":"查找"},"path":{"type":"string","title":"范围"}},"required":["query"]}`),
 			Run:         run(s.search),
 		},
 		{
-			Name: "mofu_write_file", Title: "写入文件", Write: true, Confirm: true,
+			Name: "mofu_write_file", Title: "写入文件", Icon: protocol.IconFile, Write: true, Confirm: true,
 			Description: "保存一个文本文件，文件夹不存在时会创建。默认写入全部内容；append 为 true 时接在原来的内容后面；给出 replace 时只把文件里的这段文字换成 content，它必须与原文完全一致并且只出现一次。",
 			Parameters:  json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","title":"文件"},"content":{"type":"string","title":"内容"},"append":{"type":"boolean","title":"接在后面"},"replace":{"type":"string","title":"替换原文"}},"required":["path","content"]}`),
 			Run:         run(s.edit),
 		},
 		{
-			Name: "mofu_move_file", Title: "移动文件", Write: true, Confirm: true,
+			Name: "mofu_move_file", Title: "移动文件", Icon: protocol.IconFile, Write: true, Confirm: true,
 			Description: "给文件或文件夹改名，或在同一个文件夹里移动。已经有同名文件时不会覆盖。",
 			Parameters:  json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","title":"原来的位置"},"to":{"type":"string","title":"新的位置"}},"required":["path","to"]}`),
 			Run: run(func(ctx context.Context, in args) (string, error) {
@@ -96,7 +97,7 @@ func (s *Service) Tools(ctx context.Context, scope assistant.Scope) []assistant.
 			}),
 		},
 		{
-			Name: "mofu_delete_file", Title: "删除文件", Write: true, Confirm: true,
+			Name: "mofu_delete_file", Title: "删除文件", Icon: protocol.IconFile, Write: true, Confirm: true,
 			Description: "删除一个文件或空文件夹，不能恢复。",
 			Parameters:  json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","title":"文件"}},"required":["path"]}`),
 			Run: run(func(ctx context.Context, in args) (string, error) {

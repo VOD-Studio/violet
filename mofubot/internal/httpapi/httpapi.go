@@ -284,6 +284,17 @@ func (s *Server) assetRoutes() {
 		w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
 		files.ServeHTTP(w, r)
 	})
+	// 只有回答里出现过的网站才有图标。访客的浏览器因此不用直接连接那些网站。
+	s.mux.HandleFunc("GET /v1/icons/{host}", func(w http.ResponseWriter, r *http.Request) {
+		icon, err := s.Connections.Icon(r.Context(), r.PathValue("host"))
+		switch {
+		case err == nil:
+			w.Header().Set("Cache-Control", "public, max-age=604800")
+		case errors.Is(err, store.ErrNotFound):
+			w.Header().Set("Cache-Control", "public, max-age=3600")
+		}
+		writeImage(w, r, icon.Data, icon.MIME, err)
+	})
 	// 文件名里带有内容的摘要，内容变了地址也会变。
 	s.mux.HandleFunc("GET /admin/files/", func(w http.ResponseWriter, r *http.Request) {
 		if file, err := fs.Stat(s.Assets, strings.TrimPrefix(r.URL.Path, "/")); err == nil && !file.IsDir() {

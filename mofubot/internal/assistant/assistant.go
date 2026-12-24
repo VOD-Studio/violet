@@ -106,6 +106,8 @@ type Assistant struct {
 	Settings   *settings.Service
 	Moods      *mood.Service
 	Extensions []Extension
+	// Met 在回答里出现来源时调用，用来准备它们的图标，可以为空。
+	Met func(ctx context.Context, sources ...Source)
 
 	mu      sync.Mutex
 	turns   map[string]*Turn

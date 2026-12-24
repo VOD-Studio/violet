@@ -30,7 +30,7 @@ const subtaskPrompt = `你在后台替助手查资料，结果只给助手看，
 // subtasksTool 把可以分开查的问题各自交给一次独立的模型调用，过程中读到的长内容不会占用当前对话。
 func (r *run) subtasksTool() Tool {
 	return Tool{
-		Name: toolSubtasks, Title: "分头查资料", ReadOnly: true, External: true,
+		Name: toolSubtasks, Title: "分头查资料", Icon: protocol.IconSearch, ReadOnly: true, External: true,
 		Description: fmt.Sprintf("把需要读很多内容、可以分开查的问题拆成最多 %d 件，同时去查，各自返回结论。每件都要写清楚查什么、要什么结果，它们看不到这段对话。子任务只能查资料，不能替用户操作。一两次检索就能解决的事不要用。", maxSubtasks),
 		Parameters:  schema(fmt.Sprintf(`{"type":"object","properties":{"tasks":{"type":"array","minItems":1,"maxItems":%d,"items":{"type":"string"}}},"required":["tasks"]}`, maxSubtasks)),
 		Run: func(ctx context.Context, args json.RawMessage) (string, error) {

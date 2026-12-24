@@ -139,6 +139,9 @@ func Found(ctx context.Context, sources ...Source) {
 	if !ok {
 		return
 	}
+	if a.run.Met != nil {
+		a.run.Met(ctx, sources...)
+	}
 	a.run.show(func(p *process) *protocol.Step {
 		i := slices.IndexFunc(p.steps, func(s protocol.Step) bool { return s.ID == a.id })
 		if i < 0 {

@@ -170,6 +170,8 @@ export interface Step {
 	id: string;
 	kind: "think" | "tool";
 	title?: string;
+	/** 适合这一步的图标，取值见接入协议，不认识的当作 tool */
+	icon?: string;
 	detail?: string;
 	/** 思考的内容 */
 	text?: string;
