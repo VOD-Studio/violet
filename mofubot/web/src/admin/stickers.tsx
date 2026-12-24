@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { api, type Sticker, type StickerKit, type StickerLibrary } from "./api.ts";
+import { type ReactNode, useState } from "react";
+import { api, type LocalStickerPack, type Sticker, type StickerKit, type StickerLibrary } from "./api.ts";
 import { Icon } from "./icon.tsx";
 import { cn } from "./lib/utils.ts";
 import { amend, change, refresh, useData } from "./query.ts";
@@ -35,8 +35,105 @@ const TABS: [Sticker["status"], string][] = [
 	["rejected", "不用的"],
 ];
 
-/** 大肥鱼原版表情，作者允许署名后非商业使用 */
-const NEKOWHALE = "https://kiriyuki.com/meme/kit/nekowhale.json";
+interface KitPreset {
+	label: string;
+	note: string;
+	url: string;
+}
+
+/** 社区常见套组，均为非商业二创，不默认启用 */
+const PRESET_GROUPS: { title: string; items: KitPreset[] }[] = [
+	{
+		title: "大肥鱼（DeepSeek）",
+		items: [
+			{
+				label: "大肥鱼原版",
+				note: "动态表情 · 含 GPT 娘",
+				url: "https://kiriyuki.com/meme/kit/nekowhale.json",
+			},
+			{
+				label: "蓝色大肥鱼档案馆",
+				note: "395 张 · 含多模型角色",
+				url: "https://fisharchive.cc/stickers/index.json",
+			},
+			{
+				label: "DeepSeek 酱语录",
+				note: "128 张 · 带台词梗图",
+				url: "https://raw.githubusercontent.com/yyh-001/dsh-meme-packs/main/manifests/deepseek-chan.json",
+			},
+			{
+				label: "蓝色大肥鱼动图",
+				note: "157 张 · 动态 GIF",
+				url: "https://github.com/anka-afk/blue-fat-fish-meme-pack",
+			},
+		],
+	},
+	{
+		title: "克劳德（Claude）",
+		items: [
+			{
+				label: "克劳德大小姐 Q 版",
+				note: "115 张 · 透明底 PNG",
+				url: "https://github.com/opsCar/claude-daxiaojie-assets/tree/main/chibi-reply-480",
+			},
+			{
+				label: "Claude 像素风",
+				note: "18 张 · Q 版像素",
+				url: "https://github.com/xeabie/claude-pixel-fanart",
+			},
+			{
+				label: "Clawd 小螃蟹",
+				note: "像素动态 GIF",
+				url: "https://github.com/afspies/ClawdMoji/tree/main/emoji",
+			},
+		],
+	},
+	{
+		title: "其他模型",
+		items: [
+			{
+				label: "Gemini 猫猫娘",
+				note: "166 张 · 动态 GIF",
+				url: "https://github.com/YuAiXi0914/gemini-catgirl-stickers",
+			},
+			{
+				label: "小 Gemini",
+				note: "100 张 · 透明底 PNG",
+				url: "https://github.com/2112323w/little-gemini-stickers/tree/main/stickers",
+			},
+			{
+				label: "双子星娘 Q 版",
+				note: "25 张 · 压缩包",
+				url: "https://github.com/yyh-001/dsh-meme-packs/releases/download/gemini-chibi-v1.0.0/gemini-chibi-v1.0.0.zip",
+			},
+			{
+				label: "AI 娘化合集",
+				note: "27 张 · GPT / Claude / DeepSeek",
+				url: "https://github.com/yyh-001/dsh-meme-packs/releases/download/pack-mwlrubqa-v1.0.1/pack-mwlrubqa-v1.0.1.zip",
+			},
+			{
+				label: "四 AI 日常 · ChatGPT",
+				note: "高清透明 PNG 分包",
+				url: "https://github.com/aa0398627ms-boop/ai-chibi-stickers/releases/download/v1.0.0/chatgpt-01.zip",
+			},
+			{
+				label: "四 AI 日常 · Claude",
+				note: "高清透明 PNG 分包",
+				url: "https://github.com/aa0398627ms-boop/ai-chibi-stickers/releases/download/v1.0.0/claude-01.zip",
+			},
+			{
+				label: "四 AI 日常 · DeepSeek",
+				note: "高清透明 PNG 分包",
+				url: "https://github.com/aa0398627ms-boop/ai-chibi-stickers/releases/download/v1.0.0/deepseek-01.zip",
+			},
+			{
+				label: "四 AI 日常 · Gemini",
+				note: "高清透明 PNG 分包",
+				url: "https://github.com/aa0398627ms-boop/ai-chibi-stickers/releases/download/v1.0.0/gemini-01.zip",
+			},
+		],
+	},
+];
 
 /** 每次多显示的张数，避免一次加载几百张动图 */
 const PAGE = 60;
@@ -75,14 +172,44 @@ export function StickersPage() {
 		setPicked("pending");
 		await refresh();
 	};
+	const importZip = async (list: File[]) => {
+		let added = 0;
+		let lastPack = "";
+		for (const [i, file] of list.entries()) {
+			setProgress(`${i + 1}/${list.length}`);
+			try {
+				const res = await api<{ pack: LocalStickerPack; added: number }>(
+					"POST",
+					`sticker-packs?name=${encodeURIComponent(file.name)}`,
+					file,
+				);
+				added += res.added;
+				lastPack = res.pack.id;
+			} catch (error) {
+				report(error);
+			}
+		}
+		setProgress("");
+		if (added > 0) {
+			toast(`已导入 ${added} 张表情`);
+			if (lastPack) setGroup(lastPack);
+			setPicked(null);
+		}
+		await refresh();
+	};
 	return (
 		<Page
 			title="表情包"
 			badge={progress && <Hint>正在处理 {progress}</Hint>}
 			actions={
-				<FileButton kind="primary" icon="upload" multiple accept="image/png,image/jpeg,image/webp,image/gif" onFiles={upload}>
-					上传表情
-				</FileButton>
+				<div className="flex flex-wrap gap-2">
+					<FileButton icon="upload" multiple accept=".zip,application/zip" onFiles={importZip}>
+						导入压缩包
+					</FileButton>
+					<FileButton kind="primary" icon="upload" multiple accept="image/png,image/jpeg,image/webp,image/gif" onFiles={upload}>
+						上传表情
+					</FileButton>
+				</div>
 			}
 		>
 			<Columns className="lg:grid-cols-[minmax(0,1fr)_21rem] 2xl:grid-cols-[minmax(0,1fr)_26rem]">
@@ -234,20 +361,27 @@ const progressOf = (kit: StickerKit) =>
 /** 表情包组：逐组启用或停用，点名称只看那一组 */
 function Groups({ data, only, onOnly }: { data: StickerLibrary; only: string; onOnly: (id: string) => void }) {
 	const [adding, setAdding] = useState<string | null>(null);
-	const { kits, settings, stickers } = data;
+	const { kits, packs = [], settings, stickers } = data;
 	const inGroup = (id: string) => stickers.filter((s) => s.groups.includes(id));
 	const own = OWN.filter(([id]) => stickers.some((s) => s.groups.includes(id)));
-	const all = [...own.map(([id]) => id), ...kits.flatMap((k) => k.packs.map((p) => p.id))];
+	const all = [...own.map(([id]) => id), ...packs.map((p) => p.id), ...kits.flatMap((k) => k.packs.map((p) => p.id))];
 	const on = all.filter((id) => !settings.off.includes(id)).length;
 	const add = async (text: string) => {
 		const urls = text.split(/\s+/).filter(Boolean);
 		await configure((now) => ({ kits: [...now.settings.kits, ...urls] }));
 	};
-	const row = (id: string, title: string) => {
+	const togglePreset = (url: string) => {
+		setAdding((prev) => {
+			const lines = (prev ?? "").split(/\s+/).filter(Boolean);
+			const next = lines.includes(url) ? lines.filter((v) => v !== url) : [...lines, url];
+			return next.join("\n");
+		});
+	};
+	const row = (id: string, title: string, extra?: ReactNode) => {
 		const list = inGroup(id);
 		const cover = list.find((s) => s.status === "approved") ?? list[0];
 		return (
-			<li key={id} className="flex min-w-0 items-center gap-3">
+			<li key={id} className="flex min-w-0 items-center gap-2">
 				<button
 					type="button"
 					aria-pressed={only === id}
@@ -267,6 +401,7 @@ function Groups({ data, only, onOnly }: { data: StickerLibrary; only: string; on
 						<span className="block text-mut text-sm">{list.length} 张</span>
 					</span>
 				</button>
+				{extra}
 				<Toggle
 					value={!settings.off.includes(id)}
 					onChange={(use) =>
@@ -278,6 +413,7 @@ function Groups({ data, only, onOnly }: { data: StickerLibrary; only: string; on
 		);
 	};
 	const grid = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-x-6 gap-y-2";
+	const pendingLines = (adding ?? "").split(/\s+/).filter(Boolean);
 	return (
 		<Card
 			tone="sky"
@@ -290,6 +426,22 @@ function Groups({ data, only, onOnly }: { data: StickerLibrary; only: string; on
 				<Check label="全部启用" value={on === all.length} onChange={(use) => configure(() => ({ off: use ? [] : all }))} />
 			)}
 			{own.length > 0 && <ul className={grid}>{own.map(([id, title]) => row(id, title))}</ul>}
+			{packs.length > 0 && (
+				<ul className={grid}>
+					{packs.map((p) =>
+						row(
+							p.id,
+							p.title,
+							<Mini
+								icon="trash"
+								label="移除分组"
+								confirm="移除这个表情包组？里面的表情会一起删掉。"
+								onClick={() => change("DELETE", `sticker-packs/${p.id}`)}
+							/>,
+						),
+					)}
+				</ul>
+			)}
 			{kits.map((kit) => (
 				<section key={kit.url} className="flex min-w-0 flex-col gap-2">
 					<div className="flex min-h-11 items-center gap-3">
@@ -320,18 +472,43 @@ function Groups({ data, only, onOnly }: { data: StickerLibrary; only: string; on
 			{adding !== null && (
 				<Dialog title="添加在线套组" saveLabel="添加" onClose={() => setAdding(null)} onSave={() => add(adding)}>
 					<Hint>表情由作者托管，自动下载并保持最新，聊天窗口会带上署名。用之前请确认作者的授权。</Hint>
-					<Field label="套组地址" help="sticker-kit/1 格式的说明文件，一行一个。">
-						<Area value={adding} onChange={setAdding} />
+					<Field label="套组地址" help="支持 sticker-kit/1、表情清单 JSON、GitHub 仓库或子目录，以及 .zip 压缩包链接，一行一个。">
+						<Area rows={3} value={adding} onChange={setAdding} />
 					</Field>
-					{!settings.kits.includes(NEKOWHALE) && !adding.includes(NEKOWHALE) && (
-						<Button
-							className="h-auto min-h-11 whitespace-normal py-2 leading-tight"
-							onClick={() => setAdding(`${adding.trim()}\n${NEKOWHALE}`.trim())}
-						>
-							<Icon name="sticker" size={22} />
-							填大肥鱼原版的地址（仅限非商业网站）
-						</Button>
-					)}
+					<section className="flex flex-col gap-3">
+						<Hint>以下均为社区非商业二创，点一下填入或取消：</Hint>
+						{PRESET_GROUPS.map((cat) => (
+							<div key={cat.title} className="flex flex-col gap-1.5">
+								<p className="text-mut text-sm">{cat.title}</p>
+								<ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+									{cat.items.map((item) => {
+										const installed = settings.kits.includes(item.url);
+										const picked = pendingLines.includes(item.url);
+										return (
+											<li key={item.url}>
+												<button
+													type="button"
+													disabled={installed}
+													aria-pressed={picked}
+													onClick={() => togglePreset(item.url)}
+													className={cn(
+														"flex w-full items-center gap-2.5 rounded-2xl px-3 py-2 text-left transition-colors",
+														installed ? "bg-paper/60 opacity-50" : picked ? "bg-sky-deep" : "bg-paper hover:bg-sky/60",
+													)}
+												>
+													<Icon name="sticker" size={24} />
+													<span className="min-w-0 flex-1">
+														<span className="block truncate text-sm">{item.label}</span>
+														<span className="block truncate text-mut text-xs">{installed ? "已添加" : item.note}</span>
+													</span>
+												</button>
+											</li>
+										);
+									})}
+								</ul>
+							</div>
+						))}
+					</section>
 				</Dialog>
 			)}
 		</Card>

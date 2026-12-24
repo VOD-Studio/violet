@@ -88,7 +88,22 @@ func (s *Server) appoint(ctx context.Context, siteID, personaID string) error {
 		return err
 	}
 	s.introduce(ctx, siteID)
+	s.preparePersonaStickers(ctx, personaID)
 	return nil
+}
+
+// preparePersonaStickers 切到带默认套组的人设时自动登记其套组，不阻塞切换。
+func (s *Server) preparePersonaStickers(ctx context.Context, personaID string) {
+	if s.Stickers == nil {
+		return
+	}
+	p, err := s.Assistant.Personas.Get(ctx, personaID)
+	if err != nil {
+		return
+	}
+	if err := s.Stickers.EnsurePersonaKit(ctx, p); err != nil {
+		slog.Warn("没有登记人设默认表情套组", "persona", personaID, "error", err)
+	}
 }
 
 // introduce 请网站把聊天账号的名字和头像换成当值人设的。网站没有连上时不换，不影响保存。
