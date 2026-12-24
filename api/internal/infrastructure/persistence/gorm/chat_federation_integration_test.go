@@ -632,8 +632,12 @@ func TestChatFederationBotImageOutbound(t *testing.T) {
 	require.NoError(t, NewFileRepository(db).Save(ctx, file))
 	image, err := chat.NewImageMessage(room.ID(), bot, []shared.ID{file.ID()}, "", "bot-sticker", time.Now(), nil)
 	require.NoError(t, err)
+	image.MarkSticker()
 	_, err = rooms.SaveMessage(ctx, image, []shared.ID{owner}, nil)
 	require.NoError(t, err)
+	saved, err := rooms.FindMessage(ctx, room.ID(), image.ID())
+	require.NoError(t, err)
+	require.True(t, saved.IsSticker())
 
 	outbox, err := federation.Outbox(ctx, before.NextCursor, 50, 0)
 	require.NoError(t, err)

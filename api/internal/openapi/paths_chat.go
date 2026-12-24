@@ -57,7 +57,7 @@ func registerChatPaths(t *openapi3.T) {
 		"height":     optInt("图片高度"),
 		"alt":        optStr("跨站媒体的替代文本"),
 		"name":       optStr("文件名，仅文件消息返回"),
-		"emoji_size": optStr("联邦图片表情的显示尺寸，emoji 或 sticker"),
+		"emoji_size": optStr("图片当表情显示时的尺寸，emoji 或 sticker"),
 	})
 	registerSchema(t, "ChatSharedTweetDTO", openapi3.Schemas{
 		"external_tweet": optRef("当前 X 原文，撤回后仅返回来源占位", "ExternalTweetDTO"),

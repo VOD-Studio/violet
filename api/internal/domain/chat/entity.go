@@ -337,6 +337,8 @@ type Message struct {
 	content string
 	// mediaIDs 图片消息引用的上传文件 ID，按输入流中的占位符顺序排列；非图片消息为空。
 	mediaIDs []shared.ID
+	// sticker 图片消息是一张贴纸，展示时不套气泡和边框。
+	sticker bool
 	// sharedTweetID 分享消息引用的推文 ID；不建外键，推文物理删除后仍保留（与 tweets.quote_of 同构）。
 	sharedTweetID *shared.ID
 	// musicShare 歌曲发送时的资料快照；读取历史时不查询音乐服务。
@@ -415,6 +417,12 @@ func NewImageMessage(conversationID, senderID shared.ID, mediaIDs []shared.ID, c
 	}
 	return newMessage(conversationID, senderID, MessageImage, content, unique, nil, replyToID, idempotencyKey, now), nil
 }
+
+// MarkSticker 把图片消息标成贴纸，重建已保存的贴纸时也使用。其他类型的消息不受影响。
+func (m *Message) MarkSticker() { m.sticker = m.messageType == MessageImage }
+
+// IsSticker 返回图片消息是不是一张贴纸。
+func (m *Message) IsSticker() bool { return m.sticker }
 
 // NewVideoMessage 创建聊天视频消息。
 //

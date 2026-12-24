@@ -580,7 +580,7 @@ func (r *Rooms) sendMedia(ctx context.Context, bot *domainchat.Bot, in appchat.S
 	if err != nil {
 		return err
 	}
-	in.MediaIDs = []shared.ID{media}
+	in.MediaIDs, in.Sticker = []shared.ID{media}, out.Sticker != ""
 	_, err = r.Chat.SendBotMessage(ctx, in)
 	return err
 }
