@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -24,6 +25,8 @@ type Speech struct {
 	Speaker Speaker
 	// Persona 替换网站选用的人设，用于试聊还没有保存的人设，通常为空。
 	Persona *persona.Persona
+	// Mood 是心情属于谁，见 mood.Key，留空时用网站的。
+	Mood string
 	// Rules 说明所处的场景与输出要求，对同一场景保持不变。
 	Rules string
 	// Note 从人设里取出这个场合的补充要求，为空时不使用。
@@ -32,6 +35,8 @@ type Speech struct {
 	Situation string
 	// Text 是触发发言的文本，供扩展判断相关性。
 	Text string
+	// Called 表示对方在叫它，而不是它主动接话。
+	Called bool
 	// Images 是需要直接给模型看的图片，使用 data URL。模型不能看图时不要提供。
 	Images []string
 	// NoPictures 表示这里不能发图片。
@@ -104,7 +109,7 @@ func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 		return Spoken{}, err
 	}
 	owner := "room:" + s.RoomID
-	r := &run{Assistant: a, turn: newTurn("", func() {}), req: Request{Site: s.Site, Owner: owner, Text: s.Text}, settings: config, persona: p, own: s.Own, asker: s.Asker, askerAdmin: s.Admin, commit: s.Commit, once: s.Once}
+	r := &run{Assistant: a, turn: newTurn("", func() {}), req: Request{Site: s.Site, Owner: owner, Text: s.Text}, settings: config, persona: p, own: s.Own, asker: s.Asker, askerAdmin: s.Admin, commit: s.Commit, once: s.Once, called: s.Called}
 	r.scope = Scope{SiteID: s.Site.ID, Owner: owner, Admin: s.Admin, Persona: p, Text: s.Text,
 		SetSticker: r.setSticker, Room: true, RoomID: s.RoomID, Speaker: s.Speaker}
 	if !s.NoPictures {
@@ -127,14 +132,13 @@ func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 		return f.Target == protocol.TargetPage || (f.Risk != protocol.RiskRead && !f.Own && r.asker == nil)
 	})
 	toolbox := r.toolbox(ctx, functions)
-	var cards []protocol.ChatCard
 	if s.Cards && len(s.Site.Hello.Cards) > 0 {
-		toolbox = append(toolbox, r.cardTool(&cards))
+		toolbox = append(toolbox, r.cardTool())
 	}
 
 	situation := s.Situation
-	if state := p.State(); state != "" {
-		situation = "你此刻的状态：" + state + "\n" + situation
+	if line := a.Moods.Line(ctx, cmp.Or(s.Mood, s.Site.ID), p); line != "" {
+		situation = line + "\n" + situation
 	}
 	if notes := r.notes(ctx); len(notes) > 0 {
 		situation = strings.Join(notes, "\n") + "\n" + situation
@@ -152,14 +156,14 @@ func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 	started := time.Now()
 	text, err := r.converse(ctx, system, []llm.Message{message}, toolbox)
 	r.saveTrace(ctx, started, text, err)
-	return Spoken{Text: strings.TrimSpace(text), Sticker: r.extra.Sticker, Pictures: r.drawn, Voice: voice, Cards: cards, Published: r.published}, err
+	return Spoken{Text: strings.TrimSpace(text), Sticker: r.extra.Sticker, Pictures: r.drawn, Voice: voice, Cards: r.cards, Published: r.published}, err
 }
 
-// askSong 匹配想听歌的话，不含“谁唱的”“唱得真好”这样的闲聊。
-var askSong = regexp.MustCompile(`点歌|[放播][^，。！？\s]{0,6}歌|[唱来][^，。！？\s]{0,2}首|唱(歌|个|一?[段句下]|给|来听)|(快|再|来|你|请|继续|赶紧)唱`)
+// wantsSong 匹配可能想听歌的话。
+var wantsSong = regexp.MustCompile(`歌|音乐|曲|(?i:song|music)`)
 
 // cardTool 用网站自己的卡片分享内容，在说完话之后发出。
-func (r *run) cardTool(cards *[]protocol.ChatCard) Tool {
+func (r *run) cardTool() Tool {
 	kinds := r.req.Site.Hello.Cards
 	types := make([]string, len(kinds))
 	var help strings.Builder
@@ -170,12 +174,12 @@ func (r *run) cardTool(cards *[]protocol.ChatCard) Tool {
 	parameters, _ := json.Marshal(map[string]any{"type": "object", "required": []string{"type", "id"}, "properties": map[string]any{
 		"type": map[string]any{"type": "string", "enum": types}, "id": map[string]any{"type": "string"},
 	}})
-	var ask *regexp.Regexp
+	var hint *regexp.Regexp
 	if slices.Contains(types, "song") {
-		ask = askSong
+		hint = wantsSong
 	}
 	return Tool{
-		Name: "mofu_share_card", Title: "分享卡片", Quiet: true, Parameters: parameters, Ask: ask,
+		Name: "mofu_share_card", Title: "分享卡片", Quiet: true, Parameters: parameters, Hint: hint,
 		Description: "把网站的内容以卡片形式发到聊天室，会跟在你的话后面。分享下面这些内容时都用它，不要在话里写编号或地址：" + help.String(),
 		Run: func(_ context.Context, args json.RawMessage) (string, error) {
 			var card protocol.ChatCard
@@ -187,11 +191,11 @@ func (r *run) cardTool(cards *[]protocol.ChatCard) Tool {
 			}
 			r.mu.Lock()
 			defer r.mu.Unlock()
-			if len(*cards) >= maxCards {
+			if len(r.cards) >= maxCards {
 				return "", toolError("一次最多分享 %d 张卡片", maxCards)
 			}
-			if !slices.Contains(*cards, card) {
-				*cards = append(*cards, card)
+			if !slices.Contains(r.cards, card) {
+				r.cards = append(r.cards, card)
 			}
 			return "卡片会跟在你的话后面发出", nil
 		},

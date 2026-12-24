@@ -145,7 +145,7 @@ export interface ServiceStatus {
 }
 /** 来源提供的一个模型 */
 /** voice 既能说又能听 */
-export type Use = "chat" | "embedding" | "image" | "speech" | "hearing" | "voice" | "other";
+export type Use = "chat" | "embedding" | "image" | "speech" | "song" | "hearing" | "voice" | "other";
 export interface CatalogModel {
 	id: string;
 	name?: string;
@@ -192,9 +192,10 @@ export interface SiteFunction {
 export interface Settings {
 	trace: boolean;
 	persona_id: string;
+	follow_persona: boolean;
 	timezone: string;
 	widget: { enabled: boolean; color: string; position: string };
-	limits: { guest_messages: number; user_messages: number; tokens: number; pictures: number; voices: number };
+	limits: { guest_messages: number; user_messages: number; tokens: number; pictures: number; voices: number; songs: number };
 	disabled_functions: string[];
 	guests_allowed: boolean;
 	retention_days: number;
@@ -252,6 +253,8 @@ export interface PersonaLibrary {
 	personas: Persona[];
 	default: Persona;
 	presets: Persona[];
+	/** 每个网站现在由谁当值，键是网站编号 */
+	on_duty: Record<string, { persona: string; mood: { text: string; at: string } }>;
 }
 /** 管理员补充的资料，列表里没有 body */
 export interface AddedDocument {

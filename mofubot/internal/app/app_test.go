@@ -43,7 +43,7 @@ func (m *fakeModel) answerInBackground(body map[string]any) (string, bool) {
 	messages, _ := body["messages"].([]any)
 	first, _ := messages[0].(map[string]any)
 	system, _ := first["content"].(string)
-	for _, marker := range []string{"长期记忆", "概括成给助手", "识别一张图片", "描述这些图片", "没有人点名叫你", "学习这个聊天室的说话习惯", "编写人设卡", "整理你对这个聊天室的记忆", "帮管理员改正", "替助手查资料"} {
+	for _, marker := range []string{"长期记忆", "概括成给助手", "识别一张图片", "描述这些图片", "没有人点名叫你", "学习这个聊天室的说话习惯", "编写人设卡", "整理你对这个聊天室的记忆", "帮管理员改正", "替助手查资料", "有没有真的做到", "此刻的心情"} {
 		if first["role"] == "system" && strings.Contains(system, marker) {
 			raw, _ := json.Marshal(messages[1:])
 			if m.seen == nil {
@@ -149,17 +149,18 @@ func (m *fakeModel) count() int {
 }
 
 type harness struct {
-	t       *testing.T
-	chat    chan protocol.ChatOutgoing
-	app     *App
-	url     string
-	siteID  string
-	key     string
-	shop    *shop.Shop
-	client  *mofubot.Client
-	model   *fakeModel
-	modelID string
-	dataDir string
+	t        *testing.T
+	chat     chan protocol.ChatOutgoing
+	profiles chan protocol.Profile
+	app      *App
+	url      string
+	siteID   string
+	key      string
+	shop     *shop.Shop
+	client   *mofubot.Client
+	model    *fakeModel
+	modelID  string
+	dataDir  string
 }
 
 func newHarness(t *testing.T, change ...func(*shop.Shop)) *harness {
@@ -177,6 +178,8 @@ func newHarness(t *testing.T, change ...func(*shop.Shop)) *harness {
 		t.Fatal(err)
 	}
 	h := &harness{t: t, app: a, url: server.URL, siteID: created.ID, key: key, shop: shop.New("https://plants.example"), model: &fakeModel{}, dataDir: dataDir, chat: make(chan protocol.ChatOutgoing, 50)}
+	h.profiles = make(chan protocol.Profile, 10)
+	h.shop.OnProfile = func(_ context.Context, p protocol.Profile) error { h.profiles <- p; return nil }
 	h.shop.OnChat = func(_ context.Context, m protocol.ChatOutgoing) error {
 		if !m.Typing {
 			h.chat <- m

@@ -1,0 +1,133 @@
+package app
+
+import (
+	"encoding/base64"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/VOD-Studio/mofubot/internal/models"
+	"github.com/VOD-Studio/mofubot/protocol"
+)
+
+// singer 是会唱歌的来源，refuse 为真时不肯唱。
+type singer struct {
+	asked  []string
+	refuse bool
+}
+
+func (s *singer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	raw, _ := io.ReadAll(r.Body)
+	s.asked = append(s.asked, string(raw))
+	if s.refuse {
+		_, _ = w.Write([]byte(`{"promptFeedback":{"blockReason":"SAFETY"}}`))
+		return
+	}
+	_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"audio/mpeg","data":"` + base64.StdEncoding.EncodeToString([]byte("ID3\x04歌")) + `"}}]},"finishReason":"STOP"}]}`))
+}
+
+func (r *chatRoom) withSinger() *singer {
+	r.t.Helper()
+	r.site.Hello.Voice = true
+	s := &singer{}
+	server := httptest.NewServer(s)
+	r.t.Cleanup(server.Close)
+	p, err := r.app.Assistant.Models.SaveProvider(r.t.Context(), models.Provider{Kind: "gemini", BaseURL: server.URL, Enabled: true})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	m, err := r.app.Assistant.Models.SaveModel(r.t.Context(), models.Model{ProviderID: p.ID, Model: "acme-music"})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	if err := r.app.Assistant.Models.SetRoute(r.t.Context(), models.TaskSong, []string{m.ID}); err != nil {
+		r.t.Fatal(err)
+	}
+	return s
+}
+
+func TestChatReallySings(t *testing.T) {
+	r := newChatRoom(t)
+	r.site.Hello.Cards = []protocol.CardKind{{Type: "song", Title: "歌曲", Description: "id 是搜索结果里的 id"}}
+	s := r.withSinger()
+	r.judge(`{"want":"mofu_sing","done":false,"arguments":{"lyrics":"小星星挂在天上\n鲸鱼在海里张望","style":"轻快的民谣"}}`)
+	card := reply{tools: []toolUse{{"mofu_share_card", `{"type":"song","id":"1"}`}}}
+	for i, ask := range []string{"唱首小星星", "我让你唱 不是分享音乐给我", "唱首你喜欢的歌，发语音 不要分享音乐卡片"} {
+		// 用卡片或嘴上功夫搪塞时，由程序替它唱，搪塞的卡片不发。
+		r.model.script(card, reply{text: "给你找了原唱"}, reply{text: "唱完了"})
+		r.say("小明", ask, mention)
+		if m := r.next(); m.Text != "唱完了" {
+			t.Fatalf("%s：%+v", ask, m)
+		}
+		if m := r.next(); !strings.HasPrefix(m.Voice, "data:audio/mpeg;base64,") || !strings.Contains(m.Text, "小星星") || len(s.asked) != i+1 {
+			t.Fatalf("%s：应真的唱出来：%+v", ask, m)
+		}
+		r.quiet()
+	}
+
+	// 自己唱了就不用核对。
+	r.judge(`{"want":"other","done":false}`)
+	r.model.script(reply{tools: []toolUse{{"mofu_sing", `{"lyrics":"今天的风很轻\n吹过海面"}`}}}, reply{text: "[语音]"})
+	r.say("小明", "再唱一首", mention)
+	if m := r.next(); m.Voice == "" || m.Text != "今天的风很轻\n吹过海面" {
+		t.Fatalf("%+v", m)
+	}
+	r.quiet()
+
+	// 没唱成又不承认时补上一句。
+	s.refuse = true
+	r.judge(`{"want":"mofu_sing","done":true}`)
+	r.model.script(reply{tools: []toolUse{{"mofu_sing", `{"lyrics":"今天的风很轻\n吹过海面"}`}}}, reply{text: "好听吧"})
+	r.say("小明", "唱首歌", mention)
+	if a, b := r.next(), r.next(); a.Text != "好听吧" || b.Text != "没唱成，等会儿再试试" {
+		t.Fatalf("%+v %+v", a, b)
+	}
+}
+
+func TestChatDoesWhatIsAsked(t *testing.T) {
+	r := newChatRoom(t)
+	// 推脱、骂人或只说写好了都要重来，第一遍的话不能发出去。
+	for ask, v := range map[string][3]string{
+		"发一下我的仓库": {`{"want":"other","done":false}`, "你的破仓库自己留着看去", "在这：https://example.com/r"},
+		"手写冒泡排序":  {`{"want":"write","done":false}`, "写好了，自己看", "```go\nfunc sort() {}\n```"},
+		"把张强禁言":   {`{"want":"none","done":true,"rude":true}`, "禁言个屁", "我没这个权限"},
+	} {
+		r.judge(v[0])
+		r.model.script(reply{text: v[1]}, reply{text: v[2]})
+		r.say("小明", ask, mention)
+		if m := r.next(); m.Text != v[2] {
+			t.Errorf("%s：%+v", ask, m)
+		}
+	}
+	r.quiet()
+
+	// 招呼不用核对。
+	r.model.script(reply{text: "在"})
+	r.say("小明", "@Mofu 在吗", mention)
+	if m := r.next(); m.Text != "在" {
+		t.Errorf("%+v", m)
+	}
+}
+
+func TestChatAnswersEveryCaller(t *testing.T) {
+	r := newChatRoom(t)
+	hold := make(chan struct{})
+	r.model.script(reply{text: "一", hold: hold}, reply{text: "二"})
+	r.say("小明", "第一个问题", mention)
+	for asked := false; !asked; time.Sleep(time.Millisecond) {
+		r.model.mu.Lock()
+		asked = len(r.model.requests) > 0
+		r.model.mu.Unlock()
+	}
+	r.say("小红", "第二个问题", mention)
+	close(hold)
+	if a, b := r.next(), r.next(); a.Text != "一" || b.Text != "二" {
+		t.Fatalf("两个人都应得到回应：%+v %+v", a, b)
+	}
+	if !strings.Contains(r.model.lastMessages(), "第 2 条在叫你") {
+		t.Error("第二次应回应第二个人")
+	}
+}

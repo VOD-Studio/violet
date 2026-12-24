@@ -37,6 +37,7 @@ type roomSite struct {
 	comments []apptweet.CreateCommentInput
 	typing   int
 	saved    []appmedia.SaveBotMediaInput
+	avatars  []string
 
 	published []apptweet.CreateInput
 	posts     map[string]apppost.CreateInput
@@ -88,6 +89,9 @@ func (s *roomSite) GetBot(_ context.Context, id shared.ID) (appchat.BotDTO, erro
 }
 
 func (s *roomSite) UpdateBot(ctx context.Context, in appchat.UpdateBotInput) (appchat.BotDTO, error) {
+	if in.AvatarID != nil {
+		s.avatars = append(s.avatars, *in.AvatarID)
+	}
 	if in.Name != nil {
 		if err := s.bot.Rename(*in.Name, time.Now()); err != nil {
 			return appchat.BotDTO{}, err
@@ -287,6 +291,49 @@ func TestRoomsForwardMessages(t *testing.T) {
 	rooms.MessageRemoved(room.ID(), shared.NewID())
 	flush()
 	assert.Len(t, bot.chat, 4, "不在会话中时不转交任何内容")
+}
+
+func TestRoomsForwardQuote(t *testing.T) {
+	rooms, site, bot, flush := roomSetup(t)
+	room, people := channel(t), appchat.UserDTO{ID: uuid.NewString(), DisplayName: "小红"}
+	for _, reply := range []appchat.MessageReferenceDTO{
+		{ID: "a", Sender: people, Type: "text", Content: "明天停水"},
+		{ID: "b", Sender: appchat.UserDTO{ID: site.bot.UserID().String(), DisplayName: "Mofu"}, Type: "image", Content: "给你"},
+		{ID: "c", Sender: people, Type: "music_share"},
+		{ID: "d", Sender: people, Type: "text", IsDeleted: true},
+	} {
+		rooms.MessageSaved(room, appchat.MessageDTO{
+			ID: uuid.NewString(), Sender: appchat.UserDTO{ID: site.users[0].GetID().String()}, Type: "text", Content: "什么意思",
+			ReplyTo: &reply, CreatedAt: time.Now().Format(time.RFC3339Nano),
+		}, nil, false)
+	}
+	flush()
+	require.Len(t, bot.chat, 4)
+	assert.Equal(t, &Quote{Name: "小红", Text: "明天停水"}, bot.chat[0].Message.Quote)
+	assert.Equal(t, &Quote{Name: "Mofu", Text: "给你（发了图片）", Self: true}, bot.chat[1].Message.Quote)
+	assert.Equal(t, &Quote{Name: "小红", Text: "（分享了歌曲）"}, bot.chat[2].Message.Quote)
+	assert.Nil(t, bot.chat[3].Message.Quote, "删除的消息不转述")
+	assert.Equal(t, "d", bot.chat[3].Message.ReplyTo)
+}
+
+func TestRoomsFollowPersona(t *testing.T) {
+	rooms, site, _, flush := roomSetup(t)
+	picture := "data:image/png;base64," + base64.StdEncoding.EncodeToString([]byte("png"))
+	rooms.Introduce(Profile{Name: "团子", Avatar: picture})
+	rooms.Introduce(Profile{Name: "团子", Avatar: picture})
+	flush()
+	assert.Equal(t, "团子", site.bot.Name())
+	assert.Len(t, site.avatars, 1, "同一个头像不重复上传")
+
+	rooms.Introduce(Profile{Name: "阿澈"})
+	flush()
+	assert.Equal(t, "阿澈", site.bot.Name())
+	assert.Len(t, site.avatars, 1, "人设没有头像时保留原来的")
+
+	site.bot.Disable(time.Now())
+	rooms.Introduce(Profile{Name: "小满"})
+	flush()
+	assert.Equal(t, "阿澈", site.bot.Name(), "停用后不改")
 }
 
 func TestRoomsForwardFileNameOnly(t *testing.T) {

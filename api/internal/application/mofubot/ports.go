@@ -108,10 +108,19 @@ type ReleaseSection struct {
 	Changes []string `json:"changes"`
 }
 
-// Event MofuBot 投递的一项工作，两者恰有一个不为空。
+// Event MofuBot 投递的一项工作，恰有一个不为空。
 type Event struct {
 	Call *Call     `json:"call"`
 	Chat *Outgoing `json:"chat"`
+	// Profile 换了人设，要更换自动账号的名字和头像。
+	Profile *Profile `json:"profile"`
+}
+
+// Profile 是 MofuBot 现在使用的人设的名字和头像。
+type Profile struct {
+	Name string `json:"name"`
+	// Avatar data URL 或 https 地址，人设没有头像时为空。
+	Avatar string `json:"avatar"`
 }
 
 // Incoming 转交给 MofuBot 的一条站内消息，字段与接入协议一致。
@@ -134,11 +143,21 @@ type Message struct {
 	Text   string   `json:"text"`
 	Images []string `json:"images,omitempty"`
 	// Voice 一段语音，data URL。
-	Voice     string    `json:"voice,omitempty"`
-	ReplyTo   string    `json:"reply_to,omitempty"`
+	Voice   string `json:"voice,omitempty"`
+	ReplyTo string `json:"reply_to,omitempty"`
+	// Quote 被回复的消息，MofuBot 加入之前的消息它自己查不到。
+	Quote     *Quote    `json:"quote,omitempty"`
 	Mentioned bool      `json:"mentioned,omitempty"`
 	Deleted   bool      `json:"deleted,omitempty"`
 	SentAt    time.Time `json:"sent_at"`
+}
+
+// Quote 被回复的一条消息，Text 是预览。
+type Quote struct {
+	Name string `json:"name"`
+	Text string `json:"text"`
+	// Self 标记那是 MofuBot 自己的发言。
+	Self bool `json:"self,omitempty"`
 }
 
 type Sender struct {

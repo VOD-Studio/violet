@@ -2,19 +2,19 @@ import { getClientThemeState } from "@shared/lib/theme-preference";
 import {
 	Button,
 	FlowerBloom,
+	iconProps,
 	SEASON_FLOWER,
 	Tooltip,
 	TooltipContent,
 	TooltipProvider,
 	TooltipTrigger,
 } from "@violet/ui";
-import { cn } from "cn";
-import { TriangleAlert } from "lucide-react";
+import { CircleAlert, RotateCw } from "lucide-react";
 import { useId } from "react";
 import { MEDIA_LABELS } from "../lib/message-delivery-error";
 import type { OutgoingMessage } from "../model/chat-outbox";
 
-/** 尚未确认的消息显示上传或失败状态，重试仍复用原草稿和幂等键。 */
+/** 气泡旁的发送状态，失败时在同一位置换成重新发送按钮，仍复用原草稿和幂等键。 */
 export interface MessageDeliveryStatusProps {
 	sending: Pick<OutgoingMessage, "status" | "progress" | "error">;
 	mediaKind?: keyof typeof MEDIA_LABELS;
@@ -30,10 +30,7 @@ export function MessageDeliveryStatus({
 	const reason = sending.error ?? "消息发送失败，请稍后重试";
 	return (
 		<div
-			className={cn(
-				"flex min-h-5 max-w-full items-center text-[11px] leading-4 text-muted-foreground",
-				sending.status === "failed" ? "gap-1" : "flex-col gap-0.5",
-			)}
+			className="flex min-h-5 max-w-full flex-col items-center gap-0.5 text-[11px] leading-4 text-muted-foreground"
 			role="status"
 			aria-live="polite"
 			aria-busy={sending.status !== "failed" || undefined}
@@ -49,13 +46,16 @@ export function MessageDeliveryStatus({
 								<Button
 									variant="ghost"
 									size="sm"
-									className="h-5 shrink-0 gap-1 px-1 text-[11px] text-destructive"
-									aria-label={onRetry ? "重试" : "查看发送失败原因"}
+									className="size-7 rounded-full p-0 bg-destructive/10 text-destructive hover:bg-destructive/20 hover:text-destructive pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
+									aria-label={onRetry ? "重新发送" : "查看发送失败原因"}
 									aria-describedby={reasonID}
 									onClick={onRetry}
 								>
-									<TriangleAlert className="size-3.5" aria-hidden="true" />
-									{onRetry && "重试"}
+									{onRetry ? (
+										<RotateCw {...iconProps(16)} />
+									) : (
+										<CircleAlert {...iconProps(16)} />
+									)}
 								</Button>
 							</TooltipTrigger>
 							<TooltipContent>{reason}</TooltipContent>

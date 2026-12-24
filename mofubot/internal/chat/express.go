@@ -17,7 +17,8 @@ type transcript struct {
 	text     string
 }
 
-func newTranscript(messages []Message, loc *time.Location) transcript {
+// newTranscript 写出聊天记录。since 是换成现在这个人设的时间，它在那之前说的话会注明。
+func newTranscript(messages []Message, loc *time.Location, since time.Time) transcript {
 	index := map[string]int{}
 	var b strings.Builder
 	for i, m := range messages {
@@ -26,12 +27,17 @@ func newTranscript(messages []Message, loc *time.Location) transcript {
 		switch {
 		case m.Sender.Self:
 			who = "你"
+			if m.SentAt.Before(since) {
+				who += "（换人设之前）"
+			}
 		case m.Sender.Automated:
 			who += "（自动账号）"
 		}
 		fmt.Fprintf(&b, "[%d] %s %s", i+1, m.SentAt.In(loc).Format("01-02 15:04"), who)
 		if n := index[m.ReplyTo]; n > 0 {
 			fmt.Fprintf(&b, "（回复 %d）", n)
+		} else if m.Quote != "" {
+			b.WriteString("（引用 " + clip(m.Quote, lineLimit) + "）")
 		}
 		limit := lineLimit
 		if strings.HasPrefix(m.Text, forwardedMark) {
@@ -63,6 +69,9 @@ const maxSegments = 4
 
 var quote = regexp.MustCompile(`^\s*[\[［【]回复\s*(\d+)[\]］】]\s*`)
 
+// quoteMark 匹配写在句子中间的引用标记，这些不会变成引用，只能去掉。
+var quoteMark = regexp.MustCompile(`\s*[\[［【]回复\s*\d+[\]］】]\s*`)
+
 // silence 是模型决定不说话时的输出。
 const silence = "[沉默]"
 
@@ -88,14 +97,27 @@ func (t transcript) express(text string, split bool) []segment {
 	}
 	var out []segment
 	for _, part := range parts {
-		if part = strings.TrimSpace(quote.ReplaceAllString(part, "")); part != "" {
+		if part = strings.TrimSpace(quoteMark.ReplaceAllString(part, " ")); part != "" {
 			out = append(out, segment{text: t.mention(part)})
 		}
+	}
+	if fresh := slices.DeleteFunc(slices.Clone(out), func(v segment) bool { return t.repeated(v.text) }); len(fresh) > 0 {
+		out = fresh
 	}
 	if len(out) > 0 {
 		out[0].replyTo = replyTo
 	}
 	return out
+}
+
+// repeatedAfter 以上的话原样再说一遍才算重复，“好的”这样的短句不算。
+const repeatedAfter = 6
+
+// repeated 判断是不是它在这段聊天里说过的原话。
+func (t transcript) repeated(text string) bool {
+	return utf8.RuneCountInString(text) >= repeatedAfter && slices.ContainsFunc(t.messages, func(m Message) bool {
+		return m.Sender.Self && strings.Contains(m.Text, text)
+	})
 }
 
 // mention 把“@名字”换成协议中的写法，只识别聊天记录里出现过的人。

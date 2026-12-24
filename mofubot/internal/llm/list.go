@@ -13,7 +13,8 @@ var usePatterns = []struct {
 	use     string
 	pattern *regexp.Regexp
 }{
-	{UseOther, regexp.MustCompile(`rerank|realtime|video|music|moderation|guard|translat|t2v|i2v|image-?edit|voice-?(clon|conver|design|enroll)|diariz`)},
+	{UseOther, regexp.MustCompile(`rerank|realtime|video|moderation|guard|translat|t2v|i2v|image-?edit|voice-?(clon|conver|design|enroll)|diariz`)},
+	{UseSong, regexp.MustCompile(`music|(^|[^a-z])(song|sing(ing)?)([^a-z]|$)`)},
 	{UseHearing, regexp.MustCompile(`(^|[^a-z])(asr|stt)([^a-z]|$)|transcri|whisper|speech-?(to-?text|recogni)`)},
 	{UseSpeech, regexp.MustCompile(`tts|speech|text-?to-?(speech|audio)`)},
 	{UseVoice, regexp.MustCompile(`audio|voice`)},
@@ -21,7 +22,7 @@ var usePatterns = []struct {
 	{UseImage, regexp.MustCompile(`image|diffusion|(^|[^a-z])(t2i|img|draw|paint)([^a-z]|$)`)},
 }
 
-// UseOf 从模型标识判断用途。
+// UseOf 从模型标识判断用途。能唱歌的模型是否用得上还要看来源，见 Sings。
 func UseOf(id string) string {
 	id = strings.ToLower(id)
 	for _, p := range usePatterns {

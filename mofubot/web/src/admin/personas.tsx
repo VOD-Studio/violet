@@ -104,10 +104,14 @@ export function PersonasPage() {
 			setNow({ ...now, saved: draft, dirty: false });
 			return;
 		}
-		const stored = await change<Persona>("PUT", "personas", builtin ? { ...draft, id: "" } : draft);
+		// 改的是正在当值的内置人设时，由另存的这份接着当值，否则改了也看不到变化
+		const replaces = builtin && saved && sites.some((v) => data.on_duty[v.id]?.persona === saved.id) ? saved.id : "";
+		const stored = await change<Persona>("PUT", "personas", builtin ? { ...draft, id: "", replaces } : draft);
+		if (replaces) toast("另存了一份，已经换成它当值");
 		setNow({ key: now.key, saved: stored, builtin: false, draft: stored, dirty: false });
 	};
 	const mine = saved !== null && !builtin;
+	const onDuty = new Set(sites.map((v) => data.on_duty[v.id]?.persona));
 	const editor = (
 		<section aria-label="编辑人设" className="flex min-w-0 flex-col gap-4.5">
 			<Idea
@@ -167,8 +171,43 @@ export function PersonasPage() {
 					</div>
 				</div>
 			</div>
+			{saved && (
+				<ul aria-label="在哪里当值" className="flex flex-col gap-1.5 rounded-3xl bg-off p-2 pl-4.5">
+					{sites.map((site) => {
+						const duty = data.on_duty[site.id];
+						return (
+							<li key={site.id} className="flex min-h-11 items-center gap-3">
+								<p className="min-w-0 flex-1">
+									{duty?.persona === saved.id ? (
+										<>
+											正在“{site.name}”当值
+											<span className="block text-mut text-sm">
+												{duty.mood.text ? `现在的心情：${duty.mood.text}` : "现在心情平静"}
+											</span>
+										</>
+									) : (
+										<span className="text-mut">没在“{site.name}”当值</span>
+									)}
+								</p>
+								{duty?.persona !== saved.id && (
+									<Button
+										kind="primary"
+										disabled={now.dirty}
+										onClick={async () => {
+											await change("PUT", `sites/${site.id}/persona`, { persona_id: saved.id });
+											toast(`换好了，下一句话就由${saved.name}来说`);
+										}}
+									>
+										让它当值
+									</Button>
+								)}
+							</li>
+						);
+					})}
+				</ul>
+			)}
 			<PersonaFields key={now.key} value={draft} onChange={patch} />
-			{builtin && <Hint>这是内置人设，改过之后会另存一份，只换音色不用另存。</Hint>}
+			{builtin && <Hint>这是内置人设，改过之后会另存一份，正在用它的网站一起换过去。只换音色不用另存。</Hint>}
 			<SaveBar dirty={now.dirty} onSave={save} />
 		</section>
 	);
@@ -204,7 +243,7 @@ export function PersonasPage() {
 								key={p.id}
 								media={<Face src={p.avatar} name={p.name} />}
 								title={p.name}
-								hint={builtin ? "内置" : "我的"}
+								hint={onDuty.has(p.id) ? "当值中" : builtin ? "内置" : "我的"}
 								selected={wide ? p.id === saved?.id : open && p.id === saved?.id}
 								onClick={() => {
 									show(p, { saved: p, builtin }).catch(report);
@@ -265,7 +304,7 @@ function Idea({ current, onWritten }: { current: Persona; onWritten: (next: Part
 }
 
 const LISTS = {
-	states: { label: "随机的心情", help: "每行一个，说话时偶尔带上其中一种。", rows: 3 },
+	states: { label: "平时的心情", help: "每行一个，没什么事发生时每隔几小时换一种。聊天里发生的事会让心情跟着变。", rows: 3 },
 	aliases: { label: "别名", help: "每行一个，群里这样叫它也会应。", rows: 2 },
 	suggestions: { label: "推荐问题", help: "每行一个，最多 6 个，显示在聊天窗口里。", rows: 3 },
 } as const;
@@ -287,6 +326,16 @@ function LinesArea({ value, onChange, rows }: { value?: string[]; onChange: (val
 	);
 }
 
+/** 分界和服务端给模型的说明一致 */
+const swing = (value: number) =>
+	value === 0
+		? "一直很平静，不受聊天影响。"
+		: value < 0.34
+			? "偶尔有点情绪，不太看得出来。"
+			: value < 0.67
+				? "心情随聊天变化，说话时看得出来。"
+				: "一点小事就有情绪，说话的样子明显不同。";
+
 function PersonaFields({ value, onChange }: { value: Persona; onChange: (patch: Partial<Persona>) => void }) {
 	return (
 		<>
@@ -302,7 +351,10 @@ function PersonaFields({ value, onChange }: { value: Persona; onChange: (patch: 
 			<Timbre value={value} onChange={onChange} />
 			<div className="grid grid-cols-1 gap-x-7 gap-y-3 sm:grid-cols-2">
 				<Percent label="发表情" value={value.sticker_chance ?? 0} onChange={(sticker_chance) => onChange({ sticker_chance })} />
-				<Percent label="换心情" value={value.state_chance ?? 0} onChange={(state_chance) => onChange({ state_chance })} />
+				<div>
+					<Percent label="情绪起伏" value={value.state_chance ?? 0} onChange={(state_chance) => onChange({ state_chance })} />
+					<Hint>{swing(value.state_chance ?? 0)}</Hint>
+				</div>
 			</div>
 			<Advanced title="更多细节">
 				<Field label="在群里" help="只在群聊里生效的补充要求。">

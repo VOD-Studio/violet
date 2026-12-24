@@ -194,7 +194,7 @@ MofuBot 用公钥校验，并在调用时把令牌原样交还网站。网站必
 - `room.id` 不能以 `platform:` 开头，它用于[其他聊天平台](../docs/platforms.md)。
 - `sender.id` 使用与身份令牌 `sub` 相同的用户编号，这样用户在私聊里发送 `/bind` 时，MofuBot 才知道是谁。
 - 自动账号的消息标记 `sender.automated`，MofuBot 自己发出的消息标记 `sender.self`，两者都要转交，但不会触发回复。
-- `reply_to` 填被回复消息的 `id`。回复 MofuBot 的消息等同于叫它。
+- `reply_to` 填被回复消息的 `id`。回复 MofuBot 的消息等同于叫它。同时把被回复的内容放进 `quote`：`{ "name": "小红", "text": "明天停水" }`，那是 MofuBot 说的就加上 `"self": true`。被回复的消息可能早于 MofuBot 入群，没有 `quote` 它就不知道对方指着什么说话。
 - 消息被修改时用相同的 `id` 再提交一次，只更新内容，不会再次回复。被删除时提交 `"deleted": true`。
 - 图片用 data URL 放进 `images`。
 - 转发的内容放进 `forward`：`[{ "name": "小红", "text": "明天停水" }]`，按时间排列，最多 100 条，可以带 `images`，也可以再嵌套 `forward`。发言者自己附带的话仍放在 `text`。
@@ -226,6 +226,14 @@ MofuBot 分享时发出 `"card": { "type": "song", "id": "186016" }`，单独成
 ```
 
 最多 1000 个，每个不超过 100 字节且不含空白，常用的排在前面。只登记所有人都能使用的表情，不要包含用户私有的。网站使用 `[名字]` 这种写法时，MofuBot 会去掉没有登记过的名字。
+
+换了人设后，网站会收到 `type` 为 `profile` 的事件，把聊天账号的名字和头像一起换掉：
+
+```json
+{ "type": "profile", "profile": { "name": "团子", "avatar": "data:image/png;base64,…" } }
+```
+
+`avatar` 是 data URL 或 https 地址，人设没有头像时省略，这时保留原来的头像就好。管理员可以在 MofuBot 后台关掉它。没有处理这个事件的网站不受影响，只是账号仍叫原来的名字。
 
 ### 在聊天室里代办
 

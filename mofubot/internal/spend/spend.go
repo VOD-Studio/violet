@@ -228,9 +228,14 @@ func (s *Service) left(ctx context.Context, b *strings.Builder, siteID string, l
 	if err != nil {
 		return err
 	}
+	songs, err := s.Models.CountSince(ctx, siteID, models.TaskSong, today)
+	if err != nil {
+		return err
+	}
 	add("Token", limits.Tokens, tokens)
 	add("画图", limits.Pictures, pictures)
 	add("语音", limits.Voices, voices)
+	add("唱歌", limits.Songs, songs)
 	if len(lines) > 0 {
 		b.WriteString("## 网站今天的额度\n" + strings.Join(lines, "") + "\n")
 	}

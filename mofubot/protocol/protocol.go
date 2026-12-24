@@ -306,6 +306,8 @@ const (
 	EventCall EventType = "call"
 	// EventChat 请求网站在聊天中发出一条消息。
 	EventChat EventType = "chat"
+	// EventProfile 请求网站更换 MofuBot 聊天账号的名字和头像。
+	EventProfile EventType = "profile"
 )
 
 // PollRequest 领取事件。没有事件时最多等待 WaitSeconds 秒。
@@ -324,6 +326,15 @@ type Event struct {
 	Type EventType     `json:"type"`
 	Call *Call         `json:"call,omitempty"`
 	Chat *ChatOutgoing `json:"chat,omitempty"`
+	// Profile 是 MofuBot 现在的样子。
+	Profile *Profile `json:"profile,omitempty"`
+}
+
+// Profile 是 MofuBot 现在使用的人设的名字和头像。
+type Profile struct {
+	Name string `json:"name"`
+	// Avatar 是 data URL 或 https 地址，人设没有头像时为空，网站可以保留原来的。
+	Avatar string `json:"avatar,omitempty"`
 }
 
 // Call 是一次功能调用请求。
@@ -439,11 +450,21 @@ type ChatMessage struct {
 	// Forward 是转发来的消息，按时间排列。合并转发的聊天记录有多条。
 	Forward []ForwardedMessage `json:"forward,omitempty"`
 	ReplyTo string             `json:"reply_to,omitempty"`
+	// Quote 是被回复的消息，MofuBot 没有收到过那条消息时用它理解对方指着什么说话。
+	Quote *ChatQuote `json:"quote,omitempty"`
 	// Mentioned 为真表示消息明确 @ 了 MofuBot。
 	Mentioned bool `json:"mentioned,omitempty"`
 	// Deleted 为真表示消息已删除，只需要提供 ID。
 	Deleted bool      `json:"deleted,omitempty"`
 	SentAt  time.Time `json:"sent_at"`
+}
+
+// ChatQuote 是被回复的一条消息。
+type ChatQuote struct {
+	Name string `json:"name"`
+	Text string `json:"text"`
+	// Self 标记那是 MofuBot 自己的发言。
+	Self bool `json:"self,omitempty"`
 }
 
 // ForwardedMessage 是转发来的一条消息。

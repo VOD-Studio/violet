@@ -17,6 +17,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/knowledge"
 	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/models"
+	"github.com/VOD-Studio/mofubot/internal/mood"
 	"github.com/VOD-Studio/mofubot/internal/persona"
 	"github.com/VOD-Studio/mofubot/internal/settings"
 	"github.com/VOD-Studio/mofubot/internal/site"
@@ -102,6 +103,7 @@ type Assistant struct {
 	Knowledge  *knowledge.Index
 	Personas   *persona.Service
 	Settings   *settings.Service
+	Moods      *mood.Service
 	Extensions []Extension
 
 	mu      sync.Mutex
@@ -295,6 +297,11 @@ type run struct {
 	worked []string
 	// tried 是本轮用过的工具，不论成败。
 	tried []string
+	// called 表示对方在叫它，只用在聊天室里。
+	called bool
+	// checked 表示已经核对过对方要的事，cards 是要分享的卡片。
+	checked bool
+	cards   []protocol.ChatCard
 	// subtask 表示这是另一轮里分出来的子任务，只能查资料。
 	subtask bool
 	trace   Trace
@@ -435,7 +442,7 @@ func (r *run) reply(ctx context.Context, past []StoredMessage) (string, error) {
 	if note != "" {
 		notes = append(notes, note)
 	}
-	asking := llm.Message{Role: llm.RoleUser, Parts: append(pictures(images), llm.Part{Text: r.contextBlock(r.persona.State(), notes) + r.req.Text})}
+	asking := llm.Message{Role: llm.RoleUser, Parts: append(pictures(images), llm.Part{Text: r.contextBlock(r.Moods.Line(ctx, r.req.Site.ID, r.persona), notes) + r.req.Text})}
 	messages := append(history(past), asking)
 	messages = mergeUsers(messages)
 	return r.converse(ctx, systemPrompt(r.persona, r.req.Site.Hello, overview, r.hidden, r.settings.Prompt(settings.PromptWindow, WindowRules)), messages, toolbox)
@@ -465,7 +472,6 @@ func (r *run) converse(ctx context.Context, system string, messages []llm.Messag
 	if r.subtask {
 		steps = subtaskSteps
 	}
-	reminded := false
 	for step := range steps {
 		thinking := false
 		stepText := false
@@ -478,7 +484,11 @@ func (r *run) converse(ctx context.Context, system string, messages []llm.Messag
 				return
 			}
 			// 工具前后的两段文字之间补上换段，否则会粘在一起。
-			if !stepText && reply.Len() > 0 && !strings.HasSuffix(reply.String(), "\n") {
+			switch {
+			case stepText || reply.Len() == 0:
+			case r.scope.Room:
+				reply.Reset() // 聊天室里只发最后写的，用工具之前的自言自语不发
+			case !strings.HasSuffix(reply.String(), "\n"):
 				reply.WriteString("\n\n")
 				r.turn.emit(Event{Type: EventDelta, Text: "\n\n"})
 			}
@@ -493,22 +503,35 @@ func (r *run) converse(ctx context.Context, system string, messages []llm.Messag
 		if resp.Refused && reply.Len() == 0 {
 			return "这个问题我不方便回答，换个话题吧。", nil
 		}
-		if resp.Truncated || len(calls) == 0 {
-			if note := r.unfulfilled(toolbox, reply.String()); note != "" && !resp.Truncated && !reminded && step < steps-1 {
-				reminded = true
-				reply.Reset()
-				messages = append(messages, resp.Message, llm.UserText(note))
-				continue
+		// 截断时工具参数可能不完整，不能执行。
+		if resp.Truncated || (len(calls) == 0 && step == steps-1) {
+			return r.admit(toolbox, reply.String()), nil
+		}
+		if len(calls) == 0 {
+			note, err := r.check(ctx, toolbox, messages[0].Text(), reply.String())
+			if err != nil || note == "" {
+				return r.admit(toolbox, reply.String()), err
 			}
-			// 截断时工具参数可能不完整，不能执行。
-			return reply.String(), nil
+			reply.Reset()
+			messages = append(messages, resp.Message, llm.UserText(note))
+			continue
 		}
 		results := r.runTools(ctx, toolbox, calls, step == steps-2)
 		if err := ctx.Err(); err != nil {
 			return reply.String(), err
 		}
 		if t, _ := r.resolve(toolbox, calls[0]); len(calls) == 1 && t != nil && t.Last && !results.Parts[0].ToolResult.IsError {
-			return reply.String(), nil
+			note := ""
+			if step < steps-1 {
+				if note, err = r.check(ctx, toolbox, messages[0].Text(), reply.String()); err != nil {
+					return reply.String(), err
+				}
+			}
+			if note == "" {
+				return reply.String(), nil
+			}
+			reply.Reset()
+			results.Parts = append(results.Parts, llm.Part{Text: note})
 		}
 		messages = append(messages, resp.Message, results)
 	}
@@ -519,29 +542,6 @@ const (
 	unfulfilledNote = "（系统提醒：你说已经做好了，但这次并没有成功%s，对方什么也收不到。还没试过就现在用 %s 真的做；试过但失败了就如实说。如果你说的不是自己这次做的事，把原来的话再写一遍。只写重新要发的话，不要提到这条提醒。）"
 	untriedNote     = "（系统提醒：对方像是要你%s，但你没有动手，只用文字演对方什么也收不到。现在用 %s 真的做，做不了就直说。如果对方不是这个意思，把原来的话再写一遍。只写重新要发的话，不要提到这条提醒。）"
 )
-
-// unfulfilled 找出嘴上说做好了、实际没有成功过的工具，或对方明确要用、它却没有用的工具，返回给模型的提醒。
-// 只检查聊天室，窗口里的文字已经显示出来，不能收回。
-func (r *run) unfulfilled(toolbox []Tool, reply string) string {
-	if !r.scope.Room {
-		return ""
-	}
-	var titles, names []string
-	tried := false
-	for _, t := range toolbox {
-		if t.Claim != nil && !slices.Contains(r.worked, t.Name) && t.Claim.MatchString(reply) {
-			return fmt.Sprintf(unfulfilledNote, t.Title, t.Name)
-		}
-		if t.Ask != nil && t.Ask.MatchString(r.req.Text) {
-			titles, names = append(titles, t.Title), append(names, t.Name)
-			tried = tried || slices.Contains(r.tried, t.Name)
-		}
-	}
-	if len(names) == 0 || tried {
-		return ""
-	}
-	return fmt.Sprintf(untriedNote, strings.Join(titles, "或"), strings.Join(names, " 或 "))
-}
 
 // runTools 执行一批工具。只读工具并行，其余按顺序执行，保证写操作的先后。
 func (r *run) runTools(ctx context.Context, toolbox []Tool, calls []llm.ToolCall, last bool) llm.Message {

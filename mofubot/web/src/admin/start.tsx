@@ -39,7 +39,7 @@ export function Start({ sites }: { sites: Site[] }) {
 		},
 		{
 			title: "挑个人设，聊一句",
-			text: "每张人设都能试聊，喜欢的在“网站 → 设置”里选用。",
+			text: "每张人设都能试聊，喜欢哪个就点“让它当值”。",
 			icon: "persona",
 			done: false,
 			action: "去挑一个",

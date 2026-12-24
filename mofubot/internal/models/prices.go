@@ -12,6 +12,7 @@ import (
 	"math"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -46,12 +47,16 @@ type listing struct {
 	Retired string `json:"d,omitempty"`
 }
 
+// priceVersion 在 listing 的含义变化时增加，让旧版本保存的价目表重新下载。
+const priceVersion = 1
+
 func (l listing) priced() bool { return l.Input+l.Output > 0 }
 
 // priceTable 是下载好的价目表，键为厂商与模型标识。
 type priceTable struct {
-	At     time.Time          `json:"at"`
-	Models map[string]listing `json:"models"`
+	Version int                `json:"version"`
+	At      time.Time          `json:"at"`
+	Models  map[string]listing `json:"models"`
 }
 
 // errNoPrices 表示没有设置价目表，或者不久前刚失败过。
@@ -127,6 +132,9 @@ func (s *Service) OpenPrices(path string) {
 		slog.Warn("读取保存的价目表失败，会重新下载", "error", err)
 		return
 	}
+	if table.Version != priceVersion {
+		table.At = time.Time{}
+	}
 	s.prices.Store(&table)
 }
 
@@ -176,7 +184,7 @@ func (s *Service) loadTable() error {
 	if err != nil {
 		return fmt.Errorf("读取价目表: %w", err)
 	}
-	table := &priceTable{time.Now(), models}
+	table := &priceTable{priceVersion, time.Now(), models}
 	s.prices.Store(table)
 	if s.priceFile == "" {
 		return nil
@@ -223,11 +231,16 @@ func (s *Service) listed(p Provider, model string) listing {
 }
 
 // settleUse 确定模型的用途：价目表有说明时以它为准。既能听又能说的模型价目表只记成对话，保留从标识判断的结果。
-func settleUse(guessed string, listed listing) string {
-	if listed.Use == "" || guessed == llm.UseVoice {
-		return guessed
+// kind 是来源的种类，它不能唱歌时，歌曲模型用不上。
+func settleUse(guessed string, listed listing, kind string) string {
+	use := listed.Use
+	if use == "" || guessed == llm.UseVoice || (use == llm.UseSong && guessed == llm.UseOther) {
+		use = guessed
 	}
-	return listed.Use
+	if use == llm.UseSong && !llm.Sings(kind) {
+		return llm.UseOther
+	}
+	return use
 }
 
 func loadPrices(ctx context.Context, address string) (map[string]listing, error) {
@@ -261,6 +274,9 @@ func loadPrices(ctx context.Context, address string) (map[string]listing, error)
 			Cached  float64  `json:"cache_read_input_token_cost"`
 			Written float64  `json:"cache_creation_input_token_cost"`
 			Retired string   `json:"deprecation_date"`
+			// 歌曲按首收费，价目表借用了每张图的字段。
+			Each    float64  `json:"output_cost_per_image"`
+			Outputs []string `json:"supported_output_modalities"`
 		}
 		// 个别条目格式不同，跳过它，不影响其他模型。
 		if json.Unmarshal(item, &v) != nil || v.Group == "" || (v.Input != nil && *v.Input < 0) || v.Output < 0 || v.Cached < 0 || v.Written < 0 {
@@ -277,6 +293,9 @@ func loadPrices(ctx context.Context, address string) (map[string]listing, error)
 		found := listing{Input: yuan(input), Output: yuan(v.Output), Cached: yuan(v.Cached), Written: yuan(v.Written), Use: use, Vision: v.Vision}
 		if _, err := time.Parse(time.DateOnly, v.Retired); err == nil {
 			found.Retired = v.Retired
+		}
+		if v.Each > 0 && !found.priced() && slices.Contains(v.Outputs, "audio") {
+			found.Use, found.Input = llm.UseSong, yuan(v.Each)
 		}
 		found.Free = v.Input != nil && !found.priced()
 		out[priceKey(v.Group, strings.TrimPrefix(id, v.Group+"/"))] = found

@@ -64,8 +64,14 @@ type Tool struct {
 	Commits bool
 	// Claim 匹配“已经做好”的说法。在聊天室里这样说却没有做成过时，让模型重写一次。
 	Claim *regexp.Regexp
-	// Ask 匹配明确要用这个工具的话。在聊天室里对方这样说、它却没有用过时，让模型重写一次；几个工具都匹配时用过一个就算。
-	Ask *regexp.Regexp
+	// Hint 匹配可能想要这件事的话，宁可多不可漏。在聊天室里匹配到而没有做成时，再由模型核对对方是不是真的要，见 check。
+	Hint *regexp.Regexp
+	// Settles 表示做成它就满足了对方，不用再核对。可能被拿来搪塞的工具不设置。
+	Settles bool
+	// Alone 表示参数不依赖查到的资料，核对时发现没有做，可以由程序替它做。
+	Alone bool
+	// Regret 是试过但没有做成、回复里又没有承认时补上的话。
+	Regret string
 	// Last 表示成功后回答就此结束，不再让模型接着写。同时调用了别的工具时不生效。
 	Last bool
 }

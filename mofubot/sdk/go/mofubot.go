@@ -70,6 +70,8 @@ type Options struct {
 	Logger      *slog.Logger
 	// OnChat 处理 MofuBot 要在站内聊天发出的消息。
 	OnChat func(context.Context, protocol.ChatOutgoing) error
+	// OnProfile 在 MofuBot 换了人设后更换聊天账号的名字和头像，留空时不处理。
+	OnProfile func(context.Context, protocol.Profile) error
 	// OnAsk 在有人让 MofuBot 代办事情时调用，留空表示聊天室不支持代办。
 	// 查出 Call.Asker 那条消息是谁发的，在聊天室里请他本人确认，再返回 *ConfirmationRequired。不能直接执行。
 	// 他决定之后，用 Complete 或 Reject 提交结果，编号是 Call.ID。
@@ -364,6 +366,10 @@ func (c *Client) dispatch(ctx context.Context, e protocol.Event) {
 		defer cancel()
 		if err := c.finish(sendCtx, e.Call.ID, result); err != nil {
 			c.opts.Logger.Warn("回传调用结果失败", "call", e.Call.ID, "function", e.Call.Function, "error", err)
+		}
+	case e.Type == protocol.EventProfile && e.Profile != nil && c.opts.OnProfile != nil:
+		if err := c.opts.OnProfile(ctx, *e.Profile); err != nil {
+			c.opts.Logger.Warn("更换聊天账号的资料失败", "error", err)
 		}
 	case e.Type == protocol.EventChat && e.Chat != nil && c.opts.OnChat != nil:
 		if err := c.opts.OnChat(ctx, *e.Chat); err != nil {

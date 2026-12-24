@@ -13,6 +13,7 @@ import {
 	MAX_REVOCATIONS,
 	type ManifestEntry,
 	PROTOCOL_VERSION,
+	type Profile,
 	type Release,
 	type SiteEvent,
 	type SiteInfo,
@@ -67,6 +68,8 @@ export interface MofuBotOptions {
 	source?: Source;
 	syncIntervalMs?: number;
 	onChat?: (message: ChatOutgoing) => Promise<void>;
+	/** MofuBot 换了人设后调用，更换聊天账号的名字和头像 */
+	onProfile?: (profile: Profile) => Promise<void>;
 	/**
 	 * 有人在聊天室里让 MofuBot 代办事情时调用。查出 `call.asker` 那条消息是谁发的，
 	 * 在聊天室里请他本人确认，再抛出 `ConfirmationRequired`。不能直接执行。
@@ -249,6 +252,8 @@ export class MofuBot {
 				await this.#finish(event.call.id, await this.#execute(event.call));
 			} else if (event.type === "chat" && event.chat) {
 				await this.#options.onChat?.(event.chat);
+			} else if (event.type === "profile" && event.profile) {
+				await this.#options.onProfile?.(event.profile);
 			}
 		} catch (error) {
 			this.#report(error, event.type);

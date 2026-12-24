@@ -240,7 +240,11 @@ type geminiAudio struct {
 				} `json:"inlineData"`
 			} `json:"parts"`
 		} `json:"content"`
+		Finish string `json:"finishReason"`
 	} `json:"candidates"`
+	Feedback struct {
+		Reason string `json:"blockReason"`
+	} `json:"promptFeedback"`
 	Usage struct {
 		Input  int `json:"promptTokenCount"`
 		Output int `json:"candidatesTokenCount"`

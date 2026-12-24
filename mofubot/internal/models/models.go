@@ -41,6 +41,7 @@ const (
 	TaskEmbedding = "embedding"
 	TaskImage     = "image"
 	TaskSpeech    = "speech"
+	TaskSong      = "song"
 	TaskHearing   = "hearing"
 )
 
@@ -52,6 +53,7 @@ var Tasks = []Task{
 	{TaskEmbedding, "内容检索", "找网站里意思相近的内容，没有时只按关键词找", ""},
 	{TaskImage, "画图", "生成图片，没有时不能画", ""},
 	{TaskSpeech, "说话", "把文字念出来，每个人设的音色在“人设”页里选", ""},
+	{TaskSong, "唱歌", "写曲并唱出来，按首收费，没有时只能念歌词", ""},
 	{TaskHearing, "听语音", "把语音写成文字，没有时听不懂", ""},
 }
 
@@ -339,7 +341,7 @@ func (s *Service) SubmitModel(ctx context.Context, m Model) (*Model, error) {
 	}
 	if table := s.prices.Load(); fresh && table != nil {
 		if p, err := s.provider(ctx, m.ProviderID); err == nil {
-			use = settleUse(use, s.listed(*p, m.Model))
+			use = settleUse(use, s.listed(*p, m.Model), p.Kind)
 		}
 	}
 	if fresh && m.Model != "" && use == llm.UseChat {
@@ -479,19 +481,19 @@ func (s *Service) Models(ctx context.Context) ([]Model, error) {
 	if err != nil {
 		return nil, err
 	}
-	groups := map[string]string{}
+	groups, kinds := map[string]string{}, map[string]string{}
 	for _, p := range providers {
-		groups[p.ID] = llm.PriceGroup(p.Kind, p.BaseURL)
+		groups[p.ID], kinds[p.ID] = llm.PriceGroup(p.Kind, p.BaseURL), p.Kind
 	}
 	// 不为了显示用途而下载价目表。
 	table := s.prices.Load()
 	for i := range list {
 		m := &list[i]
-		m.Use = llm.UseOf(m.Model)
+		var found listing
 		if table != nil && groups[m.ProviderID] != "" {
-			found := table.Models[priceKey(groups[m.ProviderID], m.Model)]
-			m.Use, m.Retired = settleUse(m.Use, found), found.Retired
+			found = table.Models[priceKey(groups[m.ProviderID], m.Model)]
 		}
+		m.Use, m.Retired = settleUse(llm.UseOf(m.Model), found, kinds[m.ProviderID]), found.Retired
 	}
 	return list, nil
 }
@@ -534,13 +536,37 @@ func (s *Service) SetRoute(ctx context.Context, task string, modelIDs []string) 
 	return nil
 }
 
-// probes 是对话之外能用一次很短的请求验证的任务。画图按张收费，不验证。
+// probes 是对话之外能用一次很短的请求验证的任务。画图和唱歌按次收费，不验证。
 func (s *Service) probes() map[string]func(context.Context, *Model) error {
 	return map[string]func(context.Context, *Model) error{TaskEmbedding: s.probeEmbedding, TaskSpeech: s.probeSpeech, TaskHearing: s.probeHearing}
 }
 
+// checkSingers 只看来源会不会唱歌，不试唱。
+func (s *Service) checkSingers(ctx context.Context, modelIDs []string) error {
+	list, err := s.Models(ctx)
+	if err != nil {
+		return err
+	}
+	for _, m := range list {
+		if !slices.Contains(modelIDs, m.ID) {
+			continue
+		}
+		p, err := s.provider(ctx, m.ProviderID)
+		if err != nil {
+			return err
+		}
+		if !llm.Sings(p.Kind) {
+			return fmt.Errorf("%w: %s 不会唱歌", ErrInvalid, m.Name)
+		}
+	}
+	return nil
+}
+
 // checkRoute 试用刚加进任务的模型。连不上服务商等暂时的问题不妨碍保存。
 func (s *Service) checkRoute(ctx context.Context, task string, modelIDs []string) error {
+	if task == TaskSong {
+		return s.checkSingers(ctx, modelIDs)
+	}
 	probe := s.probes()[task]
 	if probe == nil {
 		return nil
@@ -694,12 +720,16 @@ func (s *Service) generate(ctx context.Context, call Call, m Model, req llm.Requ
 
 // TestModel 按模型的用途发一次很短的请求，检查是否可用。
 func (s *Service) TestModel(ctx context.Context, id string) (string, error) {
-	found, err := store.Query(ctx, s.db.Read, scanModel, `SELECT `+modelColumns+` FROM models m WHERE m.id = ?`, id)
+	found, err := s.Models(ctx)
 	if err != nil {
 		return "", err
 	}
+	found = slices.DeleteFunc(found, func(m Model) bool { return m.ID != id })
 	if len(found) == 0 {
 		return "", store.ErrNotFound
+	}
+	if found[0].Use == llm.UseSong {
+		return "按首收费，没有试唱", nil
 	}
 	routes, err := s.Routes(ctx)
 	if err != nil {
@@ -713,7 +743,7 @@ func (s *Service) TestModel(ctx context.Context, id string) (string, error) {
 		}
 		probe := s.probes()[t.ID]
 		if probe == nil {
-			talks = talks || t.ID != TaskImage
+			talks = talks || t.ID != TaskImage && t.ID != TaskSong
 			continue
 		}
 		if err := probe(ctx, &found[0]); err != nil {
@@ -722,7 +752,7 @@ func (s *Service) TestModel(ctx context.Context, id string) (string, error) {
 		replies = append(replies, t.Label+"没问题")
 	}
 	if len(replies) == 0 && !talks {
-		switch m := found[0]; llm.UseOf(m.Model) {
+		switch m := found[0]; m.Use {
 		case llm.UseSpeech:
 			return "说得出话", s.probeSpeech(ctx, &m)
 		case llm.UseHearing:
@@ -870,6 +900,17 @@ func (s *Service) Voices(ctx context.Context, modelID string) ([]llm.Voice, erro
 			return nil, nil
 		}
 		return lister.ListVoices(ctx, m.Model, m.Extra)
+	})
+}
+
+// Sing 把歌词唱出来，前一个模型失败时换下一个。
+func (s *Service) Sing(ctx context.Context, call Call, song llm.Song) (*llm.Sound, error) {
+	return first(ctx, s, call, func(client llm.Provider, m Model) (*llm.Sound, llm.Usage, error) {
+		singer, ok := client.(llm.Singer)
+		if !ok {
+			return nil, llm.Usage{}, fmt.Errorf("%w: %s 不会唱歌", ErrInvalid, m.Name)
+		}
+		return singer.Sing(ctx, m.Model, song)
 	})
 }
 

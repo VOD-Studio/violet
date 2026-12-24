@@ -22,9 +22,13 @@ var ErrInvalid = errors.New("设置无效")
 // Settings 是一个站点的设置，由后台修改，立即生效。
 type Settings struct {
 	PersonaID string `json:"persona_id"`
-	Timezone  string `json:"timezone"`
-	Widget    Widget `json:"widget"`
-	Limits    Limits `json:"limits"`
+	// PersonaSince 是换成现在这个人设的时间，由 Save 维护。
+	PersonaSince time.Time `json:"persona_since,omitzero"`
+	// FollowPersona 为真时，换人设后请网站把聊天账号的名字和头像一起换掉。
+	FollowPersona bool   `json:"follow_persona"`
+	Timezone      string `json:"timezone"`
+	Widget        Widget `json:"widget"`
+	Limits        Limits `json:"limits"`
 	// DisabledFunctions 是网站登记了但不允许使用的功能。
 	DisabledFunctions []string `json:"disabled_functions"`
 	// GuestsAllowed 决定未登录访客能否对话。
@@ -166,17 +170,19 @@ type Limits struct {
 	Pictures int `json:"pictures"`
 	// Voices 是整个网站每天发出的语音数。
 	Voices int `json:"voices"`
+	// Songs 是整个网站每天唱的歌数。
+	Songs int `json:"songs"`
 }
 
 // Default 返回新站点的设置。
 func Default() Settings {
 	return Settings{
-		Timezone: "Asia/Shanghai", GuestsAllowed: true, RetentionDays: 90, Memory: true, DisabledFunctions: []string{},
+		FollowPersona: true, Timezone: "Asia/Shanghai", GuestsAllowed: true, RetentionDays: 90, Memory: true, DisabledFunctions: []string{},
 		Widget:  Widget{Color: "#ff9dbb", Position: "right"},
 		Chat:    Chat{Enabled: true, Frequency: 0.5, Periods: []Period{}, BlockedWords: []string{}, Split: true, Typing: true, Learned: "approved", LearnExclude: []string{}},
 		Prompts: map[string]string{},
 		Journal: Journal{Diary: true, DiaryTime: "22:30"},
-		Limits:  Limits{GuestMessages: 20, UserMessages: 200, Tokens: 5_000_000, Pictures: 30, Voices: 100},
+		Limits:  Limits{GuestMessages: 20, UserMessages: 200, Tokens: 5_000_000, Pictures: 30, Voices: 100, Songs: 10},
 	}
 }
 
@@ -193,7 +199,7 @@ func (s Settings) Validate() error {
 	if !color.MatchString(s.Widget.Color) || !slices.Contains([]string{"left", "right"}, s.Widget.Position) {
 		return fmt.Errorf("%w: 窗口颜色需为 #rrggbb，位置需为 left 或 right", ErrInvalid)
 	}
-	if s.Limits.GuestMessages < 0 || s.Limits.UserMessages < 0 || s.Limits.Tokens < 0 || s.Limits.Pictures < 0 || s.Limits.Voices < 0 || s.RetentionDays < 0 {
+	if s.Limits.GuestMessages < 0 || s.Limits.UserMessages < 0 || s.Limits.Tokens < 0 || s.Limits.Pictures < 0 || s.Limits.Voices < 0 || s.Limits.Songs < 0 || s.RetentionDays < 0 {
 		return fmt.Errorf("%w: 数值不能为负", ErrInvalid)
 	}
 	if !clock.MatchString(s.Journal.DiaryTime) || s.Journal.Moments < 0 || s.Journal.Moments > maxMoments {
@@ -242,6 +248,16 @@ func (s *Service) Get(ctx context.Context, siteID string) (Settings, error) {
 	return v, json.Unmarshal([]byte(data), &v)
 }
 
+// SetPersona 换一个人设，其他设置不变。
+func (s *Service) SetPersona(ctx context.Context, siteID, personaID string) error {
+	v, err := s.Get(ctx, siteID)
+	if err != nil {
+		return err
+	}
+	v.PersonaID = personaID
+	return s.Save(ctx, siteID, v)
+}
+
 // Save 保存设置。
 func (s *Service) Save(ctx context.Context, siteID string, v Settings) error {
 	if err := v.Validate(); err != nil {
@@ -249,6 +265,14 @@ func (s *Service) Save(ctx context.Context, siteID string, v Settings) error {
 	}
 	if v.DisabledFunctions == nil {
 		v.DisabledFunctions = []string{}
+	}
+	old, err := s.Get(ctx, siteID)
+	if err != nil {
+		return err
+	}
+	v.PersonaSince = old.PersonaSince
+	if v.PersonaID != old.PersonaID {
+		v.PersonaSince = time.Now()
 	}
 	raw, err := json.Marshal(v)
 	if err != nil {

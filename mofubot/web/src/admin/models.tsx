@@ -56,6 +56,7 @@ const LOOKS: Record<string, { icon: IconName; tone: Tone }> = {
 	embedding: { icon: "search", tone: "lilac" },
 	image: { icon: "paint", tone: "peach" },
 	speech: { icon: "mic", tone: "pink" },
+	song: { icon: "song", tone: "lilac" },
 	hearing: { icon: "hearing", tone: "sky" },
 };
 
@@ -64,6 +65,7 @@ const FITS: Record<string, Use[]> = {
 	embedding: ["embedding"],
 	image: ["image"],
 	speech: ["speech", "voice"],
+	song: ["song"],
 	hearing: ["hearing", "voice"],
 };
 
@@ -72,6 +74,7 @@ const USES: Record<CatalogModel["use"], string> = {
 	embedding: "内容检索",
 	image: "画图",
 	speech: "说话",
+	song: "唱歌",
 	hearing: "听语音",
 	voice: "语音",
 	other: "其他",
@@ -111,8 +114,8 @@ export function ModelsPage() {
 		}
 	};
 	const testAll = async () => {
-		// 画图按张收费，不测
-		const ids = new Set(Object.entries(data.routes).flatMap(([id, list]) => (id === "image" ? [] : list)));
+		// 画图按张、唱歌按首收费，不测
+		const ids = new Set(Object.entries(data.routes).flatMap(([id, list]) => (id === "image" || id === "song" ? [] : list)));
 		const results = await Promise.all(
 			[...ids].map(async (id) => {
 				const result = await api<{ reply: string }>("POST", `models/${id}/test`).then(
@@ -124,7 +127,7 @@ export function ModelsPage() {
 			}),
 		);
 		const failed = results.filter((r) => !r.ok);
-		toast(failed.length === 0 ? "都能用。画图要收费，没有测" : `${failed.length} 个模型没有通过，打开对应的任务看原因`);
+		toast(failed.length === 0 ? "都能用。画图和唱歌要收费，没有测" : `${failed.length} 个模型没有通过，打开对应的任务看原因`);
 	};
 	return (
 		<Page title="模型" actions={data.models.length > 0 && <Button onClick={testAll}>测一遍</Button>}>
@@ -504,6 +507,7 @@ const keyCount = ({ has_key, keys = [] }: Provider) =>
 	keys.length > 1 ? `，${keys.length} 个密钥` : has_key ? "" : "，没有密钥";
 
 function ModelRow({ model, speaks, onOpen }: { model: Model; speaks: boolean; onOpen: () => void }) {
+	const unit = unitOf(model.use, speaks);
 	return (
 		<li>
 			<button
@@ -517,11 +521,21 @@ function ModelRow({ model, speaks, onOpen }: { model: Model; speaks: boolean; on
 					<Fate of={model} />
 					<span className="sr-only">，设置</span>
 				</span>
-				{(speaks ? [0, model.price_input / PER_CHARS] : [model.price_input, model.price_output]).map((price, i) => (
-					<span key={i} className={cn("text-right tabular-nums", !price && "text-mut")}>
-						{price ? yuan(price).slice(1) : speaks && i === 0 ? "" : "—"}
+				{unit ? (
+					<span className={cn("col-span-2 text-right tabular-nums", !model.price_input && "text-mut")}>
+						{!model.price_input
+							? "—"
+							: unit === UNITS.song
+								? `每首 ${yuan(model.price_input / unit.per).slice(1)}`
+								: yuan(model.price_input / unit.per).slice(1)}
 					</span>
-				))}
+				) : (
+					[model.price_input, model.price_output].map((price, i) => (
+						<span key={i} className={cn("text-right tabular-nums", !price && "text-mut")}>
+							{price ? yuan(price).slice(1) : "—"}
+						</span>
+					))
+				)}
 			</button>
 		</li>
 	);
@@ -775,14 +789,22 @@ const PRICES = [
 	["price_output", "输出"],
 ] as const;
 
-/** 按字数收费的模型记的是每百万计费字符的价格，一个汉字算两个字符，除以它得到每万个汉字的价格 */
-const PER_CHARS = 50;
+/**
+ * 不按 token 收费的模型，价格存在 price_input 里，除以 per 得到显示的价格。
+ * 说话存的是每百万计费字符的价格，一个汉字算两个字符；唱歌存的是每百万首的价格。
+ */
+const UNITS = {
+	speech: { label: "念一万个汉字", per: 50 },
+	song: { label: "唱一首", per: 1_000_000 },
+};
+type Unit = (typeof UNITS)[keyof typeof UNITS];
+const unitOf = (use: string | undefined, speaks?: boolean) => (speaks ? UNITS.speech : use === "song" ? UNITS.song : undefined);
 
 /** 价格。价目表里有时直接显示，不用填写；价格都为 0 表示交给价目表 */
 function Prices({
 	value,
 	listed,
-	speaks,
+	unit,
 	reference,
 	pending,
 	onChange,
@@ -793,16 +815,16 @@ function Prices({
 	reference?: boolean;
 	/** 价目表还在下载 */
 	pending?: boolean;
-	/** 按字数收费 */
-	speaks?: boolean;
+	/** 不按 token 收费 */
+	unit?: Unit;
 	onChange: (price: Partial<Price>) => void;
 }) {
 	const known = Boolean(listed && listed.price_input + listed.price_output > 0);
 	const own = !value.price_listed && Boolean(value.price_input || value.price_output);
 	const [editing, setEditing] = useState(own);
 	const price = known && !editing ? listed : value;
-	const rows = speaks ? ([["price_input", "念一万个汉字"]] as const) : PRICES;
-	const scale = speaks ? PER_CHARS : 1;
+	const rows = unit ? ([["price_input", unit.label]] as const) : PRICES;
+	const scale = unit?.per ?? 1;
 	return (
 		<div className="flex flex-col gap-1.5">
 			<div className="flex h-9 items-center justify-between gap-3">
@@ -819,7 +841,7 @@ function Prices({
 					{editing ? "用价目表的" : "自己填"}
 				</button>
 			</div>
-			<div className={cn("grid gap-2.5 rounded-3xl bg-off p-3 [--field:var(--paper)]", !speaks && "grid-cols-3")}>
+			<div className={cn("grid gap-2.5 rounded-3xl bg-off p-3 [--field:var(--paper)]", !unit && "grid-cols-3")}>
 				{rows.map(([key, label]) => (
 					<div key={key} className="flex min-w-0 flex-col items-center gap-1">
 						<span className="text-mut text-sm">{label}</span>
@@ -838,8 +860,8 @@ function Prices({
 				))}
 			</div>
 			<Hint>
-				{speaks
-					? "费用由服务商从额度里扣，这里按充值价估算，1 美元 = 7 元。"
+				{unit
+					? "费用由服务商扣，这里只是估算，1 美元 = 7 元。"
 					: editing
 						? "每百万 token 的价格，单位是元。“缓存”是命中缓存的输入，留空时和输入相同。"
 						: known
@@ -871,11 +893,11 @@ function Fate({ of: model }: { of: { retired?: string; refused?: string } }) {
 /** 选模型时显示的能力和价格 */
 function Cost({
 	of: model,
-	speaks,
+	unit,
 	pending,
 }: {
 	of: Price & { vision?: boolean; retired?: string; refused?: string };
-	speaks?: boolean;
+	unit?: Unit;
 	pending?: boolean;
 }) {
 	const known = model.price_input + model.price_output > 0;
@@ -885,8 +907,10 @@ function Cost({
 			{model.vision && <Tag tone="sky">看图</Tag>}
 			<span className={cn(!known && "text-mut")}>
 				{known
-					? speaks
-						? yuan(model.price_input / PER_CHARS)
+					? unit
+						? unit === UNITS.song
+							? `每首 ${yuan(model.price_input / unit.per)}`
+							: yuan(model.price_input / unit.per)
 						: `输入 ${yuan(model.price_input)}，输出 ${yuan(model.price_output)}`
 					: pending
 						? "…"
@@ -991,7 +1015,12 @@ function ModelDialog({ value, data: config, onClose }: { value: Partial<Model>; 
 						catalog
 							.filter((m) => m.use === id)
 							.sort((a, b) => Number(Boolean(a.refused) || gone(a)) - Number(Boolean(b.refused) || gone(b)))
-							.map((m) => ({ value: m.id, label: m.id, group, note: <Cost of={m} speaks={speaks} pending={data?.pricing} /> })),
+							.map((m) => ({
+								value: m.id,
+								label: m.id,
+								group,
+								note: <Cost of={m} unit={unitOf(m.use, speaks)} pending={data?.pricing} />,
+							})),
 					)}
 				/>
 			</Field>
@@ -1012,7 +1041,7 @@ function ModelDialog({ value, data: config, onClose }: { value: Partial<Model>; 
 					<div className="mt-3">
 						<Prices
 							key={draft.model}
-							speaks
+							unit={UNITS.speech}
 							value={draft}
 							listed={listed ?? catalog.find((m) => m.use === "speech")}
 							onChange={patch}
@@ -1028,6 +1057,7 @@ function ModelDialog({ value, data: config, onClose }: { value: Partial<Model>; 
 					</div>
 					<Prices
 						key={draft.model}
+						unit={unitOf(use)}
 						value={draft}
 						reference={listed?.price_reference}
 						pending={data?.pricing}

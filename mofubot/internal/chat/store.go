@@ -43,12 +43,14 @@ type Room struct {
 
 // Message 是保存下来的一条聊天消息。
 type Message struct {
-	Seq       int64
-	ID        string
-	Sender    protocol.ChatSender
-	Text      string
-	Images    string
-	ReplyTo   string
+	Seq     int64
+	ID      string
+	Sender  protocol.ChatSender
+	Text    string
+	Images  string
+	ReplyTo string
+	// Quote 是被引用的话，写成“名字：内容”，不知道时为空。
+	Quote     string
 	SentAt    time.Time
 	Mentioned bool
 }
@@ -132,9 +134,9 @@ func (s *Service) save(ctx context.Context, siteID string, room protocol.ChatRoo
 		if _, err := tx.ExecContext(ctx, forgetSource+` AND NOT EXISTS (SELECT 1 FROM chat_messages WHERE site_id = ?1 AND room_id = ?2 AND id = ?3 AND text = ?4)`, siteID, room.ID, m.ID, m.Text); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO chat_messages (site_id, room_id, id, sender_id, sender_name, automated, self, admin, text, reply_to, sent_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO chat_messages (site_id, room_id, id, sender_id, sender_name, automated, self, admin, text, reply_to, quote, sent_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (site_id, room_id, id) DO UPDATE SET text = excluded.text`,
-			siteID, room.ID, m.ID, m.Sender.ID, m.Sender.Name, m.Sender.Automated, m.Sender.Self, m.Sender.Admin, m.Text, m.ReplyTo, m.SentAt.Unix()); err != nil {
+			siteID, room.ID, m.ID, m.Sender.ID, m.Sender.Name, m.Sender.Automated, m.Sender.Self, m.Sender.Admin, m.Text, m.ReplyTo, quoted(m.Quote), m.SentAt.Unix()); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `DELETE FROM chat_messages WHERE site_id = ? AND room_id = ? AND seq <= (SELECT seq FROM chat_messages WHERE site_id = ? AND room_id = ? ORDER BY seq DESC LIMIT 1 OFFSET ?)`, siteID, room.ID, siteID, room.ID, keepMessages)
@@ -150,6 +152,9 @@ const forgetSource = `DELETE FROM room_memories WHERE site_id = ?1 AND room_id =
 func (s *Service) remove(ctx context.Context, siteID, roomID, id string) error {
 	return s.DB.Tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, forgetSource, siteID, roomID, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE chat_messages SET quote = '' WHERE site_id = ? AND room_id = ? AND reply_to = ?`, siteID, roomID, id); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `DELETE FROM chat_messages WHERE site_id = ? AND room_id = ? AND id = ?`, siteID, roomID, id)
@@ -168,14 +173,32 @@ func (s *Service) heard(ctx context.Context, siteID, roomID, id, text string) er
 	return err
 }
 
+// quoteLimit 是保存的引用内容长度。
+const quoteLimit = 500
+
+// quoted 把网站给出的引用写成一行。
+func quoted(q *protocol.ChatQuote) string {
+	if q == nil || strings.TrimSpace(q.Text) == "" {
+		return ""
+	}
+	name := q.Name
+	if q.Self {
+		name = "你"
+	}
+	return clip(name, 100) + "：" + clip(strings.TrimSpace(q.Text), quoteLimit)
+}
+
 // recent 按先后顺序返回最近的消息。
 func (s *Service) recent(ctx context.Context, siteID, roomID string, limit int) ([]Message, error) {
 	list, err := store.Query(ctx, s.DB.Read, func(r *sql.Rows) (m Message, err error) {
 		var sent int64
-		err = r.Scan(&m.Seq, &m.ID, &m.Sender.ID, &m.Sender.Name, &m.Sender.Automated, &m.Sender.Self, &m.Sender.Admin, &m.Text, &m.Images, &m.ReplyTo, &sent)
+		err = r.Scan(&m.Seq, &m.ID, &m.Sender.ID, &m.Sender.Name, &m.Sender.Automated, &m.Sender.Self, &m.Sender.Admin, &m.Text, &m.Images, &m.ReplyTo, &m.Quote, &sent)
 		m.SentAt = time.Unix(sent, 0)
 		return m, err
-	}, `SELECT seq, id, sender_id, sender_name, automated, self, admin, text, images, reply_to, sent_at FROM chat_messages WHERE site_id = ? AND room_id = ? ORDER BY seq DESC LIMIT ?`, siteID, roomID, limit)
+	}, `SELECT seq, id, sender_id, sender_name, automated, self, admin, text, images, reply_to,
+		COALESCE((SELECT CASE WHEN q.self THEN '你' ELSE q.sender_name END || '：' || q.text || CASE WHEN q.images = '' THEN '' ELSE '［图片：' || q.images || '］' END
+			FROM chat_messages q WHERE q.site_id = m.site_id AND q.room_id = m.room_id AND q.id = m.reply_to), m.quote), sent_at
+		FROM chat_messages m WHERE site_id = ? AND room_id = ? ORDER BY seq DESC LIMIT ?`, siteID, roomID, limit)
 	slices.Reverse(list)
 	return list, err
 }
@@ -205,10 +228,12 @@ func (s *Service) Since(ctx context.Context, siteID string, from time.Time) (d D
 	}, `SELECT r.name, m.sender_name, m.self, m.text FROM chat_messages m JOIN chat_rooms r ON r.site_id = m.site_id AND r.id = m.room_id
 		WHERE m.site_id = ? AND r.comments = 1 AND m.sent_at >= ? ORDER BY m.seq DESC LIMIT 20`, siteID, from.Unix())
 	slices.Reverse(d.Comments)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if m := s.moods[siteID]; m.at.After(from) {
-		d.Mood = m.text
+	_, p, profileErr := s.profile(ctx, siteID, "")
+	if err == nil {
+		err = profileErr
+	}
+	if m := s.Assistant.Moods.Current(ctx, siteID, p); m.At.After(from) {
+		d.Mood = m.Text
 	}
 	return d, err
 }

@@ -118,6 +118,8 @@ type Rooms struct {
 	called   *regexp.Regexp
 	incoming chan func(context.Context) error
 	outgoing chan Outgoing
+	// avatar 是上一次换上的头像，只在处理 incoming 时读写。
+	avatar string
 }
 
 func NewRooms(client Client, username string, ports RoomPorts) *Rooms {
@@ -142,7 +144,7 @@ func (r *Rooms) run(ctx context.Context) {
 			case task := <-r.incoming:
 				call, cancel := context.WithTimeout(ctx, roomTimeout)
 				if err := task(call); err != nil && !errors.Is(err, ErrChatDisabled) && ctx.Err() == nil {
-					log.Warn().Err(err).Msg("转交站内消息给 MofuBot 失败")
+					log.Warn().Err(err).Msg("为 MofuBot 转交消息或更新账号失败")
 				}
 				cancel()
 			}
@@ -177,6 +179,40 @@ func (r *Rooms) Deliver(out Outgoing) {
 	default:
 		log.Warn().Str("room_id", out.RoomID).Msg("MofuBot 发言积压过多，丢弃新消息")
 	}
+}
+
+// Introduce 把自动账号的名字和头像换成 MofuBot 现在的人设。账号已停用时不改。
+func (r *Rooms) Introduce(profile Profile) {
+	r.enqueue(func(ctx context.Context) error {
+		bot, err := r.account(ctx)
+		if err != nil || bot == nil {
+			return err
+		}
+		in := AccountInput{}
+		if profile.Name != "" && profile.Name != bot.Name() {
+			in.Name = &profile.Name
+		}
+		// 人设没有头像或头像在别的网站上时，保留管理员设置的那张。
+		if profile.Avatar != r.avatar && strings.HasPrefix(profile.Avatar, "data:image/") {
+			file, err := attachment(ctx, bot, profile.Avatar, r.Pictures.Compress)
+			if err != nil {
+				return err
+			}
+			saved, err := r.Media.SaveBotMedia(ctx, file)
+			if err != nil {
+				return err
+			}
+			in.AvatarID = &saved.ID
+		}
+		if in.Name == nil && in.AvatarID == nil {
+			return nil
+		}
+		if _, err := r.UpdateAccount(ctx, in); err != nil {
+			return err
+		}
+		r.avatar = profile.Avatar
+		return nil
+	})
 }
 
 // account 返回可用的自动账号，没有时返回 nil。
@@ -242,7 +278,7 @@ func (r *Rooms) MessageSaved(conversation *domainchat.Conversation, message appc
 			return err
 		}
 		if message.ReplyTo != nil {
-			in.Message.ReplyTo = message.ReplyTo.ID
+			in.Message.ReplyTo, in.Message.Quote = message.ReplyTo.ID, quoted(message.ReplyTo, bot.UserID())
 		}
 		for _, user := range mentioned {
 			in.Message.Mentioned = in.Message.Mentioned || user.Equal(bot.UserID())
@@ -338,6 +374,25 @@ func messageText(m appchat.MessageDTO) string {
 		}
 	}
 	return clip(text+note, maxIncoming)
+}
+
+// quoted 转述被回复的消息，已删除的不转述。
+func quoted(reply *appchat.MessageReferenceDTO, bot shared.ID) *Quote {
+	of := appchat.MessageDTO{Type: reply.Type, Content: reply.Content, IsDeleted: reply.IsDeleted}
+	if reply.Media != nil {
+		of.Media = []appchat.MediaDTO{*reply.Media}
+	}
+	text := messageText(of)
+	switch domainchat.MessageType(reply.Type) {
+	case domainchat.MessageMusicShare:
+		text += "（分享了歌曲）"
+	case domainchat.MessageTweetShare:
+		text += "（分享了推文）"
+	}
+	if text == "" || reply.IsDeleted {
+		return nil
+	}
+	return &Quote{Name: reply.Sender.DisplayName, Text: text, Self: reply.Sender.ID == bot.String()}
 }
 
 func clip(text string, limit int) string {

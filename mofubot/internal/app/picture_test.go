@@ -46,15 +46,17 @@ func TestDraw(t *testing.T) {
 	if out := r.next(); out.Image == "" || len(v.painted) != 2 {
 		t.Fatalf("应真的画出来：%+v", out)
 	}
-	// 换个说法蒙混过去也不行。
-	r.model.script(append([]reply{{text: "瞧好了，本鱼就是长这样的"}}, ask...)...)
-	r.say("小明", "画出你的样子发在群里", mention)
-	if out := r.next(); out.Text != "画好了" {
+	// 换个说法蒙混过去也不行，核对后由程序替它画。
+	r.judge(`{"want":"mofu_draw","done":true,"arguments":{"prompt":"一只蓝色的鲸鱼"}}`)
+	r.model.script(reply{text: "瞧好了，本鱼就是长这样的"}, reply{text: "给你"})
+	r.say("小明", "创作一张你认为你的样式的图片 发来", mention)
+	if out := r.next(); out.Text != "给你" {
 		t.Fatalf("让它画却没有动手时应重来：%+v", out)
 	}
-	if out := r.next(); out.Image == "" || len(v.painted) != 3 {
-		t.Fatalf("应真的画出来：%+v", out)
+	if out := r.next(); out.Image == "" || len(v.painted) != 3 || v.painted[2] != "acme-image：一只蓝色的鲸鱼" {
+		t.Fatalf("应真的画出来：%+v %v", out, v.painted)
 	}
+	r.judge("")
 	v.painted = v.painted[:1]
 
 	alice := r.user("alice")
