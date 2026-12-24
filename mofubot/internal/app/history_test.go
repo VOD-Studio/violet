@@ -39,7 +39,11 @@ func TestOldMessagesAreLookedUp(t *testing.T) {
 		t.Error("没有问旧事时不用查")
 	}
 
-	day := time.Now().AddDate(0, 0, -1).Format(time.DateOnly)
+	zone, err := time.LoadLocation("Asia/Shanghai") // 日期按站点时区算
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := time.Now().In(zone).AddDate(0, 0, -1).Format(time.DateOnly)
 	r.model.script(reply{tools: []toolUse{{"mofu_room_history", `{"query":"对接","person":"小明","date":"` + day + `"}`}}}, reply{text: "让老王做"})
 	r.say("小明", "@Mofu 谁负责来着", mention)
 	if m := r.next(); m.Text != "让老王做" || !strings.Contains(r.model.lastMessages(), "小明：让老王来做 kizuna 的对接") {
