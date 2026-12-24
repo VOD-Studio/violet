@@ -7,6 +7,14 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.26](https://github.com/VOD-Studio/violet/compare/v2.34.25...v2.34.26) (2026-12-24)
+
+
+### 修复
+
+* **web/chat:** 连点继续录音不再同时录两份 ([d0900e0](https://github.com/VOD-Studio/violet/commit/d0900e002613dba200de72f9e9e21f0bd9b0cabf))
+* **web:** 修复连点继续录音，补上页面巡检缺少的模拟接口 ([4691a08](https://github.com/VOD-Studio/violet/commit/4691a08690f2e28d5563b85fead003af003caacf))
+
 ## [2.34.25](https://github.com/VOD-Studio/violet/compare/v2.34.24...v2.34.25) (2026-12-24)
 
 
