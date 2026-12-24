@@ -94,7 +94,7 @@ const fixedRules = `
 `
 
 // contextBlock 是附加在当前用户消息前的即时信息。
-func (r *run) contextBlock(state string, extra []string) string {
+func (r *run) contextBlock(mood string, extra []string) string {
 	now := time.Now().In(r.settings.Location())
 	lines := []string{"现在是 " + now.Format("2006-01-02 15:04") + " " + weekday(now)}
 	if r.req.Identity != nil {
@@ -111,8 +111,8 @@ func (r *run) contextBlock(state string, extra []string) string {
 	} else if r.req.PageURL != "" {
 		lines = append(lines, fmt.Sprintf("对方所在页面：%s %s", clip(r.req.PageTitle, 100), clip(r.req.PageURL, 300)))
 	}
-	if state != "" {
-		lines = append(lines, "你此刻的状态："+state)
+	if mood != "" {
+		lines = append(lines, mood)
 	}
 	lines = append(lines, extra...)
 	return "<当前情况>\n" + strings.Join(lines, "\n") + "\n</当前情况>\n\n"

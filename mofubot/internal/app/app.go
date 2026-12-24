@@ -25,6 +25,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/knowledge"
 	"github.com/VOD-Studio/mofubot/internal/memory"
 	"github.com/VOD-Studio/mofubot/internal/models"
+	"github.com/VOD-Studio/mofubot/internal/mood"
 	"github.com/VOD-Studio/mofubot/internal/persona"
 	"github.com/VOD-Studio/mofubot/internal/platform"
 	"github.com/VOD-Studio/mofubot/internal/plugin"
@@ -105,7 +106,8 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	quota := &models.Quota{Models: modelService}
 	changes := &updates.Service{Sites: sites, Own: updates.Parse(mofubot.Changelog)}
 	bot := &assistant.Assistant{
-		DB: db, Sites: sites, Broker: calls, Models: modelService, Knowledge: index,
+		Moods: &mood.Service{DB: db, Models: modelService},
+		DB:    db, Sites: sites, Broker: calls, Models: modelService, Knowledge: index,
 		Personas: persona.NewService(db), Settings: siteSettings,
 		Extensions: []assistant.Extension{memories, stickers, reminders, connections, documents, &draw.Service{Models: modelService, Settings: siteSettings, Quota: quota},
 			&voice.Service{Models: modelService, Settings: siteSettings, Quota: quota}, &spend.Service{Models: modelService, Settings: siteSettings, Sites: sites}, changes, plugins},

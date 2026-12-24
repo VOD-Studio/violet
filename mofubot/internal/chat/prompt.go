@@ -8,6 +8,7 @@ import (
 
 	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/models"
+	"github.com/VOD-Studio/mofubot/internal/mood"
 	"github.com/VOD-Studio/mofubot/internal/persona"
 	"github.com/VOD-Studio/mofubot/internal/settings"
 	"github.com/VOD-Studio/mofubot/internal/site"
@@ -104,7 +105,7 @@ func rules(r Room, config settings.Settings, actions bool) string {
 }
 
 // situation 说明现在的情况。platform 是网站以外的平台名称，在网站上时为空。
-func (s *Service) situation(siteID, platform string, r Room, config settings.Settings, t transcript, target int, level attention, why occasion) string {
+func situation(platform string, r Room, config settings.Settings, t transcript, target int, level attention, why occasion) string {
 	now := time.Now().In(config.Location())
 	var b strings.Builder
 	fmt.Fprintf(&b, "现在是 %s。", now.Format("2006-01-02 15:04"))
@@ -116,12 +117,6 @@ func (s *Service) situation(siteID, platform string, r Room, config settings.Set
 		fmt.Fprintf(&b, "这里是「%s」的评论区。", r.Name)
 	case r.Name != "" && !r.Direct:
 		fmt.Fprintf(&b, "聊天室叫「%s」。", r.Name)
-	}
-	s.mu.Lock()
-	m := s.moods[siteID]
-	s.mu.Unlock()
-	if m.text != "" && time.Since(m.at) < time.Hour {
-		fmt.Fprintf(&b, "你最近的心情：%s。", m.text)
 	}
 	b.WriteString("\n\n<聊天记录>\n" + t.text + "</聊天记录>\n\n")
 	news := results(why.decided)
@@ -177,8 +172,9 @@ const considerFormat = `
 
 func (s *Service) consider(ctx context.Context, current *site.Site, r Room, p persona.Persona, config settings.Settings, t transcript, why occasion) (decision, error) {
 	var d decision
+	feeling := s.Assistant.Moods.Line(ctx, mood.Key(current.ID, r.ID, r.Direct), p)
 	system := "你的名字是" + p.Name + "。\n\n<身份>\n" + p.Identity + "\n</身份>\n\n<场景>\n" + config.Prompt(settings.PromptConsider, ConsiderRules) + considerFormat
-	prompt := fmt.Sprintf("聊天室：%s\n\n<聊天记录>\n%s</聊天记录>", r.Name, t.text)
+	prompt := fmt.Sprintf("聊天室：%s\n%s\n\n<聊天记录>\n%s</聊天记录>", r.Name, feeling, t.text)
 	switch {
 	case why.waited:
 		prompt += "\n\n你刚才决定先等对方说完，现在可以接话了。没什么可说就 silent。"

@@ -17,6 +17,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/knowledge"
 	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/models"
+	"github.com/VOD-Studio/mofubot/internal/mood"
 	"github.com/VOD-Studio/mofubot/internal/persona"
 	"github.com/VOD-Studio/mofubot/internal/settings"
 	"github.com/VOD-Studio/mofubot/internal/site"
@@ -102,6 +103,7 @@ type Assistant struct {
 	Knowledge  *knowledge.Index
 	Personas   *persona.Service
 	Settings   *settings.Service
+	Moods      *mood.Service
 	Extensions []Extension
 
 	mu      sync.Mutex
@@ -440,7 +442,7 @@ func (r *run) reply(ctx context.Context, past []StoredMessage) (string, error) {
 	if note != "" {
 		notes = append(notes, note)
 	}
-	asking := llm.Message{Role: llm.RoleUser, Parts: append(pictures(images), llm.Part{Text: r.contextBlock(r.persona.State(), notes) + r.req.Text})}
+	asking := llm.Message{Role: llm.RoleUser, Parts: append(pictures(images), llm.Part{Text: r.contextBlock(r.Moods.Line(ctx, r.req.Site.ID, r.persona), notes) + r.req.Text})}
 	messages := append(history(past), asking)
 	messages = mergeUsers(messages)
 	return r.converse(ctx, systemPrompt(r.persona, r.req.Site.Hello, overview, r.hidden, r.settings.Prompt(settings.PromptWindow, WindowRules)), messages, toolbox)

@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -24,6 +25,8 @@ type Speech struct {
 	Speaker Speaker
 	// Persona 替换网站选用的人设，用于试聊还没有保存的人设，通常为空。
 	Persona *persona.Persona
+	// Mood 是心情属于谁，见 mood.Key，留空时用网站的。
+	Mood string
 	// Rules 说明所处的场景与输出要求，对同一场景保持不变。
 	Rules string
 	// Note 从人设里取出这个场合的补充要求，为空时不使用。
@@ -134,8 +137,8 @@ func (a *Assistant) Speak(ctx context.Context, s Speech) (Spoken, error) {
 	}
 
 	situation := s.Situation
-	if state := p.State(); state != "" {
-		situation = "你此刻的状态：" + state + "\n" + situation
+	if line := a.Moods.Line(ctx, cmp.Or(s.Mood, s.Site.ID), p); line != "" {
+		situation = line + "\n" + situation
 	}
 	if notes := r.notes(ctx); len(notes) > 0 {
 		situation = strings.Join(notes, "\n") + "\n" + situation

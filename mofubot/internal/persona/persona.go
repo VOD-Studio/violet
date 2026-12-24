@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	mathrand "math/rand/v2"
 	"slices"
 	"strings"
 	"time"
@@ -40,9 +39,9 @@ type Persona struct {
 	VoiceHints []VoiceHint `json:"voice_hints,omitempty"`
 	// VoiceIDs 是选定的音色，键为模型 ID，只在本机有意义，单独存放。保存人设时为 nil 表示不修改。
 	VoiceIDs map[string]string `json:"voice_ids,omitempty"`
-	// States 是随机出现的临时状态，让表达不总是一个样。
+	// States 是没什么事发生时的心情，每隔几小时换一种。
 	States []string `json:"states,omitempty"`
-	// StateChance 是每次回复采用某个状态的概率，0 到 1。
+	// StateChance 是情绪起伏，0 到 1。0 时没有心情；越大越容易受聊天影响，表现得也越明显。
 	StateChance float64 `json:"state_chance,omitempty"`
 	// StickerChance 是每次回答提示可以配表情的概率，0 到 1。
 	StickerChance float64 `json:"sticker_chance,omitempty"`
@@ -78,14 +77,6 @@ func Default() Persona {
 		Greeting:    "你好呀，我是 Mofu。想找内容或者需要帮忙，直接说就好。",
 		Suggestions: []string{"最近更新了什么？", "这个页面讲了什么？", "你能帮我做什么？"},
 	}
-}
-
-// State 按概率抽取一个临时状态，没有抽中时返回空。
-func (p Persona) State() string {
-	if len(p.States) == 0 || mathrand.Float64() >= p.StateChance {
-		return ""
-	}
-	return p.States[mathrand.IntN(len(p.States))]
 }
 
 // Tidy 整理模型写出的人设，去掉空项并把数值与条数收进允许的范围。

@@ -228,10 +228,12 @@ func (s *Service) Since(ctx context.Context, siteID string, from time.Time) (d D
 	}, `SELECT r.name, m.sender_name, m.self, m.text FROM chat_messages m JOIN chat_rooms r ON r.site_id = m.site_id AND r.id = m.room_id
 		WHERE m.site_id = ? AND r.comments = 1 AND m.sent_at >= ? ORDER BY m.seq DESC LIMIT 20`, siteID, from.Unix())
 	slices.Reverse(d.Comments)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if m := s.moods[siteID]; m.at.After(from) {
-		d.Mood = m.text
+	_, p, profileErr := s.profile(ctx, siteID, "")
+	if err == nil {
+		err = profileErr
+	}
+	if m := s.Assistant.Moods.Current(ctx, siteID, p); m.At.After(from) {
+		d.Mood = m.Text
 	}
 	return d, err
 }
