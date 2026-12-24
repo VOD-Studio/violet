@@ -35,6 +35,7 @@ type roomSite struct {
 	sent     []appchat.SendMessageInput
 	written  []appchat.BotReplyInput
 	refuse   error
+	lose     bool
 	comments []apptweet.CreateCommentInput
 	typing   int
 	saved    []appmedia.SaveBotMediaInput
@@ -214,6 +215,9 @@ func (s roomPosts) Publish(ctx context.Context, id string) error {
 func (s roomPosts) Delete(_ context.Context, id string) error { delete(s.posts, id); return nil }
 
 func (s *roomSite) SaveBotMedia(_ context.Context, in appmedia.SaveBotMediaInput) (appmedia.BotMediaDTO, error) {
+	if s.lose {
+		return appmedia.BotMediaDTO{}, errors.New("图片内容无效")
+	}
 	s.saved = append(s.saved, in)
 	return appmedia.BotMediaDTO{ID: uuid.NewString()}, nil
 }
@@ -511,4 +515,29 @@ func TestRoomsForwardVoice(t *testing.T) {
 	require.Len(t, bot.chat, 1)
 	assert.Equal(t, "（发了语音）", bot.chat[0].Message.Text)
 	assert.Equal(t, "data:audio/webm;base64,AAAA", bot.chat[0].Message.Voice)
+}
+
+func TestRoomsSayWhenMediaIsLost(t *testing.T) {
+	rooms, site, _, _ := roomSetup(t)
+	site.lose = true
+	broken := ";base64,AA=="
+	for _, c := range []struct {
+		out  Outgoing
+		want string
+	}{
+		{Outgoing{Image: "data:image/png" + broken}, "（图片没有发出来）"},
+		{Outgoing{Voice: "data:audio/mpeg" + broken, Text: "晚安"}, "（语音没有发出来）"},
+		{Outgoing{Sticker: "data:image/png" + broken}, ""},
+	} {
+		site.sent = nil
+		c.out.ID, c.out.RoomID = uuid.NewString(), uuid.NewString()
+		require.Error(t, rooms.send(t.Context(), c.out), "失败原因仍要写进日志")
+		if c.want == "" {
+			require.Empty(t, site.sent, "表情丢了不用说")
+			continue
+		}
+		require.Len(t, site.sent, 1)
+		assert.Equal(t, c.want, site.sent[0].Content)
+		assert.Equal(t, domainchat.MessageText, site.sent[0].Type)
+	}
 }

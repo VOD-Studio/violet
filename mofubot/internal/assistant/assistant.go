@@ -305,8 +305,9 @@ type run struct {
 	tried []string
 	// called 表示对方在叫它，只用在聊天室里。
 	called bool
-	// checked 表示已经核对过对方要的事，cards 是要分享的卡片。
+	// checked 表示已经核对过对方要的事，owed 是核对后仍可能没有做的工具，cards 是要分享的卡片。
 	checked bool
+	owed    string
 	cards   []protocol.ChatCard
 	// paths 是见过的站内路径与它们的完整地址，made 是刚发布的内容的地址。
 	paths map[string]string
@@ -475,9 +476,11 @@ func (r *run) notes(ctx context.Context) (notes []string) {
 
 // converse 让模型与工具往返，直到它给出最终回答。
 func (r *run) converse(ctx context.Context, system string, messages []llm.Message, toolbox []Tool) (string, error) {
-	specs := make([]llm.ToolSpec, len(toolbox))
-	for i, t := range toolbox {
-		specs[i] = llm.ToolSpec{Name: t.Name, Description: t.Description, Parameters: t.Parameters}
+	specs := make([]llm.ToolSpec, 0, len(toolbox))
+	for _, t := range toolbox {
+		if t.Missing == "" {
+			specs = append(specs, llm.ToolSpec{Name: t.Name, Description: t.Description, Parameters: t.Parameters})
+		}
 	}
 	r.mu.Lock()
 	r.trace.System, r.trace.Prompt = clip(system, 4*traceText), clip(messages[len(messages)-1].Text(), traceText)

@@ -93,7 +93,16 @@ func TestDraw(t *testing.T) {
 
 func TestChatAdmitsItCannotDraw(t *testing.T) {
 	r := newChatRoom(t)
-	r.model.script(reply{text: "我现在画不了"})
+	// 它硬说画好了时，由核对拦下。
+	r.judge(`{"want":"mofu_draw","done":true,"arguments":{"prompt":"一只鲸鱼"}}`)
+	r.model.script(reply{text: "本鱼这回可是连尾巴尖都画得清清楚楚"}, reply{text: "催什么催，连尾巴尖都画进去了"})
+	r.say("小明", "画一只鲸鱼", mention)
+	if out := r.next(); out.Text != "我现在还画不了图" {
+		t.Errorf("画不了却说画好了：%+v", out)
+	}
+	r.quiet()
+	r.judge("")
+	r.model.script(reply{text: "我现在画不了"}, reply{text: "我现在画不了"})
 	r.say("小明", "画一只鲸鱼", mention)
 	r.next()
 	if seen := r.model.lastMessages(); strings.Contains(seen, "mofu_draw") || !strings.Contains(seen, "你现在画不了图") {
@@ -267,5 +276,29 @@ func TestWindowPicturesThroughVisionModel(t *testing.T) {
 	_ = r.Body.Close()
 	if seen := h.model.lastMessages(); strings.Contains(seen, red) || !strings.Contains(seen, "［图片：一只黑猫］\\n看看") {
 		t.Errorf("看不了图的对话模型应收到描述：%s", seen)
+	}
+}
+
+func TestChatDrawsWhenTheCheckFails(t *testing.T) {
+	r := newChatRoom(t)
+	v := &vendor{fakeModel: r.model, models: []string{"acme-image"}}
+	if code := r.admin("POST", "providers/"+r.addVendor(v)+"/detect", nil, nil); code != http.StatusOK {
+		t.Fatal(code)
+	}
+	// 核对的模型答非所问时，仍要提醒它动手。
+	r.judge("我不知道")
+	r.model.script(reply{text: "连尾巴尖上的渐变色都画得清清楚楚"}, reply{tools: []toolUse{{"mofu_draw", `{"prompt":"一只鲸鱼"}`}}}, reply{text: "给你"})
+	r.say("小明", "生成一张你自己画像的图片", mention)
+	if out := r.next(); out.Text != "给你" {
+		t.Fatalf("没有画的话不应发出：%+v", out)
+	}
+	if out := r.next(); out.Image == "" {
+		t.Fatalf("应真的画出来：%+v", out)
+	}
+	// 提醒之后还在嘴硬时，换成实话。
+	r.model.script(reply{text: "画好了"}, reply{text: "都说了画好了"})
+	r.say("小明", "再画一张", mention)
+	if out := r.next(); out.Text != "图没画出来，等会儿再试试" {
+		t.Fatalf("%+v", out)
 	}
 }
