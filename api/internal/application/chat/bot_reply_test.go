@@ -97,3 +97,17 @@ func TestSaveBotReply(t *testing.T) {
 	assert.True(t, domainshared.IsDomainError(svc.SaveBotReply(ctx, in), domainshared.CodeConflict), "结束后不能再更新")
 	assert.Len(t, observer.saved, 1)
 }
+
+func TestSaveBotReplyInOneGo(t *testing.T) {
+	svc, repo, conversationID, _, botID, _ := newBotReadService(t)
+	observer, push := &recordingObserver{}, &countingPush{}
+	svc.observer, svc.push = observer, push
+	require.NoError(t, svc.SaveBotReply(context.Background(), BotReplyInput{
+		UserID: botID, ConversationID: conversationID, IdempotencyKey: "short", Status: domainchat.BotReplyCompleted, Content: "在呢",
+		Steps: []domainchat.BotToolCall{{ID: "1", Kind: domainchat.BotStepThink, Name: "思考", Text: "打个招呼"}},
+	}))
+	assert.Equal(t, "在呢", repo.savedPayload["preview"], "已经写完的不能预览成正在回复")
+	assert.Equal(t, "打个招呼", repo.saved.BotReply().ToolCalls()[0].Text)
+	assert.Len(t, observer.saved, 1)
+	assert.Len(t, push.sent, 1)
+}

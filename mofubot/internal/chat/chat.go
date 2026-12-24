@@ -313,6 +313,12 @@ func (s *Service) Receive(ctx context.Context, current *site.Site, in protocol.C
 	if len(m.Images) > 0 && !m.Sender.Automated && !m.Sender.Self && !room.Direct {
 		s.collect(ctx, current.ID, m.Images)
 	}
+	// 能回应时马上让对方知道看到了，之后还要等他说完、看图和听语音。
+	seen := level == called && !room.Comments && s.reach(current, room.ID).Online && s.Assistant.Models.Ready(ctx, models.TaskChat)
+	if seen {
+		over, err := s.Assistant.OverBudget(ctx, current.ID, config)
+		seen = err == nil && !over
+	}
 	l := s.live(current.ID, room.ID)
 	if room.Learn && !m.Sender.Self && !m.Sender.Automated {
 		s.wg.Go(func() { s.learn(current, *room, l, config.Chat) })
@@ -350,6 +356,9 @@ func (s *Service) Receive(ctx context.Context, current *site.Site, in protocol.C
 		return nil
 	}
 	l.unseen++
+	if seen {
+		s.send(current.ID, protocol.ChatOutgoing{RoomID: room.ID, Typing: true})
+	}
 	if level == called {
 		l.enqueue(call{m.ID, m.Sender.ID})
 		if l.thinking != nil && l.restarts < maxRestarts && (l.answering == "" || l.answering == m.Sender.ID) {
@@ -623,8 +632,12 @@ func (s *Service) handle(current *site.Site, roomID string, l *live) {
 	if !interrupted {
 		l.restarts = 0
 		if l.draft != nil {
-			// 说完的草稿已经结束，这里只处理没有说成的。
-			l.draft.finish(protocol.ProcessStopped, nil, "")
+			// 说完的草稿已经结束，这里只处理没有说成的。想过之后决定不说话不算出错。
+			state := protocol.ProcessStopped
+			if err == nil && result == passed {
+				state = protocol.ProcessDone
+			}
+			l.draft.finish(state, nil, "")
 			l.draft = nil
 		}
 	}
@@ -712,20 +725,31 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 	if over, err := s.Assistant.OverBudget(ctx, current.ID, config); err != nil || over {
 		return away, err
 	}
-	s.listen(ctx, current.ID, roomID, l, config.Chat.BlockedWords)
-	s.lookAtImages(ctx, current.ID, roomID, l)
+	// report 表示只是来告诉对方代办的结果，这时没有新的要求，不能再提出操作。
+	report := !why.called && len(why.decided) > 0
+	if level == called && report {
+		calls = []string{why.decided[len(why.decided)-1].MessageID}
+	}
+	var d *draft
+	if level == called && len(calls) > 0 && reach.Platform == "" && current.Hello.ChatProcess {
+		d = s.draftFor(current.ID, l, *room, config, calls[len(calls)-1])
+		d.begin()
+	}
+	// 看不到过程的聊天室从听语音、看图起就一直显示正在输入。
+	indicate, idle := !room.Comments && (d == nil || d.hidden), func() {}
+	defer func() { idle() }()
+	if indicate && level == called {
+		idle = s.typing(ctx, current.ID, roomID)
+	}
+	s.listen(ctx, current.ID, roomID, l, d, config.Chat.BlockedWords)
+	s.lookAtImages(ctx, current.ID, roomID, l, d)
 	messages, err := s.recent(ctx, current.ID, roomID, contextMessages)
 	if err != nil || len(messages) == 0 {
 		return passed, err
 	}
 	t := newTranscript(messages, config.Location(), config.PersonaSince)
 	target := len(messages)
-	// report 表示只是来告诉对方代办的结果，这时没有新的要求，不能再提出操作。
-	report := !why.called && len(why.decided) > 0
 	if level == called {
-		if report {
-			calls = []string{why.decided[len(why.decided)-1].MessageID}
-		}
 		for i, m := range messages {
 			if slices.Contains(calls, m.ID) {
 				target = i + 1
@@ -748,8 +772,7 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 		}
 		target = d.Message
 	}
-	idle := func() {}
-	if !room.Comments {
+	if indicate && level != called {
 		idle = s.typing(ctx, current.ID, roomID)
 	}
 	started := time.Now()
@@ -775,12 +798,10 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 	if level == called && !report && actions && !room.Comments {
 		asker = &protocol.ChatAsker{RoomID: roomID, MessageID: messages[target-1].ID}
 	}
-	var d *draft
 	var watch func([]protocol.Step, string)
-	if level == called && reach.Platform == "" && current.Hello.ChatProcess {
-		if d = s.draftFor(current.ID, l, *room, config, t, target); d != nil {
-			watch = func(steps []protocol.Step, text string) { d.update(config, steps, text) }
-		}
+	if d != nil {
+		clean := cleaner(config.Chat, t)
+		watch = func(steps []protocol.Step, text string) { d.update(config, clean, steps, text) }
 	}
 	said, err := s.Assistant.Speak(ctx, assistant.Speech{Site: current, RoomID: roomID, Watch: watch, Mood: mood.Key(current.ID, roomID, room.Direct), Speaker: s.speaker(ctx, roomID, messages[target-1].Sender.ID, messages[target-1].Sender.Name), Rules: rules(*room, config, actions) + emojiRules(emojis), Situation: situation + s.elsewhere(ctx, current.ID, *room, config) + s.recall(ctx, current.ID, *room, config, messages, target) + s.lookBack(ctx, current.ID, *room, config, messages, target) + s.learned(ctx, current.ID, *room, config.Chat, messages), Text: request(messages, why.calls, target), Called: level == called && !report,
 		Note: func(p persona.Persona) string {
@@ -1049,7 +1070,7 @@ func (s *Service) picturesFor(ctx context.Context, l *live, messages []Message, 
 }
 
 // listen 把新语音写成文字存进消息，之后不用重复识别。
-func (s *Service) listen(ctx context.Context, siteID, roomID string, l *live, blocked []string) {
+func (s *Service) listen(ctx context.Context, siteID, roomID string, l *live, d *draft, blocked []string) {
 	if !s.Assistant.Models.Ready(ctx, models.TaskHearing) {
 		return
 	}
@@ -1057,6 +1078,11 @@ func (s *Service) listen(ctx context.Context, siteID, roomID string, l *live, bl
 	fresh := l.voices
 	l.voices = nil
 	l.mu.Unlock()
+	failed := false
+	if len(fresh) > 0 {
+		done := d.doing("听语音", protocol.IconVoice)
+		defer func() { done(!failed) }()
+	}
 	for i, v := range fresh {
 		text, err := s.Assistant.Models.Listen(ctx, models.Call{Task: models.TaskHearing, SiteID: siteID}, v.sound)
 		if ctx.Err() != nil {
@@ -1064,11 +1090,13 @@ func (s *Service) listen(ctx context.Context, siteID, roomID string, l *live, bl
 			l.mu.Lock()
 			l.voices = append(slices.Clone(fresh[i:]), l.voices...)
 			l.mu.Unlock()
+			failed = true
 			return
 		}
 		if err == nil && text != "" && !settings.Blocked(text, blocked) {
 			err = s.heard(ctx, siteID, roomID, v.id, clip(text, 2000))
 		}
+		failed = failed || err != nil || text == ""
 		if err != nil {
 			slog.Warn("识别聊天语音失败", "error", err)
 		}
@@ -1076,7 +1104,7 @@ func (s *Service) listen(ctx context.Context, siteID, roomID string, l *live, bl
 }
 
 // lookAtImages 用能看图的模型描述新图片，描述随消息保存，之后不用重复识别。
-func (s *Service) lookAtImages(ctx context.Context, siteID, roomID string, l *live) {
+func (s *Service) lookAtImages(ctx context.Context, siteID, roomID string, l *live, d *draft) {
 	if !s.Assistant.Models.SupportsVision(ctx, models.TaskVision) {
 		return
 	}
@@ -1089,7 +1117,14 @@ func (s *Service) lookAtImages(ctx context.Context, siteID, roomID string, l *li
 		}
 	}
 	l.mu.Unlock()
-	for _, p := range fresh {
+	var failed atomic.Bool
+	if len(fresh) > 0 {
+		done := d.doing("看图片", protocol.IconImage)
+		defer func() { done(!failed.Load()) }()
+	}
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	look := func(p pictured) {
 		text, err := s.Assistant.Describe(ctx, siteID, p.images)
 		if err == nil && text != "" {
 			err = s.describe(ctx, siteID, roomID, p.id, text)
@@ -1104,8 +1139,14 @@ func (s *Service) lookAtImages(ctx context.Context, siteID, roomID string, l *li
 			}
 			l.mu.Unlock()
 		}
+		if err != nil || text == "" {
+			failed.Store(true)
+		}
 		if err != nil {
 			slog.Warn("识别聊天图片失败", "error", err)
 		}
+	}
+	for _, p := range fresh {
+		wg.Go(func() { look(p) })
 	}
 }

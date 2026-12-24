@@ -34,7 +34,7 @@ func (a *Assistant) Describe(ctx context.Context, siteID string, images []string
 		return "", nil
 	}
 	parts := append(pictures(images), llm.Part{Text: "这是对方发来的图片。"})
-	resp, err := a.Models.Generate(ctx, models.Call{Task: models.TaskVision, SiteID: siteID}, llm.Request{System: describePrompt, Messages: []llm.Message{{Role: llm.RoleUser, Parts: parts}}}, nil)
+	resp, err := a.Models.Generate(ctx, models.Call{Task: models.TaskVision, SiteID: siteID, Quick: true}, llm.Request{System: describePrompt, Messages: []llm.Message{{Role: llm.RoleUser, Parts: parts}}}, nil)
 	if err != nil || resp.Refused {
 		return "", err
 	}

@@ -67,6 +67,11 @@ export function botSteps(reply: BotReply | undefined, live: boolean): BotStep[] 
 	return steps;
 }
 
+/** 发言前自己核对的一步，只在过程里列出，不写进小结。 */
+function isSelfCheck(step: BotStep): boolean {
+	return step.icon === "check";
+}
+
 /** 网址的主机名，去掉 www。 */
 export function sourceHost(url: string): string {
 	try {
@@ -76,7 +81,7 @@ export function sourceHost(url: string): string {
 	}
 }
 
-function duration(ms: number): string {
+export function formatStepDuration(ms: number): string {
 	return ms < 60_000
 		? `${Math.max(1, Math.round(ms / 1000))} 秒`
 		: `${Math.round(ms / 60_000)} 分钟`;
@@ -94,7 +99,7 @@ export function allBotSources(steps: BotStep[]): BotSource[] {
 /** 收起时用谁的图标：正在做的那一步，结束后是最能代表这次回复的一步。 */
 export function leadingBotStep(steps: BotStep[], live: boolean): BotStep | undefined {
 	const now = live ? steps.filter((step) => step.state === "running").at(-1) : undefined;
-	const tools = steps.filter((step) => step.kind === "tool");
+	const tools = steps.filter((step) => step.kind === "tool" && !isSelfCheck(step));
 	return now ?? tools.find((step) => step.sources.length > 0) ?? tools[0] ?? steps[0];
 }
 
@@ -110,12 +115,15 @@ export function summarizeBotSteps(steps: BotStep[], live: boolean): string {
 	const used = [
 		...new Set(
 			steps
-				.filter((step) => step.kind === "tool" && step.sources.length === 0)
+				.filter(
+					(step) =>
+						step.kind === "tool" && step.sources.length === 0 && !isSelfCheck(step),
+				)
 				.map((step) => step.title),
 		),
 	];
 	const parts: string[] = [];
-	if (thought >= 1000) parts.push(`想了 ${duration(thought)}`);
+	if (thought >= 1000) parts.push(`想了 ${formatStepDuration(thought)}`);
 	if (found > 0) parts.push(`看了 ${found} 个来源`);
 	if (used.length > 0) {
 		parts.push(

@@ -33,15 +33,18 @@ export interface BotReplyMessageProps
 	emote?: ChatMessage["custom_emote"];
 	onImage?: ChatMessageContentProps["onImage"];
 	replyPreview?: ReactNode;
+	/** 正文只有表情时的放大展示，代替气泡。 */
+	standalone?: ReactNode;
 }
 
-/** 自动账号的文字消息：过程在气泡上方，正文和普通消息用同一种气泡。 */
+/** 自动账号的文字消息：过程在气泡上方，正文的展示规则和普通消息相同。 */
 export function BotReplyMessage({
 	message,
 	viewerID,
 	emote,
 	onImage,
 	replyPreview,
+	standalone,
 	...bubble
 }: BotReplyMessageProps) {
 	const reply = message.bot_reply;
@@ -56,9 +59,10 @@ export function BotReplyMessage({
 			className="flex w-full min-w-0 max-w-full flex-col items-start text-start"
 		>
 			{(steps.length > 0 || (live && !message.content)) && (
-				<BotProcess steps={steps} live={live} />
+				<BotProcess steps={steps} live={live} writing={message.content !== ""} />
 			)}
-			{message.content && (
+			{standalone}
+			{message.content && !standalone && (
 				<BubbleShell mine={false} {...bubble}>
 					{replyPreview}
 					<ChatMessageContent

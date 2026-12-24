@@ -19,6 +19,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/plugin"
 	"github.com/VOD-Studio/mofubot/internal/settings"
 	"github.com/VOD-Studio/mofubot/internal/site"
+	"github.com/VOD-Studio/mofubot/internal/sticker"
 	"github.com/VOD-Studio/mofubot/protocol"
 	mofubot "github.com/VOD-Studio/mofubot/sdk/go"
 )
@@ -97,6 +98,83 @@ func (r *chatRoom) listen() {
 	r.say("小明", "大家好", nil)
 	if _, err := r.app.Chat.SaveRoom(r.t.Context(), r.siteID, chat.Room{ID: "r1", Listen: true}); err != nil {
 		r.t.Fatal(err)
+	}
+}
+
+// 一被叫到就显示输入中，不等看图和说完话。
+func TestChatShowsTypingAtOnce(t *testing.T) {
+	typing := make(chan string, 20)
+	r := newChatRoom(t, func(s *shop.Shop) {
+		out := s.OnChat
+		s.OnChat = func(ctx context.Context, m protocol.ChatOutgoing) error {
+			if m.Typing {
+				typing <- m.RoomID
+			}
+			return out(ctx, m)
+		}
+	})
+	r.app.Chat.Scale = 100
+	r.say("小红", "今天天气不错", nil)
+	r.say("小明", "在吗", mention)
+	select {
+	case room := <-typing:
+		if room != "r1" {
+			t.Errorf("在别的聊天室显示了：%s", room)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("没有马上显示输入中")
+	}
+	select {
+	case <-typing:
+		t.Error("旁人的话不应显示输入中")
+	case <-r.out:
+		t.Error("还没到说话的时候")
+	case <-time.After(200 * time.Millisecond):
+	}
+}
+
+// 看图要花不少时间，这期间一直显示输入中。
+func TestChatKeepsTypingWhileLooking(t *testing.T) {
+	var typed atomic.Int32
+	r := newChatRoom(t, func(s *shop.Shop) {
+		out := s.OnChat
+		s.OnChat = func(ctx context.Context, m protocol.ChatOutgoing) error {
+			if m.Typing {
+				typed.Add(1)
+			}
+			return out(ctx, m)
+		}
+	})
+	list, err := r.app.Assistant.Models.Models(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	list[0].Vision = true
+	if _, err := r.app.Assistant.Models.SaveModel(t.Context(), list[0]); err != nil {
+		t.Fatal(err)
+	}
+	// 收藏表情也要识图，关掉以免它先用掉 during。
+	if err := r.app.Chat.Stickers.SaveSettings(t.Context(), sticker.Settings{}); err != nil {
+		t.Fatal(err)
+	}
+	r.model.mu.Lock()
+	r.model.background = map[string]string{"描述这些图片": "一盆花"}
+	r.model.during = func() {
+		// 第一次是收到消息时，之后的来自看图期间。
+		for deadline := time.Now().Add(3 * time.Second); typed.Load() < 2; time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Error("看图时没有继续显示输入中")
+				return
+			}
+		}
+	}
+	r.model.mu.Unlock()
+	r.model.script(reply{text: "很漂亮"})
+	r.say("小明", "看看这个", func(m *protocol.ChatMessage) {
+		m.Mentioned, m.Images = true, []string{"data:image/png;base64,iVBORw0KGgo="}
+	})
+	if m := r.next(); m.Text != "很漂亮" {
+		t.Errorf("回答不对：%s", m.Text)
 	}
 }
 

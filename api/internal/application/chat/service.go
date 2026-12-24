@@ -167,6 +167,8 @@ type SendMessageInput struct {
 	Content string
 	// MediaIDs 图片媒体 ID 列表，按输入流中的占位符顺序排列。
 	MediaIDs []domainshared.ID
+	// Sticker 把图片当贴纸展示；仅自动账号使用。
+	Sticker bool
 	// SharedTweetID 分享消息引用的推文 ID；零值表示不分享推文。
 	SharedTweetID domainshared.ID
 	// MusicTrackID 音乐服务的歌曲 ID；仅 music_share 消息使用。
@@ -308,7 +310,7 @@ type MediaDTO struct {
 	Alt string `json:"alt,omitempty"`
 	// Name 文件消息的文件名，其他媒体为空。
 	Name string `json:"name,omitempty"`
-	// EmojiSize 保留跨站表情的行内尺寸。
+	// EmojiSize 保留跨站表情的行内尺寸，本站自动账号发的贴纸固定为 sticker。
 	EmojiSize string `json:"emoji_size,omitempty"`
 }
 
@@ -1041,6 +1043,9 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 		files, err = s.chatImages(ctx, in.MediaIDs, in.UserID)
 		if err == nil {
 			message, err = domainchat.NewImageMessage(in.ConversationID, in.UserID, in.MediaIDs, in.Content, in.IdempotencyKey, now, replyToID)
+		}
+		if err == nil && in.Sticker {
+			message.MarkSticker()
 		}
 	case domainchat.MessageVideo:
 		files, err = s.chatVideos(ctx, in.MediaIDs, in.UserID)
@@ -2054,6 +2059,9 @@ func localMediaDTO(message *domainchat.Message, file *domainupload.File) *MediaD
 	dto := &MediaDTO{
 		ID: file.ID().String(), URL: file.URL(), Thumbnail: file.Thumbnail(),
 		MIMEType: file.MimeType(), Size: file.Size(), Width: file.Width(), Height: file.Height(),
+	}
+	if message.IsSticker() {
+		dto.EmojiSize = "sticker"
 	}
 	if file.Purpose() == domainupload.PurposeChatFile {
 		dto.Name = domainupload.CleanFileName(file.OriginalName())

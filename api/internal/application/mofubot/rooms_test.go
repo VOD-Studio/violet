@@ -257,8 +257,11 @@ func roomSetup(t *testing.T) (*Rooms, *roomSite, *fakeBot, func()) {
 	site.users = append(site.users, roomUser(t, "alice", "小爱", false))
 	require.NoError(t, rooms.prepare(t.Context()))
 	return rooms, site, bot, func() {
-		for len(rooms.incoming) > 0 {
-			require.NoError(t, (<-rooms.incoming)(t.Context()))
+		for key, queue := range rooms.incoming.waiting {
+			delete(rooms.incoming.waiting, key)
+			for _, task := range queue {
+				require.NoError(t, task(t.Context()))
+			}
 		}
 	}
 }
@@ -411,9 +414,11 @@ func TestRoomsSend(t *testing.T) {
 	require.Len(t, site.saved, 1)
 	assert.Equal(t, "image/png", site.saved[0].MIMEType)
 	assert.Equal(t, domainchat.MessageImage, site.sent[3].Type)
+	assert.True(t, site.sent[3].Sticker, "表情图片按贴纸展示")
 	require.NoError(t, rooms.send(t.Context(), Outgoing{ID: "out_4", RoomID: room, Image: "data:image/gif;base64," + base64.StdEncoding.EncodeToString([]byte("图"))}))
 	require.Len(t, site.saved, 2)
 	assert.Equal(t, "image/webp", site.saved[1].MIMEType, "发送压缩后的图片")
+	assert.False(t, site.sent[4].Sticker)
 	require.NoError(t, rooms.send(t.Context(), Outgoing{ID: "out_5", RoomID: room, Text: "晚安", Voice: "data:audio/wav;base64," + base64.StdEncoding.EncodeToString([]byte("声音"))}))
 	require.Len(t, site.sent, 6)
 	assert.Equal(t, "audio/mpeg", site.saved[2].MIMEType)

@@ -186,7 +186,7 @@ func (s *Service) consider(ctx context.Context, current *site.Site, r Room, p pe
 	case why.quiet:
 		prompt += "\n\n群里已经安静了几分钟。可以接住没人理的话，或顺着前面的话题再说一句；没什么可说就 silent。"
 	}
-	err := s.Assistant.Models.GenerateJSON(ctx, models.Call{Task: models.TaskLight, SiteID: current.ID}, system, llm.UserText(prompt), &d)
+	err := s.Assistant.Models.GenerateJSON(ctx, models.Call{Task: models.TaskLight, SiteID: current.ID, Quick: true}, system, llm.UserText(prompt), &d)
 	return d, err
 }
 

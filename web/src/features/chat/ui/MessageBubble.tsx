@@ -388,6 +388,17 @@ export const MessageBubble = memo(function MessageBubble({
 				{cards}
 			</div>
 		);
+	const standalone = standaloneMedia ? (
+		<ChatStandaloneMedia
+			layout={standaloneMedia}
+			mine={mine}
+			reply={reply}
+			caption={body ? content : undefined}
+			onImage={onImage}
+			onGalleryOpen={onImages}
+			onVideo={onVideo}
+		/>
+	) : undefined;
 	const isStickerOnly =
 		message.type === "image" &&
 		Boolean(message.media?.length) &&
@@ -523,21 +534,12 @@ export const MessageBubble = memo(function MessageBubble({
 								themeId={appearance.bubble_theme_id}
 								firstInGroup={showSender}
 								lastInGroup={lastInGroup}
+								standalone={standalone}
 							/>
 						) : message.poll ? (
 							<FederationPollCard message={message} canClose={mine || canClosePoll} />
-						) : standaloneMedia ? (
-							<ChatStandaloneMedia
-								layout={standaloneMedia}
-								mine={mine}
-								reply={reply}
-								caption={body ? content : undefined}
-								onImage={onImage}
-								onGalleryOpen={onImages}
-								onVideo={onVideo}
-							/>
 						) : (
-							content
+							(standalone ?? content)
 						)}
 					</div>
 				</div>

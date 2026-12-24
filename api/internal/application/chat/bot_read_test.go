@@ -13,10 +13,11 @@ import (
 
 type botReadRepo struct {
 	*receiptChatRepo
-	existing *domainchat.Message
-	saved    *domainchat.Message
-	saveErr  error
-	readErr  error
+	existing     *domainchat.Message
+	saved        *domainchat.Message
+	saveErr      error
+	readErr      error
+	savedPayload map[string]any
 }
 
 func (r *botReadRepo) FindMessageByIdempotency(context.Context, domainshared.ID, domainshared.ID, string) (*domainchat.Message, error) {
@@ -26,11 +27,11 @@ func (r *botReadRepo) FindMessageByIdempotency(context.Context, domainshared.ID,
 	return nil, domainchat.ErrMessageNotFound
 }
 
-func (r *botReadRepo) SaveMessage(_ context.Context, message *domainchat.Message, _ []domainshared.ID, _ map[string]any) ([]domainchat.Event, error) {
+func (r *botReadRepo) SaveMessage(_ context.Context, message *domainchat.Message, _ []domainshared.ID, payload map[string]any) ([]domainchat.Event, error) {
 	if r.saveErr != nil {
 		return nil, r.saveErr
 	}
-	r.saved = message
+	r.saved, r.savedPayload = message, payload
 	r.messages[message.ID()] = message
 	r.listed = append([]*domainchat.Message{message}, r.listed...)
 	return nil, nil

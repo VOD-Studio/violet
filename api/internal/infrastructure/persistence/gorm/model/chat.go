@@ -59,6 +59,7 @@ type ChatMessage struct {
 	SenderID       uuid.UUID       `gorm:"type:uuid;column:sender_id;not null" json:"sender_id"`
 	MessageType    string          `gorm:"type:varchar(16);column:message_type;not null" json:"message_type"`
 	Content        string          `gorm:"type:text;not null;default:''" json:"content"`
+	Sticker        bool            `gorm:"column:sticker;not null;default:false" json:"sticker"`
 	SharedTweetID  *uuid.UUID      `gorm:"type:uuid;column:shared_tweet_id" json:"shared_tweet_id,omitempty"`
 	MusicShare     *ChatMusicShare `gorm:"column:music_share;type:jsonb;serializer:json" json:"music_share,omitempty"`
 	ReplyToID      *uuid.UUID      `gorm:"type:uuid;column:reply_to_id" json:"reply_to_id,omitempty"`

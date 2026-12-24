@@ -205,6 +205,7 @@ type Kind struct {
 	Help           string `json:"help,omitempty"`
 	SpeechOnly     bool   `json:"speech_only,omitempty"` // 只提供语音合成
 	Songs          bool   `json:"-"`                     // 实现了 Singer
+	Vocal          bool   `json:"-"`                     // 实现了 Vocalist
 	// CharPrice 是按字数收费的来源每百万计费字符的价格，单位为美元。
 	CharPrice float64                                `json:"-"`
 	New       func(ProviderConfig) (Provider, error) `json:"-"`

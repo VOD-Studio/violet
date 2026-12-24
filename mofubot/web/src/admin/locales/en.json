@@ -880,7 +880,7 @@
 	},
 	"server": {
 		"需要 lyrics": "lyrics is required",
-		"lyrics 需要 8 到 400 字": "lyrics must be 8 to 400 characters",
+		"lyrics 需要 4 到 400 字": "lyrics must be 4 to 400 characters",
 		"歌词含有不能发送的词": "The lyrics contain blocked words",
 		"代码和链接念不出来，改成打字发出去": "Code and links can't be read aloud, so type them instead",
 		"服务不肯唱这段内容：": "The service refused to sing this: ",
@@ -1259,7 +1259,7 @@
 		"说话": "Speaking",
 		"把文字念出来，每个人设的音色在“人设”页里选": "Reads text aloud. Pick each persona's voice on the Personas page",
 		"唱歌": "Singing",
-		"写曲并唱出来，按首收费，没有时只能念歌词": "Composes and sings a song, charged per song. Without it, lyrics are only read aloud",
+		"说话的模型不会唱时，由它写曲并唱出来，按首收费": "Composes and sings when the speech model can't sing. Charged per song",
 		"{0} 不会唱歌": "{0} can't sing",
 		"听语音": "Listening",
 		"把语音写成文字，没有时听不懂": "Turns speech into text. Without it, voice messages aren't understood",

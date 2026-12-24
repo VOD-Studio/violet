@@ -15,8 +15,6 @@ import (
 const (
 	// draftEvery 是两次更新之间的最短间隔。
 	draftEvery = 800 * time.Millisecond
-	// ponderAfter 是想了多久才显示出来，很快说完的不打扰。
-	ponderAfter = 1500 * time.Millisecond
 	// longReply 以上的回答边写边显示，短的写完再分成几条发。
 	longReply = 80
 )
@@ -27,22 +25,22 @@ type draft struct {
 	roomID string
 	// replyTo 是在回应哪条消息，显示出来以后不再改变。
 	replyTo string
-	// clean 把已经写出的内容整理成能发的样子，返回空表示还不能给人看。
-	clean func(string) string
-	began time.Time
+	// hidden 表示管理员关闭了过程，只用来边写边显示。
+	hidden bool
 
 	mu    sync.Mutex
 	id    string
 	last  time.Time
 	timer *time.Timer
-	steps []protocol.Step
-	text  string
+	// before 是开始想之前做的事，例如看图，排在 steps 前面。
+	before, steps []protocol.Step
+	text          string
 	// streamed 表示已经显示过回答的一部分，剩下的也要写在同一条里。
 	streamed, ended bool
 }
 
 // update 记下最新进展，值得显示时发出。
-func (d *draft) update(config settings.Settings, steps []protocol.Step, text string) {
+func (d *draft) update(config settings.Settings, clean func(string) string, steps []protocol.Step, text string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.ended {
@@ -51,14 +49,18 @@ func (d *draft) update(config settings.Settings, steps []protocol.Step, text str
 	d.steps = steps
 	d.text = ""
 	if config.Stream && (d.streamed || utf8.RuneCountInString(text) >= longReply || strings.Contains(text, "```")) {
-		if d.text = d.clean(text); d.text != "" {
+		if d.text = clean(text); d.text != "" {
 			d.streamed = true
 		}
 	}
-	used := slices.ContainsFunc(steps, func(s protocol.Step) bool { return s.Kind == protocol.StepTool })
-	if d.id == "" && d.text == "" && !used && (len(steps) == 0 || time.Since(d.began) < ponderAfter) {
+	if d.id == "" && d.text == "" {
 		return
 	}
+	d.later()
+}
+
+// later 稍后发出当前的内容。调用方持有 d.mu。
+func (d *draft) later() {
 	if d.timer == nil {
 		d.timer = time.AfterFunc(max(draftEvery-time.Since(d.last), 0), d.flush)
 	}
@@ -84,7 +86,45 @@ func (d *draft) put(state protocol.ProcessState, text string) bool {
 		d.id = store.NewID("chat")
 	}
 	d.last = time.Now()
-	return d.send(protocol.ChatOutgoing{ID: d.id, RoomID: d.roomID, ReplyTo: d.replyTo, Text: text, Process: &protocol.ChatProcess{State: state, Steps: d.steps}})
+	return d.send(protocol.ChatOutgoing{ID: d.id, RoomID: d.roomID, ReplyTo: d.replyTo, Text: text, Process: &protocol.ChatProcess{State: state, Steps: slices.Concat(d.before, d.steps)}})
+}
+
+// begin 马上告诉对方已经在想了，免得对方不知道它在做什么。
+func (d *draft) begin() {
+	if d == nil || d.hidden {
+		return
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.id == "" {
+		d.put(protocol.ProcessWorking, "")
+	}
+}
+
+// doing 显示开始想之前正在做的事，返回的函数在结束时调用，ok 表示有没有做成。
+func (d *draft) doing(title, icon string) func(ok bool) {
+	if d == nil || d.hidden {
+		return func(bool) {}
+	}
+	step, started := protocol.Step{ID: store.NewID("step"), Kind: protocol.StepTool, Title: title, Icon: icon, Status: "running"}, time.Now()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.before = append(d.before, step)
+	d.later()
+	return func(ok bool) {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		step.Status, step.MS = "ok", max(time.Since(started).Milliseconds(), 1)
+		if !ok {
+			step.Status = "error"
+		}
+		// 发出的那份可能还在被读取，不能改它的底层数组。
+		d.before = slices.Clone(d.before)
+		d.before[slices.IndexFunc(d.before, func(s protocol.Step) bool { return s.ID == step.ID })] = step
+		if !d.ended {
+			d.later()
+		}
+	}
 }
 
 // shown 判断有没有显示出来，whole 表示回答也已经显示了一部分。
@@ -118,33 +158,44 @@ func (d *draft) finish(state protocol.ProcessState, steps []protocol.Step, text 
 		d.steps = steps
 	}
 	// 停在半路的步骤不会再有结果。
-	d.steps = slices.Clone(d.steps)
-	for i := range d.steps {
-		if d.steps[i].Status == "running" {
-			d.steps[i].Status = "stopped"
-		}
+	d.before, d.steps = halted(d.before), halted(d.steps)
+	if state == protocol.ProcessDone && text == "" && len(d.before)+len(d.steps) == 0 {
+		// 只发了表情或图片时也要留下点什么，空的发言没法显示。
+		d.steps = []protocol.Step{{ID: store.NewID("step"), Kind: protocol.StepThink, Status: "ok"}}
 	}
 	return d.put(state, text)
 }
 
+func halted(steps []protocol.Step) []protocol.Step {
+	steps = slices.Clone(steps)
+	for i := range steps {
+		if steps[i].Status == "running" {
+			steps[i].Status = "stopped"
+		}
+	}
+	return steps
+}
+
 // draftFor 准备这次发言的草稿，网站不支持或管理员关闭了展示时返回 nil。
-func (s *Service) draftFor(siteID string, l *live, room Room, config settings.Settings, t transcript, target int) *draft {
+func (s *Service) draftFor(siteID string, l *live, room Room, config settings.Settings, replyTo string) *draft {
 	if config.Process == settings.ProcessOff && !config.Stream || room.Comments {
 		return nil
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.draft == nil {
-		l.draft = &draft{roomID: room.ID, began: time.Now(), send: func(out protocol.ChatOutgoing) bool { return s.send(siteID, out) }}
+		l.draft = &draft{roomID: room.ID, hidden: config.Process == settings.ProcessOff, send: func(out protocol.ChatOutgoing) bool { return s.send(siteID, out) }}
 		if !room.Direct {
-			l.draft.replyTo = t.messages[target-1].ID
+			l.draft.replyTo = replyTo
 		}
 	}
-	d := l.draft
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.clean = func(text string) string {
-		if settings.Blocked(text, config.Chat.BlockedWords) || strings.HasPrefix(silence, strings.TrimSpace(text)) {
+	return l.draft
+}
+
+// cleaner 返回把写到一半的回答整理成能发的样子的函数。
+func cleaner(config settings.Chat, t transcript) func(string) string {
+	return func(text string) string {
+		if settings.Blocked(text, config.BlockedWords) || strings.HasPrefix(silence, strings.TrimSpace(text)) {
 			return ""
 		}
 		// 还没写完的 @ 先不显示。
@@ -157,5 +208,4 @@ func (s *Service) draftFor(siteID string, l *live, room Room, config settings.Se
 		}
 		return parts[0].text
 	}
-	return d
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/models"
+	"github.com/VOD-Studio/mofubot/protocol"
 )
 
 // 对话模型常用文字演“画好了”“唱了”，或者拿别的东西搪塞，提醒它也不一定听。
@@ -107,11 +108,18 @@ func (r *run) check(ctx context.Context, toolbox []Tool, situation, reply string
 		return "", nil
 	}
 	r.checked = true
+	checking := protocol.Step{ID: newID(), Kind: protocol.StepTool, Title: "核对有没有办到", Icon: protocol.IconCheck, Status: "running"}
+	r.show(func(p *process) *protocol.Step { return p.put(checking) })
 	w, err := r.judge(ctx, models.TaskLight, offered, situation, reply)
 	if err != nil && ctx.Err() == nil {
 		slog.Warn("核对有没有做到失败，换对话模型再试", "site", r.req.Site.ID, "error", err)
 		w, err = r.judge(ctx, models.TaskChat, offered, situation, reply)
 	}
+	checking.Status = "ok"
+	if err != nil {
+		checking.Status = "error"
+	}
+	r.show(func(p *process) *protocol.Step { return p.put(checking) })
 	if ctx.Err() != nil {
 		return "", ctx.Err()
 	}
@@ -178,7 +186,7 @@ func (r *run) judge(ctx context.Context, task string, offered []Tool, situation,
 		made = strings.Join(r.worked, "、")
 	}
 	prompt := fmt.Sprintf("%s\n\n<正在回应>\n%s\n</正在回应>\n\n<回复>\n%s\n</回复>\n\n这次做成的：%s", situation, r.req.Text, reply, made)
-	err = r.Models.GenerateJSON(ctx, models.Call{Task: task, SiteID: r.req.Site.ID}, fmt.Sprintf(wishRules, r.persona.Name, r.persona.Identity, able.String()), llm.UserText(prompt), &w)
+	err = r.Models.GenerateJSON(ctx, models.Call{Task: task, SiteID: r.req.Site.ID, Quick: true}, fmt.Sprintf(wishRules, r.persona.Name, r.persona.Identity, able.String()), llm.UserText(prompt), &w)
 	return w, err
 }
 

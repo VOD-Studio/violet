@@ -24,15 +24,15 @@ const (
 )
 
 const (
-	// calledDelay 等对方把话说完再回复，最多等 calledLimit。
-	calledDelay = 1500 * time.Millisecond
+	// calledDelay 等对方把话说完再回复，最多等 calledLimit。想的时候又补充了会重新想，所以不用等久。
+	calledDelay = 800 * time.Millisecond
 	calledLimit = 8 * time.Second
 	// lullDelay 是旁听时等待聊天停顿的时间，最多等 lullLimit。
 	lullDelay = 8 * time.Second
 	lullLimit = 40 * time.Second
 	// engagedFor 是开口之后继续参与的时间。这期间对方接话不用再点名，等待也更短。
 	engagedFor   = 3 * time.Minute
-	engagedDelay = 4 * time.Second
+	engagedDelay = 2 * time.Second
 	// idleDelay 之后仍没有新消息时，再看一次还没看过的内容。
 	idleDelay = 4 * time.Minute
 	// waitDelay 是决定先等等之后再看一次的时间，对方这时应该说完了。
