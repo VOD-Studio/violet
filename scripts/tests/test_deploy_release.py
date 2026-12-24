@@ -1,5 +1,6 @@
 """Exercise transaction failures without a daemon or production network."""
 
+import hashlib
 import importlib.util
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -287,6 +288,32 @@ class Transactions(unittest.TestCase):
         volume = ["compose", "run", "--rm", "--no-deps", "kizuna-volume-init"]
         self.assertLess(commands.index(volume), commands.index(started))
         self.assertIn(["compose", "pull", "kizuna"], commands)
+
+    def test_kizuna_config_change_recreates_the_sidecar(self):
+        (self.source / "deploy/nginx/kizuna.conf").write_text("kizuna nginx")
+        config = self.deployment.state / "kizuna/config.json"
+
+        def installed_digest():
+            services = json.loads(self.deployment.images_file.read_text())["services"]
+            return services["kizuna"]["labels"]["violet.kizuna.config-sha256"]
+
+        with mock.patch.dict(os.environ, {"KIZUNA_DOMAIN": "federation.example"}):
+            self.deployment.execute()
+            first = installed_digest()
+            self.assertEqual(first, hashlib.sha256(config.read_bytes()).hexdigest())
+
+            # 配置不变时摘要稳定，不无故重建；存量配置被补齐后摘要跟随最终内容变化。
+            self.deployment.image_override(self.production, self.current())
+            self.assertEqual(installed_digest(), first)
+            stale = json.loads(config.read_text())
+            stale["media"]["allowed_mime"] = ["image/png"]
+            config.write_text(json.dumps(stale))
+            before = hashlib.sha256(config.read_bytes()).hexdigest()
+            DEPLOY.write_json(self.manifest, {**self.candidate, "version": "v1.2.0"})
+            self.deployment.execute()
+        self.assertIn("audio/ogg", json.loads(config.read_text())["media"]["allowed_mime"])
+        self.assertEqual(installed_digest(), hashlib.sha256(config.read_bytes()).hexdigest())
+        self.assertNotEqual(installed_digest(), before)
 
     def test_kizuna_pull_is_retried(self):
         (self.source / "deploy/nginx/kizuna.conf").write_text("kizuna nginx")
