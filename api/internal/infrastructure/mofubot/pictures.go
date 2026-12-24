@@ -41,15 +41,32 @@ func (Pictures) Compress(ctx context.Context, mime string, data []byte) (string,
 	if err != nil {
 		return mime, data, err
 	}
+	if webp, err = repairWebP(webp); err != nil {
+		return mime, data, err
+	}
 	if len(webp) >= len(data) {
 		return mime, data, nil
 	}
-	if len(webp) < 12 || string(webp[:4]) != "RIFF" {
-		return mime, data, errors.New("ffmpeg 没有输出 WebP")
-	}
-	// 管道不能回写，ffmpeg 会把文件长度留成 0。
-	binary.LittleEndian.PutUint32(webp[4:], uint32(len(webp)-8)) // #nosec G115 -- 比输入小，不会溢出
 	return "image/webp", webp, nil
+}
+
+// repairWebP 补上写到管道时缺的文件长度。
+//
+// 管道不能回写，ffmpeg 会把文件头里的长度留成 0，静态图还会把长度追加在末尾，不去掉时保存前的检查会拒绝整张图。
+func repairWebP(data []byte) ([]byte, error) {
+	if len(data) < 12 || string(data[:4]) != "RIFF" || string(data[8:12]) != "WEBP" {
+		return nil, errors.New("ffmpeg 没有输出 WebP")
+	}
+	end := 12
+	for end+8 <= len(data) {
+		size := int(binary.LittleEndian.Uint32(data[end+4:]))
+		if end += 8 + size + size&1; end > len(data) {
+			return nil, errors.New("ffmpeg 输出的 WebP 不完整")
+		}
+	}
+	data = data[:end]
+	binary.LittleEndian.PutUint32(data[4:], uint32(end-8)) // #nosec G115 -- 图片只有几 MB，不会溢出
+	return data, nil
 }
 
 // CompressVoice 把 wav 转为 mp3，其他格式原样返回。

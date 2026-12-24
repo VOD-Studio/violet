@@ -533,28 +533,18 @@ func (r *Rooms) send(ctx context.Context, out Outgoing) error {
 		_, err = r.Chat.SendBotMessage(ctx, in)
 		return err
 	}
-	if picture := out.Sticker + out.Image; picture != "" || out.Voice != "" {
-		in.Type = domainchat.MessageImage
-		prepare, save := r.Pictures.Compress, r.Media.SaveBotMedia
+	if out.Sticker+out.Image+out.Voice != "" {
+		err := r.sendMedia(ctx, bot, in, out)
+		if err == nil || out.Sticker != "" {
+			return err
+		}
+		// 对方在等这张图或这段语音，不能什么也不说。
+		in.Content = "（图片没有发出来）"
 		if out.Voice != "" {
-			picture, in.Type, in.Content = out.Voice, domainchat.MessageVoice, out.Text
-			prepare, save = r.Pictures.CompressVoice, r.Media.SaveBotVoice
+			in.Content = "（语音没有发出来）"
 		}
-		file, err := attachment(ctx, bot, picture, prepare)
-		if err != nil {
-			return err
-		}
-		saved, err := save(ctx, file)
-		if err != nil {
-			return err
-		}
-		media, err := shared.ParseID(saved.ID)
-		if err != nil {
-			return err
-		}
-		in.MediaIDs = []shared.ID{media}
-		_, err = r.Chat.SendBotMessage(ctx, in)
-		return err
+		_, notice := r.Chat.SendBotMessage(ctx, in)
+		return errors.Join(err, notice)
 	}
 	post := func() error {
 		_, err := r.Chat.SendBotMessage(ctx, in)
@@ -581,6 +571,31 @@ func (r *Rooms) send(ctx context.Context, out Outgoing) error {
 			err = post()
 		}
 	}
+	return err
+}
+
+// sendMedia 保存并发出表情、图片或语音。
+func (r *Rooms) sendMedia(ctx context.Context, bot *domainchat.Bot, in appchat.SendMessageInput, out Outgoing) error {
+	in.Type = domainchat.MessageImage
+	address, prepare, save := out.Sticker+out.Image, r.Pictures.Compress, r.Media.SaveBotMedia
+	if out.Voice != "" {
+		address, in.Type, in.Content = out.Voice, domainchat.MessageVoice, out.Text
+		prepare, save = r.Pictures.CompressVoice, r.Media.SaveBotVoice
+	}
+	file, err := attachment(ctx, bot, address, prepare)
+	if err != nil {
+		return err
+	}
+	saved, err := save(ctx, file)
+	if err != nil {
+		return err
+	}
+	media, err := shared.ParseID(saved.ID)
+	if err != nil {
+		return err
+	}
+	in.MediaIDs = []shared.ID{media}
+	_, err = r.Chat.SendBotMessage(ctx, in)
 	return err
 }
 

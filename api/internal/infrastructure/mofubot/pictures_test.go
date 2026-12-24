@@ -20,6 +20,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	_ "golang.org/x/image/webp"
+
+	imageproc "violet-api/internal/infrastructure/image"
 )
 
 func TestPicturesCompress(t *testing.T) {
@@ -45,6 +47,11 @@ func TestPicturesCompress(t *testing.T) {
 		_, format, err := image.DecodeConfig(bytes.NewReader(out))
 		require.NoError(t, err)
 		assert.Equal(t, "webp", format)
+		dir := t.TempDir()
+		path := filepath.Join(dir, "p.webp")
+		require.NoError(t, os.WriteFile(path, out, 0o600))
+		_, err = imageproc.NewProcessor(dir, "/uploads", nil, imageproc.NewEncoder()).Validate(path)
+		require.NoError(t, err, "%s：保存前的检查要能通过", mime)
 	}
 
 	got, out, err := Pictures{}.Compress(t.Context(), "image/gif", []byte("坏的"))
