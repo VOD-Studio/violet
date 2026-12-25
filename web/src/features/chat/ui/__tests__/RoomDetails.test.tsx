@@ -189,6 +189,14 @@ it("房主可以切换角色的发言权限", () => {
 	});
 });
 
+it("其他站点的机器人不提供发言开关", () => {
+	stubMatchMedia(true);
+	const [me, rua] = withRua(true);
+	renderDetails([me, { ...rua, user: { ...rua.user, federation_id: "rua@site-b.example" } }]);
+	expect(screen.queryByRole("switch", { name: "允许 Rua 发言" })).toBeNull();
+	expect(screen.getByText("rua@site-b.example")).toBeTruthy();
+});
+
 it("非房主看不到发言开关，被禁言的角色显示已禁言", () => {
 	stubMatchMedia(true);
 	const guest = { id: "u_guest", username: "guest", display_name: "Guest", avatar_url: "" };
