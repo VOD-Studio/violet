@@ -211,9 +211,24 @@ func shadowProfileChangedEvents(tx *gorm.DB, userID uuid.UUID) ([]chat.Event, er
 	return all, nil
 }
 
+// federationRoomRow 逐列接收 roomQuery 的结果。不能内嵌 v1.Room：契约里的嵌套结构不是数据库列，GORM 会拒绝整个类型。
 type federationRoomRow struct {
-	v1.Room
-	UpdatedAt time.Time
+	LocalRoomID      string
+	Name             string
+	Kind             v1.RoomKind
+	Federated        bool
+	FederationRoomID string
+	Role             v1.FederationRole
+	OwnerDomain      string
+	ReadOnly         bool
+	UpdatedAt        time.Time
+}
+
+func (row federationRoomRow) room() v1.Room {
+	return v1.Room{
+		LocalRoomID: row.LocalRoomID, Name: row.Name, Kind: row.Kind, Federated: row.Federated,
+		FederationRoomID: row.FederationRoomID, Role: row.Role, OwnerDomain: row.OwnerDomain, ReadOnly: row.ReadOnly,
+	}
 }
 
 func roomQuery(db *gorm.DB) *gorm.DB {
@@ -228,7 +243,7 @@ func roomQuery(db *gorm.DB) *gorm.DB {
 func findFederationRoom(db *gorm.DB, id uuid.UUID) (v1.Room, error) {
 	var row federationRoomRow
 	err := roomQuery(db).Where("c.id = ?", id).Take(&row).Error
-	return row.Room, federationError(err)
+	return row.room(), federationError(err)
 }
 
 func (r *ChatFederationRepository) Room(ctx context.Context, id uuid.UUID) (v1.Room, error) {
@@ -247,7 +262,7 @@ func (r *ChatFederationRepository) RoomsByIDs(ctx context.Context, ids []uuid.UU
 	}
 	for _, row := range rows {
 		if parsed, err := uuid.Parse(row.LocalRoomID); err == nil {
-			out[parsed] = row.Room
+			out[parsed] = row.room()
 		}
 	}
 	return out, nil
@@ -262,7 +277,7 @@ func (r *ChatFederationRepository) Rooms(ctx context.Context, role string, after
 	err := query.Order("c.id").Limit(limit + 1).Find(&rows).Error
 	page := v1.RoomListResponse{Items: []v1.Room{}, HasMore: len(rows) > limit}
 	for _, row := range rows[:min(len(rows), limit)] {
-		page.Items = append(page.Items, row.Room)
+		page.Items = append(page.Items, row.room())
 		page.NextCursor = row.LocalRoomID
 	}
 	return page, err
@@ -294,7 +309,8 @@ func (r *ChatFederationRepository) Mirrors(ctx context.Context, after string, li
 }
 
 func (r *ChatFederationRepository) UpsertMirror(ctx context.Context, in v1.UpsertMirrorRoomRequest) (v1.MirrorRoom, error) {
-	if !remoteAddress(in.FederationRoomID, r.domain) || !strings.HasSuffix(in.FederationRoomID, "@"+in.OwnerDomain) ||
+	// 归属可以移交给别的站点，房间 ID 里的域名只说明在哪里创建。
+	if !remoteAddress(in.FederationRoomID, r.domain) || !remoteAddress("owner@"+in.OwnerDomain, r.domain) ||
 		(in.Kind != v1.RoomKindGroup && in.Kind != v1.RoomKindDirect) || strings.TrimSpace(in.Name) == "" {
 		return v1.MirrorRoom{}, invalidFederationInput
 	}
@@ -308,6 +324,10 @@ func (r *ChatFederationRepository) UpsertMirror(ctx context.Context, in v1.Upser
 		if err == nil {
 			if existing.Role != v1.FederationRoleMirror || existing.Kind != in.Kind {
 				return federationConflict
+			}
+			if err := tx.Exec("UPDATE chat_federation_rooms SET owner_domain = ? WHERE room_id = ? AND owner_domain <> ?",
+				in.OwnerDomain, existing.LocalRoomID, in.OwnerDomain).Error; err != nil {
+				return err
 			}
 			return tx.Exec("UPDATE chat_conversations SET title = ?, updated_at = now() WHERE id = ? AND title <> ?", name, existing.LocalRoomID, name).Error
 		}
@@ -643,7 +663,7 @@ func (r *ChatFederationRepository) OpenDM(ctx context.Context, in v1.OpenDirectM
 		var existing federationRoomRow
 		err := roomQuery(tx).Where("f.dm_txn = ?", key).Take(&existing).Error
 		if err == nil {
-			room = existing.Room
+			room = existing.room()
 			return nil
 		}
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
