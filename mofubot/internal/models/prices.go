@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/llm"
+	"github.com/VOD-Studio/mofubot/internal/outbound"
 )
 
 const (
@@ -251,7 +252,7 @@ func loadPrices(ctx context.Context, address string) (map[string]listing, error)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := outbound.Do(outbound.Client, req)
 	if err != nil {
 		return nil, err
 	}

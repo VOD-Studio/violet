@@ -19,6 +19,7 @@ import (
 	"golang.org/x/net/html/atom"
 
 	"github.com/VOD-Studio/mofubot/internal/assistant"
+	"github.com/VOD-Studio/mofubot/internal/outbound"
 	"github.com/VOD-Studio/mofubot/internal/store"
 )
 
@@ -150,7 +151,7 @@ func (f *fetcher) get(ctx context.Context, address, accept string, limit int64) 
 	}
 	req.Header.Set("User-Agent", userAgent)
 	req.Header.Set("Accept", accept)
-	resp, err := f.client.Do(req)
+	resp, err := outbound.Do(f.client, req)
 	if err != nil {
 		return nil, nil, err
 	}

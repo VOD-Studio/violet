@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/assistant"
+	"github.com/VOD-Studio/mofubot/internal/outbound"
 	"github.com/VOD-Studio/mofubot/internal/store"
 )
 
@@ -463,7 +464,7 @@ func (s *Service) fetch(ctx context.Context, address, known string, limit int64)
 	default:
 		req.Header.Set("If-Modified-Since", known)
 	}
-	resp, err := s.client.Do(req)
+	resp, err := outbound.Do(s.client, req)
 	if err != nil {
 		return nil, "", err
 	}

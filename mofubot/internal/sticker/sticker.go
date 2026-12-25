@@ -26,6 +26,7 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/knowledge"
 	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/models"
+	"github.com/VOD-Studio/mofubot/internal/outbound"
 	"github.com/VOD-Studio/mofubot/internal/persona"
 	"github.com/VOD-Studio/mofubot/internal/store"
 	"github.com/VOD-Studio/mofubot/protocol"
@@ -109,7 +110,7 @@ func (s *Service) bulkClient() *http.Client {
 
 // New 创建表情服务。
 func New(db *store.DB, m *models.Service) *Service {
-	return &Service{db: db, models: m, client: &http.Client{Timeout: time.Minute}, kick: make(chan struct{}, 1), syncs: map[string]progress{}, stop: func() {}}
+	return &Service{db: db, models: m, client: &http.Client{Timeout: time.Minute, Transport: outbound.Transport(nil)}, kick: make(chan struct{}, 1), syncs: map[string]progress{}, stop: func() {}}
 }
 
 const settingsKey = "stickers"

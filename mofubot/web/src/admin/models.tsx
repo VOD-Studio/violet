@@ -95,6 +95,9 @@ function missingTasks({ tasks, models, routes }: ModelConfig) {
 
 type Tests = Record<string, { ok: boolean; text: string }>;
 
+/** 画图按张、唱歌按首收费，测试时不会真的去做 */
+const tested = (task: Pick<Task, "id">) => task.id !== "image" && task.id !== "song";
+
 export function ModelsPage() {
 	const data = useData<ModelConfig>("models");
 	const [task, setTask] = useState<Task | null>(null);
@@ -117,8 +120,7 @@ export function ModelsPage() {
 		}
 	};
 	const testAll = async () => {
-		// 画图按张、唱歌按首收费，不测
-		const ids = new Set(Object.entries(data.routes).flatMap(([id, list]) => (id === "image" || id === "song" ? [] : list)));
+		const ids = new Set(Object.entries(data.routes).flatMap(([id, list]) => (tested({ id }) ? list : [])));
 		const results = await Promise.all(
 			[...ids].map(async (id) => {
 				const result = await api<{ reply: string }>("POST", `models/${id}/test`).then(
@@ -192,8 +194,8 @@ function TaskTile({ task, data, tests, onOpen }: { task: Task; data: ModelConfig
 	const names = chosen.map((id) => data.models.find((m) => m.id === id)?.name ?? id);
 	const fallback = data.tasks.find((t) => t.id === task.fallback);
 	const missing = missingTasks(data).includes(task);
-	const failed = chosen.some((id) => tests[id]?.ok === false);
-	const faulty = chosen.some((id) => data.faults[id] && !tests[id]?.ok);
+	const failed = tested(task) && chosen.some((id) => tests[id]?.ok === false);
+	const faulty = chosen.some((id) => data.faults[task.id]?.[id] && !(tests[id]?.ok && tested(task)));
 	const speed = data.speed[task.id];
 	return (
 		<button type="button" onClick={onOpen} className={cn(TILE, TONES[tone])}>
@@ -282,8 +284,8 @@ function TaskDialog({ task, data, tests, onClose }: { task: Task; data: ModelCon
 			<Sortable label="使用顺序" items={chosen} idOf={(id) => id} nameOf={(id) => named(id).model} onSort={set}>
 				{(id, i) => {
 					const { model, provider } = named(id);
-					const test = tests[id];
-					const fault = test ? undefined : data.faults[id];
+					const test = tested(task) ? tests[id] : undefined;
+					const fault = test ? undefined : data.faults[task.id]?.[id];
 					return (
 						<>
 							<span className="min-w-0 flex-1">
@@ -990,6 +992,7 @@ function ModelDialog({ value, data: config, onClose }: { value: Partial<Model>; 
 							onClick={async () => {
 								const { reply } = await api<{ reply: string }>("POST", `models/${value.id}/test`);
 								toast(`能用：${reply}`);
+								await refresh();
 							}}
 						>
 							测一下

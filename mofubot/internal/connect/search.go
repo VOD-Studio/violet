@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/llm"
+	"github.com/VOD-Studio/mofubot/internal/outbound"
 )
 
 // Result 是一条检索结果。
@@ -64,7 +65,7 @@ var (
 const stepTimeout = 12 * time.Second
 
 // searchClient 访问管理员填写的检索服务，它可以在内网。
-var searchClient = &http.Client{Timeout: 20 * time.Second}
+var searchClient = &http.Client{Timeout: 20 * time.Second, Transport: outbound.Transport(nil)}
 
 var searchKinds = []SearchKind{
 	{ID: searchAuto, Label: "自动", Help: "模型来源自带检索时优先使用它，费用由那个来源收取；否则依次使用 Exa 和 Tavily 不需要密钥的检索，免费额度有限。"},
@@ -289,7 +290,7 @@ func fetch(ctx context.Context, method, address string, header http.Header, in a
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := searchClient.Do(req)
+	resp, err := outbound.Do(searchClient, req)
 	if err != nil {
 		return nil, err
 	}

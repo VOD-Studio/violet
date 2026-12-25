@@ -204,27 +204,61 @@ func TestMergeProviders(t *testing.T) {
 	}
 }
 
-func TestFaultsClearAfterSuccess(t *testing.T) {
+func TestFaultsBelongToTasks(t *testing.T) {
 	s := newService(t)
-	faults := func() map[string]Fault {
+	faults := func(task string) map[string]Fault {
 		t.Helper()
 		out, err := s.Summary(t.Context(), 30)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return out.Faults
+		return out.Faults[task]
 	}
-	call := func(id string, err error) {
-		s.record(Call{Task: TaskSpeech}, Model{ID: id, Name: id}, llm.Usage{}, time.Now(), err)
+	call := func(task, id string, err error) {
+		s.record(Call{Task: task}, Model{ID: id, Name: id}, llm.Usage{}, time.Now(), err)
 	}
-	call("a", errors.New("没有余额"))
-	call("b", nil)
-	call("b", fmt.Errorf("请求失败：%w", context.Canceled))
-	if got := faults(); len(got) != 1 || got["a"].Error != "没有余额" || time.Since(got["a"].At) > time.Minute {
+	call(TaskSpeech, "a", errors.New("没有余额"))
+	call(TaskSpeech, "b", nil)
+	call(TaskSpeech, "b", fmt.Errorf("请求失败：%w", context.Canceled))
+	if got := faults(TaskSpeech); len(got) != 1 || got["a"].Error != "没有余额" || time.Since(got["a"].At) > time.Minute {
 		t.Fatalf("应只有 a 失败：%+v", got)
 	}
-	call("a", nil)
-	if got := faults(); len(got) != 0 {
-		t.Fatalf("成功之后应清除：%+v", got)
+	test := func(probe, id string, err error) {
+		s.record(Call{Task: taskTest, Probe: probe}, Model{ID: id, Name: id}, llm.Usage{}, time.Now(), err)
+	}
+	test("", "a", nil)
+	test(probeVoice, "a", nil)
+	if got := faults(TaskSpeech); len(got) != 1 {
+		t.Fatalf("打招呼和做音色成功不说明能说话：%+v", got)
+	}
+	test(TaskSpeech, "a", nil)
+	if got := faults(TaskSpeech); len(got) != 0 {
+		t.Fatalf("测过说话之后应清除：%+v", got)
+	}
+	test(TaskEmbedding, "a", errors.New("没有这个接口"))
+	test(probeVoice, "a", errors.New("录音太短"))
+	if chat, speech, embedding := faults(TaskChat), faults(TaskSpeech), faults(TaskEmbedding); len(chat)+len(speech) != 0 || len(embedding) != 1 {
+		t.Fatalf("测试失败只算在测的那项上：对话 %+v，说话 %+v，向量 %+v", chat, speech, embedding)
+	}
+	test("", "a", errors.New("没有余额"))
+	if chat, speech := faults(TaskChat), faults(TaskSpeech); len(chat) != 1 || len(speech) != 0 {
+		t.Fatalf("打招呼失败只算在写文字的任务上：对话 %+v，说话 %+v", chat, speech)
+	}
+	call(TaskChat, "a", nil)
+
+	call(TaskImage, "c", errors.New("断开了"))
+	call(TaskChat, "c", nil)
+	test("", "c", nil)
+	if chat, image := faults(TaskChat), faults(TaskImage); len(chat) != 0 || len(image) != 1 {
+		t.Fatalf("画图失败只算在画图上，对话成功也不能抵消：对话 %+v，画图 %+v", chat, image)
+	}
+	call(TaskLight, "c", errors.New("太久没有回应"))
+	if got := faults(TaskChat); len(got) != 1 {
+		t.Fatalf("写文字的任务用的是同一种能力：%+v", got)
+	}
+	call(TaskChat, "c", nil)
+	call(TaskImage, "c", nil)
+	if chat, image := faults(TaskChat), faults(TaskImage); len(chat)+len(image) != 0 {
+		t.Fatalf("成功之后应清除：%+v %+v", chat, image)
 	}
 }

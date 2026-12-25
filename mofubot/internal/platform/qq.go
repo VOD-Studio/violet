@@ -23,6 +23,8 @@ import (
 	_ "golang.org/x/image/webp" // QQ 不接受 WebP，发送前转成 PNG
 
 	"github.com/VOD-Studio/mofubot/protocol"
+
+	"github.com/VOD-Studio/mofubot/internal/outbound"
 )
 
 // qq 是 QQ 开放平台的官方机器人，用 WebSocket 收消息。
@@ -158,7 +160,7 @@ func (q *qq) run(ctx context.Context, h host) error {
 		_ = resp.Body.Close()
 	}
 	if err != nil {
-		return withoutAddress(err)
+		return outbound.Plain(err)
 	}
 	defer func() { _ = conn.CloseNow() }()
 	conn.SetReadLimit(4 << 20)

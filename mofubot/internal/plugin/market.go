@@ -20,6 +20,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/VOD-Studio/mofubot/internal/outbound"
 )
 
 const (
@@ -64,7 +66,7 @@ type Market struct {
 	Plugins []Offer       `json:"plugins"`
 }
 
-var marketClient = &http.Client{Timeout: 5 * time.Minute, CheckRedirect: func(r *http.Request, via []*http.Request) error {
+var marketClient = &http.Client{Timeout: 5 * time.Minute, Transport: outbound.Transport(nil), CheckRedirect: func(r *http.Request, via []*http.Request) error {
 	if len(via) >= 5 {
 		return errors.New("跳转次数过多")
 	}
@@ -259,7 +261,7 @@ func download(ctx context.Context, address string, limit int64) ([]byte, error) 
 	if err != nil {
 		return nil, err
 	}
-	resp, err := marketClient.Do(req)
+	resp, err := outbound.Do(marketClient, req)
 	if err != nil {
 		return nil, err
 	}

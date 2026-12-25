@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/llm"
+	"github.com/VOD-Studio/mofubot/internal/outbound"
 	"github.com/VOD-Studio/mofubot/internal/secret"
 	"github.com/VOD-Studio/mofubot/internal/store"
 )
@@ -673,6 +674,8 @@ func (s *Service) SupportsVision(ctx context.Context, task string) bool {
 type Call struct {
 	Task   string
 	SiteID string
+	// Probe 是测试时实际检查的任务，空表示让模型写了一段文字。只在 Task 为 taskTest 时有值。
+	Probe string
 	// Observe 在每次请求模型后调用，包括失败与重试，可以为空。
 	Observe func(Attempt)
 	// Quick 表示有人在等，而且事情简单。模型没有设置思考强度时让它不想就答。
@@ -811,7 +814,7 @@ func (s *Service) TestModel(ctx context.Context, id string) (string, error) {
 	if len(replies) > 0 && !talks {
 		return strings.Join(replies, "，"), nil
 	}
-	resp, err := s.generate(ctx, Call{Task: "test"}, found[0], llm.Request{Messages: []llm.Message{llm.UserText("用一句话打个招呼。")}}, func(llm.Delta) {})
+	resp, err := s.generate(ctx, Call{Task: taskTest}, found[0], llm.Request{Messages: []llm.Message{llm.UserText("用一句话打个招呼。")}}, func(llm.Delta) {})
 	if err != nil {
 		return "", err
 	}
@@ -928,7 +931,7 @@ func (s *Service) Audition(ctx context.Context, modelID, text string, as Timbre)
 		sound, usage, err := s.across(ctx, client, *m, as, func(client llm.Provider, as Timbre) (*llm.Sound, llm.Usage, error) {
 			return s.speak(ctx, client, *m, text, as)
 		})
-		s.record(Call{Task: "test"}, *m, usage, start, err)
+		s.record(Call{Task: taskTest, Probe: TaskSpeech}, *m, usage, start, err)
 		return sound, err
 	})
 }
@@ -943,7 +946,7 @@ func (s *Service) speak(ctx context.Context, client llm.Provider, m Model, text 
 		return nil, llm.Usage{}, err
 	}
 	sound, usage, err := speaker.Speak(ctx, m.Model, text, as.Manner, extra)
-	if !llm.Dropped(err) {
+	if !outbound.Dropped(err) {
 		return sound, usage, err
 	}
 	// 一句话很便宜，连接断开时宁可多念一次。
@@ -1051,6 +1054,12 @@ func first[T any](ctx context.Context, s *Service, call Call, run func(llm.Provi
 // taskSearch 只用于统计联网检索和读取网页的次数，不能分配模型。
 const taskSearch = "search"
 
+// taskTest 是检查模型能不能用时的调用。
+const taskTest = "test"
+
+// probeVoice 表示测试的是复刻或设计音色，失败不说明模型不能说话。
+const probeVoice = "voice"
+
 // searcher 返回第一个能联网的来源。
 func (s *Service) searcher(ctx context.Context) (id, name string) {
 	providers, err := s.Providers(ctx)
@@ -1145,8 +1154,8 @@ func (s *Service) record(call Call, m Model, u llm.Usage, start time.Time, callE
 	if call.Observe != nil {
 		call.Observe(Attempt{Model: m.Name, Usage: u, Cost: cost, Duration: time.Since(start), Err: callErr})
 	}
-	if _, err := s.db.Write.ExecContext(ctx, `INSERT INTO usage_log (created_at, site_id, task, model_id, model_name, input_tokens, output_tokens, cached_tokens, cost, duration_ms, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		start.Unix(), call.SiteID, call.Task, m.ID, cmp.Or(m.Name, m.Model), u.Input, u.Output, u.Cached, cost, time.Since(start).Milliseconds(), message); err != nil {
+	if _, err := s.db.Write.ExecContext(ctx, `INSERT INTO usage_log (created_at, site_id, task, model_id, model_name, input_tokens, output_tokens, cached_tokens, cost, duration_ms, error, probe) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		start.Unix(), call.SiteID, call.Task, m.ID, cmp.Or(m.Name, m.Model), u.Input, u.Output, u.Cached, cost, time.Since(start).Milliseconds(), message, call.Probe); err != nil {
 		slog.Error("写入模型用量失败", "error", err)
 	}
 }
@@ -1238,8 +1247,8 @@ type Summary struct {
 	Spend map[string]float64 `json:"spend"`
 	// Speed 是每类任务成功时的平均耗时，键为任务 ID，单位为毫秒。
 	Speed map[string]float64 `json:"speed"`
-	// Faults 是最近一次调用失败、之后还没有成功过的模型，键为模型 ID。
-	Faults map[string]Fault `json:"faults"`
+	// Faults 是各项任务里最近一次调用失败、之后还没有成功过的模型，键依次为任务 ID 和模型 ID。
+	Faults map[string]map[string]Fault `json:"faults"`
 }
 
 // Fault 是一次失败的调用。
@@ -1270,19 +1279,39 @@ func (s *Service) Summary(ctx context.Context, days int) (*Summary, error) {
 	if err != nil {
 		return nil, err
 	}
-	// 被新消息打断的调用不算失败。
-	faults := map[string]Fault{}
-	_, err = store.Query(ctx, s.db.Read, func(rows *sql.Rows) (struct{}, error) {
-		var id string
-		var at int64
-		var f Fault
-		err := rows.Scan(&id, &at, &f.Error)
-		f.At = time.Unix(at, 0)
-		faults[id] = f
-		return struct{}{}, err
-	}, `SELECT model_id, created_at, error FROM usage_log WHERE error <> '' AND id IN
-		(SELECT max(id) FROM usage_log WHERE created_at >= ? AND error NOT LIKE '%context canceled%' GROUP BY model_id)`, since)
+	faults, err := s.faults(ctx, since)
 	return &Summary{Spend: spend, Speed: speed, Faults: faults}, err
+}
+
+// apart 是各用各的接口的任务，其余任务和没有写明内容的测试都是让模型写文字，能完成一项就能完成别的。
+var apart = []string{TaskImage, TaskSong, TaskCover, TaskSpeech, TaskHearing, TaskEmbedding, probeVoice}
+
+// faults 按任务找出最近一次失败的模型。被新消息打断的调用不算。
+func (s *Service) faults(ctx context.Context, since int64) (map[string]map[string]Fault, error) {
+	type call struct {
+		id, at             int64
+		task, model, fault string
+	}
+	calls, err := store.Query(ctx, s.db.Read, func(rows *sql.Rows) (c call, err error) {
+		err = rows.Scan(&c.id, &c.at, &c.task, &c.model, &c.fault)
+		return c, err
+	}, `SELECT id, created_at, coalesce(nullif(probe, ''), task), model_id, error FROM usage_log WHERE id IN
+		(SELECT max(id) FROM usage_log WHERE created_at >= ? AND error NOT LIKE '%context canceled%' GROUP BY model_id, task, probe) ORDER BY id`, since)
+	out := map[string]map[string]Fault{}
+	for _, t := range Tasks {
+		out[t.ID] = map[string]Fault{}
+		for _, c := range calls {
+			same := c.task == t.ID || !slices.Contains(apart, c.task) && !slices.Contains(apart, t.ID)
+			switch {
+			case !same:
+			case c.fault == "":
+				delete(out[t.ID], c.model)
+			default:
+				out[t.ID][c.model] = Fault{At: time.Unix(c.at, 0), Error: c.fault}
+			}
+		}
+	}
+	return out, err
 }
 
 // TokensSince 返回站点自某时刻起消耗的 token，用于每日上限。

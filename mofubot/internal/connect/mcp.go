@@ -17,6 +17,7 @@ import (
 
 	"github.com/VOD-Studio/mofubot/internal/assistant"
 	"github.com/VOD-Studio/mofubot/internal/child"
+	"github.com/VOD-Studio/mofubot/internal/outbound"
 )
 
 // client 保持与一个 MCP 服务的连接，断开后自动重连。
@@ -52,7 +53,7 @@ func connect(server Server, version string) *client {
 			c.mu.Lock()
 			c.session, c.tools, c.err = nil, nil, "连接已断开"
 			if err != nil {
-				c.err = err.Error()
+				c.err = outbound.Plain(err).Error()
 			}
 			c.mu.Unlock()
 			if time.Since(started) > time.Minute {
@@ -82,9 +83,12 @@ func (h headers) RoundTrip(r *http.Request) (*http.Response, error) {
 	return h.base.RoundTrip(r)
 }
 
+// serverTransport 由所有连接共用，重连时不会留下多余的空闲连接。
+var serverTransport = outbound.Transport(nil)
+
 func (c *client) transport() mcp.Transport {
 	if c.server.URL != "" {
-		return &mcp.StreamableClientTransport{Endpoint: c.server.URL, HTTPClient: &http.Client{Transport: headers{c.server.Headers, http.DefaultTransport}}}
+		return &mcp.StreamableClientTransport{Endpoint: c.server.URL, HTTPClient: &http.Client{Transport: headers{c.server.Headers, serverTransport}}}
 	}
 	cmd := exec.Command(c.server.Command[0], c.server.Command[1:]...) // #nosec G204 -- 只有后台管理员可以填写
 	cmd.Env = child.Environ(os.Getenv("HOME"))

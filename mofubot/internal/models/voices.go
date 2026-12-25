@@ -256,7 +256,7 @@ func (s *Service) SketchVoice(ctx context.Context, brief llm.VoiceBrief, recordi
 		} else {
 			drafts, usage, err = maker.DesignVoice(ctx, brief)
 		}
-		s.record(Call{Task: "test"}, m, usage, start, err)
+		s.record(Call{Task: taskTest, Probe: probeVoice}, m, usage, start, err)
 		return drafts, err
 	})
 	if err != nil {
@@ -571,7 +571,7 @@ func (s *Service) recite(ctx context.Context, a voiceAccount, voice string) (*ll
 	}
 	start := time.Now()
 	sound, usage, err := speaker.Speak(ctx, a.model.Model, sampleLine, "", map[string]any{"voice": voice})
-	s.record(Call{Task: "test"}, a.model, usage, start, err)
+	s.record(Call{Task: taskTest, Probe: TaskSpeech}, a.model, usage, start, err)
 	return sound, err
 }
 
@@ -665,7 +665,7 @@ func (s *Service) settle(ctx context.Context, maker llm.VoiceMaker, m Model, id 
 	}
 	start := time.Now()
 	draft, usage, err := maker.CloneVoice(ctx, brief, sample)
-	s.record(Call{Task: "test"}, m, usage, start, err)
+	s.record(Call{Task: taskTest, Probe: probeVoice}, m, usage, start, err)
 	if err != nil {
 		return "", false, err
 	}
