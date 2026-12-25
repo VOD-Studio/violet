@@ -31,7 +31,7 @@ function Helper({ index, status }: { index: number; status: BotStepTask["status"
 			viewBox="0 0 24 24"
 			aria-hidden="true"
 			data-running={status === "running" || undefined}
-			className={cn("ag-icon size-7 shrink-0", look.tone)}
+			className={cn("ag-icon size-6 shrink-0", look.tone)}
 		>
 			<g className="ag-roam">
 				<path className="ag-base" d={look.body} />
@@ -60,8 +60,8 @@ function Helper({ index, status }: { index: number; status: BotStepTask["status"
 	);
 }
 
-/** 连线画在左侧 20 px 宽的一列里，与上一行图标的中心对齐。 */
-const BRANCH = "M10 0V14a8 8 0 0 0 8 8H20";
+/** 连线画在左侧 16 px 宽的一列里，与上一行图标的中心对齐。 */
+const BRANCH = "M8 0V15a7 7 0 0 0 7 7H16";
 
 /** 一步里分头去做事的几个助手。 */
 export interface AgentCrewProps {
@@ -79,13 +79,13 @@ export function AgentCrew({ tasks, className }: AgentCrewProps) {
 					<li key={`${i}-${task.title}`} className="ag-row">
 						<div className="flex min-w-0 gap-1.5 overflow-hidden">
 							<svg
-								viewBox="0 0 20 44"
+								viewBox="0 0 16 44"
 								aria-hidden="true"
-								className="h-11 w-5 shrink-0 fill-none stroke-border"
+								className="h-11 w-4 shrink-0 fill-none stroke-border"
 								strokeWidth="1.5"
 							>
 								<path d={BRANCH} />
-								{i < tasks.length - 1 && <path d="M10 14V44" />}
+								{i < tasks.length - 1 && <path d="M8 14V44" />}
 								{running && (
 									<circle
 										className="ag-courier ag-dots stroke-none"
