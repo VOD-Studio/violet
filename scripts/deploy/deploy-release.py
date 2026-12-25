@@ -101,7 +101,6 @@ class Deployment:
         self.paused_path = self.state / "paused.json"
         self.images_file = self.root / ".release-images.json"
         self.schema_path = self.state / "schema.json"
-        self.mofubot_started = None
 
     def log(self, message):
         print(f"[deploy] {message}", flush=True)
@@ -348,8 +347,6 @@ class Deployment:
         self.compose(manifest, "up", "-d", "--no-build", "--no-deps", "api", "web")
         for service, key in (("kizuna", "kizuna_domain"), ("mofubot", "mofubot_image"), ("mofubot-cover", "cover_image")):
             if manifest.get(key):
-                if service == "mofubot":
-                    self.mofubot_started = manifest[key]
                 self.compose(manifest, "up", "-d", "--no-build", "--no-deps", service)
             elif displaced.get(key):
                 container = "violet-" + service
@@ -454,9 +451,18 @@ class Deployment:
                     raise DeployError(message)
                 time.sleep(interval)
 
-    def restored_mofubot(self, previous):
-        """新版 MofuBot 启动时会升级自己的数据库，旧版随后拒绝启动，因此启动过新版就继续用它。"""
-        return self.mofubot_started if previous.get("mofubot_image") and self.mofubot_started else previous.get("mofubot_image")
+    def restored_mofubot(self, previous, candidate):
+        """新版 MofuBot 启动时会升级自己的数据库，旧版随后拒绝启动，因此新版启动过就继续用它。"""
+        old, new = previous.get("mofubot_image"), candidate.get("mofubot_image")
+        if not old or not new:
+            return old
+        result = self.run(["docker", "inspect", "violet-mofubot"], check=False)
+        if result.returncode:
+            return old
+        container = json.loads(result.stdout)[0]
+        # 只创建、从未启动的容器，启动时间是零值。
+        started = not container["State"]["StartedAt"].startswith("0001-")
+        return new if started and image_id(container["Image"]) == image_id(self.inspect_image(new)) else old
 
     def wait_restored(self, previous):
         """MofuBot 不是站点必需的，恢复时它不可用只给出警告，不把站点留在未完成状态。"""
@@ -752,7 +758,7 @@ class Deployment:
                         self.image_override(old_config, previous)
                         self.install_config(old_config)
                         self.stage_assets(previous)
-                        previous["mofubot_image"] = self.restored_mofubot(previous)
+                        previous["mofubot_image"] = self.restored_mofubot(previous, candidate)
                         self.switch_containers(previous, candidate)
                         self.reload_nginx()
                         self.wait_restored(previous)

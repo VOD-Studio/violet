@@ -44,6 +44,8 @@ class FakeDeployment(DEPLOY.Deployment):
         self.outputs = []
         self.broken_mofubot = False
         self.mofubot_images = []
+        self.mofubot_container = None
+        self.fail_mofubot = None
         self.stopped = set()
         self.source_revision = None
         self.dirty_source = False
@@ -76,6 +78,9 @@ class FakeDeployment(DEPLOY.Deployment):
         if command[:3] == ["git", "merge-base", "--is-ancestor"]:
             code = 0 if self.superseded or command[3] == OLD_REVISION else 1
             return subprocess.CompletedProcess(command, code, "", "")
+        if command == ["docker", "inspect", "violet-mofubot"]:
+            found = self.mofubot_container
+            return subprocess.CompletedProcess(command, int(not found), json.dumps([found] if found else []), "")
         if command[:2] == ["docker", "cp"]:
             if ":/app/migrations/" in command[2]:
                 (Path(command[-1]) / "11_new.up.sql").write_text("SELECT 1;")
@@ -94,6 +99,13 @@ class FakeDeployment(DEPLOY.Deployment):
             self.schema_version = max(self.schema_version, 11)
         if arguments[0] == "up" and arguments[-1] == "mofubot":
             self.mofubot_images.append(manifest["mofubot_image"])
+            failure, self.fail_mofubot = self.fail_mofubot, None
+            started = "0001-01-01T00:00:00Z" if failure == "created" else "2026-12-25T00:34:19Z"
+            if failure != "missing":
+                self.mofubot_container = {"Image": self.inspect_image(manifest["mofubot_image"]),
+                                          "State": {"StartedAt": started}}
+            if failure:
+                raise DEPLOY.DeployError("mofubot switch failure")
         if arguments[0] == "up" and "api" in arguments:
             self.stopped.clear()
             self.up_count += 1
@@ -410,6 +422,18 @@ class Transactions(unittest.TestCase):
         self.assertEqual(self.deployment.mofubot_images, [self.MOFUBOT + "a" * 64])
         self.assertEqual(self.current()["mofubot_image"], self.MOFUBOT + "a" * 64)
 
+    def test_restoration_follows_the_actual_state_of_a_failed_mofubot_start(self):
+        for failure, expected in (("missing", "a"), ("created", "a"), ("started", "b")):
+            with self.subTest(failure=failure):
+                self.setUp()
+                self.deploy_mofubot()
+                self.restart_deployment()
+                self.deployment.fail_mofubot = failure
+                with self.assertRaisesRegex(DEPLOY.DeployError, "mofubot switch"):
+                    self.deploy_mofubot("b")
+                self.assertEqual(self.current()["mofubot_image"], self.MOFUBOT + expected * 64)
+                self.assertEqual(self.deployment.mofubot_images[-1], self.MOFUBOT + expected * 64)
+
     def test_broken_mofubot_does_not_block_site_restoration(self):
         self.deploy_mofubot()
         self.restart_deployment()
@@ -494,6 +518,7 @@ class Transactions(unittest.TestCase):
         self.deployment = FakeDeployment(self.args)
         self.deployment.live = dict(previous.live)
         self.deployment.schema_version = previous.schema_version
+        self.deployment.mofubot_container = previous.mofubot_container
 
     def rollback_to_bootstrap(self):
         self.deployment.execute()
