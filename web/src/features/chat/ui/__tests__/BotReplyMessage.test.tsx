@@ -11,6 +11,7 @@ import {
 import type { ReactElement, ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { isSilentBotReply } from "../../lib/bot-process";
+import { markMessageArrived } from "../../model/chat-live-replies";
 import type { BotReply, BotToolCall, ChatMessage } from "../../model/types";
 import { BotReplyMessage } from "../BotReplyMessage";
 
@@ -290,4 +291,13 @@ it("早先回复的思考、参数和结果照样能看", () => {
 	for (const text of ["分析问题", '{"q":"violet"}', "三条结果", "（连接超时）"]) {
 		expect(screen.getByText(text)).toBeTruthy();
 	}
+});
+
+it("刚到达的回复逐步写出，写完才列出来源", async () => {
+	markMessageArrived("reply-1");
+	render(view(botMessage({ tool_calls: [search] }, "虎尾兰喜欢散射光，冬天少浇水。")));
+	expect(screen.queryByText("虎尾兰喜欢散射光，冬天少浇水。")).toBeNull();
+	expect(screen.queryByRole("button", { name: /^\S*1 个来源$/ })).toBeNull();
+	await screen.findByText("虎尾兰喜欢散射光，冬天少浇水。", {}, { timeout: 3000 });
+	expect(await screen.findByRole("button", { name: /^\S*1 个来源$/ })).toBeTruthy();
 });

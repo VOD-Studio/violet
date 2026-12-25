@@ -1,5 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
+import { useStreamedText } from "../hooks/use-streamed-text";
 import { botSteps, isBotReplyActive } from "../lib/bot-process";
+import { isMessageJustArrived } from "../model/chat-live-replies";
 import type { BotReply, ChatMessage } from "../model/types";
 import { BotProcess, BotSourceStack } from "./BotProcess";
 import { BubbleShell, type BubbleShellProps } from "./bubble-shell";
@@ -52,6 +54,8 @@ export function BotReplyMessage({
 	const stalled = useStalled(reply, active);
 	const live = active && !stalled;
 	const steps = botSteps(reply, live);
+	const [fromStart] = useState(() => isMessageJustArrived(message.id));
+	const { text, writing } = useStreamedText(message.content ?? "", live, fromStart);
 	const unfinished = reply?.status === "failed" || stalled;
 	return (
 		<div
@@ -67,11 +71,11 @@ export function BotReplyMessage({
 				/>
 			)}
 			{standalone}
-			{message.content && !standalone && (
+			{text && !standalone && (
 				<BubbleShell mine={false} {...bubble}>
 					{replyPreview}
 					<ChatMessageContent
-						content={message.content}
+						content={text}
 						emote={emote}
 						mentions={message.mentions}
 						onImage={onImage}
@@ -79,14 +83,14 @@ export function BotReplyMessage({
 						viewerID={viewerID}
 						// 还没写完的网址不去取预览
 						separateLinkCards={
-							live
-								? { links: [], linkOnly: false, displayContent: message.content }
+							live || writing
+								? { links: [], linkOnly: false, displayContent: text }
 								: undefined
 						}
 					/>
 				</BubbleShell>
 			)}
-			{!live && message.content && (
+			{!live && !writing && message.content && (
 				<div className="mt-1 w-full min-w-0 empty:hidden">
 					<BotSourceStack steps={steps} />
 				</div>

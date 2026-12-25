@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, type Route, test } from "@playwright/test";
+import { expect, type Page, type Route, test } from "@playwright/test";
+import { chatPeer, prepareChat } from "./chat-harness";
 import { handle } from "./mock-data.mjs";
 
 const clientDir = join(import.meta.dirname, "..", "dist", "client");
@@ -56,11 +57,8 @@ const searched: MockStep = {
 	],
 };
 
-test("自动账号的回复随生成更新，断线后回查最新内容", async ({ page, context }) => {
-	await page.clock.setFixedTime(new Date(createdAt));
-	await context.addCookies([
-		{ name: "contract_admin", value: "1", url: "http://127.0.0.1:4173" },
-	]);
+/** 用可控的事件流代替 SSE，由 `emitChat` 逐条推送。 */
+async function controlChatEvents(page: Page) {
 	await page.addInitScript(() => {
 		const listeners = new Set<EventListenerOrEventListenerObject>();
 		class ControlledEventSource {
@@ -80,6 +78,20 @@ test("自动账号的回复随生成更新，断线后回查最新内容", async
 			}
 		};
 	});
+}
+
+const emitChat = (page: Page, payload: unknown) =>
+	page.evaluate(
+		(data) => (window as Window & { emitChat?: (payload: unknown) => void }).emitChat?.(data),
+		payload,
+	);
+
+test("自动账号的回复随生成更新，断线后回查最新内容", async ({ page, context }) => {
+	await page.clock.setFixedTime(new Date(createdAt));
+	await context.addCookies([
+		{ name: "contract_admin", value: "1", url: "http://127.0.0.1:4173" },
+	]);
+	await controlChatEvents(page);
 	let savedContent = "";
 	let savedStatus = "pending";
 	let savedRevision = 0;
@@ -185,28 +197,26 @@ test("自动账号的回复随生成更新，断线后回查最新内容", async
 		savedContent = content;
 		savedRevision++;
 		savedToolCalls = steps;
-		await page.evaluate(
-			(payload) =>
-				(window as Window & { emitChat?: (payload: unknown) => void }).emitChat?.(payload),
-			{
-				id,
-				type: "message.updated",
-				data: {
-					conversation_id: "c1",
-					message_id: "m1",
-					content,
-					bot_reply: message().bot_reply,
-				},
+		await emitChat(page, {
+			id,
+			type: "message.updated",
+			data: {
+				conversation_id: "c1",
+				message_id: "m1",
+				content,
+				bot_reply: message().bot_reply,
 			},
-		);
+		});
 		if (content) {
 			await expect(line).toHaveText(summary);
 			await expect(line).toHaveAttribute("aria-expanded", "false");
 			await expect(bubble).toContainText(content);
 			await expect(bubble.locator("[data-running]")).toHaveCount(0);
 		} else {
-			await expect(bubble.getByText(summary)).toBeVisible();
-			await expect(bubble.locator("[data-running]")).toHaveCount(1);
+			// 收起的明细里也有同样的文字和图标
+			const current = bubble.getByRole("button", { name: summary });
+			await expect(current).toBeVisible();
+			await expect(current.locator("[data-running]")).toHaveCount(1);
 			expect(await jumps(), "图标在动时气泡不跟着变高").toBe(1);
 		}
 		await expect(bubble.getByRole("status")).toHaveText(
@@ -225,11 +235,11 @@ test("自动账号的回复随生成更新，断线后回查最新内容", async
 	expect(expanded?.x, "展开过程不改变正文的左边缘").toBe(collapsed?.x);
 	expect(messageReads).toBe(initialReads);
 	savedContent = "断线后的最终正文";
-	await page.evaluate(
-		(payload) =>
-			(window as Window & { emitChat?: (payload: unknown) => void }).emitChat?.(payload),
-		{ id: "4", type: "message.updated", data: { conversation_id: "c1", message_id: "m1" } },
-	);
+	await emitChat(page, {
+		id: "4",
+		type: "message.updated",
+		data: { conversation_id: "c1", message_id: "m1" },
+	});
 	await expect(bubble).toContainText(savedContent);
 	expect(messageReads).toBeGreaterThan(initialReads);
 	await page.reload();
@@ -249,4 +259,84 @@ test("自动账号的回复随生成更新，断线后回查最新内容", async
 	expect(bounds).not.toBeNull();
 	expect(bounds?.x ?? -1).toBeGreaterThanOrEqual(0);
 	expect((bounds?.x ?? 0) + (bounds?.width ?? 0)).toBeLessThanOrEqual(375);
+});
+
+test("其他站点的机器人逐步写出回复，写完后换成正式消息时气泡不重建", async ({ page }) => {
+	await controlChatEvents(page);
+	await prepareChat(page);
+	await page.route("**/chat/conversations/c1/members", (route) =>
+		route.fulfill({
+			json: {
+				data: [
+					self,
+					{ ...chatPeer, is_bot: true, federation_id: "mofu@site-b.example" },
+				].map((user) => ({
+					user,
+					role: "member",
+					joined_at: createdAt,
+					is_muted: false,
+					can_speak: true,
+				})),
+			},
+		}),
+	);
+	const now = await page.evaluate(() => new Date().toISOString());
+	await emitChat(page, {
+		id: "1",
+		type: "member.changed",
+		occurred_at: now,
+		data: { conversation_id: "c1", user_id: chatPeer.id },
+	});
+	const first = "虎尾兰喜欢明亮的散射光。";
+	const full = `${first}冬天少浇水，盆土干透再浇一次，水分太多容易烂根。`;
+	const draft = (rev: number, content: string) =>
+		emitChat(page, {
+			type: "message.draft",
+			occurred_at: now,
+			data: {
+				conversation_id: "c1",
+				user_id: chatPeer.id,
+				txn_id: "t1",
+				rev,
+				content,
+				cancelled: false,
+				ttl_ms: 60_000,
+			},
+		});
+	await draft(1, first);
+	const bubble = page.locator('[data-testid^="chat-message-local:draft:"]');
+	await expect(bubble).toContainText(first);
+	await expect(bubble.getByRole("status")).toHaveText("正在回复");
+	await expect(bubble).toBeInViewport();
+	const node = await bubble.elementHandle();
+	await draft(2, full);
+	await expect(bubble).not.toContainText(full, { timeout: 100 });
+
+	await emitChat(page, {
+		id: "2",
+		type: "message.created",
+		occurred_at: now,
+		data: {
+			conversation_id: "c1",
+			message_id: "final",
+			sender_id: chatPeer.id,
+			txn_id: "t1",
+		},
+		message: {
+			id: "final",
+			conversation_id: "c1",
+			sender: { ...chatPeer, is_bot: true },
+			type: "text",
+			content: full,
+			reactions: [],
+			is_deleted: false,
+			created_at: now,
+		},
+	});
+	const final = page.getByTestId("chat-message-final");
+	await expect(final).toContainText(full);
+	await expect(bubble).toHaveCount(0);
+	expect(await node?.getAttribute("data-testid"), "沿用同一个气泡").toBe("chat-message-final");
+	expect(await node?.evaluate((element) => element.isConnected)).toBe(true);
+	await expect(final).toBeInViewport();
 });

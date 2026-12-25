@@ -12,6 +12,8 @@ import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { chatKeys } from "../../api/keys";
 import { useChatAlertStore } from "../../model/chat-alert-store";
+import { useChatLiveReplies } from "../../model/chat-live-replies";
+import { useChatTypingStore } from "../../model/chat-typing-store";
 import type { ChatConversation, ChatMessage } from "../../model/types";
 import { useChatStream } from "../useChatStream";
 
@@ -58,7 +60,7 @@ function setupStream() {
 			}),
 		);
 	};
-	return { client, wrapper, emit };
+	return { client, wrapper, emit, listeners };
 }
 
 afterEach(() => {
@@ -740,4 +742,37 @@ it("message.updated 新增或移除 @ 提及时刷新会话摘要以同步未读
 		expect(invalidate).toHaveBeenCalledWith({ queryKey: chatKeys.conversations() }),
 	);
 	expect(invalidate).toHaveBeenCalledWith({ queryKey: chatKeys.conversation("c1") });
+});
+
+it("其他站点的草稿逐次更新，由相同事务 ID 的正式消息取代", () => {
+	const { client, wrapper, listeners } = setupStream();
+	client.setQueryData(chatKeys.messages("c1"), cacheWith("旧消息"));
+	const send = (type: string, data: Record<string, unknown>, extra = {}) =>
+		act(() =>
+			listeners.get("chat")?.(
+				new MessageEvent("chat", {
+					data: JSON.stringify({
+						type,
+						occurred_at: new Date().toISOString(),
+						data: { conversation_id: "c1", ...data },
+						...extra,
+					}),
+				}),
+			),
+		);
+	renderHook(useChatStream, { wrapper });
+	useChatTypingStore.getState().setTyping("c1", "bot");
+	const draft = { user_id: "bot", txn_id: "t1", cancelled: false, ttl_ms: 60_000 };
+	send("message.draft", { ...draft, rev: 1, content: "你" });
+	send("message.draft", { ...draft, rev: 2, content: "你好" });
+	const [reply] = Object.values(useChatLiveReplies.getState().replies.c1);
+	expect(reply.content).toBe("你好");
+	expect(useChatTypingStore.getState().typing.c1).toEqual({});
+
+	send(
+		"message.created",
+		{ message_id: "final", sender_id: "bot", txn_id: "t1" },
+		{ id: "9", message: { ...message, id: "final", content: "你好。" } },
+	);
+	expect(useChatLiveReplies.getState().replies.c1[reply.id].messageID).toBe("final");
 });

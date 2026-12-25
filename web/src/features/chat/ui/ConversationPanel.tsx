@@ -15,6 +15,8 @@ import { useEmojiEmoteMap } from "../hooks/use-emoji-emote-map";
 import { useConversationScroll } from "../hooks/useConversationScroll";
 import { panelAppearanceUserIDs } from "../lib/appearance-users";
 import { conversationLabel, isGroupKind } from "../lib/conversation";
+import { mergeLiveReplies } from "../lib/live-messages";
+import { useChatLiveReplies } from "../model/chat-live-replies";
 import { retryChatMessage, useChatOutbox } from "../model/chat-outbox";
 import type { ChatConversation, ChatMedia, ChatMessage, ChatUser } from "../model/types";
 import { ChatAppearanceProvider } from "./appearance/ChatAppearanceProvider";
@@ -152,7 +154,14 @@ export function ConversationPanel({
 			),
 		[outbox, conversation.id, currentUserID],
 	);
+	const liveReplies = useChatLiveReplies((state) => state.replies[conversation.id]);
 	const messages = useMemo(() => {
+		const { settled, live } = mergeLiveReplies(
+			conversation.id,
+			serverMessages,
+			liveReplies,
+			memberData ?? [],
+		);
 		const confirmed = new Set(
 			serverMessages.map((message) => message.client_message_id).filter(Boolean),
 		);
@@ -163,12 +172,14 @@ export function ConversationPanel({
 		);
 		return [
 			...[
-				...serverMessages,
+				...settled,
 				...local.filter((entry) => !waiting.includes(entry)).map((entry) => entry.message),
 			].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()),
+			// 正式消息按写完的时间排序，写的时候就放在最后，到达时不会跳
+			...live,
 			...waiting.map((entry) => entry.message),
 		];
-	}, [serverMessages, outgoing]);
+	}, [serverMessages, outgoing, liveReplies, memberData, conversation.id]);
 	const pendingByID = useMemo(
 		() =>
 			new Map(
@@ -236,6 +247,8 @@ export function ConversationPanel({
 
 	const bubbleProps = (message: ChatMessage, isHead: boolean, lastInGroup = true) => {
 		const sending = pendingByID.get(message.id);
+		// 其他站点还没写完的回复不能操作
+		const unfinished = message.id in (liveReplies ?? {});
 		return {
 			animateIn: animateInIds.has(message.id),
 			conversationKind: conversation.kind,
@@ -250,15 +263,19 @@ export function ConversationPanel({
 			showSender: isHead,
 			lastInGroup,
 			showSenderName: isGroupKind(conversation.kind),
-			onDeleteMessage: canManage && !sending ? handleDeleteMessage : undefined,
+			onDeleteMessage: canManage && !sending && !unfinished ? handleDeleteMessage : undefined,
 			onImage: handleImage,
 			onImages: handleImages,
 			onVideo: handleVideo,
 			onMention: handleMention,
 			// 归档频道与归档的联邦会话只读：不能回复，回应也不能增删。
-			readOnly,
+			readOnly: readOnly || unfinished,
 			onReplyMessage:
-				!readOnly && message.type !== "system" && !message.is_deleted && !sending
+				!readOnly &&
+				!unfinished &&
+				message.type !== "system" &&
+				!message.is_deleted &&
+				!sending
 					? handleReplyMessage
 					: undefined,
 			onReplyToMessage:

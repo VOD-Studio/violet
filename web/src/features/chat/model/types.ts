@@ -267,6 +267,7 @@ export interface ChatEvent {
 		| "message.reaction.updated"
 		| "read.advanced"
 		| "typing.updated"
+		| "message.draft"
 		| "presence.updated";
 	version: number;
 	occurred_at: string;
@@ -295,6 +296,20 @@ export interface ChatTypingEventData {
 	conversation_id: string;
 	user_id: string;
 	is_typing: boolean;
+	ttl_ms?: number;
+}
+
+/** message.draft 事件的 data 载荷：其他站点正在生成的消息的当前全文，不持久化。 */
+export interface ChatDraftEventData {
+	conversation_id: string;
+	user_id: string;
+	/** 与正式消息的 message.created 事件里的 txn_id 相同。 */
+	txn_id: string;
+	/** 逐次递增。 */
+	rev: number;
+	/** 撤回时缺省。 */
+	content?: string;
+	cancelled: boolean;
 	ttl_ms?: number;
 }
 
