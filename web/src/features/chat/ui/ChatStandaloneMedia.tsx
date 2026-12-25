@@ -1,3 +1,4 @@
+import { useImageRetry } from "@shared/hooks/use-image-retry";
 import {
 	emojiMotionSrc,
 	emojiSizeClass,
@@ -7,6 +8,7 @@ import {
 import { PhotoStack } from "@shared/ui/photo-stack";
 import type { VideoSnapshot } from "@shared/ui/video-preview";
 import { cn } from "cn";
+import { ImageOff } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import type { ChatStandaloneMediaLayout } from "../lib/chat-media-layout";
 import type { ChatMedia } from "../model/types";
@@ -54,6 +56,47 @@ function galleryAspectClass(first: ChatMedia | undefined): string {
 	if (ratio > 1.2) return "aspect-4/3";
 	if (ratio < 0.85) return "aspect-3/4";
 	return "aspect-square";
+}
+
+function SingleImage({
+	media,
+	onImage,
+}: {
+	media: ChatMedia;
+	onImage: ChatStandaloneMediaProps["onImage"];
+}) {
+	const { attempt, waiting, failed, onError, retry } = useImageRetry();
+	const local = media.thumbnail?.startsWith("blob:");
+	return (
+		<button
+			type="button"
+			aria-label={failed ? "图片没加载出来，点击重试" : "查看图片"}
+			onClick={(event) => (failed ? retry() : onImage(media, event.currentTarget))}
+			className="group/photo relative block overflow-hidden rounded-2xl border border-edge-hairline/70 bg-muted/30 shadow-xs transition-transform active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+		>
+			{failed ? (
+				<span className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
+					<ImageOff aria-hidden="true" className="size-4 shrink-0" />
+					图片没加载出来，点击重试
+				</span>
+			) : (
+				<img
+					key={attempt}
+					src={media.thumbnail || media.url}
+					alt={media.alt || "聊天图片"}
+					style={singleImageStyle(media)}
+					className={cn(
+						"block max-h-80 max-w-64 object-cover sm:max-w-72",
+						waiting && "invisible",
+					)}
+					loading={local ? "eager" : "lazy"}
+					decoding={local ? "sync" : "auto"}
+					draggable={false}
+					onError={onError}
+				/>
+			)}
+		</button>
+	);
 }
 
 /**
@@ -169,29 +212,13 @@ export function ChatStandaloneMedia({
 	}
 
 	if (layout.kind === "image") {
-		const { media } = layout;
 		return (
 			<div
 				data-chat-standalone-media="image"
 				className={cn("flex flex-col", mine ? "items-end" : "items-start")}
 			>
 				{replyCapsule}
-				<button
-					type="button"
-					aria-label="查看图片"
-					onClick={(event) => onImage(media, event.currentTarget)}
-					className="group/photo relative block overflow-hidden rounded-2xl border border-edge-hairline/70 bg-muted/30 shadow-xs transition-transform active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-				>
-					<img
-						src={media.thumbnail || media.url}
-						alt={media.alt || "聊天图片"}
-						style={singleImageStyle(media)}
-						className="block max-h-80 max-w-64 object-cover sm:max-w-72"
-						loading={media.thumbnail?.startsWith("blob:") ? "eager" : "lazy"}
-						decoding={media.thumbnail?.startsWith("blob:") ? "sync" : "auto"}
-						draggable={false}
-					/>
-				</button>
+				<SingleImage media={layout.media} onImage={onImage} />
 				{captionSlot}
 			</div>
 		);

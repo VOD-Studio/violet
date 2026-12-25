@@ -17,6 +17,7 @@
  */
 
 import type { CommentEmoteRef } from "@entities/comment/model/types";
+import { useImageRetry } from "@shared/hooks/use-image-retry";
 import { MENTION_ALL } from "@shared/lib/mention-token";
 import { tierSizeClass } from "@shared/ui/emoji-text";
 import { Link } from "@tanstack/react-router";
@@ -236,6 +237,21 @@ export interface ChatMessageContentProps {
 	separateLinkCards?: ReturnType<typeof parseChatLinks>;
 }
 
+function InlineImage({ src, alt, className }: { src: string; alt: string; className?: string }) {
+	const { attempt, waiting, onError } = useImageRetry();
+	return (
+		<img
+			key={attempt}
+			src={src}
+			alt={alt}
+			className={cn(className, waiting && "invisible")}
+			loading="lazy"
+			draggable={false}
+			onError={onError}
+		/>
+	);
+}
+
 export const ChatMessageContent = memo(function ChatMessageContent({
 	content,
 	emote,
@@ -275,7 +291,7 @@ export const ChatMessageContent = memo(function ChatMessageContent({
 				}
 				const emoji = media.emoji_size !== undefined;
 				const img = (
-					<img
+					<InlineImage
 						src={media.thumbnail || media.url}
 						alt={media.alt || alt || "聊天图片"}
 						className={
@@ -289,8 +305,6 @@ export const ChatMessageContent = memo(function ChatMessageContent({
 									)
 								: (props.className as string | undefined)
 						}
-						loading="lazy"
-						draggable={false}
 					/>
 				);
 				if (!onImage) return img;
