@@ -288,7 +288,7 @@ func (b *Browser) dial(ctx context.Context) (*conn, error) {
 			return nil, err
 		}
 		req.Host = "localhost" // 浏览器拒绝用主机名访问调试接口
-		resp, err := outbound.Do(http.DefaultClient, req)
+		resp, err := outbound.Do(outbound.Client, req)
 		if err != nil {
 			return nil, fmt.Errorf("连不上浏览器：%w", err)
 		}

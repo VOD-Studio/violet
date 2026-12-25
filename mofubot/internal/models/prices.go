@@ -252,7 +252,7 @@ func loadPrices(ctx context.Context, address string) (map[string]listing, error)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := outbound.Do(http.DefaultClient, req)
+	resp, err := outbound.Do(outbound.Client, req)
 	if err != nil {
 		return nil, err
 	}

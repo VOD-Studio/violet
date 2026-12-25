@@ -39,6 +39,9 @@ func Transport(tune func(*http.Transport)) http.RoundTripper {
 // Retry 让 base 在没有连上对方时重新连接。连上之后才断开的，对方可能已经收到请求，不重发，避免重复收费或重复写入。
 func Retry(base http.RoundTripper) http.RoundTripper { return &transport{base} }
 
+// Client 是没有特别要求时用的客户端，自动重连，不限总时间，由调用方的 ctx 控制。
+var Client = &http.Client{Transport: Transport(nil)}
+
 // Do 发出请求，出错时返回 Plain 的说明，读取响应中途断开也一样。
 func Do(c *http.Client, req *http.Request) (*http.Response, error) {
 	resp, err := c.Do(req)
