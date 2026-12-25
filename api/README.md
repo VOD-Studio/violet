@@ -68,6 +68,8 @@ make api
 
 输入框的 `/` 命令提示来自 `GET /chat/conversations/{conversationId}/commands`：本站自动账号的命令向 MofuBot 查询，其他站点的机器人由边车通过 `ext.bot.commands` 能力查询。对方或边车没有这项能力时不显示它的命令，聊天不受影响。
 
+成员是不是机器人由所在站点声明，本站把声明存在影子用户上。边车默认不让机器人加入跨站群，所以群房间会上报 `bot_admission`，允许成员邀请机器人；升级前已经互联的群由 207 号迁移补发一次。其他站点的机器人由对方管理，本站不能关闭它的发言权限。
+
 后台路径 `/api/v1/admin/chat-federation/peers` 代理边车运行时白名单。读取需要 `chat:federation-view`，写入还需要 `chat:federation-manage`。生产初始化、反代和验收见[发布手册](../docs/deploy/release-runbook.md#kizuna-聊天联邦)。
 
 跨站图片由 Kizuna 拉取。浏览器通过消息响应中的同源 URL 查看图片，每次读取都校验房间成员身份。

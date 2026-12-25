@@ -19,7 +19,8 @@ func federationMembers(db *gorm.DB, room uuid.UUID) *gorm.DB {
 	return db.Table("chat_conversation_members m").Joins("JOIN users u ON u.id = m.user_id").
 		Joins("LEFT JOIN chat_federation_members f ON f.room_id = m.conversation_id AND f.user_id = m.user_id").
 		Where("m.conversation_id = ?", room).Select(`m.user_id::text AS local_user_id, coalesce(u.federation_id, '') AS federation_id,
-			u.federation_id IS NOT NULL AS is_shadow, coalesce(nullif(f.role, ''), m.role) AS role,
+			u.federation_id IS NOT NULL AS is_shadow,
+			u.federation_is_bot OR u.email LIKE '%@bot.violet.invalid' AS is_bot, coalesce(nullif(f.role, ''), m.role) AS role,
 			m.left_at IS NULL AS active, m.silenced AND coalesce(m.silenced_until > now(), true) AS muted, m.silenced_until AS muted_until`)
 }
 
@@ -76,6 +77,12 @@ func (r *ChatFederationRepository) ChangeMember(ctx context.Context, room uuid.U
 			return err
 		}
 		if in.Action == v1.MemberActionJoin {
+			// 加入事件先于资料刷新到达，标记只补不撤，撤销以资料为准。
+			if in.IsBot {
+				if err := tx.Exec("UPDATE users SET federation_is_bot = TRUE WHERE id = ? AND federation_id IS NOT NULL AND NOT federation_is_bot", user).Error; err != nil {
+					return err
+				}
+			}
 			if err := tx.Exec(`INSERT INTO chat_conversation_members (conversation_id, user_id, role) VALUES (?, ?, 'member')
 				ON CONFLICT (conversation_id, user_id) DO NOTHING`, room, user).Error; err != nil {
 				return err

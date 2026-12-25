@@ -149,7 +149,7 @@ func validFederatedAttachment(item v1.MediaItem) bool {
 	}
 	if appchat.IsFederationFile(item.MimeType) {
 		// 类型只能从文件名判断，不在白名单内的按未知附件显示说明文字。
-		if _, ok := upload.ChatFileMIME(upload.CleanFileName(item.Alt)); !ok {
+		if _, ok := upload.ChatFileMIME(appchat.FederationFileName(item)); !ok {
 			return false
 		}
 	}

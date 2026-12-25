@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	appchat "violet-api/internal/application/chat"
 	chat "violet-api/internal/domain/chat"
 	"violet-api/internal/domain/shared"
 	"violet-api/internal/domain/upload"
@@ -34,7 +36,7 @@ const sidecarTestSecret = "adapter-secret-for-violet-integration"
 func TestChatFederationSidecarInterop(t *testing.T) {
 	binary := os.Getenv("KIZUNA_TEST_BIN")
 	if binary == "" {
-		t.Skip("set KIZUNA_TEST_BIN to the Kizuna 0.1.0 executable")
+		t.Skip("set KIZUNA_TEST_BIN to the Kizuna executable")
 	}
 	ctx := context.Background()
 	a, b := setupIntegrationDB(t), setupIntegrationDB(t)
@@ -237,6 +239,138 @@ func TestChatFederationSidecarBotImage(t *testing.T) {
 	check(b, botB, uploadsB, mirror, repoA, room, addrA.local)
 }
 
+// 机器人在别的站点也要认得出来：能进群、能查到命令，歌曲和文件不降级成文字。
+func TestChatFederationSidecarBotMember(t *testing.T) {
+	binary := os.Getenv("KIZUNA_TEST_BIN")
+	if binary == "" {
+		t.Skip("set KIZUNA_TEST_BIN to the Kizuna executable")
+	}
+	ctx := context.Background()
+	a, b := setupIntegrationDB(t), setupIntegrationDB(t)
+	owner, guest := preseedAuthor(t, a), preseedAuthor(t, b)
+	bot := preseedBot(t, b)
+	room := uuid.New()
+	require.NoError(t, a.Create(&model.ChatConversation{ID: room, Kind: "room", Title: "跨站群聊", OwnerID: owner.UUID()}).Error)
+	require.NoError(t, a.Create(&model.ChatConversationMember{ConversationID: room, UserID: owner.UUID(), Role: "owner"}).Error)
+	repoA, repoB := NewChatFederationRepository(a, "site-a.example"), NewChatFederationRepository(b, "site-b.example")
+
+	commands := func(_ context.Context, asked, _ shared.ID) ([]appchat.BotCommand, error) {
+		require.Equal(t, bot, asked)
+		return []appchat.BotCommand{{Name: "点歌", Aliases: []string{"song"}, Description: "从歌单里唱一首"}}, nil
+	}
+	addrA := startFederationTestSite(t, binary, "site-a.example", chathttp.FederationAdapter(repoA, sidecarTestSecret, t.TempDir(), nil, nil, nil, nil))
+	addrB := startFederationTestSite(t, binary, "site-b.example", chathttp.FederationAdapter(repoB, sidecarTestSecret, t.TempDir(), nil, nil, nil, commands))
+	sidecarTestRequest(t, addrA.local, "/local/v1/peers", map[string]any{"domain": "site-b.example", "endpoint": addrB.public, "allow_insecure_http": true}, new(map[string]any))
+	sidecarTestRequest(t, addrB.local, "/local/v1/peers", map[string]any{"domain": "site-a.example", "endpoint": addrA.public, "allow_insecure_http": true}, new(map[string]any))
+	var federated v1.Room
+	sidecarTestRequest(t, addrA.local, "/local/v1/rooms/"+room.String()+"/federate", map[string]string{"actor_local_user_id": owner.String()}, &federated)
+	_, err := repoA.Invite(ctx, room, v1.InviteRemoteUserRequest{ActorLocalUserID: owner.String(), TargetFederationID: guest.String() + "@site-b.example", TxnID: "invite-guest"})
+	require.NoError(t, err)
+	var mirror shared.ID
+	require.Eventually(t, func() bool {
+		found, err := repoB.Mirror(ctx, federated.FederationRoomID)
+		if err != nil {
+			return false
+		}
+		mirror = shared.MustParseID(found.LocalRoomID)
+		_, err = NewChatRepository(b).FindByIDForMember(ctx, mirror, guest)
+		return err == nil
+	}, 12*time.Second, 100*time.Millisecond)
+
+	// 升级前互联的群没有上报过准入策略，机器人进不来，由迁移补发。
+	require.NoError(t, a.Exec(`SELECT chat_federation_emit('kizuna.room.access', ?, ?, ?, gen_random_uuid()::text, '{"join_rule":"invite","listed":false,"bot_admission":false}', '')`,
+		room.String(), federated.FederationRoomID, owner.UUID()).Error)
+	for _, direction := range []string{"down", "up"} {
+		script, err := os.ReadFile(filepath.Join(strings.TrimPrefix(migrationsAbsDir(t), "file:"), "207_federate_bot_identity."+direction+".sql"))
+		require.NoError(t, err)
+		require.NoError(t, a.Exec(string(script)).Error)
+	}
+	outbox, err := repoA.Outbox(ctx, "", 50, 0)
+	require.NoError(t, err)
+	var policies []string
+	for _, event := range outbox.Events {
+		if event.EventType == v1.EventRoomAccess {
+			policies = append(policies, string(event.Payload))
+		}
+	}
+	require.Len(t, policies, 2)
+	require.JSONEq(t, `{"join_rule":"invite","listed":false,"bot_admission":true}`, policies[1])
+	time.Sleep(time.Second)
+
+	member, err := chat.NewMember(mirror, bot, chat.MemberMember, time.Now())
+	require.NoError(t, err)
+	require.NoError(t, NewChatRepository(b).SaveMember(chat.WithFederationActor(ctx, guest), member))
+	address := bot.String() + "@site-b.example"
+	require.Eventually(t, func() bool {
+		members, err := repoA.Members(ctx, room)
+		if err != nil {
+			return false
+		}
+		for _, m := range members.Items {
+			if m.FederationID == address {
+				return m.Active && m.IsBot
+			}
+		}
+		return false
+	}, 12*time.Second, 100*time.Millisecond, "bot joins with its identity")
+	shadow, err := repoA.Shadow(ctx, address)
+	require.NoError(t, err)
+	require.True(t, shadow.IsBot)
+	account, err := NewUserRepository(a).FindByID(ctx, shared.MustParseID(shadow.LocalUserID))
+	require.NoError(t, err)
+	require.True(t, account.IsBot())
+
+	request, err := http.NewRequest(http.MethodGet, addrA.local+"/local/v1/rooms/"+room.String()+"/members/"+address+"/commands", nil)
+	require.NoError(t, err)
+	request.Header.Set("Authorization", "Bearer "+sidecarTestSecret)
+	response, err := http.DefaultClient.Do(request)
+	require.NoError(t, err)
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, response.StatusCode, "%s", body)
+	require.Contains(t, string(body), `"点歌"`)
+
+	rooms := NewChatRepository(b)
+	arrived := func(text string) (record v1.MessageRecord) {
+		require.Eventually(t, func() bool {
+			page, err := repoA.Messages(ctx, room, "", "", 50)
+			for _, m := range page.Items {
+				if err == nil && m.FallbackText == text {
+					record = m
+					return true
+				}
+			}
+			return false
+		}, 12*time.Second, 100*time.Millisecond, text)
+		return record
+	}
+
+	for _, tc := range []struct{ purpose, name, mime, kind, fallback string }{
+		{upload.PurposeChat, "song.mp3", "audio/mpeg", "voice", "[语音] 《晴天》"},
+		{upload.PurposeChatFile, "歌词.txt", "text/plain", "file", ""},
+	} {
+		file, err := upload.NewFile(shared.NewID(), bot, tc.purpose, tc.name, "/srv/"+tc.name, "/uploads/"+tc.name, 2048, tc.mime, "hash-"+tc.name)
+		require.NoError(t, err)
+		require.NoError(t, NewFileRepository(b).Save(ctx, file))
+		var message *chat.Message
+		if tc.kind == "voice" {
+			message, err = chat.NewVoiceMessage(mirror, bot, file.ID(), "《晴天》", tc.name, time.Now(), nil)
+		} else {
+			message, err = chat.NewFileMessage(mirror, bot, file.ID(), "", tc.name, time.Now(), nil)
+		}
+		require.NoError(t, err)
+		_, err = rooms.SaveMessage(ctx, message, []shared.ID{guest}, nil)
+		require.NoError(t, err)
+		if tc.fallback == "" {
+			tc.fallback = "文件：歌词.txt（2048 bytes）"
+		}
+		var row model.ChatMessage
+		require.NoError(t, a.First(&row, "id = ?", arrived(tc.fallback).LocalMessageID).Error)
+		require.Equal(t, tc.kind, row.MessageType)
+	}
+}
+
 func preseedBot(t *testing.T, db *gorm.DB) shared.ID {
 	t.Helper()
 	bot := preseedAuthor(t, db)
@@ -249,7 +383,12 @@ type federationSidecarAddresses struct{ public, local string }
 
 func startFederationTestSidecar(t *testing.T, binary string, db *gorm.DB, domain, uploads string) federationSidecarAddresses {
 	t.Helper()
-	adapter := httptest.NewServer(chathttp.FederationAdapter(NewChatFederationRepository(db, domain), sidecarTestSecret, uploads, nil, nil, nil, nil))
+	return startFederationTestSite(t, binary, domain, chathttp.FederationAdapter(NewChatFederationRepository(db, domain), sidecarTestSecret, uploads, nil, nil, nil, nil))
+}
+
+func startFederationTestSite(t *testing.T, binary, domain string, handler http.Handler) federationSidecarAddresses {
+	t.Helper()
+	adapter := httptest.NewServer(handler)
 	t.Cleanup(adapter.Close)
 	address := func() string {
 		listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -267,6 +406,7 @@ func startFederationTestSidecar(t *testing.T, binary string, db *gorm.DB, domain
 		"site":    map[string]string{"adapter_url": adapter.URL + "/adapter/v1"},
 		"storage": map[string]string{"path": filepath.Join(folder, "db.sqlite")},
 		"keys":    map[string]string{"file": keys},
+		"media":   map[string]any{"allowed_mime": []string{"image/gif", "audio/mpeg", "application/octet-stream"}},
 	})
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(cfg, data, 0600))

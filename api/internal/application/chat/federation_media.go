@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"cmp"
 	"context"
 	"crypto/md5"
 	"encoding/hex"
@@ -85,7 +86,7 @@ func buildFederatedMediaDTOs(message *domainchat.Message, items []v1.MediaItem) 
 	for _, item := range items {
 		image := MediaDTO{ID: item.MediaID, URL: base + url.PathEscape(item.MediaID), MIMEType: item.MimeType, Size: item.Size, Alt: item.Alt}
 		if IsFederationFile(item.MimeType) {
-			image.Name, image.Alt = domainupload.CleanFileName(item.Alt), ""
+			image.Name, image.Alt = FederationFileName(item), ""
 			image.MIMEType, _ = domainupload.ChatFileMIME(image.Name)
 		}
 		if _, size, ok := FederationEmojiMediaID(item.MediaID); ok {
@@ -268,6 +269,11 @@ func IsFederationFile(value string) bool {
 // FederationAttachmentMIME 判断是否为联邦聊天消息允许的附件类型（图片、视频、语音或文件）。
 func FederationAttachmentMIME(value string) bool {
 	return FederationImageMIME(value) || FederationVideoMIME(value) || FederationAudioMIME(value) || IsFederationFile(value)
+}
+
+// FederationFileName 返回跨站文件的显示名。旧版对端只会把文件名放在 alt。
+func FederationFileName(item v1.MediaItem) string {
+	return domainupload.CleanFileName(cmp.Or(item.Name, item.Alt))
 }
 
 // FederationMediaMaxBytes 返回对应 MIME 类型的联邦传输字节上限；不支持的类型返回 0。

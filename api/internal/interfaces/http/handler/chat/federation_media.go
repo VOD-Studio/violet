@@ -148,7 +148,7 @@ func (h *Handler) proxyFederatedFile(w http.ResponseWriter, r *http.Request, ite
 		return
 	}
 	defer res.Body.Close()
-	name := domainupload.CleanFileName(item.Alt)
+	name := appchat.FederationFileName(item)
 	head := make([]byte, domainupload.ChatFileHeadSize)
 	n, err := io.ReadFull(res.Body, head)
 	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) || res.StatusCode != http.StatusOK || res.ContentLength > domainupload.MaxChatFileSize {

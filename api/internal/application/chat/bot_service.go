@@ -197,7 +197,7 @@ func (s *BotService) reclaimableShell(ctx context.Context, username domainuser.U
 	if err != nil {
 		return nil, err
 	}
-	if !occupant.IsBot() {
+	if !occupant.IsBot() || occupant.IsShadow() {
 		return nil, domainuser.ErrUsernameExists
 	}
 	_, berr := s.bots.FindByUserID(ctx, occupant.GetID())

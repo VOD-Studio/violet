@@ -50,6 +50,7 @@ func toPO(u *user.User) model.User {
 		DisplayName:              u.DisplayName().String(),
 		Email:                    u.Email().String(),
 		FederationID:             federationID,
+		FederationIsBot:          federationID != nil && u.IsBot(),
 		PasswordHash:             u.PasswordHash().String(),
 		AvatarURL:                u.AvatarURL(),
 		CoverURL:                 u.CoverURL(),
@@ -124,7 +125,7 @@ func toDomain(po model.User) (*user.User, error) {
 	)
 	preferences := []string{}
 	if po.FederationID != nil {
-		u.WithFederationIdentity(*po.FederationID)
+		u.WithFederationIdentity(*po.FederationID, po.FederationIsBot)
 	}
 	if len(po.PublicReadingPreferences) > 0 {
 		if err := json.Unmarshal(po.PublicReadingPreferences, &preferences); err != nil {

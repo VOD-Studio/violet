@@ -47,7 +47,7 @@ func FederationAdapter(repo appchat.FederationStore, secret, uploadDir string, p
 	r.Route("/adapter/v1", func(r chi.Router) {
 		r.Get("/capabilities", func(w http.ResponseWriter, req *http.Request) {
 			capabilities := []string{
-				v1.CapabilityCoreText, v1.CapabilityCoreMedia, v1.CapabilityCoreReply, v1.CapabilityCoreEdit, v1.CapabilityCoreRedact,
+				v1.CapabilityCoreText, v1.CapabilityCoreMedia, v1.CapabilityCoreMediaFile, v1.CapabilityCoreMediaVoice, v1.CapabilityCoreReply, v1.CapabilityCoreEdit, v1.CapabilityCoreRedact,
 				v1.CapabilityExtReaction, v1.CapabilityExtSticker, v1.CapabilityExtPat, v1.CapabilityExtPoll,
 				v1.CapabilityCoreRead, v1.CapabilityCoreDM, v1.CapabilityCoreGovernance, v1.CapabilityCoreEphemeral,
 			}

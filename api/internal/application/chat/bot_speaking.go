@@ -33,5 +33,8 @@ func (s *Service) SetBotSilenced(ctx context.Context, ownerID, conversationID, b
 	if !user.IsBot() {
 		return domainshared.BadRequest("只能设置角色的发言权限")
 	}
+	if user.IsShadow() {
+		return domainshared.BadRequest("其他站点的机器人由对方管理")
+	}
 	return s.repo.SetMemberSilenced(ctx, conversationID, botUserID, silenced)
 }

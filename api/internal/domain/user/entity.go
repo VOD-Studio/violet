@@ -285,6 +285,8 @@ type User struct {
 	email Email
 	// federationID 仅影子用户持有，值为其他站点的联邦地址。
 	federationID string
+	// federationBot 对方站点声明该影子用户是机器人。
+	federationBot bool
 	// username 用户名（值对象，唯一登录标识）
 	username Username
 	// displayName 显示名（值对象，可空）。纯展示用途，空时回退 username
@@ -617,7 +619,12 @@ func (u *User) Email() Email { return u.email }
 // 规范形态是 bot+<自身用户 ID>@bot.violet.invalid。本地部分的 ID 必须一起核对：
 // 只看域名会把任何伪造该域邮箱的普通账号判成 bot，让「谁是机器人」由用户改邮箱
 // 自行决定。该规则同时被 bot 注册回收空壳用户名与内容作者身份展示依赖。
+//
+// 其他站点的成员没有本站凭证，是不是机器人由对方站点声明。
 func (u *User) IsBot() bool {
+	if u.federationID != "" {
+		return u.federationBot
+	}
 	local, domain, found := strings.Cut(u.email.String(), "@")
 	return found && domain == BotUserEmailDomain && local == "bot+"+u.GetID().String()
 }
@@ -628,9 +635,9 @@ func (u *User) IsShadow() bool {
 
 func (u *User) FederationID() string { return u.federationID }
 
-// WithFederationIdentity restores the remote address when reading a persisted shadow user.
-func (u *User) WithFederationIdentity(address string) *User {
-	u.federationID = address
+// WithFederationIdentity restores the remote identity when reading a persisted shadow user.
+func (u *User) WithFederationIdentity(address string, bot bool) *User {
+	u.federationID, u.federationBot = address, bot
 	return u
 }
 
