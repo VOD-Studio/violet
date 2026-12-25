@@ -16,8 +16,8 @@ import (
 )
 
 const (
-	// staleWithin 是从复用的连接发出请求到发现它早已断开的最长时间，超过这个时间对方可能已经在处理。
-	staleWithin = 3 * time.Second
+	// idleFor 是空闲连接的保留时间。服务商通常在一分钟左右关掉空闲连接，先于它关掉，就不会用已经失效的连接发请求。
+	idleFor = 20 * time.Second
 	// connectWithin 是反复尝试建立连接的总时间，超过后不再重试。
 	connectWithin = 30 * time.Second
 	maxTries      = 3
@@ -29,13 +29,14 @@ var retryWait = 300 * time.Millisecond
 // Transport 返回一份会自动重连的标准传输层，tune 用来修改设置，可以为 nil。
 func Transport(tune func(*http.Transport)) http.RoundTripper {
 	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.IdleConnTimeout = idleFor
 	if tune != nil {
 		tune(t)
 	}
 	return Retry(t)
 }
 
-// Retry 让 base 在请求没有送达对方时重发。请求可能已经送达时不重发，避免重复收费或重复写入。
+// Retry 让 base 在没有连上对方时重新连接。连上之后才断开的，对方可能已经收到请求，不重发，避免重复收费或重复写入。
 func Retry(base http.RoundTripper) http.RoundTripper { return &transport{base} }
 
 // Do 发出请求，出错时返回 Plain 的说明，读取响应中途断开也一样。
@@ -69,13 +70,8 @@ func (t *transport) CloseIdleConnections() {
 func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	begin := time.Now()
 	for try := 1; ; try++ {
-		var connected, reused atomic.Bool
-		var sent atomic.Int64
-		trace := &httptrace.ClientTrace{GotConn: func(info httptrace.GotConnInfo) {
-			reused.Store(info.Reused)
-			sent.Store(time.Now().UnixNano())
-			connected.Store(true)
-		}}
+		var connected atomic.Bool
+		trace := &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { connected.Store(true) }}
 		now := req.Clone(httptrace.WithClientTrace(req.Context(), trace))
 		if try > 1 && req.GetBody != nil {
 			body, err := req.GetBody()
@@ -88,18 +84,13 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		if err == nil || req.Context().Err() != nil {
 			return resp, err
 		}
-		unsent := !connected.Load() && (Dropped(err) || timeout(err))
-		stale := connected.Load() && reused.Load() && Dropped(err) && time.Since(time.Unix(0, sent.Load())) < staleWithin
-		if !connected.Load() {
-			err = unsentError{err}
-		}
-		if !unsent && !stale || try == maxTries || time.Since(begin) > connectWithin || req.Body != nil && req.Body != http.NoBody && req.GetBody == nil {
+		if connected.Load() {
 			return nil, err
 		}
-		if stale {
-			// 其他空闲连接多半也断了。
-			t.CloseIdleConnections()
-			continue
+		again := Dropped(err) || timeout(err)
+		err = unsentError{err}
+		if !again || try == maxTries || time.Since(begin) > connectWithin || req.Body != nil && req.Body != http.NoBody && req.GetBody == nil {
+			return nil, err
 		}
 		select {
 		case <-req.Context().Done():

@@ -103,24 +103,17 @@ func dropping(t *testing.T, drop int32) (address string, hits *atomic.Int32) {
 	return server.URL, hits
 }
 
-func TestStaleConnectionIsReplaced(t *testing.T) {
-	address, hits := dropping(t, 2)
-	c := &http.Client{Transport: Transport(nil)}
-	for range 2 {
-		if err := post(t, c, address); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if hits.Load() != 3 {
-		t.Errorf("复用的连接断开后应换新连接再发一次，共请求 %d 次", hits.Load())
-	}
-}
-
 func TestDeliveredRequestIsNotRepeated(t *testing.T) {
-	address, hits := dropping(t, 1)
-	err := post(t, &http.Client{Transport: Transport(nil)}, address)
-	if !errors.Is(err, errDropped) || hits.Load() != 1 {
-		t.Errorf("对方可能已经处理，不应重发：%v，请求 %d 次", err, hits.Load())
+	for _, drop := range []int32{1, 2} {
+		address, hits := dropping(t, drop)
+		c := &http.Client{Transport: Transport(nil)}
+		var err error
+		for range drop {
+			err = post(t, c, address)
+		}
+		if !errors.Is(err, errDropped) || hits.Load() != drop {
+			t.Errorf("连上之后断开时对方可能已经收到，无论连接是不是复用的都不应重发：%v，请求 %d 次", err, hits.Load())
+		}
 	}
 }
 
