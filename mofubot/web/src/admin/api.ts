@@ -152,8 +152,8 @@ export interface ModelConfig {
 	spend: Record<string, number>;
 	/** 每项任务最近 30 天的平均耗时，单位是毫秒 */
 	speed: Record<string, number>;
-	/** 最近一次调用失败、之后还没有成功过的模型，键为模型 ID */
-	faults: Record<string, { at: string; error: string }>;
+	/** 各项任务里最近一次调用失败、之后还没有成功过的模型，键依次为任务 ID 和模型 ID */
+	faults: Record<string, Record<string, { at: string; error: string }>>;
 }
 export interface ServiceStatus {
 	version: string;

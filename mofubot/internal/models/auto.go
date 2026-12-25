@@ -419,7 +419,7 @@ func (s *Service) ask(ctx context.Context, m Model, req llm.Request) (string, er
 	if m.MaxTokens == 0 {
 		m.MaxTokens = probeTokens
 	}
-	resp, err := s.generate(ctx, Call{Task: "test"}, m, req, func(llm.Delta) {})
+	resp, err := s.generate(ctx, Call{Task: taskTest}, m, req, func(llm.Delta) {})
 	if err != nil {
 		if unfit(err) {
 			err = errors.Join(errUnfit, err)
@@ -492,7 +492,7 @@ func (s *Service) probeEmbedding(ctx context.Context, m *Model) error {
 		}
 		start := time.Now()
 		vectors, err = embedder.Embed(ctx, m.Model, []string{"你好"})
-		s.record(Call{Task: "test"}, *m, llm.Usage{}, start, err)
+		s.record(Call{Task: taskTest}, *m, llm.Usage{}, start, err)
 		return vectors, err
 	})
 	return err
@@ -543,7 +543,7 @@ func (s *Service) findVoice(ctx context.Context, client llm.Provider, m *Model) 
 			asked["voice"] = remote
 		}
 		_, usage, err := speaker.Speak(ctx, m.Model, "你好", "", asked)
-		s.record(Call{Task: "test"}, *m, usage, start, err)
+		s.record(Call{Task: taskTest}, *m, usage, start, err)
 		if err == nil {
 			m.Extra = extra
 			return nil
@@ -568,7 +568,7 @@ func (s *Service) probeHearing(ctx context.Context, m *Model) error {
 		}
 		start := time.Now()
 		text, usage, err := listener.Listen(ctx, m.Model, llm.Silence(time.Second))
-		s.record(Call{Task: "test"}, *m, usage, start, err)
+		s.record(Call{Task: taskTest}, *m, usage, start, err)
 		return text, err
 	})
 	return err
