@@ -24,6 +24,8 @@ type process struct {
 	steps   []protocol.Step
 	started map[string]time.Time
 	thought int
+	// asked 是最近一次请求模型的时间。思考从这时算起：有的模型想完才一次给出摘要。
+	asked time.Time
 	// text 是已经写出的回答。
 	text string
 }
@@ -60,6 +62,9 @@ func (p *process) put(step protocol.Step) *protocol.Step {
 			p.started = map[string]time.Time{}
 		}
 		p.started[step.ID] = time.Now()
+		if step.Kind == protocol.StepThink && !p.asked.IsZero() {
+			p.started[step.ID] = p.asked
+		}
 		p.steps = append(p.steps, step)
 		return &p.steps[len(p.steps)-1]
 	}
@@ -110,6 +115,13 @@ func (r *run) think(text string) {
 	if shown != "" {
 		r.turn.emit(Event{Type: EventThinking, Text: shown})
 	}
+}
+
+// ponder 记下一段没有给出内容的思考，took 是用时。
+func (r *run) ponder(took time.Duration) {
+	r.show(func(p *process) *protocol.Step {
+		return p.put(protocol.Step{ID: newID(), Kind: protocol.StepThink, Status: "ok", MS: max(took.Milliseconds(), 1)})
+	})
 }
 
 // settle 结束正在进行的思考。

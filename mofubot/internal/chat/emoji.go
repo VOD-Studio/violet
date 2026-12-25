@@ -21,12 +21,21 @@ func emojiRules(emojis []string) string {
 // bracketed 不匹配 Markdown 链接的文字部分。
 var bracketed = regexp.MustCompile(`\[[^\[\]\s]{1,20}\](\(?)`)
 
-// dropUnknownEmojis 去掉模型编出来的表情，否则会原样显示成一串文字。
+// fullWidth 是写成全角括号的名字。其他站点来的消息里方括号会换成全角，模型容易跟着写。
+var fullWidth = regexp.MustCompile(`[\[［【]([^\[\]［］【】\s]{1,20})[\]］】]`)
+
+// dropUnknownEmojis 把括号写成全角的表情改回网站的写法，再去掉模型编出来的，否则会原样显示成一串文字。
 // 只在网站使用 [名字] 这种写法时处理，其他写法难以与正文区分。
 func dropUnknownEmojis(text string, emojis []string) string {
 	if !slices.ContainsFunc(emojis, func(v string) bool { return strings.HasPrefix(v, "[") && strings.HasSuffix(v, "]") }) || strings.Contains(text, "`") {
 		return text
 	}
+	text = fullWidth.ReplaceAllStringFunc(text, func(v string) string {
+		if token := "[" + fullWidth.FindStringSubmatch(v)[1] + "]"; slices.Contains(emojis, token) {
+			return token
+		}
+		return v
+	})
 	return bracketed.ReplaceAllStringFunc(text, func(v string) string {
 		if strings.HasSuffix(v, "(") || v == silence || v == voiceOnly || quote.MatchString(v) || slices.Contains(emojis, v) {
 			return v

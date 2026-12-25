@@ -36,7 +36,7 @@ export function WorkingDots({ icon = "", className }: WorkingDotsProps) {
 			viewBox="-12 -12 24 24"
 			aria-hidden="true"
 			data-running="true"
-			className={cn("ag-dots size-5 shrink-0", className)}
+			className={cn("ag-dots size-4 shrink-0", className)}
 		>
 			<g key={shown} className={leaving ? "wd-gather" : "wd-spread"}>
 				{shown === "orbit" && (

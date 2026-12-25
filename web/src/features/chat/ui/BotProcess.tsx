@@ -88,9 +88,9 @@ function SiteStack({ sources }: { sources: BotStep["sources"] }) {
 		...new Map(sources.map((source) => [sourceHost(source.url), source.url])).entries(),
 	];
 	return (
-		<span className="flex shrink-0 -space-x-1.5">
+		<span className="flex shrink-0 -space-x-1">
 			{sites.slice(0, STACKED_ICONS).map(([host, url]) => (
-				<BotSourceIcon key={host} url={url} className="size-5 ring-2 ring-background" />
+				<BotSourceIcon key={host} url={url} className="size-4 ring-2 ring-background" />
 			))}
 		</span>
 	);
@@ -141,11 +141,13 @@ function Step({ step }: { step: BotStep }) {
 				controls={panelID}
 				onToggle={detailed ? () => setOpened(!open) : undefined}
 			>
-				<AgentIcon
-					key={step.state}
-					name={step.state === "failed" ? "failed" : thinking ? "think" : step.icon}
-					running={running}
-				/>
+				{running ? (
+					<WorkingDots icon={thinking ? "think" : step.icon} />
+				) : (
+					<AgentIcon
+						name={step.state === "failed" ? "failed" : thinking ? "think" : step.icon}
+					/>
+				)}
 				<span className="flex min-w-0 items-baseline gap-2">
 					<span className={cn("shrink-0", running && "chat-bot-working")}>
 						{thinking ? "想了想" : step.title}
@@ -169,7 +171,7 @@ function Step({ step }: { step: BotStep }) {
 			{step.tasks.length > 0 && <AgentCrew tasks={step.tasks} className="pb-1" />}
 			{detailed && (
 				<Collapse id={panelID} open={open}>
-					<div className="ps-7 pb-2 wrap-anywhere">
+					<div className="ps-6 pb-2 wrap-anywhere">
 						{thinking && <p className="whitespace-pre-wrap">{step.text}</p>}
 						{step.sources.length > 0 && (
 							<BotSourceList sources={step.sources} className="mt-0.5" />

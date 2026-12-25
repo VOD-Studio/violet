@@ -1,10 +1,8 @@
 /*
- * 自动账号的过程图标与加载动画。
- * 图形在 features/chat/ui/agent/，这里只写动作：只有带 data-running 的图标会动，停下后是静止的样子。
+ * 自动账号回答过程的小点、小助手与换行动画。
+ * 图形在 features/chat/ui/agent/，这里只写动作：只有带 data-running 的会动，停下后是静止的样子。
  */
 .ag-icon {
-	--ag-deep: oklch(from var(--ag-base) calc(l - 0.14) c h);
-	--ag-lite: oklch(from var(--ag-base) calc(l + 0.15) calc(c * 0.55) h);
 	--ag-paper: oklch(from var(--ag-base) 0.985 0.012 h);
 	overflow: visible;
 	fill: none;
@@ -21,10 +19,6 @@
 	--ag-base: oklch(from var(--category-1) 0.65 0.17 calc(h - 4));
 }
 
-.ag-teal {
-	--ag-base: oklch(from var(--category-5) 0.71 0.12 calc(h + 5));
-}
-
 .ag-green {
 	--ag-base: oklch(from var(--category-3) 0.7 0.15 calc(h + 22));
 }
@@ -33,45 +27,12 @@
 	--ag-base: oklch(from var(--category-2) 0.74 0.155 calc(h - 28));
 }
 
-.ag-pink {
-	--ag-base: oklch(from var(--category-6) 0.69 0.18 calc(h - 8));
-}
-
-.ag-coral {
-	--ag-base: oklch(from var(--category-6) 0.67 0.17 calc(h + 15));
-}
-
 .ag-icon .ag-base {
 	fill: var(--ag-base);
 }
 
-.ag-icon .ag-lite {
-	fill: var(--ag-lite);
-}
-
-.ag-icon .ag-deep {
-	fill: var(--ag-deep);
-}
-
 .ag-icon .ag-paper {
 	fill: var(--ag-paper);
-}
-
-/* 唯一的点缀色，暖黄 */
-.ag-icon .ag-accent {
-	fill: oklch(from var(--category-2) 0.83 0.15 calc(h - 2));
-}
-
-.ag-icon .ag-s-base {
-	stroke: var(--ag-base);
-}
-
-.ag-icon .ag-s-lite {
-	stroke: var(--ag-lite);
-}
-
-.ag-icon .ag-s-deep {
-	stroke: var(--ag-deep);
 }
 
 .ag-icon .ag-s-paper {
@@ -81,16 +42,6 @@
 .ag-icon * {
 	transform-box: fill-box;
 	transform-origin: center;
-}
-
-/* 图形自己写的 transform 按画布坐标算 */
-.ag-icon [transform] {
-	transform-box: view-box;
-	transform-origin: 0 0;
-}
-
-.ag-icon .ag-draw {
-	stroke-dasharray: 1;
 }
 
 /* 进行中的小点统一用一种暖橙色，做的是什么事由动作和文字区分 */
@@ -140,7 +91,7 @@
 		}
 	}
 
-	/* ---- 通用动作 ---- */
+	/* ---- 小助手的动作 ---- */
 
 	[data-running] .ag-blink {
 		animation: ag-blink 3.4s infinite;
@@ -179,42 +130,7 @@
 		}
 	}
 
-	[data-running] .ag-draw {
-		animation: ag-draw 2.2s ease-in-out infinite;
-	}
-
-	@keyframes ag-draw {
-		0%,
-		10% {
-			stroke-dashoffset: 1;
-			opacity: 0;
-		}
-		14% {
-			opacity: 1;
-		}
-		45%,
-		85% {
-			stroke-dashoffset: 0;
-			opacity: 1;
-		}
-		100% {
-			stroke-dashoffset: 0;
-			opacity: 0;
-		}
-	}
-
-	/* 后面各个动作的 animation 简写会把延迟清零，这里多写一次类名压过它们 */
-	[data-running] .ag-later.ag-later {
-		animation-delay: 0.22s;
-	}
-
-	[data-running] .ag-last.ag-last {
-		animation-delay: 0.44s;
-	}
-
-	/* ---- 各种步骤 ---- */
-
-	/* 放大镜绕着小圈找 */
+	/* 忙着的助手绕着小圈找 */
 	[data-running] .ag-roam {
 		animation: ag-roam 2.4s ease-in-out infinite;
 	}
@@ -232,291 +148,6 @@
 		}
 		75% {
 			transform: translate(0, 1.8px) rotate(-2deg);
-		}
-	}
-
-	/* 地球转 */
-	[data-running] .ag-spin-y {
-		animation: ag-spin-y 1.8s linear infinite;
-	}
-
-	@keyframes ag-spin-y {
-		0% {
-			transform: scaleX(1);
-		}
-		50% {
-			transform: scaleX(-1);
-		}
-		100% {
-			transform: scaleX(1);
-		}
-	}
-
-	@keyframes ag-turn {
-		to {
-			transform: rotate(360deg);
-		}
-	}
-
-	/* 翻页 */
-	.ag-icon .ag-flip {
-		transform-origin: left center;
-	}
-
-	[data-running] .ag-flip {
-		animation: ag-flip 1.5s ease-in-out infinite;
-	}
-
-	@keyframes ag-flip {
-		0%,
-		12% {
-			transform: scaleX(1);
-		}
-		88%,
-		100% {
-			transform: scaleX(-1);
-		}
-	}
-
-	/* 从盒子里抽卡片 */
-	[data-running] .ag-card-a {
-		animation: ag-card 1.6s ease-in-out infinite;
-	}
-
-	[data-running] .ag-card-b {
-		animation: ag-card 1.6s ease-in-out -0.8s infinite;
-	}
-
-	@keyframes ag-card {
-		0%,
-		100% {
-			transform: translateY(3px);
-		}
-		50% {
-			transform: translateY(-2.4px);
-		}
-	}
-
-	/* 两个气泡轮流冒出来 */
-	[data-running] .ag-pop-a {
-		animation: ag-pop 1.8s ease-in-out infinite;
-	}
-
-	[data-running] .ag-pop-b {
-		animation: ag-pop 1.8s ease-in-out -0.9s infinite;
-	}
-
-	@keyframes ag-pop {
-		0%,
-		100% {
-			transform: scale(0.84);
-		}
-		35%,
-		60% {
-			transform: scale(1.06);
-		}
-	}
-
-	/* 云里的三个点依次跳 */
-	[data-running] .ag-hop {
-		animation: ag-hop 1.2s ease-in-out infinite;
-	}
-
-	@keyframes ag-hop {
-		0%,
-		60%,
-		100% {
-			transform: translateY(0.6px);
-		}
-		30% {
-			transform: translateY(-1.8px);
-		}
-	}
-
-	/* 闹钟：指针飞转，隔一会儿抖一下 */
-	.ag-icon .ag-minute {
-		transform-origin: center bottom;
-	}
-
-	.ag-icon .ag-hour {
-		transform-origin: left center;
-	}
-
-	[data-running] .ag-minute {
-		animation: ag-turn 1.2s linear infinite;
-	}
-
-	[data-running] .ag-hour {
-		animation: ag-turn 7.2s linear infinite;
-	}
-
-	[data-running] .ag-ring {
-		animation: ag-ring 2.4s infinite;
-	}
-
-	@keyframes ag-ring {
-		0%,
-		72%,
-		100% {
-			transform: rotate(0);
-		}
-		76%,
-		84%,
-		92% {
-			transform: rotate(-9deg);
-		}
-		80%,
-		88%,
-		96% {
-			transform: rotate(9deg);
-		}
-	}
-
-	.ag-icon .ag-bar {
-		transform-origin: center bottom;
-	}
-
-	[data-running] .ag-bar {
-		animation: ag-bar 1.1s ease-in-out infinite alternate;
-	}
-
-	@keyframes ag-bar {
-		from {
-			transform: scaleY(0.4);
-		}
-		to {
-			transform: scaleY(1.12);
-		}
-	}
-
-	/* 太阳升起来 */
-	[data-running] .ag-sun {
-		animation: ag-sun 2.2s ease-in-out infinite;
-	}
-
-	@keyframes ag-sun {
-		0%,
-		8% {
-			opacity: 0;
-			transform: translateY(6px) scale(0.6);
-		}
-		45%,
-		85% {
-			opacity: 1;
-			transform: translateY(0) scale(1.1);
-		}
-		100% {
-			opacity: 0;
-			transform: translateY(0) scale(1.1);
-		}
-	}
-
-	.ag-icon .ag-swing {
-		transform-origin: center bottom;
-	}
-
-	[data-running] .ag-swing {
-		animation: ag-swing 0.9s ease-in-out infinite alternate;
-	}
-
-	@keyframes ag-swing {
-		from {
-			transform: rotate(-9deg) translateY(1px);
-		}
-		50% {
-			transform: rotate(0) translateY(-1.4px);
-		}
-		to {
-			transform: rotate(9deg) translateY(1px);
-		}
-	}
-
-	[data-running] .ag-float {
-		animation: ag-float 1.8s ease-out infinite;
-	}
-
-	[data-running] .ag-float.ag-later.ag-later {
-		animation-delay: -0.9s;
-	}
-
-	@keyframes ag-float {
-		0% {
-			opacity: 0;
-			transform: translateY(5px) scale(0.6);
-		}
-		35% {
-			opacity: 1;
-		}
-		100% {
-			opacity: 0;
-			transform: translateY(-5px) rotate(18deg);
-		}
-	}
-
-	[data-running] .ag-wave {
-		animation: ag-wave 0.9s ease-in-out infinite alternate;
-	}
-
-	[data-running] .ag-wave:nth-child(2) {
-		animation-duration: 0.7s;
-		animation-delay: -0.5s;
-	}
-
-	[data-running] .ag-wave:nth-child(3) {
-		animation-duration: 0.56s;
-		animation-delay: -0.2s;
-	}
-
-	[data-running] .ag-wave:nth-child(4) {
-		animation-duration: 0.76s;
-		animation-delay: -0.9s;
-	}
-
-	[data-running] .ag-wave:nth-child(5) {
-		animation-delay: -0.3s;
-	}
-
-	@keyframes ag-wave {
-		from {
-			transform: scaleY(0.35);
-		}
-		to {
-			transform: scaleY(1.15);
-		}
-	}
-
-	.ag-icon .ag-scribble {
-		transform-origin: left bottom;
-	}
-
-	[data-running] .ag-scribble {
-		animation: ag-scribble 1.1s ease-in-out infinite;
-	}
-
-	@keyframes ag-scribble {
-		0%,
-		100% {
-			transform: translate(0, 0) rotate(0);
-		}
-		25% {
-			transform: translate(1.6px, -1px) rotate(5deg);
-		}
-		50% {
-			transform: translate(2.6px, 0) rotate(-2deg);
-		}
-		75% {
-			transform: translate(4px, -1px) rotate(5deg);
-		}
-	}
-
-	[data-running] .ag-beat {
-		animation: ag-beat 1s ease-in-out infinite;
-	}
-
-	@keyframes ag-beat {
-		50% {
-			opacity: 0.4;
-			transform: scale(1.5);
 		}
 	}
 
@@ -654,19 +285,6 @@
 			offset-distance: 100%;
 			opacity: 0;
 		}
-	}
-}
-
-/* 不动时也看得出是什么图形 */
-.ag-icon .ag-flip,
-.ag-icon .ag-float {
-	visibility: hidden;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-	[data-running] .ag-flip,
-	[data-running] .ag-float {
-		visibility: visible;
 	}
 }
 

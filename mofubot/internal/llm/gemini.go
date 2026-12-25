@@ -125,6 +125,7 @@ func (p *gemini) Generate(ctx context.Context, req Request, emit func(Delta)) (*
 		}
 		if u := chunk.UsageMetadata; u.Prompt > 0 {
 			resp.Usage = Usage{Input: u.Prompt, Output: u.Output + u.Thoughts, Cached: u.Cached}
+			resp.Thought = resp.Thought || u.Thoughts > 0
 		}
 		for _, c := range chunk.Candidates {
 			for _, raw := range c.Content.Parts {

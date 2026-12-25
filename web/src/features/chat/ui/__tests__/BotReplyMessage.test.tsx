@@ -287,10 +287,16 @@ it("早先回复的思考、参数和结果照样能看", () => {
 			}),
 		),
 	);
-	expect(screen.getByRole("button", { name: "web_search、web_fetch" })).toBeTruthy();
+	expect(screen.getByRole("button", { name: "想了一下 · web_search、web_fetch" })).toBeTruthy();
 	for (const text of ["分析问题", '{"q":"violet"}', "三条结果", "（连接超时）"]) {
 		expect(screen.getByText(text)).toBeTruthy();
 	}
+});
+
+it("没有给出内容的短暂思考也写进小结", () => {
+	const brief = { ...thought, text: undefined, duration_ms: 400 };
+	render(view(botMessage({ tool_calls: [brief, search] })));
+	expect(screen.getByRole("button", { name: "想了一下 · 看了 1 个来源" })).toBeTruthy();
 });
 
 it("刚到达的回复逐步写出，写完才列出来源", async () => {

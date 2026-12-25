@@ -101,3 +101,66 @@ func TestGeminiFallsBackToThinkingBudget(t *testing.T) {
 		t.Errorf("应返回第一次的说明，得到 %v", err)
 	}
 }
+
+// OpenAI 兼容接口上的 Gemini 要写在 extra_body 里才给出思考，内容包在 <thought> 里，标签可能被拆到两段。
+func TestGeminiThoughtsOverOpenAI(t *testing.T) {
+	var sent []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		raw, _ := json.Marshal(map[string]any{"extra_body": body["extra_body"], "effort": body["reasoning_effort"]})
+		sent = append(sent, string(raw))
+		if body["extra_body"] != nil && body["model"] == "gemini-3.5-flash-relay" {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":{"message":"Unknown name extra_body"}}`)
+			return
+		}
+		for _, v := range []string{"<tho", "ught>先想", "一想</tho", "ught>\n\n好", "的，a<b"} {
+			raw, _ := json.Marshal(v)
+			_, _ = fmt.Fprintf(w, `data: {"choices":[{"delta":{"content":%s}}]}`+"\n\n", raw)
+		}
+		_, _ = io.WriteString(w, `data: {"choices":[{"delta":{},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
+	}))
+	defer server.Close()
+	provider := &openAI{ProviderConfig{BaseURL: server.URL}}
+	for _, model := range []string{"google/gemini-3.5-flash", "gemini-3.5-flash-relay", "gemini-3.5-flash-relay"} {
+		var thinking, text strings.Builder
+		resp, err := provider.Generate(t.Context(), Request{Model: model, Thinking: ThinkingMax, Messages: []Message{UserText("在吗")}}, func(d Delta) {
+			thinking.WriteString(d.Thinking)
+			text.WriteString(d.Text)
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if thinking.String() != "先想一想" || text.String() != "好的，a<b" || resp.Message.Text() != "好的，a<b" || !resp.Thought {
+			t.Errorf("%s：思考 %q，正文 %q，%+v", model, thinking.String(), text.String(), resp)
+		}
+	}
+	compat, plain := `{"effort":null,"extra_body":{"google":{"thinking_config":{"include_thoughts":true,"thinking_level":"high"}}}}`, `{"effort":"max","extra_body":null}`
+	if want := []string{compat, compat, plain, plain}; !slices.Equal(sent, want) {
+		t.Errorf("得到 %v，应为 %v", sent, want)
+	}
+}
+
+func TestThoughtSplitterKeepsPlainText(t *testing.T) {
+	for in, want := range map[string][2]string{
+		"好的":                   {"", "好的"},
+		"<th":                  {"", "<th"},
+		"<b>粗</b>":             {"", "<b>粗</b>"},
+		"说说 <think> 标签":        {"", "说说 <think> 标签"},
+		"<think>想</think>答":    {"想", "答"},
+		"<thought>没写完</thou":   {"没写完</thou", ""},
+		"\n<think>a<b</think>": {"a<b", ""},
+	} {
+		var s thoughtSplitter
+		var got [2]string
+		for _, c := range strings.Split(in, "") {
+			thinking, spoken := s.push(c, false)
+			got[0], got[1] = got[0]+thinking, got[1]+spoken
+		}
+		thinking, spoken := s.push("", true)
+		if got[0], got[1] = got[0]+thinking, got[1]+spoken; got != want {
+			t.Errorf("%q 得到 %q，应为 %q", in, got, want)
+		}
+	}
+}
