@@ -6,16 +6,26 @@ import { createParticleField } from "../lib/particles";
 const BAR_STEP = 4;
 const BAR_WIDTH = 2;
 const WAVE_HEIGHT = 24;
-/** 波形还没到时的样子，起伏很小，只表示这里会有波形。 */
+/** 没有波形时的样子，起伏很小，只表示这里是声音。 */
 const placeholderBar = (i: number) =>
 	0.16 + 0.24 * Math.abs(Math.sin(i * 0.9) * Math.sin(i * 0.23));
+function wavePath(values: readonly number[]): string {
+	return values
+		.map((value, i) => {
+			const height = Math.max(0.01, value * (WAVE_HEIGHT - BAR_WIDTH));
+			return `M${i * BAR_STEP + BAR_WIDTH / 2} ${((WAVE_HEIGHT - height) / 2).toFixed(2)}v${height.toFixed(2)}`;
+		})
+		.join("");
+}
 /** 粒子可以飘出波形的范围，与画布的外扩一致。 */
 const PARTICLE_MARGIN = 16;
 
 export interface VoiceWaveformProps {
 	audioRef: RefObject<HTMLAudioElement | null>;
-	/** 每条竖线的高度，0 到 1；没有波形时全部传 0，显示为一排圆点。 */
+	/** 每条竖线的高度，0 到 1。没有波形时只用到条数。 */
 	bars: readonly number[];
+	/** 还不知道波形：显示占位的起伏，放的时候跟着动。 */
+	unknown?: boolean;
 	/** 总秒数，为 0 时还不能拖动。 */
 	duration: number;
 	currentTime: number;
@@ -40,6 +50,7 @@ function useArriving(loading: boolean): boolean {
 export function VoiceWaveform({
 	audioRef,
 	bars,
+	unknown = false,
 	duration,
 	currentTime,
 	playing,
@@ -56,12 +67,39 @@ export function VoiceWaveform({
 	const pressedIdle = useRef(false);
 	const reduced = useReducedMotion();
 	const width = bars.length * BAR_STEP - (BAR_STEP - BAR_WIDTH);
-	const path = (loading ? bars.map((_, i) => placeholderBar(i)) : bars)
-		.map((value, i) => {
-			const height = Math.max(0.01, value * (WAVE_HEIGHT - BAR_WIDTH));
-			return `M${i * BAR_STEP + BAR_WIDTH / 2} ${((WAVE_HEIGHT - height) / 2).toFixed(2)}v${height.toFixed(2)}`;
-		})
-		.join("");
+	const count = bars.length;
+	const path = wavePath(unknown || loading ? bars.map((_, i) => placeholderBar(i)) : bars);
+	const pathRef = useRef(path);
+	pathRef.current = path;
+
+	// 不知道波形时用起伏表示正在出声，不是真实的音量
+	const swaying = unknown && playing && !reduced;
+	useEffect(() => {
+		const lines = rootRef.current?.querySelectorAll("path");
+		if (!lines || !swaying) return;
+		let frame = 0;
+		const step = (now: number) => {
+			const d = wavePath(
+				Array.from(
+					{ length: count },
+					(_, i) =>
+						0.12 +
+						0.7 *
+							Math.abs(
+								Math.sin(now / 260 + i * 0.55) * Math.sin(now / 710 + i * 0.21),
+							),
+				),
+			);
+			for (const line of lines) line.setAttribute("d", d);
+			frame = requestAnimationFrame(step);
+		};
+		frame = requestAnimationFrame(step);
+		return () => {
+			cancelAnimationFrame(frame);
+			// 期间直接改了节点，React 不知道，这里换回它最后画的样子
+			for (const line of lines) line.setAttribute("d", pathRef.current);
+		};
+	}, [swaying, count]);
 
 	// 播放时逐帧推进。timeupdate 每秒只有几次，直接用会一跳一跳的
 	useEffect(() => {

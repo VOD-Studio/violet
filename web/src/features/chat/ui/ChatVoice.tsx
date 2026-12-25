@@ -6,6 +6,7 @@ import {
 	cachedVoiceWave,
 	downloadVoice,
 	estimateVoiceSeconds,
+	loadSongWave,
 	loadVoice,
 	resample,
 	streamsVoice,
@@ -38,6 +39,13 @@ function useVoiceFile(media: ChatVoiceProps["media"]) {
 		() => downloadVoice({ url, size }).then((next) => next && setFile(next)),
 		[url, size],
 	);
+	// 先前没取到波形的，放起来以后再补
+	const catchUp = useCallback(async () => {
+		const next = streamsVoice(size)
+			? await loadSongWave({ url, size })
+			: (await loadVoice({ url, size }))?.wave;
+		if (next) setWave(next);
+	}, [url, size]);
 	useEffect(() => {
 		const root = rootRef.current;
 		if (!root) return;
@@ -76,13 +84,18 @@ function useVoiceFile(media: ChatVoiceProps["media"]) {
 		setSource(address);
 		return () => URL.revokeObjectURL(address);
 	}, [file]);
-	return { rootRef, wave, source, waiting, download };
+	return { rootRef, wave, source, waiting, download, catchUp };
 }
 
 /** 气泡里的一条语音：播放键、波形和时长，文字默认收起。 */
 export function ChatVoice({ media, text, children }: ChatVoiceProps) {
-	const { rootRef, wave, source, waiting, download } = useVoiceFile(media);
+	const { rootRef, wave, source, waiting, download, catchUp } = useVoiceFile(media);
 	const voice = useVoicePlayback(media.url, wave?.seconds, source);
+	const sounding = voice.playing && !voice.buffering;
+	const missing = !wave;
+	useEffect(() => {
+		if (sounding && missing) void catchUp();
+	}, [sounding, missing, catchUp]);
 	const [textOpen, setTextOpen] = useState(false);
 	const textId = useId();
 	// 宽度按第一次的估计定下，波形下载好以后气泡不会突然变宽
@@ -117,6 +130,7 @@ export function ChatVoice({ media, text, children }: ChatVoiceProps) {
 							className="min-w-0 shrink text-(--voice-accent)"
 							audioRef={voice.audioRef}
 							bars={bars}
+							unknown={missing}
 							duration={voice.failed ? 0 : voice.duration}
 							currentTime={voice.currentTime}
 							playing={voice.playing}
@@ -155,9 +169,13 @@ export function ChatVoice({ media, text, children }: ChatVoiceProps) {
 								? voice.started
 									? `${formatTime(voice.currentTime)} / ${total}`
 									: total
-								: waiting
-									? "正在取语音"
-									: "点播放收听"}
+								: voice.started
+									? formatTime(voice.currentTime)
+									: waiting
+										? "正在取语音"
+										: voice.playing
+											? "正在缓冲"
+											: "点播放收听"}
 					</p>
 				</div>
 			</div>

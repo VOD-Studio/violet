@@ -96,7 +96,7 @@ it("文字默认收起，点按钮才显示；没有文字时不出现按钮", (
 	expect(screen.queryByRole("button", { name: /语音文字/ })).toBeNull();
 });
 
-it("读不到波形时画圆点，仍能播放；说得越久波形越宽", async () => {
+it("读不到波形时画占位的起伏，仍能播放；说得越久波形越宽", async () => {
 	const { container } = render(
 		<>
 			<ChatVoice media={wav("/short.wav", 44 + 32000 * 2)} text="" />
@@ -144,4 +144,52 @@ it("取不到时隔一会儿自己再试，等待时说明正在取，波形到�
 	expect(screen.getByText("0:42")).toBeTruthy();
 	expect(bars()).toBe(before);
 	vi.useRealTimers();
+});
+
+it("整首歌放起来以后竖线会动，并补上真实波形", async () => {
+	vi.stubGlobal(
+		"OfflineAudioContext",
+		class {
+			decodeAudioData = async () => ({
+				getChannelData: () => new Float32Array(8000).fill(0.5),
+				duration: 200,
+			});
+		},
+	);
+	let finish = (_: Response) => {};
+	vi.stubGlobal(
+		"fetch",
+		vi.fn().mockReturnValue(
+			new Promise<Response>((resolve) => {
+				finish = resolve;
+			}),
+		),
+	);
+	const { container } = render(
+		<ChatVoice
+			media={{ url: "/song.mp3", mime_type: "audio/mpeg", size: 8 * 1024 * 1024 }}
+			text="鱼爱"
+		/>,
+	);
+	const audio = container.querySelector("audio") as HTMLAudioElement;
+	const path = () => container.querySelector("path[stroke]")?.getAttribute("d");
+	const still = path();
+	expect(await screen.findByText("点播放收听")).toBeTruthy();
+	expect(fetch).not.toHaveBeenCalled();
+
+	fireEvent.play(audio);
+	expect(screen.getByText("正在缓冲")).toBeTruthy();
+	fireEvent.playing(audio);
+	await waitFor(() => expect(path()).not.toBe(still));
+	expect(fetch).toHaveBeenCalledOnce();
+	audio.currentTime = 7;
+	fireEvent.timeUpdate(audio);
+	expect(screen.getByText("0:07")).toBeTruthy();
+
+	finish(new Response("song"));
+	expect(await screen.findByText("0:07 / 3:20")).toBeTruthy();
+	const real = path();
+	expect(new Set(real?.match(/v[\d.]+/g)).size).toBe(1);
+	fireEvent.pause(audio);
+	expect(path()).toBe(real);
 });

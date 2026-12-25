@@ -10,6 +10,8 @@ export interface VoiceWave {
 const PEAKS = 72;
 /** 一分钟的录音约 2 MB，更大的多半不是说话，不为画波形整个下载。 */
 const MAX_WAVE_BYTES = 6 * 1024 * 1024;
+/** 整首歌放起来以后才为波形下载一次，再大的解码太占内存。 */
+const MAX_SONG_BYTES = 16 * 1024 * 1024;
 
 /** 留在内存里的语音条数，翻回来时不用重新下载。 */
 const MAX_FILES = 24;
@@ -97,6 +99,41 @@ export function downloadVoice({
 	return task;
 }
 
+/** 算出一段声音的波形并记住，格式不支持时为 null。 */
+async function waveOf(url: string, file: Blob): Promise<VoiceWave | null> {
+	const known = waves.get(url);
+	if (known !== undefined) return known;
+	let wave: VoiceWave | null = null;
+	try {
+		// 离线上下文不需要用户手势，低采样率省内存
+		const audio = await new OfflineAudioContext(1, 1, 8000).decodeAudioData(
+			await file.arrayBuffer(),
+		);
+		wave = { peaks: peaksOf(audio.getChannelData(0)), seconds: audio.duration };
+	} catch {
+		wave = null;
+	}
+	waves.set(url, wave);
+	return wave;
+}
+
+/** 为边下边放的整首歌算波形，只在放起来以后调用。文件不留在内存里。 */
+export function loadSongWave({
+	url,
+	size,
+}: Pick<ChatMedia, "url" | "size">): Promise<VoiceWave | null> {
+	const known = waves.get(url);
+	if (known !== undefined || size > MAX_SONG_BYTES) return Promise.resolve(known ?? null);
+	return queued(async () => {
+		try {
+			const response = await fetch(url);
+			return response.ok ? await waveOf(url, await response.blob()) : null;
+		} catch {
+			return null;
+		}
+	});
+}
+
 /** 排队下载一段语音并算出波形。波形为 null 时格式不支持，语音本身仍可播放。 */
 export function loadVoice(
 	media: Pick<ChatMedia, "url" | "size">,
@@ -104,20 +141,7 @@ export function loadVoice(
 	return queued(async () => {
 		const file = await downloadVoice(media);
 		if (!file) return null;
-		const known = waves.get(media.url);
-		if (known !== undefined) return { file, wave: known };
-		let wave: VoiceWave | null = null;
-		try {
-			// 离线上下文不需要用户手势，低采样率省内存
-			const audio = await new OfflineAudioContext(1, 1, 8000).decodeAudioData(
-				await file.arrayBuffer(),
-			);
-			wave = { peaks: peaksOf(audio.getChannelData(0)), seconds: audio.duration };
-		} catch {
-			wave = null;
-		}
-		waves.set(media.url, wave);
-		return { file, wave };
+		return { file, wave: await waveOf(media.url, file) };
 	});
 }
 
@@ -128,7 +152,7 @@ export function estimateVoiceSeconds(
 ): number {
 	if (/^audio\/(x-|vnd\.)?wave?$/i.test(mime_type) && size > 44) return (size - 44) / 32000;
 	// 中文语速约每秒 4 到 5 个字
-	if (text) return text.length / 4.5;
+	if (text && !streamsVoice(size)) return text.length / 4.5;
 	// 按说话录音常见的码率：Opus 约 32 kbps，MP3 与 AAC 约 64 kbps
 	return size > 0 ? size / (/ogg|webm|opus/i.test(mime_type) ? 4000 : 8000) : 6;
 }
