@@ -101,12 +101,13 @@ func (s *Service) PublishFederatedEphemeral(room uuid.UUID, in v1.EphemeralEvent
 	for _, recipient := range recipients {
 		event := EventDTO{Version: 1, OccurredAt: s.now().Format(time.RFC3339Nano)}
 		data := map[string]any{"user_id": recipient.SenderID.String()}
-		if in.Kind == v1.EphemeralKindTyping {
+		switch in.Kind {
+		case v1.EphemeralKindTyping:
 			event.Type = string(domainchat.EventTypingUpdated)
 			data["conversation_id"] = room.String()
 			data["is_typing"] = in.Active
 			data["ttl_ms"] = boundedEphemeralTTL(in.TTLMS, 6000)
-		} else if in.Kind == v1.EphemeralKindDraft {
+		case v1.EphemeralKindDraft:
 			event.Type = string(domainchat.EventMessageDraft)
 			data["conversation_id"] = room.String()
 			data["txn_id"] = in.TxnID
@@ -116,7 +117,7 @@ func (s *Service) PublishFederatedEphemeral(room uuid.UUID, in v1.EphemeralEvent
 			if !in.Cancelled {
 				data["content"] = SanitizeFederationText(in.Body)
 			}
-		} else {
+		default:
 			event.Type = string(domainchat.EventPresenceUpdated)
 			data["online"] = in.Active
 			data["ttl_ms"] = boundedEphemeralTTL(in.TTLMS, 90000)
