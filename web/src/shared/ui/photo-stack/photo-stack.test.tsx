@@ -75,6 +75,26 @@ describe("PhotoStack", () => {
 		expect(screen.getByRole("img", { name: "第一张" }).getAttribute("loading")).toBe("lazy");
 	});
 
+	it("图片一直取不到时，点这张照片会再取一次", () => {
+		vi.useFakeTimers();
+		render(<PhotoStack {...stackProps()} />);
+		for (const delay of [1500, 5000, 15_000]) {
+			fireEvent.error(screen.getByAltText("第一张"));
+			act(() => vi.advanceTimersByTime(delay));
+		}
+		const failed = screen.getByAltText("第一张");
+		fireEvent.error(failed);
+		act(() => vi.advanceTimersByTime(60_000));
+		expect(screen.getByAltText("第一张")).toBe(failed);
+
+		fireEvent.pointerDown(screen.getByRole("button", { name: "第一张" }), {
+			button: 0,
+			clientX: 120,
+			pointerId: 1,
+		});
+		expect(screen.getByAltText("第一张")).not.toBe(failed);
+	});
+
 	it("首张、中间、末张使用不同真实槽位状态", () => {
 		vi.useFakeTimers();
 		const { rerender } = render(<PhotoStack {...stackProps()} />);

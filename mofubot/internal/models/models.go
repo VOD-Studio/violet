@@ -942,6 +942,16 @@ func (s *Service) speak(ctx context.Context, client llm.Provider, m Model, text 
 	if err != nil {
 		return nil, llm.Usage{}, err
 	}
+	sound, usage, err := speaker.Speak(ctx, m.Model, text, as.Manner, extra)
+	if !llm.Dropped(err) {
+		return sound, usage, err
+	}
+	// 一句话很便宜，连接断开时宁可多念一次。
+	select {
+	case <-ctx.Done():
+		return nil, usage, err
+	case <-time.After(time.Second):
+	}
 	return speaker.Speak(ctx, m.Model, text, as.Manner, extra)
 }
 

@@ -173,19 +173,25 @@ func (h *Handler) proxyFederatedFile(w http.ResponseWriter, r *http.Request, ite
 const (
 	// federatedVoicePrefetchMax 与网页会整段下载的语音大小一致，更大的由播放器边下边放。
 	federatedVoicePrefetchMax = 6 << 20
-	// federatedVoicePrefetches 是同时预先读取的外站语音条数，超出的等读者打开时再取。
-	federatedVoicePrefetches = 4
-	federatedVoiceTimeout    = 2 * time.Minute
+	// federatedPrefetches 是同时预先读取的外站语音和图片数，超出的等读者打开时再取。
+	federatedPrefetches      = 4
+	federatedPrefetchTimeout = 2 * time.Minute
 )
 
-// PrefetchFederatedVoice 让边车提前把外站发来的语音存进它的缓存，读者打开时不必等对方站点。立即返回。
-func (h *Handler) PrefetchFederatedVoice(message v1.WriteMessageRequest) {
+// PrefetchFederatedMedia 让边车提前把外站发来的语音和图片存进它的缓存，读者打开时不必等对方站点。立即返回。
+func (h *Handler) PrefetchFederatedMedia(message v1.WriteMessageRequest) {
 	var content v1.MediaMessageContent
 	if message.EventType != v1.EventMessageMedia || json.Unmarshal(message.Content, &content) != nil {
 		return
 	}
 	for _, item := range content.Items {
-		if !appchat.FederationAudioMIME(item.MimeType) || item.Size > federatedVoicePrefetchMax {
+		limit := int64(federatedVoicePrefetchMax)
+		if appchat.FederationImageMIME(item.MimeType) {
+			limit = appchat.MaxFederationImageSize
+		} else if !appchat.FederationAudioMIME(item.MimeType) {
+			continue
+		}
+		if item.Size > limit {
 			continue
 		}
 		select {
@@ -195,14 +201,14 @@ func (h *Handler) PrefetchFederatedVoice(message v1.WriteMessageRequest) {
 		}
 		go func() {
 			defer func() { <-h.federation.prefetches }()
-			ctx, cancel := context.WithTimeout(context.Background(), federatedVoiceTimeout)
+			ctx, cancel := context.WithTimeout(context.Background(), federatedPrefetchTimeout)
 			defer cancel()
 			res, err := h.fetchFederatedMedia(ctx, http.MethodGet, item.MediaID, "")
 			if err != nil {
 				return
 			}
 			defer res.Body.Close()
-			_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, federatedVoicePrefetchMax))
+			_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, limit))
 		}()
 	}
 }

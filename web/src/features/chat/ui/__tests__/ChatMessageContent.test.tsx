@@ -7,7 +7,7 @@
  */
 import * as request from "@shared/api/request";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatMessageContent } from "../ChatMessageContent";
 
@@ -234,6 +234,53 @@ describe("ChatMessageContent", () => {
 		expect(p?.childNodes[2]?.textContent).toBe("456");
 		fireEvent.click(img as Element);
 		expect(onImage).toHaveBeenCalledWith(media, img?.closest("button"));
+	});
+
+	it("文字里的图片一直取不到时，点它会再取一次并照常预览", () => {
+		vi.useFakeTimers();
+		const media = { id: "m", url: "/remote.png", mime_type: "image/png", size: 1 };
+		const onImage = vi.fn();
+		render(
+			<ChatMessageContent content="看![img:m]这个" inlineMedia={[media]} onImage={onImage} />,
+		);
+		for (const delay of [1500, 5000, 15_000, 60_000]) {
+			fireEvent.error(screen.getByRole("img"));
+			act(() => vi.advanceTimersByTime(delay));
+		}
+		const failed = screen.getByRole("img");
+		fireEvent.click(screen.getByRole("button", { name: "查看图片" }));
+		expect(screen.getByRole("img")).not.toBe(failed);
+		expect(onImage).toHaveBeenCalledOnce();
+		vi.useRealTimers();
+	});
+
+	it("末尾刚写出的字带不透明度，跨过粗体与列表，不破坏结构和文字", () => {
+		const content = "开头\n\n- 第一\n- **第二**😀";
+		const { container, rerender } = render(
+			<ChatMessageContent
+				content={content}
+				variant="bot"
+				fade={[0.1, 0.1, 0.4, 0.8, 1, 1]}
+			/>,
+		);
+		const faded = () =>
+			[...container.querySelectorAll<HTMLElement>("span[style]")].map((span) => [
+				span.textContent,
+				span.style.opacity,
+			]);
+		expect(faded()).toEqual([
+			["第", "0.8"],
+			["二", "0.4"],
+			["😀", "0.1"],
+		]);
+		expect(container.querySelector("strong")?.textContent).toBe("第二");
+		expect([...(container.querySelector("ul")?.children ?? [])].map((c) => c.tagName)).toEqual([
+			"LI",
+			"LI",
+		]);
+		expect(container.querySelector("[node]")).toBeNull();
+		rerender(<ChatMessageContent content={content} variant="bot" fade={[]} />);
+		expect(faded()).toEqual([]);
 	});
 
 	it("多个占位符各自命中 inlineMedia 中对应媒体", () => {

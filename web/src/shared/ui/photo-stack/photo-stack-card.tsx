@@ -1,3 +1,4 @@
+import { useImageRetry } from "@shared/hooks/use-image-retry";
 import { cn } from "cn";
 import { motion } from "motion/react";
 import type { PhotoStackImage } from "./photo-stack";
@@ -48,6 +49,11 @@ export function PhotoStackCard({
 	onClick,
 	loading,
 }: PhotoStackCardProps) {
+	const load = useImageRetry();
+	/** 自动重试用完后，点这张照片时再取一次。 */
+	const reload = () => {
+		if (load.failed) load.retry();
+	};
 	return (
 		<motion.button
 			type="button"
@@ -99,7 +105,16 @@ export function PhotoStackCard({
 								: 1
 							: undefined
 			}
-			onClick={onClick ? (event) => onClick(event.currentTarget) : undefined}
+			// 堆叠时舞台会捕获指针，点按到不了这里的 click
+			onPointerDown={reload}
+			onClick={
+				onClick
+					? (event) => {
+							reload();
+							onClick(event.currentTarget);
+						}
+					: undefined
+			}
 		>
 			<motion.span
 				className={cn(
@@ -116,11 +131,13 @@ export function PhotoStackCard({
 				}}
 			>
 				<img
+					key={load.attempt}
+					onError={load.onError}
 					src={image.src}
 					alt={image.alt ?? ""}
 					loading={loading ?? (state === "current" ? "eager" : "lazy")}
 					draggable={false}
-					className="size-full object-cover"
+					className={cn("size-full object-cover", load.waiting && "invisible")}
 				/>
 			</motion.span>
 		</motion.button>

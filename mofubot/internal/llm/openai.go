@@ -48,7 +48,7 @@ func (p *openAI) messages(req Request) []map[string]any {
 				if c := part.ToolCall; c != nil {
 					calls = append(calls, map[string]any{"id": c.ID, "type": "function", "function": map[string]any{"name": c.Name, "arguments": string(c.Arguments)}})
 				}
-				// 部分思考模型要求在工具循环中带回思考内容，否则拒绝请求。
+				// 部分思考模型要求带回思考内容，没有调用工具的那一轮也一样，否则拒绝请求。
 				if part.Opaque != nil && part.Opaque.Kind == openAIReasoning {
 					msg["reasoning_content"] = part.Opaque.Data
 				}
@@ -232,7 +232,7 @@ func (p *openAI) Generate(ctx context.Context, req Request, emit func(Delta)) (*
 		return nil, errors.New("模型连接提前结束，没有返回内容")
 	}
 	resp.Message.Role = RoleAssistant
-	if reasoning.Len() > 0 && len(calls) > 0 {
+	if reasoning.Len() > 0 {
 		raw, _ := json.Marshal(reasoning.String())
 		resp.Message.Parts = append(resp.Message.Parts, Part{Opaque: &Opaque{Kind: openAIReasoning, Data: raw}})
 	}

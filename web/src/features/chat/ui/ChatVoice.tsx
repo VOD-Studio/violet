@@ -1,11 +1,12 @@
 import { formatTime } from "@shared/ui/audio-preview/utils/format";
-import { ArrowRight, ChevronUp } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useVoicePlayback } from "../hooks/use-voice-playback";
 import {
 	cachedVoiceWave,
 	downloadVoice,
 	estimateVoiceSeconds,
+	isSongTitle,
+	loadSongWave,
 	loadVoice,
 	resample,
 	streamsVoice,
@@ -17,7 +18,7 @@ import { VoiceWaveform } from "./VoiceWaveform";
 
 export interface ChatVoiceProps {
 	media: Pick<ChatMedia, "url" | "mime_type" | "size">;
-	/** 语音内容的纯文字，用来估计时长；空串表示没有文字。 */
+	/** 语音内容的纯文字，用来估计时长；空串表示没有文字。只是歌名时直接显示，不必展开。 */
 	text: string;
 	/** 展开后显示的文字，保留链接、表情与提及。 */
 	children?: ReactNode;
@@ -38,6 +39,13 @@ function useVoiceFile(media: ChatVoiceProps["media"]) {
 		() => downloadVoice({ url, size }).then((next) => next && setFile(next)),
 		[url, size],
 	);
+	// 先前没取到波形的，放起来以后再补
+	const catchUp = useCallback(async () => {
+		const next = streamsVoice(size)
+			? await loadSongWave({ url, size })
+			: (await loadVoice({ url, size }))?.wave;
+		if (next) setWave(next);
+	}, [url, size]);
 	useEffect(() => {
 		const root = rootRef.current;
 		if (!root) return;
@@ -76,15 +84,22 @@ function useVoiceFile(media: ChatVoiceProps["media"]) {
 		setSource(address);
 		return () => URL.revokeObjectURL(address);
 	}, [file]);
-	return { rootRef, wave, source, waiting, download };
+	return { rootRef, wave, source, waiting, download, catchUp };
 }
 
 /** 气泡里的一条语音：播放键、波形和时长，文字默认收起。 */
 export function ChatVoice({ media, text, children }: ChatVoiceProps) {
-	const { rootRef, wave, source, waiting, download } = useVoiceFile(media);
+	const { rootRef, wave, source, waiting, download, catchUp } = useVoiceFile(media);
 	const voice = useVoicePlayback(media.url, wave?.seconds, source);
+	const sounding = voice.playing && !voice.buffering;
+	const missing = !wave;
+	useEffect(() => {
+		if (sounding && missing) void catchUp();
+	}, [sounding, missing, catchUp]);
 	const [textOpen, setTextOpen] = useState(false);
 	const textId = useId();
+	const song = isSongTitle(text);
+	const words = song ? undefined : children;
 	// 宽度按第一次的估计定下，波形下载好以后气泡不会突然变宽
 	const [count] = useState(() =>
 		waveBarCount(wave?.seconds ?? estimateVoiceSeconds(media, text)),
@@ -112,11 +127,13 @@ export function ChatVoice({ media, text, children }: ChatVoiceProps) {
 					onClick={voice.failed ? voice.retry : toggle}
 				/>
 				<div className="min-w-0 flex-1">
+					{song && <p className="mb-0.5 w-0 min-w-full truncate text-sm">{text}</p>}
 					<div className="flex items-center gap-3">
 						<VoiceWaveform
 							className="min-w-0 shrink text-(--voice-accent)"
 							audioRef={voice.audioRef}
 							bars={bars}
+							unknown={missing}
 							duration={voice.failed ? 0 : voice.duration}
 							currentTime={voice.currentTime}
 							playing={voice.playing}
@@ -125,7 +142,7 @@ export function ChatVoice({ media, text, children }: ChatVoiceProps) {
 							onStart={toggle}
 							formatValue={voice.formatValue}
 						/>
-						{children && (
+						{words && (
 							<button
 								type="button"
 								aria-expanded={textOpen}
@@ -133,18 +150,9 @@ export function ChatVoice({ media, text, children }: ChatVoiceProps) {
 								aria-label={textOpen ? "收起语音文字" : "显示语音文字"}
 								title={textOpen ? "收起文字" : "转成文字"}
 								onClick={() => setTextOpen((open) => !open)}
-								className="relative ml-auto grid h-6 w-8 shrink-0 place-content-center rounded-lg bg-(--voice-accent)/12 text-(--voice-accent) transition-colors after:absolute after:-inset-2 hover:bg-(--voice-accent)/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+								className="relative ml-auto h-6 shrink-0 rounded-full bg-(--voice-accent)/12 px-2 text-xs text-(--voice-accent) transition-colors after:absolute after:-inset-2 hover:bg-(--voice-accent)/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
 							>
-								{textOpen ? (
-									<ChevronUp aria-hidden="true" className="size-4" />
-								) : (
-									<span
-										aria-hidden="true"
-										className="flex items-center text-xs font-semibold"
-									>
-										<ArrowRight className="size-3" />文
-									</span>
-								)}
+								{textOpen ? "收起" : "文字"}
 							</button>
 						)}
 					</div>
@@ -155,16 +163,20 @@ export function ChatVoice({ media, text, children }: ChatVoiceProps) {
 								? voice.started
 									? `${formatTime(voice.currentTime)} / ${total}`
 									: total
-								: waiting
-									? "正在取语音"
-									: "点播放收听"}
+								: voice.started
+									? formatTime(voice.currentTime)
+									: waiting
+										? "正在取语音"
+										: voice.playing
+											? "正在缓冲"
+											: "点播放收听"}
 					</p>
 				</div>
 			</div>
 			{/* 宽度跟随上面的波形，展开时气泡只变高不变宽 */}
-			{children && (
+			{words && (
 				<div id={textId} hidden={!textOpen} className="mt-1.5 w-0 min-w-full">
-					{children}
+					{words}
 				</div>
 			)}
 		</div>

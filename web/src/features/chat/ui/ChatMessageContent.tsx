@@ -17,18 +17,20 @@
  */
 
 import type { CommentEmoteRef } from "@entities/comment/model/types";
+import { useImageRetry } from "@shared/hooks/use-image-retry";
 import { MENTION_ALL } from "@shared/lib/mention-token";
 import { tierSizeClass } from "@shared/ui/emoji-text";
 import { Link } from "@tanstack/react-router";
 import { CodeBlock, InlineCode } from "@violet/ui";
 import { cn } from "cn";
 import { type ComponentProps, memo, type ReactElement, type ReactNode, useMemo } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
+import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import { parseChatLinks } from "../lib/chat-links";
 import {
 	rehypeChatEmoji,
+	rehypeChatFade,
 	rehypeChatInlineImage,
 	rehypeChatMention,
 	remarkChatInline,
@@ -127,8 +129,9 @@ function chatImg({
  */
 function chatSpan({
 	children,
+	node: _node,
 	...rest
-}: ComponentProps<NonNullable<Exclude<Components["span"], string>>>) {
+}: ComponentProps<NonNullable<Exclude<Components["span"], string>>> & ExtraProps) {
 	const props = rest as Record<string, unknown>;
 	if (props["data-mention"] === MENTION_ALL.id) {
 		return (
@@ -234,6 +237,48 @@ export interface ChatMessageContentProps {
 	variant?: "chat" | "bot";
 	/** 外层另行展示预览时复用已解析链接，正文仍按纯链接消息规则渲染。 */
 	separateLinkCards?: ReturnType<typeof parseChatLinks>;
+	/** 末尾正在变实的字的不透明度，从最后一个字往前排。 */
+	fade?: readonly number[];
+}
+
+interface InlineImageProps {
+	src: string;
+	alt: string;
+	className?: string;
+	/** 预览按钮的说明。 */
+	label: string;
+	/** 不传时图片不可点。 */
+	onOpen?: (triggerElement: HTMLElement) => void;
+}
+
+/** 夹在文字里的图片。自动重试用完后，点开预览的同时再取一次。 */
+function InlineImage({ src, alt, className, label, onOpen }: InlineImageProps) {
+	const { attempt, waiting, failed, onError, retry } = useImageRetry();
+	const img = (
+		<img
+			key={attempt}
+			src={src}
+			alt={alt}
+			className={cn(className, waiting && "invisible")}
+			loading="lazy"
+			draggable={false}
+			onError={onError}
+		/>
+	);
+	if (!onOpen) return img;
+	return (
+		<button
+			aria-label={label}
+			className="inline-block align-text-bottom focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
+			onClick={(event) => {
+				if (failed) retry();
+				onOpen(event.currentTarget);
+			}}
+			type="button"
+		>
+			{img}
+		</button>
+	);
 }
 
 export const ChatMessageContent = memo(function ChatMessageContent({
@@ -246,6 +291,7 @@ export const ChatMessageContent = memo(function ChatMessageContent({
 	onImage,
 	variant = "chat",
 	separateLinkCards,
+	fade,
 }: ChatMessageContentProps) {
 	const { links, linkOnly, displayContent } = useMemo(
 		() => separateLinkCards ?? parseChatLinks(content, variant),
@@ -256,8 +302,9 @@ export const ChatMessageContent = memo(function ChatMessageContent({
 			rehypeChatEmoji(emote),
 			rehypeChatInlineImage(),
 			rehypeChatMention(mentions, viewerID),
+			...(fade?.length ? [rehypeChatFade(fade)] : []),
 		],
-		[emote, mentions, viewerID],
+		[emote, mentions, viewerID, fade],
 	);
 	const components = useMemo<Components>(() => {
 		const base = variant === "bot" ? botMarkdownComponents : chatMarkdownComponents;
@@ -274,8 +321,8 @@ export const ChatMessageContent = memo(function ChatMessageContent({
 					return chatImg({ src, alt, ...rest, onImage });
 				}
 				const emoji = media.emoji_size !== undefined;
-				const img = (
-					<img
+				return (
+					<InlineImage
 						src={media.thumbnail || media.url}
 						alt={media.alt || alt || "聊天图片"}
 						className={
@@ -289,20 +336,9 @@ export const ChatMessageContent = memo(function ChatMessageContent({
 									)
 								: (props.className as string | undefined)
 						}
-						loading="lazy"
-						draggable={false}
+						label={emoji && media.alt ? `查看表情 ${media.alt}` : "查看图片"}
+						onOpen={onImage && ((trigger) => onImage(media, trigger))}
 					/>
-				);
-				if (!onImage) return img;
-				return (
-					<button
-						aria-label={emoji && media.alt ? `查看表情 ${media.alt}` : "查看图片"}
-						className="inline-block align-text-bottom focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
-						onClick={(event) => onImage(media, event.currentTarget)}
-						type="button"
-					>
-						{img}
-					</button>
 				);
 			},
 		};

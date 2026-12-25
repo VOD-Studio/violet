@@ -341,7 +341,7 @@ func TestServeFederatedImage_RevalidatesWithoutDownloading(t *testing.T) {
 	require.Empty(t, failed.Header().Get("ETag"))
 }
 
-func TestPrefetchFederatedVoice(t *testing.T) {
+func TestPrefetchFederatedMedia(t *testing.T) {
 	paths := make(chan string, 4)
 	sidecar := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		paths <- r.URL.Path
@@ -355,15 +355,17 @@ func TestPrefetchFederatedVoice(t *testing.T) {
 	send := func(eventType string, items ...v1.MediaItem) {
 		content, err := json.Marshal(v1.MediaMessageContent{Items: items})
 		require.NoError(t, err)
-		handler.PrefetchFederatedVoice(v1.WriteMessageRequest{EventType: eventType, Content: content})
+		handler.PrefetchFederatedMedia(v1.WriteMessageRequest{EventType: eventType, Content: content})
 	}
 	send(v1.EventMessageText, v1.MediaItem{MediaID: "text@lxq.info", MimeType: "audio/mpeg", Size: 5})
 	send(v1.EventMessageMedia,
-		v1.MediaItem{MediaID: "picture@lxq.info", MimeType: "image/png", Size: 5},
+		v1.MediaItem{MediaID: "clip@lxq.info", MimeType: "video/mp4", Size: 5},
 		v1.MediaItem{MediaID: "album@lxq.info", MimeType: "audio/mpeg", Size: federatedVoicePrefetchMax + 1},
 		v1.MediaItem{MediaID: "voice@lxq.info", MimeType: "audio/mpeg", Size: 5},
+		v1.MediaItem{MediaID: "picture@lxq.info", MimeType: "image/png", Size: 5},
+		v1.MediaItem{MediaID: "poster@lxq.info", MimeType: "image/png", Size: appchat.MaxFederationImageSize + 1},
 	)
-	require.Equal(t, "/local/v1/media/voice@lxq.info", <-paths)
+	require.ElementsMatch(t, []string{"/local/v1/media/voice@lxq.info", "/local/v1/media/picture@lxq.info"}, []string{<-paths, <-paths})
 	require.Eventually(t, func() bool { return len(handler.federation.prefetches) == 0 }, time.Second, time.Millisecond)
 	require.Empty(t, paths)
 }

@@ -164,3 +164,26 @@ func TestThoughtSplitterKeepsPlainText(t *testing.T) {
 		}
 	}
 }
+
+// DeepSeek 要求带回每一轮的思考，没有调用工具的那一轮也不例外。
+func TestReasoningIsReturnedWithoutToolCalls(t *testing.T) {
+	var sent []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		sent = append(sent, string(raw))
+		_, _ = io.WriteString(w, `data: {"choices":[{"delta":{"reasoning_content":"先想想"}}]}`+"\n\n"+`data: {"choices":[{"delta":{"content":"画好了"},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
+	}))
+	defer server.Close()
+	provider := &openAI{ProviderConfig{BaseURL: server.URL}}
+	ask := func(messages ...Message) Message {
+		resp, err := provider.Generate(t.Context(), Request{Model: "deepseek-flash", Messages: messages}, func(Delta) {})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.Message
+	}
+	ask(UserText("画只猫"), ask(UserText("画只猫")), UserText("再来一次"))
+	if !strings.Contains(sent[1], `"reasoning_content":"先想想"`) {
+		t.Errorf("应带回思考：%s", sent[1])
+	}
+}

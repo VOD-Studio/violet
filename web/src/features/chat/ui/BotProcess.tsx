@@ -121,7 +121,8 @@ function Working({ step }: { step?: BotStep }) {
 			) : (
 				<ThinkingLabel />
 			)}
-			<Elapsed key={tool?.key ?? "think"} />
+			{/* 与前面的文字同级，key 不能相同，否则换一件事时旧文字会留下 */}
+			<Elapsed key={`${tool?.key ?? "think"}:elapsed`} />
 		</>
 	);
 }
