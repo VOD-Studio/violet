@@ -24,12 +24,13 @@ import { Link } from "@tanstack/react-router";
 import { CodeBlock, InlineCode } from "@violet/ui";
 import { cn } from "cn";
 import { type ComponentProps, memo, type ReactElement, type ReactNode, useMemo } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
+import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import { parseChatLinks } from "../lib/chat-links";
 import {
 	rehypeChatEmoji,
+	rehypeChatFade,
 	rehypeChatInlineImage,
 	rehypeChatMention,
 	remarkChatInline,
@@ -128,8 +129,9 @@ function chatImg({
  */
 function chatSpan({
 	children,
+	node: _node,
 	...rest
-}: ComponentProps<NonNullable<Exclude<Components["span"], string>>>) {
+}: ComponentProps<NonNullable<Exclude<Components["span"], string>>> & ExtraProps) {
 	const props = rest as Record<string, unknown>;
 	if (props["data-mention"] === MENTION_ALL.id) {
 		return (
@@ -235,6 +237,8 @@ export interface ChatMessageContentProps {
 	variant?: "chat" | "bot";
 	/** 外层另行展示预览时复用已解析链接，正文仍按纯链接消息规则渲染。 */
 	separateLinkCards?: ReturnType<typeof parseChatLinks>;
+	/** 末尾正在变实的字的不透明度，从最后一个字往前排。 */
+	fade?: readonly number[];
 }
 
 interface InlineImageProps {
@@ -287,6 +291,7 @@ export const ChatMessageContent = memo(function ChatMessageContent({
 	onImage,
 	variant = "chat",
 	separateLinkCards,
+	fade,
 }: ChatMessageContentProps) {
 	const { links, linkOnly, displayContent } = useMemo(
 		() => separateLinkCards ?? parseChatLinks(content, variant),
@@ -297,8 +302,9 @@ export const ChatMessageContent = memo(function ChatMessageContent({
 			rehypeChatEmoji(emote),
 			rehypeChatInlineImage(),
 			rehypeChatMention(mentions, viewerID),
+			...(fade?.length ? [rehypeChatFade(fade)] : []),
 		],
-		[emote, mentions, viewerID],
+		[emote, mentions, viewerID, fade],
 	);
 	const components = useMemo<Components>(() => {
 		const base = variant === "bot" ? botMarkdownComponents : chatMarkdownComponents;

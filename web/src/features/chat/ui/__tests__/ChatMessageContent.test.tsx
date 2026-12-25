@@ -254,6 +254,35 @@ describe("ChatMessageContent", () => {
 		vi.useRealTimers();
 	});
 
+	it("末尾刚写出的字带不透明度，跨过粗体与列表，不破坏结构和文字", () => {
+		const content = "开头\n\n- 第一\n- **第二**😀";
+		const { container, rerender } = render(
+			<ChatMessageContent
+				content={content}
+				variant="bot"
+				fade={[0.1, 0.1, 0.4, 0.8, 1, 1]}
+			/>,
+		);
+		const faded = () =>
+			[...container.querySelectorAll<HTMLElement>("span[style]")].map((span) => [
+				span.textContent,
+				span.style.opacity,
+			]);
+		expect(faded()).toEqual([
+			["第", "0.8"],
+			["二", "0.4"],
+			["😀", "0.1"],
+		]);
+		expect(container.querySelector("strong")?.textContent).toBe("第二");
+		expect([...(container.querySelector("ul")?.children ?? [])].map((c) => c.tagName)).toEqual([
+			"LI",
+			"LI",
+		]);
+		expect(container.querySelector("[node]")).toBeNull();
+		rerender(<ChatMessageContent content={content} variant="bot" fade={[]} />);
+		expect(faded()).toEqual([]);
+	});
+
 	it("多个占位符各自命中 inlineMedia 中对应媒体", () => {
 		const mediaA = {
 			id: "media-a",

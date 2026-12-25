@@ -378,3 +378,51 @@ function mentionNode(userID: string, username: string, label: string, self: bool
 		children: [textNode(`@${label}`)],
 	};
 }
+
+/** 把一段文字按不透明度切开，`fade` 从最后一个字往前排。 */
+function fadeText(value: string, fade: readonly number[]): ElementContent[] {
+	const parts: { text: string; opacity: number }[] = [];
+	let left = value.length;
+	for (const char of [...value].reverse()) {
+		// 差别很小的相邻字合在一起，少建节点
+		const opacity = Math.round((fade[value.length - left] ?? 1) * 20) / 20;
+		left -= char.length;
+		const last = parts.at(-1);
+		if (last?.opacity === opacity) last.text = char + last.text;
+		else parts.push({ text: char, opacity });
+	}
+	return parts.reverse().map(({ text, opacity }) => {
+		const node: HastText = { type: "text", value: text };
+		return opacity === 1
+			? node
+			: {
+					type: "element",
+					tagName: "span",
+					properties: { style: `opacity:${opacity}` },
+					children: [node],
+				};
+	});
+}
+
+/**
+ * 让末尾刚写出的字带上不透明度，要放在其他插件之后。
+ *
+ * @param fade - 从最后一个字往前的不透明度。按渲染后的文字数，Markdown 标记和表情会让它略有偏移，看不出来
+ */
+export function rehypeChatFade(fade: readonly number[]) {
+	return () => (tree: HastRoot) => {
+		let used = 0;
+		const walk = (parent: HastRoot | Element) => {
+			for (let i = parent.children.length - 1; i >= 0 && used < fade.length; i--) {
+				const child = parent.children[i];
+				// 代码块要整段交给高亮
+				if (child.type === "element" && child.tagName !== "pre") walk(child);
+				// 块之间的换行是渲染时补的，不算字，也不能包起来：列表和表格里放 span 不合法
+				if (child.type !== "text" || child.value.trim() === "") continue;
+				parent.children.splice(i, 1, ...fadeText(child.value, fade.slice(used)));
+				used += child.value.length;
+			}
+		};
+		walk(tree);
+	};
+}

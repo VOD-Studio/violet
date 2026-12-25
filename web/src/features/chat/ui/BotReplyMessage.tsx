@@ -55,7 +55,7 @@ export function BotReplyMessage({
 	const live = active && !stalled;
 	const steps = botSteps(reply, live);
 	const [fromStart] = useState(() => isMessageJustArrived(message.id));
-	const { text, writing } = useStreamedText(message.content ?? "", live, fromStart);
+	const { text, fade, writing } = useStreamedText(message.content ?? "", live, fromStart);
 	const unfinished = reply?.status === "failed" || stalled;
 	return (
 		<div
@@ -76,6 +76,7 @@ export function BotReplyMessage({
 					{replyPreview}
 					<ChatMessageContent
 						content={text}
+						fade={fade}
 						emote={emote}
 						mentions={message.mentions}
 						onImage={onImage}
