@@ -466,10 +466,15 @@ class Deployment:
 
     def wait_restored(self, previous):
         """MofuBot 不是站点必需的，恢复时它不可用只给出警告，不把站点留在未完成状态。"""
-        self.wait_healthy({**previous, "mofubot_image": None})
+        site = {**previous, "mofubot_image": None}
+        self.wait_healthy(site)
+        if not previous.get("mofubot_image"):
+            return
         try:
             self.wait_healthy(previous)
         except DeployError as error:
+            # 等待期间站点自身也可能出问题，不能当成 MofuBot 的故障放过。
+            self.wait_healthy(site)
             print(f"::warning::站点已恢复，但 MofuBot 不可用：{error_summary(error)}", flush=True)
 
     def export_migrations(self, manifest):

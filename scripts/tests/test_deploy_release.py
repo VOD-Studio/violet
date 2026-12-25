@@ -445,6 +445,24 @@ class Transactions(unittest.TestCase):
         self.assertIn("站点已恢复，但 MofuBot 不可用", output.getvalue())
         self.assertFalse(self.deployment.pending_path.exists())
 
+    def test_site_failure_while_waiting_for_mofubot_is_not_a_restoration(self):
+        self.deploy_mofubot()
+        self.restart_deployment()
+        self.deployment.fail_reload = True
+        fetch, checks = self.deployment.fetch, []
+
+        def failing_after_first_check(url):
+            if url.endswith("api/health"):
+                checks.append(url)
+                if len(checks) > 1:
+                    raise OSError("site went down")
+            return fetch(url)
+
+        self.deployment.fetch = failing_after_first_check
+        with self.assertRaisesRegex(DEPLOY.DeployError, "restoration failed: .*site went down"):
+            self.deploy_mofubot("b")
+        self.assertTrue(self.deployment.pending_path.exists())
+
     def reload_with(self, *results):
         results = iter(results)
         self.deployment.run = lambda command, **_: subprocess.CompletedProcess(command, *next(results))
