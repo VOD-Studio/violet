@@ -1528,12 +1528,13 @@
 		"图片没有发出来：": "The picture was not sent: ",
 		"先启用插件": "Turn the plugin on first",
 		"聊天室的 id 必须为 1-200 字节，且不能以 {0} 开头": "The room id must be 1-200 bytes and cannot start with {0}",
-		"连接对方服务器时被断开，试了几次都没有连上，多半是网络不稳定": "The connection to the other server kept being cut off while connecting. The network is probably unstable",
 		"一直连不上对方服务器，多半是网络不通": "Couldn't reach the other server. The network is probably blocked or down",
 		"对方服务器没有答完就断开了连接": "The other server closed the connection before finishing its reply",
 		"对方服务器太久没有回应": "The other server took too long to respond",
 		"找不到对方服务器，请检查地址和网络": "Couldn't find the other server. Check the address and the network",
 		"对方服务器拒绝了连接，请检查地址，或看看服务是不是没有启动": "The other server refused the connection. Check the address, and whether the service is running",
-		"对方服务器的证书有问题，不能安全连接": "The other server's certificate has a problem, so a secure connection isn't possible"
+		"对方服务器的证书有问题，不能安全连接": "The other server's certificate has a problem, so a secure connection isn't possible",
+		"连接对方服务器时被断开，试了几次都没有连上，多半是网络或代理不稳定": "The connection to the other server kept being cut off while connecting. The network or the proxy is probably unstable",
+		"连不上服务器设置的代理，请检查代理是不是在运行": "Couldn't reach the proxy this server uses. Check whether it is running"
 	}
 }

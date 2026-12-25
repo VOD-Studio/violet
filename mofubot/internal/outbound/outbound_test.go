@@ -124,6 +124,8 @@ func TestPlain(t *testing.T) {
 		{wrap(context.DeadlineExceeded), errSlow},
 		{wrap(unsentError{context.DeadlineExceeded}), errUnreachable},
 		{wrap(unsentError{&net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}}), errRefused},
+		{wrap(unsentError{&net.OpError{Op: "proxyconnect", Err: &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}}}), errProxy},
+		{wrap(unsentError{&net.OpError{Op: "proxyconnect", Err: &net.DNSError{Err: "no such host"}}}), errProxy},
 		{wrap(unsentError{&net.DNSError{Err: "no such host"}}), errNoHost},
 		{wrap(unsentError{&tls.CertificateVerificationError{Err: errors.New("x")}}), errCertificate},
 	} {
@@ -137,5 +139,18 @@ func TestPlain(t *testing.T) {
 	}
 	if got := Plain(wrap(errors.New("别的问题"))); got.Error() != "别的问题" {
 		t.Errorf("其他错误只去掉网址：%v", got)
+	}
+}
+
+func TestProxyIsNamed(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = l.Close()
+	proxy := &url.URL{Scheme: "http", Host: l.Addr().String()}
+	c := &http.Client{Transport: Transport(func(t *http.Transport) { t.Proxy = http.ProxyURL(proxy) })}
+	if err := post(t, c, "https://a.example"); !errors.Is(err, errProxy) {
+		t.Errorf("代理没有运行时应说明是代理的问题：%v", err)
 	}
 }

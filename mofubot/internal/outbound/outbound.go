@@ -119,8 +119,9 @@ func timeout(err error) bool {
 }
 
 var (
-	errUnsent      = errors.New("连接对方服务器时被断开，试了几次都没有连上，多半是网络不稳定")
+	errUnsent      = errors.New("连接对方服务器时被断开，试了几次都没有连上，多半是网络或代理不稳定")
 	errUnreachable = errors.New("一直连不上对方服务器，多半是网络不通")
+	errProxy       = errors.New("连不上服务器设置的代理，请检查代理是不是在运行")
 	errDropped     = errors.New("对方服务器没有答完就断开了连接")
 	errSlow        = errors.New("对方服务器太久没有回应")
 	errNoHost      = errors.New("找不到对方服务器，请检查地址和网络")
@@ -146,12 +147,15 @@ func Plain(err error) error {
 		err = e.Err
 	}
 	_, unsent := errors.AsType[unsentError](err)
+	proxy, _ := errors.AsType[*net.OpError](err)
 	_, dns := errors.AsType[*net.DNSError](err)
 	_, certificate := errors.AsType[*tls.CertificateVerificationError](err)
 	var text error
 	switch {
 	case errors.Is(err, context.Canceled):
 		return err
+	case proxy != nil && proxy.Op == "proxyconnect" && !Dropped(err):
+		text = errProxy
 	case dns:
 		text = errNoHost
 	case certificate:
