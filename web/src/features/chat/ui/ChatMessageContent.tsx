@@ -237,9 +237,20 @@ export interface ChatMessageContentProps {
 	separateLinkCards?: ReturnType<typeof parseChatLinks>;
 }
 
-function InlineImage({ src, alt, className }: { src: string; alt: string; className?: string }) {
-	const { attempt, waiting, onError } = useImageRetry();
-	return (
+interface InlineImageProps {
+	src: string;
+	alt: string;
+	className?: string;
+	/** 预览按钮的说明。 */
+	label: string;
+	/** 不传时图片不可点。 */
+	onOpen?: (triggerElement: HTMLElement) => void;
+}
+
+/** 夹在文字里的图片。自动重试用完后，点开预览的同时再取一次。 */
+function InlineImage({ src, alt, className, label, onOpen }: InlineImageProps) {
+	const { attempt, waiting, failed, onError, retry } = useImageRetry();
+	const img = (
 		<img
 			key={attempt}
 			src={src}
@@ -249,6 +260,20 @@ function InlineImage({ src, alt, className }: { src: string; alt: string; classN
 			draggable={false}
 			onError={onError}
 		/>
+	);
+	if (!onOpen) return img;
+	return (
+		<button
+			aria-label={label}
+			className="inline-block align-text-bottom focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
+			onClick={(event) => {
+				if (failed) retry();
+				onOpen(event.currentTarget);
+			}}
+			type="button"
+		>
+			{img}
+		</button>
 	);
 }
 
@@ -290,7 +315,7 @@ export const ChatMessageContent = memo(function ChatMessageContent({
 					return chatImg({ src, alt, ...rest, onImage });
 				}
 				const emoji = media.emoji_size !== undefined;
-				const img = (
+				return (
 					<InlineImage
 						src={media.thumbnail || media.url}
 						alt={media.alt || alt || "聊天图片"}
@@ -305,18 +330,9 @@ export const ChatMessageContent = memo(function ChatMessageContent({
 									)
 								: (props.className as string | undefined)
 						}
+						label={emoji && media.alt ? `查看表情 ${media.alt}` : "查看图片"}
+						onOpen={onImage && ((trigger) => onImage(media, trigger))}
 					/>
-				);
-				if (!onImage) return img;
-				return (
-					<button
-						aria-label={emoji && media.alt ? `查看表情 ${media.alt}` : "查看图片"}
-						className="inline-block align-text-bottom focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
-						onClick={(event) => onImage(media, event.currentTarget)}
-						type="button"
-					>
-						{img}
-					</button>
 				);
 			},
 		};

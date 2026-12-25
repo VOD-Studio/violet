@@ -7,7 +7,7 @@
  */
 import * as request from "@shared/api/request";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatMessageContent } from "../ChatMessageContent";
 
@@ -234,6 +234,24 @@ describe("ChatMessageContent", () => {
 		expect(p?.childNodes[2]?.textContent).toBe("456");
 		fireEvent.click(img as Element);
 		expect(onImage).toHaveBeenCalledWith(media, img?.closest("button"));
+	});
+
+	it("文字里的图片一直取不到时，点它会再取一次并照常预览", () => {
+		vi.useFakeTimers();
+		const media = { id: "m", url: "/remote.png", mime_type: "image/png", size: 1 };
+		const onImage = vi.fn();
+		render(
+			<ChatMessageContent content="看![img:m]这个" inlineMedia={[media]} onImage={onImage} />,
+		);
+		for (const delay of [1500, 5000, 15_000, 60_000]) {
+			fireEvent.error(screen.getByRole("img"));
+			act(() => vi.advanceTimersByTime(delay));
+		}
+		const failed = screen.getByRole("img");
+		fireEvent.click(screen.getByRole("button", { name: "查看图片" }));
+		expect(screen.getByRole("img")).not.toBe(failed);
+		expect(onImage).toHaveBeenCalledOnce();
+		vi.useRealTimers();
 	});
 
 	it("多个占位符各自命中 inlineMedia 中对应媒体", () => {
