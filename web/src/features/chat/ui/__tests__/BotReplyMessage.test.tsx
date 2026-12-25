@@ -287,7 +287,7 @@ it("早先回复的思考、参数和结果照样能看", () => {
 			}),
 		),
 	);
-	expect(screen.getByRole("button", { name: "web_search、web_fetch" })).toBeTruthy();
+	expect(screen.getByRole("button", { name: "想了一下 · web_search、web_fetch" })).toBeTruthy();
 	for (const text of ["分析问题", '{"q":"violet"}', "三条结果", "（连接超时）"]) {
 		expect(screen.getByText(text)).toBeTruthy();
 	}
