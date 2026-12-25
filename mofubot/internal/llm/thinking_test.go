@@ -23,7 +23,9 @@ func TestThinkingIsSentTheWayEachServiceExpects(t *testing.T) {
 		{"dashscope", ThinkingLow, `{"enable_thinking":true,"thinking_budget":4096}`},
 		{"siliconflow", ThinkingMax, `{"enable_thinking":true}`},
 		{"openrouter", ThinkingOff, `{"reasoning":{"effort":"none"}}`},
-		{"openai", ThinkingMax, `{"reasoning_effort":"xhigh"}`},
+		{"openai", ThinkingXHigh, `{"reasoning_effort":"xhigh"}`},
+		{"openai", ThinkingMax, `{"reasoning_effort":"max"}`},
+		{"openrouter", ThinkingMinimal, `{"reasoning":{"effort":"minimal"}}`},
 		{"", ThinkingOff, `{"reasoning_effort":"none"}`},
 	} {
 		if got := text(thinkingParams(c.vendor, c.level)); got != c.want {
@@ -41,6 +43,8 @@ func TestThinkingIsSentTheWayEachServiceExpects(t *testing.T) {
 		{ThinkingOff, false, `{"thinkingBudget":0}`},
 		{ThinkingLow, false, `{"includeThoughts":true,"thinkingLevel":"LOW"}`},
 		{ThinkingMax, false, `{"includeThoughts":true,"thinkingLevel":"HIGH"}`},
+		{ThinkingMinimal, false, `{"includeThoughts":true,"thinkingLevel":"MINIMAL"}`},
+		{ThinkingMinimal, true, `{"includeThoughts":true,"thinkingBudget":1024}`},
 		{ThinkingLow, true, `{"includeThoughts":true,"thinkingBudget":4096}`},
 		{ThinkingMax, true, `{"includeThoughts":true,"thinkingBudget":24576}`},
 	} {
@@ -193,5 +197,52 @@ func TestReasoningIsReturnedWithoutToolCalls(t *testing.T) {
 	ask(UserText("画只猫"), ask(UserText("画只猫")), UserText("再来一次"))
 	if !strings.Contains(sent[1], `"reasoning_content":"先想想"`) {
 		t.Errorf("应带回思考：%s", sent[1])
+	}
+}
+
+// 没有设置思考时，会思考却不给内容的模型从第二次起要求给出摘要；不接受这种写法的服务恢复原样，不再反复尝试。
+func TestAnthropicAsksForSummariesOnlyWhenTheyAreMissing(t *testing.T) {
+	var sent []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Model    string          `json:"model"`
+			Thinking json.RawMessage `json:"thinking"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		sent = append(sent, string(body.Thinking))
+		if body.Thinking != nil && body.Model == "strict" {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":{"message":"unknown display"}}`)
+			return
+		}
+		delta := ""
+		if body.Thinking != nil {
+			delta = `data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"想好了"}}` + "\n\n"
+		}
+		_, _ = io.WriteString(w, `data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}`+"\n\n"+delta+
+			`data: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}`+"\n\n"+
+			`data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"好"}}`+"\n\n"+`data: {"type":"message_stop"}`+"\n\n")
+	}))
+	defer server.Close()
+	provider := &anthropic{ProviderConfig{BaseURL: server.URL}}
+	const summary = `{"display":"summarized","type":"adaptive"}`
+	for _, c := range []struct {
+		model, thought string
+		want           []string
+	}{
+		{"quiet", "想好了想好了", []string{"", summary, summary}},
+		{"strict", "", []string{"", summary, "", ""}},
+	} {
+		sent = nil
+		thought := ""
+		for range 3 {
+			resp, err := provider.Generate(t.Context(), Request{Model: c.model, Messages: []Message{UserText("在吗")}}, func(d Delta) { thought += d.Thinking })
+			if err != nil || resp.Message.Text() != "好" || !resp.Thought {
+				t.Fatalf("%s：%+v %v", c.model, resp, err)
+			}
+		}
+		if !slices.Equal(sent, c.want) || thought != c.thought {
+			t.Errorf("%s：发出 %q，思考 %q", c.model, sent, thought)
+		}
 	}
 }

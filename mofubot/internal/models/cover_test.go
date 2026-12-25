@@ -42,7 +42,7 @@ func TestCoverServiceIsAddedOnceAndUsedOnlyForCovers(t *testing.T) {
 	if len(routes) != 1 || len(routes[TaskCover]) != 2 {
 		t.Fatalf("翻唱服务只用来翻唱，几个引擎按顺序备用：%v", routes)
 	}
-	if reply, err := s.TestModel(ctx, routes[TaskCover][0]); err != nil || reply != "服务在运行，没有试唱" || made != 0 {
+	if reply, err := s.TestModel(ctx, routes[TaskCover][0]); err != nil || reply.Reply != "服务在运行，没有试唱" || made != 0 {
 		t.Errorf("测试时不应真的翻唱：%q %v", reply, err)
 	}
 	if err := s.SetRoute(ctx, TaskSong, routes[TaskCover]); err == nil {

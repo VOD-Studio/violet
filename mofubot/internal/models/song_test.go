@@ -58,7 +58,7 @@ func TestSongModelsAreFoundInThePriceTable(t *testing.T) {
 	if got := first.cost(llm.Usage{Chars: 1}); first.Model != "short" || got != 0.28 {
 		t.Errorf("应先用便宜的，一首 0.28 元：%s %v", first.Model, got)
 	}
-	if reply, err := s.TestModel(t.Context(), first.ID); err != nil || reply != "按首收费，没有试唱" || called != 0 {
+	if reply, err := s.TestModel(t.Context(), first.ID); err != nil || reply.Reply != "按首收费，没有试唱" || called != 0 {
 		t.Errorf("测试时不应真的唱：%q %v", reply, err)
 	}
 

@@ -114,6 +114,12 @@ export interface KeyBalance extends ProviderKey {
 	balances: { amount: number; unit: string }[];
 	error?: string;
 }
+export interface Tested {
+	reply: string;
+	/** shown 看得到内容，hidden 想过但服务商没有给出内容，none 没有思考。不是对话时没有 */
+	thinking?: "shown" | "hidden" | "none";
+}
+export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 export interface Model {
 	id: string;
 	provider_id: string;
@@ -122,7 +128,9 @@ export interface Model {
 	max_tokens: number;
 	vision: boolean;
 	/** 空字符串由模型决定 */
-	thinking: "" | "off" | "low" | "medium" | "high" | "max";
+	thinking: "" | ThinkingLevel;
+	/** 能选的思考档位，由浅到深，不清楚时没有 */
+	levels?: ThinkingLevel[];
 	extra?: Record<string, unknown>;
 	price_input: number;
 	price_output: number;
@@ -181,6 +189,8 @@ export interface CatalogModel {
 	retired?: string;
 	/** 服务商拒绝使用它的说明 */
 	refused?: string;
+	/** 能选的思考档位，由浅到深，不清楚时没有 */
+	levels?: ThinkingLevel[];
 }
 /** 自动选择模型的结果 */
 export interface Detected {

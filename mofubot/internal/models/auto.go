@@ -129,6 +129,8 @@ type Listing struct {
 	Retired string `json:"retired,omitempty"`
 	// Refused 是服务商拒绝使用这个模型的说明。列表里有的模型不一定能用，例如不再对新用户开放。
 	Refused string `json:"refused,omitempty"`
+	// Levels 是能选的思考档位，含义与 Model 相同。
+	Levels []string `json:"levels,omitempty"`
 }
 
 // Catalog 列出来源提供的全部模型。
@@ -155,7 +157,7 @@ func (s *Service) Catalog(ctx context.Context, providerID string) ([]Listing, er
 		found := s.listed(*provider, m.ID)
 		m.Use = settleUse(m.Use, found, provider.Kind)
 		m.Vision = m.Vision || found.Vision
-		out[i] = Listing{m, found.Input, found.Output, found.Cached, found.Reference, found.Retired, s.refusal(providerID, m.ID)}
+		out[i] = Listing{m, found.Input, found.Output, found.Cached, found.Reference, found.Retired, s.refusal(providerID, m.ID), s.levels(*provider, m.ID)}
 	}
 	return out, nil
 }

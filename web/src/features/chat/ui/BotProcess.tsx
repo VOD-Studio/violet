@@ -212,6 +212,8 @@ export function BotProcess({ steps, live, writing }: BotProcessProps) {
 	// 只做了一件事又没有更多可看时，一行就说完了
 	const plain =
 		only && !only.text && !only.sources.length && !only.raw.length && !only.tasks.length;
+	// 只想过一次时，上面那行已经写明用时，点开直接看内容
+	const thought = only?.kind === "think" ? only.text : undefined;
 	const crew = busy && !expanded ? running?.tasks : undefined;
 	return (
 		<div className="w-full min-w-0 text-[13px] leading-5 text-muted-foreground">
@@ -253,13 +255,17 @@ export function BotProcess({ steps, live, writing }: BotProcessProps) {
 			</Row>
 			{crew && crew.length > 0 && <AgentCrew tasks={crew} className="pb-1" />}
 			<Collapse id={listID} open={expanded}>
-				<ol className="flex flex-col pt-0.5 pb-2">
-					{steps.map((step) => (
-						<li key={step.key} className="min-w-0">
-							<Step step={step} />
-						</li>
-					))}
-				</ol>
+				{thought ? (
+					<p className="ps-6 pt-0.5 pb-2 wrap-anywhere whitespace-pre-wrap">{thought}</p>
+				) : (
+					<ol className="flex flex-col pt-0.5 pb-2">
+						{steps.map((step) => (
+							<li key={step.key} className="min-w-0">
+								<Step step={step} />
+							</li>
+						))}
+					</ol>
+				)}
 			</Collapse>
 		</div>
 	);
