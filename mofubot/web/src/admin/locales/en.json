@@ -396,7 +396,7 @@
 		"种类": "Type",
 		"附加请求头（JSON）": "Extra request headers (JSON)",
 		"来源选项（JSON）": "Provider options (JSON)",
-		"例如 OpenAI 兼容接口可用 max_tokens_field 指定输出上限的字段名。": "For example, OpenAI-compatible APIs accept max_tokens_field to name the output limit field.",
+		"例如 OpenAI 兼容接口可用 max_tokens_field 指定输出上限的字段名，中转服务支持 Responses 接口时可写 api 为 responses 来显示思考。": "For example, OpenAI-compatible APIs accept max_tokens_field to name the output limit field. If a relay supports the Responses API, set api to responses to show thinking.",
 		"输入": "Input",
 		"缓存": "Cached",
 		"输出": "Output",

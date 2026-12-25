@@ -82,6 +82,14 @@ func (p *openAI) messages(req Request) []map[string]any {
 }
 
 func (p *openAI) Generate(ctx context.Context, req Request, emit func(Delta)) (*Response, error) {
+	if p.usesResponses() {
+		return p.respond(ctx, req, emit)
+	}
+	return p.complete(ctx, req, emit)
+}
+
+// complete 使用各家都兼容的 /chat/completions。
+func (p *openAI) complete(ctx context.Context, req Request, emit func(Delta)) (*Response, error) {
 	body := map[string]any{"model": req.Model, "messages": p.messages(req), "stream": true, "stream_options": map[string]any{"include_usage": true}}
 	if len(req.Tools) > 0 {
 		tools := make([]map[string]any, 0, len(req.Tools))
