@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/llm"
+	"github.com/VOD-Studio/mofubot/internal/outbound"
 	"github.com/VOD-Studio/mofubot/internal/secret"
 	"github.com/VOD-Studio/mofubot/internal/store"
 )
@@ -943,7 +944,7 @@ func (s *Service) speak(ctx context.Context, client llm.Provider, m Model, text 
 		return nil, llm.Usage{}, err
 	}
 	sound, usage, err := speaker.Speak(ctx, m.Model, text, as.Manner, extra)
-	if !llm.Dropped(err) {
+	if !outbound.Dropped(err) {
 		return sound, usage, err
 	}
 	// 一句话很便宜，连接断开时宁可多念一次。

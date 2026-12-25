@@ -5,24 +5,18 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"maps"
 	"net/http"
-	"net/http/httptrace"
 	"strings"
-	"sync/atomic"
-	"syscall"
 	"time"
+
+	"github.com/VOD-Studio/mofubot/internal/outbound"
 )
 
 // 流式响应可能持续数分钟，因此不设总超时，只限制等待响应头的时间。
-var httpClient = &http.Client{Transport: func() http.RoundTripper {
-	t := http.DefaultTransport.(*http.Transport).Clone()
-	t.ResponseHeaderTimeout = 3 * time.Minute
-	return t
-}()}
+var httpClient = &http.Client{Transport: outbound.Transport(func(t *http.Transport) { t.ResponseHeaderTimeout = 3 * time.Minute })}
 
 func post(ctx context.Context, url string, headers map[string]string, body any) (*http.Response, error) {
 	raw, err := json.Marshal(body)
@@ -42,54 +36,8 @@ func post(ctx context.Context, url string, headers map[string]string, body any) 
 	return do(req)
 }
 
-// staleWithin 是从复用的连接发出请求到发现它早已断开的最长时间，超过这个时间对方可能已经在处理。
-const staleWithin = 3 * time.Second
-
-// droppedError 表示对方没有回应就断开了连接。
-type droppedError struct{ err error }
-
-func (e droppedError) Error() string { return "服务商没有回应就断开了连接" }
-func (e droppedError) Unwrap() error { return e.err }
-
-// Dropped 判断请求是不是因为连接中途断开而失败。对方可能已经处理过这次请求。
-func Dropped(err error) bool {
-	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)
-}
-
-// send 发出请求。服务商会悄悄关掉空闲的连接，标准库不会为此重发 POST，因此发现复用的连接已经断开时换新连接再发一次。
-func send(req *http.Request) (*http.Response, error) {
-	var reused atomic.Int64
-	trace := &httptrace.ClientTrace{GotConn: func(info httptrace.GotConnInfo) {
-		if info.Reused {
-			reused.Store(time.Now().UnixNano())
-		} else {
-			reused.Store(0)
-		}
-	}}
-	resp, err := httpClient.Do(req.WithContext(httptrace.WithClientTrace(req.Context(), trace)))
-	if err == nil || !Dropped(err) || req.Context().Err() != nil {
-		return resp, err
-	}
-	at := reused.Load()
-	if at == 0 || time.Since(time.Unix(0, at)) > staleWithin || req.Body != nil && req.GetBody == nil {
-		return nil, droppedError{err}
-	}
-	again := req.Clone(req.Context())
-	if req.GetBody != nil {
-		if again.Body, err = req.GetBody(); err != nil {
-			return nil, err
-		}
-	}
-	// 其他空闲连接多半也断了。
-	httpClient.CloseIdleConnections()
-	if resp, err = httpClient.Do(again); err != nil && Dropped(err) {
-		err = droppedError{err}
-	}
-	return resp, err
-}
-
 func do(req *http.Request) (*http.Response, error) {
-	resp, err := send(req)
+	resp, err := outbound.Do(httpClient, req)
 	if err != nil {
 		return nil, err
 	}
@@ -158,7 +106,7 @@ func postJSON(ctx context.Context, url string, headers map[string]string, body, 
 }
 
 func decode(body io.Reader, out any) error {
-	return json.NewDecoder(io.LimitReader(body, 64<<20)).Decode(out)
+	return outbound.Plain(json.NewDecoder(io.LimitReader(body, 64<<20)).Decode(out))
 }
 
 // postSSE 逐条回调 data 字段，遇到 [DONE] 或流结束时返回。

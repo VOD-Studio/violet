@@ -8,13 +8,14 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/VOD-Studio/mofubot/protocol"
+
+	"github.com/VOD-Studio/mofubot/internal/outbound"
 )
 
 // adapter 是一个平台账号的收发实现。新增平台时实现它，并登记到 kinds。
@@ -77,7 +78,7 @@ func permanent(format string, args ...any) error { return permanentError{fmt.Spr
 
 const maxMedia = 10 << 20
 
-var client = &http.Client{Timeout: 100 * time.Second}
+var client = &http.Client{Timeout: 100 * time.Second, Transport: outbound.Transport(nil)}
 
 // statusError 是平台返回的非 2xx 响应。
 type statusError struct {
@@ -113,14 +114,14 @@ func request(ctx context.Context, method, address string, header http.Header, in
 }
 
 func do(req *http.Request, out any) (http.Header, error) {
-	resp, err := client.Do(req)
+	resp, err := outbound.Do(client, req)
 	if err != nil {
-		return nil, withoutAddress(err)
+		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
-		return nil, withoutAddress(err)
+		return nil, err
 	}
 	if resp.StatusCode/100 != 2 {
 		return nil, &statusError{resp.StatusCode, raw}
@@ -131,23 +132,15 @@ func do(req *http.Request, out any) (http.Header, error) {
 	return resp.Header, json.Unmarshal(raw, out)
 }
 
-// withoutAddress 去掉错误里的地址，有的平台把密钥放在地址里。
-func withoutAddress(err error) error {
-	if v, ok := errors.AsType[*url.Error](err); ok {
-		return v.Err
-	}
-	return err
-}
-
 // download 取回平台上的文件。
 func download(ctx context.Context, address string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
 		return nil, errors.New("文件地址无效")
 	}
-	resp, err := client.Do(req)
+	resp, err := outbound.Do(client, req)
 	if err != nil {
-		return nil, withoutAddress(err)
+		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {

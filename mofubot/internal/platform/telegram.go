@@ -16,6 +16,8 @@ import (
 	"unicode/utf16"
 
 	"github.com/VOD-Studio/mofubot/protocol"
+
+	"github.com/VOD-Studio/mofubot/internal/outbound"
 )
 
 // telegram 用 Bot API 的长轮询收消息，不需要公网地址。
@@ -190,14 +192,14 @@ func (t *telegram) retry(ctx context.Context, build func() (*http.Request, error
 		if err != nil {
 			return errors.New("接口地址无效")
 		}
-		resp, err := client.Do(req)
+		resp, err := outbound.Do(client, req)
 		if err != nil {
-			return withoutAddress(err)
+			return err
 		}
 		raw, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
 		_ = resp.Body.Close()
 		if err != nil {
-			return withoutAddress(err)
+			return err
 		}
 		var v tgResponse
 		if err := json.Unmarshal(raw, &v); err != nil {

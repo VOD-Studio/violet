@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+
+	"github.com/VOD-Studio/mofubot/internal/outbound"
 )
 
 const (
@@ -286,7 +288,7 @@ func (b *Browser) dial(ctx context.Context) (*conn, error) {
 			return nil, err
 		}
 		req.Host = "localhost" // 浏览器拒绝用主机名访问调试接口
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := outbound.Do(http.DefaultClient, req)
 		if err != nil {
 			return nil, fmt.Errorf("连不上浏览器：%w", err)
 		}

@@ -22,6 +22,7 @@ import (
 
 	"github.com/VOD-Studio/mofubot/internal/assistant"
 	"github.com/VOD-Studio/mofubot/internal/browse"
+	"github.com/VOD-Studio/mofubot/internal/outbound"
 	"github.com/VOD-Studio/mofubot/protocol"
 )
 
@@ -54,7 +55,7 @@ func newFetcher() *fetcher {
 	f.client = &http.Client{
 		Timeout: 20 * time.Second,
 		// 不使用代理：代理会替我们解析域名，检查就失效了。
-		Transport: &http.Transport{DialContext: dialer.DialContext, TLSHandshakeTimeout: 10 * time.Second, MaxIdleConns: 10, IdleConnTimeout: 30 * time.Second, ForceAttemptHTTP2: true},
+		Transport: outbound.Retry(&http.Transport{DialContext: dialer.DialContext, TLSHandshakeTimeout: 10 * time.Second, MaxIdleConns: 10, IdleConnTimeout: 30 * time.Second, ForceAttemptHTTP2: true}),
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 5 || (req.URL.Scheme != "http" && req.URL.Scheme != "https") {
 				return errors.New("跳转次数过多或协议不支持")
@@ -281,7 +282,7 @@ func (f *fetcher) read(ctx context.Context, target string) (*page, error) {
 	req.Header.Set("User-Agent", userAgent)
 	req.Header.Set("Accept", "text/html,text/plain,application/json;q=0.9,*/*;q=0.1")
 	req.Header.Set("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
-	resp, err := f.client.Do(req)
+	resp, err := outbound.Do(f.client, req)
 	if err != nil {
 		return nil, err
 	}
