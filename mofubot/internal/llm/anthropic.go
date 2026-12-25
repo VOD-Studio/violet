@@ -81,6 +81,13 @@ func (p *anthropic) Generate(ctx context.Context, req Request, emit func(Delta))
 		body["tools"] = tools
 	}
 	maps.Copy(body, anthropicThinkingParams(req.Thinking))
+	// 没有设置时不改变模型的习惯。已知它会思考却不给内容时，才要求给出摘要。
+	spot := p.cfg.BaseURL + " " + req.Model
+	silent, _ := anthropicSilent.Load(spot)
+	summarize := silent == true && req.Thinking == ""
+	if summarize {
+		body["thinking"] = map[string]any{"type": "adaptive", "display": "summarized"}
+	}
 
 	type block struct {
 		kind, id, name, signature string
@@ -92,7 +99,7 @@ func (p *anthropic) Generate(ctx context.Context, req Request, emit func(Delta))
 		resp    Response
 		stopped bool
 	)
-	err := postSSE(ctx, p.cfg.BaseURL+"/v1/messages", p.headers(), withExtra(body, req.Extra), func(data []byte) error {
+	read := func(data []byte) error {
 		var e struct {
 			Type    string `json:"type"`
 			Index   int    `json:"index"`
@@ -152,7 +159,18 @@ func (p *anthropic) Generate(ctx context.Context, req Request, emit func(Delta))
 			return &APIError{Status: 529, Message: e.Error.Message}
 		}
 		return nil
-	})
+	}
+	send := func() error {
+		return postSSE(ctx, p.cfg.BaseURL+"/v1/messages", p.headers(), withExtra(body, req.Extra), read)
+	}
+	err := send()
+	if summarize && badRequest(err) {
+		delete(body, "thinking")
+		if retried := send(); !badRequest(retried) {
+			anthropicSilent.Store(spot, false)
+			err = retried
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -170,6 +188,9 @@ func (p *anthropic) Generate(ctx context.Context, req Request, emit func(Delta))
 			resp.Message.Parts = append(resp.Message.Parts, Part{ToolCall: &ToolCall{ID: b.id, Name: b.name, Arguments: argumentsOf(b.text.String())}})
 		case "thinking":
 			resp.Thought = true
+			if req.Thinking == "" && b.text.Len() == 0 {
+				anthropicSilent.LoadOrStore(spot, true)
+			}
 			raw, _ := json.Marshal(map[string]string{"type": "thinking", "thinking": b.text.String(), "signature": b.signature})
 			resp.Message.Parts = append(resp.Message.Parts, Part{Opaque: &Opaque{Kind: anthropicThinking, Data: raw}})
 		case "redacted_thinking":

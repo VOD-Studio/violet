@@ -76,6 +76,9 @@ func anthropicThinkingParams(level string) map[string]any {
 	return map[string]any{"thinking": map[string]any{"type": "adaptive", "display": "summarized"}, "output_config": map[string]any{"effort": level}}
 }
 
+// anthropicSilent 记住没有设置也会思考、但默认不给内容的模型，键为接口地址加模型，值为 false 表示它不接受要求给出摘要。
+var anthropicSilent sync.Map
+
 // geminiBudgeted 记住只接受 thinkingBudget 的模型，键为接口地址加模型，避免每次先失败一次。
 var geminiBudgeted sync.Map
 
