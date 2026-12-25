@@ -103,8 +103,6 @@ interface DrawerContentProps extends ComponentProps<typeof DrawerPrimitive.Conte
 	container?: HTMLElement | null;
 }
 
-const FIELD = "input:not([type='hidden']):not(:disabled), textarea:not(:disabled)";
-
 /**
  * 抽屉面板：左右与底边贴住屏幕，只有上面两个角是圆角；内容区只在全屏档滚动。
  * 拖过可见高度的 25% 或快速下滑就关闭，不够就弹回；两档时先停在半屏。
@@ -197,10 +195,9 @@ function DrawerContent({
 						onOpenAutoFocus?.(event);
 						const panel = panelRef.current;
 						if (event.defaultPrevented || !panel) return;
-						// 焦点进标题；有输入框时进输入框
-						const target =
-							panel.querySelector<HTMLElement>(FIELD) ??
-							panel.querySelector<HTMLElement>("[data-slot='drawer-title']");
+						const target = panel.querySelector<HTMLElement>(
+							"[data-slot='drawer-title']",
+						);
 						if (!target) return;
 						event.preventDefault();
 						target.focus({ preventScroll: true });

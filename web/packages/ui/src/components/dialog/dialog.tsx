@@ -179,12 +179,12 @@ interface DialogContentProps extends ComponentProps<typeof DialogPrimitive.Conte
 	bare?: boolean;
 }
 
-/** 内容区里第一个可填的字段；没有时为底栏最右的主按钮。 */
+/** 有可填的字段时为对话框本身；没有时为底栏最右的主按钮。 */
 function initialFocus(content: HTMLElement): HTMLElement | null {
-	const field = content.querySelector<HTMLElement>(
+	const field = content.querySelector(
 		"input:not([type='hidden']):not(:disabled), textarea:not(:disabled), select:not(:disabled), [contenteditable='true']",
 	);
-	if (field) return field;
+	if (field) return content;
 	const actions = content.querySelectorAll<HTMLElement>(
 		"[data-slot='dialog-footer'] button:not(:disabled)",
 	);
@@ -193,7 +193,7 @@ function initialFocus(content: HTMLElement): HTMLElement | null {
 
 /**
  * 对话框外壳：标题区和底栏固定，只有内容区滚动；最高为窗口高度减 64。
- * 打开时焦点落到第一个输入框，没有时落到主按钮；关闭后焦点回到打开它的按钮。
+ * 打开时不聚焦输入框：有字段时焦点落在对话框本身，没有时落到主按钮；关闭后焦点回到打开它的按钮。
  */
 function DialogContent({
 	ref,

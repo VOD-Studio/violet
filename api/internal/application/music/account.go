@@ -16,10 +16,10 @@ type Service struct {
 	repo     music.Repository
 	provider Provider
 	box      CredentialBox
-	// featuredIDs 缓存启用展示歌单的曲目 ID 集合，featuredExpiry 前有效；
+	// featured 缓存启用展示歌单的曲目，按展示顺序且不重复，featuredExpiry 前有效；
 	// 用于把站点账号解析范围限制在展示曲目内。
 	featuredMu     sync.Mutex
-	featuredIDs    map[string]struct{}
+	featured       []music.Song
 	featuredExpiry time.Time
 	// playbackCache 缓存最近成功解析的播放地址（含试听标记），playbackCacheGen 是
 	// 产出缓存的凭据版本；连接、退出或续期推进版本即整体失效。匿名解析同样缓存。

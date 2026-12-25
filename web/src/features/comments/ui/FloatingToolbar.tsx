@@ -372,7 +372,10 @@ export function FloatingToolbar({
 							align="center"
 							sideOffset={GAP_PX}
 							collisionPadding={16}
-							onOpenAutoFocus={(event) => event.preventDefault()}
+							onOpenAutoFocus={(event) => {
+								event.preventDefault();
+								(event.currentTarget as HTMLElement).focus({ preventScroll: true });
+							}}
 							onCloseAutoFocus={(event) => event.preventDefault()}
 							onInteractOutside={(event) => {
 								// 聚焦移动不算离开；真正的外部按下才收起
@@ -385,7 +388,6 @@ export function FloatingToolbar({
 								<AnnotationOverlayContext value={composing && cardVisible}>
 									<AnnotationQuote>{draft.selectedText}</AnnotationQuote>
 									<AnnotationComposer
-										autoFocus
 										body={body}
 										onBodyChange={setBody}
 										onSubmit={handleSubmit}

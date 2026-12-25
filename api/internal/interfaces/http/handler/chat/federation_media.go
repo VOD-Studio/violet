@@ -94,12 +94,32 @@ func (h *Handler) serveFederatedMedia(w http.ResponseWriter, r *http.Request) {
 		response.RespondError(w, r, err)
 		return
 	}
-	// 每次读取均校验房间成员身份，保持 private, no-store 防止退群/删消息后浏览器继续展示私密媒体。
+	// 每次读取均校验房间成员身份，浏览器不能不经校验就使用缓存，防止退群/删消息后继续展示私密媒体。
 	if appchat.IsFederationFile(item.MimeType) {
 		h.proxyFederatedFile(w, r, item)
 		return
 	}
-	h.proxyFederatedMedia(w, r, item.MediaID, "private, no-store", true)
+	if appchat.FederationImageMIME(appchat.NormalizeFederationMIME(item.MimeType)) {
+		h.serveFederatedImage(w, r, item.MediaID)
+		return
+	}
+	h.proxyFederatedMedia(w, r, item.MediaID, "private, no-store", "", true)
+}
+
+// serveFederatedImage 返回外站图片，调用前须已确认读者可以查看。
+//
+// 媒体标识对应的内容不会改变，因此用它生成 ETag：浏览器仍然每次来问，通过校验后不必重新下载。
+func (h *Handler) serveFederatedImage(w http.ResponseWriter, r *http.Request, mediaID string) {
+	sum := sha256.Sum256([]byte(mediaID))
+	etag := `"` + hex.EncodeToString(sum[:16]) + `"`
+	// 反向代理压缩响应时会把 ETag 改成弱校验，加上 W/ 前缀。
+	if strings.Contains(r.Header.Get("If-None-Match"), etag) {
+		w.Header().Set("ETag", etag)
+		w.Header().Set("Cache-Control", "private, no-cache")
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	h.proxyFederatedMedia(w, r, mediaID, "private, no-cache", etag, true)
 }
 
 func (h *Handler) serveFederatedAvatar(w http.ResponseWriter, r *http.Request) {
@@ -117,7 +137,7 @@ func (h *Handler) serveFederatedAvatar(w http.ResponseWriter, r *http.Request) {
 		respondFederationError(w, r, err)
 		return
 	}
-	h.proxyFederatedMedia(w, r, mediaID, "private, max-age=300", false)
+	h.proxyFederatedMedia(w, r, mediaID, "private, max-age=300", "", false)
 }
 
 // proxyFederatedFile 经边车下载跨站文件。边车只向互联白名单内的站点取文件，这里不会按消息内容访问任何地址。
@@ -206,7 +226,8 @@ func (h *Handler) fetchFederatedMedia(ctx context.Context, method, mediaID, byte
 	return client.Do(req)
 }
 
-func (h *Handler) proxyFederatedMedia(w http.ResponseWriter, r *http.Request, mediaID, cacheControl string, allowPlayback bool) {
+// proxyFederatedMedia 经边车读取外站媒体。etag 为空时不写，且只写在成功的响应上，否则浏览器会把错误页当成图片一直用。
+func (h *Handler) proxyFederatedMedia(w http.ResponseWriter, r *http.Request, mediaID, cacheControl, etag string, allowPlayback bool) {
 	method := http.MethodGet
 	if r.Method == http.MethodHead {
 		method = http.MethodHead
@@ -240,6 +261,9 @@ func (h *Handler) proxyFederatedMedia(w http.ResponseWriter, r *http.Request, me
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", cacheControl)
+	if etag != "" {
+		w.Header().Set("ETag", etag)
+	}
 	if acceptRanges := res.Header.Get("Accept-Ranges"); acceptRanges != "" {
 		w.Header().Set("Accept-Ranges", acceptRanges)
 	}

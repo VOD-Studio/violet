@@ -1,7 +1,7 @@
 import { Dialog as DialogPrimitive } from "radix-ui";
 import type * as React from "react";
 import { Icon } from "../../icon.tsx";
-import { cn } from "../../lib/utils.ts";
+import { cn, focusPanel } from "../../lib/utils.ts";
 import { Button } from "./button.tsx";
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
@@ -46,8 +46,9 @@ function DialogContent({
 			<DialogOverlay />
 			<DialogPrimitive.Content
 				data-slot="dialog-content"
+				onOpenAutoFocus={focusPanel}
 				className={cn(
-					"fixed z-50 flex w-full flex-col overflow-hidden bg-card shadow-[0_20px_50px_-20px_var(--shade)] duration-200 max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[92dvh] max-sm:rounded-t-4xl max-sm:data-[state=closed]:slide-out-to-bottom max-sm:data-[state=open]:slide-in-from-bottom sm:top-1/2 sm:left-1/2 sm:max-h-[88dvh] sm:max-w-xl sm:-translate-1/2 sm:rounded-4xl data-[state=closed]:animate-out data-[state=closed]:fade-out-0 sm:data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 sm:data-[state=open]:zoom-in-95",
+					"fixed z-50 flex outline-hidden w-full flex-col overflow-hidden bg-card shadow-[0_20px_50px_-20px_var(--shade)] duration-200 max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[92dvh] max-sm:rounded-t-4xl max-sm:data-[state=closed]:slide-out-to-bottom max-sm:data-[state=open]:slide-in-from-bottom sm:top-1/2 sm:left-1/2 sm:max-h-[88dvh] sm:max-w-xl sm:-translate-1/2 sm:rounded-4xl data-[state=closed]:animate-out data-[state=closed]:fade-out-0 sm:data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 sm:data-[state=open]:zoom-in-95",
 					className,
 				)}
 				{...props}

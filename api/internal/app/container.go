@@ -162,7 +162,7 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 	chat := NewChatContainer(db, cfg, customEmoji.Service, media.ReferenceService, music.Service, bus)
 	chat.ChatService.WithTweetReader(tweet.TweetService)
 	if mofuBot.Service != nil {
-		mofuBot.joinRooms(db, cfg, chat, tweet, post, media, permissionChecker, bus)
+		mofuBot.joinRooms(db, cfg, chat, tweet, post, media, music, permissionChecker, bus)
 		auth.SessionStore.OnEnded(mofuBot.Service.SessionsEnded)
 	}
 

@@ -47,9 +47,7 @@ export function ChatWorkspace() {
 		const row = Array.from(
 			indexRef.current?.querySelectorAll<HTMLElement>("[data-conversation-id]") ?? [],
 		).find((element) => element.dataset.conversationId === previous);
-		(row ?? indexRef.current?.querySelector<HTMLInputElement>('input[type="search"]'))?.focus({
-			preventScroll: true,
-		});
+		(row ?? indexRef.current)?.focus({ preventScroll: true });
 	}, [selectedID]);
 
 	const pageHit = conversations.find((conversation) => conversation.id === selectedID) ?? null;
@@ -125,9 +123,10 @@ export function ChatWorkspace() {
 				<div className="isolate mx-auto flex min-h-0 w-full max-w-360 flex-1 overflow-hidden bg-card md:my-4 md:w-[calc(100%-3rem)] md:rounded-2xl md:border md:border-border md:shadow-soft">
 					<aside
 						ref={indexRef}
+						tabIndex={-1}
 						aria-label="会话列表"
 						className={cn(
-							"relative z-10 flex min-h-0 w-full shrink-0 flex-col bg-card md:flex md:w-80 md:border-r md:border-border xl:w-88",
+							"relative z-10 flex min-h-0 w-full shrink-0 flex-col bg-card outline-none md:flex md:w-80 md:border-r md:border-border xl:w-88",
 							previewChannelID && !selectedID && "hidden md:flex",
 							selectedID &&
 								(!conversationsFailed || conversationsPage) &&

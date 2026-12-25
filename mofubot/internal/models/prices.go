@@ -231,8 +231,11 @@ func (s *Service) listed(p Provider, model string) listing {
 }
 
 // settleUse 确定模型的用途：价目表有说明时以它为准。既能听又能说的模型价目表只记成对话，保留从标识判断的结果。
-// kind 是来源的种类，它不能唱歌时，歌曲模型用不上。
+// kind 是来源的种类：翻唱服务的模型都是翻唱，不能唱歌的来源用不上歌曲模型。
 func settleUse(guessed string, listed listing, kind string) string {
+	if llm.Covers(kind) {
+		return llm.UseCover
+	}
 	use := listed.Use
 	if use == "" || guessed == llm.UseVoice || (use == llm.UseSong && guessed == llm.UseOther) {
 		use = guessed

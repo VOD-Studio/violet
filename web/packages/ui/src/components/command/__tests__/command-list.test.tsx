@@ -269,6 +269,17 @@ describe("CommandList", () => {
 		expect(active()).toBe(blog);
 	});
 
+	it("触屏上打开不聚焦输入框", () => {
+		vi.stubGlobal("matchMedia", (query: string) => ({
+			matches: query === "(pointer: coarse)",
+			addEventListener: () => {},
+			removeEventListener: () => {},
+		}));
+		render(<Palette />);
+		expect(document.activeElement).toBe(screen.getByRole("dialog"));
+		vi.unstubAllGlobals();
+	});
+
 	it("关闭后焦点回到打开前的位置", async () => {
 		function WithOpener() {
 			const [open, setOpen] = useState(false);

@@ -257,7 +257,12 @@ export function CommandList({
 					aria-describedby={undefined}
 					onOpenAutoFocus={(event) => {
 						event.preventDefault();
-						if (modal) inputRef.current?.focus({ preventScroll: true });
+						// 触屏上聚焦会弹出键盘，把刚出现的面板顶上去；用键盘的人打开它就是要输入
+						const coarse = window.matchMedia?.("(pointer: coarse)").matches;
+						if (modal)
+							(coarse ? contentRef : inputRef).current?.focus({
+								preventScroll: true,
+							});
 					}}
 					onCloseAutoFocus={(event) => {
 						event.preventDefault();

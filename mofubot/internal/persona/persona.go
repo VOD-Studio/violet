@@ -45,6 +45,8 @@ type Persona struct {
 	StateChance float64 `json:"state_chance,omitempty"`
 	// StickerChance 是每次回答提示可以配表情的概率，0 到 1。
 	StickerChance float64 `json:"sticker_chance,omitempty"`
+	// VoiceChance 是能发语音时主动用语音说的概率，0 到 1，为 nil 时用 DefaultVoiceChance。0 时只在对方要求时发。
+	VoiceChance *float64 `json:"voice_chance,omitempty"`
 	// StickerGroups 是这个人设默认优先使用的表情包分组或在线套组地址。
 	// 留空时使用表情库里全部已启用的表情；非空且本地有匹配表情时，只从中挑选。
 	StickerGroups []string `json:"sticker_groups,omitempty"`
@@ -57,6 +59,17 @@ type Persona struct {
 	Greeting    string    `json:"greeting"`
 	Suggestions []string  `json:"suggestions,omitempty"`
 	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+// DefaultVoiceChance 是没有设置过时主动发语音的概率。
+const DefaultVoiceChance = 0.3
+
+// Talkative 返回主动用语音说的概率。
+func (p Persona) Talkative() float64 {
+	if p.VoiceChance == nil {
+		return DefaultVoiceChance
+	}
+	return *p.VoiceChance
 }
 
 // VoiceHint 是某种来源里适合这个人设的音色。
@@ -112,6 +125,9 @@ func (p Persona) Tidy() *Persona {
 	p.Aliases, p.States, p.Suggestions = keep(p.Aliases, 20), keep(p.States, 50), keep(p.Suggestions, 6)
 	p.StickerGroups = keep(p.StickerGroups, 20)
 	p.StateChance, p.StickerChance = min(max(p.StateChance, 0), 1), min(max(p.StickerChance, 0), 1)
+	if p.VoiceChance != nil {
+		p.VoiceChance = new(min(max(*p.VoiceChance, 0), 1))
+	}
 	return &p
 }
 
@@ -154,7 +170,7 @@ func (p Persona) Validate() error {
 		return fmt.Errorf("%w: 名称必须为 1-40 字", ErrInvalid)
 	case n(p.Identity) > 8000 || n(p.Style) > 4000 || n(p.Boundaries) > 4000 || n(p.Group) > 4000 || n(p.Private) > 4000:
 		return fmt.Errorf("%w: 身份最多 8000 字，风格、边界与补充要求最多 4000 字", ErrInvalid)
-	case p.StateChance < 0 || p.StateChance > 1 || p.StickerChance < 0 || p.StickerChance > 1:
+	case p.StateChance < 0 || p.StateChance > 1 || p.StickerChance < 0 || p.StickerChance > 1 || p.Talkative() < 0 || p.Talkative() > 1:
 		return fmt.Errorf("%w: 概率必须在 0 到 1 之间", ErrInvalid)
 	case len(p.States) > 50 || len(p.Suggestions) > 6 || len(p.Aliases) > 20 || len(p.StickerGroups) > 20:
 		return fmt.Errorf("%w: 状态最多 50 条，推荐问题最多 6 条，别名与专属表情包组最多 20 个", ErrInvalid)

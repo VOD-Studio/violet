@@ -612,7 +612,6 @@ function RestoreDialog({
 				</code>
 				<Input
 					id="backup-restore-confirmation"
-					autoFocus
 					value={confirmation}
 					disabled={pending}
 					onChange={(event) => onConfirmationChange(event.target.value)}

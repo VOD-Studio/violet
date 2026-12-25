@@ -10,12 +10,6 @@ interface BlockAnnotationComposerProps {
 	isLoggedIn: boolean;
 	/** 独立面板提交后关闭；内嵌在批注卡底部时省略，提交后继续阅读。 */
 	onClose?: () => void;
-	/**
-	 * 挂载后聚焦输入区；内嵌在批注卡底部时不抢读者的阅读焦点。
-	 *
-	 * @default false
-	 */
-	autoFocus?: boolean;
 }
 
 /** 对完整正文块发表独立段评，不继承现有批注的回复关系。 */
@@ -24,7 +18,6 @@ export function BlockAnnotationComposer({
 	postId,
 	isLoggedIn,
 	onClose,
-	autoFocus = false,
 }: BlockAnnotationComposerProps) {
 	const [body, setBody] = useState("");
 	const { submit, pending } = useSubmitAnnotation(postId, "paragraph");
@@ -42,7 +35,6 @@ export function BlockAnnotationComposer({
 	};
 	return (
 		<AnnotationComposer
-			autoFocus={autoFocus}
 			body={body}
 			onBodyChange={setBody}
 			onSubmit={send}

@@ -20,7 +20,7 @@ func TestGuess(t *testing.T) {
 		".mp3":                {"没有名字的歌", ""},
 		"":                    {"没有名字的歌", ""},
 	} {
-		if title, version := guess(file); title != want[0] || version != want[1] {
+		if title, version := Guess(file); title != want[0] || version != want[1] {
 			t.Errorf("%q：%q %q", file, title, version)
 		}
 	}

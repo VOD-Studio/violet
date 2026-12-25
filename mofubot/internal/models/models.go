@@ -23,7 +23,6 @@ import (
 	"github.com/VOD-Studio/mofubot/internal/llm"
 	"github.com/VOD-Studio/mofubot/internal/secret"
 	"github.com/VOD-Studio/mofubot/internal/store"
-	"github.com/VOD-Studio/mofubot/internal/tune"
 )
 
 // Task 是需要模型完成的一类工作，后台为每类工作分别选择模型。
@@ -43,6 +42,7 @@ const (
 	TaskImage     = "image"
 	TaskSpeech    = "speech"
 	TaskSong      = "song"
+	TaskCover     = "cover"
 	TaskHearing   = "hearing"
 )
 
@@ -54,7 +54,8 @@ var Tasks = []Task{
 	{TaskEmbedding, "内容检索", "找网站里意思相近的内容，没有时只按关键词找", ""},
 	{TaskImage, "画图", "生成图片，没有时不能画", ""},
 	{TaskSpeech, "说话", "把文字念出来，每个人设的音色在“人设”页里选", ""},
-	{TaskSong, "唱歌", "说话的模型不会唱时，由它写曲并唱出来，按首收费", ""},
+	{TaskSong, "唱歌", "没有原曲可唱时，由它写曲并唱出来，按首收费", ""},
+	{TaskCover, "翻唱", "把现成的歌换成人设的声音唱，伴奏不变。要另外运行翻唱服务", ""},
 	{TaskHearing, "听语音", "把语音写成文字，没有时听不懂", ""},
 }
 
@@ -130,6 +131,12 @@ type Service struct {
 	refused map[string]string
 	// alwaysThinks 记住关不掉思考的模型，键为模型 ID 与标识。
 	alwaysThinks sync.Map
+	// voices 是最近读到的音色列表，键为模型 ID，值为 voiceList。
+	voices sync.Map
+
+	sketches sketchbook
+	// copying 保证同一个音色在一个账号里只做一份。
+	copying sync.Mutex
 
 	// auto 保证同一时间只有一次自动选择模型。
 	auto sync.Mutex
@@ -425,6 +432,10 @@ func (s *Service) SaveModel(ctx context.Context, m Model) (*Model, error) {
 		if err != nil {
 			return nil, err
 		}
+		// 换了模型或语言后，原来选的音色不再合适。
+		if m.Model != old.Model || m.ProviderID != old.ProviderID || m.Extra["language_code"] != old.Extra["language_code"] {
+			s.forgetMatches(ctx, m.ID, nil)
+		}
 	}
 	if err == nil && m.PriceInput == 0 && m.PriceOutput == 0 {
 		s.wake()
@@ -539,13 +550,22 @@ func (s *Service) SetRoute(ctx context.Context, task string, modelIDs []string) 
 	return nil
 }
 
-// probes 是对话之外能用一次很短的请求验证的任务。画图和唱歌按次收费，不验证。
+// probes 是对话之外能用一次很短的请求验证的任务。画图和唱歌按次收费，翻唱要做几分钟，都不验证。
 func (s *Service) probes() map[string]func(context.Context, *Model) error {
 	return map[string]func(context.Context, *Model) error{TaskEmbedding: s.probeEmbedding, TaskSpeech: s.probeSpeech, TaskHearing: s.probeHearing}
 }
 
-// checkSingers 只看来源会不会唱歌，不试唱。
-func (s *Service) checkSingers(ctx context.Context, modelIDs []string) error {
+// able 是只看来源种类就知道能不能胜任的任务。
+var able = map[string]struct {
+	by func(kind string) bool
+	no string
+}{
+	TaskSong:  {llm.Sings, "不会唱歌"},
+	TaskCover: {llm.Covers, "不会翻唱"},
+}
+
+// checkAble 只看来源会不会，不试唱。
+func (s *Service) checkAble(ctx context.Context, task string, modelIDs []string) error {
 	list, err := s.Models(ctx)
 	if err != nil {
 		return err
@@ -558,8 +578,8 @@ func (s *Service) checkSingers(ctx context.Context, modelIDs []string) error {
 		if err != nil {
 			return err
 		}
-		if !llm.Sings(p.Kind) {
-			return fmt.Errorf("%w: %s 不会唱歌", ErrInvalid, m.Name)
+		if !able[task].by(p.Kind) {
+			return fmt.Errorf("%w: %s %s", ErrInvalid, m.Name, able[task].no)
 		}
 	}
 	return nil
@@ -567,8 +587,8 @@ func (s *Service) checkSingers(ctx context.Context, modelIDs []string) error {
 
 // checkRoute 试用刚加进任务的模型。连不上服务商等暂时的问题不妨碍保存。
 func (s *Service) checkRoute(ctx context.Context, task string, modelIDs []string) error {
-	if task == TaskSong {
-		return s.checkSingers(ctx, modelIDs)
+	if _, known := able[task]; known {
+		return s.checkAble(ctx, task, modelIDs)
 	}
 	probe := s.probes()[task]
 	if probe == nil {
@@ -751,8 +771,12 @@ func (s *Service) TestModel(ctx context.Context, id string) (string, error) {
 	if len(found) == 0 {
 		return "", store.ErrNotFound
 	}
-	if found[0].Use == llm.UseSong {
+	switch found[0].Use {
+	case llm.UseSong:
 		return "按首收费，没有试唱", nil
+	case llm.UseCover:
+		_, err := s.Catalog(ctx, found[0].ProviderID)
+		return "服务在运行，没有试唱", err
 	}
 	routes, err := s.Routes(ctx)
 	if err != nil {
@@ -855,12 +879,14 @@ func (s *Service) Paint(ctx context.Context, call Call, prompt string) (*llm.Pic
 	})
 }
 
-// Timbre 是说话人的声线。各家的音色名称不通用，因此按模型分别指定。
+// Timbre 是说话人的声线。各家的音色名称不通用，因此按模型分别指定，都没有时使用模型附加参数里的 voice。
 type Timbre struct {
 	// Voices 是为各个模型选定的音色，键为模型 ID。
 	Voices map[string]string
-	// Hints 是没有选定时建议的音色，键为来源种类。两者都没有时使用模型附加参数里的 voice。
+	// Hints 是没有选定时建议的音色，键为来源种类。
 	Hints map[string]string
+	// Like 是这个人物听起来应有的样子，前两者都没有时按它在音色里找最像的。零值表示不找。
+	Like llm.Likeness
 	// Manner 描述用怎样的声音和语气，可以为空。
 	Manner string
 }
@@ -868,18 +894,27 @@ type Timbre struct {
 // Speak 朗读一段文字，前一个模型失败时换下一个，音色随模型更换。
 func (s *Service) Speak(ctx context.Context, call Call, text string, as Timbre) (*llm.Sound, error) {
 	return first(ctx, s, call, func(client llm.Provider, m Model) (*llm.Sound, llm.Usage, error) {
-		return inVoice(m, as, func(as Timbre) (*llm.Sound, llm.Usage, error) { return s.speak(ctx, client, m, text, as) })
+		return s.inVoice(ctx, client, m, as, func(client llm.Provider, as Timbre) (*llm.Sound, llm.Usage, error) {
+			return s.speak(ctx, client, m, text, as)
+		})
 	})
 }
 
 // inVoice 用人设的音色发声。它可能已经下架或这个账号用不了，这时换成模型自己的。
-func inVoice(m Model, as Timbre, run func(Timbre) (*llm.Sound, llm.Usage, error)) (*llm.Sound, llm.Usage, error) {
-	sound, usage, err := run(as)
-	if e, ok := errors.AsType[*llm.APIError](err); ok && e.Status >= 400 && e.Status < 500 && llm.KeyTrouble(err) == "" && (len(as.Voices) > 0 || len(as.Hints) > 0) {
-		slog.Warn("人设的音色用不了，改用模型的音色", "model", m.Name, "error", err)
-		return run(Timbre{Manner: as.Manner})
+func (s *Service) inVoice(ctx context.Context, client llm.Provider, m Model, as Timbre, run func(llm.Provider, Timbre) (*llm.Sound, llm.Usage, error)) (*llm.Sound, llm.Usage, error) {
+	sound, usage, err := s.across(ctx, client, m, as, run)
+	if err == nil || len(as.Voices) == 0 && len(as.Hints) == 0 && !as.Like.Known() {
+		return sound, usage, err
 	}
-	return sound, usage, err
+	e, ok := errors.AsType[*llm.APIError](err)
+	if !missing(err) && (!ok || e.Status < 400 || e.Status >= 500 || llm.KeyTrouble(err) != "") {
+		return sound, usage, err
+	}
+	if ok && e.Status == http.StatusNotFound {
+		s.forgetMatches(ctx, m.ID, &as.Like)
+	}
+	slog.Warn("人设的音色用不了，改用模型的音色", "model", m.Name, "error", err)
+	return s.across(ctx, client, m, Timbre{Manner: as.Manner}, run)
 }
 
 // Audition 用指定的模型试听一种声线。
@@ -890,7 +925,9 @@ func (s *Service) Audition(ctx context.Context, modelID, text string, as Timbre)
 	}
 	return withKeys(ctx, s, m.ProviderID, func(client llm.Provider) (*llm.Sound, error) {
 		start := time.Now()
-		sound, usage, err := s.speak(ctx, client, *m, text, as)
+		sound, usage, err := s.across(ctx, client, *m, as, func(client llm.Provider, as Timbre) (*llm.Sound, llm.Usage, error) {
+			return s.speak(ctx, client, *m, text, as)
+		})
 		s.record(Call{Task: "test"}, *m, usage, start, err)
 		return sound, err
 	})
@@ -901,104 +938,46 @@ func (s *Service) speak(ctx context.Context, client llm.Provider, m Model, text 
 	if !ok {
 		return nil, llm.Usage{}, fmt.Errorf("%w: %s 不支持语音合成", ErrInvalid, m.Name)
 	}
-	extra, err := s.timbre(ctx, m, as)
+	extra, err := s.timbre(ctx, client, m, as)
 	if err != nil {
 		return nil, llm.Usage{}, err
 	}
 	return speaker.Speak(ctx, m.Model, text, as.Manner, extra)
 }
 
-// timbre 返回带上所选音色的附加参数。
-func (s *Service) timbre(ctx context.Context, m Model, as Timbre) (map[string]any, error) {
+// voiceOf 返回这次用的音色，没有时为空。
+func (s *Service) voiceOf(ctx context.Context, m Model, as Timbre) (string, error) {
 	provider, err := s.provider(ctx, m.ProviderID)
+	if err != nil {
+		return "", err
+	}
+	voice := cmp.Or(as.Voices[m.ID], as.Hints[provider.Kind])
+	if voice == "" && as.Like.Known() {
+		voice = s.matched(ctx, m, as.Like)
+	}
+	if voice == "" {
+		voice, _ = m.Extra["voice"].(string)
+	}
+	return voice, nil
+}
+
+// timbre 返回带上所选音色的附加参数，音色是它在这个账号里的编号。
+func (s *Service) timbre(ctx context.Context, client llm.Provider, m Model, as Timbre) (map[string]any, error) {
+	voice, err := s.voiceOf(ctx, m, as)
 	if err != nil {
 		return nil, err
 	}
+	if voice, err = s.lodged(ctx, client, m, voice); err != nil {
+		return nil, err
+	}
 	extra := maps.Clone(m.Extra)
-	if voice := cmp.Or(as.Voices[m.ID], as.Hints[provider.Kind]); voice != "" {
+	if voice != "" {
 		if extra == nil {
 			extra = map[string]any{}
 		}
 		extra["voice"] = voice
 	}
 	return extra, nil
-}
-
-// Voices 列出模型可以使用的音色。来源不能列出时为空，由管理员自己填写。
-func (s *Service) Voices(ctx context.Context, modelID string) ([]llm.Voice, error) {
-	m, err := s.model(ctx, modelID)
-	if err != nil {
-		return nil, err
-	}
-	return withKeys(ctx, s, m.ProviderID, func(client llm.Provider) ([]llm.Voice, error) {
-		lister, ok := client.(llm.VoiceLister)
-		if !ok {
-			return nil, nil
-		}
-		return lister.ListVoices(ctx, m.Model, m.Extra)
-	})
-}
-
-// vocalists 返回能用说话的音色唱歌的模型。
-func (s *Service) vocalists(ctx context.Context) ([]Model, error) {
-	list, err := s.routed(ctx, TaskSpeech)
-	if err != nil {
-		return nil, err
-	}
-	var able []Model
-	for _, m := range list {
-		p, err := s.provider(ctx, m.ProviderID)
-		if err != nil {
-			return nil, err
-		}
-		if llm.KindOf(p.Kind).Vocal {
-			able = append(able, m)
-		}
-	}
-	return able, nil
-}
-
-// CanSingAs 判断能不能用说话的音色唱歌。
-func (s *Service) CanSingAs(ctx context.Context) bool {
-	list, err := s.vocalists(ctx)
-	return err == nil && len(list) > 0
-}
-
-// SingAs 用说话的音色按乐谱唱歌并配上伴奏，前一个模型失败时换下一个。
-func (s *Service) SingAs(ctx context.Context, call Call, sheet tune.Sheet, as Timbre) (*llm.Sound, error) {
-	list, err := s.vocalists(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return firstOf(ctx, s, call, list, func(client llm.Provider, m Model) (*llm.Sound, llm.Usage, error) {
-		vocalist, ok := client.(llm.Vocalist)
-		if !ok {
-			return nil, llm.Usage{}, fmt.Errorf("%w: %s 不会唱歌", ErrInvalid, m.Name)
-		}
-		return inVoice(m, as, func(as Timbre) (*llm.Sound, llm.Usage, error) {
-			extra, err := s.timbre(ctx, m, as)
-			if err != nil {
-				return nil, llm.Usage{}, err
-			}
-			recital, usage, err := vocalist.Recite(ctx, m.Model, sheet.Recital(), extra)
-			if err != nil {
-				return nil, usage, err
-			}
-			if recital.Rate != tune.Rate {
-				return nil, usage, fmt.Errorf("录音的采样率是 %d，应为 %d", recital.Rate, tune.Rate)
-			}
-			words := make([]tune.Heard, len(recital.Words))
-			for i, w := range recital.Words {
-				words[i] = tune.Heard{Text: w.Text, Span: tune.Span{Start: w.Start, End: w.End}}
-			}
-			sung, err := sheet.Sing(recital.PCM, words)
-			if err != nil {
-				return nil, usage, err
-			}
-			sound, err := llm.SoundOf(sung, tune.Rate)
-			return sound, usage, err
-		})
-	})
 }
 
 // Sing 写曲并把歌词唱出来，嗓音由模型决定，前一个模型失败时换下一个。
@@ -1009,6 +988,17 @@ func (s *Service) Sing(ctx context.Context, call Call, song llm.Song) (*llm.Soun
 			return nil, llm.Usage{}, fmt.Errorf("%w: %s 不会唱歌", ErrInvalid, m.Name)
 		}
 		return singer.Sing(ctx, m.Model, song)
+	})
+}
+
+// Cover 把一首歌换成另一个声音唱，前一个模型失败时换下一个。一首要做几分钟，过程中用 report 报告进度。
+func (s *Service) Cover(ctx context.Context, call Call, song llm.Original, report func(stage string, progress float64)) (*llm.Sound, error) {
+	return first(ctx, s, call, func(client llm.Provider, m Model) (*llm.Sound, llm.Usage, error) {
+		coverer, ok := client.(llm.Coverer)
+		if !ok {
+			return nil, llm.Usage{}, fmt.Errorf("%w: %s 不会翻唱", ErrInvalid, m.Name)
+		}
+		return coverer.Cover(ctx, m.Model, song, report)
 	})
 }
 
@@ -1029,10 +1019,6 @@ func first[T any](ctx context.Context, s *Service, call Call, run func(llm.Provi
 	if err != nil {
 		return none, err
 	}
-	return firstOf(ctx, s, call, list, run)
-}
-
-func firstOf[T any](ctx context.Context, s *Service, call Call, list []Model, run func(llm.Provider, Model) (T, llm.Usage, error)) (none T, _ error) {
 	var errs []error
 	for _, m := range list {
 		out, err := withKeys(ctx, s, m.ProviderID, func(client llm.Provider) (T, error) {
@@ -1117,6 +1103,16 @@ func (s *Service) ReadPage(ctx context.Context, siteID, address string) (title, 
 func (s *Service) CountSince(ctx context.Context, siteID, task string, since time.Time) (n int, err error) {
 	err = s.db.Read.QueryRowContext(ctx, `SELECT count(*) FROM usage_log WHERE site_id = ? AND task = ? AND error = '' AND created_at >= ?`, siteID, task, since.Unix()).Scan(&n)
 	return n, err
+}
+
+// SongsSince 返回网站从 since 起唱了几首，现编的和点歌时翻唱的都算。
+func (s *Service) SongsSince(ctx context.Context, siteID string, since time.Time) (int, error) {
+	written, err := s.CountSince(ctx, siteID, TaskSong, since)
+	if err != nil {
+		return 0, err
+	}
+	covered, err := s.CountSince(ctx, siteID, TaskCover, since)
+	return written + covered, err
 }
 
 // EmbeddingModel 返回当前向量模型的 ID，未配置时为空。

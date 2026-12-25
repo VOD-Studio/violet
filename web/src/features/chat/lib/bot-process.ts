@@ -1,4 +1,4 @@
-import type { BotReply, BotSource, BotStepTask } from "../model/types";
+import type { BotReply, BotSource, BotStepTask, ChatMessage } from "../model/types";
 
 /** 生成过程里的一步，用于展示。 */
 export interface BotStep {
@@ -73,6 +73,17 @@ export function botSteps(reply: BotReply | undefined, live: boolean): BotStep[] 
 		});
 	}
 	return steps;
+}
+
+/**
+ * 判断一条消息是不是只想过、什么也没说的回复。它决定不开口，或只发了表情和图片，这些另有消息，不值得单独占一条。
+ */
+export function isSilentBotReply(message: Pick<ChatMessage, "content" | "bot_reply">): boolean {
+	return (
+		message.bot_reply?.status === "completed" &&
+		!message.content &&
+		botSteps(message.bot_reply, false).every((step) => step.kind === "think")
+	);
 }
 
 /** 网址的主机名，去掉 www。 */

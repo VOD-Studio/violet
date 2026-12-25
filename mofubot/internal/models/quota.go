@@ -21,7 +21,11 @@ func (q *Quota) Reserve(ctx context.Context, siteID, task string, limit int, sin
 	defer q.mu.Unlock()
 	key := siteID + "|" + task
 	if limit > 0 {
-		n, err := q.Models.CountSince(ctx, siteID, task, since)
+		count := func() (int, error) { return q.Models.CountSince(ctx, siteID, task, since) }
+		if task == TaskSong {
+			count = func() (int, error) { return q.Models.SongsSince(ctx, siteID, since) }
+		}
+		n, err := count()
 		if err != nil {
 			return nil, false, err
 		}

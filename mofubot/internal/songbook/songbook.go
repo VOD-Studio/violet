@@ -107,7 +107,7 @@ func (s *Service) Add(ctx context.Context, file string, data []byte) (*Song, boo
 	}
 	sum := sha256.Sum256(data)
 	hash, id := hex.EncodeToString(sum[:]), store.NewID("song")
-	title, version := guess(file)
+	title, version := Guess(file)
 	res, err := s.DB.Write.ExecContext(ctx, `INSERT INTO songs (id, hash, title, version, created_at, mime, data) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (hash) DO NOTHING`,
 		id, hash, title, version, time.Now().Unix(), mime, data)
 	if err != nil {
@@ -216,8 +216,8 @@ func clean(text string) string {
 // labelled 匹配结尾括号里的版本，例如“晴天（抖音版）”“晴天 [DJ]”。
 var labelled = regexp.MustCompile(`^(.+?)\s*[（(\[【]([^（()）\[\]【】]+)[)）\]】]$`)
 
-// guess 从文件名里猜歌名和版本，“歌手 - 歌名”取后面一段。
-func guess(file string) (title, version string) {
+// Guess 从文件名里猜歌名和版本，“歌手 - 歌名”取后面一段。
+func Guess(file string) (title, version string) {
 	file = path.Base(strings.ReplaceAll(file, `\`, "/"))
 	title = strings.TrimSpace(strings.TrimSuffix(file, path.Ext(file)))
 	if m := labelled.FindStringSubmatch(title); m != nil {
@@ -226,11 +226,13 @@ func guess(file string) (title, version string) {
 	if i := strings.LastIndex(title, " - "); i >= 0 {
 		title = title[i+3:]
 	}
-	cut := func(text string) string {
-		runes := []rune(text)
-		return string(runes[:min(len(runes), maxName)])
-	}
-	return cut(cmp.Or(clean(title), "没有名字的歌")), cut(version)
+	return cmp.Or(Name(title), "没有名字的歌"), Name(version)
+}
+
+// Name 整理歌名或版本，去掉书名号，太长时截断。
+func Name(text string) string {
+	runes := []rune(clean(text))
+	return string(runes[:min(len(runes), maxName)])
 }
 
 // Check 检查声音能不能放进歌单，返回按内容判断的格式。

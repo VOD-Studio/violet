@@ -1,7 +1,7 @@
 import { iconProps } from "@violet/ui";
 import { cn } from "cn";
 import { ChevronRight } from "lucide-react";
-import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import {
 	allBotSources,
 	type BotStep,
@@ -14,15 +14,14 @@ import {
 import { AgentCrew } from "./agent/AgentCrew";
 import { AgentIcon } from "./agent/AgentIcon";
 import { Elapsed, useElapsedSeconds } from "./agent/Elapsed";
-import { THINKING_LOADERS, ThinkingLoader } from "./agent/ThinkingLoader";
+import { WorkingDots } from "./agent/WorkingDots";
 import { BotSourceIcon, BotSourceList } from "./BotSources";
 
 /** 叠在一起的网站图标最多几个。 */
 const STACKED_ICONS = 4;
-/** 进行中最多列出最近几步，更早的收成一行。 */
-const LIVE_STEPS = 4;
-/** 同一个思考动画显示多少秒后换下一个。 */
-const LOADER_SECONDS = 6;
+/** 想得久了依次换的说法，每句显示 {@link PHRASE_SECONDS} 秒。 */
+const THINKING_PHRASES = ["正在想", "再想一想", "理一理思路", "换个角度看看"];
+const PHRASE_SECONDS = 8;
 
 /** 展开或收起的内容。收起时不占宽度，展开时按 30rem 计算，气泡不会被里面的内容撑宽。 */
 function Collapse({ open, id, children }: { open: boolean; id?: string; children: ReactNode }) {
@@ -97,84 +96,55 @@ function SiteStack({ sources }: { sources: BotStep["sources"] }) {
 	);
 }
 
-/** 正在写的思考，只留最后三行，跟着新内容往上走；上面还有内容时淡出。 */
-function ThoughtTail({ text }: { text: string }) {
-	const boxRef = useRef<HTMLDivElement>(null);
-	const textRef = useRef<HTMLParagraphElement>(null);
-	const [clipped, setClipped] = useState(false);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: 内容变长后重新量一次
-	useLayoutEffect(() => {
-		setClipped((textRef.current?.offsetHeight ?? 0) > (boxRef.current?.clientHeight ?? 0));
-	}, [text]);
+/** 正在想时的说法，想得越久换得越多。 */
+function ThinkingLabel() {
+	const turn = Math.floor(useElapsedSeconds() / PHRASE_SECONDS);
+	const phrase = THINKING_PHRASES[turn % THINKING_PHRASES.length];
 	return (
-		<div
-			ref={boxRef}
-			className={cn(
-				"flex max-h-15 flex-col justify-end overflow-hidden ps-7",
-				clipped && "[mask-image:linear-gradient(transparent,#000_1.25rem)]",
-			)}
-		>
-			<p ref={textRef} className="shrink-0 wrap-anywhere whitespace-pre-wrap">
-				{text}
-			</p>
-		</div>
+		<span key={phrase} className="ag-label chat-bot-working min-w-0 truncate">
+			{phrase}
+		</span>
 	);
 }
 
-/** 正在想：小动画隔一会儿换一个，想得越久话越多。思考与换步骤之间一直是同一行，不会重新开始。 */
-function Thinking({ seed, text }: { seed: string; text?: string }) {
-	const turn = Math.floor(useElapsedSeconds() / LOADER_SECONDS);
-	const [first] = useState(() => [...seed].reduce((sum, c) => sum + c.charCodeAt(0), 0));
-	const index = (first + turn) % THINKING_LOADERS.length;
-	const label = turn === 0 ? "正在想" : THINKING_LOADERS[index].label;
-	const [chosen, setChosen] = useState<boolean>();
-	const panelID = useId();
-	const open = Boolean(text) && (chosen ?? true);
+/** 正在做的那件事，换一件时只换文字，小点一直在动。 */
+function Working({ step }: { step?: BotStep }) {
+	const tool = step?.kind === "tool" ? step : undefined;
 	return (
 		<>
-			<Row
-				open={open}
-				controls={panelID}
-				onToggle={text ? () => setChosen(!open) : undefined}
-			>
-				<ThinkingLoader index={index} className="text-foreground" />
-				<span key={label} className="ag-label min-w-0 truncate">
-					<span className="chat-bot-working">{label}</span>
-				</span>
-				<Elapsed />
-			</Row>
-			<Collapse id={panelID} open={open}>
-				<ThoughtTail text={text ?? ""} />
-			</Collapse>
+			<WorkingDots icon={tool ? tool.icon : "think"} />
+			{tool ? (
+				<span
+					key={tool.key}
+					className="ag-label chat-bot-working min-w-0 truncate"
+				>{`正在${tool.title}${tool.detail ? `：${tool.detail}` : ""}`}</span>
+			) : (
+				<ThinkingLabel />
+			)}
+			<Elapsed key={tool?.key ?? "think"} />
 		</>
 	);
 }
 
-function Step({ step, live }: { step: BotStep; live: boolean }) {
+function Step({ step }: { step: BotStep }) {
 	const running = step.state === "running";
 	const thinking = step.kind === "think";
 	const detailed =
 		(thinking && Boolean(step.text)) || step.sources.length > 0 || step.raw.length > 0;
-	const [chosen, setChosen] = useState<boolean>();
+	const [opened, setOpened] = useState(true);
 	const panelID = useId();
-	// 进行中只列一行，最后点开小结时一次看到全部
-	const open = detailed && (chosen ?? !live);
+	const open = detailed && opened;
 	return (
 		<>
 			<Row
 				open={open}
 				controls={panelID}
-				onToggle={detailed ? () => setChosen(!open) : undefined}
+				onToggle={detailed ? () => setOpened(!open) : undefined}
 			>
 				<AgentIcon
 					key={step.state}
 					name={step.state === "failed" ? "failed" : thinking ? "think" : step.icon}
 					running={running}
-					className={cn(
-						running && "text-foreground",
-						step.state === "failed" && "text-warning",
-						live && !running && "ag-swap",
-					)}
 				/>
 				<span className="flex min-w-0 items-baseline gap-2">
 					<span className={cn("shrink-0", running && "chat-bot-working")}>
@@ -226,80 +196,66 @@ export interface BotProcessProps {
 	live: boolean;
 	/** 正文已经开始写。 */
 	writing: boolean;
-	/** 决定从哪个思考动画开始，同一条回复保持不变。 */
-	seed: string;
 }
 
-/** 回复之前想了什么、查了什么：进行中逐步列出，做完收成一行，点开看全部。 */
-export function BotProcess({ steps, live, writing, seed }: BotProcessProps) {
+/** 回复之前想了什么、查了什么：始终只占一行，进行中写正在做的事，做完换成小结，点开看全部。 */
+export function BotProcess({ steps, live, writing }: BotProcessProps) {
 	const [expanded, setExpanded] = useState(false);
-	const [earlier, setEarlier] = useState(false);
 	const listID = useId();
 	const running = live ? runningBotStep(steps) : undefined;
 	const busy = live && (!writing || running !== undefined);
-	const pondering = busy && (!running || running.kind === "think");
-	// 正在想的那段显示在最后一行，不再重复列出
-	const listed = steps.filter((step) => !(pondering && step === running));
-	const folded = busy && !earlier ? Math.max(0, listed.length - LIVE_STEPS) : 0;
 	const leading = leadingBotStep(steps);
-	const summary = summarizeBotSteps(steps);
 	const only = steps.length === 1 ? steps[0] : undefined;
 	// 只做了一件事又没有更多可看时，一行就说完了
 	const plain =
 		only && !only.text && !only.sources.length && !only.raw.length && !only.tasks.length;
-	const line = (
-		<>
-			<AgentIcon
-				name={
-					leading?.kind === "think"
-						? "think"
-						: leading?.state === "failed"
-							? "failed"
-							: leading?.icon
-				}
-			/>
-			<span className="min-w-0 truncate">
-				{summary}
-				{plain && only.problem && `（${only.problem}）`}
-				{plain && only.kind === "tool" && only.ms >= 1000 && (
-					<span className="tabular-nums"> · {formatStepDuration(only.ms)}</span>
-				)}
-			</span>
-		</>
-	);
+	const crew = busy && !expanded ? running?.tasks : undefined;
 	return (
 		<div className="w-full min-w-0 text-[13px] leading-5 text-muted-foreground">
-			{!busy && (
-				<Row
-					open={expanded}
-					controls={listID}
-					onToggle={plain ? undefined : () => setExpanded(!expanded)}
-				>
-					{line}
-				</Row>
-			)}
-			<Collapse id={listID} open={busy || expanded}>
-				<ol className={cn("flex flex-col", !busy && "pt-0.5 pb-2")}>
-					{folded > 0 && (
-						<li>
-							<Row open={false} onToggle={() => setEarlier(true)}>
-								<AgentIcon name="list" />
-								<span>前面还有 {folded} 步</span>
-							</Row>
-						</li>
-					)}
-					{listed.slice(folded).map((step) => (
-						<li key={step.key} className={cn("min-w-0", busy && "ag-row")}>
-							<div className="min-w-0 overflow-hidden">
-								<Step step={step} live={busy} />
-							</div>
+			<Row
+				open={expanded}
+				controls={listID}
+				onToggle={
+					steps.length === 0 || (plain && !expanded)
+						? undefined
+						: () => setExpanded(!expanded)
+				}
+			>
+				{busy ? (
+					<Working step={running} />
+				) : (
+					<>
+						<AgentIcon
+							name={
+								leading?.kind === "think"
+									? "think"
+									: leading?.state === "failed"
+										? "failed"
+										: leading?.icon
+							}
+							className="ag-swap"
+						/>
+						<span className="ag-label min-w-0 truncate">
+							{summarizeBotSteps(steps)}
+							{plain && only.problem && `（${only.problem}）`}
+							{plain && only.kind === "tool" && only.ms >= 1000 && (
+								<span className="tabular-nums">
+									{" "}
+									· {formatStepDuration(only.ms)}
+								</span>
+							)}
+						</span>
+					</>
+				)}
+			</Row>
+			{crew && crew.length > 0 && <AgentCrew tasks={crew} className="pb-1" />}
+			<Collapse id={listID} open={expanded}>
+				<ol className="flex flex-col pt-0.5 pb-2">
+					{steps.map((step) => (
+						<li key={step.key} className="min-w-0">
+							<Step step={step} />
 						</li>
 					))}
-					{pondering && (
-						<li className="min-w-0">
-							<Thinking seed={seed} text={running?.text} />
-						</li>
-					)}
 				</ol>
 			</Collapse>
 		</div>

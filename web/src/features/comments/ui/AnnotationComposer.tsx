@@ -19,7 +19,6 @@ export interface AnnotationComposerProps {
 	loginRequired?: boolean;
 	/** 在卡片内登录成功后调用，调用方此时应直接发送批注（会话已建立） */
 	onLoggedIn?: () => void;
-	autoFocus?: boolean;
 }
 
 /** 批注卡底部的输入：可添加表情，回车或点发送提交，Shift+回车换行。 */
@@ -33,7 +32,6 @@ export function AnnotationComposer({
 	sendLabel,
 	loginRequired = false,
 	onLoggedIn,
-	autoFocus = false,
 }: AnnotationComposerProps) {
 	const [showLogin, setShowLogin] = useState(false);
 	const empty = !body.trim();
@@ -52,7 +50,6 @@ export function AnnotationComposer({
 				enableEmoji
 				enableImage={false}
 				layout="field"
-				autoFocus={autoFocus}
 				disabled={pending}
 				placeholder={placeholder}
 				editorLabel={editorLabel}

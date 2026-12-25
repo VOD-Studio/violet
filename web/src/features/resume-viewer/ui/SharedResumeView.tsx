@@ -168,7 +168,6 @@ export function SharedResumeView({ token }: SharedResumeViewProps) {
 									passwordToggle
 									passwordToggleLabel="显示访问码"
 									value={passcode}
-									autoFocus
 									autoComplete="off"
 									maxLength={64}
 									placeholder="请输入访问码"

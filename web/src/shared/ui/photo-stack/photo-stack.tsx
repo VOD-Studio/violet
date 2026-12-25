@@ -1,17 +1,20 @@
 /**
  * PhotoStack - 照片堆叠。
  *
- * 顶图按原始顺序翻页，不循环；展开后使用同尺寸媒体墙。
- * 展开前先让堆叠逐张飞离（scatter），收起后从散开位逐层归位（assemble），
+ * 顶图按原始顺序翻页，不循环；展开时每张照片从堆叠飞到网格里自己的格子，收起时原路飞回，
+ * 图片节点始终是同一份。传入 renderExpanded 的展开态内容不同，改用散开与归位的队形过渡。
  * 收拢期间视口跟随舞台平滑回滚。
  */
 import { iconProps } from "@violet/ui";
 import { cn } from "cn";
-import { Maximize2, Minimize2 } from "lucide-react";
+import { Layers, LayoutGrid } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { PhotoStackGrid } from "./photo-stack-grid";
-import { type PhotoStackFormation, PhotoStackStage } from "./photo-stack-stage";
+import {
+	type PhotoStackFormation,
+	PhotoStackStage,
+	type PhotoStackStageHandle,
+} from "./photo-stack-stage";
 
 export interface PhotoStackImage {
 	src: string;
@@ -25,7 +28,12 @@ export interface PhotoStackProps {
 	footer?: React.ReactNode;
 	/** 栈面比例，默认竖向 3:4。 */
 	aspectClass?: string;
-	/** 舞台宽度等附加类名，默认居中 `w-[72%]`。 */
+	/**
+	 * 堆叠停靠的位置，默认 center，后卡向两侧露边。
+	 * start 与 end 让顶图紧贴对应一侧，后卡只歪出四角，用于需要和气泡、正文边缘对齐的场景。
+	 */
+	align?: "start" | "center" | "end";
+	/** 舞台宽度等附加类名，默认 `w-[72%]`。 */
 	stageClassName?: string;
 	/** 折叠态顶图的原生加载策略，默认 eager。 */
 	loading?: "eager" | "lazy";
@@ -36,13 +44,13 @@ export interface PhotoStackProps {
 	expandable?: boolean;
 	/** 收起后是否把视口带回舞台中心，默认 true；聊天等由外层管理滚动位置的场景应关闭。 */
 	followOnCollapse?: boolean;
-	/** 自定义展开态渲染。未提供时默认使用媒体墙。 */
+	/** 自定义展开态渲染。未提供时照片原地铺成网格。 */
 	renderExpanded?: (props: {
 		images: PhotoStackImage[];
 		currentIndex: number;
 		collapse: () => void;
 	}) => React.ReactNode;
-	/** 点击顶图或展开媒体墙中的图片时返回原始下标；顶图点击额外附带触发元素供灯箱定位。 */
+	/** 点击顶图或网格中的图片时返回原始下标，并附带触发元素供灯箱定位。 */
 	onImageOpen?: (index: number, triggerElement?: HTMLElement | null) => void;
 }
 /** 收拢期间持续跟随的时长，需覆盖展板退场、容器收拢与卡片归位。 */
@@ -66,6 +74,7 @@ export function PhotoStack({
 	images,
 	footer,
 	aspectClass = "aspect-3/4",
+	align = "center",
 	stageClassName,
 	loading,
 	className,
@@ -81,6 +90,7 @@ export function PhotoStack({
 	const layoutPrefix = useId();
 	const reduceMotion = useReducedMotion();
 	const frameRef = useRef<HTMLDivElement>(null);
+	const stageRef = useRef<PhotoStackStageHandle>(null);
 	const followHandle = useRef(0);
 
 	useEffect(() => {
@@ -125,6 +135,13 @@ export function PhotoStack({
 	const swap = reduceMotion ? { duration: 0 } : { duration: 0.18 };
 
 	const toggleExpanded = () => {
+		if (!renderExpanded) {
+			if (!reduceMotion) stageRef.current?.capture();
+			setExpanded(!expanded);
+			if (!expanded) stopScrollFollow();
+			else if (followOnCollapse && !reduceMotion) startScrollFollow();
+			return;
+		}
 		if (formation !== "idle") return;
 		if (expanded) {
 			setExpanded(false);
@@ -149,70 +166,81 @@ export function PhotoStack({
 		setFormation("idle");
 	};
 
+	const stage = (
+		<PhotoStackStage
+			ref={stageRef}
+			frameRef={frameRef}
+			images={images}
+			currentIndex={currentIndex}
+			aspectClass={aspectClass}
+			stageClassName={cn(
+				align === "start" && "ml-0 mr-auto",
+				align === "end" && "ml-auto mr-0",
+				stageClassName,
+			)}
+			arrangement={align === "center" ? "fan" : "heap"}
+			loading={loading}
+			overlay={overlay}
+			expanded={expanded && !renderExpanded}
+			formation={formation}
+			onFormationSettled={handleFormationSettled}
+			onIndexChange={setCurrentIndex}
+			onImageOpen={onImageOpen}
+		/>
+	);
+
 	return (
 		<article className={cn("group", className)} data-photo-stack={layoutPrefix}>
-			{/* 容器 layout：展开/收起时高度平滑生长或收拢，popLayout 交叉避免空窗 */}
-			<motion.div
-				ref={frameRef}
-				layout
-				transition={
-					reduceMotion ? { duration: 0 } : { duration: 0.35, ease: [0.22, 1, 0.36, 1] }
-				}
-			>
-				<AnimatePresence initial={false} mode="popLayout">
-					{expanded ? (
+			{renderExpanded ? (
+				// 容器 layout：展开/收起时高度平滑生长或收拢，popLayout 交叉避免空窗
+				<motion.div
+					ref={frameRef}
+					layout
+					transition={
+						reduceMotion
+							? { duration: 0 }
+							: { duration: 0.35, ease: [0.22, 1, 0.36, 1] }
+					}
+				>
+					<AnimatePresence initial={false} mode="popLayout">
 						<motion.div
-							key="expanded"
+							key={expanded ? "expanded" : "stage"}
 							initial={{ opacity: 0 }}
 							animate={{ opacity: 1 }}
 							exit={{ opacity: 0 }}
 							transition={swap}
 						>
-							{renderExpanded ? (
-								renderExpanded({
-									images,
-									currentIndex,
-									collapse: () => {
-										if (formation === "idle") toggleExpanded();
-									},
-								})
-							) : (
-								<PhotoStackGrid
-									images={images}
-									onSelect={(index) => {
-										setCurrentIndex(index);
-										onImageOpen?.(index);
-									}}
-								/>
-							)}
+							{expanded
+								? renderExpanded({
+										images,
+										currentIndex,
+										collapse: () => {
+											if (formation === "idle") toggleExpanded();
+										},
+									})
+								: stage}
 						</motion.div>
-					) : (
-						<motion.div
-							key="stage"
-							initial={{ opacity: 0 }}
-							animate={{ opacity: 1 }}
-							exit={{ opacity: 0 }}
-							transition={swap}
-						>
-							<PhotoStackStage
-								images={images}
-								currentIndex={currentIndex}
-								aspectClass={aspectClass}
-								stageClassName={stageClassName}
-								loading={loading}
-								overlay={overlay}
-								formation={formation}
-								onFormationSettled={handleFormationSettled}
-								onIndexChange={setCurrentIndex}
-								onImageOpen={onImageOpen}
-							/>
-						</motion.div>
-					)}
-				</AnimatePresence>
-			</motion.div>
+					</AnimatePresence>
+				</motion.div>
+			) : (
+				<div ref={frameRef} className="relative">
+					{stage}
+				</div>
+			)}
 			{(footer || expandable) && (
-				<div className="mt-3 flex items-start justify-between gap-3">
-					<div className="min-w-0 flex-1">{footer}</div>
+				<div
+					className={cn(
+						"mt-3 flex items-start gap-3",
+						footer || align === "center"
+							? "justify-between"
+							: align === "end"
+								? "justify-end"
+								: "justify-start",
+					)}
+				>
+					{(footer || align === "center") && (
+						<div className="min-w-0 flex-1">{footer}</div>
+					)}
 					{expandable && (
 						<button
 							type="button"
@@ -222,14 +250,14 @@ export function PhotoStack({
 							aria-label={
 								expanded ? "收起为堆叠" : `展开全部照片，共 ${images.length} 张`
 							}
-							className="mt-0.5 inline-flex shrink-0 items-center gap-2 rounded-md px-1.5 py-1 text-xs font-medium text-muted-foreground/80 transition-colors duration-200 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current disabled:opacity-60"
+							className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-card/80 px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors duration-200 hover:bg-card hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60"
 						>
 							{expanded ? (
-								<Minimize2 {...iconProps(14)} />
+								<Layers {...iconProps(14)} />
 							) : (
-								<Maximize2 {...iconProps(14)} />
+								<LayoutGrid {...iconProps(14)} />
 							)}
-							<span>{expanded ? "收起" : `展开 ${images.length}`}</span>
+							<span>{expanded ? "收起" : `展开 ${images.length} 张`}</span>
 						</button>
 					)}
 				</div>

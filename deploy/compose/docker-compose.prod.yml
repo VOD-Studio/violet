@@ -146,17 +146,38 @@ services:
       MOFUBOT_TRUST_PROXY: "1"
       # 大肥鱼原版表情，作者允许署名后非商业使用
       MOFUBOT_STICKER_KIT: https://kiriyuki.com/meme/kit/nekowhale.json
+      # 只有部署了翻唱服务时才有值
+      MOFUBOT_COVER_URL: ${MOFUBOT_COVER_URL:-}
       # 模型服务可能在境外，与 API 使用同一个分流代理。
       # violet_mofubot 是独立网桥，host.containers.internal 会解析到其网关 IP，
       # 宿主机须为该网关启用 socat-v2ray@<网关IP>.service（见 docs/deploy/manual-deploy.md）
       HTTPS_PROXY: http://host.containers.internal:20172
       HTTP_PROXY: http://host.containers.internal:20172
-      NO_PROXY: localhost,127.0.0.1,::1,10.89.0.0/16
+      NO_PROXY: localhost,127.0.0.1,::1,mofubot-cover,10.89.0.0/16
     volumes:
       - mofubot_data:/data
     networks:
       mofubot:
       proxy:
+
+  # 翻唱服务：把歌里的主唱换成人设的声音，只有 MofuBot 能访问。默认不部署，见 docs/deploy/release-runbook.md。
+  mofubot-cover:
+    profiles: [mofubot-cover]
+    image: ${MOFUBOT_COVER_IMAGE:-localhost/mofubot-cover:latest}
+    container_name: violet-mofubot-cover
+    restart: always
+    # 做一首歌要几分钟，期间会占满空闲的处理器，让其他服务优先
+    mem_limit: 5g
+    cpu_shares: 128
+    environment:
+      # 第一次启动从 Hugging Face 下载约 2.6 GB 模型文件
+      HTTPS_PROXY: http://host.containers.internal:20172
+      HTTP_PROXY: http://host.containers.internal:20172
+      NO_PROXY: localhost,127.0.0.1,::1
+    volumes:
+      - mofubot_cover:/weights
+    networks:
+      mofubot:
 
   kizuna:
     profiles: [kizuna]
@@ -259,6 +280,8 @@ volumes:
     name: violet_kizuna_data
   mofubot_data:
     name: violet_mofubot_data
+  mofubot_cover:
+    name: violet_mofubot_cover
 
 networks:
   backend:

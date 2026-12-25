@@ -404,6 +404,46 @@ class Transactions(unittest.TestCase):
         self.assertIsNone(self.current()["mofubot_image"])
         self.assertNotIn("mofubot", self.nginx.read_text())
 
+    COVER = "ghcr.io/vod-studio/mofubot-cover@sha256:"
+    COVER_UP = ["compose", "up", "-d", "--no-build", "--no-deps", "mofubot-cover"]
+
+    def deploy_cover(self, image):
+        (self.source / "deploy/nginx/mofubot.conf").write_text("mofubot nginx")
+        compose = self.source / DEPLOY.SOURCE_COMPOSE_DIR / DEPLOY.COMPOSE_FILES[0]
+        compose.write_text("new container_name: violet-mofubot container_name: violet-mofubot-cover")
+        with mock.patch.dict(os.environ, {"MOFUBOT_IMAGE": self.MOFUBOT + "a" * 64, "MOFUBOT_COVER_IMAGE": image}):
+            self.deployment.execute()
+
+    def test_cover_service_runs_only_while_it_is_turned_on(self):
+        first = self.COVER + "c" * 64
+        for image, expected in (("off", None), (first, first), ("", first), ("off", None)):
+            self.deploy_cover(image)
+            self.assertEqual(self.current()["cover_image"], expected)
+            self.assertEqual(self.COVER_UP in self.deployment.commands, expected is not None)
+            self.restart_deployment()
+
+    def test_cover_service_never_blocks_the_site(self):
+        run = self.deployment.run
+
+        def broken(command, **kwargs):
+            if command[:2] == ["docker", "pull"] and "mofubot-cover" in command[2]:
+                raise DEPLOY.DeployError("registry unreachable")
+            return run(command, **kwargs)
+
+        with mock.patch.object(self.deployment, "run", broken), mock.patch.object(DEPLOY.time, "sleep"):
+            self.deploy_cover(self.COVER + "c" * 64)
+        self.assertEqual(self.current()["mofubot_image"], self.MOFUBOT + "a" * 64)
+        self.assertIsNone(self.current()["cover_image"])
+        self.assertNotIn(self.COVER_UP, self.deployment.commands)
+
+    def test_cover_service_requires_support_and_an_immutable_image(self):
+        with self.assertRaises(DEPLOY.DeployError):
+            self.deploy_cover("ghcr.io/vod-studio/mofubot-cover:latest")
+        self.restart_deployment()
+        with mock.patch.dict(os.environ, {"MOFUBOT_COVER_IMAGE": self.COVER + "c" * 64}):
+            self.deploy_mofubot()
+        self.assertIsNone(self.current()["cover_image"])
+
     def restart_deployment(self):
         previous = self.deployment
         self.deployment = FakeDeployment(self.args)

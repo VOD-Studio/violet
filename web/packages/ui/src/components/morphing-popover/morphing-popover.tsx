@@ -21,6 +21,7 @@ import {
 	useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { openingFocus } from "../../lib/initial-focus";
 import { type Anchor, chooseAnchor, VIEWPORT_MARGIN } from "./anchor";
 import { canMorph, createMorph, type Morph, type Shape, shapeOf } from "./morph";
 
@@ -503,12 +504,13 @@ function MorphingPopoverContent({
 		return () => clearTimeout(timer);
 	}, [open, mounted]);
 
-	// 展开后焦点进入面板：第一个能 Tab 到的控件，没有就落在面板本身。
+	// 展开后焦点进入面板：第一个能 Tab 到的控件；它是输入框或没有控件时落在面板本身。
 	// biome-ignore lint/correctness/useExhaustiveDependencies: portalTarget 就绪后需把焦点移入已挂载的面板。
 	useLayoutEffect(() => {
 		if (!open || !mounted) return;
-		const target = bodyRef.current?.querySelector<HTMLElement>(TABBABLE) ?? panelRef.current;
-		target?.focus({ preventScroll: true });
+		if (!panelRef.current) return;
+		const first = bodyRef.current?.querySelector<HTMLElement>(TABBABLE) ?? null;
+		openingFocus(panelRef.current, first).focus({ preventScroll: true });
 	}, [open, mounted, portalTarget]);
 
 	if (!mounted || (portal && !portalTarget)) return null;

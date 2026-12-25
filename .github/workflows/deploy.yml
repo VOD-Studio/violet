@@ -270,17 +270,24 @@ jobs:
       - name: 查找 MofuBot 镜像
         id: mofubot
         if: needs.prepare.outputs.mode != 'rollback'
-        timeout-minutes: 8
+        timeout-minutes: 14
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_ACTOR: ${{ github.actor }}
           PINNED: ${{ vars.MOFUBOT_IMAGE }}
+          COVER: ${{ vars.MOFUBOT_COVER }}
           # MofuBot 单独发版：手动重新部署已有版本时取 release/2.0 的最新源码，发布新版本时取该版本的源码。
           SOURCE: ${{ github.event_name == 'workflow_dispatch' && needs.prepare.outputs.mode == 'reuse' && '.' || 'release-source' }}
         run: |
           set -euo pipefail
           image=${PINNED:-$(python3 scripts/deploy/resolve-mofubot-image.py --source-root "$SOURCE")}
           echo "image=$image" >> "$GITHUB_OUTPUT"
+          # 翻唱服务要另外占用约 4 GB 内存，变量为 on 时才部署。
+          cover=off
+          if [ "$COVER" = on ]; then
+            cover=$(python3 scripts/deploy/resolve-mofubot-image.py --component cover --source-root "$SOURCE")
+          fi
+          echo "cover=$cover" >> "$GITHUB_OUTPUT"
       - name: 执行部署事务
         id: deploy
         env:
@@ -291,6 +298,7 @@ jobs:
           COMPONENT: ${{ inputs.component || 'both' }}
           KIZUNA_DOMAIN: ${{ vars.KIZUNA_DOMAIN }}
           MOFUBOT_IMAGE: ${{ steps.mofubot.outputs.image }}
+          MOFUBOT_COVER_IMAGE: ${{ steps.mofubot.outputs.cover }}
           REGISTRY_AUTH_FILE: ${{ runner.temp }}/violet-registry-auth.json
         run: |
           set -euo pipefail

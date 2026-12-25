@@ -62,7 +62,7 @@ func NewMofuBotContainer(cfg *config.Config, rdb *redis.Client, users domainuser
 }
 
 // joinRooms 让 MofuBot 以自动账号参与聊天室与推文评论。
-func (c *MofuBotContainer) joinRooms(db *gorm.DB, cfg *config.Config, chat *ChatContainer, tweet *TweetContainer, post *PostContainer, media *MediaContainer, checker middleware.PermissionChecker, bus appshared.EventBus) {
+func (c *MofuBotContainer) joinRooms(db *gorm.DB, cfg *config.Config, chat *ChatContainer, tweet *TweetContainer, post *PostContainer, media *MediaContainer, music *MusicContainer, checker middleware.PermissionChecker, bus appshared.EventBus) {
 	rooms := appmofubot.NewRooms(inframofubot.NewClient(cfg.MofuBot.URL, cfg.MofuBot.SiteKey), cfg.MofuBot.Username, appmofubot.RoomPorts{
 		Accounts: mofuBotAccounts{chat.BotRepository, chat.BotService},
 		Users:    gormrepo.NewUserRepository(db),
@@ -78,6 +78,9 @@ func (c *MofuBotContainer) joinRooms(db *gorm.DB, cfg *config.Config, chat *Chat
 		},
 	})
 	c.Service.WithRooms(rooms)
+	if music.Service.Status().Configured {
+		c.Service.WithSongs(music.Service, inframofubot.NewAudio())
+	}
 	c.AdminHandler.WithAccount(rooms)
 	chat.ChatService.WithMessageObserver(rooms)
 	chat.ChatService.WithChannelBots(rooms.ChannelBots)

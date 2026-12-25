@@ -1,4 +1,4 @@
-import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { Select as SelectPrimitive } from "radix-ui";
 import type * as React from "react";
 import { cn } from "../../lib/utils.ts";
@@ -46,6 +46,7 @@ function SelectContent({
 	children,
 	position = "popper",
 	align = "center",
+	collisionPadding = 12,
 	...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
 	return (
@@ -53,38 +54,46 @@ function SelectContent({
 			<SelectPrimitive.Content
 				data-slot="select-content"
 				className={cn(
-					"relative z-50 max-h-(--radix-select-content-available-height) min-w-[8rem] origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-3xl bg-card shadow-[0_0_0_3px_var(--lilac),0_16px_34px_-12px_var(--shade)] data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
+					"relative z-50 max-h-(--radix-select-content-available-height) max-w-[calc(100vw-2rem)] min-w-[8rem] origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-3xl bg-card shadow-[0_0_0_3px_var(--lilac),0_16px_34px_-12px_var(--shade)] data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
 					position === "popper" &&
 						"data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
 					className,
 				)}
 				position={position}
 				align={align}
+				collisionPadding={collisionPadding}
 				{...props}
 			>
-				<SelectScrollUpButton />
 				<SelectPrimitive.Viewport
 					className={cn(
-						"@container p-1.5",
+						// 不用 Radix 的上下箭头：它们出现和消失会改变列表高度，还会把高亮的一项拉回来，滑到头时跳一下
+						"scroll-edges",
+						// 按容器宽度排说明时，内容不再撑开宽度，所以只在有说明时使用
+						"p-1.5 has-data-note:@container has-data-note:min-w-[min(18rem,calc(100vw-2rem))]",
 						position === "popper" &&
 							"h-[var(--radix-select-trigger-height)] w-full min-w-[var(--radix-select-trigger-width)] scroll-my-1",
 					)}
 				>
 					{children}
 				</SelectPrimitive.Viewport>
-				<SelectScrollDownButton />
 			</SelectPrimitive.Content>
 		</SelectPrimitive.Portal>
 	);
 }
 
 function SelectLabel({ className, ...props }: React.ComponentProps<typeof SelectPrimitive.Label>) {
-	return <SelectPrimitive.Label data-slot="select-label" className={cn("px-3 py-1.5 text-mut text-sm", className)} {...props} />;
+	return (
+		<SelectPrimitive.Label
+			data-slot="select-label"
+			className={cn("px-3 pt-2.5 pb-1 font-cute text-mut text-sm", className)}
+			{...props}
+		/>
+	);
 }
 
 /** 选项的名称和说明。放得下时说明在右边，窄的地方名称独占一行 */
 const Labelled = ({ note, children }: { note?: React.ReactNode; children: React.ReactNode }) => (
-	<span className="flex min-w-0 flex-1 flex-col gap-x-4 gap-y-1 @md:flex-row @md:items-center">
+	<span data-note={note ? "" : undefined} className="flex min-w-0 flex-1 flex-col gap-x-4 gap-y-1 @md:flex-row @md:items-center">
 		<span className="wrap-anywhere min-w-0 flex-1">{children}</span>
 		{note}
 	</span>
@@ -128,40 +137,4 @@ function SelectSeparator({ className, ...props }: React.ComponentProps<typeof Se
 	);
 }
 
-function SelectScrollUpButton({ className, ...props }: React.ComponentProps<typeof SelectPrimitive.ScrollUpButton>) {
-	return (
-		<SelectPrimitive.ScrollUpButton
-			data-slot="select-scroll-up-button"
-			className={cn("flex cursor-default items-center justify-center py-1", className)}
-			{...props}
-		>
-			<ChevronUpIcon className="size-4" />
-		</SelectPrimitive.ScrollUpButton>
-	);
-}
-
-function SelectScrollDownButton({ className, ...props }: React.ComponentProps<typeof SelectPrimitive.ScrollDownButton>) {
-	return (
-		<SelectPrimitive.ScrollDownButton
-			data-slot="select-scroll-down-button"
-			className={cn("flex cursor-default items-center justify-center py-1", className)}
-			{...props}
-		>
-			<ChevronDownIcon className="size-4" />
-		</SelectPrimitive.ScrollDownButton>
-	);
-}
-
-export {
-	Labelled,
-	Select,
-	SelectContent,
-	SelectGroup,
-	SelectItem,
-	SelectLabel,
-	SelectScrollDownButton,
-	SelectScrollUpButton,
-	SelectSeparator,
-	SelectTrigger,
-	SelectValue,
-};
+export { Labelled, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue };

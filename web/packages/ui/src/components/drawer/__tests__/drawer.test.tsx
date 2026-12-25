@@ -97,10 +97,10 @@ describe("Drawer", () => {
 		expect(document.activeElement).toBe(screen.getByRole("heading", { name: "分享" }));
 	});
 
-	it("有输入框时焦点进输入框", () => {
+	it("有输入框时焦点仍进标题", () => {
 		render(<ShareDrawer withField />);
 		openDrawer();
-		expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "写评论" }));
+		expect(document.activeElement).toBe(screen.getByRole("heading", { name: "分享" }));
 	});
 
 	it("Esc 与点遮罩关闭，关闭后焦点回到打开它的按钮", async () => {

@@ -12,6 +12,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { openingFocus } from "../../lib/initial-focus";
 import {
 	isInsideFloating,
 	type Opener,
@@ -104,10 +105,11 @@ interface SheetContentProps extends ComponentProps<typeof SheetPrimitive.Content
 const FOCUSABLE =
 	"button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
 
-/** 标题栏之后的第一个控件；没有时为面板本身。 */
+/** 标题栏之后的第一个控件；它是输入框或没有控件时为面板本身。 */
 function initialFocus(content: HTMLElement): HTMLElement {
 	const candidates = Array.from(content.querySelectorAll<HTMLElement>(FOCUSABLE));
-	return candidates.find((element) => !element.classList.contains("v-sheet__close")) ?? content;
+	const first = candidates.find((element) => !element.classList.contains("v-sheet__close"));
+	return openingFocus(content, first ?? null);
 }
 
 /**

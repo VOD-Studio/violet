@@ -12,14 +12,14 @@ RUN pnpm --filter @mofubot/web build
 
 FROM golang:1.26.10-alpine AS build
 ARG GOPROXY=https://goproxy.cn,direct
-ARG VERSION=dev
+ARG BUILD=
 ENV GOPROXY=$GOPROXY CGO_ENABLED=0
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=web /src/web/dist web/dist
-RUN go build -trimpath -ldflags "-s -w -X main.version=${VERSION#v}" -o /out/mofubot ./cmd/mofubot && mkdir -p /out/data
+RUN go build -trimpath -ldflags "-s -w -X main.build=${BUILD}" -o /out/mofubot ./cmd/mofubot && mkdir -p /out/data
 RUN for dir in examples/plugin-toolbox plugins/*; do id=$(basename "$dir" | sed s/^plugin-//) && mkdir -p "/out/plugins/$id" && go build -trimpath -ldflags "-s -w" -o "/out/plugins/$id/plugin" "./$dir" && cp "$dir/plugin.json" "/out/plugins/$id/" || exit 1; done
 
 FROM gcr.io/distroless/static-debian12:nonroot

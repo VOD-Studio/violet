@@ -9,6 +9,7 @@ import (
 
 	domainchat "violet-api/internal/domain/chat"
 	domain "violet-api/internal/domain/mofubot"
+	domainmusic "violet-api/internal/domain/music"
 )
 
 // Request 发给本站自身接口的一次请求。
@@ -57,7 +58,7 @@ type Client interface {
 	// Reconcile 提交全部公开内容的清单，返回需要推送的编号。
 	Reconcile(ctx context.Context, revisions map[string]string) (missing []string, err error)
 	Push(ctx context.Context, docs []Document) error
-	// SetReleases 替换已经上线的版本，MofuBot 用它回答和通知更新。
+	// SetReleases 替换已经上线的版本，有人问网站更新了什么时 MofuBot 照着回答。
 	SetReleases(ctx context.Context, list []Release) error
 	// RevokeIdentities 让已签发的身份在 MofuBot 立即失效。
 	RevokeIdentities(ctx context.Context, grantIDs []string) error
@@ -66,6 +67,20 @@ type Client interface {
 	// Chat 转交一条站内消息。
 	Chat(ctx context.Context, in Incoming) error
 	Finish(ctx context.Context, callID string, result Result) error
+	// FinishSong 提供有人点的歌的原曲，没有时说明原因。
+	FinishSong(ctx context.Context, id string, result SongResult) error
+}
+
+// SongLibrary 查找本站可以提供的歌。
+type SongLibrary interface {
+	// FindFeatured 只在站点展示的歌单里找，artist 和 version 可以为空。
+	FindFeatured(ctx context.Context, title, artist, version string) (domainmusic.Song, error)
+	SongURL(ctx context.Context, id, level string) (domainmusic.SongURL, error)
+}
+
+// AudioFetcher 下载外部的音频，超过 limit 字节时返回错误。
+type AudioFetcher interface {
+	FetchAudio(ctx context.Context, address string, limit int64) ([]byte, error)
 }
 
 // Site 登记到 MofuBot 的站点信息。
@@ -78,6 +93,8 @@ type Site struct {
 	PublicKey   []byte
 	// Emojis 是可以写进聊天正文的公开表情，形如 [name]。
 	Emojis []string
+	// Songs 有人点歌时能提供原曲。
+	Songs bool
 }
 
 // Document 一份公开内容。
@@ -115,6 +132,27 @@ type Event struct {
 	Chat *Outgoing `json:"chat"`
 	// Profile 换了人设，要更换自动账号的名字和头像。
 	Profile *Profile `json:"profile"`
+	// Song 有人在聊天室里点的歌，MofuBot 想要原曲来翻唱。
+	Song *SongRequest `json:"song"`
+}
+
+// SongRequest 是有人点的一首歌。
+type SongRequest struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	// Artist 和 Version 在对方说了的时候才有。
+	Artist    string    `json:"artist"`
+	Version   string    `json:"version"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// SongResult 是找到的原曲，字段与接入协议一致。
+type SongResult struct {
+	Title   string `json:"title,omitempty"`
+	Version string `json:"version,omitempty"`
+	// Audio 完整的歌，data URL。
+	Audio string       `json:"audio,omitempty"`
+	Error *ResultError `json:"error,omitempty"`
 }
 
 // Profile 是 MofuBot 现在使用的人设的名字和头像。
