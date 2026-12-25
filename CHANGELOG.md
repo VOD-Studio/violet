@@ -7,6 +7,27 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.39](https://github.com/VOD-Studio/violet/compare/v2.34.38...v2.34.39) (2026-12-25)
+
+
+### 新增
+
+* **api:** 升级 Kizuna 契约到 v0.1.4 ([e36437c](https://github.com/VOD-Studio/violet/commit/e36437c8517734a43ecb5aad5f89d6dbc63c1e72))
+* **api:** 识别其他站点的机器人 ([40d4600](https://github.com/VOD-Studio/violet/commit/40d4600647bf5dcd00dc9b992c134a484dc9e445))
+* **api:** 跨站同步机器人正在生成的回复 ([1a7b230](https://github.com/VOD-Studio/violet/commit/1a7b2307d071138848e0dfe957071015e428d0cc))
+* **chat:** 机器人的回复逐字写出 ([2533e14](https://github.com/VOD-Studio/violet/commit/2533e1464e671777163d92686ee320e22d2c5a89))
+* **chat:** 机器人的回复逐字写出并同步到其他站点 ([cee3931](https://github.com/VOD-Studio/violet/commit/cee3931c200c6edc2440fc261f2a41a92b71ff7b))
+
+
+### 修复
+
+* **chat:** 其他站点的机器人不显示发言开关 ([db3230c](https://github.com/VOD-Studio/violet/commit/db3230c9c293ffc30e8b190aced1a986665ff255))
+
+
+### 重构
+
+* **chat:** 用 switch 分派跨站临时事件 ([7ba64d8](https://github.com/VOD-Studio/violet/commit/7ba64d8a78262d675267dec2d1c6eeca668631ae))
+
 ## [2.34.38](https://github.com/VOD-Studio/violet/compare/v2.34.37...v2.34.38) (2026-12-25)
 
 
