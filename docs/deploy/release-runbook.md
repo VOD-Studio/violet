@@ -114,6 +114,8 @@ API 镜像内置固定 `cwebp 1.6.0`，构建阶段实际执行 PNG→WebP 探�
 
 每次发布会把缺少的媒体类型和上限补进 `.releases/kizuna/config.json`，并将文件摘要写成边车容器的 `violet.kizuna.config-sha256` 标签。摘要变化时 Compose 重建边车，配置随之生效。手工修改该文件后，执行 `docker restart violet-kizuna` 立即生效。
 
+边车会记住对方站点支持的能力，最多 1 小时。对方刚升级时，新能力（例如提示对方机器人的命令）最晚一小时后出现；想立刻生效就执行 `docker restart violet-kizuna`。
+
 nginx 仅将 `/.well-known/kizuna` 与 `/_kizuna/` 转发到边车。发布检查边车就绪探针和公开发现响应。恢复或回滚时按归档启动或停止边车。
 
 发布完成后，在 **后台 → 聊天联邦** 填写对端的联邦域名和服务地址。对端也需要把本站加入白名单。双方启用后，在聊天房间详情开启联邦并按联邦地址邀请用户。
