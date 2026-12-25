@@ -396,7 +396,7 @@
 		"种类": "種類",
 		"附加请求头（JSON）": "追加のリクエストヘッダー（JSON）",
 		"来源选项（JSON）": "提供元のオプション（JSON）",
-		"例如 OpenAI 兼容接口可用 max_tokens_field 指定输出上限的字段名。": "例：OpenAI 互換 API では max_tokens_field で出力上限のフィールド名を指定できます。",
+		"例如 OpenAI 兼容接口可用 max_tokens_field 指定输出上限的字段名，中转服务支持 Responses 接口时可写 api 为 responses 来显示思考。": "例：OpenAI 互換 API では max_tokens_field で出力上限のフィールド名を指定できます。中継サービスが Responses API に対応している場合は、api を responses にすると思考を表示できます。",
 		"输入": "入力",
 		"缓存": "キャッシュ",
 		"输出": "出力",

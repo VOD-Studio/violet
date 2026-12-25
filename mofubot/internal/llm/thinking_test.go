@@ -165,6 +165,14 @@ func TestThoughtSplitterKeepsPlainText(t *testing.T) {
 	}
 }
 
+// 工具结果后面附带的提醒也要送到，例如次数用完时要求直接回答。
+func TestNoteAfterToolResultsIsSent(t *testing.T) {
+	messages := (&openAI{}).messages(Request{Messages: []Message{{Role: RoleTool, Parts: []Part{{ToolResult: &ToolResult{CallID: "t1", Content: "2"}}, {Text: "直接回答"}}}}})
+	if len(messages) != 2 || messages[0]["role"] != "tool" || messages[1]["role"] != "user" || messages[1]["content"] != "直接回答" {
+		t.Errorf("得到 %v", messages)
+	}
+}
+
 // DeepSeek 要求带回每一轮的思考，没有调用工具的那一轮也不例外。
 func TestReasoningIsReturnedWithoutToolCalls(t *testing.T) {
 	var sent []string

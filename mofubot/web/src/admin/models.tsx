@@ -778,7 +778,10 @@ function ProviderDialog({ value, data, onClose }: { value: Provider; data: Model
 				<Field label="附加请求头（JSON）">
 					<JsonArea value={draft.headers} onChange={(headers) => patch({ headers: headers as Record<string, string> })} />
 				</Field>
-				<Field label="来源选项（JSON）" help="例如 OpenAI 兼容接口可用 max_tokens_field 指定输出上限的字段名。">
+				<Field
+					label="来源选项（JSON）"
+					help="例如 OpenAI 兼容接口可用 max_tokens_field 指定输出上限的字段名，中转服务支持 Responses 接口时可写 api 为 responses 来显示思考。"
+				>
 					<JsonArea value={draft.options} onChange={(options) => patch({ options })} />
 				</Field>
 			</Advanced>
