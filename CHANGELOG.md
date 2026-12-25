@@ -7,6 +7,28 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.40](https://github.com/VOD-Studio/violet/compare/v2.34.39...v2.34.40) (2026-12-25)
+
+
+### 新增
+
+* **chat:** 流式回复的新字逐个淡入 ([aa97b2d](https://github.com/VOD-Studio/violet/commit/aa97b2d68f6cc3f01673806267f6ee26cd52365b))
+
+
+### 修复
+
+* **chat:** 不足一秒的思考也写进过程小结 ([6092786](https://github.com/VOD-Studio/violet/commit/609278654c3fcf2254d573242945f5b468b8373e))
+* **chat:** 修复跨站图片、语音波形与回复过程的显示 ([1820272](https://github.com/VOD-Studio/violet/commit/1820272739020abba7db069a698d27fa2678ffe3))
+* **chat:** 提前取回其他站点发来的图片 ([99e1e97](https://github.com/VOD-Studio/violet/commit/99e1e972b32ceac5b9a7736fa781040b23aef861))
+* **chat:** 没有内容的短暂思考也写进小结 ([4513f79](https://github.com/VOD-Studio/violet/commit/4513f79daf53fb0adb596a91c4c0110a46a84a85))
+* **chat:** 点文字里的失败图片时重新加载 ([0d94aa3](https://github.com/VOD-Studio/violet/commit/0d94aa3450144df4b00138cd32ad5d6a673dda4f))
+* **chat:** 点的歌直接写歌名而不放文字按钮 ([f62e836](https://github.com/VOD-Studio/violet/commit/f62e836dcd60c4bac0a68dfa300a968e755a2e09))
+* **chat:** 聊天图片加载失败后自动恢复 ([e28d02b](https://github.com/VOD-Studio/violet/commit/e28d02b9479acd6ce8840186baac93d24259b17c))
+* **chat:** 语音没有波形时不再画成死线 ([34dcb01](https://github.com/VOD-Studio/violet/commit/34dcb01f0fa21bd4bfb6147e4dba005276ad9f76))
+* **chat:** 过程那一行不再留下上一件事 ([0997ffa](https://github.com/VOD-Studio/violet/commit/0997ffa2f82d4f655649e84c7dbe7477bb9b6416))
+* **photo-stack:** 点失败的照片时重新加载 ([a570c9f](https://github.com/VOD-Studio/violet/commit/a570c9f203d0cd015e8ff0a2e6b493c9978c4328))
+* **shared:** 图片加载失败后自动重试 ([6051118](https://github.com/VOD-Studio/violet/commit/6051118d0366028da44a7f25ecd643dfb3db6983))
+
 ## [2.34.39](https://github.com/VOD-Studio/violet/compare/v2.34.38...v2.34.39) (2026-12-25)
 
 
