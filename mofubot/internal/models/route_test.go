@@ -67,7 +67,7 @@ func TestRouteRejectsModelsThatCannotDoTheTask(t *testing.T) {
 	if routes, err := s.Routes(t.Context()); err != nil || len(routes[TaskEmbedding]) != 2 {
 		t.Fatalf("被拒绝时应保留原来的分配：%v %v", routes, err)
 	}
-	if reply, err := s.TestModel(t.Context(), ids["vectors"]); err != nil || reply != "内容检索没问题" {
+	if reply, err := s.TestModel(t.Context(), ids["vectors"]); err != nil || reply.Reply != "内容检索没问题" {
 		t.Fatalf("应按分配的任务检查：%q %v", reply, err)
 	}
 	// 以前保存的错误分配要能查出来，并且可以移除。

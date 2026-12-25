@@ -10,18 +10,40 @@ import (
 
 // 思考设置。空字符串表示不传任何参数，由模型自己决定。
 const (
-	ThinkingOff    = "off"
-	ThinkingLow    = "low"
-	ThinkingMedium = "medium"
-	ThinkingHigh   = "high"
-	ThinkingMax    = "max"
+	ThinkingOff     = "off"
+	ThinkingMinimal = "minimal"
+	ThinkingLow     = "low"
+	ThinkingMedium  = "medium"
+	ThinkingHigh    = "high"
+	ThinkingXHigh   = "xhigh"
+	ThinkingMax     = "max"
 )
 
-// ThinkingLevels 是可以选择的思考设置，由浅到深。
-var ThinkingLevels = []string{"", ThinkingOff, ThinkingLow, ThinkingMedium, ThinkingHigh, ThinkingMax}
+// ThinkingLevels 是全部思考设置，由浅到深。具体的模型一般只支持其中几档。
+var ThinkingLevels = []string{"", ThinkingOff, ThinkingMinimal, ThinkingLow, ThinkingMedium, ThinkingHigh, ThinkingXHigh, ThinkingMax}
 
-// thinkingBudgets 用于按 Token 数限制思考的服务。最高一档不限制。
-var thinkingBudgets = map[string]int{ThinkingLow: 4096, ThinkingMedium: 16384, ThinkingHigh: 32768}
+// VendorThinking 返回服务商对旗下模型通用的档位，由浅到深，不清楚时为 nil。
+// 换算后与别的档位相同的不列出，免得以为选了会有区别。
+func VendorThinking(kind, baseURL string) []string {
+	id := ""
+	if vendor, _ := vendorOf(kind, baseURL); vendor != nil {
+		id = vendor.ID
+	}
+	switch {
+	case kind == "gemini" || id == "gemini":
+		return []string{ThinkingOff, ThinkingLow, ThinkingMedium, ThinkingHigh}
+	case id == "deepseek" || id == "moonshot":
+		return []string{ThinkingOff, ThinkingLow, ThinkingHigh, ThinkingMax}
+	case id == "volcengine":
+		return []string{ThinkingOff, ThinkingLow, ThinkingMedium, ThinkingHigh}
+	case id == "openai":
+		return []string{ThinkingLow, ThinkingMedium, ThinkingHigh}
+	}
+	return nil
+}
+
+// thinkingBudgets 用于按 Token 数限制思考的服务。没有列出的更高档位不限制。
+var thinkingBudgets = map[string]int{ThinkingMinimal: 1024, ThinkingLow: 4096, ThinkingMedium: 16384, ThinkingHigh: 32768}
 
 // thinkingParams 把思考设置换算成 OpenAI 兼容接口的请求参数。各家的写法不同，不认识的服务使用 reasoning_effort。
 // 是否接受还取决于具体模型，保存设置时会真的请求一次来确认。
@@ -43,7 +65,7 @@ func thinkingParams(vendor, level string) map[string]any {
 		}
 		effort := level
 		if vendor == "volcengine" {
-			effort = pick(map[string]string{ThinkingMax: "high"})
+			effort = pick(map[string]string{ThinkingXHigh: "high", ThinkingMax: "high"})
 		}
 		return map[string]any{"thinking": map[string]any{"type": "enabled"}, "reasoning_effort": effort}
 	case "moonshot":
@@ -51,7 +73,7 @@ func thinkingParams(vendor, level string) map[string]any {
 			return map[string]any{"thinking": map[string]any{"type": "disabled"}}
 		}
 		// 始终思考的模型只接受强度，带上 thinking 会被拒绝。
-		return map[string]any{"reasoning_effort": pick(map[string]string{ThinkingMedium: "high"})}
+		return map[string]any{"reasoning_effort": pick(map[string]string{ThinkingMinimal: "low", ThinkingMedium: "high", ThinkingXHigh: "max"})}
 	case "dashscope", "siliconflow":
 		out := map[string]any{"enable_thinking": !off}
 		if budget := thinkingBudgets[level]; budget > 0 {
@@ -60,8 +82,6 @@ func thinkingParams(vendor, level string) map[string]any {
 		return out
 	case "openrouter":
 		return map[string]any{"reasoning": map[string]any{"effort": pick(map[string]string{ThinkingOff: "none", ThinkingMax: "xhigh"})}}
-	case "openai":
-		return map[string]any{"reasoning_effort": pick(map[string]string{ThinkingOff: "none", ThinkingMax: "xhigh"})}
 	}
 	return map[string]any{"reasoning_effort": pick(map[string]string{ThinkingOff: "none"})}
 }
@@ -72,6 +92,8 @@ func anthropicThinkingParams(level string) map[string]any {
 		return nil
 	case ThinkingOff:
 		return map[string]any{"thinking": map[string]any{"type": "disabled"}}
+	case ThinkingMinimal:
+		level = ThinkingLow
 	}
 	return map[string]any{"thinking": map[string]any{"type": "adaptive", "display": "summarized"}, "output_config": map[string]any{"effort": level}}
 }
@@ -95,7 +117,7 @@ func geminiThinkingConfig(level string, budget bool) map[string]any {
 		return map[string]any{"thinkingBudget": 0}
 	case budget:
 		return map[string]any{"thinkingBudget": min(cmp.Or(thinkingBudgets[level], 24576), 24576), "includeThoughts": true}
-	case level == ThinkingMax:
+	case level == ThinkingXHigh || level == ThinkingMax:
 		level = ThinkingHigh
 	}
 	return map[string]any{"thinkingLevel": strings.ToUpper(level), "includeThoughts": true}
@@ -116,7 +138,7 @@ func geminiCompatParams(vendor, model, level string) map[string]any {
 	case level == "":
 	case strings.HasPrefix(model, "gemini-2"):
 		config["thinking_budget"] = min(cmp.Or(thinkingBudgets[level], 24576), 24576)
-	case level == ThinkingMax:
+	case level == ThinkingXHigh || level == ThinkingMax:
 		config["thinking_level"] = ThinkingHigh
 	default:
 		config["thinking_level"] = level

@@ -23,7 +23,9 @@ func TestThinkingIsSentTheWayEachServiceExpects(t *testing.T) {
 		{"dashscope", ThinkingLow, `{"enable_thinking":true,"thinking_budget":4096}`},
 		{"siliconflow", ThinkingMax, `{"enable_thinking":true}`},
 		{"openrouter", ThinkingOff, `{"reasoning":{"effort":"none"}}`},
-		{"openai", ThinkingMax, `{"reasoning_effort":"xhigh"}`},
+		{"openai", ThinkingXHigh, `{"reasoning_effort":"xhigh"}`},
+		{"openai", ThinkingMax, `{"reasoning_effort":"max"}`},
+		{"openrouter", ThinkingMinimal, `{"reasoning":{"effort":"minimal"}}`},
 		{"", ThinkingOff, `{"reasoning_effort":"none"}`},
 	} {
 		if got := text(thinkingParams(c.vendor, c.level)); got != c.want {
@@ -41,6 +43,8 @@ func TestThinkingIsSentTheWayEachServiceExpects(t *testing.T) {
 		{ThinkingOff, false, `{"thinkingBudget":0}`},
 		{ThinkingLow, false, `{"includeThoughts":true,"thinkingLevel":"LOW"}`},
 		{ThinkingMax, false, `{"includeThoughts":true,"thinkingLevel":"HIGH"}`},
+		{ThinkingMinimal, false, `{"includeThoughts":true,"thinkingLevel":"MINIMAL"}`},
+		{ThinkingMinimal, true, `{"includeThoughts":true,"thinkingBudget":1024}`},
 		{ThinkingLow, true, `{"includeThoughts":true,"thinkingBudget":4096}`},
 		{ThinkingMax, true, `{"includeThoughts":true,"thinkingBudget":24576}`},
 	} {

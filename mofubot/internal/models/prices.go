@@ -46,10 +46,12 @@ type listing struct {
 	Reference bool `json:"r,omitempty"`
 	// Retired 是服务商公布的下线日期，形如 2026-10-16，没有公布时为空。
 	Retired string `json:"d,omitempty"`
+	// Thinking 是能选的思考档位，由浅到深，用空格隔开。价目表没有说明时为空。
+	Thinking string `json:"t,omitempty"`
 }
 
 // priceVersion 在 listing 的含义变化时增加，让旧版本保存的价目表重新下载。
-const priceVersion = 1
+const priceVersion = 2
 
 func (l listing) priced() bool { return l.Input+l.Output > 0 }
 
@@ -268,6 +270,8 @@ func loadPrices(ctx context.Context, address string) (map[string]listing, error)
 	out := map[string]listing{}
 	// votes 统计同一个模型在各家的价格，同一家可能用几种写法重复列出。
 	votes := map[string]map[listing]int{}
+	// thinking 同样统计思考的档位。
+	thinking := map[string]map[string]int{}
 	for id, item := range raw {
 		var v struct {
 			Group   string   `json:"litellm_provider"`
@@ -281,6 +285,7 @@ func loadPrices(ctx context.Context, address string) (map[string]listing, error)
 			// 歌曲按首收费，价目表借用了每张图的字段。
 			Each    float64  `json:"output_cost_per_image"`
 			Outputs []string `json:"supported_output_modalities"`
+			efforts
 		}
 		// 个别条目格式不同，跳过它，不影响其他模型。
 		if json.Unmarshal(item, &v) != nil || v.Group == "" || (v.Input != nil && *v.Input < 0) || v.Output < 0 || v.Cached < 0 || v.Written < 0 {
@@ -302,7 +307,15 @@ func loadPrices(ctx context.Context, address string) (map[string]listing, error)
 			found.Use, found.Input = llm.UseSong, yuan(v.Each)
 		}
 		found.Free = v.Input != nil && !found.priced()
+		found.Thinking = v.levels()
 		out[priceKey(v.Group, strings.TrimPrefix(id, v.Group+"/"))] = found
+		if found.Thinking != "" {
+			key := referenceKey(id)
+			if thinking[key] == nil {
+				thinking[key] = map[string]int{}
+			}
+			thinking[key][found.Thinking]++
+		}
 		if found.priced() {
 			key := referenceKey(id)
 			if votes[key] == nil {
@@ -319,6 +332,17 @@ func loadPrices(ctx context.Context, address string) (map[string]listing, error)
 			}
 		}
 		out[key] = best
+	}
+	for key, levels := range thinking {
+		best := ""
+		for level, n := range levels {
+			if cmp.Or(cmp.Compare(n, levels[best]), cmp.Compare(len(level), len(best)), cmp.Compare(level, best)) > 0 {
+				best = level
+			}
+		}
+		found := out[key]
+		found.Thinking = best
+		out[key] = found
 	}
 	return out, nil
 }

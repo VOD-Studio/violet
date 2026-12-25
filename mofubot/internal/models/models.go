@@ -116,6 +116,8 @@ type Model struct {
 	Use string `json:"use"`
 	// Retired 是服务商公布的下线日期，来自公开价目表，只用于读取。
 	Retired string `json:"retired,omitempty"`
+	// Levels 是能选的思考档位，由浅到深，不清楚时为空。只用于读取。
+	Levels []string `json:"levels,omitempty"`
 }
 
 // Service 是模型配置与调用的入口。
@@ -444,7 +446,7 @@ func (s *Service) SaveModel(ctx context.Context, m Model) (*Model, error) {
 	return &m, err
 }
 
-// checkThinking 用一次很短的请求确认服务商接受这个思考设置，收到第一段输出就停止。
+// checkThinking 用一次很短的请求确认服务商接受这个思考设置，收到第一段输出就停止，关闭思考时要等它说完。
 // 只拦下明确不支持的情况，来源暂时连不上时照常保存。
 func (s *Service) checkThinking(ctx context.Context, m Model) error {
 	if m.Thinking == "" {
@@ -452,15 +454,19 @@ func (s *Service) checkThinking(ctx context.Context, m Model) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
-	thought := false
-	_, err := withKeys(ctx, s, m.ProviderID, func(client llm.Provider) (*llm.Response, error) {
+	thought, off := false, m.Thinking == llm.ThinkingOff
+	m.Thinking = s.fit(ctx, m)
+	resp, err := withKeys(ctx, s, m.ProviderID, func(client llm.Provider) (*llm.Response, error) {
 		return client.Generate(ctx, llm.Request{Model: m.Model, Thinking: m.Thinking, Extra: m.Extra, Messages: []llm.Message{llm.UserText("只回复一个字：好。")}}, func(d llm.Delta) {
 			thought = thought || d.Thinking != ""
-			cancel()
+			if !off || thought {
+				cancel()
+			}
 		})
 	})
-	if thought && m.Thinking == llm.ThinkingOff {
-		return fmt.Errorf("%w: %s 关不掉思考，可以改成“低”", ErrInvalid, m.Name)
+	// 有的服务不给内容，要等最后的用量才知道想过。
+	if off && (thought || resp != nil && resp.Thought) {
+		return fmt.Errorf("%w: %s 关不掉思考，可以改成最低的一档", ErrInvalid, m.Name)
 	}
 	if e, ok := errors.AsType[*llm.APIError](err); ok && (e.Status == http.StatusBadRequest || e.Status == http.StatusUnprocessableEntity) {
 		return fmt.Errorf("%w: %s 不支持这个思考设置，服务商说：%s", ErrInvalid, m.Name, e.Message)
@@ -496,9 +502,9 @@ func (s *Service) Models(ctx context.Context) ([]Model, error) {
 	if err != nil {
 		return nil, err
 	}
-	groups, kinds := map[string]string{}, map[string]string{}
+	groups, sources := map[string]string{}, map[string]Provider{}
 	for _, p := range providers {
-		groups[p.ID], kinds[p.ID] = llm.PriceGroup(p.Kind, p.BaseURL), p.Kind
+		groups[p.ID], sources[p.ID] = llm.PriceGroup(p.Kind, p.BaseURL), p
 	}
 	// 不为了显示用途而下载价目表。
 	table := s.prices.Load()
@@ -508,7 +514,9 @@ func (s *Service) Models(ctx context.Context) ([]Model, error) {
 		if table != nil && groups[m.ProviderID] != "" {
 			found = table.Models[priceKey(groups[m.ProviderID], m.Model)]
 		}
-		m.Use, m.Retired = settleUse(llm.UseOf(m.Model), found, kinds[m.ProviderID]), found.Retired
+		m.Use, m.Retired = settleUse(llm.UseOf(m.Model), found, sources[m.ProviderID].Kind), found.Retired
+		m.Levels = s.levels(sources[m.ProviderID], m.Model)
+		m.Thinking = within(m.Thinking, m.Levels)
 	}
 	return list, nil
 }
@@ -744,7 +752,7 @@ func (s *Service) generate(ctx context.Context, call Call, m Model, req llm.Requ
 }
 
 func (s *Service) request(ctx context.Context, call Call, m Model, req llm.Request, emit func(llm.Delta)) (*llm.Response, error) {
-	req.Model, req.Thinking, req.Extra = m.Model, m.Thinking, m.Extra
+	req.Model, req.Thinking, req.Extra = m.Model, s.fit(ctx, m), m.Extra
 	if m.MaxTokens > 0 {
 		req.MaxTokens = m.MaxTokens
 	}
@@ -764,26 +772,33 @@ func (s *Service) request(ctx context.Context, call Call, m Model, req llm.Reque
 	})
 }
 
+// Tested 是一次测试的结果。
+type Tested struct {
+	Reply string `json:"reply"`
+	// Thinking 为 shown 表示看得到思考的内容，hidden 表示思考过但服务商没有给出内容，none 表示没有思考。不是对话时为空。
+	Thinking string `json:"thinking,omitempty"`
+}
+
 // TestModel 按模型的用途发一次很短的请求，检查是否可用。
-func (s *Service) TestModel(ctx context.Context, id string) (string, error) {
+func (s *Service) TestModel(ctx context.Context, id string) (Tested, error) {
 	found, err := s.Models(ctx)
 	if err != nil {
-		return "", err
+		return Tested{}, err
 	}
 	found = slices.DeleteFunc(found, func(m Model) bool { return m.ID != id })
 	if len(found) == 0 {
-		return "", store.ErrNotFound
+		return Tested{}, store.ErrNotFound
 	}
 	switch found[0].Use {
 	case llm.UseSong:
-		return "按首收费，没有试唱", nil
+		return Tested{Reply: "按首收费，没有试唱"}, nil
 	case llm.UseCover:
 		_, err := s.Catalog(ctx, found[0].ProviderID)
-		return "服务在运行，没有试唱", err
+		return Tested{Reply: "服务在运行，没有试唱"}, err
 	}
 	routes, err := s.Routes(ctx)
 	if err != nil {
-		return "", err
+		return Tested{}, err
 	}
 	// 已经分配了任务的按任务检查，否则按用途。
 	talks, replies := false, []string{}
@@ -797,28 +812,47 @@ func (s *Service) TestModel(ctx context.Context, id string) (string, error) {
 			continue
 		}
 		if err := probe(ctx, &found[0]); err != nil {
-			return "", fmt.Errorf("%s：%w", t.Label, err)
+			return Tested{}, fmt.Errorf("%s：%w", t.Label, err)
 		}
 		replies = append(replies, t.Label+"没问题")
 	}
 	if len(replies) == 0 && !talks {
 		switch m := found[0]; m.Use {
 		case llm.UseSpeech:
-			return "说得出话", s.probeSpeech(ctx, &m)
+			return Tested{Reply: "说得出话"}, s.probeSpeech(ctx, &m)
 		case llm.UseHearing:
-			return "听得到声音", s.probeHearing(ctx, &m)
+			return Tested{Reply: "听得到声音"}, s.probeHearing(ctx, &m)
 		case llm.UseEmbedding:
-			return "可以计算向量", s.probeEmbedding(ctx, &m)
+			return Tested{Reply: "可以计算向量"}, s.probeEmbedding(ctx, &m)
 		}
 	}
 	if len(replies) > 0 && !talks {
-		return strings.Join(replies, "，"), nil
+		return Tested{Reply: strings.Join(replies, "，")}, nil
 	}
-	resp, err := s.generate(ctx, Call{Task: taskTest}, found[0], llm.Request{Messages: []llm.Message{llm.UserText("用一句话打个招呼。")}}, func(llm.Delta) {})
+	// 聊天时总是带着工具，有的服务这时不给思考的内容，因此测试也带上一个。
+	thinking := false
+	req := llm.Request{
+		Messages: []llm.Message{llm.UserText("今天要坐 7 站车，每站 3 分钟，中途换乘等 4 分钟，一共多久？直接用一句话回答，不要使用工具。")},
+		Tools:    []llm.ToolSpec{{Name: "timetable", Description: "查询班车时刻", Parameters: json.RawMessage(`{"type":"object","properties":{"stop":{"type":"string"}}}`)}},
+	}
+	watch := func(d llm.Delta) { thinking = thinking || d.Thinking != "" }
+	resp, err := s.generate(ctx, Call{Task: taskTest}, found[0], req, watch)
+	if e, ok := errors.AsType[*llm.APIError](err); ok && e.Status == http.StatusBadRequest {
+		// 不会用工具的模型仍然能看图或写摘要。
+		req.Tools = nil
+		resp, err = s.generate(ctx, Call{Task: taskTest}, found[0], req, watch)
+	}
 	if err != nil {
-		return "", err
+		return Tested{}, err
 	}
-	return resp.Message.Text(), nil
+	out := Tested{Reply: strings.TrimSpace(resp.Message.Text()), Thinking: "none"}
+	switch {
+	case thinking:
+		out.Thinking = "shown"
+	case resp.Thought:
+		out.Thinking = "hidden"
+	}
+	return out, nil
 }
 
 // Embed 计算文本向量，返回所用模型的 ID。更换模型后旧向量不能混用。

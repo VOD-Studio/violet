@@ -114,13 +114,13 @@ func (s *Server) assistantAdminRoutes() {
 	})
 	s.remove("DELETE /v1/admin/models/{id}", a.Models.DeleteModel)
 	s.admin("POST /v1/admin/models/{id}/test", func(w http.ResponseWriter, r *http.Request) {
-		reply, err := a.Models.TestModel(r.Context(), r.PathValue("id"))
+		tested, err := a.Models.TestModel(r.Context(), r.PathValue("id"))
 		if err != nil {
 			// 后台需要看到供应商的原始说明才能排查配置。
 			writeError(w, http.StatusBadGateway, "model_error", err.Error())
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"reply": reply})
+		writeJSON(w, http.StatusOK, tested)
 	})
 	save(s, "PUT /v1/admin/routes/{task}", 16<<10, func(ctx context.Context, r *http.Request, in struct {
 		Models []string `json:"models"`

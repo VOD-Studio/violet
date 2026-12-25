@@ -14,6 +14,7 @@ import {
 	type Provider,
 	type ProviderKey,
 	type Task,
+	type Tested,
 	type Use,
 } from "./api.ts";
 import { served } from "./i18n.ts";
@@ -22,7 +23,7 @@ import { cn } from "./lib/utils.ts";
 import { change, refresh, useData } from "./query.ts";
 import { Column, Columns, Scroll } from "./scroll.tsx";
 import { Sortable } from "./sortable.tsx";
-import { Thinking } from "./thinking.tsx";
+import { supported, Thinking } from "./thinking.tsx";
 import {
 	Advanced,
 	Button,
@@ -98,6 +99,13 @@ type Tests = Record<string, { ok: boolean; text: string }>;
 /** 画图按张、唱歌按首收费，测试时不会真的去做 */
 const tested = (task: Pick<Task, "id">) => task.id !== "image" && task.id !== "song";
 
+const THOUGHTS = {
+	shown: "看得到思考的内容",
+	hidden: "思考过，但服务商没有给出内容，聊天里只看得到用时",
+	none: "这次没有思考",
+};
+const passed = ({ reply, thinking }: Tested) => (thinking ? `${reply || "有回应"}（${THOUGHTS[thinking]}）` : reply);
+
 export function ModelsPage() {
 	const data = useData<ModelConfig>("models");
 	const [task, setTask] = useState<Task | null>(null);
@@ -123,8 +131,8 @@ export function ModelsPage() {
 		const ids = new Set(Object.entries(data.routes).flatMap(([id, list]) => (tested({ id }) ? list : [])));
 		const results = await Promise.all(
 			[...ids].map(async (id) => {
-				const result = await api<{ reply: string }>("POST", `models/${id}/test`).then(
-					({ reply }) => ({ ok: true, text: reply }),
+				const result = await api<Tested>("POST", `models/${id}/test`).then(
+					(found) => ({ ok: true, text: passed(found) }),
 					(error) => ({ ok: false, text: error instanceof Error ? error.message : String(error) }),
 				);
 				setTests((now) => ({ ...now, [id]: result }));
@@ -993,8 +1001,8 @@ function ModelDialog({ value, data: config, onClose }: { value: Partial<Model>; 
 						/>
 						<Button
 							onClick={async () => {
-								const { reply } = await api<{ reply: string }>("POST", `models/${value.id}/test`);
-								toast(`能用：${reply}`);
+								const found = await api<Tested>("POST", `models/${value.id}/test`);
+								toast(`能用：${passed(found)}`);
 								await refresh();
 							}}
 						>
@@ -1019,7 +1027,12 @@ function ModelDialog({ value, data: config, onClose }: { value: Partial<Model>; 
 					value={draft.model ?? ""}
 					onChange={(model) =>
 						// 价格留空，由价目表填写
-						patch({ model, vision: catalog.find((m) => m.id === model)?.vision ?? draft.vision, ...NO_PRICE })
+						patch({
+							model,
+							vision: catalog.find((m) => m.id === model)?.vision ?? draft.vision,
+							thinking: supported(draft.thinking, catalog.find((m) => m.id === model)?.levels),
+							...NO_PRICE,
+						})
 					}
 					options={Object.entries(USES).flatMap(([id, group]) =>
 						catalog
@@ -1063,7 +1076,11 @@ function ModelDialog({ value, data: config, onClose }: { value: Partial<Model>; 
 					{/* 用不到时只变灰，换模型时弹窗大小不变 */}
 					<div inert={!talks} className={cn("flex flex-col gap-4.5 transition-opacity", !talks && "opacity-35")}>
 						<Check label="看得懂图片" value={draft.vision ?? false} onChange={(vision) => patch({ vision })} />
-						<Thinking value={draft.thinking ?? ""} onChange={(thinking) => patch({ thinking })} />
+						<Thinking
+							value={draft.thinking ?? ""}
+							levels={listed?.levels ?? (draft.model === value.model ? value.levels : undefined)}
+							onChange={(thinking) => patch({ thinking })}
+						/>
 					</div>
 					<Prices
 						key={draft.model}
