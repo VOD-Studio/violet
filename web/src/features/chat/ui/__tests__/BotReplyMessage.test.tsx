@@ -120,6 +120,26 @@ it("过程只占一行：先写正在做的事，写完换成小结，点开才�
 	expect(screen.getByRole("status").textContent).toBe("");
 });
 
+it("换一件事做时只写新的那件，不留下上一件", () => {
+	const doing = (id: string, name: string) =>
+		view(
+			botMessage(
+				{ status: "thinking", tool_calls: [{ ...search, id, name, status: "running" }] },
+				"",
+			),
+		);
+	const { rerender } = render(doing("s", "联网检索"));
+	expect(screen.getByText("正在联网检索：虎尾兰 养护")).toBeTruthy();
+	rerender(doing("r", "阅读内容"));
+	expect(screen.getByText("正在阅读内容：虎尾兰 养护")).toBeTruthy();
+	expect(screen.queryByText("正在联网检索：虎尾兰 养护")).toBeNull();
+	rerender(
+		view(botMessage({ status: "thinking", tool_calls: [{ ...search, sources: [] }] }, "")),
+	);
+	expect(screen.getByText("正在想")).toBeTruthy();
+	expect(screen.queryByText("正在阅读内容：虎尾兰 养护")).toBeNull();
+});
+
 it("展开后收到新内容不会自己收起", () => {
 	const { rerender } = render(
 		view(botMessage({ status: "streaming", tool_calls: [thought] }, "第一段")),

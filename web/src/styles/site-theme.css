@@ -105,12 +105,15 @@
 
 /* 自动账号还在生成时，过程那一行的文字上有一道光扫过 */
 .chat-bot-working {
+	/* 底色比正文淡一截，小字上才看得出光扫过去 */
+	--working-rest: color-mix(in oklab, var(--muted-foreground) 62%, transparent);
+
 	background:
 		linear-gradient(
 			90deg,
-			var(--muted-foreground) 35%,
+			var(--working-rest) 35%,
 			var(--foreground) 50%,
-			var(--muted-foreground) 65%
+			var(--working-rest) 65%
 		)
 		0 0 / 250% 100%;
 	background-clip: text;
@@ -129,6 +132,8 @@
 
 @media (prefers-reduced-motion: reduce) {
 	.chat-bot-working {
+		--working-rest: var(--muted-foreground);
+
 		animation: none;
 	}
 }

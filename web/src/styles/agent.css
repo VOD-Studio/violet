@@ -84,6 +84,13 @@
 		animation: ag-label 0.32s ease-out;
 	}
 
+	/* 进行中的文字换上来以后还要继续扫光，两个动画得写在一起，否则会互相覆盖 */
+	.ag-label.chat-bot-working {
+		animation:
+			ag-label 0.32s ease-out,
+			chat-bot-working 1.8s linear infinite;
+	}
+
 	@keyframes ag-label {
 		from {
 			opacity: 0;
