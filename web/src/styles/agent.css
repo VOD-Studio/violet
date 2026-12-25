@@ -1,13 +1,9 @@
 /*
- * 自动账号的过程图标与加载动画。
+ * 自动账号回答过程的小点、小助手与换行动画。
  * 图形在 features/chat/ui/agent/，这里只写动作：只有带 data-running 的会动，停下后是静止的样子。
  */
 .ag-icon {
-	--ag-deep: oklch(from var(--ag-base) calc(l - 0.14) c h);
-	--ag-lite: oklch(from var(--ag-base) calc(l + 0.15) calc(c * 0.55) h);
 	--ag-paper: oklch(from var(--ag-base) 0.985 0.012 h);
-	/* 点缀用的暖黄 */
-	--ag-accent: oklch(from var(--category-2) 0.83 0.15 calc(h - 2));
 	overflow: visible;
 	fill: none;
 	stroke-linecap: round;
@@ -23,10 +19,6 @@
 	--ag-base: oklch(from var(--category-1) 0.65 0.17 calc(h - 4));
 }
 
-.ag-teal {
-	--ag-base: oklch(from var(--category-5) 0.71 0.12 calc(h + 5));
-}
-
 .ag-green {
 	--ag-base: oklch(from var(--category-3) 0.7 0.15 calc(h + 22));
 }
@@ -35,44 +27,12 @@
 	--ag-base: oklch(from var(--category-2) 0.74 0.155 calc(h - 28));
 }
 
-.ag-pink {
-	--ag-base: oklch(from var(--category-6) 0.69 0.18 calc(h - 8));
-}
-
-.ag-coral {
-	--ag-base: oklch(from var(--category-6) 0.67 0.17 calc(h + 15));
-}
-
 .ag-icon .ag-base {
 	fill: var(--ag-base);
 }
 
-.ag-icon .ag-lite {
-	fill: var(--ag-lite);
-}
-
-.ag-icon .ag-deep {
-	fill: var(--ag-deep);
-}
-
 .ag-icon .ag-paper {
 	fill: var(--ag-paper);
-}
-
-.ag-icon .ag-accent {
-	fill: var(--ag-accent);
-}
-
-.ag-icon .ag-s-base {
-	stroke: var(--ag-base);
-}
-
-.ag-icon .ag-s-lite {
-	stroke: var(--ag-lite);
-}
-
-.ag-icon .ag-s-deep {
-	stroke: var(--ag-deep);
 }
 
 .ag-icon .ag-s-paper {
