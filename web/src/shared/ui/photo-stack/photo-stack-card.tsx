@@ -1,3 +1,4 @@
+import { useImageRetry } from "@shared/hooks/use-image-retry";
 import { cn } from "cn";
 import { motion } from "motion/react";
 import type { PhotoStackImage } from "./photo-stack";
@@ -48,6 +49,7 @@ export function PhotoStackCard({
 	onClick,
 	loading,
 }: PhotoStackCardProps) {
+	const load = useImageRetry();
 	return (
 		<motion.button
 			type="button"
@@ -116,11 +118,13 @@ export function PhotoStackCard({
 				}}
 			>
 				<img
+					key={load.attempt}
+					onError={load.onError}
 					src={image.src}
 					alt={image.alt ?? ""}
 					loading={loading ?? (state === "current" ? "eager" : "lazy")}
 					draggable={false}
-					className="size-full object-cover"
+					className={cn("size-full object-cover", load.waiting && "invisible")}
 				/>
 			</motion.span>
 		</motion.button>
