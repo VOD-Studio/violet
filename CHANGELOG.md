@@ -7,6 +7,18 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.41](https://github.com/VOD-Studio/violet/compare/v2.34.40...v2.34.41) (2026-12-25)
+
+
+### 新增
+
+* **mofubot:** 思考档位按模型列出，说明看不看得到思考 ([2c0f88c](https://github.com/VOD-Studio/violet/commit/2c0f88ce28a1e5a83bc07cf2e34c830d118c1b6a))
+
+
+### 修复
+
+* **chat:** 只想过一次时不再重复显示一行 ([7b8ac45](https://github.com/VOD-Studio/violet/commit/7b8ac4586dbedb3b12256b029ff96e8f7ba420d5))
+
 ## [2.34.40](https://github.com/VOD-Studio/violet/compare/v2.34.39...v2.34.40) (2026-12-25)
 
 
