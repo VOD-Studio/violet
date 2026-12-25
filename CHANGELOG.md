@@ -7,6 +7,32 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.37](https://github.com/VOD-Studio/violet/compare/v2.34.36...v2.34.37) (2026-12-25)
+
+
+### 新增
+
+* **智能助手:** 后台新增“音色”，用一段录音复刻，或用文字描述，听过候选再保存；有几个账号时每个账号都能用同一个声音 ([#1075](https://github.com/VOD-Studio/violet/pull/1075))
+* **智能助手:** 会主动发语音，打招呼、道晚安、安慰人时优先用语音，多少可以在人设里调 ([#1075](https://github.com/VOD-Studio/violet/pull/1075))
+* **智能助手:** 没有选音色的人设自动用最像的音色，音色列表标出女声和男声 ([#1075](https://github.com/VOD-Studio/violet/pull/1075))
+* **智能助手:** 后台显示版本号，`/changelog` 只说智能助手自己的更新 ([#1075](https://github.com/VOD-Studio/violet/pull/1075))
+* **智能助手:** 现编的歌改由音乐模型写整首，伴奏跟着歌走 ([#1075](https://github.com/VOD-Studio/violet/pull/1075))
+* **智能助手:** 可以另外部署翻唱服务，把现成的歌换成人设的声音唱，默认不启用 ([#1075](https://github.com/VOD-Studio/violet/pull/1075))
+* **聊天:** 自动账号的回答过程收成一行，做完显示彩色图标，点开看全部步骤 ([#1075](https://github.com/VOD-Studio/violet/pull/1075))
+
+
+### 修复
+
+* **聊天:** 自动账号刚开始想时不再显示空的“想了一下”，什么也没说的回复不再占一条 ([#1075](https://github.com/VOD-Studio/violet/pull/1075))
+* **聊天:** 多图消息与气泡边缘对齐，照片堆叠翻页和展开时不再重新加载图片 ([#1075](https://github.com/VOD-Studio/violet/pull/1075))
+* **网站:** 打开弹窗和批注卡时不再自动聚焦输入框，键盘不会突然弹出来 ([#1075](https://github.com/VOD-Studio/violet/pull/1075))
+* **智能助手:** 下拉菜单滑到顶部或底部时不再跳动 ([#1075](https://github.com/VOD-Studio/violet/pull/1075))
+
+
+### 性能优化
+
+* **聊天:** 跨站图片没有变化时不再重新下载 ([#1075](https://github.com/VOD-Studio/violet/pull/1075))
+
 ## [2.34.36](https://github.com/VOD-Studio/violet/compare/v2.34.35...v2.34.36) (2026-12-24)
 
 
