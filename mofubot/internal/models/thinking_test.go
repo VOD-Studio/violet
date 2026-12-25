@@ -191,7 +191,7 @@ func TestTheModelTestTellsWhetherThinkingIsVisible(t *testing.T) {
 		raw, _ := io.ReadAll(r.Body)
 		body := string(raw)
 		if strings.Contains(body, `"toolless"`) && strings.Contains(body, `"tools"`) {
-			w.WriteHeader(http.StatusBadRequest)
+			w.WriteHeader(http.StatusUnprocessableEntity)
 			_, _ = w.Write([]byte(`{"error":{"message":"tools are not supported"}}`))
 			return
 		}

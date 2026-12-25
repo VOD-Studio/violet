@@ -837,7 +837,7 @@ func (s *Service) TestModel(ctx context.Context, id string) (Tested, error) {
 	}
 	watch := func(d llm.Delta) { thinking = thinking || d.Thinking != "" }
 	resp, err := s.generate(ctx, Call{Task: taskTest}, found[0], req, watch)
-	if e, ok := errors.AsType[*llm.APIError](err); ok && e.Status == http.StatusBadRequest {
+	if e, ok := errors.AsType[*llm.APIError](err); ok && (e.Status == http.StatusBadRequest || e.Status == http.StatusUnprocessableEntity) {
 		// 不会用工具的模型仍然能看图或写摘要。
 		req.Tools = nil
 		resp, err = s.generate(ctx, Call{Task: taskTest}, found[0], req, watch)
