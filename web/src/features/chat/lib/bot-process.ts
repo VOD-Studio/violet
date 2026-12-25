@@ -136,7 +136,7 @@ export function summarizeBotSteps(steps: BotStep[]): string {
 	];
 	const parts: string[] = [];
 	if (thought >= 1000) parts.push(`想了 ${formatStepDuration(thought)}`);
-	else if (steps.some((step) => step.kind === "think" && step.text)) parts.push("想了一下");
+	else if (steps.some((step) => step.kind === "think")) parts.push("想了一下");
 	if (found > 0) parts.push(`看了 ${found} 个来源`);
 	if (used.length > 0) {
 		parts.push(

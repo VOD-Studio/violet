@@ -293,6 +293,12 @@ it("早先回复的思考、参数和结果照样能看", () => {
 	}
 });
 
+it("没有给出内容的短暂思考也写进小结", () => {
+	const brief = { ...thought, text: undefined, duration_ms: 400 };
+	render(view(botMessage({ tool_calls: [brief, search] })));
+	expect(screen.getByRole("button", { name: "想了一下 · 看了 1 个来源" })).toBeTruthy();
+});
+
 it("刚到达的回复逐步写出，写完才列出来源", async () => {
 	markMessageArrived("reply-1");
 	render(view(botMessage({ tool_calls: [search] }, "虎尾兰喜欢散射光，冬天少浇水。")));
