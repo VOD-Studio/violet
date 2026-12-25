@@ -7,6 +7,31 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.37](https://github.com/VOD-Studio/violet/compare/v2.34.36...v2.34.37) (2026-12-25)
+
+
+### 新增
+
+* **api/mofubot:** 点歌时提供展示歌单里的原曲 ([4c092c6](https://github.com/VOD-Studio/violet/commit/4c092c6812acf35e1cb92a89fa1ae5b201f7e399))
+* **chat:** 回答过程的图标改为彩色 ([c9edfaa](https://github.com/VOD-Studio/violet/commit/c9edfaa0e8939213ec39bf9a91cca8185ea90ee2))
+* **chat:** 自动账号的回答过程收成一行 ([fd2bb21](https://github.com/VOD-Studio/violet/commit/fd2bb21cf3b1c16b14cd895f88cdc66df5f2c0d8))
+* **deploy:** 可选部署翻唱服务 ([d8fb8c9](https://github.com/VOD-Studio/violet/commit/d8fb8c90be036c51cb01ad85c8739fb4550c6256))
+* **mofubot:** 会主动用语音说话 ([82491c2](https://github.com/VOD-Studio/violet/commit/82491c28c439772f09f77c5d829bf041bcdf1cee))
+* **mofubot:** 支持自己做音色并改进聊天与弹窗体验 ([7efc1af](https://github.com/VOD-Studio/violet/commit/7efc1afa51e55fa5d0ad2267c5b633badd88e5ad))
+
+
+### 修复
+
+* **chat:** 多图消息与气泡边缘对齐 ([2fdb14e](https://github.com/VOD-Studio/violet/commit/2fdb14e988db7093628d01e148b15a49781a6c5b))
+* **ui:** 浮层打开时不聚焦输入框 ([7731364](https://github.com/VOD-Studio/violet/commit/773136400dfb1061a2089fb30a6bac4dfc7540d0))
+* **web:** 弹窗和批注卡打开时不聚焦输入框 ([deac08c](https://github.com/VOD-Studio/violet/commit/deac08c6e79fec7ce0659ff52cd6b6f34041c87c))
+* **web:** 照片堆叠翻页和展开不再重建图片 ([b2446b2](https://github.com/VOD-Studio/violet/commit/b2446b2ccfa01be18ecd1e9e76614c30ad671d64))
+
+
+### 性能优化
+
+* **chat:** 跨站图片没有变化时不再重新下载 ([98c027d](https://github.com/VOD-Studio/violet/commit/98c027d545cc4a11ba8847082af0af85f5da9cab))
+
 ## [2.34.36](https://github.com/VOD-Studio/violet/compare/v2.34.35...v2.34.36) (2026-12-24)
 
 
