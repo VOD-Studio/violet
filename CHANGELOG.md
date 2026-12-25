@@ -7,6 +7,13 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.38](https://github.com/VOD-Studio/violet/compare/v2.34.37...v2.34.38) (2026-12-25)
+
+
+### 新增
+
+* **chat:** 提示机器人的命令并修复插件 ([b8cc6c1](https://github.com/VOD-Studio/violet/commit/b8cc6c13c8a3132db004e4b0f38e39611e84a942))
+
 ## [2.34.37](https://github.com/VOD-Studio/violet/compare/v2.34.36...v2.34.37) (2026-12-25)
 
 
