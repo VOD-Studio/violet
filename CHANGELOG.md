@@ -12,7 +12,20 @@ v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/go
 
 ### 新增
 
-* **chat:** 提示机器人的命令并修复插件 ([b8cc6c1](https://github.com/VOD-Studio/violet/commit/b8cc6c13c8a3132db004e4b0f38e39611e84a942))
+* **聊天:** 输入 `/` 时提示会话里机器人的命令、作用和来自哪个插件，中文名也能用；要提及机器人才执行的命令，选中后自动补上提及 ([#1077](https://github.com/VOD-Studio/violet/pull/1077))
+* **聊天:** 也能提示其他站点机器人的命令，对方站点需要把 Kizuna 升级到 0.1.4 ([#1077](https://github.com/VOD-Studio/violet/pull/1077))
+* **智能助手:** 后台能看到插件从哪里装的，出错停下来之后可以直接重新启动 ([#1077](https://github.com/VOD-Studio/violet/pull/1077))
+* **智能助手:** 百宝箱的骰子能写加值，例如 `/dice 2d20+3`；抽签改为每人每天一支 ([#1077](https://github.com/VOD-Studio/violet/pull/1077))
+
+
+### 修复
+
+* **智能助手:** 管理员在聊天室里也能用只给管理员的插件 ([#1077](https://github.com/VOD-Studio/violet/pull/1077))
+* **智能助手:** 插件在聊天室里也能参与回答；图片发不出来时会说明原因 ([#1077](https://github.com/VOD-Studio/violet/pull/1077))
+* **智能助手:** 插件崩溃时不再把程序内部信息发到聊天里 ([#1077](https://github.com/VOD-Studio/violet/pull/1077))
+* **智能助手:** 从别处装同名插件时先停用并清空配置，不把原来的密钥交给它 ([#1077](https://github.com/VOD-Studio/violet/pull/1077))
+* **智能助手:** 梗百科能认出更多问法，不再查错词 ([#1077](https://github.com/VOD-Studio/violet/pull/1077))
+* **智能助手:** 几个聊天室同时点歌时，不再重复录同一首或超过每天的次数 ([#1077](https://github.com/VOD-Studio/violet/pull/1077))
 
 ## [2.34.37](https://github.com/VOD-Studio/violet/compare/v2.34.36...v2.34.37) (2026-12-25)
 
