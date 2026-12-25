@@ -207,7 +207,7 @@ func renderFederationEmojiTokens(body string, items []v1.MediaItem) string {
 		if id, _, ok := appchat.FederationEmojiMediaID(item.MediaID); ok && validFederatedImage(item) &&
 			item.Size >= 0 && item.Size <= maxFederationImageSize {
 			ids[id] = item.MediaID
-			alt := strings.TrimSpace(sanitizeFederationText(item.Alt))
+			alt := strings.TrimSpace(appchat.SanitizeFederationText(item.Alt))
 			if alt != "" && !strings.ContainsAny(alt, ":\r\n") {
 				if _, exists := altToAddress[alt]; !exists {
 					altToAddress[alt] = item.MediaID

@@ -49,7 +49,7 @@ func FederationAdapter(repo appchat.FederationStore, secret, uploadDir string, p
 			capabilities := []string{
 				v1.CapabilityCoreText, v1.CapabilityCoreMedia, v1.CapabilityCoreMediaFile, v1.CapabilityCoreMediaVoice, v1.CapabilityCoreReply, v1.CapabilityCoreEdit, v1.CapabilityCoreRedact,
 				v1.CapabilityExtReaction, v1.CapabilityExtSticker, v1.CapabilityExtPat, v1.CapabilityExtPoll,
-				v1.CapabilityCoreRead, v1.CapabilityCoreDM, v1.CapabilityCoreGovernance, v1.CapabilityCoreEphemeral,
+				v1.CapabilityCoreRead, v1.CapabilityCoreDM, v1.CapabilityCoreGovernance, v1.CapabilityCoreEphemeral, v1.CapabilityCoreDraft,
 			}
 			if commands != nil {
 				capabilities = append(capabilities, v1.CapabilityExtBotCommands)
@@ -180,20 +180,30 @@ func adapterReject(w http.ResponseWriter, req *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func validEphemeral(in v1.EphemeralEventRequest) bool {
+	switch in.Kind {
+	case v1.EphemeralKindTyping, v1.EphemeralKindPresence:
+		return true
+	case v1.EphemeralKindDraft:
+		return in.TxnID != "" && len(in.TxnID) <= 256 && (in.Cancelled || in.Rev >= 1)
+	}
+	return false
+}
+
 func adapterEphemeral(repo appchat.FederationStore, publish func(uuid.UUID, v1.EphemeralEventRequest, []appchat.FederationEphemeralRecipient)) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
 		room, err := adapterID(req, "room")
 		var in v1.EphemeralEventRequest
 		if err == nil {
-			decoder := json.NewDecoder(http.MaxBytesReader(w, req.Body, 4096))
+			decoder := json.NewDecoder(http.MaxBytesReader(w, req.Body, 128<<10))
 			if decoder.Decode(&in) != nil || decoder.Decode(new(any)) != io.EOF ||
-				(in.Kind != v1.EphemeralKindTyping && in.Kind != v1.EphemeralKindPresence) {
+				!validEphemeral(in) {
 				err = appchat.FederationError{Status: http.StatusBadRequest, Code: v1.ErrorCodeInvalidRequest}
 			}
 		}
 		if err == nil {
 			var recipients []appchat.FederationEphemeralRecipient
-			recipients, err = repo.EphemeralAudience(req.Context(), room, in.SenderFederationID)
+			recipients, err = repo.EphemeralAudience(req.Context(), room, in.SenderFederationID, in.TxnID)
 			if err == nil {
 				if publish != nil {
 					publish(room, in, recipients)

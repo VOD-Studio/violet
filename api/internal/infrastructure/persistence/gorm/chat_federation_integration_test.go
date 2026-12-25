@@ -851,7 +851,7 @@ func TestChatFederationQuickTimeVideo(t *testing.T) {
 	// 回滚后与旧版本写入的一致：没有配文时是占位文字，有配文时是配文。重新升级都要恢复成视频。
 	latest, err := federation.Outbox(ctx, "", 50, 0)
 	require.NoError(t, err)
-	for _, tc := range []struct{ caption, fallback string }{{"", sanitizeFederationText("[视频]")}, {"海边", "海边"}} {
+	for _, tc := range []struct{ caption, fallback string }{{"", appchat.SanitizeFederationText("[视频]")}, {"海边", "海边"}} {
 		require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
 			if err := tx.Exec("SELECT set_config('violet.kizuna_apply', 'yes', true)").Error; err != nil {
 				return err

@@ -41,7 +41,8 @@ type FederationStore interface {
 	ReadReceipt(context.Context, uuid.UUID, v1.UpdateReadReceiptRequest) (v1.ReadReceipt, []domainchat.Event, error)
 	UpdatePrivacy(context.Context, uuid.UUID, *bool, *bool, *bool) error
 	CanControl(context.Context, uuid.UUID, uuid.UUID, bool) error
-	EphemeralAudience(context.Context, uuid.UUID, string) ([]FederationEphemeralRecipient, error)
+	// EphemeralAudience 返回瞬态事件在本站的接收人。draft 是草稿的事务 ID，正式消息已经到达时不再有接收人。
+	EphemeralAudience(ctx context.Context, room uuid.UUID, sender, draft string) ([]FederationEphemeralRecipient, error)
 	LocalMedia(context.Context, string) (FederationMediaFile, error)
 	RemoteMedia(context.Context, uuid.UUID, uuid.UUID) ([]v1.MediaItem, error)
 	ShadowAvatarMedia(context.Context, uuid.UUID, string) (string, error)

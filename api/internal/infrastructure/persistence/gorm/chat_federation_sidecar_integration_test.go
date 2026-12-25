@@ -239,7 +239,7 @@ func TestChatFederationSidecarBotImage(t *testing.T) {
 	check(b, botB, uploadsB, mirror, repoA, room, addrA.local)
 }
 
-// 机器人在别的站点也要认得出来：能进群、能查到命令，歌曲和文件不降级成文字。
+// 机器人在别的站点也要认得出来：能进群、能查到命令、说话时逐步显示，歌曲和文件不降级成文字。
 func TestChatFederationSidecarBotMember(t *testing.T) {
 	binary := os.Getenv("KIZUNA_TEST_BIN")
 	if binary == "" {
@@ -254,11 +254,17 @@ func TestChatFederationSidecarBotMember(t *testing.T) {
 	require.NoError(t, a.Create(&model.ChatConversationMember{ConversationID: room, UserID: owner.UUID(), Role: "owner"}).Error)
 	repoA, repoB := NewChatFederationRepository(a, "site-a.example"), NewChatFederationRepository(b, "site-b.example")
 
+	drafts := make(chan v1.EphemeralEventRequest, 16)
+	received := func(_ uuid.UUID, in v1.EphemeralEventRequest, recipients []appchat.FederationEphemeralRecipient) {
+		if len(recipients) > 0 {
+			drafts <- in
+		}
+	}
 	commands := func(_ context.Context, asked, _ shared.ID) ([]appchat.BotCommand, error) {
 		require.Equal(t, bot, asked)
 		return []appchat.BotCommand{{Name: "点歌", Aliases: []string{"song"}, Description: "从歌单里唱一首"}}, nil
 	}
-	addrA := startFederationTestSite(t, binary, "site-a.example", chathttp.FederationAdapter(repoA, sidecarTestSecret, t.TempDir(), nil, nil, nil, nil))
+	addrA := startFederationTestSite(t, binary, "site-a.example", chathttp.FederationAdapter(repoA, sidecarTestSecret, t.TempDir(), nil, received, nil, nil))
 	addrB := startFederationTestSite(t, binary, "site-b.example", chathttp.FederationAdapter(repoB, sidecarTestSecret, t.TempDir(), nil, nil, nil, commands))
 	sidecarTestRequest(t, addrA.local, "/local/v1/peers", map[string]any{"domain": "site-b.example", "endpoint": addrB.public, "allow_insecure_http": true}, new(map[string]any))
 	sidecarTestRequest(t, addrB.local, "/local/v1/peers", map[string]any{"domain": "site-a.example", "endpoint": addrA.public, "allow_insecure_http": true}, new(map[string]any))
@@ -331,7 +337,33 @@ func TestChatFederationSidecarBotMember(t *testing.T) {
 	require.Equal(t, http.StatusOK, response.StatusCode, "%s", body)
 	require.Contains(t, string(body), `"点歌"`)
 
+	push := func(event appchat.FederationEphemeral) {
+		data, err := json.Marshal(event)
+		require.NoError(t, err)
+		request, err := http.NewRequest(http.MethodPost, addrB.local+"/local/v1/ephemeral", bytes.NewReader(data))
+		require.NoError(t, err)
+		request.Header.Set("Authorization", "Bearer "+sidecarTestSecret)
+		response, err := http.DefaultClient.Do(request)
+		require.NoError(t, err)
+		require.NoError(t, response.Body.Close())
+		require.Less(t, response.StatusCode, 300)
+	}
 	rooms := NewChatRepository(b)
+	reply, err := chat.NewBotReplyMessage(mirror, bot, "bot-draft", time.Now(), nil)
+	require.NoError(t, err)
+	require.NoError(t, reply.AdvanceBotReply("可以，", nil, chat.BotReplyStreaming, time.Now()))
+	_, err = rooms.SaveMessage(ctx, reply, []shared.ID{guest}, nil)
+	require.NoError(t, err)
+	draft := appchat.FederationEphemeral{RoomID: mirror.String(), UserID: bot.String(), Kind: v1.EphemeralKindDraft, Active: true, TTLMS: 60000, TxnID: reply.ID().String(), Rev: 1, Body: "可以，"}
+	push(draft)
+	select {
+	case got := <-drafts:
+		require.Equal(t, v1.EphemeralEventRequest{Kind: v1.EphemeralKindDraft, SenderFederationID: address, Active: true, TTLMS: 60000, TxnID: draft.TxnID, Rev: 1, Body: "可以，"}, got)
+	case <-time.After(5 * time.Second):
+		t.Fatal("草稿没有到达对方")
+	}
+	require.NoError(t, reply.AdvanceBotReply("可以，它耐阴", nil, chat.BotReplyCompleted, time.Now()))
+	require.NoError(t, rooms.UpdateBotReply(ctx, reply))
 	arrived := func(text string) (record v1.MessageRecord) {
 		require.Eventually(t, func() bool {
 			page, err := repoA.Messages(ctx, room, "", "", 50)
@@ -345,6 +377,13 @@ func TestChatFederationSidecarBotMember(t *testing.T) {
 		}, 12*time.Second, 100*time.Millisecond, text)
 		return record
 	}
+	require.Equal(t, draft.TxnID, arrived("可以，它耐阴").TxnID)
+	late, err := repoA.EphemeralAudience(ctx, room, address, draft.TxnID)
+	require.NoError(t, err)
+	require.Empty(t, late, "正式消息已经到达，晚到的草稿不再显示")
+	others, err := repoA.EphemeralAudience(ctx, room, address, "another")
+	require.NoError(t, err)
+	require.Len(t, others, 1)
 
 	for _, tc := range []struct{ purpose, name, mime, kind, fallback string }{
 		{upload.PurposeChat, "song.mp3", "audio/mpeg", "voice", "[语音] 《晴天》"},

@@ -85,6 +85,8 @@ const (
 	// EventPresenceUpdated 成员在线状态变化事件。与输入状态一样不持久化、不参与断线补发：
 	// 在线是瞬态事实，客户端重连后以成员列表对账。
 	EventPresenceUpdated ChatEventType = "presence.updated"
+	// EventMessageDraft 其他站点正在生成的消息的当前全文。不持久化、不参与断线补发，由带相同 txn_id 的正式消息取代。
+	EventMessageDraft ChatEventType = "message.draft"
 	// EventReadPositionAdvanced 成员阅读位置推进事件，是已读回执的实时通道
 	//（见 CONTEXT.md「已读回执」词条）。
 	EventReadPositionAdvanced ChatEventType = "read.advanced"
