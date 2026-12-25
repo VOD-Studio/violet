@@ -6,6 +6,7 @@ import { useMyCustomEmojis } from "@features/customemoji/api/queries";
 import { createImageUploadTask, type ImageUploadReference } from "@shared/lib/image-upload-task";
 import { humanizeMentionTokens, mentionTokenPattern } from "@shared/lib/mention-token";
 import type { RichTextInputHandle } from "@shared/ui/rich-text-input/RichTextInput";
+import type { SlashCommandCandidate } from "@shared/ui/rich-text-input/slash-command";
 import {
 	extractImageIds,
 	stripImagePlaceholders,
@@ -27,6 +28,7 @@ import { MAX_DRAFT_FILES, sortChatFiles } from "../lib/chat-file";
 import type { ChatSendRequest } from "../model/chat-outbox";
 import type { ChatMessage, ChatUser, ConversationKind, SendMessageInput } from "../model/types";
 import { type DraftFile, useChatDraftField } from "./use-chat-draft";
+import { useCommandCandidates } from "./use-command-candidates";
 import { useMentionCandidates } from "./use-mention-candidates";
 import { type UseVoiceRecorderReturn, useVoiceRecorder } from "./use-voice-recorder";
 import { useChatTypingBroadcaster } from "./useChatTyping";
@@ -68,6 +70,9 @@ export interface UseMessageComposerReturn {
 	imageSendMode: ImageSendMode;
 	setImageSendMode: (mode: ImageSendMode) => void;
 	mentionCandidates: MentionCandidate[];
+	/** 会话里没有机器人时为 undefined。 */
+	commandCandidates: SlashCommandCandidate[] | undefined;
+	commandsLoading: boolean;
 	onContentChange: (value: string) => void;
 	onImagesChange: (images: ImageUploadReference[]) => void;
 	onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
@@ -115,6 +120,7 @@ export function useMessageComposer({
 	const { notifyTyping, notifyStopped } = useChatTypingBroadcaster(conversationID);
 	const { data: members } = useChatMembers(conversationID);
 	const mentionCandidates = useMentionCandidates(conversationID, currentUserID, conversationKind);
+	const { commandCandidates, commandsLoading } = useCommandCandidates(conversationID, content);
 	const send = useSendChatMessage();
 	const { uploadFile } = useChunkedUpload({ purpose: "chat" });
 	const { uploadFile: uploadDocument } = useChunkedUpload({ purpose: "chat-file" });
@@ -382,6 +388,8 @@ export function useMessageComposer({
 		imageSendMode,
 		setImageSendMode,
 		mentionCandidates,
+		commandCandidates,
+		commandsLoading,
 		onContentChange: setContent,
 		onImagesChange: setImages,
 		onKeyDown,

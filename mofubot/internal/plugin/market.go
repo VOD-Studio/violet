@@ -28,6 +28,8 @@ const (
 	maxIndex   = 4 << 20
 	// Bundled 是随 MofuBot 一起发布的插件的来源。
 	Bundled = "bundled"
+	// Uploaded 是管理员在后台上传的插件的来源。
+	Uploaded = "upload"
 )
 
 // Offer 是一个可以安装的插件。
@@ -46,6 +48,8 @@ type Offer struct {
 	SHA256 string `json:"sha256,omitempty"`
 	// Installed 是已经安装的版本，没有安装时为空。
 	Installed string `json:"installed"`
+	// InstalledFrom 是已安装的那份的来源，与 Source 不同时安装会停用插件并清空配置。
+	InstalledFrom string `json:"installed_from"`
 }
 
 // SourceState 是一个插件目录的读取情况。
@@ -124,7 +128,7 @@ func (m *Manager) Market(ctx context.Context) (*Market, error) {
 	out.Plugins = append(out.Plugins, slices.Concat(found...)...)
 	for i := range out.Plugins {
 		if v, err := m.Get(out.Plugins[i].ID); err == nil {
-			out.Plugins[i].Installed = v.Manifest.Version
+			out.Plugins[i].Installed, out.Plugins[i].InstalledFrom = v.Manifest.Version, v.Source
 		}
 	}
 	return out, nil
@@ -150,19 +154,19 @@ func (m *Manager) InstallOffer(ctx context.Context, source, id string) (View, er
 	if sum := sha256.Sum256(archive); !strings.EqualFold(hex.EncodeToString(sum[:]), list.Plugins[i].SHA256) {
 		return View{}, fmt.Errorf("%w: 安装包与目录里的校验和不符，没有安装", ErrInvalid)
 	}
-	return m.install(ctx, id, func(dir string) error { return unpack(archive, dir) })
+	return m.install(ctx, source, id, func(dir string) error { return unpack(archive, dir) })
 }
 
 func (m *Manager) installBundled(ctx context.Context, id string) (View, error) {
-	return m.install(ctx, id, func(dir string) error { return os.CopyFS(dir, os.DirFS(filepath.Join(m.Bundle, id))) })
+	return m.install(ctx, Bundled, id, func(dir string) error { return os.CopyFS(dir, os.DirFS(filepath.Join(m.Bundle, id))) })
 }
 
 // UpgradeBundled 把装过的自带插件升级到随这个版本发布的那份，设置和数据保留。
 func (m *Manager) UpgradeBundled(ctx context.Context) {
 	for _, o := range m.bundled() {
 		i, err := m.get(o.ID)
-		// 作者不同说明是从别处装的同名插件。
-		if err != nil || i.manifest.Author != o.Author || !newer(o.Version, i.manifest.Version) {
+		// 从别处装的同名插件不能换掉。
+		if err != nil || !sameOrigin(i, i.source, Bundled, o.Author) || !newer(o.Version, i.manifest.Version) {
 			continue
 		}
 		if _, err := m.installBundled(ctx, o.ID); err != nil {
@@ -244,7 +248,7 @@ func readIndex(ctx context.Context, source string) ([]Offer, error) {
 		if home, err := url.Parse(o.Homepage); err != nil || home.Scheme != "https" {
 			o.Homepage = ""
 		}
-		seen[o.ID], o.Source, o.Download, o.Installed = true, source, target.String(), ""
+		seen[o.ID], o.Source, o.Download, o.Installed, o.InstalledFrom = true, source, target.String(), "", ""
 		out = append(out, o)
 	}
 	return out, nil

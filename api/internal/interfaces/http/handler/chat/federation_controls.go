@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -40,6 +42,7 @@ func (h *Handler) WithFederation(repo appchat.FederationStore, url, secret, doma
 	}
 	if h.svc != nil {
 		h.svc.WithFederationEphemeral(h.federation.sendEphemeral)
+		h.svc.WithFederatedBotCommands(h.federation.botCommands)
 	}
 }
 
@@ -216,6 +219,19 @@ func (c *federationControls) sendEphemeral(ctx context.Context, event appchat.Fe
 	_ = c.request(ctx, http.MethodPost, "/local/v1/ephemeral", event, nil)
 }
 
+// botCommands 向机器人所在的站点查询它的命令。房间没有联邦、对方或边车还不支持时返回空。
+func (c *federationControls) botCommands(ctx context.Context, conversationID shared.ID, federationID string) ([]appchat.BotCommand, error) {
+	var out struct {
+		Items []appchat.BotCommand `json:"items"`
+	}
+	err := c.request(ctx, http.MethodGet, "/local/v1/rooms/"+conversationID.String()+"/members/"+url.PathEscape(federationID)+"/commands", nil, &out)
+	var known appchat.FederationError
+	if errors.As(err, &known) && (known.Status == http.StatusNotFound || known.Status == http.StatusConflict) {
+		return nil, nil
+	}
+	return out.Items, err
+}
+
 func (c *federationControls) request(ctx context.Context, method, path string, input, out any) error {
 	var data []byte
 	if input != nil {
@@ -236,7 +252,7 @@ func (c *federationControls) request(ctx context.Context, method, path string, i
 		return err
 	}
 	defer res.Body.Close()
-	decoder := json.NewDecoder(io.LimitReader(res.Body, 64<<10))
+	decoder := json.NewDecoder(io.LimitReader(res.Body, 512<<10))
 	if res.StatusCode >= 200 && res.StatusCode < 300 {
 		if out == nil {
 			return nil

@@ -1,13 +1,20 @@
 {
 	"id": "toolbox",
-	"name": "小工具箱",
-	"version": "1.2.0",
+	"name": "百宝箱",
+	"version": "1.3.0",
 	"description": "掷骰子、抽签和记备忘。",
 	"author": "MofuBot",
 	"protocol": 1,
 	"command": ["./plugin"],
 	"config": [
 		{ "key": "sides", "label": "骰子默认面数", "type": "number", "default": 6 },
-		{ "key": "fortunes", "label": "签文", "type": "text", "help": "用逗号分隔。", "default": "大吉，中吉，小吉，末吉，平" }
+		{ "key": "fortunes", "label": "签文", "type": "text", "help": "用逗号分隔。", "default": "大吉，中吉，小吉，末吉，平" },
+		{
+			"key": "zone",
+			"label": "时区",
+			"type": "number",
+			"help": "每人每天抽到的签不变，按这个时区的零点换新的。东八区填 8。",
+			"default": 8
+		}
 	]
 }

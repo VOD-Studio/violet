@@ -120,8 +120,39 @@ export interface ForwardedMessage {
 }
 
 /** 转交给 MofuBot 的一条聊天消息。相同的消息 id 会覆盖之前的内容 */
+export interface ChatRoom {
+	id: string;
+	name?: string;
+	/** 只有对方与 MofuBot 的私聊 */
+	direct?: boolean;
+	/** 一篇内容下的评论区 */
+	comments?: boolean;
+}
+
+/** 询问一个聊天室里能用哪些命令 */
+export interface ChatCommandsRequest {
+	room: ChatRoom;
+	/** 询问的人是网站管理员，为真时也列出只给管理员的命令 */
+	admin?: boolean;
+}
+
+/** 一个以 / 开头的命令 */
+export interface ChatCommand {
+	/** 不含开头的斜杠 */
+	name: string;
+	/** 同样能用的其他写法，例如中文名 */
+	aliases?: string[];
+	description: string;
+	/** 提供它的插件的名称，MofuBot 自己的命令没有 */
+	source?: string;
+	/** 只有网站管理员能用 */
+	admin?: boolean;
+	/** 要同时 @ MofuBot 才执行 */
+	requires_mention?: boolean;
+}
+
 export interface ChatIncoming {
-	room: { id: string; name?: string; direct?: boolean; comments?: boolean };
+	room: ChatRoom;
 	message: {
 		id: string;
 		/** automated 标记自动账号，self 标记 MofuBot 自己，admin 标记网站管理员 */

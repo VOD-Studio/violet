@@ -18,7 +18,7 @@ import (
 
 const (
 	callTimeout = 2 * time.Minute
-	// maxImage 限制随回答保存的图片大小。
+	// maxImage 限制随回答保存的图片大小，按 data URL 的长度计算。
 	maxImage = 4 << 20
 	// hookTimeout 之内没有结果就跳过钩子，慢插件不能拖住每一次回答。
 	hookTimeout = 5 * time.Second
@@ -44,7 +44,10 @@ func (m *Manager) available(s assistant.Scope) []active {
 	return out
 }
 
-func isAdmin(s assistant.Scope) bool { return s.Identity != nil && s.Identity.Admin }
+// isAdmin 判断提出要求的是不是网站管理员。聊天室里没有 Identity，只看 Admin。
+func isAdmin(s assistant.Scope) bool {
+	return s.Admin || s.Identity != nil && s.Identity.Admin
+}
 
 func scope(s assistant.Scope) plugin.Scope {
 	out := plugin.Scope{SiteID: s.SiteID, ConversationID: s.ConversationID, Owner: s.Owner, Persona: s.Persona.Name, Text: s.Text}
@@ -53,8 +56,9 @@ func scope(s assistant.Scope) plugin.Scope {
 		out.Speaker = s.Owner
 	}
 	if s.Identity != nil {
-		out.UserName, out.Admin = s.Identity.Name, s.Identity.Admin
+		out.UserName = s.Identity.Name
 	}
+	out.Admin = isAdmin(s)
 	return out
 }
 
@@ -80,13 +84,32 @@ func (a active) run(ctx context.Context, s assistant.Scope, method string, param
 		}
 		return "", &assistant.ToolError{Status: "error", Message: message}
 	}
-	if strings.HasPrefix(out.Image, "data:image/") && len(out.Image) <= maxImage {
-		s.SetSticker(out.Image, nil)
-		if out.Text == "" && (method == plugin.MethodTool || !s.Room) {
-			out.Text = "图片已附在回答中"
+	if out.Image == "" {
+		return out.Text, nil
+	}
+	if problem := unusable(out.Image); problem != "" {
+		slog.Warn("插件给的图片不能用", "plugin", a.id, "method", method, "reason", problem, "bytes", len(out.Image))
+		if out.Text == "" {
+			return "", &assistant.ToolError{Status: "error", Message: "图片没有发出来：" + problem}
 		}
+		return out.Text + "\n（图片没有发出来：" + problem + "）", nil
+	}
+	s.SetSticker(out.Image, nil)
+	if out.Text == "" && (method == plugin.MethodTool || !s.Room) {
+		out.Text = "图片已附在回答中"
 	}
 	return out.Text, nil
+}
+
+// unusable 说明图片为什么不能用，能用时为空。
+func unusable(image string) string {
+	switch {
+	case !strings.HasPrefix(image, "data:image/"):
+		return "格式不正确"
+	case len(image) > maxImage:
+		return "图片太大"
+	}
+	return ""
 }
 
 // Tools 实现 assistant.Extension。
@@ -122,7 +145,7 @@ func (m *Manager) Commands(_ context.Context, s assistant.Scope) []assistant.Com
 			if c.Admin && !isAdmin(s) {
 				continue
 			}
-			out = append(out, assistant.Command{Name: c.Name, Aliases: c.Aliases, Description: c.Description, Run: func(ctx context.Context, args string) (string, error) {
+			out = append(out, assistant.Command{Name: c.Name, Aliases: c.Aliases, Description: c.Description, Source: a.name, Admin: c.Admin, Run: func(ctx context.Context, args string) (string, error) {
 				return a.run(ctx, s, plugin.MethodCommand, plugin.CommandParams{Name: c.Name, Args: args, Scope: scope(s)})
 			}})
 		}

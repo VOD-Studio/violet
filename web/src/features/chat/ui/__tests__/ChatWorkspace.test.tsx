@@ -185,6 +185,7 @@ vi.mock("@features/chat/api/queries", () => ({
 		fetchNextPage: vi.fn(),
 	}),
 	useChatMessages: () => useChatMessagesMock(),
+	useChatBotCommands: () => ({ data: undefined, isLoading: false }),
 	useChatMembers: () => ({
 		data: mockConversation.members,
 		isLoading: false,

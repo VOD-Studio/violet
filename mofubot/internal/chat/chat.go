@@ -84,6 +84,8 @@ type Outlet interface {
 	Send(ctx context.Context, siteID string, out protocol.ChatOutgoing) error
 	// Owner 返回说话的人验证过的网站用户，写法与长期记忆相同，没有绑定时为空。
 	Owner(ctx context.Context, roomID, person string) string
+	// Linkable 表示网站接入了平台，可以绑定账号。
+	Linkable(ctx context.Context, siteID string) (bool, error)
 	// Code 发给网站用户一个验证码，用来在平台上证明是同一个人。网站没有接入平台时返回空。
 	Code(ctx context.Context, siteID, person string) (string, error)
 }
@@ -474,12 +476,12 @@ func (s *Service) Wait(ctx context.Context) {
 
 var commandPattern = regexp.MustCompile(`^(?:@\S+\s*)?/(\S+)(?:\s+(\d{1,4}))?\s*$`)
 
-// controls 是要 @ 它才执行的命令，由 command 处理。绑定只在接入了其他平台时可用，不列在这里。
+// controls 是要 @ 它才执行的命令，由 command 处理。绑定只在接入了其他平台时可用，不列在这里。Run 都为空。
 var controls = []assistant.Command{
-	{Name: "quiet", Aliases: []string{"安静"}, Description: "@ 我，让我安静一会儿，后面可以写分钟数"},
-	{Name: "wake", Aliases: []string{"醒醒"}, Description: "@ 我，让我提前回来"},
-	{Name: "forget", Aliases: []string{"忘了我"}, Description: "@ 我，忘掉关于你的事，以后也不记"},
-	{Name: "remember", Aliases: []string{"记住我"}, Description: "@ 我，重新开始记得你"},
+	{Name: "quiet", Aliases: []string{"安静"}, Mention: true, Description: "让我安静一会儿，后面可以写分钟数"},
+	{Name: "wake", Aliases: []string{"醒醒"}, Mention: true, Description: "让我提前回来"},
+	{Name: "forget", Aliases: []string{"忘了我"}, Mention: true, Description: "忘掉关于你的事，以后也不记"},
+	{Name: "remember", Aliases: []string{"记住我"}, Mention: true, Description: "重新开始记得你"},
 }
 
 // command 处理聊天室里的控制命令。任何成员都可以让 MofuBot 安静一会儿，或不再记住自己。
@@ -543,7 +545,7 @@ func (s *Service) extended(ctx context.Context, current *site.Site, room Room, p
 		return false
 	}
 	picture := ""
-	scope := assistant.Scope{SiteID: current.ID, Owner: "room:" + room.ID, Persona: p, Text: m.Text, Room: true, RoomID: room.ID, Speaker: s.speaker(ctx, room.ID, m.Sender.ID, m.Sender.Name),
+	scope := assistant.Scope{SiteID: current.ID, Owner: "room:" + room.ID, Persona: p, Text: m.Text, Room: true, RoomID: room.ID, Admin: m.Sender.Admin, Speaker: s.speaker(ctx, room.ID, m.Sender.ID, m.Sender.Name),
 		SetSticker: func(path string, _ *assistant.Source) { picture = path }}
 	commands := s.Assistant.Commands(ctx, scope)
 	i := assistant.Match(commands, match[1])
@@ -556,7 +558,11 @@ func (s *Service) extended(ctx context.Context, current *site.Site, room Room, p
 		idle := s.typing(ctx, current.ID, room.ID)
 		text, err := commands[i].Run(ctx, strings.TrimSpace(match[2]))
 		if commands[i].Name == assistant.HelpCommand {
-			text = assistant.Help(append(slices.Clone(controls), commands...))
+			list := append(slices.Clone(controls), commands...)
+			for i := range list {
+				list[i].Mention = list[i].Mention && !room.Direct
+			}
+			text = assistant.Help(list)
 		}
 		idle()
 		if err != nil {
@@ -825,6 +831,13 @@ func (s *Service) respond(ctx context.Context, current *site.Site, roomID string
 		said.Sticker = ""
 	}
 	result, err := s.deliver(ctx, current.ID, *room, config.Chat, t, said, level, target, time.Since(started), d)
+	if result == spoke {
+		s.wg.Go(func() {
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), speakTimeout)
+			defer cancel()
+			said.Delivered(ctx)
+		})
+	}
 	if level == called && result == spoke && !room.Comments {
 		s.wg.Go(func() { s.feel(current.ID, *room, p, t) })
 	}

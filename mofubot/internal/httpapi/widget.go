@@ -304,7 +304,7 @@ func (s *Server) widgetRoutes() {
 		respond(w, r, nil, s.Memory.Delete(r.Context(), memories(v), r.PathValue("id")))
 	})
 	handle("GET /commands", func(w http.ResponseWriter, r *http.Request, v *visitor) {
-		writeJSON(w, http.StatusOK, map[string]any{"commands": s.Assistant.Commands(r.Context(), assistant.Scope{SiteID: v.site.ID, Owner: v.owner, Identity: v.identity})})
+		writeJSON(w, http.StatusOK, map[string]any{"commands": s.Assistant.Commands(r.Context(), assistant.Scope{SiteID: v.site.ID, Owner: v.owner, Identity: v.identity, Admin: v.identity != nil && v.identity.Admin})})
 	})
 	handle("POST /confirmations/{id}", func(w http.ResponseWriter, r *http.Request, v *visitor) {
 		var in struct {

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"time"
 
+	appchat "violet-api/internal/application/chat"
 	app "violet-api/internal/application/mofubot"
 	domain "violet-api/internal/domain/mofubot"
 )
@@ -130,7 +131,22 @@ func (c *Client) Poll(ctx context.Context) ([]app.Event, error) {
 }
 
 func (c *Client) Chat(ctx context.Context, in app.Incoming) error {
-	err := c.do(ctx, http.MethodPost, "/v1/site/chat", in, nil)
+	return chatError(c.do(ctx, http.MethodPost, "/v1/site/chat", in, nil))
+}
+
+func (c *Client) ChatCommands(ctx context.Context, in app.CommandsRequest) ([]appchat.BotCommand, error) {
+	var out struct {
+		Commands []appchat.BotCommand `json:"commands"`
+	}
+	err := c.do(ctx, http.MethodPost, "/v1/site/chat/commands", in, &out)
+	var failure *statusError
+	if errors.As(err, &failure) && failure.status == http.StatusNotFound {
+		return nil, nil // 旧版本的 MofuBot 没有这个接口
+	}
+	return out.Commands, chatError(err)
+}
+
+func chatError(err error) error {
 	var failure *statusError
 	if errors.As(err, &failure) && failure.code == "chat_disabled" {
 		return app.ErrChatDisabled

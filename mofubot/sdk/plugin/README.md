@@ -20,7 +20,7 @@
 }
 ```
 
-- `id` 安装后不变。安装同一 `id` 的新包即为升级，设置与数据保留。
+- `id` 安装后不变。从同一来源安装同一 `id` 的新包即为升级，设置与数据保留；来源不同时先停用并清空配置。
 - `command` 以 `./` 开头时相对插件目录查找。官方镜像不含 shell 和脚本解释器，请打包静态编译的程序。
 - `config` 的类型有 `text`、`secret`、`number`、`boolean`、`select`。`secret` 加密保存，不会再次显示。
 
@@ -86,9 +86,9 @@ zip -j toolbox.zip plugin examples/plugin-toolbox/plugin.json
 | --- | --- |
 | 工具 | 由模型决定何时使用。没有标记 `read_only` 的工具每次执行前都要用户在窗口中同意，聊天室里不提供；只改动说话的人自己存在插件里的数据时标记 `own_data`，不用同意，聊天室里也能用；`admin` 工具只给网站管理员 |
 | 命令 | 用户在窗口或聊天室里输入 `/名称 参数` 直接执行，不经过模型。名称建议用英文，说明写中文，`aliases` 里可以放中文名。聊天室里不用 @，结果所有人都能看到 |
-| `before` 钩子 | 在回答前改写用户的话，或直接给出回答 |
+| `before` 钩子 | 在回答前改写用户的话，或直接给出回答。聊天室里只在有人找 MofuBot 说话时调用，旁听到的消息不经过它 |
 | `context` 钩子 | 为这一轮补充背景信息 |
-| `after` 钩子 | 回答保存后执行 |
+| `after` 钩子 | 回答保存后执行，聊天室里是发出之后 |
 | 模型来源 | 出现在后台“模型”页的来源种类中，支持流式输出、工具调用与内容检索用的文本向量 |
 
 钩子超过 5 秒没有结果会被跳过，工具和命令的上限是 2 分钟。插件能看到用户在该网站的标识、名称和对话内容，拿不到登录凭据。保存个人数据时用 `speaker` 区分：`owner` 在聊天室里是整个聊天室。
@@ -102,7 +102,7 @@ zip -j toolbox.zip plugin examples/plugin-toolbox/plugin.json
 | 方向 | 方法 | 作用 |
 | --- | --- | --- |
 | 到插件 | `initialize` | 第一个请求，携带配置与数据目录，20 秒内返回提供的能力 |
-| 到插件 | `tool/call`、`command/run` | 返回 `{"text": "…", "image": "data:image/png;base64,…"}` |
+| 到插件 | `tool/call`、`command/run` | 返回 `{"text": "…", "image": "data:image/png;base64,…"}`，图片的 data URL 不超过 4 MB，太大或格式不对时使用者会看到没有发出来 |
 | 到插件 | `hook/before`、`hook/context`、`hook/after` | 只发给声明了对应钩子的插件 |
 | 到插件 | `model/generate`、`model/embed` | 只发给提供模型来源的插件 |
 | 到 MofuBot | `model/delta`（通知） | `model/generate` 期间的流式增量，用 `stream` 对应到请求 |

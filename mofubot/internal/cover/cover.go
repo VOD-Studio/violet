@@ -102,6 +102,8 @@ type Service struct {
 	cancel   context.CancelFunc
 
 	sending sync.Mutex
+	// ordering 保证同时点的歌逐首确认次数再排队。
+	ordering sync.Mutex
 }
 
 func scan(r *sql.Rows) (v Job, err error) {

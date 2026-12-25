@@ -311,6 +311,31 @@ func TestRoomsForwardMessages(t *testing.T) {
 	assert.Len(t, bot.chat, 4, "不在会话中时不转交任何内容")
 }
 
+func TestRoomsListCommands(t *testing.T) {
+	rooms, site, bot, _ := roomSetup(t)
+	room, alice, owner := channel(t), site.users[0], roomUser(t, "owner", "站长", false)
+	mofu, err := site.FindByIDs(t.Context(), []shared.ID{site.bot.UserID()})
+	require.NoError(t, err)
+	require.Len(t, mofu, 1)
+
+	for _, viewer := range []*domainuser.User{alice, owner, nil} {
+		list, err := rooms.Commands(t.Context(), room, mofu[0], viewer)
+		require.NoError(t, err)
+		assert.Len(t, list, 1)
+	}
+	want := Room{ID: room.ID().String(), Name: "闲聊"}
+	assert.Equal(t, []CommandsRequest{{Room: want}, {Room: want, Admin: true}, {Room: want}}, bot.asked)
+
+	list, err := rooms.Commands(t.Context(), room, alice, owner)
+	require.NoError(t, err)
+	assert.Empty(t, list, "不替其他账号回答")
+	site.member = false
+	list, err = rooms.Commands(t.Context(), room, mofu[0], owner)
+	require.NoError(t, err)
+	assert.Empty(t, list, "不在会话中时没有命令")
+	assert.Len(t, bot.asked, 3)
+}
+
 func TestRoomsForwardQuote(t *testing.T) {
 	rooms, site, bot, flush := roomSetup(t)
 	room, people := channel(t), appchat.UserDTO{ID: uuid.NewString(), DisplayName: "小红"}

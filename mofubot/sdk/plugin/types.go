@@ -36,11 +36,11 @@ const (
 
 // 可以声明的钩子。
 const (
-	// HookBefore 在回答前执行，可以改写用户的话或直接给出回答。
+	// HookBefore 在回答前执行，可以改写用户的话或直接给出回答。聊天室里只在有人找 MofuBot 说话时执行。
 	HookBefore = "before"
 	// HookContext 为这一轮补充背景信息。
 	HookContext = "context"
-	// HookAfter 在回答保存后执行。
+	// HookAfter 在回答保存后执行，聊天室里是发出之后。
 	HookAfter = "after"
 )
 
@@ -159,7 +159,7 @@ type CommandParams struct {
 // Result 是工具或命令的结果。
 type Result struct {
 	Text string `json:"text"`
-	// Image 是附带在回答中的图片（data URL）。
+	// Image 是附带在回答中的图片（data URL），最长 4 MB，超过时不会发出。
 	Image string `json:"image,omitempty"`
 }
 
