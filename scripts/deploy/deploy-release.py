@@ -436,9 +436,46 @@ class Deployment:
                     raise DeployError(f"Release verification failed: {error}") from error
                 time.sleep(self.args.health_interval)
 
-    def reload_nginx(self):
-        self.run(["docker", "exec", "nginx-proxy", "nginx", "-t"])
-        self.run(["docker", "exec", "nginx-proxy", "nginx", "-s", "reload"])
+    def reload_nginx(self, attempts=10, interval=3):
+        """nginx 载入配置时就要解析容器名，刚重建的容器可能还查不到，因此等一会儿再试。"""
+        for action in (["-t"], ["-s", "reload"]):
+            for attempt in range(attempts):
+                result = self.run(["docker", "exec", "nginx-proxy", "nginx", *action], check=False)
+                if not result.returncode:
+                    break
+                reason = "; ".join(line.split("[emerg]", 1)[1].strip()
+                                   for line in result.stderr.splitlines() if "[emerg]" in line)
+                message = f"nginx {' '.join(action)} failed ({result.returncode}): {reason or 'no [emerg] output'}"
+                self.log(f"{message} (attempt {attempt + 1}/{attempts})")
+                if attempt + 1 == attempts:
+                    raise DeployError(message)
+                time.sleep(interval)
+
+    def restored_mofubot(self, previous, candidate):
+        """新版 MofuBot 启动时会升级自己的数据库，旧版随后拒绝启动，因此新版启动过就继续用它。"""
+        old, new = previous.get("mofubot_image"), candidate.get("mofubot_image")
+        if not old or not new:
+            return old
+        result = self.run(["docker", "inspect", "violet-mofubot"], check=False)
+        if result.returncode:
+            return old
+        container = json.loads(result.stdout)[0]
+        # 只创建、从未启动的容器，启动时间是零值。
+        started = not container["State"]["StartedAt"].startswith("0001-")
+        return new if started and image_id(container["Image"]) == image_id(self.inspect_image(new)) else old
+
+    def wait_restored(self, previous):
+        """MofuBot 不是站点必需的，恢复时它不可用只给出警告，不把站点留在未完成状态。"""
+        site = {**previous, "mofubot_image": None}
+        self.wait_healthy(site)
+        if not previous.get("mofubot_image"):
+            return
+        try:
+            self.wait_healthy(previous)
+        except DeployError as error:
+            # 等待期间站点自身也可能出问题，不能当成 MofuBot 的故障放过。
+            self.wait_healthy(site)
+            print(f"::warning::站点已恢复，但 MofuBot 不可用：{error_summary(error)}", flush=True)
 
     def export_migrations(self, manifest):
         identifier = image_id(self.inspect_image(manifest["api_image"]))
@@ -726,9 +763,10 @@ class Deployment:
                         self.image_override(old_config, previous)
                         self.install_config(old_config)
                         self.stage_assets(previous)
+                        previous["mofubot_image"] = self.restored_mofubot(previous, candidate)
                         self.switch_containers(previous, candidate)
                         self.reload_nginx()
-                        self.wait_healthy(previous)
+                        self.wait_restored(previous)
                         previous["schema_version"] = self.schema()
                         if previous.get("migration_bundle"):
                             write_json(self.schema_path, {"version": previous["schema_version"], "bundle": previous["migration_bundle"]})
