@@ -5,6 +5,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/VOD-Studio/mofubot/internal/assistant"
 	"github.com/VOD-Studio/mofubot/internal/settings"
@@ -127,6 +128,21 @@ func TestRoomShowsProcess(t *testing.T) {
 	r.say("小明", "虎尾兰怎么养", mention)
 	if m := r.next(); m.Text != "耐阴耐旱" || m.Process != nil {
 		t.Errorf("关闭后不应展示过程：%+v", m)
+	}
+}
+
+// 有的模型想完才一次给出摘要，有的只说想过，用时都从开始想算起。
+func TestRoomShowsHowLongItThought(t *testing.T) {
+	r := newChatRoom(t)
+	r.site.Hello.ChatProcess = true
+	r.model.script(reply{ponder: 300 * time.Millisecond, think: "想好了", text: "在呢"}, reply{ponder: 300 * time.Millisecond, reasoning: 64, text: "嗯嗯"})
+	for _, want := range []string{"想好了", ""} {
+		r.say("小明", "在吗", mention)
+		m, _ := r.final()
+		if s := m.Process.Steps; len(s) != 1 || s[0].Kind != protocol.StepThink || s[0].Status != "ok" || s[0].Text != want || s[0].MS < 300 {
+			t.Errorf("应写明想了多久：%+v", m)
+		}
+		r.app.Chat.Wait(t.Context())
 	}
 }
 

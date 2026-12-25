@@ -128,6 +128,8 @@ type Response struct {
 	Truncated bool `json:"truncated,omitempty"`
 	// Refused 表示模型拒绝回答。
 	Refused bool `json:"refused,omitempty"`
+	// Thought 表示模型想过。有的服务只计入用量，不给出想了什么。
+	Thought bool `json:"thought,omitempty"`
 }
 
 // Delta 是流式输出的一小段。

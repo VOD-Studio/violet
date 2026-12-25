@@ -169,9 +169,11 @@ func (p *anthropic) Generate(ctx context.Context, req Request, emit func(Delta))
 		case "tool_use":
 			resp.Message.Parts = append(resp.Message.Parts, Part{ToolCall: &ToolCall{ID: b.id, Name: b.name, Arguments: argumentsOf(b.text.String())}})
 		case "thinking":
+			resp.Thought = true
 			raw, _ := json.Marshal(map[string]string{"type": "thinking", "thinking": b.text.String(), "signature": b.signature})
 			resp.Message.Parts = append(resp.Message.Parts, Part{Opaque: &Opaque{Kind: anthropicThinking, Data: raw}})
 		case "redacted_thinking":
+			resp.Thought = true
 			resp.Message.Parts = append(resp.Message.Parts, Part{Opaque: &Opaque{Kind: anthropicThinking, Data: b.raw}})
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"slices"
 	"strings"
 )
@@ -97,7 +98,11 @@ func (p *openAI) Generate(ctx context.Context, req Request, emit func(Delta)) (*
 	if v, _ := vendorOf("openai", p.cfg.BaseURL); v != nil {
 		vendor = v.ID
 	}
-	maps.Copy(body, thinkingParams(vendor, req.Thinking))
+	endpoint := p.cfg.BaseURL + "/chat/completions"
+	plain, compat := thinkingParams(vendor, req.Thinking), geminiCompatParams(vendor, req.Model, req.Thinking)
+	if _, known := geminiPlain.Load(endpoint + " " + req.Model); known {
+		compat = nil
+	}
 
 	type call struct{ id, name, args string }
 	var (
@@ -105,8 +110,20 @@ func (p *openAI) Generate(ctx context.Context, req Request, emit func(Delta)) (*
 		calls           []call
 		resp            Response
 		finished        bool
+		splitter        thoughtSplitter
 	)
-	err := postSSE(ctx, p.cfg.BaseURL+"/chat/completions", p.headers(), withExtra(body, req.Extra), func(data []byte) error {
+	say := func(content string, last bool) {
+		thinking, spoken := splitter.push(content, last)
+		if thinking != "" {
+			resp.Thought = true
+			emit(Delta{Thinking: thinking})
+		}
+		if spoken != "" {
+			text.WriteString(spoken)
+			emit(Delta{Text: spoken})
+		}
+	}
+	read := func(data []byte) error {
 		var chunk struct {
 			Error   *struct{ Message string } `json:"error"`
 			Choices []struct {
@@ -132,6 +149,9 @@ func (p *openAI) Generate(ctx context.Context, req Request, emit func(Delta)) (*
 				PromptTokensDetails struct {
 					CachedTokens int `json:"cached_tokens"`
 				} `json:"prompt_tokens_details"`
+				CompletionTokensDetails struct {
+					ReasoningTokens int `json:"reasoning_tokens"`
+				} `json:"completion_tokens_details"`
 			} `json:"usage"`
 		}
 		if err := json.Unmarshal(data, &chunk); err != nil {
@@ -142,12 +162,12 @@ func (p *openAI) Generate(ctx context.Context, req Request, emit func(Delta)) (*
 		}
 		if u := chunk.Usage; u != nil {
 			resp.Usage = Usage{Input: u.PromptTokens, Output: u.CompletionTokens, Cached: u.PromptTokensDetails.CachedTokens}
+			resp.Thought = resp.Thought || u.CompletionTokensDetails.ReasoningTokens > 0
 		}
 		for _, choice := range chunk.Choices {
 			d := choice.Delta
 			if d.Content != "" {
-				text.WriteString(d.Content)
-				emit(Delta{Text: d.Content})
+				say(d.Content, false)
 			}
 			if d.Refusal != "" {
 				resp.Refused = true
@@ -187,10 +207,27 @@ func (p *openAI) Generate(ctx context.Context, req Request, emit func(Delta)) (*
 			}
 		}
 		return nil
-	})
+	}
+	send := func(thinking map[string]any) error {
+		request := maps.Clone(body)
+		maps.Copy(request, thinking)
+		return postSSE(ctx, endpoint, p.headers(), withExtra(request, req.Extra), read)
+	}
+	var err error
+	if compat == nil {
+		err = send(plain)
+	} else if err = send(compat); badRequest(err) {
+		// 中转服务可能不认识 extra_body，这时按普通写法再试；仍然失败就与它无关，返回第一次的说明。
+		if retried := send(plain); !badRequest(retried) {
+			if err = retried; err == nil {
+				geminiPlain.Store(endpoint+" "+req.Model, true)
+			}
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
+	say("", true)
 	if !finished && text.Len() == 0 && len(calls) == 0 {
 		return nil, errors.New("模型连接提前结束，没有返回内容")
 	}
@@ -237,4 +274,9 @@ func checkVectors(vectors [][]float32) error {
 		}
 	}
 	return nil
+}
+
+func badRequest(err error) bool {
+	api, ok := errors.AsType[*APIError](err)
+	return ok && (api.Status == http.StatusBadRequest || api.Status == http.StatusUnprocessableEntity)
 }

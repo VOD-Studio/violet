@@ -510,15 +510,21 @@ func (r *run) converse(ctx context.Context, system string, messages []llm.Messag
 		steps = subtaskSteps
 	}
 	for step := range steps {
-		stepText := false
+		stepText, thought, answered := false, false, time.Time{}
+		asked := time.Now()
+		r.mu.Lock()
+		r.process.asked = asked
+		r.mu.Unlock()
 		resp, err := r.Models.Generate(ctx, models.Call{Task: models.TaskChat, SiteID: r.req.Site.ID, Observe: r.attempt}, llm.Request{System: system, Messages: messages, Tools: specs}, func(d llm.Delta) {
 			if d.Thinking != "" {
+				thought = true
 				r.think(d.Thinking)
 			}
 			if d.Text == "" {
 				return
 			}
 			if !stepText {
+				answered = time.Now()
 				r.settle()
 			}
 			// 工具前后的两段文字之间补上换段，否则会粘在一起。
@@ -542,6 +548,12 @@ func (r *run) converse(ctx context.Context, system string, messages []llm.Messag
 		r.settle()
 		if err != nil {
 			return reply.String(), err
+		}
+		if resp.Thought && !thought {
+			if answered.IsZero() {
+				answered = time.Now()
+			}
+			r.ponder(answered.Sub(asked))
 		}
 		calls := resp.Message.ToolCalls()
 		if resp.Refused && reply.Len() == 0 {

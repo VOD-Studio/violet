@@ -98,6 +98,77 @@ func geminiThinkingConfig(level string, budget bool) map[string]any {
 	return map[string]any{"thinkingLevel": strings.ToUpper(level), "includeThoughts": true}
 }
 
+// geminiPlain 记住不接受 extra_body 的 OpenAI 兼容服务，键为接口地址加模型。
+var geminiPlain sync.Map
+
+// geminiCompatParams 用 OpenAI 兼容接口调用 Gemini 时的思考设置，不适用时返回 nil。
+// 只有写在 extra_body 里才会给出想了什么，并且不能与 reasoning_effort 同时使用。
+func geminiCompatParams(vendor, model, level string) map[string]any {
+	model = strings.ToLower(model[strings.LastIndex(model, "/")+1:])
+	if vendor != "" && vendor != "gemini" || !strings.HasPrefix(model, "gemini-") || level == ThinkingOff {
+		return nil
+	}
+	config := map[string]any{"include_thoughts": true}
+	switch {
+	case level == "":
+	case strings.HasPrefix(model, "gemini-2"):
+		config["thinking_budget"] = min(cmp.Or(thinkingBudgets[level], 24576), 24576)
+	case level == ThinkingMax:
+		config["thinking_level"] = ThinkingHigh
+	default:
+		config["thinking_level"] = level
+	}
+	return map[string]any{"extra_body": map[string]any{"google": map[string]any{"thinking_config": config}}}
+}
+
+// thoughtSplitter 从正文里分出写在开头标签中的思考。Gemini 的兼容接口用 <thought>，一些自建服务用 <think>。
+type thoughtSplitter struct {
+	// held 是还不能确定属于哪一边的内容，end 是正在等待的结束标签，spoken 表示正文已经开始。
+	held, end string
+	spoken    bool
+}
+
+// push 处理新到的一段，last 表示不会再有内容。
+func (s *thoughtSplitter) push(text string, last bool) (thinking, spoken string) {
+	s.held += text
+	for {
+		switch {
+		case s.spoken:
+			spoken, s.held = spoken+s.held, ""
+			return thinking, spoken
+		case s.end != "":
+			if before, after, ok := strings.Cut(s.held, s.end); ok {
+				thinking, s.held, s.end = thinking+before, strings.TrimLeft(after, "\r\n"), ""
+				continue
+			}
+			keep := 0
+			for n := min(len(s.held), len(s.end)-1); n > 0 && !last; n-- {
+				if strings.HasSuffix(s.held, s.end[:n]) {
+					keep = n
+					break
+				}
+			}
+			thinking, s.held = thinking+s.held[:len(s.held)-keep], s.held[len(s.held)-keep:]
+			return thinking, spoken
+		}
+		start, waiting := strings.TrimLeft(s.held, " \r\n"), false
+		for _, name := range []string{"thought", "think"} {
+			if after, ok := strings.CutPrefix(start, "<"+name+">"); ok {
+				s.held, s.end = after, "</"+name+">"
+				break
+			}
+			waiting = waiting || strings.HasPrefix("<"+name+">", start)
+		}
+		if s.end != "" {
+			continue
+		}
+		if waiting && !last {
+			return thinking, spoken
+		}
+		s.spoken = true
+	}
+}
+
 // rejectsThinking 判断服务是否因为不接受思考设置而拒绝了请求。
 func rejectsThinking(err error) bool {
 	var api *APIError

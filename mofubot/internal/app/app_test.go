@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -62,6 +63,9 @@ type reply struct {
 	tools  []toolUse
 	status int
 	hold   chan struct{}
+	// ponder 是开口前安静地想多久，reasoning 是只计入用量的思考。
+	ponder    time.Duration
+	reasoning int
 }
 
 type toolUse struct{ name, args string }
@@ -99,6 +103,7 @@ func (m *fakeModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	send := func(v string) { _, _ = fmt.Fprintf(w, "data: %s\n\n", v); w.(http.Flusher).Flush() }
 	w.Header().Set("Content-Type", "text/event-stream")
+	time.Sleep(next.ponder)
 	if next.think != "" {
 		thought, _ := json.Marshal(next.think)
 		send(`{"choices":[{"delta":{"reasoning_content":` + string(thought) + `}}]}`)
@@ -114,7 +119,7 @@ func (m *fakeModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		send(fmt.Sprintf(`{"choices":[{"delta":{"tool_calls":[{"index":%d,"id":"c%d","function":{"name":%q,"arguments":%s}}]}}]}`, i, i, t.name, args))
 		finish = "tool_calls"
 	}
-	send(`{"choices":[{"delta":{},"finish_reason":"` + finish + `"}],"usage":{"prompt_tokens":100,"completion_tokens":10}}`)
+	send(`{"choices":[{"delta":{},"finish_reason":"` + finish + `"}],"usage":{"prompt_tokens":100,"completion_tokens":10,"completion_tokens_details":{"reasoning_tokens":` + strconv.Itoa(next.reasoning) + `}}}`)
 	send("[DONE]")
 }
 
