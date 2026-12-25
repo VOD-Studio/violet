@@ -41,6 +41,10 @@ func (p *openAI) messages(req Request) []map[string]any {
 					out = append(out, map[string]any{"role": "tool", "tool_call_id": r.CallID, "content": r.Content})
 				}
 			}
+			// 附在工具结果后面的提醒不属于任何一次调用，要另外写一条。
+			if note := m.Text(); note != "" {
+				out = append(out, map[string]any{"role": "user", "content": note})
+			}
 		case RoleAssistant:
 			msg := map[string]any{"role": "assistant", "content": m.Text()}
 			var calls []map[string]any
