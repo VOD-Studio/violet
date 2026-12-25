@@ -674,6 +674,8 @@ func (s *Service) SupportsVision(ctx context.Context, task string) bool {
 type Call struct {
 	Task   string
 	SiteID string
+	// Probe 是测试时实际检查的任务，空表示让模型写了一段文字。只在 Task 为 taskTest 时有值。
+	Probe string
 	// Observe 在每次请求模型后调用，包括失败与重试，可以为空。
 	Observe func(Attempt)
 	// Quick 表示有人在等，而且事情简单。模型没有设置思考强度时让它不想就答。
@@ -929,7 +931,7 @@ func (s *Service) Audition(ctx context.Context, modelID, text string, as Timbre)
 		sound, usage, err := s.across(ctx, client, *m, as, func(client llm.Provider, as Timbre) (*llm.Sound, llm.Usage, error) {
 			return s.speak(ctx, client, *m, text, as)
 		})
-		s.record(Call{Task: taskTest}, *m, usage, start, err)
+		s.record(Call{Task: taskTest, Probe: TaskSpeech}, *m, usage, start, err)
 		return sound, err
 	})
 }
@@ -1055,6 +1057,9 @@ const taskSearch = "search"
 // taskTest 是检查模型能不能用时的调用。
 const taskTest = "test"
 
+// probeVoice 表示测试的是复刻或设计音色，失败不说明模型不能说话。
+const probeVoice = "voice"
+
 // searcher 返回第一个能联网的来源。
 func (s *Service) searcher(ctx context.Context) (id, name string) {
 	providers, err := s.Providers(ctx)
@@ -1149,8 +1154,8 @@ func (s *Service) record(call Call, m Model, u llm.Usage, start time.Time, callE
 	if call.Observe != nil {
 		call.Observe(Attempt{Model: m.Name, Usage: u, Cost: cost, Duration: time.Since(start), Err: callErr})
 	}
-	if _, err := s.db.Write.ExecContext(ctx, `INSERT INTO usage_log (created_at, site_id, task, model_id, model_name, input_tokens, output_tokens, cached_tokens, cost, duration_ms, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		start.Unix(), call.SiteID, call.Task, m.ID, cmp.Or(m.Name, m.Model), u.Input, u.Output, u.Cached, cost, time.Since(start).Milliseconds(), message); err != nil {
+	if _, err := s.db.Write.ExecContext(ctx, `INSERT INTO usage_log (created_at, site_id, task, model_id, model_name, input_tokens, output_tokens, cached_tokens, cost, duration_ms, error, probe) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		start.Unix(), call.SiteID, call.Task, m.ID, cmp.Or(m.Name, m.Model), u.Input, u.Output, u.Cached, cost, time.Since(start).Milliseconds(), message, call.Probe); err != nil {
 		slog.Error("写入模型用量失败", "error", err)
 	}
 }
@@ -1278,8 +1283,8 @@ func (s *Service) Summary(ctx context.Context, days int) (*Summary, error) {
 	return &Summary{Spend: spend, Speed: speed, Faults: faults}, err
 }
 
-// apart 是各用各的接口的任务，其余任务都是让模型写文字，能完成一项就能完成别的。
-var apart = []string{TaskImage, TaskSong, TaskCover, TaskSpeech, TaskHearing, TaskEmbedding}
+// apart 是各用各的接口的任务，其余任务和没有写明内容的测试都是让模型写文字，能完成一项就能完成别的。
+var apart = []string{TaskImage, TaskSong, TaskCover, TaskSpeech, TaskHearing, TaskEmbedding, probeVoice}
 
 // faults 按任务找出最近一次失败的模型。被新消息打断的调用不算。
 func (s *Service) faults(ctx context.Context, since int64) (map[string]map[string]Fault, error) {
@@ -1290,17 +1295,13 @@ func (s *Service) faults(ctx context.Context, since int64) (map[string]map[strin
 	calls, err := store.Query(ctx, s.db.Read, func(rows *sql.Rows) (c call, err error) {
 		err = rows.Scan(&c.id, &c.at, &c.task, &c.model, &c.fault)
 		return c, err
-	}, `SELECT id, created_at, task, model_id, error FROM usage_log WHERE id IN
-		(SELECT max(id) FROM usage_log WHERE created_at >= ? AND error NOT LIKE '%context canceled%' GROUP BY model_id, task) ORDER BY id`, since)
+	}, `SELECT id, created_at, coalesce(nullif(probe, ''), task), model_id, error FROM usage_log WHERE id IN
+		(SELECT max(id) FROM usage_log WHERE created_at >= ? AND error NOT LIKE '%context canceled%' GROUP BY model_id, task, probe) ORDER BY id`, since)
 	out := map[string]map[string]Fault{}
 	for _, t := range Tasks {
 		out[t.ID] = map[string]Fault{}
 		for _, c := range calls {
 			same := c.task == t.ID || !slices.Contains(apart, c.task) && !slices.Contains(apart, t.ID)
-			// 画图和唱歌要收费，测试时只打个招呼，不能说明画得出、唱得出。
-			if c.task == taskTest {
-				same = !slices.Contains([]string{TaskImage, TaskSong, TaskCover}, t.ID)
-			}
 			switch {
 			case !same:
 			case c.fault == "":

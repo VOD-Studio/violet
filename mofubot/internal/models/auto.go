@@ -492,7 +492,7 @@ func (s *Service) probeEmbedding(ctx context.Context, m *Model) error {
 		}
 		start := time.Now()
 		vectors, err = embedder.Embed(ctx, m.Model, []string{"你好"})
-		s.record(Call{Task: taskTest}, *m, llm.Usage{}, start, err)
+		s.record(Call{Task: taskTest, Probe: TaskEmbedding}, *m, llm.Usage{}, start, err)
 		return vectors, err
 	})
 	return err
@@ -543,7 +543,7 @@ func (s *Service) findVoice(ctx context.Context, client llm.Provider, m *Model) 
 			asked["voice"] = remote
 		}
 		_, usage, err := speaker.Speak(ctx, m.Model, "你好", "", asked)
-		s.record(Call{Task: taskTest}, *m, usage, start, err)
+		s.record(Call{Task: taskTest, Probe: TaskSpeech}, *m, usage, start, err)
 		if err == nil {
 			m.Extra = extra
 			return nil
@@ -568,7 +568,7 @@ func (s *Service) probeHearing(ctx context.Context, m *Model) error {
 		}
 		start := time.Now()
 		text, usage, err := listener.Listen(ctx, m.Model, llm.Silence(time.Second))
-		s.record(Call{Task: taskTest}, *m, usage, start, err)
+		s.record(Call{Task: taskTest, Probe: TaskHearing}, *m, usage, start, err)
 		return text, err
 	})
 	return err
