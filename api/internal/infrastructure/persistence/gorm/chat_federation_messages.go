@@ -26,7 +26,7 @@ func federationMessages(db *gorm.DB, room uuid.UUID) *gorm.DB {
 		m.id::text AS local_message_id, f.room_id::text AS local_room_id, coalesce(f.federation_id, '') AS federation_id,
 		f.seq, m.sender_id::text AS sender_local_user_id, coalesce(u.federation_id, '') AS sender_federation_id,
 		f.event_type, f.content, f.fallback_text, f.reply_to AS reply_to_federation_id,
-		coalesce(f.txn_id, '') AS txn_id, m.edited_at IS NOT NULL AS edited, m.deleted_at IS NOT NULL AS redacted, m.created_at`)
+		coalesce(f.txn_id, f.remote_txn_id, '') AS txn_id, m.edited_at IS NOT NULL AS edited, m.deleted_at IS NOT NULL AS redacted, m.created_at`)
 }
 
 func (r *ChatFederationRepository) Messages(ctx context.Context, room uuid.UUID, address, after string, limit int) (v1.MessageListResponse, error) {
@@ -66,7 +66,7 @@ func federationBody(event string, content json.RawMessage, fallback string) (str
 			if caption == "" {
 				return "", mediaType, nil
 			}
-			caption = sanitizeFederationText(caption)
+			caption = appchat.SanitizeFederationText(caption)
 			caption = renderFederationEmojiTokens(caption, media.Items)
 			return shortText(caption, 4000), mediaType, nil
 		}
@@ -95,7 +95,7 @@ func federationBody(event string, content json.RawMessage, fallback string) (str
 	if strings.TrimSpace(body) == "" {
 		body = "[消息]"
 	}
-	body = sanitizeFederationText(body)
+	body = appchat.SanitizeFederationText(body)
 	body = renderFederationEmojiTokens(body, media.Items)
 	return shortText(body, 4000), msgType, nil
 }
@@ -119,11 +119,6 @@ func stripFederationMediaPlaceholderCaption(caption string) string {
 		return ""
 	}
 	return trimmed
-}
-
-// Prevent peer text from being interpreted as a local mention, custom emoji or inline media reference.
-func sanitizeFederationText(body string) string {
-	return strings.NewReplacer("@(", "@（", "![img:", "［图片：", "[", "［").Replace(body)
 }
 
 func (r *ChatFederationRepository) WriteMessage(ctx context.Context, id uuid.UUID, in v1.WriteMessageRequest) (v1.MessageRecord, []chat.Event, error) {
@@ -178,8 +173,8 @@ func (r *ChatFederationRepository) WriteMessage(ctx context.Context, id uuid.UUI
 			return err
 		}
 		if err := tx.Exec(`INSERT INTO chat_federation_messages
-			(message_id, room_id, federation_id, seq, event_type, content, fallback_text, reply_to)
-			VALUES (?, ?, ?, ?, ?, ?::jsonb, ?, ?)`, message.ID, id, in.FederationID, in.Seq, in.EventType, string(in.Content), in.FallbackText, in.ReplyToFederationID).Error; err != nil {
+			(message_id, room_id, federation_id, seq, event_type, content, fallback_text, reply_to, remote_txn_id)
+			VALUES (?, ?, ?, ?, ?, ?::jsonb, ?, ?, nullif(?, ''))`, message.ID, id, in.FederationID, in.Seq, in.EventType, string(in.Content), in.FallbackText, in.ReplyToFederationID, in.TxnID).Error; err != nil {
 			return err
 		}
 		if err := tx.Model(&model.ChatConversation{}).Where("id = ?", id).
@@ -188,6 +183,10 @@ func (r *ChatFederationRepository) WriteMessage(ctx context.Context, id uuid.UUI
 		}
 		payload := map[string]any{
 			"message_id": message.ID.String(), "sender_id": sender.String(), "message_type": message.MessageType,
+		}
+		if in.TxnID != "" {
+			// 浏览器凭它把正在显示的草稿换成这条消息。
+			payload["txn_id"] = in.TxnID
 		}
 		if len(mentioned) > 0 {
 			payload["mentions"] = mentioned

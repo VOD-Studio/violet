@@ -16,11 +16,11 @@ import (
 func joinRemoteBot(t *testing.T, svc *Service, room domainshared.ID, federationID string) domainshared.ID {
 	t.Helper()
 	id := domainshared.NewID()
-	email, err := domainuser.ParseEmail("bot+" + id.String() + "@" + domainuser.BotUserEmailDomain)
+	email, err := domainuser.ParseEmail("shadow+" + id.String() + "@" + domainuser.ShadowUserEmailDomain)
 	require.NoError(t, err)
 	name, err := domainuser.ParseUsername("remote")
 	require.NoError(t, err)
-	svc.users.(*fakeUserStore).users[id] = domainuser.NewUser(id, email, name, domainuser.PasswordHash{}).WithFederationIdentity(federationID)
+	svc.users.(*fakeUserStore).users[id] = domainuser.NewUser(id, email, name, domainuser.PasswordHash{}).WithFederationIdentity(federationID, true)
 	member, err := domainchat.NewMember(room, id, domainchat.MemberMember, svc.now())
 	require.NoError(t, err)
 	repo := svc.repo.(*speakingRepo)

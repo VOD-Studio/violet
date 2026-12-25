@@ -88,6 +88,7 @@ func (s *Service) SaveBotReply(ctx context.Context, in BotReplyInput) error {
 			return err
 		}
 	}
+	s.sendFederatedDraft(ctx, message)
 	if !settled {
 		return nil
 	}

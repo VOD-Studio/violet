@@ -21,9 +21,6 @@ import (
 	"violet-api/internal/domain/shared"
 )
 
-// capabilityBotCommands 是边车用来查询机器人命令的能力，旧版本的边车会忽略它。
-const capabilityBotCommands = "ext.bot.commands"
-
 type botCommandList struct {
 	Items []appchat.BotCommand `json:"items"`
 }
@@ -50,12 +47,12 @@ func FederationAdapter(repo appchat.FederationStore, secret, uploadDir string, p
 	r.Route("/adapter/v1", func(r chi.Router) {
 		r.Get("/capabilities", func(w http.ResponseWriter, req *http.Request) {
 			capabilities := []string{
-				v1.CapabilityCoreText, v1.CapabilityCoreMedia, v1.CapabilityCoreReply, v1.CapabilityCoreEdit, v1.CapabilityCoreRedact,
+				v1.CapabilityCoreText, v1.CapabilityCoreMedia, v1.CapabilityCoreMediaFile, v1.CapabilityCoreMediaVoice, v1.CapabilityCoreReply, v1.CapabilityCoreEdit, v1.CapabilityCoreRedact,
 				v1.CapabilityExtReaction, v1.CapabilityExtSticker, v1.CapabilityExtPat, v1.CapabilityExtPoll,
-				v1.CapabilityCoreRead, v1.CapabilityCoreDM, v1.CapabilityCoreGovernance, v1.CapabilityCoreEphemeral,
+				v1.CapabilityCoreRead, v1.CapabilityCoreDM, v1.CapabilityCoreGovernance, v1.CapabilityCoreEphemeral, v1.CapabilityCoreDraft,
 			}
 			if commands != nil {
-				capabilities = append(capabilities, capabilityBotCommands)
+				capabilities = append(capabilities, v1.CapabilityExtBotCommands)
 			}
 			writeAdapter(w, v1.CapabilitiesResponse{AdapterVersion: v1.AdapterVersion, Capabilities: capabilities}, http.StatusOK)
 		})
@@ -147,6 +144,7 @@ func FederationAdapter(repo appchat.FederationStore, secret, uploadDir string, p
 			r.Post("/messages/ack", adapterWrite(publish, func(req *http.Request, room uuid.UUID, in v1.AckMessageRequest) (v1.MessageRecord, []domainchat.Event, error) {
 				return repo.Ack(req.Context(), room, in)
 			}))
+			r.Post("/messages/reject", adapterReject)
 			r.Patch("/messages/{address}", adapterWrite(publish, func(req *http.Request, room uuid.UUID, in v1.EditMessageRequest) (v1.MessageRecord, []domainchat.Event, error) {
 				return repo.Edit(req.Context(), room, chi.URLParam(req, "address"), in)
 			}))
@@ -165,20 +163,47 @@ func FederationAdapter(repo appchat.FederationStore, secret, uploadDir string, p
 	return r
 }
 
+// adapterReject 接收持有方拒收本站事件的通知。消息已经在本站显示，这里只留下记录供排查。
+func adapterReject(w http.ResponseWriter, req *http.Request) {
+	room, err := adapterID(req, "room")
+	var in v1.RejectMessageRequest
+	if err == nil && (json.NewDecoder(http.MaxBytesReader(w, req.Body, 16<<10)).Decode(&in) != nil || in.TxnID == "" || in.Code == "") {
+		err = appchat.FederationError{Status: http.StatusBadRequest, Code: v1.ErrorCodeInvalidRequest}
+	}
+	if err != nil {
+		status, detail := appchat.FederationStatus(err)
+		writeAdapter(w, v1.ErrorResponse{Error: detail}, status)
+		return
+	}
+	log.Warn().Str("conversation_id", room.String()).Str("txn_id", in.TxnID).Str("code", in.Code).
+		Str("reason", in.Message).Msg("房间所在的站点拒收了这条事件，其他站点看不到")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func validEphemeral(in v1.EphemeralEventRequest) bool {
+	switch in.Kind {
+	case v1.EphemeralKindTyping, v1.EphemeralKindPresence:
+		return true
+	case v1.EphemeralKindDraft:
+		return in.TxnID != "" && len(in.TxnID) <= 256 && (in.Cancelled || in.Rev >= 1)
+	}
+	return false
+}
+
 func adapterEphemeral(repo appchat.FederationStore, publish func(uuid.UUID, v1.EphemeralEventRequest, []appchat.FederationEphemeralRecipient)) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
 		room, err := adapterID(req, "room")
 		var in v1.EphemeralEventRequest
 		if err == nil {
-			decoder := json.NewDecoder(http.MaxBytesReader(w, req.Body, 4096))
+			decoder := json.NewDecoder(http.MaxBytesReader(w, req.Body, 128<<10))
 			if decoder.Decode(&in) != nil || decoder.Decode(new(any)) != io.EOF ||
-				(in.Kind != v1.EphemeralKindTyping && in.Kind != v1.EphemeralKindPresence) {
+				!validEphemeral(in) {
 				err = appchat.FederationError{Status: http.StatusBadRequest, Code: v1.ErrorCodeInvalidRequest}
 			}
 		}
 		if err == nil {
 			var recipients []appchat.FederationEphemeralRecipient
-			recipients, err = repo.EphemeralAudience(req.Context(), room, in.SenderFederationID)
+			recipients, err = repo.EphemeralAudience(req.Context(), room, in.SenderFederationID, in.TxnID)
 			if err == nil {
 				if publish != nil {
 					publish(room, in, recipients)

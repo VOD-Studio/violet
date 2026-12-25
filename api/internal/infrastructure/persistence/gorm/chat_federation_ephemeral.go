@@ -8,7 +8,7 @@ import (
 	appchat "violet-api/internal/application/chat"
 )
 
-func (r *ChatFederationRepository) EphemeralAudience(ctx context.Context, room uuid.UUID, address string) ([]appchat.FederationEphemeralRecipient, error) {
+func (r *ChatFederationRepository) EphemeralAudience(ctx context.Context, room uuid.UUID, address, draft string) ([]appchat.FederationEphemeralRecipient, error) {
 	if !remoteAddress(address, r.domain) {
 		return nil, invalidFederationInput
 	}
@@ -20,7 +20,9 @@ func (r *ChatFederationRepository) EphemeralAudience(ctx context.Context, room u
 		JOIN chat_conversation_members recipient ON recipient.conversation_id = f.room_id AND recipient.left_at IS NULL
 		JOIN users local_user ON local_user.id = recipient.user_id
 		WHERE f.room_id = ? AND NOT f.read_only AND remote.federation_id = ?
-		AND local_user.federation_id IS NULL AND local_user.is_active AND local_user.deleted_at IS NULL`, room, address).
+		AND local_user.federation_id IS NULL AND local_user.is_active AND local_user.deleted_at IS NULL
+		AND NOT EXISTS (SELECT 1 FROM chat_federation_messages done JOIN chat_messages message ON message.id = done.message_id
+			WHERE done.room_id = f.room_id AND message.sender_id = remote.id AND done.remote_txn_id = nullif(?, ''))`, room, address, draft).
 		Scan(&recipients).Error
 	return recipients, err
 }

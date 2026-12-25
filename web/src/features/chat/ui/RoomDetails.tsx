@@ -147,10 +147,14 @@ function RoomDetailsContent({
 							<ChatMemberRow
 								key={member.user.id}
 								member={member}
-								subtitle={member.description || `@${member.user.username}`}
+								subtitle={
+									member.description ||
+									(member.user.federation_id ?? `@${member.user.username}`)
+								}
 								trailing={
 									<>
-										{isOwner ? (
+										{/* 其他站点的机器人由对方管理 */}
+										{isOwner && !member.user.federation_id ? (
 											<Switch
 												aria-label={`允许 ${member.user.display_name} 发言`}
 												checked={member.can_speak}

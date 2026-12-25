@@ -82,6 +82,7 @@ type federationShadow struct {
 	DisplayName            string
 	AvatarURL              string
 	Bio                    string
+	FederationIsBot        bool
 	FederationAnonymizedAt *time.Time
 	UpdatedAt              time.Time
 }
@@ -93,7 +94,7 @@ func (u federationShadow) record() v1.ShadowUser {
 	}
 	return v1.ShadowUser{
 		LocalUserID: u.ID.String(), FederationID: u.FederationID, DisplayName: u.DisplayName,
-		AvatarURL: u.AvatarURL, AvatarMediaID: avatarMediaID, Bio: u.Bio,
+		AvatarURL: u.AvatarURL, AvatarMediaID: avatarMediaID, Bio: u.Bio, IsBot: u.FederationIsBot,
 		Anonymized: u.FederationAnonymizedAt != nil, UpdatedAt: u.UpdatedAt.UTC(),
 	}
 }
@@ -125,11 +126,12 @@ func (r *ChatFederationRepository) UpsertShadow(ctx context.Context, in v1.Upser
 			return prevErr
 		}
 		id := uuid.New()
-		if err := tx.Exec(`INSERT INTO users (id, username, email, password_hash, federation_id, display_name, avatar_url, bio)
-			VALUES (?, ?, ?, '', ?, ?, ?, ?) ON CONFLICT (federation_id) DO UPDATE SET
-				display_name = EXCLUDED.display_name, avatar_url = EXCLUDED.avatar_url, bio = EXCLUDED.bio, updated_at = now()
+		if err := tx.Exec(`INSERT INTO users (id, username, email, password_hash, federation_id, display_name, avatar_url, bio, federation_is_bot)
+			VALUES (?, ?, ?, '', ?, ?, ?, ?, ?) ON CONFLICT (federation_id) DO UPDATE SET
+				display_name = EXCLUDED.display_name, avatar_url = EXCLUDED.avatar_url, bio = EXCLUDED.bio,
+				federation_is_bot = EXCLUDED.federation_is_bot, updated_at = now()
 			WHERE users.federation_anonymized_at IS NULL`, id, "remote_"+strings.ReplaceAll(id.String(), "-", "")[:24],
-			"shadow+"+id.String()+"@kizuna.violet.invalid", in.FederationID, shortText(in.DisplayName, 32), avatar, shortText(in.Bio, 500)).Error; err != nil {
+			"shadow+"+id.String()+"@kizuna.violet.invalid", in.FederationID, shortText(in.DisplayName, 32), avatar, shortText(in.Bio, 500), in.IsBot).Error; err != nil {
 			return err
 		}
 		if err := tx.Table("users").Where("federation_id = ?", in.FederationID).Take(&current).Error; err != nil {
@@ -137,7 +139,8 @@ func (r *ChatFederationRepository) UpsertShadow(ctx context.Context, in v1.Upser
 		}
 		// 仅在已有活跃影子用户的资料实际变化时广播刷新，避免定期 TTL 续签制造无谓推送。
 		if existed && current.FederationAnonymizedAt == nil &&
-			(previous.DisplayName != current.DisplayName || previous.AvatarURL != current.AvatarURL || previous.Bio != current.Bio) {
+			(previous.DisplayName != current.DisplayName || previous.AvatarURL != current.AvatarURL || previous.Bio != current.Bio ||
+				previous.FederationIsBot != current.FederationIsBot) {
 			var err error
 			events, err = shadowProfileChangedEvents(tx, current.ID)
 			return err
@@ -211,9 +214,29 @@ func shadowProfileChangedEvents(tx *gorm.DB, userID uuid.UUID) ([]chat.Event, er
 	return all, nil
 }
 
+// federationRoomRow 逐列接收 roomQuery 的结果。不能内嵌 v1.Room：契约里的嵌套结构不是数据库列，GORM 会拒绝整个类型。
 type federationRoomRow struct {
-	v1.Room
-	UpdatedAt time.Time
+	LocalRoomID      string
+	Name             string
+	Kind             v1.RoomKind
+	Federated        bool
+	FederationRoomID string
+	Role             v1.FederationRole
+	OwnerDomain      string
+	ReadOnly         bool
+	UpdatedAt        time.Time
+}
+
+func (row federationRoomRow) room() v1.Room {
+	room := v1.Room{
+		LocalRoomID: row.LocalRoomID, Name: row.Name, Kind: row.Kind, Federated: row.Federated,
+		FederationRoomID: row.FederationRoomID, Role: row.Role, OwnerDomain: row.OwnerDomain, ReadOnly: row.ReadOnly,
+	}
+	if row.Kind == v1.RoomKindGroup {
+		// 站内房间本来就能请机器人，互联后不收紧。不声明时边车会拒绝所有机器人加入。
+		room.Access = &v1.RoomAccessPolicy{JoinRule: v1.JoinRuleInvite, BotAdmission: true}
+	}
+	return room
 }
 
 func roomQuery(db *gorm.DB) *gorm.DB {
@@ -228,7 +251,7 @@ func roomQuery(db *gorm.DB) *gorm.DB {
 func findFederationRoom(db *gorm.DB, id uuid.UUID) (v1.Room, error) {
 	var row federationRoomRow
 	err := roomQuery(db).Where("c.id = ?", id).Take(&row).Error
-	return row.Room, federationError(err)
+	return row.room(), federationError(err)
 }
 
 func (r *ChatFederationRepository) Room(ctx context.Context, id uuid.UUID) (v1.Room, error) {
@@ -247,7 +270,7 @@ func (r *ChatFederationRepository) RoomsByIDs(ctx context.Context, ids []uuid.UU
 	}
 	for _, row := range rows {
 		if parsed, err := uuid.Parse(row.LocalRoomID); err == nil {
-			out[parsed] = row.Room
+			out[parsed] = row.room()
 		}
 	}
 	return out, nil
@@ -262,7 +285,7 @@ func (r *ChatFederationRepository) Rooms(ctx context.Context, role string, after
 	err := query.Order("c.id").Limit(limit + 1).Find(&rows).Error
 	page := v1.RoomListResponse{Items: []v1.Room{}, HasMore: len(rows) > limit}
 	for _, row := range rows[:min(len(rows), limit)] {
-		page.Items = append(page.Items, row.Room)
+		page.Items = append(page.Items, row.room())
 		page.NextCursor = row.LocalRoomID
 	}
 	return page, err
@@ -294,7 +317,8 @@ func (r *ChatFederationRepository) Mirrors(ctx context.Context, after string, li
 }
 
 func (r *ChatFederationRepository) UpsertMirror(ctx context.Context, in v1.UpsertMirrorRoomRequest) (v1.MirrorRoom, error) {
-	if !remoteAddress(in.FederationRoomID, r.domain) || !strings.HasSuffix(in.FederationRoomID, "@"+in.OwnerDomain) ||
+	// 归属可以移交给别的站点，房间 ID 里的域名只说明在哪里创建。
+	if !remoteAddress(in.FederationRoomID, r.domain) || !remoteAddress("owner@"+in.OwnerDomain, r.domain) ||
 		(in.Kind != v1.RoomKindGroup && in.Kind != v1.RoomKindDirect) || strings.TrimSpace(in.Name) == "" {
 		return v1.MirrorRoom{}, invalidFederationInput
 	}
@@ -308,6 +332,10 @@ func (r *ChatFederationRepository) UpsertMirror(ctx context.Context, in v1.Upser
 		if err == nil {
 			if existing.Role != v1.FederationRoleMirror || existing.Kind != in.Kind {
 				return federationConflict
+			}
+			if err := tx.Exec("UPDATE chat_federation_rooms SET owner_domain = ? WHERE room_id = ? AND owner_domain <> ?",
+				in.OwnerDomain, existing.LocalRoomID, in.OwnerDomain).Error; err != nil {
+				return err
 			}
 			return tx.Exec("UPDATE chat_conversations SET title = ?, updated_at = now() WHERE id = ? AND title <> ?", name, existing.LocalRoomID, name).Error
 		}
@@ -346,7 +374,7 @@ func (r *ChatFederationRepository) LocalUser(ctx context.Context, id uuid.UUID) 
 		Select(`u.id::text AS local_user_id, coalesce(nullif(u.display_name, ''), u.username) AS display_name, u.avatar_url, u.bio,
 			coalesce(u.federation_id, '') AS federation_id, u.federation_id IS NOT NULL AS is_shadow,
 			u.is_active AND u.deleted_at IS NULL AND u.federation_id IS NULL AND u.email NOT LIKE '%@bot.violet.invalid' AS can_login,
-			EXISTS (SELECT 1 FROM chat_bots b WHERE b.user_id = u.id AND b.enabled) AS is_bot,
+			u.federation_is_bot OR EXISTS (SELECT 1 FROM chat_bots b WHERE b.user_id = u.id AND b.enabled) AS is_bot,
 			coalesce(s.allow_federated_dm, true) AS allow_dm, coalesce(s.share_federated_read_receipts, true) AS share_read,
 			coalesce(s.share_federated_presence AND NOT s.hide_online, false) AS share_presence`).
 		Where("u.id = ? AND (u.deleted_at IS NULL OR u.federation_id IS NOT NULL)", id).Take(&row).Error
@@ -357,7 +385,7 @@ func (r *ChatFederationRepository) LocalUser(ctx context.Context, id uuid.UUID) 
 	}
 	return v1.LocalUser{
 		LocalUserID: row.LocalUserID, DisplayName: row.DisplayName, AvatarURL: row.AvatarURL,
-		AvatarMediaID: avatarMediaID, Bio: row.Bio, FederationID: row.FederationID, IsShadow: row.IsShadow, CanLogin: row.CanLogin,
+		AvatarMediaID: avatarMediaID, Bio: row.Bio, FederationID: row.FederationID, IsShadow: row.IsShadow, IsBot: row.IsBot, CanLogin: row.CanLogin,
 		Privacy: v1.UserPrivacySettings{AllowFederatedDM: row.CanLogin && row.AllowDM, ShareReadReceipts: row.CanLogin && row.ShareRead, SharePresence: row.CanLogin && row.SharePresence},
 	}, federationError(err)
 }
@@ -643,7 +671,7 @@ func (r *ChatFederationRepository) OpenDM(ctx context.Context, in v1.OpenDirectM
 		var existing federationRoomRow
 		err := roomQuery(tx).Where("f.dm_txn = ?", key).Take(&existing).Error
 		if err == nil {
-			room = existing.Room
+			room = existing.room()
 			return nil
 		}
 		if !errors.Is(err, gorm.ErrRecordNotFound) {

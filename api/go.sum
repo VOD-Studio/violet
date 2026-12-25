@@ -12,8 +12,8 @@ github.com/PuerkitoBio/goquery v1.9.2 h1:4/wZksC3KgkQw7SQgkKotmKljk0M6V8TUvA8Wb4
 github.com/PuerkitoBio/goquery v1.9.2/go.mod h1:GHPCaP0ODyyxqcNoFGYlAprUFH81NuRPd0GX3Zu2Mvk=
 github.com/SherClockHolmes/webpush-go v1.4.0 h1:ocnzNKWN23T9nvHi6IfyrQjkIc0oJWv1B1pULsf9i3s=
 github.com/SherClockHolmes/webpush-go v1.4.0/go.mod h1:XSq8pKX11vNV8MJEMwjrlTkxhAj1zKfxmyhdV7Pd6UA=
-github.com/VOD-Studio/kizuna v0.1.1 h1:1poRpi01oJJqczPUfg4NspHVy/UYqamFUacbuFmoeZM=
-github.com/VOD-Studio/kizuna v0.1.1/go.mod h1:YrLqs13baY1+Gc57VVz9bsmNfbiUvpjAMWgof9nYoEI=
+github.com/VOD-Studio/kizuna v0.1.4 h1:wpzykbGvgN4VQEhUoY/EwIs854OB65jVOnDLBeiUnoY=
+github.com/VOD-Studio/kizuna v0.1.4/go.mod h1:YrLqs13baY1+Gc57VVz9bsmNfbiUvpjAMWgof9nYoEI=
 github.com/alicebob/miniredis/v2 v2.38.0 h1:nZAzCR+Lj+Vxk4ZXzm2NuKq2O33RXj1XxJ2e2uP9jiw=
 github.com/alicebob/miniredis/v2 v2.38.0/go.mod h1:TcL7YfarKPGDAthEtl5NBeHZfeUQj6OXMm/+iu5cLMM=
 github.com/andybalholm/cascadia v1.3.2/go.mod h1:7gtRlve5FxPPgIgX36uWBX58OdBsSS6lUvCFb+h7KvU=

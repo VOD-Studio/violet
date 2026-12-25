@@ -37,6 +37,7 @@ type User struct {
 	DisplayName              string  `gorm:"type:varchar(32);default:''" json:"display_name"`
 	Email                    string  `gorm:"type:varchar(255);not null" json:"email"`
 	FederationID             *string `gorm:"column:federation_id" json:"-"`
+	FederationIsBot          bool    `gorm:"column:federation_is_bot;not null;default:false" json:"-"`
 	PasswordHash             string  `gorm:"type:varchar(255);not null" json:"-"`
 	AvatarURL                string  `gorm:"type:text" json:"avatar_url"`
 	CoverURL                 string  `gorm:"type:text;not null;default:''" json:"cover_url"`

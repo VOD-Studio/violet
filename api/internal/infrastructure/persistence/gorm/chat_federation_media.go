@@ -149,7 +149,7 @@ func validFederatedAttachment(item v1.MediaItem) bool {
 	}
 	if appchat.IsFederationFile(item.MimeType) {
 		// 类型只能从文件名判断，不在白名单内的按未知附件显示说明文字。
-		if _, ok := upload.ChatFileMIME(upload.CleanFileName(item.Alt)); !ok {
+		if _, ok := upload.ChatFileMIME(appchat.FederationFileName(item)); !ok {
 			return false
 		}
 	}
@@ -207,7 +207,7 @@ func renderFederationEmojiTokens(body string, items []v1.MediaItem) string {
 		if id, _, ok := appchat.FederationEmojiMediaID(item.MediaID); ok && validFederatedImage(item) &&
 			item.Size >= 0 && item.Size <= maxFederationImageSize {
 			ids[id] = item.MediaID
-			alt := strings.TrimSpace(sanitizeFederationText(item.Alt))
+			alt := strings.TrimSpace(appchat.SanitizeFederationText(item.Alt))
 			if alt != "" && !strings.ContainsAny(alt, ":\r\n") {
 				if _, exists := altToAddress[alt]; !exists {
 					altToAddress[alt] = item.MediaID

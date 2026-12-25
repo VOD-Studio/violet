@@ -9,6 +9,7 @@ import { playChatNotificationSound, unlockChatSound } from "../lib/chat-sound";
 import { contentMentionsUser } from "../lib/conversation";
 import { parseBotReply } from "../lib/parse-bot-reply";
 import { useChatAlertStore } from "../model/chat-alert-store";
+import { markMessageArrived, useChatLiveReplies } from "../model/chat-live-replies";
 import { reconcileChatOutbox } from "../model/chat-outbox";
 import { useChatPresenceStore } from "../model/chat-presence-store";
 import { useChatStreamStore } from "../model/chat-stream-store";
@@ -17,6 +18,7 @@ import { compareMessageOrder, placeMessage } from "../model/message-cache";
 import type {
 	BotReply,
 	ChatConversation,
+	ChatDraftEventData,
 	ChatEvent,
 	ChatMessage,
 	ChatPresenceEventData,
@@ -232,6 +234,16 @@ export const useChatStream = () => {
 					}
 					return;
 				}
+				if (payload.type === "message.draft") {
+					const data = payload.data as unknown as ChatDraftEventData;
+					if (!data.cancelled) {
+						useChatTypingStore
+							.getState()
+							.clearTyping(data.conversation_id, data.user_id);
+					}
+					useChatLiveReplies.getState().receive(data, payload.occurred_at);
+					return;
+				}
 				if (payload.type === "presence.updated") {
 					const data = payload.data as unknown as ChatPresenceEventData;
 					useChatPresenceStore
@@ -443,7 +455,13 @@ export const useChatStream = () => {
 					// 对方发送消息时立刻清掉其输入中状态，避免顶栏滞留几秒「正在输入…」。
 					if (senderID) {
 						useChatTypingStore.getState().clearTyping(conversationID, senderID);
+						if (typeof payload.data.txn_id === "string") {
+							useChatLiveReplies
+								.getState()
+								.settle(conversationID, senderID, payload.data.txn_id, messageID);
+						}
 					}
+					if (fresh) markMessageArrived(messageID);
 
 					if (payload.custom_emote) {
 						mergeCustomEmote(

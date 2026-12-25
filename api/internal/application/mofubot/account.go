@@ -107,7 +107,7 @@ func (r *Rooms) identity(ctx context.Context) (*domainuser.User, *domainchat.Bot
 	if err != nil {
 		return nil, nil, err
 	}
-	if !user.IsBot() {
+	if !user.IsBot() || user.IsShadow() {
 		return nil, nil, errUsernameTaken
 	}
 	bot, err := r.Accounts.FindByUserID(ctx, user.GetID())
