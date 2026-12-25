@@ -133,7 +133,7 @@ podman inspect violet-api violet-mofubot \
   | sort -u | xargs -r -I{} systemctl enable --now "socat-v2ray@{}.service"
 ```
 
-每个新增或重建的 Podman 网络都会分配新的 `10.89.x.0/24` 网段（例如 `violet_mofubot`），容器内 `host.containers.internal` 会解析到该网段网关 `10.89.x.1`。若外呼报错 `proxyconnect tcp: dial tcp 10.89.x.1:20172: connect: connection refused`，说明该网关缺少对应的 `socat-v2ray@10.89.x.1.service`；重跑上面的发现命令或单独执行 `systemctl enable --now socat-v2ray@10.89.x.1.service` 即可恢复。
+每个新增或重建的 Podman 网络都会分配新的 `10.89.x.0/24` 网段（例如 `violet_mofubot`），容器内 `host.containers.internal` 会解析到该网段网关 `10.89.x.1`。若外呼报错 `proxyconnect tcp: dial tcp 10.89.x.1:20172: connect: connection refused`（MofuBot 后台写成“连不上服务器设置的代理”），说明该网关缺少对应的 `socat-v2ray@10.89.x.1.service`；重跑上面的发现命令或单独执行 `systemctl enable --now socat-v2ray@10.89.x.1.service` 即可恢复。
 
 验证（将网关 IP 替换为 `ss -tlnp | grep 20172` 中列出的网桥网关）：
 
