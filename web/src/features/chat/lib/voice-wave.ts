@@ -152,10 +152,13 @@ export function estimateVoiceSeconds(
 ): number {
 	if (/^audio\/(x-|vnd\.)?wave?$/i.test(mime_type) && size > 44) return (size - 44) / 32000;
 	// 中文语速约每秒 4 到 5 个字
-	if (text && !streamsVoice(size)) return text.length / 4.5;
+	if (text && !isSongTitle(text) && !streamsVoice(size)) return text.length / 4.5;
 	// 按说话录音常见的码率：Opus 约 32 kbps，MP3 与 AAC 约 64 kbps
 	return size > 0 ? size / (/ogg|webm|opus/i.test(mime_type) ? 4000 : 8000) : 6;
 }
+
+/** 点的歌只写歌名，例如「《晴天》（抖音版）」，这不是语音里说的话。 */
+export const isSongTitle = (text: string) => /^《[^《》]+》(（[^（）]+）)?$/.test(text);
 
 /** 说得越久竖线越多，一分钟封顶。 */
 export function waveBarCount(seconds: number): number {

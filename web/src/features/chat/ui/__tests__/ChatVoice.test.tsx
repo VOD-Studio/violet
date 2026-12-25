@@ -96,6 +96,23 @@ it("文字默认收起，点按钮才显示；没有文字时不出现按钮", (
 	expect(screen.queryByRole("button", { name: /语音文字/ })).toBeNull();
 });
 
+it("点的歌直接写歌名，不出现文字按钮；现编的歌词仍可展开", () => {
+	const { rerender } = render(
+		<ChatVoice media={wav("/song.wav")} text="《雨爱》（大肥鱼翻唱版）">
+			<p>《雨爱》（大肥鱼翻唱版）</p>
+		</ChatVoice>,
+	);
+	expect(screen.getByText("《雨爱》（大肥鱼翻唱版）").closest("[hidden]")).toBeNull();
+	expect(screen.queryByRole("button", { name: /语音文字/ })).toBeNull();
+
+	rerender(
+		<ChatVoice media={wav("/song.wav")} text="《雨爱》我没听过，窗外的雨下着">
+			<p>窗外的雨下着</p>
+		</ChatVoice>,
+	);
+	expect(screen.getByRole("button", { name: "显示语音文字" }).textContent).toBe("文字");
+});
+
 it("读不到波形时画占位的起伏，仍能播放；说得越久波形越宽", async () => {
 	const { container } = render(
 		<>
