@@ -3,6 +3,7 @@
 import hashlib
 import importlib.util
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
 import json
 import os
 from pathlib import Path
@@ -42,6 +43,7 @@ class FakeDeployment(DEPLOY.Deployment):
         self.schema_version = 10
         self.outputs = []
         self.broken_mofubot = False
+        self.mofubot_images = []
         self.stopped = set()
         self.source_revision = None
         self.dirty_source = False
@@ -90,6 +92,8 @@ class FakeDeployment(DEPLOY.Deployment):
             if self.fail_migration:
                 raise DEPLOY.DeployError("migration failure")
             self.schema_version = max(self.schema_version, 11)
+        if arguments[0] == "up" and arguments[-1] == "mofubot":
+            self.mofubot_images.append(manifest["mofubot_image"])
         if arguments[0] == "up" and "api" in arguments:
             self.stopped.clear()
             self.up_count += 1
@@ -386,6 +390,47 @@ class Transactions(unittest.TestCase):
             self.deploy_mofubot()
         self.assertEqual(self.nginx.read_text(), "old nginx")
         self.assertIsNone(self.current().get("mofubot_image"))
+
+    def test_restoration_keeps_the_mofubot_that_upgraded_its_database(self):
+        self.deploy_mofubot()
+        self.restart_deployment()
+        self.deployment.fail_reload = True
+        with self.assertRaisesRegex(DEPLOY.DeployError, "nginx reload"):
+            self.deploy_mofubot("b")
+        self.assertEqual(self.deployment.mofubot_images, [self.MOFUBOT + "b" * 64] * 2)
+        self.assertEqual(self.current()["mofubot_image"], self.MOFUBOT + "b" * 64)
+        self.assertFalse(self.deployment.pending_path.exists())
+
+    def test_restoration_keeps_the_old_mofubot_when_the_new_one_never_started(self):
+        self.deploy_mofubot()
+        self.restart_deployment()
+        self.deployment.fail_switch = True
+        with self.assertRaisesRegex(DEPLOY.DeployError, "web switch"):
+            self.deploy_mofubot("b")
+        self.assertEqual(self.deployment.mofubot_images, [self.MOFUBOT + "a" * 64])
+        self.assertEqual(self.current()["mofubot_image"], self.MOFUBOT + "a" * 64)
+
+    def test_broken_mofubot_does_not_block_site_restoration(self):
+        self.deploy_mofubot()
+        self.restart_deployment()
+        fetch = self.deployment.fetch
+        self.deployment.fetch = lambda url: (b"", "text/html") if url.endswith("widget.js") else fetch(url)
+        with mock.patch("sys.stdout", new_callable=io.StringIO) as output:
+            with self.assertRaisesRegex(DEPLOY.DeployError, "MofuBot chat widget"):
+                self.deploy_mofubot("b")
+        self.assertIn("站点已恢复，但 MofuBot 不可用", output.getvalue())
+        self.assertFalse(self.deployment.pending_path.exists())
+
+    def reload_with(self, *results):
+        results = iter(results)
+        self.deployment.run = lambda command, **_: subprocess.CompletedProcess(command, *next(results))
+        DEPLOY.Deployment.reload_nginx(self.deployment, attempts=2, interval=0)
+
+    def test_nginx_waits_for_a_recreated_container_to_resolve(self):
+        missing = (1, "", 'nginx: [warn] noise\nnginx: [emerg] host not found in upstream "violet-mofubot"\n')
+        self.reload_with(missing, (0, "", ""), (0, "", ""))
+        with self.assertRaisesRegex(DEPLOY.DeployError, 'nginx -t failed .1.: host not found in upstream "violet-mofubot"$'):
+            self.reload_with(missing, missing)
 
     def test_rollback_keeps_mofubot_only_when_the_target_supports_it(self):
         self.deploy_mofubot()

@@ -101,6 +101,7 @@ class Deployment:
         self.paused_path = self.state / "paused.json"
         self.images_file = self.root / ".release-images.json"
         self.schema_path = self.state / "schema.json"
+        self.mofubot_started = None
 
     def log(self, message):
         print(f"[deploy] {message}", flush=True)
@@ -347,6 +348,8 @@ class Deployment:
         self.compose(manifest, "up", "-d", "--no-build", "--no-deps", "api", "web")
         for service, key in (("kizuna", "kizuna_domain"), ("mofubot", "mofubot_image"), ("mofubot-cover", "cover_image")):
             if manifest.get(key):
+                if service == "mofubot":
+                    self.mofubot_started = manifest[key]
                 self.compose(manifest, "up", "-d", "--no-build", "--no-deps", service)
             elif displaced.get(key):
                 container = "violet-" + service
@@ -436,9 +439,32 @@ class Deployment:
                     raise DeployError(f"Release verification failed: {error}") from error
                 time.sleep(self.args.health_interval)
 
-    def reload_nginx(self):
-        self.run(["docker", "exec", "nginx-proxy", "nginx", "-t"])
-        self.run(["docker", "exec", "nginx-proxy", "nginx", "-s", "reload"])
+    def reload_nginx(self, attempts=10, interval=3):
+        """nginx 载入配置时就要解析容器名，刚重建的容器可能还查不到，因此等一会儿再试。"""
+        for action in (["-t"], ["-s", "reload"]):
+            for attempt in range(attempts):
+                result = self.run(["docker", "exec", "nginx-proxy", "nginx", *action], check=False)
+                if not result.returncode:
+                    break
+                reason = "; ".join(line.split("[emerg]", 1)[1].strip()
+                                   for line in result.stderr.splitlines() if "[emerg]" in line)
+                message = f"nginx {' '.join(action)} failed ({result.returncode}): {reason or 'no [emerg] output'}"
+                self.log(f"{message} (attempt {attempt + 1}/{attempts})")
+                if attempt + 1 == attempts:
+                    raise DeployError(message)
+                time.sleep(interval)
+
+    def restored_mofubot(self, previous):
+        """新版 MofuBot 启动时会升级自己的数据库，旧版随后拒绝启动，因此启动过新版就继续用它。"""
+        return self.mofubot_started if previous.get("mofubot_image") and self.mofubot_started else previous.get("mofubot_image")
+
+    def wait_restored(self, previous):
+        """MofuBot 不是站点必需的，恢复时它不可用只给出警告，不把站点留在未完成状态。"""
+        self.wait_healthy({**previous, "mofubot_image": None})
+        try:
+            self.wait_healthy(previous)
+        except DeployError as error:
+            print(f"::warning::站点已恢复，但 MofuBot 不可用：{error_summary(error)}", flush=True)
 
     def export_migrations(self, manifest):
         identifier = image_id(self.inspect_image(manifest["api_image"]))
@@ -726,9 +752,10 @@ class Deployment:
                         self.image_override(old_config, previous)
                         self.install_config(old_config)
                         self.stage_assets(previous)
+                        previous["mofubot_image"] = self.restored_mofubot(previous)
                         self.switch_containers(previous, candidate)
                         self.reload_nginx()
-                        self.wait_healthy(previous)
+                        self.wait_restored(previous)
                         previous["schema_version"] = self.schema()
                         if previous.get("migration_bundle"):
                             write_json(self.schema_path, {"version": previous["schema_version"], "bundle": previous["migration_bundle"]})
