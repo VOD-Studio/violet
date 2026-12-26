@@ -1,0 +1,31 @@
+# MofuBot 官网，纯静态页面，与站点的发布和回滚无关。由 .github/workflows/mofubot-site.yml 更新。
+name: mofubot-site
+
+services:
+  site:
+    image: ghcr.io/vod-studio/mofubot-site:latest
+    container_name: mofubot-site
+    restart: always
+    expose:
+      - "80"
+    environment:
+      # nginx-proxy 按域名转发，并自动申请证书
+      VIRTUAL_HOST: ${MOFUBOT_SITE_DOMAIN:?}
+      VIRTUAL_PORT: "80"
+      LETSENCRYPT_HOST: ${MOFUBOT_SITE_DOMAIN:?}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+    networks:
+      - proxy
+
+networks:
+  proxy:
+    name: nginx-proxy
+    external: true
