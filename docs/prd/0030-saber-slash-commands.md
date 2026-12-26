@@ -1,6 +1,6 @@
 # PRD：聊天框中的 Saber 斜杠命令
 
-> 状态：已下线。外部 Bot 接入面由 [MofuBot](../../mofubot/README.md) 取代，本文只作历史记录，现行规则见 `CONTEXT.md`「自动账号」。
+> 状态：已下线。外部 Bot 接入面由 [MofuBot](https://github.com/VOD-Studio/MofuBot) 取代，本文只作历史记录，现行规则见 `CONTEXT.md`「自动账号」。
 
 ## 用户要完成什么
 

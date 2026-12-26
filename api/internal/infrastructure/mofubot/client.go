@@ -22,7 +22,7 @@ const (
 	maxEvents = 128 << 20
 )
 
-// Client 按接入协议访问 MofuBot。协议正文见 mofubot/protocol/README.md。
+// Client 按接入协议访问 MofuBot。协议正文见 https://github.com/VOD-Studio/MofuBot/blob/main/protocol/README.md。
 type Client struct {
 	base, key string
 	http      *http.Client

@@ -190,22 +190,24 @@ describe("Toaster", () => {
 			expect(present("还有 3 张图片没有替代文字")).toBe(false);
 		});
 
-		it("带操作 8 秒", async () => {
+		it("带操作 6 秒", async () => {
 			render(<Toaster />);
 			await show(() =>
 				toast.success("已删除 2 条评论", { action: { label: "撤销", onClick: () => {} } }),
 			);
-			await advance(7000);
+			await advance(5000);
 			expect(present("已删除 2 条评论")).toBe(true);
 			await advance(1500);
 			expect(present("已删除 2 条评论")).toBe(false);
 		});
 
-		it("出错不自动关", async () => {
+		it("出错 6 秒", async () => {
 			render(<Toaster />);
 			await show(() => toast.error("发布失败"));
-			await advance(60_000);
+			await advance(5000);
 			expect(present("发布失败")).toBe(true);
+			await advance(1500);
+			expect(present("发布失败")).toBe(false);
 		});
 
 		it("加载中不自动关", async () => {
@@ -228,10 +230,12 @@ describe("Toaster", () => {
 		it("同 id 更新为另一种类型时按新类型重新定时", async () => {
 			render(<Toaster />);
 			await show(() => toast.error("发布失败", { id: "publish" }));
-			await advance(10_000);
+			await advance(3000);
 			expect(present("发布失败")).toBe(true);
 			await show(() => toast.success("已重新发布", { id: "publish" }));
-			await advance(4500);
+			await advance(3500);
+			expect(present("已重新发布")).toBe(true);
+			await advance(1000);
 			expect(present("已重新发布")).toBe(false);
 		});
 
@@ -306,7 +310,7 @@ describe("Toaster", () => {
 			expect(present("已上传")).toBe(false);
 		});
 
-		it("失败的结果原地变成出错，并且不自动关", async () => {
+		it("失败的结果原地变成出错，6 秒后收起", async () => {
 			render(<Toaster />);
 			await show(() =>
 				toast.promise(Promise.reject(new Error("502")), {
@@ -314,9 +318,11 @@ describe("Toaster", () => {
 					error: "上传失败",
 				}),
 			);
-			await advance(60_000);
+			await advance(5000);
 			expect(present("上传失败")).toBe(true);
 			expect(screen.getAllByRole("button", { name: "关闭" })).toHaveLength(1);
+			await advance(1500);
+			expect(present("上传失败")).toBe(false);
 		});
 
 		it("同 id 的 loading 更新成 success 也是原地变化", async () => {
@@ -355,8 +361,10 @@ describe("Toaster", () => {
 				</>,
 			);
 			await show(() => toast.error("舞台出错", { toasterId: "stage" }));
-			await advance(60_000);
+			await advance(5000);
 			expect(present("舞台出错")).toBe(true);
+			await advance(1500);
+			expect(present("舞台出错")).toBe(false);
 		});
 	});
 

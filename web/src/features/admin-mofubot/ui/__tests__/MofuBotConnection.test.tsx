@@ -43,13 +43,20 @@ it("一键沿用网站的模型，完成后不再提示", async () => {
 	expect(mocks.post).toHaveBeenCalledExactlyOnceWith("/admin/mofubot/model");
 });
 
-it("打开后台时使用一次性地址，失败时关闭空白页", async () => {
+it("点击时就打开后台，再交给它一次性登录码，失败时关闭", async () => {
 	const tab = { opener: window, location: { replace: vi.fn() }, close: vi.fn() };
-	vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
-	mocks.post.mockResolvedValueOnce({ url: "/mofubot/admin/#login=abc" });
+	const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+	let issue = (_: { url: string }) => {};
+	mocks.post.mockReturnValueOnce(new Promise((resolve) => (issue = resolve)));
 	mount();
 	const button = await screen.findByRole("button", { name: "打开 MofuBot 后台" });
 	fireEvent.click(button);
+	await waitFor(() => expect(open).toHaveBeenCalledOnce());
+	expect(String(open.mock.calls[0][0])).toBe(
+		`${window.location.origin}/mofubot/admin/#login=wait`,
+	);
+	expect(tab.location.replace).not.toHaveBeenCalled();
+	issue({ url: "/mofubot/admin/#login=abc" });
 	await waitFor(() => expect(tab.location.replace).toHaveBeenCalled());
 	expect(String(tab.location.replace.mock.calls[0][0])).toBe(
 		`${window.location.origin}/mofubot/admin/#login=abc`,

@@ -80,7 +80,7 @@ make api
 
 ### MofuBot 智能助手
 
-配置 `MOFUBOT_URL`（API 访问 MofuBot 的地址）与 `MOFUBOT_SITE_KEY` 后，API 主动连接 [MofuBot](../mofubot/README.md)：登记功能、推送公开内容并领取调用。`MOFUBOT_PUBLIC_URL` 是浏览器访问它的地址，默认 `/mofubot`。未配置时 `GET /mofubot` 返回空数据，页面不加载聊天窗口；窗口本身默认关闭，在 MofuBot 后台开启。
+配置 `MOFUBOT_URL`（API 访问 MofuBot 的地址）与 `MOFUBOT_SITE_KEY` 后，API 主动连接 [MofuBot](https://github.com/VOD-Studio/MofuBot)：登记功能、推送公开内容并领取调用。`MOFUBOT_PUBLIC_URL` 是浏览器访问它的地址，默认 `/mofubot`。未配置时 `GET /mofubot` 返回空数据，页面不加载聊天窗口；窗口本身默认关闭，在 MofuBot 后台开启。
 
 同时配置 `MOFUBOT_ADMIN_TOKEN` 后，拥有 `system:manage` 权限的管理员可以从 **后台 → 设置 → 智能助手** 直接进入 MofuBot 后台，并让它沿用站点的 LLM 设置。凭据只留在服务端，浏览器拿到的是一次性登录码。
 

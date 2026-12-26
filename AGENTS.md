@@ -9,7 +9,7 @@
 
 - 后端只用 DDD 分层：`api/internal/domain` 管业务不变量，`application` 编排用例，`infrastructure` 实现适配器，`interfaces` 处理 HTTP。`app` 手工装配容器，不用 Wire。`internal/middleware/` 只放通用横切逻辑。新增模块见[后端分层与装配](api/README.md#分层与新增模块)。
 - 前端按实际消费方归属：跨 feature 的通用控件和语义 token 进 `web/packages/ui/`，站点从 `@violet/ui` 根入口消费；站点专用基础能力进 `web/src/shared/`，有业务语义的共用逻辑进 `web/src/entities/`，只服务一个 feature 的逻辑留在该 feature。站点方言留在 `web/src/styles/dialects/`。依赖从上层指向下层：`widgets` → `features` → `entities` → `shared`，下层不反向依赖业务。
-- `mofubot/` 是通用的网站智能助手，随时要能拆成独立仓库，约束见[包内 AGENTS.md](mofubot/AGENTS.md)。它与 `api/`、`web/` 只通过接入协议通信，互不引用代码；Violet 的对接代码写在 `api/` 与 `web/`。见 [ADR-0034](docs/adr/0034-mofubot-independent-service.md)。
+- 智能助手 [MofuBot](https://github.com/VOD-Studio/MofuBot) 在独立仓库开发和发版，与 `api/`、`web/` 只通过接入协议通信；Violet 的对接代码写在 `api/` 与 `web/`，部署时使用它最新发布的镜像。见 [ADR-0034](docs/adr/0034-mofubot-independent-service.md)。
 - 页面稿决定布局、内容和流程，已有组件的外观、交互和 API 以当前组件契约为准。先复用，确有缺口再扩展，不为旧稿复制控件。见 [ADR-0030](docs/adr/0030-frontend-pages-use-existing-components.md)。
 
 ## 开发流与命令 (Makefile)
@@ -20,7 +20,7 @@
 | --- | --- | --- |
 | 后端 | Go 版本见 [`api/go.mod`](api/go.mod)。本机缺 Go 时按 [api-toolchain](.agents/skills/api-toolchain/SKILL.md) 问一次使用本机还是容器，不自行安装。 | `make api-test`、`make api-lint`；未装 golangci-lint 时后者回退到 `go vet`。 |
 | 站点前端 | 组件、hook、工具和测试先读 [frontend-conventions](.agents/skills/frontend-conventions/SKILL.md)；编辑 `className` 还须读 [tailwind-canonical-classes](.agents/skills/tailwind-canonical-classes/SKILL.md)，写完按对应规范自查。 | `make web-lint`、`make web-typecheck`、`make web-test`；`make web-format` 会写回文件。 |
-| MofuBot | 先读[包内 AGENTS.md](mofubot/AGENTS.md)；改协议先读[接入协议](mofubot/protocol/README.md)。 | `make -C mofubot ci`，提交前再跑 `make -C mofubot standalone`。 |
+| MofuBot 对接 | 先读[接入协议](https://github.com/VOD-Studio/MofuBot/blob/main/protocol/README.md)。助手本身的改动提到[它的仓库](https://github.com/VOD-Studio/MofuBot)。 | `api/` 与 `web/` 各自的检查。 |
 | UI 设计与组件包 | 做设计决策先读[组件架构](web/packages/ui/docs/architecture.md)和[组件设计方法](web/packages/ui/docs/component-design.md)。新增或迁移单元以 [manifest](web/packages/ui/component-manifest.json) 为准。 | 按 [violet-ui](.agents/skills/violet-ui/SKILL.md) 验收包内行为、真实 tarball 和实际消费页面，三者不互相替代。 |
 
 ## 分支命名

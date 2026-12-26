@@ -75,17 +75,21 @@ export const useUpdateMofuBotAccount = () => {
 };
 
 /**
- * 免凭据打开 MofuBot 后台。
+ * 免凭据打开 MofuBot 后台，参数是聊天窗口脚本的地址，后台与它在同一处。
+ *
+ * 后台先打开并开始加载，登录码到了再交给它，不让人对着空白标签页等。
  */
 export const useOpenMofuBotAdmin = () =>
 	useMutation({
-		mutationFn: async () => {
+		mutationFn: async (scriptUrl: string) => {
+			const admin = new URL("admin/#login=wait", new URL(scriptUrl, window.location.origin));
 			// 必须在点击时同步打开，等接口返回后再打开会被浏览器拦截。
-			const tab = window.open("", "_blank");
+			const tab = window.open(admin, "_blank");
 			if (!tab) throw new Error("浏览器拦截了新标签页");
 			tab.opener = null;
 			try {
 				const { url } = await apiPost<{ url: string }>("/admin/mofubot/login");
+				// 只有 # 之后不同，页面不会重新加载
 				tab.location.replace(new URL(url, window.location.origin));
 			} catch (error) {
 				tab.close();

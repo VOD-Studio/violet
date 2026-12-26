@@ -4,22 +4,19 @@ import { type ToastT, toast, useSonner } from "sonner";
 /** 同一个通知区最多同时保留的条数；超出时最早的一条直接移除。 */
 export const MAX_TOASTS = 6;
 
-/** 警告的自动关闭时长。 */
-export const WARNING_DURATION = 6000;
-/** 带操作的通知留给人点击的时长。 */
-export const ACTION_DURATION = 8000;
+/** 出错、警告与带操作的通知要多留一会儿，但都不超过它。 */
+export const LONG_DURATION = 6000;
 
 type Duration = number | undefined;
 
 /**
- * 按类型给出自动关闭时长：出错不自动关、带操作 8 秒、警告 6 秒。
+ * 按类型给出自动关闭时长：出错、警告与带操作的 6 秒。
  * `undefined` 表示沿用通知区默认值（成功、信息与普通通知 4 秒）；加载中由 sonner 自身不计时。
  */
 export function policyDuration(item: Pick<ToastT, "type" | "action">): Duration {
-	if (item.type === "error") return Number.POSITIVE_INFINITY;
-	if (item.action) return ACTION_DURATION;
-	if (item.type === "warning") return WARNING_DURATION;
-	return undefined;
+	return item.action || item.type === "error" || item.type === "warning"
+		? LONG_DURATION
+		: undefined;
 }
 
 /** 以同 id 更新的方式写入时长，标题、说明、操作与类型都沿用原样。 */
