@@ -10,21 +10,15 @@ v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/go
 ## [2.34.42](https://github.com/VOD-Studio/violet/compare/v2.34.41...v2.34.42) (2026-12-26)
 
 
-### 新增
-
-* **deploy:** 在服务器上运行 MofuBot 官网 ([dd9a2bd](https://github.com/VOD-Studio/violet/commit/dd9a2bdcc676fd5ae1fb854b8ad79219ff57aff3))
-
-
 ### 修复
 
-* **admin-mofubot:** 打开后台时不再先停在空白页 ([549d002](https://github.com/VOD-Studio/violet/commit/549d002732cc0b8a4e960487b0621eac5b5afaba))
-* **ui/sonner:** 通知最多显示 6 秒 ([8c53ba0](https://github.com/VOD-Studio/violet/commit/8c53ba0407e33a000ffa0b7241bb9b8ce4c1885a))
+* **通知:** 页面角落的通知最多显示 6 秒，不再一直停着 ([#1096](https://github.com/VOD-Studio/violet/pull/1096))
+* **智能助手:** 打开 MofuBot 后台时立刻显示加载画面，不再先停在空白标签页 ([#1096](https://github.com/VOD-Studio/violet/pull/1096))
 
 
 ### 重构
 
-* **mofubot:** 改用独立仓库发布的 MofuBot ([2b659bd](https://github.com/VOD-Studio/violet/commit/2b659bdf58facf751466faeec40e29046efb8d21))
-* **mofubot:** 移除已拆成独立仓库的源码 ([65496e8](https://github.com/VOD-Studio/violet/commit/65496e87e897f2985aee6476dfd517477688fa91))
+* **智能助手:** MofuBot 改由[独立仓库](https://github.com/VOD-Studio/MofuBot)发版，部署站点时自动换上最新版本，已有的设置和对话都保留 ([#1096](https://github.com/VOD-Studio/violet/pull/1096))
 
 ## [2.34.41](https://github.com/VOD-Studio/violet/compare/v2.34.40...v2.34.41) (2026-12-25)
 
