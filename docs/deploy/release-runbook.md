@@ -190,23 +190,6 @@ gh workflow run deploy.yml --ref release/2.0 -f version=<当前版本> -f compon
 
 镜像拉取失败时只给出警告，沿用正在运行的版本，不影响站点发布。把变量改成其他值或删除，再重新部署就会停用；模型文件留在 `violet_mofubot_cover` 卷里，不需要备份。
 
-### MofuBot 官网
-
-[官网](https://github.com/VOD-Studio/MofuBot/tree/main/site)是单独的容器，只有静态页面，不参与站点的发布和回滚。`MofuBot site` 工作流每小时查看一次有没有新镜像，也可以手动运行：
-
-1. 给域名添加解析，指向本站所在的服务器。nginx-proxy 会在容器启动后自动申请证书。
-2. 设置仓库变量，再运行一次工作流：
-
-```bash
-gh variable set MOFUBOT_SITE_DOMAIN --body <域名>
-```
-
-```bash
-gh workflow run mofubot-site.yml --ref release/2.0
-```
-
-不想继续提供时删除这个变量，再到服务器上执行 `docker rm -f mofubot-site`。
-
 ## 回滚与手动部署
 
 回滚仅接受服务器已归档的完整发布，恢复双侧镜像和配置；不构建、不拉远程镜像、不执行迁移。所需镜像必须仍在服务器缓存。
