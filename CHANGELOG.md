@@ -7,6 +7,19 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.42](https://github.com/VOD-Studio/violet/compare/v2.34.41...v2.34.42) (2026-12-26)
+
+
+### 修复
+
+* **通知:** 页面角落的通知最多显示 6 秒，不再一直停着 ([#1096](https://github.com/VOD-Studio/violet/pull/1096))
+* **智能助手:** 打开 MofuBot 后台时立刻显示加载画面，不再先停在空白标签页 ([#1096](https://github.com/VOD-Studio/violet/pull/1096))
+
+
+### 重构
+
+* **智能助手:** MofuBot 改由[独立仓库](https://github.com/VOD-Studio/MofuBot)发版，部署站点时自动换上最新版本，已有的设置和对话都保留 ([#1096](https://github.com/VOD-Studio/violet/pull/1096))
+
 ## [2.34.41](https://github.com/VOD-Studio/violet/compare/v2.34.40...v2.34.41) (2026-12-25)
 
 
