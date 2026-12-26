@@ -126,9 +126,9 @@ nginx 仅将 `/.well-known/kizuna` 与 `/_kizuna/` 转发到边车。发布检�
 
 ## MofuBot 智能助手
 
-MofuBot 随站点部署，不需要准备密钥或变量。`mofubot/` 的改动合入 `release/2.0` 后，`MofuBot` 工作流构建镜像，并按源码内容打标签；部署 API 时自动选用与发布源码一致的镜像，按摘要拉取。镜像还没有发布时最多等 5 分钟，仍找不到就给出警告，沿用正在运行的版本，不影响站点发布。
+[MofuBot](https://github.com/VOD-Studio/MofuBot) 随站点部署，不需要准备密钥或变量。它在自己的仓库发版，部署 API 时自动选用最新发布的镜像，按摘要拉取。查不到镜像时给出警告，沿用正在运行的版本，不影响站点发布。
 
-只改了 `mofubot/` 时不会产生新的站点版本。等 `MofuBot` 工作流完成后，手动重新部署当前版本，会选用 `release/2.0` 上最新的 MofuBot：
+MofuBot 单独发版后不会产生新的站点版本。手动重新部署当前版本就会换上最新的 MofuBot：
 
 ```bash
 gh workflow run deploy.yml --ref release/2.0 -f version=<当前版本> -f component=api
@@ -153,7 +153,7 @@ GitHub 仓库变量 `MOFUBOT_IMAGE` 可以覆盖自动选择：
 | 取值 | 效果 |
 | --- | --- |
 | 不设置 | 自动选用 |
-| `ghcr.io/vod-studio/mofubot@sha256:…` | 固定使用这个镜像，摘要见 `MofuBot` 工作流的运行摘要 |
+| `ghcr.io/vod-studio/mofubot@sha256:…` | 固定使用这个镜像，摘要写在它的 [Release](https://github.com/VOD-Studio/MofuBot/releases) 里 |
 | `off` | 停用 MofuBot，保留数据 |
 
 改完变量后同样重新部署当前版本。
@@ -168,7 +168,7 @@ MofuBot 启动时升级自己的数据库，旧版会拒绝打开升级过的数
 
 ### 翻唱服务
 
-[翻唱服务](../../mofubot/cover/README.md)把歌里的主唱换成人设的声音，让 MofuBot 唱原来的歌。它是单独的容器，默认不部署，因为要占用不少资源：
+[翻唱服务](https://github.com/VOD-Studio/MofuBot/blob/main/cover/README.md)把歌里的主唱换成人设的声音，让 MofuBot 唱原来的歌。它是单独的容器，默认不部署，因为要占用不少资源：
 
 | 资源 | 用量 |
 | --- | --- |

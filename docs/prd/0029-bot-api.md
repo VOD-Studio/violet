@@ -1,6 +1,6 @@
 # PRD: 聊天 Bot API
 
-> 状态：已下线。外部 Bot 接入面由 [MofuBot](../../mofubot/README.md) 取代，本文只作历史记录，现行规则见 `CONTEXT.md`「自动账号」。
+> 状态：已下线。外部 Bot 接入面由 [MofuBot](https://github.com/VOD-Studio/MofuBot) 取代，本文只作历史记录，现行规则见 `CONTEXT.md`「自动账号」。
 
 ## Problem Statement
 
