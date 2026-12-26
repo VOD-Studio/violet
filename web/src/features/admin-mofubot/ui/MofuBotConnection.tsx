@@ -61,7 +61,7 @@ export function MofuBotConnection() {
 								: "primary"
 						}
 						disabled={openAdmin.isPending}
-						onClick={() => openAdmin.mutate()}
+						onClick={() => openAdmin.mutate(embed.script_url)}
 					>
 						<ExternalLink {...iconProps(14)} />
 						打开 MofuBot 后台
