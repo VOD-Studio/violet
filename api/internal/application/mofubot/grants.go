@@ -1,6 +1,7 @@
 package mofubot
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -244,10 +245,13 @@ func (r *Rooms) describeTicket(ctx context.Context, out *GrantTicket, ticket *Pe
 	if err != nil || card == nil {
 		return
 	}
-	out.RequestedBy = card.People[card.Content.RequestedBy].Name
+	asker := card.Content.RequestedBy
 	if next := card.Content.Continue; next != nil {
 		out.ContinueUntil = &next.Until
+		// 发起人来自别的站点时，地址只写在 Continue 里。
+		asker = cmp.Or(asker, next.AskedBy)
 	}
+	out.RequestedBy = card.People[asker].Name
 	if result := card.Content.Result; out.Status == string(v1.CardRejected) && result != nil && result.At != nil {
 		at := result.At.Add(grantCooldown)
 		out.RetryAt = &at

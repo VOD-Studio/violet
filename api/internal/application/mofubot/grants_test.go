@@ -247,6 +247,13 @@ func TestManageRoomGrants(t *testing.T) {
 	require.NotNil(t, ticket.RetryAt)
 	assert.True(t, ticket.RetryAt.Equal(rejectedAt.Add(24*time.Hour)))
 
+	card := sites.cards["card-1"]
+	card.People = map[string]appchat.FederationCardPerson{"guest@far.example": {Name: "小满"}}
+	card.Content.CardContent = v1.CardContent{Continue: &v1.CardContinue{Until: rejectedAt, AskedBy: "guest@far.example"}}
+	sites.cards["card-1"] = card
+	ticket = ask(GrantsRequest{Action: "room", Site: "far.example", RoomID: first.String()}).Sites[0].Request
+	assert.Equal(t, "小满", ticket.RequestedBy, "别的站点的人发起时也有名字")
+
 	require.Nil(t, ask(GrantsRequest{Action: "withdraw_room", Site: "far.example", RoomID: first.String()}).Error)
 	assert.Equal(t, []shared.ID{first}, sites.withdrawnRooms)
 	assert.Empty(t, sites.withdrawn, "撤回群申请不能撤回全站申请")
