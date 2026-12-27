@@ -258,8 +258,11 @@ func (r *Rooms) MessageSaved(conversation *domainchat.Conversation, message appc
 		return
 	}
 	id, title, direct := conversation.ID(), conversation.Title(), conversation.Kind() == domainchat.ConversationDirect
-	if message.Card != nil && r.cards != nil {
-		r.enqueue(id.String(), r.finishPeerCard(id.String(), *message.Card))
+	if message.Card != nil && message.Card.Content.Result != nil && r.cards != nil {
+		task := laneTask{drain: true, run: r.finishPeerCard(id.String(), *message.Card)}
+		if !r.incoming.push(id.String(), task) {
+			log.Warn().Str("card_id", message.Card.ID).Msg("MofuBot 未能接收跨站卡片答复")
+		}
 	}
 	r.enqueue(id.String(), func(ctx context.Context) error {
 		bot, err := r.member(ctx, id)

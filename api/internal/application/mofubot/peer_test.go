@@ -83,6 +83,7 @@ func TestPeerFunctions(t *testing.T) {
 	rooms, chat, bot, flush := roomSetup(t)
 	s.WithRooms(rooms)
 	s.client, bot.finished = bot, make(chan Result, 4)
+	bot.policy.Enabled = true
 	alice := chat.users[0]
 	mallory, twinA, twinB := roomUser(t, "mallory", "发广告的", false), roomUser(t, "twin1", "同名", false), roomUser(t, "twin2", "同名", false)
 	chat.users = append(chat.users, mallory, twinA, twinB)

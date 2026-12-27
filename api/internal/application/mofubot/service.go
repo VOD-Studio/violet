@@ -247,9 +247,9 @@ func (s *Service) session(ctx context.Context, workers *sync.WaitGroup, healthy 
 			}
 			peer := call.Asker != nil && s.rooms != nil && strings.HasPrefix(call.Function, peerPrefix)
 			// 同一群的两次申请不能相互覆盖。即使有人立刻答复，回执也要排在保存和报告卡片之后。
-			if peer && s.rooms.incoming.add(call.Asker.RoomID, func(context.Context) error {
+			if peer && s.rooms.incoming.push(call.Asker.RoomID, laneTask{drain: true, run: func(context.Context) error {
 				return finish(s.Execute(detached, call))
-			}) {
+			}}) {
 				continue
 			}
 			slots <- struct{}{}
@@ -257,7 +257,7 @@ func (s *Service) session(ctx context.Context, workers *sync.WaitGroup, healthy 
 				defer func() { <-slots }()
 				var result Result
 				if peer {
-					result = failure("busy", "聊天室消息积压，没有发起本次操作")
+					result = failure("busy", "聊天室暂时无法接收请求，没有发起本次操作")
 				} else {
 					result = s.Execute(detached, call)
 				}

@@ -12,6 +12,27 @@ import (
 	app "violet-api/internal/application/mofubot"
 )
 
+func TestChatPolicyBeforeResuming(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/v1/site/chat/policy" || r.ContentLength != 0 {
+			http.Error(w, "invalid policy request", http.StatusBadRequest)
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer key" {
+			http.Error(w, "unknown site", http.StatusUnauthorized)
+			return
+		}
+		_, _ = io.WriteString(w, `{"enabled":true,"admins_only":true}`)
+	}))
+	defer server.Close()
+	policy, err := NewClient(server.URL, "key").ChatPolicy(t.Context())
+	require.NoError(t, err)
+	require.True(t, policy.Enabled)
+	require.True(t, policy.AdminsOnly)
+	_, err = NewClient(server.URL, "wrong").ChatPolicy(t.Context())
+	require.Error(t, err, "不能把查询失败当成允许所有人指挥")
+}
+
 func TestChatCommands(t *testing.T) {
 	status, body := http.StatusOK, `{"commands":[{"name":"roll","aliases":["掷骰子"],"description":"掷骰子","source":"百宝箱","requires_mention":true}]}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

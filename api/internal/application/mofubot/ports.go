@@ -67,6 +67,8 @@ type Client interface {
 	Poll(ctx context.Context) ([]Event, error)
 	// Chat 转交一条站内消息。
 	Chat(ctx context.Context, in Incoming) error
+	// ChatPolicy 读取此刻是否允许继续办理群里的请求，不沿用发卡时的设置。
+	ChatPolicy(ctx context.Context) (ChatPolicy, error)
 	// ChatCommands 列出一个聊天室里现在能用的命令。
 	ChatCommands(ctx context.Context, in CommandsRequest) ([]appchat.BotCommand, error)
 	Finish(ctx context.Context, callID string, result Result) error
@@ -177,6 +179,12 @@ type Incoming struct {
 	Message Message `json:"message"`
 	// Functions 只在回应这条消息时能用，来自本站的聊天室，或持有这个聊天室的其他站点。
 	Functions []ChatFunction `json:"functions,omitempty"`
+}
+
+// ChatPolicy 仅限制谁能指挥机器人，不替代群归属站的执行权限检查。
+type ChatPolicy struct {
+	Enabled    bool `json:"enabled"`
+	AdminsOnly bool `json:"admins_only"`
 }
 
 // CommandsRequest 询问一个聊天室里能用哪些命令。

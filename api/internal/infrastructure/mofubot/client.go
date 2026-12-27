@@ -135,6 +135,12 @@ func (c *Client) Chat(ctx context.Context, in app.Incoming) error {
 	return chatError(c.do(ctx, http.MethodPost, "/v1/site/chat", in, nil))
 }
 
+func (c *Client) ChatPolicy(ctx context.Context) (app.ChatPolicy, error) {
+	var out app.ChatPolicy
+	err := c.do(ctx, http.MethodGet, "/v1/site/chat/policy", nil, &out)
+	return out, err
+}
+
 func (c *Client) ChatCommands(ctx context.Context, in app.CommandsRequest) ([]appchat.BotCommand, error) {
 	var out struct {
 		Commands []appchat.BotCommand `json:"commands"`
@@ -175,11 +181,15 @@ type statusError struct {
 func (e *statusError) Error() string { return fmt.Sprintf("HTTP %d %s", e.status, e.message) }
 
 func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
-	body, err := json.Marshal(in)
-	if err != nil {
-		return err
+	var body io.Reader
+	if in != nil {
+		data, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(data)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.base+path, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
 	if err != nil {
 		return err
 	}
