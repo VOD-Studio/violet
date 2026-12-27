@@ -58,7 +58,7 @@ Browser installation is an explicit maintainer/environment step, not something t
 
 ## Package and publication contract
 
-The source manifest resolves workspace exports to source. pnpm's `publishConfig` rewrites `main`, `types`, and exports to `dist` when packing. Use **pnpm pack/publish**, not an alternate packer that ignores these overrides. The root declaration target is `unstyled.d.ts`, so consumers never need a CSS ambient declaration just to import types.
+The source manifest resolves workspace exports to source. pnpm's `publishConfig` rewrites `main`, `types`, and exports to `dist` when packing. Use **pnpm pack** for these overrides, then publish the verified tarball with the npm CLI, not the source directory. The root declaration target is `unstyled.d.ts`, so consumers never need a CSS ambient declaration just to import types.
 
 The styled source and built root entries, plus all CSS, must remain in `sideEffects`; marking the package globally side-effect-free would remove automatic CSS under tree shaking. Do not add CSS to the unstyled/API entry graphs. The tarball contains only `dist`, both READMEs, changelog, license, and package metadata. API docs, screenshots, examples, scripts, test fixtures, and development instructions remain in the repository; README links use public repository URLs so they also work from npm.
 

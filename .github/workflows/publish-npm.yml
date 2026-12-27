@@ -37,16 +37,15 @@ jobs:
       RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
 
   package:
-    name: Verify and publish ${{ inputs.package }}
+    name: Verify ${{ inputs.package }}
     needs: runner
     if: ${{ !cancelled() && (inputs.publish || needs.runner.result == 'success') }}
-    # npm provenance 要求构建和签发在官方托管机上；dry-run 使用日常选择器。
-    runs-on: ${{ fromJSON(inputs.publish && '["ubuntu-latest"]' || needs.runner.outputs.labels) }}
+    # 只有发布分支的 dry-run 可以使用自托管机。构建和预演不授予 OIDC 权限。
+    runs-on: ${{ fromJSON((inputs.publish || github.ref != 'refs/heads/release/2.0') && '["ubuntu-latest"]' || needs.runner.outputs.labels) }}
     timeout-minutes: 20
-    environment: npm
-    permissions:
-      contents: read
-      id-token: write
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      sha256: ${{ steps.pack.outputs.sha256 }}
     defaults:
       run:
         working-directory: web
@@ -70,9 +69,8 @@ jobs:
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
           node-version: "22"
-          cache: pnpm
+          cache: ${{ !inputs.publish && 'pnpm' || '' }}
           cache-dependency-path: web/pnpm-lock.yaml
-          registry-url: https://registry.npmjs.org
 
       - name: Validate package and release intent
         run: |
@@ -115,30 +113,60 @@ jobs:
           tarballs=("$destination"/*.tgz)
           test "${#tarballs[@]}" -eq 1
           test -f "${tarballs[0]}"
-          printf 'tarball=%s\n' "${tarballs[0]}" >> "$GITHUB_OUTPUT"
+          mv "${tarballs[0]}" "$RUNNER_TEMP/package.tgz"
+          printf 'sha256=%s\n' "$(sha256sum "$RUNNER_TEMP/package.tgz" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
 
       - name: Preview publication
-        env:
-          TARBALL: ${{ steps.pack.outputs.tarball }}
-        run: pnpm publish "$TARBALL" --dry-run --access public --tag "$DIST_TAG" --no-git-checks
+        run: npm publish "$RUNNER_TEMP/package.tgz" --dry-run --ignore-scripts --access public --tag "$DIST_TAG"
 
-      - name: Publish verified package
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        id: upload
         if: inputs.publish
-        env:
-          TARBALL: ${{ steps.pack.outputs.tarball }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          test -n "$NODE_AUTH_TOKEN" || { echo 'Configure NPM_TOKEN in the npm environment.'; exit 1; }
-          pnpm publish "$TARBALL" --access public --tag "$DIST_TAG" --provenance --no-git-checks
+        with:
+          name: npm-${{ inputs.package }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/package.tgz
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
 
-      - name: Record result
+      - name: Record verified package
         env:
-          TARBALL: ${{ steps.pack.outputs.tarball }}
+          SHA256: ${{ steps.pack.outputs.sha256 }}
         run: |
           {
             printf '## @violetjs/%s@%s\n\n' "$PACKAGE" "$EXPECTED_VERSION"
             printf -- '- Commit: %s\n' "$GITHUB_SHA"
             printf -- '- Dist-tag: %s\n' "$DIST_TAG"
-            printf -- '- Published: %s\n' "$SHOULD_PUBLISH"
-            printf -- '- Tarball SHA-256: %s\n' "$(sha256sum "$TARBALL" | cut -d ' ' -f 1)"
+            printf -- '- Publish requested: %s\n' "$SHOULD_PUBLISH"
+            printf -- '- Tarball SHA-256: %s\n' "$SHA256"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Publish ${{ inputs.package }}
+    needs: package
+    # 正式发布会跳过 runner，不能依赖隐含的 success() 判断整条依赖链。
+    if: ${{ !cancelled() && inputs.publish && needs.package.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact_id }}
+          merge-multiple: true
+
+      - name: Publish verified tarball via npm trusted publishing
+        env:
+          SHA256: ${{ needs.package.outputs.sha256 }}
+          DIST_TAG: ${{ inputs.dist_tag }}
+        run: |
+          printf '%s  package.tgz\n' "$SHA256" | sha256sum --check -
+          npm publish ./package.tgz --ignore-scripts --access public --tag "$DIST_TAG" --provenance
