@@ -197,6 +197,23 @@ func TestPeerFunctions(t *testing.T) {
 	assert.True(t, args.Muted)
 	assert.WithinDuration(t, time.Now().Add(30*time.Minute), args.MutedUntil, 5*time.Second)
 
+	// 对方能从执行时起算时，只交代时长，不提前定好解除时间。
+	limit := 525600.0
+	peers.grants.Functions[1].Parameters.Properties["minutes"] = v1.ParameterSchema{Type: "integer", Maximum: &limit}
+	require.Equal(t, "confirmation_required", use(twinA, "peer_member_mute", `{"target":"@发广告的","muted":true,"minutes":30}`).Status)
+	assert.JSONEq(t, `{"target":"mallory@far","muted":true,"minutes":30}`, string(peers.called[2].Arguments))
+	use(twinA, "peer_member_mute", `{"target":"@发广告的","muted":true,"minutes":600000}`)
+	assert.Contains(t, string(peers.called[3].Arguments), "muted_until", "超出对方上限时仍用解除时间")
+	granted := peers.grants.Granted
+	peers.grants.Granted = nil
+	require.Equal(t, "confirmation_required", use(twinA, "peer_member_mute", `{"target":"@发广告的","muted":true,"minutes":60,"reason":"连续发广告。"}`).Status)
+	asked := peers.asked[1]
+	assert.Equal(t, "同名想把「发广告的」禁言 1 小时，原因是连续发广告。", asked.Reason)
+	require.NotNil(t, asked.Continue)
+	assert.Equal(t, "a@far.example", asked.Continue.AskedBy)
+	assert.WithinDuration(t, time.Now().Add(peerAskWindow), asked.Continue.Until, 5*time.Second)
+	peers.grants.Granted = granted
+
 	r = use(twinA, "peer_member_kick", `{"target":"同名"}`)
 	assert.Contains(t, r.Error.Message, "a@far.example、b@far")
 	peers.state = PeerCallState{Status: "done"}
@@ -220,7 +237,7 @@ func TestPeerFunctions(t *testing.T) {
 		assert.Equal(t, "error", refused.Status, name)
 	}
 	assert.Len(t, peers.called, before)
-	assert.Len(t, peers.asked, 1)
+	assert.Len(t, peers.asked, 2)
 	peers.err = appchat.FederationError{Status: http.StatusForbidden}
 	assert.Contains(t, use(twinA, "peer_member_kick", `{"target":"mallory@far"}`).Error.Message, "对方站点的群主和管理员")
 	peers.grants.Granted = nil
@@ -231,5 +248,5 @@ func TestPeerFunctions(t *testing.T) {
 	peers.err = nil
 	peers.grants.Request = &PeerTicket{Status: "pending", ExpiresAt: time.Now().Add(time.Hour)}
 	assert.Equal(t, "already_asked", use(alice, "peer_message_redact", redact).Error.Code)
-	assert.Len(t, peers.asked, 3, "已有申请时不得覆盖")
+	assert.Len(t, peers.asked, 4, "已有申请时不得覆盖")
 }

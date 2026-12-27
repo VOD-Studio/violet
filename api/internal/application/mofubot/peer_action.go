@@ -122,8 +122,8 @@ func (r *Rooms) usePeer(ctx context.Context, call Call, saved *PeerAction, now t
 		return r.performPeer(ctx, room, bot.UserID(), call.ID, f, action, now)
 	}
 	in := PeerGrantRequest{
-		Scope: string(v1.FunctionScopeRoom), Functions: []string{f.Name},
-		Reason: "只在本群使用「" + f.Title + "」。原消息发出后 10 分钟内获准会接着办理，需要本人确认的操作仍会另发确认卡。",
+		Scope: string(v1.FunctionScopeRoom), Functions: []string{f.Name}, Reason: r.peerReason(ctx, f, member, action, members),
+		Continue: &PeerContinue{Until: deadline.UTC(), AskedBy: member.Address},
 	}
 	if member.Local {
 		in.RequestedBy = member.UserID
@@ -175,8 +175,18 @@ func (r *Rooms) performPeer(ctx context.Context, room, bot shared.ID, callID str
 		if err := json.Unmarshal(action.Input.Arguments, &args); err != nil {
 			return Result{}, err
 		}
-		until := now.Add(time.Duration(action.MuteMinutes) * time.Minute).UTC()
-		args["muted_until"], _ = json.Marshal(until.Format(time.RFC3339))
+		var s v1.ParameterSchema
+		ok := false
+		if f.Parameters != nil {
+			s, ok = f.Parameters.Properties["minutes"]
+		}
+		if ok && (s.Maximum == nil || float64(action.MuteMinutes) <= *s.Maximum) {
+			// 确认卡可能过半小时才有人点，时长交给对方从执行时算起。
+			args["minutes"], _ = json.Marshal(action.MuteMinutes)
+		} else {
+			until := now.Add(time.Duration(action.MuteMinutes) * time.Minute).UTC()
+			args["muted_until"], _ = json.Marshal(until.Format(time.RFC3339))
+		}
 		action.Input.Arguments, _ = json.Marshal(args)
 	}
 	state, err := r.peers.Call(ctx, room, bot, action.Input)
@@ -231,7 +241,7 @@ func (r *Rooms) finishPeerCard(room string, card appchat.FederationCard) func(co
 		case v1.CardExpired:
 			result = failure("expired", "没有人答复，已经过期")
 		case v1.CardWithdrawn:
-			result = failure("withdrawn", "申请已经撤回")
+			result = failure("withdrawn", cardNote(answer.Note, "申请已经撤回"))
 		case v1.CardRevoked:
 			result = failure("revoked", "权限已被收回")
 		default:
@@ -247,7 +257,7 @@ func (r *Rooms) resumePeer(ctx context.Context, room, callID string, card appcha
 		return peerFailure(callID, err)
 	}
 	if action == nil || !now.Before(action.Deadline) {
-		return failure("expired", "权限已获准，但原操作已过期，没有执行。请本人重新在群里提出要求")
+		return failure("expired", "权限已获批，但原操作已过期，没有执行。仍需要的话，请本人在群里重新提出")
 	}
 	answer := card.Content.Result
 	var names []string

@@ -24,6 +24,8 @@ const (
 	maxGrantRooms     = 200
 	maxGrantFunctions = 100
 	maxGrantReason    = 200
+	// grantCooldown 是 Kizuna 协议规定的被拒绝后再次申请的间隔。
+	grantCooldown = 24 * time.Hour
 )
 
 // PeerSites 让管理员在 MofuBot 后台管理自动账号在互通站点的权限。
@@ -34,6 +36,8 @@ type PeerSites interface {
 	// SharedRooms 按持有方列出自动账号已加入的非只读群，不查询对端权限。
 	SharedRooms(ctx context.Context, sites []string, bot shared.ID, limit int) (map[string][]GrantRoom, error)
 	HasSharedRoom(ctx context.Context, site string, room, bot shared.ID) (bool, error)
+	// GrantCard 按联邦 ID 返回 bot 发出的一张申请卡片，本站没有收到时返回空。
+	GrantCard(ctx context.Context, card string, bot shared.ID) (*appchat.FederationCard, error)
 	// SharedRoom 返回对方持有、自动账号也在里面的一个群，没有时返回 false。
 	SharedRoom(ctx context.Context, site string, bot shared.ID) (shared.ID, bool, error)
 	// 撤回只影响所指定范围内还没答复的申请，已经获准的权限不变。
@@ -76,6 +80,8 @@ type GrantSite struct {
 type GrantRoom struct {
 	ID   string `json:"id"` // 本站的房间 ID。
 	Name string `json:"name"`
+	// PendingUntil 是本群最近一次申请的答复期限，没有待答复的申请时为空。只看本站收到的卡片，不为列表逐群查询对端。
+	PendingUntil *time.Time `json:"pending_until,omitempty"`
 }
 
 type GrantFunction struct {
@@ -95,6 +101,11 @@ type GrantTicket struct {
 	Reason    string    `json:"reason,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 	ExpiresAt time.Time `json:"expires_at"`
+	// RequestedBy 是发起申请的人显示的名字；RetryAt 是被拒绝后可以再次申请的时间。取不到时为空。
+	RequestedBy string     `json:"requested_by,omitempty"`
+	RetryAt     *time.Time `json:"retry_at,omitempty"`
+	// ContinueUntil 是申请背后那件事的截止时间，此前获准会接着办。
+	ContinueUntil *time.Time `json:"continue_until,omitempty"`
 }
 
 // WithPeerSites 让管理员能在 MofuBot 后台管理自动账号在其他站点的权限。
@@ -186,6 +197,7 @@ func (r *Rooms) manageRoomGrants(ctx context.Context, want GrantsRequest, bot sh
 		out.Problem = grantProblem(err)
 	} else {
 		out.fill(grants, now)
+		r.describeTicket(ctx, out.Request, grants.Request, bot)
 	}
 	return []GrantSite{out}, nil
 }
@@ -213,10 +225,33 @@ func (r *Rooms) grantSites(ctx context.Context, sites []string, bot shared.ID, n
 				return
 			}
 			out[i].fill(grants, now)
+			r.describeTicket(ctx, out[i].Request, grants.Request, bot)
 		})
 	}
 	wait.Wait()
 	return out, nil
+}
+
+// describeTicket 从本站收到的卡片补上发起人和再次申请的时间。卡片只供显示，取不到时照常返回权限。
+func (r *Rooms) describeTicket(ctx context.Context, out *GrantTicket, ticket *PeerTicket, bot shared.ID) {
+	if out == nil || ticket.CardID == "" {
+		return
+	}
+	card, err := r.sites.GrantCard(ctx, ticket.CardID, bot)
+	if err != nil {
+		log.Warn().Err(err).Msg("读取权限申请卡片失败")
+	}
+	if err != nil || card == nil {
+		return
+	}
+	out.RequestedBy = card.People[card.Content.RequestedBy].Name
+	if next := card.Content.Continue; next != nil {
+		out.ContinueUntil = &next.Until
+	}
+	if result := card.Content.Result; out.Status == string(v1.CardRejected) && result != nil && result.At != nil {
+		at := result.At.Add(grantCooldown)
+		out.RetryAt = &at
+	}
 }
 
 func grantProblem(err error) string {

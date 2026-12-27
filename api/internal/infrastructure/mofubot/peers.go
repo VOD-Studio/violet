@@ -29,6 +29,7 @@ type PeerDirectory interface {
 	SharedRoom(ctx context.Context, owner string, member uuid.UUID) (uuid.UUID, error)
 	SharedRooms(ctx context.Context, owners []string, member uuid.UUID, limit int) (map[string][]app.GrantRoom, error)
 	HasSharedRoom(ctx context.Context, owner string, room, member uuid.UUID) (bool, error)
+	GrantCard(ctx context.Context, address string, bot uuid.UUID) (*appchat.FederationCard, error)
 }
 
 // Peers 经 Kizuna 边车的本地接口查询、申请和使用其他站点开放给机器人的功能。
@@ -134,6 +135,10 @@ func (p *Peers) SharedRooms(ctx context.Context, sites []string, bot shared.ID, 
 
 func (p *Peers) HasSharedRoom(ctx context.Context, site string, room, bot shared.ID) (bool, error) {
 	return p.directory.HasSharedRoom(ctx, site, room.UUID(), bot.UUID())
+}
+
+func (p *Peers) GrantCard(ctx context.Context, card string, bot shared.ID) (*appchat.FederationCard, error) {
+	return p.directory.GrantCard(ctx, card, bot.UUID())
 }
 
 func (p *Peers) SharedRoom(ctx context.Context, site string, bot shared.ID) (shared.ID, bool, error) {

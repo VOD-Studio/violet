@@ -26,6 +26,7 @@ type fakeSites struct {
 	sharedRooms    map[string][]GrantRoom
 	roomGrants     map[shared.ID]PeerGrants
 	roomError      error
+	cards          map[string]appchat.FederationCard
 	roomQueries    []shared.ID
 	withdrawnRooms []shared.ID
 }
@@ -45,6 +46,12 @@ func (f *fakeSites) SharedRoom(context.Context, string, shared.ID) (shared.ID, b
 }
 func (f *fakeSites) SharedRooms(context.Context, []string, shared.ID, int) (map[string][]GrantRoom, error) {
 	return f.sharedRooms, nil
+}
+func (f *fakeSites) GrantCard(_ context.Context, card string, _ shared.ID) (*appchat.FederationCard, error) {
+	if c, ok := f.cards[card]; ok {
+		return &c, nil
+	}
+	return nil, nil
 }
 func (f *fakeSites) HasSharedRoom(_ context.Context, site string, room, _ shared.ID) (bool, error) {
 	return slices.ContainsFunc(f.sharedRooms[site], func(r GrantRoom) bool { return r.ID == room.String() }), nil
@@ -222,6 +229,23 @@ func TestManageRoomGrants(t *testing.T) {
 	assert.Equal(t, first.String(), result.Sites[0].RoomID)
 	assert.Empty(t, result.Sites[0].Functions, "群查询失败不显示全站权限")
 	assert.Nil(t, result.Sites[0].Request)
+
+	rejectedAt := now.Add(-time.Hour).UTC()
+	sites.roomError = nil
+	sites.roomGrants[first].Request.Status, sites.roomGrants[first].Request.CardID = "rejected", "card-1"
+	sites.cards = map[string]appchat.FederationCard{"card-1": {
+		People: map[string]appchat.FederationCardPerson{"ahe@here": {Name: "阿禾"}},
+		Content: v1.CardState{
+			CardContent: v1.CardContent{RequestedBy: "ahe@here", Continue: &v1.CardContinue{Until: rejectedAt}},
+			Result:      &v1.CardResult{Status: v1.CardRejected, At: &rejectedAt},
+		},
+	}}
+	ticket := ask(GrantsRequest{Action: "room", Site: "far.example", RoomID: first.String()}).Sites[0].Request
+	assert.Equal(t, "阿禾", ticket.RequestedBy)
+	require.NotNil(t, ticket.ContinueUntil)
+	assert.True(t, ticket.ContinueUntil.Equal(rejectedAt))
+	require.NotNil(t, ticket.RetryAt)
+	assert.True(t, ticket.RetryAt.Equal(rejectedAt.Add(24*time.Hour)))
 
 	require.Nil(t, ask(GrantsRequest{Action: "withdraw_room", Site: "far.example", RoomID: first.String()}).Error)
 	assert.Equal(t, []shared.ID{first}, sites.withdrawnRooms)

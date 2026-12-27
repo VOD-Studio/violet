@@ -300,6 +300,16 @@ func (r *ChatFederationRepository) SharedRoom(ctx context.Context, owner string,
 	return rooms[0], nil
 }
 
+// pendingGrantUntil 取本群最近一张群权限申请卡片的答复期限，已有结果或已经过期时为空。
+//
+// 全站申请的卡片也发在群里，不能算作本群的申请；旧版边车没有写明范围，不显示。
+const pendingGrantUntil = `(SELECT CASE WHEN coalesce(g.content->'result'->>'status', 'pending') IN ('pending', 'answering')
+	AND (g.content->>'expires_at')::timestamptz > now() THEN (g.content->>'expires_at')::timestamptz END
+	FROM chat_federation_messages g JOIN chat_messages gm ON gm.id = g.message_id
+	WHERE g.room_id = shared_rooms.id::uuid AND gm.sender_id = ? AND g.event_type = ? AND gm.deleted_at IS NULL
+		AND g.content->>'kind' = ? AND g.content->>'scope' = 'room'
+	ORDER BY gm.created_at DESC, gm.id DESC LIMIT 1)`
+
 // SharedRooms 单次查询中按持有方限制群数，各站优先显示最近更新的群。
 func (r *ChatFederationRepository) SharedRooms(ctx context.Context, owners []string, member uuid.UUID, limit int) (map[string][]appmofubot.GrantRoom, error) {
 	if len(owners) == 0 {
@@ -313,7 +323,7 @@ func (r *ChatFederationRepository) SharedRooms(ctx context.Context, owners []str
 		OwnerDomain string
 		appmofubot.GrantRoom
 	}
-	if err := db.Table("(?) AS shared_rooms", ranked).Select("id, name, owner_domain").
+	if err := db.Table("(?) AS shared_rooms", ranked).Select("id, name, owner_domain, "+pendingGrantUntil+" AS pending_until", member, v1.EventExtCardCreate, v1.CardKindGrant).
 		Where("room_rank <= ?", limit).Order("owner_domain, room_rank").Scan(&rows).Error; err != nil {
 		return nil, err
 	}

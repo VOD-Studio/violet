@@ -23,6 +23,24 @@ func (r *ChatFederationRepository) Card(ctx context.Context, room, message uuid.
 		}
 		return nil, err
 	}
+	return r.withPeople(db, card)
+}
+
+// GrantCard 按联邦 ID 返回 bot 发出的一张申请卡片，没有收到或已撤回时返回空。
+func (r *ChatFederationRepository) GrantCard(ctx context.Context, address string, bot uuid.UUID) (*appchat.FederationCard, error) {
+	db := r.db.WithContext(ctx)
+	var found struct{ RoomID, MessageID uuid.UUID }
+	err := db.Table("chat_federation_messages f").Select("f.room_id, f.message_id").Joins("JOIN chat_messages m ON m.id = f.message_id").
+		Where("f.federation_id = ? AND f.event_type = ? AND m.sender_id = ? AND m.deleted_at IS NULL", address, v1.EventExtCardCreate, bot).
+		Limit(1).Scan(&found).Error
+	if err != nil || found.MessageID == uuid.Nil {
+		return nil, err
+	}
+	return r.Card(ctx, found.RoomID, found.MessageID)
+}
+
+// withPeople 补上卡片里提到的人在本站的名字和头像。
+func (r *ChatFederationRepository) withPeople(db *gorm.DB, card *appchat.FederationCard) (*appchat.FederationCard, error) {
 	var rows []struct{ Address, Name, Avatar string }
 	if err := db.Table("users u").Select(`coalesce(u.federation_id, u.id::text || '@' || ?) AS address,
 		coalesce(nullif(u.display_name, ''), u.username) AS name, u.avatar_url AS avatar`, r.domain).
