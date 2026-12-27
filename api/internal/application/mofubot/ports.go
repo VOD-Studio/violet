@@ -61,6 +61,12 @@ type Client interface {
 	Push(ctx context.Context, docs []Document) error
 	// SetReleases 替换已经上线的版本，有人问网站更新了什么时 MofuBot 照着回答。
 	SetReleases(ctx context.Context, list []Release) error
+	// LinkChannels 列出用户能在哪些平台绑定账号，以及他已经绑定的。
+	LinkChannels(ctx context.Context, userID string) ([]LinkChannel, error)
+	// StartLink 开始一次绑定，对方在平台上确认以后才算绑好。
+	StartLink(ctx context.Context, user User, channel string) (*LinkStarted, error)
+	// RemoveLink 解除用户自己的一个绑定。
+	RemoveLink(ctx context.Context, userID, channel, person string) error
 	// RevokeIdentities 让已签发的身份在 MofuBot 立即失效。
 	RevokeIdentities(ctx context.Context, grantIDs []string) error
 	// Poll 领取需要执行的调用与要发出的消息。

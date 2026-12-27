@@ -147,6 +147,14 @@ func (f *fakeBot) ChatPolicy(context.Context) (ChatPolicy, error) {
 	return f.policy, f.policyErr
 }
 
+func (f *fakeBot) LinkChannels(_ context.Context, userID string) ([]LinkChannel, error) {
+	return []LinkChannel{{ID: "pf_1", Name: userID}}, nil
+}
+func (f *fakeBot) StartLink(_ context.Context, user User, channel string) (*LinkStarted, error) {
+	return &LinkStarted{Text: channel + " " + user.Name}, nil
+}
+func (f *fakeBot) RemoveLink(context.Context, string, string, string) error { return nil }
+
 func (f *fakeBot) ChatCommands(_ context.Context, in CommandsRequest) ([]appchat.BotCommand, error) {
 	f.asked = append(f.asked, in)
 	return []appchat.BotCommand{{Name: "roll", Source: "百宝箱"}}, nil

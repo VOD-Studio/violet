@@ -406,6 +406,9 @@ none     GET    /mofubot  # 聊天窗口自身
 none     GET    /mofubot/confirmations/{id}  # 聊天窗口自身
 none     POST   /mofubot/confirmations/{id}  # 只能由用户本人确认
 none     POST   /mofubot/identity  # 凭据
+none     DELETE /mofubot/links  # 只能由用户本人在页面上解除
+none     GET    /mofubot/links  # 绑定页自身
+none     POST   /mofubot/links  # 凭据
 public   GET    /music/playlists
 public   GET    /music/playlists/{id}/tracks
 public   GET    /music/songs/search

@@ -14,6 +14,7 @@ import (
 	appchat "violet-api/internal/application/chat"
 	app "violet-api/internal/application/mofubot"
 	domain "violet-api/internal/domain/mofubot"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 const (
@@ -79,6 +80,7 @@ func (c *Client) Connect(ctx context.Context, site app.Site, functions []domain.
 		"emojis":        site.Emojis,
 		"songs":         site.Songs,
 		"grants":        site.Grants,
+		"link_url":      app.LinkPage,
 	}
 	var resp struct {
 		SiteID string `json:"site_id"`
@@ -115,6 +117,46 @@ func (c *Client) Push(ctx context.Context, docs []app.Document) error {
 
 func (c *Client) SetReleases(ctx context.Context, list []app.Release) error {
 	return c.do(ctx, http.MethodPut, "/v1/site/releases", map[string]any{"releases": list}, nil)
+}
+
+func (c *Client) LinkChannels(ctx context.Context, userID string) ([]app.LinkChannel, error) {
+	var out struct {
+		Channels []app.LinkChannel `json:"channels"`
+	}
+	err := c.do(ctx, http.MethodPost, "/v1/site/links", map[string]string{"user_id": userID}, &out)
+	var failure *statusError
+	if errors.As(err, &failure) && failure.status == http.StatusNotFound {
+		return nil, nil // 旧版本的 MofuBot 没有这个接口
+	}
+	return out.Channels, err
+}
+
+func (c *Client) StartLink(ctx context.Context, user app.User, channel string) (*app.LinkStarted, error) {
+	out := &app.LinkStarted{}
+	err := c.do(ctx, http.MethodPost, "/v1/site/links/start", map[string]string{"user_id": user.ID, "user_name": user.Name, "channel": channel}, out)
+	if err != nil {
+		return nil, linkError(err)
+	}
+	return out, nil
+}
+
+func (c *Client) RemoveLink(ctx context.Context, userID, channel, person string) error {
+	return linkError(c.do(ctx, http.MethodPost, "/v1/site/links/remove", map[string]string{"user_id": userID, "channel": channel, "person": person}, nil))
+}
+
+// linkError 把对方已经写给用户看的原因带回来。
+func linkError(err error) error {
+	var failure *statusError
+	if !errors.As(err, &failure) {
+		return err
+	}
+	switch failure.status {
+	case http.StatusBadRequest:
+		return domainshared.BadRequest(failure.message)
+	case http.StatusNotFound:
+		return domainshared.NotFound("这个平台或绑定")
+	}
+	return err
 }
 
 func (c *Client) RevokeIdentities(ctx context.Context, grantIDs []string) error {
