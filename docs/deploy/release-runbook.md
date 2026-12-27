@@ -268,7 +268,7 @@ Go 检查与漏洞扫描从 `api/go.mod` 读取工具链版本；生产与开发
 
 1. 确认 npm 账号拥有 `@violetjs` 作用域及目标包的发布权限。未验证账号权限前，本地打包通过不代表能发布。
 2. 在 GitHub 创建 `npm` environment，限制发布分支为 `release/2.0`，按需设置 required reviewers。
-3. 在该 environment 添加 `NPM_TOKEN`：使用仅授权这两个包或对应作用域的 granular access token，开启自动化发布所需的 bypass 2FA 权限，记录有效期并及时轮换。不要把 token 放进仓库或 README。
+3. 在每个包下次正式发布前，到该包的 npm Settings → [Trusted publishing](https://docs.npmjs.com/trusted-publishers/) 添加 GitHub Actions：组织 `VOD-Studio`、仓库 `violet`、工作流 `publish-npm.yml`、环境 `npm`，允许 `npm publish`。两个包分别绑定，新绑定须在 2 天内首次成功发布，dry-run 不算。无需配置发布 token。
 4. 将发布配置、示例图和文档合入公开的 `release/2.0`。两包 README 的在线图片/API 链接指向该分支；未合入时，新文件不会出现在 npm 页面引用的地址上。
 
 ### 发布前验收
@@ -305,9 +305,9 @@ gh workflow run publish-npm.yml --ref release/2.0 \
   -f package=inkline -f version=0.2.0 -f dist_tag=latest -f publish=true
 ```
 
-推文组件将 `package` 改为 `react-tweet`，`version` 改成其实际版本（初始为 `0.1.0`）。上面的数字只是当前版本示例，不是自动计算的下一个版本；预发布版本使用 `dist_tag=next`。工作流会重新检查并发布所选提交，不自动改版本、创建 tag 或推送代码。正式发布携带 provenance；token 只注入实际发布步骤。
+推文组件将 `package` 改为 `react-tweet`，`version` 改成其实际版本（初始为 `0.1.0`）。上面的数字只是当前版本示例，不是自动计算的下一个版本；预发布版本使用 `dist_tag=next`。工作流会重新检查所选提交，不自动改版本、创建 tag 或推送代码。只有正式发布作业使用 `npm` 环境和 OIDC。它校验 `pnpm pack` 产物的 SHA-256，再用 Node.js 24 自带的 npm 直接发布该文件并生成 provenance，不重新构建。
 
-发布后用 `pnpm view @violetjs/inkline@0.2.0 version dist.integrity`（或对应推文包与版本）核对 registry 结果，并在全新消费项目安装验证。失败时先看是否已经成功写入 npm：已写入的版本不能重发，需修正后递增版本；未写入的鉴权失败先修复环境 token/权限，不以改包名绕过。
+发布后用 `pnpm view @violetjs/inkline@0.2.0 version dist.integrity`（或对应推文包与版本）核对 registry 结果，并在全新消费项目安装验证。失败时先看是否已经成功写入 npm：已写入的版本不能重发，需修正后递增版本；未写入的鉴权失败先核对该包的工作流、环境和发布授权。确认依赖旧 token 的包都已切换后，再撤销旧 token 并删除对应的 GitHub secret。
 
 
 ## Release notes 改写规范
