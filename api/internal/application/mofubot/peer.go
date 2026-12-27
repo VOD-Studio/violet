@@ -182,6 +182,11 @@ func (r *Rooms) peerFunctions(ctx context.Context, room, bot shared.ID, asker st
 		return nil
 	}
 	var out []ChatFunction
+	limit := maxChatFunctions
+	if member.Local {
+		// 为本站成员预留退群槽位，避免对端开放满 24 项功能时挤掉 room_leave。
+		limit--
+	}
 	grants, err := r.peers.Grants(ctx, room, bot)
 	if err != nil {
 		if status, _ := appchat.FederationStatus(err); status >= http.StatusInternalServerError {
@@ -192,7 +197,7 @@ func (r *Rooms) peerFunctions(ctx context.Context, room, bot shared.ID, asker st
 		names := map[string]bool{}
 		for _, f := range grants.Functions {
 			name := peerName(f.Name)
-			if !peerUsable(f) || names[name] || len(out) == maxChatFunctions {
+			if !peerUsable(f) || names[name] || len(out) == limit {
 				continue
 			}
 			names[name] = true
@@ -217,7 +222,7 @@ func (r *Rooms) peerFunctions(ctx context.Context, room, bot shared.ID, asker st
 		}
 	}
 	// 本站成员在跨站群里依然可以自己退出聊天室，不依赖对方是否开放踢人权限。
-	if member.Local && len(out) < maxChatFunctions {
+	if member.Local {
 		out = append(out, localLeaveFunction())
 	}
 	return out

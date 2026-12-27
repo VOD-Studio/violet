@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"testing"
 	"time"
 
@@ -145,6 +146,18 @@ func TestPeerFunctions(t *testing.T) {
 	peers.host = ""
 	assert.Equal(t, []string{"room_leave"}, save(alice, nil, call, false), "本站持有的聊天室用本站的功能")
 	peers.host = "far.example"
+
+	savedFunctions := peers.grants.Functions
+	many := make([]v1.BotFunction, 0, maxChatFunctions)
+	for i := range maxChatFunctions {
+		many = append(many, peerFunction("custom.f"+strconv.Itoa(i), v1.FunctionRiskWrite, v1.FunctionScopeRoom, v1.FunctionAskRoomAdmin, nil))
+	}
+	peers.grants.Functions = many
+	capped := save(alice, nil, call, false)
+	assert.Len(t, capped, maxChatFunctions)
+	assert.Contains(t, capped, localLeave, "对端功能达到上限时仍应为本站成员预留退群槽位")
+	assert.Len(t, save(twinA, nil, call, false), maxChatFunctions, "外站成员仍可使用完整的对端功能上限")
+	peers.grants.Functions = savedFunctions
 
 	use := func(from *domainuser.User, function, args string) Result {
 		id, at := shared.NewID(), time.Now()
