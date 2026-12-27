@@ -7,6 +7,24 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.47](https://github.com/VOD-Studio/violet/compare/v2.34.46...v2.34.47) (2026-12-27)
+
+
+### 新增
+
+* **bot-link:** 增加聊天平台账号的绑定页 ([e5c9aae](https://github.com/VOD-Studio/violet/commit/e5c9aae728ee6ed1c43a3b0d6f8ef8ca51c81d0a))
+* **mofubot:** 增加聊天平台绑定的查询与账号列表 ([692284b](https://github.com/VOD-Studio/violet/commit/692284bafe70866170a80054e1a0dd63269ca162))
+* **mofubot:** 提供绑定其他聊天平台账号的接口 ([472efbe](https://github.com/VOD-Studio/violet/commit/472efbef2c75b6f09675c8453ae58fda40447898))
+* **mofubot:** 绑定 Telegram、QQ 等平台的账号 ([775c308](https://github.com/VOD-Studio/violet/commit/775c3089fda998e419648cd69c95625bc8e11385))
+* **mofubot:** 跨站群按需申请权限并在获批后续办原操作 ([b19f009](https://github.com/VOD-Studio/violet/commit/b19f009e1cc3ad5309800ec7097c6695b16a1d84))
+* **mofubot:** 跨站群按需申请权限并在获批后续办原操作 ([ec35b23](https://github.com/VOD-Studio/violet/commit/ec35b23cbe8b08c292d38c23ef982f99d3ee371e))
+
+
+### 修复
+
+* **mofubot:** 续办前复核指挥权限并在停服时处理完已接收的调用 ([269a9d2](https://github.com/VOD-Studio/violet/commit/269a9d2ef359339af0c9a624ad739b50fbb91d38))
+* **profile:** 已绑定的平台也能从设置页再绑一个账号 ([452015e](https://github.com/VOD-Studio/violet/commit/452015e00e667569e2924c5c92760b69058d3c24))
+
 ## [2.34.46](https://github.com/VOD-Studio/violet/compare/v2.34.45...v2.34.46) (2026-12-27)
 
 
