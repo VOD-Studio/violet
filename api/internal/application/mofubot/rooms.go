@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"io"
 	"regexp"
 	"strings"
 	"sync"
@@ -35,6 +36,8 @@ const (
 	// roomLanes 是同时收发的聊天室数量，一个聊天室的图片读得慢时不耽误其他的。
 	roomLanes   = 8
 	maxIncoming = 8000
+	// maxOutgoingFileSize 是 MofuBot 聊天文件协议允许的单文件上限（10 MB）。
+	maxOutgoingFileSize = 10 << 20
 )
 
 // RoomPorts 收发站内消息所需的能力。
@@ -591,6 +594,8 @@ func (r *Rooms) send(ctx context.Context, out Outgoing) error {
 		if err == nil {
 			return nil
 		}
+		in.Type = domainchat.MessageText
+		in.MediaIDs = nil
 		in.Content = "（文件没有发出来）"
 		var de *shared.DomainError
 		if errors.As(err, &de) && de.Code == shared.CodeBadRequest && de.Message != "" {
@@ -672,9 +677,12 @@ func (r *Rooms) sendFile(ctx context.Context, bot *domainchat.Bot, in appchat.Se
 		return shared.BadRequest("文件格式不正确")
 	}
 	mimeType, _, _ := strings.Cut(strings.TrimPrefix(head, "data:"), ";")
-	data, err := base64.StdEncoding.DecodeString(encoded)
+	data, err := io.ReadAll(io.LimitReader(base64.NewDecoder(base64.StdEncoding, strings.NewReader(encoded)), maxOutgoingFileSize+1))
 	if err != nil {
 		return shared.BadRequest("文件内容无法解码")
+	}
+	if len(data) == 0 || len(data) > maxOutgoingFileSize {
+		return shared.BadRequest("文件不能为空，且不能超过 10MB")
 	}
 	saved, err := r.Media.SaveBotFile(ctx, appmedia.SaveBotMediaInput{
 		OwnerID:      bot.UserID(),

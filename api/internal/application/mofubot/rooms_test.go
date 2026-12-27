@@ -483,8 +483,38 @@ func TestRoomsSendFile(t *testing.T) {
 	require.Error(t, err)
 	require.Len(t, site.sent, 2)
 	assert.Equal(t, domainchat.MessageText, site.sent[1].Type)
+	assert.Empty(t, site.sent[1].MediaIDs)
 	assert.Contains(t, site.sent[1].Content, "文件没有发出来")
 	assert.Contains(t, site.sent[1].Content, "压缩成 zip")
+
+	// 超过 10 MB 协议上限的文件在落盘前被拒绝。
+	site.lose = false
+	oversized := "data:text/plain;base64," + base64.StdEncoding.EncodeToString(make([]byte, maxOutgoingFileSize+1))
+	err = rooms.send(t.Context(), Outgoing{
+		ID:     "out_file_3",
+		RoomID: room,
+		File:   &File{Name: "huge.txt", Data: oversized},
+	})
+	require.Error(t, err)
+	assert.Len(t, site.saved, 1, "超过 10 MB 上限时不得写入媒体存储")
+	require.Len(t, site.sent, 3)
+	assert.Equal(t, domainchat.MessageText, site.sent[2].Type)
+	assert.Empty(t, site.sent[2].MediaIDs)
+	assert.Contains(t, site.sent[2].Content, "10MB")
+
+	// 保存成功但发消息失败时，回退通知必须是纯文本且不携带文件附件。
+	site.refuse = errors.New("send failed")
+	err = rooms.send(t.Context(), Outgoing{
+		ID:     "out_file_4",
+		RoomID: room,
+		File:   &File{Name: "summary.md", Data: dataURL},
+	})
+	require.Error(t, err)
+	assert.Len(t, site.saved, 2)
+	require.Len(t, site.sent, 4)
+	assert.Equal(t, domainchat.MessageText, site.sent[3].Type)
+	assert.Empty(t, site.sent[3].MediaIDs)
+	assert.Equal(t, "（文件没有发出来）", site.sent[3].Content)
 }
 
 func TestRoomsIgnoreDisabledAccount(t *testing.T) {
