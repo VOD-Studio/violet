@@ -2,6 +2,12 @@
 
 All notable changes to `@violetjs/react-tweet` are documented here. Versions follow [Semantic Versioning](https://semver.org/); before 1.0.0, a minor version may include breaking changes.
 
+## 0.3.1 - 2026-12-27
+
+### Changed
+
+- Releases now use npm Trusted Publishing. No changes to rendering, themes, or the data adapter.
+
 ## 0.3.0 - 2026-11-14
 
 ### Added
