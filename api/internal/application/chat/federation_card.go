@@ -50,6 +50,9 @@ func (c FederationCard) Addresses() []string {
 	}
 	add(c.Bot)
 	add(c.Content.RequestedBy)
+	if c.Content.Continue != nil {
+		add(c.Content.Continue.AskedBy)
+	}
 	if c.Content.Image != nil {
 		add(c.Content.Image.User)
 	}

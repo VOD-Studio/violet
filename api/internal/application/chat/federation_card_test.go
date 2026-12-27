@@ -27,3 +27,11 @@ func TestCheckFederationCardAnswer(t *testing.T) {
 	newer.Version++
 	require.Equal(t, conflict, CheckFederationCardAnswer(newer, "a@site-a.example", "site-a.example", false, now), "看不懂的卡片不能答复")
 }
+
+func TestFederationCardAddressesIncludeContinueAsker(t *testing.T) {
+	card := FederationCard{Bot: "bot@a.example", Content: v1.CardState{
+		CardContent: v1.CardContent{Continue: &v1.CardContinue{AskedBy: "guest@b.example"}},
+		Result:      &v1.CardResult{AnsweredBy: "owner@a.example"},
+	}}
+	require.Equal(t, []string{"bot@a.example", "guest@b.example", "owner@a.example"}, card.Addresses())
+}
