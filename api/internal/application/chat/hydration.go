@@ -478,6 +478,10 @@ func (s *Service) hydrateMessageDTO(
 	if err != nil {
 		return MessageDTO{}, err
 	}
+	dto.Card, err = s.messageFederationCard(ctx, message)
+	if err != nil {
+		return MessageDTO{}, err
+	}
 	if message.ReplyToID() != nil {
 		var target *domainchat.Message
 		if cache != nil {

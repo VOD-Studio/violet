@@ -35,6 +35,7 @@ type ChatFederationRepository struct {
 	domain          string
 	uploadDir       string
 	uploadURLPrefix string
+	siteAdmin       func(role string, root bool) bool
 }
 
 func NewChatFederationRepository(db *gorm.DB, domain string) *ChatFederationRepository {
@@ -45,6 +46,28 @@ func NewChatFederationRepository(db *gorm.DB, domain string) *ChatFederationRepo
 func (r *ChatFederationRepository) WithUploadConfig(dir, prefix string) {
 	r.uploadDir = dir
 	r.uploadURLPrefix = upload.CanonicalUploadPrefix(prefix)
+}
+
+// WithSiteAdmin 设置站点管理员的判断方式，决定谁能同意外站机器人的权限申请；不设置时没有人能同意。
+func (r *ChatFederationRepository) WithSiteAdmin(check func(role string, root bool) bool) {
+	r.siteAdmin = check
+}
+
+// isSiteAdmin 只对能登录的本站账号返回 true。
+func (r *ChatFederationRepository) isSiteAdmin(db *gorm.DB, user uuid.UUID) (bool, error) {
+	if r.siteAdmin == nil {
+		return false, nil
+	}
+	var row struct {
+		Role   string
+		IsRoot bool
+	}
+	err := db.Table("users").Select("role, is_root").
+		Where("id = ? AND federation_id IS NULL AND is_active AND deleted_at IS NULL AND email NOT LIKE '%@bot.violet.invalid'", user).Take(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil
+	}
+	return err == nil && r.siteAdmin(row.Role, row.IsRoot), err
 }
 
 var userAddress = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}@[a-z0-9][a-z0-9.-]{0,252}$`)
@@ -383,9 +406,13 @@ func (r *ChatFederationRepository) LocalUser(ctx context.Context, id uuid.UUID) 
 		(row.CanLogin && r.canServeLocalAvatar(ctx, row.AvatarURL) || row.IsBot && r.hasBotAvatar(ctx, row.AvatarURL)) {
 		avatarMediaID = appchat.FormatFederationAvatarMediaID(id, row.AvatarURL)
 	}
+	siteAdmin := false
+	if err == nil {
+		siteAdmin, err = r.isSiteAdmin(r.db.WithContext(ctx), id)
+	}
 	return v1.LocalUser{
 		LocalUserID: row.LocalUserID, DisplayName: row.DisplayName, AvatarURL: row.AvatarURL,
-		AvatarMediaID: avatarMediaID, Bio: row.Bio, FederationID: row.FederationID, IsShadow: row.IsShadow, IsBot: row.IsBot, CanLogin: row.CanLogin,
+		AvatarMediaID: avatarMediaID, Bio: row.Bio, FederationID: row.FederationID, IsShadow: row.IsShadow, IsBot: row.IsBot, CanLogin: row.CanLogin, IsSiteAdmin: siteAdmin,
 		Privacy: v1.UserPrivacySettings{AllowFederatedDM: row.CanLogin && row.AllowDM, ShareReadReceipts: row.CanLogin && row.ShareRead, SharePresence: row.CanLogin && row.SharePresence},
 	}, federationError(err)
 }

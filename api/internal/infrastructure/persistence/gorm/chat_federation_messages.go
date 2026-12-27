@@ -88,6 +88,13 @@ func federationBody(event string, content json.RawMessage, fallback string) (str
 		if poll.Closed {
 			body = "[投票已截止] " + poll.Question
 		}
+	case v1.EventExtCardCreate:
+		var card v1.CardState
+		if json.Unmarshal(content, &card) != nil || strings.TrimSpace(card.Title) == "" {
+			return "", "", invalidFederationInput
+		}
+		// 前缀由本站添加，不经过转义，读取时才认得出来。
+		return shortText(appchat.FederationCardPrefix+appchat.SanitizeFederationText(card.Title), 4000), msgType, nil
 	}
 	if strings.TrimSpace(body) == "" {
 		body = fallback
@@ -316,7 +323,7 @@ func (r *ChatFederationRepository) mutateFederatedMessage(ctx context.Context, r
 		if mutation.Error != nil || mutation.RowsAffected == 0 {
 			return mutation.Error
 		}
-		if !redact && record.SenderFederationID == "" && record.EventType != v1.EventExtPollCreate {
+		if !redact && record.SenderFederationID == "" && record.EventType != v1.EventExtPollCreate && record.EventType != v1.EventExtCardCreate {
 			// An edit echo confirms the wire snapshot. Keep the sender's original content and attachments.
 			return federationMessages(tx, room).Where("f.federation_id = ?", address).Take(&record).Error
 		}
@@ -325,6 +332,10 @@ func (r *ChatFederationRepository) mutateFederatedMessage(ctx context.Context, r
 		}
 		eventType := chat.EventMessageUpdated
 		updates := map[string]any{"message_type": msgType, "content": body, "edited_at": time.Now().UTC()}
+		if record.EventType == v1.EventExtCardCreate {
+			// 卡片只会因答复而更新，不是有人改了内容。
+			delete(updates, "edited_at")
+		}
 		if redact {
 			eventType = chat.EventMessageDeleted
 			updates = map[string]any{"content": "", "deleted_at": time.Now().UTC(), "shared_tweet_id": nil, "music_share": nil}

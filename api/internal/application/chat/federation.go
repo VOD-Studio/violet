@@ -48,6 +48,8 @@ type FederationStore interface {
 	ShadowAvatarMedia(context.Context, uuid.UUID, string) (string, error)
 	RichAction(context.Context, uuid.UUID, uuid.UUID, FederationRichAction) ([]domainchat.Event, error)
 	Poll(context.Context, uuid.UUID, uuid.UUID) (*FederationPoll, error)
+	// Card 返回消息里的机器人卡片；不是卡片时返回 nil。
+	Card(context.Context, uuid.UUID, uuid.UUID) (*FederationCard, error)
 }
 
 type FederationError struct {

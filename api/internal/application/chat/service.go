@@ -68,6 +68,7 @@ type Service struct {
 	federationMediaBatch    func(context.Context, uuid.UUID, []uuid.UUID) (map[uuid.UUID][]v1.MediaItem, error)
 	federationReactionMedia func(context.Context, uuid.UUID, uuid.UUID, string) (v1.MediaItem, bool, error)
 	federationPoll          func(context.Context, uuid.UUID, uuid.UUID) (*FederationPoll, error)
+	federationCard          func(context.Context, uuid.UUID, uuid.UUID) (*FederationCard, error)
 	asyncPush               bool
 	pushMu                  sync.Mutex
 	pushClosed              bool
@@ -365,6 +366,8 @@ type MemberDTO struct {
 type MessageDTO struct {
 	// Poll is set for a Kizuna poll and carries the owner site's current tally.
 	Poll *FederationPoll `json:"poll,omitempty"`
+	// Card is set for a permission request or an action confirmation posted for a bot.
+	Card *FederationCard `json:"card,omitempty"`
 	// ClientMessageID 原始发送幂等键；仅发送者可见，用于合并本地待发送消息。
 	ClientMessageID string `json:"client_message_id,omitempty"`
 	// ID 消息 ID。
@@ -1458,6 +1461,11 @@ func (s *Service) EditMessage(ctx context.Context, in EditMessageInput) (Message
 	} else if poll != nil {
 		return MessageDTO{}, domainshared.BadRequest("投票可结束或撤回")
 	}
+	if card, err := s.messageFederationCard(ctx, message); err != nil {
+		return MessageDTO{}, err
+	} else if card != nil {
+		return MessageDTO{}, domainshared.BadRequest("卡片不能编辑")
+	}
 	if s.customEmojis != nil && in.Content != "" {
 		if err := s.customEmojis.ValidateContent(ctx, in.Content, in.UserID); err != nil {
 			return MessageDTO{}, err
@@ -1881,6 +1889,10 @@ func (s *Service) messageDTOWithReactions(ctx context.Context, message *domainch
 		}
 	}
 	dto.Poll, err = s.messageFederationPoll(ctx, message)
+	if err != nil {
+		return MessageDTO{}, err
+	}
+	dto.Card, err = s.messageFederationCard(ctx, message)
 	if err != nil {
 		return MessageDTO{}, err
 	}

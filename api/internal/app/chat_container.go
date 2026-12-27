@@ -14,11 +14,13 @@ import (
 	appmedia "violet-api/internal/application/media"
 	appshared "violet-api/internal/application/shared"
 	domainchat "violet-api/internal/domain/chat"
+	"violet-api/internal/domain/permission"
 	domainshared "violet-api/internal/domain/shared"
 	gormrepo "violet-api/internal/infrastructure/persistence/gorm"
 	appearancegorm "violet-api/internal/infrastructure/persistence/gorm/chatappearance"
 	infrapush "violet-api/internal/infrastructure/webpush"
 	chathttp "violet-api/internal/interfaces/http/handler/chat"
+	"violet-api/internal/middleware"
 )
 
 // ChatContainer 聚合聊天服务、HTTP handler、SSE handler 与自动账号。
@@ -34,7 +36,7 @@ type ChatContainer struct {
 
 // NewChatContainer 装配聊天领域、持久化与浏览器推送。
 // customEmojiSvc 解析消息正文中的 [name:uuid] 自定义表情占位符。
-func NewChatContainer(db *gorm.DB, cfg *config.Config, customEmojiSvc *appcustomemoji.Service, mediaRefs *appmedia.ReferenceService, music appchat.MusicResolver, bus appshared.EventBus) *ChatContainer {
+func NewChatContainer(db *gorm.DB, cfg *config.Config, customEmojiSvc *appcustomemoji.Service, mediaRefs *appmedia.ReferenceService, music appchat.MusicResolver, checker middleware.PermissionChecker, bus appshared.EventBus) *ChatContainer {
 	repo := gormrepo.NewChatRepository(db)
 	reactionStore := gormrepo.NewChatMessageReactionStore(db)
 	userRepo := gormrepo.NewUserRepository(db)
@@ -78,6 +80,10 @@ func NewChatContainer(db *gorm.DB, cfg *config.Config, customEmojiSvc *appcustom
 		svc.WithFederationMediaBatch(federation.RemoteMediaByMessages)
 		svc.WithFederationReactionMedia(federation.RemoteReactionMedia)
 		svc.WithFederationPoll(federation.Poll)
+		svc.WithFederationCard(federation.Card)
+		federation.WithSiteAdmin(func(role string, root bool) bool {
+			return checker.HasPermission(role, root, permission.AdminAccess.String())
+		})
 	}
 	return &ChatContainer{
 		ChatService:       svc,

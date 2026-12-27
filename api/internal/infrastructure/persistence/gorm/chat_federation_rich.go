@@ -69,6 +69,8 @@ func (r *ChatFederationRepository) RichAction(ctx context.Context, roomID, actor
 			eventType, fallback, payload = v1.EventExtPollCreate, "[投票] "+poll.Question, poll
 		case "vote", "close":
 			return submitFederationPollAction(tx, room, actor, eventID, in)
+		case "card":
+			return r.submitFederationCardAnswer(tx, room, actor, eventID, in)
 		default:
 			return invalidFederationInput
 		}
