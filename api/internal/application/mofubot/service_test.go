@@ -103,6 +103,7 @@ type fakeBot struct {
 	revoked  []string
 	releases [][]Release
 	songs    []SongResult
+	grants   []GrantsResult
 }
 
 func (f *fakeBot) Connect(context.Context, Site, []domain.Function) (string, error) {
@@ -146,6 +147,14 @@ func (f *fakeBot) Finish(_ context.Context, _ string, r Result) error {
 
 func (f *fakeBot) FinishSong(_ context.Context, _ string, r SongResult) error {
 	f.songs = append(f.songs, r)
+	return nil
+}
+
+func (f *fakeBot) FinishGrants(ctx context.Context, _ string, r GrantsResult) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	f.grants = append(f.grants, r)
 	return nil
 }
 

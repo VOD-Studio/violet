@@ -281,6 +281,19 @@ func (r *ChatFederationRepository) Room(ctx context.Context, id uuid.UUID) (v1.R
 	return findFederationRoom(r.db.WithContext(ctx), id)
 }
 
+// SharedRoom 返回 owner 持有、member 也在里面的群，有几个时取最近有动静的；没有时返回 uuid.Nil。
+func (r *ChatFederationRepository) SharedRoom(ctx context.Context, owner string, member uuid.UUID) (uuid.UUID, error) {
+	var rooms []uuid.UUID
+	err := r.db.WithContext(ctx).Table("chat_conversations c").
+		Joins("JOIN chat_federation_rooms f ON f.room_id = c.id AND f.role = 'mirror' AND NOT f.read_only AND f.owner_domain = ?", owner).
+		Joins("JOIN chat_conversation_members m ON m.conversation_id = c.id AND m.user_id = ? AND m.left_at IS NULL", member).
+		Where("c.kind = 'room'").Order("c.updated_at DESC, c.id").Limit(1).Pluck("c.id", &rooms).Error
+	if err != nil || len(rooms) == 0 {
+		return uuid.Nil, err
+	}
+	return rooms[0], nil
+}
+
 // RoomsByIDs 批量读取会话的联邦元数据，消除会话列表 N+1。
 func (r *ChatFederationRepository) RoomsByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]v1.Room, error) {
 	out := make(map[uuid.UUID]v1.Room, len(ids))

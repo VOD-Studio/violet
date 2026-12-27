@@ -76,7 +76,10 @@ type PeerGranted struct {
 // PeerTicket 是一次申请的状态。
 type PeerTicket struct {
 	Status    string    `json:"status"`
+	Functions []string  `json:"functions"`
+	Reason    string    `json:"reason"`
 	CardID    string    `json:"card_id"`
+	CreatedAt time.Time `json:"created_at"`
 	ExpiresAt time.Time `json:"expires_at"`
 }
 

@@ -195,6 +195,7 @@ func (s *Service) session(ctx context.Context, workers *sync.WaitGroup, healthy 
 		log.Warn().Err(err).Msg("读取站点表情失败，MofuBot 暂时不使用它们")
 	}
 	site.Songs = s.songs != nil
+	site.Grants = s.rooms != nil && s.rooms.sites != nil
 	siteID, err := s.client.Connect(ctx, *site, s.catalog)
 	if err != nil {
 		return err
@@ -228,6 +229,10 @@ func (s *Service) session(ctx context.Context, workers *sync.WaitGroup, healthy 
 			if event.Song != nil && s.songs != nil {
 				want := *event.Song
 				workers.Go(func() { s.provide(ctx, want) })
+			}
+			if event.Grants != nil && s.rooms != nil && s.rooms.sites != nil {
+				want := *event.Grants
+				workers.Go(func() { s.answerGrants(ctx, want) })
 			}
 			if event.Call == nil {
 				continue
