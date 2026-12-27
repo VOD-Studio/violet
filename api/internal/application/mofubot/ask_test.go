@@ -20,6 +20,7 @@ func TestAskConfirmsWithTheSender(t *testing.T) {
 	rooms, chat, _, _ := roomSetup(t)
 	s.WithRooms(rooms)
 	s.functions["ban"] = domain.Function{Name: "ban", Title: "封禁", Access: domain.AccessConfirm, Admin: true, Method: "POST", Path: "/ban"}
+	s.functions["my_rooms"] = domain.Function{Name: "my_rooms", Title: "会话列表", Access: domain.AccessConfirm, Method: "GET", Path: "/chat/conversations"}
 	s.functions["save_note"] = domain.Function{Name: "save_note", Title: "记笔记", Access: domain.AccessWrite, Method: "POST", Path: "/me/notes", HasBody: true}
 	site.responses["POST /me/notes"] = Response{Status: 200, Body: []byte(`{"data":{"text":"秘密"}}`)}
 	ctx := t.Context()
@@ -49,7 +50,7 @@ func TestAskConfirmsWithTheSender(t *testing.T) {
 	require.True(t, shared.IsDomainError(err, shared.CodeForbidden))
 	pending, err := s.Pending(ctx, r.Confirmation.ID, userID, "alice-session", "", "")
 	require.NoError(t, err)
-	assert.Equal(t, []Detail{{"对象", "文章：旧文"}, {"编号", "7"}}, pending.Details)
+	assert.Equal(t, []Detail{{Label: "对象", Value: "文章：旧文"}, {Label: "编号", Value: "7"}}, pending.Details)
 	assert.True(t, pending.Danger)
 
 	result, ok, err := s.Decide(ctx, r.Confirmation.ID, true, userID, "alice-session", "", "")
@@ -76,6 +77,7 @@ func TestAskConfirmsWithTheSender(t *testing.T) {
 	for name, refused := range map[string]Result{
 		"读取私人数据":  ask("me", `{}`, fresh()),
 		"公开查询":    ask("get_post", `{"id":"7"}`, fresh()),
+		"要确认的查询":  ask("my_rooms", `{}`, fresh()),
 		"管理功能":    ask("ban", `{}`, fresh()),
 		"参数不完整":   ask("delete_post", `{}`, fresh()),
 		"机器人自己的话": ask("delete_post", `{"id":"7"}`, say(chat.bot.UserID(), time.Now())),

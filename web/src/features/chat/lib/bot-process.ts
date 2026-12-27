@@ -27,8 +27,16 @@ export function isBotReplyActive(reply: BotReply | undefined): boolean {
 	);
 }
 
+/** 把接着想的并进上一步：中间只用了不展示的工具时，会连着送来好几段。 */
+function joinThought(last: BotStep, next: BotStep) {
+	last.text = [last.text, next.text].filter(Boolean).join("\n\n") || undefined;
+	last.ms += next.ms;
+	last.state = next.state;
+	last.problem = next.problem;
+}
+
 /**
- * 整理出按先后排列的步骤。
+ * 整理出按先后排列的步骤，连续的思考合成一步。
  *
  * @param live - 是否还在生成；结束后仍标着进行中的步骤算作停下。
  */
@@ -52,7 +60,7 @@ export function botSteps(reply: BotReply | undefined, live: boolean): BotStep[] 
 		if (call.icon === "check") continue;
 		const stopped = call.status === "running" && !live;
 		const failed = stopped || call.status === "failed";
-		steps.push({
+		const step: BotStep = {
 			key: call.id ?? `${call.name}-${index}`,
 			kind: call.kind === "think" ? "think" : "tool",
 			title: call.name,
@@ -70,7 +78,10 @@ export function botSteps(reply: BotReply | undefined, live: boolean): BotStep[] 
 				{ label: "参数", value: call.arguments ?? "" },
 				{ label: "结果", value: call.result ?? "" },
 			].filter((item) => item.value !== ""),
-		});
+		};
+		const last = steps.at(-1);
+		if (step.kind === "think" && last?.kind === "think") joinThought(last, step);
+		else steps.push(step);
 	}
 	return steps;
 }

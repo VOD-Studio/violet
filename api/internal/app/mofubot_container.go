@@ -77,6 +77,9 @@ func (c *MofuBotContainer) joinRooms(db *gorm.DB, cfg *config.Config, chat *Chat
 		IsAdmin: func(u *domainuser.User) bool {
 			return u.IsActive() && !u.IsShadow() && checker.HasPermission(string(u.Role()), u.IsRoot(), permission.AdminAccess.String())
 		},
+		CanRedact: func(u *domainuser.User) bool {
+			return u.IsActive() && !u.IsShadow() && checker.HasPermission(string(u.Role()), u.IsRoot(), permission.ChatManage.String())
+		},
 	})
 	c.Service.WithRooms(rooms)
 	if cfg.Kizuna.Enabled() {

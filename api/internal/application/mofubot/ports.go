@@ -169,7 +169,7 @@ type Profile struct {
 type Incoming struct {
 	Room    Room    `json:"room"`
 	Message Message `json:"message"`
-	// Functions 只在回应这条消息时能用，来自持有这个聊天室的其他站点。
+	// Functions 只在回应这条消息时能用，来自本站的聊天室，或持有这个聊天室的其他站点。
 	Functions []ChatFunction `json:"functions,omitempty"`
 }
 
@@ -319,10 +319,7 @@ type ResultConfirmation struct {
 	Approver string `json:"approver,omitempty"`
 }
 
-type Detail struct {
-	Label string `json:"label"`
-	Value string `json:"value"`
-}
+type Detail = domain.Detail
 
 func failure(code, message string) Result {
 	return Result{Status: "error", Error: &ResultError{Code: code, Message: message}}

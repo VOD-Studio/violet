@@ -129,7 +129,7 @@ func (f *fakeBot) RevokeIdentities(_ context.Context, ids []string) error {
 	f.revoked = append(f.revoked, ids...)
 	return nil
 }
-func (f *fakeBot) Poll(context.Context) ([]Event, error)     { return nil, nil }
+func (f *fakeBot) Poll(context.Context) ([]Event, error) { return nil, nil }
 func (f *fakeBot) ChatCommands(_ context.Context, in CommandsRequest) ([]appchat.BotCommand, error) {
 	f.asked = append(f.asked, in)
 	return []appchat.BotCommand{{Name: "roll", Source: "百宝箱"}}, nil
@@ -243,7 +243,7 @@ func TestConfirmation(t *testing.T) {
 	}
 	c := ask()
 	require.True(t, c.Danger)
-	require.Equal(t, []Detail{{"对象", "文章：旧文"}, {"编号", "7"}}, c.Details)
+	require.Equal(t, []Detail{{Label: "对象", Value: "文章：旧文"}, {Label: "编号", Value: "7"}}, c.Details)
 	for _, req := range site.requests {
 		require.Equal(t, "GET", req.Method, "确认之前不能执行")
 	}

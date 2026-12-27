@@ -45,6 +45,11 @@ type roomSite struct {
 	posts     map[string]apppost.CreateInput
 	live      []string
 	failLive  error
+
+	// kind 是会话的种类，owner 是群主，older 是更早的消息。
+	kind  domainchat.ConversationKind
+	owner shared.ID
+	older *domainchat.Message
 }
 
 func roomUser(t *testing.T, name, display string, bot bool) *domainuser.User {
@@ -129,10 +134,32 @@ func (s *roomSite) FindMember(_ context.Context, conversation, user shared.ID) (
 	if !s.member {
 		return nil, domainchat.ErrMemberNotFound
 	}
-	return domainchat.NewMember(conversation, user, domainchat.MemberMember, time.Now())
+	role := domainchat.MemberMember
+	if user.Equal(s.owner) {
+		role = domainchat.MemberOwner
+	}
+	return domainchat.NewMember(conversation, user, role, time.Now())
+}
+
+func (s *roomSite) FindByIDForMember(_ context.Context, id, _ shared.ID) (*domainchat.Conversation, error) {
+	return domainchat.ReconstructConversation(id, s.owner, s.kind, "永无止境", nil, time.Now(), time.Now()), nil
+}
+
+func (s *roomSite) ListMembers(ctx context.Context, conversation shared.ID, _ bool) (out []*domainchat.Member, _ error) {
+	for _, u := range s.users {
+		m, err := s.FindMember(ctx, conversation, u.GetID())
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, nil
 }
 
 func (s *roomSite) FindMessage(_ context.Context, _, id shared.ID) (*domainchat.Message, error) {
+	if s.older != nil && s.older.ID().Equal(id) {
+		return s.older, nil
+	}
 	if s.said == nil || !s.said.ID().Equal(id) {
 		return nil, domainchat.ErrMessageNotFound
 	}
@@ -253,7 +280,10 @@ func roomSetup(t *testing.T) (*Rooms, *roomSite, *fakeBot, func()) {
 	site := &roomSite{member: true, tweets: map[string]apptweet.TweetDTO{}, replies: map[string]apptweet.CommentDTO{}, posts: map[string]apppost.CreateInput{}}
 	bot := &fakeBot{}
 	rooms := NewRooms(bot, "mofu", RoomPorts{Accounts: site, Users: site, Members: site, Chat: site, Tweets: site, Media: site, Images: site, Pictures: site, Posts: roomPosts{site},
-		IsAdmin: func(u *domainuser.User) bool { return u.Username().String() == "owner" }})
+		IsAdmin: func(u *domainuser.User) bool {
+			return u.Username().String() == "owner" || u.Username().String() == "editor"
+		},
+		CanRedact: func(u *domainuser.User) bool { return u.Username().String() == "owner" }})
 	site.users = append(site.users, roomUser(t, "alice", "小爱", false))
 	require.NoError(t, rooms.prepare(t.Context()))
 	return rooms, site, bot, func() {

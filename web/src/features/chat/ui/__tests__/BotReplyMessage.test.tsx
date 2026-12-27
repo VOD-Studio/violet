@@ -180,6 +180,27 @@ it("想得久了换说法，并写出用时；思考的内容点开才看得到"
 	vi.useRealTimers();
 });
 
+it("连着想的合成一步，内容按 Markdown 显示，链接不另出卡片", () => {
+	const url = "https://www.bilibili.com/video/BV1xx411c7mD";
+	const { container } = render(
+		view(
+			botMessage({
+				tool_calls: [
+					{ ...thought, id: "t1", text: "**先看权限**", duration_ms: 2000 },
+					{ ...thought, id: "t2", text: undefined, duration_ms: 1000 },
+					{ ...thought, id: "t3", text: `参考 ${url}`, duration_ms: 3000 },
+				],
+			}),
+		),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "想了 6 秒" }));
+	expect(screen.getByText("先看权限").tagName).toBe("STRONG");
+	expect(screen.getByRole("link", { name: url })).toBeTruthy();
+	expect(container.textContent).not.toContain("**");
+	expect(container.querySelectorAll(`a[href*="BV1xx411c7mD"]`)).toHaveLength(1);
+	expect(screen.queryByText("想了想")).toBeNull();
+});
+
 it("只想过、什么也没说的回复不单独占一条", () => {
 	const ponder = { ...thought, text: undefined };
 	expect(isSilentBotReply(botMessage({ tool_calls: [ponder] }, ""))).toBe(true);

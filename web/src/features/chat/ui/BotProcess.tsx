@@ -1,7 +1,7 @@
 import { iconProps } from "@violet/ui";
 import { cn } from "cn";
 import { ChevronRight } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId, useMemo, useState } from "react";
 import {
 	allBotSources,
 	type BotStep,
@@ -16,12 +16,26 @@ import { AgentIcon } from "./agent/AgentIcon";
 import { Elapsed, useElapsedSeconds } from "./agent/Elapsed";
 import { WorkingDots } from "./agent/WorkingDots";
 import { BotSourceIcon, BotSourceList } from "./BotSources";
+import { ChatMessageContent } from "./ChatMessageContent";
 
 /** 叠在一起的网站图标最多几个。 */
 const STACKED_ICONS = 4;
 /** 想得久了依次换的说法，每句显示 {@link PHRASE_SECONDS} 秒。 */
 const THINKING_PHRASES = ["正在想", "再想一想", "理一理思路", "换个角度看看"];
 const PHRASE_SECONDS = 8;
+
+/** 想的内容，按 Markdown 显示。里面的链接只是提到，不另外列出卡片。 */
+function Thought({ text, className }: { text: string; className?: string }) {
+	const body = useMemo(() => ({ links: [], linkOnly: false, displayContent: text }), [text]);
+	return (
+		<ChatMessageContent
+			content={text}
+			variant="bot"
+			separateLinkCards={body}
+			className={className}
+		/>
+	);
+}
 
 /** 展开或收起的内容。收起时不占宽度，展开时按 30rem 计算，气泡不会被里面的内容撑宽。 */
 function Collapse({ open, id, children }: { open: boolean; id?: string; children: ReactNode }) {
@@ -173,7 +187,7 @@ function Step({ step }: { step: BotStep }) {
 			{detailed && (
 				<Collapse id={panelID} open={open}>
 					<div className="ps-6 pb-2 wrap-anywhere">
-						{thinking && <p className="whitespace-pre-wrap">{step.text}</p>}
+						{thinking && step.text && <Thought text={step.text} />}
 						{step.sources.length > 0 && (
 							<BotSourceList sources={step.sources} className="mt-0.5" />
 						)}
@@ -256,7 +270,7 @@ export function BotProcess({ steps, live, writing }: BotProcessProps) {
 			{crew && crew.length > 0 && <AgentCrew tasks={crew} className="pb-1" />}
 			<Collapse id={listID} open={expanded}>
 				{thought ? (
-					<p className="ps-6 pt-0.5 pb-2 wrap-anywhere whitespace-pre-wrap">{thought}</p>
+					<Thought text={thought} className="ps-6 pt-0.5 pb-2 wrap-anywhere" />
 				) : (
 					<ol className="flex flex-col pt-0.5 pb-2">
 						{steps.map((step) => (

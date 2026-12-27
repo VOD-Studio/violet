@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	app "violet-api/internal/application/mofubot"
 	domain "violet-api/internal/domain/mofubot"
 	"violet-api/internal/openapi"
 )
@@ -94,4 +95,21 @@ func TestCatalog(t *testing.T) {
 	require.Contains(t, own.Keywords, "日记")
 	// 卡片说明里提到的功能必须存在，否则模型找不到编号。
 	require.Contains(t, byName, "get_music_songs_search")
+}
+
+// 聊天室里的代办按接口的方法和路径找功能，接口改名时要一起改。
+func TestLocalRoomFunctionsExist(t *testing.T) {
+	raw, err := openapi.JSON()
+	require.NoError(t, err)
+	functions, err := Catalog(raw)
+	require.NoError(t, err)
+	found := map[string]bool{}
+	for _, f := range functions {
+		if f.Delegable() {
+			found[f.Method+" "+f.Path] = true
+		}
+	}
+	for _, target := range app.LocalTargets() {
+		require.True(t, found[target], target)
+	}
 }

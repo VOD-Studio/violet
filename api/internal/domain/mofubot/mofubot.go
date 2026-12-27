@@ -42,15 +42,18 @@ func (a Access) Valid() bool {
 // NeedsConfirmation 是否必须先取得用户本人确认。
 func (a Access) NeedsConfirmation() bool { return a == AccessConfirm || a == AccessDanger }
 
-// Delegable 是否可以在聊天室里让 MofuBot 代办。查询结果会被其他成员看到，因此只有修改可以。
-func (a Access) Delegable() bool { return a == AccessWrite || a.NeedsConfirmation() }
-
 // publicAreas 的结果本来就能公开看到，或者是对方拿来在聊天里讨论的。
 var publicAreas = []string{"/tweets", "/posts/", "/comments/", "/code-runner/", "/link-cards/"}
 
 // Shareable 判断执行结果能否在聊天室里说出来。其余结果可能含有个人资料，只告诉 MofuBot 有没有办好。
 func (f Function) Shareable() bool {
 	return slices.ContainsFunc(publicAreas, func(prefix string) bool { return strings.HasPrefix(f.Path, prefix) })
+}
+
+// Delegable 是否可以在聊天室里让 MofuBot 代办。查询结果会被其他成员看到，因此只有修改可以：
+// 需要确认的查询即使本人同意了，内容也不会告诉 MofuBot，请他确认没有用处。
+func (f Function) Delegable() bool {
+	return f.Method != "GET" && (f.Access == AccessWrite || f.Access.NeedsConfirmation())
 }
 
 // Function 本站开放给 MofuBot 的一项功能。
@@ -113,8 +116,17 @@ type Confirmation struct {
 	Function string `json:"function"`
 	// Arguments 要执行的参数原文。
 	Arguments json.RawMessage `json:"arguments"`
+	// Title 与 Details 是提出时已经写好的卡片内容，为空时由功能和参数得出。
+	Title   string   `json:"title,omitempty"`
+	Details []Detail `json:"details,omitempty"`
 	// ExpiresAt 过期时间，过期后不能再确认。
 	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// Detail 是确认卡片上的一行。
+type Detail struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
 }
 
 // AllowedBy 判断用户在指定时刻能否决定这次操作。
