@@ -26,7 +26,7 @@ const message = (result?: NonNullable<ChatMessage["card"]>["content"]["result"])
 	conversation_id: "r1",
 	sender: { id: "bot", username: "bot", display_name: "莫芙", avatar_url: "" },
 	type: "text",
-	content: "[卡片] 莫芙想要 1 项权限",
+	content: "[卡片] 允许莫芙在本群撤回消息？",
 	reactions: [],
 	is_deleted: false,
 	created_at: "2026-01-01T00:00:00Z",
@@ -39,7 +39,7 @@ const message = (result?: NonNullable<ChatMessage["card"]>["content"]["result"])
 		content: {
 			version: 1,
 			kind: "grant",
-			title: "莫芙想要 1 项权限",
+			title: "允许莫芙在本群撤回消息？",
 			blocks: [
 				{
 					type: "checks",
@@ -49,8 +49,8 @@ const message = (result?: NonNullable<ChatMessage["card"]>["content"]["result"])
 				},
 			],
 			actions: [
-				{ id: "reject", text: "不同意" },
-				{ id: "approve", text: "同意" },
+				{ id: "reject", text: "不授权" },
+				{ id: "approve", text: "授予权限" },
 			],
 			answerers: { site_admin: "site-a.example" },
 			requested_by: "asker@site-b.example",
@@ -88,7 +88,7 @@ describe("FederationCard", () => {
 		const element = await show(message());
 		expect(element.shadowRoot?.textContent).toContain("莫芙");
 		expect(element.answerable).toBe(true);
-		button(element, "同意")?.click();
+		button(element, "授予权限")?.click();
 		expect(mocks.submit).toHaveBeenCalledWith(
 			"r1",
 			{
@@ -103,7 +103,7 @@ describe("FederationCard", () => {
 	it("提交失败时在卡片里说明原因", async () => {
 		mocks.submit.mockRejectedValue(new Error("网络断开了"));
 		const element = await show(message());
-		button(element, "同意")?.click();
+		button(element, "授予权限")?.click();
 		await waitFor(() => expect(element.shadowRoot?.textContent).toContain("网络断开了"));
 	});
 
@@ -111,11 +111,11 @@ describe("FederationCard", () => {
 		mocks.siteAdmin = false;
 		const member = await show(message());
 		expect(member.answerable).toBe(false);
-		expect(button(member, "同意")).toBeUndefined();
+		expect(button(member, "授予权限")).toBeUndefined();
 		cleanup();
 		mocks.siteAdmin = true;
 		const archived = await show(message(), true);
-		expect(button(archived, "同意")).toBeUndefined();
+		expect(button(archived, "授予权限")).toBeUndefined();
 	});
 
 	it("站长可以收回已同意的权限", async () => {
@@ -126,7 +126,7 @@ describe("FederationCard", () => {
 				values: { functions: ["message.redact"] },
 			}),
 		);
-		button(element, "收回")?.click();
+		button(element, "收回权限")?.click();
 		expect(mocks.change).toHaveBeenCalledWith("r1", "m1", "revoke");
 	});
 });
