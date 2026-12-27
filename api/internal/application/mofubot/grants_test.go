@@ -30,9 +30,9 @@ func (f *fakeSites) Sites(context.Context) ([]string, error) {
 func (f *fakeSites) SiteGrants(_ context.Context, site string, _ shared.ID) (PeerGrants, error) {
 	return f.grants[site], f.broken[site]
 }
-func (f *fakeSites) WithdrawGrants(_ context.Context, site string, _ shared.ID) error {
+func (f *fakeSites) WithdrawGrants(ctx context.Context, site string, _ shared.ID) error {
 	f.withdrawn = append(f.withdrawn, site)
-	return nil
+	return ctx.Err()
 }
 func (f *fakeSites) SharedRoom(context.Context, string, shared.ID) (shared.ID, bool, error) {
 	return f.room, f.inRoom, nil
@@ -102,4 +102,11 @@ func TestManageGrants(t *testing.T) {
 
 	require.Nil(t, ask(GrantsRequest{Action: "withdraw", Site: "far.example"}).Error)
 	assert.Equal(t, []string{"far.example"}, sites.withdrawn)
+
+	closed, cancel := context.WithCancel(t.Context())
+	cancel()
+	sent := len(bot.grants)
+	s.answerGrants(closed, GrantsRequest{ID: "grants_2", Action: "withdraw", Site: "far.example", ExpiresAt: now.Add(time.Minute)})
+	require.Len(t, bot.grants, sent+1, "连接断了也要把结果送回去")
+	assert.Nil(t, bot.grants[sent].Error)
 }

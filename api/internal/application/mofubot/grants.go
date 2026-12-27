@@ -88,7 +88,10 @@ func (r *Rooms) WithPeerSites(sites PeerSites) *Rooms {
 }
 
 // answerGrants 办理 MofuBot 后台的一次查看、申请或撤回，并把结果送回去。
+//
+// 申请可能已经在对方那里生效，因此和调用一样不随连接中断而取消，只受有效期限制。
 func (s *Service) answerGrants(ctx context.Context, want GrantsRequest) {
+	ctx = context.WithoutCancel(ctx)
 	work, cancel := context.WithDeadline(ctx, want.ExpiresAt)
 	defer cancel()
 	result := GrantsResult{}
@@ -104,7 +107,7 @@ func (s *Service) answerGrants(ctx context.Context, want GrantsRequest) {
 	result.Sites = sites
 	send, stop := context.WithTimeout(ctx, 30*time.Second)
 	defer stop()
-	if err := s.client.FinishGrants(send, want.ID, result); err != nil && ctx.Err() == nil {
+	if err := s.client.FinishGrants(send, want.ID, result); err != nil {
 		log.Warn().Err(err).Str("action", want.Action).Msg("向 MofuBot 回传权限失败")
 	}
 }

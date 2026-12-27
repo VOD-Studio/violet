@@ -150,7 +150,10 @@ func (f *fakeBot) FinishSong(_ context.Context, _ string, r SongResult) error {
 	return nil
 }
 
-func (f *fakeBot) FinishGrants(_ context.Context, _ string, r GrantsResult) error {
+func (f *fakeBot) FinishGrants(ctx context.Context, _ string, r GrantsResult) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	f.grants = append(f.grants, r)
 	return nil
 }
