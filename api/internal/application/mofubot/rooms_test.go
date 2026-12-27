@@ -280,7 +280,10 @@ func roomSetup(t *testing.T) (*Rooms, *roomSite, *fakeBot, func()) {
 	site := &roomSite{member: true, tweets: map[string]apptweet.TweetDTO{}, replies: map[string]apptweet.CommentDTO{}, posts: map[string]apppost.CreateInput{}}
 	bot := &fakeBot{}
 	rooms := NewRooms(bot, "mofu", RoomPorts{Accounts: site, Users: site, Members: site, Chat: site, Tweets: site, Media: site, Images: site, Pictures: site, Posts: roomPosts{site},
-		IsAdmin: func(u *domainuser.User) bool { return u.Username().String() == "owner" }})
+		IsAdmin: func(u *domainuser.User) bool {
+			return u.Username().String() == "owner" || u.Username().String() == "editor"
+		},
+		CanRedact: func(u *domainuser.User) bool { return u.Username().String() == "owner" }})
 	site.users = append(site.users, roomUser(t, "alice", "小爱", false))
 	require.NoError(t, rooms.prepare(t.Context()))
 	return rooms, site, bot, func() {

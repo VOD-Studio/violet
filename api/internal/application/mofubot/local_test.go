@@ -30,7 +30,8 @@ func TestLocalRoomFunctions(t *testing.T) {
 		s.functions[name] = f
 	}
 	alice, admin, bob := chat.users[0], roomUser(t, "owner", "站长", false), roomUser(t, "bob", "发广告的", false)
-	chat.users = append(chat.users, admin, bob, roomUser(t, "twin1", "同名", false), roomUser(t, "twin2", "同名", false))
+	editor := roomUser(t, "editor", "编辑", false)
+	chat.users = append(chat.users, admin, bob, editor, roomUser(t, "twin1", "同名", false), roomUser(t, "twin2", "同名", false))
 	chat.kind, chat.owner = domainchat.ConversationRoom, admin.GetID()
 	room := domainchat.ReconstructConversation(shared.NewID(), chat.owner, chat.kind, "永无止境", nil, time.Now(), time.Now())
 
@@ -46,6 +47,8 @@ func TestLocalRoomFunctions(t *testing.T) {
 	}
 	assert.Equal(t, []string{localRemove, localRename, localLeave}, offered(alice))
 	assert.Equal(t, []string{localRemove, localRename, localRedact, localLeave}, offered(admin), "只有管理员能撤回消息")
+
+	assert.NotContains(t, offered(editor), localRedact, "能进后台但不能管理聊天")
 
 	message := func(from *domainuser.User, text string) *domainchat.Message {
 		return domainchat.ReconstructMessage(shared.NewID(), room.ID(), from.GetID(), domainchat.MessageText, text, nil, nil, nil, "k", nil, nil, nil, nil, nil, time.Now(), time.Now())
@@ -92,6 +95,7 @@ func TestLocalRoomFunctions(t *testing.T) {
 		"不是群主改名":  use(alice, localRename, `{"title":"x"}`),
 		"没有新名字":   use(admin, localRename, `{}`),
 		"不是管理员撤回": use(alice, localRedact, `{"message":"`+chat.older.ID().String()+`"}`),
+		"只能进后台":   use(editor, localRedact, `{"message":"`+chat.older.ID().String()+`"}`),
 		"没有这条消息":  use(admin, localRedact, `{"message":"`+shared.NewID().String()+`"}`),
 		"参数不是对象":  use(admin, localRemove, `[]`),
 		"对方已经不在群里": func() Result {

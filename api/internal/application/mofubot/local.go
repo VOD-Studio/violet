@@ -49,7 +49,7 @@ func localParameters(name, kind, description, format string) json.RawMessage {
 }
 
 // localFunctions 列出在本站持有的聊天室里能用的功能。模型不知道聊天室和成员的编号，只填名字。
-func localFunctions(kind domainchat.ConversationKind, admin bool) []ChatFunction {
+func localFunctions(kind domainchat.ConversationKind, redact bool) []ChatFunction {
 	var out []ChatFunction
 	if kind == domainchat.ConversationRoom {
 		out = append(out,
@@ -60,9 +60,9 @@ func localFunctions(kind domainchat.ConversationKind, admin bool) []ChatFunction
 				Description: "修改这个聊天室的名字，只有群主能叫你用。" + noGrant,
 				Parameters:  localParameters("title", "string", "新的名字", "")})
 	}
-	if admin {
+	if redact {
 		out = append(out, ChatFunction{Name: localRedact, Title: "撤回消息", Risk: "confirm",
-			Description: "撤回（删除）这个聊天室里的一条消息，只有网站管理员能叫你用。" + noGrant,
+			Description: "撤回（删除）这个聊天室里的一条消息，只有能管理聊天的管理员能叫你用。" + noGrant,
 			Parameters:  localParameters("message", "string", "要撤回的消息", "chat-message")})
 	}
 	return append(out, ChatFunction{Name: localLeave, Title: "退出聊天室", Risk: "confirm",
@@ -70,20 +70,24 @@ func localFunctions(kind domainchat.ConversationKind, admin bool) []ChatFunction
 }
 
 // roomFunctions 列出 asker 在这个聊天室里能让自动账号使用的功能。
-func (r *Rooms) roomFunctions(ctx context.Context, conversation *domainchat.Conversation, bot shared.ID, asker string, admin bool) []ChatFunction {
+func (r *Rooms) roomFunctions(ctx context.Context, conversation *domainchat.Conversation, bot shared.ID, asker string) ([]ChatFunction, error) {
 	if r.peers != nil {
 		// 查不到由谁持有时不附上，免得把别人的聊天室当成本站的。
 		lookup, cancel := context.WithTimeout(ctx, peerLookup)
 		host, err := r.peers.Host(lookup, conversation.ID())
 		cancel()
 		if err != nil {
-			return nil
+			return nil, nil
 		}
 		if host != "" {
-			return r.peerFunctions(ctx, conversation.ID(), bot, asker)
+			return r.peerFunctions(ctx, conversation.ID(), bot, asker), nil
 		}
 	}
-	return localFunctions(conversation.Kind(), admin)
+	redact, err := r.allowed(ctx, asker, r.CanRedact)
+	if err != nil {
+		return nil, err
+	}
+	return localFunctions(conversation.Kind(), redact), nil
 }
 
 // localCall 是换算成接口参数的一次代办。
@@ -187,12 +191,12 @@ func (r *Rooms) resolveLocal(ctx context.Context, call Call, now time.Time) (*lo
 		if err != nil {
 			return nil, refuse("invalid_arguments", "找不到要撤回的消息")
 		}
-		admin, err := r.isAdmin(ctx, asker.String())
+		redact, err := r.allowed(ctx, asker.String(), r.CanRedact)
 		if err != nil {
 			return nil, err
 		}
-		if !admin {
-			return nil, refuse("forbidden", "只有网站管理员可以撤回消息")
+		if !redact {
+			return nil, refuse("forbidden", "只有能管理聊天的管理员可以撤回消息，对方没有这个权限")
 		}
 		found, err := r.Members.FindMessage(ctx, room, id)
 		if shared.IsDomainError(err, shared.CodeNotFound) || err == nil && found.DeletedAt() != nil {

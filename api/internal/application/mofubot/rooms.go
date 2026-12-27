@@ -50,6 +50,8 @@ type RoomPorts struct {
 	Posts    RoomPosts
 	// IsAdmin 判断用户能否进入后台。
 	IsAdmin func(*domainuser.User) bool
+	// CanRedact 判断用户能否撤回别人的聊天消息，与删除消息的接口要求相同。
+	CanRedact func(*domainuser.User) bool
 }
 
 // Accounts 管理 MofuBot 使用的自动账号。
@@ -295,13 +297,15 @@ func (r *Rooms) MessageSaved(conversation *domainchat.Conversation, message appc
 			return nil // 正在生成的自动回复还没有正文
 		}
 		if !message.Sender.IsBot {
-			if in.Message.Sender.Admin, err = r.isAdmin(ctx, message.Sender.ID); err != nil {
+			if in.Message.Sender.Admin, err = r.allowed(ctx, message.Sender.ID, r.IsAdmin); err != nil {
 				return err
 			}
 		}
 		// 其他站点只认 @ 它或回复它的消息，其余的附上也用不了。
 		if !message.Sender.IsBot && !direct && !edited && (in.Message.Mentioned || in.Message.Quote != nil && in.Message.Quote.Self) {
-			in.Functions = r.roomFunctions(ctx, conversation, bot.UserID(), message.Sender.ID, in.Message.Sender.Admin)
+			if in.Functions, err = r.roomFunctions(ctx, conversation, bot.UserID(), message.Sender.ID); err != nil {
+				return err
+			}
 		}
 		return r.client.Chat(ctx, in)
 	})
@@ -323,13 +327,14 @@ func (r *Rooms) Commands(ctx context.Context, conversation *domainchat.Conversat
 	return list, err
 }
 
-func (r *Rooms) isAdmin(ctx context.Context, id string) (bool, error) {
+// allowed 按编号查出用户，再用 check 判断。
+func (r *Rooms) allowed(ctx context.Context, id string, check func(*domainuser.User) bool) (bool, error) {
 	userID, err := shared.ParseID(id)
 	if err != nil {
 		return false, nil
 	}
 	users, err := r.Users.FindByIDs(ctx, []shared.ID{userID})
-	return len(users) == 1 && r.IsAdmin(users[0]), err
+	return len(users) == 1 && check(users[0]), err
 }
 
 func (r *Rooms) image(ctx context.Context, media appchat.MediaDTO) string {
@@ -472,7 +477,7 @@ func (r *Rooms) forwardComment(ctx context.Context, tweetID string, comment appt
 	message := r.comment(comment, bot)
 	message.Mentioned = true
 	if !message.Sender.Automated {
-		if message.Sender.Admin, err = r.isAdmin(ctx, message.Sender.ID); err != nil {
+		if message.Sender.Admin, err = r.allowed(ctx, message.Sender.ID, r.IsAdmin); err != nil {
 			return err
 		}
 	}
