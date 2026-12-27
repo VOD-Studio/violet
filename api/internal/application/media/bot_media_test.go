@@ -148,3 +148,54 @@ func TestSaveBotVoiceReusesFile(t *testing.T) {
 		t.Fatal("文件已经不在时应重新保存")
 	}
 }
+
+func TestSaveBotFile(t *testing.T) {
+	tmp := t.TempDir()
+	repo := &botMediaRepo{}
+	svc := NewUploadService(repo, nil, storage.NewLocalStorage(tmp, "/uploads/"), nil, filepath.Join(tmp, "chunks"), tmp, "/uploads/")
+	owner := domainshared.NewID()
+
+	pdf := []byte("%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n")
+	got, err := svc.SaveBotFile(context.Background(), SaveBotMediaInput{
+		OwnerID: owner, OriginalName: "../report.pdf", MIMEType: "application/pdf", Data: pdf,
+	})
+	if err != nil {
+		t.Fatalf("SaveBotFile(pdf) error = %v", err)
+	}
+	if repo.saved == nil || repo.saved.Purpose() != domainupload.PurposeChatFile || repo.saved.OriginalName() != "report.pdf" {
+		t.Fatalf("saved file = %#v", repo.saved)
+	}
+	if got.MIMEType != "application/pdf" || got.Size != int64(len(pdf)) {
+		t.Fatalf("got = %#v", got)
+	}
+
+	md := []byte("# Notes\nhello\n")
+	gotMD, err := svc.SaveBotFile(context.Background(), SaveBotMediaInput{
+		OwnerID: owner, OriginalName: "notes.md", MIMEType: "text/markdown", Data: md,
+	})
+	if err != nil {
+		t.Fatalf("SaveBotFile(md) error = %v", err)
+	}
+	if gotMD.MIMEType != "text/markdown" {
+		t.Fatalf("gotMD = %#v", gotMD)
+	}
+
+	for _, tc := range []struct {
+		name string
+		data []byte
+	}{
+		{name: "page.html", data: []byte("<html><body>hi</body></html>")},
+		{name: "icon.svg", data: []byte("<svg></svg>")},
+		{name: "run.exe", data: []byte("MZ...")},
+		{name: "fake.pdf", data: []byte("not a pdf")},
+		{name: "empty.txt", data: nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := svc.SaveBotFile(context.Background(), SaveBotMediaInput{
+				OwnerID: owner, OriginalName: tc.name, Data: tc.data,
+			}); err == nil {
+				t.Fatalf("expected error for %s", tc.name)
+			}
+		})
+	}
+}
