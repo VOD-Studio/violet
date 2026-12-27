@@ -71,7 +71,7 @@ func (c *MofuBotContainer) joinRooms(db *gorm.DB, cfg *config.Config, chat *Chat
 		Chat:     chat.ChatService,
 		Tweets:   tweet.TweetService,
 		Media:    media.UploadService,
-		Images:   inframofubot.NewImages(cfg.UploadDir, cfg.UploadPathPrefix, cfg.Kizuna.LocalURL, cfg.Kizuna.Secret),
+		Images:   inframofubot.NewImages(cfg.UploadDir, cfg.UploadPathPrefix, cfg.Kizuna.LocalURL, cfg.Kizuna.Secret).WithFiles(chat.ChatService.FileForViewer),
 		Pictures: inframofubot.Pictures{},
 		Posts:    post.PostService,
 		IsAdmin: func(u *domainuser.User) bool {

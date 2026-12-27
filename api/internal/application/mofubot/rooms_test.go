@@ -253,8 +253,26 @@ func (s *roomSite) SaveBotVoice(ctx context.Context, in appmedia.SaveBotMediaInp
 	return s.SaveBotMedia(ctx, in)
 }
 
+func (s *roomSite) SaveBotFile(_ context.Context, in appmedia.SaveBotMediaInput) (appmedia.BotMediaDTO, error) {
+	if s.lose {
+		return appmedia.BotMediaDTO{}, shared.BadRequest("不支持发送这种文件，可以压缩成 zip 再发")
+	}
+	s.saved = append(s.saved, in)
+	return appmedia.BotMediaDTO{ID: uuid.NewString(), MIMEType: in.MIMEType, Size: int64(len(in.Data))}, nil
+}
+
 func (s *roomSite) VoiceURL(_ context.Context, address, mime string) string {
 	return "data:" + mime + ";base64," + address
+}
+
+func (s *roomSite) FileURL(_ context.Context, _, _, _, _ shared.ID, address, _, mime string) string {
+	if strings.HasPrefix(address, "/api/v1/chat/readable/") {
+		if mime == "" {
+			mime = "text/plain"
+		}
+		return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString([]byte("file-body"))
+	}
+	return ""
 }
 
 func (s *roomSite) CompressVoice(_ context.Context, _ string, data []byte) (string, []byte, error) {
@@ -413,15 +431,60 @@ func TestRoomsFollowPersona(t *testing.T) {
 
 func TestRoomsForwardFileNameOnly(t *testing.T) {
 	rooms, site, bot, flush := roomSetup(t)
-	rooms.MessageSaved(channel(t), appchat.MessageDTO{
+	room := channel(t)
+	// 读不到（如超限）时退回仅传文件名。
+	rooms.MessageSaved(room, appchat.MessageDTO{
 		ID: uuid.NewString(), Sender: appchat.UserDTO{ID: site.users[0].GetID().String()}, Type: "file", Content: "看看这份",
 		Media:     []appchat.MediaDTO{{URL: "/api/v1/chat/file", MIMEType: "image/png", Name: "原图.png"}},
 		CreatedAt: time.Now().Format(time.RFC3339Nano),
 	}, nil, false)
+	// 可读取的文件（含跨站其他机器人发来的文件）会随 Files 一并转交。
+	rooms.MessageSaved(room, appchat.MessageDTO{
+		ID: uuid.NewString(), Sender: appchat.UserDTO{ID: uuid.NewString(), DisplayName: "远端机器人", IsBot: true}, Type: "file", Content: "发一份报告",
+		Media:     []appchat.MediaDTO{{ID: uuid.NewString(), URL: "/api/v1/chat/readable/report.md", MIMEType: "text/markdown", Name: "report.md"}},
+		CreatedAt: time.Now().Format(time.RFC3339Nano),
+	}, nil, false)
 	flush()
-	require.Len(t, bot.chat, 1)
+	require.Len(t, bot.chat, 2)
 	assert.Equal(t, "看看这份（发了文件：原图.png）", bot.chat[0].Message.Text)
 	assert.Empty(t, bot.chat[0].Message.Images, "图片文件不当图片转交")
+	assert.Empty(t, bot.chat[0].Message.Files)
+
+	assert.True(t, bot.chat[1].Message.Sender.Automated)
+	require.Len(t, bot.chat[1].Message.Files, 1)
+	assert.Equal(t, "report.md", bot.chat[1].Message.Files[0].Name)
+	assert.Equal(t, "data:text/markdown;base64,"+base64.StdEncoding.EncodeToString([]byte("file-body")), bot.chat[1].Message.Files[0].Data)
+}
+
+func TestRoomsSendFile(t *testing.T) {
+	rooms, site, _, _ := roomSetup(t)
+	room := uuid.NewString()
+	dataURL := "data:text/markdown;base64," + base64.StdEncoding.EncodeToString([]byte("# Summary\n"))
+	require.NoError(t, rooms.send(t.Context(), Outgoing{
+		ID:     "out_file_1",
+		RoomID: room,
+		Text:   "请查收",
+		File:   &File{Name: "summary.md", Data: dataURL},
+	}))
+	require.Len(t, site.saved, 1)
+	assert.Equal(t, "summary.md", site.saved[0].OriginalName)
+	assert.Equal(t, "# Summary\n", string(site.saved[0].Data))
+	require.Len(t, site.sent, 1)
+	assert.Equal(t, domainchat.MessageFile, site.sent[0].Type)
+	assert.Equal(t, "请查收", site.sent[0].Content)
+	assert.Len(t, site.sent[0].MediaIDs, 1)
+
+	site.lose = true
+	err := rooms.send(t.Context(), Outgoing{
+		ID:     "out_file_2",
+		RoomID: room,
+		File:   &File{Name: "run.exe", Data: dataURL},
+	})
+	require.Error(t, err)
+	require.Len(t, site.sent, 2)
+	assert.Equal(t, domainchat.MessageText, site.sent[1].Type)
+	assert.Contains(t, site.sent[1].Content, "文件没有发出来")
+	assert.Contains(t, site.sent[1].Content, "压缩成 zip")
 }
 
 func TestRoomsIgnoreDisabledAccount(t *testing.T) {

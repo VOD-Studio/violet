@@ -96,3 +96,26 @@ func TestLinks(t *testing.T) {
 	status, body = http.StatusNotFound, `{"error":{"code":"not_found"}}`
 	require.ErrorAs(t, client.RemoveLink(t.Context(), "42", "pf_1", "5"), &shown)
 }
+
+func TestConnectDeclaresFiles(t *testing.T) {
+	var hello string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/site":
+			raw, err := io.ReadAll(r.Body)
+			require.NoError(t, err)
+			hello = string(raw)
+			_, _ = io.WriteString(w, `{"site_id":"s1"}`)
+		case "/v1/site/functions":
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	siteID, err := NewClient(server.URL, "key").Connect(t.Context(), app.Site{Name: "站", URL: "https://example.com"}, nil)
+	require.NoError(t, err)
+	require.Equal(t, "s1", siteID)
+	require.Contains(t, hello, `"files":true`)
+}

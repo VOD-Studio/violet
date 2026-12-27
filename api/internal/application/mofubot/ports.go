@@ -208,13 +208,23 @@ type Room struct {
 	Comments bool   `json:"comments,omitempty"`
 }
 
+// File 随聊天消息附带的一个文件，字段与接入协议一致。
+type File struct {
+	// Name 是文件名（包含扩展名）。
+	Name string `json:"name"`
+	// Data 是 base64 编码的 data URL。
+	Data string `json:"data"`
+}
+
 type Message struct {
 	ID     string   `json:"id"`
 	Sender Sender   `json:"sender"`
 	Text   string   `json:"text"`
 	Images []string `json:"images,omitempty"`
 	// Voice 一段语音，data URL。
-	Voice   string `json:"voice,omitempty"`
+	Voice string `json:"voice,omitempty"`
+	// Files 随消息附带的文件，最多 4 个。
+	Files   []File `json:"files,omitempty"`
 	ReplyTo string `json:"reply_to,omitempty"`
 	// Quote 被回复的消息，MofuBot 加入之前的消息它自己查不到。
 	Quote     *Quote    `json:"quote,omitempty"`
@@ -253,6 +263,8 @@ type Outgoing struct {
 	Image string `json:"image"`
 	// Voice data URL 形式的语音，此时 Text 是说的内容。
 	Voice string `json:"voice"`
+	// File 要发送的文件附件，原始大小不超过 10 MB。
+	File *File `json:"file"`
 	// Card 要用本站卡片分享的内容，种类见 Cards。
 	Card *Card `json:"card"`
 	// Process 不为空时这条发言还在写，同一个 ID 会多次送达，每次都是完整内容。
