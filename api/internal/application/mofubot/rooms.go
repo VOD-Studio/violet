@@ -127,9 +127,10 @@ type Rooms struct {
 	outgoing *lanes
 	// avatar 是上一次换上的头像，只在 Introduce 排队的任务里读写。
 	avatar string
-	// peers 与 cards 在没有接入 Kizuna 时为 nil。
+	// peers、cards 与 sites 在没有接入 Kizuna 时为 nil。
 	peers PeerRooms
 	cards PeerCards
+	sites PeerSites
 	// later 过一段时间再执行，测试时换成立即执行。
 	later func(time.Duration, func())
 }

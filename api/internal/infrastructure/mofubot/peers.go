@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,6 +25,8 @@ type PeerDirectory interface {
 	Room(ctx context.Context, room uuid.UUID) (v1.Room, error)
 	Members(ctx context.Context, room uuid.UUID) (v1.RoomMemberListResponse, error)
 	MessageAddress(ctx context.Context, room, message uuid.UUID) (string, error)
+	// SharedRoom 返回 owner 持有、member 也在里面的一个群，没有时返回 uuid.Nil。
+	SharedRoom(ctx context.Context, owner string, member uuid.UUID) (uuid.UUID, error)
 }
 
 // Peers 经 Kizuna 边车的本地接口查询、申请和使用其他站点开放给机器人的功能。
@@ -39,7 +42,10 @@ func NewPeers(directory PeerDirectory, local, secret, domain string) *Peers {
 	}}
 }
 
-var _ app.PeerRooms = (*Peers)(nil)
+var (
+	_ app.PeerRooms = (*Peers)(nil)
+	_ app.PeerSites = (*Peers)(nil)
+)
 
 func (p *Peers) Host(ctx context.Context, room shared.ID) (string, error) {
 	found, err := p.directory.Room(ctx, room.UUID())
@@ -84,6 +90,39 @@ func (p *Peers) RequestGrants(ctx context.Context, room, bot shared.ID, in app.P
 		LocalRoomID string `json:"local_room_id"`
 		app.PeerGrantRequest
 	}{room.String(), in}, &out)
+}
+
+func (p *Peers) Sites(ctx context.Context) ([]string, error) {
+	var list struct {
+		Items []struct {
+			Domain  string `json:"domain"`
+			Blocked bool   `json:"blocked"`
+		} `json:"items"`
+	}
+	if err := p.do(ctx, http.MethodGet, "/local/v1/peers", nil, &list); err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(list.Items))
+	for _, peer := range list.Items {
+		if !peer.Blocked {
+			out = append(out, peer.Domain)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+func (p *Peers) SiteGrants(ctx context.Context, site string, bot shared.ID) (out app.PeerGrants, err error) {
+	return out, p.do(ctx, http.MethodGet, grantsPath(bot)+"?peer="+url.QueryEscape(site), nil, &out)
+}
+
+func (p *Peers) WithdrawGrants(ctx context.Context, site string, bot shared.ID) error {
+	return p.do(ctx, http.MethodDelete, grantsPath(bot)+"?peer="+url.QueryEscape(site), nil, new(app.PeerGrants))
+}
+
+func (p *Peers) SharedRoom(ctx context.Context, site string, bot shared.ID) (shared.ID, bool, error) {
+	room, err := p.directory.SharedRoom(ctx, site, bot.UUID())
+	return shared.IDFromUUID(room), room != uuid.Nil, err
 }
 
 func (p *Peers) Call(ctx context.Context, room, bot shared.ID, in app.PeerCall) (out app.PeerCallState, err error) {

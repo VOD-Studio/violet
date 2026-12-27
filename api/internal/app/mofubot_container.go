@@ -84,7 +84,7 @@ func (c *MofuBotContainer) joinRooms(db *gorm.DB, cfg *config.Config, chat *Chat
 	c.Service.WithRooms(rooms)
 	if cfg.Kizuna.Enabled() {
 		peers := inframofubot.NewPeers(gormrepo.NewChatFederationRepository(db, cfg.Kizuna.Domain), cfg.Kizuna.LocalURL, cfg.Kizuna.Secret, cfg.Kizuna.Domain)
-		rooms.WithPeers(peers, c.store)
+		rooms.WithPeers(peers, c.store).WithPeerSites(peers)
 	}
 	if music.Service.Status().Configured {
 		c.Service.WithSongs(music.Service, inframofubot.NewAudio())

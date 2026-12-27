@@ -14,7 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	appchat "violet-api/internal/application/chat"
+	appmofubot "violet-api/internal/application/mofubot"
 	"violet-api/internal/domain/shared"
+	inframofubot "violet-api/internal/infrastructure/mofubot"
 	"violet-api/internal/infrastructure/persistence/gorm/model"
 	chathttp "violet-api/internal/interfaces/http/handler/chat"
 )
@@ -127,4 +129,30 @@ func TestChatFederationSidecarCard(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, http.StatusNoContent, sidecarTestCall(t, http.MethodPost, addrA.local+"/local/v1/cards/"+url.PathEscape(approved.ID)+"/revoke", revoke))
 	card(repoB, mirror, v1.CardRevoked)
+
+	// 管理员在 MofuBot 后台替机器人申请 A 的全部群里的权限，卡片发在它们共有的群里。
+	peers := inframofubot.NewPeers(repoB, addrB.local, sidecarTestSecret, "site-b.example")
+	sites, err := peers.Sites(ctx)
+	require.NoError(t, err)
+	require.Equal(t, []string{"site-a.example"}, sites)
+	_, ok, err := peers.SharedRoom(ctx, "site-a.example", preseedBot(t, b))
+	require.NoError(t, err)
+	require.False(t, ok, "不在群里的机器人没有地方发卡片")
+	in, ok, err := peers.SharedRoom(ctx, "site-a.example", bot)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Equal(t, mirror, in.UUID())
+	asked, err := peers.RequestGrants(ctx, in, bot, appmofubot.PeerGrantRequest{Scope: "site", All: true, Reason: "帮忙管管广告"})
+	require.NoError(t, err)
+	require.NotEmpty(t, asked.Request.CardID)
+	grants, err := peers.SiteGrants(ctx, "site-a.example", bot)
+	require.NoError(t, err)
+	require.Equal(t, "pending", grants.Request.Status)
+	require.Equal(t, "帮忙管管广告", grants.Request.Reason)
+	require.NotEmpty(t, grants.Request.Functions)
+	require.False(t, grants.Request.CreatedAt.IsZero())
+	require.NoError(t, peers.WithdrawGrants(ctx, "site-a.example", bot))
+	grants, err = peers.SiteGrants(ctx, "site-a.example", bot)
+	require.NoError(t, err)
+	require.Equal(t, "withdrawn", grants.Request.Status)
 }

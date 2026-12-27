@@ -78,6 +78,7 @@ func (c *Client) Connect(ctx context.Context, site app.Site, functions []domain.
 		"chat_process":  true,
 		"emojis":        site.Emojis,
 		"songs":         site.Songs,
+		"grants":        site.Grants,
 	}
 	var resp struct {
 		SiteID string `json:"site_id"`
@@ -160,6 +161,10 @@ func (c *Client) Finish(ctx context.Context, callID string, result app.Result) e
 
 func (c *Client) FinishSong(ctx context.Context, id string, result app.SongResult) error {
 	return c.do(ctx, http.MethodPost, "/v1/site/songs/"+id+"/result", result, nil)
+}
+
+func (c *Client) FinishGrants(ctx context.Context, id string, result app.GrantsResult) error {
+	return c.do(ctx, http.MethodPost, "/v1/site/grants/"+id+"/result", result, nil)
 }
 
 type statusError struct {

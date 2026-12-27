@@ -72,6 +72,8 @@ type Client interface {
 	Finish(ctx context.Context, callID string, result Result) error
 	// FinishSong 提供有人点的歌的原曲，没有时说明原因。
 	FinishSong(ctx context.Context, id string, result SongResult) error
+	// FinishGrants 答复管理员在 MofuBot 后台查看或申请其他站点的权限。
+	FinishGrants(ctx context.Context, id string, result GrantsResult) error
 }
 
 // SongLibrary 查找本站可以提供的歌。
@@ -98,6 +100,8 @@ type Site struct {
 	Emojis []string
 	// Songs 有人点歌时能提供原曲。
 	Songs bool
+	// Grants 能替自动账号向其他站点申请权限。
+	Grants bool
 }
 
 // Document 一份公开内容。
@@ -137,6 +141,8 @@ type Event struct {
 	Profile *Profile `json:"profile"`
 	// Song 有人在聊天室里点的歌，MofuBot 想要原曲来翻唱。
 	Song *SongRequest `json:"song"`
+	// Grants 管理员在 MofuBot 后台查看或申请其他站点的权限。
+	Grants *GrantsRequest `json:"grants"`
 }
 
 // SongRequest 是有人点的一首歌。
