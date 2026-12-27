@@ -19,8 +19,8 @@ const (
 	askerWindow = 15 * time.Minute
 )
 
-// asker 查出聊天室里是谁提出了要求，以站内记录为准。不能代办时返回 nil 和可以告诉对方的原因。
-func (r *Rooms) asker(ctx context.Context, in Asker, now time.Time) (user *domainuser.User, reason string, err error) {
+// askedBy 查出提出要求的消息，以站内记录为准。不能算数时返回 nil 和可以告诉对方的原因。
+func (r *Rooms) askedBy(ctx context.Context, in Asker, now time.Time) (message *domainchat.Message, reason string, err error) {
 	conversationID, err := shared.ParseID(in.RoomID)
 	if err != nil {
 		return nil, "只能在聊天室里代办", nil
@@ -36,7 +36,7 @@ func (r *Rooms) asker(ctx context.Context, in Asker, now time.Time) (user *domai
 	if bot == nil {
 		return nil, "MofuBot 不在这个聊天室", nil
 	}
-	message, err := r.Members.FindMessage(ctx, conversationID, messageID)
+	message, err = r.Members.FindMessage(ctx, conversationID, messageID)
 	if err != nil && !shared.IsDomainError(err, shared.CodeNotFound) {
 		return nil, "", err
 	}
@@ -49,6 +49,15 @@ func (r *Rooms) asker(ctx context.Context, in Asker, now time.Time) (user *domai
 	}
 	if err != nil || !member.IsActive() {
 		return nil, "对方已经离开聊天室", nil
+	}
+	return message, "", nil
+}
+
+// asker 查出聊天室里是谁提出了要求。不能代办时返回 nil 和可以告诉对方的原因。
+func (r *Rooms) asker(ctx context.Context, in Asker, now time.Time) (user *domainuser.User, reason string, err error) {
+	message, reason, err := r.askedBy(ctx, in, now)
+	if err != nil || message == nil {
+		return nil, reason, err
 	}
 	users, err := r.Users.FindByIDs(ctx, []shared.ID{message.SenderID()})
 	if err != nil {

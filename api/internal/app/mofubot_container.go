@@ -30,6 +30,7 @@ type MofuBotContainer struct {
 	// Service 与 Dispatcher 在没有启用时为 nil。
 	Service    *appmofubot.Service
 	Dispatcher *inframofubot.Dispatcher
+	store      *inframofubot.Store
 }
 
 func NewMofuBotContainer(cfg *config.Config, rdb *redis.Client, users domainuser.UserRepository, settings domainsettings.SettingsStore, checker middleware.PermissionChecker) (*MofuBotContainer, error) {
@@ -45,10 +46,10 @@ func NewMofuBotContainer(cfg *config.Config, rdb *redis.Client, users domainuser
 	if err != nil {
 		return nil, err
 	}
-	dispatcher := inframofubot.NewDispatcher(cfg.Cookie)
+	dispatcher, store := inframofubot.NewDispatcher(cfg.Cookie), inframofubot.NewStore(rdb)
 	service := appmofubot.NewService(appmofubot.Config{
 		Secret: []byte(cfg.ResourceSigningKey), Origins: cfg.CORSAllowedOrigins, PublicURL: cfg.MofuBot.PublicURL, Version: version.Version,
-	}, inframofubot.NewClient(cfg.MofuBot.URL, cfg.MofuBot.SiteKey), inframofubot.NewStore(rdb), dispatcher, catalog)
+	}, inframofubot.NewClient(cfg.MofuBot.URL, cfg.MofuBot.SiteKey), store, dispatcher, catalog)
 	var adminClient appmofubot.AdminClient
 	if cfg.MofuBot.AdminToken != "" {
 		adminClient = inframofubot.NewAdminClient(cfg.MofuBot.URL, cfg.MofuBot.AdminToken)
@@ -57,7 +58,7 @@ func NewMofuBotContainer(cfg *config.Config, rdb *redis.Client, users domainuser
 	service.WithSetup(admin.AutoConfigure)
 	return &MofuBotContainer{
 		Handler: mofubothttp.NewHandler(service, reader, checker), AdminHandler: mofubothttp.NewAdminHandler(admin),
-		Service: service, Dispatcher: dispatcher,
+		Service: service, Dispatcher: dispatcher, store: store,
 	}, nil
 }
 
@@ -78,6 +79,10 @@ func (c *MofuBotContainer) joinRooms(db *gorm.DB, cfg *config.Config, chat *Chat
 		},
 	})
 	c.Service.WithRooms(rooms)
+	if cfg.Kizuna.Enabled() {
+		peers := inframofubot.NewPeers(gormrepo.NewChatFederationRepository(db, cfg.Kizuna.Domain), cfg.Kizuna.LocalURL, cfg.Kizuna.Secret, cfg.Kizuna.Domain)
+		rooms.WithPeers(peers, c.store)
+	}
 	if music.Service.Status().Configured {
 		c.Service.WithSongs(music.Service, inframofubot.NewAudio())
 	}

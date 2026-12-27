@@ -39,6 +39,11 @@ func (s *Service) Execute(ctx context.Context, call Call) (result Result) {
 			result = failure("internal", "网站执行该功能时出错")
 		}
 	}()
+	if call.Asker != nil && s.rooms != nil && strings.HasPrefix(call.Function, peerPrefix) {
+		ctx, cancel := context.WithDeadline(ctx, call.ExpiresAt)
+		defer cancel()
+		return s.rooms.callPeer(ctx, call, s.now())
+	}
 	function, ok := s.functions[call.Function]
 	own := function.Access == domain.AccessOwn
 	if !ok || (function.Method == "" && !own) {

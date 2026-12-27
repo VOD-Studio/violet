@@ -44,6 +44,15 @@ func (r *ChatFederationRepository) Messages(ctx context.Context, room uuid.UUID,
 	return page, err
 }
 
+// MessageAddress 返回消息的联邦 ID；不是跨站消息、已撤回或还没有取得编号时返回空。
+func (r *ChatFederationRepository) MessageAddress(ctx context.Context, room, message uuid.UUID) (string, error) {
+	var address string
+	err := r.db.WithContext(ctx).Table("chat_federation_messages f").Joins("JOIN chat_messages m ON m.id = f.message_id").
+		Where("f.room_id = ? AND f.message_id = ? AND m.deleted_at IS NULL", room, message).
+		Select("coalesce(f.federation_id, '')").Limit(1).Scan(&address).Error
+	return address, err
+}
+
 func federationBody(event string, content json.RawMessage, fallback string) (string, string, error) {
 	var object map[string]json.RawMessage
 	if json.Unmarshal(content, &object) != nil || object == nil {

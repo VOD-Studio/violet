@@ -123,6 +123,9 @@ type Rooms struct {
 	outgoing *lanes
 	// avatar 是上一次换上的头像，只在 Introduce 排队的任务里读写。
 	avatar string
+	// peers 与 cards 在没有接入 Kizuna 时为 nil。
+	peers PeerRooms
+	cards PeerCards
 }
 
 func NewRooms(client Client, username string, ports RoomPorts) *Rooms {
@@ -240,11 +243,14 @@ func (r *Rooms) member(ctx context.Context, conversationID shared.ID) (*domainch
 }
 
 // MessageSaved 见 appchat.MessageObserver。
-func (r *Rooms) MessageSaved(conversation *domainchat.Conversation, message appchat.MessageDTO, mentioned []shared.ID, _ bool) {
+func (r *Rooms) MessageSaved(conversation *domainchat.Conversation, message appchat.MessageDTO, mentioned []shared.ID, edited bool) {
 	if message.Type == string(domainchat.MessageSystem) {
 		return
 	}
 	id, title, direct := conversation.ID(), conversation.Title(), conversation.Kind() == domainchat.ConversationDirect
+	if message.Card != nil && r.cards != nil {
+		r.enqueue(id.String(), r.finishPeerCard(*message.Card))
+	}
 	r.enqueue(id.String(), func(ctx context.Context) error {
 		bot, err := r.member(ctx, id)
 		if err != nil || bot == nil {
@@ -287,6 +293,10 @@ func (r *Rooms) MessageSaved(conversation *domainchat.Conversation, message appc
 			if in.Message.Sender.Admin, err = r.isAdmin(ctx, message.Sender.ID); err != nil {
 				return err
 			}
+		}
+		// 对方只认 @ 它或回复它的消息，其余的附上也用不了。
+		if !message.Sender.IsBot && !direct && !edited && (in.Message.Mentioned || in.Message.Quote != nil && in.Message.Quote.Self) {
+			in.Functions = r.peerFunctions(ctx, id, bot.UserID(), message.Sender.ID)
 		}
 		return r.client.Chat(ctx, in)
 	})
