@@ -156,7 +156,7 @@ SSR 通过 `/auth/session` 只读探活，不续期、不写 Cookie。客户端�
 
 ## 模块定位
 
-站点聊天的联邦设置放在 `features/chat`，由会话详情提供开启联邦、邀请、发起跨站私聊及隐私设置。后台的对端白名单页面位于 `features/admin-chat-federation`，入口为 `/admin/chat-federation`。
+站点聊天的联邦设置放在 `features/chat`，由会话详情提供开启联邦、邀请、发起跨站私聊及隐私设置。机器人的权限申请与执行确认由 `FederationCard` 接入 [`@violetjs/kizuna`](https://github.com/VOD-Studio/kizuna/tree/main/packages/kizuna) 的 `<kizuna-card>`，各网站共用同一套界面；MofuBot 自己窗口里的确认不经过它。后台的对端白名单页面位于 `features/admin-chat-federation`，入口为 `/admin/chat-federation`。
 
 开发时先区分页面装配、业务功能和共享能力，再找对应目录。下表是常用入口，不是逐控件行为清单。
 

@@ -45,7 +45,7 @@ export function resolveStandaloneChatMedia(
 	message: ChatMessage,
 	emoteMap?: Record<string, CommentEmoteRef>,
 ): ChatStandaloneMediaLayout | null {
-	if (message.is_deleted || message.poll) {
+	if (message.is_deleted || message.poll || message.card) {
 		return null;
 	}
 	if (message.type === "file") {
