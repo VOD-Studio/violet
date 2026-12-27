@@ -455,6 +455,7 @@ func (r *ChatFederationRepository) Outbox(ctx context.Context, after string, lim
 			event := row.OutboxEvent
 			event.Cursor = strconv.FormatInt(row.Position, 10)
 			event.OccurredAt = event.OccurredAt.UTC()
+			event.Payload = r.addressMentions(event.Payload)
 			page.Events = append(page.Events, event)
 			page.NextCursor = event.Cursor
 		}

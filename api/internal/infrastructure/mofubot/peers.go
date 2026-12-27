@@ -1,0 +1,128 @@
+package mofubot
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	v1 "github.com/VOD-Studio/kizuna/adapter/v1"
+	"github.com/google/uuid"
+
+	appchat "violet-api/internal/application/chat"
+	app "violet-api/internal/application/mofubot"
+	"violet-api/internal/domain/shared"
+)
+
+// PeerDirectory 读取跨站聊天室在本站的记录。
+type PeerDirectory interface {
+	Room(ctx context.Context, room uuid.UUID) (v1.Room, error)
+	Members(ctx context.Context, room uuid.UUID) (v1.RoomMemberListResponse, error)
+	MessageAddress(ctx context.Context, room, message uuid.UUID) (string, error)
+}
+
+// Peers 经 Kizuna 边车的本地接口查询、申请和使用其他站点开放给机器人的功能。
+type Peers struct {
+	directory             PeerDirectory
+	local, secret, domain string
+	http                  *http.Client
+}
+
+func NewPeers(directory PeerDirectory, local, secret, domain string) *Peers {
+	return &Peers{directory: directory, local: strings.TrimRight(local, "/"), secret: secret, domain: domain, http: &http.Client{
+		Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}}
+}
+
+var _ app.PeerRooms = (*Peers)(nil)
+
+func (p *Peers) Host(ctx context.Context, room shared.ID) (string, error) {
+	found, err := p.directory.Room(ctx, room.UUID())
+	if status, _ := appchat.FederationStatus(err); err != nil && status == http.StatusNotFound {
+		return "", nil
+	}
+	if err != nil || !found.Federated || found.ReadOnly || found.OwnerDomain == p.domain {
+		return "", err
+	}
+	return found.OwnerDomain, nil
+}
+
+func (p *Peers) Members(ctx context.Context, room shared.ID) ([]app.PeerMember, error) {
+	list, err := p.directory.Members(ctx, room.UUID())
+	if err != nil {
+		return nil, err
+	}
+	out := make([]app.PeerMember, 0, len(list.Items))
+	for _, m := range list.Items {
+		if !m.Active {
+			continue
+		}
+		member := app.PeerMember{UserID: m.LocalUserID, Address: m.FederationID, Local: !m.IsShadow, Bot: m.IsBot, Role: m.Role}
+		if member.Local {
+			member.Address = m.LocalUserID + "@" + p.domain
+		}
+		out = append(out, member)
+	}
+	return out, nil
+}
+
+func (p *Peers) MessageAddress(ctx context.Context, room, message shared.ID) (string, error) {
+	return p.directory.MessageAddress(ctx, room.UUID(), message.UUID())
+}
+
+func (p *Peers) Grants(ctx context.Context, room, bot shared.ID) (out app.PeerGrants, err error) {
+	return out, p.do(ctx, http.MethodGet, grantsPath(bot)+"?local_room_id="+url.QueryEscape(room.String()), nil, &out)
+}
+
+func (p *Peers) RequestGrants(ctx context.Context, room, bot shared.ID, in app.PeerGrantRequest) (out app.PeerGrants, err error) {
+	return out, p.do(ctx, http.MethodPut, grantsPath(bot), struct {
+		LocalRoomID string `json:"local_room_id"`
+		app.PeerGrantRequest
+	}{room.String(), in}, &out)
+}
+
+func (p *Peers) Call(ctx context.Context, room, bot shared.ID, in app.PeerCall) (out app.PeerCallState, err error) {
+	return out, p.do(ctx, http.MethodPost, "/local/v1/rooms/"+room.String()+"/bot-calls", struct {
+		ActorLocalUserID string `json:"actor_local_user_id"`
+		app.PeerCall
+	}{bot.String(), in}, &out)
+}
+
+func grantsPath(bot shared.ID) string { return "/local/v1/bots/" + bot.String() + "/peer-grants" }
+
+func (p *Peers) do(ctx context.Context, method, path string, in, out any) error {
+	var body io.Reader
+	if in != nil {
+		raw, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, p.local+path, body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+p.secret)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := p.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	decoder := json.NewDecoder(io.LimitReader(resp.Body, 2<<20))
+	switch {
+	case resp.StatusCode >= 200 && resp.StatusCode < 300:
+		return decoder.Decode(out)
+	case resp.StatusCode >= 400 && resp.StatusCode < 500:
+		var known v1.ErrorResponse
+		_ = decoder.Decode(&known)
+		return appchat.FederationError{Status: resp.StatusCode, Code: known.Error.Code}
+	}
+	return fmt.Errorf("边车本地接口返回 HTTP %d", resp.StatusCode)
+}

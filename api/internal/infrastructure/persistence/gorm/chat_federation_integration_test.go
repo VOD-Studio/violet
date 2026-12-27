@@ -360,6 +360,18 @@ func TestChatFederationMediaBodyMentionsAndReactions(t *testing.T) {
 	var payload v1.TextMessageContent
 	require.NoError(t, json.Unmarshal(outbox.Events[0].Payload, &payload))
 	require.Equal(t, "@我为超管 @所有人 看一下", payload.Body)
+	require.Equal(t, []string{"1@lxq.info"}, payload.Mentions.Users)
+
+	// 编辑时重新列出提及，本站成员带上域名，不在房间里的人不算。
+	require.NoError(t, db.Exec("UPDATE chat_federation_messages SET federation_id = 'edited@site.example' WHERE message_id = ?", mentionMsg.ID().UUID()).Error)
+	require.NoError(t, db.Exec("UPDATE chat_messages SET content = ? WHERE id = ?",
+		"@(someone:"+owner.String()+") @(ghost:"+uuid.NewString()+") 改一下", mentionMsg.ID().UUID()).Error)
+	edited, err := federation.Outbox(ctx, outbox.NextCursor, 50, 0)
+	require.NoError(t, err)
+	require.Len(t, edited.Events, 1)
+	var edit struct{ Content v1.TextMessageContent }
+	require.NoError(t, json.Unmarshal(edited.Events[0].Payload, &edit))
+	require.Equal(t, []string{owner.String() + "@" + federation.domain}, edit.Content.Mentions.Users)
 
 	require.Equal(t, v1.EventExtReactionSet, outbox.Events[1].EventType)
 	require.NotEmpty(t, outbox.Events[1].FallbackText)

@@ -16,6 +16,7 @@ const (
 	grantPrefix        = "mofubot:grant:"
 	userGrantsPrefix   = "mofubot:grants:"
 	confirmationPrefix = "mofubot:confirmation:"
+	peerCardPrefix     = "mofubot:peer-card:"
 )
 
 // Store 用 Redis 保存授权与待确认的操作，到期自动清除。
@@ -23,7 +24,10 @@ type Store struct{ rdb *redis.Client }
 
 func NewStore(rdb *redis.Client) *Store { return &Store{rdb} }
 
-var _ app.Store = (*Store)(nil)
+var (
+	_ app.Store     = (*Store)(nil)
+	_ app.PeerCards = (*Store)(nil)
+)
 
 func (s *Store) SaveGrant(ctx context.Context, grant domain.Grant, ttl time.Duration) error {
 	raw, err := json.Marshal(grant)
@@ -83,6 +87,19 @@ func (s *Store) Confirmation(ctx context.Context, id string) (*domain.Confirmati
 func (s *Store) ClaimConfirmation(ctx context.Context, id string) (bool, error) {
 	n, err := s.rdb.Del(ctx, confirmationPrefix+id).Result()
 	return n == 1, err
+}
+
+func (s *Store) SavePeerCard(ctx context.Context, cardID, callID string, ttl time.Duration) error {
+	return s.rdb.Set(ctx, peerCardPrefix+cardID, callID, ttl).Err()
+}
+
+// ClaimPeerCard 读取的同时删除，同一张卡片只回传一次。
+func (s *Store) ClaimPeerCard(ctx context.Context, cardID string) (string, error) {
+	callID, err := s.rdb.GetDel(ctx, peerCardPrefix+cardID).Result()
+	if errors.Is(err, redis.Nil) {
+		return "", nil
+	}
+	return callID, err
 }
 
 func (s *Store) save(ctx context.Context, key string, value any, ttl time.Duration) error {

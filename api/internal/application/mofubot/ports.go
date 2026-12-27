@@ -169,6 +169,8 @@ type Profile struct {
 type Incoming struct {
 	Room    Room    `json:"room"`
 	Message Message `json:"message"`
+	// Functions 只在回应这条消息时能用，来自持有这个聊天室的其他站点。
+	Functions []ChatFunction `json:"functions,omitempty"`
 }
 
 // CommandsRequest 询问一个聊天室里能用哪些命令。
@@ -313,6 +315,8 @@ type ResultConfirmation struct {
 	Details   []Detail  `json:"details,omitempty"`
 	Danger    bool      `json:"danger,omitempty"`
 	ExpiresAt time.Time `json:"expires_at"`
+	// Approver 说明由谁决定，只告诉 MofuBot；为空时是提出要求的人本人。
+	Approver string `json:"approver,omitempty"`
 }
 
 type Detail struct {
