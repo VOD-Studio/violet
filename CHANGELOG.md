@@ -7,6 +7,21 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.48](https://github.com/VOD-Studio/violet/compare/v2.34.47...v2.34.48) (2026-12-27)
+
+
+### 新增
+
+* **chat:** 机器人的权限申请和执行确认换成新卡片 ([246095a](https://github.com/VOD-Studio/violet/commit/246095a1cc8098c12648dc448f938628445833c4))
+* **chat:** 跨站权限申请说明原因，授权后接着办完 ([72f0047](https://github.com/VOD-Studio/violet/commit/72f0047c7554e5174666d6641e0356d18e99d7c7))
+* **mofubot:** 权限申请说明原因与续办时间 ([fe948ec](https://github.com/VOD-Studio/violet/commit/fe948ec4a11d7343fc32bde7b4acbedfe1f8bae9))
+
+
+### 修复
+
+* **federation:** 申请卡片显示其他站点发起人的名字 ([2733cbf](https://github.com/VOD-Studio/violet/commit/2733cbfe523ce30f9e537647e762947e7bc59cc9))
+* **mofubot:** 权限申请显示其他站点发起人的名字 ([b39a490](https://github.com/VOD-Studio/violet/commit/b39a490c43c7373995dbcfb723adcad287e3911e))
+
 ## [2.34.47](https://github.com/VOD-Studio/violet/compare/v2.34.46...v2.34.47) (2026-12-27)
 
 
