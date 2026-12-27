@@ -27,6 +27,7 @@ func (m *memoryStore) SaveGrant(_ context.Context, g domain.Grant, _ time.Durati
 	m.grants[g.ID] = g
 	return nil
 }
+
 func (m *memoryStore) Grant(_ context.Context, id string) (*domain.Grant, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -35,6 +36,7 @@ func (m *memoryStore) Grant(_ context.Context, id string) (*domain.Grant, error)
 	}
 	return nil, nil
 }
+
 func (m *memoryStore) UserGrants(_ context.Context, userID string) (grants []domain.Grant, _ error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -45,6 +47,7 @@ func (m *memoryStore) UserGrants(_ context.Context, userID string) (grants []dom
 	}
 	return grants, nil
 }
+
 func (m *memoryStore) DeleteGrants(_ context.Context, _ string, ids []string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -53,12 +56,14 @@ func (m *memoryStore) DeleteGrants(_ context.Context, _ string, ids []string) er
 	}
 	return nil
 }
+
 func (m *memoryStore) SaveConfirmation(_ context.Context, c domain.Confirmation, _ time.Duration) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.confirmations[c.ID] = c
 	return nil
 }
+
 func (m *memoryStore) Confirmation(_ context.Context, id string) (*domain.Confirmation, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -67,6 +72,7 @@ func (m *memoryStore) Confirmation(_ context.Context, id string) (*domain.Confir
 	}
 	return nil, nil
 }
+
 func (m *memoryStore) ClaimConfirmation(_ context.Context, id string) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -93,7 +99,9 @@ func (f *fakeSite) Do(_ context.Context, req Request) (*Response, error) {
 }
 
 type fakeBot struct {
-	finished chan Result
+	finished  chan Result
+	policy    ChatPolicy
+	policyErr error
 	// down 是接下来有几次收不到结果。
 	down     int
 	have     map[string]string
@@ -109,6 +117,7 @@ type fakeBot struct {
 func (f *fakeBot) Connect(context.Context, Site, []domain.Function) (string, error) {
 	return "site_1", nil
 }
+
 func (f *fakeBot) Reconcile(_ context.Context, revisions map[string]string) (missing []string, _ error) {
 	for id, revision := range revisions {
 		if f.have[id] != revision {
@@ -118,19 +127,26 @@ func (f *fakeBot) Reconcile(_ context.Context, revisions map[string]string) (mis
 	f.have = revisions
 	return missing, nil
 }
+
 func (f *fakeBot) Push(_ context.Context, docs []Document) error {
 	f.pushed = append(f.pushed, docs...)
 	return nil
 }
+
 func (f *fakeBot) SetReleases(_ context.Context, list []Release) error {
 	f.releases = append(f.releases, list)
 	return nil
 }
+
 func (f *fakeBot) RevokeIdentities(_ context.Context, ids []string) error {
 	f.revoked = append(f.revoked, ids...)
 	return nil
 }
 func (f *fakeBot) Poll(context.Context) ([]Event, error) { return nil, nil }
+func (f *fakeBot) ChatPolicy(context.Context) (ChatPolicy, error) {
+	return f.policy, f.policyErr
+}
+
 func (f *fakeBot) ChatCommands(_ context.Context, in CommandsRequest) ([]appchat.BotCommand, error) {
 	f.asked = append(f.asked, in)
 	return []appchat.BotCommand{{Name: "roll", Source: "百宝箱"}}, nil

@@ -16,6 +16,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	appchat "violet-api/internal/application/chat"
+	appmofubot "violet-api/internal/application/mofubot"
 	chat "violet-api/internal/domain/chat"
 	"violet-api/internal/domain/upload"
 	"violet-api/internal/infrastructure/persistence/gorm/model"
@@ -281,17 +282,56 @@ func (r *ChatFederationRepository) Room(ctx context.Context, id uuid.UUID) (v1.R
 	return findFederationRoom(r.db.WithContext(ctx), id)
 }
 
+func sharedRoomQuery(db *gorm.DB, member uuid.UUID) *gorm.DB {
+	return db.Table("chat_conversations c").
+		Joins("JOIN chat_federation_rooms f ON f.room_id = c.id AND f.role = 'mirror' AND NOT f.read_only").
+		Joins("JOIN chat_conversation_members m ON m.conversation_id = c.id AND m.user_id = ? AND m.left_at IS NULL", member).
+		Where("c.kind = 'room'")
+}
+
 // SharedRoom 返回 owner 持有、member 也在里面的群，有几个时取最近有动静的；没有时返回 uuid.Nil。
 func (r *ChatFederationRepository) SharedRoom(ctx context.Context, owner string, member uuid.UUID) (uuid.UUID, error) {
 	var rooms []uuid.UUID
-	err := r.db.WithContext(ctx).Table("chat_conversations c").
-		Joins("JOIN chat_federation_rooms f ON f.room_id = c.id AND f.role = 'mirror' AND NOT f.read_only AND f.owner_domain = ?", owner).
-		Joins("JOIN chat_conversation_members m ON m.conversation_id = c.id AND m.user_id = ? AND m.left_at IS NULL", member).
-		Where("c.kind = 'room'").Order("c.updated_at DESC, c.id").Limit(1).Pluck("c.id", &rooms).Error
+	err := sharedRoomQuery(r.db.WithContext(ctx), member).Where("f.owner_domain = ?", owner).
+		Order("c.updated_at DESC, c.id").Limit(1).Pluck("c.id", &rooms).Error
 	if err != nil || len(rooms) == 0 {
 		return uuid.Nil, err
 	}
 	return rooms[0], nil
+}
+
+// SharedRooms 单次查询中按持有方限制群数，各站优先显示最近更新的群。
+func (r *ChatFederationRepository) SharedRooms(ctx context.Context, owners []string, member uuid.UUID, limit int) (map[string][]appmofubot.GrantRoom, error) {
+	if len(owners) == 0 {
+		return nil, nil
+	}
+	db := r.db.WithContext(ctx)
+	ranked := sharedRoomQuery(db, member).Where("f.owner_domain IN ?", owners).Select(`
+		c.id::text AS id, c.title AS name, f.owner_domain,
+		row_number() OVER (PARTITION BY f.owner_domain ORDER BY c.updated_at DESC, c.id) AS room_rank`)
+	var rows []struct {
+		OwnerDomain string
+		appmofubot.GrantRoom
+	}
+	if err := db.Table("(?) AS shared_rooms", ranked).Select("id, name, owner_domain").
+		Where("room_rank <= ?", limit).Order("owner_domain, room_rank").Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	out := make(map[string][]appmofubot.GrantRoom)
+	for _, row := range rows {
+		room := row.GrantRoom
+		if strings.TrimSpace(room.Name) == "" {
+			room.Name = room.ID
+		}
+		out[row.OwnerDomain] = append(out[row.OwnerDomain], room)
+	}
+	return out, nil
+}
+
+func (r *ChatFederationRepository) HasSharedRoom(ctx context.Context, owner string, room, member uuid.UUID) (bool, error) {
+	var count int64
+	err := sharedRoomQuery(r.db.WithContext(ctx), member).Where("c.id = ? AND f.owner_domain = ?", room, owner).Count(&count).Error
+	return count > 0, err
 }
 
 // RoomsByIDs 批量读取会话的联邦元数据，消除会话列表 N+1。

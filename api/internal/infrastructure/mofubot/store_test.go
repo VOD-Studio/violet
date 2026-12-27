@@ -8,8 +8,40 @@ import (
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
 
+	app "violet-api/internal/application/mofubot"
 	domain "violet-api/internal/domain/mofubot"
 )
+
+func TestPeerCardDoesNotExtendActionDeadline(t *testing.T) {
+	mr := miniredis.RunT(t)
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	mr.SetTime(now)
+	store := NewStore(redis.NewClient(&redis.Options{Addr: mr.Addr()}))
+	ctx := t.Context()
+	action := app.PeerAction{
+		Asker: app.Asker{RoomID: "room", MessageID: "message"}, Deadline: now.Add(10 * time.Minute),
+		Input: app.PeerCall{Function: "member.kick", Arguments: []byte(`{"target":"alice@example"}`)},
+	}
+	for _, id := range []string{"fast", "late"} {
+		require.NoError(t, store.SavePeerAction(ctx, id, "call-"+id, 14*24*time.Hour, action))
+	}
+	got, err := store.ClaimPeerAction(ctx, "fast")
+	require.NoError(t, err)
+	require.Equal(t, &action, got)
+	got, err = store.ClaimPeerAction(ctx, "fast")
+	require.NoError(t, err)
+	require.Nil(t, got)
+	mr.FastForward(11 * time.Minute)
+	got, err = store.ClaimPeerAction(ctx, "late")
+	require.NoError(t, err)
+	require.Nil(t, got)
+	id, err := store.ClaimPeerCard(ctx, "late")
+	require.NoError(t, err)
+	require.Equal(t, "call-late", id)
+	id, err = store.ClaimPeerCard(ctx, "late")
+	require.NoError(t, err)
+	require.Empty(t, id)
+}
 
 func TestUserGrantsSkipExpiredAndDeleted(t *testing.T) {
 	mr := miniredis.RunT(t)

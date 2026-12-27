@@ -7,6 +7,40 @@ import (
 	"time"
 )
 
+func TestLanesDrainAcceptedCallsOnShutdown(t *testing.T) {
+	l := newLanes(1, 5, func(_ string, err error) { t.Error(err) })
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var workers sync.WaitGroup
+	entered, release := make(chan struct{}), make(chan struct{})
+	l.add("群", func(context.Context) error {
+		close(entered)
+		<-release
+		return nil
+	})
+	l.start(ctx, &workers)
+	<-entered
+	var finished string
+	for _, step := range []string{"调用", "普通消息", "答复"} {
+		if !l.push("群", laneTask{drain: step != "普通消息", run: func(ctx context.Context) error {
+			finished += step
+			return ctx.Err()
+		}}) {
+			t.Error("未接收", step)
+		}
+	}
+	cancel()
+	l.stop()
+	if l.push("群", laneTask{drain: true}) {
+		t.Error("停服后不能再接收新调用")
+	}
+	close(release)
+	workers.Wait()
+	if finished != "调用答复" {
+		t.Fatalf("已领取的调用和答复应各办一次，跳过普通消息，实际为 %q", finished)
+	}
+}
+
 func TestLanesKeepOrderWithoutBlockingOthers(t *testing.T) {
 	l := newLanes(4, 5, func(_ string, err error) { t.Error(err) })
 	order := make(chan string, 8)

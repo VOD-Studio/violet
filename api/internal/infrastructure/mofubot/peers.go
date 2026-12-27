@@ -27,6 +27,8 @@ type PeerDirectory interface {
 	MessageAddress(ctx context.Context, room, message uuid.UUID) (string, error)
 	// SharedRoom 返回 owner 持有、member 也在里面的一个群，没有时返回 uuid.Nil。
 	SharedRoom(ctx context.Context, owner string, member uuid.UUID) (uuid.UUID, error)
+	SharedRooms(ctx context.Context, owners []string, member uuid.UUID, limit int) (map[string][]app.GrantRoom, error)
+	HasSharedRoom(ctx context.Context, owner string, room, member uuid.UUID) (bool, error)
 }
 
 // Peers 经 Kizuna 边车的本地接口查询、申请和使用其他站点开放给机器人的功能。
@@ -82,7 +84,8 @@ func (p *Peers) MessageAddress(ctx context.Context, room, message shared.ID) (st
 }
 
 func (p *Peers) Grants(ctx context.Context, room, bot shared.ID) (out app.PeerGrants, err error) {
-	return out, p.do(ctx, http.MethodGet, grantsPath(bot)+"?local_room_id="+url.QueryEscape(room.String()), nil, &out)
+	err = p.do(ctx, http.MethodGet, roomGrantsPath(room, bot), nil, &out)
+	return
 }
 
 func (p *Peers) RequestGrants(ctx context.Context, room, bot shared.ID, in app.PeerGrantRequest) (out app.PeerGrants, err error) {
@@ -113,11 +116,24 @@ func (p *Peers) Sites(ctx context.Context) ([]string, error) {
 }
 
 func (p *Peers) SiteGrants(ctx context.Context, site string, bot shared.ID) (out app.PeerGrants, err error) {
-	return out, p.do(ctx, http.MethodGet, grantsPath(bot)+"?peer="+url.QueryEscape(site), nil, &out)
+	err = p.do(ctx, http.MethodGet, grantsPath(bot)+"?peer="+url.QueryEscape(site), nil, &out)
+	return
 }
 
 func (p *Peers) WithdrawGrants(ctx context.Context, site string, bot shared.ID) error {
-	return p.do(ctx, http.MethodDelete, grantsPath(bot)+"?peer="+url.QueryEscape(site), nil, new(app.PeerGrants))
+	return p.do(ctx, http.MethodDelete, grantsPath(bot)+"?peer="+url.QueryEscape(site), nil, nil)
+}
+
+func (p *Peers) WithdrawRoomGrants(ctx context.Context, room, bot shared.ID) error {
+	return p.do(ctx, http.MethodDelete, roomGrantsPath(room, bot), nil, nil)
+}
+
+func (p *Peers) SharedRooms(ctx context.Context, sites []string, bot shared.ID, limit int) (map[string][]app.GrantRoom, error) {
+	return p.directory.SharedRooms(ctx, sites, bot.UUID(), limit)
+}
+
+func (p *Peers) HasSharedRoom(ctx context.Context, site string, room, bot shared.ID) (bool, error) {
+	return p.directory.HasSharedRoom(ctx, site, room.UUID(), bot.UUID())
 }
 
 func (p *Peers) SharedRoom(ctx context.Context, site string, bot shared.ID) (shared.ID, bool, error) {
@@ -133,6 +149,10 @@ func (p *Peers) Call(ctx context.Context, room, bot shared.ID, in app.PeerCall) 
 }
 
 func grantsPath(bot shared.ID) string { return "/local/v1/bots/" + bot.String() + "/peer-grants" }
+
+func roomGrantsPath(room, bot shared.ID) string {
+	return grantsPath(bot) + "?local_room_id=" + room.String()
+}
 
 func (p *Peers) do(ctx context.Context, method, path string, in, out any) error {
 	var body io.Reader
@@ -154,13 +174,15 @@ func (p *Peers) do(ctx context.Context, method, path string, in, out any) error 
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	decoder := json.NewDecoder(io.LimitReader(resp.Body, 2<<20))
 	switch {
 	case resp.StatusCode >= 200 && resp.StatusCode < 300:
-		return decoder.Decode(out)
+		if out == nil {
+			return nil
+		}
+		return json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(out)
 	case resp.StatusCode >= 400 && resp.StatusCode < 500:
 		var known v1.ErrorResponse
-		_ = decoder.Decode(&known)
+		_ = json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&known)
 		return appchat.FederationError{Status: resp.StatusCode, Code: known.Error.Code}
 	}
 	return fmt.Errorf("边车本地接口返回 HTTP %d", resp.StatusCode)
