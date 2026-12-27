@@ -7,6 +7,20 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.45](https://github.com/VOD-Studio/violet/compare/v2.34.44...v2.34.45) (2026-12-27)
+
+
+### 新增
+
+* **mofubot:** 本站群聊可以代办成员与消息管理，思考内容按 Markdown 显示 ([de2d442](https://github.com/VOD-Studio/violet/commit/de2d442e49ffd3f2611d9a2801e2d84f6db0e5b4))
+* **mofubot:** 本站群聊可以让智能助手代办成员与消息管理 ([846e88e](https://github.com/VOD-Studio/violet/commit/846e88e141cb0f794d081556a991779c99d83fc4))
+
+
+### 修复
+
+* **chat:** 智能助手的思考内容按 Markdown 显示 ([df684c0](https://github.com/VOD-Studio/violet/commit/df684c0c22e436ee3a3215b20d638ed290118d4d))
+* **mofubot:** 撤回消息按聊天管理权限判断 ([4037cc4](https://github.com/VOD-Studio/violet/commit/4037cc45b5b7f4e10b4b7f75fb8e04f30f253ed0))
+
 ## [2.34.44](https://github.com/VOD-Studio/violet/compare/v2.34.43...v2.34.44) (2026-12-27)
 
 
