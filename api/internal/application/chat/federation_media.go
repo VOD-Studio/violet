@@ -50,6 +50,9 @@ func (s *Service) FederationMediaForMember(ctx context.Context, viewer, room, me
 			}
 		}
 	}
+	if item, ok, err := s.federationCardMedia(ctx, room, message, mediaID); err != nil || ok {
+		return item, err
+	}
 	if s.federationReactionMedia != nil {
 		item, ok, err := s.federationReactionMedia(ctx, room.UUID(), message.UUID(), mediaID)
 		if err != nil {

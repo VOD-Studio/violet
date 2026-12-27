@@ -159,7 +159,7 @@ func NewContainer(ctx context.Context, infra *Infra, cfg *config.Config) (*Conta
 		roleCleanup()
 		return nil, nil, err
 	}
-	chat := NewChatContainer(db, cfg, customEmoji.Service, media.ReferenceService, music.Service, bus)
+	chat := NewChatContainer(db, cfg, customEmoji.Service, media.ReferenceService, music.Service, permissionChecker, bus)
 	chat.ChatService.WithTweetReader(tweet.TweetService)
 	if mofuBot.Service != nil {
 		mofuBot.joinRooms(db, cfg, chat, tweet, post, media, music, permissionChecker, bus)

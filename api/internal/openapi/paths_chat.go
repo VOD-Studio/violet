@@ -116,6 +116,7 @@ func registerChatPaths(t *openapi3.T) {
 		"shared_tweet":      &openapi3.SchemaRef{Ref: "#/components/schemas/ChatSharedTweetDTO"},
 		"music_share":       optRef("发送时保存的歌曲资料；读取历史不查询音乐服务", "ChatMusicShareDTO"),
 		"poll":              optRef("房间持有方确认的联邦投票状态", "ChatFederationPoll"),
+		"card":              optRef("外站机器人的权限申请或执行确认", "ChatFederationCard"),
 		"reply_to":          &openapi3.SchemaRef{Ref: "#/components/schemas/ChatMessageReferenceDTO"},
 		"is_deleted":        optBool("是否已被管理员删除"),
 		"deleted_at":        optStr("删除时间"),
@@ -323,6 +324,16 @@ func registerChatPaths(t *openapi3.T) {
 		"total_voters": optInt64("参与人数"), "closed": optBool("投票已结束"), "ready": optBool("投票已由持有站点确认"),
 		"closes_at": optStr("计划截止时间"), "ended_at": optStr("实际截止时间"),
 	}, "question", "options", "multi_select", "total_voters", "closed", "ready")
+	registerSchema(t, "ChatFederationCardPerson", openapi3.Schemas{
+		"name": reqStr("显示名"), "avatar": optStr("头像地址"),
+	}, "name")
+	registerSchema(t, "ChatFederationCard", openapi3.Schemas{
+		"content":  &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeObject}, Description: "Kizuna 适配接口的 CardState，交给 @violetjs/kizuna 显示"}},
+		"bot":      reqStr("机器人的联邦地址"),
+		"fallback": optStr("浏览器不认识这张卡片时显示的文字"),
+		"people": &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeObject}, Description: "卡片里提到的人，键为联邦地址",
+			AdditionalProperties: openapi3.AdditionalProperties{Schema: &openapi3.SchemaRef{Ref: "#/components/schemas/ChatFederationCardPerson"}}}},
+	}, "content", "bot", "people")
 	registerChatFederationPaths(t)
 
 	// ---- 账号级聊天外观 ----

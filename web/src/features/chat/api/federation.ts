@@ -1,4 +1,5 @@
 import { apiDelete, apiGet, apiPatch, apiPost } from "@shared/api/request";
+import type { CardAnswer } from "@violetjs/kizuna";
 import type { ChatConversation } from "../model/types";
 
 interface FederationSettings {
@@ -36,7 +37,15 @@ export const openFederatedDM = (address: string) =>
 type FederationAction =
 	| { kind: "pat" | "close"; target_id: string }
 	| { kind: "poll"; question: string; options: string[]; multi_select: boolean }
-	| { kind: "vote"; target_id: string; option_ids: string[] };
+	| { kind: "vote"; target_id: string; option_ids: string[] }
+	| { kind: "card"; target_id: string; answer: CardAnswer };
 
 export const submitFederationAction = (roomID: string, action: FederationAction, txnID: string) =>
 	apiPost(`/chat/conversations/${roomID}/federation/actions`, { ...action, txn_id: txnID });
+
+/** 撤回机器人的权限申请，或收回已经同意的权限。 */
+export const changeFederationCard = (
+	roomID: string,
+	messageID: string,
+	action: "withdraw" | "revoke",
+) => apiPost(`/chat/conversations/${roomID}/federation/cards/${messageID}/${action}`);

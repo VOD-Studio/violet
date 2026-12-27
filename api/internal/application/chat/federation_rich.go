@@ -20,6 +20,8 @@ type FederationRichAction struct {
 	Options     []string `json:"options,omitempty"`
 	MultiSelect bool     `json:"multi_select,omitempty"`
 	OptionIDs   []string `json:"option_ids,omitempty"`
+	// Answer 仅用于 kind 为 card 的答复。
+	Answer *FederationCardAnswer `json:"answer,omitempty"`
 }
 
 // FederationPoll is the current room owner's poll snapshot.

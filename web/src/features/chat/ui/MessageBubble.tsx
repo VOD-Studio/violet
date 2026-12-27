@@ -31,6 +31,7 @@ import { ChatLinkCards } from "./ChatLinkCards";
 import { ChatMessageContent, type ChatMessageContentProps } from "./ChatMessageContent";
 import { ChatStandaloneMedia } from "./ChatStandaloneMedia";
 import { ChatVoice } from "./ChatVoice";
+import { FederationCard } from "./FederationCard";
 import { FederationPollCard } from "./FederationPoll";
 import { MessageActions } from "./MessageActions";
 import { MessageDeliveryStatus } from "./MessageDeliveryStatus";
@@ -414,6 +415,7 @@ export const MessageBubble = memo(function MessageBubble({
 		mine &&
 		!readOnly &&
 		!message.poll &&
+		!message.card &&
 		message.type !== "music_share" &&
 		message.type !== "tweet_share" &&
 		message.type !== "voice" &&
@@ -475,6 +477,7 @@ export const MessageBubble = memo(function MessageBubble({
 	const isStandaloneBlock =
 		(!hasBody && !voice) ||
 		Boolean(message.poll) ||
+		Boolean(message.card) ||
 		Boolean(standaloneMedia) ||
 		Boolean(message.bot_reply);
 	const articleClassName = cn(
@@ -544,6 +547,8 @@ export const MessageBubble = memo(function MessageBubble({
 							/>
 						) : message.poll ? (
 							<FederationPollCard message={message} canClose={mine || canClosePoll} />
+						) : message.card ? (
+							<FederationCard message={message} readOnly={readOnly} />
 						) : (
 							(standalone ?? content)
 						)}

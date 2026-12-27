@@ -64,6 +64,9 @@ func (h *Handler) RegisterFederationControls(r chi.Router, auth func(http.Handle
 	r.With(auth).Get("/federation/avatars/{mediaID}", h.serveFederatedAvatar)
 	r.With(auth).Head("/federation/avatars/{mediaID}", h.serveFederatedAvatar)
 	r.With(auth).Post("/conversations/{conversationId}/federation/actions", h.federationRichAction)
+	for _, action := range []string{"withdraw", "revoke"} {
+		r.With(auth).Post("/conversations/{conversationId}/federation/cards/{messageId}/"+action, h.changeFederationCard(action))
+	}
 }
 
 func (h *Handler) federationRichAction(w http.ResponseWriter, r *http.Request) {
@@ -84,11 +87,54 @@ func (h *Handler) federationRichAction(w http.ResponseWriter, r *http.Request) {
 	}
 	events, err := h.federation.repo.RichAction(r.Context(), room.UUID(), user.UUID(), in)
 	if err != nil {
+		if in.Kind == "card" {
+			err = cardError(err)
+		}
 		respondFederationError(w, r, err)
 		return
 	}
 	h.svc.PublishFederatedEvents(r.Context(), events)
 	response.RespondOK(w, map[string]bool{"accepted": true})
+}
+
+// changeFederationCard 撤回一份申请，或收回已经同意的权限。谁有资格由边车按房间持有方的规则判断。
+func (h *Handler) changeFederationCard(action string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor, err := currentUserID(r)
+		if err != nil {
+			response.RespondError(w, r, err)
+			return
+		}
+		room, err := parsePathID(chi.URLParam(r, "conversationId"))
+		if err != nil {
+			response.RespondError(w, r, err)
+			return
+		}
+		message, err := parsePathID(chi.URLParam(r, "messageId"))
+		if err != nil {
+			response.RespondError(w, r, err)
+			return
+		}
+		if err := h.federation.repo.CanControl(r.Context(), room.UUID(), actor.UUID(), false); err != nil {
+			respondFederationError(w, r, err)
+			return
+		}
+		card, err := h.federation.repo.Card(r.Context(), room.UUID(), message.UUID())
+		if err != nil {
+			respondFederationError(w, r, err)
+			return
+		}
+		if card == nil {
+			response.RespondError(w, r, shared.NotFound("机器人卡片"))
+			return
+		}
+		path := "/local/v1/cards/" + url.PathEscape(card.ID) + "/" + action
+		if err := h.federation.request(r.Context(), http.MethodPost, path, map[string]string{"actor_local_user_id": actor.String()}, nil); err != nil {
+			respondFederationError(w, r, cardError(err))
+			return
+		}
+		response.RespondOK(w, map[string]bool{"accepted": true})
+	}
 }
 
 func (h *Handler) federationSettings(w http.ResponseWriter, r *http.Request) {
@@ -267,7 +313,23 @@ func (c *federationControls) request(ctx context.Context, method, path string, i
 	return fmt.Errorf("边车 Local API 返回 HTTP %d", res.StatusCode)
 }
 
+// cardError 换成答复卡片的人看得懂的说法。
+func cardError(err error) error {
+	switch status, _ := appchat.FederationStatus(err); status {
+	case http.StatusForbidden:
+		return shared.Forbidden("这张卡片不归你处理")
+	case http.StatusConflict:
+		return shared.Conflict("这张卡片已经处理过，或者过期了")
+	}
+	return err
+}
+
 func respondFederationError(w http.ResponseWriter, r *http.Request, err error) {
+	var known *shared.DomainError
+	if errors.As(err, &known) {
+		response.RespondError(w, r, err)
+		return
+	}
 	status, detail := appchat.FederationStatus(err)
 	switch status {
 	case http.StatusBadRequest:

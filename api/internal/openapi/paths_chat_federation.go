@@ -68,11 +68,15 @@ func registerChatFederationPaths(t *openapi3.T) {
 		RequestBody: jsonBody("ChatFederationTarget", true, "被邀请者的地址和操作幂等键"),
 		Responses:   responses(200, dataResponse("ChatFederationInvitation", "邀请已受理", 200)),
 	})
+	registerSchema(t, "ChatFederationCardAnswer", openapi3.Schemas{
+		"action": reqStr("approve 或 reject"),
+		"values": &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeObject}, Description: "填写的内容，键为元素 ID；省略时采用默认值"}},
+	}, "action")
 	registerSchema(t, "ChatFederationActionRequest", openapi3.Schemas{
-		"kind": reqStr("pat、poll、vote 或 close"), "txn_id": reqStr("客户端生成的操作 UUID"),
-		"target_id": optStr("拍一拍的成员 ID，或投票消息 ID"), "question": optStr("新投票的题目"),
+		"kind": reqStr("pat、poll、vote、close 或 card"), "txn_id": reqStr("客户端生成的操作 UUID"),
+		"target_id": optStr("拍一拍的成员 ID，或投票、卡片的消息 ID"), "question": optStr("新投票的题目"),
 		"options": strArray("新投票的选项"), "multi_select": optBool("新投票是否允许多选"),
-		"option_ids": strArray("选中的选项 ID"),
+		"option_ids": strArray("选中的选项 ID"), "answer": optRef("对机器人卡片的答复，kind 为 card 时必填", "ChatFederationCardAnswer"),
 	}, "kind", "txn_id")
 	registerSchema(t, "ChatFederationActionResult", openapi3.Schemas{
 		"accepted": optBool("动作已提交给联邦发件箱"),
@@ -82,6 +86,13 @@ func registerChatFederationPaths(t *openapi3.T) {
 		RequestBody: jsonBody("ChatFederationActionRequest", true, "拍一拍、发起投票、投票或结束投票"),
 		Responses:   responses(200, dataResponse("ChatFederationActionResult", "动作已提交", 200), 409, errorResponse("尚未联邦确认或投票已结束")),
 	})
+	cardParams := openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), pathStrParam("messageId", "卡片消息 ID"), csrfHeaderParam()}
+	for action, summary := range map[string]string{"withdraw": "撤回机器人的权限申请", "revoke": "收回机器人的权限"} {
+		post(t, roomPath+"/cards/{messageId}/"+action, &openapi3.Operation{
+			Tags: []string{"聊天"}, Summary: summary, Security: secure, Parameters: cardParams,
+			Responses: responses(200, dataResponse("ChatFederationActionResult", "已提交", 200), 403, errorResponse("没有资格"), 409, errorResponse("卡片已经结束")),
+		})
+	}
 	mediaParams := openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), pathStrParam("messageId", "消息 ID"), pathStrParam("mediaID", "媒体联邦地址")}
 	get(t, "/chat/conversations/{conversationId}/messages/{messageId}/federated-media/{mediaID}", &openapi3.Operation{
 		Tags: []string{"聊天"}, Summary: "读取联邦消息里的媒体或文件", Security: secure,

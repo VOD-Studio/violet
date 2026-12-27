@@ -181,7 +181,7 @@ services:
 
   kizuna:
     profiles: [kizuna]
-    image: ghcr.io/vod-studio/kizuna@sha256:8d16fd6fe50b8419a59e4a70901b4a9af919658dc541ae88dbcec87f1bcb2751
+    image: ghcr.io/vod-studio/kizuna@sha256:b3974dbc5cc41f439f21e979d62a4613303b9d7316e26fbdcdb41521ac7a1643
     container_name: violet-kizuna
     restart: always
     environment:

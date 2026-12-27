@@ -1,5 +1,6 @@
 import type { CommentEmoteRef } from "@entities/comment/model/types";
 import type { AggregatedReaction } from "@entities/reaction/model/types";
+import type { CardPerson, CardState } from "@violetjs/kizuna";
 
 /** 私聊、私有房间与公开频道；频道无需邀请即可加入。 */
 export type ConversationKind = "direct" | "room" | "channel";
@@ -166,6 +167,15 @@ export interface ChatMessage {
 		total_voters: number;
 		closed: boolean;
 		ready: boolean;
+	};
+	/** 外站机器人的权限申请或执行确认。 */
+	card?: {
+		content: CardState;
+		/** 机器人的联邦地址 */
+		bot: string;
+		fallback?: string;
+		/** 卡片里提到的人，key 为联邦地址；本站查不到的缺省 */
+		people: Record<string, CardPerson>;
 	};
 	/** 仅发送者可见，与发送请求的 Idempotency-Key 一致。 */
 	client_message_id?: string;

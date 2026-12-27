@@ -496,3 +496,16 @@ func sidecarTestRequest(t *testing.T, origin, path string, in, out any) {
 	require.True(t, response.StatusCode >= 200 && response.StatusCode < 300, "%s: %s", path, result)
 	require.NoError(t, json.Unmarshal(result, out))
 }
+
+// sidecarTestCall 返回边车的状态码，用于没有响应体或不用 POST 的接口。
+func sidecarTestCall(t *testing.T, method, address string, body []byte) int {
+	t.Helper()
+	req, err := http.NewRequest(method, address, bytes.NewReader(body))
+	require.NoError(t, err)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+sidecarTestSecret)
+	response, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	require.NoError(t, err)
+	defer response.Body.Close()
+	return response.StatusCode
+}
