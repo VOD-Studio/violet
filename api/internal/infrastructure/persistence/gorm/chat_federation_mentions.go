@@ -1,11 +1,14 @@
 package gorm
 
 import (
+	"bytes"
+	"encoding/json"
 	"regexp"
 	"sort"
 	"strings"
 	"unicode/utf8"
 
+	v1 "github.com/VOD-Studio/kizuna/adapter/v1"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -27,6 +30,31 @@ type federationMentionMember struct {
 type federationMentionCandidate struct {
 	Name   string
 	Member federationMentionMember
+}
+
+// addressMentions 给出站消息里提及的本站成员补上域名。触发器不知道本站域名，只写了用户 ID。
+func (r *ChatFederationRepository) addressMentions(payload json.RawMessage) json.RawMessage {
+	var message map[string]json.RawMessage
+	if !bytes.Contains(payload, []byte(`"mentions"`)) || json.Unmarshal(payload, &message) != nil {
+		return payload
+	}
+	if edited, ok := message["content"]; ok {
+		message["content"] = r.addressMentions(edited)
+	}
+	var mentions v1.Mentions
+	if json.Unmarshal(message["mentions"], &mentions) == nil {
+		for i, user := range mentions.Users {
+			if !strings.Contains(user, "@") {
+				mentions.Users[i] = user + "@" + r.domain
+			}
+		}
+		message["mentions"], _ = json.Marshal(mentions)
+	}
+	out, err := json.Marshal(message)
+	if err != nil {
+		return payload
+	}
+	return out
 }
 
 func (r *ChatFederationRepository) localizeFederationMentions(tx *gorm.DB, room uuid.UUID, body string) (string, []string, error) {

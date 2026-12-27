@@ -72,6 +72,8 @@ make api
 
 机器人的回复生成到一半时，用 `core.draft` 把当前全文发给其他站点，写完后由带相同事务 ID 的消息取代，失败时撤回。草稿不落库也不重试，对方不支持时只会看到写完的消息。收到的草稿以 `message.draft` 事件推给在线成员，正式消息到达后再来的草稿会被丢弃。
 
+文字消息另外带上 `mentions`，列出提及的联邦地址，持有方据此判断消息有没有 @ 某个机器人。机器人自己的发言不带，避免两边的机器人互相唤醒。
+
 房间里的机器人申请权限，或在执行前请人确认时，边车写入一条 `kizuna.ext.card.create` 消息，消息 DTO 的 `card` 字段带上卡片内容与提到的人。答复走 `POST /api/v1/chat/conversations/{id}/federation/actions`（`kind` 为 `card`），撤回与收回走 `…/federation/cards/{messageId}/withdraw|revoke`。拥有 `admin:access` 权限的账号算站点管理员，只有他们能同意本站房间收到的权限申请。
 
 后台路径 `/api/v1/admin/chat-federation/peers` 代理边车运行时白名单。读取需要 `chat:federation-view`，写入还需要 `chat:federation-manage`。生产初始化、反代和验收见[发布手册](../docs/deploy/release-runbook.md#kizuna-聊天联邦)。
