@@ -140,6 +140,9 @@ func (s *Service) ask(ctx context.Context, f domain.Function, call Call, title s
 	if !f.Delegable() {
 		return failure("invalid_call", "查询的结果不能在聊天室里说，这项功能在这里用不了。没有合适的功能就直说做不到")
 	}
+	if title == "" && slices.Contains(LocalTargets(), f.Method+" "+f.Path) {
+		return failure("forbidden", "当前聊天室不能直接调用这个接口；没有随消息提供对应的聊天室操作时，说明对方没有权限或当前聊天室不支持，请直接如实说明")
+	}
 	if _, err := buildRequest(f, call.Arguments); err != nil {
 		return failure("invalid_arguments", err.Error())
 	}

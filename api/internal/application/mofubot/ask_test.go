@@ -21,6 +21,7 @@ func TestAskConfirmsWithTheSender(t *testing.T) {
 	s.WithRooms(rooms)
 	s.functions["ban"] = domain.Function{Name: "ban", Title: "封禁", Access: domain.AccessConfirm, Admin: true, Method: "POST", Path: "/ban"}
 	s.functions["my_rooms"] = domain.Function{Name: "my_rooms", Title: "会话列表", Access: domain.AccessConfirm, Method: "GET", Path: "/chat/conversations"}
+	s.functions["raw_kick"] = domain.Function{Name: "raw_kick", Title: "移除会话成员", Access: domain.AccessDanger, Method: "DELETE", Path: "/chat/conversations/{conversationId}/members/{userId}", PathParams: []string{"conversationId", "userId"}}
 	s.functions["save_note"] = domain.Function{Name: "save_note", Title: "记笔记", Access: domain.AccessWrite, Method: "POST", Path: "/me/notes", HasBody: true}
 	site.responses["POST /me/notes"] = Response{Status: 200, Body: []byte(`{"data":{"text":"秘密"}}`)}
 	ctx := t.Context()
@@ -88,6 +89,10 @@ func TestAskConfirmsWithTheSender(t *testing.T) {
 	} {
 		assert.Equal(t, "error", refused.Status, name)
 	}
+	rawKick := ask("raw_kick", `{}`, fresh())
+	assert.Equal(t, "error", rawKick.Status)
+	require.NotNil(t, rawKick.Error)
+	assert.Equal(t, "forbidden", rawKick.Error.Code, "聊天室里不得直接调用带会话编号的原始会话管理接口")
 	chat.member = false
 	assert.Equal(t, "forbidden", ask("delete_post", `{"id":"7"}`, fresh()).Error.Code)
 	assert.Len(t, chat.sent, 3, "被拒绝时不发出确认卡片")

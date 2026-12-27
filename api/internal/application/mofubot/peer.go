@@ -172,13 +172,6 @@ func (r *Rooms) peerFunctions(ctx context.Context, room, bot shared.ID, asker st
 	if err != nil || host == "" {
 		return nil
 	}
-	grants, err := r.peers.Grants(ctx, room, bot)
-	if err != nil {
-		if status, _ := appchat.FederationStatus(err); status >= http.StatusInternalServerError {
-			log.Warn().Err(err).Str("room_id", room.String()).Msg("查询 MofuBot 在其他站点的权限失败")
-		}
-		return nil
-	}
 	members, err := r.peers.Members(ctx, room)
 	if err != nil {
 		log.Warn().Err(err).Str("room_id", room.String()).Msg("查询跨站聊天室成员失败")
@@ -188,33 +181,49 @@ func (r *Rooms) peerFunctions(ctx context.Context, room, bot shared.ID, asker st
 	if !ok {
 		return nil
 	}
-	now := time.Now()
 	var out []ChatFunction
-	names := map[string]bool{}
-	for _, f := range grants.Functions {
-		name := peerName(f.Name)
-		if !peerUsable(f) || names[name] || len(out) == maxChatFunctions {
-			continue
+	limit := maxChatFunctions
+	if member.Local {
+		// 为本站成员预留退群槽位，避免对端开放满 24 项功能时挤掉 room_leave。
+		limit--
+	}
+	grants, err := r.peers.Grants(ctx, room, bot)
+	if err != nil {
+		if status, _ := appchat.FederationStatus(err); status >= http.StatusInternalServerError {
+			log.Warn().Err(err).Str("room_id", room.String()).Msg("查询 MofuBot 在其他站点的权限失败")
 		}
-		names[name] = true
-		if !member.canAsk(host, f.Ask) {
-			continue
-		}
-		note := askNote(f.Ask)
-		if !grants.granted(f.Name, now) {
-			if f.Scope != v1.FunctionScopeRoom {
+	} else {
+		now := time.Now()
+		names := map[string]bool{}
+		for _, f := range grants.Functions {
+			name := peerName(f.Name)
+			if !peerUsable(f) || names[name] || len(out) == limit {
 				continue
 			}
-			note += "。有人明确要求这项操作时直接用它，网站会先在本群申请这一项权限，获准后再办理"
+			names[name] = true
+			if !member.canAsk(host, f.Ask) {
+				continue
+			}
+			note := askNote(f.Ask)
+			if !grants.granted(f.Name, now) {
+				if f.Scope != v1.FunctionScopeRoom {
+					continue
+				}
+				note += "。有人明确要求这项操作时直接用它，网站会先在本群申请这一项权限，获准后再办理"
+			}
+			risk := "confirm"
+			if f.Risk == v1.FunctionRiskWrite {
+				risk = "write"
+			}
+			out = append(out, ChatFunction{
+				Name: name, Title: f.Title, Description: fmt.Sprintf("由「%s」提供，%s。对方的说明：%s", host, note, about(f)),
+				Parameters: peerParameters(f), Risk: risk,
+			})
 		}
-		risk := "confirm"
-		if f.Risk == v1.FunctionRiskWrite {
-			risk = "write"
-		}
-		out = append(out, ChatFunction{
-			Name: name, Title: f.Title, Description: fmt.Sprintf("由「%s」提供，%s。对方的说明：%s", host, note, about(f)),
-			Parameters: peerParameters(f), Risk: risk,
-		})
+	}
+	// 本站成员在跨站群里依然可以自己退出聊天室，不依赖对方是否开放踢人权限。
+	if member.Local {
+		out = append(out, localLeaveFunction())
 	}
 	return out
 }
