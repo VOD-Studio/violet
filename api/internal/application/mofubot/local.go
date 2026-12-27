@@ -48,6 +48,12 @@ func localParameters(name, kind, description, format string) json.RawMessage {
 	return raw
 }
 
+func localLeaveFunction() ChatFunction {
+	return ChatFunction{Name: localLeave, Title: "退出聊天室", Risk: "confirm",
+		Description: "让对方自己退出这个聊天室。对方要你把他自己移出（踢出）这个聊天室时也用它。",
+		Parameters:  json.RawMessage(`{"type":"object","properties":{}}`)}
+}
+
 // localFunctions 列出在本站持有的聊天室里能用的功能。模型不知道聊天室和成员的编号，只填名字。
 func localFunctions(kind domainchat.ConversationKind, redact bool) []ChatFunction {
 	var out []ChatFunction
@@ -65,8 +71,7 @@ func localFunctions(kind domainchat.ConversationKind, redact bool) []ChatFunctio
 			Description: "撤回（删除）这个聊天室里的一条消息，只有能管理聊天的管理员能叫你用。" + noGrant,
 			Parameters:  localParameters("message", "string", "要撤回的消息", "chat-message")})
 	}
-	return append(out, ChatFunction{Name: localLeave, Title: "退出聊天室", Risk: "confirm",
-		Description: "让对方自己退出这个聊天室。", Parameters: json.RawMessage(`{"type":"object","properties":{}}`)})
+	return append(out, localLeaveFunction())
 }
 
 // roomFunctions 列出 asker 在这个聊天室里能让自动账号使用的功能。

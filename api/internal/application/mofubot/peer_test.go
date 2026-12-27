@@ -18,20 +18,24 @@ import (
 )
 
 type fakePeers struct {
-	host     string
-	grants   PeerGrants
-	members  []PeerMember
-	asked    []PeerGrantRequest
-	called   []PeerCall
-	state    PeerCallState
-	err      error
-	cards    map[string]string
-	action   *PeerAction
-	unsynced bool
+	host      string
+	grants    PeerGrants
+	grantsErr error
+	members   []PeerMember
+	asked     []PeerGrantRequest
+	called    []PeerCall
+	state     PeerCallState
+	err       error
+	cards     map[string]string
+	action    *PeerAction
+	unsynced  bool
 }
 
 func (f *fakePeers) Host(context.Context, shared.ID) (string, error) { return f.host, nil }
 func (f *fakePeers) Grants(context.Context, shared.ID, shared.ID) (PeerGrants, error) {
+	if f.grantsErr != nil {
+		return PeerGrants{}, f.grantsErr
+	}
 	return f.grants, nil
 }
 
@@ -85,8 +89,9 @@ func TestPeerFunctions(t *testing.T) {
 	s.client, bot.finished = bot, make(chan Result, 4)
 	bot.policy.Enabled = true
 	alice := chat.users[0]
+	localPlain := roomUser(t, "localplain", "本站成员", false)
 	mallory, twinA, twinB := roomUser(t, "mallory", "发广告的", false), roomUser(t, "twin1", "同名", false), roomUser(t, "twin2", "同名", false)
-	chat.users = append(chat.users, mallory, twinA, twinB)
+	chat.users = append(chat.users, localPlain, mallory, twinA, twinB)
 	text := v1.ParameterSchema{Type: "string"}
 	user, message := v1.ParameterSchema{Type: "string", Format: v1.ParameterFormatUser}, v1.ParameterSchema{Type: "string", Format: v1.ParameterFormatMessage}
 	peers := &fakePeers{host: "far.example", cards: map[string]string{}, grants: PeerGrants{
@@ -100,6 +105,7 @@ func TestPeerFunctions(t *testing.T) {
 		Granted: []PeerGranted{{Name: "member.kick"}, {Name: "member.mute"}, {Name: "room.pins"}},
 	}, members: []PeerMember{
 		{UserID: alice.GetID().String(), Address: "alice@here", Local: true, Role: v1.MemberRoleAdmin},
+		{UserID: localPlain.GetID().String(), Address: "localplain@here", Local: true, Role: v1.MemberRoleMember},
 		{UserID: mallory.GetID().String(), Address: "mallory@far", Role: v1.MemberRoleMember},
 		{UserID: twinA.GetID().String(), Address: "a@far.example", Role: v1.MemberRoleOwner},
 		{UserID: twinB.GetID().String(), Address: "b@far", Role: v1.MemberRoleMember},
@@ -123,8 +129,12 @@ func TestPeerFunctions(t *testing.T) {
 		return names
 	}
 	call := []shared.ID{chat.bot.UserID()}
-	assert.Equal(t, []string{"peer_message_redact"}, save(alice, nil, call, false), "本站群管理员可以申请本群撤回，不能用只允许持有方操作的功能")
-	assert.Empty(t, save(mallory, nil, call, false), "普通成员不能申请管理权限")
+	assert.Equal(t, []string{"peer_message_redact", localLeave}, save(alice, nil, call, false), "本站群管理员可以申请本群撤回并可退出聊天室，不能用只允许持有方操作的功能")
+	assert.Equal(t, []string{localLeave}, save(localPlain, nil, call, false), "本站普通成员在跨站群里仍可让自己退出聊天室")
+	peers.grantsErr = appchat.FederationError{Status: http.StatusServiceUnavailable}
+	assert.Equal(t, []string{localLeave}, save(localPlain, nil, call, false), "对方权限暂时查不到时，本站成员仍可退出聊天室")
+	peers.grantsErr = nil
+	assert.Empty(t, save(mallory, nil, call, false), "外站普通成员不能申请管理权限，也不能走本站退出功能")
 	assert.Equal(t, []string{"peer_member_kick", "peer_member_mute", "peer_message_redact"}, save(twinA, nil, call, false), "即使还没授权也能提出具体操作，不提供全站申请和置顶")
 	offered := bot.chat[len(bot.chat)-1].Functions
 	assert.Contains(t, offered[2].Description, "本群申请这一项")
