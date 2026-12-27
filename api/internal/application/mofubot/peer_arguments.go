@@ -3,6 +3,7 @@ package mofubot
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 
@@ -20,6 +21,8 @@ func peerParameters(f v1.BotFunction) json.RawMessage {
 			switch {
 			case f.Name == "room.update" && name == "avatar_media_id":
 				continue // 需要对方站点的图片编号，这里拿不到
+			case f.Name == "member.mute" && name == "minutes":
+				continue // 新版边车两种写法都有，统一成下面的 minutes
 			case f.Name == "member.mute" && name == "muted_until":
 				properties["minutes"] = map[string]any{"type": "integer", "minimum": 1, "description": "禁言多少分钟，省略表示一直"}
 			default:
@@ -143,6 +146,61 @@ func (r *Rooms) peerArguments(ctx context.Context, room shared.ID, f v1.BotFunct
 		out[name] = address
 	}
 	return json.Marshal(out)
+}
+
+// peerReason 用一句话说明是谁为了什么事要这项权限，写在给群主和站长看的申请卡上。
+func (r *Rooms) peerReason(ctx context.Context, f v1.BotFunction, asker PeerMember, action PeerAction, members []PeerMember) string {
+	var args struct {
+		Target string `json:"target"`
+		Muted  *bool  `json:"muted"`
+		Reason string `json:"reason"`
+	}
+	_ = json.Unmarshal(action.Input.Arguments, &args)
+	who, target := r.peerDisplayName(ctx, asker.Address, members), "「"+r.peerDisplayName(ctx, args.Target, members)+"」"
+	var what string
+	switch {
+	case f.Name == "member.kick":
+		what = "想请" + target + "离开"
+	case f.Name == "member.mute" && args.Muted != nil && !*args.Muted:
+		what = "想解除" + target + "的禁言"
+	case f.Name == "member.mute":
+		what = "想把" + target + "禁言"
+		if action.MuteMinutes > 0 {
+			what += " " + minutesText(action.MuteMinutes)
+		}
+	default:
+		what = "想让我" + f.Title
+	}
+	if reason := strings.TrimRight(strings.TrimSpace(args.Reason), "。.！!"); reason != "" {
+		what += "，原因是" + clip(reason, 80)
+	}
+	return who + what + "。"
+}
+
+// peerDisplayName 返回成员显示的名字，查不到时用地址里的名称。
+func (r *Rooms) peerDisplayName(ctx context.Context, address string, members []PeerMember) string {
+	for _, m := range members {
+		if m.Address != address {
+			continue
+		}
+		if id, err := shared.ParseID(m.UserID); err == nil {
+			if users, err := r.Users.FindByIDs(ctx, []shared.ID{id}); err == nil && len(users) == 1 {
+				return clip(users[0].DisplayName().String(), 40)
+			}
+		}
+	}
+	name, _, _ := strings.Cut(address, "@")
+	return name
+}
+
+func minutesText(n int) string {
+	switch {
+	case n%(24*60) == 0:
+		return fmt.Sprintf("%d 天", n/(24*60))
+	case n%60 == 0:
+		return fmt.Sprintf("%d 小时", n/60)
+	}
+	return fmt.Sprintf("%d 分钟", n)
 }
 
 // peerReference 把成员的名字或消息编号换成联邦 ID。

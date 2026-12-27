@@ -28,8 +28,8 @@ const card = (id: string, index: number, content: Record<string, unknown>) => ({
 			requested_by: asker,
 			expires_at: "2999-01-01T00:00:00Z",
 			actions: [
-				{ id: "approve", text: "同意" },
-				{ id: "reject", text: "不同意" },
+				{ id: "approve", text: "授予权限" },
+				{ id: "reject", text: "不授权" },
 			],
 			...content,
 		},
@@ -37,7 +37,9 @@ const card = (id: string, index: number, content: Record<string, unknown>) => ({
 });
 const grant = {
 	kind: "grant",
-	title: "小助手想要 2 项权限",
+	title: "允许小助手在本群使用 2 项功能？",
+	scope: "room",
+	continue: { until: "2999-01-01T00:00:00Z", asked_by: asker, confirm: true },
 	blocks: [
 		{ type: "text", text: "想帮忙管管发广告的人", from: bot },
 		{
@@ -64,6 +66,20 @@ const grant = {
 	],
 };
 
+const confirm = {
+	kind: "confirm",
+	title: "把「广告号」禁言 30 分钟？",
+	function: "禁言",
+	subject: "禁言「广告号」",
+	answerers: { users: [owner] },
+	requested_by: owner,
+	blocks: [{ type: "fields", items: [{ label: "时长", value: "30 分钟" }] }],
+	actions: [
+		{ id: "approve", text: "禁言", style: "danger" },
+		{ id: "reject", text: "算了" },
+	],
+};
+
 for (const width of [1440, 390]) {
 	test(`机器人申请卡可以答复且不溢出 ${width}`, async ({ page }, testInfo) => {
 		await page.setViewportSize({ width, height: 1000 });
@@ -78,7 +94,8 @@ for (const width of [1440, 390]) {
 						expires_at: "2999-01-08T00:00:00Z",
 					},
 				}),
-				card("pending", 2, grant),
+				card("confirm", 2, confirm),
+				card("pending", 3, grant),
 			],
 		});
 		const settings = {
@@ -101,10 +118,14 @@ for (const width of [1440, 390]) {
 		await page.reload();
 		const pending = page.getByTestId("chat-message-pending").locator("kizuna-card");
 		await pending.scrollIntoViewIfNeeded();
-		await expect(pending.getByRole("button", { name: "同意", exact: true })).toBeVisible();
+		await expect(pending.getByRole("button", { name: "授予权限", exact: true })).toBeVisible();
 		await expect(
-			page.getByTestId("chat-message-approved").getByRole("button", { name: "收回" }),
+			page.getByTestId("chat-message-approved").getByRole("button", { name: "收回权限" }),
 		).toBeVisible();
+		await expect(pending.getByText("权限申请")).toBeVisible();
+		const confirmation = page.getByTestId("chat-message-confirm").locator("kizuna-card");
+		await expect(confirmation.getByText("执行确认")).toBeVisible();
+		await expect(confirmation.getByRole("button", { name: "算了" })).toBeVisible();
 		const box = await pending.boundingBox();
 		if (!box) throw new Error("没有显示卡片");
 		expect(box.x).toBeGreaterThanOrEqual(0);
@@ -112,7 +133,7 @@ for (const width of [1440, 390]) {
 		await page.screenshot({ path: testInfo.outputPath("light.png") });
 		await pending.getByText("请人离开").click();
 		await pending.getByText("7 天").click();
-		await pending.getByRole("button", { name: "同意", exact: true }).click();
+		await pending.getByRole("button", { name: "授予权限", exact: true }).click();
 		await expect(pending.getByText("这张卡片已经处理过，或者过期了")).toBeVisible();
 		expect(sent).toEqual([
 			expect.objectContaining({

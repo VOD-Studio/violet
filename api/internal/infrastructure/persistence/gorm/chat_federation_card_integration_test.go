@@ -169,7 +169,23 @@ func TestChatFederationSidecarCard(t *testing.T) {
 	require.NotNil(t, roomAsked.Request)
 	require.Equal(t, "pending", roomAsked.Request.Status)
 	require.NotEqual(t, asked.Request.CardID, roomAsked.Request.CardID)
+	pendingUntil := func() *time.Time {
+		list, err := peers.SharedRooms(ctx, []string{"site-a.example"}, bot, 10)
+		require.NoError(t, err)
+		require.Len(t, list["site-a.example"], 1)
+		return list["site-a.example"][0].PendingUntil
+	}
+	require.Eventually(t, func() bool { return pendingUntil() != nil }, 12*time.Second, 100*time.Millisecond, "列表标出还有申请待答复的群")
+	require.WithinDuration(t, roomAsked.Request.ExpiresAt, *pendingUntil(), time.Second)
+	own, err := peers.GrantCard(ctx, roomAsked.Request.CardID, bot)
+	require.NoError(t, err)
+	require.NotNil(t, own)
+	require.Equal(t, v1.FunctionScopeRoom, own.Content.Scope)
+	own, err = peers.GrantCard(ctx, roomAsked.Request.CardID, preseedBot(t, b))
+	require.NoError(t, err)
+	require.Nil(t, own, "不返回别的机器人的卡片")
 	require.NoError(t, peers.WithdrawRoomGrants(ctx, localRoom, bot))
+	require.Eventually(t, func() bool { return pendingUntil() == nil }, 12*time.Second, 100*time.Millisecond, "撤回后不再标出，也不把全站申请算进来")
 	roomGrants, err := peers.Grants(ctx, localRoom, bot)
 	require.NoError(t, err)
 	require.NotNil(t, roomGrants.Request)

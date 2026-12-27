@@ -89,6 +89,15 @@ type PeerGrantRequest struct {
 	Reason    string   `json:"reason,omitempty"`
 	// RequestedBy 是提出要求的本站用户，其他站点的成员提出时为空。
 	RequestedBy string `json:"requested_by_local_user_id,omitempty"`
+	// Continue 是获准后会接着办理的原要求，卡片据此说明会不会接着办。旧版边车会忽略它。
+	Continue *PeerContinue `json:"continue,omitempty"`
+}
+
+// PeerContinue 是权限申请背后的原要求。
+type PeerContinue struct {
+	Until time.Time `json:"until"`
+	// AskedBy 是提出要求的人的联邦地址，可以来自任一站点。
+	AskedBy string `json:"asked_by,omitempty"`
 }
 
 // PeerCall 请对方执行一项功能。
