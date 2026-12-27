@@ -7,6 +7,20 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.44](https://github.com/VOD-Studio/violet/compare/v2.34.43...v2.34.44) (2026-12-27)
+
+
+### 新增
+
+* **mofubot:** 向其他站点申请权限并使用获准的功能 ([33f1020](https://github.com/VOD-Studio/violet/commit/33f10206834f51fc8a945b25f7da69f3b2bb0ca7))
+* **mofubot:** 向其他站点申请权限并使用获准的功能 ([e7f99ef](https://github.com/VOD-Studio/violet/commit/e7f99ef3b9e3731a3f5f62e5b8aa2a9fa5ea0439))
+
+
+### 修复
+
+* **chat:** 跨站消息带上提及的成员地址 ([5550429](https://github.com/VOD-Studio/violet/commit/555042921bce4ff5c7ca6203fca90d53cdfcfaa0))
+* **mofubot:** 拒绝无效的禁言时长并重送卡片结果 ([353efcd](https://github.com/VOD-Studio/violet/commit/353efcd6eb85095ecc67d18f9deda3d4a19142b3))
+
 ## [2.34.43](https://github.com/VOD-Studio/violet/compare/v2.34.42...v2.34.43) (2026-12-27)
 
 
