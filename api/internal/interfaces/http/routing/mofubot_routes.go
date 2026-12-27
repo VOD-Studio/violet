@@ -20,6 +20,9 @@ func registerMofuBotRoutes(r chi.Router, d *Deps) {
 			r.Post("/identity", d.MofuBot.Identity)
 			r.Get("/confirmations/{id}", d.MofuBot.Pending)
 			r.Post("/confirmations/{id}", d.MofuBot.Decide)
+			r.Get("/links", d.MofuBot.Links)
+			r.Post("/links", d.MofuBot.StartLink)
+			r.Delete("/links", d.MofuBot.RemoveLink)
 		})
 	})
 }

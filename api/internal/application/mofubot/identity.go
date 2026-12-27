@@ -19,10 +19,12 @@ var errInvalidIdentity = errors.New("身份令牌无效")
 
 // User 签发身份所需的用户资料。
 type User struct {
-	ID     string
-	Name   string
-	Avatar string
-	Admin  bool
+	ID   string
+	Name string
+	// DisplayName 显示名，可以和别人重复，没有设置时为空。
+	DisplayName string
+	Avatar      string
+	Admin       bool
 }
 
 type identityClaims struct {

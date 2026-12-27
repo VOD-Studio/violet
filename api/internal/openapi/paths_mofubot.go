@@ -52,6 +52,46 @@ func registerMofuBotPaths(t *openapi3.T) {
 		Responses:   responses(200, dataResponse("MofuBotDecisionResult", "处理结果", 200), 404, errorResponse("确认不存在、已过期或已处理")),
 	})
 
+	registerSchema(t, "MofuBotLinkedAccount", openapi3.Schemas{
+		"person":     reqStr("平台上的编号，解除时使用"),
+		"name":       reqStr("平台上的名字"),
+		"handle":     reqStr("平台上的用户名，不含 @，没有时为空"),
+		"created_at": reqStr("绑定时间"),
+	}, "person", "name", "handle", "created_at")
+	registerSchema(t, "MofuBotLinkChannel", openapi3.Schemas{
+		"id":        reqStr("平台账号编号"),
+		"kind":      reqStr("平台种类，例如 telegram"),
+		"platform":  reqStr("平台名称"),
+		"name":      reqStr("在那里接待的机器人"),
+		"avatar":    reqStr("机器人的头像，data URL 或 https 地址，没有时为空"),
+		"available": optBool("现在能否绑定"),
+		"links":     refArray("当前用户在这里绑定的账号", "MofuBotLinkedAccount"),
+	}, "id", "kind", "platform", "name", "avatar", "available", "links")
+	registerSchema(t, "StartMofuBotLinkRequest", openapi3.Schemas{"channel": reqStr("平台账号编号")}, "channel")
+	registerSchema(t, "MofuBotLinkStarted", openapi3.Schemas{
+		"url":        reqStr("打开平台上和机器人的私聊，不支持的平台为空"),
+		"text":       reqStr("没有 url 时，请用户私聊发给机器人的一句话"),
+		"expires_at": reqStr("过期时间"),
+	}, "url", "text", "expires_at")
+	setOp(t, "/mofubot/links", "GET", &openapi3.Operation{
+		Tags: []string{"MofuBot"}, Summary: "列出能绑定账号的聊天平台", Security: securityCookie(),
+		Description: "只包含当前用户自己的绑定。没有启用 MofuBot 或尚未连接时为空。",
+		Responses:   responses(200, dataArrayResponse("MofuBotLinkChannel", "聊天平台", 200, false), 401, errorResponse("未登录")),
+	})
+	setOp(t, "/mofubot/links", "POST", &openapi3.Operation{
+		Tags: []string{"MofuBot"}, Summary: "开始绑定聊天平台的账号", Security: securityCookie(),
+		Description: "结果 10 分钟内有效，只能使用一次，再次开始会使之前的失效。用户在平台上确认以后才算绑好。",
+		Parameters:  openapi3.Parameters{csrfHeaderParam()},
+		RequestBody: jsonBody("StartMofuBotLinkRequest", true, "要绑定的平台"),
+		Responses:   responses(201, dataResponse("MofuBotLinkStarted", "绑定链接", 201), 400, errorResponse("现在不能绑定"), 404, errorResponse("平台不存在或没有启用 MofuBot")),
+	})
+	setOp(t, "/mofubot/links", "DELETE", &openapi3.Operation{
+		Tags: []string{"MofuBot"}, Summary: "解除聊天平台账号的绑定", Security: securityCookie(),
+		Description: "只能解除自己的绑定。",
+		Parameters:  openapi3.Parameters{csrfHeaderParam(), queryStrParam("channel", "平台账号编号"), queryStrParam("person", "平台上的编号")},
+		Responses:   responses(204, noContentResponse("已解除"), 404, errorResponse("绑定不存在")),
+	})
+
 	registerSchema(t, "MofuBotAdminStatus", openapi3.Schemas{
 		"chat_configured": optBool("是否已为对话指定模型；未指定时聊天窗口不会出现"),
 		"site_model":      reqStr("可以沿用的站点模型名称，不能沿用时为空"),

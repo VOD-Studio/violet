@@ -10,6 +10,7 @@ import (
 
 	appchat "violet-api/internal/application/chat"
 	app "violet-api/internal/application/mofubot"
+	domainshared "violet-api/internal/domain/shared"
 )
 
 func TestChatPolicyBeforeResuming(t *testing.T) {
@@ -59,4 +60,39 @@ func TestChatCommands(t *testing.T) {
 	status, body = http.StatusConflict, `{"error":{"code":"chat_disabled","message":"聊天没有启用"}}`
 	_, err = client.ChatCommands(t.Context(), in)
 	require.ErrorIs(t, err, app.ErrChatDisabled)
+}
+
+func TestLinks(t *testing.T) {
+	status, body, want := http.StatusOK, "", ""
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		in, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		require.JSONEq(t, want, string(in))
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, body)
+	}))
+	defer server.Close()
+	client := NewClient(server.URL, "key")
+
+	want = `{"user_id":"42"}`
+	body = `{"channels":[{"id":"pf_1","kind":"telegram","platform":"Telegram","name":"大肥鱼","available":true,"links":[{"person":"5","name":"小禾","handle":"ahe","created_at":"2026-01-01T00:00:00Z"}]}]}`
+	list, err := client.LinkChannels(t.Context(), "42")
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	require.Equal(t, "ahe", list[0].Links[0].Handle)
+	status, body = http.StatusNotFound, "404 page not found"
+	list, err = client.LinkChannels(t.Context(), "42")
+	require.NoError(t, err, "旧版本没有这个接口")
+	require.Empty(t, list)
+
+	want = `{"user_id":"42","user_name":"阿禾","channel":"pf_1"}`
+	status, body = http.StatusBadRequest, `{"error":{"code":"invalid","message":"它在那里没有连上，现在不能绑定"}}`
+	_, err = client.StartLink(t.Context(), app.User{ID: "42", Name: "阿禾"}, "pf_1")
+	var shown *domainshared.DomainError
+	require.ErrorAs(t, err, &shown, "原因要能显示给用户")
+	require.ErrorContains(t, err, "没有连上")
+
+	want = `{"user_id":"42","channel":"pf_1","person":"5"}`
+	status, body = http.StatusNotFound, `{"error":{"code":"not_found"}}`
+	require.ErrorAs(t, client.RemoveLink(t.Context(), "42", "pf_1", "5"), &shown)
 }

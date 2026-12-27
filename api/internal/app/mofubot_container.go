@@ -130,5 +130,5 @@ func (u mofuBotUsers) User(ctx context.Context, id string) (*appmofubot.User, er
 	if err != nil {
 		return nil, err
 	}
-	return &appmofubot.User{ID: id, Name: user.Username().String(), Avatar: user.AvatarURL()}, nil
+	return &appmofubot.User{ID: id, Name: user.Username().String(), DisplayName: user.DisplayName().String(), Avatar: user.AvatarURL()}, nil
 }

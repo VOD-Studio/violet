@@ -1,6 +1,7 @@
 import { useMe } from "@features/auth/api/queries";
 import { requireLogin } from "@features/auth/lib/require-login";
 import { AccountInfoSection } from "@features/profile/ui/AccountInfoSection";
+import { BotLinksSection } from "@features/profile/ui/BotLinksSection";
 import { ConnectionsSection } from "@features/profile/ui/ConnectionsSection";
 import { PasswordSection } from "@features/profile/ui/PasswordSection";
 import { ProfileCoverSection } from "@features/profile/ui/ProfileCoverSection";
@@ -28,6 +29,7 @@ const ProfilePage = () => {
 				<div className="space-y-6">
 					<AccountInfoSection user={user} />
 					<ConnectionsSection user={user} />
+					<BotLinksSection />
 					<PasswordSection hasPassword={user.has_password} />
 				</div>
 			}
