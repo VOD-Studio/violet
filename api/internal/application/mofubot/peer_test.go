@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"slices"
 	"testing"
 	"time"
 
@@ -27,6 +26,7 @@ type fakePeers struct {
 	state    PeerCallState
 	err      error
 	cards    map[string]string
+	action   *PeerAction
 	unsynced bool
 }
 
@@ -34,10 +34,12 @@ func (f *fakePeers) Host(context.Context, shared.ID) (string, error) { return f.
 func (f *fakePeers) Grants(context.Context, shared.ID, shared.ID) (PeerGrants, error) {
 	return f.grants, nil
 }
+
 func (f *fakePeers) RequestGrants(_ context.Context, _, _ shared.ID, in PeerGrantRequest) (PeerGrants, error) {
 	f.asked = append(f.asked, in)
-	return PeerGrants{Request: &PeerTicket{Status: "pending", CardID: "card-grant", ExpiresAt: time.Now().Add(14 * 24 * time.Hour)}}, f.err
+	return PeerGrants{Request: &PeerTicket{Status: "pending", Functions: in.Functions, CardID: "card-grant", ExpiresAt: time.Now().Add(14 * 24 * time.Hour)}}, f.err
 }
+
 func (f *fakePeers) Call(_ context.Context, _, _ shared.ID, in PeerCall) (PeerCallState, error) {
 	f.called = append(f.called, in)
 	return f.state, f.err
@@ -49,10 +51,23 @@ func (f *fakePeers) MessageAddress(_ context.Context, _, message shared.ID) (str
 	}
 	return message.String() + "@fed", nil
 }
+
+func (f *fakePeers) SavePeerAction(ctx context.Context, cardID, callID string, ttl time.Duration, action PeerAction) error {
+	f.action = &action
+	return f.SavePeerCard(ctx, cardID, callID, ttl)
+}
+
+func (f *fakePeers) ClaimPeerAction(context.Context, string) (*PeerAction, error) {
+	a := f.action
+	f.action = nil
+	return a, nil
+}
+
 func (f *fakePeers) SavePeerCard(_ context.Context, cardID, callID string, _ time.Duration) error {
 	f.cards[cardID] = callID
 	return nil
 }
+
 func (f *fakePeers) ClaimPeerCard(_ context.Context, cardID string) (string, error) {
 	callID := f.cards[cardID]
 	delete(f.cards, cardID)
@@ -81,11 +96,11 @@ func TestPeerFunctions(t *testing.T) {
 			peerFunction("room.pins", v1.FunctionRiskWrite, v1.FunctionScopeRoom, v1.FunctionAskRoomAdmin, map[string]v1.ParameterSchema{"message_ids": {Type: "array", Items: &message}}),
 			peerFunction("game.start", v1.FunctionRiskConfirm, v1.FunctionScopeSite, v1.FunctionAskLocalUser, nil),
 		},
-		Granted: []PeerGranted{{"member.kick"}, {"member.mute"}, {"room.pins"}},
+		Granted: []PeerGranted{{Name: "member.kick"}, {Name: "member.mute"}, {Name: "room.pins"}},
 	}, members: []PeerMember{
-		{UserID: alice.GetID().String(), Address: "alice@here", Local: true, Role: v1.MemberRoleMember},
+		{UserID: alice.GetID().String(), Address: "alice@here", Local: true, Role: v1.MemberRoleAdmin},
 		{UserID: mallory.GetID().String(), Address: "mallory@far", Role: v1.MemberRoleMember},
-		{UserID: twinA.GetID().String(), Address: "a@far", Role: v1.MemberRoleOwner},
+		{UserID: twinA.GetID().String(), Address: "a@far.example", Role: v1.MemberRoleOwner},
 		{UserID: twinB.GetID().String(), Address: "b@far", Role: v1.MemberRoleMember},
 	}}
 	rooms.WithPeers(peers, peers)
@@ -107,14 +122,13 @@ func TestPeerFunctions(t *testing.T) {
 		return names
 	}
 	call := []shared.ID{chat.bot.UserID()}
-	assert.Equal(t, []string{"peer_request_permissions", "peer_member_kick", "peer_member_mute"}, save(alice, nil, call, false), "置顶列表读不到，不提供")
+	assert.Equal(t, []string{"peer_message_redact"}, save(alice, nil, call, false), "本站群管理员可以申请本群撤回，不能用只允许持有方操作的功能")
+	assert.Empty(t, save(mallory, nil, call, false), "普通成员不能申请管理权限")
+	assert.Equal(t, []string{"peer_member_kick", "peer_member_mute", "peer_message_redact"}, save(twinA, nil, call, false), "即使还没授权也能提出具体操作，不提供全站申请和置顶")
 	offered := bot.chat[len(bot.chat)-1].Functions
-	assert.Contains(t, offered[0].Description, "message.redact")
-	assert.Contains(t, string(offered[0].Parameters), `"enum":["message.redact","game.start"]`)
-	assert.NotContains(t, string(offered[2].Parameters), "muted_until")
-	assert.Equal(t, "confirm", offered[1].Risk)
-	assert.Equal(t, []string{"peer_member_kick", "peer_member_mute"}, save(mallory, nil, call, false), "其他站点的普通成员不能让它申请")
-	assert.Contains(t, save(twinA, nil, call, false), peerRequest, "群主可以")
+	assert.Contains(t, offered[2].Description, "本群申请这一项")
+	assert.NotContains(t, string(offered[1].Parameters), "muted_until")
+	assert.Equal(t, "confirm", offered[0].Risk)
 	assert.Empty(t, save(alice, nil, nil, false), "没有叫它")
 	assert.Empty(t, save(alice, nil, call, true), "编辑不算")
 	peers.host = ""
@@ -127,47 +141,49 @@ func TestPeerFunctions(t *testing.T) {
 		return s.Execute(t.Context(), Call{ID: "call_1", Function: function, Arguments: json.RawMessage(args), Asker: &Asker{RoomID: room.ID().String(), MessageID: id.String()}, ExpiresAt: time.Now().Add(time.Minute)})
 	}
 
-	// 申请权限：卡片由对方答复，结果回传给同一次调用。
-	r := use(alice, peerRequest, `{"functions":["message.redact"],"reason":"管广告"}`)
+	// 申请只限本群当前一项；获准后直接办理。断线只重送结果，不能再撤回一次。
+	target := shared.NewID().String()
+	redact := `{"target":"` + target + `"}`
+	r := use(alice, "peer_message_redact", redact)
 	require.Equal(t, "confirmation_required", r.Status)
 	assert.Equal(t, peerOwner, r.Confirmation.Approver)
-	assert.Equal(t, PeerGrantRequest{Scope: "room", Functions: []string{"message.redact"}, Reason: "管广告", RequestedBy: alice.GetID().String()}, peers.asked[0])
-	require.Equal(t, "confirmation_required", use(twinA, peerRequest, `{"all":true}`).Status)
-	assert.Equal(t, peerAdmin, use(twinA, peerRequest, `{"functions":["game.start"],"scope":"site"}`).Confirmation.Approver)
-	assert.Empty(t, peers.asked[1].RequestedBy, "对方只认本站的用户")
-	answered := func(status v1.CardStatus, values map[string]json.RawMessage) *appchat.FederationCard {
-		return &appchat.FederationCard{ID: "card-grant", Content: v1.CardState{
-			CardContent: v1.CardContent{Blocks: []v1.CardBlock{{ID: "functions", Options: []v1.CardOption{{ID: "message.redact", Text: "撤回消息"}}}}},
-			Result:      &v1.CardResult{Status: status, Values: values},
-		}}
+	require.Len(t, peers.asked, 1)
+	assert.Equal(t, "room", peers.asked[0].Scope)
+	assert.False(t, peers.asked[0].All)
+	assert.Equal(t, []string{"message.redact"}, peers.asked[0].Functions)
+	assert.Equal(t, alice.GetID().String(), peers.asked[0].RequestedBy)
+	assert.Empty(t, peers.called)
+	origin := chat.said.ID().String() + "@fed"
+	approved := grantCard("message.redact")
+	approved.Content.Result.Status = v1.CardAnswering
+	update := func(card appchat.FederationCard) {
+		save(alice, func(m *appchat.MessageDTO) { m.Card = &card }, nil, true)
 	}
-	update := func(card *appchat.FederationCard) {
-		save(chat.users[0], func(m *appchat.MessageDTO) { m.Card = card }, nil, true)
-	}
-	update(answered(v1.CardAnswering, nil))
-	assert.Empty(t, bot.finished, "还在处理")
-	bot.down, rooms.later = 2, func(_ time.Duration, retry func()) { retry() }
-	approved := answered(v1.CardApproved, map[string]json.RawMessage{"functions": json.RawMessage(`["message.redact"]`)})
-	task := rooms.finishPeerCard(room.ID().String(), *approved, 1)
-	require.Error(t, task(t.Context()))
-	assert.Equal(t, "call_1", peers.cards["card-grant"], "没送到时保留记录")
-	for _, queue := range rooms.incoming.waiting {
-		require.Error(t, queue[0](t.Context()), "重试次数用完")
-	}
-	clear(rooms.incoming.waiting)
-	peers.cards["card-grant"] = "call_1"
 	update(approved)
-	assert.JSONEq(t, `{"granted":["撤回消息"]}`, string((<-bot.finished).Content))
-	update(answered(v1.CardRevoked, nil))
+	assert.Empty(t, bot.finished)
+	peers.state = PeerCallState{Status: "done"}
+	peers.grants.Granted = append(peers.grants.Granted, PeerGranted{Name: "message.redact"})
+	bot.down, rooms.later = 1, func(_ time.Duration, retry func()) { retry() }
+	approved.Content.Result.Status = v1.CardApproved
+	require.Error(t, rooms.finishPeerCard(room.ID().String(), approved)(t.Context()))
+	assert.Empty(t, peers.cards)
+	update(approved)
+	require.Len(t, peers.called, 1)
+	assert.Equal(t, origin, peers.called[0].MessageID)
+	assert.JSONEq(t, `{"target":"`+target+`@fed"}`, string(peers.called[0].Arguments))
+	require.Len(t, bot.finished, 1)
+	assert.JSONEq(t, `{"done":true}`, string((<-bot.finished).Content))
+	approved.Content.Result.Status = v1.CardRevoked
+	update(approved)
 	assert.Empty(t, bot.finished, "只回传一次")
 
 	// 名字换成地址，时长换成时间，确认由提出的人自己答复。
 	peers.state = PeerCallState{Status: "pending", CardID: "card-mute"}
-	r = use(alice, "peer_member_mute", `{"target":"@发广告的","muted":true,"minutes":30}`)
+	r = use(twinA, "peer_member_mute", `{"target":"@发广告的","muted":true,"minutes":30}`)
 	require.Equal(t, "confirmation_required", r.Status)
 	assert.Empty(t, r.Confirmation.Approver)
 	assert.Equal(t, "call_1", peers.cards["card-mute"])
-	sent := peers.called[0]
+	sent := peers.called[1]
 	assert.Equal(t, "member.mute", sent.Function)
 	assert.Equal(t, chat.said.ID().String()+"@fed", sent.MessageID)
 	var args struct {
@@ -180,39 +196,39 @@ func TestPeerFunctions(t *testing.T) {
 	assert.True(t, args.Muted)
 	assert.WithinDuration(t, time.Now().Add(30*time.Minute), args.MutedUntil, 5*time.Second)
 
-	r = use(alice, "peer_member_kick", `{"target":"同名"}`)
-	assert.Contains(t, r.Error.Message, "a@far、b@far")
-	peers.grants.Granted = append(peers.grants.Granted, PeerGranted{"message.redact"})
+	r = use(twinA, "peer_member_kick", `{"target":"同名"}`)
+	assert.Contains(t, r.Error.Message, "a@far.example、b@far")
 	peers.state = PeerCallState{Status: "done"}
-	target := shared.NewID().String()
-	r = use(alice, "peer_message_redact", `{"target":"`+target+`"}`)
+	r = use(alice, "peer_message_redact", redact)
 	assert.JSONEq(t, `{"done":true}`, string(r.Content))
 	assert.JSONEq(t, `{"target":"`+target+`@fed"}`, string(peers.called[len(peers.called)-1].Arguments))
 
 	before := len(peers.called)
 	for name, refused := range map[string]Result{
-		"没有获准":       use(alice, "peer_game_start", `{}`),
-		"禁言时长为零":     use(alice, "peer_member_mute", `{"target":"mallory@far","muted":true,"minutes":0}`),
-		"禁言时长不是整数":   use(alice, "peer_member_mute", `{"target":"mallory@far","muted":true,"minutes":"一会儿"}`),
-		"禁言时长太长":     use(alice, "peer_member_mute", `{"target":"mallory@far","muted":true,"minutes":999999999999}`),
-		"置顶":         use(alice, "peer_room_pins", `{"message_ids":[]}`),
-		"没有这个人":      use(alice, "peer_member_kick", `{"target":"谁"}`),
-		"普通外站成员申请":   use(mallory, peerRequest, `{"all":true}`),
-		"没说申请什么":     use(alice, peerRequest, `{}`),
-		"编造的功能":      use(alice, peerRequest, `{"functions":["no.such"]}`),
-		"全站功能用于单个房间": use(alice, peerRequest, `{"functions":["game.start"]}`),
+		"没有获准":       use(twinA, "peer_game_start", `{}`),
+		"禁言时长为零":     use(twinA, "peer_member_mute", `{"target":"mallory@far","muted":true,"minutes":0}`),
+		"禁言时长不是整数":   use(twinA, "peer_member_mute", `{"target":"mallory@far","muted":true,"minutes":"一会儿"}`),
+		"禁言时长太长":     use(twinA, "peer_member_mute", `{"target":"mallory@far","muted":true,"minutes":999999999999}`),
+		"置顶":         use(twinA, "peer_room_pins", `{"message_ids":[]}`),
+		"没有这个人":      use(twinA, "peer_member_kick", `{"target":"谁"}`),
+		"普通成员申请":     use(mallory, "peer_message_redact", redact),
+		"不是持有站管理员":   use(alice, "peer_member_kick", `{"target":"mallory@far"}`),
+		"不能绕过范围批量申请": use(twinA, "peer_request_permissions", `{"scope":"site","all":true}`),
+		"编造的功能":      use(twinA, "peer_unknown", `{}`),
 	} {
 		assert.Equal(t, "error", refused.Status, name)
 	}
 	assert.Len(t, peers.called, before)
-	assert.Len(t, peers.asked, 3)
-
-	peers.err = appchat.FederationError{Status: http.StatusTooManyRequests}
-	assert.Contains(t, use(alice, peerRequest, `{"all":true}`).Error.Message, "24 小时")
+	assert.Len(t, peers.asked, 1)
 	peers.err = appchat.FederationError{Status: http.StatusForbidden}
-	assert.Contains(t, use(alice, "peer_member_kick", `{"target":"mallory@far"}`).Error.Message, "对方站点的群主和管理员")
+	assert.Contains(t, use(twinA, "peer_member_kick", `{"target":"mallory@far"}`).Error.Message, "对方站点的群主和管理员")
+	peers.grants.Granted = nil
+	peers.err = appchat.FederationError{Status: http.StatusTooManyRequests}
+	assert.Contains(t, use(alice, "peer_message_redact", redact).Error.Message, "24 小时")
+	peers.err = appchat.FederationError{Status: http.StatusForbidden, Code: "SENDER_NOT_MEMBER"}
+	assert.Contains(t, use(alice, "peer_message_redact", redact).Error.Message, "群内机器人")
 	peers.err = nil
 	peers.grants.Request = &PeerTicket{Status: "pending", ExpiresAt: time.Now().Add(time.Hour)}
-	assert.Equal(t, "already_asked", use(alice, peerRequest, `{"all":true}`).Error.Code)
-	assert.True(t, slices.ContainsFunc(rooms.peerFunctions(t.Context(), room.ID(), chat.bot.UserID(), alice.GetID().String()), func(f ChatFunction) bool { return f.Name == peerRequest }))
+	assert.Equal(t, "already_asked", use(alice, "peer_message_redact", redact).Error.Code)
+	assert.Len(t, peers.asked, 3, "已有申请时不得覆盖")
 }

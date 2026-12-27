@@ -238,15 +238,30 @@ func (s *Service) session(ctx context.Context, workers *sync.WaitGroup, healthy 
 				continue
 			}
 			call := *event.Call
-			slots <- struct{}{}
 			// 调用只投递一次，取走后必须执行完并回传，不随连接中断而取消。
 			detached := context.WithoutCancel(ctx)
-			workers.Go(func() {
-				defer func() { <-slots }()
-				result := s.Execute(detached, call)
+			finish := func(result Result) error {
 				send, cancel := context.WithTimeout(detached, 30*time.Second)
 				defer cancel()
-				if err := s.client.Finish(send, call.ID, result); err != nil {
+				return s.client.Finish(send, call.ID, result)
+			}
+			peer := call.Asker != nil && s.rooms != nil && strings.HasPrefix(call.Function, peerPrefix)
+			// 同一群的两次申请不能相互覆盖。即使有人立刻答复，回执也要排在保存和报告卡片之后。
+			if peer && s.rooms.incoming.add(call.Asker.RoomID, func(context.Context) error {
+				return finish(s.Execute(detached, call))
+			}) {
+				continue
+			}
+			slots <- struct{}{}
+			workers.Go(func() {
+				defer func() { <-slots }()
+				var result Result
+				if peer {
+					result = failure("busy", "聊天室消息积压，没有发起本次操作")
+				} else {
+					result = s.Execute(detached, call)
+				}
+				if err := finish(result); err != nil {
 					log.Warn().Err(err).Str("function", call.Function).Msg("回传 MofuBot 调用结果失败")
 				}
 			})

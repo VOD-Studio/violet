@@ -17,6 +17,7 @@ const (
 	userGrantsPrefix   = "mofubot:grants:"
 	confirmationPrefix = "mofubot:confirmation:"
 	peerCardPrefix     = "mofubot:peer-card:"
+	peerActionPrefix   = "mofubot:peer-action:"
 )
 
 // Store 用 Redis 保存授权与待确认的操作，到期自动清除。
@@ -91,6 +92,35 @@ func (s *Store) ClaimConfirmation(ctx context.Context, id string) (bool, error) 
 
 func (s *Store) SavePeerCard(ctx context.Context, cardID, callID string, ttl time.Duration) error {
 	return s.rdb.Set(ctx, peerCardPrefix+cardID, callID, ttl).Err()
+}
+
+// SavePeerAction 将两种期限分开：原操作一过期即清掉参数，仍能用调用编号回报迟到的审批。
+func (s *Store) SavePeerAction(ctx context.Context, cardID, callID string, ttl time.Duration, action app.PeerAction) error {
+	raw, err := json.Marshal(action)
+	if err != nil {
+		return err
+	}
+	_, err = s.rdb.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
+		pipe.Set(ctx, peerCardPrefix+cardID, callID, ttl)
+		pipe.SetArgs(ctx, peerActionPrefix+cardID, raw, redis.SetArgs{ExpireAt: action.Deadline})
+		return nil
+	})
+	return err
+}
+
+func (s *Store) ClaimPeerAction(ctx context.Context, cardID string) (*app.PeerAction, error) {
+	raw, err := s.rdb.GetDel(ctx, peerActionPrefix+cardID).Bytes()
+	if errors.Is(err, redis.Nil) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var action app.PeerAction
+	if err := json.Unmarshal(raw, &action); err != nil {
+		return nil, err
+	}
+	return &action, nil
 }
 
 // ClaimPeerCard 读取的同时删除，同一张卡片只回传一次。

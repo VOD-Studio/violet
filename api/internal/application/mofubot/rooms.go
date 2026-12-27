@@ -136,7 +136,8 @@ type Rooms struct {
 }
 
 func NewRooms(client Client, username string, ports RoomPorts) *Rooms {
-	return &Rooms{RoomPorts: ports, client: client, username: username,
+	return &Rooms{
+		RoomPorts: ports, client: client, username: username,
 		called: regexp.MustCompile(`(?i)@` + regexp.QuoteMeta(username) + `(?:[^a-z0-9_-]|$)`),
 
 		later: func(d time.Duration, f func()) { time.AfterFunc(d, f) },
@@ -147,7 +148,8 @@ func NewRooms(client Client, username string, ports RoomPorts) *Rooms {
 		}),
 		outgoing: newLanes(roomLanes, roomQueue, func(room string, err error) {
 			log.Warn().Err(err).Str("room_id", room).Msg("MofuBot 发言失败")
-		})}
+		}),
+	}
 }
 
 var _ appchat.MessageObserver = (*Rooms)(nil)
@@ -257,7 +259,7 @@ func (r *Rooms) MessageSaved(conversation *domainchat.Conversation, message appc
 	}
 	id, title, direct := conversation.ID(), conversation.Title(), conversation.Kind() == domainchat.ConversationDirect
 	if message.Card != nil && r.cards != nil {
-		r.enqueue(id.String(), r.finishPeerCard(id.String(), *message.Card, cardRetries))
+		r.enqueue(id.String(), r.finishPeerCard(id.String(), *message.Card))
 	}
 	r.enqueue(id.String(), func(ctx context.Context) error {
 		bot, err := r.member(ctx, id)

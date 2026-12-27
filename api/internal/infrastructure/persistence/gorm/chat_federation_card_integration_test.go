@@ -125,13 +125,25 @@ func TestChatFederationSidecarCard(t *testing.T) {
 	card(repoB, mirror, v1.CardApproved)
 	require.Equal(t, federationConflict, answer(repoA, room, onA, owner), "答复过的卡片不能再答复")
 
+	peers := inframofubot.NewPeers(repoB, addrB.local, sidecarTestSecret, "site-b.example")
+	localRoom := shared.IDFromUUID(mirror)
+	roomGranted, err := peers.Grants(ctx, localRoom, bot)
+	require.NoError(t, err)
+	require.Len(t, roomGranted.Granted, 1)
+	require.Equal(t, "message.redact", roomGranted.Granted[0].Name)
+	require.NotNil(t, roomGranted.Granted[0].ExpiresAt)
+	require.True(t, roomGranted.Granted[0].ExpiresAt.Equal(*approved.Content.Result.ExpiresAt))
+	siteGranted, err := peers.SiteGrants(ctx, "site-a.example", bot)
+	require.NoError(t, err)
+	require.Empty(t, siteGranted.Granted, "只给当前群的授权不能算作全站已获准")
+	require.Nil(t, siteGranted.Request)
+
 	revoke, err := json.Marshal(map[string]string{"actor_local_user_id": owner.String()})
 	require.NoError(t, err)
 	require.Equal(t, http.StatusNoContent, sidecarTestCall(t, http.MethodPost, addrA.local+"/local/v1/cards/"+url.PathEscape(approved.ID)+"/revoke", revoke))
 	card(repoB, mirror, v1.CardRevoked)
 
 	// 管理员在 MofuBot 后台替机器人申请 A 的全部群里的权限，卡片发在它们共有的群里。
-	peers := inframofubot.NewPeers(repoB, addrB.local, sidecarTestSecret, "site-b.example")
 	sites, err := peers.Sites(ctx)
 	require.NoError(t, err)
 	require.Equal(t, []string{"site-a.example"}, sites)
@@ -142,17 +154,92 @@ func TestChatFederationSidecarCard(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, ok)
 	require.Equal(t, mirror, in.UUID())
-	asked, err := peers.RequestGrants(ctx, in, bot, appmofubot.PeerGrantRequest{Scope: "site", All: true, Reason: "帮忙管管广告"})
+	asked, err := peers.RequestGrants(ctx, in, bot, appmofubot.PeerGrantRequest{Scope: "site", Functions: []string{"message.redact"}, Reason: "帮忙管管广告"})
 	require.NoError(t, err)
 	require.NotEmpty(t, asked.Request.CardID)
 	grants, err := peers.SiteGrants(ctx, "site-a.example", bot)
 	require.NoError(t, err)
 	require.Equal(t, "pending", grants.Request.Status)
 	require.Equal(t, "帮忙管管广告", grants.Request.Reason)
-	require.NotEmpty(t, grants.Request.Functions)
+	require.Equal(t, []string{"message.redact"}, grants.Request.Functions)
 	require.False(t, grants.Request.CreatedAt.IsZero())
+
+	roomAsked, err := peers.RequestGrants(ctx, localRoom, bot, appmofubot.PeerGrantRequest{Scope: "room", Functions: []string{"member.kick"}})
+	require.NoError(t, err)
+	require.NotNil(t, roomAsked.Request)
+	require.Equal(t, "pending", roomAsked.Request.Status)
+	require.NotEqual(t, asked.Request.CardID, roomAsked.Request.CardID)
+	require.NoError(t, peers.WithdrawRoomGrants(ctx, localRoom, bot))
+	roomGrants, err := peers.Grants(ctx, localRoom, bot)
+	require.NoError(t, err)
+	require.NotNil(t, roomGrants.Request)
+	require.Equal(t, "withdrawn", roomGrants.Request.Status)
+	require.Equal(t, roomAsked.Request.CardID, roomGrants.Request.CardID)
+	grants, err = peers.SiteGrants(ctx, "site-a.example", bot)
+	require.NoError(t, err)
+	require.NotNil(t, grants.Request)
+	require.Equal(t, "pending", grants.Request.Status, "撤回单群申请后，全站申请仍待答复")
+
 	require.NoError(t, peers.WithdrawGrants(ctx, "site-a.example", bot))
 	grants, err = peers.SiteGrants(ctx, "site-a.example", bot)
 	require.NoError(t, err)
 	require.Equal(t, "withdrawn", grants.Request.Status)
+}
+
+func TestChatFederationGrantRooms(t *testing.T) {
+	ctx := t.Context()
+	db := setupIntegrationDB(t)
+	repo := NewChatFederationRepository(db, "site-b.example")
+	owner, bot := preseedAuthor(t, db), preseedBot(t, db)
+	const far, other, local = "site-a.example", "site-c.example", "site-b.example"
+	at := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	addRoom := func(domain, title, kind, role string, readOnly, joined bool, left *time.Time) uuid.UUID {
+		t.Helper()
+		at = at.Add(time.Minute)
+		id := uuid.New()
+		require.NoError(t, db.Create(&model.ChatConversation{
+			ID: id, Kind: kind, Title: title, OwnerID: owner.UUID(), UpdatedAt: at,
+		}).Error)
+		require.NoError(t, db.Exec(`INSERT INTO chat_federation_rooms (room_id, federation_id, owner_domain, role, read_only)
+			VALUES (?, ?, ?, ?, ?)`, id, id.String()+"@"+domain, domain, role, readOnly).Error)
+		if joined {
+			require.NoError(t, db.Create(&model.ChatConversationMember{
+				ConversationID: id, UserID: bot.UUID(), Role: "member", LeftAt: left,
+			}).Error)
+		}
+		return id
+	}
+	older := addRoom(far, "旧群", "room", "mirror", false, true, nil)
+	latest := addRoom(far, " ", "room", "mirror", false, true, nil)
+	otherRoom := addRoom(other, "另一站的群", "room", "mirror", false, true, nil)
+	leftAt := at.Add(time.Hour)
+	left := addRoom(far, "已经退出", "room", "mirror", false, true, &leftAt)
+	readOnly := addRoom(far, "只读群", "room", "mirror", true, true, nil)
+	direct := addRoom(far, "私聊", "direct", "mirror", false, true, nil)
+	nonMember := addRoom(far, "没有加入", "room", "mirror", false, false, nil)
+	owned := addRoom(local, "自己站上的群", "room", "owner", false, true, nil)
+
+	list, err := repo.SharedRooms(ctx, []string{far, other, local}, bot.UUID(), 1)
+	require.NoError(t, err)
+	require.Equal(t, map[string][]appmofubot.GrantRoom{
+		far:   {{ID: latest.String(), Name: latest.String()}},
+		other: {{ID: otherRoom.String(), Name: "另一站的群"}},
+	}, list, "每个对端分别限制数量；只列出还在的、可写的对端群")
+	list, err = repo.SharedRooms(ctx, []string{far}, bot.UUID(), 10)
+	require.NoError(t, err)
+	require.Equal(t, []appmofubot.GrantRoom{{ID: latest.String(), Name: latest.String()}, {ID: older.String(), Name: "旧群"}}, list[far])
+
+	for _, test := range []struct {
+		site string
+		room uuid.UUID
+		ok   bool
+	}{
+		{far, latest, true}, {far, older, true},
+		{far, otherRoom, false}, {far, left, false}, {far, readOnly, false},
+		{far, direct, false}, {far, nonMember, false}, {local, owned, false},
+	} {
+		ok, err := repo.HasSharedRoom(ctx, test.site, test.room, bot.UUID())
+		require.NoError(t, err)
+		require.Equal(t, test.ok, ok, "site=%s room=%s", test.site, test.room)
+	}
 }
