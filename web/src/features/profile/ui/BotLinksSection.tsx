@@ -1,9 +1,11 @@
-import { mofuBotLinksQuery } from "@entities/mofubot/api/links";
+import { type MofuBotLinkChannel, mofuBotLinksQuery } from "@entities/mofubot/api/links";
 import { LinkedAccounts } from "@entities/mofubot/ui/LinkedAccounts";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Avatar, Button } from "@violet/ui";
 import { SectionCard } from "./SectionCard";
+
+const bind = (channel: MofuBotLinkChannel) => (channel.links.length > 0 ? "再绑一个" : "绑定");
 
 /** 其他聊天平台上的机器人，以及自己绑定的账号。没有接入时不显示。 */
 export function BotLinksSection() {
@@ -26,20 +28,19 @@ export function BotLinksSection() {
 								{channel.platform}
 								<span className="ml-2 text-muted-foreground">{channel.name}</span>
 							</p>
-							{channel.links.length === 0 &&
-								(channel.available ? (
-									<Button asChild variant="outline" size="sm">
-										<Link
-											to="/link-account"
-											search={{ channel: channel.id }}
-											aria-label={`绑定 ${channel.platform}`}
-										>
-											绑定
-										</Link>
-									</Button>
-								) : (
-									<span className="text-sm text-muted-foreground">没有连上</span>
-								))}
+							{channel.available ? (
+								<Button asChild variant="outline" size="sm">
+									<Link
+										to="/link-account"
+										search={{ channel: channel.id }}
+										aria-label={`${bind(channel)} ${channel.platform}`}
+									>
+										{bind(channel)}
+									</Link>
+								</Button>
+							) : (
+								<span className="text-sm text-muted-foreground">没有连上</span>
+							)}
 						</div>
 						<LinkedAccounts channel={channel} />
 					</li>
