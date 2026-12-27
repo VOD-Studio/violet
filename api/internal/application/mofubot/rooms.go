@@ -126,12 +126,15 @@ type Rooms struct {
 	// peers 与 cards 在没有接入 Kizuna 时为 nil。
 	peers PeerRooms
 	cards PeerCards
+	// later 过一段时间再执行，测试时换成立即执行。
+	later func(time.Duration, func())
 }
 
 func NewRooms(client Client, username string, ports RoomPorts) *Rooms {
 	return &Rooms{RoomPorts: ports, client: client, username: username,
 		called: regexp.MustCompile(`(?i)@` + regexp.QuoteMeta(username) + `(?:[^a-z0-9_-]|$)`),
 
+		later: func(d time.Duration, f func()) { time.AfterFunc(d, f) },
 		incoming: newLanes(roomLanes, roomQueue, func(_ string, err error) {
 			if !errors.Is(err, ErrChatDisabled) {
 				log.Warn().Err(err).Msg("为 MofuBot 转交消息或更新账号失败")
@@ -249,7 +252,7 @@ func (r *Rooms) MessageSaved(conversation *domainchat.Conversation, message appc
 	}
 	id, title, direct := conversation.ID(), conversation.Title(), conversation.Kind() == domainchat.ConversationDirect
 	if message.Card != nil && r.cards != nil {
-		r.enqueue(id.String(), r.finishPeerCard(*message.Card))
+		r.enqueue(id.String(), r.finishPeerCard(id.String(), *message.Card, cardRetries))
 	}
 	r.enqueue(id.String(), func(ctx context.Context) error {
 		bot, err := r.member(ctx, id)

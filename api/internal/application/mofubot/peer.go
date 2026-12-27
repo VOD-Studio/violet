@@ -33,6 +33,11 @@ const (
 	maxFunctionName  = 64
 	// maxPeerNotes 是申请功能的说明里列出对方功能的字数。
 	maxPeerNotes = 2000
+	// maxMuteMinutes 是能说明的最长禁言时间，大约十年。
+	maxMuteMinutes = 10 * 366 * 24 * 60
+	// MofuBot 重启或更新期间收不到结果，隔一会儿再送，共约五分钟。
+	cardRetries    = 10
+	cardRetryDelay = 30 * time.Second
 )
 
 // PeerRooms 让自动账号在其他站点持有的聊天室里使用对方开放的功能。
@@ -516,9 +521,13 @@ func (r *Rooms) peerArguments(ctx context.Context, room shared.ID, f v1.BotFunct
 	}
 	out := map[string]any{}
 	if minutes, ok := in["minutes"]; ok && f.Name == "member.mute" {
-		var n int
-		if json.Unmarshal(minutes, &n) == nil && n > 0 {
-			out["muted_until"] = now.Add(time.Duration(n) * time.Minute).UTC().Format(time.RFC3339)
+		// 省略表示一直禁言，因此填错时必须拒绝，不能当作没填。
+		var n *int
+		if json.Unmarshal(minutes, &n) != nil || n != nil && (*n < 1 || *n > maxMuteMinutes) {
+			return nil, refuse("invalid_arguments", "minutes 要填 1 到 %d 之间的整数", maxMuteMinutes)
+		}
+		if n != nil {
+			out["muted_until"] = now.Add(time.Duration(*n) * time.Minute).UTC().Format(time.RFC3339)
 		}
 		delete(in, "minutes")
 	}
@@ -605,8 +614,8 @@ func (r *Rooms) memberAddress(ctx context.Context, name string, members []PeerMe
 	return "", refuse("ambiguous", "有 %d 位成员叫「%s」，问清楚是哪一位，再填他的地址：%s", len(found), clip(name, 40), strings.Join(found[:min(len(found), 5)], "、"))
 }
 
-// finishPeerCard 在卡片有了最终结果后回传给 MofuBot。
-func (r *Rooms) finishPeerCard(card appchat.FederationCard) func(context.Context) error {
+// finishPeerCard 在卡片有了最终结果后回传给 MofuBot，送不到时放回记录，稍后再送 retries 次。
+func (r *Rooms) finishPeerCard(room string, card appchat.FederationCard, retries int) func(context.Context) error {
 	return func(ctx context.Context) error {
 		result, ok := cardResult(card.Content)
 		if !ok {
@@ -616,7 +625,18 @@ func (r *Rooms) finishPeerCard(card appchat.FederationCard) func(context.Context
 		if err != nil || callID == "" {
 			return err
 		}
-		return r.client.Finish(ctx, callID, result)
+		sent := r.client.Finish(ctx, callID, result)
+		if sent == nil || retries == 0 {
+			return sent
+		}
+		// 发送可能已经用完这次的时限，放回记录另外计时。
+		restore, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if err := r.cards.SavePeerCard(restore, card.ID, callID, time.Hour); err != nil {
+			return errors.Join(sent, err)
+		}
+		r.later(cardRetryDelay, func() { r.enqueue(room, r.finishPeerCard(room, card, retries-1)) })
+		return sent
 	}
 }
 

@@ -3,6 +3,7 @@ package mofubot
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -93,6 +94,8 @@ func (f *fakeSite) Do(_ context.Context, req Request) (*Response, error) {
 
 type fakeBot struct {
 	finished chan Result
+	// down 是接下来有几次收不到结果。
+	down     int
 	have     map[string]string
 	pushed   []Document
 	chat     []Incoming
@@ -133,6 +136,10 @@ func (f *fakeBot) ChatCommands(_ context.Context, in CommandsRequest) ([]appchat
 }
 func (f *fakeBot) Chat(_ context.Context, in Incoming) error { f.chat = append(f.chat, in); return nil }
 func (f *fakeBot) Finish(_ context.Context, _ string, r Result) error {
+	if f.down > 0 {
+		f.down--
+		return errors.New("MofuBot 正在重启")
+	}
 	f.finished <- r
 	return nil
 }

@@ -146,7 +146,17 @@ func TestPeerFunctions(t *testing.T) {
 	}
 	update(answered(v1.CardAnswering, nil))
 	assert.Empty(t, bot.finished, "还在处理")
-	update(answered(v1.CardApproved, map[string]json.RawMessage{"functions": json.RawMessage(`["message.redact"]`)}))
+	bot.down, rooms.later = 2, func(_ time.Duration, retry func()) { retry() }
+	approved := answered(v1.CardApproved, map[string]json.RawMessage{"functions": json.RawMessage(`["message.redact"]`)})
+	task := rooms.finishPeerCard(room.ID().String(), *approved, 1)
+	require.Error(t, task(t.Context()))
+	assert.Equal(t, "call_1", peers.cards["card-grant"], "没送到时保留记录")
+	for _, queue := range rooms.incoming.waiting {
+		require.Error(t, queue[0](t.Context()), "重试次数用完")
+	}
+	clear(rooms.incoming.waiting)
+	peers.cards["card-grant"] = "call_1"
+	update(approved)
 	assert.JSONEq(t, `{"granted":["撤回消息"]}`, string((<-bot.finished).Content))
 	update(answered(v1.CardRevoked, nil))
 	assert.Empty(t, bot.finished, "只回传一次")
@@ -182,6 +192,9 @@ func TestPeerFunctions(t *testing.T) {
 	before := len(peers.called)
 	for name, refused := range map[string]Result{
 		"没有获准":       use(alice, "peer_game_start", `{}`),
+		"禁言时长为零":     use(alice, "peer_member_mute", `{"target":"mallory@far","muted":true,"minutes":0}`),
+		"禁言时长不是整数":   use(alice, "peer_member_mute", `{"target":"mallory@far","muted":true,"minutes":"一会儿"}`),
+		"禁言时长太长":     use(alice, "peer_member_mute", `{"target":"mallory@far","muted":true,"minutes":999999999999}`),
 		"置顶":         use(alice, "peer_room_pins", `{"message_ids":[]}`),
 		"没有这个人":      use(alice, "peer_member_kick", `{"target":"谁"}`),
 		"普通外站成员申请":   use(mallory, peerRequest, `{"all":true}`),
