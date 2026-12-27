@@ -96,10 +96,17 @@ func TestFederatedFileMessage(t *testing.T) {
 	body, _ = parse(file, "")
 	require.Empty(t, body)
 
+	// 对端按 Kizuna 新格式显式标明 kind="file" 并带原生 MIME 时，白名单扩展名同样识别为文件。
+	typedFile := v1.MediaItem{MediaID: "file2@lxq.info", Kind: v1.MediaKindFile, MimeType: "application/pdf", Name: "report.pdf", Size: 4096}
+	body, msgType = parse(typedFile, "请看文档")
+	require.Equal(t, "file", msgType)
+	require.Equal(t, "请看文档", body)
+
 	// 类型不在白名单内、过大、没有文件名，以及不认识的 MIME 都显示说明文字和链接。
 	big, unnamed, script, unknown := file, file, file, file
 	big.Size, unnamed.Alt, script.Alt, unknown.MimeType = (50<<20)+1, "", "run.exe", "application/x-future"
-	for _, item := range []v1.MediaItem{big, unnamed, script, unknown} {
+	badTyped := v1.MediaItem{MediaID: "file3@lxq.info", Kind: v1.MediaKindFile, MimeType: "application/x-msdownload", Name: "run.exe", Size: 100}
+	for _, item := range []v1.MediaItem{big, unnamed, script, unknown, badTyped} {
 		body, msgType = parse(item, "")
 		require.Equal(t, "text", msgType)
 		require.Equal(t, "文件：原图.png（2048 bytes）\nhttps://lxq.info/f", body)

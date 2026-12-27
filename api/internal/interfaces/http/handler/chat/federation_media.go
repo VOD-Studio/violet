@@ -95,7 +95,7 @@ func (h *Handler) serveFederatedMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 每次读取均校验房间成员身份，浏览器不能不经校验就使用缓存，防止退群/删消息后继续展示私密媒体。
-	if appchat.IsFederationFile(item.MimeType) {
+	if appchat.IsFederationFileItem(item) {
 		h.proxyFederatedFile(w, r, item)
 		return
 	}

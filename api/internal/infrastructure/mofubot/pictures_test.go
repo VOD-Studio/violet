@@ -2,6 +2,8 @@ package mofubot
 
 import (
 	"bytes"
+	"context"
+	"encoding/base64"
 	"encoding/binary"
 	"image"
 	"image/color/palette"
@@ -21,6 +23,8 @@ import (
 
 	_ "golang.org/x/image/webp"
 
+	domainshared "violet-api/internal/domain/shared"
+	domainupload "violet-api/internal/domain/upload"
 	imageproc "violet-api/internal/infrastructure/image"
 )
 
@@ -123,4 +127,55 @@ func TestVoiceUsesItsOwnSizeLimit(t *testing.T) {
 	}
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "p.png"), append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, maxImage)...), 0o600))
 	require.Empty(t, images.DataURL(t.Context(), "/uploads/p.png"))
+}
+
+func TestImagesFileURL(t *testing.T) {
+	pdf := []byte("%PDF-1.4\nhello")
+	sidecar := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/local/v1/media/doc@site-b.example" || r.Header.Get("Authorization") != "Bearer secret" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write(pdf)
+	}))
+	defer sidecar.Close()
+
+	dir := t.TempDir()
+	chatFileDir := filepath.Join(dir, "chat-file")
+	require.NoError(t, os.MkdirAll(chatFileDir, 0o700))
+	localPath := filepath.Join(chatFileDir, "spec.md")
+	require.NoError(t, os.WriteFile(localPath, []byte("# Spec\n"), 0o600))
+	bigPath := filepath.Join(chatFileDir, "big.bin")
+	require.NoError(t, os.WriteFile(bigPath, make([]byte, maxFile+1), 0o600))
+
+	botID, roomID, msgID, fileID, bigID := domainshared.NewID(), domainshared.NewID(), domainshared.NewID(), domainshared.NewID(), domainshared.NewID()
+	localFile, err := domainupload.NewFile(fileID, botID, domainupload.PurposeChatFile, "spec.md", localPath, "/uploads/chat-file/spec.md", 7, "text/markdown", strings.Repeat("a", 64))
+	require.NoError(t, err)
+	bigFile, err := domainupload.NewFile(bigID, botID, domainupload.PurposeChatFile, "big.bin", bigPath, "/uploads/chat-file/big.bin", maxFile+1, "application/octet-stream", strings.Repeat("b", 64))
+	require.NoError(t, err)
+
+	images := NewImages(dir, "/uploads", sidecar.URL, "secret").WithFiles(func(_ context.Context, viewer, room, message, media domainshared.ID) (*domainupload.File, error) {
+		if !viewer.Equal(botID) || !room.Equal(roomID) || !message.Equal(msgID) {
+			return nil, domainshared.NotFound("file")
+		}
+		if media.Equal(fileID) {
+			return localFile, nil
+		}
+		if media.Equal(bigID) {
+			return bigFile, nil
+		}
+		return nil, domainshared.NotFound("file")
+	})
+
+	// 本站隔离目录中的聊天文件通过 FileForViewer 校验后读取。
+	gotLocal := images.FileURL(t.Context(), botID, roomID, msgID, fileID, "/api/v1/chat/conversations/"+roomID.String()+"/messages/"+msgID.String()+"/files/"+fileID.String(), "spec.md", "application/octet-stream")
+	assert.Equal(t, "data:text/markdown;base64,"+base64.StdEncoding.EncodeToString([]byte("# Spec\n")), gotLocal)
+
+	// 超过 10 MB 上限的文件返回空（降级为仅文件名）。
+	assert.Empty(t, images.FileURL(t.Context(), botID, roomID, msgID, bigID, "/api/v1/chat/conversations/"+roomID.String()+"/messages/"+msgID.String()+"/files/"+bigID.String(), "big.bin", "application/octet-stream"))
+
+	// 跨站联邦文件通过 Kizuna 边车读取，并依据文件名还原 MIME。
+	remote := "/api/v1/chat/conversations/1/messages/2/federated-media/doc%40site-b.example"
+	gotRemote := images.FileURL(t.Context(), botID, roomID, msgID, domainshared.ID{}, remote, "report.pdf", "application/octet-stream")
+	assert.Equal(t, "data:application/pdf;base64,"+base64.StdEncoding.EncodeToString(pdf), gotRemote)
 }

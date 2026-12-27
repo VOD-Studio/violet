@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"io"
 	"regexp"
 	"strings"
 	"sync"
@@ -35,6 +36,8 @@ const (
 	// roomLanes 是同时收发的聊天室数量，一个聊天室的图片读得慢时不耽误其他的。
 	roomLanes   = 8
 	maxIncoming = 8000
+	// maxOutgoingFileSize 是 MofuBot 聊天文件协议允许的单文件上限（10 MB）。
+	maxOutgoingFileSize = 10 << 20
 )
 
 // RoomPorts 收发站内消息所需的能力。
@@ -96,6 +99,7 @@ type RoomPosts interface {
 type RoomMedia interface {
 	SaveBotMedia(ctx context.Context, in appmedia.SaveBotMediaInput) (appmedia.BotMediaDTO, error)
 	SaveBotVoice(ctx context.Context, in appmedia.SaveBotMediaInput) (appmedia.BotMediaDTO, error)
+	SaveBotFile(ctx context.Context, in appmedia.SaveBotMediaInput) (appmedia.BotMediaDTO, error)
 	SaveBotTweetImage(ctx context.Context, in appmedia.SaveBotMediaInput) (appmedia.BotMediaDTO, error)
 	SavePostImage(ctx context.Context, in appmedia.SavePostImageInput) (appmedia.BotMediaDTO, error)
 }
@@ -105,6 +109,8 @@ type ImageReader interface {
 	DataURL(ctx context.Context, address string) string
 	// VoiceURL 读取同样来源的语音，读不到时返回空。
 	VoiceURL(ctx context.Context, address, mime string) string
+	// FileURL 读取聊天文件（本站私密聊天文件或跨站群聊文件），超过上限或读不到时返回空。
+	FileURL(ctx context.Context, botID, roomID, messageID, mediaID shared.ID, address, name, mime string) string
 }
 
 type PictureCompressor interface {
@@ -296,6 +302,28 @@ func (r *Rooms) MessageSaved(conversation *domainchat.Conversation, message appc
 				}
 				if image := r.image(ctx, media); image != "" && len(in.Message.Images) < 4 {
 					in.Message.Images = append(in.Message.Images, image)
+				}
+			}
+		}
+		if !self && message.Type == string(domainchat.MessageFile) && r.Images != nil {
+			msgID, msgErr := shared.ParseID(message.ID)
+			if msgErr != nil {
+				msgID = shared.ID{}
+			}
+			for _, media := range message.Media {
+				if len(in.Message.Files) >= 4 {
+					break
+				}
+				var mediaID shared.ID
+				if media.ID != "" {
+					mediaID, _ = shared.ParseID(media.ID)
+				}
+				if data := r.Images.FileURL(ctx, bot.UserID(), id, msgID, mediaID, media.URL, media.Name, media.MIMEType); data != "" {
+					name := media.Name
+					if name == "" {
+						name = "file"
+					}
+					in.Message.Files = append(in.Message.Files, File{Name: name, Data: data})
 				}
 			}
 		}
@@ -561,6 +589,21 @@ func (r *Rooms) send(ctx context.Context, out Outgoing) error {
 		_, err = r.Chat.SendBotMessage(ctx, in)
 		return err
 	}
+	if out.File != nil {
+		err := r.sendFile(ctx, bot, in, out)
+		if err == nil {
+			return nil
+		}
+		in.Type = domainchat.MessageText
+		in.MediaIDs = nil
+		in.Content = "（文件没有发出来）"
+		var de *shared.DomainError
+		if errors.As(err, &de) && de.Code == shared.CodeBadRequest && de.Message != "" {
+			in.Content = "（文件没有发出来：" + de.Message + "）"
+		}
+		_, notice := r.Chat.SendBotMessage(ctx, in)
+		return errors.Join(err, notice)
+	}
 	if out.Sticker+out.Image+out.Voice != "" {
 		err := r.sendMedia(ctx, bot, in, out)
 		if err == nil || out.Sticker != "" {
@@ -623,6 +666,46 @@ func (r *Rooms) sendMedia(ctx context.Context, bot *domainchat.Bot, in appchat.S
 		return err
 	}
 	in.MediaIDs, in.Sticker = []shared.ID{media}, out.Sticker != ""
+	_, err = r.Chat.SendBotMessage(ctx, in)
+	return err
+}
+
+// sendFile 校验并保存 MofuBot 发出的文件附件，再作为聊天文件消息发送。
+func (r *Rooms) sendFile(ctx context.Context, bot *domainchat.Bot, in appchat.SendMessageInput, out Outgoing) error {
+	head, encoded, ok := strings.Cut(out.File.Data, ";base64,")
+	if !ok || !strings.HasPrefix(head, "data:") {
+		return shared.BadRequest("文件格式不正确")
+	}
+	mimeType, _, _ := strings.Cut(strings.TrimPrefix(head, "data:"), ";")
+	data, err := io.ReadAll(io.LimitReader(base64.NewDecoder(base64.StdEncoding, strings.NewReader(encoded)), maxOutgoingFileSize+1))
+	if err != nil {
+		return shared.BadRequest("文件内容无法解码")
+	}
+	if len(data) == 0 || len(data) > maxOutgoingFileSize {
+		return shared.BadRequest("文件不能为空，且不能超过 10MB")
+	}
+	saved, err := r.Media.SaveBotFile(ctx, appmedia.SaveBotMediaInput{
+		OwnerID:      bot.UserID(),
+		OriginalName: out.File.Name,
+		MIMEType:     strings.TrimSpace(mimeType),
+		Data:         data,
+	})
+	if err != nil {
+		return err
+	}
+	mediaID, err := shared.ParseID(saved.ID)
+	if err != nil {
+		return err
+	}
+	in.Type = domainchat.MessageFile
+	in.MediaIDs = []shared.ID{mediaID}
+	if strings.TrimSpace(out.Text) != "" {
+		if in.Content, err = r.mentions(ctx, out.Text, func(u *domainuser.User) string {
+			return "@(" + u.Username().String() + ":" + u.GetID().String() + ")"
+		}); err != nil {
+			return err
+		}
+	}
 	_, err = r.Chat.SendBotMessage(ctx, in)
 	return err
 }

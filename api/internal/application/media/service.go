@@ -1556,6 +1556,29 @@ func (s *UploadService) SaveBotVoice(ctx context.Context, in SaveBotMediaInput) 
 	return BotMediaDTO{ID: f.ID().String(), URL: f.URL(), MIMEType: f.MimeType(), Size: f.Size()}, nil
 }
 
+// SaveBotFile 校验并保存自动账号发送的聊天文件，复用聊天文件的类型白名单与独立目录。
+func (s *UploadService) SaveBotFile(ctx context.Context, in SaveBotMediaInput) (BotMediaDTO, error) {
+	if len(in.Data) == 0 || int64(len(in.Data)) > domainupload.MaxChatFileSize {
+		return BotMediaDTO{}, shared.BadRequest("文件不能为空，且不能超过 50MB")
+	}
+	name := domainupload.CleanFileName(in.OriginalName)
+	mimeType, err := domainupload.CheckChatFile(name, in.Data)
+	if err != nil {
+		return BotMediaDTO{}, err
+	}
+	ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(name)), ".")
+	f, err := s.saveWholeFile(ctx, in.OwnerID, domainupload.PurposeChatFile, name, mimeType, ext, in.Data, nil)
+	if err != nil {
+		return BotMediaDTO{}, err
+	}
+	return BotMediaDTO{
+		ID:       f.ID().String(),
+		URL:      f.URL(),
+		MIMEType: f.MimeType(),
+		Size:     f.Size(),
+	}, nil
+}
+
 // SaveBotTweetImage 校验并保存 bot 上传的推文配图（purpose=tweet）。
 func (s *UploadService) SaveBotTweetImage(ctx context.Context, in SaveBotMediaInput) (BotMediaDTO, error) {
 	ext, err := validateBotImage(in)

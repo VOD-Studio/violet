@@ -75,6 +75,7 @@ func (c *Client) Connect(ctx context.Context, site app.Site, functions []domain.
 		"identity_keys": []map[string]string{{"id": site.KeyID, "public_key": base64.StdEncoding.EncodeToString(site.PublicKey)}},
 		"cards":         app.Cards,
 		"voice":         true,
+		"files":         true,
 		"chat_actions":  true,
 		"chat_process":  true,
 		"emojis":        site.Emojis,
