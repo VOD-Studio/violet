@@ -118,7 +118,7 @@ func TestPeerFunctions(t *testing.T) {
 	assert.Empty(t, save(alice, nil, nil, false), "没有叫它")
 	assert.Empty(t, save(alice, nil, call, true), "编辑不算")
 	peers.host = ""
-	assert.Empty(t, save(alice, nil, call, false), "本站持有的聊天室")
+	assert.Equal(t, []string{"room_leave"}, save(alice, nil, call, false), "本站持有的聊天室用本站的功能")
 	peers.host = "far.example"
 
 	use := func(from *domainuser.User, function, args string) Result {

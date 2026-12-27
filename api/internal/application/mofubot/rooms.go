@@ -66,6 +66,8 @@ type RoomUsers interface {
 }
 
 type RoomMembers interface {
+	FindByIDForMember(ctx context.Context, conversationID, userID shared.ID) (*domainchat.Conversation, error)
+	ListMembers(ctx context.Context, conversationID shared.ID, includeInactive bool) ([]*domainchat.Member, error)
 	FindMember(ctx context.Context, conversationID, userID shared.ID) (*domainchat.Member, error)
 	FindMessage(ctx context.Context, conversationID, messageID shared.ID) (*domainchat.Message, error)
 }
@@ -297,9 +299,9 @@ func (r *Rooms) MessageSaved(conversation *domainchat.Conversation, message appc
 				return err
 			}
 		}
-		// 对方只认 @ 它或回复它的消息，其余的附上也用不了。
+		// 其他站点只认 @ 它或回复它的消息，其余的附上也用不了。
 		if !message.Sender.IsBot && !direct && !edited && (in.Message.Mentioned || in.Message.Quote != nil && in.Message.Quote.Self) {
-			in.Functions = r.peerFunctions(ctx, id, bot.UserID(), message.Sender.ID)
+			in.Functions = r.roomFunctions(ctx, conversation, bot.UserID(), message.Sender.ID, in.Message.Sender.Admin)
 		}
 		return r.client.Chat(ctx, in)
 	})
