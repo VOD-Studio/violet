@@ -7,6 +7,27 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.43](https://github.com/VOD-Studio/violet/compare/v2.34.42...v2.34.43) (2026-12-27)
+
+
+### 新增
+
+* **chat:** 在聊天室显示外站机器人的卡片 ([271c7af](https://github.com/VOD-Studio/violet/commit/271c7af3d7cfba59d0ce614d07151688dbba53dd))
+* **chat:** 在聊天室答复外站机器人的权限申请 ([e15b0d3](https://github.com/VOD-Studio/violet/commit/e15b0d3f4e16078c729cedd786179958a1b40db2))
+* **chat:** 支持在聊天室答复外站机器人的卡片 ([a64cfe8](https://github.com/VOD-Studio/violet/commit/a64cfe8f4272cc6a6d267ee79aefc5bc2953ea7f))
+* **deploy:** 升级 Kizuna 边车到 0.2.0 ([54f044e](https://github.com/VOD-Studio/violet/commit/54f044e50c753bea60bc3aaf72bdefc39a6dbe8c))
+
+
+### 修复
+
+* **mofubot:** 登记撤回与收回跨站卡片的开放方式 ([5ed2d79](https://github.com/VOD-Studio/violet/commit/5ed2d790df554cd9ad37aa5d543bc05fbd929b4b))
+
+
+### 重构
+
+* **deploy:** 官网部署移到 MofuBot 仓库 ([b224895](https://github.com/VOD-Studio/violet/commit/b224895168e11ce8e950379f2063c4e9fac7189d))
+* **deploy:** 官网部署移到 MofuBot 仓库 ([83b7ed8](https://github.com/VOD-Studio/violet/commit/83b7ed8691a9f9a58a072a7f8f1526bf5c516338))
+
 ## [2.34.42](https://github.com/VOD-Studio/violet/compare/v2.34.41...v2.34.42) (2026-12-26)
 
 
