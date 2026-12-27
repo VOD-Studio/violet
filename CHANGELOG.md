@@ -7,6 +7,19 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.46](https://github.com/VOD-Studio/violet/compare/v2.34.45...v2.34.46) (2026-12-27)
+
+
+### 新增
+
+* **mofubot:** 在 MofuBot 后台管理其他站点的权限 ([c962a88](https://github.com/VOD-Studio/violet/commit/c962a88fc6a232cdd435867a93b04d8370379b48))
+* **mofubot:** 在 MofuBot 后台管理其他站点的权限 ([1b7e8d3](https://github.com/VOD-Studio/violet/commit/1b7e8d3b9460b5694f27cb83c9ccf014ac8ca666))
+
+
+### 修复
+
+* **mofubot:** 连接中断时仍回传权限办理结果 ([50d4338](https://github.com/VOD-Studio/violet/commit/50d43382e7635301ec302eafd3ff20d2c87801f7))
+
 ## [2.34.45](https://github.com/VOD-Studio/violet/compare/v2.34.44...v2.34.45) (2026-12-27)
 
 
