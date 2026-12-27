@@ -1154,3 +1154,57 @@ it("又来新消息时气泡不重新挂载，正在播放的语音不会断", (
 	rerender(<MessageBubble {...props} animateIn={false} />);
 	expect(container.querySelector("audio")).toBe(audio);
 });
+
+it("机器人发出的跨站卡片渲染为卡片组件而不是纯文本回复气泡", () => {
+	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	client.setQueryData(["chat", "federation", "settings"], { address: "me@xunrua.top" });
+	const cardMessage: ChatMessage = {
+		...imageMessage("[卡片] 克劳德大小姐想要 1 项权限"),
+		id: "m_card",
+		type: "text",
+		media: undefined,
+		sender: { ...sender, id: "u_bot", display_name: "克劳德大小姐", is_bot: true },
+		card: {
+			bot: "bot@xunrua.top",
+			fallback: "[卡片] 克劳德大小姐想要 1 项权限：改聊天室资料。等站长答复",
+			people: { "bot@xunrua.top": { name: "克劳德大小姐" } },
+			content: {
+				version: 1,
+				kind: "grant",
+				title: "克劳德大小姐想要 1 项权限",
+				blocks: [
+					{
+						type: "checks",
+						id: "functions",
+						options: [{ id: "room.update", text: "改聊天室资料" }],
+						value: ["room.update"],
+					},
+				],
+				actions: [
+					{ id: "approve", text: "同意" },
+					{ id: "reject", text: "不同意" },
+				],
+				answerers: { site_admin: "lxq.info" },
+				expires_at: "2099-01-01T00:00:00Z",
+			},
+		},
+	};
+	const { container } = render(
+		<QueryClientProvider client={client}>
+			<MessageBubble
+				animateIn={false}
+				conversationKind="room"
+				currentUserID="u_2"
+				emoteMap={{}}
+				highlighted={false}
+				message={cardMessage}
+				messageRef={() => {}}
+				onImage={() => {}}
+				showSender
+				showSenderName
+			/>
+		</QueryClientProvider>,
+	);
+	expect(container.querySelector("kizuna-card")).not.toBeNull();
+	expect(container.querySelector('[data-testid="bot-reply"]')).toBeNull();
+});

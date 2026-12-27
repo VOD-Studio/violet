@@ -159,7 +159,8 @@ export const MessageBubble = memo(function MessageBubble({
 			: undefined;
 	const appearance = useChatAppearance(message.sender.id);
 	const mine = message.sender.id === currentUserID;
-	const isBotReply = message.sender.is_bot && message.type === "text";
+	const isBotReply =
+		message.sender.is_bot && message.type === "text" && !message.card && !message.poll;
 	const [editing, setEditing] = useState(false);
 	const mergedEmote = useMemo(
 		() => (message.custom_emote ? { ...emoteMap, ...message.custom_emote } : emoteMap),
@@ -533,6 +534,10 @@ export const MessageBubble = memo(function MessageBubble({
 								/>
 								消息已被管理员删除
 							</div>
+						) : message.poll ? (
+							<FederationPollCard message={message} canClose={mine || canClosePoll} />
+						) : message.card ? (
+							<FederationCard message={message} readOnly={readOnly} />
 						) : isBotReply ? (
 							<BotReplyMessage
 								message={message}
@@ -545,10 +550,6 @@ export const MessageBubble = memo(function MessageBubble({
 								lastInGroup={lastInGroup}
 								standalone={standalone}
 							/>
-						) : message.poll ? (
-							<FederationPollCard message={message} canClose={mine || canClosePoll} />
-						) : message.card ? (
-							<FederationCard message={message} readOnly={readOnly} />
 						) : (
 							(standalone ?? content)
 						)}
