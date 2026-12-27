@@ -306,6 +306,8 @@ none     GET    /chat/conversations/{conversationId}/commands  # 输入框提示
 confirm  POST   /chat/conversations/{conversationId}/federation
 danger   DELETE /chat/conversations/{conversationId}/federation
 confirm  POST   /chat/conversations/{conversationId}/federation/actions
+danger   POST   /chat/conversations/{conversationId}/federation/cards/{messageId}/revoke
+confirm  POST   /chat/conversations/{conversationId}/federation/cards/{messageId}/withdraw
 confirm  POST   /chat/conversations/{conversationId}/federation/invitations
 read     GET    /chat/conversations/{conversationId}/members
 confirm  POST   /chat/conversations/{conversationId}/members
