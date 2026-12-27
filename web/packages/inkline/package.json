@@ -1,6 +1,6 @@
 {
 	"name": "@violetjs/inkline",
-	"version": "0.3.0",
+	"version": "0.3.1",
 	"description": "Hand-drawn vector inking for SVG and Canvas: pens with pressure, human-like strokes, fills, line-and-wash style, draw-on animation and GIF/WebM export.",
 	"keywords": [
 		"hand-drawn",

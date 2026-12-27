@@ -1,6 +1,6 @@
 {
 	"name": "@violetjs/react-tweet",
-	"version": "0.3.0",
+	"version": "0.3.1",
 	"description": "Native React tweet embeds with standalone themes and an FxTwitter data adapter",
 	"license": "MIT",
 	"keywords": [

@@ -2,7 +2,13 @@
 
 All notable changes to `@violetjs/inkline` are documented here. Versions follow [Semantic Versioning](https://semver.org/); before 1.0.0, a minor version may include breaking changes.
 
-## 0.3.0 - Unreleased
+## 0.3.1 - 2026-12-27
+
+### Changed
+
+- Releases now use npm Trusted Publishing. The drawing and export APIs are unchanged.
+
+## 0.3.0 - 2026-10-22
 
 ### Added
 
