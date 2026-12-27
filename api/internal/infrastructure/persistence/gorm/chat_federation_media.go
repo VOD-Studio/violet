@@ -143,15 +143,16 @@ func validFederatedAttachment(item v1.MediaItem) bool {
 	if !userAddress.MatchString(item.MediaID) {
 		return false
 	}
-	limit := appchat.FederationMediaMaxBytes(item.MimeType)
-	if limit <= 0 {
-		return false
-	}
-	if appchat.IsFederationFile(item.MimeType) {
+	if appchat.IsFederationFileItem(item) {
 		// 类型只能从文件名判断，不在白名单内的按未知附件显示说明文字。
 		if _, ok := upload.ChatFileMIME(appchat.FederationFileName(item)); !ok {
 			return false
 		}
+		return item.Size >= 0 && item.Size <= upload.MaxChatFileSize
+	}
+	limit := appchat.FederationMediaMaxBytes(item.MimeType)
+	if limit <= 0 {
+		return false
 	}
 	// 允许对端省略 size（0），实际字节数在代理流式读取时受 limit 硬限制。
 	return item.Size >= 0 && item.Size <= limit
@@ -171,7 +172,7 @@ func federatedMediaType(items []v1.MediaItem) string {
 		if !validFederatedAttachment(item) {
 			continue
 		}
-		if appchat.IsFederationFile(item.MimeType) {
+		if appchat.IsFederationFileItem(item) {
 			return "file"
 		}
 		if appchat.FederationVideoMIME(item.MimeType) {

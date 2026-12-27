@@ -88,7 +88,7 @@ func buildFederatedMediaDTOs(message *domainchat.Message, items []v1.MediaItem) 
 	media := make([]MediaDTO, 0, len(items))
 	for _, item := range items {
 		image := MediaDTO{ID: item.MediaID, URL: base + url.PathEscape(item.MediaID), MIMEType: item.MimeType, Size: item.Size, Alt: item.Alt}
-		if IsFederationFile(item.MimeType) {
+		if IsFederationFileItem(item) {
 			image.Name, image.Alt = FederationFileName(item), ""
 			image.MIMEType, _ = domainupload.ChatFileMIME(image.Name)
 		}
@@ -267,6 +267,11 @@ func FederationAudioMIME(value string) bool {
 // IsFederationFile 判断跨站附件是否为文件。
 func IsFederationFile(value string) bool {
 	return NormalizeFederationMIME(value) == FederationFileMIME
+}
+
+// IsFederationFileItem 判断跨站附件条目是否为文件（兼容 kind="file" 与历史通用的 application/octet-stream）。
+func IsFederationFileItem(item v1.MediaItem) bool {
+	return item.Kind == v1.MediaKindFile || IsFederationFile(item.MimeType)
 }
 
 // FederationAttachmentMIME 判断是否为联邦聊天消息允许的附件类型（图片、视频、语音或文件）。
