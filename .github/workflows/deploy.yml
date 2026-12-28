@@ -278,8 +278,15 @@ jobs:
           COVER: ${{ vars.MOFUBOT_COVER }}
         run: |
           set -euo pipefail
-          image=${PINNED:-$(python3 scripts/deploy/resolve-mofubot-image.py)}
-          echo "image=$image" >> "$GITHUB_OUTPUT"
+          if [ -n "$PINNED" ]; then
+            echo "image=$PINNED" >> "$GITHUB_OUTPUT"
+            echo "bootstrap=" >> "$GITHUB_OUTPUT"
+          else
+            # 未显式固定版本时仅提供引导/更新器镜像；已移交给 mofubot-updater 的主容器不由站点发布覆盖。
+            bootstrap=$(python3 scripts/deploy/resolve-mofubot-image.py)
+            echo "image=" >> "$GITHUB_OUTPUT"
+            echo "bootstrap=$bootstrap" >> "$GITHUB_OUTPUT"
+          fi
           # 翻唱服务要另外占用约 4 GB 内存，变量为 on 时才部署。
           cover=off
           if [ "$COVER" = on ]; then
@@ -296,6 +303,7 @@ jobs:
           COMPONENT: ${{ inputs.component || 'both' }}
           KIZUNA_DOMAIN: ${{ vars.KIZUNA_DOMAIN }}
           MOFUBOT_IMAGE: ${{ steps.mofubot.outputs.image }}
+          MOFUBOT_BOOTSTRAP_IMAGE: ${{ steps.mofubot.outputs.bootstrap }}
           MOFUBOT_COVER_IMAGE: ${{ steps.mofubot.outputs.cover }}
           REGISTRY_AUTH_FILE: ${{ runner.temp }}/violet-registry-auth.json
         run: |

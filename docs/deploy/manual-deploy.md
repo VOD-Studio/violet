@@ -7,14 +7,14 @@
 生产主机 SSH 端口为 `29888`。给本机配置别名后，下面命令统一使用该别名：
 
 ```sshconfig
-Host rua
+Host mishio
     HostName xunrua.top
     User root
     Port 29888
 ```
 
 ```bash
-ssh rua 'bash -lc "python3 --version && docker compose version && podman --version"'
+ssh mishio 'bash -lc "python3 --version && docker compose version && podman --version"'
 ```
 
 服务器使用 Podman；`docker` 为兼容入口，`docker compose` 调用外部 Docker Compose provider。2026-10-02 只读检查为 Podman 5.8.2、Docker Compose 5.1.4、Python 3.9.25。部署脚本需要 Python 3.9+ 与支持 `--project-directory` 的 Docker Compose provider。服务器默认 shell 为 fish，复杂命令显式使用 `bash -lc`。
@@ -46,9 +46,9 @@ KITE_NETWORK_EXTERNAL=true
 ## SSH 回滚
 
 ```bash
-./scripts/deploy/deploy-prod.sh --host rua --rollback v2.0.1
+./scripts/deploy/deploy-prod.sh --host mishio --rollback v2.0.1
 # 或
-make deploy-remote-skip-build host=rua v=v2.0.1
+make deploy-remote-skip-build host=mishio v=v2.0.1
 ```
 
 版本必须来自服务器 `.releases/versions/`，并保留其镜像缓存。回滚恢复完整归档，不支持单侧恢复或数据库 down。
@@ -71,7 +71,7 @@ make deploy-remote-skip-build host=rua v=v2.0.1
 ```
 
 ```bash
-./scripts/deploy/deploy-prod.sh --host rua   --manifest /tmp/release-manifest.json   --source-root /root/build/violet
+./scripts/deploy/deploy-prod.sh --host mishio   --manifest /tmp/release-manifest.json   --source-root /root/build/violet
 # source-root 是服务器 Git checkout；manifest 是本地文件。
 ```
 
@@ -82,7 +82,7 @@ SSH wrapper 只传输事务脚本与候选清单，不同步源码、不构建�
 回滚后的首次恢复：
 
 ```bash
-./scripts/deploy/deploy-prod.sh --host rua --manifest /tmp/release-manifest.json --source-root /root/build/violet --resume
+./scripts/deploy/deploy-prod.sh --host mishio --manifest /tmp/release-manifest.json --source-root /root/build/violet --resume
 ```
 
 `--resume` 不能与 `--rollback` 同用。不要通过删除 `paused.json` 绕过选定版本的验证。
@@ -151,14 +151,24 @@ curl -sS -o /dev/null -w '%{http_code}\n' -x http://10.89.0.1:20172 https://www.
 
 ### 前置条件
 
-1. **暴露 podman sock**：api 容器需调宿主 podman daemon 起隔离容器。
+1. **暴露 podman sock（代码运行器与 MofuBot 更新器共用）**：api 与 `mofubot-updater` 容器均以 UID `65532` 调宿主 podman daemon。
    ```bash
    # 启用 podman system service（暴露 sock，持久化需 enable --now）
-   ssh rua "sudo systemctl enable --now podman.socket"
+   ssh mishio "sudo systemctl enable --now podman.socket"
    # 验证 sock 可连
-   ssh rua "sudo curl -sf --unix-socket /run/podman/podman.sock http://localhost/v4.0.0/libpod/info >/dev/null && echo OK"
+   ssh mishio "sudo curl -sf --unix-socket /run/podman/podman.sock http://localhost/v4.0.0/libpod/info >/dev/null && echo OK"
    ```
-   podman 的 docker-compat sock 通常在 `/run/podman/podman.sock`。
+   podman 的 docker-compat sock 通常在 `/run/podman/podman.sock`。国内机使用 `mofubot-updater` 经该 socket 拉取 `ghcr.io` 镜像时，需为 `podman.service` 配置本地代理（重启 `podman.service` 不会中断运行中的容器）：
+   ```bash
+   sudo mkdir -p /etc/systemd/system/podman.service.d
+   cat <<'EOF' | sudo tee /etc/systemd/system/podman.service.d/proxy.conf
+   [Service]
+   Environment="HTTP_PROXY=http://127.0.0.1:20171"
+   Environment="HTTPS_PROXY=http://127.0.0.1:20171"
+   Environment="NO_PROXY=localhost,127.0.0.1,::1"
+   EOF
+   sudo systemctl daemon-reload && sudo systemctl restart podman.service
+   ```
 
 2. **准备 runner 镜像**：字面复用 ygggrasil 项目的 5 个镜像（python/node/go/rust/bun）。
    - 方式 A（跨项目同步）：在 yggdrasil 项目跑 `docker/build-runners.sh` 构建 → `docker save | gzip` → scp → 服务器 `podman load`。
@@ -168,10 +178,10 @@ curl -sS -o /dev/null -w '%{http_code}\n' -x http://10.89.0.1:20172 https://www.
    cd ~/Developer/xfy/yggdrasil
    docker/build-runners.sh
    docker save yggdrasil-runner-python yggdrasil-runner-node yggdrasil-runner-go yggdrasil-runner-rust yggdrasil-runner-bun | gzip > /tmp/runners.tar.gz
-   scp /tmp/runners.tar.gz rua:/tmp/
-   ssh rua "gunzip -c /tmp/runners.tar.gz | podman load"
+   scp /tmp/runners.tar.gz mishio:/tmp/
+   ssh mishio "gunzip -c /tmp/runners.tar.gz | podman load"
    # 验证
-   ssh rua "podman images | grep yggdrasil-runner"
+   ssh mishio "podman images | grep yggdrasil-runner"
    ```
 
 3. **配置部署默认值**：通过 `CODE_RUNNER_MAX_*`、`CODE_RUNNER_LANGUAGES` 设置启动默认资源与语言；已有后台覆盖不会被部署默认值替换。启停、资源上限与白名单在 `/admin/settings/code-runner` 保存，不再使用 `CODE_RUNNER_ENABLED`。
@@ -186,10 +196,10 @@ curl -sS -o /dev/null -w '%{http_code}\n' -x http://10.89.0.1:20172 https://www.
 # 配置改动通过新的双侧发布生效，随后检查 socket 与 runner 镜像
 
 # api 容器内验证能调 podman daemon
-ssh rua "podman exec violet-api ls /var/run/docker.sock"
+ssh mishio "podman exec violet-api ls /var/run/docker.sock"
 
 # 验证 runner 镜像可见（api 通过 podman sock 调宿主 daemon，镜像在宿主层）
-ssh rua "podman images | grep yggdrasil-runner"
+ssh mishio "podman images | grep yggdrasil-runner"
 ```
 
 ### SSE 长连接注意

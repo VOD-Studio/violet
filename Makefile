@@ -341,13 +341,13 @@ deploy-prod-ps: ## 查看生产环境容器状态
 deploy-prod-logs: ## 查看生产环境容器日志
 	@$(PROD_COMPOSE) logs -f
 
-# ==================== 远程部署 (rua) ====================
+# ==================== 远程部署 (mishio) ====================
 
 deploy-remote: ## SSH 部署不可变镜像，用法: make deploy-remote manifest=发布清单.json source=/服务器/检出目录
-	@./scripts/deploy/deploy-prod.sh --manifest "$(manifest)" --source-root "$(source)" --host "$(or $(host),rua)"
+	@./scripts/deploy/deploy-prod.sh --manifest "$(manifest)" --source-root "$(source)" --host "$(or $(host),mishio)"
 
 deploy-remote-skip-build: ## SSH 恢复完整归档，用法: make deploy-remote-skip-build v=v2.0.0
-	@./scripts/deploy/deploy-prod.sh --rollback "$(v)" --host "$(or $(host),rua)"
+	@./scripts/deploy/deploy-prod.sh --rollback "$(v)" --host "$(or $(host),mishio)"
 
 deploy-remote-patch: ## nginx 配置随完整发布清单部署，不支持单独覆盖
 	@echo "请通过 make deploy-remote 部署含 nginx 配置的发布清单"; exit 1
