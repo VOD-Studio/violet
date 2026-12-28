@@ -264,8 +264,8 @@ func TestChatFederationSidecarBotMember(t *testing.T) {
 		require.Equal(t, bot, asked)
 		return []appchat.BotCommand{{Name: "点歌", Aliases: []string{"song"}, Description: "从歌单里唱一首"}}, nil
 	}
-	addrA := startFederationTestSite(t, binary, "site-a.example", chathttp.FederationAdapter(repoA, sidecarTestSecret, t.TempDir(), nil, received, nil, nil))
-	addrB := startFederationTestSite(t, binary, "site-b.example", chathttp.FederationAdapter(repoB, sidecarTestSecret, t.TempDir(), nil, nil, nil, commands))
+	addrA := startFederationTestSite(t, binary, "site-a.example", chathttp.FederationAdapter(repoA, sidecarTestSecret, t.TempDir(), nil, received, nil, nil, nil))
+	addrB := startFederationTestSite(t, binary, "site-b.example", chathttp.FederationAdapter(repoB, sidecarTestSecret, t.TempDir(), nil, nil, nil, commands, nil))
 	sidecarTestRequest(t, addrA.local, "/local/v1/peers", map[string]any{"domain": "site-b.example", "endpoint": addrB.public, "allow_insecure_http": true}, new(map[string]any))
 	sidecarTestRequest(t, addrB.local, "/local/v1/peers", map[string]any{"domain": "site-a.example", "endpoint": addrA.public, "allow_insecure_http": true}, new(map[string]any))
 	var federated v1.Room
@@ -422,7 +422,7 @@ type federationSidecarAddresses struct{ public, local string }
 
 func startFederationTestSidecar(t *testing.T, binary string, db *gorm.DB, domain, uploads string) federationSidecarAddresses {
 	t.Helper()
-	return startFederationTestSite(t, binary, domain, chathttp.FederationAdapter(NewChatFederationRepository(db, domain), sidecarTestSecret, uploads, nil, nil, nil, nil))
+	return startFederationTestSite(t, binary, domain, chathttp.FederationAdapter(NewChatFederationRepository(db, domain), sidecarTestSecret, uploads, nil, nil, nil, nil, nil))
 }
 
 func startFederationTestSite(t *testing.T, binary, domain string, handler http.Handler) federationSidecarAddresses {

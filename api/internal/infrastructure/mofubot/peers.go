@@ -90,10 +90,11 @@ func (p *Peers) Grants(ctx context.Context, room, bot shared.ID) (out app.PeerGr
 }
 
 func (p *Peers) RequestGrants(ctx context.Context, room, bot shared.ID, in app.PeerGrantRequest) (out app.PeerGrants, err error) {
-	return out, p.do(ctx, http.MethodPut, grantsPath(bot), struct {
+	err = p.do(ctx, http.MethodPut, grantsPath(bot), struct {
 		LocalRoomID string `json:"local_room_id"`
 		app.PeerGrantRequest
 	}{room.String(), in}, &out)
+	return
 }
 
 func (p *Peers) Sites(ctx context.Context) ([]string, error) {
@@ -129,6 +130,19 @@ func (p *Peers) WithdrawRoomGrants(ctx context.Context, room, bot shared.ID) err
 	return p.do(ctx, http.MethodDelete, roomGrantsPath(room, bot), nil, nil)
 }
 
+func (p *Peers) ReleaseGrants(ctx context.Context, site string, room, bot shared.ID, functions []string) (out app.PeerGrants, err error) {
+	in := struct {
+		Peer        string   `json:"peer,omitempty"`
+		LocalRoomID string   `json:"local_room_id,omitempty"`
+		Functions   []string `json:"functions"`
+	}{Peer: site, Functions: functions}
+	if !room.IsZero() {
+		in.Peer, in.LocalRoomID = "", room.String()
+	}
+	err = p.do(ctx, http.MethodPost, grantsPath(bot)+"/release", in, &out)
+	return
+}
+
 func (p *Peers) SharedRooms(ctx context.Context, sites []string, bot shared.ID, limit int) (map[string][]app.GrantRoom, error) {
 	return p.directory.SharedRooms(ctx, sites, bot.UUID(), limit)
 }
@@ -147,10 +161,11 @@ func (p *Peers) SharedRoom(ctx context.Context, site string, bot shared.ID) (sha
 }
 
 func (p *Peers) Call(ctx context.Context, room, bot shared.ID, in app.PeerCall) (out app.PeerCallState, err error) {
-	return out, p.do(ctx, http.MethodPost, "/local/v1/rooms/"+room.String()+"/bot-calls", struct {
+	err = p.do(ctx, http.MethodPost, "/local/v1/rooms/"+room.String()+"/bot-calls", struct {
 		ActorLocalUserID string `json:"actor_local_user_id"`
 		app.PeerCall
 	}{bot.String(), in}, &out)
+	return
 }
 
 func grantsPath(bot shared.ID) string { return "/local/v1/bots/" + bot.String() + "/peer-grants" }

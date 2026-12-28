@@ -312,8 +312,12 @@ func (r *ChatRepository) ListCoMemberIDs(ctx context.Context, userID domainshare
 
 // SetMemberMuted 更新当前成员的会话通知静音状态。
 func (r *ChatRepository) SetMemberMuted(ctx context.Context, conversationID, userID domainshared.ID, muted bool) error {
-	result := r.db.WithContext(ctx).Model(&model.ChatConversationMember{}).
-		Where("conversation_id = ? AND user_id = ? AND left_at IS NULL", conversationID.UUID(), userID.UUID()).
+	return setMemberMuted(r.db.WithContext(ctx), conversationID.UUID(), userID.UUID(), muted)
+}
+
+func setMemberMuted(db *gorm.DB, conversationID, userID uuid.UUID, muted bool) error {
+	result := db.Model(&model.ChatConversationMember{}).
+		Where("conversation_id = ? AND user_id = ? AND left_at IS NULL", conversationID, userID).
 		Update("is_muted", muted)
 	if result.Error != nil {
 		return result.Error

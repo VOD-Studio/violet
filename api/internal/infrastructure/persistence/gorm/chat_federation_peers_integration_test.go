@@ -34,7 +34,8 @@ func TestChatFederationSidecarPeers(t *testing.T) {
 	require.NoError(t, a.Create(&model.ChatConversationMember{ConversationID: room, UserID: owner.UUID(), Role: "owner"}).Error)
 	repoA, repoB := NewChatFederationRepository(a, "site-a.example"), NewChatFederationRepository(b, "site-b.example")
 	serve := func(repo *ChatFederationRepository, domain string) federationSidecarAddresses {
-		return startFederationTestSite(t, binary, domain, chathttp.FederationAdapter(repo, sidecarTestSecret, t.TempDir(), nil, nil, nil, nil))
+		functions := appchat.NewFederationBotFunctions(repo, []string{"message.redact", "member.kick"}, nil, nil, false)
+		return startFederationTestSite(t, binary, domain, chathttp.FederationAdapter(repo, sidecarTestSecret, t.TempDir(), nil, nil, nil, nil, functions))
 	}
 	addrA, addrB := serve(repoA, "site-a.example"), serve(repoB, "site-b.example")
 	sidecarTestRequest(t, addrA.local, "/local/v1/peers", map[string]any{"domain": "site-b.example", "endpoint": addrB.public, "allow_insecure_http": true}, new(map[string]any))

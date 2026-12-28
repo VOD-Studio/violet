@@ -13,7 +13,6 @@ minimumReleaseAgeExclude:
   - isbot
   - systeminformation
   - '@violetjs/kite-player@0.4.2'
-  - '@violetjs/kizuna@0.1.2 || 0.1.3'
   - '@typescript/typescript-aix-ppc64@7.0.2'
   - '@typescript/typescript-darwin-arm64@7.0.2'
   - '@typescript/typescript-darwin-x64@7.0.2'

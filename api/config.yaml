@@ -32,6 +32,12 @@ kizuna_domain: ""
 kizuna_adapter_listen: ""
 kizuna_local_url: ""
 kizuna_adapter_secret: ""
+# env: KIZUNA_BOT_BUILTINS, KIZUNA_BOT_APPROVAL, KIZUNA_BOT_DELEGATION（逗号分隔；[] 表示明确不开放）
+kizuna_bot_builtins: ["member.kick", "member.mute", "message.redact"]
+kizuna_bot_approval: ["member.mute", "message.redact"]
+kizuna_bot_delegation: ["member.mute", "message.redact"]
+# env: KIZUNA_BOT_ROOM_NOTIFICATIONS（false 时不登记自定义功能）
+kizuna_bot_room_notifications: true
 # env: API_TOKEN_KEY（可选，生产配置时至少 32 字节；独立加密 MCP 访问令牌明文，供后台随时查看）
 # 留空则 PAT 仅创建时可见一次；改这个值不影响旧令牌鉴权，但旧密文不可再查看
 api_token_key: ""

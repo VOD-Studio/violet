@@ -22,6 +22,7 @@ RUN for i in 1 2 3 4 5; do \
 FROM pnpm-base AS deps
 
 COPY pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY vendor/ ./vendor/
 COPY packages/agent-status/package.json ./packages/agent-status/package.json
 COPY packages/inkline/package.json ./packages/inkline/package.json
 COPY packages/kanban/package.json ./packages/kanban/package.json

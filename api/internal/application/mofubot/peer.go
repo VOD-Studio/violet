@@ -2,15 +2,16 @@ package mofubot
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base32"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
 	v1 "github.com/VOD-Studio/kizuna/adapter/v1"
-	"github.com/rs/zerolog/log"
 
 	appchat "violet-api/internal/application/chat"
 	"violet-api/internal/domain/shared"
@@ -26,8 +27,10 @@ const (
 	// peerLookup 限制转交消息前查询权限的时间，查不到就不附上功能。
 	peerLookup = 3 * time.Second
 	// maxChatFunctions 与 maxFunctionName 是接入协议的上限。
-	maxChatFunctions = 24
-	maxFunctionName  = 64
+	maxChatFunctions   = 24
+	maxFunctionName    = 64
+	maxToolSchemaBytes = 64 << 10
+	maxFunctionNotes   = 2000
 	// maxMuteMinutes 是能说明的最长禁言时间，大约十年。
 	maxMuteMinutes = 10 * 366 * 24 * 60
 	// MofuBot 重启或更新期间收不到结果，隔一会儿再送，共约五分钟。
@@ -59,16 +62,28 @@ type PeerCards interface {
 
 // PeerGrants 是对方开放的功能与自动账号现在的权限。
 type PeerGrants struct {
-	Functions []v1.BotFunction `json:"functions"`
-	Granted   []PeerGranted    `json:"granted"`
+	Functions  []PeerFunction `json:"functions"`
+	Granted    []PeerGranted  `json:"granted"`
+	CanRelease bool           `json:"can_release"`
 	// Request 是最近一次申请，没有申请过时为空。
 	Request *PeerTicket `json:"request"`
 }
 
+// PeerFunction 是现有 Kizuna v1 功能和可选的新目录字段。
+type PeerFunction struct {
+	v1.BotFunction
+	Category   string `json:"category,omitempty"`
+	Approval   bool   `json:"approval,omitempty"`
+	Delegation bool   `json:"delegation,omitempty"`
+}
+
 // PeerGranted 是一项已经获准的功能。
 type PeerGranted struct {
-	Name      string     `json:"name"`
-	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	Name        string     `json:"name"`
+	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
+	Scope       string     `json:"scope,omitempty"`
+	RoomGranted bool       `json:"room_granted,omitempty"`
+	Delegated   bool       `json:"delegated,omitempty"`
 }
 
 // PeerTicket 是一次申请的状态。
@@ -105,14 +120,18 @@ type PeerCall struct {
 	Function  string          `json:"function"`
 	Arguments json.RawMessage `json:"arguments,omitempty"`
 	// MessageID 是提出要求的消息的联邦 ID，对方据此核对是谁说的。
-	MessageID string `json:"message_id"`
+	MessageID           string `json:"message_id"`
+	Revision            string `json:"revision,omitempty"`
+	RequestApproval     bool   `json:"request_approval,omitempty"`
+	OperatorLocalUserID string `json:"operator_local_user_id,omitempty"`
 }
 
 // PeerCallState 是一次执行的状态。
 type PeerCallState struct {
-	Status string `json:"status"`
-	CardID string `json:"card_id"`
-	Note   string `json:"note"`
+	Status   string `json:"status"`
+	CardID   string `json:"card_id"`
+	Note     string `json:"note"`
+	Approver string `json:"approver"`
 }
 
 // PeerMember 是跨站聊天室里的一名成员。
@@ -139,21 +158,52 @@ func (r *Rooms) WithPeers(peers PeerRooms, cards PeerCards) *Rooms {
 	return r
 }
 
-// peerName 把对方的功能名换成接入协议接受的写法；换不了的返回空。
-func peerName(name string) string {
-	name = peerPrefix + strings.ReplaceAll(name, ".", "_")
-	if len(name) > maxFunctionName {
-		return ""
+func peerBuiltin(name string) bool {
+	switch name {
+	case "member.kick", "member.mute", "message.redact", "room.update", "room.pins":
+		return true
 	}
-	return name
+	return false
 }
 
-// peerUsable 判断本站能不能正确地使用一项功能。
-// 更换置顶要给出完整列表，本站读不到现在置顶了什么，勉强使用会取消别人的置顶。
-func peerUsable(f v1.BotFunction) bool { return f.Name != "room.pins" && peerName(f.Name) != "" }
+var peerNameEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
 
-func (g PeerGrants) granted(name string, now time.Time) bool {
-	return slices.ContainsFunc(g.Granted, func(v PeerGranted) bool { return v.Name == name && (v.ExpiresAt == nil || now.Before(*v.ExpiresAt)) })
+// 内置工具保留名称。自定义名称可能含多个点、下划线，且本身已经长达 64 字符；
+// 单独的命名空间和固定长度映射避免它们覆盖其他工具。
+func peerName(name, revision string) string {
+	sum := sha256.Sum256([]byte(name + "\x00" + revision))
+	if peerBuiltin(name) {
+		base := peerPrefix + strings.ReplaceAll(name, ".", "_")
+		if revision == "" {
+			return base
+		}
+		// 目录更新后，旧消息附上的同名工具不能转用新版本。
+		return base + "_" + peerNameEncoding.EncodeToString(sum[:12])
+	}
+	return peerPrefix + "custom_" + peerNameEncoding.EncodeToString(sum[:])
+}
+
+func (g PeerGrants) grant(name string, now time.Time) *PeerGranted {
+	for i := range g.Granted {
+		v := &g.Granted[i]
+		if v.Name == name && (v.ExpiresAt == nil || now.Before(*v.ExpiresAt)) {
+			return v
+		}
+	}
+	return nil
+}
+
+func (f PeerFunction) supportsApproval() bool {
+	return f.Approval && f.roomAdminFunction()
+}
+
+func (f PeerFunction) supportsDelegation() bool {
+	return f.Delegation && f.roomAdminFunction()
+}
+
+func (f PeerFunction) roomAdminFunction() bool {
+	return peerBuiltin(f.Name) && f.Scope == v1.FunctionScopeRoom &&
+		(f.Ask == v1.FunctionAskRoomAdmin || f.Ask == v1.FunctionAskLocalAdmin)
 }
 
 // waiting 判断是否还有没答复的申请。新的申请会取代它，因此要先等结果。
@@ -161,78 +211,36 @@ func (g PeerGrants) waiting(now time.Time) bool {
 	return g.Request != nil && g.Request.Status == string(v1.CardPending) && now.Before(g.Request.ExpiresAt)
 }
 
-// peerFunctions 列出 asker 在这个聊天室里能让自动账号使用的功能。查不到时返回空，不影响转交消息。
-func (r *Rooms) peerFunctions(ctx context.Context, room, bot shared.ID, asker string) []ChatFunction {
-	if r.peers == nil {
-		return nil
+func peerToolNames(functions []PeerFunction) map[string]int {
+	names := make(map[string]int, len(functions))
+	for _, f := range functions {
+		names[peerName(f.Name, f.Revision)]++
 	}
-	ctx, cancel := context.WithTimeout(ctx, peerLookup)
-	defer cancel()
-	host, err := r.peers.Host(ctx, room)
-	if err != nil || host == "" {
-		return nil
-	}
-	members, err := r.peers.Members(ctx, room)
-	if err != nil {
-		log.Warn().Err(err).Str("room_id", room.String()).Msg("查询跨站聊天室成员失败")
-		return nil
-	}
-	member, ok := peerAsker(members, asker)
-	if !ok {
-		return nil
-	}
-	var out []ChatFunction
-	limit := maxChatFunctions
-	if member.Local {
-		// 为本站成员预留退群槽位，避免对端开放满 24 项功能时挤掉 room_leave。
-		limit--
-	}
-	grants, err := r.peers.Grants(ctx, room, bot)
-	if err != nil {
-		if status, _ := appchat.FederationStatus(err); status >= http.StatusInternalServerError {
-			log.Warn().Err(err).Str("room_id", room.String()).Msg("查询 MofuBot 在其他站点的权限失败")
-		}
-	} else {
-		now := time.Now()
-		names := map[string]bool{}
-		for _, f := range grants.Functions {
-			name := peerName(f.Name)
-			if !peerUsable(f) || names[name] || len(out) == limit {
-				continue
-			}
-			names[name] = true
-			if !member.canAsk(host, f.Ask) {
-				continue
-			}
-			note := askNote(f.Ask)
-			if !grants.granted(f.Name, now) {
-				if f.Scope != v1.FunctionScopeRoom {
-					continue
-				}
-				note += "。有人明确要求这项操作时直接用它，网站会先在本群申请这一项权限，获准后再办理"
-			}
-			risk := "confirm"
-			if f.Risk == v1.FunctionRiskWrite {
-				risk = "write"
-			}
-			out = append(out, ChatFunction{
-				Name: name, Title: f.Title, Description: fmt.Sprintf("由「%s」提供，%s。对方的说明：%s", host, note, about(f)),
-				Parameters: peerParameters(f), Risk: risk,
-			})
-		}
-	}
-	// 本站成员在跨站群里依然可以自己退出聊天室，不依赖对方是否开放踢人权限。
-	if member.Local {
-		out = append(out, localLeaveFunction())
-	}
-	return out
+	return names
 }
 
-func about(f v1.BotFunction) string {
-	if f.Description == "" {
-		return f.Title
+// peerEligibility 只决定发话人能否提出操作；真正的执行和审批资格由持有方核对。
+func peerEligibility(f PeerFunction, host string, member PeerMember, admin bool, grant *PeerGranted, pauses map[string]GrantPause) (fallback bool, err error) {
+	if f.Name == "room.pins" {
+		return false, refuse("unsupported_function", "本站读不到现有置顶列表，不能安全替换置顶")
 	}
-	return f.Description
+	if pause := pauses[f.Name]; pause.Site || pause.Room {
+		return false, refuse("paused", "本站已暂停这项功能，需由本站管理员在后台恢复")
+	}
+	if !member.canAsk(host, f.Ask) {
+		delegation := member.Local && admin && f.supportsDelegation()
+		if !f.supportsApproval() && !delegation {
+			return false, refuse("forbidden", "%s；对方未为当前身份开放单次审批或委托", askNote(f.Ask))
+		}
+		if !f.supportsApproval() && grant != nil && !grant.Delegated {
+			return false, refuse("delegation_required", "机器人已有授权，但未获委托；需要重新申请并由对方明确同意委托给本站管理员")
+		}
+		fallback = true
+	}
+	if grant == nil && f.Scope != v1.FunctionScopeRoom {
+		return false, refuse("forbidden", "这项功能需要全站授权，不能在群里申请")
+	}
+	return fallback, nil
 }
 
 // askNote 说明谁能让机器人使用，对方会按自己的记录核对。
@@ -284,6 +292,9 @@ func refuse(code, format string, args ...any) error {
 
 // peerRefusal 把对方站点的拒绝换成说得清楚的原因，其他错误原样返回。
 func peerRefusal(err error, forbidden string) error {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return refuse("unavailable", "等待对方站点超时，请先查看群里的卡片和实际状态，不要重复操作")
+	}
 	switch status, detail := appchat.FederationStatus(err); status {
 	case http.StatusBadRequest:
 		return refuse("invalid_arguments", "参数不符合对方站点的要求")
@@ -298,7 +309,12 @@ func peerRefusal(err error, forbidden string) error {
 	case http.StatusNotFound:
 		return refuse("not_found", "对方站点找不到这个聊天室或消息")
 	case http.StatusConflict:
-		return refuse("unavailable", "对方站点还不支持给机器人权限，或者聊天室已经归档")
+		switch detail.Code {
+		case "", v1.ErrorCodeCapabilityUnsupported:
+			return refuse("unavailable", "对方站点还不支持这项跨站操作")
+		default:
+			return refuse("conflict", "对方站点报告功能版本、权限或群状态冲突，请查看当前状态后再试")
+		}
 	case http.StatusTooManyRequests:
 		return refuse("rate_limited", "对方不久前没有同意，或者操作太频繁。被拒绝后要等 24 小时才能再申请")
 	}

@@ -74,20 +74,8 @@ func localFunctions(kind domainchat.ConversationKind, redact bool) []ChatFunctio
 	return append(out, localLeaveFunction())
 }
 
-// roomFunctions 列出 asker 在这个聊天室里能让自动账号使用的功能。
-func (r *Rooms) roomFunctions(ctx context.Context, conversation *domainchat.Conversation, bot shared.ID, asker string) ([]ChatFunction, error) {
-	if r.peers != nil {
-		// 查不到由谁持有时不附上，免得把别人的聊天室当成本站的。
-		lookup, cancel := context.WithTimeout(ctx, peerLookup)
-		host, err := r.peers.Host(lookup, conversation.ID())
-		cancel()
-		if err != nil {
-			return nil, nil
-		}
-		if host != "" {
-			return r.peerFunctions(ctx, conversation.ID(), bot, asker), nil
-		}
-	}
+// localRoomFunctions 列出 asker 在本站聊天室里能让自动账号使用的功能。
+func (r *Rooms) localRoomFunctions(ctx context.Context, conversation *domainchat.Conversation, asker string) ([]ChatFunction, error) {
 	redact, err := r.allowed(ctx, asker, r.CanRedact)
 	if err != nil {
 		return nil, err

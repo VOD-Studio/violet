@@ -32,7 +32,7 @@ func TestFederationAdapterListsBotCommands(t *testing.T) {
 		return res.Code, res.Body.String()
 	}
 	store := &memoryFederationPrivacyStore{}
-	adapter := FederationAdapter(store, secret, t.TempDir(), nil, nil, nil, commands)
+	adapter := FederationAdapter(store, secret, t.TempDir(), nil, nil, nil, commands, nil)
 	path := "/users/" + bot.String() + "/commands"
 
 	status, body := get(t, adapter, "/capabilities")
@@ -46,7 +46,7 @@ func TestFederationAdapterListsBotCommands(t *testing.T) {
 	status, _ = get(t, adapter, path)
 	require.Equal(t, http.StatusBadRequest, status)
 
-	_, body = get(t, FederationAdapter(store, secret, t.TempDir(), nil, nil, nil, nil), "/capabilities")
+	_, body = get(t, FederationAdapter(store, secret, t.TempDir(), nil, nil, nil, nil, nil), "/capabilities")
 	require.NotContains(t, body, "ext.bot.commands", "查不到命令时不声明")
 }
 

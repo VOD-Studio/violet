@@ -27,6 +27,7 @@ DIGEST = re.compile(r"ghcr\.io/[a-z0-9/_.-]+@sha256:[a-f0-9]{64}\Z")
 REVISION = re.compile(r"[a-f0-9]{40}\Z")
 COMPOSE_FILES = ("docker-compose.prod.yml", "docker-compose.ci.yml")
 SOURCE_COMPOSE_DIR = Path("deploy/compose")
+KIZUNA_IMAGE = re.compile(r"ghcr\.io/vod-studio/kizuna@sha256:[a-f0-9]{64}\Z")
 MOFUBOT_IMAGE = re.compile(r"ghcr\.io/vod-studio/mofubot@sha256:[a-f0-9]{64}\Z")
 MOFUBOT_SECRETS = ("site-key", "admin-token", "secret-key", "updater-token")
 MOFUBOT_NGINX_MARK = "\n# --- mofubot ---\n"
@@ -204,6 +205,8 @@ class Deployment:
                 # 边车只在启动时读配置；镜像不变时，靠摘要标签变化让 compose 重建容器。
                 services["kizuna"] = {"labels": {
                     "violet.kizuna.config-sha256": hashlib.sha256(config.read_bytes()).hexdigest()}}
+            if image := manifest.get("kizuna_image"):
+                services.setdefault("kizuna", {})["image"] = image
         if manifest.get("mofubot_image"):
             services["api"].setdefault("environment", {}).update({
                 "MOFUBOT_URL": "http://mofubot:8787",
@@ -452,7 +455,8 @@ class Deployment:
             return response.read(), response.headers.get("Content-Type", "")
 
     def verify(self, manifest):
-        for component in ("api", "web"):
+        components = ("api", "web", "kizuna") if manifest.get("kizuna_image") else ("api", "web")
+        for component in components:
             expected = self.inspect_image(manifest[component + "_image"])
             if image_id(self.actual_image(component)) != image_id(expected):
                 raise DeployError(f"Wrong {component} image is running")
@@ -706,6 +710,10 @@ class Deployment:
             candidate["kizuna_domain"] = (
                 previous.get("kizuna_domain") if self.args.component == "web" else os.environ.get("KIZUNA_DOMAIN", "").strip()
             ) or None
+            image = previous.get("kizuna_image") if self.args.component == "web" else os.environ.get("KIZUNA_IMAGE", "").strip()
+            candidate["kizuna_image"] = (image or None) if candidate["kizuna_domain"] else None
+        if candidate.get("kizuna_image") and not KIZUNA_IMAGE.fullmatch(candidate["kizuna_image"]):
+            raise DeployError("KIZUNA_IMAGE must be a GHCR digest")
         transaction = uuid.uuid4().hex
         self.log(
             f"Starting {'rollback' if rollback else 'deploy'} transaction {transaction[:12]} "
@@ -766,7 +774,8 @@ class Deployment:
         archive = self.state / "versions" / candidate["version"]
         if archive.exists():
             recorded = json.loads((archive / "manifest.json").read_text())
-            if any(recorded.get(key) != candidate.get(key) for key in ("revision", "api_image", "web_image", "kizuna_domain")):
+            if any(recorded.get(key) != candidate.get(key)
+                   for key in ("revision", "api_image", "web_image", "kizuna_domain", "kizuna_image")):
                 raise DeployError("Version already identifies a different release")
         self.initialize_kizuna(candidate, new_config, pull=not rollback)
         if not rollback and self.args.component in ("both", "api"):

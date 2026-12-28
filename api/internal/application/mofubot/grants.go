@@ -44,12 +44,13 @@ type PeerSites interface {
 	// 撤回只影响所指定范围内还没答复的申请，已经获准的权限不变。
 	WithdrawGrants(ctx context.Context, site string, bot shared.ID) error
 	WithdrawRoomGrants(ctx context.Context, room, bot shared.ID) error
+	ReleaseGrants(ctx context.Context, site string, room, bot shared.ID, functions []string) (PeerGrants, error)
 }
 
 // GrantsRequest 是管理员在 MofuBot 后台查看、申请或撤回权限，字段与接入协议一致。
 type GrantsRequest struct {
 	ID string `json:"id"`
-	// Action 是 list、room、request、withdraw 或 withdraw_room。
+	// Action 是 list、room、request、withdraw、withdraw_room、release、pause 或 resume。
 	Action    string    `json:"action"`
 	Site      string    `json:"site"`
 	RoomID    string    `json:"room_id"`
@@ -70,10 +71,12 @@ type GrantSite struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	// RoomID 只在单群查询时回显；Rooms 只在列出站点时提供。
-	RoomID    string          `json:"room_id,omitempty"`
-	Rooms     []GrantRoom     `json:"rooms,omitempty"`
-	Functions []GrantFunction `json:"functions"`
-	Request   *GrantTicket    `json:"request,omitempty"`
+	RoomID     string          `json:"room_id,omitempty"`
+	Rooms      []GrantRoom     `json:"rooms,omitempty"`
+	Functions  []GrantFunction `json:"functions"`
+	Request    *GrantTicket    `json:"request,omitempty"`
+	CanRelease bool            `json:"can_release"`
+	CanPause   bool            `json:"can_pause"`
 	// Problem 说明为什么查不到。
 	Problem string `json:"problem,omitempty"`
 }
@@ -89,11 +92,21 @@ type GrantFunction struct {
 	Name        string     `json:"name"`
 	Title       string     `json:"title"`
 	Description string     `json:"description,omitempty"`
+	Category    string     `json:"category,omitempty"`
+	Ask         string     `json:"ask,omitempty"`
+	Revision    string     `json:"revision,omitempty"`
+	Approval    bool       `json:"approval,omitempty"`
+	Delegation  bool       `json:"delegation,omitempty"`
 	Confirm     bool       `json:"confirm,omitempty"`
 	Granted     bool       `json:"granted,omitempty"`
 	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
 	Permanent   bool       `json:"permanent,omitempty"`
 	SiteOnly    bool       `json:"site_only,omitempty"`
+	GrantScope  string     `json:"grant_scope,omitempty"`
+	RoomGranted bool       `json:"room_granted,omitempty"`
+	Delegated   bool       `json:"delegated,omitempty"`
+	Paused      bool       `json:"paused,omitempty"`
+	SitePaused  bool       `json:"site_paused,omitempty"`
 }
 
 type GrantTicket struct {
@@ -158,6 +171,9 @@ func (r *Rooms) manageGrants(ctx context.Context, want GrantsRequest, now time.T
 	if !slices.Contains(sites, want.Site) {
 		return nil, refuse("not_found", "没有和这个网站互通")
 	}
+	if want.RoomID != "" && (want.Action == "request" || want.Action == "withdraw") {
+		return nil, refuse("invalid_arguments", "这个操作仅用于全站授权，请勿指定聊天室")
+	}
 	switch want.Action {
 	case "request":
 		return nil, r.requestSite(ctx, want, bot.UserID(), now)
@@ -168,6 +184,11 @@ func (r *Rooms) manageGrants(ctx context.Context, want GrantsRequest, now time.T
 		return nil, nil
 	case "room", "withdraw_room":
 		return r.manageRoomGrants(ctx, want, bot.UserID(), now)
+	case "pause", "resume", "release":
+		if want.RoomID != "" {
+			return r.manageRoomGrants(ctx, want, bot.UserID(), now)
+		}
+		return nil, r.changeGrantPolicy(ctx, want, bot.UserID(), shared.ID{}, now)
 	}
 	return nil, refuse("invalid_arguments", "不支持这个操作")
 }
@@ -184,21 +205,23 @@ func (r *Rooms) manageRoomGrants(ctx context.Context, want GrantsRequest, bot sh
 	if !ok {
 		return nil, refuse("no_shared_room", "这个群不属于该站点、机器人不在群里，或群已设为只读")
 	}
-	if want.Action == "withdraw_room" {
+	switch want.Action {
+	case "withdraw_room":
 		if err := r.sites.WithdrawRoomGrants(ctx, room, bot); err != nil {
 			return nil, peerRefusal(err, "对方的跨站服务不允许撤回这个群的权限申请")
 		}
 		return nil, nil
+	case "pause", "resume", "release":
+		return nil, r.changeGrantPolicy(ctx, want, bot, room, now)
 	}
 	ctx, cancel := context.WithTimeout(ctx, grantsLookup)
 	defer cancel()
-	out := GrantSite{ID: want.Site, Name: want.Site, RoomID: want.RoomID, Functions: []GrantFunction{}}
+	out := GrantSite{ID: want.Site, Name: want.Site, RoomID: want.RoomID}
 	grants, err := r.peers.Grants(ctx, room, bot)
 	if err != nil {
 		out.Problem = grantProblem(err)
 	} else {
-		out.fill(grants, now)
-		r.describeTicket(ctx, out.Request, grants.Request, bot)
+		r.fillGrantSite(ctx, &out, room, bot, grants, now)
 	}
 	return []GrantSite{out}, nil
 }
@@ -219,14 +242,13 @@ func (r *Rooms) grantSites(ctx context.Context, sites []string, bot shared.ID, n
 			defer func() { <-slots }()
 			ctx, cancel := context.WithTimeout(ctx, grantsLookup)
 			defer cancel()
-			out[i] = GrantSite{ID: site, Name: site, Rooms: rooms[site], Functions: []GrantFunction{}}
+			out[i] = GrantSite{ID: site, Name: site, Rooms: rooms[site]}
 			grants, err := r.sites.SiteGrants(ctx, site, bot)
 			if err != nil {
 				out[i].Problem = grantProblem(err)
 				return
 			}
-			out[i].fill(grants, now)
-			r.describeTicket(ctx, out[i].Request, grants.Request, bot)
+			r.fillGrantSite(ctx, &out[i], shared.ID{}, bot, grants, now)
 		})
 	}
 	wait.Wait()
@@ -269,26 +291,33 @@ func grantProblem(err error) string {
 	return "现在连不上对方，稍后再试。"
 }
 
-func (g *GrantSite) fill(grants PeerGrants, now time.Time) {
-	for _, f := range grants.Functions {
-		if len(g.Functions) == maxGrantFunctions {
-			break
-		}
-		if !peerUsable(f) {
-			continue
-		}
+func (r *Rooms) fillGrantSite(ctx context.Context, g *GrantSite, room, bot shared.ID, grants PeerGrants, now time.Time) {
+	pauses, err := r.peerPauses(ctx, bot, g.ID, room)
+	if err != nil {
+		log.Warn().Err(err).Str("peer", g.ID).Msg("读取跨站功能暂停设置失败")
+		g.Problem = "暂时无法核对本站的功能暂停状态。"
+	} else {
+		g.CanPause = r.pauses != nil
+		g.CanRelease = g.CanPause && grants.CanRelease
+	}
+	functions := grants.Functions[:min(len(grants.Functions), maxGrantFunctions)]
+	g.Functions = make([]GrantFunction, 0, len(functions))
+	for _, f := range functions {
+		pause := pauses[f.Name]
 		function := GrantFunction{
 			Name: f.Name, Title: f.Title, Description: f.Description, Confirm: f.Risk != v1.FunctionRiskWrite,
-			SiteOnly: f.Scope == v1.FunctionScopeSite,
+			Category: f.Category, Ask: string(f.Ask), Revision: f.Revision, Approval: f.Approval, Delegation: f.Delegation,
+			SiteOnly: f.Scope == v1.FunctionScopeSite, Paused: pause.Room || (room.IsZero() && pause.Site),
+			SitePaused: !room.IsZero() && pause.Site,
 		}
-		i := slices.IndexFunc(grants.Granted, func(v PeerGranted) bool {
-			return v.Name == f.Name && (v.ExpiresAt == nil || now.Before(*v.ExpiresAt))
-		})
-		if i >= 0 {
+		if grant := grants.grant(f.Name, now); grant != nil {
 			function.Granted = true
-			function.ExpiresAt = grants.Granted[i].ExpiresAt
+			function.ExpiresAt = grant.ExpiresAt
+			function.GrantScope, function.RoomGranted, function.Delegated = grant.Scope, grant.RoomGranted, grant.Delegated
 			// Kizuna 的有效授权不带到期时间时，表示直到被收回。
 			function.Permanent = function.ExpiresAt == nil
+		} else if i := slices.IndexFunc(grants.Granted, func(v PeerGranted) bool { return v.Name == f.Name }); i >= 0 {
+			function.ExpiresAt = grants.Granted[i].ExpiresAt
 		}
 		g.Functions = append(g.Functions, function)
 	}
@@ -297,18 +326,16 @@ func (g *GrantSite) fill(grants PeerGrants, now time.Time) {
 		if status == string(v1.CardPending) && !grants.waiting(now) {
 			status = string(v1.CardExpired)
 		}
-		names := make([]string, 0, len(t.Functions))
-		for _, name := range t.Functions {
-			if slices.ContainsFunc(g.Functions, func(f GrantFunction) bool { return f.Name == name }) {
-				names = append(names, name)
-			}
-		}
-		g.Request = &GrantTicket{Status: status, Functions: names, Reason: t.Reason, CreatedAt: t.CreatedAt, ExpiresAt: t.ExpiresAt}
+		g.Request = &GrantTicket{Status: status, Functions: t.Functions, Reason: t.Reason, CreatedAt: t.CreatedAt, ExpiresAt: t.ExpiresAt}
+		r.describeTicket(ctx, g.Request, t, bot)
 	}
 }
 
 // requestSite 申请对方全部聊天室里的权限。申请卡片要发在对方的群里，站长才看得到。
 func (r *Rooms) requestSite(ctx context.Context, want GrantsRequest, bot shared.ID, now time.Time) error {
+	if len(want.Functions) > maxGrantFunctions {
+		return refuse("invalid_arguments", "一次最多申请 %d 项功能", maxGrantFunctions)
+	}
 	grants, err := r.sites.SiteGrants(ctx, want.Site, bot)
 	if err != nil {
 		return peerRefusal(err, "对方的跨站服务不允许查询机器人的站点权限，未发送申请")
@@ -317,7 +344,7 @@ func (r *Rooms) requestSite(ctx context.Context, want GrantsRequest, bot shared.
 		return refuse("already_asked", "上一次申请还在等%s答复，可以先撤回再申请", peerAdmin)
 	}
 	for _, name := range want.Functions {
-		if !slices.ContainsFunc(grants.Functions, func(f v1.BotFunction) bool { return f.Name == name && peerUsable(f) }) {
+		if !slices.ContainsFunc(grants.Functions, func(f PeerFunction) bool { return f.Name == name }) {
 			return refuse("invalid_arguments", "对方没有开放 %s", clip(name, maxFunctionName))
 		}
 	}
@@ -325,13 +352,8 @@ func (r *Rooms) requestSite(ctx context.Context, want GrantsRequest, bot shared.
 	if want.All {
 		// 只申请后台展示的功能，不能交给对端把 all 展开为自己的完整清单。
 		in.Functions = nil
-		for _, f := range grants.Functions {
-			if peerUsable(f) {
-				in.Functions = append(in.Functions, f.Name)
-				if len(in.Functions) == maxGrantFunctions {
-					break
-				}
-			}
+		for _, f := range grants.Functions[:min(len(grants.Functions), maxGrantFunctions)] {
+			in.Functions = append(in.Functions, f.Name)
 		}
 		if len(in.Functions) == 0 {
 			return refuse("invalid_arguments", "没有可申请的功能")

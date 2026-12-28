@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	v1 "github.com/VOD-Studio/kizuna/adapter/v1"
 
@@ -21,15 +23,20 @@ func peerParameters(f v1.BotFunction) json.RawMessage {
 			switch {
 			case f.Name == "room.update" && name == "avatar_media_id":
 				continue // 需要对方站点的图片编号，这里拿不到
-			case f.Name == "member.mute" && name == "minutes":
-				continue // 新版边车两种写法都有，统一成下面的 minutes
-			case f.Name == "member.mute" && name == "muted_until":
-				properties["minutes"] = map[string]any{"type": "integer", "minimum": 1, "description": "禁言多少分钟，省略表示一直"}
+			case f.Name == "member.mute" && (name == "minutes" || name == "muted_until"):
+				properties["minutes"] = map[string]any{"type": "integer", "minimum": 1, "maximum": maxMuteMinutes, "description": "禁言多少分钟，省略表示一直"}
 			default:
 				properties[name] = peerSchema(s)
 			}
 		}
-		required = f.Parameters.Required
+		for _, name := range f.Parameters.Required {
+			if f.Name == "member.mute" && name == "muted_until" {
+				name = "minutes"
+			}
+			if _, ok := properties[name]; ok && !slices.Contains(required, name) {
+				required = append(required, name)
+			}
+		}
 	}
 	schema := map[string]any{"type": "object", "properties": properties}
 	if len(required) > 0 {
@@ -47,7 +54,7 @@ func peerSchema(s v1.ParameterSchema) map[string]any {
 	note := strings.TrimSpace(s.Title + " " + s.Description)
 	switch s.Format {
 	case v1.ParameterFormatUser:
-		note += " 填这个聊天室里成员的名字"
+		note += " 填这个聊天室里成员的名字或联邦地址"
 	case v1.ParameterFormatMessage:
 		out["format"] = "chat-message"
 	}
@@ -93,59 +100,127 @@ func (r *Rooms) messageAddress(ctx context.Context, room, message shared.ID) (st
 // peerArguments 在申请前就固定成员和消息的联邦 ID。禁言时长在真正调用时才换算成时间。
 func (r *Rooms) peerArguments(ctx context.Context, room shared.ID, f v1.BotFunction, raw json.RawMessage, members []PeerMember, minutes *int) (json.RawMessage, error) {
 	in := map[string]json.RawMessage{}
-	if len(raw) > 0 && json.Unmarshal(raw, &in) != nil {
+	if len(raw) > 0 && (json.Unmarshal(raw, &in) != nil || in == nil) {
 		return nil, refuse("invalid_arguments", "参数必须是 JSON 对象")
-	}
-	out := map[string]any{}
-	if value, ok := in["minutes"]; ok && f.Name == "member.mute" {
-		// 省略表示一直禁言，因此填错时必须拒绝，不能当作没填。
-		var n *int
-		if json.Unmarshal(value, &n) != nil || n != nil && (*n < 1 || *n > maxMuteMinutes) {
-			return nil, refuse("invalid_arguments", "minutes 要填 1 到 %d 之间的整数", maxMuteMinutes)
-		}
-		if n != nil {
-			*minutes = *n
-		}
-		delete(in, "minutes")
 	}
 	var properties map[string]v1.ParameterSchema
 	if f.Parameters != nil {
 		properties = f.Parameters.Properties
 	}
+	var durationField string
+	if f.Name == "member.mute" {
+		if value, ok := in["minutes"]; ok {
+			// 省略表示一直禁言，因此填错时必须拒绝，不能当作没填。
+			if string(value) != "null" {
+				if json.Unmarshal(value, minutes) != nil || *minutes < 1 || *minutes > maxMuteMinutes {
+					return nil, refuse("invalid_arguments", "minutes 要填 1 到 %d 之间的整数", maxMuteMinutes)
+				}
+				if until := in["muted_until"]; len(until) != 0 && string(until) != "null" {
+					return nil, refuse("invalid_arguments", "请只指定一种禁言时长")
+				}
+				durationField = peerMuteDuration(properties, *minutes)
+				if durationField == "" {
+					return nil, refuse("invalid_arguments", "禁言时长超出对方支持的范围")
+				}
+			}
+			delete(in, "minutes")
+		}
+	}
+	out := make(map[string]json.RawMessage, len(in))
 	for name, value := range in {
+		schema, ok := properties[name]
+		if !ok || (f.Name == "room.update" && name == "avatar_media_id") {
+			return nil, refuse("invalid_arguments", "这项操作不接受参数「%s」", clip(name, 64))
+		}
 		if string(value) == "null" {
 			continue
 		}
-		s := properties[name]
-		if s.Items != nil && s.Items.Format != "" {
-			var list []string
-			if json.Unmarshal(value, &list) != nil {
-				return nil, refuse("invalid_arguments", "%s 要填列表", name)
-			}
-			for i := range list {
-				var err error
-				if list[i], err = r.peerReference(ctx, room, s.Items.Format, list[i], members); err != nil {
-					return nil, err
-				}
-			}
-			out[name] = list
-			continue
-		}
-		if s.Format == "" {
-			out[name] = value
-			continue
-		}
-		var text string
-		if json.Unmarshal(value, &text) != nil {
-			return nil, refuse("invalid_arguments", "%s 要填文字", name)
-		}
-		address, err := r.peerReference(ctx, room, s.Format, text, members)
+		mapped, err := r.peerValue(ctx, room, name, schema, value, members)
 		if err != nil {
 			return nil, err
 		}
-		out[name] = address
+		out[name] = mapped
+	}
+	if f.Parameters != nil {
+		for _, name := range f.Parameters.Required {
+			if _, ok := out[name]; !ok && name != durationField {
+				return nil, refuse("invalid_arguments", "缺少必填参数「%s」", name)
+			}
+		}
 	}
 	return json.Marshal(out)
+}
+
+func peerMuteDuration(properties map[string]v1.ParameterSchema, minutes int) string {
+	if s, ok := properties["minutes"]; ok && peerNumberAllowed(s, float64(minutes)) {
+		return "minutes"
+	}
+	if _, ok := properties["muted_until"]; ok {
+		return "muted_until"
+	}
+	return ""
+}
+
+func peerNumberAllowed(s v1.ParameterSchema, n float64) bool {
+	return (s.Minimum == nil || n >= *s.Minimum) && (s.Maximum == nil || n <= *s.Maximum)
+}
+
+func (r *Rooms) peerValue(ctx context.Context, room shared.ID, name string, s v1.ParameterSchema, raw json.RawMessage, members []PeerMember) (json.RawMessage, error) {
+	invalid := func(reason string) (json.RawMessage, error) {
+		return nil, refuse("invalid_arguments", "参数「%s」%s", name, reason)
+	}
+	switch s.Type {
+	case "string":
+		var text string
+		if raw[0] != '"' || json.Unmarshal(raw, &text) != nil {
+			return invalid("要填文字")
+		}
+		switch s.Format {
+		case v1.ParameterFormatUser, v1.ParameterFormatMessage:
+			var err error
+			if text, err = r.peerReference(ctx, room, s.Format, text, members); err != nil {
+				return nil, err
+			}
+			raw, _ = json.Marshal(text)
+		}
+		if (len(s.Enum) != 0 && !slices.Contains(s.Enum, text)) || (s.MaxLength > 0 && utf8.RuneCountInString(text) > s.MaxLength) {
+			return invalid("不符合对方允许的值或长度")
+		}
+	case "array":
+		var entries []json.RawMessage
+		if s.Items == nil || raw[0] != '[' || json.Unmarshal(raw, &entries) != nil {
+			return invalid("要填列表")
+		}
+		if s.MaxItems > 0 && len(entries) > s.MaxItems {
+			return invalid("超过允许的列表长度")
+		}
+		for i, entry := range entries {
+			mapped, err := r.peerValue(ctx, room, name, *s.Items, entry, members)
+			if err != nil {
+				return nil, err
+			}
+			entries[i] = mapped
+		}
+		return json.Marshal(entries)
+	case "boolean":
+		if raw[0] != 't' && raw[0] != 'f' {
+			return invalid("要填布尔值")
+		}
+	case "number", "integer":
+		n := json.Number(raw)
+		value, err := n.Float64()
+		if err != nil || !peerNumberAllowed(s, value) {
+			return invalid("要填对方允许范围内的数字")
+		}
+		if s.Type == "integer" {
+			if _, err := n.Int64(); err != nil {
+				return invalid("要填整数")
+			}
+		}
+	default:
+		return invalid("的类型不受支持")
+	}
+	return raw, nil
 }
 
 // peerReason 用一句话说明是谁为了什么事要这项权限，写在给群主和站长看的申请卡上。
@@ -156,15 +231,15 @@ func (r *Rooms) peerReason(ctx context.Context, f v1.BotFunction, asker PeerMemb
 		Reason string `json:"reason"`
 	}
 	_ = json.Unmarshal(action.Input.Arguments, &args)
-	who, target := r.peerDisplayName(ctx, asker.Address, members), "「"+r.peerDisplayName(ctx, args.Target, members)+"」"
+	who := r.peerDisplayName(ctx, asker.Address, members)
 	var what string
 	switch {
 	case f.Name == "member.kick":
-		what = "想请" + target + "离开"
+		what = "想请「" + r.peerDisplayName(ctx, args.Target, members) + "」离开"
 	case f.Name == "member.mute" && args.Muted != nil && !*args.Muted:
-		what = "想解除" + target + "的禁言"
+		what = "想解除「" + r.peerDisplayName(ctx, args.Target, members) + "」的禁言"
 	case f.Name == "member.mute":
-		what = "想把" + target + "禁言"
+		what = "想把「" + r.peerDisplayName(ctx, args.Target, members) + "」禁言"
 		if action.MuteMinutes > 0 {
 			what += " " + minutesText(action.MuteMinutes)
 		}
@@ -220,7 +295,7 @@ func (r *Rooms) memberAddress(ctx context.Context, name string, members []PeerMe
 	addresses := map[string]string{}
 	var ids []shared.ID
 	for _, m := range members {
-		if m.Address == name {
+		if m.Address == name || m.UserID == name {
 			return m.Address, nil
 		}
 		if id, err := shared.ParseID(m.UserID); err == nil {

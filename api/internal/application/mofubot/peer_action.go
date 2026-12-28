@@ -73,56 +73,84 @@ func (r *Rooms) usePeer(ctx context.Context, call Call, saved *PeerAction, now t
 	if err != nil {
 		return none, peerRefusal(err, "对方站点不允许查询本群权限")
 	}
-	i := slices.IndexFunc(grants.Functions, func(f v1.BotFunction) bool { return peerUsable(f) && peerName(f.Name) == call.Function })
+	i := slices.IndexFunc(grants.Functions, func(f PeerFunction) bool {
+		if saved != nil {
+			return f.Name == saved.Input.Function
+		}
+		return peerName(f.Name, f.Revision) == call.Function
+	})
 	if i < 0 {
-		return none, refuse("unknown_function", "对方没有开放这项功能")
+		return none, refuse("unknown_function", "对方没有开放这项功能，或功能版本已经变化，请重新提出要求")
 	}
 	f := grants.Functions[i]
+	if peerToolNames(grants.Functions)[peerName(f.Name, f.Revision)] != 1 {
+		return none, refuse("conflict", "对方目录中的工具标识重复，不能安全使用这项功能")
+	}
 	members, err := r.peers.Members(ctx, room)
 	if err != nil {
 		return none, err
 	}
 	member, ok := peerAsker(members, message.SenderID().String())
-	if !ok || !member.canAsk(host, f.Ask) {
-		return none, refuse("forbidden", "%s", askNote(f.Ask))
+	if !ok {
+		return none, refuse("forbidden", "发话人已不是本群的在籍真人成员")
+	}
+	admin, err := r.checkPeerPolicy(ctx, host, member, f.supportsDelegation())
+	if err != nil {
+		return none, err
+	}
+	pauses, err := r.peerPauses(ctx, bot.UserID(), host, room)
+	if err != nil {
+		log.Warn().Err(err).Str("room_id", room.String()).Msg("核对跨站功能暂停状态失败")
+		return none, refuse("unavailable", "无法核对本站的功能暂停状态，没有执行")
+	}
+	grant := grants.grant(f.Name, now)
+	fallback, err := peerEligibility(f, host, member, admin, grant, pauses)
+	if err != nil {
+		return none, err
 	}
 	address, err := r.messageAddress(ctx, room, message.ID())
 	if err != nil {
 		return none, err
 	}
-	granted := grants.granted(f.Name, now)
-	if saved != nil {
-		if !granted || f.Scope != v1.FunctionScopeRoom || f.Revision != saved.Revision || f.Name != saved.Input.Function ||
-			host != saved.Host || bot.UserID().String() != saved.BotID || member.UserID != saved.SenderID ||
-			member.Address != saved.SenderAddress || address != saved.Input.MessageID {
-			return none, refuse("forbidden", "群、成员、功能或授权已经变化，没有执行，请重新提出要求")
-		}
-		if err := r.checkPeerPolicy(ctx, member); err != nil {
-			return none, err
-		}
-		return r.performPeer(ctx, room, bot.UserID(), call.ID, f, *saved, now)
-	}
-	if !granted {
-		if f.Scope != v1.FunctionScopeRoom {
-			return none, refuse("forbidden", "这项功能需要全站授权，不能在群里申请")
-		}
-		if grants.waiting(now) {
-			return none, refuse("already_asked", "本群已有申请在等群主或对方站长答复，没有替换原申请，也没有安排这次操作。请等答复后再提出要求")
-		}
-	}
 	action := PeerAction{
 		Asker: *call.Asker, Host: host, BotID: bot.UserID().String(), SenderID: member.UserID, SenderAddress: member.Address,
 		Revision: f.Revision, Input: PeerCall{Function: f.Name, MessageID: address}, Deadline: deadline,
 	}
-	action.Input.Arguments, err = r.peerArguments(ctx, room, f, call.Arguments, members, &action.MuteMinutes)
-	if err != nil {
-		return none, err
+	if saved != nil {
+		if grant == nil || f.Scope != v1.FunctionScopeRoom || f.Revision != saved.Revision || f.Name != saved.Input.Function ||
+			host != saved.Host || bot.UserID().String() != saved.BotID || member.UserID != saved.SenderID ||
+			member.Address != saved.SenderAddress || address != saved.Input.MessageID {
+			return none, refuse("forbidden", "群、成员、功能或授权已经变化，没有执行，请重新提出要求")
+		}
+		action = *saved
+	} else {
+		if grant == nil && grants.waiting(now) {
+			return none, refuse("already_asked", "本群已有申请在等群主或对方站长答复，没有替换原申请，也没有安排这次操作。请等答复后再提出要求")
+		}
+		action.Input.Arguments, err = r.peerArguments(ctx, room, f.BotFunction, call.Arguments, members, &action.MuteMinutes)
+		if err != nil {
+			return none, err
+		}
 	}
-	if granted {
-		return r.performPeer(ctx, room, bot.UserID(), call.ID, f, action, now)
+	if fallback && (f.Name == "member.kick" || f.Name == "member.mute") {
+		var target struct {
+			Address string `json:"target"`
+		}
+		_ = json.Unmarshal(action.Input.Arguments, &target)
+		if slices.ContainsFunc(members, func(m PeerMember) bool { return m.Address == target.Address && m.Role == v1.MemberRoleOwner }) {
+			return none, refuse("forbidden", "不能通过单次审批或委托处置群主")
+		}
+	}
+	if grant != nil {
+		action.Input.Revision = f.Revision
+		action.Input.RequestApproval = fallback
+		if fallback && admin && f.supportsDelegation() && grant.Delegated {
+			action.Input.OperatorLocalUserID = member.UserID
+		}
+		return r.performPeer(ctx, room, bot.UserID(), call.ID, f.BotFunction, action, now)
 	}
 	in := PeerGrantRequest{
-		Scope: string(v1.FunctionScopeRoom), Functions: []string{f.Name}, Reason: r.peerReason(ctx, f, member, action, members),
+		Scope: string(v1.FunctionScopeRoom), Functions: []string{f.Name}, Reason: r.peerReason(ctx, f.BotFunction, member, action, members),
 		Continue: &PeerContinue{Until: deadline.UTC(), AskedBy: member.Address},
 	}
 	if member.Local {
@@ -145,28 +173,27 @@ func (r *Rooms) usePeer(ctx context.Context, call Call, saved *PeerAction, now t
 	}}, nil
 }
 
-func (r *Rooms) checkPeerPolicy(ctx context.Context, member PeerMember) error {
+func (r *Rooms) checkPeerPolicy(ctx context.Context, host string, member PeerMember, needsAdmin bool) (bool, error) {
 	policy, err := r.client.ChatPolicy(ctx)
 	if err != nil {
 		log.Warn().Err(err).Msg("核对 MofuBot 聊天室设置失败")
-		return refuse("unavailable", "无法核对当前的指挥权限，没有执行")
+		return false, refuse("unavailable", "无法核对当前的指挥权限，没有执行")
 	}
 	if !policy.Enabled {
-		return refuse("forbidden", "聊天室功能已关闭，没有执行")
+		return false, refuse("forbidden", "聊天室功能已关闭，没有执行")
 	}
-	if !policy.AdminsOnly {
-		return nil
-	}
-	if member.Local {
-		admin, err := r.allowed(ctx, member.UserID, r.IsAdmin)
+	only := policy.adminsOnly(host)
+	var admin bool
+	if member.Local && (only || needsAdmin) {
+		admin, err = r.allowed(ctx, member.UserID, r.IsAdmin)
 		if err != nil {
-			return err
-		}
-		if admin {
-			return nil
+			return false, err
 		}
 	}
-	return refuse("forbidden", "当前只有本站管理员能指挥机器人，没有执行")
+	if only && !admin {
+		return false, refuse("forbidden", "当前只有本站管理员能指挥机器人，没有执行")
+	}
+	return admin, nil
 }
 
 func (r *Rooms) performPeer(ctx context.Context, room, bot shared.ID, callID string, f v1.BotFunction, action PeerAction, now time.Time) (Result, error) {
@@ -175,12 +202,7 @@ func (r *Rooms) performPeer(ctx context.Context, room, bot shared.ID, callID str
 		if err := json.Unmarshal(action.Input.Arguments, &args); err != nil {
 			return Result{}, err
 		}
-		var s v1.ParameterSchema
-		ok := false
-		if f.Parameters != nil {
-			s, ok = f.Parameters.Properties["minutes"]
-		}
-		if ok && (s.Maximum == nil || float64(action.MuteMinutes) <= *s.Maximum) {
+		if peerMuteDuration(f.Parameters.Properties, action.MuteMinutes) == "minutes" {
 			// 确认卡可能过半小时才有人点，时长交给对方从执行时算起。
 			args["minutes"], _ = json.Marshal(action.MuteMinutes)
 		} else {
@@ -205,8 +227,14 @@ func (r *Rooms) performPeer(ctx context.Context, room, bot shared.ID, callID str
 			log.Warn().Err(err).Str("call_id", callID).Msg("保存跨站确认卡片对应的调用失败")
 		}
 		return Result{Status: "confirmation_required", Confirmation: &ResultConfirmation{
-			ID: state.CardID, Title: f.Title, Danger: f.Risk == v1.FunctionRiskDanger, ExpiresAt: now.Add(askedTTL),
+			ID: state.CardID, Title: f.Title, Danger: f.Risk == v1.FunctionRiskDanger, ExpiresAt: now.Add(askedTTL), Approver: state.Approver,
 		}}, nil
+	case v1.CardRejected:
+		return Result{Status: "rejected"}, nil
+	case v1.CardExpired:
+		return failure("expired", cardNote(state.Note, "对方的确认已经过期")), nil
+	case v1.CardWithdrawn:
+		return failure("withdrawn", cardNote(state.Note, "对方的确认已经撤回")), nil
 	}
 	return failure("rejected_by_site", cardNote(state.Note, "对方站点没有办成")), nil
 }
@@ -266,7 +294,7 @@ func (r *Rooms) resumePeer(ctx context.Context, room, callID string, card appcha
 		!slices.Contains(names, action.Input.Function) {
 		return failure("forbidden", "没有获得本群这项操作需要的有效权限，没有执行")
 	}
-	call := Call{ID: callID, Function: peerName(action.Input.Function), Asker: &action.Asker}
+	call := Call{ID: callID, Asker: &action.Asker}
 	result, err := r.usePeer(ctx, call, action, now)
 	if err != nil {
 		return peerFailure(callID, err)
