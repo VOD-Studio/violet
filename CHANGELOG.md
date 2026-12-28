@@ -7,6 +7,25 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.51](https://github.com/VOD-Studio/violet/compare/v2.34.50...v2.34.51) (2026-12-28)
+
+
+### 新增
+
+* **upload:** 允许聊天收发网页与源码类附件 ([de1c87c](https://github.com/VOD-Studio/violet/commit/de1c87c0bec0a008b8091cdcb481f86131cd1f41))
+
+
+### 修复
+
+* **chat:** 修复思考折叠空白、代码块扫光与流式刷新竞态 ([70a3ed8](https://github.com/VOD-Studio/violet/commit/70a3ed8b6ebc24cbc2df003c6fd4cfe44d4afbd6))
+* **chat:** 修复思考折叠空白、流式代码扫光、长回复上限与源码附件支持 ([d988d37](https://github.com/VOD-Studio/violet/commit/d988d375439a4ad30a3d6759c5c754f6da425075))
+* **chat:** 修复流式推送时序、长回复上限与引用提及解析 ([22c3b9f](https://github.com/VOD-Studio/violet/commit/22c3b9f2ed8c947b8c730b5ad1b9c70753925ed8))
+* **chat:** 按事件 ID 精确去重 SSE 补发并按分片独立重试机器人长回复 ([1648958](https://github.com/VOD-Studio/violet/commit/16489588683deebfd1621627cb74644df6d14134))
+* **chat:** 按接收者解析机器人回复中的自定义表情 ([b467518](https://github.com/VOD-Studio/violet/commit/b46751854331b8615dda3ee3b02b6bd1b714b828))
+* **chat:** 跨站草稿墓碑到期后从 store 中彻底清除 ([32e36c0](https://github.com/VOD-Studio/violet/commit/32e36c0ebe86b332b5f1da3eb8624f718cf077c5))
+* **mofubot:** 加固机器人长回复分片拆分边界 ([ee27717](https://github.com/VOD-Studio/violet/commit/ee277173782526790a7dab57992ca6ef697a02b3))
+* **ui:** 稳定流式代码块的展开状态与语法高亮 ([613ae25](https://github.com/VOD-Studio/violet/commit/613ae25c094500ed80eac0175d487303bbcf9482))
+
 ## [2.34.50](https://github.com/VOD-Studio/violet/compare/v2.34.49...v2.34.50) (2026-12-28)
 
 
