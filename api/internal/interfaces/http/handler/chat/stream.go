@@ -51,16 +51,19 @@ func (h *StreamHandler) Stream(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	flusher.Flush()
 
-	maxReplayed := lastSequence
+	var replayedIDs map[string]struct{}
 	// 首连（无有效 Last-Event-ID）不重放历史：登录后的会话列表与未读数由客户端
 	// 全量拉取对账，从最老事件补发满额 limit 条只会让前端逐条失效查询，形成
 	// 每次登录约百次的请求风暴。补发只服务断线重连的对账。
 	if lastSequence > 0 {
 		if events, replayErr := h.svc.EventsAfter(r.Context(), userID, lastSequence, 100); replayErr == nil {
+			if len(events) > 0 {
+				replayedIDs = make(map[string]struct{}, len(events))
+			}
 			for _, event := range events {
 				writeEvent(w, event)
-				if seq, parseErr := strconv.ParseInt(event.ID, 10, 64); parseErr == nil && seq > maxReplayed {
-					maxReplayed = seq
+				if event.ID != "" {
+					replayedIDs[event.ID] = struct{}{}
 				}
 			}
 			flusher.Flush()
@@ -77,8 +80,9 @@ func (h *StreamHandler) Stream(w http.ResponseWriter, r *http.Request) {
 			if !open {
 				return
 			}
-			if maxReplayed > 0 && event.ID != "" {
-				if seq, parseErr := strconv.ParseInt(event.ID, 10, 64); parseErr == nil && seq <= maxReplayed {
+			if event.ID != "" {
+				if _, dup := replayedIDs[event.ID]; dup {
+					delete(replayedIDs, event.ID)
 					continue
 				}
 			}

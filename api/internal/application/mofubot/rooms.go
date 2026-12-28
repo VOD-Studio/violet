@@ -652,51 +652,62 @@ func (r *Rooms) send(ctx context.Context, out Outgoing) error {
 	if out.Process != nil {
 		post = func(msg appchat.SendMessageInput) error { return r.Chat.SaveBotReply(ctx, botReply(msg, *out.Process)) }
 	}
-	in.Content, err = r.mentions(ctx, out.Text, func(u *domainuser.User) string {
+	formatMention := func(u *domainuser.User) string {
 		return "@(" + u.Username().String() + ":" + u.GetID().String() + ")"
-	})
-	if err != nil {
-		return err
 	}
-	sendChunks := func(base appchat.SendMessageInput) error {
-		if streaming {
-			base.Content = clip(base.Content, domainchat.MaxMessageContentLength)
-			return post(base)
-		}
-		chunks := splitBotContent(base.Content, domainchat.MaxMessageContentLength)
-		first := base
-		if len(chunks) > 0 {
-			first.Content = chunks[0]
-		}
-		if err := post(first); err != nil {
+	formatPlain := func(u *domainuser.User) string { return "@" + displayName(u) }
+	sendWithFallback := func(base appchat.SendMessageInput, raw string, deliver func(appchat.SendMessageInput) error) error {
+		var err error
+		if base.Content, err = r.mentions(ctx, raw, formatMention); err != nil {
 			return err
 		}
-		for i := 1; i < len(chunks); i++ {
-			next := base
-			next.Content = chunks[i]
-			next.ReplyToID = shared.ID{}
-			if next.IdempotencyKey != "" {
-				next.IdempotencyKey = clip(next.IdempotencyKey+":part:"+strconv.Itoa(i), domainchat.MaxIdempotencyKeyLength)
-			}
-			if _, err := r.Chat.SendBotMessage(ctx, next); err != nil {
-				return err
+		err = deliver(base)
+		if shared.IsDomainError(err, shared.CodeConflict) {
+			// 管理员已经删掉这条消息，剩下的内容不再发出。
+			return nil
+		}
+		if err != nil && (base.Content != raw || !base.ReplyToID.IsZero()) {
+			// 被 @ 的人已经离开或原消息已经删除时，改成普通文字仅重试当前分片。
+			base.ReplyToID = shared.ID{}
+			if base.Content, err = r.mentions(ctx, raw, formatPlain); err == nil {
+				err = deliver(base)
 			}
 		}
-		return nil
+		return err
 	}
-	err = sendChunks(in)
-	if shared.IsDomainError(err, shared.CodeConflict) {
-		// 管理员已经删掉这条消息，剩下的内容不再发出。
-		return nil
+	if streaming {
+		return sendWithFallback(in, out.Text, func(msg appchat.SendMessageInput) error {
+			msg.Content = clip(msg.Content, domainchat.MaxMessageContentLength)
+			return post(msg)
+		})
 	}
-	if err != nil && (in.Content != out.Text || !in.ReplyToID.IsZero()) {
-		// 被 @ 的人已经离开或原消息已经删除时，改成普通文字再发一次。
-		in.ReplyToID = shared.ID{}
-		if in.Content, err = r.mentions(ctx, out.Text, func(u *domainuser.User) string { return "@" + displayName(u) }); err == nil {
-			err = sendChunks(in)
+	// 先按最终站内文本上限拆分，避免单条超长失败；若展开 mention 后仍超长，再在单分片内兜底按原文拆分。
+	rawChunks := splitBotContent(out.Text, domainchat.MaxMessageContentLength)
+	if expanded, expErr := r.mentions(ctx, out.Text, formatMention); expErr == nil && utf8.RuneCountInString(expanded) > domainchat.MaxMessageContentLength && len(rawChunks) == 1 {
+		// mention 展开后超过上限时按更紧的原始字数切分，保证每片展开后不超过限制。
+		rawChunks = splitBotContent(out.Text, domainchat.MaxMessageContentLength/2)
+	}
+	if err := sendWithFallback(in, rawChunks[0], func(msg appchat.SendMessageInput) error {
+		msg.Content = clip(msg.Content, domainchat.MaxMessageContentLength)
+		return post(msg)
+	}); err != nil {
+		return err
+	}
+	for i := 1; i < len(rawChunks); i++ {
+		next := in
+		next.ReplyToID = shared.ID{}
+		if next.IdempotencyKey != "" {
+			next.IdempotencyKey = clip(next.IdempotencyKey+":part:"+strconv.Itoa(i), domainchat.MaxIdempotencyKeyLength)
+		}
+		if err := sendWithFallback(next, rawChunks[i], func(msg appchat.SendMessageInput) error {
+			msg.Content = clip(msg.Content, domainchat.MaxMessageContentLength)
+			_, sendErr := r.Chat.SendBotMessage(ctx, msg)
+			return sendErr
+		}); err != nil {
+			return err
 		}
 	}
-	return err
+	return nil
 }
 
 // splitBotContent 按字符数上限切分超长机器人回复，尽量在换行边界切分，防止触发单条消息长度上限。
