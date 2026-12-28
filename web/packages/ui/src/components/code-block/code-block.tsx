@@ -51,11 +51,14 @@ export function CodeBlock({
 	const contentId = useId();
 	const editorRef = useRef<CodeEditorHandle>(null);
 	if (original !== authorCode) {
+		const appended = original.length > 0 && authorCode.startsWith(original);
 		setOriginal(authorCode);
 		setDraft(authorCode);
-		setExpanded(false);
-		setCopyState("idle");
-		copyVersion.current++;
+		if (!appended) {
+			setExpanded(false);
+			setCopyState("idle");
+			copyVersion.current++;
+		}
 	}
 	useEffect(
 		() => () => {

@@ -14,6 +14,7 @@ export function CodeSource({ code, language, highlightedLines = [] }: CodeSource
 		lines: HighlightToken[][];
 	}>();
 	const root = useRef<HTMLPreElement>(null);
+	const visible = useRef(false);
 	useEffect(() => {
 		const controller = new AbortController();
 		const start = () => {
@@ -27,11 +28,14 @@ export function CodeSource({ code, language, highlightedLines = [] }: CodeSource
 				});
 		};
 		let observer: IntersectionObserver | undefined;
-		if (typeof IntersectionObserver === "undefined") start();
-		else {
+		if (visible.current || typeof IntersectionObserver === "undefined") {
+			visible.current = true;
+			start();
+		} else {
 			observer = new IntersectionObserver(
 				(entries) => {
 					if (!entries.some((entry) => entry.isIntersecting)) return;
+					visible.current = true;
 					observer?.disconnect();
 					start();
 				},
@@ -45,7 +49,7 @@ export function CodeSource({ code, language, highlightedLines = [] }: CodeSource
 		};
 	}, [code, language]);
 	const lines = code.split(/(\r\n|\n|\r)/);
-	const tokens = result?.code === code && result.language === language ? result.lines : undefined;
+	const tokens = result?.language === language ? result.lines : undefined;
 	return (
 		<pre ref={root} className="v-code-block__code">
 			<code>

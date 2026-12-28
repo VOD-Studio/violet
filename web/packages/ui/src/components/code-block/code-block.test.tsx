@@ -133,6 +133,31 @@ describe("CodeBlock source and actions", () => {
 		await act(async () => second.resolve([[{ content: "new", color: "var(--link)" }]]));
 		expect(container.querySelector("pre code")?.textContent).toBe("new");
 	});
+	it("preserves expanded state and unchanged-line highlights while code streams in", async () => {
+		vi.stubGlobal("IntersectionObserver", undefined);
+		const first = Promise.withResolvers<HighlightToken[][]>();
+		const second = Promise.withResolvers<HighlightToken[][]>();
+		highlight.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+		const initial = Array.from({ length: 15 }, (_, i) => `const line${i} = ${i};`).join("\n");
+		const { container, rerender } = render(<CodeBlock code={initial} language="ts" />);
+		await act(async () =>
+			first.resolve(
+				initial.split("\n").map((line) => [{ content: line, color: "var(--accent)" }]),
+			),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "展开全部 15 行" }));
+		expect(screen.getByRole("button", { name: /收起/ }).getAttribute("aria-expanded")).toBe(
+			"true",
+		);
+		rerender(<CodeBlock code={`${initial}\nconst line15 = 15;`} language="ts" />);
+		expect(screen.getByRole("button", { name: /收起/ }).getAttribute("aria-expanded")).toBe(
+			"true",
+		);
+		const firstSource = container.querySelector(".v-code-block__source");
+		expect(firstSource?.querySelector("span")?.getAttribute("style")).toContain(
+			"var(--accent)",
+		);
+	});
 	it("runs the current draft, restores author code, and adopts a new original", async () => {
 		const run = runConfig();
 		const { rerender } = render(<CodeBlock code="original" language="python" run={run} />);
