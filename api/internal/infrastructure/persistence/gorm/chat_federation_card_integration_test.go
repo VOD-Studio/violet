@@ -15,6 +15,7 @@ import (
 
 	appchat "violet-api/internal/application/chat"
 	appmofubot "violet-api/internal/application/mofubot"
+	"violet-api/internal/domain/chat"
 	"violet-api/internal/domain/shared"
 	inframofubot "violet-api/internal/infrastructure/mofubot"
 	"violet-api/internal/infrastructure/persistence/gorm/model"
@@ -42,7 +43,9 @@ func TestChatFederationSidecarCard(t *testing.T) {
 		repo.WithSiteAdmin(func(role string, root bool) bool { return root || role == "admin" })
 	}
 	serve := func(repo *ChatFederationRepository, domain string) federationSidecarAddresses {
-		return startFederationTestSite(t, binary, domain, chathttp.FederationAdapter(repo, sidecarTestSecret, t.TempDir(), nil, nil, nil, nil))
+		mute := []string{"member.mute"}
+		functions := appchat.NewFederationBotFunctions(repo, []string{"message.redact", "member.kick", "member.mute"}, mute, mute, false)
+		return startFederationTestSite(t, binary, domain, chathttp.FederationAdapter(repo, sidecarTestSecret, t.TempDir(), nil, nil, nil, nil, functions))
 	}
 	addrA, addrB := serve(repoA, "site-a.example"), serve(repoB, "site-b.example")
 	sidecarTestRequest(t, addrA.local, "/local/v1/peers", map[string]any{"domain": "site-b.example", "endpoint": addrB.public, "allow_insecure_http": true}, new(map[string]any))
@@ -200,6 +203,104 @@ func TestChatFederationSidecarCard(t *testing.T) {
 	grants, err = peers.SiteGrants(ctx, "site-a.example", bot)
 	require.NoError(t, err)
 	require.Equal(t, "withdrawn", grants.Request.Status)
+
+	t.Run("来源站站长不是群管，申请禁言自己", func(t *testing.T) {
+		require.NoError(t, b.Exec("UPDATE users SET role = 'admin' WHERE id = ?", guest.UUID()).Error)
+		pending := func(repo *ChatFederationRepository, room uuid.UUID, accept func(*appchat.FederationCard) bool) uuid.UUID {
+			t.Helper()
+			var id uuid.UUID
+			require.Eventually(t, func() bool {
+				page, err := repo.Messages(ctx, room, "", "", 20)
+				if err != nil {
+					return false
+				}
+				for _, item := range page.Items {
+					if item.EventType != v1.EventExtCardCreate {
+						continue
+					}
+					id = uuid.MustParse(item.LocalMessageID)
+					c, err := repo.Card(ctx, room, id)
+					if err == nil && c != nil && c.Content.Result == nil && accept(c) {
+						return true
+					}
+				}
+				return false
+			}, 12*time.Second, 100*time.Millisecond, "待答复的卡片应跨站可见")
+			return id
+		}
+		approve := func(repo *ChatFederationRepository, room, message uuid.UUID, actor shared.ID, values map[string]json.RawMessage) error {
+			_, err := repo.RichAction(ctx, room, actor.UUID(), appchat.FederationRichAction{
+				Kind: "card", TxnID: uuid.NewString(), TargetID: message.String(),
+				Answer: &appchat.FederationCardAnswer{Action: v1.CardApprove, Values: values},
+			})
+			return err
+		}
+		const mute = "member.mute"
+		ask, err := peers.RequestGrants(ctx, localRoom, bot, appmofubot.PeerGrantRequest{
+			Scope: "room", RequestedBy: guest.String(), Functions: []string{mute},
+		})
+		require.NoError(t, err)
+		require.NotNil(t, ask.Request)
+		requestID := pending(repoA, room, func(c *appchat.FederationCard) bool { return c.ID == ask.Request.CardID })
+		require.NoError(t, approve(repoA, room, requestID, owner, map[string]json.RawMessage{
+			"functions": json.RawMessage(`["member.mute"]`), "duration": json.RawMessage(`"7d"`),
+		}))
+		var rev string
+		require.Eventually(t, func() bool {
+			state, err := peers.Grants(ctx, localRoom, bot)
+			if err != nil || !state.CanRelease || len(state.Granted) != 1 || state.Granted[0].Name != mute || state.Granted[0].Delegated {
+				return false
+			}
+			for _, f := range state.Functions {
+				if f.Name == mute && f.Approval && f.Delegation {
+					rev = f.Revision
+				}
+			}
+			return rev != ""
+		}, 12*time.Second, 200*time.Millisecond, "允许申请委托并不等于已经委托")
+
+		msg, err := chat.NewTextMessage(localRoom, guest, "@(bot:"+bot.String()+") 把我禁言一分钟", "mute-me", time.Now(), nil)
+		require.NoError(t, err)
+		_, err = NewChatRepository(b).SaveMessage(ctx, msg, []shared.ID{guest, bot}, nil)
+		require.NoError(t, err)
+		var address string
+		require.Eventually(t, func() bool {
+			addr, err := peers.MessageAddress(ctx, localRoom, msg.ID())
+			address = addr
+			return err == nil && addr != ""
+		}, 12*time.Second, 100*time.Millisecond)
+
+		args, err := json.Marshal(map[string]any{"target": guest.String() + "@site-b.example", "muted": true, "minutes": 1})
+		require.NoError(t, err)
+		call, err := peers.Call(ctx, localRoom, bot, appmofubot.PeerCall{
+			Function: mute, Arguments: args, MessageID: address, RequestApproval: true, Revision: rev, OperatorLocalUserID: guest.String(),
+		})
+		require.NoError(t, err)
+		require.NotEmpty(t, call.Approver)
+		forCall := func(c *appchat.FederationCard) bool { return c.ID == call.CardID }
+		require.ErrorIs(t, approve(repoB, mirror, pending(repoB, mirror, forCall), guest, nil), federationForbidden)
+		require.NoError(t, approve(repoA, room, pending(repoA, room, forCall), owner, nil))
+		confirm := pending(repoB, mirror, func(c *appchat.FederationCard) bool {
+			return c.ID != call.CardID && c.Content.Kind == v1.CardKindConfirm && c.Content.ReplyTo == address
+		})
+		muted := func() bool {
+			members, err := repoB.Members(ctx, mirror)
+			if err == nil {
+				for _, m := range members.Items {
+					if m.LocalUserID == guest.String() && m.Role == v1.MemberRoleMember {
+						return m.Muted && m.MutedUntil != nil
+					}
+				}
+			}
+			return false
+		}
+		require.False(t, muted(), "单次审批后仍要等本人确认")
+		require.NoError(t, approve(repoB, mirror, confirm, guest, nil))
+		require.Eventually(t, muted, 12*time.Second, 100*time.Millisecond, "真实禁言回写，不提升群角色")
+		released, err := peers.ReleaseGrants(ctx, "site-a.example", localRoom, bot, []string{mute})
+		require.NoError(t, err)
+		require.Empty(t, released.Granted)
+	})
 }
 
 func TestChatFederationGrantRooms(t *testing.T) {
@@ -250,9 +351,14 @@ func TestChatFederationGrantRooms(t *testing.T) {
 		room uuid.UUID
 		ok   bool
 	}{
-		{far, latest, true}, {far, older, true},
-		{far, otherRoom, false}, {far, left, false}, {far, readOnly, false},
-		{far, direct, false}, {far, nonMember, false}, {local, owned, false},
+		{far, latest, true},
+		{far, older, true},
+		{far, otherRoom, false},
+		{far, left, false},
+		{far, readOnly, false},
+		{far, direct, false},
+		{far, nonMember, false},
+		{local, owned, false},
 	} {
 		ok, err := repo.HasSharedRoom(ctx, test.site, test.room, bot.UUID())
 		require.NoError(t, err)

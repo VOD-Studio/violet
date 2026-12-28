@@ -304,6 +304,7 @@ func Load() *Config {
 	v.SetDefault("upload_dir", "uploads")
 	v.SetDefault("backup_dir", "backups")
 	v.SetDefault("resource_signing_key", "")
+	setKizunaBotFunctionsDefaults(v)
 	v.SetDefault("api_token_key", "")
 	v.SetDefault("bilibili_cookies", "")
 	v.SetDefault("bilibili_api_type", "user")
@@ -408,6 +409,7 @@ func Load() *Config {
 		Kizuna: KizunaConfig{
 			Domain: v.GetString("kizuna_domain"), Listen: v.GetString("kizuna_adapter_listen"),
 			LocalURL: v.GetString("kizuna_local_url"), Secret: v.GetString("kizuna_adapter_secret"),
+			BotFunctions: loadKizunaBotFunctions(v),
 		},
 		MofuBot: MofuBotConfig{
 			URL:        strings.TrimRight(strings.TrimSpace(v.GetString("mofubot_url")), "/"),
