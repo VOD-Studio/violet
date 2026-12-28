@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Runner 不可用时，通过 SSH 调用与 Actions 相同的部署事务。
-remote_host=rua
+remote_host=mishio
 manifest=''
 source_root=''
 rollback=''
@@ -15,8 +15,8 @@ while (($#)); do
         --rollback) rollback="${2:?--rollback needs an archived version}"; shift 2 ;;
         --resume) resume=true; shift ;;
         -h|--help)
-            echo '用法: deploy-prod.sh [--host rua] --rollback <归档版本>'
-            echo '      deploy-prod.sh [--host rua] --manifest <本地JSON> --source-root <服务器Git检出目录> [--resume]'
+            echo '用法: deploy-prod.sh [--host mishio] --rollback <归档版本>'
+            echo '      deploy-prod.sh [--host mishio] --manifest <本地JSON> --source-root <服务器Git检出目录> [--resume]'
             exit 0 ;;
         *) echo "不支持的参数: $1；使用 --help 查看统一部署入口" >&2; exit 1 ;;
     esac
