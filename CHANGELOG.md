@@ -7,6 +7,22 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.52](https://github.com/VOD-Studio/violet/compare/v2.34.51...v2.34.52) (2026-12-28)
+
+
+### 新增
+
+* **chat:** 声明跨站机器人能力并支持个人群通知设置 ([fa1aee0](https://github.com/VOD-Studio/violet/commit/fa1aee0c2d5d99fa16e8b6e2254d285ebbec7ec8))
+* **chat:** 按群所属站点的策略申请机器人操作权限 ([34cf2a0](https://github.com/VOD-Studio/violet/commit/34cf2a0bdb5d74474eedfa03467f346458f4281d))
+* **mofubot:** 按群所属站点的实时目录发起操作 ([f2d0e58](https://github.com/VOD-Studio/violet/commit/f2d0e585f9e85a73d488ba6a14cb07842318081e))
+
+
+### 修复
+
+* **chat:** 按原请求重放本群通知的成功回执 ([59f9628](https://github.com/VOD-Studio/violet/commit/59f9628d67fbe8b81b95b0959c3cebfc05cf6d7d))
+* **chat:** 确认本群通知设置后刷新本人在线会话 ([0aa003b](https://github.com/VOD-Studio/violet/commit/0aa003b3c5549f13f849397bc525f8b82281f12c))
+* **mofubot:** 仅在发话人缺少直接资格时请求跨站审批 ([f78cdb7](https://github.com/VOD-Studio/violet/commit/f78cdb72afade882f095bb15ce9060ada2f6239b))
+
 ## [2.34.51](https://github.com/VOD-Studio/violet/compare/v2.34.50...v2.34.51) (2026-12-28)
 
 
