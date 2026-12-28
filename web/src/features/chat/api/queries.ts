@@ -107,11 +107,50 @@ export const useChatBotCommands = (id: string, enabled: boolean) =>
 		enabled,
 	});
 
+/** 避免刷新或回查期间旧 HTTP 响应把 SSE 已推进的 bot_reply 进度倒退回去。 */
+function preserveNewerBotReplies(
+	qc: QueryClient,
+	conversationID: string,
+	page: PagedResponse<ChatMessage>,
+): PagedResponse<ChatMessage> {
+	const cached = qc.getQueryData<InfiniteData<PagedResponse<ChatMessage>>>(
+		chatKeys.messages(conversationID),
+	);
+	if (!cached) return page;
+	const byID = new Map<string, ChatMessage>();
+	for (const existingPage of cached.pages) {
+		for (const msg of existingPage.data) {
+			if (msg.bot_reply) byID.set(msg.id, msg);
+		}
+	}
+	if (byID.size === 0) return page;
+	let changed = false;
+	const data = page.data.map((msg) => {
+		if (msg.is_deleted) return msg;
+		const existing = byID.get(msg.id);
+		if (!existing?.bot_reply) return msg;
+		const incomingRev = msg.bot_reply?.revision ?? 0;
+		if (existing.bot_reply.revision <= incomingRev) return msg;
+		changed = true;
+		return {
+			...msg,
+			content: existing.content,
+			bot_reply: existing.bot_reply,
+			...(existing.mentions ? { mentions: existing.mentions } : {}),
+			...(existing.custom_emote ? { custom_emote: existing.custom_emote } : {}),
+		};
+	});
+	return changed ? { ...page, data } : page;
+}
+
 export const useChatMessages = (id: string | null) => {
+	const qc = useQueryClient();
 	const query = useInfiniteQuery({
 		queryKey: id ? chatKeys.messages(id) : chatKeys.root,
-		queryFn: ({ pageParam, signal }) =>
-			fetchChatMessages(id as string, pageParam || undefined, 50, signal),
+		queryFn: async ({ pageParam, signal }) => {
+			const page = await fetchChatMessages(id as string, pageParam || undefined, 50, signal);
+			return preserveNewerBotReplies(qc, id as string, page);
+		},
 		initialPageParam: "",
 		getNextPageParam: (lastPage) => lastPage.pagination.next_cursor ?? undefined,
 		staleTime: CHAT_LIVE_STALE_TIME,
@@ -127,8 +166,10 @@ export const useChatMessages = (id: string | null) => {
 export function prefetchChatConversation(qc: QueryClient, id: string) {
 	void qc.prefetchInfiniteQuery({
 		queryKey: chatKeys.messages(id),
-		queryFn: ({ pageParam, signal }) =>
-			fetchChatMessages(id, pageParam || undefined, 50, signal),
+		queryFn: async ({ pageParam, signal }) => {
+			const page = await fetchChatMessages(id, pageParam || undefined, 50, signal);
+			return preserveNewerBotReplies(qc, id, page);
+		},
 		initialPageParam: "",
 		staleTime: CHAT_LIVE_STALE_TIME,
 	});

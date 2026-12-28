@@ -15,7 +15,9 @@ export function mergeLiveReplies(
 	const entries = Object.values(replies ?? {});
 	if (entries.length === 0) return { settled: messages, live: [] };
 	const keys = new Map(
-		entries.flatMap((reply) => (reply.messageID ? [[reply.messageID, reply.id] as const] : [])),
+		entries.flatMap((reply) =>
+			reply.messageID && reply.startedAt ? [[reply.messageID, reply.id] as const] : [],
+		),
 	);
 	const shown = new Set<string>();
 	const settled = messages.map((message) => {

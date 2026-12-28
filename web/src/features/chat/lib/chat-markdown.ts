@@ -415,8 +415,12 @@ export function rehypeChatFade(fade: readonly number[]) {
 		const walk = (parent: HastRoot | Element) => {
 			for (let i = parent.children.length - 1; i >= 0 && used < fade.length; i--) {
 				const child = parent.children[i];
-				// 代码块要整段交给高亮
-				if (child.type === "element" && child.tagName !== "pre") walk(child);
+				// 代码块整段交给高亮，不再让渐变波跨过代码块反向扫到前面的正文
+				if (child.type === "element" && child.tagName === "pre") {
+					used = fade.length;
+					return;
+				}
+				if (child.type === "element") walk(child);
 				// 块之间的换行是渲染时补的，不算字，也不能包起来：列表和表格里放 span 不合法
 				if (child.type !== "text" || child.value.trim() === "") continue;
 				parent.children.splice(i, 1, ...fadeText(child.value, fade.slice(used)));

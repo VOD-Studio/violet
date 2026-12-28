@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useStreamedText } from "../hooks/use-streamed-text";
 import { botSteps, isBotReplyActive } from "../lib/bot-process";
 import { isMessageJustArrived } from "../model/chat-live-replies";
@@ -12,18 +12,31 @@ const STALLED_AFTER_MS = 120_000;
 
 function useStalled(reply: BotReply | undefined, active: boolean): boolean {
 	const updatedAt = reply?.updated_at;
+	const revision = reply?.revision;
 	const [stalled, setStalled] = useState(false);
+	const seenRef = useRef<{ updatedAt?: string; revision?: number }>({});
 	useEffect(() => {
 		if (!active || !updatedAt) {
+			seenRef.current = {};
 			setStalled(false);
 			return;
 		}
-		const remaining = STALLED_AFTER_MS - (Date.now() - Date.parse(updatedAt));
+		const prev = seenRef.current;
+		// 挂起后若又收到新 revision 或 updated_at，说明流确实活着，改按本地收包时刻起算，不受端到端时钟偏差影响。
+		const advanced =
+			prev.updatedAt !== undefined &&
+			(prev.updatedAt !== updatedAt || prev.revision !== revision);
+		seenRef.current = { updatedAt, revision };
+		const parsed = Date.parse(updatedAt);
+		const remaining =
+			advanced || Number.isNaN(parsed)
+				? STALLED_AFTER_MS
+				: Math.min(STALLED_AFTER_MS, STALLED_AFTER_MS - (Date.now() - parsed));
 		setStalled(remaining <= 0);
 		if (remaining <= 0) return;
 		const timer = window.setTimeout(() => setStalled(true), remaining);
 		return () => window.clearTimeout(timer);
-	}, [active, updatedAt]);
+	}, [active, updatedAt, revision]);
 	return stalled;
 }
 

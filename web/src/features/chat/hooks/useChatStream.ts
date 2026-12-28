@@ -136,6 +136,11 @@ function eventMentionsUser(
 	return contentMentionsUser(message?.content, viewerID);
 }
 
+function parseMentionMap(raw: unknown): ChatMessage["mentions"] | undefined {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+	return raw as ChatMessage["mentions"];
+}
+
 /**
  * 写入生成中的回复。
  *
@@ -148,6 +153,8 @@ function applyBotProgressInCache(
 	messageID: string,
 	content: string,
 	reply: BotReply,
+	mentions?: ChatMessage["mentions"],
+	customEmote?: ChatEvent["custom_emote"],
 ) {
 	queryClient.setQueryData<ChatMessagesCache>(chatKeys.messages(conversationID), (current) => {
 		let changed = false;
@@ -161,7 +168,13 @@ function applyBotProgressInCache(
 				)
 					return message;
 				changed = true;
-				return { ...message, content, bot_reply: reply };
+				return {
+					...message,
+					content,
+					bot_reply: reply,
+					...(mentions ? { mentions } : {}),
+					...(customEmote ? { custom_emote: customEmote } : {}),
+				};
 			}),
 		}));
 		return current && pages && changed ? { ...current, pages } : current;
@@ -275,6 +288,7 @@ export const useChatStream = () => {
 				const conversationID = payload.data.conversation_id;
 				const messageID = payload.data.message_id;
 				const botReply = parseBotReply(payload.data.bot_reply);
+				const mentionMap = parseMentionMap(payload.data.mentions);
 				if (
 					payload.type === "message.updated" &&
 					!payload.id &&
@@ -288,6 +302,8 @@ export const useChatStream = () => {
 							messageID,
 							payload.data.content,
 							botReply,
+							mentionMap,
+							payload.custom_emote,
 						);
 					}
 					return;
@@ -298,7 +314,8 @@ export const useChatStream = () => {
 					typeof messageID === "string" &&
 					typeof payload.data.content === "string" &&
 					(typeof payload.data.edited_at === "string" || botReply !== undefined) &&
-					!hasCustomEmojiToken(payload.data.content)
+					(!hasCustomEmojiToken(payload.data.content) ||
+						payload.custom_emote !== undefined)
 				) {
 					const sequence = Number(payload.id);
 					if (Number.isSafeInteger(sequence) && sequence > 0) {
@@ -308,6 +325,7 @@ export const useChatStream = () => {
 						const queryKey = chatKeys.messages(conversationID);
 						const content = payload.data.content;
 						const editedAt = payload.data.edited_at;
+						const customEmote = payload.custom_emote;
 						const cached = queryClient.getQueryData<ChatMessagesCache>(queryKey);
 						const hasMessage = cached?.pages.some((page) =>
 							page.data.some(
@@ -330,6 +348,14 @@ export const useChatStream = () => {
 										const data = page.data.map((message) => {
 											if (message.id !== messageID || message.type !== "text")
 												return message;
+											if (
+												botReply &&
+												(message.bot_reply?.revision ?? 0) >
+													botReply.revision
+											) {
+												found = true;
+												return message;
+											}
 											found = true;
 											pageChanged = true;
 											previousContent = message.content ?? "";
@@ -341,6 +367,10 @@ export const useChatStream = () => {
 													? { edited_at: editedAt }
 													: {}),
 												...(botReply ? { bot_reply: botReply } : {}),
+												...(mentionMap ? { mentions: mentionMap } : {}),
+												...(customEmote
+													? { custom_emote: customEmote }
+													: {}),
 											};
 										});
 										return pageChanged ? { ...page, data } : page;

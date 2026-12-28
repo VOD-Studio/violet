@@ -348,3 +348,62 @@ it("刚到达的回复逐步写出，写完才列出来源", async () => {
 	await screen.findByText("虎尾兰喜欢散射光，冬天少浇水。", {}, { timeout: 3000 });
 	expect(await screen.findByRole("button", { name: /^\S*1 个来源$/ })).toBeTruthy();
 });
+
+it("收起思考面板时在动画期保留宽度并在结束后隐藏，避免滚动高度暴涨", () => {
+	vi.useFakeTimers();
+	render(view(botMessage({ tool_calls: [thought] }, "正文")));
+	const button = screen.getByRole("button", { name: "想了 8 秒" });
+	const panel = document.getElementById(
+		button.getAttribute("aria-controls") ?? "",
+	) as HTMLElement;
+	expect(panel.classList.contains("contain-size")).toBe(true);
+	expect(panel.firstElementChild?.classList.contains("hidden")).toBe(true);
+
+	fireEvent.click(button);
+	expect(panel.className).toContain("[contain-intrinsic-inline-size:30rem]");
+	expect(panel.firstElementChild?.classList.contains("hidden")).toBe(false);
+
+	fireEvent.click(button);
+	expect(panel.className).toContain("[contain-intrinsic-inline-size:30rem]");
+	act(() => vi.advanceTimersByTime(300));
+	expect(panel.classList.contains("contain-size")).toBe(true);
+	expect(panel.firstElementChild?.classList.contains("hidden")).toBe(true);
+	vi.useRealTimers();
+});
+
+it("流式回复代码块时，代码块上方的文字不会被渐变扫光", () => {
+	vi.useFakeTimers();
+	const prefix = "上面这段文字已经写完\n\n```ts\nconst a = 1;\n";
+	const { rerender } = render(
+		view({
+			...botMessage({ status: "streaming", revision: 1 }, prefix),
+			id: "reply-code-fade",
+		}),
+	);
+	rerender(
+		view({
+			...botMessage(
+				{ status: "streaming", revision: 2 },
+				`${prefix}const b = 2;\nconst c = 3;\n`,
+			),
+			id: "reply-code-fade",
+		}),
+	);
+	act(() => vi.advanceTimersByTime(160));
+	const paragraph = screen.getByText("上面这段文字已经写完").closest("p");
+	expect(paragraph?.textContent).toBe("上面这段文字已经写完");
+	expect(paragraph?.querySelector('span[style*="opacity"]')).toBeNull();
+	vi.useRealTimers();
+});
+
+it("客户端时钟快于服务端时，只要持续收到新修订就不误判为停下", () => {
+	const skewed = new Date(Date.now() - 180_000).toISOString();
+	const { rerender } = render(
+		view(botMessage({ status: "streaming", revision: 1, updated_at: skewed }, "第一段")),
+	);
+	expect(screen.getByRole("status").textContent).toBe("没有写完");
+	rerender(
+		view(botMessage({ status: "streaming", revision: 2, updated_at: skewed }, "第一段第二段")),
+	);
+	expect(screen.getByRole("status").textContent).toBe("正在回复");
+});

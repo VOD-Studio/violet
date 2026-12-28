@@ -85,7 +85,8 @@ export const useChatLiveReplies = create<ChatLiveRepliesState>((set, get) => {
 				return;
 			}
 			if (!data.content || data.rev <= (current?.rev ?? 0)) return;
-			if (!current) markMessageArrived(id);
+			// 刷新页面半途接上草稿时直接展示已有内容，只有首帧才从头打出。
+			if (!current && data.rev <= 1) markMessageArrived(id);
 			update(data.conversation_id, {
 				id,
 				senderID: data.user_id,
@@ -99,7 +100,20 @@ export const useChatLiveReplies = create<ChatLiveRepliesState>((set, get) => {
 		settle: (conversationID, senderID, transactionID, messageID) => {
 			const id = liveReplyID(senderID, transactionID);
 			const current = get().replies[conversationID]?.[id];
-			if (!current) return;
+			if (!current) {
+				// 正式消息先于迟到草稿到达时留墓碑，防止迟到的 message.draft 再造出幽灵气泡。
+				update(conversationID, {
+					id,
+					senderID,
+					rev: Number.MAX_SAFE_INTEGER,
+					content: "",
+					startedAt: "",
+					updatedAt: "",
+					messageID,
+				});
+				hideAfter(conversationID, id, LIVE_REPLY_TTL_MS);
+				return;
+			}
 			update(conversationID, { ...current, messageID });
 			hideAfter(conversationID, id, SETTLE_TTL_MS);
 		},
