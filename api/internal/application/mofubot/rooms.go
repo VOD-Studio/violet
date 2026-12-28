@@ -656,41 +656,39 @@ func (r *Rooms) send(ctx context.Context, out Outgoing) error {
 		return "@(" + u.Username().String() + ":" + u.GetID().String() + ")"
 	}
 	formatPlain := func(u *domainuser.User) string { return "@" + displayName(u) }
-	sendWithFallback := func(base appchat.SendMessageInput, raw string, deliver func(appchat.SendMessageInput) error) error {
-		var err error
+	sendWithFallback := func(base appchat.SendMessageInput, raw string, deliver func(appchat.SendMessageInput) error) (stopped bool, err error) {
 		if base.Content, err = r.mentions(ctx, raw, formatMention); err != nil {
-			return err
+			return false, err
 		}
 		err = deliver(base)
 		if shared.IsDomainError(err, shared.CodeConflict) {
-			// 管理员已经删掉这条消息，剩下的内容不再发出。
-			return nil
+			// 管理员已经删掉这条消息，立即终止，不再发出后续分片。
+			return true, nil
 		}
 		if err != nil && (base.Content != raw || !base.ReplyToID.IsZero()) {
 			// 被 @ 的人已经离开或原消息已经删除时，改成普通文字仅重试当前分片。
 			base.ReplyToID = shared.ID{}
 			if base.Content, err = r.mentions(ctx, raw, formatPlain); err == nil {
 				err = deliver(base)
+				if shared.IsDomainError(err, shared.CodeConflict) {
+					return true, nil
+				}
 			}
 		}
-		return err
+		return false, err
 	}
 	if streaming {
-		return sendWithFallback(in, out.Text, func(msg appchat.SendMessageInput) error {
+		_, err := sendWithFallback(in, out.Text, func(msg appchat.SendMessageInput) error {
 			msg.Content = clip(msg.Content, domainchat.MaxMessageContentLength)
 			return post(msg)
 		})
+		return err
 	}
-	// 先按最终站内文本上限拆分，避免单条超长失败；若展开 mention 后仍超长，再在单分片内兜底按原文拆分。
-	rawChunks := splitBotContent(out.Text, domainchat.MaxMessageContentLength)
-	if expanded, expErr := r.mentions(ctx, out.Text, formatMention); expErr == nil && utf8.RuneCountInString(expanded) > domainchat.MaxMessageContentLength && len(rawChunks) == 1 {
-		// mention 展开后超过上限时按更紧的原始字数切分，保证每片展开后不超过限制。
-		rawChunks = splitBotContent(out.Text, domainchat.MaxMessageContentLength/2)
-	}
-	if err := sendWithFallback(in, rawChunks[0], func(msg appchat.SendMessageInput) error {
-		msg.Content = clip(msg.Content, domainchat.MaxMessageContentLength)
+	rawChunks := r.splitRawChunksForLimit(ctx, out.Text, domainchat.MaxMessageContentLength, formatMention, formatPlain)
+	stopped, err := sendWithFallback(in, rawChunks[0], func(msg appchat.SendMessageInput) error {
 		return post(msg)
-	}); err != nil {
+	})
+	if err != nil || stopped {
 		return err
 	}
 	for i := 1; i < len(rawChunks); i++ {
@@ -699,18 +697,57 @@ func (r *Rooms) send(ctx context.Context, out Outgoing) error {
 		if next.IdempotencyKey != "" {
 			next.IdempotencyKey = clip(next.IdempotencyKey+":part:"+strconv.Itoa(i), domainchat.MaxIdempotencyKeyLength)
 		}
-		if err := sendWithFallback(next, rawChunks[i], func(msg appchat.SendMessageInput) error {
-			msg.Content = clip(msg.Content, domainchat.MaxMessageContentLength)
+		stopped, err := sendWithFallback(next, rawChunks[i], func(msg appchat.SendMessageInput) error {
 			_, sendErr := r.Chat.SendBotMessage(ctx, msg)
 			return sendErr
-		}); err != nil {
+		})
+		if err != nil || stopped {
 			return err
 		}
 	}
 	return nil
 }
 
-// splitBotContent 按字符数上限切分超长机器人回复，尽量在换行边界切分，防止触发单条消息长度上限。
+// splitRawChunksForLimit 按展开 mention 后的站内字符上限拆分原文，保证不截断 <@uuid> 标记且不静默丢尾。
+func (r *Rooms) splitRawChunksForLimit(ctx context.Context, raw string, limit int, formats ...func(*domainuser.User) string) []string {
+	pending := splitBotContent(raw, limit)
+	var out []string
+	exceeds := func(chunk string) bool {
+		for _, format := range formats {
+			expanded, err := r.mentions(ctx, chunk, format)
+			if err == nil && utf8.RuneCountInString(expanded) > limit {
+				return true
+			}
+		}
+		return false
+	}
+	for len(pending) > 0 {
+		chunk := pending[0]
+		pending = pending[1:]
+		if !exceeds(chunk) {
+			out = append(out, chunk)
+			continue
+		}
+		// 展开 mention 后超出上限时对当前分片继续二分（保护边界不切碎 <@uuid>）。
+		runes := []rune(chunk)
+		if len(runes) <= 1 {
+			out = append(out, chunk)
+			continue
+		}
+		halves := splitBotContent(chunk, max(len(runes)/2, 1))
+		if len(halves) <= 1 {
+			out = append(out, chunk)
+			continue
+		}
+		pending = append(halves, pending...)
+	}
+	if len(out) == 0 {
+		return []string{raw}
+	}
+	return out
+}
+
+// splitBotContent 按字符数上限切分超长机器人回复，尽量在换行边界切分且不切碎 <@uuid> 标记。
 func splitBotContent(text string, limit int) []string {
 	if limit <= 0 || utf8.RuneCountInString(text) <= limit {
 		return []string{text}
@@ -725,6 +762,25 @@ func splitBotContent(text string, limit int) []string {
 				break
 			}
 		}
+		// 避免把 <@uuid> 提及标记切在中间。
+		for j := cut - 1; j >= max(cut-40, 0); j-- {
+			if runes[j] == '>' {
+				break
+			}
+			if runes[j] == '<' && j+1 < len(runes) && runes[j+1] == '@' {
+				if j > 0 {
+					cut = j
+				} else {
+					for k := cut; k < min(len(runes), 40); k++ {
+						if runes[k] == '>' {
+							cut = k + 1
+							break
+						}
+					}
+				}
+				break
+			}
+		}
 		part := strings.TrimRight(string(runes[:cut]), "\n")
 		if part != "" {
 			out = append(out, part)
@@ -733,6 +789,9 @@ func splitBotContent(text string, limit int) []string {
 	}
 	if rest := strings.TrimLeft(string(runes), "\n"); rest != "" {
 		out = append(out, rest)
+	}
+	if len(out) == 0 {
+		return []string{text}
 	}
 	return out
 }

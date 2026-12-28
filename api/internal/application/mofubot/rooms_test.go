@@ -703,3 +703,37 @@ func TestRoomsSayWhenMediaIsLost(t *testing.T) {
 		assert.Equal(t, domainchat.MessageText, site.sent[0].Type)
 	}
 }
+
+func TestSplitRawChunksForLimitPreservesMentions(t *testing.T) {
+	rooms, site, _, _ := roomSetup(t)
+	token := "<@" + site.users[0].GetID().String() + ">"
+	// 原始文本含 2 个 mention，总长低于 limit，但展开成 @(alice:<uuid>) 后超过 limit。
+	raw := strings.Repeat("a", 20) + token + strings.Repeat("b", 20) + token
+	formatMention := func(u *domainuser.User) string {
+		return "@(" + u.Username().String() + ":" + u.GetID().String() + ")"
+	}
+	chunks := rooms.splitRawChunksForLimit(t.Context(), raw, 90, formatMention)
+	require.Greater(t, len(chunks), 1)
+	assert.Equal(t, raw, strings.Join(chunks, ""))
+	for _, chunk := range chunks {
+		expanded, err := rooms.mentions(t.Context(), chunk, formatMention)
+		require.NoError(t, err)
+		assert.LessOrEqual(t, len([]rune(expanded)), 90)
+		assert.NotContains(t, expanded, "<@", "不应把 <@uuid> 切碎")
+	}
+}
+
+func TestRoomsStopRemainingChunksOnConflict(t *testing.T) {
+	rooms, site, _, _ := roomSetup(t)
+	site.refuse = shared.Conflict("消息已被删除")
+	longText := strings.Repeat("长", domainchat.MaxMessageContentLength+100)
+	err := rooms.send(t.Context(), Outgoing{
+		ID:      uuid.NewString(),
+		RoomID:  uuid.NewString(),
+		Text:    longText,
+		Process: &Process{State: "done"},
+	})
+	require.NoError(t, err)
+	assert.Empty(t, site.sent, "首片返回 Conflict 后不应继续发送后续分片")
+}
+
