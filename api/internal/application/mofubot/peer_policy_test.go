@@ -30,8 +30,10 @@ func TestPeerAutoGrantContinuesToSingleApproval(t *testing.T) {
 	member := PeerMember{UserID: asker.String(), Address: "visitor@third.example", Role: v1.MemberRoleMember}
 	peers := &fakePeers{host: host, cards: map[string]string{}, members: []PeerMember{member}, grants: PeerGrants{Functions: []PeerFunction{f}}}
 	rooms.WithPeers(peers, peers)
-	rooms.MessageSaved(room, appchat.MessageDTO{ID: id.String(), Type: "text", Content: "撤回广告", CreatedAt: now.Format(time.RFC3339Nano),
-		Sender: appchat.UserDTO{ID: asker.String(), DisplayName: "访客"}}, []shared.ID{site.bot.UserID()}, false)
+	rooms.MessageSaved(room, appchat.MessageDTO{
+		ID: id.String(), Type: "text", Content: "撤回广告", CreatedAt: now.Format(time.RFC3339Nano),
+		Sender: appchat.UserDTO{ID: asker.String(), DisplayName: "访客"},
+	}, []shared.ID{site.bot.UserID()}, false)
 	flush()
 	in := bot.chat[0]
 	require.Equal(t, host, in.Peer)
@@ -75,6 +77,41 @@ func TestPeerAutoGrantContinuesToSingleApproval(t *testing.T) {
 	require.Len(t, bot.finished, 1)
 	require.Equal(t, "ok", (<-bot.finished).Status)
 	require.Len(t, peers.called, 1)
+}
+
+func TestPeerApprovalOnlyWhenDirectRoleIsMissing(t *testing.T) {
+	s, _, _ := setup(t)
+	rooms, site, bot, _ := roomSetup(t)
+	s.WithRooms(rooms)
+	bot.policy = ChatPolicy{Enabled: true, AdminsOnly: true}
+	owner := roomUser(t, "owner", "本站站长", false)
+	site.users = append(site.users, owner)
+	id, room, asker, now := shared.NewID(), shared.NewID(), owner.GetID(), time.Now()
+	site.said = domainchat.ReconstructMessage(id, room, asker, domainchat.MessageText, "改群名", nil, nil, nil, "k", nil, nil, nil, nil, nil, now, now)
+	f := peerFunction("room.update", v1.FunctionRiskConfirm, v1.FunctionScopeRoom, v1.FunctionAskRoomAdmin,
+		map[string]v1.ParameterSchema{"title": {Type: "string"}})
+	f.Approval, f.Delegation, f.Revision = true, true, "r1"
+	peers := &fakePeers{
+		host: "far.example", cards: map[string]string{}, state: PeerCallState{Status: "pending", CardID: "personal"},
+		members: []PeerMember{{UserID: asker.String(), Address: "boss@here.example", Local: true, Role: v1.MemberRoleAdmin}},
+		grants:  PeerGrants{Functions: []PeerFunction{f}, Granted: []PeerGranted{{Name: f.Name, Scope: "site", Delegated: true}}},
+	}
+	rooms.WithPeers(peers, peers)
+	c := call(peerName(f.Name, f.Revision), `{"title":"新名字"}`, "")
+	c.Asker = &Asker{RoomID: room.String(), MessageID: id.String()}
+
+	require.Equal(t, "confirmation_required", s.Execute(t.Context(), c).Status)
+	require.Len(t, peers.called, 1)
+	require.False(t, peers.called[0].RequestApproval, "群管已有直接资格，不应请求单次审批")
+	require.Empty(t, peers.called[0].OperatorLocalUserID, "直接操作不应附带来源站站长背书")
+
+	peers.members[0].Role = v1.MemberRoleMember
+	peers.grants.Granted[0].Delegated = false
+	peers.state = PeerCallState{Status: "pending", CardID: "single-approval", Approver: peerOwner}
+	require.Equal(t, "confirmation_required", s.Execute(t.Context(), c).Status)
+	require.Len(t, peers.called, 2)
+	require.True(t, peers.called[1].RequestApproval)
+	require.Empty(t, peers.called[1].OperatorLocalUserID, "允许委托不等于已经委托")
 }
 
 func TestPeerDelegationNeedsExplicitGrantAndSourceAdmin(t *testing.T) {
@@ -143,9 +180,11 @@ func TestPeerCustomFunctionKeepsIdentityAndMapsArguments(t *testing.T) {
 	f.Parameters.Required = []string{"sources", "mode"}
 	alias := peerFunction("event_create.now", v1.FunctionRiskConfirm, v1.FunctionScopeRoom, v1.FunctionAskLocalUser, nil)
 	long := peerFunction(strings.Repeat("x", 64), v1.FunctionRiskConfirm, v1.FunctionScopeRoom, v1.FunctionAskLocalUser, nil)
-	peers := &fakePeers{host: host, members: []PeerMember{{UserID: asker.String(), Address: "guest@" + host, Role: v1.MemberRoleMember}},
+	peers := &fakePeers{
+		host: host, members: []PeerMember{{UserID: asker.String(), Address: "guest@" + host, Role: v1.MemberRoleMember}},
 		cards: map[string]string{}, grants: PeerGrants{Functions: []PeerFunction{f, alias, long}, Granted: []PeerGranted{{Name: name}}},
-		state: PeerCallState{Status: "done"}}
+		state: PeerCallState{Status: "done"},
+	}
 	rooms.WithPeers(peers, peers)
 	functions, notes := rooms.peerFunctions(t.Context(), room, site.bot.UserID(), host, asker.String(), false)
 	require.Empty(t, notes)

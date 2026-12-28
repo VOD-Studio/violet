@@ -143,8 +143,8 @@ func (r *Rooms) usePeer(ctx context.Context, call Call, saved *PeerAction, now t
 	}
 	if grant != nil {
 		action.Input.Revision = f.Revision
-		action.Input.RequestApproval = fallback || f.supportsApproval() || admin && f.supportsDelegation()
-		if admin && f.supportsDelegation() {
+		action.Input.RequestApproval = fallback
+		if fallback && admin && f.supportsDelegation() && grant.Delegated {
 			action.Input.OperatorLocalUserID = member.UserID
 		}
 		return r.performPeer(ctx, room, bot.UserID(), call.ID, f.BotFunction, action, now)
