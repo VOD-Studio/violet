@@ -7,6 +7,14 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.50](https://github.com/VOD-Studio/violet/compare/v2.34.49...v2.34.50) (2026-12-28)
+
+
+### 新增
+
+* **deploy:** 接入 MofuBot 本机更新器并移交主容器升级权 ([bc8d6ca](https://github.com/VOD-Studio/violet/commit/bc8d6cafddc3eaf01bf49320f2cac69015c9ff95))
+* **deploy:** 接入 MofuBot 本机更新器并移交主容器升级权 ([7a799a6](https://github.com/VOD-Studio/violet/commit/7a799a660917f88f1de5a2706abd90b1f0de732c))
+
 ## [2.34.49](https://github.com/VOD-Studio/violet/compare/v2.34.48...v2.34.49) (2026-12-27)
 
 
