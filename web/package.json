@@ -83,7 +83,7 @@
 		"@violetjs/inkline": "workspace:*",
 		"@violetjs/kanban": "workspace:*",
 		"@violetjs/kite-player": "0.4.2",
-		"@violetjs/kizuna": "0.1.2",
+		"@violetjs/kizuna": "0.1.3",
 		"@violetjs/react-tweet": "workspace:*",
 		"@xyflow/react": "^12.11.6",
 		"axios": "^1.18.0",

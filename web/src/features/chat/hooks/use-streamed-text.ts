@@ -88,24 +88,50 @@ export function useStreamedText(text: string, live: boolean, fromStart: boolean)
 	const [fade, setFade] = useState(SOLID);
 	const position = useRef(shown);
 	const marks = useRef<Mark[]>([]);
+	const textRef = useRef(text);
+	const liveRef = useRef(live);
+	const frameRef = useRef(0);
+	const lastRef = useRef(0);
+	textRef.current = text;
+	liveRef.current = live;
 	if (live && !streaming) setStreaming(true);
 
 	useEffect(() => {
 		if (!streaming) return;
-		let last = performance.now();
-		let frame = 0;
+		if (reduced) {
+			position.current = textRef.current.length;
+			marks.current = [];
+			setShown(position.current);
+			setFade(SOLID);
+			if (!liveRef.current) setStreaming(false);
+			return;
+		}
+		return () => {
+			if (frameRef.current) {
+				cancelAnimationFrame(frameRef.current);
+				frameRef.current = 0;
+			}
+		};
+	}, [streaming, reduced]);
+
+	useEffect(() => {
+		if (!streaming || reduced || frameRef.current !== 0) return;
+		if (position.current >= text.length && marks.current.length === 0 && live) return;
+		lastRef.current = performance.now();
 		let fading = marks.current.length > 0;
 		const step = (now: number) => {
-			const elapsed = now - last;
+			frameRef.current = 0;
+			const currentText = textRef.current;
+			const elapsed = now - lastRef.current;
 			if (elapsed >= STEP_MS) {
-				const begin = { at: last, length: position.current };
-				last = now;
+				const begin = { at: lastRef.current, length: position.current };
+				lastRef.current = now;
 				const rate = Math.max(
 					MIN_RATE,
-					(text.length - position.current) / CATCH_UP_SECONDS,
+					(currentText.length - position.current) / CATCH_UP_SECONDS,
 				);
 				position.current = Math.min(
-					text.length,
+					currentText.length,
 					position.current + (rate * elapsed) / 1000,
 				);
 				setShown(Math.floor(position.current));
@@ -124,12 +150,13 @@ export function useStreamedText(text: string, live: boolean, fromStart: boolean)
 				if (!fading) marks.current = [];
 				setFade(fading ? next : SOLID);
 			}
-			if (position.current < text.length || fading) frame = requestAnimationFrame(step);
-			else if (!live) setStreaming(false);
+			if (position.current < textRef.current.length || fading) {
+				frameRef.current = requestAnimationFrame(step);
+			} else if (!liveRef.current) {
+				setStreaming(false);
+			}
 		};
-		if (reduced) position.current = text.length;
-		frame = requestAnimationFrame(step);
-		return () => cancelAnimationFrame(frame);
+		frameRef.current = requestAnimationFrame(step);
 	}, [text, live, streaming, reduced]);
 
 	if (!streaming || reduced) return { text, fade: SOLID, writing: false };

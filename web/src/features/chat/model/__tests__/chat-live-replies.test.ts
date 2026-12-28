@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mergeLiveReplies } from "../../lib/live-messages";
-import { useChatLiveReplies } from "../chat-live-replies";
+import { isMessageJustArrived, useChatLiveReplies } from "../chat-live-replies";
 import type { ChatDraftEventData, ChatMember, ChatMessage } from "../types";
 
 const at = "2026-12-25T00:00:00Z";
@@ -85,4 +85,20 @@ it("正式消息出现在列表里才取代草稿，并沿用它的 key", () => 
 it("发送者不在成员里时不显示", () => {
 	receive({ user_id: "stranger", content: "你好" });
 	expect(contents()).toEqual([]);
+});
+
+it("正式消息先到达后，迟到的草稿不会再造出幽灵气泡，且墓碑到期后会清理", () => {
+	useChatLiveReplies.getState().settle("c1", "bot", "t-late", "m1");
+	receive({ txn_id: "t-late", rev: 5, content: "迟到的草稿" });
+	const merged = merge([final]);
+	expect(merged.live).toEqual([]);
+	expect(merged.settled[0].client_message_id).toBeUndefined();
+	vi.advanceTimersByTime(60_000);
+	expect(useChatLiveReplies.getState().replies.c1).toBeUndefined();
+});
+
+it("刷新页面半途接上草稿（rev > 1）时不再从头重打", () => {
+	receive({ txn_id: "t-mid", rev: 6, content: "已经写了一半" });
+	const [draft] = merge().live;
+	expect(isMessageJustArrived(draft.id)).toBe(false);
 });

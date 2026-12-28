@@ -62,7 +62,11 @@ func TestUploadChatFile(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, png, string(stored))
 
-	for name, content := range map[string]string{"a.html": "<html>", "a.exe": "MZ", "a.pdf": "<html>", "a.txt": ""} {
+	htmlSession, err := upload("demo.html", "<!DOCTYPE html><h1>Hi</h1>")
+	require.NoError(t, err)
+	require.Equal(t, "text/html", htmlSession.file.MimeType())
+
+	for name, content := range map[string]string{"a.svg": "<svg>", "a.exe": "MZ", "a.pdf": "<html>", "a.txt": ""} {
 		sessions, err := upload(name, content)
 		require.Error(t, err, name)
 		require.Nil(t, sessions.file, name)

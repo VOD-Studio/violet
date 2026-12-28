@@ -1,7 +1,7 @@
 import { iconProps } from "@violet/ui";
 import { cn } from "cn";
 import { ChevronRight } from "lucide-react";
-import { type ReactNode, useId, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import {
 	allBotSources,
 	type BotStep,
@@ -37,20 +37,40 @@ function Thought({ text, className }: { text: string; className?: string }) {
 	);
 }
 
-/** 展开或收起的内容。收起时不占宽度，展开时按 30rem 计算，气泡不会被里面的内容撑宽。 */
+/**
+ * 展开或收起的内容。
+ * 收起动画期间保持 30rem 固有宽度，防止文字按极窄列换行导致滚动高度暴涨；
+ * 完全收起后切换为隐藏，不占高度也不撑宽气泡。
+ */
 function Collapse({ open, id, children }: { open: boolean; id?: string; children: ReactNode }) {
+	const [prevOpen, setPrevOpen] = useState(open);
+	const [settling, setSettling] = useState(false);
+	if (prevOpen !== open) {
+		setPrevOpen(open);
+		setSettling(!open);
+	}
+	useEffect(() => {
+		if (!settling) return;
+		const timer = window.setTimeout(() => setSettling(false), 240);
+		return () => window.clearTimeout(timer);
+	}, [settling]);
+	const active = open || settling;
 	return (
 		<div
 			id={id}
 			inert={!open}
+			onTransitionEnd={(event) => {
+				if (event.target === event.currentTarget && !open) setSettling(false);
+			}}
 			className={cn(
-				"grid transition-[grid-template-rows,opacity] duration-200 ease-out contain-inline-size motion-reduce:transition-none",
-				open
-					? "grid-rows-[1fr] [contain-intrinsic-inline-size:30rem]"
-					: "grid-rows-[0fr] opacity-0",
+				"grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none",
+				active
+					? "contain-inline-size [contain-intrinsic-inline-size:30rem]"
+					: "contain-size",
+				open ? "grid-rows-[1fr]" : "grid-rows-[0fr] opacity-0",
 			)}
 		>
-			<div className="min-h-0 overflow-hidden">{children}</div>
+			<div className={cn("min-h-0 overflow-hidden", !active && "hidden")}>{children}</div>
 		</div>
 	);
 }

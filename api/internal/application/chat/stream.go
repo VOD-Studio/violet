@@ -39,7 +39,7 @@ func (m *ConnectionManager) IsOnline(userID domainshared.ID) bool {
 
 // Register 注册用户连接并返回接收通道与清理函数。
 func (m *ConnectionManager) Register(userID domainshared.ID) (<-chan EventDTO, func()) {
-	ch := make(chan EventDTO, 32)
+	ch := make(chan EventDTO, 256)
 	var once sync.Once
 	m.mu.Lock()
 	first := len(m.conns[userID]) == 0

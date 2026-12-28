@@ -72,6 +72,25 @@ export const useChatLiveReplies = create<ChatLiveRepliesState>((set, get) => {
 			}, ttl),
 		);
 	};
+	const removeAfter = (conversationID: string, id: string, ttl: number) => {
+		window.clearTimeout(timers.get(id));
+		timers.set(
+			id,
+			window.setTimeout(() => {
+				timers.delete(id);
+				set((state) => {
+					const room = state.replies[conversationID];
+					if (!room || !(id in room)) return state;
+					const { [id]: _removed, ...rest } = room;
+					if (Object.keys(rest).length === 0) {
+						const { [conversationID]: _empty, ...others } = state.replies;
+						return { replies: others };
+					}
+					return { replies: { ...state.replies, [conversationID]: rest } };
+				});
+			}, ttl),
+		);
+	};
 	return {
 		replies: {},
 		receive: (data, occurredAt) => {
@@ -85,7 +104,8 @@ export const useChatLiveReplies = create<ChatLiveRepliesState>((set, get) => {
 				return;
 			}
 			if (!data.content || data.rev <= (current?.rev ?? 0)) return;
-			if (!current) markMessageArrived(id);
+			// 刷新页面半途接上草稿时直接展示已有内容，只有首帧才从头打出。
+			if (!current && data.rev <= 1) markMessageArrived(id);
 			update(data.conversation_id, {
 				id,
 				senderID: data.user_id,
@@ -99,7 +119,20 @@ export const useChatLiveReplies = create<ChatLiveRepliesState>((set, get) => {
 		settle: (conversationID, senderID, transactionID, messageID) => {
 			const id = liveReplyID(senderID, transactionID);
 			const current = get().replies[conversationID]?.[id];
-			if (!current) return;
+			if (!current) {
+				// 正式消息先于迟到草稿到达时留短时墓碑，防止迟到 message.draft 造出幽灵气泡，到期后彻底清除避免泄漏。
+				update(conversationID, {
+					id,
+					senderID,
+					rev: Number.MAX_SAFE_INTEGER,
+					content: "",
+					startedAt: "",
+					updatedAt: "",
+					messageID,
+				});
+				removeAfter(conversationID, id, LIVE_REPLY_TTL_MS);
+				return;
+			}
 			update(conversationID, { ...current, messageID });
 			hideAfter(conversationID, id, SETTLE_TTL_MS);
 		},

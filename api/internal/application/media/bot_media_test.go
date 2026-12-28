@@ -180,13 +180,24 @@ func TestSaveBotFile(t *testing.T) {
 		t.Fatalf("gotMD = %#v", gotMD)
 	}
 
+	html := []byte("<!DOCTYPE html><html><body>hi</body></html>")
+	gotHTML, err := svc.SaveBotFile(context.Background(), SaveBotMediaInput{
+		OwnerID: owner, OriginalName: "page.html", MIMEType: "text/html", Data: html,
+	})
+	if err != nil {
+		t.Fatalf("SaveBotFile(html) error = %v", err)
+	}
+	if gotHTML.MIMEType != "text/html" {
+		t.Fatalf("gotHTML = %#v", gotHTML)
+	}
+
 	for _, tc := range []struct {
 		name string
 		data []byte
 	}{
-		{name: "page.html", data: []byte("<html><body>hi</body></html>")},
 		{name: "icon.svg", data: []byte("<svg></svg>")},
 		{name: "run.exe", data: []byte("MZ...")},
+		{name: "fake.html", data: []byte("\x7fELF\x00\x01")},
 		{name: "fake.pdf", data: []byte("not a pdf")},
 		{name: "empty.txt", data: nil},
 	} {

@@ -33,7 +33,8 @@ var (
 )
 
 // chatFileTypes 聊天文件的扩展名白名单，增删类型只改这里。
-// 网页、SVG、脚本和可执行文件不在其中：下载后双击就会运行。
+// 所有聊天文件均通过强制下载端点返回（application/octet-stream + attachment + nosniff + sandbox CSP），
+// 不在本站源内联渲染，因此可安全收发网页源码与常见代码文件；可执行程序与 SVG 仍不放行。
 var chatFileTypes = map[string]chatFileType{
 	".pdf":  {"application/pdf", func(head []byte) bool { return bytes.Contains(head, []byte("%PDF-")) }},
 	".doc":  {"application/msword", isOffice},
@@ -49,11 +50,34 @@ var chatFileTypes = map[string]chatFileType{
 
 	".txt":  {"text/plain", isText},
 	".log":  {"text/plain", isText},
-	".md":   {"text/markdown", isText},
+	".md":   {"text/markdown", isSourceText},
 	".csv":  {"text/csv", isText},
+	".tsv":  {"text/tab-separated-values", isText},
 	".json": {"application/json", isText},
 	".yaml": {"application/yaml", isText},
 	".yml":  {"application/yaml", isText},
+	".toml": {"application/toml", isSourceText},
+	".ini":  {"text/plain", isSourceText},
+	".conf": {"text/plain", isSourceText},
+	".xml":  {"application/xml", isSourceText},
+	".html": {"text/html", isSourceText},
+	".htm":  {"text/html", isSourceText},
+	".css":  {"text/css", isSourceText},
+	".js":   {"text/javascript", isSourceText},
+	".mjs":  {"text/javascript", isSourceText},
+	".jsx":  {"text/javascript", isSourceText},
+	".ts":   {"text/typescript", isSourceText},
+	".tsx":  {"text/typescript", isSourceText},
+	".py":   {"text/x-python", isSourceText},
+	".go":   {"text/x-go", isSourceText},
+	".rs":   {"text/x-rust", isSourceText},
+	".java": {"text/x-java", isSourceText},
+	".c":    {"text/x-c", isSourceText},
+	".h":    {"text/x-c", isSourceText},
+	".cpp":  {"text/x-c++", isSourceText},
+	".hpp":  {"text/x-c++", isSourceText},
+	".sh":   {"text/x-shellscript", isSourceText},
+	".sql":  {"application/sql", isSourceText},
 
 	".zip": {"application/zip", isZip},
 	".rar": {"application/vnd.rar", magic("Rar!\x1a\x07")},
@@ -96,11 +120,19 @@ func sniffed(prefix string) func([]byte) bool {
 // isMP4 识别 ISO 媒体容器，MP4、MOV、M4A 与 HEIC 都是这种格式。
 func isMP4(head []byte) bool { return len(head) >= 8 && string(head[4:8]) == "ftyp" }
 
-// isText 不接受以网页标签开头的内容：对端边车会拒绝转发，浏览器也可能当网页打开。
+// isText 校验纯文本内容，拒绝伪装成纯文本的网页或 SVG 片段。
 func isText(head []byte) bool {
 	kind := http.DetectContentType(head)
 	return strings.HasPrefix(kind, "text/") && !strings.HasPrefix(kind, "text/html") &&
 		!bytes.HasPrefix(bytes.ToLower(bytes.TrimSpace(head)), []byte("<svg"))
+}
+
+// isSourceText 校验网页、Markdown 与源码类文本，允许 HTML/XML 标记但拒绝含 NUL 字节或二进制内容。
+func isSourceText(head []byte) bool {
+	if len(head) == 0 || bytes.IndexByte(head, 0) >= 0 {
+		return false
+	}
+	return strings.HasPrefix(http.DetectContentType(head), "text/")
 }
 
 // ChatFileMIME 返回文件名对应的 MIME；类型不能作为聊天文件发送时 ok 为 false。
