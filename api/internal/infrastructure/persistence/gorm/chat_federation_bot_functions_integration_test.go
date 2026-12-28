@@ -36,12 +36,13 @@ func TestChatFederationBotRoomNotifications(t *testing.T) {
 	require.NoError(t, err)
 	functions := appchat.NewFederationBotFunctions(repo, nil, nil, nil, true)
 	adapter := chathttp.FederationAdapter(repo, secret, t.TempDir(), nil, nil, nil, nil, functions)
+	botAddress := "bot@peer.example"
 	call := func(action, callID string, actor shared.ID, muted bool, status int) *httptest.ResponseRecorder {
 		t.Helper()
 		arguments, err := json.Marshal(map[string]bool{"muted": muted})
 		require.NoError(t, err)
 		payload, err := json.Marshal(v1.BotFunctionCall{
-			CallID: callID + "@peer.example", BotFederationID: "bot@peer.example",
+			CallID: callID + "@peer.example", BotFederationID: botAddress,
 			ActorLocalUserID: actor.String(), LocalRoomID: room.String(), Arguments: arguments,
 		})
 		require.NoError(t, err)
@@ -81,9 +82,19 @@ func TestChatFederationBotRoomNotifications(t *testing.T) {
 	require.NoError(t, db.Exec("UPDATE users SET is_active = false WHERE id = ?", member.UUID()).Error)
 	call("execute", third, member, true, http.StatusForbidden)
 	require.False(t, isMuted(member), "execution rechecks identity even after successful preview")
+	retry = call("execute", first, member, true, http.StatusOK)
+	require.JSONEq(t, applied.Body.String(), retry.Body.String(), "a committed operation survives loss of membership eligibility")
+	call("execute", first, member, false, http.StatusConflict)
+	call("execute", first, owner, true, http.StatusConflict)
+	botAddress = "another@peer.example"
+	call("execute", first, member, true, http.StatusConflict)
+	botAddress = "bot@peer.example"
+	require.False(t, isMuted(member), "neither retries nor conflicts may overwrite a later choice")
 
 	require.NoError(t, db.Exec("UPDATE chat_federation_rooms SET read_only = true WHERE room_id = ?", room).Error)
 	call("preview", third, owner, true, http.StatusConflict)
 	call("execute", third, owner, true, http.StatusConflict)
+	retry = call("execute", first, member, true, http.StatusOK)
+	require.JSONEq(t, applied.Body.String(), retry.Body.String())
 	require.False(t, isMuted(owner), "archived room cannot be changed")
 }

@@ -15,7 +15,7 @@ const federationRoomNotifications = "violet.room_notifications"
 
 type roomNotificationCallStore interface {
 	CheckRoomNotificationActor(ctx context.Context, room, actor uuid.UUID) error
-	ApplyRoomNotification(ctx context.Context, callID string, room, actor uuid.UUID, muted bool) error
+	ApplyRoomNotification(ctx context.Context, callID, bot string, room, actor uuid.UUID, muted bool) error
 }
 
 // FederationBotFunctionList carries the site policy added after the pinned v1 package.
@@ -88,7 +88,7 @@ func (s *FederationBotFunctions) Execute(ctx context.Context, name string, in v1
 	if err != nil {
 		return v1.BotFunctionResult{}, err
 	}
-	if err := s.store.ApplyRoomNotification(ctx, in.CallID, call.room, call.actor, call.muted); err != nil {
+	if err := s.store.ApplyRoomNotification(ctx, in.CallID, in.BotFederationID, call.room, call.actor, call.muted); err != nil {
 		return v1.BotFunctionResult{}, err
 	}
 	return v1.BotFunctionResult{Status: v1.CardDone, Note: "已更新确认者的本群通知设置"}, nil
@@ -107,7 +107,8 @@ func (s *FederationBotFunctions) roomNotificationCall(name string, in v1.BotFunc
 	u, actorErr := uuid.Parse(in.ActorLocalUserID)
 	var args map[string]*bool
 	if roomErr != nil || actorErr != nil || r == uuid.Nil || u == uuid.Nil ||
-		in.CallID == "" || len(in.CallID) > 280 || strings.ContainsRune(in.CallID, 0) || in.BotFederationID == "" ||
+		in.CallID == "" || len(in.CallID) > 280 || strings.ContainsRune(in.CallID, 0) ||
+		in.BotFederationID == "" || strings.ContainsRune(in.BotFederationID, 0) ||
 		json.Unmarshal(in.Arguments, &args) != nil || len(args) != 1 || args["muted"] == nil {
 		return roomNotificationCall{}, FederationError{Status: http.StatusBadRequest, Code: v1.ErrorCodeInvalidRequest}
 	}
