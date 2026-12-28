@@ -81,6 +81,13 @@ class FakeDeployment(DEPLOY.Deployment):
         if command == ["docker", "inspect", "violet-mofubot"]:
             found = self.mofubot_container
             return subprocess.CompletedProcess(command, int(not found), json.dumps([found] if found else []), "")
+        if command[:3] == ["docker", "inspect", "--format"] and len(command) == 5:
+            container = command[4]
+            running = (
+                (container == "violet-mofubot" and bool(self.mofubot_container) and self.mofubot_container["State"].get("Running", True))
+                or (container == "violet-mofubot-updater" and bool(getattr(self, "updater_running", False)))
+            )
+            return subprocess.CompletedProcess(command, 0 if running else 1, "true\n" if running else "false\n", "")
         if command[:2] == ["docker", "cp"]:
             if ":/app/migrations/" in command[2]:
                 (Path(command[-1]) / "11_new.up.sql").write_text("SELECT 1;")
@@ -103,9 +110,13 @@ class FakeDeployment(DEPLOY.Deployment):
             started = "0001-01-01T00:00:00Z" if failure == "created" else "2026-12-25T00:34:19Z"
             if failure != "missing":
                 self.mofubot_container = {"Image": self.inspect_image(manifest["mofubot_image"]),
-                                          "State": {"StartedAt": started}}
+                                          "State": {"StartedAt": started, "Running": failure != "created"}}
             if failure:
                 raise DEPLOY.DeployError("mofubot switch failure")
+        if arguments[0] == "up" and arguments[-1] == "mofubot-updater":
+            self.updater_images = getattr(self, "updater_images", [])
+            self.updater_images.append(manifest["mofubot_updater_image"])
+            self.updater_running = True
         if arguments[0] == "up" and "api" in arguments:
             self.stopped.clear()
             self.up_count += 1
@@ -531,12 +542,113 @@ class Transactions(unittest.TestCase):
             self.deploy_mofubot()
         self.assertIsNone(self.current()["cover_image"])
 
+    UPDATER_UP = ["compose", "up", "-d", "--no-build", "--no-deps", "mofubot-updater"]
+
+    def deploy_mofubot_with_updater(self, *, explicit="", bootstrap=""):
+        (self.source / "deploy/nginx/mofubot.conf").write_text("mofubot nginx")
+        compose = self.source / DEPLOY.SOURCE_COMPOSE_DIR / DEPLOY.COMPOSE_FILES[0]
+        compose.write_text("new container_name: violet-mofubot container_name: violet-mofubot-updater")
+        env = {"MOFUBOT_IMAGE": explicit, "MOFUBOT_BOOTSTRAP_IMAGE": bootstrap}
+        with mock.patch.dict(os.environ, env):
+            self.deployment.execute()
+
+    def test_mofubot_updater_bootstraps_once_then_preserves_self_managed_mofubot(self):
+        first = self.MOFUBOT + "a" * 64
+        second = self.MOFUBOT + "b" * 64
+        self.deploy_mofubot_with_updater(bootstrap=first)
+        self.assertEqual(self.current()["mofubot_image"], first)
+        self.assertEqual(self.current()["mofubot_updater_image"], first)
+        self.assertIn(self.MOFUBOT_UP, self.deployment.commands)
+        self.assertIn(self.UPDATER_UP, self.deployment.commands)
+        self.assertEqual(self.deployment.commands.count(["docker", "pull", first]), 1)
+
+        # 模拟 mofubot-updater 在后台将 violet-mofubot 自行更新到了新镜像 c*64。
+        self.deployment.mofubot_container = {
+            "Image": "sha256:" + "c" * 64,
+            "State": {"StartedAt": "2026-12-28T00:00:00Z", "Running": True},
+        }
+        self.restart_deployment()
+        self.deploy_mofubot_with_updater(bootstrap=second)
+        # 后续站点发布不得覆盖或重启 violet-mofubot，仅刷新 mofubot-updater。
+        self.assertNotIn(self.MOFUBOT_UP, self.deployment.commands)
+        self.assertNotIn(["docker", "pull", first], self.deployment.commands)
+        self.assertIn(["docker", "pull", second], self.deployment.commands)
+        self.assertIn(self.UPDATER_UP, self.deployment.commands)
+        self.assertEqual(self.deployment.mofubot_container["Image"], "sha256:" + "c" * 64)
+        self.assertEqual(self.current()["mofubot_updater_image"], second)
+
+    def test_mofubot_explicit_override_and_off_control_both_containers(self):
+        first = self.MOFUBOT + "a" * 64
+        pinned = self.MOFUBOT + "d" * 64
+        self.deploy_mofubot_with_updater(bootstrap=first)
+
+        self.restart_deployment()
+        self.deploy_mofubot_with_updater(explicit=pinned)
+        self.assertIn(self.MOFUBOT_UP, self.deployment.commands)
+        self.assertIn(self.UPDATER_UP, self.deployment.commands)
+        self.assertEqual(self.current()["mofubot_image"], pinned)
+        self.assertEqual(self.current()["mofubot_updater_image"], pinned)
+
+        self.restart_deployment()
+        self.deploy_mofubot_with_updater(explicit="off")
+        self.assertIsNone(self.current()["mofubot_image"])
+        self.assertIsNone(self.current()["mofubot_updater_image"])
+        self.assertIn(["docker", "stop", "violet-mofubot"], self.deployment.commands)
+        self.assertIn(["docker", "stop", "violet-mofubot-updater"], self.deployment.commands)
+        self.assertNotIn("mofubot nginx", self.nginx.read_text())
+
+    def test_mofubot_recovers_when_self_managed_container_is_stopped(self):
+        first = self.MOFUBOT + "a" * 64
+        second = self.MOFUBOT + "b" * 64
+        self.deploy_mofubot_with_updater(bootstrap=first)
+        self.deployment.mofubot_container["State"]["Running"] = False
+
+        self.restart_deployment()
+        self.deploy_mofubot_with_updater(bootstrap=second)
+        self.assertIn(self.MOFUBOT_UP, self.deployment.commands)
+        self.assertEqual(self.current()["mofubot_image"], second)
+        self.assertEqual(self.current()["mofubot_updater_image"], second)
+
+    def test_failed_site_deploy_does_not_touch_self_managed_mofubot(self):
+        first = self.MOFUBOT + "a" * 64
+        second = self.MOFUBOT + "b" * 64
+        self.deploy_mofubot_with_updater(bootstrap=first)
+        self.deployment.mofubot_container = {
+            "Image": "sha256:" + "c" * 64,
+            "State": {"StartedAt": "2026-12-28T00:00:00Z", "Running": True},
+        }
+        self.restart_deployment()
+        self.deployment.fail_reload = True
+        with self.assertRaisesRegex(DEPLOY.DeployError, "nginx reload"):
+            self.deploy_mofubot_with_updater(bootstrap=second)
+        self.assertNotIn(self.MOFUBOT_UP, self.deployment.commands)
+        self.assertEqual(self.deployment.mofubot_container["Image"], "sha256:" + "c" * 64)
+
+    def test_compose_injects_mofubot_updater_env(self):
+        first = self.MOFUBOT + "a" * 64
+        self.deploy_mofubot_with_updater(bootstrap=first)
+        captured = {}
+        real = DEPLOY.Deployment(self.args)
+        real.run = lambda cmd, *, env=None, **kw: captured.update(env=env) or subprocess.CompletedProcess(cmd, 0, "", "")
+        real.compose(self.current(), "config")
+        self.assertEqual(captured["env"]["MOFUBOT_UPDATER_URL"], "http://mofubot-updater:8791")
+        self.assertEqual(captured["env"]["MOFUBOT_UPDATER_IMAGE"], first)
+        self.assertEqual(
+            captured["env"]["VIOLET_MOFUBOT_UPDATER_TOKEN"],
+            (self.deployment.state / "mofubot/updater-token").read_text().strip(),
+        )
+
+    def test_bootstrap_image_requires_digest(self):
+        with self.assertRaisesRegex(DEPLOY.DeployError, "GHCR digest"):
+            self.deploy_mofubot_with_updater(bootstrap="ghcr.io/vod-studio/mofubot:latest")
+
     def restart_deployment(self):
         previous = self.deployment
         self.deployment = FakeDeployment(self.args)
         self.deployment.live = dict(previous.live)
         self.deployment.schema_version = previous.schema_version
         self.deployment.mofubot_container = previous.mofubot_container
+        self.deployment.updater_running = getattr(previous, "updater_running", False)
 
     def rollback_to_bootstrap(self):
         self.deployment.execute()

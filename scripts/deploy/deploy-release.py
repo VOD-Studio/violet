@@ -28,7 +28,7 @@ REVISION = re.compile(r"[a-f0-9]{40}\Z")
 COMPOSE_FILES = ("docker-compose.prod.yml", "docker-compose.ci.yml")
 SOURCE_COMPOSE_DIR = Path("deploy/compose")
 MOFUBOT_IMAGE = re.compile(r"ghcr\.io/vod-studio/mofubot@sha256:[a-f0-9]{64}\Z")
-MOFUBOT_SECRETS = ("site-key", "admin-token", "secret-key")
+MOFUBOT_SECRETS = ("site-key", "admin-token", "secret-key", "updater-token")
 MOFUBOT_NGINX_MARK = "\n# --- mofubot ---\n"
 COVER_IMAGE = re.compile(r"ghcr\.io/vod-studio/mofubot-cover@sha256:[a-f0-9]{64}\Z")
 DOMAIN_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z")
@@ -121,8 +121,12 @@ class Deployment:
         if manifest.get("mofubot_image"):
             env["MOFUBOT_IMAGE"] = manifest["mofubot_image"]
             for name in MOFUBOT_SECRETS:
-                env["VIOLET_MOFUBOT_" + name.replace("-", "_").upper()] = (
-                    self.state / "mofubot" / name).read_text().strip()
+                path = self.state / "mofubot" / name
+                if path.exists():
+                    env["VIOLET_MOFUBOT_" + name.replace("-", "_").upper()] = path.read_text().strip()
+            if manifest.get("mofubot_updater_image"):
+                env["MOFUBOT_UPDATER_IMAGE"] = manifest["mofubot_updater_image"]
+                env["MOFUBOT_UPDATER_URL"] = "http://mofubot-updater:8791"
         if manifest.get("cover_image"):
             env["MOFUBOT_COVER_IMAGE"] = manifest["cover_image"]
             env["MOFUBOT_COVER_URL"] = "http://mofubot-cover:8790/v1"
@@ -231,16 +235,68 @@ class Deployment:
     KIZUNA_MEDIA_FETCH_TIMEOUT = "5m"
     KIZUNA_PROFILE_REFRESH_TTL = "6h"
 
-    def mofubot_image(self, previous, source):
-        """off 停用；留空沿用正在运行的版本，除非这份源码还不支持它。"""
-        image = os.environ.get("MOFUBOT_IMAGE", "").strip()
-        if self.args.component == "web" or not image and (source / "deploy/nginx/mofubot.conf").exists():
-            return previous.get("mofubot_image")
-        return None if image == "off" else image or None
+    def mofubot_running(self):
+        result = self.run(["docker", "inspect", "violet-mofubot"], check=False)
+        if result.returncode:
+            return False
+        details = json.loads(result.stdout or "[]")
+        if not details:
+            return False
+        state = details[0].get("State") or {}
+        if "Running" in state:
+            return bool(state["Running"])
+        return not str(state.get("StartedAt", "0001-")).startswith("0001-")
 
-    def prepare_mofubot(self, image):
+    def mofubot_plan(self, previous, source, compose_path, rollback):
+        """返回 (mofubot_image, updater_image, touch_mofubot)。
+
+        未显式设置 MOFUBOT_IMAGE 且已完成首次接管时，主容器由 mofubot-updater 在本机自行升级，
+        后续站点发布不再覆盖或重启 violet-mofubot，仅同步刷新 mofubot-updater 边车。
+        """
+        compose_text = compose_path.read_text()
+        has_mofubot = "violet-mofubot" in compose_text
+        has_updater = "violet-mofubot-updater" in compose_text
+        if rollback:
+            if not has_mofubot:
+                return None, None, True
+            image = previous.get("mofubot_image")
+            updater = previous.get("mofubot_updater_image") if image and has_updater else None
+            touch = not (image and updater and self.mofubot_running())
+            return image, updater, touch
+
+        if self.args.component == "web":
+            image = previous.get("mofubot_image")
+            updater = previous.get("mofubot_updater_image") if image and has_updater else None
+            return image, updater, False
+
+        explicit = os.environ.get("MOFUBOT_IMAGE", "").strip()
+        bootstrap = os.environ.get("MOFUBOT_BOOTSTRAP_IMAGE", "").strip()
+        if explicit == "off":
+            return None, None, True
+        if explicit:
+            return explicit, (explicit if has_updater else None), True
+
+        if not (source / "deploy/nginx/mofubot.conf").exists() or not has_mofubot:
+            return None, None, True
+
+        prev_image = previous.get("mofubot_image")
+        prev_updater = previous.get("mofubot_updater_image")
+        if has_updater:
+            if prev_image and prev_updater and self.mofubot_running():
+                return prev_image, (bootstrap or prev_updater), False
+            target = bootstrap or prev_image
+            if target:
+                return target, target, True
+            return None, None, False
+
+        target = prev_image or bootstrap or None
+        return target, None, bool(target)
+
+    def prepare_mofubot(self, image, updater_image=None):
         if not MOFUBOT_IMAGE.fullmatch(image):
             raise DeployError("MOFUBOT_IMAGE must be a GHCR digest")
+        if updater_image and not MOFUBOT_IMAGE.fullmatch(updater_image):
+            raise DeployError("MOFUBOT_BOOTSTRAP_IMAGE must be a GHCR digest")
         for name in MOFUBOT_SECRETS:
             path = self.state / "mofubot" / name
             if not path.exists():
@@ -343,9 +399,16 @@ class Deployment:
                 raise
             self.compose(manifest, *keys, "init", "--file", "/var/lib/kizuna/keys.json", config_root=folder)
 
-    def switch_containers(self, manifest, displaced):
+    def switch_containers(self, manifest, displaced, *, update_mofubot=True):
         self.compose(manifest, "up", "-d", "--no-build", "--no-deps", "api", "web")
-        for service, key in (("kizuna", "kizuna_domain"), ("mofubot", "mofubot_image"), ("mofubot-cover", "cover_image")):
+        services = [
+            ("kizuna", "kizuna_domain"),
+            ("mofubot-updater", "mofubot_updater_image"),
+            ("mofubot-cover", "cover_image"),
+        ]
+        if update_mofubot or not manifest.get("mofubot_image"):
+            services.insert(1, ("mofubot", "mofubot_image"))
+        for service, key in services:
             if manifest.get(key):
                 self.compose(manifest, "up", "-d", "--no-build", "--no-deps", service)
             elif displaced.get(key):
@@ -642,7 +705,6 @@ class Deployment:
             candidate["kizuna_domain"] = (
                 previous.get("kizuna_domain") if self.args.component == "web" else os.environ.get("KIZUNA_DOMAIN", "").strip()
             ) or None
-            candidate["mofubot_image"] = self.mofubot_image(previous, source)
         transaction = uuid.uuid4().hex
         self.log(
             f"Starting {'rollback' if rollback else 'deploy'} transaction {transaction[:12]} "
@@ -660,7 +722,11 @@ class Deployment:
         for filename in COMPOSE_FILES:
             compose_source = source / filename if rollback else source / SOURCE_COMPOSE_DIR / filename
             shutil.copyfile(compose_source, new_config / filename)
-        self.image_override(new_config, candidate)
+        mofubot_image, updater_image, touch_mofubot = self.mofubot_plan(
+            previous, source, new_config / COMPOSE_FILES[0], rollback
+        )
+        candidate["mofubot_image"] = mofubot_image
+        candidate["mofubot_updater_image"] = updater_image
         nginx_source = source / "nginx.json" if rollback else source / "deploy/nginx/xunrua.top"
         nginx = json.loads(nginx_source.read_text()) if rollback else {"content": nginx_source.read_text()}
         if domain := candidate.get("kizuna_domain"):
@@ -668,17 +734,15 @@ class Deployment:
                 self.prepare_kizuna_config(domain)
                 nginx["content"] += "\n" + (source / "deploy/nginx/kizuna.conf").read_text()
         nginx["content"] = nginx["content"].split(MOFUBOT_NGINX_MARK)[0]
+        snippet = ""
         if rollback:
             # MofuBot 有自己的版本与数据库，不随站点回滚；目标版本还不支持它时停用。
-            compose = (new_config / COMPOSE_FILES[0]).read_text()
-            candidate["mofubot_image"] = previous.get("mofubot_image") if "violet-mofubot" in compose else None
             live = (json.loads((old_config / "nginx.json").read_text())["content"] or "").split(MOFUBOT_NGINX_MARK)
             snippet = live[1] if len(live) > 1 else ""
-            self.image_override(new_config, candidate)
-        elif candidate["mofubot_image"]:
-            self.prepare_mofubot(candidate["mofubot_image"])
-            self.image_override(new_config, candidate)
+        elif candidate.get("mofubot_image"):
+            self.prepare_mofubot(candidate["mofubot_image"], candidate.get("mofubot_updater_image"))
             snippet = (source / "deploy/nginx/mofubot.conf").read_text()
+        self.image_override(new_config, candidate)
         if candidate.get("mofubot_image"):
             nginx["content"] += MOFUBOT_NGINX_MARK + snippet
         write_json(new_config / "nginx.json", nginx)
@@ -691,8 +755,11 @@ class Deployment:
                 self.pull_image(image)
             else:
                 self.inspect_image(image)
-        if not rollback and candidate.get("mofubot_image"):
+        if not rollback and touch_mofubot and candidate.get("mofubot_image"):
             self.pull_image(candidate["mofubot_image"])
+        if (not rollback and self.args.component != "web" and candidate.get("mofubot_updater_image")
+                and (not touch_mofubot or candidate["mofubot_updater_image"] != candidate.get("mofubot_image"))):
+            self.pull_image(candidate["mofubot_updater_image"])
         if not rollback and candidate["cover_image"] != previous.get("cover_image") and candidate["cover_image"]:
             candidate["cover_image"] = self.pull_cover(candidate["cover_image"], previous.get("cover_image"))
         archive = self.state / "versions" / candidate["version"]
@@ -743,7 +810,7 @@ class Deployment:
             switched = True
             self.log("Switching containers and reloading nginx")
             self.install_config(new_config)
-            self.switch_containers(candidate, previous)
+            self.switch_containers(candidate, previous, update_mofubot=touch_mofubot)
             self.reload_nginx()
             self.log("Verifying public release health")
             self.wait_healthy(candidate)
@@ -763,8 +830,9 @@ class Deployment:
                         self.image_override(old_config, previous)
                         self.install_config(old_config)
                         self.stage_assets(previous)
-                        previous["mofubot_image"] = self.restored_mofubot(previous, candidate)
-                        self.switch_containers(previous, candidate)
+                        if touch_mofubot:
+                            previous["mofubot_image"] = self.restored_mofubot(previous, candidate)
+                        self.switch_containers(previous, candidate, update_mofubot=touch_mofubot)
                         self.reload_nginx()
                         self.wait_restored(previous)
                         previous["schema_version"] = self.schema()

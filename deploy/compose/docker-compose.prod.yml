@@ -139,6 +139,8 @@ services:
     container_name: violet-mofubot
     restart: always
     stop_grace_period: 15s
+    labels:
+      com.mofubot.role: server
     environment:
       MOFUBOT_SITES: violet=${VIOLET_MOFUBOT_SITE_KEY:-}
       MOFUBOT_ADMIN_TOKEN: ${VIOLET_MOFUBOT_ADMIN_TOKEN:-}
@@ -148,17 +150,40 @@ services:
       MOFUBOT_STICKER_KIT: https://kiriyuki.com/meme/kit/nekowhale.json
       # 只有部署了翻唱服务时才有值
       MOFUBOT_COVER_URL: ${MOFUBOT_COVER_URL:-}
+      # 指向同网桥内的独立更新器容器，供 MofuBot 后台一键前向升级
+      MOFUBOT_UPDATER_URL: ${MOFUBOT_UPDATER_URL:-}
+      MOFUBOT_UPDATER_TOKEN: ${VIOLET_MOFUBOT_UPDATER_TOKEN:-}
       # 模型服务可能在境外，与 API 使用同一个分流代理。
       # violet_mofubot 是独立网桥，host.containers.internal 会解析到其网关 IP，
       # 宿主机须为该网关启用 socat-v2ray@<网关IP>.service（见 docs/deploy/manual-deploy.md）
       HTTPS_PROXY: http://host.containers.internal:20172
       HTTP_PROXY: http://host.containers.internal:20172
-      NO_PROXY: localhost,127.0.0.1,::1,mofubot-cover,10.89.0.0/16
+      NO_PROXY: localhost,127.0.0.1,::1,mofubot-cover,mofubot-updater,10.89.0.0/16
     volumes:
       - mofubot_data:/data
     networks:
       mofubot:
       proxy:
+
+  # MofuBot 独立容器更新器：仅在后台触发升级时经宿主机容器 socket 平滑重建 violet-mofubot，
+  # 不接入反向代理或数据库网络，避免 MofuBot 主进程持有宿主机容器权限。
+  mofubot-updater:
+    profiles: [mofubot]
+    image: ${MOFUBOT_UPDATER_IMAGE:-localhost/mofubot:latest}
+    container_name: violet-mofubot-updater
+    restart: always
+    command: ["updater"]
+    environment:
+      MOFUBOT_UPDATER_ADDR: ":8791"
+      MOFUBOT_UPDATER_TOKEN: ${VIOLET_MOFUBOT_UPDATER_TOKEN:-}
+      MOFUBOT_UPDATER_CONTAINER: violet-mofubot
+      MOFUBOT_UPDATER_IMAGE_REPO: ghcr.io/vod-studio/mofubot
+      MOFUBOT_UPDATER_HEALTH_URL: http://violet-mofubot:8787/healthz
+    volumes:
+      # 与代码运行器共用宿主机 docker/podman socket（UID 65532 授权与拉取代理见 docs/deploy/manual-deploy.md）
+      - ${DOCKER_SOCKET_PATH:-/var/run/docker.sock}:/var/run/docker.sock
+    networks:
+      mofubot:
 
   # 翻唱服务：把歌里的主唱换成人设的声音，只有 MofuBot 能访问。默认不部署，见 docs/deploy/release-runbook.md。
   mofubot-cover:

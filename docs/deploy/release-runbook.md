@@ -126,21 +126,20 @@ nginx 仅将 `/.well-known/kizuna` 与 `/_kizuna/` 转发到边车。发布检�
 
 ## MofuBot 智能助手
 
-[MofuBot](https://github.com/VOD-Studio/MofuBot) 随站点部署，不需要准备密钥或变量。它在自己的仓库发版，部署 API 时自动选用最新发布的镜像，按摘要拉取。查不到镜像时给出警告，沿用正在运行的版本，不影响站点发布。
+[MofuBot](https://github.com/VOD-Studio/MofuBot) 随站点首次部署一同拉起主容器 `violet-mofubot` 与同网桥内的独立容器更新器 `violet-mofubot-updater`，不需要准备额外的 GitHub Token 或 Secret。
 
-MofuBot 单独发版后不会产生新的站点版本。手动重新部署当前版本就会换上最新的 MofuBot：
+- **日常升级（推荐）**：启用后，MofuBot 自己通过 GitHub Releases 检查新版本并汇总跨版本升级提醒。在 MofuBot 后台「系统 → 维护」里即可选择更高版本并一键前向升级，由 `violet-mofubot-updater` 经宿主机容器 socket 原地平滑重建 `violet-mofubot`（升级前自动在数据卷 `backups/` 目录保留数据库快照；nginx 通过变量动态解析容器地址，换 IP 后无需手动重载）。
+- **站点发布不覆盖已更新版本**：一旦 `violet-mofubot-updater` 接管且主容器处于运行状态，后续 Violet 正常发版（未显式设置 `vars.MOFUBOT_IMAGE` 时）不再覆盖或重启 `violet-mofubot`，只同步刷新 `violet-mofubot-updater` 自身，避免双头管理。
+- **国内机代理前提**：`violet-mofubot-updater` 通过宿主机 `podman.socket` 拉取 `ghcr.io` 镜像，宿主机 `podman.service` 需配置本地代理（见 [Podman socket 与镜像拉取代理](manual-deploy.md#前置条件)）。
 
-```bash
-gh workflow run deploy.yml --ref release/2.0 -f version=<当前版本> -f component=api
-```
-
-首次部署在服务器 `.releases/mofubot/` 生成三个密钥，同时配置给 API 和 MofuBot，后续部署继续使用：
+首次部署在服务器 `.releases/mofubot/` 生成四个密钥，后续部署继续使用：
 
 | 文件 | 用途 |
 | --- | --- |
 | `site-key` | 站点与 MofuBot 之间的密钥 |
 | `admin-token` | API 替管理员登录 MofuBot 后台时使用 |
 | `secret-key` | 加密 MofuBot 保存的模型密钥；丢失后需要重新填写 |
+| `updater-token` | MofuBot 调用同网桥 `violet-mofubot-updater` 的内部共享凭据 |
 
 部署后打开 **后台 → 设置 → 智能助手**。站点的 LLM 设置已经填好时，首次连接会自动沿用，不需要操作，聊天会消耗这个模型的额度；在 MofuBot 后台删除或更换后不会再自动填上。要换模型、人设或外观，点“打开 MofuBot 后台”，会自动登录，需要系统管理权限。没有对话模型时它不会说话。
 
@@ -154,17 +153,17 @@ gh workflow run deploy.yml --ref release/2.0 -f version=<当前版本> -f compon
 
 首次启动会从 kiriyuki.com 下载大肥鱼原版表情，进度在 MofuBot 后台「表情包」页的分组里查看。作者只允许署名后的非商业使用；站点转为商业用途时在同一处移除这个套组。
 
-GitHub 仓库变量 `MOFUBOT_IMAGE` 可以覆盖自动选择：
+GitHub 仓库变量 `MOFUBOT_IMAGE` 可用于强制覆盖或停用：
 
 | 取值 | 效果 |
 | --- | --- |
-| 不设置 | 自动选用 |
-| `ghcr.io/vod-studio/mofubot@sha256:…` | 固定使用这个镜像，摘要写在它的 [Release](https://github.com/VOD-Studio/MofuBot/releases) 里 |
-| `off` | 停用 MofuBot，保留数据 |
+| 不设置 | 首次部署按最新版本引导并启用 `mofubot-updater`；之后主容器由后台本机更新器管理，站点发版不覆盖 |
+| `ghcr.io/vod-studio/mofubot@sha256:…` | 强制将主容器与更新器都固定到这个镜像摘要（写在它的 [Release](https://github.com/VOD-Studio/MofuBot/releases) 里） |
+| `off` | 停用 MofuBot 与更新器，保留数据 |
 
 改完变量后同样重新部署当前版本。
 
-数据保存在 `violet_mofubot_data` 卷，与上述文件一起备份。nginx 把 `/mofubot/` 转发给它，站点接口 `/mofubot/v1/site` 不对公网开放；容器不接入数据库所在的网络。
+数据保存在 `violet_mofubot_data` 卷，与上述文件一起备份。nginx 把 `/mofubot/` 动态转发给它，站点接口 `/mofubot/v1/site` 不对公网开放；容器不接入数据库所在的网络。
 
 MofuBot 的模型对话、语音识别/合成与在线表情下载经 `HTTPS_PROXY=http://host.containers.internal:20172` 外呼。首次创建 `violet_mofubot` 网络后，须在宿主机为其网桥网关启用 `socat-v2ray@<网关IP>.service`，否则后台会写“连不上服务器设置的代理”。写“连接对方服务器时被断开”时代理是通的，多半是 v2rayA 的境外节点不稳定；配置命令见 [服务器级代理组件](manual-deploy.md#服务器级代理组件api-与-mofubot-外呼)。
 

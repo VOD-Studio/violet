@@ -151,14 +151,24 @@ curl -sS -o /dev/null -w '%{http_code}\n' -x http://10.89.0.1:20172 https://www.
 
 ### 前置条件
 
-1. **暴露 podman sock**：api 容器需调宿主 podman daemon 起隔离容器。
+1. **暴露 podman sock（代码运行器与 MofuBot 更新器共用）**：api 与 `mofubot-updater` 容器均以 UID `65532` 调宿主 podman daemon。
    ```bash
    # 启用 podman system service（暴露 sock，持久化需 enable --now）
    ssh rua "sudo systemctl enable --now podman.socket"
    # 验证 sock 可连
    ssh rua "sudo curl -sf --unix-socket /run/podman/podman.sock http://localhost/v4.0.0/libpod/info >/dev/null && echo OK"
    ```
-   podman 的 docker-compat sock 通常在 `/run/podman/podman.sock`。
+   podman 的 docker-compat sock 通常在 `/run/podman/podman.sock`。国内机使用 `mofubot-updater` 经该 socket 拉取 `ghcr.io` 镜像时，需为 `podman.service` 配置本地代理（重启 `podman.service` 不会中断运行中的容器）：
+   ```bash
+   sudo mkdir -p /etc/systemd/system/podman.service.d
+   cat <<'EOF' | sudo tee /etc/systemd/system/podman.service.d/proxy.conf
+   [Service]
+   Environment="HTTP_PROXY=http://127.0.0.1:20171"
+   Environment="HTTPS_PROXY=http://127.0.0.1:20171"
+   Environment="NO_PROXY=localhost,127.0.0.1,::1"
+   EOF
+   sudo systemctl daemon-reload && sudo systemctl restart podman.service
+   ```
 
 2. **准备 runner 镜像**：字面复用 ygggrasil 项目的 5 个镜像（python/node/go/rust/bun）。
    - 方式 A（跨项目同步）：在 yggdrasil 项目跑 `docker/build-runners.sh` 构建 → `docker save | gzip` → scp → 服务器 `podman load`。
