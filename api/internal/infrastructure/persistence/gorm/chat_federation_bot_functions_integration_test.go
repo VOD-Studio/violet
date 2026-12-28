@@ -2,6 +2,7 @@ package gorm
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	appchat "violet-api/internal/application/chat"
+	domainchat "violet-api/internal/domain/chat"
 	"violet-api/internal/domain/shared"
 	"violet-api/internal/infrastructure/persistence/gorm/model"
 	chathttp "violet-api/internal/interfaces/http/handler/chat"
@@ -34,8 +36,24 @@ func TestChatFederationBotRoomNotifications(t *testing.T) {
 		ActorLocalUserID: owner.String(), FederationRoomID: "01J9Z8NOTIFYROOM@" + domain, OwnerDomain: domain, Role: v1.FederationRoleOwner,
 	})
 	require.NoError(t, err)
+	isMuted := func(actor shared.ID) bool {
+		t.Helper()
+		var m model.ChatConversationMember
+		require.NoError(t, db.Take(&m, "conversation_id = ? AND user_id = ?", room, actor.UUID()).Error)
+		return m.IsMuted
+	}
+	var observed []bool
+	publish := func(_ context.Context, events []domainchat.Event) {
+		require.Len(t, events, 1)
+		event := events[0]
+		require.Equal(t, domainchat.EventMemberChanged, event.Type)
+		require.Equal(t, member, event.UserID)
+		require.Equal(t, room.String(), event.Payload["conversation_id"])
+		require.Equal(t, member.String(), event.Payload["user_id"])
+		observed = append(observed, isMuted(member))
+	}
 	functions := appchat.NewFederationBotFunctions(repo, nil, nil, nil, true)
-	adapter := chathttp.FederationAdapter(repo, secret, t.TempDir(), nil, nil, nil, nil, functions)
+	adapter := chathttp.FederationAdapter(repo, secret, t.TempDir(), publish, nil, nil, nil, functions)
 	botAddress := "bot@peer.example"
 	call := func(action, callID string, actor shared.ID, muted bool, status int) *httptest.ResponseRecorder {
 		t.Helper()
@@ -52,12 +70,6 @@ func TestChatFederationBotRoomNotifications(t *testing.T) {
 		adapter.ServeHTTP(res, req)
 		require.Equal(t, status, res.Code, res.Body.String())
 		return res
-	}
-	isMuted := func(actor shared.ID) bool {
-		t.Helper()
-		var m model.ChatConversationMember
-		require.NoError(t, db.Take(&m, "conversation_id = ? AND user_id = ?", room, actor.UUID()).Error)
-		return m.IsMuted
 	}
 	const first, second, third = "01J9Z8NOTIFYFIRST", "01J9Z8NOTIFYSECOND", "01J9Z8NOTIFYTHIRD"
 
@@ -97,4 +109,10 @@ func TestChatFederationBotRoomNotifications(t *testing.T) {
 	retry = call("execute", first, member, true, http.StatusOK)
 	require.JSONEq(t, applied.Body.String(), retry.Body.String())
 	require.False(t, isMuted(owner), "archived room cannot be changed")
+	require.Equal(t, []bool{true, false}, observed, "only committed changes notify the confirming member")
+	var recipients []uuid.UUID
+	require.NoError(t, db.Model(&model.ChatEvent{}).
+		Where("event_type = ? AND payload->>'conversation_id' = ?", domainchat.EventMemberChanged, room.String()).
+		Pluck("user_id", &recipients).Error)
+	require.Equal(t, []uuid.UUID{member.UUID(), member.UUID()}, recipients, "reconnects must not replay duplicate or private events to other members")
 }

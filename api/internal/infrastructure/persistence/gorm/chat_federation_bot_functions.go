@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	chat "violet-api/internal/domain/chat"
+	"violet-api/internal/domain/shared"
 )
 
 func (r *ChatFederationRepository) CheckRoomNotificationActor(ctx context.Context, room, actor uuid.UUID) error {
@@ -21,8 +22,9 @@ func (r *ChatFederationRepository) CheckRoomNotificationActor(ctx context.Contex
 	return r.roomNotificationActor(db, current, room, actor)
 }
 
-func (r *ChatFederationRepository) ApplyRoomNotification(ctx context.Context, callID, bot string, room, actor uuid.UUID, muted bool) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+func (r *ChatFederationRepository) ApplyRoomNotification(ctx context.Context, callID, bot string, room, actor uuid.UUID, muted bool) ([]chat.Event, error) {
+	var events []chat.Event
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Reserve before checking mutable permissions. A failed first attempt rolls back
 		// the receipt; a completed one can only be replayed with the same input.
 		result := tx.Exec(`INSERT INTO chat_federation_notification_calls (call_id, bot_federation_id, room_id, actor_id, muted)
@@ -49,12 +51,19 @@ func (r *ChatFederationRepository) ApplyRoomNotification(ctx context.Context, ca
 		if err := r.roomNotificationActor(tx.Clauses(clause.Locking{Strength: "SHARE"}), current, room, actor); err != nil {
 			return err
 		}
-		err = setMemberMuted(tx, room, actor, muted)
-		if errors.Is(err, chat.ErrMemberNotFound) {
-			return federationForbidden
+		if err := setMemberMuted(tx, room, actor, muted); err != nil {
+			if errors.Is(err, chat.ErrMemberNotFound) {
+				return federationForbidden
+			}
+			return err
 		}
+		// 通知偏好属于本人，不向其他群成员广播。
+		events, err = saveEvents(tx, []shared.ID{shared.IDFromUUID(actor)}, chat.EventMemberChanged, map[string]any{
+			"conversation_id": room.String(), "user_id": actor.String(),
+		})
 		return err
 	})
+	return events, err
 }
 
 func (r *ChatFederationRepository) roomNotificationActor(db *gorm.DB, current v1.Room, room, actor uuid.UUID) error {

@@ -31,7 +31,8 @@ type botCommandList struct {
 // functions 给出本站开放给对端机器人的清单；非 nil 的空清单仍声明该扩展。
 func FederationAdapter(repo appchat.FederationStore, secret, uploadDir string, publish func(context.Context, []domainchat.Event),
 	publishEphemeral func(uuid.UUID, v1.EphemeralEventRequest, []appchat.FederationEphemeralRecipient), received func(v1.WriteMessageRequest),
-	commands func(ctx context.Context, botID, conversationID shared.ID) ([]appchat.BotCommand, error), functions *appchat.FederationBotFunctions) http.Handler {
+	commands func(ctx context.Context, botID, conversationID shared.ID) ([]appchat.BotCommand, error), functions *appchat.FederationBotFunctions,
+) http.Handler {
 	r := chi.NewRouter()
 	want := sha256.Sum256([]byte(secret))
 	r.Use(func(next http.Handler) http.Handler {
@@ -67,7 +68,7 @@ func FederationAdapter(repo appchat.FederationStore, secret, uploadDir string, p
 			r.Post("/bot-functions/{name}/preview", adapterInput(func(req *http.Request, in v1.BotFunctionCall) (v1.BotFunctionPreview, error) {
 				return functions.Preview(req.Context(), chi.URLParam(req, "name"), in)
 			}))
-			r.Post("/bot-functions/{name}/execute", adapterInput(func(req *http.Request, in v1.BotFunctionCall) (v1.BotFunctionResult, error) {
+			r.Post("/bot-functions/{name}/execute", adapterGlobalWrite(publish, func(req *http.Request, in v1.BotFunctionCall) (v1.BotFunctionResult, []domainchat.Event, error) {
 				return functions.Execute(req.Context(), chi.URLParam(req, "name"), in)
 			}))
 		}
@@ -139,7 +140,8 @@ func FederationAdapter(repo appchat.FederationStore, secret, uploadDir string, p
 			}))
 			r.Delete("/federation", adapterRoomInput(func(req *http.Request, room uuid.UUID, in struct {
 				Actor string `json:"actor_local_user_id"`
-			}) (v1.Room, error) {
+			},
+			) (v1.Room, error) {
 				return repo.Disable(req.Context(), room, in.Actor)
 			}))
 			r.Post("/invitations", adapterRoomInput(func(req *http.Request, room uuid.UUID, in v1.InviteRemoteUserRequest) (v1.InvitationRecord, error) {

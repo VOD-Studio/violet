@@ -9,13 +9,15 @@ import (
 
 	v1 "github.com/VOD-Studio/kizuna/adapter/v1"
 	"github.com/google/uuid"
+
+	domainchat "violet-api/internal/domain/chat"
 )
 
 const federationRoomNotifications = "violet.room_notifications"
 
 type roomNotificationCallStore interface {
 	CheckRoomNotificationActor(ctx context.Context, room, actor uuid.UUID) error
-	ApplyRoomNotification(ctx context.Context, callID, bot string, room, actor uuid.UUID, muted bool) error
+	ApplyRoomNotification(ctx context.Context, callID, bot string, room, actor uuid.UUID, muted bool) ([]domainchat.Event, error)
 }
 
 // FederationBotFunctionList carries the site policy added after the pinned v1 package.
@@ -83,15 +85,16 @@ func (s *FederationBotFunctions) Preview(ctx context.Context, name string, in v1
 	}, nil
 }
 
-func (s *FederationBotFunctions) Execute(ctx context.Context, name string, in v1.BotFunctionCall) (v1.BotFunctionResult, error) {
+func (s *FederationBotFunctions) Execute(ctx context.Context, name string, in v1.BotFunctionCall) (v1.BotFunctionResult, []domainchat.Event, error) {
 	call, err := s.roomNotificationCall(name, in)
 	if err != nil {
-		return v1.BotFunctionResult{}, err
+		return v1.BotFunctionResult{}, nil, err
 	}
-	if err := s.store.ApplyRoomNotification(ctx, in.CallID, in.BotFederationID, call.room, call.actor, call.muted); err != nil {
-		return v1.BotFunctionResult{}, err
+	events, err := s.store.ApplyRoomNotification(ctx, in.CallID, in.BotFederationID, call.room, call.actor, call.muted)
+	if err != nil {
+		return v1.BotFunctionResult{}, nil, err
 	}
-	return v1.BotFunctionResult{Status: v1.CardDone, Note: "已更新确认者的本群通知设置"}, nil
+	return v1.BotFunctionResult{Status: v1.CardDone, Note: "已更新确认者的本群通知设置"}, events, nil
 }
 
 type roomNotificationCall struct {
