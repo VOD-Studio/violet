@@ -7,6 +7,25 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.49](https://github.com/VOD-Studio/violet/compare/v2.34.48...v2.34.49) (2026-12-27)
+
+
+### 新增
+
+* **chat:** 兼容联邦 kind=file 类型文件消息 ([c30d3fa](https://github.com/VOD-Studio/violet/commit/c30d3fad93d9037ac99b288faeaaec60f71726e5))
+* **media:** 支持机器人保存聊天文件附件 ([7c211aa](https://github.com/VOD-Studio/violet/commit/7c211aa00b26ceaa46e5499f24e2e37e26864b01))
+* **mofubot:** 支持站内聊天室双向收发文件 ([1e60df2](https://github.com/VOD-Studio/violet/commit/1e60df23dccf801a0216b14aa52caf64351ee313))
+* **mofubot:** 支持站内聊天室双向收发文件 ([e01a42e](https://github.com/VOD-Studio/violet/commit/e01a42e95908125a503defb2ee0a4dd753a50f83))
+
+
+### 修复
+
+* **chat:** 修复跨站机器人卡片渲染与聊天室退群代办 ([1bd814f](https://github.com/VOD-Studio/violet/commit/1bd814f51839601f1ebeb588c7b56a01d7df3ed8))
+* **chat:** 机器人发出的跨站卡片渲染为卡片组件 ([2f8f8fb](https://github.com/VOD-Studio/violet/commit/2f8f8fbdc58357781acd0dcd1ca056a7baec79f4))
+* **mofubot:** 校验出站文件协议上限并显式重置回退状态 ([59ef94f](https://github.com/VOD-Studio/violet/commit/59ef94f3ca3e2a17aa4279045c94bd4a2a22a416))
+* **mofubot:** 跨站群为本站成员提供退群并拒绝直接调用原始会话管理接口 ([7ac9779](https://github.com/VOD-Studio/violet/commit/7ac9779e0df5380de60cd877229c4f124606800e))
+* **mofubot:** 跨站群为本站成员预留退群功能槽位 ([da01241](https://github.com/VOD-Studio/violet/commit/da012418e53f2d5c9ab0f937e2a25c6927368241))
+
 ## [2.34.48](https://github.com/VOD-Studio/violet/compare/v2.34.47...v2.34.48) (2026-12-27)
 
 
