@@ -79,8 +79,8 @@ func (f *fakePeers) ClaimPeerCard(_ context.Context, cardID string) (string, err
 	return callID, nil
 }
 
-func peerFunction(name string, risk v1.FunctionRisk, scope v1.FunctionScope, ask v1.FunctionAsk, properties map[string]v1.ParameterSchema) v1.BotFunction {
-	return v1.BotFunction{Name: name, Title: "标题 " + name, Risk: risk, Scope: scope, Ask: ask, Parameters: &v1.ParameterSchema{Type: "object", Properties: properties}}
+func peerFunction(name string, risk v1.FunctionRisk, scope v1.FunctionScope, ask v1.FunctionAsk, properties map[string]v1.ParameterSchema) PeerFunction {
+	return PeerFunction{BotFunction: v1.BotFunction{Name: name, Title: "标题 " + name, Risk: risk, Scope: scope, Ask: ask, Parameters: &v1.ParameterSchema{Type: "object", Properties: properties}}}
 }
 
 func TestPeerFunctions(t *testing.T) {
@@ -96,9 +96,9 @@ func TestPeerFunctions(t *testing.T) {
 	text := v1.ParameterSchema{Type: "string"}
 	user, message := v1.ParameterSchema{Type: "string", Format: v1.ParameterFormatUser}, v1.ParameterSchema{Type: "string", Format: v1.ParameterFormatMessage}
 	peers := &fakePeers{host: "far.example", cards: map[string]string{}, grants: PeerGrants{
-		Functions: []v1.BotFunction{
+		Functions: []PeerFunction{
 			peerFunction("member.kick", v1.FunctionRiskDanger, v1.FunctionScopeRoom, v1.FunctionAskLocalAdmin, map[string]v1.ParameterSchema{"target": user, "reason": text}),
-			peerFunction("member.mute", v1.FunctionRiskConfirm, v1.FunctionScopeRoom, v1.FunctionAskLocalAdmin, map[string]v1.ParameterSchema{"target": user, "muted": {Type: "boolean"}, "muted_until": text}),
+			peerFunction("member.mute", v1.FunctionRiskConfirm, v1.FunctionScopeRoom, v1.FunctionAskLocalAdmin, map[string]v1.ParameterSchema{"target": user, "muted": {Type: "boolean"}, "muted_until": text, "reason": text}),
 			peerFunction("message.redact", v1.FunctionRiskWrite, v1.FunctionScopeRoom, v1.FunctionAskRoomAdmin, map[string]v1.ParameterSchema{"target": message}),
 			peerFunction("room.pins", v1.FunctionRiskWrite, v1.FunctionScopeRoom, v1.FunctionAskRoomAdmin, map[string]v1.ParameterSchema{"message_ids": {Type: "array", Items: &message}}),
 			peerFunction("game.start", v1.FunctionRiskConfirm, v1.FunctionScopeSite, v1.FunctionAskLocalUser, nil),
@@ -148,7 +148,7 @@ func TestPeerFunctions(t *testing.T) {
 	peers.host = "far.example"
 
 	savedFunctions := peers.grants.Functions
-	many := make([]v1.BotFunction, 0, maxChatFunctions)
+	many := make([]PeerFunction, 0, maxChatFunctions)
 	for i := range maxChatFunctions {
 		many = append(many, peerFunction("custom.f"+strconv.Itoa(i), v1.FunctionRiskWrite, v1.FunctionScopeRoom, v1.FunctionAskRoomAdmin, nil))
 	}
@@ -246,7 +246,7 @@ func TestPeerFunctions(t *testing.T) {
 
 	before := len(peers.called)
 	for name, refused := range map[string]Result{
-		"没有获准":       use(twinA, "peer_game_start", `{}`),
+		"没有获准":       use(twinA, peerName("game.start", ""), `{}`),
 		"禁言时长为零":     use(twinA, "peer_member_mute", `{"target":"mallory@far","muted":true,"minutes":0}`),
 		"禁言时长不是整数":   use(twinA, "peer_member_mute", `{"target":"mallory@far","muted":true,"minutes":"一会儿"}`),
 		"禁言时长太长":     use(twinA, "peer_member_mute", `{"target":"mallory@far","muted":true,"minutes":999999999999}`),

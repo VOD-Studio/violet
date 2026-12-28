@@ -23,13 +23,14 @@ func TestChatPolicyBeforeResuming(t *testing.T) {
 			http.Error(w, "unknown site", http.StatusUnauthorized)
 			return
 		}
-		_, _ = io.WriteString(w, `{"enabled":true,"admins_only":true}`)
+		_, _ = io.WriteString(w, `{"enabled":true,"admins_only":true,"peer_admins_only":{"open.example":false,"restricted.example":true}}`)
 	}))
 	defer server.Close()
 	policy, err := NewClient(server.URL, "key").ChatPolicy(t.Context())
 	require.NoError(t, err)
 	require.True(t, policy.Enabled)
 	require.True(t, policy.AdminsOnly)
+	require.Equal(t, map[string]bool{"open.example": false, "restricted.example": true}, policy.PeerAdminsOnly)
 	_, err = NewClient(server.URL, "wrong").ChatPolicy(t.Context())
 	require.Error(t, err, "不能把查询失败当成允许所有人指挥")
 }

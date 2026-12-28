@@ -29,6 +29,8 @@ type fakeSites struct {
 	cards          map[string]appchat.FederationCard
 	roomQueries    []shared.ID
 	withdrawnRooms []shared.ID
+	releases       []testRelease
+	releaseErr     error
 }
 
 func (f *fakeSites) Sites(context.Context) ([]string, error) {
@@ -65,6 +67,17 @@ func (f *fakeSites) WithdrawRoomGrants(ctx context.Context, room, _ shared.ID) e
 	return ctx.Err()
 }
 
+type testRelease struct {
+	site      string
+	room, bot shared.ID
+	functions []string
+}
+
+func (f *fakeSites) ReleaseGrants(_ context.Context, site string, room, bot shared.ID, functions []string) (PeerGrants, error) {
+	f.releases = append(f.releases, testRelease{site, room, bot, functions})
+	return PeerGrants{}, f.releaseErr
+}
+
 // 管理员在 MofuBot 后台查看、申请和撤回自动账号在其他站点的权限。
 func TestManageGrants(t *testing.T) {
 	s, _, _ := setup(t)
@@ -73,7 +86,7 @@ func TestManageGrants(t *testing.T) {
 	s.client = bot
 	now := time.Now()
 	expiry, lapsed := now.Add(7*24*time.Hour), now.Add(-time.Hour)
-	functions := []v1.BotFunction{
+	functions := []PeerFunction{
 		peerFunction("message.redact", v1.FunctionRiskWrite, v1.FunctionScopeRoom, v1.FunctionAskRoomAdmin, nil),
 		peerFunction("member.kick", v1.FunctionRiskDanger, v1.FunctionScopeRoom, v1.FunctionAskLocalAdmin, nil),
 		peerFunction("room.pins", v1.FunctionRiskWrite, v1.FunctionScopeRoom, v1.FunctionAskRoomAdmin, nil),
@@ -99,20 +112,21 @@ func TestManageGrants(t *testing.T) {
 	require.Len(t, list.Sites, 3)
 	far := list.Sites[0]
 	assert.Equal(t, []GrantFunction{
-		{Name: "message.redact", Title: "标题 message.redact", Granted: true, Permanent: true},
-		{Name: "member.kick", Title: "标题 member.kick", Confirm: true},
-		{Name: "post.create", Title: "标题 post.create", SiteOnly: true, Granted: true, ExpiresAt: &expiry},
-	}, far.Functions, "置顶列表读不到，不提供；无期限和有期限的授权分开展示")
+		{Name: "message.redact", Title: "标题 message.redact", Ask: "room_admin", Granted: true, Permanent: true},
+		{Name: "member.kick", Title: "标题 member.kick", Ask: "local_admin", Confirm: true, ExpiresAt: &lapsed},
+		{Name: "room.pins", Title: "标题 room.pins", Ask: "room_admin"},
+		{Name: "post.create", Title: "标题 post.create", Ask: "local_admin", SiteOnly: true, Granted: true, ExpiresAt: &expiry},
+	}, far.Functions, "后台透传目录；生效、失效和无期限授权分开展示")
 	assert.Equal(t, "expired", far.Request.Status, "过了期限的申请不再算等答复")
-	assert.Equal(t, []string{"member.kick"}, far.Request.Functions)
+	assert.Equal(t, []string{"member.kick", "room.pins"}, far.Request.Functions)
 	assert.Contains(t, list.Sites[1].Problem, "还不支持")
 	assert.NotEmpty(t, list.Sites[2].Problem, "一个站点查不到，不影响其他站点")
-	assert.NotNil(t, list.Sites[2].Functions)
+	assert.Nil(t, list.Sites[2].Functions, "查询失败不能显示为对端明确关闭全部功能")
 
 	require.Nil(t, ask(GrantsRequest{Action: "request", Site: "far.example", Functions: []string{"member.kick"}, Reason: "帮忙管管广告"}).Error)
 	assert.Equal(t, []PeerGrantRequest{{Scope: "site", Functions: []string{"member.kick"}, Reason: "帮忙管管广告"}}, sites.asked)
 	require.Nil(t, ask(GrantsRequest{Action: "request", Site: "far.example", All: true}).Error)
-	assert.Equal(t, PeerGrantRequest{Scope: "site", Functions: []string{"message.redact", "member.kick", "post.create"}}, sites.asked[1],
+	assert.Equal(t, PeerGrantRequest{Scope: "site", Functions: []string{"message.redact", "member.kick", "room.pins", "post.create"}}, sites.asked[1],
 		"全选也只申请后台展示的功能")
 
 	refused := func(code string, want GrantsRequest) {
@@ -122,7 +136,7 @@ func TestManageGrants(t *testing.T) {
 		assert.Equal(t, code, result.Error.Code)
 	}
 	refused("not_found", GrantsRequest{Action: "request", Site: "stranger.example", All: true})
-	refused("invalid_arguments", GrantsRequest{Action: "request", Site: "far.example", Functions: []string{"room.pins"}})
+	refused("invalid_arguments", GrantsRequest{Action: "request", Site: "far.example", Functions: []string{"missing.function"}})
 	refused("invalid_arguments", GrantsRequest{Action: "request", Site: "far.example"})
 	refused("unavailable", GrantsRequest{Action: "request", Site: "old.example", All: true})
 	sites.inRoom = false
@@ -171,9 +185,9 @@ func TestManageRoomGrants(t *testing.T) {
 	sites := &fakeSites{
 		fakePeers:   &fakePeers{},
 		sharedRooms: map[string][]GrantRoom{"far.example": {firstRoom}, "old.example": {secondRoom}},
-		grants:      map[string]PeerGrants{"far.example": {Functions: []v1.BotFunction{siteOnly}, Request: pending("post.create")}},
+		grants:      map[string]PeerGrants{"far.example": {Functions: []PeerFunction{siteOnly}, Request: pending("post.create")}},
 		roomGrants: map[shared.ID]PeerGrants{first: {
-			Functions: []v1.BotFunction{roomOnly, siteOnly},
+			Functions: []PeerFunction{roomOnly, siteOnly},
 			Granted:   []PeerGranted{{Name: "post.create"}},
 			Request:   pending("message.redact"),
 		}},
@@ -204,8 +218,8 @@ func TestManageRoomGrants(t *testing.T) {
 	require.NotNil(t, got.Request)
 	assert.Equal(t, []string{"message.redact"}, got.Request.Functions, "群申请不能用全站申请兜底")
 	assert.Equal(t, []GrantFunction{
-		{Name: "message.redact", Title: "标题 message.redact"},
-		{Name: "post.create", Title: "标题 post.create", SiteOnly: true, Granted: true, Permanent: true},
+		{Name: "message.redact", Title: "标题 message.redact", Ask: "room_admin"},
+		{Name: "post.create", Title: "标题 post.create", Ask: "local_admin", SiteOnly: true, Granted: true, Permanent: true},
 	}, got.Functions, "群查询也应显示该群实际可用的全站授权")
 
 	for _, action := range []string{"room", "withdraw_room"} {

@@ -135,10 +135,11 @@ type Rooms struct {
 	outgoing *lanes
 	// avatar 是上一次换上的头像，只在 Introduce 排队的任务里读写。
 	avatar string
-	// peers、cards 与 sites 在没有接入 Kizuna 时为 nil。
-	peers PeerRooms
-	cards PeerCards
-	sites PeerSites
+	// 跨站端口在没有接入 Kizuna 时为 nil。
+	peers  PeerRooms
+	cards  PeerCards
+	sites  PeerSites
+	pauses PeerGrantPauses
 	// later 过一段时间再执行，测试时换成立即执行。
 	later func(time.Duration, func())
 }
@@ -337,10 +338,23 @@ func (r *Rooms) MessageSaved(conversation *domainchat.Conversation, message appc
 				return err
 			}
 		}
+		var hostErr error
+		if r.peers != nil && !direct {
+			lookup, cancel := context.WithTimeout(ctx, peerLookup)
+			in.Peer, hostErr = r.peers.Host(lookup, id)
+			cancel()
+		}
 		// 其他站点只认 @ 它或回复它的消息，其余的附上也用不了。
 		if !message.Sender.IsBot && !direct && !edited && (in.Message.Mentioned || in.Message.Quote != nil && in.Message.Quote.Self) {
-			if in.Functions, err = r.roomFunctions(ctx, conversation, bot.UserID(), message.Sender.ID); err != nil {
-				return err
+			switch {
+			case hostErr != nil:
+				in.FunctionNotes = "无法核实群所属站点，暂不提供群操作。"
+			case in.Peer != "":
+				in.Functions, in.FunctionNotes = r.peerFunctions(ctx, id, bot.UserID(), in.Peer, message.Sender.ID, in.Message.Sender.Admin)
+			default:
+				if in.Functions, err = r.localRoomFunctions(ctx, conversation, message.Sender.ID); err != nil {
+					return err
+				}
 			}
 		}
 		return r.client.Chat(ctx, in)

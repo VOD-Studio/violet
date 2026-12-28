@@ -183,14 +183,24 @@ type Profile struct {
 type Incoming struct {
 	Room    Room    `json:"room"`
 	Message Message `json:"message"`
+	Peer    string  `json:"peer,omitempty"`
 	// Functions 只在回应这条消息时能用，来自本站的聊天室，或持有这个聊天室的其他站点。
-	Functions []ChatFunction `json:"functions,omitempty"`
+	Functions     []ChatFunction `json:"functions,omitempty"`
+	FunctionNotes string         `json:"function_notes,omitempty"`
 }
 
 // ChatPolicy 仅限制谁能指挥机器人，不替代群归属站的执行权限检查。
 type ChatPolicy struct {
-	Enabled    bool `json:"enabled"`
-	AdminsOnly bool `json:"admins_only"`
+	Enabled        bool            `json:"enabled"`
+	AdminsOnly     bool            `json:"admins_only"`
+	PeerAdminsOnly map[string]bool `json:"peer_admins_only,omitempty"`
+}
+
+func (p ChatPolicy) adminsOnly(peer string) bool {
+	if only, ok := p.PeerAdminsOnly[peer]; peer != "" && ok {
+		return only
+	}
+	return p.AdminsOnly
 }
 
 // CommandsRequest 询问一个聊天室里能用哪些命令。
