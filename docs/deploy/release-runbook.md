@@ -124,6 +124,23 @@ nginx 仅将 `/.well-known/kizuna` 与 `/_kizuna/` 转发到边车。发布检�
 
 图片、独立贴纸和文字中的图片表情由边车传输，单个文件上限为 10 MiB。支持图片的对端可拉取发件站点存储的表情，内置 Unicode 表情以字符发送。群成员可在房间详情拍一拍，群持有站点的成员可发起投票。投票结果由持有站点确认后同步。
 
+### Violet 持有群的跨站机器人功能
+
+先备份双方边车数据卷并升级双方站点适配器与 Kizuna，再升级 MofuBot。Violet 迁移 `210` 保存暂停状态。两端边车须支持 `builtins`、`approval`、`delegation` 和交还授权；旧边车可能仍开放其内置功能。授权不会自动增加委托；功能版本变化后须重新申请。
+
+含 API 的发布可通过仓库变量 `KIZUNA_IMAGE` 指定正式发布的 `ghcr.io/vod-studio/kizuna@sha256:` 加 64 位小写十六进制摘要；不能使用 `latest` 或版本标签。留空使用 Compose 固定版本，启用上述策略前请确认它支持新协议。仅发 Web 沿用当前摘要，回滚用目标版本归档的摘要。部署会核对实际运行的镜像。
+
+以下持有方设置写在服务器的 `.env` 中，重建 API 容器后生效。
+
+| 环境变量 | 默认开放 | 如何关闭 |
+| --- | --- | --- |
+| `KIZUNA_BOT_BUILTINS` | `member.kick,member.mute,message.redact` | `[]` 关闭全部标准功能 |
+| `KIZUNA_BOT_APPROVAL` | `member.mute,message.redact` | `[]` 不允许非群管请求单次审批 |
+| `KIZUNA_BOT_DELEGATION` | `member.mute,message.redact` | `[]` 不允许委托机器人来源站的管理员 |
+| `KIZUNA_BOT_ROOM_NOTIFICATIONS` | `true`：允许仍在群里的本站真人用本人账号确认，静音或恢复自己的群通知 | `false` 关闭此功能 |
+
+前三项接受逗号分隔的名称。Violet 不开放 `room.update` 和 `room.pins`。审批和委托只适用于已列在 `KIZUNA_BOT_BUILTINS` 的标准功能，不代表机器人已授权；委托还须持有方在批准授权时明确同意。自定义通知功能不接受这两种特例，也不会禁言群成员。
+
 ## MofuBot 智能助手
 
 [MofuBot](https://github.com/VOD-Studio/MofuBot) 随站点首次部署一同拉起主容器 `violet-mofubot` 与同网桥内的独立容器更新器 `violet-mofubot-updater`，不需要准备额外的 GitHub Token 或 Secret。

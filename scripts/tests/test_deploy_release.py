@@ -104,6 +104,8 @@ class FakeDeployment(DEPLOY.Deployment):
             if self.fail_migration:
                 raise DEPLOY.DeployError("migration failure")
             self.schema_version = max(self.schema_version, 11)
+        if arguments[0] == "up" and arguments[-1] == "kizuna" and manifest.get("kizuna_image"):
+            self.live["kizuna"] = self.inspect_image(manifest["kizuna_image"])
         if arguments[0] == "up" and arguments[-1] == "mofubot":
             self.mofubot_images.append(manifest["mofubot_image"])
             failure, self.fail_mofubot = self.fail_mofubot, None
@@ -317,6 +319,33 @@ class Transactions(unittest.TestCase):
         volume = ["compose", "run", "--rm", "--no-deps", "kizuna-volume-init"]
         self.assertLess(commands.index(volume), commands.index(started))
         self.assertIn(["compose", "pull", "kizuna"], commands)
+
+    def test_kizuna_image_is_pinned_with_the_api_and_preserved_on_web_release(self):
+        (self.source / "deploy/nginx/kizuna.conf").write_text("kizuna nginx")
+        image = "ghcr.io/vod-studio/kizuna@sha256:" + "f" * 64
+        with mock.patch.dict(os.environ, {"KIZUNA_DOMAIN": "federation.example", "KIZUNA_IMAGE": image}):
+            self.deployment.execute()
+        self.assertEqual(self.current()["kizuna_image"], image)
+        override = json.loads(self.deployment.images_file.read_text())["services"]["kizuna"]
+        self.assertEqual(override["image"], image)
+        self.assertIn("violet.kizuna.config-sha256", override["labels"])
+
+        self.args.component = "web"
+        DEPLOY.write_json(self.manifest, {**self.candidate, "version": "v1.2.0"})
+        with mock.patch.dict(os.environ, {"KIZUNA_IMAGE": image.replace("f" * 64, "a" * 64)}):
+            self.deployment.execute()
+        self.assertEqual(self.current()["kizuna_image"], image)
+        self.deployment.live["kizuna"] = "sha256:" + "0" * 64
+        with self.assertRaisesRegex(DEPLOY.DeployError, "Wrong kizuna image"):
+            self.deployment.verify(self.current())
+
+    def test_kizuna_rejects_tags_and_other_registries_before_migration(self):
+        for image in ("ghcr.io/vod-studio/kizuna:latest", "registry.example/kizuna@sha256:" + "f" * 64):
+            with self.subTest(image=image), mock.patch.dict(os.environ, {
+                "KIZUNA_DOMAIN": "federation.example", "KIZUNA_IMAGE": image,
+            }), self.assertRaisesRegex(DEPLOY.DeployError, "KIZUNA_IMAGE"):
+                self.deployment.execute()
+        self.assertEqual(self.deployment.migrate_count, 0)
 
     def test_kizuna_config_change_recreates_the_sidecar(self):
         (self.source / "deploy/nginx/kizuna.conf").write_text("kizuna nginx")

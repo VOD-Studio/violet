@@ -302,6 +302,7 @@ jobs:
           RESUME: ${{ inputs.resume || false }}
           COMPONENT: ${{ inputs.component || 'both' }}
           KIZUNA_DOMAIN: ${{ vars.KIZUNA_DOMAIN }}
+          KIZUNA_IMAGE: ${{ vars.KIZUNA_IMAGE }}
           MOFUBOT_IMAGE: ${{ steps.mofubot.outputs.image }}
           MOFUBOT_BOOTSTRAP_IMAGE: ${{ steps.mofubot.outputs.bootstrap }}
           MOFUBOT_COVER_IMAGE: ${{ steps.mofubot.outputs.cover }}
