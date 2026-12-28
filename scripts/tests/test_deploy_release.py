@@ -642,6 +642,31 @@ class Transactions(unittest.TestCase):
         with self.assertRaisesRegex(DEPLOY.DeployError, "GHCR digest"):
             self.deploy_mofubot_with_updater(bootstrap="ghcr.io/vod-studio/mofubot:latest")
 
+    def test_rollback_to_pre_updater_release_preserves_running_mofubot(self):
+        # 1. 先发布一个不含 mofubot-updater 的旧站点版本。
+        self.deploy_mofubot("a")
+        pre_updater = self.current()["version"]
+
+        # 2. 升级到启用 mofubot-updater 的新版本，并模拟主容器已通过后台更新到 c*64。
+        self.candidate = dict(self.candidate, version="v1.2.0", revision=NEW_REVISION)
+        DEPLOY.write_json(self.manifest, self.candidate)
+        self.restart_deployment()
+        self.deploy_mofubot_with_updater(bootstrap=self.MOFUBOT + "b" * 64)
+        self.deployment.mofubot_container = {
+            "Image": "sha256:" + "c" * 64,
+            "State": {"StartedAt": "2026-12-28T00:00:00Z", "Running": True},
+        }
+
+        # 3. 回滚到不含 mofubot-updater 的旧版本：仅停止更新器，不得用过期摘要重建运行中的 MofuBot。
+        self.args.rollback = pre_updater
+        self.restart_deployment()
+        self.deployment.execute()
+        self.assertNotIn(self.MOFUBOT_UP, self.deployment.commands)
+        self.assertIn(["docker", "stop", "violet-mofubot-updater"], self.deployment.commands)
+        self.assertIsNone(self.current()["mofubot_updater_image"])
+        self.assertEqual(self.deployment.mofubot_container["Image"], "sha256:" + "c" * 64)
+        self.assertEqual(self.nginx.read_text().count("mofubot nginx"), 1)
+
     def restart_deployment(self):
         previous = self.deployment
         self.deployment = FakeDeployment(self.args)

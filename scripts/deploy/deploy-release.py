@@ -261,7 +261,8 @@ class Deployment:
                 return None, None, True
             image = previous.get("mofubot_image")
             updater = previous.get("mofubot_updater_image") if image and has_updater else None
-            touch = not (image and updater and self.mofubot_running())
+            # 回滚不降级已在运行的 MofuBot（包括回滚到不含 mofubot-updater 的旧版，此时仅停用更新器）。
+            touch = not (image and self.mofubot_running())
             return image, updater, touch
 
         if self.args.component == "web":
