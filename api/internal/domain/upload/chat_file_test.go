@@ -15,7 +15,10 @@ func TestCheckChatFile(t *testing.T) {
 		{"表.xlsx", "PK\x03\x04", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"},
 		{"旧表.xls", "\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "application/vnd.ms-excel"},
 		{"说明.txt", "\xc4\xe3\xba\xc3", "text/plain"}, // GBK
-		{"README.md", "# 标题", "text/markdown"},
+		{"README.md", "# 标题\n<div>示例</div>", "text/markdown"},
+		{"page.html", "<!DOCTYPE html><html><body>hi</body></html>", "text/html"},
+		{"app.ts", "export const x: number = 1;\n", "text/typescript"},
+		{"main.py", "print('hello')\n", "text/x-python"},
 		{"原图.png", png, "image/png"},
 	} {
 		mime, err := CheckChatFile(tc.name, []byte(tc.content))
@@ -23,12 +26,12 @@ func TestCheckChatFile(t *testing.T) {
 		require.Equal(t, tc.mime, mime)
 	}
 	for _, tc := range []struct{ name, content string }{
-		{"page.html", "<html>"},
 		{"icon.svg", "<svg>"},
 		{"run.exe", "MZ"},
 		{"没有扩展名", "text"},
 		{"假的.pdf", "<html><script>"},
 		{"假的.zip", "MZ\x90\x00"},
+		{"假的.html", "\x7fELF\x00\x01"},
 		{"网页.txt", "<!DOCTYPE html><script>"},
 		{"矢量.txt", " <svg onload=alert(1)>"},
 		{"程序.txt", "\x7fELF\x00\x01"},
