@@ -143,25 +143,36 @@ func (s *Service) pushBotReply(ctx context.Context, message *domainchat.Message,
 	if err != nil {
 		return err
 	}
-	fill := func(frame EventDTO) EventDTO {
+	fill := func(frame EventDTO, recipient domainshared.ID) EventDTO {
 		frame.Data["content"], frame.Data["bot_reply"] = dto.Content, dto.BotReply
 		if len(dto.Mentions) > 0 {
 			frame.Data["mentions"] = dto.Mentions
 		}
 		if len(dto.CustomEmote) > 0 {
-			frame.CustomEmote = dto.CustomEmote
+			if emotes, emoteErr := s.resolveCustomEmote(ctx, dto.Content, recipient); emoteErr == nil && len(emotes) > 0 {
+				frame.CustomEmote = emotes
+			}
 		}
 		return frame
 	}
 	if message.BotReply().Settled() {
 		for _, event := range events {
-			s.notifier.Push(event.UserID, fill(eventEnvelope(event)))
+			s.notifier.Push(event.UserID, fill(eventEnvelope(event), event.UserID))
 		}
 		return nil
 	}
-	frame := fill(EventDTO{Type: string(domainchat.EventMessageUpdated), Version: 1, OccurredAt: s.now().Format(time.RFC3339Nano), Data: base})
+	nowStr := s.now().Format(time.RFC3339Nano)
 	for _, id := range recipients {
-		s.notifier.Push(id, frame)
+		frame := EventDTO{
+			Type:       string(domainchat.EventMessageUpdated),
+			Version:    1,
+			OccurredAt: nowStr,
+			Data: map[string]any{
+				"conversation_id": message.ConversationID().String(),
+				"message_id":      message.ID().String(),
+			},
+		}
+		s.notifier.Push(id, fill(frame, id))
 	}
 	return nil
 }
