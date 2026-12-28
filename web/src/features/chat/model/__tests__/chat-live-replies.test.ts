@@ -87,12 +87,14 @@ it("发送者不在成员里时不显示", () => {
 	expect(contents()).toEqual([]);
 });
 
-it("正式消息先到达后，迟到的草稿不会再造出幽灵气泡", () => {
+it("正式消息先到达后，迟到的草稿不会再造出幽灵气泡，且墓碑到期后会清理", () => {
 	useChatLiveReplies.getState().settle("c1", "bot", "t-late", "m1");
 	receive({ txn_id: "t-late", rev: 5, content: "迟到的草稿" });
 	const merged = merge([final]);
 	expect(merged.live).toEqual([]);
 	expect(merged.settled[0].client_message_id).toBeUndefined();
+	vi.advanceTimersByTime(60_000);
+	expect(useChatLiveReplies.getState().replies.c1).toBeUndefined();
 });
 
 it("刷新页面半途接上草稿（rev > 1）时不再从头重打", () => {
