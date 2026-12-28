@@ -145,6 +145,12 @@ func (s *Service) pushBotReply(ctx context.Context, message *domainchat.Message,
 	}
 	fill := func(frame EventDTO) EventDTO {
 		frame.Data["content"], frame.Data["bot_reply"] = dto.Content, dto.BotReply
+		if len(dto.Mentions) > 0 {
+			frame.Data["mentions"] = dto.Mentions
+		}
+		if len(dto.CustomEmote) > 0 {
+			frame.CustomEmote = dto.CustomEmote
+		}
 		return frame
 	}
 	if message.BotReply().Settled() {

@@ -77,7 +77,7 @@ func federationBody(event string, content json.RawMessage, fallback string) (str
 			}
 			caption = appchat.SanitizeFederationText(caption)
 			caption = renderFederationEmojiTokens(caption, media.Items)
-			return shortText(caption, 4000), mediaType, nil
+			return shortText(caption, chat.MaxMessageContentLength), mediaType, nil
 		}
 		_ = json.Unmarshal(object["body"], &body)
 	case v1.EventExtSticker:
@@ -103,7 +103,7 @@ func federationBody(event string, content json.RawMessage, fallback string) (str
 			return "", "", invalidFederationInput
 		}
 		// 前缀由本站添加，不经过转义，读取时才认得出来。
-		return shortText(appchat.FederationCardPrefix+appchat.SanitizeFederationText(card.Title), 4000), msgType, nil
+		return shortText(appchat.FederationCardPrefix+appchat.SanitizeFederationText(card.Title), chat.MaxMessageContentLength), msgType, nil
 	}
 	if strings.TrimSpace(body) == "" {
 		body = fallback
@@ -113,7 +113,7 @@ func federationBody(event string, content json.RawMessage, fallback string) (str
 	}
 	body = appchat.SanitizeFederationText(body)
 	body = renderFederationEmojiTokens(body, media.Items)
-	return shortText(body, 4000), msgType, nil
+	return shortText(body, chat.MaxMessageContentLength), msgType, nil
 }
 
 // stripFederationMediaPlaceholderCaption 去除对端站点写入 caption 的纯媒体占位文本（如「[图片]」「[视频]」）。

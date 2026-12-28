@@ -139,7 +139,7 @@ const (
 	// MaxRoomTitleLength 房间名称最大字符数。
 	MaxRoomTitleLength = 80
 	// MaxMessageContentLength 文本消息最大字符数。
-	MaxMessageContentLength = 10_000
+	MaxMessageContentLength = 30_000
 	// MaxIdempotencyKeyLength 幂等键最大字节数。
 	MaxIdempotencyKeyLength = 128
 )

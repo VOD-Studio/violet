@@ -6,9 +6,11 @@ import (
 	"errors"
 	"io"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
@@ -290,7 +292,7 @@ func (r *Rooms) MessageSaved(conversation *domainchat.Conversation, message appc
 			return err
 		}
 		if message.ReplyTo != nil {
-			in.Message.ReplyTo, in.Message.Quote = message.ReplyTo.ID, quoted(message.ReplyTo, bot.UserID())
+			in.Message.ReplyTo, in.Message.Quote = message.ReplyTo.ID, r.quoted(ctx, message.ReplyTo, bot.UserID())
 		}
 		for _, user := range mentioned {
 			in.Message.Mentioned = in.Message.Mentioned || user.Equal(bot.UserID())
@@ -433,9 +435,34 @@ func messageText(m appchat.MessageDTO) string {
 	return clip(text+note, maxIncoming)
 }
 
-// quoted 转述被回复的消息，已删除的不转述。
-func quoted(reply *appchat.MessageReferenceDTO, bot shared.ID) *Quote {
+// quoted 转述被回复的消息，已删除的不转述；同时把被引用正文里的 @(username:uuid) 解析为显示名。
+func (r *Rooms) quoted(ctx context.Context, reply *appchat.MessageReferenceDTO, bot shared.ID) *Quote {
 	of := appchat.MessageDTO{Type: reply.Type, Content: reply.Content, IsDeleted: reply.IsDeleted}
+	if r != nil && r.Users != nil && strings.Contains(reply.Content, "@(") {
+		var ids []shared.ID
+		for _, match := range userMention.FindAllStringSubmatch(reply.Content, -1) {
+			if match[2] != "all" {
+				if id, err := shared.ParseID(match[2]); err == nil {
+					ids = append(ids, id)
+				}
+			}
+		}
+		if len(ids) > 0 {
+			if users, err := r.Users.FindByIDs(ctx, ids); err == nil && len(users) > 0 {
+				byID := make(map[string]*domainuser.User, len(users))
+				for _, u := range users {
+					byID[u.GetID().String()] = u
+				}
+				mentions := make(map[string]appchat.UserDTO)
+				for _, match := range userMention.FindAllStringSubmatch(reply.Content, -1) {
+					if u, ok := byID[match[2]]; ok {
+						mentions[match[0]] = appchat.UserDTO{ID: u.GetID().String(), Username: u.Username().String(), DisplayName: displayName(u)}
+					}
+				}
+				of.Mentions = mentions
+			}
+		}
+	}
 	if reply.Media != nil {
 		of.Media = []appchat.MediaDTO{*reply.Media}
 	}
@@ -617,12 +644,13 @@ func (r *Rooms) send(ctx context.Context, out Outgoing) error {
 		_, notice := r.Chat.SendBotMessage(ctx, in)
 		return errors.Join(err, notice)
 	}
-	post := func() error {
-		_, err := r.Chat.SendBotMessage(ctx, in)
+	post := func(msg appchat.SendMessageInput) error {
+		_, err := r.Chat.SendBotMessage(ctx, msg)
 		return err
 	}
+	streaming := out.Process != nil && (out.Process.State == "working" || out.Process.State == "writing")
 	if out.Process != nil {
-		post = func() error { return r.Chat.SaveBotReply(ctx, botReply(in, *out.Process)) }
+		post = func(msg appchat.SendMessageInput) error { return r.Chat.SaveBotReply(ctx, botReply(msg, *out.Process)) }
 	}
 	in.Content, err = r.mentions(ctx, out.Text, func(u *domainuser.User) string {
 		return "@(" + u.Username().String() + ":" + u.GetID().String() + ")"
@@ -630,7 +658,33 @@ func (r *Rooms) send(ctx context.Context, out Outgoing) error {
 	if err != nil {
 		return err
 	}
-	err = post()
+	sendChunks := func(base appchat.SendMessageInput) error {
+		if streaming {
+			base.Content = clip(base.Content, domainchat.MaxMessageContentLength)
+			return post(base)
+		}
+		chunks := splitBotContent(base.Content, domainchat.MaxMessageContentLength)
+		first := base
+		if len(chunks) > 0 {
+			first.Content = chunks[0]
+		}
+		if err := post(first); err != nil {
+			return err
+		}
+		for i := 1; i < len(chunks); i++ {
+			next := base
+			next.Content = chunks[i]
+			next.ReplyToID = shared.ID{}
+			if next.IdempotencyKey != "" {
+				next.IdempotencyKey = clip(next.IdempotencyKey+":part:"+strconv.Itoa(i), domainchat.MaxIdempotencyKeyLength)
+			}
+			if _, err := r.Chat.SendBotMessage(ctx, next); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	err = sendChunks(in)
 	if shared.IsDomainError(err, shared.CodeConflict) {
 		// 管理员已经删掉这条消息，剩下的内容不再发出。
 		return nil
@@ -639,10 +693,37 @@ func (r *Rooms) send(ctx context.Context, out Outgoing) error {
 		// 被 @ 的人已经离开或原消息已经删除时，改成普通文字再发一次。
 		in.ReplyToID = shared.ID{}
 		if in.Content, err = r.mentions(ctx, out.Text, func(u *domainuser.User) string { return "@" + displayName(u) }); err == nil {
-			err = post()
+			err = sendChunks(in)
 		}
 	}
 	return err
+}
+
+// splitBotContent 按字符数上限切分超长机器人回复，尽量在换行边界切分，防止触发单条消息长度上限。
+func splitBotContent(text string, limit int) []string {
+	if limit <= 0 || utf8.RuneCountInString(text) <= limit {
+		return []string{text}
+	}
+	var out []string
+	runes := []rune(text)
+	for len(runes) > limit {
+		cut := limit
+		for i := limit; i > limit/2; i-- {
+			if runes[i-1] == '\n' {
+				cut = i
+				break
+			}
+		}
+		part := strings.TrimRight(string(runes[:cut]), "\n")
+		if part != "" {
+			out = append(out, part)
+		}
+		runes = runes[cut:]
+	}
+	if rest := strings.TrimLeft(string(runes), "\n"); rest != "" {
+		out = append(out, rest)
+	}
+	return out
 }
 
 // sendMedia 保存并发出表情、图片或语音。

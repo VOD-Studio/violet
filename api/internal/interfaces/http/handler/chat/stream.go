@@ -32,13 +32,6 @@ func (h *StreamHandler) Stream(w http.ResponseWriter, r *http.Request) {
 		response.RespondError(w, r, err)
 		return
 	}
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("Connection", "keep-alive")
-	w.Header().Set("X-Accel-Buffering", "no")
-	w.WriteHeader(http.StatusOK)
-	flusher.Flush()
-
 	lastSequence := int64(0)
 	if value := r.Header.Get("Last-Event-ID"); value != "" {
 		lastSequence, err = strconv.ParseInt(value, 10, 64)
@@ -46,6 +39,19 @@ func (h *StreamHandler) Stream(w http.ResponseWriter, r *http.Request) {
 			lastSequence = 0
 		}
 	}
+
+	// 先注册订阅通道再 Flush 响应头和补发历史，避免客户端 onopen 触发回查或补发期间漏掉实时事件。
+	ch, cleanup := h.manager.Register(userID)
+	defer cleanup()
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	flusher.Flush()
+
+	maxReplayed := lastSequence
 	// 首连（无有效 Last-Event-ID）不重放历史：登录后的会话列表与未读数由客户端
 	// 全量拉取对账，从最老事件补发满额 limit 条只会让前端逐条失效查询，形成
 	// 每次登录约百次的请求风暴。补发只服务断线重连的对账。
@@ -53,13 +59,14 @@ func (h *StreamHandler) Stream(w http.ResponseWriter, r *http.Request) {
 		if events, replayErr := h.svc.EventsAfter(r.Context(), userID, lastSequence, 100); replayErr == nil {
 			for _, event := range events {
 				writeEvent(w, event)
+				if seq, parseErr := strconv.ParseInt(event.ID, 10, 64); parseErr == nil && seq > maxReplayed {
+					maxReplayed = seq
+				}
 			}
 			flusher.Flush()
 		}
 	}
 
-	ch, cleanup := h.manager.Register(userID)
-	defer cleanup()
 	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
 	for {
@@ -69,6 +76,11 @@ func (h *StreamHandler) Stream(w http.ResponseWriter, r *http.Request) {
 		case event, open := <-ch:
 			if !open {
 				return
+			}
+			if maxReplayed > 0 && event.ID != "" {
+				if seq, parseErr := strconv.ParseInt(event.ID, 10, 64); parseErr == nil && seq <= maxReplayed {
+					continue
+				}
 			}
 			writeEvent(w, event)
 			flusher.Flush()
