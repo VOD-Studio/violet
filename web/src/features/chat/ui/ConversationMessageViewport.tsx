@@ -90,14 +90,22 @@ export function ConversationMessageViewport({
 						<div
 							ref={scroll.topSentinelRef}
 							data-testid="chat-load-older-sentinel"
-							className="flex items-center justify-center gap-2 py-2 text-xs text-muted-foreground"
+							className="flex min-h-8 items-center justify-center gap-2 py-2 text-xs text-muted-foreground"
 						>
-							{loading.fetchingNext && (
-								<>
-									<Spinner size={16} aria-hidden="true" />
-									加载更早的消息…
-								</>
-							)}
+							<span
+								aria-hidden={!loading.fetchingNext}
+								className={cn(
+									"inline-flex items-center gap-2 transition-opacity duration-150 motion-reduce:transition-none",
+									loading.fetchingNext ? "opacity-100" : "opacity-0",
+								)}
+							>
+								{loading.fetchingNext && (
+									<>
+										<Spinner size={16} aria-hidden="true" />
+										加载更早的消息…
+									</>
+								)}
+							</span>
 						</div>
 					)}
 					{loading.failed && empty ? (

@@ -114,6 +114,8 @@ export function useConversationScroll({
 	const wasSyncingRef = useRef(false);
 	const pendingOlderMentionRef = useRef(false);
 	const unreadBoundaryPagesRef = useRef(0);
+	/** 当前批次的未读消息已被读到底部；分隔线原地保留不跳动，后续再有新一轮未读时才迁移位置。 */
+	const dividerReadThroughRef = useRef(false);
 	const latestUnreadRef = useRef(unreadCount);
 	latestUnreadRef.current = unreadCount;
 	const initialUnreadRef = useRef(unreadCount);
@@ -121,33 +123,59 @@ export function useConversationScroll({
 	const streamStatusRef = useRef(streamStatus);
 	streamStatusRef.current = streamStatus;
 
-	const scrollToBottom = useCallback((smooth = true, releaseUnreadBoundary = false) => {
-		const container = scrollContainerRef.current;
-		if (!container) {
-			return;
-		}
-		followLatestRef.current = true;
-		hiddenAnchorIDRef.current = null;
-		pendingOlderMentionRef.current = false;
-		setUnseenNewCount(0);
-		setUnreadAboveVisible(false);
-		setUnreadAboveDismissed(true);
-		if (releaseUnreadBoundary) {
-			setAwaitingUnreadBoundary(false);
-		}
-		if (smooth) {
-			setUnreadDividerAfterID(null);
-		}
-		container.scrollTo({
-			top: Math.max(0, container.scrollHeight - container.clientHeight),
-			behavior:
-				smooth &&
-				!container.closest('[data-motion="reduce"]') &&
-				!window.matchMedia("(prefers-reduced-motion: reduce)").matches
-					? "smooth"
-					: "auto",
+	const markCurrentMentionsRead = useCallback(() => {
+		const current = messagesRef.current;
+		if (current.length === 0) return;
+		setVisitedMentions((prev) => {
+			let changed = false;
+			for (const item of current) {
+				if (!prev.has(item.id) && messageMentionsUser(item, currentUserID)) {
+					changed = true;
+					break;
+				}
+			}
+			if (!changed) return prev;
+			const next = new Set(prev);
+			for (const item of current) {
+				if (messageMentionsUser(item, currentUserID)) {
+					next.add(item.id);
+				}
+			}
+			return next;
 		});
-	}, []);
+	}, [currentUserID]);
+
+	const scrollToBottom = useCallback(
+		(smooth = true, releaseUnreadBoundary = false) => {
+			const container = scrollContainerRef.current;
+			if (!container) {
+				return;
+			}
+			followLatestRef.current = true;
+			hiddenAnchorIDRef.current = null;
+			pendingOlderMentionRef.current = false;
+			setUnseenNewCount(0);
+			setUnreadAboveVisible(false);
+			setUnreadAboveDismissed(true);
+			if (releaseUnreadBoundary) {
+				setAwaitingUnreadBoundary(false);
+			}
+			if (smooth || releaseUnreadBoundary) {
+				dividerReadThroughRef.current = true;
+				markCurrentMentionsRead();
+			}
+			container.scrollTo({
+				top: Math.max(0, container.scrollHeight - container.clientHeight),
+				behavior:
+					smooth &&
+					!container.closest('[data-motion="reduce"]') &&
+					!window.matchMedia("(prefers-reduced-motion: reduce)").matches
+						? "smooth"
+						: "auto",
+			});
+		},
+		[markCurrentMentionsRead],
+	);
 
 	useAppearanceScrollFollow({
 		scrollRef: scrollContainerRef,
@@ -180,6 +208,7 @@ export function useConversationScroll({
 		hiddenAnchorIDRef.current = null;
 		pendingOlderMentionRef.current = false;
 		unreadBoundaryPagesRef.current = 0;
+		dividerReadThroughRef.current = false;
 		initialUnreadRef.current = latestUnreadRef.current;
 		if (resumeGraceTimerRef.current !== null) {
 			window.clearTimeout(resumeGraceTimerRef.current);
@@ -352,10 +381,12 @@ export function useConversationScroll({
 		if (newlyArrivedFromOthers.length > 0 && (isHiddenOrResuming || !followLatestRef.current)) {
 			// 在后台标签页或向上浏览时收到他人新消息：禁止自动滚到底部，保留当前阅读位置并插入未读分隔线
 			followLatestRef.current = false;
+			const anchor = hiddenAnchorIDRef.current ?? previousTailID ?? "__start__";
+			const readThrough = dividerReadThroughRef.current;
+			dividerReadThroughRef.current = false;
 			setUnseenNewCount((count) => count + newlyArrivedFromOthers.length);
-			setUnreadDividerAfterID(
-				(prev) => prev ?? hiddenAnchorIDRef.current ?? previousTailID ?? "__start__",
-			);
+			setUnreadAboveDismissed(false);
+			setUnreadDividerAfterID((prev) => (prev && !readThrough ? prev : anchor));
 			return;
 		}
 
@@ -488,10 +519,11 @@ export function useConversationScroll({
 			hiddenAnchorIDRef.current = null;
 			setUnseenNewCount(0);
 			if (scrolledDownToBottom) {
+				dividerReadThroughRef.current = true;
 				setAwaitingUnreadBoundary(false);
-				setUnreadDividerAfterID(null);
 				setUnreadAboveVisible(false);
 				setUnreadAboveDismissed(true);
+				markCurrentMentionsRead();
 			}
 		} else if (
 			scrollHeight === lastScrollPositionRef.current.height &&
@@ -502,7 +534,7 @@ export function useConversationScroll({
 		lastScrollPositionRef.current = { top: scrollTop, height: scrollHeight };
 		setShowScrollBottom(distance > 150);
 		checkUnreadAbove();
-	}, [checkUnreadAbove]);
+	}, [checkUnreadAbove, markCurrentMentionsRead]);
 
 	const pauseFollow = useCallback(() => {
 		followLatestRef.current = false;
