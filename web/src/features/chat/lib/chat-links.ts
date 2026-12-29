@@ -14,6 +14,7 @@ export type ChatLink =
 	| { kind: "bilibili"; href: string; key: string; ref: string; page?: number; start?: number }
 	| { kind: "zhihu"; href: string; key: string; label: string; id: string }
 	| { kind: "confirmation"; href: string; key: string; id: string }
+	| { kind: "mofubot-app"; href: string; key: string; path: string }
 	| { kind: "web"; href: string; key: string };
 
 const chatParser = unified().use(remarkParse).use(remarkChatInline);
@@ -135,6 +136,23 @@ export function classifyChatLink(href: string): ChatLink | null {
 			key: `confirmation:${confirmation}`,
 			id: confirmation,
 		};
+	}
+	// 只认本站的 MofuBot 应用链接，normalizeLinkUrl 会去掉锚点，因此从原链接读取 hash。
+	if (typeof window !== "undefined" && url.origin === window.location.origin) {
+		try {
+			const rawHash = new URL(href).hash;
+			const appPath = new URLSearchParams(rawHash.slice(1)).get("mofubot-app")?.trim();
+			if (appPath?.startsWith("/") && !appPath.startsWith("//")) {
+				return {
+					kind: "mofubot-app",
+					href,
+					key: `mofubot-app:${appPath}`,
+					path: appPath,
+				};
+			}
+		} catch {
+			// 忽略无法解析的原链接
+		}
 	}
 	if (!url.port) {
 		const platform = bilibiliLink(url, href) ?? zhihuLink(url, href);
