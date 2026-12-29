@@ -88,6 +88,21 @@ describe("parseChatLinks", () => {
 		}
 	});
 
+	it("只把本站的私聊交互卡片链接识别为 mofubot-action", () => {
+		const id = "0123456789abcdef0123456789abcdef";
+		const { links, displayContent } = parseChatLinks(
+			`请选择操作：选择要发送消息的群\n${window.location.origin}/chat/action/${id}`,
+		);
+		expect(links).toMatchObject([{ kind: "mofubot-action", id }]);
+		expect(displayContent).toBe("请选择操作：选择要发送消息的群");
+		for (const other of [
+			`https://other.example/chat/action/${id}`,
+			`${window.location.origin}/chat/action/short`,
+		]) {
+			expect(parseChatLinks(other).links).toMatchObject([{ kind: "web" }]);
+		}
+	});
+
 	it("只把本站的 #mofubot-app= 链接识别为 MofuBot 应用卡片", () => {
 		const encoded = encodeURIComponent("/pad/board~room-1");
 		const href = `${window.location.origin}/#mofubot-app=${encoded}`;

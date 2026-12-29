@@ -14,6 +14,7 @@ export type ChatLink =
 	| { kind: "bilibili"; href: string; key: string; ref: string; page?: number; start?: number }
 	| { kind: "zhihu"; href: string; key: string; label: string; id: string }
 	| { kind: "confirmation"; href: string; key: string; id: string }
+	| { kind: "mofubot-action"; href: string; key: string; id: string }
 	| { kind: "mofubot-app"; href: string; key: string; path: string }
 	| { kind: "web"; href: string; key: string };
 
@@ -135,6 +136,16 @@ export function classifyChatLink(href: string): ChatLink | null {
 			href,
 			key: `confirmation:${confirmation}`,
 			id: confirmation,
+		};
+	}
+	// 只认本站的私聊交互卡片链接，仅发起者本人可查看提交。
+	const action = /^\/chat\/action\/([0-9a-f]{32})$/.exec(url.pathname)?.[1];
+	if (action && typeof window !== "undefined" && url.origin === window.location.origin) {
+		return {
+			kind: "mofubot-action",
+			href,
+			key: `mofubot-action:${action}`,
+			id: action,
 		};
 	}
 	// 只认本站首页的 MofuBot 应用链接（至少包含 /插件/界面 两段路径），normalizeLinkUrl 会去掉锚点，因此从原链接读取 hash。

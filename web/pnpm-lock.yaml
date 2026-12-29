@@ -187,8 +187,8 @@ importers:
         specifier: 0.4.2
         version: 0.4.2(react@19.2.7)
       '@violetjs/kizuna':
-        specifier: file:vendor/violetjs-kizuna-0.1.5.tgz
-        version: file:vendor/violetjs-kizuna-0.1.5.tgz
+        specifier: file:vendor/violetjs-kizuna-0.1.6.tgz
+        version: file:vendor/violetjs-kizuna-0.1.6.tgz
       '@violetjs/react-tweet':
         specifier: workspace:*
         version: link:packages/react-tweet
@@ -3400,9 +3400,9 @@ packages:
       react:
         optional: true
 
-  '@violetjs/kizuna@file:vendor/violetjs-kizuna-0.1.5.tgz':
-    resolution: {integrity: sha512-2jnpnKUlsoyDMWjX7+uzQPap03XUxO4qGnD/Gxk+j/3QcaxpiQnCQ6UkCjW632uPBgWCo65GmnenAOi8v8kDBQ==, tarball: file:vendor/violetjs-kizuna-0.1.5.tgz}
-    version: 0.1.5
+  '@violetjs/kizuna@file:vendor/violetjs-kizuna-0.1.6.tgz':
+    resolution: {integrity: sha512-dpp2J2cGH1p7b6s2gtyMbOcyi1oXImHP0cKACNbFXrw1WW+Isrfd+1C7Ccog0t6OQMpwMKZr8gEyFzPoSUmOlA==, tarball: file:vendor/violetjs-kizuna-0.1.6.tgz}
+    version: 0.1.6
 
   '@vitejs/plugin-react@6.0.3':
     resolution: {integrity: sha512-vmFvco5/QuC2f9Oj+wTk0+9XeDFkHxSamwZKYc7MxYwKICfvUvlMhqKI0VuICPltGqh1neqBKDvO4kes1ya8vg==}
@@ -9160,7 +9160,7 @@ snapshots:
     optionalDependencies:
       react: 19.2.7
 
-  '@violetjs/kizuna@file:vendor/violetjs-kizuna-0.1.5.tgz': {}
+  '@violetjs/kizuna@file:vendor/violetjs-kizuna-0.1.6.tgz': {}
 
   '@vitejs/plugin-react@6.0.3(vite@8.1.3(@types/node@22.20.0)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.0))':
     dependencies:
