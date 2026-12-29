@@ -32,6 +32,12 @@ kizuna_bot_delegation: []
 	t.Setenv("KIZUNA_BOT_DELEGATION", "violet.room_notifications")
 	require.ErrorContains(t, loadKizunaBotFunctions(v).validate(), "KIZUNA_BOT_DELEGATION")
 	t.Setenv("KIZUNA_BOT_DELEGATION", "[]")
+	t.Setenv("KIZUNA_BOT_BUILTINS", "member.invite")
+	t.Setenv("KIZUNA_BOT_AUTOMATION", "member.mute,member.invite")
+	require.NoError(t, loadKizunaBotFunctions(v).validate())
+	t.Setenv("KIZUNA_BOT_AUTOMATION", "member.kick")
+	require.ErrorContains(t, loadKizunaBotFunctions(v).validate(), "KIZUNA_BOT_AUTOMATION")
+	t.Setenv("KIZUNA_BOT_AUTOMATION", "[]")
 	t.Setenv("KIZUNA_BOT_BUILTINS", "room.pins")
 	require.ErrorContains(t, loadKizunaBotFunctions(v).validate(), "room.pins")
 }

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"time"
 
 	appchat "violet-api/internal/application/chat"
@@ -83,6 +84,9 @@ func (c *Client) Connect(ctx context.Context, site app.Site, functions []domain.
 		"grants":        site.Grants,
 		"rooms":         site.Rooms,
 		"link_url":      app.LinkPage,
+	}
+	if len(site.ChatCommands) > 0 {
+		hello["chat_commands"] = site.ChatCommands
 	}
 	var resp struct {
 		SiteID string `json:"site_id"`
@@ -219,6 +223,78 @@ func (c *Client) FinishGrants(ctx context.Context, id string, result app.GrantsR
 
 func (c *Client) FinishRoom(ctx context.Context, id string, result app.RoomResult) error {
 	return c.do(ctx, http.MethodPost, "/v1/site/rooms/"+id+"/result", result, nil)
+}
+
+func (c *Client) ReportChatEvent(ctx context.Context, ev app.ChatEvent) error {
+	err := c.do(ctx, http.MethodPost, "/v1/site/chat/events", ev, nil)
+	var failure *statusError
+	if errors.As(err, &failure) && failure.status == http.StatusNotFound {
+		return nil // 旧版本的 MofuBot 没有这个接口
+	}
+	return chatError(err)
+}
+
+func (c *Client) ListGuardTasks(ctx context.Context, userID string) ([]app.GuardTaskDTO, error) {
+	var out struct {
+		Tasks []app.GuardTaskDTO `json:"tasks"`
+	}
+	err := c.do(ctx, http.MethodGet, "/v1/site/chat/tasks?user_id="+url.QueryEscape(userID), nil, &out)
+	if err != nil {
+		return nil, taskClientError(err)
+	}
+	if out.Tasks == nil {
+		return []app.GuardTaskDTO{}, nil
+	}
+	return out.Tasks, nil
+}
+
+func (c *Client) CreateGuardTask(ctx context.Context, in app.CreateGuardTaskInput) (app.GuardTaskDTO, error) {
+	var out app.GuardTaskDTO
+	body := map[string]any{
+		"creator_user_id": in.CreatorUserID,
+		"dm_room_id":      in.DMRoomID,
+		"room_id":         in.RoomID,
+		"room_name":       in.RoomName,
+		"peer":            in.Peer,
+		"target_user_id":  in.TargetUserID,
+		"target_name":     in.TargetName,
+		"triggers":        in.Triggers,
+	}
+	if err := c.do(ctx, http.MethodPost, "/v1/site/chat/tasks", body, &out); err != nil {
+		return app.GuardTaskDTO{}, taskClientError(err)
+	}
+	return out, nil
+}
+
+func (c *Client) ToggleGuardTask(ctx context.Context, userID, taskID string) (app.GuardTaskDTO, error) {
+	var out app.GuardTaskDTO
+	path := "/v1/site/chat/tasks/" + url.PathEscape(taskID) + "/toggle?user_id=" + url.QueryEscape(userID)
+	if err := c.do(ctx, http.MethodPost, path, map[string]string{"user_id": userID}, &out); err != nil {
+		return app.GuardTaskDTO{}, taskClientError(err)
+	}
+	return out, nil
+}
+
+func (c *Client) DeleteGuardTask(ctx context.Context, userID, taskID string) error {
+	path := "/v1/site/chat/tasks/" + url.PathEscape(taskID) + "?user_id=" + url.QueryEscape(userID)
+	if err := c.do(ctx, http.MethodDelete, path, nil, nil); err != nil {
+		return taskClientError(err)
+	}
+	return nil
+}
+
+func taskClientError(err error) error {
+	var failure *statusError
+	if !errors.As(err, &failure) {
+		return err
+	}
+	switch failure.status {
+	case http.StatusBadRequest:
+		return domainshared.BadRequest(failure.message)
+	case http.StatusNotFound:
+		return domainshared.NotFound("守护任务")
+	}
+	return err
 }
 
 type statusError struct {

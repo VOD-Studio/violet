@@ -53,6 +53,48 @@ type Store interface {
 	ClaimConfirmation(ctx context.Context, id string) (bool, error)
 }
 
+// ActionCardStore 保存并并发防重提交私聊交互卡片。
+type ActionCardStore interface {
+	SaveActionCard(ctx context.Context, card domain.ActionCard, ttl time.Duration) error
+	ActionCard(ctx context.Context, id string) (*domain.ActionCard, error)
+	ClaimActionCard(ctx context.Context, id string, ttl time.Duration) (bool, error)
+	ReleaseActionCard(ctx context.Context, id string) error
+}
+
+// SiteCommand 是向 MofuBot 声明的网站斜杠命令，命中后不经对话模型直接派发给网站。
+type SiteCommand struct {
+	Name            string            `json:"name"`
+	Aliases         []string          `json:"aliases,omitempty"`
+	Description     string            `json:"description"`
+	Locales         map[string]string `json:"locales,omitempty"`
+	DirectOnly      bool              `json:"direct_only,omitempty"`
+	Admin           bool              `json:"admin,omitempty"`
+	RequiresMention bool              `json:"requires_mention,omitempty"`
+}
+
+// ChatEvent 是上报给 MofuBot 的群成员治理事件（禁言或踢出），用于触发匹配的自动守护任务。
+type ChatEvent struct {
+	EventID      string    `json:"event_id"`
+	Type         string    `json:"type"`
+	RoomID       string    `json:"room_id"`
+	RoomName     string    `json:"room_name,omitempty"`
+	TargetUserID string    `json:"target_user_id"`
+	TargetName   string    `json:"target_name,omitempty"`
+	ActorUserID  string    `json:"actor_user_id,omitempty"`
+	Muted        bool      `json:"muted,omitempty"`
+	Reason       string    `json:"reason,omitempty"`
+	OccurredAt   time.Time `json:"occurred_at,omitempty"`
+}
+
+// GuardTaskClient 是 Client 的可选扩展接口，负责上报成员治理事件与管理 MofuBot 中的自动守护任务。
+type GuardTaskClient interface {
+	ReportChatEvent(ctx context.Context, ev ChatEvent) error
+	ListGuardTasks(ctx context.Context, userID string) ([]GuardTaskDTO, error)
+	CreateGuardTask(ctx context.Context, in CreateGuardTaskInput) (GuardTaskDTO, error)
+	ToggleGuardTask(ctx context.Context, userID, taskID string) (GuardTaskDTO, error)
+	DeleteGuardTask(ctx context.Context, userID, taskID string) error
+}
+
 // Client MofuBot 服务的接入接口。
 type Client interface {
 	Connect(ctx context.Context, site Site, functions []domain.Function) (siteID string, err error)
@@ -114,6 +156,8 @@ type Site struct {
 	Grants bool
 	// Rooms 能核对用户是否属于聊天室及能否管理，用于开放群聊插件应用。
 	Rooms bool
+	// ChatCommands 网站自行处理的斜杠命令（不经模型直接调用）。
+	ChatCommands []SiteCommand
 }
 
 // Document 一份公开内容。

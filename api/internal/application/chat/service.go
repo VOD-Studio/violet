@@ -791,6 +791,16 @@ func (s *Service) RemoveMember(ctx context.Context, userID, conversationID, targ
 		return err
 	}
 	s.notifyEvents(ctx, events)
+	s.notifyMemberModerated(MemberModerationEvent{
+		EventID:          domainshared.NewID().String(),
+		Action:           "kick",
+		ConversationID:   conversationID,
+		ConversationName: conversation.Title(),
+		TargetUserID:     targetID,
+		TargetName:       userToDTO(target).DisplayName,
+		ActorUserID:      userID,
+		OccurredAt:       s.now().UTC(),
+	})
 	return nil
 }
 

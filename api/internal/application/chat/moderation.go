@@ -154,6 +154,19 @@ func (s *Service) SetMemberSilenced(ctx context.Context, in SetMemberSilencedInp
 		return MemberDTO{}, err
 	}
 	s.notifyEvents(ctx, events)
+	if in.Silenced {
+		s.notifyMemberModerated(MemberModerationEvent{
+			EventID:          domainshared.NewID().String(),
+			Action:           "mute",
+			ConversationID:   in.ConversationID,
+			ConversationName: conversation.Title(),
+			TargetUserID:     in.TargetUserID,
+			TargetName:       targetName,
+			ActorUserID:      in.ActorID,
+			Reason:           reason,
+			OccurredAt:       s.now().UTC(),
+		})
+	}
 
 	updated, err := s.repo.FindMember(ctx, in.ConversationID, in.TargetUserID)
 	if err != nil {

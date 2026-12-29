@@ -405,6 +405,8 @@ public   GET    /media/{id}
 danger   DELETE /media/{id}
 none     GET    /music/playback  # 浏览器
 none     GET    /mofubot  # 聊天窗口自身
+none     GET    /mofubot/actions/{id}  # 私聊交互卡片自身
+none     POST   /mofubot/actions/{id}  # 只能由用户本人提交
 none     GET    /mofubot/confirmations/{id}  # 聊天窗口自身
 none     POST   /mofubot/confirmations/{id}  # 只能由用户本人确认
 none     POST   /mofubot/identity  # 凭据

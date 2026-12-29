@@ -136,16 +136,17 @@ type Rooms struct {
 	// avatar 是上一次换上的头像，只在 Introduce 排队的任务里读写。
 	avatar string
 	// 跨站端口在没有接入 Kizuna 时为 nil。
-	peers  PeerRooms
-	cards  PeerCards
-	sites  PeerSites
-	pauses PeerGrantPauses
+	peers      PeerRooms
+	cards      PeerCards
+	sites      PeerSites
+	pauses     PeerGrantPauses
+	guardTasks GuardTaskPort
 	// later 过一段时间再执行，测试时换成立即执行。
 	later func(time.Duration, func())
 }
 
 func NewRooms(client Client, username string, ports RoomPorts) *Rooms {
-	return &Rooms{
+	rooms := &Rooms{
 		RoomPorts: ports, client: client, username: username,
 		called: regexp.MustCompile(`(?i)@` + regexp.QuoteMeta(username) + `(?:[^a-z0-9_-]|$)`),
 
@@ -159,9 +160,16 @@ func NewRooms(client Client, username string, ports RoomPorts) *Rooms {
 			log.Warn().Err(err).Str("room_id", room).Msg("MofuBot 发言失败")
 		}),
 	}
+	if gtc, ok := client.(GuardTaskClient); ok {
+		rooms.guardTasks = clientGuardTasks{client: gtc}
+	}
+	return rooms
 }
 
-var _ appchat.MessageObserver = (*Rooms)(nil)
+var (
+	_ appchat.MessageObserver          = (*Rooms)(nil)
+	_ appchat.MemberModerationObserver = (*Rooms)(nil)
+)
 
 func (r *Rooms) run(ctx context.Context) {
 	if err := r.prepare(ctx); err != nil && ctx.Err() == nil {
@@ -428,15 +436,22 @@ func (r *Rooms) MessageSaved(conversation *domainchat.Conversation, message appc
 			cancel()
 		}
 		// 其他站点只认 @ 它或回复它的消息，其余的附上也用不了。
-		if !message.Sender.IsBot && !direct && !edited && (in.Message.Mentioned || in.Message.Quote != nil && in.Message.Quote.Self) {
-			switch {
-			case hostErr != nil:
-				in.FunctionNotes = "无法核实群所属站点，暂不提供群操作。"
-			case in.Peer != "":
-				in.Functions, in.FunctionNotes = r.peerFunctions(ctx, id, bot.UserID(), in.Peer, message.Sender.ID, in.Message.Sender.Admin)
-			default:
-				if in.Functions, err = r.localRoomFunctions(ctx, conversation, message.Sender.ID); err != nil {
-					return err
+		// 私聊里仅为具备跨群指挥资格的用户附上私聊指令工具，不修改人设提示词。
+		if !message.Sender.IsBot && !edited {
+			if direct {
+				if r.hasDirectAccess(ctx, bot.UserID(), message.Sender.ID) {
+					in.Functions = directFunctions()
+				}
+			} else if in.Message.Mentioned || (in.Message.Quote != nil && in.Message.Quote.Self) {
+				switch {
+				case hostErr != nil:
+					in.FunctionNotes = "无法核实群所属站点，暂不提供群操作。"
+				case in.Peer != "":
+					in.Functions, in.FunctionNotes = r.peerFunctions(ctx, id, bot.UserID(), in.Peer, message.Sender.ID, in.Message.Sender.Admin)
+				default:
+					if in.Functions, err = r.localRoomFunctions(ctx, conversation, message.Sender.ID); err != nil {
+						return err
+					}
 				}
 			}
 		}

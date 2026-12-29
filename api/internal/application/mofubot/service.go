@@ -197,6 +197,9 @@ func (s *Service) session(ctx context.Context, workers *sync.WaitGroup, healthy 
 	site.Songs = s.songs != nil
 	site.Grants = s.rooms != nil && s.rooms.sites != nil
 	site.Rooms = s.rooms != nil
+	if s.rooms != nil {
+		site.ChatCommands = DirectCommands()
+	}
 	siteID, err := s.client.Connect(ctx, *site, s.catalog)
 	if err != nil {
 		return err

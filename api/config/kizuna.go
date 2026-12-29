@@ -23,13 +23,15 @@ type KizunaBotFunctionsConfig struct {
 	Builtins          []string
 	Approval          []string
 	Delegation        []string
+	Automation        []string
 	RoomNotifications bool
 }
 
 func setKizunaBotFunctionsDefaults(v *viper.Viper) {
-	v.SetDefault("kizuna_bot_builtins", []string{"member.kick", "member.mute", "message.redact"})
-	v.SetDefault("kizuna_bot_approval", []string{"member.mute", "message.redact"})
-	v.SetDefault("kizuna_bot_delegation", []string{"member.mute", "message.redact"})
+	v.SetDefault("kizuna_bot_builtins", []string{"member.kick", "member.mute", "member.invite", "message.redact"})
+	v.SetDefault("kizuna_bot_approval", []string{"member.mute", "member.invite", "message.redact"})
+	v.SetDefault("kizuna_bot_delegation", []string{"member.mute", "member.invite", "message.redact"})
+	v.SetDefault("kizuna_bot_automation", []string{"member.mute", "member.invite"})
 	v.SetDefault("kizuna_bot_room_notifications", true)
 }
 
@@ -38,6 +40,7 @@ func loadKizunaBotFunctions(v *viper.Viper) KizunaBotFunctionsConfig {
 		Builtins:          kizunaBotFunctionNames(v, "kizuna_bot_builtins"),
 		Approval:          kizunaBotFunctionNames(v, "kizuna_bot_approval"),
 		Delegation:        kizunaBotFunctionNames(v, "kizuna_bot_delegation"),
+		Automation:        kizunaBotFunctionNames(v, "kizuna_bot_automation"),
 		RoomNotifications: v.GetBool("kizuna_bot_room_notifications"),
 	}
 }
@@ -62,10 +65,17 @@ func (c KizunaBotFunctionsConfig) validate() error {
 	} {
 		for _, name := range list.names {
 			switch name {
-			case "member.kick", "member.mute", "message.redact":
+			case "member.kick", "member.mute", "member.invite", "message.redact":
 			default:
 				return fmt.Errorf("%s 不支持功能 %q", list.env, name)
 			}
+		}
+	}
+	for _, name := range c.Automation {
+		switch name {
+		case "member.mute", "member.invite":
+		default:
+			return fmt.Errorf("KIZUNA_BOT_AUTOMATION 不支持功能 %q", name)
 		}
 	}
 	return nil

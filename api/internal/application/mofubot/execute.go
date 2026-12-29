@@ -40,6 +40,16 @@ func (s *Service) Execute(ctx context.Context, call Call) (result Result) {
 			result = failure("internal", "网站执行该功能时出错")
 		}
 	}()
+	if call.Own && s.rooms != nil && call.Function == taskExecuteFunction {
+		ctx, cancel := context.WithDeadline(ctx, call.ExpiresAt)
+		defer cancel()
+		return s.rooms.executeGuardTask(ctx, call)
+	}
+	if call.Asker != nil && s.rooms != nil && (strings.HasPrefix(call.Function, cmdPrefix) || strings.HasPrefix(call.Function, dmPrefix)) {
+		ctx, cancel := context.WithDeadline(ctx, call.ExpiresAt)
+		defer cancel()
+		return s.executeDirect(ctx, call)
+	}
 	if call.Asker != nil && s.rooms != nil && strings.HasPrefix(call.Function, peerPrefix) {
 		ctx, cancel := context.WithDeadline(ctx, call.ExpiresAt)
 		defer cancel()

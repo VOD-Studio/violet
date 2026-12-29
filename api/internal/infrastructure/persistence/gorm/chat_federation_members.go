@@ -193,7 +193,16 @@ func (r *ChatFederationRepository) ChangeMember(ctx context.Context, room uuid.U
 				events = append(events, msgEvents...)
 			}
 		}
-		memberEvents, err := federationChatEvents(tx, room, chat.EventMemberChanged, map[string]any{"user_id": user.String()}, additionally...)
+		memberPayload := map[string]any{"user_id": user.String()}
+		if in.Action == v1.MemberActionMute || in.Action == v1.MemberActionKick {
+			memberPayload["moderation_action"] = string(in.Action)
+			memberPayload["event_federation_id"] = in.EventFederationID
+			memberPayload["actor_federation_id"] = in.ActorFederationID
+			if reason := shortText(in.Reason, 200); reason != "" {
+				memberPayload["reason"] = reason
+			}
+		}
+		memberEvents, err := federationChatEvents(tx, room, chat.EventMemberChanged, memberPayload, additionally...)
 		if err != nil {
 			return err
 		}

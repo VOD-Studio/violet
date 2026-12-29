@@ -126,7 +126,42 @@ func (s *Service) PublishFederatedEvents(ctx context.Context, events []domaincha
 		return
 	}
 	seen := make(map[shared.ID]bool)
+	seenModeration := make(map[string]bool)
 	for _, event := range events {
+		if event.Type == domainchat.EventMemberChanged {
+			action, _ := event.Payload["moderation_action"].(string)
+			fedEventID, _ := event.Payload["event_federation_id"].(string)
+			if (action == "mute" || action == "kick") && fedEventID != "" && !seenModeration[fedEventID] {
+				room, roomErr := eventConversationID(event)
+				rawTarget, _ := event.Payload["user_id"].(string)
+				targetID, targetErr := shared.ParseID(rawTarget)
+				if roomErr == nil && targetErr == nil {
+					seenModeration[fedEventID] = true
+					actorFedID, _ := event.Payload["actor_federation_id"].(string)
+					reason, _ := event.Payload["reason"].(string)
+					var targetName string
+					if u, err := s.users.FindByID(ctx, targetID); err == nil && u != nil {
+						targetName = userToDTO(u).DisplayName
+					}
+					var convName string
+					if conv, err := s.repo.FindByIDForMember(ctx, room, event.UserID); err == nil && conv != nil {
+						convName = conv.Title()
+					}
+					s.notifyMemberModerated(MemberModerationEvent{
+						EventID:           fedEventID,
+						Action:            action,
+						ConversationID:    room,
+						ConversationName:  convName,
+						TargetUserID:      targetID,
+						TargetName:        targetName,
+						ActorFederationID: actorFedID,
+						Reason:            reason,
+						OccurredAt:        s.now().UTC(),
+					})
+				}
+			}
+			continue
+		}
 		switch event.Type {
 		case domainchat.EventMessageCreated, domainchat.EventMessageUpdated, domainchat.EventMessageDeleted:
 		default:
