@@ -39,6 +39,41 @@ afterEach(() => {
 });
 
 describe("useConversationScroll 后台标签页锚定与提及跳转", () => {
+	it("首次加载、换会话和向前翻页不重播，空会话的第一条新消息也能入场", () => {
+		const initialProps = {
+			conversationID: "c_1",
+			messages: [] as ChatMessage[],
+			historyLoaded: false,
+		};
+		const { result, rerender } = renderHook(
+			(props: typeof initialProps) =>
+				useConversationScroll({
+					...props,
+					currentUserID: me.id,
+					unreadCount: 0,
+					active: true,
+					showDetails: false,
+					hasNextPage: false,
+					isFetchingNextPage: false,
+					fetchNextPage: vi.fn(),
+				}),
+			{ initialProps, wrapper },
+		);
+		const first = makeMessage("a", bob, "首屏", 1);
+		const loaded = { ...initialProps, historyLoaded: true };
+		rerender({ ...loaded, messages: [first] });
+		expect(result.current.animateInIds.size).toBe(0);
+		const fresh = makeMessage("b", bob, "刚收到", 2);
+		rerender({ ...loaded, messages: [makeMessage("older"), first, fresh] });
+		expect([...result.current.animateInIds]).toEqual(["b"]);
+		const cached = { ...makeMessage("c", bob, "另一会话", 5), conversation_id: "c_2" };
+		rerender({ ...loaded, conversationID: "c_2", messages: [cached] });
+		expect(result.current.animateInIds.size).toBe(0);
+		rerender(loaded);
+		rerender({ ...loaded, messages: [first] });
+		expect([...result.current.animateInIds]).toEqual(["a"]);
+	});
+
 	it("切到后台标签页期间收到他人新消息与 @ 提及：不自动滚到底部，保留未读分隔线与提及队列", () => {
 		const m1 = makeMessage("m1", me, "旧消息", 1);
 		const m2 = makeMessage("m2", bob, "也大幅度优化了", 2);
@@ -48,6 +83,7 @@ describe("useConversationScroll 后台标签页锚定与提及跳转", () => {
 					conversationID: "c_1",
 					currentUserID: me.id,
 					messages,
+					historyLoaded: true,
 					unreadCount: 0,
 					active: true,
 					showDetails: false,
@@ -119,6 +155,7 @@ describe("useConversationScroll 后台标签页锚定与提及跳转", () => {
 					conversationID: "c_all_unread",
 					currentUserID: me.id,
 					messages,
+					historyLoaded: true,
 					unreadCount: 5,
 					unreadMentionCount: 1,
 					active: true,
@@ -159,6 +196,7 @@ describe("useConversationScroll 后台标签页锚定与提及跳转", () => {
 					conversationID: "c_anim",
 					currentUserID: me.id,
 					messages,
+					historyLoaded: true,
 					unreadCount: 0,
 					active: true,
 					showDetails: false,
@@ -175,6 +213,10 @@ describe("useConversationScroll 后台标签页锚定与提及跳转", () => {
 		rerender({ messages: [m1, m2, m3] });
 		expect(result.current.animateInIds.has("m3")).toBe(true);
 		expect(result.current.animateInIds.has("m1")).toBe(false);
+
+		const optimistic = makeMessage("local:pending", me, "正在发送", 3);
+		rerender({ messages: [m1, m2, m3, optimistic] });
+		expect([...result.current.animateInIds]).toEqual(["local:pending"]);
 	});
 
 	it("底部新消息按钮始终向下滚到底部，不反向往上跳到旧未读", () => {
@@ -191,6 +233,7 @@ describe("useConversationScroll 后台标签页锚定与提及跳转", () => {
 					conversationID: "c_jump",
 					currentUserID: me.id,
 					messages: initial,
+					historyLoaded: true,
 					unreadCount: 5,
 					active: true,
 					showDetails: false,
@@ -226,6 +269,7 @@ describe("useConversationScroll 后台标签页锚定与提及跳转", () => {
 					conversationID,
 					currentUserID: me.id,
 					messages,
+					historyLoaded: true,
 					unreadCount,
 					active: true,
 					showDetails: false,

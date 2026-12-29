@@ -18,6 +18,7 @@ interface ConversationScrollOptions {
 	conversationID: string;
 	currentUserID: string;
 	messages: ChatMessage[];
+	historyLoaded: boolean;
 	unreadCount: number;
 	unreadMentionCount?: number;
 	active: boolean;
@@ -78,6 +79,7 @@ export function useConversationScroll({
 	conversationID,
 	currentUserID,
 	messages,
+	historyLoaded,
 	unreadCount,
 	unreadMentionCount = 0,
 	active,
@@ -100,7 +102,7 @@ export function useConversationScroll({
 	const [showScrollBottom, setShowScrollBottom] = useState(false);
 	const topSentinelRef = useRef<HTMLDivElement>(null);
 	const prependScrollAnchorRef = useRef<number | null>(null);
-	const latestKnownMessageTimeRef = useRef<number | null>(null);
+	const animationBoundary = useRef<{ conversationID: string; time: number } | null>(null);
 	const followLatestRef = useRef(true);
 	const lastScrollPositionRef = useRef({ top: 0, height: 0 });
 	const messagesRef = useRef(messages);
@@ -202,7 +204,6 @@ export function useConversationScroll({
 		setUnreadAboveVisible(false);
 		setVisitedMentions(new Set());
 		prependScrollAnchorRef.current = null;
-		latestKnownMessageTimeRef.current = null;
 		knownMessageIDsRef.current = new Set();
 		initializedConvRef.current = null;
 		hiddenAnchorIDRef.current = null;
@@ -572,31 +573,26 @@ export function useConversationScroll({
 		prependScrollAnchorRef.current = null;
 	}, [messages]);
 
-	// 只有首次加载完成后新到达的消息（或本地乐观发送消息）才播入场动画；
-	// 切换房间时的首屏历史与上翻历史直接以最终态出现，避免一次性挂载 50 个动画节点造成卡顿。
+	// 切换时缓存的首屏可以直接到达，不能拿上个会话的时间判断新消息。
 	const animateInIds = useMemo(() => {
-		const boundary = latestKnownMessageTimeRef.current;
-		if (boundary === null) {
-			return new Set<string>();
-		}
+		const boundary = animationBoundary.current;
 		const ids = new Set<string>();
+		if (!historyLoaded || boundary?.conversationID !== conversationID) return ids;
 		for (const message of messages) {
-			if (
-				message.id.startsWith("local:") ||
-				new Date(message.created_at).getTime() > boundary
-			) {
+			if (message.id.startsWith("local:") || Date.parse(message.created_at) > boundary.time) {
 				ids.add(message.id);
 			}
 		}
 		return ids;
-	}, [messages]);
+	}, [conversationID, historyLoaded, messages]);
 
-	useEffect(() => {
-		const newest = messages.at(-1)?.created_at;
-		if (newest) {
-			latestKnownMessageTimeRef.current = new Date(newest).getTime();
-		}
-	}, [messages]);
+	// 已加载的空会话也要有边界，第一条实时消息仍然播放入场动画。
+	const newest = lastMessage?.created_at;
+	useLayoutEffect(() => {
+		animationBoundary.current = historyLoaded
+			? { conversationID, time: newest ? Date.parse(newest) : -Infinity }
+			: null;
+	}, [conversationID, historyLoaded, newest]);
 
 	// 计算未读区间内提及自己的消息 ID（按时间正序）
 	const unseenMentionIDs = useMemo(() => {

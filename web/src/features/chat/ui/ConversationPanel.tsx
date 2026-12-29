@@ -197,6 +197,7 @@ export function ConversationPanel({
 		conversationID: conversation.id,
 		currentUserID,
 		messages,
+		historyLoaded: messagePages !== undefined,
 		unreadCount: conversation.unread_count,
 		unreadMentionCount: conversation.unread_mention_count,
 		active,

@@ -241,6 +241,8 @@ export function BotProcess({ steps, live, writing }: BotProcessProps) {
 	const listID = useId();
 	const running = live ? runningBotStep(steps) : undefined;
 	const busy = live && (!writing || running !== undefined);
+	// 只为本次展示中从工作状态切到小结的回复播放入场动画。
+	const [startedBusy] = useState(busy);
 	const leading = leadingBotStep(steps);
 	const only = steps.length === 1 ? steps[0] : undefined;
 	// 只做了一件事又没有更多可看时，一行就说完了
@@ -272,9 +274,9 @@ export function BotProcess({ steps, live, writing }: BotProcessProps) {
 										? "failed"
 										: leading?.icon
 							}
-							className="ag-swap"
+							className={startedBusy ? "ag-swap" : undefined}
 						/>
-						<span className="ag-label min-w-0 truncate">
+						<span className={cn("min-w-0 truncate", startedBusy && "ag-label")}>
 							{summarizeBotSteps(steps)}
 							{plain && only.problem && `（${only.problem}）`}
 							{plain && only.kind === "tool" && only.ms >= 1000 && (
