@@ -179,6 +179,7 @@ func directFunctions() []ChatFunction {
 
 type eligibleRoom struct {
 	ID       shared.ID
+	Kind     domainchat.ConversationKind
 	Title    string
 	Peer     string
 	Role     string
@@ -253,6 +254,7 @@ func (r *Rooms) eligibleRooms(ctx context.Context, botID shared.ID, user *domain
 		}
 		out = append(out, eligibleRoom{
 			ID:       conv.ID(),
+			Kind:     conv.Kind(),
 			Title:    title,
 			Peer:     peer,
 			Role:     roleLabel,
@@ -261,6 +263,18 @@ func (r *Rooms) eligibleRooms(ctx context.Context, botID shared.ID, user *domain
 		})
 	}
 	return out, nil
+}
+
+// filterInvitableRooms 过滤不支持邀请成员入群的频道会话，仅保留群聊。
+func filterInvitableRooms(rooms []eligibleRoom) []eligibleRoom {
+	out := make([]eligibleRoom, 0, len(rooms))
+	for _, rm := range rooms {
+		if rm.Kind == domainchat.ConversationChannel {
+			continue
+		}
+		out = append(out, rm)
+	}
+	return out
 }
 
 func roomOptions(rooms []eligibleRoom, highlightMuted bool) []domain.ActionOption {
@@ -468,8 +482,9 @@ func (s *Service) executeDirect(ctx context.Context, call Call) Result {
 		if err != nil {
 			return failure("internal", "暂时无法读取群聊列表")
 		}
+		rooms = filterInvitableRooms(rooms)
 		if len(rooms) == 0 {
-			return failure("forbidden", "你目前没有可指挥邀请入群的聊天室")
+			return failure("forbidden", "你目前没有可指挥邀请入群的群聊")
 		}
 		targetID, targetName, err := s.resolveDirectTarget(ctx, user, in.Target)
 		if err != nil {
@@ -899,6 +914,10 @@ func (s *Service) SubmitActionCard(ctx context.Context, id, userID string, in Su
 		}
 
 	case domain.ActionPickUnmute:
+		targetID := cmp.Or(card.TargetUserID, userID)
+		if targetID != userID && !s.rooms.IsAdmin(user) {
+			return nil, shared.Forbidden("仅站长可代其他成员解除禁言")
+		}
 		rooms, err := s.rooms.eligibleRooms(ctx, bot.UserID(), user, false)
 		if err != nil {
 			return nil, err
@@ -908,23 +927,26 @@ func (s *Service) SubmitActionCard(ctx context.Context, id, userID string, in Su
 			return nil, shared.Forbidden("你已没有权限在该群解除禁言")
 		}
 		releaseOnValidationErr = false
-		targetID := cmp.Or(card.TargetUserID, userID)
 		execErr = s.rooms.executeDirectModeration(ctx, bot.UserID(), rooms[idx], userID, targetID, "unmute", "direct", "")
 		if execErr == nil {
 			resultMsg = fmt.Sprintf("已在「%s」为「%s」解除禁言", chosen.Label, cmp.Or(card.TargetName, displayName(user)))
 		}
 
 	case domain.ActionPickInvite:
+		targetID := cmp.Or(card.TargetUserID, userID)
+		if targetID != userID && !s.rooms.IsAdmin(user) {
+			return nil, shared.Forbidden("仅站长可代其他成员邀请入群")
+		}
 		rooms, err := s.rooms.eligibleRooms(ctx, bot.UserID(), user, true)
 		if err != nil {
 			return nil, err
 		}
+		rooms = filterInvitableRooms(rooms)
 		idx := slices.IndexFunc(rooms, func(rm eligibleRoom) bool { return rm.ID.String() == chosen.ID })
 		if idx < 0 {
 			return nil, shared.Forbidden("你已没有权限邀请成员加入该群")
 		}
 		releaseOnValidationErr = false
-		targetID := cmp.Or(card.TargetUserID, userID)
 		execErr = s.rooms.executeDirectModeration(ctx, bot.UserID(), rooms[idx], userID, targetID, "invite", "direct", "")
 		if execErr == nil {
 			resultMsg = fmt.Sprintf("已邀请「%s」加入「%s」", cmp.Or(card.TargetName, displayName(user)), chosen.Label)
@@ -933,6 +955,10 @@ func (s *Service) SubmitActionCard(ctx context.Context, id, userID string, in Su
 	case domain.ActionPickTask:
 		if s.rooms.guardTasks == nil {
 			return nil, shared.BadRequest("自动守护任务服务暂未启用")
+		}
+		targetID := cmp.Or(card.TargetUserID, userID)
+		if targetID != userID && !s.rooms.IsAdmin(user) {
+			return nil, shared.Forbidden("仅站长可为其他成员配置守护任务")
 		}
 		triggers := normalizeGuardTriggers(in.Triggers)
 		if len(triggers) == 0 {
@@ -961,7 +987,7 @@ func (s *Service) SubmitActionCard(ctx context.Context, id, userID string, in Su
 			RoomID:        chosen.ID,
 			RoomName:      chosen.Label,
 			Peer:          peer,
-			TargetUserID:  cmp.Or(card.TargetUserID, userID),
+			TargetUserID:  targetID,
 			TargetName:    cmp.Or(card.TargetName, displayName(user)),
 			Triggers:      triggers,
 		})

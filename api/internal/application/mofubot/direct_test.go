@@ -258,3 +258,102 @@ func TestDirectSendSlashAndSubmitActionCard(t *testing.T) {
 	assert.Equal(t, "ok", inviteCard.Result.Status)
 	assert.Equal(t, []string{room1ID.String() + ":" + adminID.String()}, h.invited)
 }
+
+func TestDirectInviteExcludesChannelsAndRechecksSiteAdminForNonSelfTarget(t *testing.T) {
+	now := time.Date(2026, 12, 29, 23, 0, 0, 0, time.UTC)
+	botUser := roomUser(t, "mofu", "Mofu", true)
+	siteAdmin := roomUser(t, "chief", "站长", false)
+	otherUser := roomUser(t, "guest", "路人", false)
+	botID, adminID := botUser.GetID(), siteAdmin.GetID()
+	dmID, roomID, chanID, askMsgID := shared.NewID(), shared.NewID(), shared.NewID(), shared.NewID()
+
+	botRecord, err := domainchat.NewBot(shared.NewID(), botID, "Mofu", nil, now)
+	require.NoError(t, err)
+
+	dmConv := domainchat.ReconstructConversation(dmID, shared.ID{}, domainchat.ConversationDirect, "", nil, now, now)
+	roomConv := domainchat.ReconstructConversation(roomID, adminID, domainchat.ConversationRoom, "开发群", nil, now, now)
+	chanConv := domainchat.ReconstructConversation(chanID, adminID, domainchat.ConversationChannel, "公告频道", nil, now, now)
+	askMsg := domainchat.ReconstructMessage(askMsgID, dmID, adminID, domainchat.MessageText, "/invite", nil, nil, nil, "", nil, nil, nil, nil, nil, now, now)
+
+	base := &roomSite{users: []*domainuser.User{botUser, siteAdmin, otherUser}, bot: botRecord, member: true}
+	h := &directChatHarness{
+		roomSite: base,
+		convs:    map[shared.ID]*domainchat.Conversation{dmID: dmConv, roomID: roomConv, chanID: chanConv},
+		msgs:     map[shared.ID]*domainchat.Message{askMsgID: askMsg},
+		members: map[shared.ID]map[shared.ID]*domainchat.Member{
+			dmID: {
+				botID:   domainchat.ReconstructMember(dmID, botID, domainchat.MemberMember, now, nil, false),
+				adminID: domainchat.ReconstructMember(dmID, adminID, domainchat.MemberMember, now, nil, false),
+			},
+			roomID: {
+				botID:   domainchat.ReconstructMember(roomID, botID, domainchat.MemberMember, now, nil, false),
+				adminID: domainchat.ReconstructMember(roomID, adminID, domainchat.MemberOwner, now, nil, false),
+			},
+			chanID: {
+				botID:   domainchat.ReconstructMember(chanID, botID, domainchat.MemberMember, now, nil, false),
+				adminID: domainchat.ReconstructMember(chanID, adminID, domainchat.MemberOwner, now, nil, false),
+			},
+		},
+	}
+
+	isAdmin := true
+	botClient := &fakeBot{}
+	store := newDirectMemoryStore()
+	dispatch := &fakeSite{
+		responses: map[string]Response{
+			http.MethodGet + " /settings": {Status: http.StatusOK, Body: []byte(`{"data":{"site_name":"Violet","site_url":"https://xunrua.top"}}`)},
+		},
+	}
+	rooms := NewRooms(botClient, "mofu", RoomPorts{
+		Accounts: base,
+		Users:    base,
+		Members:  h,
+		Chat:     h,
+		IsAdmin:  func(u *domainuser.User) bool { return isAdmin && u != nil && u.GetID().Equal(adminID) },
+	})
+	svc := NewService(Config{Secret: []byte("secret-key-for-test-only"), Origins: []string{"https://xunrua.top"}}, botClient, store, dispatch, nil).WithRooms(rooms)
+	svc.now = func() time.Time { return now }
+
+	targetArg := json.RawMessage(`{"target":"guest"}`)
+
+	// 1. /invite 生成卡片时应自动过滤频道，只列出群聊
+	inviteRes := svc.Execute(context.Background(), Call{
+		ID:        "call_dm_invite_other",
+		Function:  dmPrefix + "invite",
+		Arguments: targetArg,
+		Asker:     &Asker{RoomID: dmID.String(), MessageID: askMsgID.String()},
+		ExpiresAt: now.Add(time.Minute),
+	})
+	require.Equal(t, "confirmation_required", inviteRes.Status)
+	require.NotNil(t, inviteRes.Confirmation)
+	savedInvite, err := store.ActionCard(context.Background(), inviteRes.Confirmation.ID)
+	require.NoError(t, err)
+	require.NotNil(t, savedInvite)
+	require.Len(t, savedInvite.Options, 1)
+	assert.Equal(t, roomID.String(), savedInvite.Options[0].ID)
+
+	// 2. 同时生成一张代他人解禁的卡片
+	unmuteRes := svc.Execute(context.Background(), Call{
+		ID:        "call_dm_unmute_other",
+		Function:  dmPrefix + "unmute",
+		Arguments: targetArg,
+		Asker:     &Asker{RoomID: dmID.String(), MessageID: askMsgID.String()},
+		ExpiresAt: now.Add(time.Minute),
+	})
+	require.Equal(t, "confirmation_required", unmuteRes.Status)
+	require.NotNil(t, unmuteRes.Confirmation)
+
+	// 3. 发起人被取消站长权限后（即便仍是群主），提交代他人执行的解禁/邀请卡片必须被拒绝
+	isAdmin = false
+	_, err = svc.SubmitActionCard(context.Background(), inviteRes.Confirmation.ID, adminID.String(), SubmitActionCardInput{
+		OptionID: roomID.String(),
+	})
+	require.Error(t, err)
+	assert.Empty(t, h.invited)
+
+	_, err = svc.SubmitActionCard(context.Background(), unmuteRes.Confirmation.ID, adminID.String(), SubmitActionCardInput{
+		OptionID: roomID.String(),
+	})
+	require.Error(t, err)
+	assert.Empty(t, h.unmuted)
+}

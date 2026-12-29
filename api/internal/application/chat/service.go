@@ -1239,11 +1239,12 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 		}
 		return MessageDTO{}, err
 	}
-	dto, err := s.newMessageDTOWithReadState(ctx, message, in.UserID)
-	if err != nil {
-		return MessageDTO{}, err
+	dto, dtoErr := s.newMessageDTOWithReadState(ctx, message, in.UserID)
+	if dtoErr == nil {
+		s.notifyCreatedMessage(ctx, events, message, dto)
+	} else {
+		s.notifyEvents(ctx, events)
 	}
-	s.notifyCreatedMessage(ctx, events, message, dto)
 	if conversation.Kind() == domainchat.ConversationChannel {
 		if s.asyncPush {
 			convCopy, msgCopy, mentionedCopy, previewCopy := conversation, message, slices.Clone(mentioned), preview
@@ -1255,6 +1256,10 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 		} else {
 			s.publishChannelMentions(ctx, conversation, message, mentioned, preview)
 		}
+	}
+	if dtoErr != nil {
+		s.observeMessage(ctx, conversation, message, mentioned)
+		return MessageDTO{}, dtoErr
 	}
 	if s.observer != nil {
 		s.observer.MessageSaved(conversation, dto, mentioned, false)
