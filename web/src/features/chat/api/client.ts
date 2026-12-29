@@ -14,6 +14,7 @@ import type {
 	PushConfig,
 	PushSubscriptionInput,
 	SendMessageInput,
+	SetMemberSilencedInput,
 } from "../model/types";
 
 export const fetchChatConversations = (cursor?: string, limit = 20, signal?: AbortSignal) =>
@@ -136,3 +137,9 @@ export const setBotSpeaking = (id: string, userId: string, allowed: boolean) =>
 		`/chat/conversations/${id}/members/${userId}/speaking`,
 		{ allowed },
 	);
+
+export const setMemberSilenced = (id: string, userId: string, input: SetMemberSilencedInput) =>
+	apiPatch<ChatMember>(`/chat/conversations/${id}/members/${userId}/silence`, input);
+
+export const setMemberRole = (id: string, userId: string, role: "admin" | "member") =>
+	apiPatch<ChatMember>(`/chat/conversations/${id}/members/${userId}/role`, { role });

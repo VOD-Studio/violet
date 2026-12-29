@@ -11,7 +11,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ChatMessage, ChatMessageReader, ChatMessageReference } from "../../model/types";
+import type {
+	ChatMember,
+	ChatMessage,
+	ChatMessageReader,
+	ChatMessageReference,
+} from "../../model/types";
 
 vi.mock("@tanstack/react-router", () => ({
 	Link: ({
@@ -84,7 +89,7 @@ const mockConversation = {
 			online: false,
 			can_speak: true,
 		},
-	],
+	] as ChatMember[],
 	unread_count: 0,
 	created_at: "2026-08-20T08:00:00Z",
 	updated_at: "2026-08-20T08:30:00Z",
@@ -202,6 +207,12 @@ vi.mock("@features/chat/api/queries", () => ({
 		isPending: false,
 	}),
 	useSetChatMuted: () => ({ mutate: vi.fn() }),
+	useSetMemberSilenced: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useSetMemberRole: () => ({ mutate: vi.fn(), isPending: false }),
 	useChatSettings: () => ({ data: { hide_online: false, can_speak: true } }),
 	useUpdateChatSettings: () => ({ mutate: vi.fn(), isPending: false }),
 	useAddChatMessageReaction: () => ({ mutate: vi.fn(), isPending: false }),
@@ -248,6 +259,12 @@ vi.mock("../api/queries", () => ({
 		isPending: false,
 	}),
 	useSetChatMuted: () => ({ mutate: vi.fn() }),
+	useSetMemberSilenced: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useSetMemberRole: () => ({ mutate: vi.fn(), isPending: false }),
 	useChatSettings: () => ({ data: { hide_online: false, can_speak: true } }),
 	useUpdateChatSettings: () => ({ mutate: vi.fn(), isPending: false }),
 	useAddChatMessageReaction: () => ({ mutate: vi.fn(), isPending: false }),
@@ -311,6 +328,12 @@ vi.mock("../api/queries", () => ({
 		isPending: false,
 	}),
 	useSetChatMuted: () => ({ mutate: vi.fn() }),
+	useSetMemberSilenced: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useSetMemberRole: () => ({ mutate: vi.fn(), isPending: false }),
 	useChatSettings: () => ({ data: { hide_online: false, can_speak: true } }),
 	useUpdateChatSettings: () => ({ mutate: vi.fn(), isPending: false }),
 	useAddChatMessageReaction: () => ({ mutate: vi.fn(), isPending: false }),
@@ -1213,5 +1236,33 @@ describe("ChatWorkspace", () => {
 			screen.queryByText(formatDate(mockConversation.created_at, "long-month-day")),
 		).toBeNull();
 		expect(screen.queryByTestId("chat-load-older-sentinel")).toBeNull();
+	});
+
+	it("当前成员被禁言时锁定输入框并展示禁言原因与期限", () => {
+		const original = mockConversation.members[0];
+		mockConversation.members[0] = {
+			...original,
+			can_speak: false,
+			silenced_until: new Date(Date.now() + 3600_000).toISOString(),
+			silenced_reason: "请勿刷屏",
+		};
+		try {
+			render(
+				<ConversationPanel
+					conversation={mockConversation}
+					currentUserID={mockMe.id}
+					onBack={vi.fn()}
+					showDetails={false}
+					onToggleDetails={vi.fn()}
+				/>,
+				{ wrapper: createWrapper() },
+			);
+			const banner = screen.getByRole("status");
+			expect(banner.textContent).toContain("你已被禁言，暂时无法发言");
+			expect(banner.textContent).toContain("请勿刷屏");
+			expect(screen.queryByRole("textbox")).toBeNull();
+		} finally {
+			mockConversation.members[0] = original;
+		}
 	});
 });

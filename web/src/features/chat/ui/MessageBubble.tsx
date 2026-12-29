@@ -23,7 +23,13 @@ import { resolveStandaloneChatMedia } from "../lib/chat-media-layout";
 import { imageBubbleContent, isGroupKind } from "../lib/conversation";
 import type { OutgoingMessage } from "../model/chat-outbox";
 import { holdSentPreviews, withSentPreviews } from "../model/sent-previews";
-import type { ChatMedia, ChatMessage, ChatUser, ConversationKind } from "../model/types";
+import type {
+	ChatMedia,
+	ChatMessage,
+	ChatUser,
+	ConversationKind,
+	MemberRole,
+} from "../model/types";
 import { AppearanceBadgeStrip } from "./appearance/AppearanceBadgeStrip";
 import { BotReplyMessage } from "./BotReplyMessage";
 import { BubbleShell, BubbleTimestamp } from "./bubble-shell";
@@ -41,6 +47,7 @@ import { MessageReadReceipt } from "./MessageReadReceipt";
 import { MessageReplyPreview } from "./MessageReplyPreview";
 import { MusicShareCard } from "./MusicShareCard";
 import { TweetShareCard } from "./TweetShareCard";
+import { UserSiteBadges } from "./UserSiteBadges";
 
 const ACTION_VISIBILITY =
 	"pointer-events-none opacity-0 transition-opacity duration-150 group-hover/message:pointer-events-auto group-hover/message:opacity-100 has-focus-visible:pointer-events-auto has-focus-visible:opacity-100 has-aria-expanded:pointer-events-auto has-aria-expanded:opacity-100";
@@ -62,6 +69,8 @@ export interface MessageBubbleProps {
 	emoteMap: Record<string, CommentEmoteRef>;
 	showSender: boolean;
 	showSenderName: boolean;
+	/** 发送者在当前房间内的角色（仅群聊传入，用于在消息头展示房主/房管）。 */
+	senderRole?: MemberRole;
 	lastInGroup?: boolean;
 	messageRef?: (node: HTMLElement | null) => void;
 	registerMessageNode?: (messageID: string, node: HTMLElement | null) => void;
@@ -106,6 +115,7 @@ export const MessageBubble = memo(function MessageBubble({
 	highlighted,
 	showSender,
 	showSenderName,
+	senderRole,
 	lastInGroup = true,
 	messageRef,
 	registerMessageNode,
@@ -295,7 +305,10 @@ export const MessageBubble = memo(function MessageBubble({
 
 	const sender =
 		showSender && !mine && showSenderName ? (
-			<div data-chat-sender className="mb-1 flex max-w-full items-center gap-1.5 text-[13px]">
+			<div
+				data-chat-sender
+				className="mb-1 flex max-w-full flex-wrap items-center gap-1.5 text-[13px]"
+			>
 				<button
 					aria-label={`提及 ${message.sender.display_name}`}
 					className="min-w-0 truncate rounded text-left font-semibold text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
@@ -308,6 +321,17 @@ export const MessageBubble = memo(function MessageBubble({
 				{message.sender.is_bot && (
 					<Tag size="sm" tone="accent">
 						角色
+					</Tag>
+				)}
+				{!message.sender.is_bot && <UserSiteBadges user={message.sender} />}
+				{conversationKind === "room" && senderRole === "owner" && (
+					<Tag size="sm" tone="neutral">
+						房主
+					</Tag>
+				)}
+				{conversationKind === "room" && senderRole === "admin" && (
+					<Tag size="sm" tone="neutral">
+						房管
 					</Tag>
 				)}
 				{message.sender.federation_id && (

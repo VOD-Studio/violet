@@ -7,8 +7,11 @@ import { ImagePreview, useImagePreview } from "@shared/ui/image-preview";
 import type { RichTextInputHandle } from "@shared/ui/rich-text-input/RichTextInput";
 import { VideoLightbox, type VideoSnapshot } from "@shared/ui/video-preview";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { iconProps } from "@violet/ui";
+import { VolumeX } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { chatKeys } from "../api/keys";
 import { useChatMembers, useChatMessages, useDeleteChatMessage } from "../api/queries";
 import { useChatDraftField } from "../hooks/use-chat-draft";
 import { useEmojiEmoteMap } from "../hooks/use-emoji-emote-map";
@@ -29,6 +32,7 @@ import { ConversationTimeline } from "./ConversationTimeline";
 import { MessageBubble } from "./MessageBubble";
 import { MessageComposer } from "./MessageComposer";
 import { RoomDetails } from "./RoomDetails";
+import { formatSilenceUntil, isMemberSilenced } from "./UserSiteBadges";
 
 export interface ConversationPanelProps {
 	/** 被外观编辑遮住时暂停已读推进。 */
@@ -204,6 +208,41 @@ export function ConversationPanel({
 	const { messageRefs, highlightedID, setPendingFocusID, scrollToBottom, animateInIds } = scroll;
 
 	const readOnly = Boolean(conversation.archived_at || conversation.federation?.read_only);
+	const currentMember = useMemo(
+		() => members.find((member) => member.user.id === currentUserID),
+		[members, currentUserID],
+	);
+	const memberRoleByID = useMemo(() => {
+		const map = new Map<string, (typeof members)[number]["role"]>();
+		for (const member of members) {
+			map.set(member.user.id, member.role);
+		}
+		return map;
+	}, [members]);
+	const [silenceNow, setSilenceNow] = useState(() => Date.now());
+	const silenced = isMemberSilenced(currentMember, silenceNow);
+	useEffect(() => {
+		if (!currentMember || currentMember.can_speak || !currentMember.silenced_until) {
+			return;
+		}
+		const untilMs = Date.parse(currentMember.silenced_until);
+		if (Number.isNaN(untilMs)) {
+			return;
+		}
+		const remaining = untilMs - Date.now();
+		if (remaining <= 0) {
+			setSilenceNow(Date.now());
+			return;
+		}
+		const timer = window.setTimeout(
+			() => {
+				setSilenceNow(Date.now());
+				void qc.invalidateQueries({ queryKey: chatKeys.members(conversation.id) });
+			},
+			Math.min(remaining + 500, 2_147_483_647),
+		);
+		return () => window.clearTimeout(timer);
+	}, [conversation.id, currentMember, qc]);
 	const registerMessageNode = useCallback(
 		(messageID: string, node: HTMLElement | null) => {
 			messageRefs.current[messageID] = node;
@@ -249,6 +288,7 @@ export function ConversationPanel({
 		const sending = pendingByID.get(message.id);
 		// 其他站点还没写完的回复不能操作
 		const unfinished = message.id in (liveReplies ?? {});
+		const interactionLocked = readOnly || silenced || unfinished;
 		return {
 			animateIn: animateInIds.has(message.id),
 			conversationKind: conversation.kind,
@@ -263,19 +303,17 @@ export function ConversationPanel({
 			showSender: isHead,
 			lastInGroup,
 			showSenderName: isGroupKind(conversation.kind),
+			senderRole:
+				conversation.kind === "room" ? memberRoleByID.get(message.sender.id) : undefined,
 			onDeleteMessage: canManage && !sending && !unfinished ? handleDeleteMessage : undefined,
 			onImage: handleImage,
 			onImages: handleImages,
 			onVideo: handleVideo,
 			onMention: handleMention,
-			// 归档频道与归档的联邦会话只读：不能回复，回应也不能增删。
-			readOnly: readOnly || unfinished,
+			// 归档会话与被禁言期间只读：不能回复、编辑或增删回应。
+			readOnly: interactionLocked,
 			onReplyMessage:
-				!readOnly &&
-				!unfinished &&
-				message.type !== "system" &&
-				!message.is_deleted &&
-				!sending
+				!interactionLocked && message.type !== "system" && !message.is_deleted && !sending
 					? handleReplyMessage
 					: undefined,
 			onReplyToMessage:
@@ -353,12 +391,26 @@ export function ConversationPanel({
 							>
 								这个频道已归档，可以查看历史，不能再发言。
 							</p>
+						) : silenced ? (
+							<p
+								role="status"
+								className="flex min-h-15 shrink-0 items-center gap-2 border-t border-border bg-card px-(--chat-gutter) py-3 text-sm text-muted-foreground md:min-h-19"
+							>
+								<VolumeX {...iconProps(16, "shrink-0 text-destructive")} />
+								<span>
+									你已被禁言，暂时无法发言
+									{currentMember?.silenced_until
+										? `（${formatSilenceUntil(currentMember.silenced_until, silenceNow)}解除）`
+										: "（永久）"}
+									{currentMember?.silenced_reason
+										? ` · 原因：${currentMember.silenced_reason}`
+										: ""}
+								</span>
+							</p>
 						) : (
 							<MessageComposer
 								key={conversation.id}
-								currentUser={
-									members.find((member) => member.user.id === currentUserID)?.user
-								}
+								currentUser={currentMember?.user}
 								inputRef={inputRef}
 								conversationTitle={conversationLabel(conversation, currentUserID)}
 								conversationID={conversation.id}
@@ -380,6 +432,7 @@ export function ConversationPanel({
 						conversation={conversation}
 						currentUserID={currentUserID}
 						members={members}
+						canManageChannel={canManage}
 						onClose={onToggleDetails}
 						onOpenConversation={onOpenConversation}
 					/>

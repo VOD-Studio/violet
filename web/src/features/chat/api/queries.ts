@@ -57,6 +57,8 @@ import {
 	saveChatPushSubscription,
 	setBotSpeaking,
 	setChatMuted,
+	setMemberRole,
+	setMemberSilenced,
 	updateChatSettings,
 } from "./client";
 import { chatKeys } from "./keys";
@@ -564,5 +566,55 @@ export const useSetBotSpeaking = () => {
 			qc.invalidateQueries({ queryKey: chatKeys.conversation(variables.id) });
 		},
 		onError: () => toast.error("角色发言权限设置失败，请重试"),
+	});
+};
+
+export const useSetMemberSilenced = () => {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: ({
+			id,
+			userId,
+			silenced,
+			duration_seconds,
+			reason,
+		}: {
+			id: string;
+			userId: string;
+			silenced: boolean;
+			duration_seconds?: number | null;
+			reason?: string;
+		}) => setMemberSilenced(id, userId, { silenced, duration_seconds, reason }),
+		onSuccess: (_, variables) => {
+			qc.invalidateQueries({ queryKey: chatKeys.members(variables.id) });
+			qc.invalidateQueries({ queryKey: chatKeys.conversation(variables.id) });
+			qc.invalidateQueries({ queryKey: chatKeys.conversations() });
+		},
+		onError: (error) =>
+			toast.error(error instanceof Error && error.message ? error.message : "禁言设置失败"),
+	});
+};
+
+export const useSetMemberRole = () => {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: ({
+			id,
+			userId,
+			role,
+		}: {
+			id: string;
+			userId: string;
+			role: "admin" | "member";
+		}) => setMemberRole(id, userId, role),
+		onSuccess: (_, variables) => {
+			qc.invalidateQueries({ queryKey: chatKeys.members(variables.id) });
+			qc.invalidateQueries({ queryKey: chatKeys.conversation(variables.id) });
+			qc.invalidateQueries({ queryKey: chatKeys.conversations() });
+		},
+		onError: (error) =>
+			toast.error(
+				error instanceof Error && error.message ? error.message : "房间角色设置失败",
+			),
 	});
 };

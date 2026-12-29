@@ -15,16 +15,21 @@ import { ChatAvatar } from "./ChatAvatar";
 export interface ChatMemberRowProps {
 	member: ChatMember;
 	subtitle: string;
+	/** 成员附加状态说明（如禁言剩余时长与原因），对本站与跨站成员统一展示。 */
+	statusText?: string;
 	trailing: ReactNode;
 }
 
-export function ChatMemberRow({ member, subtitle, trailing }: ChatMemberRowProps) {
+export function ChatMemberRow({ member, subtitle, statusText, trailing }: ChatMemberRowProps) {
 	return (
 		<ListItem>
 			<ChatAvatar user={member.user} className="size-9 shrink-0" />
 			<ListItemContent>
 				<ListItemTitle>{member.user.display_name}</ListItemTitle>
 				<ListItemDescription>{member.user.federation_id ?? subtitle}</ListItemDescription>
+				{statusText && (
+					<span className="block truncate text-xs text-destructive">{statusText}</span>
+				)}
 			</ListItemContent>
 			{trailing && <div className="flex shrink-0 items-center gap-1">{trailing}</div>}
 		</ListItem>
