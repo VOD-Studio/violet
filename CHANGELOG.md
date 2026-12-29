@@ -7,6 +7,21 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.54](https://github.com/VOD-Studio/violet/compare/v2.34.53...v2.34.54) (2026-12-29)
+
+
+### 新增
+
+* **chat:** 在站内聊天中以原生卡片展示并打开 MofuBot 插件应用 ([ae81df5](https://github.com/VOD-Studio/violet/commit/ae81df5b144ca6ea76947e52865c2d1629f944b9))
+* **mofubot:** 支持群聊插件应用成员核对与站内卡片展示 ([a612327](https://github.com/VOD-Studio/violet/commit/a612327c8283d24638935254aa49f04726c8871f))
+* **mofubot:** 支持聊天室成员核对回调以开放群聊插件应用 ([f2dd459](https://github.com/VOD-Studio/violet/commit/f2dd4599cd6c73ffacc84ded91134c6cfd083869))
+
+
+### 修复
+
+* **chat:** 收紧应用链接识别并将 MofuBot 类型下沉至 entities 层 ([621139b](https://github.com/VOD-Studio/violet/commit/621139bd6ebc195dd33f5e862f1b7ba0bbf9bcf0))
+* **mofubot:** 加固聊天室核对的禁言归档校验与上下文隔离 ([5485773](https://github.com/VOD-Studio/violet/commit/5485773b993d709529ff9bd23ebf4f63b0e68c23))
+
 ## [2.34.53](https://github.com/VOD-Studio/violet/compare/v2.34.52...v2.34.53) (2026-12-29)
 
 
