@@ -1,6 +1,6 @@
 import { Button, Empty, ScrollArea, Spinner } from "@violet/ui";
 import { cn } from "cn";
-import { ArrowDown, AtSign } from "lucide-react";
+import { ArrowDown, ArrowUp, AtSign } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 import type { ConversationScrollState } from "../hooks/useConversationScroll";
 import { MessageEmpty, MessageSkeleton } from "./chat-states";
@@ -116,10 +116,27 @@ export function ConversationMessageViewport({
 					)}
 				</div>
 			</ScrollArea>
+			{scroll.unreadAboveCount > 0 && (
+				<div className="pointer-events-none absolute top-3 right-4 z-10 flex justify-end">
+					<Button
+						aria-label={`跳转到上方未读消息（${scroll.unreadAboveCount} 条）`}
+						className="pointer-events-auto gap-1.5 rounded-full border border-primary/30 bg-card px-3 text-primary shadow-soft hover:bg-accent"
+						onClick={scroll.jumpToFirstUnread}
+						size="sm"
+						variant="outline"
+					>
+						<ArrowUp className="size-3.5" />
+						<span className="text-xs font-medium tabular-nums">
+							{scroll.unreadAboveCount > 99 ? "99+" : scroll.unreadAboveCount}{" "}
+							条未读消息
+						</span>
+					</Button>
+				</div>
+			)}
 			{(scroll.unseenMentionCount > 0 ||
 				scroll.showScrollBottom ||
 				scroll.unseenNewCount > 0) && (
-				<div className="pointer-events-none absolute bottom-24 right-4 z-10 flex flex-col items-end gap-2">
+				<div className="pointer-events-none absolute right-4 bottom-24 z-10 flex flex-col items-end gap-2">
 					{scroll.unseenMentionCount > 0 && (
 						<Button
 							aria-label={`跳转到提及我的消息（${scroll.unseenMentionCount} 条）`}
@@ -136,7 +153,7 @@ export function ConversationMessageViewport({
 					)}
 					{scroll.unseenNewCount > 0 ? (
 						<Button
-							aria-label={`${scroll.unseenNewCount} 条新消息，点击查看`}
+							aria-label={`${scroll.unseenNewCount} 条新消息，回到底部查看`}
 							className="pointer-events-auto gap-1.5 rounded-full px-3 shadow-soft"
 							onClick={scroll.jumpToUnreadOrBottom}
 							size="sm"

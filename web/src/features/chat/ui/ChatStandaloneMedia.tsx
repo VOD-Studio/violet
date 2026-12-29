@@ -36,6 +36,8 @@ export interface ChatStandaloneMediaProps {
 
 const MIN_SINGLE_RATIO = 0.45;
 const MAX_SINGLE_RATIO = 2.2;
+const MAX_SINGLE_WIDTH = 256;
+const MAX_SINGLE_HEIGHT = 320;
 
 function singleImageStyle(media: ChatMedia): CSSProperties | undefined {
 	if (!media.width || !media.height || media.width <= 0 || media.height <= 0) {
@@ -45,7 +47,13 @@ function singleImageStyle(media: ChatMedia): CSSProperties | undefined {
 		MAX_SINGLE_RATIO,
 		Math.max(MIN_SINGLE_RATIO, media.width / media.height),
 	);
-	return { aspectRatio: String(ratio) };
+	let width = Math.min(media.width, MAX_SINGLE_WIDTH);
+	let height = Math.round(width / ratio);
+	if (height > MAX_SINGLE_HEIGHT) {
+		height = MAX_SINGLE_HEIGHT;
+		width = Math.round(height * ratio);
+	}
+	return { width, height, aspectRatio: String(ratio) };
 }
 
 function galleryAspectClass(first: ChatMedia | undefined): string {

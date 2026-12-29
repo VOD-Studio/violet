@@ -103,7 +103,7 @@ function ChannelRow({
 	onClick: () => void;
 }) {
 	return (
-		<ListHighlightItem active={active}>
+		<ListHighlightItem selected={active}>
 			<button
 				type="button"
 				aria-current={active ? "true" : undefined}

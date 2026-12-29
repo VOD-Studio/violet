@@ -48,7 +48,11 @@ export interface ConversationScrollState {
 	unseenMentionCount: number;
 	/** 跳转到下一条未读提及消息（若在更早分页则自动翻页加载）。 */
 	jumpToNextMention: () => void;
-	/** 有未读新消息时优先跳到第一条未读，否则直接回到底部。 */
+	/** 视口上方仍有未读消息时的条数；用于顶部向上跳转提示，到达或点击后清零。 */
+	unreadAboveCount: number;
+	/** 向上跳转到第一条未读消息并关闭顶部未读提示。 */
+	jumpToFirstUnread: () => void;
+	/** 向下滚动到最新消息底部并解除未读边界锁定。 */
 	jumpToUnreadOrBottom: () => void;
 }
 
@@ -87,6 +91,8 @@ export function useConversationScroll({
 	const [unreadDividerAfterID, setUnreadDividerAfterID] = useState<string | null>(null);
 	const [unseenNewCount, setUnseenNewCount] = useState(0);
 	const [awaitingUnreadBoundary, setAwaitingUnreadBoundary] = useState(false);
+	const [unreadAboveDismissed, setUnreadAboveDismissed] = useState(false);
+	const [unreadAboveVisible, setUnreadAboveVisible] = useState(false);
 	const [visitedMentions, setVisitedMentions] = useState<ReadonlySet<string>>(() => new Set());
 	const scrollContainerRef = useRef<HTMLDivElement>(null);
 	const messageRefs = useRef<Record<string, HTMLElement | null>>({});
@@ -124,6 +130,8 @@ export function useConversationScroll({
 		hiddenAnchorIDRef.current = null;
 		pendingOlderMentionRef.current = false;
 		setUnseenNewCount(0);
+		setUnreadAboveVisible(false);
+		setUnreadAboveDismissed(true);
 		if (releaseUnreadBoundary) {
 			setAwaitingUnreadBoundary(false);
 		}
@@ -162,6 +170,8 @@ export function useConversationScroll({
 		setUnreadDividerAfterID(null);
 		setUnseenNewCount(0);
 		setAwaitingUnreadBoundary(false);
+		setUnreadAboveDismissed(false);
+		setUnreadAboveVisible(false);
 		setVisitedMentions(new Set());
 		prependScrollAnchorRef.current = null;
 		latestKnownMessageTimeRef.current = null;
@@ -434,6 +444,37 @@ export function useConversationScroll({
 		return () => window.clearTimeout(timer);
 	}, [highlightedID]);
 
+	const firstUnreadID = useMemo(() => {
+		if (!unreadDividerAfterID || messages.length === 0) {
+			return null;
+		}
+		if (unreadDividerAfterID === "__start__") {
+			return messages[0]?.id ?? null;
+		}
+		const idx = messages.findIndex((item) => item.id === unreadDividerAfterID);
+		return idx >= 0 ? (messages[idx + 1]?.id ?? null) : null;
+	}, [messages, unreadDividerAfterID]);
+
+	const checkUnreadAbove = useCallback(() => {
+		const container = scrollContainerRef.current;
+		if (!container || !firstUnreadID || unreadAboveDismissed) {
+			setUnreadAboveVisible(false);
+			return;
+		}
+		const target = messageRefs.current[firstUnreadID];
+		if (!target) {
+			setUnreadAboveVisible(awaitingUnreadBoundary);
+			return;
+		}
+		const above =
+			target.getBoundingClientRect().top < container.getBoundingClientRect().top - 8;
+		setUnreadAboveVisible(above);
+	}, [awaitingUnreadBoundary, firstUnreadID, unreadAboveDismissed]);
+
+	useEffect(() => {
+		checkUnreadAbove();
+	}, [checkUnreadAbove]);
+
 	const handleScroll = useCallback(() => {
 		const container = scrollContainerRef.current;
 		if (!container) {
@@ -449,6 +490,8 @@ export function useConversationScroll({
 			if (scrolledDownToBottom) {
 				setAwaitingUnreadBoundary(false);
 				setUnreadDividerAfterID(null);
+				setUnreadAboveVisible(false);
+				setUnreadAboveDismissed(true);
 			}
 		} else if (
 			scrollHeight === lastScrollPositionRef.current.height &&
@@ -458,7 +501,8 @@ export function useConversationScroll({
 		}
 		lastScrollPositionRef.current = { top: scrollTop, height: scrollHeight };
 		setShowScrollBottom(distance > 150);
-	}, []);
+		checkUnreadAbove();
+	}, [checkUnreadAbove]);
 
 	const pauseFollow = useCallback(() => {
 		followLatestRef.current = false;
@@ -496,13 +540,19 @@ export function useConversationScroll({
 		prependScrollAnchorRef.current = null;
 	}, [messages]);
 
-	// 只有比上一次已知最新消息更晚的消息才播入场动画：往回翻页拿到的历史批次
-	// 直接以最终态出现，避免一次性弹出一整页历史消息的动效噪音。
+	// 只有首次加载完成后新到达的消息（或本地乐观发送消息）才播入场动画；
+	// 切换房间时的首屏历史与上翻历史直接以最终态出现，避免一次性挂载 50 个动画节点造成卡顿。
 	const animateInIds = useMemo(() => {
 		const boundary = latestKnownMessageTimeRef.current;
+		if (boundary === null) {
+			return new Set<string>();
+		}
 		const ids = new Set<string>();
 		for (const message of messages) {
-			if (boundary === null || new Date(message.created_at).getTime() > boundary) {
+			if (
+				message.id.startsWith("local:") ||
+				new Date(message.created_at).getTime() > boundary
+			) {
 				ids.add(message.id);
 			}
 		}
@@ -597,26 +647,47 @@ export function useConversationScroll({
 		});
 	}, [fetchNextPage, hasNextPage, isFetchingNextPage, unreadMentionCount, unseenMentionIDs]);
 
-	const jumpToUnreadOrBottom = useCallback(() => {
-		if (unseenNewCount > 0 && unreadDividerAfterID) {
-			const dividerIdx =
-				unreadDividerAfterID === "__start__"
-					? -1
-					: messages.findIndex((item) => item.id === unreadDividerAfterID);
-			const firstUnread =
-				unreadDividerAfterID === "__start__"
-					? messages[0]
-					: dividerIdx >= 0
-						? messages[dividerIdx + 1]
-						: undefined;
-			if (firstUnread && unseenNewCount > 3) {
-				setPendingFocusID(firstUnread.id);
-				setUnseenNewCount(0);
-				return;
+	const unreadAboveCount = useMemo(() => {
+		if (unreadAboveDismissed || !unreadAboveVisible || !firstUnreadID) {
+			return 0;
+		}
+		if (awaitingUnreadBoundary) {
+			return Math.max(initialUnreadRef.current, unseenNewCount);
+		}
+		const idx = messages.findIndex((item) => item.id === firstUnreadID);
+		if (idx < 0) return 0;
+		let count = 0;
+		for (let i = idx; i < messages.length; i++) {
+			const item = messages[i];
+			if (item.sender.id !== currentUserID && !item.is_deleted) {
+				count += 1;
 			}
 		}
+		return count;
+	}, [
+		awaitingUnreadBoundary,
+		currentUserID,
+		firstUnreadID,
+		messages,
+		unreadAboveDismissed,
+		unreadAboveVisible,
+		unseenNewCount,
+	]);
+
+	const jumpToFirstUnread = useCallback(() => {
+		if (!firstUnreadID) {
+			return;
+		}
+		followLatestRef.current = false;
+		setUnreadAboveDismissed(true);
+		setUnreadAboveVisible(false);
+		setPendingFocusID(firstUnreadID);
+	}, [firstUnreadID]);
+
+	// 底部向下按钮始终滚到底部，不再出现「点向下按钮反而往上跳，再冒出一个回到底部」的分裂交互。
+	const jumpToUnreadOrBottom = useCallback(() => {
 		scrollToBottom(true, true);
-	}, [messages, scrollToBottom, unreadDividerAfterID, unseenNewCount]);
+	}, [scrollToBottom]);
 
 	return {
 		scrollContainerRef,
@@ -634,6 +705,8 @@ export function useConversationScroll({
 		unseenMentionIDs,
 		unseenMentionCount,
 		jumpToNextMention,
+		unreadAboveCount,
+		jumpToFirstUnread,
 		jumpToUnreadOrBottom,
 	};
 }

@@ -149,4 +149,70 @@ describe("useConversationScroll 后台标签页锚定与提及跳转", () => {
 		expect(result.current.unreadDividerAfterID).toBe("m2");
 		expect(result.current.highlightedID).toBe("m3");
 	});
+
+	it("首屏历史消息不触发入场动画，后续新到达的消息才播入场动画", () => {
+		const m1 = makeMessage("m1", bob, "历史 1", 1);
+		const m2 = makeMessage("m2", bob, "历史 2", 2);
+		const { result, rerender } = renderHook(
+			({ messages }) =>
+				useConversationScroll({
+					conversationID: "c_anim",
+					currentUserID: me.id,
+					messages,
+					unreadCount: 0,
+					active: true,
+					showDetails: false,
+					hasNextPage: false,
+					isFetchingNextPage: false,
+					fetchNextPage: async () => {},
+				}),
+			{ initialProps: { messages: [m1, m2] }, wrapper },
+		);
+
+		expect(result.current.animateInIds.size).toBe(0);
+
+		const m3 = makeMessage("m3", bob, "新消息", 3);
+		rerender({ messages: [m1, m2, m3] });
+		expect(result.current.animateInIds.has("m3")).toBe(true);
+		expect(result.current.animateInIds.has("m1")).toBe(false);
+	});
+
+	it("底部新消息按钮始终向下滚到底部，不反向往上跳到旧未读", () => {
+		const initial = [
+			makeMessage("m1", bob, "1", 1),
+			makeMessage("m2", bob, "2", 2),
+			makeMessage("m3", bob, "3", 3),
+			makeMessage("m4", bob, "4", 4),
+			makeMessage("m5", bob, "5", 5),
+		];
+		const { result } = renderHook(
+			() =>
+				useConversationScroll({
+					conversationID: "c_jump",
+					currentUserID: me.id,
+					messages: initial,
+					unreadCount: 5,
+					active: true,
+					showDetails: false,
+					hasNextPage: false,
+					isFetchingNextPage: false,
+					fetchNextPage: async () => {},
+				}),
+			{ wrapper },
+		);
+
+		const scrollTo = vi.fn();
+		const container = document.createElement("div");
+		Object.defineProperty(container, "scrollHeight", { value: 2000, configurable: true });
+		Object.defineProperty(container, "clientHeight", { value: 500, configurable: true });
+		container.scrollTo = scrollTo;
+		result.current.scrollContainerRef.current = container;
+
+		scrollTo.mockClear();
+		act(() => {
+			result.current.jumpToUnreadOrBottom();
+		});
+		expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 1500 }));
+		expect(result.current.unseenNewCount).toBe(0);
+	});
 });

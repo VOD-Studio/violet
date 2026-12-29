@@ -380,7 +380,7 @@ export const ConversationRow = memo(function ConversationRow({
 	};
 
 	return (
-		<ListHighlightItem active={active}>
+		<ListHighlightItem selected={active}>
 			<button
 				data-conversation-id={conversation.id}
 				aria-current={active ? "true" : undefined}
