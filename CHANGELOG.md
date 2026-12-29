@@ -7,6 +7,22 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.53](https://github.com/VOD-Studio/violet/compare/v2.34.52...v2.34.53) (2026-12-29)
+
+
+### 新增
+
+* **chat:** 支持成员禁言、房间管理员与跨站身份徽标 ([b0648b3](https://github.com/VOD-Studio/violet/commit/b0648b3a5b4dacc5cdf3d4d2337ecf21fffcc825))
+* **chat:** 补齐成员禁言治理与跨站身份徽标界面 ([29d51ab](https://github.com/VOD-Studio/violet/commit/29d51ab60e54a50a3612849f335dac10272612dd))
+* **chat:** 补齐聊天成员禁言治理与跨站徽标并修复交互卡顿 ([783626a](https://github.com/VOD-Studio/violet/commit/783626a5f1407fa52b574071a19314a7d8513939))
+
+
+### 修复
+
+* **chat:** 修复房间切换卡顿、侧栏选中态漂移与未读跳转跳动 ([83a75af](https://github.com/VOD-Studio/violet/commit/83a75af23a4d18edd2f347c878097c9073ae89c3))
+* **chat:** 消除未读分隔线与动态占位消失引起的抖动 ([f413204](https://github.com/VOD-Studio/violet/commit/f4132046020cd422a8d35cb1a73796910508f5ef))
+* **chat:** 禁言接口缺省 silenced 字段时拒绝请求 ([7a52e88](https://github.com/VOD-Studio/violet/commit/7a52e881d3d195d21f17fe9a265bdd752a9911de))
+
 ## [2.34.52](https://github.com/VOD-Studio/violet/compare/v2.34.51...v2.34.52) (2026-12-28)
 
 
