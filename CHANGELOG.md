@@ -7,6 +7,12 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.55](https://github.com/VOD-Studio/violet/compare/v2.34.54...v2.34.55) (2026-12-29)
+
+### 修复
+
+* **聊天:** 切回会话或刷新页面时，历史消息和「想了几秒」「唱歌」等回复小结不再重复播放入场动画。新消息仍有动画。([#1133](https://github.com/VOD-Studio/violet/pull/1133))
+
 ## [2.34.54](https://github.com/VOD-Studio/violet/compare/v2.34.53...v2.34.54) (2026-12-29)
 
 
