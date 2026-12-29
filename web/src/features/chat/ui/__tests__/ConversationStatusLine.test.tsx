@@ -63,7 +63,7 @@ it("群聊显示在线人数与在场角色数，角色不计入在线", () => {
 			]}
 		/>,
 	);
-	expect(screen.getByText("2 人在线 · 2 个角色在场")).toBeTruthy();
+	expect(screen.getByText("2 人在线 · 2 位灵伴在场")).toBeTruthy();
 });
 
 it("没有角色时不显示角色段，静音时追加已静音", () => {
@@ -110,7 +110,7 @@ it("私信按对方状态显示在线或离线，对方是角色时显示角色"
 			]}
 		/>,
 	);
-	expect(screen.getByText("角色")).toBeTruthy();
+	expect(screen.getByText("灵伴")).toBeTruthy();
 });
 
 it("实时事件覆盖成员读模型里的在线状态", () => {

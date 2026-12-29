@@ -2,7 +2,7 @@ import type { EmojiGroup } from "@entities/emoji/model/types";
 import type { AggregatedReaction } from "@entities/reaction/model/types";
 import { authKeys } from "@features/auth/api/keys";
 import { emojiKeys } from "@features/emojis/api/keys";
-import { apiDelete, apiGetPaged, apiPost } from "@shared/api/request";
+import { apiDelete, apiGet, apiGetPaged, apiPost } from "@shared/api/request";
 import { useSessionStore } from "@shared/api/session";
 import type { PagedResponse } from "@shared/api/types";
 import { type InfiniteData, QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -91,7 +91,7 @@ function seed(messages: ChatMessage[]) {
 	});
 }
 beforeEach(() => {
-	vi.clearAllMocks();
+	vi.resetAllMocks();
 	qc = new QueryClient({
 		defaultOptions: {
 			queries: { retry: false, staleTime: Infinity },
@@ -113,13 +113,13 @@ afterEach(() => {
 it("取消失败恢复本人名单与 GIF，但不覆盖同会话的新消息和其他消息成功回应", async () => {
 	seed([message("m1", [reaction]), message("m2", [reaction])]);
 	let rejectWrite!: (error: Error) => void;
-	let finishRefresh!: (data: PagedResponse<ChatMessage>) => void;
+	let finishRefresh!: (data: AggregatedReaction[]) => void;
 	vi.mocked(apiDelete).mockReturnValue(
 		new Promise((_resolve, reject) => {
 			rejectWrite = reject;
 		}),
 	);
-	vi.mocked(apiGetPaged).mockReturnValue(
+	vi.mocked(apiGet).mockReturnValue(
 		new Promise((resolve) => {
 			finishRefresh = resolve as typeof finishRefresh;
 		}),
@@ -174,23 +174,14 @@ it("取消失败恢复本人名单与 GIF，但不覆盖同会话的新消息和
 	).toBeTruthy();
 	expect(screen.getByText("m3")).toBeTruthy();
 	expect(error).toHaveBeenCalledWith("回应没有成功");
-	expect(
-		first.getByRole("button", { name: "赞，2 人，你已回应" }).getAttribute("aria-disabled"),
-	).toBe("true");
-	await act(async () => {
-		const current = qc.getQueryData<InfiniteData<PagedResponse<ChatMessage>>>(
-			chatKeys.messages("c"),
-		);
-		if (!current) {
-			throw new Error("刷新屏障前应保留会话消息缓存");
-		}
-		finishRefresh(current.pages[0]);
-	});
 	await waitFor(() =>
-		expect(
-			first.getByRole("button", { name: "赞，2 人，你已回应" }).getAttribute("aria-disabled"),
-		).not.toBe("true"),
+		expect(apiGet).toHaveBeenCalledWith("/chat/conversations/c/messages/m1/reactions"),
 	);
+	expect(apiGetPaged).not.toHaveBeenCalled();
+	await act(async () => {
+		finishRefresh([reaction]);
+	});
+	await first.findByRole("button", { name: "赞，2 人，你已回应" });
 });
 
 it("他人已有三种回应时，点击他人回应为本人添加，不会取消他人的回应", async () => {
@@ -286,7 +277,7 @@ it("未满三种的新增乐观显示，失败恢复他人回应并保留原选�
 	seed([message("m1", [reaction, other])]);
 	const write = Promise.withResolvers<void>();
 	vi.mocked(apiPost).mockReturnValue(write.promise);
-	vi.mocked(apiGetPaged).mockReturnValue(new Promise(() => {}));
+	vi.mocked(apiGet).mockReturnValue(new Promise(() => {}));
 	render(
 		<QueryClientProvider client={qc}>
 			<Messages />
@@ -312,9 +303,9 @@ it.each([
 	}));
 	seed([message("m1", reactions)]);
 	const write = Promise.withResolvers<void>();
-	const refresh = Promise.withResolvers<PagedResponse<ChatMessage>>();
+	const refresh = Promise.withResolvers<AggregatedReaction[]>();
 	vi.mocked(apiPost).mockReturnValue(write.promise);
-	vi.mocked(apiGetPaged).mockReturnValue(refresh.promise);
+	vi.mocked(apiGet).mockReturnValue(refresh.promise);
 	const error = vi.spyOn(toast, "error");
 	render(
 		<QueryClientProvider client={qc}>
@@ -343,27 +334,24 @@ it.each([
 			write.reject(new Error("每条消息最多 11 种回应"));
 		}
 	});
-	await waitFor(() => expect(apiGetPaged).toHaveBeenCalled());
+	await waitFor(() =>
+		expect(apiGet).toHaveBeenCalledWith("/chat/conversations/c/messages/m1/reactions"),
+	);
+	expect(apiGetPaged).not.toHaveBeenCalled();
 	expect(screen.getAllByRole("button", { name: /你已回应/ })).toHaveLength(3);
 	expect(screen.getByRole("button", { name: "表情1，2 人，你已回应" })).toBeTruthy();
 	if (outcome === "failure") {
 		expect(error).toHaveBeenCalledWith("每条消息最多 11 种回应");
 	}
 	await act(async () => {
-		refresh.resolve({
-			data: [
-				message(
-					"m1",
-					outcome === "success"
-						? reactions.map((entry) => ({
-								...entry,
-								self: [2, 3, 4].includes(entry.emoji_id),
-							}))
-						: reactions,
-				),
-			],
-			pagination: { next_cursor: "", has_more: false, limit: 50 },
-		});
+		refresh.resolve(
+			outcome === "success"
+				? reactions.map((entry) => ({
+						...entry,
+						self: [2, 3, 4].includes(entry.emoji_id),
+					}))
+				: reactions,
+		);
 	});
 	await screen.findByRole("button", {
 		name: outcome === "success" ? "表情4，2 人，你已回应" : "表情1，2 人，你已回应",

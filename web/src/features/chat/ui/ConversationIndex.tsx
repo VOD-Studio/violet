@@ -417,7 +417,7 @@ export const ConversationRow = memo(function ConversationRow({
 							</strong>
 							{conversation.kind === "direct" && avatarUser.is_bot && (
 								<span className="shrink-0 rounded-full bg-secondary px-1.5 py-px text-[10px] leading-4 text-muted-foreground">
-									角色
+									灵伴
 								</span>
 							)}
 						</span>

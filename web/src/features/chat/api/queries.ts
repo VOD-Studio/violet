@@ -42,6 +42,7 @@ import {
 	fetchChatConversation,
 	fetchChatConversations,
 	fetchChatMembers,
+	fetchChatMessageReactions,
 	fetchChatMessageReaders,
 	fetchChatMessages,
 	fetchChatPushConfig,
@@ -324,14 +325,158 @@ export const useSendChatMessage = () => {
 	return { mutateAsync: (request: ChatSendRequest) => enqueueChatMessage(qc, request) };
 };
 
+/** 本客户端刚发出的反应变动在 800ms 内忽略同一条消息的 SSE 回声重查。 */
+const LOCAL_REACTION_ECHO_WINDOW_MS = 800;
+
+interface ChatSyncState {
+	pendingReactionMutations: Map<string, number>;
+	recentLocalReactionSyncAt: Map<string, number>;
+	latestReactionSyncSeq: Map<string, number>;
+	latestReadStateSyncSeq: Map<string, number>;
+}
+
+const syncStateByClient = new WeakMap<QueryClient, ChatSyncState>();
+
+function getChatSyncState(qc: QueryClient): ChatSyncState {
+	let state = syncStateByClient.get(qc);
+	if (!state) {
+		state = {
+			pendingReactionMutations: new Map(),
+			recentLocalReactionSyncAt: new Map(),
+			latestReactionSyncSeq: new Map(),
+			latestReadStateSyncSeq: new Map(),
+		};
+		syncStateByClient.set(qc, state);
+	}
+	return state;
+}
+
+function reactionSyncKey(conversationID: string, messageID: string) {
+	return `${conversationID}:${messageID}`;
+}
+
+function hasCachedChatMessage(qc: QueryClient, conversationID: string, messageID: string): boolean {
+	const data = qc.getQueryData<InfiniteData<PagedResponse<ChatMessage>>>(
+		chatKeys.messages(conversationID),
+	);
+	if (!Array.isArray(data?.pages)) return false;
+	return data.pages.some((page) => page.data.some((entry) => entry.id === messageID));
+}
+
+/**
+ * 仅拉取单条消息的回应列表并定点写回无限分页缓存，避免 invalidateQueries 触发全部历史页串行重拉。
+ */
+export async function syncChatMessageReactions(
+	qc: QueryClient,
+	conversationID: string,
+	messageID: string,
+	options?: { fromStream?: boolean },
+): Promise<void> {
+	const key = reactionSyncKey(conversationID, messageID);
+	if (!hasCachedChatMessage(qc, conversationID, messageID)) {
+		return;
+	}
+	const state = getChatSyncState(qc);
+	if (options?.fromStream) {
+		if ((state.pendingReactionMutations.get(key) ?? 0) > 0) {
+			return;
+		}
+		const lastLocal = state.recentLocalReactionSyncAt.get(key) ?? 0;
+		if (Date.now() - lastLocal < LOCAL_REACTION_ECHO_WINDOW_MS) {
+			return;
+		}
+	}
+	const seq = (state.latestReactionSyncSeq.get(key) ?? 0) + 1;
+	state.latestReactionSyncSeq.set(key, seq);
+	try {
+		const reactions = await fetchChatMessageReactions(conversationID, messageID);
+		if (
+			!Array.isArray(reactions) ||
+			state.latestReactionSyncSeq.get(key) !== seq ||
+			(state.pendingReactionMutations.get(key) ?? 0) > 0
+		) {
+			return;
+		}
+		qc.setQueryData<InfiniteData<PagedResponse<ChatMessage>>>(
+			chatKeys.messages(conversationID),
+			(old) => updateChatMessageReactions(old, messageID, () => reactions),
+		);
+		if (!options?.fromStream) {
+			state.recentLocalReactionSyncAt.set(key, Date.now());
+		}
+	} catch {
+		// 单条回应同步失败时保留乐观或现有视图，不打断用户交互
+	}
+}
+
+/**
+ * 收到 `read.advanced` 时仅拉取最新一页消息并合并已读回执，避免全量失效重拉十几页历史。
+ */
+export async function refreshLatestChatReadStates(
+	qc: QueryClient,
+	conversationID: string,
+): Promise<void> {
+	const queryKey = chatKeys.messages(conversationID);
+	const cached = qc.getQueryData<InfiniteData<PagedResponse<ChatMessage>>>(queryKey);
+	if (!Array.isArray(cached?.pages) || cached.pages.length === 0) {
+		return;
+	}
+	const state = getChatSyncState(qc);
+	const seq = (state.latestReadStateSyncSeq.get(conversationID) ?? 0) + 1;
+	state.latestReadStateSyncSeq.set(conversationID, seq);
+	try {
+		const latestPage = await fetchChatMessages(conversationID, undefined, 50);
+		if (state.latestReadStateSyncSeq.get(conversationID) !== seq) {
+			return;
+		}
+		const readStates = new Map<string, ChatMessage["read_state"]>();
+		for (const msg of latestPage.data) {
+			if (msg.read_state !== undefined) {
+				readStates.set(msg.id, msg.read_state);
+			}
+		}
+		if (readStates.size === 0) return;
+		qc.setQueryData<InfiniteData<PagedResponse<ChatMessage>>>(queryKey, (old) => {
+			if (!Array.isArray(old?.pages)) return old;
+			let changed = false;
+			const pages = old.pages.map((page) => {
+				let pageChanged = false;
+				const data = page.data.map((msg) => {
+					const nextState = readStates.get(msg.id);
+					if (!nextState) return msg;
+					if (
+						msg.read_state?.read_count === nextState.read_count &&
+						msg.read_state?.member_count === nextState.member_count
+					) {
+						return msg;
+					}
+					changed = true;
+					pageChanged = true;
+					return { ...msg, read_state: nextState };
+				});
+				return pageChanged ? { ...page, data } : page;
+			});
+			return changed ? { ...old, pages } : old;
+		});
+	} catch {
+		// 忽略瞬时刷新错误，下次进入会话或重连时自动对账
+	}
+}
+
 export const useAddChatMessageReaction = (conversationID: string, messageID: string) => {
 	const qc = useQueryClient();
 	const me = useMe();
 	const queryKey = chatKeys.messages(conversationID);
+	const key = reactionSyncKey(conversationID, messageID);
 	return useMutation({
 		mutationFn: (emojiID: number) => addChatMessageReaction(conversationID, messageID, emojiID),
-		onMutate: async (emojiID) => {
-			await qc.cancelQueries({ queryKey });
+		onMutate: (emojiID) => {
+			const state = getChatSyncState(qc);
+			state.pendingReactionMutations.set(
+				key,
+				(state.pendingReactionMutations.get(key) ?? 0) + 1,
+			);
+			state.recentLocalReactionSyncAt.set(key, Date.now());
 			const previous = captureMessageReaction(qc, queryKey, messageID, emojiID);
 			const emoji = findCachedEmoji(qc, emojiID);
 			const user = me.data;
@@ -366,7 +511,17 @@ export const useAddChatMessageReaction = (conversationID: string, messageID: str
 			}
 			toast.error(error instanceof Error ? error.message : "回应没有成功");
 		},
-		onSettled: () => qc.invalidateQueries({ queryKey }),
+		onSettled: () => {
+			const state = getChatSyncState(qc);
+			const remaining = Math.max(0, (state.pendingReactionMutations.get(key) ?? 1) - 1);
+			if (remaining === 0) {
+				state.pendingReactionMutations.delete(key);
+				state.recentLocalReactionSyncAt.set(key, Date.now());
+				void syncChatMessageReactions(qc, conversationID, messageID);
+			} else {
+				state.pendingReactionMutations.set(key, remaining);
+			}
+		},
 	});
 };
 
@@ -374,11 +529,17 @@ export const useRemoveChatMessageReaction = (conversationID: string, messageID: 
 	const qc = useQueryClient();
 	const me = useMe();
 	const queryKey = chatKeys.messages(conversationID);
+	const key = reactionSyncKey(conversationID, messageID);
 	return useMutation({
 		mutationFn: (emojiID: number) =>
 			removeChatMessageReaction(conversationID, messageID, emojiID),
-		onMutate: async (emojiID) => {
-			await qc.cancelQueries({ queryKey });
+		onMutate: (emojiID) => {
+			const state = getChatSyncState(qc);
+			state.pendingReactionMutations.set(
+				key,
+				(state.pendingReactionMutations.get(key) ?? 0) + 1,
+			);
+			state.recentLocalReactionSyncAt.set(key, Date.now());
 			const previous = captureMessageReaction(qc, queryKey, messageID, emojiID);
 			const user = me.data;
 			if (user) {
@@ -401,7 +562,17 @@ export const useRemoveChatMessageReaction = (conversationID: string, messageID: 
 			}
 			toast.error("回应没有成功");
 		},
-		onSettled: () => qc.invalidateQueries({ queryKey }),
+		onSettled: () => {
+			const state = getChatSyncState(qc);
+			const remaining = Math.max(0, (state.pendingReactionMutations.get(key) ?? 1) - 1);
+			if (remaining === 0) {
+				state.pendingReactionMutations.delete(key);
+				state.recentLocalReactionSyncAt.set(key, Date.now());
+				void syncChatMessageReactions(qc, conversationID, messageID);
+			} else {
+				state.pendingReactionMutations.set(key, remaining);
+			}
+		},
 	});
 };
 
@@ -565,7 +736,7 @@ export const useSetBotSpeaking = () => {
 			qc.invalidateQueries({ queryKey: chatKeys.members(variables.id) });
 			qc.invalidateQueries({ queryKey: chatKeys.conversation(variables.id) });
 		},
-		onError: () => toast.error("角色发言权限设置失败，请重试"),
+		onError: () => toast.error("灵伴发言权限设置失败，请重试"),
 	});
 };
 

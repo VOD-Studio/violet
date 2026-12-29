@@ -9,3 +9,7 @@
 	line-height: 1.55;
 	overflow-wrap: anywhere;
 }
+
+.surface:has(.v-code-block) {
+	width: 100%;
+}

@@ -320,7 +320,7 @@ export const MessageBubble = memo(function MessageBubble({
 				</button>
 				{message.sender.is_bot && (
 					<Tag size="sm" tone="accent">
-						角色
+						灵伴
 					</Tag>
 				)}
 				{!message.sender.is_bot && <UserSiteBadges user={message.sender} />}
@@ -459,7 +459,8 @@ export const MessageBubble = memo(function MessageBubble({
 			mine={mine}
 		/>
 	);
-	const showMetadata = lastInGroup;
+	// 联邦卡片自带页脚时间，气泡外不再重复显示时间戳
+	const showMetadata = lastInGroup && !message.card;
 	const readCount = message.read_state?.read_count;
 	const readLabel =
 		mine && readCount !== undefined
@@ -518,7 +519,7 @@ export const MessageBubble = memo(function MessageBubble({
 				{!mine && <div className="size-9 shrink-0" />}
 				<div
 					className={cn(
-						"relative flex min-w-0 flex-col has-[.v-code-block]:w-full",
+						"relative flex min-w-0 flex-col has-[.v-code-block]:w-full has-[kizuna-card]:w-full",
 						mine
 							? "max-w-[85%] items-end md:max-w-[75%]"
 							: "max-w-[calc(100%-2.75rem)] items-start md:max-w-[80%]",
@@ -527,7 +528,7 @@ export const MessageBubble = memo(function MessageBubble({
 					{sender}
 					<div
 						data-chat-message-body
-						className="relative min-w-0 max-w-full has-[.v-code-block]:w-full"
+						className="relative min-w-0 max-w-full has-[.v-code-block]:w-full has-[kizuna-card]:w-full"
 					>
 						{sending && (
 							<div className="absolute right-full bottom-0 mr-2">

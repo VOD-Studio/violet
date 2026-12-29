@@ -127,7 +127,7 @@ describe("parseChatLinks", () => {
 		}
 	});
 
-	it("文字与裸链接混发时从 displayContent 剥离裸 URL，保留正文、命名链接与代码", () => {
+	it("仅剥离独占一行的裸 URL，句中裸 URL 保留原文并仍生成链接卡片", () => {
 		expect(
 			parseChatLinks(
 				"https://x.com/StudioNoGimmick/status/2131630131819217303?s=20\n试试能解析吗",
@@ -137,7 +137,7 @@ describe("parseChatLinks", () => {
 			"第一行\n第二行",
 		);
 		expect(parseChatLinks("看这个 https://example.com/page 很不错").displayContent).toBe(
-			"看这个 很不错",
+			"看这个 https://example.com/page 很不错",
 		);
 		expect(parseChatLinks("请看 [文档](https://example.com/doc)").displayContent).toBe(
 			"请看 [文档](https://example.com/doc)",
@@ -145,6 +145,60 @@ describe("parseChatLinks", () => {
 		expect(parseChatLinks("示例 `https://example.com/code`").displayContent).toBe(
 			"示例 `https://example.com/code`",
 		);
+	});
+
+	it("全角左括号与中文标点粘连多个 URL 时拆分出全部干净链接且不吞掉中文正文", () => {
+		const raw =
+			"@卧诗泥蝶 群友们，来给 Mizuki_Miru 的项目捧个场！［ArkClash](https://github.com/VOD-Studio/ArkClash)、［kizuna](https://github.com/VOD-Studio/kizuna)、［MofuBot](https://github.com/VOD-Studio/MofuBot)、［MofuBot-Plugins](https://github.com/VOD-Studio/MofuBot-Plugins)，点进去看看，有喜欢的就顺手点个 ⭐。这回不催上班，只催 Star。";
+		const { links, linkOnly, displayContent } = parseChatLinks(raw);
+		expect(linkOnly).toBe(false);
+		expect(displayContent).toBe(raw);
+		expect(links).toEqual([
+			{
+				kind: "github",
+				repo: "VOD-Studio/ArkClash",
+				href: "https://github.com/VOD-Studio/ArkClash",
+				key: "https://github.com/vod-studio/arkclash",
+			},
+			{
+				kind: "github",
+				repo: "VOD-Studio/kizuna",
+				href: "https://github.com/VOD-Studio/kizuna",
+				key: "https://github.com/vod-studio/kizuna",
+			},
+			{
+				kind: "github",
+				repo: "VOD-Studio/MofuBot",
+				href: "https://github.com/VOD-Studio/MofuBot",
+				key: "https://github.com/vod-studio/mofubot",
+			},
+			{
+				kind: "github",
+				repo: "VOD-Studio/MofuBot-Plugins",
+				href: "https://github.com/VOD-Studio/MofuBot-Plugins",
+				key: "https://github.com/vod-studio/mofubot-plugins",
+			},
+		]);
+	});
+
+	it("句中直接粘连的 GitHub 裸链接保留完整句子并提取全部卡片", () => {
+		const raw =
+			"@(mofu:8db0a8df-e157-4cd3-ab9c-1bccfe4bedb5) 小爱的代码库是https://github.com/VOD-Studio/veqnix 和 https://github.com/VOD-Studio/kizuna";
+		const { links, linkOnly, displayContent } = parseChatLinks(raw);
+		expect(linkOnly).toBe(false);
+		expect(displayContent).toBe(raw);
+		expect(links.map((l) => (l.kind === "github" ? l.repo : l.href))).toEqual([
+			"VOD-Studio/veqnix",
+			"VOD-Studio/kizuna",
+		]);
+	});
+
+	it("带平衡括号与中文路径的 URL 保留完整路径且不吞掉全角逗号", () => {
+		const raw = "看这个 https://zh.wikipedia.org/wiki/冒泡排序_(算法)，挺清楚的";
+		const { links, displayContent } = parseChatLinks(raw);
+		expect(displayContent).toBe(raw);
+		expect(links).toHaveLength(1);
+		expect(links[0].href).toBe("https://zh.wikipedia.org/wiki/冒泡排序_(算法)");
 	});
 
 	it("合并 B 站追踪参数和移动端别名，保留不同分 P、时间点和原始跳转", () => {

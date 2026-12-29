@@ -108,12 +108,12 @@ export function ConversationStatusLine({
 		const roles = members.filter((member) => member.user.is_bot).length;
 		parts.push(`${members.filter(isOnline).length} 人在线`);
 		if (roles > 0) {
-			parts.push(`${roles} 个角色在场`);
+			parts.push(`${roles} 位灵伴在场`);
 		}
 	} else {
 		const peer = members.find((member) => member.user.id !== currentUserID);
 		if (peer?.user.is_bot) {
-			parts.push("角色");
+			parts.push("灵伴");
 		} else {
 			parts.push(peer && isOnline(peer) ? "在线" : "离线");
 		}

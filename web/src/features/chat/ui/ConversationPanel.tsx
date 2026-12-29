@@ -9,7 +9,15 @@ import { VideoLightbox, type VideoSnapshot } from "@shared/ui/video-preview";
 import { useQueryClient } from "@tanstack/react-query";
 import { iconProps } from "@violet/ui";
 import { VolumeX } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+	useCallback,
+	useEffect,
+	useImperativeHandle,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { toast } from "sonner";
 import { chatKeys } from "../api/keys";
 import { useChatMembers, useChatMessages, useDeleteChatMessage } from "../api/queries";
@@ -50,6 +58,92 @@ export interface ConversationPanelProps {
 	onToggleDetails: () => void;
 }
 
+interface ChatMediaLightboxesHandle {
+	openImage: NonNullable<ChatMessageContentProps["onImage"]>;
+	openImages: (medias: readonly ChatMedia[], index: number, trigger: HTMLElement | null) => void;
+	openVideo: (media: ChatMedia, snapshot: VideoSnapshot) => void;
+}
+
+/** 独立隔离图片与视频灯箱状态，开关预览时不触发聊天消息列表重渲染。 */
+function ChatMediaLightboxes({ ref }: { ref: React.Ref<ChatMediaLightboxesHandle> }) {
+	const imagePreview = useImagePreview();
+	const [videoPreview, setVideoPreview] = useState<{
+		media: ChatMedia;
+		snapshot: VideoSnapshot;
+	} | null>(null);
+	const [previewNaturalSize, setPreviewNaturalSize] = useState<{ w: number; h: number } | null>(
+		null,
+	);
+
+	useImperativeHandle(
+		ref,
+		() => ({
+			openImage(media, trigger) {
+				const image = trigger.querySelector("img");
+				const isOriginal =
+					image &&
+					new URL(image.currentSrc || image.src, document.baseURI).href ===
+						new URL(media.url, document.baseURI).href;
+				const width = media.width ?? (isOriginal ? image.naturalWidth : 0);
+				const height = media.height ?? (isOriginal ? image.naturalHeight : 0);
+				setPreviewNaturalSize(width > 0 && height > 0 ? { w: width, h: height } : null);
+				imagePreview.openPreview([media.url], 0, trigger, [media.thumbnail || media.url]);
+			},
+			openImages(medias, index, trigger) {
+				const current = medias[index];
+				if (!current) return;
+				const image = trigger?.querySelector("img");
+				const isOriginal =
+					image &&
+					new URL(image.currentSrc || image.src, document.baseURI).href ===
+						new URL(current.url, document.baseURI).href;
+				const width = current.width ?? (isOriginal ? image.naturalWidth : 0);
+				const height = current.height ?? (isOriginal ? image.naturalHeight : 0);
+				setPreviewNaturalSize(width > 0 && height > 0 ? { w: width, h: height } : null);
+				imagePreview.openPreview(
+					medias.map((item) => item.url),
+					index,
+					trigger ?? undefined,
+					medias.map((item) => item.thumbnail || item.url),
+				);
+			},
+			openVideo(media, snapshot) {
+				setVideoPreview({ media, snapshot });
+			},
+		}),
+		[imagePreview.openPreview],
+	);
+
+	return (
+		<>
+			<ImagePreview
+				open={imagePreview.open}
+				images={imagePreview.images}
+				currentIndex={imagePreview.currentIndex}
+				thumbnails={imagePreview.thumbnails}
+				triggerElement={imagePreview.triggerElement}
+				initialNaturalSize={previewNaturalSize}
+				wheelAction="zoom"
+				onClose={imagePreview.closePreview}
+				onIndexChange={imagePreview.setCurrentIndex}
+			/>
+			<VideoLightbox
+				video={
+					videoPreview && {
+						url: videoPreview.media.url,
+						name: videoPreview.media.alt || "聊天视频",
+						poster: videoPreview.media.thumbnail,
+						width: videoPreview.media.width,
+						height: videoPreview.media.height,
+					}
+				}
+				snapshot={videoPreview?.snapshot}
+				onClose={() => setVideoPreview(null)}
+			/>
+		</>
+	);
+}
+
 export function ConversationPanel({
 	active = true,
 	conversation,
@@ -77,51 +171,21 @@ export function ConversationPanel({
 		members.some((member) => member.user.id === currentUserID && member.role === "owner");
 	const canManage = useHasPermission("chat:manage");
 	const deleteMessage = useDeleteChatMessage();
-	const imagePreview = useImagePreview();
-	const [videoPreview, setVideoPreview] = useState<{
-		media: ChatMedia;
-		snapshot: VideoSnapshot;
-	} | null>(null);
-	const [previewNaturalSize, setPreviewNaturalSize] = useState<{ w: number; h: number } | null>(
-		null,
-	);
+	const lightboxesRef = useRef<ChatMediaLightboxesHandle>(null);
 	const handleImage = useCallback<NonNullable<ChatMessageContentProps["onImage"]>>(
 		(media, trigger) => {
-			const image = trigger.querySelector("img");
-			const isOriginal =
-				image &&
-				new URL(image.currentSrc || image.src, document.baseURI).href ===
-					new URL(media.url, document.baseURI).href;
-			const width = media.width ?? (isOriginal ? image.naturalWidth : 0);
-			const height = media.height ?? (isOriginal ? image.naturalHeight : 0);
-			setPreviewNaturalSize(width > 0 && height > 0 ? { w: width, h: height } : null);
-			imagePreview.openPreview([media.url], 0, trigger, [media.thumbnail || media.url]);
+			lightboxesRef.current?.openImage(media, trigger);
 		},
-		[imagePreview.openPreview],
+		[],
 	);
 	const handleImages = useCallback(
 		(medias: readonly ChatMedia[], index: number, trigger: HTMLElement | null) => {
-			const current = medias[index];
-			if (!current) return;
-			const image = trigger?.querySelector("img");
-			const isOriginal =
-				image &&
-				new URL(image.currentSrc || image.src, document.baseURI).href ===
-					new URL(current.url, document.baseURI).href;
-			const width = current.width ?? (isOriginal ? image.naturalWidth : 0);
-			const height = current.height ?? (isOriginal ? image.naturalHeight : 0);
-			setPreviewNaturalSize(width > 0 && height > 0 ? { w: width, h: height } : null);
-			imagePreview.openPreview(
-				medias.map((item) => item.url),
-				index,
-				trigger ?? undefined,
-				medias.map((item) => item.thumbnail || item.url),
-			);
+			lightboxesRef.current?.openImages(medias, index, trigger);
 		},
-		[imagePreview.openPreview],
+		[],
 	);
 	const handleVideo = useCallback((media: ChatMedia, snapshot: VideoSnapshot) => {
-		setVideoPreview({ media, snapshot });
+		lightboxesRef.current?.openVideo(media, snapshot);
 	}, []);
 	const [replyTarget, setReplyTarget] = useChatDraftField(conversation.id, "reply");
 	const inputRef = useRef<RichTextInputHandle>(null);
@@ -438,30 +502,7 @@ export function ConversationPanel({
 						onOpenConversation={onOpenConversation}
 					/>
 				</div>
-				<ImagePreview
-					open={imagePreview.open}
-					images={imagePreview.images}
-					currentIndex={imagePreview.currentIndex}
-					thumbnails={imagePreview.thumbnails}
-					triggerElement={imagePreview.triggerElement}
-					initialNaturalSize={previewNaturalSize}
-					wheelAction="zoom"
-					onClose={imagePreview.closePreview}
-					onIndexChange={imagePreview.setCurrentIndex}
-				/>
-				<VideoLightbox
-					video={
-						videoPreview && {
-							url: videoPreview.media.url,
-							name: videoPreview.media.alt || "聊天视频",
-							poster: videoPreview.media.thumbnail,
-							width: videoPreview.media.width,
-							height: videoPreview.media.height,
-						}
-					}
-					snapshot={videoPreview?.snapshot}
-					onClose={() => setVideoPreview(null)}
-				/>
+				<ChatMediaLightboxes ref={lightboxesRef} />
 			</div>
 		</ChatAppearanceProvider>
 	);

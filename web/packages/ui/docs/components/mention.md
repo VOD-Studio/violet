@@ -27,7 +27,7 @@ const matches = trigger ? filterMentionCandidates(candidates, trigger.query) : [
 | `displayName: string` | 提及节点与历史回显的可见文字，参与筛选与拼音首字母匹配。带 `memberCount` 的条目在候选列表里改称「全体成员」，占位符仍是 `@所有人`（与后端 humanize 一致）。 |
 | `avatarUrl?: string` | 缺省或无图时显示首字。 |
 | `role?: "owner" \| "member"` | 只有 `owner` 显示「管理员」标签，`member` 不显示标签。 |
-| `isBot?: boolean` | 显示「机器人」标签。 |
+| `isBot?: boolean` | 显示「灵伴」标签。 |
 | `memberCount?: number` | 给出人数即按「全体成员」条目渲染：全体图标加「N 人」，不画头像。宿主用这个字段表达「全体成员」，另可用 `id: "all"` 对应占位符的保留目标。 |
 
 ## 筛选与排序

@@ -85,7 +85,7 @@ describe("MentionList", () => {
 		const all = screen.getByRole("option", { name: /全体成员/ });
 		expect(all.textContent).toContain("23 人");
 		expect(screen.getByRole("option", { name: /Saber/ }).textContent).toContain("管理员");
-		expect(screen.getByRole("option", { name: /Saber/ }).textContent).toContain("机器人");
+		expect(screen.getByRole("option", { name: /Saber/ }).textContent).toContain("灵伴");
 		expect(screen.getByRole("option", { name: /林间/ }).textContent).not.toContain("管理员");
 	});
 

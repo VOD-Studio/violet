@@ -71,13 +71,13 @@ function renderRow(conversation: ChatConversation) {
 
 afterEach(cleanup);
 
-it("与角色的私信在名字旁标出“角色”，真人私信不标", () => {
+it("与灵伴的私信在名字旁标出“灵伴”，真人私信不标", () => {
 	const { rerenderRow } = renderRow(
 		direct(user("claude", { is_bot: true, display_name: "Claude" })),
 	);
-	expect(screen.getByText("角色")).toBeTruthy();
+	expect(screen.getByText("灵伴")).toBeTruthy();
 	rerenderRow(direct(user("momo", { display_name: "Momo" })));
-	expect(screen.queryByText("角色")).toBeNull();
+	expect(screen.queryByText("灵伴")).toBeNull();
 });
 
 it("有未读提及消息时在会话摘要前高亮标出 [有人@我]", () => {

@@ -99,7 +99,7 @@ function ActiveMessageReactions({
 				onRemove={(emojiId) => remove.mutate(emojiId)}
 				allowSelected
 				collapseAfter={6}
-				disabled={disabled || readOnly || add.isPending || remove.isPending}
+				disabled={disabled || readOnly}
 				className={`${mine ? "justify-end" : "justify-start"} [--v-reaction-surface:var(--card)]`}
 			/>
 		</div>

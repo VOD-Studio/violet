@@ -4,7 +4,7 @@ import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 import { visit } from "unist-util-visit";
-import { remarkChatInline } from "./chat-markdown";
+import { remarkChatInline, remarkTrimChatAutolinks } from "./chat-markdown";
 
 /** 聊天链接保留原始跳转地址，key 只用于卡片去重与查询缓存。 */
 export type ChatLink =
@@ -18,8 +18,8 @@ export type ChatLink =
 	| { kind: "mofubot-app"; href: string; key: string; path: string }
 	| { kind: "web"; href: string; key: string };
 
-const chatParser = unified().use(remarkParse).use(remarkChatInline);
-const botParser = unified().use(remarkParse).use(remarkGfm);
+const chatParser = unified().use(remarkParse).use(remarkChatInline).use(remarkTrimChatAutolinks);
+const botParser = unified().use(remarkParse).use(remarkGfm).use(remarkTrimChatAutolinks);
 const tweetHosts: Record<string, true> = {
 	"x.com": true,
 	"www.x.com": true,
@@ -217,8 +217,8 @@ interface OffsetRange {
 }
 
 /**
- * 从原始正文中剥离已转为卡片的顶层裸 URL，并清理由此产生的整行空白或连续空格；
- * 保留用户原本的段落空行，不改动命名链接、代码块与引用结构。
+ * 仅剥离独占一行的顶层裸 URL（及其产生的空行）；
+ * 嵌在句子中间的裸 URL 保留在正文里可点击，同时下方继续展示链接卡片，避免破坏自然语序。
  */
 function stripBareLinkRanges(content: string, ranges: readonly OffsetRange[]): string {
 	if (ranges.length === 0) return content;
@@ -263,12 +263,11 @@ function stripBareLinkRanges(content: string, ranges: readonly OffsetRange[]): s
 			outputLines.push(rawLine);
 			continue;
 		}
-		const cleaned = rebuilt.replace(/[ \t]{2,}/g, " ").trim();
-		// 原本只有裸 URL 的整行在剥离后直接丢弃，不留下多余空行
-		if (hadNonSpace && cleaned === "") {
+		// 只有整行完全由裸 URL 组成时才剥离该行；句中带文字的行完整保留原句
+		if (hadNonSpace && rebuilt.trim() === "") {
 			continue;
 		}
-		outputLines.push(cleaned);
+		outputLines.push(rawLine);
 	}
 
 	// 去掉首尾因剥离整行 URL 暴露出的孤立空行，正文中间原有空行保持不变
@@ -311,7 +310,8 @@ export function parseChatLinks(
 	if (!content || !HAS_HTTP_URL.test(content)) {
 		return { links: EMPTY_CHAT_LINKS, linkOnly: false, displayContent: content };
 	}
-	const root: Root = (variant === "bot" ? botParser : chatParser).parse(content);
+	const parser = variant === "bot" ? botParser : chatParser;
+	const root = parser.runSync(parser.parse(content)) as Root;
 	const definitions = new Map<string, string>();
 	visit(root, "definition", (node) => {
 		definitions.set(node.identifier.toLowerCase(), node.url);

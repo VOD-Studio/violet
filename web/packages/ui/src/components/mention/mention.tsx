@@ -16,7 +16,7 @@ export interface MentionCandidate {
 	avatarUrl?: string;
 	/** 会话角色；所有者显示「管理员」标签 */
 	role?: "owner" | "member";
-	/** 机器人显示「机器人」标签 */
+	/** 灵伴显示「灵伴」标签 */
 	isBot?: boolean;
 	/** 给出人数即按「全体成员」条目渲染：全体图标加「N 人」，不画头像 */
 	memberCount?: number;
@@ -152,7 +152,7 @@ export function MentionList({
 							{candidate.role === "owner" && (
 								<span className="v-mention__tag">管理员</span>
 							)}
-							{candidate.isBot && <span className="v-mention__tag">机器人</span>}
+							{candidate.isBot && <span className="v-mention__tag">灵伴</span>}
 						</button>
 					);
 				})}

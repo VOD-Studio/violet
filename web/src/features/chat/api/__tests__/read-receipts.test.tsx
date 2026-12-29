@@ -5,12 +5,20 @@ import { afterEach, expect, it, vi } from "vitest";
 import { useChatUnreadTitle } from "../../hooks/use-chat-unread-title";
 import { useChatStream } from "../../hooks/useChatStream";
 import type { ChatMessage } from "../../model/types";
-import { fetchChatUnreadCount, markChatRead, sendChatMessage } from "../client";
+import {
+	fetchChatMessageReactions,
+	fetchChatMessages,
+	fetchChatUnreadCount,
+	markChatRead,
+	sendChatMessage,
+} from "../client";
 import { chatKeys } from "../keys";
 import { useChatUnreadCount, useMarkChatRead, useSendChatMessage } from "../queries";
 
 vi.mock("../client", () => ({
 	sendChatMessage: vi.fn(),
+	fetchChatMessages: vi.fn(),
+	fetchChatMessageReactions: vi.fn(),
 	fetchChatUnreadCount: vi.fn(),
 	markChatRead: vi.fn(),
 	chatEventStreamURL: "/chat/events",
@@ -108,7 +116,7 @@ it("发送响应晚于已读刷新时保留最新回执且不插入重复消息"
 	expect(data?.pages.flatMap((p) => p.data)).toEqual([message]);
 });
 
-it("已读事件同时失效计数与已读名单，重连重新核对消息", () => {
+it("已读与反应事件定点同步而不全量失效消息分页，重连重新核对消息", async () => {
 	const { qc, wrapper } = setup();
 	const listeners = new Map<string, (event: MessageEvent) => void>();
 	let stream: { onopen?: () => void };
@@ -125,8 +133,52 @@ it("已读事件同时失效计数与已读名单，重连重新核对消息", (
 			close() {}
 		},
 	);
-	qc.setQueryData(chatKeys.messages("c1"), {});
+	qc.setQueryData(chatKeys.messages("c1"), {
+		pages: [
+			{
+				data: [
+					{
+						id: "m1",
+						conversation_id: "c1",
+						type: "text",
+						content: "hi",
+						created_at: "2026-08-21T00:00:00Z",
+						read_state: { read_count: 0, member_count: 1 },
+						reactions: [],
+					},
+				],
+				pagination: { has_more: false, limit: 50 },
+			},
+		],
+		pageParams: [""],
+	});
 	qc.setQueryData(chatKeys.messageReaders("c1", "m1"), []);
+	vi.mocked(fetchChatMessages).mockResolvedValue({
+		data: [
+			{
+				id: "m1",
+				conversation_id: "c1",
+				sender: { id: "u1", username: "u1", display_name: "U1", avatar_url: "" },
+				type: "text",
+				content: "hi",
+				reactions: [],
+				is_deleted: false,
+				created_at: "2026-08-21T00:00:00Z",
+				read_state: { read_count: 1, member_count: 1 },
+			},
+		],
+		pagination: { has_more: false, limit: 50 },
+	});
+	vi.mocked(fetchChatMessageReactions).mockResolvedValue([
+		{
+			emoji_id: 24,
+			emoji_name: "赞",
+			emoji_url: "/e/24.svg",
+			count: 1,
+			self: false,
+			recent_users: [{ id: "u2", name: "Bob" }],
+		},
+	]);
 	renderHook(useChatStream, { wrapper });
 	act(() =>
 		listeners.get("chat")?.(
@@ -135,8 +187,33 @@ it("已读事件同时失效计数与已读名单，重连重新核对消息", (
 			}),
 		),
 	);
-	expect(qc.getQueryState(chatKeys.messages("c1"))?.isInvalidated).toBe(true);
+	expect(qc.getQueryState(chatKeys.messages("c1"))?.isInvalidated).toBe(false);
 	expect(qc.getQueryState(chatKeys.messageReaders("c1", "m1"))?.isInvalidated).toBe(true);
+	await waitFor(() =>
+		expect(
+			qc.getQueryData<{ pages: Array<{ data: ChatMessage[] }> }>(chatKeys.messages("c1"))
+				?.pages[0]?.data[0]?.read_state?.read_count,
+		).toBe(1),
+	);
+
+	act(() =>
+		listeners.get("chat")?.(
+			new MessageEvent("chat", {
+				data: JSON.stringify({
+					type: "message.reaction.updated",
+					data: { conversation_id: "c1", message_id: "m1" },
+				}),
+			}),
+		),
+	);
+	expect(qc.getQueryState(chatKeys.messages("c1"))?.isInvalidated).toBe(false);
+	await waitFor(() =>
+		expect(
+			qc.getQueryData<{ pages: Array<{ data: ChatMessage[] }> }>(chatKeys.messages("c1"))
+				?.pages[0]?.data[0]?.reactions,
+		).toHaveLength(1),
+	);
+
 	qc.setQueryData(chatKeys.messages("c1"), {});
 	act(() => stream.onopen?.());
 	expect(qc.getQueryState(chatKeys.messages("c1"))?.isInvalidated).toBe(true);

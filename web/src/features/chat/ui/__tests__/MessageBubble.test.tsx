@@ -153,7 +153,7 @@ describe("MessageBubble", () => {
 		);
 		expect(screen.getByText("歌手 A / 歌手 B · 4:57")).toBeTruthy();
 		expect(screen.getByRole("group", { name: "歌曲：雨の日 - 歌手 A / 歌手 B" })).toBeTruthy();
-		expect(screen.getByText("角色")).toBeTruthy();
+		expect(screen.getByText("灵伴")).toBeTruthy();
 	});
 
 	it("群聊消息头展示来源站点身份徽标与房间管理员标识", () => {
@@ -228,7 +228,7 @@ describe("MessageBubble", () => {
 			edited_at: "2026-09-23T10:00:00Z",
 		};
 		const { container } = renderBubble(message, () => {}, "direct", "u_2");
-		expect(screen.getByText("角色")).toBeTruthy();
+		expect(screen.getByText("灵伴")).toBeTruthy();
 		expect(container.querySelector("table")?.textContent).toContain("A1");
 		expect(container.textContent).not.toContain("已编辑");
 	});
@@ -1238,4 +1238,6 @@ it("机器人发出的跨站卡片渲染为卡片组件而不是纯文本回复�
 	);
 	expect(container.querySelector("kizuna-card")).not.toBeNull();
 	expect(container.querySelector('[data-testid="bot-reply"]')).toBeNull();
+	// 卡片自带页脚时间，气泡外不重复渲染时间戳
+	expect(container.querySelector("[data-chat-message-meta]")).toBeNull();
 });

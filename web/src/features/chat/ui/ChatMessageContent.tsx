@@ -34,14 +34,15 @@ import {
 	rehypeChatInlineImage,
 	rehypeChatMention,
 	remarkChatInline,
+	remarkTrimChatAutolinks,
 } from "../lib/chat-markdown";
 import type { ChatMedia, ChatUser } from "../model/types";
 import { ChatEmojiImage } from "./ChatEmojiImage";
 import { ChatLinkCards } from "./ChatLinkCards";
 import { ChatLinkContextMenu } from "./ChatLinkContextMenu";
 
-const REMARK_PLUGINS = [remarkChatInline, remarkBreaks];
-const BOT_REMARK_PLUGINS = [remarkGfm, remarkBreaks];
+const REMARK_PLUGINS = [remarkChatInline, remarkTrimChatAutolinks, remarkBreaks];
+const BOT_REMARK_PLUGINS = [remarkGfm, remarkTrimChatAutolinks, remarkBreaks];
 
 /** 把 react-markdown 传入的子节点递归拼成纯文本（围栏代码块取源码用） */
 function nodeToText(node: ReactNode): string {
