@@ -9,11 +9,9 @@ v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/go
 
 ## [2.34.55](https://github.com/VOD-Studio/violet/compare/v2.34.54...v2.34.55) (2026-12-29)
 
-
 ### 修复
 
-* **chat:** 切回会话时静态显示历史气泡和回复小结 ([54ea2d3](https://github.com/VOD-Studio/violet/commit/54ea2d37d3cee3c9110cf381c14b708f5723d348))
-* **chat:** 切回会话时静态显示历史气泡和回复小结 ([e2de11b](https://github.com/VOD-Studio/violet/commit/e2de11bd33afcb24c74eef5b220bf05e49f0c627))
+* **聊天:** 切回会话或刷新页面时，历史消息和「想了几秒」「唱歌」等回复小结不再重复播放入场动画。新消息仍有动画。([#1133](https://github.com/VOD-Studio/violet/pull/1133))
 
 ## [2.34.54](https://github.com/VOD-Studio/violet/compare/v2.34.53...v2.34.54) (2026-12-29)
 
