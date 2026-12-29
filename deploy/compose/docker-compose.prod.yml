@@ -146,6 +146,9 @@ services:
       MOFUBOT_ADMIN_TOKEN: ${VIOLET_MOFUBOT_ADMIN_TOKEN:-}
       MOFUBOT_SECRET_KEY: ${VIOLET_MOFUBOT_SECRET_KEY:-}
       MOFUBOT_TRUST_PROXY: "1"
+      # 对外公开地址（完整 http/https 网址），供 Telegram /apps 生成群应用入口与 Mini App 链接；
+      # 与 Violet API 使用的相对路径 MOFUBOT_PUBLIC_URL=/mofubot 区分，避免环境变量冲突。
+      MOFUBOT_PUBLIC_URL: ${VIOLET_MOFUBOT_PUBLIC_URL:-https://xunrua.top/mofubot}
       # 大肥鱼原版表情，作者允许署名后非商业使用
       MOFUBOT_STICKER_KIT: https://kiriyuki.com/meme/kit/nekowhale.json
       # 只有部署了翻唱服务时才有值
