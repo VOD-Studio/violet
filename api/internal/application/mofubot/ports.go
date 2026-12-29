@@ -95,6 +95,25 @@ type GuardTaskClient interface {
 	DeleteGuardTask(ctx context.Context, userID, taskID string) error
 }
 
+// ChatReactionEvent 是上报给 MofuBot 的消息表情回应变化事件。
+type ChatReactionEvent struct {
+	EventID     string    `json:"event_id,omitempty"`
+	RoomID      string    `json:"room_id"`
+	RoomName    string    `json:"room_name,omitempty"`
+	MessageID   string    `json:"message_id"`
+	MessageText string    `json:"message_text,omitempty"`
+	Emoji       string    `json:"emoji"`
+	ActorUserID string    `json:"actor_user_id"`
+	ActorName   string    `json:"actor_name,omitempty"`
+	Removed     bool      `json:"removed,omitempty"`
+	OccurredAt  time.Time `json:"occurred_at,omitempty"`
+}
+
+// ReactionClient 是 Client 的可选扩展接口，用于向 MofuBot 上报群友给机器人消息点下的表情回应。
+type ReactionClient interface {
+	ReportChatReaction(ctx context.Context, ev ChatReactionEvent) error
+}
+
 // Client MofuBot 服务的接入接口。
 type Client interface {
 	Connect(ctx context.Context, site Site, functions []domain.Function) (siteID string, err error)
@@ -150,6 +169,8 @@ type Site struct {
 	PublicKey   []byte
 	// Emojis 是可以写进聊天正文的公开表情，形如 [name]。
 	Emojis []string
+	// Reactions 是可用于对聊天消息贴表情回应的公开表情标签或符号。
+	Reactions []string
 	// Songs 有人点歌时能提供原曲。
 	Songs bool
 	// Grants 能替自动账号向其他站点申请权限。
@@ -343,8 +364,17 @@ type Outgoing struct {
 	File *File `json:"file"`
 	// Card 要用本站卡片分享的内容，种类见 Cards。
 	Card *Card `json:"card"`
+	// Reaction 对某条消息添加或取消的表情回应。
+	Reaction *Reaction `json:"reaction"`
 	// Process 不为空时这条发言还在写，同一个 ID 会多次送达，每次都是完整内容。
 	Process *Process `json:"process"`
+}
+
+// Reaction 表示 MofuBot 对聊天室中某条消息添加或取消的表情回应。
+type Reaction struct {
+	MessageID string `json:"message_id"`
+	Emoji     string `json:"emoji"`
+	Remove    bool   `json:"remove,omitempty"`
 }
 
 // Process 是一条发言写到哪一步了。

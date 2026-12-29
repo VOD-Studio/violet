@@ -71,4 +71,41 @@ func TestRewriteFederationMentions(t *testing.T) {
 		require.Equal(t, raw, body)
 		require.Empty(t, mentioned)
 	})
+
+	t.Run("已移出远端成员的显式联邦地址仍翻译为可读占位符且不触发通知", func(t *testing.T) {
+		kickedBotID := uuid.MustParse("66666666-6666-4666-8666-666666666666")
+		kickedLocalID := uuid.MustParse("77777777-7777-4777-8777-777777777777")
+		withLeft := append(append([]federationMentionMember{}, members...),
+			federationMentionMember{
+				ID:           kickedBotID,
+				Username:     "remote_666666666666466686666666",
+				DisplayName:  "小爱同学",
+				FederationID: "lxq-bot-01M9HSHGCF6ZEWYEQBBVKKXP5W@lxq.info",
+				Left:         true,
+			},
+			federationMentionMember{
+				ID:          kickedLocalID,
+				Username:    "former_local",
+				DisplayName: "已离开成员",
+				Left:        true,
+			},
+		)
+
+		body, mentioned := rewriteFederationMentions(
+			"@lxq-bot-01M9HSHGCF6ZEWYEQBBVKKXP5W@lxq.info 在吗，还有 <@"+kickedLocalID.String()+"@xunrua.top>",
+			"xunrua.top",
+			withLeft,
+		)
+		require.Equal(
+			t,
+			"@(remote_666666666666466686666666:"+kickedBotID.String()+") 在吗，还有 @(former_local:"+kickedLocalID.String()+")",
+			body,
+		)
+		require.Empty(t, mentioned)
+
+		// 纯文本昵称不会误命中已移出成员。
+		plain, plainMentioned := rewriteFederationMentions("@小爱同学 @已离开成员", "xunrua.top", withLeft)
+		require.Equal(t, "@小爱同学 @已离开成员", plain)
+		require.Empty(t, plainMentioned)
+	})
 }

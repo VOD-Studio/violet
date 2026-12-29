@@ -141,6 +141,10 @@ type Rooms struct {
 	sites      PeerSites
 	pauses     PeerGrantPauses
 	guardTasks GuardTaskPort
+	// reactionMu 保护站点可用消息回应表情目录（EmojiID <-> 标签）。
+	reactionMu        sync.RWMutex
+	reactionByKey     map[string]int32
+	reactionLabelByID map[int32]string
 	// later 过一段时间再执行，测试时换成立即执行。
 	later func(time.Duration, func())
 }
@@ -169,6 +173,7 @@ func NewRooms(client Client, username string, ports RoomPorts) *Rooms {
 var (
 	_ appchat.MessageObserver          = (*Rooms)(nil)
 	_ appchat.MemberModerationObserver = (*Rooms)(nil)
+	_ appchat.MessageReactionObserver  = (*Rooms)(nil)
 )
 
 func (r *Rooms) run(ctx context.Context) {
@@ -714,6 +719,9 @@ func (r *Rooms) send(ctx context.Context, out Outgoing) error {
 	}
 	if out.Typing {
 		return r.Chat.SetTyping(ctx, appchat.SetTypingInput{UserID: bot.UserID(), ConversationID: conversationID, IsTyping: true})
+	}
+	if out.Reaction != nil {
+		return r.sendReaction(ctx, bot, conversationID, *out.Reaction)
 	}
 	in := appchat.SendMessageInput{UserID: bot.UserID(), ConversationID: conversationID, Type: domainchat.MessageText, IdempotencyKey: messageID(out.ID)}
 	if out.ReplyTo != "" {

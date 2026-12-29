@@ -38,6 +38,26 @@ type MemberModerationObserver interface {
 	MemberModerated(event MemberModerationEvent)
 }
 
+// MessageReactionEvent 描述一次消息表情回应变化。
+type MessageReactionEvent struct {
+	EventID          string
+	ConversationID   domainshared.ID
+	ConversationName string
+	MessageID        domainshared.ID
+	MessageSenderID  domainshared.ID
+	MessageText      string
+	EmojiID          int32
+	ActorUserID      domainshared.ID
+	Removed          bool
+	OccurredAt       time.Time
+}
+
+// MessageReactionObserver 是 MessageObserver 的可选扩展接口，接收消息表情回应变化事件。
+// 实现必须非阻塞。
+type MessageReactionObserver interface {
+	MessageReactionChanged(event MessageReactionEvent)
+}
+
 // WithMessageObserver 注入消息观察者。
 func (s *Service) WithMessageObserver(observer MessageObserver) *Service {
 	s.observer = observer
@@ -50,5 +70,14 @@ func (s *Service) notifyMemberModerated(event MemberModerationEvent) {
 	}
 	if obs, ok := s.observer.(MemberModerationObserver); ok {
 		obs.MemberModerated(event)
+	}
+}
+
+func (s *Service) notifyMessageReactionChanged(event MessageReactionEvent) {
+	if s.observer == nil {
+		return
+	}
+	if obs, ok := s.observer.(MessageReactionObserver); ok {
+		obs.MessageReactionChanged(event)
 	}
 }

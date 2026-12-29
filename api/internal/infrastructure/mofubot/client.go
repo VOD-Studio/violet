@@ -88,6 +88,9 @@ func (c *Client) Connect(ctx context.Context, site app.Site, functions []domain.
 	if len(site.ChatCommands) > 0 {
 		hello["chat_commands"] = site.ChatCommands
 	}
+	if len(site.Reactions) > 0 {
+		hello["reactions"] = site.Reactions
+	}
 	var resp struct {
 		SiteID string `json:"site_id"`
 	}
@@ -227,6 +230,15 @@ func (c *Client) FinishRoom(ctx context.Context, id string, result app.RoomResul
 
 func (c *Client) ReportChatEvent(ctx context.Context, ev app.ChatEvent) error {
 	err := c.do(ctx, http.MethodPost, "/v1/site/chat/events", ev, nil)
+	var failure *statusError
+	if errors.As(err, &failure) && failure.status == http.StatusNotFound {
+		return nil // 旧版本的 MofuBot 没有这个接口
+	}
+	return chatError(err)
+}
+
+func (c *Client) ReportChatReaction(ctx context.Context, ev app.ChatReactionEvent) error {
+	err := c.do(ctx, http.MethodPost, "/v1/site/chat/reactions", ev, nil)
 	var failure *statusError
 	if errors.As(err, &failure) && failure.status == http.StatusNotFound {
 		return nil // 旧版本的 MofuBot 没有这个接口
