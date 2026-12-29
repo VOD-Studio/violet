@@ -62,11 +62,16 @@ async function controlChatEvents(page: Page) {
 	await page.addInitScript(() => {
 		const listeners = new Set<EventListenerOrEventListenerObject>();
 		class ControlledEventSource {
+			private readonly own = new Set<EventListenerOrEventListenerObject>();
 			addEventListener(type: string, listener: EventListenerOrEventListenerObject) {
-				if (type === "chat") listeners.add(listener);
+				if (type !== "chat") return;
+				this.own.add(listener);
+				listeners.add(listener);
 			}
 			close() {
-				listeners.clear();
+				// 通知和在线状态各用自己的连接，关闭时不能顺带断开聊天事件。
+				for (const listener of this.own) listeners.delete(listener);
+				this.own.clear();
 			}
 		}
 		Object.defineProperty(window, "EventSource", { value: ControlledEventSource });
@@ -242,8 +247,24 @@ test("自动账号的回复随生成更新，断线后回查最新内容", async
 	});
 	await expect(bubble).toContainText(savedContent);
 	expect(messageReads).toBeGreaterThan(initialReads);
+	const expectHistory = async () => {
+		await expect(bubble).toContainText(savedContent);
+		await expect(line).toBeVisible();
+		expect(
+			await line.evaluate((row) =>
+				Array.from(row.children, (item) => getComputedStyle(item).animationName).filter(
+					(name) => name !== "none",
+				),
+			),
+			"重新进入会话时，历史小结和图标不重播入场动画",
+		).toEqual([]);
+	};
+	await page.getByRole("link", { name: "博客", exact: true }).click();
+	await expect(bubble).toHaveCount(0);
+	await page.goBack();
+	await expectHistory();
 	await page.reload();
-	await expect(page.getByTestId("chat-message-m1")).toContainText(savedContent);
+	await expectHistory();
 	const reloaded = page.getByTestId("bot-reply");
 	const replyWidth = await reloaded.evaluate((node) => node.clientWidth);
 	const messageWidth = await page
