@@ -663,6 +663,10 @@ class Transactions(unittest.TestCase):
         self.assertEqual(captured["env"]["MOFUBOT_UPDATER_URL"], "http://mofubot-updater:8791")
         self.assertEqual(captured["env"]["MOFUBOT_UPDATER_IMAGE"], first)
         self.assertEqual(
+            captured["env"]["VIOLET_MOFUBOT_PUBLIC_URL"],
+            self.args.site_url.rstrip("/") + "/mofubot",
+        )
+        self.assertEqual(
             captured["env"]["VIOLET_MOFUBOT_UPDATER_TOKEN"],
             (self.deployment.state / "mofubot/updater-token").read_text().strip(),
         )

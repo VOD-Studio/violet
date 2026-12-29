@@ -121,6 +121,8 @@ class Deployment:
             env["VIOLET_KIZUNA_RUNTIME_SECRET"] = (self.state / "kizuna" / "adapter-secret").read_text().strip()
         if manifest.get("mofubot_image"):
             env["MOFUBOT_IMAGE"] = manifest["mofubot_image"]
+            if not env.get("VIOLET_MOFUBOT_PUBLIC_URL") and getattr(self.args, "site_url", ""):
+                env["VIOLET_MOFUBOT_PUBLIC_URL"] = self.args.site_url.rstrip("/") + "/mofubot"
             for name in MOFUBOT_SECRETS:
                 path = self.state / "mofubot" / name
                 if path.exists():
