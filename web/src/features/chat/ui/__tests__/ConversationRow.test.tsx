@@ -103,3 +103,20 @@ it("有未读提及消息时在会话摘要前高亮标出 [有人@我]", () => 
 	);
 	expect(screen.queryByText("[有人@我]")).toBeNull();
 });
+
+it("选中的会话项固定为 selected，不随 hover 滑走", () => {
+	const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	render(
+		<QueryClientProvider client={qc}>
+			<ConversationRow
+				active
+				conversation={direct(user("momo", { display_name: "Momo" }))}
+				currentUserID="me"
+				onClick={() => {}}
+			/>
+		</QueryClientProvider>,
+	);
+	const button = screen.getByRole("button");
+	expect(button.getAttribute("data-list-highlight-selected")).toBe("true");
+	expect(button.getAttribute("data-list-highlight-active")).toBeNull();
+});

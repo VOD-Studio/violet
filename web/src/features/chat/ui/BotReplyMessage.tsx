@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useStreamedText } from "../hooks/use-streamed-text";
 import { botSteps, isBotReplyActive } from "../lib/bot-process";
@@ -6,6 +7,36 @@ import type { BotReply, ChatMessage } from "../model/types";
 import { BotProcess, BotSourceStack } from "./BotProcess";
 import { BubbleShell, type BubbleShellProps } from "./bubble-shell";
 import { ChatMessageContent, type ChatMessageContentProps } from "./ChatMessageContent";
+
+/** 无思考/工具步骤的机器人开始输出正文时，将「正在想」占位行平滑收拢而非瞬间抽走导致上方消息跳动。 */
+function ProcessPresence({ visible, children }: { visible: boolean; children: ReactNode }) {
+	const [prevVisible, setPrevVisible] = useState(visible);
+	const [exiting, setExiting] = useState(false);
+	if (prevVisible !== visible) {
+		setPrevVisible(visible);
+		setExiting(!visible);
+	}
+	useEffect(() => {
+		if (!exiting) return;
+		const timer = window.setTimeout(() => setExiting(false), 220);
+		return () => window.clearTimeout(timer);
+	}, [exiting]);
+	if (!visible && !exiting) return null;
+	return (
+		<div
+			inert={!visible}
+			onTransitionEnd={(event) => {
+				if (event.target === event.currentTarget && !visible) setExiting(false);
+			}}
+			className={cn(
+				"grid w-full min-w-0 transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none",
+				visible ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+			)}
+		>
+			<div className="min-h-0 overflow-hidden">{children}</div>
+		</div>
+	);
+}
 
 /** 画图等步骤会有一阵没有更新，超过这个时间才当作停下。 */
 const STALLED_AFTER_MS = 120_000;
@@ -70,19 +101,20 @@ export function BotReplyMessage({
 	const [fromStart] = useState(() => isMessageJustArrived(message.id));
 	const { text, fade, writing } = useStreamedText(message.content ?? "", live, fromStart);
 	const unfinished = reply?.status === "failed" || stalled;
+	const showProcess = steps.length > 0 || (live && !message.content);
 	return (
 		<div
 			data-testid="bot-reply"
 			className="flex w-full min-w-0 max-w-full flex-col items-start text-start"
 		>
-			{(steps.length > 0 || (live && !message.content)) && (
+			<ProcessPresence visible={showProcess}>
 				<BotProcess
 					steps={steps}
 					live={live}
 					// 刚开始时后端省略正文
 					writing={Boolean(message.content)}
 				/>
-			)}
+			</ProcessPresence>
 			{standalone}
 			{text && !standalone && (
 				<BubbleShell mine={false} {...bubble}>

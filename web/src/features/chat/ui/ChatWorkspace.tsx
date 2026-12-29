@@ -5,7 +5,15 @@
 import { useMe } from "@features/auth/api/queries";
 import { Button, Empty, Spinner } from "@violet/ui";
 import { cn } from "cn";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+	useCallback,
+	useDeferredValue,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { useChatConversation, useChatConversations } from "../api/queries";
 import { ChatDraftProvider } from "../hooks/use-chat-draft";
 import { useChatSelection } from "../hooks/useChatSelection";
@@ -56,6 +64,7 @@ export function ChatWorkspace() {
 		selectedID && conversationsPage && !pageHit ? selectedID : null,
 	);
 	const selected = pageHit ?? fallback.data ?? null;
+	const deferredSelected = useDeferredValue(selected);
 	const filtered = useMemo(() => {
 		const query = search.trim().toLowerCase();
 		if (!query) {
@@ -180,11 +189,11 @@ export function ChatWorkspace() {
 						)}
 					>
 						<div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
-							{selected ? (
+							{deferredSelected ? (
 								<ConversationPanel
-									key={selected.id}
+									key={deferredSelected.id}
 									active={!appearanceOpen && !showNew}
-									conversation={selected}
+									conversation={deferredSelected}
 									currentUserID={me?.id ?? ""}
 									onBack={clearSelection}
 									onOpenConversation={selectConversation}

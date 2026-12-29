@@ -149,4 +149,145 @@ describe("useConversationScroll 后台标签页锚定与提及跳转", () => {
 		expect(result.current.unreadDividerAfterID).toBe("m2");
 		expect(result.current.highlightedID).toBe("m3");
 	});
+
+	it("首屏历史消息不触发入场动画，后续新到达的消息才播入场动画", () => {
+		const m1 = makeMessage("m1", bob, "历史 1", 1);
+		const m2 = makeMessage("m2", bob, "历史 2", 2);
+		const { result, rerender } = renderHook(
+			({ messages }) =>
+				useConversationScroll({
+					conversationID: "c_anim",
+					currentUserID: me.id,
+					messages,
+					unreadCount: 0,
+					active: true,
+					showDetails: false,
+					hasNextPage: false,
+					isFetchingNextPage: false,
+					fetchNextPage: async () => {},
+				}),
+			{ initialProps: { messages: [m1, m2] }, wrapper },
+		);
+
+		expect(result.current.animateInIds.size).toBe(0);
+
+		const m3 = makeMessage("m3", bob, "新消息", 3);
+		rerender({ messages: [m1, m2, m3] });
+		expect(result.current.animateInIds.has("m3")).toBe(true);
+		expect(result.current.animateInIds.has("m1")).toBe(false);
+	});
+
+	it("底部新消息按钮始终向下滚到底部，不反向往上跳到旧未读", () => {
+		const initial = [
+			makeMessage("m1", bob, "1", 1),
+			makeMessage("m2", bob, "2", 2),
+			makeMessage("m3", bob, "3", 3),
+			makeMessage("m4", bob, "4", 4),
+			makeMessage("m5", bob, "5", 5),
+		];
+		const { result } = renderHook(
+			() =>
+				useConversationScroll({
+					conversationID: "c_jump",
+					currentUserID: me.id,
+					messages: initial,
+					unreadCount: 5,
+					active: true,
+					showDetails: false,
+					hasNextPage: false,
+					isFetchingNextPage: false,
+					fetchNextPage: async () => {},
+				}),
+			{ wrapper },
+		);
+
+		const scrollTo = vi.fn();
+		const container = document.createElement("div");
+		Object.defineProperty(container, "scrollHeight", { value: 2000, configurable: true });
+		Object.defineProperty(container, "clientHeight", { value: 500, configurable: true });
+		container.scrollTo = scrollTo;
+		result.current.scrollContainerRef.current = container;
+
+		scrollTo.mockClear();
+		act(() => {
+			result.current.jumpToUnreadOrBottom();
+		});
+		expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 1500 }));
+		expect(result.current.unseenNewCount).toBe(0);
+	});
+
+	it("滚到底部后未读分隔线原地保留不卸载抖动，浮动未读与提及计数清空，新一轮后台未读再迁移分隔线", () => {
+		const m1 = makeMessage("m1", me, "旧消息", 1);
+		const m2 = makeMessage("m2", bob, "已读末条", 2);
+		const m3 = makeMessage("m3", bob, "@(me:u_me) 未读消息", 3);
+		const { result, rerender } = renderHook(
+			({ conversationID, messages, unreadCount }) =>
+				useConversationScroll({
+					conversationID,
+					currentUserID: me.id,
+					messages,
+					unreadCount,
+					active: true,
+					showDetails: false,
+					hasNextPage: false,
+					isFetchingNextPage: false,
+					fetchNextPage: async () => {},
+				}),
+			{
+				initialProps: {
+					conversationID: "c_divider",
+					messages: [m1, m2, m3],
+					unreadCount: 1,
+				},
+				wrapper,
+			},
+		);
+
+		expect(result.current.unreadDividerAfterID).toBe("m2");
+		expect(result.current.unseenMentionIDs).toEqual(["m3"]);
+
+		const container = document.createElement("div");
+		let top = 100;
+		Object.defineProperty(container, "scrollHeight", { value: 1000, configurable: true });
+		Object.defineProperty(container, "clientHeight", { value: 400, configurable: true });
+		Object.defineProperty(container, "scrollTop", {
+			get: () => top,
+			set: (v: number) => {
+				top = v;
+			},
+			configurable: true,
+		});
+		container.scrollTo = vi.fn();
+		result.current.scrollContainerRef.current = container;
+
+		// 先停在距底较远位置，再滑到底部
+		act(() => {
+			result.current.handleScroll();
+		});
+		top = 600;
+		act(() => {
+			result.current.handleScroll();
+		});
+
+		// 分隔线仍保留在 m2 后（不硬卸载导致消息跳动），但浮动提示与 @ 计数均已清零
+		expect(result.current.unreadDividerAfterID).toBe("m2");
+		expect(result.current.unseenNewCount).toBe(0);
+		expect(result.current.unseenMentionIDs).toEqual([]);
+
+		// 再次切后台收到新一轮他人消息，分隔线迁移到新一轮边界（m3 后）
+		Object.defineProperty(document, "visibilityState", {
+			configurable: true,
+			value: "hidden",
+		});
+		act(() => {
+			document.dispatchEvent(new Event("visibilitychange"));
+		});
+		const m4 = makeMessage("m4", bob, "新一轮未读", 4);
+		rerender({ conversationID: "c_divider", messages: [m1, m2, m3, m4], unreadCount: 1 });
+		expect(result.current.unreadDividerAfterID).toBe("m3");
+
+		// 切走再回到已读会话时分隔线自然消失
+		rerender({ conversationID: "c_other", messages: [m1], unreadCount: 0 });
+		expect(result.current.unreadDividerAfterID).toBeNull();
+	});
 });

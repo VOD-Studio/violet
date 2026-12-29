@@ -79,18 +79,39 @@ func FederationAdapter(repo appchat.FederationStore, secret, uploadDir string, p
 		}))
 		r.Get("/media/{mediaID}", adapterMedia(repo, uploadDir))
 		r.Head("/media/{mediaID}", adapterMedia(repo, uploadDir))
-		r.Put("/shadow-users", adapterGlobalWrite(publish, func(req *http.Request, in v1.UpsertShadowUserRequest) (v1.ShadowUser, []domainchat.Event, error) {
-			return repo.UpsertShadow(req.Context(), in)
+		badgeStore, hasBadges := repo.(appchat.FederationBadgeStore)
+		r.Put("/shadow-users", adapterGlobalWrite(publish, func(req *http.Request, in appchat.FederatedUpsertShadowRequest) (appchat.FederatedShadowUser, []domainchat.Event, error) {
+			if hasBadges {
+				return badgeStore.UpsertShadowWithBadges(req.Context(), in)
+			}
+			u, events, err := repo.UpsertShadow(req.Context(), in.UpsertShadowUserRequest)
+			return appchat.FederatedShadowUser{ShadowUser: u}, events, err
 		}))
-		r.Get("/shadow-users", adapterQuery(func(req *http.Request) (v1.ShadowUserListResponse, error) {
+		r.Get("/shadow-users", adapterQuery(func(req *http.Request) (appchat.FederatedShadowUserListResponse, error) {
 			after, limit := adapterPage(req)
-			return repo.ListShadows(req.Context(), after, limit)
+			if hasBadges {
+				return badgeStore.ListShadowsWithBadges(req.Context(), after, limit)
+			}
+			page, err := repo.ListShadows(req.Context(), after, limit)
+			out := appchat.FederatedShadowUserListResponse{Items: make([]appchat.FederatedShadowUser, 0, len(page.Items)), NextCursor: page.NextCursor, HasMore: page.HasMore}
+			for _, item := range page.Items {
+				out.Items = append(out.Items, appchat.FederatedShadowUser{ShadowUser: item})
+			}
+			return out, err
 		}))
-		r.Get("/shadow-users/{address}", adapterQuery(func(req *http.Request) (v1.ShadowUser, error) {
-			return repo.Shadow(req.Context(), chi.URLParam(req, "address"))
+		r.Get("/shadow-users/{address}", adapterQuery(func(req *http.Request) (appchat.FederatedShadowUser, error) {
+			if hasBadges {
+				return badgeStore.ShadowWithBadges(req.Context(), chi.URLParam(req, "address"))
+			}
+			u, err := repo.Shadow(req.Context(), chi.URLParam(req, "address"))
+			return appchat.FederatedShadowUser{ShadowUser: u}, err
 		}))
-		r.Post("/shadow-users/{address}/anonymize", adapterGlobalWrite(publish, func(req *http.Request, in v1.AnonymizeShadowUserRequest) (v1.ShadowUser, []domainchat.Event, error) {
-			return repo.AnonymizeShadow(req.Context(), chi.URLParam(req, "address"), in)
+		r.Post("/shadow-users/{address}/anonymize", adapterGlobalWrite(publish, func(req *http.Request, in v1.AnonymizeShadowUserRequest) (appchat.FederatedShadowUser, []domainchat.Event, error) {
+			if hasBadges {
+				return badgeStore.AnonymizeShadowWithBadges(req.Context(), chi.URLParam(req, "address"), in)
+			}
+			u, events, err := repo.AnonymizeShadow(req.Context(), chi.URLParam(req, "address"), in)
+			return appchat.FederatedShadowUser{ShadowUser: u}, events, err
 		}))
 		r.Put("/mirror-rooms", adapterInput(func(req *http.Request, in v1.UpsertMirrorRoomRequest) (v1.MirrorRoom, error) {
 			return repo.UpsertMirror(req.Context(), in)
@@ -102,8 +123,12 @@ func FederationAdapter(repo appchat.FederationStore, secret, uploadDir string, p
 		r.Get("/mirror-rooms/{address}", adapterQuery(func(req *http.Request) (v1.MirrorRoom, error) {
 			return repo.Mirror(req.Context(), chi.URLParam(req, "address"))
 		}))
-		r.Get("/users/{user}", adapterByID("user", func(req *http.Request, id uuid.UUID) (v1.LocalUser, error) {
-			return repo.LocalUser(req.Context(), id)
+		r.Get("/users/{user}", adapterByID("user", func(req *http.Request, id uuid.UUID) (appchat.FederatedLocalUser, error) {
+			if hasBadges {
+				return badgeStore.LocalUserWithBadges(req.Context(), id)
+			}
+			u, err := repo.LocalUser(req.Context(), id)
+			return appchat.FederatedLocalUser{LocalUser: u}, err
 		}))
 		if commands != nil {
 			r.Get("/users/{user}/commands", adapterByID("user", func(req *http.Request, id uuid.UUID) (botCommandList, error) {

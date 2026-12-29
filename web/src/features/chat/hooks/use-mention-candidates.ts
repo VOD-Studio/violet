@@ -28,7 +28,10 @@ export function useMentionCandidates(
 				username: member.user.username,
 				displayName: member.user.display_name || member.user.username,
 				avatarUrl: member.user.avatar_url || undefined,
-				role: member.role,
+				role:
+					member.role === "owner" || member.role === "admin"
+						? ("owner" as const)
+						: ("member" as const),
 				isBot: member.user.is_bot,
 			}));
 		const byID = new Map(candidates.map((candidate) => [candidate.id, candidate]));

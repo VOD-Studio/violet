@@ -62,7 +62,7 @@ func NewChatContainer(db *gorm.DB, cfg *config.Config, customEmojiSvc *appcustom
 	})
 	botService := appchat.NewBotService(botRepo, userRepo, fileRepo, bus, nil).WithMediaRefs(mediaRefs)
 
-	chatHandler := chathttp.NewHandler(svc).WithUploadDir(cfg.UploadDir).WithAppearanceService(appappearance.NewService(appearanceStore, appearanceStore))
+	chatHandler := chathttp.NewHandler(svc).WithPermissions(checker).WithUploadDir(cfg.UploadDir).WithAppearanceService(appappearance.NewService(appearanceStore, appearanceStore))
 	var federationAdapter http.Handler
 	if cfg.Kizuna.Enabled() {
 		repo.WithFederationEmojiFiles(cfg.UploadDir, cfg.UploadPathPrefix)

@@ -33,6 +33,7 @@ type ChatConversationMember struct {
 	IsMuted        bool       `gorm:"column:is_muted;not null;default:false" json:"is_muted"`
 	Silenced       bool       `gorm:"column:silenced;not null;default:false" json:"silenced"`
 	SilencedUntil  *time.Time `gorm:"column:silenced_until" json:"-"`
+	SilencedReason string     `gorm:"column:silenced_reason;not null;default:''" json:"-"`
 }
 
 // TableName 显式指定表名。

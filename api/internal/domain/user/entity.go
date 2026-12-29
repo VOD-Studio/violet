@@ -287,6 +287,8 @@ type User struct {
 	federationID string
 	// federationBot 对方站点声明该影子用户是机器人。
 	federationBot bool
+	// federationBadges 对方站点同步过来的展示身份徽标（仅展示，不参与鉴权）。
+	federationBadges []SiteBadge
 	// username 用户名（值对象，唯一登录标识）
 	username Username
 	// displayName 显示名（值对象，可空）。纯展示用途，空时回退 username
@@ -635,10 +637,110 @@ func (u *User) IsShadow() bool {
 
 func (u *User) FederationID() string { return u.federationID }
 
+// MaxSiteBadges 与 MaxSiteBadgeLabelBytes 限制用户站点身份徽标数量与单条文案字节数（与 Kizuna 协议一致）。
+const (
+	MaxSiteBadges          = 4
+	MaxSiteBadgeLabelBytes = 32
+)
+
+// SiteBadge 用户在其所属站点上的展示身份标签（文案由来源站点自定义，如站长、超管、管理员、版主等）。
+// 仅用于界面展示，严禁作为跨站鉴权依据。
+type SiteBadge struct {
+	// Label 展示文案（1–32 UTF-8 字节纯文本）。
+	Label string `json:"label"`
+	// Tone 可选展示色调提示（neutral/accent/warning/danger）。
+	Tone string `json:"tone,omitempty"`
+}
+
+// NormalizeSiteBadges 过滤非法或超限的站点身份徽标。
+func NormalizeSiteBadges(in []SiteBadge) []SiteBadge {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]SiteBadge, 0, min(len(in), MaxSiteBadges))
+	seen := make(map[string]struct{}, min(len(in), MaxSiteBadges))
+	for _, item := range in {
+		label := strings.TrimSpace(item.Label)
+		if label == "" || len(label) > MaxSiteBadgeLabelBytes {
+			continue
+		}
+		bad := false
+		for _, r := range label {
+			if r < 0x20 || r == 0x7f {
+				bad = true
+				break
+			}
+		}
+		if bad {
+			continue
+		}
+		if _, dup := seen[label]; dup {
+			continue
+		}
+		seen[label] = struct{}{}
+		tone := strings.TrimSpace(item.Tone)
+		switch tone {
+		case "", "neutral", "accent", "warning", "danger":
+		default:
+			tone = ""
+		}
+		out = append(out, SiteBadge{Label: label, Tone: tone})
+		if len(out) >= MaxSiteBadges {
+			break
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// LocalSiteBadges 按本站用户角色计算展示身份徽标（机器人与影子用户不生成本站身份徽标）。
+func LocalSiteBadges(isRoot bool, role Role, isBot bool) []SiteBadge {
+	if isBot {
+		return nil
+	}
+	if isRoot {
+		return []SiteBadge{{Label: "站长", Tone: "accent"}}
+	}
+	switch role {
+	case RoleSuperAdmin:
+		return []SiteBadge{{Label: "超管", Tone: "accent"}}
+	case RoleAdmin:
+		return []SiteBadge{{Label: "管理员", Tone: "accent"}}
+	default:
+		return nil
+	}
+}
+
 // WithFederationIdentity restores the remote identity when reading a persisted shadow user.
 func (u *User) WithFederationIdentity(address string, bot bool) *User {
 	u.federationID, u.federationBot = address, bot
 	return u
+}
+
+// WithFederationBadges 恢复远端影子用户同步过来的站点身份徽标。
+func (u *User) WithFederationBadges(badges []SiteBadge) *User {
+	u.federationBadges = NormalizeSiteBadges(badges)
+	return u
+}
+
+// FederationBadges 返回远端影子用户持久化的展示身份徽标副本。
+func (u *User) FederationBadges() []SiteBadge {
+	if len(u.federationBadges) == 0 {
+		return nil
+	}
+	out := make([]SiteBadge, len(u.federationBadges))
+	copy(out, u.federationBadges)
+	return out
+}
+
+// SiteBadges 返回用于聊天展示的站点身份徽标：影子用户返回对端同步徽标，本地用户按站内角色计算。
+func (u *User) SiteBadges() []SiteBadge {
+	if u.IsShadow() {
+		return u.FederationBadges()
+	}
+	return LocalSiteBadges(u.isRoot, u.role, u.IsBot())
 }
 
 func (u *User) Username() Username { return u.username }

@@ -79,10 +79,6 @@ export function EmojiReactions({
 		() => quickEmojis.slice(0, 8).map((emoji) => toEmojiPickerItem(emoji, selectedIds)),
 		[quickEmojis, selectedIds],
 	);
-	const groups = useMemo(
-		() => createEmojiPickerGroups(catalog.directory, recent, { selectedIds }),
-		[catalog.directory, recent, selectedIds],
-	);
 	const items = useMemo(
 		() =>
 			reactions.map((reaction) => {
@@ -112,21 +108,6 @@ export function EmojiReactions({
 			}),
 		[reactions, currentUserId, catalog.directory],
 	);
-	const [group, setGroup] = useState<string | null>(null);
-	const scroll = useRef(new Map<string, number>());
-	// 本机没有最近记录时直接落在第一个有表情的分组，而不是空的「最近使用」。
-	const fallbackGroup =
-		recent.length > 0
-			? "recent"
-			: (groups.find((entry) => entry.id !== "recent")?.id ?? "recent");
-	const activeGroup =
-		group !== null && groups.some((entry) => entry.id === group) ? group : fallbackGroup;
-	let status: EmojiPickerPanelProps["status"] = "ready";
-	if (catalog.publicQuery.isLoading) {
-		status = "loading";
-	} else if (catalog.publicQuery.isError) {
-		status = "error";
-	}
 	const add = (key: string) => {
 		if (disabled || !isLoggedIn || !onAdd) {
 			return false;
@@ -177,27 +158,71 @@ export function EmojiReactions({
 			collapseAfter={collapseAfter}
 			disabled={disabled}
 			renderPicker={({ close }) => (
-				<EmojiPickerPanel
+				<LazyReactionEmojiPicker
 					allowSelected={allowSelected}
-					groups={groups}
-					activeGroup={activeGroup}
-					onGroupChange={setGroup}
-					scrollTop={scroll.current.get(activeGroup) ?? 0}
-					onScrollTopChange={(value) => scroll.current.set(activeGroup, value)}
-					status={status}
-					errorMessage={
-						catalog.publicQuery.error instanceof Error
-							? catalog.publicQuery.error.message
-							: undefined
-					}
-					onRetry={() => void catalog.publicQuery.refetch()}
-					onSelect={(item) => {
-						if (add(item.id)) {
+					catalog={catalog}
+					recent={recent}
+					selectedIds={selectedIds}
+					onSelect={(id) => {
+						if (add(id)) {
 							close();
 						}
 					}}
 				/>
 			)}
+		/>
+	);
+}
+
+/** 仅在用户实际打开「更多表情」面板时才构造全量分组与表情节点，避免聊天室切换时为每条消息同步构建整套表情目录。 */
+function LazyReactionEmojiPicker({
+	allowSelected,
+	catalog,
+	recent,
+	selectedIds,
+	onSelect,
+}: {
+	allowSelected: boolean;
+	catalog: ReturnType<typeof useEmojiCatalog>;
+	recent: readonly Emoji[];
+	selectedIds: ReadonlySet<number>;
+	onSelect: (id: string) => void;
+}) {
+	const groups = useMemo(
+		() => createEmojiPickerGroups(catalog.directory, recent, { selectedIds }),
+		[catalog.directory, recent, selectedIds],
+	);
+	const [group, setGroup] = useState<string | null>(null);
+	const scroll = useRef(new Map<string, number>());
+	// 本机没有最近记录时直接落在第一个有表情的分组，而不是空的「最近使用」。
+	const fallbackGroup =
+		recent.length > 0
+			? "recent"
+			: (groups.find((entry) => entry.id !== "recent")?.id ?? "recent");
+	const activeGroup =
+		group !== null && groups.some((entry) => entry.id === group) ? group : fallbackGroup;
+	let status: EmojiPickerPanelProps["status"] = "ready";
+	if (catalog.publicQuery.isLoading) {
+		status = "loading";
+	} else if (catalog.publicQuery.isError) {
+		status = "error";
+	}
+	return (
+		<EmojiPickerPanel
+			allowSelected={allowSelected}
+			groups={groups}
+			activeGroup={activeGroup}
+			onGroupChange={setGroup}
+			scrollTop={scroll.current.get(activeGroup) ?? 0}
+			onScrollTopChange={(value) => scroll.current.set(activeGroup, value)}
+			status={status}
+			errorMessage={
+				catalog.publicQuery.error instanceof Error
+					? catalog.publicQuery.error.message
+					: undefined
+			}
+			onRetry={() => void catalog.publicQuery.refetch()}
+			onSelect={(item) => onSelect(item.id)}
 		/>
 	);
 }

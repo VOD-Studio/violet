@@ -252,8 +252,9 @@ type UserDTO struct {
 	AvatarURL string `json:"avatar_url"`
 	IsBot     bool   `json:"is_bot"`
 	// IsSiteOwner 是否为站长（root 账号），用于在成员列表中标出。
-	IsSiteOwner  bool   `json:"is_site_owner"`
-	FederationID string `json:"federation_id,omitempty"`
+	IsSiteOwner  bool                   `json:"is_site_owner"`
+	FederationID string                 `json:"federation_id,omitempty"`
+	SiteBadges   []domainuser.SiteBadge `json:"site_badges,omitempty"`
 }
 
 // BotToolCallDTO 生成过程中一步的读模型。
@@ -356,8 +357,12 @@ type MemberDTO struct {
 	// Online 成员当前是否在线（有聊天 SSE 连接）。选择隐身的成员对其他人恒为 false，
 	// 本人看到自己的真实状态；机器人不计在线。
 	Online bool `json:"online"`
-	// CanSpeak 机器人成员是否被允许在本会话发言；被房主禁言为 false，真人恒为 true。
+	// CanSpeak 成员当前是否允许在本会话发言；被禁言为 false。
 	CanSpeak bool `json:"can_speak"`
+	// SilencedUntil 禁言截止时间（RFC3339）；未禁言或永久禁言为 nil。
+	SilencedUntil *string `json:"silenced_until,omitempty"`
+	// SilencedReason 禁言原因说明；未禁言或未填写时省略。
+	SilencedReason string `json:"silenced_reason,omitempty"`
 	// Description 机器人成员的一句话简介，会话列表不返回。
 	Description string `json:"description,omitempty"`
 }
@@ -734,7 +739,7 @@ func (s *Service) publishChannelMentions(ctx context.Context, conversation *doma
 	}
 }
 
-// RemoveMember 房主移除成员。
+// RemoveMember 房主或房间管理员移除成员。
 func (s *Service) RemoveMember(ctx context.Context, userID, conversationID, targetID domainshared.ID) error {
 	conversation, err := s.repo.FindByIDForMember(ctx, conversationID, userID)
 	if err != nil {
@@ -746,18 +751,28 @@ func (s *Service) RemoveMember(ctx context.Context, userID, conversationID, targ
 	if conversation.Kind() != domainchat.ConversationRoom {
 		return domainshared.BadRequest("私聊没有成员管理")
 	}
-	owner, err := s.repo.FindMember(ctx, conversationID, userID)
-	if err != nil || owner.Role() != domainchat.MemberOwner {
-		return domainshared.Forbidden("只有房主可以移除成员")
+	actor, err := s.repo.FindMember(ctx, conversationID, userID)
+	if err != nil || !actor.Role().IsAdmin() {
+		return domainshared.Forbidden("只有房主或房间管理员可以移除成员")
 	}
 	if targetID.Equal(userID) {
-		return domainshared.BadRequest("房主不能移除自己")
+		return domainshared.BadRequest("不能移除自己")
+	}
+	if targetMember, err := s.repo.FindMember(ctx, conversationID, targetID); err == nil {
+		if targetMember.Role() == domainchat.MemberOwner {
+			return domainshared.Forbidden("不能移除房主")
+		}
+		if actor.Role() == domainchat.MemberAdmin && targetMember.Role().IsAdmin() {
+			return domainshared.Forbidden("房间管理员不能移除其他管理员")
+		}
+	} else if !errors.Is(err, domainchat.ErrMemberNotFound) {
+		return err
 	}
 	target, err := s.users.FindByID(ctx, targetID)
 	if err != nil {
 		return err
 	}
-	if err := s.requireWritableFederationRoom(ctx, conversationID); err != nil {
+	if err := s.requireAuthoritativeFederationRoom(ctx, conversationID); err != nil {
 		return err
 	}
 	if err := s.repo.RemoveMember(domainchat.WithFederationActor(ctx, userID), conversationID, targetID, s.now()); err != nil {
@@ -928,6 +943,11 @@ func (s *Service) validateMessageReactionTarget(ctx context.Context, userID, con
 	if write && conversation.IsArchived() {
 		return nil, domainchat.ErrChannelArchived
 	}
+	if write {
+		if err := s.ensureMemberNotSilenced(ctx, conversationID, userID); err != nil {
+			return nil, err
+		}
+	}
 	message, err := s.repo.FindMessage(ctx, conversationID, messageID)
 	if err != nil {
 		return nil, err
@@ -1097,7 +1117,7 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 	}
 	for _, member := range members {
 		if member.IsActive() && member.UserID().Equal(in.UserID) && member.IsSilenced() {
-			return MessageDTO{}, domainshared.Forbidden("你已被房主禁言")
+			return MessageDTO{}, silencedError(member)
 		}
 	}
 	recipients := memberIDs(members)
@@ -1449,6 +1469,9 @@ func (s *Service) EditMessage(ctx context.Context, in EditMessageInput) (Message
 	if conversation.IsArchived() {
 		return MessageDTO{}, domainchat.ErrChannelArchived
 	}
+	if err := s.ensureMemberNotSilenced(ctx, in.ConversationID, in.UserID); err != nil {
+		return MessageDTO{}, err
+	}
 	message, err := s.repo.FindMessage(ctx, in.ConversationID, in.MessageID)
 	if err != nil {
 		return MessageDTO{}, err
@@ -1753,7 +1776,17 @@ func (s *Service) membersToDTO(ctx context.Context, members []*domainchat.Member
 			continue
 		}
 		online := !user.IsBot() && s.isOnline(member.UserID()) && (member.UserID().Equal(viewerID) || !hidden[member.UserID()])
-		out = append(out, MemberDTO{User: userToDTO(user), Role: string(member.Role()), JoinedAt: member.JoinedAt().Format(time.RFC3339Nano), IsMuted: member.IsMuted(), Online: online, CanSpeak: !member.IsSilenced(), Description: descriptions[user.GetID()]})
+		out = append(out, MemberDTO{
+			User:           userToDTO(user),
+			Role:           string(member.Role()),
+			JoinedAt:       member.JoinedAt().Format(time.RFC3339Nano),
+			IsMuted:        member.IsMuted(),
+			Online:         online,
+			CanSpeak:       !member.IsSilenced(),
+			SilencedUntil:  formatOptionalTime(member.SilencedUntil()),
+			SilencedReason: member.SilencedReason(),
+			Description:    descriptions[user.GetID()],
+		})
 	}
 	return out, nil
 }
@@ -2588,7 +2621,16 @@ func userToDTO(user *domainuser.User) UserDTO {
 	if displayName == "" {
 		displayName = username
 	}
-	return UserDTO{ID: user.GetID().String(), Username: username, DisplayName: displayName, AvatarURL: user.AvatarURL(), IsBot: user.IsBot(), IsSiteOwner: user.IsRoot(), FederationID: user.FederationID()}
+	return UserDTO{
+		ID:           user.GetID().String(),
+		Username:     username,
+		DisplayName:  displayName,
+		AvatarURL:    user.AvatarURL(),
+		IsBot:        user.IsBot(),
+		IsSiteOwner:  user.IsRoot(),
+		FederationID: user.FederationID(),
+		SiteBadges:   user.SiteBadges(),
+	}
 }
 
 func memberIDs(members []*domainchat.Member) []domainshared.ID {

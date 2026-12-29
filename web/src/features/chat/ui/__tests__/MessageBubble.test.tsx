@@ -156,6 +156,37 @@ describe("MessageBubble", () => {
 		expect(screen.getByText("角色")).toBeTruthy();
 	});
 
+	it("群聊消息头展示来源站点身份徽标与房间管理员标识", () => {
+		const message: ChatMessage = {
+			...imageMessage("大家好"),
+			type: "text",
+			media: undefined,
+			sender: {
+				...sender,
+				federation_id: "alice@peer.example",
+				site_badges: [{ label: "超管", tone: "warning" }],
+			},
+		};
+		render(
+			<MessageBubble
+				animateIn={false}
+				conversationKind="room"
+				currentUserID="u_2"
+				emoteMap={{}}
+				highlighted={false}
+				message={message}
+				messageRef={() => {}}
+				onImage={() => {}}
+				senderRole="admin"
+				showSender
+				showSenderName
+			/>,
+		);
+		expect(screen.getByText("超管")).toBeTruthy();
+		expect(screen.getByText("房管")).toBeTruthy();
+		expect(screen.getByText("peer.example")).toBeTruthy();
+	});
+
 	it("歌曲只有空白配文时独立展示，引用不算配文", () => {
 		const { container } = renderBubble({
 			...imageMessage(" \n "),

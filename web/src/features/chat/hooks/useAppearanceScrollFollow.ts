@@ -46,28 +46,30 @@ export function useAppearanceScrollFollow({
 		let previousClientHeight = viewport.clientHeight;
 		let previousTop = viewport.scrollTop;
 		const captureAnchor = (): MessageScrollAnchor | null => {
-			const currentMessages = messagesRef.current;
+			// 静默机器人回复等消息不渲染 DOM 节点；跳过无节点消息，避免二分命中后直接放弃锚定导致列表跳动。
+			const mounted: { id: string; element: HTMLElement }[] = [];
+			for (const msg of messagesRef.current) {
+				const el = messageRefs.current[msg.id];
+				if (el) mounted.push({ id: msg.id, element: el });
+			}
+			if (mounted.length === 0) return null;
 			const bounds = viewport.getBoundingClientRect();
 			let start = 0;
-			let end = currentMessages.length;
+			let end = mounted.length;
 			while (start < end) {
 				const middle = Math.floor((start + end) / 2);
-				const element = messageRefs.current[currentMessages[middle].id];
-				if (!element) return null;
-				if (element.getBoundingClientRect().top < bounds.bottom) {
+				if (mounted[middle].element.getBoundingClientRect().top < bounds.bottom) {
 					start = middle + 1;
 				} else {
 					end = middle;
 				}
 			}
-			const message = currentMessages[Math.min(start, currentMessages.length - 1)];
-			const element = message && messageRefs.current[message.id];
-			if (!element) return null;
-			const edge = start < currentMessages.length ? "top" : "bottom";
+			const chosen = mounted[Math.min(start, mounted.length - 1)];
+			const edge = start < mounted.length ? "top" : "bottom";
 			return {
-				messageID: message.id,
+				messageID: chosen.id,
 				edge,
-				offset: element.getBoundingClientRect()[edge] - bounds.top,
+				offset: chosen.element.getBoundingClientRect()[edge] - bounds.top,
 			};
 		};
 		let anchor = followLatestRef.current ? null : captureAnchor();

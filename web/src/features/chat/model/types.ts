@@ -13,7 +13,16 @@ export type MessageType =
 	| "system"
 	| "tweet_share"
 	| "music_share";
-export type MemberRole = "owner" | "member";
+export type MemberRole = "owner" | "admin" | "member";
+
+/** 站点身份徽标色调提示，与 kizuna 协议保持一致。 */
+export type SiteBadgeTone = "neutral" | "accent" | "warning" | "danger";
+
+/** 用户在其所属站点上的展示身份标签（仅作展示，不作为权限依据）。 */
+export interface SiteBadge {
+	label: string;
+	tone?: SiteBadgeTone;
+}
 
 export interface ChatUser {
 	id: string;
@@ -24,6 +33,8 @@ export interface ChatUser {
 	/** 站长（root 账号），成员列表中标出。 */
 	is_site_owner?: boolean;
 	federation_id?: string;
+	/** 用户在所属站点上的展示身份徽标（支持跨站自定义角色名）。 */
+	site_badges?: SiteBadge[];
 }
 
 /** 工具找到的网页或内容，来自外部，不可信。 */
@@ -85,10 +96,20 @@ export interface ChatMember {
 	is_muted: boolean;
 	/** 是否在线；隐身成员对其他人恒为 false，机器人不计在线。 */
 	online: boolean;
-	/** 机器人成员是否被允许在本会话发言；被房主禁言为 false，真人恒为 true。 */
+	/** 成员当前是否允许在本会话发言；被禁言为 false。 */
 	can_speak: boolean;
+	/** 禁言截止时间（RFC3339）；未禁言或永久禁言为 null/undefined。 */
+	silenced_until?: string | null;
+	/** 可选禁言原因。 */
+	silenced_reason?: string;
 	/** 机器人简介，未填或真人时没有。 */
 	description?: string;
+}
+
+export interface SetMemberSilencedInput {
+	silenced: boolean;
+	duration_seconds?: number | null;
+	reason?: string;
 }
 
 /** 机器人接受的一个以 `/` 开头的命令。 */

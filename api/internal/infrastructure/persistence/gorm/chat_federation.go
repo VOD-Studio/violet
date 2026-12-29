@@ -19,6 +19,7 @@ import (
 	appmofubot "violet-api/internal/application/mofubot"
 	chat "violet-api/internal/domain/chat"
 	"violet-api/internal/domain/upload"
+	domainuser "violet-api/internal/domain/user"
 	"violet-api/internal/infrastructure/persistence/gorm/model"
 )
 
@@ -107,8 +108,32 @@ type federationShadow struct {
 	AvatarURL              string
 	Bio                    string
 	FederationIsBot        bool
+	FederationBadges       []byte
 	FederationAnonymizedAt *time.Time
 	UpdatedAt              time.Time
+}
+
+func decodeFederationBadges(raw []byte) []domainuser.SiteBadge {
+	if len(raw) == 0 {
+		return nil
+	}
+	var parsed []domainuser.SiteBadge
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		return nil
+	}
+	return domainuser.NormalizeSiteBadges(parsed)
+}
+
+func encodeFederationBadges(badges []domainuser.SiteBadge) []byte {
+	normalized := domainuser.NormalizeSiteBadges(badges)
+	if len(normalized) == 0 {
+		return []byte("[]")
+	}
+	raw, err := json.Marshal(normalized)
+	if err != nil {
+		return []byte("[]")
+	}
+	return raw
 }
 
 func (u federationShadow) record() v1.ShadowUser {
@@ -123,15 +148,33 @@ func (u federationShadow) record() v1.ShadowUser {
 	}
 }
 
+func (u federationShadow) recordWithBadges() appchat.FederatedShadowUser {
+	var badges []domainuser.SiteBadge
+	if u.FederationAnonymizedAt == nil {
+		badges = decodeFederationBadges(u.FederationBadges)
+	}
+	return appchat.FederatedShadowUser{ShadowUser: u.record(), Badges: badges}
+}
+
 func (r *ChatFederationRepository) Shadow(ctx context.Context, address string) (v1.ShadowUser, error) {
+	u, err := r.ShadowWithBadges(ctx, address)
+	return u.ShadowUser, err
+}
+
+func (r *ChatFederationRepository) ShadowWithBadges(ctx context.Context, address string) (appchat.FederatedShadowUser, error) {
 	var u federationShadow
 	err := r.db.WithContext(ctx).Table("users").Where("federation_id = ?", address).Take(&u).Error
-	return u.record(), federationError(err)
+	return u.recordWithBadges(), federationError(err)
 }
 
 func (r *ChatFederationRepository) UpsertShadow(ctx context.Context, in v1.UpsertShadowUserRequest) (v1.ShadowUser, []chat.Event, error) {
+	u, events, err := r.UpsertShadowWithBadges(ctx, appchat.FederatedUpsertShadowRequest{UpsertShadowUserRequest: in})
+	return u.ShadowUser, events, err
+}
+
+func (r *ChatFederationRepository) UpsertShadowWithBadges(ctx context.Context, in appchat.FederatedUpsertShadowRequest) (appchat.FederatedShadowUser, []chat.Event, error) {
 	if !remoteAddress(in.FederationID, r.domain) || strings.TrimSpace(in.DisplayName) == "" {
-		return v1.ShadowUser{}, nil, invalidFederationInput
+		return appchat.FederatedShadowUser{}, nil, invalidFederationInput
 	}
 	avatar := ""
 	// 优先保留边车传入的合法 AvatarURL（满足 Kizuna Adapter v1 契约）；若仅提供 AvatarMediaID 则落库为同源代理路径。
@@ -140,6 +183,7 @@ func (r *ChatFederationRepository) UpsertShadow(ctx context.Context, in v1.Upser
 	} else if mediaID := strings.TrimSpace(in.AvatarMediaID); userAddress.MatchString(mediaID) {
 		avatar = appchat.FederatedAvatarProxyURL(mediaID)
 	}
+	badgesJSON := string(encodeFederationBadges(in.Badges))
 	var current federationShadow
 	var events []chat.Event
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -150,21 +194,23 @@ func (r *ChatFederationRepository) UpsertShadow(ctx context.Context, in v1.Upser
 			return prevErr
 		}
 		id := uuid.New()
-		if err := tx.Exec(`INSERT INTO users (id, username, email, password_hash, federation_id, display_name, avatar_url, bio, federation_is_bot)
-			VALUES (?, ?, ?, '', ?, ?, ?, ?, ?) ON CONFLICT (federation_id) DO UPDATE SET
+		if err := tx.Exec(`INSERT INTO users (id, username, email, password_hash, federation_id, display_name, avatar_url, bio, federation_is_bot, federation_badges)
+			VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, ?::jsonb) ON CONFLICT (federation_id) DO UPDATE SET
 				display_name = EXCLUDED.display_name, avatar_url = EXCLUDED.avatar_url, bio = EXCLUDED.bio,
-				federation_is_bot = EXCLUDED.federation_is_bot, updated_at = now()
+				federation_is_bot = EXCLUDED.federation_is_bot, federation_badges = EXCLUDED.federation_badges, updated_at = now()
 			WHERE users.federation_anonymized_at IS NULL`, id, "remote_"+strings.ReplaceAll(id.String(), "-", "")[:24],
-			"shadow+"+id.String()+"@kizuna.violet.invalid", in.FederationID, shortText(in.DisplayName, 32), avatar, shortText(in.Bio, 500), in.IsBot).Error; err != nil {
+			"shadow+"+id.String()+"@kizuna.violet.invalid", in.FederationID, shortText(in.DisplayName, 32), avatar, shortText(in.Bio, 500), in.IsBot, badgesJSON).Error; err != nil {
 			return err
 		}
 		if err := tx.Table("users").Where("federation_id = ?", in.FederationID).Take(&current).Error; err != nil {
 			return federationError(err)
 		}
 		// 仅在已有活跃影子用户的资料实际变化时广播刷新，避免定期 TTL 续签制造无谓推送。
+		prevBadges := string(encodeFederationBadges(decodeFederationBadges(previous.FederationBadges)))
+		currBadges := string(encodeFederationBadges(decodeFederationBadges(current.FederationBadges)))
 		if existed && current.FederationAnonymizedAt == nil &&
 			(previous.DisplayName != current.DisplayName || previous.AvatarURL != current.AvatarURL || previous.Bio != current.Bio ||
-				previous.FederationIsBot != current.FederationIsBot) {
+				previous.FederationIsBot != current.FederationIsBot || prevBadges != currBadges) {
 			var err error
 			events, err = shadowProfileChangedEvents(tx, current.ID)
 			return err
@@ -172,25 +218,39 @@ func (r *ChatFederationRepository) UpsertShadow(ctx context.Context, in v1.Upser
 		return nil
 	})
 	if err != nil {
-		return v1.ShadowUser{}, nil, err
+		return appchat.FederatedShadowUser{}, nil, err
 	}
-	return current.record(), events, nil
+	return current.recordWithBadges(), events, nil
 }
 
 func (r *ChatFederationRepository) ListShadows(ctx context.Context, after string, limit int) (v1.ShadowUserListResponse, error) {
+	pageWithBadges, err := r.ListShadowsWithBadges(ctx, after, limit)
+	page := v1.ShadowUserListResponse{Items: make([]v1.ShadowUser, 0, len(pageWithBadges.Items)), NextCursor: pageWithBadges.NextCursor, HasMore: pageWithBadges.HasMore}
+	for _, item := range pageWithBadges.Items {
+		page.Items = append(page.Items, item.ShadowUser)
+	}
+	return page, err
+}
+
+func (r *ChatFederationRepository) ListShadowsWithBadges(ctx context.Context, after string, limit int) (appchat.FederatedShadowUserListResponse, error) {
 	var rows []federationShadow
 	err := r.db.WithContext(ctx).Table("users").Where("federation_id > ?", after).Order("federation_id").Limit(limit + 1).Find(&rows).Error
-	page := v1.ShadowUserListResponse{Items: []v1.ShadowUser{}, HasMore: len(rows) > limit}
+	page := appchat.FederatedShadowUserListResponse{Items: []appchat.FederatedShadowUser{}, HasMore: len(rows) > limit}
 	for _, u := range rows[:min(len(rows), limit)] {
-		page.Items = append(page.Items, u.record())
+		page.Items = append(page.Items, u.recordWithBadges())
 		page.NextCursor = u.FederationID
 	}
 	return page, err
 }
 
 func (r *ChatFederationRepository) AnonymizeShadow(ctx context.Context, address string, in v1.AnonymizeShadowUserRequest) (v1.ShadowUser, []chat.Event, error) {
+	u, events, err := r.AnonymizeShadowWithBadges(ctx, address, in)
+	return u.ShadowUser, events, err
+}
+
+func (r *ChatFederationRepository) AnonymizeShadowWithBadges(ctx context.Context, address string, in v1.AnonymizeShadowUserRequest) (appchat.FederatedShadowUser, []chat.Event, error) {
 	if in.EventFederationID == "" {
-		return v1.ShadowUser{}, nil, invalidFederationInput
+		return appchat.FederatedShadowUser{}, nil, invalidFederationInput
 	}
 	name := shortText(in.PlaceholderName, 32)
 	if name == "" {
@@ -199,7 +259,7 @@ func (r *ChatFederationRepository) AnonymizeShadow(ctx context.Context, address 
 	var current federationShadow
 	var events []chat.Event
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		res := tx.Exec(`UPDATE users SET display_name = ?, avatar_url = '', bio = '', updated_at = now(), federation_anonymized_at = now()
+		res := tx.Exec(`UPDATE users SET display_name = ?, avatar_url = '', bio = '', federation_badges = '[]'::jsonb, updated_at = now(), federation_anonymized_at = now()
 			WHERE federation_id = ? AND federation_anonymized_at IS NULL`, name, address)
 		if res.Error != nil {
 			return res.Error
@@ -215,9 +275,9 @@ func (r *ChatFederationRepository) AnonymizeShadow(ctx context.Context, address 
 		return nil
 	})
 	if err != nil {
-		return v1.ShadowUser{}, nil, err
+		return appchat.FederatedShadowUser{}, nil, err
 	}
-	return current.record(), events, nil
+	return current.recordWithBadges(), events, nil
 }
 
 func shadowProfileChangedEvents(tx *gorm.DB, userID uuid.UUID) ([]chat.Event, error) {
@@ -451,18 +511,25 @@ func (r *ChatFederationRepository) UpsertMirror(ctx context.Context, in v1.Upser
 }
 
 func (r *ChatFederationRepository) LocalUser(ctx context.Context, id uuid.UUID) (v1.LocalUser, error) {
+	u, err := r.LocalUserWithBadges(ctx, id)
+	return u.LocalUser, err
+}
+
+func (r *ChatFederationRepository) LocalUserWithBadges(ctx context.Context, id uuid.UUID) (appchat.FederatedLocalUser, error) {
 	var row struct {
-		LocalUserID, DisplayName, AvatarURL, Bio, FederationID string
-		IsShadow, CanLogin, IsBot                              bool
-		AllowDM, ShareRead, SharePresence                      bool
+		LocalUserID, DisplayName, AvatarURL, Bio, FederationID, Role string
+		IsRoot, IsShadow, CanLogin, IsBot                            bool
+		AllowDM, ShareRead, SharePresence                            bool
+		FederationBadges                                             []byte
 	}
 	err := r.db.WithContext(ctx).Table("users u").Joins("LEFT JOIN chat_user_settings s ON s.user_id = u.id").
 		Select(`u.id::text AS local_user_id, coalesce(nullif(u.display_name, ''), u.username) AS display_name, u.avatar_url, u.bio,
-			coalesce(u.federation_id, '') AS federation_id, u.federation_id IS NOT NULL AS is_shadow,
+			coalesce(u.federation_id, '') AS federation_id, u.role, u.is_root, u.federation_id IS NOT NULL AS is_shadow,
 			u.is_active AND u.deleted_at IS NULL AND u.federation_id IS NULL AND u.email NOT LIKE '%@bot.violet.invalid' AS can_login,
 			u.federation_is_bot OR EXISTS (SELECT 1 FROM chat_bots b WHERE b.user_id = u.id AND b.enabled) AS is_bot,
 			coalesce(s.allow_federated_dm, true) AS allow_dm, coalesce(s.share_federated_read_receipts, true) AS share_read,
-			coalesce(s.share_federated_presence AND NOT s.hide_online, false) AS share_presence`).
+			coalesce(s.share_federated_presence AND NOT s.hide_online, false) AS share_presence,
+			u.federation_badges`).
 		Where("u.id = ? AND (u.deleted_at IS NULL OR u.federation_id IS NOT NULL)", id).Take(&row).Error
 	avatarMediaID := ""
 	if err == nil && !row.IsShadow && row.AvatarURL != "" &&
@@ -473,10 +540,21 @@ func (r *ChatFederationRepository) LocalUser(ctx context.Context, id uuid.UUID) 
 	if err == nil {
 		siteAdmin, err = r.isSiteAdmin(r.db.WithContext(ctx), id)
 	}
-	return v1.LocalUser{
-		LocalUserID: row.LocalUserID, DisplayName: row.DisplayName, AvatarURL: row.AvatarURL,
-		AvatarMediaID: avatarMediaID, Bio: row.Bio, FederationID: row.FederationID, IsShadow: row.IsShadow, IsBot: row.IsBot, CanLogin: row.CanLogin, IsSiteAdmin: siteAdmin,
-		Privacy: v1.UserPrivacySettings{AllowFederatedDM: row.CanLogin && row.AllowDM, ShareReadReceipts: row.CanLogin && row.ShareRead, SharePresence: row.CanLogin && row.SharePresence},
+	var badges []domainuser.SiteBadge
+	if err == nil {
+		if row.IsShadow {
+			badges = decodeFederationBadges(row.FederationBadges)
+		} else {
+			badges = domainuser.LocalSiteBadges(row.IsRoot, domainuser.Role(row.Role), row.IsBot)
+		}
+	}
+	return appchat.FederatedLocalUser{
+		LocalUser: v1.LocalUser{
+			LocalUserID: row.LocalUserID, DisplayName: row.DisplayName, AvatarURL: row.AvatarURL,
+			AvatarMediaID: avatarMediaID, Bio: row.Bio, FederationID: row.FederationID, IsShadow: row.IsShadow, IsBot: row.IsBot, CanLogin: row.CanLogin, IsSiteAdmin: siteAdmin,
+			Privacy: v1.UserPrivacySettings{AllowFederatedDM: row.CanLogin && row.AllowDM, ShareReadReceipts: row.CanLogin && row.ShareRead, SharePresence: row.CanLogin && row.SharePresence},
+		},
+		Badges: badges,
 	}, federationError(err)
 }
 

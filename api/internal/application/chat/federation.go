@@ -12,7 +12,42 @@ import (
 
 	domainchat "violet-api/internal/domain/chat"
 	"violet-api/internal/domain/shared"
+	domainuser "violet-api/internal/domain/user"
 )
+
+// FederatedLocalUser 在 kizuna v1.LocalUser 基础上附带站点身份徽标，线协议与 kizuna badges 扩展字段一致。
+type FederatedLocalUser struct {
+	v1.LocalUser
+	Badges []domainuser.SiteBadge `json:"badges,omitempty"`
+}
+
+// FederatedShadowUser 在 kizuna v1.ShadowUser 基础上附带站点身份徽标。
+type FederatedShadowUser struct {
+	v1.ShadowUser
+	Badges []domainuser.SiteBadge `json:"badges,omitempty"`
+}
+
+// FederatedShadowUserListResponse 是携带站点身份徽标的影子用户分页响应。
+type FederatedShadowUserListResponse struct {
+	Items      []FederatedShadowUser `json:"items"`
+	NextCursor string                `json:"next_cursor"`
+	HasMore    bool                  `json:"has_more"`
+}
+
+// FederatedUpsertShadowRequest 是边车传入站点身份徽标时的影子用户写入载荷。
+type FederatedUpsertShadowRequest struct {
+	v1.UpsertShadowUserRequest
+	Badges []domainuser.SiteBadge `json:"badges,omitempty"`
+}
+
+// FederationBadgeStore 由 GORM 联邦仓储实现的可选扩展接口，用于在适配器接口读写站点身份徽标。
+type FederationBadgeStore interface {
+	UpsertShadowWithBadges(context.Context, FederatedUpsertShadowRequest) (FederatedShadowUser, []domainchat.Event, error)
+	ShadowWithBadges(context.Context, string) (FederatedShadowUser, error)
+	ListShadowsWithBadges(context.Context, string, int) (FederatedShadowUserListResponse, error)
+	AnonymizeShadowWithBadges(context.Context, string, v1.AnonymizeShadowUserRequest) (FederatedShadowUser, []domainchat.Event, error)
+	LocalUserWithBadges(context.Context, uuid.UUID) (FederatedLocalUser, error)
+}
 
 type FederationStore interface {
 	Outbox(context.Context, string, int, time.Duration) (v1.OutboxResponse, error)

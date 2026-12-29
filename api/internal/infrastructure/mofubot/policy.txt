@@ -314,6 +314,8 @@ confirm  POST   /chat/conversations/{conversationId}/members
 danger   DELETE /chat/conversations/{conversationId}/members/me
 danger   DELETE /chat/conversations/{conversationId}/members/{userId}
 confirm  PATCH  /chat/conversations/{conversationId}/members/{userId}/speaking
+confirm  PATCH  /chat/conversations/{conversationId}/members/{userId}/silence
+danger   PATCH  /chat/conversations/{conversationId}/members/{userId}/role
 confirm  GET    /chat/conversations/{conversationId}/messages
 confirm  POST   /chat/conversations/{conversationId}/messages
 confirm  PATCH  /chat/conversations/{conversationId}/messages/{messageId}

@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ChatConversation, ChatMember } from "../../model/types";
@@ -7,9 +8,18 @@ vi.mock("../../api/client", () => ({
 }));
 
 const setSpeaking = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
+const setSilenced = vi.hoisted(() => ({
+	mutate: vi.fn(),
+	mutateAsync: vi.fn().mockResolvedValue({}),
+	isPending: false,
+}));
+const setMemberRole = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 
 vi.mock("../../api/queries", () => ({
+	useChatSettings: () => ({ data: { hide_online: false } }),
 	useSetBotSpeaking: () => setSpeaking,
+	useSetMemberSilenced: () => setSilenced,
+	useSetMemberRole: () => setMemberRole,
 	useRenameChatConversation: () => ({ mutateAsync: vi.fn() }),
 	useInviteChatMember: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useRemoveChatMember: () => ({ mutate: vi.fn(), isPending: false }),
@@ -226,4 +236,98 @@ it("站长带站长标记，没有简介的角色显示用户名", () => {
 	]);
 	expect(screen.getByText("站长")).toBeTruthy();
 	expect(screen.getByText("@rua")).toBeTruthy();
+});
+
+it("跨站成员展示来源站自定义身份徽标、房管标记与禁言状态及原因", () => {
+	stubMatchMedia(true);
+	const remoteAdmin: ChatMember = {
+		user: {
+			id: "u_remote_admin",
+			username: "remote_a",
+			display_name: "隔壁超管",
+			avatar_url: "",
+			federation_id: "alice@peer.example",
+			site_badges: [{ label: "协管", tone: "accent" }],
+		},
+		role: "admin",
+		joined_at: "2026-08-20T08:05:00Z",
+		is_muted: false,
+		online: true,
+		can_speak: false,
+		silenced_until: new Date(Date.now() + 3600_000).toISOString(),
+		silenced_reason: "广告刷屏",
+	};
+	renderDetails([...mockMembers, remoteAdmin]);
+	expect(screen.getByText("协管")).toBeTruthy();
+	expect(screen.getByText("房管")).toBeTruthy();
+	expect(screen.getByText("已禁言")).toBeTruthy();
+	expect(screen.getByText(/广告刷屏/)).toBeTruthy();
+});
+
+it("房主可以通过成员管理菜单禁言成员并设置房间管理员", async () => {
+	stubMatchMedia(true);
+	const guest: ChatMember = {
+		user: { id: "u_guest", username: "guest", display_name: "Guest", avatar_url: "" },
+		role: "member",
+		joined_at: "2026-08-20T08:06:00Z",
+		is_muted: false,
+		online: false,
+		can_speak: true,
+	};
+	renderDetails([...mockMembers, guest]);
+
+	fireEvent.pointerDown(screen.getByRole("button", { name: "管理 Guest" }));
+	fireEvent.click(await screen.findByRole("menuitem", { name: "设为房间管理员" }));
+	expect(setMemberRole.mutate).toHaveBeenCalledWith({
+		id: "c_1",
+		userId: "u_guest",
+		role: "admin",
+	});
+
+	fireEvent.pointerDown(screen.getByRole("button", { name: "管理 Guest" }));
+	fireEvent.click(await screen.findByRole("menuitem", { name: "禁言成员…" }));
+	fireEvent.click(await screen.findByRole("radio", { name: "10 分钟" }));
+	fireEvent.change(screen.getByLabelText("禁言原因"), { target: { value: "违规发言" } });
+	fireEvent.click(screen.getByRole("button", { name: "确认禁言" }));
+	expect(setSilenced.mutateAsync).toHaveBeenCalledWith({
+		id: "c_1",
+		userId: "u_guest",
+		silenced: true,
+		duration_seconds: 600,
+		reason: "违规发言",
+	});
+});
+
+it("跨站镜像房间不显示本地成员治理菜单", () => {
+	stubMatchMedia(true);
+	const guest: ChatMember = {
+		user: { id: "u_guest", username: "guest", display_name: "Guest", avatar_url: "" },
+		role: "member",
+		joined_at: "2026-08-20T08:06:00Z",
+		is_muted: false,
+		online: false,
+		can_speak: true,
+	};
+	const queryClient = new QueryClient();
+	render(
+		<QueryClientProvider client={queryClient}>
+			<RoomDetails
+				open
+				conversation={{
+					...mockConversation,
+					federation: {
+						local_room_id: "c_1",
+						federated: true,
+						role: "mirror",
+						owner_domain: "peer.example",
+						read_only: false,
+					},
+				}}
+				currentUserID={mockUser.id}
+				members={[...mockMembers, guest]}
+				onClose={vi.fn()}
+			/>
+		</QueryClientProvider>,
+	);
+	expect(screen.queryByRole("button", { name: "管理 Guest" })).toBeNull();
 });
