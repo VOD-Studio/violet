@@ -119,11 +119,15 @@ type PeerContinue struct {
 type PeerCall struct {
 	Function  string          `json:"function"`
 	Arguments json.RawMessage `json:"arguments,omitempty"`
-	// MessageID 是提出要求的消息的联邦 ID，对方据此核对是谁说的。
-	MessageID           string `json:"message_id"`
+	// MessageID 是提出要求的消息的联邦 ID，对方据此核对是谁说的。Trigger 非空时可省略。
+	MessageID           string `json:"message_id,omitempty"`
 	Revision            string `json:"revision,omitempty"`
 	RequestApproval     bool   `json:"request_approval,omitempty"`
 	OperatorLocalUserID string `json:"operator_local_user_id,omitempty"`
+	// Trigger 为空表示群内消息触发；"direct" 表示私聊指令/卡片确认触发；"auto" 表示事件守护规则自动触发。
+	Trigger string `json:"trigger,omitempty"`
+	// TriggerEventID 当 Trigger=="auto" 时指向真实触发规则的禁言/踢出联邦事件 ID。
+	TriggerEventID string `json:"trigger_event_id,omitempty"`
 }
 
 // PeerCallState 是一次执行的状态。
@@ -160,7 +164,7 @@ func (r *Rooms) WithPeers(peers PeerRooms, cards PeerCards) *Rooms {
 
 func peerBuiltin(name string) bool {
 	switch name {
-	case "member.kick", "member.mute", "message.redact", "room.update", "room.pins":
+	case "member.kick", "member.mute", "member.invite", "message.redact", "room.update", "room.pins":
 		return true
 	}
 	return false

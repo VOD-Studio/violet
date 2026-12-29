@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -791,6 +792,16 @@ func (s *Service) RemoveMember(ctx context.Context, userID, conversationID, targ
 		return err
 	}
 	s.notifyEvents(ctx, events)
+	s.notifyMemberModerated(MemberModerationEvent{
+		EventID:          domainshared.NewID().String(),
+		Action:           "kick",
+		ConversationID:   conversationID,
+		ConversationName: conversation.Title(),
+		TargetUserID:     targetID,
+		TargetName:       userToDTO(target).DisplayName,
+		ActorUserID:      userID,
+		OccurredAt:       s.now().UTC(),
+	})
 	return nil
 }
 
@@ -890,7 +901,7 @@ func (s *Service) SetConversationMuted(ctx context.Context, userID, conversation
 
 // ListMessageReactions 查询当前会话成员可见的消息反应。
 func (s *Service) ListMessageReactions(ctx context.Context, userID, conversationID, messageID domainshared.ID) ([]MessageReactionDTO, error) {
-	message, err := s.validateMessageReactionTarget(ctx, userID, conversationID, messageID, false)
+	_, message, err := s.validateMessageReactionTarget(ctx, userID, conversationID, messageID, false)
 	if err != nil {
 		return nil, err
 	}
@@ -903,7 +914,7 @@ func (s *Service) ListMessageReactions(ctx context.Context, userID, conversation
 
 // AddMessageReaction 添加聊天消息反应，并向会话成员广播变化事件。
 func (s *Service) AddMessageReaction(ctx context.Context, in AddMessageReactionInput) error {
-	message, err := s.validateMessageReactionTarget(ctx, in.UserID, in.ConversationID, in.MessageID, true)
+	conversation, message, err := s.validateMessageReactionTarget(ctx, in.UserID, in.ConversationID, in.MessageID, true)
 	if err != nil {
 		return err
 	}
@@ -913,12 +924,28 @@ func (s *Service) AddMessageReaction(ctx context.Context, in AddMessageReactionI
 	if err := s.reactions.Add(ctx, message.ID(), in.UserID, in.EmojiID); err != nil {
 		return err
 	}
-	return s.publishMessageReactionUpdated(ctx, in.ConversationID, message.ID())
+	if err := s.publishMessageReactionUpdated(ctx, in.ConversationID, message.ID()); err != nil {
+		return err
+	}
+	if !message.SenderID().Equal(in.UserID) {
+		s.notifyMessageReactionChanged(MessageReactionEvent{
+			EventID:          domainshared.NewID().String(),
+			ConversationID:   in.ConversationID,
+			ConversationName: conversation.Title(),
+			MessageID:        message.ID(),
+			MessageSenderID:  message.SenderID(),
+			MessageText:      message.Content(),
+			EmojiID:          in.EmojiID,
+			ActorUserID:      in.UserID,
+			OccurredAt:       s.now(),
+		})
+	}
+	return nil
 }
 
 // RemoveMessageReaction 移除当前用户对聊天消息的指定反应。
 func (s *Service) RemoveMessageReaction(ctx context.Context, in RemoveMessageReactionInput) error {
-	message, err := s.validateMessageReactionTarget(ctx, in.UserID, in.ConversationID, in.MessageID, true)
+	conversation, message, err := s.validateMessageReactionTarget(ctx, in.UserID, in.ConversationID, in.MessageID, true)
 	if err != nil {
 		return err
 	}
@@ -928,34 +955,51 @@ func (s *Service) RemoveMessageReaction(ctx context.Context, in RemoveMessageRea
 	if err := s.reactions.Remove(ctx, message.ID(), in.UserID, in.EmojiID); err != nil {
 		return err
 	}
-	return s.publishMessageReactionUpdated(ctx, in.ConversationID, message.ID())
+	if err := s.publishMessageReactionUpdated(ctx, in.ConversationID, message.ID()); err != nil {
+		return err
+	}
+	if !message.SenderID().Equal(in.UserID) {
+		s.notifyMessageReactionChanged(MessageReactionEvent{
+			EventID:          domainshared.NewID().String(),
+			ConversationID:   in.ConversationID,
+			ConversationName: conversation.Title(),
+			MessageID:        message.ID(),
+			MessageSenderID:  message.SenderID(),
+			MessageText:      message.Content(),
+			EmojiID:          in.EmojiID,
+			ActorUserID:      in.UserID,
+			Removed:          true,
+			OccurredAt:       s.now(),
+		})
+	}
+	return nil
 }
 
 // write 为 true 时是增删反应：归档频道只读，和发消息、编辑一样拒绝。
-func (s *Service) validateMessageReactionTarget(ctx context.Context, userID, conversationID, messageID domainshared.ID, write bool) (*domainchat.Message, error) {
+func (s *Service) validateMessageReactionTarget(ctx context.Context, userID, conversationID, messageID domainshared.ID, write bool) (*domainchat.Conversation, *domainchat.Message, error) {
 	if s.reactions == nil {
-		return nil, domainshared.Internal("聊天消息反应未配置", nil)
+		return nil, nil, domainshared.Internal("聊天消息反应未配置", nil)
 	}
 	conversation, err := s.repo.FindByIDForMember(ctx, conversationID, userID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if write && conversation.IsArchived() {
-		return nil, domainchat.ErrChannelArchived
+		return nil, nil, domainchat.ErrChannelArchived
 	}
 	if write {
 		if err := s.ensureMemberNotSilenced(ctx, conversationID, userID); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	message, err := s.repo.FindMessage(ctx, conversationID, messageID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if message.DeletedAt() != nil || message.Type() == domainchat.MessageSystem {
-		return nil, domainshared.BadRequest("该消息不支持表情")
+		return nil, nil, domainshared.BadRequest("该消息不支持表情")
 	}
-	return message, nil
+	return conversation, message, nil
 }
 
 func (s *Service) publishMessageReactionUpdated(ctx context.Context, conversationID, messageID domainshared.ID) error {
@@ -1195,12 +1239,32 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 		}
 		return MessageDTO{}, err
 	}
-	s.notifyEvents(ctx, events)
-	if conversation.Kind() == domainchat.ConversationChannel {
-		s.publishChannelMentions(ctx, conversation, message, mentioned, preview)
+	dto, dtoErr := s.newMessageDTOWithReadState(ctx, message, in.UserID)
+	if dtoErr == nil {
+		s.notifyCreatedMessage(ctx, events, message, dto)
+	} else {
+		s.notifyEvents(ctx, events)
 	}
-	s.observeMessage(ctx, conversation, message, mentioned)
-	return s.messageDTOWithReadState(ctx, message, in.UserID)
+	if conversation.Kind() == domainchat.ConversationChannel {
+		if s.asyncPush {
+			convCopy, msgCopy, mentionedCopy, previewCopy := conversation, message, slices.Clone(mentioned), preview
+			go func() {
+				notifyCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				defer cancel()
+				s.publishChannelMentions(notifyCtx, convCopy, msgCopy, mentionedCopy, previewCopy)
+			}()
+		} else {
+			s.publishChannelMentions(ctx, conversation, message, mentioned, preview)
+		}
+	}
+	if dtoErr != nil {
+		s.observeMessage(ctx, conversation, message, mentioned)
+		return MessageDTO{}, dtoErr
+	}
+	if s.observer != nil {
+		s.observer.MessageSaved(conversation, dto, mentioned, false)
+	}
+	return dto, nil
 }
 
 // SendBotMessage 以自动账号发送消息，并在引用回复成功后推进到被回复消息的阅读位置。
@@ -1391,6 +1455,18 @@ func readStateFor(message *domainchat.Message, states []domainchat.MemberReadSta
 		}
 	}
 	return state
+}
+
+// newMessageDTOWithReadState 构造刚落库新消息的 DTO 与已读回执，跳过无意义的空反应查表。
+func (s *Service) newMessageDTOWithReadState(ctx context.Context, message *domainchat.Message, viewerID domainshared.ID) (MessageDTO, error) {
+	dto, err := s.messageDTOWithReactions(ctx, message, nil, viewerID)
+	if err != nil {
+		return MessageDTO{}, err
+	}
+	if err := s.attachReadState(ctx, &dto, message, viewerID); err != nil {
+		return MessageDTO{}, err
+	}
+	return dto, nil
 }
 
 // messageDTOWithReadState 构造消息 DTO 并挂载发送者本人的已读回执。
@@ -2298,19 +2374,36 @@ func (s *Service) notifyEvents(ctx context.Context, events []domainchat.Event) {
 	s.pushBrowser(ctx, s.pushEvents(ctx, events))
 }
 
+// notifyCreatedMessage 复用已水合的新消息快照推送 SSE 与浏览器通知，避免按收件人重复查库与重复水合。
+func (s *Service) notifyCreatedMessage(ctx context.Context, events []domainchat.Event, message *domainchat.Message, senderDTO MessageDTO) {
+	if len(events) == 0 {
+		return
+	}
+	cacheKey := message.ConversationID().String() + ":" + message.ID().String()
+	msgCache := map[string]*domainchat.Message{cacheKey: message}
+	baseCopy := senderDTO
+	baseCopy.ClientMessageID = ""
+	baseCopy.CustomEmote = nil
+	baseCopy.ReadState = nil
+	baseDTOCache := map[string]*MessageDTO{cacheKey: &baseCopy}
+	s.pushBrowser(ctx, s.pushEventsWithCache(ctx, events, msgCache, baseDTOCache, senderDTO.ReadState))
+}
+
 // pushEvents 把事件推给在线用户，返回其中还应当发浏览器通知的。
 func (s *Service) pushEvents(ctx context.Context, events []domainchat.Event) []domainchat.Event {
 	if len(events) == 0 {
 		return nil
 	}
-	msgCache := make(map[string]*domainchat.Message)
-	baseDTOCache := make(map[string]*MessageDTO)
+	return s.pushEventsWithCache(ctx, events, make(map[string]*domainchat.Message), make(map[string]*MessageDTO), nil)
+}
+
+func (s *Service) pushEventsWithCache(ctx context.Context, events []domainchat.Event, msgCache map[string]*domainchat.Message, baseDTOCache map[string]*MessageDTO, senderReadState *MessageReadStateDTO) []domainchat.Event {
 	pushEvents := make([]domainchat.Event, 0, len(events))
 
 	// 第一阶段：优先完成全部在线用户的 SSE 实时推送，不被外网 Web Push 端点或逐成员查库阻塞。
 	for _, event := range events {
 		if s.notifier != nil {
-			dto, err := s.eventToDTOWithBaseCache(ctx, event, msgCache, baseDTOCache)
+			dto, err := s.eventToDTOWithBaseCache(ctx, event, msgCache, baseDTOCache, senderReadState)
 			if err != nil {
 				log.Warn().Err(err).Str("event_type", string(event.Type)).Msg("聊天事件载荷组装失败")
 				dto = eventEnvelope(event)
@@ -2509,7 +2602,7 @@ func (s *Service) eventToDTOCached(ctx context.Context, event domainchat.Event, 
 	return s.eventToDTOWithBaseCache(ctx, event, msgCache, nil)
 }
 
-func (s *Service) eventToDTOWithBaseCache(ctx context.Context, event domainchat.Event, msgCache map[string]*domainchat.Message, baseDTOCache map[string]*MessageDTO) (EventDTO, error) {
+func (s *Service) eventToDTOWithBaseCache(ctx context.Context, event domainchat.Event, msgCache map[string]*domainchat.Message, baseDTOCache map[string]*MessageDTO, senderReadState ...*MessageReadStateDTO) (EventDTO, error) {
 	dto := eventEnvelope(event)
 	if event.Type != domainchat.EventMessageCreated {
 		return dto, nil
@@ -2584,7 +2677,10 @@ func (s *Service) eventToDTOWithBaseCache(ctx context.Context, event domainchat.
 			viewerCopy := *base
 			if message.SenderID().Equal(event.UserID) {
 				viewerCopy.ClientMessageID = message.IdempotencyKey()
-				if err := s.attachReadState(ctx, &viewerCopy, message, event.UserID); err != nil {
+				if len(senderReadState) > 0 && senderReadState[0] != nil {
+					rs := *senderReadState[0]
+					viewerCopy.ReadState = &rs
+				} else if err := s.attachReadState(ctx, &viewerCopy, message, event.UserID); err != nil {
 					log.Warn().Err(err).Str("message_id", message.ID().String()).Msg("聊天实时事件挂载发送者已读回执失败")
 				}
 			} else {

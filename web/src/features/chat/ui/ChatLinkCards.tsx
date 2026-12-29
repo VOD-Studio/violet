@@ -1,6 +1,7 @@
 import { useGitHubRepo } from "@entities/github/api/queries";
 import { useLinkPreviews } from "@entities/link-preview/api/queries";
 import { LinkPreviews } from "@entities/link-preview/ui/LinkPreviews";
+import { ActionCard } from "@entities/mofubot/ui/ActionCard";
 import { ConfirmationCard } from "@entities/mofubot/ui/ConfirmationCard";
 import { getPublicSong } from "@entities/music/api/client";
 import { musicKeys } from "@entities/music/api/keys";
@@ -26,6 +27,7 @@ const CARD_WIDTH_CLASS: Record<ChatLink["kind"], string> = {
 	bilibili: "w-96",
 	zhihu: "w-80",
 	confirmation: "w-80",
+	"mofubot-action": "w-96",
 	"mofubot-app": "w-80",
 	web: "w-80",
 };
@@ -144,6 +146,8 @@ export function ChatLinkCards({ links, mine = false, inBubble = false }: ChatLin
 					card = <ZhihuLinkCard link={link} />;
 				} else if (link.kind === "confirmation") {
 					card = <ConfirmationCard id={link.id} />;
+				} else if (link.kind === "mofubot-action") {
+					card = <ActionCard id={link.id} />;
 				} else if (link.kind === "mofubot-app") {
 					card = <MofuBotAppCard path={link.path} />;
 				} else {

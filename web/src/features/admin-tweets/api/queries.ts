@@ -105,6 +105,9 @@ export function useWithdrawExternalTweet() {
 		onSuccess: () => {
 			toast.success("共享原文已下架，本站正文与讨论保留");
 		},
-		onSettled: () => qc.invalidateQueries(),
+		onSettled: () => {
+			void qc.invalidateQueries({ queryKey: tweetKeys.all });
+			void qc.invalidateQueries({ queryKey: ["chat"] });
+		},
 	});
 }

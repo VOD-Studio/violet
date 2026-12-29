@@ -25,6 +25,7 @@ type FederationBotFunctionList struct {
 	Builtins   []string                    `json:"builtins"`
 	Approval   []string                    `json:"approval"`
 	Delegation []string                    `json:"delegation"`
+	Automation []string                    `json:"automation"`
 	Items      []federationBotFunctionItem `json:"items"`
 }
 
@@ -43,6 +44,7 @@ func NewFederationBotFunctions(store roomNotificationCallStore, builtins, approv
 		Builtins:   enabledBotFunctions(builtins, builtins),
 		Approval:   enabledBotFunctions(approval, builtins),
 		Delegation: enabledBotFunctions(delegation, builtins),
+		Automation: []string{},
 		Items:      []federationBotFunctionItem{},
 	}
 	if roomNotifications {
@@ -62,6 +64,11 @@ func NewFederationBotFunctions(store roomNotificationCallStore, builtins, approv
 		})
 	}
 	return &FederationBotFunctions{catalog: list, store: store}
+}
+
+func (s *FederationBotFunctions) WithAutomation(automation []string) *FederationBotFunctions {
+	s.catalog.Automation = enabledBotFunctions(automation, s.catalog.Builtins)
+	return s
 }
 
 func (s *FederationBotFunctions) List() FederationBotFunctionList { return s.catalog }

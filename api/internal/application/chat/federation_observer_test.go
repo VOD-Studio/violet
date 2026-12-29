@@ -20,8 +20,9 @@ type observedMessage struct {
 }
 
 type captureObserver struct {
-	saved   []observedMessage
-	removed []domainshared.ID
+	saved     []observedMessage
+	removed   []domainshared.ID
+	moderated []MemberModerationEvent
 }
 
 func (o *captureObserver) MessageSaved(_ *domainchat.Conversation, message MessageDTO, mentioned []domainshared.ID, edited bool) {
@@ -30,6 +31,10 @@ func (o *captureObserver) MessageSaved(_ *domainchat.Conversation, message Messa
 
 func (o *captureObserver) MessageRemoved(_, messageID domainshared.ID) {
 	o.removed = append(o.removed, messageID)
+}
+
+func (o *captureObserver) MemberModerated(ev MemberModerationEvent) {
+	o.moderated = append(o.moderated, ev)
 }
 
 // 站内助手要能跟上跨站群聊的上下文，并知道自己有没有被 @。
@@ -70,4 +75,22 @@ func TestPublishFederatedEventsFeedsObserver(t *testing.T) {
 	assert.Equal(t, observedMessage{message.Content(), 0, true}, observer.saved[2])
 	publish(domainchat.EventMessageDeleted, nil)
 	assert.Equal(t, []domainshared.ID{message.ID()}, observer.removed)
+
+	// 跨站禁言/踢出事件按 event_federation_id 去重后只通知观察者一次。
+	modPayload := map[string]any{
+		"conversation_id":     conversation.ID().String(),
+		"user_id":             remote.String(),
+		"moderation_action":   "mute",
+		"event_federation_id": "01MBMODTEST@peer.example",
+		"actor_federation_id": "owner@peer.example",
+		"reason":              "test",
+	}
+	svc.PublishFederatedEvents(context.Background(), []domainchat.Event{
+		{UserID: local, Type: domainchat.EventMemberChanged, Payload: modPayload},
+		{UserID: other, Type: domainchat.EventMemberChanged, Payload: modPayload},
+	})
+	require.Len(t, observer.moderated, 1)
+	assert.Equal(t, "mute", observer.moderated[0].Action)
+	assert.Equal(t, "01MBMODTEST@peer.example", observer.moderated[0].EventID)
+	assert.Equal(t, remote, observer.moderated[0].TargetUserID)
 }

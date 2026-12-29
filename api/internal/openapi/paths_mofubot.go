@@ -52,6 +52,59 @@ func registerMofuBotPaths(t *openapi3.T) {
 		Responses:   responses(200, dataResponse("MofuBotDecisionResult", "处理结果", 200), 404, errorResponse("确认不存在、已过期或已处理")),
 	})
 
+	registerSchema(t, "MofuBotActionOption", openapi3.Schemas{
+		"id":          reqStr("选项标识"),
+		"label":       reqStr("主标题"),
+		"description": optStr("补充说明"),
+		"badge":       optStr("来源角标"),
+		"meta":        optStr("次要状态"),
+		"peer":        optStr("跨站持有方域名"),
+		"active":      optBool("任务是否启用"),
+	}, "id", "label")
+	registerSchema(t, "MofuBotActionCardResult", openapi3.Schemas{
+		"status":  strEnum("处理结果", "ok", "rejected", "error"),
+		"message": reqStr("结果说明"),
+		"at":      reqStr("处理时间"),
+	}, "status", "message", "at")
+	registerSchema(t, "MofuBotActionCard", openapi3.Schemas{
+		"id":             reqStr("卡片编号"),
+		"kind":           strEnum("卡片动作类型", "pick_send", "pick_unmute", "pick_invite", "pick_task", "manage_task"),
+		"title":          reqStr("卡片标题"),
+		"description":    optStr("说明文字"),
+		"options":        refArray("可点击选项列表", "MofuBotActionOption"),
+		"default_option": optStr("默认预选项"),
+		"message":        optStr("预填消息正文"),
+		"needs_message":  optBool("是否需要填写消息正文"),
+		"target_user_id": optStr("目标用户编号"),
+		"target_name":    optStr("目标用户展示名"),
+		"triggers":       strArray("预选守护触发器"),
+		"submit_text":    optStr("主提交按钮文案"),
+		"expires_at":     reqStr("过期时间"),
+		"result":         optRef("处理终态", "MofuBotActionCardResult"),
+	}, "id", "kind", "title", "options", "expires_at")
+	registerSchema(t, "SubmitMofuBotActionRequest", openapi3.Schemas{
+		"cancel":     optBool("是否取消本次交互"),
+		"option_id":  optStr("选中的群或任务标识"),
+		"message":    optStr("要发送到群里的消息正文"),
+		"triggers":   strArray("勾选的守护触发器"),
+		"sub_action": optStr("任务管理子操作（toggle 或 delete）"),
+	})
+	setOp(t, "/mofubot/actions/{id}", "GET", &openapi3.Operation{
+		Tags: []string{"MofuBot"}, Summary: "读取私聊交互卡片", Security: securityCookie(),
+		Description: "用于私聊中渲染可点击的选群或任务管理卡片，仅发起人本人可见。",
+		Parameters:  openapi3.Parameters{pathStrParam("id", "卡片编号")},
+		Responses: responses(200, dataResponse("MofuBotActionCard", "交互卡片", 200),
+			403, errorResponse("不是发起人"), 404, errorResponse("卡片不存在或已过期")),
+	})
+	setOp(t, "/mofubot/actions/{id}", "POST", &openapi3.Operation{
+		Tags: []string{"MofuBot"}, Summary: "提交私聊交互卡片选择", Security: securityCookie(),
+		Description: "由发起人本人在私聊卡片上选择群聊或操作并提交，执行时重新校验实时权限。",
+		Parameters:  openapi3.Parameters{csrfHeaderParam(), pathStrParam("id", "卡片编号")},
+		RequestBody: jsonBody("SubmitMofuBotActionRequest", true, "提交的选择"),
+		Responses: responses(200, dataResponse("MofuBotActionCard", "处理后的交互卡片", 200),
+			400, errorResponse("参数无效"), 403, errorResponse("无权操作"), 404, errorResponse("卡片不存在或已过期")),
+	})
+
 	registerSchema(t, "MofuBotLinkedAccount", openapi3.Schemas{
 		"person":     reqStr("平台上的编号，解除时使用"),
 		"name":       reqStr("平台上的名字"),

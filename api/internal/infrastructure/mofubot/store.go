@@ -16,6 +16,8 @@ const (
 	grantPrefix        = "mofubot:grant:"
 	userGrantsPrefix   = "mofubot:grants:"
 	confirmationPrefix = "mofubot:confirmation:"
+	actionCardPrefix   = "mofubot:action:"
+	actionLockPrefix   = "mofubot:action-lock:"
 	peerCardPrefix     = "mofubot:peer-card:"
 	peerActionPrefix   = "mofubot:peer-action:"
 )
@@ -26,8 +28,9 @@ type Store struct{ rdb *redis.Client }
 func NewStore(rdb *redis.Client) *Store { return &Store{rdb} }
 
 var (
-	_ app.Store     = (*Store)(nil)
-	_ app.PeerCards = (*Store)(nil)
+	_ app.Store           = (*Store)(nil)
+	_ app.ActionCardStore = (*Store)(nil)
+	_ app.PeerCards       = (*Store)(nil)
 )
 
 func (s *Store) SaveGrant(ctx context.Context, grant domain.Grant, ttl time.Duration) error {
@@ -88,6 +91,22 @@ func (s *Store) Confirmation(ctx context.Context, id string) (*domain.Confirmati
 func (s *Store) ClaimConfirmation(ctx context.Context, id string) (bool, error) {
 	n, err := s.rdb.Del(ctx, confirmationPrefix+id).Result()
 	return n == 1, err
+}
+
+func (s *Store) SaveActionCard(ctx context.Context, card domain.ActionCard, ttl time.Duration) error {
+	return s.save(ctx, actionCardPrefix+card.ID, card, ttl)
+}
+
+func (s *Store) ActionCard(ctx context.Context, id string) (*domain.ActionCard, error) {
+	return load[domain.ActionCard](ctx, s.rdb, actionCardPrefix+id)
+}
+
+func (s *Store) ClaimActionCard(ctx context.Context, id string, ttl time.Duration) (bool, error) {
+	return s.rdb.SetNX(ctx, actionLockPrefix+id, "1", ttl).Result()
+}
+
+func (s *Store) ReleaseActionCard(ctx context.Context, id string) error {
+	return s.rdb.Del(ctx, actionLockPrefix+id).Err()
 }
 
 func (s *Store) SavePeerCard(ctx context.Context, cardID, callID string, ttl time.Duration) error {

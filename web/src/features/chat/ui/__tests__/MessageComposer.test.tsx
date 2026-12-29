@@ -467,7 +467,7 @@ describe("MessageComposer 提及候选", () => {
 		expect(options[1].textContent).toContain("管理员");
 		expect(options[2].textContent).toContain("Bob");
 		expect(options[3].textContent).toContain("林间");
-		expect(options[4].textContent).toContain("机器人");
+		expect(options[4].textContent).toContain("灵伴");
 	});
 
 	it("拼音首字母也能筛到人", () => {

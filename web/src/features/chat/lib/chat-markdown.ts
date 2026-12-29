@@ -20,7 +20,12 @@ import { MENTION_ALL, mentionTokenPattern } from "@shared/lib/mention-token";
 import { isImageURL } from "@shared/lib/url";
 import { emojiMotionSrc, emojiSizeClass, emojiStillSrc } from "@shared/ui/emoji-text";
 import type { Element, ElementContent, Root as HastRoot, Text as HastText } from "hast";
-import type { Root as MdastRoot, PhrasingContent } from "mdast";
+import type {
+	Link as MdastLink,
+	Root as MdastRoot,
+	Text as MdastText,
+	PhrasingContent,
+} from "mdast";
 import type { Extension as FromMarkdownExtension } from "mdast-util-from-markdown";
 import { gfmAutolinkLiteralFromMarkdown } from "mdast-util-gfm-autolink-literal";
 import { gfmStrikethroughFromMarkdown } from "mdast-util-gfm-strikethrough";
@@ -170,6 +175,144 @@ export function remarkChatInline(this: unknown): void {
 		gfmStrikethroughFromMarkdown(),
 		gfmAutolinkLiteralFromMarkdown(),
 	);
+}
+
+const HTTP_URL_START = /https?:\/\//gi;
+const CJK_OR_FULLWIDTH_PUNCT = /[\u3000-\u303F\uFF00-\uFFEF\u2014-\u206F]/;
+const AUTOLINK_STOP_ASCII = /[\s<>"'`\\]/;
+const TRAILING_ASCII_PUNCT = /[.,;:!?~]+$/;
+
+/** 在一段文本的 `start`（指向 http(s)://）处寻找干净的自动链接边界。 */
+function findAutolinkEnd(text: string, start: number): number {
+	const schemeEnd = text.indexOf("://", start);
+	if (schemeEnd < 0) return start;
+	let pos = schemeEnd + 3;
+	let inHost = true;
+	let parenDepth = 0;
+	let bracketDepth = 0;
+	let braceDepth = 0;
+
+	while (pos < text.length) {
+		const ch = text[pos];
+		const code = ch.charCodeAt(0);
+		if (AUTOLINK_STOP_ASCII.test(ch) || CJK_OR_FULLWIDTH_PUNCT.test(ch)) {
+			break;
+		}
+		if (inHost) {
+			if (ch === "/" || ch === "?" || ch === "#") {
+				inHost = false;
+			} else if (code > 0x7e) {
+				// 裸域名的主机段不允许直接拼接中文正文，如 `https://example.com的主页`
+				break;
+			}
+		}
+		if (ch === "(") {
+			parenDepth++;
+		} else if (ch === ")") {
+			if (parenDepth === 0) break;
+			parenDepth--;
+		} else if (ch === "[") {
+			bracketDepth++;
+		} else if (ch === "]") {
+			if (bracketDepth === 0) break;
+			bracketDepth--;
+		} else if (ch === "{") {
+			braceDepth++;
+		} else if (ch === "}") {
+			if (braceDepth === 0) break;
+			braceDepth--;
+		}
+		pos++;
+	}
+
+	let end = pos;
+	const candidate = text.slice(start, end);
+	const trimmed = candidate.replace(TRAILING_ASCII_PUNCT, "");
+	end = start + trimmed.length;
+	return end > schemeEnd + 3 ? end : start;
+}
+
+function slicedPosition(baseStart: number | undefined, relStart: number, relEnd: number) {
+	if (typeof baseStart !== "number") return undefined;
+	return {
+		start: { line: 1, column: 1, offset: baseStart + relStart },
+		end: { line: 1, column: 1, offset: baseStart + relEnd },
+	};
+}
+
+/**
+ * 修正 gfmAutolinkLiteral 吞掉中文标点、全角括号或未配对右括号的问题
+ * （例如 `［ArkClash](https://...)、［kizuna](https://...)`），并把被吞入同一段里的后续 URL 重新拆成独立链接节点。
+ */
+export function remarkTrimChatAutolinks() {
+	return (tree: MdastRoot) => {
+		visit(tree, "link", (node, index, parent) => {
+			if (index === undefined || !parent) return;
+			if (
+				node.children.length !== 1 ||
+				node.children[0].type !== "text" ||
+				node.children[0].value !== node.url ||
+				!/^https?:\/\//i.test(node.url)
+			) {
+				return;
+			}
+			const raw = node.url;
+			const firstEnd = findAutolinkEnd(raw, 0);
+			if (firstEnd === raw.length) return;
+
+			const baseOffset = node.position?.start.offset;
+			const replacement: PhrasingContent[] = [];
+			const pushText = (relStart: number, relEnd: number) => {
+				if (relEnd <= relStart) return;
+				const textNode: MdastText = {
+					type: "text",
+					value: raw.slice(relStart, relEnd),
+					position: slicedPosition(baseOffset, relStart, relEnd),
+				};
+				replacement.push(textNode);
+			};
+			const pushLink = (relStart: number, relEnd: number) => {
+				const href = raw.slice(relStart, relEnd);
+				const pos = slicedPosition(baseOffset, relStart, relEnd);
+				const linkNode: MdastLink = {
+					type: "link",
+					url: href,
+					title: null,
+					position: pos,
+					children: [{ type: "text", value: href, position: pos }],
+				};
+				replacement.push(linkNode);
+			};
+
+			let cursor = 0;
+			if (firstEnd > 0) {
+				pushLink(0, firstEnd);
+				cursor = firstEnd;
+			}
+
+			HTTP_URL_START.lastIndex = cursor;
+			for (
+				let match = HTTP_URL_START.exec(raw);
+				match !== null;
+				match = HTTP_URL_START.exec(raw)
+			) {
+				const urlStart = match.index;
+				if (urlStart < cursor) continue;
+				const urlEnd = findAutolinkEnd(raw, urlStart);
+				if (urlEnd <= urlStart) continue;
+				pushText(cursor, urlStart);
+				pushLink(urlStart, urlEnd);
+				cursor = urlEnd;
+				HTTP_URL_START.lastIndex = cursor;
+			}
+			pushText(cursor, raw.length);
+
+			if (replacement.length > 0) {
+				parent.children.splice(index, 1, ...replacement);
+				return index + replacement.length;
+			}
+		});
+	};
 }
 const EMOJI_TOKEN = /\[([^\]]+)\]/g;
 

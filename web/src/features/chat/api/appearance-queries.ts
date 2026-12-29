@@ -19,10 +19,10 @@ export function useOwnChatAppearance(viewer: string) {
 		queryKey: appearanceKeys.own(viewer),
 		queryFn: ({ signal }) => fetchOwnAppearance(signal),
 		enabled: Boolean(viewer),
-		staleTime: 10_000,
-		refetchInterval: 30_000,
+		staleTime: 2 * 60_000,
+		refetchInterval: 5 * 60_000,
 		refetchIntervalInBackground: false,
-		refetchOnWindowFocus: true,
+		refetchOnWindowFocus: false,
 		retry: false,
 	});
 }

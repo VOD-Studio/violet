@@ -9,39 +9,50 @@ export const runtimePolicyKeys = {
 	uploadProjection: ["runtime-policy", "upload-projection"] as const,
 };
 
+const POLICY_POLL_INTERVAL_MS = 60_000;
+
 export const useRateLimitPolicy = () =>
 	useQuery({
 		queryKey: runtimePolicyKeys.rateLimit,
 		queryFn: api.getRateLimitPolicy,
 		retry: false,
-		refetchInterval: 2000,
+		staleTime: POLICY_POLL_INTERVAL_MS,
+		refetchInterval: POLICY_POLL_INTERVAL_MS,
+		refetchIntervalInBackground: false,
 	});
 export const useImagePolicy = () =>
 	useQuery({
 		queryKey: runtimePolicyKeys.image,
 		queryFn: api.getImagePolicy,
 		retry: false,
-		refetchInterval: 2000,
+		staleTime: POLICY_POLL_INTERVAL_MS,
+		refetchInterval: POLICY_POLL_INTERVAL_MS,
+		refetchIntervalInBackground: false,
 	});
 export const useUploadQueueSettings = () =>
 	useQuery({
 		queryKey: runtimePolicyKeys.uploadQueue,
 		queryFn: api.getUploadQueueSettings,
 		retry: false,
-		refetchInterval: 2000,
+		staleTime: POLICY_POLL_INTERVAL_MS,
+		refetchInterval: POLICY_POLL_INTERVAL_MS,
+		refetchIntervalInBackground: false,
 	});
 export const useCodeRunnerPolicy = () =>
 	useQuery({
 		queryKey: runtimePolicyKeys.codeRunner,
 		queryFn: api.getCodeRunnerPolicy,
 		retry: false,
-		refetchInterval: 2000,
+		staleTime: POLICY_POLL_INTERVAL_MS,
+		refetchInterval: POLICY_POLL_INTERVAL_MS,
+		refetchIntervalInBackground: false,
 	});
 export const useUploadQueuePolicy = () =>
 	useQuery({
 		queryKey: runtimePolicyKeys.uploadProjection,
 		queryFn: api.getUploadQueuePolicy,
 		retry: false,
-		refetchInterval: 2000,
+		staleTime: POLICY_POLL_INTERVAL_MS,
+		refetchInterval: POLICY_POLL_INTERVAL_MS,
 		refetchIntervalInBackground: false,
 	});

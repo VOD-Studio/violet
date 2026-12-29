@@ -111,3 +111,38 @@ func (h *Handler) Decide(w http.ResponseWriter, r *http.Request) {
 	}
 	response.RespondOK(w, map[string]string{"status": result.Status, "message": message})
 }
+
+// GetActionCard 读取当前用户在私聊中收到的交互卡片。GET /mofubot/actions/{id}
+func (h *Handler) GetActionCard(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if h.service == nil {
+		response.RespondError(w, r, domainshared.NotFound("没有启用 MofuBot"))
+		return
+	}
+	card, err := h.service.GetActionCard(r.Context(), r.PathValue("id"), middleware.GetUserID(r.Context()))
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, card)
+}
+
+// SubmitActionCard 提交当前用户在私聊交互卡片上的选择。POST /mofubot/actions/{id}
+func (h *Handler) SubmitActionCard(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if h.service == nil {
+		response.RespondError(w, r, domainshared.NotFound("没有启用 MofuBot"))
+		return
+	}
+	var req app.SubmitActionCardInput
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
+		response.RespondError(w, r, domainshared.BadRequest("请求体格式不正确"))
+		return
+	}
+	card, err := h.service.SubmitActionCard(r.Context(), r.PathValue("id"), middleware.GetUserID(r.Context()), req)
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, card)
+}

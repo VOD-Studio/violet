@@ -294,7 +294,7 @@ function ImagePreviewDialog({
 					tabIndex={-1}
 					initial={{ opacity: 0 }}
 					animate={{ opacity: 1 }}
-					transition={{ duration: 0.25 }}
+					transition={{ duration: 0.18 }}
 					className={cn(
 						"inset-0 overflow-hidden outline-none",
 						container ? "absolute" : "fixed z-(--layer-float)",
@@ -304,8 +304,9 @@ function ImagePreviewDialog({
 					onClick={onClose}
 				>
 					<DialogPrimitive.Title className="sr-only">图片预览</DialogPrimitive.Title>
+					{/* 避免全屏背景模糊与透明动画叠加拖慢高密度 DOM 页面帧率 */}
 					<motion.div
-						className="absolute inset-0 bg-scrim-paper backdrop-blur-scrim"
+						className="absolute inset-0 bg-scrim-paper"
 						style={{ opacity: chromeOpacity }}
 					/>
 					<motion.div

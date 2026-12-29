@@ -61,6 +61,14 @@ func (p *Peers) Host(ctx context.Context, room shared.ID) (string, error) {
 	return found.OwnerDomain, nil
 }
 
+// LocalAddress 返回本站用户在联邦中的完整地址（用于私聊指令或自动邀请已被移出群聊的本站成员）。
+func (p *Peers) LocalAddress(localUserID string) string {
+	if p.domain == "" || localUserID == "" {
+		return ""
+	}
+	return localUserID + "@" + p.domain
+}
+
 // IsReadOnly 判断跨站镜像群是否已进入只读归档状态。
 func (p *Peers) IsReadOnly(ctx context.Context, room shared.ID) (bool, error) {
 	found, err := p.directory.Room(ctx, room.UUID())

@@ -69,11 +69,15 @@ func (r *Rooms) asker(ctx context.Context, in Asker, now time.Time) (user *domai
 	return users[0], "", nil
 }
 
-var confirmationMessage = regexp.MustCompile(`^` + confirmationText + `(.*)\n\S+` + confirmationPath + `\S+$`)
+var (
+	confirmationMessage = regexp.MustCompile(`^` + confirmationText + `(.*)\n\S+` + confirmationPath + `\S+$`)
+	actionMessage       = regexp.MustCompile(`^` + actionText + `(.*)\n\S+` + actionPath + `\S+$`)
+)
 
-// withoutLink 去掉确认链接再交给 MofuBot，避免它在之后的对话里照着编一个。
+// withoutLink 去掉确认链接和私聊交互卡片链接再交给 MofuBot，避免它在之后的对话里照着编一个。
 func withoutLink(text string) string {
-	return confirmationMessage.ReplaceAllString(text, "（已发出确认卡片：$1）")
+	text = confirmationMessage.ReplaceAllString(text, "（已发出确认卡片：$1）")
+	return actionMessage.ReplaceAllString(text, "（已发出交互卡片：$1）")
 }
 
 // postConfirmation 在聊天室里回复提出要求的人。链接在本站显示为确认卡片，其他站点显示为普通链接。

@@ -25,6 +25,7 @@ type federationMentionMember struct {
 	Username     string
 	DisplayName  string
 	FederationID string
+	Left         bool
 }
 
 type federationMentionCandidate struct {
@@ -63,15 +64,73 @@ func (r *ChatFederationRepository) localizeFederationMentions(tx *gorm.DB, room 
 	}
 	var members []federationMentionMember
 	err := tx.Table("chat_conversation_members member").
-		Select("u.id, u.username, coalesce(u.display_name, '') AS display_name, coalesce(u.federation_id, '') AS federation_id").
+		Select("u.id, u.username, coalesce(u.display_name, '') AS display_name, coalesce(u.federation_id, '') AS federation_id, (member.left_at IS NOT NULL) AS left").
 		Joins("JOIN users u ON u.id = member.user_id").
-		Where("member.conversation_id = ? AND member.left_at IS NULL AND u.deleted_at IS NULL AND (u.federation_id IS NOT NULL OR u.is_active)", room).
+		Where("member.conversation_id = ? AND u.deleted_at IS NULL AND (u.federation_id IS NOT NULL OR u.is_active)", room).
+		Order("(member.left_at IS NOT NULL) ASC").
 		Scan(&members).Error
-	if err != nil || len(members) == 0 {
+	if err != nil {
 		return body, nil, err
+	}
+	if extraAddrs := missingFederationAddresses(body, members); len(extraAddrs) > 0 {
+		var extra []federationMentionMember
+		if extraErr := tx.Table("users u").
+			Select("u.id, u.username, coalesce(u.display_name, '') AS display_name, coalesce(u.federation_id, '') AS federation_id, true AS left").
+			Where("u.deleted_at IS NULL AND u.federation_id IS NOT NULL AND lower(u.federation_id) IN ?", extraAddrs).
+			Scan(&extra).Error; extraErr != nil {
+			return body, nil, extraErr
+		}
+		members = append(members, extra...)
+	}
+	if len(members) == 0 {
+		return body, nil, nil
 	}
 	localized, mentioned := rewriteFederationMentions(body, r.domain, members)
 	return localized, mentioned, nil
+}
+
+func missingFederationAddresses(body string, members []federationMentionMember) []string {
+	known := make(map[string]struct{}, len(members))
+	for _, m := range members {
+		if m.FederationID != "" {
+			known[lowerASCII(m.FederationID)] = struct{}{}
+		}
+	}
+	seen := make(map[string]struct{})
+	var missing []string
+	collect := func(addr string) {
+		key := lowerASCII(addr)
+		if _, ok := known[key]; ok {
+			return
+		}
+		if _, ok := seen[key]; ok {
+			return
+		}
+		seen[key] = struct{}{}
+		missing = append(missing, key)
+	}
+	for i := 0; i < len(body); {
+		if strings.HasPrefix(body[i:], "<@") {
+			if match := federationAngleMention.FindStringSubmatch(body[i:]); len(match) == 2 {
+				collect(match[1])
+				i += len(match[0])
+				continue
+			}
+		}
+		if body[i] == '@' && !precededByWord(body[:i]) {
+			if match := federationBareAddressMention.FindStringSubmatch(body[i:]); len(match) == 2 {
+				after := body[i+len(match[0]):]
+				if !followedByDomainChar(after) {
+					collect(match[1])
+					i += len(match[0])
+					continue
+				}
+			}
+		}
+		_, width := utf8.DecodeRuneInString(body[i:])
+		i += width
+	}
+	return missing
 }
 
 // rewriteFederationMentions 把入站联邦正文里的 <@id@domain>、@id@domain 与 @昵称/@用户名
@@ -105,7 +164,14 @@ func rewriteFederationMentions(body, localDomain string, members []federationMen
 			addr = m.ID.String() + "@" + localDomain
 		}
 		if addr != "" {
-			byAddress[lowerASCII(addr)] = m
+			key := lowerASCII(addr)
+			if existing, exists := byAddress[key]; !exists || (existing.Left && !m.Left) {
+				byAddress[key] = m
+			}
+		}
+		// 仅仍在会话中的成员参与纯文本 @昵称/@用户名 匹配，已移出成员仅做地址展示兜底。
+		if m.Left {
+			continue
 		}
 		registerName(m.DisplayName, m)
 		// 影子用户的 username 是内部生成的 remote_*，不参与纯文本 @name 匹配。
@@ -138,7 +204,7 @@ func rewriteFederationMentions(body, localDomain string, members []federationMen
 		out.WriteByte(':')
 		out.WriteString(m.ID.String())
 		out.WriteByte(')')
-		if m.FederationID == "" && !mentionedSet[m.ID] {
+		if m.FederationID == "" && !m.Left && !mentionedSet[m.ID] {
 			mentionedSet[m.ID] = true
 			mentioned = append(mentioned, m.ID.String())
 		}

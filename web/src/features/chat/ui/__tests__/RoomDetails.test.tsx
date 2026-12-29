@@ -142,10 +142,10 @@ it("在场的角色与成员分开列出，角色带简介，成员数不含角�
 			onClose={vi.fn()}
 		/>,
 	);
-	const roles = screen.getByRole("region", { name: "在场的角色" });
+	const roles = screen.getByRole("region", { name: "在场的灵伴" });
 	expect(roles.textContent).toContain("Rua");
 	expect(roles.textContent).toContain("看板娘，爱推荐歌");
-	expect(screen.getByText("在场的角色 · 1")).toBeTruthy();
+	expect(screen.getByText("在场的灵伴 · 1")).toBeTruthy();
 	expect(screen.getByText("成员 · 1")).toBeTruthy();
 });
 
@@ -160,7 +160,7 @@ it("没有角色时不显示在场的角色分区", () => {
 			onClose={vi.fn()}
 		/>,
 	);
-	expect(screen.queryByRole("region", { name: "在场的角色" })).toBeNull();
+	expect(screen.queryByRole("region", { name: "在场的灵伴" })).toBeNull();
 });
 
 const rua = { id: "u_rua", username: "rua", display_name: "Rua", avatar_url: "", is_bot: true };

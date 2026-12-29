@@ -190,13 +190,22 @@ func (s *Service) session(ctx context.Context, workers *sync.WaitGroup, healthy 
 	if err != nil {
 		return err
 	}
-	if site.Emojis, err = s.emojis(ctx); err != nil {
+	if emojis, reactions, err := s.emojiCatalog(ctx); err != nil {
 		// 少了表情不影响其他功能。
 		log.Warn().Err(err).Msg("读取站点表情失败，MofuBot 暂时不使用它们")
+	} else {
+		site.Emojis = emojis
+		if s.rooms != nil {
+			s.rooms.SetReactionCatalog(reactions)
+			site.Reactions = reactionLabels(reactions, maxReactionLabels)
+		}
 	}
 	site.Songs = s.songs != nil
 	site.Grants = s.rooms != nil && s.rooms.sites != nil
 	site.Rooms = s.rooms != nil
+	if s.rooms != nil {
+		site.ChatCommands = DirectCommands()
+	}
 	siteID, err := s.client.Connect(ctx, *site, s.catalog)
 	if err != nil {
 		return err
@@ -369,32 +378,61 @@ func (s *Service) describeSite(ctx context.Context) (*Site, error) {
 }
 
 // maxEmojis 是接入协议允许登记的表情数量。
-const maxEmojis = 1000
+const (
+	maxEmojis         = 1000
+	maxReactionLabels = 32
+)
 
 // emojis 返回站点公开的图片表情，不含用户的自定义表情。
 func (s *Service) emojis(ctx context.Context) ([]string, error) {
+	emojis, _, err := s.emojiCatalog(ctx)
+	return emojis, err
+}
+
+// emojiCatalog 一次读取站内公开表情目录，分别生成正文可用表情与消息回应可用目录。
+func (s *Service) emojiCatalog(ctx context.Context) ([]string, []ReactionEntry, error) {
 	var groups []struct {
 		Emojis []struct {
-			Token string `json:"token"`
-			URL   string `json:"url"`
+			ID          int32  `json:"id"`
+			Name        string `json:"name"`
+			Token       string `json:"token"`
+			URL         string `json:"url"`
+			TextContent string `json:"text_content"`
 		} `json:"emojis"`
 	}
 	if _, _, err := s.get(ctx, "/emojis", nil, &groups); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var out []string
+	var reactions []ReactionEntry
 	seen := map[string]bool{}
+	seenReaction := map[string]bool{}
 	for _, g := range groups {
 		for _, e := range g.Emojis {
-			if e.URL == "" || e.Token == "" || len(e.Token) > 100 || strings.ContainsFunc(e.Token, unicode.IsSpace) || seen[e.Token] {
+			if e.URL != "" && e.Token != "" && len(e.Token) <= 100 && !strings.ContainsFunc(e.Token, unicode.IsSpace) && !seen[e.Token] {
+				seen[e.Token] = true
+				if len(out) < maxEmojis {
+					out = append(out, e.Token)
+				}
+			}
+			if e.ID <= 0 {
 				continue
 			}
-			if seen[e.Token] = true; len(out) < maxEmojis {
-				out = append(out, e.Token)
+			label := reactionCandidateLabel(e.TextContent, e.Token, e.Name)
+			if label == "" || seenReaction[label] {
+				continue
 			}
+			seenReaction[label] = true
+			reactions = append(reactions, ReactionEntry{
+				EmojiID:     e.ID,
+				Label:       label,
+				Name:        strings.TrimSpace(e.Name),
+				Token:       strings.TrimSpace(e.Token),
+				TextContent: strings.TrimSpace(e.TextContent),
+			})
 		}
 	}
-	return out, nil
+	return out, reactions, nil
 }
 
 func sleep(ctx context.Context, d time.Duration) {

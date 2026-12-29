@@ -234,10 +234,10 @@ function RoomDetailsContent({
 				</section>
 			)}
 			{roles.length > 0 && (
-				<section aria-label="在场的角色">
+				<section aria-label="在场的灵伴">
 					<div className="mb-2 flex items-center justify-between">
 						<p className="text-xs font-medium text-muted-foreground">
-							在场的角色 · {roles.length}
+							在场的灵伴 · {roles.length}
 						</p>
 						<Bot {...iconProps(14, "text-muted-foreground")} />
 					</div>

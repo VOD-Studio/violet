@@ -37,19 +37,21 @@ func TestFederationAdapterBotFunctionCatalog(t *testing.T) {
 	require.Contains(t, capabilities, `"ext.bot.functions"`)
 	res := request(emptyCatalog, http.MethodGet, "/bot-functions", "", true)
 	require.Equal(t, http.StatusOK, res.Code)
-	require.JSONEq(t, `{"builtins":[],"approval":[],"delegation":[],"items":[]}`, res.Body.String())
+	require.JSONEq(t, `{"builtins":[],"approval":[],"delegation":[],"automation":[],"items":[]}`, res.Body.String())
 
 	functions := appchat.NewFederationBotFunctions(nil,
-		[]string{"member.mute", "member.kick", "member.mute"},
-		[]string{"member.mute", "message.redact"}, []string{"member.kick", "message.redact"}, true)
+		[]string{"member.mute", "member.invite", "member.kick", "member.mute"},
+		[]string{"member.mute", "message.redact"}, []string{"member.kick", "message.redact"}, true).
+		WithAutomation([]string{"member.mute", "member.invite", "message.redact"})
 	enabled := adapter(functions)
 	res = request(enabled, http.MethodGet, "/bot-functions", "", true)
 	require.Equal(t, http.StatusOK, res.Code)
 	var manifest appchat.FederationBotFunctionList
 	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &manifest))
-	require.Equal(t, []string{"member.mute", "member.kick"}, manifest.Builtins)
+	require.Equal(t, []string{"member.mute", "member.invite", "member.kick"}, manifest.Builtins)
 	require.Equal(t, []string{"member.mute"}, manifest.Approval)
 	require.Equal(t, []string{"member.kick"}, manifest.Delegation)
+	require.Equal(t, []string{"member.mute", "member.invite"}, manifest.Automation)
 	require.Len(t, manifest.Items, 1)
 	item := manifest.Items[0]
 	require.Equal(t, "violet.room_notifications", item.Name)

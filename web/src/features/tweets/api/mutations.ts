@@ -71,8 +71,11 @@ export const useManageExternalTweet = (id: string, operation: "refresh" | "withd
 			operation === "withdraw"
 				? apiDelete(`/tweets/external/${id}`)
 				: apiPost(`/tweets/external/${id}/refresh`, {}),
-		// 刷新可能先确认原文失效再返回错误；所有引用与聊天缓存都重新读取。
-		onSettled: () => qc.invalidateQueries(),
+		// 刷新可能先确认原文失效再返回错误；仅刷新推文与聊天相关缓存，避免整站全量失效。
+		onSettled: () => {
+			void qc.invalidateQueries({ queryKey: tweetKeys.all });
+			void qc.invalidateQueries({ queryKey: ["chat"] });
+		},
 	});
 };
 

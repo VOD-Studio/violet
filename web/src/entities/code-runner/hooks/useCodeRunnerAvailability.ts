@@ -29,7 +29,9 @@ export function useCodeRunnerAvailability(
 		queryFn: () => apiGet<CodeRunnerPolicyProjection>("/code-runner/policy"),
 		enabled,
 		retry: false,
-		refetchInterval: 2000,
+		staleTime: 60_000,
+		refetchInterval: 60_000,
+		refetchIntervalInBackground: false,
 	});
 	const canonical = parseFenceInfo(`${language} run`).language;
 	const policyStatus = query.isError
