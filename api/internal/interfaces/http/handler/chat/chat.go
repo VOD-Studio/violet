@@ -11,6 +11,7 @@ import (
 	appchat "violet-api/internal/application/chat"
 	appappearance "violet-api/internal/application/chatappearance"
 	domainchat "violet-api/internal/domain/chat"
+	"violet-api/internal/domain/permission"
 	domainshared "violet-api/internal/domain/shared"
 	"violet-api/internal/interfaces/http/response"
 	"violet-api/internal/middleware"
@@ -21,12 +22,19 @@ type Handler struct {
 	svc        *appchat.Service
 	appearance *appappearance.Service
 	federation *federationControls
+	perm       middleware.PermissionChecker
 	uploadDir  string
 	fileLinks  *appchat.FileLinks
 }
 
 // NewHandler 构造聊天 handler。
 func NewHandler(svc *appchat.Service) *Handler { return &Handler{svc: svc} }
+
+// WithPermissions 注入权限检查器，用于公开频道内的成员禁言等需要双重鉴权的操作。
+func (h *Handler) WithPermissions(perm middleware.PermissionChecker) *Handler {
+	h.perm = perm
+	return h
+}
 
 // ListConversations 列出当前用户会话。
 func (h *Handler) ListConversations(w http.ResponseWriter, r *http.Request) {
@@ -219,6 +227,86 @@ func (h *Handler) SetBotSpeaking(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.RespondOK(w, map[string]any{"user_id": botUserID.String(), "can_speak": req.Allowed})
+}
+
+// SetMemberSilenced 禁言或解除禁言会话成员（支持真人、机器人与跨站成员）。
+func (h *Handler) SetMemberSilenced(w http.ResponseWriter, r *http.Request) {
+	userID, err := currentUserID(r)
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	conversationID, err := parsePathID(chi.URLParam(r, "conversationId"))
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	targetID, err := parsePathID(chi.URLParam(r, "userId"))
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	var req struct {
+		Silenced        bool   `json:"silenced"`
+		DurationSeconds *int64 `json:"duration_seconds"`
+		Reason          string `json:"reason"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	canManageChannel := h.perm != nil && h.perm.HasPermission(middleware.GetUserRole(r.Context()), middleware.GetUserIsRoot(r.Context()), permission.ChatManage.String())
+	member, err := h.svc.SetMemberSilenced(r.Context(), appchat.SetMemberSilencedInput{
+		ActorID:          userID,
+		ConversationID:   conversationID,
+		TargetUserID:     targetID,
+		Silenced:         req.Silenced,
+		DurationSeconds:  req.DurationSeconds,
+		Reason:           req.Reason,
+		CanManageChannel: canManageChannel,
+	})
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, member)
+}
+
+// SetMemberRole 由房主授予或撤销房间管理员角色。
+func (h *Handler) SetMemberRole(w http.ResponseWriter, r *http.Request) {
+	userID, err := currentUserID(r)
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	conversationID, err := parsePathID(chi.URLParam(r, "conversationId"))
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	targetID, err := parsePathID(chi.URLParam(r, "userId"))
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	var req struct {
+		Role string `json:"role"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	member, err := h.svc.SetMemberRole(r.Context(), appchat.SetMemberRoleInput{
+		ActorID:        userID,
+		ConversationID: conversationID,
+		TargetUserID:   targetID,
+		Role:           domainchat.MemberRole(strings.TrimSpace(req.Role)),
+	})
+	if err != nil {
+		response.RespondError(w, r, err)
+		return
+	}
+	response.RespondOK(w, member)
 }
 
 // RemoveMember 房主移除成员。

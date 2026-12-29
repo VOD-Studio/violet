@@ -33,11 +33,18 @@ func (k ConversationKind) IsGroup() bool { return k == ConversationRoom || k == 
 type MemberRole string
 
 const (
-	// MemberOwner 房主，可管理房间成员与名称。
+	// MemberOwner 房主，可管理房间成员、管理员与名称。
 	MemberOwner MemberRole = "owner"
+	// MemberAdmin 房间管理员，可禁言或移出普通成员与机器人。
+	MemberAdmin MemberRole = "admin"
 	// MemberMember 普通成员。
 	MemberMember MemberRole = "member"
 )
+
+// IsAdmin 判断成员是否具有房间管理权限（房主或管理员）。
+func (r MemberRole) IsAdmin() bool {
+	return r == MemberOwner || r == MemberAdmin
+}
 
 // MessageType 消息载体类型。
 type MessageType string
@@ -264,8 +271,12 @@ type Member struct {
 	leftAt *time.Time
 	// muted 是否静音该会话的系统通知。
 	muted bool
-	// silenced 是否被房主禁言；只对机器人成员有意义，被禁言的机器人既收不到该会话的事件，也不能在其中发消息。
+	// silenced 是否被禁言；被禁言成员（含真人、机器人与跨站成员）在到期前不能在会话中发言。
 	silenced bool
+	// silencedUntil 禁言截止时间；nil 表示永久禁言或未禁言。
+	silencedUntil *time.Time
+	// silencedReason 可选禁言原因说明。
+	silencedReason string
 }
 
 // NewMember 创建成员。
@@ -273,7 +284,7 @@ func NewMember(conversationID, userID shared.ID, role MemberRole, joinedAt time.
 	if conversationID.IsZero() || userID.IsZero() {
 		return nil, shared.BadRequest("成员归属不能为空")
 	}
-	if role != MemberOwner && role != MemberMember {
+	if role != MemberOwner && role != MemberAdmin && role != MemberMember {
 		return nil, shared.BadRequest("非法成员角色")
 	}
 	return &Member{conversationID: conversationID, userID: userID, role: role, joinedAt: joinedAt}, nil
@@ -302,8 +313,11 @@ func (m *Member) Role() MemberRole { return m.role }
 // PromoteToOwner 将成员提升为房主。
 func (m *Member) PromoteToOwner() { m.role = MemberOwner }
 
-// DemoteToMember 将房主降为普通成员。
+// DemoteToMember 将房主或管理员降为普通成员。
 func (m *Member) DemoteToMember() { m.role = MemberMember }
+
+// SetRole 设置成员角色。
+func (m *Member) SetRole(role MemberRole) { m.role = role }
 
 // JoinedAt 返回加入时间。
 func (m *Member) JoinedAt() time.Time { return m.joinedAt }
@@ -314,11 +328,31 @@ func (m *Member) LeftAt() *time.Time { return m.leftAt }
 // IsActive 判断成员是否仍在会话中。
 func (m *Member) IsActive() bool { return m.leftAt == nil }
 
-// IsSilenced 判断成员是否被房主禁言。
+// IsSilenced 判断成员当前是否被禁言。
 func (m *Member) IsSilenced() bool { return m.silenced }
 
-// SetSilenced 设置成员是否被房主禁言。
-func (m *Member) SetSilenced(silenced bool) { m.silenced = silenced }
+// SilencedUntil 返回禁言截止时间；未禁言或永久禁言为 nil。
+func (m *Member) SilencedUntil() *time.Time { return m.silencedUntil }
+
+// SilencedReason 返回禁言原因说明。
+func (m *Member) SilencedReason() string { return m.silencedReason }
+
+// SetSilenced 设置成员是否被禁言（不指定截止时间与原因）。
+func (m *Member) SetSilenced(silenced bool) {
+	m.SetSilence(silenced, nil, "")
+}
+
+// SetSilence 设置成员禁言状态、截止时间与原因。
+func (m *Member) SetSilence(silenced bool, until *time.Time, reason string) {
+	m.silenced = silenced
+	if silenced {
+		m.silencedUntil = until
+		m.silencedReason = reason
+	} else {
+		m.silencedUntil = nil
+		m.silencedReason = ""
+	}
+}
 
 // SetMuted 设置当前成员的系统通知静音状态。
 func (m *Member) SetMuted(muted bool) { m.muted = muted }

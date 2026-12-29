@@ -3,12 +3,14 @@ package gorm
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
 	v1 "github.com/VOD-Studio/kizuna/adapter/v1"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	appchat "violet-api/internal/application/chat"
 	chat "violet-api/internal/domain/chat"
@@ -103,14 +105,20 @@ func (r *ChatFederationRepository) ChangeMember(ctx context.Context, room uuid.U
 			updates["left_at"] = nil
 			updates["silenced"] = false
 			updates["silenced_until"] = nil
+			updates["silenced_reason"] = ""
 			if !member.Active {
 				updates["joined_at"] = time.Now().UTC()
 			}
 		case v1.MemberActionLeave, v1.MemberActionKick:
 			updates["left_at"] = time.Now().UTC()
-		case v1.MemberActionMute, v1.MemberActionUnmute:
-			updates["silenced"] = in.Action == v1.MemberActionMute
+		case v1.MemberActionMute:
+			updates["silenced"] = true
 			updates["silenced_until"] = in.MutedUntil
+			updates["silenced_reason"] = shortText(in.Reason, 200)
+		case v1.MemberActionUnmute:
+			updates["silenced"] = false
+			updates["silenced_until"] = nil
+			updates["silenced_reason"] = ""
 		case v1.MemberActionRole:
 			if in.Role == "" {
 				return invalidFederationInput
@@ -120,12 +128,16 @@ func (r *ChatFederationRepository) ChangeMember(ctx context.Context, room uuid.U
 		}
 		if in.Role != "" && (in.Action == v1.MemberActionJoin || in.Action == v1.MemberActionRole) {
 			metadata["role"] = in.Role
-			updates["role"] = "member"
-			if in.Role == v1.MemberRoleOwner {
+			switch in.Role {
+			case v1.MemberRoleOwner:
 				updates["role"] = "owner"
 				if err := tx.Model(&model.ChatConversation{}).Where("id = ?", room).Update("owner_id", user).Error; err != nil {
 					return err
 				}
+			case v1.MemberRoleAdmin:
+				updates["role"] = "admin"
+			default:
+				updates["role"] = "member"
 			}
 		}
 		if len(updates) > 0 {
@@ -142,13 +154,113 @@ func (r *ChatFederationRepository) ChangeMember(ctx context.Context, room uuid.U
 		if !member.IsShadow {
 			additionally = append(additionally, user)
 		}
-		events, err = federationChatEvents(tx, room, chat.EventMemberChanged, map[string]any{"user_id": user.String()}, additionally...)
+		if sysText := r.federationMemberSystemMessage(tx, user, in); sysText != "" {
+			senderID := user
+			if in.ActorFederationID != "" {
+				if resolved, resolveErr := r.userForAddress(tx, in.ActorFederationID); resolveErr == nil {
+					senderID = resolved
+				}
+			}
+			now := time.Now().UTC()
+			sysMsg := model.ChatMessage{
+				ID:             uuid.NewSHA1(room, []byte("kizuna-sys:"+in.EventFederationID)),
+				ConversationID: room,
+				SenderID:       senderID,
+				MessageType:    "system",
+				Content:        sysText,
+				IdempotencyKey: "kizuna-sys:" + in.EventFederationID,
+				CreatedAt:      now,
+				UpdatedAt:      now,
+			}
+			inserted := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&sysMsg)
+			if inserted.Error != nil {
+				return inserted.Error
+			}
+			if inserted.RowsAffected > 0 {
+				if err := tx.Model(&model.ChatConversation{}).Where("id = ?", room).
+					Updates(map[string]any{"last_message_at": now, "updated_at": now}).Error; err != nil {
+					return err
+				}
+				msgEvents, err := federationChatEvents(tx, room, chat.EventMessageCreated, map[string]any{
+					"message_id":   sysMsg.ID.String(),
+					"sender_id":    senderID.String(),
+					"message_type": "system",
+					"preview":      sysText,
+				}, additionally...)
+				if err != nil {
+					return err
+				}
+				events = append(events, msgEvents...)
+			}
+		}
+		memberEvents, err := federationChatEvents(tx, room, chat.EventMemberChanged, map[string]any{"user_id": user.String()}, additionally...)
 		if err != nil {
 			return err
 		}
+		events = append(events, memberEvents...)
 		return read()
 	})
 	return member, events, err
+}
+
+func (r *ChatFederationRepository) federationMemberSystemMessage(tx *gorm.DB, targetUser uuid.UUID, in v1.MemberChangeRequest) string {
+	switch in.Action {
+	case v1.MemberActionMute, v1.MemberActionUnmute, v1.MemberActionKick, v1.MemberActionRole:
+	default:
+		return ""
+	}
+	var name string
+	_ = tx.Table("users").Select("coalesce(nullif(display_name, ''), username)").Where("id = ?", targetUser).Scan(&name).Error
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = "成员"
+	}
+	switch in.Action {
+	case v1.MemberActionMute:
+		var details []string
+		if in.MutedUntil != nil {
+			rem := time.Until(*in.MutedUntil)
+			if rem > 0 {
+				details = append(details, formatFederationMuteDuration(rem))
+			} else {
+				details = append(details, "限时")
+			}
+		} else {
+			details = append(details, "永久")
+		}
+		if reason := shortText(in.Reason, 200); reason != "" {
+			details = append(details, "原因："+reason)
+		}
+		return fmt.Sprintf("%s已被禁言（%s）", name, strings.Join(details, "，"))
+	case v1.MemberActionUnmute:
+		return name + "已被解除禁言"
+	case v1.MemberActionKick:
+		return name + "已被移出群聊"
+	case v1.MemberActionRole:
+		switch in.Role {
+		case v1.MemberRoleOwner:
+			return name + "已成为房主"
+		case v1.MemberRoleAdmin:
+			return name + "已被设为房间管理员"
+		case v1.MemberRoleMember:
+			return name + "已被取消房间管理员"
+		}
+	}
+	return ""
+}
+
+func formatFederationMuteDuration(d time.Duration) string {
+	minutes := int64((d + 30*time.Second) / time.Minute)
+	if minutes <= 1 {
+		return "1 分钟"
+	}
+	if minutes%(24*60) == 0 {
+		return fmt.Sprintf("%d 天", minutes/(24*60))
+	}
+	if minutes%60 == 0 {
+		return fmt.Sprintf("%d 小时", minutes/60)
+	}
+	return fmt.Sprintf("%d 分钟", minutes)
 }
 
 func (r *ChatFederationRepository) Reaction(ctx context.Context, room uuid.UUID, address string, in v1.SetReactionRequest) (v1.ReactionRecord, []chat.Event, error) {

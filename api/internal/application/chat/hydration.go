@@ -672,12 +672,14 @@ func (s *Service) hydrateConversationList(ctx context.Context, conversations []*
 			}
 			online := !u.IsBot() && s.isOnline(member.UserID()) && (member.UserID().Equal(userID) || !hidden[member.UserID()])
 			memberDTOs = append(memberDTOs, MemberDTO{
-				User:     userToDTO(u),
-				Role:     string(member.Role()),
-				JoinedAt: member.JoinedAt().Format(time.RFC3339Nano),
-				IsMuted:  member.IsMuted(),
-				Online:   online,
-				CanSpeak: !member.IsSilenced(),
+				User:           userToDTO(u),
+				Role:           string(member.Role()),
+				JoinedAt:       member.JoinedAt().Format(time.RFC3339Nano),
+				IsMuted:        member.IsMuted(),
+				Online:         online,
+				CanSpeak:       !member.IsSilenced(),
+				SilencedUntil:  formatOptionalTime(member.SilencedUntil()),
+				SilencedReason: member.SilencedReason(),
 			})
 		}
 		dto.Members = memberDTOs

@@ -279,16 +279,48 @@ func (r *ChatRepository) TransferOwnership(ctx context.Context, conversationID, 
 
 // SetMemberSilenced 更新成员是否被房主禁言。
 func (r *ChatRepository) SetMemberSilenced(ctx context.Context, conversationID, userID domainshared.ID, silenced bool) error {
-	result := r.db.WithContext(ctx).Model(&model.ChatConversationMember{}).
-		Where("conversation_id = ? AND user_id = ? AND left_at IS NULL", conversationID.UUID(), userID.UUID()).
-		Update("silenced", silenced)
-	if result.Error != nil {
-		return result.Error
+	return r.SetMemberSilence(ctx, conversationID, userID, silenced, nil, "")
+}
+
+// SetMemberSilence 更新成员禁言状态、截止时间与原因，并透传跨站治理操作者。
+func (r *ChatRepository) SetMemberSilence(ctx context.Context, conversationID, userID domainshared.ID, silenced bool, until *time.Time, reason string) error {
+	updates := map[string]any{
+		"silenced":        silenced,
+		"silenced_until":  nil,
+		"silenced_reason": "",
 	}
-	if result.RowsAffected == 0 {
-		return domainchat.ErrMemberNotFound
+	if silenced {
+		updates["silenced_until"] = until
+		updates["silenced_reason"] = reason
 	}
-	return nil
+	return r.withFederationActor(ctx, conversationID.UUID(), func(tx *gorm.DB) error {
+		result := tx.Model(&model.ChatConversationMember{}).
+			Where("conversation_id = ? AND user_id = ? AND left_at IS NULL", conversationID.UUID(), userID.UUID()).
+			Updates(updates)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return domainchat.ErrMemberNotFound
+		}
+		return nil
+	})
+}
+
+// SetMemberRole 更新成员的房间角色，并透传跨站治理操作者。
+func (r *ChatRepository) SetMemberRole(ctx context.Context, conversationID, userID domainshared.ID, role domainchat.MemberRole) error {
+	return r.withFederationActor(ctx, conversationID.UUID(), func(tx *gorm.DB) error {
+		result := tx.Model(&model.ChatConversationMember{}).
+			Where("conversation_id = ? AND user_id = ? AND left_at IS NULL", conversationID.UUID(), userID.UUID()).
+			Update("role", string(role))
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return domainchat.ErrMemberNotFound
+		}
+		return nil
+	})
 }
 
 // ListCoMemberIDs 列出与用户同在任一会话中的其他有效成员。
@@ -912,13 +944,16 @@ func conversationToDomain(po model.ChatConversation) *domainchat.Conversation {
 func memberToPO(m *domainchat.Member) *model.ChatConversationMember {
 	return &model.ChatConversationMember{
 		ConversationID: m.ConversationID().UUID(), UserID: m.UserID().UUID(), Role: string(m.Role()),
-		JoinedAt: m.JoinedAt(), LeftAt: m.LeftAt(), IsMuted: m.IsMuted(), Silenced: m.IsSilenced(),
+		JoinedAt: m.JoinedAt(), LeftAt: m.LeftAt(), IsMuted: m.IsMuted(),
+		Silenced: m.IsSilenced(), SilencedUntil: m.SilencedUntil(), SilencedReason: m.SilencedReason(),
 	}
 }
 
 func memberToDomain(po model.ChatConversationMember) *domainchat.Member {
 	member := domainchat.ReconstructMember(domainshared.IDFromUUID(po.ConversationID), domainshared.IDFromUUID(po.UserID), domainchat.MemberRole(po.Role), po.JoinedAt, po.LeftAt, po.IsMuted)
-	member.SetSilenced(po.IsSilencedAt(time.Now()))
+	if po.IsSilencedAt(time.Now()) {
+		member.SetSilence(true, po.SilencedUntil, po.SilencedReason)
+	}
 	return member
 }
 

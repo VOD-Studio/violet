@@ -40,6 +40,12 @@ func toPO(u *user.User) model.User {
 	if address := u.FederationID(); address != "" {
 		federationID = &address
 	}
+	federationBadges := []byte("[]")
+	if federationID != nil {
+		if raw, err := json.Marshal(u.FederationBadges()); err == nil && len(raw) > 0 && string(raw) != "null" {
+			federationBadges = raw
+		}
+	}
 	return model.User{
 		BaseModel: model.BaseModel{
 			ID:        u.GetID().UUID(),
@@ -51,6 +57,7 @@ func toPO(u *user.User) model.User {
 		Email:                    u.Email().String(),
 		FederationID:             federationID,
 		FederationIsBot:          federationID != nil && u.IsBot(),
+		FederationBadges:         federationBadges,
 		PasswordHash:             u.PasswordHash().String(),
 		AvatarURL:                u.AvatarURL(),
 		CoverURL:                 u.CoverURL(),
@@ -126,6 +133,12 @@ func toDomain(po model.User) (*user.User, error) {
 	preferences := []string{}
 	if po.FederationID != nil {
 		u.WithFederationIdentity(*po.FederationID, po.FederationIsBot)
+		if len(po.FederationBadges) > 0 {
+			var badges []user.SiteBadge
+			if err := json.Unmarshal(po.FederationBadges, &badges); err == nil {
+				u.WithFederationBadges(badges)
+			}
+		}
 	}
 	if len(po.PublicReadingPreferences) > 0 {
 		if err := json.Unmarshal(po.PublicReadingPreferences, &preferences); err != nil {

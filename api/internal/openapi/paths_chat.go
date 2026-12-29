@@ -4,6 +4,10 @@ import "github.com/getkin/kin-openapi/openapi3"
 
 // registerChatPaths 注册聊天资源、事件流和 Web Push 订阅契约。
 func registerChatPaths(t *openapi3.T) {
+	registerSchema(t, "ChatSiteBadgeDTO", openapi3.Schemas{
+		"label": reqStr("来源站点自定义的身份展示文案"),
+		"tone":  optStr("可选色调提示：neutral、accent、warning 或 danger"),
+	}, "label")
 	registerSchema(t, "ChatUserDTO", openapi3.Schemas{
 		"id":            reqStr("用户 ID"),
 		"username":      reqStr("用户名"),
@@ -11,6 +15,8 @@ func registerChatPaths(t *openapi3.T) {
 		"avatar_url":    optStr("头像地址"),
 		"is_bot":        optBool("是否为自动账号；停用后仍保留身份"),
 		"is_site_owner": optBool("是否为站长（root 账号）"),
+		"federation_id": optStr("跨站用户的联邦地址"),
+		"site_badges":   refArray("用户在所属站点上的展示身份徽标（仅展示，不作为权限依据）", "ChatSiteBadgeDTO"),
 	})
 	registerSchema(t, "ChatBotSourceDTO", openapi3.Schemas{
 		"title": reqStr("标题"),
@@ -46,13 +52,15 @@ func registerChatPaths(t *openapi3.T) {
 		"updated_at":                reqStr("最近上报时间"),
 	})
 	registerSchema(t, "ChatMemberDTO", openapi3.Schemas{
-		"user":        &openapi3.SchemaRef{Ref: "#/components/schemas/ChatUserDTO"},
-		"role":        reqStr("owner 或 member"),
-		"joined_at":   reqStr("RFC3339 时间"),
-		"is_muted":    optBool("当前用户是否静音该会话"),
-		"online":      optBool("成员当前是否在线；隐身成员对其他人恒为 false，机器人不计在线"),
-		"can_speak":   optBool("机器人成员是否被允许在本会话发言；被房主禁言为 false，真人恒为 true"),
-		"description": optStr("机器人成员的一句话简介；会话列表不返回"),
+		"user":            &openapi3.SchemaRef{Ref: "#/components/schemas/ChatUserDTO"},
+		"role":            reqStr("owner、admin 或 member"),
+		"joined_at":       reqStr("RFC3339 时间"),
+		"is_muted":        optBool("当前用户是否静音该会话"),
+		"online":          optBool("成员当前是否在线；隐身成员对其他人恒为 false，机器人不计在线"),
+		"can_speak":       optBool("成员当前是否允许在本会话发言；被禁言为 false"),
+		"silenced_until":  optStr("禁言截止时间（RFC3339）；未禁言或永久禁言时省略"),
+		"silenced_reason": optStr("禁言原因说明；未禁言或未填写时省略"),
+		"description":     optStr("机器人成员的一句话简介；会话列表不返回"),
 	})
 	registerSchema(t, "ChatBotCommand", openapi3.Schemas{
 		"name":             reqStr("命令名称，不含开头的斜杠"),
@@ -167,6 +175,14 @@ func registerChatPaths(t *openapi3.T) {
 	}, "endpoint", "keys")
 	registerSchema(t, "ChatBotSpeakingRequest", openapi3.Schemas{"allowed": optBool("是否允许该角色在本会话发言")})
 	registerSchema(t, "ChatBotSpeakingResponse", openapi3.Schemas{"user_id": reqStr("机器人用户 ID"), "can_speak": optBool("更新后的发言权限")})
+	registerSchema(t, "ChatMemberSilenceRequest", openapi3.Schemas{
+		"silenced":         optBool("true 为禁言，false 为解除禁言"),
+		"duration_seconds": optInt64("可选禁言时长（秒）；省略表示永久禁言，解除禁言时忽略"),
+		"reason":           optStr("可选禁言原因（最多 200 字）"),
+	})
+	registerSchema(t, "ChatMemberRoleRequest", openapi3.Schemas{
+		"role": strEnum("目标房间角色", "admin", "member"),
+	}, "role")
 	registerSchema(t, "ChatSettings", openapi3.Schemas{"hide_online": optBool("为 true 时对其他成员显示为离线")})
 	registerSchema(t, "ChatSettingsRequest", openapi3.Schemas{"hide_online": optBool("是否对其他成员隐身；缺省表示不改")})
 	registerSchema(t, "ChatMuteRequest", openapi3.Schemas{"muted": optBool("是否静音当前会话")})
@@ -236,6 +252,18 @@ func registerChatPaths(t *openapi3.T) {
 		Parameters:  openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), pathStrParam("userId", "机器人成员用户 ID"), csrfHeaderParam()},
 		RequestBody: jsonBody("ChatBotSpeakingRequest", true, "发言权限"),
 		Responses:   responses(200, dataResponse("ChatBotSpeakingResponse", "更新后的发言权限", 200)),
+	})
+	patch(t, "/chat/conversations/{conversationId}/members/{userId}/silence", &openapi3.Operation{
+		Tags: []string{"聊天"}, Summary: "禁言或解除禁言成员", Description: "房主、房间管理员（仅普通成员）或持有 chat:manage 权限的频道管理员可调用，支持限时/永久禁言与原因，并同步跨站持有房间。", Security: secure,
+		Parameters:  openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), pathStrParam("userId", "目标成员用户 ID"), csrfHeaderParam()},
+		RequestBody: jsonBody("ChatMemberSilenceRequest", true, "禁言参数"),
+		Responses:   responses(200, dataResponse("ChatMemberDTO", "更新后的成员状态", 200)),
+	})
+	patch(t, "/chat/conversations/{conversationId}/members/{userId}/role", &openapi3.Operation{
+		Tags: []string{"聊天"}, Summary: "设置房间成员角色", Description: "仅房主可调用，将非机器人成员设为房间管理员或降回普通成员，并同步跨站持有房间。", Security: secure,
+		Parameters:  openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), pathStrParam("userId", "目标成员用户 ID"), csrfHeaderParam()},
+		RequestBody: jsonBody("ChatMemberRoleRequest", true, "目标角色"),
+		Responses:   responses(200, dataResponse("ChatMemberDTO", "更新后的成员状态", 200)),
 	})
 	del(t, "/chat/conversations/{conversationId}/members/me", &openapi3.Operation{Tags: []string{"聊天"}, Summary: "离开会话", Security: secure, Parameters: openapi3.Parameters{pathStrParam("conversationId", "会话 ID"), csrfHeaderParam()}, Responses: responses(204, noContentResponse("已离开会话"))})
 	get(t, "/chat/settings", &openapi3.Operation{Tags: []string{"聊天通知"}, Summary: "读取聊天设置", Security: secure, Responses: responses(200, dataResponse("ChatSettings", "当前用户的聊天设置", 200))})
