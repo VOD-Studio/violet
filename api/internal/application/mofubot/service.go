@@ -275,7 +275,11 @@ func (s *Service) session(ctx context.Context, workers *sync.WaitGroup, healthy 
 }
 
 func (s *Service) answerRoom(ctx context.Context, want RoomRequest) {
-	checkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	if !want.ExpiresAt.IsZero() && !time.Now().Before(want.ExpiresAt) {
+		return
+	}
+	base := context.WithoutCancel(ctx)
+	checkCtx, cancel := context.WithTimeout(base, 10*time.Second)
 	defer cancel()
 	if !want.ExpiresAt.IsZero() {
 		var deadlineCancel context.CancelFunc
@@ -283,8 +287,16 @@ func (s *Service) answerRoom(ctx context.Context, want RoomRequest) {
 		defer deadlineCancel()
 	}
 	result := s.rooms.CheckAccess(checkCtx, want)
-	sendCtx, sendCancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	if !want.ExpiresAt.IsZero() && !time.Now().Before(want.ExpiresAt) {
+		return
+	}
+	sendCtx, sendCancel := context.WithTimeout(base, 10*time.Second)
 	defer sendCancel()
+	if !want.ExpiresAt.IsZero() {
+		var sendDeadlineCancel context.CancelFunc
+		sendCtx, sendDeadlineCancel = context.WithDeadline(sendCtx, want.ExpiresAt)
+		defer sendDeadlineCancel()
+	}
 	if err := s.client.FinishRoom(sendCtx, want.ID, result); err != nil {
 		log.Warn().Err(err).Str("room_id", want.RoomID).Msg("回传 MofuBot 聊天室成员核对结果失败")
 	}

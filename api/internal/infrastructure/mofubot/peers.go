@@ -61,6 +61,18 @@ func (p *Peers) Host(ctx context.Context, room shared.ID) (string, error) {
 	return found.OwnerDomain, nil
 }
 
+// IsReadOnly 判断跨站镜像群是否已进入只读归档状态。
+func (p *Peers) IsReadOnly(ctx context.Context, room shared.ID) (bool, error) {
+	found, err := p.directory.Room(ctx, room.UUID())
+	if status, _ := appchat.FederationStatus(err); err != nil && status == http.StatusNotFound {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return found.Federated && found.ReadOnly, nil
+}
+
 func (p *Peers) Members(ctx context.Context, room shared.ID) ([]app.PeerMember, error) {
 	list, err := p.directory.Members(ctx, room.UUID())
 	if err != nil {

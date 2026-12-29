@@ -47,10 +47,13 @@ type roomSite struct {
 	failLive  error
 
 	// kind 是会话的种类，owner 是群主，admin 是房间管理员，older 是更早的消息。
-	kind  domainchat.ConversationKind
-	owner shared.ID
-	admin shared.ID
-	older *domainchat.Message
+	kind     domainchat.ConversationKind
+	owner    shared.ID
+	admin    shared.ID
+	silenced shared.ID
+	archived bool
+	usersErr error
+	older    *domainchat.Message
 }
 
 func roomUser(t *testing.T, name, display string, bot bool) *domainuser.User {
@@ -121,6 +124,9 @@ func (s *roomSite) FindByUsername(_ context.Context, name domainuser.Username) (
 }
 
 func (s *roomSite) FindByIDs(_ context.Context, ids []shared.ID) (found []*domainuser.User, _ error) {
+	if s.usersErr != nil {
+		return nil, s.usersErr
+	}
 	for _, u := range s.users {
 		for _, id := range ids {
 			if u.GetID().Equal(id) {
@@ -141,11 +147,24 @@ func (s *roomSite) FindMember(_ context.Context, conversation, user shared.ID) (
 	} else if !s.admin.IsZero() && user.Equal(s.admin) {
 		role = domainchat.MemberAdmin
 	}
-	return domainchat.NewMember(conversation, user, role, time.Now())
+	m, err := domainchat.NewMember(conversation, user, role, time.Now())
+	if err == nil && !s.silenced.IsZero() && user.Equal(s.silenced) {
+		m.SetSilenced(true)
+	}
+	return m, err
 }
 
 func (s *roomSite) FindByIDForMember(_ context.Context, id, _ shared.ID) (*domainchat.Conversation, error) {
-	return domainchat.ReconstructConversation(id, s.owner, s.kind, "永无止境", nil, time.Now(), time.Now()), nil
+	title := "永无止境"
+	if s.kind == domainchat.ConversationDirect {
+		title = ""
+	}
+	conv := domainchat.ReconstructConversation(id, s.owner, s.kind, title, nil, time.Now(), time.Now())
+	if s.archived {
+		now := time.Now()
+		conv.RestoreChannelProfile("", &now)
+	}
+	return conv, nil
 }
 
 func (s *roomSite) ListMembers(ctx context.Context, conversation shared.ID, _ bool) (out []*domainchat.Member, _ error) {
@@ -760,6 +779,12 @@ func TestRoomsCheckAccess(t *testing.T) {
 	got = rooms.CheckAccess(t.Context(), RoomRequest{ID: "r2", RoomID: roomID, UserID: bob.String()})
 	assert.Equal(t, RoomResult{Access: true, Manage: false, Name: "永无止境"}, got)
 
+	// 被禁言成员拒绝访问
+	site.silenced = bob
+	got = rooms.CheckAccess(t.Context(), RoomRequest{ID: "r2b", RoomID: roomID, UserID: bob.String()})
+	assert.Equal(t, RoomResult{Access: false}, got)
+	site.silenced = shared.ID{}
+
 	// 频道只有站点管理员有管理权限
 	site.kind = domainchat.ConversationChannel
 	rooms.IsAdmin = func(u *domainuser.User) bool { return u.GetID().Equal(alice) }
@@ -768,8 +793,28 @@ func TestRoomsCheckAccess(t *testing.T) {
 	got = rooms.CheckAccess(t.Context(), RoomRequest{ID: "r4", RoomID: roomID, UserID: bob.String()})
 	assert.Equal(t, RoomResult{Access: true, Manage: false, Name: "永无止境"}, got)
 
-	// 推文评论区不是聊天室，拒绝访问
+	// 频道查询管理员身份失败时返回内部错误，不静默降权
+	site.usersErr = errors.New("db down")
+	got = rooms.CheckAccess(t.Context(), RoomRequest{ID: "r4b", RoomID: roomID, UserID: alice.String()})
+	require.NotNil(t, got.Error)
+	assert.False(t, got.Access)
+	site.usersErr = nil
+
+	// 已归档频道拒绝访问
+	site.archived = true
+	got = rooms.CheckAccess(t.Context(), RoomRequest{ID: "r4c", RoomID: roomID, UserID: alice.String()})
+	assert.Equal(t, RoomResult{Access: false}, got)
+	site.archived = false
+
+	// 私聊名称默认回退为「私聊」，且无管理权限
+	site.kind = domainchat.ConversationDirect
+	got = rooms.CheckAccess(t.Context(), RoomRequest{ID: "r4d", RoomID: roomID, UserID: alice.String()})
+	assert.Equal(t, RoomResult{Access: true, Manage: false, Name: "私聊"}, got)
+
+	// 推文评论区和非法用户 ID 拒绝访问
 	got = rooms.CheckAccess(t.Context(), RoomRequest{ID: "r5", RoomID: "tweet:42", UserID: alice.String()})
+	assert.Equal(t, RoomResult{Access: false}, got)
+	got = rooms.CheckAccess(t.Context(), RoomRequest{ID: "r5b", RoomID: roomID, UserID: "not-a-uuid"})
 	assert.Equal(t, RoomResult{Access: false}, got)
 
 	// 不在聊天室里时拒绝访问
