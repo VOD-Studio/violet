@@ -247,7 +247,7 @@ func (h *Handler) SetMemberSilenced(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Silenced        bool   `json:"silenced"`
+		Silenced        *bool  `json:"silenced"`
 		DurationSeconds *int64 `json:"duration_seconds"`
 		Reason          string `json:"reason"`
 	}
@@ -255,12 +255,16 @@ func (h *Handler) SetMemberSilenced(w http.ResponseWriter, r *http.Request) {
 		response.RespondError(w, r, err)
 		return
 	}
+	if req.Silenced == nil {
+		response.RespondError(w, r, domainshared.BadRequest("请指定是否禁言"))
+		return
+	}
 	canManageChannel := h.perm != nil && h.perm.HasPermission(middleware.GetUserRole(r.Context()), middleware.GetUserIsRoot(r.Context()), permission.ChatManage.String())
 	member, err := h.svc.SetMemberSilenced(r.Context(), appchat.SetMemberSilencedInput{
 		ActorID:          userID,
 		ConversationID:   conversationID,
 		TargetUserID:     targetID,
-		Silenced:         req.Silenced,
+		Silenced:         *req.Silenced,
 		DurationSeconds:  req.DurationSeconds,
 		Reason:           req.Reason,
 		CanManageChannel: canManageChannel,
