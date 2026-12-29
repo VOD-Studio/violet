@@ -16,6 +16,7 @@ import type { ChatLink } from "../lib/chat-links";
 import type { MusicShare } from "../model/types";
 import { BilibiliVideoCard } from "./BilibiliVideoCard";
 import { ChatLinkContextMenu } from "./ChatLinkContextMenu";
+import { MofuBotAppCard } from "./MofuBotAppCard";
 import { MusicShareCard } from "./MusicShareCard";
 
 const CARD_WIDTH_CLASS: Record<ChatLink["kind"], string> = {
@@ -25,6 +26,7 @@ const CARD_WIDTH_CLASS: Record<ChatLink["kind"], string> = {
 	bilibili: "w-96",
 	zhihu: "w-80",
 	confirmation: "w-80",
+	"mofubot-app": "w-80",
 	web: "w-80",
 };
 
@@ -142,6 +144,8 @@ export function ChatLinkCards({ links, mine = false, inBubble = false }: ChatLin
 					card = <ZhihuLinkCard link={link} />;
 				} else if (link.kind === "confirmation") {
 					card = <ConfirmationCard id={link.id} />;
+				} else if (link.kind === "mofubot-app") {
+					card = <MofuBotAppCard path={link.path} />;
 				} else {
 					card = <LinkPreviews urls={[link.href]} compact />;
 				}

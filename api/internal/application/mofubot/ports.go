@@ -82,6 +82,8 @@ type Client interface {
 	FinishSong(ctx context.Context, id string, result SongResult) error
 	// FinishGrants 答复管理员在 MofuBot 后台查看或申请其他站点的权限。
 	FinishGrants(ctx context.Context, id string, result GrantsResult) error
+	// FinishRoom 答复一个用户能否查看或管理指定聊天室，用于聊天室插件应用鉴权。
+	FinishRoom(ctx context.Context, id string, result RoomResult) error
 }
 
 // SongLibrary 查找本站可以提供的歌。
@@ -110,6 +112,8 @@ type Site struct {
 	Songs bool
 	// Grants 能替自动账号向其他站点申请权限。
 	Grants bool
+	// Rooms 能核对用户是否属于聊天室及能否管理，用于开放群聊插件应用。
+	Rooms bool
 }
 
 // Document 一份公开内容。
@@ -151,6 +155,24 @@ type Event struct {
 	Song *SongRequest `json:"song"`
 	// Grants 管理员在 MofuBot 后台查看或申请其他站点的权限。
 	Grants *GrantsRequest `json:"grants"`
+	// Room 核对一个用户现在能否看或管理指定聊天室。
+	Room *RoomRequest `json:"room"`
+}
+
+// RoomRequest 询问某用户现在能否查看与管理指定聊天室。
+type RoomRequest struct {
+	ID        string    `json:"id"`
+	RoomID    string    `json:"room_id"`
+	UserID    string    `json:"user_id"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// RoomResult 对 RoomRequest 的答复。
+type RoomResult struct {
+	Access bool         `json:"access"`
+	Manage bool         `json:"manage,omitempty"`
+	Name   string       `json:"name,omitempty"`
+	Error  *ResultError `json:"error,omitempty"`
 }
 
 // SongRequest 是有人点的一首歌。

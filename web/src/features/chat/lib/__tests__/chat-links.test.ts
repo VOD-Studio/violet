@@ -88,6 +88,30 @@ describe("parseChatLinks", () => {
 		}
 	});
 
+	it("只把本站的 #mofubot-app= 链接识别为 MofuBot 应用卡片", () => {
+		const encoded = encodeURIComponent("/pad/board~room-1");
+		const href = `${window.location.origin}/#mofubot-app=${encoded}`;
+		const { links, displayContent } = parseChatLinks(`一起来画画\n${href}`);
+		expect(links).toMatchObject([
+			{
+				kind: "mofubot-app",
+				href,
+				path: "/pad/board~room-1",
+				key: "mofubot-app:/pad/board~room-1",
+			},
+		]);
+		expect(displayContent).toBe("一起来画画");
+		for (const other of [
+			`https://other.example/#mofubot-app=${encoded}`,
+			`${window.location.origin}/settings#mofubot-app=${encoded}`,
+			`${window.location.origin}/#mofubot-app=%2Fonlyone`,
+			`${window.location.origin}/#mofubot-app=%2F%2Fother.example`,
+			`${window.location.origin}/#mofubot-app=javascript:alert(1)`,
+		]) {
+			expect(parseChatLinks(other).links).toMatchObject([{ kind: "web" }]);
+		}
+	});
+
 	it("文字与裸链接混发时从 displayContent 剥离裸 URL，保留正文、命名链接与代码", () => {
 		expect(
 			parseChatLinks(

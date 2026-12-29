@@ -196,6 +196,7 @@ func (s *Service) session(ctx context.Context, workers *sync.WaitGroup, healthy 
 	}
 	site.Songs = s.songs != nil
 	site.Grants = s.rooms != nil && s.rooms.sites != nil
+	site.Rooms = s.rooms != nil
 	siteID, err := s.client.Connect(ctx, *site, s.catalog)
 	if err != nil {
 		return err
@@ -234,6 +235,10 @@ func (s *Service) session(ctx context.Context, workers *sync.WaitGroup, healthy 
 				want := *event.Grants
 				workers.Go(func() { s.answerGrants(ctx, want) })
 			}
+			if event.Room != nil && s.rooms != nil {
+				want := *event.Room
+				workers.Go(func() { s.answerRoom(ctx, want) })
+			}
 			if event.Call == nil {
 				continue
 			}
@@ -266,6 +271,34 @@ func (s *Service) session(ctx context.Context, workers *sync.WaitGroup, healthy 
 				}
 			})
 		}
+	}
+}
+
+func (s *Service) answerRoom(ctx context.Context, want RoomRequest) {
+	if !want.ExpiresAt.IsZero() && !time.Now().Before(want.ExpiresAt) {
+		return
+	}
+	base := context.WithoutCancel(ctx)
+	checkCtx, cancel := context.WithTimeout(base, 10*time.Second)
+	defer cancel()
+	if !want.ExpiresAt.IsZero() {
+		var deadlineCancel context.CancelFunc
+		checkCtx, deadlineCancel = context.WithDeadline(checkCtx, want.ExpiresAt)
+		defer deadlineCancel()
+	}
+	result := s.rooms.CheckAccess(checkCtx, want)
+	if !want.ExpiresAt.IsZero() && !time.Now().Before(want.ExpiresAt) {
+		return
+	}
+	sendCtx, sendCancel := context.WithTimeout(base, 10*time.Second)
+	defer sendCancel()
+	if !want.ExpiresAt.IsZero() {
+		var sendDeadlineCancel context.CancelFunc
+		sendCtx, sendDeadlineCancel = context.WithDeadline(sendCtx, want.ExpiresAt)
+		defer sendDeadlineCancel()
+	}
+	if err := s.client.FinishRoom(sendCtx, want.ID, result); err != nil {
+		log.Warn().Err(err).Str("room_id", want.RoomID).Msg("回传 MofuBot 聊天室成员核对结果失败")
 	}
 }
 

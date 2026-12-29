@@ -12,7 +12,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	appchat "violet-api/internal/application/chat"
+	domainchat "violet-api/internal/domain/chat"
 	domain "violet-api/internal/domain/mofubot"
+	"violet-api/internal/domain/shared"
 )
 
 type memoryStore struct {
@@ -112,6 +114,7 @@ type fakeBot struct {
 	releases [][]Release
 	songs    []SongResult
 	grants   []GrantsResult
+	rooms    []RoomResult
 }
 
 func (f *fakeBot) Connect(context.Context, Site, []domain.Function) (string, error) {
@@ -179,6 +182,14 @@ func (f *fakeBot) FinishGrants(ctx context.Context, _ string, r GrantsResult) er
 		return ctx.Err()
 	}
 	f.grants = append(f.grants, r)
+	return nil
+}
+
+func (f *fakeBot) FinishRoom(ctx context.Context, _ string, r RoomResult) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	f.rooms = append(f.rooms, r)
 	return nil
 }
 
@@ -371,4 +382,34 @@ func TestSyncReadsOnlyPublicContent(t *testing.T) {
 func TestHTMLToText(t *testing.T) {
 	require.Equal(t, "## 标题\n\n第一段 粗体 结束。\n\n- 一\n- 二\n\n```\na\n  b\n```", htmlToText(`<h2>标题</h2><p>第一段 <strong>粗体</strong> 结束。</p><ul><li><p>一</p></li><li>二</li></ul><pre><code>a
   b</code></pre><script>x</script>`))
+}
+
+func TestAnswerRoom(t *testing.T) {
+	s, _, bot := setup(t)
+	rooms, site, _, _ := roomSetup(t)
+	s.WithRooms(rooms)
+	alice := site.users[0].GetID()
+	site.owner = alice
+	site.kind = domainchat.ConversationRoom
+	roomID := shared.NewID().String()
+
+	// 已过期的核对请求直接忽略，不回传结果。
+	s.answerRoom(t.Context(), RoomRequest{
+		ID:        "expired",
+		RoomID:    roomID,
+		UserID:    alice.String(),
+		ExpiresAt: time.Now().Add(-time.Second),
+	})
+	require.Empty(t, bot.rooms)
+
+	// 轮询会话 ctx 取消时仍应完成本次核对并回传结果。
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	s.answerRoom(canceled, RoomRequest{
+		ID:        "live",
+		RoomID:    roomID,
+		UserID:    alice.String(),
+		ExpiresAt: time.Now().Add(5 * time.Second),
+	})
+	require.Equal(t, []RoomResult{{Access: true, Manage: true, Name: "永无止境"}}, bot.rooms)
 }
