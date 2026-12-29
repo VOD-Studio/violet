@@ -145,7 +145,7 @@ export function ChatLinkCards({ links, mine = false, inBubble = false }: ChatLin
 				} else if (link.kind === "confirmation") {
 					card = <ConfirmationCard id={link.id} />;
 				} else if (link.kind === "mofubot-app") {
-					card = <MofuBotAppCard path={link.path} href={link.href} />;
+					card = <MofuBotAppCard path={link.path} />;
 				} else {
 					card = <LinkPreviews urls={[link.href]} compact />;
 				}

@@ -137,12 +137,16 @@ export function classifyChatLink(href: string): ChatLink | null {
 			id: confirmation,
 		};
 	}
-	// 只认本站的 MofuBot 应用链接，normalizeLinkUrl 会去掉锚点，因此从原链接读取 hash。
-	if (typeof window !== "undefined" && url.origin === window.location.origin) {
+	// 只认本站首页的 MofuBot 应用链接（至少包含 /插件/界面 两段路径），normalizeLinkUrl 会去掉锚点，因此从原链接读取 hash。
+	if (
+		typeof window !== "undefined" &&
+		url.origin === window.location.origin &&
+		url.pathname === "/"
+	) {
 		try {
 			const rawHash = new URL(href).hash;
 			const appPath = new URLSearchParams(rawHash.slice(1)).get("mofubot-app")?.trim();
-			if (appPath?.startsWith("/") && !appPath.startsWith("//")) {
+			if (appPath && !appPath.startsWith("//") && /^\/[^/?#]+\/[^/?#]+/.test(appPath)) {
 				return {
 					kind: "mofubot-app",
 					href,

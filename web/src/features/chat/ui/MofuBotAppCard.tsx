@@ -1,3 +1,4 @@
+import type { MofuBotWindow } from "@entities/mofubot/model/types";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Card } from "@violet/ui";
 import { AppWindow, Gamepad2, Wrench } from "lucide-react";
@@ -10,10 +11,18 @@ const AUDIENCE_LABEL: Record<string, string> = {
 	user: "个人应用",
 };
 
+function pathSegments(path: string): string[] {
+	return path.split("?", 1)[0]?.split("/").filter(Boolean) ?? [];
+}
+
 function fallbackTitle(path: string): string {
-	const segments = path.split("?", 1)[0]?.split("/").filter(Boolean) ?? [];
+	const segments = pathSegments(path);
 	const ui = segments[1]?.split("~", 1)[0];
 	return ui || segments[0] || "互动应用";
+}
+
+function isRoomPath(path: string): boolean {
+	return Boolean(pathSegments(path)[1]?.includes("~"));
 }
 
 function FallbackIcon({ icon }: { icon?: string }) {
@@ -23,28 +32,25 @@ function FallbackIcon({ icon }: { icon?: string }) {
 }
 
 /** 站内聊天中展示 MofuBot 插件应用的原生卡片，点击后呼出 MofuBot 统一顶层运行层。 */
-export function MofuBotAppCard({ path, href }: { path: string; href: string }) {
-	const [bot, setBot] = useState(() =>
-		typeof window !== "undefined" ? (window.MofuBot ?? null) : null,
-	);
+export function MofuBotAppCard({ path }: { path: string }) {
+	const [bot, setBot] = useState<MofuBotWindow | null>(null);
 	const [opening, setOpening] = useState(false);
 	const [failedIconUrl, setFailedIconUrl] = useState<string | null>(null);
 
 	useEffect(() => {
-		if (bot) return;
-		const onReady = () => {
+		const sync = () => {
 			if (window.MofuBot) setBot(window.MofuBot);
 		};
-		onReady();
-		window.addEventListener("mofubot:ready", onReady);
-		return () => window.removeEventListener("mofubot:ready", onReady);
-	}, [bot]);
+		sync();
+		window.addEventListener("mofubot:ready", sync);
+		return () => window.removeEventListener("mofubot:ready", sync);
+	}, []);
 
 	const infoQuery = useQuery({
 		queryKey: ["mofubot", "app-info", path],
 		queryFn: () => bot?.appInfo?.(path) ?? Promise.resolve(null),
 		enabled: Boolean(bot?.appInfo),
-		staleTime: 60_000,
+		staleTime: (query) => (query.state.data ? 60_000 : 0),
 		retry: false,
 	});
 
@@ -52,7 +58,7 @@ export function MofuBotAppCard({ path, href }: { path: string; href: string }) {
 	const title = info?.title || fallbackTitle(path);
 	const audience = info?.audience
 		? AUDIENCE_LABEL[info.audience]
-		: path.includes("~")
+		: isRoomPath(path)
 			? "群聊应用"
 			: "";
 	const iconUrl = info?.iconUrl && info.iconUrl !== failedIconUrl ? info.iconUrl : "";
@@ -61,7 +67,7 @@ export function MofuBotAppCard({ path, href }: { path: string; href: string }) {
 		if (bot?.openApp) {
 			setOpening(true);
 			try {
-				await bot.openApp(path, { title });
+				await bot.openApp(path, info?.title ? { title: info.title } : undefined);
 			} catch {
 				toast.error("暂时打不开这个应用，请稍后重试");
 			} finally {
@@ -69,7 +75,9 @@ export function MofuBotAppCard({ path, href }: { path: string; href: string }) {
 			}
 			return;
 		}
-		window.location.assign(href);
+		window.location.assign(
+			`${window.location.origin}/#mofubot-app=${encodeURIComponent(path)}`,
+		);
 	};
 
 	return (

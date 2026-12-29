@@ -1,16 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MofuBotAppCard } from "../MofuBotAppCard";
 
-function renderCard(
-	path = "/pad/board~room-1",
-	href = "https://violet.test/#mofubot-app=%2Fpad%2Fboard~room-1",
-) {
+function renderCard(path = "/pad/board~room-1") {
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 	return render(
 		<QueryClientProvider client={client}>
-			<MofuBotAppCard path={path} href={href} />
+			<MofuBotAppCard path={path} />
 		</QueryClientProvider>,
 	);
 }
@@ -18,6 +16,7 @@ function renderCard(
 describe("MofuBotAppCard", () => {
 	afterEach(() => {
 		cleanup();
+		vi.restoreAllMocks();
 		delete window.MofuBot;
 	});
 
@@ -87,5 +86,29 @@ describe("MofuBotAppCard", () => {
 
 		expect(await screen.findByText("群投票")).toBeTruthy();
 		expect(appInfo).toHaveBeenCalledWith("/tools/vote~room-9");
+	});
+
+	it("查询参数里的 ~ 不误判为群聊应用，元信息未就绪时不传回退标识覆盖标题，打开失败时给出轻提示", async () => {
+		const toastError = vi.spyOn(toast, "error").mockImplementation(() => "");
+		const openApp = vi.fn().mockRejectedValue(new Error("boom"));
+		window.MofuBot = {
+			identity: vi.fn(),
+			refresh: vi.fn(),
+			confirm: vi.fn(),
+			on: vi.fn(() => vi.fn()),
+			navigate: vi.fn(),
+			theme: vi.fn(),
+			openApp,
+			appInfo: vi.fn(() => new Promise<null>(() => {})),
+		};
+
+		renderCard("/keeper/home?note=~draft");
+		expect(screen.queryByText("群聊应用")).toBeNull();
+		const btn = screen.getByRole("button", { name: "打开应用" });
+		fireEvent.click(btn);
+		await waitFor(() => {
+			expect(openApp).toHaveBeenCalledWith("/keeper/home?note=~draft", undefined);
+			expect(toastError).toHaveBeenCalledWith("暂时打不开这个应用，请稍后重试");
+		});
 	});
 });

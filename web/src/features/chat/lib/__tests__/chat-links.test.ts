@@ -103,6 +103,8 @@ describe("parseChatLinks", () => {
 		expect(displayContent).toBe("一起来画画");
 		for (const other of [
 			`https://other.example/#mofubot-app=${encoded}`,
+			`${window.location.origin}/settings#mofubot-app=${encoded}`,
+			`${window.location.origin}/#mofubot-app=%2Fonlyone`,
 			`${window.location.origin}/#mofubot-app=%2F%2Fother.example`,
 			`${window.location.origin}/#mofubot-app=javascript:alert(1)`,
 		]) {
