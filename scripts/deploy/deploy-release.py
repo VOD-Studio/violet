@@ -92,6 +92,29 @@ class Assets(HTMLParser):
                 self.urls.add(attrs["href"])
 
 
+def dotenv_has_value(path, key):
+    """检查 compose --env-file 中是否已为指定键配置非空值，避免脚本环境变量将其遮蔽。"""
+    if not path.exists():
+        return False
+    value = None
+    for raw in path.read_text(encoding="utf-8", errors="ignore").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export "):].lstrip()
+        name, sep, val = line.partition("=")
+        if sep and name.strip() == key:
+            val = val.strip()
+            if val[:1] in ("'", '"'):
+                end = val.find(val[0], 1)
+                val = val[1:end].strip() if end != -1 else val[1:].strip()
+            elif "#" in val:
+                val = re.split(r"\s+#", val, maxsplit=1)[0].strip()
+            value = val
+    return bool(value)
+
+
 class Deployment:
     def __init__(self, args):
         self.args = args
@@ -121,7 +144,9 @@ class Deployment:
             env["VIOLET_KIZUNA_RUNTIME_SECRET"] = (self.state / "kizuna" / "adapter-secret").read_text().strip()
         if manifest.get("mofubot_image"):
             env["MOFUBOT_IMAGE"] = manifest["mofubot_image"]
-            if not env.get("VIOLET_MOFUBOT_PUBLIC_URL") and getattr(self.args, "site_url", ""):
+            if (not env.get("VIOLET_MOFUBOT_PUBLIC_URL")
+                    and not dotenv_has_value(self.root / ".env", "VIOLET_MOFUBOT_PUBLIC_URL")
+                    and getattr(self.args, "site_url", "")):
                 env["VIOLET_MOFUBOT_PUBLIC_URL"] = self.args.site_url.rstrip("/") + "/mofubot"
             for name in MOFUBOT_SECRETS:
                 path = self.state / "mofubot" / name

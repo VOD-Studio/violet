@@ -671,6 +671,33 @@ class Transactions(unittest.TestCase):
             (self.deployment.state / "mofubot/updater-token").read_text().strip(),
         )
 
+    def test_compose_respects_mofubot_public_url_from_dotenv(self):
+        first = self.MOFUBOT + "a" * 64
+        self.deploy_mofubot_with_updater(bootstrap=first)
+        (self.production / ".env").write_text(
+            "secret=keep\nVIOLET_MOFUBOT_PUBLIC_URL=https://custom.example/bot\n"
+        )
+        captured = {}
+        real = DEPLOY.Deployment(self.args)
+        real.run = lambda cmd, *, env=None, **kw: captured.update(env=env) or subprocess.CompletedProcess(cmd, 0, "", "")
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("VIOLET_MOFUBOT_PUBLIC_URL", None)
+            real.compose(self.current(), "config")
+        self.assertNotIn("VIOLET_MOFUBOT_PUBLIC_URL", captured["env"])
+
+        # 空值或注释配置不视为已配置，仍自动按 site_url 推导。
+        (self.production / ".env").write_text(
+            "secret=keep\n# VIOLET_MOFUBOT_PUBLIC_URL=https://ignored.example/bot\nVIOLET_MOFUBOT_PUBLIC_URL=\n"
+        )
+        captured.clear()
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("VIOLET_MOFUBOT_PUBLIC_URL", None)
+            real.compose(self.current(), "config")
+        self.assertEqual(
+            captured["env"]["VIOLET_MOFUBOT_PUBLIC_URL"],
+            self.args.site_url.rstrip("/") + "/mofubot",
+        )
+
     def test_bootstrap_image_requires_digest(self):
         with self.assertRaisesRegex(DEPLOY.DeployError, "GHCR digest"):
             self.deploy_mofubot_with_updater(bootstrap="ghcr.io/vod-studio/mofubot:latest")
