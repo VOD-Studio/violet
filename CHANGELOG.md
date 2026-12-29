@@ -7,6 +7,30 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.56](https://github.com/VOD-Studio/violet/compare/v2.34.55...v2.34.56) (2026-12-29)
+
+
+### 新增
+
+* **chat:** 优化发消息链路、修复已移出联邦成员提及并支持机器人表情回应 ([e5547cb](https://github.com/VOD-Studio/violet/commit/e5547cb0c460923201d9a0cfbbf8313d161fc347))
+* **chat:** 支持私聊命令卡片、自动守护、表情回应并全面优化聊天与全站性能 ([4030cde](https://github.com/VOD-Studio/violet/commit/4030cde3bbf274018770b2363b81e6a9e63d112b))
+* **chat:** 私聊内联渲染可点选操作卡片并同步联邦卡片组件 0.1.6 ([34f2e8e](https://github.com/VOD-Studio/violet/commit/34f2e8e538678343a06a29740744aa49ddb3137f))
+* **mofubot:** 支持私聊跨群指令、交互式操作卡与自动守护任务 ([018c6de](https://github.com/VOD-Studio/violet/commit/018c6de322d6d9d9f38cabc514948d0c68fd9d76))
+
+
+### 修复
+
+* **chat:** 优化聊天预览与回应性能、修正链接与代码块排版并统一灵伴标签 ([64949b3](https://github.com/VOD-Studio/violet/commit/64949b3a12b46209f45c8c0849dbb3fc95400f60))
+* **chat:** 补齐历史未读页回执刷新、回应写前取消在途查询与回声尾随同步 ([bd87b72](https://github.com/VOD-Studio/violet/commit/bd87b725553ffa55061fbd549fba9bd6a1ae1d49))
+* **chat:** 补齐私聊指令权限复核、过滤邀请频道并解耦消息推送与水合失败 ([802092a](https://github.com/VOD-Studio/violet/commit/802092a99770d993020e8fbeb0cbe9ae5ca2a53f))
+* **deploy:** 为 MofuBot 容器补齐 MOFUBOT_PUBLIC_URL 以启用 Telegram 群应用 ([94a99aa](https://github.com/VOD-Studio/violet/commit/94a99aad8ffc62f8005a5b3997a8e1590f756f59))
+* **deploy:** 为 MofuBot 容器补齐 MOFUBOT_PUBLIC_URL 以启用 Telegram 群应用 ([900c347](https://github.com/VOD-Studio/violet/commit/900c34754787e2c61b59efc5cd6272ea9e4e179b))
+
+
+### 性能优化
+
+* **web:** 收敛全站高频轮询与全量缓存失效并优化 MofuBot 上传代理 ([321ad85](https://github.com/VOD-Studio/violet/commit/321ad85227c7f7eb0198e1dd9b999898ab275360))
+
 ## [2.34.55](https://github.com/VOD-Studio/violet/compare/v2.34.54...v2.34.55) (2026-12-29)
 
 ### 修复
