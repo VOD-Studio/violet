@@ -7,6 +7,14 @@
 
 v2.0.0 之前手工维护；v2.0.1 起由 [release-please](https://github.com/googleapis/release-please) 自动维护。分类由 `release-please-config.json` 的 `changelog-sections` 按 Conventional Commit type 归类。
 
+## [2.34.55](https://github.com/VOD-Studio/violet/compare/v2.34.54...v2.34.55) (2026-12-29)
+
+
+### 修复
+
+* **chat:** 切回会话时静态显示历史气泡和回复小结 ([54ea2d3](https://github.com/VOD-Studio/violet/commit/54ea2d37d3cee3c9110cf381c14b708f5723d348))
+* **chat:** 切回会话时静态显示历史气泡和回复小结 ([e2de11b](https://github.com/VOD-Studio/violet/commit/e2de11bd33afcb24c74eef5b220bf05e49f0c627))
+
 ## [2.34.54](https://github.com/VOD-Studio/violet/compare/v2.34.53...v2.34.54) (2026-12-29)
 
 
