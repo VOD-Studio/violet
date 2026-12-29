@@ -46,9 +46,10 @@ type roomSite struct {
 	live      []string
 	failLive  error
 
-	// kind 是会话的种类，owner 是群主，older 是更早的消息。
+	// kind 是会话的种类，owner 是群主，admin 是房间管理员，older 是更早的消息。
 	kind  domainchat.ConversationKind
 	owner shared.ID
+	admin shared.ID
 	older *domainchat.Message
 }
 
@@ -137,6 +138,8 @@ func (s *roomSite) FindMember(_ context.Context, conversation, user shared.ID) (
 	role := domainchat.MemberMember
 	if user.Equal(s.owner) {
 		role = domainchat.MemberOwner
+	} else if !s.admin.IsZero() && user.Equal(s.admin) {
+		role = domainchat.MemberAdmin
 	}
 	return domainchat.NewMember(conversation, user, role, time.Now())
 }
@@ -737,3 +740,40 @@ func TestRoomsStopRemainingChunksOnConflict(t *testing.T) {
 	assert.Empty(t, site.sent, "首片返回 Conflict 后不应继续发送后续分片")
 }
 
+func TestRoomsCheckAccess(t *testing.T) {
+	rooms, site, _, _ := roomSetup(t)
+	roomID := shared.NewID().String()
+	alice := site.users[0].GetID()
+	admin := shared.NewID()
+	bob := shared.NewID()
+	site.owner = alice
+	site.admin = admin
+	site.kind = domainchat.ConversationRoom
+
+	// 房主与房间管理员均有管理权限
+	got := rooms.CheckAccess(t.Context(), RoomRequest{ID: "r1", RoomID: roomID, UserID: alice.String()})
+	assert.Equal(t, RoomResult{Access: true, Manage: true, Name: "永无止境"}, got)
+	got = rooms.CheckAccess(t.Context(), RoomRequest{ID: "r1b", RoomID: roomID, UserID: admin.String()})
+	assert.Equal(t, RoomResult{Access: true, Manage: true, Name: "永无止境"}, got)
+
+	// 普通成员可访问但无管理权限
+	got = rooms.CheckAccess(t.Context(), RoomRequest{ID: "r2", RoomID: roomID, UserID: bob.String()})
+	assert.Equal(t, RoomResult{Access: true, Manage: false, Name: "永无止境"}, got)
+
+	// 频道只有站点管理员有管理权限
+	site.kind = domainchat.ConversationChannel
+	rooms.IsAdmin = func(u *domainuser.User) bool { return u.GetID().Equal(alice) }
+	got = rooms.CheckAccess(t.Context(), RoomRequest{ID: "r3", RoomID: roomID, UserID: alice.String()})
+	assert.Equal(t, RoomResult{Access: true, Manage: true, Name: "永无止境"}, got)
+	got = rooms.CheckAccess(t.Context(), RoomRequest{ID: "r4", RoomID: roomID, UserID: bob.String()})
+	assert.Equal(t, RoomResult{Access: true, Manage: false, Name: "永无止境"}, got)
+
+	// 推文评论区不是聊天室，拒绝访问
+	got = rooms.CheckAccess(t.Context(), RoomRequest{ID: "r5", RoomID: "tweet:42", UserID: alice.String()})
+	assert.Equal(t, RoomResult{Access: false}, got)
+
+	// 不在聊天室里时拒绝访问
+	site.member = false
+	got = rooms.CheckAccess(t.Context(), RoomRequest{ID: "r6", RoomID: roomID, UserID: alice.String()})
+	assert.Equal(t, RoomResult{Access: false}, got)
+}

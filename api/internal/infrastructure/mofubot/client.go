@@ -81,6 +81,7 @@ func (c *Client) Connect(ctx context.Context, site app.Site, functions []domain.
 		"emojis":        site.Emojis,
 		"songs":         site.Songs,
 		"grants":        site.Grants,
+		"rooms":         site.Rooms,
 		"link_url":      app.LinkPage,
 	}
 	var resp struct {
@@ -214,6 +215,10 @@ func (c *Client) FinishSong(ctx context.Context, id string, result app.SongResul
 
 func (c *Client) FinishGrants(ctx context.Context, id string, result app.GrantsResult) error {
 	return c.do(ctx, http.MethodPost, "/v1/site/grants/"+id+"/result", result, nil)
+}
+
+func (c *Client) FinishRoom(ctx context.Context, id string, result app.RoomResult) error {
+	return c.do(ctx, http.MethodPost, "/v1/site/rooms/"+id+"/result", result, nil)
 }
 
 type statusError struct {

@@ -120,3 +120,35 @@ func TestConnectDeclaresFiles(t *testing.T) {
 	require.Equal(t, "s1", siteID)
 	require.Contains(t, hello, `"files":true`)
 }
+
+func TestFinishRoomAndConnectRooms(t *testing.T) {
+	var hello, roomBody string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/site":
+			raw, err := io.ReadAll(r.Body)
+			require.NoError(t, err)
+			hello = string(raw)
+			_, _ = io.WriteString(w, `{"site_id":"s1"}`)
+		case "/v1/site/functions":
+			w.WriteHeader(http.StatusNoContent)
+		case "/v1/site/rooms/rm_1/result":
+			raw, err := io.ReadAll(r.Body)
+			require.NoError(t, err)
+			roomBody = string(raw)
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "key")
+	_, err := client.Connect(t.Context(), app.Site{Name: "站", URL: "https://example.com", Rooms: true}, nil)
+	require.NoError(t, err)
+	require.Contains(t, hello, `"rooms":true`)
+
+	err = client.FinishRoom(t.Context(), "rm_1", app.RoomResult{Access: true, Manage: true, Name: "茶话群"})
+	require.NoError(t, err)
+	require.JSONEq(t, `{"access":true,"manage":true,"name":"茶话群"}`, roomBody)
+}

@@ -261,6 +261,62 @@ func (r *Rooms) member(ctx context.Context, conversationID shared.ID) (*domainch
 	return bot, nil
 }
 
+// CheckAccess 核对一个用户现在能否看与管理指定聊天室，不缓存结果。
+// 聊天室不存在、自动账号不在其中或用户已离开时均返回 Access=false，不区分具体原因。
+func (r *Rooms) CheckAccess(ctx context.Context, req RoomRequest) RoomResult {
+	roomID, err := shared.ParseID(req.RoomID)
+	if err != nil {
+		return RoomResult{}
+	}
+	userID, err := shared.ParseID(req.UserID)
+	if err != nil {
+		return RoomResult{}
+	}
+	bot, err := r.member(ctx, roomID)
+	if err != nil {
+		return RoomResult{Error: &ResultError{Code: "internal", Message: "暂时无法核对聊天室成员"}}
+	}
+	if bot == nil {
+		return RoomResult{}
+	}
+	member, err := r.Members.FindMember(ctx, roomID, userID)
+	if shared.IsDomainError(err, shared.CodeNotFound) {
+		return RoomResult{}
+	}
+	if err != nil {
+		return RoomResult{Error: &ResultError{Code: "internal", Message: "暂时无法核对聊天室成员"}}
+	}
+	if member == nil || !member.IsActive() {
+		return RoomResult{}
+	}
+	conv, err := r.Members.FindByIDForMember(ctx, roomID, userID)
+	if shared.IsDomainError(err, shared.CodeNotFound) || shared.IsDomainError(err, shared.CodeForbidden) {
+		return RoomResult{}
+	}
+	if err != nil {
+		return RoomResult{Error: &ResultError{Code: "internal", Message: "暂时无法读取聊天室信息"}}
+	}
+	if conv == nil {
+		return RoomResult{}
+	}
+	var manage bool
+	switch conv.Kind() {
+	case domainchat.ConversationRoom:
+		manage = member.Role().IsAdmin()
+	case domainchat.ConversationChannel:
+		if r.IsAdmin != nil && r.Users != nil {
+			if users, err := r.Users.FindByIDs(ctx, []shared.ID{userID}); err == nil && len(users) > 0 {
+				manage = r.IsAdmin(users[0])
+			}
+		}
+	}
+	name := conv.Title()
+	if name == "" && conv.Kind() == domainchat.ConversationDirect {
+		name = "私聊"
+	}
+	return RoomResult{Access: true, Manage: manage, Name: clip(name, 200)}
+}
+
 // MessageSaved 见 appchat.MessageObserver。
 func (r *Rooms) MessageSaved(conversation *domainchat.Conversation, message appchat.MessageDTO, mentioned []shared.ID, edited bool) {
 	if message.Type == string(domainchat.MessageSystem) {
