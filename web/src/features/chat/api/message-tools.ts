@@ -187,3 +187,17 @@ export const useDecideBotApproval = (message: ChatMessage, approvalID: string) =
 			}),
 		onError: (error) => toast.error("没送到", { description: error.message }),
 	});
+
+/** 把推荐里的第 `index` 样放进自己的收藏，重复收下只留一条。 */
+export const useCollectBotPick = (message: ChatMessage) => {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: (index: number) =>
+			apiPost<null>(`${messagePath(message)}/picks/${index}/collect`),
+		onSuccess: () => {
+			toast.success("放进收藏了");
+			void qc.invalidateQueries({ queryKey: chatKeys.conversations() });
+		},
+		onError: (error) => toast.error("没收下", { description: error.message }),
+	});
+};

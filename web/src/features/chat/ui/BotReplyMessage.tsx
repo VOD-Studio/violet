@@ -11,6 +11,7 @@ import { isMessageJustArrived } from "../model/chat-live-replies";
 import type { BotReply, ChatMessage } from "../model/types";
 import { AgentApproval } from "./agent/AgentApproval";
 import { AgentChoices } from "./agent/AgentChoices";
+import { AgentPicks } from "./agent/AgentPicks";
 import { ChangedFiles } from "./agent/ChangedFiles";
 import { BotProcess, BotSourceStack } from "./BotProcess";
 import { ChatMessageContent, type ChatMessageContentProps } from "./ChatMessageContent";
@@ -200,7 +201,9 @@ export function BotReplyMessage({
 			{(!standalone || showProcess || unfinished) && (
 				<LakeBubble mine={false} {...bubble}>
 					{/* 有过程时宽度固定，内容变化不会让气泡忽宽忽窄 */}
-					<div className={cn("max-w-full", steps.length > 0 && "w-125")}>
+					<div
+						className={cn("max-w-full", (steps.length > 0 || reply?.picks) && "w-125")}
+					>
 						{sender}
 						{!standalone && replyPreview}
 						{process}
@@ -227,6 +230,14 @@ export function BotReplyMessage({
 							<AgentChoices
 								choices={reply.choices}
 								answered={answered}
+								onAnswer={answer ? (text) => answer(message, text) : undefined}
+							/>
+						)}
+						{settled && reply?.picks && (
+							<AgentPicks
+								message={message}
+								picks={reply.picks}
+								rise={fromStart}
 								onAnswer={answer ? (text) => answer(message, text) : undefined}
 							/>
 						)}
