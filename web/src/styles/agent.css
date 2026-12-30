@@ -1,94 +1,10 @@
 /*
- * 自动账号回答过程的小点、小助手与换行动画。
- * 图形在 features/chat/ui/agent/，这里只写动作：只有带 data-running 的会动，停下后是静止的样子。
+ * 灵伴回答过程里图标、小点和换行文字的动画，都只动位移、缩放和透明度。
+ * 图形在 features/chat/ui/agent/。
  */
-.ag-icon {
-	--ag-paper: oklch(from var(--ag-base) 0.985 0.012 h);
-	overflow: visible;
-	fill: none;
-	stroke-linecap: round;
-	stroke-linejoin: round;
-}
-
-/* 色相取自主题的分类色，明度和彩度另定：线条用的分类色铺成色块会发脏 */
-.ag-violet {
-	--ag-base: oklch(from var(--category-4) 0.65 0.18 calc(h - 14));
-}
-
-.ag-blue {
-	--ag-base: oklch(from var(--category-1) 0.65 0.17 calc(h - 4));
-}
-
-.ag-green {
-	--ag-base: oklch(from var(--category-3) 0.7 0.15 calc(h + 22));
-}
-
-.ag-orange {
-	--ag-base: oklch(from var(--category-2) 0.74 0.155 calc(h - 28));
-}
-
-.ag-icon .ag-base {
-	fill: var(--ag-base);
-}
-
-.ag-icon .ag-paper {
-	fill: var(--ag-paper);
-}
-
-.ag-icon .ag-s-paper {
-	stroke: var(--ag-paper);
-}
-
-.ag-icon * {
-	transform-box: fill-box;
-	transform-origin: center;
-}
-
-/* 进行中的小点统一用一种暖橙色，做的是什么事由动作和文字区分 */
-.ag-dots {
-	fill: oklch(from var(--category-2) 0.69 0.15 calc(h - 43));
-}
-
 @media (prefers-reduced-motion: no-preference) {
-	/* 换上来的动画弹一下；做完的图标落定一下 */
-	.ag-swap {
-		animation: ag-swap 0.4s cubic-bezier(0.3, 1.6, 0.5, 1);
-	}
-
-	@keyframes ag-swap {
-		from {
-			opacity: 0;
-			transform: scale(0.4) rotate(-20deg);
-		}
-	}
-
-	/* 新的一行从零高度展开，不把上面的内容顶得一跳 */
-	.ag-row {
-		display: grid;
-		grid-template-rows: 1fr;
-		animation: ag-row 0.24s ease-out;
-	}
-
-	.ag-row > * {
-		min-height: 0;
-	}
-
-	@keyframes ag-row {
-		from {
-			grid-template-rows: 0fr;
-			opacity: 0;
-		}
-	}
-
 	.ag-label {
 		animation: ag-label 0.32s ease-out;
-	}
-
-	/* 进行中的文字换上来以后还要继续扫光，两个动画得写在一起，否则会互相覆盖 */
-	.ag-label.chat-bot-working {
-		animation:
-			ag-label 0.32s ease-out,
-			chat-bot-working 1.8s linear infinite;
 	}
 
 	@keyframes ag-label {
@@ -98,86 +14,58 @@
 		}
 	}
 
-	/* ---- 小助手的动作 ---- */
-
-	[data-running] .ag-blink {
-		animation: ag-blink 3.4s infinite;
+	/* 想的时候一胀一缩 */
+	.ag-think {
+		animation: ag-think 1.7s ease-in-out infinite;
 	}
 
-	@keyframes ag-blink {
+	@keyframes ag-think {
 		0%,
-		44%,
-		50%,
-		92%,
 		100% {
-			transform: scaleY(1);
+			transform: scale(1);
 		}
-		47%,
-		96% {
-			transform: scaleY(0.1);
+		40% {
+			transform: scale(1.12, 0.9);
+		}
+		65% {
+			transform: scale(0.93, 1.1);
 		}
 	}
 
-	[data-running] .ag-look {
-		animation: ag-look 3s ease-in-out infinite;
+	/* 查东西时四处看 */
+	.ag-look {
+		animation: ag-look 1.5s ease-in-out infinite;
 	}
 
 	@keyframes ag-look {
-		0%,
-		100% {
-			transform: translateX(0);
-		}
-		15%,
-		40% {
-			transform: translateX(-1.8px);
-		}
-		60%,
-		85% {
-			transform: translateX(1.8px);
-		}
-	}
-
-	/* 忙着的助手绕着小圈找 */
-	[data-running] .ag-roam {
-		animation: ag-roam 2.4s ease-in-out infinite;
-	}
-
-	@keyframes ag-roam {
-		0%,
-		100% {
-			transform: translate(-1.5px, 0) rotate(-6deg);
-		}
 		25% {
-			transform: translate(1px, -1.8px) rotate(4deg);
+			transform: translate(3px, -2px);
 		}
 		50% {
-			transform: translate(2px, 0.6px) rotate(8deg);
+			transform: translate(0, 2px);
 		}
 		75% {
-			transform: translate(0, 1.8px) rotate(-2deg);
+			transform: translate(-3px, -1px);
 		}
 	}
 
-	/* ---- 正在做事的小点 ---- */
-
-	/* 换一件事时聚成一点，再散开成新的阵形 */
-	.wd-gather {
-		animation: wd-gather 0.18s ease-in forwards;
+	.ag-write {
+		animation: ag-write 0.9s ease-in-out infinite;
 	}
 
-	.wd-spread {
-		animation: wd-spread 0.32s cubic-bezier(0.3, 1.4, 0.5, 1);
-	}
-
-	@keyframes wd-gather {
-		to {
-			transform: scale(0.12);
+	@keyframes ag-write {
+		50% {
+			transform: translateX(3px);
 		}
 	}
 
-	@keyframes wd-spread {
-		from {
-			transform: scale(0.12);
+	.ag-bob {
+		animation: ag-bob 1.3s ease-in-out infinite;
+	}
+
+	@keyframes ag-bob {
+		50% {
+			transform: translateY(-3px);
 		}
 	}
 
@@ -234,72 +122,9 @@
 			transform: translate(5.4px, -1.8px) scale(0.78);
 		}
 	}
-
-	/* 对角的两个点错身换位，两对轮流来。换完和原来看着一样，所以每次都从头播 */
-	.wd-swap {
-		animation: wd-swap 2.4s ease-in-out infinite;
-	}
-
-	.wd-later {
-		animation-delay: -1.2s;
-	}
-
-	@keyframes wd-swap {
-		0%,
-		6% {
-			transform: translate(-5.4px, -5.4px);
-		}
-		24% {
-			transform: translate(1.9px, -1.9px);
-		}
-		42%,
-		100% {
-			transform: translate(5.4px, 5.4px);
-		}
-	}
-
-	.wd-wave {
-		animation: wd-wave 0.9s ease-in-out infinite alternate;
-	}
-
-	@keyframes wd-wave {
-		from {
-			transform: translateY(4.6px);
-		}
-		to {
-			transform: translateY(-4.6px);
-		}
-	}
-
-	/* ---- 分头去做的助手 ---- */
-
-	/* 光点沿连线跑向还在忙的助手 */
-	.ag-courier {
-		offset-rotate: 0deg;
-		animation: ag-courier 1.8s cubic-bezier(0.5, 0, 0.4, 1) infinite;
-	}
-
-	@keyframes ag-courier {
-		0% {
-			offset-distance: 0%;
-			opacity: 0;
-		}
-		15%,
-		80% {
-			opacity: 1;
-		}
-		100% {
-			offset-distance: 100%;
-			opacity: 0;
-		}
-	}
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.ag-courier {
-		visibility: hidden;
-	}
-
 	/* 不动的时候各停在一处，不叠成一个点 */
 	.wd-orbit-0 {
 		transform: translateX(-7px);
@@ -307,9 +132,5 @@
 
 	.wd-orbit-2 {
 		transform: translateX(7px);
-	}
-
-	.wd-swap {
-		transform: translate(-5.4px, -5.4px);
 	}
 }

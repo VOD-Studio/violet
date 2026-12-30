@@ -1,4 +1,6 @@
+import { iconProps } from "@violet/ui";
 import { cn } from "cn";
+import { CircleAlert } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useStreamedText } from "../hooks/use-streamed-text";
 import { botSteps, isBotReplyActive } from "../lib/bot-process";
@@ -79,17 +81,20 @@ export interface BotReplyMessageProps
 	emote?: ChatMessage["custom_emote"];
 	onImage?: ChatMessageContentProps["onImage"];
 	replyPreview?: ReactNode;
+	/** 发送者名字，和过程、正文同在一个气泡里。 */
+	sender?: ReactNode;
 	/** 正文只有表情时的放大展示，代替气泡。 */
 	standalone?: ReactNode;
 }
 
-/** 自动账号的文字消息：过程在气泡上方，正文的展示规则和普通消息相同。 */
+/** 灵伴的文字消息：名字、过程、正文和来源同在一个气泡里，正文的展示规则和普通消息相同。 */
 export function BotReplyMessage({
 	message,
 	viewerID,
 	emote,
 	onImage,
 	replyPreview,
+	sender,
 	standalone,
 	...bubble
 }: BotReplyMessageProps) {
@@ -102,51 +107,63 @@ export function BotReplyMessage({
 	const { text, fade, writing } = useStreamedText(message.content ?? "", live, fromStart);
 	const unfinished = reply?.status === "failed" || stalled;
 	const showProcess = steps.length > 0 || (live && !message.content);
+	const process = (
+		<ProcessPresence visible={showProcess}>
+			<BotProcess
+				steps={steps}
+				live={live}
+				// 刚开始时后端省略正文
+				writing={Boolean(message.content)}
+			/>
+		</ProcessPresence>
+	);
+	const ending = unfinished ? (
+		<span className="flex min-h-10.5 items-center gap-2.5 rounded-[17px] bg-(--chat-quote,var(--secondary)) px-3.5 text-sm">
+			<CircleAlert {...iconProps(16, "shrink-0 text-destructive")} aria-hidden />
+			没有写完
+		</span>
+	) : (
+		live && "正在回复"
+	);
 	return (
 		<div
 			data-testid="bot-reply"
-			className="flex w-full min-w-0 max-w-full flex-col items-start text-start"
+			className="flex w-full min-w-0 max-w-full flex-col items-start gap-1.5 text-start"
 		>
-			<ProcessPresence visible={showProcess}>
-				<BotProcess
-					steps={steps}
-					live={live}
-					// 刚开始时后端省略正文
-					writing={Boolean(message.content)}
-				/>
-			</ProcessPresence>
-			{standalone}
-			{text && !standalone && (
+			{(!standalone || showProcess || unfinished) && (
 				<BubbleShell mine={false} {...bubble}>
-					{replyPreview}
-					<ChatMessageContent
-						content={text}
-						fade={fade}
-						emote={emote}
-						mentions={message.mentions}
-						onImage={onImage}
-						variant="bot"
-						viewerID={viewerID}
-						// 还没写完的网址不去取预览
-						separateLinkCards={
-							live || writing
-								? { links: [], linkOnly: false, displayContent: text }
-								: undefined
-						}
-					/>
+					{/* 有过程时宽度固定，内容变化不会让气泡忽宽忽窄 */}
+					<div className={cn("max-w-full", steps.length > 0 && "w-125")}>
+						{sender}
+						{!standalone && replyPreview}
+						{process}
+						{text && !standalone && (
+							<div className={cn(showProcess && "mt-2")}>
+								<ChatMessageContent
+									content={text}
+									fade={fade}
+									emote={emote}
+									mentions={message.mentions}
+									onImage={onImage}
+									variant="bot"
+									viewerID={viewerID}
+									// 还没写完的网址不去取预览
+									separateLinkCards={
+										live || writing
+											? { links: [], linkOnly: false, displayContent: text }
+											: undefined
+									}
+								/>
+							</div>
+						)}
+						{!live && !writing && message.content && <BotSourceStack steps={steps} />}
+						<div role="status" className={unfinished ? "not-first:mt-2" : "sr-only"}>
+							{ending}
+						</div>
+					</div>
 				</BubbleShell>
 			)}
-			{!live && !writing && message.content && (
-				<div className="mt-1 w-full min-w-0 empty:hidden">
-					<BotSourceStack steps={steps} />
-				</div>
-			)}
-			<p
-				role="status"
-				className={unfinished ? "text-xs text-muted-foreground not-first:mt-1" : "sr-only"}
-			>
-				{unfinished ? "没有写完" : live ? "正在回复" : ""}
-			</p>
+			{standalone}
 		</div>
 	);
 }

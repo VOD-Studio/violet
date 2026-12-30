@@ -24,7 +24,7 @@ export function BotSourceIcon({ url, className }: BotSourceIconProps) {
 		<span
 			aria-hidden="true"
 			className={cn(
-				"relative inline-flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-[10px] leading-none font-semibold text-muted-foreground",
+				"relative inline-flex size-5.5 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-selected text-[11px] leading-none font-semibold text-muted-foreground",
 				className,
 			)}
 		>
@@ -55,18 +55,18 @@ export interface BotSourceListProps {
 /** 列出来源网页，点击在新标签页打开。 */
 export function BotSourceList({ sources, className }: BotSourceListProps) {
 	return (
-		<ul className={cn("flex flex-col rounded-lg bg-muted/60 p-1", className)}>
+		<ul className={cn("flex flex-col gap-0.5", className)}>
 			{sources.map((source) => (
 				<li key={source.url}>
 					<a
 						href={source.url}
 						target="_blank"
 						rel="noopener noreferrer"
-						className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1 transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+						className="-mx-2 flex min-h-9.5 min-w-0 items-center gap-2.5 rounded-xl px-2 py-0.5 transition-colors hover:bg-(--chat-quote,var(--secondary)) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
 					>
-						<BotSourceIcon url={source.url} className="bg-background" />
+						<BotSourceIcon url={source.url} />
 						<span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-baseline sm:gap-3">
-							<span className="min-w-0 truncate text-foreground sm:flex-1">
+							<span className="min-w-0 truncate text-sm font-medium text-foreground sm:flex-1">
 								{source.title || sourceHost(source.url)}
 							</span>
 							<span className="min-w-0 truncate text-xs sm:max-w-2/5 sm:shrink-0">
