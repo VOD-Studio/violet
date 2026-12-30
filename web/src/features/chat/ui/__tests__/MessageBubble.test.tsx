@@ -16,6 +16,7 @@ import {
 } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { type MessageActions, MessageActionsProvider } from "../../hooks/use-message-actions";
 import type { OutgoingMessage } from "../../model/chat-outbox";
 import type { ChatMessage, ChatReadPosition, ConversationKind } from "../../model/types";
 import { MessageBubble, type MessageBubbleProps } from "../MessageBubble";
@@ -1131,6 +1132,46 @@ describe("MessageBubble 移动端消息操作", () => {
 		selection.mockRestore();
 		expect(fireEvent.contextMenu(article)).toBe(false);
 		expect(await screen.findByRole("menu")).toBeTruthy();
+	});
+
+	it("别人的消息能选个原因举报，Esc 先退回菜单；自己的不能", async () => {
+		const report = vi.fn();
+		const actions: MessageActions = {
+			forward: vi.fn(),
+			pinnedIDs: new Set(),
+			canStopAny: false,
+			openWork: vi.fn(),
+			report,
+		};
+		const bubble = (viewer: string) => (
+			<MessageActionsProvider value={actions}>
+				<MessageBubble
+					animateIn={false}
+					conversationKind="room"
+					currentUserID={viewer}
+					emoteMap={{}}
+					highlighted={false}
+					message={plainMessage()}
+					onImage={() => {}}
+					showSender
+					showSenderName
+				/>
+			</MessageActionsProvider>
+		);
+		const { unmount } = render(bubble("viewer"));
+		const open = () => fireEvent.contextMenu(screen.getByTestId("chat-message-m_touch"));
+		open();
+		fireEvent.click(await screen.findByRole("menuitem", { name: "举报" }));
+		fireEvent.keyDown(screen.getByRole("menuitem", { name: "广告或骗钱" }), { key: "Escape" });
+		fireEvent.click(screen.getByRole("menuitem", { name: "举报" }));
+		fireEvent.click(screen.getByRole("menuitem", { name: "骂人或骚扰" }));
+		expect(report.mock.calls[0][0].id).toBe("m_touch");
+		expect(report.mock.calls[0][1]).toBe("骂人或骚扰");
+		unmount();
+		render(bubble(plainMessage().sender.id));
+		open();
+		await screen.findByRole("menu");
+		expect(screen.queryByRole("menuitem", { name: "举报" })).toBeNull();
 	});
 
 	it("焦点在消息上时回车开菜单、R 回复、E 停在回应上，Esc 把焦点还给消息", async () => {

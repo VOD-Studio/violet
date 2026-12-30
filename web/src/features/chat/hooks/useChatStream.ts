@@ -223,11 +223,13 @@ export const useChatStream = () => {
 					}
 					return;
 				}
-				if (payload.type === "pins.updated") {
+				if (payload.type === "pins.updated" || payload.type === "management.updated") {
 					const { conversation_id } = payload.data;
 					if (typeof conversation_id === "string") {
+						const key =
+							payload.type === "pins.updated" ? chatKeys.pins : chatKeys.management;
 						void queryClient.invalidateQueries({
-							queryKey: chatKeys.pins(conversation_id),
+							queryKey: key(conversation_id),
 						});
 					}
 					return;

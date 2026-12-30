@@ -95,7 +95,7 @@ export function MemberList({
 			{conversation.kind !== "saved" && (
 				<LeaveRow
 					id={conversation.id}
-					kind={conversation.kind}
+					kind={conversation.removed ? "removed" : conversation.kind}
 					owner={me?.role === "owner" && members.length > 1}
 					onLeft={onLeft}
 				/>
@@ -191,6 +191,7 @@ function ActionRow({
 }
 
 const LEAVING = {
+	removed: ["从列表拿掉", "之前的消息也不能再看了。"],
 	room: ["离开这个群", "以后要有人拉你才能再进来。"],
 	channel: ["离开频道", "想回来时在公开频道里再点加入。"],
 	direct: ["不再显示这个私聊", "对方那边的消息还在。"],
@@ -242,7 +243,7 @@ function LeaveRow({
 								})
 							}
 						>
-							离开
+							{kind === "removed" ? "拿掉" : "离开"}
 						</WaterButton>
 					</div>
 				</div>

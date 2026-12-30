@@ -5,6 +5,7 @@ import { type KeyboardEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useFileDrop } from "../hooks/use-file-drop";
 import { type UseMessageComposerOptions, useMessageComposer } from "../hooks/use-message-composer";
+import { useSecondsLeft } from "../hooks/use-seconds-left";
 import { useVoiceHold } from "../hooks/use-voice-hold";
 import { CHAT_FILE_ACCEPT, sortChatFiles } from "../lib/chat-file";
 import { isGroupKind } from "../lib/conversation";
@@ -21,11 +22,13 @@ import { PollDialog } from "./tools/PollDialog";
 import { VoiceHoldButton, VoiceRecorderBar } from "./VoiceRecorder";
 
 /** 输入栏：回复、待发的文件和文字在同一块底上，右端的圆钮录音或发送。 */
-export interface MessageComposerProps extends UseMessageComposerOptions {
+export interface MessageComposerProps extends Omit<UseMessageComposerOptions, "hold"> {
 	/** 当前会话的展示名，用于群聊和私信输入提示。 */
 	conversationTitle?: string;
 	/** 拖文件进来的接收范围，须是定位元素；不传时不接收拖放。 */
 	dropTarget?: HTMLElement | null;
+	/** 自己受慢速模式限制时，到 `until`（毫秒时间戳）才能再发。 */
+	slowMode?: { until: number };
 }
 
 export function MessageComposer({
@@ -39,7 +42,9 @@ export function MessageComposer({
 	replyTarget,
 	onCancelReply,
 	onMessageSent,
+	slowMode,
 }: MessageComposerProps) {
+	const slowWait = useSecondsLeft(slowMode?.until ?? 0);
 	const composer = useMessageComposer({
 		inputRef,
 		conversationID,
@@ -49,6 +54,11 @@ export function MessageComposer({
 		replyTarget,
 		onCancelReply,
 		onMessageSent,
+		hold: (count) => {
+			if (!slowMode) return undefined;
+			if (slowWait > 0) return `慢速模式，${slowWait} 秒后能再发`;
+			return count > 1 ? "慢速模式下一次只能发一条" : undefined;
+		},
 	});
 	const fileInputRef = useRef<HTMLInputElement>(null);
 	const mediaInputRef = useRef<HTMLInputElement>(null);
@@ -89,13 +99,15 @@ export function MessageComposer({
 	const placeholder =
 		composer.files.length > 0
 			? "加一句说明"
-			: conversationKind === "saved"
-				? "写给自己"
-				: conversationKind === "channel"
-					? `在 ${conversationTitle} 说点什么`
-					: conversationTitle
-						? `发给 ${conversationTitle}`
-						: "发送消息";
+			: slowWait > 0
+				? `慢速模式，${slowWait} 秒后能再发`
+				: conversationKind === "saved"
+					? "写给自己"
+					: conversationKind === "channel"
+						? `在 ${conversationTitle} 说点什么`
+						: conversationTitle
+							? `发给 ${conversationTitle}`
+							: "发送消息";
 
 	return (
 		<div

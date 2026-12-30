@@ -1,4 +1,3 @@
-import { formatTime } from "@shared/ui/audio-preview/utils/format";
 import { iconProps } from "@violet/ui";
 import type { LucideIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
@@ -16,7 +15,7 @@ export function ComposerGate({
 	action,
 }: {
 	icon: LucideIcon;
-	title: string;
+	title: ReactNode;
 	detail: ReactNode;
 	/** 右边的按钮，例如加入频道。 */
 	action?: ReactNode;
@@ -43,15 +42,26 @@ export function ComposerGate({
 	);
 }
 
-const DAY = 86_400_000;
+const HOUR = 3_600_000;
 
-/** 离解除禁言还有多久，一天以内逐秒倒数。读屏只念一次大致时间。 */
+/** 一小时以内写到秒，再久的只写大致时间。 */
+function timeLeft(ms: number) {
+	const seconds = Math.max(0, Math.ceil(ms / 1000));
+	if (seconds < 60) return `${seconds} 秒`;
+	if (seconds < 3600)
+		return `${Math.floor(seconds / 60)} 分 ${String(seconds % 60).padStart(2, "0")} 秒`;
+	return seconds < 86_400
+		? `${Math.round(seconds / 3600)} 小时`
+		: `${Math.round(seconds / 86_400)} 天`;
+}
+
+/** 离解除禁言还有多久，一小时以内逐秒倒数。读屏只念一次大致时间。 */
 export function SilenceCountdown({ until }: { until: string }) {
 	const deadline = Date.parse(until);
 	const [now, setNow] = useState(() => Date.now());
 	const remaining = deadline - now;
-	const ticking = remaining > 0 && remaining < DAY;
-	// 一天以上时每分钟看一次，好在进入最后一天时开始倒数
+	const ticking = remaining > 0 && remaining < HOUR;
+	// 更久时每分钟看一次，好在进入最后一小时时开始倒数
 	const interval = ticking ? 1000 : remaining > 0 ? 60_000 : 0;
 	useEffect(() => {
 		if (!interval) return;
@@ -59,11 +69,12 @@ export function SilenceCountdown({ until }: { until: string }) {
 		return () => window.clearInterval(timer);
 	}, [interval]);
 	const [summary] = useState(() => `${formatSilenceUntil(until)}解除`);
-	if (!ticking) return summary;
 	return (
 		<>
 			<span className="sr-only">{summary}</span>
-			<span aria-hidden="true">{formatTime(Math.ceil(remaining / 1000))} 后解除</span>
+			<span aria-hidden="true" className="tabular-nums">
+				还剩 {timeLeft(remaining)}
+			</span>
 		</>
 	);
 }

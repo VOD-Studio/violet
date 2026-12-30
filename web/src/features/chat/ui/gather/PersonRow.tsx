@@ -10,7 +10,7 @@ const ROW =
 	"flex h-16 w-full items-center gap-3.25 rounded-[20px] px-3 text-left hover:bg-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-50";
 
 /** 多选用的圆勾。 */
-export function PickMark({ checked }: { checked: boolean }) {
+export function PickMark({ checked, className }: { checked: boolean; className?: string }) {
 	const still = useReducedMotion();
 	const shown = useRef(checked);
 	const changed = shown.current !== checked;
@@ -27,6 +27,7 @@ export function PickMark({ checked }: { checked: boolean }) {
 			className={cn(
 				"grid size-6 shrink-0 place-items-center rounded-full transition-colors",
 				checked ? "bg-primary text-primary-foreground" : "bg-selected text-transparent",
+				className,
 			)}
 		>
 			<Check className="size-3.75" strokeWidth={2.6} />

@@ -511,6 +511,8 @@ export const ConversationRow = memo(function ConversationRow({
 						<span className="text-destructive">草稿：</span>
 						{draft}
 					</>
+				) : conversation.removed ? (
+					"你被移出了房间"
 				) : conversation.last_message ? (
 					<>
 						{isGroupKind(conversation.kind) &&

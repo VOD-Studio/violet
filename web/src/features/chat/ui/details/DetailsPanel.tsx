@@ -13,7 +13,7 @@ import { ConversationAvatar } from "../ConversationAvatar";
 import { GatherPanel } from "../gather/GatherPanel";
 import { SidePanel } from "../SidePanel";
 import { MemberList } from "./MemberList";
-import { RoomSettings } from "./RoomSettings";
+import { RoomManagement } from "./RoomManagement";
 import { SharedFiles } from "./SharedFiles";
 import { SharedMedia } from "./SharedMedia";
 
@@ -33,7 +33,7 @@ export interface DetailsPanelProps {
 
 type Tab = "people" | "media" | "files" | "manage";
 
-/** 会话资料：右边滑进来的一栏，看成员、图片和文件，群主在这里管群。放进 `AnimatePresence`。 */
+/** 会话资料：右边滑进来的一栏，看成员、图片和文件，房主和房管在这里管理。放进 `AnimatePresence`。 */
 export function DetailsPanel({
 	conversation,
 	currentUserID,
@@ -52,7 +52,7 @@ export function DetailsPanel({
 	const pin = useSetConversationPinned();
 	const recent = useRecentPeople(useChatConversations().data?.data ?? [], currentUserID);
 	const me = members.find(({ user }) => user.id === currentUserID);
-	const { archived, writable, owner } = ownRights({ conversation, me });
+	const { archived, writable, owner, manager } = ownRights({ conversation, me });
 	const room = conversation.kind === "room";
 	const { federation } = conversation;
 	const segments: { value: Tab; label: string }[] = [
@@ -60,7 +60,8 @@ export function DetailsPanel({
 		{ value: "media", label: "图片" },
 		{ value: "files", label: "文件" },
 	];
-	if (room && owner) segments.push({ value: "manage", label: "管理" });
+	if ((room && manager) || (conversation.kind === "channel" && canManageChannel && !archived))
+		segments.push({ value: "manage", label: "管理" });
 	// 群主让出去或群归档以后管理页就没有了
 	const shown = segments.some(({ value }) => value === tab) ? tab : "people";
 
@@ -132,7 +133,13 @@ export function DetailsPanel({
 					) : shown === "files" ? (
 						<SharedFiles conversationID={conversation.id} />
 					) : (
-						<RoomSettings key={conversation.title} conversation={conversation} />
+						<RoomManagement
+							conversation={conversation}
+							currentUserID={currentUserID}
+							members={members}
+							canManageChannel={canManageChannel}
+							owner={owner}
+						/>
 					)}
 				</div>
 			</ScrollArea>
@@ -144,6 +151,7 @@ export function DetailsPanel({
 							id: conversation.id,
 							title: conversationLabel(conversation, currentUserID),
 							memberIDs: new Set(members.map(({ user }) => user.id)),
+							needsApproval: conversation.join_approval === true && !manager,
 							canInviteRemote:
 								owner &&
 								writable &&
@@ -171,7 +179,8 @@ export function DetailsPanel({
 	);
 }
 
-function describe({ kind, federation }: ChatConversation, count: number) {
+function describe({ kind, federation, removed }: ChatConversation, count: number) {
+	if (removed) return "你已经不在这个房间";
 	if (kind === "channel") return "谁都能来聊两句的地方";
 	if (kind === "direct") return "一对一私聊";
 	if (kind === "saved") return "收藏的消息和写给自己的便签都在这里";

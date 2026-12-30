@@ -9,6 +9,8 @@ export interface MessageActions {
 	/** 置顶或取消置顶，没有权限时省略。 */
 	togglePin?: (message: ChatMessage) => void;
 	pinnedIDs: ReadonlySet<string>;
+	/** 交给房主和房管看，只有群和频道里有。 */
+	report?: (message: ChatMessage, reason: string) => void;
 	/** 以自己的身份引用这条消息回一句，不能发言时省略。 */
 	answer?: (message: ChatMessage, text: string) => void;
 	/** 能让别人叫来的灵伴停下。 */

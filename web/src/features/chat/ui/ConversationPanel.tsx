@@ -7,13 +7,14 @@ import type { PagedResponse } from "@shared/api/types";
 import type { RichTextInputHandle } from "@shared/ui/rich-text-input/RichTextInput";
 import type { VideoSnapshot } from "@shared/ui/video-preview";
 import { type InfiniteData, useQueryClient } from "@tanstack/react-query";
-import { Archive, Pin, VolumeX } from "lucide-react";
+import { Pin } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { chatKeys } from "../api/keys";
 import { useCollectMessage } from "../api/message-tools";
 import { useChatMembers, useChatMessages, useDeleteChatMessage } from "../api/queries";
+import { useReportMessage } from "../api/room-management";
 import { useAppendDraft, useChatDraftField } from "../hooks/use-chat-draft";
 import { ChatMotionProvider, useTimelineMotion } from "../hooks/use-chat-motion";
 import { useComposerDock } from "../hooks/use-composer-dock";
@@ -33,15 +34,16 @@ import { conversationLabel, isGroupKind } from "../lib/conversation";
 import { mergeLiveReplies } from "../lib/live-messages";
 import { canPinMessages } from "../lib/message-tools";
 import { flyPin } from "../lib/pin-flight";
+import { speakingBlock } from "../lib/speaking-block";
 import { useChatLiveReplies } from "../model/chat-live-replies";
 import { retryChatMessage, useChatOutbox } from "../model/chat-outbox";
 import { rememberRemoved } from "../model/removed-messages";
 import type { ChatConversation, ChatMedia, ChatMessage, ChatUser } from "../model/types";
 import { ChatAppearanceProvider } from "./appearance/ChatAppearanceProvider";
+import { BlockedComposer } from "./BlockedComposer";
 import { BotWorkPanel } from "./BotWorkPanel";
 import { ChatMediaLightboxes, type ChatMediaLightboxesHandle } from "./ChatMediaLightboxes";
 import type { ChatMessageContentProps } from "./ChatMessageContent";
-import { ComposerGate, SilenceCountdown } from "./ComposerGate";
 import { ConversationAvatar } from "./ConversationAvatar";
 import { ConversationHeader } from "./ConversationHeader";
 import { ConversationMessageSearch } from "./ConversationMessageSearch";
@@ -229,7 +231,6 @@ export function ConversationPanel({
 	]);
 	const { messageRefs, highlightedID, jumpTo, scrollToBottom, animateInIds } = scroll;
 
-	const readOnly = Boolean(conversation.archived_at || conversation.federation?.read_only);
 	const currentMember = useMemo(
 		() => members.find((member) => member.user.id === currentUserID),
 		[members, currentUserID],
@@ -259,12 +260,29 @@ export function ConversationPanel({
 		const timer = window.setTimeout(
 			() => {
 				setSilenceNow(Date.now());
+				toast.success("可以说话了");
 				void qc.invalidateQueries({ queryKey: chatKeys.members(conversation.id) });
 			},
 			Math.min(remaining + 500, 2_147_483_647),
 		);
 		return () => window.clearTimeout(timer);
 	}, [conversation.id, currentMember, qc]);
+	const block = speakingBlock(conversation, currentMember, silenced);
+	const readOnly = block === "archived" || block === "removed";
+	const slowSeconds =
+		currentMember?.role === "member" ? (conversation.slow_mode_seconds ?? 0) : 0;
+	const slowMode = useMemo(() => {
+		if (!slowSeconds) return undefined;
+		const last = [...latestMessages]
+			.reverse()
+			.find(
+				({ id, sender, type }) =>
+					sender.id === currentUserID &&
+					type !== "system" &&
+					pendingByID.get(id)?.status !== "failed",
+			);
+		return { until: last ? Date.parse(last.created_at) + slowSeconds * 1000 : 0 };
+	}, [slowSeconds, latestMessages, currentUserID, pendingByID]);
 	const registerMessageNode = useCallback(
 		(messageID: string, node: HTMLElement | null) => {
 			messageRefs.current[messageID] = node;
@@ -298,6 +316,9 @@ export function ConversationPanel({
 		"message" | "beside"
 	> | null>(null);
 	const collect = useCollectMessage().mutate;
+	const report = useReportMessage().mutate;
+	const reportable = isGroupKind(conversation.kind) && !conversation.removed;
+	const keepers = conversation.kind === "channel" ? "站长" : "房主和房管";
 	const saved = conversation.kind === "saved";
 	const panelRef = useRef<HTMLDivElement | null>(null);
 	const flyingPin = useRef<HTMLSpanElement>(null);
@@ -334,7 +355,7 @@ export function ConversationPanel({
 	const [work, setWork] = useState<{ messageID: string; at?: BotWorkPlace } | null>(null);
 	const workMessage = work && messages.find(({ id }) => id === work.messageID);
 	const sendAnswer = useSendAnswer(conversation.id, currentMember?.user);
-	const answer = readOnly || silenced ? undefined : sendAnswer;
+	const answer = block ? undefined : sendAnswer;
 	const answers = useMemo(
 		() =>
 			new Map(
@@ -353,10 +374,28 @@ export function ConversationPanel({
 			togglePin,
 			pinnedIDs,
 			answer,
+			report: !reportable
+				? undefined
+				: (message, reason) =>
+						report(
+							{ message, reason },
+							{ onSuccess: () => toast.success(`已经交给${keepers}看`) },
+						),
 			canStopAny: canManageMessages && conversation.kind !== "direct",
 			openWork: (message, at) => setWork({ messageID: message.id, at }),
 		}),
-		[saved, collect, togglePin, pinnedIDs, answer, canManageMessages, conversation.kind],
+		[
+			saved,
+			collect,
+			togglePin,
+			pinnedIDs,
+			answer,
+			canManageMessages,
+			conversation.kind,
+			reportable,
+			report,
+			keepers,
+		],
 	);
 	const appendDraft = useAppendDraft(conversation.id);
 	const [drafted, setDrafted] = useState(0);
@@ -397,10 +436,9 @@ export function ConversationPanel({
 
 	const bubbleProps = (message: ChatMessage, place: MessagePlace) => {
 		const sending = pendingByID.get(message.id);
-		// 其他站点还没写完的回复不能操作
 		const unfinished = message.id in (liveReplies ?? {});
 		const mine = message.sender.id === currentUserID;
-		const interactionLocked = readOnly || silenced || unfinished;
+		const interactionLocked = block !== undefined || unfinished;
 		return {
 			animateIn: animateInIds.has(message.id),
 			conversationKind: conversation.kind,
@@ -426,7 +464,7 @@ export function ConversationPanel({
 			onImages: handleImages,
 			onVideo: handleVideo,
 			onMention: handleMention,
-			// 归档会话与被禁言期间只读：不能回复、编辑或增删回应。
+			// 不能说话时只读：不能回复、编辑或增删回应。
 			readOnly: interactionLocked,
 			onReplyMessage: !interactionLocked && !sending ? handleReplyMessage : undefined,
 			onReplyToMessage:
@@ -518,9 +556,7 @@ export function ConversationPanel({
 												currentUserID={currentUserID}
 												unreadDividerAfterID={scroll.unreadDividerAfterID}
 												registerNode={registerMessageNode}
-												onReedit={
-													readOnly || silenced ? undefined : handleReedit
-												}
+												onReedit={block ? undefined : handleReedit}
 												renderMessage={(message, place) => (
 													<MessageBubble
 														{...bubbleProps(message, place)}
@@ -530,36 +566,13 @@ export function ConversationPanel({
 										</MessageAnswersProvider>
 									</MessageReadersProvider>
 								</ConversationMessageViewport>
-								{conversation.federation?.read_only ? (
-									<ComposerGate
-										icon={Archive}
-										title="这里归档了"
-										detail="跨站已经断开，还能翻以前的消息，不能再说话"
-									/>
-								) : conversation.archived_at ? (
-									<ComposerGate
-										icon={Archive}
-										title="这里归档了"
-										detail="还能翻以前的消息，不能再说话"
-									/>
-								) : silenced ? (
-									<ComposerGate
-										icon={VolumeX}
-										title="你被禁言了"
-										detail={
-											<>
-												{currentMember?.silenced_until ? (
-													<SilenceCountdown
-														key={currentMember.silenced_until}
-														until={currentMember.silenced_until}
-													/>
-												) : (
-													"一直不能说话，等管理员解除"
-												)}
-												{currentMember?.silenced_reason &&
-													`。原因：${currentMember.silenced_reason}`}
-											</>
-										}
+								{block ? (
+									<BlockedComposer
+										block={block}
+										conversation={conversation}
+										me={currentMember}
+										onOpenConversation={onOpenConversation}
+										onDismissed={onBack}
 									/>
 								) : (
 									<MessageComposer
@@ -580,6 +593,7 @@ export function ConversationPanel({
 											scrollToBottom(true);
 										}}
 										replyTarget={replyTarget}
+										slowMode={slowMode}
 									/>
 								)}
 							</section>
@@ -593,9 +607,7 @@ export function ConversationPanel({
 									canManageChannel={canManage}
 									onClose={onToggleDetails}
 									onOpenConversation={onOpenConversation}
-									onMention={
-										readOnly || silenced ? undefined : handleMentionFromCard
-									}
+									onMention={block ? undefined : handleMentionFromCard}
 									onImages={handleImages}
 									onVideo={handleVideo}
 								/>

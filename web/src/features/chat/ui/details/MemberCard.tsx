@@ -1,10 +1,11 @@
 import { SpringHeight } from "@shared/ui/spring-height";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { WaterButton, WaterInput, WaterSegments } from "@violet/ui";
 import { cn } from "cn";
 import {
 	ArrowLeft,
 	AtSign,
+	Crown,
 	Hand,
 	type LucideIcon,
 	MessageCircle,
@@ -16,18 +17,20 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { openFederatedDM, submitFederationAction } from "../../api/federation";
-import { chatKeys } from "../../api/keys";
+import { submitFederationAction } from "../../api/federation";
 import {
-	useCreateChatConversation,
+	useInviteChatMember,
 	useRemoveChatMember,
 	useSetMemberRole,
 	useSetMemberSilenced,
 } from "../../api/queries";
+import { useTransferOwner, useUnbanMember } from "../../api/room-management";
+import { useOpenDirect } from "../../hooks/use-open-direct";
 import type { MemberRights } from "../../lib/member-rights";
 import type { ChatConversation, ChatMember, ChatUser } from "../../model/types";
 import { BotTag } from "../BotTag";
 import { ChatAvatar } from "../ChatAvatar";
+import { PickMark } from "../gather/PersonRow";
 import { isMemberSilenced, UserSiteBadges } from "../UserSiteBadges";
 
 /** 名字后面的房主、房管标记，普通成员没有。 */
@@ -68,9 +71,9 @@ export interface MemberCardProps {
 	onClose: () => void;
 }
 
-type Page = "main" | "silence" | "remove";
+type Page = "main" | "silence" | "remove" | "transfer";
 
-/** 成员卡：看资料、禁言、移出都在同一张卡里换内容，不再套一层弹窗。 */
+/** 成员卡：看资料、禁言、移出、转让都在同一张卡里换内容，不再套一层弹窗。 */
 export function MemberCard(props: MemberCardProps) {
 	const [page, setPage] = useState<Page>("main");
 	const back = () => setPage("main");
@@ -81,6 +84,8 @@ export function MemberCard(props: MemberCardProps) {
 					<MainPage {...props} onPage={setPage} />
 				) : page === "silence" ? (
 					<SilencePage {...props} onBack={back} />
+				) : page === "transfer" ? (
+					<TransferPage {...props} onBack={back} />
 				) : (
 					<RemovePage {...props} onBack={back} />
 				)}
@@ -104,29 +109,12 @@ function MainPage({
 	onPage,
 }: MemberCardProps & { onPage: (page: Page) => void }) {
 	const { user } = member;
-	const client = useQueryClient();
-	const create = useCreateChatConversation();
 	const silence = useSetMemberSilenced();
 	const setRole = useSetMemberRole();
 	const silenced = !rights.speaking && isMemberSilenced(member);
-	const direct = useMutation({
-		mutationFn: async () => {
-			if (user.federation_id) {
-				const opened = await openFederatedDM(user.federation_id);
-				await client.invalidateQueries({ queryKey: chatKeys.conversations() });
-				return opened.local_room_id;
-			}
-			const opened = await create.mutateAsync({
-				kind: "direct",
-				participant_ids: [user.id],
-			});
-			return opened.id;
-		},
-		onSuccess: (id) => {
-			onClose();
-			onOpenConversation?.(id);
-		},
-		onError: (error) => toast.error("没打开私聊", { description: error.message }),
+	const direct = useOpenDirect((id) => {
+		onClose();
+		onOpenConversation?.(id);
 	});
 	const pat = useMutation({
 		mutationFn: () =>
@@ -166,7 +154,7 @@ function MainPage({
 				<CardItem
 					icon={MessageCircle}
 					disabled={direct.isPending}
-					onClick={() => direct.mutate()}
+					onClick={() => direct.mutate(user)}
 				>
 					发私信
 				</CardItem>
@@ -225,6 +213,11 @@ function MainPage({
 					}
 				>
 					{member.role === "admin" ? "取消房管" : "设为房管"}
+				</CardItem>
+			)}
+			{rights.transfer && (
+				<CardItem icon={Crown} onClick={() => onPage("transfer")}>
+					把房主转给 TA
 				</CardItem>
 			)}
 			{rights.remove && (
@@ -331,10 +324,10 @@ function SilencePage({
 				onChange={(event) => setReason(event.target.value)}
 			/>
 			<p className="px-2.5 pt-0.5 pb-3 text-[13px]/normal text-muted-foreground">
-				{releaseHint(Number(duration))}对话里会出现一行说明，{name} 也看得到原因。
+				{releaseHint(Number(duration))}房间里会出现一行说明，{name} 也看得到原因。
 			</p>
 			<WaterButton
-				className="w-full"
+				className="mx-1.5 mb-1.5 w-[calc(100%-0.75rem)]"
 				loading={silence.isPending}
 				onClick={() =>
 					silence.mutate(
@@ -358,35 +351,121 @@ function SilencePage({
 function RemovePage({
 	conversation,
 	member,
+	rights,
 	onBack,
 	onClose,
 }: MemberCardProps & { onBack: () => void }) {
+	const [clearing, setClearing] = useState(false);
+	const [banning, setBanning] = useState(false);
 	const remove = useRemoveChatMember();
+	const unban = useUnbanMember(conversation.id);
+	const invite = useInviteChatMember();
 	const name = nameOf(member);
+	const userId = member.user.id;
+	const bringBack = async () => {
+		try {
+			if (banning) await unban.mutateAsync(userId);
+			await invite.mutateAsync({ id: conversation.id, userId });
+			toast.success(`${name} 回来了`);
+		} catch (error) {
+			toast.error("没请回来", {
+				description: error instanceof Error ? error.message : undefined,
+			});
+		}
+	};
 	return (
 		<>
 			<CardHead title={`移出 ${name}？`} onBack={onBack} />
 			<p className="px-2.5 pt-0.5 pb-3 text-[13px]/normal text-muted-foreground">
-				移出以后收不到新消息，想让 TA 回来可以再邀请。
+				{member.user.is_bot
+					? "移出以后它收不到这里的消息，想让它回来可以再邀请。"
+					: "TA 会看到自己被移出，之前的消息还能翻，新消息收不到。"}
 			</p>
+			{rights.ban && (
+				<div className="grid pb-3">
+					<Check checked={clearing} onChange={setClearing}>
+						删掉 TA 在这里的消息
+					</Check>
+					<Check checked={banning} onChange={setBanning}>
+						以后不能再加入
+					</Check>
+				</div>
+			)}
 			<WaterButton
-				className="w-full"
+				className="mx-1.5 mb-1.5 w-[calc(100%-0.75rem)]"
 				variant="danger"
 				loading={remove.isPending}
 				onClick={() =>
 					remove.mutate(
-						{ id: conversation.id, userId: member.user.id },
+						{
+							id: conversation.id,
+							userId,
+							...(clearing ? { clear_messages: true } : {}),
+							...(banning ? { ban: true } : {}),
+						},
 						{
 							onSuccess: () => {
 								onClose();
-								toast.success(`${name} 已经不在房间里了`);
+								toast.success(`${name} 已经不在房间里了`, {
+									action: { label: "请回来", onClick: () => void bringBack() },
+								});
 							},
-							onError: () => toast.error("没移出去，看看网络再试一次"),
+							onError: (error) =>
+								toast.error("没移出去", { description: error.message }),
 						},
 					)
 				}
 			>
 				移出房间
+			</WaterButton>
+		</>
+	);
+}
+
+function Check({
+	checked,
+	children,
+	onChange,
+}: {
+	checked: boolean;
+	children: string;
+	onChange: (checked: boolean) => void;
+}) {
+	return (
+		<label className="flex h-10.5 cursor-pointer items-center gap-2.5 rounded-xl px-2.5 text-[15px] has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring">
+			<input
+				type="checkbox"
+				className="sr-only"
+				checked={checked}
+				onChange={(event) => onChange(event.target.checked)}
+			/>
+			<PickMark checked={checked} className={cn(!checked && "bg-muted-foreground/35")} />
+			{children}
+		</label>
+	);
+}
+
+function TransferPage({
+	conversation,
+	member,
+	onBack,
+	onClose,
+}: MemberCardProps & { onBack: () => void }) {
+	const transfer = useTransferOwner(conversation.id);
+	const name = nameOf(member);
+	return (
+		<>
+			<CardHead title={`把房主转给 ${name}？`} onBack={onBack} />
+			<p className="px-2.5 pt-0.5 pb-3 text-[13px]/normal text-muted-foreground">
+				转出去以后你会变成房管，只有 {name} 能再转回来。
+			</p>
+			<WaterButton
+				className="mx-1.5 mb-1.5 w-[calc(100%-0.75rem)]"
+				variant="danger"
+				loading={transfer.isPending}
+				onClick={() => transfer.mutate(member.user.id, { onSuccess: onClose })}
+			>
+				转给 {name}
 			</WaterButton>
 		</>
 	);

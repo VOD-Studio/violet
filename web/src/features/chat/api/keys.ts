@@ -14,6 +14,7 @@ export const chatKeys = {
 	collections: (id: string, kind?: string) =>
 		[...root, "conversation", id, "collections", ...(kind ? [kind] : [])] as const,
 	pins: (id: string) => [...root, "conversation", id, "pins"] as const,
+	management: (id: string) => [...root, "conversation", id, "management"] as const,
 	readPositions: (id: string) => [...root, "conversation", id, "read-positions"] as const,
 	unreadCount: () => [...root, "unread-count"] as const,
 	user: (username: string) => [...root, "user", username] as const,

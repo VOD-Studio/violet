@@ -27,6 +27,8 @@ export interface GatherRoom {
 	memberIDs: ReadonlySet<string>;
 	/** 群开了跨站、并且自己能邀请外站的人。 */
 	canInviteRemote: boolean;
+	/** 自己拉的人要先等房主或房管同意。 */
+	needsApproval?: boolean;
 }
 
 export interface GatherPanelProps {
@@ -111,7 +113,13 @@ export function GatherPanel({
 		onSuccess: (id) => {
 			if (id) onCreated?.(id);
 			else {
-				toast.success(remote ? "邀请发出去了，等对方的站点回应" : "拉进来了");
+				toast.success(
+					remote
+						? "邀请发出去了，等对方的站点回应"
+						: room?.needsApproval
+							? "已经告诉房主和房管，等他们同意"
+							: "拉进来了",
+				);
 				onClose();
 			}
 		},

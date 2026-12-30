@@ -58,6 +58,7 @@ import {
 	inviteChatMember,
 	leaveChatConversation,
 	markChatRead,
+	type RemoveMemberOptions,
 	removeChatMember,
 	removeChatMessageReaction,
 	renameChatConversation,
@@ -334,8 +335,12 @@ export const useLeaveChatConversation = () => {
 export const useRemoveChatMember = () => {
 	const qc = useQueryClient();
 	return useMutation({
-		mutationFn: ({ id, userId }: { id: string; userId: string }) =>
-			removeChatMember(id, userId),
+		mutationFn: ({
+			id,
+			userId,
+			...options
+		}: RemoveMemberOptions & { id: string; userId: string }) =>
+			removeChatMember(id, userId, options),
 		onSuccess: (_, variables) => {
 			qc.invalidateQueries({ queryKey: chatKeys.conversation(variables.id) });
 			qc.invalidateQueries({ queryKey: chatKeys.members(variables.id) });

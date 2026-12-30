@@ -8,6 +8,10 @@ export interface MemberRights {
 	silence: boolean;
 	changeRole: boolean;
 	remove: boolean;
+	/** 移出时能一并删消息、不再让他加入，只对本站的人。 */
+	ban: boolean;
+	/** 能把房主转给他：本站的房管。 */
+	transfer: boolean;
 	/** 用开关决定灵伴在不在这里说话，只对本站的灵伴。 */
 	speaking: boolean;
 	pat: boolean;
@@ -23,9 +27,17 @@ export interface MemberRightsInput {
 /** 自己在这个会话里的身份，和具体对谁无关。 */
 export function ownRights({ conversation, me }: Omit<MemberRightsInput, "canManageChannel">) {
 	const { federation } = conversation;
-	const archived = Boolean(conversation.archived_at || federation?.read_only);
+	const archived = Boolean(
+		conversation.archived_at || federation?.read_only || conversation.removed,
+	);
 	const writable = !archived && !(federation?.federated && federation.role === "mirror");
-	return { archived, writable, owner: me?.role === "owner" && writable };
+	return {
+		archived,
+		writable,
+		owner: me?.role === "owner" && writable,
+		/** 能打开管理页：房主和房管。 */
+		manager: (me?.role === "owner" || me?.role === "admin") && writable,
+	};
 }
 
 /**
@@ -52,6 +64,13 @@ export function memberRights(input: MemberRightsInput, target: ChatMember): Memb
 				: conversation.kind === "channel" && other && (owner || canManageChannel)),
 		changeRole: room && owner && other && !target.user.is_bot,
 		remove: room && writable && manages,
+		ban: room && writable && manages && !target.user.is_bot && !target.user.federation_id,
+		transfer:
+			room &&
+			owner &&
+			target.role === "admin" &&
+			!target.user.federation_id &&
+			!conversation.federation?.federated,
 		pat:
 			room &&
 			!archived &&

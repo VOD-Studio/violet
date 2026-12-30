@@ -1,7 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
-import type { ChatConversation, ChatMember, ChatMessage, ChatUser } from "../../model/types";
+import type {
+	ChatConversation,
+	ChatMember,
+	ChatMessage,
+	ChatUser,
+	RoomManagement,
+} from "../../model/types";
 
 const api = vi.hoisted(() => {
 	const mutation = () => ({
@@ -21,9 +27,17 @@ const api = vi.hoisted(() => {
 		pin: mutation(),
 		leave: mutation(),
 		create: mutation(),
+		invite: mutation(),
+		transfer: mutation(),
+		unban: mutation(),
+		decide: mutation(),
+		resolve: mutation(),
+		rules: mutation(),
+		management: { data: undefined as RoomManagement | undefined },
 	};
 });
 
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 const fetchPage = vi.hoisted(() => vi.fn());
 vi.mock("@shared/api/request", async (original) => ({
 	...(await original<typeof import("@shared/api/request")>()),
@@ -40,7 +54,17 @@ vi.mock("../../api/queries", () => ({
 	useSetConversationPinned: () => api.pin,
 	useLeaveChatConversation: () => api.leave,
 	useCreateChatConversation: () => api.create,
+	useInviteChatMember: () => api.invite,
 }));
+vi.mock("../../api/room-management", () => ({
+	useRoomManagement: () => api.management,
+	useSetRoomRules: () => api.rules,
+	useDecideJoin: () => api.decide,
+	useUnbanMember: () => api.unban,
+	useResolveReports: () => api.resolve,
+	useTransferOwner: () => api.transfer,
+}));
+vi.mock("sonner", () => ({ toast }));
 vi.mock("../ChatAvatar", () => ({ ChatAvatar: () => null }));
 vi.mock("../RoomAvatar", () => ({ RoomAvatar: () => null }));
 vi.mock("../gather/GatherPanel", () => ({
@@ -136,6 +160,7 @@ beforeAll(() => {
 afterEach(() => {
 	cleanup();
 	vi.clearAllMocks();
+	api.management.data = undefined;
 });
 
 it("房主在前，灵伴写介绍，被禁言的写还剩多久", () => {
@@ -195,6 +220,104 @@ it("移出前先在卡里确认，可以退回", async () => {
 	fireEvent.click(card.getByRole("button", { name: "移出房间" }));
 	fireEvent.click(card.getByRole("button", { name: "移出房间" }));
 	expect(api.remove.mutate.mock.calls[0][0]).toEqual({ id: "c1", userId: "小满" });
+});
+
+it("移出时可以删掉消息、不再让他加入，移完能请回来", async () => {
+	show([owner, member("小满")]);
+	const card = await openCard("小满");
+	fireEvent.click(card.getByRole("button", { name: "移出房间" }));
+	fireEvent.click(card.getByRole("checkbox", { name: "删掉 TA 在这里的消息" }));
+	fireEvent.click(card.getByRole("checkbox", { name: "以后不能再加入" }));
+	fireEvent.click(card.getByRole("button", { name: "移出房间" }));
+	expect(api.remove.mutate.mock.calls[0][0]).toEqual({
+		id: "c1",
+		userId: "小满",
+		clear_messages: true,
+		ban: true,
+	});
+	toast.success.mock.calls[0][1].action.onClick();
+	await waitFor(() =>
+		expect(api.invite.mutateAsync).toHaveBeenCalledWith({ id: "c1", userId: "小满" }),
+	);
+	expect(api.unban.mutateAsync).toHaveBeenCalledWith("小满");
+	cleanup();
+	show([owner, mofu]);
+	const bot = await openCard("Mofu");
+	fireEvent.click(bot.getByRole("button", { name: "移出房间" }));
+	expect(bot.queryByRole("checkbox")).toBeNull();
+});
+
+it("房主只能转给房管，转之前再确认一次", async () => {
+	show([owner, member("林间", { role: "admin" }), member("小满")]);
+	expect((await openCard("小满")).queryByRole("button", { name: "把房主转给 TA" })).toBeNull();
+	cleanup();
+	show([owner, member("林间", { role: "admin" })]);
+	const card = await openCard("林间");
+	fireEvent.click(card.getByRole("button", { name: "把房主转给 TA" }));
+	expect(api.transfer.mutate).not.toHaveBeenCalled();
+	fireEvent.click(card.getByRole("button", { name: "转给 林间" }));
+	expect(api.transfer.mutate.mock.calls[0][0]).toBe("林间");
+});
+
+it("房管在管理里改规则、处理申请和举报，不能改群名", () => {
+	const bad = {
+		id: "m9",
+		type: "text",
+		content: "加我看片",
+		sender: user("小满"),
+	} as ChatMessage;
+	api.management.data = {
+		join_requests: [{ user: user("周舟"), invited_by: user("小满"), created_at: "" }],
+		reports: [
+			{
+				message: bad,
+				reasons: [{ user: user("林间"), reason: "广告或骗钱", created_at: "" }],
+			},
+		],
+		banned: [user("何止")],
+		logs: [
+			{
+				id: 1,
+				actor: user("林间"),
+				action: "mute",
+				target: user("小满"),
+				detail: "10 分钟",
+				created_at: "2026-08-20T08:00:00Z",
+			},
+		],
+	};
+	show([owner, member("林间", { role: "admin" }), member("小满")], { me: "林间" });
+	fireEvent.click(screen.getByRole("radio", { name: "管理" }));
+	expect(screen.queryByRole("textbox", { name: "群名" })).toBeNull();
+	fireEvent.click(screen.getByRole("switch", { name: "只让房主和房管说话" }));
+	expect(api.rules.mutate).toHaveBeenLastCalledWith({ only_admins_speak: true });
+	fireEvent.click(screen.getByRole("radio", { name: "1 分钟" }));
+	expect(api.rules.mutate).toHaveBeenLastCalledWith({ slow_mode_seconds: 60 });
+	fireEvent.click(screen.getByRole("button", { name: "同意 周舟 进来" }));
+	expect(api.decide.mutate).toHaveBeenCalledWith({ userId: "周舟", accept: true });
+	expect(screen.getByText("你说是「广告或骗钱」")).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "禁言 TA 1 小时" }));
+	expect(api.silence.mutate.mock.calls[0][0]).toMatchObject({
+		userId: "小满",
+		duration_seconds: 3600,
+		reason: "广告或骗钱",
+	});
+	expect(api.resolve.mutate).toHaveBeenCalledWith("m9");
+	fireEvent.click(screen.getByRole("button", { name: "放行 何止" }));
+	expect(api.unban.mutate).toHaveBeenCalledWith("何止");
+	expect(screen.getByText("你禁言了 小满（10 分钟）")).toBeTruthy();
+});
+
+it("被移出后只能看，能从列表拿掉", () => {
+	show([owner, member("林间")], {
+		me: "小满",
+		conversation: { ...room, removed: { at: "2026-08-20T09:00:00Z" } },
+	});
+	expect(screen.getByText("你已经不在这个房间")).toBeTruthy();
+	expect(screen.queryByRole("button", { name: "邀请人进来" })).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "从列表拿掉" }));
+	fireEvent.click(screen.getByRole("button", { name: "拿掉" }));
+	expect(api.leave.mutate.mock.calls[0][0]).toBe("c1");
 });
 
 it("房管管得了成员，管不了别的房管；普通成员只能找人说话", async () => {

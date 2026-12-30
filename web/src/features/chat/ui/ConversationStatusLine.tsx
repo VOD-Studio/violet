@@ -105,7 +105,9 @@ export function ConversationStatusLine({
 	const bots = members.filter((member) => member.user.is_bot);
 	const peer = members.find((member) => member.user.id !== currentUserID);
 	let status: string;
-	if (conversation.kind === "saved") {
+	if (conversation.removed) {
+		status = "你已经不在这个房间";
+	} else if (conversation.kind === "saved") {
 		status = "只有你能看到";
 	} else if (isGroupKind(conversation.kind)) {
 		const present = botsPresent(bots);

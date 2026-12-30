@@ -351,6 +351,14 @@ export interface ChatConversation {
 	is_pinned?: boolean;
 	created_at: string;
 	updated_at: string;
+	/** 只有房主、房管和灵伴能说话。 */
+	only_admins_speak?: boolean;
+	/** 普通成员隔这么多秒才能再发一条，0 为不限。 */
+	slow_mode_seconds?: number;
+	/** 普通成员拉的人要房主或房管同意。 */
+	join_approval?: boolean;
+	/** 自己被移出了，只能翻那之前的消息。 */
+	removed?: { at: string; by?: ChatUser };
 	federation?: {
 		local_room_id: string;
 		federated: boolean;
@@ -358,6 +366,51 @@ export interface ChatConversation {
 		owner_domain?: string;
 		read_only: boolean;
 	};
+}
+
+/** 房间里说话和进来的规则。 */
+export interface RoomRules {
+	only_admins_speak: boolean;
+	slow_mode_seconds: number;
+	join_approval: boolean;
+}
+
+/** 一条被举报的消息，每人只算最近一次。 */
+export interface MessageReport {
+	message: ChatMessage;
+	reasons: { user: ChatUser; reason: string; created_at: string }[];
+}
+
+/** 房主和房管做过的一件事。 */
+export interface RoomLog {
+	id: number;
+	actor?: ChatUser;
+	action:
+		| "mute"
+		| "unmute"
+		| "remove"
+		| "unban"
+		| "promote"
+		| "demote"
+		| "transfer"
+		| "only_admins_speak"
+		| "slow_mode"
+		| "join_approval"
+		| "accept_join"
+		| "decline_join"
+		| "resolve_report";
+	target?: ChatUser;
+	/** 禁言时长，移出时一并做的事，或规则改成的值。 */
+	detail?: string;
+	created_at: string;
+}
+
+/** 管理页的内容，新的在前。 */
+export interface RoomManagement {
+	join_requests: { user: ChatUser; invited_by: ChatUser; created_at: string }[];
+	reports: MessageReport[];
+	banned: ChatUser[];
+	logs: RoomLog[];
 }
 
 export interface CreateConversationInput {
@@ -392,6 +445,8 @@ export interface ChatEvent {
 		| "member.changed"
 		| "message.deleted"
 		| "pins.updated"
+		| "management.updated"
+		| "messages.cleared"
 		| "message.reaction.updated"
 		| "read.advanced"
 		| "typing.updated"

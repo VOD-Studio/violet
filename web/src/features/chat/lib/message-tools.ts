@@ -33,7 +33,8 @@ export function canPinMessages(
 	role: MemberRole | undefined,
 	canManageChannel: boolean,
 ): boolean {
-	if (conversation.archived_at || conversation.federation?.read_only) return false;
+	if (conversation.archived_at || conversation.federation?.read_only || conversation.removed)
+		return false;
 	if (!isGroupKind(conversation.kind)) return true;
 	if (conversation.kind === "channel" && canManageChannel) return true;
 	return role === "owner" || role === "admin";
@@ -45,8 +46,12 @@ export function forwardBlock(
 	currentUserID: string,
 ): string | undefined {
 	if (conversation.archived_at || conversation.federation?.read_only) return "那里归档了";
+	if (conversation.removed) return "你已经不在那里了";
 	const me = conversation.members?.find(({ user }) => user.id === currentUserID);
-	return me && !me.can_speak ? "你在那里被禁言了" : undefined;
+	if (me && !me.can_speak) return "你在那里被禁言了";
+	return conversation.only_admins_speak && me?.role === "member"
+		? "那里只有房主和房管能说话"
+		: undefined;
 }
 
 /** 整条消息就是别人的一个自定义表情，而且还没收进自己的表情时，返回它的 id。 */

@@ -5,6 +5,7 @@ import { cn } from "cn";
 import {
 	Bookmark,
 	Copy,
+	Flag,
 	Forward,
 	type LucideIcon,
 	Pencil,
@@ -41,6 +42,7 @@ import { MessageReactionTray } from "./MessageReactionTray";
 import { MessageReadLabel } from "./MessageReaders";
 
 const QUICK_REACTIONS = 7;
+const REPORT_REASONS = ["广告或骗钱", "骂人或骚扰", "不适合出现在这里", "别的原因"];
 const HOLE_RADIUS = 18;
 const STAMP =
 	"block rounded-full px-3 pt-1.5 pb-1 text-[13px] tabular-nums text-muted-foreground outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
@@ -106,7 +108,7 @@ function MenuItem({
 	danger = false,
 	onSelect,
 }: {
-	icon: LucideIcon;
+	icon?: LucideIcon;
 	children: React.ReactNode;
 	danger?: boolean;
 	onSelect: () => void;
@@ -120,7 +122,7 @@ function MenuItem({
 			className="v-water-menu__item"
 			onClick={onSelect}
 		>
-			<Icon />
+			{Icon && <Icon />}
 			{children}
 		</button>
 	);
@@ -168,6 +170,7 @@ export function MessageMenu({
 	const menuRef = useRef<HTMLDivElement>(null);
 	const trayRef = useRef<HTMLDivElement>(null);
 	const [picking, setPicking] = useState(false);
+	const [reporting, setReporting] = useState(false);
 	const [layout, setLayout] = useState<Layout | null>(null);
 	const reducedMotion = useReducedMotion();
 	const present = useIsPresent();
@@ -196,7 +199,7 @@ export function MessageMenu({
 		});
 	}, [articleRef, mine]);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: 换成完整表情面板后量的是另一个元素
+	// biome-ignore lint/correctness/useExhaustiveDependencies: 换成表情面板或举报原因后量的是另一个元素
 	useLayoutEffect(() => {
 		update();
 		const menu = menuRef.current;
@@ -214,7 +217,7 @@ export function MessageMenu({
 			list?.removeEventListener("scroll", update);
 			observer.disconnect();
 		};
-	}, [update, articleRef, picking]);
+	}, [update, articleRef, picking, reporting]);
 
 	// 量好位置之前是隐藏的，隐藏元素接不住焦点
 	const placed = layout !== null;
@@ -222,11 +225,11 @@ export function MessageMenu({
 		if (!placed) return;
 		const target =
 			(picking && menuRef.current) ||
-			(focusReactions && trayRef.current?.querySelector("button")) ||
+			(focusReactions && !reporting && trayRef.current?.querySelector("button")) ||
 			menuRef.current?.querySelector<HTMLElement>(".v-water-menu__item") ||
 			menuRef.current;
 		target?.focus({ preventScroll: true });
-	}, [placed, focusReactions, picking]);
+	}, [placed, focusReactions, picking, reporting]);
 
 	const closeRef = useRef(onClose);
 	closeRef.current = onClose;
@@ -257,8 +260,9 @@ export function MessageMenu({
 		if (event.key === "Escape") {
 			event.preventDefault();
 			event.stopPropagation();
-			if (picking) {
+			if (picking || reporting) {
 				setPicking(false);
+				setReporting(false);
 				return;
 			}
 			onClose(true);
@@ -374,7 +378,7 @@ export function MessageMenu({
 				style={layout ? { clipPath: dimClipPath(layout) } : undefined}
 			/>
 			<AnimatePresence>
-				{canReact && !picking && present && (
+				{canReact && !picking && !reporting && present && (
 					<MessageReactionTray
 						key="tray"
 						ref={trayRef}
@@ -401,6 +405,29 @@ export function MessageMenu({
 					style={place(layout?.menu)}
 				>
 					{choices.renderPicker(() => onClose(true), flyReaction)}
+				</motion.div>
+			) : reporting ? (
+				<motion.div
+					{...appear}
+					key="report"
+					ref={menuRef}
+					role="menu"
+					aria-label="举报的原因"
+					tabIndex={-1}
+					className="v-water-menu absolute"
+					style={place(layout?.menu)}
+				>
+					<p className="px-3 pt-2 pb-1.5 font-semibold">
+						举报 {message.sender.display_name || message.sender.username} 的这条消息
+					</p>
+					{REPORT_REASONS.map((reason) => (
+						<MenuItem
+							key={reason}
+							onSelect={() => run(() => actions?.report?.(message, reason))}
+						>
+							{reason}
+						</MenuItem>
+					))}
 				</motion.div>
 			) : (
 				<motion.div
@@ -469,6 +496,11 @@ export function MessageMenu({
 					{onRecall && (
 						<MenuItem danger icon={Undo2} onSelect={() => run(onRecall)}>
 							撤回
+						</MenuItem>
+					)}
+					{actions?.report && !mine && isSettled(message) && (
+						<MenuItem icon={Flag} onSelect={() => setReporting(true)}>
+							举报
 						</MenuItem>
 					)}
 					{onDelete && (
