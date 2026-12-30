@@ -529,7 +529,7 @@ func (s *Service) hydrateMessageReferenceDTO(ctx context.Context, cache *message
 	}
 	dto := &MessageReferenceDTO{ID: message.ID().String(), Sender: userToDTO(sender), Type: string(message.Type())}
 	if message.DeletedAt() != nil {
-		dto.IsDeleted = true
+		dto.IsDeleted, dto.IsRecalled = true, message.IsRecalled()
 		return dto, nil
 	}
 	if message.HasTextContent() {

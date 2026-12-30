@@ -448,8 +448,10 @@ type MessageReferenceDTO struct {
 	Content string `json:"content,omitempty"`
 	// Media 被引用图片的首图媒体预览。
 	Media *MediaDTO `json:"media,omitempty"`
-	// IsDeleted 原消息是否已被管理员删除。
+	// IsDeleted 原消息是否已撤回或被管理员删除。
 	IsDeleted bool `json:"is_deleted"`
+	// IsRecalled 原消息是否由发送者自己撤回。
+	IsRecalled bool `json:"is_recalled,omitempty"`
 }
 
 // ConversationDTO 会话读模型。

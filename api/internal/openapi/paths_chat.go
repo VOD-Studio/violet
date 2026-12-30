@@ -104,12 +104,13 @@ func registerChatPaths(t *openapi3.T) {
 		"cover_url":   reqStr("公开专辑封面地址；无封面时为空串"),
 	}, "track_id", "title", "artists", "duration_ms", "cover_url")
 	registerSchema(t, "ChatMessageReferenceDTO", openapi3.Schemas{
-		"id":         reqStr("被引用消息 ID"),
-		"sender":     &openapi3.SchemaRef{Ref: "#/components/schemas/ChatUserDTO"},
-		"type":       reqStr("被引用消息类型"),
-		"content":    optStr("被引用文本预览"),
-		"media":      &openapi3.SchemaRef{Ref: "#/components/schemas/ChatMediaDTO"},
-		"is_deleted": optBool("原消息是否已撤回或被管理员删除"),
+		"id":          reqStr("被引用消息 ID"),
+		"sender":      &openapi3.SchemaRef{Ref: "#/components/schemas/ChatUserDTO"},
+		"type":        reqStr("被引用消息类型"),
+		"content":     optStr("被引用文本预览"),
+		"media":       &openapi3.SchemaRef{Ref: "#/components/schemas/ChatMediaDTO"},
+		"is_deleted":  optBool("原消息是否已撤回或被管理员删除"),
+		"is_recalled": optBool("原消息是否由发送者自己撤回"),
 	})
 	registerSchema(t, "ChatMessageDTO", openapi3.Schemas{
 		"client_message_id": optStr("发送者可见的原始 Idempotency-Key，用于合并本地待发送消息"),
