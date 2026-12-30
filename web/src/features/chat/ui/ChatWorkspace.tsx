@@ -14,7 +14,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { useChatConversation, useChatConversations } from "../api/queries";
+import { useAllChatConversations, useChatConversation } from "../api/queries";
 import { ChatDraftProvider } from "../hooks/use-chat-draft";
 import { useChatSelection } from "../hooks/useChatSelection";
 import { conversationAppearanceUserIDs } from "../lib/appearance-users";
@@ -42,12 +42,12 @@ function dropAtRow(index: HTMLElement | null, id: string, wave: LakeWave | null)
 export function ChatWorkspace() {
 	const { data: me, isError: identityFailed, refetch: reloadIdentity } = useMe();
 	const {
-		data: conversationsPage,
+		data: loadedConversations,
 		isLoading: conversationsLoading,
 		isError: conversationsFailed,
 		refetch: reloadConversations,
-	} = useChatConversations();
-	const conversations = conversationsPage?.data ?? [];
+	} = useAllChatConversations();
+	const conversations = loadedConversations ?? [];
 	const { selectedID, selectConversation, clearSelection } = useChatSelection();
 	const [search, setSearch] = useState("");
 	const [showDetails, setShowDetails] = useState(false);
@@ -87,7 +87,7 @@ export function ChatWorkspace() {
 	const pageHit = conversations.find((conversation) => conversation.id === selectedID) ?? null;
 	// 会话列表只有第一页；不在这一页的会话（例如较早加入的频道）单独按 ID 读取。
 	const fallback = useChatConversation(
-		selectedID && conversationsPage && !pageHit ? selectedID : null,
+		selectedID && loadedConversations && !pageHit ? selectedID : null,
 	);
 	const selected = pageHit ?? fallback.data ?? null;
 	const deferredSelected = useDeferredValue(selected);
@@ -133,10 +133,10 @@ export function ChatWorkspace() {
 	);
 
 	useEffect(() => {
-		if (selectedID && !selected && conversationsPage && fallback.isError) {
+		if (selectedID && !selected && loadedConversations && fallback.isError) {
 			clearSelection(true);
 		}
-	}, [clearSelection, conversationsPage, fallback.isError, selected, selectedID]);
+	}, [clearSelection, loadedConversations, fallback.isError, selected, selectedID]);
 
 	if (!me) {
 		return identityFailed ? (
@@ -183,11 +183,11 @@ export function ChatWorkspace() {
 							"relative z-10 flex min-h-0 w-full shrink-0 flex-col outline-none md:flex md:w-80 lg:w-87",
 							previewChannelID && !selectedID && "hidden md:flex",
 							selectedID &&
-								(!conversationsFailed || conversationsPage) &&
+								(!conversationsFailed || loadedConversations) &&
 								"hidden md:flex",
 						)}
 					>
-						{conversationsFailed && !conversationsPage ? (
+						{conversationsFailed && !loadedConversations ? (
 							<Empty
 								variant="plain"
 								title="会话加载失败"
