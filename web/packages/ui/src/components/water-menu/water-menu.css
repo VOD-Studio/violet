@@ -55,7 +55,7 @@
 	}
 
 	.v-water-menu__item:is(:hover, :focus-visible, [data-highlighted]) {
-		background-color: color-mix(in oklab, var(--primary) 14%, transparent);
+		background-color: var(--accent);
 	}
 
 	.v-water-menu__item[data-danger] {
@@ -69,9 +69,12 @@
 
 	.v-water-menu__item > svg {
 		flex-shrink: 0;
+		pointer-events: none;
+	}
+
+	.v-water-menu__item > svg:not(.v-icon) {
 		inline-size: 1.25rem;
 		block-size: 1.25rem;
-		pointer-events: none;
 	}
 
 	@keyframes v-water-menu-in {

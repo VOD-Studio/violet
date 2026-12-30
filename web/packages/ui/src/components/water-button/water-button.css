@@ -42,9 +42,13 @@
 
 	.v-water-button > svg {
 		flex-shrink: 0;
+		pointer-events: none;
+	}
+
+	/* 用 iconProps 指定过档位的图标保持自己的大小 */
+	.v-water-button > svg:not(.v-icon) {
 		inline-size: 1.0625rem;
 		block-size: 1.0625rem;
-		pointer-events: none;
 	}
 
 	.v-water-button--sm {
@@ -100,7 +104,7 @@
 		inline-size: 2.25rem;
 	}
 
-	.v-water-button--icon > svg {
+	.v-water-button--icon > svg:not(.v-icon) {
 		inline-size: 1.25rem;
 		block-size: 1.25rem;
 	}
