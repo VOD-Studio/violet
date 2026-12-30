@@ -1,3 +1,13 @@
+import type { LucideIcon } from "lucide-react";
+
+/** 加在右上角的一个动作，例如转发。 */
+export interface ImagePreviewAction {
+	label: string;
+	icon: LucideIcon;
+	/** 收到当前图片的序号。打开的弹窗要盖在预览上面，期间键盘归弹窗。 */
+	onSelect: (index: number) => void;
+}
+
 /**
  * 全屏查看图片组。
  *
@@ -23,6 +33,7 @@ export interface ImagePreviewProps {
 	defaultListVisible?: boolean;
 	/** 加在预览层上，挂到 `document.body` 后仍要沿用所在页面配色时使用。 */
 	className?: string;
+	action?: ImagePreviewAction;
 	onIndexChange?: (index: number) => void;
 	/** 触发预览的原始图片元素，用于计算入场与收回位置。 */
 	triggerElement?: HTMLElement | null;

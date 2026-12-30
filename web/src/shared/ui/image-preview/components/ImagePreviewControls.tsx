@@ -13,6 +13,7 @@ import {
 	ZoomOut,
 } from "lucide-react";
 import { MIN_SCALE } from "../hooks/useImagePreviewControls";
+import type { ImagePreviewAction } from "../types/image-preview-types";
 
 /** 图片查看器工具栏与循环导航的操作契约。 */
 export interface ImagePreviewControlsProps {
@@ -25,6 +26,8 @@ export interface ImagePreviewControlsProps {
 	totalImages: number;
 	/** 是否显示缩略图列表。 */
 	listVisible: boolean;
+	/** 显示在列表和关闭按钮前面。 */
+	action?: ImagePreviewAction;
 	onClose: () => void;
 	onZoomIn: () => void;
 	onZoomOut: () => void;
@@ -54,6 +57,7 @@ export function ImagePreviewControls({
 	currentIndex,
 	totalImages,
 	listVisible,
+	action,
 	onClose,
 	onZoomIn,
 	onZoomOut,
@@ -194,6 +198,18 @@ export function ImagePreviewControls({
 					</span>
 				) : null}
 				<div className={cn(PILL, "ml-auto flex items-center sm:gap-2")}>
+					{action ? (
+						<Button
+							iconOnly
+							variant="ghost"
+							size="sm"
+							onClick={handleClick(() => action.onSelect(currentIndex))}
+							aria-label={action.label}
+							className={TOOL}
+						>
+							<action.icon {...iconProps(20)} />
+						</Button>
+					) : null}
 					{totalImages > 1 ? (
 						<Button
 							iconOnly

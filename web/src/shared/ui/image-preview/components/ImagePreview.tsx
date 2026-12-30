@@ -12,7 +12,7 @@ import {
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useImagePreviewControls } from "../hooks/useImagePreviewControls";
+import { inOtherDialog, useImagePreviewControls } from "../hooks/useImagePreviewControls";
 import type { ImagePreviewProps } from "../types/image-preview-types";
 import { ImagePreviewControls } from "./ImagePreviewControls";
 import { ImagePreviewImage } from "./ImagePreviewImage";
@@ -85,6 +85,7 @@ function ImagePreviewDialog({
 	wheelAction = "close",
 	defaultListVisible = false,
 	className,
+	action,
 	onIndexChange,
 	triggerElement,
 	triggerRect,
@@ -240,7 +241,7 @@ function ImagePreviewDialog({
 	useEffect(() => {
 		if (!isPresent) return;
 		const handleTab = (event: KeyboardEvent) => {
-			if (event.key !== "Tab") return;
+			if (event.key !== "Tab" || inOtherDialog(event.target)) return;
 			const overlay = overlayRef.current;
 			if (!overlay) return;
 			const focusables = Array.from(
@@ -323,6 +324,7 @@ function ImagePreviewDialog({
 							currentIndex={index}
 							totalImages={images.length}
 							listVisible={listVisible}
+							action={action}
 							onClose={onClose}
 							onZoomIn={handleZoomIn}
 							onZoomOut={handleZoomOut}
