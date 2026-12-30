@@ -195,8 +195,8 @@ test("自动账号的回复随生成更新，断线后回查最新内容", async
 	for (const [id, status, content, steps, summary] of [
 		["", "thinking", "", [{ ...thinking, status: "running" }], "正在想"],
 		["", "thinking", "", [thinking, searching], "联网检索"],
-		["", "streaming", "第一段", [thinking, searched], "想了 8 秒 · 看了 2 个来源"],
-		["1", "completed", "完整回复", [thinking, searched], "想了 8 秒 · 看了 2 个来源"],
+		["", "streaming", "第一段", [thinking, searched], "想了 8 秒，看了 2 个来源"],
+		["1", "completed", "完整回复", [thinking, searched], "想了 8 秒，看了 2 个来源"],
 	] as [string, string, string, MockStep[], string][]) {
 		savedStatus = status;
 		savedContent = content;
@@ -218,10 +218,8 @@ test("自动账号的回复随生成更新，断线后回查最新内容", async
 			await expect(bubble).toContainText(content);
 			await expect(bubble.locator("[data-running]")).toHaveCount(0);
 		} else {
-			// 收起的明细里也有同样的文字和图标
-			const current = bubble.getByRole("button", { name: summary });
-			await expect(current).toBeVisible();
-			await expect(current.locator("[data-running]")).toHaveCount(1);
+			await expect(bubble.getByText(summary)).toBeVisible();
+			await expect(bubble.locator("[data-running]")).toHaveCount(1);
 			expect(await jumps(), "图标在动时气泡不跟着变高").toBe(1);
 		}
 		await expect(bubble.getByRole("status")).toHaveText(
@@ -231,7 +229,9 @@ test("自动账号的回复随生成更新，断线后回查最新内容", async
 	const bodyBounds = () => bubble.getByText("完整回复").boundingBox();
 	const collapsed = await bodyBounds();
 	await line.click();
+	await bubble.getByRole("button", { name: /想了想/ }).click();
 	await expect(bubble.getByText("先看看有没有新资料")).toBeVisible();
+	await bubble.getByRole("button", { name: /联网检索/ }).click();
 	await expect(bubble.getByRole("link", { name: /虎尾兰怎么养/ }).first()).toHaveAttribute(
 		"href",
 		"https://www.example.com/care",
@@ -273,6 +273,7 @@ test("自动账号的回复随生成更新，断线后回查最新内容", async
 	expect(replyWidth, "短回复随内容收缩，不占满消息列").toBeLessThan(messageWidth * 0.75);
 	await page.setViewportSize({ width: 375, height: 812 });
 	await reloaded.getByRole("button", { name: /看了 2 个来源/ }).click();
+	await reloaded.getByRole("button", { name: /联网检索/ }).click();
 	await expect(reloaded.getByText("多久浇一次水").first()).toBeVisible();
 	await reloaded.getByRole("button", { name: "2 个来源", exact: true }).click();
 	await expect(reloaded.getByText("多久浇一次水").last()).toBeInViewport();

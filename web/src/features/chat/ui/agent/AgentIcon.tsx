@@ -1,5 +1,4 @@
 import { iconProps } from "@violet/ui";
-import { cn } from "cn";
 import {
 	AlarmClock,
 	Archive,
@@ -43,16 +42,13 @@ const ICONS: Record<string, LucideIcon> = {
 export interface AgentIconProps {
 	/** 步骤的图标名，或 `think`、`failed`；不认识的按普通工具显示。 */
 	name?: string;
+	/** 边长，像素。 */
+	size?: 14 | 16 | 20;
 	className?: string;
 }
 
-/** 做完的一步的图标，跟随文字颜色，没做成时用警示色。正在做的用 `WorkingDots`。 */
-export function AgentIcon({ name = "", className }: AgentIconProps) {
+/** 一步的图标，跟随文字颜色。 */
+export function AgentIcon({ name = "", size = 16, className }: AgentIconProps) {
 	const Icon = Object.hasOwn(ICONS, name) ? ICONS[name] : Wrench;
-	return (
-		<Icon
-			{...iconProps(16, cn("shrink-0", name === "failed" && "text-destructive", className))}
-			aria-hidden
-		/>
-	);
+	return <Icon {...iconProps(size, className)} aria-hidden />;
 }

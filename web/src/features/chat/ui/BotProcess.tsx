@@ -1,18 +1,21 @@
 import { iconProps } from "@violet/ui";
 import { cn } from "cn";
-import { ChevronRight } from "lucide-react";
+import { ChevronDown } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import {
 	allBotSources,
 	type BotStep,
+	botStepIcon,
+	botStepIcons,
+	focusedBotStep,
 	formatStepDuration,
-	leadingBotStep,
 	runningBotStep,
 	sourceHost,
 	summarizeBotSteps,
 } from "../lib/bot-process";
 import { AgentCrew } from "./agent/AgentCrew";
-import { AgentIcon } from "./agent/AgentIcon";
+import { AgentTile } from "./agent/AgentTile";
 import { Elapsed, useElapsedSeconds } from "./agent/Elapsed";
 import { WorkingDots } from "./agent/WorkingDots";
 import { BotSourceIcon, BotSourceList } from "./BotSources";
@@ -75,7 +78,11 @@ function Collapse({ open, id, children }: { open: boolean; id?: string; children
 	);
 }
 
-const ROW = "flex min-h-7 max-w-full min-w-0 items-center gap-2 text-start";
+const ROW = "flex w-full min-w-0 items-center text-start";
+/** 小结和来源这两种单独成行的底色。 */
+const SUMMARY =
+	"min-h-10.5 gap-2.5 rounded-[15px] bg-(--chat-quote,var(--secondary)) pe-2.5 ps-1.5 text-sm";
+const STEP = "min-h-11 gap-2.5 rounded-[14px] pe-2.5 ps-1.5 py-1";
 
 /** 一行内容。能展开时整行是按钮，右侧有箭头。 */
 function Row({
@@ -83,13 +90,15 @@ function Row({
 	open,
 	controls,
 	onToggle,
+	className,
 }: {
 	children: ReactNode;
 	open?: boolean;
 	controls?: string;
 	onToggle?: () => void;
+	className?: string;
 }) {
-	if (!onToggle) return <div className={ROW}>{children}</div>;
+	if (!onToggle) return <div className={cn(ROW, className)}>{children}</div>;
 	return (
 		<button
 			type="button"
@@ -98,16 +107,17 @@ function Row({
 			onClick={onToggle}
 			className={cn(
 				ROW,
-				"rounded-md transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+				className,
+				"transition-colors hover:bg-(--chat-quote,var(--secondary)) hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
 			)}
 		>
 			{children}
-			<ChevronRight
+			<ChevronDown
 				{...iconProps(
-					14,
+					16,
 					cn(
-						"shrink-0 transition-transform duration-200 motion-reduce:transition-none",
-						open && "rotate-90",
+						"shrink-0 opacity-70 transition-transform duration-200 motion-reduce:transition-none",
+						open && "rotate-180",
 					),
 				)}
 				aria-hidden
@@ -124,7 +134,7 @@ function SiteStack({ sources }: { sources: BotStep["sources"] }) {
 	return (
 		<span className="flex shrink-0 -space-x-1">
 			{sites.slice(0, STACKED_ICONS).map(([host, url]) => (
-				<BotSourceIcon key={host} url={url} className="size-4 ring-2 ring-background" />
+				<BotSourceIcon key={host} url={url} className="ring-2 ring-(--lake-bubble)" />
 			))}
 		</span>
 	);
@@ -135,29 +145,108 @@ function ThinkingLabel() {
 	const turn = Math.floor(useElapsedSeconds() / PHRASE_SECONDS);
 	const phrase = THINKING_PHRASES[turn % THINKING_PHRASES.length];
 	return (
-		<span key={phrase} className="ag-label chat-bot-working min-w-0 truncate">
+		<span key={phrase} className="ag-label block truncate">
 			{phrase}
 		</span>
 	);
 }
 
-/** 正在做的那件事，换一件时只换文字，小点一直在动。 */
+/** 正在做的那件事，换一件时只换图标和文字，用时一直往上走。 */
 function Working({ step }: { step?: BotStep }) {
-	const tool = step?.kind === "tool" ? step : undefined;
+	return (
+		<div className={cn(ROW, "h-10.5 gap-2.5")}>
+			{step ? (
+				<AgentTile key={step.key} name={botStepIcon(step)} size="lg" running />
+			) : (
+				<WorkingDots />
+			)}
+			<span className="min-w-0 flex-1 text-[15px] leading-6 font-semibold text-foreground">
+				{step?.kind === "tool" ? (
+					<span key={step.key} className="ag-label block truncate">
+						正在{step.title}
+					</span>
+				) : (
+					<ThinkingLabel />
+				)}
+			</span>
+			<Elapsed className="text-[13px]" />
+		</div>
+	);
+}
+
+/** 眼下这一步看得见的内容：想到哪了、在查什么、找到了哪些网站、谁在分头做。 */
+function Glimpse({ step }: { step: BotStep }) {
+	if (step.kind === "think") {
+		return (
+			<div
+				inert
+				className="flex h-full flex-col justify-end overflow-hidden mask-t-from-[calc(100%-1.875rem)]"
+			>
+				<Thought
+					text={step.text ?? ""}
+					className="min-h-17 shrink-0 text-sm wrap-anywhere text-muted-foreground"
+				/>
+			</div>
+		);
+	}
+	if (step.tasks.length > 0) return <AgentCrew tasks={step.tasks} limit={3} />;
+	const sites = [
+		...new Map(step.sources.map((source) => [sourceHost(source.url), source.url])).entries(),
+	];
 	return (
 		<>
-			<WorkingDots icon={tool ? tool.icon : "think"} />
-			{tool ? (
-				<span
-					key={tool.key}
-					className="ag-label chat-bot-working min-w-0 truncate"
-				>{`正在${tool.title}${tool.detail ? `：${tool.detail}` : ""}`}</span>
-			) : (
-				<ThinkingLabel />
+			{step.detail && (
+				<p className="flex h-9 w-fit max-w-full items-center rounded-full bg-(--chat-quote,var(--secondary)) px-3.5 text-sm text-foreground">
+					<span className="truncate">{step.detail}</span>
+				</p>
 			)}
-			{/* 与前面的文字同级，key 不能相同，否则换一件事时旧文字会留下 */}
-			<Elapsed key={`${tool?.key ?? "think"}:elapsed`} />
+			{sites.length > 0 && (
+				<p className="mt-2 flex h-8 gap-1.5 overflow-hidden mask-r-from-[calc(100%-1.5rem)]">
+					{sites.slice(0, STACKED_ICONS).map(([host, url]) => (
+						<span
+							key={host}
+							className="ag-label flex shrink-0 items-center gap-1.5 rounded-full bg-(--chat-quote,var(--secondary)) pe-3 ps-1.5 text-[13px]"
+						>
+							<BotSourceIcon url={url} />
+							{host}
+						</span>
+					))}
+				</p>
+			)}
 		</>
+	);
+}
+
+/**
+ * 进行中那一格。高度固定，里面换什么都不会把下面的消息顶来顶去；
+ * 开始写正文后收起，`step` 为空表示收起。
+ */
+function Stage({ step }: { step?: BotStep }) {
+	const reducedMotion = useReducedMotion();
+	return (
+		<div
+			className={cn(
+				"overflow-hidden transition-[height] duration-300 ease-out motion-reduce:transition-none",
+				step ? "h-24.5" : "h-0",
+			)}
+		>
+			<div className="relative mt-2 h-21.5">
+				<AnimatePresence initial={false}>
+					{step && (
+						<motion.div
+							key={step.key}
+							className="absolute inset-0 overflow-hidden"
+							initial={{ opacity: 0, y: reducedMotion ? 0 : 22 }}
+							animate={{ opacity: 1, y: 0 }}
+							exit={{ opacity: 0, y: reducedMotion ? 0 : -22 }}
+							transition={{ duration: 0.22, ease: "easeOut" }}
+						>
+							<Glimpse step={step} />
+						</motion.div>
+					)}
+				</AnimatePresence>
+			</div>
+		</div>
 	);
 }
 
@@ -165,8 +254,11 @@ function Step({ step }: { step: BotStep }) {
 	const running = step.state === "running";
 	const thinking = step.kind === "think";
 	const detailed =
-		(thinking && Boolean(step.text)) || step.sources.length > 0 || step.raw.length > 0;
-	const [opened, setOpened] = useState(true);
+		(thinking && Boolean(step.text)) ||
+		step.sources.length > 0 ||
+		step.tasks.length > 0 ||
+		step.raw.length > 0;
+	const [opened, setOpened] = useState(false);
 	const panelID = useId();
 	const open = detailed && opened;
 	return (
@@ -175,46 +267,39 @@ function Step({ step }: { step: BotStep }) {
 				open={open}
 				controls={panelID}
 				onToggle={detailed ? () => setOpened(!open) : undefined}
+				className={STEP}
 			>
-				{running ? (
-					<WorkingDots icon={thinking ? "think" : step.icon} />
-				) : (
-					<AgentIcon
-						name={step.state === "failed" ? "failed" : thinking ? "think" : step.icon}
-					/>
-				)}
-				<span className="flex min-w-0 items-baseline gap-2">
-					<span className={cn("shrink-0", running && "chat-bot-working")}>
+				<AgentTile name={botStepIcon(step)} running={running} />
+				<span className="flex min-w-0 flex-1 items-baseline gap-2">
+					<span className="shrink-0 text-sm font-semibold text-foreground">
 						{thinking ? "想了想" : step.title}
 					</span>
-					{step.detail && (
-						<span className="min-w-0 truncate opacity-75">{step.detail}</span>
+					{step.detail && <span className="min-w-0 truncate">{step.detail}</span>}
+					{step.problem && (
+						<span className="shrink-0 text-destructive">（{step.problem}）</span>
 					)}
-					{step.problem && <span className="shrink-0">（{step.problem}）</span>}
 				</span>
 				{!open && step.sources.length > 0 && <SiteStack sources={step.sources} />}
 				{running ? (
 					<Elapsed />
 				) : (
 					step.ms >= 1000 && (
-						<span className="shrink-0 text-xs tabular-nums">
-							{formatStepDuration(step.ms)}
-						</span>
+						<span className="shrink-0 tabular-nums">{formatStepDuration(step.ms)}</span>
 					)
 				)}
 			</Row>
-			{step.tasks.length > 0 && <AgentCrew tasks={step.tasks} className="pb-1" />}
 			{detailed && (
 				<Collapse id={panelID} open={open}>
-					<div className="ps-6 pb-2 wrap-anywhere">
-						{thinking && step.text && <Thought text={step.text} />}
-						{step.sources.length > 0 && (
-							<BotSourceList sources={step.sources} className="mt-0.5" />
+					<div className="ps-3 pe-2 pb-3 pt-0.5 wrap-anywhere sm:ps-12">
+						{thinking && step.text && (
+							<Thought text={step.text} className="text-sm text-muted-foreground" />
 						)}
+						{step.tasks.length > 0 && <AgentCrew tasks={step.tasks} />}
+						{step.sources.length > 0 && <BotSourceList sources={step.sources} />}
 						{step.raw.map((item) => (
 							<div key={item.label} className="mt-1">
 								<span className="text-xs">{item.label}</span>
-								<pre className="mt-0.5 rounded-lg bg-muted/60 px-2 py-1.5 font-mono text-xs whitespace-pre-wrap">
+								<pre className="mt-0.5 rounded-[13px] bg-(--chat-quote,var(--secondary)) px-3 py-2 font-mono text-xs whitespace-pre-wrap">
 									{item.value}
 								</pre>
 							</div>
@@ -235,74 +320,70 @@ export interface BotProcessProps {
 	writing: boolean;
 }
 
-/** 回复之前想了什么、查了什么：始终只占一行，进行中写正在做的事，做完换成小结，点开看全部。 */
+/**
+ * 回复之前想了什么、查了什么。写正文之前只有一格「眼下」，看得见正在做的事；
+ * 开始写以后换成一行小结，点开看全部。
+ */
 export function BotProcess({ steps, live, writing }: BotProcessProps) {
 	const [expanded, setExpanded] = useState(false);
 	const listID = useId();
 	const running = live ? runningBotStep(steps) : undefined;
-	const busy = live && (!writing || running !== undefined);
-	// 只为本次展示中从工作状态切到小结的回复播放入场动画。
-	const [startedBusy] = useState(busy);
-	const leading = leadingBotStep(steps);
+	const busy = live && !writing;
 	const only = steps.length === 1 ? steps[0] : undefined;
 	// 只做了一件事又没有更多可看时，一行就说完了
 	const plain =
 		only && !only.text && !only.sources.length && !only.raw.length && !only.tasks.length;
 	// 只想过一次时，上面那行已经写明用时，点开直接看内容
 	const thought = only?.kind === "think" ? only.text : undefined;
-	const crew = busy && !expanded ? running?.tasks : undefined;
 	return (
 		<div className="w-full min-w-0 text-[13px] leading-5 text-muted-foreground">
-			<Row
-				open={expanded}
-				controls={listID}
-				onToggle={
-					steps.length === 0 || (plain && !expanded)
-						? undefined
-						: () => setExpanded(!expanded)
-				}
-			>
-				{busy ? (
-					<Working step={running} />
-				) : (
-					<>
-						<AgentIcon
-							name={
-								leading?.kind === "think"
-									? "think"
-									: leading?.state === "failed"
-										? "failed"
-										: leading?.icon
-							}
-							className={startedBusy ? "ag-swap" : undefined}
-						/>
-						<span className={cn("min-w-0 truncate", startedBusy && "ag-label")}>
-							{summarizeBotSteps(steps)}
+			{busy ? (
+				<Working step={running} />
+			) : (
+				steps.length > 0 && (
+					<Row
+						open={expanded}
+						controls={listID}
+						onToggle={plain && !expanded ? undefined : () => setExpanded(!expanded)}
+						className={SUMMARY}
+					>
+						<span className="flex shrink-0 gap-0.75">
+							{botStepIcons(steps).map((icon) => (
+								<AgentTile key={icon} name={icon} size="sm" />
+							))}
+						</span>
+						<span className="min-w-0 flex-1 truncate tabular-nums">
+							{/* 边写边又去做别的事时，不把正文往下顶，只在这一行说 */}
+							{running?.kind === "tool"
+								? `正在${running.title}`
+								: summarizeBotSteps(steps)}
 							{plain && only.problem && `（${only.problem}）`}
 							{plain && only.kind === "tool" && only.ms >= 1000 && (
-								<span className="tabular-nums">
-									{" "}
-									· {formatStepDuration(only.ms)}
-								</span>
+								<>，{formatStepDuration(only.ms)}</>
 							)}
 						</span>
-					</>
-				)}
-			</Row>
-			{crew && crew.length > 0 && <AgentCrew tasks={crew} className="pb-1" />}
-			<Collapse id={listID} open={expanded}>
-				{thought ? (
-					<Thought text={thought} className="ps-6 pt-0.5 pb-2 wrap-anywhere" />
-				) : (
-					<ol className="flex flex-col pt-0.5 pb-2">
-						{steps.map((step) => (
-							<li key={step.key} className="min-w-0">
-								<Step step={step} />
-							</li>
-						))}
-					</ol>
-				)}
-			</Collapse>
+					</Row>
+				)
+			)}
+			<Stage step={busy ? focusedBotStep(steps) : undefined} />
+			{!busy && (
+				<Collapse id={listID} open={expanded}>
+					{thought ? (
+						<Thought
+							text={thought}
+							className="px-2 pt-2 pb-1 text-sm wrap-anywhere text-muted-foreground"
+						/>
+					) : (
+						<ol className="flex flex-col pt-1.5">
+							{steps.map((step) => (
+								<li key={step.key} className="min-w-0">
+									<Step step={step} />
+								</li>
+							))}
+						</ol>
+					)}
+				</Collapse>
+			)}
 		</div>
 	);
 }
@@ -314,13 +395,18 @@ export function BotSourceStack({ steps }: Pick<BotProcessProps, "steps">) {
 	const sources = allBotSources(steps);
 	if (sources.length === 0) return null;
 	return (
-		<div className="w-full min-w-0 text-[13px] leading-5 text-muted-foreground">
-			<Row open={open} controls={panelID} onToggle={() => setOpen(!open)}>
+		<div className="mt-1.5 w-full min-w-0 text-[13px] leading-5 text-muted-foreground">
+			<Row
+				open={open}
+				controls={panelID}
+				onToggle={() => setOpen(!open)}
+				className="-mx-1.5 min-h-8.5 w-fit! max-w-full gap-2 rounded-xl px-1.5"
+			>
 				<SiteStack sources={sources} />
 				<span className="truncate">{sources.length} 个来源</span>
 			</Row>
 			<Collapse id={panelID} open={open}>
-				<BotSourceList sources={sources} className="mt-1 mb-1" />
+				<BotSourceList sources={sources} className="mt-1" />
 			</Collapse>
 		</div>
 	);

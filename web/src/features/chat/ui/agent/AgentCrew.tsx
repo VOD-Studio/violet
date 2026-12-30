@@ -1,141 +1,108 @@
+import { iconProps } from "@violet/ui";
 import { cn } from "cn";
+import { Check, X } from "lucide-react";
 import { formatStepDuration } from "../../lib/bot-process";
 import type { BotStepTask } from "../../model/types";
+import { agentTone } from "./AgentTile";
 import { Elapsed } from "./Elapsed";
 
-/** 每个助手的颜色与轮廓，按顺序分配，同时最多八个。 */
-const LOOKS = [
-	{
-		tone: "ag-blue",
-		body: "M4.4 12a7.6 7.6 0 0 1 15.2 0v5.4a2.4 2.4 0 0 1-2.4 2.4H6.8a2.4 2.4 0 0 1-2.4-2.4Z",
-	},
-	{
-		tone: "ag-orange",
-		body: "M8 5.4h8a3.6 3.6 0 0 1 3.6 3.6v7.2a3.6 3.6 0 0 1-3.6 3.6H8a3.6 3.6 0 0 1-3.6-3.6V9A3.6 3.6 0 0 1 8 5.4Z",
-	},
-	{
-		tone: "ag-green",
-		body: "M5 9.8 4.6 4.6l4.2 2.2a9 9 0 0 1 6.4 0l4.2-2.2-.4 5.2a7.6 7.6 0 1 1-14 0Z",
-	},
-	{
-		tone: "ag-violet",
-		body: "M12 4c2.6 3 7.4 6 7.4 10.2a7.4 6 0 0 1-14.8 0C4.6 10 9.4 7 12 4Z",
-	},
-] as const;
+const DROP = "M12 2.5c5.5 6 7.5 9.3 7.5 12.5a7.5 7.5 0 0 1-15 0C4.5 11.8 6.5 8.5 12 2.5z";
 
-/** 助手的小脸：忙时东张西望，做完笑眯眼，没做成眼睛打叉。 */
-function Helper({ index, status }: { index: number; status: BotStepTask["status"] }) {
-	const look = LOOKS[index % LOOKS.length];
+/** 帮手的样子：一滴有眼睛的水，忙的时候上下浮。 */
+function Helper({ index, running }: { index: number; running: boolean }) {
 	return (
 		<svg
 			viewBox="0 0 24 24"
 			aria-hidden="true"
-			data-running={status === "running" || undefined}
-			className={cn("ag-icon size-6 shrink-0", look.tone)}
+			data-running={running || undefined}
+			style={{ ...agentTone(index), animationDelay: `${index * -0.4}s` }}
+			className={cn("size-6.5 shrink-0", running && "ag-bob")}
 		>
-			<g className="ag-roam">
-				<path className="ag-base" d={look.body} />
-				{status === "running" && (
-					<g className="ag-look">
-						<circle className="ag-paper ag-blink" cx="9.4" cy="13" r="1.7" />
-						<circle className="ag-paper ag-blink" cx="14.6" cy="13" r="1.7" />
-					</g>
-				)}
-				{status === "completed" && (
-					<path
-						className="ag-s-paper ag-swap"
-						strokeWidth="1.8"
-						d="M7.8 13.6c.6-1.6 2.4-1.6 3 0m2.4 0c.6-1.6 2.4-1.6 3 0M10.8 16c.8.6 1.6.6 2.4 0"
-					/>
-				)}
-				{status === "failed" && (
-					<path
-						className="ag-s-paper"
-						strokeWidth="1.8"
-						d="m8.4 11.8 2 2m0-2-2 2m5.2-2 2 2m0-2-2 2"
-					/>
-				)}
-			</g>
+			<path d={DROP} className="fill-(--tone)" />
+			<circle cx="9.4" cy="15" r="1.3" className="fill-(--lake-bubble)" />
+			<circle cx="14.6" cy="15" r="1.3" className="fill-(--lake-bubble)" />
 		</svg>
 	);
 }
 
-/** 连线画在左侧 16 px 宽的一列里，与上一行图标的中心对齐。 */
-const BRANCH = "M8 0V15a7 7 0 0 0 7 7H16";
-
-/** 一步里分头去做事的几个助手。 */
+/** 一步里分头去做事的几个帮手。 */
 export interface AgentCrewProps {
 	tasks: BotStepTask[];
+	/** 最多显示几行，放不下时先留正在做的，最后一行写还有几件。 */
+	limit?: number;
 	className?: string;
 }
 
-/** 分头去做的几件事：每件由一个小助手负责，显示它正在做什么、有没有做完。 */
-export function AgentCrew({ tasks, className }: AgentCrewProps) {
+/** 分头去做的几件事：每件由一个帮手负责，显示它正在做什么、有没有做完。 */
+export function AgentCrew({ tasks, limit = tasks.length, className }: AgentCrewProps) {
+	const rows = tasks.map((task, index) => ({ task, index }));
+	const shown =
+		rows.length <= limit
+			? rows
+			: [
+					...rows.filter(({ task }) => task.status === "running"),
+					...rows.filter(({ task }) => task.status !== "running"),
+				]
+					.slice(0, limit - 1)
+					.sort((a, b) => a.index - b.index);
 	return (
-		<ul className={cn("flex min-w-0 flex-col", className)}>
-			{tasks.map((task, i) => {
+		<ul className={cn("flex min-w-0 flex-col text-sm", className)}>
+			{shown.map(({ task, index }) => {
 				const running = task.status === "running";
 				return (
-					<li key={`${i}-${task.title}`} className="ag-row">
-						<div className="flex min-w-0 gap-1.5 overflow-hidden">
-							<svg
-								viewBox="0 0 16 44"
-								aria-hidden="true"
-								className="h-11 w-4 shrink-0 fill-none stroke-border"
-								strokeWidth="1.5"
+					<li
+						key={`${index}-${task.title}`}
+						className="flex h-7 min-w-0 items-center gap-2.5"
+					>
+						<Helper index={index} running={running} />
+						<span className="flex min-w-0 flex-1 items-baseline gap-2">
+							<span
+								className="max-w-3/5 shrink-0 truncate font-semibold text-foreground"
+								title={task.title}
 							>
-								<path d={BRANCH} />
-								{i < tasks.length - 1 && <path d="M8 14V44" />}
-								{running && (
-									<circle
-										className="ag-courier ag-dots stroke-none"
-										style={{
-											offsetPath: `path("${BRANCH}")`,
-											animationDelay: `${i * 0.3}s`,
-										}}
-										r="2"
+								{task.title}
+							</span>
+							<span
+								key={task.note || task.status}
+								className="ag-label min-w-0 truncate text-[13px] text-muted-foreground"
+							>
+								{running
+									? task.note || "正在想"
+									: task.status === "completed"
+										? "做完了"
+										: "没有做完"}
+							</span>
+						</span>
+						{running ? (
+							<Elapsed />
+						) : (
+							<>
+								{(task.duration_ms ?? 0) >= 1000 && (
+									<span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+										{formatStepDuration(task.duration_ms ?? 0)}
+									</span>
+								)}
+								{task.status === "completed" ? (
+									<Check
+										{...iconProps(16, "shrink-0 text-primary")}
+										aria-hidden
+									/>
+								) : (
+									<X
+										{...iconProps(16, "shrink-0 text-destructive")}
+										aria-hidden
 									/>
 								)}
-							</svg>
-							<div className="flex h-11 min-w-0 flex-1 items-center gap-2">
-								<Helper index={i} status={task.status} />
-								<div className="min-w-0 flex-1 leading-4.5">
-									<p
-										className={cn("truncate", running && "text-foreground")}
-										title={task.title}
-									>
-										{task.title}
-									</p>
-									<p className="flex min-w-0 items-baseline gap-2 text-xs">
-										<span
-											key={task.note || task.status}
-											className={cn(
-												"ag-label min-w-0 truncate",
-												running && "chat-bot-working",
-											)}
-										>
-											{running
-												? task.note || "正在想"
-												: task.status === "completed"
-													? "做完了"
-													: "没有做完"}
-										</span>
-										{running ? (
-											<Elapsed />
-										) : (
-											(task.duration_ms ?? 0) >= 1000 && (
-												<span className="shrink-0 tabular-nums">
-													{formatStepDuration(task.duration_ms ?? 0)}
-												</span>
-											)
-										)}
-									</p>
-								</div>
-							</div>
-						</div>
+							</>
+						)}
 					</li>
 				);
 			})}
+			{shown.length < rows.length && (
+				<li className="flex h-7 items-center ps-9 text-[13px] text-muted-foreground">
+					还有 {rows.length - shown.length} 件
+				</li>
+			)}
 		</ul>
 	);
 }

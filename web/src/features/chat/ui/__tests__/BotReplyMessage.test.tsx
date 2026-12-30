@@ -79,7 +79,7 @@ it("没有过程时只有正文", () => {
 	expect(screen.getByRole("status").textContent).toBe("");
 });
 
-it("过程只占一行：先写正在做的事，写完换成小结，点开才看得到全部", () => {
+it("写正文前只有一格眼下：先写正在做的事，写完换成小结，点开才看得到全部", () => {
 	// 刚开始时后端省略正文
 	const blank = { ...botMessage({ status: "thinking" }), content: undefined };
 	const { container, rerender } = render(view(blank));
@@ -98,13 +98,14 @@ it("过程只占一行：先写正在做的事，写完换成小结，点开才�
 			),
 		),
 	);
-	const working = screen.getByRole("button", { name: "正在联网检索：虎尾兰 养护" });
-	expect(working.getAttribute("aria-expanded")).toBe("false");
+	expect(screen.getByText("正在联网检索")).toBeTruthy();
+	expect(screen.getByText("虎尾兰 养护")).toBeTruthy();
+	expect(screen.queryByRole("button")).toBeNull();
 	expect(screen.queryByText("正在想")).toBeNull();
 	expect(screen.getByRole("status").textContent).toBe("正在回复");
 
 	rerender(view(botMessage({ tool_calls: [thought, search] })));
-	const button = screen.getByRole("button", { name: "想了 8 秒 · 看了 1 个来源" });
+	const button = screen.getByRole("button", { name: "想了 8 秒，看了 1 个来源" });
 	const panel = document.getElementById(button.getAttribute("aria-controls") ?? "");
 	expect(button.getAttribute("aria-expanded")).toBe("false");
 	expect(panel?.hasAttribute("inert")).toBe(true);
@@ -129,15 +130,15 @@ it("换一件事做时只写新的那件，不留下上一件", () => {
 			),
 		);
 	const { rerender } = render(doing("s", "联网检索"));
-	expect(screen.getByText("正在联网检索：虎尾兰 养护")).toBeTruthy();
+	expect(screen.getByText("正在联网检索")).toBeTruthy();
 	rerender(doing("r", "阅读内容"));
-	expect(screen.getByText("正在阅读内容：虎尾兰 养护")).toBeTruthy();
-	expect(screen.queryByText("正在联网检索：虎尾兰 养护")).toBeNull();
+	expect(screen.getByText("正在阅读内容")).toBeTruthy();
+	expect(screen.queryByText("正在联网检索")).toBeNull();
 	rerender(
 		view(botMessage({ status: "thinking", tool_calls: [{ ...search, sources: [] }] }, "")),
 	);
 	expect(screen.getByText("正在想")).toBeTruthy();
-	expect(screen.queryByText("正在阅读内容：虎尾兰 养护")).toBeNull();
+	expect(screen.queryByText("正在阅读内容")).toBeNull();
 });
 
 it("展开后收到新内容不会自己收起", () => {
@@ -153,12 +154,12 @@ it("展开后收到新内容不会自己收起", () => {
 			),
 		),
 	);
-	const button = screen.getByRole("button", { name: "想了 8 秒 · 看了 1 个来源" });
+	const button = screen.getByRole("button", { name: "想了 8 秒，看了 1 个来源" });
 	expect(button.getAttribute("aria-expanded")).toBe("true");
 	expect(screen.queryByText("1 个来源")).toBeNull();
 });
 
-it("想得久了换说法，并写出用时；思考的内容点开才看得到", () => {
+it("想的内容直接看得到，想得久了换说法并写出用时", () => {
 	vi.useFakeTimers();
 	const pondering = (text: string) =>
 		view(
@@ -168,16 +169,44 @@ it("想得久了换说法，并写出用时；思考的内容点开才看得到"
 			),
 		);
 	const { rerender } = render(pondering("先"));
-	const button = screen.getByRole("button", { name: "正在想" });
-	expect(button.getAttribute("aria-expanded")).toBe("false");
-	fireEvent.click(button);
+	expect(screen.getByText("正在想")).toBeTruthy();
 	rerender(pondering("先查一下"));
-	expect(button.getAttribute("aria-expanded"), "点开后不会自己收起").toBe("true");
 	expect(screen.getByText("先查一下")).toBeTruthy();
 	act(() => vi.advanceTimersByTime(74_000));
-	expect(button.textContent).toMatch(/.+1 分 14 秒$/);
-	expect(button.textContent).not.toContain("正在想");
+	expect(screen.getByText("1 分 14 秒")).toBeTruthy();
+	expect(screen.queryByText("正在想")).toBeNull();
 	vi.useRealTimers();
+});
+
+it("查完一步再想的时候，那一格还留着找到的网站", () => {
+	const view2 = (calls: BotToolCall[]) =>
+		view(botMessage({ status: "thinking", tool_calls: calls }, ""));
+	const { rerender } = render(view2([{ ...search, status: "running", sources: undefined }]));
+	expect(screen.queryByText("a.example")).toBeNull();
+	rerender(view2([search]));
+	expect(screen.getByText("a.example")).toBeTruthy();
+	expect(screen.getByText("正在想")).toBeTruthy();
+});
+
+it("正文写到一半又去查东西，只改小结那一行", () => {
+	const again: BotToolCall = { ...search, id: "s2", status: "running", sources: undefined };
+	render(view(botMessage({ status: "streaming", tool_calls: [thought, again] }, "第一段")));
+	expect(screen.getByRole("button", { name: "正在联网检索" })).toBeTruthy();
+	expect(screen.getByText("第一段")).toBeTruthy();
+});
+
+it("名字、引用、过程和正文在同一个气泡里", () => {
+	const { container } = render(
+		<BotReplyMessage
+			message={botMessage({ tool_calls: [thought] })}
+			viewerID="viewer-1"
+			sender={<span>Mofu</span>}
+			replyPreview={<span>引用的话</span>}
+		/>,
+	);
+	const bubbles = container.querySelectorAll("[data-chat-bubble]");
+	expect(bubbles).toHaveLength(1);
+	expect(bubbles[0].textContent).toMatch(/^Mofu引用的话想了 8 秒.*最终答案$/);
 });
 
 it("连着想的合成一步，内容按 Markdown 显示，链接不另出卡片", () => {
@@ -225,7 +254,7 @@ it("只做了一件事时一行说完，早先回复里核对的一步不显示"
 		),
 	);
 	expect(screen.queryByRole("button")).toBeNull();
-	expect(screen.getByTestId("bot-reply").textContent).toContain("唱歌 · 5 秒");
+	expect(screen.getByTestId("bot-reply").textContent).toContain("唱歌，5 秒");
 	expect(screen.queryByText(/核对/)).toBeNull();
 });
 
@@ -242,14 +271,25 @@ it("分头去做的事各占一行，回复中断后不再显示进行中", () =
 		],
 	};
 	const { rerender } = render(view(botMessage({ status: "thinking", tool_calls: [crew] }, "")));
-	// 不用点开就看得到
-	const [shown] = screen.getAllByText("联网检索：虎尾兰");
-	expect(shown.className).toContain("chat-bot-working");
-	expect(shown.closest("[inert]")).toBeNull();
-	expect(screen.getByRole("button", { name: "正在分头查资料" })).toBeTruthy();
-	expect(screen.getAllByText("做完了")[0].closest("[inert]")).toBeNull();
+	expect(screen.getByText("正在分头查资料")).toBeTruthy();
+	expect(screen.getByText("联网检索：虎尾兰")).toBeTruthy();
+	expect(screen.getByText("做完了")).toBeTruthy();
 	rerender(view(botMessage({ status: "failed", tool_calls: [crew] }, "")));
 	expect(screen.getAllByText("没有做完")).toHaveLength(2);
+});
+
+it("分头去做的事太多时先留正在做的，写明还有几件", () => {
+	const tasks = ["甲", "乙", "丙", "丁", "戊"].map((title, index) => ({
+		title,
+		status: index < 3 ? ("completed" as const) : ("running" as const),
+	}));
+	const crew: BotToolCall = { id: "a", name: "分头查", status: "running", tasks };
+	render(view(botMessage({ status: "thinking", tool_calls: [crew] }, "")));
+	expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+		"丁正在想",
+		"戊正在想",
+		"还有 3 件",
+	]);
 });
 
 it("还在写时不为网址取预览", () => {
@@ -328,7 +368,7 @@ it("早先回复的思考、参数和结果照样能看", () => {
 			}),
 		),
 	);
-	expect(screen.getByRole("button", { name: "想了一下 · web_search、web_fetch" })).toBeTruthy();
+	expect(screen.getByRole("button", { name: "想了一下，web_search、web_fetch" })).toBeTruthy();
 	for (const text of ["分析问题", '{"q":"violet"}', "三条结果", "（连接超时）"]) {
 		expect(screen.getByText(text)).toBeTruthy();
 	}
@@ -337,7 +377,7 @@ it("早先回复的思考、参数和结果照样能看", () => {
 it("没有给出内容的短暂思考也写进小结", () => {
 	const brief = { ...thought, text: undefined, duration_ms: 400 };
 	render(view(botMessage({ tool_calls: [brief, search] })));
-	expect(screen.getByRole("button", { name: "想了一下 · 看了 1 个来源" })).toBeTruthy();
+	expect(screen.getByRole("button", { name: "想了一下，看了 1 个来源" })).toBeTruthy();
 });
 
 it("刚到达的回复逐步写出，写完才列出来源", async () => {

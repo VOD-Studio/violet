@@ -103,41 +103,6 @@
 	}
 }
 
-/* 自动账号还在生成时，过程那一行的文字上有一道光扫过 */
-.chat-bot-working {
-	/* 底色比正文淡一截，小字上才看得出光扫过去 */
-	--working-rest: color-mix(in oklab, var(--muted-foreground) 62%, transparent);
-
-	background:
-		linear-gradient(
-			90deg,
-			var(--working-rest) 35%,
-			var(--foreground) 50%,
-			var(--working-rest) 65%
-		)
-		0 0 / 250% 100%;
-	background-clip: text;
-	color: transparent;
-	animation: chat-bot-working 1.8s linear infinite;
-}
-
-@keyframes chat-bot-working {
-	from {
-		background-position: 100% 0;
-	}
-	to {
-		background-position: 0 0;
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.chat-bot-working {
-		--working-rest: var(--muted-foreground);
-
-		animation: none;
-	}
-}
-
 /* 语音还没下载好时，一道亮光沿占位的波形扫过；到了以后竖线从中间长开 */
 .chat-voice-loading {
 	mask:
@@ -166,13 +131,6 @@
 	.chat-voice-loading,
 	.chat-voice-arrive {
 		animation: none;
-	}
-}
-
-@media (forced-colors: active) {
-	.chat-bot-working {
-		background: none;
-		color: CanvasText;
 	}
 }
 

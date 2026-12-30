@@ -14,7 +14,7 @@ export interface BotStep {
 	/** 没有成功的原因。 */
 	problem?: string;
 	sources: BotSource[];
-	/** 分给几个助手同时去做的事。 */
+	/** 分给几个帮手同时去做的事。 */
 	tasks: BotStepTask[];
 	ms: number;
 	/** 早先回复留下的调用参数与返回内容原文。 */
@@ -128,10 +128,22 @@ export function runningBotStep(steps: BotStep[]): BotStep | undefined {
 	return steps.filter((step) => step.state === "running").at(-1);
 }
 
-/** 小结用谁的图标：最能代表这次回复的一步。 */
-export function leadingBotStep(steps: BotStep[]): BotStep | undefined {
-	const tools = steps.filter((step) => step.kind === "tool");
-	return tools.find((step) => step.sources.length > 0) ?? tools[0] ?? steps[0];
+/** 一步用什么图标。 */
+export function botStepIcon(step: BotStep): string {
+	if (step.state === "failed") return "failed";
+	return step.kind === "think" ? "think" : (step.icon ?? "");
+}
+
+/** 小结前面的图标：做过哪几类事，每类一个，最多四个。 */
+export function botStepIcons(steps: BotStep[]): string[] {
+	return [...new Set(steps.map(botStepIcon))].slice(0, 4);
+}
+
+/** 进行中那一格显示哪一步：正在做的，没有内容可看时留着上一步的。 */
+export function focusedBotStep(steps: BotStep[]): BotStep | undefined {
+	return steps
+		.filter((step) => step.text || step.detail || step.sources.length || step.tasks.length)
+		.at(-1);
 }
 
 /** 做完以后的一行小结：想了多久、看了几个来源、用了什么。 */
@@ -156,5 +168,5 @@ export function summarizeBotSteps(steps: BotStep[]): string {
 				: used.join("、"),
 		);
 	}
-	return parts.join(" · ") || "想了一下";
+	return parts.join("，") || "想了一下";
 }

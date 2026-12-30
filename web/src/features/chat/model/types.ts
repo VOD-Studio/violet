@@ -44,7 +44,7 @@ export interface BotSource {
 	url: string;
 }
 
-/** 一步里分给几个助手同时去做的一件事。 */
+/** 一步里分给几个帮手同时去做的一件事。 */
 export interface BotStepTask {
 	/** 交代的事情。 */
 	title: string;
@@ -68,7 +68,7 @@ export interface BotToolCall {
 	/** 思考的内容。 */
 	text?: string;
 	sources?: BotSource[];
-	/** 分给几个助手同时去做的事。 */
+	/** 分给几个帮手同时去做的事。 */
 	tasks?: BotStepTask[];
 	status: "running" | "completed" | "failed";
 	/** 早先回复的参数与返回内容原文。 */

@@ -238,12 +238,11 @@ export const MessageBubble = memo(function MessageBubble({
 		message.type === "voice"
 			? message.media?.find((item) => item.mime_type.startsWith("audio/"))
 			: undefined;
-	/** 默认气泡把名字放在第一行；卡片、图片和选过外观的气泡仍放在上方。 */
+	/** 默认气泡把名字放在第一行，灵伴的过程也在同一个气泡里；卡片、图片和选过外观的气泡仍放在上方。 */
 	const nameInBubble =
 		appearance.bubble_theme_id === "" &&
-		(hasBody || Boolean(voice)) &&
+		(hasBody || Boolean(voice) || isBotReply) &&
 		!standaloneMedia &&
-		!isBotReply &&
 		!message.poll &&
 		!message.card &&
 		!message.is_deleted;
@@ -407,11 +406,10 @@ export const MessageBubble = memo(function MessageBubble({
 		/>
 	);
 	const isStandaloneBlock =
-		(!hasBody && !voice) ||
+		(!hasBody && !voice && !isBotReply) ||
 		Boolean(message.poll) ||
 		Boolean(message.card) ||
-		Boolean(standaloneMedia) ||
-		Boolean(message.bot_reply);
+		Boolean(standaloneMedia);
 	const articleClassName = cn(
 		"group/message relative touch-pan-y outline-none focus-visible:[&_[data-chat-message-body]]:outline-2 focus-visible:[&_[data-chat-message-body]]:outline-offset-3 focus-visible:[&_[data-chat-message-body]]:outline-ring [&_[data-chat-message-body]]:rounded-[18px] col-start-1 row-span-2 grid min-w-0 grid-rows-subgrid transition-shadow duration-300",
 		// 触屏长按留给消息菜单。编辑时要能选字，Safari 会把祖先的 user-select: none 用到输入框上。
@@ -438,7 +436,9 @@ export const MessageBubble = memo(function MessageBubble({
 						"relative flex min-w-0 shrink-0 flex-col has-[.v-code-block]:w-full has-[kizuna-card]:w-full",
 						mine
 							? "max-w-[78%] items-end"
-							: "max-w-[calc((100%-2.875rem)*0.78)] items-start",
+							: isBotReply
+								? "max-w-[min(calc(100%-2.875rem),31.25rem)] items-start"
+								: "max-w-[calc((100%-2.875rem)*0.78)] items-start",
 					)}
 				>
 					{!(nameInBubble && !editing) && sender}
@@ -471,6 +471,7 @@ export const MessageBubble = memo(function MessageBubble({
 								emote={mergedEmote}
 								onImage={onImage}
 								replyPreview={reply}
+								sender={nameInBubble && sender}
 								themeId={appearance.bubble_theme_id}
 								firstInGroup={showSender}
 								lastInGroup={lastInGroup}
