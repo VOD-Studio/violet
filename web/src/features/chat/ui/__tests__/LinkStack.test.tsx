@@ -53,6 +53,29 @@ describe("多个链接", () => {
 		await expect.poll(() => document.activeElement?.textContent).toContain("网页 2");
 	});
 
+	it("编辑消息减少链接后，从第一张重新翻", () => {
+		const card = (count: number) => (
+			<QueryClientProvider client={new QueryClient()}>
+				<ChatLinkCards
+					links={Array.from(
+						{ length: count },
+						(_, index) => classifyChatLink(`https://example.com/${index + 1}`) ?? [],
+					).flat()}
+				/>
+			</QueryClientProvider>
+		);
+		const { rerender } = render(card(4));
+		for (const _ of [1, 2, 3]) {
+			const link = topCard()?.querySelector("a");
+			if (!link) throw new Error("最上面一张没有链接");
+			fireEvent.keyDown(link, { key: "ArrowRight" });
+		}
+		expect(screen.getByText("4 / 4")).toBeTruthy();
+		rerender(card(3));
+		expect(screen.getByText("1 / 3")).toBeTruthy();
+		expect(topCard()).not.toBeNull();
+	});
+
 	it("拖动后松手不打开链接", () => {
 		show(3);
 		const link = topCard()?.querySelector("a");
