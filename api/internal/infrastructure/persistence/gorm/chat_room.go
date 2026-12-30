@@ -143,6 +143,25 @@ func (r *ChatRepository) LastSentAt(ctx context.Context, conversationID, userID 
 	return &at.Time, nil
 }
 
+// takeTurn 按 domainchat.WithTurn 的要求核对间隔，锁到事务结束，同一个人同时发的几条依次核对。
+func takeTurn(ctx context.Context, tx *gorm.DB, message *domainchat.Message) error {
+	interval := domainchat.TurnInterval(ctx, message.SenderID())
+	if interval == 0 {
+		return nil
+	}
+	conversationID, senderID := message.ConversationID().UUID(), message.SenderID().UUID()
+	if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 218))", conversationID.String()+senderID.String()).Error; err != nil {
+		return err
+	}
+	var last sql.NullTime
+	// 幂等键相同的是同一条消息的重试，留给唯一约束处理。
+	if err := tx.Raw("SELECT max(created_at) FROM chat_messages WHERE conversation_id = ? AND sender_id = ? AND message_type <> ? AND idempotency_key <> ?",
+		conversationID, senderID, string(domainchat.MessageSystem), message.IdempotencyKey()).Scan(&last).Error; err != nil || !last.Valid {
+		return err
+	}
+	return domainchat.CheckTurn(last.Time, message.CreatedAt(), interval)
+}
+
 func (r *ChatRepository) IsBanned(ctx context.Context, conversationID, userID domainshared.ID) (bool, error) {
 	var count int64
 	err := r.db.WithContext(ctx).Model(&model.ChatRoomBan{}).

@@ -3,8 +3,6 @@ package chat
 import (
 	"context"
 	"errors"
-	"fmt"
-	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -205,27 +203,29 @@ func (s *Service) refuseSpeaker(ctx context.Context, conversation *domainchat.Co
 	return nil
 }
 
-// ensureTurn 慢速模式下，普通成员要隔够时间才能再发一条。
-func (s *Service) ensureTurn(ctx context.Context, conversation *domainchat.Conversation, userID domainshared.ID) error {
+// ensureTurn 慢速模式下，普通成员要隔够时间才能再发一条。用返回的 ctx 保存消息，保存时会再核对一次。
+func (s *Service) ensureTurn(ctx context.Context, conversation *domainchat.Conversation, userID domainshared.ID) (context.Context, error) {
 	interval := time.Duration(conversation.Rules().SlowModeSeconds) * time.Second
 	if interval == 0 || s.rooms == nil {
-		return nil
+		return ctx, nil
 	}
 	member, err := s.repo.FindMember(ctx, conversation.ID(), userID)
 	if err != nil || member.Role().IsAdmin() {
-		return err
+		return ctx, err
 	}
 	if bot, err := s.isBot(ctx, userID); err != nil || bot {
-		return err
+		return ctx, err
 	}
 	last, err := s.rooms.LastSentAt(ctx, conversation.ID(), userID)
-	if err != nil || last == nil {
-		return err
+	if err != nil {
+		return ctx, err
 	}
-	if wait := last.Add(interval).Sub(s.now()); wait > 0 {
-		return domainshared.Forbidden(fmt.Sprintf("慢速模式，%d 秒后能再发", int(math.Ceil(wait.Seconds()))))
+	if last != nil {
+		if err := domainchat.CheckTurn(*last, s.now(), interval); err != nil {
+			return ctx, err
+		}
 	}
-	return nil
+	return domainchat.WithTurn(ctx, userID, interval), nil
 }
 
 func (s *Service) isBot(ctx context.Context, userID domainshared.ID) (bool, error) {

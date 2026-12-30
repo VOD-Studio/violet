@@ -64,7 +64,12 @@ func (s *Service) ForwardMessage(ctx context.Context, in ForwardMessageInput) ([
 	if err != nil {
 		return nil, err
 	}
-	conversations := make([]*domainchat.Conversation, 0, len(targets))
+	type target struct {
+		conversation *domainchat.Conversation
+		// ctx 带着这个会话的慢速要求，只用来保存转发的那条。
+		ctx context.Context
+	}
+	ready := make([]target, 0, len(targets))
 	for _, id := range targets {
 		conversation, err := s.repo.FindByIDForMember(ctx, id, in.UserID)
 		if err != nil {
@@ -73,18 +78,20 @@ func (s *Service) ForwardMessage(ctx context.Context, in ForwardMessageInput) ([
 		if err := s.requireCanPost(ctx, conversation, in.UserID); err != nil {
 			return nil, err
 		}
+		turnCtx := ctx
 		// 已经发出的是重试，不算新的一次发言。
 		if _, err := s.repo.FindMessageByIdempotency(ctx, id, in.UserID, turnKey(conversation)); errors.Is(err, domainchat.ErrMessageNotFound) {
-			if err := s.ensureTurn(ctx, conversation, in.UserID); err != nil {
+			if turnCtx, err = s.ensureTurn(ctx, conversation, in.UserID); err != nil {
 				return nil, err
 			}
 		}
-		conversations = append(conversations, conversation)
+		ready = append(ready, target{conversation, turnCtx})
 	}
 	out := make([]MessageDTO, 0, len(targets))
-	for _, conversation := range conversations {
+	for _, to := range ready {
+		conversation := to.conversation
 		key := turnKey(conversation)
-		dto, err := s.forwardTo(ctx, conversation, source, files, domainchat.ForwardInput{
+		dto, err := s.forwardTo(to.ctx, conversation, source, files, domainchat.ForwardInput{
 			ConversationID: conversation.ID(), SenderID: in.UserID, Content: content,
 			WithSource: in.WithSource, IdempotencyKey: key, Now: s.now(),
 		})

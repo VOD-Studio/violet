@@ -1160,7 +1160,8 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) (Message
 		return MessageDTO{}, err
 	}
 	if !in.sameTurn {
-		if err := s.ensureTurn(ctx, conversation, in.UserID); err != nil {
+		var err error
+		if ctx, err = s.ensureTurn(ctx, conversation, in.UserID); err != nil {
 			return MessageDTO{}, err
 		}
 	}

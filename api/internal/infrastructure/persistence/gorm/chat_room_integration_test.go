@@ -3,6 +3,7 @@ package gorm
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -84,6 +85,24 @@ func TestChatRoomManagementIntegration(t *testing.T) {
 		assert.Len(t, sent, 2)
 		_, err = svc.ForwardMessage(ctx, forward)
 		require.NoError(t, err, "重试不再计时")
+		// 固定时间，每轮只差并发；两轮之间隔够时间。
+		burst := now
+		for range 20 {
+			burst = burst.Add(time.Minute)
+			together := appchat.NewService(repo, NewUserRepository(db), nil, &recordingChatNotifier{}, appchat.NoopPushSender{}, "", func() time.Time { return burst }, nil, nil, nil, nil).WithRooms(repo)
+			var sent atomic.Int32
+			var wg sync.WaitGroup
+			for range 5 {
+				wg.Go(func() {
+					if _, err := together.SendMessage(ctx, appchat.SendMessageInput{UserID: member, ConversationID: room, Type: chat.MessageText, Content: "抢着说", IdempotencyKey: shared.NewID().String()}); err == nil {
+						sent.Add(1)
+					}
+				})
+			}
+			wg.Wait()
+			require.EqualValues(t, 1, sent.Load(), "同时发出的只有一条能通过")
+		}
+		now = burst
 		require.NoError(t, rules(owner, appchat.SetRoomRulesInput{SlowModeSeconds: new(0)}))
 	})
 

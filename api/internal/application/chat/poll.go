@@ -132,7 +132,7 @@ func (s *Service) CreatePoll(ctx context.Context, in CreatePollInput) (MessageDT
 	if !errors.Is(err, domainchat.ErrMessageNotFound) {
 		return MessageDTO{}, err
 	}
-	if err := s.ensureTurn(ctx, conversation, in.UserID); err != nil {
+	if ctx, err = s.ensureTurn(ctx, conversation, in.UserID); err != nil {
 		return MessageDTO{}, err
 	}
 	federated, err := s.isFederatedRoom(ctx, in.ConversationID)

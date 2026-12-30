@@ -378,6 +378,9 @@ func (r *ChatRepository) FindMessageByIdempotency(ctx context.Context, conversat
 func (r *ChatRepository) SaveMessage(ctx context.Context, message *domainchat.Message, recipientIDs []domainshared.ID, payload map[string]any) ([]domainchat.Event, error) {
 	var events []domainchat.Event
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := takeTurn(ctx, tx, message); err != nil {
+			return err
+		}
 		if ids := message.MediaIDs(); r.fileLink != nil && message.Type() == domainchat.MessageFile && len(ids) == 1 {
 			// 出站触发器在提交时读取这个事务内变量。
 			link := r.fileLink(message.ConversationID().UUID(), message.ID().UUID(), ids[0].UUID())
