@@ -1,6 +1,6 @@
+import { prefersReducedMotion } from "@shared/lib/spring";
 import { cn } from "cn";
 import { useLayoutEffect, useRef } from "react";
-import { prefersReducedMotion } from "../../lib/spring";
 import { type Drop, dropPath, linkPath } from "./bubble-path";
 
 /** 三滴水不需要跟满帧率，毫秒。 */

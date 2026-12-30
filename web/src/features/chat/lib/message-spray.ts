@@ -1,5 +1,5 @@
+import { prefersReducedMotion } from "@shared/lib/spring";
 import { createParticleLayer } from "./particles";
-import { prefersReducedMotion } from "./spring";
 
 /** 水珠会飘出去这么远，像素。 */
 const REACH = 130;

@@ -1,5 +1,5 @@
+import { springSet, springStop, springTo } from "@shared/lib/spring";
 import { useLayoutEffect, useRef } from "react";
-import { springSet, springStop, springTo } from "../lib/spring";
 
 const round = (value: number) => Math.round(value * 10) / 10;
 

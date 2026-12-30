@@ -1,7 +1,7 @@
+import { prefersReducedMotion, springSet, springStop, springTo } from "@shared/lib/spring";
 import { motion, useReducedMotion, useSpring, useTransform } from "motion/react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useChatMotion } from "../../hooks/use-chat-motion";
-import { prefersReducedMotion, springSet, springStop, springTo } from "../../lib/spring";
 import { COMPOSER_RADIUS, composerBump, composerInset, composerNeck } from "./composer-neck";
 
 const WIDTH = 120;

@@ -1,6 +1,6 @@
+import { prefersReducedMotion, springSet, springStop, springTo } from "@shared/lib/spring";
 import { type BubbleBox, boxPath, dropPath, linkPath, neckPath } from "../ui/lake/bubble-path";
 import { refreshLakeTint } from "../ui/lake/lake-tint";
-import { prefersReducedMotion, springSet, springStop, springTo } from "./spring";
 
 /** 消息列表开始由这里画气泡的水形后带上这个标记，气泡自己的底色随之去掉。 */
 const SKINNED = "data-lake-skinned";
