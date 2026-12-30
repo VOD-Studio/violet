@@ -267,6 +267,8 @@ export interface ChatConversation {
 	description?: string;
 	/** 频道归档时间；归档后只读。 */
 	archived_at?: string;
+	/** 自己把会话放在列表最前面。 */
+	is_pinned?: boolean;
 	created_at: string;
 	updated_at: string;
 	federation?: {

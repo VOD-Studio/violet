@@ -124,3 +124,11 @@ export function contentMentionsUser(
 	}
 	return false;
 }
+
+/** 置顶的会话挪到最前面，其余顺序不变。 */
+export function pinnedFirst(conversations: readonly ChatConversation[]): ChatConversation[] {
+	return [
+		...conversations.filter(({ is_pinned }) => is_pinned),
+		...conversations.filter(({ is_pinned }) => !is_pinned),
+	];
+}

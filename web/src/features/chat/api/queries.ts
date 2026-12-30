@@ -18,6 +18,7 @@ import {
 } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { toast } from "sonner";
+import { pinnedFirst } from "../lib/conversation";
 import { useChatAlertStore } from "../model/chat-alert-store";
 import {
 	type ChatSendRequest,
@@ -63,6 +64,7 @@ import {
 	saveChatPushSubscription,
 	setBotSpeaking,
 	setChatMuted,
+	setConversationPinned,
 	setMemberRole,
 	setMemberSilenced,
 	updateChatSettings,
@@ -113,7 +115,7 @@ export const useAllChatConversations = () => {
 				if (!merged.has(item.id)) merged.set(item.id, item);
 			}
 		}
-		return [...merged.values()];
+		return pinnedFirst([...merged.values()]);
 	}, [recent.data, all.data]);
 	return { ...recent, data: conversations };
 };
@@ -350,6 +352,19 @@ export const useSetChatMuted = () => {
 			qc.invalidateQueries({ queryKey: chatKeys.conversation(variables.id) });
 			qc.invalidateQueries({ queryKey: chatKeys.conversations() });
 		},
+	});
+};
+
+export const useSetConversationPinned = () => {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: ({ id, pinned }: { id: string; pinned: boolean }) =>
+			setConversationPinned(id, pinned),
+		onSuccess: (_, { id }) => {
+			qc.invalidateQueries({ queryKey: chatKeys.conversation(id) });
+			qc.invalidateQueries({ queryKey: chatKeys.conversations() });
+		},
+		onError: (error) => toast.error("没改成功", { description: error.message }),
 	});
 };
 

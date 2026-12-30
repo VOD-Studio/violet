@@ -13,7 +13,7 @@ import {
 	WaterSegments,
 } from "@violet/ui";
 import { cn } from "cn";
-import { BellOff, Plus } from "lucide-react";
+import { BellOff, Pin, Plus } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import {
 	memo,
@@ -466,7 +466,7 @@ export const ConversationRow = memo(function ConversationRow({
 		<WaterRow
 			data-conversation-id={conversation.id}
 			aria-current={active ? "true" : undefined}
-			aria-label={`${label}${hasUnreadMention ? "，有人提及你" : ""}${conversation.unread_count > 0 ? `，${conversation.unread_count} 条未读消息` : ""}${typing ? "，正在输入" : draft ? "，有未发出的草稿" : ""}`}
+			aria-label={`${label}${conversation.is_pinned ? "，已置顶" : ""}${hasUnreadMention ? "，有人提及你" : ""}${conversation.unread_count > 0 ? `，${conversation.unread_count} 条未读消息` : ""}${typing ? "，正在输入" : draft ? "，有未发出的草稿" : ""}`}
 			className="h-19"
 			onPointerEnter={prefetch}
 			onPointerDown={prefetch}
@@ -494,6 +494,12 @@ export const ConversationRow = memo(function ConversationRow({
 			mark={
 				<>
 					{conversation.kind === "direct" && avatarUser.is_bot && <BotTag />}
+					{conversation.is_pinned && (
+						<Pin
+							{...iconProps(14, "shrink-0 text-muted-foreground")}
+							aria-hidden="true"
+						/>
+					)}
 					{muted && (
 						<BellOff
 							{...iconProps(14, "shrink-0 text-muted-foreground")}

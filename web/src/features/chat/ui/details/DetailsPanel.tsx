@@ -1,9 +1,9 @@
 import { SwitchRow } from "@shared/ui/switch-row";
 import { ScrollArea, WaterSegments } from "@violet/ui";
-import { Bell } from "lucide-react";
+import { Bell, Pin } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { useRef, useState } from "react";
-import { useChatConversations, useSetChatMuted } from "../../api/queries";
+import { useChatConversations, useSetChatMuted, useSetConversationPinned } from "../../api/queries";
 import { useRecentPeople } from "../../hooks/use-recent-people";
 import { conversationLabel } from "../../lib/conversation";
 import { ownRights } from "../../lib/member-rights";
@@ -59,6 +59,7 @@ export function DetailsPanel({
 	const [inviting, setInviting] = useState(false);
 	const inviteRef = useRef<HTMLButtonElement>(null);
 	const mute = useSetChatMuted();
+	const pin = useSetConversationPinned();
 	const recent = useRecentPeople(useChatConversations().data?.data ?? [], currentUserID);
 	const me = members.find(({ user }) => user.id === currentUserID);
 	const { archived, writable, owner } = ownRights({ conversation, me });
@@ -102,6 +103,13 @@ export function DetailsPanel({
 						onCheckedChange={(on) => mute.mutate({ id: conversation.id, muted: !on })}
 					/>
 				)}
+				<SwitchRow
+					icon={<Pin aria-hidden="true" className="size-5" />}
+					title="置顶会话"
+					checked={conversation.is_pinned ?? false}
+					disabled={pin.isPending}
+					onCheckedChange={(pinned) => pin.mutate({ id: conversation.id, pinned })}
+				/>
 				<WaterSegments
 					className="mt-1 mb-2"
 					label="资料分类"

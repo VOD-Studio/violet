@@ -73,6 +73,10 @@ export const setChatMuted = (id: string, muted: boolean) =>
 		muted,
 	});
 
+/** 放到自己的列表最前面，至多 10 个。 */
+export const setConversationPinned = (id: string, pinned: boolean) =>
+	apiPatch<null>(`/chat/conversations/${id}/pin`, { pinned });
+
 export const deleteChatMessage = (conversationID: string, messageID: string) =>
 	apiDelete<null>(`/chat/conversations/${conversationID}/messages/${messageID}`);
 export const editChatMessage = (

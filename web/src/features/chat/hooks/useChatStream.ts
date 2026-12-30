@@ -7,7 +7,7 @@ import { chatEventStreamURL } from "../api/client";
 import { chatKeys } from "../api/keys";
 import { applyChatReadAdvanced, syncChatMessageReactions } from "../api/queries";
 import { playChatNotificationSound, unlockChatSound } from "../lib/chat-sound";
-import { contentMentionsUser } from "../lib/conversation";
+import { contentMentionsUser, pinnedFirst } from "../lib/conversation";
 import { parseBotReply } from "../lib/parse-bot-reply";
 import { useChatAlertStore } from "../model/chat-alert-store";
 import { markMessageArrived, useChatLiveReplies } from "../model/chat-live-replies";
@@ -569,7 +569,7 @@ export const useChatStream = () => {
 									...current.data.slice(0, index),
 									...current.data.slice(index + 1),
 								];
-								return { ...current, data: next };
+								return { ...current, data: pinnedFirst(next) };
 							},
 						);
 						const unreadFetching =

@@ -18,6 +18,7 @@ const api = vi.hoisted(() => {
 		rename: mutation(),
 		remove: mutation(),
 		mute: mutation(),
+		pin: mutation(),
 		leave: mutation(),
 		create: mutation(),
 	};
@@ -31,6 +32,7 @@ vi.mock("../../api/queries", () => ({
 	useRenameChatConversation: () => api.rename,
 	useRemoveChatMember: () => api.remove,
 	useSetChatMuted: () => api.mute,
+	useSetConversationPinned: () => api.pin,
 	useLeaveChatConversation: () => api.leave,
 	useCreateChatConversation: () => api.create,
 }));
